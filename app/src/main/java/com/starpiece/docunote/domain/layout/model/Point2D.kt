@@ -68,4 +68,17 @@ data class Point2D(
     fun offset(dx: Float, dy: Float): Point2D {
         return Point2D(x + dx, y + dy)
     }
+
+    /**
+     * 두 점의 차분 (점 − 점) — 증분 벡터.
+     *
+     * 프레임 간 pan 증분(`current - previous`) 등 점-점 차이를 표현하는 결과도
+     * 동일한 `Point2D` 픽셀 타입으로 담는다. `offset(dx, dy)` 가 점+스칼라(이동)인 것과 대비된다.
+     *
+     * @param other 빼는 점
+     * @return 증분 벡터 (this − other)
+     */
+    operator fun minus(other: Point2D): Point2D {
+        return Point2D(x - other.x, y - other.y)
+    }
 }

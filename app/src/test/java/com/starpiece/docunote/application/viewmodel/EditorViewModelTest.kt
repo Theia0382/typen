@@ -1,8 +1,16 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
@@ -191,6 +199,79 @@ class EditorViewModelTest {
  assertEquals(3L, viewModel.documentVersion.value)
 
  assertSame(doc3, viewModel.document.value)
+ }
+
+ // ========================================
+ // ReplaceOverlay → documentVersion (element 조작 release 의 awaitingCommit 신호원)
+ // ========================================
+
+ /**
+ * element 본체 이동/리사이즈/회전 release 의 finishTransform 은 변환이 발생한 경우
+ * ReplaceOverlay(ownerPageId, element) 를 단일 dispatch 한다. 그 dispatch 가 Document
+ * 인스턴스를 교체(Success)하면 본 ViewModel 이 documentVersion 을 1 증가시켜야 한다 —
+ * 이 증가가 rememberAwaitingCommit 의 documentVersion > releaseSnapshot 종료 조건
+ * (commit 반영 검출) 의 유일한 신호원이다. 따라서 본 테스트는 "조작 release → commit 반영"
+ * 의 ViewModel 측 hinge(ReplaceOverlay 가 documentVersion 을 실제로 올린다)를 봉인한다.
+ *
+ * 엔진은 mock 으로 격리하고 기대값은 독립 리터럴(0 → 1)로 둔다 — 산식 재유도 아님.
+ */
+ @Test
+ fun `dispatch ReplaceOverlay — Document 인스턴스 변경 시 documentVersion 증가 (awaitingCommit 신호원)`() = runTest {
+ val replaced = overlayShape()
+ val movedDocument = Document.createEmpty()
+ val command = EditorCommand.ReplaceOverlay(
+ pageId = (initialDocument.pages.first() as PermanentPage).id,
+ element = replaced
+ )
+
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = movedDocument, // 변환 commit — 새 Document 인스턴스
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ // release 직전 documentVersion = 0.
+ assertEquals(0L, viewModel.documentVersion.value)
+
+ viewModel.dispatch(command)
+
+ // commit 반영 — documentVersion 0 → 1 (awaitingCommit 종료 신호).
+ assertSame(movedDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+ verify(exactly = 1) { editorEngine.execute(any(), any(), any(), command) }
+ }
+
+ /**
+ * finishTransform 의 owner-null no-op 경로(또는 내용 동일 ReplaceOverlay)는 Document
+ * 인스턴스를 바꾸지 않는다(dispatch 0 또는 instance-identical 결과). 이때 documentVersion 은
+ * 증가하지 않아야 한다 — rememberAwaitingCommit 은 이 경우 (a) version 증가가 아닌 (b) mode
+ * StateFlow 전이로 게이팅을 회수하므로, ViewModel 이 version 을 올리지 않는 것이 정합의 전제다.
+ * 본 테스트는 instance-identical 결과에서 documentVersion 불변을 봉인한다(독립 리터럴 0).
+ */
+ @Test
+ fun `dispatch ReplaceOverlay — Document 인스턴스 동일(no-op) 시 documentVersion 불변`() = runTest {
+ val command = EditorCommand.ReplaceOverlay(
+ pageId = (initialDocument.pages.first() as PermanentPage).id,
+ element = overlayShape()
+ )
+
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument, // 동일 인스턴스 — Document 변경 0
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(command)
+
+ // Document 인스턴스 동일 → documentVersion 불변(awaitingCommit 은 mode 전이로 회수).
+ assertSame(initialDocument, viewModel.document.value)
+ assertEquals(0L, viewModel.documentVersion.value)
  }
 
  // ========================================
@@ -1047,4 +1128,25 @@ class EditorViewModelTest {
  verify(exactly = 1) { editorEngine.cancelUndoGroup() }
  verify(exactly = 0) { editorEngine.execute(any(), any(), any(), any()) }
  }
+
+ // ========================================
+ // Fixture helpers
+ // ========================================
+
+ /**
+ * ReplaceOverlay 인자용 최소 ShapeElement fixture. 엔진이 mock 이라 element 자체는 결과에
+ * 영향을 주지 않으나, EditorCommand.ReplaceOverlay 의 element: PageElement 계약을 만족하는
+ * 실제 invariant fixture 를 둔다(replica 아님 — 단일 element 생성).
+ */
+ private fun overlayShape(): ShapeElement = ShapeElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(0L, 0L, 1000L, 1000L),
+ zOrder = 0,
+ shapeType = ShapeType.RECTANGLE,
+ geometry = ShapeGeometry(
+ vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))
+ ),
+ style = ShapeStyle.DEFAULT,
+ transform = ElementTransform.IDENTITY
+ )
 }

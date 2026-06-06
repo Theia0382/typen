@@ -164,8 +164,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *   penConfig 를 명시 cascading 해야 한다 — sibling [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
  *   ( 산출) 의 penConfig 시그니처 정책과 정합 (caller 명시 강제 → 시그니처 의도
  *   명확화 + 잠재 fallback 회귀 방지).
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
- *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading (RenderMediaContext.dpi 와 SSoT
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 —
+ *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading (RenderMediaContext.dpi 와 SSoT
  *   정합). 본  — [StrokePathGenerator] 의 dpi 인자 SSoT 정합 + ERASER cursor
  *   radius 산출 정합 (`baseWidth / 2f * density` 등식 보존 — 정합).
  * @param positionCalculator [PositionCalculator] 인스턴스 (  —  분류 D

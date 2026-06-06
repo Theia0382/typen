@@ -373,6 +373,9 @@ object RenderingFixtures {
             private set
         val callHistory: MutableList<ShapeElement> = mutableListOf()
 
+        /** invalidatePath 호출로 무효화된 id 기록 (멱등성 검증용). */
+        val invalidatedIds: MutableList<ElementId> = mutableListOf()
+
         override fun render(
             canvas: Canvas,
             element: ShapeElement,
@@ -396,9 +399,14 @@ object RenderingFixtures {
             // no-op for testing
         }
 
+        override fun invalidatePath(id: ElementId) {
+            invalidatedIds.add(id)
+        }
+
         fun reset() {
             callCount = 0
             callHistory.clear()
+            invalidatedIds.clear()
         }
     }
 
@@ -462,7 +470,8 @@ object RenderingFixtures {
             val canvas: Canvas,
             val document: Document,
             val page: com.starpiece.docunote.domain.document.model.Page,
-            val mediaContext: RenderMediaContext
+            val mediaContext: RenderMediaContext,
+            val skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         )
         val callHistory: MutableList<Call> = mutableListOf()
 
@@ -470,10 +479,11 @@ object RenderingFixtures {
             canvas: Canvas,
             document: Document,
             page: com.starpiece.docunote.domain.document.model.Page,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         ) {
             callCount++
-            callHistory.add(Call(canvas, document, page, mediaContext))
+            callHistory.add(Call(canvas, document, page, mediaContext, skipElementIds))
         }
 
         fun reset() {
@@ -522,7 +532,8 @@ object RenderingFixtures {
             canvas: Canvas,
             document: Document,
             viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         ) {
             renderViewportCallCount++
         }

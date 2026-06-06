@@ -3,23 +3,36 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import android.util.Log
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -28,316 +41,145 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.gesture.DefaultGestureEngine
+import com.starpiece.docunote.presentation.gesture.GestureAction
+import com.starpiece.docunote.presentation.gesture.GestureContext
+import com.starpiece.docunote.presentation.gesture.GestureEngine
+import com.starpiece.docunote.presentation.gesture.GestureEvent
+import com.starpiece.docunote.presentation.gesture.GestureState
+import com.starpiece.docunote.presentation.gesture.GrabBase
+import com.starpiece.docunote.presentation.gesture.HitTarget
+import com.starpiece.docunote.presentation.gesture.TimeoutKind
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
+import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.atan2
 
 private const val TAG = "EditorInputLayer"
 
 /**
- * 통합 입력 Layer Composable (  — +
- * + + + + +
- * 정합).
+ * Editor 의 통합 입력 Layer Composable.
  *
- * # 책임 ( — ~8 산출 흡수 + firstDown.type when 분기 통합 routing)
+ * 단일 [pointerInput] modifier + 단일 [awaitEachGesture] 펌프 안에서 모든 포인터 입력을 수신하고,
+ * 순수 제스처 엔진([GestureEngine])의 판정에 따라 손글씨 / 도형 / 텍스트 / element 조작 / viewport
+ * 로 routing 한다. 약식 식별자(`InputLayer`, `EIL`) 대신 책임을 명시하는 도메인 명명을 사용한다.
  *
- * 본 Composable 은 기존 [InkInputLayer] ( +  +  +
- *  + ) + [TapToMoveCursorLayer] ( +  +
- * ) 두 Layer 의 본문을 흡수하여 단일 [pointerInput] modifier + 단일
- * [awaitEachGesture] body 안에서 [firstDown.type] when 분기로 routing 결정한다
- * A 정합 — sub-area A2-1 Z-order 충돌 회피).
+ * # 2층 구조 — 순수 엔진 + 어댑터
  *
- * ## Product Semantics (Reworked Investigation 정합 +  ShapeDrawing 분기)
+ * 본 Composable 은 **어댑터**다. 제스처 판정(FSM)은 부작용 없는 순수 엔진([GestureEngine.process])이
+ * 전담하고, 어댑터는 (1) 경계 변환(Compose 입력 → 도메인 어휘) (2) 부작용(consume / 타이머 /
+ * dispatch / transformState 변이) (3) 액션 → 실행처 라우팅([executeActions])만 담당한다. 엔진
+ * 인스턴스는 stateless 순수 함수이므로 [remember] 로만 주입한다(DI 불요).
  *
- * | 입력 | InputMode | fingerAsPenEnabled | 처리 path |
- * |------|:---------:|:------------------:|-----------|
- * | 모든 PointerType (Stylus/Eraser/Touch/Mouse) | ShapeDrawing | 무관 | [runShapePath] (도형 그리기 — ) |
- * | [PointerType.Stylus] / [PointerType.Eraser] | TextInput / HandwritingInput | 무관 | [runStrokePath] (손글씨 입력) |
- * | [PointerType.Touch] | TextInput / HandwritingInput | true | [runStrokePath] (Finger as Pen fallback) |
- * | [PointerType.Touch] | TextInput | false | [runTapPath] (cursor placement) |
- * | [PointerType.Touch] | HandwritingInput | false | skip (consume 0 → outer Box 위임) |
- * | [PointerType.Mouse] / Unknown | TextInput / HandwritingInput | 무관 | skip (defensive — consume 0) |
+ * # 어댑터 진입 pre-gate (엔진 진입 전 선차단)
  *
- * skip 동작은 firstDown.consume() 미수행 + `return@awaitEachGesture` 로 구현된다. 부모 (outer
- * Box) 의 [androidx.compose.foundation.gestures.awaitEachGesture] path ( 산출 —
- * 1-finger Touch panning + multi-touch pinch zoom + pan) 가 자연 dispatch 받는다.
+ * 다음 두 path 는 엔진 펌프 진입 *전* 어댑터 pre-gate 에서 분기한다 — 엔진의 `Idle` + `PointerDown`
+ * 손글씨 / 도형 전이는 이 pre-gate 가 주입하는 첫 이벤트의 전이를 결정론적으로 재평가한 결과와 일치한다.
  *
- * ** — InputMode.ShapeDrawing 분기 우선 routing**: [InputMode.ShapeDrawing]
- * 진입 시점은 PointerType 무관하게 [runShapePath] 로 routing 된다. 사용자가 ShapeDrawing 모드
- * 토글 후 발생하는 모든 pointer 입력은 도형 그리기 path 로 흡수
- * (ShapeDrawing 은 mode-driven path). [shapeViewModel] 인자가 null 인 경우 (Preview /
- * 테스트 호출자) ShapeDrawing 분기 진입 0 → 기존 firstDown.type when 분기로 fallback.
+ * 1. **[InputMode.ShapeDrawing] 모드 & shapeViewModel non-null** → [runShapePath] (PointerType 무관).
+ * 2. **Stylus / Eraser / (Touch & fingerAsPenEnabled)** → [runStrokePath] (손글씨).
  *
- * # — 통합 Composable 신설 (sub-area A2-1 Z-order 충돌 회피)
+ * 위 두 path 가 가로채므로, 엔진 펌프에는 **Touch & !fingerAsPenEnabled** 입력만 도달한다. 즉
+ * element 조작(tap-select / body-drag / handle-resize / handle-rotate / contextmenu / deselect)과
+ * cursor 배치(tap) / 1-finger pan 판정만 엔진이 담당한다. element 위에 Stylus 가 내려오면 손글씨
+ * pre-gate 가 우선하므로 element 조작은 Touch 전용이다.
  *
- * 기존 두 Layer (InkInputLayer + TapToMoveCursorLayer) 는 outer Box 의 sibling 으로 placement
- * 되어 동일한 PointerType.Touch + fingerAsPenEnabled=true 입력에 대해 두 Layer 가 동시 dispatch
- * 받는 sub-area A2-1 Z-order 충돌이 존재했다 ( 의 trade-off 영역). 본 Stage
- * 1 영역에서 두 Layer 의 본문을 단일 Composable 에 흡수하여 awaitEachGesture body 안 firstDown.type
- * when 분기로 routing 결정 — 충돌 path 제거.
+ * # 엔진 펌프 (Touch & !fingerAsPenEnabled)
  *
- * # — 기존 두 Layer 폐기 ( 영역)
+ * `awaitFirstDown` → down 시점 1회 baking([resolveHit] 으로 [GestureContext] 구성) → `PointerDown`
+ * 주입 → ([GestureState.SingleTouch] 진입 시) long-press 절대 deadline 경합(SingleTouch 잔류 구간 한정)
+ * → SingleTouch 이탈 시 deadline 밖 drag / pan / zoom 펌프 인계 → 각 프레임 `awaitPointerEvent` →
+ * [GestureEvent] 생성 → [GestureEngine.process] → [executeActions] → 상태 갱신 → [GestureState.Idle]
+ * 도달 시 종료.
  *
- * 본  영역에서는 [EditorInputLayer] 만 신설된다. 기존 [InkInputLayer] +
- * [TapToMoveCursorLayer] 의 폐기는  영역으로 분리 —  의 EditorCanvas 호출 site
- * 정합 +  의 Verification 후  에서 폐기 안전 확정.
+ * - [resolveHit] 은 부작용 없이(`hitTestOverlay` 만 사용, select 람다 미호출) down 시점 [HitTarget]
+ *   을 산출한다 — 핸들 / body / 텍스트 / 빈영역 판정. 실제 선택(select)은 `ElementGrab` / `ElementTap`
+ *   실행 시점에 한다.
+ * - long-press deadline 은 gesture 시작 시 1회 건 절대 deadline([withTimeoutOrNull]) 으로, 정지 hold
+ *   중 sub-slop jitter 가 타이머를 재시작시키지 않는다. deadline 은 [GestureState.SingleTouch] *잔류*
+ *   구간에만 적용된다 — slop 초과 이동으로 SingleTouch 를 이탈(pan / element 조작 / pinch zoom)하면
+ *   첫 펌프가 deadline 안에서 즉시 반환하고, 후속 drag / pan / zoom 펌프는 deadline 밖에서 진행한다.
+ *   따라서 deadline(Android 기본 ~400ms)을 넘기는 일상적 drag 가 강제 취소 + stale long-press 발화로
+ *   이어지지 않는다.
+ * - **viewport(`ViewportTransform`) 액션을 본 레이어가 직접 실행**한다 — 1-finger Touch pan(`factor=1f`)
+ *   과 2-finger pinch zoom + pan 이 모두 이 단일 펌프로 합류한다(viewport 변형 단일 합류 지점). 합성
+ *   액션을 [TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform] cascade
+ *   로 적용한 뒤 [onViewportTransform] 콜백으로 호출자(EditorCanvas)의 transformState 를 갱신하고 입력을
+ *   consume 한다. 초기 동시 2-finger down 도 본 펌프가 직접 [GestureState.ZoomPan] 으로 흡수한다.
  *
- * # — when (inputMode) 분기 폐기 ( 영역)
+ * # element 조작 라이프사이클
  *
- * 본 Composable 의 caller 인 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
- * 의 `when (inputMode)` 분기 path ( 산출 — TextInput / HandwritingInput /
- * ShapeDrawing 별 Layer Composable instantiation) 는 본 Composable 에 [inputMode] 인자 cascading
- * 만 수행하고 분기 path 자체는 본  영역 외 ( 영역). 본 Composable 은 항상 mount
- * 되고 awaitEachGesture body 의 when (firstDown.type) + when (inputMode) inner 분기로 routing.
+ * down 시점에는 grab/select 를 하지 않고 [GestureState.SingleTouch] 로 대기한다(deferred grab).
+ * slop 초과 이동이 발생하면 `ElementGrab`(미선택 시 select 선행 + beginTransform) + `ElementDragTo`
+ * 로 조작을 시작한다. 이동 없이 up 하면 `ElementTap`(select + 현 라이프사이클 begin/finish dirty-guard)
+ * 으로 선택만 한다. element 의 move / resize / rotate 산식은 전량 [ElementTransformController] 가
+ * 담당하며, 엔진은 grab 신호만 산출한다.
  *
- * # — touchSlop / drag detection (runTapPath helper 안 직접)
+ * # placement
  *
- * [runTapPath] 본문 안에서 [PointerInputScope.viewConfiguration].touchSlop 사용 + drag detection
- * (cumulative position - initialPosition 거리 비교) 를 직접 수행 ( 산출 정합 보존).
- *
- * # pointerInput key — (fingerAsPenEnabled, inputMode, penConfig) —  갱신
- *
- * `pointerInput(fingerAsPenEnabled, inputMode, penConfig)` key 명시 — Switch toggle / InputMode
- * 전환 / **PenConfig 변경** 시점에 awaitEachGesture coroutine 이 cancel + 재진입한다. 진행 중
- * stroke 가 있는 경우 [HandwritingViewModel.cancelLiveStroke] 가 호출되지 않으나, `pointerInput`
- * 의 key 변경은 coroutine cancel 만 수행 (HandwritingViewModel 의 liveStrokePoints state 는 다음
- * toggle 또는 다음 stroke 의 startLiveStroke 시점에 자연 reset). KISS 정합 — toggle 빈도 낮음.
- *
- * ##  — 정합 ( root cause 차단)
- *
- *  산출 시점의 key 는 `pointerInput(fingerAsPenEnabled, inputMode)` 였다 —
- * PenConfig 인자는 외부에서 closure 로 capture 되며, key 에 미포함. PenConfig 가 변경 (DrawTab
- * Section 의 pen color / penType / baseWidth toggle) 되어도 awaitEachGesture coroutine 은
- * restart 되지 않으므로, awaitEachGesture body 의 [runStrokePath] 호출 site 가 capture 한
- * **stale PenConfig** 인스턴스가 다음 stroke 의 endLiveStroke 까지 그대로 사용된다 ( —
- *  Investigation 식별). 이로 인해 사용자가 PenConfig 를 toggle 한 직후의 stroke 가
- * 직전 PenConfig 으로 dispatch 되는 결함 path 가 존재했다.
- *
- *  영역에서 `penConfig` 를 pointerInput key 에 추가하여 PenConfig 변경 시점에 coroutine
- * 이 cancel + 재진입 → awaitEachGesture body 가 fresh PenConfig 인스턴스를 closure capture 한다.
- * Switch toggle 의존 path 자체를 차단 (사용자가 pen 종류 / 색 toggle 직후 곧바로 stroke 시작해도
- * 정상 dispatch).
- *
- * **정합** — pointerInput key 변경 시 coroutine restart 로 진행 중 stroke 가 cancel
- * 되나, PenConfig 변경 시점은 사용자 toggle (DrawTab 클릭) 으로 drag 진행 중 발생 빈도 0 →
- * 무해.  산출의 fingerAsPenEnabled key 와 동일 패턴.
- *
- * #  —  per-frame eraseStrokeElementsAt 결선
- *
- *  시점 [runStrokePath] 본문은 [com.starpiece.docunote.domain.handwriting.model.PenType]
- * 분기 0 — [com.starpiece.docunote.domain.handwriting.model.PenType.ERASER] 도 일반 stroke path
- * (startLiveStroke + endLiveStroke + AddOverlay) 로 dispatch 되어 Document 에 ERASER stroke 가
- * 추가되는 의미 위반이 존재했다 ( —  Investigation 식별, 사용자 정정 —
- * "라인 지우개 — 브러시에 닿은 라인을 제거"). 라인 지우개 path 는 (1) drag 시점에 매 frame
- * [HandwritingViewModel.eraseStrokeElementsAt] 호출 (선분-원 hit-test, radius =
- * `penConfig.baseWidth * 2` typography point) (2) up 시점에 [HandwritingViewModel.cancelLiveStroke]
- * (mutation 0 — Document 오염 회피) 였다.
- *
- *  영역에서 [runStrokePath] 본문 안 [com.starpiece.docunote.domain.handwriting.model.PenType.ERASER]
- * 분기를 신설 + 별도 [runEraserPath] helper 로 분리. ERASER path 는 startLiveStroke /
- * continueLiveStroke / endLiveStroke / [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
- * dispatch 0 (mutation 0 정합) — 매 frame eraseStrokeElementsAt + up 시점 cancelLiveStroke 만
- * 수행. PEN / PRESSURE_PEN / HIGHLIGHTER path 는 보존.
- *
- * **정합 — per-frame eraseStrokeElementsAt**: drag 시점 매 frame
- * [HandwritingViewModel.eraseStrokeElementsAt] 호출 (per-frame line-circle hit-test).
- * frame 단위 호출 빈도는 inputCoordinateResolver + HandwritingViewModel 의 immutable copy-on-write
- * 패턴이 흡수.
- *
- * **정합 — 기존 intersectsWithEraser legacy 알고리즘 보존**: radius 산출 공식 =
- * `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`. [HandwritingViewModel.eraseStrokeElementsAt]
- * 본문은 변경 0 — bounding box 빠른 필터 + 선분-원 정밀 검사 ( 알고리즘 보존).
- *
- * **정합 — cancelLiveStroke (mutation 0)**: ERASER up 시점에
- * [HandwritingViewModel.cancelLiveStroke] 만 호출 — endLiveStroke / AddOverlay dispatch 0 —
- * Document 에 ERASER stroke 자체가 추가되지 않음.
- *
- * **정합 — InkPreviewLayer ERASER cursor 시각화 보존**: 본 Stage 영역은
- * EditorInputLayer 만 변경 — [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
- * 본문은 변경 0 ( Stage X 산출 ERASER cursor 시각화 분기 그대로 보존). ERASER path 는
- * liveStrokePoints state 갱신 0 이므로 InkPreviewLayer 의 cursor preview 분기가 자연 routing.
- *
- * #  — InputMode.ShapeDrawing 분기 + runShapePath sibling helper ()
- *
- *  산출 시점의 awaitEachGesture body 는 [InputMode.ShapeDrawing] 진입 시점의
- * [PointerType.Touch] 입력을 단순 skip path 로 처리했다 (consume 0 → outer Box 위임). 이로 인해
- * 도형 그리기 path 가 결선 0 — 사용자가 ShapeDrawing 모드
- * 진입 + drag 해도 도형 산출 0 ( —  Investigation 식별).
- *
- * 본  영역에서 awaitEachGesture body 안 [InputMode.ShapeDrawing] 분기 우선 routing
- * 신설 — [shapeViewModel] non-null + [inputMode] is [InputMode.ShapeDrawing] 시점에 PointerType
- * 무관하게 [runShapePath] 로 routing. [runShapePath] 본문은 [runStrokePath] / [runEraserPath]
- * sibling 패턴 정합 (— runStrokePath sibling pattern 정합) — drag start
- * ([ShapeViewModel.startDrawing]) → drag move ([ShapeViewModel.updateDrawing]) → drag up
- * ([ShapeViewModel.commitShape]) path. [ShapeViewModel.liveShapeState] StateFlow 가 SSoT
- * 으로 도형 preview 활성 (— Shape drag preview SSoT — ShapeLayer 의
- * collectAsState 결선 정합).
- *
- * ShapeDrawing 분기 부재로 인한 도형 그리기 결선 결손은  root cause.
- * 본 분기 결선으로 도형 그리기 path 가 자연 회복.
- *
- * **정합 — runShapePath sibling helper**: [runStrokePath] / [runEraserPath]
- * sibling 패턴 (private suspend AwaitPointerEventScope 확장 함수) 정합으로 본 helper 신설.
- * EditorInputLayer 본문 안 awaitEachGesture body 는 firstDown.consume() + [runShapePath] 호출
- * 만 수행 — 본 helper 가 first hit 변환 + startDrawing + drag/up loop + commitShape 를 캡슐화.
- *
- * **정합 — Shape drag preview SSoT**: [runShapePath] 본문 안 drag 매 frame
- * 마다 [ShapeViewModel.updateDrawing] 호출 — [ShapeViewModel.liveShapeState] StateFlow 갱신.
- * [com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer] 의 [collectAsState]
- * (EditorCanvas  결선) 가 자연 시각화 — 별도 preview path 부재 (SSoT 정합).
- *
- * [ShapeViewModel.commitShape] 본문은
- * 최소 도형 크기 검증 (`MIN_SHAPE_SIZE_EMU = 91440 EMU` ≈ 1mm) + [EditorCommand.AddOverlay]
- * dispatch 를 자체 수행 — EditorInputLayer 의 [runShapePath] 는 commitShape 호출 후 별도
- * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT, EditorInputLayer
- * = 입력 routing).
- *
- * # placement 정합 (R5 —  +  산출 정합 보존)
- *
- * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 outer
- * Box 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 screen space
- * (zoomed) 다 ( +  산출 — graphicsLayer 가 inner Box 에 적용).
- * 본 Layer 의 size 는 [Modifier.fillMaxSize] (caller 가 cumulativeContentWidthPx /
- * cumulativeContentHeightPx 의 layerWidthHeightModifier 적용) 로 cumulative content 영역 전체
- * 흡수.
- *
- * #  — transformState 인자 cascading (+ 정합)
- *
- *  ~  산출 시점의 [InputCoordinateResolver.contentPixelToPageLocalEMU]
- * 호출은 transformState 인자 없는 시그니처를 사용했다 ( 산출 보존). 그러나
- *  +  의 graphicsLayer 결선 이후 outer pointerInput Layer 의 좌표
- * 가 screen space (zoomed) 가 되었으므로, transformState 인자 부재 → default
- * [TransformState.IDENTITY] 적용 → zoom 활성 시점에 inverse transform 미적용 → cursor placement /
- * 손글씨 / ShapeDrawing 좌표 mismatch 의 결함 path (H_GESTURE_1 —  Investigation 식별)
- * 가 존재했다.
- *
- * 본  영역에서 [EditorInputLayer] 시그니처에 [transformState] 인자가 추가되고, 4 helper
- * ([runTapPath] / [runStrokePath] / [runEraserPath] / [runShapePath]) + [dispatchTapAtContentPixel]
- * 시그니처에도 동일 cascading 된다 (— 각 helper 시그니처 추가, KISS + DRY 정합).
- * 6 호출 site 의 [InputCoordinateResolver.contentPixelToPageLocalEMU] 호출이 transformState 인자를 명시
- * 결선하여 inverse transform 이 매 호출마다 정확히 적용된다 — H_GESTURE_1 PASS 정합 회복.
- *
- * #  — transformStateProvider lambda 전환 (+ 정합)
- *
- *  산출 시점의 [transformState] 인자는 매 recomposition 시점에 evaluate 된 snapshot
- * 이었다. Compose recomposition 정책상 caller (EditorCanvas) 의 graphicsLayer scaleX / scaleY 가
- * `Modifier.graphicsLayer(scaleY = transformState.scale)` 로 binding 되어 있어 transform 이
- * 변하면 recomposition 이 trigger 된다. 그러나 현재 [pointerInput] key 는 (fingerAsPenEnabled,
- * inputMode, penConfig) 만 포함 — transformState 가 변경되어도 awaitEachGesture coroutine 은
- * restart 되지 않는다. 그 결과 awaitEachGesture body 의 closure 가 capture 한 **stale TransformState**
- * 인스턴스가 다음 stroke 의 endLiveStroke 까지 그대로 사용되어, gesture 시작 후 zoom / pan 이
- * 변경되어도 inverse transform 이 stale 값으로 적용되는 결함 path ( —
- *  Investigation 식별) 가 존재했다.
- *
- * 본  영역에서 [transformState] 인자가 `transformStateProvider: () -> TransformState`
- * lambda 로 전환된다 (정합). lambda 자체는 closure 안에서 capture 되나, 각 helper
- * 본문의 [InputCoordinateResolver.contentPixelToPageLocalEMU] 호출 시점마다 `transformStateProvider()`
- * invoke 가 fresh read 를 보장 — gesture 진행 중 transform 변화에 정확히 적용된다.
- *
- * **— pointerInput key 미포함 정합**: lambda 자체는 매 recomposition 시점에
- * 재생성되지 않으므로 (caller EditorCanvas 가 안정적 lambda reference 를 cascading), pointerInput
- * key 에 transformStateProvider 를 추가하면 awaitEachGesture coroutine 이 self-cancel 된다 —
- * gesture 진행 중 transform 변화 시 stroke 가 끊기는 결함이 발생. 본  영역에서
- * pointerInput key 변경 0 — `(fingerAsPenEnabled, inputMode, penConfig)` 보존. 매 호출 fresh read
- * 의 정합은 lambda invoke 자체가 흡수.
- *
- * #  — transformOriginFraction lambda cascading (+ 정합)
- *
- *  의 graphicsLayer 결선에서 [androidx.compose.ui.graphics.TransformOrigin]
- * fraction (0~1, X / Y 두 축) 이 pinch zoom 의 anchor pivot 으로 활성화되었다.
- * 그러나  ~  산출 시점의 [TransformState.screenToContent] 본문은
- * `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자 부재 — pivot 0 (top-left)
- * 가정으로 inverse transform 이 적용되어 zoom anchor 가 center 인 경우 hit 좌표가 mismatch 되는
- * 결함 path ( —  Investigation P1 실현) 가 존재했다.
- *
- * 본  영역에서 [EditorInputLayer] 시그니처에 [transformOriginFractionXProvider] /
- * [transformOriginFractionYProvider] (`() -> Float` lambda) 인자 2 가 추가되고, 4 helper
- * ([runTapPath] / [runStrokePath] / [runEraserPath] / [runShapePath]) + [dispatchTapAtContentPixel]
- * 시그니처에도 동일 cascading 된다 (—  sibling lambda 패턴 정합).
- * 6 호출 site 의 [InputCoordinateResolver.contentPixelToPageLocalEMU] 호출이 transformOriginFraction lambda
- * 인자를 명시 결선하여 pinch zoom anchor 변경 시점에도 fresh fraction read → screen pixel pivot 환산
- * → inverse transform 정확 적용 —  PASS 정합 회복.
- *
- * **정합 — pointerInput key 미포함**: lambda 자체는 매 recomposition 시점에 재생성되지
- * 않으므로 (caller EditorCanvas 가 안정적 lambda reference 를 cascading), pointerInput key 에
- * transformOriginFractionProvider 를 추가하면 awaitEachGesture coroutine 이 self-cancel 된다 —
- * gesture 진행 중 anchor 변화 시 stroke 가 끊기는 결함이 발생. 본  영역에서 pointerInput
- * key 변경 0 — `(fingerAsPenEnabled, inputMode, penConfig)` 보존 ( sibling 정합).
- * 매 호출 fresh read 의 정합은 lambda invoke 자체가 흡수 (closure stale capture 차단).
- *
- * # 도메인 명명 — `EditorInputLayer` (정합)
- *
- * 약식 식별자 (`InputLayer`, `EIL`) 사용 금지. 본 Composable 의 책임 (Editor 의 통합 입력 Layer —
- * 손글씨 + cursor placement) 을 명시. 기존 sibling Layer 명명 (`InkInputLayer` /
- * `TapToMoveCursorLayer`) 와 명확히 구분 ( 영역에서 두 Layer 폐기 후 본 Layer 가 단일
- * SSoT 결선).
+ * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 outer Box
+ * 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 screen space(zoomed).
+ * 좌표 inverse transform 은 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState /
+ * transformOriginScreen pivot lambda cascading 으로 매 호출 fresh read 한다([pointerInput] key 미포함 —
+ * key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다). [transformStateProvider] /
+ * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
  *
  * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
- * @param cursor 현재 [Cursor] (정합 — endLiveStroke targetPageId 는 cursor.pageId).
- *   nullable — 호출자 (EditorCanvas) 의 defensive guard path (cursor null 시 본 Composable
- *   진입 0 — caller 가 wrap if 분기). 본 Composable 안에서는 non-null 가정 (시그니처 정합) +
- *   resolveTargetPageId 의 fallback path 가 cursor.pageId null 시점에 첫 PermanentPage 사용.
- * @param inputMode 현재 [InputMode] (정합 — caller 의 `when (inputMode)` 분기
- *   path 폐기, 본 Composable 안 inner 분기 전환). [InputMode.TextInput] 시점에서만 [PointerType.Touch] +
- *   fingerAsPenEnabled=false 의 [runTapPath] 진입 — 다른 InputMode (HandwritingInput /
- *   ShapeDrawing) 시점은 skip (consume 0 → outer Box 위임).
- * @param fingerAsPenEnabled DrawTab Section 0 Switch 의 toggle state ( 산출 정합
- *   보존). [PointerType.Touch] 입력 처리 path 결정 — `true` 시 [runStrokePath] (Finger as Pen),
- *   `false` 시 [InputMode.TextInput] 만 [runTapPath] 진입, 그 외 InputMode 는 skip.
- * @param penConfig 현재 [PenConfig] ( 산출 정합 보존 — F8 P1 회귀 복구).
- *   [HandwritingViewModel.startLiveStroke] / [HandwritingViewModel.endLiveStroke] dispatch 시
- *   사용되는 PEN type / color / baseWidth 의 source.
- * @param handwritingViewModel [HandwritingViewModel] 인스턴스 ( 의 DI 등록 + EditorScreen
- *   의 koinViewModel 결선 결과). [runStrokePath] 의 startLiveStroke / continueLiveStroke /
- *   endLiveStroke / cancelLiveStroke dispatch 진입점.
- * @param editorViewModel [EditorViewModel] 인스턴스. [runTapPath] 의 [EditorCommand.MoveCursor]
- *   dispatch 진입점.
- * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스 (정합 — content-pixel →
- *   page-local EMU 변환의 SSoT 단일 위치).
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
- *   transform 결선을 매 호출 fresh read 로 보장 — closure 안 capture 된 stale snapshot 차단
- *   (). caller (EditorCanvas) 의 transformState state 를 capture 한
- *   lambda 가 cascading 된다. 본 인자는 [pointerInput] key 에 미포함 (— lambda
- *   자체가 매 호출 fresh read 정합 → pointerInput key 추가 시 self-cancel 결함 회피).
- * @param transformOriginFractionXProvider graphicsLayer 의
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 을 제공하는 lambda (
- *    — + 정합 —  sibling
- *   lambda 패턴). pinch zoom anchor 의 X 축 pivot fraction (centroid X / cumulativeContentWidthPx)
- *   의 fresh read source — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문에서 cumulative content
- *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선. caller (EditorCanvas) 의 transformOriginFraction state 를 capture 한 lambda
- *   가 cascading. default `{ 0f }` — 호출자 인자 생략 시 pivot top-left.
- *   본 인자는 [pointerInput] key 에 미포함 (lambda 자체가 매 호출 fresh read →
- *   pointerInput key 추가 시 self-cancel 결함 회피).
- * @param transformOriginFractionYProvider graphicsLayer 의
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 을 제공하는 lambda (
- *   ). pinch zoom anchor 의 Y 축 pivot fraction (centroid Y /
- *   cumulativeContentHeightPx) 의 fresh read source — [InputCoordinateResolver.contentPixelToPageLocalEMU]
- *   본문에서 cumulative content height pixel 곱으로 screen pixel pivot 환산 →
- *   [TransformState.screenToContent] 의 inverse transform pivot 결선. caller (EditorCanvas) 의
- *   transformOriginFraction state 를 capture 한 lambda 가 cascading. default `{ 0f }` — 호출자
- *   인자 생략 시 pivot top-left. 본 인자는 [pointerInput] key 에 미포함.
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
- *   * 160f`).
- * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback (
- *    +  산출 정합 보존). 호출자 (EditorScreen) 가 closure 본문 안에서
- *   invisible BasicTextField 의 imeFocusRequester.requestFocus() +
- *   LocalSoftwareKeyboardController.show() + imeTextFieldValue reset 을 수행. default `{}` —
- *   호출자 인자 생략 시 IME 활성화 0 (defensive).
- * @param shapeViewModel [ShapeViewModel] 인스턴스 (  —
- *   + + 정합). [InputMode.ShapeDrawing] 진입 시점에 [runShapePath]
- *   path 의 [ShapeViewModel.startDrawing] / [ShapeViewModel.updateDrawing] /
- *   [ShapeViewModel.commitShape] / [ShapeViewModel.cancelDrawing] dispatch 진입점. nullable +
- *   default null — Preview / 테스트 호출자가 인자 생략 시 ShapeDrawing 분기 진입 0 (defensive
- *   guard, 다른 ViewModel 인자와 동일 정책 — handwritingViewModel / editorViewModel 정합).
- * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 layerWidthHeightModifier 등으로
- *   layout 결정).
+ * @param cursor 현재 [Cursor] (손글씨 / 도형 commit 시 targetPageId 결정 source).
+ *   nullable 이 아닌 시그니처 — 호출자 (EditorCanvas) 가 cursor null 시 본 Composable 진입 0
+ *   (wrap if 분기). [resolveTargetPageId] 의 fallback 이 cursor.pageId 미존재 시 첫 PermanentPage 사용.
+ * @param inputMode 현재 [InputMode]. [InputMode.ShapeDrawing] 모드는 어댑터 pre-gate 가 [runShapePath]
+ *   로 분기하고, 그 외 모드의 Touch & !fingerAsPenEnabled 입력만 엔진 펌프에 도달한다.
+ * @param fingerAsPenEnabled 손가락을 펜으로 사용하는 설정. `true` 면 Touch 도 손글씨 pre-gate 로 분기.
+ * @param penConfig 현재 [PenConfig] (penType / color / baseWidth) — 손글씨 / 지우개 dispatch 의 source.
+ *   [pointerInput] key 에 포함되어 변경 시 awaitEachGesture coroutine 이 재진입해 stale capture 를 차단한다.
+ * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [runStrokePath] / [runEraserPath] 의
+ *   startLiveStroke / continueLiveStroke / endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt 진입점.
+ * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch 진입점.
+ * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스 — content-pixel → page-local EMU
+ *   변환의 SSoT 단일 위치 ([resolveHit] / 각 path 가 위임).
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda. outer Box (graphicsLayer
+ *   외부) 좌표가 screen space (zoomed) 이므로, [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   호출 시점마다 `transformStateProvider()` 로 fresh read 해 inverse transform 을 적용한다. closure
+ *   stale capture 차단을 위해 [pointerInput] key 에 미포함한다(추가 시 gesture 진행 중 self-cancel).
+ *   `ViewportTransform` 액션 실행 시 cascade 의 base [TransformState] source 로도 사용한다(매 프레임 fresh
+ *   read — drag 진행 중 외부 변경 정합).
+ * @param onViewportTransform `ViewportTransform` 액션의 cascade([TransformState.zoom] →
+ *   [TransformState.pan] → [ViewportCalculator.constrainTransform]) 결과를 호출자에게 전달하는 콜백.
+ *   호출자(EditorCanvas)가 본 콜백으로 자신의 transformState 를 갱신한다 — viewport 변형 단일 합류 지점.
+ *   1-finger Touch pan(`factor=1f`)과 2-finger pinch zoom + pan 이 모두 이 콜백으로 합류한다.
+ *   default `{}` (viewport 미배선 시 변형 적용 0).
+ * @param viewportCalculator `ViewportTransform` cascade 의 [ViewportCalculator.constrainTransform]
+ *   (scale clamp + pan boundary clamp) 적용 source. nullable + default null — null 시 `ViewportTransform`
+ *   미실행(consume 0).
+ * @param viewportSizeProvider 현재 viewport pixel [IntSize] 의 fresh read lambda —
+ *   [ViewportCalculator.constrainTransform] 의 pan boundary clamp 산출 source. closure stale capture
+ *   차단을 위해 [pointerInput] key 에 미포함한다. default `{ IntSize.Zero }`.
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
+ *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
+ *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
+ * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
+ *   (호출자가 invisible BasicTextField 포커스 / IME 표시 수행). default `{}` (IME 활성화 0).
+ * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
+ *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
+ *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
+ * @param elementControllers [ElementControllerSet] 인스턴스 — element 조작의 hit 위임(resolve) +
+ *   선택 / 조작 라이프사이클 진입점. nullable + default null — 인자 생략 시 element 조작 0 (cursor 배치 /
+ *   pan 만, defensive guard).
+ * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 layerWidthHeightModifier 등으로 layout 결정).
  *
- * @see InkInputLayer
- * @see TapToMoveCursorLayer
+ * @see GestureEngine
  * @see HandwritingViewModel
  * @see ShapeViewModel
  * @see EditorCommand.MoveCursor
@@ -355,54 +197,36 @@ fun EditorInputLayer(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float = { 0f },
-    transformOriginFractionYProvider: () -> Float = { 0f },
+    transformOriginScreenXProvider: () -> Float = { 0f },
+    transformOriginScreenYProvider: () -> Float = { 0f },
     dpi: Float,
     onTapDispatched: () -> Unit = {},
+    onViewportTransform: (TransformState) -> Unit = {},
+    viewportCalculator: ViewportCalculator? = null,
+    viewportSizeProvider: () -> IntSize = { IntSize.Zero },
     shapeViewModel: ShapeViewModel? = null,
+    elementControllers: ElementControllerSet? = null,
     modifier: Modifier = Modifier
 ) {
+    // 순수 제스처 엔진 주입 — stateless 순수 함수이므로 remember 로만 보유(DI 불요, 인스턴스 공유 안전).
+    val engine: GestureEngine = remember { DefaultGestureEngine() }
+
     Layout(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(fingerAsPenEnabled, inputMode, penConfig) {
-                // ============================================================================
-                //   — touchSlop SSoT (정합)
-                //
-                // PointerInputScope 안 viewConfiguration property 는 Compose Foundation 의
-                // PointerInputScope interface 가 자체 노출하는 ViewConfiguration. runTapPath 의
-                // drag detection 본문 안에서 awaitPointerEventScope 단계의 viewConfiguration
-                // 직접 사용 (정합 — touchSlop 보존).
-                // ============================================================================
+            // key 불변식 — transformState / transformOriginScreen pivot 은 fresh read lambda 로만 접근(key 미포함).
+            // key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다.
+            .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers) {
+                // touchSlop SSoT — PointerInputScope 가 노출하는 ViewConfiguration.
                 val touchSlop = viewConfiguration.touchSlop
+                val longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis
 
                 awaitEachGesture {
-                    // 1) 첫 down — default Main pass 사용 ( 산출 정합 보존).
+                    // 첫 down — default Main pass.
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
 
-                    // ============================================================================
-                    //   — InputMode.ShapeDrawing 분기 우선 routing
-                    //   ( + + + 정합)
-                    //
-                    // [InputMode.ShapeDrawing] 진입 시점은 PointerType 무관하게 [runShapePath] 로
-                    // routing 한다 (ShapeDrawing 은 mode-driven path).
-                    // [shapeViewModel] non-null + [inputMode] is [InputMode.ShapeDrawing]
-                    // 시점에만 진입 — Preview / 테스트 호출자 (shapeViewModel = null) 는 자연
-                    // fallback (기존 firstDown.type when 분기 routing).
-                    //
-                    // ## 우선 routing 정합 ( 의 firstDown.type when 분기 보존)
-                    //
-                    // 본 ShapeDrawing 분기는 firstDown.type when 분기 *전* 에 위치 — ShapeDrawing
-                    // 모드 진입 시점은 손글씨 / cursor placement 분기 자체를 바이패스. ShapeDrawing
-                    // 모드 외 (TextInput / HandwritingInput) 시점은 본 분기 진입 0 → 기존 when
-                    // 분기 자연 routing ( 산출 변경 0).
-                    //
-                    // ## firstDown.consume() — 본 분기 안 즉시 호출 (defensive guard)
-                    //
-                    // [runShapePath] 진입 직전 firstDown.consume() 즉시 호출 ( 산출
-                    // 의 PointerType.Stylus / Eraser / Touch+fingerAsPenEnabled 분기 패턴 정합 —
-                    // defensive guard).
-                    // ============================================================================
+                    // ── (1) 어댑터 진입 pre-gate (엔진 진입 전 선차단) ─────────────────────
+                    // ShapeDrawing 모드 → 도형 그리기 path (PointerType 무관).
                     if (inputMode is InputMode.ShapeDrawing && shapeViewModel != null) {
                         firstDown.consume()
                         runShapePath(
@@ -412,109 +236,499 @@ fun EditorInputLayer(
                             shapeViewModel = shapeViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
-                            transformOriginFractionXProvider = transformOriginFractionXProvider,
-                            transformOriginFractionYProvider = transformOriginFractionYProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
                             dpi = dpi
                         )
                         return@awaitEachGesture
                     }
 
-                    // ============================================================================
-                    //   — firstDown.type when 분기 통합 routing
-                    //   (+ 정합 — sub-area A2-1 Z-order 충돌 회피)
-                    //
-                    // 기존 InkInputLayer ( 산출) + TapToMoveCursorLayer (
-                    //  산출) 의 PointerType 분기 path 를 단일 when 분기로 통합. 동일한
-                    // PointerType.Touch + fingerAsPenEnabled=true 입력에 대해 두 Layer 가 동시
-                    // dispatch 받던 충돌 path 제거.
-                    // ============================================================================
-                    when (firstDown.type) {
-                        PointerType.Stylus, PointerType.Eraser -> {
-                            // Stylus / Eraser → 항상 손글씨 입력 (InkInputLayer 본문 흡수).
-                            //   defensive guard — firstDown.consume() 즉시 호출 (
-                            //   정합 보존).
-                            firstDown.consume()
-                            runStrokePath(
-                                firstDown = firstDown,
+                    // Stylus / Eraser / (Touch & fingerAsPenEnabled) → 손글씨 path.
+                    val pointerKind = firstDown.type.toPointerKind()
+                    val isHandwriting = pointerKind == PointerKind.Stylus ||
+                        pointerKind == PointerKind.Eraser ||
+                        (pointerKind == PointerKind.Touch && fingerAsPenEnabled)
+                    if (isHandwriting) {
+                        firstDown.consume()
+                        runStrokePath(
+                            firstDown = firstDown,
+                            document = document,
+                            cursor = cursor,
+                            penConfig = penConfig,
+                            handwritingViewModel = handwritingViewModel,
+                            inputCoordinateResolver = inputCoordinateResolver,
+                            transformStateProvider = transformStateProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
+                            dpi = dpi
+                        )
+                        return@awaitEachGesture
+                    }
+
+                    // Mouse / Unknown → skip (defensive — consume 0 → outer Box 위임).
+                    if (pointerKind != PointerKind.Touch) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "skip — pointerKind=$pointerKind (consume 0 → outer Box 위임)")
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    // ── (2) 초기 동시 2-finger 가드 (stroke/element 부작용 전 → ZoomPan 직행) ──
+                    // 첫 down 시점에 이미 2 finger 이면 down baking / SingleTouch 대기를 건너뛰고
+                    // ZoomPan 펌프로 직행한다 — viewport 변형이 본 단일 레이어로 합류한다.
+                    if (currentEvent.changes.count { it.pressed } >= 2) {
+                        pumpLoop(
+                            initial = GestureState.ZoomPan(firstDown.position.toPoint2D()),
+                            engine = engine,
+                            ctx = GestureContext(
+                                inputMode = inputMode,
+                                pointerKind = pointerKind,
+                                fingerAsPenEnabled = fingerAsPenEnabled,
+                                shapeAvailable = shapeViewModel != null,
+                                hitTarget = HitTarget.Empty,
+                                touchSlop = touchSlop
+                            ),
+                            document = document,
+                            elementControllers = elementControllers,
+                            editorViewModel = editorViewModel,
+                            inputCoordinateResolver = inputCoordinateResolver,
+                            transformStateProvider = transformStateProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
+                            dpi = dpi,
+                            onTapDispatched = onTapDispatched,
+                            onViewportTransform = onViewportTransform,
+                            viewportCalculator = viewportCalculator,
+                            viewportSizeProvider = viewportSizeProvider,
+                            session = ElementManipulationSession()
+                        )
+                        return@awaitEachGesture
+                    }
+
+                    // ── (3) down 시점 1회 baking — GestureContext 구성 (select 부작용 0) ──────
+                    val downPos = firstDown.position.toPoint2D()
+                    val hitTarget = resolveHit(
+                        document = document,
+                        downPosition = downPos,
+                        elementControllers = elementControllers,
+                        inputCoordinateResolver = inputCoordinateResolver,
+                        transformStateProvider = transformStateProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider,
+                        dpi = dpi
+                    )
+                    val ctx = GestureContext(
+                        inputMode = inputMode,
+                        pointerKind = pointerKind,
+                        fingerAsPenEnabled = fingerAsPenEnabled,
+                        shapeAvailable = shapeViewModel != null,
+                        hitTarget = hitTarget,
+                        touchSlop = touchSlop
+                    )
+
+                    // element 조작 실행 상태 (drag-loop 가드 holder) — 어댑터-local.
+                    val elementSession = ElementManipulationSession()
+
+                    // ── (4) 초기 PointerDown event 주입 ───────────────────────────────────
+                    var state: GestureState = GestureState.Idle
+                    val downTransition = engine.process(
+                        state,
+                        GestureEvent.PointerDown(
+                            pos = downPos,
+                            pointerKind = pointerKind,
+                            pointerId = firstDown.id.value,
+                            pressure = firstDown.pressure
+                        ),
+                        ctx
+                    )
+                    executeActions(
+                        actions = downTransition.actions,
+                        change = firstDown,
+                        ctx = ctx,
+                        document = document,
+                        elementControllers = elementControllers,
+                        editorViewModel = editorViewModel,
+                        inputCoordinateResolver = inputCoordinateResolver,
+                        transformStateProvider = transformStateProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider,
+                        dpi = dpi,
+                        onTapDispatched = onTapDispatched,
+                        onViewportTransform = onViewportTransform,
+                        viewportCalculator = viewportCalculator,
+                        viewportSizeProvider = viewportSizeProvider,
+                        session = elementSession
+                    )
+                    state = downTransition.newState
+
+                    // ── (5) SingleTouch — long-press 절대 deadline 경합 (SingleTouch 잔류 구간 한정) ──
+                    // gesture 시작 시 1회 건 절대 deadline — 정지 hold 중 sub-slop jitter 가 타이머를
+                    // 재시작시키지 않도록 단일 withTimeoutOrNull 이 감싼다. 단, deadline 은 SingleTouch
+                    // *잔류* 구간에만 적용한다(stopWhenLeavingSingleTouch=true) — drag → pan / element
+                    // 조작 / pinch zoom 으로 SingleTouch 를 이탈하면 첫 펌프가 즉시 반환하고, 후속 drag
+                    // 펌프(step 6)는 deadline 밖에서 진행한다. 이로써 deadline 을 넘기는 drag / pan / zoom
+                    // 이 강제 취소 + stale long-press 발화로 이어지지 않는다.
+                    val current = state
+                    if (current is GestureState.SingleTouch) {
+                        val resolvedState = withTimeoutOrNull(longPressTimeoutMillis) {
+                            pumpLoop(
+                                initial = current,
+                                engine = engine,
+                                ctx = ctx,
                                 document = document,
-                                cursor = cursor,
-                                penConfig = penConfig,
-                                handwritingViewModel = handwritingViewModel,
+                                elementControllers = elementControllers,
+                                editorViewModel = editorViewModel,
                                 inputCoordinateResolver = inputCoordinateResolver,
                                 transformStateProvider = transformStateProvider,
-                                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                                transformOriginFractionYProvider = transformOriginFractionYProvider,
-                                dpi = dpi
+                                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                                transformOriginScreenYProvider = transformOriginScreenYProvider,
+                                dpi = dpi,
+                                onTapDispatched = onTapDispatched,
+                                onViewportTransform = onViewportTransform,
+                                viewportCalculator = viewportCalculator,
+                                viewportSizeProvider = viewportSizeProvider,
+                                session = elementSession,
+                                stopWhenLeavingSingleTouch = true
                             )
                         }
-                        PointerType.Touch -> {
-                            if (fingerAsPenEnabled) {
-                                // Finger as Pen — InkInputLayer 본문 흡수 ( 산출).
-                                //   defensive guard — firstDown.consume() 즉시 호출.
-                                firstDown.consume()
-                                runStrokePath(
-                                    firstDown = firstDown,
-                                    document = document,
-                                    cursor = cursor,
-                                    penConfig = penConfig,
-                                    handwritingViewModel = handwritingViewModel,
-                                    inputCoordinateResolver = inputCoordinateResolver,
-                                    transformStateProvider = transformStateProvider,
-                                    transformOriginFractionXProvider = transformOriginFractionXProvider,
-                                    transformOriginFractionYProvider = transformOriginFractionYProvider,
-                                    dpi = dpi
-                                )
-                            } else if (inputMode is InputMode.TextInput) {
-                                // Touch + Switch OFF + InputMode.TextInput → cursor placement
-                                //   (TapToMoveCursorLayer 본문 흡수,  +
-                                //    산출 정합).
-                                //   firstDown.consume() 미수행 — drag 진입 시 outer Box 의
-                                //   1-finger Touch panning path 위임 ( 산출 정합).
-                                runTapPath(
-                                    firstDown = firstDown,
-                                    touchSlop = touchSlop,
-                                    document = document,
-                                    editorViewModel = editorViewModel,
-                                    inputCoordinateResolver = inputCoordinateResolver,
-                                    transformStateProvider = transformStateProvider,
-                                    transformOriginFractionXProvider = transformOriginFractionXProvider,
-                                    transformOriginFractionYProvider = transformOriginFractionYProvider,
-                                    dpi = dpi,
-                                    onTapDispatched = onTapDispatched
-                                )
-                            } else {
-                                // Touch + Switch OFF + InputMode != TextInput (HandwritingInput /
-                                //   ShapeDrawing) → skip (consume 0 → outer Box 위임). v0.x 의
-                                //   HandwritingInput InputMode 시점은 fingerAsPenEnabled 무관
-                                //   Touch 입력 무처리 (Stylus / Eraser 만 본 Composable 가 흡수).
-                                //   ShapeDrawing 은 후속 Iteration 영역.
-                                if (BuildConfig.DEBUG) {
-                                    Log.d(
-                                        TAG,
-                                        "skip — Touch + fingerAsPenEnabled=false + " +
-                                            "inputMode=$inputMode (consume 0 → outer Box panning 위임)"
-                                    )
-                                }
-                                return@awaitEachGesture
-                            }
-                        }
-                        else -> {
-                            // Mouse / Unknown / 등 → skip (defensive — 미정의 동작 회피).
-                            if (BuildConfig.DEBUG) {
-                                Log.d(
-                                    TAG,
-                                    "skip — pointerType=${firstDown.type} " +
-                                        "(consume 0 → outer Box 위임)"
-                                )
-                            }
+                        if (resolvedState == null) {
+                            // deadline 경과 = long-press. 첫 펌프가 SingleTouch 이탈 즉시 반환하므로,
+                            // null(타임아웃)은 펌프가 SingleTouch 에 머문 채 deadline 을 넘긴 경우로만 도달한다.
+                            val timeoutTransition = engine.process(
+                                current,
+                                GestureEvent.Timeout(TimeoutKind.LONG_PRESS, current.downPos),
+                                ctx
+                            )
+                            executeActions(
+                                actions = timeoutTransition.actions,
+                                change = firstDown,
+                                ctx = ctx,
+                                document = document,
+                                elementControllers = elementControllers,
+                                editorViewModel = editorViewModel,
+                                inputCoordinateResolver = inputCoordinateResolver,
+                                transformStateProvider = transformStateProvider,
+                                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                                transformOriginScreenYProvider = transformOriginScreenYProvider,
+                                dpi = dpi,
+                                onTapDispatched = onTapDispatched,
+                                onViewportTransform = onViewportTransform,
+                                viewportCalculator = viewportCalculator,
+                                viewportSizeProvider = viewportSizeProvider,
+                                session = elementSession
+                            )
                             return@awaitEachGesture
                         }
+                        state = resolvedState
+                    }
+
+                    // ── (6) drag / 종료 펌프 (long-press 경합을 벗어난 후) ─────────────────
+                    // [GestureState.Idle] 이 아니면 펌프를 이어간다. [GestureState.ZoomPan] 도 본
+                    // 단일 레이어가 직접 흡수하므로(viewport 단일 합류) 펌프를 계속한다 — 종료는
+                    // 펌프 안에서 [GestureState.Idle] 도달 시.
+                    if (state !is GestureState.Idle) {
+                        pumpLoop(
+                            initial = state,
+                            engine = engine,
+                            ctx = ctx,
+                            document = document,
+                            elementControllers = elementControllers,
+                            editorViewModel = editorViewModel,
+                            inputCoordinateResolver = inputCoordinateResolver,
+                            transformStateProvider = transformStateProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
+                            dpi = dpi,
+                            onTapDispatched = onTapDispatched,
+                            onViewportTransform = onViewportTransform,
+                            viewportCalculator = viewportCalculator,
+                            viewportSizeProvider = viewportSizeProvider,
+                            session = elementSession
+                        )
                     }
                 }
             }
     ) { _, constraints ->
         // 자체 자식 0 — placement 만 담당 (gesture 만 처리하는 invisible Layer).
         layout(constraints.maxWidth, constraints.maxHeight) { /* no children */ }
+    }
+}
+
+/**
+ * element 조작 실행 상태 holder — 어댑터-local drag-loop 가드.
+ *
+ * 순수 엔진은 grab 신호([GestureAction.ElementGrab] / [GestureAction.ElementDragTo] /
+ * [GestureAction.ElementRelease] / [GestureAction.ElementCancel])만 산출하고, element 의 move /
+ * resize / rotate 산식은 [ElementTransformController] 가 담당한다. 그 산식이 필요로 하는 실행 캐시
+ * (활성 controller / grab base / 직전 hit / 회전 중심 / 잡은 핸들)를 본 holder 가 보유한다 —
+ * 엔진 상태([GestureState.ElementManipulating].hit.grabBase)가 SSoT 이고 본 holder 는 실행 캐시다.
+ *
+ * @property activeController 조작 라이프사이클을 구동할 controller (ElementGrab 시 resolve 로 획득).
+ * @property grabbedHandle null = body grab(move), non-null = handle grab(resize / rotate).
+ * @property grabHit grab 시점 page-local 좌표 (resize total-delta base).
+ * @property previousHit 직전 프레임 page-local 좌표 (move / rotate frame-증분 base + page 경계 추적).
+ * @property rotationCenter 회전 중심 (handle-rotate frame-증분 각도 산출용, grab 시점 1회 캐시).
+ * @property grabOwnerPageId grab 시점 1회 baked 된 owner page (drag-loop frame-skip 비교 anchor).
+ *   매 프레임 [previousHit] 재할당으로 drift 하는 page 추적을 대체하는 불변 anchor 다 —
+ *   `previousHit.pageId` 는 첫 프레임 후 band 로 drift 하므로 안정적 비교 기준이 못 된다.
+ *   self-hit 재-grab 은 `findOwnerPageId` 산출 owner 가, first-select 는 page-keyed resolve
+ *   성공 전제상 band=owner 가 baked 되어 양 경로 모두 owner 를 가리킨다.
+ */
+private class ElementManipulationSession {
+    var activeController: ElementTransformController<*>? = null
+    var grabbedHandle: HandlePosition? = null
+    var grabHit: PageLocalHit? = null
+    var previousHit: PageLocalHit? = null
+    var rotationCenter: PointEMU? = null
+    var grabOwnerPageId: PageId? = null
+}
+
+/**
+ * down 시점 1회 호출되는 hit 판정 — 부작용(select 람다) 없이 [HitTarget] 을 산출한다.
+ *
+ * 현 element 조작 path 의 handle-우선 → body-resolve → miss 순서를 select 부작용 없이 재현한다.
+ * controller 선택과 `select()` 실행은 `ElementGrab` / `ElementTap` 실행 시점에 한다(여기서 미수행).
+ *
+ * 1. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X) → [HitTarget.Empty].
+ * 2. handle 판정 — 선택된 element 가 있는 controller 에서만 [ElementTransformController.findHandleAt].
+ *    핸들이 잡히면 [HitTarget.Element] (grabbedHandle non-null).
+ * 3. body 판정 — handle miss 시 [ElementControllerSet.resolve] 의 hit (단, select 람다 미실행).
+ *    body hit → [HitTarget.Element] (grabbedHandle null).
+ * 4. 둘 다 miss — page hit 자체는 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 해제 의도" 로
+ *    [HitTarget.Empty], 선택이 없으면 cursor 배치 가능 영역이므로 [HitTarget.Text].
+ *
+ * [elementControllers] 가 null(element 조작 미배선)이면 element 판정을 건너뛰고 page hit 여부로만
+ * [HitTarget.Text] / [HitTarget.Empty] 를 산출한다.
+ *
+ * `internal` 가시성 — Compose scope 비의존 순수 변환이라 모듈 내 단위 테스트로 select 부작용 0 을 검증한다.
+ *
+ * @return down 시점 [HitTarget].
+ */
+internal fun resolveHit(
+    document: Document,
+    downPosition: Point2D,
+    elementControllers: ElementControllerSet?,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float
+): HitTarget {
+    val firstHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = downPosition.x,
+        contentY = downPosition.y,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return HitTarget.Empty
+
+    if (elementControllers != null) {
+        // 2. handle 판정 — 선택된 element 가 있는 controller 에서만(findHandleAt 의 selected 전제).
+        val shapeController = elementControllers.shapeController
+        val imageController = elementControllers.imageController
+        // zoom 보정 반경 — 저배율(scale<1)에서 화면상 일정 px 잡기 면적을 유지하도록 EMU 반경을
+        // 1/scale 로 확대한다. 고배율(scale>1)에서 반경이 절대값 미만으로 축소돼 잡기 어려워지는
+        // 회귀는 DEFAULT_HANDLE_RADIUS 하한으로 차단한다(저배율 확대만 적용). scale 단일 출처는
+        // transformStateProvider(SSoT) — resolveHit 이 이미 보유한다.
+        val scale = transformStateProvider().scale
+        val handleRadius = (HandlePosition.DEFAULT_HANDLE_RADIUS / scale).toInt()
+            .coerceAtLeast(HandlePosition.DEFAULT_HANDLE_RADIUS)
+        val shapeHandle = if (shapeController.selectedElement.value != null) {
+            shapeController.findHandleAt(firstHit.point, handleRadius)
+        } else null
+        if (shapeHandle != null) {
+            val selectedId = shapeController.selectedId.value
+            if (selectedId != null) {
+                return HitTarget.Element(selectedId, shapeHandle, firstHit.toGrabBase())
+            }
+        }
+        val imageHandle = if (imageController.selectedElement.value != null) {
+            imageController.findHandleAt(firstHit.point, handleRadius)
+        } else null
+        if (imageHandle != null) {
+            val selectedId = imageController.selectedId.value
+            if (selectedId != null) {
+                return HitTarget.Element(selectedId, imageHandle, firstHit.toGrabBase())
+            }
+        }
+
+        // 3.5 self-hit — 이미 선택된 element 의 재-grab 한정 page-agnostic body 판정.
+        //     handle 과 동일 소스(selectedElement 라이브 geometry)로 page-keyed resolve 의
+        //     owner≠band miss 에 면역. grabBase.pageId 는 owner page(findOwnerPageId) — drag-loop
+        //     frame-skip 비교 및 grab 직접 매핑의 좌표계 정합 전제. page-keyed resolve 보다 우선.
+        val selfHit = resolveSelfBody(document, shapeController, imageController, firstHit.point)
+        if (selfHit != null) {
+            return selfHit
+        }
+
+        // 3. body 판정 — resolve 의 hit element(select 람다 미실행).
+        val resolution = elementControllers.resolve(firstHit.pageId, firstHit.point)
+        if (resolution != null) {
+            return HitTarget.Element(resolution.element.id, null, firstHit.toGrabBase())
+        }
+
+        // 4. element miss — page hit 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 선택 해제"
+        //    의도이므로 Empty 로 산출한다(엔진이 Empty→Deselect 전이). 부작용 0 유지 — 실제
+        //    deselect/커서이동 합성은 executeActions Deselect 분기 시점. 선택 존재 판정은
+        //    위 handle 판정과 동일 selectedElement.value 를 재사용한다(추가 의존 0, SSoT).
+        val hasSelection = shapeController.selectedElement.value != null ||
+            imageController.selectedElement.value != null
+        if (hasSelection) {
+            return HitTarget.Empty
+        }
+    }
+
+    // 5. element miss + 선택 없음(또는 controllers 부재) — 텍스트(cursor 배치 가능) 영역.
+    return HitTarget.Text
+}
+
+/**
+ * 선택 element 재-grab 의 page-agnostic body self-hit 산출 — 부작용 0 ([HitTarget] 만 산출).
+ *
+ * [resolveHit] 의 step2(handle) 직후·step3(page-keyed body resolve) 앞에서 호출되어, 이미 선택된
+ * element 의 본체 down 을 page-keyed [ElementControllerSet.resolve] 의 owner≠band miss 에 면역인
+ * 경로로 인식한다. handle 판정([ElementTransformController.findHandleAt])과 동일하게 선택 element
+ * 의 라이브 geometry([ElementTransformController.containsBody])만으로 판정하므로 pageId 를 일절
+ * 참조하지 않는다.
+ *
+ * cross-type 단일 선택 불변(전역에서 shape·image 중 최대 1개만 선택)으로 [containsBody] true 후보
+ * controller 는 최대 1개다. 따라서 shape→image 판정 순서는 결과에 영향이 없으며(동시 후보 0),
+ * [resolveHit] step2 handle 판정 순서(shape→image)와 동일하게 두어 코드 일관성을 유지한다.
+ *
+ * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와 owner page
+ * ([Document.findOwnerPageId]) 로 [GrabBase] 를 구성해 [HitTarget.Element] (grabbedHandle=null,
+ * body grab)을 산출한다. `grabBase.pageId` 를 owner page 로 두는 이유는, 산출 [GrabBase] 가
+ * 하류 grab session 의 frame-skip 비교 및 controller 직접 매핑의 좌표계 기준이 되기 때문이다 —
+ * self-hit·grab·drag 가 단일 owner pageId 기준을 공유해야 page-keyed miss 에 일관 면역된다.
+ *
+ * 선택 element 가 없거나(둘 다 [containsBody] false) owner 가 미식별([findOwnerPageId] null)이면
+ * null 을 반환해 self-hit 미발화 → [resolveHit] 가 step3(page-keyed resolve)로 진행한다(미선택
+ * element 의 첫 body-tap 선택 경로 보존).
+ *
+ * @param document owner page lookup 대상.
+ * @param shapeController shape 선택 SSoT.
+ * @param imageController image 선택 SSoT.
+ * @param point 판정 좌표 (Page-local EMU, 화면 공간).
+ * @return self-hit [HitTarget.Element], 미발화 시 null.
+ */
+private fun resolveSelfBody(
+    document: Document,
+    shapeController: ElementTransformController<ShapeElement>,
+    imageController: ElementTransformController<ImageElement>,
+    point: PointEMU
+): HitTarget.Element? {
+    val (selectedId, owner) = when {
+        shapeController.selectedElement.value != null && shapeController.containsBody(point) ->
+            shapeController.selectedId.value to document.findOwnerPageId(
+                shapeController.selectedId.value ?: return null
+            )
+        imageController.selectedElement.value != null && imageController.containsBody(point) ->
+            imageController.selectedId.value to document.findOwnerPageId(
+                imageController.selectedId.value ?: return null
+            )
+        else -> return null
+    }
+    if (selectedId == null || owner == null) return null
+    return HitTarget.Element(selectedId, null, GrabBase(owner, point))
+}
+
+/**
+ * 단일 입력 펌프 — `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] →
+ * [executeActions] → 상태 갱신. [GestureState.Idle] 도달 시 종료.
+ *
+ * 좌표 변환(Compose `Offset` → [Point2D])과 손가락 개수 분기(`pressedCount`)는 어댑터 디테일이며,
+ * 엔진은 viewport 의도만 알고 몇 손가락에서 왔는지 모른다(C2 OCP 경계). 2-finger 프레임은
+ * [calculateZoom] / [calculatePan] / [calculateCentroid] 로 배율·이동·중심을 산출해
+ * [GestureEvent.MultiFingerMove] 로 주입한다 — 엔진의 [GestureState.ZoomPan] 전이가 합성
+ * `ViewportTransform` 을 산출하고, [executeActions] 가 cascade + 콜백 + consume 으로 실행한다(viewport
+ * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않고, 포인터 수가 2 미만으로 줄어
+ * [GestureEvent.PointerUp] 이 들어오면 엔진이 [GestureState.Idle] 로 종료한다.
+ *
+ * # long-press deadline 생명주기 — [stopWhenLeavingSingleTouch]
+ *
+ * long-press 절대 deadline([withTimeoutOrNull])은 [GestureState.SingleTouch] *잔류* 구간에만 적용되어야
+ * 한다. SingleTouch 를 떠난 뒤(drag → pan / element 조작 / pinch zoom)의 펌프는 deadline 밖에서
+ * 진행해야 하며, 그렇지 않으면 deadline(Android 기본 ~400ms)을 넘기는 일상적 drag / pan / zoom 이
+ * deadline 으로 강제 취소되고 stale long-press 가 발화한다.
+ *
+ * [stopWhenLeavingSingleTouch] 가 `true` 이면 펌프는 상태가 [GestureState.SingleTouch] 가 아니게 되는
+ * 즉시(또는 [GestureState.Idle] 도달 시) 반환한다 — 이 펌프만 deadline 으로 감싸고, 반환된 비-Idle
+ * 상태는 호출자가 deadline 밖 둘째 펌프(`false`)로 이어 종료([GestureState.Idle])시킨다. `false` 이면
+ * [GestureState.Idle] 도달 시에만 반환한다(drag / pan / zoom 전담).
+ *
+ * @param stopWhenLeavingSingleTouch `true` 면 SingleTouch 이탈 즉시 반환(deadline 으로 감쌀 첫 펌프),
+ *   `false` 면 [GestureState.Idle] 까지 진행(deadline 밖 둘째 펌프).
+ * @return 종료 시점 상태. [stopWhenLeavingSingleTouch] 가 `true` 인 첫 펌프가 SingleTouch 에 머문 채
+ *   타임아웃되면 호출자([withTimeoutOrNull])가 null 을 받고 long-press 를 발화한다. SingleTouch 이탈로
+ *   반환되면 비-Idle 상태이며, 그 외 정상 종료는 [GestureState.Idle] 이다.
+ */
+private suspend fun AwaitPointerEventScope.pumpLoop(
+    initial: GestureState,
+    engine: GestureEngine,
+    ctx: GestureContext,
+    document: Document,
+    elementControllers: ElementControllerSet?,
+    editorViewModel: EditorViewModel,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    onTapDispatched: () -> Unit,
+    onViewportTransform: (TransformState) -> Unit,
+    viewportCalculator: ViewportCalculator?,
+    viewportSizeProvider: () -> IntSize,
+    session: ElementManipulationSession,
+    stopWhenLeavingSingleTouch: Boolean = false
+): GestureState {
+    var state = initial
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val change = event.changes.first()
+        val pressedCount = event.changes.count { it.pressed }
+
+        val gestureEvent: GestureEvent = when {
+            pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPoint2D())
+            pressedCount >= 2 -> GestureEvent.MultiFingerMove(
+                centroid = event.calculateCentroid(useCurrent = true).toPoint2D(),
+                zoomChange = event.calculateZoom(),
+                panChange = event.calculatePan().toPoint2D()
+            )
+            else -> GestureEvent.PointerMove(change.position.toPoint2D(), change.pressure)
+        }
+
+        val transition = engine.process(state, gestureEvent, ctx)
+        executeActions(
+            actions = transition.actions,
+            change = change,
+            ctx = ctx,
+            document = document,
+            elementControllers = elementControllers,
+            editorViewModel = editorViewModel,
+            inputCoordinateResolver = inputCoordinateResolver,
+            transformStateProvider = transformStateProvider,
+            transformOriginScreenXProvider = transformOriginScreenXProvider,
+            transformOriginScreenYProvider = transformOriginScreenYProvider,
+            dpi = dpi,
+            onTapDispatched = onTapDispatched,
+            onViewportTransform = onViewportTransform,
+            viewportCalculator = viewportCalculator,
+            viewportSizeProvider = viewportSizeProvider,
+            session = session,
+            event = event
+        )
+        state = transition.newState
+
+        if (state is GestureState.Idle) {
+            return state
+        }
+        // 첫 펌프(deadline 으로 감싸짐)는 SingleTouch 이탈 즉시 반환 — drag / pan / zoom 은
+        // deadline 밖 둘째 펌프가 이어 처리한다(long-press deadline 이 drag 를 time-box 하지 않도록).
+        if (stopWhenLeavingSingleTouch && state !is GestureState.SingleTouch) {
+            return state
+        }
     }
 }
 
@@ -589,20 +803,14 @@ fun EditorInputLayer(
  *   (). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
  *   자체가 cascading 되며, [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 첫 줄에서
  *   `transformStateProvider()` invoke 가 fresh TransformState 를 산출.
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   height pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
@@ -613,8 +821,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
@@ -625,22 +833,18 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     }
 
     // first hit — content-pixel → page-local EMU 변환.
-    //     — transformStateProvider lambda cascading (
-    //   + 정합 —  의 transformState snapshot 인자 폐기).
-    //     — transformOriginFraction lambda cascading (
-    //   + 정합 —  sibling lambda 패턴 —  회복).
     //   outer Box pointerInput 좌표 = screen space (zoomed) → InputCoordinateResolver.contentPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
-    //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke 가 fresh
-    //   pivot fraction 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
+    //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
+    //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
     val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = document,
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
@@ -672,8 +876,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             handwritingViewModel = handwritingViewModel,
             inputCoordinateResolver = inputCoordinateResolver,
             transformStateProvider = transformStateProvider,
-            transformOriginFractionXProvider = transformOriginFractionXProvider,
-            transformOriginFractionYProvider = transformOriginFractionYProvider,
+            transformOriginScreenXProvider = transformOriginScreenXProvider,
+            transformOriginScreenYProvider = transformOriginScreenYProvider,
             dpi = dpi
         )
         return
@@ -747,23 +951,18 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             return
         } else {
             // drag — continueLiveStroke (page-local EMU 변환).
-            //     — transformStateProvider lambda cascading
-            //   (+ 정합 —  의 transformState
-            //   snapshot 인자 폐기).
-            //     — transformOriginFraction lambda cascading
-            //   (+ 정합 —  sibling —
-            //   회복). drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
-            //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke fresh
-            //   read → inverse transform pivot 정확 적용 (gesture 진행 중 zoom anchor 변화 시점에도
-            //   closure stale capture 차단).
+            //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
+            //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
+            //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
+            //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
-                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                transformOriginFractionYProvider = transformOriginFractionYProvider
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
                 // PointEMU.x/y (Long EMU,    정합) → StrokePoint(x: Long, y: Long, ...)
@@ -831,20 +1030,14 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading. firstHit 산출 시점은 caller ([runStrokePath]) 가 자체 cascading 적용.
  *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 차단 ().
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 drag loop 의 호출 site 에 lambda 자체가 cascading —
- *   [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content width pixel 곱으로
- *   screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse transform pivot 결선
- *   ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 drag loop 의 호출 site 에 lambda 자체가 cascading —
- *   [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content height pixel 곱으로
- *   screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse transform pivot 결선
- *   ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
+ *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
+ *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  *
  * @see HandwritingViewModel.eraseStrokeElementsAt
@@ -860,8 +1053,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
     // 1. targetPageId 결정 — resolveTargetPageId 위임 (+ 정합).
@@ -934,23 +1127,18 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             return
         } else {
             // drag — per-frame eraseStrokeElementsAt.
-            //     — transformStateProvider lambda cascading
-            //   (+ 정합 —  의 transformState
-            //   snapshot 인자 폐기).
-            //     — transformOriginFraction lambda cascading
-            //   (+ 정합 —  sibling —
-            //   회복). drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
-            //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke fresh
-            //   read → inverse transform pivot 정확 적용 (gesture 진행 중 zoom anchor 변화 시점에도
-            //   closure stale capture 차단).
+            //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
+            //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
+            //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
+            //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
-                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                transformOriginFractionYProvider = transformOriginFractionYProvider
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
                 // PointEMU.x/y (Long EMU,    정합) / pointToEMU (Long EMU 반환,
@@ -1009,16 +1197,12 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  *   cascading — tap 의 content pixel 좌표 (screen space, zoomed) → page-local EMU 환산 시점에
  *   `transformStateProvider()` invoke fresh read → inverse transform 적용 (closure stale capture
  *   차단).
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가 cascading —
- *   tap up 시점의 inverse transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가 cascading —
- *   tap up 시점의 inverse transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. [dispatchTapAtContentPixel] 호출 site 로
+ *   lambda 자체가 cascading — tap up 시점 [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. [dispatchTapAtContentPixel] 호출 site 로
+ *   lambda 자체가 cascading — tap up 시점 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
  */
@@ -1029,8 +1213,8 @@ private suspend fun AwaitPointerEventScope.runTapPath(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit
 ) {
@@ -1080,8 +1264,8 @@ private suspend fun AwaitPointerEventScope.runTapPath(
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
-                    transformOriginFractionXProvider = transformOriginFractionXProvider,
-                    transformOriginFractionYProvider = transformOriginFractionYProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi,
                     contentX = change.position.x,
                     contentY = change.position.y,
@@ -1109,18 +1293,12 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  *   transform 결선을 매 호출 fresh read 로 보장 — tap 의 [contentX] / [contentY] (screen space,
  *   zoomed) → content space (unzoomed) 환산 시점에 `transformStateProvider()` invoke 가 fresh
  *   TransformState 산출 (closure stale capture 차단).
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [InputCoordinateResolver.contentPixelToPageLocalEMU] 안에서 cumulative content
- *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [InputCoordinateResolver.contentPixelToPageLocalEMU] 안에서 cumulative content
- *   height pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param contentX tap 의 content space x (px).  이후 outer Box (graphicsLayer
  *   외부) 의 screen space (zoomed) 좌표 —  이후 본 함수가
@@ -1137,8 +1315,8 @@ private fun dispatchTapAtContentPixel(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     contentX: Float,
     contentY: Float,
@@ -1150,8 +1328,8 @@ private fun dispatchTapAtContentPixel(
         contentY = contentY,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
     // 정합 — 빈 영역 tap (hit == null) 은 dispatch 0.
@@ -1290,20 +1468,14 @@ private fun resolveTargetPageId(
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading. gesture 진행 중 zoom / pan 변화 시점에도 closure stale
  *   capture 차단 ().
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   height pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  *
  * @see ShapeViewModel.startDrawing
@@ -1319,8 +1491,8 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     shapeViewModel: ShapeViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
@@ -1332,22 +1504,18 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     }
 
     // 1. first hit — content-pixel → page-local EMU 변환.
-    //     — transformStateProvider lambda cascading (
-    //   + 정합 —  의 transformState snapshot 인자 폐기).
-    //     — transformOriginFraction lambda cascading (
-    //   + 정합 —  sibling lambda 패턴 —  회복).
     //   outer Box pointerInput 좌표 = screen space (zoomed) → InputCoordinateResolver.contentPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
-    //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke 가 fresh
-    //   pivot fraction 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
+    //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
+    //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
     val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = document,
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
@@ -1422,23 +1590,18 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         } else {
             // drag — updateDrawing (page-local PointEMU 변환 → ShapeViewModel.liveShapeState 갱신
             //   → ShapeLayer 의 collectAsState 자연 시각화 — SSoT 정합).
-            //     — transformStateProvider lambda cascading
-            //   (+ 정합 —  의 transformState
-            //   snapshot 인자 폐기).
-            //     — transformOriginFraction lambda cascading
-            //   (+ 정합 —  sibling —
-            //   회복). drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
-            //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke fresh
-            //   read → inverse transform pivot 정확 적용 (gesture 진행 중 zoom anchor 변화 시점에도
-            //   closure stale capture 차단).
+            //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
+            //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
+            //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
+            //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
-                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                transformOriginFractionYProvider = transformOriginFractionYProvider
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
                 shapeViewModel.updateDrawing(hit.point)
@@ -1450,3 +1613,493 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         }
     }
 }
+
+/**
+ * 엔진이 산출한 [GestureAction] 리스트를 실행처로 라우팅하고 consume 을 적용한다.
+ *
+ * 엔진은 consume / dispatch / transformState 변이를 모르며(부작용 0), 본 어댑터가 각 액션을
+ * application / domain 계층 명령으로 1:1 라우팅한다(dispatch SSoT — dispatcher 간접층 미재도입).
+ *
+ * # consume 정책
+ *
+ * - element 조작(`ElementGrab` / `ElementDragTo` / `ElementRelease`) + `TextTap` + `ViewportTransform`
+ *   → consume(실효 입력 확정 — 단일 레이어가 흡수).
+ * - `ViewportTransform` → cascade([TransformState.zoom] → [TransformState.pan] →
+ *   [ViewportCalculator.constrainTransform]) 적용 + [onViewportTransform] 콜백 + consume. 1-finger pan
+ *   (`factor=1f`)과 2-finger zoom + pan 이 모두 본 액션으로 합류한다(viewport 변형 단일 합류 지점).
+ *   2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다.
+ * - `ElementCancel` → cancelTransform(원복). consume 0 — 직후 같은 프레임에서 합성되는
+ *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
+ * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
+ *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
+ * - `ElementTap` / `ElementContextMenu` / `TextLongPress` / `None` → consume 0
+ *   (선택 신호 / 종료 신호).
+ *
+ * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
+ *
+ * `ElementDragTo.pos` 는 raw screen px 이며, EMU 변환은 본 함수가 실행 시점에 fresh read 한다
+ * (`contentPixelToPageLocalEMU` — drag 중 외부 zoom 변경에도 정확). grab base 만 down 시점 1회 baking 한다.
+ *
+ * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
+ *   consume 하는 source). down 주입 / long-press timeout 경로처럼 단일 프레임이 없을 때는 null —
+ *   이 경우 `ViewportTransform` consume 은 [change] 단일로 처리한다. default null.
+ */
+private fun executeActions(
+    actions: List<GestureAction>,
+    change: PointerInputChange,
+    ctx: GestureContext,
+    document: Document,
+    elementControllers: ElementControllerSet?,
+    editorViewModel: EditorViewModel,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    onTapDispatched: () -> Unit,
+    onViewportTransform: (TransformState) -> Unit,
+    viewportCalculator: ViewportCalculator?,
+    viewportSizeProvider: () -> IntSize,
+    session: ElementManipulationSession,
+    event: PointerEvent? = null
+) {
+    for (action in actions) {
+        when (action) {
+            // ── Element grab / drag / release / cancel / tap / contextmenu ──────────
+            is GestureAction.ElementGrab -> {
+                if (elementControllers != null) {
+                    executeElementGrab(action.hit, elementControllers, session)
+                    change.consume()
+                }
+            }
+
+            is GestureAction.ElementDragTo -> {
+                executeElementDrag(
+                    document = document,
+                    pos = action.pos,
+                    session = session,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi
+                )
+                change.consume()
+            }
+
+            is GestureAction.ElementRelease -> {
+                session.activeController?.finishTransform()
+                change.consume()
+            }
+
+            is GestureAction.ElementCancel -> {
+                // 2-finger conflict 종료 — 원복. consume 0 — 같은 프레임 합성 ViewportTransform 이 consume.
+                session.activeController?.cancelTransform()
+            }
+
+            is GestureAction.ElementTap -> {
+                // 현 라이프사이클 보존 — select + beginTransform → finishTransform(dirty-guard
+                // dispatch 0). 이동 0 이므로 dirty-guard 가 ReplaceOverlay 를 생략한다.
+                if (elementControllers != null) {
+                    executeElementGrab(action.hit, elementControllers, session)
+                    session.activeController?.finishTransform()
+                }
+            }
+
+            is GestureAction.ElementContextMenu -> {
+                if (elementControllers != null) {
+                    executeElementContextMenu(action.hit, elementControllers)
+                }
+            }
+
+            is GestureAction.Deselect -> {
+                // 해제 + 커서이동 — 빈 영역 탭 시 선택을 해제하고 동시에 그 위치로 텍스트 커서를
+                // 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data object 이므로 up 위치
+                // (change.position, PointerUp 의 content-pixel) 를 좌표원으로 사용한다. 이 up-position
+                // 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로 TextTap 경로와 좌표원 정합.
+                // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 dispatch 0 가드를 보유하므로
+                // page 밖 Empty 는 자연히 커서이동 생략(해제만 수행).
+                elementControllers?.deselectAll()
+                dispatchTapAtContentPixel(
+                    document = document,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi,
+                    contentX = change.position.x,
+                    contentY = change.position.y,
+                    onTapDispatched = onTapDispatched
+                )
+                change.consume()
+            }
+
+            // ── Text ────────────────────────────────────────────────────────────────
+            is GestureAction.TextTap -> {
+                dispatchTapAtContentPixel(
+                    document = document,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi,
+                    contentX = action.pos.x,
+                    contentY = action.pos.y,
+                    onTapDispatched = onTapDispatched
+                )
+                change.consume()
+            }
+
+            is GestureAction.TextLongPress -> {
+                // 신호 자리 — 동작은 별도 Story (consume 0).
+            }
+
+            // ── Viewport — 단일 레이어 합류 (1-finger pan + 2-finger zoom + pan) ─────────
+            is GestureAction.ViewportTransform -> {
+                executeViewportTransform(
+                    action = action,
+                    change = change,
+                    event = event,
+                    document = document,
+                    transformStateProvider = transformStateProvider,
+                    onViewportTransform = onViewportTransform,
+                    viewportCalculator = viewportCalculator,
+                    viewportSizeProvider = viewportSizeProvider,
+                    dpi = dpi
+                )
+            }
+
+            // ── Stroke / Shape — 어댑터 pre-gate 가 전담(엔진 펌프 path 미도달, defensive) ──
+            is GestureAction.StrokeStart,
+            is GestureAction.StrokeMove,
+            GestureAction.StrokeEnd,
+            GestureAction.StrokeCancel,
+            is GestureAction.ShapeDrawStart,
+            is GestureAction.ShapeDrawMove,
+            GestureAction.ShapeDrawEnd,
+            GestureAction.ShapeDrawCancel -> {
+                // 손글씨 / 도형은 어댑터 진입 pre-gate 가 별 path 로 라우팅하므로 엔진 펌프 path 에서는
+                // 산출되지 않는다(Touch & !fingerAsPenEnabled 만 펌프 진입). defensive no-op.
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "executeActions: pre-gate 전담 액션이 엔진 펌프에서 산출됨 — $action")
+                }
+            }
+
+            GestureAction.None -> {
+                // no-op.
+            }
+        }
+    }
+}
+
+/**
+ * `ViewportTransform` 합성 액션의 [TransformState] cascade (순수 산식, Compose scope 비의존).
+ *
+ * 1-finger pan(`factor=1f`)과 2-finger pinch zoom + pan 이 모두 이 cascade 로 합류한다(viewport 변형
+ * 단일 합류 지점):
+ *
+ * 1. [TransformState.zoom] — `factor` 배율을 `centroid` 를 pivot 으로 적용하되, viewport 중앙 screen
+ *    pivot(`Px = viewportSize.width/2`, `Py = viewportSize.height/2`) 모델에 맞춰 화면 centroid 를
+ *    중앙 기준 상대좌표(`centroid.x − Px`, `centroid.y − Py`)로 보정해 전달한다. [TransformState.zoom]
+ *    본문은 origin-relative pivot 순수 계약(domain)이므로, 화면 centroid 가 zoom 전후 같은 screen 위치에
+ *    고정되려면 이 중앙 보정이 양축에 필요하다(보정 없이 raw centroid 를 직접 쓰면 forward 의 `Px·(1−scale)`
+ *    항이 보정되지 않아 모든 centroid 에서 일정 drift 발생).
+ *    1-finger pan 은 `factor=1f` 이라 scale 불변(pivot 무영향) — pan 만 적용된다.
+ * 2. [TransformState.pan] — `panDelta`(화면 px 증분)를 부호 반전(`-`)해 screen→content 변환과 함께
+ *    적용. 부호 반전 = finger 이동 방향과 viewport 이동 방향 반대(finger 아래로 → content 위로).
+ *    `scale` 은 zoom 갱신 후 값(`zoomed.scale`).
+ * 3. [ViewportCalculator.constrainTransform] — scale clamp([TransformState.MIN_SCALE] ~
+ *    [TransformState.MAX_SCALE]) + pan boundary clamp.
+ *
+ * `internal` 가시성 — Compose pointer scope 비의존 순수 산식이라 모듈 내 단위 테스트로 cascade 정합을 검증한다.
+ *
+ * @param dpi 매체 dpi (content↔EMU 변환 + [ViewportCalculator.constrainTransform] pan boundary clamp 정합 source).
+ * @return cascade + constrain 적용 후의 [TransformState].
+ */
+internal fun viewportCascade(
+    base: TransformState,
+    action: GestureAction.ViewportTransform,
+    document: Document,
+    viewportSize: IntSize,
+    viewportCalculator: ViewportCalculator,
+    dpi: Float
+): TransformState {
+    // viewport 중앙 screen pivot 보정 — screen centroid 를 중앙(Px, Py) 기준 상대좌표로 변환해
+    // origin-relative zoom 계약과 정합(화면 centroid 가 zoom 전후 같은 screen 위치에 고정).
+    // (Px, Py) = ViewportPivot.center(viewportSize) (단일 SSoT).
+    val pivotCenter = ViewportPivot.center(viewportSize)
+    val zoomed = base.zoom(
+        factor = action.factor,
+        pivotX = action.centroid.x - pivotCenter.x,
+        pivotY = action.centroid.y - pivotCenter.y
+    )
+    val panned = zoomed.pan(
+        deltaScreenX = -action.panDelta.x,
+        deltaScreenY = -action.panDelta.y,
+        scale = zoomed.scale
+    )
+    return viewportCalculator.constrainTransform(
+        document = document,
+        transformState = panned,
+        viewportSize = viewportSize,
+        dpi = dpi
+    )
+}
+
+/**
+ * `ViewportTransform` 실행 — [viewportCascade] 결과를 호출자에게 전달하고 입력을 consume 한다.
+ *
+ * base [TransformState] 는 [transformStateProvider] 가 매 프레임 fresh read 한다(drag 진행 중 외부
+ * 변경 정합). [viewportCalculator] 가 null 이면 cascade 를 적용하지 않고 consume 도 하지 않는다
+ * (viewport 미배선 defensive guard). 마찬가지로 viewport pixel 크기가 아직 측정되지 않은
+ * ([IntSize.Zero]) 첫 프레임도 cascade / consume 을 건너뛴다 — [ViewportCalculator.constrainTransform]
+ * 이 측정 전이면 pan boundary clamp 를 건너뛰고 transform 을 그대로 반환하므로, 측정 전 입력을 흡수하면
+ * unclamped pan 이 발생할 수 있다(outer Box 측정은 첫 composition 직후 완료되어 노출 창은 매우 좁다).
+ * 적용 시 2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다(단일 레이어 흡수).
+ *
+ * @param dpi 매체 dpi ([viewportCascade] 로 전파 — constrainTransform pan boundary clamp 정합 source).
+ */
+private fun executeViewportTransform(
+    action: GestureAction.ViewportTransform,
+    change: PointerInputChange,
+    event: PointerEvent?,
+    document: Document,
+    transformStateProvider: () -> TransformState,
+    onViewportTransform: (TransformState) -> Unit,
+    viewportCalculator: ViewportCalculator?,
+    viewportSizeProvider: () -> IntSize,
+    dpi: Float
+) {
+    if (viewportCalculator == null) {
+        if (BuildConfig.DEBUG) {
+            Log.w(TAG, "ViewportTransform 미실행 — viewportCalculator 미배선")
+        }
+        return
+    }
+
+    val viewportSize = viewportSizeProvider()
+    if (viewportSize == IntSize.Zero) {
+        // viewport 미측정 첫 프레임 — clamp 불가 → unclamped pan 차단을 위해 cascade / consume 0.
+        if (BuildConfig.DEBUG) {
+            Log.w(TAG, "ViewportTransform 미실행 — viewportSize 미측정(IntSize.Zero)")
+        }
+        return
+    }
+
+    val constrained = viewportCascade(
+        base = transformStateProvider(),
+        action = action,
+        document = document,
+        viewportSize = viewportSize,
+        viewportCalculator = viewportCalculator,
+        dpi = dpi
+    )
+    onViewportTransform(constrained)
+
+    // consume — 2-finger 프레임은 모든 change 를, 1-finger 는 단일 change 를 consume(단일 레이어 흡수).
+    if (event != null && event.changes.count { it.pressed } >= 2) {
+        event.changes.forEach { it.consume() }
+    } else {
+        change.consume()
+    }
+}
+
+/**
+ * `ElementGrab` 실행 — controller 획득 + (body grab 시) select 선행 +
+ * [ElementTransformController.beginTransform] + drag-loop 가드([ElementManipulationSession]) 초기화.
+ *
+ * - **handle grab** ([HitTarget.Element.grabbedHandle] non-null): down 시점에 이미 선택된 element 의
+ *   핸들이므로(resolveHit 의 selected 전제), 핸들 위치의 body resolve 가 다른 element 를 가리킬 수
+ *   있다. 따라서 resolve 를 건너뛰고 `selectedId == hit.elementId` 인 controller 를 직접 사용한다
+ *   (select 재실행 0 — 이미 선택됨).
+ * - **body self re-grab** (grabbedHandle null & baked elementId 가 이미 선택된 element): self-hit 가
+ *   page-agnostic 으로 산출한 재-grab 이므로 handle grab 과 동형으로 `selectedId == hit.elementId` 인
+ *   controller 를 직접 매핑한다(두 번째 page-keyed resolve 의 owner≠band miss 면역, select 재실행 0).
+ * - **body first-select** (grabbedHandle null & 미선택 element): [ElementControllerSet.resolve] 로
+ *   controller 를 실행 시점에 획득(select 람다 조기 발화 차단)하고, miss 가 아니면
+ *   [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type deselect + VM 고유 select hook 경유).
+ */
+private fun executeElementGrab(
+    hit: HitTarget.Element,
+    elementControllers: ElementControllerSet,
+    session: ElementManipulationSession
+) {
+    val grabBase = hit.grabBase
+    val controller = resolveGrabController(hit, elementControllers)
+
+    if (controller == null) {
+        if (BuildConfig.DEBUG) {
+            Log.w(TAG, "executeElementGrab: controller 미식별 — ${hit.elementId.raw}")
+        }
+        return
+    }
+
+    session.activeController = controller
+    session.grabbedHandle = hit.grabbedHandle
+    session.grabHit = PageLocalHit(grabBase.pageId, grabBase.point)
+    session.previousHit = PageLocalHit(grabBase.pageId, grabBase.point)
+    // grab 시점 1회 owner page baking — drag-loop frame-skip 비교 anchor (drift 하는 previousHit 대체).
+    // self-hit 재-grab 은 grabBase.pageId = findOwnerPageId 산출 owner, first-select 은 page-keyed
+    // resolve 성공 전제상 band=owner — 양 경로 모두 owner 를 가리킨다.
+    session.grabOwnerPageId = grabBase.pageId
+    controller.beginTransform()
+    session.rotationCenter = controller.rotationCenter()
+}
+
+/**
+ * `ElementGrab` 의 controller 획득 로직 — handle grab / body self re-grab 직접 매핑,
+ * body first-select 은 [ElementControllerSet.resolve] 경유(select 선행).
+ *
+ * handle grab 과 body self re-grab(baked `elementId == selectedId`)은 이미 선택된 element 의 재-grab
+ * 이므로 page-keyed resolve 를 건너뛰고 controller 를 직접 매핑한다 — self-hit(page-agnostic)이 산출한
+ * grabBase 의 owner≠band miss 에 면역이고 select 재실행이 없다. 미선택 element 의 첫 body-tap 만
+ * resolve 로 controller 를 얻고 [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type
+ * deselect + VM hook)을 선행한다. select 부작용은 first-select 분기에만 있고 직접 매핑 분기는 부작용 0.
+ */
+internal fun resolveGrabController(
+    hit: HitTarget.Element,
+    elementControllers: ElementControllerSet
+): ElementTransformController<*>? {
+    val selectedShapeId = elementControllers.shapeController.selectedId.value
+    val selectedImageId = elementControllers.imageController.selectedId.value
+    // handle grab / body self re-grab — baked elementId 가 이미 선택된 element 면 직접 매핑.
+    if (hit.grabbedHandle != null || hit.elementId == selectedShapeId || hit.elementId == selectedImageId) {
+        return when (hit.elementId) {
+            selectedShapeId -> elementControllers.shapeController
+            selectedImageId -> elementControllers.imageController
+            else -> null
+        }
+    }
+    // body first-select — 미선택 element 의 첫 body-tap: resolve 로 controller 획득 + select 선행.
+    val grabBase = hit.grabBase
+    val resolution = elementControllers.resolve(grabBase.pageId, grabBase.point)
+    resolution?.select()
+    return resolution?.controller
+}
+
+/**
+ * `ElementContextMenu` 실행 — element 선택 선행 후 [ElementTransformController.requestContextMenu]
+ * 신호 출력(메뉴 UI / 액션 dispatch 는 별도 영역).
+ *
+ * down 시점 baked [HitTarget.Element.elementId] 를 직접 사용해 선택 순서 의존을 제거한다 — 미선택
+ * element 의 long-press 에도 contextmenu 가 발화한다. body hit 은 resolve 의 select 람다(반대 type
+ * deselect + VM hook 경유)로 선택하고, handle hit 은 이미 선택된 element 이므로 재선택을 생략한다.
+ * anchor 는 grab base 의 page-local EMU 다.
+ */
+private fun executeElementContextMenu(
+    hit: HitTarget.Element,
+    elementControllers: ElementControllerSet
+) {
+    val grabBase = hit.grabBase
+    val controller: ElementTransformController<*>? = if (hit.grabbedHandle != null) {
+        // handle hit — 이미 선택된 element 의 controller.
+        when (hit.elementId) {
+            elementControllers.shapeController.selectedId.value -> elementControllers.shapeController
+            elementControllers.imageController.selectedId.value -> elementControllers.imageController
+            else -> null
+        }
+    } else {
+        // body hit — resolve 로 controller 획득 + select 선행.
+        val resolution = elementControllers.resolve(grabBase.pageId, grabBase.point)
+        resolution?.select()
+        resolution?.controller
+    }
+    controller?.requestContextMenu(hit.elementId, grabBase.point)
+    if (BuildConfig.DEBUG) {
+        Log.d(TAG, "ElementContextMenu: ${hit.elementId.raw}")
+    }
+}
+
+/**
+ * `ElementDragTo` 실행 — raw screen px 를 실행 시점 fresh 변환한 뒤, 잡은 핸들에 따라
+ * move / resize / rotate 산식을 [ElementTransformController] 에 위임한다.
+ *
+ * - **move** (body grab) — 직전 hit 대비 frame-증분(additive 누적 = total 동치).
+ * - **resize** (corner / edge handle) — grab 시점 대비 누적 total-delta(증분 누적 drift 차단).
+ * - **rotate** (rotation handle) — 회전 중심 기준 pointer 각도의 frame-증분.
+ *
+ * page 경계 frame skip — null(viewport 밖) 또는 grab 시점 baked owner page 와 불일치 시 산식 미적용
+ * (page-local 좌표계 불일치 차분 방지). 비교 anchor 는 매 프레임 재할당으로 drift 하는 직전 hit 의
+ * page 가 아니라 grab 시점 1회 baked 된 [ElementManipulationSession.grabOwnerPageId] 다.
+ */
+private fun executeElementDrag(
+    document: Document,
+    pos: Point2D,
+    session: ElementManipulationSession,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float
+) {
+    val controller = session.activeController ?: return
+    val previousHit = session.previousHit ?: return
+    val grabHit = session.grabHit ?: return
+    val grabOwnerPageId = session.grabOwnerPageId ?: return
+
+    val curHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = pos.x,
+        contentY = pos.y,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return
+    if (shouldFrameSkip(curHit.pageId, grabOwnerPageId)) {
+        // page-local 좌표계 불일치 — frame skip (page 경계 넘는 차분 방지).
+        return
+    }
+
+    val grabbedHandle = session.grabbedHandle
+    when {
+        grabbedHandle == HandlePosition.ROTATION -> {
+            val rotationCenter = session.rotationCenter
+            if (rotationCenter != null) {
+                val prevAngle = atan2(
+                    (previousHit.point.y - rotationCenter.y).toDouble(),
+                    (previousHit.point.x - rotationCenter.x).toDouble()
+                )
+                val curAngle = atan2(
+                    (curHit.point.y - rotationCenter.y).toDouble(),
+                    (curHit.point.x - rotationCenter.x).toDouble()
+                )
+                val deltaDeg = Math.toDegrees(curAngle - prevAngle).toFloat()
+                controller.rotate(deltaDeg)
+            }
+            session.previousHit = curHit
+        }
+        grabbedHandle != null -> {
+            // 크기 조절 — grab 시점 대비 누적 total-delta (grab-base, 증분 누적 아님).
+            val totalDeltaX = curHit.point.x - grabHit.point.x
+            val totalDeltaY = curHit.point.y - grabHit.point.y
+            controller.resize(grabbedHandle, totalDeltaX, totalDeltaY)
+            session.previousHit = curHit
+        }
+        else -> {
+            // 이동 — frame-증분 (직전 hit 대비, additive 누적).
+            val frameDeltaX = curHit.point.x - previousHit.point.x
+            val frameDeltaY = curHit.point.y - previousHit.point.y
+            controller.move(frameDeltaX, frameDeltaY)
+            session.previousHit = curHit
+        }
+    }
+}
+
+/**
+ * drag-loop page 경계 frame-skip 판정 — 현 프레임 page 가 grab 시점 baked owner page 와 다르면 skip.
+ *
+ * 비교 anchor 가 매 프레임 `previousHit = curHit` 재할당으로 drift 하는 직전 hit 의 page 가 아니라
+ * grab 시점 1회 baked 된 owner page([ElementManipulationSession.grabOwnerPageId]) 라는 점이 핵심이다 —
+ * owner=band 최빈 케이스에서 `curHit.pageId == grabOwnerPageId == band` 가 매 프레임 성립해 frame-skip 이
+ * 발생하지 않으므로 본체 이동이 끊김 없이 추종한다.
+ *
+ * @param curPageId 현 프레임 변환 결과 page (band page).
+ * @param grabOwnerPageId grab 시점 baked owner page.
+ * @return 두 page 가 다르면 true(산식 미적용).
+ */
+internal fun shouldFrameSkip(curPageId: PageId, grabOwnerPageId: PageId): Boolean =
+    curPageId != grabOwnerPageId
+

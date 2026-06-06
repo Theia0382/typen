@@ -438,4 +438,70 @@ class ElementTransformTest : BaseTest() {
         assertThat(copied.scaleX).isEqualTo(2f)
         assertThat(copied.scaleY).isEqualTo(3f)
     }
+
+    // ========================================================================
+    // TC-D2-axes — inverseApplyWithBounds 4-축 (identity / move / rotate / scale)
+    //
+    // hitTestOverlay 의 transform-aware 역변환이 의존하는 산식. bounds 중심을 pivot 으로
+    // 사용하며, 변환된 점을 원본 geometry 공간으로 환원함을 4 축 각각에서 단정한다.
+    // 각 케이스는 apply(point, bounds 중심) 의 정확한 역(inverse) 임을 round-trip 으로 확인.
+    // ========================================================================
+
+    /** bounds = (100000, 100000) ~ (300000, 300000) → 중심 (200000, 200000) */
+    private fun centeredBounds(): RectEMU =
+        RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+
+    @Test
+    fun `inverseApplyWithBounds identity returns same point (raw contains 동치)`() {
+        val bounds = centeredBounds()
+        val point = PointEMU(150000, 250000)
+
+        val result = ElementTransform.IDENTITY.inverseApplyWithBounds(point, bounds)
+
+        // isIdentity() → point 그대로 반환 (회귀 0, R1)
+        assertThat(result).isEqualTo(point)
+    }
+
+    @Test
+    fun `inverseApplyWithBounds move axis undoes translate`() {
+        val bounds = centeredBounds()
+        val transform = ElementTransform(offsetX = 40000L, offsetY = 25000L)
+        // 가시 위치 = bounds 안 점에 translate 적용된 좌표
+        val original = PointEMU(150000, 250000)
+        val applied = transform.apply(original, bounds.centerX, bounds.centerY)
+
+        val recovered = transform.inverseApplyWithBounds(applied, bounds)
+
+        // move 축 단독 — translate 역으로 원본 환원
+        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
+        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+    }
+
+    @Test
+    fun `inverseApplyWithBounds rotate axis undoes rotation about bounds center`() {
+        val bounds = centeredBounds()
+        val transform = ElementTransform(rotation = 90f)
+        val original = PointEMU(150000, 250000)
+        val applied = transform.apply(original, bounds.centerX, bounds.centerY)
+
+        val recovered = transform.inverseApplyWithBounds(applied, bounds)
+
+        // rotate 축 단독 — bounds 중심 기준 역회전으로 원본 환원
+        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
+        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+    }
+
+    @Test
+    fun `inverseApplyWithBounds scale axis undoes scale about bounds center`() {
+        val bounds = centeredBounds()
+        val transform = ElementTransform(scaleX = 2f, scaleY = 0.5f)
+        val original = PointEMU(150000, 280000)
+        val applied = transform.apply(original, bounds.centerX, bounds.centerY)
+
+        val recovered = transform.inverseApplyWithBounds(applied, bounds)
+
+        // scale 축 단독 (비대칭) — bounds 중심 기준 역수 스케일로 원본 환원
+        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
+        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+    }
 }

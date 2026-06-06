@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
@@ -17,6 +18,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
@@ -26,8 +28,12 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 
 /**
@@ -137,6 +143,60 @@ class LayoutEngineImplHitTestTest {
             StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 0.5f, timestamp = 1L)
         )
     )
+
+    /**
+     * RECTANGLE [ShapeElement] — vertices = bounds 모서리 2점이므로 I-SE1
+     * (bounds ≈ geometry.calculateBounds()) 자동 충족. transform 은 가변.
+     */
+    private fun newShapeOverlay(
+        id: ElementId = ElementId.generate(),
+        bounds: RectEMU,
+        transform: ElementTransform = ElementTransform.IDENTITY,
+        zOrder: Int = 0
+    ): ShapeElement = ShapeElement(
+        id = id,
+        bounds = bounds,
+        zOrder = zOrder,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(bounds.left, bounds.top),
+                PointEMU(bounds.right, bounds.bottom)
+            )
+        ),
+        style = ShapeStyle.DEFAULT,
+        transform = transform
+    )
+
+    private fun newImageOverlay(
+        id: ElementId = ElementId.generate(),
+        bounds: RectEMU,
+        transform: ElementTransform = ElementTransform.IDENTITY,
+        zOrder: Int = 0
+    ): ImageElement = ImageElement(
+        id = id,
+        bounds = bounds,
+        zOrder = zOrder,
+        referenceKey = "media/test-image",
+        mimeType = "image/png",
+        transform = transform
+    )
+
+    private fun documentWithOverlay(overlay: PageElement): Pair<Document, PageId> {
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlay),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+        return document to page.id
+    }
 
     // =============================================================
     // C1 — PermanentPage 텍스트 hit (정확)
@@ -650,5 +710,152 @@ class LayoutEngineImplHitTestTest {
         // Sanity check: B 내부 (x=500) → B hit
         val resultB = engine.hitTestOverlay(document, page.id, PointEMU(x = 500L, y = 200L))
         assertThat(resultB).isSameInstanceAs(overlayB)
+    }
+
+    // =============================================================
+    // TC-D2 — hitTestOverlay transform-aware (회전·이동·스케일 element 가시 body hit)
+    //
+    // transform 보유 element (Shape/Image) 의 화면상 가시 위치를 탭하면, 탭점을 element 의
+    // transform 으로 역변환한 뒤 raw bounds.contains 로 검사하여 정확히 hit 해야 한다.
+    // 각 케이스는 "변환 전 raw bounds 로는 miss 였을 가시 위치" 를 탭해 fix 를 입증한다.
+    // bounds 중심 = base bounds 중심 (pivot).
+    // =============================================================
+
+    @Test
+    fun `TC-D2-move hitTestOverlay hits translated shape at its visible position`() {
+        val engine = newEngine()
+        // base bounds 중심 (200000, 200000). offsetX = +200000 → 가시 위치는 X 로 200000 평행이동.
+        val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(offsetX = 200000L)
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // 가시 위치 중심 = (400000, 200000) — raw bounds (X: 100000~300000) 밖.
+        val visibleHit = PointEMU(x = 400000L, y = 200000L)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+
+        // translate 역변환 후 (200000, 200000) → raw bounds 안 → hit.
+        assertThat(result).isSameInstanceAs(shape)
+
+        // 회귀 가드: 원래 raw bounds 중심 (200000, 200000) 은 더 이상 가시 위치 아님 → miss.
+        val rawCenterHit = PointEMU(x = 200000L, y = 200000L)
+        assertThat(engine.hitTestOverlay(document, pageId, rawCenterHit)).isNull()
+    }
+
+    @Test
+    fun `TC-D2-rotate hitTestOverlay hits rotated shape at a rotated corner position`() {
+        val engine = newEngine()
+        // 세로로 긴 사각형 — 회전 후 가시점이 raw bounds 밖으로 떨어지도록 폭<높이.
+        // bounds X: 190000~210000(폭 20000), Y: 100000~300000(높이 200000), 중심 (200000, 200000).
+        val baseBounds = RectEMU(left = 190000L, top = 100000L, right = 210000L, bottom = 300000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(rotation = 90f)
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // 독립 리터럴 기대값 (apply 재유도 금지):
+        // raw-inside (200000, 110000) 을 중심 (200000, 200000) 기준 90°(시계) 회전하면
+        //   x = -(110000-200000) + 200000 = 290000,  y = (200000-200000) + 200000 = 200000.
+        val visible = PointEMU(290000L, 200000L)
+        val result = engine.hitTestOverlay(document, pageId, visible)
+
+        // 역회전 환원 후 raw bounds 안 → hit (회전 사각형 가시 위치 정확 hit).
+        assertThat(result).isSameInstanceAs(shape)
+
+        // pre-fix RED 관측: 가시점 (290000, 200000) 은 raw bounds X(190000~210000) 밖.
+        // transform-blind raw contains 로는 miss 였음(transform-aware 경로가 실제 적용돼야 hit).
+        assertThat(baseBounds.contains(290000L, 200000L)).isFalse()
+        // 동일 가시점이 IDENTITY shape(미회전)에서는 hitTestOverlay miss 임을 강하게 가드.
+        val identityShape = newShapeOverlay(bounds = baseBounds, transform = ElementTransform())
+        val (identityDoc, identityPage) = documentWithOverlay(identityShape)
+        assertThat(engine.hitTestOverlay(identityDoc, identityPage, visible)).isNull()
+    }
+
+    @Test
+    fun `TC-D2-scale hitTestOverlay hits scaled shape at its enlarged position`() {
+        val engine = newEngine()
+        // base bounds 중심 (200000, 200000). 2배 확대 → 가시 영역 (100000~300000)→(100000~300000)*2 about center.
+        val baseBounds = RectEMU(left = 150000L, top = 150000L, right = 250000L, bottom = 250000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(scaleX = 2f, scaleY = 2f)
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // 가시 위치: 중심 (200000) 기준 2배 확대된 가장자리 근처 (130000) — raw bounds (150000~250000) 밖.
+        // (130000 - 200000)/2 + 200000 = 165000 → raw bounds 안.
+        val enlargedHit = PointEMU(x = 130000L, y = 200000L)
+        val result = engine.hitTestOverlay(document, pageId, enlargedHit)
+
+        // scale 역수 분기 단독 (rotate/move 와 독립 경로) → hit.
+        assertThat(result).isSameInstanceAs(shape)
+
+        // 회귀 가드: raw bounds (X: 150000~250000) 밖이 transform 없이는 miss 였음.
+        assertThat(baseBounds.contains(130000L, 200000L)).isFalse()
+    }
+
+    @Test
+    fun `TC-D2-identity hitTestOverlay matches raw contains for IDENTITY transform`() {
+        val engine = newEngine()
+        val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform.IDENTITY
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // IDENTITY → inverseApplyWithBounds 가 point 그대로 반환 → raw contains 와 비트 동치 (회귀 0).
+        val insideHit = PointEMU(x = 200000L, y = 200000L)
+        assertThat(engine.hitTestOverlay(document, pageId, insideHit)).isSameInstanceAs(shape)
+
+        val outsideHit = PointEMU(x = 50000L, y = 50000L)
+        assertThat(engine.hitTestOverlay(document, pageId, outsideHit)).isNull()
+    }
+
+    // =============================================================
+    // TC-IMG — hitTestOverlay transform-aware (Image 동형, D4)
+    //
+    // type-dispatch 가 ImageElement 도 자동 포함함을 입증 (D2 가 type 무관 단일 지점).
+    // =============================================================
+
+    @Test
+    fun `TC-IMG-hit-move hitTestOverlay hits translated image at its visible position`() {
+        val engine = newEngine()
+        val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+        val image = newImageOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(offsetY = 200000L)
+        )
+        val (document, pageId) = documentWithOverlay(image)
+
+        // offsetY = +200000 → 가시 위치 중심 (200000, 400000) — raw bounds (Y: 100000~300000) 밖.
+        val visibleHit = PointEMU(x = 200000L, y = 400000L)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+
+        // ImageElement translate 역변환 후 raw bounds 안 → hit.
+        assertThat(result).isSameInstanceAs(image)
+    }
+
+    @Test
+    fun `TC-IMG-hit-scale hitTestOverlay hits scaled image at its resized position`() {
+        val engine = newEngine()
+        // base bounds 중심 (200000, 200000). 비대칭 scale (X 2배) — 리사이즈 동형.
+        val baseBounds = RectEMU(left = 150000L, top = 150000L, right = 250000L, bottom = 250000L)
+        val image = newImageOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(scaleX = 2f, scaleY = 1f)
+        )
+        val (document, pageId) = documentWithOverlay(image)
+
+        // 가시 위치 X: 중심 200000 기준 2배 → (130000 - 200000)/2 + 200000 = 165000 (raw 안).
+        // raw bounds (X: 150000~250000) 밖인 130000 이 scale 역수 분기 단독으로 hit.
+        val resizedHit = PointEMU(x = 130000L, y = 200000L)
+        val result = engine.hitTestOverlay(document, pageId, resizedHit)
+
+        assertThat(result).isSameInstanceAs(image)
+        assertThat(baseBounds.contains(130000L, 200000L)).isFalse()
     }
 }

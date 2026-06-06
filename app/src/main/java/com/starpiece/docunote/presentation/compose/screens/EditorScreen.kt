@@ -45,7 +45,9 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findParagraph
@@ -67,6 +69,7 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
@@ -75,6 +78,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.compose.util.computeImeTextDiff
 import com.starpiece.docunote.presentation.compose.util.toEditorCommands
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.input.ModeSelectionGuard
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -94,6 +98,7 @@ private val InputModeSaver = Saver<InputMode, String>(
             "TextInput" -> InputMode.TextInput
             "HandwritingInput" -> InputMode.HandwritingInput
             "ShapeDrawing" -> InputMode.ShapeDrawing
+            // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 포함)은 기본 모드로 폴백.
             else -> InputMode.TextInput
         }
     }
@@ -210,7 +215,7 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *
  * - **— Image  정합 회복 (5 RC 중 /2/3)**:
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist (dpi 인자 — EditorCanvas
- *   본문 산출 SSoT 정합 — `LocalDensity.current.density * 160f`). SAF launcher
+ *   본문 산출 SSoT 정합 — [DpiConstants.densityToDpi]([LocalDensity.current].density)). SAF launcher
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 등록 — URI
  *   결과 시점에 [resolveTargetPageIdForOverlay] 위임 + [ImageViewModel.insertImage] dispatch
  *   결선. 기존 ( 산출) `onImageInsertRequested` 의 stub Log lambda 가
@@ -386,8 +391,8 @@ fun EditorScreen(
     //
     // - **+ + ** — [ImageViewModel] 도
     //   동일 패턴 — `koinViewModel + parametersOf(editorViewModel, dpi)`. dpi 산출은
-    //   EditorCanvas (`LocalDensity.current.density * 160f`) 와 동일 SSoT 정합 (DPI SSoT
-    //   — UDQ-3 = B + 정합 보존). ViewModelModule.kt:653 의
+    //   EditorCanvas (DpiConstants.densityToDpi(LocalDensity.current.density)) 와 동일 SSoT
+    //   정합 (DPI SSoT 정본 = DpiConstants). ViewModelModule.kt:653 의
     //   `viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }` factory 의 dpi 인자.
     //
     // ## DI scope 정합
@@ -397,12 +402,12 @@ fun EditorScreen(
     // 시 Koin scoped ViewModelStore 재사용으로 자동 회복 (HandwritingViewModel sibling 정합).
     //
     // ## DPI 산출 (LocalDensity SSoT)
-    // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — `density * 160f` 가 DPI (dots
-    // per inch, 표준 mdpi = 160 dpi 기준) 산출. EditorCanvas 본문 `dpi` 변수와 동일 SSoT
-    // 정합 (Editor 매체는 Compose LocalDensity 기반).
+    // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — [DpiConstants.densityToDpi] 가
+    // DPI (dots per inch, 표준 mdpi = 160 dpi 기준) 를 산출한다 (정본 등식은 DpiConstants 에
+    // 귀속). EditorCanvas 본문 `dpi` 변수와 동일 SSoT 정합 (Editor 매체는 Compose LocalDensity 기반).
     // ============================================================================
     val density = LocalDensity.current
-    val dpi = remember(density) { density.density * 160f }
+    val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
 
     val shapeViewModel: ShapeViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }
@@ -442,9 +447,106 @@ fun EditorScreen(
     val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
     val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
 
+    // ============================================================================
+    // 도형 그리기 1회 종료 시 자동 모드 해제.
+    //
+    // [ShapeViewModel.drawingMode] 는 그리기 라이프사이클 SSoT 다. 그리기 제스처 1회가 끝나면
+    // (유효 도형 commit 성공 또는 too-small 폐기) 항상 DRAWING → IDLE 로 전이한다. 이 전이를
+    // 관찰해 InputMode SSoT 를 [InputMode.TextInput] 으로 되돌려, 사용자가 도형 하나를 그린 뒤
+    // 곧바로 텍스트 편집/도형 선택으로 복귀할 수 있게 한다.
+    //
+    // ## 전이 가드 (직전값 DRAWING && 현재값 IDLE)
+    // drawingMode 는 시작 시 IDLE 이므로 "현재값 == IDLE" 단순 판정은 그리기 시작 전부터 매 프레임
+    // 발화한다. 직전값을 [remember] 로 기억해 *전이* 만 트리거 — IDLE 고정 상태의 재발화를 차단한다.
+    // commit 성공·too-small 폐기 모두 DRAWING → IDLE 이므로 본 전이가 두 종료 경로를 균일 포괄한다.
+    //
+    // ## 모드 가드 (inputMode is ShapeDrawing)
+    // 전이 시점에 사용자가 이미 다른 모드로 빠져나갔다면(경쟁) InputMode 를 덮어쓰지 않는다.
+    //
+    // ## ModeSelectionGuard 와의 책임 분리
+    // 해제 후 inputMode = TextInput 이 되면 위쪽 LaunchedEffect(inputMode) 의
+    // ModeSelectionGuard.shouldDeselectOnEnter(TextInput) 는 false → 방금 그린 도형 선택이 보존된다.
+    // 본 effect 는 종료 트리거, 가드는 진입 모드 판정으로 책임이 분리되어 충돌하지 않는다.
+    // ============================================================================
+    val drawingMode by shapeViewModel.drawingMode.collectAsState()
+    val prevDrawingMode = remember { mutableStateOf(drawingMode) }
+    LaunchedEffect(drawingMode) {
+        if (prevDrawingMode.value == ShapeDrawingMode.DRAWING &&
+            drawingMode == ShapeDrawingMode.IDLE &&
+            inputMode is InputMode.ShapeDrawing
+        ) {
+            inputMode = InputMode.TextInput
+        }
+        prevDrawingMode.value = drawingMode
+    }
+
     val imageViewModel: ImageViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel, dpi) }
     )
+
+    // ============================================================================
+    // ElementControllerSet 조립 (합성 site) — element 조작 입력 단일 진입점.
+    //
+    // 두 ViewModel 의 [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]
+    // (조작 라이프사이클) + 도메인 `hitTestOverlay` 콜백 + VM 고유 select/deselect hook 을 묶어
+    // [EditorCanvas] → [EditorInputLayer] 의 hit-first element 조작 path 에 cascading 한다.
+    //
+    // ## hit 콜백 wiring (Koin 무변경)
+    // [com.starpiece.docunote.di.EditorDependencies.layoutEngine] 의 `hitTestOverlay` 를 현재
+    // document(`editorViewModel.document.value` — 콜백 내부 fresh read)와 결합하여 주입한다.
+    // EditorViewModel / Koin factory 무변경 — layoutEngine 접근을 합성 site 의 콜백 1개로 좁힘.
+    //
+    // ## select/deselect hook 경유
+    // Shape 선택은 스타일 백업, 해제는 스타일 복원이라는 type-고유 hook 을 [ShapeViewModel.selectShape]
+    // / [ShapeViewModel.deselectShape] 가 wrap 하므로, controller 의 raw select/deselect 가 아니라
+    // VM wrap 메서드를 콜백으로 주입한다 (Image 는 hook 부재 — thin forward).
+    //
+    // ## 인스턴스 안정성
+    // [remember] 키 = 두 ViewModel + layoutEngine + editorViewModel (모두 안정 인스턴스). document
+    // 는 콜백 내부 fresh read 이므로 document 변경 시 set 인스턴스가 재생성되지 않는다 —
+    // EditorInputLayer 의 `pointerInput` 키에 본 set 이 포함되어 있으므로, 안정성이 gesture
+    // coroutine 의 불필요한 restart 를 방지한다.
+    // ============================================================================
+    val elementControllers = remember(
+        shapeViewModel,
+        imageViewModel,
+        editorDependencies.layoutEngine,
+        editorViewModel
+    ) {
+        ElementControllerSet(
+            shapeController = shapeViewModel.transformController,
+            imageController = imageViewModel.transformController,
+            hitTestOverlay = { pageId, point ->
+                editorDependencies.layoutEngine.hitTestOverlay(
+                    editorViewModel.document.value,
+                    pageId,
+                    point
+                )
+            },
+            onSelectShape = { shapeViewModel.selectShape(it) },
+            onSelectImage = { imageViewModel.selectImage(it) },
+            onDeselectShape = { shapeViewModel.deselectShape() },
+            onDeselectImage = { imageViewModel.deselectImage() }
+        )
+    }
+
+    // ============================================================================
+    // 모드 전환 시 stale element 선택 누수 차단.
+    //
+    // 선택된 도형/이미지의 핸들은 [EditorCanvas] 의 ShapeLayer / ImageLayer 가 selectedXElement
+    // StateFlow non-null 여부로 InputMode 무관 always-on 렌더링한다. element 선택은 TextInput
+    // 모드의 hit-first 판정에서만 일어나므로, TextInput 이 아닌 모드로 전환하면 그 선택은 조작
+    // 불가능한 stale 선택이 되고 핸들만 화면에 잔존한다.
+    //
+    // [inputMode] state 변화를 키로 단일 effect 에서 [ModeSelectionGuard] 정책을 적용해, 모드를
+    // 바꾸는 site (onInputModeChanged / onShapeTypeChanged 등)가 여럿이어도 동일 가드가 보장되도록
+    // 한다 (해제 호출 분산 방지, SSoT).
+    // ============================================================================
+    LaunchedEffect(inputMode) {
+        if (ModeSelectionGuard.shouldDeselectOnEnter(inputMode)) {
+            elementControllers.deselectAll()
+        }
+    }
 
     // ============================================================================
     //   — SAF Image picker launcher ( +
@@ -888,6 +990,9 @@ fun EditorScreen(
                     // ====================================================================
                     shapeViewModel = shapeViewModel,
                     imageViewModel = imageViewModel,
+                    // ElementControllerSet cascading — hit-first element 조작 path 의 hit
+                    //   resolve + 선택/조작 라이프사이클 단일 진입점 (합성 site 조립분).
+                    elementControllers = elementControllers,
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
                     modifier = Modifier
@@ -1012,14 +1117,35 @@ fun EditorScreen(
                     // 본  에서는 inputMode state 갱신만 수행 (Layer placement 는 ).
                     // ====================================================================
                     onShapeTypeChanged = { shapeType ->
-                        shapeViewModel.setShapeType(shapeType)
-                        inputMode = InputMode.ShapeDrawing
-                        if (BuildConfig.DEBUG) {
-                            Log.d(
-                                "EditorScreen",
-                                "ShapeType changed: $shapeType, " +
-                                    "InputMode → ShapeDrawing"
-                            )
+                        // 같은 도형 도구 재선택 토글 해제.
+                        //   판정은 [ShapeViewModel.setShapeType] 호출 *전* 에 수행한다 —
+                        //   setShapeType 이 selectedShapeType 를 즉시 갱신하므로, 비교를
+                        //   먼저 하지 않으면 항상 동일 판정으로 false-toggle 된다.
+                        val isReselectSameTool =
+                            inputMode is InputMode.ShapeDrawing &&
+                                shapeViewModel.selectedShapeType.value == shapeType
+                        if (isReselectSameTool) {
+                            // 같은 도구 재선택 → 모드 해제(토글). 도구 타입은 유지하여
+                            //   다음 진입 시 동일 도구가 자연 선택되게 한다(setShapeType 미호출).
+                            //   InsertTab selected 강조는 InputMode 전이로 자동 해제된다.
+                            inputMode = InputMode.TextInput
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "ShapeType re-selected: $shapeType, " +
+                                        "InputMode → TextInput (toggle off)"
+                                )
+                            }
+                        } else {
+                            shapeViewModel.setShapeType(shapeType)
+                            inputMode = InputMode.ShapeDrawing
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "ShapeType changed: $shapeType, " +
+                                        "InputMode → ShapeDrawing"
+                                )
+                            }
                         }
                     },
                     onShapeStyleChanged = { shapeStyle ->

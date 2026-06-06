@@ -1,11 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -13,34 +8,42 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
@@ -50,6 +53,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -58,12 +62,13 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportCalculator] 가시
- * 영역 산출 + 1-finger Touch drag panning + 2-finger pinch zoom + pan gesture 흡수 +
- * Box(viewport) / outer pointerInput Layer / inner Box(graphicsLayer 묶음, viewport-padding
- * cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
+ * 영역 산출 + Box(viewport) / outer pointerInput Layer / inner Box(graphicsLayer 묶음,
+ * viewport-padding cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
  * [InputMode] 별 시각 Layer 분기 + 단일 [EditorInputLayer] always-on mount.
  *
  * # 책임
@@ -71,9 +76,11 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
  *
  * 1. **outer Box (viewport) — viewport pixel size SSoT.** 외곽 [Box] 는 `.onSizeChanged` 로
- *    viewport pixel size 를 측정하고 `.pointerInput` 으로 1-finger Touch drag panning + 2-finger
- *    pinch zoom + pan gesture 를 흡수한다. page scroll 은 [TransformState] (zoom + pan) 단독
- *    SSoT — `verticalScroll` 등 경쟁 path 부재.
+ *    viewport pixel size 를 측정한다. pan / zoom gesture 흡수는 outer Box 가 보유하지 않는다 —
+ *    viewport 변형은 단일 [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch
+ *    zoom + pan)으로 수집해 `onViewportTransform` 콜백으로 본 Composable 의 [TransformState] 를
+ *    갱신한다. page scroll 은 [TransformState] (zoom + pan) 단독 SSoT — `verticalScroll` 등 경쟁
+ *    path 부재.
  *
  * 2. **inner Box (graphicsLayer 묶음, viewport-padding cover) — 시각 Layer 영역.** outer Box 의
  *    자식으로 inner [Box] 가 placement 되며, 다음 modifier chain 적용:
@@ -86,8 +93,11 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *      산식 = `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — padded inner
  *      Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)` 에 위치되어, padded 안
  *      `(visibleW, visibleH)` 위치 (= content origin) 이 viewport (0, 0) 에 정합 (offsetX/Y = 0
- *      시점). [TransformOrigin](0, 0) 명시 — pinch zoom centroid 의도는 [TransformState.zoom]
- *      newOffset 산식이 단독 적용 (pivot=(0,0) 가정 정합).
+ *      시점). [TransformOrigin] 은 viewport 중앙 screen point (Px = viewportW/2, Py =
+ *      viewportH/2) 의 layer-local fraction (Px/paddedW, Py/paddedH) 으로 고정 — scale-불변
+ *      중앙 정합 (forward `screen = (c − offset)·scale + Px·(1 − scale)`, Y 동형). pinch zoom
+ *      centroid 보정은 viewportCascade 의 pivot = centroid − Px / − Py 가 담당하고,
+ *      [TransformState.zoom] 은 origin-relative pivot 순수 계약 (domain) 을 유지한다.
  *    - inner Box 의 자식으로 안 [Canvas] (modifier = fillMaxSize) — Canvas (0, 0) = padded
  *      origin. drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 로 drawing
  *      origin 을 content origin 으로 이동 → [RenderingPipeline.renderViewport] 의 content-pixel
@@ -100,11 +110,12 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *      [ImageLayer]) 의 fillMaxSize Layer (0, 0) = content origin → page-local pixel +
  *      pageTopContentPx 좌표 그리기 본문 자연 정합.
  *
- * 3. **outer pointerInput Layer — unzoomed input space.** outer Box 의 직접 자식으로 단일
- *    [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer event 좌표 = screen
- *    space, zoomed). [EditorInputLayer] 안 awaitEachGesture body 의 firstDown.type +
- *    [InputMode] inner 분기가 routing 결정 (TextInput tap → MoveCursor / HandwritingInput
- *    stroke → AddOverlay / ShapeDrawing → Shape commit). 좌표 inverse 는
+ * 3. **outer pointerInput Layer — unzoomed input space, viewport 변형 단일 합류.** outer Box 의
+ *    직접 자식으로 단일 [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer
+ *    event 좌표 = screen space, zoomed). [EditorInputLayer] 의 단일 펌프가 순수 제스처 엔진 판정에
+ *    따라 손글씨 / 도형 / 텍스트 tap / element 조작 / viewport 변형으로 routing 한다. viewport 변형
+ *    (1-finger Touch pan + 2-finger pinch zoom + pan)은 `onViewportTransform` 콜백으로 본 Composable
+ *    의 [TransformState] 를 갱신한다. 좌표 inverse 는
  *    [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
  *    `layerWidthHeightModifier = width(cumulativeW.toDp()).height(cumulativeH.toDp())` 적용 —
  *    pointer event 영역 = page 영역만 (toolbar 영역 외 consume 0).
@@ -117,19 +128,14 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box
  *    size + outer pointer Layer modifier 의 인자 source.
  *
- * 6. **1-finger Touch drag + 2-finger pinch zoom + pan gesture 흡수** (`awaitEachGesture` body
- *    안 `awaitPointerEvent(PointerEventPass.Main)`):
- *    - 첫 down `firstDown.type == PointerType.Touch` 시 1-finger drag → X+Y 양 방향 panning 활성화.
- *      [TransformState.pan(deltaScreenX, deltaScreenY, scale)] overload (screen pixel → content
- *      pixel `/ scale` 변환 SSoT) 호출. 부호: `deltaScreenX = -dx`, `deltaScreenY = -dy`
- *      (finger 아래로 → content 위로 보임 = viewport 가 아래로 = offset 양수 증가).
- *    - 첫 down Stylus / Eraser 시 1-finger drag = consume 0 → [EditorInputLayer] 위임 (always-on).
- *    - 2-finger pinch zoom + pan = PointerType 무관 transform 흡수. `zoomed.pan(panChange.x,
- *      panChange.y, zoomed.scale)` overload cascading — `calculatePan` 의 screen pixel delta /
- *      zoomed scale 정합 (사용자 손가락 추종).
- *    - 매 step 직후 [ViewportCalculator.constrainTransform] invariant: scale clamp
- *      (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
- *      (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
+ * 6. **viewport 변형 (1-finger Touch pan + 2-finger pinch zoom + pan) — [EditorInputLayer] 합류.**
+ *    pan / zoom gesture 의 수집·판정은 단일 [EditorInputLayer] 펌프가 담당한다. 펌프가 산출한
+ *    cascade([TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform])
+ *    결과를 `onViewportTransform` 콜백으로 받아 본 Composable 의 [TransformState] 를 갱신하고
+ *    동시에 사용자 조작 가드(`userHasTransformed = true`)를 set 한다(gesture write 단일 합류점 —
+ *    이후 split-view 재measure 시 center 재적용 차단). constrainTransform invariant: scale clamp
+ *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
+ *    (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
  *
  * 7. **InputMode 별 시각 Layer 분기 + always-on placement.** sub-Box 안 시각 Layer:
  *
@@ -149,9 +155,10 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *
  * # DPI 정합
  *
- * [RenderMediaContext.dpi] 는 [LocalDensity.current] 의 `density * 160f` 로 산출 — Compose 의
- * dp ↔ px 변환 단위와 정합. [ViewportCalculator.computeCumulativeContentHeightPx] /
- * `computeCumulativeContentWidthPx` 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
+ * [RenderMediaContext.dpi] 는 [DpiConstants.densityToDpi]([LocalDensity.current].density) 로
+ * 산출 — Compose 의 dp ↔ px 변환 단위와 정합 (mdpi 160 등식은 [DpiConstants] 에 귀속).
+ * [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`
+ * 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
  *
  * # zoom/pan invariant
  *
@@ -162,14 +169,17 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *
  * # Acceptance Criteria — gesture 처리 표
  *
+ * 모든 gesture 는 단일 [EditorInputLayer] 펌프가 수집·판정한다. viewport 변형은 `onViewportTransform`
+ * 콜백으로 본 Composable 의 [TransformState] 를 갱신한다.
+ *
  * | gesture | PointerType | 처리 |
  * |---------|-------------|------|
- * | 1-finger drag | Touch | [TransformState] X+Y panning (consume yes) |
- * | 1-finger drag | Stylus / Eraser | consume 0 → [EditorInputLayer] 위임 |
- * | 2-finger pinch | 무관 | zoom + pan 흡수 (consume yes) |
- * | 2-finger drag | 무관 | pan 흡수 (consume yes) |
- * | 1-finger tap | Touch | consume 0 → [EditorInputLayer] (TextInput → MoveCursor) |
- * | 1-finger tap | Stylus / Eraser | consume 0 → [EditorInputLayer] (HandwritingInput stroke) |
+ * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform |
+ * | 1-finger drag | Stylus / Eraser | [EditorInputLayer] 손글씨 path (pre-gate 선차단) |
+ * | 2-finger pinch | 무관 | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
+ * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
+ * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
+ * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (HandwritingInput stroke) |
  *
  * # 좌표 정합 매트릭스
  *
@@ -267,6 +277,7 @@ fun EditorCanvas(
     penConfig: PenConfig = PenConfig.default(),
     shapeViewModel: ShapeViewModel? = null,
     imageViewModel: ImageViewModel? = null,
+    elementControllers: ElementControllerSet? = null,
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
     modifier: Modifier = Modifier
@@ -274,12 +285,50 @@ fun EditorCanvas(
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
     //   ViewportCalculator.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
     val density = LocalDensity.current
-    val dpi = remember(density) { density.density * 160f }
+    val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
     val mediaContext = remember(dpi) {
         RenderMediaContext(
             target = RenderTarget.Screen,
             dpi = dpi
         )
+    }
+
+    // ============================================================================
+    // ephemeral-body·committed skip 게이팅 SSoT — 조작 중(및 release~commit 반영 전) 본체를
+    //   ephemeral 소스로 그리고(ShapeLayer/ImageLayer) committed renderViewport 에서 동일 id 를
+    //   skip 하여 이중 렌더/깜빡임/렌더지연을 제거한다(F1). 본체 ephemeral-body 와 skip 이 동일
+    //   isEphemeralActive 산출값을 단일 참조하도록 본 위치에서 한 번만 산출한다.
+    //
+    // 입력: shapeMode / imageMode(controller.mode) + documentVersion(commit 반영 신호) + 선택 element.
+    //   shapeViewModel / imageViewModel 부재 시 IDLE·null 기본값 → ephemeral-active 0(기존 동작 보존).
+    // ============================================================================
+    val documentVersion by (editorViewModel?.documentVersion ?: remember { MutableStateFlow(0L) })
+        .collectAsState()
+
+    val shapeMode by (shapeViewModel?.shapeMode
+        ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
+    val selectedShapeElement by (shapeViewModel?.selectedShapeElement
+        ?: remember { MutableStateFlow<ShapeElement?>(null) }).collectAsState()
+    val shapeAwaitingCommit = rememberAwaitingCommit(shapeMode, documentVersion)
+    val shapeEphemeralActive = isEphemeralActive(shapeMode, shapeAwaitingCommit)
+
+    val imageMode by (imageViewModel?.imageMode
+        ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
+    val selectedImageElement by (imageViewModel?.selectedImageElement
+        ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
+    val imageAwaitingCommit = rememberAwaitingCommit(imageMode, documentVersion)
+    val imageEphemeralActive = isEphemeralActive(imageMode, imageAwaitingCommit)
+
+    // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
+    //   포함한다. ephemeral-body 가 본체를 인계하는 구간이므로 committed 합성에서 제외(이중 렌더 회피).
+    val skipElementIds: Set<ElementId> = remember(
+        shapeEphemeralActive, selectedShapeElement?.id,
+        imageEphemeralActive, selectedImageElement?.id
+    ) {
+        buildSet {
+            if (shapeEphemeralActive) selectedShapeElement?.id?.let { add(it) }
+            if (imageEphemeralActive) selectedImageElement?.id?.let { add(it) }
+        }
     }
 
     // TransformState — zoom/pan 흡수 SSoT. [TransformState.IDENTITY] 초기. awaitEachGesture
@@ -290,6 +339,11 @@ fun EditorCanvas(
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // 사용자 pan/zoom 발생 여부 가드 — 초기 가로 중앙 정렬 1 회 center 와 사용자 조작 보존을 분리.
+    //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set.
+    //   center 적용 후 transformState 는 IDENTITY 가 아니므로 isIdentity() 자기판정 불가 → 별도 boolean 필수.
+    var userHasTransformed by remember { mutableStateOf(false) }
 
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size +
@@ -302,111 +356,105 @@ fun EditorCanvas(
         viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
     }
 
+    // 첫 페이지 content 높이 (세로축 SSoT) — [FIRST_PAGE_ANCHOR] 의 height source.
+    //   [ViewportCalculator.computeFirstPageContentHeightPx] 위임 — [TransformState.centered] 의
+    //   pageHeightPx (= 동일 helper) 와 동일 source 이므로 진입 세로 정중앙 (offsetY) cross-check 가
+    //   성립한다. cumulative remember 패턴과 동형 (추가 의존성 0 — viewportCalculator/document/dpi
+    //   이미 보유). 첫 페이지 width 는 단일 컬럼 vertical stacking 모델상 page width == cumulative
+    //   content width 이므로 [cumulativeContentWidthPx] 를 X source 로 재사용 (centered offsetX 의
+    //   contentWidth source 와 동일).
+    val firstPageContentHeightPx = remember(document, dpi) {
+        viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
+    }
+
+    // 문서 전환 reset — document.id 변경 시에만 가드 초기화 (SRP: 가드 reset 전담).
+    //   .id 키잉 — document 객체는 편집마다 StateFlow 재방출로 인스턴스 교체되므로 객체 키잉 금지
+    //   (편집마다 false reset 시 pan 후 한 글자 입력으로 재center → 조작 소실). 문서별 1 회 center 보장.
+    LaunchedEffect(document.id) {
+        userHasTransformed = false
+    }
+
+    // 장기 effect 의 최신값 capture — LaunchedEffect(Unit) 는 첫 컴포지션의 lambda closure 를
+    //   영속 보유하므로, 재컴포지션마다 바뀌는 비-State 입력 (document / dpi / contentWidthPx /
+    //   viewportCalculator) 을 그대로 capture 하면 stale 값에 고착된다 (Compose 표준 함정).
+    //   특히 document swap 시 document 파라미터는 snapshot State 가 아니라 @Composable 인자이므로
+    //   snapshotFlow 가 document.id 를 stale 첫 컴포지션 값으로 읽어 swap 재center (D4) 가 깨진다.
+    //   rememberUpdatedState 로 매 재컴포지션의 최신 스냅샷을 노출하여 long-lived effect 가
+    //   최신 document / dpi / contentWidth / calculator 를 관찰하게 한다 (canonical 패턴).
+    //   viewportSize / userHasTransformed 는 true mutableStateOf 이므로 snapshotFlow 가 live read —
+    //   별도 wrapping 불필요.
+    val currentDocument by rememberUpdatedState(document)
+    val currentDpi by rememberUpdatedState(dpi)
+    val currentContentWidthPx by rememberUpdatedState(cumulativeContentWidthPx)
+    val currentViewportCalculator by rememberUpdatedState(viewportCalculator)
+
+    // 측정 트리거 + 1 회 가로 중앙 정렬 center (SRP: center 적용 전담).
+    //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / contentWidth /
+    //   userHasTransformed / document.id 중 어느 값이 바뀌어도 cold Flow 가 재방출한다.
+    //   단일 키 (viewportSize) 전이는 측정 생명주기에서 1 회만 발생하므로, 그 프레임에서 가드가
+    //   1 회라도 차단되면 (예: 측정 프레임의 userHasTransformed=true) 영구 미발화로 좌상단 고착된다.
+    //   snapshotFlow 는 userHasTransformed false 복귀 등 비-키 입력 변화에도 재방출하므로,
+    //   가드 충족 시점에 재발화하여 center commit 을 보장한다 (재발화 보장).
+    //   viewportSize.height 도 트리거·가드에 포함 — 재사용 도메인 산식 computeInitialTransform 의
+    //   IDENTITY early-return 게이트 (width>0 AND height>0) 정합. height 가 빠지면 width>0 & height==0
+    //   측정 중간 프레임이 IDENTITY(offsetX=0)를 commit·소진하고 height 완료로 재발화하지 못해
+    //   같은 좌상단 고착이 height 축에서 재현된다. 결과 동일 재center 는 distinctUntilChanged 가 흡수.
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            CenterTrigger(
+                viewportWidth = viewportSize.width,
+                viewportHeight = viewportSize.height,
+                contentWidthPx = currentContentWidthPx,
+                userHasTransformed = userHasTransformed,
+                documentId = currentDocument.id
+            )
+        }
+            .distinctUntilChanged()
+            .collect { trigger ->
+                // 가드 4-조건 fresh read (collect 본문 — distinct 통과 후 가드 상태 평가).
+                //   차단된 트리거도 방출은 되어 distinct 상태가 정확히 진행 (filter 미사용).
+                if (CenterTriggerDecision.shouldCenter(
+                        viewportWidth = trigger.viewportWidth,
+                        viewportHeight = trigger.viewportHeight,
+                        contentWidthPx = trigger.contentWidthPx,
+                        userHasTransformed = trigger.userHasTransformed
+                    )
+                ) {
+                    // center write — 콜백 (onViewportTransform) 미경유 직접 set (self-trip 차단).
+                    //   콜백 경유 시 가드를 true 로 self-trip → split-view / 문서 swap 재center 1 회로 소진.
+                    //   가드는 set 안 함 → false 복귀 / 문서 swap 재center 보존.
+                    //   최신 스냅샷 (currentDocument/currentDpi/currentViewportCalculator) 사용 —
+                    //   swap 후에도 새 문서 기준 center 산식.
+                    transformState = currentViewportCalculator.computeInitialTransform(
+                        document = currentDocument,
+                        viewportSize = viewportSize,
+                        dpi = currentDpi
+                    )
+                }
+            }
+    }
+
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
     //   (page scroll = TransformState 단독 SSoT). document / transformState / viewportSize
     //   변경 시 재산출.
-    val viewportPages = remember(document, transformState, viewportSize) {
+    val viewportPages = remember(document, transformState, viewportSize, dpi) {
         viewportCalculator.getPageViewports(
             document = document,
             scrollOffsetY = transformState.offsetY,
             transformState = transformState,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = dpi
         )
     }
 
-    // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged + .pointerInput).
-    //   pointerInput body 안 awaitEachGesture 가 1-finger Touch panning + 2-finger pinch
-    //   zoom + pan 흡수 (PointerType.Touch 만 1-finger panning, Stylus / Eraser 1-finger drag
-    //   은 consume 0 → outer pointerInput Layer [EditorInputLayer] 위임).
+    // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged).
+    //   pan / zoom gesture 흡수는 outer Box 가 더 이상 보유하지 않는다 — viewport 변형은 단일
+    //   [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch zoom + pan)으로
+    //   수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
     Box(
         modifier = modifier
             .onSizeChanged { newSize ->
                 viewportSize = newSize
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    // 1) 첫 down — consume 0 (자식 Layer 자연 dispatch).
-                    val firstDown = awaitFirstDown(requireUnconsumed = false)
-
-                    // PointerType.Touch 만 1-finger panning candidate.
-                    val isPanningCandidate = firstDown.type == PointerType.Touch
-
-                    // 2) 후속 event 추적 — pressedCount 별 분기.
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val pressedCount = event.changes.count { it.pressed }
-                        if (pressedCount == 0) break
-
-                        when {
-                            pressedCount >= 2 -> {
-                                // multi-touch — pinch zoom + pan 흡수 (consume yes).
-                                //   centroid pivot 의도는 [TransformState.zoom] newOffset 산식이
-                                //   단독 적용 (pivot=(0,0) 가정 위 도출 — graphicsLayer.transformOrigin
-                                //   = (0, 0) 명시 정합 단일 SSoT).
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                val centroid = event.calculateCentroid(useCurrent = true)
-
-                                if (zoomChange != 1f || panChange != Offset.Zero) {
-                                    // [TransformState.zoom] (centroid pivot — newOffset 산식 적용) →
-                                    //   [TransformState.pan(deltaScreenX, deltaScreenY, scale)]
-                                    //   overload (screen pixel → content pixel `/ scale` 변환 SSoT)
-                                    //   cascading. 호출자 부호 반전 (`-panChange.x` / `-panChange.y`)
-                                    //   = centroid 이동 → viewport 이동 의도 정합 (1-finger path 와
-                                    //   동일 의미론). `scale = zoomed.scale` — zoom 갱신 후 scale
-                                    //   기준 content pixel 변환.
-                                    val zoomed = transformState.zoom(
-                                        factor = zoomChange,
-                                        pivotX = centroid.x,
-                                        pivotY = centroid.y
-                                    )
-                                    val panned = zoomed.pan(
-                                        deltaScreenX = -panChange.x,
-                                        deltaScreenY = -panChange.y,
-                                        scale = zoomed.scale
-                                    )
-                                    transformState = viewportCalculator.constrainTransform(
-                                        document = document,
-                                        transformState = panned,
-                                        viewportSize = viewportSize
-                                    )
-                                    event.changes.forEach { it.consume() }
-                                }
-                            }
-                            pressedCount == 1 && isPanningCandidate -> {
-                                // 1-finger Touch drag → X+Y 양 방향 panning (consume yes).
-                                //   [TransformState.pan(deltaScreenX, deltaScreenY, scale)]
-                                //   overload 호출 — panning amount = screen pixel delta / scale
-                                //   (사용자 손가락 추종, zoom level 무관). 호출자 부호 반전
-                                //   (`-dx` / `-dy`) = finger 이동 방향과 viewport 이동 방향 반대
-                                //   (finger 아래로 → content 위로 보임 = viewport 가 아래로 = offset
-                                //   양수 증가). 직후 [ViewportCalculator.constrainTransform] 으로
-                                //   pan boundary clamp 적용.
-                                val change = event.changes.first()
-                                val delta = change.positionChange()
-                                val dx = delta.x
-                                val dy = delta.y
-                                if (dx != 0f || dy != 0f) {
-                                    val panned = transformState.pan(
-                                        deltaScreenX = -dx,
-                                        deltaScreenY = -dy,
-                                        scale = transformState.scale
-                                    )
-                                    transformState = viewportCalculator.constrainTransform(
-                                        document = document,
-                                        transformState = panned,
-                                        viewportSize = viewportSize
-                                    )
-                                    change.consume()
-                                }
-                            }
-                            // 그 외 (pressedCount == 1 && !isPanningCandidate — Stylus / Eraser
-                            //   1-finger drag) — consume 0 → outer pointerInput Layer
-                            //   [EditorInputLayer] 위임 (always-on). tap (down + up, drag 0) 도
-                            //   consume 0 이므로 [EditorInputLayer] 자연 dispatch.
-                        }
-                    }
-                }
             }
     ) {
         // ============================================================================
@@ -463,8 +511,11 @@ fun EditorCanvas(
         //   offsetX/Y = 0 시점에 padded 안 (visibleW, visibleH) 위치 (= content origin) 가
         //   viewport (0, 0) 정합. panning offsetY = -visibleH 시점에 첫 page top-left 가
         //   viewport (0, visibleH) 위치 (= visible 영역 1/2) — 1 viewport 시각 여유 자연 cover.
-        // - TransformOrigin(0, 0) — pinch zoom centroid 의도는 [TransformState.zoom] newOffset
-        //   산식이 단독 적용 (pivot=(0,0) 가정 정합).
+        // - TransformOrigin — graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에
+        //   고정 (fraction = (Px / paddedW, Py / paddedH), Px = viewportW/2, Py = viewportH/2).
+        //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` 와 정합 → scale 변화
+        //   시 viewport 중앙 content 점이 화면 중앙에 불변 고정. pinch zoom centroid 중앙 보정은
+        //   [TransformState.zoom] newOffset 산식 + presentation pivot 보정 (centroid - Px/-Py) 으로 합성.
         //
         // ## 시각 Layer 묶음 (graphicsLayer transform 영역 안)
         //
@@ -477,6 +528,26 @@ fun EditorCanvas(
         // ============================================================================
         Box(
             modifier = Modifier
+                .testTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
+                // ## layout origin 을 viewport (0, 0) 에 고정 (overflow-centering override)
+                //
+                // 아래 requiredSize 의 padded 치수(paddedInnerWidthPx × paddedInnerHeightPx)는
+                // 부모 outer Box 의 incoming constraints(viewport 크기)를 초과한다. 자식이 constraints
+                // 를 어기면 layout system 은 이를 부모로부터 숨기고 부모가 할당한 공간 안에서 자식을
+                // **center 정렬**한다(문서화된 거동). 그 결과 layout origin 이 viewport(0,0)이 아니라
+                // host-frame 으로 변위하여 아래 graphicsLayer transform 산식의 명시 전제
+                // (layout origin = viewport(0,0))가 물리적으로 깨진다.
+                //
+                // wrapContentSize(TopStart) 로 이 overflow-centering 을 override 하여 oversized
+                // placeable 을 TopStart(viewport 좌상단 = (0,0))에 배치한다. modifier chain 은
+                // constraints 를 outer→inner 로 하향 전달하므로 wrapContentSize 는 자신이 다스릴
+                // requiredSize 보다 **바깥쪽(먼저 선언)** 이어야 한다(R1). graphicsLayer 는
+                // requiredSize 안쪽(나중)에 유지 — wrapContentSize 는 layout placement(origin)만
+                // 보정하고 transform 영역(scale/translation/transformOrigin)에는 개입하지 않는다.
+                //
+                // unbounded = true 의무: false 면 incoming max(viewport)가 재개입하여 padded cover
+                // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다(R2).
+                .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = with(density) { paddedInnerWidthPx.toDp() },
                     height = with(density) { paddedInnerHeightPx.toDp() }
@@ -491,9 +562,16 @@ fun EditorCanvas(
                     //   viewport (0, visibleH) — 1 viewport 시각 여유 자연 cover.
                     translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale,
                     translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale,
-                    // pinch zoom centroid 의도는 [TransformState.zoom] newOffset 산식 단독 적용
-                    //   (pivot=(0,0) 가정 정합) — graphicsLayer.transformOrigin pivot 영역 무효화.
-                    transformOrigin = TransformOrigin(0f, 0f)
+                    // graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에 고정한다.
+                    //   (Px, Py) = ViewportPivot.center(viewportSize) (단일 SSoT). fraction 은 동일
+                    //   화면점을 layer-local 비율로 표현 → (Px / paddedInnerWidthPx, Py / paddedInnerHeightPx).
+                    //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` (Y 동형) 와
+                    //   정합 — scale 변화 시 viewport 중앙 content 점이 화면 중앙에 불변 고정 (scale-불변
+                    //   중앙). translationX/Y 는 무변경 (offsetX/Y 를 그대로 소비).
+                    transformOrigin = TransformOrigin(
+                        pivotFractionX = ViewportPivot.center(viewportSize).x / paddedInnerWidthPx,
+                        pivotFractionY = ViewportPivot.center(viewportSize).y / paddedInnerHeightPx
+                    )
                 )
         ) {
             // ============================================================================
@@ -504,6 +582,14 @@ fun EditorCanvas(
             // drawing origin = inner Box (visibleW, visibleH) = content origin → [RenderingPipeline.renderViewport]
             // 의 content-pixel 좌표 (`canvas.translate(0f, viewport.pageTopContentPx)`) 자연 정합.
             // save/restore wrapper 로 본 frame 안 한정 — 다른 frame 호출 영향 차단.
+            //
+            // # draw origin 은 X·Y 동형 layer-local 평행 이동 (변경 0)
+            //
+            // `translate(visibleW, visibleH)` 는 padded origin → content origin 의 layer-local
+            // 평행 이동으로 X·Y 가 완전히 동형이다. graphicsLayer pivot 을 viewport 중앙 screen
+            // point (Px, Py) 로 고정해도 (양축 동일) translationX/Y 및 content origin 의 layer-local
+            // 정의가 그대로 유지되므로 본 draw origin 은 변경되지 않는다. scale-불변 중앙 정합은
+            // graphicsLayer transformOrigin / translation 이 전담하며 draw origin 은 무관.
             //
             // [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가
             // transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 보존
@@ -521,7 +607,11 @@ fun EditorCanvas(
                             canvas = nativeCanvas,
                             document = document,
                             viewportPages = viewportPages,
-                            mediaContext = mediaContext
+                            mediaContext = mediaContext,
+                            // ephemeral-active 동안 ephemeral-body 가 그리는 id 를 committed 합성에서
+                            //   제외 — ephemeral-body([ShapeLayer]/[ImageLayer])와 동일 게이팅 술어
+                            //   단일 참조(skipElementIds SSoT). 정지 시점엔 emptySet → 본체 담당.
+                            skipElementIds = skipElementIds
                         )
                     } finally {
                         nativeCanvas.restoreToCount(saveCount)
@@ -547,6 +637,7 @@ fun EditorCanvas(
             // ============================================================================
             Box(
                 modifier = Modifier
+                    .testTag(EditorCanvasTestTags.CONTENT_ANCHOR)
                     .offset(
                         x = with(density) { visibleWidthPx.toDp() },
                         y = with(density) { visibleHeightPx.toDp() }
@@ -556,6 +647,29 @@ fun EditorCanvas(
                         height = with(density) { cumulativeContentHeightPx.toDp() }
                     )
             ) {
+            // ============================================================================
+            // [FIRST_PAGE_ANCHOR] — 첫 페이지 화면 rect 측정 전용 anchor (시각 무영향, 테스트 가시성).
+            //
+            // CONTENT_ANCHOR (content origin = 첫 페이지 좌상단) 안 자식이므로 origin 이 content
+            // origin 에 정합 → 이 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다 (좌표 변환 0).
+            //
+            // span (0,0)~(firstPageW, firstPageH):
+            //   width  = cumulativeContentWidthPx — 단일 컬럼 모델상 첫 페이지 폭 == cumulative 폭,
+            //            centered offsetX 의 contentWidth source 와 동일 (가로 정중앙 cross-check).
+            //   height = firstPageContentHeightPx — computeFirstPageContentHeightPx (= centered
+            //            pageHeightPx 동일 source) (세로 정중앙 cross-check).
+            //
+            // [testTag] 는 semantics 메타데이터만 부여 → 프로덕션 layout/시각 무영향.
+            // ============================================================================
+            Box(
+                modifier = Modifier
+                    .testTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR)
+                    .size(
+                        width = with(density) { cumulativeContentWidthPx.toDp() },
+                        height = with(density) { firstPageContentHeightPx.toDp() }
+                    )
+            )
+
             // InputMode 별 시각 Layer 분기.
             //   - TextInput → [CursorLayer] (Z=3, top — caret 이 도형/이미지 핸들 위에 표시 자연 정합).
             //     [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space pixel
@@ -657,10 +771,14 @@ fun EditorCanvas(
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
                 val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
-                val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+                // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
+                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
+                //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ShapeLayer(
                     liveShapeState = liveShapeState,
                     selectedShapeElement = selectedShapeElement,
+                    shapeEphemeralActive = shapeEphemeralActive,
+                    mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier
@@ -686,9 +804,13 @@ fun EditorCanvas(
             // defensive guard — imageViewModel + imageRenderer 모두 non-null 시 진입.
             // ============================================================================
             if (imageViewModel != null && imageRenderer != null) {
-                val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+                // selectedImageElement / imageEphemeralActive / mediaContext 는 상위 스코프에서
+                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
+                //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ImageLayer(
                     selectedImageElement = selectedImageElement,
+                    imageEphemeralActive = imageEphemeralActive,
+                    mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier
@@ -734,11 +856,191 @@ fun EditorCanvas(
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = inputCoordinateResolver,
                 transformStateProvider = { transformState },
+                // graphicsLayer transformOrigin pivot 을 screen pixels (ViewportPivot.center)
+                //   로 직접 공급 — fraction 아님. graphicsLayer 의 fraction pivot
+                //   ((Px/paddedW, Py/paddedH)) 과 동일 화면점을 screenToContent inverse 에서
+                //   재사용한다 (forward/inverse 동일 SSoT, round-trip 정합. closure stale capture
+                //   차단을 위해 lambda fresh read).
+                transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
+                // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
+                //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
+                //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
+                //   사용자 조작 발생 단일 합류점 — 가드를 true 로 set 하여 이후 split-view 재center 차단.
+                onViewportTransform = {
+                    transformState = it
+                    userHasTransformed = true
+                },
+                viewportCalculator = viewportCalculator,
+                viewportSizeProvider = { viewportSize },
                 shapeViewModel = shapeViewModel,
+                elementControllers = elementControllers,
                 modifier = layerWidthHeightModifier
             )
         }
     }
+}
+
+/**
+ * ephemeral-body·committed skip 게이팅 술어 (게이팅 SSoT).
+ *
+ * 단순 `mode∈TRANSFORMING` 이 아니라 "ephemeral 이 committed document 와 아직 불일치인 동안" 으로
+ * 정의한다 — 조작 중(MOVING / RESIZING / ROTATING) **또는** release 직후 ReplaceOverlay 가
+ * documentVersion 에 미반영인 1-cycle([awaitingCommit]).
+ *
+ * release 시 [ElementTransformController.finishTransform] 은 mode 를 SELECTED 로 **동기 즉시** 전이하나
+ * `dispatch(ReplaceOverlay)` 는 비동기다. mode 단독 게이팅이면 mode→SELECTED 순간 ephemeral-body 가
+ * 본체를 즉시 중단하고 skip 도 동시 해제되는데 committed document 는 아직 stale → release 직후 1프레임
+ * 동안 본체가 "ephemeral 중단 + committed stale" 사이에 빠지는 윈도우가 생긴다. [awaitingCommit] 을
+ * OR 로 포함해 commit 이 documentVersion 에 반영될 때까지 ephemeral-body·skip 을 1-cycle 더 유지한다.
+ *
+ * ephemeral-body([ShapeLayer]/[ImageLayer])와 skip([RenderingPipeline.renderViewport])이 본 동일
+ * 산출값을 단일 참조하므로 두 시점이 상시 일치한다.
+ */
+private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolean): Boolean =
+    mode == ElementTransformMode.MOVING ||
+        mode == ElementTransformMode.RESIZING ||
+        mode == ElementTransformMode.ROTATING ||
+        awaitingCommit
+
+/**
+ * release-frame documentVersion 스냅샷 기반 `awaitingCommit` 산출 (게이팅 SSoT 입력).
+ *
+ * [mode] 가 조작 중(MOVING / RESIZING / ROTATING)에서 SELECTED 로 전이하는 순간(release)에 그 프레임의
+ * [documentVersion] 을 스냅샷한다. ReplaceOverlay 커밋이 documentVersion 을 그 스냅샷 초과로 증가시키면
+ * commit 반영 완료로 보고 `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인
+ * 동안 true 다. 조작 중에는 false (mode 단독으로 [isEphemeralActive] 가 이미 true).
+ *
+ * 회수(recovery): finishTransform 의 owner-null no-op 경로처럼 release 가 documentVersion 을 증가시키지
+ * 않는 경우 commit 신호가 영영 오지 않으므로, mode 가 SELECTED 를 벗어나는(deselect / 재-grab) 다음 전이가
+ * 스냅샷을 결정적으로 회수해 stuck-true 를 제거한다.
+ *
+ * documentVersion 단일 신호원으로 ephemeral-body·skip 해제(및 pathCache 무효화)를 같은 프레임에 정렬한다.
+ *
+ * @param mode 대상 controller 의 [ElementTransformMode] (ShapeViewModel.shapeMode / ImageViewModel.imageMode).
+ * @param documentVersion [EditorViewModel.documentVersion] 현재값.
+ * @return release 후 commit 미반영 구간 동안 true.
+ */
+@Composable
+private fun rememberAwaitingCommit(mode: ElementTransformMode, documentVersion: Long): Boolean {
+    // release 시점 documentVersion 스냅샷. null = 대기 중 아님(미release 또는 commit 반영 완료).
+    var releaseVersion by remember { mutableStateOf<Long?>(null) }
+    var prevMode by remember { mutableStateOf(mode) }
+
+    // mode 전이(release 검출) + documentVersion 증가(commit 반영 검출)를 단일 effect 에서 처리해
+    // 스냅샷 set/clear 를 같은 신호원에 정렬한다. release 전이 프레임에 스냅샷을 기록하고,
+    // documentVersion 이 그 스냅샷 초과로 증가하면 clear(대기 종료).
+    LaunchedEffect(mode, documentVersion) {
+        val wasTransforming = prevMode == ElementTransformMode.MOVING ||
+            prevMode == ElementTransformMode.RESIZING ||
+            prevMode == ElementTransformMode.ROTATING
+        if (wasTransforming && mode == ElementTransformMode.SELECTED) {
+            // release 전이 — 이 프레임의 documentVersion 을 스냅샷(이후 초과 증가 = commit 반영).
+            releaseVersion = documentVersion
+        } else {
+            val snapshot = releaseVersion
+            if (snapshot != null &&
+                (documentVersion > snapshot || mode != ElementTransformMode.SELECTED)
+            ) {
+                // 대기 종료 조건 (둘 중 하나):
+                // (a) commit 반영 — documentVersion 이 스냅샷 초과로 증가(정상 release).
+                // (b) 회수(recovery) — mode 가 SELECTED 를 벗어남(deselect→IDLE 또는 재-grab→조작 중).
+                //     finishTransform 의 owner-null no-op 경로는 dispatch 0 → documentVersion 미증가라
+                //     (a) 가 영영 성립하지 않으므로, 다음 mode 전이가 게이팅을 결정적으로 회수해
+                //     stuck-true 를 제거한다(documentVersion 단일 신호원 + mode StateFlow 보조 회수).
+                releaseVersion = null
+            }
+        }
+        prevMode = mode
+    }
+
+    return releaseVersion != null
+}
+
+/**
+ * 가로 중앙 정렬 center 발화 트리거 입력 묶음 — snapshotFlow 재방출 동치 비교
+ * ([distinctUntilChanged]) 단위.
+ *
+ * 5 필드 모두 center 발화 조건 또는 측정 생명주기에 영향을 주는 입력이다:
+ * - [viewportWidth] : 측정 완료 판정 source 이자 가로 offsetX 산식 입력.
+ * - [viewportHeight] : centering 도메인 전제 — `computeInitialTransform` 의 IDENTITY
+ *   early-return 게이트 (width>0 AND height>0) 정합. 가로 offsetX 결과를 바꾸지는 않으나,
+ *   height 미측정 프레임이 IDENTITY 를 commit·소진하는 것을 차단하기 위한 게이트 입력.
+ * - [contentWidthPx] : 빈 문서 판정 source.
+ * - [userHasTransformed] : 사용자 조작 가드. false 복귀가 재방출을 일으켜 재center 를 보장.
+ * - [documentId] : 문서 swap 1 회 재center 트리거.
+ *
+ * 동일 5 값이면 `==` 가 true → 재방출 억제. 어느 한 필드라도 변하면 `==` 가 false → 재방출.
+ */
+private data class CenterTrigger(
+    val viewportWidth: Int,
+    val viewportHeight: Int,
+    val contentWidthPx: Float,
+    val userHasTransformed: Boolean,
+    val documentId: DocumentId
+)
+
+/**
+ * 가로 중앙 정렬 center 발화 가드 술어 — Android/Compose 비의존 순수 함수.
+ *
+ * 가드 정의 SSoT (DRY) 로, center 결선의 collect 본문에서 호출되어 distinctUntilChanged
+ * 통과 후 가드 상태를 fresh 평가한다.
+ */
+internal object CenterTriggerDecision {
+    /**
+     * 측정 완료(width>0 AND height>0) + 비어있지 않은 문서 + 사용자 미조작 시에만 center 발화.
+     *
+     * viewport 게이트 (`width>0 AND height>0`)는 재사용 도메인 산식
+     * `computeInitialTransform` 의 IDENTITY early-return 게이트와 동치 — height>0 을 누락하면
+     * width>0 & height==0 측정 중간 프레임에서 IDENTITY(offsetX=0)가 commit·소진되어 좌상단
+     * 고착이 height 축에서 재현되므로, viewport 유효성 게이트를 도메인 산식과 정확히 일치시킨다.
+     *
+     * @param viewportWidth viewport pixel 가로 (측정 완료 판정).
+     * @param viewportHeight viewport pixel 세로 (centering 도메인 전제).
+     * @param contentWidthPx 누적 content 가로 pixel (빈 문서 판정).
+     * @param userHasTransformed 사용자 pan/zoom 발생 가드.
+     * @return 위 4 조건을 모두 충족하면 true.
+     */
+    fun shouldCenter(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        contentWidthPx: Float,
+        userHasTransformed: Boolean
+    ): Boolean =
+        viewportWidth > 0 && viewportHeight > 0 && contentWidthPx > 0f && !userHasTransformed
+}
+
+/**
+ * [EditorCanvas] 내부 노드의 테스트 가시성 태그 — 테스트가 실제 렌더 노드 위치를 단언하기 위한
+ * 식별자다. 프로덕션 동작/레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag]
+ * 는 semantics 메타데이터만 부여).
+ */
+object EditorCanvasTestTags {
+    /**
+     * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
+     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 페이지 좌상단) 에 정합한다.
+     * 따라서 이 노드의 root 기준 left X 는 화면상 페이지 가로 위치와 동일하다 — 가로 중앙 정렬
+     * 여부(중앙 vs 좌상단)를 결정적으로 측정하는 단일 지점.
+     */
+    const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
+
+    /**
+     * graphicsLayer 가 적용된 inner Box 태그 — `requiredSize(paddedW, paddedH)` 로 padded 강제
+     * layout 되는 노드. 이 노드의 root 기준 위치는 (inner Box layout placement + graphicsLayer
+     * translation) 의 합이다. [CONTENT_ANCHOR] 와의 차이를 통해 layout-placement 항 과
+     * graphicsLayer-translation 항 을 분리 측정할 수 있다.
+     */
+    const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
+
+    /**
+     * 첫 페이지 화면 rect 측정 전용 anchor 태그 — [CONTENT_ANCHOR] (content origin) 안 자식으로,
+     * span `(0,0)~(firstPageW, firstPageH)` 을 차지한다 (width = cumulative content width, height =
+     * 첫 페이지 content height). origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이
+     * 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다. cumulative span (CONTENT_ANCHOR) 으로는
+     * 멀티페이지에서 첫 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2)
+     * 검증의 단일 측정 지점으로 분리 부착한다.
+     */
+    const val FIRST_PAGE_ANCHOR: String = "editor_canvas_first_page_anchor"
 }

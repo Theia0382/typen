@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
 
 /**
@@ -70,11 +71,15 @@ interface PageRenderer {
      * @param document 렌더링 대상 [Document] (텍스트 / overlays 모두 본 인스턴스에서 derive).
      * @param page 렌더링할 [Page] (PermanentPage / EphemeralPage sealed type).
      * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * @param skipElementIds overlays 합성 시 본 set 에 포함된 [ElementId] 를 가진 element 는
+     *   skip 한다. 기본값 `emptySet()` 이면 모든 overlay 를 그린다 —
+     *   [RenderingPipeline.renderViewport] 만 이 인자를 전달하며 다른 진입점은 미전달한다.
      */
     fun render(
         canvas: Canvas,
         document: Document,
         page: Page,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId> = emptySet()
     )
 }

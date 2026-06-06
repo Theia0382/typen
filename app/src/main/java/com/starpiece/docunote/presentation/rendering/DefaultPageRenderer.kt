@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.RectF
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
@@ -42,7 +43,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *    - [ShapeElement] → [ShapeRenderer.render]
  *    - [ImageElement] → [ImageRenderer.render]
  *    `EphemeralPage` 는 `overlays.isEmpty()` 가 invariant (I-EP1) 이므로 본 단계는
- *    자연 skip 된다.
+ *    자연 skip 된다. `skipElementIds` 에 포함된 element 는 Editor 가 ephemeral 소스로
+ *    직접 그리는 중이므로 이중 렌더 방지를 위해 합성에서 제외된다 (Screen 매체 전용).
  *
  * # dirtyRect culling (UDQ-5 = A)
  *
@@ -109,7 +111,8 @@ class DefaultPageRenderer(
         canvas: Canvas,
         document: Document,
         page: Page,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId>
     ) {
         // 1. Background 합성 (Plain 흰색 fallback — UDQ-2 = A)
         // Background 는 페이지 전체 영역을 커버하므로 clipRect 이전에 그린다.
@@ -159,7 +162,9 @@ class DefaultPageRenderer(
 
         // 4. Overlays 합성 (zOrder ascending — Kotlin stable sort 안정 tiebreaker = list 순서)
         // EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로 본 단계는 자연 skip.
-        renderOverlays(canvas, page.overlays, mediaContext)
+        // skipElementIds 에 포함된 element 는 Editor 가 ephemeral 소스로 직접 그리는 중이므로
+        // 이중 렌더 방지를 위해 합성에서 제외한다 (Screen 매체 전용, default emptySet).
+        renderOverlays(canvas, page.overlays, mediaContext, skipElementIds)
 
         canvas.restore()
     }
@@ -298,15 +303,26 @@ class DefaultPageRenderer(
      *
      * [RenderMediaContext.dirtyRect] 가 non-null 이면 [PageElement.bounds] 와 교차 검사
      * 후 미교차 시 sub-renderer 호출을 skip 한다.
+     *
+     * # skipElementIds 제외
+     *
+     * [skipElementIds] 에 포함된 [ElementId] 를 가진 element 는 합성에서 제외한다. Editor 가
+     * 조작 중인 element 의 본체를 ephemeral 소스로 직접 그리는 동안 committed document 의
+     * 동일 element 가 이중 렌더되지 않도록 하는 Screen 매체 전용 제외다. 기본값 `emptySet()`
+     * 이면 제외 없이 모든 overlay 를 그린다 (PDF / Thumbnail 매체 무영향).
      */
     private fun renderOverlays(
         canvas: Canvas,
         overlays: List<PageElement>,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId>
     ) {
         val sortedOverlays = overlays.sortedBy { it.zOrder }
         val dirtyRect = mediaContext.dirtyRect
         for (element in sortedOverlays) {
+            if (element.id in skipElementIds) {
+                continue
+            }
             if (dirtyRect != null && !element.bounds.intersects(dirtyRect)) {
                 continue
             }

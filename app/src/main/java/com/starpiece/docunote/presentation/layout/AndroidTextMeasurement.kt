@@ -26,7 +26,7 @@ import kotlin.math.abs
  *
  * 사용 예:
  * ```kotlin
- * val dpi = screenDensity * 160f
+ * val dpi = DpiConstants.densityToDpi(screenDensity)
  * val paintPool = PaintPool(dpi)
  * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
  * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)

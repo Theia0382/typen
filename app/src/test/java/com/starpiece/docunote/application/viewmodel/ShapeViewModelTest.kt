@@ -501,6 +501,52 @@ class ShapeViewModelTest : BaseTest() {
  )
  }
 
+ // ========================================
+ // Test 12: 미존재 id selectShape 시 스타일 백업 0 (deselect 시 currentStyle 무revert)
+ // ========================================
+
+ /**
+ * 존재하지 않는 id 로 selectShape 호출 시 [ShapeViewModel] 의 스타일 백업이 일어나지 않음을
+ * 검증.
+ *
+ * `ElementTransformController.select` 는 element 부재 시 no-op 으로 조용히 실패한다. selectShape
+ * 가 select *이전* 에 무조건 백업하면, 미존재 id 선택 시도 후 setStyle 로 바꾼 사용자 스타일이
+ * 이후 정상 select→deselect 시점에 stale 백업으로 조용히 revert 된다. 백업을 select 성공
+ * (selectedId non-null) 시점에만 수행하도록 하여 이 회귀를 차단한다.
+ *
+ * 시나리오: (1) 미존재 id selectShape → 백업 0 (2) setStyle 로 사용자 스타일 변경 (3) 존재
+ * shape 정상 selectShape → 이 시점에만 백업(=사용자 스타일) (4) deselectShape → 사용자 스타일
+ * 복원 (revert 아님). currentStyle 이 사용자 선택값으로 유지되어야 한다.
+ */
+ @Test
+ fun `selectShape — 미존재 id 선택 후 deselect 시 사용자 스타일 무revert`() = runTest {
+ // Arrange — document 에 shape 하나 존재, 초기 currentStyle = DEFAULT.
+ val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(shape))
+
+ val nonexistentId = ElementId.generate()
+ val userStyle = ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 12.0f))
+
+ // Act
+ // 1. 미존재 id selectShape — select no-op, 백업도 0 이어야 함.
+ shapeViewModel.selectShape(nonexistentId)
+ assertEquals(null, shapeViewModel.selectedShapeId.value)
+
+ // 2. 사용자가 스타일 변경.
+ shapeViewModel.setStyle(userStyle)
+ assertEquals(userStyle, shapeViewModel.currentStyle.value)
+
+ // 3. 존재 shape 정상 선택 (이 시점에만 userStyle 이 백업되어야 함).
+ shapeViewModel.selectShape(shape.id)
+ assertEquals(shape.id, shapeViewModel.selectedShapeId.value)
+
+ // 4. 선택 해제 — 백업(userStyle)으로 복원.
+ shapeViewModel.deselectShape()
+
+ // Assert — 사용자 스타일이 stale DEFAULT 백업으로 revert 되지 않고 유지됨.
+ assertEquals(userStyle, shapeViewModel.currentStyle.value)
+ }
+
  /**
  * 완성 [ShapeElement] 의 필드 단위 검증 helper.
  *

@@ -320,6 +320,74 @@ class RenderingPipelineImplTest : BaseTest() {
         verify(exactly = 2) { canvas.restore() }
     }
 
+    /**
+     * RPI-8: `renderViewport` 는 전달받은 `skipElementIds` 를 각 [PageViewport] 의
+     * [PageRenderer.render] 위임에 그대로 전파한다 (Screen 매체 ephemeral-body skip 인프라).
+     */
+    @Test
+    fun rpi8_renderViewport_propagatesSkipElementIds() {
+        val document = buildTwoPagePermanentDocument()
+        val mediaContext = makeMediaContext()
+        val canvas = mockk<Canvas>(relaxed = true)
+        val skipIds = setOf(
+            com.starpiece.docunote.domain.document.model.ElementId("ephemeral-1")
+        )
+        val viewportPages = listOf(
+            PageViewport(page = document.pages[0], pageLocalClip = null, pageTopContentPx = 0f)
+        )
+
+        pipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipIds)
+
+        verify(exactly = 1) {
+            pageRenderer.render(canvas, document, document.pages[0], mediaContext, skipIds)
+        }
+    }
+
+    /**
+     * RPI-9: `renderPage` / `renderDocument` 위임은 `skipElementIds` 를 미전달하여
+     * default `emptySet()` 로 [PageRenderer.render] 를 호출한다 — PDF / Thumbnail 매체
+     * 무영향 (R2 정합).
+     */
+    @Test
+    fun rpi9_renderPage_passesEmptySkipSet() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val document = buildSinglePagePermanentDocument()
+        val page = document.pages.first()
+        val mediaContext = makeMediaContext()
+
+        pipeline.renderPage(canvas, document, page, mediaContext)
+
+        verify(exactly = 1) {
+            pageRenderer.render(canvas, document, page, mediaContext, emptySet())
+        }
+    }
+
+    /**
+     * RPI-10: `renderDocument` 의 페이지 순회 위임도 각 페이지에 대해 default `emptySet()` 로
+     * [PageRenderer.render] 를 호출함을 명시 봉인한다 (R2 — PDF / 전체 문서 렌더 매체 무영향).
+     */
+    @Test
+    fun rpi10_renderDocument_passesEmptySkipSetPerPage() {
+        val document = buildTwoPagePermanentDocument()
+        val mediaContext = makeMediaContext()
+        val canvas0 = mockk<Canvas>(relaxed = true)
+        val canvas1 = mockk<Canvas>(relaxed = true)
+
+        pipeline.renderDocument(
+            document = document,
+            mediaContext = mediaContext,
+            onPageBegin = { _, index -> if (index == 0) canvas0 else canvas1 },
+            onPageEnd = { _, _ -> }
+        )
+
+        verify(exactly = 1) {
+            pageRenderer.render(canvas0, document, document.pages[0], mediaContext, emptySet())
+        }
+        verify(exactly = 1) {
+            pageRenderer.render(canvas1, document, document.pages[1], mediaContext, emptySet())
+        }
+    }
+
     // ==================== Test fixtures ====================
 
     /** 기본 RenderMediaContext (Screen / 320 dpi / dirtyRect null). */

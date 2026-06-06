@@ -19,14 +19,19 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 핸들 렌더링 일관성을 보장하고 코드 중복을 제거합니다.
  *
  * 핸들 시각적 표현:
+ * - 선택 영역 테두리: bounds 4변 파란색 실선 ([boundsBorderPaint])
  * - 흰색 채우기 원 ([handleFillPaint]) + 파란색 테두리 원 ([handlePaint])
  * - 반경: [HANDLE_RADIUS_PX] (8px)
  * - 테두리 두께: [HANDLE_STROKE_WIDTH_PX] (2px)
  *
  * 렌더링 흐름:
  * 1. [CanvasTransformHelper.withElementTransform]으로 요소의 transform 적용
- * 2. [HandlePosition.boundsHandlePositions]에서 핸들 좌표 계산 (EMU)
- * 3. EMU -> Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
+ * 2. bounds 4변 테두리(선택 영역 시각화)를 EMU -> Pixel 변환 후 렌더링
+ * 3. [HandlePosition.boundsHandlePositions]에서 핸들 좌표 계산 (EMU)
+ * 4. EMU -> Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
+ *
+ * 테두리와 핸들 모두 [CanvasTransformHelper.withElementTransform] 블록 안에서 그려지므로
+ * 회전된 요소의 테두리 사각형도 핸들과 함께 자동으로 회전 정합됩니다.
  *
  * Paint 풀링:
  * - [handlePaint], [handleFillPaint]를 인스턴스 필드로 유지하여 GC 압력을 제거합니다.
@@ -59,6 +64,13 @@ class HandleRenderer {
          * 편집 핸들 테두리 두께 (픽셀)
          */
         private const val HANDLE_STROKE_WIDTH_PX = 2f
+
+        /**
+         * 선택 영역 테두리 선 두께 (픽셀)
+         *
+         * 핸들 테두리보다 얇게 하여 핸들 원이 시각적으로 강조되도록 합니다.
+         */
+        private const val BOUNDS_BORDER_STROKE_WIDTH_PX = 1.5f
     }
 
     // ========== Paint 풀링 (고정 스타일, GC 압력 제거) ==========
@@ -86,6 +98,19 @@ class HandleRenderer {
         style = Paint.Style.FILL
     }
 
+    /**
+     * 선택 영역 테두리 Paint (파란색 실선 사각형)
+     *
+     * 선택된 요소의 bounds 4변을 파란색 실선으로 렌더링하여
+     * 어떤 영역이 선택되었는지(조작 대상)를 시각적으로 표시합니다.
+     */
+    private val boundsBorderPaint = Paint().apply {
+        isAntiAlias = true
+        color = Color.BLUE
+        style = Paint.Style.STROKE
+        strokeWidth = BOUNDS_BORDER_STROKE_WIDTH_PX
+    }
+
     // ========== 공개 API ==========
 
     /**
@@ -104,8 +129,12 @@ class HandleRenderer {
      * # 알고리즘
      *
      * 1. [CanvasTransformHelper.withElementTransform] 으로 element transform 적용
-     * 2. [HandlePosition.boundsHandlePositions] 로 9 핸들 좌표 (EMU) 계산
-     * 3. 각 핸들 좌표를 EMU → Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
+     * 2. bounds 4변 테두리 (선택 영역 시각화) 를 EMU → Pixel 변환 후 파란색 실선으로 렌더링
+     * 3. [HandlePosition.boundsHandlePositions] 로 9 핸들 좌표 (EMU) 계산
+     * 4. 각 핸들 좌표를 EMU → Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
+     *
+     * 테두리와 핸들이 동일 [CanvasTransformHelper.withElementTransform] 블록 안에서 그려지므로
+     * 회전된 element 의 테두리 사각형도 핸들과 함께 자동 회전 정합됩니다.
      *
      * # Shape / Image 통합 SSoT
      *
@@ -135,6 +164,14 @@ class HandleRenderer {
             boundsEMU = bounds,
             dpi = dpi
         ) {
+            // 선택 영역 테두리 (bounds 4변 파란색 실선) — 핸들보다 먼저 그려 핸들이 위에 오도록.
+            // transform 이 이미 블록에 적용되어 회전 element 의 테두리도 자동 회전 정합.
+            val borderLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
+            val borderTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
+            val borderRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
+            val borderBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
+            canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
+
             // 8 ResizeHandle + 1 RotationHandle
             val handles = HandlePosition.boundsHandlePositions(bounds)
             for ((_, point) in handles) {
@@ -159,5 +196,6 @@ class HandleRenderer {
     fun cleanup() {
         handlePaint.reset()
         handleFillPaint.reset()
+        boundsBorderPaint.reset()
     }
 }

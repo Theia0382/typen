@@ -4,54 +4,37 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.document.findOwnerPageId
-import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
+import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
-import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngine
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 도형 모듈의 상태 머신 — Page-First Domain Model.
+ * 도형 생성 상태 — 그리기(creation) 라이프사이클 전용.
  *
- * 상태 전이:
- * - IDLE -> DRAWING: startDrawing()
- * - DRAWING -> IDLE: commitShape() / cancelDrawing()
- * - IDLE -> SELECTED: selectShape()
- * - SELECTED -> IDLE: deselectShape() / deleteSelectedShape()
- * - SELECTED -> MOVING: moveSelectedShape() (진행 중)
- * - SELECTED -> RESIZING: resizeSelectedShape() (진행 중)
- * - SELECTED -> ROTATING: rotateSelectedShape() (진행 중)
- * - MOVING/RESIZING/ROTATING -> SELECTED: 변환 완료
+ * 선택 / 이동 / 크기 조절 / 회전 등 *조작* 상태는 [ElementTransformController.mode]
+ * ([ElementTransformMode]) 가 소유합니다. 본 enum 은 도형 *생성* (draw-drag) 의 두 상태만
+ * 보유합니다 — 생성은 controller 책임이 아니므로 VM-local 로 분리합니다.
  */
-enum class ShapeMode {
-    /** 초기 상태: 도형 조작 없음 */
+enum class ShapeDrawingMode {
+    /** 그리기 없음 (조작 상태는 [ElementTransformController.mode] 참조). */
     IDLE,
-    /** 도형 그리기 중 (Touch Down -> Move -> Up) */
-    DRAWING,
-    /** 도형 선택됨 (핸들 표시) */
-    SELECTED,
-    /** 선택된 도형 이동 중 */
-    MOVING,
-    /** 선택된 도형 크기 조절 중 */
-    RESIZING,
-    /** 선택된 도형 회전 중 */
-    ROTATING
+
+    /** 도형 그리기 중 (Touch Down -> Move -> Up). */
+    DRAWING
 }
 
 /**
@@ -72,40 +55,41 @@ data class LiveShapeState(
 /**
  * 도형 상태 관리 ViewModel — Page-First Domain Model.
  *
- * # 책임
+ * # 책임 분리
  *
- * - 도형 [ShapeElement] 산출 + [EditorViewModel] 위임 (Page.overlays 추가는
- *   [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic transaction 트리거 가능).
- * - 도형 모드 ([ShapeMode]) 상태 머신 관리.
- * - 실시간 도형 프리뷰 상태 ([LiveShapeState]) 관리 — Compose State 친화적 흐름.
- * - 도형 선택 — Document traversal 로 조회 후 핸들 캐시 갱신 (mutation 0).
- * - 도형 스타일 변경 / 이동 / 크기 조절 / 회전 — 완성 [ShapeElement] 산출 후
- *   [EditorCommand.ReplaceOverlay] dispatch 단일 path 로 정합 (핸들 캐시 동기 갱신 보존).
- * - 도형 삭제 — [EditorCommand.RemoveOverlay] dispatch.
- * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ShapeElement] 를 traversal.
+ * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 + dispatch 환류 + 선택 상태)은
+ * [ElementTransformController] 가 단일 소유(SSoT)하며, 본 ViewModel 은 controller 를 멤버로
+ * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 도형 *고유* 영역입니다:
  *
- * # 도메인 모델
+ * - **도형 타입 / 스타일 선택** ([setShapeType] / [setStyle]).
+ * - **도형 그리기 (생성)** — draw-drag 라이프사이클 ([startDrawing] / [updateDrawing] /
+ *   [commitShape] / [cancelDrawing]) + 실시간 프리뷰 ([liveShapeState]) + [ShapeEngine.buildShape]
+ *   builder + [EditorCommand.AddOverlay] dispatch.
+ * - **선택 element 스타일 변경** ([updateSelectedStyle]) — 도형 고유 액션.
+ * - **선택 중 스타일 백업 / 복원** ([_styleBeforeSelection]) — 도형 고유 (Image 무관).
  *
- * - [ShapeElement] : [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유).
- * - [EditorViewModel] 만 의존 (단일 dispatch 진입점).
- * - [EditorCommand.AddOverlay] dispatch (atomic transaction 트리거 가능 — EphemeralPage →
- *   PermanentPage 시 PageId 승계 I-FP3).
- * - [ShapeEngine.buildShape] builder-only 패턴 (Document mutation 책임 제거).
- * - 변환 mutation 은 [EditorCommand.ReplaceOverlay] dispatch 단일 path 로 EditorEngine
- *   overlay copy-on-write id-swap 에 위임 (ViewModel 안 직접 Document 재구성 0).
- * - [ElementId] 식별자 표준.
+ * # 상태 소유권
  *
- * # 상태 머신
+ * 선택 상태([selectedShapeId] / [selectedShapeElement]) · 조작 mode([shapeMode]) · element 집계
+ * ([allShapeElements]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
+ * 가 소유하고 ViewModel 은 read-only forward 합니다. ViewModel 은 자체 선택 / 조작 MutableStateFlow
+ * 를 보유하지 않습니다 (R1 — 이중 소유 차단).
  *
- * IDLE → DRAWING → IDLE (commitShape / cancelDrawing)
- * IDLE → SELECTED (selectShape)
- * SELECTED → IDLE (deselectShape / deleteSelectedShape)
- * SELECTED → MOVING / RESIZING / ROTATING → SELECTED (변환 완료)
+ * # 조작 forwarding 규약
+ *
+ * - 선택 / 해제 ([selectShape] / [deselectShape]) 는 thin forward 가 아니라 도형 고유 스타일
+ *   백업 / 복원으로 wrap 합니다 (Image 는 wrap 없음).
+ * - 이동 / 크기 조절 / 회전 ([moveSelectedShape] / [resizeSelectedShape] / [rotateSelectedShape])
+ *   은 toolbar / 단발 호출용 단일 변환으로, controller 의
+ *   [ElementTransformController.beginTransform] → 변환 → [ElementTransformController.finishTransform]
+ *   라이프사이클을 한 번에 수행하여 단일 [EditorCommand.ReplaceOverlay] dispatch 로 정합됩니다
+ *   (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 호출).
  *
  * @property shapeEngine 도형 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
  *
  * @see ShapeElement
+ * @see ElementTransformController
  * @see EditorCommand.AddOverlay
  * @see EditorViewModel
  */
@@ -124,41 +108,60 @@ class ShapeViewModel(
         private const val MIN_SHAPE_SIZE_EMU = 91440.0
     }
 
-    // ==================== StateFlow ====================
+    // ==================== 공통 조작 controller (VM-local 생성, Koin 무변경) ====================
 
-    private val _shapeMode = MutableStateFlow(ShapeMode.IDLE)
-    val shapeMode: StateFlow<ShapeMode> = _shapeMode.asStateFlow()
+    private val controller = ElementTransformController(
+        editorViewModel = editorViewModel,
+        rebuilder = ShapeElementRebuilder(),
+        elementType = ShapeElement::class,
+        scope = viewModelScope
+    )
+
+    /**
+     * 공통 조작 controller — 입력 레이어의 조작 라이프사이클(drag-loop) 직접 구동 + 합성 site
+     * 의 [com.starpiece.docunote.application.viewmodel.element.ElementControllerSet] 조립용.
+     *
+     * 선택 진입은 본 controller 의 raw `select` 가 아니라 [selectShape] (스타일 백업 wrap) 를
+     * 경유해야 하므로, 합성 site 가 set 조립 시 select/deselect 콜백을 VM wrap 메서드로 주입
+     * 합니다.
+     */
+    val transformController: ElementTransformController<ShapeElement> get() = controller
+
+    // ==================== 조작 상태 (controller 소유, read-only forward) ====================
+
+    /** 선택된 도형의 [ElementId] (없으면 null) — controller 소유. */
+    val selectedShapeId: StateFlow<ElementId?> = controller.selectedId
+
+    /** 선택된 도형 element (핸들 SSoT, 없으면 null) — controller 소유. */
+    val selectedShapeElement: StateFlow<ShapeElement?> = controller.selectedElement
+
+    /** Document 의 모든 [ShapeElement] 집계 (UI 렌더링 source) — controller 소유. */
+    val allShapeElements: StateFlow<List<ShapeElement>> = controller.allElements
+
+    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING) — controller 소유. */
+    val shapeMode: StateFlow<ElementTransformMode> = controller.mode
+
+    /** longpress context menu 요청 신호 (소비는 E4 영역) — controller 소유. */
+    val contextMenuRequest: StateFlow<ContextMenuRequest?> = controller.contextMenuRequest
+
+    // ==================== 생성(그리기) 상태 (VM-local) ====================
+
+    private val _drawingMode = MutableStateFlow(ShapeDrawingMode.IDLE)
+    /** 도형 *생성* (draw-drag) 상태 — 조작 상태는 [shapeMode] 참조. */
+    val drawingMode: StateFlow<ShapeDrawingMode> = _drawingMode.asStateFlow()
 
     private val _selectedShapeType = MutableStateFlow(ShapeType.RECTANGLE)
     val selectedShapeType: StateFlow<ShapeType> = _selectedShapeType.asStateFlow()
 
     private val _currentStyle = MutableStateFlow(ShapeStyle.DEFAULT)
-    /** 도형 선택 전 기본 스타일 백업 (선택 해제 시 복원용). */
+    /** 도형 선택 전 기본 스타일 백업 (선택 해제 시 복원용) — 도형 고유. */
     private var _styleBeforeSelection: ShapeStyle? = null
     val currentStyle: StateFlow<ShapeStyle> = _currentStyle.asStateFlow()
-
-    private val _selectedShapeId = MutableStateFlow<ElementId?>(null)
-    val selectedShapeId: StateFlow<ElementId?> = _selectedShapeId.asStateFlow()
 
     private val _liveShapeState = MutableStateFlow<LiveShapeState?>(null)
     val liveShapeState: StateFlow<LiveShapeState?> = _liveShapeState.asStateFlow()
 
-    private val _selectedShapeElement = MutableStateFlow<ShapeElement?>(null)
-    val selectedShapeElement: StateFlow<ShapeElement?> = _selectedShapeElement.asStateFlow()
-
-    /**
-     * Document 의 모든 [ShapeElement] 집계 (UI 렌더링 source) — HandwritingViewModel.allStrokeElements
-     * 패턴 정합.
-     */
-    val allShapeElements: StateFlow<List<ShapeElement>> = editorViewModel.document
-        .map { document -> collectAllShapeElements(document) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = collectAllShapeElements(editorViewModel.document.value)
-        )
-
-    // ==================== 도형 타입/스타일 선택 ====================
+    // ==================== 도형 타입/스타일 선택 (고유) ====================
 
     fun setShapeType(type: ShapeType) {
         _selectedShapeType.value = type
@@ -174,13 +177,13 @@ class ShapeViewModel(
         }
     }
 
-    // ==================== 도형 그리기 ====================
+    // ==================== 도형 그리기 (생성, 고유) ====================
 
     /**
      * 도형 그리기 시작 (Touch Down). 상태 전이: IDLE → DRAWING.
      */
     fun startDrawing(startEMU: PointEMU) {
-        _shapeMode.value = ShapeMode.DRAWING
+        _drawingMode.value = ShapeDrawingMode.DRAWING
         _liveShapeState.value = LiveShapeState(
             shapeType = _selectedShapeType.value,
             start = startEMU,
@@ -243,7 +246,7 @@ class ShapeViewModel(
 
                 // 상태 초기화.
                 _liveShapeState.value = null
-                _shapeMode.value = ShapeMode.IDLE
+                _drawingMode.value = ShapeDrawingMode.IDLE
 
             } catch (e: Exception) {
                 Log.e(TAG, "commitShape failed", e)
@@ -257,34 +260,39 @@ class ShapeViewModel(
      */
     fun cancelDrawing() {
         _liveShapeState.value = null
-        _shapeMode.value = ShapeMode.IDLE
+        _drawingMode.value = ShapeDrawingMode.IDLE
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cancelDrawing")
         }
     }
 
-    // ==================== 도형 선택/해제 ====================
+    // ==================== 도형 선택/해제 (controller wrap) ====================
 
     /**
-     * 도형 선택 — Document traversal 로 [ShapeElement] 조회 후 SELECTED 모드로 전환.
+     * 도형 선택 — [ElementTransformController.select] 위임 + 선택 성공 시에만 도형 고유 스타일 백업.
+     *
+     * [ElementTransformController.select] 는 element 가 존재하지 않으면 no-op 으로 조용히 실패
+     * 하므로, 백업은 select *이후* selectedId 가 실제로 set 된 경우에만 수행합니다(존재하지 않는
+     * id 로 선택 시도 시 백업 0 — stale 백업으로 사용자의 스타일 선택이 deselect 시점에 조용히
+     * revert 되는 것을 차단). 이 백업 / 복원은 도형 고유 거동으로 controller 의 thin forward 를
+     * wrap 합니다.
      */
     fun selectShape(shapeId: ElementId) {
-        val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
-        if (_styleBeforeSelection == null) {
+        controller.select(shapeId)
+        // select 성공(selectedId non-null) 시에만 백업 — 미존재 id 의 no-op 실패 시 백업 0.
+        if (controller.selectedId.value != null && _styleBeforeSelection == null) {
             _styleBeforeSelection = _currentStyle.value
         }
-        _selectedShapeId.value = shapeId
-        _selectedShapeElement.value = element
-        _shapeMode.value = ShapeMode.SELECTED
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "selectShape: ${shapeId.raw} (${element.shapeType})")
+            Log.d(TAG, "selectShape: ${shapeId.raw}")
         }
     }
 
+    /**
+     * 도형 선택 해제 — [ElementTransformController.deselect] 위임 후 도형 고유 스타일 복원.
+     */
     fun deselectShape() {
-        _selectedShapeId.value = null
-        _selectedShapeElement.value = null
-        _shapeMode.value = ShapeMode.IDLE
+        controller.deselect()
         _styleBeforeSelection?.let {
             _currentStyle.value = it
             _styleBeforeSelection = null
@@ -295,37 +303,28 @@ class ShapeViewModel(
     }
 
     /**
-     * 선택된 도형 삭제 — [EditorCommand.RemoveOverlay] dispatch.
-     *
-     * # RemoveOverlay dispatch 정합
-     *
-     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고
-     * [EditorCommand.RemoveOverlay] dispatch 로 통합 (Editor spec v0.6 §5.4 dispatch 정책).
-     * EditorEngine 의 4-step atomic transaction 을 거치며 Undo / Redo / autoSave / version
-     * 통합이 자동 보장됩니다.
-     *
-     * owner pageId 식별 path — selected shape 가 어떤 [PermanentPage] 의 [Page.overlays]
-     * 에 속하는지 [Document.pages] traversal 로 식별. EphemeralPage 는 invariant I-EP1
-     * (overlays 항상 empty) 로 매칭 불가하므로 자연 PermanentPage 만 hit.
+     * 선택된 도형 삭제 — [ElementTransformController.delete] 위임 (단일 RemoveOverlay dispatch +
+     * deselect).
      */
     fun deleteSelectedShape() {
-        val shapeId = _selectedShapeId.value ?: return
-        val ownerPageId = editorViewModel.document.value.findOwnerPageId(shapeId) ?: return
-        editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, shapeId))
+        controller.delete()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelectedShape: dispatched RemoveOverlay(pageId=${ownerPageId.raw}, elementId=${shapeId.raw})")
+            Log.d(TAG, "deleteSelectedShape")
         }
-        deselectShape()
     }
 
     // ==================== 도형 편집 ====================
 
     /**
-     * 선택된 도형 스타일 변경 — immutable copy-on-write 갱신.
+     * 선택된 도형 스타일 변경 — 도형 고유 액션.
+     *
+     * controller 가 보유한 선택 element([ElementTransformController.selectedElement]) 의 style 만
+     * 새 값으로 교체한 element 를 산출하여 [ElementTransformController.replace] 로 단일
+     * [EditorCommand.ReplaceOverlay] dispatch + 핸들 캐시 동기 갱신합니다. 선택 element 가 없으면
+     * no-op.
      */
     fun updateSelectedStyle(style: ShapeStyle) {
-        val shapeId = _selectedShapeId.value ?: return
-        val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
+        val element = controller.selectedElement.value ?: return
         val updated = ShapeElement(
             id = element.id,
             bounds = element.bounds,
@@ -335,347 +334,52 @@ class ShapeViewModel(
             style = style,
             transform = element.transform
         )
-        replaceShapeElement(updated)
+        controller.replace(updated)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "updateSelectedStyle: ${shapeId.raw}")
+            Log.d(TAG, "updateSelectedStyle: ${element.id.raw}")
         }
     }
 
     /**
-     * 선택된 도형 이동 — ElementTransform 결합 후 immutable copy-on-write 갱신.
+     * 선택된 도형 이동 — 단발 변환 (begin → move → finish) 으로 단일 ReplaceOverlay dispatch.
      *
-     * [deltaX] / [deltaY] Long 격상
-     * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
+     * toolbar / 비-drag 단일 호출용입니다. drag-loop 는 입력 레이어가 controller 를 프레임별로
+     * 직접 호출합니다.
      */
     fun moveSelectedShape(deltaX: Long, deltaY: Long) {
-        val shapeId = _selectedShapeId.value ?: return
-        val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
-        _shapeMode.value = ShapeMode.MOVING
-
-        val moveTransform = ElementTransform(offsetX = deltaX, offsetY = deltaY)
-        val combined = element.transform.combine(moveTransform)
-        val updated = ShapeElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            shapeType = element.shapeType,
-            geometry = element.geometry,
-            style = element.style,
-            transform = combined
-        )
-        replaceShapeElement(updated)
-        _shapeMode.value = ShapeMode.SELECTED
+        controller.beginTransform()
+        controller.move(deltaX, deltaY)
+        controller.finishTransform()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "moveSelectedShape: ${shapeId.raw} delta=($deltaX, $deltaY)")
+            Log.d(TAG, "moveSelectedShape: delta=($deltaX, $deltaY)")
         }
     }
 
     /**
-     * 선택된 도형 크기 조절 — geometry 재계산 + bounds 재산출 + immutable copy-on-write.
+     * 선택된 도형 크기 조절 — 단발 변환 (begin → resize → finish) 으로 단일 ReplaceOverlay dispatch.
      *
-     * calculateResizedGeometry / resizePolygonGeometry 알고리즘 보존.
-     *
-     * [deltaX] / [deltaY] Long 격상.
+     * grab 스냅샷은 [ElementTransformController.beginTransform] 이 선택 element 로 보관하므로,
+     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (기존 단일 호출 거동
+     * 동치).
      */
     fun resizeSelectedShape(handle: HandlePosition, deltaX: Long, deltaY: Long) {
-        val shapeId = _selectedShapeId.value ?: return
-        val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
-        _shapeMode.value = ShapeMode.RESIZING
-
-        val oldBounds = element.geometry.calculateBounds()
-        val newGeometry = calculateResizedGeometry(element, handle, deltaX, deltaY)
-        val newBounds = newGeometry.calculateBounds().ensurePositive()
-
-        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정.
-        // compensation = dc * (R(θ) - I) → θ=0 이면 보정 없음.
-        val rotation = element.transform.rotation
-        val transformAfterCompensation = if (rotation != 0f) {
-            val dcx = (newBounds.centerX - oldBounds.centerX).toDouble()
-            val dcy = (newBounds.centerY - oldBounds.centerY).toDouble()
-            val rad = Math.toRadians(rotation.toDouble())
-            val cosR = kotlin.math.cos(rad)
-            val sinR = kotlin.math.sin(rad)
-            // ElementTransform.offsetX/Y(Long) 정합.
-            val compX: Long = (dcx * (cosR - 1.0) - dcy * sinR).toLong()
-            val compY: Long = (dcx * sinR + dcy * (cosR - 1.0)).toLong()
-            if (compX != 0L || compY != 0L) {
-                element.transform.combine(ElementTransform(offsetX = compX, offsetY = compY))
-            } else {
-                element.transform
-            }
-        } else {
-            element.transform
-        }
-
-        val updated = ShapeElement(
-            id = element.id,
-            bounds = newBounds,
-            zOrder = element.zOrder,
-            shapeType = element.shapeType,
-            geometry = newGeometry,
-            style = element.style,
-            transform = transformAfterCompensation
-        )
-        replaceShapeElement(updated)
-        _shapeMode.value = ShapeMode.SELECTED
+        controller.beginTransform()
+        controller.resize(handle, deltaX, deltaY)
+        controller.finishTransform()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "resizeSelectedShape: ${shapeId.raw} handle=$handle delta=($deltaX, $deltaY)")
+            Log.d(TAG, "resizeSelectedShape: handle=$handle delta=($deltaX, $deltaY)")
         }
     }
 
     /**
-     * 선택된 도형 회전 — ElementTransform.rotation 결합 후 immutable copy-on-write 갱신.
+     * 선택된 도형 회전 — 단발 변환 (begin → rotate → finish) 으로 단일 ReplaceOverlay dispatch.
      */
     fun rotateSelectedShape(angleDelta: Float) {
-        val shapeId = _selectedShapeId.value ?: return
-        val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
-        _shapeMode.value = ShapeMode.ROTATING
-
-        val rotateTransform = ElementTransform(rotation = angleDelta)
-        val combined = element.transform.combine(rotateTransform)
-        val updated = ShapeElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            shapeType = element.shapeType,
-            geometry = element.geometry,
-            style = element.style,
-            transform = combined
-        )
-        replaceShapeElement(updated)
-        _shapeMode.value = ShapeMode.SELECTED
+        controller.beginTransform()
+        controller.rotate(angleDelta)
+        controller.finishTransform()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "rotateSelectedShape: ${shapeId.raw} angleDelta=$angleDelta")
+            Log.d(TAG, "rotateSelectedShape: angleDelta=$angleDelta")
         }
-    }
-
-    // ==================== 히트 테스트 ====================
-
-    /**
-     * 지정 좌표의 도형 검색 (탭 히트 테스트) — Document traversal + bounds 포함 검사.
-     *
-     * `containsPoint` (transform / geometry 정밀 hit) 로직은 후속 이슈에서 정합합니다.
-     * 현재 *bounds 단위 hit test* 만 보장합니다 — Page.overlays 안 모든
-     * [ShapeElement] 를 역순 traversal 하여 bounds 포함 여부로 hit 판단 (Z-order 상위
-     * 우선).
-     *
-     * [x] / [y] [Long] — page-local EMU 좌표는
-     * [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형.
-     *
-     * @param x X 좌표 (page-local EMU, [Long]).
-     * @param y Y 좌표 (page-local EMU, [Long]).
-     * @return 해당 위치의 [ShapeElement.id], 없으면 null.
-     */
-    fun hitTest(x: Long, y: Long): ElementId? {
-        val document = editorViewModel.document.value
-        // 역순 traversal — 최신 추가 (Z-order 상위) 우선.
-        return document.pages
-            .asReversed()
-            .asSequence()
-            .flatMap { page -> page.overlays.asReversed().asSequence() }
-            .filterIsInstance<ShapeElement>()
-            .firstOrNull { element ->
-                val bounds = element.bounds
-                x in bounds.left..bounds.right && y in bounds.top..bounds.bottom
-            }
-            ?.id
-    }
-
-    // ==================== Private helpers ====================
-
-    /**
-     * Document 의 모든 [Page.overlays] 안 [ShapeElement] 를 수집합니다.
-     */
-    private fun collectAllShapeElements(document: Document): List<ShapeElement> {
-        val result = mutableListOf<ShapeElement>()
-        for (page in document.pages) {
-            for (overlay in page.overlays) {
-                if (overlay is ShapeElement) {
-                    result.add(overlay)
-                }
-            }
-        }
-        return result
-    }
-
-    /**
-     * Document traversal 로 [ShapeElement] 조회.
-     */
-    private fun findShapeElement(document: Document, shapeId: ElementId): ShapeElement? {
-        for (page in document.pages) {
-            for (overlay in page.overlays) {
-                if (overlay is ShapeElement && overlay.id == shapeId) {
-                    return overlay
-                }
-            }
-        }
-        return null
-    }
-
-    /**
-     * Page.overlays 안 [ShapeElement] 를 완성된 새 인스턴스로 교체 —
-     * [EditorCommand.ReplaceOverlay] dispatch.
-     *
-     * # ReplaceOverlay dispatch 정합
-     *
-     * [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고 [EditorCommand.ReplaceOverlay]
-     * dispatch 단일 path 로 통합 (Editor spec v0.11 §5.5 dispatch 정책). EditorEngine 의
-     * overlay copy-on-write id-swap 을 거치며 Undo / Redo / autoSave / version 통합이 자동
-     * 보장됩니다.
-     *
-     * owner pageId 식별 — [updated] 가 어떤 [PermanentPage] 의 [Page.overlays] 에 속하는지
-     * [Document.findOwnerPageId] 로 식별. owner page 가 식별되지 않으면 (선택과 document 의
-     * 비동기 race 등) no-op (early return) 으로 기존 거동을 보존.
-     *
-     * 핸들 캐시 ([_selectedShapeElement]) 는 dispatch 직후 동기 갱신 — 핸들 SSoT
-     * (EditorCanvas 핸들 렌더링 입력) 즉시 정합. dispatch 의 document StateFlow 갱신은
-     * coroutine 으로 뒤따르나 [updated] 가 완성 element 이므로 시각 일관 보존.
-     */
-    private fun replaceShapeElement(updated: ShapeElement) {
-        val ownerPageId = editorViewModel.document.value.findOwnerPageId(updated.id) ?: return
-        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updated))
-        _selectedShapeElement.value = updated
-    }
-
-    /**
-     * 핸들 기반 크기 조절 geometry 계산.
-     */
-    private fun calculateResizedGeometry(
-        shape: ShapeElement,
-        handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
-    ): ShapeGeometry {
-        // deltaX/Y Long 격상.
-        val rotation = shape.transform.rotation
-        val localDeltaX: Long
-        val localDeltaY: Long
-        if (rotation != 0f) {
-            val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * kotlin.math.cos(rad) - deltaY * kotlin.math.sin(rad)).toLong()
-            localDeltaY = (deltaX * kotlin.math.sin(rad) + deltaY * kotlin.math.cos(rad)).toLong()
-        } else {
-            localDeltaX = deltaX
-            localDeltaY = deltaY
-        }
-
-        if (shape.shapeType == ShapeType.POLYGON && shape.geometry.vertices.size > 2) {
-            return resizePolygonGeometry(shape, handle, localDeltaX, localDeltaY)
-        }
-
-        val nv = shape.geometry.normalizedVertices()
-        if (nv.size < 2) return shape.geometry
-
-        val topLeft = nv[0]
-        val bottomRight = nv[1]
-
-        val newTopLeft: PointEMU
-        val newBottomRight: PointEMU
-
-        when (handle) {
-            HandlePosition.TOP_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y + localDeltaY)
-                newBottomRight = bottomRight
-            }
-            HandlePosition.TOP_CENTER -> {
-                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
-                newBottomRight = bottomRight
-            }
-            HandlePosition.TOP_RIGHT -> {
-                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
-                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
-            }
-            HandlePosition.MIDDLE_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
-                newBottomRight = bottomRight
-            }
-            HandlePosition.MIDDLE_RIGHT -> {
-                newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
-            }
-            HandlePosition.BOTTOM_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
-                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
-            }
-            HandlePosition.BOTTOM_CENTER -> {
-                newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
-            }
-            HandlePosition.BOTTOM_RIGHT -> {
-                newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y + localDeltaY)
-            }
-            HandlePosition.LINE_START -> {
-                return shape.geometry.copy(
-                    vertices = listOf(
-                        // localDeltaX/Y Long, PointEMU.offset(Long, Long) 자연 호출.
-                        shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
-                        shape.geometry.vertices[1]
-                    )
-                )
-            }
-            HandlePosition.LINE_END -> {
-                return shape.geometry.copy(
-                    vertices = listOf(
-                        shape.geometry.vertices[0],
-                        shape.geometry.vertices[1].offset(localDeltaX, localDeltaY)
-                    )
-                )
-            }
-            HandlePosition.ROTATION -> {
-                return shape.geometry
-            }
-        }
-
-        return shape.geometry.copy(vertices = listOf(newTopLeft, newBottomRight))
-    }
-
-    /**
-     * POLYGON 전용 리사이즈.
-     */
-    private fun resizePolygonGeometry(
-        shape: ShapeElement,
-        handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
-    ): ShapeGeometry {
-        // deltaX/Y Long 격상.
-        val oldBounds = shape.geometry.calculateBounds()
-        val oldW = oldBounds.width.toDouble()
-        val oldH = oldBounds.height.toDouble()
-        if (oldW == 0.0 || oldH == 0.0) return shape.geometry
-
-        var newLeft = oldBounds.left
-        var newTop = oldBounds.top
-        var newRight = oldBounds.right
-        var newBottom = oldBounds.bottom
-
-        when (handle) {
-            HandlePosition.TOP_LEFT -> { newLeft += deltaX; newTop += deltaY }
-            HandlePosition.TOP_CENTER -> { newTop += deltaY }
-            HandlePosition.TOP_RIGHT -> { newRight += deltaX; newTop += deltaY }
-            HandlePosition.MIDDLE_LEFT -> { newLeft += deltaX }
-            HandlePosition.MIDDLE_RIGHT -> { newRight += deltaX }
-            HandlePosition.BOTTOM_LEFT -> { newLeft += deltaX; newBottom += deltaY }
-            HandlePosition.BOTTOM_CENTER -> { newBottom += deltaY }
-            HandlePosition.BOTTOM_RIGHT -> { newRight += deltaX; newBottom += deltaY }
-            else -> return shape.geometry
-        }
-
-        val newW = (newRight - newLeft).toDouble()
-        val newH = (newBottom - newTop).toDouble()
-        if (newW <= 0 || newH <= 0) return shape.geometry
-
-        val newVertices = shape.geometry.vertices.map { v ->
-            val ratioX = (v.x - oldBounds.left).toDouble() / oldW
-            val ratioY = (v.y - oldBounds.top).toDouble() / oldH
-            // PointEMU(Long, Long) cascade — .toInt() → .toLong()
-            PointEMU(
-                (newLeft + ratioX * newW).toLong(),
-                (newTop + ratioY * newH).toLong()
-            )
-        }
-
-        return shape.geometry.copy(vertices = newVertices)
     }
 }

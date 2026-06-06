@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -81,4 +82,20 @@ interface ShapeRenderer {
      * @param element 선택된 [ShapeElement]
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement)
+
+    /**
+     * 지정 [id] 의 도형 Path 캐시 항목을 능동 무효화한다.
+     *
+     * 본 렌더러는 [ShapeElement] geometry 로부터 산출한 Path 를 **합성 key(id + geometry 서명)** 기준으로
+     * 캐싱한다. 같은 id 라도 geometry 가 바뀌면(리사이즈) 합성 key 가 달라져 **구조적 cache miss** 로
+     * 자동 재생성되므로, geometry 변화에 대한 명시 무효화는 불필요하다.
+     *
+     * 따라서 본 메서드는 geometry 변화와 무관하게 능동 무효화가 필요한 시점을 위한 API 표면이다
+     * (현재 production callsite 0). 해당 id 의 현재 합성 key 를 찾아 캐시 항목을 제거한다.
+     *
+     * 무효화는 멱등이다 — 캐시에 항목이 없으면 no-op 이며, 반복 호출도 안전하다.
+     *
+     * @param id 캐시를 무효화할 [ShapeElement] 의 [ElementId].
+     */
+    fun invalidatePath(id: ElementId)
 }
