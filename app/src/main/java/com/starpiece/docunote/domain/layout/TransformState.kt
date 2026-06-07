@@ -419,6 +419,63 @@ data class TransformState(
     }
 
     /**
+     * graphicsLayer 인자 산출 — content px → screen px 정변환의 layer 표현 단일 권위.
+     *
+     * Compose `graphicsLayer` (scale / translation / transformOrigin) 합성에 필요한 모든 스칼라를
+     * [GraphicsLayerSpec] 하나로 묶어 반환한다. 점변환 [contentToScreen] (center-pivot, transformOrigin
+     * = Px/Py 공급) 과 동일 변환을 layer 형태로 인코딩하므로, 두 산출이 동일 forward 모델을 공유한다:
+     *
+     * ```
+     * scaleX/Y      = scale
+     * translationX  = (-offsetX - visibleW) * scale
+     * translationY  = (-offsetY - visibleH) * scale
+     * transformOrigin = (originScreenX / paddedW, originScreenY / paddedH)
+     *   originScreenX = viewport.width  / 2   (center-pivot screen-px)
+     *   originScreenY = viewport.height / 2
+     * ```
+     *
+     * center-pivot pivot `Px = viewport / 2` 가 forward 모델 `screen = (c - offset)*scale + Px*(1-scale)`
+     * 의 scale-불변 중앙 고정을 layer transformOrigin 으로 인코딩한다. padding 보조량
+     * `visibleW/H = viewport / scale` 은 padded layer 영역 (viewport 1개분 시각 여유) 산출에 쓰인다.
+     *
+     * Domain Layer pure — Compose `TransformOrigin` / `Offset` 미반환, Float 스칼라만 보유
+     * ([GraphicsLayerSpec]). Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류 (DIP).
+     *
+     * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @param cumulativeContentWidthPx 누적 content 가로 pixel.
+     * @param cumulativeContentHeightPx 누적 content 세로 pixel.
+     * @return graphicsLayer 합성 스칼라 묶음 [GraphicsLayerSpec].
+     *
+     * @see contentToScreen
+     * @see GraphicsLayerSpec
+     */
+    fun graphicsLayerSpec(
+        viewportWidthPx: Float,
+        viewportHeightPx: Float,
+        cumulativeContentWidthPx: Float,
+        cumulativeContentHeightPx: Float
+    ): GraphicsLayerSpec {
+        val visibleW = viewportWidthPx / scale
+        val visibleH = viewportHeightPx / scale
+        val paddedW = cumulativeContentWidthPx + 2f * visibleW
+        val paddedH = cumulativeContentHeightPx + 2f * visibleH
+        val px = viewportWidthPx / 2f
+        val py = viewportHeightPx / 2f
+        return GraphicsLayerSpec(
+            scale = scale,
+            translationX = (-offsetX - visibleW) * scale,
+            translationY = (-offsetY - visibleH) * scale,
+            paddedWidth = paddedW,
+            paddedHeight = paddedH,
+            originScreenX = px,
+            originScreenY = py,
+            originFractionX = px / paddedW,
+            originFractionY = py / paddedH
+        )
+    }
+
+    /**
      * Reverse transform: screen coordinates -> content coordinates
      *
      * transformOrigin pivot inverse 정합.

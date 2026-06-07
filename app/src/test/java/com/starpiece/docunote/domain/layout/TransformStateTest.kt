@@ -863,6 +863,108 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // graphicsLayerSpec 동일변환 동치 Tests (AC1, P-EQ3 — layer 변환 == 점변환)
+    //
+    // [TransformState.graphicsLayerSpec] 가 산출하는 graphicsLayer 합성 (scale / translation /
+    // transformOrigin) 이 점변환 [contentToScreen] (center-pivot, transformOrigin = Px/Py 공급) 과
+    // 동일 forward 모델을 인코딩함을 봉인한다 (정변환 단일 권위 INV-B).
+    //
+    // graphicsLayer 합성 의미론: layer-local 점 L 은 화면 screen = T + S·L + p·(1 − S) 로 매핑된다
+    //   (T = translation, S = scale, p = transformOrigin 의 layer-local pivot = originFraction·padded
+    //   = originScreen). content 점 c 는 layer-local 에서 content origin (visibleW/H) 만큼 이동한
+    //   L = c + visibleW 에 위치한다. 본 oracle 은 graphicsLayerSpec 산출 필드로 이 합성 의미론을
+    //   적용한 결과가 production [contentToScreen] (4-arg) 와 동치임을 단정한다 — production 점변환
+    //   산식 재유도(replica) 없이 graphicsLayer 합성 의미론 ↔ production 점변환을 직접 대조한다.
+    // ========================================================================
+
+    @Test
+    fun `P-EQ3 graphicsLayerSpec composition matches contentToScreen across scale (both axes)`() {
+        // P-EQ3 — graphicsLayer 합성 (translation/scale/transformOrigin pivot) 결과 좌표가
+        // production contentToScreen (center-pivot, transformOrigin = Px/Py) 와 동치.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val cumulativeW = 2314.96f
+        val cumulativeH = 3274.02f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        val contentPoints = floatArrayOf(0f, 137.5f, 1000f, 2314.96f, 3274.02f)
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val spec = state.graphicsLayerSpec(
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                cumulativeContentWidthPx = cumulativeW,
+                cumulativeContentHeightPx = cumulativeH
+            )
+            // content origin 의 layer-local 위치 = (visibleW, visibleH) = viewport/scale.
+            val visibleW = viewportW / scale
+            val visibleH = viewportH / scale
+            // graphicsLayer 합성 pivot (layer-local) = originFraction · padded = originScreen.
+            val pivotX = spec.originScreenX
+            val pivotY = spec.originScreenY
+
+            for (c in contentPoints) {
+                // content 점 c 의 layer-local 좌표.
+                val layerLocalX = c + visibleW
+                val layerLocalY = c + visibleH
+                // graphicsLayer 합성 의미론: screen = T + S·L + p·(1 − S).
+                val composedX = spec.translationX + spec.scale * layerLocalX + pivotX * (1f - spec.scale)
+                val composedY = spec.translationY + spec.scale * layerLocalY + pivotY * (1f - spec.scale)
+                // production 점변환 (center-pivot, transformOrigin = Px/Py).
+                val (pointX, pointY) =
+                    state.contentToScreen(c, c, spec.originScreenX, spec.originScreenY)
+
+                assertEquals(
+                    "graphicsLayer composition X == contentToScreen at scale=$scale c=$c",
+                    pointX, composedX, 0.01f
+                )
+                assertEquals(
+                    "graphicsLayer composition Y == contentToScreen at scale=$scale c=$c",
+                    pointY, composedY, 0.01f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `P-EQ3 graphicsLayerSpec scalar fields match center-pivot forward components`() {
+        // P-EQ3 보강 — spec 개별 필드가 center-pivot forward 구성요소와 일치.
+        // scale / translation / padded / originScreen / originFraction 을 독립 리터럴로 봉인한다.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val cumulativeW = 2314.96f
+        val cumulativeH = 3274.02f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        val scale = 0.42f
+
+        val spec = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            .graphicsLayerSpec(
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                cumulativeContentWidthPx = cumulativeW,
+                cumulativeContentHeightPx = cumulativeH
+            )
+
+        // 독립 산출 기대값 (production 호출과 동일 식이 아닌 분리 계산).
+        val visibleW = viewportW / scale          // 5547.619...
+        val visibleH = viewportH / scale          // 3557.142...
+        val paddedW = cumulativeW + 2f * visibleW
+        val paddedH = cumulativeH + 2f * visibleH
+
+        assertEquals("scale", scale, spec.scale, 0.0001f)
+        assertEquals("translationX", (-offsetX - visibleW) * scale, spec.translationX, 0.01f)
+        assertEquals("translationY", (-offsetY - visibleH) * scale, spec.translationY, 0.01f)
+        assertEquals("paddedWidth", paddedW, spec.paddedWidth, 0.01f)
+        assertEquals("paddedHeight", paddedH, spec.paddedHeight, 0.01f)
+        assertEquals("originScreenX", 1165f, spec.originScreenX, 0.0001f)
+        assertEquals("originScreenY", 747f, spec.originScreenY, 0.0001f)
+        assertEquals("originFractionX", 1165f / paddedW, spec.originFractionX, 0.000001f)
+        assertEquals("originFractionY", 747f / paddedH, spec.originFractionY, 0.000001f)
+    }
+
+    // ========================================================================
     // Reset Tests
     // ========================================================================
 

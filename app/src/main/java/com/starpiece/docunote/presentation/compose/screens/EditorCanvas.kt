@@ -509,6 +509,18 @@ fun EditorCanvas(
         val paddedInnerWidthPx = cumulativeContentWidthPx + 2f * visibleWidthPx
         val paddedInnerHeightPx = cumulativeContentHeightPx + 2f * visibleHeightPx
 
+        // graphicsLayer 합성 스칼라의 단일 산출 권위 — scale / translation / transformOrigin /
+        //   padded 치수를 [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
+        //   [TransformState.contentToScreen] (center-pivot) 과 동일 forward 모델을 layer 로 인코딩
+        //   하므로 정변환 권위가 TransformState 단일점에 수렴한다 (C2 해소, INV-B). IntSize → Float
+        //   unwrap 은 presentation 잔류 (Domain 순수성, DIP).
+        val gfx = transformState.graphicsLayerSpec(
+            viewportWidthPx = viewportSize.width.toFloat(),
+            viewportHeightPx = viewportSize.height.toFloat(),
+            cumulativeContentWidthPx = cumulativeContentWidthPx,
+            cumulativeContentHeightPx = cumulativeContentHeightPx
+        )
+
         // ============================================================================
         // inner Box (graphicsLayer 묶음) — 시각 Layer 영역 (zoomed).
         //
@@ -562,28 +574,29 @@ fun EditorCanvas(
                 // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다(R2).
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
-                    width = with(density) { paddedInnerWidthPx.toDp() },
-                    height = with(density) { paddedInnerHeightPx.toDp() }
+                    width = with(density) { gfx.paddedWidth.toDp() },
+                    height = with(density) { gfx.paddedHeight.toDp() }
                 )
                 .graphicsLayer(
-                    scaleX = transformState.scale,
-                    scaleY = transformState.scale,
+                    scaleX = gfx.scale,
+                    scaleY = gfx.scale,
                     // padded inner Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)`
                     //   에 위치 → padded 안 (visibleW, visibleH) (= content origin) 이 viewport
                     //   `(-offsetX * scale, -offsetY * scale)` 정합. offsetX/Y = 0 시점에 content
                     //   origin = viewport (0, 0). offsetY = -visibleH 시점에 content origin =
                     //   viewport (0, visibleH) — 1 viewport 시각 여유 자연 cover.
-                    translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale,
-                    translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale,
+                    translationX = gfx.translationX,
+                    translationY = gfx.translationY,
                     // graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에 고정한다.
-                    //   (Px, Py) = ViewportPivot.center(viewportSize) (단일 SSoT). fraction 은 동일
-                    //   화면점을 layer-local 비율로 표현 → (Px / paddedInnerWidthPx, Py / paddedInnerHeightPx).
+                    //   (Px, Py) = (originScreenX, originScreenY) = viewport / 2 (center-pivot SSoT).
+                    //   fraction 은 동일 화면점을 layer-local 비율로 표현 → (Px / paddedW, Py / paddedH).
                     //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` (Y 동형) 와
                     //   정합 — scale 변화 시 viewport 중앙 content 점이 화면 중앙에 불변 고정 (scale-불변
-                    //   중앙). translationX/Y 는 무변경 (offsetX/Y 를 그대로 소비).
+                    //   중앙). originScreenX/Y 는 presentation [ViewportPivot.center] 와 동일 산식 (w/2),
+                    //   동치는 P-EQ1 unit property 로 봉인.
                     transformOrigin = TransformOrigin(
-                        pivotFractionX = ViewportPivot.center(viewportSize).x / paddedInnerWidthPx,
-                        pivotFractionY = ViewportPivot.center(viewportSize).y / paddedInnerHeightPx
+                        pivotFractionX = gfx.originFractionX,
+                        pivotFractionY = gfx.originFractionY
                     )
                 )
         ) {
