@@ -1,7 +1,10 @@
 package com.starpiece.docunote.presentation.rendering
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
@@ -464,6 +467,67 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         }
 
         return null
+    }
+
+    /**
+     * Page-local EMU anchor -> screen-space pixel [Offset] (forward).
+     *
+     * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다. 단계 대응:
+     * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)
+     * - cumulativeTop 차감 ↔ 가산
+     * - `pixelToEMU` ↔ [CoordinateSystem.emuToPixel]
+     *
+     * anchor 는 이미 page 내부 좌표이므로 inverse 의 page bound clamp 와 달리 forward 는
+     * clamp 하지 않는다. pivot 은 inverse 와 동일 provider 값을 공유한다 (round-trip 전제).
+     *
+     * @see InputCoordinateResolver.pageLocalEmuToScreenPx
+     */
+    override fun pageLocalEmuToScreenPx(
+        document: Document,
+        elementId: ElementId,
+        anchor: PointEMU,
+        dpi: Float,
+        transformStateProvider: () -> TransformState,
+        transformOriginScreenXProvider: () -> Float,
+        transformOriginScreenYProvider: () -> Float
+    ): Offset? {
+        if (document.pages.isEmpty()) return null
+
+        // 1. anchor 소유 page 식별 (신호에 pageId 부재 -> owner lookup 으로 보완).
+        val ownerPageId = document.findOwnerPageId(elementId) ?: return null
+
+        // 2. page-local EMU -> page-local content pixel.
+        val localPixelX = CoordinateSystem.emuToPixel(anchor.x, dpi)
+        val localPixelY = CoordinateSystem.emuToPixel(anchor.y, dpi)
+
+        // 3. owner page 앞 누적 높이 가산 (X 축 offset 없음 — inverse :445 와 대칭).
+        var cumulativeTop = 0f
+        var found = false
+        for (page in document.pages) {
+            if (page.id == ownerPageId) {
+                found = true
+                break
+            }
+            cumulativeTop += emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+        }
+        if (!found) return null
+
+        val contentX = localPixelX
+        val contentY = localPixelY + cumulativeTop
+
+        // 4. pivot-aware forward (inverse 와 동일 pivot 공유 -> round-trip 정합).
+        val transformState = transformStateProvider()
+        val transformOriginX = transformOriginScreenXProvider()
+        val transformOriginY = transformOriginScreenYProvider()
+
+        val (screenX, screenY) = transformState.contentToScreen(
+            contentX,
+            contentY,
+            transformOriginX,
+            transformOriginY
+        )
+
+        return Offset(screenX, screenY)
     }
 
     /**

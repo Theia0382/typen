@@ -33,6 +33,7 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.document.model.Document
@@ -49,9 +50,11 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.editor.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
+import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -238,6 +241,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
  * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자.
  *   nullable + default null — null 시 [ImageLayer] 진입 0.
+ * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
+ *   menu 통합 신호 (page-local EMU anchor). non-null 시 [SelectedElementContextMenu] Popup 을
+ *   screen-space 로 표시한다. null 시 메뉴 미표시.
+ * @param onSelectedElementDelete context menu 삭제 액션 hub callback. EditorScreen 의 삭제
+ *   dispatch hub 로 위임 (event up, dispatch 직접 호출 금지).
+ * @param onSelectedElementDismiss context menu 비-삭제 닫기 (외부 tap 등) hub callback.
+ *   EditorScreen 의 닫기 hub 로 위임.
  * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
  *   null 시 [ShapeLayer] 진입 0.
  * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
@@ -278,6 +288,9 @@ fun EditorCanvas(
     shapeViewModel: ShapeViewModel? = null,
     imageViewModel: ImageViewModel? = null,
     elementControllers: ElementControllerSet? = null,
+    selectedElementContextMenuRequest: ContextMenuRequest? = null,
+    onSelectedElementDelete: () -> Unit = {},
+    onSelectedElementDismiss: () -> Unit = {},
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
     modifier: Modifier = Modifier
@@ -879,6 +892,46 @@ fun EditorCanvas(
                 elementControllers = elementControllers,
                 modifier = layerWidthHeightModifier
             )
+        }
+
+        // ============================================================================
+        // 선택 element context menu (N2 Popup) — screen-space 표시.
+        //
+        // EditorScreen 이 single-collect 한 [selectedElementContextMenuRequest] (page-local EMU
+        // anchor) 를 [InputCoordinateResolver.pageLocalEmuToScreenPx] forward 로 screen px 로
+        // 변환해 [SelectedElementContextMenu] Popup anchor 로 공급한다 (메뉴 내부 수동 좌표 산식 0).
+        //
+        // ## pivot 공유 (round-trip 정합)
+        // forward 변환의 transformOrigin pivot 은 EditorInputLayer 의 inverse 가 소비하는 값과
+        // 동일하게 [ViewportPivot.center] 를 공유한다 (forward/inverse 동일 SSoT). `transformState`
+        // / `viewportSize` 는 snapshot state 이므로, zoom / pan 시 anchor 가 자동 재산출된다.
+        //
+        // ## Popup 은 graphicsLayer 영역 밖 (outer Box 직접 자식)
+        // anchor 가 이미 screen px 로 환산된 절대 좌표이므로 Popup 을 graphicsLayer transform 밖
+        // (outer Box) 에 둔다 — transform 이중 적용 차단 (EditorInputLayer 와 동일 배치 원칙).
+        //
+        // 삭제 액션 (event up) 은 EditorScreen 의 [onSelectedElementDelete] hub 로 위임한다
+        // (dispatch 직접 호출 금지). 외부 tap dismiss 는 Popup onDismissRequest -> EditorScreen 의
+        // [onSelectedElementDismiss] hub 로 합류한다 (back / 선택 해제 트리거는 EditorScreen 에 결선).
+        // ============================================================================
+        if (selectedElementContextMenuRequest != null) {
+            val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+                document = document,
+                elementId = selectedElementContextMenuRequest.elementId,
+                anchor = selectedElementContextMenuRequest.anchor,
+                dpi = dpi,
+                transformStateProvider = { transformState },
+                transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+            )
+            if (anchorScreenPx != null) {
+                SelectedElementContextMenu(
+                    anchorScreenPx = anchorScreenPx,
+                    actions = listOf(SelectedElementMenuAction.Delete),
+                    onAction = { onSelectedElementDelete() },
+                    onDismiss = { onSelectedElementDismiss() }
+                )
+            }
         }
     }
 }

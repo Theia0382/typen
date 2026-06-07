@@ -1984,29 +1984,16 @@ internal fun resolveGrabController(
  * 신호 출력(메뉴 UI / 액션 dispatch 는 별도 영역).
  *
  * down 시점 baked [HitTarget.Element.elementId] 를 직접 사용해 선택 순서 의존을 제거한다 — 미선택
- * element 의 long-press 에도 contextmenu 가 발화한다. body hit 은 resolve 의 select 람다(반대 type
- * deselect + VM hook 경유)로 선택하고, handle hit 은 이미 선택된 element 이므로 재선택을 생략한다.
- * anchor 는 grab base 의 page-local EMU 다.
+ * element 의 long-press 에도 contextmenu 가 발화한다. controller 식별과 select 부작용 동형성은
+ * [resolveGrabController] 에 위임한다 — handle / self re-grab 은 직접 매핑(select 0회), 미선택 body
+ * 첫 long-press 만 first-select(select 1회). anchor 는 grab base 의 page-local EMU 다.
  */
-private fun executeElementContextMenu(
+internal fun executeElementContextMenu(
     hit: HitTarget.Element,
     elementControllers: ElementControllerSet
 ) {
-    val grabBase = hit.grabBase
-    val controller: ElementTransformController<*>? = if (hit.grabbedHandle != null) {
-        // handle hit — 이미 선택된 element 의 controller.
-        when (hit.elementId) {
-            elementControllers.shapeController.selectedId.value -> elementControllers.shapeController
-            elementControllers.imageController.selectedId.value -> elementControllers.imageController
-            else -> null
-        }
-    } else {
-        // body hit — resolve 로 controller 획득 + select 선행.
-        val resolution = elementControllers.resolve(grabBase.pageId, grabBase.point)
-        resolution?.select()
-        resolution?.controller
-    }
-    controller?.requestContextMenu(hit.elementId, grabBase.point)
+    resolveGrabController(hit, elementControllers)
+        ?.requestContextMenu(hit.elementId, hit.grabBase.point)
     if (BuildConfig.DEBUG) {
         Log.d(TAG, "ElementContextMenu: ${hit.elementId.raw}")
     }

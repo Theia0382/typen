@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import app.cash.turbine.test
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -562,6 +563,57 @@ class ElementTransformControllerTest : BaseTest() {
 
         controller.dismissContextMenu()
         assertNull(controller.contextMenuRequest.value)
+    }
+
+    @Test
+    fun `재-emit 핸드셰이크 — dismiss(null) 선행 시 동일 (id,anchor) 재요청이 재-emit`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        val anchor = PointEMU(500, 500)
+
+        controller.contextMenuRequest.test {
+            // 초기값 (StateFlow 는 현재값 즉시 방출).
+            assertNull(awaitItem())
+
+            // 1차 요청 → emit.
+            controller.requestContextMenu(shape.id, anchor)
+            assertEquals(ContextMenuRequest(shape.id, anchor), awaitItem())
+
+            // dismiss → null 전이.
+            controller.dismissContextMenu()
+            assertNull(awaitItem())
+
+            // 동일 (id, anchor) 재요청 → dismiss(null) 가 선행했으므로 null -> value 전이가 발생,
+            // StateFlow equality-distinct 를 통과해 재-emit 이 보장된다 (핸드셰이크 성립).
+            controller.requestContextMenu(shape.id, anchor)
+            assertEquals(ContextMenuRequest(shape.id, anchor), awaitItem())
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `재-emit 핸드셰이크 (대조) — dismiss 누락 시 동일 (id,anchor) 재요청은 재-emit 없음`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        val anchor = PointEMU(500, 500)
+
+        controller.contextMenuRequest.test {
+            assertNull(awaitItem())
+
+            // 1차 요청 → emit.
+            controller.requestContextMenu(shape.id, anchor)
+            assertEquals(ContextMenuRequest(shape.id, anchor), awaitItem())
+
+            // dismiss 없이 동일 (id, anchor) 재요청 → data class 동치라 StateFlow equality-distinct
+            // 에 의해 동일 값으로 판정, 재-emit 이 발화하지 않는다 (대조군).
+            controller.requestContextMenu(shape.id, anchor)
+            expectNoEvents()
+
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     // ========================================

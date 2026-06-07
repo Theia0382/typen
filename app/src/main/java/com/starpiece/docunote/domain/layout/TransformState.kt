@@ -364,6 +364,61 @@ data class TransformState(
     }
 
     /**
+     * Apply transform to content coordinates -> screen coordinates (transformOrigin pivot 반영)
+     *
+     * [screenToContent] 의 정확한 forward 역이다. graphicsLayer `transformOrigin` pivot 을
+     * 반영하여 round-trip (`content -> screen -> content == content`) 을 보장한다.
+     *
+     * Formula:
+     * ```
+     * screen = (content - offset) * scale + transformOrigin * (1 - scale)
+     * ```
+     *
+     * ## Round-trip 정합 ([screenToContent] inverse)
+     *
+     * ```
+     * content
+     *   -> screen = (content - offset) * scale + transformOrigin * (1 - scale)   [본 함수]
+     *   -> ((screen - transformOrigin * (1 - scale)) / scale) + offset           [screenToContent]
+     *   = content  ✅
+     * ```
+     *
+     * forward / inverse 가 동일 `transformOrigin` (screen-px) pivot 을 공유해야 round-trip 이
+     * 성립한다 ([ViewportPivot.center] SSoT 공유). 무인자 [contentToScreen] 은 pivot-naive 라
+     * round-trip 비정합이므로, pivot 이 활성 (scale != 1) 인 경로는 본 overload 를 사용한다.
+     *
+     * ## Backward Compatibility
+     *
+     * `transformOriginX = 0f`, `transformOriginY = 0f` default 사용 시:
+     * ```
+     * screen = (content - offset) * scale + 0 * (1 - scale)
+     *        = (content - offset) * scale    (무인자 [contentToScreen] 과 동일)
+     * ```
+     *
+     * → 무인자 overload 는 무수정 보존 (LSP).
+     *
+     * @param contentX Content X coordinate (pixels)
+     * @param contentY Content Y coordinate (pixels)
+     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
+     *                         (기본 0f — backward compat).
+     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
+     *                         (기본 0f — backward compat).
+     * @return Pair of screen coordinates (screenX, screenY)
+     *
+     * @see screenToContent
+     */
+    fun contentToScreen(
+        contentX: Float,
+        contentY: Float,
+        transformOriginX: Float = 0f,
+        transformOriginY: Float = 0f
+    ): Pair<Float, Float> {
+        val screenX = (contentX - offsetX) * scale + transformOriginX * (1 - scale)
+        val screenY = (contentY - offsetY) * scale + transformOriginY * (1 - scale)
+        return Pair(screenX, screenY)
+    }
+
+    /**
      * Reverse transform: screen coordinates -> content coordinates
      *
      * transformOrigin pivot inverse 정합.

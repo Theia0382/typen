@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.editor
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusable
@@ -49,6 +50,8 @@ import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
@@ -531,6 +534,93 @@ fun EditorScreen(
     }
 
     // ============================================================================
+    // 선택 element context menu 신호 통합 collect (single-collect SSoT).
+    //
+    // 도형 / 이미지 두 VM 의 [com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest]
+    // StateFlow 를 EditorScreen 에서 단 1회 collect 한다. cross-type 단일 선택 불변 (양 신호 중
+    // 최대 1개만 non-null) 에 의해 `shapeRequest ?: imageRequest` 병합이 무모호하다. 병합값
+    // [activeContextMenuRequest] 와 삭제 hub callback 은 [EditorCanvas] 로 하향 전달되며
+    // (state down / event up), EditorCanvas 는 신호를 재-collect 하지 않고 anchor 변환 + Popup
+    // 표시만 담당한다 (신호 SSoT 는 controller, UI 중복 보관 금지).
+    // ============================================================================
+    val shapeContextMenuRequest by shapeViewModel.contextMenuRequest.collectAsState()
+    val imageContextMenuRequest by imageViewModel.contextMenuRequest.collectAsState()
+    val activeContextMenuRequest = shapeContextMenuRequest ?: imageContextMenuRequest
+
+    // ============================================================================
+    // 선택 element 삭제 dispatch hub.
+    //
+    // context menu 의 삭제 액션이 합류하는 단일 진입점이다. non-null 인 신호 측을 순수 helper
+    // [resolveSelectedElementDeleteTarget] 로 식별해 해당 type VM 의 삭제 메서드
+    // (`deleteSelectedShape` / `deleteSelectedImage`) 로 라우팅한다 — Composable 이 dispatch 를
+    // 직접 호출하지 않고 VM 메서드 (dispatch SSoT keystone) 를 경유한다. 삭제 직후 양 VM 의
+    // context menu 신호를 함께 소거해 소멸 element id 의 dangling 신호를 제거한다.
+    // ============================================================================
+    val onSelectedElementDelete: () -> Unit = {
+        when (
+            resolveSelectedElementDeleteTarget(
+                shapeContextMenuRequest,
+                imageContextMenuRequest
+            )
+        ) {
+            SelectedElementDeleteTarget.SHAPE -> shapeViewModel.deleteSelectedShape()
+            SelectedElementDeleteTarget.IMAGE -> imageViewModel.deleteSelectedImage()
+            SelectedElementDeleteTarget.NONE -> Unit
+        }
+        // 삭제 후 dangling 신호 가드 — 양 VM 모두 dismiss (소멸 element id 잔존 차단).
+        shapeViewModel.dismissContextMenu()
+        imageViewModel.dismissContextMenu()
+    }
+
+    // ============================================================================
+    // 선택 element context menu 닫기 hub (비-삭제 dismiss).
+    //
+    // 외부 tap 등 삭제를 동반하지 않는 닫기 경로가 합류하는 진입점이다. 신호 SSoT 인 controller 의
+    // 소거를 VM 메서드 (`dismissContextMenu`) 경유로 호출한다 — UI 가 controller 를 직접 노출받지
+    // 않는다. cross-type 단일 선택 불변과 무관하게 양 VM 을 dismiss 해도 부작용이 없다 (소거는
+    // 멱등 — 이미 null 인 측은 no-op).
+    // ============================================================================
+    val onSelectedElementDismiss: () -> Unit = {
+        shapeViewModel.dismissContextMenu()
+        imageViewModel.dismissContextMenu()
+    }
+
+    // ============================================================================
+    // 닫기 트리거 T1 — back press.
+    //
+    // context menu 가 떠 있을 때 (`activeContextMenuRequest != null`) back 입력을 가로채 메뉴를
+    // 닫는다. [BackHandler] 는 enabled 가 false 면 back 을 소비하지 않으므로, 메뉴가 없을 때의
+    // 기존 back 동작 (Editor 이탈 등) 은 그대로 보존된다. 닫기는 비-삭제 dismiss hub
+    // ([onSelectedElementDismiss]) 로 합류한다 (controller 소거를 VM forward 경유).
+    // ============================================================================
+    BackHandler(enabled = activeContextMenuRequest != null) {
+        onSelectedElementDismiss()
+    }
+
+    // ============================================================================
+    // 닫기 트리거 T4 — 선택 해제 시 신호 소거.
+    //
+    // context menu 신호는 선택된 element 의 anchor 를 가리키므로, 그 element 의 선택이 풀리면
+    // (selectedShapeId / selectedImageId 가 null 로 전이) 신호는 dangling 이 된다. 선택 id 를
+    // effect key 로 삼는다 — LaunchedEffect 는 key 의 모든 변경(non-null -> non-null 재선택 포함)
+    // 에서 재실행되며, 내부 `if (== null)` 가드가 실제 소거를 null 전이에서만 작동시킨다(멱등 —
+    // 이미 null 인 신호는 no-op). T3 (삭제 동반 dismiss) 과 별개로, 외부 요인 (모드 전환 가드 등)
+    // 에 의한 선택 해제 경로까지 닫기를 보장한다.
+    // ============================================================================
+    val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
+    val selectedImageId by imageViewModel.selectedImageId.collectAsState()
+    LaunchedEffect(selectedShapeId) {
+        if (selectedShapeId == null) {
+            shapeViewModel.dismissContextMenu()
+        }
+    }
+    LaunchedEffect(selectedImageId) {
+        if (selectedImageId == null) {
+            imageViewModel.dismissContextMenu()
+        }
+    }
+
+    // ============================================================================
     // 모드 전환 시 stale element 선택 누수 차단.
     //
     // 선택된 도형/이미지의 핸들은 [EditorCanvas] 의 ShapeLayer / ImageLayer 가 selectedXElement
@@ -993,6 +1083,12 @@ fun EditorScreen(
                     // ElementControllerSet cascading — hit-first element 조작 path 의 hit
                     //   resolve + 선택/조작 라이프사이클 단일 진입점 (합성 site 조립분).
                     elementControllers = elementControllers,
+                    // 선택 element context menu 통합 신호 + 삭제 hub callback 하향 전달
+                    //   (state down / event up). EditorCanvas 가 anchor 변환 + Popup 표시 담당,
+                    //   신호 재-collect 0 (single-collect SSoT 는 EditorScreen).
+                    selectedElementContextMenuRequest = activeContextMenuRequest,
+                    onSelectedElementDelete = onSelectedElementDelete,
+                    onSelectedElementDismiss = onSelectedElementDismiss,
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
                     modifier = Modifier

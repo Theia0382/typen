@@ -1,0 +1,275 @@
+package com.starpiece.docunote.presentation.rendering
+
+import androidx.compose.ui.unit.IntSize
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.layout.ViewportPivot
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * TC-2 — `pageLocalEmuToScreenPx`(N3) + `TransformState.contentToScreen` pivot overload(N4)
+ * round-trip 검증.
+ *
+ * forward(`pageLocalEmuToScreenPx`) ∘ inverse(`contentPixelToPageLocalEMU`) == identity 임을
+ * **strict-interior anchor**(`0 < x < pageWidthEmu`, `0 < y < pageHeightEmu`)에서 봉인한다.
+ * boundary/exterior anchor 는 inverse 의 page-bound clamp(ViewportManager.kt) 정의역 외이므로
+ * 제외한다.
+ *
+ * **replica 금지**: forward 산식을 테스트에서 재유도하지 않는다. 역함수 합성 round-trip(원
+ * anchor 복원) + 동일 viewportSize·동일 pivot(`ViewportPivot.center(viewportSize)`) 공유로만
+ * 검증한다.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
+
+    private lateinit var viewportManager: ViewportManagerImpl
+
+    private val dpi = CoordinateSystem.DEFAULT_DPI
+
+    @Before
+    fun setup() {
+        viewportManager = ViewportManagerImpl()
+    }
+
+    // ==============================
+    // TC-2 — forward ∘ inverse round-trip
+    // ==============================
+
+    /**
+     * scale = 1.0 (pivot 항 0) — strict-interior anchor 가 forward → screen px → inverse 로
+     * 원 anchor 복원.
+     */
+    @Test
+    fun `pageLocalEmuToScreenPx round-trips strict-interior anchor at scale 1`() {
+        assertRoundTrip(scale = 1.0f, anchor = PointEMU(2_000_000L, 4_000_000L))
+    }
+
+    /**
+     * scale != 1.0 (pivot 활성) — pivot-aware forward(N4) 가 inverse pivot 과 동일 pivot 을
+     * 공유하므로 round-trip 정합.
+     */
+    @Test
+    fun `pageLocalEmuToScreenPx round-trips strict-interior anchor at scale below 1 with active pivot`() {
+        assertRoundTrip(scale = 0.42f, anchor = PointEMU(2_000_000L, 4_000_000L))
+    }
+
+    @Test
+    fun `pageLocalEmuToScreenPx round-trips strict-interior anchor at scale above 1 with active pivot`() {
+        assertRoundTrip(scale = 2.0f, anchor = PointEMU(3_000_000L, 6_000_000L))
+    }
+
+    /**
+     * 멀티페이지 — owner page 가 두 번째 page 일 때 cumulativeTop 가산이 inverse 의 cumulative
+     * 차감과 대칭임을 round-trip 으로 봉인.
+     */
+    @Test
+    fun `pageLocalEmuToScreenPx round-trips anchor on second page (cumulativeTop symmetry)`() {
+        val firstId = ElementId.generate()
+        val secondId = ElementId.generate()
+        val document = twoPageDocumentWithOverlays(firstId, secondId)
+
+        val viewportSize = IntSize(width = 2330, height = 1494)
+        val pivot = ViewportPivot.center(viewportSize)
+        val state = TransformState(scale = 0.5f, offsetX = -7.52f, offsetY = 890.01f)
+        val anchor = PointEMU(2_000_000L, 4_000_000L)
+
+        val screen = viewportManager.pageLocalEmuToScreenPx(
+            document = document,
+            elementId = secondId,
+            anchor = anchor,
+            dpi = dpi,
+            transformStateProvider = { state },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        )
+        assertThat(screen).isNotNull()
+
+        val recovered = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = screen!!.x,
+            contentY = screen.y,
+            dpi = dpi,
+            transformStateProvider = { state },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        )
+        assertThat(recovered).isNotNull()
+        assertThat(recovered!!.pageId).isEqualTo(document.pages[1].id)
+        val tol = (6000f / state.scale).toLong()
+        assertThat(kotlin.math.abs(recovered.point.x - anchor.x)).isAtMost(tol)
+        assertThat(kotlin.math.abs(recovered.point.y - anchor.y)).isAtMost(tol)
+    }
+
+    /**
+     * owner page 미발견 (elementId 가 Document 의 어느 overlay 에도 없음) → null.
+     */
+    @Test
+    fun `pageLocalEmuToScreenPx returns null when element has no owner page`() {
+        val elementId = ElementId.generate()
+        val document = singlePageDocumentWithOverlay(elementId)
+        val viewportSize = IntSize(width = 2330, height = 1494)
+        val pivot = ViewportPivot.center(viewportSize)
+
+        val result = viewportManager.pageLocalEmuToScreenPx(
+            document = document,
+            elementId = ElementId.generate(), // 미존재 id
+            anchor = PointEMU(1_000_000L, 1_000_000L),
+            dpi = dpi,
+            transformStateProvider = { TransformState.IDENTITY },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        )
+
+        assertThat(result).isNull()
+    }
+
+    /**
+     * 빈 Document.pages → null.
+     */
+    @Test
+    fun `pageLocalEmuToScreenPx returns null for empty document`() {
+        val emptyDocument = Document(
+            id = DocumentId.generate(),
+            pages = emptyList(),
+            metadata = null
+        )
+
+        val result = viewportManager.pageLocalEmuToScreenPx(
+            document = emptyDocument,
+            elementId = ElementId.generate(),
+            anchor = PointEMU(1_000_000L, 1_000_000L),
+            dpi = dpi
+        )
+
+        assertThat(result).isNull()
+    }
+
+    // ==============================
+    // Helpers
+    // ==============================
+
+    /**
+     * 단일 page strict-interior anchor round-trip 단정.
+     */
+    private fun assertRoundTrip(scale: Float, anchor: PointEMU) {
+        val elementId = ElementId.generate()
+        val document = singlePageDocumentWithOverlay(elementId)
+
+        // page 내부 strict-interior 전제 봉인 (inverse clamp 정의역 외 배제).
+        val pageSize = document.pages.first().pageSettings.pageSize
+        assertThat(anchor.x).isGreaterThan(0L)
+        assertThat(anchor.x).isLessThan(pageSize.widthEmu)
+        assertThat(anchor.y).isGreaterThan(0L)
+        assertThat(anchor.y).isLessThan(pageSize.heightEmu)
+
+        val viewportSize = IntSize(width = 2330, height = 1494)
+        val pivot = ViewportPivot.center(viewportSize)
+        val state = TransformState(scale = scale, offsetX = -7.52f, offsetY = 890.01f)
+
+        val screen = viewportManager.pageLocalEmuToScreenPx(
+            document = document,
+            elementId = elementId,
+            anchor = anchor,
+            dpi = dpi,
+            transformStateProvider = { state },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        )
+        assertThat(screen).isNotNull()
+
+        val recovered = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = screen!!.x,
+            contentY = screen.y,
+            dpi = dpi,
+            transformStateProvider = { state },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        )
+        assertThat(recovered).isNotNull()
+        assertThat(recovered!!.pageId).isEqualTo(document.pages.first().id)
+
+        // pixelToEMU 버림 + Float round-trip 허용 오차 (저배율일수록 확대 — scale 의존 tolerance).
+        val tol = (6000f / scale).toLong()
+        assertThat(kotlin.math.abs(recovered.point.x - anchor.x)).isAtMost(tol)
+        assertThat(kotlin.math.abs(recovered.point.y - anchor.y)).isAtMost(tol)
+    }
+
+    private fun imageOverlay(id: ElementId): ImageElement =
+        ImageElement(
+            id = id,
+            bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-test.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY
+        )
+
+    private fun singlePageDocumentWithOverlay(elementId: ElementId): Document {
+        val page = a4Page(PageId.generate(), listOf(imageOverlay(elementId)))
+        return Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+    }
+
+    private fun twoPageDocumentWithOverlays(firstId: ElementId, secondId: ElementId): Document {
+        val first = a4Page(PageId.generate(), listOf(imageOverlay(firstId)))
+        val second = a4Page(PageId.generate(), listOf(imageOverlay(secondId)))
+        return Document(
+            id = DocumentId.generate(),
+            pages = listOf(first, second),
+            metadata = null
+        )
+    }
+
+    private fun a4Page(pageId: PageId, overlays: List<PageElement>): PermanentPage {
+        val run = Run(
+            id = RunId.generate(),
+            text = "",
+            format = SimpleTextFormat().toTextFormat()
+        )
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(run)
+        )
+        val flow = TextFlow(paragraphs = listOf(paragraph))
+        return PermanentPage(
+            id = pageId,
+            pageSettings = PageSettings(
+                pageSize = PageSize.A4,
+                margins = PageMargins.DEFAULT_40MM
+            ),
+            overlays = overlays,
+            flow = flow,
+            ephemeralPageIds = emptyList()
+        )
+    }
+}
