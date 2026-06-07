@@ -34,9 +34,6 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * | [getParagraphScreenPosition] | 보존 (RectEMU 의 left/top → screen pixel) | 좌표 변환 |
  * | [documentToScreenRect] | 보존 (4-corner pixel 변환) | 좌표 변환 |
  * | [hitTest] | 위임 ([LayoutEngine.hitTestText]) | hit test |
- * | [screenToContentWithTransform] | 보존 (Transform 역변환) | 좌표 변환 |
- * | [contentToScreenWithTransform] | 보존 (Transform 변환) | 좌표 변환 |
- * | [documentToScreenPixelWithTransform] | 보존 (EMU → screen) | 좌표 변환 |
  *
  * # 195 errors → 0 (D7 정합)
  *
@@ -130,42 +127,6 @@ class PositionCalculatorImpl(
         val topLeft = documentToScreenPixel(rect.left, rect.top)
         val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
         return Rectangle2D(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
-    }
-
-    override fun screenToContentWithTransform(
-        screenX: Float,
-        screenY: Float,
-        transformState: TransformState
-    ): Point2D {
-        val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
-        return Point2D(contentX, contentY)
-    }
-
-    override fun contentToScreenWithTransform(
-        contentX: Float,
-        contentY: Float,
-        transformState: TransformState
-    ): Point2D {
-        val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
-        return Point2D(screenX, screenY)
-    }
-
-    @Throws(IllegalArgumentException::class)
-    override fun documentToScreenPixelWithTransform(
-        emuX: Long,
-        emuY: Long,
-        transformState: TransformState
-    ): Point2D {
-        //    (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
-        CoordinateValidator.requireValidEMU(emuX, "emuX")
-        CoordinateValidator.requireValidEMU(emuY, "emuY")
-
-        // EMU → Content (pixel) → Screen (Transform 적용)
-        val dpi = getDPI()
-        val contentX = CoordinateSystem.emuToPixel(emuX, dpi)
-        val contentY = CoordinateSystem.emuToPixel(emuY, dpi)
-        val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
-        return Point2D(screenX, screenY)
     }
 
     // ========================================================================
