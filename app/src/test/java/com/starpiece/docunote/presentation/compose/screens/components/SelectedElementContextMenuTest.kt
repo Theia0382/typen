@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,8 +26,11 @@ import org.robolectric.annotation.Config
  * | SCM-1 | actions = [Delete] 전달 | 삭제 항목 노출 |
  * | SCM-2 | 삭제 항목 tap | onAction(Delete) 1회 |
  * | SCM-3 | 범위 불변식 | 복제 / 스타일 항목 부재 |
+ * | SCM-4 | 신호 null 전이 (닫힘) | 메뉴 conditional 소멸 |
  *
- * 외부 tap / back dismiss 의 onDismiss 결선은 Stage 4 닫기 트리거 통합에서 보강한다.
+ * SCM-4 는 호출부 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 가
+ * `if (request != null)` conditional 로 메뉴를 표시하는 라이프사이클의 닫힘 측을 재현한다 —
+ * 닫기 트리거 (back / 외부 tap / 선택 해제 / 삭제) 가 신호를 null 로 전이시키면 메뉴가 소멸한다.
  *
  * # 테스트 환경
  *
@@ -106,5 +112,36 @@ class SelectedElementContextMenuTest : BaseTest() {
 
         composeRule.onNodeWithText("복제").assertDoesNotExist()
         composeRule.onNodeWithText("스타일").assertDoesNotExist()
+    }
+
+    /**
+     * SCM-4 — 신호 null 전이 (닫힘) 시 메뉴가 소멸한다.
+     *
+     * 호출부의 `if (request != null)` conditional 표시 라이프사이클을 재현한다. 닫기 트리거가
+     * 신호를 null 로 전이시키면 (back / 외부 tap / 선택 해제 / 삭제 → dismiss) Popup 이 소멸한다.
+     */
+    @Test
+    fun `menu disappears when request transitions to null`() {
+        var visible by mutableStateOf(true)
+
+        composeRule.setContent {
+            DocunoteTheme {
+                if (visible) {
+                    SelectedElementContextMenu(
+                        anchorScreenPx = Offset(100f, 100f),
+                        actions = listOf(SelectedElementMenuAction.Delete),
+                        onAction = {},
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        // 신호 non-null → 메뉴 표시.
+        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
+
+        // 닫기 트리거가 신호를 null 로 전이 → 메뉴 소멸.
+        visible = false
+        composeRule.onNodeWithText(deleteLabel).assertDoesNotExist()
     }
 }

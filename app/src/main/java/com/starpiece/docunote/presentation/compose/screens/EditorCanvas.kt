@@ -911,7 +911,8 @@ fun EditorCanvas(
         // (outer Box) 에 둔다 — transform 이중 적용 차단 (EditorInputLayer 와 동일 배치 원칙).
         //
         // 삭제 액션 (event up) 은 EditorScreen 의 [onSelectedElementDelete] hub 로 위임한다
-        // (dispatch 직접 호출 금지). 외부 tap / back 등 dismiss 트리거 결선은 후속 영역.
+        // (dispatch 직접 호출 금지). 외부 tap dismiss 는 Popup onDismissRequest -> EditorScreen 의
+        // [onSelectedElementDismiss] hub 로 합류한다 (back / 선택 해제 트리거는 EditorScreen 에 결선).
         // ============================================================================
         if (selectedElementContextMenuRequest != null) {
             val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(

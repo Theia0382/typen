@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.editor
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusable
@@ -582,6 +583,40 @@ fun EditorScreen(
     val onSelectedElementDismiss: () -> Unit = {
         shapeViewModel.dismissContextMenu()
         imageViewModel.dismissContextMenu()
+    }
+
+    // ============================================================================
+    // 닫기 트리거 T1 — back press.
+    //
+    // context menu 가 떠 있을 때 (`activeContextMenuRequest != null`) back 입력을 가로채 메뉴를
+    // 닫는다. [BackHandler] 는 enabled 가 false 면 back 을 소비하지 않으므로, 메뉴가 없을 때의
+    // 기존 back 동작 (Editor 이탈 등) 은 그대로 보존된다. 닫기는 비-삭제 dismiss hub
+    // ([onSelectedElementDismiss]) 로 합류한다 (controller 소거를 VM forward 경유).
+    // ============================================================================
+    BackHandler(enabled = activeContextMenuRequest != null) {
+        onSelectedElementDismiss()
+    }
+
+    // ============================================================================
+    // 닫기 트리거 T4 — 선택 해제 시 신호 소거.
+    //
+    // context menu 신호는 선택된 element 의 anchor 를 가리키므로, 그 element 의 선택이 풀리면
+    // (selectedShapeId / selectedImageId 가 null 로 전이) 신호는 dangling 이 된다. 선택 id 를
+    // effect key 로 삼아 non-null -> null 전이 시점에 해당 type VM 의 신호를 소거한다 (멱등 —
+    // 이미 null 인 신호는 no-op). T3 (삭제 동반 dismiss) 과 별개로, 외부 요인 (모드 전환 가드 등)
+    // 에 의한 선택 해제 경로까지 닫기를 보장한다.
+    // ============================================================================
+    val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
+    val selectedImageId by imageViewModel.selectedImageId.collectAsState()
+    LaunchedEffect(selectedShapeId) {
+        if (selectedShapeId == null) {
+            shapeViewModel.dismissContextMenu()
+        }
+    }
+    LaunchedEffect(selectedImageId) {
+        if (selectedImageId == null) {
+            imageViewModel.dismissContextMenu()
+        }
     }
 
     // ============================================================================
