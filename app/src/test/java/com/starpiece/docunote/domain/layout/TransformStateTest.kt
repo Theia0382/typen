@@ -715,6 +715,154 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // Center-pivot UX collapse 부재 Tests (D-201-5=B 2층 — fit 진입 + scale 변주)
+    //
+    // fit 진입 offset 을 production [TransformState.centered] 으로 산출하고 scale 만
+    // 0.25..1.0 변주하여, 화면 중앙에 매핑되는 content 점이 collapse (좌상단 이탈) 하지
+    // 않음을 정량 관측한다. center-pivot forward (4-arg [contentToScreen], transformOrigin
+    // = Px/Py 공급) 는 content 중심을 화면 중앙 (Px, Py) 에 scale-불변 고정한다.
+    //
+    // 반면 origin=0 forward (무인자 [contentToScreen], pivot-naive) 는 동일 content 중심을
+    // scale 의존 위치로 매핑하여 scale < 1 에서 화면 좌상단 (0,0) 쪽으로 이탈한다 (collapse).
+    // 이 차이를 negative oracle 로 영속 박아 origin=0 회귀를 RED 로 즉시 감지한다.
+    //
+    // 모든 oracle 은 replica 산식 재유도 없이 production 함수 (centered / contentToScreen)
+    // 만 직접 호출한다.
+    // ========================================================================
+
+    @Test
+    fun `centered fit offset keeps content center at screen center across zoom-out scale`() {
+        // 2층 UX collapse 부재 — production centered(...) fit 진입 offset 하에서 content 중심이
+        // scale 0.25..1.0 전 범위 화면 중앙 (Px, Py) 에 collapse 없이 고정됨.
+        // offset = centered (production), forward = 4-arg contentToScreen (production) — replica 금지.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f  // 1165
+        val py = viewportH / 2f  // 747
+
+        // production fit-whole scale 산출 + production fit 진입 offset 산출.
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH
+        )
+        val fit = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = fitScale
+        )
+        // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        // fit 진입 후 scale 만 0.25..1.0 변주 (zoom-out 범위 — collapse 가 가장 잘 드러남).
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 0.75f, 1.0f)) {
+            val state = fit.copy(scale = scale)
+            val (screenX, screenY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
+            assertEquals(
+                "content center must stay at screen center Px (no collapse) at scale=$scale",
+                px, screenX, 0.01f
+            )
+            assertEquals(
+                "page center must stay at screen center Py (no collapse) at scale=$scale",
+                py, screenY, 0.01f
+            )
+        }
+    }
+
+    @Test
+    fun `origin-zero forward collapses content center toward upper-left at zoom-out scale`() {
+        // negative oracle (UDQ-3=A 영속) — D-201-5=A (origin=0) 회귀 시 collapse 재발을 영속 박음.
+        // 동일 production centered fit offset + content 중심에 대해, origin=0 forward
+        // (무인자 contentToScreen, pivot-naive) 는 화면 중앙 (Px) 에 매핑되지 않고 scale 의존으로
+        // 좌상단 (0) 쪽으로 이탈한다. center-pivot forward 와 origin=0 forward 가 동일하면
+        // pivot 무시 회귀이므로 assertNotEquals 로 차단한다.
+        // (선례: screenToContent non-zero pivot 영속 negative oracle.)
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f  // 1165
+        val py = viewportH / 2f  // 747
+
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH
+        )
+        val fit = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = fitScale
+        )
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 0.75f)) {  // scale < 1 — collapse 발생 구간
+            val state = fit.copy(scale = scale)
+            // center-pivot forward (production, 4-arg) — 화면 중앙 고정 (collapse 부재).
+            val (centerX, centerY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
+            // origin=0 forward (production, 무인자) — pivot-naive collapse.
+            val (zeroX, zeroY) = state.contentToScreen(contentCenterX, pageCenterY)
+
+            // origin=0 forward 는 center-pivot 과 달라야 한다 (동일하면 pivot 무시 회귀).
+            assertNotEquals(
+                "origin=0 forward must differ from center-pivot (collapse) at scale=$scale",
+                centerX, zeroX, 0.01f
+            )
+            assertNotEquals(
+                "origin=0 forward must differ from center-pivot (collapse) at scale=$scale",
+                centerY, zeroY, 0.01f
+            )
+            // collapse 방향 정량 관측: zoom-out (scale < 1) 시 origin=0 forward 는 content 중심을
+            // 화면 중앙 Px 보다 작은 (좌상단 0 쪽) 좌표로 매핑한다.
+            assertTrue(
+                "origin=0 forward must drift toward upper-left (screenX < Px) at scale=$scale",
+                zeroX < centerX
+            )
+            assertTrue(
+                "origin=0 forward must drift toward upper-left (screenY < Py) at scale=$scale",
+                zeroY < centerY
+            )
+        }
+    }
+
+    @Test
+    fun `origin-zero forward matches center-pivot at unit scale (collapse only under zoom)`() {
+        // negative oracle 동치 가드 — scale=1.0 에서는 pivot 항 (1−scale)=0 이라 origin=0 forward 와
+        // center-pivot forward 가 동치여야 한다 (collapse 는 zoom 시에만 발생, unit scale 무해).
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f
+        val py = viewportH / 2f
+
+        val fit = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = 1.0f
+        )
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        val (centerX, centerY) = fit.contentToScreen(contentCenterX, pageCenterY, px, py)
+        val (zeroX, zeroY) = fit.contentToScreen(contentCenterX, pageCenterY)
+        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerX, zeroX, 0.001f)
+        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerY, zeroY, 0.001f)
+    }
+
+    // ========================================================================
     // Reset Tests
     // ========================================================================
 
