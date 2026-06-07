@@ -264,6 +264,18 @@ class ImageViewModel(
         }
     }
 
+    /**
+     * context menu 신호 소거 — [ElementTransformController.dismissContextMenu] 위임
+     * ([contextMenuRequest] 를 null 로 set).
+     *
+     * 메뉴 닫기 트리거 (액션 완료 / 외부 tap / back / 선택 해제) 가 controller 의 신호 소거를 VM
+     * 메서드 경유로 호출하도록 캡슐화한다 — UI 가 [transformController] 를 직접 노출받지 않고
+     * VM 표면 (삭제 메서드와 동일 일관성) 으로 닫기를 위임한다.
+     */
+    fun dismissContextMenu() {
+        controller.dismissContextMenu()
+    }
+
     // ==================== 이미지 변환 ====================
 
     /**
