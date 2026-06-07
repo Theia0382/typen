@@ -117,8 +117,19 @@ class SelectedElementContextMenuTest : BaseTest() {
     /**
      * SCM-4 — 신호 null 전이 (닫힘) 시 메뉴가 소멸한다.
      *
-     * 호출부의 `if (request != null)` conditional 표시 라이프사이클을 재현한다. 닫기 트리거가
-     * 신호를 null 로 전이시키면 (back / 외부 tap / 선택 해제 / 삭제 → dismiss) Popup 이 소멸한다.
+     * 호출부 ([EditorCanvas]) 의 `if (request != null)` conditional 표시 라이프사이클의 **닫힘 측** 만
+     * 재현한다 — 닫기 트리거 (back / 외부 tap / 선택 해제 / 삭제) 가 controller 신호를 null 로
+     * 전이시키면 conditional 이 노드를 제거한다.
+     *
+     * # 본 테스트가 커버하지 않는 것 (oracle 경계)
+     *
+     * Popup 자신의 `onDismissRequest` (외부 tap / back 의 실제 dismiss 경로) 구동과 anchor 의
+     * localToRoot 실 노드 측정은 본 JVM/Robolectric 단위에서 검증하지 않는다 — focusable Popup 의
+     * outside-tap / back 가로채기는 Robolectric window plumbing 에서 비결정적이라 flaky 위험이 크다.
+     * `onDismiss` 결선 자체는 [SelectedElementContextMenu] 의 `Popup(onDismissRequest = onDismiss)`
+     * 계약 (소스 가드) 이며, EditorScreen-host end-to-end (T1 BackHandler / T2 Popup onDismissRequest /
+     * T4 선택 해제) 검증은 instrumented suite (현 전역 차단, MEMORY project_instrumented_test_blocked)
+     * 와 manual 검증으로 이연된다. anchor 정합은 TC-2 round-trip oracle 이 N3 수준에서 커버한다.
      */
     @Test
     fun `menu disappears when request transitions to null`() {

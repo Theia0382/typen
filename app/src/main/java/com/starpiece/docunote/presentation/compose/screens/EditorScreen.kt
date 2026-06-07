@@ -602,7 +602,8 @@ fun EditorScreen(
     //
     // context menu 신호는 선택된 element 의 anchor 를 가리키므로, 그 element 의 선택이 풀리면
     // (selectedShapeId / selectedImageId 가 null 로 전이) 신호는 dangling 이 된다. 선택 id 를
-    // effect key 로 삼아 non-null -> null 전이 시점에 해당 type VM 의 신호를 소거한다 (멱등 —
+    // effect key 로 삼는다 — LaunchedEffect 는 key 의 모든 변경(non-null -> non-null 재선택 포함)
+    // 에서 재실행되며, 내부 `if (== null)` 가드가 실제 소거를 null 전이에서만 작동시킨다(멱등 —
     // 이미 null 인 신호는 no-op). T3 (삭제 동반 dismiss) 과 별개로, 외부 요인 (모드 전환 가드 등)
     // 에 의한 선택 해제 경로까지 닫기를 보장한다.
     // ============================================================================

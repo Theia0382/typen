@@ -98,18 +98,24 @@ class ElementContextMenuExecuteTest : BaseTest() {
     // ---------- (i) 미선택 body 첫 long-press → select 1회 + 발화 ----------
 
     @Test
-    fun `executeElementContextMenu — 미선택 body 첫 long-press 는 select 1회 + 발화`() = runTest {
+    fun `executeElementContextMenu — 미선택 body 첫 long-press 는 select 1회 + cross-type deselect + 발화`() = runTest {
         val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
-        documentFlow.value = documentWith(listOf(shape))
+        val otherImage = imageAt(0, 0, 1000, 1000, zOrder = 1)
+        documentFlow.value = documentWith(listOf(shape, otherImage))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        // 미선택 — resolve 가 element FIND → first-select 선행.
+        // 반대 type(image) 을 사전 선택 — first-select 가 cross-type mutual-exclusion arm 을
+        // 실제로 구동하도록 한다 (사전 선택 없으면 ic.selectedId 가 처음부터 null 이라
+        // assertNull(ic.selectedId.value) 가 항진(vacuous) — deselect 경로 미관측).
+        ic.select(otherImage.id)
+        // 미선택 shape — resolve 가 element FIND → first-select 선행.
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
 
         executeElementContextMenu(bodyHit(shape.id), set)
 
         // first-select 1회: selectedId 가 대상 element 로 진입.
         assertEquals(shape.id, sc.selectedId.value)
+        // cross-type deselect 1회: 사전 선택된 image 선택이 실제로 해제됨 (active assertion).
         assertNull(ic.selectedId.value)
         // requestContextMenu 발화 — anchor 는 grab base 의 page-local EMU.
         val request = sc.contextMenuRequest.value
@@ -119,6 +125,11 @@ class ElementContextMenuExecuteTest : BaseTest() {
     }
 
     // ---------- (ii) self re-grab(body) → select 0회 + 발화 ----------
+    //
+    // pre-fix RED 기여 케이스는 본 (ii) 단독이다. 교정 전 gate(`hit.grabbedHandle != null` 단독)
+    // 에서는 self re-grab(handle==null 이나 이미 선택) 이 Branch B 로 떨어져 오류성 resolve().select()
+    // 가 재실행되고, foreign-wiring 으로 selectedId 가 foreign.id 로 뒤집혀 RED 였다. (iii) handle /
+    // (i) first-select 는 교정 전에도 GREEN(handle 은 직접 매핑, first-select 는 정상 1회 select).
 
     @Test
     fun `executeElementContextMenu — 선택 shape self re-grab 은 select 0회 + 발화 (foreign-wiring oracle)`() = runTest {
@@ -181,6 +192,16 @@ class ElementContextMenuExecuteTest : BaseTest() {
                 )
             ),
             style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
+
+    private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = zOrder,
+            referenceKey = "media/img-${ElementId.generate().raw}.png",
+            mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )
 
