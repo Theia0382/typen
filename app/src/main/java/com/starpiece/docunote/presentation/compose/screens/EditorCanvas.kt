@@ -168,7 +168,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * [TransformState.IDENTITY] (zoom = 1.0 / offset = 0) 가 초기값. scale invariant
  * ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0) 는 [TransformState.init]
  * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망. pan boundary clamp =
- * `[-visibleSize, max(-visibleSize, contentSize)]` (visibleSize = viewportSize / clampedScale).
+ * `[-visibleSize, max(-visibleSize, contentSize)]` (visibleSize = [TransformState.visibleSize] =
+ * viewportSize / scale).
  *
  * # Acceptance Criteria — gesture 처리 표
  *
@@ -475,14 +476,16 @@ fun EditorCanvas(
         //
         // ## 산출 — visibleSize / paddedSize
         //
-        // visibleWidthPx = viewportSize.width / clampedScale (content pixel, scale 반영).
-        // visibleHeightPx = viewportSize.height / clampedScale.
-        // [TransformState.MIN_SCALE] (0.25) clamp 보장 (안전망 0).
+        // visibleWidthPx / visibleHeightPx = [TransformState.visibleSize] (viewport / scale,
+        //   content pixel) — 가시 영역 content 치수의 단일 산출 권위 (C1 해소, INV-C). 분산
+        //   재계산 대신 Domain SSoT 한 곳에서 산출하며, scale clamp 는 [TransformState.init]
+        //   불변식이 보장한다 (별도 안전망 clamp 불필요). IntSize → Float unwrap 은 presentation
+        //   잔류 (Domain 순수성, DIP).
         //
-        // paddedInnerWidthPx = cumulativeContentWidthPx + 2 * visibleWidthPx.
-        // paddedInnerHeightPx = cumulativeContentHeightPx + 2 * visibleHeightPx.
-        //   좌상/우하 각 1 viewport-worth 시각 cover 영역 — viewport top/left 가 content origin
-        //   위/좌측으로 1 viewport 까지 panning 가능 영역에서 inner Box 가 underdraw 차단.
+        // padded 치수 (= cumulativeContent + 2 * visibleSize) 는 [TransformState.graphicsLayerSpec]
+        //   가 동일 [TransformState.visibleSize] 산식을 경유하여 [gfx].paddedWidth/paddedHeight 로
+        //   산출한다. 좌상/우하 각 1 viewport-worth 시각 cover 영역 — viewport top/left 가 content
+        //   origin 위/좌측으로 1 viewport 까지 panning 가능 영역에서 inner Box 가 underdraw 차단.
         //
         // ## 좌표 정합 매트릭스 (offsetX/Y = 0 시점, scale = 1)
         //
@@ -499,15 +502,10 @@ fun EditorCanvas(
         //   첫 page top-left (pageTopContentPx = 0) = viewport (0, visibleH) (top half = padding
         //                                              영역 자연 cover, 빈 영역 노출 0)
         // ============================================================================
-        val clampedScale = transformState.scale.coerceIn(
-            TransformState.MIN_SCALE,
-            TransformState.MAX_SCALE
+        val (visibleWidthPx, visibleHeightPx) = transformState.visibleSize(
+            viewportWidthPx = viewportSize.width.toFloat(),
+            viewportHeightPx = viewportSize.height.toFloat()
         )
-        val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
-        val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
-
-        val paddedInnerWidthPx = cumulativeContentWidthPx + 2f * visibleWidthPx
-        val paddedInnerHeightPx = cumulativeContentHeightPx + 2f * visibleHeightPx
 
         // graphicsLayer 합성 스칼라의 단일 산출 권위 — scale / translation / transformOrigin /
         //   padded 치수를 [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
@@ -556,7 +554,7 @@ fun EditorCanvas(
                 .testTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
                 // ## layout origin 을 viewport (0, 0) 에 고정 (overflow-centering override)
                 //
-                // 아래 requiredSize 의 padded 치수(paddedInnerWidthPx × paddedInnerHeightPx)는
+                // 아래 requiredSize 의 padded 치수(gfx.paddedWidth × gfx.paddedHeight)는
                 // 부모 outer Box 의 incoming constraints(viewport 크기)를 초과한다. 자식이 constraints
                 // 를 어기면 layout system 은 이를 부모로부터 숨기고 부모가 할당한 공간 안에서 자식을
                 // **center 정렬**한다(문서화된 거동). 그 결과 layout origin 이 viewport(0,0)이 아니라

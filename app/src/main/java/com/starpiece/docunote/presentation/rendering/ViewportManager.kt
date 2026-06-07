@@ -105,7 +105,12 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         //   Py = ViewportPivot.center(viewportSize).y (단일 SSoT).
         val pivotY = ViewportPivot.center(viewportSize).y
         val pivotShiftContent = pivotY * (1f - clampedScale) / clampedScale
-        val viewportContentHeight = viewportSize.height.toFloat() / clampedScale
+        // 가시 영역 content 높이 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
+        //   (C1 해소, INV-C). IntSize → Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
+        val viewportContentHeight = transformState.visibleSize(
+            viewportSize.width.toFloat(),
+            viewportSize.height.toFloat()
+        ).second
 
         val viewportTopContent = scrollOffsetY - pivotShiftContent
         val viewportBottomContent = viewportTopContent + viewportContentHeight
@@ -285,8 +290,10 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
         val viewportWidthPx = viewportSize.width.toFloat()
         val viewportHeightPx = viewportSize.height.toFloat()
-        val visibleWidthPx = viewportWidthPx / scale
-        val visibleHeightPx = viewportHeightPx / scale
+        // 가시 영역 content 치수 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
+        //   (C1 해소, INV-C). clamp 된 [rescaled] 의 scale 을 권위로 양축 동시 산출하며, IntSize →
+        //   Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
+        val (visibleWidthPx, visibleHeightPx) = rescaled.visibleSize(viewportWidthPx, viewportHeightPx)
         // (Px, Py) = ViewportPivot.center(viewportSize) 직접 소비 (단일 SSoT) — 사전 추출 local /2f 우회 제거.
         val pivotCenter = ViewportPivot.center(viewportSize)
         val pivotX = pivotCenter.x

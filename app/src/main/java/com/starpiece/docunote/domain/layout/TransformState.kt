@@ -419,6 +419,35 @@ data class TransformState(
     }
 
     /**
+     * 가시 영역 content 치수 산출 — `viewport / scale` 단일 권위.
+     *
+     * scale 이 적용된 viewport 가 덮는 content space 의 가로·세로 크기 (content pixel) 다.
+     * graphicsLayer 의 viewport-padding cover 영역, pan boundary clamp, viewport culling 이
+     * 모두 이 보조량을 소비하므로, 분산 재계산을 차단하기 위해 본 메서드를 단일 산출점으로 둔다
+     * ([graphicsLayerSpec] 내부도 본 메서드를 경유하여 산식이 한 곳에서만 정의된다).
+     *
+     * 산식:
+     * ```
+     * visibleW = viewportWidthPx  / scale
+     * visibleH = viewportHeightPx / scale
+     * ```
+     *
+     * scale = 2.0 이면 viewport 가 덮는 content 영역은 절반으로 줄고, scale = 0.5 이면 두 배로
+     * 늘어난다 (zoom out 시 더 넓은 content 가 한 화면에 들어온다). scale 은 [init] 불변식이
+     * [MIN_SCALE]..[MAX_SCALE] 로 강제하므로 0 division 은 구조적으로 차단된다.
+     *
+     * Domain Layer pure — Float 인자만 수용 (Compose `IntSize` 는 호출부에서 unwrap, DIP).
+     *
+     * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @return 가시 영역 content 치수 `Pair(visibleW, visibleH)` (content pixel).
+     *
+     * @see graphicsLayerSpec
+     */
+    fun visibleSize(viewportWidthPx: Float, viewportHeightPx: Float): Pair<Float, Float> =
+        Pair(viewportWidthPx / scale, viewportHeightPx / scale)
+
+    /**
      * graphicsLayer 인자 산출 — content px → screen px 정변환의 layer 표현 단일 권위.
      *
      * Compose `graphicsLayer` (scale / translation / transformOrigin) 합성에 필요한 모든 스칼라를
@@ -436,7 +465,8 @@ data class TransformState(
      *
      * center-pivot pivot `Px = viewport / 2` 가 forward 모델 `screen = (c - offset)*scale + Px*(1-scale)`
      * 의 scale-불변 중앙 고정을 layer transformOrigin 으로 인코딩한다. padding 보조량
-     * `visibleW/H = viewport / scale` 은 padded layer 영역 (viewport 1개분 시각 여유) 산출에 쓰인다.
+     * `visibleW/H = viewport / scale` 은 [visibleSize] 단일 산출점을 경유하여 (DRY / SSoT)
+     * padded layer 영역 (viewport 1개분 시각 여유) 산출에 쓰인다.
      *
      * Domain Layer pure — Compose `TransformOrigin` / `Offset` 미반환, Float 스칼라만 보유
      * ([GraphicsLayerSpec]). Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류 (DIP).
@@ -456,8 +486,7 @@ data class TransformState(
         cumulativeContentWidthPx: Float,
         cumulativeContentHeightPx: Float
     ): GraphicsLayerSpec {
-        val visibleW = viewportWidthPx / scale
-        val visibleH = viewportHeightPx / scale
+        val (visibleW, visibleH) = visibleSize(viewportWidthPx, viewportHeightPx)
         val paddedW = cumulativeContentWidthPx + 2f * visibleW
         val paddedH = cumulativeContentHeightPx + 2f * visibleH
         val px = viewportWidthPx / 2f

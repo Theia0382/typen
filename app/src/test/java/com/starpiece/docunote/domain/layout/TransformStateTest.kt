@@ -863,6 +863,93 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // visibleSize 단일 산출 Tests (C1 — 가시 영역 content 치수 SSoT)
+    //
+    // [TransformState.visibleSize] 가 `viewport / scale` 을 단일 산출하고, 동일 산식을
+    // [TransformState.graphicsLayerSpec] 가 경유하여 padded 치수를 도출함을 봉인한다.
+    // 독립 리터럴 기대값으로 production 산식 재유도(replica) 없이 대조한다.
+    // ========================================================================
+
+    @Test
+    fun `visibleSize is viewport divided by scale across scale grid (both axes)`() {
+        // visibleSize 산식 = viewport / scale. 독립 리터럴 기대값으로 봉인.
+        val viewportW = 2330f
+        val viewportH = 1494f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = -7.52f, offsetY = 890.01f)
+            val (visibleW, visibleH) = state.visibleSize(viewportW, viewportH)
+
+            assertEquals(
+                "visibleW == viewportW / scale at scale=$scale",
+                viewportW / scale, visibleW, 0.001f
+            )
+            assertEquals(
+                "visibleH == viewportH / scale at scale=$scale",
+                viewportH / scale, visibleH, 0.001f
+            )
+        }
+    }
+
+    @Test
+    fun `visibleSize independent literal values at specific scales`() {
+        // 독립 리터럴 (산식 재유도 아님) — scale=0.5 → 두 배, scale=2.0 → 절반.
+        val viewportW = 2330f
+        val viewportH = 1494f
+
+        val (halfW, halfH) = TransformState(scale = 0.5f).visibleSize(viewportW, viewportH)
+        assertEquals("scale=0.5 → visibleW 두 배", 4660f, halfW, 0.001f)
+        assertEquals("scale=0.5 → visibleH 두 배", 2988f, halfH, 0.001f)
+
+        val (doubleW, doubleH) = TransformState(scale = 2.0f).visibleSize(viewportW, viewportH)
+        assertEquals("scale=2.0 → visibleW 절반", 1165f, doubleW, 0.001f)
+        assertEquals("scale=2.0 → visibleH 절반", 747f, doubleH, 0.001f)
+
+        val (identW, identH) = TransformState.IDENTITY.visibleSize(viewportW, viewportH)
+        assertEquals("scale=1.0 → visibleW = viewportW", 2330f, identW, 0.001f)
+        assertEquals("scale=1.0 → visibleH = viewportH", 1494f, identH, 0.001f)
+    }
+
+    @Test
+    fun `graphicsLayerSpec padded dimensions are derived from visibleSize (SSoT)`() {
+        // graphicsLayerSpec 의 padded 치수가 visibleSize 단일 산출점을 경유함을 봉인 —
+        //   paddedW == cumulativeW + 2 * visibleSize().first (동일 산식 SSoT).
+        val viewportW = 2560f
+        val viewportH = 1600f
+        val cumulativeW = 2314.96f
+        val cumulativeH = 3274.02f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = 12.3f, offsetY = -45.6f)
+            val (visibleW, visibleH) = state.visibleSize(viewportW, viewportH)
+            val spec = state.graphicsLayerSpec(
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                cumulativeContentWidthPx = cumulativeW,
+                cumulativeContentHeightPx = cumulativeH
+            )
+
+            assertEquals(
+                "paddedWidth == cumulativeW + 2 * visibleSize.W at scale=$scale",
+                cumulativeW + 2f * visibleW, spec.paddedWidth, 0.01f
+            )
+            assertEquals(
+                "paddedHeight == cumulativeH + 2 * visibleSize.H at scale=$scale",
+                cumulativeH + 2f * visibleH, spec.paddedHeight, 0.01f
+            )
+            // translation 도 동일 visibleSize 를 소비함을 봉인.
+            assertEquals(
+                "translationX consumes visibleSize.W at scale=$scale",
+                (-state.offsetX - visibleW) * scale, spec.translationX, 0.01f
+            )
+            assertEquals(
+                "translationY consumes visibleSize.H at scale=$scale",
+                (-state.offsetY - visibleH) * scale, spec.translationY, 0.01f
+            )
+        }
+    }
+
+    // ========================================================================
     // graphicsLayerSpec 동일변환 동치 Tests (AC1, P-EQ3 — layer 변환 == 점변환)
     //
     // [TransformState.graphicsLayerSpec] 가 산출하는 graphicsLayer 합성 (scale / translation /
