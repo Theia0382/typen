@@ -595,27 +595,23 @@ class TransformStateTest : BaseTest() {
 
     // ========================================================================
     // Center-pivot forward / round-trip Tests
-    // (T1 — 양축 scale-불변 중앙, T2 — round-trip 항등 X·Y)
+    // (P1 — 양축 scale-불변 중앙 고정점, T1 — page center 중앙 매핑, T2 — round-trip 항등 X·Y)
     //
     // viewport 중앙 screen pivot forward 모델:
     //   screen = (c − offset)·scale + P·(1 − scale)   (P = viewport / 2)
-    // 이 모델은 graphicsLayer transformOrigin = (Px/paddedW, Py/paddedH) 합성과
-    // [TransformState.screenToContent] inverse (transformOrigin = Px/Py 공급) 가 공유한다.
-    // contentToScreen (origin-pivot, 화면 forward 아님) 은 사용하지 않는다.
+    // 이 모델은 production [TransformState.contentToScreen] (4-arg, transformOrigin = Px/Py 공급)
+    // 이 직접 인코딩하며, inverse 는 [TransformState.screenToContent] (transformOrigin = Px/Py 공급)
+    // 가 담당한다. 본 그룹의 모든 oracle 은 replica 산식 재유도 없이 production 함수를 직접 호출한다
+    // (forward = 4-arg contentToScreen, inverse = 4-arg screenToContent, offset = centered).
+    // 무인자 [contentToScreen] (origin=0, pivot-naive) 은 화면 forward 가 아니므로 사용하지 않는다.
     // ========================================================================
 
-    /**
-     * 테스트 로컬 center-pivot forward — 라이브 graphicsLayer 합성 모델을 산식으로 재현한다.
-     * 프로덕션은 동일 산식을 graphicsLayer (scale + translation + transformOrigin) 으로 적용하고,
-     * inverse 는 [TransformState.screenToContent] (transformOrigin = P 공급) 가 담당한다.
-     */
-    private fun forwardPivot(c: Float, p: Float, scale: Float, offset: Float): Float =
-        (c - offset) * scale + p * (1f - scale)
-
     @Test
-    fun `forward keeps content center fixed at screen center across scale (both axes)`() {
-        // T1 — 화면 중앙에 매핑되는 content 고정점 c = offset + P 가 scale 전반 화면 P 불변.
+    fun `P1 forward keeps content center fixed at screen center across scale (both axes)`() {
+        // P1 — 화면 중앙에 매핑되는 content 고정점 c* = offset + P 가 scale 전반 화면 P 에 불변.
         // viewport 2330x1494 → Px=1165, Py=747. offsetX=-7.52, offsetY=890.01 (실기기 fit-whole).
+        // production [contentToScreen] (4-arg, transformOrigin = Px/Py 공급) 직접 호출 — replica 금지.
+        // 독립 리터럴 기대값: forward(c*=offset+Px, ..., Px, Py) == (Px, Py) = (1165, 747).
         val px = 1165f
         val py = 747f
         val offsetX = -7.52f
@@ -624,24 +620,25 @@ class TransformStateTest : BaseTest() {
         val fixedContentX = offsetX + px
         val fixedContentY = offsetY + py
 
-        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
-            val screenX = forwardPivot(fixedContentX, px, scale, offsetX)
-            val screenY = forwardPivot(fixedContentY, py, scale, offsetY)
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val (screenX, screenY) = state.contentToScreen(fixedContentX, fixedContentY, px, py)
             assertEquals("X fixed point must map to Px at scale=$scale", px, screenX, 0.01f)
             assertEquals("Y fixed point must map to Py at scale=$scale", py, screenY, 0.01f)
         }
     }
 
     @Test
-    fun `forward maps page center to viewport center under both-axis centered offset`() {
-        // T1 — centered(...) offset 하에서 page/content 중심이 화면 중앙 (Px, Py) 에 매핑됨을
-        // 직접 검증 (scale-불변 정중앙). offsetX=(contentW−viewportW)/2, offsetY=(pageH−viewportH)/2.
+    fun `P1 forward maps page center to viewport center under both-axis centered offset`() {
+        // P1 — production centered(...) offset 하에서 page/content 중심이 화면 중앙 (Px, Py) 에
+        // 매핑됨을 production [contentToScreen] (4-arg) 직접 검증 (scale-불변 정중앙).
+        // offset = centered(...) (production), forward = contentToScreen (production) — replica 금지.
         val viewportW = 2330f
         val viewportH = 1494f
         val contentW = 2314.96f
         val pageH = 3274.02f
-        val px = viewportW / 2f
-        val py = viewportH / 2f
+        val px = viewportW / 2f  // 1165
+        val py = viewportH / 2f  // 747
 
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
@@ -654,9 +651,10 @@ class TransformStateTest : BaseTest() {
         val contentCenterX = contentW / 2f
         val pageCenterY = pageH / 2f
 
-        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
-            val screenX = forwardPivot(contentCenterX, px, scale, centered.offsetX)
-            val screenY = forwardPivot(pageCenterY, py, scale, centered.offsetY)
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            // production centered offset 을 유지한 채 scale 만 변주.
+            val state = centered.copy(scale = scale)
+            val (screenX, screenY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
             assertEquals("content center → Px at scale=$scale", px, screenX, 0.01f)
             assertEquals("page center → Py at scale=$scale", py, screenY, 0.01f)
         }
@@ -664,8 +662,9 @@ class TransformStateTest : BaseTest() {
 
     @Test
     fun `screenToContent is inverse of center-pivot forward across scale (both axes)`() {
-        // T2 — round-trip 항등: screenToContent(forwardPivot(c, P, scale, offset), Px, Py) == c.
-        // contentToScreen 미사용 — 라이브 forward (center pivot) 와 정합하는 inverse 만 검증.
+        // T2 — round-trip 항등: screenToContent(contentToScreen(c, c, Px, Py), Px, Py) == c.
+        // forward = production contentToScreen (4-arg), inverse = production screenToContent (4-arg)
+        // → round-trip 이 production-composition 으로 닫힘 (replica false-green 차단).
         val px = 1165f
         val py = 747f
         val offsetX = -7.52f
@@ -675,8 +674,9 @@ class TransformStateTest : BaseTest() {
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
             val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
             for (c in contentPoints) {
-                val screenX = forwardPivot(c, px, scale, offsetX)
-                val screenY = forwardPivot(c, py, scale, offsetY)
+                // production forward (center-pivot, transformOrigin = Px/Py).
+                val (screenX, screenY) = state.contentToScreen(c, c, px, py)
+                // production inverse (center-pivot, transformOrigin = Px/Py).
                 val (contentX, contentY) = state.screenToContent(screenX, screenY, px, py)
                 assertEquals(
                     "round-trip X identity at scale=$scale c=$c",
