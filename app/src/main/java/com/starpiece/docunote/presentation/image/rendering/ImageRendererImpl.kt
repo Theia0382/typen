@@ -215,9 +215,9 @@ class ImageRendererImpl(
      * 단일 이미지 요소 렌더링 (RenderingPipeline에서 호출)
      *
      * 호출 경로:
-     *   Compose TextLayer(Z=0) -> nativeCanvas
-     *   -> RenderingPipeline.renderDocumentOnlyWithTransform()
-     *   -> renderImageLayer() -> 본 메서드
+     *   RenderingPipeline.renderPage() (PDF / Bitmap 매체) 또는 renderViewport() (화면 viewport)
+     *   -> DefaultPageRenderer.render() -> renderOverlays()
+     *   -> ImageRenderer.render() -> 본 메서드
      *
      * Canvas Transform은 RenderingPipeline이 이미 적용한 상태입니다.
      *
