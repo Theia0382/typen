@@ -30,7 +30,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.HitTestResult
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
@@ -100,7 +100,17 @@ class EditorCanvasTest {
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+
+    // production [EditorCanvas] 와 동일 dpi 를 device 실 density 에서 유도한다.
+    //   production 은 `dpi = DpiConstants.densityToDpi(LocalDensity.current.density)` (= density * 160)
+    //   로 [computeInitialTransform] 을 commit 하는데, instrumented `createComposeRule` 은 density 를
+    //   1.0 으로 강제하지 않고 디바이스 실 density (태블릿 ≈ 2.0~3.5) 를 흘려보낸다. 역변환용 entry 를
+    //   고정 [CoordinateSystem.DEFAULT_DPI] (160f, density=1.0 가정) 로 재구성하면 fit scale / centered
+    //   offset 이 forward (실 GPU 합성, production dpi) 와 어긋나 density ≠ 1.0 디바이스에서 round-trip
+    //   이 폐쇄되지 않는 false-RED 가 된다. `composeTestRule.density` (AndroidComposeTestRule 가 노출하는
+    //   디바이스 Density) 에서 dpi 를 유도해 entry 의 scale / offset 을 production commit 값과 일치시킨다.
+    private val dpi: Float
+        get() = DpiConstants.densityToDpi(composeTestRule.density.density)
 
     // round-trip tolerance — graphicsLayer GPU 합성은 device fp 합성을 거치므로 함수 단위(JVM)
     //   보다 느슨한 px 허용오차를 둔다. scale-축소 진입(fit-whole)에서 inverse 가 1/scale 배율을

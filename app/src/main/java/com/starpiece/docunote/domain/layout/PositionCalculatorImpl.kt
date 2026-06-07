@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * 본 클래스는 두 개의 책임 영역을 가집니다:
  *
  * 1. **좌표 변환 (보존)**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
- *    DPI / TransformState (zoom / pan) / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
+ *    DPI / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
  *    본 영역은 legacy entity 의존이 0 이며,   에서 그대로 보존됩니다.
  *
  * 2. **Hit Test 위임 (마이그레이션)**: [hitTest] 의 본문은 [LayoutEngine] 현재

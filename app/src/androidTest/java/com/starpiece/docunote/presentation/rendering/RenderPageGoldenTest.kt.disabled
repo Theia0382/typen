@@ -8,14 +8,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageElement
-import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -73,13 +71,21 @@ import org.junit.runner.RunWith
  * point 치수 (A4 = 595 × 841, DPI=72f) 로 잡아 [PdfRenderingStackFactory] 의 격리 스택 (DPI=72f)
  * 과 시각 단위를 일치시킨다.
  *
- * # 약한 비교 3 지표
+ * # 약한 비교 지표
  *
  * 정밀 픽셀 비교 (PSNR / SSIM) 는 시각 회귀 자동화 후속 이슈로 분리된다. 본 1층 골든은
- * `PdfExporterInstrumentedTest` 의 검증 헬퍼를 복제한 약한 비교 3 지표로 핵심 회귀만 잡는다:
+ * `PdfExporterInstrumentedTest` 의 검증 헬퍼 패턴을 차용한 약한 비교 지표로 핵심 회귀만 잡는다.
+ * [countNonWhitePixels] / [findFirstNonWhitePixelY] 는 verbatim, [renderPageHash] 는 renderPage
+ * Bitmap entry 에 맞춰 시그니처를 적응 (원본 [android.graphics.pdf.PdfRenderer] 인자 → Bitmap 인자,
+ * hash 산출 본문 verbatim) 한 것이다:
  *
  * - [countNonWhitePixels] — 콘텐츠가 그려졌는지 (blank 페이지 미발생).
- * - [findFirstNonWhitePixelY] — 첫 콘텐츠가 페이지 상단부에 위치 (좌표 압축 / collapse 미발생).
+ * - [countNonWhitePixelsInBand] — content band (텍스트 + overlays 가 그려지는 페이지 상단 영역,
+ *   페이지 테두리 제외) 에 비-흰색 픽셀이 존재하는지. [BackgroundRendererImpl] 이 매 페이지
+ *   1px STROKE 테두리를 y≈0 / y≈height−1 에 그리므로 [findFirstNonWhitePixelY] 단독으로는 콘텐츠가
+ *   좌상단으로 collapse 하거나 사라져도 테두리만으로 통과한다 — band 카운트가 collapse 를 실제로
+ *   가드한다.
+ * - [findFirstNonWhitePixelY] — 페이지 상단부에 비-흰색 픽셀 존재 (테두리 포함, 약한 신호).
  * - [renderPageHash] — 위치 가중 hash 로 동일 fixture 의 산출물 재현성 (결정론).
  *
  * # DevContainer 제약
@@ -99,22 +105,13 @@ class RenderPageGoldenTest {
     private lateinit var fontResolver: FontResolver
     private lateinit var factory: PdfRenderingStackFactory
 
-    /** 도메인 Logger no-op (테스트 격리용) */
-    private val noopLogger = object : Logger {
-        override fun verbose(tag: String, message: String) {}
-        override fun debug(tag: String, message: String) {}
-        override fun info(tag: String, message: String) {}
-        override fun warning(tag: String, message: String) {}
-        override fun error(tag: String, message: String, throwable: Throwable?) {}
-    }
-
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
             context = context,
-            logger = noopLogger,
+            logger = NoOpLogger,
             fontResolver = fontResolver,
             // 이미지는 placeholder fallback 으로 검증 — EMPTY resolver 주입.
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
@@ -123,12 +120,24 @@ class RenderPageGoldenTest {
 
     /**
      * RPG-1: 혼합 fixture (텍스트 + 손글씨 + 도형 + 이미지) → renderPage Bitmap 에 콘텐츠가
-     * 그려졌음을 약한 비교 3 지표로 검증.
+     * 그려졌음을 약한 비교 지표로 검증.
+     *
+     * # 1층 골든의 범위
+     *
+     * 본 골든이 통과하는 [RenderingPipeline.renderPage] 는 page-local origin (0, 0) 캔버스에 직접
+     * 합성하는 매체 무관 경로이며, viewport 정변환 (center-pivot graphicsLayer /
+     * [com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper.withViewportTransform] /
+     * [com.starpiece.docunote.domain.layout.TransformState.contentToScreen]) 을 경유하지 않는다. viewport
+     * 정변환 가역성은 2층 A (`TransformStateRoundTripPropertyTest`) / 2층 B (`EditorCanvasTest`) 가
+     * 봉인한다. 본 1층 골든은 page 합성 · sub-renderer 좌표 산출의 상단부 정렬 회귀 (blank / 극단
+     * 좌표 오염) 만 보강한다.
      *
      * # 검증
      *
      * - non-white 픽셀 비율 > 1% — 4 종 sub-renderer 합성 산출물 존재 (blank 미발생).
-     * - 첫 non-white 픽셀 y < 200pt — 콘텐츠가 페이지 상단부에 위치 (좌표 collapse 미발생).
+     * - content band 비-흰색 픽셀 존재 — 텍스트 + overlays 가 페이지 상단 영역 (테두리 제외) 에
+     *   실제로 그려짐 (좌표 압축 / collapse 미발생을 테두리에 의존하지 않고 가드).
+     * - 첫 non-white 픽셀 y < 200pt — 페이지 상단부에 비-흰색 픽셀 존재 (테두리 포함, 약한 신호).
      * - renderPageHash != 0 — 위치 가중 hash 산출.
      */
     @Test
@@ -137,13 +146,16 @@ class RenderPageGoldenTest {
         val bitmap = renderFirstPageToBitmap(document)
 
         val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
+        val bandNonWhite = countNonWhitePixelsInBand(bitmap, CONTENT_BAND_TOP_PT, CONTENT_BAND_BOTTOM_PT)
         val firstBlackY = findFirstNonWhitePixelY(bitmap)
         val hash = renderPageHash(bitmap)
         bitmap.recycle()
 
         // 콘텐츠 존재 — 4 종 sub-renderer 가 실제로 그렸음
         assertThat(nonWhiteRatio).isGreaterThan(0.01)
-        // 콘텐츠가 페이지 상단부 — 좌표 압축 / collapse 미발생
+        // content band (테두리 제외) 에 콘텐츠 존재 — 좌표 collapse / blank 를 테두리 무관하게 가드
+        assertThat(bandNonWhite).isGreaterThan(0)
+        // 페이지 상단부에 비-흰색 픽셀 존재 (테두리 포함, 약한 신호)
         assertThat(firstBlackY).isAtLeast(0)
         assertThat(firstBlackY).isLessThan(200)
         // 위치 가중 hash 산출
@@ -337,7 +349,36 @@ class RenderPageGoldenTest {
     }
 
     /**
+     * `[topPt, bottomPt)` y 범위 (content band) 의 비-흰색/비-투명 픽셀 카운트 (step=2 sampling).
+     *
+     * [BackgroundRendererImpl] 의 1px 테두리는 y≈0 / y≈height−1 에 그려지므로 band 를 페이지
+     * 테두리 안쪽 (텍스트 + overlays 가 배치되는 상단 영역) 으로 한정하면 테두리 픽셀이 카운트에서
+     * 제외된다. 따라서 콘텐츠가 좌상단으로 collapse 하거나 사라지면 band 카운트가 0 으로 떨어져
+     * 실제 collapse 를 가드한다 (테두리에 의존하지 않음).
+     *
+     * @return band 내 비-흰색 픽셀 수. band 가 bitmap 범위를 벗어나면 교집합만 스캔.
+     */
+    private fun countNonWhitePixelsInBand(bitmap: Bitmap, topPt: Int, bottomPt: Int): Int {
+        var count = 0
+        val yStart = topPt.coerceIn(0, bitmap.height)
+        val yEnd = bottomPt.coerceIn(0, bitmap.height)
+        for (y in yStart until yEnd) {
+            for (x in 0 until bitmap.width step 2) {
+                val pixel = bitmap.getPixel(x, y)
+                if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    /**
      * 비트맵 상단부터 스캔하여 첫 비-흰색 픽셀의 y 좌표 반환.
+     *
+     * [BackgroundRendererImpl] 의 1px 테두리가 y≈0 에 그려지므로 본 헬퍼는 콘텐츠 위치와 무관하게
+     * 거의 항상 테두리 픽셀 (y≈0) 을 반환한다 — 따라서 collapse 의 강한 가드가 아닌 약한 신호
+     * (페이지 상단부에 비-흰색 픽셀 존재) 다. collapse 의 실제 가드는 [countNonWhitePixelsInBand] 다.
      *
      * @return 첫 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      *
@@ -370,5 +411,14 @@ class RenderPageGoldenTest {
             }
         }
         return hash
+    }
+
+    private companion object {
+        // content band (pt, DPI=72f → bitmap y 좌표 1:1). A4 (841pt) + 40mm margin 의 content area
+        //   상단부 — overlays 는 page-local EMU top=1,500,000 (≈118pt) ~ bottom=2,500,000 (≈197pt),
+        //   첫 텍스트 단락은 content top (≈113pt) 부근에 그려진다. band 를 [100, 210) 으로 잡아 페이지
+        //   테두리 (y≈0 / y≈840) 를 제외하면서 텍스트 + overlays 를 포함한다.
+        const val CONTENT_BAND_TOP_PT = 100
+        const val CONTENT_BAND_BOTTOM_PT = 210
     }
 }

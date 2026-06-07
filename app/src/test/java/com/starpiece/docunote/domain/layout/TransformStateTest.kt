@@ -599,9 +599,9 @@ class TransformStateTest : BaseTest() {
     //
     // viewport 중앙 screen pivot forward 모델:
     //   screen = (c − offset)·scale + P·(1 − scale)   (P = viewport / 2)
-    // 이 모델은 production [TransformState.contentToScreen] (4-arg, transformOrigin = Px/Py 공급)
-    // 이 직접 인코딩하며, inverse 는 [TransformState.screenToContent] (transformOrigin = Px/Py 공급)
-    // 가 담당한다. 본 그룹의 모든 oracle 은 replica 산식 재유도 없이 production 함수를 직접 호출한다
+    // 이 모델은 production [TransformState.contentToScreen] (4-arg, transformOrigin = Px/Py 공급) 가
+    // 직접 인코딩하며, inverse 는 [TransformState.screenToContent] (transformOrigin = Px/Py 공급) 가
+    // 담당한다. 본 그룹의 모든 oracle 은 replica 산식 재유도 없이 production 함수를 직접 호출한다
     // (forward = 4-arg contentToScreen, inverse = 4-arg screenToContent, offset = centered).
     // 무인자 [contentToScreen] (origin=0, pivot-naive) 은 화면 forward 가 아니므로 사용하지 않는다.
     // ========================================================================
@@ -612,6 +612,11 @@ class TransformStateTest : BaseTest() {
         // viewport 2330x1494 → Px=1165, Py=747. offsetX=-7.52, offsetY=890.01 (실기기 fit-whole).
         // production [contentToScreen] (4-arg, transformOrigin = Px/Py 공급) 직접 호출 — replica 금지.
         // 독립 리터럴 기대값: forward(c*=offset+Px, ..., Px, Py) == (Px, Py) = (1165, 747).
+        //
+        // pre-fix RED 대조: origin=0 forward (2-arg [contentToScreen], pivot-naive) 는 c* 를
+        //   scale=0.25 에서 화면 Px=1165 가 아닌 291.25 (= c*·0.25, 좌상단 collapse) 로 매핑하여
+        //   본 P1 단언을 위반한다. center-pivot (4-arg) 의 pivot 항 P·(1−scale) 이 그 collapse 를
+        //   상쇄해 Px 불변으로 봉인한다.
         val px = 1165f
         val py = 747f
         val offsetX = -7.52f
@@ -749,6 +754,10 @@ class TransformStateTest : BaseTest() {
             contentWidthPx = contentW,
             pageHeightPx = pageH
         )
+        // centered() 의 offset 산식은 scale 독립 (centeredOffset = (content − viewport)/2) 이고
+        //   직후 fit.copy(scale = scale) 로 scale 만 변주하므로, fitScale 은 fit 진입 상태를 seed 할
+        //   뿐 단언 결과에 무영향이다. loop 의 0.42f 리터럴은 fitScale (≈0.4198) 과 우연히 근접하나
+        //   거기서 유도된 값이 아니다 (scale 을 독립 변주해 collapse 를 노출시킨다).
         val fit = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
@@ -813,6 +822,18 @@ class TransformStateTest : BaseTest() {
             // origin=0 forward (production, 무인자) — pivot-naive collapse.
             val (zeroX, zeroY) = state.contentToScreen(contentCenterX, pageCenterY)
 
+            // 자기완결 P1 위반 단언 — origin=0 forward 는 content 중심을 화면 중앙 (Px, Py) 에
+            //   매핑하지 못한다 (Test 1 의 center-pivot==Px 단언에 cross-test 의존하지 않고, 본 oracle
+            //   안에서 직접 P1 위반을 봉인). zoom-out 구간 (scale < 1) 에서 pivot 항 Px·(1−scale) 이
+            //   생략되어 화면 중앙에 고정되지 못한다.
+            assertNotEquals(
+                "origin=0 forward must violate P1 (screenX != Px) at scale=$scale",
+                px, zeroX, 0.01f
+            )
+            assertNotEquals(
+                "origin=0 forward must violate P1 (screenY != Py) at scale=$scale",
+                py, zeroY, 0.01f
+            )
             // origin=0 forward 는 center-pivot 과 달라야 한다 (동일하면 pivot 무시 회귀).
             assertNotEquals(
                 "origin=0 forward must differ from center-pivot (collapse) at scale=$scale",
@@ -987,9 +1008,12 @@ class TransformStateTest : BaseTest() {
             // content origin 의 layer-local 위치 = (visibleW, visibleH) = viewport/scale.
             val visibleW = viewportW / scale
             val visibleH = viewportH / scale
-            // graphicsLayer 합성 pivot (layer-local) = originFraction · padded = originScreen.
-            val pivotX = spec.originScreenX
-            val pivotY = spec.originScreenY
+            // graphicsLayer 합성 pivot (layer-local) — live EditorCanvas 는 transformOrigin 으로
+            //   fraction (originFractionX/Y) 을 전달하고 Compose 가 내부적으로 fraction · layerSize
+            //   로 환산한다. 본 oracle 도 그 fraction 경로 (originFraction · padded) 를 직접 환산해
+            //   live graphicsLayer 의 fraction 소비를 폐루프로 봉인한다 (originScreen 직접 사용 회피).
+            val pivotX = spec.originFractionX * spec.paddedWidth
+            val pivotY = spec.originFractionY * spec.paddedHeight
 
             for (c in contentPoints) {
                 // content 점 c 의 layer-local 좌표.
