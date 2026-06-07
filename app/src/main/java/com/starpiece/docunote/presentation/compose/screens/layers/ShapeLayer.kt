@@ -104,8 +104,15 @@ fun ShapeLayer(
             // InkLayer 패턴과 동일한 Canvas Transform 방식입니다.
             if (liveShapeState != null) {
                 // CanvasTransformHelper 공유 확장 함수 사용
-                // Content -> Screen 변환
-                CanvasTransformHelper.withViewportTransform(canvas, transformState) {
+                // Content -> Screen 변환. transformState = IDENTITY 바인딩 (sub-Box graphicsLayer
+                // 가 단일 transform 권위) 이므로 isIdentity short-circuit 으로 no-op 이며,
+                // center-pivot 항 (pivotScreen = 0f) 은 IDENTITY 경로에서 실행되지 않는다.
+                CanvasTransformHelper.withViewportTransform(
+                    canvas = canvas,
+                    transformState = transformState,
+                    pivotScreenX = 0f,
+                    pivotScreenY = 0f
+                ) {
                     shapeRenderer.renderLiveShape(
                         canvas = canvas,
                         type = liveShapeState.shapeType,
@@ -132,7 +139,14 @@ fun ShapeLayer(
             // ShapeRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedShapeElement != null) {
-                CanvasTransformHelper.withViewportTransform(canvas, transformState) {
+                // transformState = IDENTITY 바인딩 → isIdentity short-circuit no-op.
+                // center-pivot 항 (pivotScreen = 0f) 은 IDENTITY 경로 미실행 (이중 적용 차단).
+                CanvasTransformHelper.withViewportTransform(
+                    canvas = canvas,
+                    transformState = transformState,
+                    pivotScreenX = 0f,
+                    pivotScreenY = 0f
+                ) {
                     // ephemeral-body — ephemeral-active 동안에만 본체를 ephemeral 소스로 그린다.
                     // 게이팅 술어(shapeEphemeralActive) = isEphemeralActive(mode∈TRANSFORMING OR
                     // release 후 commit 미반영)로, committed renderViewport 의 skip 과 동일 술어

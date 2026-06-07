@@ -101,8 +101,15 @@ fun ImageLayer(
             // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedImageElement != null) {
-                // CanvasTransformHelper 공유 확장 함수 사용
-                CanvasTransformHelper.withViewportTransform(canvas, transformState) {
+                // CanvasTransformHelper 공유 확장 함수 사용. transformState = IDENTITY 바인딩
+                // → isIdentity short-circuit no-op. center-pivot 항 (pivotScreen = 0f) 은
+                // IDENTITY 경로 미실행 (이중 적용 차단).
+                CanvasTransformHelper.withViewportTransform(
+                    canvas = canvas,
+                    transformState = transformState,
+                    pivotScreenX = 0f,
+                    pivotScreenY = 0f
+                ) {
                     // ephemeral-body — ephemeral-active 동안에만 본체를 ephemeral 소스로 그린다.
                     // 게이팅 술어(imageEphemeralActive) = isEphemeralActive(mode∈TRANSFORMING OR
                     // release 후 commit 미반영)로, committed renderViewport 의 skip 과 동일 술어
