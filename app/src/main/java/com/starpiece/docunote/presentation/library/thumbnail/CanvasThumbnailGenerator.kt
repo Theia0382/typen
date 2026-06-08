@@ -25,12 +25,12 @@ import java.io.FileOutputStream
  * 격리된 [ThumbnailRenderingStack] 으로 [Document] 의 첫 페이지를
  * `Bitmap` 에 렌더링한 뒤 WEBP_LOSSY 로 압축하여 저장한다.
  *
- * # 결정 (Planning P1, P3, P9)
+ * # 결정
  *
- * - **해상도**: [width] × [height] (기본 400×560, 5:7 비율) (P1)
- * - **포맷**: [Bitmap.CompressFormat.WEBP_LOSSY] q=[webpQuality] (기본 85) (P3)
+ * - **해상도**: [width] × [height] (기본 400×560, 5:7 비율)
+ * - **포맷**: [Bitmap.CompressFormat.WEBP_LOSSY] q=[webpQuality] (기본 85)
  *   - PNG 대비 ~30% 디스크 절감, API 30+ 보장 (Docunote minSdk=31)
- * - **첫 페이지만**: 다중 페이지 문서는 첫 페이지만 렌더링 (P9)
+ * - **첫 페이지만**: 다중 페이지 문서는 첫 페이지만 렌더링
  *
  * # 메모리 안전성
  *
@@ -128,13 +128,13 @@ class CanvasThumbnailGenerator(
     companion object {
         private const val TAG = "ThumbGen"
 
-        /** 기본 너비 400px (Planning P1, 5:7 비율) */
+        /** 기본 너비 400px (5:7 비율) */
         const val DEFAULT_WIDTH: Int = 400
 
-        /** 기본 높이 560px (Planning P1, 5:7 비율) */
+        /** 기본 높이 560px (5:7 비율) */
         const val DEFAULT_HEIGHT: Int = 560
 
-        /** 기본 WEBP 품질 85 (Planning P3, 시각 품질 vs 디스크 균형) */
+        /** 기본 WEBP 품질 85 (시각 품질 vs 디스크 균형) */
         const val DEFAULT_WEBP_QUALITY: Int = 85
     }
 }

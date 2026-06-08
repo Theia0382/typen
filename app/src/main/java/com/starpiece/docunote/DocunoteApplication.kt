@@ -58,8 +58,6 @@ class DocunoteApplication : Application() {
      *
      * Koin DI로 주입받습니다.
      * by inject()는 lazy injection으로, 처음 접근 시 주입됩니다.
-     *
-     * 참고: EditorActivity가 직접 주입받으면 이 프로퍼티 제거 예정
      */
     val documentRepository: DocumentRepository by inject()
 

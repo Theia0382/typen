@@ -51,24 +51,23 @@ import kotlinx.serialization.Serializable
  * `.dnote` 직렬화 형식은 [com.starpiece.docunote.domain.document.model.PageSettings] 의
  * `pageWidth`, `pageHeight` (Int EMU) 와 `preset` (enum SerialName) 을 모두 저장합니다.
  *
- * **시나리오**: 보정 전 LETTER preset 으로 만든 .dnote 가 보정 후 코드에서 로딩되는 경우
- * 1. 직렬화된 `pageWidth = 10,972,800`, `pageHeight = 14,198,400` 은 Int 그대로 복원됨
- * 2. 직렬화된 `preset = "LETTER"` enum 은 enum 값 그대로 복원됨 (SerialName 매칭)
- * 3. **단**: `PageSizePreset.LETTER.widthEMU` 는 보정 후 7,772,400 으로 변경되었으므로
- *    `pageWidth` 와 `preset.widthEMU` 가 불일치하는 상태 발생
+ * **시나리오**: 저장된 `preset.widthEMU` 와 다른 EMU 로 만들어진 .dnote 가 로딩되는 경우
+ * 1. 직렬화된 `pageWidth`, `pageHeight` (Int EMU) 는 그대로 복원됨
+ * 2. 직렬화된 `preset` enum 은 enum 값 그대로 복원됨 (SerialName 매칭)
+ * 3. `pageWidth` 와 `preset.widthEMU` 가 불일치하는 상태가 발생할 수 있음
  * 4. 이 불일치는 `preset` 필드를 SSoT 로 신뢰하는 코드와 `pageWidth/pageHeight` 를
  *    SSoT 로 신뢰하는 코드에서 다른 결과를 낼 수 있음 (pageWidth/Height 를 SSoT 로 권장)
  *
  * **권장 방어 패턴** (호출자 책임):
  * - 페이지 크기 계산 시 `PageSettings.pageWidth/pageHeight` 를 우선 사용
  * - `PageSettings.preset` 은 UI 표시 라벨 / preset 변경 감지 용도로 한정
- * - 또는 [fromDimensions] 로 EMU 기반 preset 자동 감지 → 보정 전 EMU 는 [CUSTOM] 으로 fallback
+ * - 또는 [fromDimensions] 로 EMU 기반 preset 자동 감지 → 매칭되지 않는 EMU 는 [CUSTOM] 으로 fallback
  *
  * **시각적 영향**:
  * - 신규 .dnote: 정확한 ISO/ANSI 값으로 저장 → 정상
  * - 기존 .dnote (LETTER/LEGAL/B5 사용): `pageWidth/pageHeight` 가 SSoT 인 경우 페이지 크기 동일 보존
  *   (단, [fromDimensions] 호출 시 [CUSTOM] 반환 — 시각 결과는 동일)
- * - 사용자가 명시적으로 LETTER/LEGAL/B5 preset 재선택 시에만 정확한 ISO/ANSI 값으로 변경됨
+ * - 사용자가 명시적으로 LETTER/LEGAL/B5 preset 재선택 시 정확한 ISO/ANSI 값이 적용됨
  *
  * # 향후 작업
  *

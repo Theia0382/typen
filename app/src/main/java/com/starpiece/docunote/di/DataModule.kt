@@ -193,7 +193,7 @@ val dataModule = module {
  // ============================================================
 
  /**
- * 인덱스 전용 Json (Planning P6).
+ * 인덱스 전용 Json.
  *
  * - prettyPrint = true: 인덱스는 사용자/개발자 디버깅용 우선
  * - ignoreUnknownKeys = true: schemaVersion 진화 대비 forward compat
@@ -222,7 +222,7 @@ val dataModule = module {
  }
 
  /**
- * applicationScope (Singleton, Planning P3).
+ * applicationScope (Singleton).
  *
  * SupervisorJob + Dispatchers.IO. [LocalLibraryRepository] init 비동기 로드용.
  * Koin single + SupervisorJob 으로 앱 종료까지 유지됩니다.
@@ -289,8 +289,8 @@ val dataModule = module {
  /**
  * ThumbnailCache (Singleton).
  *
- * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목, Planning P5).
- * 디스크 → 메모리 디코딩 자체와 UI 표시는 본 이슈 범위 외
+ * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목).
+ * 디스크 → 메모리 디코딩 자체와 UI 표시는 이 캐시의 책임이 아닙니다.
  *
  * # 위치 유지 근거
  *

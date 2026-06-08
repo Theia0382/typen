@@ -9,10 +9,9 @@ import android.util.LruCache
  * # 책임
  *
  * Library 화면이 표시할 [Bitmap] 을 메모리에 캐싱하여 반복 디코딩 비용을 줄인다.
- * 디스크 → 메모리 디코딩 자체와 UI 표시는 본 클래스 범위 외이며,
- * 의 ViewModel 책임이다.
+ * 디스크 → 메모리 디코딩 자체와 UI 표시는 본 클래스의 책임이 아니라 ViewModel 의 책임이다.
  *
- * # 결정 (Planning P5)
+ * # 결정
  *
  * - **자료구조**: [LruCache] — Android 기본, 동시성 안전
  * - **용량**: 기본 32 항목 — 일반적인 라이브러리 화면 가시 카드 수의 2배 여유
@@ -20,7 +19,7 @@ import android.util.LruCache
  *
  * # 라이프사이클
  *
- * - 본 이슈에서는 메모리 캐시 인터페이스만 제공 (구독자 없음)
+ * - 메모리 캐시 인터페이스만 제공 (구독자 없음)
  * - ViewModel 이 디스크 → [put] → UI [get] 흐름 wire
  * - [com.starpiece.docunote.data.library.LocalLibraryRepository.delete]: 삭제 시 [remove] 호출
  *
@@ -84,7 +83,7 @@ class ThumbnailCache(
  fun size(): Int = lru.size()
 
  companion object {
- /** 기본 최대 캐시 항목 수 (Planning P5) */
+ /** 기본 최대 캐시 항목 수 */
  const val DEFAULT_MAX_ENTRIES: Int = 32
  }
 }

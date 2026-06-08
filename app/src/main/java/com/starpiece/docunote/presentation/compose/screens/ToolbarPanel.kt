@@ -100,11 +100,10 @@ fun ToolbarPanel(
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
     onPageBreakInsertRequested: () -> Unit = {},
-    // : LayoutTab 파라미터 추가
+    // LayoutTab 파라미터
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
-    //  : DrawTab Section 0 Switch — fingerAsPenEnabled cascading
-    //   (+ + 정합).
+    // DrawTab Section 0 Switch — fingerAsPenEnabled cascading
     fingerAsPenEnabled: Boolean = false,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier

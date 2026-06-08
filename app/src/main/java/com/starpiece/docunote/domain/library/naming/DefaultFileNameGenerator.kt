@@ -8,12 +8,10 @@ package com.starpiece.docunote.domain.library.naming
  * - displayName 미지정 시 사용자에게 노출할 자연스러운 기본명 생성
  * - 이미 존재하는 displayName 들과의 충돌 회피 (disambiguation)
  *
- * # 본 이슈 도입 배경
+ * # 설계 의도
  *
- * EditorActivity 와 LocalFileManager 에 분산되어 있던 표시명 정책을 도메인 레이어로 통합.
- * [com.starpiece.docunote.data.library.LocalLibraryRepository] 의 private 헬퍼
- * `deriveDefaultDisplayName` (`"Untitled-${id.take(8)}"`) 를 본 인터페이스에 위임하여
- * 사용자 친화적 표시 (`"새 문서"`, `"새 문서 (2)"`) 로 개선.
+ * 표시명 정책을 도메인 레이어로 단일화한다. 표시명 생성은 이 인터페이스가 전담하며,
+ * 사용자 친화적 표시 (`"새 문서"`, `"새 문서 (2)"`) 를 제공한다.
  *
  * # YAGNI
  *
@@ -21,7 +19,7 @@ package com.starpiece.docunote.domain.library.naming
  *
  * # DI
  *
- * Koin `dataModule` 에서 [DefaultFileNameGeneratorImpl] 로 바인딩됩니다 (A5).
+ * Koin `dataModule` 에서 [DefaultFileNameGeneratorImpl] 로 바인딩됩니다.
  * 도메인 인터페이스이지만 데이터 영속화 흐름의 보조 헬퍼로
  * [com.starpiece.docunote.data.library.LocalLibraryRepository] 와 함께 묶어 등록합니다.
  *

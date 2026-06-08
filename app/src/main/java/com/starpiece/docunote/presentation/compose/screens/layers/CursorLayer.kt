@@ -113,8 +113,8 @@ fun CursorLayer(
     positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
-    // Step 1 — caret 의 page-local EMU rect 산출 ( 산출 [LayoutEngine.resolveCaretPosition]).
-    //   null 반환 시 (paragraph 미발견 / displayPage 식별 실패 /  default body fallback)
+    // Step 1 — caret 의 page-local EMU rect 산출 ([LayoutEngine.resolveCaretPosition]).
+    //   null 반환 시 (paragraph 미발견 / displayPage 식별 실패 / default body fallback)
     //   caret 표시 0.
     val caretPosition = remember(cursor, document, layoutEngine) {
         layoutEngine.resolveCaretPosition(
