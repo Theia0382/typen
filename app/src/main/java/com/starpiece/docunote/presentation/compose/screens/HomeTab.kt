@@ -119,7 +119,7 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // Bold, Italic, Underline 버튼 (: 개별 속성 사용)
+        // Bold, Italic, Underline 버튼 — 개별 속성을 직접 사용한다
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
