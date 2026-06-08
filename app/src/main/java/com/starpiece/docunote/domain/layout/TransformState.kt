@@ -233,7 +233,7 @@ data class TransformState(
     /**
      * Apply pan transformation (screen pixel 단위 — scale 변환 SSoT)
      *
-     * Screen pixel → content pixel 변환 SSoT (RC-PAN-AMOUNT fix).
+     * Screen pixel → content pixel 변환 SSoT.
      *
      * ## 책임
      * 본 overload = panning delta **단위 변환의 Single Source of Truth (SSoT)**.
@@ -284,7 +284,7 @@ data class TransformState(
      * @see pan
      */
     fun pan(deltaScreenX: Float, deltaScreenY: Float, scale: Float): TransformState {
-        // RC-PAN-AMOUNT fix: screen pixel → content pixel 변환 (DRY SSoT)
+        // screen pixel → content pixel 변환 (DRY SSoT)
         val deltaContentX = deltaScreenX / scale
         val deltaContentY = deltaScreenY / scale
         return pan(deltaContentX, deltaContentY)
@@ -509,17 +509,16 @@ data class TransformState(
      *
      * transformOrigin pivot inverse 정합.
      *
-     * ## Root Cause: RC-ORIGIN-PIVOT-IGNORED
+     * ## transformOrigin pivot 반영 inverse
      *
-     * 기존 본문 (`screenX / scale + offsetX`)은 Compose `graphicsLayer`의
-     * `transformOrigin` pivot 영향을 inverse에서 미반영했음. graphicsLayer는
-     * forward transform을 다음과 같이 적용:
+     * Compose `graphicsLayer` 는 forward transform 을 다음과 같이 적용한다
+     * (`transformOrigin` pivot 포함):
      *
      * ```
      * screen = (content - offset) * scale + transformOrigin * (1 - scale)
      * ```
      *
-     * 정확한 inverse는:
+     * 이에 대한 정확한 inverse 는 pivot 항을 반영한다:
      * ```
      * content = (screen - transformOrigin * (1 - scale)) / scale + offset
      * ```
@@ -561,7 +560,7 @@ data class TransformState(
         transformOriginX: Float = 0f,
         transformOriginY: Float = 0f
     ): Pair<Float, Float> {
-        // RC-ORIGIN-PIVOT-IGNORED 정확한 inverse:
+        // origin/pivot 반영 정확한 inverse:
         // content = (screen - transformOrigin * (1 - scale)) / scale + offset
         val contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
         val contentY = (screenY - transformOriginY * (1 - scale)) / scale + offsetY
