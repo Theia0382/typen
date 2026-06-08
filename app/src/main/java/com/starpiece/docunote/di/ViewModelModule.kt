@@ -303,7 +303,7 @@ val viewModelModule = module {
  * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
  * 패턴 참조: ShapeRenderer Factory
  *
- * # () wire
+ * # Image byte source wire
  *
  * [ImageByteSourceResolver] singleton (= [MediaBytesStore]) 을 주입하여 [ImageRenderer]
  * 안 [ImageBitmapCache.get] byteSource lambda 가 referenceKey → raw byte → Bitmap 디코딩
@@ -445,7 +445,7 @@ val viewModelModule = module {
  *
  * # ViewModel 정책
  *
- * 6 legacy ViewModel 통합 → 단일 [EditorViewModel] (NavBackStackEntry ViewModelStoreOwner 가
+ * 단일 [EditorViewModel] (NavBackStackEntry ViewModelStoreOwner 가
  * 자동 onCleared() 처리, Compose Navigation 기본 동작).
  */
  scope(EDITOR_SCOPE_QUALIFIER) {
@@ -541,8 +541,7 @@ val viewModelModule = module {
  *
  * Editor v0.3 spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
  *
- * 5 legacy ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel` /
- * `TextInputViewModel` / `LayoutViewModel`) 의 책임을 단일 [EditorCommand] dispatch 로 통합.
+ * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
  *
  * # 의존성
  *

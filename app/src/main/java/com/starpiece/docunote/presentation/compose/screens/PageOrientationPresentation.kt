@@ -12,8 +12,8 @@ import com.starpiece.docunote.domain.document.model.Orientation
  * — SegmentedButton selection state / SerialName 영역 (`PORTRAIT` / `LANDSCAPE` 대문자) 을
  * 보존하기 위한 별도 enum 입니다.
  *
- * Domain Model spec v0.2 §3.10 의 legacy [com.starpiece.docunote.domain.document.model.PageOrientation]
- * 폐기에 따라, legacy enum 사용처 (LayoutTab) 가 본 Presentation enum 으로 마이그레이션됩니다.
+ * Domain Model spec v0.2 §3.10 에 따라 페이지 방향 UI 는 본 Presentation enum 을 사용합니다
+ * (LayoutTab).
  *
  * # Domain Mapping
  *

@@ -10,7 +10,7 @@ import java.util.zip.ZipInputStream
 /**
  * .dnote 형식 자동 감지 유틸 (Stateless object).
  *
- * 정책 (HLD D15):
+ * 정책:
  * - 확장자 우선 (빠른 경로, I/O 없음)
  * - 확장자 폴백 시 magic bytes 검증 (정확한 경로, EPUB 방식)
  *

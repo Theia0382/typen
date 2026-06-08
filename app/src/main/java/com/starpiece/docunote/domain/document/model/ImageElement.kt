@@ -9,21 +9,20 @@ import kotlinx.serialization.Serializable
 /**
  * 이미지 element ([PageElement] 의 sealed 자식 3/3).
  *
- * Page-First Domain Model 재작성: 기존 legacy `ImageElement: ParagraphElement` 에서
- * `ImageElement: PageElement` 로 sealed 분기를 변경합니다.
+ * Page-First Domain Model 의 `ImageElement: PageElement` sealed 자식입니다.
  *
- * **변경 요약 **:
- * - 부모 sealed: `ParagraphElement` → [PageElement]
- * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (단방향 트리)
- * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
- * - `id` 타입: `String` → [ElementId] ([ElementId])
- * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (선택/핸들 책임은 Application/Presentation 으로 이전)
- * - `imageData: String` (Base64 inline) **폐기** → [referenceKey] 단일화
- *   (.dnote v2.1 §6.6.4 — 이미지 바이너리는 `.dnote` media/ 파트로 분리)
- * - `originalWidth` / `originalHeight` 필드 폐기 (실 이미지 크기는 [referenceKey] 가
- *   참조하는 media 파트에서 디코딩 단계에서 결정. 모델은 [bounds] 만 보유 — Page 좌표계 의 시각 크기)
+ * **구조**:
+ * - 부모 sealed: [PageElement]
+ * - 단방향 트리 (양방향 부모 참조 없음)
+ * - `bounds` 는 `val` (immutable, [PageElement] 공통)
+ * - `id` 타입: [ElementId]
+ * - 선택/핸들 책임은 Application/Presentation 으로 분리 (모델은 데이터만 보유)
+ * - 이미지 바이너리는 [referenceKey] 로 단일화
+ *   (.dnote v2.1 §6.6.4 — `.dnote` media/ 파트로 분리)
+ * - 실 이미지 크기는 [referenceKey] 가 참조하는 media 파트에서 디코딩 단계에 결정한다.
+ *   모델은 [bounds] 만 보유 — Page 좌표계의 시각 크기.
  *
- * **inline 필드 보존**: [mimeType] / [transform] 필드는 legacy 의미를 그대로 유지합니다.
+ * **inline 필드**: [mimeType] / [transform] 필드를 보유한다.
  * 회전 / crop 등 부가 속성은 향후 spec 확장 영역.
  *
  * 직렬화: `@SerialName("image")` 으로 [PageElement] sealed polymorphism discriminator 부여.

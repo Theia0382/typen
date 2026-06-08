@@ -351,7 +351,7 @@ fun LibraryItemCard(
 /**
  * `modifiedAt` epoch millis 를 `yyyy-MM-dd` 문자열로 포맷.
  *
- * KISS 원칙으로 [SimpleDateFormat] 채택 — 본 이슈에서 상대 시간 표기 등 부가 기능 미도입.
+ * KISS 원칙으로 [SimpleDateFormat] 채택 — 상대 시간 표기 등 부가 기능은 현재 미도입.
  */
 private fun formatModifiedAt(epochMillis: Long): String {
     val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())

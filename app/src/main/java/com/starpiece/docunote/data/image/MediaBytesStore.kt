@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Image media byte 메모리 store — .
+ * Image media byte 메모리 store.
  *
  * # 책임
  *

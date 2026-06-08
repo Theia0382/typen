@@ -30,11 +30,10 @@ import kotlinx.coroutines.launch
  * `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition
  * 됩니다.
  *
- * # 5 ViewModel 통합
+ * # 단일 ViewModel
  *
- * 5 legacy ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel`
- * / `TextInputViewModel` / `LayoutViewModel`) 의 책임을 단일 [EditorCommand] dispatch 로 통합.
- * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화.
+ * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
+ * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화한다.
  *
  * # 6 [StateFlow]
  *

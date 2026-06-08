@@ -377,7 +377,7 @@ class LayoutEngineImpl(
         val (lastFitParaIndex, lastFitCharInPara) = computeFitRange(page, contentArea)
 
         // Tier 3 (PageBoundaryMetric) LRU 캐시 store — capacity 초과 시 자동 evict
-        // ( — PageBoundaryCache.removeEldestEntry 위임)
+        // (PageBoundaryCache.removeEldestEntry 위임)
         boundaryMetricCache.put(
             pageId = page.id,
             metric = PageBoundaryMetric(
@@ -2615,7 +2615,7 @@ class LayoutEngineImpl(
      * - **third** (`translatedChildrenForNew`): newPermanentPage 측 자식들의 평행 이동된
      *   [EphemeralPage] 인스턴스 list (Document.pages 갱신 시 사용).
      *
-     * # PageSettings deep copy (D9)
+     * # PageSettings deep copy
      *
      * 이동되는 자식 EphemeralPage 의 pageSettings 는 deep copy. newPermanentPage 의 PageSettings
      * 변경 시 자식들이 일관되게 따라가야 하므로 (I-EP2 정합), 자식들도 인스턴스 격리.
@@ -2684,7 +2684,7 @@ class LayoutEngineImpl(
                     )
                 }
                 else -> {
-                    // startParaIndex < splitParaIndex < endParaIndex → paragraph 경계 정렬 위반 (D2)
+                    // startParaIndex < splitParaIndex < endParaIndex → paragraph 경계 정렬 위반
                     throw SplitFailureException(
                         "Split failed at Step 3 (paragraph boundary alignment violation): " +
                             "child EphemeralPage id=${childId.raw} flowRange=" +
@@ -2935,7 +2935,7 @@ class LayoutEngineImpl(
      *
      * 자식 EphemeralPage chain 은 anchor 의 자식 chain 끝에 merged 의 자식 chain 이 순서
      * 보존하여 append. overlays 는 merged 의 overlays 가 anchor 좌표계로 평행 이동되어 결합
-     * ( 산출 [com.starpiece.docunote.domain.document.model.PageElement.translatedY] — D6).
+     * ([com.starpiece.docunote.domain.document.model.PageElement.translatedY]).
      *
      * # 6-step atomic transaction (staged Document commit-or-throw)
      *
@@ -3103,7 +3103,7 @@ class LayoutEngineImpl(
 
             // Step 5: combinedAnchor 명시 생성자 (anchor.pageSettings 우선, PageId 보존)
             val combinedAnchor = PermanentPage(
-                id = anchorPermanentPage.id,                          // PageId 보존 (D11)
+                id = anchorPermanentPage.id,                          // PageId 보존
                 pageSettings = anchorPermanentPage.pageSettings,      // anchor 우선 (instance share 안전)
                 overlays = combinedOverlays,
                 flow = TextFlow(mergedParagraphs),
@@ -3282,7 +3282,7 @@ class LayoutEngineImpl(
      *   - 단순 공식: `deltaY = anchor.pageSize.heightEmu + sum(child.pageSize.heightEmu)`
      *     (페이지 단위 누적 — 한 페이지가 끝나는 지점 = 다음 페이지 (0, 0))
      *
-     * # 단순화 사유 ( — paragraph 한 페이지 초과 케이스)
+     * # 단순화 사유 (paragraph 한 페이지 초과 케이스)
      *
      * spec §9.4 의사코드는 anchor 의 contentArea 안 마지막 paragraph 의 bottom Y + 자식 chain
      * 의 contentArea height 누적 패턴이지만, 본 구현은 더 robust 한 **페이지 단위 누적**:
@@ -3322,7 +3322,7 @@ class LayoutEngineImpl(
         // anchor 자체의 페이지 height (Page-local EMU, Page 좌상단 = (0, 0) 기준 끝)
         var deltaY: Long = anchorPermanentPage.pageSettings.pageSize.heightEmu
 
-        // 자식 EphemeralPage chain 의 pageSize.heightEmu 누적 ( — 페이지 단위 누적)
+        // 자식 EphemeralPage chain 의 pageSize.heightEmu 누적 (페이지 단위 누적)
         // I-EP2 정합 — 자식의 pageSize 는 anchor.pageSize 사본과 동일.
         for (childId in anchorPermanentPage.ephemeralPageIds) {
             val childPage = document.pages.firstOrNull { it.id == childId }
@@ -3603,7 +3603,7 @@ class LayoutEngineImpl(
      * spec v0.3 §11.2 — overlay (PageElement) hit test
      * (Page-local PointEMU → 가장 위 element).
      *
-     * # 책임 ( — zOrder 역순 + 첫 hit)
+     * # 책임 (zOrder 역순 + 첫 hit)
      *
      * 사용자 좌표 [pointPageLocal] 이 자유 배치 element ([PageElement]) 에 hit 했는지 검사.
      * 일치 element 가 여러 개인 경우 zOrder **역순** (큰 zOrder = 위 = 먼저 hit) 으로 정렬한
@@ -3771,7 +3771,7 @@ class LayoutEngineImpl(
             segmentCumulativeX += lineSegment.widthEMU
         }
 
-        // segments 가 비어있거나 ( — 빈 paragraph) X 가 모든 segment 너비 합을 초과한 경우,
+        // segments 가 비어있거나 (빈 paragraph) X 가 모든 segment 너비 합을 초과한 경우,
         // 마지막 segment 의 끝 위치로 fallthrough.
         if (!foundSegment) {
             if (hitLine.segments.isEmpty()) {
@@ -4341,7 +4341,7 @@ class LayoutEngineImpl(
      *
      * [parentPermanentPage].ephemeralPageIds 순회 + 각 자식의 flowRange 가 paraIndex 를 cover 하는지
      * 검사. I-PP4 (인접 결합) 가정 하에 정확히 0 또는 1 개 자식이 매칭되는 단순 케이스에서 사용.
-     * paragraph 가 두 자식에 걸친 경우 (D11) 첫 매칭 자식 반환 — 호출자
+     * paragraph 가 두 자식에 걸친 경우 첫 매칭 자식 반환 — 호출자
      * ([findDisplayPagesForParaIndex]) 가 list 산출 시 본 helper 를 보조로 활용 가능.
      *
      * # 매칭 조건 (char-level)
@@ -4921,7 +4921,7 @@ class LayoutEngineImpl(
     /**
      * selection 이 두 PermanentPage 에 걸친 케이스 처리.
      *
-     * # 책임 ( — 본 이슈 영역 내)
+     * # 책임
      *
      * selection 이 두 PermanentPage 에 걸친 경우 (예: 페이지 1 ~ 페이지 3), 각 PermanentPage 안에서
      * 동일 PermanentPage selection 알고리즘 (`resolveSelectionBounds`) 재귀 호출하여 displayPage 별
@@ -5282,14 +5282,14 @@ internal data class ParagraphSplitInfo(
  * - `startCharInFirstPara` = `flowRange.startCharInPara` (첫 paragraph 의 부분 시작 위치)
  * - `endCharInLastPara` = `flowRange.endCharInPara` (마지막 paragraph 의 부분 끝 위치)
  *
- * # 결정 매트릭스 반영
+ * # 설계
  *
- * - **D6** (Page 자식 2 종): PermanentPage / EphemeralPage 만 처리. EphemeralPage 의 부모
- *   PermanentPage 는 `findParentPermanentPage` 호출로 검색.
- * - **** (data class vs class): 본 컨테이너는 value-typed leaf — `data class` 채택.
+ * - **Page 자식 2 종**: PermanentPage / EphemeralPage 만 처리한다. EphemeralPage 의 부모
+ *   PermanentPage 는 `findParentPermanentPage` 호출로 검색한다.
+ * - **data class**: 본 컨테이너는 value-typed leaf 이므로 `data class` 다.
  *   invariant 강도 약함 (단순 슬라이스 메타정보).
- * - **D4** (char 단위 정밀도): startCharInFirstPara / endCharInLastPara 는 paragraph-안 char
- *   offset (exclusive) 으로, `hitTestInLineLayout` 의 viewport 안 line 범위 산출에 직접 사용.
+ * - **char 단위 정밀도**: startCharInFirstPara / endCharInLastPara 는 paragraph-안 char
+ *   offset (exclusive) 으로, `hitTestInLineLayout` 의 viewport 안 line 범위 산출에 직접 사용한다.
  *
  * # Domain Layer 순수성
  *

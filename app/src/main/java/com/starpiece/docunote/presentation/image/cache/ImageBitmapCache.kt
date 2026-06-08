@@ -19,11 +19,10 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
  *
  * # 도메인 모델
  *
- * - legacy `get(imageId, base64Data)` → [get] (`referenceKey`, byte source provider) 정합.
- * - legacy `ImageElement.imageData: String` (Base64 inline) 의존 폐기 → byte source 는
- *   호출자가 lambda 로 주입 (LibraryRepository 가 `.dnote` media/ 파트에서 byte 를 읽어
- *   주입).
- * - 캐시 키: `String` referenceKey 보존 (`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote`
+ * - [get] (`referenceKey`, byte source provider) 로 Bitmap 을 조회한다.
+ * - byte source 는 호출자가 lambda 로 주입한다 (LibraryRepository 가 `.dnote` media/ 파트에서
+ *   byte 를 읽어 주입).
+ * - 캐시 키: `String` referenceKey (`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote`
  *   v2.1 §6.6.4).
  *
  * # 캐시 정책

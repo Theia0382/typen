@@ -201,7 +201,7 @@ class HandwritingViewModel(
     /**
      * 지정 위치의 지우개 범위 내 [StrokeElement] 를 삭제합니다.
      *
-     * # 알고리즘 (legacy 동작 보존)
+     * # 알고리즘
      *
      * 1. **Bounding Box 빠른 필터링**: 지우개 영역과 교차하는 [StrokeElement] 사전 필터.
      * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.

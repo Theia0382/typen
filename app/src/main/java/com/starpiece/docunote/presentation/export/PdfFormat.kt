@@ -43,7 +43,7 @@ object PdfFormat {
      */
     const val MIME_TYPE: String = "application/pdf"
 
-    // ─────────── 단위 변환 (D8) ───────────
+    // ─────────── 단위 변환 ───────────
 
     /**
      * EMU → PDF point 변환.

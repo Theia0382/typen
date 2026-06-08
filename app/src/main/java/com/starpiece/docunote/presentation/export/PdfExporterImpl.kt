@@ -37,18 +37,18 @@ import java.io.OutputStream
  * - `dirtyRect = null` — PDF Export 는 전체 페이지 출력
  * - `clipBounds = null` — DefaultPageRenderer 가 dirtyRect culling 으로 흡수
  *
- * # 격리 보장 (D4)
+ * # 격리 보장
  *
  * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 [RenderingPipeline] 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
  * viewport / scale 상태 오염을 회피합니다.
  *
- * # 페이지 크기 (D8)
+ * # 페이지 크기
  *
  * 첫 Section 의 PageSettings (EMU) → PDF point 변환 ([PdfFormat.emuToPoint]).
  * 1 point = 12,700 EMU.
  *
- * # 페이지 분리 (D3)
+ * # 페이지 분리
  *
  * [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
@@ -121,7 +121,7 @@ class PdfExporterImpl(
         runCatching {
             val pdfDocument = PdfDocument()
             try {
-                // 1. 첫 페이지 기준 페이지 크기 (D8: EMU → point)
+                // 1. 첫 페이지 기준 페이지 크기 (EMU → point)
                 //    [Document] 는 [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의
                 //    [PageSettings] 를 PDF 페이지 크기 산출에 사용합니다 (모든 페이지가 동일
                 //    PageSettings 를 공유하는 정상 케이스를 가정).

@@ -78,7 +78,7 @@ data class ParagraphLineLayout(
  * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
  * 을 직접 인용하므로 LineInfo 필드 자체로 노출.
  *
- * 산출 정책 (AndroidLineBreaker / DefaultLineBreaker — DI3):
+ * 산출 정책 (AndroidLineBreaker / DefaultLineBreaker):
  * - 첫 line: `lines[0].endCharOffset = lines[0].segments.sumOf { it.length }`
  * - 후속 line: `lines[i].endCharOffset = lines[i-1].endCharOffset + lines[i].segments.sumOf { it.length }`
  * - 빈 paragraph (segments 0 인 단일 빈 line): `endCharOffset = 0`

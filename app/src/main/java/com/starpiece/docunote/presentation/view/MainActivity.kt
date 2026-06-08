@@ -17,8 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
-// legacy ParagraphViewModel / RenderingViewModel 폐기에 따라
-// [EditorViewModel] 단일 진입점으로 마이그레이션.
+// [EditorViewModel] 단일 진입점.
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
@@ -139,7 +138,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Warm start ACTION_VIEW 처리 (singleTop 패턴,  D5).
+     * Warm start ACTION_VIEW 처리 (singleTop 패턴).
      *
      * `setIntent(intent)` 는 singleTop 표준 패턴 — 이후 `getIntent()` 호출이 새 intent 를
      * 반환하도록 보장한다. 이후 [extractViewIntent] 로 ACTION_VIEW 만 필터하여 [pendingViewIntent]
@@ -205,7 +204,7 @@ class MainActivity : ComponentActivity() {
     // Cut/Copy/Paste/Delete (EditorScreenHost → MainActivity 위임)
     // ============================================
 
-    // legacy ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
+    // Cut/Copy/Paste/Delete clipboard 결선.
     //
     // Selection 텍스트 추출 / Clipboard 양방향 결선은 현재 미구현이다 — 향후
     // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction

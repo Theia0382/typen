@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * 페이지 (Page) — Page-First Domain Model 의 최상위 분류.
  *
- * [Document] 의 페이지 분류를 표현하는 sealed class 로, 두 자식만 갖습니다 (D6):
+ * [Document] 의 페이지 분류를 표현하는 sealed class 로, 두 자식만 갖습니다:
  * - [PermanentPage] — 사용자가 명시적으로 만든 페이지 또는 자동 생성 후 격상된 페이지.
  *   자기 [TextFlow] 흐름을 owner 로 가지며 자동 소멸되지 않습니다.
  * - [EphemeralPage] — LayoutEngine 이 boundary 초과 흐름을 표현하기 위해 자동 생성하는
@@ -19,10 +19,10 @@ import kotlinx.serialization.Serializable
  * 교체되지만 [id] 는 동일하므로, 외부 참조 (커서 / 선택 / Overlay 캐시 등) 의 PageId 기반
  * 안정성이 보장됩니다. 격상 알고리즘 자체의 본문 구현은 144-D (LayoutEngine) 책임.
  *
- * # 결정 매트릭스 반영
+ * # 설계
  *
- * - **D6** (TextBoxElement / MathFormulaElement 제거): Page 자식은 PermanentPage /
- *   EphemeralPage 2 종만 허용됩니다.
+ * - Page 자식은 PermanentPage / EphemeralPage 2 종만 허용됩니다
+ *   (TextBoxElement / MathFormulaElement 없음).
  * - Page 는 invariant 가 강한 entity sealed 로 `class` 계층을 사용합니다 (자식들도 `class`).
  * - 단일 인스턴스 invariant 는 자식의 `init` 블록에서, 관계 invariant (I-D / I-PP /
  *   I-EP2 / I-EP4 / I-TF1) 는 `DocumentValidator` 가 검증합니다.

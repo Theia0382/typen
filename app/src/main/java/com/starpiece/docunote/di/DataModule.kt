@@ -232,7 +232,7 @@ val dataModule = module {
  }
 
  /**
- * 앱 캐시 디렉토리 (Singleton, D1).
+ * 앱 캐시 디렉토리 (Singleton).
  *
  * `androidContext().cacheDir` 의 SSoT — [LocalLibraryRepository] 가 썸네일 디스크 캐시
  * (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리 (`cacheDir/dnote-import/`)

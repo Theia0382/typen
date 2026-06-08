@@ -9,9 +9,9 @@ import com.starpiece.docunote.domain.document.model.PageId
  * 영역의 마지막 단락 / 마지막 char 위치를 캐싱하여 Reflow / Hit Test / cursor query 시
  * 재계산 비용을 제거하는 데 사용된다.
  *
- * # char-level 보강 (DI4)
+ * # char-level 보강
  *
- * legacy 단일 인덱스 `lastFitParaIndex` 만으로는 paragraph 한 페이지를 초과하는 경우 (1
+ * 단일 인덱스 `lastFitParaIndex` 만으로는 paragraph 한 페이지를 초과하는 경우 (1
  * paragraph 가 N line 을 차지하여 page boundary 에서 char-level 분할이 필요한 경우) 분할 위치를 표현할 수 없다.
  * 이를 `(lastFitParaIndex, lastFitCharInPara)` tuple 로 확장하여 char-level boundary
  * 위치를 정확히 표현한다.
@@ -21,7 +21,7 @@ import com.starpiece.docunote.domain.document.model.PageId
  * - paragraph 단위 분배 (paragraph 가 fit 영역 안에 완전히 들어감) → `lastFitCharInPara = 0`
  * - char-level 분할 (paragraph 가 fit 영역 boundary 에 걸침) → `lastFitCharInPara` =
  *   해당 paragraph 안 line break boundary 의 paragraph-안 char offset (exclusive,
- *   `LineInfo.endCharOffset` 직접 사용 — DI3 정합)
+ *   `LineInfo.endCharOffset` 직접 사용)
  *
  * # 무효화 정책 (spec §12.4)
  *

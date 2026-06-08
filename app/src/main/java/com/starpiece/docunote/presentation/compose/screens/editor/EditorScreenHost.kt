@@ -50,14 +50,13 @@ private const val TAG = "EditorScreenHost"
 /**
  * Editor destination 어댑터.
  *
- * # EditorViewModel 단일 정합 변경
+ * # EditorViewModel 단일 진입점
  *
- * legacy 5 ViewModel 폐기에 따라, 본 호스트는 단일
+ * 본 호스트는 단일
  * [EditorViewModel] 만 koinViewModel 으로 주입하고 EditorScreen 으로 cascading 합니다.
  *
- * - legacy [com.starpiece.docunote.application.viewmodel.RenderingViewModel] /
- *   [com.starpiece.docunote.application.viewmodel.RenderingViewModelFactory] 는 폐기되었으며,
- *   렌더링 trigger 는 [EditorViewModel.documentVersion] StateFlow 구독으로 자연 처리한다.
+ * - 렌더링 trigger 는 [EditorViewModel.documentVersion] StateFlow 구독으로 자연 처리한다
+ *   (별도 RenderingViewModel 없음).
  * - EditorScreen 의 splitPageAtCursor 는 본 cascading 으로 [EditorViewModel.splitPageAtCursor]
  *   를 호출한다.
  * - [AutoSaveEffect] 는 [EditorViewModel.documentVersion] 을 직접 구독한다.

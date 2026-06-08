@@ -82,14 +82,12 @@ class LocalDocumentRepository(
  * 로드 과정:
  * 1. 파일 존재 확인
  * 2. FileManager.readStream으로 Stream 직접 역직렬화 (ByteArray 적재 없음)
- * 3. 문서 검증 ([DocumentValidator.validate], — R-NEW1 회복)
+ * 3. 문서 검증 ([DocumentValidator.validate])
  * 4. Document 객체 반환
  *
- * # (R-NEW1 회복)
+ * # 검증
  *
- * legacy [Document]`.validate()` API 가 domain model 에서 폐기되어
- * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
- * 호출 경로도 외부 검증기로 동기화 (호출 site 강제 정책 일치).
+ * Document 검증은 외부 검증기 ([DocumentValidator.validate]) 로 수행한다.
  *
  * - [DocumentValidator.validate] 는 first-fail 정책 — 첫 invariant 위반 시
  * [DomainInvariantViolation] throw.
@@ -158,18 +156,16 @@ class LocalDocumentRepository(
  * Document 객체를 검증한 후 직렬화하여 파일에 저장합니다.
  *
  * 저장 과정:
- * 1. 문서 검증 ([DocumentValidator.validate], — R-NEW1 회복)
+ * 1. 문서 검증 ([DocumentValidator.validate])
  * 2. FileManager.writeAtomic으로 Stream 직접 직렬화 + Atomic Write (ByteArray 적재 없음)
  *
  * Atomic Write 정책:
  * - cache tmp 파일에 직렬화 후 사용자 path로 복사
  * - 직렬화 도중 실패 시 사용자 파일 미변경 (사용자 데이터 보호)
  *
- * # (R-NEW1 회복)
+ * # 검증
  *
- * legacy [Document]`.validate()` API 가 domain model 에서 폐기되어
- * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
- * 호출 경로도 외부 검증기로 동기화.
+ * Document 검증은 외부 검증기 ([DocumentValidator.validate]) 로 수행한다.
  *
  * @param document 저장할 Document 객체
  * @param path 저장 경로 (절대 경로)

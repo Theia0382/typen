@@ -57,7 +57,7 @@ import kotlinx.serialization.Serializable
  * 3. **단**: `PageSizePreset.LETTER.widthEMU` 는 보정 후 7,772,400 으로 변경되었으므로
  *    `pageWidth` 와 `preset.widthEMU` 가 불일치하는 상태 발생
  * 4. 이 불일치는 `preset` 필드를 SSoT 로 신뢰하는 코드와 `pageWidth/pageHeight` 를
- *    SSoT 로 신뢰하는 코드에서 다른 결과를 낼 수 있음 (Investigation §8.3 권장: pageWidth/Height SSoT)
+ *    SSoT 로 신뢰하는 코드에서 다른 결과를 낼 수 있음 (pageWidth/Height 를 SSoT 로 권장)
  *
  * **권장 방어 패턴** (호출자 책임):
  * - 페이지 크기 계산 시 `PageSettings.pageWidth/pageHeight` 를 우선 사용
@@ -158,7 +158,7 @@ enum class PageSizePreset(
          * - 보정 전 B5 (9,842,000 × 13,919,000) → [CUSTOM]
          *
          * 시각 결과 동일성: 호출자가 [com.starpiece.docunote.domain.document.model.PageSettings.pageWidth] /
-         * `pageHeight` 를 SSoT 로 사용하면 페이지 크기는 보존됨 (Investigation §8.3).
+         * `pageHeight` 를 SSoT 로 사용하면 페이지 크기는 보존됨.
          *
          * @param width 페이지 너비 (EMU)
          * @param height 페이지 높이 (EMU)

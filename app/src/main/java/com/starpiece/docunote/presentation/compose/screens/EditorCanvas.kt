@@ -392,7 +392,7 @@ fun EditorCanvas(
     //   영속 보유하므로, 재컴포지션마다 바뀌는 비-State 입력 (document / dpi / contentWidthPx /
     //   viewportCalculator) 을 그대로 capture 하면 stale 값에 고착된다 (Compose 표준 함정).
     //   특히 document swap 시 document 파라미터는 snapshot State 가 아니라 @Composable 인자이므로
-    //   snapshotFlow 가 document.id 를 stale 첫 컴포지션 값으로 읽어 swap 재center (D4) 가 깨진다.
+    //   snapshotFlow 가 document.id 를 stale 첫 컴포지션 값으로 읽어 swap 재center 가 깨진다.
     //   rememberUpdatedState 로 매 재컴포지션의 최신 스냅샷을 노출하여 long-lived effect 가
     //   최신 document / dpi / contentWidth / calculator 를 관찰하게 한다 (canonical 패턴).
     //   viewportSize / userHasTransformed 는 true mutableStateOf 이므로 snapshotFlow 가 live read —

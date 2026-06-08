@@ -100,7 +100,7 @@ interface PdfExporter {
      * # 예외 정책
      *
      * 본 메서드는 예외를 전파하지 않고 [Result.failure] 로 래핑합니다.
-     * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다 (D6).
+     * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
      * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)

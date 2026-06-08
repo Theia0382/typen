@@ -37,11 +37,9 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * () 와 동일한 격리 보장 패턴을 적용하되, **DPI=72f** 차이로 PDF 표준
  * 좌표계 (1 point = 1/72 inch) 와 일치시킵니다.
  *
- * #   — [RenderingPipeline] interface 격상
+ * # [RenderingPipeline] interface 생성
  *
- *  에서 LegacyXxx 3 클래스 (`LegacyRenderingPipeline` / `LegacyTextRenderer` /
- * `LegacyBackgroundRenderer`) 가 폐기되었으며, 본 팩토리는  에서
- * [RenderingPipeline] interface 를 직접 생성합니다:
+ * 본 팩토리는 [RenderingPipeline] interface 를 직접 생성합니다:
  *
  * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 ([renderPage] / [renderDocument]
  *   / [renderViewport] / [invalidateAllCaches] 4 진입점).
@@ -89,7 +87,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * | 좌표 단위 | pixel | point |
  * | screenDensity | displayMetrics.density (자연 등식) | targetDPI / DEFAULT_DENSITY_DPI (역산 derive) |
  *
- * # FontResolver (, R1 자연 해소)
+ * # FontResolver
  *
  * `PaintPool(dpi, fontResolver)` 에 주입되어 앱 내장 NotoSansKR / NotoSerifKR /
  * NotoSansMono 가 디바이스 무관 동일하게 사용됩니다. PDF 에 글리프가 자동 임베딩됩니다.
@@ -103,7 +101,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
  *
- * # 사용 예 (  시그니처)
+ * # 사용 예
  *
  * ```kotlin
  * val factory = PdfRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
@@ -112,18 +110,18 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
  * ```
  *
- * # SSoT 통합 이력 ( )
+ * # DPI SSoT
  *
- * `DEFAULT_DENSITY_DPI = 160f` 등 임시 const 가 [DpiConstants.DEFAULT_DENSITY_DPI] /
- * [DpiConstants.dpiToDensity] SSoT 로 통합되었습니다.
+ * `DEFAULT_DENSITY_DPI = 160f` 등 density 상수는 [DpiConstants.DEFAULT_DENSITY_DPI] /
+ * [DpiConstants.dpiToDensity] SSoT 를 사용합니다.
  *
  * @property context Application [Context] (PositionCalculator 의존성)
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
- * @property fontResolver [FontResolver] ( , [PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
- * @property byteSourceResolver [ImageByteSourceResolver] ( D-174-8 = A, R-174-4 해소) —
+ * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
+ * @property byteSourceResolver [ImageByteSourceResolver] —
  *   [ImageRendererImpl] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 referenceKey → raw byte
- *   → Bitmap 디코딩 path 를 결선. Editor scope 안 wire 된 [com.starpiece.docunote.data.image.MediaBytesStore]
- *   singleton 인스턴스를 PDF 격리 스택 안 공유 — placeholder fallback 영역 안 의미 정합.
+ *   → Bitmap 디코딩 path 를 결선합니다. Editor scope 안 wire 된 [com.starpiece.docunote.data.image.MediaBytesStore]
+ *   singleton 인스턴스를 PDF 격리 스택 안에서 공유합니다.
  *
  * @see PdfRenderingStack
  * @see PdfExporterImpl
@@ -188,9 +186,8 @@ class PdfRenderingStackFactory(
         }
 
         // 5 sub-renderer 인스턴스 (interface 정합)
-        //  D-174-8 = A — R-174-4 해소: byteSourceResolver 인자 명시 주입.
-        //   2-인자 호출 (EMPTY fallback) → 3-인자 호출 (DI MediaBytesStore singleton 주입)
-        //   path 안 referenceKey → raw byte → Bitmap 디코딩 결선 정합.
+        // byteSourceResolver 인자를 명시 주입한다 (DI MediaBytesStore singleton).
+        //   3-인자 호출 path 안 referenceKey → raw byte → Bitmap 디코딩을 결선한다.
         val handwritingRenderer = HandwritingRenderer(targetDPI)
         val shapeRenderer = ShapeRendererImpl(targetDPI)
         val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI, byteSourceResolver)

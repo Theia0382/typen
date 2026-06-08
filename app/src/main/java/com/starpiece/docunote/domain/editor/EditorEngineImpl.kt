@@ -257,8 +257,8 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입.
-        // 종전 구현 (인자 0) 은 backward target 자체를 RedoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        // Editor spec v0.6 §10 — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입한다.
+        // currentSnapshot 을 RedoStack 에 push 하여 Undo↔Redo round-trip forward semantics 를 보장한다.
         val currentSnapshot = DocumentSnapshot(
             document = currentDocument,
             cursor = currentCursor,
@@ -300,8 +300,8 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입.
-        // 종전 구현 (인자 0) 은 forward target 자체를 UndoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        // Editor spec v0.6 §10 — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입한다.
+        // currentSnapshot 을 UndoStack 에 push 하여 Undo↔Redo round-trip backward semantics 를 보장한다.
         val currentSnapshot = DocumentSnapshot(
             document = currentDocument,
             cursor = currentCursor,

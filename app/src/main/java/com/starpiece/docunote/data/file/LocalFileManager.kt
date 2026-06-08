@@ -51,7 +51,7 @@ import java.util.UUID
  * - 외부 저장소 접근 권한 불필요 (Scoped Storage 미고민)
  * - SAF 통합 흐름 (Import / Export) 과 일관 (외부 ↔ 내부 명확 분리)
  *
- * 마이그레이션 코드는 도입하지 않습니다 (D8: 기존 사용자 데이터 없음).
+ * 마이그레이션 코드는 도입하지 않습니다 (기존 사용자 데이터 없음).
  *
  * # Atomic Write 알고리즘
  *

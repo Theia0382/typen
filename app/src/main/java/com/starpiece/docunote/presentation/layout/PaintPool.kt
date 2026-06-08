@@ -294,7 +294,7 @@ class PaintPool(
         typefaceCacheMisses++
         typefaceCreationCount++
 
-        // italic 은 Typeface 에 미반영 — Paint.textSkewX 로 처리 (D5)
+        // italic 은 Typeface 에 미반영 — Paint.textSkewX 로 처리
         val typeface = fontResolver.resolve(fontFamily, isBold)
 
         // 캐시에 저장

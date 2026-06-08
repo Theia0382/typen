@@ -13,9 +13,8 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
-// : legacy class 가 `ImageRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
-//   동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
-//   Kotlin convention 안 `Interface + InterfaceImpl` 패턴 정합 (TextRendererImpl / BackgroundRendererImpl).
+// 동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
+//   `Interface + InterfaceImpl` 패턴 (TextRendererImpl / BackgroundRendererImpl) 을 따른다.
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 
 /**
@@ -88,7 +87,7 @@ class ImageRendererImpl(
         element: ImageElement,
         mediaContext: RenderMediaContext
     ) {
-        // 기존 legacy 알고리즘 (Bitmap 디코딩 + Transform + placeholder) 위임 — 알고리즘 동등.
+        // Bitmap 디코딩 + Transform + placeholder 알고리즘에 위임한다.
         renderImageElement(canvas, element)
     }
 

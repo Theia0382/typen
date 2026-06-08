@@ -25,7 +25,7 @@ import java.util.zip.ZipInputStream
  *
  * # 위치
  *
- * - 인덱스 파일: `context.filesDir/library/library_index.json`
+ * - 인덱스 파일: `context.filesDir/library/library_index.json` (HLD §4.2)
  * - 라이브러리 .dnote: 외부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
  *
  * # Atomic Write

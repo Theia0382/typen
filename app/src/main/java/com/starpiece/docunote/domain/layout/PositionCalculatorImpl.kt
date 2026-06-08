@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  *
  * 1. **좌표 변환**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
  *    DPI / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
- *    이 영역은 legacy entity 의존이 0 입니다.
+ *    이 영역은 entity 의존이 0 입니다.
  *
  * 2. **Hit Test 위임**: [hitTest] 의 본문은 [LayoutEngine.hitTestText] 에 위임하고,
  *    결과를 화면 좌표 / [HitTestResult] 로 변환만 수행합니다.

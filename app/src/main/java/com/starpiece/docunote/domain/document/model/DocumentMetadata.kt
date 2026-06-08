@@ -17,7 +17,7 @@ import java.time.format.DateTimeParseException
  * 시그니처 (3 필드, 모두 nullable) 만 정의하며, 작성자 / 태그 등 향후 확장 여지는 자식
  * 이슈 영역으로 미룹니다.
  *
- * # 결정 매트릭스 반영
+ * # 설계
  *
  * - DocumentMetadata 는 invariant 가 약한 value 로
  *   `data class` 정의 — 자동 `equals` / `hashCode` / `copy` 의 가치가 큼 (메타데이터

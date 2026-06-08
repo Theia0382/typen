@@ -94,17 +94,15 @@ import java.util.zip.ZipOutputStream
  * manifest.json 에 "회의록" 으로 영속화
  * ```
  *
- * # 변경 요약 (정합)
+ * # 직렬화 구조
  *
- * | 영역 | legacy | |
- * |------|----|----|
- * | Document 자식 컬렉션 | `_sections: MutableList<Section>` | `pages: List<Page>` (sealed PermanentPage / EphemeralPage) |
- * | 텍스트 흐름 owner | Section (각자 paragraphs 직접 보유) | PermanentPage 가 자기 `TextFlow` owner, EphemeralPage 가 viewport |
- * | overlay element | `ParagraphElement` (Run / DrawingElement / ShapeElement / ImageElement 다형) | `PageElement` (StrokeElement / ShapeElement / ImageElement 3 종 sealed) |
- * | 양방향 부모 참조 | `@Transient parentSection / parentParagraph` 등 | **폐기** (단방향 트리, reflection 기반 부모 참조 복원기 자체 폐기) |
- * | 이미지 바이너리 | `ImageElement.imageData: String` (Base64 inline) | `ImageElement.referenceKey: String` (`media/...`), 바이너리는 별도 |
- * | id 타입 | `String` | typed `value class` (5 종 — DocumentId / PageId / ElementId / ParagraphId / RunId) |
- * | manifest.displayName | 외부 인자 (`serialize(doc, out, displayName)`) | **Document.metadata.displayName SSoT** |
+ * - Document 자식 컬렉션: `pages: List<Page>` (sealed PermanentPage / EphemeralPage).
+ * - 텍스트 흐름 owner: PermanentPage 가 자기 `TextFlow` owner, EphemeralPage 가 viewport.
+ * - overlay element: `PageElement` (StrokeElement / ShapeElement / ImageElement 3 종 sealed).
+ * - 부모 참조: 단방향 트리 (reflection 기반 부모 참조 복원기 없음).
+ * - 이미지 바이너리: `ImageElement.referenceKey: String` (`media/...`), 바이너리는 별도 ZIP entry.
+ * - id 타입: typed `value class` (5 종 — DocumentId / PageId / ElementId / ParagraphId / RunId).
+ * - manifest.displayName: Document.metadata.displayName SSoT.
  *
  * @see DocumentSerializer
  * @see DnoteFormat
@@ -116,7 +114,7 @@ import java.util.zip.ZipOutputStream
 class DnoteDocumentSerializer(
  private val json: Json = createDefaultJson(),
  /**
- * Image byte 조회기 — .
+ * Image byte 조회기.
  *
  * `serialize` 시점에 [com.starpiece.docunote.domain.document.model.ImageElement] 의
  * `referenceKey` 를 본 resolver 로 lookup 하여 raw byte 를 ZIP `media/` entry 로 영속화한다.
@@ -131,7 +129,7 @@ class DnoteDocumentSerializer(
  */
  private val imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY,
  /**
- * Image byte 등록기 — .
+ * Image byte 등록기.
  *
  * `deserialize` 시점에 ZIP `media/` entry 의 byte 를 본 sink 에 등록하여 후속 렌더링
  * 흐름이 [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache] 의 `byteSource`
@@ -143,8 +141,7 @@ class DnoteDocumentSerializer(
  // 기본 생성자 (외부 호출자용) — primary constructor 의 `json: Json = createDefaultJson()`,
  // `imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY`,
  // `imageByteSink: ImageByteSink = ImageByteSink.NOOP` default 가 자동 적용됩니다 (Java/Kotlin
- // 모두 호환). legacy reflection 기반 부모 참조 복원기 의존이 폐기되어 본 클래스는 [Json]
- // + Image byte resolver / sink 만 주입받습니다 (R4 회복 + — ).
+ // 모두 호환). 본 클래스는 [Json] + Image byte resolver / sink 만 주입받습니다.
 
  /**
  * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
@@ -163,8 +160,8 @@ class DnoteDocumentSerializer(
  * - `document.metadata.displayName == null` → manifest.displayName = `""` (동일)
  * - `document.metadata.displayName == "회의록"` → manifest.displayName = `"회의록"`
  *
- * 2-arg `serialize(doc, output, displayName: String)` 오버로드는 에서
- * 폐기되었습니다 — displayName 을 외부 인자로 전달하는 패턴은 SSoT 정책에 위배됩니다.
+ * displayName 은 항상 Document.metadata.displayName SSoT 에서 읽습니다 — 외부 인자로
+ * 전달하는 패턴은 SSoT 정책에 위배되므로 사용하지 않습니다.
  *
  * # 동작
  *
@@ -191,7 +188,7 @@ class DnoteDocumentSerializer(
  @OptIn(ExperimentalSerializationApi::class)
  override fun serialize(document: Document, output: OutputStream) {
  try {
- // (D7) — displayName SSoT 동기화: Document.metadata.displayName 추출.
+ // displayName SSoT 동기화: Document.metadata.displayName 추출.
  // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (외부 인자 폐기).
  val displayName = document.metadata?.displayName ?: ""
 
@@ -211,7 +208,7 @@ class DnoteDocumentSerializer(
  try {
  val parts = mutableListOf<DnotePartEntry>()
 
- // mimetype entry (STORED, 첫 entry, 자체 체크섬 없음) — legacy 공통
+ // mimetype entry (STORED, 첫 entry, 자체 체크섬 없음)
  writeMimetypeEntry(zip)
 
  // media/* entries (STORED, SHA-256 누적) — () 에서 byte 주입
@@ -227,7 +224,7 @@ class DnoteDocumentSerializer(
  format = DnoteFormat.FORMAT_IDENTIFIER,
  formatVersion = DnoteFormat.CURRENT_FORMAT_VERSION,
  appVersion = BuildConfig.VERSION_NAME,
- // (D7) — displayName SSoT: Document.metadata.displayName 의 직렬화 사본.
+ // displayName SSoT: Document.metadata.displayName 의 직렬화 사본.
  displayName = displayName,
  createdAt = now,
  modifiedAt = now,
@@ -267,7 +264,7 @@ class DnoteDocumentSerializer(
  *
  * # schemaVersion loose 검증 + DocumentValidator 자동 호출
  *
- * **schemaVersion / formatVersion loose 검증 (D10):** 본 메서드의 step 3
+ * **schemaVersion / formatVersion loose 검증:** 본 메서드의 step 3
  * ([verifyVersion]) 은 [DnoteFormatVersion.isCompatibleWith] 의 *Major 일치* 정책
  * 만으로 호환성을 판정합니다 (Loose). 즉:
  *
@@ -351,7 +348,7 @@ class DnoteDocumentSerializer(
  // (— DIP 정합).
  restoreImages(document, entries)
 
- // 7. — Domain 관계 invariant 검증 (DocumentValidator 자동 호출, Q3 / R-NEW1).
+ // 7. Domain 관계 invariant 검증 (DocumentValidator 자동 호출).
  // 위반 시 DomainInvariantViolation 이 그대로 호출자에게 전파됨 (wrap 하지 않음 —
  // DocumentValidator 동작 그대로). 본 호출은 deserialize 내부 *단일 지점* 이며,
  // parseDocument / restoreImages 에서 추가 호출하지 않음.
@@ -746,8 +743,7 @@ class DnoteDocumentSerializer(
  * kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의 `@SerialName`
  * 으로 자동 처리됩니다 (검증).
  *
- * 양방향 부모 참조 (parent reference) 가 현재 폐기되었으므로 reflection 기반
- * 부모 참조 복원기 후처리 단계가 더 이상 존재하지 않습니다 (R4 회복).
+ * 단방향 트리 구조이므로 reflection 기반 부모 참조 복원기 후처리 단계가 존재하지 않습니다.
  *
  * @throws DeserializationException 도메인 모델 역직렬화 실패 (알 수 없는 type 등)
  */
@@ -892,9 +888,9 @@ class DnoteDocumentSerializer(
  /**
  * 모든 의존성을 주입하는 internal 팩토리 (테스트 전용).
  *
- * 현재는 reflection 기반 부모 참조 복원기 의존이 폐기되어 [Json] 만 주입합니다.
+ * [Json] 만 주입합니다 (reflection 기반 부모 참조 복원기 의존 없음).
  *
- * # ()
+ * # Image byte default
  *
  * Image byte 영역 (resolver / sink) 도 default ([ImageByteSourceResolver.EMPTY] /
  * [ImageByteSink.NOOP]) 로 위임 — 단위 테스트는 본 default 로 image 가 없는 Document

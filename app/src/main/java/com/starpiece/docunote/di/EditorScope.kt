@@ -25,7 +25,7 @@ import org.koin.core.qualifier.named
  *
  * # Context7 검증
  *
- * Koin 3.5.6 scope/scoped 패턴 (Investigation §3.4 참조).
+ * Koin 3.5.6 scope/scoped 패턴.
  * `getOrCreateScope(scopeId, qualifier)`는 close된 scope를 자동으로 재생성한다.
  *
  * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
