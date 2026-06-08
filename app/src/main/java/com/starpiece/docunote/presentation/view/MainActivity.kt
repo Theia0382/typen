@@ -4,7 +4,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
-import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -22,7 +21,6 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
-import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -36,7 +34,6 @@ import kotlinx.coroutines.flow.asStateFlow
  * - NavHost 호스팅 (AppNavHost 호출)
  * - Activity-level 시스템 통합:
  *   - ClipboardManager 통합 (Cut/Copy/Paste/Delete helper 4종)
- *   - KeyboardShortcutManager 초기화
  *   - System UI (statusBar/navigationBar) 색상 설정
  *   - ACTION_VIEW intent 캡처 → AppNavHost 로 hoist
  * - EditorScreenHost가 활성화되어 있는 동안에 한해 ViewModel 인스턴스를 임시 보관
@@ -86,9 +83,6 @@ class MainActivity : ComponentActivity() {
 
     private var editorScope: EditorScope? = null
 
-    /** 키보드 단축키 관리 */
-    private lateinit var keyboardShortcutManager: KeyboardShortcutManager
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -125,7 +119,6 @@ class MainActivity : ComponentActivity() {
         }
 
         // Activity-level 초기화
-        setupKeyboardShortcuts()
         setupBackPressHandler()
 
         if (savedInstanceState != null) {
@@ -275,28 +268,6 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "System UI configuration complete")
         }
-    }
-
-    /**
-     * 키보드 단축키 설정.
-     */
-    internal fun setupKeyboardShortcuts() {
-        keyboardShortcutManager = KeyboardShortcutManager(this)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "KeyboardShortcutManager initialized")
-        }
-    }
-
-    /**
-     * 키 이벤트 인터셉트 (하드웨어 키보드 단축키).
-     */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (::keyboardShortcutManager.isInitialized) {
-            if (keyboardShortcutManager.handleKeyEvent(event)) {
-                return true
-            }
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     /**
