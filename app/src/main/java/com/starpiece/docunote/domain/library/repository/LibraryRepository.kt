@@ -23,8 +23,6 @@ import java.io.OutputStream
  * Data Layer 어댑터 ([com.starpiece.docunote.data.file.SafFileBridge]) 또는 호출 사이트
  * (LibraryScreen / AppNavHost) 에만 한정된다.
  *
- * 본 이슈는 5개 메서드만 도입한다.
- *
  * # Threading
  *
  * 모든 변경 메서드는 `suspend`로 정의되며, 구현체는 [kotlinx.coroutines.sync.Mutex]로 직렬화한다.
@@ -32,7 +30,7 @@ import java.io.OutputStream
  *
  * # 라이프사이클
  *
- * - 본 이슈: 인메모리 [kotlinx.coroutines.flow.MutableStateFlow] 기반 (앱 재시작 시 손실)
+ * - 인메모리 [kotlinx.coroutines.flow.MutableStateFlow] 기반 (앱 재시작 시 손실)
  *
  * @see LibraryItem
  * @see com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -44,7 +42,7 @@ interface LibraryRepository {
      *
      * Compose의 `collectAsState()`로 자연스럽게 구독 가능하다.
      *
-     * - 본 이슈: 인메모리 `MutableStateFlow` 기반
+     * - 인메모리 `MutableStateFlow` 기반
      *
      * @return 항목 목록을 emit하는 hot flow (구독 즉시 현재 값 emit)
      */
@@ -63,7 +61,7 @@ interface LibraryRepository {
     /**
      * 새 문서를 생성한다.
      *
-     * 빈 `.dnote` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다 (P5).
+     * 빈 `.dnote` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다.
      * 호출 측은 반환된 `item.id`로 즉시 `editor/{itemId}`에 navigate할 수 있다.
      *
      * @param displayName 사용자 표시 이름. `null`이면 파일명에서 파생 (예: `docunote_20260428_115602`).
@@ -75,7 +73,7 @@ interface LibraryRepository {
     /**
      * 항목을 삭제한다.
      *
-     * - 본 이슈: `.dnote` 파일 + 인덱스 항목만 제거 (P6)
+     * - `.dnote` 파일 + 인덱스 항목만 제거
      *
      * 멱등성: 파일이 이미 디스크에서 사라진 경우에도 인덱스만 정리하고 `true`를 반환한다.
      * 인덱스에서도 항목을 찾지 못한 경우에만 `false`를 반환한다.
@@ -104,7 +102,7 @@ interface LibraryRepository {
      * 본 메서드는 즉시 반환하며, 실제 썸네일 생성은 구현체의 `applicationScope`에서 비동기로 수행된다.
      * 생성 성공 시 [LibraryItem.thumbnailUri] (상대 경로) 가 갱신되고 `library_index.json` 도 영속화된다.
      *
-     * # 실패 처리 (Planning P4, P7)
+     * # 실패 처리
      *
      * 생성 실패 시 로그만 남기고 [LibraryItem.thumbnailUri] 는 `null` 유지 (lazy fallback).
      * Library UI 는 placeholder 표시 후 사용자 액션에 따라 재시도.
@@ -117,17 +115,15 @@ interface LibraryRepository {
      * # 호출자
      *
      * - [createDocument] 내부 자체 호출 (신규 항목 첫 카드 인상)
-         *
+     *
      * @param itemId 썸네일을 생성할 항목 ID (인덱스에 존재해야 함)
-     * @param document 썸네일 소스가 될 [Document] 인스턴스 (첫 페이지만 렌더링됨, P9)
+     * @param document 썸네일 소스가 될 [Document] 인스턴스 (첫 페이지만 렌더링됨)
      */
     suspend fun notifyDocumentSaved(itemId: String, document: Document)
 
     /**
-     * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다
-    
+     * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.
      *
-         *
      * 본 메서드는 [java.io.InputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openInputStream] 변환은 호출자 (Presentation Layer
      * SAF launcher) 의 책임입니다. `displayName` 도 호출자가 SAF 메타데이터
@@ -137,7 +133,7 @@ interface LibraryRepository {
      *
      * 1. [input] 을 cacheDir 의 tmp 파일로 byte stream 복사
      * 2. tmp 의 .dnote 무결성 검증 (manifest 부분 파싱)
-     * 3. 새 UUID 발급 (D3 - 항상 새 ID, 기존 manifest id 무시)
+     * 3. 새 UUID 발급 (항상 새 ID, 기존 manifest id 무시)
      * 4. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
      * 5. fileSize 측정 + 인덱스 추가
      * 6. 백그라운드 썸네일 생성 트리거
@@ -170,10 +166,8 @@ interface LibraryRepository {
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 
     /**
-     * 라이브러리 항목을 외부 [OutputStream] 으로 Export 합니다
-    
+     * 라이브러리 항목을 외부 [OutputStream] 으로 Export 합니다.
      *
-         *
      * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
      * SAF launcher) 의 책임입니다.
@@ -181,7 +175,7 @@ interface LibraryRepository {
      * # 동작
      *
      * 내부 .dnote 파일을 [output] 으로 byte stream 복사합니다 (이미 ZIP 이므로 추가 인코딩 불필요).
-     * 원본 [LibraryItem] 은 변경되지 않으며, sourceUri 는 항상 내부 baseDir 을 유지합니다 (D4 정책 준수).
+     * 원본 [LibraryItem] 은 변경되지 않으며, sourceUri 는 항상 내부 baseDir 을 유지합니다.
      *
      * # 자원 관리
      *
@@ -205,10 +199,8 @@ interface LibraryRepository {
     suspend fun exportToStream(itemId: String, output: OutputStream): Boolean
 
     /**
-     * 라이브러리 항목을 PDF 로 외부 [OutputStream] 에 Export 합니다
-    
+     * 라이브러리 항목을 PDF 로 외부 [OutputStream] 에 Export 합니다.
      *
-         *
      * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
      * SAF launcher) 의 책임입니다 — PdfExporter 패턴 일관.
@@ -237,7 +229,7 @@ interface LibraryRepository {
      * # 예외 정책
      *
      * 본 메서드는 예외를 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
-     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다 (Planning §3.6.2).
+     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다.
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 PDF 의 [OutputStream] (호출자 close 책임)

@@ -42,25 +42,25 @@ import java.util.UUID
  * # 책임
  *
  * - LibraryItem CRUD (createDocument / delete / rename) + observeAll
- * - `library_index.json` 영속화 ([LibraryIndexStore] 위임, Planning P1 / P7)
- * - 양방향 자가 복구 (missing 제거 + orphan 흡수, Planning P2)
+ * - `library_index.json` 영속화 ([LibraryIndexStore] 위임)
+ * - 양방향 자가 복구 (missing 제거 + orphan 흡수)
  * - .dnote manifest 와 인덱스의 displayName 동기화
  *
- * # 라이프사이클 (Planning P3)
+ * # 라이프사이클
  *
  * 생성자 init 블록에서 [applicationScope] 로 비동기 로드를 시작합니다.
  * 이후 모든 mutation 메서드는 [ensureLoaded] 로 init 완료를 보장한 뒤 진행합니다 — race 방지.
  *
  * StateFlow 자연 emit 으로 첫 [observeAll] 호출은 빈 리스트로 시작했다가 로드 완료 시 자동 갱신됩니다.
  *
- * # 동시성 (Planning §2.8)
+ * # 동시성
  *
  * 모든 mutation 은 [Mutex.withLock] 으로 직렬화합니다. 인덱스 SSoT 와 디스크 I/O 의 일관성을
  * 단일 사용자 가정 하에 보장합니다 (Library Module HLD §10.2).
  *
- * # 자가 복구 알고리즘 (Planning §2.8)
+ * # 자가 복구 알고리즘
  *
- * 1. `indexStore.load()` → null 시 `indexStore.rebuildFromScan()` (P5 자가 복구)
+ * 1. `indexStore.load()` → null 시 `indexStore.rebuildFromScan()` (자가 복구)
  * 2. [reconcileWithFileSystem] :
  * - **Missing**: 인덱스에는 있으나 디스크 파일 부재 → 인덱스에서 제거 (로그)
  * - **Orphan**: 디스크에는 있으나 인덱스에 없는 .dnote → manifest 부분 파싱으로 흡수
@@ -73,8 +73,7 @@ import java.util.UUID
  *
  * # displayName SSoT 흐름
  *
- * 가 `DnoteDocumentSerializer.serialize` 의 2-arg overload (`displayName: String`)
- * 를 폐기하면서, displayName SSoT 가 `Document.metadata.displayName` 으로 봉인되었습니다.
+ * displayName SSoT 는 `Document.metadata.displayName` 으로 봉인되어 있습니다.
  * 본 Repository 의 [createDocument] / [rename] 은 다음 1-arg 흐름을 따릅니다:
  *
  * 1. `Document.metadata` 를 `DocumentMetadata(displayName = name, modifiedAt = Instant.now())` 로 사전 갱신
@@ -91,7 +90,7 @@ import java.util.UUID
  * # notifyDocumentSaved 명시 호출
  *
  * 자동 감지 (Repository 가 save 후 자체적으로 LibraryIndex 갱신) 패턴이 아닌, 호출자가
- * 명시적으로 [notifyDocumentSaved] 를 호출하는 패턴을 채택합니다 (D8 옵션 B). 본
+ * 명시적으로 [notifyDocumentSaved] 를 호출하는 패턴을 채택합니다. 본
  * Repository 의 호출 위치 매트릭스:
  *
  * | 호출 위치 | 트리거 | 갱신 항목 |
@@ -100,8 +99,8 @@ import java.util.UUID
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
  * | Editor 흐름 (`AutoSaveEffect` / `DocumentManager.saveToLibrary` 의 onSaved 콜백) | 자동/수동 저장 | 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
  *
- * 이 매트릭스는 R3 (LibraryIndex 동기화 누락 → Library 그리드 stale 표시) 위험을 회복합니다 —
- * Library 영역의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
+ * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
+ * Library 의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
  *
  * # 썸네일 통합
  *
@@ -109,32 +108,30 @@ import java.util.UUID
  * - `createDocument`: 빈 문서 저장 직후 자체적으로 [notifyDocumentSaved] 호출 (첫 카드 인상 보장)
  * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 정리
  * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
- * (cacheDir 시스템 정리 대비, Planning §2.2)
+ * (cacheDir 시스템 정리 대비)
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
- * @property dnoteSerializer .dnote ZIP 직렬화기
- * 후 본 Repository 의 createDocument / rename 은 [documentRepository] 에 위임하여
- * 직접 호출하지 않습니다 — 본 의존성은 향후 직접 직렬화 흐름 (자식 이슈 영역, 예: bulk import
- * 등) 을 위해 유지되며 현 시점 직접 호출 site 0 건 (테스트 / DI 구성 영향 회피로 ctor 보존).
+ * @property dnoteSerializer .dnote ZIP 직렬화기.
+ * 본 Repository 의 createDocument / rename 은 [documentRepository] 에 위임하므로
+ * 직접 호출하지 않습니다 — 본 의존성은 향후 직접 직렬화 흐름 (예: bulk import 등) 을 위해
+ * 유지되며 현 시점 직접 호출 site 는 0 건입니다 (테스트 / DI 구성 영향 회피로 ctor 보존).
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기
  * @property thumbnailCache 썸네일 LRU 메모리 캐시
- * @property cacheDir 앱 캐시 디렉토리 ([android.content.Context.cacheDir] SSoT, D1).
+ * @property cacheDir 앱 캐시 디렉토리 ([android.content.Context.cacheDir] SSoT).
  * 썸네일 디스크 캐시 (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리
  * (`cacheDir/dnote-import/`) 의 루트로 사용됩니다. 시스템 캐시 정리 시 자동 제거 대상이며,
  * 본 Repository 는 [android.content.Context] full reference 가 아닌 [java.io.File] 단일 의존만
  * 보유 (SRP / DIP 강화). DI 등록은 [com.starpiece.docunote.di.DataModule] 의
  * `single<File>(named("appCacheDir"))` 위임.
  *
- * **변경**: `safFileBridge: SafFileBridge` ctor 인자가 제거되었습니다.
- * 1차 사이클 (D1) 적용 후 본 Repository 에서 [com.starpiece.docunote.data.file.SafFileBridge]
- * 직접 호출이 0건의 데드 의존이었으며, 본 Stage 에서 정리되었습니다 — atomic 정책 SSoT 봉인은
- * `SafFileBridge` 클래스 자체로 보존되며, ContentResolver 책임은 호출자 (Presentation Layer
- * SAF launcher) 로 이관 완료 (1차 D1 결과).
- * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스
- * `displayName == null` 인 [createDocument] 호출 시 위임. deferred #3 흡수.
+ * 본 Repository 는 [com.starpiece.docunote.data.file.SafFileBridge] 에 의존하지 않습니다 —
+ * atomic 정책 SSoT 봉인은 `SafFileBridge` 클래스 자체로 보존되며, ContentResolver 책임은
+ * 호출자 (Presentation Layer SAF launcher) 가 부담합니다.
+ * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스.
+ * `displayName == null` 인 [createDocument] 호출 시 위임.
  * @property pdfExporter Document → PDF 변환기. [exportToPdfStream] 가 .dnote
  * deserialize 후 본 인스턴스에 위임합니다. Mutex 미진입 (격리된 RenderingPipeline 사용).
  */
@@ -154,13 +151,13 @@ class LocalLibraryRepository(
  companion object {
  private const val TAG = "LocalLibraryRepo"
 
- /** 썸네일 디스크 캐시 루트 (Planning §2.2, P2 cacheDir) — `cacheDir/library/` 하위 */
+ /** 썸네일 디스크 캐시 루트 (cacheDir) — `cacheDir/library/` 하위 */
  private const val THUMBNAIL_CACHE_ROOT: String = "library"
 
  /** 썸네일 상대 경로 prefix (`thumbnails/{id}.webp`) */
  private const val THUMBNAIL_RELATIVE_DIR: String = "thumbnails"
 
- /** 썸네일 파일 확장자 (Planning P3, WEBP_LOSSY) */
+ /** 썸네일 파일 확장자 (WEBP_LOSSY) */
  private const val THUMBNAIL_EXTENSION: String = ".webp"
  }
 
@@ -205,12 +202,11 @@ class LocalLibraryRepository(
  val fileName = fileManager.generateLibraryFileName(id) // "{uuid}.dnote"
  val sourceUri = fileManager.getAbsolutePath(fileName)
  val now = System.currentTimeMillis()
- // D5: deriveDefaultDisplayName private 헬퍼 → DefaultFileNameGenerator 위임
+ // 기본 표시명은 DefaultFileNameGenerator 에 위임
  val name = displayName
  ?: defaultFileNameGenerator.generateDefault(_items.value.map { it.displayName })
 
- //
- // 1-arg API 사용. 외부 인자 displayName 폐기 → metadata 사전 갱신 후
+ // 1-arg API 사용. metadata 사전 갱신 후
  // documentRepository.saveDocument 위임 (DocumentValidator + atomic write 통합).
  // Document 가 class (data class 미사용) 이므로 새 인스턴스 생성 (id / pages 보존).
  val nowInstant = Instant.now()
@@ -227,12 +223,12 @@ class LocalLibraryRepository(
  try {
  documentRepository.saveDocument(documentToSave, sourceUri)
  } catch (e: Exception) {
- // 부분 상태 방지 (T10 호환): 인덱스에 추가하지 않음
+ // 부분 상태 방지: 인덱스에 추가하지 않음
  Log.e(TAG, "Failed to save .dnote at $sourceUri", e)
  throw e
  }
 
- // D9: fileSize 측정 (atomic write 직후 디스크 메타데이터 syscall)
+ // fileSize 측정 (atomic write 직후 디스크 메타데이터 syscall)
  val fileSize = File(sourceUri).safeLength()
 
  val item = LibraryItem(
@@ -271,7 +267,7 @@ class LocalLibraryRepository(
  try {
  documentRepository.deleteDocument(item.sourceUri)
  } catch (e: FileNotFoundException) {
- // 멱등성 (T6): 이미 디스크에서 삭제된 경우에도 인덱스 정리 진행
+ // 멱등성: 이미 디스크에서 삭제된 경우에도 인덱스 정리 진행
  Log.w(TAG, "File already deleted: ${item.sourceUri}")
  }
 
@@ -304,8 +300,7 @@ class LocalLibraryRepository(
  val item = _items.value.firstOrNull { it.id == itemId } ?: return@withLock false
  val now = System.currentTimeMillis()
 
- // 1. .dnote 재직렬화 (manifest.displayName 갱신, )
- //
+ // 1. .dnote 재직렬화 (manifest.displayName 갱신)
  // 1-arg API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
  // DocumentMetadata 는 data class 이므로 copy() 안전, Document 는 class 이므로 신규 인스턴스.
  try {
@@ -351,13 +346,12 @@ class LocalLibraryRepository(
  /**
  * Editor 흐름 (자동 / 수동 저장) 직후 호출되는 명시적 인덱스 갱신 진입점
  *
+ * # 명시 호출 패턴
  *
- * # D8 옵션 B — 명시 호출 패턴
- *
- * D8 결정에 따라 본 메서드는 호출자 (예: `AutoSaveEffect`,
+ * 본 메서드는 호출자 (예: `AutoSaveEffect`,
  * `DocumentManager.saveToLibrary` 의 `onSaved` 콜백) 가 명시적으로 호출하는 패턴을
- * 채택합니다 (자동 감지 패턴 거부). DIP 보존 — `LocalDocumentRepository.saveDocument`
- * 는 `LibraryRepository` 의존을 가지지 않으며, Library 영역 동기화 책임은 호출자
+ * 채택합니다 (자동 감지 패턴 미사용). DIP 보존 — `LocalDocumentRepository.saveDocument`
+ * 는 `LibraryRepository` 의존을 가지지 않으며, Library 동기화 책임은 호출자
  * (Application Layer) 에 위치합니다.
  *
  * # 동작
@@ -374,10 +368,10 @@ class LocalLibraryRepository(
  * 호출할 필요가 없도록 함. 따라서 본 메서드는 Editor 흐름 (이미 존재하는 항목의 갱신)
  * 전용 진입점입니다.
  *
- * # R3 (Medium) 회복
+ * # 동기화 보장
  *
- * 본 메서드의 명시 호출 흐름이 R3 (LibraryIndex 동기화 누락 → Library 그리드 stale
- * 표시) 위험을 회복합니다. Editor 가 .dnote 를 갱신한 직후 호출하면 LibraryIndex 가
+ * 본 메서드의 명시 호출 흐름으로 LibraryIndex 동기화 누락 (Library 그리드 stale
+ * 표시) 을 방지합니다. Editor 가 .dnote 를 갱신한 직후 호출하면 LibraryIndex 가
  * 다음 [observeAll] emit 에 자연 반영됩니다.
  */
  override suspend fun notifyDocumentSaved(itemId: String, document: Document) {
@@ -401,7 +395,7 @@ class LocalLibraryRepository(
  *
  * 즉시 반환 — 실제 생성 + 인덱스 갱신은 [Dispatchers.Default] 에서 비동기 수행.
  *
- * # Race 처리 (Planning §2.6 R5)
+ * # Race 처리
  *
  * 생성 도중 항목이 [delete] 된 경우:
  * - mutex.withLock 진입 후 항목 부재 확인 → 생성된 썸네일 파일 즉시 정리 (orphan 방지)
@@ -421,7 +415,7 @@ class LocalLibraryRepository(
 
  val ok = thumbnailGenerator.generate(document, absoluteFile)
  if (!ok) {
- // P4: 실패 시 thumbnailUri null 유지 (lazy fallback, P7 — )
+ // 실패 시 thumbnailUri null 유지 (lazy fallback)
  Log.w(TAG, "Thumbnail generation returned false for itemId=$itemId")
  return@launch
  }
@@ -430,14 +424,14 @@ class LocalLibraryRepository(
  mutex.withLock {
  val current = _items.value.firstOrNull { it.id == itemId }
  if (current == null) {
- // R5: 생성 도중 delete 됨 → orphan 파일 정리
+ // 생성 도중 delete 됨 → orphan 파일 정리
  Log.i(TAG, "Item $itemId removed during thumbnail generation; cleaning up orphan file")
  if (absoluteFile.exists() && !absoluteFile.delete()) {
  Log.w(TAG, "Failed to delete orphan thumbnail file: ${absoluteFile.absolutePath}")
  }
  return@withLock
  }
- // D9: 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
+ // 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
  // 수정된 경우 — 예: DocumentManager.save() 후 notifyDocumentSaved 경로 — 동기화).
  val updated = current.copy(
  thumbnailUri = relativePath,
@@ -458,7 +452,7 @@ class LocalLibraryRepository(
  /**
  * 주어진 [itemId] 에 해당하는 디스크 썸네일 파일 ([File]) 을 반환한다
  *
- * 경로: `cacheDir/library/thumbnails/{itemId}.webp` (Planning §2.2)
+ * 경로: `cacheDir/library/thumbnails/{itemId}.webp`
  */
  private fun thumbnailFileFor(itemId: String): File =
  File(cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION")
@@ -515,7 +509,7 @@ class LocalLibraryRepository(
  }
 
  /**
- * 양방향 자가 복구 (Planning P2).
+ * 양방향 자가 복구.
  *
  * - **Missing**: 인덱스 항목의 sourceUri 파일이 디스크에 없으면 제거
  * - **Orphan**: 디스크에 .dnote 가 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
@@ -592,26 +586,24 @@ class LocalLibraryRepository(
  DateTimeFormatter.ISO_INSTANT.format(Instant.now())
 
  // ============================================================
- // Import / Export (D3, D4, D6, D9)
- // → : InputStream / OutputStream 추상화
+ // Import / Export — InputStream / OutputStream 추상화
  // ContentResolver 책임은 호출자 (Presentation Layer SAF launcher) 로 이관
  // ============================================================
 
  /**
- * 외부 [InputStream] 의 .dnote 데이터를 라이브러리에 Import 합니다
- *
+ * 외부 [InputStream] 의 .dnote 데이터를 라이브러리에 Import 합니다.
  *
  * # 단계
  *
  * 1. [input] → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
  * 2. `indexStore.parseManifestFromDnote(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
- * 3. 새 UUID 발급 (D3 — 기존 manifest id 무시)
+ * 3. 새 UUID 발급 (기존 manifest id 무시)
  * 4. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
  * 5. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
  * 6. 백그라운드 썸네일 생성 트리거 (실패는 import 성공에 영향 없음)
  * 7. tmp 파일 삭제 (finally)
  *
- * # displayName 우선순위 (D1)
+ * # displayName 우선순위
  *
  * - [displayName] non-null → 그 값 사용 (호출자가 SAF 메타데이터에서 추출)
  * - null → manifest.displayName 폴백 (.dnote 자체 메타데이터)
@@ -638,7 +630,7 @@ class LocalLibraryRepository(
 
  try {
  // 1. InputStream → tmp 파일 byte stream 복사
- // D1: 호출자가 InputStream 직접 보유 → ContentResolver 의존 제거
+ // 호출자가 InputStream 직접 보유 → ContentResolver 의존 제거
  withContext(Dispatchers.IO) {
  FileOutputStream(tmpFile).use { dst ->
  input.copyTo(dst)
@@ -652,7 +644,7 @@ class LocalLibraryRepository(
  "Invalid .dnote: manifest parse failed (manifest.json missing or corrupted)"
  )
 
- // 3. 새 UUID 발급 (D3) + 내부 baseDir 경로 결정 (D4)
+ // 3. 새 UUID 발급 + 내부 baseDir 경로 결정
  val newId = UUID.randomUUID().toString()
  val fileName = fileManager.generateLibraryFileName(newId)
  val sourceUri = fileManager.getAbsolutePath(fileName)
@@ -663,8 +655,8 @@ class LocalLibraryRepository(
  FileInputStream(tmpFile).use { tmpIn -> tmpIn.copyTo(os) }
  }
 
- // 5. fileSize 측정 + LibraryItem 발급 (D9)
- // displayName 우선순위 (D1): 호출자가 전달한 값 > manifest.displayName 폴백
+ // 5. fileSize 측정 + LibraryItem 발급
+ // displayName 우선순위: 호출자가 전달한 값 > manifest.displayName 폴백
  val effectiveDisplayName = displayName ?: parsedItem.displayName
  val fileSize = File(sourceUri).safeLength()
  val item = LibraryItem(
@@ -707,8 +699,7 @@ class LocalLibraryRepository(
  }
 
  /**
- * 라이브러리 항목을 외부 [OutputStream] 으로 Export 합니다
- *
+ * 라이브러리 항목을 외부 [OutputStream] 으로 Export 합니다.
  *
  * # 단계
  *
@@ -716,7 +707,7 @@ class LocalLibraryRepository(
  * 2. 내부 .dnote → [output] 으로 byte stream 복사 (zero-cost)
  * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파, Logcat 으로 디버깅)
  *
- * # Atomic Write (D1 — D7 패턴 일관)
+ * # Atomic Write
  *
  * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri 가
  * commit 시점에 처리) 가 보장하므로 본 메서드는 단순 byte copy 로 충분합니다.
@@ -745,7 +736,7 @@ class LocalLibraryRepository(
  }
 
  // 2. 내부 .dnote → 외부 OutputStream 으로 byte stream 복사
- // D1: 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거.
+ // 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거.
  // SAF atomic 의미는 호출자의 ContentResolver use 블록 close 시점에 보장됨.
  return try {
  withContext(Dispatchers.IO) {
@@ -774,13 +765,11 @@ class LocalLibraryRepository(
  }
 
  // ============================================================
- // PDF Export
- // → : OutputStream 추상화
+ // PDF Export — OutputStream 추상화
  // ============================================================
 
  /**
- * 라이브러리 항목을 PDF 로 외부 [OutputStream] 에 Export 합니다
- *
+ * 라이브러리 항목을 PDF 로 외부 [OutputStream] 에 Export 합니다.
  *
  * # 단계
  *
@@ -793,13 +782,13 @@ class LocalLibraryRepository(
  *
  * 본 메서드는 호출자가 이미 ContentResolver.openOutputStream 으로 획득한 [output] 을
  * 직접 수신합니다. SAF Uri ↔ OutputStream 변환 책임은 호출자 (Presentation Layer
- * SAF launcher) 에 있습니다 — D7 PdfExporter 패턴 일관.
+ * SAF launcher) 에 있습니다 — PdfExporter 패턴 일관.
  *
  * # exportToStream 와의 차이
  *
  * - [exportToStream]: .dnote 바이트 스트림 복사 (zero-cost)
  * - 본 메서드: .dnote → Document → PDF 변환 (PdfExporter 가 격리된
- * `PdfRenderingStack` 으로 화면과 동등한 벡터 PDF 생성, D4)
+ * `PdfRenderingStack` 으로 화면과 동등한 벡터 PDF 생성)
  *
  * # Mutex 미진입 근거
  *
@@ -824,7 +813,7 @@ class LocalLibraryRepository(
  }
 
  // 2~3. .dnote → Document → PDF (예외 미전파)
- // D1: 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거
+ // 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거
  return try {
  val document = documentRepository.loadDocument(item.sourceUri)
  val result = pdfExporter.export(document, output)

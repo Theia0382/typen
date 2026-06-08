@@ -22,9 +22,9 @@ import androidx.compose.ui.Modifier
  * - 확인 시 trim 된 새 이름을 [onConfirm] 으로 전달
  * - 취소 / 외부 클릭 시 [onDismiss] 호출
  *
- * # 유효성 정책 (Planning §3.4.4)
+ * # 유효성 정책
  *
- * - blank → "확인" 비활성 + supportingText `"이름을 입력해 주세요"` (사용자 결정 A2)
+ * - blank → "확인" 비활성 + supportingText `"이름을 입력해 주세요"`
  * - `initialName` 과 동일 → "확인" 비활성 (변경 사항 없음 UX 회피)
  * - 그 외 → "확인" 활성
  *

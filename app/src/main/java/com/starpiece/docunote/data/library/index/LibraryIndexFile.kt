@@ -29,9 +29,9 @@ import kotlinx.serialization.Serializable
  * }
  * ```
  *
- * # 필드 결정 (Planning §2.5)
+ * # 필드 결정
  *
- * - **schemaVersion**: 향후 마이그레이션 시그널. mismatch 시 손상 처리와 동일 정책 (P4).
+ * - **schemaVersion**: 향후 마이그레이션 시그널. mismatch 시 손상 처리와 동일 정책.
  * - **items**: [LibraryItem] 도메인 모델 직접 재사용 (DRY).
  * - **modifiedAt**: 인덱스 자체의 마지막 갱신 시각 (top-level, 디버깅 용 ISO-8601 UTC String).
  * 항목별 modifiedAt 과 별개.
@@ -41,7 +41,7 @@ import kotlinx.serialization.Serializable
  * - `ignoreUnknownKeys = true` (Json 설정) → 향후 필드 추가 시 forward compat
  * - `encodeDefaults = true` (Json 설정) → default 명시적 인코딩으로 wire format 안정성
  *
- * @property schemaVersion 인덱스 스키마 버전 (legacy 기준 = [CURRENT_SCHEMA_VERSION])
+ * @property schemaVersion 인덱스 스키마 버전 (현재 = [CURRENT_SCHEMA_VERSION])
  * @property items 라이브러리 항목 목록
  * @property modifiedAt 인덱스 자체의 마지막 갱신 시각 (ISO-8601 UTC, 디버깅 용)
  *
