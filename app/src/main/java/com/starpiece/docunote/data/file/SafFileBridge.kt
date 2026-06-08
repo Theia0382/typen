@@ -34,7 +34,7 @@ import java.io.OutputStream
  * - **본 클래스 보존 사유**: 단위 테스트 (`SafFileBridgeTest`) 가 atomic 정책 봉인 보존
  *   계약을 검증 중 + 향후 SAF Export / Import 메뉴 재도입 시 재활용 가능.
  *
- * # Atomic Write 정책 (FileManager 와 동일, UDQ-2 = A)
+ * # Atomic Write 정책 (FileManager 와 동일)
  *
  * 1. [LocalFileManager.newTmpFile] 로 tmp 경로 획득 (internal API 위임)
  * 2. tmp 파일에 writer 콜백을 통해 직렬화 결과 작성
@@ -104,7 +104,7 @@ class SafFileBridge(
     @Throws(IOException::class)
     suspend fun writeAtomic(uri: Uri, writer: (OutputStream) -> Unit) {
         withContext(Dispatchers.IO) {
-            // 1) tmp 경로 발급 — atomic 정책 SSoT 위임 (UDQ-2 = A)
+            // 1) tmp 경로 발급 — atomic 정책 SSoT 위임
             val tmp = fileManager.newTmpFile()
             var copied = false
             try {

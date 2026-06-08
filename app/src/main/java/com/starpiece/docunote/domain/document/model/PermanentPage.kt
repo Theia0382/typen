@@ -41,7 +41,7 @@ import kotlinx.serialization.Serializable
  *   [DomainInvariantViolation] (`invariantId = "I-P3"`) throw.
  * - **I-PP1** (`flow` 항상 존재): nullable 아닌 [TextFlow] 타입으로 컴파일 시점 보장
  *   (별도 init 검증 0).
- * - **I-P4** (`overlays` bounds 가 페이지 영역과 교차): 본 Stage 에서 *잠정 검증 미적용*
+ * - **I-P4** (`overlays` bounds 가 페이지 영역과 교차): 현재 *교차 검증 미적용*
  *   ([com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임).
  *
  * # Domain Layer 순수성

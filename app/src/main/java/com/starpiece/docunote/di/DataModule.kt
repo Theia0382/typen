@@ -63,18 +63,17 @@ import java.io.File
  * │ └── baseDirProvider: () -> File
  * ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
  * ├── ThumbnailGenerator / ThumbnailCache
- * ├── File (named "appCacheDir", D1 — Context.cacheDir SSoT)
+ * ├── File (named "appCacheDir", Context.cacheDir SSoT)
  * ├── DefaultFileNameGenerator
  * └── PdfExporter (presentationModule 에서 등록)
  * ```
  *
- * # 변경 (D1 + D2)
+ * # 라이브러리 영속화 의존성
  *
- * - **D1**: `LocalLibraryRepository` 의 `context: Context` ctor 인자가 `cacheDir: File` 로 적정화됨.
- * `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 신규 등록.
- * - **D2**: `LocalLibraryRepository` 의 `safFileBridge: SafFileBridge` ctor 인자 제거 (1차
- * D1 후 사용 0건의 데드 의존). `SafFileBridge` 클래스 자체는 [DocumentManager] 등 다른 호출자
- * 가 보존하므로 single 등록 (line 90) 은 유지됨.
+ * - `LocalLibraryRepository` 는 `cacheDir: File` 을 ctor 인자로 받습니다.
+ * `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 로 등록됩니다.
+ * - `SafFileBridge` 클래스는 [DocumentManager] 등 호출자가 보존하므로 single 등록 (line 90) 으로
+ * 유지됩니다.
  */
 val dataModule = module {
 
@@ -84,7 +83,7 @@ val dataModule = module {
  * Android Context 를 사용하여 로컬 파일 시스템에 접근합니다.
  * Application Context 를 주입받아 메모리 누수를 방지합니다.
  *
- * : 구체 타입을 별도 등록하여 [SafFileBridge] 가 internal API
+ * 구체 타입을 별도 등록하여 [SafFileBridge] 가 internal API
  * (newTmpFile / tmpDir) 위임에 활용 + [FileManager] alias 와 동일 인스턴스 공유.
  */
  single<LocalFileManager> { LocalFileManager(androidContext()) }
@@ -97,7 +96,7 @@ val dataModule = module {
  single<FileManager> { get<LocalFileManager>() }
 
  /**
- * SafFileBridge (Singleton, D2 = C Hybrid).
+ * SafFileBridge (Singleton, Hybrid).
  *
  * SAF Uri ↔ atomic 정책 어댑터 — [FileManager] 의 Path-only interface 순수성과
  * atomic write 정책 봉인을 동시에 보존하는 Hybrid 패턴.
@@ -105,9 +104,9 @@ val dataModule = module {
  single<SafFileBridge> { SafFileBridge(androidContext(), get<LocalFileManager>()) }
 
  /**
- * MediaBytesStore Singleton — .
+ * MediaBytesStore Singleton.
  *
- * # 책임 (+ 정합)
+ * # 책임
  *
  * `referenceKey: String` (`.dnote` v2.1 §6.6.4) → raw byte payload (PNG / JPEG / WebP) 의
  * process-level 단일 store.
@@ -153,7 +152,7 @@ val dataModule = module {
  * 구체 타입에 직접 의존합니다. SRP 위반 최소 — LibraryRepository 는 본질적으로
  * .dnote 전용 책임이므로 수용 가능.
  *
- * # ()
+ * # Image byte wiring
  *
  * Image byte 영역 (resolver / sink) 을 [MediaBytesStore] singleton 으로 wire — `.dnote`
  * serialize 시 [ImageByteSourceResolver.resolveBytes] 로 byte lookup, deserialize 시
@@ -239,7 +238,7 @@ val dataModule = module {
  * (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리 (`cacheDir/dnote-import/`)
  * 의 루트로 사용합니다.
  *
- * # 명명 규약 근거 (Planning §3.2.3 UDQ-1)
+ * # 명명 규약 근거
  *
  * `appCacheDir` 접두사는 system 의 `cacheDir` 와 구분하기 위한 의미적 prefix 입니다.
  * 현 단계는 Application Context.cacheDir 동등이지만, 향후 sub-dir 분리 (예: 썸네일 전용
@@ -254,7 +253,7 @@ val dataModule = module {
  single<File>(named("appCacheDir")) { androidContext().cacheDir }
 
  /**
- * LibraryIndexStore (Singleton, ).
+ * LibraryIndexStore (Singleton).
  *
  * `library_index.json` 영속화 + .dnote 스캔 자가 복구 책임.
  * baseDirProvider 는 [LocalFileManager.getDefaultDirectory] 를 lazy 호출 (테스트 주입성).
@@ -270,7 +269,7 @@ val dataModule = module {
  }
 
  /**
- * LibraryRepository (Singleton, → )
+ * LibraryRepository (Singleton)
  *
  * # 영속화
  *
@@ -288,7 +287,7 @@ val dataModule = module {
  // ============================================================
 
  /**
- * ThumbnailCache (Singleton, Step 4 → D3).
+ * ThumbnailCache (Singleton).
  *
  * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목, Planning P5).
  * 디스크 → 메모리 디코딩 자체와 UI 표시는 본 이슈 범위 외
@@ -311,10 +310,10 @@ val dataModule = module {
  // ============================================================
 
  /**
- * DefaultFileNameGenerator (Singleton, ).
+ * DefaultFileNameGenerator (Singleton).
  *
- * deferred #3 흡수 — 도메인 인터페이스이지만 데이터 영속화 흐름의 보조 헬퍼이므로
- * `dataModule` 에 묶어 등록합니다 (A5).
+ * 도메인 인터페이스이지만 데이터 영속화 흐름의 보조 헬퍼이므로
+ * `dataModule` 에 묶어 등록합니다.
  *
  * [LocalLibraryRepository.createDocument] 가 displayName=null 시 본 generator 의
  * `generateDefault(existingNames)` 를 호출하여 사용자 친화적 기본명 ("새 문서", "새 문서 (2)" ...)
@@ -333,7 +332,7 @@ val dataModule = module {
  single<LibraryRepository> {
  LocalLibraryRepository(
  fileManager = get<LocalFileManager>(),
- // safFileBridge 인자 제거 — 1차 (D1) 후 사용 0건
+ // safFileBridge 인자는 받지 않음 (사용 0건)
  documentRepository = get(),
  dnoteSerializer = get(),
  indexStore = get(),

@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.document.model.textLength
 /**
  * Document level 관계 invariant 외부 검증기 — Page-First Domain Model v0.4.
  *
- * Page-First Domain Model v0.4 의 invariant 검증은 두 layer 로 분배됩니다 (D2 결정):
+ * Page-First Domain Model v0.4 의 invariant 검증은 두 layer 로 분배됩니다:
  *
  * 1. **단일 인스턴스 invariant** (12 종): 각 모델 클래스의 `init` 블록에서 검증
  *    (예: I-EP1, I-EP3, I-PE1, I-TF3, I-PA2, I-D5, I-P3, I-P2 등)
@@ -40,8 +40,8 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * 1. I-D2 — `pages.first()` 가 PermanentPage
  * 2. I-D6 — Document 안 PageId / ElementId 유일성
- * 3. I-D7 — Document 안 ParagraphId 유일성 (신규 — v0.4)
- * 4. I-D8 — Document 안 RunId 유일성 (신규 — v0.4)
+ * 3. I-D7 — Document 안 ParagraphId 유일성
+ * 4. I-D8 — Document 안 RunId 유일성
  * 5. I-PP2 — PermanentPage.ephemeralPageIds 의 PageId 가 Document.pages 안 EphemeralPage 인스턴스에 대응
  * 6. I-D5 — PermanentPage.ephemeralPageIds 안 PageId 중복 없음 (init 시점에도 검증되지만 관계 차원 재확인)
  * 7. I-EP2 — EphemeralPage.pageSettings = 부모 PermanentPage.pageSettings (값 동등)
@@ -51,7 +51,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  * 11. I-D3 — 모든 EphemeralPage 가 정확히 1 PermanentPage 의 ephemeralPageIds 에 등록
  * 12. I-D4 — Document.pages 안 EphemeralPage 등장 순서 = 부모 PermanentPage.ephemeralPageIds 순서
  * 13. I-TF1 — 각 TextFlow 인스턴스가 정확히 1 PermanentPage 만 owned (instance identity)
- * 14. I-TF4 — 각 Paragraph 인스턴스가 정확히 1 TextFlow 의 paragraphs 안에만 등장 (객체 동일성, 신규 — v0.4)
+ * 14. I-TF4 — 각 Paragraph 인스턴스가 정확히 1 TextFlow 의 paragraphs 안에만 등장 (객체 동일성)
  *
  * # 순서 정책
  *
@@ -60,7 +60,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * # message 형식
  *
- * `"Invariant ${invariantId} violation: ${context}"` (D3 명명 규약)
+ * `"Invariant ${invariantId} violation: ${context}"`
  *
  * # 본 클래스 영역 외
  *

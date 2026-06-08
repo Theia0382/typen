@@ -75,9 +75,9 @@ fun Document.requirePage(pageId: PageId): Page =
  * - [pageId] 가 Document 안에 없거나 EphemeralPage 가 어떤 PermanentPage 에서도 참조되지 않은
  *   orphan 케이스 → `null` 반환.
  *
- * # spec / Planning 정합
+ * # spec 정합
  *
- * spec v0.3 §7.2 Step 1 (격상 사전 검증) + Planning §3.2.3 — orphan EphemeralPage 식별 시
+ * spec v0.3 §7.2 Step 1 (격상 사전 검증) — orphan EphemeralPage 식별 시
  * 격상 시퀀스가 [com.starpiece.docunote.domain.document.exception.PromotionFailureException]
  * 으로 변환하기 위한 단일 검색 진입점.
  *

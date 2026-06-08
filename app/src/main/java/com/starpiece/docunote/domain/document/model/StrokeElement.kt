@@ -12,9 +12,8 @@ import kotlinx.serialization.Serializable
  *
  * Page-First Domain Model 에서 손글씨 스트로크는 [PageElement] 자식으로 직접 정의됩니다.
  *
- * **D4 결정** (Planning §결정 매트릭스): legacy `Stroke` 클래스 (handwriting/model/Stroke.kt) 는
- * 본 이슈 범위에서 폐기됩니다. 현재는 손글씨 고유 속성 ([penType] / [color] / [baseWidth] /
- * [points]) 을 본 element 의 inline 필드로 직접 보유합니다.
+ * legacy `Stroke` 클래스 (handwriting/model/Stroke.kt) 는 사용하지 않습니다. 손글씨 고유 속성
+ * ([penType] / [color] / [baseWidth] / [points]) 을 본 element 의 inline 필드로 직접 보유합니다.
  *
  * legacy Stroke 클래스를 import 하지 않고, [PenType] / [StrokePoint] 만 재사용합니다.
  *

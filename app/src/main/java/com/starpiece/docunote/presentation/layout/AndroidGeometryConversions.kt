@@ -12,20 +12,18 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * Clean Architecture:
  * - Domain Layer (Rectangle2D, Point2D) 는 Platform-agnostic 순수 data class 로 유지
  * - Android Framework (RectF / Rect / PointF) 변환은 Presentation Layer 책임
- * - 이전에는 `Rectangle2D.toAndroidRectF()` / `Rectangle2D.from(android.graphics.RectF)`
- *   등 변환 메서드가 Domain 클래스 내부에 위치 → Domain 의 Android Framework 의존 발생
- * - 본 Extension Function 으로 변환 책임을 Presentation Layer 로 이관하여 Domain 순수성 회복
+ * - 본 Extension Function 이 변환 책임을 Presentation Layer 에 보유하여 Domain 순수성을 보존합니다
  *
  * 사용 위치:
  * - `presentation/rendering/RenderingPipeline.kt` (line 934, 1088): `viewportManager.getViewport().toRectangle2D()`
  * - `presentation/rendering/ViewportManager.kt` (line 290): `currentViewport.toRectangle2D()`
  * - `domain/editor/SelectionManagerImpl.kt` (line 149, 786): 임시 잔존 — SelectionState Domain 이관 시 자연 해소
  *
- * 호환성:
- * - 기존 `Rectangle2D.from(rectF)` → `rectF.toRectangle2D()`
- * - 기존 `rectangle2D.toAndroidRectF()` → `rectangle2D.toAndroidRectF()` (호출자에서 본 파일 import 추가)
- * - 기존 `Point2D.from(pointF)` → `pointF.toPoint2D()`
- * - 기존 `point2D.toAndroidPointF()` → `point2D.toAndroidPointF()` (호출자에서 본 파일 import 추가)
+ * 변환 API:
+ * - `Rectangle2D.from(rectF)` → `rectF.toRectangle2D()`
+ * - `rectangle2D.toAndroidRectF()`
+ * - `Point2D.from(pointF)` → `pointF.toPoint2D()`
+ * - `point2D.toAndroidPointF()`
  *
  * @see com.starpiece.docunote.domain.layout.model.Rectangle2D
  * @see com.starpiece.docunote.domain.layout.model.Point2D

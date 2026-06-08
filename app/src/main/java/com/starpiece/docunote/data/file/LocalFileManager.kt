@@ -23,12 +23,12 @@ import java.util.UUID
  * Android Storage API를 사용한 로컬 파일 시스템 관리자입니다.
  * Stream 기반 atomic write/read를 제공합니다
  *
- * # Hybrid SafFileBridge (D2 = C)
+ * # Hybrid SafFileBridge
  *
  * Path-only Stream API 만 제공합니다. Uri 처리 책임은 [SafFileBridge] 가 위임받아
  * 처리하며, atomic 정책 봉인은 보존됩니다.
  *
- * Atomic 정책 봉인 메커니즘 (UDQ-2 = A):
+ * Atomic 정책 봉인 메커니즘:
  * - tmp 디렉토리 / 신규 tmp 파일 발급은 [newTmpFile] / [tmpDir] (internal 가시성)
  * - [SafFileBridge] 가 동일 패키지 internal API 를 활용하여 SAF Uri 흐름에서도 동일 atomic
  * 정책을 적용 → SSoT 보존
@@ -221,7 +221,7 @@ class LocalFileManager(
  * Android cache 디렉토리는 시스템이 디스크 부족 시 자동 정리하므로
  * stale 파일에 대한 별도 정리 로직 없이도 안전합니다.
  *
- * # internal 가시성 (UDQ-2 = A)
+ * # internal 가시성
  *
  * [SafFileBridge] 가 동일 패키지 내에서 atomic write 정책을 위임받기 위한 internal API.
  * 외부 모듈에서는 직접 사용 금지 — atomic write 봉인 메커니즘의 일부.
@@ -239,7 +239,7 @@ class LocalFileManager(
  *
  * 동시 저장 시나리오에서 tmp 충돌을 방지합니다.
  *
- * # internal 가시성 (UDQ-2 = A)
+ * # internal 가시성
  *
  * [SafFileBridge] 가 atomic 정책을 위임받기 위한 internal API.
  *
@@ -299,11 +299,11 @@ class LocalFileManager(
  *
  * 형식: `{id}.dnote` (예: `550e8400-e29b-41d4-a716-446655440000.dnote`).
  *
- * # 결정 근거 (Planning §2.4)
+ * # 명명 근거
  *
  * - **인덱스 자가 복구 보장**: `fileName.removeSuffix(".dnote") = id` (UUID).
  * `LibraryIndexStore.parseManifestFromDnote` 가 이 invariant 에 의존.
- * - **deferred 자연 흡수**: 동시 createDocument 시 timestamp 충돌 회피
+ * - **동시 생성 안전**: 동시 createDocument 시 timestamp 충돌 회피
  * (UUID 발급은 시간 분해능과 무관).
  *
  * @param id 라이브러리 항목 ID (UUID 권장, 비공백 문자열)

@@ -83,11 +83,11 @@ interface PositionCalculator {
      * 문서 내 요소의 EMU 좌표를 화면 렌더링을 위한 픽셀 좌표로 변환합니다.
      * 렌더링 시 문서 요소의 화면 위치 계산에 사용됩니다.
      *
-     * **CoordinateValidator 통합 **:
+     * **CoordinateValidator 통합**:
      * - emuX, emuY 검증: 음수 및 범위 초과 거부
      * - 조기 검증으로 Fail-Fast 보장
      *
-     * **   (D3 + D5=A)**: emuX/emuY 인자 Int → Long 격상.
+     * emuX/emuY 인자는 Long 입니다.
      * RectEMU/PointEMU/CoordinateSystem/CoordinateValidator Long 정합 cascade — Domain 좌표 SSoT 단일화.
      *
      * @param emuX 문서 EMU X 좌표 (Long)

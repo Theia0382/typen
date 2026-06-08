@@ -30,25 +30,25 @@ import java.io.OutputStream
  * 권장). 본 인터페이스 구현은 `pdfDocument.writeTo(output)` 만 호출하며 stream 을
  * 직접 close 하지 않습니다 — double-close 위험을 회피합니다.
  *
- * # 시각 동등성 (D4)
+ * # 시각 동등성
  *
  * `RenderingPipeline.renderPage` 를 격리된 `PdfRenderingStack` 에서 호출하여 화면
  * 렌더링과 동일한 결과를 보장합니다. PDF 좌표계 차이 (DPI=72f, EMU→point 변환) 만
  * 존재하며, 텍스트 / 손글씨 / 도형 / 이미지 모두 화면과 동일한 위치·서식으로 출력됩니다.
  *
- * # 폰트 임베딩 (D9 / R1 자연 해소)
+ * # 폰트 임베딩
  *
  * `FontResolver` 가 PaintPool 에 주입되어, 앱 내장 NotoSansKR /
  * NotoSerifKR / NotoSansMono 가 디바이스 무관 동일하게 PDF 에 임베딩됩니다.
  * `Canvas.drawText` → PDF text object 변환 시 글리프가 자동 임베딩됩니다.
  *
- * # 페이지 분리 (D3)
+ * # 페이지 분리
  *
  * `LayoutEngineImpl.getPages()` 가 Section [com.starpiece.docunote.domain.document.model.PageSettings]
  * + 줄 단위 자동 분할을 처리합니다. 본 인터페이스 구현은 페이지별 startPage/finishPage
  * 만 담당합니다.
  *
- * # 정책 미지원 요소 (D13)
+ * # 정책 미지원 요소
  *
  * - **도형 / 이미지**: `RenderingPipeline` 자동 통합 → PDF 에 자연 출력
  * - **수식**: 향후 도입 예정 (현재 미지원, MathElement 미존재)
@@ -58,7 +58,7 @@ import java.io.OutputStream
  *
  * 구현체는 `Dispatchers.IO` 에서 실행되어야 하며 (suspend), 예외를 전파하지 않고
  * [Result.failure] 로 래핑해야 합니다. 호출자는 `result.isSuccess` 로 분기하여
- * Toast 등으로 사용자에게 안내합니다 (D6).
+ * Toast 등으로 사용자에게 안내합니다.
  *
  * # 사용 예
  *

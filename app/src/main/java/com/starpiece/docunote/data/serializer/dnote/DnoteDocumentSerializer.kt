@@ -59,9 +59,9 @@ import java.util.zip.ZipOutputStream
  *
  * 자원 관리: serialize/deserialize 모두 전달받은 Stream 을 close 하지 않습니다.
  *
- * # 산출물 (D7 — displayName SSoT)
+ * # 산출물 (displayName SSoT)
  *
- * **SSoT 결정 (D7, dnote spec v2.2 §5.6):**
+ * **SSoT 결정 (dnote spec v2.2 §5.6):**
  *
  * Document.metadata.displayName 이 displayName 의 단일 진실 공급원 (SSoT) 이며,
  * `manifest.json.displayName` 은 그 *직렬화 사본* 입니다 (라이브러리 인덱스 자가 복구
@@ -149,9 +149,9 @@ class DnoteDocumentSerializer(
  /**
  * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
  *
- * [DocumentSerializer] 인터페이스 계약 구현 — 시점의 단일 직렬화 진입점.
+ * [DocumentSerializer] 인터페이스 계약 구현 — 단일 직렬화 진입점.
  *
- * # (D7 — displayName SSoT)
+ * # displayName SSoT
  *
  * 본 메서드는 [com.starpiece.docunote.domain.document.model.Document.metadata]?.[com.starpiece.docunote.domain.document.model.DocumentMetadata.displayName]
  * 을 자동 추출하여 [DnoteManifest.displayName] 에 영속화합니다 (직렬화 사본).
@@ -260,12 +260,12 @@ class DnoteDocumentSerializer(
  * 4. manifest.parts 체크섬 검증 (필수 part 존재 + SHA-256 일치)
  * 5. document.json 역직렬화 (Document, sealed Page / PageElement polymorphic decode)
  * 6. media entry → ImageElement referenceKey resolution
- * 7. **Domain invariant 검증** ([DocumentValidator.validate]) — (D10 / R-NEW1)
+ * 7. **Domain invariant 검증** ([DocumentValidator.validate])
  *
- * 현재는 양방향 부모 참조가 폐기되었으므로 reflection 기반 부모 참조 복원기
- * 단계가 더 이상 존재하지 않습니다 (R4 회복).
+ * 양방향 부모 참조를 보유하지 않으므로 reflection 기반 부모 참조 복원기
+ * 단계는 존재하지 않습니다.
  *
- * # — schemaVersion loose 검증 + DocumentValidator 자동 호출
+ * # schemaVersion loose 검증 + DocumentValidator 자동 호출
  *
  * **schemaVersion / formatVersion loose 검증 (D10):** 본 메서드의 step 3
  * ([verifyVersion]) 은 [DnoteFormatVersion.isCompatibleWith] 의 *Major 일치* 정책
@@ -297,13 +297,13 @@ class DnoteDocumentSerializer(
  * 가 `InvalidDocumentException` 등 application-level 예외로 wrap 할 책임을
  * 갖습니다 (정책 일치).
  *
- * **forward compat — sealed unknown 자식 strict-fail (UDQ-5):** sealed
+ * **forward compat — sealed unknown 자식 strict-fail:** sealed
  * [com.starpiece.docunote.domain.document.model.Page] / sealed
  * [com.starpiece.docunote.domain.document.model.PageElement] 의 polymorphic
  * decode 는 kotlinx.serialization 기본 동작에 따라 미등록 discriminator (예:
  * `"chart"`) 만나면 [kotlinx.serialization.SerializationException] 을 throw 하며,
- * [parseDocument] 의 catch 블록이 이를 [DeserializationException] 으로 wrap 합니다
- * (P11). 명시 fallback class 는 도입하지 않으며 (UDQ-5 권장 채택), 본 정책으로
+ * [parseDocument] 의 catch 블록이 이를 [DeserializationException] 으로 wrap 합니다.
+ * 명시 fallback class 는 도입하지 않으며, 본 정책으로
  * 미래 도입될 sealed 자식 type 이 v2.x reader 에 의해 *조용히 누락 (silent drop)*
  * 되는 위험을 차단합니다.
  *
@@ -313,7 +313,7 @@ class DnoteDocumentSerializer(
  * @return 복원된 [Document] (도메인 관계 invariant 검증 통과)
  * @throws InvalidDnoteFormatException mimetype 검증 실패
  * @throws CorruptedContainerException 컨테이너 무결성 손상
- * @throws UnsupportedFormatVersionException Major 버전 불일치 (D10 loose)
+ * @throws UnsupportedFormatVersionException Major 버전 불일치 (loose)
  * @throws DeserializationException 도메인 역직렬화 실패 (sealed unknown discriminator 포함)
  * @throws DomainInvariantViolation 도메인 관계 invariant 위반
  * @throws java.io.IOException 스트림 읽기 실패
@@ -330,7 +330,7 @@ class DnoteDocumentSerializer(
  )
  val manifest = parseManifest(manifestBytes)
 
- // 3. 버전 호환성 검증 (D10 — Loose, Major 일치)
+ // 3. 버전 호환성 검증 (Loose, Major 일치)
  verifyVersion(manifest)
 
  // 4. 체크섬 검증 (필수 part 존재 + SHA-256 일치)
@@ -366,10 +366,10 @@ class DnoteDocumentSerializer(
  * Document 의 [com.starpiece.docunote.domain.document.model.ImageElement] 들을 추출하여
  * `referenceKey → ImageData` 매핑을 산출합니다.
  *
- * # ()
+ * # byte 주입 path
  *
- * 본 Stage 에서 byte 주입 path 가 활성화되었습니다. traversal 의 동작 (Document mutation
- * 0 + ImageElement 필터링) 은 그대로 보존되며, 다음 단계가 추가됩니다:
+ * byte 주입 path 가 활성화되어 있습니다. traversal 은 Document mutation
+ * 0 + ImageElement 필터링을 수행하며, 다음 단계로 구성됩니다:
  *
  * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
  * 분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수).
@@ -386,7 +386,7 @@ class DnoteDocumentSerializer(
  * 등록되어 있어야 합니다.
  * 5. [Document] 는 mutation 없이 그대로 반환됩니다 (entity immutable val).
  *
- * # Domain immutability 보존 (D5 — UDQ-4)
+ * # Domain immutability 보존
  *
  * entity 는 모두 immutable (val) 이므로 본 메서드는 Document 를 변경하지 않고 그대로
  * 반환합니다 — 정책 보존.
@@ -854,10 +854,10 @@ class DnoteDocumentSerializer(
  * - `encodeDefaults = true`: 기본값 명시적 인코딩 (호환성 보장)
  * - `classDiscriminator = "type"`: sealed [com.starpiece.docunote.domain.document.model.Page]
  * / [com.starpiece.docunote.domain.document.model.PageElement] polymorphic 직렬화
- * discriminator 키 명시 (D3 — wire format 안정성). kotlinx.serialization 기본값과
+ * discriminator 키 명시 (wire format 안정성). kotlinx.serialization 기본값과
  * 동일하나, 자기문서화 + 라이브러리 기본값 변경 대비 명시화
  * - `classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC`: sealed type 만
- * discriminator 추가 . 미등록
+ * discriminator 추가. 미등록
  * discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException]
  * strict-fail (silent drop 차단). kotlinx.serialization 1.7.x 기본값과 동일하나,
  * spec v2.2 §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시

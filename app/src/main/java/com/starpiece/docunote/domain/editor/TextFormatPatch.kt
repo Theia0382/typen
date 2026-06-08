@@ -49,7 +49,7 @@ data class TextFormatPatch(
      *
      * null 인 field 는 [base] 의 값을 보존하고, non-null field 만 교체합니다.
      *
-     * **공통 유틸리티 — DRY 추출 (UDQ-1 = B)**:
+     * **공통 유틸리티 — DRY 추출**:
      * EditorEngineImpl, EditorViewModel, EditorScreen 등 여러 레이어에서
      * 동일한 "patch 적용" 로직이 필요하므로 [TextFormatPatch] 의 인스턴스 메서드로
      * 추출하여 단일 진실 공급원을 유지합니다.

@@ -12,7 +12,7 @@ import java.io.OutputStream
  * 파일 읽기/쓰기/삭제 등 기본적인 파일 시스템 작업을 추상화합니다.
  * **Platform-agnostic interface** — Android Framework 의존성 없음
  *
- * # Hybrid SafFileBridge (D2 = C)
+ * # Hybrid SafFileBridge
  *
  * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다.
  * SAF Uri 처리는 [SafFileBridge] 가 위임받아 처리하며, atomic write 정책의 봉인은
