@@ -41,17 +41,14 @@ import java.util.UUID
  * - 자동 디렉터리 생성
  * - 저장 공간 확인
  *
- * # baseDir 정책 변경
+ * # baseDir 정책
  *
- * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote` (외부 저장소 사용)
- * 이후: `filesDir/library` (앱 전용 내부 저장소)
- *
- * 변경 이유:
+ * baseDir 은 `filesDir/library` (앱 전용 내부 저장소) 를 사용합니다. 이 정책의 근거:
  * - 앱 제거 시 데이터 자동 정리 (사용자 명시적 export 외 잔존 방지)
  * - 외부 저장소 접근 권한 불필요 (Scoped Storage 미고민)
  * - SAF 통합 흐름 (Import / Export) 과 일관 (외부 ↔ 내부 명확 분리)
  *
- * 마이그레이션 코드는 도입하지 않습니다 (기존 사용자 데이터 없음).
+ * 별도 마이그레이션 코드는 두지 않습니다 (기존 사용자 데이터 없음).
  *
  * # Atomic Write 알고리즘
  *

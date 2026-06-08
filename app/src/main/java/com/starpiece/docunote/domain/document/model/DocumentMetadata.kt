@@ -14,8 +14,7 @@ import java.time.format.DateTimeParseException
  * 문서 메타데이터 (DocumentMetadata) — Page-First Domain Model.
  *
  * [Document] 의 선택적 메타데이터를 표현합니다. v0.x 에서는 spec v0.2 §3.11 의 최소
- * 시그니처 (3 필드, 모두 nullable) 만 정의하며, 작성자 / 태그 등 향후 확장 여지는 자식
- * 이슈 영역으로 미룹니다.
+ * 시그니처 (3 필드, 모두 nullable) 만 정의합니다. 작성자 / 태그 등은 본 모델 범위 밖입니다.
  *
  * # 설계
  *
@@ -82,7 +81,7 @@ data class DocumentMetadata(
  *
  * - 기존 .dnote manifest (`data/serializer/dnote/DnoteManifest.kt`) 가 사용하는 ISO-8601
  *   UTC String 형식과 동일 — 향후 [DocumentMetadata] 와 manifest 를 직접 교차 참조하는
- *   영역 (자식 이슈 144-B 등) 에서 변환 비용 0.
+ *   영역에서 변환 비용 0.
  * - parse 실패 시 [DateTimeParseException] 을 wrap 한 [kotlinx.serialization.SerializationException]
  *   throw — 기본 kotlinx.serialization 정책과 일관.
  *
