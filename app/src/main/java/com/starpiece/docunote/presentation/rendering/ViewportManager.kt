@@ -549,4 +549,4 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 }
 
-// PageLocalHit 는 InputCoordinateResolver.kt 에 동반 선언 (UDQ-1=A 정합).
+// PageLocalHit 는 InputCoordinateResolver.kt 에 동반 선언된다.

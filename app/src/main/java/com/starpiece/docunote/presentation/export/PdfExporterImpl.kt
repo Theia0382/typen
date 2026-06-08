@@ -61,7 +61,7 @@ import java.io.OutputStream
  * 를 PaintPool 에 자동 주입. `Canvas.drawText` → PDF text object 변환 시 앱 내장 폰트
  * 글리프가 임베딩됩니다.
  *
- * # 메타데이터 (D7 / D14)
+ * # 메타데이터
  *
  * Android `PdfDocument` API 한계로 PDF 메타데이터 (Title, Author 등) 미주입.
  * 시스템 기본 (Producer = "Android PdfDocument") 만 적용됨.
@@ -140,7 +140,7 @@ class PdfExporterImpl(
                     pageHeightPt = pageHeightPt,
                 )
 
-                // 3. Layout 캐시 사전 계산 (D3 — Tier 1 paragraph line layout 등).
+                // 3. Layout 캐시 사전 계산 (Tier 1 paragraph line layout 등).
                 stack.layoutEngine.calculateLayout(document)
 
                 // 4. 진입점 — RenderMediaContext 로 매체 차이 표현

@@ -312,7 +312,7 @@ class StrokePathGenerator(
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
         for (point in points) {
-            // StrokePoint.x/y (Long EMU) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출 (UDQ-164-3=A).
+            // StrokePoint.x/y (Long EMU) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출.
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi)
             val widthPt = DeterministicBrush.calculateWidth(profile, stroke.baseWidth, point.pressure)

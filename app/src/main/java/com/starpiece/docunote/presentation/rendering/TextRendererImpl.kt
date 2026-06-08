@@ -34,7 +34,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *    획득한 [android.graphics.Paint] 로 [Canvas.drawText] 호출.
  * 6. **다음 line advance** — `currentTopY += line.lineHeight (EMU → pixel)`.
  *
- * # contentWidth 산출 (UDQ-1 정책 정합)
+ * # contentWidth 산출
  *
  * 본  의 [renderParagraph] 시그니처는 `contentWidthEmu` 인자를 받지 않는다 — Spec
  * §11.3 의 시그니처 ( 정의) 정합. contentWidth 는 본 메서드 내부에서 `lineLayout`
@@ -51,7 +51,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * 모두 [PaintPool] 가 단일 책임으로 처리한다 (  /
  * 정합). 본 클래스는 [PaintPool.acquirePaint] 결과를 [Canvas.drawText] 에 전달만 한다.
  *
- * # 매체 시각 동등성 (UDQ-6 정합)
+ * # 매체 시각 동등성
  *
  * Editor / Thumbnail / PDF 매체 모두 동일 [Paragraph] / [ParagraphLineLayout] /
  * [paragraphTopPageLocal] 입력에 대해 시각 동등 결과를 보장한다.
@@ -96,12 +96,11 @@ class TextRendererImpl(
         val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
         val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
 
-        // contentWidth 산출 (UDQ-1 정책 정합 — line.width 최댓값을 자연 fallback 으로 사용).
+        // contentWidth 산출 — line.width 최댓값을 자연 fallback 으로 사용.
         // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이
         // 정렬 기준 영역 너비와 의미적으로 일치한다 (LayoutEngine spec §3.4 / Renderer spec §5.1).
-        //  .5 4 (UDQ-163-8 = C 정합): ParagraphLineLayout 의 width /
-        // baselineOffset / lineHeight / widthEMU 모두 Long 으로 격상되어 emuToPixel(Long) 와 동형 정합,
-        // `.toLong()` narrow 자연 해소.
+        // ParagraphLineLayout 의 width / baselineOffset / lineHeight / widthEMU 모두 Long 이라
+        // emuToPixel(Long) 와 동형 정합한다.
         val contentWidthEmu = lineLayout.lines.maxOf { it.width }
         val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
 

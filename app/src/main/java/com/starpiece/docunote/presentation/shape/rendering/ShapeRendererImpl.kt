@@ -74,7 +74,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
      * 는 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
-     * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
+     * # 알고리즘 — module-internal 캡슐화 보존
      *
      * 본 메서드는 기존 [renderShapeElement] 의 알고리즘 (Path 캐싱 + ShapeStyle 적용 +
      * arrow head 합성) 을 그대로 위임 호출한다. legacy / 현재 ShapeElement 는 inline 필드

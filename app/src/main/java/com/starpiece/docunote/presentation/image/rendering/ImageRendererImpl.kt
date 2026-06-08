@@ -69,7 +69,7 @@ class ImageRendererImpl(
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
      * 는 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
-     * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
+     * # 알고리즘 — module-internal 캡슐화 보존
      *
      * 본 메서드는 기존 [renderImageElement] 의 알고리즘 (Bitmap 디코딩 + Transform 적용 +
      * placeholder fallback) 을 그대로 위임 호출한다.
@@ -97,7 +97,7 @@ class ImageRendererImpl(
         private const val TAG = "ImageRendererImpl"
 
         // ─────────────────────────────────────────────────────────────────────
-        // 이미지 placeholder 시각 SSoT ( , D10 + B8 + B9)
+        // 이미지 placeholder 시각 SSoT
         //
         // ImageRendererImpl 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
         // 표시의 시각적 표현을 단일 진실 공급원으로 응집.
@@ -112,7 +112,7 @@ class ImageRendererImpl(
         // - 향후 한쪽 도메인의 색상 정책이 변경되어도 다른 도메인에 영향 0
         //   (의미적 결합 차단)
         //
-        // # UDQ-1 패턴 미러링 (  결정 계승)
+        // # 패턴 미러링
         //
         // BackgroundRenderer.companion 에서 색상 / 치수 SSoT 를 응집한 정책을 본
         // 위치에서도 동일 패턴 적용 — 모든 Renderer 의 SSoT 위치 정책 통일.
@@ -188,14 +188,14 @@ class ImageRendererImpl(
      */
     private val placeholderFillPaint = Paint().apply {
         isAntiAlias = true
-        //  0 (D10 + B8): 색상 SSoT (PLACEHOLDER_FILL_COLOR_HEX) 사용.
+        // 색상 SSoT (PLACEHOLDER_FILL_COLOR_HEX) 사용.
         color = Color.parseColor(PLACEHOLDER_FILL_COLOR_HEX)
         style = Paint.Style.FILL
     }
 
     private val placeholderStrokePaint = Paint().apply {
         isAntiAlias = true
-        //  0 (D10 + B9): 색상 / strokeWidth SSoT 사용.
+        // 색상 / strokeWidth SSoT 사용.
         color = Color.parseColor(PLACEHOLDER_STROKE_COLOR_HEX)
         style = Paint.Style.STROKE
         strokeWidth = PLACEHOLDER_STROKE_WIDTH_PX

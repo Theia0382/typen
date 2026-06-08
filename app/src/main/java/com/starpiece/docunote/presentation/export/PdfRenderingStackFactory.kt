@@ -49,22 +49,22 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *   TextFlow → overlays) 결정론.
  * - 5 sub-renderer:
  *   - [TextRendererImpl] (paragraph 단위)
- *   - [BackgroundRendererImpl] (Plain 흰색 fallback — UDQ-2 = A)
+ *   - [BackgroundRendererImpl] (Plain 흰색 fallback)
  *   - [HandwritingRenderer] ([com.starpiece.docunote.presentation.rendering.StrokeRenderer]
- *     interface 를 implement —   구현 정합)
+ *     interface 를 implement)
  *   - [ShapeRendererImpl] ([com.starpiece.docunote.presentation.rendering.ShapeRenderer]
- *     interface 를 implement —   wire)
+ *     interface 를 implement)
  *   - [ImageRendererImpl] ([com.starpiece.docunote.presentation.rendering.ImageRenderer]
- *     interface 를 implement —   wire)
+ *     interface 를 implement)
  *
- * # 격리 보장 ( §1.2 패턴 준용)
+ * # 격리 보장
  *
  * Editor 의 활성 [RenderingPipeline] / [PositionCalculator] / [LayoutEngine]
  * 인스턴스를 직접 재사용하면 viewport / screenSize / scale 상태가 오염됩니다.
  * 본 팩토리는 [create] 호출마다 격리된 새 인스턴스 그래프를 생성하여 동시성/멱등성을
  * 보장합니다.
  *
- * # DPI SSoT 정책 (  좌표 버그 fix, D1 Option B-4 보존)
+ * # DPI SSoT 정책
  *
  * 본 팩토리는 PDF 경로의 모든 DPI 를 **단일 변수 `targetDPI = PDF_DPI = 72f`** 에서 파생합니다.
  *
@@ -163,7 +163,7 @@ class PdfRenderingStackFactory(
         pageWidthPt: Int,
         pageHeightPt: Int,
     ): PdfRenderingStack {
-        // === SSoT ( , D1 Option B-4): PDF 경로의 모든 DPI 는 본 변수에서 파생 ===
+        // === SSoT: PDF 경로의 모든 DPI 는 본 변수에서 파생 ===
         val targetDPI: Float = PDF_DPI                                       // 72f — 진실의 단일 공급원
         val virtualScreenDensity: Float = DpiConstants.dpiToDensity(targetDPI)  // 0.45f (= 72 / 160)
 

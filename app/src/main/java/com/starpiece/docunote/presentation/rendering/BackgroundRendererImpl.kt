@@ -17,12 +17,11 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * ([DefaultPageRenderer]) 가 page-local 좌표계로 정렬한 [Canvas] 위에서 단일 페이지 영역
  * (그림자 + 흰색 용지 + 테두리) 만 그린다.
  *
- * # Plain background fallback (UDQ-2 = A)
+ * # Plain background fallback
  *
  * 현행 [PageSettings] (Page-First Domain Model) 는 background 필드를 보유하지 않으므로
- * Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 이슈 영역이다. 현재는
- * **Plain (단색 흰색 용지 + 회색 그림자 + 회색 테두리)** 만 결정론적으로 그린다 — UDQ-2 = A
- * 정책 정합.
+ * Grid / Lined / Dotted 분기는 현재 미지원이다. 현재는
+ * **Plain (단색 흰색 용지 + 회색 그림자 + 회색 테두리)** 만 결정론적으로 그린다.
  *
  * # 알고리즘 (Spec §5.5)
  *
@@ -39,7 +38,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * 6. **테두리** — `(0, 0) ~ (pageWidth, pageHeight)` 영역에 [BORDER_COLOR_HEX] +
  *    [BORDER_STROKE_WIDTH_PX] 외곽선.
  *
- * # 매체 시각 동등성 (UDQ-6 정합)
+ * # 매체 시각 동등성
  *
  * Editor / Thumbnail / PDF 매체 모두 동일 [PageSettings] 입력에 대해 시각 동등 결과를
  * 보장한다. [RenderMediaContext.dpi] 차이는 EMU → pixel 변환에 흡수된다.
