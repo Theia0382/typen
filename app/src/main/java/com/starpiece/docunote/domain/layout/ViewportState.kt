@@ -5,8 +5,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
 /**
  * Viewport State Snapshot (Immutable)
  *
- * Introduced for stateless transformation in PositionCalculator.
- * Captures the exact viewport state at call time for consistent calculations.
+ * Captures the exact viewport state at call time so transformations stay stateless.
  *
  * Zoom/Pan support:
  * - scale, offsetX, offsetY for zoom/pan
@@ -25,16 +24,15 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * Content Space (document pixels before EMU conversion)
  * ```
  *
- * Backward Compatibility:
- * - New parameters have default values matching pre-v1.1 behavior
+ * Default values:
  * - scale = 1.0f (no zoom)
  * - offsetX/offsetY = 0f (no pan)
  *
  * @property viewport Visible area (pixel coordinates, Float-based)
  * @property dpi Screen DPI
- * @property scale Zoom level (0.25 ~ 4.0, default 1.0) - v1.1
- * @property offsetX Content offset X (pixels) - v1.1
- * @property offsetY Content offset Y (pixels) - v1.1
+ * @property scale Zoom level (0.25 ~ 4.0, default 1.0)
+ * @property offsetX Content offset X (pixels)
+ * @property offsetY Content offset Y (pixels)
  * @property capturedAt Capture timestamp (for debugging)
  *
  * @see TransformState
