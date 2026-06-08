@@ -55,12 +55,12 @@ private const val TAG = "EditorScreenHost"
  * legacy 5 ViewModel 폐기에 따라, 본 호스트는 단일
  * [EditorViewModel] 만 koinViewModel 으로 주입하고 EditorScreen 으로 cascading 합니다.
  *
- * - **UDQ-1 = A**: legacy [com.starpiece.docunote.application.viewmodel.RenderingViewModel] /
- *   [com.starpiece.docunote.application.viewmodel.RenderingViewModelFactory] 폐기.
- *   렌더링 trigger 는 [EditorViewModel.documentVersion] StateFlow 구독으로 자연 처리.
- * - **UDQ-2 흡수**: EditorScreen 의 splitPageAtCursor TODO 가 본 cascading 으로 활성됨
- *   ([EditorViewModel.splitPageAtCursor] 호출).
- * - **UDQ-5 = A**: [AutoSaveEffect] 가 [EditorViewModel.documentVersion] 직접 구독.
+ * - legacy [com.starpiece.docunote.application.viewmodel.RenderingViewModel] /
+ *   [com.starpiece.docunote.application.viewmodel.RenderingViewModelFactory] 는 폐기되었으며,
+ *   렌더링 trigger 는 [EditorViewModel.documentVersion] StateFlow 구독으로 자연 처리한다.
+ * - EditorScreen 의 splitPageAtCursor 는 본 cascading 으로 [EditorViewModel.splitPageAtCursor]
+ *   를 호출한다.
+ * - [AutoSaveEffect] 는 [EditorViewModel.documentVersion] 을 직접 구독한다.
  *
  * @param itemId LibraryItem.id (UUID, 항상 유효)
  * @param onNavigateUp NavController.popBackStack 콜백
@@ -199,7 +199,7 @@ private fun EditorContent(
         }
     }
 
-    // 7. 자동 저장 — UDQ-5 = A 정합 (EditorViewModel.documentVersion 구독)
+    // 7. 자동 저장 (EditorViewModel.documentVersion 구독)
     AutoSaveEffect(
         editorViewModel = editorViewModel,
         libraryRepository = libraryRepository,

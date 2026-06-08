@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.dp
  * | 1 | PDF로 내보내기 | [Icons.Filled.PictureAsPdf] | [onPdfExport] 호출 |
  *
  * 메뉴 클릭 시 즉시 `menuExpanded = false` → 콜백 호출. 호출자(EditorScreenHost) 가 SAF
- * launcher 를 트리거한다 (Planning §12.5 Editor 직접 호출 — 메모리 Document 사용).
+ * launcher 를 트리거한다 (Editor 직접 호출 — 메모리 Document 사용).
  *
  * # 호출자
  *

@@ -112,7 +112,7 @@ sealed interface ExecutionOutcome {
      * Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는 [cause] 의 메시지를
      * 토대로 분할 실패 안내를 표시할 수 있습니다.
      *
-     * **D6 = C 정합** — SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은
+     * SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은
      * [Success] 로 단일화되고, 실패 시에만 본 outcome 으로 분기됩니다.
      *
      * @property cause 실패 원인 [SplitFailureException].
@@ -127,7 +127,7 @@ sealed interface ExecutionOutcome {
      * outcome 입니다. Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는
      * [cause] 의 메시지를 토대로 합치기 실패 안내를 표시할 수 있습니다.
      *
-     * **D6 = C 정합** — 성공 시 outcome 은 [Success] 로 단일화되고, 실패 시에만 본 outcome 으로
+     * 성공 시 outcome 은 [Success] 로 단일화되고, 실패 시에만 본 outcome 으로
      * 분기됩니다.
      *
      * @property cause 실패 원인 [MergeFailureException].

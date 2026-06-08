@@ -256,41 +256,30 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   InputConnection 도달 전 EditorCommand 직접 dispatch 로 흡수 (true return — descendant-first
  *   consume). Modifier 단독 / 미 처리 키만 false return 으로 BasicTextField 위임.
  *
- * # focus 자동 재요청 변경
+ * # focus 자동 재요청
  *
- * - **— focus 자동 재요청**: Row root 의 `.onFocusChanged` 결선 신설 +
- *   `LaunchedEffect(hasFocus)` 자동 재요청 path 추가. focus 손실 시 자동 복구.
- *    의 `LaunchedEffect(Unit)` first composition focus 는 보존.
- * - **— LaunchedEffect key**: `hasFocus` boolean key 정합 (Compose
- *   semantics 의 cancel + 재실행 정합 명확). 무한 loop 회피 검증 — 1차 Planning §3.4.
+ * Row root 의 `.onFocusChanged` 결선 + `LaunchedEffect(hasFocus)` 자동 재요청 path 로 focus
+ * 손실 시 자동 복구한다. `LaunchedEffect(Unit)` first composition focus 도 보존된다.
+ * LaunchedEffect key 는 `hasFocus` boolean 으로, Compose semantics 의 cancel + 재실행을
+ * 명확히 하여 무한 loop 를 회피한다.
  *
- * # callback dispatch + Snackbar + formattingState 변경
+ * # callback dispatch + Snackbar + formattingState
  *
- * - **R3 — 9 callback dispatch 결선** (): ToolbarPanel 의 텍스트 서식 4 callback
+ * - ToolbarPanel 의 텍스트 서식 4 callback
  *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
- *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선.
+ *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선된다.
  *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
- *   onShapeStyleChanged / onImageInsertRequested) 은 + 영역으로 deferred 보존
- *   ( — onPenConfigChanged 결선 /  — Shape + Image 결선).
- * - **R4 — lastOutcome Snackbar 결선** (): [EditorViewModel.lastOutcome]
- *   StateFlow 구독 + [Scaffold] / [SnackbarHost] / [LaunchedEffect] 분기. Failed outcome 만
- *   Snackbar 표시 (Success / OverlayAdded / BackspaceNoOp / SelectionClamped / NoOp 은 silent).
- * - **R5 — formattingState cursor-driven derive** (+ ):
- *   [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
- *   읽어 [FormattingViewState] 를 산출. EditorViewModel 에 별도 StateFlow 미신설 (Composable
- *   안 derive 정합).
- * - **— EditorCommand.ApplyPageSettings**: LayoutTab 의 PageSettings 변경이
- *   [EditorCommand.ApplyPageSettings] 로 dispatch. 정합 — 첫 PermanentPage
- *   에 적용 (cursor.pageId 기반 영역은 +).
+ *   onShapeStyleChanged / onImageInsertRequested) 결선은 현재 미구현이다.
+ * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
+ *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
+ *   BackspaceNoOp / SelectionClamped / NoOp 은 silent).
+ * - [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
+ *   읽어 [FormattingViewState] 를 산출한다. EditorViewModel 에 별도 StateFlow 를 두지 않고
+ *   Composable 안에서 derive 한다.
+ * - LayoutTab 의 PageSettings 변경은 [EditorCommand.ApplyPageSettings] 로 dispatch 되어
+ *   첫 PermanentPage 에 적용된다.
  *
- * # 보존된  / 2 / 3  산출
- *
- * - InputMode State Hoisting (Single Source of Truth) — .
- * - PageThumbnailPanel + EditorCanvas + ToolbarPanel 3-단 Row 레이아웃 — .
- * - splitPageAtCursor / focus / 키보드 이동 — .
- * - EditorCanvas (PageViewport / ViewportManager 결선) — .
- *
- * @param editorViewModel 단일 [EditorViewModel] (5 specialized VM cascading 폐기).
+ * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
  */
@@ -311,26 +300,21 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    //   — fingerAsPenEnabled state hoist
-    //   (+ + + )
+    // fingerAsPenEnabled state hoist
     //
-    // ## 결정 적용
-    // - **** — fingerAsPenEnabled state 를 EditorScreen 에 hoist (EditorScreen
-    //   = SSoT). DrawTab Section 0 Switch toggle → onFingerAsPenEnabledChanged callback →
-    //   본 state 갱신 → ToolbarPanel + EditorCanvas + InkInputLayer 로 cascading.
-    // - **** — InputMode 보존 + fingerAsPenEnabled 별도 state. 기존 (
-    //    ~ ) 의 InputMode toggle path 가 DrawTab Section 0 Switch alias 였던
-    //   상황에서,  영역에서 InputMode 와 fingerAsPenEnabled 가 분리되었다.
-    //   InputMode 의 의미 (TextInput / HandwritingInput / ShapeDrawing) 보존 — InsertTab 등
-    //   타 영역의 InputMode 활용 path 는 변경 0.
+    // EditorScreen 이 fingerAsPenEnabled state 의 SSoT 다. DrawTab Section 0 Switch toggle →
+    //   onFingerAsPenEnabledChanged callback → 본 state 갱신 → ToolbarPanel + EditorCanvas +
+    //   InkInputLayer 로 cascading.
+    // InputMode 와 fingerAsPenEnabled 는 분리된 별도 state 다. InputMode 의 의미
+    //   (TextInput / HandwritingInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
     //
-    // ## rememberSaveable 정합 (회복 정합)
-    // process death / configuration change 시 fingerAsPenEnabled 도 InputMode 와 동일하게 회복
-    // 정합. Boolean 은 rememberSaveable 의 default Saver 가 자동 처리 (Bundle/Parcelable 호환).
+    // ## rememberSaveable 회복
+    // process death / configuration change 시 fingerAsPenEnabled 도 InputMode 와 동일하게
+    // 회복된다. Boolean 은 rememberSaveable 의 default Saver 가 자동 처리 (Bundle/Parcelable 호환).
     //
     // ## 초기값 = false
-    // 사용자 친화 초기 정합 — 첫 실행 시 손가락은 cursor placement (TapToMoveCursorLayer)
-    // 위임이 default. Stylus 입력은 fingerAsPenEnabled 무관 항상 InkInputLayer 처리.
+    // 첫 실행 시 손가락은 cursor placement (TapToMoveCursorLayer) 위임이 default 다.
+    // Stylus 입력은 fingerAsPenEnabled 무관 항상 InkInputLayer 처리.
     // ============================================================================
     var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
 
@@ -696,7 +680,7 @@ fun EditorScreen(
         deriveFormattingViewState(document, cursor, pendingFormat)
     }
 
-    // ToolbarRenderingState —  한정 default 고정 (UDQ-1 = A 정합)
+    // ToolbarRenderingState — default 고정
     val renderingState = remember(documentVersion) {
         ToolbarRenderingState(renderVersion = documentVersion.toInt(), stylusOnlyMode = true)
     }
@@ -732,25 +716,25 @@ fun EditorScreen(
 
     // FocusRequester — 키보드 입력 캡처.
     //
-    // #   — focus 자동 재요청 (+ )
+    // # focus 자동 재요청
     //
     // recomposition 후 focus 가 다른 Composable (e.g. ToolbarPanel 의 IconButton) 으로 이동
-    // 또는 system 이벤트로 손실되는 경우 EditorScreen 의 onPreviewKeyEvent 가 동작하지 않는
-    // 회귀가 보고됨 ( 회귀 보고서 — Wiki Worklog `Iteration5-Regression-Planning`).
+    // 또는 system 이벤트로 손실되는 경우 EditorScreen 의 onPreviewKeyEvent 가 동작하지 않으므로
+    // 자동 재요청 path 로 복구한다.
     //
     // ## 결선 path
-    // 1. **first composition focus**: LaunchedEffect(Unit) — 한 번만 실행 ( 보존).
+    // 1. **first composition focus**: LaunchedEffect(Unit) — 한 번만 실행.
     // 2. **자동 재요청 path**: LaunchedEffect(hasFocus) — `!hasFocus` 일 때 requestFocus().
     //    Modifier.onFocusChanged 가 focusState.isFocused 를 hasFocus state 에 반영.
     //
-    // ## 무한 loop 회피 (R1 — 1차 Planning §3.4 검증)
+    // ## 무한 loop 회피
     // - LaunchedEffect(boolean) key — hasFocus 가 true → false → true 의 매 변경마다 cancel
     //   + 재실행. requestFocus() 호출 → onFocusChanged 가 isFocused = true 로 전환 → hasFocus
     //   = true → LaunchedEffect cancel + 재실행 (이번엔 `if (!hasFocus)` 가 false → no-op).
     //   동일 boolean 재호출은 Compose semantics 상 0 (key 동일 시 미실행).
     // - first composition 시점에는 hasFocus = false → LaunchedEffect(Unit) + LaunchedEffect(
     //   hasFocus) 모두 실행 → requestFocus() 가 2 번 호출. FocusRequester 의 idempotent
-    //   정합으로 무해 (R4 — 1차 Planning §3.4 정합).
+    //   정합으로 무해.
     val focusRequester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
 
@@ -1323,31 +1307,28 @@ fun EditorScreen(
             }
 
             // ============================================================================
-            //   — invisible BasicTextField 결선
+            // invisible BasicTextField 결선
             //
-            // ## 결정 적용
-            // - **** — invisible BasicTextField + imeFocusRequester 결선.
-            //   imeFocusRequester 는 EditorScreen state hoist 영역의 별도 FocusRequester
-            //   (외장 키보드용 focusRequester 와 분리 — R2).
-            // - **** — Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의
-            //   measurable bounds 가 Compose IME 활성화 정합 (R3 — 사용자 manual 검증 영역).
-            // - **** — value/onValueChange 가 EditorScreen hoist 의 imeTextFieldValue
-            //   state 와 결선.
+            // - invisible BasicTextField + imeFocusRequester 결선. imeFocusRequester 는
+            //   EditorScreen state hoist 의 별도 FocusRequester (외장 키보드용 focusRequester 와
+            //   분리).
+            // - Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의 measurable bounds 가
+            //   Compose IME 활성화를 보장한다.
+            // - value/onValueChange 가 EditorScreen hoist 의 imeTextFieldValue state 와 결선된다.
             //
-            // ## onValueChange —  영역 한정
-            // 본  의 onValueChange 는 단순 state 갱신만 수행. diff suffix-stripping →
-            // EditorCommand 매핑 본문은  영역 — 본 Stage 의 작업 분리 정합 (Spec CRITICAL
-            // 항목 — onValueChange diff 매핑 본문 작성 금지).
+            // ## onValueChange
+            // onValueChange 는 단순 state 갱신만 수행한다. diff suffix-stripping → EditorCommand
+            // 매핑 본문은 여기에 두지 않는다 (Spec CRITICAL — onValueChange diff 매핑 본문 작성 금지).
             //
             // ## focus 우선순위
             // 본 BasicTextField 가 focus 를 자동으로 가져가지 않도록 별도의 LaunchedEffect /
-            // requestFocus 호출 미배치.  영역의 TapToMoveCursorLayer onTapDispatched
-            // callback 에서 imeFocusRequester.requestFocus() + keyboardController?.show() 를
-            // 명시 호출하여 사용자 tap 시 IME 활성화 (R1 — Planning 정합).
+            // requestFocus 호출을 두지 않는다. TapToMoveCursorLayer onTapDispatched callback 에서
+            // imeFocusRequester.requestFocus() + keyboardController?.show() 를 명시 호출하여
+            // 사용자 tap 시 IME 를 활성화한다.
             //
-            // 기존  의 focusRequester (외장 키보드 onPreviewKeyEvent 용) 가
-            // first composition 시점에 focus 를 점유하므로, 본 BasicTextField 는 idle 상태로
-            // 대기 —  의 tap-to-IME 결선이 cascading 될 때까지 IME 미활성화.
+            // 외장 키보드 onPreviewKeyEvent 용 focusRequester 가 first composition 시점에 focus 를
+            // 점유하므로, 본 BasicTextField 는 tap-to-IME 결선이 cascading 될 때까지 idle 상태로
+            // 대기하며 IME 는 미활성화 상태다.
             // ============================================================================
             BasicTextField(
                 value = imeTextFieldValue,
@@ -1642,8 +1623,6 @@ private fun resolveTargetPageIdForOverlay(
     return null
 }
 
-//   (UDQ-2 = A 정합):
-//    의 private `EditorCanvas` placeholder Box 는 폐기되었습니다 — 본 컴포저블의
-//   본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] (public) 로
-//   격상되어 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
+//   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+//   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
 //   를 v0.2 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.

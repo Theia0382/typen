@@ -796,11 +796,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
- *   transform 결선을 매 호출 fresh read 로 보장 — closure 안 capture 된 stale snapshot 차단
- *   (). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ *   transform 결선을 매 호출 fresh read 로 보장 — closure 안 capture 된 stale snapshot 차단.
+ *   본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
  *   자체가 cascading 되며, [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 첫 줄에서
  *   `transformStateProvider()` invoke 가 fresh TransformState 를 산출.
  * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
@@ -1024,12 +1023,11 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
  *   cancelLiveStroke dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading. firstHit 산출 시점은 caller ([runStrokePath]) 가 자체 cascading 적용.
- *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 차단 ().
+ *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 를 차단한다.
  * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
@@ -1191,9 +1189,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * @param document 현재 [Document].
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가
  *   cascading — tap 의 content pixel 좌표 (screen space, zoomed) → page-local EMU 환산 시점에
  *   `transformStateProvider()` invoke fresh read → inverse transform 적용 (closure stale capture
  *   차단).
@@ -1287,9 +1284,8 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  * @param document 현재 [Document].
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — tap 의 [contentX] / [contentY] (screen space,
  *   zoomed) → content space (unzoomed) 환산 시점에 `transformStateProvider()` invoke 가 fresh
  *   TransformState 산출 (closure stale capture 차단).
@@ -1462,12 +1458,11 @@ private fun resolveTargetPageId(
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
  *   cancelDrawing dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading. gesture 진행 중 zoom / pan 변화 시점에도 closure stale
- *   capture 차단 ().
+ *   capture 를 차단한다.
  * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가

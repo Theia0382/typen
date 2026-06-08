@@ -49,7 +49,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * ([PageSize] / [PageMargins] / [Orientation]) + Presentation Layer enum
  * ([PageOrientation]) 직접 변환 패턴으로 재구성됩니다.
  *
- * # UDQ-9 = B (PageOrientation Presentation enum 보존)
+ * # PageOrientation Presentation enum 보존
  *
  * Domain Layer 의 [Orientation] 은 EMU 좌표계 회전 정책을 표현하고, Presentation Layer
  * [PageOrientation] 은 SegmentedButton selection state / SerialName 영역 (대문자 컨벤션)

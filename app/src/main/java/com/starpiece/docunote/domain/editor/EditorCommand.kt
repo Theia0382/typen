@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
  *
- * **단일 dispatch 정책 (D3 = A)** — Editor spec v0.3 §10.1:
+ * **단일 dispatch 정책** — Editor spec v0.3 §10.1:
  * 모든 사용자 액션은 [EditorCommand] sealed interface 의 자식으로 표현되며, ViewModel 이
  * Presentation 입력을 [EditorCommand] 로 변환한 뒤 `EditorEngine.execute(command)` 단일
  * 메서드에 dispatch 합니다. 각 [EditorCommand] dispatch 는 다음 4 단계의 단일 transaction
@@ -248,8 +248,8 @@ sealed interface EditorCommand {
      *
      * Editor spec v0.4 §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
      * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
-     * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다
-     * (D2 = A). selection 활성 시 해제 (cross-PermanentPage 차단 정합).
+     * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
+     * selection 활성 시 해제 (cross-PermanentPage 차단 정합).
      *
      * **invariant**:
      * - I-FP1 (PermanentPage 단조 증가): 새 PermanentPage 의 PageId 는 단조증가.
@@ -262,8 +262,8 @@ sealed interface EditorCommand {
     /**
      * 페이지 합치기 — 인접한 두 PermanentPage 결합.
      *
-     * Editor spec v0.4 §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다
-     * (D5 = A). [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
+     * Editor spec v0.4 §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
+     * [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
      * 보존되며, [mergedPermanentPageId] 의 PermanentPage 는 anchor 에 흡수되어 Document 에서
      * 제거됩니다.
      *
