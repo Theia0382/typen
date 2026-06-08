@@ -103,7 +103,7 @@ val viewModelModule = module {
  // ========================================
 
  /**
- * FontResolver (Singleton, )
+ * FontResolver (Singleton)
  *
  * 앱 내장 폰트 (NotoSansKR / NotoSerifKR / NotoSansMono) 를 로드하여
  * Domain `FontFamily` × bold → Android `Typeface` 로 매핑합니다.
@@ -420,7 +420,7 @@ val viewModelModule = module {
 
 
  // ========================================
- // EditorDependencies (Editor Scope, )
+ // EditorDependencies (Editor Scope)
  // ========================================
 
  /**
@@ -451,7 +451,7 @@ val viewModelModule = module {
  scope(EDITOR_SCOPE_QUALIFIER) {
 
  /**
- * EditorDependencies (scoped, )
+ * EditorDependencies (scoped)
  *
  * Document를 parametersOf로 전달받아 12개 의존성 그래프를 구축합니다.
  * scope close 시 EditorDependencies 참조가 끊어지면 12개 객체도 GC 대상이 됩니다.
@@ -537,7 +537,7 @@ val viewModelModule = module {
  // ========================================
 
  /**
- * EditorViewModel (viewModel scope, EditorDependencies 기반, ).
+ * EditorViewModel (viewModel scope, EditorDependencies 기반).
  *
  * Editor v0.3 spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
  *

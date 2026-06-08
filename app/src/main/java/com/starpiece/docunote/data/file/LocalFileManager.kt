@@ -276,7 +276,7 @@ class LocalFileManager(
  * 형식: docunote_YYYYMMDD_HHmmss.dnote
  *
  * Prefix 와 확장자를 [com.starpiece.docunote.presentation.view.EditorActivity.generateDefaultFileName]
- * 와 통일하여 단일 진실 공급원(SSoT)을 유지합니다 (DRY, ).
+ * 와 통일하여 단일 진실 공급원(SSoT)을 유지합니다 (DRY).
  *
  * # 라이브러리 용도에서는 [generateLibraryFileName] 사용 권장
  *

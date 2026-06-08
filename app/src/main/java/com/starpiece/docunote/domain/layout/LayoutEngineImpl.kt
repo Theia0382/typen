@@ -4862,7 +4862,7 @@ class LayoutEngineImpl(
      *   재측정 회피 — segment.widthEMU 가 line break 시점의 권위 EMU 값).
      * - charOffsetInLine 이 segment 안 중간 → measureTextWidth (EMU) 로 부분 폭 산출.
      * - charOffsetInLine == line 의 char 합 (또는 초과) → 전체 line.width 반환 (line 끝점).
-     * - segments 비어있음 (빈 paragraph / line, ) → 0 반환.
+     * - segments 비어있음 (빈 paragraph / line) → 0 반환.
      *
      * # segment.widthEMU vs measureTextWidth fast path 사유
      *

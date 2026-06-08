@@ -230,8 +230,7 @@ class ImageRendererImpl(
      * @param element 렌더링할 ImageElement
      */
     private fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        //   (, ):
-        //   [ImageElement] 의 `referenceKey` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}`)
+        // [ImageElement] 의 `referenceKey` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}`)
         //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
         //   [imageByteSourceResolver] 를 통해 raw byte 를 lookup. byte null 시 placeholder
         //   fallback (호환 영역).

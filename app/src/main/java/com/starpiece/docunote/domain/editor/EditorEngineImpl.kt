@@ -650,7 +650,7 @@ class EditorEngineImpl(
      *   InsertText("World").
      * - `text == "\nHello"` → InsertParagraphBreak + InsertText("Hello").
      * - `text == "Hello\n"` → InsertText("Hello") + InsertParagraphBreak.
-     * - `text == "\n\n"` → InsertParagraphBreak + InsertParagraphBreak (R4 정합).
+     * - `text == "\n\n"` → InsertParagraphBreak + InsertParagraphBreak.
      * - `text == "A\nB\nC"` → InsertText("A") + Break + InsertText("B") + Break + InsertText("C").
      *
      * # outcome 정책

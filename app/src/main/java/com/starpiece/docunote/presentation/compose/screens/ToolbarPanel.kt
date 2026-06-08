@@ -68,14 +68,14 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onColorSelected 텍스트 색상 선택 콜백
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
- * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용, )
- * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용, )
- * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, )
- * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, )
- * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, )
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용, )
- * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용, )
- * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용, )
+ * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용)
+ * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용)
+ * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용)
+ * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용)
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)
+ * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용)
+ * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
+ * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용)
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
@@ -108,7 +108,7 @@ fun ToolbarPanel(
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // : Recomposition 추적
+    // Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
         recompositionCount.intValue++

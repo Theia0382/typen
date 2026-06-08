@@ -564,12 +564,12 @@ fun EditorCanvas(
                 // wrapContentSize(TopStart) 로 이 overflow-centering 을 override 하여 oversized
                 // placeable 을 TopStart(viewport 좌상단 = (0,0))에 배치한다. modifier chain 은
                 // constraints 를 outer→inner 로 하향 전달하므로 wrapContentSize 는 자신이 다스릴
-                // requiredSize 보다 **바깥쪽(먼저 선언)** 이어야 한다(R1). graphicsLayer 는
+                // requiredSize 보다 **바깥쪽(먼저 선언)** 이어야 한다. graphicsLayer 는
                 // requiredSize 안쪽(나중)에 유지 — wrapContentSize 는 layout placement(origin)만
                 // 보정하고 transform 영역(scale/translation/transformOrigin)에는 개입하지 않는다.
                 //
                 // unbounded = true 의무: false 면 incoming max(viewport)가 재개입하여 padded cover
-                // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다(R2).
+                // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다.
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = with(density) { gfx.paddedWidth.toDp() },
