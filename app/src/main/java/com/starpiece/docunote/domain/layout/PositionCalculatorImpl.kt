@@ -22,16 +22,16 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * 2. **Hit Test 위임**: [hitTest] 의 본문은 [LayoutEngine.hitTestText] 에 위임하고,
  *    결과를 화면 좌표 / [HitTestResult] 로 변환만 수행합니다.
  *
- * # 전환 매트릭스
+ * # 메서드별 책임
  *
- * | 메서드 | 본문 | 책임 |
+ * | 메서드 | 동작 | 책임 |
  * |--------|------|------|
- * | [getDPI] | 보존 (DPI 등식 SSoT) | 좌표 변환 |
- * | [setScreenSize] | 보존 (UI Module 화면 크기 주입) | viewport / 좌표 변환 |
- * | [documentToScreenPixel] | 보존 (EMU → pixel 단순 변환) | 좌표 변환 |
- * | [getParagraphScreenPosition] | 보존 (RectEMU 의 left/top → screen pixel) | 좌표 변환 |
- * | [documentToScreenRect] | 보존 (4-corner pixel 변환) | 좌표 변환 |
- * | [hitTest] | 위임 ([LayoutEngine.hitTestText]) | hit test |
+ * | [getDPI] | DPI 등식 SSoT | 좌표 변환 |
+ * | [setScreenSize] | UI Module 화면 크기 주입 | viewport / 좌표 변환 |
+ * | [documentToScreenPixel] | EMU → pixel 단순 변환 | 좌표 변환 |
+ * | [getParagraphScreenPosition] | RectEMU 의 left/top → screen pixel | 좌표 변환 |
+ * | [documentToScreenRect] | 4-corner pixel 변환 | 좌표 변환 |
+ * | [hitTest] | [LayoutEngine.hitTestText] 위임 | hit test |
  *
  * # entity 식별자 기반
  *

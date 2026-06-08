@@ -387,22 +387,23 @@ data class TransformState(
      * 성립한다 ([ViewportPivot.center] SSoT 공유). 무인자 [contentToScreen] 은 pivot-naive 라
      * round-trip 비정합이므로, pivot 이 활성 (scale != 1) 인 경로는 본 overload 를 사용한다.
      *
-     * ## Backward Compatibility
+     * ## transformOrigin 미지정 케이스
      *
-     * `transformOriginX = 0f`, `transformOriginY = 0f` default 사용 시:
+     * `transformOriginX = 0f`, `transformOriginY = 0f` 일 때 pivot 항이 소거되어
+     * 식이 다음으로 환원된다:
      * ```
      * screen = (content - offset) * scale + 0 * (1 - scale)
-     *        = (content - offset) * scale    (무인자 [contentToScreen] 과 동일)
+     *        = (content - offset) * scale    (pivot 미적용)
      * ```
      *
-     * → 무인자 overload 는 무수정 보존 (LSP).
+     * 이는 무인자 [contentToScreen] overload 와 동일한 결과를 산출한다 (LSP).
      *
      * @param contentX Content X coordinate (pixels)
      * @param contentY Content Y coordinate (pixels)
      * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @return Pair of screen coordinates (screenX, screenY)
      *
      * @see screenToContent
@@ -536,22 +537,23 @@ data class TransformState(
      *   = content  ✅
      * ```
      *
-     * ## Backward Compatibility
+     * ## transformOrigin 미지정 케이스
      *
-     * `transformOriginX = 0f`, `transformOriginY = 0f` default 값 사용 시:
+     * `transformOriginX = 0f`, `transformOriginY = 0f` 일 때 pivot 항이 소거되어
+     * 식이 다음으로 환원된다:
      * ```
      * content = (screen - 0 * (1 - scale)) / scale + offset
-     *         = screen / scale + offset    (기존 본문과 동일)
+     *         = screen / scale + offset    (pivot 미적용)
      * ```
      *
-     * → 기존 호출 site는 자연 흡수 (LSP 보장).
+     * pivot 을 지정하지 않는 호출은 이 형태로 동작한다 (LSP).
      *
      * @param screenX Screen X coordinate (pixels)
      * @param screenY Screen Y coordinate (pixels)
      * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @return Pair of content coordinates (contentX, contentY)
      */
     fun screenToContent(
