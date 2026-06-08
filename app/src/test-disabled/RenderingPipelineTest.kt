@@ -241,7 +241,7 @@ class RenderingPipelineTest {
     }
 
     /**
-     * renderDocumentOnly 동작 테스트
+     * renderDocument 동작 테스트
      *
      * 검증 항목:
      * - 커서 제외한 Document 렌더링
@@ -249,7 +249,7 @@ class RenderingPipelineTest {
      * - 커서 렌더링 없음 확인
      */
     @Test
-    fun `renderDocumentOnly renders document without cursor`() {
+    fun `renderDocument renders document without cursor`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 2,

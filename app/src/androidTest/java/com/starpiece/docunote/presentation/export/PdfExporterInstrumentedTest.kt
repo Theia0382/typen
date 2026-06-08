@@ -326,7 +326,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 핵심 회귀 검증
      *
-     * `renderDocumentOnly` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
+     * `renderDocument` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
      * 동일하게 렌더된 버그가 재발하면 본 테스트가 즉시 실패한다.
      *
      * # 검증 흐름
