@@ -43,13 +43,12 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *
  * # PageSettings 정합
  *
- * legacy PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
- * `withMargins` / `marginTop` / `marginBottom` / `marginLeft` / `marginRight` / `preset` /
- * `marginPreset`) 가 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 sub-data class
- * ([PageSize] / [PageMargins] / [Orientation]) + Presentation Layer enum
- * ([PageOrientation]) 직접 변환 패턴으로 재구성됩니다.
+ * [PageSettings] 는 helper API 없이 sub-data class
+ * ([PageSize] / [PageMargins] / [Orientation]) 만 보유하므로, 본 컴포저블은
+ * 이 sub-data class + Presentation Layer enum
+ * ([PageOrientation]) 를 직접 변환합니다.
  *
- * # UDQ-9 = B (PageOrientation Presentation enum 보존)
+ * # PageOrientation Presentation enum 보존
  *
  * Domain Layer 의 [Orientation] 은 EMU 좌표계 회전 정책을 표현하고, Presentation Layer
  * [PageOrientation] 은 SegmentedButton selection state / SerialName 영역 (대문자 컨벤션)

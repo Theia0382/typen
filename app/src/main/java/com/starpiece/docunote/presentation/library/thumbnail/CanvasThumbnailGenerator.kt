@@ -25,22 +25,22 @@ import java.io.FileOutputStream
  * 격리된 [ThumbnailRenderingStack] 으로 [Document] 의 첫 페이지를
  * `Bitmap` 에 렌더링한 뒤 WEBP_LOSSY 로 압축하여 저장한다.
  *
- * # 결정 (Planning P1, P3, P9)
+ * # 결정
  *
- * - **해상도**: [width] × [height] (기본 400×560, 5:7 비율) (P1)
- * - **포맷**: [Bitmap.CompressFormat.WEBP_LOSSY] q=[webpQuality] (기본 85) (P3)
+ * - **해상도**: [width] × [height] (기본 400×560, 5:7 비율)
+ * - **포맷**: [Bitmap.CompressFormat.WEBP_LOSSY] q=[webpQuality] (기본 85)
  *   - PNG 대비 ~30% 디스크 절감, API 30+ 보장 (Docunote minSdk=31)
- * - **첫 페이지만**: 다중 페이지 문서는 첫 페이지만 렌더링 (P9)
+ * - **첫 페이지만**: 다중 페이지 문서는 첫 페이지만 렌더링
  *
  * # 메모리 안전성
  *
  * - `Bitmap` 은 `finally` 블록에서 [Bitmap.recycle] 호출 → OOM 방지
  * - 호출당 격리 인스턴스 그래프는 GC 가 자동 회수
  *
- * # 실패 처리 (P4)
+ * # 실패 처리
  *
  * 모든 예외 ([Throwable]) 를 catch 하여 `false` 반환 + 로그.
- * 호출자는 boolean 만 분기 (lazy fallback, P7).
+ * 호출자는 boolean 만 분기 (lazy fallback).
  *
  * # Threading
  *
@@ -70,7 +70,7 @@ class CanvasThumbnailGenerator(
     override suspend fun generate(document: Document, outputFile: File): Boolean = withContext(dispatcher) {
         var bitmap: Bitmap? = null
         try {
-            // 1. 격리된 렌더링 스택 생성 (P6)
+            // 1. 격리된 렌더링 스택 생성
             val stack = stackFactory.create(document, width, height)
 
             // 2. 레이아웃 계산 (페이지 분할 등) — Layout 캐시 사전 계산.
@@ -80,7 +80,7 @@ class CanvasThumbnailGenerator(
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE) }
 
-            // 4. 첫 페이지만 렌더링 (P9 정합)
+            // 4. 첫 페이지만 렌더링
             //    [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
             //    각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).
             //    canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.
@@ -116,7 +116,7 @@ class CanvasThumbnailGenerator(
             Log.d(TAG, "Thumbnail generated: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
             true
         } catch (e: Throwable) {
-            // P4: 모든 예외 흡수 → false + 로그
+            // 모든 예외 흡수 → false + 로그
             Log.w(TAG, "Thumbnail generation failed for ${outputFile.absolutePath}", e)
             false
         } finally {
@@ -128,13 +128,13 @@ class CanvasThumbnailGenerator(
     companion object {
         private const val TAG = "ThumbGen"
 
-        /** 기본 너비 400px (Planning P1, 5:7 비율) */
+        /** 기본 너비 400px (5:7 비율) */
         const val DEFAULT_WIDTH: Int = 400
 
-        /** 기본 높이 560px (Planning P1, 5:7 비율) */
+        /** 기본 높이 560px (5:7 비율) */
         const val DEFAULT_HEIGHT: Int = 560
 
-        /** 기본 WEBP 품질 85 (Planning P3, 시각 품질 vs 디스크 균형) */
+        /** 기본 WEBP 품질 85 (시각 품질 vs 디스크 균형) */
         const val DEFAULT_WEBP_QUALITY: Int = 85
     }
 }

@@ -11,15 +11,15 @@ import java.io.File
  * [Document] 의 첫 페이지를 비트맵으로 렌더링하여 [outputFile] 에 저장한다.
  * 출력 포맷, 압축 품질, 해상도 등은 구현체의 책임이다.
  *
- * # 격리 정책 (Planning P6)
+ * # 격리 정책
  *
  * 구현체는 Editor 의 활성 렌더링 인스턴스를 재사용해서는 안 되며, 호출 시마다 독립된
  * 렌더링 스택을 생성해야 한다 — viewport / screenSize / scale 오염 방지.
  *
- * # 실패 처리 (Planning P4)
+ * # 실패 처리
  *
  * 모든 예외는 구현체가 catch 하여 `false` 로 반환하고, 로그를 남긴다.
- * 호출자는 단순 boolean 만 분기하면 된다 (lazy fallback 전략, P7).
+ * 호출자는 단순 boolean 만 분기하면 된다 (lazy fallback 전략).
  *
  * # Threading
  *

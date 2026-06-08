@@ -733,24 +733,24 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
 }
 
 /**
- * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문
- * (  — InkInputLayer 본문 흡수 —  +  Stage
- * 5 +  산출 정합 보존 +  — ERASER per-frame eraseStrokeElementsAt
- * 결선 영역 추가).
+ * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문.
  *
- * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER ( 산출 보존)
+ * InkInputLayer 가 손글씨 stroke 본문을 흡수하며, ERASER 는 per-frame
+ * eraseStrokeElementsAt 로 결선한다.
+ *
+ * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
  *
  * 1. **first hit** — inputCoordinateResolver.contentPixelToPageLocalEMU 위임. hit miss 시 gesture 종료.
  * 2. **startLiveStroke** — first hit 의 page-local EMU + pressure 로 [HandwritingViewModel.startLiveStroke]
  *    dispatch.
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
- *      outer Box 의 multi-touch only path 위임 —  산출 정합).
+ *      outer Box 의 multi-touch only path 위임).
  *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure).
  *    - **up** → [resolveTargetPageId] 위임 + [HandwritingViewModel.endLiveStroke] dispatch
  *      (penConfig.penType / color / baseWidth 인자) + change.consume().
  *
- * # ERASER 분기 ( — + 정합)
+ * # ERASER 분기
  *
  * [PenConfig.penType] 가 [PenType.ERASER] 인 경우 firstHit 산출 직후 ERASER path 로 routing
  * 한다. ERASER path 의 본문은 PEN / PRESSURE_PEN / HIGHLIGHTER path 와 완전히 분리되며 (mutation
@@ -796,11 +796,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
- *   transform 결선을 매 호출 fresh read 로 보장 — closure 안 capture 된 stale snapshot 차단
- *   (). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ *   transform 결선을 매 호출 fresh read 로 보장 — closure 안 capture 된 stale snapshot 차단.
+ *   본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
  *   자체가 cascading 되며, [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 첫 줄에서
  *   `transformStateProvider()` invoke 가 fresh TransformState 를 산출.
  * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
@@ -826,7 +825,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
-    //   outer Box 의 multi-touch only path 위임 ( 산출 정합).
+    // outer Box 의 multi-touch only path 에 위임한다.
     val initialPressedCount = currentEvent.changes.count { it.pressed }
     if (initialPressedCount >= 2) {
         return
@@ -858,9 +857,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     }
 
     // ============================================================================
-    //   — PenType.ERASER 분기 (+
-    //   + + 정합 — 라인 지우개
-    //   per-frame eraseStrokeElementsAt + cancelLiveStroke 결선)
+    // PenType.ERASER 분기 — 라인 지우개
+    //   per-frame eraseStrokeElementsAt + cancelLiveStroke 결선
     //
     // ERASER path 는 startLiveStroke / continueLiveStroke / endLiveStroke / AddOverlay
     // dispatch 0 (mutation 0 정합) — 매 frame eraseStrokeElementsAt 호출 + up 시점
@@ -883,10 +881,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         return
     }
 
-    // 기존 path — PEN / PRESSURE_PEN / HIGHLIGHTER ( +  +
-    //    산출 보존).
-    // PointEMU.x/y (Long EMU,    정합) → StrokePoint(x: Long, y: Long, ...)
-    // (   정합) 직접 정합 — narrow conversion 0.
+    // PEN / PRESSURE_PEN / HIGHLIGHTER path.
+    // PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 — narrow conversion 0.
     handwritingViewModel.startLiveStroke(
         StrokePoint(
             x = firstHit.point.x,
@@ -922,7 +918,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         val change = event.changes.first()
 
         if (change.changedToUp()) {
-            // up — endLiveStroke (+ ).
+            // up — endLiveStroke.
             val targetPageId = resolveTargetPageId(document, cursor)
             if (targetPageId != null) {
                 handwritingViewModel.endLiveStroke(
@@ -939,7 +935,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                     )
                 }
             } else {
-                // defensive — document.pages 가 빈 list (이론상 도달 불가, R1 정합).
+                // defensive — document.pages 가 빈 list (이론상 도달 불가).
                 handwritingViewModel.cancelLiveStroke()
                 Log.w(
                     TAG,
@@ -965,8 +961,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
-                // PointEMU.x/y (Long EMU,    정합) → StrokePoint(x: Long, y: Long, ...)
-                // (   정합) 직접 정합 — narrow conversion 0.
+                // PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 — narrow conversion 0.
                 handwritingViewModel.continueLiveStroke(
                     StrokePoint(
                         x = hit.point.x,
@@ -984,8 +979,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
 }
 
 /**
- * [PenType.ERASER] 입력의 per-frame line-eraser 본문 (  —
- * + + + 정합).
+ * [PenType.ERASER] 입력의 per-frame line-eraser 본문.
  *
  * # 책임
  *
@@ -999,8 +993,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *
  * # 본문
  *
- * 1. **targetPageId 결정** — [resolveTargetPageId] 위임 (+ 정합 —
- *    cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
+ * 1. **targetPageId 결정** — [resolveTargetPageId] 위임
+ *    (cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
  *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
  *    path).
  * 2. **eraserRadiusEmu 산출** — `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`
@@ -1009,7 +1003,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    로 [HandwritingViewModel.eraseStrokeElementsAt] 호출.
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
- *      outer Box 의 multi-touch only path 위임 —  산출 정합).
+ *      outer Box 의 multi-touch only path 위임).
  *    - **drag** → contentPixelToPageLocalEMU 변환 + 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
  *      호출 (per-frame hit-test). hit == null (영역 밖) 인 경우 frame skip.
  *    - **up** → [HandwritingViewModel.cancelLiveStroke] 호출 (정합 —
@@ -1024,12 +1018,11 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
  *   cancelLiveStroke dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading. firstHit 산출 시점은 caller ([runStrokePath]) 가 자체 cascading 적용.
- *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 차단 ().
+ *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 를 차단한다.
  * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
@@ -1057,7 +1050,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
-    // 1. targetPageId 결정 — resolveTargetPageId 위임 (+ 정합).
+    // 1. targetPageId 결정 — resolveTargetPageId 위임.
     val targetPageId = resolveTargetPageId(document, cursor)
     if (targetPageId == null) {
         Log.w(
@@ -1073,9 +1066,9 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     val eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)
 
     // 3. first frame eraseStrokeElementsAt — firstHit 의 page-local EMU 좌표 사용.
-    // PointEMU.x/y (Long EMU,    정합) / pointToEMU (Long EMU 반환,
-    //   정합) → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long, eraserRadius: Long)
-    // (   정합) 직접 정합 — narrow conversion 0.
+    // PointEMU.x/y (Long EMU) / pointToEMU (Long EMU 반환)
+    //   → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long, eraserRadius: Long)
+    //   직접 정합 — narrow conversion 0.
     handwritingViewModel.eraseStrokeElementsAt(
         pageId = targetPageId,
         eraserCenterX = firstHit.point.x,
@@ -1141,9 +1134,9 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                 transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
-                // PointEMU.x/y (Long EMU,    정합) / pointToEMU (Long EMU 반환,
-                //    정합) → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long,
-                // eraserRadius: Long) (   정합) 직접 정합 — narrow conversion 0.
+                // PointEMU.x/y (Long EMU) / pointToEMU (Long EMU 반환)
+                //   → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long,
+                //   eraserRadius: Long) 직접 정합 — narrow conversion 0.
                 handwritingViewModel.eraseStrokeElementsAt(
                     pageId = targetPageId,
                     eraserCenterX = hit.point.x,
@@ -1159,19 +1152,18 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 }
 
 /**
- * Touch + Switch OFF + InputMode.TextInput 입력의 cursor placement tap 본문
- * (  — TapToMoveCursorLayer 본문 흡수 —  +
- *  +  산출 정합 보존).
+ * Touch + Switch OFF + InputMode.TextInput 입력의 cursor placement tap 본문.
+ *
+ * TapToMoveCursorLayer 가 흡수한다.
  *
  * # 본문 흡수 path
  *
  * 1. **multi-touch detection** — 매 frame `pressedCount >= 2` 검증 시 tap cancel + 즉시 return
- *    (consume 0 → outer Box 의 pinch zoom + pan path 위임 —  산출 정합).
- *      — ( fix) 영역 보강 —
- *    runStrokePath / runEraserPath / runShapePath sibling 본문 패턴 정합 (DRY). 본 path 는
+ *    (consume 0 → outer Box 의 pinch zoom + pan path 에 위임).
+ *    runStrokePath / runEraserPath / runShapePath sibling 본문 패턴과 정합 (DRY). 본 path 는
  *    mid-tap live state 0 이므로 cancel target 부재 (state mutation 0).
  * 2. **drag detection** — touchSlop 초과 movement 시 tap cancel + 즉시 return (consume 0 →
- *    outer Box 의 1-finger Touch panning 위임 —  산출 정합).
+ *    outer Box 의 1-finger Touch panning 에 위임).
  * 3. **up detection** — drag 미발생 + change.changedToUp() 진입 시:
  *    - inputCoordinateResolver.contentPixelToPageLocalEMU → [PageLocalHit] non-null 분기 안:
  *      - [EditorCommand.MoveCursor] + [CursorTarget.Coordinate] dispatch.
@@ -1182,8 +1174,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * # firstDown.consume() — 미수행
  *
  * 본 helper 는 firstDown.consume() 을 호출하지 않는다 (caller 의 when 분기에서도 호출 0). drag
- * 진입 시 outer Box 의 1-finger Touch panning path 위임이 가능해야 함 ( 산출
- * 정합).
+ * 진입 시 outer Box 의 1-finger Touch panning path 위임이 가능해야 한다.
  *
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득).
@@ -1191,9 +1182,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * @param document 현재 [Document].
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가
  *   cascading — tap 의 content pixel 좌표 (screen space, zoomed) → page-local EMU 환산 시점에
  *   `transformStateProvider()` invoke fresh read → inverse transform 적용 (closure stale capture
  *   차단).
@@ -1227,9 +1217,8 @@ private suspend fun AwaitPointerEventScope.runTapPath(
         val pressedCount = event.changes.count { it.pressed }
 
         // 2-finger 진입 → tap cancel + gesture 종료 (consume 0 → outer Box pinch zoom + pan
-        //   위임 —  산출 정합).   —
-        //   ( fix) 영역. runStrokePath / runEraserPath / runShapePath sibling
-        //   본문 패턴 정합 (DRY) — 본 path 는 mid-tap live state 0 이므로 cancel target 부재
+        //   에 위임). runStrokePath / runEraserPath / runShapePath sibling
+        //   본문 패턴과 정합 (DRY) — 본 path 는 mid-tap live state 0 이므로 cancel target 부재
         //   (state mutation 0).
         if (pressedCount >= 2) {
             if (BuildConfig.DEBUG) {
@@ -1280,16 +1269,14 @@ private suspend fun AwaitPointerEventScope.runTapPath(
 
 /**
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
- * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다
- * (  — TapToMoveCursorLayer.dispatchTapAtContentPixel 본문 흡수 —
- *  +  산출 정합 보존).
+ * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
+ * TapToMoveCursorLayer.dispatchTapAtContentPixel 가 흡수한다.
  *
  * @param document 현재 [Document].
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — tap 의 [contentX] / [contentY] (screen space,
  *   zoomed) → content space (unzoomed) 환산 시점에 `transformStateProvider()` invoke 가 fresh
  *   TransformState 산출 (closure stale capture 차단).
@@ -1300,12 +1287,12 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  *   (Py = viewportHeight / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
  *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
- * @param contentX tap 의 content space x (px).  이후 outer Box (graphicsLayer
- *   외부) 의 screen space (zoomed) 좌표 —  이후 본 함수가
+ * @param contentX tap 의 content space x (px). outer Box (graphicsLayer
+ *   외부) 의 screen space (zoomed) 좌표를 본 함수가
  *   [inputCoordinateResolver.contentPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
  *   inverse transform 위임 (fresh read 정합).
- * @param contentY tap 의 content space y (px).  이후 outer Box (graphicsLayer
- *   외부) 의 screen space (zoomed) 좌표 —  이후 본 함수가
+ * @param contentY tap 의 content space y (px). outer Box (graphicsLayer
+ *   외부) 의 screen space (zoomed) 좌표를 본 함수가
  *   [inputCoordinateResolver.contentPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
  *   inverse transform 위임 (fresh read 정합).
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
@@ -1361,20 +1348,19 @@ private fun dispatchTapAtContentPixel(
         )
     }
 
-    // onTapDispatched callback 호출 ( 산출 정합 보존).
+    // onTapDispatched callback 호출.
     onTapDispatched()
 }
 
 /**
- * [Cursor.pageId] 를 우선 사용하여 endLiveStroke targetPageId 를 결정한다
- * (  — InkInputLayer.resolveTargetPageId 본문 흡수 —
- * + + 정합 보존).
+ * [Cursor.pageId] 를 우선 사용하여 endLiveStroke targetPageId 를 결정한다.
+ * InkInputLayer.resolveTargetPageId 가 흡수한다.
  *
  * # 결정 정책
  *
- * 1. ****: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
+ * 1. **primary**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
  * 2. **fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
- *    첫 [PermanentPage] 를 fallback 으로 사용. **** — fallback 진입 시점에
+ *    첫 [PermanentPage] 를 fallback 으로 사용. fallback 진입 시점에
  *    [Log.w] 로 명시 로깅 (silent failure 가시성 정합).
  * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
  *    불가) → `null` 반환. 호출자 ([runStrokePath]) 가 별도 [Log.w] + cancelLiveStroke 처리.
@@ -1387,7 +1373,7 @@ private fun resolveTargetPageId(
     document: Document,
     cursor: Cursor
 ): PageId? {
-    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 ().
+    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용.
     val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
     if (cursorPage != null) {
         return cursorPage.id
@@ -1408,8 +1394,7 @@ private fun resolveTargetPageId(
 }
 
 /**
- * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문 (  —
- *  + + + 정합).
+ * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
  *
  * # 책임
  *
@@ -1426,8 +1411,8 @@ private fun resolveTargetPageId(
  *
  * 1. **first hit** — [InputCoordinateResolver.contentPixelToPageLocalEMU] 위임. hit miss 시 gesture 종료
  *    (cumulative content 영역 밖 — 도형 그리기 시작 0).
- * 2. **targetPageId 결정** — [resolveTargetPageId] 위임 (+ 정합 —
- *    cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
+ * 2. **targetPageId 결정** — [resolveTargetPageId] 위임
+ *    (cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
  *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
  *    path).
  * 3. **startDrawing** — first hit 의 page-local [com.starpiece.docunote.domain.layout.model.PointEMU]
@@ -1435,7 +1420,7 @@ private fun resolveTargetPageId(
  *    (SSoT — ShapeLayer 의 collectAsState 결선 자연 시각화).
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료 (consume 0, outer Box
- *      의 multi-touch only path 위임 —  산출 정합).
+ *      의 multi-touch only path 에 위임).
  *    - **drag** → [InputCoordinateResolver.contentPixelToPageLocalEMU] 변환 + [ShapeViewModel.updateDrawing]
  *      dispatch (page-local PointEMU). hit == null (cumulative content 영역 밖) 인 경우 frame
  *      skip — 사용자가 viewport 밖으로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개 (도형
@@ -1446,8 +1431,8 @@ private fun resolveTargetPageId(
  * # firstDown.consume() — caller 책임
  *
  * 본 helper 는 firstDown.consume() 을 직접 호출하지 않는다 — caller (EditorInputLayer 본문 안
- * ShapeDrawing 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출 ( 의
- * PointerType.Stylus / Eraser / Touch+fingerAsPenEnabled 분기 패턴 정합).
+ * ShapeDrawing 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출한다
+ * (PointerType.Stylus / Eraser / Touch+fingerAsPenEnabled 분기 패턴 정합).
  *
  * # PointerType 무관 routing (정합)
  *
@@ -1462,12 +1447,11 @@ private fun resolveTargetPageId(
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
  *   cancelDrawing dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda ( Iteration
- *   15  — + 정합 —  의 `transformState:
- *   TransformState` snapshot 인자 폐기). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading. gesture 진행 중 zoom / pan 변화 시점에도 closure stale
- *   capture 차단 ().
+ *   capture 를 차단한다.
  * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
@@ -1496,7 +1480,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
-    //   outer Box 의 multi-touch only path 위임 ( 산출 정합 — runStrokePath
+    //   outer Box 의 multi-touch only path 에 위임 (runStrokePath
     //   sibling pattern).
     val initialPressedCount = currentEvent.changes.count { it.pressed }
     if (initialPressedCount >= 2) {
@@ -1528,7 +1512,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         return
     }
 
-    // 2. targetPageId 결정 — resolveTargetPageId 위임 (+ 정합).
+    // 2. targetPageId 결정 — resolveTargetPageId 위임.
     //    도형 그리기 path 는 cursor.pageId 우선 (사용자가 cursor 가 위치한 page 안에
     //    도형 그릴 가능성 높음) + 첫 PermanentPage fallback (이론상 도달 불가 path).
     //
@@ -1563,7 +1547,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         val pressedCount = event.changes.count { it.pressed }
 
         // 2-finger 진입 → cancelDrawing + gesture 종료 (consume 0 → outer Box pinch zoom + pan
-        //   위임 —  산출 정합).
+        //   에 위임).
         if (pressedCount >= 2) {
             shapeViewModel.cancelDrawing()
             if (BuildConfig.DEBUG) {

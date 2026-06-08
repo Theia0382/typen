@@ -59,7 +59,7 @@ enum class ImageInsertMode {
  * 선택 상태([selectedImageId] / [selectedImageElement]) · 조작 mode([imageMode]) · element 집계
  * ([allImageElements]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
  * 가 소유하고 ViewModel 은 read-only forward 합니다. ViewModel 은 자체 선택 / 조작 MutableStateFlow
- * 를 보유하지 않습니다 (R1 — 이중 소유 차단).
+ * 를 보유하지 않습니다 (이중 소유 차단).
  *
  * # 조작 forwarding 규약
  *

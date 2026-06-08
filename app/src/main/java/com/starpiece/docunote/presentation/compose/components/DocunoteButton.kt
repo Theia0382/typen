@@ -106,8 +106,7 @@ fun DocunoteTextButton(
 /**
  * 기본 프리뷰: Light/Dark 모드 테스트
  *
- * Before: 2개의 @Preview 어노테이션 필요
- * After: @LightDarkPreviews 1개로 대체
+ * @LightDarkPreviews 1개로 Light/Dark 두 모드를 함께 표시합니다.
  */
 @LightDarkPreviews
 @Composable

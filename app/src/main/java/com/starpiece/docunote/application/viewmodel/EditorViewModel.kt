@@ -30,22 +30,21 @@ import kotlinx.coroutines.launch
  * `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition
  * 됩니다.
  *
- * # 5 ViewModel 통합
+ * # 단일 ViewModel
  *
- * 5 legacy ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel`
- * / `TextInputViewModel` / `LayoutViewModel`) 의 책임을 단일 [EditorCommand] dispatch 로 통합.
- * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화.
+ * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
+ * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화한다.
  *
  * # 6 [StateFlow]
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
  * 2. [cursor] — 현재 [Cursor] (PageId / paragraphId / charOffset 3-tuple)
  * 3. [selection] — 현재 [Selection] (anchor / focus 2 cursor)
- * 4. [documentVersion] — Document 인스턴스 변경 카운터 (UDQ-6 = C)
+ * 4. [documentVersion] — Document 인스턴스 변경 카운터
  * 5. [lastOutcome] — 직전 dispatch 의 [ExecutionOutcome] (사용자 피드백 / 토스트 / 로깅)
  * 6. [pendingFormat] — collapsed-selection 서식 토글의 transient state ([TextFormatPatch])
  *
- * # documentVersion 정책 (UDQ-6 = C — 별도 [MutableStateFlow])
+ * # documentVersion 정책 (별도 [MutableStateFlow])
  *
  * Editor v0.3 spec §11.3: [Document] 인스턴스가 변경되었을 때만 [documentVersion] 이 증가합니다
  * (cursor / selection 만 변경된 [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] 에서는
@@ -56,12 +55,10 @@ import kotlinx.coroutines.launch
  * 를 갖는지 입니다 — Editor 의 immutable copy-on-write 정책상 mutation 이 발생하면 항상 새
  * 인스턴스가 산출되므로 referential equality 비교만으로 정확히 판정 가능합니다.
  *
- * # AutoSaveEffect 재사용 (D9 = A)
+ * # AutoSaveEffect 재사용
  *
- * 본 Stage 는 [AutoSaveEffect] (Compose 의 `LaunchedEffect`) 의 변경을 0 으로 유지합니다.
- * AutoSaveEffect 는 본 [documentVersion] [StateFlow] 를 구독하여 [Channel.CONFLATED] +
- * `debounce(2s)` + onPause / onDispose flush 흐름을 보존합니다 (:
- * `documentVersion` KDoc link 갱신).
+ * [AutoSaveEffect] (Compose 의 `LaunchedEffect`) 는 본 [documentVersion] [StateFlow] 를
+ * 구독하여 [Channel.CONFLATED] + `debounce(2s)` + onPause / onDispose flush 흐름을 유지합니다.
  *
  * # Application Layer 위치
  *
@@ -171,7 +168,7 @@ class EditorViewModel(
 
  private val _documentVersion = MutableStateFlow(0L)
  /**
- * [Document] 인스턴스 변경 counter (UDQ-6 = C).
+ * [Document] 인스턴스 변경 counter.
  *
  * Compose 의 `collectAsState()` 가 [Document] 인스턴스 변경을 referential equality 로 감지하지
  * 못하는 경우 (상위 컴포넌트가 [Document] 를 capture 하는 시점에 따라) 에 대비해, 별도 [Long]
@@ -217,7 +214,7 @@ class EditorViewModel(
  *   composing 흐름에서 RollbackToSnapshot + InsertText 순서로 dispatch 되므로
  *   pending 이 소비되어야 함).
  *
- * # Undo 비대상 (D3 = A)
+ * # Undo 비대상
  *
  * pendingFormat 설정은 Document mutation 이 아니므로 UndoStack 에 push 되지 않습니다.
  * Undo 실행 시 pendingFormat 은 자동 해제됩니다.
@@ -330,7 +327,7 @@ class EditorViewModel(
  * **Phase 5**: [applyResult] 로 5 StateFlow 갱신 (document / cursor / selection /
  * documentVersion / lastOutcome).
  *
- * # AutoSave 트리거 (D9 = A)
+ * # AutoSave 트리거
  *
  * [_documentVersion] 증가가 자동으로 AutoSaveEffect 의 `LaunchedEffect` 를 트리거합니다 —
  * 본 ViewModel 안에서 별도 호출은 불필요 (Compose 의 declarative observation).
@@ -437,7 +434,7 @@ class EditorViewModel(
  * 부모 PermanentPage 로 자동 resolve 되며, paragraph 중간 cursor 의 경우 paragraph split 이
  * 선행됩니다.
  *
- * # 분할 후 상태 (D2 = A 정합)
+ * # 분할 후 상태
  *
  * 분할 후 [cursor] 는 새로 생성된 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동
  * 하며, 활성 [selection] 은 cross-PermanentPage 차단 정합으로 해제됩니다 (collapsed
@@ -457,7 +454,7 @@ class EditorViewModel(
  * 페이지 합치기 헬퍼 — [EditorCommand.MergeAdjacentPages] dispatch 와 동치.
  *
  * Editor spec v0.4 §8.5 정합. 사용자 명시 인자로 전달된 두 인접 PermanentPage 를 결합합니다
- * (D5 = A — 사용자 명시 anchor / merged 정책). [anchorPermanentPageId] 의 PermanentPage 는
+ * (사용자 명시 anchor / merged 정책). [anchorPermanentPageId] 의 PermanentPage 는
  * 결합 후에도 정체성 / pageSettings 가 보존되며, [mergedPermanentPageId] 의 PermanentPage 는
  * anchor 에 흡수되어 Document 에서 제거됩니다.
  *
@@ -535,7 +532,7 @@ class EditorViewModel(
  *    - paragraph 또는 Run 이 없으면 default [TextFormat].
  * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
  *
- * # DRY (UDQ-1 = B)
+ * # DRY
  *
  * [com.starpiece.docunote.domain.document.findRunAtOffset] (Domain Layer SSoT 유틸리티) 와
  * [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application Layer 에서
@@ -601,13 +598,13 @@ class EditorViewModel(
  /**
  * [EditorResult] 를 5 [StateFlow] 에 적용 — [dispatch] 의 결과 처리 본문.
  *
- * UDQ-6 = C 의 [_documentVersion] 증가 정책은 본 메서드에서만 결정됩니다.
+ * [_documentVersion] 증가 정책은 본 메서드에서만 결정됩니다.
  *
  * [pendingFormat] 은 본 메서드의 책임 밖입니다 — [dispatch] 의 Phase 2 / Phase 4 에서
  * 직접 관리됩니다.
  */
  private fun applyResult(result: EditorResult) {
- // UDQ-6 = C: Document 인스턴스 변경 시만 documentVersion ++
+ // Document 인스턴스 변경 시만 documentVersion ++
  if (result.document !== _document.value) {
  _document.value = result.document
  _documentVersion.value += 1L

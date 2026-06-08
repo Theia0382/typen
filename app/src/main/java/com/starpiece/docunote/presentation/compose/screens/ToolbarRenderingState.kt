@@ -5,8 +5,7 @@ package com.starpiece.docunote.presentation.compose.toolbar
  *
  * # 책임
  *
- * 폐기된 legacy [com.starpiece.docunote.application.viewmodel.RenderingViewState] 의 자리를
- * 대체합니다 (UDQ-1 = A 정합 — RenderingViewModel 폐기). DRAW 탭 / DrawTab UI 가 표시하는
+ * DRAW 탭 / DrawTab UI 가 표시하는
  * 펜 / 손글씨 모드 관련 UI 상태를 캡슐화합니다.
  *
  * # 영역 분리

@@ -12,7 +12,7 @@ import java.io.OutputStream
  * 파일 읽기/쓰기/삭제 등 기본적인 파일 시스템 작업을 추상화합니다.
  * **Platform-agnostic interface** — Android Framework 의존성 없음
  *
- * # Hybrid SafFileBridge (D2 = C)
+ * # Hybrid SafFileBridge
  *
  * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다.
  * SAF Uri 처리는 [SafFileBridge] 가 위임받아 처리하며, atomic write 정책의 봉인은
@@ -23,13 +23,8 @@ import java.io.OutputStream
  * - **FileManager**: Path 기반 atomic write/read (Platform-agnostic)
  * - **[SafFileBridge]**: SAF Uri 처리 (Android Framework 의존 — Data Layer 어댑터)
  *
- * 변경 전 (이전):
- * - `writeAtomic(uri: Uri, ...)` 오버로드 보유 → Android Framework 의존
- * - `readStream(uri: Uri, ...)` 오버로드 보유 → Android Framework 의존
- *
- * 변경 후 :
- * - Uri 오버로드 모두 제거 → interface 순수성 확보
- * - Uri 처리 책임은 [SafFileBridge] 로 이관 (atomic 정책 봉인 보존)
+ * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지하며 (Uri 오버로드 없음),
+ * SAF Uri 처리 책임은 [SafFileBridge] 가 전담합니다 (atomic 정책 봉인 보존).
  *
  * # Atomic Write 정책 (모든 쓰기에 자동 적용)
  *

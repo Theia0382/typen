@@ -78,7 +78,7 @@ data class DnoteFormatVersion(
          *
          * 형식 변경 시 본 상수만 업데이트합니다 (SSoT).
          *
-         * # 변경 이력
+         * # 버전별 형식 및 호환성
          * - **v1.0**: 최초 형식 정의
          * - **v1.1**: manifest.displayName 필드 추가.
          *   Loose 호환성 (Major 일치) 정책으로 1.0 파일도 정상 로드되며,

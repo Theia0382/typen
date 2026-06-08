@@ -18,17 +18,14 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  *
  * # 도메인 모델
  *
- * - legacy `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
- *   → Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
- *   atomic transaction 으로 통합.
- * - legacy `getShape(shapeId: String)` / `getShapesInParagraph` / `getAllShapes` /
- *   `updateGeometry` / `updateStyle` / `applyTransform` / `deleteShape` / `findShapeAt`
- *   직접 호출 패턴 폐기 → Page.overlays 조회 / 변경은 호출자 (ViewModel) 가
+ * - Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
+ *   atomic transaction 으로 통합한다 (본 엔진은 element 산출만 담당).
+ * - Page.overlays 조회 / 변경은 호출자 (ViewModel) 가
  *   [com.starpiece.docunote.domain.document.model.Document] / [com.starpiece.docunote.domain.document.model.Page]
- *   immutable copy-on-write 로 직접 수행 (HandwritingViewModel.eraseStrokeElementsAt
+ *   immutable copy-on-write 로 직접 수행한다 (HandwritingViewModel.eraseStrokeElementsAt
  *   패턴 정합).
- * - legacy `id: String` → [com.starpiece.docunote.domain.document.model.ElementId] 정합 —
- *   builder 가 새 ElementId 를 자동 발급.
+ * - element 식별자는 [com.starpiece.docunote.domain.document.model.ElementId] 다 —
+ *   builder 가 새 ElementId 를 자동 발급한다.
  *
  * # 사용 예
  *

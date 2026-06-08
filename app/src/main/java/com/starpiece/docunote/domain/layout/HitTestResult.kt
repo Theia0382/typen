@@ -10,22 +10,14 @@ import com.starpiece.docunote.domain.document.model.RunId
  * 화면 터치 좌표 → 문서 위치 매핑의 결과를 sealed hierarchy 로 표현합니다. Page-First
  * Domain Model 식별자 기반으로 정의됩니다.
  *
- * # 변경
+ * # 식별자 기반 표현
  *
- * | 항목 | legacy | (본 정의) |
- * |------|----|----|
- * | 식별자 | `Section` / `Paragraph` / `Run` 인스턴스 직접 노출 | [PageId] / [ParagraphId] / [RunId] (typed value class) |
- * | Section 보유 | `Success.section: Section` | **폐기** (Section 모델 폐기, [PageId] 가 대체) |
- * | Paragraph 인스턴스 | `Success.paragraph: Paragraph` (mutable) | [ParagraphId] (immutable value class) |
- * | Run 인스턴스 | `Success.run: Run` | [RunId] + segment 식별 (line / segment / charOffset) |
- * | NoSection / NoParagraph 분기 | `Section?` 인스턴스 노출 | [PageId] (있으면 정합 page) 만 노출 |
+ * - 식별자: [PageId] / [ParagraphId] / [RunId] (typed value class) 를 노출한다.
+ * - Run 위치: [RunId] + segment 식별 (line / segment / charOffset).
+ * - page 분기: [PageId] (있으면 정합 page) 만 노출한다.
  *
- * legacy entity (`Section` / `Paragraph` / `Run`) 의존을 식별자 기반으로 재정의하여
- * PositionCalculator 의 인터페이스 시그니처는 보존하면서 내부 식별자만 기반으로 갱신합니다.
- *
- * 호출자 (CursorViewModel / ParagraphViewModel / TextEditorViewModel 등) 는 `Success.section` /
- * `Success.paragraph` / `Success.run` 직접 참조 코드를 갖고 있으며, Editor 영역에서 entity 기반으로
- * 일괄 마이그레이션 합니다.
+ * entity 인스턴스를 직접 노출하지 않고 식별자 기반으로 표현하여, PositionCalculator 의
+ * 인터페이스 시그니처를 유지하면서 내부 식별자만 노출합니다.
  *
  * # Domain Layer 순수성
  *

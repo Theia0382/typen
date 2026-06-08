@@ -25,7 +25,7 @@ import kotlinx.serialization.Serializable
  * }
  * ```
  *
- * # 시간 처리 (P8)
+ * # 시간 처리
  * - `createdAt` / `modifiedAt` 는 ISO-8601 UTC String으로 보관 (예: "2026-04-26T12:34:56Z")
  * - 본 모델은 String만 받고 시간 검증/생성 로직 없음
  * - 모델 생성 시 빈 문자열("") 허용 (writer 가 `Instant.now().toString()` 주입)

@@ -28,8 +28,8 @@ import kotlin.math.sqrt
  *
  * - 손글씨 [StrokeElement] 산출 + [EditorViewModel] 위임 (Page.overlays 추가는
  *   [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic transaction 트리거 가능).
- * - 실시간 stroke point 누적 ([liveStrokePoints]) — UDQ-8 = B 정합 (Compose
- *   State<List<StrokePoint>> 기반 immutable 누적).
+ * - 실시간 stroke point 누적 ([liveStrokePoints]) — Compose
+ *   State<List<StrokePoint>> 기반 immutable 누적.
  * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
  * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
@@ -41,13 +41,13 @@ import kotlin.math.sqrt
  *   PermanentPage 시 PageId 승계 I-FP3).
  * - 지우개: page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
  *
- * # UDQ-2 = A 정합 (StrokeSerializerUtil 폐기)
+ * # StrokeSerializerUtil 폐기
  *
  * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .dnote 직렬화는
  * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 PageElement
  * polymorphic 직렬화 (`@SerialName("stroke")` discriminator) 가 자동 처리합니다.
  *
- * # UDQ-8 = B 정합 (Compose live preview)
+ * # Compose live preview
  *
  * 사용자 펜 입력 중 [liveStrokePoints] 에 immutable List<StrokePoint> 가 누적됩니다.
  * endStroke 시점에 누적된 List 가 즉시 새 [StrokeElement] 로 packing 되어
@@ -70,7 +70,7 @@ class HandwritingViewModel(
 ) : ViewModel() {
 
     /**
-     * 실시간 stroke point 누적 (UDQ-8 = B — Compose State<List<StrokePoint>>).
+     * 실시간 stroke point 누적 (Compose State<List<StrokePoint>>).
      *
      * 사용자 펜 입력 중 누적되는 immutable [StrokePoint] List. UI (InkLayer / EditorCanvas)
      * 가 collectAsState() 로 구독하여 live preview path 를 매 프레임 리렌더링합니다.
@@ -122,7 +122,7 @@ class HandwritingViewModel(
     /**
      * 진행 중 stroke 종료 — [StrokeElement] 산출 + [EditorCommand.AddOverlay] dispatch.
      *
-     * # UDQ-8 = B 정합
+     * # live preview 종료
      *
      * 누적된 [_liveStrokePoints] 의 immutable List 를 사용해 [StrokeElement] 를 산출하고,
      * [EditorCommand.AddOverlay] 를 [editorViewModel.dispatch] 로 위임합니다. EphemeralPage
@@ -201,7 +201,7 @@ class HandwritingViewModel(
     /**
      * 지정 위치의 지우개 범위 내 [StrokeElement] 를 삭제합니다.
      *
-     * # 알고리즘 (legacy 동작 보존)
+     * # 알고리즘
      *
      * 1. **Bounding Box 빠른 필터링**: 지우개 영역과 교차하는 [StrokeElement] 사전 필터.
      * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.
@@ -252,7 +252,7 @@ class HandwritingViewModel(
                     return@launch
                 }
 
-                // 2. UDQ-179-2 정합 — 각 element 별 단일 RemoveOverlay dispatch (multi loop).
+                // 2. 각 element 별 단일 RemoveOverlay dispatch (multi loop).
                 //    각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 보장.
                 for (element in elementsToRemove) {
                     editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, element.id))

@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.model.*
  * 화면 픽셀 좌표와 문서 EMU 좌표 간 변환을 수행하고,
  * 화면 터치 위치를 문서 구조(Section, Paragraph, Run)로 매핑합니다.
  *
- * MVP  간소화:
+ * 간소화 범위:
  * - 기본 좌표 변환 (EMU ↔ Pixel)
  * - Paragraph 레벨 hit test만 지원
  * - 줌 레벨 고정 (1.0)
@@ -19,7 +19,7 @@ import com.starpiece.docunote.domain.layout.model.*
  * - 줌/패닝 지원
  * - 공간 인덱싱 최적화
  *
- * 좌표 공간 정의 ( 명확화):
+ * 좌표 공간 정의:
  * - Screen Space: 디바이스 화면 좌표 (원점 = 화면 왼쪽 상단)
  * - Content Space: 문서 콘텐츠 좌표 (원점 = 문서 첫 페이지 왼쪽 상단)
  * - Document EMU: .docx 표준 좌표 (원점 = 문서 시작점)
@@ -45,11 +45,11 @@ interface PositionCalculator {
      * 화면 DPI 반환
      *
      * EMU → 픽셀 변환에 사용되는 DPI 값을 반환합니다.
-     * 본 메서드는   에서 인터페이스 시그니처로 추가되어
-     * `(positionCalculator as? PositionCalculatorImpl)?.getDPI()` cast 패턴을
-     * 제거하고 DIP (Dependency Inversion Principle) 를 충실히 준수합니다.
+     * 본 메서드는 인터페이스 시그니처로 노출되어
+     * `(positionCalculator as? PositionCalculatorImpl)?.getDPI()` cast 패턴 없이
+     * DIP (Dependency Inversion Principle) 를 충실히 준수합니다.
      *
-     * # 호출 위치 (DIP 충실 후)
+     * # 호출 위치
      *
      * - `presentation/rendering/BackgroundRenderer.kt` — 배경 렌더링 DPI
      * - `presentation/rendering/RenderingPipeline.kt` — 통합 렌더링 DPI
@@ -61,7 +61,7 @@ interface PositionCalculator {
      * - [com.starpiece.docunote.domain.layout.PositionCalculatorImpl] —
      *   `DpiConstants.densityToDpi(screenDensity)` 반환 (디바이스 실제 DPI)
      * - 테스트 mock/fake — default implementation 사용 (`CoordinateSystem.DEFAULT_DPI`, 160f)
-     *   를 통해 override 없이도 컴파일 통과 ( default impl 정책)
+     *   를 통해 override 없이도 컴파일 통과 (default impl 정책)
      *
      * # 캐싱 정책
      *
@@ -74,7 +74,7 @@ interface PositionCalculator {
      * @see DpiConstants.densityToDpi
      * @see CoordinateSystem.DEFAULT_DPI
      */
-    fun getDPI(): Float = CoordinateSystem.DEFAULT_DPI    // Default implementation ()
+    fun getDPI(): Float = CoordinateSystem.DEFAULT_DPI    // Default implementation
 
 
     /**
@@ -83,11 +83,11 @@ interface PositionCalculator {
      * 문서 내 요소의 EMU 좌표를 화면 렌더링을 위한 픽셀 좌표로 변환합니다.
      * 렌더링 시 문서 요소의 화면 위치 계산에 사용됩니다.
      *
-     * **CoordinateValidator 통합 **:
+     * **CoordinateValidator 통합**:
      * - emuX, emuY 검증: 음수 및 범위 초과 거부
      * - 조기 검증으로 Fail-Fast 보장
      *
-     * **   (D3 + D5=A)**: emuX/emuY 인자 Int → Long 격상.
+     * emuX/emuY 인자는 Long 입니다.
      * RectEMU/PointEMU/CoordinateSystem/CoordinateValidator Long 정합 cascade — Domain 좌표 SSoT 단일화.
      *
      * @param emuX 문서 EMU X 좌표 (Long)
@@ -133,7 +133,7 @@ interface PositionCalculator {
      * - 실패 시 구체적인 원인을 HitTestResult로 반환
      * - when 표현식으로 모든 케이스 처리 강제
      *
-     * **CoordinateValidator 통합 **:
+     * **CoordinateValidator 통합**:
      * - screenX, screenY 검증: NaN, Infinite, 범위 초과 거부
      * - 조기 검증으로 Fail-Fast 보장
      *
@@ -207,7 +207,7 @@ interface PositionCalculator {
     ): HitTestResult
 
     /**
-     * Paragraph의 화면 시작 좌표 계산 (: DRY 원칙 준수)
+     * Paragraph의 화면 시작 좌표 계산 (DRY 원칙 준수)
      *
      * Paragraph의 EMU 경계를 화면 픽셀 좌표로 변환합니다.
      * RenderingPipeline과 HitTest가 동일한 좌표를 사용하도록 보장합니다.

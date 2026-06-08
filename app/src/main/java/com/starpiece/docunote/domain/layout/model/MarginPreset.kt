@@ -60,7 +60,7 @@ enum class MarginPreset(
      * 넓게: 상하 40mm (1,440,000 EMU), 좌우 38.1mm (1.5 inch = 1,371,600 EMU)
      *
      * 위치 인자 순서는 (leftEMU, topEMU, rightEMU, bottomEMU).
-     * 비대칭 entry 이므로 위치 정합 단위 테스트 (R5) 로 강제 검증됩니다.
+     * 비대칭 entry 이므로 위치 정합 단위 테스트로 강제 검증됩니다.
      */
     @SerialName("WIDE")
     WIDE(

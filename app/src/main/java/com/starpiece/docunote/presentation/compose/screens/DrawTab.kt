@@ -40,15 +40,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * DRAW 탭 컨텐츠 (손글씨 도구)
  *
- *  : UI Shell 마이그레이션
- *  : DrawTab UI 완성 (펜 타입, 색상, 두께, Stylus-only)
- *  : 입력 모드 전환 스위치 추가
- *  : 지우개 버튼 추가
- *  : Section 0 Switch — fingerAsPenEnabled 전환
- *   (+ + )
- *
  * 책임:
- * - 손글씨 입력 모드 (Finger as Pen) Switch ( — fingerAsPenEnabled 전환)
+ * - 손글씨 입력 모드 (Finger as Pen) Switch — fingerAsPenEnabled 토글
  * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER)
  * - 색상 선택 (일반 펜 5색 / 형광펜 6색, 지우개 제외)
  * - 두께 조절 (Slider, 1pt ~ 20pt, 지우개 제외 - 고정 굵기)
@@ -65,12 +58,10 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
  * - currentPenConfig 직접 수신 (불필요한 상태 전파 방지)
  *
- * #   — Section 0 Switch 시맨틱 변경
- *   (+ + )
+ * ## Section 0 Switch 시맨틱
  *
- * 기존 ( ) — Section 0 Switch 가 [InputMode] 토글 (TextInput ↔
- * HandwritingInput) 의 alias 였다.  영역에서 본 Switch 는 신규 state
- * [fingerAsPenEnabled] 로 redirect 되었다 — Reworked Investigation 의 Product Semantics 정합:
+ * Section 0 Switch 는 [fingerAsPenEnabled] state 에 결선되어 Touch 입력의 손글씨 처리 여부를
+ * 제어한다. 입력 종류별 처리는 다음과 같다:
  *
  * | 입력 | 처리 |
  * |------|------|
@@ -78,25 +69,22 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * | Touch + Switch ON | fingerAsPenEnabled = true → InkInputLayer 처리 (Finger as Pen) |
  * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → TapToMoveCursorLayer 위임 |
  *
- * [InputMode] 자체는 본 Switch 변경의 영향 외 —  까지의 InputMode 산출 보존
- * (정합). [InsertTab] / 기타 영역의 [currentInputMode] 활용 path 는 변경 0 —
- * `onInputModeChanged` callback 은 본  영역에서는 Switch 가 더 이상 호출하지 않으나 시그니처
- * 보존 (ToolbarPanel cascading 정합 + 향후 InputMode toggle UI 영역 재신설 가능성).
+ * [InputMode] 자체는 이 Switch 의 영향을 받지 않는다. [InsertTab] / 기타 영역의
+ * [currentInputMode] 활용 path 도 영향이 없다 — `onInputModeChanged` callback 은 Section 0
+ * Switch 가 호출하지 않으나, ToolbarPanel cascading 정합 및 향후 InputMode toggle UI 재신설
+ * 가능성을 위해 시그니처를 보존한다.
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing) — 본
- *   영역에서 Switch UI 변경에 미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등
- *   타 영역에서 활용을 위해 시그니처 보존.
+ * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing) — Section 0
+ *   Switch UI 에는 미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등 타 영역에서의
+ *   활용을 위해 시그니처 보존.
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
- * @param fingerAsPenEnabled   신설 (+
- *   + 정합). Section 0 Switch 의 toggle state 표시용 —
+ * @param fingerAsPenEnabled Section 0 Switch 의 toggle state 표시용 —
  *   `true` 시 Switch checked. [com.starpiece.docunote.presentation.compose.editor.EditorScreen]
  *   의 rememberSaveable state 가 SSoT.
- * @param onInputModeChanged 입력 모드 변경 콜백 — 본  영역에서 Section 0 Switch 가 더 이상
- *   호출하지 않음 (Switch 는 [onFingerAsPenEnabledChanged] 와 결선). ToolbarPanel cascading
- *   정합을 위해 시그니처 보존.
+ * @param onInputModeChanged 입력 모드 변경 콜백 — Section 0 Switch 는 호출하지 않음 (Switch 는
+ *   [onFingerAsPenEnabledChanged] 와 결선). ToolbarPanel cascading 정합을 위해 시그니처 보존.
  * @param onPenConfigChanged 펜 설정 변경 콜백
- * @param onFingerAsPenEnabledChanged   신설 (+
- *   + 정합). Section 0 Switch 의 toggle 시 호출. 호출자
+ * @param onFingerAsPenEnabledChanged Section 0 Switch 의 toggle 시 호출. 호출자
  *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 rememberSaveable
  *   state 갱신을 책임진다.
  * @param modifier Modifier
@@ -112,21 +100,20 @@ fun DrawTab(
     onFingerAsPenEnabledChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    //   — onInputModeChanged 시그니처 보존 (정합).
-    //   본  영역에서 Section 0 Switch 가 더 이상 호출하지 않으나 ToolbarPanel cascading
-    //   정합을 위해 시그니처 보존 — UnusedParameter warning 회피.
+    // onInputModeChanged 시그니처 보존: Section 0 Switch 는 이 콜백을 호출하지 않으나
+    // ToolbarPanel cascading 정합을 위해 보존 — UnusedParameter warning 회피.
     @Suppress("UNUSED_EXPRESSION")
     onInputModeChanged
-    //   — currentInputMode 시그니처 보존. Section 0 Switch UI 의
-    //   value binding 이 fingerAsPenEnabled 로 redirect 되어 본 인자는 본 Composable 안에서 직접
-    //   사용 0. ToolbarPanel cascading 정합 + InsertTab / 기타 영역의 활용 path 정합을 위해 보존.
+    // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
+    // fingerAsPenEnabled 와 결선되어 이 인자는 이 Composable 안에서 직접 사용되지 않는다.
+    // ToolbarPanel cascading 정합 + InsertTab / 기타 영역의 활용 path 정합을 위해 보존.
     @Suppress("UNUSED_EXPRESSION")
     currentInputMode
     Column(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== Section 0: 입력 모드 전환 ( ) =====
+        // ===== Section 0: 입력 모드 전환 =====
         Text(
             text = "입력 모드",
             style = MaterialTheme.typography.labelMedium,

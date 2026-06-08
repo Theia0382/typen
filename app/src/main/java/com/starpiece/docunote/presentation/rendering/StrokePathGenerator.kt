@@ -53,11 +53,10 @@ import kotlin.math.sqrt
  * @property dpi 디스플레이 DPI (EMU -> Pixel 변환용)
  * # 도메인 모델
  *
- * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 —
- * `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었습니다. DeterministicBrush 알고리즘
+ * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다.
+ * DeterministicBrush 알고리즘
  * (Catmull-Rom 보간 / variable-width outline / tangent-continuous caps k=0.75 / 4 brush
- * 종류) 는 그대로 보존됩니다 — entity 시그니처 (`points` / `penType` / `baseWidth`) 만
- * 갱신.
+ * 종류) 으로 entity 시그니처 (`points` / `penType` / `baseWidth`) 를 처리합니다.
  *
  * @see StrokeElement
  * @see DeterministicBrush 굵기 계산 SSoT
@@ -312,7 +311,7 @@ class StrokePathGenerator(
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
         for (point in points) {
-            // StrokePoint.x/y (Long EMU) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출 (UDQ-164-3=A).
+            // StrokePoint.x/y (Long EMU) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출.
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi)
             val widthPt = DeterministicBrush.calculateWidth(profile, stroke.baseWidth, point.pressure)

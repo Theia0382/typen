@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 /**
  * 2D 좌표 (Platform-independent)
  *
- * Clean Architecture 원칙 (D9):
+ * Clean Architecture 원칙:
  * - Domain Layer 는 플랫폼 독립적이어야 함
  * - android.graphics.PointF 대체용 도메인 타입
  * - **변환 책임은 Presentation Layer** (`presentation/layout/AndroidGeometryConversions.kt`)

@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.cache
 /**
  * LayoutEngine 현재 3-tier LRU 캐시 entry 한도 설정 — LayoutEngine spec v0.3 §13.2 정합.
  *
- * # 3-tier 캐시 (DI9 옵션 A — spec default)
+ * # 3-tier 캐시 (spec default)
  *
  * | tier | 키 | 값 | 책임 위치 |
  * |---|---|---|---|
@@ -11,7 +11,7 @@ package com.starpiece.docunote.domain.layout.cache
  * | Tier 2 (Run baseline) | `(TextFormat hash)` | `FontMetrics` | PaintPool (Presentation Layer 위임) |
  * | Tier 3 (Page boundary metric) | `PageId` | `PageBoundaryMetric` | LayoutEngine (Domain Layer) |
  *
- * # default 값 정책 (DI9 — spec §13.2 기준)
+ * # default 값 정책 (spec §13.2 기준)
  *
  * - `maxLineLayoutEntries = 2_000` — 1,000 paragraph 문서 (각 paragraph 가 2 종 contentWidth 변형)
  *   기준 캐시 hit ~100% 보장. 평균 entry 메모리 ~1KB → ~2MB.

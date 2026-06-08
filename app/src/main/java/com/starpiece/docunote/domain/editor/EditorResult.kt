@@ -66,7 +66,7 @@ sealed interface ExecutionOutcome {
      * 격상 / Split / Merge 등의 atomic transaction 이 실패한 경우 — Document 무변동.
      *
      * [OverlayAdded] 의 [OverlayAddResult.PromotionFailed] 와 다른 점: 본 outcome 은 다른 경로
-     * 에서 발생한 격상 실패 (예: 후속 Stage 의 격상 트리거 명령) 또는 Split / Merge 실패의
+     * 에서 발생한 격상 실패 (예: 별도 명령이 트리거한 격상) 또는 Split / Merge 실패의
      * 통합 표현입니다.
      *
      * @property cause 실패 원인 [PromotionFailureException].
@@ -112,7 +112,7 @@ sealed interface ExecutionOutcome {
      * Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는 [cause] 의 메시지를
      * 토대로 분할 실패 안내를 표시할 수 있습니다.
      *
-     * **D6 = C 정합** — SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은
+     * SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은
      * [Success] 로 단일화되고, 실패 시에만 본 outcome 으로 분기됩니다.
      *
      * @property cause 실패 원인 [SplitFailureException].
@@ -127,7 +127,7 @@ sealed interface ExecutionOutcome {
      * outcome 입니다. Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는
      * [cause] 의 메시지를 토대로 합치기 실패 안내를 표시할 수 있습니다.
      *
-     * **D6 = C 정합** — 성공 시 outcome 은 [Success] 로 단일화되고, 실패 시에만 본 outcome 으로
+     * 성공 시 outcome 은 [Success] 로 단일화되고, 실패 시에만 본 outcome 으로
      * 분기됩니다.
      *
      * @property cause 실패 원인 [MergeFailureException].

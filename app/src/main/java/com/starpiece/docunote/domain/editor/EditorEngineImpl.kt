@@ -257,8 +257,8 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입.
-        // 종전 구현 (인자 0) 은 backward target 자체를 RedoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        // Editor spec v0.6 §10 — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입한다.
+        // currentSnapshot 을 RedoStack 에 push 하여 Undo↔Redo round-trip forward semantics 를 보장한다.
         val currentSnapshot = DocumentSnapshot(
             document = currentDocument,
             cursor = currentCursor,
@@ -300,8 +300,8 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입.
-        // 종전 구현 (인자 0) 은 forward target 자체를 UndoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        // Editor spec v0.6 §10 — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입한다.
+        // currentSnapshot 을 UndoStack 에 push 하여 Undo↔Redo round-trip backward semantics 를 보장한다.
         val currentSnapshot = DocumentSnapshot(
             document = currentDocument,
             cursor = currentCursor,
@@ -636,7 +636,7 @@ class EditorEngineImpl(
      *    - 마지막 segment 가 아니라면 [executeInsertParagraphBreak] 호출 (paragraph break).
      * 3. 각 단계 atomic — Document / cursor 갱신 후 다음 단계 입력으로 전달.
      *
-     * # overrideFormat 전파 정책 (UDQ-2 = A: 첫 segment 에만 적용)
+     * # overrideFormat 전파 정책 (첫 segment 에만 적용)
      *
      * Pending Format 은 "다음 입력에 적용할 서식"의 transient state 이므로, line break 포함
      * text 에서 첫 segment 에만 [overrideFormat] 을 전달하고 이후 segment 는 null 로 처리합니다.
@@ -650,7 +650,7 @@ class EditorEngineImpl(
      *   InsertText("World").
      * - `text == "\nHello"` → InsertParagraphBreak + InsertText("Hello").
      * - `text == "Hello\n"` → InsertText("Hello") + InsertParagraphBreak.
-     * - `text == "\n\n"` → InsertParagraphBreak + InsertParagraphBreak (R4 정합).
+     * - `text == "\n\n"` → InsertParagraphBreak + InsertParagraphBreak.
      * - `text == "A\nB\nC"` → InsertText("A") + Break + InsertText("B") + Break + InsertText("C").
      *
      * # outcome 정책
@@ -663,7 +663,7 @@ class EditorEngineImpl(
      * @param document 현재 [Document].
      * @param cursor 현재 [Cursor].
      * @param text 삽입 text — 호출자는 `'\n' in text` 가 true 임을 보장 (분기 가드 정합).
-     * @param overrideFormat Pending Format 소비용 명시 format. 첫 segment 에만 적용 (UDQ-2 = A).
+     * @param overrideFormat Pending Format 소비용 명시 format. 첫 segment 에만 적용.
      * @return 최종 [EditorResult] — 모든 sub-step 누적 결과.
      */
     private fun executeInsertTextWithLineBreaks(
@@ -681,7 +681,7 @@ class EditorEngineImpl(
         segments.forEachIndexed { index, segment ->
             // 1. segment 가 non-empty 면 InsertText 처리 (재귀 — '\n' 미포함 보장).
             if (segment.isNotEmpty()) {
-                // UDQ-2 = A: overrideFormat 은 첫 segment (index == 0) 에만 적용.
+                // overrideFormat 은 첫 segment (index == 0) 에만 적용.
                 val segmentOverrideFormat = if (index == 0) overrideFormat else null
                 val insertResult = executeInsertText(
                     currentDocument, currentCursor, segment, segmentOverrideFormat
@@ -2142,7 +2142,7 @@ class EditorEngineImpl(
      *
      * # 알고리즘 (spec §8.4.1 정합)
      *
-     * 1. **anchor PermanentPage resolve (D4 = C 정합)** — `cursor.pageId` 가 [EphemeralPage]
+     * 1. **anchor PermanentPage resolve** — `cursor.pageId` 가 [EphemeralPage]
      *    면 [com.starpiece.docunote.domain.document.findParentPermanentPage] 로 부모
      *    [PermanentPage] resolve. orphan EphemeralPage 인 경우 fail-loud
      *    ([IllegalStateException]).
@@ -2170,7 +2170,7 @@ class EditorEngineImpl(
      *    [SplitFailureException] catch 시 [ExecutionOutcome.SplitFailed] 으로 입력 그대로
      *    반환 (atomic 보수적 보장).
      *
-     * 5. **cursor 이동 (D2 = A 정합)** — 새 PermanentPage `P'` 의 첫 paragraph 의 charOffset
+     * 5. **cursor 이동** — 새 PermanentPage `P'` 의 첫 paragraph 의 charOffset
      *    0 으로 이동. `P'` 식별은 [findSplitTargetPermanent] 가 수행 (anchor 의 자식
      *    EphemeralPage chain 직후 첫 PermanentPage 가 새 P').
      *
@@ -2192,7 +2192,7 @@ class EditorEngineImpl(
         cursor: Cursor,
         selection: Selection
     ): EditorResult {
-        // Step 1 — cursor 가 EphemeralPage 면 부모 PermanentPage resolve (D4 = C).
+        // Step 1 — cursor 가 EphemeralPage 면 부모 PermanentPage resolve.
         val cursorPage: Page = document.requirePage(cursor.pageId)
         val anchorPermanent: PermanentPage = when (cursorPage) {
             is PermanentPage -> cursorPage
@@ -2282,7 +2282,7 @@ class EditorEngineImpl(
             )
         }
 
-        // Step 5 — cursor 이동 (D2 = A) — 새 PermanentPage P' 첫 paragraph 의 charOffset 0.
+        // Step 5 — cursor 이동 — 새 PermanentPage P' 첫 paragraph 의 charOffset 0.
         val newPermanentPage = findSplitTargetPermanent(newDocument, anchorPermanent.id)
         val firstParagraphInNewPermanent = newPermanentPage.flow.paragraphs.firstOrNull()
             ?: error(
@@ -2362,8 +2362,7 @@ class EditorEngineImpl(
      *   또는 rightPart 중 한 쪽에 통째로 배치 — Run.id 보존, 새 RunId 발급 0.
      * - charOffset 이 Run 중간이면 그 Run 을 두 Run 으로 split — leftRun / rightRun 모두 새
      *   [com.starpiece.docunote.domain.document.model.RunId] 발급 (Paragraph.init 의 I-PA2
-     *   유일성 강제 + 직관적 식별자 신규 정책 — `LayoutEngineImpl.splitRunsAtCharOffset` 의
-     *   D2 결정 정합).
+     *   유일성 강제 + 직관적 식별자 정책 — `LayoutEngineImpl.splitRunsAtCharOffset` 와 정합).
      *
      * # 빈 paragraph 분할
      *
@@ -2447,13 +2446,13 @@ class EditorEngineImpl(
      *
      * # 알고리즘 (spec §8.5 정합)
      *
-     * 1. **type 검증 (D4 = C 단순 안전망)** — `anchorPermanentPageId` / `mergedPermanentPageId` 가
+     * 1. **type 검증 (단순 안전망)** — `anchorPermanentPageId` / `mergedPermanentPageId` 가
      *    Document 안에서 [PermanentPage] 인스턴스로 lookup 되지 않으면 [ExecutionOutcome.NoOp]
      *    으로 즉시 반환 (Document / cursor / selection 무변동). 본 type 검증은 Editor 측의
      *    cheap pre-check 일 뿐이며, 인접성 / paragraphId 충돌 / pageSettings 정합 검증은
-     *    [LayoutEngine.merge] atomic transaction 의 단독 책임 (D4 = C).
+     *    [LayoutEngine.merge] atomic transaction 의 단독 책임이다.
      *
-     * 2. **cursor 위치 식별 (D3 = A 사전 준비)** — `cursor.pageId` 가 anchor / merged
+     * 2. **cursor 위치 식별 (사전 준비)** — `cursor.pageId` 가 anchor / merged
      *    PermanentPage 자체이거나 그 자식 EphemeralPage 에 속하는지 [isCursorWithinPermanent]
      *    로 판정. 원본 `cursor.paragraphId` / `cursor.charOffset` 은 사후 cursor 갱신 시
      *    paragraph 추적의 근거로 보존.
@@ -2463,7 +2462,7 @@ class EditorEngineImpl(
      *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (atomic 보수적
      *    보장).
      *
-     * 4. **cursor 갱신 (D3 = A)** —
+     * 4. **cursor 갱신** —
      *    - cursor 가 **anchor 안** : 그대로 유지 (paragraphId / charOffset / pageId 모두 보존).
      *      anchor 의 PermanentPage 자체 인스턴스는 새 인스턴스로 교체되어도 [PageId] 가 보존
      *      되므로 외부 참조의 재매핑이 불필요.
@@ -2472,7 +2471,7 @@ class EditorEngineImpl(
      *      끝에 append 되므로 동일 paragraphId 로 자동 추적됨.
      *    - cursor 가 **둘 다 아님** : 그대로 유지 (다른 PermanentPage 의 cursor 는 영향 0).
      *
-     * 5. **selection 해제 (D3 = A 정합)** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
+     * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
      *    selection 차단 정합 (§6.3 와 일관, spec §8.5 정합).
      *
      * # invariant 정합
@@ -2480,7 +2479,7 @@ class EditorEngineImpl(
      * - **I-FP3** (PageSettings 보존) : 결합 결과 anchor 의 [PermanentPage.pageSettings] 가
      *   유지됨 — [LayoutEngine.merge] 책임.
      * - **I-TF3** (ParagraphId 유일성) : 결합 후 paragraphs 안 ParagraphId 충돌 0 —
-     *   [LayoutEngine.merge] 의 atomic transaction 검증 책임 (D4 = C). 충돌 시
+     *   [LayoutEngine.merge] 의 atomic transaction 검증 책임이다. 충돌 시
      *   [MergeFailureException] throw → 본 메서드가 catch + [ExecutionOutcome.MergeFailed].
      */
     private fun executeMergeAdjacentPages(
@@ -2490,7 +2489,7 @@ class EditorEngineImpl(
         anchorPermanentPageId: PageId,
         mergedPermanentPageId: PageId
     ): EditorResult {
-        // Step 1 — anchor / merged type 검증 (D4 = C 단순 안전망).
+        // Step 1 — anchor / merged type 검증 (단순 안전망).
         val anchorPermanent: PermanentPage = document.findPage(anchorPermanentPageId) as? PermanentPage
             ?: return EditorResult(
                 document = document,
@@ -2510,7 +2509,7 @@ class EditorEngineImpl(
                 )
             )
 
-        // Step 2 — cursor 위치 식별 (D3 = A 사전 준비).
+        // Step 2 — cursor 위치 식별 (사전 준비).
         val cursorWasInAnchorPermanent = isCursorWithinPermanent(cursor, anchorPermanent)
         val cursorWasInMergedPermanent = isCursorWithinPermanent(cursor, mergedPermanent)
         val savedCursorParaId = cursor.paragraphId
@@ -2533,7 +2532,7 @@ class EditorEngineImpl(
             )
         }
 
-        // Step 4 — cursor 갱신 (D3 = A).
+        // Step 4 — cursor 갱신.
         val newCursor: Cursor = when {
             cursorWasInAnchorPermanent -> {
                 // anchor 안 → 그대로 유지 (paragraphId / charOffset / pageId 보존).
@@ -2555,7 +2554,7 @@ class EditorEngineImpl(
             }
         }
 
-        // Step 5 — selection 해제 (D3 = A 정합, §6.3 / §8.5).
+        // Step 5 — selection 해제 (§6.3 / §8.5).
         val newSelection = Selection.collapsed(newCursor)
 
         return EditorResult(
@@ -2581,7 +2580,7 @@ class EditorEngineImpl(
      *
      * §8.5 정합 — cursor 가 merged PermanentPage 안에 위치한 모든 케이스 (PermanentPage 자체 +
      * 자식 EphemeralPage) 를 동일하게 처리하여 결합 후 anchor 로의 cursor 추적을 단일 정책으로
-     * 수렴 (D3 = A).
+     * 수렴시킨다.
      */
     private fun isCursorWithinPermanent(
         cursor: Cursor,
@@ -2833,7 +2832,7 @@ class EditorEngineImpl(
     /**
      * Direction / Granularity 단위 이동.
      *
-     * # 본 Stage 영역 (단순 케이스)
+     * # 지원 케이스 (단순 케이스)
      *
      * - [MoveDirection.Left] / [MoveDirection.Right] + [MoveGranularity.Character] : 단일 char
      *   이동 (paragraph 경계 시 인접 paragraph 의 시작 / 끝).
@@ -2842,13 +2841,13 @@ class EditorEngineImpl(
      * - [MoveDirection.DocumentStart] : 첫 PermanentPage 의 첫 paragraph 의 charOffset == 0.
      * - [MoveDirection.DocumentEnd] : 마지막 PermanentPage 의 마지막 paragraph 의 charOffset == paragraphLength.
      *
-     * # 향후 보강 영역
+     * # 현재 미지원 케이스
      *
      * - [MoveDirection.Up] / [MoveDirection.Down] : 라인 / paragraph 단위 상하 이동 — wrap 라인
-     *   기준의 X 좌표 보존이 필요해 LayoutEngine.getLineLayout 와 협력 필요. 본 Stage 영역 외.
-     * - [MoveGranularity.Word] : whitespace 기반 word boundary 검출. 본 Stage 영역 외.
+     *   기준의 X 좌표 보존이 필요해 LayoutEngine.getLineLayout 와 협력이 필요하다. 현재 미지원.
+     * - [MoveGranularity.Word] : whitespace 기반 word boundary 검출. 현재 미지원.
      * - [MoveGranularity.Line] / [MoveGranularity.Paragraph] / [MoveGranularity.Page] : 단위 이동
-     *   조합 (Up / Down 와의 조합). 본 Stage 영역 외.
+     *   조합 (Up / Down 와의 조합). 현재 미지원.
      *
      * 위 미지원 케이스는 모두 null 반환 — [executeMoveCursor] / [executeExtendSelection] 가
      * [ExecutionOutcome.NoOp] 으로 보고합니다 (사용자 입력 유실 방지 — 모델 무변동).
@@ -2872,7 +2871,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * 왼쪽 방향 이동 — Character granularity 만 본 Stage 영역.
+     * 왼쪽 방향 이동 — Character granularity 만 지원.
      *
      * - cursor.charOffset > 0 → charOffset 1 감소 (paragraph 안 단순 이동).
      * - cursor.charOffset == 0 + 직전 paragraph 존재 → 직전 paragraph 의 끝 (charOffset == previousLength).
@@ -2906,7 +2905,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * 오른쪽 방향 이동 — Character granularity 만 본 Stage 영역.
+     * 오른쪽 방향 이동 — Character granularity 만 지원.
      *
      * - cursor.charOffset < paragraphLength → charOffset 1 증가.
      * - cursor.charOffset == paragraphLength + 다음 paragraph 존재 → 다음 paragraph 의 charOffset == 0.

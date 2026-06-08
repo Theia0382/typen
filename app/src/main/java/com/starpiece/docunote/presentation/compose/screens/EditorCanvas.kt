@@ -392,7 +392,7 @@ fun EditorCanvas(
     //   영속 보유하므로, 재컴포지션마다 바뀌는 비-State 입력 (document / dpi / contentWidthPx /
     //   viewportCalculator) 을 그대로 capture 하면 stale 값에 고착된다 (Compose 표준 함정).
     //   특히 document swap 시 document 파라미터는 snapshot State 가 아니라 @Composable 인자이므로
-    //   snapshotFlow 가 document.id 를 stale 첫 컴포지션 값으로 읽어 swap 재center (D4) 가 깨진다.
+    //   snapshotFlow 가 document.id 를 stale 첫 컴포지션 값으로 읽어 swap 재center 가 깨진다.
     //   rememberUpdatedState 로 매 재컴포지션의 최신 스냅샷을 노출하여 long-lived effect 가
     //   최신 document / dpi / contentWidth / calculator 를 관찰하게 한다 (canonical 패턴).
     //   viewportSize / userHasTransformed 는 true mutableStateOf 이므로 snapshotFlow 가 live read —
@@ -564,12 +564,12 @@ fun EditorCanvas(
                 // wrapContentSize(TopStart) 로 이 overflow-centering 을 override 하여 oversized
                 // placeable 을 TopStart(viewport 좌상단 = (0,0))에 배치한다. modifier chain 은
                 // constraints 를 outer→inner 로 하향 전달하므로 wrapContentSize 는 자신이 다스릴
-                // requiredSize 보다 **바깥쪽(먼저 선언)** 이어야 한다(R1). graphicsLayer 는
+                // requiredSize 보다 **바깥쪽(먼저 선언)** 이어야 한다. graphicsLayer 는
                 // requiredSize 안쪽(나중)에 유지 — wrapContentSize 는 layout placement(origin)만
                 // 보정하고 transform 영역(scale/translation/transformOrigin)에는 개입하지 않는다.
                 //
                 // unbounded = true 의무: false 면 incoming max(viewport)가 재개입하여 padded cover
-                // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다(R2).
+                // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다.
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = with(density) { gfx.paddedWidth.toDp() },

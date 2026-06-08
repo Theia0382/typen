@@ -37,18 +37,18 @@ import java.io.OutputStream
  * - `dirtyRect = null` — PDF Export 는 전체 페이지 출력
  * - `clipBounds = null` — DefaultPageRenderer 가 dirtyRect culling 으로 흡수
  *
- * # 격리 보장 (D4)
+ * # 격리 보장
  *
  * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 [RenderingPipeline] 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
  * viewport / scale 상태 오염을 회피합니다.
  *
- * # 페이지 크기 (D8)
+ * # 페이지 크기
  *
  * 첫 Section 의 PageSettings (EMU) → PDF point 변환 ([PdfFormat.emuToPoint]).
  * 1 point = 12,700 EMU.
  *
- * # 페이지 분리 (D3)
+ * # 페이지 분리
  *
  * [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
@@ -61,14 +61,14 @@ import java.io.OutputStream
  * 를 PaintPool 에 자동 주입. `Canvas.drawText` → PDF text object 변환 시 앱 내장 폰트
  * 글리프가 임베딩됩니다.
  *
- * # 메타데이터 (D7 / D14)
+ * # 메타데이터
  *
  * Android `PdfDocument` API 한계로 PDF 메타데이터 (Title, Author 등) 미주입.
  * 시스템 기본 (Producer = "Android PdfDocument") 만 적용됨.
  *
  * # 스레드
  *
- * `Dispatchers.IO` 에서 실행 (큰 문서 메모리 부담 R3 완화 + I/O 차단 회피).
+ * `Dispatchers.IO` 에서 실행 (큰 문서 메모리 부담 완화 + I/O 차단 회피).
  *
  * @property pdfRenderingStackFactory PDF 격리 렌더링 스택 팩토리
  *
@@ -121,7 +121,7 @@ class PdfExporterImpl(
         runCatching {
             val pdfDocument = PdfDocument()
             try {
-                // 1. 첫 페이지 기준 페이지 크기 (D8: EMU → point)
+                // 1. 첫 페이지 기준 페이지 크기 (EMU → point)
                 //    [Document] 는 [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의
                 //    [PageSettings] 를 PDF 페이지 크기 산출에 사용합니다 (모든 페이지가 동일
                 //    PageSettings 를 공유하는 정상 케이스를 가정).
@@ -140,7 +140,7 @@ class PdfExporterImpl(
                     pageHeightPt = pageHeightPt,
                 )
 
-                // 3. Layout 캐시 사전 계산 (D3 — Tier 1 paragraph line layout 등).
+                // 3. Layout 캐시 사전 계산 (Tier 1 paragraph line layout 등).
                 stack.layoutEngine.calculateLayout(document)
 
                 // 4. 진입점 — RenderMediaContext 로 매체 차이 표현

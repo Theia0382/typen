@@ -11,23 +11,19 @@ import kotlinx.serialization.Serializable
  * [pages] 는 보통 PermanentPage 1 개 + 그 자식 EphemeralPage 0..n 으로 구성되며,
  * PermanentPage 가 모든 텍스트 흐름의 owner 입니다.
  *
- * # 변경 요약
+ * # 구조
  *
- * | 항목 | legacy | |
- * |------|----|----|
- * | 자식 컬렉션 | `_sections: MutableList<Section>` (Section 다형) | `pages: List<Page>` immutable, sealed class 분기 |
- * | id 타입 | `String` | [DocumentId] (typed value class) |
- * | 메타데이터 | (없음) | `metadata: DocumentMetadata?` |
- * | 양방향 참조 | Section → `parentDocument: Document?` | **폐기** |
- * | mutator API | `addSection / removeSection / removeSectionAt / getSectionAt` | **폐기** (immutable 패턴, copy-on-write) |
- * | helper API | `validate / isEmpty / getTotalTextLength / getText / getSectionCount / getTotalParagraphCount / getAllParagraphs / toString` | **폐기** (immutable 패턴, 검증은 [com.starpiece.docunote.domain.document.validation.DocumentValidator]) |
- * | createEmpty 시그니처 | Document → Section → Paragraph → Run | Document → PermanentPage(빈 TextFlow + 빈 Paragraph + 빈 Run) — Investigation §9.5 |
+ * - 자식 컬렉션: `pages: List<Page>` immutable, sealed class 분기.
+ * - id 타입: [DocumentId] (typed value class).
+ * - 메타데이터: `metadata: DocumentMetadata?`.
+ * - 부모 참조: 단방향 트리 (양방향 참조 없음).
+ * - mutator API: immutable 패턴 (copy-on-write).
+ * - helper / 검증 API: [com.starpiece.docunote.domain.document.validation.DocumentValidator] 가 담당.
  *
- * # 결정 매트릭스 반영
+ * # invariant
  *
- * - **D2** (init + 외부 validator 분리): 본 클래스의 init 검증은 0 (단일 인스턴스 invariant
- *   부재). [pages] 의 다음 관계 invariant 는 [com.starpiece.docunote.domain.document.validation.DocumentValidator]
- *   가 검증:
+ * - 본 클래스의 init 검증은 0 (단일 인스턴스 invariant 부재). [pages] 의 다음 관계 invariant 는
+ *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 가 검증:
  *   - I-D2 (`pages.first()` 는 항상 PermanentPage)
  *   - I-D3 (PermanentPage 가 owner 인 EphemeralPage 만 [pages] 에 등장)
  *   - I-D4 ([pages] 안 EphemeralPage 등장 순서 = 부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 순서)
@@ -37,14 +33,13 @@ import kotlinx.serialization.Serializable
  * - Document 는 invariant 가 강한 entity 로 `class`
  *   정의 (spec v0.2 §3.1 일치). `data class` 의 `copy()` 가 향후 init 검증 추가 시 우회
  *   위험을 만들지 않도록 회피.
- * - **D5** (sealed 분기 없음): Document 는 sealed 분기를 사용하지 않습니다. [pages] 의
+ * - Document 는 sealed 분기를 사용하지 않습니다. [pages] 의
  *   sealed 분기는 [Page] 의 `permanent` / `ephemeral` 자식이며, 본 클래스는 평탄 List 로 보유.
  *
  * # createEmpty() 정책
  *
- * legacy [Document.Companion.createEmpty] 는 Document → Section → Paragraph → Run(빈 텍스트)
- * 4 단 trie 를 생성했습니다. Section 이 폐기되었으므로 Document → PermanentPage
- * → TextFlow → Paragraph → Run 의 5 단 (단 PermanentPage 는 자기 흐름 owner) 으로 재정의:
+ * [Document.Companion.createEmpty] 는 Document → PermanentPage
+ * → TextFlow → Paragraph → Run 의 5 단 (PermanentPage 는 자기 흐름 owner) 을 생성합니다:
  *
  * ```kotlin
  * Document(
@@ -63,7 +58,7 @@ import kotlinx.serialization.Serializable
  *               Run(
  *                 id = RunId.generate(),
  *                 text = "",                    // 사용자 입력 전 초기 상태
- *                 format = SimpleTextFormat().toTextFormat()  // legacy 패턴 보존 (12pt)
+ *                 format = SimpleTextFormat().toTextFormat()  // 12pt
  *               )
  *             )
  *           )
@@ -80,9 +75,9 @@ import kotlinx.serialization.Serializable
  *
  * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 와
  * [SimpleTextFormat] (`fontSize = FontSizePresets.DEFAULT = 12f → toHalfPoints(12f) = 24 = 12pt`)
- * 는 *서로 다른 default* 를 갖습니다. legacy [Document.Companion.createEmpty] 가
- * `SimpleTextFormat().toTextFormat()` 을 사용했으므로 (line 248 legacy 원본), 도 동일 패턴을
- * 보존하여 새 문서 생성 시 폰트 크기 12pt (UI / Editor SSoT) 가 자연 적용되도록 합니다.
+ * 는 *서로 다른 default* 를 갖습니다. [Document.Companion.createEmpty] 는
+ * `SimpleTextFormat().toTextFormat()` 을 사용하여 새 문서 생성 시 폰트 크기 12pt
+ * (UI / Editor SSoT) 가 자연 적용되도록 합니다.
  * `SimpleTextFormat` 은 동일 Domain Layer (`domain/editor/model/EditorState.kt`) 의 클래스
  * 이므로 Domain Layer 순수성 위반 없음.
  *
@@ -97,8 +92,7 @@ import kotlinx.serialization.Serializable
  * `android.*` / `androidx.*` 의존 0. `SimpleTextFormat` 은 동일 Domain Layer
  * (`domain/editor/model`) 클래스. 직렬화는 [kotlinx.serialization] 으로 수행되며,
  * `pages` 가 sealed [Page] 의 polymorphic 직렬화 (`@SerialName("permanent" / "ephemeral")`)
- * 로 자연 처리됩니다. legacy `@Transient parentDocument` 양방향 참조 reflection 복원기가
- * 더 이상 필요하지 않습니다.
+ * 로 자연 처리됩니다. 단방향 트리 구조이므로 양방향 참조 reflection 복원기가 필요하지 않습니다.
  *
  * @property id 문서 식별자 ([DocumentId], 라이브러리 항목 단위 유일).
  * @property pages PermanentPage / EphemeralPage 평탄 sequence (자식 EphemeralPage 들이
@@ -122,7 +116,7 @@ class Document(
 
     companion object {
         /**
-         * 빈 문서 factory — Investigation §9.5 의 잠정 시그니처 구현.
+         * 빈 문서 factory.
          *
          * [Document] → [PermanentPage] (자기 [TextFlow] owner) → [Paragraph] (1 개, 빈 [Run])
          * 의 최소 valid 구조를 생성합니다. 다음 invariant 가 자연 만족됩니다:
@@ -142,7 +136,7 @@ class Document(
          * @return 비어있는 새 [Document] (PermanentPage 1 + 빈 paragraph 1 + 빈 run 1)
          */
         fun createEmpty(): Document {
-            // legacy 패턴 보존: SimpleTextFormat().toTextFormat() — fontSize = 12pt (24 half-points)
+            // SimpleTextFormat().toTextFormat() — fontSize = 12pt (24 half-points)
             val initialTextFormat = SimpleTextFormat().toTextFormat()
 
             val initialRun = Run(

@@ -10,8 +10,6 @@ package com.starpiece.docunote.domain.common.logging
  * DIP (Dependency Inversion Principle) compliance.
  *
  * The presentation layer provides concrete implementations (AndroidLogger, etc.)
- *
- * @author Design patterns: Dependency Inversion Principle (SOLID)
  */
 interface Logger {
     /**

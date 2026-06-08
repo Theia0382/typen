@@ -23,17 +23,17 @@ import java.util.zip.ZipInputStream
  * - 손상 인덱스 → null 반환 (호출자가 [rebuildFromScan] 결정)
  * - 라이브러리 디렉토리 스캔 + .dnote manifest 부분 파싱 → [LibraryIndexFile] 재구성
  *
- * # 위치 (Planning P1)
+ * # 위치
  *
- * - 인덱스 파일: `context.filesDir/library/library_index.json` (HLD §4.2 준수)
+ * - 인덱스 파일: `context.filesDir/library/library_index.json` (HLD §4.2)
  * - 라이브러리 .dnote: 외부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
  *
- * # Atomic Write (Planning P7)
+ * # Atomic Write
  *
  * `save()` 는 [FileManager.writeAtomic] (path 모드)을 그대로 활용합니다 — DRY.
  * tmp 작성 → 사용자 path 복사 → tmp 정리. 부모 디렉토리 자동 생성.
  *
- * # 손상 처리 (Planning P5)
+ * # 손상 처리
  *
  * `load()` 가 파싱 실패 시 손상 파일을 `library_index.json.corrupted-{timestamp}` 로 백업한 뒤
  * `null` 을 반환합니다. 호출자는 `null` 을 받으면 [rebuildFromScan] 으로 자가 복구해야 합니다.
@@ -41,7 +41,7 @@ import java.util.zip.ZipInputStream
  * 또한 `schemaVersion` 이 [LibraryIndexFile.CURRENT_SCHEMA_VERSION] 보다 큰 경우 (forward incompat)
  * 동일하게 손상 처리합니다 — 향후 마이그레이션 도입 시 본 로직을 변경합니다.
  *
- * # manifest 부분 파싱 (Planning §2.6 / §2.9)
+ * # manifest 부분 파싱
  *
  * `.dnote` 는 ZIP 컨테이너로, 내부 entry 순서는 mimetype → media → document.json → manifest.json.
  * [ZipInputStream] 은 entry 단위로 순차 읽기를 지원하므로, manifest.json 을 만나면
@@ -54,7 +54,7 @@ import java.util.zip.ZipInputStream
  *
  * @param context Application Context (filesDir 접근용)
  * @param fileManager Atomic write 위임 ([FileManager.writeAtomic])
- * @param json prettyPrint = true 인덱스 전용 Json (P6)
+ * @param json prettyPrint = true 인덱스 전용 Json
  * @param manifestJson ignoreUnknownKeys = true .dnote manifest 부분 파싱용 Json (1.0/1.1 양립)
  * @param baseDirProvider 라이브러리 .dnote 디렉토리 제공자 (테스트 주입성)
  *
@@ -85,7 +85,7 @@ class LibraryIndexStore(
  /**
  * 인덱스 파일 절대 경로.
  *
- * `context.filesDir/library/library_index.json` (P1).
+ * `context.filesDir/library/library_index.json`.
  * 디렉토리는 `save()` 호출 시 [FileManager.writeAtomic] 가 자동 생성합니다.
  */
  private val indexPath: String
@@ -94,7 +94,7 @@ class LibraryIndexStore(
  /**
  * 인덱스 파일을 읽어 [LibraryIndexFile] 로 역직렬화합니다.
  *
- * # 반환 정책 (Planning §2.6)
+ * # 반환 정책
  *
  * - 파일 부재 (첫 실행): `null`
  * - JSON 파싱 실패 (손상): 손상 파일 백업 + `null`
@@ -131,7 +131,7 @@ class LibraryIndexStore(
  return@withContext null
  }
 
- // schemaVersion forward incompat 검증 (P4)
+ // schemaVersion forward incompat 검증
  if (parsed.schemaVersion > LibraryIndexFile.CURRENT_SCHEMA_VERSION) {
  Log.w(
  TAG,
@@ -253,7 +253,7 @@ class LibraryIndexStore(
  val modifiedMillis = manifest.modifiedAt.toEpochMillisOrElse(fallbackMillis)
  .coerceAtLeast(createdMillis) // LibraryItem.init: modifiedAt >= createdAt
 
- // D9: orphan 흡수 / rebuild 시 자가 복구 — file.length() 로 fileSize 채움
+ // orphan 흡수 / rebuild 시 자가 복구 — file.length() 로 fileSize 채움
  val fileSize: Long? = try {
  if (file.exists() && file.isFile) file.length() else null
  } catch (e: SecurityException) {

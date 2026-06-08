@@ -7,7 +7,7 @@ import java.util.Deque
  * [UndoStack] 의 표준 구현 — 두 개의 LIFO [Deque] (undoStack / redoStack) + composing group
  * 상태 + time-based debounce buffering.
  *
- * # 알고리즘 (ESC-1 옵션 B — currentSnapshot 외부 주입)
+ * # 알고리즘 (currentSnapshot 외부 주입)
  *
  * - [push] : undoStack 에 push + redoStack.clear (분기 stack 정책 — Redo branch 0).
  *   group 활성 시 첫 push 의 snapshot 만 group 복원 지점으로 보존. debounce 활성 시 buffer

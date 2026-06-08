@@ -13,7 +13,7 @@ import android.graphics.fonts.FontFamily as AndroidFontFamily
  *
  * 책임 (SRP):
  * - 앱 내 폰트 자산 (assets/fonts/) 로드
- * - `Typeface.CustomFallbackBuilder` 기반 fallback chain 빌드 (D12)
+ * - `Typeface.CustomFallbackBuilder` 기반 fallback chain 빌드
  * - `AndroidFontFamily` lazy 캐싱 (인스턴스 1회 빌드, 재사용)
  *
  * 비책임:
@@ -22,9 +22,9 @@ import android.graphics.fonts.FontFamily as AndroidFontFamily
  * - FontMetrics 캐싱 → `PaintPool.fontMetricCache`
  *
  * Fallback 정책:
- * - SANS_SERIF: 앱 내 NotoSansKR → system "sans-serif" (D13)
- * - SERIF: 앱 내 NotoSerifKR → system "serif" (D13)
- * - MONOSPACE: 앱 내 NotoSansMono (Latin only) → 앱 내 NotoSansKR (한글 fallback, D11)
+ * - SANS_SERIF: 앱 내 NotoSansKR → system "sans-serif"
+ * - SERIF: 앱 내 NotoSerifKR → system "serif"
+ * - MONOSPACE: 앱 내 NotoSansMono (Latin only) → 앱 내 NotoSansKR (한글 fallback)
  *              → system "sans-serif" (이모지 등)
  *
  * Thread-Safety:
@@ -91,7 +91,7 @@ class FontResolver(private val assets: AssetManager) {
                 .build()
 
             FontFamily.MONOSPACE -> Typeface.CustomFallbackBuilder(monospaceMainFamily)
-                .addCustomFallback(sansSerifMainFamily) // D11: 한글 fallback (sansSerifMainFamily 인스턴스 재사용)
+                .addCustomFallback(sansSerifMainFamily) // 한글 fallback (sansSerifMainFamily 인스턴스 재사용)
                 .setSystemFallback(SYSTEM_FALLBACK_SANS_SERIF) // 이모지 등은 system 위임
                 .setStyle(style)
                 .build()

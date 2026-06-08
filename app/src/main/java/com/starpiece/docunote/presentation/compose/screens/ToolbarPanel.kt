@@ -33,7 +33,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * 상단 도구 모음 패널.
  *
- * ## State Hoisting (  완료)
+ * ## State Hoisting
  *
  * **InputMode Parameter**:
  * - currentInputMode: EditorScreen에서 명시적으로 전달 (Required)
@@ -63,24 +63,24 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
  * @param onFormatChanged 서식 변경 콜백
- * @param onFontSizeChanged 폰트 크기 변경 콜백 ()
+ * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
- * @param onColorSelected 텍스트 색상 선택 콜백 ()
+ * @param onColorSelected 텍스트 색상 선택 콜백
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
- * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용, )
- * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용, )
- * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, )
- * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, )
- * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, )
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용, )
- * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용, )
- * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용, )
+ * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용)
+ * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용)
+ * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용)
+ * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용)
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)
+ * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용)
+ * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
+ * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용)
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
  * @see DrawTab 손글씨 모드 스위치 UI
- * @see InsertTab 도형 도구 UI ()
+ * @see InsertTab 도형 도구 UI
  */
 @Composable
 fun ToolbarPanel(
@@ -100,16 +100,15 @@ fun ToolbarPanel(
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
     onPageBreakInsertRequested: () -> Unit = {},
-    // : LayoutTab 파라미터 추가
+    // LayoutTab 파라미터
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
-    //  : DrawTab Section 0 Switch — fingerAsPenEnabled cascading
-    //   (+ + 정합).
+    // DrawTab Section 0 Switch — fingerAsPenEnabled cascading
     fingerAsPenEnabled: Boolean = false,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // : Recomposition 추적
+    // Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
         recompositionCount.intValue++
@@ -150,8 +149,8 @@ fun ToolbarPanel(
             )
         }
 
-        // 탭 컨텐츠 ( : derivedStateOf 제거, 파라미터 값 직접 전달)
-        // : currentInputMode 파라미터 우선 전달
+        // 탭 컨텐츠: 파라미터 값을 직접 전달한다.
+        // currentInputMode 파라미터를 우선 전달한다.
         when (selectedTabIndex) {
             0 -> HomeTab(
                 isBold = formattingState.currentFormat.isBold,

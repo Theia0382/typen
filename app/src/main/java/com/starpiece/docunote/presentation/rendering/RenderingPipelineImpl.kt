@@ -17,7 +17,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * 합성 (Background → TextFlow → overlays) 은 본 클래스가 직접 수행하지 않고
  * [PageRenderer] 로 위임한다 — 책임 분리 (Renderer spec v0.1 §11.1 / §11.2).
  *
- * # 매체 무관 단일 진입점 (UDQ-1 정합)
+ * # 매체 무관 단일 진입점
  *
  * 매체 차이 (Editor / Thumbnail / PDF) 는 [RenderMediaContext] 만으로 표현된다.
  * 호출자 (ViewModel / [com.starpiece.docunote.domain.export.PdfExporter] /

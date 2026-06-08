@@ -8,14 +8,7 @@ import com.starpiece.docunote.domain.document.model.Document
  * Editor 이벤트 시스템의 루트 인터페이스
  *
  * ViewModel → Activity 이벤트 전달을 위한 sealed interface 계층 구조입니다.
- * 콜백 기반 이벤트 시스템을 StateFlow 기반으로 전환하기 위해 도입되었습니다.
- *
- * Before (콜백 패턴):
- * - EditorViewModelFactory에서 15개 콜백 연결 (70줄)
- * - lateinit var viewModel 사용 → 순환 참조 우회
- * - 의존성 주입 순서 강제
- *
- * After (StateFlow 패턴):
+ * StateFlow 기반 이벤트 시스템입니다:
  * - sealed interface 기반 타입 안전 이벤트
  * - SharedFlow로 이벤트 발행
  * - Activity에서 collect로 수신

@@ -134,5 +134,4 @@ enum class TextAlignment {
     JUSTIFY
 }
 
-// legacy PageSettings / PageOrientation 정의는 본 파일에서 제거되었습니다.
 // PageSettings / PageSize / PageMargins / Orientation 은 동일 패키지의 PageSettings.kt 에 정의됩니다.

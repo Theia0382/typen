@@ -23,12 +23,12 @@ import java.util.UUID
  * Android Storage API를 사용한 로컬 파일 시스템 관리자입니다.
  * Stream 기반 atomic write/read를 제공합니다
  *
- * # Hybrid SafFileBridge (D2 = C)
+ * # Hybrid SafFileBridge
  *
  * Path-only Stream API 만 제공합니다. Uri 처리 책임은 [SafFileBridge] 가 위임받아
  * 처리하며, atomic 정책 봉인은 보존됩니다.
  *
- * Atomic 정책 봉인 메커니즘 (UDQ-2 = A):
+ * Atomic 정책 봉인 메커니즘:
  * - tmp 디렉토리 / 신규 tmp 파일 발급은 [newTmpFile] / [tmpDir] (internal 가시성)
  * - [SafFileBridge] 가 동일 패키지 internal API 를 활용하여 SAF Uri 흐름에서도 동일 atomic
  * 정책을 적용 → SSoT 보존
@@ -41,17 +41,14 @@ import java.util.UUID
  * - 자동 디렉터리 생성
  * - 저장 공간 확인
  *
- * # baseDir 정책 변경
+ * # baseDir 정책
  *
- * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote` (외부 저장소 사용)
- * 이후: `filesDir/library` (앱 전용 내부 저장소)
- *
- * 변경 이유:
+ * baseDir 은 `filesDir/library` (앱 전용 내부 저장소) 를 사용합니다. 이 정책의 근거:
  * - 앱 제거 시 데이터 자동 정리 (사용자 명시적 export 외 잔존 방지)
  * - 외부 저장소 접근 권한 불필요 (Scoped Storage 미고민)
  * - SAF 통합 흐름 (Import / Export) 과 일관 (외부 ↔ 내부 명확 분리)
  *
- * 마이그레이션 코드는 도입하지 않습니다 (D8: 기존 사용자 데이터 없음).
+ * 별도 마이그레이션 코드는 두지 않습니다 (기존 사용자 데이터 없음).
  *
  * # Atomic Write 알고리즘
  *
@@ -145,7 +142,7 @@ class LocalFileManager(
 
  copied = true
  } finally {
- // P4: 정상 시 즉시 삭제, 실패 시 보존
+ // 정상 시 즉시 삭제, 실패 시 보존
  if (copied) {
  tmp.delete()
  }
@@ -221,7 +218,7 @@ class LocalFileManager(
  * Android cache 디렉토리는 시스템이 디스크 부족 시 자동 정리하므로
  * stale 파일에 대한 별도 정리 로직 없이도 안전합니다.
  *
- * # internal 가시성 (UDQ-2 = A)
+ * # internal 가시성
  *
  * [SafFileBridge] 가 동일 패키지 내에서 atomic write 정책을 위임받기 위한 internal API.
  * 외부 모듈에서는 직접 사용 금지 — atomic write 봉인 메커니즘의 일부.
@@ -239,7 +236,7 @@ class LocalFileManager(
  *
  * 동시 저장 시나리오에서 tmp 충돌을 방지합니다.
  *
- * # internal 가시성 (UDQ-2 = A)
+ * # internal 가시성
  *
  * [SafFileBridge] 가 atomic 정책을 위임받기 위한 internal API.
  *
@@ -276,7 +273,7 @@ class LocalFileManager(
  * 형식: docunote_YYYYMMDD_HHmmss.dnote
  *
  * Prefix 와 확장자를 [com.starpiece.docunote.presentation.view.EditorActivity.generateDefaultFileName]
- * 와 통일하여 단일 진실 공급원(SSoT)을 유지합니다 (DRY, ).
+ * 와 통일하여 단일 진실 공급원(SSoT)을 유지합니다 (DRY).
  *
  * # 라이브러리 용도에서는 [generateLibraryFileName] 사용 권장
  *
@@ -299,11 +296,11 @@ class LocalFileManager(
  *
  * 형식: `{id}.dnote` (예: `550e8400-e29b-41d4-a716-446655440000.dnote`).
  *
- * # 결정 근거 (Planning §2.4)
+ * # 명명 근거
  *
  * - **인덱스 자가 복구 보장**: `fileName.removeSuffix(".dnote") = id` (UUID).
  * `LibraryIndexStore.parseManifestFromDnote` 가 이 invariant 에 의존.
- * - **deferred 자연 흡수**: 동시 createDocument 시 timestamp 충돌 회피
+ * - **동시 생성 안전**: 동시 createDocument 시 timestamp 충돌 회피
  * (UUID 발급은 시간 분해능과 무관).
  *
  * @param id 라이브러리 항목 ID (UUID 권장, 비공백 문자열)

@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.document.model.Page
  * 3. **Overlays** — `PermanentPage.overlays` zOrder ascending 순서로 ([StrokeRenderer] /
  *    [ShapeRenderer] / [ImageRenderer]). `EphemeralPage` 는 overlays 0 (I-EP1) 이므로 본 단계는 skip.
  *
- * # 매체 무관 단일 진입점 (UDQ-1 정합)
+ * # 매체 무관 단일 진입점
  *
  * 매체 차이 (Editor / Thumbnail / PDF) 는 [RenderMediaContext] 만으로 표현된다. 호출자는
  * 본 interface 를 동일하게 호출하며, DPI / 색상 공간 / target context 차이는 mediaContext 가

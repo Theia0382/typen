@@ -65,7 +65,7 @@ private const val TAG = "LibraryItemCard"
  * - 카드 클릭 시 [onClick] 콜백 호출 — Editor 진입은 호출자(LibraryScreen)가 라우팅
  * - 우하단 ⋮ IconButton + [DropdownMenu] 로 항목별 액션 (이름 변경 / 내보내기 / 삭제) 노출
  *
- * # 카드 구조 (Planning §3.4.3 P2 / D1)
+ * # 카드 구조
  *
  * ```
  * Card(aspectRatio 5:7, clickable = onClick)
@@ -82,23 +82,22 @@ private const val TAG = "LibraryItemCard"
  * | 위치 | 텍스트 | leadingIcon | 동작 |
  * |---|---|---|---|
  * | 1 | 이름 변경 | [Icons.Filled.Edit] | [onRename] 호출 |
- * | 2 | 내보내기 | [Icons.Filled.FileUpload] (D11) | [onExport] 호출 (.dnote) |
+ * | 2 | 내보내기 | [Icons.Filled.FileUpload] | [onExport] 호출 (.dnote) |
  * | 3 | PDF로 내보내기 | [Icons.Filled.PictureAsPdf] | [onPdfExport] 호출 |
  * | (구분선) | [HorizontalDivider] | — | 시각적 구분 (destructive 액션 격리) |
  * | 4 | 삭제 | [Icons.Filled.Delete] (error tint) | [onDelete] 호출 |
  *
  * 항목 클릭 시 즉시 `menuExpanded = false` 로 메뉴 닫힘 + 콜백 호출.
  *
- * # IconButton 클릭 propagation 차단 (A3 / Planning §3.4.3)
+ * # IconButton 클릭 propagation 차단
  *
  * Compose 의 [Card] `onClick` modifier 는 자식 [IconButton] 의 자체 click handler 와
  * 충돌하지 않는다 — IconButton 은 자신의 click 을 자연스럽게 consume 하므로 Card onClick
- * 으로 전파되지 않는다. 본 카드의 단위 테스트 LIC-7 에서 회귀 검증한다.
+ * 으로 전파되지 않는다.
  *
- * # IconButton 크기 (A3)
+ * # IconButton 크기
  *
- * Material 3 표준 48dp 사용 — 사용자 결정 A3 로 카드 displayName 영역 보존 불필요로
- * 합의되어 안전한 touch target 보장.
+ * Material 3 표준 48dp 사용 — 안전한 touch target 보장.
  *
  * # 썸네일 3단 폴백
  *
@@ -177,7 +176,7 @@ fun LibraryItemCard(
             }
         }
 
-        // Step 3: lazy fallback — UI 캐시만 갱신 (P6, 인덱스 SSoT 보존)
+        // Step 3: lazy fallback — UI 캐시만 갱신 (인덱스 SSoT 보존)
         val outFile = File(
             File(context.cacheDir, "library"),
             "thumbnails/${item.id}.webp",
@@ -194,11 +193,11 @@ fun LibraryItemCard(
                     thumbnailCache.put(item.id, decoded)
                     value = decoded
                 }
-                // decode 실패 시 placeholder 유지 (R4 — 무한 루프 방지)
+                // decode 실패 시 placeholder 유지 (무한 루프 방지)
             }
-            // generate 실패 시 placeholder 유지 (P4 — boolean false 흡수)
+            // generate 실패 시 placeholder 유지 (boolean false 흡수)
         } catch (t: Throwable) {
-            // loadDocument 실패 / 기타 예외 — placeholder 유지, 비전파 (R4)
+            // loadDocument 실패 / 기타 예외 — placeholder 유지, 비전파
             Log.w(TAG, "lazy thumbnail failed: ${item.id}", t)
         }
     }
@@ -229,7 +228,7 @@ fun LibraryItemCard(
                 // current == null → 빈 surfaceVariant Box 가 placeholder 역할
             }
 
-            // 메타데이터 영역 (Planning §3.4.3 D1: 2줄 — displayName+menu / fileSize+modifiedAt)
+            // 메타데이터 영역 (2줄 — displayName+menu / fileSize+modifiedAt)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -247,7 +246,7 @@ fun LibraryItemCard(
                     Box {
                         IconButton(
                             onClick = { menuExpanded = true },
-                            modifier = Modifier.size(48.dp), // A3: Material 3 표준 touch target
+                            modifier = Modifier.size(48.dp), // Material 3 표준 touch target
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
@@ -274,7 +273,7 @@ fun LibraryItemCard(
                             DropdownMenuItem(
                                 text = { Text("내보내기") },
                                 leadingIcon = {
-                                    // D11: Export 아이콘 = Icons.Filled.FileUpload
+                                    // Export 아이콘 = Icons.Filled.FileUpload
                                     Icon(
                                         imageVector = Icons.Filled.FileUpload,
                                         contentDescription = null,
@@ -323,7 +322,7 @@ fun LibraryItemCard(
                     }
                 }
 
-                // Row 2: fileSize (좌) / modifiedAt (우) — D9
+                // Row 2: fileSize (좌) / modifiedAt (우)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -352,7 +351,7 @@ fun LibraryItemCard(
 /**
  * `modifiedAt` epoch millis 를 `yyyy-MM-dd` 문자열로 포맷.
  *
- * KISS 원칙으로 [SimpleDateFormat] 채택 — 본 이슈에서 상대 시간 표기 등 부가 기능 미도입.
+ * KISS 원칙으로 [SimpleDateFormat] 채택 — 상대 시간 표기 등 부가 기능은 현재 미도입.
  */
 private fun formatModifiedAt(epochMillis: Long): String {
     val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())

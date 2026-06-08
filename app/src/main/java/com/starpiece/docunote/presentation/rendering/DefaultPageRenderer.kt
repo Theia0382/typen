@@ -31,12 +31,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 합성 순서 (결정론, Renderer spec v0.1 §3.3 / §11.2)
  *
- * 1. **Background** — [BackgroundRenderer.render] 호출 (Plain 흰색 fallback — UDQ-2 = A).
+ * 1. **Background** — [BackgroundRenderer.render] 호출 (Plain 흰색 fallback).
  * 2. **TextFlow** — Page 종류별 분기:
  *    - [PermanentPage]: 자기 [PermanentPage.flow] 의 모든 paragraph 그리기.
  *    - [EphemeralPage]: 부모 [PermanentPage] lookup ([findParentPermanentPage]) 후
  *      [EphemeralPage.flowRange] 가 가리키는 paragraph 슬라이스만 viewport 처럼 그리기.
- *      orphan EphemeralPage (부모 lookup 실패) 는 [RenderingException] throw (UDQ-3 = C).
+ *      orphan EphemeralPage (부모 lookup 실패) 는 [RenderingException] 을 throw 한다.
  * 3. **Overlays** — [Page.overlays] 를 zOrder ascending 으로 정렬 (Kotlin stable sort 의
  *    안정 tiebreaker = 입력 list 순서) 후 sub-renderer 분배:
  *    - [StrokeElement] → [StrokeRenderer.render]
@@ -46,7 +46,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *    자연 skip 된다. `skipElementIds` 에 포함된 element 는 Editor 가 ephemeral 소스로
  *    직접 그리는 중이므로 이중 렌더 방지를 위해 합성에서 제외된다 (Screen 매체 전용).
  *
- * # dirtyRect culling (UDQ-5 = A)
+ * # dirtyRect culling
  *
  * [RenderMediaContext.dirtyRect] 가 non-null 이면 paragraph / overlay 각각의 page-local
  * bounds 와 dirtyRect 의 교차를 검사하여 미교차 시 sub-renderer 호출을 skip 한다.
@@ -69,12 +69,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, `canvas.scale` 로 EMU
  * 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과 충돌한다.
  *
- * # orphan EphemeralPage 처리 (UDQ-3 = C selective catch)
+ * # orphan EphemeralPage 처리 (selective catch)
  *
  * [EphemeralPage] 의 부모 [PermanentPage] 가 [findParentPermanentPage] 로 lookup 되지
  * 않는 경우 (Domain invariant I-D3 위반 — 정상 상태에서는 발생 안 함) [RenderingException]
  * 을 throw 한다. 매체별 호출자 (PdfExporter / Screen / Thumbnail) 가 selective catch
- * 정책 (UDQ-3 = C) 에 따라 fail-loud / fail-soft 를 결정한다.
+ * 정책에 따라 fail-loud / fail-soft 를 결정한다.
  *
  * # 도메인 명명 — `DefaultPageRenderer`
  *
@@ -114,7 +114,7 @@ class DefaultPageRenderer(
         mediaContext: RenderMediaContext,
         skipElementIds: Set<ElementId>
     ) {
-        // 1. Background 합성 (Plain 흰색 fallback — UDQ-2 = A)
+        // 1. Background 합성 (Plain 흰색 fallback)
         // Background 는 페이지 전체 영역을 커버하므로 clipRect 이전에 그린다.
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
@@ -224,7 +224,7 @@ class DefaultPageRenderer(
      * paragraph 미발견 케이스) Renderer 는 강제 산출하지 않고 paragraph 자체를 skip 한다 —
      * 호출자 (RenderingPipeline 의 layout 단계) 가 layout 을 사전 계산할 책임이 있다.
      *
-     * # dirtyRect culling (UDQ-5 = A)
+     * # dirtyRect culling
      *
      * [RenderMediaContext.dirtyRect] 가 non-null 이면 paragraph 의 page-local bounds 와
      * 교차 검사 후 미교차 시 [TextRenderer.renderParagraph] 호출을 skip 한다. 누적 Y
@@ -299,7 +299,7 @@ class DefaultPageRenderer(
      * Kotlin 의 [sortedBy] 는 stable sort 이므로 같은 zOrder 의 element 들은 입력 list
      * 순서를 그대로 보존한다 (Renderer spec v0.1 §11.2 의 안정 tiebreaker 정합).
      *
-     * # dirtyRect culling (UDQ-5 = A)
+     * # dirtyRect culling
      *
      * [RenderMediaContext.dirtyRect] 가 non-null 이면 [PageElement.bounds] 와 교차 검사
      * 후 미교차 시 sub-renderer 호출을 skip 한다.

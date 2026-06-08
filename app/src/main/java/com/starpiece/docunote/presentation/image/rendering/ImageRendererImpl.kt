@@ -13,9 +13,8 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
-// : legacy class 가 `ImageRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
-//   동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
-//   Kotlin convention 안 `Interface + InterfaceImpl` 패턴 정합 (TextRendererImpl / BackgroundRendererImpl).
+// 동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
+//   `Interface + InterfaceImpl` 패턴 (TextRendererImpl / BackgroundRendererImpl) 을 따른다.
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 
 /**
@@ -47,7 +46,7 @@ class ImageRendererImpl(
     private val imageBitmapCache: ImageBitmapCache,
     private val dpi: Float,
     /**
-     * Image byte 조회기 —   (, ).
+     * Image byte 조회기.
      *
      * [renderImageElement] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 본 resolver 의
      * [ImageByteSourceResolver.resolveBytes] 를 호출하여 referenceKey → raw byte → Bitmap 디코딩
@@ -61,7 +60,7 @@ class ImageRendererImpl(
 ) : ImageRenderer {
 
     /**
-     * [ImageRenderer] interface method (  wire).
+     * [ImageRenderer] interface method.
      *
      * # 책임 (Renderer spec v0.1 §11.3)
      *
@@ -69,14 +68,14 @@ class ImageRendererImpl(
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
      * 는 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
-     * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
+     * # 알고리즘 — module-internal 캡슐화 보존
      *
      * 본 메서드는 기존 [renderImageElement] 의 알고리즘 (Bitmap 디코딩 + Transform 적용 +
      * placeholder fallback) 을 그대로 위임 호출한다.
      *
      * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
      *
-     *  영역에서는 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
+     * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
@@ -88,7 +87,7 @@ class ImageRendererImpl(
         element: ImageElement,
         mediaContext: RenderMediaContext
     ) {
-        // 기존 legacy 알고리즘 (Bitmap 디코딩 + Transform + placeholder) 위임 — 알고리즘 동등.
+        // Bitmap 디코딩 + Transform + placeholder 알고리즘에 위임한다.
         renderImageElement(canvas, element)
     }
 
@@ -97,7 +96,7 @@ class ImageRendererImpl(
         private const val TAG = "ImageRendererImpl"
 
         // ─────────────────────────────────────────────────────────────────────
-        // 이미지 placeholder 시각 SSoT ( , D10 + B8 + B9)
+        // 이미지 placeholder 시각 SSoT
         //
         // ImageRendererImpl 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
         // 표시의 시각적 표현을 단일 진실 공급원으로 응집.
@@ -112,7 +111,7 @@ class ImageRendererImpl(
         // - 향후 한쪽 도메인의 색상 정책이 변경되어도 다른 도메인에 영향 0
         //   (의미적 결합 차단)
         //
-        // # UDQ-1 패턴 미러링 (  결정 계승)
+        // # 패턴 미러링
         //
         // BackgroundRenderer.companion 에서 색상 / 치수 SSoT 를 응집한 정책을 본
         // 위치에서도 동일 패턴 적용 — 모든 Renderer 의 SSoT 위치 정책 통일.
@@ -143,7 +142,7 @@ class ImageRendererImpl(
          *
          * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색).
          *
-         * # 의미 분리 ( )
+         * # 의미 분리
          *
          * BackgroundRenderer.SHADOW_COLOR_HEX 와 hex 우연 일치하나 의미 분류 다름.
          * 페이지 그림자 도메인과 이미지 placeholder 도메인의 시각적 응집은 우연이며
@@ -188,14 +187,14 @@ class ImageRendererImpl(
      */
     private val placeholderFillPaint = Paint().apply {
         isAntiAlias = true
-        //  0 (D10 + B8): 색상 SSoT (PLACEHOLDER_FILL_COLOR_HEX) 사용.
+        // 색상 SSoT (PLACEHOLDER_FILL_COLOR_HEX) 사용.
         color = Color.parseColor(PLACEHOLDER_FILL_COLOR_HEX)
         style = Paint.Style.FILL
     }
 
     private val placeholderStrokePaint = Paint().apply {
         isAntiAlias = true
-        //  0 (D10 + B9): 색상 / strokeWidth SSoT 사용.
+        // 색상 / strokeWidth SSoT 사용.
         color = Color.parseColor(PLACEHOLDER_STROKE_COLOR_HEX)
         style = Paint.Style.STROKE
         strokeWidth = PLACEHOLDER_STROKE_WIDTH_PX
@@ -231,8 +230,7 @@ class ImageRendererImpl(
      * @param element 렌더링할 ImageElement
      */
     private fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        //   (, ):
-        //   [ImageElement] 의 `referenceKey` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}`)
+        // [ImageElement] 의 `referenceKey` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}`)
         //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
         //   [imageByteSourceResolver] 를 통해 raw byte 를 lookup. byte null 시 placeholder
         //   fallback (호환 영역).
@@ -287,15 +285,15 @@ class ImageRendererImpl(
      * 핸들 위치는 [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
      * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
-     * #   —  회복
+     * # 핸들 렌더링 위임
      *
      * Page-First Domain Model 의 [ImageElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
      * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
-     * 에 위임하여  정합 (8 ResizeHandle + 1 RotationHandle — ) 의
-     * SSoT DRY 위임 path 를 회복합니다.
+     * 에 위임하여 8 ResizeHandle + 1 RotationHandle 의
+     * SSoT DRY 위임 path 를 사용합니다.
      *
-     * # Shape / Image 통합 SSoT ()
+     * # Shape / Image 통합 SSoT
      *
      * 본 위임은 [com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl.renderHandles]
      * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
@@ -307,7 +305,7 @@ class ImageRendererImpl(
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(canvas: Canvas, element: ImageElement) {
-        //  () — HandleRenderer 위임 ( 정합)
+        // HandleRenderer 위임
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,
