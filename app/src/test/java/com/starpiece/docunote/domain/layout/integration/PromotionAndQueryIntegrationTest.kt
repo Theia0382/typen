@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  *   — Promotion + Query (Hit Test / cursor / selection) 통합 테스트.
  *
- * # 시나리오 (Planning §3.7.2 — Case F1 ~ F4)
+ * # 시나리오 (Case F1 ~ F4)
  *
  * 격상 (Promotion) 후 cursor / Hit Test / selection 의 정합성 검증 — 격상 결과 Document 가
  * 후속 query 메서드들에 대해 일관된 결과를 반환하는지 확인.
@@ -32,7 +32,7 @@ import org.junit.Test
  * - Split / Merge 통합
  * - cascading reflow 의 자식 EphemeralPage 자동 생성 시각 검증 —  (Verification)
  *
- * # Mock 재사용 (Planning §3.7.3 + )
+ * # Mock 재사용
  *
  * - [PromotionFixtures] — 격상 시나리오 표준 fixture ( 결정 — 별도 파일)
  * - [MockSingleLineBreaker] / [MockTextMeasurement] —    산출

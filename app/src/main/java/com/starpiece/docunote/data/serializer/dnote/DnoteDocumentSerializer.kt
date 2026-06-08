@@ -76,9 +76,8 @@ import java.util.zip.ZipOutputStream
  * 파일 이름 등으로 fallback 처리 — `DnoteManifest.displayName` 의 기본값 정책 동일).
  * - **2-arg `serialize(doc, output, displayName: String)` 오버로드 폐기**:
  * displayName 을 외부에서 별도 인자로 전달하는 패턴은 SSoT 에 위배되므로 코드 차원
- * 봉인. 호출처 (예: `LocalLibraryRepository.createDocument` / `rename`,
- * `DocumentManager.saveToLibrary`) 는 사전에 `Document.metadata.displayName` 을 갱신한
- * 뒤 1-arg `serialize` 를 호출한다.
+ * 봉인. 호출처 (예: `LocalLibraryRepository.createDocument` / `rename`) 는 사전에
+ * `Document.metadata.displayName` 을 갱신한 뒤 1-arg `serialize` 를 호출한다.
  *
  * **manifest.displayName 자동 동기화 흐름:**
  *

@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  *   — Split / Merge 통합 시나리오 테스트.
  *
- * # 책임 ( 영역 — Planning §3.5)
+ * # 책임
  *
  * 본 테스트는 [SplitMergeFixtures] ( 산출, ) 의 통합 시나리오 fixture (SECTION E)
  * 와 [PromotionFixtures]  의 격상 fixture 를 활용하여 Split / Merge atomic
@@ -27,9 +27,9 @@ import org.junit.Test
  * 는 Split / Merge 가 격상 (Promotion) / cascading reflow Auto-Creation/Disposal /
  * cursor query 와 결합한 통합 흐름을 검증.
  *
- * # 검증 매트릭스 ( 영역 — Planning §3.5 의 5 + 보강 2 = 7 시나리오)
+ * # 검증 매트릭스 (표준 5 + 보강 2 = 7 시나리오)
  *
- * ## Planning §3.5 표준 5 시나리오
+ * ## 표준 5 시나리오
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -39,7 +39,7 @@ import org.junit.Test
  * | 4 | Merge → Auto-Disposal cascading | merge 결과가 largePageSettings fit 영역 안 → 자식 chain 자체가 안전 동작 (자식 0 케이스 안전성) |
  * | 5 | Split → cursor query | Split 후 resolveCaretPosition 이 originalPermanentPage / newPermanentPage 어느 쪽에 위치하는지 정합 산출 |
  *
- * ## 보강 2 시나리오 (Planning §3.5 +  / 2 자체 검증과 분리)
+ * ## 보강 2 시나리오
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -56,7 +56,7 @@ import org.junit.Test
  *   ([PromotionAndQueryIntegrationTest])
  * - Verification (architecture / best practice / 통합 worklog)
  *
- * # Mock 재사용 (Planning §3.5 +  정합)
+ * # Mock 재사용
  *
  * - [SplitMergeFixtures] / [PromotionFixtures] / [com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures]
  *   기존 fixture 재사용 (DRY —  신규 fixture 0)

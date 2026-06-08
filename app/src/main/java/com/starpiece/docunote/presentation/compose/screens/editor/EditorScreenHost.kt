@@ -210,7 +210,7 @@ private fun EditorContent(
     val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
     val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
 
-    // 9. saving 상태 — 현재 false 고정 (향후 DocumentManager 결선)
+    // 9. saving 상태 — 현재 false 고정 (향후 저장 상태 결선)
     val saving = false
 
     // 10. PDF Export launcher

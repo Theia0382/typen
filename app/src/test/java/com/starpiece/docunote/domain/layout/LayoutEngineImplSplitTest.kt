@@ -233,7 +233,7 @@ class LayoutEngineImplSplitTest {
     fun `split distributes child EphemeralPage to original side when endParaIndex less than splitParaIndex`() {
         val engine = newEngine()
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
-        //   — I-PP3 정합: 자식 2 분배 (=β)
+        // I-PP3 정합: 자식 2 분배
         // childOriginalSide: flowRange (0,0,2,0) — end=2<=splitParaIndex=2 → original 잔존
         // coverChild: flowRange (2,0,4,0) — start=2>=splitParaIndex=2 → new 이동
         val childOriginalSideId = PageId.generate()
@@ -277,10 +277,9 @@ class LayoutEngineImplSplitTest {
             cursorCharOffset = 0
         )
 
-        //    — A-2 expected 명세 정정 ( 정합):
-        //   cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서 자식
-        //   ephemeralPageIds 전체 폐기 (parent 가 모든 paragraph fit). 현재도된 동작.
-        //   smallPageSettings 시나리오 안에서 자식 chain 보존 검증은 별도 fixture 영역.
+        // cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서 자식
+        //   ephemeralPageIds 전체 해제 (parent 가 모든 paragraph fit).
+        //   smallPageSettings 시나리오에서 자식 chain 보존 검증은 별도 fixture 영역.
         val originalPermanent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
         assertThat(originalPermanent.ephemeralPageIds).isEmpty()
 
@@ -292,7 +291,7 @@ class LayoutEngineImplSplitTest {
     fun `split moves child EphemeralPage to new side and translates flowRange`() {
         val engine = newEngine()
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
-        //   — I-PP3 정합: 자식 2 분배 (=β)
+        // I-PP3 정합: 자식 2 분배
         // coverChild: flowRange (0,0,2,0) — end=2<=splitParaIndex=2 → original 잔존
         // childNewSide: flowRange (2,0,4,0) — start=2>=splitParaIndex=2 → new 이동
         val coverChildId = PageId.generate()
@@ -336,10 +335,9 @@ class LayoutEngineImplSplitTest {
             cursorCharOffset = 0
         )
 
-        //    — A-2 expected 명세 정정 ( 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
-        //   "child flowRange 평행 이동" 영역은 본 fixture 의 cascading reflow 폐기로 무의미 —
-        //   smallPageSettings 시나리오 안 (별도 fixture) 검증 영역.
+        // cascading reflow largePageSettings 환경 자식 chain 전체 해제.
+        //   "child flowRange 평행 이동" 은 본 fixture 의 cascading reflow 해제로 무의미 —
+        //   smallPageSettings 시나리오 (별도 fixture) 에서 검증.
         val originalPermanent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
         assertThat(originalPermanent.ephemeralPageIds).isEmpty()
 

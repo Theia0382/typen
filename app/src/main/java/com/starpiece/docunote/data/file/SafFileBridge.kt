@@ -27,10 +27,7 @@ import java.io.OutputStream
  * # 사용 위치
  *
  * - **현재 production 호출자 0**: LocalLibraryRepository 가 InputStream / OutputStream
- *   추상화로 이관되어 SafFileBridge 미사용. ctor 인자도 제거됨.
- * - **DocumentManager 의존도 제거**: DocumentManager 의 `saveDocumentToUri` /
- *   `loadDocumentFromUri` Deprecated 메서드와 MainActivity SAF launcher 흐름이
- *   dead code 로 검증되어 일괄 제거.
+ *   추상화로 SAF Uri I/O 를 직접 처리하므로 SafFileBridge 는 production 흐름에서 미사용.
  * - **본 클래스 보존 사유**: 단위 테스트 (`SafFileBridgeTest`) 가 atomic 정책 봉인 보존
  *   계약을 검증 중 + 향후 SAF Export / Import 메뉴 재도입 시 재활용 가능.
  *

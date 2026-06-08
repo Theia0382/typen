@@ -3,7 +3,7 @@ package com.starpiece.docunote.application.viewstate
 /**
  * 문서 전체 상태
  *
- * DocumentManager가 관리하는 상태 클래스입니다.
+ * 문서 수준의 편집/저장 상태를 표현하는 ViewState 클래스입니다.
  *
  * @property canUndo Undo 가능 여부
  * @property canRedo Redo 가능 여부

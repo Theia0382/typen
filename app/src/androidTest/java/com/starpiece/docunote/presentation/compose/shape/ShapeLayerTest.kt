@@ -47,8 +47,6 @@ import org.junit.runner.RunWith
  * 제약 사항:
  * - Canvas 내부 렌더링의 정확성은 ShapeRenderingTest에서 검증
  * - 본 테스트는 Compose 레이어 구성과 상태 전달이 올바른지 검증
- *
- * 패턴 참조: InteractiveHandwritingCanvasTest (presentation/handwriting/compose/)
  */
 @RunWith(AndroidJUnit4::class)
 class ShapeLayerTest {

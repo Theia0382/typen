@@ -122,7 +122,7 @@ class PaintPoolPerformanceTest : BaseTest() {
         // - 메인 코드 (운영 환경): FontResolver lazy 캐시 + LRU + Paint 풀링 → 풀링이 압도적 빠름
         // - 본 테스트 (Robolectric + mockk): mockk verify 오버헤드 + Robolectric Typeface shadow
         //   부정확성 → speedup 측정값이 운영 환경과 차이가 큼
-        // 실제 기기 검증은 [PaintPoolEmulatorPerformanceTest.kt.disabled] 또는 향후 instrumented test 위임.
+        // 실제 기기 환경에서의 정확한 speedup 검증은 향후 instrumented test 로 위임.
         assertTrue(
             "Paint pooling performance measurement completed (got ${speedup}x in Robolectric)",
             speedup > 0  // 측정 자체가 가능함만 확인 (단조 증가 검증 X)
