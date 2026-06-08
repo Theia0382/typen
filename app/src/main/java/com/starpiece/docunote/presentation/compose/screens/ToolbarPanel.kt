@@ -33,7 +33,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * 상단 도구 모음 패널.
  *
- * ## State Hoisting (  완료)
+ * ## State Hoisting
  *
  * **InputMode Parameter**:
  * - currentInputMode: EditorScreen에서 명시적으로 전달 (Required)
@@ -63,9 +63,9 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
  * @param onFormatChanged 서식 변경 콜백
- * @param onFontSizeChanged 폰트 크기 변경 콜백 ()
+ * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
- * @param onColorSelected 텍스트 색상 선택 콜백 ()
+ * @param onColorSelected 텍스트 색상 선택 콜백
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
  * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용, )
@@ -80,7 +80,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
  * @see DrawTab 손글씨 모드 스위치 UI
- * @see InsertTab 도형 도구 UI ()
+ * @see InsertTab 도형 도구 UI
  */
 @Composable
 fun ToolbarPanel(

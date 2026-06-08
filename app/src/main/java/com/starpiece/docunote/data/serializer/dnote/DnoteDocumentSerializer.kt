@@ -78,7 +78,7 @@ import java.util.zip.ZipOutputStream
  * displayName 을 외부에서 별도 인자로 전달하는 패턴은 SSoT 에 위배되므로 코드 차원
  * 봉인. 호출처 (예: `LocalLibraryRepository.createDocument` / `rename`,
  * `DocumentManager.saveToLibrary`) 는 사전에 `Document.metadata.displayName` 을 갱신한
- * 뒤 1-arg `serialize` 를 호출하도록 변경 (+ 영역).
+ * 뒤 1-arg `serialize` 를 호출한다.
  *
  * **manifest.displayName 자동 동기화 흐름:**
  *
@@ -195,7 +195,7 @@ class DnoteDocumentSerializer(
  // — extractAndReplaceImages 가 Page 트리를 traversal 하여 ImageElement
  // 를 식별합니다. ImageElement 는 referenceKey 만 보유하므로 Document mutation
  // 은 발생하지 않습니다.
- // () — imageByteSourceResolver 가 referenceKey → bytes resolve
+ // imageByteSourceResolver 가 referenceKey → bytes resolve
  // 하여 ImageData Map 산출, writeMediaEntries 로 ZIP `media/` entry 영속화.
  val (transformedDoc, images) = extractAndReplaceImages(document)
 
@@ -211,7 +211,7 @@ class DnoteDocumentSerializer(
  // mimetype entry (STORED, 첫 entry, 자체 체크섬 없음)
  writeMimetypeEntry(zip)
 
- // media/* entries (STORED, SHA-256 누적) — () 에서 byte 주입
+ // media/* entries (STORED, SHA-256 누적) — byte 주입
  // path 활성화. images Map 의 entry 별로 ZIP STORED + DnotePartEntry 추가.
  parts += writeMediaEntries(zip, images)
 
@@ -334,7 +334,7 @@ class DnoteDocumentSerializer(
  verifyChecksums(manifest, entries)
 
  // 5. document.json 역직렬화 (sealed unknown discriminator 는 strict-fail —
- // parseDocument 가 SerializationException → DeserializationException wrap, P11)
+ // parseDocument 가 SerializationException → DeserializationException wrap)
  val documentBytes = entries[DnoteFormat.DOCUMENT_ENTRY_NAME]
  ?: throw CorruptedContainerException(
  "document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
@@ -395,7 +395,7 @@ class DnoteDocumentSerializer(
  private fun extractAndReplaceImages(
  document: Document
  ): Pair<Document, Map<String, ImageData>> {
- // () — byte 주입 path 활성화. Page-First traversal 정책 보존:
+ // byte 주입 path 활성화. Page-First traversal 정책 보존:
  // Document 는 mutation 없이 그대로 반환, ImageData Map 만 산출.
  val imageDataMap = mutableMapOf<String, ImageData>()
 
@@ -454,7 +454,7 @@ class DnoteDocumentSerializer(
  * SHA-256 은 원본 byte 에 대해 계산 (압축 무관).
  *
  * 본 메서드는 [extractAndReplaceImages] 가 채워진 후 의미가 살아납니다.
- * () 부터 [imageByteSourceResolver] 가 byte 를 공급하면 본 메서드가 ZIP `media/`
+ * [imageByteSourceResolver] 가 byte 를 공급하면 본 메서드가 ZIP `media/`
  * entry 로 영속화하며 [DnotePartEntry] 를 manifest.parts 에 추가합니다.
  *
  * @param zip 작성 대상 ZipOutputStream
@@ -815,7 +815,7 @@ class DnoteDocumentSerializer(
  "(elementId=${element.id.raw}, referenceKey=${element.referenceKey})"
  )
 
- // () — byte sink 등록 (정합).
+ // byte sink 등록.
  // 동일 referenceKey 의 중복 등록 회피 (functional 영향 0, 단순 부작용 최소화).
  if (sinkRegistered.add(element.referenceKey)) {
  imageByteSink.storeBytes(element.referenceKey, bytes)

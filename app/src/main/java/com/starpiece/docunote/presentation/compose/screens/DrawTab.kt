@@ -113,7 +113,7 @@ fun DrawTab(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== Section 0: 입력 모드 전환 ( ) =====
+        // ===== Section 0: 입력 모드 전환 =====
         Text(
             text = "입력 모드",
             style = MaterialTheme.typography.labelMedium,

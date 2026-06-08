@@ -754,9 +754,9 @@ fun EditorScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         // ============================================================================
-        //   — Box wrapper ()
+        // Box wrapper
         //
-        // 본 Box 는  에서 신설된 wrapper 로, 기존 3단 Row 와 invisible
+        // 본 Box 는 기존 3단 Row 와 invisible
         // BasicTextField 를 sibling 으로 보유한다. Row 의 modifier chain 은 `fillMaxSize +
         // padding(paddingValues) + focusRequester(focusRequester) + focusable() +
         // onFocusChanged + onPreviewKeyEvent` 이다.
@@ -1527,7 +1527,7 @@ private fun resolveTargetPageIdForOverlay(
     document: Document,
     cursor: Cursor
 ): PageId? {
-    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 ().
+    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용.
     val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
     if (cursorPage != null) {
         return cursorPage.id

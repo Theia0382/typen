@@ -44,7 +44,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * - [ShapeType.ELLIPSE]: 타원 (바운딩 박스)
  * - [ShapeType.ARROW]: 화살표 (시작점 + 끝점 + 머리)
  * - [ShapeType.POLYGON]: 다각형 (N개 꼭짓점)
- * - [ShapeType.TEXT_BOX]: 텍스트 박스 (사각형 + 텍스트, 텍스트 렌더링은 +)
+ * - [ShapeType.TEXT_BOX]: 텍스트 박스 (사각형 + 텍스트)
  *
  * EMU -> Pixel 변환:
  * - 모든 좌표 변환은 [CoordinateSystem.emuToPixel] 사용 (DRY 원칙)
@@ -65,7 +65,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
 
     /**
-     * [ShapeRenderer] interface method (  wire).
+     * [ShapeRenderer] interface method.
      *
      * # 책임 (Renderer spec v0.1 §11.3)
      *
@@ -81,7 +81,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
      *
-     *  영역에서는 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
+     * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
@@ -305,15 +305,15 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * 핸들 위치는 [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
      * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
-     * #   —  회복
+     * # 핸들 렌더링 위임
      *
      * Page-First Domain Model 의 [ShapeElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
      * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
-     * 에 위임하여  정합 (8 ResizeHandle + 1 RotationHandle — ) 의
-     * SSoT DRY 위임 path 를 회복합니다.
+     * 에 위임하여 8 ResizeHandle + 1 RotationHandle 의
+     * SSoT DRY 위임 path 를 사용합니다.
      *
-     * # Shape / Image 통합 SSoT ()
+     * # Shape / Image 통합 SSoT
      *
      * 본 위임은 [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl.renderHandles]
      * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
@@ -322,8 +322,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * Linear shape (LINE / ARROW) 의 LINE_START / LINE_END 핸들은
      * [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
-     * 가 다루지 않으므로 본 메서드 path 외부에서 별도 처리되어야 합니다 (
-     *  영역 외).
+     * 가 다루지 않으므로 본 메서드 path 외부에서 별도 처리되어야 합니다 (본 메서드 영역 외).
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]
@@ -332,7 +331,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(canvas: Canvas, element: ShapeElement) {
-        //  () — HandleRenderer 위임 ( 정합)
+        // HandleRenderer 위임
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,

@@ -2942,7 +2942,7 @@ class LayoutEngineImpl(
      * 1. **Step 1** — `deltaY` (cumulative content height, Long) 산출. anchor 의 paragraphs 가
      *    차지하는 전체 vertical extent (anchor 자체 + 자식 chain). [computeCumulativeContentHeight]
      *    가 Tier 3 캐시 ([PageBoundaryCache]) 의 `paragraphTopOffsets` / `lastFitParaIndex` /
-     *    `lastFitCharInPara` 활용 —  정합 (spec §9.4 자식 contentArea 누적).
+     *    `lastFitCharInPara` 를 활용한다 (spec §9.4 자식 contentArea 누적).
      * 2. **Step 2** — paragraph 결합:
      *      - `mergedParagraphs = anchorPermanentPage.flow.paragraphs + mergedPermanentPage.flow.paragraphs`
      * 3. **Step 3** — ephemeralPageIds 결합 (merged 의 자식들이 anchor 자식 chain 끝에 append):
@@ -3607,7 +3607,7 @@ class LayoutEngineImpl(
      *
      * 사용자 좌표 [pointPageLocal] 이 자유 배치 element ([PageElement]) 에 hit 했는지 검사.
      * 일치 element 가 여러 개인 경우 zOrder **역순** (큰 zOrder = 위 = 먼저 hit) 으로 정렬한
-     * 후 첫 hit element 반환 ( 결정).
+     * 후 첫 hit element 반환.
      *
      * # EphemeralPage 처리 (I-EP1)
      *
@@ -3929,7 +3929,7 @@ class LayoutEngineImpl(
      * 가 속한 line) 의 paragraph-local Y 를 [computeParagraphTopOffsetInDisplayPage] 가 0 으로
      * 보정 (paragraph 의 viewport 안 부분만 누적).
      *
-     * # 빈 paragraph 처리 ( 정합 —  정합)
+     * # 빈 paragraph 처리
      *
      * paragraph.runs 가 모두 빈 경우, [ILineBreaker] 가 segments=0 인 단일 빈 line 반환. line.segments
      * 순회 loop 가 자연 종료 — `xOffsetEmu = 0` (line 시작점). caret = paragraph 시작 위치
@@ -4942,7 +4942,7 @@ class LayoutEngineImpl(
      * 3. 모든 SelectionFragment list 합치기
      * ```
      *
-     * # 무한 루프 차단 ( 결정)
+     * # 무한 루프 차단
      *
      * 재귀 호출 시 sParaId / eParaId 가 모두 동일 PermanentPage 안에서 발생 — 본 helper 분기로
      * 진입하지 않음 (start.containingPermanentPage == end.containingPermanentPage). 따라서 1-level 재귀로 자연 종료.

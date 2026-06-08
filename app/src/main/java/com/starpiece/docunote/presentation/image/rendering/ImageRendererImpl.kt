@@ -46,7 +46,7 @@ class ImageRendererImpl(
     private val imageBitmapCache: ImageBitmapCache,
     private val dpi: Float,
     /**
-     * Image byte 조회기 —   (, ).
+     * Image byte 조회기.
      *
      * [renderImageElement] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 본 resolver 의
      * [ImageByteSourceResolver.resolveBytes] 를 호출하여 referenceKey → raw byte → Bitmap 디코딩
@@ -60,7 +60,7 @@ class ImageRendererImpl(
 ) : ImageRenderer {
 
     /**
-     * [ImageRenderer] interface method (  wire).
+     * [ImageRenderer] interface method.
      *
      * # 책임 (Renderer spec v0.1 §11.3)
      *
@@ -75,7 +75,7 @@ class ImageRendererImpl(
      *
      * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
      *
-     *  영역에서는 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
+     * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
@@ -142,7 +142,7 @@ class ImageRendererImpl(
          *
          * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색).
          *
-         * # 의미 분리 ( )
+         * # 의미 분리
          *
          * BackgroundRenderer.SHADOW_COLOR_HEX 와 hex 우연 일치하나 의미 분류 다름.
          * 페이지 그림자 도메인과 이미지 placeholder 도메인의 시각적 응집은 우연이며
@@ -286,15 +286,15 @@ class ImageRendererImpl(
      * 핸들 위치는 [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
      * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
-     * #   —  회복
+     * # 핸들 렌더링 위임
      *
      * Page-First Domain Model 의 [ImageElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
      * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
-     * 에 위임하여  정합 (8 ResizeHandle + 1 RotationHandle — ) 의
-     * SSoT DRY 위임 path 를 회복합니다.
+     * 에 위임하여 8 ResizeHandle + 1 RotationHandle 의
+     * SSoT DRY 위임 path 를 사용합니다.
      *
-     * # Shape / Image 통합 SSoT ()
+     * # Shape / Image 통합 SSoT
      *
      * 본 위임은 [com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl.renderHandles]
      * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
@@ -306,7 +306,7 @@ class ImageRendererImpl(
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(canvas: Canvas, element: ImageElement) {
-        //  () — HandleRenderer 위임 ( 정합)
+        // HandleRenderer 위임
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,

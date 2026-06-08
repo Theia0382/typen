@@ -34,7 +34,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * # 책임
  *
  * [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
- * () 와 동일한 격리 보장 패턴을 적용하되, **DPI=72f** 차이로 PDF 표준
+ * 격리 보장 패턴을 적용하되, **DPI=72f** 차이로 PDF 표준
  * 좌표계 (1 point = 1/72 inch) 와 일치시킵니다.
  *
  * # [RenderingPipeline] interface 생성

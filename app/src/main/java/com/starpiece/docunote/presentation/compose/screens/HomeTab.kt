@@ -71,12 +71,12 @@ import androidx.compose.ui.graphics.Color
  * @param isItalic Italic 상태 (derivedStateOf 추출)
  * @param isUnderline Underline 상태 (derivedStateOf 추출)
  * @param isStrikethrough Strikethrough 상태 (derivedStateOf 추출)
- * @param currentFontSize 현재 폰트 크기 ()
+ * @param currentFontSize 현재 폰트 크기
  * @param currentFormat 현재 서식 (copy 작업용)
  * @param onFormatChanged 서식 변경 콜백
- * @param onFontSizeChanged 폰트 크기 변경 콜백 ()
+ * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
- * @param onColorSelected 텍스트 색상 선택 콜백 ()
+ * @param onColorSelected 텍스트 색상 선택 콜백
  * @param modifier Modifier
  */
 @Composable
@@ -97,7 +97,7 @@ fun HomeTab(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 폰트 크기 섹션 ()
+        // 폰트 크기 섹션
         Text(
             text = "폰트 크기",
             style = MaterialTheme.typography.labelMedium,
@@ -206,7 +206,7 @@ fun HomeTab(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 텍스트 색상 섹션 ()
+        // 텍스트 색상 섹션
         Text(
             text = "텍스트 색상",
             style = MaterialTheme.typography.labelMedium,
@@ -330,7 +330,7 @@ fun HomeTabDarkPreview() {
 }
 
 /**
- * 폰트 크기 드롭다운 Composable ()
+ * 폰트 크기 드롭다운 Composable
  *
  * Material 3 ExposedDropdownMenuBox를 사용하여 폰트 크기를 선택합니다.
  * FontSizePresets.values의 15개 프리셋을 드롭다운 메뉴로 표시합니다.

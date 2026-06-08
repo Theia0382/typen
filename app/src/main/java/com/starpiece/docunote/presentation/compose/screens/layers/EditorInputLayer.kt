@@ -1287,12 +1287,12 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  *   (Py = viewportHeight / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
  *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
- * @param contentX tap 의 content space x (px).  이후 outer Box (graphicsLayer
- *   외부) 의 screen space (zoomed) 좌표 —  이후 본 함수가
+ * @param contentX tap 의 content space x (px). outer Box (graphicsLayer
+ *   외부) 의 screen space (zoomed) 좌표를 본 함수가
  *   [inputCoordinateResolver.contentPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
  *   inverse transform 위임 (fresh read 정합).
- * @param contentY tap 의 content space y (px).  이후 outer Box (graphicsLayer
- *   외부) 의 screen space (zoomed) 좌표 —  이후 본 함수가
+ * @param contentY tap 의 content space y (px). outer Box (graphicsLayer
+ *   외부) 의 screen space (zoomed) 좌표를 본 함수가
  *   [inputCoordinateResolver.contentPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
  *   inverse transform 위임 (fresh read 정합).
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
@@ -1373,7 +1373,7 @@ private fun resolveTargetPageId(
     document: Document,
     cursor: Cursor
 ): PageId? {
-    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 ().
+    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용.
     val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
     if (cursorPage != null) {
         return cursorPage.id
