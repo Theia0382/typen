@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.editor.layers
+package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.util.Log
 import androidx.compose.foundation.Canvas
@@ -81,7 +81,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조
  * @see com.starpiece.docunote.application.viewmodel.ShapeViewModel 상태 관리
  * @see com.starpiece.docunote.presentation.rendering.ShapeRenderer 렌더링 위임
- * @see com.starpiece.docunote.presentation.compose.editor.EditorCanvas 레이어 배치
+ * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas 레이어 배치
  */
 @Composable
 fun ShapeLayer(

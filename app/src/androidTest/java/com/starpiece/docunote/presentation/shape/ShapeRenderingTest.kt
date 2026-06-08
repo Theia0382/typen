@@ -40,8 +40,6 @@ import org.junit.runner.RunWith
  * 제약 사항:
  * - 안티앨리어싱으로 인한 경계 픽셀 불확정성 → 도형 중심부 검사
  * - Paint 풀링 특성상 이전 도형의 설정이 영향 줄 수 있음 → 각 테스트 독립 실행
- *
- * 패턴 참조: HandwritingPerformanceTest (presentation/handwriting/)
  */
 @RunWith(AndroidJUnit4::class)
 class ShapeRenderingTest {

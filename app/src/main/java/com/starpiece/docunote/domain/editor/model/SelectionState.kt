@@ -20,7 +20,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * - Selection Highlight 렌더링 정보 제공
  *
  * 커서 위치는 SelectionState에 저장하지 않음.
- * 항상 TextEditorEngine.getCursorPosition()에서 조회.
+ * 항상 EditorEngine 의 커서 위치 조회 API 에서 조회.
  *
  * ## 상태 전이 규칙 (재설계)
  * - None → Range: Long Press (단일 Paragraph 선택)
@@ -33,8 +33,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * - Range → None: Tap (selection 해제)
  * - MultiRange → None: Tap (selection 해제)
  *
- * @see com.starpiece.docunote.domain.editor.SelectionManager
- * @see com.starpiece.docunote.domain.editor.TextEditorEngine (커서 위치 SSoT)
+ * @see com.starpiece.docunote.domain.editor.EditorEngine (커서 위치 SSoT)
  */
 sealed class SelectionState {
 
@@ -44,7 +43,7 @@ sealed class SelectionState {
      * - Context Menu 표시 안 함
      * - Selection Highlight 없음
      * - Selection Handle 없음
-     * - 커서는 표시됨 (TextEditorEngine 기준)
+     * - 커서는 표시됨 (EditorEngine 기준)
      *
      * ## 진입 조건
      * - 앱 시작 시 (초기 상태)

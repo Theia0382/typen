@@ -84,7 +84,7 @@ import java.util.UUID
  * - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 검증 + atomic write 수행.
  * - serialize 내부에서 `document.metadata?.displayName` 을 자동 추출하여 `manifest.displayName` 영속화.
  *
- * 이 흐름은 [com.starpiece.docunote.application.manager.DocumentManager.saveToLibrary] 의 패턴과 일관 (DRY) — Editor 흐름과
+ * 이 흐름은 Editor 흐름과
  * Library 흐름이 동일한 SSoT 동기화 규약을 따릅니다.
  *
  * # notifyDocumentSaved 명시 호출
@@ -97,7 +97,7 @@ import java.util.UUID
  * |---------|--------|----------|
  * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
- * | Editor 흐름 (`AutoSaveEffect` / `DocumentManager.saveToLibrary` 의 onSaved 콜백) | 자동/수동 저장 | 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
+ * | Editor 흐름 (`AutoSaveEffect` 의 onSaved 콜백) | 자동/수동 저장 | 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
  * Library 의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
@@ -348,9 +348,8 @@ class LocalLibraryRepository(
  *
  * # 명시 호출 패턴
  *
- * 본 메서드는 호출자 (예: `AutoSaveEffect`,
- * `DocumentManager.saveToLibrary` 의 `onSaved` 콜백) 가 명시적으로 호출하는 패턴을
- * 채택합니다 (자동 감지 패턴 미사용). DIP 보존 — `LocalDocumentRepository.saveDocument`
+ * 본 메서드는 호출자 (예: `AutoSaveEffect` 의 `onSaved` 콜백) 가 명시적으로 호출하는
+ * 패턴을 채택합니다 (자동 감지 패턴 미사용). DIP 보존 — `LocalDocumentRepository.saveDocument`
  * 는 `LibraryRepository` 의존을 가지지 않으며, Library 동기화 책임은 호출자
  * (Application Layer) 에 위치합니다.
  *
@@ -432,7 +431,7 @@ class LocalLibraryRepository(
  return@withLock
  }
  // 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
- // 수정된 경우 — 예: DocumentManager.save() 후 notifyDocumentSaved 경로 — 동기화).
+ // 수정된 경우 — 예: 저장 후 notifyDocumentSaved 경로 — 동기화).
  val updated = current.copy(
  thumbnailUri = relativePath,
  modifiedAt = maxOf(current.modifiedAt, System.currentTimeMillis()),

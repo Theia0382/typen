@@ -34,8 +34,8 @@ import java.io.File
  * # 책임 범위
  *
  * - 외부 데이터 소스 (파일 시스템, .dnote 직렬화, 라이브러리 인덱스)
- * - 이후 PDF Export 관련 컴포넌트 (PdfExporter / PdfRenderingStackFactory)
- * 는 [presentationModule] 로 이관됨 — 본 모듈은 외부 데이터 소스 책임만 보유.
+ * - PDF Export 관련 컴포넌트 (PdfExporter / PdfRenderingStackFactory) 는
+ * [presentationModule] 소관 — 본 모듈은 외부 데이터 소스 책임만 보유.
  *
  * Clean Architecture 준수:
  * - Domain Layer 인터페이스를 타입으로 사용
@@ -72,8 +72,8 @@ import java.io.File
  *
  * - `LocalLibraryRepository` 는 `cacheDir: File` 을 ctor 인자로 받습니다.
  * `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 로 등록됩니다.
- * - `SafFileBridge` 클래스는 [DocumentManager] 등 호출자가 보존하므로 single 등록 (line 90) 으로
- * 유지됩니다.
+ * - `SafFileBridge` 클래스는 SAF Uri ↔ atomic 정책 어댑터로 호출자가 공유하므로
+ * single 등록으로 유지됩니다.
  */
 val dataModule = module {
 
@@ -170,8 +170,6 @@ val dataModule = module {
  *
  * [DocumentRepository] 등 인터페이스 의존자가 사용. `get<DnoteDocumentSerializer>()` 로
  * 동일 인스턴스를 재사용하여 메모리 효율 + Json 인스턴스 공유.
- *
- * JsonDocumentSerializer → DnoteDocumentSerializer 전환 완료.
  */
  single<DocumentSerializer> { get<DnoteDocumentSerializer>() }
 

@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.editor.layers
+package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.util.Log
 import androidx.compose.foundation.Canvas
@@ -77,10 +77,10 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
- * @see com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer ShapeLayer 패턴 참조
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer ShapeLayer 패턴 참조
  * @see com.starpiece.docunote.application.viewmodel.ImageViewModel 상태 관리
  * @see com.starpiece.docunote.presentation.image.rendering.ImageRenderer 렌더링 위임
- * @see com.starpiece.docunote.presentation.compose.editor.EditorCanvas 레이어 배치
+ * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas 레이어 배치
  */
 @Composable
 fun ImageLayer(

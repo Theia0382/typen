@@ -15,7 +15,7 @@ import org.junit.Test
 /**
  *   — `LayoutEngineImpl.merge` 본격 시나리오 매트릭스 단위 테스트.
  *
- * # 책임 ( 영역 — Planning §3.4.3)
+ * # 책임
  *
  * 본 테스트는 [SplitMergeFixtures] ( —  산출) 의 fixture 를 활용하여 Merge atomic
  * transaction 의 본격 시나리오 매트릭스를 검증한다.  자체 검증
@@ -63,12 +63,6 @@ import org.junit.Test
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement]
  * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
- */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * `SplitMergeFixtures.*` 가 Domain Invariant (I-PP3 / I-PP4 — char-level FlowRange fully-cover
- * + adjacency) 정합으로 재설계 — 자식 2 분배 / cover stub 패턴 (Plan §3.6.2 Option B).
  */
 class LayoutEngineMergeTest {
 
@@ -140,14 +134,11 @@ class LayoutEngineMergeTest {
         val resultDocument = runMerge(testCase)
         val combinedAnchor = extractCombinedAnchor(resultDocument, testCase)
 
-        //    (A-3 + ) — 현재도된 동작:
-        //   -  main code 정정 (Step 6) — mergedChild.flowRange 를 anchor 좌표계로
-        //     평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
-        //   - largePageSettings 환경 — cascading reflow (Step 9) 의 Auto-Disposal 가 자식
-        //     chain 폐기 (모든 paragraph 가 anchor.contentArea 안 fit) → combinedAnchor.
+        // merge 동작:
+        //   - mergedChild.flowRange 를 anchor 좌표계로 평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
+        //   - largePageSettings 환경 — cascading reflow 의 Auto-Disposal 가 자식 chain 을
+        //     해제 (모든 paragraph 가 anchor.contentArea 안 fit) → combinedAnchor.
         //     ephemeralPageIds 가 emptyList() 로 수렴
-        // 본 검증은 현재도된 cascading 후 결과 영역 —  A-2 영역 정합 (largePageSettings
-        // 자식 chain 폐기 expected 정정) 과 동일 path.
         assertThat(combinedAnchor.ephemeralPageIds).isEmpty()
     }
 
@@ -196,11 +187,6 @@ class LayoutEngineMergeTest {
     // Happy #5 — mergePreservesAnchorPageId (D11 PageId 보존)
     // =============================================================
 
-    /**
-     *   @Ignore — `SplitMergeFixtures.mergePreservesAnchorPageId` 가
-     * char-level FlowRange  의 I-PP4 invariant (gap / overlap 없음) 와 정합 안 됨.
-     * fixture 의 invariant 정합 재설계는 별도 sub-issue 영역.
-     */
     @Test
     fun `Happy 5 - mergePreservesAnchorPageId keeps anchor PageId as combinedAnchor PageId`() {
         val testCase = SplitMergeFixtures.mergePreservesAnchorPageId()
@@ -307,12 +293,10 @@ class LayoutEngineMergeTest {
         val resultDocument = runMerge(testCase)
         val combinedAnchor = extractCombinedAnchor(resultDocument, testCase)
 
-        //    (A-3 + ) — 현재도된 동작:
-        //   -  main code 정정 (Step 6) — mergedChild.flowRange 를 anchor 좌표계로
-        //     평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
-        //   - largePageSettings 환경 — cascading reflow (Step 9) 의 Auto-Disposal 가 자식
-        //     chain 폐기 → combinedAnchor.ephemeralPageIds 가 emptyList() 로 수렴
-        // 본 검증은 현재도된 cascading 후 결과 영역 —  A-2 영역 정합과 동일 path.
+        // merge 동작:
+        //   - mergedChild.flowRange 를 anchor 좌표계로 평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
+        //   - largePageSettings 환경 — cascading reflow 의 Auto-Disposal 가 자식
+        //     chain 을 해제 → combinedAnchor.ephemeralPageIds 가 emptyList() 로 수렴
         assertThat(combinedAnchor.ephemeralPageIds).isEmpty()
     }
 }

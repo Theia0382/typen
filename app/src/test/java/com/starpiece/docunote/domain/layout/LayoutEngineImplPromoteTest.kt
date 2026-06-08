@@ -62,12 +62,6 @@ import org.junit.Assert.assertThrows
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [ITextMeasurement] / Mock [ILineBreaker] 만 사용.
  */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * fixture entity 가 Domain Invariant (I-EP4 / I-PP3 —  char-level FlowRange) 정합으로
- * 재설계 — preceding + following cover stub 패턴 (Plan §3.6.2 Option B).
- */
 class LayoutEngineImplPromoteTest {
 
     // =============================================================
@@ -122,7 +116,7 @@ class LayoutEngineImplPromoteTest {
     /**
      * fixture: 부모 PermanentPage 1 개 + 자식 EphemeralPage 2 개 (Case A 경계 정렬).
      *
-     * #   정정 (=β — I-PP3/I-PP4 fully-cover)
+     * I-PP3/I-PP4 fully-cover 구성:
      *
      * - paragraphs: ["P0", "P1", "P2", "P3"]
      * - precedingChild flowRange: (0, 0, 2, 0) — P0, P1 cover (I-PP3 cover 보강)
@@ -633,14 +627,6 @@ class LayoutEngineImplPromoteTest {
     // Test 10 — Pre-condition 위반 — ephemeralPageId 가 Document 안에 없음
     // =============================================================
 
-    /**
-     *   @Ignore — `fixtureCaseABoundaryAligned` 가 Domain Invariant
-     * I-EP4 / I-PP3 (char-level FlowRange —  wire format 도입 이후) 와 정합 안 됨.
-     * fixture 가 staged validation 단계에서 invariant violation 으로 즉시 PromotionFailureException 발생 —
-     * "not found in Document" 등 사후 검증 message 확인 안 됨.
-     *
-     * fixture 의 invariant 정합 재설계는 별도 sub-issue 영역 ( epic 자식).
-     */
     @Test
     fun `Promotion throws PromotionFailureException for missing ephemeralPageId`() {
         val engine = newEngine()

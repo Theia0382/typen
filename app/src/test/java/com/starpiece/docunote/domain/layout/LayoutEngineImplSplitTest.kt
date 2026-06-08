@@ -67,12 +67,6 @@ import org.junit.Test
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [ITextMeasurement] / Mock [ILineBreaker] 만 사용.
  */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * fixture entity 가 Domain Invariant (I-PP3 — char-level FlowRange fully-cover) 정합으로
- * 재설계 — 자식 2 분배 / preceding+following cover stub 패턴 (Plan §3.6.2 Option B).
- */
 class LayoutEngineImplSplitTest {
 
     // =============================================================
@@ -239,7 +233,7 @@ class LayoutEngineImplSplitTest {
     fun `split distributes child EphemeralPage to original side when endParaIndex less than splitParaIndex`() {
         val engine = newEngine()
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
-        //   — I-PP3 정합: 자식 2 분배 (=β)
+        // I-PP3 정합: 자식 2 분배
         // childOriginalSide: flowRange (0,0,2,0) — end=2<=splitParaIndex=2 → original 잔존
         // coverChild: flowRange (2,0,4,0) — start=2>=splitParaIndex=2 → new 이동
         val childOriginalSideId = PageId.generate()
@@ -283,10 +277,9 @@ class LayoutEngineImplSplitTest {
             cursorCharOffset = 0
         )
 
-        //    — A-2 expected 명세 정정 ( 정합):
-        //   cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서 자식
-        //   ephemeralPageIds 전체 폐기 (parent 가 모든 paragraph fit). 현재도된 동작.
-        //   smallPageSettings 시나리오 안에서 자식 chain 보존 검증은 별도 fixture 영역.
+        // cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서 자식
+        //   ephemeralPageIds 전체 해제 (parent 가 모든 paragraph fit).
+        //   smallPageSettings 시나리오에서 자식 chain 보존 검증은 별도 fixture 영역.
         val originalPermanent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
         assertThat(originalPermanent.ephemeralPageIds).isEmpty()
 
@@ -298,7 +291,7 @@ class LayoutEngineImplSplitTest {
     fun `split moves child EphemeralPage to new side and translates flowRange`() {
         val engine = newEngine()
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
-        //   — I-PP3 정합: 자식 2 분배 (=β)
+        // I-PP3 정합: 자식 2 분배
         // coverChild: flowRange (0,0,2,0) — end=2<=splitParaIndex=2 → original 잔존
         // childNewSide: flowRange (2,0,4,0) — start=2>=splitParaIndex=2 → new 이동
         val coverChildId = PageId.generate()
@@ -342,10 +335,9 @@ class LayoutEngineImplSplitTest {
             cursorCharOffset = 0
         )
 
-        //    — A-2 expected 명세 정정 ( 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
-        //   "child flowRange 평행 이동" 영역은 본 fixture 의 cascading reflow 폐기로 무의미 —
-        //   smallPageSettings 시나리오 안 (별도 fixture) 검증 영역.
+        // cascading reflow largePageSettings 환경 자식 chain 전체 해제.
+        //   "child flowRange 평행 이동" 은 본 fixture 의 cascading reflow 해제로 무의미 —
+        //   smallPageSettings 시나리오 (별도 fixture) 에서 검증.
         val originalPermanent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
         assertThat(originalPermanent.ephemeralPageIds).isEmpty()
 
@@ -419,12 +411,6 @@ class LayoutEngineImplSplitTest {
     // Test 9 / 10 — overlay 분할선 교차 (centerY 기준)
     // =============================================================
 
-    /**
-     *   @Ignore — `fixtureSimple` 의 child EphemeralPage 가 char-level
-     * FlowRange  와 정합 안 됨. split 시 originalPermanent.overlays 가 빈 list 로
-     * 산출 ( 측정 — "expected to contain PageId... but was: []"). fixture 재설계는 별도
-     * sub-issue 영역.
-     */
     @Test
     fun `split distributes crossing overlay with centerY less than splitLineY to original side`() {
         val engine = newEngine()
@@ -650,11 +636,6 @@ class LayoutEngineImplSplitTest {
     // Test 18 — Pre-condition (splitOriginPageId 자격 외)
     // =============================================================
 
-    /**
-     *   @Ignore — 본 시나리오의 두 PermanentPage 문서는 child EphemeralPage 가
-     * 없음에도, staged validation 단계 (Invariant I-PP3) 가 ephemeralPageIds=[] + flow 가 비어있지 않은
-     * 상황을 char-level FlowRange  와 정합 안 됨으로 판정 — sub-issue 영역.
-     */
     @Test
     fun `split throws when splitOriginPageId is unrelated PermanentPage`() {
         val engine = newEngine()
