@@ -7,8 +7,6 @@ package com.starpiece.docunote.domain.common.input
  * 도메인-중립 어휘를 제공한다. 어댑터(`EditorInputLayer`)가 Compose `PointerType` 을
  * `PointerKind` 로 1:1 변환해 엔진에 주입한다.
  *
- * 도메인 입력 어휘(`KeyCode` / `KeyInput`)와 동일하게 `domain/common/input/` 에 합류한다.
- *
  * 각 종류의 의미:
  * - [Touch]: 손가락 입력. element 조작(선택 / 이동 / 리사이즈 / 회전) 발동 대상.
  * - [Stylus]: 스타일러스 펜. 손글씨로 선차단된다(element 위에서도 손글씨 우선).

@@ -66,24 +66,9 @@ import org.koin.dsl.module
  *
  * 의존성 그래프:
  * ```
- * EditorViewModel
- * ├── TextEditorEngine ← (Document, PositionCalculator, LayoutEngine, Logger)
- * ├── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer)
- * ├── LayoutEngine ← (ITextMeasurement, DPI, ILineBreaker)
- * ├── PositionCalculator ← (Document, screenDensity, ITextMeasurement, Logger)
- * ├── CursorManager
- * ├── DocumentRepository (from DataModule)
- * ├── ShapeEngine ← (Document) []
- * ├── SelectionManager ← (TextEditorEngine, LayoutEngine, Logger)
- * ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
- * ├── CursorViewModel ← (TextEditorEngine, CursorManager, PositionCalculator)
- * ├── TextInputViewModel ← (TextEditorEngine, LayoutEngine)
- * ├── FormattingViewModel ← (TextEditorEngine, SelectionManager, LayoutEngine) [bugfix]
- * └── ParagraphViewModel ← (TextEditorEngine, LayoutEngine, SelectionManager)
- *
- * ShapeViewModel []
- * ├── ShapeEngine
- * └── TextEditorEngine
+ * EditorViewModel ← (EditorEngine, initialDocument)
+ * EditorEngine ← (LayoutEngine, UndoStack, CursorPolicy)
+ * EditorDependencies (scoped) ← Document → 12개 하위 의존성 묶음
  * ```
  *
  * 사용 예시:
@@ -438,7 +423,6 @@ val viewModelModule = module {
  * # scoped vs factory 정책
  *
  * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT
- * (scoped DocumentManager 클래스는 존재하지 않음)
  * - **factory (변경 없음)**: 12개 하위 의존성 (PaintPool, TextRenderer, ...) —
  * scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
  * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
