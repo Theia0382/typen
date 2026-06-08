@@ -9,47 +9,40 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 
 /**
- * PositionCalculator 의 구현 —   의 D5 옵션 A (부분 통합 + 점진적 폐기) 정합.
+ * [PositionCalculator] 의 구현.
  *
- * # 책임 분배 (Investigation D5 / Planning §3.5.1)
+ * # 책임 분배
  *
  * 본 클래스는 두 개의 책임 영역을 가집니다:
  *
- * 1. **좌표 변환 (보존)**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
- *    DPI / TransformState (zoom / pan) / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
- *    본 영역은 legacy entity 의존이 0 이며,   에서 그대로 보존됩니다.
+ * 1. **좌표 변환**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
+ *    DPI / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
+ *    이 영역은 legacy entity 의존이 0 입니다.
  *
- * 2. **Hit Test 위임 (마이그레이션)**: [hitTest] 의 본문은 [LayoutEngine] 현재
- *    [LayoutEngine.hitTestText] 에 위임 + 결과를 화면 좌표 / [HitTestResult] 로 변환만
- *    수행합니다. legacy 1,954 LOC 자체 hit test 로직 (findSectionAt / findParagraphAt /
- *    findRunAt 등 28 helper) 은 모두 위임으로 단순화되었습니다.
+ * 2. **Hit Test 위임**: [hitTest] 의 본문은 [LayoutEngine.hitTestText] 에 위임하고,
+ *    결과를 화면 좌표 / [HitTestResult] 로 변환만 수행합니다.
  *
- * # 전환 매트릭스
+ * # 메서드별 책임
  *
- * | 메서드 | 본문 | 책임 |
+ * | 메서드 | 동작 | 책임 |
  * |--------|------|------|
- * | [getDPI] | 보존 (DPI 등식 SSoT) | 좌표 변환 |
- * | [setScreenSize] | 보존 (UI Module 화면 크기 주입) | viewport / 좌표 변환 |
- * | [documentToScreenPixel] | 보존 (EMU → pixel 단순 변환) | 좌표 변환 |
- * | [getParagraphScreenPosition] | 보존 (RectEMU 의 left/top → screen pixel) | 좌표 변환 |
- * | [documentToScreenRect] | 보존 (4-corner pixel 변환) | 좌표 변환 |
- * | [hitTest] | 위임 ([LayoutEngine.hitTestText]) | hit test |
- * | [screenToContentWithTransform] | 보존 (Transform 역변환) | 좌표 변환 |
- * | [contentToScreenWithTransform] | 보존 (Transform 변환) | 좌표 변환 |
- * | [documentToScreenPixelWithTransform] | 보존 (EMU → screen) | 좌표 변환 |
+ * | [getDPI] | DPI 등식 SSoT | 좌표 변환 |
+ * | [setScreenSize] | UI Module 화면 크기 주입 | viewport / 좌표 변환 |
+ * | [documentToScreenPixel] | EMU → pixel 단순 변환 | 좌표 변환 |
+ * | [getParagraphScreenPosition] | RectEMU 의 left/top → screen pixel | 좌표 변환 |
+ * | [documentToScreenRect] | 4-corner pixel 변환 | 좌표 변환 |
+ * | [hitTest] | [LayoutEngine.hitTestText] 위임 | hit test |
  *
- * # 195 errors → 0 (D7 정합)
+ * # entity 식별자 기반
  *
- * 본 클래스의 legacy 의존 (`Section` / `Paragraph` 인스턴스 / `paragraph.runs` / `paragraph.mapToRun` /
- * `findSectionAt` 등) 은 모두 폐기되었으며, entity ([com.starpiece.docunote.domain.document.model.PageId] /
- * [com.starpiece.docunote.domain.document.model.ParagraphId] / [com.starpiece.docunote.domain.document.model.RunId])
- * 만 사용합니다.  Investigation 의 195 errors → 0 회복 (Acceptance Criteria #3).
+ * 본 클래스는 entity ([com.starpiece.docunote.domain.document.model.PageId] /
+ * [com.starpiece.docunote.domain.document.model.ParagraphId] /
+ * [com.starpiece.docunote.domain.document.model.RunId]) 만 사용합니다.
  *
- * # PositionCalculator interface 시그니처 보존 (Acceptance Criteria #5)
+ * # PositionCalculator interface 시그니처
  *
- * 본 마이그레이션은 [PositionCalculator] 의 메서드 시그니처는 보존하되, 반환 타입 ([HitTestResult])
- * 의 내부 식별자만 entity 기반으로 갱신했습니다. legacy `DocumentPosition` 입력 타입 및 해당
- * 메서드 (`calculateRect` / `calculateCursorRect`) 는 dead code 정리로 삭제되었습니다.
+ * [PositionCalculator] 의 메서드 시그니처는 보존되며, 반환 타입 ([HitTestResult]) 의 내부 식별자는
+ * entity 기반입니다.
  *
  * # Domain Layer 순수성
  *
@@ -104,7 +97,7 @@ class PositionCalculatorImpl(
 
     @Throws(IllegalArgumentException::class)
     override fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D {
-        //    (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
+        // EMU 인자는 Long 시그니처로 직접 검증한다.
         CoordinateValidator.requireValidEMU(emuX, "emuX")
         CoordinateValidator.requireValidEMU(emuY, "emuY")
 
@@ -130,42 +123,6 @@ class PositionCalculatorImpl(
         val topLeft = documentToScreenPixel(rect.left, rect.top)
         val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
         return Rectangle2D(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
-    }
-
-    override fun screenToContentWithTransform(
-        screenX: Float,
-        screenY: Float,
-        transformState: TransformState
-    ): Point2D {
-        val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
-        return Point2D(contentX, contentY)
-    }
-
-    override fun contentToScreenWithTransform(
-        contentX: Float,
-        contentY: Float,
-        transformState: TransformState
-    ): Point2D {
-        val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
-        return Point2D(screenX, screenY)
-    }
-
-    @Throws(IllegalArgumentException::class)
-    override fun documentToScreenPixelWithTransform(
-        emuX: Long,
-        emuY: Long,
-        transformState: TransformState
-    ): Point2D {
-        //    (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
-        CoordinateValidator.requireValidEMU(emuX, "emuX")
-        CoordinateValidator.requireValidEMU(emuY, "emuY")
-
-        // EMU → Content (pixel) → Screen (Transform 적용)
-        val dpi = getDPI()
-        val contentX = CoordinateSystem.emuToPixel(emuX, dpi)
-        val contentY = CoordinateSystem.emuToPixel(emuY, dpi)
-        val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
-        return Point2D(screenX, screenY)
     }
 
     // ========================================================================
@@ -207,7 +164,7 @@ class PositionCalculatorImpl(
         val clampedY = contentY.coerceAtLeast(0f)
 
         // Step 3: pixel → EMU 변환 (Document 전체 좌표계)
-        //    (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+        // CoordinateSystem.pixelToEMU 는 Long EMU 를 반환한다.
         val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
 
@@ -269,7 +226,7 @@ class PositionCalculatorImpl(
      * `pageSettings.pageSize.heightEmu` 가 Long (Domain Model spec v0.4 §3.6) 이므로 누적 단위는
      * Long. PositionCalculator 의 외부 인터페이스 (Document 전체 좌표계 EMU) 는 Int — 본 컨테이너
      * 의 [pageOffsetY] 필드는 Int 로 좁혀지며, 매우 긴 문서 (수천 페이지 +) 에서는 Int.MAX_VALUE 상한
-     * ( 영역) 으로 처리. 본 Stage 에서는 일반 multi-page 문서 (수백 페이지 이내) 가정.
+     * 으로 clamp 처리한다. 일반 multi-page 문서 (수백 페이지 이내) 를 가정한다.
      *
      * @property pageId Page 식별자
      * @property pageOffsetY Document 전체 좌표계의 page 시작 Y (EMU, 0-based, Int 좁힘)
@@ -287,9 +244,8 @@ class PositionCalculatorImpl(
      * Document.pages 의 평면 sequence (PermanentPage + EphemeralPage 모두 포함) 를 순회하며
      * `pageSettings.pageSize.heightEmu` 누적. emuY 가 마지막 page 의 끝을 넘어서면 마지막 page 반환.
      *
-     * **   (D5=A)**: emuY 인자 Int → Long 격상.
-     * CoordinateSystem.pixelToEMU(Long) cascade 정합 — 호출처 ([hitTest])
-     * 의 emuY 가 Long 이 되어 private helper 도 Long 으로 정합.
+     * [emuY] 인자는 Long 이다. CoordinateSystem.pixelToEMU(Long) 와 정합하며,
+     * 호출처 ([hitTest]) 의 emuY 가 Long 이므로 본 private helper 도 Long 으로 받는다.
      *
      * @return [emuY] 가 속한 [PageLocation], Document 가 비어있으면 null
      */

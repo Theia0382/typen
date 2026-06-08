@@ -9,7 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
@@ -75,22 +75,13 @@ class PdfExporterInstrumentedTest {
     private lateinit var exporter: PdfExporterImpl
     private lateinit var tempDir: File
 
-    /** 도메인 Logger no-op (테스트 격리용) */
-    private val noopLogger = object : Logger {
-        override fun verbose(tag: String, message: String) {}
-        override fun debug(tag: String, message: String) {}
-        override fun info(tag: String, message: String) {}
-        override fun warning(tag: String, message: String) {}
-        override fun error(tag: String, message: String, throwable: Throwable?) {}
-    }
-
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
             context = context,
-            logger = noopLogger,
+            logger = NoOpLogger,
             fontResolver = fontResolver,
             // byteSourceResolver: Instrumented 테스트에서는 이미지 미사용 — EMPTY resolver 주입.
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
@@ -335,7 +326,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 핵심 회귀 검증
      *
-     * `renderDocumentOnly` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
+     * `renderDocument` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
      * 동일하게 렌더된 버그가 재발하면 본 테스트가 즉시 실패한다.
      *
      * # 검증 흐름

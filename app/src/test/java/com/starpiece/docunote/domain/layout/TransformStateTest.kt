@@ -595,27 +595,28 @@ class TransformStateTest : BaseTest() {
 
     // ========================================================================
     // Center-pivot forward / round-trip Tests
-    // (T1 — 양축 scale-불변 중앙, T2 — round-trip 항등 X·Y)
+    // (P1 — 양축 scale-불변 중앙 고정점, T1 — page center 중앙 매핑, T2 — round-trip 항등 X·Y)
     //
     // viewport 중앙 screen pivot forward 모델:
     //   screen = (c − offset)·scale + P·(1 − scale)   (P = viewport / 2)
-    // 이 모델은 graphicsLayer transformOrigin = (Px/paddedW, Py/paddedH) 합성과
-    // [TransformState.screenToContent] inverse (transformOrigin = Px/Py 공급) 가 공유한다.
-    // contentToScreen (origin-pivot, 화면 forward 아님) 은 사용하지 않는다.
+    // 이 모델은 production [TransformState.contentToScreen] (4-arg, transformOrigin = Px/Py 공급) 가
+    // 직접 인코딩하며, inverse 는 [TransformState.screenToContent] (transformOrigin = Px/Py 공급) 가
+    // 담당한다. 본 그룹의 모든 oracle 은 replica 산식 재유도 없이 production 함수를 직접 호출한다
+    // (forward = 4-arg contentToScreen, inverse = 4-arg screenToContent, offset = centered).
+    // 무인자 [contentToScreen] (origin=0, pivot-naive) 은 화면 forward 가 아니므로 사용하지 않는다.
     // ========================================================================
 
-    /**
-     * 테스트 로컬 center-pivot forward — 라이브 graphicsLayer 합성 모델을 산식으로 재현한다.
-     * 프로덕션은 동일 산식을 graphicsLayer (scale + translation + transformOrigin) 으로 적용하고,
-     * inverse 는 [TransformState.screenToContent] (transformOrigin = P 공급) 가 담당한다.
-     */
-    private fun forwardPivot(c: Float, p: Float, scale: Float, offset: Float): Float =
-        (c - offset) * scale + p * (1f - scale)
-
     @Test
-    fun `forward keeps content center fixed at screen center across scale (both axes)`() {
-        // T1 — 화면 중앙에 매핑되는 content 고정점 c = offset + P 가 scale 전반 화면 P 불변.
+    fun `P1 forward keeps content center fixed at screen center across scale (both axes)`() {
+        // P1 — 화면 중앙에 매핑되는 content 고정점 c* = offset + P 가 scale 전반 화면 P 에 불변.
         // viewport 2330x1494 → Px=1165, Py=747. offsetX=-7.52, offsetY=890.01 (실기기 fit-whole).
+        // production [contentToScreen] (4-arg, transformOrigin = Px/Py 공급) 직접 호출 — replica 금지.
+        // 독립 리터럴 기대값: forward(c*=offset+Px, ..., Px, Py) == (Px, Py) = (1165, 747).
+        //
+        // pre-fix RED 대조: origin=0 forward (2-arg [contentToScreen], pivot-naive) 는 c* 를
+        //   scale=0.25 에서 화면 Px=1165 가 아닌 291.25 (= c*·0.25, 좌상단 collapse) 로 매핑하여
+        //   본 P1 단언을 위반한다. center-pivot (4-arg) 의 pivot 항 P·(1−scale) 이 그 collapse 를
+        //   상쇄해 Px 불변으로 봉인한다.
         val px = 1165f
         val py = 747f
         val offsetX = -7.52f
@@ -624,24 +625,25 @@ class TransformStateTest : BaseTest() {
         val fixedContentX = offsetX + px
         val fixedContentY = offsetY + py
 
-        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
-            val screenX = forwardPivot(fixedContentX, px, scale, offsetX)
-            val screenY = forwardPivot(fixedContentY, py, scale, offsetY)
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val (screenX, screenY) = state.contentToScreen(fixedContentX, fixedContentY, px, py)
             assertEquals("X fixed point must map to Px at scale=$scale", px, screenX, 0.01f)
             assertEquals("Y fixed point must map to Py at scale=$scale", py, screenY, 0.01f)
         }
     }
 
     @Test
-    fun `forward maps page center to viewport center under both-axis centered offset`() {
-        // T1 — centered(...) offset 하에서 page/content 중심이 화면 중앙 (Px, Py) 에 매핑됨을
-        // 직접 검증 (scale-불변 정중앙). offsetX=(contentW−viewportW)/2, offsetY=(pageH−viewportH)/2.
+    fun `P1 forward maps page center to viewport center under both-axis centered offset`() {
+        // P1 — production centered(...) offset 하에서 page/content 중심이 화면 중앙 (Px, Py) 에
+        // 매핑됨을 production [contentToScreen] (4-arg) 직접 검증 (scale-불변 정중앙).
+        // offset = centered(...) (production), forward = contentToScreen (production) — replica 금지.
         val viewportW = 2330f
         val viewportH = 1494f
         val contentW = 2314.96f
         val pageH = 3274.02f
-        val px = viewportW / 2f
-        val py = viewportH / 2f
+        val px = viewportW / 2f  // 1165
+        val py = viewportH / 2f  // 747
 
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
@@ -654,9 +656,10 @@ class TransformStateTest : BaseTest() {
         val contentCenterX = contentW / 2f
         val pageCenterY = pageH / 2f
 
-        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
-            val screenX = forwardPivot(contentCenterX, px, scale, centered.offsetX)
-            val screenY = forwardPivot(pageCenterY, py, scale, centered.offsetY)
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            // production centered offset 을 유지한 채 scale 만 변주.
+            val state = centered.copy(scale = scale)
+            val (screenX, screenY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
             assertEquals("content center → Px at scale=$scale", px, screenX, 0.01f)
             assertEquals("page center → Py at scale=$scale", py, screenY, 0.01f)
         }
@@ -664,8 +667,9 @@ class TransformStateTest : BaseTest() {
 
     @Test
     fun `screenToContent is inverse of center-pivot forward across scale (both axes)`() {
-        // T2 — round-trip 항등: screenToContent(forwardPivot(c, P, scale, offset), Px, Py) == c.
-        // contentToScreen 미사용 — 라이브 forward (center pivot) 와 정합하는 inverse 만 검증.
+        // T2 — round-trip 항등: screenToContent(contentToScreen(c, c, Px, Py), Px, Py) == c.
+        // forward = production contentToScreen (4-arg), inverse = production screenToContent (4-arg)
+        // → round-trip 이 production-composition 으로 닫힘 (replica false-green 차단).
         val px = 1165f
         val py = 747f
         val offsetX = -7.52f
@@ -675,8 +679,9 @@ class TransformStateTest : BaseTest() {
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
             val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
             for (c in contentPoints) {
-                val screenX = forwardPivot(c, px, scale, offsetX)
-                val screenY = forwardPivot(c, py, scale, offsetY)
+                // production forward (center-pivot, transformOrigin = Px/Py).
+                val (screenX, screenY) = state.contentToScreen(c, c, px, py)
+                // production inverse (center-pivot, transformOrigin = Px/Py).
                 val (contentX, contentY) = state.screenToContent(screenX, screenY, px, py)
                 assertEquals(
                     "round-trip X identity at scale=$scale c=$c",
@@ -712,6 +717,362 @@ class TransformStateTest : BaseTest() {
         val (u0x, u0y) = unit.screenToContent(screenX, screenY, 0f, 0f)
         assertEquals(u0x, u1x, 0.001f)
         assertEquals(u0y, u1y, 0.001f)
+    }
+
+    // ========================================================================
+    // Center-pivot UX collapse 부재 Tests (D-201-5=B 2층 — fit 진입 + scale 변주)
+    //
+    // fit 진입 offset 을 production [TransformState.centered] 으로 산출하고 scale 만
+    // 0.25..1.0 변주하여, 화면 중앙에 매핑되는 content 점이 collapse (좌상단 이탈) 하지
+    // 않음을 정량 관측한다. center-pivot forward (4-arg [contentToScreen], transformOrigin
+    // = Px/Py 공급) 는 content 중심을 화면 중앙 (Px, Py) 에 scale-불변 고정한다.
+    //
+    // 반면 origin=0 forward (무인자 [contentToScreen], pivot-naive) 는 동일 content 중심을
+    // scale 의존 위치로 매핑하여 scale < 1 에서 화면 좌상단 (0,0) 쪽으로 이탈한다 (collapse).
+    // 이 차이를 negative oracle 로 영속 박아 origin=0 회귀를 RED 로 즉시 감지한다.
+    //
+    // 모든 oracle 은 replica 산식 재유도 없이 production 함수 (centered / contentToScreen)
+    // 만 직접 호출한다.
+    // ========================================================================
+
+    @Test
+    fun `centered fit offset keeps content center at screen center across zoom-out scale`() {
+        // 2층 UX collapse 부재 — production centered(...) fit 진입 offset 하에서 content 중심이
+        // scale 0.25..1.0 전 범위 화면 중앙 (Px, Py) 에 collapse 없이 고정됨.
+        // offset = centered (production), forward = 4-arg contentToScreen (production) — replica 금지.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f  // 1165
+        val py = viewportH / 2f  // 747
+
+        // production fit-whole scale 산출 + production fit 진입 offset 산출.
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH
+        )
+        // centered() 의 offset 산식은 scale 독립 (centeredOffset = (content − viewport)/2) 이고
+        //   직후 fit.copy(scale = scale) 로 scale 만 변주하므로, fitScale 은 fit 진입 상태를 seed 할
+        //   뿐 단언 결과에 무영향이다. loop 의 0.42f 리터럴은 fitScale (≈0.4198) 과 우연히 근접하나
+        //   거기서 유도된 값이 아니다 (scale 을 독립 변주해 collapse 를 노출시킨다).
+        val fit = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = fitScale
+        )
+        // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        // fit 진입 후 scale 만 0.25..1.0 변주 (zoom-out 범위 — collapse 가 가장 잘 드러남).
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 0.75f, 1.0f)) {
+            val state = fit.copy(scale = scale)
+            val (screenX, screenY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
+            assertEquals(
+                "content center must stay at screen center Px (no collapse) at scale=$scale",
+                px, screenX, 0.01f
+            )
+            assertEquals(
+                "page center must stay at screen center Py (no collapse) at scale=$scale",
+                py, screenY, 0.01f
+            )
+        }
+    }
+
+    @Test
+    fun `origin-zero forward collapses content center toward upper-left at zoom-out scale`() {
+        // negative oracle (UDQ-3=A 영속) — D-201-5=A (origin=0) 회귀 시 collapse 재발을 영속 박음.
+        // 동일 production centered fit offset + content 중심에 대해, origin=0 forward
+        // (무인자 contentToScreen, pivot-naive) 는 화면 중앙 (Px) 에 매핑되지 않고 scale 의존으로
+        // 좌상단 (0) 쪽으로 이탈한다. center-pivot forward 와 origin=0 forward 가 동일하면
+        // pivot 무시 회귀이므로 assertNotEquals 로 차단한다.
+        // (선례: screenToContent non-zero pivot 영속 negative oracle.)
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f  // 1165
+        val py = viewportH / 2f  // 747
+
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH
+        )
+        val fit = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = fitScale
+        )
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 0.75f)) {  // scale < 1 — collapse 발생 구간
+            val state = fit.copy(scale = scale)
+            // center-pivot forward (production, 4-arg) — 화면 중앙 고정 (collapse 부재).
+            val (centerX, centerY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
+            // origin=0 forward (production, 무인자) — pivot-naive collapse.
+            val (zeroX, zeroY) = state.contentToScreen(contentCenterX, pageCenterY)
+
+            // 자기완결 P1 위반 단언 — origin=0 forward 는 content 중심을 화면 중앙 (Px, Py) 에
+            //   매핑하지 못한다 (Test 1 의 center-pivot==Px 단언에 cross-test 의존하지 않고, 본 oracle
+            //   안에서 직접 P1 위반을 봉인). zoom-out 구간 (scale < 1) 에서 pivot 항 Px·(1−scale) 이
+            //   생략되어 화면 중앙에 고정되지 못한다.
+            assertNotEquals(
+                "origin=0 forward must violate P1 (screenX != Px) at scale=$scale",
+                px, zeroX, 0.01f
+            )
+            assertNotEquals(
+                "origin=0 forward must violate P1 (screenY != Py) at scale=$scale",
+                py, zeroY, 0.01f
+            )
+            // origin=0 forward 는 center-pivot 과 달라야 한다 (동일하면 pivot 무시 회귀).
+            assertNotEquals(
+                "origin=0 forward must differ from center-pivot (collapse) at scale=$scale",
+                centerX, zeroX, 0.01f
+            )
+            assertNotEquals(
+                "origin=0 forward must differ from center-pivot (collapse) at scale=$scale",
+                centerY, zeroY, 0.01f
+            )
+            // collapse 방향 정량 관측: zoom-out (scale < 1) 시 origin=0 forward 는 content 중심을
+            // 화면 중앙 Px 보다 작은 (좌상단 0 쪽) 좌표로 매핑한다.
+            assertTrue(
+                "origin=0 forward must drift toward upper-left (screenX < Px) at scale=$scale",
+                zeroX < centerX
+            )
+            assertTrue(
+                "origin=0 forward must drift toward upper-left (screenY < Py) at scale=$scale",
+                zeroY < centerY
+            )
+        }
+    }
+
+    @Test
+    fun `origin-zero forward matches center-pivot at unit scale (collapse only under zoom)`() {
+        // negative oracle 동치 가드 — scale=1.0 에서는 pivot 항 (1−scale)=0 이라 origin=0 forward 와
+        // center-pivot forward 가 동치여야 한다 (collapse 는 zoom 시에만 발생, unit scale 무해).
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f
+        val py = viewportH / 2f
+
+        val fit = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = 1.0f
+        )
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        val (centerX, centerY) = fit.contentToScreen(contentCenterX, pageCenterY, px, py)
+        val (zeroX, zeroY) = fit.contentToScreen(contentCenterX, pageCenterY)
+        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerX, zeroX, 0.001f)
+        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerY, zeroY, 0.001f)
+    }
+
+    // ========================================================================
+    // visibleSize 단일 산출 Tests (C1 — 가시 영역 content 치수 SSoT)
+    //
+    // [TransformState.visibleSize] 가 `viewport / scale` 을 단일 산출하고, 동일 산식을
+    // [TransformState.graphicsLayerSpec] 가 경유하여 padded 치수를 도출함을 봉인한다.
+    // 독립 리터럴 기대값으로 production 산식 재유도(replica) 없이 대조한다.
+    // ========================================================================
+
+    @Test
+    fun `visibleSize is viewport divided by scale across scale grid (both axes)`() {
+        // visibleSize 산식 = viewport / scale. 독립 리터럴 기대값으로 봉인.
+        val viewportW = 2330f
+        val viewportH = 1494f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = -7.52f, offsetY = 890.01f)
+            val (visibleW, visibleH) = state.visibleSize(viewportW, viewportH)
+
+            assertEquals(
+                "visibleW == viewportW / scale at scale=$scale",
+                viewportW / scale, visibleW, 0.001f
+            )
+            assertEquals(
+                "visibleH == viewportH / scale at scale=$scale",
+                viewportH / scale, visibleH, 0.001f
+            )
+        }
+    }
+
+    @Test
+    fun `visibleSize independent literal values at specific scales`() {
+        // 독립 리터럴 (산식 재유도 아님) — scale=0.5 → 두 배, scale=2.0 → 절반.
+        val viewportW = 2330f
+        val viewportH = 1494f
+
+        val (halfW, halfH) = TransformState(scale = 0.5f).visibleSize(viewportW, viewportH)
+        assertEquals("scale=0.5 → visibleW 두 배", 4660f, halfW, 0.001f)
+        assertEquals("scale=0.5 → visibleH 두 배", 2988f, halfH, 0.001f)
+
+        val (doubleW, doubleH) = TransformState(scale = 2.0f).visibleSize(viewportW, viewportH)
+        assertEquals("scale=2.0 → visibleW 절반", 1165f, doubleW, 0.001f)
+        assertEquals("scale=2.0 → visibleH 절반", 747f, doubleH, 0.001f)
+
+        val (identW, identH) = TransformState.IDENTITY.visibleSize(viewportW, viewportH)
+        assertEquals("scale=1.0 → visibleW = viewportW", 2330f, identW, 0.001f)
+        assertEquals("scale=1.0 → visibleH = viewportH", 1494f, identH, 0.001f)
+    }
+
+    @Test
+    fun `graphicsLayerSpec padded dimensions are derived from visibleSize (SSoT)`() {
+        // graphicsLayerSpec 의 padded 치수가 visibleSize 단일 산출점을 경유함을 봉인 —
+        //   paddedW == cumulativeW + 2 * visibleSize().first (동일 산식 SSoT).
+        val viewportW = 2560f
+        val viewportH = 1600f
+        val cumulativeW = 2314.96f
+        val cumulativeH = 3274.02f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = 12.3f, offsetY = -45.6f)
+            val (visibleW, visibleH) = state.visibleSize(viewportW, viewportH)
+            val spec = state.graphicsLayerSpec(
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                cumulativeContentWidthPx = cumulativeW,
+                cumulativeContentHeightPx = cumulativeH
+            )
+
+            assertEquals(
+                "paddedWidth == cumulativeW + 2 * visibleSize.W at scale=$scale",
+                cumulativeW + 2f * visibleW, spec.paddedWidth, 0.01f
+            )
+            assertEquals(
+                "paddedHeight == cumulativeH + 2 * visibleSize.H at scale=$scale",
+                cumulativeH + 2f * visibleH, spec.paddedHeight, 0.01f
+            )
+            // translation 도 동일 visibleSize 를 소비함을 봉인.
+            assertEquals(
+                "translationX consumes visibleSize.W at scale=$scale",
+                (-state.offsetX - visibleW) * scale, spec.translationX, 0.01f
+            )
+            assertEquals(
+                "translationY consumes visibleSize.H at scale=$scale",
+                (-state.offsetY - visibleH) * scale, spec.translationY, 0.01f
+            )
+        }
+    }
+
+    // ========================================================================
+    // graphicsLayerSpec 동일변환 동치 Tests (AC1, P-EQ3 — layer 변환 == 점변환)
+    //
+    // [TransformState.graphicsLayerSpec] 가 산출하는 graphicsLayer 합성 (scale / translation /
+    // transformOrigin) 이 점변환 [contentToScreen] (center-pivot, transformOrigin = Px/Py 공급) 과
+    // 동일 forward 모델을 인코딩함을 봉인한다 (정변환 단일 권위 INV-B).
+    //
+    // graphicsLayer 합성 의미론: layer-local 점 L 은 화면 screen = T + S·L + p·(1 − S) 로 매핑된다
+    //   (T = translation, S = scale, p = transformOrigin 의 layer-local pivot = originFraction·padded
+    //   = originScreen). content 점 c 는 layer-local 에서 content origin (visibleW/H) 만큼 이동한
+    //   L = c + visibleW 에 위치한다. 본 oracle 은 graphicsLayerSpec 산출 필드로 이 합성 의미론을
+    //   적용한 결과가 production [contentToScreen] (4-arg) 와 동치임을 단정한다 — production 점변환
+    //   산식 재유도(replica) 없이 graphicsLayer 합성 의미론 ↔ production 점변환을 직접 대조한다.
+    // ========================================================================
+
+    @Test
+    fun `P-EQ3 graphicsLayerSpec composition matches contentToScreen across scale (both axes)`() {
+        // P-EQ3 — graphicsLayer 합성 (translation/scale/transformOrigin pivot) 결과 좌표가
+        // production contentToScreen (center-pivot, transformOrigin = Px/Py) 와 동치.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val cumulativeW = 2314.96f
+        val cumulativeH = 3274.02f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        val contentPoints = floatArrayOf(0f, 137.5f, 1000f, 2314.96f, 3274.02f)
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
+            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val spec = state.graphicsLayerSpec(
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                cumulativeContentWidthPx = cumulativeW,
+                cumulativeContentHeightPx = cumulativeH
+            )
+            // content origin 의 layer-local 위치 = (visibleW, visibleH) = viewport/scale.
+            val visibleW = viewportW / scale
+            val visibleH = viewportH / scale
+            // graphicsLayer 합성 pivot (layer-local) — live EditorCanvas 는 transformOrigin 으로
+            //   fraction (originFractionX/Y) 을 전달하고 Compose 가 내부적으로 fraction · layerSize
+            //   로 환산한다. 본 oracle 도 그 fraction 경로 (originFraction · padded) 를 직접 환산해
+            //   live graphicsLayer 의 fraction 소비를 폐루프로 봉인한다 (originScreen 직접 사용 회피).
+            val pivotX = spec.originFractionX * spec.paddedWidth
+            val pivotY = spec.originFractionY * spec.paddedHeight
+
+            for (c in contentPoints) {
+                // content 점 c 의 layer-local 좌표.
+                val layerLocalX = c + visibleW
+                val layerLocalY = c + visibleH
+                // graphicsLayer 합성 의미론: screen = T + S·L + p·(1 − S).
+                val composedX = spec.translationX + spec.scale * layerLocalX + pivotX * (1f - spec.scale)
+                val composedY = spec.translationY + spec.scale * layerLocalY + pivotY * (1f - spec.scale)
+                // production 점변환 (center-pivot, transformOrigin = Px/Py).
+                val (pointX, pointY) =
+                    state.contentToScreen(c, c, spec.originScreenX, spec.originScreenY)
+
+                assertEquals(
+                    "graphicsLayer composition X == contentToScreen at scale=$scale c=$c",
+                    pointX, composedX, 0.01f
+                )
+                assertEquals(
+                    "graphicsLayer composition Y == contentToScreen at scale=$scale c=$c",
+                    pointY, composedY, 0.01f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `P-EQ3 graphicsLayerSpec scalar fields match center-pivot forward components`() {
+        // P-EQ3 보강 — spec 개별 필드가 center-pivot forward 구성요소와 일치.
+        // scale / translation / padded / originScreen / originFraction 을 독립 리터럴로 봉인한다.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val cumulativeW = 2314.96f
+        val cumulativeH = 3274.02f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        val scale = 0.42f
+
+        val spec = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            .graphicsLayerSpec(
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                cumulativeContentWidthPx = cumulativeW,
+                cumulativeContentHeightPx = cumulativeH
+            )
+
+        // 독립 산출 기대값 (production 호출과 동일 식이 아닌 분리 계산).
+        val visibleW = viewportW / scale          // 5547.619...
+        val visibleH = viewportH / scale          // 3557.142...
+        val paddedW = cumulativeW + 2f * visibleW
+        val paddedH = cumulativeH + 2f * visibleH
+
+        assertEquals("scale", scale, spec.scale, 0.0001f)
+        assertEquals("translationX", (-offsetX - visibleW) * scale, spec.translationX, 0.01f)
+        assertEquals("translationY", (-offsetY - visibleH) * scale, spec.translationY, 0.01f)
+        assertEquals("paddedWidth", paddedW, spec.paddedWidth, 0.01f)
+        assertEquals("paddedHeight", paddedH, spec.paddedHeight, 0.01f)
+        assertEquals("originScreenX", 1165f, spec.originScreenX, 0.0001f)
+        assertEquals("originScreenY", 747f, spec.originScreenY, 0.0001f)
+        assertEquals("originFractionX", 1165f / paddedW, spec.originFractionX, 0.000001f)
+        assertEquals("originFractionY", 747f / paddedH, spec.originFractionY, 0.000001f)
     }
 
     // ========================================================================

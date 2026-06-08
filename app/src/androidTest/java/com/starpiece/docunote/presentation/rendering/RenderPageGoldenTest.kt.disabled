@@ -1,0 +1,424 @@
+package com.starpiece.docunote.presentation.rendering
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.export.PdfFormat
+import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
+import com.starpiece.docunote.presentation.layout.FontResolver
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * 정변환 단일 권위 통합의 1층 시각 회귀 골든 — [RenderingPipeline.renderPage] 매체 무관 entry.
+ *
+ * # 본 테스트의 위치 (2층 시각 회귀 중 1층)
+ *
+ * 정변환(content px → screen px) 통합이 렌더 산출물을 시각적으로 깨뜨리지 않았음을 매체
+ * 무관 진입점 [RenderingPipeline.renderPage] 에서 봉인한다. 점변환 / graphicsLayer /
+ * Canvas 합성의 단일 권위 수렴은 함수 단위 동치(JVM unit, P-EQ1~3 + round-trip property)가
+ * 봉인하고, 본 1층 골든은 그 산식 변경이 실제 Bitmap 픽셀 산출물에 회귀를 일으키지 않음을
+ * 보강한다.
+ *
+ * - **2층 A (함수 가역)**: `TransformStateRoundTripPropertyTest` (JVM unit) — content→screen→content 항등.
+ * - **2층 B (graphicsLayer GPU 합성)**: `EditorCanvasTest.kt.disabled` (instrumented) — localToRoot 실 노드 측정.
+ * - **1층 (본 테스트)**: renderPage Bitmap 골든 — 혼합 콘텐츠가 실제로 그려졌음을 약한 비교로 검증.
+ *
+ * # 혼합 fixture (텍스트 + 손글씨 + 도형 + 이미지)
+ *
+ * 단일 [PermanentPage] 의 고정 [Document] 1개를 사용한다. [TextFlow] 의 텍스트 [Run] +
+ * page-local overlays ([StrokeElement] / [ShapeElement] / [ImageElement]) 를 모두 포함하여
+ * 4 종 sub-renderer (TextRenderer / StrokeRenderer / ShapeRenderer / ImageRenderer) 의 합성
+ * 경로를 한 페이지에서 통과시킨다. 이미지는 [ImageByteSourceResolver.EMPTY] 의 placeholder
+ * fallback (회색 박스 + X) 으로 그려지므로 byte source 없이도 비-흰색 픽셀을 산출한다.
+ *
+ * # renderPage Bitmap entry
+ *
+ * `Bitmap.createBitmap → Canvas(bitmap) → RenderingPipeline.renderPage(canvas, ...)`.
+ * PdfRenderer / PdfDocument 를 우회하고 [RenderingPipeline.renderPage] 를 직접 호출한다.
+ * 캔버스 좌표계는 fresh Bitmap 의 자연 (0, 0) 좌상단 = page-local origin 이므로 renderPage 의
+ * 좌표 계약 (page-local origin 정렬) 을 충족한다. Bitmap 크기는 PDF 매체와 동일하게 페이지
+ * point 치수 (A4 = 595 × 841, DPI=72f) 로 잡아 [PdfRenderingStackFactory] 의 격리 스택 (DPI=72f)
+ * 과 시각 단위를 일치시킨다.
+ *
+ * # 약한 비교 지표
+ *
+ * 정밀 픽셀 비교 (PSNR / SSIM) 는 시각 회귀 자동화 후속 이슈로 분리된다. 본 1층 골든은
+ * `PdfExporterInstrumentedTest` 의 검증 헬퍼 패턴을 차용한 약한 비교 지표로 핵심 회귀만 잡는다.
+ * [countNonWhitePixels] / [findFirstNonWhitePixelY] 는 verbatim, [renderPageHash] 는 renderPage
+ * Bitmap entry 에 맞춰 시그니처를 적응 (원본 [android.graphics.pdf.PdfRenderer] 인자 → Bitmap 인자,
+ * hash 산출 본문 verbatim) 한 것이다:
+ *
+ * - [countNonWhitePixels] — 콘텐츠가 그려졌는지 (blank 페이지 미발생).
+ * - [countNonWhitePixelsInBand] — content band (텍스트 + overlays 가 그려지는 페이지 상단 영역,
+ *   페이지 테두리 제외) 에 비-흰색 픽셀이 존재하는지. [BackgroundRendererImpl] 이 매 페이지
+ *   1px STROKE 테두리를 y≈0 / y≈height−1 에 그리므로 [findFirstNonWhitePixelY] 단독으로는 콘텐츠가
+ *   좌상단으로 collapse 하거나 사라져도 테두리만으로 통과한다 — band 카운트가 collapse 를 실제로
+ *   가드한다.
+ * - [findFirstNonWhitePixelY] — 페이지 상단부에 비-흰색 픽셀 존재 (테두리 포함, 약한 신호).
+ * - [renderPageHash] — 위치 가중 hash 로 동일 fixture 의 산출물 재현성 (결정론).
+ *
+ * # DevContainer 제약
+ *
+ * Gradle `connectedAndroidTest` 가 ADB 연결 실패 가능 → 본 파일은 `.disabled` 확장자로
+ * 보존되어 device 미실행 시 컴파일 대상에서 제외된다. CI 자동검증 0, 실 디바이스 실행은
+ * 사용자 manual. `.disabled` → `.kt` rename 시 androidTest 컴파일에 포함된다.
+ *
+ * @see com.starpiece.docunote.presentation.export.PdfExporterInstrumentedTest 약한 비교 헬퍼 선례
+ * @see RenderingPipeline.renderPage 매체 무관 단일 진입점
+ */
+@RunWith(AndroidJUnit4::class)
+@LargeTest
+class RenderPageGoldenTest {
+
+    private lateinit var context: Context
+    private lateinit var fontResolver: FontResolver
+    private lateinit var factory: PdfRenderingStackFactory
+
+    @Before
+    fun setUp() {
+        context = InstrumentationRegistry.getInstrumentation().targetContext
+        fontResolver = FontResolver(context.assets)
+        factory = PdfRenderingStackFactory(
+            context = context,
+            logger = NoOpLogger,
+            fontResolver = fontResolver,
+            // 이미지는 placeholder fallback 으로 검증 — EMPTY resolver 주입.
+            byteSourceResolver = ImageByteSourceResolver.EMPTY,
+        )
+    }
+
+    /**
+     * RPG-1: 혼합 fixture (텍스트 + 손글씨 + 도형 + 이미지) → renderPage Bitmap 에 콘텐츠가
+     * 그려졌음을 약한 비교 지표로 검증.
+     *
+     * # 1층 골든의 범위
+     *
+     * 본 골든이 통과하는 [RenderingPipeline.renderPage] 는 page-local origin (0, 0) 캔버스에 직접
+     * 합성하는 매체 무관 경로이며, viewport 정변환 (center-pivot graphicsLayer /
+     * [com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper.withViewportTransform] /
+     * [com.starpiece.docunote.domain.layout.TransformState.contentToScreen]) 을 경유하지 않는다. viewport
+     * 정변환 가역성은 2층 A (`TransformStateRoundTripPropertyTest`) / 2층 B (`EditorCanvasTest`) 가
+     * 봉인한다. 본 1층 골든은 page 합성 · sub-renderer 좌표 산출의 상단부 정렬 회귀 (blank / 극단
+     * 좌표 오염) 만 보강한다.
+     *
+     * # 검증
+     *
+     * - non-white 픽셀 비율 > 1% — 4 종 sub-renderer 합성 산출물 존재 (blank 미발생).
+     * - content band 비-흰색 픽셀 존재 — 텍스트 + overlays 가 페이지 상단 영역 (테두리 제외) 에
+     *   실제로 그려짐 (좌표 압축 / collapse 미발생을 테두리에 의존하지 않고 가드).
+     * - 첫 non-white 픽셀 y < 200pt — 페이지 상단부에 비-흰색 픽셀 존재 (테두리 포함, 약한 신호).
+     * - renderPageHash != 0 — 위치 가중 hash 산출.
+     */
+    @Test
+    fun rpg1_mixedFixture_renderPageProducesContent() {
+        val document = buildMixedFixtureDocument()
+        val bitmap = renderFirstPageToBitmap(document)
+
+        val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
+        val bandNonWhite = countNonWhitePixelsInBand(bitmap, CONTENT_BAND_TOP_PT, CONTENT_BAND_BOTTOM_PT)
+        val firstBlackY = findFirstNonWhitePixelY(bitmap)
+        val hash = renderPageHash(bitmap)
+        bitmap.recycle()
+
+        // 콘텐츠 존재 — 4 종 sub-renderer 가 실제로 그렸음
+        assertThat(nonWhiteRatio).isGreaterThan(0.01)
+        // content band (테두리 제외) 에 콘텐츠 존재 — 좌표 collapse / blank 를 테두리 무관하게 가드
+        assertThat(bandNonWhite).isGreaterThan(0)
+        // 페이지 상단부에 비-흰색 픽셀 존재 (테두리 포함, 약한 신호)
+        assertThat(firstBlackY).isAtLeast(0)
+        assertThat(firstBlackY).isLessThan(200)
+        // 위치 가중 hash 산출
+        assertThat(hash).isNotEqualTo(0L)
+    }
+
+    /**
+     * RPG-2: 동일 fixture 의 renderPage 산출물 재현성 (결정론).
+     *
+     * # 핵심 회귀 검증
+     *
+     * 동일 [Document] 를 두 번 렌더한 두 Bitmap 의 위치 가중 hash 가 같아야 한다. 정변환
+     * 산식이 격리 스택 간 비결정 상태 (viewport / scale 오염) 에 의존하면 hash 가 달라진다.
+     */
+    @Test
+    fun rpg2_sameFixture_rendersDeterministically() {
+        val document = buildMixedFixtureDocument()
+
+        val bitmap0 = renderFirstPageToBitmap(document)
+        val hash0 = renderPageHash(bitmap0)
+        bitmap0.recycle()
+
+        val bitmap1 = renderFirstPageToBitmap(document)
+        val hash1 = renderPageHash(bitmap1)
+        bitmap1.recycle()
+
+        // 동일 fixture → 동일 산출물 (결정론)
+        assertThat(hash1).isEqualTo(hash0)
+    }
+
+    // ========== Fixture ==========
+
+    /**
+     * 혼합 fixture [Document] 빌드 — 텍스트 + 손글씨 + 도형 + 이미지 단일 [PermanentPage].
+     *
+     * [Document.createEmpty] 의 PageSettings (A4 + 40mm margin + Portrait) 를 재사용하여 PDF
+     * 매체와 페이지 치수를 일치시킨다. overlays 는 content area 상단부 page-local EMU 에 배치하여
+     * Bitmap 상단부에 그려지도록 한다.
+     */
+    private fun buildMixedFixtureDocument(): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val pageSettings = basePage.pageSettings
+
+        // content area 상단부 page-local EMU bounds (A4 + 40mm margin: 좌상단 ≈ 1,440,000 EMU).
+        val strokeBounds = RectEMU(left = 1_500_000, top = 1_500_000, right = 2_500_000, bottom = 2_500_000)
+        val shapeBounds = RectEMU(left = 2_700_000, top = 1_500_000, right = 3_700_000, bottom = 2_500_000)
+        val imageBounds = RectEMU(left = 3_900_000, top = 1_500_000, right = 4_900_000, bottom = 2_500_000)
+
+        val overlays: List<PageElement> = listOf(
+            buildStrokeOverlay(zOrder = 0, bounds = strokeBounds),
+            buildShapeOverlay(zOrder = 1, bounds = shapeBounds),
+            buildImageOverlay(zOrder = 2, bounds = imageBounds),
+        )
+
+        val paragraphs = listOf(
+            "Docunote mixed-content golden fixture",
+            "텍스트 + 손글씨 + 도형 + 이미지 합성",
+        ).map { text ->
+            Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat())),
+            )
+        }
+
+        val page = PermanentPage(
+            id = basePage.id,
+            pageSettings = pageSettings,
+            overlays = overlays,
+            flow = TextFlow(paragraphs = paragraphs),
+            ephemeralPageIds = emptyList(),
+        )
+        return Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null,
+        )
+    }
+
+    /**
+     * [StrokeElement] 단순 fixture — 대각선 1 stroke (PEN).
+     */
+    private fun buildStrokeOverlay(zOrder: Int, bounds: RectEMU): StrokeElement = StrokeElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = zOrder,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 1.0f,
+        points = listOf(
+            StrokePoint(x = bounds.left, y = bounds.top, pressure = 1.0f, timestamp = 0L),
+            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1.0f, timestamp = 1L),
+        ),
+    )
+
+    /**
+     * [ShapeElement] 단순 fixture — RECTANGLE.
+     */
+    private fun buildShapeOverlay(zOrder: Int, bounds: RectEMU): ShapeElement = ShapeElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = zOrder,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(x = bounds.left, y = bounds.top),
+                PointEMU(x = bounds.right, y = bounds.bottom),
+            ),
+        ),
+        style = ShapeStyle.DEFAULT,
+    )
+
+    /**
+     * [ImageElement] 단순 fixture — referenceKey 기반. EMPTY resolver → placeholder fallback.
+     */
+    private fun buildImageOverlay(zOrder: Int, bounds: RectEMU): ImageElement = ImageElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = zOrder,
+        referenceKey = "media/golden-${ElementId.generate().raw}.png",
+        mimeType = "image/png",
+    )
+
+    /**
+     * [Document] 의 첫 페이지를 page point 치수 Bitmap 에 [RenderingPipeline.renderPage] 로 렌더.
+     *
+     * 격리 [com.starpiece.docunote.presentation.export.PdfRenderingStack] (DPI=72f) 을 생성하고
+     * `layoutEngine.layoutDocument(document)` 로 Layout 캐시를 사전 계산한 뒤, fresh Bitmap 의
+     * Canvas (page-local origin = 0, 0) 에 [RenderingPipeline.renderPage] 를 호출한다.
+     */
+    private fun renderFirstPageToBitmap(document: Document): Bitmap {
+        val firstPage = document.pages.first()
+        val pageSettings = firstPage.pageSettings
+        val pageWidthPt = PdfFormat.emuToPoint(pageSettings.pageSize.widthEmu.toInt())
+        val pageHeightPt = PdfFormat.emuToPoint(pageSettings.pageSize.heightEmu.toInt())
+
+        // 격리 PDF 렌더링 스택 (DPI=72f) — page point = bitmap pixel (1:1).
+        val stack = factory.create(
+            document = document,
+            pageWidthPt = pageWidthPt,
+            pageHeightPt = pageHeightPt,
+        )
+        // Layout 캐시 사전 계산 (Tier 1 lineLayout / Tier 3 boundaryMetric).
+        stack.layoutEngine.layoutDocument(document)
+
+        val mediaContext = RenderMediaContext(
+            target = RenderTarget.Pdf,
+            dpi = PdfRenderingStackFactory.PDF_DPI,
+            clipBounds = null,
+            dirtyRect = null,
+            reservedColor = ColorSpaceHint.SRGB,
+        )
+
+        // fresh Bitmap → 흰색 배경 → page-local origin (0, 0) 캔버스.
+        val bitmap = Bitmap.createBitmap(pageWidthPt, pageHeightPt, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        val canvas = Canvas(bitmap)
+        stack.pipeline.renderPage(
+            canvas = canvas,
+            document = document,
+            page = firstPage,
+            mediaContext = mediaContext,
+        )
+        return bitmap
+    }
+
+    // ========== 약한 비교 헬퍼 (PdfExporterInstrumentedTest 복제) ==========
+
+    /**
+     * Bitmap 의 비-흰색/비-투명 픽셀 카운트 (sampling step=4 — 성능 최적화).
+     */
+    private fun countNonWhitePixels(bitmap: Bitmap): Int {
+        var count = 0
+        for (y in 0 until bitmap.height step 4) {
+            for (x in 0 until bitmap.width step 4) {
+                val pixel = bitmap.getPixel(x, y)
+                if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    /** [countNonWhitePixels] 의 sampling 분모 — step=4 로 1/16 픽셀 sampling */
+    private fun sampledPixelCount(bitmap: Bitmap): Int {
+        val xCount = (bitmap.width + 3) / 4
+        val yCount = (bitmap.height + 3) / 4
+        return xCount * yCount
+    }
+
+    /**
+     * `[topPt, bottomPt)` y 범위 (content band) 의 비-흰색/비-투명 픽셀 카운트 (step=2 sampling).
+     *
+     * [BackgroundRendererImpl] 의 1px 테두리는 y≈0 / y≈height−1 에 그려지므로 band 를 페이지
+     * 테두리 안쪽 (텍스트 + overlays 가 배치되는 상단 영역) 으로 한정하면 테두리 픽셀이 카운트에서
+     * 제외된다. 따라서 콘텐츠가 좌상단으로 collapse 하거나 사라지면 band 카운트가 0 으로 떨어져
+     * 실제 collapse 를 가드한다 (테두리에 의존하지 않음).
+     *
+     * @return band 내 비-흰색 픽셀 수. band 가 bitmap 범위를 벗어나면 교집합만 스캔.
+     */
+    private fun countNonWhitePixelsInBand(bitmap: Bitmap, topPt: Int, bottomPt: Int): Int {
+        var count = 0
+        val yStart = topPt.coerceIn(0, bitmap.height)
+        val yEnd = bottomPt.coerceIn(0, bitmap.height)
+        for (y in yStart until yEnd) {
+            for (x in 0 until bitmap.width step 2) {
+                val pixel = bitmap.getPixel(x, y)
+                if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    /**
+     * 비트맵 상단부터 스캔하여 첫 비-흰색 픽셀의 y 좌표 반환.
+     *
+     * [BackgroundRendererImpl] 의 1px 테두리가 y≈0 에 그려지므로 본 헬퍼는 콘텐츠 위치와 무관하게
+     * 거의 항상 테두리 픽셀 (y≈0) 을 반환한다 — 따라서 collapse 의 강한 가드가 아닌 약한 신호
+     * (페이지 상단부에 비-흰색 픽셀 존재) 다. collapse 의 실제 가드는 [countNonWhitePixelsInBand] 다.
+     *
+     * @return 첫 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
+     *
+     * DPI=72f 정합 → bitmap 좌표가 곧 pt 좌표 (1:1).
+     */
+    private fun findFirstNonWhitePixelY(bitmap: Bitmap): Int {
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width step 2) {
+                val pixel = bitmap.getPixel(x, y)
+                if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
+                    return y
+                }
+            }
+        }
+        return -1
+    }
+
+    /**
+     * 비트맵을 step=4 sampling 하여 위치 가중 픽셀 hash 반환.
+     *
+     * 단순 픽셀 합산이 아닌 픽셀-위치 hash 로 동일 fixture 의 산출물 재현성을 검증한다.
+     * 정밀 시각 비교 (PSNR / SSIM) 는 후속 시각 회귀 자동화 이슈.
+     */
+    private fun renderPageHash(bitmap: Bitmap): Long {
+        var hash = 0L
+        for (y in 0 until bitmap.height step 4) {
+            for (x in 0 until bitmap.width step 4) {
+                val pixel = bitmap.getPixel(x, y)
+                hash = hash * 31 + pixel.toLong() + (y.toLong() * 1000 + x)
+            }
+        }
+        return hash
+    }
+
+    private companion object {
+        // content band (pt, DPI=72f → bitmap y 좌표 1:1). A4 (841pt) + 40mm margin 의 content area
+        //   상단부 — overlays 는 page-local EMU top=1,500,000 (≈118pt) ~ bottom=2,500,000 (≈197pt),
+        //   첫 텍스트 단락은 content top (≈113pt) 부근에 그려진다. band 를 [100, 210) 으로 잡아 페이지
+        //   테두리 (y≈0 / y≈840) 를 제외하면서 텍스트 + overlays 를 포함한다.
+        const val CONTENT_BAND_TOP_PT = 100
+        const val CONTENT_BAND_BOTTOM_PT = 210
+    }
+}

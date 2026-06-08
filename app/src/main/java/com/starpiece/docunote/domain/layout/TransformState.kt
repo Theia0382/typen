@@ -233,7 +233,7 @@ data class TransformState(
     /**
      * Apply pan transformation (screen pixel 단위 — scale 변환 SSoT)
      *
-     * Screen pixel → content pixel 변환 SSoT (RC-PAN-AMOUNT fix).
+     * Screen pixel → content pixel 변환 SSoT.
      *
      * ## 책임
      * 본 overload = panning delta **단위 변환의 Single Source of Truth (SSoT)**.
@@ -284,7 +284,7 @@ data class TransformState(
      * @see pan
      */
     fun pan(deltaScreenX: Float, deltaScreenY: Float, scale: Float): TransformState {
-        // RC-PAN-AMOUNT fix: screen pixel → content pixel 변환 (DRY SSoT)
+        // screen pixel → content pixel 변환 (DRY SSoT)
         val deltaContentX = deltaScreenX / scale
         val deltaContentY = deltaScreenY / scale
         return pan(deltaContentX, deltaContentY)
@@ -387,22 +387,23 @@ data class TransformState(
      * 성립한다 ([ViewportPivot.center] SSoT 공유). 무인자 [contentToScreen] 은 pivot-naive 라
      * round-trip 비정합이므로, pivot 이 활성 (scale != 1) 인 경로는 본 overload 를 사용한다.
      *
-     * ## Backward Compatibility
+     * ## transformOrigin 미지정 케이스
      *
-     * `transformOriginX = 0f`, `transformOriginY = 0f` default 사용 시:
+     * `transformOriginX = 0f`, `transformOriginY = 0f` 일 때 pivot 항이 소거되어
+     * 식이 다음으로 환원된다:
      * ```
      * screen = (content - offset) * scale + 0 * (1 - scale)
-     *        = (content - offset) * scale    (무인자 [contentToScreen] 과 동일)
+     *        = (content - offset) * scale    (pivot 미적용)
      * ```
      *
-     * → 무인자 overload 는 무수정 보존 (LSP).
+     * 이는 무인자 [contentToScreen] overload 와 동일한 결과를 산출한다 (LSP).
      *
      * @param contentX Content X coordinate (pixels)
      * @param contentY Content Y coordinate (pixels)
      * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @return Pair of screen coordinates (screenX, screenY)
      *
      * @see screenToContent
@@ -419,21 +420,106 @@ data class TransformState(
     }
 
     /**
+     * 가시 영역 content 치수 산출 — `viewport / scale` 단일 권위.
+     *
+     * scale 이 적용된 viewport 가 덮는 content space 의 가로·세로 크기 (content pixel) 다.
+     * graphicsLayer 의 viewport-padding cover 영역, pan boundary clamp, viewport culling 이
+     * 모두 이 보조량을 소비하므로, 분산 재계산을 차단하기 위해 본 메서드를 단일 산출점으로 둔다
+     * ([graphicsLayerSpec] 내부도 본 메서드를 경유하여 산식이 한 곳에서만 정의된다).
+     *
+     * 산식:
+     * ```
+     * visibleW = viewportWidthPx  / scale
+     * visibleH = viewportHeightPx / scale
+     * ```
+     *
+     * scale = 2.0 이면 viewport 가 덮는 content 영역은 절반으로 줄고, scale = 0.5 이면 두 배로
+     * 늘어난다 (zoom out 시 더 넓은 content 가 한 화면에 들어온다). scale 은 [init] 불변식이
+     * [MIN_SCALE]..[MAX_SCALE] 로 강제하므로 0 division 은 구조적으로 차단된다.
+     *
+     * Domain Layer pure — Float 인자만 수용 (Compose `IntSize` 는 호출부에서 unwrap, DIP).
+     *
+     * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @return 가시 영역 content 치수 `Pair(visibleW, visibleH)` (content pixel).
+     *
+     * @see graphicsLayerSpec
+     */
+    fun visibleSize(viewportWidthPx: Float, viewportHeightPx: Float): Pair<Float, Float> =
+        Pair(viewportWidthPx / scale, viewportHeightPx / scale)
+
+    /**
+     * graphicsLayer 인자 산출 — content px → screen px 정변환의 layer 표현 단일 권위.
+     *
+     * Compose `graphicsLayer` (scale / translation / transformOrigin) 합성에 필요한 모든 스칼라를
+     * [GraphicsLayerSpec] 하나로 묶어 반환한다. 점변환 [contentToScreen] (center-pivot, transformOrigin
+     * = Px/Py 공급) 과 동일 변환을 layer 형태로 인코딩하므로, 두 산출이 동일 forward 모델을 공유한다:
+     *
+     * ```
+     * scaleX/Y      = scale
+     * translationX  = (-offsetX - visibleW) * scale
+     * translationY  = (-offsetY - visibleH) * scale
+     * transformOrigin = (originScreenX / paddedW, originScreenY / paddedH)
+     *   originScreenX = viewport.width  / 2   (center-pivot screen-px)
+     *   originScreenY = viewport.height / 2
+     * ```
+     *
+     * center-pivot pivot `Px = viewport / 2` 가 forward 모델 `screen = (c - offset)*scale + Px*(1-scale)`
+     * 의 scale-불변 중앙 고정을 layer transformOrigin 으로 인코딩한다. padding 보조량
+     * `visibleW/H = viewport / scale` 은 [visibleSize] 단일 산출점을 경유하여 (DRY / SSoT)
+     * padded layer 영역 (viewport 1개분 시각 여유) 산출에 쓰인다.
+     *
+     * Domain Layer pure — Compose `TransformOrigin` / `Offset` 미반환, Float 스칼라만 보유
+     * ([GraphicsLayerSpec]). Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류 (DIP).
+     *
+     * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @param cumulativeContentWidthPx 누적 content 가로 pixel.
+     * @param cumulativeContentHeightPx 누적 content 세로 pixel.
+     * @return graphicsLayer 합성 스칼라 묶음 [GraphicsLayerSpec].
+     *
+     * @see contentToScreen
+     * @see GraphicsLayerSpec
+     */
+    fun graphicsLayerSpec(
+        viewportWidthPx: Float,
+        viewportHeightPx: Float,
+        cumulativeContentWidthPx: Float,
+        cumulativeContentHeightPx: Float
+    ): GraphicsLayerSpec {
+        val (visibleW, visibleH) = visibleSize(viewportWidthPx, viewportHeightPx)
+        val paddedW = cumulativeContentWidthPx + 2f * visibleW
+        val paddedH = cumulativeContentHeightPx + 2f * visibleH
+        val px = viewportWidthPx / 2f
+        val py = viewportHeightPx / 2f
+        return GraphicsLayerSpec(
+            scale = scale,
+            translationX = (-offsetX - visibleW) * scale,
+            translationY = (-offsetY - visibleH) * scale,
+            paddedWidth = paddedW,
+            paddedHeight = paddedH,
+            originScreenX = px,
+            originScreenY = py,
+            originFractionX = px / paddedW,
+            originFractionY = py / paddedH
+        )
+    }
+
+    /**
      * Reverse transform: screen coordinates -> content coordinates
      *
      * transformOrigin pivot inverse 정합.
      *
-     * ## Root Cause: RC-ORIGIN-PIVOT-IGNORED
+     * ## transformOrigin pivot 반영 inverse
      *
-     * 기존 본문 (`screenX / scale + offsetX`)은 Compose `graphicsLayer`의
-     * `transformOrigin` pivot 영향을 inverse에서 미반영했음. graphicsLayer는
-     * forward transform을 다음과 같이 적용:
+     * Compose `graphicsLayer` 는 forward transform 을 다음과 같이 적용한다
+     * (`transformOrigin` pivot 포함):
      *
      * ```
      * screen = (content - offset) * scale + transformOrigin * (1 - scale)
      * ```
      *
-     * 정확한 inverse는:
+     * 이에 대한 정확한 inverse 는 pivot 항을 반영한다:
      * ```
      * content = (screen - transformOrigin * (1 - scale)) / scale + offset
      * ```
@@ -451,22 +537,23 @@ data class TransformState(
      *   = content  ✅
      * ```
      *
-     * ## Backward Compatibility
+     * ## transformOrigin 미지정 케이스
      *
-     * `transformOriginX = 0f`, `transformOriginY = 0f` default 값 사용 시:
+     * `transformOriginX = 0f`, `transformOriginY = 0f` 일 때 pivot 항이 소거되어
+     * 식이 다음으로 환원된다:
      * ```
      * content = (screen - 0 * (1 - scale)) / scale + offset
-     *         = screen / scale + offset    (기존 본문과 동일)
+     *         = screen / scale + offset    (pivot 미적용)
      * ```
      *
-     * → 기존 호출 site는 자연 흡수 (LSP 보장).
+     * pivot 을 지정하지 않는 호출은 이 형태로 동작한다 (LSP).
      *
      * @param screenX Screen X coordinate (pixels)
      * @param screenY Screen Y coordinate (pixels)
      * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @return Pair of content coordinates (contentX, contentY)
      */
     fun screenToContent(
@@ -475,7 +562,7 @@ data class TransformState(
         transformOriginX: Float = 0f,
         transformOriginY: Float = 0f
     ): Pair<Float, Float> {
-        // RC-ORIGIN-PIVOT-IGNORED 정확한 inverse:
+        // origin/pivot 반영 정확한 inverse:
         // content = (screen - transformOrigin * (1 - scale)) / scale + offset
         val contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
         val contentY = (screenY - transformOriginY * (1 - scale)) / scale + offsetY

@@ -10,8 +10,6 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  *
  * Zoom/Pan support:
  * - scale, offsetX, offsetY for zoom/pan
- * - getContentViewport() for calculating visible content area
- * - toTransformState() for integration with TransformState
  *
  * Clean Architecture Principles:
  * - Uses Rectangle2D instead of android.graphics.Rect
@@ -59,59 +57,6 @@ data class ViewportState(
     }
 
     /**
-     * Get the visible content area in content space
-     *
-     * Calculates the content area visible through the viewport,
-     * taking zoom and pan into account.
-     *
-     * Formula:
-     * - contentWidth = viewportWidth / scale
-     * - contentHeight = viewportHeight / scale
-     * - content area starts at (offsetX, offsetY)
-     *
-     * @return Rectangle2D representing visible content area
-     *
-     * Usage:
-     * ```kotlin
-     * val viewportState = ViewportState(viewport, dpi, scale = 2.0f, offsetX = 100f, offsetY = 50f)
-     * val contentArea = viewportState.getContentViewport()
-     * // contentArea shows the area in content space that is visible on screen
-     * ```
-     */
-    fun getContentViewport(): Rectangle2D {
-        val contentWidth = viewport.width / scale
-        val contentHeight = viewport.height / scale
-        return Rectangle2D(
-            left = offsetX,
-            top = offsetY,
-            right = offsetX + contentWidth,
-            bottom = offsetY + contentHeight
-        )
-    }
-
-    /**
-     * Convert to TransformState
-     *
-     * Creates a TransformState instance from the viewport's transform properties.
-     * Useful for passing transform data to PositionCalculator methods.
-     *
-     * @return TransformState with matching scale and offset values
-     *
-     * Usage:
-     * ```kotlin
-     * val transformState = viewportState.toTransformState()
-     * val screenCoord = positionCalculator.documentToScreenPixel(emuX, emuY, transformState)
-     * ```
-     */
-    fun toTransformState(): TransformState {
-        return TransformState(
-            scale = scale,
-            offsetX = offsetX,
-            offsetY = offsetY
-        )
-    }
-
-    /**
      * Create a new ViewportState with updated transform
      *
      * Convenience method for applying transform changes from user gestures.
@@ -156,10 +101,9 @@ data class ViewportState(
         /**
          * `hitTest()` 등 viewport rect 미사용 메서드 호출 시 placeholder ViewportState
          *
-         * 이전에는 `EditorCanvas.kt` 에서 `Rectangle2D(0f, 0f, 9144000f, 13716000f)` 를
-         * 직접 생성하여 dummy ViewportState 를 만들었으나, 매직 넘버 (10 × 15 inch EMU)
-         * 의 의도가 명확하지 않았다. 본 헬퍼는 의도를 명시 ("hitTest placeholder") 하고
-         * 재사용 가능한 dummy ViewportState 를 제공한다.
+         * 본 헬퍼는 의도를 명시 ("hitTest placeholder") 한 재사용 가능한 dummy
+         * ViewportState 를 제공한다. placeholder 차원 (10 × 15 inch EMU) 은 본 companion
+         * 단일 위치에서만 정의되어 SSoT 추적성을 확보한다.
          *
          * # 의미
          *

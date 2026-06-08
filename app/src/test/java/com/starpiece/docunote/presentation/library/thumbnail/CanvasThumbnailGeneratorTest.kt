@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.library.thumbnail
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.presentation.layout.FontResolver
@@ -42,15 +42,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     private lateinit var generator: CanvasThumbnailGenerator
     private lateinit var tempDir: File
 
-    /** 도메인 Logger 의 no-op 구현 (테스트 격리용) */
-    private val noopLogger = object : Logger {
-        override fun verbose(tag: String, message: String) {}
-        override fun debug(tag: String, message: String) {}
-        override fun info(tag: String, message: String) {}
-        override fun warning(tag: String, message: String) {}
-        override fun error(tag: String, message: String, throwable: Throwable?) {}
-    }
-
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -61,7 +52,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
         stackFactory = ThumbnailRenderingStackFactory(
             context = context,
-            logger = noopLogger,
+            logger = NoOpLogger,
             fontResolver = fontResolver,
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )

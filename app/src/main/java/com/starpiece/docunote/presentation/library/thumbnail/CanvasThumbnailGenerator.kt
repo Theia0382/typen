@@ -7,12 +7,6 @@ import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
-//   기존 legacy `pipeline.renderDocumentOnly(canvas, document, getParagraphBounds)` 는
-//   썸네일은 첫 페이지만 그리므로 `viewportPages = document.pages.take(1)` (P9 정합).
-//   `viewportPages: List<Page>` → `viewportPages: List<PageViewport>` 시그니처 격상.
-//   썸네일은 첫 페이지 전체 (clip 미적용) — pageLocalClip = null 단순 wrap.
-//   PageViewport 에 pageTopContentPx: Float 신규 필드 추가 (필수 인자). 썸네일은 첫 페이지만
-//   렌더링 (P9) 이므로 pageTopContentPx = 0f (cumulative content space 의 origin = 첫 페이지 좌상단).
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
