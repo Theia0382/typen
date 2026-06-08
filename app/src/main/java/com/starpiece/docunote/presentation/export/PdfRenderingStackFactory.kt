@@ -29,7 +29,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 
 /**
- * PDF Export 전용 격리 렌더링 스택 팩토리 (  +   마이그레이션).
+ * PDF Export 전용 격리 렌더링 스택 팩토리 ([RenderingPipeline] interface 기반).
  *
  * # 책임
  *

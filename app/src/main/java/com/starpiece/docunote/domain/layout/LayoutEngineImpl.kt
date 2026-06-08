@@ -175,7 +175,7 @@ class LayoutEngineImpl(
     // ===== Tier 2 (Run baseline) — 본 클래스 자체 캐시 보유 X =====
 
     /**
-     * **Tier 2 (Run baseline) 위임 명시** — spec v0.3 §12.2 /  정합.
+     * **Tier 2 (Run baseline) 위임 명시** — spec v0.3 §12.2 정합.
      *
      * Run baseline / 텍스트 높이 캐시는 **LayoutEngine 자체가 보유하지 않습니다**.
      * [textMeasurement] 구현체 (Presentation Layer 의 `AndroidTextMeasurement` /
@@ -1942,7 +1942,7 @@ class LayoutEngineImpl(
      * 3. 본 helper 안 일반적인 logic 안 모든 followingChildren 가 parent 안 잔존 → second 영역
      *    (promotedChildren) 은 항상 empty list.
      *
-     * # 의도된 동작 ( 환원 6 testcase 정합)
+     * # 의도된 동작
      *
      * - **Case A boundary-aligned** (ephemeralFlowRange = (startPara, 0, endPara, 0)):
      *   followingChild 의 start = (endPara, 0) → 새 updatedParent 안 (startPara, 0) (좌측 평행 이동
@@ -2132,7 +2132,7 @@ class LayoutEngineImpl(
         promotedPageId: PageId,
         parentPageId: PageId
     ) {
-        // 1. DocumentValidator 통합 검증 ( 정합 — atomic transaction commit 시점 OK)
+        // 1. DocumentValidator 통합 검증 (atomic transaction commit 시점 정합 OK)
         DocumentValidator.validate(stagedDocument)
 
         // 2. I-FP3 (PageId 승계) — staged Document 의 promotedPageId 위치에 PermanentPage 존재 검증
@@ -2862,7 +2862,7 @@ class LayoutEngineImpl(
         originalPermanentPageId: PageId,
         newPermanentPageId: PageId
     ) {
-        // 1. DocumentValidator 통합 검증 ( 정합 — atomic transaction commit 시점 OK)
+        // 1. DocumentValidator 통합 검증 (atomic transaction commit 시점 정합 OK)
         DocumentValidator.validate(stagedDocument)
 
         // 2. originalPermanent / newPermanent 존재 검증
@@ -3383,7 +3383,7 @@ class LayoutEngineImpl(
         combinedAnchorId: PageId,
         removedMergedId: PageId
     ) {
-        // 1. DocumentValidator 통합 검증 ( 정합 — atomic transaction commit 시점 OK)
+        // 1. DocumentValidator 통합 검증 (atomic transaction commit 시점 정합 OK)
         DocumentValidator.validate(stagedDocument)
 
         // 2. combinedAnchor 존재 검증 — staged Document 안에 PermanentPage 로 존재

@@ -1431,8 +1431,8 @@ private fun resolveTargetPageId(
  * # firstDown.consume() — caller 책임
  *
  * 본 helper 는 firstDown.consume() 을 직접 호출하지 않는다 — caller (EditorInputLayer 본문 안
- * ShapeDrawing 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출 ( 의
- * PointerType.Stylus / Eraser / Touch+fingerAsPenEnabled 분기 패턴 정합).
+ * ShapeDrawing 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출한다
+ * (PointerType.Stylus / Eraser / Touch+fingerAsPenEnabled 분기 패턴 정합).
  *
  * # PointerType 무관 routing (정합)
  *

@@ -873,8 +873,8 @@ fun EditorScreen(
                                 editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
                                 true
                             }
-                            //   — ASCII printable character key
-                            //   (— codePoint 0x20 ~ 0x7E 한정).
+                            //   ASCII printable character key
+                            //   (codePoint 0x20 ~ 0x7E 한정).
                             //
                             //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
                             //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은

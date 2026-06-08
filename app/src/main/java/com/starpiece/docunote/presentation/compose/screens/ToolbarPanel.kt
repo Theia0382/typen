@@ -149,8 +149,8 @@ fun ToolbarPanel(
             )
         }
 
-        // 탭 컨텐츠 ( : derivedStateOf 제거, 파라미터 값 직접 전달)
-        // : currentInputMode 파라미터 우선 전달
+        // 탭 컨텐츠: 파라미터 값을 직접 전달한다.
+        // currentInputMode 파라미터를 우선 전달한다.
         when (selectedTabIndex) {
             0 -> HomeTab(
                 isBold = formattingState.currentFormat.isBold,

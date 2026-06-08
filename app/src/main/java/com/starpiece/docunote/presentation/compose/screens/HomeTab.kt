@@ -48,8 +48,8 @@ import androidx.compose.ui.graphics.Color
  *
  * 책임:
  * - Bold, Italic, Underline 토글 버튼
- * - 텍스트 정렬 버튼 (Left, Center, Right, Justify) -  기본 구조
- * - 글꼴 크기, 글꼴 선택 ( 기본 구조)
+ * - 텍스트 정렬 버튼 (Left, Center, Right, Justify) 기본 구조
+ * - 글꼴 크기, 글꼴 선택 기본 구조
  *
  *  간소화:
  * - 서식 버튼만 구현, 정렬 버튼은 TODO 주석
@@ -195,7 +195,7 @@ fun HomeTab(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 정렬 섹션 ( 기본 구조)
+        // 정렬 섹션 기본 구조
         Text(
             text = "정렬",
             style = MaterialTheme.typography.labelMedium,

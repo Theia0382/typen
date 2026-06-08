@@ -343,9 +343,9 @@ class DnoteDocumentSerializer(
 
  // 6. 미디어 정합 검증 + byte sink 등록 — ImageElement.referenceKey 가 가리키는 media
  // entry 가 ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).
- // ( deserialize 결선) — 검증 통과 후 imageByteSink.storeBytes
- // 호출하여 후속 렌더링 흐름의 ImageBitmapCache.byteSource lookup path 결선
- // (— DIP 정합).
+ // deserialize 결선: 검증 통과 후 imageByteSink.storeBytes 를
+ // 호출하여 후속 렌더링 흐름의 ImageBitmapCache.byteSource lookup path 를
+ // 결선한다 (DIP 정합).
  restoreImages(document, entries)
 
  // 7. Domain 관계 invariant 검증 (DocumentValidator 자동 호출).
@@ -769,7 +769,7 @@ class DnoteDocumentSerializer(
  *
  * strict 존재성 검증 정책을 보존하면서, byte 를 [imageByteSink] 로 등록하여
  * 후속 렌더링 흐름이 [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache]
- * 의 `byteSource` lambda 안에서 lookup 가능하도록 wire 합니다 (— DIP
+ * 의 `byteSource` lambda 안에서 lookup 가능하도록 wire 합니다 (DIP
  * 정합).
  *
  * # traversal 정책 (보존)
