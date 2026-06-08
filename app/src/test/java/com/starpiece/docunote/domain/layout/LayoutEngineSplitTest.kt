@@ -74,11 +74,6 @@ import org.junit.Test
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement]
  * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
- *
- * #   — class-level @Ignore 해제 (=β fixture 정합 적용)
- *
- * `SplitMergeFixtures.*` 의 자식 EphemeralPage 가 invariant (I-PP3 fully-cover + I-PP4
- * adjacency) 정합으로 재설계 (Plan §3.6.2 Option B — 자식 2 분배).
  */
 class LayoutEngineSplitTest {
 

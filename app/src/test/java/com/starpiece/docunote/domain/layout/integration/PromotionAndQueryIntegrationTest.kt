@@ -43,12 +43,6 @@ import org.junit.Test
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement] /
  * Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
  */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * `PromotionFixtures.*` 가 Domain Invariant (I-EP4 / I-PP3 / I-PP4) 정합으로 재설계 —
- * preceding + following cover stub 패턴 (Plan §3.6.2 Option B).
- */
 class PromotionAndQueryIntegrationTest {
 
     // =============================================================

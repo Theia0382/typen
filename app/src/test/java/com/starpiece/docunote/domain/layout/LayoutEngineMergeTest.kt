@@ -64,12 +64,6 @@ import org.junit.Test
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement]
  * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
  */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * `SplitMergeFixtures.*` 가 Domain Invariant (I-PP3 / I-PP4 — char-level FlowRange fully-cover
- * + adjacency) 정합으로 재설계 — 자식 2 분배 / cover stub 패턴 (Plan §3.6.2 Option B).
- */
 class LayoutEngineMergeTest {
 
     // =============================================================
@@ -196,11 +190,6 @@ class LayoutEngineMergeTest {
     // Happy #5 — mergePreservesAnchorPageId (D11 PageId 보존)
     // =============================================================
 
-    /**
-     *   @Ignore — `SplitMergeFixtures.mergePreservesAnchorPageId` 가
-     * char-level FlowRange  의 I-PP4 invariant (gap / overlap 없음) 와 정합 안 됨.
-     * fixture 의 invariant 정합 재설계는 별도 sub-issue 영역.
-     */
     @Test
     fun `Happy 5 - mergePreservesAnchorPageId keeps anchor PageId as combinedAnchor PageId`() {
         val testCase = SplitMergeFixtures.mergePreservesAnchorPageId()

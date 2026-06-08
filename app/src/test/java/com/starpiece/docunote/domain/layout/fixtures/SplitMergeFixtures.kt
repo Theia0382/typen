@@ -199,33 +199,9 @@ internal object SplitMergeFixtures {
     }
 
     /**
-     * Split fixture #2 — 자식 EphemeralPage `targetChild` 가 originalPermanentPage 잔존
-     * (endParaIndex <= splitParaIndex).
+     * Split fixture #2 — 자식 분배 패턴 (한 자식 original 잔존, 다른 자식 new 이동).
      *
-     * #   정정 (=β — 자식 2 분배 I-PP3 fully-cover 정합)
-     *
-     * invariant I-PP3 ((0,0) ~ (parent.size, 0) fully-cover) 정합으로 자식 2 개로 변경:
-     * - `targetChild` : 본 시나리오의 검증 대상. flowRange = (0, 0, 1, 0). split 후
-     *   originalPermanentPage 잔존 검증 (endParaIndex=1 <= splitParaIndex=2).
-     * - `coverChild` : I-PP3 fully-cover 보강용 stub. flowRange = (1, 0, 4, 0). split 후
-     *   `coverChild` 분배는 distribute 규칙 (`startParaIndex < splitParaIndex < endParaIndex`)
-     *   에 위반 — 본 fixture 의 splitParaIndex 를 4 로 변경하여 두 자식 모두 originalPermanent
-     *   잔존 영역으로 정렬 (단, splitParaIndex == parent.size 는 trivial → splitParaIndex = 3
-     *   사용으로 P0~P2 + P3 분리, 자식 분포는 [targetChild end=1<3 → original, coverChild
-     *   straddle 1~4 → 위반] — straddle 회피 위해 coverChild 도 end=3 으로 조정 필요).
-     *
-     * 최종 디자인:
-     * - paragraphs : 4 개 ["P0", "P1", "P2", "P3"]
-     * - splitParaIndex = 3 (P0~P2 + P3 분리)
-     * - targetChild flowRange = (0, 0, 2, 0) → P0, P1 cover, end=2<3 → original 잔존
-     * - coverChild flowRange = (2, 0, 4, 0) → P2, P3 cover, **straddle** (start=2<3<end=4)
-     *
-     * straddle 회피 불가 — splitParaIndex=2 + coverChild end=4 도 straddle.
-     *
-     * 결론: 자식 2 분배 cover 시나리오는 split 시 **반드시** 자식 중 하나가 straddle 또는
-     * 양쪽으로 분배. "자식 모두 original 잔존" 시나리오는 invariant 안에서 불가.
-     *
-     * # 최종 redesign (Plan §3.6.2 Option B — 시나리오 의미 변경)
+     * # 구성
      *
      * - paragraphs : 4 개 ["P0", "P1", "P2", "P3"]
      * - splitParaIndex = 2
@@ -233,8 +209,6 @@ internal object SplitMergeFixtures {
      * - I-PP3 fully-cover ✓ (자식 2 가 (0,0)~(4,0) 합집합)
      * - distribute 결과: targetChild end=2<=splitParaIndex=2 → original 잔존,
      *   coverChild start=2>=splitParaIndex=2 → new 이동
-     * - 시나리오 의미: "자식 분배 패턴 1 — 한 자식 original 잔존, 다른 자식 new 이동
-     *   (splitParaIndex boundary 정렬)"
      *
      * # Split 결과 예상
      *

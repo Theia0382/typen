@@ -67,12 +67,6 @@ import org.junit.Test
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [ITextMeasurement] / Mock [ILineBreaker] 만 사용.
  */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * fixture entity 가 Domain Invariant (I-PP3 — char-level FlowRange fully-cover) 정합으로
- * 재설계 — 자식 2 분배 / preceding+following cover stub 패턴 (Plan §3.6.2 Option B).
- */
 class LayoutEngineImplSplitTest {
 
     // =============================================================
@@ -419,12 +413,6 @@ class LayoutEngineImplSplitTest {
     // Test 9 / 10 — overlay 분할선 교차 (centerY 기준)
     // =============================================================
 
-    /**
-     *   @Ignore — `fixtureSimple` 의 child EphemeralPage 가 char-level
-     * FlowRange  와 정합 안 됨. split 시 originalPermanent.overlays 가 빈 list 로
-     * 산출 ( 측정 — "expected to contain PageId... but was: []"). fixture 재설계는 별도
-     * sub-issue 영역.
-     */
     @Test
     fun `split distributes crossing overlay with centerY less than splitLineY to original side`() {
         val engine = newEngine()
@@ -650,11 +638,6 @@ class LayoutEngineImplSplitTest {
     // Test 18 — Pre-condition (splitOriginPageId 자격 외)
     // =============================================================
 
-    /**
-     *   @Ignore — 본 시나리오의 두 PermanentPage 문서는 child EphemeralPage 가
-     * 없음에도, staged validation 단계 (Invariant I-PP3) 가 ephemeralPageIds=[] + flow 가 비어있지 않은
-     * 상황을 char-level FlowRange  와 정합 안 됨으로 판정 — sub-issue 영역.
-     */
     @Test
     fun `split throws when splitOriginPageId is unrelated PermanentPage`() {
         val engine = newEngine()
