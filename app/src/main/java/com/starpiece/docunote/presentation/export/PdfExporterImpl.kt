@@ -68,7 +68,7 @@ import java.io.OutputStream
  *
  * # 스레드
  *
- * `Dispatchers.IO` 에서 실행 (큰 문서 메모리 부담 R3 완화 + I/O 차단 회피).
+ * `Dispatchers.IO` 에서 실행 (큰 문서 메모리 부담 완화 + I/O 차단 회피).
  *
  * @property pdfRenderingStackFactory PDF 격리 렌더링 스택 팩토리
  *

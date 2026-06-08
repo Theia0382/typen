@@ -69,7 +69,7 @@ import org.koin.dsl.module
  * EditorViewModel
  * ├── TextEditorEngine ← (Document, PositionCalculator, LayoutEngine, Logger)
  * ├── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer)
- * ├── LayoutEngine ← (ITextMeasurement, DPI, ILineBreaker) // D6
+ * ├── LayoutEngine ← (ITextMeasurement, DPI, ILineBreaker)
  * ├── PositionCalculator ← (Document, screenDensity, ITextMeasurement, Logger)
  * ├── CursorManager
  * ├── DocumentRepository (from DataModule)
@@ -125,7 +125,7 @@ val viewModelModule = module {
  * DPI를 기반으로 Paint 객체들을 관리합니다.
  * Document와 독립적이지만, 매번 새로 생성해야 합니다.
  *
- * : FontResolver 의존성 주입
+ * FontResolver 의존성 주입:
  * - 모든 Typeface 로딩이 FontResolver 를 통해 일원화
  * - 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
  *
@@ -185,7 +185,7 @@ val viewModelModule = module {
  *
  * 좌표 변환 및 HitTest를 담당합니다.
  *
- * : layoutEngine 파라미터 추가 (SSoT)
+ * layoutEngine 파라미터로 좌표 계산 SSoT 를 일원화합니다.
  *
  * @param document Document 인스턴스
  * @param screenDensity 화면 밀도

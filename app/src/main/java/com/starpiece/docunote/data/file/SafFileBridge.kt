@@ -139,7 +139,7 @@ class SafFileBridge(
 
                 copied = true
             } finally {
-                // 4) atomic 정책 P4: 정상 시 즉시 삭제, 실패 시 보존
+                // 4) atomic 정책: 정상 시 즉시 삭제, 실패 시 보존
                 if (copied) {
                     tmp.delete()
                 }

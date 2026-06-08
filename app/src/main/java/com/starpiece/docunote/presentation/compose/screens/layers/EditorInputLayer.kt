@@ -935,7 +935,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                     )
                 }
             } else {
-                // defensive — document.pages 가 빈 list (이론상 도달 불가, R1 정합).
+                // defensive — document.pages 가 빈 list (이론상 도달 불가).
                 handwritingViewModel.cancelLiveStroke()
                 Log.w(
                     TAG,

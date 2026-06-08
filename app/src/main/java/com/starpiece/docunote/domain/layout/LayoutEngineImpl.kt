@@ -1280,7 +1280,7 @@ class LayoutEngineImpl(
             // 자식 EphemeralPage 의 빈 flowRange 처리 또는 Auto-Disposal 로 자연 정리됨)
             val leftSplitParagraph = Paragraph(
                 id = ParagraphId.generate(),
-                format = originalParagraph.format,        // : 인스턴스 그대로 (immutable)
+                format = originalParagraph.format,        // 인스턴스 그대로 (immutable)
                 runs = firstSplitLeftRuns
             )
             val middleSplitParagraph = Paragraph(

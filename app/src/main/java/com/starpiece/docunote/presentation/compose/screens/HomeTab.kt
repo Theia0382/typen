@@ -44,7 +44,7 @@ import androidx.compose.ui.graphics.Color
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)
  *
- *  : UI Shell 마이그레이션
+ * UI Shell 로 구성됩니다.
  *
  * 책임:
  * - Bold, Italic, Underline 토글 버튼
@@ -202,7 +202,7 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // 에서 정렬 버튼 구현 예정 (FormatAlignLeft, FormatAlignCenter, FormatAlignRight, FormatAlignJustify 아이콘 사용)
+        // 정렬 버튼 구현 예정 (FormatAlignLeft, FormatAlignCenter, FormatAlignRight, FormatAlignJustify 아이콘 사용)
 
         Spacer(modifier = Modifier.height(8.dp))
 

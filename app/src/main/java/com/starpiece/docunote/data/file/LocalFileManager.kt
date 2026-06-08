@@ -145,7 +145,7 @@ class LocalFileManager(
 
  copied = true
  } finally {
- // P4: 정상 시 즉시 삭제, 실패 시 보존
+ // 정상 시 즉시 삭제, 실패 시 보존
  if (copied) {
  tmp.delete()
  }
