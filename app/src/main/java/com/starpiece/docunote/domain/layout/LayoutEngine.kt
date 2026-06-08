@@ -21,46 +21,45 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine spec v0.3 §13.1 의 13 메서드 + 본  의 legacy wrapper
- * 7 메서드를 정의한다. 책임 영역 매트릭스 (spec §1.2):
+ * 본 인터페이스는 LayoutEngine spec v0.3 §13.1 의 13 메서드 + legacy wrapper 7 메서드를
+ * 정의한다. 책임 영역 매트릭스 (spec §1.2):
  *
- * | 책임 | 영역 | 본   | 후속 이슈 |
- * |---|---|---|---|
- * | A | Layout 계산 (TextFlow → Page Layout — §3) | 구현 | — |
- * | B | EphemeralPage 자동 생성 (Auto-Creation — §4) | 구현 | — |
- * | C | EphemeralPage 자동 소멸 (Auto-Disposal — §5) | 구현 | — |
- * | D | Reflow (§6) | 구현 | — |
- * | E | 격상 (Promotion — §7) | 시그니처만 |  |
- * | F | 페이지 나누기 (Split — §8) | 시그니처만 |  |
- * | G | 페이지 합치기 (Merge — §9) | 시그니처만 |  |
- * | H | cursor / selection / Hit Test query (§10 / §11) | 시그니처만 |  |
- * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 | — |
- * | K | 3-tier 캐시 (§12) | 구현 | — |
+ * | 책임 | 영역 | 노출 |
+ * |---|---|---|
+ * | A | Layout 계산 (TextFlow → Page Layout — §3) | 구현 |
+ * | B | EphemeralPage 자동 생성 (Auto-Creation — §4) | 구현 |
+ * | C | EphemeralPage 자동 소멸 (Auto-Disposal — §5) | 구현 |
+ * | D | Reflow (§6) | 구현 |
+ * | E | 격상 (Promotion — §7) | 시그니처 + default body |
+ * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
+ * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
+ * | H | cursor / selection / Hit Test query (§10 / §11) | 시그니처 + default body |
+ * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
+ * | K | 3-tier 캐시 (§12) | 구현 |
  *
- * # 시그니처 노출 정책 ( 옵션 B)
+ * # 시그니처 노출 정책
  *
- * 본   가 구현하는 5 메서드 (책임 A/B/C/D/J/K):
+ * [LayoutEngineImpl] 가 완전한 본문을 보유하는 5 메서드 (책임 A/B/C/D/J/K):
  *   - [layoutDocument]
  *   - [applyTextFlowChange]
  *   - [computeContentArea]
  *   - [getLineLayout]
  *   - [invalidateAllCaches]
  *
- * 후속 이슈가 본문 기여한 8 메서드 (책임 E/F/G/H —   정합 — default body 의
- * NotImplementedError 정책 폐기 + null/emptyList/error fallback 정책 도입):
- *   - [promote] ( 본문 +   default body — `error` throw)
- *   - [split] ( 본문 +   default body — `error` throw)
- *   - [merge] ( 본문 +   default body — `error` throw)
- *   - [queryCursorPageLocalPosition] ( 본문 +   default body — `null`)
- *   - [resolveCaretPosition] ( 본문 +   default body — `null`)
- *   - [resolveSelectionBounds] ( 본문 +   default body — `emptyList`)
- *   - [hitTestText] ( 본문 +   default body — `null` +  차단 해제)
- *   - [hitTestOverlay] ( 본문 +   default body — `null`)
+ * 책임 E/F/G/H 의 8 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
+ * 본문 override 를 보유한다. default body 의 fallback 정책은 null / emptyList / error 다:
+ *   - [promote] (default body — `error` throw)
+ *   - [split] (default body — `error` throw)
+ *   - [merge] (default body — `error` throw)
+ *   - [queryCursorPageLocalPosition] (default body — `null`)
+ *   - [resolveCaretPosition] (default body — `null`)
+ *   - [resolveSelectionBounds] (default body — `emptyList`)
+ *   - [hitTestText] (default body — `null`)
+ *   - [hitTestOverlay] (default body — `null`)
  *
- * 본 8 메서드의 default body 정책 상세는 본문의 "본문 영역 — 후속 이슈 기여 ( 옵션 B +
- *  정합)" 영역의 KDoc 참조.
+ * 본 8 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
  *
- * # legacy wrapper ( 옵션 A)
+ * # legacy wrapper
  *
  * 본 인터페이스는 legacy 시그니처 호환 wrapper 메서드 4 개를 [Deprecated] 로 노출한다. legacy 호출자
  * (RenderingPipeline / EditorScreen 등) 가 신규 시그니처 (Document 반환 / Document.pages
@@ -70,7 +69,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - [getParagraphBounds]
  *   - [getDocumentHeight]
  *
- * 호환 wrapper 의 실 구현은 본   영역 (LayoutEngineImpl).
+ * 호환 wrapper 의 실 구현은 [LayoutEngineImpl] 가 보유한다.
  *
  * # Domain Layer 순수성
  *
@@ -87,7 +86,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  */
 interface LayoutEngine {
 
-    // ==================== 본  영역 (구현 — 책임 A/B/C/D/J/K) ====================
+    // ==================== 구현 영역 (책임 A/B/C/D/J/K) ====================
 
     /**
      * 문서 전체의 layout 을 계산하고 (필요 시) EphemeralPage 자동 생성/소멸을 수행한 결과 [Document] 반환.
@@ -150,11 +149,10 @@ interface LayoutEngine {
      *
      * @param document 입력 문서 (paragraphId 가 속한 PermanentPage 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
-     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, contentArea.width)
-     *                         정합으로 [Long] 격상 (RectEMU.width Long cascade). .5
-     *                         (-8 = C 정합) 으로 내부 [com.starpiece.docunote.domain.layout.ILineBreaker]
-     *                        / [com.starpiece.docunote.domain.layout.cache.LineLayoutCache.Key.contentWidthEmu]
-     *                        모두 Long 격상 — 잠정 `.toInt()` narrow conversion 자연 해소.
+     * @param contentWidthEmu 줄 바꿈 기준 너비 ([Long] EMU, contentArea.width). 내부
+     *                        [com.starpiece.docunote.domain.layout.ILineBreaker] /
+     *                        [com.starpiece.docunote.domain.layout.cache.LineLayoutCache.Key.contentWidthEmu]
+     *                        모두 Long 으로 처리.
      * @return [ParagraphLineLayout] (캐시 결과 또는 신규 산출), paragraph 가 Document 안에 없으면 null
      */
     fun getLineLayout(
@@ -170,38 +168,35 @@ interface LayoutEngine {
      */
     fun invalidateAllCaches()
 
-    // ==================== 본문 영역 — 후속 이슈 기여 ( 옵션 B +   정합) ====================
+    // ==================== 후속 기여 영역 (책임 E/F/G/H — default body) ====================
     //
-    // **   정합 (-19 = B + -17 = A)**
-    //
-    // 본 영역의 8 메서드는 후속 이슈 ( / ) 가 본문을 기여하기 전까지
-    // interface 의 default body 로 노출됩니다. 본 default body 의 정책:
+    // 본 영역의 8 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
+    // 본문 override 를 보유합니다. default body 의 정책:
     //
     // 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override
-    //    본문으로 진입합니다 ( ~  산출 정합 — 8 메서드 모두 [LayoutEngineImpl] 가
-    //    완전한 본문 override 보유). 본 default body 는 다음 시나리오에서만 진입 가능:
+    //    본문으로 진입합니다 (8 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
+    //    본 default body 는 다음 시나리오에서만 진입 가능:
     //    - test stub 이 LayoutEngine 을 직접 구현하면서 의도적으로 일부 메서드를 override 하지
     //      않은 경우 (e.g. EditorEngineFixtures.kt 의 [internal class StubLayoutEngine])
-    //    - 미래의 새 LayoutEngine 구현체가 부분 구현을 노출하는 경우
+    //    - 새 LayoutEngine 구현체가 부분 구현을 노출하는 경우
     //
-    // 2. **fallback policy** —   결정 (R1 = null-or-error 정책):
+    // 2. **fallback policy** (null-or-error 정책):
     //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
-    //      `hitTestText` / `hitTestOverlay` (-13 = A 정합 — 빈 영역 hit = null).
+    //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
     //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
     //    - **non-null Document return → `error()` throw** : `promote` / `split` / `merge` (mutation
     //      operation 의 silent no-op 회피 — caller 가 "atomic transaction 성공" 으로 오인 차단).
     //
-    // 3. **R-CRIT 차단 해제 명시** — 본 default body 정책으로 인해 어떤 호출 site 도
-    //    NotImplementedError 를 throw 하지 않습니다 (  acceptance criterion #6).
-    //     (tap → cursor placement chain) 의 진입 조건을 보장합니다.
+    // 3. 본 default body 정책으로 인해 어떤 호출 site 도 NotImplementedError 를 throw 하지
+    //    않으며, tap → cursor placement chain 의 진입 조건을 보장합니다.
 
     /**
      * 격상 (Promotion) atomic transaction — spec v0.3 §7.2.
      *
      * EphemeralPage 를 PermanentPage 로 격상합니다. PageId 는 그대로 승계 (I-FP3) — 외부 참조
      * 의 PageId 기반 안정성 보장. atomic transaction (6-step) 의 본문은 [LayoutEngineImpl] 가
-     * 보유하며, 본 default body 는 위 영역 정책 #2 의 mutation operation 에 해당하므로 silent
+     * 보유하며, 본 default body 는 위 정책 #2 의 mutation operation 에 해당하므로 silent
      * no-op 회피를 위해 `error` throw.
      *
      * @throws PromotionFailureException atomic transaction 실패 시 (override 본문 정합).
@@ -221,7 +216,7 @@ interface LayoutEngine {
      * 페이지 나누기 (Split) atomic transaction — spec v0.3 §8.3.
      *
      * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
-     * 회피를 위해 `error` throw (위 영역 정책 #2).
+     * 회피를 위해 `error` throw (위 정책 #2).
      *
      * @throws SplitFailureException atomic transaction 실패 시 (override 본문 정합).
      * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
@@ -242,7 +237,7 @@ interface LayoutEngine {
      * 페이지 합치기 (Merge) atomic transaction — spec v0.3 §9.3.
      *
      * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
-     * 회피를 위해 `error` throw (위 영역 정책 #2).
+     * 회피를 위해 `error` throw (위 정책 #2).
      *
      * @throws MergeFailureException atomic transaction 실패 시 (override 본문 정합).
      * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
@@ -265,7 +260,7 @@ interface LayoutEngine {
      *
      * # default body fallback
      *
-     * 본 default body 는 [PointEMU]? null 반환 (위 영역 정책 #2 — nullable query 의 합리적
+     * 본 default body 는 [PointEMU]? null 반환 (위 정책 #2 — nullable query 의 합리적
      * 무흠집 default — caller 는 null 을 "좌표 매핑 불가" 로 해석).
      *
      * @return cursor 의 Page-local EMU 좌표, 또는 null (default body / 매핑 불가).
@@ -285,7 +280,7 @@ interface LayoutEngine {
      *
      * # default body fallback
      *
-     * 본 default body 는 null 반환 (위 영역 정책 #2 — nullable query 의 합리적 무흠집 default —
+     * 본 default body 는 null 반환 (위 정책 #2 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "caret 위치 매핑 불가" 로 해석).
      *
      * @return caret 의 화면 좌표 [CaretPosition], 또는 null (default body / paragraph 미발견).
@@ -304,7 +299,7 @@ interface LayoutEngine {
      *
      * # default body fallback
      *
-     * 본 default body 는 emptyList 반환 (위 영역 정책 #2 — List return 의 합리적 무흠집 default —
+     * 본 default body 는 emptyList 반환 (위 정책 #2 — List return 의 합리적 무흠집 default —
      * caller 는 emptyList 를 "selection fragment 0" 으로 해석).
      *
      * @return selection 의 [SelectionFragment] list, 또는 emptyList (default body / paragraph 미발견).
@@ -321,13 +316,12 @@ interface LayoutEngine {
      * 텍스트 hit test — spec v0.3 §11.1.
      *
      * Page-local EMU 좌표를 paragraph / line / segment / charOffset 4-tuple ([TextHitResult])
-     * 로 매핑. 본문은 [LayoutEngineImpl] 가 보유 (  산출 — 완전 구현 +
-     *  의 정합 검증 영역).
+     * 로 매핑. 본문은 [LayoutEngineImpl] 가 보유 (완전 구현 + 정합 검증).
      *
      * # default body fallback
      *
-     * 본 default body 는 null 반환 (위 영역 정책 #2 + -13 = A — 빈 영역 hit = null).
-     *  (tap → cursor placement chain) 의 진입 조건 충족 — NotImplementedError throw 0.
+     * 본 default body 는 null 반환 (위 정책 #2 — 빈 영역 hit = null). tap → cursor placement
+     * chain 의 진입 조건 충족 — NotImplementedError throw 0.
      *
      * # override 정합
      *
@@ -353,7 +347,7 @@ interface LayoutEngine {
      *
      * # default body fallback
      *
-     * 본 default body 는 null 반환 (위 영역 정책 #2 — nullable query 의 합리적 무흠집 default —
+     * 본 default body 는 null 반환 (위 정책 #2 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "어떤 element 에도 hit 없음" 으로 해석).
      *
      * @return hit 한 [PageElement] (zOrder 가장 큰 것), 또는 null (default body / Page 미발견 /
@@ -365,14 +359,14 @@ interface LayoutEngine {
         pointPageLocal: PointEMU
     ): PageElement? = null
 
-    // ==================== legacy 시그니처 호환 wrapper ( 옵션 A —  영역) ====================
+    // ==================== legacy 시그니처 호환 wrapper ====================
 
     /**
      * legacy wrapper — 현재 [layoutDocument] 가 새 [Document] 반환 패턴을 사용하므로,
      * 본 wrapper 는 내부 mutable state 에 마지막 layout 결과 [Document] 를 저장하는 용도.
      *
-     * 호출자 측 마이그레이션 (RenderingPipeline / EditorScreen 등 7 파일) 은 본
-     * 영역 + 후속 이슈 ( / 154) 영역.
+     * 호출자 측 (RenderingPipeline / EditorScreen 등 7 파일) 은 신규 시그니처로 마이그레이션
+     * 진행 중이다.
      */
     @Deprecated(
         message = "Use layoutDocument(document): Document. legacy compatibility wrapper.",
@@ -390,17 +384,16 @@ interface LayoutEngine {
     fun getPages(): List<Page>
 
     /**
-     * legacy wrapper — 현재 paragraph bounds 산출은 PositionCalculator 영역 .
+     * legacy wrapper — 현재 paragraph bounds 산출은 PositionCalculator 가 담당한다.
      */
     @Deprecated("Use PositionCalculator for paragraph bounds. legacy compatibility wrapper.")
     fun getParagraphBounds(paragraphId: ParagraphId): RectEMU?
 
     /**
-     * legacy wrapper — 현재 document height 산출은 Document.pages 합산 영역 .
+     * legacy wrapper — 현재 document height 산출은 Document.pages 합산으로 수행한다.
      *
-     * 반환 타입:    정합으로 [Long] 격상 — Document-level 누적 높이는
-     * 매우 긴 문서 (수천 페이지+) 에서 Int.MAX_VALUE 를 초과할 수 있으므로 Long 보존 (Int 캡 narrow
-     * 자연 해소).
+     * 반환 타입은 [Long] — Document-level 누적 높이는 매우 긴 문서 (수천 페이지+) 에서
+     * Int.MAX_VALUE 를 초과할 수 있으므로 Long 으로 보존한다.
      */
     @Deprecated("Use Document.pages sum for document height. legacy compatibility wrapper.")
     fun getDocumentHeight(): Long
@@ -408,7 +401,7 @@ interface LayoutEngine {
     /**
      * legacy wrapper — paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout] 캐시 조회.
      *
-     * # 동작 (  — D7 정합)
+     * # 동작
      *
      * 현재 [getLineLayout] 은 `(document, paragraphId, contentWidthEmu)` 3-tuple 시그니처를 사용하나,
      * 본 wrapper 는 internal mutable state `lastLayoutDocument` 를 활용하여 단일 [ParagraphId] 인자만으로
@@ -420,10 +413,10 @@ interface LayoutEngine {
      * - `lastLayoutDocument` 가 null (calculateLayout 미호출 상태) 인 경우 null 반환.
      * - paragraph 가 어떤 PermanentPage 의 flow 에도 속하지 않으면 null 반환.
      *
-     * # 호출자 마이그레이션 영역
+     * # 호출자 마이그레이션
      *
-     * 본 wrapper 호출자 (RenderingPipeline.resolveLineLayout) 의 마이그레이션 (Document 직접 전달)
-     * 은  (RenderingPipeline 본문 마이그레이션) 영역.
+     * 본 wrapper 호출자 (RenderingPipeline.resolveLineLayout) 는 Document 직접 전달 시그니처로의
+     * 마이그레이션을 진행 중이다.
      *
      * @return paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout]
      *         (Tier 1 캐시 hit / miss 분기), 또는 calculateLayout 미호출 / paragraph 미발견 시 null.

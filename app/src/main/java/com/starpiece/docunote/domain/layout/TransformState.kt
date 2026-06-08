@@ -28,7 +28,7 @@ package com.starpiece.docunote.domain.layout
  * Transform Formulas (graphicsLayer transformOrigin pivot 반영):
  * - Content -> Screen: screenX = (contentX - offsetX) * scale
  * - Screen -> Content: contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
- *   (transformOriginX = 0 default → 기존 동작 자연 흡수)
+ *   (transformOriginX = 0 default → pivot 미적용)
  *
  * Usage Example:
  * ```kotlin
