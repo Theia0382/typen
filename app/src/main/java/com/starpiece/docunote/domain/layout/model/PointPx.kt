@@ -31,7 +31,7 @@ package com.starpiece.docunote.domain.layout.model
  * @property x X 좌표 (픽셀)
  * @property y Y 좌표 (픽셀)
  */
-data class Point2D(
+data class PointPx(
     val x: Float,
     val y: Float
 ) {
@@ -39,7 +39,7 @@ data class Point2D(
         /**
          * 원점 (0, 0)
          */
-        val ORIGIN = Point2D(0f, 0f)
+        val ORIGIN = PointPx(0f, 0f)
 
         // from(android.graphics.PointF) — Presentation extension 으로 이관 완료
     }
@@ -52,7 +52,7 @@ data class Point2D(
      * @param other 다른 점
      * @return 거리 (픽셀)
      */
-    fun distanceTo(other: Point2D): Float {
+    fun distanceTo(other: PointPx): Float {
         val dx = x - other.x
         val dy = y - other.y
         return kotlin.math.sqrt(dx * dx + dy * dy)
@@ -65,8 +65,8 @@ data class Point2D(
      * @param dy Y 방향 이동량
      * @return 이동된 점
      */
-    fun offset(dx: Float, dy: Float): Point2D {
-        return Point2D(x + dx, y + dy)
+    fun offset(dx: Float, dy: Float): PointPx {
+        return PointPx(x + dx, y + dy)
     }
 
     /**
@@ -78,7 +78,7 @@ data class Point2D(
      * @param other 빼는 점
      * @return 증분 벡터 (this − other)
      */
-    operator fun minus(other: Point2D): Point2D {
-        return Point2D(x - other.x, y - other.y)
+    operator fun minus(other: PointPx): PointPx {
+        return PointPx(x - other.x, y - other.y)
     }
 }

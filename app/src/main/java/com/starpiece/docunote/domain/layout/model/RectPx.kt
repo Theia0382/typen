@@ -33,7 +33,7 @@ package com.starpiece.docunote.domain.layout.model
  * @property right 오른쪽 X 좌표 (픽셀)
  * @property bottom 아래쪽 Y 좌표 (픽셀)
  */
-data class Rectangle2D(
+data class RectPx(
     val left: Float,
     val top: Float,
     val right: Float,
@@ -43,7 +43,7 @@ data class Rectangle2D(
         /**
          * 빈 사각형
          */
-        val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
+        val EMPTY = RectPx(0f, 0f, 0f, 0f)
 
         // from(android.graphics.RectF) — Presentation extension 으로 이관 완료
         // from(android.graphics.Rect) — Presentation extension 으로 이관 완료
@@ -76,8 +76,8 @@ data class Rectangle2D(
     /**
      * 중심점
      */
-    val center: Point2D
-        get() = Point2D(centerX, centerY)
+    val center: PointPx
+        get() = PointPx(centerX, centerY)
 
     /**
      * 빈 사각형인지 확인
@@ -99,8 +99,8 @@ data class Rectangle2D(
      * @param dy Y 방향 이동량
      * @return 이동된 사각형
      */
-    fun offset(dx: Float, dy: Float): Rectangle2D {
-        return Rectangle2D(
+    fun offset(dx: Float, dy: Float): RectPx {
+        return RectPx(
             left + dx,
             top + dy,
             right + dx,
@@ -115,8 +115,8 @@ data class Rectangle2D(
      * @param dy 상하 확장량 (양수면 확장, 음수면 축소)
      * @return 확장/축소된 사각형
      */
-    fun inset(dx: Float, dy: Float): Rectangle2D {
-        return Rectangle2D(
+    fun inset(dx: Float, dy: Float): RectPx {
+        return RectPx(
             left + dx,
             top + dy,
             right - dx,
