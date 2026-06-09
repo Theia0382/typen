@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
@@ -67,7 +67,7 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `conflict resolver maps Handwriting to StrokeCancel`() {
         val actions = GestureConflictResolver.resolveConflict(
-            GestureState.Handwriting(Point2D(1f, 1f), PointerKind.Stylus)
+            GestureState.Handwriting(PointPx(1f, 1f), PointerKind.Stylus)
         )
 
         assertThat(actions).containsExactly(GestureAction.StrokeCancel)
@@ -76,7 +76,7 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `conflict resolver maps ShapeDrawing to ShapeDrawCancel not ShapeDrawEnd`() {
         val actions = GestureConflictResolver.resolveConflict(
-            GestureState.ShapeDrawing(Point2D(0f, 0f), Point2D(5f, 5f))
+            GestureState.ShapeDrawing(PointPx(0f, 0f), PointPx(5f, 5f))
         )
 
         assertThat(actions).containsExactly(GestureAction.ShapeDrawCancel)
@@ -86,7 +86,7 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `conflict resolver maps ElementManipulating to ElementCancel not ElementRelease`() {
         val actions = GestureConflictResolver.resolveConflict(
-            GestureState.ElementManipulating(elementHit(), Point2D(3f, 3f))
+            GestureState.ElementManipulating(elementHit(), PointPx(3f, 3f))
         )
 
         assertThat(actions).containsExactly(GestureAction.ElementCancel)
@@ -96,7 +96,7 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `conflict resolver returns empty for Panning`() {
         assertThat(
-            GestureConflictResolver.resolveConflict(GestureState.Panning(Point2D(2f, 2f)))
+            GestureConflictResolver.resolveConflict(GestureState.Panning(PointPx(2f, 2f)))
         ).isEmpty()
     }
 
@@ -105,11 +105,11 @@ class GestureCatalogTest : BaseTest() {
         assertThat(GestureConflictResolver.resolveConflict(GestureState.Idle)).isEmpty()
         assertThat(
             GestureConflictResolver.resolveConflict(
-                GestureState.SingleTouch(Point2D(0f, 0f), PointerKind.Touch, 1L)
+                GestureState.SingleTouch(PointPx(0f, 0f), PointerKind.Touch, 1L)
             )
         ).isEmpty()
         assertThat(
-            GestureConflictResolver.resolveConflict(GestureState.ZoomPan(Point2D(0f, 0f)))
+            GestureConflictResolver.resolveConflict(GestureState.ZoomPan(PointPx(0f, 0f)))
         ).isEmpty()
     }
 
@@ -118,10 +118,10 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `transition carries new state and ordered actions`() {
         val transition = GestureTransition(
-            newState = GestureState.ZoomPan(Point2D(4f, 4f)),
+            newState = GestureState.ZoomPan(PointPx(4f, 4f)),
             actions = listOf(
                 GestureAction.StrokeCancel,
-                GestureAction.ViewportTransform(Point2D(4f, 4f), factor = 1.2f, panDelta = Point2D(1f, 0f))
+                GestureAction.ViewportTransform(PointPx(4f, 4f), factor = 1.2f, panDelta = PointPx(1f, 0f))
             )
         )
 
@@ -134,13 +134,13 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `ViewportTransform models one-finger pan as factor one`() {
         val pan = GestureAction.ViewportTransform(
-            centroid = Point2D(10f, 10f),
+            centroid = PointPx(10f, 10f),
             factor = 1f,
-            panDelta = Point2D(3f, -2f)
+            panDelta = PointPx(3f, -2f)
         )
 
         assertThat(pan.factor).isEqualTo(1f)
-        assertThat(pan.panDelta).isEqualTo(Point2D(3f, -2f))
+        assertThat(pan.panDelta).isEqualTo(PointPx(3f, -2f))
     }
 
     @Test
@@ -158,7 +158,7 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `pointer down event carries kind and pressure`() {
         val event = GestureEvent.PointerDown(
-            pos = Point2D(1f, 2f),
+            pos = PointPx(1f, 2f),
             pointerKind = PointerKind.Touch,
             pointerId = 7L,
             pressure = 0.8f
@@ -170,7 +170,7 @@ class GestureCatalogTest : BaseTest() {
 
     @Test
     fun `timeout event uses long press kind`() {
-        val event = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, Point2D(0f, 0f))
+        val event = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, PointPx(0f, 0f))
 
         assertThat(event.kind).isEqualTo(TimeoutKind.LONG_PRESS)
     }

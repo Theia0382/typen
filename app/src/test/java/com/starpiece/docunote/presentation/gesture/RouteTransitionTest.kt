@@ -5,7 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Test
@@ -34,8 +34,8 @@ class RouteTransitionTest : BaseTest() {
 
     private val engine = DefaultGestureEngine()
 
-    private val p0 = Point2D(0f, 0f)
-    private val centroid = Point2D(10f, 10f)
+    private val p0 = PointPx(0f, 0f)
+    private val centroid = PointPx(10f, 10f)
 
     private fun elementHit(): HitTarget.Element = HitTarget.Element(
         elementId = ElementId("el-1"),
@@ -72,7 +72,7 @@ class RouteTransitionTest : BaseTest() {
     private val multi = GestureEvent.MultiFingerMove(
         centroid = centroid,
         zoomChange = 1.2f,
-        panChange = Point2D(2f, 0f)
+        panChange = PointPx(2f, 0f)
     )
 
     // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
@@ -95,7 +95,7 @@ class RouteTransitionTest : BaseTest() {
                 .last() as GestureAction.ViewportTransform
             assertThat(vt.centroid).isEqualTo(centroid)
             assertThat(vt.factor).isEqualTo(1.2f)
-            assertThat(vt.panDelta).isEqualTo(Point2D(2f, 0f))
+            assertThat(vt.panDelta).isEqualTo(PointPx(2f, 0f))
         }
     }
 

@@ -1,7 +1,7 @@
 package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.common.input.PointerKind
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 
 /**
  * 통합 제스처 엔진의 입력 이벤트.
@@ -20,7 +20,7 @@ sealed interface GestureEvent {
      * @property pressure 필압 (0.0 ~ 1.0)
      */
     data class PointerDown(
-        val pos: Point2D,
+        val pos: PointPx,
         val pointerKind: PointerKind,
         val pointerId: Long,
         val pressure: Float
@@ -33,7 +33,7 @@ sealed interface GestureEvent {
      * @property pressure 필압 (0.0 ~ 1.0)
      */
     data class PointerMove(
-        val pos: Point2D,
+        val pos: PointPx,
         val pressure: Float
     ) : GestureEvent
 
@@ -43,7 +43,7 @@ sealed interface GestureEvent {
      * @property pos 해제 위치 (화면 px)
      */
     data class PointerUp(
-        val pos: Point2D
+        val pos: PointPx
     ) : GestureEvent
 
     /**
@@ -56,9 +56,9 @@ sealed interface GestureEvent {
      * @property panChange 프레임 간 무게중심 이동량 (화면 px)
      */
     data class MultiFingerMove(
-        val centroid: Point2D,
+        val centroid: PointPx,
         val zoomChange: Float,
-        val panChange: Point2D
+        val panChange: PointPx
     ) : GestureEvent
 
     /**
@@ -69,7 +69,7 @@ sealed interface GestureEvent {
      */
     data class Timeout(
         val kind: TimeoutKind,
-        val pos: Point2D
+        val pos: PointPx
     ) : GestureEvent
 
     /** 시스템 취소(입력 무효화). */

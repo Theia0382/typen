@@ -33,7 +33,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -110,7 +110,7 @@ class ResolveHitTest : BaseTest() {
         scale: Float = 1f
     ): HitTarget = resolveHit(
         document = documentFlow.value,
-        downPosition = Point2D(100f, 100f),
+        downPosition = PointPx(100f, 100f),
         elementControllers = controllers,
         inputCoordinateResolver = resolver,
         transformStateProvider = { TransformState.IDENTITY.copy(scale = scale) },

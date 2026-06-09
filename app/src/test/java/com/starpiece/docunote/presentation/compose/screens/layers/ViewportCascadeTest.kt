@@ -4,7 +4,7 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.gesture.GestureAction
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -42,9 +42,9 @@ class ViewportCascadeTest {
         panX: Float = 0f,
         panY: Float = 0f
     ): GestureAction.ViewportTransform = GestureAction.ViewportTransform(
-        centroid = Point2D(centroidX, centroidY),
+        centroid = PointPx(centroidX, centroidY),
         factor = factor,
-        panDelta = Point2D(panX, panY)
+        panDelta = PointPx(panX, panY)
     )
 
     @Test

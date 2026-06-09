@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Test
@@ -26,7 +26,7 @@ import org.junit.Test
 class ElementTouchOnlyRegressionTest {
 
     private val engine = DefaultGestureEngine()
-    private val downPos = Point2D(40f, 50f)
+    private val downPos = PointPx(40f, 50f)
 
     private fun elementHit(): HitTarget.Element = HitTarget.Element(
         elementId = ElementId("el-1"),
@@ -93,7 +93,7 @@ class ElementTouchOnlyRegressionTest {
         assertThat(t.newState).isEqualTo(GestureState.SingleTouch(downPos, PointerKind.Touch, 7L))
 
         // 이어지는 slop 초과 move 에서 element grab 이 비로소 발동(Touch 한정).
-        val far = Point2D(downPos.x + 100f, downPos.y + 100f)
+        val far = PointPx(downPos.x + 100f, downPos.y + 100f)
         val t2 = engine.process(
             t.newState,
             GestureEvent.PointerMove(far, 0.5f),

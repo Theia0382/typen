@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
 import com.starpiece.docunote.domain.common.input.PointerKind
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.gesture.GrabBase
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 

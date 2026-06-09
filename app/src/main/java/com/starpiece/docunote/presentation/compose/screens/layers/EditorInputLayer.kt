@@ -42,7 +42,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.gesture.DefaultGestureEngine
 import com.starpiece.docunote.presentation.gesture.GestureAction
@@ -506,7 +506,7 @@ private class ElementManipulationSession {
  */
 internal fun resolveHit(
     document: Document,
-    downPosition: Point2D,
+    downPosition: PointPx,
     elementControllers: ElementControllerSet?,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
@@ -1997,7 +1997,7 @@ internal fun executeElementContextMenu(
  */
 private fun executeElementDrag(
     document: Document,
-    pos: Point2D,
+    pos: PointPx,
     session: ElementManipulationSession,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,

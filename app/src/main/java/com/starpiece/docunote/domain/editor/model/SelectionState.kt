@@ -1,7 +1,7 @@
 package com.starpiece.docunote.domain.editor.model
 
-import com.starpiece.docunote.domain.layout.model.Point2D
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
  * 텍스트 Selection 상태를 나타내는 Sealed Class (재설계 v2.0 - SSoT)
@@ -72,7 +72,7 @@ sealed class SelectionState {
     data class Range(
         val start: Int,
         val end: Int,
-        val bounds: Rectangle2D
+        val bounds: RectPx
     ) : SelectionState() {
         init {
             require(start >= 0) { "Range start must be >= 0, got $start" }
@@ -91,8 +91,8 @@ sealed class SelectionState {
          * @param menuHeight Context Menu의 높이
          * @return Context Menu 좌상단 좌표 (Platform-agnostic Point2D)
          */
-        fun calculateMenuPosition(menuHeight: Float): Point2D {
-            return Point2D(
+        fun calculateMenuPosition(menuHeight: Float): PointPx {
+            return PointPx(
                 x = bounds.centerX,            // Selection 가로 중앙
                 y = bounds.top - menuHeight    // Selection 위쪽
             )
@@ -129,7 +129,7 @@ sealed class SelectionState {
         val startOffset: Int,
         val endParagraphId: String,
         val endOffset: Int,
-        val boundsPerParagraph: Map<String, Rectangle2D>
+        val boundsPerParagraph: Map<String, RectPx>
     ) : SelectionState() {
         init {
             require(startParagraphId.isNotBlank()) { "startParagraphId must not be blank" }
@@ -145,9 +145,9 @@ sealed class SelectionState {
          * 모든 선택된 Paragraph의 bounds를 포함하는 최소 경계 사각형을 계산합니다.
          * Selection Highlight의 전체 영역을 나타냅니다.
          */
-        val totalBounds: Rectangle2D
+        val totalBounds: RectPx
             get() {
-                if (boundsPerParagraph.isEmpty()) return Rectangle2D.EMPTY
+                if (boundsPerParagraph.isEmpty()) return RectPx.EMPTY
                 var left = Float.MAX_VALUE
                 var top = Float.MAX_VALUE
                 var right = Float.MIN_VALUE
@@ -158,7 +158,7 @@ sealed class SelectionState {
                     right = maxOf(right, rect.right)
                     bottom = maxOf(bottom, rect.bottom)
                 }
-                return Rectangle2D(left, top, right, bottom)
+                return RectPx(left, top, right, bottom)
             }
 
         /**
@@ -167,7 +167,7 @@ sealed class SelectionState {
          * @param paragraphId 대상 Paragraph ID
          * @return 해당 Paragraph의 bounds, 없으면 null
          */
-        fun getBoundsForParagraph(paragraphId: String): Rectangle2D? {
+        fun getBoundsForParagraph(paragraphId: String): RectPx? {
             return boundsPerParagraph[paragraphId]
         }
 
@@ -188,9 +188,9 @@ sealed class SelectionState {
          * @param menuHeight Context Menu의 높이
          * @return Context Menu 좌상단 좌표 (Platform-agnostic Point2D)
          */
-        fun calculateMenuPosition(menuHeight: Float): Point2D {
+        fun calculateMenuPosition(menuHeight: Float): PointPx {
             val bounds = totalBounds
-            return Point2D(
+            return PointPx(
                 x = bounds.centerX,            // 전체 선택 영역 가로 중앙
                 y = bounds.top - menuHeight    // 전체 선택 영역 위쪽
             )

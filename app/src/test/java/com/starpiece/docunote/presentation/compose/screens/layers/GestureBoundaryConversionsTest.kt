@@ -6,7 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.gesture.GrabBase
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
@@ -28,12 +28,12 @@ class GestureBoundaryConversionsTest : BaseTest() {
     fun `toPoint2D preserves coordinates`() {
         val result = Offset(12.5f, -7.25f).toPointPx()
 
-        assertThat(result).isEqualTo(Point2D(12.5f, -7.25f))
+        assertThat(result).isEqualTo(PointPx(12.5f, -7.25f))
     }
 
     @Test
     fun `toPoint2D maps zero offset to origin`() {
-        assertThat(Offset.Zero.toPointPx()).isEqualTo(Point2D.ORIGIN)
+        assertThat(Offset.Zero.toPointPx()).isEqualTo(PointPx.ORIGIN)
     }
 
     // ── PointerType → PointerKind ───────────────────────────────────────────

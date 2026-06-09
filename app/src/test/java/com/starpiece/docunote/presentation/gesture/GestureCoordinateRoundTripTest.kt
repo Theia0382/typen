@@ -1,7 +1,7 @@
 package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -72,17 +72,17 @@ class GestureCoordinateRoundTripTest {
     fun `Point2D to PointEMU to Point2D round-trip recovers components`() {
         val dpi = CoordinateSystem.DEFAULT_DPI
         val screenPoints = listOf(
-            Point2D(0f, 0f),
-            Point2D(100f, 200f),
-            Point2D(355.5f, 642.25f),
-            Point2D(1920f, 1080f)
+            PointPx(0f, 0f),
+            PointPx(100f, 200f),
+            PointPx(355.5f, 642.25f),
+            PointPx(1920f, 1080f)
         )
         for (p in screenPoints) {
             val emuPoint = PointEMU(
                 CoordinateSystem.pixelToEMU(p.x, dpi),
                 CoordinateSystem.pixelToEMU(p.y, dpi)
             )
-            val recovered = Point2D(
+            val recovered = PointPx(
                 CoordinateSystem.emuToPixel(emuPoint.x, dpi),
                 CoordinateSystem.emuToPixel(emuPoint.y, dpi)
             )

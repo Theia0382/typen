@@ -1,6 +1,6 @@
 package com.starpiece.docunote.presentation.gesture
 
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 
 /**
  * 엔진이 산출하는 제스처 의도 — "무엇을 하라" 만 담고 입력 소스(터치 / 펜 / 마우스)는 모른다.
@@ -21,9 +21,9 @@ sealed interface GestureAction {
      * @property panDelta 프레임 간 이동량 (화면 px)
      */
     data class ViewportTransform(
-        val centroid: Point2D,
+        val centroid: PointPx,
         val factor: Float,
-        val panDelta: Point2D
+        val panDelta: PointPx
     ) : GestureAction
 
     // ── Text ──────────────────────────────────────────────────────────────────
@@ -32,14 +32,14 @@ sealed interface GestureAction {
      *
      * @property pos tap 위치 (화면 px)
      */
-    data class TextTap(val pos: Point2D) : GestureAction
+    data class TextTap(val pos: PointPx) : GestureAction
 
     /**
      * 텍스트 영역 long-press 신호(동작은 별도 Story).
      *
      * @property pos long-press 위치 (화면 px)
      */
-    data class TextLongPress(val pos: Point2D) : GestureAction
+    data class TextLongPress(val pos: PointPx) : GestureAction
 
     // ── Stroke (단일 신호 — PEN / ERASER 분기는 어댑터 penConfig) ────────────────
     /**
@@ -48,7 +48,7 @@ sealed interface GestureAction {
      * @property pos 시작 위치 (화면 px)
      * @property pressure 필압 (0.0 ~ 1.0)
      */
-    data class StrokeStart(val pos: Point2D, val pressure: Float) : GestureAction
+    data class StrokeStart(val pos: PointPx, val pressure: Float) : GestureAction
 
     /**
      * 스트로크 이동.
@@ -56,7 +56,7 @@ sealed interface GestureAction {
      * @property pos 현재 위치 (화면 px)
      * @property pressure 필압 (0.0 ~ 1.0)
      */
-    data class StrokeMove(val pos: Point2D, val pressure: Float) : GestureAction
+    data class StrokeMove(val pos: PointPx, val pressure: Float) : GestureAction
 
     /** 스트로크 정상 종료. */
     data object StrokeEnd : GestureAction
@@ -70,14 +70,14 @@ sealed interface GestureAction {
      *
      * @property pos 시작 위치 (화면 px)
      */
-    data class ShapeDrawStart(val pos: Point2D) : GestureAction
+    data class ShapeDrawStart(val pos: PointPx) : GestureAction
 
     /**
      * 도형 그리기 이동.
      *
      * @property pos 현재 위치 (화면 px)
      */
-    data class ShapeDrawMove(val pos: Point2D) : GestureAction
+    data class ShapeDrawMove(val pos: PointPx) : GestureAction
 
     /** 도형 그리기 정상 종료(commit). */
     data object ShapeDrawEnd : GestureAction
@@ -102,7 +102,7 @@ sealed interface GestureAction {
      *
      * @property pos 현재 위치 (화면 px)
      */
-    data class ElementDragTo(val pos: Point2D) : GestureAction
+    data class ElementDragTo(val pos: PointPx) : GestureAction
 
     /** element 조작 정상 종료(finishTransform). */
     data object ElementRelease : GestureAction

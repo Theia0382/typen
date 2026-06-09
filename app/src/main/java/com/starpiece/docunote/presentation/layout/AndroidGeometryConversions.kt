@@ -3,8 +3,8 @@ package com.starpiece.docunote.presentation.layout
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
-import com.starpiece.docunote.domain.layout.model.Point2D
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
  * Android Geometry ↔ Domain Geometry 변환 Extension Function

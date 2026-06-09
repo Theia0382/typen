@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
  * Viewport State Snapshot (Immutable)
@@ -39,7 +39,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * @see com.starpiece.docunote.domain.layout.PositionCalculator
  */
 data class ViewportState(
-    val viewport: Rectangle2D,
+    val viewport: RectPx,
     val dpi: Float,
     val scale: Float = TransformState.DEFAULT_SCALE,
     val offsetX: Float = 0f,
@@ -130,7 +130,7 @@ data class ViewportState(
          * @see com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_INCH
          */
         fun dummy(dpi: Float = DpiConstants.DEFAULT_DENSITY_DPI): ViewportState = ViewportState(
-            viewport = Rectangle2D(
+            viewport = RectPx(
                 left = 0f,
                 top = 0f,
                 right = DUMMY_VIEWPORT_WIDTH_EMU,
