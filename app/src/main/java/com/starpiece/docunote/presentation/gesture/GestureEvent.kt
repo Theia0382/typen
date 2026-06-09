@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.layout.model.PointPx
  * 통합 제스처 엔진의 입력 이벤트.
  *
  * 어댑터(`EditorInputLayer`)가 Compose 포인터 입력을 도메인 어휘로 변환해 생성한다.
- * 좌표는 모두 화면 픽셀([Point2D]) — 엔진은 EMU 좌표를 다루지 않는다.
+ * 좌표는 모두 화면 픽셀([PointPx]) — 엔진은 EMU 좌표를 다루지 않는다.
  */
 sealed interface GestureEvent {
 

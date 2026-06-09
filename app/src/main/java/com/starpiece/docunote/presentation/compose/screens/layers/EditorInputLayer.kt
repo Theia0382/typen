@@ -638,7 +638,7 @@ private fun resolveSelfBody(
  * 단일 입력 펌프 — `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] →
  * [executeActions] → 상태 갱신. [GestureState.Idle] 도달 시 종료.
  *
- * 좌표 변환(Compose `Offset` → [Point2D])과 손가락 개수 분기(`pressedCount`)는 어댑터 디테일이며,
+ * 좌표 변환(Compose `Offset` → [PointPx])과 손가락 개수 분기(`pressedCount`)는 어댑터 디테일이며,
  * 엔진은 viewport 의도만 알고 몇 손가락에서 왔는지 모른다(C2 OCP 경계). 2-finger 프레임은
  * [calculateZoom] / [calculatePan] / [calculateCentroid] 로 배율·이동·중심을 산출해
  * [GestureEvent.MultiFingerMove] 로 주입한다 — 엔진의 [GestureState.ZoomPan] 전이가 합성

@@ -10,14 +10,14 @@ import com.starpiece.docunote.presentation.rendering.PageLocalHit
 /**
  * 어댑터(`EditorInputLayer`)와 순수 제스처 엔진(`presentation/gesture/`) 사이의 경계 변환 helper.
  *
- * 엔진은 도메인 어휘(`Point2D` / `PointerKind` / `GrabBase`)만 받으므로, Compose 입력 타입
+ * 엔진은 도메인 어휘(`PointPx` / `PointerKind` / `GrabBase`)만 받으므로, Compose 입력 타입
  * (`Offset` / `PointerType`)과 presentation `PageLocalHit` 을 도메인 어휘로 변환하는 책임은
  * 어댑터(이 파일)에 둔다. 엔진 코어는 이 helper 를 호출하지 않는다 — 따라서 androidx 를 import 하는
  * 이 파일은 엔진 패키지(`presentation/gesture/`, androidx import 0)와 분리되어 어댑터-인접 위치에 둔다.
  */
 
 /**
- * Compose [Offset](화면 px) → 도메인 [Point2D](화면 px). 좌표값을 그대로 보존한다.
+ * Compose [Offset](화면 px) → 도메인 [PointPx](화면 px). 좌표값을 그대로 보존한다.
  */
 fun Offset.toPointPx(): PointPx = PointPx(x, y)
 

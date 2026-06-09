@@ -7,10 +7,10 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * 텍스트 Selection 상태를 나타내는 Sealed Class (재설계 v2.0 - SSoT)
  *
  * Clean Architecture:
- * - Domain Layer 도메인 모델 — Platform-agnostic (Rectangle2D / Point2D 사용)
+ * - Domain Layer 도메인 모델 — Platform-agnostic (RectPx / PointPx 사용)
  * - 이전 위치 (`presentation/compose/selection/SelectionState.kt`) 에서 Domain 으로 이관
- * - bounds 타입: `android.graphics.RectF` → `Rectangle2D`
- * - 좌표 타입: `android.graphics.PointF` → `Point2D`
+ * - bounds 타입: `android.graphics.RectF` → `RectPx`
+ * - 좌표 타입: `android.graphics.PointF` → `PointPx`
  * - Compose / Canvas API 변환은 Presentation Layer 의 [com.starpiece.docunote.presentation.layout.toAndroidRectF]
  *   / [com.starpiece.docunote.presentation.layout.toAndroidPointF] 사용
  *
@@ -89,7 +89,7 @@ sealed class SelectionState {
          * Context Menu를 표시할 위치 계산
          *
          * @param menuHeight Context Menu의 높이
-         * @return Context Menu 좌상단 좌표 (Platform-agnostic Point2D)
+         * @return Context Menu 좌상단 좌표 (Platform-agnostic PointPx)
          */
         fun calculateMenuPosition(menuHeight: Float): PointPx {
             return PointPx(
@@ -186,7 +186,7 @@ sealed class SelectionState {
          * 전체 선택 영역의 중앙 상단을 기준으로 계산합니다.
          *
          * @param menuHeight Context Menu의 높이
-         * @return Context Menu 좌상단 좌표 (Platform-agnostic Point2D)
+         * @return Context Menu 좌상단 좌표 (Platform-agnostic PointPx)
          */
         fun calculateMenuPosition(menuHeight: Float): PointPx {
             val bounds = totalBounds

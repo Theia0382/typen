@@ -11,9 +11,9 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * - scale, offsetX, offsetY for zoom/pan
  *
  * Clean Architecture Principles:
- * - Uses Rectangle2D instead of android.graphics.Rect
+ * - Uses RectPx instead of android.graphics.Rect
  * - Domain Layer is platform-independent
- * - Rectangle2D is immutable (no defensive copying needed)
+ * - RectPx is immutable (no defensive copying needed)
  *
  * Coordinate Spaces:
  * ```

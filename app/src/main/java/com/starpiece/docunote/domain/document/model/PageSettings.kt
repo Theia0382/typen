@@ -145,7 +145,7 @@ data class PageSize(
  *
  * **4면 필드 순서 SSoT**: `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
  * (`Rect` / `RectF`) 와 본 모듈의 [com.starpiece.docunote.domain.layout.model.RectEMU] /
- * [com.starpiece.docunote.domain.layout.model.Rectangle2D] 의 필드 순서와 일관됩니다.
+ * [com.starpiece.docunote.domain.layout.model.RectPx] 의 필드 순서와 일관됩니다.
  * 모든 호출 site 는 named argument 사용을 강제합니다.
  *
  * @property left 좌측 여백 (EMU, >= 0)

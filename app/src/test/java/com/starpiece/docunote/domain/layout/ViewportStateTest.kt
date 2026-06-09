@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 class ViewportStateTest : BaseTest() {
 
     /**
-     * Rectangle2D 값 비교 헬퍼
+     * RectPx 값 비교 헬퍼
      */
     private fun assertRectEquals(expected: RectPx, actual: RectPx) {
         assertEquals(expected.left, actual.left, 0.001f)
@@ -131,9 +131,9 @@ class ViewportStateTest : BaseTest() {
         // This test verifies current behavior (shared reference)
         val state = ViewportState(viewport, dpi)
 
-        // When - Rectangle2D는 불변이므로 이 테스트는 의미 없음
-        // 대신 새로운 Rectangle2D 객체를 생성하여 ViewportState의 불변성 테스트
-        // viewport.set(0, 0, 2560, 1440) // Rectangle2D has no set() method
+        // When - RectPx는 불변이므로 이 테스트는 의미 없음
+        // 대신 새로운 RectPx 객체를 생성하여 ViewportState의 불변성 테스트
+        // viewport.set(0, 0, 2560, 1440) // RectPx has no set() method
 
         // Then - 내부 Rect도 영향받음 (same instance)
         assertRectEquals(viewport, state.viewport)

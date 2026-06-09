@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 /**
  * 엔진이 산출하는 제스처 의도 — "무엇을 하라" 만 담고 입력 소스(터치 / 펜 / 마우스)는 모른다.
  *
- * 어댑터가 각 액션을 application / domain 계층 명령으로 라우팅한다. 좌표는 모두 화면 px([Point2D]) —
+ * 어댑터가 각 액션을 application / domain 계층 명령으로 라우팅한다. 좌표는 모두 화면 px([PointPx]) —
  * EMU 변환은 어댑터의 실행 시점 책임이다.
  */
 sealed interface GestureAction {

@@ -5,7 +5,7 @@ import com.starpiece.docunote.BaseTest
 import org.junit.Test
 
 /**
- * Point2D 단위 테스트.
+ * PointPx 단위 테스트.
  *
  * 테스트 범위:
  * - minus 연산자 (점 − 점 증분 벡터) — 통합 제스처 엔진의 pan 프레임 증분 산출 기반

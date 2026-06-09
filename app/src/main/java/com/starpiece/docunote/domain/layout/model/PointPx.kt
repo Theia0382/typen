@@ -15,13 +15,13 @@ package com.starpiece.docunote.domain.layout.model
  * - PositionCalculator 반환 타입
  *
  * 변환 (Presentation Layer 책임):
- * - `Point2D.toAndroidPointF()` (extension): `presentation/layout/AndroidGeometryConversions.kt`
- * - `PointF.toPoint2D()` (extension): 동일 파일
+ * - `PointPx.toAndroidPointF()` (extension): `presentation/layout/AndroidGeometryConversions.kt`
+ * - `PointF.toPointPx()` (extension): 동일 파일
  *
  * 사용 예:
  * ```kotlin
  * // Domain Layer (변환 없음)
- * val position: Point2D = positionCalculator.getParagraphScreenPosition(bounds, viewport)
+ * val position: PointPx = positionCalculator.getParagraphScreenPosition(bounds, viewport)
  *
  * // Presentation Layer (extension import 후 변환)
  * import com.starpiece.docunote.presentation.layout.toAndroidPointF
@@ -40,11 +40,7 @@ data class PointPx(
          * 원점 (0, 0)
          */
         val ORIGIN = PointPx(0f, 0f)
-
-        // from(android.graphics.PointF) — Presentation extension 으로 이관 완료
     }
-
-    // toAndroidPointF() — Presentation extension 으로 이관 완료
 
     /**
      * 두 점 사이의 거리 계산
@@ -73,7 +69,7 @@ data class PointPx(
      * 두 점의 차분 (점 − 점) — 증분 벡터.
      *
      * 프레임 간 pan 증분(`current - previous`) 등 점-점 차이를 표현하는 결과도
-     * 동일한 `Point2D` 픽셀 타입으로 담는다. `offset(dx, dy)` 가 점+스칼라(이동)인 것과 대비된다.
+     * 동일한 `PointPx` 픽셀 타입으로 담는다. `offset(dx, dy)` 가 점+스칼라(이동)인 것과 대비된다.
      *
      * @param other 빼는 점
      * @return 증분 벡터 (this − other)

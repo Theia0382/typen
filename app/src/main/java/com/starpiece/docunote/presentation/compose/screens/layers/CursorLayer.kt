@@ -41,7 +41,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *    unzoomed content space).
  *
  *    좌표 변환은 [PositionCalculator.documentToScreenRect] 에 위임한다 (SSoT 단일화). caret 의
- *    left/top/bottom 변환은 `documentToScreenRect(caretRect)` 단일 호출로 산출한다 ([Rectangle2D]
+ *    left/top/bottom 변환은 `documentToScreenRect(caretRect)` 단일 호출로 산출한다 ([RectPx]
  *    left/top/bottom 접근). 내부적으로 `PositionCalculatorImpl.documentToScreenRect` 가
  *    `documentToScreenPixel` × 2 호출로 `CoordinateSystem.emuToPixel` SSoT 를 통과한다.
  *
@@ -135,7 +135,7 @@ fun CursorLayer(
     //   (pageTopContentPx) 를 누적하여 content space pixel 좌표 산출.
     //
     //     positionCalculator.documentToScreenRect(caretRect) 단일 호출로 caret 의 left/top/bottom
-    //     변환을 산출 (Rectangle2D left/top/bottom 접근). SSoT 단일화 + DIP 강화. 내부적으로
+    //     변환을 산출 (RectPx left/top/bottom 접근). SSoT 단일화 + DIP 강화. 내부적으로
     //     PositionCalculatorImpl.documentToScreenRect 가 documentToScreenPixel × 2 호출로
     //     CoordinateSystem.emuToPixel SSoT 를 통과한다.
     //

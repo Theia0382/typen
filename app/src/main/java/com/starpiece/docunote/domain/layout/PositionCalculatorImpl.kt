@@ -50,7 +50,7 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * [com.starpiece.docunote.domain.document.model.PageId] /
  * [com.starpiece.docunote.domain.document.model.ParagraphId] /
  * [com.starpiece.docunote.domain.document.model.RunId]) + Layout 영역 entity ([RectEMU] / [PointEMU] /
- * [Rectangle2D] / [Point2D]) + [LayoutEngine] / [ITextMeasurement] / [Logger]
+ * [RectPx] / [PointPx]) + [LayoutEngine] / [ITextMeasurement] / [Logger]
  * 만 의존합니다.
  *
  * @property document 대상 [Document] (immutable copy-on-write)
@@ -58,7 +58,7 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
  * @property layoutEngine [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
- *                        실패 ([HitTestResult.OutOfBounds] / [Rectangle2D.EMPTY]) 반환.
+ *                        실패 ([HitTestResult.OutOfBounds] / [RectPx.EMPTY]) 반환.
  *
  * @see PositionCalculator
  * @see LayoutEngine
