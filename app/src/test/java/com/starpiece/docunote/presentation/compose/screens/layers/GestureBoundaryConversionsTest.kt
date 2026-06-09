@@ -6,7 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.gesture.GrabBase
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
@@ -16,24 +16,24 @@ import org.junit.Test
  * 어댑터 경계 변환 helper 단위 테스트.
  *
  * 테스트 범위:
- * - `Offset → Point2D` 좌표 보존
+ * - `Offset → PointPx` 좌표 보존
  * - `PointerType → PointerKind` 5-arm 1:1 매핑
  * - `PageLocalHit → GrabBase` 동등 분해
  */
 class GestureBoundaryConversionsTest : BaseTest() {
 
-    // ── Offset → Point2D ────────────────────────────────────────────────────
+    // ── Offset → PointPx ────────────────────────────────────────────────────
 
     @Test
-    fun `toPoint2D preserves coordinates`() {
-        val result = Offset(12.5f, -7.25f).toPoint2D()
+    fun `toPointPx preserves coordinates`() {
+        val result = Offset(12.5f, -7.25f).toPointPx()
 
-        assertThat(result).isEqualTo(Point2D(12.5f, -7.25f))
+        assertThat(result).isEqualTo(PointPx(12.5f, -7.25f))
     }
 
     @Test
-    fun `toPoint2D maps zero offset to origin`() {
-        assertThat(Offset.Zero.toPoint2D()).isEqualTo(Point2D.ORIGIN)
+    fun `toPointPx maps zero offset to origin`() {
+        assertThat(Offset.Zero.toPointPx()).isEqualTo(PointPx.ORIGIN)
     }
 
     // ── PointerType → PointerKind ───────────────────────────────────────────

@@ -193,7 +193,7 @@ internal object CoordinateValidator {
      *
      * **사용 예**:
      * ```kotlin
-     * fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D {
+     * fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx {
      *     CoordinateValidator.requireValidEMU(emuX, "emuX")
      *     CoordinateValidator.requireValidEMU(emuY, "emuY")
      *     // 이제 emuX, emuY는 0 이상임이 보장됨

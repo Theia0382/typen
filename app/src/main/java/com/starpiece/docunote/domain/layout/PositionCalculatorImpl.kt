@@ -4,9 +4,9 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
  * [PositionCalculator] 의 구현.
@@ -50,7 +50,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * [com.starpiece.docunote.domain.document.model.PageId] /
  * [com.starpiece.docunote.domain.document.model.ParagraphId] /
  * [com.starpiece.docunote.domain.document.model.RunId]) + Layout 영역 entity ([RectEMU] / [PointEMU] /
- * [Rectangle2D] / [Point2D]) + [LayoutEngine] / [ITextMeasurement] / [Logger]
+ * [RectPx] / [PointPx]) + [LayoutEngine] / [ITextMeasurement] / [Logger]
  * 만 의존합니다.
  *
  * @property document 대상 [Document] (immutable copy-on-write)
@@ -58,7 +58,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
  * @property layoutEngine [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
- *                        실패 ([HitTestResult.OutOfBounds] / [Rectangle2D.EMPTY]) 반환.
+ *                        실패 ([HitTestResult.OutOfBounds] / [RectPx.EMPTY]) 반환.
  *
  * @see PositionCalculator
  * @see LayoutEngine
@@ -96,7 +96,7 @@ class PositionCalculatorImpl(
     }
 
     @Throws(IllegalArgumentException::class)
-    override fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D {
+    override fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx {
         // EMU 인자는 Long 시그니처로 직접 검증한다.
         CoordinateValidator.requireValidEMU(emuX, "emuX")
         CoordinateValidator.requireValidEMU(emuY, "emuY")
@@ -104,25 +104,25 @@ class PositionCalculatorImpl(
         val dpi = getDPI()
         val pixelX = CoordinateSystem.emuToPixel(emuX, dpi)
         val pixelY = CoordinateSystem.emuToPixel(emuY, dpi)
-        return Point2D(pixelX, pixelY)
+        return PointPx(pixelX, pixelY)
     }
 
     override fun getParagraphScreenPosition(
         paragraphBounds: RectEMU,
         viewportState: ViewportState
-    ): Point2D {
+    ): PointPx {
         // RectEMU 의 좌상단 (top-left) → screen pixel 변환. viewportState.dpi 정합.
         //    — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
         val topLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
-        return Point2D(topLeft.x, topLeft.y)
+        return PointPx(topLeft.x, topLeft.y)
     }
 
-    override fun documentToScreenRect(rect: RectEMU): Rectangle2D {
+    override fun documentToScreenRect(rect: RectEMU): RectPx {
         // 4-corner pixel 변환 (Context Menu / Selection rect 산출 등에 사용).
         //    — RectEMU 영역 Long ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
         val topLeft = documentToScreenPixel(rect.left, rect.top)
         val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
-        return Rectangle2D(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
+        return RectPx(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
     }
 
     // ========================================================================

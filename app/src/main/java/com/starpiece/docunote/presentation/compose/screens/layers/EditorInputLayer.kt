@@ -42,7 +42,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.gesture.DefaultGestureEngine
 import com.starpiece.docunote.presentation.gesture.GestureAction
@@ -278,7 +278,7 @@ fun EditorInputLayer(
                     // ZoomPan 펌프로 직행한다 — viewport 변형이 본 단일 레이어로 합류한다.
                     if (currentEvent.changes.count { it.pressed } >= 2) {
                         pumpLoop(
-                            initial = GestureState.ZoomPan(firstDown.position.toPoint2D()),
+                            initial = GestureState.ZoomPan(firstDown.position.toPointPx()),
                             engine = engine,
                             ctx = GestureContext(
                                 inputMode = inputMode,
@@ -306,7 +306,7 @@ fun EditorInputLayer(
                     }
 
                     // ── (3) down 시점 1회 baking — GestureContext 구성 (select 부작용 0) ──────
-                    val downPos = firstDown.position.toPoint2D()
+                    val downPos = firstDown.position.toPointPx()
                     val hitTarget = resolveHit(
                         document = document,
                         downPosition = downPos,
@@ -506,7 +506,7 @@ private class ElementManipulationSession {
  */
 internal fun resolveHit(
     document: Document,
-    downPosition: Point2D,
+    downPosition: PointPx,
     elementControllers: ElementControllerSet?,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
@@ -638,7 +638,7 @@ private fun resolveSelfBody(
  * 단일 입력 펌프 — `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] →
  * [executeActions] → 상태 갱신. [GestureState.Idle] 도달 시 종료.
  *
- * 좌표 변환(Compose `Offset` → [Point2D])과 손가락 개수 분기(`pressedCount`)는 어댑터 디테일이며,
+ * 좌표 변환(Compose `Offset` → [PointPx])과 손가락 개수 분기(`pressedCount`)는 어댑터 디테일이며,
  * 엔진은 viewport 의도만 알고 몇 손가락에서 왔는지 모른다(C2 OCP 경계). 2-finger 프레임은
  * [calculateZoom] / [calculatePan] / [calculateCentroid] 로 배율·이동·중심을 산출해
  * [GestureEvent.MultiFingerMove] 로 주입한다 — 엔진의 [GestureState.ZoomPan] 전이가 합성
@@ -690,13 +690,13 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
         val pressedCount = event.changes.count { it.pressed }
 
         val gestureEvent: GestureEvent = when {
-            pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPoint2D())
+            pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
             pressedCount >= 2 -> GestureEvent.MultiFingerMove(
-                centroid = event.calculateCentroid(useCurrent = true).toPoint2D(),
+                centroid = event.calculateCentroid(useCurrent = true).toPointPx(),
                 zoomChange = event.calculateZoom(),
-                panChange = event.calculatePan().toPoint2D()
+                panChange = event.calculatePan().toPointPx()
             )
-            else -> GestureEvent.PointerMove(change.position.toPoint2D(), change.pressure)
+            else -> GestureEvent.PointerMove(change.position.toPointPx(), change.pressure)
         }
 
         val transition = engine.process(state, gestureEvent, ctx)
@@ -1997,7 +1997,7 @@ internal fun executeElementContextMenu(
  */
 private fun executeElementDrag(
     document: Document,
-    pos: Point2D,
+    pos: PointPx,
     session: ElementManipulationSession,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,

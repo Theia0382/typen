@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Test
@@ -26,9 +26,9 @@ class GestureEngineTest : BaseTest() {
 
     // ── 고정 fixture ─────────────────────────────────────────────────────────────
 
-    private val p0 = Point2D(0f, 0f)
-    private val p10 = Point2D(10f, 10f)
-    private val pFar = Point2D(100f, 100f)
+    private val p0 = PointPx(0f, 0f)
+    private val p10 = PointPx(10f, 10f)
+    private val pFar = PointPx(100f, 100f)
     private val slop = 8f
 
     private fun elementHit(
@@ -57,19 +57,19 @@ class GestureEngineTest : BaseTest() {
     )
 
     private fun down(
-        pos: Point2D = p0,
+        pos: PointPx = p0,
         kind: PointerKind = PointerKind.Touch,
         id: Long = 1L,
         pressure: Float = 0.5f
     ) = GestureEvent.PointerDown(pos, kind, id, pressure)
 
-    private fun move(pos: Point2D, pressure: Float = 0.5f) = GestureEvent.PointerMove(pos, pressure)
-    private fun up(pos: Point2D = p0) = GestureEvent.PointerUp(pos)
-    private fun timeout(pos: Point2D = p0) = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, pos)
+    private fun move(pos: PointPx, pressure: Float = 0.5f) = GestureEvent.PointerMove(pos, pressure)
+    private fun up(pos: PointPx = p0) = GestureEvent.PointerUp(pos)
+    private fun timeout(pos: PointPx = p0) = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, pos)
     private fun multi(
-        centroid: Point2D = p10,
+        centroid: PointPx = p10,
         zoom: Float = 1.2f,
-        pan: Point2D = Point2D(2f, 0f)
+        pan: PointPx = PointPx(2f, 0f)
     ) = GestureEvent.MultiFingerMove(centroid, zoom, pan)
 
     // 진행 상태 fixture
@@ -219,7 +219,7 @@ class GestureEngineTest : BaseTest() {
 
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
         assertThat(t.actions).containsExactly(
-            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = Point2D(2f, 0f))
+            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         )
     }
 
@@ -288,7 +288,7 @@ class GestureEngineTest : BaseTest() {
     @Test
     fun `SingleTouch + PointerMove within slop stays (no-op)`() {
         // p0 기준 (4,4) → 거리 ≈ 5.66 < slop 8
-        val within = Point2D(4f, 4f)
+        val within = PointPx(4f, 4f)
         val t = engine.process(singleTouch, move(within), ctx(hitTarget = elementHit()))
 
         assertThat(t.newState).isEqualTo(singleTouch)
@@ -354,7 +354,7 @@ class GestureEngineTest : BaseTest() {
 
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
         assertThat(t.actions).containsExactly(
-            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = Point2D(2f, 0f))
+            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         )
     }
 
@@ -407,7 +407,7 @@ class GestureEngineTest : BaseTest() {
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
         // Panning conflict = empty → viewport 만
         assertThat(t.actions).containsExactly(
-            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = Point2D(2f, 0f))
+            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         )
     }
 
@@ -452,11 +452,11 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `ZoomPan + MultiFingerMove continues zoom (G16)`() {
-        val t = engine.process(zoomPan, multi(centroid = pFar, zoom = 0.9f, pan = Point2D(1f, 1f)), ctx())
+        val t = engine.process(zoomPan, multi(centroid = pFar, zoom = 0.9f, pan = PointPx(1f, 1f)), ctx())
 
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan(pFar))
         assertThat(t.actions).containsExactly(
-            GestureAction.ViewportTransform(pFar, factor = 0.9f, panDelta = Point2D(1f, 1f))
+            GestureAction.ViewportTransform(pFar, factor = 0.9f, panDelta = PointPx(1f, 1f))
         )
     }
 
@@ -508,7 +508,7 @@ class GestureEngineTest : BaseTest() {
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
         assertThat(t.actions).containsExactly(
             GestureAction.StrokeCancel,
-            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = Point2D(2f, 0f))
+            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         ).inOrder()
     }
 
@@ -560,7 +560,7 @@ class GestureEngineTest : BaseTest() {
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
         assertThat(t.actions).containsExactly(
             GestureAction.ShapeDrawCancel,
-            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = Point2D(2f, 0f))
+            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         ).inOrder()
         // commit 과 구별
         assertThat(t.actions).doesNotContain(GestureAction.ShapeDrawEnd)
@@ -616,7 +616,7 @@ class GestureEngineTest : BaseTest() {
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
         assertThat(t.actions).containsExactly(
             GestureAction.ElementCancel,
-            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = Point2D(2f, 0f))
+            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         ).inOrder()
         // release 와 구별
         assertThat(t.actions).doesNotContain(GestureAction.ElementRelease)
@@ -704,12 +704,12 @@ class GestureEngineTest : BaseTest() {
     fun `two-finger move carries zoom factor and pan from event (G16)`() {
         val t = engine.process(
             zoomPan,
-            multi(centroid = Point2D(50f, 60f), zoom = 1.5f, pan = Point2D(3f, -4f)),
+            multi(centroid = PointPx(50f, 60f), zoom = 1.5f, pan = PointPx(3f, -4f)),
             ctx()
         )
         val vt = t.actions.single() as GestureAction.ViewportTransform
-        assertThat(vt.centroid).isEqualTo(Point2D(50f, 60f))
+        assertThat(vt.centroid).isEqualTo(PointPx(50f, 60f))
         assertThat(vt.factor).isEqualTo(1.5f)
-        assertThat(vt.panDelta).isEqualTo(Point2D(3f, -4f))
+        assertThat(vt.panDelta).isEqualTo(PointPx(3f, -4f))
     }
 }

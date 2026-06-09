@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
  * # 4면 필드 순서 SSoT
  *
  * 4면 필드 순서는 `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
- * (`Rect` / `RectF`) 와 본 모듈의 [RectEMU] / [Rectangle2D] / [com.starpiece.docunote
+ * (`Rect` / `RectF`) 와 본 모듈의 [RectEMU] / [RectPx] / [com.starpiece.docunote
  * .domain.document.model.PageMargins] 의 필드 순서와 일관됩니다.
  * 모든 호출 site 는 named argument 사용을 강제합니다.
  *

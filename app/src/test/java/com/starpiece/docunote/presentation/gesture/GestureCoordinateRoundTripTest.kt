@@ -1,7 +1,7 @@
 package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -11,7 +11,7 @@ import org.junit.Test
  *
  * # 배경
  *
- * 통합 제스처 엔진은 화면 px([Point2D])와 문서 EMU([PointEMU]) 두 좌표 공간을 가른다. element
+ * 통합 제스처 엔진은 화면 px([PointPx])와 문서 EMU([PointEMU]) 두 좌표 공간을 가른다. element
  * grab base 는 down 시점에 화면 px → page-local EMU 로 1회 baking 된다. 렌더 forward 와 입력
  * inverse(`screenToContent`)는 viewport 중앙 screen pivot(`screen = (c − offset)·scale +
  * P·(1 − scale)`)을 공유하지만, 본 테스트가 고정하는 **순수 px ↔ EMU 변환 자체**
@@ -26,7 +26,7 @@ import org.junit.Test
  *
  * - **px → EMU → px 가역성**: [CoordinateSystem.pixelToEMU] 후 [CoordinateSystem.emuToPixel]
  *   가 원본 px 를 sub-pixel 오차 내로 복원 (Long 절삭 오차 < 1px).
- * - **2D 점(Point2D ↔ PointEMU) 성분별 가역성**: grab base baking 이 사용하는 x/y 성분 변환이
+ * - **2D 점(PointPx ↔ PointEMU) 성분별 가역성**: grab base baking 이 사용하는 x/y 성분 변환이
  *   각각 가역.
  * - **DPI 버킷 전수**: 앱이 다루는 DPI(160/240/320/480/640) 전체에서 가역.
  * - **원점(0,0) 불변**: pivot=(0,0) 기준선에서 원점은 정확히 원점으로 사상.
@@ -63,26 +63,26 @@ class GestureCoordinateRoundTripTest {
     }
 
     /**
-     * 2D 점(Point2D ↔ PointEMU) 성분별 가역 — grab base baking 좌표 공간 정합.
+     * 2D 점(PointPx ↔ PointEMU) 성분별 가역 — grab base baking 좌표 공간 정합.
      *
-     * 화면 px [Point2D] 의 x/y 를 각각 EMU 로 변환해 [PointEMU](grab base 표현)를 만들고, 다시
-     * px 로 복원한 [Point2D] 가 sub-pixel 오차 내로 원본과 일치.
+     * 화면 px [PointPx] 의 x/y 를 각각 EMU 로 변환해 [PointEMU](grab base 표현)를 만들고, 다시
+     * px 로 복원한 [PointPx] 가 sub-pixel 오차 내로 원본과 일치.
      */
     @Test
-    fun `Point2D to PointEMU to Point2D round-trip recovers components`() {
+    fun `PointPx to PointEMU to PointPx round-trip recovers components`() {
         val dpi = CoordinateSystem.DEFAULT_DPI
         val screenPoints = listOf(
-            Point2D(0f, 0f),
-            Point2D(100f, 200f),
-            Point2D(355.5f, 642.25f),
-            Point2D(1920f, 1080f)
+            PointPx(0f, 0f),
+            PointPx(100f, 200f),
+            PointPx(355.5f, 642.25f),
+            PointPx(1920f, 1080f)
         )
         for (p in screenPoints) {
             val emuPoint = PointEMU(
                 CoordinateSystem.pixelToEMU(p.x, dpi),
                 CoordinateSystem.pixelToEMU(p.y, dpi)
             )
-            val recovered = Point2D(
+            val recovered = PointPx(
                 CoordinateSystem.emuToPixel(emuPoint.x, dpi),
                 CoordinateSystem.emuToPixel(emuPoint.y, dpi)
             )

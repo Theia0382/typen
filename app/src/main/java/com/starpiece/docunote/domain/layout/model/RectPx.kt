@@ -14,14 +14,14 @@ package com.starpiece.docunote.domain.layout.model
  * - 선택 영역, Context Menu 위치 계산
  *
  * 변환 (Presentation Layer 책임):
- * - `Rectangle2D.toAndroidRectF()` (extension): `presentation/layout/AndroidGeometryConversions.kt`
- * - `RectF.toRectangle2D()` (extension): 동일 파일
- * - `Rect.toRectangle2D()` (extension): 동일 파일
+ * - `RectPx.toAndroidRectF()` (extension): `presentation/layout/AndroidGeometryConversions.kt`
+ * - `RectF.toRectPx()` (extension): 동일 파일
+ * - `Rect.toRectPx()` (extension): 동일 파일
  *
  * 사용 예:
  * ```kotlin
  * // Domain Layer (변환 없음)
- * val screenRect: Rectangle2D = positionCalculator.documentToScreenRect(emuRect)
+ * val screenRect: RectPx = positionCalculator.documentToScreenRect(emuRect)
  *
  * // Presentation Layer (extension import 후 변환)
  * import com.starpiece.docunote.presentation.layout.toAndroidRectF
@@ -33,7 +33,7 @@ package com.starpiece.docunote.domain.layout.model
  * @property right 오른쪽 X 좌표 (픽셀)
  * @property bottom 아래쪽 Y 좌표 (픽셀)
  */
-data class Rectangle2D(
+data class RectPx(
     val left: Float,
     val top: Float,
     val right: Float,
@@ -43,10 +43,7 @@ data class Rectangle2D(
         /**
          * 빈 사각형
          */
-        val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
-
-        // from(android.graphics.RectF) — Presentation extension 으로 이관 완료
-        // from(android.graphics.Rect) — Presentation extension 으로 이관 완료
+        val EMPTY = RectPx(0f, 0f, 0f, 0f)
     }
 
     /**
@@ -76,8 +73,8 @@ data class Rectangle2D(
     /**
      * 중심점
      */
-    val center: Point2D
-        get() = Point2D(centerX, centerY)
+    val center: PointPx
+        get() = PointPx(centerX, centerY)
 
     /**
      * 빈 사각형인지 확인
@@ -86,11 +83,9 @@ data class Rectangle2D(
      */
     fun isEmpty(): Boolean = width <= 0f || height <= 0f
 
-    // contains(Float,Float) / contains(Point2D) 폐기
+    // contains(Float,Float) / contains(PointPx) 폐기
     //   - 호출처 0 (dead method)
-    //   - Hit test SSoT 는 RectEMU.contains (EMU 도메인) — Rectangle2D 는 Pixel 표현 전용
-
-    // toAndroidRectF() — Presentation extension 으로 이관 완료
+    //   - Hit test SSoT 는 RectEMU.contains (EMU 도메인) — RectPx 는 Pixel 표현 전용
 
     /**
      * 사각형 이동
@@ -99,8 +94,8 @@ data class Rectangle2D(
      * @param dy Y 방향 이동량
      * @return 이동된 사각형
      */
-    fun offset(dx: Float, dy: Float): Rectangle2D {
-        return Rectangle2D(
+    fun offset(dx: Float, dy: Float): RectPx {
+        return RectPx(
             left + dx,
             top + dy,
             right + dx,
@@ -115,8 +110,8 @@ data class Rectangle2D(
      * @param dy 상하 확장량 (양수면 확장, 음수면 축소)
      * @return 확장/축소된 사각형
      */
-    fun inset(dx: Float, dy: Float): Rectangle2D {
-        return Rectangle2D(
+    fun inset(dx: Float, dy: Float): RectPx {
+        return RectPx(
             left + dx,
             top + dy,
             right - dx,

@@ -121,7 +121,7 @@ interface PositionCalculator {
      * ```
      */
     @Throws(IllegalArgumentException::class)
-    fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D
+    fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx
 
 
     /**
@@ -242,7 +242,7 @@ interface PositionCalculator {
     fun getParagraphScreenPosition(
         paragraphBounds: RectEMU,
         viewportState: ViewportState
-    ): Point2D
+    ): PointPx
 
     /**
      * 문서 좌표 사각형을 화면 좌표 사각형으로 변환
@@ -273,6 +273,6 @@ interface PositionCalculator {
      * ```
      */
     @Throws(IllegalArgumentException::class)
-    fun documentToScreenRect(rect: RectEMU): Rectangle2D
+    fun documentToScreenRect(rect: RectEMU): RectPx
 
 }

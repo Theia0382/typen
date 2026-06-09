@@ -1,14 +1,14 @@
 package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.common.input.PointerKind
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 
 /**
  * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 7개 arm.
  *
  * Idle / SingleTouch / Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating.
  *
- * 진행 좌표는 화면 px([Point2D]) 로 표현하고, element grab base 만 page-local EMU([GrabBase]) 로
+ * 진행 좌표는 화면 px([PointPx]) 로 표현하고, element grab base 만 page-local EMU([GrabBase]) 로
  * 표현한다 — 이 단위 비대칭은 의도적이다(진행 좌표는 zoom 무관 화면 물리 거리, base 는 문서 좌표계).
  */
 sealed interface GestureState {
@@ -26,7 +26,7 @@ sealed interface GestureState {
      * @property pointerId 포인터 식별자
      */
     data class SingleTouch(
-        val downPos: Point2D,
+        val downPos: PointPx,
         val pointerKind: PointerKind,
         val pointerId: Long
     ) : GestureState
@@ -37,7 +37,7 @@ sealed interface GestureState {
      * @property previousPos 직전 프레임 위치 (화면 px) — pan 증분 산출 기준
      */
     data class Panning(
-        val previousPos: Point2D
+        val previousPos: PointPx
     ) : GestureState
 
     /**
@@ -46,7 +46,7 @@ sealed interface GestureState {
      * @property previousCentroid 직전 프레임 무게중심 (화면 px)
      */
     data class ZoomPan(
-        val previousCentroid: Point2D
+        val previousCentroid: PointPx
     ) : GestureState
 
     /**
@@ -58,7 +58,7 @@ sealed interface GestureState {
      * @property pointerKind 포인터 종류
      */
     data class Handwriting(
-        val lastPos: Point2D,
+        val lastPos: PointPx,
         val pointerKind: PointerKind
     ) : GestureState
 
@@ -69,8 +69,8 @@ sealed interface GestureState {
      * @property lastPos 직전 위치 (화면 px)
      */
     data class ShapeDrawing(
-        val startPos: Point2D,
-        val lastPos: Point2D
+        val startPos: PointPx,
+        val lastPos: PointPx
     ) : GestureState
 
     /**
@@ -83,6 +83,6 @@ sealed interface GestureState {
      */
     data class ElementManipulating(
         val hit: HitTarget.Element,
-        val currentPos: Point2D
+        val currentPos: PointPx
     ) : GestureState
 }

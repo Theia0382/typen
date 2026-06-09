@@ -6,7 +6,7 @@ import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.domain.layout.model.RectPx
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -48,7 +48,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         val headerHeight = 96
         val scrollY = 0
         val viewportState = ViewportState(
-            viewport = Rectangle2D(0f, scrollY.toFloat(), 2560f, (1600 + scrollY).toFloat()),
+            viewport = RectPx(0f, scrollY.toFloat(), 2560f, (1600 + scrollY).toFloat()),
             dpi = dpi
         )
 
@@ -67,7 +67,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         // Given: Viewport 상태 (헤더 0px, 스크롤 100px)
         val scrollY = 100
         val viewportState = ViewportState(
-            viewport = Rectangle2D(0f, scrollY.toFloat(), 2560f, (1600 + scrollY).toFloat()),
+            viewport = RectPx(0f, scrollY.toFloat(), 2560f, (1600 + scrollY).toFloat()),
             dpi = dpi
         )
 
@@ -100,7 +100,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         )
 
         val viewportState = ViewportState(
-            viewport = Rectangle2D(0f, 0f, 1920f, 1200f),
+            viewport = RectPx(0f, 0f, 1920f, 1200f),
             dpi = dpi  // 320f
         )
 
@@ -132,7 +132,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         )
 
         val viewportState = ViewportState(
-            viewport = Rectangle2D(0f, 0f, 2560f, 1600f),
+            viewport = RectPx(0f, 0f, 2560f, 1600f),
             dpi = dpi
         )
 

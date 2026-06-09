@@ -59,7 +59,7 @@ data class RectEMU(
      *
      * **반열림 구간**: `left ≤ x < right && top ≤ y < bottom`
      *
-     * 인접 영역 hit test 중복 방지를 위한 반열림 구간 (`Rectangle2D.contains` /
+     * 인접 영역 hit test 중복 방지를 위한 반열림 구간 (`RectPx.contains` /
      * `android.graphics.RectF.contains` / `RectF.intersects` 등 Android Graphics 정합).
      *
      * @param x X 좌표 (EMU)

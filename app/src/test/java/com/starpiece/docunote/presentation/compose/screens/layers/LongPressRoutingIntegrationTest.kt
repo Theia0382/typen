@@ -33,7 +33,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -128,7 +128,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
     private fun resolve(controllers: ElementControllerSet?): HitTarget = resolveHit(
         document = documentFlow.value,
-        downPosition = Point2D(100f, 100f),
+        downPosition = PointPx(100f, 100f),
         elementControllers = controllers,
         inputCoordinateResolver = resolver,
         transformStateProvider = { TransformState.IDENTITY },
@@ -149,8 +149,8 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
     /** SingleTouch(대기) 상태에서 long-press Timeout 을 흘려 산출 액션 1개를 반환. */
     private fun longPressActions(hit: HitTarget): List<GestureAction> {
-        val singleTouch = GestureState.SingleTouch(Point2D(0f, 0f), PointerKind.Touch, 1L)
-        val timeout = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, Point2D(0f, 0f))
+        val singleTouch = GestureState.SingleTouch(PointPx(0f, 0f), PointerKind.Touch, 1L)
+        val timeout = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, PointPx(0f, 0f))
         return engine.process(singleTouch, timeout, ctx(hit)).actions
     }
 
@@ -178,7 +178,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
         val actions = longPressActions(hit)
         assertThat(actions).containsExactly(GestureAction.None)
-        assertThat(actions).doesNotContain(GestureAction.TextLongPress(Point2D(0f, 0f)))
+        assertThat(actions).doesNotContain(GestureAction.TextLongPress(PointPx(0f, 0f)))
     }
 
     @Test
@@ -194,7 +194,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         assertThat(hit).isEqualTo(HitTarget.Text)
 
         val actions = longPressActions(hit)
-        assertThat(actions).containsExactly(GestureAction.TextLongPress(Point2D(0f, 0f)))
+        assertThat(actions).containsExactly(GestureAction.TextLongPress(PointPx(0f, 0f)))
     }
 
     // =============================================================
@@ -238,7 +238,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
         val actions = longPressActions(hit)
         assertThat(actions).containsExactly(GestureAction.ElementContextMenu(hit))
-        assertThat(actions).doesNotContain(GestureAction.TextLongPress(Point2D(0f, 0f)))
+        assertThat(actions).doesNotContain(GestureAction.TextLongPress(PointPx(0f, 0f)))
     }
 
     // =============================================================
