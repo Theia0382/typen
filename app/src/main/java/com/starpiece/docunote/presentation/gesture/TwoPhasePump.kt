@@ -21,19 +21,6 @@ sealed interface PumpToken {
     data object Deadline : PumpToken
 }
 
-/**
- * 2-펌프 중 어느 단계인지를 의미화하는 2-arm — 어댑터 `stopWhenLeavingSingleTouch` 불리언의 도메인 어휘.
- *
- * 어댑터 `pumpLoop` 의 두 호출 컨텍스트와 1:1 대응한다.
- */
-enum class PumpPhase {
-    /** 첫 펌프 — deadline 으로 감싸지며 SingleTouch 이탈 즉시 반환(`stopWhenLeavingSingleTouch=true` 대응). */
-    FirstDeadlineBounded,
-
-    /** 둘째 펌프 — deadline 밖, Idle 도달로만 종료(`stopWhenLeavingSingleTouch=false` 대응). */
-    SecondUnbounded
-}
-
 /** [simulateTwoPhasePump] 의 종결 결과 — 최종 상태 + 산출 액션 순서(검증용 trace). */
 data class TwoPhasePumpResult(
     val finalState: GestureState,
@@ -55,8 +42,8 @@ data class TwoPhasePumpResult(
  * @param awaitGestureEvent 다음 토큰의 [GestureEvent] 를 await — `null` 이면 wall-clock deadline
  *   경과(어댑터 `withTimeoutOrNull` null 분기)로 해석해 [PumpToken.Deadline] 으로 처리한다.
  * @param applyActions 산출 액션을 즉시 적용하는 효과 콜백(어댑터 `executeActions(consume)` 잔류).
- * @param exitPredicate 종료판정 주입. 종료조건 SSoT(`shouldExitPump`) 는 별도 종료술어 파일에서
- *   확립되며, 본 PoC 골격은 동일 술어를 인라인 기본값으로 둔다 — 프로덕션은 기본값만 사용(동작 무변경).
+ * @param exitPredicate 종료판정 주입. 기본값은 종료조건 SSoT [shouldExitPump] — 프로덕션은 기본값만
+ *   사용(동작 무변경). AC1 결함 RED 는 test source 에서 결함 술어를 주입해 모델링한다.
  * @return 종결 상태 + 액션 trace.
  */
 suspend fun simulateTwoPhasePump(
@@ -65,10 +52,7 @@ suspend fun simulateTwoPhasePump(
     initial: GestureState,
     awaitGestureEvent: suspend () -> GestureEvent?,
     applyActions: (List<GestureAction>, GestureState) -> Unit,
-    exitPredicate: (GestureState, PumpPhase) -> Boolean = { state, phase ->
-        state is GestureState.Idle ||
-            (phase == PumpPhase.FirstDeadlineBounded && state !is GestureState.SingleTouch)
-    }
+    exitPredicate: (GestureState, PumpPhase) -> Boolean = ::shouldExitPump
 ): TwoPhasePumpResult {
     var phase = PumpPhase.FirstDeadlineBounded
     var state: GestureState = initial
