@@ -20,6 +20,9 @@ enum class PumpPhase {
  *
  * 순수 함수 — [GestureState] 어휘만 사용하며 androidx 의존이 없다.
  *
+ * 본 술어는 `pumpLoop` body 종료조건의 SSoT 다. 어댑터 step6 둘째-펌프 진입 가드(`state !is Idle`)는
+ * 본 술어의 부정형을 재사용한 어댑터 잔류 분기일 뿐 별도 결정 지점이 아니다(발산 0, SSoT 표면 밖).
+ *
  * @param state 펌프 루프가 도달한 현재 상태.
  * @param phase 현재 펌프 단계.
  * @return 루프가 반환(종료)해야 하면 `true`.

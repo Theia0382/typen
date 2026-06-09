@@ -13,10 +13,10 @@ sealed interface PumpToken {
     data class Event(val event: GestureEvent) : PumpToken
 
     /**
-     * 어댑터 wall-clock deadline 경과 — 시뮬레이터가 `Timeout(LONG_PRESS, downPos)` 로 사상한다.
+     * 어댑터 wall-clock deadline 경과 — 시뮬레이터가 `Timeout(LONG_PRESS, pos = downPos)` 로 사상한다.
      *
      * 어댑터 `withTimeoutOrNull(longPressTimeoutMillis)` 의 null 분기에 대응하며,
-     * `downPos` 는 시뮬레이터가 first-pump 의 `SingleTouch.downPos` 에서 사상한다(호출자 누출 없음).
+     * first-pump 의 `SingleTouch.downPos` 를 `Timeout.pos` 로 사상한다(호출자 누출 없음).
      */
     data object Deadline : PumpToken
 }
@@ -28,7 +28,8 @@ data class TwoPhasePumpResult(
 )
 
 /**
- * 어댑터 step5/step6 제어흐름의 순수 SSoT — wall-clock 없이 토큰 시퀀스로 2-펌프 인계를 결정한다.
+ * 어댑터 종료조건([shouldExitPump])의 순수 SSoT 이자 AC1 입증용 2-펌프 순수 모델 — wall-clock 없이
+ * 토큰 시퀀스로 2-펌프 인계를 결정한다.
  *
  * 부작용(`awaitPointerEvent` / `executeActions(consume)`)은 본 함수에 포함하지 않는다 — 토큰 공급과
  * 효과 적용은 콜백으로 주입받고, 함수 자신은 `engine.process` + state 전이 + 종료판정 +
@@ -37,9 +38,12 @@ data class TwoPhasePumpResult(
  * 람다 *내부* 에 잔류한다).
  *
  * 본 함수는 AC1(long-press deadline 결함/Fix 구별)의 순수 SSoT 로, 토큰 시퀀스를 받아 2-펌프 인계를
- * 부작용 없이 시뮬레이트한다. 어댑터(`EditorInputLayer`)는 Compose `AwaitPointerEventScope` 의
- * `@RestrictsSuspension` 제약으로 androidx-free 콜백을 통해 본 함수를 래핑할 수 없어(suspend 경계 미달),
- * 종료조건 [shouldExitPump] 만 공유하고 step5/step6 제어흐름은 어댑터에 잔류한다.
+ * 부작용 없이 시뮬레이트한다. 어댑터(`EditorInputLayer`)의 step5/step6 제어흐름은 어댑터에 잔류한다 —
+ * Compose `AwaitPointerEventScope.awaitPointerEvent` 호출이 `@RestrictsSuspension` 수신자에 묶여
+ * androidx-free suspend 콜백 경계로 분리할 수 없기 때문이다(suspend 경계 미달). 따라서 어댑터-시뮬레이터
+ * 공유 표면은 종료조건 [shouldExitPump] 단일이며, AC1 두 핸드오프 분기(PointerMove-drag / MultiFingerMove)는
+ * 토큰 시퀀스 차이로만 구별된다 — 시뮬레이터는 `engine.process` 일반 dispatch 로 분기-무관 처리하고
+ * 분기 전수는 `TwoPhasePumpTest` 책임이다.
  *
  * @param engine 순수 엔진(SAM).
  * @param ctx down 시점 baking 컨텍스트.

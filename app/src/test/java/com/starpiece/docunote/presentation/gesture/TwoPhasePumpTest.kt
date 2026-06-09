@@ -33,6 +33,11 @@ import org.junit.Test
  * phase-의존 지점 = 종료판정). 결함은 절대 [PumpPhase.SecondUnbounded] 로 질의되지 않고(=RED),
  * Fix 는 SingleTouch 이탈 직후 [PumpPhase.SecondUnbounded] 로 인계된다(=GREEN). 핸드오프 2분기
  * (PointerMove-drag / MultiFingerMove) 모두 동일 대조로 커버한다.
+ *
+ * RED 판별은 핸드오프 궤적(SecondUnbounded 미인계 = deadline armed 잔류)이다. stale long-press 의
+ * 실제 발화는 시뮬레이터 Deadline guard(`current is SingleTouch`)로 인해 양 술어 모두에서 미발화이므로
+ * 직접 단언 대상이 아니다 — 단, Deadline 토큰을 SingleTouch-이탈 상태에서 실제 주입하는 분기 2 의
+ * GREEN suppression 단언만이 'stale long-press 미발화'를 능동 관측한다.
  */
 class TwoPhasePumpTest : BaseTest() {
 
@@ -195,5 +200,14 @@ class TwoPhasePumpTest : BaseTest() {
         // 결함: ZoomPan 이탈 후에도 첫 펌프 deadline 잔류(둘째 펌프 미인계).
         assertThat(phases).doesNotContain(PumpPhase.SecondUnbounded)
         assertThat(phases.all { it == PumpPhase.FirstDeadlineBounded }).isTrue()
+    }
+
+    @Test
+    fun `multi-finger handoff - defective predicate still terminates at Idle (RED symmetry)`() {
+        val (result, _) = runWithPredicate(multiFingerHandoffTokens, ::shouldExitPumpDefective)
+
+        // 분기 1 RED 와 대칭 — 종결 상태 자체는 Idle 로 동일하고, 차이는 오직 deadline 생명주기(phase 궤적).
+        // 결함 술어 하에서도 후속 Deadline 은 ZoomPan(비-SingleTouch) guard 로 long-press 미발화.
+        assertThat(result.finalState).isEqualTo(GestureState.Idle)
     }
 }

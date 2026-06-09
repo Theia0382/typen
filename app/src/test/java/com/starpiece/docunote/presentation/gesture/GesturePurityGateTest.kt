@@ -29,7 +29,9 @@ class GesturePurityGateTest {
     @Test
     fun `gesture source directory exists and contains kotlin files`() {
         assertThat(gestureSourceDir.isDirectory).isTrue()
-        val ktFiles = gestureSourceDir.walkTopDown().filter { it.extension == "kt" }.toList()
+        val ktFiles = gestureSourceDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .toList()
         assertThat(ktFiles).isNotEmpty()
     }
 
