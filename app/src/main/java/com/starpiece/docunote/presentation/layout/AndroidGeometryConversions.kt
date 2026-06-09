@@ -38,16 +38,16 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  *
  * @return Rectangle2D (left/top/right/bottom Float 동등)
  */
-fun RectF.toRectangle2D(): Rectangle2D =
-    Rectangle2D(left, top, right, bottom)
+fun RectF.toRectPx(): RectPx =
+    RectPx(left, top, right, bottom)
 
 /**
  * android.graphics.Rect → Domain Rectangle2D 변환 (Int → Float)
  *
  * @return Rectangle2D (Int 좌표를 Float 으로 승격)
  */
-fun Rect.toRectangle2D(): Rectangle2D =
-    Rectangle2D(
+fun Rect.toRectPx(): RectPx =
+    RectPx(
         left = left.toFloat(),
         top = top.toFloat(),
         right = right.toFloat(),
@@ -61,7 +61,7 @@ fun Rect.toRectangle2D(): Rectangle2D =
  *
  * @return android.graphics.RectF (left/top/right/bottom Float 동등)
  */
-fun Rectangle2D.toAndroidRectF(): RectF =
+fun RectPx.toAndroidRectF(): RectF =
     RectF(left, top, right, bottom)
 
 // ============================================================================
@@ -73,13 +73,13 @@ fun Rectangle2D.toAndroidRectF(): RectF =
  *
  * @return Point2D (x/y Float 동등)
  */
-fun PointF.toPoint2D(): Point2D =
-    Point2D(x, y)
+fun PointF.toPointPx(): PointPx =
+    PointPx(x, y)
 
 /**
  * Domain Point2D → android.graphics.PointF 변환
  *
  * @return android.graphics.PointF (x/y Float 동등)
  */
-fun Point2D.toAndroidPointF(): PointF =
+fun PointPx.toAndroidPointF(): PointF =
     PointF(x, y)

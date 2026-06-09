@@ -278,7 +278,7 @@ fun EditorInputLayer(
                     // ZoomPan 펌프로 직행한다 — viewport 변형이 본 단일 레이어로 합류한다.
                     if (currentEvent.changes.count { it.pressed } >= 2) {
                         pumpLoop(
-                            initial = GestureState.ZoomPan(firstDown.position.toPoint2D()),
+                            initial = GestureState.ZoomPan(firstDown.position.toPointPx()),
                             engine = engine,
                             ctx = GestureContext(
                                 inputMode = inputMode,
@@ -306,7 +306,7 @@ fun EditorInputLayer(
                     }
 
                     // ── (3) down 시점 1회 baking — GestureContext 구성 (select 부작용 0) ──────
-                    val downPos = firstDown.position.toPoint2D()
+                    val downPos = firstDown.position.toPointPx()
                     val hitTarget = resolveHit(
                         document = document,
                         downPosition = downPos,
@@ -690,13 +690,13 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
         val pressedCount = event.changes.count { it.pressed }
 
         val gestureEvent: GestureEvent = when {
-            pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPoint2D())
+            pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
             pressedCount >= 2 -> GestureEvent.MultiFingerMove(
-                centroid = event.calculateCentroid(useCurrent = true).toPoint2D(),
+                centroid = event.calculateCentroid(useCurrent = true).toPointPx(),
                 zoomChange = event.calculateZoom(),
-                panChange = event.calculatePan().toPoint2D()
+                panChange = event.calculatePan().toPointPx()
             )
-            else -> GestureEvent.PointerMove(change.position.toPoint2D(), change.pressure)
+            else -> GestureEvent.PointerMove(change.position.toPointPx(), change.pressure)
         }
 
         val transition = engine.process(state, gestureEvent, ctx)

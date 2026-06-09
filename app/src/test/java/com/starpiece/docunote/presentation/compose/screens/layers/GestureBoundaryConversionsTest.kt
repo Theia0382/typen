@@ -26,14 +26,14 @@ class GestureBoundaryConversionsTest : BaseTest() {
 
     @Test
     fun `toPoint2D preserves coordinates`() {
-        val result = Offset(12.5f, -7.25f).toPoint2D()
+        val result = Offset(12.5f, -7.25f).toPointPx()
 
         assertThat(result).isEqualTo(Point2D(12.5f, -7.25f))
     }
 
     @Test
     fun `toPoint2D maps zero offset to origin`() {
-        assertThat(Offset.Zero.toPoint2D()).isEqualTo(Point2D.ORIGIN)
+        assertThat(Offset.Zero.toPointPx()).isEqualTo(Point2D.ORIGIN)
     }
 
     // ── PointerType → PointerKind ───────────────────────────────────────────

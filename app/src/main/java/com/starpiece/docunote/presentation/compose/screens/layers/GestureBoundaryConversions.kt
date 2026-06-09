@@ -19,7 +19,7 @@ import com.starpiece.docunote.presentation.rendering.PageLocalHit
 /**
  * Compose [Offset](화면 px) → 도메인 [Point2D](화면 px). 좌표값을 그대로 보존한다.
  */
-fun Offset.toPoint2D(): Point2D = Point2D(x, y)
+fun Offset.toPointPx(): PointPx = PointPx(x, y)
 
 /**
  * Compose [PointerType] → 도메인 [PointerKind] 1:1 변환.
