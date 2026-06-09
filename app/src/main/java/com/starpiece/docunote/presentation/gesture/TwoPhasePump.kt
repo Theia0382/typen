@@ -36,6 +36,11 @@ data class TwoPhasePumpResult(
  * 어휘만 사용하므로 androidx 누수가 없다(어댑터의 `awaitPointerEvent` 호출은 [awaitGestureEvent]
  * 람다 *내부* 에 잔류한다).
  *
+ * 본 함수는 AC1(long-press deadline 결함/Fix 구별)의 순수 SSoT 로, 토큰 시퀀스를 받아 2-펌프 인계를
+ * 부작용 없이 시뮬레이트한다. 어댑터(`EditorInputLayer`)는 Compose `AwaitPointerEventScope` 의
+ * `@RestrictsSuspension` 제약으로 androidx-free 콜백을 통해 본 함수를 래핑할 수 없어(suspend 경계 미달),
+ * 종료조건 [shouldExitPump] 만 공유하고 step5/step6 제어흐름은 어댑터에 잔류한다.
+ *
  * @param engine 순수 엔진(SAM).
  * @param ctx down 시점 baking 컨텍스트.
  * @param initial 첫 펌프 진입 상태(SingleTouch).

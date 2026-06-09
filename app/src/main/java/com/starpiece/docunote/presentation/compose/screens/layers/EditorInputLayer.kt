@@ -370,6 +370,12 @@ fun EditorInputLayer(
                     // 조작 / pinch zoom 으로 SingleTouch 를 이탈하면 첫 펌프가 즉시 반환하고, 후속 drag
                     // 펌프(step 6)는 deadline 밖에서 진행한다. 이로써 deadline 을 넘기는 drag / pan / zoom
                     // 이 강제 취소 + stale long-press 발화로 이어지지 않는다.
+                    //
+                    // 제어흐름은 어댑터에 잔류한다 — Compose `AwaitPointerEventScope` 의
+                    // `@RestrictsSuspension` 가 androidx-free 콜백(`awaitPointerEvent` 호출)을 통한
+                    // simulateTwoPhasePump 래핑을 차단하므로(suspend 경계 미달), 어댑터-시뮬레이터는 종료조건
+                    // [shouldExitPump] 만 공유하고(발산 차단) simulateTwoPhasePump 는 AC1 입증용 순수 SSoT 로만
+                    // 기능한다.
                     val current = state
                     if (current is GestureState.SingleTouch) {
                         val resolvedState = withTimeoutOrNull(longPressTimeoutMillis) {
