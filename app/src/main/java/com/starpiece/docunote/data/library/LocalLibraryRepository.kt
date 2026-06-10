@@ -97,7 +97,7 @@ import java.util.UUID
  * |---------|--------|----------|
  * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
- * | Editor 흐름 (`AutoSaveEffect` 의 onSaved 콜백) | 자동/수동 저장 | 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
+ * | Editor 흐름 ([saveDocument], `AutoSaveEffect` 의 onSaved 콜백) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
  * Library 의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
@@ -344,14 +344,13 @@ class LocalLibraryRepository(
  }
 
  /**
- * Editor 흐름 (자동 / 수동 저장) 직후 호출되는 명시적 인덱스 갱신 진입점
+ * 본문 write 없이 메타 (썸네일 / 인덱스) 만 동기화하는 명시적 갱신 헬퍼
  *
  * # 명시 호출 패턴
  *
- * 본 메서드는 호출자 (예: `AutoSaveEffect` 의 `onSaved` 콜백) 가 명시적으로 호출하는
- * 패턴을 채택합니다 (자동 감지 패턴 미사용). DIP 보존 — `LocalDocumentRepository.saveDocument`
- * 는 `LibraryRepository` 의존을 가지지 않으며, Library 동기화 책임은 호출자
- * (Application Layer) 에 위치합니다.
+ * 본 메서드는 호출자가 명시적으로 호출하는 패턴을 채택합니다 (자동 감지 패턴 미사용).
+ * DIP 보존 — `LocalDocumentRepository.saveDocument` 는 `LibraryRepository` 의존을
+ * 가지지 않으며, Library 동기화 책임은 호출자에 위치합니다.
  *
  * # 동작
  *
@@ -360,12 +359,13 @@ class LocalLibraryRepository(
  * 3. [launchThumbnailGeneration] 으로 백그라운드 썸네일 재생성 + 인덱스 thumbnailUri /
  * fileSize / modifiedAt 갱신 (mutex 직렬화)
  *
- * # createDocument 와의 관계
+ * # saveDocument / createDocument 와의 관계
  *
- * [createDocument] 는 본 메서드의 핵심 책임 (썸네일 launch) 을 자체적으로 수행합니다 —
- * 빈 문서 첫 카드 인상 보장 + 외부 caller 가 createDocument 직후 별도로 본 메서드를
- * 호출할 필요가 없도록 함. 따라서 본 메서드는 Editor 흐름 (이미 존재하는 항목의 갱신)
- * 전용 진입점입니다.
+ * 본 메서드는 본문 write 를 수행하지 않는다 — 본문 write 까지 포함한 Editor 저장 단일
+ * 진입점은 [saveDocument] 이며, [saveDocument] 가 본문 write 후 동일한
+ * [launchThumbnailGeneration] 으로 메타를 갱신한다. [createDocument] 도 본 메서드의 핵심
+ * 책임 (썸네일 launch) 을 자체적으로 수행하므로, 본 메서드는 본문 변경 없이 메타만 재동기화
+ * 하면 되는 경로용 헬퍼다.
  *
  * # 동기화 보장
  *
@@ -385,13 +385,59 @@ class LocalLibraryRepository(
  launchThumbnailGeneration(itemId, document)
  }
 
+ /**
+ * Editor 흐름 (자동 / 수동 저장) 의 본문 영속화 진입점
+ *
+ * # 동작 (write -> 썸네일 -> 인덱스 순차 위임)
+ *
+ * 1. [ensureLoaded] 로 init 완료 보장 (mutex 외부 진입)
+ * 2. [_items] 에서 [itemId] 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 [delete] 된
+ *    항목은 no-op (race 방지).
+ * 3. `documentRepository.saveDocument(document, item.sourceUri)` 로 본문 .dnote write
+ *    (suspend, 동기 await). atomic write + SHA-256 + 검증은
+ *    `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로 재구현 없이 위임 (SSoT).
+ * 4. [launchThumbnailGeneration] 으로 썸네일 재생성 + 인덱스 (thumbnailUri / fileSize /
+ *    modifiedAt) 갱신.
+ *
+ * # body write 의 mutex 배치
+ *
+ * 본문 write 는 mutex 밖에서 수행한다. write 는 atomic (tmp->최종) 이고 `sourceUri` 등
+ * 인덱스 키를 변경하지 않으며, 단일 사용자 가정 (Library Module HLD §10.2) 하에 동일 항목
+ * 동시 저장이 발생하지 않으므로 인덱스 일관성을 깨지 않는다. 존재 확인 스냅샷 (2단계) 만
+ * mutex 로 보호하고, write 후 delete race 는 [launchThumbnailGeneration] 내부 mutex
+ * 재확인이 orphan 을 정리한다.
+ *
+ * # 본문 영속화 선행 불변식
+ *
+ * 본문 write (await) 가 [launchThumbnailGeneration] (fire-and-forget) 보다 선행 완료된다.
+ * 따라서 썸네일 생성 성공/실패와 무관하게 본문은 디스크에 영속화된다. `onDispose` flush
+ * (`runBlocking`) 는 본문 write 까지 동기 보장하며, 썸네일/인덱스 갱신은 dispose 후
+ * best-effort 이고 인덱스 stale 는 다음 [observeAll] emit / 재시작 자가 복구가 흡수한다.
+ *
+ * # [notifyDocumentSaved] 와의 관계
+ *
+ * [notifyDocumentSaved] 는 본문 write 없이 메타 (썸네일 / 인덱스) 동기화만 수행한다.
+ * 본 메서드는 본문 write 까지 포함한 Editor 저장 단일 진입점이다.
+ */
  override suspend fun saveDocument(itemId: String, document: Document) {
- throw NotImplementedError(
- "LocalLibraryRepository.saveDocument body persistence is not wired yet. " +
- "Editor save must persist the document body via documentRepository.saveDocument " +
- "first, then refresh thumbnail/index. This override is a fail-loud placeholder " +
- "until the delegation is implemented."
- )
+ // (1) init 완료 보장 (mutex 외부 진입 - ensureLoaded 패턴)
+ ensureLoaded()
+
+ // (2) 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 delete 된 항목은 no-op (race 방지).
+ val item = mutex.withLock { _items.value.firstOrNull { it.id == itemId } }
+ if (item == null) {
+ Log.d(TAG, "saveDocument: itemId=$itemId already removed, skip")
+ return
+ }
+
+ // (3) 본문 write - atomic / SHA-256 / 검증은 LocalDocumentRepository.saveDocument 내부에
+ // 봉인되어 있으므로 재구현하지 않고 위임. suspend (내부 withContext(Dispatchers.IO)) 로
+ // 동기 await 되어 본문 영속화가 (4) 보다 선행 완료됨을 보장.
+ documentRepository.saveDocument(document, item.sourceUri)
+
+ // (4) 썸네일 재생성 + 인덱스 (thumbnailUri / fileSize / modifiedAt) 갱신.
+ // 본문 write(await) 완료 후에만 호출 - 본문 영속화 선행 불변식.
+ launchThumbnailGeneration(itemId, document)
  }
 
  // ------------------------------------------------------------
