@@ -2,6 +2,9 @@ package com.starpiece.docunote.data.repository
 
 import androidx.test.core.app.ApplicationProvider
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.library.LocalLibraryRepository
+import com.starpiece.docunote.data.library.index.LibraryIndexStore
+import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -15,12 +18,23 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.stopKoin
+import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -28,15 +42,20 @@ import java.io.File
 /**
  * 자동 저장 본문 영속화 경로의 직렬화/flush 시간 측정 벤치.
  *
- * 1000 단락 합성 Document 의 [LocalDocumentRepository.saveDocument] (실 [DnoteDocumentSerializer]
- * + 실 [LocalFileManager] atomic write) 직렬화 시간과, `onDispose` flush 가 사용하는
- * `runBlocking(NonCancellable)` 호출 스레드 점유 시간을 측정한다.
+ * Step 4-1 은 1000 단락 합성 Document 의 본문 write 단독 비용을
+ * [LocalDocumentRepository.saveDocument] (실 [DnoteDocumentSerializer] + 실 [LocalFileManager]
+ * atomic write) 로 측정한다 — 직렬화 예산 <1.5초 충족 확인.
  *
- * - 직렬화 예산: <1.5초 (1000 단락 저장 시간 요구).
- * - flush 점유 예산: ANR 임계(메인 스레드 5초) 대비 여유.
+ * Step 4-2 는 `onDispose` flush 의 실제 경계인 [LocalLibraryRepository.saveDocument]
+ * (`ensureLoaded` + mutex 존재 확인 스냅샷 → `documentRepository.saveDocument` 본문 write →
+ * fire-and-forget 썸네일 launch) 를 `runBlocking(NonCancellable)` 로 호출하여, `performSave` 의
+ * 실제 flush 호출 패턴과 동일한 호출 스레드 점유 시간을 측정한다 — ANR 임계(메인 스레드 5초) 대비
+ * 여유 확인. 썸네일 생성은 [applicationScope] 의 fire-and-forget launch 이므로 즉시 반환되어
+ * 점유 시간에 포함되지 않는다.
  *
- * 측정 산출물은 stdout 으로 출력하며, 예산 위반 시 어서션으로 fail-loud 하여
- * 측정값이 의도 예산을 벗어났음을 즉시 드러낸다.
+ * 두 Step 모두 tail(max) 기준 어서션으로 회귀를 가드한다 — median 기준은 tail spike(예산 위반)를
+ * 통과시킬 수 있으므로 budget/ANR 가드는 max 기준이 타당하다. JUnit `assertTrue` 는 `-ea` 플래그와
+ * 무관하게 무조건 평가되므로, 예산 위반 시 fail-loud 가 실제로 동작한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -86,7 +105,7 @@ class SaveDocumentSerializationBenchmark {
         )
     }
 
-    private fun newRepository(): Pair<LocalDocumentRepository, File> {
+    private fun newDocumentRepository(): Pair<LocalDocumentRepository, File> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
         val repo = LocalDocumentRepository(fileManager, DnoteDocumentSerializer())
@@ -96,11 +115,78 @@ class SaveDocumentSerializationBenchmark {
     }
 
     /**
-     * Step 4-1 — 1000 단락 직렬화(+atomic write) 시간 측정.
+     * 실 flush 경계 [LocalLibraryRepository] 를 production 의존성으로 구성한다.
+     * documentRepository 는 실 [LocalDocumentRepository] (본문 write 실측), 썸네일 생성기는
+     * 즉시 false 반환 fake (fire-and-forget launch 의 즉시 반환 특성만 유지, 점유 시간 무관).
+     * 단일 [LibraryItem] 을 인덱스에 사전 등록하여 mutex 존재 확인 스냅샷이 통과하도록 한다.
+     */
+    private fun newLibraryRepository(): Triple<LocalLibraryRepository, String, CoroutineScope> {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val fileManager = LocalFileManager(context)
+        val documentRepository = LocalDocumentRepository(fileManager, DnoteDocumentSerializer())
+
+        val itemId = java.util.UUID.randomUUID().toString()
+        val fileName = fileManager.generateLibraryFileName(itemId)
+        val sourceUri = fileManager.getAbsolutePath(fileName)
+
+        // 본문 write 가 도달할 .dnote 를 사전 작성(빈 문서) + 인덱스 항목 사전 등록.
+        runBlocking { documentRepository.saveDocument(Document.createEmpty(), sourceUri) }
+
+        val baseDir = File(fileManager.getDefaultDirectory()).also { it.mkdirs() }
+        val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
+        val indexStore = LibraryIndexStore(
+            context = context,
+            fileManager = fileManager,
+            json = json,
+            manifestJson = Json { ignoreUnknownKeys = true; encodeDefaults = true },
+            baseDirProvider = { baseDir },
+        )
+        // 사전 등록 항목을 인덱스에 영속화하여 saveDocument 의 존재 확인 스냅샷이 통과하도록 한다.
+        runBlocking {
+            indexStore.save(
+                com.starpiece.docunote.data.library.index.LibraryIndexFile(
+                    schemaVersion = com.starpiece.docunote.data.library.index.LibraryIndexFile.CURRENT_SCHEMA_VERSION,
+                    items = listOf(
+                        LibraryItem(
+                            id = itemId,
+                            displayName = "bench",
+                            sourceUri = sourceUri,
+                            createdAt = 0L,
+                            modifiedAt = 0L,
+                            fileSize = null,
+                        )
+                    ),
+                    modifiedAt = "1970-01-01T00:00:00Z",
+                )
+            )
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val thumbnailGenerator = object : ThumbnailGenerator {
+            override suspend fun generate(document: Document, outputFile: File): Boolean = false
+        }
+        val repo = LocalLibraryRepository(
+            fileManager = fileManager,
+            documentRepository = documentRepository,
+            dnoteSerializer = DnoteDocumentSerializer(),
+            indexStore = indexStore,
+            applicationScope = scope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = ThumbnailCache(),
+            cacheDir = context.cacheDir,
+            defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
+            pdfExporter = mock<PdfExporter>(),
+        )
+        return Triple(repo, itemId, scope)
+    }
+
+    /**
+     * Step 4-1 — 1000 단락 본문 write 단독(직렬화 + atomic write) 시간 측정.
+     * tail(max) 기준 어서션으로 직렬화 예산(<1.5초)을 가드한다.
      */
     @Test
     fun `Step 4-1 - 1000 단락 saveDocument 직렬화 시간 측정`() {
-        val (repo, target) = newRepository()
+        val (repo, target) = newDocumentRepository()
         val document = build1000ParagraphDocument()
 
         // 워밍업 1회 (JIT / 클래스 로딩 / 폰트 초기화 제외)
@@ -117,38 +203,48 @@ class SaveDocumentSerializationBenchmark {
 
         println("[BENCH][Step4-1] saveDocument 1000 paragraphs: median=${"%.1f".format(median)}ms max=${"%.1f".format(max)}ms budget=${serializationBudgetMs}ms samples=$durationsMs")
 
-        assert(median < serializationBudgetMs) {
-            "직렬화 median ${median}ms 가 예산 ${serializationBudgetMs}ms 초과"
-        }
+        assertTrue(
+            "직렬화 max ${max}ms 가 예산 ${serializationBudgetMs}ms 초과",
+            max < serializationBudgetMs
+        )
     }
 
     /**
-     * Step 4-2 — onDispose flush 형태(`runBlocking(NonCancellable) { saveDocument }`)의
-     * 호출 스레드 점유 시간 측정. saveDocument 내부는 Dispatchers.IO 로 직렬화하나,
-     * runBlocking 은 호출 스레드를 블로킹하므로 그 점유 시간이 ANR 임계 대비 여유인지 확인한다.
+     * Step 4-2 — `onDispose` flush 의 실제 경계 [LocalLibraryRepository.saveDocument] 를
+     * `runBlocking(NonCancellable)` 로 호출하여 호출 스레드 점유 시간을 측정.
+     * `performSave` 의 실 flush 호출 패턴(ensureLoaded + mutex 존재 확인 + 본문 write +
+     * 썸네일 fire-and-forget launch)을 1:1 재현하며, saveDocument 내부는 Dispatchers.IO 로
+     * 직렬화하나 runBlocking 은 호출 스레드를 블로킹하므로 그 점유가 ANR 임계 대비 여유인지 확인한다.
+     * tail(max) 기준 어서션으로 ANR 임계(5초)를 가드한다.
      */
     @Test
     fun `Step 4-2 - onDispose runBlocking NonCancellable 점유 시간 측정`() {
-        val (repo, target) = newRepository()
+        val (repo, itemId, scope) = newLibraryRepository()
         val document = build1000ParagraphDocument()
 
-        // 워밍업
-        runBlocking(NonCancellable) { repo.saveDocument(document, target.absolutePath) }
+        try {
+            // 워밍업 (실 flush 경계 경유)
+            runBlocking(NonCancellable) { repo.saveDocument(itemId, document) }
 
-        val runs = 5
-        val occupancyMs = (0 until runs).map {
-            val start = System.nanoTime()
-            // AutoSaveEffect.onDispose 의 flush 형태와 동일한 호출 패턴
-            runBlocking(NonCancellable) { repo.saveDocument(document, target.absolutePath) }
-            (System.nanoTime() - start) / 1_000_000.0
-        }
-        val median = occupancyMs.sorted()[runs / 2]
-        val max = occupancyMs.max()
+            val runs = 5
+            val occupancyMs = (0 until runs).map {
+                val start = System.nanoTime()
+                // AutoSaveEffect.onDispose 의 flush 형태와 동일한 호출 패턴
+                // (performSave → libraryRepository.saveDocument(itemId, document)).
+                runBlocking(NonCancellable) { repo.saveDocument(itemId, document) }
+                (System.nanoTime() - start) / 1_000_000.0
+            }
+            val median = occupancyMs.sorted()[runs / 2]
+            val max = occupancyMs.max()
 
-        println("[BENCH][Step4-2] onDispose runBlocking(NonCancellable) main-thread occupancy: median=${"%.1f".format(median)}ms max=${"%.1f".format(max)}ms ANR-threshold=${flushBudgetMs}ms samples=$occupancyMs")
+            println("[BENCH][Step4-2] onDispose runBlocking(NonCancellable) main-thread occupancy: median=${"%.1f".format(median)}ms max=${"%.1f".format(max)}ms ANR-threshold=${flushBudgetMs}ms samples=$occupancyMs")
 
-        assert(max < flushBudgetMs) {
-            "flush 점유 max ${max}ms 가 ANR 임계 ${flushBudgetMs}ms 초과"
+            assertTrue(
+                "flush 점유 max ${max}ms 가 ANR 임계 ${flushBudgetMs}ms 초과",
+                max < flushBudgetMs
+            )
+        } finally {
+            scope.cancel()
         }
     }
 }
