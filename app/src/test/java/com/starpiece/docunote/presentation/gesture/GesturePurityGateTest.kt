@@ -45,4 +45,33 @@ class GesturePurityGateTest {
 
         assertThat(offenders).isEmpty()
     }
+
+    /**
+     * Positive control: `androidxImportRegex` 가 실제로 androidx import 를 매치하는 능력을
+     * 보유함을 회귀 가드한다. 정규식이 dialect/typo/리팩토링으로 무력화되면(어떤 androidx
+     * import 도 매치 못 하면) 위 순수성 테스트는 offenders 가 항상 비어 영구 GREEN 으로
+     * 조용히 죽는다(false-negative). 본 테스트는 그 무력화를 즉시 RED 로 드러낸다.
+     *
+     * 과매치도 함께 가드한다: 비-androidx import 문자열은 매치하지 않아야 한다.
+     * 프로덕션과 동일한 `androidxImportRegex` 인스턴스를 대상으로 검증해 SSoT 를 유지한다.
+     */
+    @Test
+    fun `androidx import regex matches androidx imports and not others`() {
+        val androidxImports = listOf(
+            "import androidx.compose.runtime.Composable",
+            "import androidx.compose.ui.input.pointer.PointerEvent",
+            "import androidx.lifecycle.ViewModel"
+        )
+        androidxImports.forEach { line ->
+            assertThat(androidxImportRegex.containsMatchIn(line)).isTrue()
+        }
+
+        val nonAndroidxImports = listOf(
+            "import kotlin.math.sqrt",
+            "import com.starpiece.docunote.domain.document.Document"
+        )
+        nonAndroidxImports.forEach { line ->
+            assertThat(androidxImportRegex.containsMatchIn(line)).isFalse()
+        }
+    }
 }
