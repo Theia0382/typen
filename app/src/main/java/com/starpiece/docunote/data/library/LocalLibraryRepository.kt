@@ -385,6 +385,15 @@ class LocalLibraryRepository(
  launchThumbnailGeneration(itemId, document)
  }
 
+ override suspend fun saveDocument(itemId: String, document: Document) {
+ throw NotImplementedError(
+ "LocalLibraryRepository.saveDocument body persistence is not wired yet. " +
+ "Editor save must persist the document body via documentRepository.saveDocument " +
+ "first, then refresh thumbnail/index. This override is a fail-loud placeholder " +
+ "until the delegation is implemented."
+ )
+ }
+
  // ------------------------------------------------------------
  // 내부 헬퍼
  // ------------------------------------------------------------

@@ -122,6 +122,30 @@ interface LibraryRepository {
     suspend fun notifyDocumentSaved(itemId: String, document: Document)
 
     /**
+     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고,
+     * 이어서 썸네일을 재생성하고 인덱스를 갱신한다.
+     *
+     * # 동작
+     *
+     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 no-op — race 방지)
+     * 2. 항목의 `sourceUri` 로
+     *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
+     *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
+     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` / `modifiedAt` 갱신
+     *
+     * # [notifyDocumentSaved] 와의 차이
+     *
+     * - [notifyDocumentSaved]: 썸네일/인덱스 메타만 갱신 (본문 write 없음)
+     * - 본 메서드: 본문 write (위 2단계) 를 선행한 뒤 동일 메타 갱신
+     *
+     * Editor save 경로의 단일 진입점이다.
+     *
+     * @param itemId 저장 대상 항목 ID (인덱스에 존재해야 함, 없으면 no-op)
+     * @param document 저장할 [Document] 인스턴스 (전체 본문)
+     */
+    suspend fun saveDocument(itemId: String, document: Document)
+
+    /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.
      *
      * 본 메서드는 [java.io.InputStream] 만 수신합니다. SAF Uri →
