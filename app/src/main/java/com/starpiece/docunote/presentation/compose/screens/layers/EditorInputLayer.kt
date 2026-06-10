@@ -52,7 +52,9 @@ import com.starpiece.docunote.presentation.gesture.GestureEvent
 import com.starpiece.docunote.presentation.gesture.GestureState
 import com.starpiece.docunote.presentation.gesture.GrabBase
 import com.starpiece.docunote.presentation.gesture.HitTarget
+import com.starpiece.docunote.presentation.gesture.PumpPhase
 import com.starpiece.docunote.presentation.gesture.TimeoutKind
+import com.starpiece.docunote.presentation.gesture.shouldExitPump
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
@@ -364,10 +366,16 @@ fun EditorInputLayer(
                     // ── (5) SingleTouch — long-press 절대 deadline 경합 (SingleTouch 잔류 구간 한정) ──
                     // gesture 시작 시 1회 건 절대 deadline — 정지 hold 중 sub-slop jitter 가 타이머를
                     // 재시작시키지 않도록 단일 withTimeoutOrNull 이 감싼다. 단, deadline 은 SingleTouch
-                    // *잔류* 구간에만 적용한다(stopWhenLeavingSingleTouch=true) — drag → pan / element
+                    // *잔류* 구간에만 적용한다(phase=FirstDeadlineBounded) — drag → pan / element
                     // 조작 / pinch zoom 으로 SingleTouch 를 이탈하면 첫 펌프가 즉시 반환하고, 후속 drag
                     // 펌프(step 6)는 deadline 밖에서 진행한다. 이로써 deadline 을 넘기는 drag / pan / zoom
                     // 이 강제 취소 + stale long-press 발화로 이어지지 않는다.
+                    //
+                    // 제어흐름은 어댑터에 잔류한다 — Compose `AwaitPointerEventScope.awaitPointerEvent`
+                    // 호출이 `@RestrictsSuspension` 수신자에 묶여 androidx-free suspend 콜백 경계로 분리할 수
+                    // 없으므로(suspend 경계 미달) simulateTwoPhasePump 래핑이 불가하다. 따라서 어댑터-시뮬레이터는
+                    // 종료조건 [shouldExitPump] 만 공유하고(발산 차단) simulateTwoPhasePump 는 AC1 입증용 순수
+                    // SSoT 로만 기능한다.
                     val current = state
                     if (current is GestureState.SingleTouch) {
                         val resolvedState = withTimeoutOrNull(longPressTimeoutMillis) {
@@ -388,7 +396,7 @@ fun EditorInputLayer(
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
                                 session = elementSession,
-                                stopWhenLeavingSingleTouch = true
+                                phase = PumpPhase.FirstDeadlineBounded
                             )
                         }
                         if (resolvedState == null) {
@@ -443,7 +451,8 @@ fun EditorInputLayer(
                             onViewportTransform = onViewportTransform,
                             viewportCalculator = viewportCalculator,
                             viewportSizeProvider = viewportSizeProvider,
-                            session = elementSession
+                            session = elementSession,
+                            phase = PumpPhase.SecondUnbounded
                         )
                     }
                 }
@@ -646,21 +655,22 @@ private fun resolveSelfBody(
  * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않고, 포인터 수가 2 미만으로 줄어
  * [GestureEvent.PointerUp] 이 들어오면 엔진이 [GestureState.Idle] 로 종료한다.
  *
- * # long-press deadline 생명주기 — [stopWhenLeavingSingleTouch]
+ * # long-press deadline 생명주기 — [phase]
  *
  * long-press 절대 deadline([withTimeoutOrNull])은 [GestureState.SingleTouch] *잔류* 구간에만 적용되어야
  * 한다. SingleTouch 를 떠난 뒤(drag → pan / element 조작 / pinch zoom)의 펌프는 deadline 밖에서
  * 진행해야 하며, 그렇지 않으면 deadline(Android 기본 ~400ms)을 넘기는 일상적 drag / pan / zoom 이
  * deadline 으로 강제 취소되고 stale long-press 가 발화한다.
  *
- * [stopWhenLeavingSingleTouch] 가 `true` 이면 펌프는 상태가 [GestureState.SingleTouch] 가 아니게 되는
- * 즉시(또는 [GestureState.Idle] 도달 시) 반환한다 — 이 펌프만 deadline 으로 감싸고, 반환된 비-Idle
- * 상태는 호출자가 deadline 밖 둘째 펌프(`false`)로 이어 종료([GestureState.Idle])시킨다. `false` 이면
- * [GestureState.Idle] 도달 시에만 반환한다(drag / pan / zoom 전담).
+ * [phase] 가 [PumpPhase.FirstDeadlineBounded] 이면 펌프는 상태가 [GestureState.SingleTouch] 가 아니게
+ * 되는 즉시(또는 [GestureState.Idle] 도달 시) 반환한다 — 이 펌프만 deadline 으로 감싸고, 반환된 비-Idle
+ * 상태는 호출자가 deadline 밖 둘째 펌프([PumpPhase.SecondUnbounded])로 이어 종료([GestureState.Idle])
+ * 시킨다. [PumpPhase.SecondUnbounded] 이면 [GestureState.Idle] 도달 시에만 반환한다(drag / pan / zoom
+ * 전담). 종료조건 자체는 [shouldExitPump] 가 SSoT 로 판정한다.
  *
- * @param stopWhenLeavingSingleTouch `true` 면 SingleTouch 이탈 즉시 반환(deadline 으로 감쌀 첫 펌프),
- *   `false` 면 [GestureState.Idle] 까지 진행(deadline 밖 둘째 펌프).
- * @return 종료 시점 상태. [stopWhenLeavingSingleTouch] 가 `true` 인 첫 펌프가 SingleTouch 에 머문 채
+ * @param phase [PumpPhase.FirstDeadlineBounded] 면 SingleTouch 이탈 즉시 반환(deadline 으로 감쌀 첫 펌프),
+ *   [PumpPhase.SecondUnbounded] 면 [GestureState.Idle] 까지 진행(deadline 밖 둘째 펌프).
+ * @return 종료 시점 상태. [phase] 가 [PumpPhase.FirstDeadlineBounded] 인 첫 펌프가 SingleTouch 에 머문 채
  *   타임아웃되면 호출자([withTimeoutOrNull])가 null 을 받고 long-press 를 발화한다. SingleTouch 이탈로
  *   반환되면 비-Idle 상태이며, 그 외 정상 종료는 [GestureState.Idle] 이다.
  */
@@ -681,7 +691,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
     session: ElementManipulationSession,
-    stopWhenLeavingSingleTouch: Boolean = false
+    phase: PumpPhase = PumpPhase.SecondUnbounded
 ): GestureState {
     var state = initial
     while (true) {
@@ -721,12 +731,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
         )
         state = transition.newState
 
-        if (state is GestureState.Idle) {
-            return state
-        }
-        // 첫 펌프(deadline 으로 감싸짐)는 SingleTouch 이탈 즉시 반환 — drag / pan / zoom 은
-        // deadline 밖 둘째 펌프가 이어 처리한다(long-press deadline 이 drag 를 time-box 하지 않도록).
-        if (stopWhenLeavingSingleTouch && state !is GestureState.SingleTouch) {
+        // 종료조건 SSoT — Idle 도달은 무조건 종료, 첫 펌프(FirstDeadlineBounded)는 SingleTouch
+        // 이탈 즉시 반환(drag / pan / zoom 은 deadline 밖 둘째 펌프가 이어 처리한다 — long-press
+        // deadline 이 drag 를 time-box 하지 않도록).
+        if (shouldExitPump(state, phase)) {
             return state
         }
     }
