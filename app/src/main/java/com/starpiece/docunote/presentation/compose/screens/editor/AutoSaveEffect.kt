@@ -29,13 +29,12 @@ private const val TAG = "AutoSaveEffect"
  *
  * # 책임
  *
- * Document mutation 발생 시 [DEBOUNCE_MS] 후 [LibraryRepository.notifyDocumentSaved] 호출 +
- * Document 영속화 위임. 종료 / onPause 시 즉시 flush.
+ * Document mutation 발생 시 [DEBOUNCE_MS] 후 [LibraryRepository.saveDocument] 를 호출해
+ * 문서 본문을 `.dnote` 에 영속화하고 썸네일 / 인덱스 갱신을 위임한다. 종료 / onPause 시 즉시 flush.
  *
  * 본 컴포저블은 [EditorViewModel.documentVersion] StateFlow 를 구독합니다.
  * 자동 저장 본문은 [EditorViewModel.document]
- * StateFlow 의 현재 값을 [LibraryRepository.notifyDocumentSaved] 에 전달하는 것으로 단순화
- * 됩니다.
+ * StateFlow 의 현재 값을 [LibraryRepository.saveDocument] 에 전달합니다.
  *
  * # 동작 원리
  *
@@ -49,7 +48,8 @@ private const val TAG = "AutoSaveEffect"
  *
  * @param editorViewModel [EditorViewModel] — [EditorViewModel.documentVersion] /
  *   [EditorViewModel.document] StateFlow 구독 대상.
- * @param libraryRepository 저장 후 [LibraryRepository.notifyDocumentSaved] 콜백 라우팅
+ * @param libraryRepository 본문 영속화 + 썸네일 / 인덱스 갱신을 위임하는
+ *   [LibraryRepository.saveDocument] 라우팅 대상
  * @param item 현재 [LibraryItem] (sourceUri / displayName / id 사용)
  * @param applicationScope onPause / onDispose flush 의 launch 대상 (Koin singleton)
  */
@@ -75,7 +75,7 @@ fun AutoSaveEffect(
             }
     }
 
-    // Consumer: trigger.debounce → notifyDocumentSaved
+    // Consumer: trigger.debounce → saveDocument
     LaunchedEffect(libraryRepository, item.id) {
         @Suppress("OPT_IN_USAGE")
         saveTrigger.consumeAsFlow()
@@ -117,10 +117,10 @@ fun AutoSaveEffect(
 }
 
 /**
- * 저장 실행 — [LibraryRepository.notifyDocumentSaved] 호출 + 결과 로그.
+ * 저장 실행 — [LibraryRepository.saveDocument] 호출 + 결과 로그.
  *
- * 현재 [LibraryRepository.notifyDocumentSaved]
- * 만 호출하여 썸네일 trigger / index 갱신 흐름을 보존합니다.
+ * [LibraryRepository.saveDocument] 가 문서 본문을 `.dnote` 에 영속화한 뒤
+ * 썸네일 재생성 / 인덱스 갱신을 이어서 수행합니다.
  */
 private suspend fun performSave(
     document: Document,
@@ -128,7 +128,7 @@ private suspend fun performSave(
     item: LibraryItem,
 ) {
     runCatching {
-        libraryRepository.notifyDocumentSaved(item.id, document)
+        libraryRepository.saveDocument(item.id, document)
     }.onSuccess {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "Auto-save succeeded: itemId=${item.id}")
