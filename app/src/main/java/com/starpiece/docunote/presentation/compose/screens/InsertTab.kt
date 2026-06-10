@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.shape.model.FillType
@@ -123,7 +124,8 @@ object ShapeColors {
  *
  * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
  * @param selectedShapeType effective 도형 타입 — 도형 선택 중이면 선택 element 의
- *   shapeType, 비선택이면 다음-그리기 도구 타입 (채우기 섹션 노출 조건 isClosed 판정에 사용)
+ *   shapeType, 비선택이면 다음-그리기 도구 타입 (도형 타입 grid selected 강조 비교 —
+ *   ShapeDrawing 모드 1차 게이트 하 — 와 채우기 섹션 노출 조건 isClosed 판정에 사용)
  * @param currentShapeStyle effective 도형 스타일 (선 + 채우기) — 도형 선택 중이면 선택
  *   element 의 style, 비선택이면 다음-그리기 기본 스타일. 표시값이자 모든 조작의
  *   with* builder base (표시 = base 동일-source)
@@ -420,13 +422,14 @@ private fun ShapeType.displayLabel(): String = when (this) {
  * 선택 상태에 따라 배경색과 테두리가 변경됩니다.
  *
  * **시각적 특성**:
- * - 선택: Primary 배경 + onPrimary 텍스트/아이콘 + Primary 테두리(2dp)
+ * - 선택: PrimaryContainer 배경 + onPrimaryContainer 텍스트/아이콘 + Primary 테두리(2dp)
  * - 비선택: Surface 배경 + onSurface 텍스트/아이콘 + outline 테두리(1dp)
  * - 크기: 아이콘 20dp + 텍스트, 패딩 포함
- * - RoundedCorner 8dp
+ * - RoundedCorner (MaterialTheme.shapes.small)
  *
- * **접근성/semantics**: [selectable] 로 selected semantics 를 노출합니다 —
- * 접근성 서비스와 UI 테스트가 선택 상태를 시각 차이 없이 식별할 수 있습니다.
+ * **접근성/semantics**: [selectable] (role = [Role.RadioButton] — 단일 선택 grid) 로
+ * selected semantics 를 노출합니다 — 접근성 서비스와 UI 테스트가 선택 상태를 시각 차이
+ * 없이 식별할 수 있습니다.
  *
  * @param shapeType 도형 타입
  * @param selected 선택 상태
@@ -464,7 +467,7 @@ private fun ShapeTypeButton(
             .clip(shape)
             .background(backgroundColor, shape)
             .border(borderWidth, borderColor, shape)
-            .selectable(selected = selected, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)

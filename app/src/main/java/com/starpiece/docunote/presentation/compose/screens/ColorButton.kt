@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.handwriting.model.PenColors
@@ -28,17 +29,17 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * 원형 색상 버튼으로, 선택 상태에 따라 시각적 피드백을 제공합니다.
  *
  * **시각적 특성**:
- * - 크기: 48dp 원형
+ * - 크기: 원형, 기본 48dp — 호출자 [modifier] 의 size 지정이 우선
+ *   (DrawTab 기본 48dp / HomeTab·InsertTab 36dp)
  * - 선택 상태: 굵은 테두리 (3dp) + 체크 아이콘
  * - 비선택 상태: 얇은 테두리 (1dp)
  * - 체크 아이콘 색상: 배경 밝기에 따라 자동 조정 (명도 기반)
  *
  * **접근성/semantics**:
- * - 터치 영역 충분 (48dp ≥ 최소 터치 영역 44dp)
  * - 색상만으로 선택 상태를 표시하지 않음 (체크 아이콘 추가)
  * - Dark Theme 지원 (테두리 색상 자동 조정)
- * - [selectable] 로 selected semantics 노출 — 접근성 서비스와 UI 테스트가
- *   선택 상태를 식별 가능
+ * - [selectable] (role = [Role.RadioButton] — 단일 선택 팔레트) 로 selected semantics
+ *   노출 — 접근성 서비스와 UI 테스트가 선택 상태를 식별 가능
  * - testTag `colorButton-{ARGB 8자리 대문자 hex}` (예: 검정 `colorButton-FF000000`) —
  *   "어느 색 버튼인지" 색 단위 식별 제공
  *
@@ -69,7 +70,7 @@ fun ColorButton(
                         else MaterialTheme.colorScheme.outline,
                 shape = CircleShape
             )
-            .selectable(selected = selected, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .testTag("colorButton-$colorTag"),
         contentAlignment = Alignment.Center
     ) {

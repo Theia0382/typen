@@ -263,7 +263,7 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선된다.
  *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
  *   onShapeStyleChanged / onImageInsertRequested) 도 각각 penConfig state 갱신 /
- *   ShapeViewModel dispatch (+ InputMode 전환) / 선택-element·다음-그리기 분기 hub /
+ *   ShapeViewModel state 갱신 (+ InputMode 전환) / 선택-element·다음-그리기 분기 hub /
  *   SAF image picker 로 결선된다.
  * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
@@ -381,11 +381,12 @@ fun EditorScreen(
 
     // ============================================================================
     // ShapeViewModel state collectAsState
-    //   ([ShapeViewModel.selectedShapeType] + [ShapeViewModel.currentStyle] 결선).
+    //   ([ShapeViewModel.selectedShapeType] + [ShapeViewModel.currentStyle] +
+    //   [ShapeViewModel.selectedShapeElement] 결선).
     //
     // EditorScreen 안에서 직접 collectAsState 한다.
     //   [PenConfig] hoist sibling pattern (currentPenConfig hoist + onPenConfigChanged
-    //   결선) — ShapeType / ShapeStyle 도 동일 pattern 을 적용한다.
+    //   결선) — ShapeType / ShapeStyle / 선택 ShapeElement 도 동일 pattern 을 적용한다.
     //   [ShapeViewModel] 이 state owner / EditorScreen 이 collect site (UDF) /
     //   [ToolbarPanel] 이 stateless presenter / [InsertTab] 이 selected 비교 site 다.
     //   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE`
@@ -1147,7 +1148,7 @@ fun EditorScreen(
                     // ====================================================================
                     // Shape + Image callback dispatch.
                     //
-                    // - **onShapeTypeChanged**: [ShapeViewModel.setShapeType] dispatch +
+                    // - **onShapeTypeChanged**: [ShapeViewModel.setShapeType] state 갱신 +
                     //   `inputMode = InputMode.ShapeDrawing` 전환 결선. InsertTab Section 1 의
                     //   ShapeType toggle 시 본 callback 으로 ShapeViewModel state 갱신 + InputMode
                     //   전환 후 [EditorCanvas] 의 ShapeDrawing branch 가 활성화된다.
