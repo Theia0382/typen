@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
@@ -36,10 +37,15 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.shape.model.FillType
@@ -102,7 +108,8 @@ object ShapeColors {
  * ## UI 섹션:
  * - Section 1: 도형 타입 선택 (FlowRow + ShapeTypeButton, 3x2 그리드)
  * - Section 2: 선 색상 (ColorButton 재사용, 5색)
- * - Section 3: 선 두께 Slider (1~10pt)
+ * - Section 3: 선 두께 Slider (1~10pt) — drag 중 emit 없이 로컬 표시만 갱신하고
+ *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
  * - Section 5: 채우기 (닫힌 도형만: on/off + 색상 팔레트)
  *
@@ -117,8 +124,12 @@ object ShapeColors {
  * - 채우기 색상: FillType.SOLID 선택 시에만 표시
  *
  * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
- * @param selectedShapeType 현재 선택된 도형 타입
- * @param currentShapeStyle 현재 도형 스타일 (선 + 채우기)
+ * @param selectedShapeType effective 도형 타입 — 도형 선택 중이면 선택 element 의
+ *   shapeType, 비선택이면 다음-그리기 도구 타입 (도형 타입 grid selected 강조 비교 —
+ *   ShapeDrawing 모드 1차 게이트 하 — 와 채우기 섹션 노출 조건 isClosed 판정에 사용)
+ * @param currentShapeStyle effective 도형 스타일 (선 + 채우기) — 도형 선택 중이면 선택
+ *   element 의 style, 비선택이면 다음-그리기 기본 스타일. 표시값이자 모든 조작의
+ *   with* builder base (표시 = base 동일-source)
  * @param onShapeTypeChanged 도형 타입 변경 콜백
  * @param onShapeStyleChanged 도형 스타일 변경 콜백
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
@@ -199,11 +210,18 @@ fun InsertTab(
             maxItemsInEachRow = 3,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
         ) {
             ShapeType.entries.forEach { type ->
                 ShapeTypeButton(
                     shapeType = type,
+                    // ShapeDrawing 모드가 1차 게이트 — selectedShapeType 이 effective 값
+                    //   (선택 element 타입) 이어도 grid 강조에 새지 않는다. element 선택은
+                    //   TextInput 모드에서만 성립하는 불변 (ShapeDrawing 진입 시
+                    //   ModeSelectionGuard deselect) 에 의존한다.
                     selected = currentInputMode == InputMode.ShapeDrawing && selectedShapeType == type,
                     onClick = { onShapeTypeChanged(type) }
                 )
@@ -220,7 +238,10 @@ fun InsertTab(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             ShapeColors.LINE_PALETTE.forEach { color ->
@@ -235,7 +256,20 @@ fun InsertTab(
             }
         }
 
-        // ===== Section 3: 선 두께 Slider =====
+        // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
+        // drag 중에는 emit 0 (thumb/pt 라벨만 로컬 갱신), onValueChangeFinished(pointer-up)
+        // 에서 onShapeStyleChanged 를 정확히 1회 emit 한다 — drag 1회 = 명령 1회.
+        // 이산 조작(선 색/패턴/채우기)은 현행대로 매 변경 즉시 1 emit.
+        //   currentShapeStyle 을 remember key 로 사용: 외부 base 가 바뀌면(선택 해제/전환,
+        //   외부 스타일 변경) 진행 중 drag 를 자동 폐기한다 — commit↔deselect race 가드 (stale
+        //   drag 의 late commit 드롭). UI-ephemeral 상태로 stateless presenter 계약의 '명령
+        //   상태'가 아니다 (TextField 내부 조성 상태와 동급).
+        //   잔존 corner: base 변경 전후의 ShapeStyle 이 내용 동일(data class 구조적 equality)
+        //   이면 key 가 바뀌지 않아 drag 가 드롭되지 않는다 — 귀결이 패널 표시 값과 일관된
+        //   대상 적용이라 수용한다.
+        var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Float?>(null) }
+        val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -247,16 +281,20 @@ fun InsertTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${currentShapeStyle.lineStyle.width.toInt()}pt",
+                text = "${displayedWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Slider(
-            value = currentShapeStyle.lineStyle.width,
-            onValueChange = { newWidth ->
-                onShapeStyleChanged(currentShapeStyle.withLineWidth(newWidth))
+            value = displayedWidth,
+            onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — emit 0
+            onValueChangeFinished = {
+                draggingWidth?.let { width ->
+                    onShapeStyleChanged(currentShapeStyle.withLineWidth(width))  // commit 1회
+                }
+                draggingWidth = null
             },
             valueRange = 1f..10f,
             steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
@@ -332,7 +370,10 @@ fun InsertTab(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     ShapeColors.FILL_PALETTE.forEach { color ->
@@ -391,10 +432,14 @@ private fun ShapeType.displayLabel(): String = when (this) {
  * 선택 상태에 따라 배경색과 테두리가 변경됩니다.
  *
  * **시각적 특성**:
- * - 선택: Primary 배경 + onPrimary 텍스트/아이콘 + Primary 테두리(2dp)
+ * - 선택: PrimaryContainer 배경 + onPrimaryContainer 텍스트/아이콘 + Primary 테두리(2dp)
  * - 비선택: Surface 배경 + onSurface 텍스트/아이콘 + outline 테두리(1dp)
  * - 크기: 아이콘 20dp + 텍스트, 패딩 포함
- * - RoundedCorner 8dp
+ * - RoundedCorner (MaterialTheme.shapes.small)
+ *
+ * **접근성/semantics**: [selectable] (role = [Role.RadioButton] — 단일 선택 grid) 로
+ * selected semantics 를 노출합니다 — 접근성 서비스와 UI 테스트가 선택 상태를 시각 차이
+ * 없이 식별할 수 있습니다.
  *
  * @param shapeType 도형 타입
  * @param selected 선택 상태
@@ -432,7 +477,7 @@ private fun ShapeTypeButton(
             .clip(shape)
             .background(backgroundColor, shape)
             .border(borderWidth, borderColor, shape)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)

@@ -77,6 +77,16 @@ import org.junit.Test
  * 9. **선택 영역 없음** — selectShape 호출 0 → style/transform → dispatch 0.
  * 10. **owner page 식별 실패** — transform 산출 후 owner page 없음 → ReplaceOverlay dispatch 0 + 핸들 캐시 무갱신.
  * 11. **핸들 캐시 갱신** — transform 직후 selectedShapeElement 가 완성 element 로 동기 갱신.
+ * 12. **미존재 id 선택 백업 0** — 미존재 id selectShape 후 deselect 시 사용자 스타일 무revert.
+ *
+ * ## style 경로 dirty-guard / 비승계
+ * 13. **내용-동일 dirty-guard** — 선택 element 의 style 과 내용 동일한 값 적용 → dispatch 0
+ * (구조적 equality), 내용 상이 값 → dispatch 1, 적용 직후 같은 값 재적용 → 추가 dispatch 0
+ * (replace 핸들 캐시 동기 갱신 + 가드 결합).
+ * 14. **deselect 후 silent no-op** — deselect 직후 updateSelectedStyle → dispatch 0 + 예외 0
+ * (선두 null-guard 최종 방어선).
+ * 15. **비승계** — 선택 중 updateSelectedStyle 은 currentStyle(다음-그리기 기본 스타일) 무접촉.
+ * 16. **deselect 복원** — 선택 중 updateSelectedStyle 후 deselect 시 선택 전 스타일 복원.
  *
  * # 비검증 영역 (책임 분리)
  *
@@ -128,7 +138,7 @@ class ShapeViewModelTest : BaseTest() {
  * **R10 primary 3/3 검증** — 선택된 shape 의 deleteSelectedShape → 단일 RemoveOverlay dispatch.
  *
  * `editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, shapeId))` 단일 dispatch
- * — Editor spec v0.6 §5.4 dispatch 정책 + §11.1 ESC-1 undo/redo 자연 통합.
+ * — Editor spec v0.12 §5.4 dispatch 정책 (단일 dispatch 로 Undo/Redo/snapshot/autoSave 자연 통합).
  */
  @Test
  fun `deleteSelectedShape — 선택된 shape 는 단일 RemoveOverlay dispatch`() = runTest {
@@ -545,6 +555,150 @@ class ShapeViewModelTest : BaseTest() {
 
  // Assert — 사용자 스타일이 stale DEFAULT 백업으로 revert 되지 않고 유지됨.
  assertEquals(userStyle, shapeViewModel.currentStyle.value)
+ }
+
+ // ========================================
+ // Test 13: 내용-동일 dirty-guard → dispatch 0 / 내용-상이 → dispatch 1
+ // ========================================
+
+ /**
+ * 선택 element 의 style 과 내용 동일한 [ShapeStyle] 적용 시 ReplaceOverlay dispatch 0.
+ *
+ * ReplaceOverlay 는 내용 동일에도 Success + bufferable=false 라 매 호출 1 Undo entry 가
+ * 쌓이므로(같은 값 재탭 / 무이동 Slider commit), updateSelectedStyle 선두의 내용-동일
+ * dirty-guard 가 dispatch 전에 차단함을 검증. 비교가 reference equality 가 아닌 data class
+ * 구조적 equality 임을 고정하기 위해 동일 내용의 **별도 인스턴스**를 적용한다. 내용 상이
+ * 값은 가드를 통과하여 dispatch 1 (정상 경로 보존).
+ *
+ * Act 3 은 적용 성공 직후 같은 값 재적용 (같은 값 재탭 연타 모사) — replace 가 핸들 캐시
+ * (selectedShapeElement) 를 동기 갱신하므로 가드가 **신값 기준**으로 재차 차단해 추가
+ * dispatch 0 (캐시 동기 갱신 + 가드 결합 봉인, 재탭 연타 Undo 무오염).
+ */
+ @Test
+ fun `updateSelectedStyle — 내용-동일 style 은 dispatch 0, 내용-상이 style 은 dispatch 1`() = runTest {
+ // Arrange — DEFAULT style 의 shape 선택.
+ val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(shape))
+ shapeViewModel.selectShape(shape.id)
+
+ // Act 1 — 내용 동일 + 별도 인스턴스 (ShapeStyle() == ShapeStyle.DEFAULT, 참조 상이).
+ shapeViewModel.updateSelectedStyle(ShapeStyle())
+
+ // Assert 1 — dirty-guard 차단 → dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+
+ // Act 2 — 내용 상이 style.
+ shapeViewModel.updateSelectedStyle(
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+
+ // Assert 2 — 가드 통과 → 단일 dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+
+ // Act 3 — 적용 성공 직후 같은 값 재적용 (같은 값 재탭 연타 모사).
+ //   replace 가 핸들 캐시(selectedShapeElement)를 동기 갱신했으므로 가드가 신값 기준으로
+ //   재차 차단해야 한다 — 캐시 동기 갱신 회귀 시 이 단언이 RED.
+ shapeViewModel.updateSelectedStyle(
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+
+ // Assert 3 — dispatch 1 유지 (추가 dispatch 0).
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ // ========================================
+ // Test 14: deselect 후 updateSelectedStyle → silent no-op (최종 방어선)
+ // ========================================
+
+ /**
+ * deselect 직후 updateSelectedStyle 호출 (drag 중 deselect 후 late commit 모사) 시
+ * 선두 null-guard 가 silent no-op 으로 흡수 — dispatch 0 + 예외 0.
+ *
+ * deselect 가 hub 판정과 VM 진입 사이에 끼어드는 초미세 윈도우의 최종 방어선 정책 고정.
+ */
+ @Test
+ fun `updateSelectedStyle — deselect 직후 호출 시 dispatch 0 silent no-op`() = runTest {
+ // Arrange — 선택 후 즉시 deselect.
+ val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(shape))
+ shapeViewModel.selectShape(shape.id)
+ shapeViewModel.deselectShape()
+
+ // Act — 예외 없이 조용히 무시되어야 함.
+ shapeViewModel.updateSelectedStyle(
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+
+ // Assert — dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ // ========================================
+ // Test 15: 비승계 — updateSelectedStyle 은 currentStyle 무접촉
+ // ========================================
+
+ /**
+ * 선택 중 updateSelectedStyle 은 선택 element 에만 적용되고 currentStyle(다음-그리기 기본
+ * 스타일) 은 불변 — 선택-element 편집의 다음-그리기 비승계(완전 독립) 회귀 가드.
+ *
+ * 선택 전 비-DEFAULT 사용자 스타일 S0 를 설정해 S0 / element.style(DEFAULT) / 적용값
+ * (빨강 8pt) 세 값을 pairwise 상이하게 구성한다 — "적용값을 currentStyle 로 누설" 과
+ * "element.style 을 currentStyle 로 복사" 두 승계 회귀 변종 모두 oracle 이 판별한다.
+ */
+ @Test
+ fun `updateSelectedStyle — currentStyle(다음-그리기 스타일) 은 불변`() = runTest {
+ // Arrange — 선택 전 비-DEFAULT 사용자 스타일 S0 설정 후 관찰값 보존.
+ val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(shape))
+ shapeViewModel.setStyle(
+ ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 12.0f))
+ )
+ val styleBefore = shapeViewModel.currentStyle.value
+ shapeViewModel.selectShape(shape.id)
+
+ // Act — 내용 상이 style 로 선택 element 편집.
+ shapeViewModel.updateSelectedStyle(
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+
+ // Assert — 다음-그리기 스타일 무접촉.
+ assertEquals(styleBefore, shapeViewModel.currentStyle.value)
+ }
+
+ // ========================================
+ // Test 16: deselect 복원 — 선택 전 스타일 복원 거동 유지
+ // ========================================
+
+ /**
+ * 선택 전 스타일 S0 → 선택 → updateSelectedStyle → deselect 후 currentStyle 이 S0 으로
+ * 복원됨을 검증 — 선택 중 스타일 백업/복원 메커니즘이 선택-element 편집과 독립으로
+ * 유지되는 회귀 가드.
+ */
+ @Test
+ fun `updateSelectedStyle 후 deselect — currentStyle 은 선택 전 값으로 복원`() = runTest {
+ // Arrange — 선택 전 사용자 스타일 S0 설정.
+ val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(shape))
+ val s0 = ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 12.0f))
+ shapeViewModel.setStyle(s0)
+ shapeViewModel.selectShape(shape.id)
+
+ // Act — 선택 element 편집 후 deselect.
+ shapeViewModel.updateSelectedStyle(
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+ shapeViewModel.deselectShape()
+
+ // Assert — S0 복원.
+ assertEquals(s0, shapeViewModel.currentStyle.value)
  }
 
  /**

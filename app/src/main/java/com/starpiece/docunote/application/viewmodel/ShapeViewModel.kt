@@ -334,9 +334,21 @@ class ShapeViewModel(
      * 새 값으로 교체한 element 를 산출하여 [ElementTransformController.replace] 로 단일
      * [EditorCommand.ReplaceOverlay] dispatch + 핸들 캐시 동기 갱신합니다. 선택 element 가 없으면
      * no-op.
+     *
+     * # 내용-동일 dirty-guard (변경 0 = dispatch 0)
+     *
+     * 선택 element 의 현재 style 과 [style] 이 내용 동일이면 dispatch 를 생략합니다 —
+     * ReplaceOverlay 는 내용 동일에도 Success + bufferable=false 라 매 호출 1 Undo entry 가
+     * 쌓이므로(같은 값 재탭 / 무이동 Slider commit), 내용 비교로 차단합니다.
+     * [ElementTransformController.finishTransform] 의 변환-0 dirty-guard 와 같은 계층(mutator
+     * 직전)의 대칭 설계로, 스타일 경로엔 mode 신호가 없어 내용 비교가 그 등가물입니다.
+     * 비교는 [ShapeStyle] data class 구조적 equality (`element.style == style`) 만 사용합니다 —
+     * [ShapeElement] 는 plain class 라 element 전체 비교는 reference equality 가 되어 무의미하므로
+     * 금지합니다.
      */
     fun updateSelectedStyle(style: ShapeStyle) {
         val element = controller.selectedElement.value ?: return
+        if (element.style == style) return // 내용-동일 dirty-guard — Undo entry 무오염.
         val updated = ShapeElement(
             id = element.id,
             bounds = element.bounds,

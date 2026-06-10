@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatBold
@@ -214,8 +215,12 @@ fun HomeTab(
         )
 
         // 3x4 Color Grid - Tab Column 전체 너비 활용
+        // 단일-선택 라디오 그룹은 grid 전체이므로 행(Row) 단위가 아닌 Column 에
+        // selectableGroup 을 부여한다 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TextColors.palette.forEach { row ->
