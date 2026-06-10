@@ -1,0 +1,254 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.shape.model.FillStyle
+import com.starpiece.docunote.domain.shape.model.FillType
+import com.starpiece.docunote.domain.shape.model.LineStyle
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.input.InputMode
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [InsertTab] 선 두께 Slider commit-시점 emit · race 드롭 · 패널 표시 정합 — Robolectric 실 노드 검증.
+ *
+ * | ID | 시나리오 | oracle |
+ * |----|---------|--------|
+ * | T-D4-1 | 정상 drag 1회 (swipe) | `onShapeStyleChanged` 정확히 1회 (release 시점) — drag-중 emit 0 |
+ * | T-D4-2 | drag 중 외부 base 교체(내용 상이) → 추가 move 없이 up | emit 0 — stale drag 드롭 |
+ * | T-D4-5 | drag 중 외부 base 교체 → 추가 move → up | emit 정확히 1, 캡처값 == 새 base 기준 독립 리터럴 (구 base 비혼입) |
+ * | T-A1-3 | element style 주입 후 선 색 버튼 실 노드 click | 캡처값 == 주입 base 의 색만 교체된 독립 리터럴 (다음-그리기 값 비혼입) |
+ * | T-D2-1 | element style 주입 → 패널 표시 | pt 라벨 "3pt" + 해당 색 버튼 isSelected ∧ testTag 매칭 노드 정확히 1 |
+ * | T-D2-2 | `selectedShapeType = RECTANGLE` 주입 | 채우기 섹션 노드 존재 |
+ * | T-D2-3 | TextInput + 임의 `selectedShapeType` 주입 | 도형 타입 grid 범위 isSelected 노드 0 (InputMode 게이트, steady-state) |
+ *
+ * 모든 oracle 은 실 노드 semantics 측정이다 — Slider 는 `SetProgress` 액션 보유 노드로,
+ * 색 버튼은 `colorButton-{ARGB hex}` testTag + selected semantics 로 식별한다.
+ * 기대값은 독립 리터럴 [ShapeStyle] 전체 생성자로 기술한다 (forward 산식 재유도 금지).
+ *
+ * # 테스트 환경
+ *
+ * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33], qualifiers = "w1280dp-h800dp-land")`
+ * + Theme [DocunoteTheme]. 노드 조작 전 [performScrollTo] 로 가시화한다 (세로 스크롤 패널).
+ *
+ * @see InsertTab
+ * @see ColorButton
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+class InsertTabSliderCommitTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    /** 선택 element 모사 base — 빨강 실선 3pt (다음-그리기 기본값 검정 2pt 와 내용 상이) */
+    private val elementBase = ShapeStyle(
+        lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 3f),
+        fillStyle = FillStyle()
+    )
+
+    /** 외부 교체용 base — 파랑 실선 5pt (elementBase 와 내용 상이) */
+    private val switchedBase = ShapeStyle(
+        lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = 5f),
+        fillStyle = FillStyle()
+    )
+
+    /** Slider 실 노드 — SetProgress semantics 액션 보유 노드는 패널에서 유일하다 */
+    private fun sliderNode() =
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+
+    /**
+     * InsertTab 을 240dp 툴바 폭으로 호스팅한다.
+     *
+     * @param styleProvider currentShapeStyle 공급자 (외부 base 교체 모사용 state 읽기)
+     * @param inputMode 주입할 InputMode
+     * @param shapeType 주입할 selectedShapeType
+     * @param onStyleChanged emit 캡처 콜백
+     */
+    private fun setInsertTab(
+        styleProvider: () -> ShapeStyle,
+        inputMode: InputMode = InputMode.TextInput,
+        shapeType: ShapeType = ShapeType.LINE,
+        onStyleChanged: (ShapeStyle) -> Unit
+    ) {
+        composeRule.setContent {
+            DocunoteTheme {
+                InsertTab(
+                    currentInputMode = inputMode,
+                    selectedShapeType = shapeType,
+                    currentShapeStyle = styleProvider(),
+                    onShapeTypeChanged = {},
+                    onShapeStyleChanged = onStyleChanged,
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+    }
+
+    /**
+     * T-D4-1 — 정상 drag 1회 (down→move→up 단일 제스처) 에서
+     * `onShapeStyleChanged` 가 release 시점에 정확히 1회 emit 된다 (drag-중 emit 0).
+     */
+    @Test
+    fun `single drag gesture emits exactly once at release`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        setInsertTab(styleProvider = { elementBase }) { emitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+            moveBy(Offset(width / 4f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).hasSize(1)
+    }
+
+    /**
+     * T-D4-2 — drag 중 외부에서 currentShapeStyle 이 내용 상이 값으로 교체되면
+     * (선택 해제/전환 모사) 추가 move 없는 release 에서 emit 0 — stale drag 드롭.
+     */
+    @Test
+    fun `base switch during drag drops stale commit`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        var base by mutableStateOf(elementBase)
+        setInsertTab(styleProvider = { base }) { emitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.runOnIdle { base = switchedBase }
+        composeRule.waitForIdle()
+        sliderNode().performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+    }
+
+    /**
+     * T-D4-5 — drag 중 외부 base 교체 후 drag 가 계속되면 (추가 move → up)
+     * 새 base 기준으로 정확히 1회 emit 된다 — 구 base 비혼입 (coherent-at-commit).
+     *
+     * 추가 move 는 thumb 를 우측 끝까지 이동시켜 최종 두께를 10pt 로 고정한다
+     * (valueRange 1..10 의 우측 경계 — 위치 의존 없는 결정적 oracle).
+     */
+    @Test
+    fun `drag continued after base switch emits once on new base`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        var base by mutableStateOf(elementBase)
+        setInsertTab(styleProvider = { base }) { emitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 8f, 0f))
+        }
+        composeRule.runOnIdle { base = switchedBase }
+        composeRule.waitForIdle()
+        sliderNode().performTouchInput {
+            // 우측 경계 밖으로 이동 — thumb 반폭 패딩과 무관하게 max(10pt) 로 coerce 보장
+            moveTo(Offset(width + 100f, height / 2f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        // 독립 리터럴 기대값: switchedBase(파랑 실선 5pt) 의 두께만 10pt 로 교체된 전체 생성자
+        val expected = ShapeStyle(
+            lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = 10f),
+            fillStyle = FillStyle()
+        )
+        assertThat(emitted).containsExactly(expected)
+    }
+
+    /**
+     * T-A1-3 — element style (빨강 실선 3pt) 주입 후 선 색 파랑 버튼 실 노드 click 시
+     * 캡처값이 주입 base 의 선 색만 파랑으로 교체된 값이다 — 다음-그리기 값 비혼입 (base 정확성).
+     */
+    @Test
+    fun `line color tap commits on injected element base`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        setInsertTab(styleProvider = { elementBase }) { emitted += it }
+
+        composeRule.onNodeWithTag("colorButton-FF1976D2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 독립 리터럴 기대값: 빨강 실선 3pt base 에서 선 색만 파랑 — width 3f 보존
+        val expected = ShapeStyle(
+            lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = 3f),
+            fillStyle = FillStyle()
+        )
+        assertThat(emitted).containsExactly(expected)
+    }
+
+    /**
+     * T-D2-1 — element style (빨강 실선 3pt) 주입 시 패널이 그 값을 표시한다:
+     * pt 라벨 "3pt" + 빨강 선 색 버튼이 isSelected ∧ testTag 매칭으로 정확히 1개.
+     */
+    @Test
+    fun `panel displays injected element style`() {
+        setInsertTab(styleProvider = { elementBase }) {}
+
+        composeRule.onNodeWithText("3pt").assertExists()
+        composeRule.onAllNodes(hasTestTag("colorButton-FFD32F2F") and isSelected())
+            .assertCountEquals(1)
+    }
+
+    /**
+     * T-D2-2 — `selectedShapeType = RECTANGLE` (element 타입 모사) 주입 시
+     * 채우기 섹션이 노출된다 (닫힌 도형 노출 전환).
+     */
+    @Test
+    fun `closed shape type injection shows fill section`() {
+        setInsertTab(styleProvider = { elementBase }, shapeType = ShapeType.RECTANGLE) {}
+
+        composeRule.onNodeWithText("채우기").assertExists()
+    }
+
+    /**
+     * T-D2-3 — `currentInputMode = TextInput` + 임의 `selectedShapeType` 주입 시
+     * 도형 타입 grid 범위에 isSelected 노드가 0 이다 (InputMode 게이트 — steady-state oracle).
+     *
+     * grid 범위 식별: 도형 타입 버튼의 merged semantics 는 아이콘 contentDescription
+     * (한글 도형 이름) 을 포함한다 — 독립 리터럴 라벨 전수로 범위를 한정한다.
+     */
+    @Test
+    fun `text input mode keeps shape type grid unselected`() {
+        setInsertTab(
+            styleProvider = { elementBase },
+            inputMode = InputMode.TextInput,
+            shapeType = ShapeType.RECTANGLE
+        ) {}
+
+        val shapeTypeLabels = listOf("직선", "사각형", "타원", "화살표", "다각형", "텍스트")
+        shapeTypeLabels.forEach { label ->
+            composeRule.onAllNodes(isSelected() and hasContentDescription(label))
+                .assertCountEquals(0)
+        }
+    }
+}

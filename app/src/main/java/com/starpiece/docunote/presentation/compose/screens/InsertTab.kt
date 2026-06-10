@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
@@ -36,6 +36,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,7 +106,8 @@ object ShapeColors {
  * ## UI 섹션:
  * - Section 1: 도형 타입 선택 (FlowRow + ShapeTypeButton, 3x2 그리드)
  * - Section 2: 선 색상 (ColorButton 재사용, 5색)
- * - Section 3: 선 두께 Slider (1~10pt)
+ * - Section 3: 선 두께 Slider (1~10pt) — drag 중 emit 없이 로컬 표시만 갱신하고
+ *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
  * - Section 5: 채우기 (닫힌 도형만: on/off + 색상 팔레트)
  *
@@ -235,7 +240,20 @@ fun InsertTab(
             }
         }
 
-        // ===== Section 3: 선 두께 Slider =====
+        // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
+        // drag 중에는 emit 0 (thumb/pt 라벨만 로컬 갱신), onValueChangeFinished(pointer-up)
+        // 에서 onShapeStyleChanged 를 정확히 1회 emit 한다 — drag 1회 = 명령 1회.
+        // 이산 조작(선 색/패턴/채우기)은 현행대로 매 변경 즉시 1 emit.
+        //   currentShapeStyle 을 remember key 로 사용: 외부 base 가 바뀌면(선택 해제/전환,
+        //   외부 스타일 변경) 진행 중 drag 를 자동 폐기한다 — commit↔deselect race 가드 (stale
+        //   drag 의 late commit 드롭). UI-ephemeral 상태로 stateless presenter 계약의 '명령
+        //   상태'가 아니다 (TextField 내부 조성 상태와 동급).
+        //   잔존 corner: base 변경 전후의 ShapeStyle 이 내용 동일(data class 구조적 equality)
+        //   이면 key 가 바뀌지 않아 drag 가 드롭되지 않는다 — 귀결이 패널 표시 값과 일관된
+        //   대상 적용이라 수용한다.
+        var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Float?>(null) }
+        val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -247,16 +265,20 @@ fun InsertTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${currentShapeStyle.lineStyle.width.toInt()}pt",
+                text = "${displayedWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Slider(
-            value = currentShapeStyle.lineStyle.width,
-            onValueChange = { newWidth ->
-                onShapeStyleChanged(currentShapeStyle.withLineWidth(newWidth))
+            value = displayedWidth,
+            onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — emit 0
+            onValueChangeFinished = {
+                draggingWidth?.let { width ->
+                    onShapeStyleChanged(currentShapeStyle.withLineWidth(width))  // commit 1회
+                }
+                draggingWidth = null
             },
             valueRange = 1f..10f,
             steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
@@ -396,6 +418,9 @@ private fun ShapeType.displayLabel(): String = when (this) {
  * - 크기: 아이콘 20dp + 텍스트, 패딩 포함
  * - RoundedCorner 8dp
  *
+ * **접근성/semantics**: [selectable] 로 selected semantics 를 노출합니다 —
+ * 접근성 서비스와 UI 테스트가 선택 상태를 시각 차이 없이 식별할 수 있습니다.
+ *
  * @param shapeType 도형 타입
  * @param selected 선택 상태
  * @param onClick 클릭 콜백
@@ -432,7 +457,7 @@ private fun ShapeTypeButton(
             .clip(shape)
             .background(backgroundColor, shape)
             .border(borderWidth, borderColor, shape)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)

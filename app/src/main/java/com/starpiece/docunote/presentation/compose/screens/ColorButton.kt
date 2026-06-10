@@ -2,9 +2,9 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.handwriting.model.PenColors
@@ -32,10 +33,14 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 비선택 상태: 얇은 테두리 (1dp)
  * - 체크 아이콘 색상: 배경 밝기에 따라 자동 조정 (명도 기반)
  *
- * **접근성**:
+ * **접근성/semantics**:
  * - 터치 영역 충분 (48dp ≥ 최소 터치 영역 44dp)
  * - 색상만으로 선택 상태를 표시하지 않음 (체크 아이콘 추가)
  * - Dark Theme 지원 (테두리 색상 자동 조정)
+ * - [selectable] 로 selected semantics 노출 — 접근성 서비스와 UI 테스트가
+ *   선택 상태를 식별 가능
+ * - testTag `colorButton-{ARGB 8자리 대문자 hex}` (예: 검정 `colorButton-FF000000`) —
+ *   "어느 색 버튼인지" 색 단위 식별 제공
  *
  * @param color ARGB 색상 값 (Int 형식)
  * @param selected 선택 상태
@@ -50,6 +55,8 @@ fun ColorButton(
     modifier: Modifier = Modifier
 ) {
     val composeColor = Color(color)
+    // ARGB 8자리 대문자 hex (예: 0xFFD32F2F → "FFD32F2F") — 색 단위 노드 식별 testTag
+    val colorTag = color.toUInt().toString(16).uppercase().padStart(8, '0')
 
     Box(
         modifier = modifier
@@ -62,7 +69,8 @@ fun ColorButton(
                         else MaterialTheme.colorScheme.outline,
                 shape = CircleShape
             )
-            .clickable(onClick = onClick),
+            .selectable(selected = selected, onClick = onClick)
+            .testTag("colorButton-$colorTag"),
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
