@@ -121,8 +121,12 @@ fun AutoSaveEffect(
  *
  * [LibraryRepository.saveDocument] 가 문서 본문을 `.dnote` 에 영속화한 뒤
  * 썸네일 재생성 / 인덱스 갱신을 이어서 수행합니다.
+ *
+ * 본문 write 호출(`saveDocument`)이 누락되면 편집 내용이 디스크에 영속화되지
+ * 않으므로(데이터 유실), 본 배선 지점은 단위 테스트(회귀 가드)로 고정됩니다.
+ * 이를 직접 호출·검증할 수 있도록 모듈 내 가시성(`internal`)으로 노출합니다.
  */
-private suspend fun performSave(
+internal suspend fun performSave(
     document: Document,
     libraryRepository: LibraryRepository,
     item: LibraryItem,

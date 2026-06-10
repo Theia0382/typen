@@ -10,7 +10,18 @@ import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
@@ -673,16 +684,16 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(thumbFile.exists()).isTrue()
  }
 
- /** T22: notifyDocumentSaved → thumbnailUri 갱신 + 인덱스 영속화 */
+ /** T22: saveDocument → thumbnailUri 갱신 + 인덱스 영속화 (썸네일/인덱스 갱신 흐름 보존) */
  @Test
- fun T22_notifyDocumentSaved_updatesIndex() = runTest {
- val item = repository.createDocument(displayName = "T22 알림")
+ fun T22_saveDocument_updatesIndex() = runTest {
+ val item = repository.createDocument(displayName = "T22 저장")
  awaitThumbnailRegistered(item.id)
 
- // 새 Document 로 다시 알림 (썸네일 갱신 시뮬레이션)
+ // 새 Document 로 다시 저장 (본문 write + 썸네일 갱신 시뮬레이션)
  val newDoc = Document.createEmpty()
- repository.notifyDocumentSaved(item.id, newDoc)
- awaitThumbnailGenerationCount(2) // createDocument + notifyDocumentSaved
+ repository.saveDocument(item.id, newDoc)
+ awaitThumbnailGenerationCount(2) // createDocument + saveDocument
 
  val updated = repository.get(item.id)
  assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
@@ -774,6 +785,195 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 생성된 파일은 orphan 정리되어 디스크에서 삭제됨
  val thumbFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
  assertThat(thumbFile.exists()).isFalse()
+ }
+
+ // ================================================================
+ // 자동 저장 본문 영속화 회귀 가드 (위임층 — AC1 / AC3 / AC4-a)
+ // ================================================================
+
+ /**
+ * 본문 텍스트를 가진 최소 valid Document 를 생성합니다 (round-trip 본문 복원 검증용).
+ */
+ private fun documentWithText(docId: String, text: String): Document =
+ Document(
+ id = DocumentId(docId),
+ pages = listOf(
+ PermanentPage(
+ id = PageId("perm-$docId"),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(
+ paragraphs = listOf(
+ Paragraph(
+ id = ParagraphId("para-$docId"),
+ format = ParagraphFormat(),
+ runs = listOf(
+ Run(
+ id = RunId("run-$docId"),
+ text = text,
+ format = TextFormat(),
+ )
+ )
+ )
+ )
+ ),
+ ephemeralPageIds = emptyList(),
+ )
+ ),
+ metadata = null,
+ )
+
+ /**
+ * S5-1 (AC1 / AC4-a): `saveDocument` 가 `documentRepository.saveDocument(document, sourceUri)`
+ * 에 정확한 인자로 위임함을 고정. 본문 write 호출이 빠지면 RED.
+ */
+ @Test
+ fun S5_1_saveDocument_delegatesBodyWrite() = runTest {
+ val item = repository.createDocument(displayName = "S5-1 위임")
+ awaitThumbnailRegistered(item.id)
+
+ val newDoc = documentWithText("s5-1-doc", "S5-1 본문")
+ repository.saveDocument(item.id, newDoc)
+
+ // 본문 write 위임 — createDocument(빈 문서) 1회 + saveDocument 1회 = sourceUri 로 2회
+ coVerify(exactly = 2) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
+ // saveDocument 호출 시 전달 Document 인스턴스가 정확히 위임됨
+ coVerify(exactly = 1) { documentRepository.saveDocument(eq(newDoc), eq(item.sourceUri)) }
+ }
+
+ /**
+ * S5-2 (AC4-a / R5): 본문 write(`documentRepository.saveDocument`) 가
+ * 썸네일 생성(`launchThumbnailGeneration` → fake generator)보다 **선행** 호출됨을 고정.
+ * 본문 영속화 선행 불변식 — 순서가 뒤집히면 RED.
+ */
+ @Test
+ fun S5_2_saveDocument_bodyWriteBeforeThumbnail() = runTest {
+ // 호출 순서 기록 — 본문 write 위임 / 썸네일 생성 양쪽을 동일 리스트에 캡처.
+ // 별도 generator 를 주입한 전용 repo 로 순서를 관찰한다.
+ val order = mutableListOf<String>()
+ val orderingGenerator = object : ThumbnailGenerator {
+ override suspend fun generate(document: Document, outputFile: File): Boolean {
+ order.add("thumbnail")
+ generatedThumbnailFiles.add(outputFile)
+ outputFile.parentFile?.mkdirs()
+ outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
+ return true
+ }
+ }
+ val orderingRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = applicationScope,
+ thumbnailGenerator = orderingGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ val item = orderingRepo.createDocument(displayName = "S5-2 순서")
+ // createDocument 의 썸네일 생성 완료 대기 후 순서 기록 리셋
+ awaitOrderContains(order, "thumbnail")
+ order.clear()
+
+ // 본문 write 위임을 순서 리스트에 기록 (sourceUri 직렬화 유지)
+ coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } answers {
+ order.add("body-write")
+ val doc = firstArg<Document>()
+ val path = secondArg<String>()
+ File(path).outputStream().use { os -> dnoteSerializer.serialize(doc, os) }
+ }
+
+ orderingRepo.saveDocument(item.id, documentWithText("s5-2-doc", "S5-2 본문"))
+
+ // 썸네일 생성 완료까지 대기 (fire-and-forget idle barrier — polling-await)
+ awaitOrderContains(order, "thumbnail")
+
+ // 본문 write 가 썸네일 생성보다 선행 (R5 불변식)
+ val firstBodyWrite = order.indexOf("body-write")
+ val firstThumbnail = order.indexOf("thumbnail")
+ assertThat(firstBodyWrite).isAtLeast(0)
+ assertThat(firstThumbnail).isAtLeast(0)
+ assertThat(firstBodyWrite).isLessThan(firstThumbnail)
+ }
+
+ /**
+ * S5-3 (AC4-a no-op): 존재하지 않는 itemId 로 `saveDocument` 시 본문 write 미수행 (no-op).
+ */
+ @Test
+ fun S5_3_saveDocument_unknownItemIsNoOp() = runTest {
+ // createDocument 로 1개 항목 + sourceUri write 1회 발생
+ val item = repository.createDocument(displayName = "S5-3 noop")
+ awaitThumbnailRegistered(item.id)
+ val genCountBefore = generatedThumbnailFiles.size
+
+ repository.saveDocument("non-existent-uuid", documentWithText("s5-3-doc", "무시"))
+
+ // 미지의 itemId → 어떤 sourceUri 로도 추가 본문 write 없음 (createDocument 1회만)
+ coVerify(exactly = 1) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
+ // 썸네일 생성도 추가 트리거 안 됨
+ assertThat(generatedThumbnailFiles.size).isEqualTo(genCountBefore)
+ }
+
+ /**
+ * S5-4 (AC1): `saveDocument` 후 디스크 `.dnote` 본문이 실제로 기록되어 round-trip 으로
+ * 편집 내용이 복원됨. 본문 write 는 동기(await) 이므로 idle barrier 불요.
+ */
+ @Test
+ fun S5_4_saveDocument_persistsBodyRoundTrip() = runTest {
+ val item = repository.createDocument(displayName = "S5-4 라운드트립")
+ awaitThumbnailRegistered(item.id)
+
+ val edited = documentWithText("s5-4-doc", "편집된 본문 내용")
+ repository.saveDocument(item.id, edited)
+
+ // 디스크 .dnote 를 실제 deserialize → 본문 복원 일치
+ val restored = File(item.sourceUri).inputStream().use { input ->
+ dnoteSerializer.deserialize(input)
+ }
+ val restoredText = (restored.pages.first() as PermanentPage)
+ .flow.paragraphs.first().runs.first().text
+ assertThat(restoredText).isEqualTo("편집된 본문 내용")
+ }
+
+ /**
+ * S5-5 (AC3): `saveDocument` 의 본문 write 가 기존 썸네일 / 인덱스 갱신 흐름을 깨지 않음.
+ * fire-and-forget `launchThumbnailGeneration` 완료를 idle barrier(polling-await)로 명시 대기.
+ */
+ @Test
+ fun S5_5_saveDocument_thumbnailAndIndexRegressionZero() = runTest {
+ val item = repository.createDocument(displayName = "S5-5 회귀0")
+ awaitThumbnailRegistered(item.id)
+ val genCountBefore = generatedThumbnailFiles.size
+
+ repository.saveDocument(item.id, documentWithText("s5-5-doc", "S5-5 본문"))
+
+ // 썸네일 재생성 launch 완료 대기 (createDocument + saveDocument = +1)
+ awaitThumbnailGenerationCount(genCountBefore + 1)
+
+ // thumbnailUri 인덱스 갱신 보존
+ val updated = repository.get(item.id)
+ assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+
+ // 인덱스 파일 fileSize 갱신 보존 (본문 write 후 재측정 > 0)
+ assertThat(updated.fileSize).isNotNull()
+ assertThat(updated.fileSize!!).isGreaterThan(0L)
+
+ val indexText = indexFilePath().readText(Charsets.UTF_8)
+ assertThat(indexText).contains("thumbnails/${item.id}.webp")
+ }
+
+ /** [order] 리스트에 [marker] 가 나타날 때까지 polling-await (최대 5초). */
+ private suspend fun awaitOrderContains(order: List<String>, marker: String) {
+ var attempts = 0
+ while (attempts < 100) {
+ if (order.contains(marker)) return
+ kotlinx.coroutines.delay(50)
+ attempts++
+ }
+ throw AssertionError("Order marker '$marker' not observed within 5s: $order")
  }
 
  /**
