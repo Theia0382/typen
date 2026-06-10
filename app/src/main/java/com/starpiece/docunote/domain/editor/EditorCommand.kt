@@ -228,7 +228,7 @@ sealed interface EditorCommand {
      *
      * @property pageId 교체 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property element 교체할 완성된 [PageElement]. `element.id` 로 기존 element 를 식별합니다.
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.11">Editor spec v0.11 §5.5</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.12">Editor spec v0.12 §5.5</a>
      */
     data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
 
