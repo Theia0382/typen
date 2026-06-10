@@ -68,8 +68,11 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onColorSelected 텍스트 색상 선택 콜백
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
- * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용)
- * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용)
+ * @param selectedShapeType effective 도형 타입 (INSERT 탭용) — 도형 선택 중이면 선택
+ *   element 의 shapeType, 비선택이면 다음-그리기 도구 타입 (EditorScreen 이 derive)
+ * @param currentShapeStyle effective 도형 스타일 (INSERT 탭용) — 도형 선택 중이면 선택
+ *   element 의 style, 비선택이면 다음-그리기 기본 스타일 (EditorScreen 이 derive,
+ *   InsertTab 표시값 + with* builder base 로 사용)
  * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용)
  * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)

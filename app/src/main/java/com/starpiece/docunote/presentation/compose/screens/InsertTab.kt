@@ -122,8 +122,11 @@ object ShapeColors {
  * - 채우기 색상: FillType.SOLID 선택 시에만 표시
  *
  * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
- * @param selectedShapeType 현재 선택된 도형 타입
- * @param currentShapeStyle 현재 도형 스타일 (선 + 채우기)
+ * @param selectedShapeType effective 도형 타입 — 도형 선택 중이면 선택 element 의
+ *   shapeType, 비선택이면 다음-그리기 도구 타입 (채우기 섹션 노출 조건 isClosed 판정에 사용)
+ * @param currentShapeStyle effective 도형 스타일 (선 + 채우기) — 도형 선택 중이면 선택
+ *   element 의 style, 비선택이면 다음-그리기 기본 스타일. 표시값이자 모든 조작의
+ *   with* builder base (표시 = base 동일-source)
  * @param onShapeTypeChanged 도형 타입 변경 콜백
  * @param onShapeStyleChanged 도형 스타일 변경 콜백
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
@@ -209,6 +212,10 @@ fun InsertTab(
             ShapeType.entries.forEach { type ->
                 ShapeTypeButton(
                     shapeType = type,
+                    // ShapeDrawing 모드가 1차 게이트 — selectedShapeType 이 effective 값
+                    //   (선택 element 타입) 이어도 grid 강조에 새지 않는다. element 선택은
+                    //   TextInput 모드에서만 성립하는 불변 (ShapeDrawing 진입 시
+                    //   ModeSelectionGuard deselect) 에 의존한다.
                     selected = currentInputMode == InputMode.ShapeDrawing && selectedShapeType == type,
                     onClick = { onShapeTypeChanged(type) }
                 )

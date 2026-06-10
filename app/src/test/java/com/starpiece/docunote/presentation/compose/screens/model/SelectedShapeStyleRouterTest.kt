@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.model
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -10,6 +11,8 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -24,6 +27,11 @@ import org.junit.Test
  *    element 값, 비선택 = 다음-그리기 값.
  * 3. predicate 의 Image-blind 구조 — Image 선택 상황(도형 선택 null)에서 NEXT_DRAW 라우팅 +
  *    다음-그리기 표시 유지 산식 고정 (패널 = Shape 전용, Image 분기 코드 0).
+ * 4. EditorScreen `onShapeStyleChanged` hub 의 결선 동형 — helper 판정을 when 으로 소비해
+ *    SELECTED_ELEMENT → [ShapeViewModel.updateSelectedStyle] / NEXT_DRAW →
+ *    [ShapeViewModel.setStyle] 위임 (relaxed-mockk VM verify,
+ *    SelectedElementDeleteRouterTest 의 hub 동형 패턴). 종착 dispatch 는 VM 내부 책임으로
+ *    ShapeViewModelTest 가 별도 검증한다.
  *
  * 세 함수는 `selectedShapeElement` 단일 입력을 공유하므로 라우팅 판정 = 표시값 = builder base
  * 가 같은 snapshot 에서 파생된다 (동일-source 불변).
@@ -116,5 +124,46 @@ class SelectedShapeStyleRouterTest : BaseTest() {
             nextDrawType = ShapeType.LINE
         )
         assertEquals(ShapeType.LINE, type)
+    }
+
+    // ==================== T-A1-2 / T-A2-2: hub 결선 동형 ====================
+
+    /**
+     * EditorScreen `onShapeStyleChanged` hub 와 동형인 라우팅 로직 — helper 판정을
+     * `val target` 1회 바인딩으로 산출하고 when 분기가 그대로 소비한다 (판정-소비 단일
+     * snapshot).
+     */
+    private fun dispatchStyle(
+        shapeVm: ShapeViewModel,
+        selectedShapeElement: ShapeElement?,
+        shapeStyle: ShapeStyle
+    ) {
+        val target = resolveShapeStyleTarget(selectedShapeElement)
+        when (target) {
+            ShapeStyleTarget.SELECTED_ELEMENT -> shapeVm.updateSelectedStyle(shapeStyle)
+            ShapeStyleTarget.NEXT_DRAW -> shapeVm.setStyle(shapeStyle)
+        }
+    }
+
+    @Test
+    fun `도형 선택 중 emit 은 updateSelectedStyle 로만 위임 - setStyle 0회`() {
+        val shapeVm = mockk<ShapeViewModel>(relaxed = true)
+        val emitted = elementStyle.withLineWidth(5.0f)
+
+        dispatchStyle(shapeVm, selectedShapeElement = selectedElement(), shapeStyle = emitted)
+
+        verify(exactly = 1) { shapeVm.updateSelectedStyle(emitted) }
+        verify(exactly = 0) { shapeVm.setStyle(any()) }
+    }
+
+    @Test
+    fun `도형 비선택 emit 은 setStyle 로만 위임 - updateSelectedStyle 0회`() {
+        val shapeVm = mockk<ShapeViewModel>(relaxed = true)
+        val emitted = nextDrawStyle.withLineWidth(5.0f)
+
+        dispatchStyle(shapeVm, selectedShapeElement = null, shapeStyle = emitted)
+
+        verify(exactly = 1) { shapeVm.setStyle(emitted) }
+        verify(exactly = 0) { shapeVm.updateSelectedStyle(any()) }
     }
 }

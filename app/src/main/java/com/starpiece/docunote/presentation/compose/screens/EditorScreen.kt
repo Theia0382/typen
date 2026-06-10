@@ -51,7 +51,11 @@ import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
+import com.starpiece.docunote.presentation.compose.screens.model.ShapeStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeStyle
+import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeType
 import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolveShapeStyleTarget
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
@@ -186,11 +190,12 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   EditorScreen = collect site / [ToolbarPanel] = stateless presenter / [InsertTab] = selected
  *   비교 site.
  *
- * - **ToolbarPanel default 보존 + 호출 site 명시 cascading**:
+ * - **ToolbarPanel default 보존 + 호출 site effective cascading**:
  *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 은
- *   보존한다 (KISS + backward compat). EditorScreen 호출 site 만 명시 인자 (`selectedShapeType` /
- *   `currentShapeStyle`) 를 cascading 하여, 사용자가 ELLIPSE / LINE / ARROW 토글 시 InsertTab 의
- *   selected 시각이 정확히 반영된다.
+ *   보존한다 (KISS + backward compat). EditorScreen 호출 site 만 effective 값
+ *   (`panelShapeType` / `panelShapeStyle` — 도형 선택 중이면 선택 element 값, 비선택이면
+ *   다음-그리기 값) 을 명시 인자로 cascading 하여, 선택 element 스타일 표시/편집과
+ *   ELLIPSE / LINE / ARROW 도구 토글 시 InsertTab 의 selected 시각이 정확히 반영된다.
  *
  * - **fingerAsPenEnabled cascading**:
  *   fingerAsPenEnabled rememberSaveable hoist + ToolbarPanel cascading + EditorCanvas
@@ -201,9 +206,13 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  * - **Shape**:
  *   [ShapeViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (별도 ViewModel +
  *   EditorScreen 직접 hoist). [HandwritingViewModel] sibling 패턴을 따른다.
- *   `onShapeTypeChanged` / `onShapeStyleChanged` callback 이
- *   `shapeViewModel.setShapeType` + `inputMode = InputMode.ShapeDrawing` 전환 / `shapeViewModel.setStyle`
- *   로 직접 dispatch 결선된다.
+ *   `onShapeTypeChanged` callback 이 `shapeViewModel.setShapeType` +
+ *   `inputMode = InputMode.ShapeDrawing` 전환으로 결선된다. `onShapeStyleChanged` callback 은
+ *   [resolveShapeStyleTarget] 판정 기반 분기 hub 다 — 도형 선택 중이면
+ *   `shapeViewModel.updateSelectedStyle` (선택 element 의 style 교체), 비선택이면
+ *   `shapeViewModel.setStyle` (다음-그리기 기본 스타일) 로 라우팅된다. 패널 표시값
+ *   (`panelShapeStyle` / `panelShapeType`) 도 같은 [selectedShapeElement] collect 값에서
+ *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립한다.
  *
  * - **Image**:
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (dpi 인자 — EditorCanvas
@@ -253,7 +262,9 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
  *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선된다.
  *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
- *   onShapeStyleChanged / onImageInsertRequested) 결선은 현재 미구현이다.
+ *   onShapeStyleChanged / onImageInsertRequested) 도 각각 penConfig state 갱신 /
+ *   ShapeViewModel dispatch (+ InputMode 전환) / 선택-element·다음-그리기 분기 hub /
+ *   SAF image picker 로 결선된다.
  * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
  *   BackspaceNoOp / SelectionClamped / NoOp 은 silent).
@@ -381,10 +392,10 @@ fun EditorScreen(
     //   / `= ShapeStyle.DEFAULT`) 은 보존한다 (KISS + backward compat). 본 EditorScreen 호출
     //   site 는 항상 명시 인자를 cascading 하므로 default fallback 을 사용하지 않는다.
     //
-    // ## 인자 명시 결선
-    // ToolbarPanel 호출 site 가 selectedShapeType / currentShapeStyle 인자를 명시 cascading
-    // 하여, 사용자가 ELLIPSE / LINE / ARROW 토글 시점에 InsertTab 의 selected 시각이
-    // 정확히 반영되도록 한다.
+    // ## 인자 명시 결선 (effective 값 cascading)
+    // ToolbarPanel 호출 site 가 selectedShapeType / currentShapeStyle 인자를 effective 값
+    // ([panelShapeType] / [panelShapeStyle]) 으로 명시 cascading 한다 — 도형 선택 중이면
+    // 선택 element 의 값, 비선택이면 다음-그리기 값이 패널에 표시/편집된다.
     //
     // ## ShapeViewModel state flow 명명
     // ShapeViewModel.kt 의 실제 StateFlow 명은 `selectedShapeType` (ShapeType) +
@@ -392,9 +403,31 @@ fun EditorScreen(
     // `currentShapeStyle` — `currentStyle` ≠ `currentShapeStyle` 명명 차이가 존재하나
     // ToolbarPanel parameter 가 SSoT (presenter 시그니처 보존) — EditorScreen 안에서
     // 변수 명을 `currentShapeStyle` 로 alias 하여 ToolbarPanel 인자 cascading 정합.
+    //
+    // ## effective 계산 — 동일-source 불변
+    // [panelShapeStyle] / [panelShapeType] 은 [resolvePanelShapeStyle] /
+    // [resolvePanelShapeType] 순수 helper 로 derive 한다. 라우팅 판정
+    // ([resolveShapeStyleTarget] — onShapeStyleChanged hub) 과 표시값과 with* builder base
+    // 가 전부 [selectedShapeElement] 단일 collect 값에서 파생되므로 (동일-source 불변),
+    // "표시는 element 값인데 emit base 는 다음-그리기 값" 인 base 부정합이 구조적으로
+    // 차단된다. 기존 [selectedShapeId] collect (context menu dangling 가드 용도) 는 별개
+    // 관심사로 보존한다.
+    //
+    // ## 도형 타입 grid 강조 안전성 (InputMode 불변 의존)
+    // panelShapeType cascading 이 InsertTab 도형 타입 grid 의 selected 강조
+    // (`currentInputMode == ShapeDrawing && selectedShapeType == type`) 에 미치는 부수
+    // 효과는 없다 — element 선택은 TextInput 모드에서만 성립하고 (ShapeDrawing 진입 시
+    // ModeSelectionGuard 가 deselect), grid 강조는 ShapeDrawing 모드가 1차 게이트이므로
+    // 두 상태의 교집합은 steady-state 기준 공집합이다. 이 안전성은 "element 선택은
+    // TextInput 모드 한정" 불변에 의존한다 (ModeSelectionGuard deselect 가 effect 기반이라
+    // 최대 1 composition pass 의 일시 강조 transient 는 자가 해소되는 양성 거동).
     // ============================================================================
     val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
     val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
+    val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+
+    val panelShapeStyle = resolvePanelShapeStyle(selectedShapeElement, currentShapeStyle)
+    val panelShapeType = resolvePanelShapeType(selectedShapeElement, selectedShapeType)
 
     // ============================================================================
     // 도형 그리기 1회 종료 시 자동 모드 해제.
@@ -1094,19 +1127,22 @@ fun EditorScreen(
                         }
                     },
                     // ====================================================================
-                    // selectedShapeType / currentShapeStyle 인자 명시 cascading.
+                    // selectedShapeType / currentShapeStyle 인자 effective 값 cascading.
                     //
-                    //   EditorScreen 의 collectAsState 산출 변수
-                    //   ([selectedShapeType] / [currentShapeStyle]) 를 ToolbarPanel 호출
-                    //   site 에 명시 인자로 cascading 한다. 사용자가 ELLIPSE / LINE / ARROW
-                    //   토글 시 InsertTab 의 selected 시각이 정확히 반영된다.
+                    //   EditorScreen 의 effective 산출 변수 ([panelShapeType] /
+                    //   [panelShapeStyle] — selectedShapeElement 기반 derive) 를 ToolbarPanel
+                    //   호출 site 에 명시 인자로 cascading 한다. 도형 선택 중이면 패널이 선택
+                    //   element 의 타입/스타일을 표시·편집하고 (채우기 섹션 노출도 element 의
+                    //   shapeType.isClosed 기준), 비선택이면 다음-그리기 값으로 fallback 한다.
+                    //   ELLIPSE / LINE / ARROW 도구 토글 시 InsertTab 의 selected 시각도
+                    //   동일 경로로 반영된다 (비선택 시 fallback == 다음-그리기 도구 타입).
                     //   ToolbarPanel 시그니처의 default 값
                     //   (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 은 보존된다 — 본 EditorScreen
                     //   호출 site 만 명시 인자 cascading 하므로 ToolbarPanel 시그니처 변경은 없다
                     //   (backward compat 보존).
                     // ====================================================================
-                    selectedShapeType = selectedShapeType,
-                    currentShapeStyle = currentShapeStyle,
+                    selectedShapeType = panelShapeType,
+                    currentShapeStyle = panelShapeStyle,
 
                     // ====================================================================
                     // Shape + Image callback dispatch.
@@ -1115,8 +1151,14 @@ fun EditorScreen(
                     //   `inputMode = InputMode.ShapeDrawing` 전환 결선. InsertTab Section 1 의
                     //   ShapeType toggle 시 본 callback 으로 ShapeViewModel state 갱신 + InputMode
                     //   전환 후 [EditorCanvas] 의 ShapeDrawing branch 가 활성화된다.
-                    // - **onShapeStyleChanged**: [ShapeViewModel.setStyle] dispatch 결선.
-                    //   ShapeViewModel 의 method 명은 `setStyle` (`setShapeStyle` 이 아닌).
+                    // - **onShapeStyleChanged**: 선택-element / 다음-그리기 의미론적 분기 hub.
+                    //   [resolveShapeStyleTarget] 순수 helper 로 라우팅 대상을 판정한다 —
+                    //   도형 선택 중이면 [ShapeViewModel.updateSelectedStyle] (ReplaceOverlay
+                    //   단일 dispatch — 선택 element 의 style 교체), 아니면
+                    //   [ShapeViewModel.setStyle] (다음-그리기 기본 스타일 — dispatch 0).
+                    //   판정/표시값/builder base 는 모두 [selectedShapeElement] 단일 collect
+                    //   값에서 파생된다 (동일-source 불변). Image 선택 중에는 selectedShapeElement
+                    //   == null 이므로 NEXT_DRAW 로 자연 라우팅된다 (패널 = Shape 전용).
                     // - **onImageInsertRequested**:
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
@@ -1160,11 +1202,21 @@ fun EditorScreen(
                         }
                     },
                     onShapeStyleChanged = { shapeStyle ->
-                        shapeViewModel.setStyle(shapeStyle)
+                        // 판정 1회 바인딩 — collectAsState delegate 는 접근마다 State 를
+                        //   읽으므로 composition 밖 콜백에서 이중 read 하면 when 분기와
+                        //   DEBUG 로그가 별도 판정값을 가질 수 있다. 단일 val 바인딩이
+                        //   invocation-로컬 단일 snapshot (판정-로그 일치) 을 보장한다.
+                        val target = resolveShapeStyleTarget(selectedShapeElement)
+                        when (target) {
+                            ShapeStyleTarget.SELECTED_ELEMENT ->
+                                shapeViewModel.updateSelectedStyle(shapeStyle)
+                            ShapeStyleTarget.NEXT_DRAW ->
+                                shapeViewModel.setStyle(shapeStyle)
+                        }
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "ShapeStyle changed: " +
+                                "ShapeStyle changed: target=$target, " +
                                     "lineColor=${shapeStyle.lineStyle.color}, " +
                                     "lineWidth=${shapeStyle.lineStyle.width}"
                             )
