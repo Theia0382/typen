@@ -95,31 +95,26 @@ interface LibraryRepository {
     suspend fun rename(itemId: String, newName: String): Boolean
 
     /**
-     * 문서 저장 직후 호출 — 백그라운드로 썸네일을 생성하고 인덱스를 갱신한다.
+     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고,
+     * 이어서 썸네일을 재생성하고 인덱스를 갱신한다.
      *
      * # 동작
      *
-     * 본 메서드는 즉시 반환하며, 실제 썸네일 생성은 구현체의 `applicationScope`에서 비동기로 수행된다.
-     * 생성 성공 시 [LibraryItem.thumbnailUri] (상대 경로) 가 갱신되고 `library_index.json` 도 영속화된다.
+     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 no-op — race 방지)
+     * 2. 항목의 `sourceUri` 로
+     *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
+     *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
+     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` / `modifiedAt` 갱신
      *
-     * # 실패 처리
+     * 본문 write (await) 가 백그라운드 썸네일/인덱스 갱신보다 선행 완료되므로, 썸네일 생성
+     * 성공/실패와 무관하게 본문은 디스크에 영속화된다.
      *
-     * 생성 실패 시 로그만 남기고 [LibraryItem.thumbnailUri] 는 `null` 유지 (lazy fallback).
-     * Library UI 는 placeholder 표시 후 사용자 액션에 따라 재시도.
+     * Editor save 경로의 단일 진입점이다.
      *
-     * # 라이프사이클 가정
-     *
-     * - 호출 시 [itemId] 가 인덱스에 존재해야 한다 (없으면 no-op).
-     * - 비동기 생성 도중 [delete] 가 호출되어 항목이 사라진 경우, 생성된 썸네일 파일은 즉시 정리된다.
-     *
-     * # 호출자
-     *
-     * - [createDocument] 내부 자체 호출 (신규 항목 첫 카드 인상)
-     *
-     * @param itemId 썸네일을 생성할 항목 ID (인덱스에 존재해야 함)
-     * @param document 썸네일 소스가 될 [Document] 인스턴스 (첫 페이지만 렌더링됨)
+     * @param itemId 저장 대상 항목 ID (인덱스에 존재해야 함, 없으면 no-op)
+     * @param document 저장할 [Document] 인스턴스 (전체 본문)
      */
-    suspend fun notifyDocumentSaved(itemId: String, document: Document)
+    suspend fun saveDocument(itemId: String, document: Document)
 
     /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.

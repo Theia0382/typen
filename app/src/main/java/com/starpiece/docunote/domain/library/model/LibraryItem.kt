@@ -30,7 +30,7 @@ import kotlinx.serialization.Serializable
  * @property fileSize `.dnote` 파일의 바이트 단위 크기.
  *   `null` = 미측정 (구 인덱스 schemaVersion 1 호환 — `default = null` 로 forward-compat 보장).
  *   Library UI 카드의 메타 영역 표시용. 음수일 수 없습니다 (`require(fileSize >= 0L)`).
- *   갱신 시점: createDocument / saveToLibrary / rename / importFromStream / 자가 복구 (orphan 흡수).
+ *   갱신 시점: createDocument / saveDocument / rename / importFromStream / 자가 복구 (orphan 흡수).
  *
  * @see com.starpiece.docunote.domain.library.repository.LibraryRepository
  */

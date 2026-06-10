@@ -78,7 +78,7 @@ import java.util.zip.ZipInputStream
  * - Instant ISO-8601 자체 — [DocumentMetadataSerializationTest]
  * - manifest.formatVersion Loose / forward compat — 두 테스트
  * - DocumentValidator 호출 — [DocumentValidatorAutoInvocationTest]
- * - Library / Repository 흐름 (createDocument / rename / saveToLibrary) — 별 영역
+ * - Library / Repository 흐름 (createDocument / rename / saveDocument) — 별 영역
  *
  * # 테스트 정책
  *

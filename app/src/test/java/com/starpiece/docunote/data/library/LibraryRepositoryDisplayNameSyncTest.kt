@@ -67,7 +67,7 @@ import java.io.File
  * |----|---------|
  * | AC #2 (createDocument → manifest.displayName + LibraryIndex 갱신) | S1 |
  * | AC #3 (rename → LibraryIndex.displayName 갱신) | S3 |
- * | AC #4 (notifyDocumentSaved 명시 호출 — createDocument / rename / save 흐름 명시) | S4 / S5 (saveDocument 호출 검증) |
+ * | AC #4 (saveDocument 명시 호출 — createDocument / rename / save 흐름 명시) | S4 / S5 (saveDocument 호출 검증) |
  *
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
  * @see com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer

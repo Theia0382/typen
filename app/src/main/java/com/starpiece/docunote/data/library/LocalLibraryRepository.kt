@@ -87,25 +87,25 @@ import java.util.UUID
  * 이 흐름은 Editor 흐름과
  * Library 흐름이 동일한 SSoT 동기화 규약을 따릅니다.
  *
- * # notifyDocumentSaved 명시 호출
+ * # LibraryIndex 동기화 호출 위치 매트릭스
  *
- * 자동 감지 (Repository 가 save 후 자체적으로 LibraryIndex 갱신) 패턴이 아닌, 호출자가
- * 명시적으로 [notifyDocumentSaved] 를 호출하는 패턴을 채택합니다. 본
- * Repository 의 호출 위치 매트릭스:
+ * 자동 감지 (Repository 가 save 후 자체적으로 LibraryIndex 갱신) 패턴이 아닌, 각 mutation
+ * 경로가 명시적으로 [launchThumbnailGeneration] 및 인덱스 갱신을 수행하는 패턴을 채택합니다.
+ * 본 Repository 의 호출 위치 매트릭스:
  *
  * | 호출 위치 | 트리거 | 갱신 항목 |
  * |---------|--------|----------|
  * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
- * | Editor 흐름 (`AutoSaveEffect` 의 onSaved 콜백) | 자동/수동 저장 | 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
+ * | Editor 흐름 ([saveDocument], `AutoSaveEffect` 의 save 콜백) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
  * Library 의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
  *
  * # 썸네일 통합
  *
- * - `notifyDocumentSaved`: [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
- * - `createDocument`: 빈 문서 저장 직후 자체적으로 [notifyDocumentSaved] 호출 (첫 카드 인상 보장)
+ * - [saveDocument]: 본문 write 후 [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
+ * - `createDocument`: 빈 문서 저장 직후 자체적으로 [launchThumbnailGeneration] 호출 (첫 카드 인상 보장)
  * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 정리
  * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
  * (cacheDir 시스템 정리 대비)
@@ -250,10 +250,8 @@ class LocalLibraryRepository(
  Log.d(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
 
  // 빈 문서 썸네일 백그라운드 생성 → 첫 카드 인상 보장
- // mutex.withLock 내부지만 launchThumbnailGeneration 자체는 즉시 반환 (launch 만 수행)
- // notifyDocumentSaved 의 핵심 책임 (썸네일 생성 +
- // 인덱스 thumbnailUri 갱신) 을 createDocument 가 명시적으로 launch 합니다.
- // 외부에서 별도로 notifyDocumentSaved 를 호출할 필요가 없습니다.
+ // mutex.withLock 내부지만 launchThumbnailGeneration 자체는 즉시 반환 (launch 만 수행).
+ // 썸네일 생성 + 인덱스 thumbnailUri 갱신을 createDocument 가 직접 launch 합니다.
  launchThumbnailGeneration(id, documentToSave)
 
  item
@@ -344,44 +342,52 @@ class LocalLibraryRepository(
  }
 
  /**
- * Editor 흐름 (자동 / 수동 저장) 직후 호출되는 명시적 인덱스 갱신 진입점
+ * Editor 흐름 (자동 / 수동 저장) 의 본문 영속화 진입점
  *
- * # 명시 호출 패턴
- *
- * 본 메서드는 호출자 (예: `AutoSaveEffect` 의 `onSaved` 콜백) 가 명시적으로 호출하는
- * 패턴을 채택합니다 (자동 감지 패턴 미사용). DIP 보존 — `LocalDocumentRepository.saveDocument`
- * 는 `LibraryRepository` 의존을 가지지 않으며, Library 동기화 책임은 호출자
- * (Application Layer) 에 위치합니다.
- *
- * # 동작
+ * # 동작 (write -> 썸네일 -> 인덱스 순차 위임)
  *
  * 1. [ensureLoaded] 로 init 완료 보장 (mutex 외부 진입)
- * 2. [_items] 에서 [itemId] 부재 시 no-op (race 방지 — 저장 도중 [delete] 된 항목)
- * 3. [launchThumbnailGeneration] 으로 백그라운드 썸네일 재생성 + 인덱스 thumbnailUri /
- * fileSize / modifiedAt 갱신 (mutex 직렬화)
+ * 2. [_items] 에서 [itemId] 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 [delete] 된
+ *    항목은 no-op (race 방지).
+ * 3. `documentRepository.saveDocument(document, item.sourceUri)` 로 본문 .dnote write
+ *    (suspend, 동기 await). atomic write + SHA-256 + 검증은
+ *    `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로 재구현 없이 위임 (SSoT).
+ * 4. [launchThumbnailGeneration] 으로 썸네일 재생성 + 인덱스 (thumbnailUri / fileSize /
+ *    modifiedAt) 갱신.
  *
- * # createDocument 와의 관계
+ * # body write 의 mutex 배치
  *
- * [createDocument] 는 본 메서드의 핵심 책임 (썸네일 launch) 을 자체적으로 수행합니다 —
- * 빈 문서 첫 카드 인상 보장 + 외부 caller 가 createDocument 직후 별도로 본 메서드를
- * 호출할 필요가 없도록 함. 따라서 본 메서드는 Editor 흐름 (이미 존재하는 항목의 갱신)
- * 전용 진입점입니다.
+ * 본문 write 는 mutex 밖에서 수행한다. write 는 atomic (tmp->최종) 이고 `sourceUri` 등
+ * 인덱스 키를 변경하지 않으며, 단일 사용자 가정 (Library Module HLD §10.2) 하에 동일 항목
+ * 동시 저장이 발생하지 않으므로 인덱스 일관성을 깨지 않는다. 존재 확인 스냅샷 (2단계) 만
+ * mutex 로 보호하고, write 후 delete race 는 [launchThumbnailGeneration] 내부 mutex
+ * 재확인이 orphan 을 정리한다.
  *
- * # 동기화 보장
+ * # 본문 영속화 선행 불변식
  *
- * 본 메서드의 명시 호출 흐름으로 LibraryIndex 동기화 누락 (Library 그리드 stale
- * 표시) 을 방지합니다. Editor 가 .dnote 를 갱신한 직후 호출하면 LibraryIndex 가
- * 다음 [observeAll] emit 에 자연 반영됩니다.
+ * 본문 write (await) 가 [launchThumbnailGeneration] (fire-and-forget) 보다 선행 완료된다.
+ * 따라서 썸네일 생성 성공/실패와 무관하게 본문은 디스크에 영속화된다. `onDispose` flush
+ * (`runBlocking`) 는 본문 write 까지 동기 보장하며, 썸네일/인덱스 갱신은 dispose 후
+ * best-effort 이고 인덱스 stale 는 다음 [observeAll] emit / 재시작 자가 복구가 흡수한다.
  */
- override suspend fun notifyDocumentSaved(itemId: String, document: Document) {
- // ensureLoaded 로 init 완료 보장 후 백그라운드 launch
+ override suspend fun saveDocument(itemId: String, document: Document) {
+ // (1) init 완료 보장 (mutex 외부 진입 - ensureLoaded 패턴)
  ensureLoaded()
- val exists = mutex.withLock { _items.value.any { it.id == itemId } }
- if (!exists) {
- // 이미 삭제된 항목 — no-op (race 방지)
- Log.d(TAG, "notifyDocumentSaved: itemId=$itemId already removed, skip")
+
+ // (2) 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 delete 된 항목은 no-op (race 방지).
+ val item = mutex.withLock { _items.value.firstOrNull { it.id == itemId } }
+ if (item == null) {
+ Log.d(TAG, "saveDocument: itemId=$itemId already removed, skip")
  return
  }
+
+ // (3) 본문 write - atomic / SHA-256 / 검증은 LocalDocumentRepository.saveDocument 내부에
+ // 봉인되어 있으므로 재구현하지 않고 위임. suspend (내부 withContext(Dispatchers.IO)) 로
+ // 동기 await 되어 본문 영속화가 (4) 보다 선행 완료됨을 보장.
+ documentRepository.saveDocument(document, item.sourceUri)
+
+ // (4) 썸네일 재생성 + 인덱스 (thumbnailUri / fileSize / modifiedAt) 갱신.
+ // 본문 write(await) 완료 후에만 호출 - 본문 영속화 선행 불변식.
  launchThumbnailGeneration(itemId, document)
  }
 
@@ -402,7 +408,7 @@ class LocalLibraryRepository(
  * # 호출 위치
  *
  * - [createDocument] 끝 (mutex 내부에서 호출되어도 launch 자체는 비동기)
- * - [notifyDocumentSaved] (mutex 외부)
+ * - [saveDocument] (mutex 외부, 본문 write 후)
  *
  * @param itemId 대상 항목 ID
  * @param document 썸네일 소스 [Document]
@@ -431,7 +437,7 @@ class LocalLibraryRepository(
  return@withLock
  }
  // 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
- // 수정된 경우 — 예: 저장 후 notifyDocumentSaved 경로 — 동기화).
+ // 수정된 경우 — 예: 저장 후 saveDocument 경로 — 동기화).
  val updated = current.copy(
  thumbnailUri = relativePath,
  modifiedAt = maxOf(current.modifiedAt, System.currentTimeMillis()),
