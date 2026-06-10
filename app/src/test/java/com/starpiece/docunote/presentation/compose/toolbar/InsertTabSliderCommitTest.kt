@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.shape.model.FillStyle
-import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
@@ -46,6 +45,7 @@ import org.robolectric.annotation.Config
  * | T-D2-1 | element style 주입 → 패널 표시 | pt 라벨 "3pt" + 해당 색 버튼 isSelected ∧ testTag 매칭 노드 정확히 1 |
  * | T-D2-2 | `selectedShapeType = RECTANGLE` 주입 | 채우기 섹션 노드 존재 |
  * | T-D2-3 | TextInput + 임의 `selectedShapeType` 주입 | 도형 타입 grid 범위 isSelected 노드 0 (InputMode 게이트, steady-state) |
+ * | T-D2-3 양성 컨트롤 | ShapeDrawing + RECTANGLE 주입 | isSelected ∧ contentDescription("사각형") 노드 정확히 1 — T-D2-3 absence oracle 의 matcher 도달성 고정 |
  *
  * 모든 oracle 은 실 노드 semantics 측정이다 — Slider 는 `SetProgress` 액션 보유 노드로,
  * 색 버튼은 `colorButton-{ARGB hex}` testTag + selected semantics 로 식별한다.
@@ -111,8 +111,10 @@ class InsertTabSliderCommitTest : BaseTest() {
     }
 
     /**
-     * T-D4-1 — 정상 drag 1회 (down→move→up 단일 제스처) 에서
-     * `onShapeStyleChanged` 가 release 시점에 정확히 1회 emit 된다 (drag-중 emit 0).
+     * T-D4-1 — 정상 drag 1회에서 `onShapeStyleChanged` 가 release 시점에 정확히 1회
+     * emit 된다. 제스처를 down+move 블록과 up 블록으로 분리하고 release 직전 emit 0 을
+     * 중간 단언해 "drag-중 emit 0" 과 "release 시점 emit" 을 테스트 단독으로 직접 관측한다
+     * (첫 move 에서 emit 후 release 침묵인 가상 구현도 RED).
      */
     @Test
     fun `single drag gesture emits exactly once at release`() {
@@ -123,8 +125,13 @@ class InsertTabSliderCommitTest : BaseTest() {
             down(center)
             moveBy(Offset(width / 4f, 0f))
             moveBy(Offset(width / 4f, 0f))
-            up()
         }
+        composeRule.waitForIdle()
+
+        // release 전 — drag 중 emit 0 (구 즉시-emit 회귀 직접 관측)
+        assertThat(emitted).isEmpty()
+
+        sliderNode().performTouchInput { up() }
         composeRule.waitForIdle()
 
         assertThat(emitted).hasSize(1)
@@ -250,5 +257,24 @@ class InsertTabSliderCommitTest : BaseTest() {
             composeRule.onAllNodes(isSelected() and hasContentDescription(label))
                 .assertCountEquals(0)
         }
+    }
+
+    /**
+     * T-D2-3 양성 컨트롤 — ShapeDrawing 모드 + RECTANGLE 주입 시 동일 matcher family
+     * (isSelected ∧ hasContentDescription("사각형")) 가 정확히 1개 노드에 도달한다.
+     *
+     * T-D2-3 의 absence oracle (count 0) 이 라벨 문자열/semantics 병합 드리프트로 공허
+     * 통과(vacuous pass)하지 않도록 matcher 도달 가능성을 스위트 안에서 고정한다.
+     */
+    @Test
+    fun `shape drawing mode marks injected shape type selected`() {
+        setInsertTab(
+            styleProvider = { elementBase },
+            inputMode = InputMode.ShapeDrawing,
+            shapeType = ShapeType.RECTANGLE
+        ) {}
+
+        composeRule.onAllNodes(isSelected() and hasContentDescription("사각형"))
+            .assertCountEquals(1)
     }
 }

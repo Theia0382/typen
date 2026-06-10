@@ -110,11 +110,16 @@ class SelectedShapeStyleRouterTest : BaseTest() {
 
     @Test
     fun `도형 선택 null 이면 패널 표시 style 은 다음-그리기 값 fallback`() {
+        // DEFAULT 와 상이한 독립 리터럴 — 구현이 파라미터를 무시하고 DEFAULT 를
+        //   하드코딩 fallback 하는 회귀를 판별하는 passthrough oracle (초록 5pt).
+        val nonDefaultNextDraw = ShapeStyle(
+            lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 5.0f)
+        )
         val style = resolvePanelShapeStyle(
             selectedShapeElement = null,
-            nextDrawStyle = nextDrawStyle
+            nextDrawStyle = nonDefaultNextDraw
         )
-        assertEquals(nextDrawStyle, style)
+        assertEquals(nonDefaultNextDraw, style)
     }
 
     @Test
