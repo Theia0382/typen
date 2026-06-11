@@ -11,9 +11,11 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageEngine
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -33,7 +35,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform path.
+ * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform + style path.
  *
  * # 책임 영역
  *
@@ -41,7 +43,9 @@ import org.junit.Test
  * - 선택된 [ImageElement] 삭제는 단일 [EditorCommand.RemoveOverlay] dispatch (owner pageId
  *   식별 + RemoveOverlay) 로,
  * - 선택된 [ImageElement] 의 이동 / 크기 조절 / 회전은 완성 element 산출 후 단일
- *   [EditorCommand.ReplaceOverlay] dispatch (owner pageId 식별 + ReplaceOverlay) 로
+ *   [EditorCommand.ReplaceOverlay] dispatch (owner pageId 식별 + ReplaceOverlay) 로,
+ * - 선택된 [ImageElement] 의 스타일 변경은 style 교체 element 산출 후 단일
+ *   [EditorCommand.ReplaceOverlay] dispatch (내용-동일 dirty-guard 선두 차단) 로
  *
  * 정합됨을 검증합니다.
  *
@@ -69,6 +73,15 @@ import org.junit.Test
  * 8. **선택 영역 없음** — selectImage 호출 0 → transform → dispatch 0.
  * 9. **owner page 식별 실패** — transform 산출 후 owner page 없음 → ReplaceOverlay dispatch 0 + 핸들 캐시 무갱신.
  * 10. **핸들 캐시 갱신** — transform 직후 selectedImageElement 가 완성 element 로 동기 갱신.
+ *
+ * ## style path (ReplaceOverlay)
+ * 11. **updateSelectedImageStyle** — 선택 중 새 style → style 교체 element 로 단일 ReplaceOverlay
+ * dispatch + selectedImageElement (핸들 캐시) 동기 갱신 + setDocument 0.
+ * 12. **내용-동일 dirty-guard** — 선택 element 의 style 과 내용 동일한 값 적용 → dispatch 0
+ * (구조적 equality), 내용 상이 값 → dispatch 1, 적용 직후 같은 값 재적용 → 추가 dispatch 0
+ * (replace 핸들 캐시 동기 갱신 + 가드 결합).
+ * 13. **선택 영역 없음** — selectImage 호출 0 → updateSelectedImageStyle → dispatch 0 + 예외 0
+ * (선두 null-guard silent no-op).
  *
  * # 비검증 영역 (책임 분리)
  *
@@ -435,17 +448,142 @@ class ImageViewModelTest : BaseTest() {
  )
  }
 
+ // ========================================
+ // Test 11: updateSelectedImageStyle → ReplaceOverlay dispatch + 핸들 캐시 동기 갱신
+ // ========================================
+
+ /**
+ * 선택된 image 의 updateSelectedImageStyle → style 교체 element 로 단일 ReplaceOverlay
+ * dispatch. setDocument 직접 우회 0.
+ *
+ * id / bounds / zOrder / referenceKey / mimeType / transform 는 source 보존, style 만 새
+ * 값으로 교체됨을 필드 단위로 검증 (ImageElement reference equality → slot capture).
+ * dispatch 직후 selectedImageElement (핸들 SSoT) 도 동일 완성 element 로 동기 갱신됨을 검증.
+ */
+ @Test
+ fun `updateSelectedImageStyle — style 교체 element 로 단일 ReplaceOverlay dispatch + 핸들 캐시 동기 갱신`() = runTest {
+ // Arrange — single page + single image overlay (DEFAULT style).
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ val captured = slot<EditorCommand.ReplaceOverlay>()
+ every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+ // Act — 빨강 8pt border 의 distinct style 적용.
+ val newStyle = ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ imageViewModel.updateSelectedImageStyle(newStyle)
+
+ // Assert — 단일 ReplaceOverlay dispatch + style 교체 element 필드 검증.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ assertEquals(pageId, captured.captured.pageId)
+ assertImageElementEquals(
+ expectedSource = image,
+ expectedTransform = image.transform,
+ actual = captured.captured.element,
+ expectedStyle = newStyle
+ )
+ // 핸들 캐시 (selectedImageElement) 동기 갱신 — dispatch element 와 동일 인스턴스.
+ assertEquals(captured.captured.element, imageViewModel.selectedImageElement.value)
+ // setDocument 직접 우회 path 폐기 — 호출 0.
+ verify(exactly = 0) { editorViewModel.setDocument(any(), any(), any()) }
+ }
+
+ // ========================================
+ // Test 12: 내용-동일 dirty-guard → dispatch 0 / 내용-상이 → dispatch 1
+ // ========================================
+
+ /**
+ * 선택 element 의 style 과 내용 동일한 [ImageStyle] 적용 시 ReplaceOverlay dispatch 0.
+ *
+ * ReplaceOverlay 는 내용 동일에도 Success + bufferable=false 라 매 호출 1 Undo entry 가
+ * 쌓이므로(같은 값 재탭 / 무이동 Slider commit), updateSelectedImageStyle 선두의 내용-동일
+ * dirty-guard 가 dispatch 전에 차단함을 검증. 비교가 reference equality 가 아닌 data class
+ * 구조적 equality 임을 고정하기 위해 동일 내용의 **별도 인스턴스**를 적용한다. 내용 상이
+ * 값은 가드를 통과하여 dispatch 1 (정상 경로 보존).
+ *
+ * Act 3 은 적용 성공 직후 같은 값 재적용 (같은 값 재탭 연타 모사) — replace 가 핸들 캐시
+ * (selectedImageElement) 를 동기 갱신하므로 가드가 **신값 기준**으로 재차 차단해 추가
+ * dispatch 0 (캐시 동기 갱신 + 가드 결합 봉인, 재탭 연타 Undo 무오염).
+ */
+ @Test
+ fun `updateSelectedImageStyle — 내용-동일 style 은 dispatch 0, 내용-상이 style 은 dispatch 1`() = runTest {
+ // Arrange — DEFAULT style 의 image 선택.
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ // Act 1 — 내용 동일 + 별도 인스턴스 (ImageStyle() == ImageStyle.DEFAULT, 참조 상이).
+ imageViewModel.updateSelectedImageStyle(ImageStyle())
+
+ // Assert 1 — dirty-guard 차단 → dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+
+ // Act 2 — 내용 상이 style.
+ imageViewModel.updateSelectedImageStyle(
+ ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+
+ // Assert 2 — 가드 통과 → 단일 dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+
+ // Act 3 — 적용 성공 직후 같은 값 재적용 (같은 값 재탭 연타 모사).
+ //   replace 가 핸들 캐시(selectedImageElement)를 동기 갱신했으므로 가드가 신값 기준으로
+ //   재차 차단해야 한다 — 캐시 동기 갱신 회귀 시 이 단언이 RED.
+ imageViewModel.updateSelectedImageStyle(
+ ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+
+ // Assert 3 — dispatch 1 유지 (추가 dispatch 0).
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ // ========================================
+ // Test 13: 선택 영역 없음 → updateSelectedImageStyle dispatch 0
+ // ========================================
+
+ /**
+ * 선택 element 없음 (selectImage 호출 0) 상태의 updateSelectedImageStyle → 선두 null-guard 가
+ * silent no-op 으로 흡수 — dispatch 0 + 예외 0.
+ */
+ @Test
+ fun `updateSelectedImageStyle — 선택 영역 없음 시 dispatch 0 silent no-op`() = runTest {
+ // Arrange — image 가 document 에 존재하지만 selectImage 호출 0.
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+
+ // Act — 예외 없이 조용히 무시되어야 함.
+ imageViewModel.updateSelectedImageStyle(
+ ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ )
+
+ // Assert — dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
  /**
  * 완성 [ImageElement] 의 필드 단위 검증 helper.
  *
  * [ImageElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.
  * id / bounds / zOrder / referenceKey / mimeType 는 [expectedSource] 에서 보존되고,
- * transform 만 [expectedTransform] (data class — 구조 동등) 으로 결합됨을 검증.
+ * transform 은 [expectedTransform] (data class — 구조 동등), style 은 [expectedStyle]
+ * (기본 = source 보존, style path 는 교체 값 명시) 로 검증.
  */
  private fun assertImageElementEquals(
  expectedSource: ImageElement,
  expectedTransform: ElementTransform,
- actual: com.starpiece.docunote.domain.document.model.PageElement
+ actual: com.starpiece.docunote.domain.document.model.PageElement,
+ expectedStyle: ImageStyle = expectedSource.style
  ) {
  check(actual is ImageElement) { "expected ImageElement but got ${actual::class.simpleName}" }
  assertEquals(expectedSource.id, actual.id)
@@ -454,6 +592,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(expectedSource.referenceKey, actual.referenceKey)
  assertEquals(expectedSource.mimeType, actual.mimeType)
  assertEquals(expectedTransform, actual.transform)
+ assertEquals(expectedStyle, actual.style)
  }
 
  // ========================================

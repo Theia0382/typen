@@ -4,10 +4,13 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
@@ -24,7 +27,10 @@ import org.junit.Test
  *   ImageViewModel 의 move / resize / rotate) 과 동일 입력에 동일 결과를 산출(산술 이식
  *   무손실). resize 골든 값은 [com.starpiece.docunote.application.viewmodel.ShapeViewModel]
  *   단위 테스트의 BOTTOM_RIGHT delta(100,100) 케이스와 동일.
- * - **자식 필드 보존**: Shape(geometry/style/shapeType) / Image(referenceKey/mimeType).
+ * - **자식 필드 보존**: Shape(geometry/style/shapeType) / Image(referenceKey/mimeType/style).
+ *   Image style 은 비기본(border 설정) fixture 로 3 변환(move/resize/rotate) 각각 보존을 검증
+ *   — 기본값 fixture 만으로는 명시 재생성의 style 누락(기본값 silent reset)이 통과해 버리는
+ *   false-green 을 차단.
  * - **누적 동치 (R8 — UX 격상)**: N-프레임 시퀀스 구동 결과 == 동일 총변위 단일 call.
  *   - move / rotate: frame-증분 additive 누적 == 단일 total.
  *   - resize: grab-base total-delta == 단일 total. Image scale 곱산의 frame-증분 누적 drift
@@ -139,6 +145,37 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(1.1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1.1f, resized.transform.scaleY, 1e-4f)
         assertEquals(image.bounds, resized.bounds) // bounds 불변.
+    }
+
+    // ========================================
+    // Image — style 보존 (비기본 fixture)
+    // ========================================
+
+    @Test
+    fun `Image rebuildMoved — 비기본 style 보존`() {
+        val image = borderedImage()
+        val moved = imageRebuilder.rebuildMoved(image, 300, -200)
+
+        assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
+        assertEquals(image.style, moved.style)
+    }
+
+    @Test
+    fun `Image rebuildResized — 비기본 style 보존 (grabSnapshot 기준)`() {
+        val image = borderedImage()
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
+
+        assertEquals(1.1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(image.style, resized.style)
+    }
+
+    @Test
+    fun `Image rebuildRotated — 비기본 style 보존`() {
+        val image = borderedImage()
+        val rotated = imageRebuilder.rebuildRotated(image, 30f)
+
+        assertEquals(ElementTransform(rotation = 30f), rotated.transform)
+        assertEquals(image.style, rotated.style)
     }
 
     // ========================================
@@ -278,5 +315,27 @@ class ElementRebuilderTest : BaseTest() {
         referenceKey = "media/img-test.png",
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
+    )
+
+    /**
+     * 비기본 style(border 설정) fixture — style 보존 검증 전용.
+     *
+     * [ImageStyle.DEFAULT] 와 내용 상이한 border 를 설정해, 명시 재생성에서 style 인자가
+     * 누락(기본값 silent reset)되면 보존 단언이 RED 가 되도록 구성.
+     */
+    private fun borderedImage(): ImageElement = ImageElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(0, 0, 1000, 1000),
+        zOrder = 0,
+        referenceKey = "media/img-test.png",
+        mimeType = "image/png",
+        transform = ElementTransform.IDENTITY,
+        style = ImageStyle(
+            border = LineStyle(
+                color = 0xFFFF0000.toInt(),
+                width = 4.0f,
+                dashPattern = LineDash.DASH
+            )
+        )
     )
 }

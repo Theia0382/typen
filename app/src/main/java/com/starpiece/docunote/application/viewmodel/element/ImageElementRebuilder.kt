@@ -17,6 +17,12 @@ import kotlin.math.sin
  * frame-증분 스케일을 매 프레임 곱하면 누적 drift 가 발생합니다. grab-base total-delta 가
  * 이를 차단합니다.
  *
+ * # 보존 계약
+ *
+ * 각 rebuild 메서드는 transform 산술 외 inline 필드(referenceKey / mimeType / style) 를 전부
+ * 보존합니다 — [ImageElement] 는 plain class 라 명시 재생성 시 필드를 누락해도 컴파일이
+ * 통과하므로(기본값으로 silent reset), 보존은 단위 테스트가 회귀 방어선입니다.
+ *
  * @see ImageElement
  * @see ElementTransform
  */
@@ -31,7 +37,8 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             zOrder = element.zOrder,
             referenceKey = element.referenceKey,
             mimeType = element.mimeType,
-            transform = combined
+            transform = combined,
+            style = element.style
         )
     }
 
@@ -69,7 +76,8 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             zOrder = grabSnapshot.zOrder,
             referenceKey = grabSnapshot.referenceKey,
             mimeType = grabSnapshot.mimeType,
-            transform = combined
+            transform = combined,
+            style = grabSnapshot.style
         )
     }
 
@@ -82,7 +90,8 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             zOrder = element.zOrder,
             referenceKey = element.referenceKey,
             mimeType = element.mimeType,
-            transform = combined
+            transform = combined,
+            style = element.style
         )
     }
 
