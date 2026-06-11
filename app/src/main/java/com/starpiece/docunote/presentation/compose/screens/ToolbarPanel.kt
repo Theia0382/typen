@@ -190,6 +190,8 @@ fun ToolbarPanel(
                 currentShapeStyle = currentShapeStyle,
                 onShapeTypeChanged = onShapeTypeChanged,
                 onShapeStyleChanged = onShapeStyleChanged,
+                selectedImageStyle = selectedImageStyle,
+                onImageStyleChanged = onImageStyleChanged,
                 onImageInsertRequested = onImageInsertRequested,
                 onPageBreakInsertRequested = onPageBreakInsertRequested,
                 modifier = Modifier.fillMaxWidth()
