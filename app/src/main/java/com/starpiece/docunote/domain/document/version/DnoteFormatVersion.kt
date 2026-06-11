@@ -120,8 +120,15 @@ data class DnoteFormatVersion(
          *   v2.5 .dnote 의 Long 좌표를 정상 디코딩. v2.5 reader 는 v2.4 .dnote 의 Int
          *   좌표를 자연 widening. 2.0 / 2.1 / 2.3 / 2.4 / 2.5 는 같은 Major 이므로
          *   Loose 호환 (forward / backward).
+         * - **v2.6**: `ImageElement` 에 `style: ImageStyle` 필드 추가 —
+         *   `border: LineStyle?` (영구 테두리 선 스타일, null = 테두리 없음) +
+         *   `crop: ImageCrop?` (정규화 분율 crop 예약 자리, null = crop 없음).
+         *   필드 기본값 `ImageStyle.DEFAULT` 보유로 v2.5 이하 파일 (style 키 부재) 도
+         *   정상 로드되며 (backward), v2.5 reader 는 `ignoreUnknownKeys=true` 로
+         *   미지 키 style 을 안전하게 흡수 (forward). 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6
+         *   은 같은 Major 이므로 Loose 호환 (forward / backward).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 5)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 6)
 
         /**
          * "Major.Minor" 형식 정규식.

@@ -209,36 +209,39 @@ class DnoteFormatVersionTest {
  * CURRENT 버전 검증.
  *
  * Lineage (DnoteFormatVersion.kt 의 @JvmField CURRENT KDoc 참조):
- * - 1.0 (초기) → 1.1 (displayName) → 2.0 / 2.1 / 2.3 / 2.4 / 2.5
- * (Page-First + char-level FlowRange + RectEMU/PointEMU Long 격상 + StrokePoint Long 격상).
+ * - 1.0 (초기) → 1.1 (displayName) → 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6
+ * (Page-First + char-level FlowRange + RectEMU/PointEMU Long 격상 + StrokePoint Long 격상
+ * + ImageElement style 필드 추가).
  *
- * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.5 (StrokePoint x/y/timestamp
- * wire format Int → Long 격상 + StrokeElement.baseWidth Float 직렬화 정합 명시).
+ * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.6 (ImageElement 에
+ * `style: ImageStyle` — border: LineStyle? / crop: ImageCrop? 예약 — 필드 추가.
+ * 기본값 보유 + ignoreUnknownKeys 로 v2.x Loose 호환).
  * Loose 호환성 (Major 일치) 정책 — Major 2 안 minor 변동 모두 호환.
  */
  @Test
- fun `CURRENT should be 2 dot 5 (StrokePoint Long 격상)`() {
+ fun `CURRENT should be 2 dot 6 (ImageElement style 필드 추가)`() {
  // When
  val current = DnoteFormatVersion.CURRENT
 
  // Then
- assertThat(current).isEqualTo(DnoteFormatVersion(2, 5))
- assertThat(current.toString()).isEqualTo("2.5")
+ assertThat(current).isEqualTo(DnoteFormatVersion(2, 6))
+ assertThat(current.toString()).isEqualTo("2.6")
  }
 
  /**
- * Major 2 안 minor 호환성 — CURRENT (2.5) ↔ 2.0 / 2.1 / 2.3 / 2.4 Loose 호환.
+ * Major 2 안 minor 호환성 — CURRENT (2.6) ↔ 2.0 / 2.1 / 2.3 / 2.4 / 2.5 Loose 호환.
  *
  * Major 1 (1.0 / 1.1) 은 reader 호환 영역 외 (Major 불일치 — isCompatibleWith=false).
  */
  @Test
- fun `CURRENT 2_5 should be compatible with file versions 2_0 to 2_4 (Loose Major 2)`() {
+ fun `CURRENT 2_6 should be compatible with file versions 2_0 to 2_5 (Loose Major 2)`() {
  // Given
- val current = DnoteFormatVersion.CURRENT // 2.5
+ val current = DnoteFormatVersion.CURRENT // 2.6
  val fileV20 = DnoteFormatVersion(2, 0)
  val fileV21 = DnoteFormatVersion(2, 1)
  val fileV23 = DnoteFormatVersion(2, 3)
  val fileV24 = DnoteFormatVersion(2, 4)
+ val fileV25 = DnoteFormatVersion(2, 5)
 
  // When + Then
  assertThat(current.isCompatibleWith(fileV20)).isTrue()
@@ -246,8 +249,10 @@ class DnoteFormatVersionTest {
  assertThat(current.isCompatibleWith(fileV21)).isTrue()
  assertThat(current.isCompatibleWith(fileV23)).isTrue()
  assertThat(fileV23.isCompatibleWith(current)).isTrue()
- // v2.4 ↔ v2.5 양방향 forward / backward compat
  assertThat(current.isCompatibleWith(fileV24)).isTrue()
  assertThat(fileV24.isCompatibleWith(current)).isTrue()
+ // v2.5 ↔ v2.6 양방향 forward / backward compat
+ assertThat(current.isCompatibleWith(fileV25)).isTrue()
+ assertThat(fileV25.isCompatibleWith(current)).isTrue()
  }
 }
