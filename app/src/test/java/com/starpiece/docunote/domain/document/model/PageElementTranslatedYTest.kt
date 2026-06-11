@@ -3,9 +3,12 @@ package com.starpiece.docunote.domain.document.model
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
@@ -247,6 +250,31 @@ class PageElementTranslatedYTest {
         assertThat(translated.referenceKey).isEqualTo("media/img-test.png")
         assertThat(translated.mimeType).isEqualTo("image/png")
         assertThat(translated.transform).isEqualTo(originalTransform)
+    }
+
+    @Test
+    fun `ImageElement translatedY preserves non-default style`() {
+        val nonDefaultStyle = ImageStyle(
+            border = LineStyle(
+                color = 0xFFFF0000.toInt(),
+                width = 4.0f,
+                dashPattern = LineDash.DASH
+            )
+        )
+        val original = ImageElement(
+            id = ElementId.generate(),
+            bounds = baseBounds,
+            zOrder = 1,
+            referenceKey = "media/img-style.png",
+            mimeType = "image/png",
+            style = nonDefaultStyle
+        )
+
+        val translated = original.translatedY(deltaY = 300L)
+
+        assertThat(translated.style).isEqualTo(nonDefaultStyle)
+        assertThat(translated.bounds.top).isEqualTo(500)
+        assertThat(translated.bounds.bottom).isEqualTo(1_100)
     }
 
     @Test
