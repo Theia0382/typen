@@ -261,7 +261,7 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 
 - v2.7 schema 의 manifest 는 항상 `"formatVersion": "2.6"`.
 - reader 는 `formatVersion` 의 major 값으로 분기합니다 (§8.3 formatVersion bump 정책).
-- v2.7 reader 는 v2.3~v2.6 .dnote 도 Loose Major 호환으로 정상 로드. v2.3~v2.6 reader 는 v2.7 .dnote 도 동일하게 Loose Major 호환으로 로드 (`ignoreUnknownKeys` 로 `ImageElement.style` 등 신규 필드 흡수).
+- v2.7 reader 는 v2.3~v2.6 .dnote 도 Loose Major 호환으로 정상 로드. v2.3~v2.6 reader 는 본 명세 schema 로 저장된 .dnote (wire `"2.6"`) 도 동일하게 Loose Major 호환으로 로드 (`ignoreUnknownKeys` 로 `ImageElement.style` 등 신규 필드 흡수).
 - 문서 명세 버전과 wire `formatVersion` 은 독립 lineage 입니다 — 본 명세 (문서 v2.7) 가 기술하는 wire schema 의 `formatVersion` 은 `"2.6"` 이며, 1:1 재정렬하지 않습니다.
 
 ---
@@ -1114,6 +1114,7 @@ val json = Json {
 - **알 수 없는 sealed 자식 (`"type"` 값)**: v2.7 reader 가 모르는 discriminator 값 (예: 미래 v2.x 가 추가한 `"chart"`) 을 만나면 `kotlinx.serialization.SerializationException` 이 발생합니다. 본 명세에서는 알 수 없는 자식의 fallback 정책을 정의하지 않습니다 (확장 정책 §8.4).
 - **JSON number 의 Int/Long 폭**: kotlinx-serialization 의 JSON number 는 Int / Long 폭에 무관하게 동일 wire format (decimal 정수 표기) 으로 직렬화됩니다. Int 디코더와 Long 디코더 사이의 자연 호환으로 양방향 forward / backward compat 이 자동 보장됩니다.
 - **default 명시 인코딩**: writer 는 `encodeDefaults = true` 로 기본값도 명시 인코딩하여, 향후 reader 가 default 변경 (예: `lineSpacing = 1.0` → `1.15`) 을 안전하게 흡수합니다.
+- **명시적 null 직렬화**: `explicitNulls` 는 kotlinx.serialization JSON 기본값 (`true`) 을 별도 설정 없이 사용합니다 — nullable 필드의 null 값이 키 생략이 아닌 명시적 `null` 로 직렬화됩니다 (§6.6.4 `ImageStyle.border` / `crop` 의 null 명시 wire 형상의 근거).
 
 ### 8.3 formatVersion bump 정책
 

@@ -30,6 +30,7 @@ Image Module은 Docunote 문서에 이미지를 삽입, 변환(이동/크기 조
 - 이미지 바이너리의 in-memory 저장 (`referenceKey` 기반)
 - `ImageElement` (PageElement sealed 자식 3/3) 빌드 및 Document overlay 추가
 - 이미지 선택/이동/크기 조절/회전/삭제 상태 머신 관리
+- 이미지 테두리 스타일 (`ImageStyle.border`) 편집 및 렌더링
 - Bitmap 디코딩 + LRU 캐시 기반 렌더링
 - 편집 핸들 (8 ResizeHandle + 1 RotationHandle) 렌더링
 - `.dnote` media/ 파트 통합 (serialize/deserialize)
@@ -61,6 +62,7 @@ graph TB
         IL[ImageLayer<br/><i>@Composable</i>]
         HR[HandleRenderer<br/><i>공유 유틸리티</i>]
         CTH[CanvasTransformHelper<br/><i>object</i>]
+        LPC[LinePaintConfigurator<br/><i>object</i>]
     end
 
     IEI -->|implements| IE
@@ -69,13 +71,14 @@ graph TB
 
     IVM -->|uses| IE
     IVM -->|writes| IBS
-    IVM -->|dispatches| EC[EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay]
+    IVM -->|dispatches| EC[EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReplaceOverlay]
 
     IRI -->|implements| IR
     IRI -->|reads| IBSR
     IRI -->|uses| IBC
     IRI -->|delegates| HR
     IRI -->|uses| CTH
+    IRI -->|delegates| LPC
 
     IL -->|calls| IR
 
@@ -113,6 +116,7 @@ sequenceDiagram
     MBS-->>IBC: ByteArray
     IBC-->>IRI: Bitmap (decoded + cached)
     IRI->>Canvas: drawBitmap / renderPlaceholder
+    IRI->>Canvas: drawRect (테두리 — style.border non-null 시,<br/>drawBitmap 직후. placeholder 경로 미적용)
 
     Note over User,Canvas: === .dnote 저장 흐름 ===
     EVM-->>MBS: serialize 시 resolveBytes(referenceKey)
@@ -781,14 +785,7 @@ object LinePaintConfigurator {
 }
 ```
 
-| 항목 | 변환 |
-|------|------|
-| `color` | ARGB Int 그대로 |
-| `strokeWidth` | Points -> Pixel (`CoordinateSystem.pointToPixel` — px 리터럴 진입 지점이 없는 단일 변환 지점) |
-| `strokeCap` / `strokeJoin` | `LineCap` / `LineJoin` enum 매핑 |
-| `pathEffect` | `dashIntervals` 산식 (strokeWidth 배수: DASH `[4sw, 2sw]` / DOT `[sw, 2sw]` / DASH_DOT `[4sw, 2sw, sw, 2sw]`) 으로 `DashPathEffect` 생성. SOLID 는 `null` 해제 |
-
-`paint.style` / `paint.isAntiAlias` 는 설정하지 않습니다 (호출측 소유 — 풀링 Paint 가 STROKE + antiAlias 고정 초기화). 상세는 [renderer spec](/Docs/Specs/renderer/docunote-renderer-spec-v0.10) 참조.
+`paint.style` / `paint.isAntiAlias` 는 설정하지 않습니다 (호출측 소유 — 풀링 Paint 가 STROKE + antiAlias 고정 초기화). 변환 규약 (color / pt -> px 두께 / cap·join 매핑 / dash 산식) 의 단일 정의는 [renderer spec v0.10 section 5.6](/Docs/Specs/renderer/docunote-renderer-spec-v0.10) 입니다.
 
 ---
 
@@ -891,7 +888,7 @@ graph LR
 |------|----------|
 | [Domain Model Spec v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (section 3.9.3 / section 5.8) |
 | [.dnote Format Spec v2.7](/Docs/Specs/dnote/dnote-format-spec-v2.7) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (section 6.6.4) |
-| [LayoutEngine Spec v0.3](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3) | Split/Merge 시 overlay translatedY 사용 (section 8.3 / section 9.3) |
+| [LayoutEngine Spec v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) | Split/Merge 시 overlay translatedY 사용 (section 8.3 / section 9.3) |
 | [Renderer Spec v0.10](/Docs/Specs/renderer/docunote-renderer-spec-v0.10) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸 |
 | [Shape Spec v0.2](/Docs/Specs/shape/docunote-shape-spec-v0.2) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용) |
 | [Editor Spec v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) | Image 선택 중 insert 탭 스타일 라우팅 (section 11.5) |
