@@ -50,8 +50,11 @@ import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
 import com.starpiece.docunote.presentation.compose.screens.model.ShapeStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolveImageStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelImageStyle
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeStyle
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeType
 import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
@@ -466,6 +469,21 @@ fun EditorScreen(
     val imageViewModel: ImageViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel, dpi) }
     )
+
+    // ============================================================================
+    // Image 스타일 패널 표시값 derive (동일-source 불변) — Shape effective derive 블록 대칭.
+    //
+    // 판정([resolveImageStyleTarget] — onImageStyleChanged hub)과 표시값·with* builder base
+    // ([panelImageStyle]) 가 전부 [selectedImageElement] 단일 collect 값에서 파생된다 —
+    // "표시는 element 값인데 emit base 는 다른 값" 인 base 부정합을 구조적으로 차단한다.
+    // panelImageStyle 의 non-null 자체가 InsertTab 의 Image 스타일 섹션 전환 게이트다
+    // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
+    // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
+    // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. 기존 selectedImageId collect
+    // (context menu dangling 가드) 는 별개 관심사로 보존한다.
+    // ============================================================================
+    val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+    val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
 
     // ============================================================================
     // ElementControllerSet 조립 (합성 site) — element 조작 입력 단일 진입점.
@@ -1146,6 +1164,19 @@ fun EditorScreen(
                     currentShapeStyle = panelShapeStyle,
 
                     // ====================================================================
+                    // selectedImageStyle 인자 effective 값 cascading.
+                    //
+                    //   EditorScreen 의 derive 변수 ([panelImageStyle] —
+                    //   selectedImageElement 기반 derive) 를 ToolbarPanel 호출 site 에 명시
+                    //   인자로 cascading 한다. non-null = Image 선택 중 (선택 element 의
+                    //   style 이 패널 표시값 + with* builder base), null = Image 비선택.
+                    //   ToolbarPanel 시그니처의 default 값 (`= null`) 은 보존된다 — 본
+                    //   EditorScreen 호출 site 만 명시 인자 cascading 하므로 기존
+                    //   호출처/Preview 는 무영향 (backward compat 보존).
+                    // ====================================================================
+                    selectedImageStyle = panelImageStyle,
+
+                    // ====================================================================
                     // Shape + Image callback dispatch.
                     //
                     // - **onShapeTypeChanged**: [ShapeViewModel.setShapeType] state 갱신 +
@@ -1158,8 +1189,17 @@ fun EditorScreen(
                     //   단일 dispatch — 선택 element 의 style 교체), 아니면
                     //   [ShapeViewModel.setStyle] (다음-그리기 기본 스타일 — dispatch 0).
                     //   판정/표시값/builder base 는 모두 [selectedShapeElement] 단일 collect
-                    //   값에서 파생된다 (동일-source 불변). Image 선택 중에는 selectedShapeElement
-                    //   == null 이므로 NEXT_DRAW 로 자연 라우팅된다 (패널 = Shape 전용).
+                    //   값에서 파생된다 (동일-source 불변). Image 선택 중에는 패널이 Image
+                    //   스타일 섹션으로 전환되어 Shape 스타일 emit 이 발생하지 않는다
+                    //   (selectedShapeElement == null 의 NEXT_DRAW 귀결은 방어 의미).
+                    // - **onImageStyleChanged**: Image 선택-element 라우팅 hub.
+                    //   [resolveImageStyleTarget] 순수 helper 로 라우팅 대상을 판정한다 —
+                    //   Image 선택 중이면 [ImageViewModel.updateSelectedImageStyle]
+                    //   (ReplaceOverlay 단일 dispatch — 선택 element 의 style 교체), 비선택이면
+                    //   no-op drop (Image 는 다음-그리기 스타일 상태가 없어 NEXT_DRAW 등가물
+                    //   부재 — 패널 게이트로 정상 도달 불가, emit↔deselect race 방어 분기).
+                    //   판정/표시값/builder base 는 모두 [selectedImageElement] 단일 collect
+                    //   값에서 파생된다 (동일-source 불변).
                     // - **onImageInsertRequested**:
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
@@ -1220,6 +1260,24 @@ fun EditorScreen(
                                 "ShapeStyle changed: target=$target, " +
                                     "lineColor=${shapeStyle.lineStyle.color}, " +
                                     "lineWidth=${shapeStyle.lineStyle.width}"
+                            )
+                        }
+                    },
+                    onImageStyleChanged = { imageStyle ->
+                        // 판정 1회 바인딩 — collectAsState delegate 이중 read 방지
+                        //   (onShapeStyleChanged 동형).
+                        val target = resolveImageStyleTarget(selectedImageElement)
+                        when (target) {
+                            ImageStyleTarget.SELECTED_ELEMENT ->
+                                imageViewModel.updateSelectedImageStyle(imageStyle)
+                            // 패널 게이트로 정상 도달 불가 — emit↔deselect race 방어.
+                            ImageStyleTarget.NONE -> Unit
+                        }
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "ImageStyle changed: target=$target, " +
+                                    "border=${imageStyle.border}"
                             )
                         }
                     },
