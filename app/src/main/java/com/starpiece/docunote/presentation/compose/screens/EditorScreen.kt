@@ -194,10 +194,11 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   비교 site.
  *
  * - **ToolbarPanel default 보존 + 호출 site effective cascading**:
- *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 은
- *   보존한다 (KISS + backward compat). EditorScreen 호출 site 만 effective 값
- *   (`panelShapeType` / `panelShapeStyle` — 도형 선택 중이면 선택 element 값, 비선택이면
- *   다음-그리기 값) 을 명시 인자로 cascading 하여, 선택 element 스타일 표시/편집과
+ *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT` /
+ *   `selectedImageStyle = null`) 은 보존한다 (KISS + backward compat). EditorScreen 호출
+ *   site 만 effective 값 (`panelShapeType` / `panelShapeStyle` — 도형 선택 중이면 선택
+ *   element 값, 비선택이면 다음-그리기 값 — 과 `panelImageStyle`) 을 명시 인자로
+ *   cascading 하여, 선택 element 스타일 표시/편집과
  *   ELLIPSE / LINE / ARROW 도구 토글 시 InsertTab 의 selected 시각이 정확히 반영된다.
  *
  * - **fingerAsPenEnabled cascading**:
@@ -223,7 +224,14 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 를 등록하여 URI
  *   결과 시점에 [resolveTargetPageIdForOverlay] 위임 + [ImageViewModel.insertImage] dispatch
  *   결선한다. `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
- *   (image MIME filter wildcard) 로 직접 결선된다.
+ *   (image MIME filter wildcard) 로 직접 결선된다. `onImageStyleChanged` callback 은
+ *   [resolveImageStyleTarget] 판정 기반 hub 다 — Image 선택 중이면
+ *   `imageViewModel.updateSelectedImageStyle` (선택 element 의 style 교체, ReplaceOverlay
+ *   단일 dispatch), 비선택이면 no-op drop 으로 라우팅된다 (Image 는 다음-그리기 스타일
+ *   상태가 없어 Shape 의 NEXT_DRAW 등가물이 부재 — emit↔deselect race 방어 분기).
+ *   패널 표시값 (`panelImageStyle`) 도 같은 [selectedImageElement] collect 값에서
+ *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립하며,
+ *   `panelImageStyle` 의 non-null 자체가 [InsertTab] 의 Image 테두리 섹션 전환 게이트다.
  *
  * - **Shape + Image 공유 helper**:
  *   [resolveTargetPageIdForOverlay] helper 가 [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
@@ -264,10 +272,11 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  * - ToolbarPanel 의 텍스트 서식 4 callback
  *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
  *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선된다.
- *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
- *   onShapeStyleChanged / onImageInsertRequested) 도 각각 penConfig state 갱신 /
- *   ShapeViewModel state 갱신 (+ InputMode 전환) / 선택-element·다음-그리기 분기 hub /
- *   SAF image picker 로 결선된다.
+ *   손글씨 / 도형 / 이미지 5 callback (onPenConfigChanged / onShapeTypeChanged /
+ *   onShapeStyleChanged / onImageStyleChanged / onImageInsertRequested) 도 각각
+ *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
+ *   선택-element·다음-그리기 분기 hub / 선택-element 라우팅 hub (SELECTED_ELEMENT 위임,
+ *   NONE no-op drop) / SAF image picker 로 결선된다.
  * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
  *   BackspaceNoOp / SelectionClamped / NoOp 은 silent).

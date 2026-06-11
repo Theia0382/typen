@@ -201,12 +201,18 @@ class LinePaintConfiguratorTest : BaseTest() {
 
     @Test
     fun `LPC-12 — configure 는 paint style 과 isAntiAlias 를 건드리지 않는다`() {
-        val paint = newStrokePaint()
+        // 계약-반대값 초기화 — configure 가 STROKE / antiAlias=true 를 "설정" 하는
+        // 비접촉 위반 회귀가 들어오면 본 단언이 RED 가 되도록 관측 가능하게 구성한다
+        // (계약 기대값으로 초기화하면 동일-값 설정 회귀를 구분 관측할 수 없다).
+        val paint = Paint().apply {
+            style = Paint.Style.FILL
+            isAntiAlias = false
+        }
 
         LinePaintConfigurator.configure(paint, LineStyle(), dpi = 160f)
 
-        // 호출측 소유 계약 — STROKE / antiAlias 초기화 고정 유지.
-        assertThat(paint.style).isEqualTo(Paint.Style.STROKE)
-        assertThat(paint.isAntiAlias).isTrue()
+        // 호출측 소유 계약 — configure 후에도 호출측이 설정한 값이 그대로 보존된다.
+        assertThat(paint.style).isEqualTo(Paint.Style.FILL)
+        assertThat(paint.isAntiAlias).isFalse()
     }
 }

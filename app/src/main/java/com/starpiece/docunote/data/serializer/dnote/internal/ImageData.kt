@@ -10,7 +10,8 @@ package com.starpiece.docunote.data.serializer.dnote.internal
  * 함께 보관한다.
  *
  * Lifecycle:
- * 1. DnoteDocumentSerializer.serialize 단계에서 생성 — resolve 성공한 ImageElement 별로 1개
+ * 1. DnoteDocumentSerializer.serialize 단계에서 생성 — resolve 성공한 referenceKey 별로 1개
+ *    (동일 referenceKey 의 다중 ImageElement placement 는 dedup — 단일 ImageData)
  * 2. ZIP "media/" entry 작성 시 사용 (referenceKey == ZIP entry name)
  * 3. serialize 종료 시점에 GC 대상 (외부 노출 없음)
  *

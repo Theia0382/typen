@@ -29,22 +29,25 @@ import org.robolectric.RobolectricTestRunner
  * 테스트 범위:
  * - border 상이 2-element 연속 render 시 풀링 borderPaint 의 per-call 전 필드 재설정
  *   (element 간 속성 누수 0 — draw 호출 시점 Paint 필드 capture 로 관측)
+ * - 테두리 rect == bitmap dst rect (stroke 중심 정렬 — inset/expand 0, 독립 리터럴
+ *   1 inch @ 160dpi => RectF(0, 0, 160, 160))
  * - border null([ImageStyle.DEFAULT]) 이미지에는 테두리 drawRect 미발생
  * - placeholder 경로(bitmap null)에는 border 미적용 — 테두리 drawRect 가
  *   `bitmap != null` 분기 내부에만 존재
  *
- * Canvas 는 MockK record 로 관측한다 — 풀링 Paint 는 호출 간 변이되므로 draw 호출
- * "시점"의 필드 값을 snapshot 으로 capture 한다 (참조 비교 금지).
+ * Canvas 는 MockK record 로 관측한다 — 풀링 Paint / RectF 는 호출 간 변이되므로 draw
+ * 호출 "시점"의 필드 값을 snapshot 으로 capture 한다 (참조 비교 금지).
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererImplBorderTest : BaseTest() {
 
-    /** draw 호출 시점의 Paint 필드 snapshot (풀링 Paint 변이 대비). */
+    /** draw 호출 시점의 Paint / RectF 필드 snapshot (풀링 인스턴스 변이 대비 — 값 복사). */
     private data class PaintSnapshot(
         val color: Int,
         val strokeWidth: Float,
         val pathEffectPresent: Boolean,
-        val style: Paint.Style
+        val style: Paint.Style,
+        val rect: RectF
     )
 
     private val screenDpi = 160f
@@ -85,12 +88,15 @@ class ImageRendererImplBorderTest : BaseTest() {
     private fun recordingCanvas(snapshots: MutableList<PaintSnapshot>): Canvas {
         val canvas = mockk<Canvas>(relaxed = true)
         every { canvas.drawRect(any<RectF>(), any()) } answers {
+            val rect = firstArg<RectF>()
             val paint = secondArg<Paint>()
             snapshots += PaintSnapshot(
                 color = paint.color,
                 strokeWidth = paint.strokeWidth,
                 pathEffectPresent = paint.pathEffect != null,
-                style = paint.style
+                style = paint.style,
+                // dstRect 는 풀링 인스턴스 — 호출 시점 값 복사 필수 (참조 보관 금지).
+                rect = RectF(rect)
             )
         }
         return canvas
@@ -131,6 +137,12 @@ class ImageRendererImplBorderTest : BaseTest() {
         assertThat(second.strokeWidth).isWithin(tolerance).of(2.222222f)
         assertThat(second.pathEffectPresent).isFalse()
         assertThat(second.style).isEqualTo(Paint.Style.STROKE)
+
+        // 테두리 rect == bitmap dst rect — stroke 중심 정렬 (inset/expand 0).
+        // 독립 리터럴: bounds 1 inch (914,400 EMU) @ 160dpi => RectF(0, 0, 160, 160).
+        val expectedRect = RectF(0f, 0f, 160f, 160f)
+        assertThat(first.rect).isEqualTo(expectedRect)
+        assertThat(second.rect).isEqualTo(expectedRect)
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -41,11 +42,14 @@ import org.robolectric.annotation.Config
  * |---------|--------|
  * | selectedImageStyle = null | Shape 스타일 그룹("선 색상"/"선 두께"/"선 패턴") 노출 + Image 테두리 섹션("테두리") 부재 |
  * | selectedImageStyle non-null | Image 테두리 섹션 노출 + Shape 스타일 그룹·채우기 부재 + 페이지 나누기/이미지 삽입/도형 grid 잔존 |
+ * | 테두리 없음 base | 토글("테두리")만 노출 — 색상/두께/패턴 컨트롤 부재 (FillType.SOLID 팔레트 표시 선례 동형) |
  * | 테두리 토글 on (border null base) | `onImageStyleChanged` 정확히 1회 — 검정 2pt 실선 기본 테두리 (독립 리터럴) |
  * | 테두리 토글 off | `withBorder(null)` 형상 emit 1회 |
  * | 테두리 토글 on 재탭 (border 보유 base) | 기존 테두리 보존 내용-동일 emit — 기본값으로 초기화되지 않음 |
  * | 두께 Slider drag 1회 | drag 중 emit 0 + release 시점 정확히 1 emit (독립 리터럴 width 10pt) |
  * | drag 중 외부 base 교체 → up | emit 0 — stale drag 드롭 |
+ * | drag 중 선택 해제 (base → null) → up | emit 0 — Image 섹션 composition 이탈로 drag state 소멸 |
+ * | Shape 두께 drag 중 Image 선택 전환 (base null → non-null) → up | `onShapeStyleChanged` emit 0 — Shape 그룹 composition 이탈 |
  * | 테두리 색 버튼 click | 즉시 1 emit — 주입 base 의 색만 교체 (독립 리터럴) |
  * | 테두리 패턴 SegmentedButton click | 즉시 1 emit — 주입 base 의 패턴만 교체 (독립 리터럴) |
  *
@@ -111,10 +115,12 @@ class InsertTabImageStyleTest : BaseTest() {
      * (RECTANGLE) 으로 주입해 "채우기 섹션 부재" 단언이 공허 통과하지 않게 한다.
      *
      * @param imageStyleProvider selectedImageStyle 공급자 (외부 base 교체 모사용 state 읽기)
+     * @param onShapeStyleChanged Shape 스타일 emit 캡처 콜백 (패널 전환 late commit 관측용)
      * @param onImageStyleChanged emit 캡처 콜백
      */
     private fun setInsertTab(
         imageStyleProvider: () -> ImageStyle?,
+        onShapeStyleChanged: (ShapeStyle) -> Unit = {},
         onImageStyleChanged: (ImageStyle) -> Unit = {}
     ) {
         composeRule.setContent {
@@ -124,7 +130,7 @@ class InsertTabImageStyleTest : BaseTest() {
                     selectedShapeType = ShapeType.RECTANGLE,
                     currentShapeStyle = ShapeStyle.DEFAULT,
                     onShapeTypeChanged = {},
-                    onShapeStyleChanged = {},
+                    onShapeStyleChanged = onShapeStyleChanged,
                     selectedImageStyle = imageStyleProvider(),
                     onImageStyleChanged = onImageStyleChanged,
                     modifier = Modifier.width(240.dp)
@@ -328,6 +334,59 @@ class InsertTabImageStyleTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(emitted).isEmpty()
+    }
+
+    /**
+     * T6(d) — 두께 Slider drag 중 선택이 해제되면 (base → null, 패널 Shape 모드 복귀)
+     * Image 테두리 섹션이 composition 에서 이탈하며 진행 중 drag state 가 함께 소멸한다 —
+     * release 시점 `onImageStyleChanged` emit 0 (deselect race 의 composition 이탈
+     * 2차 방어 경로 직접 관측). up 은 root 주입 — Image Slider 노드가 이미 소멸한 상태.
+     */
+    @Test
+    fun `deselect during drag drops border width commit via composition exit`() {
+        val emitted = mutableListOf<ImageStyle>()
+        var base by mutableStateOf<ImageStyle?>(borderedBase)
+        setInsertTab(imageStyleProvider = { base }) { emitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.runOnIdle { base = null }
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+    }
+
+    /**
+     * T6(d) 역방향 — Shape 선 두께 Slider drag 중 Image 선택 전환 (selectedImageStyle
+     * null → non-null) 시 Shape 스타일 그룹이 composition 에서 이탈하며 진행 중 drag 가
+     * 소멸한다 — release 시점 `onShapeStyleChanged` late commit 0 (패널 전환의 동적
+     * 회귀 방어). Image 측 spurious emit 0 도 함께 단언한다.
+     */
+    @Test
+    fun `panel switch during shape drag drops stale shape width commit`() {
+        val shapeEmitted = mutableListOf<ShapeStyle>()
+        val imageEmitted = mutableListOf<ImageStyle>()
+        var base by mutableStateOf<ImageStyle?>(null)
+        setInsertTab(
+            imageStyleProvider = { base },
+            onShapeStyleChanged = { shapeEmitted += it }
+        ) { imageEmitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.runOnIdle { base = borderedBase }
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertThat(shapeEmitted).isEmpty()
+        assertThat(imageEmitted).isEmpty()
     }
 
     /**

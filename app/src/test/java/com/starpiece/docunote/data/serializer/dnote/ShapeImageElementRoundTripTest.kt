@@ -472,7 +472,7 @@ class ShapeImageElementRoundTripTest {
  //
  // crop 은 wire format 예약 자리 (production producer 없음) — 테스트 전용 fixture 로
  // ImageCrop 4 필드의 encode / decode 를 실제 구동하여 예약 자리의 직렬화 결함을
- // 본 단계에서 검출한다.
+ // 본 테스트가 검출한다.
  val cropStyle = ImageStyle(
  border = LineStyle(width = 1.5f),
  crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
@@ -648,12 +648,10 @@ class ShapeImageElementRoundTripTest {
  /**
  * Image byte 영역이 wire 된 [DnoteDocumentSerializer] 를 생성한다.
  *
- * — F helper 정정 (K-Plan-Iter2-7).
- *
  * [DnoteDocumentSerializer] 의 `imageByteSourceResolver` 생성자 인자 (default =
  * [ImageByteSourceResolver.EMPTY]) 를 helper 별 [mediaBytes] Map 으로 주입하여,
  * ImageElement 를 포함한 round-trip 시나리오의 `.dnote` ZIP `media/` entry 가 정상
- * 영속화되도록 한다. main code 의 시그니처 ( ) 정합.
+ * 영속화되도록 한다.
  *
  * @param mediaBytes referenceKey → raw byte payload 매핑 (테스트 dummy bytes 면 충분).
  */
