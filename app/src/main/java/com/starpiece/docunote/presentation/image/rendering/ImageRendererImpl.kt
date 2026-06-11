@@ -13,6 +13,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
+import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
 // 동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
 //   `Interface + InterfaceImpl` 패턴 (TextRendererImpl / BackgroundRendererImpl) 을 따른다.
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -24,10 +25,12 @@ import com.starpiece.docunote.presentation.rendering.ImageRenderer
  * [CanvasTransformHelper.withElementTransform]를 사용하여 이동/회전/스케일 변환을 적용합니다.
  *
  * 렌더링 경로:
- * 1. [ImageBitmapCache]에서 Bitmap 조회 (Base64 -> Bitmap 디코딩 + LRU 캐시)
+ * 1. [ImageBitmapCache]에서 Bitmap 조회 (referenceKey -> raw byte -> Bitmap 디코딩 + LRU 캐시)
  * 2. EMU 좌표 -> Pixel 좌표 변환
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
  * 4. [Canvas.drawBitmap]으로 렌더링
+ * 5. 사용자 테두리 렌더링 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
+ *    non-null 시 — [LinePaintConfigurator] 로 Paint 구성 후 [Canvas.drawRect])
  *
  * 패턴 참조: [ShapeRendererImpl][com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl]
  * - Paint 풀링 (GC 압력 제거)
@@ -201,6 +204,21 @@ class ImageRendererImpl(
     }
 
     /**
+     * 영구 테두리 Paint (재사용)
+     *
+     * [com.starpiece.docunote.domain.image.model.ImageStyle.border] 가 non-null 인
+     * 이미지의 사용자 테두리 렌더링에 사용됩니다. per-element 속성
+     * (color / strokeWidth / cap / join / pathEffect)은 매 호출
+     * [LinePaintConfigurator.configure] 가 전부 재설정하므로 element 간 속성 누수가
+     * 구조적으로 차단됩니다. `style` (STROKE) / `isAntiAlias` 는 본 초기화 고정이며
+     * configure 가 건드리지 않습니다 (호출측 소유 계약).
+     */
+    private val borderPaint = Paint().apply {
+        isAntiAlias = true
+        style = Paint.Style.STROKE
+    }
+
+    /**
      * 재사용 가능한 RectF (GC 압력 제거)
      *
      * drawBitmap의 dst 파라미터로 사용됩니다.
@@ -225,6 +243,9 @@ class ImageRendererImpl(
      * 2. EMU -> Pixel 좌표 변환
      * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
      * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링
+     * 5. 사용자 테두리 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
+     *    non-null 시) — drawBitmap 직후 [borderPaint] 로 [Canvas.drawRect].
+     *    플레이스홀더 경로에는 적용하지 않음 (오류 진단 시각과 스타일 비결합).
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 렌더링할 ImageElement
@@ -262,7 +283,17 @@ class ImageRendererImpl(
         ) {
             if (bitmap != null) {
                 canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
+                // 사용자 테두리 — drawBitmap 직후 이미지 위에 그린다 (테두리 의미 정합).
+                // withElementTransform 블록 내부라 회전된 이미지의 테두리가 자동 회전 정합.
+                // STROKE drawRect 는 stroke 중심 정렬 (Shape 외곽선 / HandleRenderer 와 동일 거동).
+                // 두께는 pt -> pointToPixel(생성자 주입 dpi) — LinePaintConfigurator 가 단일
+                // 변환 지점 (매체 DPI 동등성: Editor / PDF / Thumbnail / ephemeral 공유 본문).
+                element.style.border?.let { border ->
+                    LinePaintConfigurator.configure(borderPaint, border, dpi)
+                    canvas.drawRect(dstRect, borderPaint)
+                }
             } else {
+                // placeholder (디코딩 실패 진단 시각)에는 스타일을 적용하지 않는다.
                 renderPlaceholder(canvas, dstRect)
             }
         }
