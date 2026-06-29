@@ -344,12 +344,12 @@ class ImageViewModel(
      * [ImageElement] 는 plain class 라 element 전체 비교는 reference equality 가 되어 무의미하므로
      * 금지합니다.
      *
-     * # 선택 snapshot 의존 (Undo 비재동기화)
+     * # 선택 snapshot 의 document 재정합
      *
-     * mutator base 인 [ElementTransformController.selectedElement] 는 select 시점 조회 값을
-     * replace 가 동기 갱신하는 snapshot 으로, Undo 적용 시 재동기화되지 않습니다. 현재
-     * presentation 에 Undo 호출 배선이 없어 stale base 경로는 도달 불가하며, Undo 를 UI 로
-     * 노출하는 시점에는 Shape/Image 양측의 selectedElement 재동기화 설계가 함께 필요합니다.
+     * mutator base 인 [ElementTransformController.selectedElement] 는 select/replace 가 동기
+     * 갱신하는 snapshot 이되, document StateFlow emit 시 mode-게이트 재정합 관찰자가 Undo/Redo 로
+     * 되돌려진 진실로 핸들을 재동기화합니다(변환 활성 중에는 ephemeral 우선). 따라서 Undo 적용
+     * 후에도 base 가 stale 로 남지 않으며, Shape/Image 양측이 동일 controller 코드로 정합됩니다.
      */
     fun updateSelectedImageStyle(style: ImageStyle) {
         val element = controller.selectedElement.value ?: return

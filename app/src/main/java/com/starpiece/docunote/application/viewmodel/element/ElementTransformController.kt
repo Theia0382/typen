@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlin.reflect.KClass
 
@@ -76,7 +78,10 @@ class ElementTransformController<E : PageElement>(
 
     private val _selectedElement = MutableStateFlow<E?>(null)
     /**
-     * 핸들 SSoT — drag-중 ephemeral 미리보기, [finishTransform] 후 document 재파생으로 정합.
+     * 핸들 SSoT — 변환 활성(MOVING/RESIZING/ROTATING) 중에는 ephemeral 미리보기 override 채널이며,
+     * IDLE/SELECTED 에서는 [editorViewModel] 의 document StateFlow emit 시 [selectedId] 기준으로
+     * 재정합됩니다(Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지). element 가 document 에서
+     * 사라지면 선택을 해제합니다. 재정합 관찰자는 클래스 말미 `init` 블록에 정의됩니다.
      */
     val selectedElement: StateFlow<E?> = _selectedElement.asStateFlow()
 
@@ -377,5 +382,45 @@ class ElementTransformController<E : PageElement>(
             }
         }
         return null
+    }
+
+    // ==================== document 재정합 관찰자 ====================
+
+    /**
+     * document StateFlow 재정합 — Undo/Redo 등으로 document 가 갱신될 때 선택 핸들을 되돌려진
+     * 진실로 재동기화합니다(stale 핸들 방지).
+     *
+     * - **변환 활성**(MOVING/RESIZING/ROTATING) 중에는 ephemeral 미리보기가 우선이므로 재정합을
+     *   건너뜁니다(live preview 무간섭). 물리 동시 입력 시 미커밋 ephemeral 이 document 로 덮이는
+     *   꼬임을 차단합니다.
+     * - **IDLE/SELECTED** 에서는 document 를 권위 source 로 삼아 [selectedId] 로 재해결하여
+     *   [selectedElement] 를 갱신합니다. element 가 document 에서 사라지면(예: Undo of insert)
+     *   선택을 해제합니다.
+     *
+     * `finishTransform` 직후 settle gap 에서는 동일 값 StateFlow 가 재발행되지 않아 OLD geometry
+     * 로의 역재정합이 발생하지 않습니다(flicker 0) — 유일한 document emit(committed)이 ephemeral 과
+     * 동일값으로 확인 정합되고, Undo 의 document emit(reverted)만이 핸들을 실제로 이동시킵니다.
+     *
+     * 본 관찰자는 상태 property 선언 이후(클래스 말미)에 배치되어, 첫 emit 동기 전달 시 미초기화
+     * property 접근을 차단합니다.
+     */
+    init {
+        editorViewModel.document
+            .onEach { document ->
+                if (_mode.value == ElementTransformMode.MOVING ||
+                    _mode.value == ElementTransformMode.RESIZING ||
+                    _mode.value == ElementTransformMode.ROTATING
+                ) {
+                    return@onEach
+                }
+                val id = _selectedId.value ?: return@onEach
+                val resolved = findElement(document, id)
+                if (resolved == null) {
+                    deselect()
+                } else {
+                    _selectedElement.value = resolved
+                }
+            }
+            .launchIn(scope)
     }
 }

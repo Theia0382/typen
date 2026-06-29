@@ -26,6 +26,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -630,8 +631,88 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
+    // document 재정합 (Undo 핸들 재동기 — D6/R2)
+    // ========================================
+
+    @Test
+    fun `document reverted emit (Undo 모사) — SELECTED 에서 핸들 reverted 재정합 (D6, pre-fix RED)`() = runTest(UnconfinedTestDispatcher()) {
+        // backgroundScope 가 Unconfined 라 document emit 시 재정합 관찰자가 동기 처리된다.
+        // 관찰자 미배선 시 finishTransform 후 ephemeral(MOVED) 이 잔류해 IDENTITY 단정이 RED 가 된다.
+        // reverted document emit 이 실제로 관찰자를 발화시켜 핸들을 IDENTITY 로 snap 해야만 GREEN.
+        val id = ElementId.generate()
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
+        val controller = newController(backgroundScope)
+        controller.select(id)
+        controller.beginTransform()
+        controller.move(300, -200)   // ephemeral MOVED (offset 300,-200).
+        controller.finishTransform() // mode=SELECTED, ReplaceOverlay dispatch(mockk no-op), ephemeral=MOVED.
+
+        // 실 engine 의 ReplaceOverlay 커밋 모사 — document 가 MOVED 로 갱신.
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = 300, offsetY = -200))))
+        advanceUntilIdle()
+        // committed geometry 와 ephemeral 동일 — 무변화 정합 sanity.
+        assertEquals(300L, controller.selectedElement.value?.transform?.offsetX)
+
+        // Undo 모사 — document 가 조작 직전(IDENTITY)으로 되돌아감.
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
+        advanceUntilIdle()
+
+        // 핸들이 reverted(IDENTITY)로 snap — AC1 end-to-end 핵심. (pre-fix: MOVED offset 300 잔류 RED)
+        assertEquals(ElementTransform.IDENTITY, controller.selectedElement.value?.transform)
+        assertEquals(id, controller.selectedElement.value?.id)
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `MOVING 중 document emit — ephemeral 우선 재정합 skip (R2)`() = runTest(UnconfinedTestDispatcher()) {
+        // mode-게이트 검증 — 관찰자에 mode 가드가 없으면 외부 document(-999)로 재정합되어 RED.
+        val id = ElementId.generate()
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
+        val controller = newController(backgroundScope)
+        controller.select(id)
+        controller.beginTransform()
+        controller.move(300, -200)   // mode=MOVING, ephemeral offset 300.
+
+        // 변환 활성 중 document 가 외부 변경되어도 관찰자는 skip (live preview 무간섭).
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = -999, offsetY = 0))))
+        advanceUntilIdle()
+
+        // mode=MOVING → 관찰자 skip → ephemeral(offset 300) 유지.
+        assertEquals(300L, controller.selectedElement.value?.transform?.offsetX)
+        assertEquals(ElementTransformMode.MOVING, controller.mode.value)
+    }
+
+    @Test
+    fun `document 에서 선택 element 소멸 — SELECTED 에서 deselect 유지 (UDQ-5, pre-fix RED)`() = runTest(UnconfinedTestDispatcher()) {
+        // 관찰자 미배선 시 element 가 사라져도 선택이 잔류해 assertNull 이 RED.
+        val id = ElementId.generate()
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
+        val controller = newController(backgroundScope)
+        controller.select(id)
+
+        // element 가 document 에서 사라짐(예: Undo of insert / Redo of delete) → 핸들 해제.
+        documentFlow.value = documentWithOverlays(emptyList())
+        advanceUntilIdle()
+
+        assertNull(controller.selectedId.value)
+        assertNull(controller.selectedElement.value)
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+    }
+
+    // ========================================
     // Fixture helpers (ShapeViewModelTest 정합)
     // ========================================
+
+    private fun shapeWithTransform(id: ElementId, transform: ElementTransform): ShapeElement =
+        ShapeElement(
+            id = id,
+            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            style = ShapeStyle.DEFAULT,
+            transform = transform
+        )
 
     private fun shapeElementAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement {
         require(right > left)
