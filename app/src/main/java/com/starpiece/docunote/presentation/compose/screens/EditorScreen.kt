@@ -32,7 +32,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -49,6 +51,7 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
@@ -494,6 +497,16 @@ fun EditorScreen(
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
     val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
 
+    // element transform 활성 판정 — Ctrl+Z/Y 차단 게이트.
+    // Shape / Image 의 공통 조작 상태(ElementTransformMode)를 OR 합성한다. drag(MOVING/RESIZING/
+    // ROTATING) 진행 중에는 미커밋 ephemeral 상태라, 이때 키보드 단축키가 document 를 교체하면
+    // release 시 stale ephemeral 이 잘못 커밋될 수 있어 단축키를 소비만 하고 dispatch 하지 않는다.
+    val shapeTransformMode by shapeViewModel.shapeMode.collectAsState()
+    val imageTransformMode by imageViewModel.imageMode.collectAsState()
+    val anyElementTransformActive =
+        shapeTransformMode.isElementTransformActive() ||
+            imageTransformMode.isElementTransformActive()
+
     // ============================================================================
     // ElementControllerSet 조립 (합성 site) — element 조작 입력 단일 진입점.
     //
@@ -809,6 +822,43 @@ fun EditorScreen(
     //   에서 keyboardController?.show() 를 호출하여 cascading 한다.
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    // composing 활성 시 강제 commit (text 보존).
+    //   composing 중 커서 이동 / Undo 가 발생하면 composing buffer 와 EditorEngine 커서 위치가
+    //   불일치하여 데이터 손상이 발생할 수 있다. composition 을 null 로 설정하면 Compose framework
+    //   가 finishComposingText() 를 호출하여 composing 을 확정한다. bare 문자 키는 본 헬퍼를
+    //   거치지 않으므로 IME 위임이 보존된다.
+    fun finalizeComposingIfActive() {
+        if (imeTextFieldValue.composition != null) {
+            imeTextFieldValue = TextFieldValue(
+                text = imeTextFieldValue.text,
+                selection = TextRange(imeTextFieldValue.text.length),
+                composition = null
+            )
+        }
+    }
+
+    // Ctrl 조합 단축키 핸들러 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩).
+    //   함수로 추출하여 단축키 도달성 보강 시 호출 지점(현재 Row.onPreviewKeyEvent)만 옮기면
+    //   되도록 한다. 어떤 키 → 어떤 동작인지의 판정은 순수 함수 [resolveCtrlShortcut] 가 단일
+    //   소유하며, 본 핸들러는 그 판정 결과를 VM dispatch 로 wiring 만 한다.
+    fun handleCtrlShortcut(keyEvent: KeyEvent): Boolean =
+        when (resolveCtrlShortcut(keyEvent.key, anyElementTransformActive)) {
+            CtrlShortcutAction.Undo -> {
+                finalizeComposingIfActive()
+                editorViewModel.undo()
+                true
+            }
+            CtrlShortcutAction.Redo -> {
+                finalizeComposingIfActive()
+                editorViewModel.redo()
+                true
+            }
+            // transform 활성 중 — 소비만 하고 dispatch 0 (ephemeral ↔ document 불변식 보존).
+            CtrlShortcutAction.Consume -> true
+            // 그 외 Ctrl 조합 — 미처리 → IME / system 위임.
+            CtrlShortcutAction.Ignore -> false
+        }
+
     // Scaffold 안 SnackbarHost.
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -869,12 +919,14 @@ fun EditorScreen(
                         // finishComposingText() 를 호출하여 composing 을 확정한다.
                         // text 는 보존하여 이미 모델에 반영된 composing text 소실을 방지.
                         val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
-                        if (isNavigationOrControl && imeTextFieldValue.composition != null) {
-                            imeTextFieldValue = TextFieldValue(
-                                text = imeTextFieldValue.text,
-                                selection = TextRange(imeTextFieldValue.text.length),
-                                composition = null
-                            )
+                        if (isNavigationOrControl) finalizeComposingIfActive()
+
+                        // Ctrl 조합 단축키(Undo/Redo) — primary 배치는 본 Row.onPreviewKeyEvent.
+                        //   외장 키보드(블루투스 / 키보드 커버) 시점 Ctrl+Z / Ctrl+Y 가 descendant-first
+                        //   preview 로 본 path 에 도달하면 단축키 핸들러가 소비한다. 그 외 Ctrl 조합 및
+                        //   bare 문자 / 방향 키는 아래 when 또는 IME 위임으로 흐른다.
+                        if (keyEvent.isCtrlPressed) {
+                            return@onPreviewKeyEvent handleCtrlShortcut(keyEvent)
                         }
 
                         when (keyEvent.key) {
@@ -1613,6 +1665,53 @@ private val navigationOrControlKeys = setOf(
     Key.Enter,
     Key.NumPadEnter,
 )
+
+/**
+ * element 조작이 drag 진행 중(미커밋 ephemeral)인지 여부.
+ *
+ * MOVING / RESIZING / ROTATING 이면 true. 키보드 Undo/Redo 단축키가 이 상태에서 document 를
+ * 교체하지 못하도록 차단하는 게이트에 사용한다(SELECTED / IDLE 은 안전하므로 false).
+ */
+internal fun ElementTransformMode.isElementTransformActive(): Boolean =
+    this == ElementTransformMode.MOVING ||
+        this == ElementTransformMode.RESIZING ||
+        this == ElementTransformMode.ROTATING
+
+/**
+ * Ctrl 조합 단축키의 판정 결과.
+ *
+ * [resolveCtrlShortcut] 가 키 + transform 활성 여부로부터 산출한다.
+ */
+internal enum class CtrlShortcutAction {
+    /** Ctrl+Z — Undo dispatch 후 소비. */
+    Undo,
+
+    /** Ctrl+Y — Redo dispatch 후 소비. */
+    Redo,
+
+    /** transform 활성 중 단축키 — 소비만 하고 dispatch 0. */
+    Consume,
+
+    /** 그 외 Ctrl 조합 — 미처리(IME / system 위임). */
+    Ignore
+}
+
+/**
+ * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩).
+ *
+ * element transform(MOVING/RESIZING/ROTATING) 활성 중에는 Undo/Redo 대신 [CtrlShortcutAction.Consume]
+ * 을 반환하여 단축키를 소비만 하고 dispatch 하지 않는다 — drag 중 미커밋 ephemeral 상태에서
+ * document 를 교체하면 release 시 stale ephemeral 이 잘못 커밋될 수 있기 때문이다.
+ *
+ * @param key 입력된 키 (Ctrl 이 눌린 상태에서만 호출됨).
+ * @param transformActive element 조작 drag 진행 중 여부.
+ */
+internal fun resolveCtrlShortcut(key: Key, transformActive: Boolean): CtrlShortcutAction =
+    when (key) {
+        Key.Z -> if (transformActive) CtrlShortcutAction.Consume else CtrlShortcutAction.Undo
+        Key.Y -> if (transformActive) CtrlShortcutAction.Consume else CtrlShortcutAction.Redo
+        else -> CtrlShortcutAction.Ignore
+    }
 
 // ====================================================================================
 // helper — Overlay targetPageId 해석
