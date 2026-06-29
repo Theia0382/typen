@@ -18,13 +18,18 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
@@ -42,8 +47,13 @@ import java.io.ByteArrayOutputStream
  *
  * - **5 ShapeType round-trip**: LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW 직렬화 +
  * 역직렬화 후 [ShapeType] / [ShapeGeometry] / [ShapeStyle] / [ElementTransform] 보존.
- * - **ImageElement 필드 보존**: referenceKey / mimeType / bounds / zOrder / transform 4 필드
- * 보존 ([ImageElement] 필드 셋 — `imageData` / `originalWidth` 등 legacy 필드 폐기 정합).
+ * - **ImageElement 필드 보존**: referenceKey / mimeType / bounds / zOrder / transform /
+ * style 필드 보존 ([ImageElement] 필드 셋 — `imageData` / `originalWidth` 등 legacy 필드
+ * 폐기 정합).
+ * - **ImageElement style 양방향 Loose 호환 + wire 형상**: style 키 부재 (v2.5 이하 형)
+ * JSON → [ImageStyle.DEFAULT] 적용 (backward), style 안 미지 키 흡수 (forward,
+ * `ignoreUnknownKeys`), 신규 저장 wire 에 style 키 항상 존재 + border/crop null 명시
+ * (`encodeDefaults` + `explicitNulls` 기본값).
  * - **PageElement polymorphic discriminator**: `@SerialName("shape")` / `@SerialName("image")`
  * 직접 wire 검증.
  * - **Page.overlays 안 ShapeElement / ImageElement 공존**: zOrder 순서 보존.
@@ -412,6 +422,171 @@ class ShapeImageElementRoundTripTest {
  }
 
  // ============================================================
+ // ImageElement style — round-trip 보존 (border 설정 / 미설정, crop null / non-null)
+ // ============================================================
+
+ @Test
+ fun `ImageElement 의 기본 style (border null + crop null) 이 ZIP round-trip 후 보존된다`() {
+ val original = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 0, top = 0, right = 3000, bottom = 2000),
+ zOrder = 1,
+ referenceKey = "media/img-default-style.png",
+ mimeType = "image/png"
+ )
+
+ val restored = roundTripImage(original)
+
+ assertImageElementEqual(restored, original)
+ assertThat(restored.style).isEqualTo(ImageStyle.DEFAULT)
+ }
+
+ @Test
+ fun `ImageElement 의 border 설정 style 이 ZIP round-trip 후 보존된다`() {
+ val borderStyle = ImageStyle(
+ border = LineStyle(
+ color = 0xFF2196F3.toInt(),
+ width = 3.0f,
+ dashPattern = LineDash.DASH
+ ),
+ crop = null
+ )
+ val original = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 500, top = 500, right = 4500, bottom = 3500),
+ zOrder = 2,
+ referenceKey = "media/img-bordered.png",
+ mimeType = "image/png",
+ style = borderStyle
+ )
+
+ val restored = roundTripImage(original)
+
+ assertImageElementEqual(restored, original)
+ assertThat(restored.style.border).isEqualTo(borderStyle.border)
+ assertThat(restored.style.crop).isNull()
+ }
+
+ @Test
+ fun `ImageElement 의 crop non-null style 이 ZIP round-trip 후 보존된다`() {
+ //
+ // crop 은 wire format 예약 자리 (production producer 없음) — 테스트 전용 fixture 로
+ // ImageCrop 4 필드의 encode / decode 를 실제 구동하여 예약 자리의 직렬화 결함을
+ // 본 테스트가 검출한다.
+ val cropStyle = ImageStyle(
+ border = LineStyle(width = 1.5f),
+ crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
+ )
+ val original = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 0, top = 0, right = 2000, bottom = 1500),
+ zOrder = 0,
+ referenceKey = "media/img-cropped.webp",
+ mimeType = "image/webp",
+ style = cropStyle
+ )
+
+ val restored = roundTripImage(original)
+
+ assertImageElementEqual(restored, original)
+ assertThat(restored.style.crop).isEqualTo(ImageCrop(0.1f, 0.2f, 0.9f, 0.8f))
+ }
+
+ // ============================================================
+ // ImageElement style — 양방향 Loose 호환 (backward / forward)
+ // ============================================================
+
+ @Test
+ fun `style 키 없는 v2_5 이하 형 ImageElement JSON 은 ImageStyle_DEFAULT 로 디코딩된다`() {
+ // backward — v2.6 reader ← v2.5 이하 파일. style 키 부재 시 필드 기본값
+ // ImageStyle.DEFAULT 가 적용된다 (유일한 load-bearing 장치 = 필드 기본값 선언).
+ val v25StyleAbsentJson = """
+ {
+ "type": "image",
+ "id": "${ElementId.generate().raw}",
+ "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 800},
+ "zOrder": 0,
+ "referenceKey": "media/img-backward.png",
+ "mimeType": "image/png",
+ "transform": {
+ "offsetX": 0, "offsetY": 0,
+ "scaleX": 1.0, "scaleY": 1.0,
+ "rotation": 0.0
+ }
+ }
+ """.trimIndent()
+
+ val restored: PageElement = json.decodeFromString(PageElement.serializer(), v25StyleAbsentJson)
+ assertThat(restored).isInstanceOf(ImageElement::class.java)
+
+ val image = restored as ImageElement
+ assertThat(image.style).isEqualTo(ImageStyle.DEFAULT)
+ }
+
+ @Test
+ fun `ImageElement style 안에 unknown 필드가 추가되어도 deserialize 에 실패하지 않는다`() {
+ // forward — 미지 키 흡수 메커니즘 검증 (ignoreUnknownKeys). 단일 코드베이스에서
+ // 구버전 reader 자체는 모사 불가하므로 "미지 키 흡수" 검증으로 한정한다.
+ val jsonWithUnknownStyleFields = """
+ {
+ "type": "image",
+ "id": "${ElementId.generate().raw}",
+ "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 800},
+ "zOrder": 0,
+ "referenceKey": "media/img-forward.png",
+ "mimeType": "image/png",
+ "transform": {
+ "offsetX": 0, "offsetY": 0,
+ "scaleX": 1.0, "scaleY": 1.0,
+ "rotation": 0.0
+ },
+ "style": {
+ "border": null,
+ "crop": null,
+ "alphaFutureV3": 128,
+ "futureNested": {"x": 1, "y": 2}
+ }
+ }
+ """.trimIndent()
+
+ val restored: PageElement =
+ json.decodeFromString(PageElement.serializer(), jsonWithUnknownStyleFields)
+ assertThat(restored).isInstanceOf(ImageElement::class.java)
+
+ val image = restored as ImageElement
+ assertThat(image.style).isEqualTo(ImageStyle.DEFAULT)
+ }
+
+ // ============================================================
+ // ImageElement style — 신규 저장 wire 형상 (encodeDefaults + explicitNulls)
+ // ============================================================
+
+ @Test
+ fun `신규 저장 ImageElement wire 에 style 키가 항상 존재하고 border 와 crop 의 null 이 명시 출력된다`() {
+ val element: PageElement = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ zOrder = 0,
+ referenceKey = "media/img-wire-shape.png",
+ mimeType = "image/png"
+ )
+
+ val output = json.encodeToString(PageElement.serializer(), element)
+ val tree = Json.parseToJsonElement(output).jsonObject
+
+ // style 키 항상 존재 (encodeDefaults = true)
+ assertThat(output).contains("\"style\"")
+ assertThat(tree.containsKey("style")).isTrue()
+
+ // border / crop 의 null 명시 출력 (explicitNulls 기본값 true)
+ val style = tree["style"]!!.jsonObject
+ assertThat(style.containsKey("border")).isTrue()
+ assertThat(style["border"]).isEqualTo(JsonNull)
+ assertThat(style.containsKey("crop")).isTrue()
+ assertThat(style["crop"]).isEqualTo(JsonNull)
+ }
+
+ // ============================================================
  // private helpers
  // ============================================================
 
@@ -473,12 +648,10 @@ class ShapeImageElementRoundTripTest {
  /**
  * Image byte 영역이 wire 된 [DnoteDocumentSerializer] 를 생성한다.
  *
- * — F helper 정정 (K-Plan-Iter2-7).
- *
  * [DnoteDocumentSerializer] 의 `imageByteSourceResolver` 생성자 인자 (default =
  * [ImageByteSourceResolver.EMPTY]) 를 helper 별 [mediaBytes] Map 으로 주입하여,
  * ImageElement 를 포함한 round-trip 시나리오의 `.dnote` ZIP `media/` entry 가 정상
- * 영속화되도록 한다. main code 의 시그니처 ( ) 정합.
+ * 영속화되도록 한다.
  *
  * @param mediaBytes referenceKey → raw byte payload 매핑 (테스트 dummy bytes 면 충분).
  */
@@ -544,5 +717,7 @@ class ShapeImageElementRoundTripTest {
  assertThat(actual.zOrder).isEqualTo(expected.zOrder)
  assertThat(actual.referenceKey).isEqualTo(expected.referenceKey)
  assertThat(actual.mimeType).isEqualTo(expected.mimeType)
+ assertThat(actual.transform).isEqualTo(expected.transform)
+ assertThat(actual.style).isEqualTo(expected.style)
  }
 }

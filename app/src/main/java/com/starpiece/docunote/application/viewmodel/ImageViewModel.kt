@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,8 @@ enum class ImageInsertMode {
  * - **이미지 삽입 (생성)** — SAF Content URI 로딩 → 픽셀 크기 추출 → referenceKey 발급 →
  *   [ImageEngine.buildImage] builder + [EditorCommand.AddOverlay] dispatch + [ImageByteSink]
  *   등록 ([insertImage] / [readBytesAndMetadata] / [generateReferenceKey]).
+ * - **선택 이미지 스타일 변경** — style 교체 element 산출 + [ElementTransformController.replace]
+ *   경유 단일 [EditorCommand.ReplaceOverlay] dispatch ([updateSelectedImageStyle]).
  *
  * # 상태 소유권
  *
@@ -319,6 +322,50 @@ class ImageViewModel(
         controller.finishTransform()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "rotateSelectedImage: angleDelta=$angleDelta")
+        }
+    }
+
+    // ==================== 이미지 편집 (스타일, 고유) ====================
+
+    /**
+     * 선택된 이미지 스타일 변경 — 이미지 고유 액션.
+     *
+     * controller 가 보유한 선택 element([ElementTransformController.selectedElement]) 의 style 만
+     * 새 값으로 교체한 element 를 산출하여 [ElementTransformController.replace] 로 단일
+     * [EditorCommand.ReplaceOverlay] dispatch + 핸들 캐시 동기 갱신합니다. 선택 element 가 없으면
+     * no-op.
+     *
+     * # 내용-동일 dirty-guard (변경 0 = dispatch 0)
+     *
+     * 선택 element 의 현재 style 과 [style] 이 내용 동일이면 dispatch 를 생략합니다 —
+     * ReplaceOverlay 는 내용 동일에도 Success + bufferable=false 라 매 호출 1 Undo entry 가
+     * 쌓이므로(같은 값 재탭 / 무이동 Slider commit) mutator 선두에서 차단합니다.
+     * 비교는 [ImageStyle] data class 구조적 equality (`element.style == style`) 만 사용합니다 —
+     * [ImageElement] 는 plain class 라 element 전체 비교는 reference equality 가 되어 무의미하므로
+     * 금지합니다.
+     *
+     * # 선택 snapshot 의존 (Undo 비재동기화)
+     *
+     * mutator base 인 [ElementTransformController.selectedElement] 는 select 시점 조회 값을
+     * replace 가 동기 갱신하는 snapshot 으로, Undo 적용 시 재동기화되지 않습니다. 현재
+     * presentation 에 Undo 호출 배선이 없어 stale base 경로는 도달 불가하며, Undo 를 UI 로
+     * 노출하는 시점에는 Shape/Image 양측의 selectedElement 재동기화 설계가 함께 필요합니다.
+     */
+    fun updateSelectedImageStyle(style: ImageStyle) {
+        val element = controller.selectedElement.value ?: return
+        if (element.style == style) return // 내용-동일 dirty-guard — Undo entry 무오염.
+        val updated = ImageElement(
+            id = element.id,
+            bounds = element.bounds,
+            zOrder = element.zOrder,
+            referenceKey = element.referenceKey,
+            mimeType = element.mimeType,
+            transform = element.transform,
+            style = style
+        )
+        controller.replace(updated)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "updateSelectedImageStyle: ${element.id.raw}")
         }
     }
 

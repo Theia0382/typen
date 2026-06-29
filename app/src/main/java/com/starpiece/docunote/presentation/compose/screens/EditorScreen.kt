@@ -50,8 +50,11 @@ import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
 import com.starpiece.docunote.presentation.compose.screens.model.ShapeStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolveImageStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelImageStyle
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeStyle
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeType
 import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
@@ -191,10 +194,11 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   비교 site.
  *
  * - **ToolbarPanel default 보존 + 호출 site effective cascading**:
- *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 은
- *   보존한다 (KISS + backward compat). EditorScreen 호출 site 만 effective 값
- *   (`panelShapeType` / `panelShapeStyle` — 도형 선택 중이면 선택 element 값, 비선택이면
- *   다음-그리기 값) 을 명시 인자로 cascading 하여, 선택 element 스타일 표시/편집과
+ *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT` /
+ *   `selectedImageStyle = null`) 은 보존한다 (KISS + backward compat). EditorScreen 호출
+ *   site 만 effective 값 (`panelShapeType` / `panelShapeStyle` — 도형 선택 중이면 선택
+ *   element 값, 비선택이면 다음-그리기 값 — 과 `panelImageStyle`) 을 명시 인자로
+ *   cascading 하여, 선택 element 스타일 표시/편집과
  *   ELLIPSE / LINE / ARROW 도구 토글 시 InsertTab 의 selected 시각이 정확히 반영된다.
  *
  * - **fingerAsPenEnabled cascading**:
@@ -220,7 +224,14 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 를 등록하여 URI
  *   결과 시점에 [resolveTargetPageIdForOverlay] 위임 + [ImageViewModel.insertImage] dispatch
  *   결선한다. `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
- *   (image MIME filter wildcard) 로 직접 결선된다.
+ *   (image MIME filter wildcard) 로 직접 결선된다. `onImageStyleChanged` callback 은
+ *   [resolveImageStyleTarget] 판정 기반 hub 다 — Image 선택 중이면
+ *   `imageViewModel.updateSelectedImageStyle` (선택 element 의 style 교체, ReplaceOverlay
+ *   단일 dispatch), 비선택이면 no-op drop 으로 라우팅된다 (Image 는 다음-그리기 스타일
+ *   상태가 없어 Shape 의 NEXT_DRAW 등가물이 부재 — emit↔deselect race 방어 분기).
+ *   패널 표시값 (`panelImageStyle`) 도 같은 [selectedImageElement] collect 값에서
+ *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립하며,
+ *   `panelImageStyle` 의 non-null 자체가 [InsertTab] 의 Image 테두리 섹션 전환 게이트다.
  *
  * - **Shape + Image 공유 helper**:
  *   [resolveTargetPageIdForOverlay] helper 가 [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
@@ -261,10 +272,11 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  * - ToolbarPanel 의 텍스트 서식 4 callback
  *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
  *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선된다.
- *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
- *   onShapeStyleChanged / onImageInsertRequested) 도 각각 penConfig state 갱신 /
- *   ShapeViewModel state 갱신 (+ InputMode 전환) / 선택-element·다음-그리기 분기 hub /
- *   SAF image picker 로 결선된다.
+ *   손글씨 / 도형 / 이미지 5 callback (onPenConfigChanged / onShapeTypeChanged /
+ *   onShapeStyleChanged / onImageStyleChanged / onImageInsertRequested) 도 각각
+ *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
+ *   선택-element·다음-그리기 분기 hub / 선택-element 라우팅 hub (SELECTED_ELEMENT 위임,
+ *   NONE no-op drop) / SAF image picker 로 결선된다.
  * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
  *   BackspaceNoOp / SelectionClamped / NoOp 은 silent).
@@ -466,6 +478,21 @@ fun EditorScreen(
     val imageViewModel: ImageViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel, dpi) }
     )
+
+    // ============================================================================
+    // Image 스타일 패널 표시값 derive (동일-source 불변) — Shape effective derive 블록 대칭.
+    //
+    // 판정([resolveImageStyleTarget] — onImageStyleChanged hub)과 표시값·with* builder base
+    // ([panelImageStyle]) 가 전부 [selectedImageElement] 단일 collect 값에서 파생된다 —
+    // "표시는 element 값인데 emit base 는 다른 값" 인 base 부정합을 구조적으로 차단한다.
+    // panelImageStyle 의 non-null 자체가 InsertTab 의 Image 스타일 섹션 전환 게이트다
+    // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
+    // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
+    // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. 기존 selectedImageId collect
+    // (context menu dangling 가드) 는 별개 관심사로 보존한다.
+    // ============================================================================
+    val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+    val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
 
     // ============================================================================
     // ElementControllerSet 조립 (합성 site) — element 조작 입력 단일 진입점.
@@ -1146,6 +1173,19 @@ fun EditorScreen(
                     currentShapeStyle = panelShapeStyle,
 
                     // ====================================================================
+                    // selectedImageStyle 인자 effective 값 cascading.
+                    //
+                    //   EditorScreen 의 derive 변수 ([panelImageStyle] —
+                    //   selectedImageElement 기반 derive) 를 ToolbarPanel 호출 site 에 명시
+                    //   인자로 cascading 한다. non-null = Image 선택 중 (선택 element 의
+                    //   style 이 패널 표시값 + with* builder base), null = Image 비선택.
+                    //   ToolbarPanel 시그니처의 default 값 (`= null`) 은 보존된다 — 본
+                    //   EditorScreen 호출 site 만 명시 인자 cascading 하므로 기존
+                    //   호출처/Preview 는 무영향 (backward compat 보존).
+                    // ====================================================================
+                    selectedImageStyle = panelImageStyle,
+
+                    // ====================================================================
                     // Shape + Image callback dispatch.
                     //
                     // - **onShapeTypeChanged**: [ShapeViewModel.setShapeType] state 갱신 +
@@ -1158,8 +1198,17 @@ fun EditorScreen(
                     //   단일 dispatch — 선택 element 의 style 교체), 아니면
                     //   [ShapeViewModel.setStyle] (다음-그리기 기본 스타일 — dispatch 0).
                     //   판정/표시값/builder base 는 모두 [selectedShapeElement] 단일 collect
-                    //   값에서 파생된다 (동일-source 불변). Image 선택 중에는 selectedShapeElement
-                    //   == null 이므로 NEXT_DRAW 로 자연 라우팅된다 (패널 = Shape 전용).
+                    //   값에서 파생된다 (동일-source 불변). Image 선택 중에는 패널이 Image
+                    //   스타일 섹션으로 전환되어 Shape 스타일 emit 이 발생하지 않는다
+                    //   (selectedShapeElement == null 의 NEXT_DRAW 귀결은 방어 의미).
+                    // - **onImageStyleChanged**: Image 선택-element 라우팅 hub.
+                    //   [resolveImageStyleTarget] 순수 helper 로 라우팅 대상을 판정한다 —
+                    //   Image 선택 중이면 [ImageViewModel.updateSelectedImageStyle]
+                    //   (ReplaceOverlay 단일 dispatch — 선택 element 의 style 교체), 비선택이면
+                    //   no-op drop (Image 는 다음-그리기 스타일 상태가 없어 NEXT_DRAW 등가물
+                    //   부재 — 패널 게이트로 정상 도달 불가, emit↔deselect race 방어 분기).
+                    //   판정/표시값/builder base 는 모두 [selectedImageElement] 단일 collect
+                    //   값에서 파생된다 (동일-source 불변).
                     // - **onImageInsertRequested**:
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
@@ -1220,6 +1269,24 @@ fun EditorScreen(
                                 "ShapeStyle changed: target=$target, " +
                                     "lineColor=${shapeStyle.lineStyle.color}, " +
                                     "lineWidth=${shapeStyle.lineStyle.width}"
+                            )
+                        }
+                    },
+                    onImageStyleChanged = { imageStyle ->
+                        // 판정 1회 바인딩 — collectAsState delegate 이중 read 방지
+                        //   (onShapeStyleChanged 동형).
+                        val target = resolveImageStyleTarget(selectedImageElement)
+                        when (target) {
+                            ImageStyleTarget.SELECTED_ELEMENT ->
+                                imageViewModel.updateSelectedImageStyle(imageStyle)
+                            // 패널 게이트로 정상 도달 불가 — emit↔deselect race 방어.
+                            ImageStyleTarget.NONE -> Unit
+                        }
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "ImageStyle changed: target=$target, " +
+                                    "border=${imageStyle.border}"
                             )
                         }
                     },

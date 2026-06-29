@@ -67,7 +67,7 @@ import java.util.zip.ZipInputStream
  * | 3. PermanentPage 1 + overlays (Stroke + Shape + Image) + zOrder | 다형 + zOrder 순서 보존 | #1 |
  * | 4. 다중 PermanentPage (흐름 분리, ephemeral 자식 혼재) | pages 시퀀스 + 흐름 owner 보존 | #1 |
  * | 5. paragraph 1 개를 두 EphemeralPage 의 char range 로 분할 () | char-level FlowRange 4 필드 wire format 보존 | #1 |
- * | 6. manifest.formatVersion = "2.5" wire format (— v2.4 → v2.5 minor bump) | writer 가 "2.5" 출력 + reader 정상 round-trip | #1 |
+ * | 6. manifest.formatVersion = "2.6" wire format (— v2.5 → v2.6 minor bump) | writer 가 "2.6" 출력 + reader 정상 round-trip | #1 |
  * | 7. RectEMU / PointEMU Long 좌표 round-trip () | v2.4 wire format Long 좌표 보존 | #1 |
  * | 5종 Identifier round-trip | 5종 value class id 모두 raw String round-trip | #1 |
  * | DocumentMetadata round-trip (Instant + displayName) | metadata 3 필드 보존 | #1, #2 |
@@ -624,17 +624,17 @@ class DnoteV2RoundtripTest {
  }
 
  // ============================================================
- // 시나리오 6 — manifest.formatVersion = "2.5" wire format 검증
- // (— DnoteFormatVersion CURRENT 2.4 → 2.5 minor bump 봉인,
- // StrokePoint x/y/timestamp Int → Long 격상의 wire format 차원 격상)
+ // 시나리오 6 — manifest.formatVersion = "2.6" wire format 검증
+ // (— DnoteFormatVersion CURRENT 2.5 → 2.6 minor bump 봉인,
+ // ImageElement style (border / crop 예약) 필드 추가의 wire format 차원 격상)
  // ============================================================
 
  @Test
- fun `시나리오 6 - writer 가 manifest_formatVersion = 2_5 출력하고 reader 가 2_5 정상 처리`() {
- // Given: createEmpty Document (v2.4 → v2.5 minor bump 후 writer 의 기본 동작 검증)
+ fun `시나리오 6 - writer 가 manifest_formatVersion = 2_6 출력하고 reader 가 2_6 정상 처리`() {
+ // Given: createEmpty Document (v2.5 → v2.6 minor bump 후 writer 의 기본 동작 검증)
  val original = Document.createEmpty()
 
- // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.5" 주입)
+ // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.6" 주입)
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
  val zipBytes = out.toByteArray()
@@ -654,12 +654,12 @@ class DnoteV2RoundtripTest {
  found
  }
 
- // Then: manifest.json 안 formatVersion 이 "2.5" (minor bump 후 wire format)
+ // Then: manifest.json 안 formatVersion 이 "2.6" (minor bump 후 wire format)
  assertThat(manifestJson).isNotNull()
- assertThat(manifestJson!!).contains("\"formatVersion\":\"2.5\"")
+ assertThat(manifestJson!!).contains("\"formatVersion\":\"2.6\"")
 
- // CURRENT 회귀 가드 — DnoteFormatVersion.CURRENT 가 2.5 임을 봉인
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 5))
+ // CURRENT 회귀 가드 — DnoteFormatVersion.CURRENT 가 2.6 임을 봉인
+ assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 6))
 
  // reader 가 동일 file 정상 round-trip (Loose Major 정책 — 같은 major)
  val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
@@ -915,8 +915,8 @@ class DnoteV2RoundtripTest {
  found
  }
  assertThat(manifestJson).isNotNull()
- // v2.5 wire format — CURRENT 가 2.5 이므로 writer 의 기본 동작은 "2.5" 출력
- assertThat(manifestJson!!).contains("\"formatVersion\":\"2.5\"")
+ // v2.6 wire format — CURRENT 가 2.6 이므로 writer 의 기본 동작은 "2.6" 출력
+ assertThat(manifestJson!!).contains("\"formatVersion\":\"2.6\"")
 
  // document.json 안 StrokePoint x/y 가 Int 영역 number literal 로 인코딩됨 (kotlinx-serialization
  // 의 Long JSON 표현은 Int 와 동일 — backward compat 핵심 영역).

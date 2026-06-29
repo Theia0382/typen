@@ -1760,7 +1760,7 @@ class EditorEngineImpl(
      *   재검증이 불필요합니다.
      *
      * @see EditorCommand.ReplaceOverlay
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.12">Editor spec v0.12 §5.5</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.13">Editor spec v0.13 §5.5</a>
      */
     private fun executeReplaceOverlay(
         document: Document,

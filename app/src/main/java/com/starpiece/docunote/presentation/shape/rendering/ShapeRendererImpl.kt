@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.shape.rendering
 
 import android.graphics.Canvas
-import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.util.Log
@@ -13,15 +12,13 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.FillStyle
 import com.starpiece.docunote.domain.shape.model.FillType
-import com.starpiece.docunote.domain.shape.model.LineCap
-import com.starpiece.docunote.domain.shape.model.LineDash
-import com.starpiece.docunote.domain.shape.model.LineJoin
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
+import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
 import java.lang.ref.WeakReference
 // 동일 패키지 안 단순명 `ShapeRenderer` 는 sub-renderer interface 만 점유한다.
 //   `Interface + InterfaceImpl` 패턴 (TextRendererImpl / BackgroundRendererImpl) 을 따른다.
@@ -537,43 +534,19 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     /**
      * 선 Paint 설정
      *
-     * LineStyle의 속성을 linePaint에 적용합니다.
-     * - color: 선 색상
-     * - strokeWidth: Points -> Pixel 변환
-     * - strokeCap: 선 끝 모양
-     * - strokeJoin: 선 연결 모양
-     * - pathEffect: DashPathEffect (SOLID이면 null)
+     * [LineStyle] -> [Paint] 변환 SSoT 인 [LinePaintConfigurator.configure] 에 위임하여
+     * [lineStyle] 의 속성(color / strokeWidth pt->px / cap / join / dash pathEffect)을
+     * [linePaint] 에 적용합니다. Image 테두리
+     * ([com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl])와 동일
+     * 변환 로직을 공유합니다 (DRY).
+     *
+     * `linePaint.style` (STROKE) / `isAntiAlias` 는 필드 초기화 고정이며
+     * [LinePaintConfigurator.configure] 가 건드리지 않습니다 (호출측 소유 계약).
      *
      * @param lineStyle 적용할 선 스타일
      */
     private fun configureLinePaint(lineStyle: LineStyle) {
-        linePaint.color = lineStyle.color
-        linePaint.strokeWidth = CoordinateSystem.pointToPixel(lineStyle.width, dpi)
-
-        linePaint.strokeCap = when (lineStyle.capStyle) {
-            LineCap.BUTT -> Paint.Cap.BUTT
-            LineCap.ROUND -> Paint.Cap.ROUND
-            LineCap.SQUARE -> Paint.Cap.SQUARE
-        }
-
-        linePaint.strokeJoin = when (lineStyle.joinStyle) {
-            LineJoin.MITER -> Paint.Join.MITER
-            LineJoin.ROUND -> Paint.Join.ROUND
-            LineJoin.BEVEL -> Paint.Join.BEVEL
-        }
-
-        // DashPathEffect 적용 (SOLID이면 null로 해제).
-        // LineDash → DashPathEffect 변환은 Android DashPathEffect (Presentation Layer) 의존이므로
-        // Domain Layer (LineDash enum) 에서 분리하여 본 renderer 내부에서 처리.
-        val sw = linePaint.strokeWidth
-        linePaint.pathEffect = when (lineStyle.dashPattern) {
-            LineDash.SOLID -> null
-            LineDash.DASH -> DashPathEffect(floatArrayOf(sw * 4, sw * 2), 0f)
-            LineDash.DOT -> DashPathEffect(floatArrayOf(sw, sw * 2), 0f)
-            LineDash.DASH_DOT -> DashPathEffect(
-                floatArrayOf(sw * 4, sw * 2, sw, sw * 2), 0f
-            )
-        }
+        LinePaintConfigurator.configure(linePaint, lineStyle, dpi)
     }
 
     /**

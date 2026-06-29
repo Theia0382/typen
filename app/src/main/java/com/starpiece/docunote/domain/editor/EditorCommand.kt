@@ -222,13 +222,13 @@ sealed interface EditorCommand {
      * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 단일 id swap (id 보존), 중복 발생 0.
      * - I-D5 (ephemeralPageIds 중복 0) — overlays 영역만 변경, 무관.
      *
-     * **dispatch 정책**: Image 이동 / 리사이즈 / 회전, Shape 이동 / 리사이즈 / 회전 / 스타일
-     * 변경의 ViewModel 들은 완성 element 산출 후 본 command 의 dispatch 단일 path 로 정합 —
+     * **dispatch 정책**: Image / Shape 의 이동 / 리사이즈 / 회전 / 스타일 변경의 ViewModel
+     * 들은 완성 element 산출 후 본 command 의 dispatch 단일 path 로 정합 —
      * `setDocument` 직접 우회 path 는 SSoT 위반 (Undo / Redo / snapshot / autoSave 통합 손실).
      *
      * @property pageId 교체 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property element 교체할 완성된 [PageElement]. `element.id` 로 기존 element 를 식별합니다.
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.12">Editor spec v0.12 §5.5</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.13">Editor spec v0.13 §5.5</a>
      */
     data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
 

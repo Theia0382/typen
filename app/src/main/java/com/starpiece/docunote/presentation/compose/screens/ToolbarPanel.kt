@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
@@ -75,6 +76,10 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *   InsertTab 표시값 + with* builder base 로 사용)
  * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용)
  * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용)
+ * @param selectedImageStyle 선택 Image 의 스타일 (INSERT 탭용) — non-null 이면 Image 선택 중
+ *   (선택 element 의 style 이 패널 표시값 + with* builder base), null 이면 Image 비선택
+ *   (EditorScreen 이 derive)
+ * @param onImageStyleChanged Image 스타일 변경 콜백 (INSERT 탭용)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)
  * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용)
  * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
@@ -101,6 +106,8 @@ fun ToolbarPanel(
     currentShapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
     onShapeTypeChanged: (ShapeType) -> Unit = {},
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
+    selectedImageStyle: ImageStyle? = null,
+    onImageStyleChanged: (ImageStyle) -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
     onPageBreakInsertRequested: () -> Unit = {},
     // LayoutTab 파라미터
@@ -183,6 +190,8 @@ fun ToolbarPanel(
                 currentShapeStyle = currentShapeStyle,
                 onShapeTypeChanged = onShapeTypeChanged,
                 onShapeStyleChanged = onShapeStyleChanged,
+                selectedImageStyle = selectedImageStyle,
+                onImageStyleChanged = onImageStyleChanged,
                 onImageInsertRequested = onImageInsertRequested,
                 onPageBreakInsertRequested = onPageBreakInsertRequested,
                 modifier = Modifier.fillMaxWidth()
