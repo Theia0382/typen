@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -28,6 +30,10 @@ import org.robolectric.annotation.Config
  * | **EAB-4** | overflow ⋮ IconButton 가시 | "더보기" contentDescription 노드 가시 |
  * | **EAB-5** | overflow ⋮ 클릭 → DropdownMenu 노출 | "PDF로 내보내기" 텍스트 가시 |
  * | **EAB-6** | DropdownMenu "PDF로 내보내기" 클릭 → onPdfExport 1회 | onPdfExport 콜백 1회 |
+ * | **EAB-7** | canUndo=false → Undo 버튼 disabled | "실행 취소" 노드 assertIsNotEnabled |
+ * | **EAB-8** | canUndo=true → Undo 버튼 enabled + click → onUndo 1회 | enabled + 콜백 1회 |
+ * | **EAB-9** | canRedo=false → Redo 버튼 disabled | "다시 실행" 노드 assertIsNotEnabled |
+ * | **EAB-10** | canRedo=true → Redo 버튼 enabled + click → onRedo 1회 | enabled + 콜백 1회 |
  *
  * # 테스트 환경
  *
@@ -38,7 +44,9 @@ import org.robolectric.annotation.Config
  * 본 테스트는 [EditorAppBar] 의 시그니처 + 메뉴 결선만 검증한다. SAF launcher / PdfExporter
  * 호출 흐름은 [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost]
  * 의 책임 (Robolectric 의 SAF mock 한계로 단위 테스트 범위 밖 — 별도 통합
- * 테스트).
+ * 테스트). Undo/Redo 의 host end-to-end (StateFlow → dispatch → 원복) 도 동일하게
+ * 별도 instrumented/manual 검증 영역이며, 본 테스트는 enabled-gating 바인딩 + 클릭 콜백만
+ * 검증한다.
  *
  * @see EditorAppBar
  */
@@ -59,6 +67,10 @@ class EditorAppBarTest : BaseTest() {
                 EditorAppBar(
                     displayName = "테스트 문서",
                     saving = false,
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
                 )
@@ -84,6 +96,10 @@ class EditorAppBarTest : BaseTest() {
                 EditorAppBar(
                     displayName = "테스트 문서",
                     saving = false,
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
                     onNavigateUp = { navigateUpCount++ },
                     onPdfExport = {},
                 )
@@ -112,6 +128,10 @@ class EditorAppBarTest : BaseTest() {
                 EditorAppBar(
                     displayName = "저장 중 문서",
                     saving = true,
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
                 )
@@ -135,6 +155,10 @@ class EditorAppBarTest : BaseTest() {
                 EditorAppBar(
                     displayName = "테스트 문서",
                     saving = false,
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
                 )
@@ -158,6 +182,10 @@ class EditorAppBarTest : BaseTest() {
                 EditorAppBar(
                     displayName = "테스트 문서",
                     saving = false,
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
                 )
@@ -187,6 +215,10 @@ class EditorAppBarTest : BaseTest() {
                 EditorAppBar(
                     displayName = "테스트 문서",
                     saving = false,
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
                     onNavigateUp = { navigateUpCount++ },
                     onPdfExport = { pdfExportCount++ },
                 )
@@ -202,5 +234,124 @@ class EditorAppBarTest : BaseTest() {
 
         assertThat(pdfExportCount).isEqualTo(1)
         assertThat(navigateUpCount).isEqualTo(0)
+    }
+
+    /**
+     * EAB-7: canUndo=false → Undo 버튼 (contentDescription="실행 취소") disabled.
+     *
+     * Material 3 `IconButton.enabled` 가 disabled 상태를 직접 구동 — 빈 UndoStack 진입 시
+     * 버튼이 회색(disabled) 으로 표시됨을 semantics 트리로 검증.
+     */
+    @Test
+    fun EAB7_undoDisabledWhenCannotUndo() {
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    saving = false,
+                    canUndo = false,
+                    canRedo = false,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("실행 취소").assertIsNotEnabled()
+    }
+
+    /**
+     * EAB-8: canUndo=true → Undo 버튼 enabled + 클릭 → onUndo 1회 + onRedo 0회.
+     */
+    @Test
+    fun EAB8_undoEnabledAndClickInvokesOnUndo() {
+        var undoCount = 0
+        var redoCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    saving = false,
+                    canUndo = true,
+                    canRedo = false,
+                    onUndo = { undoCount++ },
+                    onRedo = { redoCount++ },
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("실행 취소").assertIsEnabled()
+        composeTestRule.onNodeWithContentDescription("실행 취소").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(undoCount).isEqualTo(1)
+        assertThat(redoCount).isEqualTo(0)
+    }
+
+    /**
+     * EAB-9: canRedo=false → Redo 버튼 (contentDescription="다시 실행") disabled.
+     */
+    @Test
+    fun EAB9_redoDisabledWhenCannotRedo() {
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    saving = false,
+                    canUndo = false,
+                    canRedo = false,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("다시 실행").assertIsNotEnabled()
+    }
+
+    /**
+     * EAB-10: canRedo=true → Redo 버튼 enabled + 클릭 → onRedo 1회 + onUndo 0회.
+     */
+    @Test
+    fun EAB10_redoEnabledAndClickInvokesOnRedo() {
+        var undoCount = 0
+        var redoCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    saving = false,
+                    canUndo = false,
+                    canRedo = true,
+                    onUndo = { undoCount++ },
+                    onRedo = { redoCount++ },
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("다시 실행").assertIsEnabled()
+        composeTestRule.onNodeWithContentDescription("다시 실행").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(redoCount).isEqualTo(1)
+        assertThat(undoCount).isEqualTo(0)
     }
 }

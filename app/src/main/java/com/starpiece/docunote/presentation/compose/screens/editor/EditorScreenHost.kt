@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.data.file.FileManager
@@ -213,6 +214,11 @@ private fun EditorContent(
     // 9. saving 상태 — 현재 false 고정 (향후 저장 상태 결선)
     val saving = false
 
+    // 9-1. Undo/Redo 가용 상태 — host 가 표시 전용으로 collect 후 AppBar 하향.
+    //      가용 상태로 분기 로직을 두지 않으며, 트리거는 단일 undo()/redo() dispatch 로만 연결.
+    val canUndo by editorViewModel.canUndo.collectAsStateWithLifecycle()
+    val canRedo by editorViewModel.canRedo.collectAsStateWithLifecycle()
+
     // 10. PDF Export launcher
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
@@ -249,6 +255,10 @@ private fun EditorContent(
             EditorAppBar(
                 displayName = currentDisplayName,
                 saving = saving,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                onUndo = { editorViewModel.undo() },
+                onRedo = { editorViewModel.redo() },
                 onNavigateUp = onNavigateUp,
                 onPdfExport = {
                     pdfExportLauncher.launch(
