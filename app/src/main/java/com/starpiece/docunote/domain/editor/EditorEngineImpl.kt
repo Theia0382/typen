@@ -3157,4 +3157,14 @@ class EditorEngineImpl(
      * [UndoStack.isGroupActive] 으로 위임 — composing group 활성 여부.
      */
     override val isUndoGroupActive: Boolean get() = undoStack.isGroupActive
+
+    /**
+     * [UndoStack.canUndo] 로 위임 — Undo 스택 비어 있지 않으면 true.
+     */
+    override val canUndo: Boolean get() = undoStack.canUndo
+
+    /**
+     * [UndoStack.canRedo] 로 위임 — Redo 스택 비어 있지 않으면 true.
+     */
+    override val canRedo: Boolean get() = undoStack.canRedo
 }
