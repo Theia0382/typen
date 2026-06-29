@@ -76,6 +76,12 @@ class EditorViewModelTest {
  Dispatchers.setMain(UnconfinedTestDispatcher())
 
  editorEngine = mockk(relaxed = false)
+ // 가용 상태 sampling — applyResult / notifyComposingStateChanged / setDocument 가
+ // editorEngine.canUndo / canRedo 를 재조회하므로 relaxed=false mock 에 기본 stub 을 둔다.
+ // 진실한 boundary 천이 검증은 실 EditorEngineImpl + DefaultUndoStack 백킹의 별도 테스트
+ // (EditorViewModelUndoAvailabilityTest) 소관 — 본 stub 은 정적 false 기본값일 뿐이다.
+ every { editorEngine.canUndo } returns false
+ every { editorEngine.canRedo } returns false
  initialDocument = Document.createEmpty()
 
  val firstPage = initialDocument.pages.first() as PermanentPage
@@ -1127,6 +1133,87 @@ class EditorViewModelTest {
 
  verify(exactly = 1) { editorEngine.cancelUndoGroup() }
  verify(exactly = 0) { editorEngine.execute(any(), any(), any(), any()) }
+ }
+
+ // ========================================
+ // 가용 상태 sampling 호출 검증 (R3 — group commit 우회 포함)
+ //
+ // applyResult / notifyComposingStateChanged(group commit) / setDocument 직후
+ // editorEngine.canUndo / canRedo 가 정확히 재조회됨을 verify 로 입증한다. 진실한 boundary
+ // 천이(false↔true)는 실 스택 백킹의 EditorViewModelUndoAvailabilityTest 소관 — 본 절은
+ // sampling 도달성만 검증한다 (정적 stub false-green 차단).
+ // ========================================
+
+ /**
+ * S2-1: dispatch 결과 적용 (applyResult) 직후 canUndo / canRedo 재조회.
+ *
+ * 일반 mutation dispatch 1 회 → applyResult 1 회 → sampleUndoAvailability 1 회 →
+ * editorEngine.canUndo / canRedo 각 1 회 접근.
+ */
+ @Test
+ fun `S2-1 applyResult — canUndo canRedo 재조회 (정확히 1회)`() = runTest {
+ val newDocument = Document.createEmpty()
+ val command = EditorCommand.InsertText("a")
+
+ every { editorEngine.execute(any(), any(), any(), command) } returns
+ EditorResult(newDocument, initialCursor, initialSelection, ExecutionOutcome.Success)
+
+ viewModel.dispatch(command)
+
+ verify(exactly = 1) { editorEngine.canUndo }
+ verify(exactly = 1) { editorEngine.canRedo }
+ }
+
+ /**
+ * S2-2 (R3 핵심): composing group commit 직후 canUndo / canRedo 재조회.
+ *
+ * notifyComposingStateChanged(false) 의 commitUndoGroup 은 dispatch / applyResult 를
+ * 우회하면서 undoDeque 를 push 한다. 따라서 본 지점이 sampling 의 전용 지점이며,
+ * commitUndoGroup 1 회 + canUndo / canRedo 각 1 회 접근을 검증한다.
+ */
+ @Test
+ fun `S2-2 notifyComposingStateChanged group commit — canUndo canRedo 재조회 (R3)`() = runTest {
+ every { editorEngine.isUndoGroupActive } returns true
+ every { editorEngine.commitUndoGroup() } returns Unit
+
+ viewModel.notifyComposingStateChanged(false)
+
+ verify(exactly = 1) { editorEngine.commitUndoGroup() }
+ verify(exactly = 1) { editorEngine.canUndo }
+ verify(exactly = 1) { editorEngine.canRedo }
+ }
+
+ /**
+ * S2-3: setDocument 외부 install 직후 canUndo / canRedo 재조회.
+ *
+ * setDocument 는 UndoStack 무변동이나 진입 직후 가용 상태 초기값을 engine 으로 확정해야
+ * 하므로 sampling 지점이다.
+ */
+ @Test
+ fun `S2-3 setDocument — canUndo canRedo 재조회 (정확히 1회)`() = runTest {
+ val newDocument = Document.createEmpty()
+ val newCursor = run {
+ val firstPage = newDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstPage.id, firstParagraph.id, 0)
+ }
+
+ viewModel.setDocument(newDocument, newCursor, Selection.collapsed(newCursor))
+
+ verify(exactly = 1) { editorEngine.canUndo }
+ verify(exactly = 1) { editorEngine.canRedo }
+ }
+
+ /**
+ * S2-4: 초기 canUndo / canRedo 값은 false (빈 UndoStack — 진입 첫 컴포지션부터 disabled).
+ *
+ * 생성자에서 sampling 하지 않고 MutableStateFlow(false) 초기값을 그대로 노출하므로,
+ * 구성 직후 양 StateFlow 가 false 임을 확인한다.
+ */
+ @Test
+ fun `S2-4 초기 canUndo canRedo — false`() = runTest {
+ assertEquals(false, viewModel.canUndo.value)
+ assertEquals(false, viewModel.canRedo.value)
  }
 
  // ========================================
