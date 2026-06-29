@@ -36,6 +36,9 @@ import kotlin.reflect.KClass
  * - **dispatch 환류**: [finishTransform] / [delete] 가 [EditorViewModel.dispatch] 로
  *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RemoveOverlay] 를 발행. owner pageId 는
  *   [Document.findOwnerPageId] 로 식별.
+ * - **선택 핸들 document 재정합**: document StateFlow emit 시 [selectedElement] 를 되돌려진 진실로
+ *   재동기화(mode-게이트 reconcile-on-emit) — Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지.
+ *   관찰자는 클래스 말미 `init` 블록에 정의됩니다.
  * - **E4 신호**: [contextMenuRequest] StateFlow 로 longpress 신호 출력.
  *
  * # element 산출 산술은 controller 책임 아님
@@ -52,10 +55,12 @@ import kotlin.reflect.KClass
  *
  * # drag-중 비동기 정합
  *
- * drag-중에는 document 를 일절 미조회하고 직전 ephemeral([selectedElement] 의 value) 을 base 로
- * 산출합니다 — async dispatch race 와 어긋나는 stale 위험 차단. [finishTransform] 가 변환 발생 시
- * 단일 dispatch 하며, owner 미식별(engine NoOp) 시에는 document 가 무변동이므로 ephemeral 을 grab
- * 스냅샷으로 원복하여 핸들 SSoT 를 desync 시키지 않습니다.
+ * 변환 활성(MOVING/RESIZING/ROTATING) 중에는 document 재정합 관찰자가 skip 하고 직전
+ * ephemeral([selectedElement] 의 value) 을 base 로 산출합니다 — async dispatch race 와 어긋나는
+ * stale 위험 차단(live preview 무간섭). [finishTransform] 가 변환 발생 시 단일 dispatch 하며,
+ * owner 미식별(engine NoOp) 시에는 document 가 무변동이므로 ephemeral 을 grab 스냅샷으로 원복하여
+ * 핸들 SSoT 를 desync 시키지 않습니다. IDLE/SELECTED 에서는 관찰자가 document 를 권위 source 로
+ * 삼아 핸들을 재정합합니다(위 책임 목록 참조).
  *
  * @property editorViewModel dispatch + document StateFlow SSoT.
  * @property rebuilder element-고유 변환 산술 전략 (Shape = geometry / Image = scale).
@@ -302,9 +307,7 @@ class ElementTransformController<E : PageElement>(
      * 마지막 상태) 으로 되돌립니다 — 미커밋 미리보기에 핸들이 고정되는 desync 차단.
      */
     fun finishTransform() {
-        val transformed = _mode.value == ElementTransformMode.MOVING ||
-            _mode.value == ElementTransformMode.RESIZING ||
-            _mode.value == ElementTransformMode.ROTATING
+        val transformed = _mode.value.isTransforming
         if (transformed) {
             val element = _selectedElement.value
             if (element != null) {
@@ -407,10 +410,7 @@ class ElementTransformController<E : PageElement>(
     init {
         editorViewModel.document
             .onEach { document ->
-                if (_mode.value == ElementTransformMode.MOVING ||
-                    _mode.value == ElementTransformMode.RESIZING ||
-                    _mode.value == ElementTransformMode.ROTATING
-                ) {
+                if (_mode.value.isTransforming) {
                     return@onEach
                 }
                 val id = _selectedId.value ?: return@onEach

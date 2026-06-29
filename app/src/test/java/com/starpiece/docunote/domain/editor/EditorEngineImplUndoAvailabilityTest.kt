@@ -13,7 +13,6 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.RectEMU

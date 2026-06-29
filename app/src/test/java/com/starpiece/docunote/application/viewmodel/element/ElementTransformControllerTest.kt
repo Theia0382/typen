@@ -683,8 +683,9 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
-    fun `document 에서 선택 element 소멸 — SELECTED 에서 deselect 유지 (UDQ-5, pre-fix RED)`() = runTest(UnconfinedTestDispatcher()) {
-        // 관찰자 미배선 시 element 가 사라져도 선택이 잔류해 assertNull 이 RED.
+    fun `선택 중 element document 소멸 — 관찰자 deselect (undo-of-insert∕redo-of-delete, pre-fix RED)`() = runTest(UnconfinedTestDispatcher()) {
+        // 선택(selectedId≠null) 중 element 가 document 에서 사라지는 경로 — 관찰자 미배선 시 선택이
+        // 잔류해 assertNull 이 RED. (UDQ-5 의 undo-of-DELETE 경로는 아래 별도 테스트가 잠근다.)
         val id = ElementId.generate()
         documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
         val controller = newController(backgroundScope)
@@ -696,6 +697,30 @@ class ElementTransformControllerTest : BaseTest() {
 
         assertNull(controller.selectedId.value)
         assertNull(controller.selectedElement.value)
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+    }
+
+    @Test
+    fun `undo-of-delete — 복원돼도 미재선택 (UDQ-5=A, 핸들 복원 안 함)`() = runTest(UnconfinedTestDispatcher()) {
+        // UDQ-5=A: delete 로 deselect 된 뒤 그 delete 를 Undo 하여 element 가 document 로 복원돼도
+        // 관찰자는 selectedId==null 이라 재선택을 skip 한다(선택 복원 안 함).
+        val id = ElementId.generate()
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
+        val controller = newController(backgroundScope)
+        controller.select(id)
+
+        // delete → deselect(selectedId=null, RemoveOverlay dispatch=mockk no-op). document 제거 모사.
+        controller.delete()
+        documentFlow.value = documentWithOverlays(emptyList())
+        advanceUntilIdle()
+        assertNull(controller.selectedId.value)
+
+        // undo-of-delete 모사 — document 에 element 복원. 관찰자는 selectedId==null → 재선택 skip.
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
+        advanceUntilIdle()
+
+        assertNull("복원돼도 selectedId 미재선택 (UDQ-5=A)", controller.selectedId.value)
+        assertNull("복원돼도 selectedElement 미재선택 (UDQ-5=A)", controller.selectedElement.value)
         assertEquals(ElementTransformMode.IDLE, controller.mode.value)
     }
 

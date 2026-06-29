@@ -30,5 +30,15 @@ enum class ElementTransformMode {
     RESIZING,
 
     /** 선택된 element 회전 중 (rotation handle drag). */
-    ROTATING
+    ROTATING;
+
+    /**
+     * 변환(이동/리사이즈/회전) drag 가 진행 중인지 여부 — 미커밋 ephemeral 판정 단일 술어(SSoT).
+     *
+     * MOVING / RESIZING / ROTATING 이면 true, SELECTED / IDLE 이면 false. 핸들 재정합 게이트,
+     * ephemeral 렌더 게이트, 키보드 단축키 차단 게이트가 본 술어를 공통 소비합니다 — 「어떤 mode
+     * 가 변환 활성인가」 의 지식이 본 enum 한 곳에만 존재하도록 보장합니다.
+     */
+    val isTransforming: Boolean
+        get() = this == MOVING || this == RESIZING || this == ROTATING
 }

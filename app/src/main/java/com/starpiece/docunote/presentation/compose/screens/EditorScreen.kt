@@ -51,7 +51,6 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
-import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
@@ -258,9 +257,9 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *
  * - **onPreviewKeyEvent 보조**:
  *   외장 키보드 시점의 character key / 방향키 / Enter / Backspace / Delete 를 처리한다.
- *   descendant-first preview 정합 — onPreviewKeyEvent 가 먼저
+ *   parent/ancestor-first preview(터널링) 정합 — onPreviewKeyEvent 가 먼저
  *   dispatch 받으므로 외장 키보드의 character / navigation 키는 invisible BasicTextField 의
- *   InputConnection 도달 전 EditorCommand 로 직접 dispatch 되어 흡수된다 (true return — descendant-first
+ *   InputConnection 도달 전 EditorCommand 로 직접 dispatch 되어 흡수된다 (true return — preview
  *   consume). Modifier 단독 / 미 처리 키만 false return 으로 BasicTextField 에 위임한다.
  *
  * # focus 자동 재요청
@@ -504,8 +503,7 @@ fun EditorScreen(
     val shapeTransformMode by shapeViewModel.shapeMode.collectAsState()
     val imageTransformMode by imageViewModel.imageMode.collectAsState()
     val anyElementTransformActive =
-        shapeTransformMode.isElementTransformActive() ||
-            imageTransformMode.isElementTransformActive()
+        shapeTransformMode.isTransforming || imageTransformMode.isTransforming
 
     // ============================================================================
     // ElementControllerSet 조립 (합성 site) — element 조작 입력 단일 진입점.
@@ -895,7 +893,7 @@ fun EditorScreen(
                         //
                         //   invisible BasicTextField 가 IME path 를 흡수하는
                         //   상황에서도, 외장 키보드 (블루투스 / 키보드 커버) 시점의 character /
-                        //   navigation 키는 본 path 가 descendant-first preview 로 먼저
+                        //   navigation 키는 본 path 가 parent/ancestor-first preview(터널링) 로 먼저
                         //   dispatch 받는다. true return → consume → BasicTextField 의
                         //   InputConnection 도달 0 (중복 dispatch 회피).
                         //
@@ -922,11 +920,13 @@ fun EditorScreen(
                         if (isNavigationOrControl) finalizeComposingIfActive()
 
                         // Ctrl 조합 단축키(Undo/Redo) — primary 배치는 본 Row.onPreviewKeyEvent.
-                        //   외장 키보드(블루투스 / 키보드 커버) 시점 Ctrl+Z / Ctrl+Y 가 descendant-first
-                        //   preview 로 본 path 에 도달하면 단축키 핸들러가 소비한다. 그 외 Ctrl 조합 및
-                        //   bare 문자 / 방향 키는 아래 when 또는 IME 위임으로 흐른다.
-                        if (keyEvent.isCtrlPressed) {
-                            return@onPreviewKeyEvent handleCtrlShortcut(keyEvent)
+                        //   외장 키보드(블루투스 / 키보드 커버) 시점 Ctrl+Z / Ctrl+Y 가 parent/ancestor-first
+                        //   preview(터널링) 로 본 path 에 도달하면 단축키 핸들러가 소비한다. handleCtrlShortcut
+                        //   이 처리한 경우(Undo/Redo/transform-active Consume)에만 소비하고, 그 외 Ctrl 조합
+                        //   (Ctrl+Backspace/Delete/Enter/방향키 등)은 false 를 반환하므로 아래 when 으로
+                        //   fall-through 하여 종전 편집 동작을 보존한다(비회귀).
+                        if (keyEvent.isCtrlPressed && handleCtrlShortcut(keyEvent)) {
+                            return@onPreviewKeyEvent true
                         }
 
                         when (keyEvent.key) {
@@ -1665,17 +1665,6 @@ private val navigationOrControlKeys = setOf(
     Key.Enter,
     Key.NumPadEnter,
 )
-
-/**
- * element 조작이 drag 진행 중(미커밋 ephemeral)인지 여부.
- *
- * MOVING / RESIZING / ROTATING 이면 true. 키보드 Undo/Redo 단축키가 이 상태에서 document 를
- * 교체하지 못하도록 차단하는 게이트에 사용한다(SELECTED / IDLE 은 안전하므로 false).
- */
-internal fun ElementTransformMode.isElementTransformActive(): Boolean =
-    this == ElementTransformMode.MOVING ||
-        this == ElementTransformMode.RESIZING ||
-        this == ElementTransformMode.ROTATING
 
 /**
  * Ctrl 조합 단축키의 판정 결과.

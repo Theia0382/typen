@@ -5,7 +5,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.presentation.compose.editor.CtrlShortcutAction
-import com.starpiece.docunote.presentation.compose.editor.isElementTransformActive
 import com.starpiece.docunote.presentation.compose.editor.resolveCtrlShortcut
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,7 +15,7 @@ import org.robolectric.annotation.Config
  * 키보드 Undo/Redo 단축키 판정 단위 테스트.
  *
  * EditorScreen 의 `onPreviewKeyEvent` Ctrl-guard 가 실제로 호출하는 순수 판정 함수
- * [resolveCtrlShortcut] 와 transform 활성 게이트 [isElementTransformActive] 를 직접
+ * [resolveCtrlShortcut] 와 transform 활성 게이트 [ElementTransformMode.isTransforming] 를 직접
  * 검증한다 (forward replica 가 아니라 production 이 호출하는 단일 판정 함수). `Key.Z`/`Key.Y`
  * 상수는 내부적으로 `android.view.KeyEvent` keycode 를 참조하므로 Robolectric 으로 실행한다.
  *
@@ -85,13 +84,13 @@ class CtrlShortcutResolverTest : BaseTest() {
             .isEqualTo(CtrlShortcutAction.Undo)
     }
 
-    /** CS-7: transform-active 게이트 — drag 3종만 true, IDLE/SELECTED 는 false. */
+    /** CS-7: transform-active 게이트(SSoT 술어) — drag 3종만 true, IDLE/SELECTED 는 false. */
     @Test
     fun CS7_transformActiveGate_mapping() {
-        assertThat(ElementTransformMode.MOVING.isElementTransformActive()).isTrue()
-        assertThat(ElementTransformMode.RESIZING.isElementTransformActive()).isTrue()
-        assertThat(ElementTransformMode.ROTATING.isElementTransformActive()).isTrue()
-        assertThat(ElementTransformMode.IDLE.isElementTransformActive()).isFalse()
-        assertThat(ElementTransformMode.SELECTED.isElementTransformActive()).isFalse()
+        assertThat(ElementTransformMode.MOVING.isTransforming).isTrue()
+        assertThat(ElementTransformMode.RESIZING.isTransforming).isTrue()
+        assertThat(ElementTransformMode.ROTATING.isTransforming).isTrue()
+        assertThat(ElementTransformMode.IDLE.isTransforming).isFalse()
+        assertThat(ElementTransformMode.SELECTED.isTransforming).isFalse()
     }
 }

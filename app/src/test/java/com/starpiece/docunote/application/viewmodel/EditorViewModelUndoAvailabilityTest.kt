@@ -43,12 +43,17 @@ import org.junit.Test
  * (verify) 은 [EditorViewModelTest] 의 S2-1~S2-3 소관으로 분리한다.
  *
  * [StubLayoutEngine.layoutDocument] 는 입력 Document 를 그대로 반환하므로 mutation / undo /
- * redo 의 UndoStack 천이만 격리 검증된다.
+ * redo / composing group commit 의 UndoStack 천이만 격리 검증된다.
  *
  * # 빈 스택 경계 4종 (AC4)
  *
- * ① 진입 직후 양 false, ② undo-to-empty 후 canUndo 재-false, ③ undo 직후 canRedo true,
- * ④ undo 후 신규 편집 → canRedo false.
+ * ① 진입 직후 양 false(MutableStateFlow 초기값 — 생성자는 sampling 하지 않음), ② undo-to-empty
+ * 후 canUndo 재-false, ③ undo 직후 canRedo true, ④ undo 후 신규 편집 → canRedo false.
+ *
+ * # composing group commit (R3)
+ *
+ * group 활성 중 push 는 undoDeque 를 우회(groupStartSnapshot 보존)하므로, commit 시점의
+ * `sampleUndoAvailability` 만이 canUndo 를 false→true 로 천이시키는 유일 경로다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelUndoAvailabilityTest {
@@ -126,6 +131,32 @@ class EditorViewModelUndoAvailabilityTest {
 
  assertTrue("신규 편집 후 canUndo 는 true", viewModel.canUndo.value)
  assertFalse("신규 편집은 redoDeque 를 비워 canRedo false (경계4)", viewModel.canRedo.value)
+ }
+
+ /**
+ * R3 — composing group commit 경로의 VM-레벨 진실 천이 (false → true).
+ *
+ * `commitUndoGroup` 의 undoDeque push 는 [EditorViewModel.dispatch] / `applyResult` 를 우회하므로,
+ * [EditorViewModel.notifyComposingStateChanged] 말미의 `sampleUndoAvailability` 만이 가용 상태를
+ * 갱신하는 유일 경로다. 그룹 활성 중(commit 전)에는 push 가 groupStartSnapshot 으로만 보존되어
+ * canUndo 가 false 로 남고, commit(`notifyComposingStateChanged(false)`) 직후에야 undoDeque 로
+ * push 되어 canUndo 가 true 로 천이한다. 본 테스트는 이 천이를 실 [EditorEngineImpl] +
+ * 실 [DefaultUndoStack] 으로 직접 단언한다 — sampling 누락 시 commit 후 단언이 RED.
+ */
+ @Test
+ fun `composing group commit — canUndo false→true 천이 (R3)`() = runTest {
+ viewModel.notifyComposingStateChanged(true) // beginUndoGroup
+ viewModel.dispatch(EditorCommand.InsertText("X")) // group 내 — undoDeque 미push
+
+ // 그룹 활성 중: push 가 groupStartSnapshot 으로만 보존 → canUndo 아직 false.
+ assertFalse("그룹 commit 전 canUndo 는 false", viewModel.canUndo.value)
+ assertFalse("그룹 commit 전 canRedo 는 false", viewModel.canRedo.value)
+
+ viewModel.notifyComposingStateChanged(false) // commitUndoGroup → undoDeque push
+
+ // commit 직후: notifyComposingStateChanged 말미 sampling 이 canUndo 를 true 로 천이.
+ assertTrue("그룹 commit 후 canUndo 는 true (R3)", viewModel.canUndo.value)
+ assertFalse("commit 후 canRedo 는 false", viewModel.canRedo.value)
  }
 
  /**

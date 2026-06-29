@@ -363,7 +363,9 @@ class EditorViewModel(
  // ========================================
 
  /**
- * [EditorCommand] 를 [EditorEngine] 에 위임 + 6 [StateFlow] 갱신.
+ * [EditorCommand] 를 [EditorEngine] 에 위임 + [StateFlow] 갱신 — result 파생 5 (document /
+ * cursor / selection / documentVersion / lastOutcome) + pendingFormat + canUndo / canRedo
+ * 가용 상태 재-sampling.
  *
  * # 처리 흐름 (4-phase pending format 통합)
  *
@@ -384,8 +386,8 @@ class EditorViewModel(
  * - range [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.Success] → [_pendingFormat]
  *   null 해제 (range 적용은 pending 과 무관).
  *
- * **Phase 5**: [applyResult] 로 5 StateFlow 갱신 (document / cursor / selection /
- * documentVersion / lastOutcome).
+ * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
+ * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling.
  *
  * # AutoSave 트리거
  *
@@ -433,7 +435,7 @@ class EditorViewModel(
  _pendingFormat.value = null
  }
 
- // Phase 5: 5 StateFlow 갱신.
+ // Phase 5: result 파생 5 StateFlow 갱신 + canUndo/canRedo 재-sampling.
  applyResult(result)
  }
  }
