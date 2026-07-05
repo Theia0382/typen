@@ -476,8 +476,16 @@ class LayoutEngineImplCacheTest {
     //   layoutDocument (무효화 호출 0) 만으로 콘텐츠 변경 시 자동 miss.
     // ============================================================
 
-    private fun contentWidthEmu(settings: PageSettings): Long =
-        settings.pageSize.widthEmu - 2 * settings.margins.left
+    /**
+     * PermanentPage 의 content width (EMU) — production SSoT [LayoutEngineImpl.computeContentArea] 위임.
+     *
+     * 손수 margin 을 차감(replica)하지 않고 내부 Tier1 캐시 키 산출이 쓰는 것과 동일한
+     * [LayoutEngineImpl.computeContentArea] `.width` 를 사용한다. computeContentArea 가 진화하거나
+     * 비대칭 margin fixture 가 도입돼도 테스트 width 가 내부 캐시 키 width 와 조용히 갈라지지 않아
+     * cache-hit 의존 오라클의 silent false-green 을 차단한다.
+     */
+    private fun contentWidthEmu(engine: LayoutEngineImpl, settings: PageSettings): Long =
+        engine.computeContentArea(settings).width
 
     @Test
     fun `layoutDocument reflects fresh content after paragraph text change — undo stale-cache blocked`() {
@@ -493,7 +501,7 @@ class LayoutEngineImplCacheTest {
         val pageV2 = LayoutEngineV2Fixtures.permanentPage(id = pageV1.id, paragraphs = listOf(paraV2))
         val docV1 = LayoutEngineV2Fixtures.document(pages = listOf(pageV1))
         val docV2 = LayoutEngineV2Fixtures.document(id = docV1.id, pages = listOf(pageV2))
-        val width = contentWidthEmu(pageV1.pageSettings)
+        val width = contentWidthEmu(engine, pageV1.pageSettings)
 
         engine.layoutDocument(docV1)  // populate ("abc")
         engine.layoutDocument(docV2)  // 콘텐츠 변경 — 무효화 호출 0
@@ -520,7 +528,7 @@ class LayoutEngineImplCacheTest {
         val pageV2 = LayoutEngineV2Fixtures.permanentPage(id = pageV1.id, paragraphs = listOf(paraV2))
         val docV1 = LayoutEngineV2Fixtures.document(pages = listOf(pageV1))
         val docV2 = LayoutEngineV2Fixtures.document(id = docV1.id, pages = listOf(pageV2))
-        val width = contentWidthEmu(pageV1.pageSettings)
+        val width = contentWidthEmu(engine, pageV1.pageSettings)
 
         engine.layoutDocument(docV1)  // populate ("abcd")
         engine.layoutDocument(docV2)  // 역방향 콘텐츠 복원
@@ -567,7 +575,7 @@ class LayoutEngineImplCacheTest {
         val para = LayoutEngineV2Fixtures.paragraph(text = "abc")
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
-        val width = contentWidthEmu(page.pageSettings)
+        val width = contentWidthEmu(engine, page.pageSettings)
 
         engine.layoutDocument(doc)
         val callCountAfterFirst = counting.callCount

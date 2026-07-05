@@ -515,12 +515,14 @@ class LayoutEngineImpl(
      *
      * # 입력 완전성 (forward guard)
      *
-     * correctness ("캐시가 구조적으로 stale 콘텐츠를 반환 불가") 는 본 helper 가 line-layout 영향
-     * 입력을 모두 망라한다는 전제에 의존한다. 現 도메인 모델에서 [Paragraph] 는 `runs` + `format`
-     * 만 보유하고, 손글씨 / 도형 / 이미지는 page-level `PageElement` 로 정의되어 line-layout 을
-     * 미경유하므로 전제가 성립한다. 향후 [Paragraph] 에 inline element (수식 / inline image 등) 가
-     * 추가되면 본 해시 입력 도메인을 반드시 재검토해야 한다 — 미검토 시 해시가 조용히 불완전해져
-     * stale 렌더가 재발한다.
+     * 캐시의 stale 방지는 (1) 본 helper 가 line-layout 영향 입력을 모두 망라하고 (2) 서로 다른
+     * 콘텐츠가 동일 32-bit 해시로 충돌하지 않는다는 두 전제에 확률적으로 의존한다. (2) 는 ~2^-32
+     * 확률로만 깨지므로 표준 해시 캐시 관행상 무시 가능하나, (1) 은 결정론적 전제여서 반드시
+     * 유지돼야 한다. 現 도메인 모델에서 [Paragraph] 는 `runs` + `format` 만 보유하고, 손글씨 /
+     * 도형 / 이미지는 page-level `PageElement` 로 정의되어 line-layout 을 미경유하므로 (1) 이
+     * 성립한다. 향후 [Paragraph] 에 inline element (수식 / inline image 등) 가 추가되면 본 해시
+     * 입력 도메인을 반드시 재검토해야 한다 — 미검토 시 해시가 조용히 불완전해져 stale 렌더가
+     * 재발한다.
      *
      * @param paragraph 해시 대상 paragraph
      * @return line-layout 영향 콘텐츠 (runs + format) 의 32-bit 구조 해시

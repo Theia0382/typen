@@ -34,9 +34,11 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  * | ITextMeasurement 변경 / 폰트 변경 | [clear] (전체 evict) |
  *
  * paragraph.runs / paragraph.format 변경은 [Key.contentHash] 로도 identity 에 편입되어, 위
- * 명시 무효화가 없더라도 콘텐츠가 바뀌면 키가 달라져 자동 miss→재계산된다
- * (correct-by-construction). [invalidateForParagraphs] 는 편집 경로에서 옛 contentHash entry 를
- * eager evict 하여 LRU 위생을 유지하는 역할로 존치된다 (correctness 는 키 identity 가 보장).
+ * 명시 무효화가 없더라도 콘텐츠가 바뀌면 키가 (거의 항상) 달라져 자동 miss→재계산된다. hit
+ * 판정은 32-bit [Key.contentHash] 의 해시 동치만으로 이뤄지고 콘텐츠 값 자체를 비교하지 않으므로,
+ * 서로 다른 콘텐츠가 동일 해시로 충돌하는 ~2^-32 확률의 경우에 한해 stale entry 를 반환할 이론적
+ * 여지가 있다 (표준 해시 캐시 관행상 무시 가능한 수준). [invalidateForParagraphs] 는 편집 경로에서
+ * 옛 contentHash entry 를 eager evict 하여 LRU 위생을 유지하는 역할로 존치된다.
  *
  * # Domain Layer 순수성
  *
@@ -63,10 +65,12 @@ internal class LineLayoutCache(private val maxEntries: Int) {
     /**
      * Tier 1 캐시 키 — paragraph × contentWidth × contentHash.
      *
-     * `contentHash` 는 line-layout 에 영향하는 paragraph 콘텐츠 (runs + format) 의 구조 해시.
-     * 콘텐츠가 바뀌면 키가 달라져 자동 miss→재계산되므로, 캐시는 구조적으로 stale 콘텐츠를
-     * 반환할 수 없다 (correct-by-construction). 해시 조립 범위 (커버 필드) 의 유일 의미 권위는
-     * `LayoutEngineImpl.lineLayoutContentHash` 이다 — 여기서 재서술하지 않는다 (DRY).
+     * `contentHash` 는 line-layout 에 영향하는 paragraph 콘텐츠 (runs + format) 의 32-bit 구조
+     * 해시. 콘텐츠가 바뀌면 키가 (거의 항상) 달라져 자동 miss→재계산된다. hit 판정은 해시 동치만
+     * 으로 이뤄지고 콘텐츠 값을 비교하지 않으므로, ~2^-32 확률의 해시 충돌 시에 한해 stale 콘텐츠를
+     * 반환할 이론적 여지가 있으나 표준 해시 캐시 관행상 무시 가능한 수준이다. 해시 조립 범위 (커버
+     * 필드) 의 유일 의미 권위는 `LayoutEngineImpl.lineLayoutContentHash` 이다 — 여기서 재서술하지
+     * 않는다 (DRY).
      */
     data class Key(
         val paragraphId: ParagraphId,
