@@ -256,12 +256,13 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   [imeTextFieldValue] reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
  *   (외장 키보드용 focusRequester 와는 분리되며, tap → MoveCursor dispatch 는 변경되지 않는다).
  *
- * - **onPreviewKeyEvent 보조**:
- *   외장 키보드 시점의 character key / 방향키 / Enter / Backspace / Delete 를 처리한다.
- *   parent/ancestor-first preview(터널링) 정합 — onPreviewKeyEvent 가 먼저
- *   dispatch 받으므로 외장 키보드의 character / navigation 키는 invisible BasicTextField 의
- *   InputConnection 도달 전 EditorCommand 로 직접 dispatch 되어 흡수된다 (true return — preview
- *   consume). Modifier 단독 / 미 처리 키만 false return 으로 BasicTextField 에 위임한다.
+ * - **onPreviewKeyEvent 보조 (공통 조상 Box)**:
+ *   외장 키보드 시점의 character key / bare 방향키 / Enter / Backspace / Delete 를 처리한다.
+ *   인터셉터는 Row 와 invisible BasicTextField 의 공통 조상 Box 에 배선되어, 조상→자손 터널링으로
+ *   focus 를 쥔 자손보다 먼저 dispatch 받는다 (focus-무관 도달). 외장 키보드의 character /
+ *   navigation 키는 invisible BasicTextField 의 InputConnection 도달 전 EditorCommand 로 직접
+ *   dispatch 되어 흡수된다 (true return — preview consume). Modifier 단독 / 미 처리 키만
+ *   false return 으로 focus 자손 BasicTextField 에 위임한다.
  *
  * # focus 자동 재요청
  *
@@ -837,8 +838,8 @@ fun EditorScreen(
     }
 
     // Ctrl 조합 단축키 핸들러 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩).
-    //   함수로 추출하여 단축키 도달성 보강 시 호출 지점(현재 Row.onPreviewKeyEvent)만 옮기면
-    //   되도록 한다. 어떤 키 → 어떤 동작인지의 판정은 순수 함수 [resolveCtrlShortcut] 가 단일
+    //   호출 지점은 공통 조상 Box.onPreviewKeyEvent 이며, focus-무관 도달을 위해 조상 노드에
+    //   배선된다. 어떤 키 → 어떤 동작인지의 판정은 순수 함수 [resolveCtrlShortcut] 가 단일
     //   소유하며, 본 핸들러는 그 판정 결과를 VM dispatch 로 wiring 만 한다.
     fun handleCtrlShortcut(keyEvent: KeyEvent): Boolean =
         when (resolveCtrlShortcut(
@@ -869,18 +870,148 @@ fun EditorScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         // ============================================================================
-        // Box wrapper
+        // Box wrapper — 키 처리 인터셉터의 공통 조상.
         //
-        // 본 Box 는 기존 3단 Row 와 invisible
-        // BasicTextField 를 sibling 으로 보유한다. Row 의 modifier chain 은 `fillMaxSize +
-        // padding(paddingValues) + focusRequester(focusRequester) + focusable() +
-        // onFocusChanged + onPreviewKeyEvent` 이다.
+        // 본 Box 는 3단 Row 와 invisible BasicTextField 를 sibling 으로 보유하며, 둘의 공통
+        // 조상이다. 단축키/키 처리 onPreviewKeyEvent 는 본 Box 에 배선되어 focus 를 쥔 자손
+        // (Row 또는 BasicTextField)의 조상-우선 preview 로 항상 먼저 발화한다 → focus-무관 도달.
+        // Row 의 modifier chain 은 `fillMaxSize + padding(paddingValues) +
+        // focusRequester(focusRequester) + focusable() + onFocusChanged` 이며 (외장 키보드
+        // focus 홀더 + 자동 재요청 트리거), onPreviewKeyEvent 는 보유하지 않는다.
         //
         // BasicTextField 는 Modifier.size(1.dp).alpha(0f) 로 화면 비표시 +
         // 1 dp 의 measurable bounds 를 확보한다 (Compose IME 활성화) — Box 의 좌상단 (default
         // alignment) 에 배치되며, Row 의 가시 영역을 가리지 않는다.
         // ============================================================================
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { keyEvent ->
+                    // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent.
+                    //
+                    //   Row 와 invisible BasicTextField 는 형제이며 공통 조상은 본 Box 다.
+                    //   onPreviewKeyEvent 는 조상→자손 터널링이므로, focus 를 쥔 자손이 Row 든
+                    //   BasicTextField 든 본 Box 가 항상 먼저 발화한다 → focus-무관 도달. true return
+                    //   → consume → focus 자손 BasicTextField 의 InputConnection 도달 0 (중복 dispatch 회피).
+                    //
+                    //   본 path 의 명시 분기(아래 when) — bare 방향키 (DirectionLeft/Right/Up/Down) /
+                    //   Backspace / Delete / Enter (IME / NumPad) / ASCII printable 만 소비한다.
+                    //   Modifier 단독 (Shift / Ctrl / Alt / Meta) / 비-ASCII / 미 처리 Key 는 false return
+                    //   → BasicTextField 위임 (한글 IME composing / commit 은 onValueChange path 가 흡수).
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+
+                    // Composing commit guard —
+                    // composing 활성 상태에서 navigation / control 키 입력 시
+                    // composing 을 강제 commit 한 후 원래 키를 처리한다.
+                    //
+                    // composing 중 MoveCursor 가 EditorEngine 커서를 이동시키면,
+                    // 이후 IME 의 composing 갱신이 ImeTextDiff.Replace →
+                    // DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
+                    // char 를 삭제하여 데이터 손상이 발생할 수 있다.
+                    //
+                    // composition 을 null 로 설정하면 Compose framework 가 내부적으로
+                    // finishComposingText() 를 호출하여 composing 을 확정한다.
+                    // text 는 보존하여 이미 모델에 반영된 composing text 소실을 방지.
+                    val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
+                    if (isNavigationOrControl) finalizeComposingIfActive()
+
+                    // Ctrl 조합 라우팅 — 조상 Box 는 handleCtrlShortcut 이 소유하는 조합만 consume 한다.
+                    //   Ctrl+Z(Undo) / Ctrl+Y(Redo) / Ctrl+Shift+Z(무동작) / transform-active 는
+                    //   handleCtrlShortcut 이 true 를 반환하여 소비되고, focus 자손 BasicTextField 의
+                    //   내장 KeyMapping 에 도달하지 않는다.
+                    //   그 외 Ctrl 조합(Ctrl+Backspace/Delete/방향키 등 Ctrl+편집, Ctrl+A/C/V/X)은
+                    //   handleCtrlShortcut 이 false 를 반환하며, 본 분기가 그 값을 그대로 return 하여
+                    //   조상 Box 가 소비하지 않고 focus 자손으로 pass-through 한다 — 앱은 Ctrl+편집 조합을
+                    //   문서 커맨드로 특별 처리하지 않는다(신규 도메인 편집 커맨드 0). 아래 when 은
+                    //   isCtrlPressed=false 인 bare 편집 키만 도달·소비하므로 bare 방향키/Delete 문서
+                    //   편집이 보존된다.
+                    if (keyEvent.isCtrlPressed) {
+                        return@onPreviewKeyEvent handleCtrlShortcut(keyEvent)
+                    }
+
+                    when (keyEvent.key) {
+                        Key.DirectionLeft -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Left,
+                                        MoveGranularity.Character
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Right,
+                                        MoveGranularity.Character
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.DirectionUp -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Up,
+                                        MoveGranularity.Line
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Down,
+                                        MoveGranularity.Line
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.Backspace -> {
+                            editorViewModel.dispatch(EditorCommand.DeleteBackward)
+                            true
+                        }
+                        Key.Delete -> {
+                            editorViewModel.dispatch(EditorCommand.DeleteForward)
+                            true
+                        }
+                        Key.Enter, Key.NumPadEnter -> {
+                            editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
+                            true
+                        }
+                        //   ASCII printable character key
+                        //   (codePoint 0x20 ~ 0x7E 한정).
+                        //
+                        //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
+                        //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은
+                        //   character key 만 본 분기에 도달한다. Modifier 단독 입력 (Shift / Ctrl
+                        //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
+                        //   분기되지 않는다.
+                        //
+                        //   본 path 는 ASCII printable 만 처리하며, 한글 IME 의
+                        //   InputConnection / commitText path 는 invisible BasicTextField 의
+                        //   onValueChange 에서 다룬다.
+                        else -> {
+                            if (isAsciiPrintable(keyEvent.utf16CodePoint)) {
+                                val char = keyEvent.utf16CodePoint.toChar()
+                                editorViewModel.dispatch(
+                                    EditorCommand.InsertText(char.toString())
+                                )
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
+                }
+        ) {
             // 3단 레이아웃 (Row 의 modifier chain)
             Row(
                 modifier = Modifier
@@ -893,129 +1024,6 @@ fun EditorScreen(
                     //   가 자동 재요청 path 를 트리거한다 (boolean key).
                     .onFocusChanged { focusState ->
                         hasFocus = focusState.isFocused
-                    }
-                    .onPreviewKeyEvent { keyEvent ->
-                        // onPreviewKeyEvent 보조.
-                        //
-                        //   invisible BasicTextField 가 IME path 를 흡수하는
-                        //   상황에서도, 외장 키보드 (블루투스 / 키보드 커버) 시점의 character /
-                        //   navigation 키는 본 path 가 parent/ancestor-first preview(터널링) 로 먼저
-                        //   dispatch 받는다. true return → consume → BasicTextField 의
-                        //   InputConnection 도달 0 (중복 dispatch 회피).
-                        //
-                        //   본 path 의 명시 분기 — 방향키 (DirectionLeft/Right/Up/Down) /
-                        //   Backspace / Delete / Enter (IME / NumPad) / ASCII printable.
-                        //   Modifier 단독 (Shift / Ctrl / Alt / Meta) / 비-ASCII / 미 처리 Key
-                        //   는 false return → BasicTextField 위임 (한글 IME composing / commit 등
-                        //   은 BasicTextField 의 onValueChange path 가 흡수).
-                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-
-                        // Composing commit guard —
-                        // composing 활성 상태에서 navigation / control 키 입력 시
-                        // composing 을 강제 commit 한 후 원래 키를 처리한다.
-                        //
-                        // composing 중 MoveCursor 가 EditorEngine 커서를 이동시키면,
-                        // 이후 IME 의 composing 갱신이 ImeTextDiff.Replace →
-                        // DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
-                        // char 를 삭제하여 데이터 손상이 발생할 수 있다.
-                        //
-                        // composition 을 null 로 설정하면 Compose framework 가 내부적으로
-                        // finishComposingText() 를 호출하여 composing 을 확정한다.
-                        // text 는 보존하여 이미 모델에 반영된 composing text 소실을 방지.
-                        val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
-                        if (isNavigationOrControl) finalizeComposingIfActive()
-
-                        // Ctrl 조합 단축키(Undo/Redo) — primary 배치는 본 Row.onPreviewKeyEvent.
-                        //   외장 키보드(블루투스 / 키보드 커버) 시점 Ctrl+Z / Ctrl+Y 가 parent/ancestor-first
-                        //   preview(터널링) 로 본 path 에 도달하면 단축키 핸들러가 소비한다. handleCtrlShortcut
-                        //   이 처리한 경우(Undo/Redo/transform-active Consume)에만 소비하고, 그 외 Ctrl 조합
-                        //   (Ctrl+Backspace/Delete/Enter/방향키 등)은 false 를 반환하므로 아래 when 으로
-                        //   fall-through 하여 종전 편집 동작을 보존한다(비회귀).
-                        if (keyEvent.isCtrlPressed && handleCtrlShortcut(keyEvent)) {
-                            return@onPreviewKeyEvent true
-                        }
-
-                        when (keyEvent.key) {
-                            Key.DirectionLeft -> {
-                                editorViewModel.dispatch(
-                                    EditorCommand.MoveCursor(
-                                        CursorTarget.Direction(
-                                            MoveDirection.Left,
-                                            MoveGranularity.Character
-                                        )
-                                    )
-                                )
-                                true
-                            }
-                            Key.DirectionRight -> {
-                                editorViewModel.dispatch(
-                                    EditorCommand.MoveCursor(
-                                        CursorTarget.Direction(
-                                            MoveDirection.Right,
-                                            MoveGranularity.Character
-                                        )
-                                    )
-                                )
-                                true
-                            }
-                            Key.DirectionUp -> {
-                                editorViewModel.dispatch(
-                                    EditorCommand.MoveCursor(
-                                        CursorTarget.Direction(
-                                            MoveDirection.Up,
-                                            MoveGranularity.Line
-                                        )
-                                    )
-                                )
-                                true
-                            }
-                            Key.DirectionDown -> {
-                                editorViewModel.dispatch(
-                                    EditorCommand.MoveCursor(
-                                        CursorTarget.Direction(
-                                            MoveDirection.Down,
-                                            MoveGranularity.Line
-                                        )
-                                    )
-                                )
-                                true
-                            }
-                            Key.Backspace -> {
-                                editorViewModel.dispatch(EditorCommand.DeleteBackward)
-                                true
-                            }
-                            Key.Delete -> {
-                                editorViewModel.dispatch(EditorCommand.DeleteForward)
-                                true
-                            }
-                            Key.Enter, Key.NumPadEnter -> {
-                                editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
-                                true
-                            }
-                            //   ASCII printable character key
-                            //   (codePoint 0x20 ~ 0x7E 한정).
-                            //
-                            //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
-                            //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은
-                            //   character key 만 본 분기에 도달한다. Modifier 단독 입력 (Shift / Ctrl
-                            //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
-                            //   분기되지 않는다.
-                            //
-                            //   본 path 는 ASCII printable 만 처리하며, 한글 IME 의
-                            //   InputConnection / commitText path 는 invisible BasicTextField 의
-                            //   onValueChange 에서 다룬다.
-                            else -> {
-                                if (isAsciiPrintable(keyEvent.utf16CodePoint)) {
-                                    val char = keyEvent.utf16CodePoint.toChar()
-                                    editorViewModel.dispatch(
-                                        EditorCommand.InsertText(char.toString())
-                                    )
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                        }
                     }
             ) {
                 // 좌측: 페이지 썸네일 패널 (navigateToPage 결선은 현재 미구현)
@@ -1084,8 +1092,9 @@ fun EditorScreen(
                     // 본 callback 안 imeFocusRequester.requestFocus() 호출은 외장 키보드용
                     // focusRequester (Row 의 modifier 결선) 에서 invisible BasicTextField 의
                     // imeFocusRequester 로 focus 를 명시 전이한다. tap → focus
-                    // → IME show 의 단계적 전이다 (외장 키보드 onPreviewKeyEvent 의 path 는
-                    // BasicTextField 가 focus 받기 전 descendant-first preview 로 이미 처리됨).
+                    // → IME show 의 단계적 전이다. 키 처리 onPreviewKeyEvent 는 Row·BasicTextField 의
+                    // 공통 조상 Box 에 배선되어 있어, 이 focus 전이 이후 BasicTextField 가 focus 를
+                    // 쥔 상태에서도 조상-우선 preview 로 항상 먼저 발화한다 (focus-무관 도달).
                     //
                     // ## imeTextFieldValue reset 의 buffer 영향
                     // reset 시점은 tap → MoveCursor dispatch 즉시이며,
