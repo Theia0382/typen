@@ -5,8 +5,11 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
 import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
@@ -38,6 +41,7 @@ import org.junit.Test
  * | Tier 1 — layoutDocument 동일 콘텐츠 재요청 hit (hit-rate 비회귀) | content-hash 계약 |
  * | Tier 1 — 동일 길이·상이 문자 recompute (length-only false-green 차단) | content-hash 계약 |
  * | Tier 1 — lineSpacing 변경 miss (contentHash subsume) | content-hash 계약 |
+ * | Tier 1 — run.format 변경 miss (run-format hash pinned) | content-hash 계약 |
  * | Tier 3 (PageBoundaryCache) — LRU eviction (capacity 초과) | spec §12.3 |
  * | Tier 3 — get hit / miss 동작 | spec §12.3 |
  * | Tier 3 — invalidateForPages 정확 evict | spec §12.4 |
@@ -598,6 +602,42 @@ class LayoutEngineImplCacheTest {
         engine.layoutDocument(docV1)
         val callCountAfterV1 = counting.callCount
         engine.layoutDocument(docV2)  // lineSpacing 변경 → contentHash 상이 → miss
+
+        assertThat(counting.callCount).isGreaterThan(callCountAfterV1)
+    }
+
+    @Test
+    fun `layoutDocument recomputes on run format change — run-format hash pinned`() {
+        val counting = CountingLineBreaker(MockSingleLineBreaker())
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = counting,
+        )
+        val paraId = ParagraphId.generate()
+        val runId = RunId.generate()
+        // 동일 paraId · 동일 text("abc") · 동일 run.id · run.format 만 상이 (bold false → true).
+        // run.id 를 고정해 유일 변수를 run.format 으로 격리 — miss 가 오직 run.format.hashCode()
+        // 성분에서 비롯됨을 봉인한다. helper 의 `31 * h + run.format.hashCode()` 제거 시
+        // HIT → callCount 불변 → RED (R5 lineSpacing 가드와 대칭인 run-format mutation survivor 차단).
+        // force-value(endCharOffset/width) 는 format-blind 이므로 callCount recompute oracle 사용.
+        val paraV1 = Paragraph(
+            id = paraId,
+            format = ParagraphFormat(),
+            runs = listOf(LayoutEngineV2Fixtures.run(id = runId, text = "abc", format = TextFormat(bold = false)))
+        )
+        val paraV2 = Paragraph(
+            id = paraId,
+            format = ParagraphFormat(),
+            runs = listOf(LayoutEngineV2Fixtures.run(id = runId, text = "abc", format = TextFormat(bold = true)))
+        )
+        val pageV1 = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(paraV1))
+        val pageV2 = LayoutEngineV2Fixtures.permanentPage(id = pageV1.id, paragraphs = listOf(paraV2))
+        val docV1 = LayoutEngineV2Fixtures.document(pages = listOf(pageV1))
+        val docV2 = LayoutEngineV2Fixtures.document(id = docV1.id, pages = listOf(pageV2))
+
+        engine.layoutDocument(docV1)
+        val callCountAfterV1 = counting.callCount
+        engine.layoutDocument(docV2)  // run.format 변경 → contentHash 상이 → miss
 
         assertThat(counting.callCount).isGreaterThan(callCountAfterV1)
     }

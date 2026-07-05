@@ -19,11 +19,15 @@ import org.junit.Test
  * 도메인 end-to-end 로 봉인한다.
  *
  * [EditorEngineImplUndoRedoTest] 는 [StubLayoutEngine](identity passthrough, 캐시 미보유) 로
- * Undo 스택 본문만 검증한다. 본 통합 테스트는 **real** [LayoutEngineImpl] 을 배선하여
- * `undo()` / `redo()` 가 실제로 호출하는 `layoutDocument`(무효화 호출 0, cache-read only) 가
- * 콘텐츠-aware 캐시 키 위에서 자동으로 fresh layout 을 획득함을 확인한다. 실제 결함은
- * 안정 `ParagraphId` 아래 콘텐츠가 바뀔 때(undo) 캐시 키가 동일하여 옛 line layout 이
- * 재사용되던 것이며, 캐시 키의 콘텐츠 해시가 이를 구조적으로 차단한다.
+ * Undo 스택 본문만 검증한다. 본 통합 테스트는 **real** [LayoutEngineImpl] 을 배선하여,
+ * `execute(Undo)` / `execute(Redo)` 를 실 엔진 라운드트립으로 돌린 뒤 **렌더 소비 경로**
+ * [LayoutEngineImpl.getLineLayout] 이 복원 콘텐츠의 fresh line layout 을 반환함(stale 미표시)을
+ * 봉인한다. 이 freshness 는 content-hash 캐시 키에서 비롯한다 — `getLineLayout` 은 결과 문서
+ * 콘텐츠로 키를 산출하므로, `undo()` / `redo()` 가 내부적으로 `layoutDocument`(무효화 0)를
+ * 호출하는지와 **무관하게** 콘텐츠가 바뀌면 자동 miss 된다(본 테스트는 그 내부 호출을 고립
+ * 검증하지 않으며, AC2 대상 성질인 render-facing freshness 를 게이트한다). 실제 결함은 안정
+ * `ParagraphId` 아래 콘텐츠가 바뀔 때(undo/redo) 캐시 키가 동일하여 옛 line layout 이 재사용되던
+ * 것이며, 캐시 키의 콘텐츠 해시가 이를 구조적으로 차단한다.
  *
  * # 배선 사슬 (근본 원인의 나머지 절반)
  *
@@ -77,9 +81,15 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
         return editorEngine to layoutEngine
     }
 
-    /** PermanentPage 의 content width (EMU) — `computeContentArea` 와 동일한 좌우 margin 차감. */
-    private fun contentWidthOf(page: PermanentPage): Long =
-        page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left - page.pageSettings.margins.right
+    /**
+     * PermanentPage 의 content width (EMU) — production SSoT [LayoutEngineImpl.computeContentArea] 위임.
+     *
+     * 손수 margin 을 차감(replica)하지 않고 내부 Tier1 캐시 키 산출이 쓰는 것과 동일한
+     * [LayoutEngineImpl.computeContentArea] `.width` 를 사용한다. computeContentArea 가 진화해도
+     * (gutter / header 예약 등) 테스트 width 가 내부 캐시 키 width 와 조용히 갈라지지 않는다.
+     */
+    private fun contentWidthOf(layoutEngine: LayoutEngineImpl, page: PermanentPage): Long =
+        layoutEngine.computeContentArea(page.pageSettings).width
 
     private fun firstPermanentPage(document: com.starpiece.docunote.domain.document.model.Document): PermanentPage =
         document.pages.first { it is PermanentPage } as PermanentPage
@@ -93,7 +103,7 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
         val (engine, layoutEngine) = newEngine()
         val builder = EditorEngineFixtures.singleParagraphDocument("abc")
         val paragraphId = builder.paragraphIds[0]
-        val width = contentWidthOf(firstPermanentPage(builder.document))
+        val width = contentWidthOf(layoutEngine, firstPermanentPage(builder.document))
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 3)
         val selection = Selection.collapsed(cursor)
 
@@ -131,26 +141,39 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
         val (engine, layoutEngine) = newEngine()
         val builder = EditorEngineFixtures.singleParagraphDocument("abc")
         val paragraphId = builder.paragraphIds[0]
-        val width = contentWidthOf(firstPermanentPage(builder.document))
+        val width = contentWidthOf(layoutEngine, firstPermanentPage(builder.document))
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 3)
         val selection = Selection.collapsed(cursor)
 
-        val afterInsert = engine.execute(builder.document, cursor, selection, EditorCommand.InsertText("d"))
-        val afterUndo = engine.execute(
-            afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
+        // 2회 삽입 — 각 편집이 별도 undo entry (bufferWindowMs=0). "abc" → "abcd" → "abcde".
+        // 편집 경로(applyTextFlowChange)는 마지막 편집 콘텐츠("abcde", 5/5000)를 캐시에 남긴다.
+        val afterInsert1 = engine.execute(builder.document, cursor, selection, EditorCommand.InsertText("d"))
+        val afterInsert2 = engine.execute(
+            afterInsert1.document, afterInsert1.cursor, afterInsert1.selection, EditorCommand.InsertText("e")
         )
-        // Undo 후 캐시에 복원 콘텐츠("abc", length 3)를 populate — Redo 방향 stale precondition.
-        val undoneLayout = layoutEngine.getLineLayout(afterUndo.document, paragraphId, contentWidthEmu = width)
-        assertThat(undoneLayout!!.lines[0].endCharOffset).isEqualTo(3)
+        // stale precondition — 캐시에 변이 콘텐츠("abcde", length 5)가 존재.
+        val mutatedLayout = layoutEngine.getLineLayout(afterInsert2.document, paragraphId, contentWidthEmu = width)
+        assertThat(mutatedLayout!!.lines[0].endCharOffset).isEqualTo(5)
 
-        // Redo → "abcd" 복원 — redo() 가 layoutDocument(snapshot) 호출(무효화 0).
+        // 2회 Undo — "abcde" → "abcd" → "abc".
+        val afterUndo1 = engine.execute(
+            afterInsert2.document, afterInsert2.cursor, afterInsert2.selection, EditorCommand.Undo
+        )
+        val afterUndo2 = engine.execute(
+            afterUndo1.document, afterUndo1.cursor, afterUndo1.selection, EditorCommand.Undo
+        )
+        assertThat(afterUndo2.outcome).isEqualTo(ExecutionOutcome.Success)
+
+        // Redo 1회 — 첫 삽입("abc" → "abcd")을 재적용. redo() 가 layoutDocument(snapshot) 호출(무효화 0).
         val afterRedo = engine.execute(
-            afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo
+            afterUndo2.document, afterUndo2.cursor, afterUndo2.selection, EditorCommand.Redo
         )
         assertThat(afterRedo.outcome).isEqualTo(ExecutionOutcome.Success)
 
-        // 복원 콘텐츠("abcd", length 4)의 fresh line layout 을 반환해야 한다.
-        // pre-fix: stale hit → endCharOffset=3 / width=3000 → RED. post-fix: 4 / 4000.
+        // 렌더 소비 경로 — Redo 복원 콘텐츠("abcd", length 4)의 fresh line layout.
+        // redo 대상("abcd", 4/4000)이 stale-고착값("abcde", 5/5000)과 다르므로 redo-forward 단언이
+        // 독립적으로 falsifiable 하다: pre-fix(lineSpacing-only 키)는 단일 슬롯에 "abcde"(5/5000)를
+        // 고착시켜 endCharOffset=5 → RED, post-fix(content-hash 키)는 자동 miss → 4/4000.
         val redoneLayout = layoutEngine.getLineLayout(afterRedo.document, paragraphId, contentWidthEmu = width)
         assertThat(redoneLayout).isNotNull()
         assertThat(redoneLayout!!.lines[0].endCharOffset).isEqualTo(4)
