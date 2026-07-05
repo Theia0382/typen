@@ -18,6 +18,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -29,6 +30,8 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,14 +71,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
  *
  * # 재현 범위와 한계
  *
- * **Ctrl 판정만 SSoT 바인딩이다.** 조상 Box 인터셉터의 Ctrl 판정은 production 이 호출하는
- * [resolveCtrlShortcut] 를 **직접** 호출한다(판정 SSoT 바인딩, forward replica 아님). 반면
- * bare-key when 라우팅([routeKeyEvent] 의 `when(key)`)은 production 인터셉터를 손으로 재현한
- * **replica** 이며 SSoT 에 바인딩되지 않는다 — 따라서 production bare-key when 의 라우팅 회귀
- * (예: Backspace→DeleteBackward 매핑 변경)는 본 하니스가 포착하지 못한다. 조상-우선 preview
- * 구조도 실 노드 그래프로 재현하되 재현된 노드는 실제 `EditorScreen` 노드 그 자체는 아니므로,
- * 인터셉터를 형제 Row 로 되돌리는 구조 회귀의 자동 포착 역시 실 `EditorScreen` 을 기동하는
- * device/CI instrumented 테스트 + manual 게이트(M3~M7 / M-TXT / M-STK / M-AC4)가 담당한다.
+ * **Ctrl 판정과 bare-key 라우팅이 모두 SSoT 바인딩이다.** 조상 Box 인터셉터의 Ctrl 판정은
+ * production 이 호출하는 [resolveCtrlShortcut] 를 직접 호출하고, bare-key 라우팅도 production 이
+ * 호출하는 [resolveBareKeyRoute] 를 직접 호출한다(판정 SSoT 바인딩, forward replica 아님). 따라서
+ * production bare-key 라우팅 회귀(예: Backspace→DeleteBackward 매핑 변경, 문자 키 소비)는 본
+ * 하니스가 포착한다. 조상-우선 preview 구조는 실 노드 그래프로 재현하되 재현된 노드는 실제
+ * `EditorScreen` 노드 그 자체는 아니므로, 인터셉터를 형제 Row 로 되돌리는 구조 회귀의 자동 포착은
+ * 실 `EditorScreen` 을 기동하는 device/CI instrumented 테스트 + manual 게이트(M-1~M-6)가 담당한다.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -122,25 +124,33 @@ class CtrlShortcutRoutingReachabilityTest {
             }
         }
 
-        return when (keyEvent.key) {
-            Key.DirectionLeft -> {
-                dispatched.add("MoveCursor.Left")
+        // bare-key 라우팅은 production 판정 SSoT [resolveBareKeyRoute] 를 직접 호출한다
+        //   (Ctrl 판정이 [resolveCtrlShortcut] 를 호출하는 방식과 동형). 반환된 [BareKeyRoute] 의
+        //   결정(consume)과 command 매핑을 재사상 없이 그대로 사용한다 — bare-key when replica 제거.
+        //   Handle(command) → command sentinel 기록 + 소비(true); DelegateToIme → 문자 위임
+        //   (consume=false) 로 focus 자손 BasicTextField 의 InputConnection 이 흡수한다.
+        return when (val route = resolveBareKeyRoute(keyEvent.key, keyEvent.utf16CodePoint)) {
+            is BareKeyRoute.Handle -> {
+                dispatched.add(sentinelFor(route.command))
                 true
             }
-            Key.DirectionRight -> {
-                dispatched.add("MoveCursor.Right")
-                true
-            }
-            Key.Backspace -> {
-                dispatched.add("DeleteBackward")
-                true
-            }
-            Key.Delete -> {
-                dispatched.add("DeleteForward")
-                true
-            }
-            else -> false
+            BareKeyRoute.DelegateToIme -> false
         }
+    }
+
+    /**
+     * production [EditorCommand] → dispatch sentinel 라벨. reachability 관측이 command 매핑까지
+     * 포착하도록 [resolveBareKeyRoute] 반환 command 를 직접 사상한다.
+     */
+    private fun sentinelFor(command: EditorCommand): String = when (command) {
+        is EditorCommand.MoveCursor -> {
+            val direction = (command.target as CursorTarget.Direction).direction
+            "MoveCursor.$direction"
+        }
+        EditorCommand.DeleteBackward -> "DeleteBackward"
+        EditorCommand.DeleteForward -> "DeleteForward"
+        EditorCommand.InsertParagraphBreak -> "InsertParagraphBreak"
+        else -> command.toString()
     }
 
     /**
@@ -248,5 +258,41 @@ class CtrlShortcutRoutingReachabilityTest {
             )
         )
         assertThat(routeKeyEvent(ctrlBackspace, transformActive = false)).isTrue()
+    }
+
+    /**
+     * I-2 — Regime B(invisible BTF focus)에서 bare 문자 키는 조상 인터셉터가 **소비하지 않고**
+     * (consume=false) focus 자손 BasicTextField 로 위임한다. 이것이 하드웨어 키보드 한글 IME 조합이
+     * onValueChange path 로 흡수되는 회귀 수정의 도달성 계약이다.
+     *
+     * bare-key 라우팅이 production [resolveBareKeyRoute] 로 **재바인딩(replica 제거)** 된 뒤에만 이
+     * 문자 pass-through 관측이 자기 else-branch 를 테스트하는 tautology 를 벗어난다 — 문자 키에 대해
+     * [resolveBareKeyRoute] 가 [BareKeyRoute.DelegateToIme] 를 반환함이 production 판정에 직접
+     * 바인딩되어 검증된다. `dispatched` 공집합(조상 미dispatch) + [routeKeyEvent] 직접 반환값
+     * false(조상 미소비)를 함께 관측해 pass-through 를 소비와 구별한다.
+     */
+    @Test
+    fun it2b_regimeB_charKey_delegatedToImeNotConsumed() {
+        composeRegimeB()
+
+        // 문자 키 주입 — 조상 인터셉터는 dispatch 하지 않는다 (문자 InsertText 는 IME onValueChange
+        //   단일 경로이며 조상 라우팅에 문자 dispatch 가 없다).
+        injectKeys { pressKey(Key.A) }
+        assertThat(dispatched).isEmpty()
+
+        // dispatched.isEmpty() 는 pass-through 와 (문자 dispatch 없는) 소비를 구별하지 못하므로,
+        //   routeKeyEvent 가 문자 키에 consume(false) 를 반환함을 직접 관측해 조상 미소비(IME 위임)를
+        //   봉인한다 — DelegateToIme→false. codePoint 는 리터럴로 주입한다(KeyCharacterMap 무의존).
+        val charA = KeyEvent(
+            android.view.KeyEvent(
+                /* downTime */ 0L,
+                /* eventTime */ 0L,
+                android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_A,
+                /* repeat */ 0,
+                /* metaState */ 0,
+            )
+        )
+        assertThat(routeKeyEvent(charA, transformActive = false)).isFalse()
     }
 }
