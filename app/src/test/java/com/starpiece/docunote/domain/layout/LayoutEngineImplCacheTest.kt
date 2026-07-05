@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
@@ -32,7 +33,11 @@ import org.junit.Test
  * | Tier 1 — invalidateForParagraphs 빈 set fast path | optimization |
  * | Tier 1 — clear 전체 evict | spec §12.4 |
  * | Tier 1 — accessOrder=true LRU 동작 (get 후 evict 순서 변경) | LRU 정합 |
- * | Tier 1 — Key data class equality (paragraphId × contentWidth × lineSpacing) | key 정합 |
+ * | Tier 1 — Key data class equality (paragraphId × contentWidth × contentHash) | key 정합 |
+ * | Tier 1 — layoutDocument 콘텐츠 변경 후 fresh (undo/redo stale-cache 차단) | content-hash 계약 |
+ * | Tier 1 — layoutDocument 동일 콘텐츠 재요청 hit (hit-rate 비회귀) | content-hash 계약 |
+ * | Tier 1 — 동일 길이·상이 문자 recompute (length-only false-green 차단) | content-hash 계약 |
+ * | Tier 1 — lineSpacing 변경 miss (contentHash subsume) | content-hash 계약 |
  * | Tier 3 (PageBoundaryCache) — LRU eviction (capacity 초과) | spec §12.3 |
  * | Tier 3 — get hit / miss 동작 | spec §12.3 |
  * | Tier 3 — invalidateForPages 정확 evict | spec §12.4 |
@@ -103,9 +108,9 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache LRU evicts oldest when capacity exceeded`() {
         val cache = LineLayoutCache(maxEntries = 2)
-        val key1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
-        val key2 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
-        val key3 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
+        val key1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val key2 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val key3 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
 
         cache.put(key1, layout(key1.paragraphId.raw))
         cache.put(key2, layout(key2.paragraphId.raw))
@@ -120,7 +125,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache get hit returns stored value`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val key = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
+        val key = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
         val value = layout(key.paragraphId.raw)
 
         cache.put(key, value)
@@ -131,7 +136,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache get miss returns null`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val unknownKey = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
+        val unknownKey = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
 
         assertThat(cache.get(unknownKey)).isNull()
     }
@@ -141,9 +146,9 @@ class LayoutEngineImplCacheTest {
         val cache = LineLayoutCache(maxEntries = 10)
         val paraA = ParagraphId.generate()
         val paraB = ParagraphId.generate()
-        val keyA1 = LineLayoutCache.Key(paraA, 1_000_000, 1.0f)
-        val keyA2 = LineLayoutCache.Key(paraA, 2_000_000, 1.0f)  // 다른 contentWidth
-        val keyB = LineLayoutCache.Key(paraB, 1_000_000, 1.0f)
+        val keyA1 = LineLayoutCache.Key(paraA, 1_000_000, 0)
+        val keyA2 = LineLayoutCache.Key(paraA, 2_000_000, 0)  // 다른 contentWidth
+        val keyB = LineLayoutCache.Key(paraB, 1_000_000, 0)
         cache.put(keyA1, layout(paraA.raw))
         cache.put(keyA2, layout(paraA.raw))
         cache.put(keyB, layout(paraB.raw))
@@ -160,7 +165,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache invalidateForParagraphs empty set is no-op`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val key = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
+        val key = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
         cache.put(key, layout(key.paragraphId.raw))
 
         cache.invalidateForParagraphs(emptySet())
@@ -172,8 +177,8 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache clear removes all entries`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val k1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
-        val k2 = LineLayoutCache.Key(ParagraphId.generate(), 2_000_000, 1.0f)
+        val k1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val k2 = LineLayoutCache.Key(ParagraphId.generate(), 2_000_000, 0)
         cache.put(k1, layout(k1.paragraphId.raw))
         cache.put(k2, layout(k2.paragraphId.raw))
 
@@ -187,9 +192,9 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache LRU access order — recently accessed entry survives eviction`() {
         val cache = LineLayoutCache(maxEntries = 2)
-        val k1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
-        val k2 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
-        val k3 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 1.0f)
+        val k1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val k2 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val k3 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
 
         cache.put(k1, layout(k1.paragraphId.raw))
         cache.put(k2, layout(k2.paragraphId.raw))
@@ -206,10 +211,10 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache_Key data class equality differs by all 3 components`() {
         val paraId = ParagraphId.generate()
-        val key1 = LineLayoutCache.Key(paraId, 1_000_000, 1.0f)
-        val key2 = LineLayoutCache.Key(paraId, 1_000_000, 1.0f)
-        val key3 = LineLayoutCache.Key(paraId, 2_000_000, 1.0f)  // 다른 contentWidth
-        val key4 = LineLayoutCache.Key(paraId, 1_000_000, 1.5f)  // 다른 lineSpacing
+        val key1 = LineLayoutCache.Key(paraId, 1_000_000, 111)
+        val key2 = LineLayoutCache.Key(paraId, 1_000_000, 111)
+        val key3 = LineLayoutCache.Key(paraId, 2_000_000, 111)  // 다른 contentWidth
+        val key4 = LineLayoutCache.Key(paraId, 1_000_000, 222)  // 다른 contentHash
 
         assertThat(key1).isEqualTo(key2)
         assertThat(key1).isNotEqualTo(key3)
@@ -459,5 +464,141 @@ class LayoutEngineImplCacheTest {
 
         assertThat(engine.getBoundaryMetric(page1.id)).isNull()
         assertThat(engine.getBoundaryMetric(page2.id)).isNotNull()
+    }
+
+    // ============================================================
+    // Tier 1 content-hash 계약 — layoutDocument 콘텐츠 변경 후 fresh
+    //   (undo/redo stale-cache 차단). 캐시 키가 콘텐츠-aware 이므로
+    //   layoutDocument (무효화 호출 0) 만으로 콘텐츠 변경 시 자동 miss.
+    // ============================================================
+
+    private fun contentWidthEmu(settings: PageSettings): Long =
+        settings.pageSize.widthEmu - 2 * settings.margins.left
+
+    @Test
+    fun `layoutDocument reflects fresh content after paragraph text change — undo stale-cache blocked`() {
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+        )
+        val paraId = ParagraphId.generate()
+        // undo 모사 — 동일 ParagraphId 아래 다른 콘텐츠 (길이 3 → 4).
+        val paraV1 = LayoutEngineV2Fixtures.paragraph(id = paraId, text = "abc")
+        val paraV2 = LayoutEngineV2Fixtures.paragraph(id = paraId, text = "abcd")
+        val pageV1 = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(paraV1))
+        val pageV2 = LayoutEngineV2Fixtures.permanentPage(id = pageV1.id, paragraphs = listOf(paraV2))
+        val docV1 = LayoutEngineV2Fixtures.document(pages = listOf(pageV1))
+        val docV2 = LayoutEngineV2Fixtures.document(id = docV1.id, pages = listOf(pageV2))
+        val width = contentWidthEmu(pageV1.pageSettings)
+
+        engine.layoutDocument(docV1)  // populate ("abc")
+        engine.layoutDocument(docV2)  // 콘텐츠 변경 — 무효화 호출 0
+
+        val layout = engine.getLineLayout(docV2, paraId, contentWidthEmu = width)
+        // force-value: MockSingleLineBreaker 는 endCharOffset=textLength / width=textLength*1000 인코딩.
+        // pre-fix (stale hit): endCharOffset=3 / width=3000 → RED. post-fix: 4 / 4000.
+        assertThat(layout).isNotNull()
+        assertThat(layout!!.lines[0].endCharOffset).isEqualTo(4)
+        assertThat(layout.lines[0].width).isEqualTo(4000L)
+    }
+
+    @Test
+    fun `layoutDocument reflects fresh content on reverse change — redo symmetric`() {
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+        )
+        val paraId = ParagraphId.generate()
+        // redo 대칭 — 역방향 (길이 4 → 3).
+        val paraV1 = LayoutEngineV2Fixtures.paragraph(id = paraId, text = "abcd")
+        val paraV2 = LayoutEngineV2Fixtures.paragraph(id = paraId, text = "abc")
+        val pageV1 = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(paraV1))
+        val pageV2 = LayoutEngineV2Fixtures.permanentPage(id = pageV1.id, paragraphs = listOf(paraV2))
+        val docV1 = LayoutEngineV2Fixtures.document(pages = listOf(pageV1))
+        val docV2 = LayoutEngineV2Fixtures.document(id = docV1.id, pages = listOf(pageV2))
+        val width = contentWidthEmu(pageV1.pageSettings)
+
+        engine.layoutDocument(docV1)  // populate ("abcd")
+        engine.layoutDocument(docV2)  // 역방향 콘텐츠 복원
+
+        val layout = engine.getLineLayout(docV2, paraId, contentWidthEmu = width)
+        assertThat(layout).isNotNull()
+        assertThat(layout!!.lines[0].endCharOffset).isEqualTo(3)
+        assertThat(layout.lines[0].width).isEqualTo(3000L)
+    }
+
+    @Test
+    fun `layoutDocument recomputes on same-length different-text change — length-only false-green blocked`() {
+        val counting = CountingLineBreaker(MockSingleLineBreaker())
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = counting,
+        )
+        val paraId = ParagraphId.generate()
+        // 동일 길이 (3) · 상이 문자 — force-value (endCharOffset/width) 는 길이-only 라 blind.
+        val paraV1 = LayoutEngineV2Fixtures.paragraph(id = paraId, text = "abc")
+        val paraV2 = LayoutEngineV2Fixtures.paragraph(id = paraId, text = "xyz")
+        val pageV1 = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(paraV1))
+        val pageV2 = LayoutEngineV2Fixtures.permanentPage(id = pageV1.id, paragraphs = listOf(paraV2))
+        val docV1 = LayoutEngineV2Fixtures.document(pages = listOf(pageV1))
+        val docV2 = LayoutEngineV2Fixtures.document(id = docV1.id, pages = listOf(pageV2))
+
+        engine.layoutDocument(docV1)
+        val callCountAfterV1 = counting.callCount
+        engine.layoutDocument(docV2)
+
+        // callCount recompute oracle: post-fix (contentHash 상이) → MISS → callCount 증가.
+        // pre-fix 및 잘못된 contentHash=f(text.length) 구현 → HIT → 불변 → RED.
+        // 해시가 text.length 가 아닌 실제 문자에 keying 됨을 봉인 (length-only false-green 차단).
+        assertThat(counting.callCount).isGreaterThan(callCountAfterV1)
+    }
+
+    @Test
+    fun `layoutDocument keeps cache hit on unchanged content — hit-rate non-regression`() {
+        val counting = CountingLineBreaker(MockSingleLineBreaker())
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = counting,
+        )
+        val para = LayoutEngineV2Fixtures.paragraph(text = "abc")
+        val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
+        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val width = contentWidthEmu(page.pageSettings)
+
+        engine.layoutDocument(doc)
+        val callCountAfterFirst = counting.callCount
+
+        // 동일 콘텐츠 재요청 — content-unchanged → hit (blanket 무효화가 아닌 content-aware 강제).
+        engine.layoutDocument(doc)
+        engine.getLineLayout(doc, para.id, contentWidthEmu = width)
+
+        assertThat(counting.callCount).isEqualTo(callCountAfterFirst)
+    }
+
+    @Test
+    fun `layoutDocument recomputes on lineSpacing change — contentHash subsumes lineSpacing`() {
+        val counting = CountingLineBreaker(MockSingleLineBreaker())
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = counting,
+        )
+        val paraId = ParagraphId.generate()
+        // 동일 텍스트 · 상이 lineSpacing — contentHash 가 format.hashCode 로 lineSpacing 을 subsume.
+        val paraV1 = LayoutEngineV2Fixtures.paragraph(
+            id = paraId, text = "abc", format = ParagraphFormat(lineSpacing = 1.0f)
+        )
+        val paraV2 = LayoutEngineV2Fixtures.paragraph(
+            id = paraId, text = "abc", format = ParagraphFormat(lineSpacing = 1.5f)
+        )
+        val pageV1 = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(paraV1))
+        val pageV2 = LayoutEngineV2Fixtures.permanentPage(id = pageV1.id, paragraphs = listOf(paraV2))
+        val docV1 = LayoutEngineV2Fixtures.document(pages = listOf(pageV1))
+        val docV2 = LayoutEngineV2Fixtures.document(id = docV1.id, pages = listOf(pageV2))
+
+        engine.layoutDocument(docV1)
+        val callCountAfterV1 = counting.callCount
+        engine.layoutDocument(docV2)  // lineSpacing 변경 → contentHash 상이 → miss
+
+        assertThat(counting.callCount).isGreaterThan(callCountAfterV1)
     }
 }

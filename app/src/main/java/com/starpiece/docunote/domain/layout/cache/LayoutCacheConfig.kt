@@ -7,7 +7,7 @@ package com.starpiece.docunote.domain.layout.cache
  *
  * | tier | 키 | 값 | 책임 위치 |
  * |---|---|---|---|
- * | Tier 1 (Paragraph lineLayout) | `LineLayoutCacheKey(paragraphId, contentWidthEmu, lineSpacing)` | `ParagraphLineLayout` | LayoutEngine (Domain Layer) |
+ * | Tier 1 (Paragraph lineLayout) | `LineLayoutCacheKey(paragraphId, contentWidthEmu, contentHash)` | `ParagraphLineLayout` | LayoutEngine (Domain Layer) |
  * | Tier 2 (Run baseline) | `(TextFormat hash)` | `FontMetrics` | PaintPool (Presentation Layer 위임) |
  * | Tier 3 (Page boundary metric) | `PageId` | `PageBoundaryMetric` | LayoutEngine (Domain Layer) |
  *

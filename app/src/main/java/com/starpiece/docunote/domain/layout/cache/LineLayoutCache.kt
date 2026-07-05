@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  *
  * # 책임
  *
- * `(ParagraphId, contentWidthEmu, lineSpacing)` → `ParagraphLineLayout` 매핑을 LRU 정책으로
+ * `(ParagraphId, contentWidthEmu, contentHash)` → `ParagraphLineLayout` 매핑을 LRU 정책으로
  * 보관. capacity 초과 시 가장 오래 사용되지 않은 (least recently used) entry 가 자동 evict.
  *
  * # LRU 구현 패턴
@@ -33,6 +33,11 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  * | pageSettings 변경 | [invalidateForParagraphs] (해당 PermanentPage 의 모든 paragraphId 전달) |
  * | ITextMeasurement 변경 / 폰트 변경 | [clear] (전체 evict) |
  *
+ * paragraph.runs / paragraph.format 변경은 [Key.contentHash] 로도 identity 에 편입되어, 위
+ * 명시 무효화가 없더라도 콘텐츠가 바뀌면 키가 달라져 자동 miss→재계산된다
+ * (correct-by-construction). [invalidateForParagraphs] 는 편집 경로에서 옛 contentHash entry 를
+ * eager evict 하여 LRU 위생을 유지하는 역할로 존치된다 (correctness 는 키 identity 가 보장).
+ *
  * # Domain Layer 순수성
  *
  * 본 클래스 + 모든 의존 타입 (`ParagraphId` / `ParagraphLineLayout`) 은 Domain Layer 위치.
@@ -56,15 +61,17 @@ internal class LineLayoutCache(private val maxEntries: Int) {
     }
 
     /**
-     * Tier 1 캐시 키 — paragraph × contentWidth × lineSpacing.
+     * Tier 1 캐시 키 — paragraph × contentWidth × contentHash.
      *
-     * `lineSpacing` 은 [com.starpiece.docunote.domain.document.model.ParagraphFormat.lineSpacing]
-     * 값을 직접 키 component 로 사용.
+     * `contentHash` 는 line-layout 에 영향하는 paragraph 콘텐츠 (runs + format) 의 구조 해시.
+     * 콘텐츠가 바뀌면 키가 달라져 자동 miss→재계산되므로, 캐시는 구조적으로 stale 콘텐츠를
+     * 반환할 수 없다 (correct-by-construction). 해시 조립 범위 (커버 필드) 의 유일 의미 권위는
+     * `LayoutEngineImpl.lineLayoutContentHash` 이다 — 여기서 재서술하지 않는다 (DRY).
      */
     data class Key(
         val paragraphId: ParagraphId,
         val contentWidthEmu: Long,
-        val lineSpacing: Float
+        val contentHash: Int
     )
 
     /**
@@ -110,7 +117,7 @@ internal class LineLayoutCache(private val maxEntries: Int) {
     /**
      * paragraphId 단위 evict — spec §12.4 의 paragraph.runs / paragraph.format 변경 트리거 적용.
      *
-     * [paragraphIds] 안에 포함된 paragraphId 의 모든 contentWidthEmu / lineSpacing 차원 entry 를
+     * [paragraphIds] 안에 포함된 paragraphId 의 모든 contentWidthEmu / contentHash 차원 entry 를
      * 일괄 evict (동일 paragraph 의 모든 dimension 캐시).
      *
      * # idempotent
