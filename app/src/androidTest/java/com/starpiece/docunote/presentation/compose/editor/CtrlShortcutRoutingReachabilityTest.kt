@@ -92,8 +92,8 @@ class CtrlShortcutRoutingReachabilityTest {
      *
      * Ctrl 판정은 production 이 호출하는 [resolveCtrlShortcut] 를 직접 호출한다. bare 편집 키는
      * when 블록이 문서 커맨드 sentinel 을 [dispatched] 에 기록하고 소비한다. Ctrl+편집 조합·기타
-     * Ctrl-letter 는 [CtrlShortcutAction.Ignore] → false 로 조상이 소비하지 않고 자손 BTF 로
-     * pass-through 한다 (신규 도메인 편집 커맨드 0).
+     * Ctrl-letter 는 [CtrlShortcutAction.Consume] → true 로 조상이 소비(no-op swallow)하여 자손 BTF 에
+     * 도달 0 (신규 도메인 편집 커맨드 0, 하위 편집도 유발 0).
      *
      * @param transformActive element transform(MOVING/RESIZING/ROTATING) 활성 여부. 도달성
      *   시나리오는 IDLE(=false)에서 검증한다.
@@ -119,7 +119,6 @@ class CtrlShortcutRoutingReachabilityTest {
                     true
                 }
                 CtrlShortcutAction.Consume -> true
-                CtrlShortcutAction.Ignore -> false
             }
         }
 
@@ -210,8 +209,8 @@ class CtrlShortcutRoutingReachabilityTest {
 
     /**
      * IT-2 — Regime B 에서 bare 편집 키(Backspace/Delete/방향키)는 조상 인터셉터의 문서 편집 경로에
-     * 도달·소비되어 편집 동작이 보존된다. Ctrl+편집 조합(Ctrl+Backspace)은 [CtrlShortcutAction.Ignore]
-     * → 조상이 소비하지 않고 자손 BTF 로 pass-through 한다 (문서 커맨드 dispatch 0).
+     * 도달·소비되어 편집 동작이 보존된다. Ctrl+편집 조합(Ctrl+Backspace)은 [CtrlShortcutAction.Consume]
+     * → 조상이 소비(no-op swallow)하여 문서 커맨드 dispatch 0 (하위 BTF 도달도 0).
      */
     @Test
     fun it2_regimeB_bareEditKeys_passThroughToDocumentDispatch() {
@@ -229,7 +228,7 @@ class CtrlShortcutRoutingReachabilityTest {
         injectKeys { pressKey(Key.DirectionRight) }
         assertThat(dispatched).containsExactly("MoveCursor.Right")
 
-        // Ctrl+Backspace — Ctrl+편집 조합은 특별 처리 없이 자손으로 pass-through (dispatch 0).
+        // Ctrl+Backspace — Ctrl+편집 조합은 조상이 no-op swallow(consume=true)하여 문서 커맨드 dispatch 0.
         injectKeys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Backspace) } }
         assertThat(dispatched).isEmpty()
     }

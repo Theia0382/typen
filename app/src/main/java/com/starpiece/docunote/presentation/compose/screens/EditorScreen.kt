@@ -858,10 +858,10 @@ fun EditorScreen(
                 editorViewModel.redo()
                 true
             }
-            // transform 활성 중 — 소비만 하고 dispatch 0 (ephemeral ↔ document 불변식 보존).
+            // Undo/Redo 로 귀착하지 않는 모든 Ctrl 조합 — 소비만 하고 dispatch 0 (no-op swallow).
+            //   transform 활성 / Ctrl+Shift+Z / held repeat + 그 외 비단축키 Ctrl 조합(Ctrl+편집 · Ctrl+A/C/V/X).
+            //   isCtrlPressed 하에서 이 핸들러는 항상 true 를 반환한다 = 모든 Ctrl 조합은 단축키이거나 no-op swallow.
             CtrlShortcutAction.Consume -> true
-            // 그 외 Ctrl 조합 — 미처리 → IME / system 위임.
-            CtrlShortcutAction.Ignore -> false
         }
 
     // Scaffold 안 SnackbarHost.
@@ -916,16 +916,14 @@ fun EditorScreen(
                     val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
                     if (isNavigationOrControl) finalizeComposingIfActive()
 
-                    // Ctrl 조합 라우팅 — 조상 Box 는 handleCtrlShortcut 이 소유하는 조합만 consume 한다.
-                    //   Ctrl+Z(Undo) / Ctrl+Y(Redo) / Ctrl+Shift+Z(무동작) / transform-active 는
-                    //   handleCtrlShortcut 이 true 를 반환하여 소비되고, focus 자손 BasicTextField 의
-                    //   내장 KeyMapping 에 도달하지 않는다.
-                    //   그 외 Ctrl 조합(Ctrl+Backspace/Delete/방향키 등 Ctrl+편집, Ctrl+A/C/V/X)은
-                    //   handleCtrlShortcut 이 false 를 반환하며, 본 분기가 그 값을 그대로 return 하여
-                    //   조상 Box 가 소비하지 않고 focus 자손으로 pass-through 한다 — 앱은 Ctrl+편집 조합을
-                    //   문서 커맨드로 특별 처리하지 않는다(신규 도메인 편집 커맨드 0). 아래 when 은
-                    //   isCtrlPressed=false 인 bare 편집 키만 도달·소비하므로 bare 방향키/Delete 문서
-                    //   편집이 보존된다.
+                    // Ctrl 조합 라우팅 — 조상 Box 는 모든 Ctrl 조합을 consume 한다.
+                    //   Ctrl+Z(Undo) / Ctrl+Y(Redo) 는 handleCtrlShortcut 이 도메인 dispatch 후 true 를 반환한다.
+                    //   그 외 모든 Ctrl 조합(Ctrl+Shift+Z / transform-active + Ctrl+편집 Backspace/Delete/방향키/
+                    //   Home/End 등 + Ctrl+A/C/V/X)은 handleCtrlShortcut 이 dispatch 0 으로 true(no-op swallow)를
+                    //   반환한다. 어느 경우든 true return → 조상 Box 가 소비 → focus 자손 BasicTextField 의
+                    //   InputConnection / 내장 KeyMapping 에 도달 0 → 하위 편집(삭제/이동) 유발 없이 진짜 no-op.
+                    //   아래 when 은 isCtrlPressed=false 인 bare 편집 키만 도달·소비하므로 bare 방향키/Delete
+                    //   문서 편집이 보존된다.
                     if (keyEvent.isCtrlPressed) {
                         return@onPreviewKeyEvent handleCtrlShortcut(keyEvent)
                     }
@@ -1694,11 +1692,14 @@ internal enum class CtrlShortcutAction {
     /** Ctrl+Y — Redo dispatch 후 소비. */
     Redo,
 
-    /** transform 활성 / Ctrl+Shift+Z / held repeat 단축키 — 소비만 하고 dispatch 0. */
-    Consume,
-
-    /** 그 외 Ctrl 조합 — 미처리(IME / system 위임). */
-    Ignore
+    /**
+     * Undo/Redo 로 귀착하지 않는 **모든** Ctrl 조합 — 소비만 하고 dispatch 0 (no-op swallow).
+     *
+     * transform 활성 / Ctrl+Shift+Z / held repeat 뿐 아니라, 그 외 비단축키 Ctrl 조합
+     * (Ctrl+편집 Backspace/Delete/방향키/Home/End 등 + Ctrl+A/C/V/X)의 no-op swallow 를 포함한다.
+     * 소비(true)로 focus 자손 BasicTextField 의 InputConnection 도달을 차단하여 진짜 no-op 을 보장한다.
+     */
+    Consume
 }
 
 /**
@@ -1714,6 +1715,10 @@ internal enum class CtrlShortcutAction {
  *   Undo/Redo 어느 쪽으로도 귀착시키지 않고 무동작 소비한다.
  * - **held repeat (isRepeat)**: key-repeat 로 반복 도달하는 KeyDown 은 hold 당 단일 undo/redo 를
  *   위해 첫 누름(repeatCount==0) 이후를 소비만 한다.
+ *
+ * Z/Y 가 아닌 **모든** Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키/Home/End 등 + Ctrl+A/C/V/X)은
+ * [CtrlShortcutAction.Consume] 로 no-op swallow 한다 — 이 함수는 결코 미처리(pass-through)를 반환하지
+ * 않으므로, 소비하는 조상 Box 아래 focus 자손 BasicTextField 로 Ctrl 조합이 새어 하위 편집을 유발하지 않는다.
  *
  * @param key 입력된 키 (Ctrl 이 눌린 상태에서만 호출됨).
  * @param shiftPressed Shift modifier 동시 눌림 여부 (Ctrl+Shift+Z 무동작 게이트 입력).
@@ -1739,7 +1744,9 @@ internal fun resolveCtrlShortcut(
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.Redo
         }
-        else -> CtrlShortcutAction.Ignore
+        // Z/Y 를 제외한 모든 Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키/Home/End 등 + Ctrl+A/C/V/X)은
+        // no-op swallow — 조상 Box 가 소비하여 focus 자손 BasicTextField 에 도달 0 → 진짜 no-op.
+        else -> CtrlShortcutAction.Consume
     }
 
 // ====================================================================================

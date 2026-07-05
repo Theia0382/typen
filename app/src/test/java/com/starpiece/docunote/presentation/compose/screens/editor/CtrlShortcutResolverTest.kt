@@ -30,14 +30,15 @@ import org.robolectric.annotation.Config
  * | **CS-2** | Ctrl+Y (transform 비활성) | [CtrlShortcutAction.Redo] |
  * | **CS-3** | Ctrl+Z (transform 활성) | [CtrlShortcutAction.Consume] (무dispatch) |
  * | **CS-4** | Ctrl+Y (transform 활성) | [CtrlShortcutAction.Consume] (무dispatch) |
- * | **CS-5** | 그 외 Ctrl 조합 (Key.A) | [CtrlShortcutAction.Ignore] (IME/system 위임) |
+ * | **CS-5** | 그 외 Ctrl 조합 (Key.A) | [CtrlShortcutAction.Consume] (no-op swallow) |
  * | **CS-6** | Ctrl+Z (shiftPressed=false) — Shift 는 이제 판정 입력 | Key.Z→Undo (no-shift 경로) |
  * | **CS-7** | transform-active 게이트 매핑 | MOVING/RESIZING/ROTATING=true, IDLE/SELECTED=false |
  * | **CS-8** | Ctrl+Shift+Z (shiftPressed=true) | [CtrlShortcutAction.Consume] (무동작 소비) |
  * | **CS-9** | held Ctrl+Z (isRepeat=true, transform 비활성) | [CtrlShortcutAction.Consume] |
  * | **CS-10** | 첫 Ctrl+Z (isRepeat=false) | [CtrlShortcutAction.Undo] (첫 누름 미차단) |
  * | **CS-11** | held Ctrl+Y (isRepeat=true) | [CtrlShortcutAction.Consume] |
- * | **CS-12** | Ctrl+편집 조합 (Backspace/Delete/방향키/Enter) | [CtrlShortcutAction.Ignore] (pass-through — 특별 처리 없음) |
+ * | **CS-12** | Ctrl+편집 조합 (Backspace/Delete/방향키/Enter) | [CtrlShortcutAction.Consume] (no-op swallow) |
+ * | **CS-13** | else-family 확장 (Ctrl+X/V/C/Home/End/PageUp/PageDown/Tab) | [CtrlShortcutAction.Consume] (no-op swallow) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -83,20 +84,20 @@ class CtrlShortcutResolverTest : BaseTest() {
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
 
-    /** CS-5: 그 외 Ctrl 조합(Ctrl+A) → Ignore (미처리, IME/system 위임). */
+    /** CS-5: 그 외 Ctrl 조합(Ctrl+A) → Consume (no-op swallow, 하위 도달 0). */
     @Test
-    fun CS5_otherCtrlCombo_isIgnore() {
+    fun CS5_otherCtrlCombo_isConsume() {
         assertThat(
             resolveCtrlShortcut(
                 Key.A, shiftPressed = false, transformActive = false, isRepeat = false
             )
-        ).isEqualTo(CtrlShortcutAction.Ignore)
-        // transform 활성 여부와 무관하게 미처리.
+        ).isEqualTo(CtrlShortcutAction.Consume)
+        // transform 활성 여부와 무관하게 no-op swallow.
         assertThat(
             resolveCtrlShortcut(
                 Key.A, shiftPressed = false, transformActive = true, isRepeat = false
             )
-        ).isEqualTo(CtrlShortcutAction.Ignore)
+        ).isEqualTo(CtrlShortcutAction.Consume)
     }
 
     /**
@@ -163,36 +164,61 @@ class CtrlShortcutResolverTest : BaseTest() {
     }
 
     /**
-     * CS-12: Ctrl+편집 조합(Backspace/Delete/방향키/Enter) → Ignore.
+     * CS-12: Ctrl+편집 조합(Backspace/Delete/방향키/Enter) → Consume (no-op swallow).
      *
-     * C2-UDQ-1 — 앱은 Ctrl+편집 조합을 문서 커맨드로 특별 처리하지 않는다(신규 도메인 편집 커맨드 0).
-     * 본 순수 함수 테스트는 판정 SSoT 가 Ignore 를 반환한다는 사실만 봉인한다 — 이는 Ctrl-guard
-     * 인터셉터가 소비하지 않고(consume=false) 자손 BasicTextField 로 pass-through 하기 위한
-     * **필요조건**이다. resolver 의 else 분기는 key-agnostic 이므로 Ctrl+Enter 를 대표로 함께
-     * 검증한다. 인터셉터 클로저 전체의 net pass-through 라우팅(하위 when 블록 미재포획)은 순수
-     * 함수의 범위를 벗어나며 Stage 10 도달성 하니스(IT-2) + manual 게이트가 담당한다.
+     * 앱은 Ctrl+편집 조합을 문서 커맨드로 특별 처리하지 않으며(신규 도메인 편집 커맨드 0), 동시에
+     * 하위 BasicTextField 로 새어 삭제/이동을 유발하지도 않게 한다. 판정 SSoT 가 Consume 을 반환하면
+     * Ctrl-guard 인터셉터가 소비(consume=true)하여 focus 자손 BasicTextField 의 InputConnection 에
+     * 도달 0 → 진짜 no-op. resolver 의 else 분기는 key-agnostic 이므로 Ctrl+Enter 를 대표로 함께
+     * 검증한다. 인터셉터 클로저 전체의 net swallow 라우팅은 순수 함수의 범위를 벗어나며 도달성
+     * 하니스 + manual 게이트가 담당한다.
      */
     @Test
-    fun CS12_ctrlEditCombo_isIgnore() {
+    fun CS12_ctrlEditCombo_isConsume() {
         assertThat(
             resolveCtrlShortcut(
                 Key.Backspace, shiftPressed = false, transformActive = false, isRepeat = false
             )
-        ).isEqualTo(CtrlShortcutAction.Ignore)
+        ).isEqualTo(CtrlShortcutAction.Consume)
         assertThat(
             resolveCtrlShortcut(
                 Key.Delete, shiftPressed = false, transformActive = false, isRepeat = false
             )
-        ).isEqualTo(CtrlShortcutAction.Ignore)
+        ).isEqualTo(CtrlShortcutAction.Consume)
         assertThat(
             resolveCtrlShortcut(
                 Key.DirectionLeft, shiftPressed = false, transformActive = false, isRepeat = false
             )
-        ).isEqualTo(CtrlShortcutAction.Ignore)
+        ).isEqualTo(CtrlShortcutAction.Consume)
         assertThat(
             resolveCtrlShortcut(
                 Key.Enter, shiftPressed = false, transformActive = false, isRepeat = false
             )
-        ).isEqualTo(CtrlShortcutAction.Ignore)
+        ).isEqualTo(CtrlShortcutAction.Consume)
+    }
+
+    /**
+     * CS-13: else-family 확장 — Ctrl+X/V/C(clipboard) / Home/End / PageUp/PageDown / Tab → Consume.
+     *
+     * I3-D1=B(else 전면 swallow)로 Z/Y 를 제외한 **모든** Ctrl 조합이 no-op swallow 로 귀착한다.
+     * 특히 Ctrl+X/V(잠재 텍스트 변이)와 Ctrl+C(clipboard), 그리고 Ctrl+Home/End/PageUp/PageDown/Tab
+     * (커서 이동 변이)까지 판정 SSoT 가 Consume 을 반환함을 봉인한다 — resolver 가 결코 pass-through
+     * 를 반환하지 않아 하위 BasicTextField 편집이 유발되지 않는다는 필요조건을 확장 커버.
+     */
+    @Test
+    fun CS13_elseFamilyExpanded_isConsume() {
+        val keys = listOf(
+            Key.X, Key.V, Key.C,
+            Key.MoveHome, Key.MoveEnd,
+            Key.PageUp, Key.PageDown,
+            Key.Tab,
+        )
+        for (key in keys) {
+            assertThat(
+                resolveCtrlShortcut(
+                    key, shiftPressed = false, transformActive = false, isRepeat = false
+                )
+            ).isEqualTo(CtrlShortcutAction.Consume)
+        }
     }
 }
