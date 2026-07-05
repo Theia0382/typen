@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
- * | **BK-1** | ASCII printable 문자 키 (0x20~0x7E) | [BareKeyRoute.DelegateToIme] (consume=false, IME 위임) |
+ * | **BK-1** | ASCII printable 문자 키 6종 (codePoint 무관, key 기반) | [BareKeyRoute.DelegateToIme] (consume=false, IME 위임) |
  * | **BK-2** | Backspace | [BareKeyRoute.Handle] ([EditorCommand.DeleteBackward]) |
  * | **BK-3** | Delete | [BareKeyRoute.Handle] ([EditorCommand.DeleteForward]) |
  * | **BK-4** | Enter / NumPadEnter | [BareKeyRoute.Handle] ([EditorCommand.InsertParagraphBreak]) |
@@ -54,7 +54,16 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [33])
 class BareKeyRouteResolverTest : BaseTest() {
 
-    /** BK-1: ASCII printable 문자 키는 codePoint 전 구간(0x20~0x7E)에서 IME 로 위임된다. */
+    /**
+     * BK-1: ASCII printable 문자 키가 IME 로 위임됨을 봉인한다.
+     *
+     * GREEN(fixed) 상태에서 production [resolveBareKeyRoute] 는 `key` 만으로 판정하고 codePoint 로
+     * 분기하지 않으므로(라우팅 codePoint 무관), 본 케이스가 실제로 봉인하는 것은 6개 서로 다른
+     * 문자 키(Spacebar/Zero/A/Z/One/Grave)가 모두 else → [BareKeyRoute.DelegateToIme] 로 위임된다는
+     * 사실이다. 주입하는 codePoint 스프레드(0x20~0x7E)는 GREEN 판정에는 inert 하며, 그 falsifiable
+     * 가치는 pre-fix RED 재구성(else → `codePoint in 0x20..0x7E` → Handle)에서 RED 가 ASCII 경로에만
+     * 국한됨을 드러내는 데 있다 (한글 조합 회귀와 동형, BK-7 대비).
+     */
     @Test
     fun BK1_asciiPrintable_delegatesToIme() {
         // 대표 codePoint — space(0x20), '0'(0x30), 'A'(0x41), 'z'(0x7A), '!'(0x21), '~'(0x7E).

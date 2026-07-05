@@ -219,7 +219,10 @@ class CtrlShortcutRoutingReachabilityTest {
 
     /**
      * IT-2 — Regime B 에서 bare 편집 키(Backspace/Delete/방향키)는 조상 인터셉터의 문서 편집 경로에
-     * 도달·소비되어 편집 동작이 보존된다. Ctrl+편집 조합(Ctrl+Backspace)은 [CtrlShortcutAction.Consume]
+     * 도달·소비되어 편집 동작이 보존된다. bare Handle arm 의 consume=true 는 [routeKeyEvent] 반환값을
+     * 라우팅 site 에서 직접 관측해(dispatched 기록은 arm 진입만 증명) `is Handle -> { dispatch; false }`
+     * 변이→consume(Boolean) 오배선까지 봉인한다 — U-1(resolveBareKeyRoute 반환값)이 넷하지 못하는
+     * 라우팅 site 사상을 보완한다. Ctrl+편집 조합(Ctrl+Backspace)은 [CtrlShortcutAction.Consume]
      * → 조상이 소비(no-op swallow)하여 문서 커맨드 dispatch 0 (하위 BTF 도달도 0). `dispatched` 공집합은
      * pass-through 와 swallow 를 구별하지 못하므로, [routeKeyEvent] 가 Ctrl+편집에 consume(true) 를
      * 반환함을 직접 관측해 swallow 계약을 Ignore→Consume 전환에 민감하게 봉인한다.
@@ -239,6 +242,22 @@ class CtrlShortcutRoutingReachabilityTest {
 
         injectKeys { pressKey(Key.DirectionRight) }
         assertThat(dispatched).containsExactly("MoveCursor.Right")
+
+        // bare Handle arm 의 consume=true 를 라우팅 site 에서 직접 관측한다. dispatched 기록은 Handle
+        //   arm 진입만 증명할 뿐 반환값(consume)을 넷하지 못하므로, `is Handle -> { dispatch; false }`
+        //   같은 변이→consume(Boolean) 오배선(bare 편집키가 소비되지 않아 자손 BTF InputConnection 에
+        //   이중 도달하는 회귀)을 U-1(resolveBareKeyRoute 반환값) 넷 밖에서 별도로 봉인한다.
+        val bareBackspace = KeyEvent(
+            android.view.KeyEvent(
+                /* downTime */ 0L,
+                /* eventTime */ 0L,
+                android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_DEL,
+                /* repeat */ 0,
+                /* metaState */ 0,
+            )
+        )
+        assertThat(routeKeyEvent(bareBackspace, transformActive = false)).isTrue()
 
         // Ctrl+Backspace — Ctrl+편집 조합은 조상이 no-op swallow(consume=true)하여 문서 커맨드 dispatch 0.
         injectKeys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Backspace) } }

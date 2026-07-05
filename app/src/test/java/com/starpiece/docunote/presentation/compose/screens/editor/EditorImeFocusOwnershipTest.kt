@@ -58,6 +58,17 @@ import org.robolectric.annotation.Config
  *
  * # 자동 게이트 범위와 한계
  *
+ * 본 테스트는 production `EditorScreen`(imeFocusRequester 유일 focusable + `LaunchedEffect(Unit)`
+ * first-composition 요청 + `.onFocusChanged` → imeHasFocus → `LaunchedEffect(imeHasFocus)` 재요청)
+ * focus 배선을 손으로 재선언한 **구조 미러**이지 실 `EditorScreen` 노드가 아니다. 따라서 production
+ * 이 유일-focusable 불변식을 실제로 인스턴스화하는지(구조 회귀: Row 가 `focusable` 을 재획득해
+ * sole-focusable 이 깨지거나 `LaunchedEffect(imeHasFocus)` 재획득 결선이 삭제되는 UDQ-1=A 역행)는
+ * 본 미러가 포착하지 못하고, 실기기 manual(M-4) + 자매 [CtrlShortcutRoutingReachabilityTest] 가
+ * 이연한 구조 회귀 게이트(device/CI)가 담당한다 — 자매 reachability 테스트의 정직 공개와 대칭이다.
+ * 본 미러가 봉인하는 것은 '유일 focusable + first-composition 요청 + 상실 시 재요청' 배선 패턴이
+ * durable focus 를 산출한다는 **패턴 유효성**뿐이다. bare-key 판정/command 매핑 회귀 넷은
+ * [resolveBareKeyRoute] SSoT 에 바인딩된 U-1(BareKeyRouteResolverTest)이 담당한다.
+ *
  * `LaunchedEffect` 재요청의 스케줄/승자 타이밍 충실도, 그리고 실 tap→gesture→onTapDispatched 종단
  * 경로는 Robolectric 이 실 pointer/IMM 을 구동하지 못하므로 manual(M-4)로 잔여한다. 본 노드
  * 테스트는 재획득 결선의 **존재 + 초기 focus 회복**(I-1b)과 재요청 idempotency(I-3)를 봉인한다.

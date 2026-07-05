@@ -1591,9 +1591,11 @@ internal sealed interface BareKeyRoute {
  *
  * @param key 입력된 키 (Ctrl 미눌림 상태에서만 호출됨 — Ctrl 조합은 상위 Ctrl-guard 가 전담).
  * @param utf16CodePoint [androidx.compose.ui.input.key.KeyEvent.utf16CodePoint] 의 Int 값.
- *   문자 판정이 codePoint 에 의존하지 않으므로 라우팅에 사용하지 않으나, 판정 SSoT 함수의 입력
- *   계약을 명시하고 회귀 게이트 단위 테스트가 다양한 codePoint 를 주입해 위임을 검증할 수 있도록
- *   시그니처에 유지한다.
+ *   라우팅 결정은 `key` 만으로 이루어지며 codePoint 값에 무관하다(문자 키는 codePoint 와 무관하게
+ *   항상 위임하므로 GREEN 판정에서 codePoint 는 결과에 영향을 주지 않는다). 시그니처에 유지하는
+ *   것은 판정 SSoT 함수의 입력 계약을 명시하고, 회귀 게이트 단위 테스트가 pre-fix RED 재구성
+ *   (codePoint 로 분기하던 버그 형상)을 codePoint 주입으로 falsifiable 하게 재현할 수 있도록 하기
+ *   위함이다.
  * @return 라우팅 결정 + command 매핑을 담은 [BareKeyRoute].
  */
 @Suppress("UNUSED_PARAMETER")
