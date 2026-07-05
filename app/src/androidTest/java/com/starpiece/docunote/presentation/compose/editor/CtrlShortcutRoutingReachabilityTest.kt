@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -19,6 +20,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -66,11 +68,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
  *
  * # 재현 범위와 한계
  *
- * 조상 Box 인터셉터의 Ctrl 판정은 production 이 호출하는 [resolveCtrlShortcut] 를 **직접** 호출한다
- * (판정 SSoT 바인딩, forward replica 아님). 조상-우선 preview 구조와 bare-key when 라우팅은 실
- * 노드 그래프로 재현하되, 재현된 노드는 실제 `EditorScreen` 노드 그 자체는 아니다. `EditorScreen`
- * 노드 자체에 대한 라우팅 회귀(예: 인터셉터를 형제 Row 로 되돌리는 구조 변경)의 자동 포착은 실
- * `EditorScreen` 을 기동하는 device/CI instrumented 테스트 + manual 게이트가 담당한다.
+ * **Ctrl 판정만 SSoT 바인딩이다.** 조상 Box 인터셉터의 Ctrl 판정은 production 이 호출하는
+ * [resolveCtrlShortcut] 를 **직접** 호출한다(판정 SSoT 바인딩, forward replica 아님). 반면
+ * bare-key when 라우팅([routeKeyEvent] 의 `when(key)`)은 production 인터셉터를 손으로 재현한
+ * **replica** 이며 SSoT 에 바인딩되지 않는다 — 따라서 production bare-key when 의 라우팅 회귀
+ * (예: Backspace→DeleteBackward 매핑 변경)는 본 하니스가 포착하지 못한다. 조상-우선 preview
+ * 구조도 실 노드 그래프로 재현하되 재현된 노드는 실제 `EditorScreen` 노드 그 자체는 아니므로,
+ * 인터셉터를 형제 Row 로 되돌리는 구조 회귀의 자동 포착 역시 실 `EditorScreen` 을 기동하는
+ * device/CI instrumented 테스트 + manual 게이트(M3~M7 / M-TXT / M-STK / M-AC4)가 담당한다.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -140,14 +145,18 @@ class CtrlShortcutRoutingReachabilityTest {
     }
 
     /**
-     * 조상 Box 인터셉터 + focus 를 쥔 invisible BasicTextField 자손(Regime B)을 세우고, 자손에
-     * 키를 주입한다. 주입 전 `performKeyInput` 이 대상 노드에 focus 를 요청하므로 편집 focus
-     * regime 이 성립한다.
+     * 조상 Box 인터셉터 + focus 를 쥔 invisible BasicTextField 자손(Regime B)을 **1회** 세운다.
+     *
+     * `ComposeContentTestRule.setContent` 는 테스트당 정확히 1회만 허용되므로(2회 호출 시
+     * `IllegalStateException("Cannot call setContent twice per test!")`), 노드 그래프 구성은 본
+     * 헬퍼가 전담하고 키 주입은 [injectKeys] 가 반복 수행한다. 편집 focus regime 은
+     * [LaunchedEffect] 의 `requestFocus()` 로 명시 성립시키고 `assertIsFocused()` 로 load-bearing
+     * 검증한다 — `performKeyInput` 은 대상 노드에 focus 를 자동 요청하지 않으므로 이 명시 요청이
+     * Regime B 전제(편집 focus 를 쥔 자손 BTF)를 실제로 세운다.
      */
-    private fun injectIntoRegimeB(block: androidx.compose.ui.test.KeyInjectionScope.() -> Unit) {
-        dispatched.clear()
-        val focusRequester = FocusRequester()
+    private fun composeRegimeB() {
         composeTestRule.setContent {
+            val focusRequester = remember { FocusRequester() }
             val tfv = remember { TextFieldValue("") }
             Box(
                 modifier = Modifier
@@ -168,7 +177,18 @@ class CtrlShortcutRoutingReachabilityTest {
                         .testTag("ime")
                 )
             }
+            LaunchedEffect(Unit) { focusRequester.requestFocus() }
         }
+        // Regime B 전제를 검증 — 조상-우선 도달 계약이 가정이 아니라 검증 대상이 된다.
+        composeTestRule.onNodeWithTag("ime").assertIsFocused()
+    }
+
+    /**
+     * [composeRegimeB] 로 세운 동일 노드에 키를 주입한다. 주입 전 [dispatched] 를 초기화하므로
+     * 한 @Test 안에서 여러 키 시나리오를 순차 검증할 수 있다 (재-`setContent` 없음).
+     */
+    private fun injectKeys(block: androidx.compose.ui.test.KeyInjectionScope.() -> Unit) {
+        dispatched.clear()
         composeTestRule.onNodeWithTag("ime").performKeyInput(block)
         composeTestRule.waitForIdle()
     }
@@ -179,10 +199,12 @@ class CtrlShortcutRoutingReachabilityTest {
      */
     @Test
     fun it1_regimeB_ctrlZ_reachesUndoDispatch() {
-        injectIntoRegimeB { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        composeRegimeB()
+
+        injectKeys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
         assertThat(dispatched).containsExactly("Undo")
 
-        injectIntoRegimeB { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
+        injectKeys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
         assertThat(dispatched).containsExactly("Redo")
     }
 
@@ -193,17 +215,22 @@ class CtrlShortcutRoutingReachabilityTest {
      */
     @Test
     fun it2_regimeB_bareEditKeys_passThroughToDocumentDispatch() {
-        injectIntoRegimeB { pressKey(Key.Backspace) }
+        composeRegimeB()
+
+        injectKeys { pressKey(Key.Backspace) }
         assertThat(dispatched).containsExactly("DeleteBackward")
 
-        injectIntoRegimeB { pressKey(Key.Delete) }
+        injectKeys { pressKey(Key.Delete) }
         assertThat(dispatched).containsExactly("DeleteForward")
 
-        injectIntoRegimeB { pressKey(Key.DirectionLeft) }
+        injectKeys { pressKey(Key.DirectionLeft) }
         assertThat(dispatched).containsExactly("MoveCursor.Left")
 
+        injectKeys { pressKey(Key.DirectionRight) }
+        assertThat(dispatched).containsExactly("MoveCursor.Right")
+
         // Ctrl+Backspace — Ctrl+편집 조합은 특별 처리 없이 자손으로 pass-through (dispatch 0).
-        injectIntoRegimeB { withKeyDown(Key.CtrlLeft) { pressKey(Key.Backspace) } }
+        injectKeys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Backspace) } }
         assertThat(dispatched).isEmpty()
     }
 }

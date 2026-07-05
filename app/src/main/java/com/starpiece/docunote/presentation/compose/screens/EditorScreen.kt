@@ -796,8 +796,8 @@ fun EditorScreen(
     //   로 process death 를 회복한다 (Saver 는 Compose 표준 제공 saver — `TextFieldValue.Saver`).
     //
     // ## focusRequester 의 분리
-    // - 상단의 `focusRequester` (외장 키보드 onPreviewKeyEvent 용) 는
-    //   Row 의 modifier 에 결선되어 보존된다.
+    // - 상단의 `focusRequester` 는 Row 의 modifier 에 결선된 외장 키보드 focus 홀더 +
+    //   자동 재요청 트리거다 (onPreviewKeyEvent 는 Row 가 아니라 공통 조상 Box 에 배선된다).
     // - 본 `imeFocusRequester` 는 **별도** FocusRequester 로 invisible BasicTextField 전용 —
     //   TapToMoveCursorLayer 의 onTapDispatched 가 본 imeFocusRequester +
     //   keyboardController 를 호출하여 IME 를 활성화시킨다.
@@ -896,8 +896,9 @@ fun EditorScreen(
                     //
                     //   본 path 의 명시 분기(아래 when) — bare 방향키 (DirectionLeft/Right/Up/Down) /
                     //   Backspace / Delete / Enter (IME / NumPad) / ASCII printable 만 소비한다.
-                    //   Modifier 단독 (Shift / Ctrl / Alt / Meta) / 비-ASCII / 미 처리 Key 는 false return
+                    //   Modifier 단독 (Shift / Alt / Meta) / 비-ASCII / 미 처리 Key 는 false return
                     //   → BasicTextField 위임 (한글 IME composing / commit 은 onValueChange path 가 흡수).
+                    //   Ctrl 조합은 아래 Ctrl-guard 가 when 도달 전 전담 처리하므로 본 when 에 도달하지 않는다.
                     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
                     // Composing commit guard —
@@ -991,9 +992,9 @@ fun EditorScreen(
                         //
                         //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
                         //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은
-                        //   character key 만 본 분기에 도달한다. Modifier 단독 입력 (Shift / Ctrl
-                        //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
-                        //   분기되지 않는다.
+                        //   character key 만 본 분기에 도달한다. Modifier 단독 입력 (Shift / Alt
+                        //   / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기되지
+                        //   않는다 (Ctrl 조합은 상위 Ctrl-guard 가 전담하여 본 when 미도달).
                         //
                         //   본 path 는 ASCII printable 만 처리하며, 한글 IME 의
                         //   InputConnection / commitText path 는 invisible BasicTextField 의
@@ -1733,6 +1734,7 @@ internal fun resolveCtrlShortcut(
             else -> CtrlShortcutAction.Undo
         }
         Key.Y -> when {
+            // Shift 는 Key.Y 판정에 게이트하지 않는다 — Redo 는 Ctrl+Y 단일 바인딩(Ctrl+Shift+Y 별도 매핑 없음).
             transformActive -> CtrlShortcutAction.Consume
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.Redo

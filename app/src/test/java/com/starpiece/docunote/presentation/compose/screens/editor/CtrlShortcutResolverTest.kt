@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * | **CS-9** | held Ctrl+Z (isRepeat=true, transform 비활성) | [CtrlShortcutAction.Consume] |
  * | **CS-10** | 첫 Ctrl+Z (isRepeat=false) | [CtrlShortcutAction.Undo] (첫 누름 미차단) |
  * | **CS-11** | held Ctrl+Y (isRepeat=true) | [CtrlShortcutAction.Consume] |
- * | **CS-12** | Ctrl+Backspace/Delete/DirectionLeft | [CtrlShortcutAction.Ignore] (fall-through 계약) |
+ * | **CS-12** | Ctrl+편집 조합 (Backspace/Delete/방향키/Enter) | [CtrlShortcutAction.Ignore] (pass-through — 특별 처리 없음) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -163,8 +163,14 @@ class CtrlShortcutResolverTest : BaseTest() {
     }
 
     /**
-     * CS-12: Ctrl+편집 조합(Backspace/Delete/방향키) → Ignore — 인터셉터가 consume 하지 않고
-     * 편집 when 블록으로 fall-through 하는 계약을 JVM 에서 봉인한다(B2 fall-through 회귀-넷).
+     * CS-12: Ctrl+편집 조합(Backspace/Delete/방향키/Enter) → Ignore.
+     *
+     * C2-UDQ-1 — 앱은 Ctrl+편집 조합을 문서 커맨드로 특별 처리하지 않는다(신규 도메인 편집 커맨드 0).
+     * 본 순수 함수 테스트는 판정 SSoT 가 Ignore 를 반환한다는 사실만 봉인한다 — 이는 Ctrl-guard
+     * 인터셉터가 소비하지 않고(consume=false) 자손 BasicTextField 로 pass-through 하기 위한
+     * **필요조건**이다. resolver 의 else 분기는 key-agnostic 이므로 Ctrl+Enter 를 대표로 함께
+     * 검증한다. 인터셉터 클로저 전체의 net pass-through 라우팅(하위 when 블록 미재포획)은 순수
+     * 함수의 범위를 벗어나며 Stage 10 도달성 하니스(IT-2) + manual 게이트가 담당한다.
      */
     @Test
     fun CS12_ctrlEditCombo_isIgnore() {
@@ -181,6 +187,11 @@ class CtrlShortcutResolverTest : BaseTest() {
         assertThat(
             resolveCtrlShortcut(
                 Key.DirectionLeft, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Ignore)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Enter, shiftPressed = false, transformActive = false, isRepeat = false
             )
         ).isEqualTo(CtrlShortcutAction.Ignore)
     }
