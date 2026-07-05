@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -840,7 +841,12 @@ fun EditorScreen(
     //   되도록 한다. 어떤 키 → 어떤 동작인지의 판정은 순수 함수 [resolveCtrlShortcut] 가 단일
     //   소유하며, 본 핸들러는 그 판정 결과를 VM dispatch 로 wiring 만 한다.
     fun handleCtrlShortcut(keyEvent: KeyEvent): Boolean =
-        when (resolveCtrlShortcut(keyEvent.key, anyElementTransformActive)) {
+        when (resolveCtrlShortcut(
+            key = keyEvent.key,
+            shiftPressed = keyEvent.isShiftPressed,
+            transformActive = anyElementTransformActive,
+            isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
+        )) {
             CtrlShortcutAction.Undo -> {
                 finalizeComposingIfActive()
                 editorViewModel.undo()
@@ -1669,7 +1675,7 @@ private val navigationOrControlKeys = setOf(
 /**
  * Ctrl 조합 단축키의 판정 결과.
  *
- * [resolveCtrlShortcut] 가 키 + transform 활성 여부로부터 산출한다.
+ * [resolveCtrlShortcut] 가 키 + Shift/transform/repeat 상태로부터 산출한다.
  */
 internal enum class CtrlShortcutAction {
     /** Ctrl+Z — Undo dispatch 후 소비. */
@@ -1678,7 +1684,7 @@ internal enum class CtrlShortcutAction {
     /** Ctrl+Y — Redo dispatch 후 소비. */
     Redo,
 
-    /** transform 활성 중 단축키 — 소비만 하고 dispatch 0. */
+    /** transform 활성 / Ctrl+Shift+Z / held repeat 단축키 — 소비만 하고 dispatch 0. */
     Consume,
 
     /** 그 외 Ctrl 조합 — 미처리(IME / system 위임). */
@@ -1688,17 +1694,40 @@ internal enum class CtrlShortcutAction {
 /**
  * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩).
  *
- * element transform(MOVING/RESIZING/ROTATING) 활성 중에는 Undo/Redo 대신 [CtrlShortcutAction.Consume]
- * 을 반환하여 단축키를 소비만 하고 dispatch 하지 않는다 — drag 중 미커밋 ephemeral 상태에서
- * document 를 교체하면 release 시 stale ephemeral 이 잘못 커밋될 수 있기 때문이다.
+ * 다음 세 게이트는 Undo/Redo 대신 [CtrlShortcutAction.Consume] 을 반환하여 단축키를 소비만
+ * 하고 dispatch 하지 않는다. 소비(true)는 focus 를 쥔 invisible BasicTextField 의 내장
+ * undo/redo KeyMapping 이 유령 버퍼로 새는 것을 함께 차단한다.
+ *
+ * - **transform 활성**: element transform(MOVING/RESIZING/ROTATING) drag 중 document 를 교체하면
+ *   release 시 stale ephemeral 이 잘못 커밋될 수 있으므로 소비만 한다.
+ * - **Ctrl+Shift+Z (shiftPressed)**: Redo 단축키는 Ctrl+Y 단일 바인딩이므로 Ctrl+Shift+Z 는
+ *   Undo/Redo 어느 쪽으로도 귀착시키지 않고 무동작 소비한다.
+ * - **held repeat (isRepeat)**: key-repeat 로 반복 도달하는 KeyDown 은 hold 당 단일 undo/redo 를
+ *   위해 첫 누름(repeatCount==0) 이후를 소비만 한다.
  *
  * @param key 입력된 키 (Ctrl 이 눌린 상태에서만 호출됨).
+ * @param shiftPressed Shift modifier 동시 눌림 여부 (Ctrl+Shift+Z 무동작 게이트 입력).
  * @param transformActive element 조작 drag 진행 중 여부.
+ * @param isRepeat key-repeat 로 반복 발화된 KeyDown 여부 (repeatCount>0).
  */
-internal fun resolveCtrlShortcut(key: Key, transformActive: Boolean): CtrlShortcutAction =
+internal fun resolveCtrlShortcut(
+    key: Key,
+    shiftPressed: Boolean,
+    transformActive: Boolean,
+    isRepeat: Boolean,
+): CtrlShortcutAction =
     when (key) {
-        Key.Z -> if (transformActive) CtrlShortcutAction.Consume else CtrlShortcutAction.Undo
-        Key.Y -> if (transformActive) CtrlShortcutAction.Consume else CtrlShortcutAction.Redo
+        Key.Z -> when {
+            shiftPressed -> CtrlShortcutAction.Consume
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.Undo
+        }
+        Key.Y -> when {
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.Redo
+        }
         else -> CtrlShortcutAction.Ignore
     }
 

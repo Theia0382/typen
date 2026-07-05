@@ -19,6 +19,9 @@ import org.robolectric.annotation.Config
  * 검증한다 (forward replica 가 아니라 production 이 호출하는 단일 판정 함수). `Key.Z`/`Key.Y`
  * 상수는 내부적으로 `android.view.KeyEvent` keycode 를 참조하므로 Robolectric 으로 실행한다.
  *
+ * 판정 입력은 `(key, shiftPressed, transformActive, isRepeat)` 이며, Shift/repeat 게이트는
+ * Ctrl+Shift+Z 무동작·held key-repeat hold 당 단일 undo 를 순수 함수 SSoT 로 봉인한다.
+ *
  * # 검증 시나리오
  *
  * | ID | 시나리오 | 검증 |
@@ -28,8 +31,13 @@ import org.robolectric.annotation.Config
  * | **CS-3** | Ctrl+Z (transform 활성) | [CtrlShortcutAction.Consume] (무dispatch) |
  * | **CS-4** | Ctrl+Y (transform 활성) | [CtrlShortcutAction.Consume] (무dispatch) |
  * | **CS-5** | 그 외 Ctrl 조합 (Key.A) | [CtrlShortcutAction.Ignore] (IME/system 위임) |
- * | **CS-6** | Ctrl+Shift+Z 미바인딩 — 'z' 는 Undo 단일, redo 단축키는 Ctrl+Y 단일 | Key.Z→Undo 유지 |
+ * | **CS-6** | Ctrl+Z (shiftPressed=false) — Shift 는 이제 판정 입력 | Key.Z→Undo (no-shift 경로) |
  * | **CS-7** | transform-active 게이트 매핑 | MOVING/RESIZING/ROTATING=true, IDLE/SELECTED=false |
+ * | **CS-8** | Ctrl+Shift+Z (shiftPressed=true) | [CtrlShortcutAction.Consume] (무동작 소비) |
+ * | **CS-9** | held Ctrl+Z (isRepeat=true, transform 비활성) | [CtrlShortcutAction.Consume] |
+ * | **CS-10** | 첫 Ctrl+Z (isRepeat=false) | [CtrlShortcutAction.Undo] (첫 누름 미차단) |
+ * | **CS-11** | held Ctrl+Y (isRepeat=true) | [CtrlShortcutAction.Consume] |
+ * | **CS-12** | Ctrl+Backspace/Delete/DirectionLeft | [CtrlShortcutAction.Ignore] (fall-through 계약) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -38,50 +46,70 @@ class CtrlShortcutResolverTest : BaseTest() {
     /** CS-1: Ctrl+Z (transform 비활성) → Undo. */
     @Test
     fun CS1_ctrlZ_inactive_isUndo() {
-        assertThat(resolveCtrlShortcut(Key.Z, transformActive = false))
-            .isEqualTo(CtrlShortcutAction.Undo)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Undo)
     }
 
     /** CS-2: Ctrl+Y (transform 비활성) → Redo (단일 Redo 바인딩). */
     @Test
     fun CS2_ctrlY_inactive_isRedo() {
-        assertThat(resolveCtrlShortcut(Key.Y, transformActive = false))
-            .isEqualTo(CtrlShortcutAction.Redo)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Y, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Redo)
     }
 
     /** CS-3: Ctrl+Z (transform 활성) → Consume (소비만, dispatch 0). */
     @Test
     fun CS3_ctrlZ_active_isConsume() {
-        assertThat(resolveCtrlShortcut(Key.Z, transformActive = true))
-            .isEqualTo(CtrlShortcutAction.Consume)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = false, transformActive = true, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
     }
 
     /** CS-4: Ctrl+Y (transform 활성) → Consume (소비만, dispatch 0). */
     @Test
     fun CS4_ctrlY_active_isConsume() {
-        assertThat(resolveCtrlShortcut(Key.Y, transformActive = true))
-            .isEqualTo(CtrlShortcutAction.Consume)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Y, shiftPressed = false, transformActive = true, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
     }
 
     /** CS-5: 그 외 Ctrl 조합(Ctrl+A) → Ignore (미처리, IME/system 위임). */
     @Test
     fun CS5_otherCtrlCombo_isIgnore() {
-        assertThat(resolveCtrlShortcut(Key.A, transformActive = false))
-            .isEqualTo(CtrlShortcutAction.Ignore)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.A, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Ignore)
         // transform 활성 여부와 무관하게 미처리.
-        assertThat(resolveCtrlShortcut(Key.A, transformActive = true))
-            .isEqualTo(CtrlShortcutAction.Ignore)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.A, shiftPressed = false, transformActive = true, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Ignore)
     }
 
     /**
-     * CS-6: Redo 단축키는 Ctrl+Y 단일 — Ctrl+Z 는 transform 비활성 시 항상 Undo 로 판정된다
-     * (Ctrl+Shift+Z 미바인딩이므로 Shift modifier 는 판정 입력에 포함되지 않는다).
+     * CS-6: Shift 는 이제 판정 입력이다 — Ctrl+Z 는 shiftPressed=false 경로에서만 Undo 로 판정된다
+     * (Ctrl+Shift+Z 는 CS-8 에서 Consume). Redo 단축키는 Ctrl+Y 단일 바인딩을 유지한다.
      */
     @Test
-    fun CS6_ctrlZ_isAlwaysUndoWhenInactive_noShiftBinding() {
-        // 판정 입력은 (key, transformActive) 만 — Shift 가 별도 redo 분기를 만들지 않음.
-        assertThat(resolveCtrlShortcut(Key.Z, transformActive = false))
-            .isEqualTo(CtrlShortcutAction.Undo)
+    fun CS6_ctrlZ_noShift_isUndo() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Undo)
     }
 
     /** CS-7: transform-active 게이트(SSoT 술어) — drag 3종만 true, IDLE/SELECTED 는 false. */
@@ -92,5 +120,68 @@ class CtrlShortcutResolverTest : BaseTest() {
         assertThat(ElementTransformMode.ROTATING.isTransforming).isTrue()
         assertThat(ElementTransformMode.IDLE.isTransforming).isFalse()
         assertThat(ElementTransformMode.SELECTED.isTransforming).isFalse()
+    }
+
+    /** CS-8: Ctrl+Shift+Z (shiftPressed=true) → Consume (무동작 소비, 내장 redo 유령 누수 차단). */
+    @Test
+    fun CS8_ctrlShiftZ_isConsume() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = true, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+    }
+
+    /** CS-9: held Ctrl+Z (isRepeat=true, transform 비활성) → Consume (hold 당 단일 undo). */
+    @Test
+    fun CS9_heldCtrlZ_isConsume() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = true
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+    }
+
+    /** CS-10: 첫 Ctrl+Z (isRepeat=false) → Undo (repeat 가드가 첫 누름은 미차단). */
+    @Test
+    fun CS10_firstCtrlZ_isUndo() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Undo)
+    }
+
+    /** CS-11: held Ctrl+Y (isRepeat=true) → Consume (hold 당 단일 redo, C2-D6 대칭). */
+    @Test
+    fun CS11_heldCtrlY_isConsume() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Y, shiftPressed = false, transformActive = false, isRepeat = true
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+    }
+
+    /**
+     * CS-12: Ctrl+편집 조합(Backspace/Delete/방향키) → Ignore — 인터셉터가 consume 하지 않고
+     * 편집 when 블록으로 fall-through 하는 계약을 JVM 에서 봉인한다(B2 fall-through 회귀-넷).
+     */
+    @Test
+    fun CS12_ctrlEditCombo_isIgnore() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Backspace, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Ignore)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Delete, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Ignore)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.DirectionLeft, shiftPressed = false, transformActive = false, isRepeat = false
+            )
+        ).isEqualTo(CtrlShortcutAction.Ignore)
     }
 }
