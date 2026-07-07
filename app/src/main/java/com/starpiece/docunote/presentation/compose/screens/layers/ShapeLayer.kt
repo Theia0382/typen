@@ -70,6 +70,13 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * @param shapeEphemeralActive ephemeral-body 게이팅 술어(EditorCanvas 의 isEphemeralActive 산출값).
  *   true 인 동안에만 [selectedShapeElement] 를 ephemeral 소스로 본체까지 그립니다 — committed
  *   본체 skip 과 동일 술어 단일 참조(게이팅 SSoT). false 면 RenderingPipeline 이 본체를 담당.
+ * @param ownerPageTopContentPx 선택 도형 owner page 의 pageTop(content pixel) — page-local geometry
+ *   를 content 좌표로 올리는 세로 원점 offset. 선택 영역 본체/핸들 블록에 `translate(0, pageTop)`
+ *   단일 항으로 주입되어, owner≠첫-page 도형의 ephemeral 렌더가 committed 경로
+ *   ([com.starpiece.docunote.presentation.rendering.RenderingPipeline] per-page pageTop translate)와
+ *   동일 좌표계로 정합한다. EditorCanvas 가 `ephemeralOwnerPageId ?: findOwnerPageId` 로 산출한
+ *   effective owner 의 [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver.pageTopContentPx]
+ *   를 하향 전달한다. liveShape 프리뷰 블록에는 적용하지 않는다(생성 좌표는 별도 경로).
  * @param mediaContext 렌더 매체 컨텍스트(EditorCanvas 의 remember(dpi) SSoT 하향 전달).
  *   ephemeral-body 의 [ShapeRenderer.render] 호출에 사용합니다.
  * @param shapeRenderer 도형 렌더러 (EditorDependencies에서 주입).
@@ -88,6 +95,7 @@ fun ShapeLayer(
     liveShapeState: LiveShapeState?,
     selectedShapeElement: ShapeElement?,
     shapeEphemeralActive: Boolean,
+    ownerPageTopContentPx: Float,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
@@ -95,78 +103,19 @@ fun ShapeLayer(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val canvas = drawContext.canvas.nativeCanvas
-
-            // 1. liveShape 실시간 프리뷰 렌더링 (Canvas Transform 적용)
-            // 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰입니다.
-            // LiveShapeState의 좌표는 EMU (Content 좌표계)이므로,
-            // ShapeRenderer 내부에서 EMU -> Pixel 변환 후 Canvas Transform으로 Content -> Screen 변환합니다.
-            // InkLayer 패턴과 동일한 Canvas Transform 방식입니다.
-            if (liveShapeState != null) {
-                // CanvasTransformHelper 공유 확장 함수 사용
-                // Content -> Screen 변환. transformState = IDENTITY 바인딩 (sub-Box graphicsLayer
-                // 가 단일 transform 권위) 이므로 isIdentity short-circuit 으로 no-op 이며,
-                // center-pivot 항 (pivotScreen = 0f) 은 IDENTITY 경로에서 실행되지 않는다.
-                CanvasTransformHelper.withViewportTransform(
-                    canvas = canvas,
-                    transformState = transformState,
-                    pivotScreenX = 0f,
-                    pivotScreenY = 0f
-                ) {
-                    shapeRenderer.renderLiveShape(
-                        canvas = canvas,
-                        type = liveShapeState.shapeType,
-                        start = liveShapeState.start,
-                        end = liveShapeState.end,
-                        style = liveShapeState.style
-                    )
-                }
-
-                if (BuildConfig.DEBUG) {
-                    Log.v(
-                        "ShapeLayer",
-                        "Rendered liveShape: ${liveShapeState.shapeType} " +
-                                "(start=${liveShapeState.start}, end=${liveShapeState.end}, " +
-                                "transform: scale=${transformState.scale}, " +
-                                "offset=${transformState.offsetX},${transformState.offsetY})"
-                    )
-                }
-            }
-
-            // 2. 선택된 도형의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
-            // 선택된 도형의 bounds 4변 테두리와 꼭짓점/중점 리사이즈 핸들 + 회전 핸들을 표시합니다.
-            // 핸들 좌표는 HandlePosition.boundsHandlePositions()에서 EMU로 제공되므로,
-            // ShapeRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
-            // Canvas Transform으로 Content -> Screen 변환합니다.
-            if (selectedShapeElement != null) {
-                // transformState = IDENTITY 바인딩 → isIdentity short-circuit no-op.
-                // center-pivot 항 (pivotScreen = 0f) 은 IDENTITY 경로 미실행 (이중 적용 차단).
-                CanvasTransformHelper.withViewportTransform(
-                    canvas = canvas,
-                    transformState = transformState,
-                    pivotScreenX = 0f,
-                    pivotScreenY = 0f
-                ) {
-                    // ephemeral-body — ephemeral-active 동안에만 본체를 ephemeral 소스로 그린다.
-                    // 게이팅 술어(shapeEphemeralActive) = isEphemeralActive(mode∈TRANSFORMING OR
-                    // release 후 commit 미반영)로, committed renderViewport 의 skip 과 동일 술어
-                    // 단일 참조다. commit 이 신 geometry 를 반영(documentVersion 증가)하면 본체를
-                    // committed 가 인계하고 ephemeral-body 는 중단(이중 렌더 회피).
-                    if (shapeEphemeralActive) {
-                        shapeRenderer.render(canvas, selectedShapeElement, mediaContext)
-                    }
-                    shapeRenderer.renderHandles(canvas, selectedShapeElement)
-                }
-
-                if (BuildConfig.DEBUG) {
-                    Log.v(
-                        "ShapeLayer",
-                        "Rendered handles for: ${selectedShapeElement.id} " +
-                                "(type=${selectedShapeElement.shapeType}, " +
-                                "ephemeralBody=$shapeEphemeralActive)"
-                    )
-                }
-            }
+            // 실 draw 본체를 순수 함수([drawShapeLayerContent])에 위임한다 — @Composable plumbing 과
+            // draw 로직을 분리(SRP)하여, owner pageTop 주입 정합을 recording Canvas 로 구동·검증할 수
+            // 있게 한다(AC5 가드가 replica 아닌 실 draw 경로를 구동).
+            drawShapeLayerContent(
+                canvas = drawContext.canvas.nativeCanvas,
+                liveShapeState = liveShapeState,
+                selectedShapeElement = selectedShapeElement,
+                shapeEphemeralActive = shapeEphemeralActive,
+                ownerPageTopContentPx = ownerPageTopContentPx,
+                mediaContext = mediaContext,
+                shapeRenderer = shapeRenderer,
+                transformState = transformState
+            )
         }
     }
 
@@ -177,6 +126,109 @@ fun ShapeLayer(
                 "ShapeLayer",
                 "ShapeLayer visible (liveShape=${liveShapeState != null}, " +
                         "selected=${selectedShapeElement != null})"
+            )
+        }
+    }
+}
+
+/**
+ * [ShapeLayer] 의 실 draw 본체 — Android [android.graphics.Canvas] 위에 liveShape 프리뷰 +
+ * 선택 도형의 owner pageTop 정합 본체/핸들을 그린다.
+ *
+ * @Composable [ShapeLayer] 가 `drawContext.canvas.nativeCanvas` 로 이 함수를 호출하며, 렌더 정합
+ * 가드는 동일 함수를 recording Canvas 로 구동해 owner pageTop 주입을 검증한다(실 draw 경로 —
+ * replica 아님).
+ *
+ * 선택 영역 블록은 `translate(0, [ownerPageTopContentPx])` 를 단일 항으로 주입해 page-local
+ * geometry 를 owner page 의 content 세로 원점으로 올린다. 본체(ephemeral-active)와 핸들이 동일
+ * translate 블록 안이므로 함께 정합한다. liveShape 프리뷰 블록은 pageTop 주입 대상이 아니다.
+ * [transformState] = IDENTITY 바인딩이라 [CanvasTransformHelper.withViewportTransform] 는
+ * save/restore 없이 block 만 실행하므로, translate 격리는 블록 내부 [android.graphics.Canvas.save]/
+ * [android.graphics.Canvas.restore] 로 보장한다(InkPreviewLayer pageTop translate 선례와 동형).
+ */
+internal fun drawShapeLayerContent(
+    canvas: android.graphics.Canvas,
+    liveShapeState: LiveShapeState?,
+    selectedShapeElement: ShapeElement?,
+    shapeEphemeralActive: Boolean,
+    ownerPageTopContentPx: Float,
+    mediaContext: RenderMediaContext,
+    shapeRenderer: ShapeRenderer,
+    transformState: TransformState
+) {
+    // 1. liveShape 실시간 프리뷰 렌더링 (Canvas Transform 적용)
+    // 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰입니다.
+    // LiveShapeState의 좌표는 EMU (Content 좌표계)이므로,
+    // ShapeRenderer 내부에서 EMU -> Pixel 변환 후 Canvas Transform으로 Content -> Screen 변환합니다.
+    // InkLayer 패턴과 동일한 Canvas Transform 방식입니다.
+    if (liveShapeState != null) {
+        // CanvasTransformHelper 공유 확장 함수 사용
+        // Content -> Screen 변환. transformState = IDENTITY 바인딩 (sub-Box graphicsLayer
+        // 가 단일 transform 권위) 이므로 isIdentity short-circuit 으로 no-op 이며,
+        // center-pivot 항 (pivotScreen = 0f) 은 IDENTITY 경로에서 실행되지 않는다.
+        CanvasTransformHelper.withViewportTransform(
+            canvas = canvas,
+            transformState = transformState,
+            pivotScreenX = 0f,
+            pivotScreenY = 0f
+        ) {
+            shapeRenderer.renderLiveShape(
+                canvas = canvas,
+                type = liveShapeState.shapeType,
+                start = liveShapeState.start,
+                end = liveShapeState.end,
+                style = liveShapeState.style
+            )
+        }
+
+        if (BuildConfig.DEBUG) {
+            Log.v(
+                "ShapeLayer",
+                "Rendered liveShape: ${liveShapeState.shapeType} " +
+                        "(start=${liveShapeState.start}, end=${liveShapeState.end}, " +
+                        "transform: scale=${transformState.scale}, " +
+                        "offset=${transformState.offsetX},${transformState.offsetY})"
+            )
+        }
+    }
+
+    // 2. 선택된 도형의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
+    // 선택된 도형의 bounds 4변 테두리와 꼭짓점/중점 리사이즈 핸들 + 회전 핸들을 표시합니다.
+    // 핸들 좌표는 HandlePosition.boundsHandlePositions()에서 EMU로 제공되므로,
+    // ShapeRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
+    // Canvas Transform으로 Content -> Screen 변환합니다.
+    if (selectedShapeElement != null) {
+        // transformState = IDENTITY 바인딩 → isIdentity short-circuit no-op.
+        // center-pivot 항 (pivotScreen = 0f) 은 IDENTITY 경로 미실행 (이중 적용 차단).
+        CanvasTransformHelper.withViewportTransform(
+            canvas = canvas,
+            transformState = transformState,
+            pivotScreenX = 0f,
+            pivotScreenY = 0f
+        ) {
+            // owner pageTop 주입 — page-local geometry 를 owner page 의 content 세로 원점으로
+            // 올린다. IDENTITY 바인딩이라 withViewportTransform 자체 save/restore 가 미실행되므로,
+            // translate 누출을 막기 위해 블록 내부에서 save/restore 로 격리한다.
+            canvas.save()
+            canvas.translate(0f, ownerPageTopContentPx)
+            // ephemeral-body — ephemeral-active 동안에만 본체를 ephemeral 소스로 그린다.
+            // 게이팅 술어(shapeEphemeralActive) = isEphemeralActive(mode∈TRANSFORMING OR
+            // release 후 commit 미반영)로, committed renderViewport 의 skip 과 동일 술어
+            // 단일 참조다. commit 이 신 geometry 를 반영(documentVersion 증가)하면 본체를
+            // committed 가 인계하고 ephemeral-body 는 중단(이중 렌더 회피).
+            if (shapeEphemeralActive) {
+                shapeRenderer.render(canvas, selectedShapeElement, mediaContext)
+            }
+            shapeRenderer.renderHandles(canvas, selectedShapeElement)
+            canvas.restore()
+        }
+
+        if (BuildConfig.DEBUG) {
+            Log.v(
+                "ShapeLayer",
+                "Rendered handles for: ${selectedShapeElement.id} " +
+                        "(type=${selectedShapeElement.shapeType}, " +
+                        "ephemeralBody=$shapeEphemeralActive, pageTop=$ownerPageTopContentPx)"
             )
         }
     }
