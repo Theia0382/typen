@@ -474,15 +474,16 @@ fun EditorInputLayer(
  *
  * @property activeController 조작 라이프사이클을 구동할 controller (ElementGrab 시 resolve 로 획득).
  * @property grabbedHandle null = body grab(move), non-null = handle grab(resize / rotate).
- * @property grabHit grab 시점 page-local 좌표 (resize total-delta base).
- * @property previousHit 직전 프레임 page-local 좌표 (move / rotate frame-증분 base).
- * @property rotationCenter 회전 중심 (handle-rotate frame-증분 각도 산출용, grab 시점 1회 캐시).
+ * @property grabHit grab 시점 content-global unzoomed EMU 좌표 (resize total-delta base).
+ * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move / rotate frame-증분 base).
+ * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate frame-증분 각도
+ *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
  */
 internal class ElementManipulationSession {
     var activeController: ElementTransformController<*>? = null
     var grabbedHandle: HandlePosition? = null
-    var grabHit: PageLocalHit? = null
-    var previousHit: PageLocalHit? = null
+    var grabHit: PointEMU? = null
+    var previousHit: PointEMU? = null
     var rotationCenter: PointEMU? = null
 }
 
@@ -1654,7 +1655,14 @@ private fun executeActions(
             // ── Element grab / drag / release / cancel / tap / contextmenu ──────────
             is GestureAction.ElementGrab -> {
                 if (elementControllers != null) {
-                    executeElementGrab(action.hit, elementControllers, session)
+                    executeElementGrab(
+                        action.hit,
+                        elementControllers,
+                        session,
+                        document,
+                        inputCoordinateResolver,
+                        dpi
+                    )
                     change.consume()
                 }
             }
@@ -1687,7 +1695,14 @@ private fun executeActions(
                 // 현 라이프사이클 보존 — select + beginTransform → finishTransform(dirty-guard
                 // dispatch 0). 이동 0 이므로 dirty-guard 가 ReplaceOverlay 를 생략한다.
                 if (elementControllers != null) {
-                    executeElementGrab(action.hit, elementControllers, session)
+                    executeElementGrab(
+                        action.hit,
+                        elementControllers,
+                        session,
+                        document,
+                        inputCoordinateResolver,
+                        dpi
+                    )
                     session.activeController?.finishTransform()
                 }
             }
@@ -1910,7 +1925,10 @@ private fun executeViewportTransform(
 internal fun executeElementGrab(
     hit: HitTarget.Element,
     elementControllers: ElementControllerSet,
-    session: ElementManipulationSession
+    session: ElementManipulationSession,
+    document: Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
 ) {
     val grabBase = hit.grabBase
     val controller = resolveGrabController(hit, elementControllers)
@@ -1924,10 +1942,30 @@ internal fun executeElementGrab(
 
     session.activeController = controller
     session.grabbedHandle = hit.grabbedHandle
-    session.grabHit = PageLocalHit(grabBase.pageId, grabBase.point)
-    session.previousHit = PageLocalHit(grabBase.pageId, grabBase.point)
+    // grab POINT (band-local 실좌표) → content-global : grabBase.pageId 기준 seed.
+    val grabGlobal = inputCoordinateResolver.pageLocalToContentGlobalEMU(
+        document = document,
+        pageId = grabBase.pageId,
+        localPoint = grabBase.point,
+        dpi = dpi
+    )
+    session.grabHit = grabGlobal
+    session.previousHit = grabGlobal
     controller.beginTransform()
-    session.rotationCenter = controller.rotationCenter()
+    // rotation center (owner-local anchor) → content-global : owner pageId(findOwnerPageId) 기준
+    // 승격. grab POINT 의 band pageId 와 명시 분기한다 — owner offset 을 가산해야 각도 산식이 정합.
+    val rawRotationCenter = controller.rotationCenter()
+    val ownerPageId = document.findOwnerPageId(hit.elementId)
+    session.rotationCenter = if (rawRotationCenter != null && ownerPageId != null) {
+        inputCoordinateResolver.pageLocalToContentGlobalEMU(
+            document = document,
+            pageId = ownerPageId,
+            localPoint = rawRotationCenter,
+            dpi = dpi
+        )
+    } else {
+        null
+    }
 }
 
 /**
@@ -2005,7 +2043,7 @@ internal fun executeElementDrag(
     val previousHit = session.previousHit ?: return
     val grabHit = session.grabHit ?: return
 
-    val curHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val curHit = inputCoordinateResolver.contentPixelToContentGlobalEMU(
         document = document,
         contentX = pos.x,
         contentY = pos.y,
@@ -2021,12 +2059,12 @@ internal fun executeElementDrag(
             val rotationCenter = session.rotationCenter
             if (rotationCenter != null) {
                 val prevAngle = atan2(
-                    (previousHit.point.y - rotationCenter.y).toDouble(),
-                    (previousHit.point.x - rotationCenter.x).toDouble()
+                    (previousHit.y - rotationCenter.y).toDouble(),
+                    (previousHit.x - rotationCenter.x).toDouble()
                 )
                 val curAngle = atan2(
-                    (curHit.point.y - rotationCenter.y).toDouble(),
-                    (curHit.point.x - rotationCenter.x).toDouble()
+                    (curHit.y - rotationCenter.y).toDouble(),
+                    (curHit.x - rotationCenter.x).toDouble()
                 )
                 val deltaDeg = Math.toDegrees(curAngle - prevAngle).toFloat()
                 controller.rotate(deltaDeg)
@@ -2035,15 +2073,15 @@ internal fun executeElementDrag(
         }
         grabbedHandle != null -> {
             // 크기 조절 — grab 시점 대비 누적 total-delta (grab-base, 증분 누적 아님).
-            val totalDeltaX = curHit.point.x - grabHit.point.x
-            val totalDeltaY = curHit.point.y - grabHit.point.y
+            val totalDeltaX = curHit.x - grabHit.x
+            val totalDeltaY = curHit.y - grabHit.y
             controller.resize(grabbedHandle, totalDeltaX, totalDeltaY)
             session.previousHit = curHit
         }
         else -> {
             // 이동 — frame-증분 (직전 hit 대비, additive 누적).
-            val frameDeltaX = curHit.point.x - previousHit.point.x
-            val frameDeltaY = curHit.point.y - previousHit.point.y
+            val frameDeltaX = curHit.x - previousHit.x
+            val frameDeltaY = curHit.y - previousHit.y
             controller.move(frameDeltaX, frameDeltaY)
             session.previousHit = curHit
         }
