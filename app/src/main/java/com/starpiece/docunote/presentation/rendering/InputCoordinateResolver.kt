@@ -144,6 +144,27 @@ interface InputCoordinateResolver {
     ): PointEMU
 
     /**
+     * [pageId] 앞선 page 들의 height 를 content pixel 로 누적한 세로 원점 offset —
+     * page-local `(0, 0)` 이 content 좌표에서 갖는 Y 위치 (pageTop) — 을 반환한다.
+     *
+     * [ViewportManagerImpl] 내부의 page-local↔content 세로 원점 SSoT
+     * ([pageLocalToContentGlobalEMU] 와 공유하는 누적 산출점) 를 그대로 위임 노출한다 —
+     * ephemeral element 레이어 (ShapeLayer/ImageLayer) 가 owner page 의 pageTop 을 content
+     * 공간에서 산출하기 위한 단일 진입점이다. owner page 가 **viewport 밖** (스크롤로 부분 이탈)
+     * 이어도 전체 [Document.pages] 누적 기반이라 항상 해결된다 — 가시 page 한정
+     * [PageViewport.pageTopContentPx][com.starpiece.docunote.presentation.layout.PageViewport]
+     * 와 달리 비가시 owner 에도 유효하다.
+     *
+     * @param document 누적 산출 대상 [Document].
+     * @param pageId pageTop 을 구할 page 의 [PageId].
+     * @param dpi 매체 dpi.
+     * @return [pageId] 앞 누적 content pixel 높이, 또는 null ([pageId] 가 [Document.pages] 에 없음).
+     *
+     * @see pageLocalToContentGlobalEMU
+     */
+    fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float?
+
+    /**
      * Page-local EMU anchor 를 screen-space pixel [Offset] 으로 변환한다 (forward).
      *
      * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다 — context menu 등 page-local EMU

@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -105,6 +106,34 @@ class ElementTransformController<E : PageElement>(
     /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING). */
     val mode: StateFlow<ElementTransformMode> = _mode.asStateFlow()
 
+    // ==================== ephemeral owner (cross-page 재귀속 SSoT) ====================
+
+    private val _ephemeralOwnerPageId = MutableStateFlow<PageId?>(null)
+    /**
+     * 조작 중 선택 element 의 **ephemeral owner** [PageId] — cross-page 재귀속(mid-drag
+     * band-crossing) 의 owner override 채널.
+     *
+     * ephemeral geometry 는 항상 이 owner page 를 (0,0) 기준으로 하는 page-local 절대 EMU 이며,
+     * 렌더 레이어(ShapeLayer/ImageLayer)가 이 owner 의 `pageTopContentPx` 를 주입해 committed clip
+     * 정책과 정합시킨다. 값은 committed owner(문서 진실)를 앞서갈 수 있는 조작-중 override 이며,
+     * 소비자는 `ephemeralOwnerPageId.value ?: document.findOwnerPageId(id)` 로 idle fallback 을
+     * 결합한다.
+     *
+     * # 라이프사이클
+     *
+     * - **[select]**: 선택 element 의 committed owner 로 seed (동일 type element 간 전환 시 이전
+     *   선택의 stale owner 잔류 차단 — [select] 가 동일 type 을 deselect 하지 않으므로 필수).
+     * - **[beginTransform]** (grab): committed owner 로 (재)seed.
+     * - **[rebaseOwner]** (mid-drag 재귀속): 넘어간 band 로 갱신 + ephemeral geometry translatedY
+     *   rebase.
+     * - **commit 인계**(ephemeral-active 창 종료): document 재정합 관찰자가 다음 committed emit 에서
+     *   committed owner 로 재동기화 — [finishTransform] 자체는 건드리지 않아 cross-page settle-gap
+     *   (commit dispatch 후 committed 반영 전) 에 ephemeral 렌더가 어긋나지 않는다.
+     * - **[cancelTransform]**: committed owner 로 원복(document 무변동).
+     * - **[deselect]**: null.
+     */
+    val ephemeralOwnerPageId: StateFlow<PageId?> = _ephemeralOwnerPageId.asStateFlow()
+
     // ==================== E4 신호 ====================
 
     private val _contextMenuRequest = MutableStateFlow<ContextMenuRequest?>(null)
@@ -130,9 +159,14 @@ class ElementTransformController<E : PageElement>(
      * SELECTED. element 가 존재하지 않으면 no-op.
      */
     fun select(id: ElementId) {
-        val element = findElement(editorViewModel.document.value, id) ?: return
+        val document = editorViewModel.document.value
+        val element = findElement(document, id) ?: return
         _selectedId.value = id
         _selectedElement.value = element
+        // ephemeral owner 를 새 선택 element 의 committed owner 로 seed — [select] 는 동일 type 의
+        // 이전 선택을 deselect 하지 않으므로(ElementControllerSet cross-type 만 해제), seed 없이는
+        // 이전 element 의 stale ephemeral owner 가 잔류해 owner pageTop 오배치를 유발한다.
+        _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
         _mode.value = ElementTransformMode.SELECTED
     }
 
@@ -140,6 +174,7 @@ class ElementTransformController<E : PageElement>(
     fun deselect() {
         _selectedId.value = null
         _selectedElement.value = null
+        _ephemeralOwnerPageId.value = null
         _mode.value = ElementTransformMode.IDLE
         grabSnapshot = null
     }
@@ -215,6 +250,28 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
+     * cross-page 재귀속 — ephemeral element 의 owner 를 [newOwner] band 로 옮기고 geometry 를 새
+     * owner page-local 기준으로 [deltaYEmu] 만큼 translatedY rebase 한다 (dispatch 0).
+     *
+     * mid-drag band-crossing 에서 element 중심이 다른 band 로 넘어갈 때 입력 레이어가 호출한다
+     * ([deltaYEmu] = `pixelToEMU(pageTop(oldOwner) - pageTop(newOwner))`). geometry 를 새 owner 의
+     * page-local 로 재기준하되 **절대 content 위치는 불변**이다(page 간 상수 pageTop 차분과 상쇄) —
+     * ephemeral geometry 가 항상 현 owner page 안에 머물러 [ephemeralOwnerPageId] 주입 pageTop 과
+     * 정합한다. rebase 는 순수 좌표계 이동이므로 anchor(content-global) 재-seed 가 불필요하다.
+     *
+     * geometry 이동은 [move] 와 동일한 [rebuilder.rebuildMoved] (Y-only) 에 위임한다(DRY). 선택
+     * element 가 없으면 no-op. mode 는 진행 중인 조작 상태를 그대로 유지한다.
+     *
+     * @param newOwner 재귀속 대상 band [PageId].
+     * @param deltaYEmu 새 owner page-local 기준으로 geometry 를 옮길 Y 변위 (EMU).
+     */
+    fun rebaseOwner(newOwner: PageId, deltaYEmu: Long) {
+        val current = _selectedElement.value ?: return
+        _selectedElement.value = rebuilder.rebuildMoved(current, 0L, deltaYEmu)
+        _ephemeralOwnerPageId.value = newOwner
+    }
+
+    /**
      * 크기 조절 — [rebuilder.rebuildResized] 위임 (grab-base total-delta), ephemeral 갱신
      * (dispatch 0).
      *
@@ -285,6 +342,10 @@ class ElementTransformController<E : PageElement>(
      */
     fun beginTransform() {
         grabSnapshot = _selectedElement.value
+        // grab seed — ephemeral owner 를 committed owner 로 (재)고정 (재귀속의 시작 owner).
+        _ephemeralOwnerPageId.value = _selectedElement.value?.let {
+            editorViewModel.document.value.findOwnerPageId(it.id)
+        }
     }
 
     /**
@@ -305,6 +366,13 @@ class ElementTransformController<E : PageElement>(
      * document race 보존). 이 경우 engine 이 실행되지 않아 document 가 무변동이므로, 커밋되지 않은
      * ephemeral 미리보기를 grab 스냅샷으로 원복하여 핸들 SSoT 를 grab 시점(= document 와 정합되는
      * 마지막 상태) 으로 되돌립니다 — 미커밋 미리보기에 핸들이 고정되는 desync 차단.
+     *
+     * # ephemeral owner 인계 (clear 하지 않음)
+     *
+     * [ephemeralOwnerPageId] 는 여기서 clear 하지 않습니다 — cross-page settle-gap(commit dispatch
+     * 후 committed 가 신 owner 를 반영하기 전, ephemeral geometry 는 이미 rebased) 에 렌더가
+     * 어긋나지 않도록, ephemeral owner 를 유지한 채 다음 committed document emit 에서 재정합
+     * 관찰자가 committed owner 로 재동기화(인계) 합니다.
      */
     fun finishTransform() {
         val transformed = _mode.value.isTransforming
@@ -333,6 +401,10 @@ class ElementTransformController<E : PageElement>(
         val snapshot = grabSnapshot
         if (snapshot != null) {
             _selectedElement.value = snapshot
+            // geometry 를 grab 시점(committed owner)으로 원복했으므로 ephemeral owner 도 committed
+            // owner 로 원복 — 재귀속(rebaseOwner)이 앞서갔을 수 있으므로 document 무변동 진실로 되돌린다.
+            _ephemeralOwnerPageId.value =
+                editorViewModel.document.value.findOwnerPageId(snapshot.id)
             _mode.value = ElementTransformMode.SELECTED
         }
         grabSnapshot = null
@@ -397,8 +469,9 @@ class ElementTransformController<E : PageElement>(
      *   건너뜁니다(live preview 무간섭). 물리 동시 입력 시 미커밋 ephemeral 이 document 로 덮이는
      *   꼬임을 차단합니다.
      * - **IDLE/SELECTED** 에서는 document 를 권위 source 로 삼아 [selectedId] 로 재해결하여
-     *   [selectedElement] 를 갱신합니다. element 가 document 에서 사라지면(예: Undo of insert)
-     *   선택을 해제합니다.
+     *   [selectedElement] 를 갱신하고 [ephemeralOwnerPageId] 를 committed owner 로 재동기화합니다
+     *   (cross-page relocate commit 인계 지점 — ephemeral owner override 를 되돌려진 진실로 정합).
+     *   element 가 document 에서 사라지면(예: Undo of insert) 선택을 해제합니다.
      *
      * `finishTransform` 직후 settle gap 에서는 동일 값 StateFlow 가 재발행되지 않아 OLD geometry
      * 로의 역재정합이 발생하지 않습니다(flicker 0) — 유일한 document emit(committed)이 ephemeral 과
@@ -419,6 +492,9 @@ class ElementTransformController<E : PageElement>(
                     deselect()
                 } else {
                     _selectedElement.value = resolved
+                    // ephemeral owner override 를 committed owner(문서 진실)로 재동기화 —
+                    // cross-page relocate commit 인계 및 idle stale owner 잔류 차단(R2).
+                    _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
                 }
             }
             .launchIn(scope)

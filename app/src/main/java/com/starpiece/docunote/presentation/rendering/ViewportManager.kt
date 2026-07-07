@@ -653,12 +653,17 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         return PointEMU(localPoint.x, globalY)
     }
 
+    override fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float? {
+        // page-local↔content 세로 원점 offset SSoT 위임 — 신규 누적 loop 도입 0 (DRY).
+        return cumulativeTopPxBefore(document, pageId, dpi)
+    }
+
     /**
      * [pageId] 앞선 page 들의 height 를 content pixel 로 누적한 값 (cumulativeTop-before-page).
      *
      * page-local ↔ content 좌표 forward 변환의 세로 원점 offset 단일 산출점 (SSoT) —
-     * [pageLocalEmuToScreenPx] 와 [pageLocalToContentGlobalEMU] 가 공유하여 누적 loop 를 복제하지
-     * 않는다 (DRY). [pageId] 가 [Document.pages] 에 없으면 null (미발견 신호 — 호출자가 계약에 맞게
+     * [pageLocalEmuToScreenPx] · [pageLocalToContentGlobalEMU] · [pageTopContentPx] 가 공유하여
+     * 누적 loop 를 복제하지 않는다 (DRY). [pageId] 가 [Document.pages] 에 없으면 null (미발견 신호 — 호출자가 계약에 맞게
      * null 반환 또는 fail-fast 로 처리). per-page band membership 판정을 겸하는
      * [contentPixelToPageLocalEMU] 의 band-search 는 별개 관심사라 통합 대상이 아니다.
      */
