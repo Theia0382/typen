@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -133,10 +132,6 @@ private const val TAG = "EditorInputLayer"
  * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
  *
  * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
- * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). 손글씨 / 도형 / eraser 의 owner page 는
- *   커서가 아니라 터치가 떨어진 band(firstHit.pageId)로 각인된다.
- *   nullable 이 아닌 시그니처 — 호출자 (EditorCanvas) 가 cursor null 시 본 Composable 진입 0
- *   (wrap if 분기).
  * @param inputMode 현재 [InputMode]. [InputMode.ShapeDrawing] 모드는 어댑터 pre-gate 가 [runShapePath]
  *   로 분기하고, 그 외 모드의 Touch & !fingerAsPenEnabled 입력만 엔진 펌프에 도달한다.
  * @param fingerAsPenEnabled 손가락을 펜으로 사용하는 설정. `true` 면 Touch 도 손글씨 pre-gate 로 분기.
@@ -191,7 +186,6 @@ private const val TAG = "EditorInputLayer"
 @Composable
 fun EditorInputLayer(
     document: Document,
-    cursor: Cursor,
     inputMode: InputMode,
     fingerAsPenEnabled: Boolean,
     penConfig: PenConfig,
@@ -234,7 +228,6 @@ fun EditorInputLayer(
                         runShapePath(
                             firstDown = firstDown,
                             document = document,
-                            cursor = cursor,
                             shapeViewModel = shapeViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
@@ -255,7 +248,6 @@ fun EditorInputLayer(
                         runStrokePath(
                             firstDown = firstDown,
                             document = document,
-                            cursor = cursor,
                             penConfig = penConfig,
                             handwritingViewModel = handwritingViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
@@ -790,8 +782,6 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). targetPageId 는 커서가 아니라 firstHit.pageId
- *   (그린 band)로 결정된다.
  * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source — penType=ERASER
  *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
@@ -815,7 +805,6 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
 private suspend fun AwaitPointerEventScope.runStrokePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     document: Document,
-    cursor: Cursor,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -869,7 +858,6 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             firstDown = firstDown,
             firstHit = firstHit,
             document = document,
-            cursor = cursor,
             penConfig = penConfig,
             handwritingViewModel = handwritingViewModel,
             inputCoordinateResolver = inputCoordinateResolver,
@@ -1002,7 +990,6 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   consume 처리).
  * @param firstHit 첫 down 시점의 [PageLocalHit] (caller 가 산출).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). targetPageId 는 firstHit.pageId 로 결정된다.
  * @param penConfig 현재 [PenConfig] (penType=ERASER 가정 — caller 가 분기 보장).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
  *   cancelLiveStroke dispatch 진입점.
@@ -1030,7 +1017,6 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     firstHit: PageLocalHit,
     document: Document,
-    cursor: Cursor,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -1382,8 +1368,6 @@ private fun dispatchTapAtContentPixel(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). commitShape targetPageId 는 커서가 아니라
- *   firstHit.pageId(그린 band)로 결정된다.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
  *   cancelDrawing dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
@@ -1411,7 +1395,6 @@ private fun dispatchTapAtContentPixel(
 private suspend fun AwaitPointerEventScope.runShapePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     document: Document,
-    cursor: Cursor,
     shapeViewModel: ShapeViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
@@ -2034,14 +2017,16 @@ internal fun executeElementDrag(
  * 않는다 — oversized resize element 는 owner page-local geometry 로 남아 committed clip 되는 기존
  * 동작을 유지한다.
  *
- * 판정 소스는 element 의 **현 실제 중심**이다 — [ElementTransformController.move] 는 base geometry
- * ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제 중심은
- * base center 에 transform 을 적용한 값(pivot=center 로 [ElementTransform.apply])이다(raw bounds
- * center 는 grab 시점에 고정되어 크로싱을 감지하지 못한다). 판정 시점은 move 직후 동일 프레임(렌더가
- * 읽기 전 원자 완결)이다. band 순회는 [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY
- * transform 하에서 content pixel == content-global) 에, owner pageTop 은
- * [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다 (신규 누적 loop 0, DRY). 재귀속은
- * 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
+ * 판정 소스는 element 의 **현 실제(가시) 중심**이다 — [ElementTransformController.move] 는 base
+ * geometry ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제
+ * 중심은 base center 에 offset 을 더한 값이다(raw bounds center 는 grab 시점에 고정되어 크로싱을
+ * 감지하지 못한다). 이 가시 중심 산술은 회전/리사이즈 pivot 과 동일하므로
+ * [ElementTransformController.rotationCenter] (= rebuilder SSoT: bounds 중심 + transform.offset) 에
+ * 위임한다 — presentation 은 band 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element
+ * 타입 분기 0 → OCP). 판정 시점은 move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
+ * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
+ * content-global) 에, owner pageTop 은 [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다
+ * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
  */
 private fun reattributeOwnerIfCrossedBand(
     controller: ElementTransformController<*>,
@@ -2049,23 +2034,16 @@ private fun reattributeOwnerIfCrossedBand(
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ) {
-    val element = controller.selectedElement.value ?: return
     val oldOwner = controller.ephemeralOwnerPageId.value ?: return
     val oldTopPx = inputCoordinateResolver.pageTopContentPx(document, oldOwner, dpi) ?: return
 
-    // element 의 **현 실제 위치** 중심(owner page-local) → content-global content pixel (owner
+    // element 의 **현 실제(가시) 중심**(owner page-local) → content-global content pixel (owner
     // pageTop 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
     // 누적되므로(ShapeElementRebuilder/ImageElementRebuilder.rebuildMoved), 현 실제 중심은
-    // base center 에 transform 을 적용한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
-    // 크로싱을 감지하지 못한다. pivot=center 로 [ElementTransform.apply] 하면 scale/rotate 는 center
-    // 를 불변으로 두고 offset 만 반영되어 이동 중 실제 중심을 정확히 산출한다(transform SSoT 재사용).
-    val bounds = element.bounds
-    val baseCenter = PointEMU(bounds.centerX, bounds.centerY)
-    val effectiveCenter = when (element) {
-        is ShapeElement -> element.transform.apply(baseCenter, bounds.centerX, bounds.centerY)
-        is ImageElement -> element.transform.apply(baseCenter, bounds.centerX, bounds.centerY)
-        else -> baseCenter
-    }
+    // base center 에 offset 을 더한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
+    // 크로싱을 감지하지 못한다. 가시 중심 = 회전/리사이즈 pivot 이므로 controller.rotationCenter()
+    // (rebuilder SSoT) 에 위임한다(transform 산술 재유도·element 타입 분기 없음).
+    val effectiveCenter = controller.rotationCenter() ?: return
     val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi)
     val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + oldTopPx
 

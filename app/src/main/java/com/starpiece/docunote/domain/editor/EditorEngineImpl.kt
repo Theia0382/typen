@@ -1873,14 +1873,17 @@ class EditorEngineImpl(
      *
      * # 좌표 무해석 (도메인 순수성)
      *
-     * [element] 의 geometry 는 이미 [toPageId] page-local 로 rebase 된 완성 값이며, 본 helper 는
-     * 좌표를 해석하지 않고 id 매칭 이동만 수행합니다.
+     * [element] 의 **effective 위치**(base geometry + [ElementTransform])가 [toPageId] page-local 로
+     * 정합하며, cross-page 변위는 transform.offset 에 담긴다 (base geometry/vertices 는 rebase 하지
+     * 않는다). 본 helper 는 좌표를 해석하지 않고 id 매칭 이동만 수행합니다.
      *
      * # invariant 자명 만족
      *
      * - I-EP1 (EphemeralPage.overlays.isEmpty): source EphemeralPage 는 NoOp; target
      *   EphemeralPage 는 격상으로 정합.
-     * - I-P3 (PermanentPage.overlays 안 ElementId 유일): 단일 remove + 단일 add (id 보존).
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일): from != to 전제하 단일 remove(source) +
+     *   단일 add(target, id 보존). 유일 호출부([finishTransform])가 ephemeralOwner != committedOwner
+     *   로 gate 하므로 from != to 가 보장된다.
      * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
      *
      * @see EditorCommand.RelocateOverlay

@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * # 책임
  *
- * 두 좌표 목적지를 제공한다:
+ * 좌표 재해석 목적지를 제공한다:
  *
  * 1. **page-local EMU** ([contentPixelToPageLocalEMU]) — content-space pixel 을 대상 [PageId]
  *    + page-local [PointEMU] ([PageLocalHit]) 로 환산한다. per-page banding + page bound clamp
@@ -25,15 +25,18 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *    [pageLocalToContentGlobalEMU]) — per-page banding 이전, clamp 이전의 단일 연속 좌표공간
  *    (문서 세로 누적 좌표) 을 EMU 로 환산한다. page 경계에서 좌표공간이 전환되지 않아
  *    owner≠band element 이동 (frame-delta / total-delta / 각도) 이 원점·clamp 왜곡 없이 정합한다.
+ * 3. **page 세로 원점 offset** ([pageTopContentPx]) — 대상 [PageId] 앞 누적 높이(content-space
+ *    pixel scalar) 를 산출한다. owner≠band element 의 ephemeral 렌더 레이어(owner pageTop 주입)와
+ *    입력 레이어 (cross-page 재귀속 band 판정) 가 함께 소비한다.
  *
  * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 screen pixel 로 되돌리는 forward 역이다.
  *
  * # ISP 분리 근거
  *
- * [EditorInputLayer] 는 본 좌표 재해석 메서드들만 사용하며, viewport 산출 / transform clamp /
- * cumulative content size 산출은 [ViewportCalculator] 가 담당.
- * 단일 [ViewportManagerImpl] 이 두 interface 를 구현하되, 소비자는 자신의 책임에 해당하는
- * interface 에만 의존한다 (ISP).
+ * 본 interface 는 좌표 재해석 + page 세로 원점 offset 만 노출하며, viewport 산출 / transform clamp
+ * 등 viewport 라이프사이클은 [ViewportCalculator] 가 담당한다. 소비자(입력 레이어 [EditorInputLayer]
+ * + ephemeral 렌더 레이어)는 자신의 책임에 해당하는 interface 에만 의존한다 (ISP). 단일
+ * [ViewportManagerImpl] 이 두 interface 를 함께 구현한다.
  *
  * @see ViewportManagerImpl
  * @see ViewportCalculator

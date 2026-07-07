@@ -515,7 +515,7 @@ class ElementTransformController<E : PageElement>(
                 } else {
                     _selectedElement.value = resolved
                     // ephemeral owner override 를 committed owner(문서 진실)로 재동기화 —
-                    // cross-page relocate commit 인계 및 idle stale owner 잔류 차단(R2).
+                    // cross-page relocate commit 인계 및 idle stale owner 잔류 차단.
                     _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
                 }
             }

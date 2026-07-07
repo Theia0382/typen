@@ -126,8 +126,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val (document, page1, page2) = docWith(shape)
         documentFlow.value = document
 
-        val ctx = context(backgroundScope, document)
-        ctx.shapeController.select(shape.id)
+        val ctx = context(backgroundScope, document, useImage = false)
+        ctx.controller.select(shape.id)
 
         // down = shape 중심(owner=band=P1, 일관 seed) → 아래로 +200px drag(P2 로 크로싱).
         val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
@@ -150,14 +150,14 @@ class ElementCrossPageRelocateTest : BaseTest() {
 
         // 재귀속이 1회(크로싱 프레임) 발생하고 owner 가 P2 로 넘어갔다.
         assertThat(ctx.rebaseCount).isEqualTo(1)
-        assertThat(ctx.shapeController.ephemeralOwnerPageId.value).isEqualTo(page2.id)
+        assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
         // ① 크로싱 연속 — rebase 전/후 중심의 content-global 절대위치(px)가 연속.
         assertThat(abs(ctx.preRebaseCenterGlobalPxY - ctx.postRebaseCenterGlobalPxY))
             .isLessThan(continuityTolPx)
 
         // release — finishTransform 가 relocate command 를 dispatch 한다.
-        ctx.shapeController.finishTransform()
+        ctx.controller.finishTransform()
         assertThat(ctx.dispatched).hasSize(1)
         val command = ctx.dispatched.single()
 
@@ -186,17 +186,82 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(effectiveBottom).isAtMost(a4HeightEmu)
     }
 
+    /**
+     * shape 케이스와 대칭 — owner=P1 ImageElement 를 P2 로 mid-drag → release relocate owner==P2 +
+     * 종착 geometry P2-local 리터럴. relocate/rebase/finishTransform 는 [ElementTransformController]<E>
+     * generic 이므로 image 도 shape 와 동일 경로를 타야 함을 봉인한다(Planning §2.6 shape·image 대칭).
+     */
+    @Test
+    fun `image dragged across band relocates owner to crossed band on release`() = runTest {
+        val image = imageAt(1_000_000, 10_000_000, 1_400_000, 10_400_000)
+        val (document, page1, page2) = docWith(image)
+        documentFlow.value = document
+
+        val ctx = context(backgroundScope, document, useImage = true)
+        ctx.controller.select(image.id)
+
+        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
+        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
+        val down = PointPx(downX, downY)
+        val frames = listOf(
+            down,
+            PointPx(downX, downY + 100f),
+            PointPx(downX, downY + 200f)
+        )
+
+        val hit = ctx.resolveDown(document, down)
+        assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
+        val element = hit as HitTarget.Element
+        assertThat(element.grabbedHandle).isNull()
+        assertThat(element.elementId).isEqualTo(image.id)
+
+        ctx.grab(element, document)
+        frames.forEach { ctx.drag(document, it) }
+
+        assertThat(ctx.rebaseCount).isEqualTo(1)
+        assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
+
+        // ① 크로싱 연속.
+        assertThat(abs(ctx.preRebaseCenterGlobalPxY - ctx.postRebaseCenterGlobalPxY))
+            .isLessThan(continuityTolPx)
+
+        // release relocate.
+        ctx.controller.finishTransform()
+        assertThat(ctx.dispatched).hasSize(1)
+        val command = ctx.dispatched.single()
+
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val cursor = Cursor(page1.id, page1.flow.paragraphs.first().id, 0)
+        val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
+
+        // ②a owner==band.
+        assertThat(result.document.findOwnerPageId(image.id)).isEqualTo(page2.id)
+
+        // ②b geometry=owner page-local 독립 리터럴 + clip 미절단.
+        val relocated = result.document.findPage(page2.id)!!.let { page ->
+            (page as PermanentPage).overlays.first { it.id == image.id } as ImageElement
+        }
+        val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY
+        val effectiveTop = relocated.bounds.top + relocated.transform.offsetY
+        val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY
+        val expectedGlobalCenterY = 10_200_000L + CoordinateSystem.pixelToEMU(200f, dpi)
+        val expectedP2LocalCenterY = expectedGlobalCenterY - a4HeightEmu
+        assertThat(abs(effectiveCenterY - expectedP2LocalCenterY)).isAtMost(geomTolEmu)
+        assertThat(effectiveTop).isAtLeast(0L)
+        assertThat(effectiveBottom).isAtMost(a4HeightEmu)
+    }
+
     // ==============================
     // Harness
     // ==============================
 
     /**
      * cross-page drag 구동 컨텍스트 — 실 resolver 로 grab-loop 을 구동하고, rebaseOwner 전/후 중심의
-     * content-global 위치를 캡처하며, finishTransform 의 dispatch 를 수집한다.
+     * content-global 위치를 캡처하며, finishTransform 의 dispatch 를 수집한다. [controller] 는 본
+     * 케이스의 대상(shape 또는 image) — relocate 경로가 generic 이라 star-projection 으로 구동한다.
      */
     private inner class CrossPageContext(
-        val shapeController: ElementTransformController<ShapeElement>,
-        private val imageController: ElementTransformController<ImageElement>,
+        val controller: ElementTransformController<*>,
         private val set: ElementControllerSet,
         private val session: ElementManipulationSession,
         val dispatched: MutableList<EditorCommand>
@@ -233,7 +298,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
             )
     }
 
-    private fun context(scope: CoroutineScope, document: Document): CrossPageContext {
+    private fun context(scope: CoroutineScope, document: Document, useImage: Boolean): CrossPageContext {
         val dispatched = mutableListOf<EditorCommand>()
         every { editorViewModel.dispatch(capture(dispatched)) } answers { }
 
@@ -243,34 +308,33 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val imageSpy = spyk(
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
         )
+        val underTest: ElementTransformController<*> = if (useImage) imageSpy else shapeSpy
         val ctx = CrossPageContext(
-            shapeSpy, imageSpy, ElementControllerSet(shapeSpy, imageSpy),
+            underTest, ElementControllerSet(shapeSpy, imageSpy),
             ElementManipulationSession(), dispatched
         )
 
         // rebaseOwner 전/후 중심의 content-global 위치를 캡처한다 — rebase(순수 좌표계 이동)의 절대
-        // 위치 불변식을 값 대조로 관측(재유도 없음). 실제 중심 = base geometry(bounds) + transform
-        // offset (move 는 offset 에 누적되고 bounds 는 고정).
-        every { shapeSpy.rebaseOwner(any(), any()) } answers {
-            val oldOwner = shapeSpy.ephemeralOwnerPageId.value!!
+        // 위치 불변식을 값 대조로 관측(재유도 없음). 실제 중심 = controller.rotationCenter() (rebuilder
+        // SSoT: base bounds center + transform offset — move 는 offset 에 누적되고 bounds 는 고정).
+        every { underTest.rebaseOwner(any(), any()) } answers {
+            val oldOwner = underTest.ephemeralOwnerPageId.value!!
             ctx.preRebaseCenterGlobalPxY =
-                CoordinateSystem.emuToPixel(effectiveCenterY(shapeSpy), dpi) +
+                CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) +
                     viewportManager.pageTopContentPx(document, oldOwner, dpi)!!
             callOriginal()
-            val newOwner = shapeSpy.ephemeralOwnerPageId.value!!
+            val newOwner = underTest.ephemeralOwnerPageId.value!!
             ctx.postRebaseCenterGlobalPxY =
-                CoordinateSystem.emuToPixel(effectiveCenterY(shapeSpy), dpi) +
+                CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) +
                     viewportManager.pageTopContentPx(document, newOwner, dpi)!!
             ctx.rebaseCount++
         }
         return ctx
     }
 
-    /** 현 ephemeral shape 의 실제 중심 Y (base bounds center + transform offset). */
-    private fun effectiveCenterY(controller: ElementTransformController<ShapeElement>): Long {
-        val element = controller.selectedElement.value!!
-        return element.bounds.centerY + element.transform.offsetY
-    }
+    /** 현 ephemeral element 의 실제 중심 Y — [ElementTransformController.rotationCenter] SSoT 위임. */
+    private fun effectiveCenterY(controller: ElementTransformController<*>): Long =
+        controller.rotationCenter()!!.y
 
     // ==============================
     // Fixtures
@@ -292,9 +356,19 @@ class ElementCrossPageRelocateTest : BaseTest() {
             transform = ElementTransform.IDENTITY
         )
 
-    /** owner=P1(A4) + P2(A4) fixture. shape 는 P1 overlays 에만 귀속. */
-    private fun docWith(shape: ShapeElement): Triple<Document, PermanentPage, PermanentPage> {
-        val page1 = page(PageId.generate(), listOf(shape))
+    private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = 0,
+            referenceKey = "media/test-image.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY
+        )
+
+    /** owner=P1(A4) + P2(A4) fixture. element 는 P1 overlays 에만 귀속. */
+    private fun docWith(element: com.starpiece.docunote.domain.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
+        val page1 = page(PageId.generate(), listOf(element))
         val page2 = page(PageId.generate(), emptyList())
         val document = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
         return Triple(document, page1, page2)

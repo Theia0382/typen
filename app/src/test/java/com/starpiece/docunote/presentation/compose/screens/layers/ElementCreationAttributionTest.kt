@@ -21,10 +21,8 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -42,21 +40,22 @@ import org.robolectric.annotation.Config
  *
  * # 검증 축 (AC1)
  *
- * `cursor.pageId ≠ 터치 band` fixture 에서 실 [EditorInputLayer] pointerInput pump 를 pointer
- * 주입으로 구동해, 생성 helper 가 dispatch 하는 targetPageId 를 관측한다:
+ * 실 [EditorInputLayer] pointerInput pump 를 pointer 주입으로 구동해, 생성 helper 가 dispatch 하는
+ * targetPageId 를 관측한다:
  *
  * - **도형**([ShapeViewModel.commitShape]) — commitShape 이 받는 `targetPageId`.
  * - **손글씨**([HandwritingViewModel.endLiveStroke]) — endLiveStroke 의 `targetPageId`.
  * - **eraser**([HandwritingViewModel.eraseStrokeElementsAt]) — eraseStrokeElementsAt 의 `pageId`.
  *
- * # oracle 원칙 (독립 리터럴 + pre-fix RED)
+ * # oracle 원칙 (독립 리터럴 + 판별 속성)
  *
  * 기대값은 **터치가 떨어진 band = `document.pages[1].id`** 로, fixture 로부터 직접 얻은 독립
  * 리터럴이다 (생성 seam 의 산식을 재유도하지 않는다). 실 [ViewportManagerImpl] resolver 가 주입
- * 터치 좌표를 page1 band 로 사상하므로 firstHit.pageId=page1 이 production 경로에서 산출된다.
+ * 터치 좌표(y≈800px)를 page0(A5, ~595px) 를 넘어 page1 band 로 사상하므로 firstHit.pageId=page1 이
+ * production 경로에서 산출된다.
  *
- * pre-fix 는 세 call-site 가 cursor.pageId(=page0) 로 귀속하므로 관측 pageId=page0 ≠ page1 →
- * RED. 생성/삭제 owner 를 firstHit.pageId(그린 band) 로 교정한 후 GREEN.
+ * 판별 속성: 생성/삭제 owner 를 firstHit.pageId(그린 band) 가 아닌 다른 page(예: 첫 page 나 편집
+ * 커서 page)로 귀속하면 관측 pageId ≠ page1 로 이 가드가 실패한다.
  *
  * # 하네스
  *
@@ -102,19 +101,9 @@ class ElementCreationAttributionTest : BaseTest() {
         )
     }
 
-    private fun cursorOnPage0(document: Document): Cursor {
-        val page0 = document.pages[0] as PermanentPage
-        return Cursor(
-            pageId = page0.id,
-            paragraphId = page0.flow.paragraphs.first().id,
-            charOffset = 0
-        )
-    }
-
     @Test
     fun `shape creation attributes owner to touched band not cursor page`() {
         val document = twoA5PageDoc()
-        val cursor = cursorOnPage0(document)
         val expectedBand = document.pages[1].id
 
         val shapeVm = mockk<ShapeViewModel>(relaxed = true)
@@ -123,7 +112,6 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            cursor = cursor,
             inputMode = InputMode.ShapeDrawing,
             penConfig = PenConfig(),
             shapeViewModel = shapeVm,
@@ -139,7 +127,6 @@ class ElementCreationAttributionTest : BaseTest() {
     @Test
     fun `stroke creation attributes owner to touched band not cursor page`() {
         val document = twoA5PageDoc()
-        val cursor = cursorOnPage0(document)
         val expectedBand = document.pages[1].id
 
         val hwVm = mockk<HandwritingViewModel>(relaxed = true)
@@ -147,7 +134,6 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            cursor = cursor,
             inputMode = InputMode.HandwritingInput,
             penConfig = PenConfig(penType = PenType.PEN),
             shapeViewModel = null,
@@ -162,7 +148,6 @@ class ElementCreationAttributionTest : BaseTest() {
     @Test
     fun `eraser erases strokes on touched band not cursor page`() {
         val document = twoA5PageDoc()
-        val cursor = cursorOnPage0(document)
         val expectedBand = document.pages[1].id
 
         val hwVm = mockk<HandwritingViewModel>(relaxed = true)
@@ -170,7 +155,6 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            cursor = cursor,
             inputMode = InputMode.HandwritingInput,
             penConfig = PenConfig(penType = PenType.ERASER),
             shapeViewModel = null,
@@ -189,7 +173,6 @@ class ElementCreationAttributionTest : BaseTest() {
      */
     private fun hostAndDrag(
         document: Document,
-        cursor: Cursor,
         inputMode: InputMode,
         penConfig: PenConfig,
         shapeViewModel: ShapeViewModel?,
@@ -205,7 +188,6 @@ class ElementCreationAttributionTest : BaseTest() {
             Box(Modifier.size(wDp, hDp)) {
                 EditorInputLayer(
                     document = document,
-                    cursor = cursor,
                     inputMode = inputMode,
                     fingerAsPenEnabled = true,
                     penConfig = penConfig,
