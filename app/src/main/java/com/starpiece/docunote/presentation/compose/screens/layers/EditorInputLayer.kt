@@ -2011,7 +2011,68 @@ internal fun executeElementDrag(
             val frameDeltaY = curHit.y - previousHit.y
             controller.move(frameDeltaX, frameDeltaY)
             session.previousHit = curHit
+            // cross-page 동적 재귀속 (move 분기 한정) — move 직후 · 렌더 전 원자 평가.
+            reattributeOwnerIfCrossedBand(controller, document, inputCoordinateResolver, dpi)
         }
     }
+}
+
+/**
+ * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — [ElementTransformController.move] 직후
+ * live ephemeral element 의 중심(bounds center, 현 owner page-local)을 content-global 로 승격해
+ * 어느 band 에 속하는지 재판정하고, 현 ephemeral owner 와 다른 band 로 넘어갔으면
+ * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮기고 geometry 를 새 owner
+ * page-local 기준으로 rebase 한다 (dispatch 0 — release 시 relocate commit).
+ *
+ * rebase 는 element 의 절대 content 위치를 보존하는 **순수 좌표계 이동**(page 간 상수 pageTop 차분과
+ * 상쇄)이므로, session anchor([ElementManipulationSession.grabHit] /
+ * [ElementManipulationSession.previousHit] / [ElementManipulationSession.rotationCenter], 모두
+ * content-global) 는 owner 재귀속에 불변이라 재-seed 가 불필요하다. 결과로 ephemeral geometry 가
+ * 항상 현 owner page 안에 머물러 ephemeral 렌더 레이어의 owner pageTop 주입과 정합한다.
+ *
+ * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
+ * 않는다 — oversized resize element 는 owner page-local geometry 로 남아 committed clip 되는 기존
+ * 동작을 유지한다.
+ *
+ * 판정 소스는 [ElementTransformController.move] 가 이미 반영한 **현** center (stale bounds 오귀속
+ * 차단), 판정 시점은 move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
+ * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
+ * content-global) 에, owner pageTop 은 [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다
+ * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
+ */
+private fun reattributeOwnerIfCrossedBand(
+    controller: ElementTransformController<*>,
+    document: Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
+) {
+    val element = controller.selectedElement.value ?: return
+    val oldOwner = controller.ephemeralOwnerPageId.value ?: return
+    val oldTopPx = inputCoordinateResolver.pageTopContentPx(document, oldOwner, dpi) ?: return
+
+    // owner page-local center → content-global content pixel (owner pageTop 가산).
+    val bounds = element.bounds
+    val centerContentPxX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
+    val centerContentPxY = CoordinateSystem.emuToPixel(bounds.centerY, dpi) + oldTopPx
+
+    // content-global center 가 속한 band 재판정 — IDENTITY transform 이라 content pixel 이 곧
+    // content-global. band 는 세로 Y 누적으로만 결정되므로(:457) X 는 band 선택에 무영향.
+    val newBand = inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = centerContentPxX,
+        contentY = centerContentPxY,
+        dpi = dpi,
+        transformStateProvider = { TransformState.IDENTITY },
+        transformOriginScreenXProvider = { 0f },
+        transformOriginScreenYProvider = { 0f }
+    )?.pageId ?: return
+
+    if (newBand == oldOwner) return
+
+    // Δtop = old/new owner pageTop 차분(px)을 EMU 로 — geometry 를 새 owner page-local 로 rebase
+    // 하되 절대 content 위치는 불변(page 간 상수 pageTop 차분과 상쇄).
+    val newTopPx = inputCoordinateResolver.pageTopContentPx(document, newBand, dpi) ?: return
+    val deltaYEmu = CoordinateSystem.pixelToEMU(oldTopPx - newTopPx, dpi)
+    controller.rebaseOwner(newBand, deltaYEmu)
 }
 
