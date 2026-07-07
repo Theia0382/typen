@@ -23,6 +23,8 @@ import kotlin.math.min
  * - Page-level viewport culling ([getPageViewports])
  * - Transform boundary constraint ([constrainTransform])
  * - Content-pixel to page-local EMU conversion ([contentPixelToPageLocalEMU])
+ * - Content-pixel / page-local to content-global unzoomed EMU conversion
+ *   ([contentPixelToContentGlobalEMU], [pageLocalToContentGlobalEMU])
  * - Cumulative content dimension computation ([computeCumulativeContentHeightPx],
  *   [computeCumulativeContentWidthPx])
  *
@@ -536,6 +538,121 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         )
 
         return Offset(screenX, screenY)
+    }
+
+    /**
+     * Compose Canvas content-space pixel 좌표를 content-global unzoomed EMU [PointEMU] 로
+     * 변환한다 (inverse).
+     *
+     * [contentPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
+     * 재사용하되, per-page banding (cumulativeTop 감산) 과 page bound clamp 를 적용하지 않고
+     * unzoomed content 좌표를 곧바로 [CoordinateSystem.pixelToEMU] 로 EMU 화한다:
+     *
+     * 1. [transformStateProvider] invoke -> [TransformState.screenToContent] inverse (pivot 흡수).
+     * 2. 문서 세로 누적 extent `[0, Σ page height px)` 밖이면 null (viewport-out 보존).
+     * 3. [CoordinateSystem.pixelToEMU] 로 unzoomed content pixel -> content-global EMU (X·Y 모두).
+     *
+     * page 경계에서 좌표공간이 전환되지 않는 단일 연속 좌표이므로 owner≠band element 이동의
+     * frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다.
+     *
+     * @param document 대상 [Document]. 빈 pages 는 null.
+     * @param contentX pointer event X 좌표 (px, screen space).
+     * @param contentY pointer event Y 좌표 (px, screen space).
+     * @param dpi 매체 dpi.
+     * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read
+     *   보장 (closure stale capture 차단).
+     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen
+     *   pixels (Px = viewportWidth / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
+     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
+     *   pixels (Py = viewportHeight / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
+     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages / 누적 세로 extent 밖).
+     *
+     * @see contentPixelToPageLocalEMU
+     * @see pageLocalToContentGlobalEMU
+     * @see CoordinateSystem.pixelToEMU
+     * @see TransformState.screenToContent
+     */
+    override fun contentPixelToContentGlobalEMU(
+        document: Document,
+        contentX: Float,
+        contentY: Float,
+        dpi: Float,
+        transformStateProvider: () -> TransformState,
+        transformOriginScreenXProvider: () -> Float,
+        transformOriginScreenYProvider: () -> Float
+    ): PointEMU? {
+        if (document.pages.isEmpty()) return null
+
+        val transformState = transformStateProvider()
+
+        // contentPixelToPageLocalEMU 와 동일 screen-px pivot 소비 (환산 없이 그대로 전달).
+        val transformOriginX = transformOriginScreenXProvider()
+        val transformOriginY = transformOriginScreenYProvider()
+
+        val (unzoomedX, unzoomedY) = transformState.screenToContent(
+            contentX,
+            contentY,
+            transformOriginX,
+            transformOriginY
+        )
+
+        // viewport-out 보존: 누적 세로 extent [0, Σ page height px) 밖이면 null.
+        //   contentPixelToPageLocalEMU 의 per-page band 미소속 null 과 동일 의미 (마지막 page
+        //   아래 / 첫 page 위 drag 는 이동 정지). computeCumulativeContentHeightPx 단일 산출점 재사용.
+        val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
+        if (unzoomedY < 0f || unzoomedY >= cumulativeContentHeightPx) return null
+
+        // per-page banding / clamp 미적용 — unzoomed content pixel 을 곧바로 EMU 화.
+        val globalX = CoordinateSystem.pixelToEMU(unzoomedX, dpi)
+        val globalY = CoordinateSystem.pixelToEMU(unzoomedY, dpi)
+
+        return PointEMU(globalX, globalY)
+    }
+
+    /**
+     * Page-local EMU 좌표를 content-global unzoomed EMU [PointEMU] 로 변환한다 (forward).
+     *
+     * [pageLocalEmuToScreenPx] 의 cumulativeTop 누적과 동일 순서로 [pageId] 앞선 page 들의
+     * height 를 pixel 로 누적 가산한 뒤, [contentPixelToContentGlobalEMU] inverse 의 EMU 화
+     * 지점 (screen 변환 직전) 까지만 되돌린다:
+     *
+     * 1. [pageId] 앞 누적 높이 `cumulativeTop = Σ(선행 page heightEmu -> pixel)`.
+     * 2. `contentY = emuToPixel(localPoint.y) + cumulativeTop` (X 축 offset 없음).
+     * 3. [CoordinateSystem.pixelToEMU] 로 content-global EMU 환산 (X 는 page-local 그대로).
+     *
+     * inverse 와 동일 픽셀 누적 순서라 round-trip 정합한다. grab 시점 anchor seed 에만 쓰이며
+     * (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page 여야 한다 (grab point = band pageId,
+     * rotation center = owner pageId).
+     *
+     * @param document 누적 산출 대상 [Document].
+     * @param pageId [localPoint] 가 속한 page 의 [PageId].
+     * @param localPoint page-local EMU 좌표 [PointEMU].
+     * @param dpi 매체 dpi.
+     * @return content-global unzoomed [PointEMU].
+     *
+     * @see contentPixelToContentGlobalEMU
+     * @see pageLocalEmuToScreenPx
+     * @see CoordinateSystem.emuToPixel
+     */
+    override fun pageLocalToContentGlobalEMU(
+        document: Document,
+        pageId: PageId,
+        localPoint: PointEMU,
+        dpi: Float
+    ): PointEMU {
+        // pageId 앞 누적 높이 (inverse screenToContent 단계의 cumulativeTop 과 동일 누적 순서).
+        var cumulativeTop = 0f
+        for (page in document.pages) {
+            if (page.id == pageId) break
+            cumulativeTop += emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+        }
+
+        val localPixelY = CoordinateSystem.emuToPixel(localPoint.y, dpi)
+        val contentY = localPixelY + cumulativeTop
+        val globalY = CoordinateSystem.pixelToEMU(contentY, dpi)
+
+        // X 축 offset 0 — 모든 page 가 동일 X origin 을 공유하므로 page-local X == content-global X.
+        return PointEMU(localPoint.x, globalY)
     }
 
     /**

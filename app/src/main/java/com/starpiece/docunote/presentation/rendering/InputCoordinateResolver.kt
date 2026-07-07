@@ -4,24 +4,34 @@ import androidx.compose.ui.geometry.Offset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
- * Content-pixel -> page-local EMU 변환 interface.
+ * Content-pixel -> page-local / content-global EMU 변환 interface.
  *
  * [EditorInputLayer][com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
- * 가 의존하는 단일 메서드만 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * 가 의존하는 좌표 재해석 메서드만 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
- * Compose Canvas content-space pixel 좌표를 [PageLocalHit] (대상 [PageId] + page-local
- * [PointEMU]) 로 변환한다.
+ * 두 좌표 목적지를 제공한다:
+ *
+ * 1. **page-local EMU** ([contentPixelToPageLocalEMU]) — content-space pixel 을 대상 [PageId]
+ *    + page-local [PointEMU] ([PageLocalHit]) 로 환산한다. per-page banding + page bound clamp
+ *    적용 (first-select / self-hit / Text / Handwriting 등 page 귀속 hit 소비자용).
+ * 2. **content-global unzoomed EMU** ([contentPixelToContentGlobalEMU] /
+ *    [pageLocalToContentGlobalEMU]) — per-page banding 이전, clamp 이전의 단일 연속 좌표공간
+ *    (문서 세로 누적 좌표) 을 EMU 로 환산한다. page 경계에서 좌표공간이 전환되지 않아
+ *    owner≠band element 이동 (frame-delta / total-delta / 각도) 이 원점·clamp 왜곡 없이 정합한다.
+ *
+ * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 screen pixel 로 되돌리는 forward 역이다.
  *
  * # ISP 분리 근거
  *
- * [EditorInputLayer] 는 본 메서드만 사용하며, viewport 산출 / transform clamp / cumulative
- * content size 산출은 [ViewportCalculator] 가 담당.
+ * [EditorInputLayer] 는 본 좌표 재해석 메서드들만 사용하며, viewport 산출 / transform clamp /
+ * cumulative content size 산출은 [ViewportCalculator] 가 담당.
  * 단일 [ViewportManagerImpl] 이 두 interface 를 구현하되, 소비자는 자신의 책임에 해당하는
  * interface 에만 의존한다 (ISP).
  *
@@ -57,6 +67,81 @@ interface InputCoordinateResolver {
         transformOriginScreenXProvider: () -> Float = { 0f },
         transformOriginScreenYProvider: () -> Float = { 0f }
     ): PageLocalHit?
+
+    /**
+     * Compose Canvas content-space pixel 좌표를 **content-global unzoomed EMU** [PointEMU] 로
+     * 변환한다 (inverse).
+     *
+     * [contentPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
+     * 공유하되, **per-page banding (cumulativeTop 감산) 이전 · per-page clamp 이전** 의 단일
+     * 연속 content 좌표를 [CoordinateSystem.pixelToEMU] 로 EMU 화한다. 반환 [PointEMU] 에는
+     * [PageId] 가 없다 — pointer 가 어느 page band 에 있든 좌표공간이 전환되지 않는 연속
+     * 좌표이므로 element 이동의 frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다.
+     *
+     * # [contentPixelToPageLocalEMU] 와의 차이
+     *
+     * - **clamp 없음**: page bound `coerceIn` 을 적용하지 않는다 (X 가 page 폭을 넘어도 raw EMU
+     *   유지). page-local 변환의 clamp 절단 왜곡을 제거한다.
+     * - **pageId 없음**: per-page banding 을 하지 않으므로 소속 page 를 식별하지 않는다.
+     * - **null 의미**: 문서 세로 누적 extent `[0, Σ page height px)` 밖이면 null (기존 page-local
+     *   변환의 viewport-out null 의미 보존 — 마지막 page 아래 / 첫 page 위로의 drag 는 이동 정지).
+     *
+     * @param document 대상 [Document]. 빈 pages 는 null.
+     * @param contentX pointer event X 좌표 (px, screen space).
+     * @param contentY pointer event Y 좌표 (px, screen space).
+     * @param dpi 매체 dpi.
+     * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read.
+     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen
+     *   pixels (Px = viewportWidth / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
+     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
+     *   pixels (Py = viewportHeight / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
+     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages / 누적 세로 extent 밖).
+     *
+     * @see contentPixelToPageLocalEMU
+     * @see pageLocalToContentGlobalEMU
+     * @see CoordinateSystem.pixelToEMU
+     */
+    fun contentPixelToContentGlobalEMU(
+        document: Document,
+        contentX: Float,
+        contentY: Float,
+        dpi: Float,
+        transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
+        transformOriginScreenXProvider: () -> Float = { 0f },
+        transformOriginScreenYProvider: () -> Float = { 0f }
+    ): PointEMU?
+
+    /**
+     * Page-local EMU 좌표를 **content-global unzoomed EMU** [PointEMU] 로 변환한다 (forward).
+     *
+     * [contentPixelToContentGlobalEMU] 의 좌표공간과 동일한 content-global 목적지로, grab 시점의
+     * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다.
+     * page 앞 누적 높이 ([CoordinateSystem.emuToPixel] 로 환산한 선행 page height 합) 를 pixel
+     * 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
+     * [contentPixelToContentGlobalEMU] inverse 의 cumulativeTop 감산과 동일 누적 순서라 round-trip
+     * 정합한다. 모든 page 가 동일 X origin 을 공유하므로 X 축은 offset 없이 그대로 전달한다.
+     *
+     * # [pageId] 인자 계약
+     *
+     * [localPoint] 의 소속 page 를 명시 전달한다. grab point (band-local 실좌표) 는 band pageId,
+     * owner-local anchor (rotation center) 는 owner pageId 를 넘긴다. point 과 pageId 짝이
+     * 어긋나면 cumulativeTop 이 잘못 가산되어 좌표가 두 page top 차만큼 어긋난다.
+     *
+     * @param document 누적 산출 대상 [Document].
+     * @param pageId [localPoint] 가 속한 page 의 [PageId].
+     * @param localPoint page-local EMU 좌표 [PointEMU].
+     * @param dpi 매체 dpi.
+     * @return content-global unzoomed [PointEMU].
+     *
+     * @see contentPixelToContentGlobalEMU
+     * @see CoordinateSystem.emuToPixel
+     */
+    fun pageLocalToContentGlobalEMU(
+        document: Document,
+        pageId: PageId,
+        localPoint: PointEMU,
+        dpi: Float
+    ): PointEMU
 
     /**
      * Page-local EMU anchor 를 screen-space pixel [Offset] 으로 변환한다 (forward).
