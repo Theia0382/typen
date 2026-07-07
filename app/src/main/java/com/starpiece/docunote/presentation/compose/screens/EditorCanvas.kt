@@ -978,7 +978,8 @@ private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolea
  * 않는 경우 commit 신호가 영영 오지 않으므로, mode 가 SELECTED 를 벗어나는(deselect / 재-grab) 다음 전이가
  * 스냅샷을 결정적으로 회수해 stuck-true 를 제거한다.
  *
- * documentVersion 단일 신호원으로 ephemeral-body·skip 해제(및 pathCache 무효화)를 같은 프레임에 정렬한다.
+ * documentVersion 단일 신호원으로 ephemeral-body·skip 해제를 같은 프레임에 정렬한다. (pathCache 무효화는
+ * 이 신호와 무관하다 — geometry 합성-key 의 구조적 auto-miss 로 처리되며 documentVersion 에 의존하지 않는다.)
  *
  * @param mode 대상 controller 의 [ElementTransformMode] (ShapeViewModel.shapeMode / ImageViewModel.imageMode).
  * @param documentVersion [EditorViewModel.documentVersion] 현재값.

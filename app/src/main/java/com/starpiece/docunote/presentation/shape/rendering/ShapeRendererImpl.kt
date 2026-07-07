@@ -32,7 +32,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * 2. [renderLiveShape]: 실시간 프리뷰 (Compose ShapeLayer에서 호출)
  *
  * 패턴 참조: HandwritingRenderer (presentation/handwriting/rendering/HandwritingRenderer.kt:59)
- * - LRU Path 캐시 (100개, WeakReference로 메모리 효율)
+ * - LRU Path 캐시 (100개, `"${id.raw}#${geometrySignature}"` 합성 key, WeakReference로 메모리 효율)
  * - Paint 풀링 (미리 생성된 Paint 객체 재사용, GC 압력 제거)
  *
  * 6가지 도형 타입 지원:
@@ -48,7 +48,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * - 선 두께 변환은 [CoordinateSystem.pointToPixel] 사용 (Points -> Pixel)
  *
  * 성능 최적화:
- * - Path LRU 캐시로 동일 도형 재생성 방지
+ * - id + geometry 서명 합성 key LRU 캐시로 동일 geometry 재생성 방지 (geometry 변경 시 key 불일치로 구조적 auto-miss)
  * - Paint 풀링으로 GC 압력 제거
  * - WeakReference로 메모리 압박 시 GC 회수 허용
  *
