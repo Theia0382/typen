@@ -31,7 +31,6 @@ import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -134,9 +133,10 @@ private const val TAG = "EditorInputLayer"
  * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
  *
  * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
- * @param cursor 현재 [Cursor] (손글씨 / 도형 commit 시 targetPageId 결정 source).
+ * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). 손글씨 / 도형 / eraser 의 owner page 는
+ *   커서가 아니라 터치가 떨어진 band(firstHit.pageId)로 각인된다.
  *   nullable 이 아닌 시그니처 — 호출자 (EditorCanvas) 가 cursor null 시 본 Composable 진입 0
- *   (wrap if 분기). [resolveTargetPageId] 의 fallback 이 cursor.pageId 미존재 시 첫 PermanentPage 사용.
+ *   (wrap if 분기).
  * @param inputMode 현재 [InputMode]. [InputMode.ShapeDrawing] 모드는 어댑터 pre-gate 가 [runShapePath]
  *   로 분기하고, 그 외 모드의 Touch & !fingerAsPenEnabled 입력만 엔진 펌프에 도달한다.
  * @param fingerAsPenEnabled 손가락을 펜으로 사용하는 설정. `true` 면 Touch 도 손글씨 pre-gate 로 분기.
@@ -750,8 +750,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
  *      outer Box 의 multi-touch only path 위임).
  *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure).
- *    - **up** → [resolveTargetPageId] 위임 + [HandwritingViewModel.endLiveStroke] dispatch
- *      (penConfig.penType / color / baseWidth 인자) + change.consume().
+ *    - **up** → firstHit.pageId(그린 band) 를 targetPageId 로 [HandwritingViewModel.endLiveStroke]
+ *      dispatch (penConfig.penType / color / baseWidth 인자) + change.consume().
  *
  * # ERASER 분기
  *
@@ -761,8 +761,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *
  * 1. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + radius
  *    ([CoordinateSystem.pointToEMU] 변환 — `penConfig.baseWidth * 2f`) 로
- *    [HandwritingViewModel.eraseStrokeElementsAt] 호출. targetPageId 는 [resolveTargetPageId]
- *    위임 (cursor.pageId 우선 + 첫 [PermanentPage] fallback).
+ *    [HandwritingViewModel.eraseStrokeElementsAt] 호출. targetPageId 는 firstHit.pageId(지운
+ *    지점의 band) — eraser 좌표와 동일 page 를 겨냥한다.
  * 2. **drag loop** — awaitPointerEvent(Main pass) 추적 + 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
  *    호출 (per-frame line-circle hit-test). 2-finger 진입 시점은 PEN path 와 동일
  *    하게 즉시 gesture 종료 (consume 0 → outer Box pinch zoom + pan 위임).
@@ -794,7 +794,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (endLiveStroke / eraseStrokeElementsAt targetPageId 결정 source).
+ * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). targetPageId 는 커서가 아니라 firstHit.pageId
+ *   (그린 band)로 결정된다.
  * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source — penType=ERASER
  *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
@@ -921,29 +922,20 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         val change = event.changes.first()
 
         if (change.changedToUp()) {
-            // up — endLiveStroke.
-            val targetPageId = resolveTargetPageId(document, cursor)
-            if (targetPageId != null) {
-                handwritingViewModel.endLiveStroke(
-                    targetPageId = targetPageId,
-                    penType = penConfig.penType,
-                    color = penConfig.color,
-                    baseWidth = penConfig.baseWidth
-                )
-                if (BuildConfig.DEBUG) {
-                    Log.d(
-                        TAG,
-                        "runStrokePath endLiveStroke: targetPageId=${targetPageId.raw}, " +
-                            "penType=${penConfig.penType}"
-                    )
-                }
-            } else {
-                // defensive — document.pages 가 빈 list (이론상 도달 불가).
-                handwritingViewModel.cancelLiveStroke()
-                Log.w(
+            // up — endLiveStroke. owner=band 각인 — stroke 를 그린 page(firstHit.pageId)가 곧
+            //   owner (geometry 를 표현한 band 와 owner 일치).
+            val targetPageId = firstHit.pageId
+            handwritingViewModel.endLiveStroke(
+                targetPageId = targetPageId,
+                penType = penConfig.penType,
+                color = penConfig.color,
+                baseWidth = penConfig.baseWidth
+            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
                     TAG,
-                    "runStrokePath endLiveStroke skipped: no resolvable target PageId " +
-                        "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
+                    "runStrokePath endLiveStroke: targetPageId=${targetPageId.raw}, " +
+                        "penType=${penConfig.penType}"
                 )
             }
             change.consume()
@@ -996,10 +988,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *
  * # 본문
  *
- * 1. **targetPageId 결정** — [resolveTargetPageId] 위임
- *    (cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
- *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
- *    path).
+ * 1. **targetPageId 결정** — firstHit.pageId(지운 지점의 band). eraser 좌표(firstHit.point)와
+ *    동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
  * 2. **eraserRadiusEmu 산출** — `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`
  *    (radius 가 baseWidth 의 2배인 라인 지우개 의미 보존).
  * 3. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + eraserRadiusEmu
@@ -1016,7 +1006,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   consume 처리).
  * @param firstHit 첫 down 시점의 [PageLocalHit] (caller 가 산출).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor].
+ * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). targetPageId 는 firstHit.pageId 로 결정된다.
  * @param penConfig 현재 [PenConfig] (penType=ERASER 가정 — caller 가 분기 보장).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
  *   cancelLiveStroke dispatch 진입점.
@@ -1053,16 +1043,9 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
-    // 1. targetPageId 결정 — resolveTargetPageId 위임.
-    val targetPageId = resolveTargetPageId(document, cursor)
-    if (targetPageId == null) {
-        Log.w(
-            TAG,
-            "runEraserPath skipped: no resolvable target PageId " +
-                "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
-        )
-        return
-    }
+    // 1. targetPageId 결정 — firstHit.pageId(지운 stroke 가 놓인 band). eraser 좌표(firstHit.point)
+    //    와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
+    val targetPageId = firstHit.pageId
 
     // 2. eraserRadiusEmu 산출 (radius = baseWidth * 2 typography point → EMU).
     //    baseWidth 는 PenConfig 의 typography point 단위 (CoordinateSystem.pointToEMU SSoT).
@@ -1356,47 +1339,6 @@ private fun dispatchTapAtContentPixel(
 }
 
 /**
- * [Cursor.pageId] 를 우선 사용하여 endLiveStroke targetPageId 를 결정한다.
- * InkInputLayer.resolveTargetPageId 가 흡수한다.
- *
- * # 결정 정책
- *
- * 1. **primary**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
- * 2. **fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
- *    첫 [PermanentPage] 를 fallback 으로 사용. fallback 진입 시점에
- *    [Log.w] 로 명시 로깅 (silent failure 가시성 정합).
- * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
- *    불가) → `null` 반환. 호출자 ([runStrokePath]) 가 별도 [Log.w] + cancelLiveStroke 처리.
- *
- * @param document 현재 [Document].
- * @param cursor 현재 [Cursor].
- * @return endLiveStroke 의 targetPageId. 결정 불가 시 `null`.
- */
-private fun resolveTargetPageId(
-    document: Document,
-    cursor: Cursor
-): PageId? {
-    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용.
-    val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
-    if (cursorPage != null) {
-        return cursorPage.id
-    }
-
-    // 2. fallback — 첫 PermanentPage. silent failure 로깅 보강.
-    val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
-    if (firstPermanent != null) {
-        Log.w(
-            TAG,
-            "endLiveStroke fallback to first PermanentPage (cursor.pageId=${cursor.pageId.raw} " +
-                "not found in document.pages — fallback). " +
-                "fallbackPageId=${firstPermanent.id.raw}"
-        )
-        return firstPermanent.id
-    }
-    return null
-}
-
-/**
  * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
  *
  * # 책임
@@ -1414,10 +1356,8 @@ private fun resolveTargetPageId(
  *
  * 1. **first hit** — [InputCoordinateResolver.contentPixelToPageLocalEMU] 위임. hit miss 시 gesture 종료
  *    (cumulative content 영역 밖 — 도형 그리기 시작 0).
- * 2. **targetPageId 결정** — [resolveTargetPageId] 위임
- *    (cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
- *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
- *    path).
+ * 2. **targetPageId 결정** — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
+ *    owner (owner=band 각인).
  * 3. **startDrawing** — first hit 의 page-local [com.starpiece.docunote.domain.layout.model.PointEMU]
  *    로 [ShapeViewModel.startDrawing] dispatch — [ShapeViewModel.liveShapeState] StateFlow 활성화
  *    (SSoT — ShapeLayer 의 collectAsState 결선 자연 시각화).
@@ -1446,7 +1386,8 @@ private fun resolveTargetPageId(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (commitShape targetPageId 결정 source — 정합).
+ * @param cursor 현재 [Cursor] (편집 커서 컨텍스트). commitShape targetPageId 는 커서가 아니라
+ *   firstHit.pageId(그린 band)로 결정된다.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
  *   cancelDrawing dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
@@ -1515,22 +1456,9 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         return
     }
 
-    // 2. targetPageId 결정 — resolveTargetPageId 위임.
-    //    도형 그리기 path 는 cursor.pageId 우선 (사용자가 cursor 가 위치한 page 안에
-    //    도형 그릴 가능성 높음) + 첫 PermanentPage fallback (이론상 도달 불가 path).
-    //
-    //    firstHit.pageId 사용 vs resolveTargetPageId — runStrokePath 와 sibling 정합으로
-    //    resolveTargetPageId 위임. 사용자가 ShapeDrawing 모드 진입 + drag 시점에 cursor.pageId
-    //    와 firstHit.pageId 가 동일하면 변경 0; 불일치 시 cursor.pageId 우선.
-    val targetPageId = resolveTargetPageId(document, cursor)
-    if (targetPageId == null) {
-        Log.w(
-            TAG,
-            "runShapePath skipped: no resolvable target PageId " +
-                "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
-        )
-        return
-    }
+    // 2. targetPageId 결정 — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
+    //    owner (owner=band 각인, runStrokePath 와 sibling 정합).
+    val targetPageId = firstHit.pageId
 
     // 3. startDrawing — first hit 의 page-local PointEMU 로 ShapeViewModel.liveShapeState 활성화.
     //    PointEMU 는 firstHit.point 직접 활용 (PageLocalHit.point: PointEMU 정합).
