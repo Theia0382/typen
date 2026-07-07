@@ -2034,11 +2034,14 @@ internal fun executeElementDrag(
  * 않는다 — oversized resize element 는 owner page-local geometry 로 남아 committed clip 되는 기존
  * 동작을 유지한다.
  *
- * 판정 소스는 [ElementTransformController.move] 가 이미 반영한 **현** center (stale bounds 오귀속
- * 차단), 판정 시점은 move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
- * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
- * content-global) 에, owner pageTop 은 [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다
- * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
+ * 판정 소스는 element 의 **현 실제 중심**이다 — [ElementTransformController.move] 는 base geometry
+ * ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제 중심은
+ * base center 에 transform 을 적용한 값(pivot=center 로 [ElementTransform.apply])이다(raw bounds
+ * center 는 grab 시점에 고정되어 크로싱을 감지하지 못한다). 판정 시점은 move 직후 동일 프레임(렌더가
+ * 읽기 전 원자 완결)이다. band 순회는 [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY
+ * transform 하에서 content pixel == content-global) 에, owner pageTop 은
+ * [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다 (신규 누적 loop 0, DRY). 재귀속은
+ * 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
  */
 private fun reattributeOwnerIfCrossedBand(
     controller: ElementTransformController<*>,
@@ -2050,10 +2053,21 @@ private fun reattributeOwnerIfCrossedBand(
     val oldOwner = controller.ephemeralOwnerPageId.value ?: return
     val oldTopPx = inputCoordinateResolver.pageTopContentPx(document, oldOwner, dpi) ?: return
 
-    // owner page-local center → content-global content pixel (owner pageTop 가산).
+    // element 의 **현 실제 위치** 중심(owner page-local) → content-global content pixel (owner
+    // pageTop 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
+    // 누적되므로(ShapeElementRebuilder/ImageElementRebuilder.rebuildMoved), 현 실제 중심은
+    // base center 에 transform 을 적용한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
+    // 크로싱을 감지하지 못한다. pivot=center 로 [ElementTransform.apply] 하면 scale/rotate 는 center
+    // 를 불변으로 두고 offset 만 반영되어 이동 중 실제 중심을 정확히 산출한다(transform SSoT 재사용).
     val bounds = element.bounds
-    val centerContentPxX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
-    val centerContentPxY = CoordinateSystem.emuToPixel(bounds.centerY, dpi) + oldTopPx
+    val baseCenter = PointEMU(bounds.centerX, bounds.centerY)
+    val effectiveCenter = when (element) {
+        is ShapeElement -> element.transform.apply(baseCenter, bounds.centerX, bounds.centerY)
+        is ImageElement -> element.transform.apply(baseCenter, bounds.centerX, bounds.centerY)
+        else -> baseCenter
+    }
+    val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi)
+    val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + oldTopPx
 
     // content-global center 가 속한 band 재판정 — IDENTITY transform 이라 content pixel 이 곧
     // content-global. band 는 세로 Y 누적으로만 결정되므로(:457) X 는 band 선택에 무영향.

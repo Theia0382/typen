@@ -32,11 +32,11 @@ import kotlin.reflect.KClass
  *
  * - **선택 상태**: [selectedId] / [selectedElement] (핸들 SSoT) 보유.
  * - **조작 라이프사이클**: [beginTransform] (grab 스냅샷) → [move] / [resize] / [rotate]
- *   (ephemeral 미리보기, dispatch 0) → [finishTransform] (ReplaceOverlay 단일 dispatch) /
- *   [cancelTransform] (원복, dispatch 0).
+ *   (ephemeral 미리보기, dispatch 0) → [finishTransform] (same-page ReplaceOverlay / cross-page
+ *   RelocateOverlay 단일 dispatch) / [cancelTransform] (원복, dispatch 0).
  * - **dispatch 환류**: [finishTransform] / [delete] 가 [EditorViewModel.dispatch] 로
- *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RemoveOverlay] 를 발행. owner pageId 는
- *   [Document.findOwnerPageId] 로 식별.
+ *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RelocateOverlay] / [EditorCommand.RemoveOverlay]
+ *   를 발행. owner pageId 는 [Document.findOwnerPageId] 로 식별.
  * - **선택 핸들 document 재정합**: document StateFlow emit 시 [selectedElement] 를 되돌려진 진실로
  *   재동기화(mode-게이트 reconcile-on-emit) — Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지.
  *   관찰자는 클래스 말미 `init` 블록에 정의됩니다.
@@ -349,8 +349,18 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
-     * drag 완료(onDragEnd) — 실제 변환(move/resize/rotate)이 발생한 경우에만 ephemeral element →
-     * [EditorCommand.ReplaceOverlay] 단일 dispatch, mode = SELECTED.
+     * drag 완료(onDragEnd) — 실제 변환(move/resize/rotate)이 발생한 경우에만 ephemeral element 를
+     * 단일 dispatch 로 commit, mode = SELECTED.
+     *
+     * # same-page vs cross-page commit
+     *
+     * committed owner([Document.findOwnerPageId])와 [ephemeralOwnerPageId] 를 비교하여:
+     * - **same-page** (owner 불변 — move/resize/rotate) → [EditorCommand.ReplaceOverlay] 단일
+     *   dispatch (기존 경로 보존, 비회귀).
+     * - **cross-page** (mid-drag band-crossing 으로 owner 재귀속됨) → [EditorCommand.RelocateOverlay]
+     *   단일 dispatch. [EditorCommand.ReplaceOverlay] 는 대상 page 에 id 부재 시 NoOp 이라 owner page
+     *   를 가로질러 relocate 하지 못하므로, remove→add 를 단일 원자 transaction 으로 수행하는 relocate
+     *   command 로 commit 한다(single Undo entry + element-부재 중간상태 원천 제거).
      *
      * # dirty-guard (변환 0 = dispatch 0)
      *
@@ -379,9 +389,21 @@ class ElementTransformController<E : PageElement>(
         if (transformed) {
             val element = _selectedElement.value
             if (element != null) {
-                val ownerPageId = editorViewModel.document.value.findOwnerPageId(element.id)
-                if (ownerPageId != null) {
-                    editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, element))
+                val committedOwner = editorViewModel.document.value.findOwnerPageId(element.id)
+                if (committedOwner != null) {
+                    val ephemeralOwner = _ephemeralOwnerPageId.value
+                    if (ephemeralOwner != null && ephemeralOwner != committedOwner) {
+                        // cross-page 재귀속 발생 — element 가 committed owner 를 가로질러 새 band 로
+                        // 넘어갔다. ReplaceOverlay 는 대상 page 에 id 부재 시 NoOp 이라 relocate 불가
+                        // 하므로, remove→add 를 단일 원자 dispatch 하는 RelocateOverlay 로 commit 한다
+                        // (single Undo entry, element-부재 중간상태 원천 제거).
+                        editorViewModel.dispatch(
+                            EditorCommand.RelocateOverlay(committedOwner, ephemeralOwner, element)
+                        )
+                    } else {
+                        // same-page 이동/resize/rotate — 기존 ReplaceOverlay 경로 보존(비회귀).
+                        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(committedOwner, element))
+                    }
                 } else {
                     // owner 미식별(NoOp) — document 무변동이므로 ephemeral 을 grab 시점으로 원복.
                     grabSnapshot?.let { _selectedElement.value = it }

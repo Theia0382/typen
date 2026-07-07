@@ -233,6 +233,57 @@ sealed interface EditorCommand {
     data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
 
     /**
+     * overlay 재귀속(relocate) — element 를 [fromPageId] PermanentPage 에서 [toPageId] Page 로 옮김.
+     *
+     * [fromPageId] PermanentPage 의 `overlays` 에서 [element] 의 `id` 일치 element 를 제거하고,
+     * [toPageId] Page 의 `overlays` 에 [element] 를 추가하는 **단일 원자 transaction** 입니다.
+     * [ReplaceOverlay] 가 owner page 를 가로지르지 못하는(대상 page 에 id 부재 시 NoOp) 제약을
+     * 보완하여 cross-page element 이동을 단일 dispatch·단일 Undo entry 로 commit 합니다.
+     *
+     * # 왜 원자 command 인가 (element-부재 중간상태 원천 제거)
+     *
+     * [RemoveOverlay] + [AddOverlay] 2회 dispatch 조합은 첫 remove 후 element 가 문서에서 부재한
+     * 중간상태를 노출하여, 선택 핸들 재정합 관찰자가 그 시점에 element 부재를 관측하고 선택을 해제하는
+     * hazard 를 유발합니다. 본 command 는 remove→add 를 단일 execute transaction 안에서 수행하여
+     * 중간 emit 을 원천 제거하고, 한 제스처 = 한 Undo entry 계약을 same-page [ReplaceOverlay] 와
+     * 대칭으로 보존합니다.
+     *
+     * # element 좌표는 호출자 책임
+     *
+     * [element] 의 geometry 는 이미 [toPageId] page-local 절대 EMU 로 재기준(rebase)된 완성 값이며,
+     * Editor(Domain Layer)는 좌표를 해석하지 않고 id 매칭으로 이동만 수행합니다(도메인 순수성 —
+     * geometry 모델·직렬화 무변경).
+     *
+     * # 대상 page 분기
+     *
+     * - [toPageId] 가 [com.starpiece.docunote.domain.document.model.PermanentPage] → `overlays`
+     *   단순 append (격상 트리거 0), outcome [ExecutionOutcome.Success].
+     * - [toPageId] 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] → 격상 트리거
+     *   발동([AddOverlay] 대칭, I-EP1 보존), outcome [ExecutionOutcome.OverlayAdded].
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - 정상 relocate — [ExecutionOutcome.Success] (PermanentPage 대상) /
+     *   [ExecutionOutcome.OverlayAdded] (EphemeralPage 격상 대상).
+     * - [ExecutionOutcome.NoOp] — [fromPageId] not found / EphemeralPage / id 부재, 또는 [toPageId]
+     *   not found (mutation 0, Document 무변동).
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — source EphemeralPage 입력 시 NoOp; target
+     *   EphemeralPage 는 격상으로 정합.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 단일 remove + 단일 add (id 보존).
+     *
+     * @property fromPageId 제거 대상 source PermanentPage 의 [PageId]. PermanentPage 가 아니거나
+     *           id 부재 시 NoOp.
+     * @property toPageId 추가 대상 target Page 의 [PageId]. not found 시 NoOp.
+     * @property element 재귀속할 완성된 [PageElement] (geometry 는 [toPageId] page-local 기준).
+     */
+    data class RelocateOverlay(
+        val fromPageId: PageId,
+        val toPageId: PageId,
+        val element: PageElement
+    ) : EditorCommand
+
+    /**
      * 새 페이지 추가 — anchor 페이지 다음 위치에 빈 PermanentPage 삽입.
      *
      * [anchorPageId] 가 가리키는 PermanentPage 의 다음 위치에 빈 PermanentPage 가 삽입됩니다.
