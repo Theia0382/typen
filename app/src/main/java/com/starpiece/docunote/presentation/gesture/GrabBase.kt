@@ -11,9 +11,9 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * 타입이므로, 엔진-local record [GrabBase] 로 동등 표현한다. 어댑터(`EditorInputLayer`)가
  * `PageLocalHit` 를 [GrabBase] 로 분해 변환한 뒤 엔진에 전달한다.
  *
- * **pageId 가 필수인 이유**: element body resolve, page 경계 frame skip 비교, resize total-delta
- * 산식이 모두 동일 page 를 전제하는 page-local EMU 연산이다. [PointEMU] 만으로는 좌표공간 정체성이
- * 결손되어 multi-page 환경에서 cross-page 오작동이 발생한다.
+ * **pageId 가 필수인 이유**: element body resolve, resize total-delta 산식이 모두 동일 page 를
+ * 전제하는 page-local EMU 연산이다. [PointEMU] 만으로는 좌표공간 정체성이 결손되어 multi-page
+ * 환경에서 cross-page 오작동이 발생한다.
  *
  * **self-hit re-grab 의 owner-baking caveat**: 선택 element 본체 재-grab 경로
  * (`EditorInputLayer.resolveSelfBody`)는 `GrabBase(pageId = findOwnerPageId(selectedId) 의 owner

@@ -38,16 +38,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
- * [resolveGrabController] / [shouldFrameSkip] 단위 테스트 — grab 직접 매핑(D5) + drag-loop
- * frame-skip owner-anchor 정합(D1 fix-scope) 검증.
+ * [resolveGrabController] 단위 테스트 — grab controller 직접 매핑 검증.
  *
  * # 검증 영역
  *
@@ -56,7 +53,6 @@ import org.junit.Test
  * - **first-select resolve 경로**: 미선택 element 첫 body-tap 은 resolve 로 controller 획득 +
  *   select 선행.
  * - **handle grab 직접 매핑**: grabbedHandle non-null 도 selectedId 기준 직접 매핑.
- * - **frame-skip owner anchor**: owner=band 면 frame-skip 미발생(추종), owner≠band 면 frame-skip.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementGrabDragTest : BaseTest() {
@@ -168,22 +164,6 @@ class ElementGrabDragTest : BaseTest() {
         val controller = resolveGrabController(handleHit(shape.id), set)
 
         assertSame(sc, controller)
-    }
-
-    // ---------- shouldFrameSkip (D1 fix-scope owner anchor) ----------
-
-    @Test
-    fun `shouldFrameSkip — owner=band(curPageId == grabOwnerPageId) 면 frame-skip 미발생`() {
-        val owner = PageId.generate()
-        // owner=band 최빈 케이스 — 매 프레임 curHit.pageId(band) == grabOwnerPageId(owner) → 추종.
-        assertFalse(shouldFrameSkip(curPageId = owner, grabOwnerPageId = owner))
-    }
-
-    @Test
-    fun `shouldFrameSkip — owner≠band(curPageId != grabOwnerPageId) 면 frame-skip`() {
-        val owner = PageId.generate()
-        val band = PageId.generate()
-        assertTrue(shouldFrameSkip(curPageId = band, grabOwnerPageId = owner))
     }
 
     // ---------- fixtures ----------
