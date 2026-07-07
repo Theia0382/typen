@@ -84,7 +84,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * LayoutEngine spec v0.3 §12 (캐싱 정책) + §13.2 (LayoutCacheConfig) 의 3-tier LRU 캐시를
  * 구현한다:
  *   - **Tier 1** (Paragraph lineLayout) — [LineLayoutCache] (capacity = `cacheConfig.maxLineLayoutEntries`,
- *     spec default 2,000). 키: `(ParagraphId, contentWidthEmu, lineSpacing)`.
+ *     spec default 2,000). 키: `(ParagraphId, contentWidthEmu, contentHash)`.
  *   - **Tier 2** (Run baseline) — **본 클래스 자체 캐시 보유 X** (spec §12.2 정합).
  *     `ITextMeasurement` 구현체 (Presentation Layer 의 `AndroidTextMeasurement` /
  *     `PaintPool` / `FontMetrics`) 가 자체 캐시 관리. 본 클래스는 매 호출마다
@@ -130,7 +130,7 @@ class LayoutEngineImpl(
     /**
      * Tier 1 (Paragraph lineLayout) LRU 캐시 — spec v0.3 §12.1 / §13.2.
      *
-     * 키: `(ParagraphId, contentWidthEmu, lineSpacing)` ([LineLayoutCache.Key]).
+     * 키: `(ParagraphId, contentWidthEmu, contentHash)` ([LineLayoutCache.Key]).
      * 값: [ParagraphLineLayout].
      * Capacity: [cacheConfig].`maxLineLayoutEntries` (spec default 2,000).
      *
@@ -470,7 +470,7 @@ class LayoutEngineImpl(
     /**
      * Tier 1 (lineLayout) LRU 캐시 조회 / 산출 / store.
      *
-     * 1. [LineLayoutCache.Key] (paragraphId × contentWidthEmu × lineSpacing) 으로 hit 확인
+     * 1. [LineLayoutCache.Key] (paragraphId × contentWidthEmu × contentHash) 으로 hit 확인
      * 2. miss 시 [lineBreaker.calculateLineLayout] 호출.
      *    위임 안에서 [textMeasurement] 가 호출되며, 이때의 baseline / height 측정 cache (Tier 2)
      *    는 [textMeasurement] 자체 정책 (spec §12.2 위임).
@@ -488,12 +488,52 @@ class LayoutEngineImpl(
         val key = LineLayoutCache.Key(
             paragraphId = paragraph.id,
             contentWidthEmu = contentWidthEmu,
-            lineSpacing = paragraph.format.lineSpacing
+            contentHash = lineLayoutContentHash(paragraph)
         )
         lineLayoutCache.get(key)?.let { return it }
         val computed = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)
         lineLayoutCache.put(key, computed)
         return computed
+    }
+
+    /**
+     * [LineLayoutCache.Key.contentHash] 조립 — line-layout 에 영향하는 paragraph 콘텐츠의 구조 해시.
+     *
+     * paragraph 의 line 분할 결과에 영향하는 모든 입력을 망라한다:
+     *   - `paragraph.format` — `ParagraphFormat` 전체 해시 (lineSpacing / leftIndent /
+     *     firstLineIndent 등 line-break 폭·높이에 영향하는 필드를 subsume).
+     *   - 각 `run.text` + `run.format` — 텍스트 내용과 서식 (폭 측정에 영향).
+     *
+     * `run.id` 는 식별자로 line-layout 무영향이므로 미포함 (undo 는 동일 콘텐츠 복원 —
+     * id 가 아닌 콘텐츠 identity 로 stale 여부를 판정). 31-base 다항 combine 은 JVM 표준
+     * (`String.hashCode` / data class `hashCode`) 패턴.
+     *
+     * # 해시 조립 SSoT
+     *
+     * 콘텐츠-aware 캐시 키의 커버 범위는 본 helper 가 유일 권위이며,
+     * [LineLayoutCache.Key.contentHash] KDoc 은 이를 지시만 한다 (재서술 금지 — DRY).
+     *
+     * # 입력 완전성 (forward guard)
+     *
+     * 캐시의 stale 방지는 (1) 본 helper 가 line-layout 영향 입력을 모두 망라하고 (2) 서로 다른
+     * 콘텐츠가 동일 32-bit 해시로 충돌하지 않는다는 두 전제에 확률적으로 의존한다. (2) 는 ~2^-32
+     * 확률로만 깨지므로 표준 해시 캐시 관행상 무시 가능하나, (1) 은 결정론적 전제여서 반드시
+     * 유지돼야 한다. 現 도메인 모델에서 [Paragraph] 는 `runs` + `format` 만 보유하고, 손글씨 /
+     * 도형 / 이미지는 page-level `PageElement` 로 정의되어 line-layout 을 미경유하므로 (1) 이
+     * 성립한다. 향후 [Paragraph] 에 inline element (수식 / inline image 등) 가 추가되면 본 해시
+     * 입력 도메인을 반드시 재검토해야 한다 — 미검토 시 해시가 조용히 불완전해져 stale 렌더가
+     * 재발한다.
+     *
+     * @param paragraph 해시 대상 paragraph
+     * @return line-layout 영향 콘텐츠 (runs + format) 의 32-bit 구조 해시
+     */
+    private fun lineLayoutContentHash(paragraph: Paragraph): Int {
+        var h = paragraph.format.hashCode()
+        for (run in paragraph.runs) {
+            h = 31 * h + run.text.hashCode()
+            h = 31 * h + run.format.hashCode()
+        }
+        return h
     }
 
     /**
@@ -1140,7 +1180,7 @@ class LayoutEngineImpl(
      * # 위임
      *
      * 본 helper 는 [LineLayoutCache.invalidateForParagraphs] 에 위임한다. paragraphId 매칭
-     * entry 를 모든 contentWidthEmu / lineSpacing 차원에서 일괄 evict 한다.
+     * entry 를 모든 contentWidthEmu / contentHash 차원에서 일괄 evict 한다.
      *
      * # idempotent
      *

@@ -7,14 +7,18 @@ package com.starpiece.docunote.domain.layout.cache
  *
  * | tier | 키 | 값 | 책임 위치 |
  * |---|---|---|---|
- * | Tier 1 (Paragraph lineLayout) | `LineLayoutCacheKey(paragraphId, contentWidthEmu, lineSpacing)` | `ParagraphLineLayout` | LayoutEngine (Domain Layer) |
+ * | Tier 1 (Paragraph lineLayout) | `LineLayoutCacheKey(paragraphId, contentWidthEmu, contentHash)` | `ParagraphLineLayout` | LayoutEngine (Domain Layer) |
  * | Tier 2 (Run baseline) | `(TextFormat hash)` | `FontMetrics` | PaintPool (Presentation Layer 위임) |
  * | Tier 3 (Page boundary metric) | `PageId` | `PageBoundaryMetric` | LayoutEngine (Domain Layer) |
  *
  * # default 값 정책 (spec §13.2 기준)
  *
- * - `maxLineLayoutEntries = 2_000` — 1,000 paragraph 문서 (각 paragraph 가 2 종 contentWidth 변형)
- *   기준 캐시 hit ~100% 보장. 평균 entry 메모리 ~1KB → ~2MB.
+ * - `maxLineLayoutEntries = 2_000` — 1,000 paragraph 문서 기준 캐시 hit ~100% 보장. 평균 entry
+ *   메모리 ~1KB → ~2MB. 캐시 키가 콘텐츠-aware (`contentHash`) 이므로, 명시 무효화를 경유하지
+ *   않는 경로 (undo / redo / load) 에서는 동일 paragraphId 아래 여러 content-version entry 가
+ *   공존할 수 있다. 이는 leak 이 아니라 LRU cap 으로 유계이며 (초과 시 가장 오래된 entry 자동
+ *   evict), 편집 경로의 명시 무효화 `invalidateForParagraphs` 가 옛 version entry 를 eager evict
+ *   하여 정상 편집 중 누적을 억제한다.
  * - `maxBaselineEntries = 200` — Tier 2 는 PaintPool 위임 영역 (본 config 는 명목 한도, 실제
  *   eviction 은 PaintPool 자체 정책). PaintPool 의 LRU 20 / 200 등의 자체
  *   설정과 별개로 문서 안 활성 TextFormat 다양성 한도.

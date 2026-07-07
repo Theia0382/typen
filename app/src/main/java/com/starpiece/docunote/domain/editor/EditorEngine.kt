@@ -224,4 +224,28 @@ interface EditorEngine {
      * default implementation 은 false — 기존 테스트 호환.
      */
     val isUndoGroupActive: Boolean get() = false
+
+    /**
+     * Undo 가능 여부 — UndoStack 이 비어 있지 않으면 true.
+     *
+     * ViewModel 이 Undo UI 버튼 enabled / disabled 를 결정할 때 매 stack-mutating dispatch
+     * 직후 재조회합니다. UI 표시 편의 표면이며 transaction semantics 변경이 아닙니다.
+     *
+     * default implementation 은 false — 기존 fake / mockk 테스트 호환.
+     *
+     * @see UndoStack.canUndo
+     */
+    val canUndo: Boolean get() = false
+
+    /**
+     * Redo 가능 여부 — RedoStack 이 비어 있지 않으면 true.
+     *
+     * ViewModel 이 Redo UI 버튼 enabled / disabled 를 결정할 때 매 stack-mutating dispatch
+     * 직후 재조회합니다. UI 표시 편의 표면이며 transaction semantics 변경이 아닙니다.
+     *
+     * default implementation 은 false — 기존 fake / mockk 테스트 호환.
+     *
+     * @see UndoStack.canRedo
+     */
+    val canRedo: Boolean get() = false
 }

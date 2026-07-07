@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
  *
  * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
- * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신합니다. Compose Canvas 는 본 [StateFlow] 를
+ * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
+ * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. Compose Canvas 는 본 [StateFlow] 를
  * `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition
  * 됩니다.
  *
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
  * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
  * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화한다.
  *
- * # 6 [StateFlow]
+ * # 8 [StateFlow]
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
  * 2. [cursor] — 현재 [Cursor] (PageId / paragraphId / charOffset 3-tuple)
@@ -43,6 +44,8 @@ import kotlinx.coroutines.launch
  * 4. [documentVersion] — Document 인스턴스 변경 카운터
  * 5. [lastOutcome] — 직전 dispatch 의 [ExecutionOutcome] (사용자 피드백 / 토스트 / 로깅)
  * 6. [pendingFormat] — collapsed-selection 서식 토글의 transient state ([TextFormatPatch])
+ * 7. [canUndo] — Undo 가능 여부 ([EditorEngine] UndoStack 가용 상태 sampling, UI 버튼 source)
+ * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
  *
@@ -233,6 +236,60 @@ class EditorViewModel(
  val pendingFormat: StateFlow<TextFormatPatch?> = _pendingFormat.asStateFlow()
 
  // ========================================
+ // Undo / Redo 가용 상태 (UI 버튼 enabled/disabled source)
+ // ========================================
+
+ private val _canUndo = MutableStateFlow(false)
+ /**
+ * Undo 가능 여부 — Undo UI 버튼 enabled/disabled source.
+ *
+ * 초기값 false (빈 UndoStack — 에디터 진입 첫 컴포지션부터 버튼 disabled). UndoStack 을
+ * 변동시키는 모든 지점 ([dispatch] 결과 적용 / composing group commit / [setDocument]) 에서
+ * [EditorEngine.canUndo] 로 재-sampling 됩니다.
+ *
+ * 본 값은 [EditorResult] 가 아닌 [EditorEngine] 의 UndoStack 상태에서 직접 sampling 됩니다 —
+ * composing group commit 처럼 [dispatch] / [applyResult] 를 우회하면서 UndoStack 만 변동시키는
+ * 경로가 있어 [documentVersion] 단독으로 유도할 수 없기 때문입니다 ([sampleUndoAvailability]).
+ *
+ * @see canRedo
+ * @see sampleUndoAvailability
+ */
+ val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+ private val _canRedo = MutableStateFlow(false)
+ /**
+ * Redo 가능 여부 — Redo UI 버튼 enabled/disabled source.
+ *
+ * 초기값 false (빈 RedoStack). Undo 직후 true 로 전이하며, Undo 후 신규 mutation 이 발생하면
+ * RedoStack 이 비워져 다시 false 로 전이합니다. [canUndo] 와 동일하게
+ * [sampleUndoAvailability] 의 3 지점에서 [EditorEngine.canRedo] 로 재-sampling 됩니다.
+ *
+ * @see canUndo
+ * @see sampleUndoAvailability
+ */
+ val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+ /**
+ * Undo / Redo 가용 상태 재-sampling — UndoStack 을 변동시키는 지점에서 호출.
+ *
+ * [EditorEngine.canUndo] / [EditorEngine.canRedo] 는 UndoStack 의 non-reactive computed
+ * property 이므로 [Document] 인스턴스 변경 없이도 (group commit / debounce skip / redoDeque
+ * clear) 값이 변할 수 있습니다. 따라서 [documentVersion] 단독으로 유도하지 않고, 스택을
+ * 건드리는 모든 경로 ([applyResult] / [notifyComposingStateChanged] / [setDocument]) 에서 직접
+ * 재조회합니다.
+ *
+ * - [applyResult]: 일반 mutation / Undo / Redo / [cancelComposing] 의 RollbackToSnapshot
+ *   dispatch 를 자동 포괄.
+ * - [notifyComposingStateChanged]: composing group commit 의 `commitUndoGroup` push 가
+ *   [dispatch] / [applyResult] 를 우회하므로 전용 sampling 지점.
+ * - [setDocument]: 외부 문서 install (신규 engine = 빈 stack → false 초기값 확정).
+ */
+ private fun sampleUndoAvailability() {
+ _canUndo.value = editorEngine.canUndo
+ _canRedo.value = editorEngine.canRedo
+ }
+
+ // ========================================
  // Composing 감지 — IME composing group 연동
  // ========================================
 
@@ -277,6 +334,9 @@ class EditorViewModel(
  } else if (!isComposing && editorEngine.isUndoGroupActive) {
  editorEngine.commitUndoGroup()
  }
+ // commitUndoGroup 의 undoDeque push 는 dispatch/applyResult 를 우회하므로 여기서 직접 sampling.
+ // beginGroup / inactive 분기에서도 idempotent (값 불변) 이라 무해.
+ sampleUndoAvailability()
  }
 
  /**
@@ -303,7 +363,9 @@ class EditorViewModel(
  // ========================================
 
  /**
- * [EditorCommand] 를 [EditorEngine] 에 위임 + 6 [StateFlow] 갱신.
+ * [EditorCommand] 를 [EditorEngine] 에 위임 + [StateFlow] 갱신 — result 파생 5 (document /
+ * cursor / selection / documentVersion / lastOutcome) + pendingFormat + canUndo / canRedo
+ * 가용 상태 재-sampling.
  *
  * # 처리 흐름 (4-phase pending format 통합)
  *
@@ -324,8 +386,8 @@ class EditorViewModel(
  * - range [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.Success] → [_pendingFormat]
  *   null 해제 (range 적용은 pending 과 무관).
  *
- * **Phase 5**: [applyResult] 로 5 StateFlow 갱신 (document / cursor / selection /
- * documentVersion / lastOutcome).
+ * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
+ * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling.
  *
  * # AutoSave 트리거
  *
@@ -373,7 +435,7 @@ class EditorViewModel(
  _pendingFormat.value = null
  }
 
- // Phase 5: 5 StateFlow 갱신.
+ // Phase 5: result 파생 5 StateFlow 갱신 + canUndo/canRedo 재-sampling.
  applyResult(result)
  }
  }
@@ -396,6 +458,8 @@ class EditorViewModel(
  _documentVersion.value += 1L
  _lastOutcome.value = ExecutionOutcome.Success
  _pendingFormat.value = null
+ // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
+ sampleUndoAvailability()
  }
 
  // ========================================
@@ -600,6 +664,9 @@ class EditorViewModel(
  *
  * [_documentVersion] 증가 정책은 본 메서드에서만 결정됩니다.
  *
+ * 말미에 [sampleUndoAvailability] 로 [canUndo] / [canRedo] 를 재-sampling 하여 mutation /
+ * Undo / Redo / RollbackToSnapshot dispatch 의 UndoStack 변동을 가용 상태에 반영합니다.
+ *
  * [pendingFormat] 은 본 메서드의 책임 밖입니다 — [dispatch] 의 Phase 2 / Phase 4 에서
  * 직접 관리됩니다.
  */
@@ -612,5 +679,7 @@ class EditorViewModel(
  _cursor.value = result.cursor
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
+ // 모든 mutation / Undo / Redo / RollbackToSnapshot dispatch 결과의 UndoStack 변동을 반영.
+ sampleUndoAvailability()
  }
 }

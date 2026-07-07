@@ -964,10 +964,7 @@ fun EditorCanvas(
  * 산출값을 단일 참조하므로 두 시점이 상시 일치한다.
  */
 private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolean): Boolean =
-    mode == ElementTransformMode.MOVING ||
-        mode == ElementTransformMode.RESIZING ||
-        mode == ElementTransformMode.ROTATING ||
-        awaitingCommit
+    mode.isTransforming || awaitingCommit
 
 /**
  * release-frame documentVersion 스냅샷 기반 `awaitingCommit` 산출 (게이팅 SSoT 입력).
@@ -997,9 +994,7 @@ private fun rememberAwaitingCommit(mode: ElementTransformMode, documentVersion: 
     // 스냅샷 set/clear 를 같은 신호원에 정렬한다. release 전이 프레임에 스냅샷을 기록하고,
     // documentVersion 이 그 스냅샷 초과로 증가하면 clear(대기 종료).
     LaunchedEffect(mode, documentVersion) {
-        val wasTransforming = prevMode == ElementTransformMode.MOVING ||
-            prevMode == ElementTransformMode.RESIZING ||
-            prevMode == ElementTransformMode.ROTATING
+        val wasTransforming = prevMode.isTransforming
         if (wasTransforming && mode == ElementTransformMode.SELECTED) {
             // release 전이 — 이 프레임의 documentVersion 을 스냅샷(이후 초과 증가 = commit 반영).
             releaseVersion = documentVersion

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.dp
  *
  * - 현재 문서 [displayName] 표시 (LibraryItem.displayName SSoT)
  * - 뒤로가기 버튼 → [onNavigateUp] (NavController.popBackStack)
+ * - Undo / Redo 버튼 → [onUndo] / [onRedo] (가용 여부 [canUndo] / [canRedo] 로 enabled-gated)
  * - 저장 중 spinner 표시 ([saving])
  * - overflow ⋮ → "PDF로 내보내기" 메뉴
  *
@@ -63,8 +66,19 @@ import androidx.compose.ui.unit.dp
  * [EditorScreenHost] 내부 `Scaffold(topBar = ...)` 만 호출. 다른 화면에서 재사용 불가
  * (책임 한정).
  *
+ * # Undo / Redo
+ *
+ * actions 슬롯 좌측(saving spinner 앞)에 Undo / Redo 전용 [IconButton] 2개. 각 버튼은
+ * [canUndo] / [canRedo] 로 `enabled` 가 직접 구동되어, 스택이 비어 있으면 Material 3 의
+ * disabled(회색 alpha) 시각 상태로 표시된다. 클릭 시 [onUndo] / [onRedo] 호출 — 호출자
+ * ([EditorScreenHost]) 가 단일 Undo / Redo dispatch 경로로 연결한다.
+ *
  * @param displayName 현재 문서 이름 ([com.starpiece.docunote.domain.library.model.LibraryItem.displayName])
  * @param saving 저장 중 여부 — true 시 spinner 표시
+ * @param canUndo Undo 가능 여부 — false 시 Undo 버튼 disabled
+ * @param canRedo Redo 가능 여부 — false 시 Redo 버튼 disabled
+ * @param onUndo Undo 버튼 콜백 — 호출자가 단일 Undo dispatch 로 연결
+ * @param onRedo Redo 버튼 콜백 — 호출자가 단일 Redo dispatch 로 연결
  * @param onNavigateUp 뒤로가기 액션 (NavController.popBackStack)
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — 호출자가 SAF
  *   `CreateDocument(application/pdf)` launcher 를 트리거하고 [PdfExporter.export] 직접 호출
@@ -75,6 +89,10 @@ import androidx.compose.ui.unit.dp
 fun EditorAppBar(
     displayName: String,
     saving: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onNavigateUp: () -> Unit,
     onPdfExport: () -> Unit,
     modifier: Modifier = Modifier,
@@ -98,6 +116,18 @@ fun EditorAppBar(
             }
         },
         actions = {
+            IconButton(onClick = onUndo, enabled = canUndo) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = "실행 취소",
+                )
+            }
+            IconButton(onClick = onRedo, enabled = canRedo) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                    contentDescription = "다시 실행",
+                )
+            }
             if (saving) {
                 CircularProgressIndicator(
                     modifier = Modifier
