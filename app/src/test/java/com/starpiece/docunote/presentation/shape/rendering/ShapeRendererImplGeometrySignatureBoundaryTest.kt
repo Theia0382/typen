@@ -22,9 +22,10 @@ import org.robolectric.RobolectricTestRunner
  *
  * non-empty controlPoints 의 순서민감 oracle 은 베지어 실착수까지 이연한다(경계 마커만 검증).
  *
- * geometrySignature 는 private 이므로 reflection 으로 호출한다. bounds 는 I-SE1 invariant 정합을
- * 위해 vertices 의 calculateBounds() 로 파생하며, 각 vertices 집합은 I-PE1(양의 width/height)을
- * 만족하도록 2D 로 벌어진 점을 쓴다.
+ * geometrySignature 는 private 이므로 [ShapeRendererImplTestSupport] 의 공통 reflection accessor 로
+ * 호출한다. controlPoints 를 취하는 shapeWith fixture 는 경계 검증 전용이라 본 suite 에 남긴다.
+ * bounds 는 I-SE1 invariant 정합을 위해 vertices 의 calculateBounds() 로 파생하며, 각 vertices
+ * 집합은 I-PE1(양의 width/height)을 만족하도록 2D 로 벌어진 점을 쓴다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplGeometrySignatureBoundaryTest : BaseTest() {
@@ -51,12 +52,8 @@ class ShapeRendererImplGeometrySignatureBoundaryTest : BaseTest() {
         )
     }
 
-    private fun geometrySignature(element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("geometrySignature", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun geometrySignature(element: ShapeElement): String =
+        ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
     // 연속 좌표 시퀀스 [P1, P2, P3, P4]. 모든 사용 분할에서 vertices 앞부분이 2D 로 벌어져 I-PE1 만족.
     private val p1 = PointEMU(0, 0)

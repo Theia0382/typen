@@ -7,11 +7,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
-import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -33,8 +28,8 @@ import java.lang.ref.WeakReference
  * - guard 보존 — 같은 id 의 geometry 변화로 옛 key 를 remove 해도 방금 갱신한 매핑은 지워지지 않는다.
  * - invalidatePath — 명시 무효화 시 두 맵에서 함께 제거된다(entryRemoved 재진입 무해).
  *
- * `pathCache` / `currentKeyById` 는 private 필드이므로 reflection 으로 관찰한다(공통 helper 추출은 이후
- * Stage 의 범위이며, 본 suite 는 자기 완결적으로 accessor 를 보유한다).
+ * `pathCache` / `currentKeyById` / `PATH_CACHE_SIZE` 는 private 이므로 [ShapeRendererImplTestSupport]
+ * 의 공통 reflection accessor 로 관찰한다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
@@ -49,53 +44,20 @@ class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
         reservedColor = ColorSpaceHint.SRGB
     )
 
-    /** [ShapeRendererImpl] 의 companion `PATH_CACHE_SIZE` 상수(=100) 를 reflection 으로 읽는다. */
-    private val pathCacheSize: Int = run {
-        val f = ShapeRendererImpl::class.java.getDeclaredField("PATH_CACHE_SIZE")
-        f.isAccessible = true
-        f.getInt(null)
-    }
+    /** [ShapeRendererImpl] 의 companion `PATH_CACHE_SIZE` 상수(=100). */
+    private val pathCacheSize: Int = ShapeRendererImplTestSupport.pathCacheSize()
 
-    private fun rectShape(
-        id: ElementId,
-        left: Long,
-        top: Long,
-        right: Long,
-        bottom: Long
-    ): ShapeElement = ShapeElement(
-        id = id,
-        bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
-        zOrder = 0,
-        shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(
-            vertices = listOf(
-                PointEMU(x = left, y = top),
-                PointEMU(x = right, y = bottom)
-            )
-        ),
-        style = ShapeStyle.DEFAULT
-    )
+    private fun rectShape(id: ElementId, left: Long, top: Long, right: Long, bottom: Long): ShapeElement =
+        ShapeRendererImplTestSupport.rectShape(id, left, top, right, bottom)
 
-    private fun cacheKey(element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("cacheKey", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun cacheKey(element: ShapeElement): String =
+        ShapeRendererImplTestSupport.cacheKey(renderer, element)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun pathCache(): LruCache<String, WeakReference<Path>> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("pathCache")
-        field.isAccessible = true
-        return field.get(renderer) as LruCache<String, WeakReference<Path>>
-    }
+    private fun pathCache(): LruCache<String, WeakReference<Path>> =
+        ShapeRendererImplTestSupport.pathCache(renderer)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun currentKeyById(): HashMap<String, String> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("currentKeyById")
-        field.isAccessible = true
-        return field.get(renderer) as HashMap<String, String>
-    }
+    private fun currentKeyById(): HashMap<String, String> =
+        ShapeRendererImplTestSupport.currentKeyById(renderer)
 
     // ========== 수명 한계 (self-bound) ==========
 

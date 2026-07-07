@@ -8,11 +8,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
-import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
-import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -75,50 +70,21 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         right: Long,
         bottom: Long,
         transform: ElementTransform = ElementTransform.IDENTITY
-    ): ShapeElement = ShapeElement(
-        id = id,
-        bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
-        zOrder = 0,
-        shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(
-            vertices = listOf(
-                PointEMU(x = left, y = top),
-                PointEMU(x = right, y = bottom)
-            )
-        ),
-        style = ShapeStyle.DEFAULT,
-        transform = transform
-    )
+    ): ShapeElement = ShapeRendererImplTestSupport.rectShape(id, left, top, right, bottom, transform)
 
-    // ========== reflection accessor (기존 회귀 suite 와 동일 패턴) ==========
+    // ========== reflection accessor (공통 support 위임) ==========
 
-    private fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("cacheKey", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement): String =
+        ShapeRendererImplTestSupport.cacheKey(renderer, element)
 
-    private fun geometrySignature(renderer: ShapeRendererImpl, element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("geometrySignature", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun geometrySignature(renderer: ShapeRendererImpl, element: ShapeElement): String =
+        ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun pathCache(renderer: ShapeRendererImpl): LruCache<String, WeakReference<Path>> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("pathCache")
-        field.isAccessible = true
-        return field.get(renderer) as LruCache<String, WeakReference<Path>>
-    }
+    private fun pathCache(renderer: ShapeRendererImpl): LruCache<String, WeakReference<Path>> =
+        ShapeRendererImplTestSupport.pathCache(renderer)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun currentKeyById(renderer: ShapeRendererImpl): HashMap<String, String> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("currentKeyById")
-        field.isAccessible = true
-        return field.get(renderer) as HashMap<String, String>
-    }
+    private fun currentKeyById(renderer: ShapeRendererImpl): HashMap<String, String> =
+        ShapeRendererImplTestSupport.currentKeyById(renderer)
 
     // ========== T-IMAGE — Image 렌더는 ShapeRendererImpl pathCache 미경유 ==========
 

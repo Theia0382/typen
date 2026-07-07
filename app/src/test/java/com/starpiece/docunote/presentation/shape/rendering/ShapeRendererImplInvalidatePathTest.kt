@@ -7,11 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
-import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -47,43 +43,18 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
     private fun shape(
         id: ElementId,
         bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
-    ): ShapeElement = ShapeElement(
-        id = id,
-        bounds = bounds,
-        zOrder = 0,
-        shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(
-            vertices = listOf(
-                PointEMU(x = bounds.left, y = bounds.top),
-                PointEMU(x = bounds.right, y = bounds.bottom)
-            )
-        ),
-        style = ShapeStyle.DEFAULT
+    ): ShapeElement = ShapeRendererImplTestSupport.rectShape(
+        id, bounds.left, bounds.top, bounds.right, bounds.bottom
     )
 
-    @Suppress("UNCHECKED_CAST")
-    private fun pathCache(): LruCache<String, WeakReference<Path>> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("pathCache")
-        field.isAccessible = true
-        return field.get(renderer) as LruCache<String, WeakReference<Path>>
-    }
+    private fun pathCache(): LruCache<String, WeakReference<Path>> =
+        ShapeRendererImplTestSupport.pathCache(renderer)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun currentKeyById(): HashMap<String, String> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("currentKeyById")
-        field.isAccessible = true
-        return field.get(renderer) as HashMap<String, String>
-    }
+    private fun currentKeyById(): HashMap<String, String> =
+        ShapeRendererImplTestSupport.currentKeyById(renderer)
 
-    /**
-     * 합성 key 정합 — pathCache key 가 "${id.raw}#${geometrySignature}" 이므로 id 단독으로는 조회 불가.
-     * 보조 맵 currentKeyById 에서 해당 id 의 현재 합성 key 를 얻어 pathCache 를 조회한다.
-     * id 가 보조 맵에 없으면(미적재 / evict 됨) null 을 반환한다.
-     */
-    private fun cachedPathForId(id: ElementId): Path? {
-        val key = currentKeyById()[id.raw] ?: return null
-        return pathCache().get(key)?.get()
-    }
+    private fun cachedPathForId(id: ElementId): Path? =
+        ShapeRendererImplTestSupport.cachedPathForId(renderer, id)
 
     @Test
     fun `render 후 invalidatePath 가 해당 id 캐시 항목을 제거한다`() {

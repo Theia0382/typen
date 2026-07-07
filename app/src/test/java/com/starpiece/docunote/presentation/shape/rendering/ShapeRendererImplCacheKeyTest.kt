@@ -8,10 +8,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
-import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -45,62 +41,23 @@ class ShapeRendererImplCacheKeyTest : BaseTest() {
         reservedColor = ColorSpaceHint.SRGB
     )
 
-    private fun rectShape(
-        id: ElementId,
-        left: Long,
-        top: Long,
-        right: Long,
-        bottom: Long
-    ): ShapeElement = ShapeElement(
-        id = id,
-        bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
-        zOrder = 0,
-        shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(
-            vertices = listOf(
-                PointEMU(x = left, y = top),
-                PointEMU(x = right, y = bottom)
-            )
-        ),
-        style = ShapeStyle.DEFAULT
-    )
+    private fun rectShape(id: ElementId, left: Long, top: Long, right: Long, bottom: Long): ShapeElement =
+        ShapeRendererImplTestSupport.rectShape(id, left, top, right, bottom)
 
-    private fun polygonShape(id: ElementId, vertices: List<PointEMU>): ShapeElement = ShapeElement(
-        id = id,
-        bounds = ShapeGeometry(vertices).calculateBounds(),
-        zOrder = 0,
-        shapeType = ShapeType.POLYGON,
-        geometry = ShapeGeometry(vertices),
-        style = ShapeStyle.DEFAULT
-    )
+    private fun polygonShape(id: ElementId, vertices: List<PointEMU>): ShapeElement =
+        ShapeRendererImplTestSupport.polygonShape(id, vertices)
 
-    private fun geometrySignature(element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("geometrySignature", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun geometrySignature(element: ShapeElement): String =
+        ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
-    private fun cacheKey(element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("cacheKey", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun cacheKey(element: ShapeElement): String =
+        ShapeRendererImplTestSupport.cacheKey(renderer, element)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun pathCache(): LruCache<String, WeakReference<Path>> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("pathCache")
-        field.isAccessible = true
-        return field.get(renderer) as LruCache<String, WeakReference<Path>>
-    }
+    private fun pathCache(): LruCache<String, WeakReference<Path>> =
+        ShapeRendererImplTestSupport.pathCache(renderer)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun currentKeyById(): HashMap<String, String> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("currentKeyById")
-        field.isAccessible = true
-        return field.get(renderer) as HashMap<String, String>
-    }
+    private fun currentKeyById(): HashMap<String, String> =
+        ShapeRendererImplTestSupport.currentKeyById(renderer)
 
     // ========== geometrySignature ==========
 

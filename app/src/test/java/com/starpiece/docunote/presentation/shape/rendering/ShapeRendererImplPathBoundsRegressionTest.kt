@@ -10,10 +10,6 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
-import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -60,52 +56,19 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         right: Long,
         bottom: Long,
         transform: ElementTransform = ElementTransform.IDENTITY
-    ): ShapeElement = ShapeElement(
-        id = id,
-        bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
-        zOrder = 0,
-        shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(
-            vertices = listOf(
-                PointEMU(x = left, y = top),
-                PointEMU(x = right, y = bottom)
-            )
-        ),
-        style = ShapeStyle.DEFAULT,
-        transform = transform
-    )
+    ): ShapeElement = ShapeRendererImplTestSupport.rectShape(id, left, top, right, bottom, transform)
 
-    private fun polygonShape(id: ElementId, vertices: List<PointEMU>): ShapeElement = ShapeElement(
-        id = id,
-        bounds = ShapeGeometry(vertices).calculateBounds(),
-        zOrder = 0,
-        shapeType = ShapeType.POLYGON,
-        geometry = ShapeGeometry(vertices),
-        style = ShapeStyle.DEFAULT
-    )
+    private fun polygonShape(id: ElementId, vertices: List<PointEMU>): ShapeElement =
+        ShapeRendererImplTestSupport.polygonShape(id, vertices)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun pathCache(): LruCache<String, WeakReference<Path>> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("pathCache")
-        field.isAccessible = true
-        return field.get(renderer) as LruCache<String, WeakReference<Path>>
-    }
+    private fun pathCache(): LruCache<String, WeakReference<Path>> =
+        ShapeRendererImplTestSupport.pathCache(renderer)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun currentKeyById(): HashMap<String, String> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("currentKeyById")
-        field.isAccessible = true
-        return field.get(renderer) as HashMap<String, String>
-    }
+    private fun currentKeyById(): HashMap<String, String> =
+        ShapeRendererImplTestSupport.currentKeyById(renderer)
 
-    /**
-     * 합성 key 정합 — id 의 현재 합성 key 를 보조 맵에서 얻어 pathCache 가 보유한 실 Path 를 반환한다.
-     * id 단독으로는 합성 key 조회가 불가하므로 보조 맵 경유가 필수다.
-     */
-    private fun cachedPathForId(id: ElementId): Path? {
-        val key = currentKeyById()[id.raw] ?: return null
-        return pathCache().get(key)?.get()
-    }
+    private fun cachedPathForId(id: ElementId): Path? =
+        ShapeRendererImplTestSupport.cachedPathForId(renderer, id)
 
     private fun boundsOf(path: Path): RectF {
         val r = RectF()
