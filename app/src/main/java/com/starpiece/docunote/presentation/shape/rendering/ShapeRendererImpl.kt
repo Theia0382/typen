@@ -149,9 +149,37 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * cache miss 가 발생, 항상 신 geometry 의 Path 가 재생성된다. 이동·회전은 geometry 가
      * 불변(transform 만 변경)이라 같은 key·같은 Path 가 유지되어 매 프레임 Canvas matrix 만 적용된다.
      *
+     * `entryRemoved` 를 override 하여 엔트리가 LRU 축출/명시 제거될 때 [currentKeyById] 를 self-prune
+     * 한다 — 축출된 합성 key 의 id prefix 를 파싱해 보조 맵이 아직 그 key 를 가리킬 때만 해당 id 를
+     * 제거하여 [currentKeyById] 의 상한을 [pathCache] 의 live-id 집합에 묶는다.
+     *
      * 패턴 참조: HandwritingRenderer.pathCache (line 107)
      */
-    private val pathCache = LruCache<String, WeakReference<Path>>(PATH_CACHE_SIZE)
+    private val pathCache = object : LruCache<String, WeakReference<Path>>(PATH_CACHE_SIZE) {
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: WeakReference<Path>,
+            newValue: WeakReference<Path>?
+        ) {
+            // 합성 key 가 LRU-evict 되거나 명시 remove 될 때(newValue == null) 그 key 의 id prefix 를
+            // 파싱해 [currentKeyById] 를 self-prune 한다. 합성 key 가 id 를 접두로 담으므로("${id}#...")
+            // 역스캔 없이 substringBefore('#') 로 소속 id 를 얻는다.
+            //
+            // 동일 key 재적재(put 로 기존 엔트리 교체, newValue != null)는 제외한다 — GC 로 referent 가
+            // 회수된 뒤 같은 key·같은 도형의 Path 를 재생성해 넣는 경우라 보조 맵을 지우면 안 된다.
+            //
+            // 보조 맵이 여전히 이 key 를 가리킬 때만 제거한다. [getOrCreatePath] 가 신 geometry key 를
+            // put 한 직후 옛 key 를 remove 하는 경로에서는 보조 맵이 이미 신 key 를 가리키므로(옛 key ≠ 신
+            // key) 방금 갱신한 매핑을 지우지 않는다.
+            if (newValue == null) {
+                val idRaw = key.substringBefore('#')
+                if (currentKeyById[idRaw] == key) {
+                    currentKeyById.remove(idRaw)
+                }
+            }
+        }
+    }
 
     /**
      * 도형 id 당 현재 유효한 합성 cache key 추적 맵.
@@ -162,8 +190,13 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * 리사이즈 드래그 중 매 tick 생성되는 중간 geometry key 가 [pathCache] LRU([PATH_CACHE_SIZE])를
      * 회전시켜 무관 도형 Path 를 축출하는 오염을 차단한다.
      *
-     * id 당 1엔트리이고 문서 도형 수 상한이 통상 수십~수백이라 정리 훅 없이도 누수 규모가 무시 가능하다.
-     * [invalidatePath] 호출 시 본 맵과 [pathCache] 를 함께 동기 제거한다.
+     * # 자립 수명 (self-bound)
+     *
+     * 본 맵은 [pathCache] 에 종속되어 스스로 상한을 유지한다. 합성 key 가 LRU 축출되거나 명시 제거될 때
+     * [pathCache] 의 `entryRemoved` 훅이 축출된 key 의 id prefix 를 파싱해, 본 맵이 여전히 그 key 를
+     * 가리키는 경우에 한해 해당 id 를 prune 한다. 따라서 본 맵의 크기는 [pathCache] 의 live-id 집합에
+     * 묶여 [PATH_CACHE_SIZE] 를 상한으로 하며, 삭제/축출 도형의 추적 엔트리가 무제한 누적되지 않는다.
+     * [invalidatePath] 호출 시에도 본 맵과 [pathCache] 를 함께 동기 제거한다.
      */
     private val currentKeyById = HashMap<String, String>()
 
