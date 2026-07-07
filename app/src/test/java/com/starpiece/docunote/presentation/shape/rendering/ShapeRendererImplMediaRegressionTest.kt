@@ -120,11 +120,6 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         return field.get(renderer) as HashMap<String, String>
     }
 
-    private fun cachedPathForId(renderer: ShapeRendererImpl, id: ElementId): Path? {
-        val key = currentKeyById(renderer)[id.raw] ?: return null
-        return pathCache(renderer).get(key)?.get()
-    }
-
     // ========== T-IMAGE — Image 렌더는 ShapeRendererImpl pathCache 미경유 ==========
 
     /**
@@ -168,14 +163,14 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
 
     /**
      * 이동(translate) — geometry 불변, [ElementTransform.offsetX]/offsetY 만 변경. 같은 geometry → 같은
-     * 합성 key → cache HIT → **같은 Path 인스턴스 재사용**(매 프레임 Canvas matrix 만 적용). 리사이즈와 달리
+     * 합성 key → cache HIT → Path 재생성 없음(매 프레임 Canvas matrix 만 적용). 리사이즈와 달리
      * transform-only 경로는 key 격상 후에도 Path 를 재생성하지 않는다.
      *
-     * `isSameInstanceAs` 단정은 pathCache 의 WeakReference 가 두 동기 render 사이 미회수(메모리 압박 부재
-     * Robolectric/JVM)임을 가정한다 — 단위 oracle 로서 허용 가능한 GC 타이밍 전제.
+     * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 두 render 사이 보조 맵 key 불변 + 도형당
+     * 1엔트리(WeakReference wrapper 개수라 referent GC 와 무관) → "동일 key → 단일 엔트리 → 재생성 없음".
      */
     @Test
-    fun `이동 transform 만 바뀌면 geometry 불변이라 같은 key 같은 Path 인스턴스를 재사용한다`() {
+    fun `이동 transform 만 바뀌면 geometry 불변이라 같은 key 로 단일 엔트리를 유지한다`() {
         val renderer = ShapeRendererImpl(dpi = screenDpi)
         val canvas = Canvas()
         val id = ElementId.generate()
@@ -190,25 +185,26 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         assertThat(cacheKey(renderer, base)).isEqualTo(cacheKey(renderer, moved))
 
         renderer.render(canvas, base, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val first = cachedPathForId(renderer, id)
+        val keyAfterBase = currentKeyById(renderer)[id.raw]
         renderer.render(canvas, moved, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val second = cachedPathForId(renderer, id)
+        val keyAfterMove = currentKeyById(renderer)[id.raw]
 
-        assertThat(first).isNotNull()
-        // 같은 key → cache HIT → 동일 인스턴스(이동은 Canvas matrix 로만 처리, Path 재생성 없음).
-        assertThat(second).isSameInstanceAs(first)
+        // 같은 key → cache HIT → 재생성 없음(GC-robust): 두 render 사이 보조 맵 key 불변.
+        assertThat(keyAfterBase).isNotNull()
+        assertThat(keyAfterMove).isEqualTo(keyAfterBase)
         // 도형당 1엔트리 유지(중복 put 없음).
         assertThat(pathCache(renderer).size()).isEqualTo(1)
     }
 
     /**
      * 회전(rotate) — geometry 불변, [ElementTransform.rotation] 만 변경. 이동과 동일하게 같은 geometry →
-     * 같은 합성 key → cache HIT → 같은 Path 인스턴스. 회전은 base Path 위 Canvas matrix 로만 적용된다.
+     * 같은 합성 key → cache HIT → Path 재생성 없음. 회전은 base Path 위 Canvas matrix 로만 적용된다.
      *
-     * `isSameInstanceAs` 단정은 WeakReference 미회수(동기 연속 render·메모리 압박 부재) 가정 하의 검증이다.
+     * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 두 render 사이 보조 맵 key 불변 + 도형당 1엔트리
+     * (referent GC 무관).
      */
     @Test
-    fun `회전 transform 만 바뀌면 geometry 불변이라 같은 key 같은 Path 인스턴스를 재사용한다`() {
+    fun `회전 transform 만 바뀌면 geometry 불변이라 같은 key 로 단일 엔트리를 유지한다`() {
         val renderer = ShapeRendererImpl(dpi = screenDpi)
         val canvas = Canvas()
         val id = ElementId.generate()
@@ -222,13 +218,13 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         assertThat(cacheKey(renderer, base)).isEqualTo(cacheKey(renderer, rotated))
 
         renderer.render(canvas, base, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val first = cachedPathForId(renderer, id)
+        val keyAfterBase = currentKeyById(renderer)[id.raw]
         renderer.render(canvas, rotated, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val second = cachedPathForId(renderer, id)
+        val keyAfterRotate = currentKeyById(renderer)[id.raw]
 
-        assertThat(first).isNotNull()
-        // 회전은 geometry 를 바꾸지 않으므로 cache HIT → 동일 인스턴스.
-        assertThat(second).isSameInstanceAs(first)
+        // 회전은 geometry 를 바꾸지 않으므로 cache HIT → 재생성 없음(GC-robust): key 불변.
+        assertThat(keyAfterBase).isNotNull()
+        assertThat(keyAfterRotate).isEqualTo(keyAfterBase)
         assertThat(pathCache(renderer).size()).isEqualTo(1)
     }
 

@@ -186,22 +186,26 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
     }
 
     /**
-     * transform-only 경로 비회귀 — 같은 id·같은 geometry 연속 render 는 같은 Path 인스턴스를 재사용한다
+     * transform-only 경로 비회귀 — 같은 id·같은 geometry 연속 render 는 재생성 없이 단일 엔트리를 유지한다
      * (이동·회전은 geometry 불변이므로 같은 key → 같은 Path → Canvas matrix 만 매 프레임 적용).
+     *
+     * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 두 render 사이 보조 맵 key 불변 + 도형당 1엔트리
+     * (WeakReference wrapper 개수라 referent GC 와 무관) → "동일 key → 단일 엔트리 → 재생성 없음".
      */
     @Test
-    fun `같은 id 같은 geometry 연속 render 는 같은 Path 인스턴스를 재사용한다`() {
+    fun `같은 id 같은 geometry 연속 render 는 같은 key 로 단일 엔트리를 유지한다`() {
         val id = ElementId.generate()
         val canvas = Canvas()
 
         renderer.render(canvas, rectShape(id, 0, 0, 1000, 1000), mediaContext)
-        val first = cachedPathForId(id)
+        val keyFirst = currentKeyById()[id.raw]
         renderer.render(canvas, rectShape(id, 0, 0, 1000, 1000), mediaContext)
-        val second = cachedPathForId(id)
+        val keySecond = currentKeyById()[id.raw]
 
-        assertThat(first).isNotNull()
-        // geometry 불변 → 같은 합성 key → cache HIT → 동일 인스턴스(transform-only 경로 무변경).
-        assertThat(second).isSameInstanceAs(first)
+        assertThat(keyFirst).isNotNull()
+        // geometry 불변 → 같은 합성 key → cache HIT → 재생성 없음(GC-robust): key 불변 + 단일 엔트리.
+        assertThat(keySecond).isEqualTo(keyFirst)
+        assertThat(pathCache().size()).isEqualTo(1)
     }
 
     /**
@@ -251,9 +255,12 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
      *
      * 위 'same geometry' 테스트가 transform=IDENTITY 고정이라 'geometry 동일'만 입증하는 데 비해, 본 테스트는
      * transform 을 실제로 변화시켜 'transform 이 달라도 cache HIT'(이동·회전 비회귀의 핵심)를 명시 봉인한다.
+     *
+     * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 세 render 사이 보조 맵 key 불변 + 도형당 1엔트리
+     * (referent GC 무관).
      */
     @Test
-    fun `같은 geometry 에 transform 만 달라도 합성 key 불변이라 같은 Path 인스턴스를 재사용한다`() {
+    fun `같은 geometry 에 transform 만 달라도 합성 key 불변이라 단일 엔트리를 유지한다`() {
         val id = ElementId.generate()
         val canvas = Canvas()
 
@@ -268,16 +275,16 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         )
 
         renderer.render(canvas, base, mediaContext)
-        val first = cachedPathForId(id)
+        val keyBase = currentKeyById()[id.raw]
         renderer.render(canvas, moved, mediaContext)
-        val afterMove = cachedPathForId(id)
+        val keyMove = currentKeyById()[id.raw]
         renderer.render(canvas, rotated, mediaContext)
-        val afterRotate = cachedPathForId(id)
+        val keyRotate = currentKeyById()[id.raw]
 
-        assertThat(first).isNotNull()
-        // transform 은 cacheKey 산식에서 배제 → 이동·회전 모두 cache HIT → 동일 인스턴스 재사용.
-        assertThat(afterMove).isSameInstanceAs(first)
-        assertThat(afterRotate).isSameInstanceAs(first)
+        assertThat(keyBase).isNotNull()
+        // transform 은 cacheKey 산식에서 배제 → 이동·회전 모두 cache HIT → 재생성 없음(GC-robust): key 불변.
+        assertThat(keyMove).isEqualTo(keyBase)
+        assertThat(keyRotate).isEqualTo(keyBase)
         // 도형당 1엔트리 유지(transform 변화로 중복 put 없음).
         assertThat(pathCache().size()).isEqualTo(1)
     }

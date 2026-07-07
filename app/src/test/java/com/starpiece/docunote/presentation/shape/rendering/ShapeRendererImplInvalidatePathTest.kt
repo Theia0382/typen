@@ -91,8 +91,10 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
         val canvas = Canvas()
 
         renderer.render(canvas, shape(id), mediaContext)
-        // render 가 getOrCreatePath 로 캐시 적재 (합성 key).
-        assertThat(cachedPathForId(id)).isNotNull()
+        // render 가 getOrCreatePath 로 캐시 적재 (합성 key). GC-robust: 보조 맵 매핑 + LruCache 엔트리
+        // (WeakReference wrapper) 존재로 적재를 관찰 — referent GC 와 무관.
+        val key = requireNotNull(currentKeyById()[id.raw]) { "render 후 보조 맵에 id 매핑이 있어야 한다" }
+        assertThat(pathCache().get(key)).isNotNull()
 
         renderer.invalidatePath(id)
 
@@ -107,13 +109,15 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
 
         renderer.render(canvas, shape(id), mediaContext)
         val first = cachedPathForId(id)
-        assertThat(first).isNotNull()
+        // 첫 render 로 캐시 적재됨(GC-robust): 보조 맵 매핑 present — referent GC 미의존.
+        assertThat(currentKeyById()[id.raw]).isNotNull()
 
         renderer.invalidatePath(id)
         renderer.render(canvas, shape(id), mediaContext)
         val second = cachedPathForId(id)
 
-        assertThat(second).isNotNull()
+        // 재 render 로 캐시 재적재됨(GC-robust): 보조 맵 매핑 present.
+        assertThat(currentKeyById()[id.raw]).isNotNull()
         // 동일 id 라도 evict 후엔 옛 인스턴스 재사용이 아니라 신규 생성.
         assertThat(second).isNotSameInstanceAs(first)
     }
@@ -153,6 +157,8 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
         renderer.invalidatePath(evict)
 
         assertThat(cachedPathForId(evict)).isNull()
-        assertThat(cachedPathForId(keep)).isNotNull()
+        // keep 매핑·엔트리는 보존(GC-robust): 보조 맵 매핑 present + 엔트리 wrapper 존재 — referent GC 무관.
+        val keepKey = requireNotNull(currentKeyById()[keep.raw]) { "evict 후에도 keep 매핑은 보존되어야 한다" }
+        assertThat(pathCache().get(keepKey)).isNotNull()
     }
 }

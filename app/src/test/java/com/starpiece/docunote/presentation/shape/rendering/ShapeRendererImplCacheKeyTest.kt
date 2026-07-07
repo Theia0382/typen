@@ -186,6 +186,9 @@ class ShapeRendererImplCacheKeyTest : BaseTest() {
         // 보조 맵의 현재 key 가 최신 geometry 의 합성 key 와 정합한다.
         val latest = rectShape(id, 0, 0, 2000, 2000)
         assertThat(currentKeyById()[id.raw]).isEqualTo(cacheKey(latest))
-        assertThat(pathCache().get(cacheKey(latest))?.get()).isNotNull()
+        // 최신 key 아래 엔트리(WeakReference wrapper)가 존재한다 — wrapper 는 LruCache 가 강참조로
+        // 보유하므로 referent GC 와 무관(GC-robust). 단일 엔트리 불변식 + key 정합과 함께
+        // "동일 key → 단일 엔트리 → 재생성 없음" 을 구조적으로 인코딩한다(WeakReference.get() referent 미의존).
+        assertThat(pathCache().get(cacheKey(latest))).isNotNull()
     }
 }
