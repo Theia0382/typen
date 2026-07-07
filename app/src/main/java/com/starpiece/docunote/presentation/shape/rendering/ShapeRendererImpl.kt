@@ -120,6 +120,20 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
          * lineStyle.width * 이 배율 = 화살표 머리 길이 (Points)
          */
         private const val ARROW_HEAD_LENGTH_MULTIPLIER = 4f
+
+        /**
+         * geometry 서명의 vertices↔controlPoints 경계 sentinel.
+         *
+         * [geometrySignature] 의 vertices 루프와 controlPoints 루프 **사이**에 1회 혼입하여
+         * 두 리스트의 경계를 hash 에 각인한다. sentinel 이 없으면 좌표 시퀀스가 동일하고 리스트
+         * 분할만 다른 두 geometry 가 같은 서명으로 aliasing 된다
+         * (예: `vertices=[A,B,C]·controlPoints=[]` == `vertices=[A,B]·controlPoints=[C]`).
+         * 경계에 결정적 상수를 주입해 이 aliasing 을 제거한다.
+         *
+         * 실제 EMU 좌표 값과 겹칠 확률을 낮추기 위해 임의의 큰 상수를 쓴다. 서명은 런타임 cache key
+         * 전용(비직렬화)이라 값 선택은 forward-safe 하다.
+         */
+        private const val GEOMETRY_BOUNDARY_SENTINEL = 0x5D_EF_1C_A7_00_00_00_01L
     }
 
     // ========== Path 캐시 (LRU + WeakReference) ==========
@@ -401,6 +415,10 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * controlPoints(현재 빈 리스트, 향후 베지어 확장)도 포함하여 forward-safe 하다. 도메인 모델은 무변경이라
      * `.dnote` 직렬화 영향이 0이다.
      *
+     * vertices 루프와 controlPoints 루프 **사이**에 [GEOMETRY_BOUNDARY_SENTINEL] 을 1회 혼입해 두
+     * 리스트의 경계를 서명에 각인한다. 경계가 없으면 좌표 시퀀스는 같고 리스트 분할만 다른 geometry 가
+     * 동일 서명으로 aliasing 되어 cache 오적중을 유발한다.
+     *
      * @param element 대상 [ShapeElement]
      * @return geometry 서명 문자열(Long hash 의 십진 표현)
      */
@@ -411,6 +429,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             h = 31L * h + p.x
             h = 31L * h + p.y
         }
+        // vertices↔controlPoints 경계 각인: 좌표 시퀀스 동일·리스트 분할만 다른 geometry 의 aliasing 제거
+        h = 31L * h + GEOMETRY_BOUNDARY_SENTINEL
         for (p in g.controlPoints) {
             h = 31L * h + p.x
             h = 31L * h + p.y
