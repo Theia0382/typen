@@ -560,9 +560,9 @@ internal fun resolveHit(
 
         // 3.5 self-hit — 이미 선택된 element 의 재-grab 한정 page-agnostic body 판정.
         //     handle 과 동일 소스(selectedElement 라이브 geometry)로 page-keyed resolve 의
-        //     owner≠band miss 에 면역. grabBase.pageId 는 owner page(findOwnerPageId) — grab 직접
-        //     매핑의 좌표계 정합 전제. page-keyed resolve 보다 우선.
-        val selfHit = resolveSelfBody(document, shapeController, imageController, firstHit.point)
+        //     owner≠band miss 에 면역. grabBase 는 firstHit.toGrabBase()(band pageId + band-local)
+        //     로 handle grab 과 동일 clean 쌍 — grab seed 좌표계 정합의 전제. page-keyed resolve 보다 우선.
+        val selfHit = resolveSelfBody(shapeController, imageController, firstHit)
         if (selfHit != null) {
             return selfHit
         }
@@ -594,48 +594,44 @@ internal fun resolveHit(
  * [resolveHit] 의 step2(handle) 직후·step3(page-keyed body resolve) 앞에서 호출되어, 이미 선택된
  * element 의 본체 down 을 page-keyed [ElementControllerSet.resolve] 의 owner≠band miss 에 면역인
  * 경로로 인식한다. handle 판정([ElementTransformController.findHandleAt])과 동일하게 선택 element
- * 의 라이브 geometry([ElementTransformController.containsBody])만으로 판정하므로 pageId 를 일절
- * 참조하지 않는다.
+ * 의 라이브 geometry([ElementTransformController.containsBody])만으로 판정하므로 element 의 owner
+ * pageId 를 일절 참조하지 않는다.
  *
  * cross-type 단일 선택 불변(전역에서 shape·image 중 최대 1개만 선택)으로 [containsBody] true 후보
  * controller 는 최대 1개다. 따라서 shape→image 판정 순서는 결과에 영향이 없으며(동시 후보 0),
  * [resolveHit] step2 handle 판정 순서(shape→image)와 동일하게 두어 코드 일관성을 유지한다.
  *
- * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와 owner page
- * ([Document.findOwnerPageId]) 로 [GrabBase] 를 구성해 [HitTarget.Element] (grabbedHandle=null,
- * body grab)을 산출한다. `grabBase.pageId` 를 owner page 로 두는 이유는, 산출 [GrabBase] 가
- * 하류 grab session 의 controller 직접 매핑의 좌표계 기준이 되기 때문이다 —
- * self-hit·grab·drag 가 단일 owner pageId 기준을 공유해야 page-keyed miss 에 일관 면역된다.
+ * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와 down 이 hit 한 band
+ * ([firstHit] 의 [PageLocalHit.toGrabBase]) 로 [GrabBase] 를 구성해 [HitTarget.Element]
+ * (grabbedHandle=null, body grab)을 산출한다. `grabBase` 를 `firstHit.toGrabBase()`(band pageId +
+ * band-local point) 로 두는 이유는, 산출 [GrabBase] 가 하류 grab seed([executeElementGrab] 의
+ * `pageLocalToContentGlobalEMU`) 의 좌표계 기준이기 때문이다 — pageId 와 point 가 **같은 band**
+ * 여야 승격이 grab pointer 의 참 content-global 과 정합(오차 0)하고 handle grab 과 동일한 clean 쌍이
+ * 된다. owner pageId 와 band-local point 의 불일치 쌍은 seed 를 `cumulativeTop(band) -
+ * cumulativeTop(owner)` 만큼 어긋나게 해 첫 drag 프레임 점프를 유발한다.
  *
- * 선택 element 가 없거나(둘 다 [containsBody] false) owner 가 미식별([findOwnerPageId] null)이면
- * null 을 반환해 self-hit 미발화 → [resolveHit] 가 step3(page-keyed resolve)로 진행한다(미선택
- * element 의 첫 body-tap 선택 경로 보존).
+ * 선택 element 가 없으면(둘 다 [containsBody] false) null 을 반환해 self-hit 미발화 →
+ * [resolveHit] 가 step3(page-keyed resolve)로 진행한다(미선택 element 의 첫 body-tap 선택 경로 보존).
  *
- * @param document owner page lookup 대상.
  * @param shapeController shape 선택 SSoT.
  * @param imageController image 선택 SSoT.
- * @param point 판정 좌표 (Page-local EMU, 화면 공간).
+ * @param firstHit down 이 hit 한 band 와 band-local 좌표 ([PageLocalHit]). body 판정은 `point`,
+ *                 grab seed 는 `pageId`+`point` 를 함께 사용한다.
  * @return self-hit [HitTarget.Element], 미발화 시 null.
  */
 private fun resolveSelfBody(
-    document: Document,
     shapeController: ElementTransformController<ShapeElement>,
     imageController: ElementTransformController<ImageElement>,
-    point: PointEMU
+    firstHit: PageLocalHit
 ): HitTarget.Element? {
-    val (selectedId, owner) = when {
-        shapeController.selectedElement.value != null && shapeController.containsBody(point) ->
-            shapeController.selectedId.value to document.findOwnerPageId(
-                shapeController.selectedId.value ?: return null
-            )
-        imageController.selectedElement.value != null && imageController.containsBody(point) ->
-            imageController.selectedId.value to document.findOwnerPageId(
-                imageController.selectedId.value ?: return null
-            )
+    val selectedId = when {
+        shapeController.selectedElement.value != null && shapeController.containsBody(firstHit.point) ->
+            shapeController.selectedId.value
+        imageController.selectedElement.value != null && imageController.containsBody(firstHit.point) ->
+            imageController.selectedId.value
         else -> return null
-    }
-    if (selectedId == null || owner == null) return null
-    return HitTarget.Element(selectedId, null, GrabBase(owner, point))
+    } ?: return null
+    return HitTarget.Element(selectedId, null, firstHit.toGrabBase())
 }
 
 /**
