@@ -1625,7 +1625,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
  *
  * `ElementDragTo.pos` 는 raw screen px 이며, EMU 변환은 본 함수가 실행 시점에 fresh read 한다
- * (`contentPixelToPageLocalEMU` — drag 중 외부 zoom 변경에도 정확). grab base 만 down 시점 1회 baking 한다.
+ * (drag 중 외부 zoom 변경에도 정확). element drag 는 `contentPixelToContentGlobalEMU`(per-page
+ * clamp 없는 content-global unzoomed EMU 단일 연속 공간)로, 그 외 hit(Text / Handwriting /
+ * ShapeDraw)은 `contentPixelToPageLocalEMU`(per-page band-local)로 변환한다. grab base 만 down 시점
+ * 1회 baking 한다.
  *
  * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
  *   consume 하는 source). down 주입 / long-press timeout 경로처럼 단일 프레임이 없을 때는 null —

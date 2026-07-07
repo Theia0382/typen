@@ -150,10 +150,11 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
 
     /**
      * transform-only 경로 비회귀 — 같은 id·같은 geometry 연속 render 는 재생성 없이 단일 엔트리를 유지한다
-     * (이동·회전은 geometry 불변이므로 같은 key → 같은 Path → Canvas matrix 만 매 프레임 적용).
+     * (이동·회전은 geometry 불변이므로 같은 key → cache HIT → Canvas matrix 만 매 프레임 적용).
      *
      * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 두 render 사이 보조 맵 key 불변 + 도형당 1엔트리
-     * (WeakReference wrapper 개수라 referent GC 와 무관) → "동일 key → 단일 엔트리 → 재생성 없음".
+     * (WeakReference wrapper 개수라 referent GC 와 무관) → "동일 key → 단일 엔트리". 인스턴스 동일성은
+     * GC-robust 위해 단언하지 않는다.
      */
     @Test
     fun `같은 id 같은 geometry 연속 render 는 같은 key 로 단일 엔트리를 유지한다`() {
@@ -214,13 +215,13 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
 
     /**
      * transform-only cache-HIT 봉인 — 같은 id·같은 geometry 이되 transform(이동/회전)만 다른 두 element 를
-     * 연속 render 하면, transform 은 합성 key 에 포함되지 않으므로 같은 key → cache HIT → 동일 Path 인스턴스다.
+     * 연속 render 하면, transform 은 합성 key 에 포함되지 않으므로 같은 key → cache HIT → Path 재생성이 없다.
      *
      * 위 'same geometry' 테스트가 transform=IDENTITY 고정이라 'geometry 동일'만 입증하는 데 비해, 본 테스트는
      * transform 을 실제로 변화시켜 'transform 이 달라도 cache HIT'(이동·회전 비회귀의 핵심)를 명시 봉인한다.
      *
      * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 세 render 사이 보조 맵 key 불변 + 도형당 1엔트리
-     * (referent GC 무관).
+     * (referent GC 무관). 인스턴스 동일성은 GC-robust 위해 단언하지 않는다.
      */
     @Test
     fun `같은 geometry 에 transform 만 달라도 합성 key 불변이라 단일 엔트리를 유지한다`() {

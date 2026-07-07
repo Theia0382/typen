@@ -27,8 +27,10 @@ import java.lang.ref.WeakReference
  *   [ImageRendererImpl] 의 별도 Bitmap 캐시를 referenceKey 로 키잉) Shape key 격상의 영향을 받지 않는다.
  *   ShapeRendererImpl 인스턴스가 ImageElement 와 무관하게 자기 pathCache 만 보유함을 구조적으로 확인한다.
  * - **T-MOVE / T-ROTATE**: 이동·회전은 geometry(vertices) 가 불변이고 [ElementTransform] 만 바뀐다.
- *   geometry 가 같으면 합성 key 가 같아 cache HIT → **같은 Path 인스턴스 재사용**(매 프레임 Canvas matrix 만
- *   적용). 리사이즈만 geometry 를 바꾸므로 transform-only 경로는 key 격상 후에도 무변경이다.
+ *   geometry 가 같으면 합성 key 가 같아 cache HIT → **Path 재생성 없음**(같은 합성 key → 도형당 단일
+ *   엔트리, 매 프레임 Canvas matrix 만 적용). oracle 은 인스턴스 동일성을 단언하지 않고 key 불변 +
+ *   단일 엔트리로 구조 관찰한다(referent GC 무관). 리사이즈만 geometry 를 바꾸므로 transform-only
+ *   경로는 key 격상 후에도 무변경이다.
  * - **T-MEDIA**: PDF Export·Thumbnail 은 Editor 와 **별도 ShapeRendererImpl 인스턴스**(별도 dpi·별도
  *   pathCache)지만, geometrySignature 입력이 **EMU 정수**(EMU→Pixel 변환 이전)라 dpi 무관 → 같은 geometry 는
  *   매체(인스턴스)마다 같은 합성 key 를 산출한다. 본 oracle 이 측정하는 비회귀 불변식은 **EMU 정수 서명의

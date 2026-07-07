@@ -234,6 +234,29 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         assertThat(local!!.point.x).isEqualTo(pageWidthEmu)
     }
 
+    /**
+     * page 좌측 origin 이전(음수) X: content-global 은 raw 음수 EMU 유지, 기존 page-local 은 0 으로 절단.
+     * 상한(폭 초과) 가드와 대칭으로 '무-clamp' 계약을 양방향 봉인 — 하한에 `coerceIn(0, …)` 를
+     * 재도입하는 회귀를 RED 로 관측한다 (element 를 page 좌측 밖으로 끄는 좌표역).
+     */
+    @Test
+    fun `contentPixelToContentGlobalEMU does not clamp negative X below page origin`() {
+        val document = twoPageDocument(PageSize.A4, PageSize.A5)
+        // page 좌측 origin 이전을 확실히 넘는 음수 X, page 0 세로 band 안 Y.
+        val cx = -800f
+        val cy = 200f
+
+        val global = globalAt(document, cx, cy)
+        val local = localAt(document, cx, cy)
+        assertThat(global).isNotNull()
+        assertThat(local).isNotNull()
+
+        // content-global: clamp 없음 — page 좌측 이전 raw 음수 EMU.
+        assertThat(global!!.x).isLessThan(0L)
+        // page-local: 0 으로 절단.
+        assertThat(local!!.point.x).isEqualTo(0L)
+    }
+
     // ==============================
     // null 경계 — viewport-out 보존 (UDQ-3=A)
     // ==============================
@@ -276,6 +299,28 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         val result = globalAt(document, 100f, -100f)
 
         assertThat(result).isNull()
+    }
+
+    // ==============================
+    // forward precondition — pageId 미소속 fail-fast
+    // ==============================
+
+    /**
+     * forward `pageLocalToContentGlobalEMU` 는 non-nullable 계약이므로 [pageId] 가 [Document.pages]
+     * 에 없으면 조용한 phantom 좌표(전 page 높이 누적) 대신 [IllegalArgumentException] 으로 fail-fast
+     * 한다. sibling forward `pageLocalEmuToScreenPx` 의 null 신호와 대칭인 precondition 봉인.
+     */
+    @Test(expected = IllegalArgumentException::class)
+    fun `pageLocalToContentGlobalEMU throws for pageId absent from document`() {
+        val document = twoPageDocument(PageSize.A4, PageSize.A5)
+        val alienPageId = PageId.generate()   // document.pages 에 없는 pageId.
+
+        viewportManager.pageLocalToContentGlobalEMU(
+            document = document,
+            pageId = alienPageId,
+            localPoint = PointEMU(1_000_000L, 1_000_000L),
+            dpi = dpi
+        )
     }
 
     // ==============================

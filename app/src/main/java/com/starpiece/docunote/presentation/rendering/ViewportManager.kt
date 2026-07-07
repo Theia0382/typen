@@ -511,16 +511,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         val localPixelY = CoordinateSystem.emuToPixel(anchor.y, dpi)
 
         // 3. owner page 앞 누적 높이 가산 (X 축 offset 없음 — inverse :445 와 대칭).
-        var cumulativeTop = 0f
-        var found = false
-        for (page in document.pages) {
-            if (page.id == ownerPageId) {
-                found = true
-                break
-            }
-            cumulativeTop += emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
-        }
-        if (!found) return null
+        //    누적 산식은 [cumulativeTopPxBefore] SSoT 에 위임한다 (산식 복제 0). owner 가
+        //    document.pages 에 없으면(방어적 — findOwnerPageId 결과라 통상 도달 불가) null.
+        val cumulativeTop = cumulativeTopPxBefore(document, ownerPageId, dpi) ?: return null
 
         val contentX = localPixelX
         val contentY = localPixelY + cumulativeTop
@@ -612,11 +605,11 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     /**
      * Page-local EMU 좌표를 content-global unzoomed EMU [PointEMU] 로 변환한다 (forward).
      *
-     * [pageLocalEmuToScreenPx] 의 cumulativeTop 누적과 동일 순서로 [pageId] 앞선 page 들의
+     * [pageLocalEmuToScreenPx] 와 동일한 [cumulativeTopPxBefore] SSoT 로 [pageId] 앞선 page 들의
      * height 를 pixel 로 누적 가산한 뒤, [contentPixelToContentGlobalEMU] inverse 의 EMU 화
      * 지점 (screen 변환 직전) 까지만 되돌린다:
      *
-     * 1. [pageId] 앞 누적 높이 `cumulativeTop = Σ(선행 page heightEmu -> pixel)`.
+     * 1. [pageId] 앞 누적 높이 `cumulativeTop = Σ(선행 page heightEmu -> pixel)` ([cumulativeTopPxBefore]).
      * 2. `contentY = emuToPixel(localPoint.y) + cumulativeTop` (X 축 offset 없음).
      * 3. [CoordinateSystem.pixelToEMU] 로 content-global EMU 환산 (X 는 page-local 그대로).
      *
@@ -624,14 +617,21 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page 여야 한다 (grab point = band pageId,
      * rotation center = owner pageId).
      *
+     * 반환형은 non-nullable 계약이다. [pageId] 가 [Document.pages] 에 없으면 조용한 phantom 좌표
+     * 대신 [IllegalArgumentException] 으로 fail-fast 한다 (precondition 위반 즉시 노출). sibling
+     * forward [pageLocalEmuToScreenPx] 는 동일 미발견을 null 로 신호하는데, 본 forward 는 계약상
+     * 유효 pageId (grab band / findOwnerPageId 결과) 만 받으므로 non-null 을 유지한다.
+     *
      * @param document 누적 산출 대상 [Document].
-     * @param pageId [localPoint] 가 속한 page 의 [PageId].
+     * @param pageId [localPoint] 가 속한 page 의 [PageId]. [Document.pages] 소속이어야 한다.
      * @param localPoint page-local EMU 좌표 [PointEMU].
      * @param dpi 매체 dpi.
      * @return content-global unzoomed [PointEMU].
+     * @throws IllegalArgumentException [pageId] 가 [Document.pages] 에 없을 때.
      *
      * @see contentPixelToContentGlobalEMU
      * @see pageLocalEmuToScreenPx
+     * @see cumulativeTopPxBefore
      * @see CoordinateSystem.emuToPixel
      */
     override fun pageLocalToContentGlobalEMU(
@@ -640,11 +640,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         localPoint: PointEMU,
         dpi: Float
     ): PointEMU {
-        // pageId 앞 누적 높이 (inverse screenToContent 단계의 cumulativeTop 과 동일 누적 순서).
-        var cumulativeTop = 0f
-        for (page in document.pages) {
-            if (page.id == pageId) break
-            cumulativeTop += emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+        // pageId 앞 누적 높이 (inverse screenToContent 단계의 cumulativeTop 과 동일 누적 순서, SSoT).
+        val cumulativeTop = requireNotNull(cumulativeTopPxBefore(document, pageId, dpi)) {
+            "pageLocalToContentGlobalEMU: pageId $pageId not in document.pages"
         }
 
         val localPixelY = CoordinateSystem.emuToPixel(localPoint.y, dpi)
@@ -653,6 +651,24 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
         // X 축 offset 0 — 모든 page 가 동일 X origin 을 공유하므로 page-local X == content-global X.
         return PointEMU(localPoint.x, globalY)
+    }
+
+    /**
+     * [pageId] 앞선 page 들의 height 를 content pixel 로 누적한 값 (cumulativeTop-before-page).
+     *
+     * page-local ↔ content 좌표 forward 변환의 세로 원점 offset 단일 산출점 (SSoT) —
+     * [pageLocalEmuToScreenPx] 와 [pageLocalToContentGlobalEMU] 가 공유하여 누적 loop 를 복제하지
+     * 않는다 (DRY). [pageId] 가 [Document.pages] 에 없으면 null (미발견 신호 — 호출자가 계약에 맞게
+     * null 반환 또는 fail-fast 로 처리). per-page band membership 판정을 겸하는
+     * [contentPixelToPageLocalEMU] 의 band-search 는 별개 관심사라 통합 대상이 아니다.
+     */
+    private fun cumulativeTopPxBefore(document: Document, pageId: PageId, dpi: Float): Float? {
+        var cumulativeTop = 0f
+        for (page in document.pages) {
+            if (page.id == pageId) return cumulativeTop
+            cumulativeTop += emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+        }
+        return null
     }
 
     /**

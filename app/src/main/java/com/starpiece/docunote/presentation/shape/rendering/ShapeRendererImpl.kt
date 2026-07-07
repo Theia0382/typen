@@ -31,9 +31,11 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * 1. [renderShapeElement]: 완성된 도형 (RenderingPipeline에서 호출)
  * 2. [renderLiveShape]: 실시간 프리뷰 (Compose ShapeLayer에서 호출)
  *
- * 패턴 참조: HandwritingRenderer (presentation/handwriting/rendering/HandwritingRenderer.kt:59)
- * - LRU Path 캐시 (100개, `"${id.raw}#${geometrySignature}"` 합성 key, WeakReference로 메모리 효율)
+ * 공유 패턴 참조: HandwritingRenderer (presentation/handwriting/rendering/HandwritingRenderer.kt)
  * - Paint 풀링 (미리 생성된 Paint 객체 재사용, GC 압력 제거)
+ *
+ * Shape 고유 Path 캐시 (HandwritingRenderer 는 단일 reusablePath in-place reset 이라 미공유):
+ * - LRU Path 캐시 (100개, geometry 합성 key, WeakReference로 메모리 효율 — 포맷은 [cacheKey] SSoT)
  *
  * 6가지 도형 타입 지원:
  * - [ShapeType.LINE]: 직선 (두 끝점)
@@ -103,9 +105,20 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
          * Path 캐시 최대 크기
          *
          * LRU 정책으로 최근 사용된 100개의 Path만 유지합니다.
-         * HandwritingRenderer와 동일한 크기입니다.
          */
         private const val PATH_CACHE_SIZE = 100
+
+        /**
+         * 합성 cache key `"${'$'}{id.raw}${'$'}CACHE_KEY_DELIMITER${'$'}{geometrySignature}"` 의 구분자.
+         *
+         * [cacheKey] 생성부와 `entryRemoved` 의 역파싱(`substringBefore`)이 **동일 출처**를 참조하도록
+         * 단일 상수로 승격한다 (SSoT) — 리터럴 이중 표현 시 key 포맷 변경이 역파싱을 조용한 no-op 으로
+         * 만들어 [currentKeyById] self-prune 이 무력화되는 결합을 차단한다. [ElementId.raw] 는 이 구분자를
+         * 포함하지 않는다는 전제다 ([ElementId.generate] = UUID v4 라 `#` 부재; `.dnote` Import raw 는
+         * 형식검증이 없어 `#` 포함 시 역파싱이 id 를 절단해 그 도형만 self-prune 이 안 되나, live-id 상한을
+         * 넘지 않는 benign 누수라 fail-safe 다).
+         */
+        private const val CACHE_KEY_DELIMITER = '#'
 
         /**
          * 화살표 머리 각도 (라디안)
@@ -130,8 +143,10 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
          * (예: `vertices=[A,B,C]·controlPoints=[]` == `vertices=[A,B]·controlPoints=[C]`).
          * 경계에 결정적 상수를 주입해 이 aliasing 을 제거한다.
          *
-         * 실제 EMU 좌표 값과 겹칠 확률을 낮추기 위해 임의의 큰 상수를 쓴다. 서명은 런타임 cache key
-         * 전용(비직렬화)이라 값 선택은 forward-safe 하다.
+         * disambiguation 은 상수가 어떤 좌표 값과 "겹치는지" 가 아니라 **고정 경계 위치**(vertices 루프와
+         * controlPoints 루프 사이의 추가 ×31 단계)에서 온다 — 위치만으로 리스트 분할이 hash 에 각인된다.
+         * 큰 홀수 상수를 써서 좌표 구동 우연 상쇄(경계를 사이에 둔 두 좌표열이 대수적으로 상쇄되는 경우)에
+         * 대한 강건성을 높인다. 서명은 런타임 cache key 전용(비직렬화)이라 값 선택은 forward-safe 하다.
          */
         private const val GEOMETRY_BOUNDARY_SENTINEL = 0x5D_EF_1C_A7_00_00_00_01L
     }
@@ -141,7 +156,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     /**
      * 도형 Path 캐시
      *
-     * Key: `"${ElementId.raw}#${geometrySignature}"` 합성 String
+     * Key: 합성 String (포맷은 [cacheKey] SSoT — `id.raw` + [CACHE_KEY_DELIMITER] + geometrySignature)
      * Value: WeakReference<Path> (메모리 압박 시 GC 회수 가능)
      *
      * key 에 geometry 서명을 포함하므로 cache HIT 의 정의가 "동일 id·동일 geometry" 다.
@@ -152,8 +167,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * `entryRemoved` 를 override 하여 엔트리가 LRU 축출/명시 제거될 때 [currentKeyById] 를 self-prune
      * 한다 — 축출된 합성 key 의 id prefix 를 파싱해 보조 맵이 아직 그 key 를 가리킬 때만 해당 id 를
      * 제거하여 [currentKeyById] 의 상한을 [pathCache] 의 live-id 집합에 묶는다.
-     *
-     * 패턴 참조: HandwritingRenderer.pathCache (line 107)
      */
     private val pathCache = object : LruCache<String, WeakReference<Path>>(PATH_CACHE_SIZE) {
         override fun entryRemoved(
@@ -163,8 +176,9 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             newValue: WeakReference<Path>?
         ) {
             // 합성 key 가 LRU-evict 되거나 명시 remove 될 때(newValue == null) 그 key 의 id prefix 를
-            // 파싱해 [currentKeyById] 를 self-prune 한다. 합성 key 가 id 를 접두로 담으므로("${id}#...")
-            // 역스캔 없이 substringBefore('#') 로 소속 id 를 얻는다.
+            // 파싱해 [currentKeyById] 를 self-prune 한다. 합성 key 가 id 를 접두로 담으므로
+            // ("${id}${CACHE_KEY_DELIMITER}...") 역스캔 없이 substringBefore(CACHE_KEY_DELIMITER) 로
+            // 소속 id 를 얻는다 (구분자는 cacheKey 생성부와 동일 상수 = SSoT).
             //
             // 동일 key 재적재(put 로 기존 엔트리 교체, newValue != null)는 제외한다 — GC 로 referent 가
             // 회수된 뒤 같은 key·같은 도형의 Path 를 재생성해 넣는 경우라 보조 맵을 지우면 안 된다.
@@ -173,7 +187,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             // put 한 직후 옛 key 를 remove 하는 경로에서는 보조 맵이 이미 신 key 를 가리키므로(옛 key ≠ 신
             // key) 방금 갱신한 매핑을 지우지 않는다.
             if (newValue == null) {
-                val idRaw = key.substringBefore('#')
+                val idRaw = key.substringBefore(CACHE_KEY_DELIMITER)
                 if (currentKeyById[idRaw] == key) {
                     currentKeyById.remove(idRaw)
                 }
@@ -433,7 +447,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @return 합성 String cache key
      */
     private fun cacheKey(element: ShapeElement): String =
-        "${element.id.raw}#${geometrySignature(element)}"
+        "${element.id.raw}$CACHE_KEY_DELIMITER${geometrySignature(element)}"
 
     /**
      * [ShapeElement.geometry] 의 결정적 순서 보존 서명(geometry 안정 hash) 산출.

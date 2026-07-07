@@ -60,9 +60,11 @@ import org.junit.Test
  *   Δ 가 경계에서 full-page jump 없이 연속하며, page 폭을 넘는 X 에서도 clamp 절단 없이 이동이
  *   지속됨(R8)을 봉인한다.
  * - **AC2 — 다중 page 정밀 정합**: 이종 크기(A4·A5) fixture 에서 두 modality (down-time owner≠band /
- *   mid-drag crossing) 각각의 이동·resize·rotate 가 활성됨을 봉인한다. rotate 는 `rotationCenter` 가
- *   owner pageId 로 seed 되어야만 호출되므로(null 이면 skip), 매 프레임 호출이 owner-pageId seed 정합의
- *   구조적 oracle 이다.
+ *   mid-drag crossing) 각각의 이동·resize·rotate 가 활성됨을 봉인한다. 활성(호출 카운트) 위에 값-oracle 을
+ *   얹는다 — resize 는 band-index≥1 fixture 에서 total-delta 가 pixel 변위 [CoordinateSystem.pixelToEMU]
+ *   와 정합함을(grabHit content-global 좌표공간), rotate 는 `rotationCenter.y` 가 owner pageId 기준
+ *   content-global 임을(band offset 가산 회귀 RED) 값으로 판별한다. 호출 카운트만으로는 rotate seed 의
+ *   non-null(경로 존재)만 구분되고 owner-vs-band offset 은 구분되지 않으므로 값-oracle 이 필수다.
  * - **AC4 — owner=band 비회귀**: 단일 page 와 다중 page(page-index≥1, cumulativeTop>0) owner=band
  *   이동의 net Δ 가 동일 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다 — cumulativeTop
  *   원점이 frame-delta 에서 상쇄됨(§2.3 동치, R12)을 page-index 불변성으로 인코딩한다.
@@ -122,7 +124,7 @@ class ElementDragAlignmentTest : BaseTest() {
             PointPx(300f, page0HeightPx + 40f),   // 경계 crossing 프레임 (page1 band 진입).
             PointPx(300f, page0HeightPx + 300f)
         )
-        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = frames.first(), cumulativeTopPx = 0f)
+        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = frames.first())
         frames.forEach { ctx.drag(document, it) }
 
         // 경계 프레임 포함 매 프레임 move — freeze(게이트 차단) 이면 0회.
@@ -149,7 +151,7 @@ class ElementDragAlignmentTest : BaseTest() {
             PointPx(300f, page0HeightPx + step),   // 경계 crossing.
             PointPx(300f, page0HeightPx + 2 * step)
         )
-        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down, cumulativeTopPx = 0f)
+        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
         val onePageEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
@@ -180,7 +182,7 @@ class ElementDragAlignmentTest : BaseTest() {
             PointPx(pageWidthPx + 100f, 400f),   // page 폭 초과.
             PointPx(pageWidthPx + 400f, 400f)    // page 폭 초과 지속.
         )
-        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down, cumulativeTopPx = 0f)
+        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
         // 마지막 프레임(page 폭 초과 영역)까지 Δx>0 — clamp 였다면 폭 도달 후 0.
@@ -206,7 +208,7 @@ class ElementDragAlignmentTest : BaseTest() {
         // grab band = page1 (owner≠band), page1 band content pixel 로 drag.
         val down = PointPx(300f, page0HeightPx + 200f)
         val frames = listOf(down, PointPx(360f, page0HeightPx + 320f), PointPx(420f, page0HeightPx + 460f))
-        ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down, cumulativeTopPx = page0HeightPx)
+        ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
         verify(exactly = frames.size) { ctx.shapeSpy.move(any(), any()) }
@@ -216,38 +218,58 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     /**
-     * modality (ii) resize owner≠band: owner=page1 shape 를 band=page0 에서 corner handle grab
-     * (grab POINT=band pageId seed) → grab-base total-delta 로 매 프레임 [ElementTransformController.resize]
-     * 호출. content-global total-delta 는 band·owner 원점 무관 불변이므로 게이트 폐기만으로 활성된다.
+     * modality (ii) resize owner≠band, band on page-index≥1: owner=page0 shape 를 band=page1
+     * (cumulativeTop>0) 에서 corner handle grab (grab POINT=band pageId seed) → grab-base total-delta 로
+     * 매 프레임 [ElementTransformController.resize] 호출.
+     *
+     * 활성(호출 카운트) 위에 **값 oracle** 을 얹는다: 마지막 프레임 total-delta 가 grab 대비 pixel 변위의
+     * [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다. band 를 page-index≥1 에 둔 이유는 grabHit 을
+     * content-global 대신 page-local(band-local, cumulativeTop 누락)로 seed 하는 회귀가 이 fixture 에서만
+     * total-delta 를 page0 높이만큼 오염시켜 RED 이기 때문이다 (band=page0 은 cumulativeTop=0 이라 마스킹).
+     * content-global total-delta 는 원점 상쇄로 band-index 불변이므로 기대값은 순수 pixel 변위다.
      */
     @Test
-    fun `resize on owner not band page invokes resize every frame`() = runTest {
+    fun `resize owner not band on page-index 1 total delta matches pixelToEMU`() = runTest {
         val shape = shapeAt(200_000, 200_000, 1_200_000, 1_200_000)
-        val document = twoPageDoc(shape, ownerIndex = 1)   // owner = page1 (page-index≥1).
+        val document = twoPageDoc(shape, ownerIndex = 0)   // owner = page0.
         documentFlow.value = document
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // grab band = page0 (owner≠band), page0 band content pixel.
-        val down = PointPx(500f, 500f)
-        val frames = listOf(down, PointPx(560f, 560f), PointPx(640f, 640f))
+        // grab band = page1 (owner≠band, page-index≥1, cumulativeTop>0), page1 band content pixel.
+        val baseY = page0HeightPx + 300f
+        val down = PointPx(500f, baseY)
+        val frames = listOf(down, PointPx(560f, baseY + 60f), PointPx(640f, baseY + 140f))
         ctx.grab(
-            document, shape.id, pageId = document.pages[0].id, downPx = down,
-            cumulativeTopPx = 0f, handle = HandlePosition.BOTTOM_RIGHT
+            document, shape.id, pageId = document.pages[1].id, downPx = down,
+            handle = HandlePosition.BOTTOM_RIGHT
         )
         frames.forEach { ctx.drag(document, it) }
 
         verify(exactly = frames.size) { ctx.shapeSpy.resize(HandlePosition.BOTTOM_RIGHT, any(), any()) }
+        // 마지막 프레임 total-delta = grab 대비 pixel 변위의 pixelToEMU (cumulativeTop 상쇄, band-index 불변).
+        val expectedDx = CoordinateSystem.pixelToEMU(640f - 500f, dpi)
+        val expectedDy = CoordinateSystem.pixelToEMU((baseY + 140f) - baseY, dpi)
+        val tol = 24_000L
+        assertThat(kotlin.math.abs(ctx.resizeDeltaX.last() - expectedDx)).isAtMost(tol)
+        assertThat(kotlin.math.abs(ctx.resizeDeltaY.last() - expectedDy)).isAtMost(tol)
     }
 
     /**
      * modality (ii) rotate owner≠band: owner=page1 shape 를 band=page0 에서 rotation handle grab.
-     * `rotationCenter` 는 grab band(page0) 가 아니라 owner pageId(page1, [Document.findOwnerPageId]) 로
-     * seed 되어야만 non-null → 매 프레임 rotate 호출. owner offset 대신 band offset 을 가산하거나 owner
-     * 미식별이면 seed 실패(rotate 0회)로 RED — owner-pageId 승격의 구조적 oracle(L1-F1).
+     *
+     * **활성 oracle**: `rotationCenter` 가 non-null seed 되어야만 매 프레임 rotate 호출된다 —
+     * [ElementTransformController.rotationCenter] 부재 또는 owner 미식별([Document.findOwnerPageId] null)
+     * 이면 seed 실패(rotate 0회)로 RED (seed 경로 존재만 봉인).
+     *
+     * **값 oracle (owner-vs-band 판별)**: `pageLocalToContentGlobalEMU` 는 band(page0)도 유효 page 라
+     * band offset 을 가산해도 non-null 을 반환하므로 활성 카운트만으로는 owner-vs-band 를 구분하지 못한다.
+     * 따라서 seed 된 `rotationCenter.y` 가 owner pageId(page1) 기준 content-global(page0 높이 A4 만큼 앞섬)
+     * 임을 값으로 단언한다 — grab band(page0, cumulativeTop=0) offset 을 가산하는 회귀는 Y < page0 높이라
+     * RED (owner-pageId 승격 L1-F1 의 값-oracle).
      */
     @Test
-    fun `rotate on owner not band page seeds rotationCenter and invokes rotate every frame`() = runTest {
+    fun `rotate on owner not band page seeds rotationCenter on owner page and invokes rotate`() = runTest {
         val shape = shapeAt(200_000, 200_000, 1_200_000, 1_200_000)
         val document = twoPageDoc(shape, ownerIndex = 1)   // owner = page1.
         documentFlow.value = document
@@ -259,11 +281,17 @@ class ElementDragAlignmentTest : BaseTest() {
         val frames = listOf(down, PointPx(760f, 300f), PointPx(700f, 400f))
         ctx.grab(
             document, shape.id, pageId = document.pages[0].id, downPx = down,
-            cumulativeTopPx = 0f, handle = HandlePosition.ROTATION
+            handle = HandlePosition.ROTATION
         )
         frames.forEach { ctx.drag(document, it) }
 
+        // 활성: seed 경로 존재 → 매 프레임 rotate.
         verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
+        // 값 판별: rotationCenter 가 owner(page1) 기준 → content-global Y 가 page0 높이(A4)만큼 앞섬.
+        //   band(page0) offset 가산 회귀면 Y < page0 높이 → RED.
+        val page0HeightGlobalEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
+        assertThat(ctx.rotationCenter).isNotNull()
+        assertThat(ctx.rotationCenter!!.y).isGreaterThan(page0HeightGlobalEmu)
     }
 
     // ==============================
@@ -282,7 +310,7 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.selectShape(shape.id)
 
         val down = PointPx(300f, 900f)
-        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down, cumulativeTopPx = 0f)
+        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         listOf(down, PointPx(450f, 1100f), PointPx(600f, 1300f)).forEach { ctx.drag(document, it) }
 
         assertNetDelta(ctx, expectedPxDx = 300f, expectedPxDy = 400f)
@@ -303,7 +331,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
         val baseY = page0HeightPx + 400f
         val down = PointPx(300f, baseY)
-        ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down, cumulativeTopPx = page0HeightPx)
+        ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
         listOf(down, PointPx(450f, baseY + 200f), PointPx(600f, baseY + 400f)).forEach { ctx.drag(document, it) }
 
         // page-index≥1 이어도 단일 page 와 동일한 net Δ (원점 상쇄).
@@ -337,6 +365,11 @@ class ElementDragAlignmentTest : BaseTest() {
     ) {
         val moveDeltaX = mutableListOf<Long>()
         val moveDeltaY = mutableListOf<Long>()
+        val resizeDeltaX = mutableListOf<Long>()
+        val resizeDeltaY = mutableListOf<Long>()
+
+        /** grab 이 seed 한 회전 중심 content-global 앵커 (owner-pageId 승격 값-oracle 관찰용). */
+        val rotationCenter: PointEMU? get() = session.rotationCenter
 
         fun selectShape(id: ElementId) = shapeSpy.select(id)
 
@@ -345,14 +378,20 @@ class ElementDragAlignmentTest : BaseTest() {
             elementId: ElementId,
             pageId: PageId,
             downPx: PointPx,
-            cumulativeTopPx: Float,
             handle: HandlePosition? = null
         ) {
-            val localPoint = PointEMU(
-                CoordinateSystem.pixelToEMU(downPx.x, dpi),
-                CoordinateSystem.pixelToEMU(downPx.y - cumulativeTopPx, dpi)
+            // 실 band-resolution 구동 — 손 산식 복제(cumulativeTop 감산) 대신 실 resolver 로 band-local
+            // seed 를 얻는다. IDENTITY transform 이라 origin pivot 항 0 (resolver default).
+            val resolved = viewportManager.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = downPx.x,
+                contentY = downPx.y,
+                dpi = dpi
             )
-            val hit = HitTarget.Element(elementId, handle, GrabBase(pageId, localPoint))
+            // 의도한 band 를 실 resolver 가 산출하는지 봉인 — banding(cumulativeTop 감산) 산식 회귀 시 RED.
+            assertThat(resolved).isNotNull()
+            assertThat(resolved!!.pageId).isEqualTo(pageId)
+            val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
             executeElementGrab(hit, set, session, document, viewportManager, dpi)
         }
 
@@ -377,8 +416,11 @@ class ElementDragAlignmentTest : BaseTest() {
         val imageController =
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
         val ctx = GrabContext(shapeSpy, ElementControllerSet(shapeSpy, imageController), ElementManipulationSession())
-        // move Δ 캡처 (real 산식 유지 — spyk default callOriginal).
+        // move / resize Δ 캡처 (real 산식 유지 — spyk default callOriginal).
         every { shapeSpy.move(capture(ctx.moveDeltaX), capture(ctx.moveDeltaY)) } answers { callOriginal() }
+        every {
+            shapeSpy.resize(any(), capture(ctx.resizeDeltaX), capture(ctx.resizeDeltaY))
+        } answers { callOriginal() }
         return ctx
     }
 
@@ -405,6 +447,11 @@ class ElementDragAlignmentTest : BaseTest() {
             metadata = null
         )
 
+    /**
+     * 이종 크기(A4·A5) 두 [PermanentPage] fixture. 누적 세로 extent 는 두 permanent page 의 sum 이다.
+     * band-crossing 은 permanent↔permanent 경계만 다루며 [PermanentPage.ephemeralPageIds] = emptyList
+     * (EphemeralPage band 미포함) — ephemeral band 누적 높이 경로는 본 통합 가드의 대상이 아니다.
+     */
     private fun twoPageDoc(shape: ShapeElement, ownerIndex: Int): Document {
         val overlays0 = if (ownerIndex == 0) listOf<PageElement>(shape) else emptyList()
         val overlays1 = if (ownerIndex == 1) listOf<PageElement>(shape) else emptyList()
