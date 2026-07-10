@@ -46,6 +46,7 @@ class SelectedElementContextMenuTest : BaseTest() {
     val composeRule = createComposeRule()
 
     private val deleteLabel = "삭제"
+    private val cropLabel = "자르기"
 
     /**
      * SCM-1 — actions = [Delete] 전달 시 삭제 항목이 표시된다.
@@ -154,5 +155,80 @@ class SelectedElementContextMenuTest : BaseTest() {
         // 닫기 트리거가 신호를 null 로 전이 → 메뉴 소멸.
         visible = false
         composeRule.onNodeWithText(deleteLabel).assertDoesNotExist()
+    }
+
+    // ==================== 자르기 (이미지 전용 보조 진입) ====================
+
+    /**
+     * SCM-5 — actions = [Crop, Delete] (이미지 선택 신호) 전달 시 자르기 + 삭제 항목이 함께 노출된다.
+     */
+    @Test
+    fun `menu shows crop and delete items for image actions`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(
+                        SelectedElementMenuAction.Crop,
+                        SelectedElementMenuAction.Delete
+                    ),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(cropLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
+    }
+
+    /**
+     * SCM-6 — 자르기 항목 tap 시 onAction(Crop) 가 정확히 1회 호출된다.
+     */
+    @Test
+    fun `tapping crop item invokes onAction with Crop`() {
+        var actioned: SelectedElementMenuAction? = null
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(
+                        SelectedElementMenuAction.Crop,
+                        SelectedElementMenuAction.Delete
+                    ),
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(cropLabel).performClick()
+
+        assertThat(actioned).isEqualTo(SelectedElementMenuAction.Crop)
+        assertThat(actionCount).isEqualTo(1)
+    }
+
+    /**
+     * SCM-7 — 도형 선택 신호 (actions = [Delete]) 에는 자르기 항목이 노출되지 않는다 (이미지 전용).
+     */
+    @Test
+    fun `menu does not expose crop item for shape actions`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(SelectedElementMenuAction.Delete),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(cropLabel).assertDoesNotExist()
     }
 }

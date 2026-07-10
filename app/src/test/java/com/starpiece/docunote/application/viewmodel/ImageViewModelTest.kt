@@ -571,6 +571,54 @@ class ImageViewModelTest : BaseTest() {
  }
  }
 
+ // ========================================
+ // crop 종료 트리거 (deselect / 타 element select → commitCrop 선행)
+ // ========================================
+
+ /**
+ * crop 편집 중(CROPPING) deselectImage 는 진행 중 crop 세션을 단일 ReplaceOverlay 로
+ * 커밋한 뒤 선택을 해제한다 (crop 종료 트리거 'deselect').
+ */
+ @Test
+ fun `deselectImage — CROPPING 변경분 있으면 단일 ReplaceOverlay 커밋 선행`() = runTest {
+ // Arrange — image 선택 후 crop 진입 + 핸들 drag 로 crop window 변경.
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+ imageViewModel.beginImageCrop()
+ val ctrl = imageViewModel.transformController
+ ctrl.beginTransform()
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, 100L, 100L)
+
+ // Act — deselect 가 commitCrop 을 선행.
+ imageViewModel.deselectImage()
+
+ // Assert — crop 세션 커밋 = 단일 ReplaceOverlay dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ /**
+ * crop 편집 중이 아닌 일반 deselectImage 는 commitCrop no-op 이라 ReplaceOverlay dispatch 0
+ * (신규 commit 선행 배선이 일반 선택 해제에 spurious dispatch 를 유발하지 않음).
+ */
+ @Test
+ fun `deselectImage — 비-CROPPING 은 ReplaceOverlay dispatch 0`() = runTest {
+ // Arrange — 선택만 (crop 진입 없음).
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ // Act
+ imageViewModel.deselectImage()
+
+ // Assert — commitCrop no-op → dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
  /**
  * 완성 [ImageElement] 의 필드 단위 검증 helper.
  *

@@ -247,17 +247,29 @@ class ImageViewModel(
     // ==================== 이미지 선택/해제 (controller forward) ====================
 
     /**
-     * 이미지 선택 — [ElementTransformController.select] thin forward (Image 는 선택 부가 hook 없음).
+     * 이미지 선택 — [ElementTransformController.select] forward.
+     *
+     * crop 편집 중(CROPPING) 타 element 로 전환하는 경우 [ElementTransformController.commitCrop] 을
+     * 선행해 진행 중 crop 세션을 단일 ReplaceOverlay 로 커밋한 뒤 선택을 전환한다 (crop 종료 트리거
+     * 집합 중 '타 element select'). CROPPING 이 아니면 commitCrop 은 no-op 이라 일반 선택은 무영향.
      */
     fun selectImage(imageId: ElementId) {
+        controller.commitCrop()
         controller.select(imageId)
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "selectImage: ${imageId.raw}")
         }
     }
 
-    /** 이미지 선택 해제 — [ElementTransformController.deselect] thin forward. */
+    /**
+     * 이미지 선택 해제 — [ElementTransformController.deselect] forward.
+     *
+     * crop 편집 중(CROPPING) 선택 해제(빈 영역 tap / cross-type 전환)는
+     * [ElementTransformController.commitCrop] 을 선행해 진행 중 crop 세션을 커밋한 뒤 해제한다
+     * (crop 종료 트리거 집합 중 'deselect'). CROPPING 이 아니면 commitCrop 은 no-op.
+     */
     fun deselectImage() {
+        controller.commitCrop()
         controller.deselect()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deselectImage")

@@ -247,8 +247,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
  *   menu 통합 신호 (page-local EMU anchor). non-null 시 [SelectedElementContextMenu] Popup 을
  *   screen-space 로 표시한다. null 시 메뉴 미표시.
+ * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
+ *   element type 에 따라 구성한다 (이미지 = 자르기 + 삭제, 도형 = 삭제).
  * @param onSelectedElementDelete context menu 삭제 액션 hub callback. EditorScreen 의 삭제
  *   dispatch hub 로 위임 (event up, dispatch 직접 호출 금지).
+ * @param onSelectedElementCrop context menu 자르기 액션 hub callback. EditorScreen 의 crop 진입
+ *   hub 로 위임 (이미지 crop 편집 진입 보조 경로).
  * @param onSelectedElementDismiss context menu 비-삭제 닫기 (외부 tap 등) hub callback.
  *   EditorScreen 의 닫기 hub 로 위임.
  * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
@@ -292,7 +296,10 @@ fun EditorCanvas(
     imageViewModel: ImageViewModel? = null,
     elementControllers: ElementControllerSet? = null,
     selectedElementContextMenuRequest: ContextMenuRequest? = null,
+    selectedElementMenuActions: List<SelectedElementMenuAction> =
+        listOf(SelectedElementMenuAction.Delete),
     onSelectedElementDelete: () -> Unit = {},
+    onSelectedElementCrop: () -> Unit = {},
     onSelectedElementDismiss: () -> Unit = {},
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
@@ -955,8 +962,10 @@ fun EditorCanvas(
         // anchor 가 이미 screen px 로 환산된 절대 좌표이므로 Popup 을 graphicsLayer transform 밖
         // (outer Box) 에 둔다 — transform 이중 적용 차단 (EditorInputLayer 와 동일 배치 원칙).
         //
-        // 삭제 액션 (event up) 은 EditorScreen 의 [onSelectedElementDelete] hub 로 위임한다
-        // (dispatch 직접 호출 금지). 외부 tap dismiss 는 Popup onDismissRequest -> EditorScreen 의
+        // 액션 (event up) 은 EditorScreen hub 로 위임한다 — 삭제는 [onSelectedElementDelete],
+        // 자르기는 [onSelectedElementCrop] (dispatch 직접 호출 금지). 목록은 활성 신호의 element
+        // type 에 따라 EditorScreen 이 [selectedElementMenuActions] 로 구성한다. 외부 tap
+        // dismiss 는 Popup onDismissRequest -> EditorScreen 의
         // [onSelectedElementDismiss] hub 로 합류한다 (back / 선택 해제 트리거는 EditorScreen 에 결선).
         // ============================================================================
         if (selectedElementContextMenuRequest != null) {
@@ -972,8 +981,13 @@ fun EditorCanvas(
             if (anchorScreenPx != null) {
                 SelectedElementContextMenu(
                     anchorScreenPx = anchorScreenPx,
-                    actions = listOf(SelectedElementMenuAction.Delete),
-                    onAction = { onSelectedElementDelete() },
+                    actions = selectedElementMenuActions,
+                    onAction = { action ->
+                        when (action) {
+                            SelectedElementMenuAction.Crop -> onSelectedElementCrop()
+                            SelectedElementMenuAction.Delete -> onSelectedElementDelete()
+                        }
+                    },
                     onDismiss = { onSelectedElementDismiss() }
                 )
             }

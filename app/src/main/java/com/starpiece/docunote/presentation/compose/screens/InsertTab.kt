@@ -21,12 +21,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
 import androidx.compose.material.icons.filled.ChangeHistory
 import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertPageBreak
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -127,6 +129,8 @@ object ShapeColors {
  * → 패널 Shape 모드 자연 복귀 — 기존 불변에 의존하며 신규 게이트 코드가 없습니다.
  * 모든 Image 테두리 컨트롤의 emit base 는 항상 selectedImageStyle (표시 = base
  * 동일-source) 이며 onImageStyleChanged 단일 콜백 + with* builder 패턴을 따릅니다.
+ * 테두리 섹션 아래에는 crop 편집 진입/종료를 토글하는 '자르기' 버튼이 위치합니다
+ * (onEnterCrop / onCommitCrop 결선, cropActive 로 활성 표시).
  *
  * ## Recomposition 최적화:
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
@@ -149,6 +153,10 @@ object ShapeColors {
  *   패널이 Image 테두리 섹션으로 전환 (표시값 + with* builder base 동일-source),
  *   null 이면 Image 비선택 (Shape 스타일 그룹 표시)
  * @param onImageStyleChanged Image 스타일 변경 콜백
+ * @param cropActive 선택 Image 가 crop 편집 mode 인지 여부 — true 면 crop 토글이 활성 표시로
+ *   전환되고 재탭이 [onCommitCrop] (종료) 로, false 면 [onEnterCrop] (진입) 으로 결선된다
+ * @param onEnterCrop crop 편집 진입 콜백 (crop 토글 off→on)
+ * @param onCommitCrop crop 편집 종료·커밋 콜백 (crop 토글 on→off)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
  * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백
  * @param modifier Modifier
@@ -163,6 +171,9 @@ fun InsertTab(
     onShapeStyleChanged: (ShapeStyle) -> Unit,
     selectedImageStyle: ImageStyle? = null,
     onImageStyleChanged: (ImageStyle) -> Unit = {},
+    cropActive: Boolean = false,
+    onEnterCrop: () -> Unit = {},
+    onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
     onPageBreakInsertRequested: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -255,6 +266,31 @@ fun InsertTab(
                 selectedImageStyle = selectedImageStyle,
                 onImageStyleChanged = onImageStyleChanged
             )
+
+            // ===== 자르기 (crop) 토글 =====
+            // 테두리 섹션 아래 crop 편집 진입 토글. off→on 은 crop 편집 진입([onEnterCrop]),
+            // on→off 는 종료·커밋([onCommitCrop]) 이다 — 별도 완료 버튼 없이 토글 자체가 종료
+            // 트리거 (deselect / 타 element select 와 함께 crop 세션을 커밋한다). 활성 상태는
+            // FilledTonalButton (강조) / 비활성은 OutlinedButton 으로 구분한다. 라벨은 "자르기"
+            // 로 고정해 상태와 무관하게 동일 target 을 유지한다 (별도 섹션 헤더 없이 버튼 라벨이
+            // 곧 섹션 식별자).
+            Spacer(modifier = Modifier.height(4.dp))
+            val onCropToggle = { if (cropActive) onCommitCrop() else onEnterCrop() }
+            if (cropActive) {
+                FilledTonalButton(
+                    onClick = onCropToggle,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CropToggleContent()
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onCropToggle,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CropToggleContent()
+                }
+            }
         } else {
             // ===== Section 2: 선 색상 =====
             Text(
@@ -584,6 +620,23 @@ private fun ImageBorderSection(
             }
         }
     }
+}
+
+/**
+ * crop 토글 버튼의 아이콘 + 라벨 내용 (활성 FilledTonalButton / 비활성 OutlinedButton 공용).
+ *
+ * 라벨을 "자르기" 로 고정해 활성 상태와 무관하게 동일 노드 target 을 유지한다 — 활성 여부는
+ * 컨테이너 버튼 스타일 (강조 vs 외곽선) 로만 구분한다.
+ */
+@Composable
+private fun CropToggleContent() {
+    Icon(
+        imageVector = Icons.Filled.Crop,
+        contentDescription = "이미지 자르기",
+        modifier = Modifier.size(20.dp)
+    )
+    Spacer(modifier = Modifier.width(8.dp))
+    Text("자르기")
 }
 
 // ===== 도형 타입 버튼 컴포넌트 =====
