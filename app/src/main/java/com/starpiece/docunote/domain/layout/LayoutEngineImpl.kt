@@ -3685,10 +3685,13 @@ class LayoutEngineImpl(
                 // raw bounds.contains 로 검사한다. 회전·이동·스케일된 element 의 화면상 가시
                 // 위치를 정확히 hit 하기 위함 (회전 사각형 → 역회전 환원).
                 // PageElement sealed interface 는 transform 을 노출하지 않으므로 구체 type 으로
-                // narrowing 한다. 역변환 산식 (inverseApplyWithBounds) 은 handle 경로
-                // (rebuilder.inverseTransformPoint) 와 동일 하위 산식을 공유한다 (DRY).
-                // pivot 은 element.bounds 중심 — ShapeElement 의 bounds ≈ geometry.calculateBounds()
-                // (RectEMU.EPSILON 이내) 이므로 handle 경로 pivot 과 ≤1 EMU 동치.
+                // narrowing 한다. 역변환 산식 (inverseApplyWithBounds) 의 pivot 은 element.bounds
+                // 중심이다. ShapeElement 는 bounds ≈ geometry.calculateBounds() (RectEMU.EPSILON 이내)
+                // 이고 handle 경로도 bounds 중심이라 ≤1 EMU 동치. crop 이 적용된 ImageElement 는
+                // handle·committed 렌더가 full-source frame F 중심 pivot 을 쓰는 반면 본 first-select
+                // 판정은 bounds 중심을 유지하므로, 비-항등 transform + off-center crop 이미지의 body
+                // 재선택이 렌더와 (I-M)·(F_c-B_c) 만큼 어긋날 수 있다(수용된 잔여 오프셋 — 대다수
+                // 이미지는 crop 미적용이라 F==bounds 로 무오프셋, 핸들 근접 tap 으로 재선택 가능).
                 // isIdentity() 변환은 point 를 그대로 반환하므로 미변환 element 는 raw contains 와 동치.
                 val testPoint = when (element) {
                     is ShapeElement ->

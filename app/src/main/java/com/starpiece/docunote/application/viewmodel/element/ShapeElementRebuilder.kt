@@ -106,14 +106,9 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         )
     }
 
-    override fun inverseTransformPoint(
-        element: ShapeElement,
-        point: PointEMU,
-        cropping: Boolean
-    ): PointEMU =
-        // 도형은 crop 을 지원하지 않으므로 pivot 은 항상 geometry bounds 중심이다. [cropping] 은
-        // 이미지 F 중심 pivot 분기를 위한 인자라 도형에서는 무의미하며 무시한다(도형은 CROPPING
-        // 으로 전이하지 않음).
+    override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
+        // 도형은 crop 을 지원하지 않으므로 pivot 은 항상 geometry bounds 중심이다(이미지 전용
+        // full-source frame F 중심 pivot 과 대비 — 도형은 F 개념이 없다).
         element.transform.inverseApplyWithBounds(point, element.geometry.calculateBounds())
 
     /** 도형은 crop 을 지원하지 않으므로 항상 무-crop(null). */

@@ -364,11 +364,19 @@ class ImageRendererImpl(
         // Bitmap 캐시 조회 (단일 해석 지점 SSoT — [resolveBitmap]).
         val bitmap = resolveBitmap(element)
 
+        // Transform pivot 은 full-source frame F 의 중심(= ImageCropGeometry.effectiveTransformPivot
+        // 의 유도점 uncrop(bounds, crop).center)이다. crop 이 적용된 이미지는 transform(scale/rotation)
+        // 이 소스 전체(F)에 적용된 것이므로 pivot 도 F 중심이어야 편집 프리뷰([renderCropPreview])·
+        // 핸들([renderHandles])·hit 판정과 정합해 커밋 순간 점프가 없다. withElementTransform 이
+        // boundsEMU.center 를 pivot 으로 쓰므로 boundsEMU 에 F 를 넘긴다. crop==null 이면 F==bounds 라
+        // 기존 pivot 과 동일(비-crop 무회귀). draw 대상 dstRect 는 여전히 crop window(bounds)이다.
+        val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
+
         // Transform 적용 후 Bitmap drawBitmap 또는 placeholder 렌더링.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
-            boundsEMU = element.bounds,
+            boundsEMU = frame,
             dpi = dpi
         ) {
             if (bitmap != null) {
@@ -434,12 +442,16 @@ class ImageRendererImpl(
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(canvas: Canvas, element: ImageElement) {
-        // HandleRenderer 위임
+        // 핸들 위치·선택 테두리는 bounds(crop window) 기준이나, transform pivot 은 committed 본체
+        // 렌더([renderImageElement])와 동일하게 full-source frame F 중심을 쓴다(crop 이미지 본체-핸들
+        // 정합). crop==null 이면 F==bounds 라 기존 pivot 과 동일(비-crop 무회귀).
+        val pivotBounds = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
-            dpi = dpi
+            dpi = dpi,
+            pivotBounds = pivotBounds
         )
     }
 

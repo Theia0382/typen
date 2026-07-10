@@ -383,7 +383,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // findHandleAt pivot 강결합 — CROPPING=F 중심 / SELECTED=bounds 중심
+    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 F 중심 (uniform, 커밋 무점프 cascade)
     // ========================================
 
     @Test
@@ -408,16 +408,24 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     @Test
-    fun `findHandleAt — SELECTED resize 핸들 hit 은 bounds 중심 pivot 유지 (비회귀)`() = runTest {
-        // 동일 fixture, SELECTED(CROPPING 아님) → resize 핸들 + 공용 bounds 중심 pivot.
-        // BOTTOM_RIGHT bounds corner (200000,200000). bounds 중심 (100000,100000)·scale2 역변환이
-        // corner 에 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
+    fun `findHandleAt — SELECTED resize 핸들 hit 은 committed F 중심 pivot 으로 판정 (uniform)`() = runTest {
+        // 동일 fixture(cropped+scale2), SELECTED(CROPPING 아님) → resize 핸들 + committed 본체 렌더와
+        // 동일한 F 중심 pivot(uniform). committed 렌더가 F 중심 pivot 을 쓰므로 hit 도 F 중심이어야
+        // 마커·본체·hit 가 정합한다(커밋 무점프 cascade — crop 이미지 SELECTED 도 F 중심).
+        // BOTTOM_RIGHT bounds corner (200000,200000). F 중심 (500000,500000)·scale2 역변환이 corner 에
+        // 사상하는 화면점: (point-500000)/2 + 500000 = 200000 → point = -100000.
         val image = croppedScaledImage()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
         controller.select(image.id)  // SELECTED (CROPPING 아님).
 
         assertEquals(
+            HandlePosition.BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
+        )
+        // 구 bounds 중심 pivot 화면점(300000)은 uniform F 중심 전이 후 BOTTOM_RIGHT 에 더 이상 hit
+        // 하지 않는다(F 중심 역변환 시 local (400000,400000) → 핸들 반경 밖 null — 변화 입증).
+        assertNotEquals(
             HandlePosition.BOTTOM_RIGHT,
             controller.findHandleAt(PointEMU(300_000L, 300_000L))
         )
@@ -439,9 +447,10 @@ class ElementTransformControllerCropTest : BaseTest() {
         )
 
     /**
-     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING F 중심 pivot vs SELECTED bounds 중심
-     * pivot 분기 판별용. crop window(bounds)=(0,0)-(200000,200000), crop=(0,0,0.2,0.2) → full-source
-     * frame F=(0,0,1000000,1000000). F 중심 (500000,500000) ≠ bounds 중심 (100000,100000).
+     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 F 중심 pivot(uniform)임을
+     * bounds 중심과 대조해 판별하는 fixture. crop window(bounds)=(0,0)-(200000,200000),
+     * crop=(0,0,0.2,0.2) → full-source frame F=(0,0,1000000,1000000). F 중심 (500000,500000) ≠
+     * bounds 중심 (100000,100000) 이라 F 중심 적용 여부를 화면점으로 판별할 수 있다.
      */
     private fun croppedScaledImage(): ImageElement =
         ImageElement(

@@ -281,7 +281,7 @@ class ElementRebuilderTest : BaseTest() {
         val shape = squareShape()
         assertEquals(
             PointEMU(500, 500),
-            shapeRebuilder.inverseTransformPoint(shape, PointEMU(500, 500), cropping = false)
+            shapeRebuilder.inverseTransformPoint(shape, PointEMU(500, 500))
         )
     }
 
@@ -290,18 +290,19 @@ class ElementRebuilderTest : BaseTest() {
         val image = squareImage()
         assertEquals(
             PointEMU(500, 500),
-            imageRebuilder.inverseTransformPoint(image, PointEMU(500, 500), cropping = false)
+            imageRebuilder.inverseTransformPoint(image, PointEMU(500, 500))
         )
     }
 
     // ========================================
-    // inverseTransformPoint — CROPPING-scoped pivot 분기 (CROPPING=F 중심 / SELECTED=bounds 중심)
+    // inverseTransformPoint — uniform F 중심 pivot (crop 이미지 = F 중심 / 무-crop = bounds 중심)
     // ========================================
 
     @Test
-    fun `Image inverseTransformPoint — CROPPING 은 F 중심 pivot, SELECTED 는 bounds 중심 (분기 활성)`() {
-        // 비-항등 transform(scale 2배) + off-center crop → 두 pivot(bounds 중심 vs F 중심)이 상이해야
-        // 분기가 실제로 갈린다(항등/정중앙 crop 은 두 경로가 동일해 false-green).
+    fun `Image inverseTransformPoint — cropped 이미지는 F 중심 pivot (bounds 중심과 상이)`() {
+        // 비-항등 transform(scale 2배) + off-center crop → F 중심 pivot 이 bounds 중심과 상이해야
+        // uniform F-중심 pivot 이 실제로 F 를 적용함을 입증한다(항등/정중앙 crop 은 두 pivot 이
+        // 동일해 false-green).
         // bounds = (200,200)-(600,600), 중심 (400,400).
         // crop = (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = uncrop:
         //   fullW = 400/0.4 = 1000, fullH = 1000. fullLeft = 200 - 0.2*1000 = 0, fullTop = 0.
@@ -320,26 +321,19 @@ class ElementRebuilderTest : BaseTest() {
         )
         val point = PointEMU(700, 700)
 
-        // SELECTED(cropping=false) → 공용 bounds 중심 pivot 과 정확 동치.
-        val selectedExpected = transform.inverseApplyWithBounds(point, bounds)
-        assertEquals(
-            selectedExpected,
-            imageRebuilder.inverseTransformPoint(image, point, cropping = false)
-        )
-
-        // CROPPING(cropping=true) → F 중심 pivot(500,500) 직접 적용과 정확 동치.
+        // uniform F 중심 pivot(500,500) 직접 적용과 정확 동치.
         // scale 2배, pivot (500,500): invX = (700-500)/2 + 500 = 600. invY = 600.
-        val croppingActual = imageRebuilder.inverseTransformPoint(image, point, cropping = true)
-        assertEquals(PointEMU(600, 600), croppingActual)
-        assertEquals(transform.inverseApply(point, 500, 500), croppingActual)
+        val actual = imageRebuilder.inverseTransformPoint(image, point)
+        assertEquals(PointEMU(600, 600), actual)
+        assertEquals(transform.inverseApply(point, 500, 500), actual)
 
-        // 두 경로가 실제로 갈림(분기 활성 — false-green 차단).
-        assertNotEquals(selectedExpected, croppingActual)
+        // bounds 중심 경로와 실제로 상이(F-중심 pivot 활성 — false-green 차단).
+        assertNotEquals(transform.inverseApplyWithBounds(point, bounds), actual)
     }
 
     @Test
-    fun `Image inverseTransformPoint — crop=null 이면 cropping 값 무관 bounds 중심 (무회귀)`() {
-        // crop==null → F==bounds → 두 분기가 동일 pivot 으로 환원(비-crop 무회귀).
+    fun `Image inverseTransformPoint — crop=null 이면 bounds 중심 (비-crop 무회귀)`() {
+        // crop==null → F==bounds → pivot 이 bounds 중심으로 환원(비-crop 무회귀).
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         val image = ImageElement(
             id = ElementId.generate(),
@@ -351,16 +345,32 @@ class ElementRebuilderTest : BaseTest() {
             style = ImageStyle.DEFAULT
         )
         val point = PointEMU(700, 700)
-        val cropTrue = imageRebuilder.inverseTransformPoint(image, point, cropping = true)
-        val cropFalse = imageRebuilder.inverseTransformPoint(image, point, cropping = false)
-        assertEquals(cropFalse, cropTrue)
-        assertEquals(transform.inverseApplyWithBounds(point, image.bounds), cropTrue)
+        val actual = imageRebuilder.inverseTransformPoint(image, point)
+        assertEquals(transform.inverseApplyWithBounds(point, image.bounds), actual)
     }
 
     @Test
     fun `rotationCenter — bounds 중심`() {
         assertEquals(PointEMU(500, 500), shapeRebuilder.rotationCenter(squareShape()))
         assertEquals(PointEMU(500, 500), imageRebuilder.rotationCenter(squareImage()))
+    }
+
+    @Test
+    fun `rotationCenter — cropped 이미지는 F 중심 + offset (bounds 중심과 상이)`() {
+        // off-center crop 으로 F 중심(500,500)이 bounds 중심(400,400)과 상이. transform.offset(30,-40)
+        // 가산 → 가시 중심 (530,460). crop 이미지의 회전 pivot 이 committed 렌더 F 중심과 정합함을
+        // 입증한다(bounds 중심 400,400 + offset 이면 RED — false-green 차단).
+        // bounds=(200,200,600,600) 중심(400,400). crop=(0.2,0.2,0.6,0.6) → F=(0,0,1000,1000) 중심(500,500).
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(200, 200, 600, 600),
+            zOrder = 0,
+            referenceKey = "media/img-test.png",
+            mimeType = "image/png",
+            transform = ElementTransform(offsetX = 30, offsetY = -40),
+            style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
+        )
+        assertEquals(PointEMU(530, 460), imageRebuilder.rotationCenter(image))
     }
 
     // ========================================

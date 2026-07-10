@@ -67,7 +67,8 @@ interface ElementRebuilder<E : PageElement> {
     fun rebuildRotated(element: E, angleDelta: Float): E
 
     /**
-     * 회전/리사이즈 pivot — handle grab 역변환·회전 보정용 중심점 (일반적으로 bounds 중심).
+     * 회전/리사이즈 pivot — handle grab 역변환·회전 보정용 중심점. 도형·무-crop 이미지는 bounds
+     * 중심, crop 이미지는 full-source frame F 중심(+ transform.offset)을 반환합니다.
      *
      * @param element pivot 산출 대상 element.
      * @return pivot 좌표 (Page-local EMU).
@@ -82,18 +83,16 @@ interface ElementRebuilder<E : PageElement> {
      * 본 전략 구현이 책임집니다 — 회전된 element 의 핸들 grab 을 원본 bounds 좌표계의 핸들
      * 좌표와 비교 가능하도록 환산합니다.
      *
-     * [cropping] 은 역변환 pivot 을 결정합니다 — crop 편집-중([ElementTransformMode.CROPPING])
-     * 이미지의 프리뷰는 full-source frame F 중심 pivot 으로 그려지므로, 그 hit 역변환도 F 중심
-     * 이어야 핸들 마커·본체·hit 가 정합합니다. `true` 이면 F 중심(이미지 전용), `false` 이면 공용
-     * bounds 중심을 pivot 으로 씁니다. crop 을 지원하지 않는 element(도형)나 무-crop 이미지에서는
-     * F == bounds 라 [cropping] 값과 무관하게 bounds 중심으로 환원됩니다(무회귀).
+     * 역변환 pivot 은 element 의 편집 프리뷰·committed 본체·핸들 렌더가 공유하는 transform pivot
+     * 과 동일해야 핸들 마커·본체·hit 판정이 정합합니다. 이미지는 full-source frame F 중심(crop 이
+     * 적용되면 bounds 중심과 상이하고, 무-crop 이면 F == bounds 로 환원), 도형은 geometry bounds
+     * 중심을 pivot 으로 씁니다.
      *
      * @param element 역변환 기준 element.
      * @param point 역변환할 점 (Page-local EMU, 화면 공간).
-     * @param cropping crop 편집-중이면 true → F(full-source frame) 중심 pivot. false → bounds 중심.
      * @return 원본 geometry 공간으로 역변환된 점 (identity transform 이면 [point] 그대로).
      */
-    fun inverseTransformPoint(element: E, point: PointEMU, cropping: Boolean): PointEMU
+    fun inverseTransformPoint(element: E, point: PointEMU): PointEMU
 
     /**
      * 현재 crop 분율을 반환합니다 — crop 편집 산식(F 역산 · dirty-guard)의 base 입력.

@@ -98,34 +98,30 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
     }
 
     override fun rotationCenter(element: ImageElement): PointEMU {
-        // 가시(applied) 중심 = bounds 중심 + transform.offset.
-        // ElementTransform.apply 순서가 Scale -> Rotate(pivot=bounds 중심) -> Translate(offset) 이므로,
-        // 회전 핸들이 실제로 그려지는 가시 중심은 bounds 중심에 offset 을 더한 좌표다. scale 은
-        // 중심을 불변으로 두므로 offset 만 가산하면 충분하다. offset 을 누락하면 한 번이라도 이동된
-        // (offset != 0) element 의 회전 각도 산출 pivot 이 가시 중심과 어긋나 회전이 흔들린다.
-        val bounds = element.bounds
+        // 가시(applied) 중심 = full-source frame F 중심 + transform.offset.
+        // crop 이 적용된 이미지는 transform(scale/rotation)이 소스 전체(F)에 적용된 것이므로 회전
+        // pivot 도 F 중심이어야 편집 프리뷰·committed 본체·핸들 렌더·hit 와 정합한다(무-crop 이면
+        // F==bounds 라 bounds 중심으로 환원 — 비-crop 무회귀). ElementTransform.apply 순서가
+        // Scale -> Rotate(pivot=F 중심) -> Translate(offset) 이므로, 회전 핸들이 실제로 그려지는
+        // 가시 중심은 F 중심에 offset 을 더한 좌표다. scale 은 중심을 불변으로 두므로 offset 만
+        // 가산하면 충분하며, offset 을 누락하면 한 번이라도 이동된(offset != 0) element 의 회전 각도
+        // 산출 pivot 이 가시 중심과 어긋나 회전이 흔들린다.
+        val pivot = ImageCropGeometry.effectiveTransformPivot(element.bounds, element.style.crop)
         return PointEMU(
-            bounds.centerX + element.transform.offsetX,
-            bounds.centerY + element.transform.offsetY
+            pivot.x + element.transform.offsetX,
+            pivot.y + element.transform.offsetY
         )
     }
 
-    override fun inverseTransformPoint(
-        element: ImageElement,
-        point: PointEMU,
-        cropping: Boolean
-    ): PointEMU =
-        if (cropping) {
-            // crop 편집-중: 프리뷰가 F(full-source frame) 중심 pivot 으로 그려지므로 hit 역변환도
-            // F 중심으로 강결합해 핸들 마커·본체·hit 판정을 정합시킨다(버그 X 편집-중 해소). 공용
-            // inverseApplyWithBounds(bounds 중심)를 우회하고 F 중심 pivot 을 직접 적용한다.
-            // crop==null 이면 F==bounds 라 아래 SELECTED 경로와 동일 pivot 으로 환원된다(무회귀).
-            val pivot = ImageCropGeometry.effectiveTransformPivot(element.bounds, element.style.crop)
-            element.transform.inverseApply(point, pivot.x, pivot.y)
-        } else {
-            // SELECTED(resize/rotation) 및 committed hit: 공용 bounds 중심 pivot 유지(비회귀).
-            element.transform.inverseApplyWithBounds(point, element.bounds)
-        }
+    override fun inverseTransformPoint(element: ImageElement, point: PointEMU): PointEMU {
+        // hit 역변환 pivot 을 full-source frame F 중심으로 강결합한다 — 편집 프리뷰·committed 본체·
+        // 핸들 렌더가 모두 F 중심 pivot 으로 그려지므로, hit 판정도 동일 F 중심이어야 핸들 마커·
+        // 본체·hit 가 세션/재로드 무관하게 정합한다. 공용 inverseApplyWithBounds(bounds 중심)를
+        // 우회하고 F 중심 pivot 을 직접 적용한다. crop==null 이면 F==bounds 라 공용 경로와 동일
+        // pivot 으로 환원된다(비-crop 무회귀).
+        val pivot = ImageCropGeometry.effectiveTransformPivot(element.bounds, element.style.crop)
+        return element.transform.inverseApply(point, pivot.x, pivot.y)
+    }
 
     override fun currentCrop(element: ImageElement): ImageCrop? = element.style.crop
 
