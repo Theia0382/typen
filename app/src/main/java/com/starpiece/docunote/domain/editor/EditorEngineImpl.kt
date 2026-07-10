@@ -1873,9 +1873,9 @@ class EditorEngineImpl(
      *
      * # 좌표 무해석 (도메인 순수성)
      *
-     * [element] 의 **effective 위치**(base geometry + [ElementTransform])가 [toPageId] page-local 로
-     * 정합하며, cross-page 변위는 transform.offset 에 담긴다 (base geometry/vertices 는 rebase 하지
-     * 않는다). 본 helper 는 좌표를 해석하지 않고 id 매칭 이동만 수행합니다.
+     * [element] 의 **effective 위치**(base geometry + [com.starpiece.docunote.domain.layout.model.ElementTransform])
+     * 가 [toPageId] page-local 로 정합하며, cross-page 변위는 transform.offset 에 담긴다 (base
+     * geometry/vertices 는 rebase 하지 않는다). 본 helper 는 좌표를 해석하지 않고 id 매칭 이동만 수행합니다.
      *
      * # invariant 자명 만족
      *

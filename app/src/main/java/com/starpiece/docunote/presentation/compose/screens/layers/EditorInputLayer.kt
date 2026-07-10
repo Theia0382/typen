@@ -2004,13 +2004,13 @@ internal fun executeElementDrag(
  * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — [ElementTransformController.move] 직후
  * live ephemeral element 의 중심(bounds center, 현 owner page-local)을 content-global 로 승격해
  * 어느 band 에 속하는지 재판정하고, 현 ephemeral owner 와 다른 band 로 넘어갔으면
- * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮기고 geometry 를 새 owner
- * page-local 기준으로 rebase 한다 (dispatch 0 — release 시 relocate commit).
+ * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮기고 effective 위치를 새 owner
+ * page-local 로 정합한다(transform.offset 누적, base geometry 불변; dispatch 0 — release 시 relocate commit).
  *
- * rebase 는 element 의 절대 content 위치를 보존하는 **순수 좌표계 이동**(page 간 상수 pageTop 차분과
- * 상쇄)이므로, session anchor([ElementManipulationSession.grabHit] /
+ * transform.offset 누적은 element 의 절대 content 위치를 보존하는 **순수 좌표계 이동**(page 간 상수
+ * pageTop 차분과 상쇄)이므로, session anchor([ElementManipulationSession.grabHit] /
  * [ElementManipulationSession.previousHit] / [ElementManipulationSession.rotationCenter], 모두
- * content-global) 는 owner 재귀속에 불변이라 재-seed 가 불필요하다. 결과로 ephemeral geometry 가
+ * content-global) 는 owner 재귀속에 불변이라 재-seed 가 불필요하다. 결과로 element 의 effective 위치가
  * 항상 현 owner page 안에 머물러 ephemeral 렌더 레이어의 owner pageTop 주입과 정합한다.
  *
  * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
@@ -2061,8 +2061,8 @@ private fun reattributeOwnerIfCrossedBand(
 
     if (newBand == oldOwner) return
 
-    // Δtop = old/new owner pageTop 차분(px)을 EMU 로 — geometry 를 새 owner page-local 로 rebase
-    // 하되 절대 content 위치는 불변(page 간 상수 pageTop 차분과 상쇄).
+    // Δtop = old/new owner pageTop 차분(px)을 EMU 로 — transform.offset 에 누적해 effective 위치를
+    // 새 owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 pageTop 차분과 상쇄).
     val newTopPx = inputCoordinateResolver.pageTopContentPx(document, newBand, dpi) ?: return
     val deltaYEmu = CoordinateSystem.pixelToEMU(oldTopPx - newTopPx, dpi)
     controller.rebaseOwner(newBand, deltaYEmu)

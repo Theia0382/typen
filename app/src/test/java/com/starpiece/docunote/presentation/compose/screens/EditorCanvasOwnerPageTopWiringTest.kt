@@ -48,25 +48,40 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * N-1 봉인 — owner≠첫-page(비-P0) element 의 ephemeral 렌더 owner pageTop 주입 경로를 **실
- * [EditorCanvas] 호스팅** 으로 구동해, EditorCanvas 의 remember-블록
- * (`effectiveOwnerPageId = ephemeralOwnerPageId ?: findOwnerPageId` →
- * [InputCoordinateResolver.pageTopContentPx]) 이 산출해 [ShapeLayer]/[ImageLayer] 의
- * `ownerPageTopContentPx` 파라미터로 주입하는 값을 관측한다.
+ * N-1 봉인 — element 레이어(ShapeLayer/ImageLayer)에 하향할 `ownerPageTopContentPx` 를 산출하는
+ * **실 [EditorCanvas] remember-블록** 을 실 호스팅으로 구동해, 그 블록이 owner 를 해석하고
+ * [InputCoordinateResolver.pageTopContentPx] 로 pageTop 을 산출하는 경로를 봉인한다.
+ *
+ * remember-블록의 owner 해석은 두 분기다:
+ * `effectiveOwnerPageId = ephemeralOwnerPageId ?: selectedElement?.let { findOwnerPageId(it) }`.
+ * 본 테스트는 **양 분기** 를 각각 구동한다:
+ * - **committed 분기(`?:` 우항)**: `ephemeralOwnerPageId = null` → 선택 element 의 committed
+ *   owner 를 [Document.findOwnerPageId] 로 해석. 선택 element 를 비-첫-page(P1, A5)에 두어
+ *   owner≠band 를 만든다.
+ * - **ephemeral 분기(`?:` 좌항)**: `ephemeralOwnerPageId` 를 committed owner 와 **다른** band 로
+ *   주입(mid-drag cross-page 재귀속 상태)해 override 가 committed 해석을 앞서는지 봉인한다.
  *
  * # 무엇을 봉인하는가 (기존 가드와의 차이)
  *
  * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
  * 는 `drawShapeLayerContent` / `drawImageLayerContent` 에 `ownerPageTopContentPx` 를 **직접
- * 주입** 해 draw translate 를 검증한다 — EditorCanvas 의 remember-블록(effective owner 해석 →
- * pageTopContentPx 산출 → 파라미터 결선)을 **우회** 한다. 같은 파일의 배선 가드는 resolver
- * 를 **고립** 호출한다. [EditorCanvasRealHostingPlacementTest] 는 shape/imageViewModel·renderer
- * 를 전부 null 로 두어 element 레이어를 **미구동** 한다.
+ * 주입** 해 draw translate 를 검증한다 — remember-블록(effective owner 해석 → pageTopContentPx
+ * 산출)을 **우회** 한다. 같은 파일의 배선 가드는 resolver 를 **고립** 호출한다.
+ * [EditorCanvasRealHostingPlacementTest] 는 shape/imageViewModel·renderer 를 전부 null 로 두어
+ * element 레이어를 **미구동** 한다.
  *
  * 본 테스트는 그 세 seam 사이의 **합성 경로** 를 봉인한다: 실 EditorCanvas 를 비-null
- * shapeViewModel/imageViewModel + renderer 로 호스팅하고, 선택 element 를 owner≠band(P1, A5)
- * 로 두어, remember-블록이 **선택 element 로부터** owner 를 [Document.findOwnerPageId] 로 해석해
- * resolver 를 그 owner 로 호출하고 그 반환값이 곧 레이어에 주입되는 값임을 관측한다.
+ * shapeViewModel/imageViewModel + renderer 로 호스팅하고, remember-블록이 **선택 element /
+ * ephemeral override 로부터** owner 를 해석해 resolver 를 그 owner 로 호출하도록 구동한다.
+ *
+ * # 관측 범위 (무엇을 관측하고, 무엇을 하류 가드가 봉인하는가)
+ *
+ * 본 테스트가 단언하는 것은 remember-블록이 산출해 파라미터에 대입하는 값의 **원천** — resolver
+ * 호출 (pageId, 반환값) 이다. 이 원천 → `ownerPageTopContentPx =` 변수 결선 → ShapeLayer/ImageLayer
+ * 파라미터 → draw translate 의 **하류 seam** 은
+ * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
+ * (param→draw translate) 와 [EditorCanvasRealHostingPlacementTest] (레이어 배치) 가 각각 봉인한다.
+ * 즉 원천(remember-블록 우회) gap 을 본 테스트가, 하류(param→draw) 를 별 가드가 담당하는 seam 분해다.
  *
  * # 오라클 설계 (Compose oracle 원칙)
  *
@@ -77,20 +92,24 @@ import org.robolectric.annotation.Config
  * - **독립 리터럴**: 기대 pageTop 을 owner(P1) 앞 첫 page(A4) 높이로부터
  *   [CoordinateSystem.emuToPixel] **단일 변환** 으로 산출한 [ownerP1TopPx] 로 고정한다 — 누적
  *   loop 재유도 없음, resolver 재호출로 기대값 유도 없음.
- * - **owner≠band 확증**: 캡처된 pageId 가 첫 page(P0) 가 **아님** 을 함께 단언해, 첫-page
- *   fallback(pageTop=0) 이 아니라 실제 비-P0 owner 가 해석되었음을 봉인한다.
+ * - **code-produced 단언만**: (1) 캡처된 call 이 기대 owner page 로 존재하고 (2) 그 반환값이
+ *   [ownerP1TopPx] (비-0) 임을 단언한다 — 첫-page fallback(pageTop=0) 배제. ephemeral 분기는
+ *   committed owner page 로의 호출이 **없음** 을 함께 단언해 좌항 우선(override precedence)을 봉인한다.
+ *   fixture 상수 간 비교(항진) 는 쓰지 않는다.
  *
  * # pre-fix RED
  *
  * owner pageTop 주입 이전에는 EditorCanvas 에 이 remember-블록이 없어 resolver 가 선택
- * element 의 owner 로 호출되지 않았다(주입값 0 / 미결선). 그 상태에서는 캡처가 0 건이므로
- * "owner=P1 로 [ownerP1TopPx] 호출" 단언이 구조적으로 실패(RED)한다.
+ * element / ephemeral override 의 owner 로 호출되지 않았다(주입값 0 / 미결선). 그 상태에서는
+ * 캡처가 0 건이므로 "owner 로 [ownerP1TopPx] 호출" 단언이 구조적으로 실패(RED)한다.
  *
  * # 환경
  *
- * landscape viewport + A4(P0)·A5(P1) 2-page 문서. 선택 element 는 P1(A5) 에 존재하여
- * findOwnerPageId 가 P1 을 해석하고 그 pageTop = 앞선 A4 높이(px) 다. 페이지 마진 0 —
- * content 높이 = page 높이(px) 로 리터럴 산출을 단순화한다(배선 가드 fixture 와 동형).
+ * landscape viewport + A4(P0)·A5(P1) 2-page 문서. 기대 pageTop 은 owner page 앞선 page 들의
+ * **전체 page 높이**([PageSize.heightEmu]) 누적을 content pixel 로 변환한 값이며 페이지 마진과
+ * 무관하다([ViewportManagerImpl] 이 여백을 빼지 않고 page 높이를 누적하기 때문). P1 앞엔 A4 한
+ * 장뿐이므로 [ownerP1TopPx] = `emuToPixel(A4.heightEmu, dpi)` 단일 변환으로 리터럴이 성립한다.
+ * 마진 0 fixture 는 배선 가드 fixture 와의 동형 유지를 위한 것이지 리터럴 성립의 근거가 아니다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -112,13 +131,13 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private val viewportWidth = 2000
     private val viewportHeight = 1400
 
-    // ==================== ShapeLayer 주입 경로 ====================
+    // ==================== committed 분기 (`?:` 우항 — findOwnerPageId) ====================
 
     @Test
-    fun editorCanvas_injectsOwnerPageTop_forShapeSelectedOnNonFirstPage() {
+    fun editorCanvas_injectsCommittedOwnerPageTop_forShapeSelectedOnNonFirstPage() {
         val shape = shapeAt(0, 0, 1000, 1000)
-        val document = twoPageDocWithOwnerOnPage1(shape)
-        val ownerPageId = document.pages[1].id
+        val document = twoPageDocOwnerOnPage1(shape)
+        val committedOwner = document.pages[1].id
 
         val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
@@ -128,6 +147,90 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             every { liveShapeState } returns MutableStateFlow(null)
         }
 
+        hostShapeLayer(document, recording, shapeViewModel)
+
+        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedTopPx = ownerP1TopPx)
+    }
+
+    @Test
+    fun editorCanvas_injectsCommittedOwnerPageTop_forImageSelectedOnNonFirstPage() {
+        val image = imageAt(0, 0, 1000, 1000)
+        val document = twoPageDocOwnerOnPage1(image)
+        val committedOwner = document.pages[1].id
+
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
+            every { imageMode } returns MutableStateFlow(ElementTransformMode.SELECTED)
+            every { selectedImageElement } returns MutableStateFlow(image)
+            every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
+        }
+
+        hostImageLayer(document, recording, imageViewModel)
+
+        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedTopPx = ownerP1TopPx)
+    }
+
+    // ==================== ephemeral 분기 (`?:` 좌항 — override precedence) ====================
+
+    @Test
+    fun editorCanvas_injectsEphemeralOwnerPageTop_overCommittedOwner_forShape() {
+        // 선택 element 는 P0 에 committed(pageTop=0) — ephemeralOwnerPageId=P1(비-P0) override.
+        // 좌항이 우항을 앞서면 resolver 는 P1 로만 호출되고 P0 호출은 없다.
+        val shape = shapeAt(0, 0, 1000, 1000)
+        val document = twoPageDocOwnerOnPage0(shape)
+        val committedOwner = document.pages[0].id
+        val ephemeralOwner = document.pages[1].id
+
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
+            every { shapeMode } returns MutableStateFlow(ElementTransformMode.MOVING)
+            every { selectedShapeElement } returns MutableStateFlow(shape)
+            every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(ephemeralOwner)
+            every { liveShapeState } returns MutableStateFlow(null)
+        }
+
+        hostShapeLayer(document, recording, shapeViewModel)
+
+        assertResolverOwnerCall(
+            recording,
+            expectedOwnerId = ephemeralOwner,
+            expectedTopPx = ownerP1TopPx,
+            forbiddenOwnerId = committedOwner
+        )
+    }
+
+    @Test
+    fun editorCanvas_injectsEphemeralOwnerPageTop_overCommittedOwner_forImage() {
+        val image = imageAt(0, 0, 1000, 1000)
+        val document = twoPageDocOwnerOnPage0(image)
+        val committedOwner = document.pages[0].id
+        val ephemeralOwner = document.pages[1].id
+
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
+            every { imageMode } returns MutableStateFlow(ElementTransformMode.MOVING)
+            every { selectedImageElement } returns MutableStateFlow(image)
+            every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(ephemeralOwner)
+        }
+
+        hostImageLayer(document, recording, imageViewModel)
+
+        assertResolverOwnerCall(
+            recording,
+            expectedOwnerId = ephemeralOwner,
+            expectedTopPx = ownerP1TopPx,
+            forbiddenOwnerId = committedOwner
+        )
+    }
+
+    // ==================== 공통 호스팅 / 단언 ====================
+
+    /** 실 EditorCanvas 를 비-null shapeViewModel + renderer 로 호스팅해 remember-블록을 구동한다. */
+    private fun hostShapeLayer(
+        document: Document,
+        recording: RecordingInputCoordinateResolver,
+        shapeViewModel: ShapeViewModel
+    ) {
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -153,25 +256,14 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
-
-        assertOwnerPageTopInjected(recording, ownerPageId, firstPageId = document.pages[0].id)
     }
 
-    // ==================== ImageLayer 주입 경로 ====================
-
-    @Test
-    fun editorCanvas_injectsOwnerPageTop_forImageSelectedOnNonFirstPage() {
-        val image = imageAt(0, 0, 1000, 1000)
-        val document = twoPageDocWithOwnerOnPage1(image)
-        val ownerPageId = document.pages[1].id
-
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
-        val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
-            every { imageMode } returns MutableStateFlow(ElementTransformMode.SELECTED)
-            every { selectedImageElement } returns MutableStateFlow(image)
-            every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
-        }
-
+    /** 실 EditorCanvas 를 비-null imageViewModel + renderer 로 호스팅해 remember-블록을 구동한다. */
+    private fun hostImageLayer(
+        document: Document,
+        recording: RecordingInputCoordinateResolver,
+        imageViewModel: ImageViewModel
+    ) {
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -197,29 +289,30 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
-
-        assertOwnerPageTopInjected(recording, ownerPageId, firstPageId = document.pages[0].id)
     }
-
-    // ==================== 공통 단언 ====================
 
     /**
      * EditorCanvas 가 실제로 호출한 [InputCoordinateResolver.pageTopContentPx] 캡처가
-     * owner(비-P0) page 로 [ownerP1TopPx] 를 산출했음을 봉인한다.
+     * [expectedOwnerId] page 로 [expectedTopPx] 를 산출했음을 봉인한다(레이어 주입값의 원천).
      *
-     * - owner page 로의 호출이 존재(선택 element → findOwnerPageId 해석)한다.
-     * - 그 반환값이 독립 리터럴 [ownerP1TopPx] 와 일치(올바른 좌표계/누적)한다.
-     * - owner page 가 첫 page(P0) 가 아니다(첫-page fallback pageTop=0 이 아님 — owner≠band 확증).
+     * - [expectedOwnerId] 로의 호출이 존재(remember-블록이 그 owner 를 해석)한다.
+     * - 그 반환값이 독립 리터럴 [expectedTopPx](비-0)와 일치 — 올바른 좌표계/누적이며 첫-page
+     *   fallback(pageTop=0)이 아니다.
+     * - [forbiddenOwnerId] 지정 시(ephemeral 분기) 그 page 로의 호출이 **없음** 을 단언해
+     *   좌항(ephemeralOwnerPageId) 이 우항(committed findOwnerPageId) 을 앞섬을 봉인한다.
      */
-    private fun assertOwnerPageTopInjected(
+    private fun assertResolverOwnerCall(
         recording: RecordingInputCoordinateResolver,
-        ownerPageId: PageId,
-        firstPageId: PageId
+        expectedOwnerId: PageId,
+        expectedTopPx: Float,
+        forbiddenOwnerId: PageId? = null
     ) {
-        val ownerCall = recording.pageTopCalls.firstOrNull { it.pageId == ownerPageId }
+        val ownerCall = recording.pageTopCalls.firstOrNull { it.pageId == expectedOwnerId }
         assertThat(ownerCall).isNotNull()
-        assertThat(ownerCall!!.result).isEqualTo(ownerP1TopPx)
-        assertThat(ownerPageId).isNotEqualTo(firstPageId)
+        assertThat(ownerCall!!.result).isEqualTo(expectedTopPx)
+        if (forbiddenOwnerId != null) {
+            assertThat(recording.pageTopCalls.any { it.pageId == forbiddenOwnerId }).isFalse()
+        }
     }
 
     // ==================== 지원 타입 / fixture ====================
@@ -267,10 +360,20 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         override fun invalidateAllCaches() { /* no-op */ }
     }
 
-    /** owner element 를 page-index 1(A5) 에 둔 A4·A5 2-page 문서 — 앞선 A4 하나가 owner pageTop 을 만든다. */
-    private fun twoPageDocWithOwnerOnPage1(owner: PageElement): Document {
+    /** owner element 를 page-index 1(A5) 에 둔 A4·A5 2-page 문서 — committed owner=P1(비-P0). */
+    private fun twoPageDocOwnerOnPage1(owner: PageElement): Document {
         val page0 = page(PageId.generate(), PageSize.A4, emptyList())
         val page1 = page(PageId.generate(), PageSize.A5, listOf(owner))
+        return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+    }
+
+    /**
+     * owner element 를 page-index 0(A4) 에 둔 A4·A5 2-page 문서 — committed owner=P0(pageTop=0).
+     * ephemeral override 를 P1 으로 주입해 좌항 우선을 봉인하는 데 쓴다.
+     */
+    private fun twoPageDocOwnerOnPage0(owner: PageElement): Document {
+        val page0 = page(PageId.generate(), PageSize.A4, listOf(owner))
+        val page1 = page(PageId.generate(), PageSize.A5, emptyList())
         return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
     }
 
