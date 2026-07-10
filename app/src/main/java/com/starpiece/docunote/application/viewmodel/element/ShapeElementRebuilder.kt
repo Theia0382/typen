@@ -195,6 +195,17 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
             HandlePosition.ROTATION -> {
                 return shape.geometry
             }
+            HandlePosition.CROP_TOP_LEFT,
+            HandlePosition.CROP_TOP_CENTER,
+            HandlePosition.CROP_TOP_RIGHT,
+            HandlePosition.CROP_MIDDLE_LEFT,
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            HandlePosition.CROP_BOTTOM_LEFT,
+            HandlePosition.CROP_BOTTOM_CENTER,
+            HandlePosition.CROP_BOTTOM_RIGHT -> {
+                // crop 핸들은 이미지 crop 창 조정 전용으로 도형 리사이즈에 적용되지 않습니다.
+                return shape.geometry
+            }
         }
 
         return shape.geometry.copy(vertices = listOf(newTopLeft, newBottomRight))

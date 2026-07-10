@@ -71,16 +71,44 @@ enum class HandlePosition(
     LINE_START(deltaXSign = 0, deltaYSign = 0),
     /** 선형 도형 끝점 핸들 */
     @SerialName("LINE_END")
-    LINE_END(deltaXSign = 0, deltaYSign = 0);
+    LINE_END(deltaXSign = 0, deltaYSign = 0),
+
+    /** crop 좌상단 */
+    @SerialName("CROP_TOP_LEFT")
+    CROP_TOP_LEFT(deltaXSign = -1, deltaYSign = -1),
+    /** crop 상단 중앙 */
+    @SerialName("CROP_TOP_CENTER")
+    CROP_TOP_CENTER(deltaXSign = 0, deltaYSign = -1),
+    /** crop 우상단 */
+    @SerialName("CROP_TOP_RIGHT")
+    CROP_TOP_RIGHT(deltaXSign = 1, deltaYSign = -1),
+    /** crop 좌측 중앙 */
+    @SerialName("CROP_MIDDLE_LEFT")
+    CROP_MIDDLE_LEFT(deltaXSign = -1, deltaYSign = 0),
+    /** crop 우측 중앙 */
+    @SerialName("CROP_MIDDLE_RIGHT")
+    CROP_MIDDLE_RIGHT(deltaXSign = 1, deltaYSign = 0),
+    /** crop 좌하단 */
+    @SerialName("CROP_BOTTOM_LEFT")
+    CROP_BOTTOM_LEFT(deltaXSign = -1, deltaYSign = 1),
+    /** crop 하단 중앙 */
+    @SerialName("CROP_BOTTOM_CENTER")
+    CROP_BOTTOM_CENTER(deltaXSign = 0, deltaYSign = 1),
+    /** crop 우하단 */
+    @SerialName("CROP_BOTTOM_RIGHT")
+    CROP_BOTTOM_RIGHT(deltaXSign = 1, deltaYSign = 1);
 
     /**
      * 크기 조절 핸들인지 확인
      *
-     * 회전 핸들과 선형 도형 핸들은 크기 조절 핸들이 아닙니다.
+     * 회전 핸들, 선형 도형 핸들, crop 핸들은 크기 조절 핸들이 아닙니다.
+     * crop 핸들은 [deltaXSign]/[deltaYSign] 부호를 resize 핸들과 공유하지만
+     * bounds 크기 조절이 아닌 crop 창(window) 조정에 사용되므로 별도로 분리합니다.
      *
      * @return 크기 조절 핸들이면 true
      */
-    fun isResizeHandle(): Boolean = this != ROTATION && this != LINE_START && this != LINE_END
+    fun isResizeHandle(): Boolean =
+        this != ROTATION && this != LINE_START && this != LINE_END && !isCropHandle()
 
     /**
      * 선형 도형 핸들인지 확인
@@ -90,6 +118,17 @@ enum class HandlePosition(
      * @return 선형 도형 핸들이면 true
      */
     fun isLineHandle(): Boolean = this == LINE_START || this == LINE_END
+
+    /**
+     * crop 핸들인지 확인
+     *
+     * crop 편집 mode(CROPPING)에서 crop 창(window)의 8방향 조정 핸들 여부를 판별합니다.
+     * resize 핸들과 좌표·시각·라우팅이 분리되며, drag 라우팅에서 resize 분기보다 앞서
+     * crop 분기로 보내는 판별자로 사용됩니다.
+     *
+     * @return crop 핸들이면 true
+     */
+    fun isCropHandle(): Boolean = this in CROP_HANDLES
 
     companion object {
 
@@ -116,6 +155,18 @@ enum class HandlePosition(
          * 공유 인프라로 추출했습니다.
          */
         const val DEFAULT_HANDLE_RADIUS = 91440
+
+        /**
+         * crop 핸들 집합 (8방향)
+         *
+         * crop 편집 mode(CROPPING)에서 노출되는 crop 창 조정 핸들의 집합입니다.
+         * [isCropHandle] 판별과 [cropHandlePositions] 좌표 계산의 단일 정의원(SSoT)입니다.
+         */
+        val CROP_HANDLES: Set<HandlePosition> = setOf(
+            CROP_TOP_LEFT, CROP_TOP_CENTER, CROP_TOP_RIGHT,
+            CROP_MIDDLE_LEFT, CROP_MIDDLE_RIGHT,
+            CROP_BOTTOM_LEFT, CROP_BOTTOM_CENTER, CROP_BOTTOM_RIGHT
+        )
 
         // ========== 공유 함수 (#1, #2) ==========
 
@@ -147,6 +198,29 @@ enum class HandlePosition(
                 BOTTOM_CENTER to PointEMU(bounds.centerX, bounds.bottom),
                 BOTTOM_RIGHT to PointEMU(bounds.right, bounds.bottom),
                 ROTATION to PointEMU(bounds.centerX, bounds.top - ROTATION_HANDLE_OFFSET)
+            )
+        }
+
+        /**
+         * crop rect 기반 8방향 crop 핸들 좌표 계산
+         *
+         * crop 편집 mode(CROPPING)에서 crop 창(window)의 8방향(꼭짓점 4 + 변 중점 4) 조정
+         * 핸들 좌표를 계산합니다. [boundsHandlePositions] 와 좌표 규칙(꼭짓점/변 중점)은 동일하나
+         * 회전 핸들을 포함하지 않으며(crop 은 회전 없음) resize 핸들과 hit·시각이 분리됩니다.
+         *
+         * @param cropRect crop 창의 바운딩 박스 (EMU 좌표)
+         * @return HandlePosition -> PointEMU 매핑 (8개: 8방향, 회전 없음)
+         */
+        fun cropHandlePositions(cropRect: RectEMU): Map<HandlePosition, PointEMU> {
+            return mapOf(
+                CROP_TOP_LEFT to PointEMU(cropRect.left, cropRect.top),
+                CROP_TOP_CENTER to PointEMU(cropRect.centerX, cropRect.top),
+                CROP_TOP_RIGHT to PointEMU(cropRect.right, cropRect.top),
+                CROP_MIDDLE_LEFT to PointEMU(cropRect.left, cropRect.centerY),
+                CROP_MIDDLE_RIGHT to PointEMU(cropRect.right, cropRect.centerY),
+                CROP_BOTTOM_LEFT to PointEMU(cropRect.left, cropRect.bottom),
+                CROP_BOTTOM_CENTER to PointEMU(cropRect.centerX, cropRect.bottom),
+                CROP_BOTTOM_RIGHT to PointEMU(cropRect.right, cropRect.bottom)
             )
         }
 
