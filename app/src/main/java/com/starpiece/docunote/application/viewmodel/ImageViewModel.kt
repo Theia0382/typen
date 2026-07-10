@@ -333,6 +333,49 @@ class ImageViewModel(
         }
     }
 
+    // ==================== 이미지 crop 편집 (진입/종료 forward) ====================
+
+    /**
+     * crop 편집 진입 — [ElementTransformController.enterCropMode] forward.
+     *
+     * 선택 이미지를 [ElementTransformMode.CROPPING] 으로 전환합니다 (dispatch 0). 진입 후 crop 핸들
+     * drag 는 입력 레이어가 controller 를 프레임별로 직접 구동하며(`controller.crop`), 세션 커밋은
+     * [commitImageCrop] 이 단독으로 담당합니다(single-commit-on-exit). 선택 이미지가 없으면 no-op.
+     */
+    fun beginImageCrop() {
+        controller.enterCropMode()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "beginImageCrop")
+        }
+    }
+
+    /**
+     * crop 편집 커밋 — [ElementTransformController.commitCrop] forward.
+     *
+     * crop 세션 종료 트리거(패널 crop 토글 off / deselect / 타 element select)가 호출합니다.
+     * 세션 내 변경이 있으면 단일 [EditorCommand.ReplaceOverlay] 로 커밋하고 mode 를 SELECTED 로
+     * 되돌립니다 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합됩니다(AC3). CROPPING 이 아니면 no-op.
+     */
+    fun commitImageCrop() {
+        controller.commitCrop()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "commitImageCrop")
+        }
+    }
+
+    /**
+     * crop 편집 세션-전체 취소 — [ElementTransformController.cancelCrop] forward.
+     *
+     * 진입 시점 상태로 ephemeral 을 원복하고 mode 를 SELECTED 로 되돌립니다
+     * (dispatch 0). crop 핸들 drag 도중의 mid-drag 취소(세션 유지)와 달리 세션 전체를 취소합니다.
+     */
+    fun cancelImageCrop() {
+        controller.cancelCrop()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "cancelImageCrop")
+        }
+    }
+
     // ==================== 이미지 편집 (스타일, 고유) ====================
 
     /**

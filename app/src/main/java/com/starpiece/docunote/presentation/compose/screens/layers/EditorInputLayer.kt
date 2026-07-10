@@ -26,6 +26,7 @@ import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
@@ -1934,8 +1935,13 @@ internal fun executeElementContextMenu(
  * move / resize / rotate 산식을 [ElementTransformController] 에 위임한다.
  *
  * - **move** (body grab) — 직전 hit 대비 frame-증분(additive 누적 = total 동치).
+ * - **crop** (CROP_\* handle) — grab 시점 대비 누적 total-delta(resize 동형). CROP_\* 도
+ *   `grabbedHandle != null` 이라 resize 분기 **앞**에 두어 resize 로의 오라우팅을 원천 차단한다.
  * - **resize** (corner / edge handle) — grab 시점 대비 누적 total-delta(증분 누적 drift 차단).
  * - **rotate** (rotation handle) — 회전 중심 기준 pointer 각도의 frame-증분.
+ *
+ * CROPPING 중 본체 drag(`grabbedHandle == null`)는 move 분기 앞에서 no-op 로 봉쇄한다 — move 로
+ * 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 crop 세션이 오염되기 때문이다.
  *
  * 변환 결과가 null(viewport 밖)이면 산식을 적용하지 않고 조기 종료한다(문서 외부 조기 종료).
  */
@@ -1981,12 +1987,29 @@ internal fun executeElementDrag(
             }
             session.previousHit = curHit
         }
+        grabbedHandle != null && grabbedHandle.isCropHandle() -> {
+            // crop 편집 — grab 시점 대비 누적 total-delta (resize 동형, grab-base). crop 분기는 resize
+            // 분기 **앞**에 둔다: CROP_* 도 grabbedHandle != null 이라 뒤에 두면 resize 로 오라우팅된다.
+            // crop 은 move 전용 cross-page 재귀속(reattributeOwnerIfCrossedBand)을 호출하지 않아
+            // 항상 same-page — commitCrop 이 단일 ReplaceOverlay 로 커밋한다.
+            val totalDeltaX = curHit.x - grabHit.x
+            val totalDeltaY = curHit.y - grabHit.y
+            controller.crop(grabbedHandle, totalDeltaX, totalDeltaY)
+            session.previousHit = curHit
+        }
         grabbedHandle != null -> {
             // 크기 조절 — grab 시점 대비 누적 total-delta (grab-base, 증분 누적 아님).
             val totalDeltaX = curHit.x - grabHit.x
             val totalDeltaY = curHit.y - grabHit.y
             controller.resize(grabbedHandle, totalDeltaX, totalDeltaY)
             session.previousHit = curHit
+        }
+        controller.mode.value == ElementTransformMode.CROPPING -> {
+            // CROPPING 중 본체 drag(grabbedHandle == null) 봉쇄 — move 분기 앞 no-op. 봉쇄가 없으면
+            // resolveHit 이 선택 element 의 본체 down 을 grabbedHandle=null Element hit 으로 산출하므로
+            // controller.move() 가 mode 를 CROPPING→MOVING 으로 뒤집어 (a) finishTransform CROPPING
+            // defer 무력화(의도치 않은 이동 커밋), (b) cross-page 재귀속('crop always same-page' 파손),
+            // (c) 프리뷰 게이트(cropPreviewActive = mode.isCropping) mid-gesture false 전환을 유발한다.
         }
         else -> {
             // 이동 — frame-증분 (직전 hit 대비, additive 누적).
