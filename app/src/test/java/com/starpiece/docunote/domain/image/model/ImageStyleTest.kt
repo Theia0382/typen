@@ -156,6 +156,50 @@ class ImageStyleTest : BaseTest() {
     }
 
     // ========================================================================
+    // withCrop — 설정/해제 + border 보존
+    // ========================================================================
+
+    @Test
+    fun `withCrop sets crop region`() {
+        val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
+
+        val style = ImageStyle.DEFAULT.withCrop(crop)
+
+        assertThat(style.crop).isEqualTo(crop)
+        assertThat(style.border).isNull()
+    }
+
+    @Test
+    fun `withCrop null clears crop`() {
+        val cropped = ImageStyle(crop = ImageCrop(left = 0.1f, top = 0.1f, right = 0.9f, bottom = 0.9f))
+
+        val style = cropped.withCrop(null)
+
+        assertThat(style.crop).isNull()
+    }
+
+    @Test
+    fun `withCrop preserves existing border`() {
+        val border = LineStyle(color = 0xFF00FF00.toInt(), width = 3.0f, dashPattern = LineDash.DASH)
+        val bordered = ImageStyle(border = border)
+
+        val style = bordered.withCrop(ImageCrop(left = 0.2f, top = 0.2f, right = 0.8f, bottom = 0.8f))
+
+        assertThat(style.border).isEqualTo(border)
+        assertThat(style.crop).isEqualTo(ImageCrop(left = 0.2f, top = 0.2f, right = 0.8f, bottom = 0.8f))
+    }
+
+    @Test
+    fun `withCrop does not mutate original`() {
+        val original = ImageStyle.DEFAULT
+
+        original.withCrop(ImageCrop(left = 0.1f, top = 0.1f, right = 0.9f, bottom = 0.9f))
+
+        assertThat(original.crop).isNull()
+        assertThat(original).isEqualTo(ImageStyle.DEFAULT)
+    }
+
+    // ========================================================================
     // 불변성
     // ========================================================================
 

@@ -4,8 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -16,6 +18,9 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -1082,5 +1087,75 @@ class DocumentValidatorTest {
             DocumentValidator.validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP4")
+    }
+
+    // ============================================================
+    // adviseImageCrop — 비-throw crop advisory (D7=C)
+    // ============================================================
+
+    /** 단일 ImageElement overlay (주어진 crop) 를 가진 valid Document 생성. */
+    private fun documentWithImageCrop(
+        crop: ImageCrop?,
+        elementId: ElementId = ElementId.generate()
+    ): Document {
+        val image = ImageElement(
+            id = elementId,
+            bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
+            zOrder = 0,
+            referenceKey = "media/test.png",
+            mimeType = "image/png",
+            style = if (crop == null) ImageStyle.DEFAULT else ImageStyle(crop = crop)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(image),
+            flow = TextFlow(paragraphs = listOf(newParagraph())),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page))
+    }
+
+    @Test
+    fun `adviseImageCrop returns empty for no crop`() {
+        val document = documentWithImageCrop(crop = null)
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop returns empty for contract-satisfying crop`() {
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop does not throw on malformed crop and reports it`() {
+        // left > right (x range invalid) + top out of [0,1] — init 은 non-throwing 이라 흡수됨
+        val malformed = ImageCrop(left = 0.9f, top = -0.5f, right = 0.1f, bottom = 0.5f)
+        val elementId = ElementId.generate()
+        val document = documentWithImageCrop(crop = malformed, elementId = elementId)
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().elementId).isEqualTo(elementId)
+        assertThat(advisories.first().crop).isEqualTo(malformed)
+        assertThat(advisories.first().message).contains("x range invalid")
+        assertThat(advisories.first().message).contains("y range invalid")
+    }
+
+    @Test
+    fun `adviseImageCrop does not affect throwing validate path`() {
+        // malformed crop 을 담은 Document 도 validate() 는 crop 을 검사하지 않으므로 통과.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 1.5f, top = 0f, right = 2.0f, bottom = 1f)
+        )
+
+        // throw 없이 정상 반환 (Loose 호환 보존 — crop 은 validate 경로 밖).
+        DocumentValidator.validate(document)
     }
 }
