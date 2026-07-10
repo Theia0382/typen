@@ -3,11 +3,13 @@ package com.starpiece.docunote.presentation.image.rendering
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -17,6 +19,7 @@ import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
 // 동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
 //   `Interface + InterfaceImpl` 패턴 (TextRendererImpl / BackgroundRendererImpl) 을 따른다.
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
+import kotlin.math.roundToInt
 
 /**
  * Canvas 기반 이미지 렌더러
@@ -28,7 +31,8 @@ import com.starpiece.docunote.presentation.rendering.ImageRenderer
  * 1. [ImageBitmapCache]에서 Bitmap 조회 (referenceKey -> raw byte -> Bitmap 디코딩 + LRU 캐시)
  * 2. EMU 좌표 -> Pixel 좌표 변환
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
- * 4. [Canvas.drawBitmap]으로 렌더링
+ * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.docunote.domain.image.model.ImageStyle.crop]
+ *    non-null 시 소스 픽셀 src [Rect] 로 부분영역만 clip — null 이면 전체 소스)
  * 5. 사용자 테두리 렌더링 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
  *    non-null 시 — [LinePaintConfigurator] 로 Paint 구성 후 [Canvas.drawRect])
  *
@@ -282,7 +286,15 @@ class ImageRendererImpl(
             dpi = dpi
         ) {
             if (bitmap != null) {
-                canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
+                // crop 단일 clip 지점 (SSoT). crop == null 이면 src == null fast path 로
+                // 전체 소스를 그린다 (무-crop 무회귀). crop != null 이면 정규화 분율을
+                // 소스 픽셀 src Rect 로 사상해 부분영역만 dstRect 에 그린다. 이 유일한
+                // drawBitmap 지점을 Editor / PDF / Thumbnail 3 committed 인스턴스가
+                // 동일 클래스 코드로 공유하므로 crop 시각 결과가 3 경로에 자동 전파된다.
+                val src: Rect? = element.style.crop?.let {
+                    cropToSrcRect(it, bitmap.width, bitmap.height)
+                }
+                canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)
                 // 사용자 테두리 — drawBitmap 직후 이미지 위에 그린다 (테두리 의미 정합).
                 // withElementTransform 블록 내부라 회전된 이미지의 테두리가 자동 회전 정합.
                 // STROKE drawRect 는 stroke 중심 정렬 (Shape 외곽선 / HandleRenderer 와 동일 거동).
@@ -346,6 +358,34 @@ class ImageRendererImpl(
     }
 
     // ========== Private 헬퍼 ==========
+
+    /**
+     * crop 정규화 분율 → 소스 비트맵 픽셀 src [Rect] (렌더 단일 clip 산식).
+     *
+     * [com.starpiece.docunote.domain.image.model.ImageStyle.crop] 의 정규화 분율(0..1,
+     * 소스-bitmap-local)을 소스 비트맵 픽셀 좌표 Rect 로 사상한다. presentation 유일의 crop
+     * 산식이며 [renderImageElement] 의 단일 [Canvas.drawBitmap] 지점에서만 호출된다.
+     *
+     * # 사상 정책
+     * - **반올림**: `round(분율 × dim)` — 각 경계를 최근접 정수 픽셀로.
+     * - **clamp**: `left ∈ [0, w-1]`, `top ∈ [0, h-1]`, `right ∈ [left+1, w]`,
+     *   `bottom ∈ [top+1, h]` — 소스 범위 밖 malformed 분율(생산자 clamp 이전 값 / 구버전
+     *   .dnote)이 들어와도 유효 픽셀 Rect 를 보장.
+     * - **최소 1px**: `right > left && bottom > top` 을 clamp 로 강제 — [Canvas.drawBitmap]
+     *   src 는 degenerate(폭/높이 0) Rect 를 허용하지 않으므로 최소 1px window 를 확보.
+     *
+     * @param crop 정규화 분율 crop 영역.
+     * @param bitmapWidth 소스 비트맵 픽셀 폭 (>0).
+     * @param bitmapHeight 소스 비트맵 픽셀 높이 (>0).
+     * @return 소스 픽셀 좌표 src [Rect] (right > left, bottom > top 보장).
+     */
+    private fun cropToSrcRect(crop: ImageCrop, bitmapWidth: Int, bitmapHeight: Int): Rect {
+        val left = (crop.left * bitmapWidth).roundToInt().coerceIn(0, bitmapWidth - 1)
+        val top = (crop.top * bitmapHeight).roundToInt().coerceIn(0, bitmapHeight - 1)
+        val right = (crop.right * bitmapWidth).roundToInt().coerceIn(left + 1, bitmapWidth)
+        val bottom = (crop.bottom * bitmapHeight).roundToInt().coerceIn(top + 1, bitmapHeight)
+        return Rect(left, top, right, bottom)
+    }
 
     /**
      * 플레이스홀더 렌더링
