@@ -50,20 +50,33 @@ object ImageCropGeometry {
      *
      * `crop == null`(무-crop)이면 bounds 자체가 full frame 이므로 그대로 반환합니다.
      *
+     * malformed crop(음수 / >1 / 역순 / 과소 폭)도 [0,1] clamp + 순서 보정 + [MIN_CROP_FRACTION]
+     * 하한으로 방어 흡수하여 예외 없이(R7/D7=C) 유한 F 를 산출합니다.
+     *
      * @param bounds committed page-local EMU 경계 (crop window).
      * @param crop image-local 정규화 분율. null = 무-crop.
-     * @return full-source frame F (EMU). degenerate crop(폭/높이 <= 0)은 방어적으로 [bounds] 반환.
+     * @return full-source frame F (EMU). 계약 만족 crop 에는 clamp 가 no-op 이라 정상 F.
      */
     fun uncrop(bounds: RectEMU, crop: ImageCrop?): RectEMU {
         if (crop == null) return bounds
-        val cw = crop.right - crop.left
-        val ch = crop.bottom - crop.top
-        // 방어: malformed(재편집 진입한 loose-decode 값 등)로 폭/높이 <= 0 이면 full frame 취급.
-        if (cw <= 0f || ch <= 0f) return bounds
+        // 방어 정규화(R7/D7=C): loose-decode malformed crop(음수 / >1 / 역순 / 과소 폭)도 non-throw 로
+        // 흡수한다. 편집 진입 시 committed crop 이 계약 범위 밖일 수 있으므로 [0,1] clamp + 순서 보정
+        // 후 소스 폭/높이를 [MIN_CROP_FRACTION] 하한으로 clamp 한다. 이로써 F.width 는 항상
+        // bounds.width / MIN_CROP_FRACTION 이하 → adjustCropRect 의 minW <= base.width 불변식이
+        // 성립해 coerceIn(min>max) 크래시를 원천 차단한다. 계약을 만족하는 정상 crop 에는 모든 clamp
+        // 가 no-op 이라 F 산출이 불변이다(정상 경로 무회귀).
+        val l = crop.left.coerceIn(0f, 1f)
+        val t = crop.top.coerceIn(0f, 1f)
+        val r = crop.right.coerceIn(0f, 1f)
+        val b = crop.bottom.coerceIn(0f, 1f)
+        val nl = minOf(l, r)
+        val nt = minOf(t, b)
+        val cw = (maxOf(l, r) - nl).coerceAtLeast(MIN_CROP_FRACTION)
+        val ch = (maxOf(t, b) - nt).coerceAtLeast(MIN_CROP_FRACTION)
         val fullW = (bounds.width.toDouble() / cw).roundToLong()
         val fullH = (bounds.height.toDouble() / ch).roundToLong()
-        val fullLeft = bounds.left - (crop.left.toDouble() * fullW).roundToLong()
-        val fullTop = bounds.top - (crop.top.toDouble() * fullH).roundToLong()
+        val fullLeft = bounds.left - (nl.toDouble() * fullW).roundToLong()
+        val fullTop = bounds.top - (nt.toDouble() * fullH).roundToLong()
         return RectEMU(fullLeft, fullTop, fullLeft + fullW, fullTop + fullH)
     }
 
@@ -123,14 +136,22 @@ object ImageCropGeometry {
         var right = base.right
         var bottom = base.bottom
 
+        // coerceIn 경계는 항상 lower <= upper 로 방어한다(uncrop/cropRectToFraction 과 동일한 non-throw
+        // 자세). 정상 흐름(base.width >= minW)에서는 coerceAtLeast/coerceAtMost 가 no-op 이라 산출값
+        // 불변이며, 계약 위반 (base, frame) 쌍(예: sub-minimum committed crop)이 유입돼도 crash 없이
+        // 최소 window 로 흡수한다.
         when (handle.deltaXSign) {
-            -1 -> left = (base.left + totalDx).coerceIn(frame.left, base.right - minW)
-            1 -> right = (base.right + totalDx).coerceIn(base.left + minW, frame.right)
+            -1 -> left = (base.left + totalDx)
+                .coerceIn(frame.left, (base.right - minW).coerceAtLeast(frame.left))
+            1 -> right = (base.right + totalDx)
+                .coerceIn((base.left + minW).coerceAtMost(frame.right), frame.right)
             // 0 -> X 불변
         }
         when (handle.deltaYSign) {
-            -1 -> top = (base.top + totalDy).coerceIn(frame.top, base.bottom - minH)
-            1 -> bottom = (base.bottom + totalDy).coerceIn(base.top + minH, frame.bottom)
+            -1 -> top = (base.top + totalDy)
+                .coerceIn(frame.top, (base.bottom - minH).coerceAtLeast(frame.top))
+            1 -> bottom = (base.bottom + totalDy)
+                .coerceIn((base.top + minH).coerceAtMost(frame.bottom), frame.bottom)
             // 0 -> Y 불변
         }
 

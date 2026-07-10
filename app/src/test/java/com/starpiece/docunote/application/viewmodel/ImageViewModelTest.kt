@@ -620,6 +620,52 @@ class ImageViewModelTest : BaseTest() {
  }
 
  /**
+ * crop 편집 중(CROPPING) 타 이미지로 selectImage 는 진행 중 crop 세션을 단일 ReplaceOverlay 로
+ * 커밋한 뒤 선택을 전환한다 (crop 종료 트리거 '타 element select'). deselectImage 와 대칭 —
+ * selectImage 의 commitCrop 선행 배선을 독립 봉인 (한쪽만 제거되는 회귀 포착).
+ */
+ @Test
+ fun `selectImage — CROPPING 중 타 이미지 선택은 단일 ReplaceOverlay 커밋 선행`() = runTest {
+ // Arrange — image A 선택 후 crop 진입 + 핸들 drag 로 변경. 같은 page 에 image B 도 존재.
+ val imageA = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ val imageB = imageElementAt(left = 2000, top = 2000, right = 3000, bottom = 3000)
+ documentFlow.value = documentWithOverlays(listOf(imageA, imageB))
+ imageViewModel.selectImage(imageA.id)
+ imageViewModel.beginImageCrop()
+ val ctrl = imageViewModel.transformController
+ ctrl.beginTransform()
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, 100L, 100L)
+
+ // Act — image B 로 전환 (crop A 종료 트리거).
+ imageViewModel.selectImage(imageB.id)
+
+ // Assert — A 의 crop 세션 커밋 = 단일 ReplaceOverlay dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ /**
+ * crop 편집 중이 아닌 일반 selectImage(타 이미지 전환)는 commitCrop no-op 이라 ReplaceOverlay
+ * dispatch 0 (commit 선행 배선이 일반 선택 전환에 spurious dispatch 를 유발하지 않음).
+ */
+ @Test
+ fun `selectImage — 비-CROPPING 타 이미지 전환은 ReplaceOverlay dispatch 0`() = runTest {
+ val imageA = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ val imageB = imageElementAt(left = 2000, top = 2000, right = 3000, bottom = 3000)
+ documentFlow.value = documentWithOverlays(listOf(imageA, imageB))
+ imageViewModel.selectImage(imageA.id)
+
+ // Act — 일반 전환 (crop 진입 없음).
+ imageViewModel.selectImage(imageB.id)
+
+ // Assert — commitCrop no-op → dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ /**
  * 완성 [ImageElement] 의 필드 단위 검증 helper.
  *
  * [ImageElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.

@@ -1149,6 +1149,58 @@ class DocumentValidatorTest {
     }
 
     @Test
+    fun `adviseImageCrop returns empty for boundary full-rect crop`() {
+        // (0,0,1,1) 은 계약(0<=left<right<=1) 만족 경계값 → advisory 미보고.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f)
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop reports x-only violation without y message`() {
+        // x: left=0.9 >= right=0.1 위반. y: 0.2 < 0.8 정상.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.9f, top = 0.2f, right = 0.1f, bottom = 0.8f)
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("x range invalid")
+        assertThat(advisories.first().message).doesNotContain("y range invalid")
+    }
+
+    @Test
+    fun `adviseImageCrop reports y-only violation without x message`() {
+        // x: 0.1 < 0.9 정상. y: top=0.9 >= bottom=0.1 위반.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.1f, top = 0.9f, right = 0.9f, bottom = 0.1f)
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("y range invalid")
+        assertThat(advisories.first().message).doesNotContain("x range invalid")
+    }
+
+    @Test
+    fun `adviseImageCrop reports zero-width (left==right) as x violation`() {
+        // strict left<right 계약 경계 — 등호는 degenerate 로 위반 보고 (min-1px 방어와 직결).
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.5f, top = 0.2f, right = 0.5f, bottom = 0.8f)
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("x range invalid")
+        assertThat(advisories.first().message).doesNotContain("y range invalid")
+    }
+
+    @Test
     fun `adviseImageCrop does not affect throwing validate path`() {
         // malformed crop 을 담은 Document 도 validate() 는 crop 을 검사하지 않으므로 통과.
         val document = documentWithImageCrop(

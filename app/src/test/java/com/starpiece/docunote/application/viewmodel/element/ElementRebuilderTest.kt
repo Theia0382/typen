@@ -83,6 +83,17 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
+    fun `Shape rebuildResized — CROP_ 핸들은 도형 geometry 불변 (D5=A 격리)`() {
+        // crop 핸들은 이미지 crop 창 전용 — 도형 리사이즈에 적용되지 않아 geometry/bounds 불변.
+        val shape = squareShape()
+
+        val cropped = shapeRebuilder.rebuildResized(shape, HandlePosition.CROP_TOP_LEFT, 100, 100)
+
+        assertEquals(shape.geometry, cropped.geometry)
+        assertEquals(shape.bounds, cropped.bounds)
+    }
+
+    @Test
     fun `Shape rebuildResized — POLYGON 비율 재배치`() {
         val polygon = trianglePolygon()
         val resized = shapeRebuilder.rebuildResized(polygon, HandlePosition.BOTTOM_RIGHT, 1000, 1000)

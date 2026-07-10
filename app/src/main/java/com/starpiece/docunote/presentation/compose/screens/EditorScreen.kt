@@ -598,15 +598,23 @@ fun EditorScreen(
     // ============================================================================
     // context menu 액션 목록 + 자르기 진입 hub (이미지 전용 보조 진입 경로).
     //
-    // 자르기 항목은 이미지 선택 신호(imageContextMenuRequest != null)에만 목록에 포함한다 —
-    // 도형에는 노출하지 않는다 (crop 은 이미지 전용). 자르기 tap 은 [ImageViewModel.beginImageCrop]
-    // (CROPPING 진입) + 양 VM dismiss 로 합류한다. 진입 대상 이미지는 long-press 가 이미 선택했으므로
-    // (executeElementContextMenu 의 first-select) enterCropMode 의 선택-필요 계약을 충족한다.
+    // 자르기 항목의 노출 판정은 anchor([activeContextMenuRequest]) · 삭제 라우팅
+    // ([onSelectedElementDelete])과 **동일한** 활성 element type SSoT
+    // ([resolveSelectedElementDeleteTarget], shape-first tie-break)에서 파생한다 — 활성 type 지식이
+    // 한 곳에만 존재해, tie-break 변경 시 제공 액션이 anchor / 삭제 라우팅과 desync 되지 않는다.
+    // 자르기는 IMAGE 일 때만 포함 (crop 은 이미지 전용, 도형 미노출). 자르기 tap 은
+    // [ImageViewModel.beginImageCrop] (CROPPING 진입) + 양 VM dismiss 로 합류한다. 진입 대상
+    // 이미지는 long-press 가 이미 선택했으므로 (executeElementContextMenu 의 first-select)
+    // enterCropMode 의 선택-필요 계약을 충족한다.
     // ============================================================================
-    val selectedElementMenuActions = if (imageContextMenuRequest != null) {
-        listOf(SelectedElementMenuAction.Crop, SelectedElementMenuAction.Delete)
-    } else {
-        listOf(SelectedElementMenuAction.Delete)
+    val selectedElementMenuActions = when (
+        resolveSelectedElementDeleteTarget(shapeContextMenuRequest, imageContextMenuRequest)
+    ) {
+        SelectedElementDeleteTarget.IMAGE ->
+            listOf(SelectedElementMenuAction.Crop, SelectedElementMenuAction.Delete)
+        SelectedElementDeleteTarget.SHAPE,
+        SelectedElementDeleteTarget.NONE ->
+            listOf(SelectedElementMenuAction.Delete)
     }
     val onSelectedElementCrop: () -> Unit = {
         imageViewModel.beginImageCrop()

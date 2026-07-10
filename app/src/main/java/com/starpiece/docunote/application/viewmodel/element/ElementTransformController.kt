@@ -187,6 +187,9 @@ class ElementTransformController<E : PageElement>(
         _ephemeralOwnerPageId.value = null
         _mode.value = ElementTransformMode.IDLE
         grabSnapshot = null
+        // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
+        // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
+        cropSessionBase = null
     }
 
     /**
@@ -373,7 +376,7 @@ class ElementTransformController<E : PageElement>(
      * crop 세션 커밋 — 세션 내 변경이 있으면 단일 [EditorCommand.ReplaceOverlay] 로 커밋하고
      * mode 를 SELECTED 로 되돌립니다 (single-commit-on-exit).
      *
-     * # 단일 Undo entry (AC3)
+     * # 단일 Undo entry
      *
      * crop 핸들 drag 는 세션 내 여러 번 발생해도 매번 dispatch 0([crop]) 이고, [finishTransform]
      * 은 CROPPING 중 defer(early-return) 하므로, 세션 전체가 종료 시점의 본 커밋 1회로만 도메인에
@@ -414,8 +417,12 @@ class ElementTransformController<E : PageElement>(
      * crop 핸들 drag 도중 2-finger conflict 등으로 발생하는 mid-drag 취소([cancelTransform] 의
      * CROPPING 분기 — 현재 핸들 drag 만 원복, 세션 유지)와 달리, 본 메서드는 세션 전체를 취소하여
      * 진입 시점 상태로 되돌립니다.
+     *
+     * CROPPING 이 아니면 no-op ([commitCrop] 과 대칭 오호출 방어) — 세션 밖 stray/중복 호출이 mode 를
+     * SELECTED 로 뒤집어 IDLE↔SELECTED 불일치를 만드는 것을 차단합니다.
      */
     fun cancelCrop() {
+        if (_mode.value != ElementTransformMode.CROPPING) return
         cropSessionBase?.let { _selectedElement.value = it }
         _mode.value = ElementTransformMode.SELECTED
         cropSessionBase = null

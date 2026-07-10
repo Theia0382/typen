@@ -13,7 +13,8 @@ import org.junit.Test
  *
  * # 검증 영역
  *
- * - **round-trip**: `cropRectToFraction` → `uncrop` 이 원 full-source frame 을 복원(무손실).
+ * - **round-trip**: `cropRectToFraction` → `uncrop` 이 정확-표현 가능한 분율 fixture 에서 원
+ *   full-source frame 을 복원(Float 양자화·EMU roundToLong 이 무영향인 근사 round-trip).
  * - **종횡비 보존 (R4)**: `uncrop` 산출 F 의 종횡비가 `bounds.aspect × (ch/cw)` 항등(무왜곡 근거).
  * - **재-crop(비-null base) F 도출**: 이미 잘린 committed bounds + crop 분율로부터 full frame 역산.
  * - **adjustCropRect**: grab-base total-delta 경계 이동, frame clamp, 최소 crop window 보장.
@@ -94,6 +95,69 @@ class ImageCropGeometryTest : BaseTest() {
         // cw=ch=0.5 → fullW=1000/0.5=2000, fullH=1000/0.5=2000.
         // fullLeft=2000-0.5*2000=1000, fullTop=1000-0.5*2000=0.
         assertEquals(RectEMU(1000, 0, 3000, 2000), f)
+    }
+
+    @Test
+    fun `uncrop — 역순(inverted) malformed crop 도 non-throw 로 유한 F 산출 (R7)`() {
+        // right<left, bottom<top 인 malformed loose-decode 값. 예외 없이 흡수되어야 한다.
+        val bounds = RectEMU(0, 0, 1000, 1000)
+        val crop = ImageCrop(left = 0.8f, top = 0.8f, right = 0.2f, bottom = 0.2f)
+
+        // 순서 보정으로 cw=ch=0.6, nl=nt=0.2 → fullW=fullH=round(1000/0.6)=1667.
+        // fullLeft=0-round(0.2*1667)=-333, fullTop 동일.
+        val f = ImageCropGeometry.uncrop(bounds, crop)
+
+        assertEquals(RectEMU(-333, -333, 1334, 1334), f)
+    }
+
+    @Test
+    fun `uncrop — 과소 폭(sub-minimum) malformed crop 은 최소 분율 하한으로 F 유계 (R7 크래시 방어)`() {
+        // cw=0.02 < MIN_CROP_FRACTION(0.05). 하한 0.05 로 clamp 되어 F 가 과대 팽창하지 않는다.
+        // 하한 미적용 시 fullW=bounds.w/0.02=50배로 팽창 → adjustCropRect minW>base.width → 크래시.
+        val bounds = RectEMU(0, 0, 1000, 1000)
+        val crop = ImageCrop(left = 0.0f, top = 0.0f, right = 0.02f, bottom = 1.0f)
+
+        // cw=max(0.02,0.05)=0.05 → fullW=round(1000/0.05)=20000. fullH=1000.
+        val f = ImageCropGeometry.uncrop(bounds, crop)
+
+        assertEquals(RectEMU(0, 0, 20000, 1000), f)
+        // 불변식: minW = 0.05*F.width = 1000 <= bounds.width(1000) → adjustCropRect 크래시 없음.
+    }
+
+    @Test
+    fun `adjustCropRect — sub-minimum committed crop 재-crop 도 non-throw (coerceIn 방어)`() {
+        // bounds(=base crop window) 가 minW 보다 좁은 계약 위반 (base, frame) 쌍.
+        // 방어 coerceIn(lower<=upper) 로 예외 없이 최소 window 로 흡수해야 한다.
+        val frame = RectEMU(0, 0, 5000, 1000) // minW = 0.05*5000 = 250
+        val base = RectEMU(0, 0, 100, 1000)   // width 100 < minW 250 (계약 위반)
+
+        // 좌측 경계 안쪽 drag — 정상이면 base.right-minW = 100-250 = -150 < frame.left(0) 로 min>max.
+        // 방어로 upper=(base.right-minW).coerceAtLeast(frame.left)=0 → coerceIn(0,0)=0.
+        val result = ImageCropGeometry.adjustCropRect(base, HandlePosition.MIDDLE_LEFT, 5000, 0, frame)
+
+        assertEquals(RectEMU(0, 0, 100, 1000), result)
+    }
+
+    @Test
+    fun `uncrop — 전체 crop 값이 들어와도 cw=ch 하한으로 F=bounds`() {
+        // 전체(0,0,1,1) crop 은 null 이 아닌 실 값으로 들어와도 cw=ch=1.0 → F==bounds.
+        val bounds = RectEMU(300, 400, 1300, 1400)
+        val f = ImageCropGeometry.uncrop(bounds, ImageCrop(0f, 0f, 1f, 1f))
+        assertEquals(bounds, f)
+    }
+
+    // ========================================
+    // cropRectToFraction — degenerate frame 방어
+    // ========================================
+
+    @Test
+    fun `cropRectToFraction — degenerate frame(폭 0)은 전체 (0,0,1,1) 반환`() {
+        val frame = RectEMU(0, 0, 0, 2000) // width 0
+        val cropRect = RectEMU(0, 500, 0, 1500)
+
+        val frac = ImageCropGeometry.cropRectToFraction(cropRect, frame)
+
+        assertCropEquals(ImageCrop(0f, 0f, 1f, 1f), frac)
     }
 
     // ========================================
@@ -180,6 +244,30 @@ class ImageCropGeometryTest : BaseTest() {
     }
 
     @Test
+    fun `adjustCropRect — 우측 경계 안쪽 과다 drag 는 최소 window 로 clamp (부호 대칭)`() {
+        val frame = RectEMU(0, 0, 4000, 2000) // minW = 200
+        val base = RectEMU(1000, 500, 3000, 1500)
+
+        val result = ImageCropGeometry.adjustCropRect(base, HandlePosition.MIDDLE_RIGHT, -5000, 0, frame)
+
+        // right=3000-5000=-2000 → clamp to base.left+minW = 1000+200 = 1200.
+        assertEquals(RectEMU(1000, 500, 1200, 1500), result)
+        assertEquals(200L, result.width)
+    }
+
+    @Test
+    fun `adjustCropRect — 하단 경계 안쪽 과다 drag 는 최소 window 로 clamp (부호 대칭)`() {
+        val frame = RectEMU(0, 0, 4000, 2000) // minH = 100
+        val base = RectEMU(1000, 500, 3000, 1500)
+
+        val result = ImageCropGeometry.adjustCropRect(base, HandlePosition.BOTTOM_CENTER, 0, -5000, frame)
+
+        // bottom=1500-5000=-3500 → clamp to base.top+minH = 500+100 = 600.
+        assertEquals(RectEMU(1000, 500, 3000, 600), result)
+        assertEquals(100L, result.height)
+    }
+
+    @Test
     fun `adjustCropRect — 하단 경계 이동, X 부호 0 이면 X 불변`() {
         val frame = RectEMU(0, 0, 4000, 2000) // minH = 0.05*2000 = 100
         val base = RectEMU(1000, 500, 3000, 1500)
@@ -223,5 +311,20 @@ class ImageCropGeometryTest : BaseTest() {
         // MIN_CROP_FRACTION = 0.05. (0.5,0.5,0.51,0.52) → 각 축 0.05 폭 보장.
         val result = ImageCropGeometry.normalizeAndFold(ImageCrop(0.5f, 0.5f, 0.51f, 0.52f))!!
         assertCropEquals(ImageCrop(0.5f, 0.5f, 0.55f, 0.55f), result)
+    }
+
+    @Test
+    fun `normalizeAndFold — 역순 입력은 순서 보정 (swap)`() {
+        // right<left, bottom<top 인 뒤집힌 분율 → 오름차순 정렬.
+        val result = ImageCropGeometry.normalizeAndFold(ImageCrop(0.75f, 0.75f, 0.25f, 0.25f))!!
+        assertCropEquals(ImageCrop(0.25f, 0.25f, 0.75f, 0.75f), result)
+    }
+
+    @Test
+    fun `normalizeAndFold — far-edge 최소 분율 확장은 1_0 초과 시 좌_상 경계를 당김`() {
+        // 우/하 경계가 1.0 에 붙은 과소 crop. r=(l+MIN).coerceAtMost(1)=1.0 후
+        // l=(r-MIN).coerceAtLeast(0)=0.95 로 좌/상 경계를 되당겨 폭 0.05 보장 (fold 아님, l>ε).
+        val result = ImageCropGeometry.normalizeAndFold(ImageCrop(0.98f, 0.98f, 0.99f, 0.99f))!!
+        assertCropEquals(ImageCrop(0.95f, 0.95f, 1.0f, 1.0f), result)
     }
 }

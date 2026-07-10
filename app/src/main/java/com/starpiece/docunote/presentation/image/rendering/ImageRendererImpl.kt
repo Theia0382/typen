@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.image.rendering
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -320,7 +321,9 @@ class ImageRendererImpl(
      * 1. Bitmap 캐시 조회/디코딩
      * 2. EMU -> Pixel 좌표 변환
      * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
-     * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링
+     * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링 — crop non-null 시 정규화 분율을 소스 픽셀
+     *    src Rect 로 사상해 부분영역만 그리고 (crop null 이면 src=null 로 전체 소스), 3 committed
+     *    인스턴스(Editor/PDF/Thumbnail)가 동일 코드로 공유
      * 5. 사용자 테두리 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
      *    non-null 시) — drawBitmap 직후 [borderPaint] 로 [Canvas.drawRect].
      *    플레이스홀더 경로에는 적용하지 않음 (오류 진단 시각과 스타일 비결합).
@@ -328,6 +331,19 @@ class ImageRendererImpl(
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 렌더링할 ImageElement
      */
+    /**
+     * bitmap 해석 단일 지점(SSoT) — [element] 의 `referenceKey` 로 [imageBitmapCache] 를 조회하고,
+     * cache miss 시에만 byteSource lambda 가 [imageByteSourceResolver] 로 raw byte 를 lookup 한다
+     * (cache hit 시 resolver 0회 호출). byte null 이면 cache 도 null → placeholder fallback.
+     *
+     * committed 렌더([renderImageElement])와 crop 편집 프리뷰([renderCropPreview])가 동일 캐시를
+     * 공유해 중복 디코딩 0 을 보장하며, bitmap 해석 idiom 이 한 곳에만 존재하도록 한다(DRY/SSoT).
+     */
+    private fun resolveBitmap(element: ImageElement): Bitmap? =
+        imageBitmapCache.get(element.referenceKey) {
+            imageByteSourceResolver.resolveBytes(element.referenceKey)
+        }
+
     private fun renderImageElement(canvas: Canvas, element: ImageElement) {
         // [ImageElement] 의 `referenceKey` (`.dnote` v2.7 §6.6.4 의 `media/img-{uuid}.{ext}`)
         //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
@@ -345,12 +361,8 @@ class ImageRendererImpl(
         val bottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
         dstRect.set(left, top, right, bottom)
 
-        // Bitmap 캐시 조회. byteSource lambda 가 cache miss 시에만
-        // resolver 를 호출 (cache hit 시 0회 호출). lambda 가 null 반환 시 cache 도 null 반환
-        // → placeholder fallback.
-        val bitmap = imageBitmapCache.get(element.referenceKey) {
-            imageByteSourceResolver.resolveBytes(element.referenceKey)
-        }
+        // Bitmap 캐시 조회 (단일 해석 지점 SSoT — [resolveBitmap]).
+        val bitmap = resolveBitmap(element)
 
         // Transform 적용 후 Bitmap drawBitmap 또는 placeholder 렌더링.
         CanvasTransformHelper.withElementTransform(
@@ -453,7 +465,9 @@ class ImageRendererImpl(
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element crop 편집 중인 ephemeral [ImageElement].
-     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * @param mediaContext 매체 target context. EMU→Pixel 변환의 실제 DPI 원천은 생성자 주입
+     *                     `this.dpi`(committed `render()` 와 동일 규약: `this.dpi == mediaContext.dpi`
+     *                     가정, DPI SSoT)이며 본 파라미터를 직접 참조하지 않는다.
      */
     override fun renderCropPreview(
         canvas: Canvas,
@@ -463,10 +477,8 @@ class ImageRendererImpl(
         // full-source frame F 역산 — committed bounds + crop 분율 → 소스 전체 가상 프레임.
         val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
 
-        // Bitmap 캐시 조회 (committed 렌더와 동일 캐시 재사용 — 중복 디코딩 0).
-        val bitmap = imageBitmapCache.get(element.referenceKey) {
-            imageByteSourceResolver.resolveBytes(element.referenceKey)
-        }
+        // Bitmap 캐시 조회 (committed 렌더와 동일 해석 지점 [resolveBitmap] 재사용 — 중복 디코딩 0).
+        val bitmap = resolveBitmap(element)
 
         // F(pixel) — full source draw 대상.
         val fLeft = CoordinateSystem.emuToPixel(frame.left, dpi)

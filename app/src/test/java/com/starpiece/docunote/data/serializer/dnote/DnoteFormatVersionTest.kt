@@ -214,7 +214,7 @@ class DnoteFormatVersionTest {
  * + ImageElement style 필드 추가).
  *
  * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.6 (ImageElement 에
- * `style: ImageStyle` — border: LineStyle? / crop: ImageCrop? 예약 — 필드 추가.
+ * `style: ImageStyle` — border: LineStyle? / crop: ImageCrop? — 필드 추가.
  * 기본값 보유 + ignoreUnknownKeys 로 v2.x Loose 호환).
  * Loose 호환성 (Major 일치) 정책 — Major 2 안 minor 변동 모두 호환.
  */

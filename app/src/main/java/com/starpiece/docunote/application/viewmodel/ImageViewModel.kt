@@ -146,7 +146,7 @@ class ImageViewModel(
     /** Document 의 모든 [ImageElement] 집계 (UI 렌더링 source) — controller 소유. */
     val allImageElements: StateFlow<List<ImageElement>> = controller.allElements
 
-    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING) — controller 소유. */
+    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING) — controller 소유. */
     val imageMode: StateFlow<ElementTransformMode> = controller.mode
 
     /**
@@ -364,9 +364,11 @@ class ImageViewModel(
     /**
      * crop 편집 커밋 — [ElementTransformController.commitCrop] forward.
      *
-     * crop 세션 종료 트리거(패널 crop 토글 off / deselect / 타 element select)가 호출합니다.
+     * crop 세션 종료 트리거 중 **패널 crop 토글 off** 가 본 메서드를 호출합니다. 나머지 종료
+     * 트리거(deselect / 타 element select)는 [selectImage] / [deselectImage] 가
+     * [ElementTransformController.commitCrop] 을 직접 선행 호출하므로 본 메서드를 경유하지 않습니다.
      * 세션 내 변경이 있으면 단일 [EditorCommand.ReplaceOverlay] 로 커밋하고 mode 를 SELECTED 로
-     * 되돌립니다 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합됩니다(AC3). CROPPING 이 아니면 no-op.
+     * 되돌립니다 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합됩니다. CROPPING 이 아니면 no-op.
      */
     fun commitImageCrop() {
         controller.commitCrop()

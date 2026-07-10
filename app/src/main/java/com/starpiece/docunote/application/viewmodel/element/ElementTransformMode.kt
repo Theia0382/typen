@@ -43,12 +43,17 @@ enum class ElementTransformMode {
     CROPPING;
 
     /**
-     * 변환(이동/리사이즈/회전/crop) drag 가 진행 중인지 여부 — 미커밋 ephemeral 판정 단일 술어(SSoT).
+     * 미커밋 ephemeral 이 유통 중인지 여부 — 미커밋 ephemeral 판정 단일 술어(SSoT).
      *
-     * MOVING / RESIZING / ROTATING / CROPPING 이면 true, SELECTED / IDLE 이면 false. 핸들 재정합
-     * 게이트, ephemeral 렌더 게이트, 키보드 단축키 차단 게이트가 본 술어를 공통 소비합니다 —
-     * 「어떤 mode 가 변환 활성인가」 의 지식이 본 enum 한 곳에만 존재하도록 보장합니다. CROPPING 도
-     * 미커밋 ephemeral(crop 프리뷰)을 유통하므로 세 게이트가 동일하게 활성 취급해야 합니다.
+     * MOVING / RESIZING / ROTATING / CROPPING 이면 true, SELECTED / IDLE 이면 false. MOVING /
+     * RESIZING / ROTATING 은 drag-scoped(drag 시작 시 set, finishTransform 시 clear)인 반면,
+     * CROPPING 은 session-scoped(enterCropMode 부터 commit/cancel 까지, 핸들 drag 사이 idle 구간에도
+     * 유지)입니다. 세 게이트 — 핸들 재정합 게이트, ephemeral 렌더 게이트, 키보드 단축키 차단 게이트 —
+     * 가 본 술어를 read-only 로 공통 소비하며, 그 외에 [ElementTransformController.finishTransform]
+     * 이 본 술어로 커밋 dispatch 여부를 분기합니다(mutating 소비자). 따라서 CROPPING 포함은
+     * finishTransform 의 CROPPING defer 가드를 전제로 합니다 — crop 핸들 release 가 여기서 커밋되지
+     * 않고 [ElementTransformController.commitCrop] 이 세션 종료 시 단독 커밋하도록. 「어떤 mode 가
+     * 미커밋 ephemeral 을 유통하는가」 의 지식이 본 enum 한 곳에만 존재하도록 보장합니다.
      */
     val isTransforming: Boolean
         get() = this == MOVING || this == RESIZING || this == ROTATING || this == CROPPING

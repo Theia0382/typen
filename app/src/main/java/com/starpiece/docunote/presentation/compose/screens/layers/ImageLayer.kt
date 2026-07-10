@@ -109,7 +109,7 @@ fun ImageLayer(
         Canvas(modifier = Modifier.fillMaxSize()) {
             // 실 draw 본체를 순수 함수([drawImageLayerContent])에 위임한다 — @Composable plumbing 과
             // draw 로직을 분리(SRP)하여, owner pageTop 주입 정합을 recording Canvas 로 구동·검증할 수
-            // 있게 한다(AC5 가드가 replica 아닌 실 draw 경로를 구동).
+            // 있게 한다(테스트 가드가 replica 아닌 실 draw 경로를 구동).
             drawImageLayerContent(
                 canvas = drawContext.canvas.nativeCanvas,
                 selectedImageElement = selectedImageElement,

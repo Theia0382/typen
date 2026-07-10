@@ -7,16 +7,20 @@ import kotlinx.serialization.Serializable
  * 편집 핸들 위치
  *
  * 선택/변환 가능한 요소(도형, 이미지 등)의 크기 조절/회전 핸들 위치를 나타냅니다.
- * 바운딩 박스의 8방향 + 회전 핸들 + 선형 도형의 시작/끝점으로 구성됩니다.
+ * 바운딩 박스의 8방향 + 회전 핸들 + 선형 도형의 시작/끝점 + crop 편집 mode(CROPPING)의 crop 창
+ * 8방향(CROP_\*)으로 구성됩니다.
  *
  * 각 핸들은 [deltaXSign], [deltaYSign] 프로퍼티를 통해 드래그 방향 정보를 제공합니다.
  * 이를 통해 크기 조절 로직에서 방향별 분기 없이 부호 곱셈으로 통일된 처리가 가능합니다.
+ * CROP_\* 핸들은 대응 resize 핸들과 부호를 공유하되 좌표·시각·라우팅이 분리됩니다.
  *
  * 사용 위치:
  * - ShapeElement / ImageElement: 핸들 좌표 계산 및 히트 테스트
  * - ShapeRenderer / ImageRenderer: 핸들 렌더링
  * - ShapeViewModel / ImageViewModel: 핸들 드래그 시 크기 조절/회전 처리
  * - [Companion.boundsHandlePositions]: 바운딩 박스 기반 8방향+회전 핸들 좌표 일괄 계산
+ * - [Companion.cropHandlePositions]: crop 창 8방향 crop 핸들 좌표 일괄 계산
+ * - [isCropHandle] / [Companion.CROP_HANDLES]: crop 핸들 판별
  * - [Companion.findHandleAt]: 좌표 기반 핸들 히트 테스트
  */
 @Serializable
@@ -238,7 +242,8 @@ enum class HandlePosition(
          *
          * @param x 검사할 X 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
-         * @param handles 핸들 위치 맵 ([boundsHandlePositions] 또는 커스텀 핸들)
+         * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropHandlePositions]
+         *                crop 핸들 / 커스텀 핸들) — 호출자가 mode 에 따라 선택해 전달
          * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값 [DEFAULT_HANDLE_RADIUS]
          * @return 해당 위치의 HandlePosition, 없으면 null
          *

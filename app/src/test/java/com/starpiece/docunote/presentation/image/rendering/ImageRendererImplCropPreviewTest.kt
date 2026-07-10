@@ -228,4 +228,90 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         assertThat(dstRects).isEmpty()
         verify(exactly = 0) { canvas.drawBitmap(any<Bitmap>(), any<Rect>(), any<RectF>(), any<Paint>()) }
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ICP-6 — crop 조정 핸들 마커 (8핸들: 코너 4 = 안쪽 L 2 rect / 변 중앙 4 = 단일 bar)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * crop window pixel (40,40,120,120) 기준 crop 핸들 마커 12 rect 독립 손계산.
+     *
+     * half = CROP_HANDLE_MARK_THICKNESS_PX/2 = 1.5, len = CROP_HANDLE_MARK_LENGTH_PX = 16.
+     * 코너: 안쪽으로 뻗는 L (수평 + 수직 rect 2개), 변 중앙: 해당 변 정렬 단일 bar.
+     * (production drawCropHandles 산식 재유도 replica 금지 — 좌표는 직접 손계산 리터럴.)
+     */
+    private val expectedCropHandleMarks = setOf(
+        // TOP_LEFT (40,40) — L: 오른쪽·아래로.
+        RectF(40f, 38.5f, 56f, 41.5f), RectF(38.5f, 40f, 41.5f, 56f),
+        // TOP_RIGHT (120,40) — L: 왼쪽·아래로.
+        RectF(104f, 38.5f, 120f, 41.5f), RectF(118.5f, 40f, 121.5f, 56f),
+        // BOTTOM_LEFT (40,120) — L: 오른쪽·위로.
+        RectF(40f, 118.5f, 56f, 121.5f), RectF(38.5f, 104f, 41.5f, 120f),
+        // BOTTOM_RIGHT (120,120) — L: 왼쪽·위로.
+        RectF(104f, 118.5f, 120f, 121.5f), RectF(118.5f, 104f, 121.5f, 120f),
+        // TOP_CENTER (80,40) — 수평 bar.
+        RectF(72f, 38.5f, 88f, 41.5f),
+        // BOTTOM_CENTER (80,120) — 수평 bar.
+        RectF(72f, 118.5f, 88f, 121.5f),
+        // MIDDLE_LEFT (40,80) — 수직 bar.
+        RectF(38.5f, 72f, 41.5f, 88f),
+        // MIDDLE_RIGHT (120,80) — 수직 bar.
+        RectF(118.5f, 72f, 121.5f, 88f)
+    )
+
+    @Test
+    fun `ICP-6 — crop 조정 핸들 8종이 손계산 마커 rect 로 그려진다`() {
+        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val floatRects = mutableListOf<Pair<RectF, Int>>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        recordFloatRects(floatRects)(canvas)
+
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f))
+
+        val handleMarks = floatRects
+            .filter { it.second == ImageRendererImpl.CROP_HANDLE_COLOR_ARGB }
+            .map { it.first }
+            .toSet()
+        // 12 rect (코너 4×2 L + 변 중앙 4 bar) == 독립 리터럴 집합.
+        assertThat(handleMarks).isEqualTo(expectedCropHandleMarks)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ICP-7 — crop==null 최초 진입: F==bounds, dim band 0, outline==bounds (가장 흔한 진입 경로)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `ICP-7 — crop null 최초-crop 프리뷰는 F==bounds 이고 dim band 가 없다`() {
+        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val srcRects = mutableListOf<Rect?>()
+        val dstRects = mutableListOf<RectF>()
+        val floatRects = mutableListOf<Pair<RectF, Int>>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        recordBitmap(srcRects, dstRects)(canvas)
+        recordFloatRects(floatRects)(canvas)
+
+        // crop == null → uncrop 이 bounds 반환 → F == crop window == bounds pixel (40,40,120,120).
+        val nullCropElement = ImageElement(
+            id = ElementId("a"),
+            bounds = bounds,
+            zOrder = 0,
+            referenceKey = "media/img-a.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(border = null, crop = null)
+        )
+        renderer.renderCropPreview(canvas, nullCropElement, mediaContext(160f))
+
+        // full source dst == bounds pixel (F==bounds), src null.
+        assertThat(dstRects).hasSize(1)
+        assertThat(dstRects[0]).isEqualTo(expectedCropWindowPixel)
+        assertThat(srcRects[0]).isNull()
+        // dim band 0 — crop 창이 F 와 일치해 4 band 가드가 모두 거짓.
+        val dimBands = floatRects.filter { it.second == ImageRendererImpl.CROP_DIM_COLOR_ARGB }
+        assertThat(dimBands).isEmpty()
+        // outline == bounds pixel.
+        val outlines = floatRects.filter { it.second == ImageRendererImpl.CROP_OUTLINE_COLOR_ARGB }
+        assertThat(outlines).hasSize(1)
+        assertThat(outlines[0].first).isEqualTo(expectedCropWindowPixel)
+    }
 }

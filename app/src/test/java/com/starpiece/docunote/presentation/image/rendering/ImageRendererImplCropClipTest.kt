@@ -231,4 +231,47 @@ class ImageRendererImplCropClipTest : BaseTest() {
         assertThat(srcRects).isEmpty()
         verify(exactly = 0) { canvas.drawBitmap(any<Bitmap>(), any<Rect>(), any<RectF>(), any<Paint>()) }
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // malformed / degenerate crop 분율 → clamp + 최소 1px (R7 / D7=C 렌더 최후방어)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** 단일 crop 케이스를 render 하고 관측된 src Rect 1개를 반환한다 (예외 없음). */
+    private fun renderSrcRect(cropValue: ImageCrop): Rect? {
+        val srcRects = mutableListOf<Rect?>()
+        val canvas = recordingCanvas(srcRects)
+        rendererWithBitmap(bitmap(), dpi = 160f)
+            .render(canvas, imageElement(crop = cropValue), mediaContext(160f))
+        assertThat(srcRects).hasSize(1)
+        return srcRects[0]
+    }
+
+    @Test
+    fun `ICC-7 — degenerate(left==right) crop 은 최소 1px src Rect 로 흡수된다`() {
+        // left=right=0.5 → left=round(0.5×100)=50, right=coerceIn(51,100)=51 (최소 1px).
+        val src = renderSrcRect(ImageCrop(left = 0.5f, top = 0.2f, right = 0.5f, bottom = 0.9f))
+        assertThat(src).isEqualTo(Rect(50, 16, 51, 72))
+    }
+
+    @Test
+    fun `ICC-8 — inverted(left greater than right) crop 도 유효 Rect(right greater than left)로 흡수`() {
+        // left=0.9→90, right=0.1→10→coerceIn(left+1=91,100)=91. right>left 보장.
+        val src = renderSrcRect(ImageCrop(left = 0.9f, top = 0.2f, right = 0.1f, bottom = 0.9f))
+        assertThat(src).isEqualTo(Rect(90, 16, 91, 72))
+    }
+
+    @Test
+    fun `ICC-9 — 범위 밖 crop(음수 또는 1 초과)은 소스 픽셀 범위로 clamp 된다`() {
+        // left=-0.2→-20→coerceIn(0,99)=0, right=1.5→150→coerceIn(1,100)=100.
+        val src = renderSrcRect(ImageCrop(left = -0.2f, top = 0.2f, right = 1.5f, bottom = 0.9f))
+        assertThat(src).isEqualTo(Rect(0, 16, 100, 72))
+    }
+
+    @Test
+    fun `ICC-10 — 반올림 정책은 round(half-up) (floor 와 구별)`() {
+        // left=0.125(정확 표현) × 100 = 12.5 → roundToInt()=13 (half-up). floor 이면 12 → RED.
+        // right=0.6→60, top=0.2→16, bottom=0.9→72 는 정수-정확.
+        val src = renderSrcRect(ImageCrop(left = 0.125f, top = 0.2f, right = 0.6f, bottom = 0.9f))
+        assertThat(src).isEqualTo(Rect(13, 16, 60, 72))
+    }
 }

@@ -1932,7 +1932,7 @@ internal fun executeElementContextMenu(
 
 /**
  * `ElementDragTo` 실행 — raw screen px 를 실행 시점 fresh 변환한 뒤, 잡은 핸들에 따라
- * move / resize / rotate 산식을 [ElementTransformController] 에 위임한다.
+ * move / crop / resize / rotate 산식을 [ElementTransformController] 에 위임한다.
  *
  * - **move** (body grab) — 직전 hit 대비 frame-증분(additive 누적 = total 동치).
  * - **crop** (CROP_\* handle) — grab 시점 대비 누적 total-delta(resize 동형). CROP_\* 도
