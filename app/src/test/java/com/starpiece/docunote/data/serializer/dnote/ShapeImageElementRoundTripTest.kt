@@ -470,9 +470,8 @@ class ShapeImageElementRoundTripTest {
  @Test
  fun `ImageElement 의 crop non-null style 이 ZIP round-trip 후 보존된다`() {
  //
- // crop 은 wire format 예약 자리 (production producer 없음) — 테스트 전용 fixture 로
- // ImageCrop 4 필드의 encode / decode 를 실제 구동하여 예약 자리의 직렬화 결함을
- // 본 테스트가 검출한다.
+ // crop 편집(application 생산자)이 유통하는 non-null crop 이 ImageCrop 4 필드
+ // (left / top / right / bottom Float) 로 wire 를 왕복해도 값이 보존됨을 봉인한다.
  val cropStyle = ImageStyle(
  border = LineStyle(width = 1.5f),
  crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
@@ -490,6 +489,44 @@ class ShapeImageElementRoundTripTest {
 
  assertImageElementEqual(restored, original)
  assertThat(restored.style.crop).isEqualTo(ImageCrop(0.1f, 0.2f, 0.9f, 0.8f))
+ }
+
+ @Test
+ fun `malformed crop JSON 을 decode 해도 throw 없이 값을 그대로 흡수한다`() {
+ // R7 — ImageCrop init 은 non-throwing 계약. 구버전/외부 .dnote 가 의미 계약
+ // (0 <= left < right <= 1, 0 <= top < bottom <= 1) 을 위반한 crop 을 담아도
+ // 역직렬화가 실패하지 않고 값을 그대로 흡수해야 Loose forward 호환이 보존된다.
+ // clamp / 정규화 / fold 는 생산자(application, 편집 커밋) 전용이며 decode-side
+ // 는 무검증임을 고정한다. 향후 ImageCrop init 에 require() 가 유입되면 이 테스트가
+ // RED 로 backward-compat 파손을 포착한다.
+ val malformedCropJson = """
+ {
+ "type": "image",
+ "id": "${ElementId.generate().raw}",
+ "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 800},
+ "zOrder": 0,
+ "referenceKey": "media/img-malformed-crop.png",
+ "mimeType": "image/png",
+ "transform": {
+ "offsetX": 0, "offsetY": 0,
+ "scaleX": 1.0, "scaleY": 1.0,
+ "rotation": 0.0
+ },
+ "style": {
+ "border": null,
+ "crop": {"left": 0.9, "top": -0.5, "right": 0.1, "bottom": 1.5}
+ }
+ }
+ """.trimIndent()
+
+ val restored: PageElement =
+ json.decodeFromString(PageElement.serializer(), malformedCropJson)
+ assertThat(restored).isInstanceOf(ImageElement::class.java)
+
+ // 계약 위반 값 (left > right, top / bottom 이 [0, 1] 밖) 이 throw 없이 그대로 흡수된다.
+ val image = restored as ImageElement
+ assertThat(image.style.crop)
+ .isEqualTo(ImageCrop(left = 0.9f, top = -0.5f, right = 0.1f, bottom = 1.5f))
  }
 
  // ============================================================

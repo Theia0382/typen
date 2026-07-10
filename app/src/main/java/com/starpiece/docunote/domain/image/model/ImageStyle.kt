@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import kotlinx.serialization.Serializable
 
 /**
- * 이미지 시각 스타일 (테두리 + crop 예약 자리).
+ * 이미지 시각 스타일 (테두리 + crop 영역).
  *
  * 불변 패턴 (Immutable) — with* 메서드로 복사본을 생성하여 스타일을 변경합니다.
  *
