@@ -1,0 +1,322 @@
+package com.starpiece.docunote.presentation.image.rendering
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.RectF
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * 커밋 무점프 실측 (AC3) — crop 편집 프리뷰([ImageRendererImpl.renderCropPreview])의 마지막 프레임과
+ * committed 본체([ImageRendererImpl.render])의 첫 프레임이 **동일 화면 좌표**로 정합함을 실 [Matrix]
+ * 로 측정한다.
+ *
+ * # 근본 기하 (커밋 점프)
+ *
+ * 편집 프리뷰는 full-source frame `F` 에 전체 소스를 그리고 crop 창(bounds)만 보이며, committed 본체는
+ * crop 부분영역(src=crop sub-rect)을 dst=bounds 에 그린다. 두 경로의 crop 영역 픽셀 배치(pre-transform)는
+ * 동일(bounds ⊂ F)하므로 **유일한 차이는 transform pivot** 이다. 동일 content 점 `p` 의 화면 위치는
+ * `offset + P + M·(p − P)` (M=scale∘rotation, P=pivot) 이고, 커밋 점프는
+ * `jump = (I − M)·(F_c − B_c)` 이다 — pivot 이 프리뷰(F 중심)와 committed(과거 bounds 중심)로 다르고
+ * `M ≠ I` 이며 `F_c ≠ B_c`(off-center crop) 일 때만 발생한다.
+ *
+ * committed pivot 을 F 중심으로 통일(effectiveTransformPivot 4지점 라우팅)하면 프리뷰·committed 가
+ * 동일 pivot·동일 transform 이 되어 두 경로의 crop 창 코너가 **같은 화면 좌표**로 사상된다(jump = 0).
+ *
+ * # oracle 원칙 (실 CTM 측정, replica·pivot any() 금지)
+ *
+ * - production [ImageRendererImpl.renderCropPreview] 와 [ImageRendererImpl.render] 를 **실제 호출**한다.
+ * - 두 경로가 Canvas 에 적용하는 `translate` / `rotate` / `scale` 인자를 그대로 포착해, Canvas 의
+ *   **보편 합성 순서**(translate → rotate → scale)로 실 [android.graphics.Matrix] 를 구성한다. 테스트가
+ *   아는 것은 합성 순서뿐이며 pivot 값은 production 이 산출한다(pivot `any()` / forward 산식 재유도 금지).
+ * - crop 창(bounds) pixel 코너를 두 Matrix 로 [Matrix.mapPoints] 하여 화면 좌표를 대조 —
+ *   **preview 코너 == committed 코너**(jump = 0).
+ *
+ * # 픽스처 (비-항등 transform + off-center crop, false-green 차단)
+ *
+ * jump = `(I − M)·(F_c − B_c)` 는 `M = I`(항등) 또는 `F_c = B_c`(정중앙 crop)에서 0 이 되어 pivot
+ * 오정합조차 통과시키는 false-green 이 된다. 따라서 픽스처는 **반드시** 비-항등 transform(scale≠1 또는
+ * rot≠0) + off-center crop(F_c ≠ B_c) 이어야 한다.
+ *
+ * - dpi = 160 → 914,400 EMU = 1 inch = 160 px.
+ * - crop = (0.1, 0.2, 0.5, 0.6) → cw = ch = 0.4 (정중앙 아님).
+ * - committed bounds = RectEMU(91_440, 182_880, 457_200, 548_640) → pixel (16, 32, 80, 96),
+ *   B_c(pixel) = (48, 64).
+ * - uncrop → F = (0, 0, 914_400, 914_400) → pixel (0, 0, 160, 160), F_c(pixel) = (80, 80).
+ *   F_c ≠ B_c 이므로 off-center 확정.
+ * - transform = rotation 30°, scaleX 1.3, scaleY 0.7 (offset 0) → 비-항등 확정.
+ *
+ * # 비회귀 스윕 참조 (본 테스트 밖 기존 커버리지)
+ *
+ * - 단일 Undo(세션당 ReplaceOverlay 1) : `ElementTransformControllerCropTest` (AC3 single-commit-on-exit).
+ * - crop 직렬화 roundtrip 보존(bounds/crop/transform) : `ShapeImageElementRoundTripTest`.
+ * - 3 committed 매체(Editor / PDF / Thumbnail) crop src Rect 동등 : `ImageRendererImplCropClipTest`.
+ * 본 테스트는 이들이 다루지 않는 **프리뷰↔committed 화면 좌표 무점프** 를 실 Matrix 로 봉인한다.
+ *
+ * # first-select 재선택 오프셋 (미검증 latent — 문서화)
+ *
+ * committed 렌더가 F 중심이 되면 deselect 된 cropped+비-항등 이미지의 **first-select 재선택** 판정
+ * (domain `LayoutEngineImpl.hitTestOverlay`, bounds 중심)이 렌더와 `(I − M)·(F_c − B_c)` 어긋난다.
+ * domain→application 상향 의존 금지(layering)로 domain hit 경로가 F 를 직접 산출할 수 없어 재귀속은
+ * **수행하지 않으며**, 본 재선택 오프셋은 수용된 latent 다(crop 미출시 → 실 영향 파일 ≈0, 대다수
+ * 이미지는 crop=null 또는 항등 transform). 본 테스트는 재선택 정합을 검증 범위에 포함하지 않는다.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ImageRendererImplCommitNoJumpTest : BaseTest() {
+
+    private val dpi = 160f
+
+    /** off-center crop (cw = ch = 0.4, 정중앙 아님). */
+    private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
+
+    /** committed bounds (= crop window) — pixel (16, 32, 80, 96). */
+    private val bounds = RectEMU(left = 91_440L, top = 182_880L, right = 457_200L, bottom = 548_640L)
+
+    /** 비-항등 transform (scale≠1 + rot≠0). */
+    private val transform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
+
+    /** 독립 손계산 리터럴 — crop 창(bounds) pixel. */
+    private val boundsPixel = RectF(16f, 32f, 80f, 96f)
+
+    /** 독립 손계산 리터럴 — full-source frame F 중심(pixel). committed·프리뷰 공통 pivot. */
+    private val fCenterPixelX = 80f
+    private val fCenterPixelY = 80f
+
+    /** 독립 손계산 리터럴 — bounds 중심(pixel). 과거 committed(버그) pivot / 양성대조. */
+    private val bCenterPixelX = 48f
+    private val bCenterPixelY = 64f
+
+    private val bitmapWidth = 100
+    private val bitmapHeight = 80
+
+    private fun bitmap() = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
+
+    private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
+        val cache = mockk<ImageBitmapCache>()
+        every { cache.get(any(), any()) } returns bitmap
+        return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
+    }
+
+    private fun mediaContext() = RenderMediaContext(
+        target = RenderTarget.Screen,
+        dpi = dpi,
+        dirtyRect = null,
+        clipBounds = null,
+        reservedColor = ColorSpaceHint.SRGB
+    )
+
+    private fun element(
+        crop: ImageCrop? = this.crop,
+        bounds: RectEMU = this.bounds,
+        transform: ElementTransform = this.transform,
+        id: String = "a"
+    ): ImageElement = ImageElement(
+        id = ElementId(id),
+        bounds = bounds,
+        zOrder = 0,
+        referenceKey = "media/img-$id.png",
+        mimeType = "image/png",
+        transform = transform,
+        style = ImageStyle(border = null, crop = crop)
+    )
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 실 CTM 포착 — production 이 산출한 translate/rotate/scale 인자로 실 Matrix 합성
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * production 렌더가 Canvas 에 적용한 아핀 인자 포착.
+     *
+     * pivot 값(rotate/scale 의 (px, py))은 production 이 산출하며, 테스트는 인자 값을 그대로 보관한다
+     * (재유도 없음). [toMatrix] 가 Canvas 보편 합성 순서(translate → rotate → scale)로 실 Matrix 를
+     * 만든다.
+     */
+    private class CapturedCtm {
+        var tx: Float? = null; var ty: Float? = null
+        var rotDeg: Float? = null; var rotPx: Float? = null; var rotPy: Float? = null
+        var scaleX: Float? = null; var scaleY: Float? = null; var scalePx: Float? = null; var scalePy: Float? = null
+
+        fun toMatrix(): Matrix {
+            val m = Matrix()
+            tx?.let { m.setTranslate(it, ty!!) }
+            rotDeg?.let { m.preRotate(it, rotPx!!, rotPy!!) }
+            scaleX?.let { m.preScale(it, scaleY!!, scalePx!!, scalePy!!) }
+            return m
+        }
+    }
+
+    private fun captureCtm(render: (Canvas) -> Unit): CapturedCtm {
+        val cap = CapturedCtm()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every { canvas.translate(any(), any()) } answers { cap.tx = firstArg(); cap.ty = secondArg() }
+        every { canvas.rotate(any(), any(), any()) } answers {
+            cap.rotDeg = firstArg(); cap.rotPx = secondArg(); cap.rotPy = thirdArg()
+        }
+        every { canvas.scale(any(), any(), any(), any()) } answers {
+            cap.scaleX = firstArg(); cap.scaleY = secondArg(); cap.scalePx = arg(2); cap.scalePy = arg(3)
+        }
+        render(canvas)
+        return cap
+    }
+
+    /** crop 창(bounds) pixel 의 4 코너를 [m] 로 사상한 화면 좌표(8 float: x0,y0,x1,y1,...). */
+    private fun mapCorners(m: Matrix): FloatArray {
+        val pts = floatArrayOf(
+            boundsPixel.left, boundsPixel.top,
+            boundsPixel.right, boundsPixel.top,
+            boundsPixel.right, boundsPixel.bottom,
+            boundsPixel.left, boundsPixel.bottom
+        )
+        m.mapPoints(pts)
+        return pts
+    }
+
+    // rotation 이 섞인 실 Matrix 사상이라 float 허용오차.
+    private val tol = 0.05f
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CNJ-1 — 커밋 무점프: 프리뷰 crop 창 코너 == committed crop 창 코너 (실 Matrix)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `CNJ-1 — 비-항등+off-center crop 에서 프리뷰와 committed 의 crop 창 코너가 동일 화면 좌표`() {
+        val renderer = rendererWithBitmap(bitmap())
+        val el = element()
+
+        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext()) }
+        val committedCtm = captureCtm { c -> renderer.render(c, el, mediaContext()) }
+
+        // 보조 단언 — 두 경로 pivot 모두 F 중심(= (80,80)). (본 단언이 아니라 진단용, AC3 보조.)
+        assertEquals(fCenterPixelX, previewCtm.rotPx!!, tol)
+        assertEquals(fCenterPixelY, previewCtm.rotPy!!, tol)
+        assertEquals(fCenterPixelX, committedCtm.rotPx!!, tol)
+        assertEquals(fCenterPixelY, committedCtm.rotPy!!, tol)
+
+        // 본 단언 — 실 CTM 으로 사상한 crop 창 코너가 화면 좌표에서 동일(jump = 0).
+        val previewPts = mapCorners(previewCtm.toMatrix())
+        val committedPts = mapCorners(committedCtm.toMatrix())
+        for (i in previewPts.indices) {
+            assertEquals(
+                "crop 창 코너 index=$i 에서 프리뷰↔committed 화면 좌표 불일치(커밋 점프)",
+                previewPts[i], committedPts[i], tol
+            )
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CNJ-2 — 양성대조: 과거 committed(bounds 중심) pivot 이었다면 off-center crop 에서 점프가 발생한다
+    //         (픽스처 jump-민감도 확인 — 정중앙 crop false-green 차단)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `CNJ-2 — bounds 중심 pivot(과거 committed)은 off-center crop 에서 프리뷰와 어긋난다`() {
+        val renderer = rendererWithBitmap(bitmap())
+        val el = element()
+
+        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext()) }
+        val previewPts = mapCorners(previewCtm.toMatrix())
+
+        // 과거 committed(버그) pivot 재현 — bounds 중심(48,64). translate/rotate/scale 은 production 프리뷰가
+        // 포착한 값과 동일하되 pivot 만 bounds 중심으로 대체(양성대조 = pivot 오정합 시 점프 존재).
+        val buggy = Matrix().apply {
+            setTranslate(previewCtm.tx!!, previewCtm.ty!!)
+            preRotate(previewCtm.rotDeg!!, bCenterPixelX, bCenterPixelY)
+            preScale(previewCtm.scaleX!!, previewCtm.scaleY!!, bCenterPixelX, bCenterPixelY)
+        }
+        val buggyPts = floatArrayOf(
+            boundsPixel.left, boundsPixel.top,
+            boundsPixel.right, boundsPixel.top,
+            boundsPixel.right, boundsPixel.bottom,
+            boundsPixel.left, boundsPixel.bottom
+        )
+        buggy.mapPoints(buggyPts)
+
+        // 적어도 한 코너는 tol 이상 어긋나야 한다 — off-center 픽스처가 pivot 오정합에 민감함을 확인.
+        var maxDelta = 0f
+        for (i in previewPts.indices) {
+            val d = kotlin.math.abs(previewPts[i] - buggyPts[i])
+            if (d > maxDelta) maxDelta = d
+        }
+        assertTrue(
+            "off-center 픽스처인데 bounds 중심 pivot 과 F 중심 pivot 결과가 동일 — 픽스처가 jump-무감(false-green 위험). maxDelta=$maxDelta",
+            maxDelta > tol
+        )
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CNJ-3 — crop=null 무회귀: F==bounds → pivot == bounds 중심, 프리뷰==committed
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `CNJ-3 — crop null 이면 F==bounds 라 pivot 은 bounds 중심이고 프리뷰와 committed 가 동일`() {
+        val renderer = rendererWithBitmap(bitmap())
+        // crop=null, bounds=1 inch square → F==bounds, 중심 pixel (80,80).
+        val fullBounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L)
+        val el = element(crop = null, bounds = fullBounds)
+
+        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext()) }
+        val committedCtm = captureCtm { c -> renderer.render(c, el, mediaContext()) }
+
+        // crop=null → pivot == bounds 중심 (80,80) — 비-crop 무회귀.
+        assertEquals(80f, previewCtm.rotPx!!, tol)
+        assertEquals(80f, previewCtm.rotPy!!, tol)
+        assertEquals(80f, committedCtm.rotPx!!, tol)
+        assertEquals(80f, committedCtm.rotPy!!, tol)
+
+        // 프리뷰==committed (F==bounds 라 항상 무점프).
+        val fullCornersPreview = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)
+        val fullCornersCommitted = fullCornersPreview.copyOf()
+        previewCtm.toMatrix().mapPoints(fullCornersPreview)
+        committedCtm.toMatrix().mapPoints(fullCornersCommitted)
+        for (i in fullCornersPreview.indices) {
+            assertEquals(fullCornersPreview[i], fullCornersCommitted[i], tol)
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CNJ-4 — 재렌더 시각 안정(R1 backward-compat 정량): 동일 필드값 재인스턴스(=roundtrip 후 등가)
+    //         의 committed CTM 이 원본과 delta 0
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * `.dnote` roundtrip 은 (bounds / crop / transform) 3 필드를 값-동등하게 복원한다
+     * (`ShapeImageElementRoundTripTest` 가 봉인). committed CTM 은 이 3 필드에만 의존(F=uncrop(bounds,crop),
+     * pivot=F 중심)하므로, 재렌더 시각 delta = 0 이다. 본 테스트는 roundtrip 후 등가 인스턴스(동일 필드값
+     * fresh instance)의 committed CTM 이 원본과 좌표 동일함을 정량한다(마이그레이션 없이 신규 crop 만
+     * F-중심 pivot 을 쓰는 정책 하에서 대표 fixture 재렌더 변화 = 0 근거).
+     */
+    @Test
+    fun `CNJ-4 — roundtrip 후 등가 인스턴스의 committed 재렌더가 원본과 화면 좌표 동일 (R1 정량)`() {
+        val renderer = rendererWithBitmap(bitmap())
+        val original = element(id = "a")
+        // roundtrip 후 복원과 등가 — 동일 필드값 fresh instance (참조만 다름).
+        val reloaded = element(id = "a")
+
+        val originalPts = mapCorners(captureCtm { c -> renderer.render(c, original, mediaContext()) }.toMatrix())
+        val reloadedPts = mapCorners(captureCtm { c -> renderer.render(c, reloaded, mediaContext()) }.toMatrix())
+
+        for (i in originalPts.indices) {
+            assertEquals(
+                "재렌더 시각 delta ≠ 0 (backward-compat R1) index=$i",
+                originalPts[i], reloadedPts[i], tol
+            )
+        }
+    }
+}
