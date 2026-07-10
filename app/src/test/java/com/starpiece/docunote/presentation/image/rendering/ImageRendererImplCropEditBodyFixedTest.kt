@@ -48,6 +48,9 @@ import org.robolectric.RobolectricTestRunner
  * - 각 프레임이 Canvas 에 적용한 `translate` / `rotate` / `scale` 인자를 그대로 포착해, Canvas 의
  *   보편 합성 순서(translate → rotate → scale)로 실 [android.graphics.Matrix] 를 구성한다. 테스트가
  *   아는 것은 합성 순서뿐이며 pivot 값은 production 이 산출한다(pivot `any()` / forward 산식 재유도 금지).
+ *   합성된 CTM 을 직접 관측하는 대신 인자를 포착해 순서를 재구성하는 것은 production
+ *   [CanvasTransformHelper.withElementTransform] 의 합성 순서(translate → rotate → scale, 단일 pivot)에
+ *   앵커링된다 — 그 내부 합성 순서가 바뀌면 본 가드도 함께 갱신해야 한다.
  * - **본 단언**: 본체(full-source frame F) pixel 4 코너를 프레임별 실 CTM 으로 [Matrix.mapPoints] 하여
  *   화면 좌표를 대조 — 세 프레임 모두 **동일**(본체 정지). pivot 적용 CTM 을 실제로 관통해 사상하므로
  *   dst=F 만 읽는 self-fulfilling 이 아니다.
@@ -56,11 +59,11 @@ import org.robolectric.RobolectricTestRunner
  * - **보조 단언**: 각 프레임 pivot(rotate/scale 의 (px,py)) == F 중심 pixel (80,80). 진단용(보조),
  *   본 단언은 본체 코너 불변이다.
  *
- * # 픽스처 (비-항등 transform + F 불변 + crop 창 이동, R8 게이트 전제)
+ * # 픽스처 (비-항등 transform + F 불변 + crop 창 이동)
  *
  * identity transform 은 [CanvasTransformHelper.withElementTransform] 이 matrix 를 skip 하므로 버그 X
- * 미재현 — 픽스처는 **반드시** 비-항등 transform 이어야 한다(R8: 실 재현 이미지가 사전 resize/rotate 된
- * 비-항등 transform 이었음이 확정된 재현 전제).
+ * 미재현 — 픽스처는 **반드시** 비-항등 transform 이어야 한다(버그 X 는 사전 resize/rotate 된 비-항등
+ * 이미지에서만 발현한다).
  *
  * - dpi = 160 → 914,400 EMU = 1 inch = 160 px.
  * - full-source frame F = RectEMU(0, 0, 914_400, 914_400) → pixel (0, 0, 160, 160), F 중심 pixel (80, 80).
@@ -72,12 +75,12 @@ import org.robolectric.RobolectricTestRunner
  *   * Frame C: crop=(0.3,0.3,0.6,0.6) → bounds pixel (48,48,96,96)  (좌/상 핸들 안쪽 이동).
  *   세 crop 창은 모두 `uncrop` 이 F=(0,0,914_400,914_400) 를 낳도록 손계산 배치 → F 불변, 창만 이동.
  *
- * # pre-fix RED 관측 (AC4)
+ * # pre-fix RED 계약 (AC4)
  *
- * baseline(수정 전 프리뷰 pivot = `element.bounds` 중심)에서 세 프레임 CTM 이 서로 달라 본체 코너가
- * 이동 → 본 테스트 RED. 프리뷰 pivot 을 F 중심(`boundsEMU=frame`)으로 두는 fix 적용 후 GREEN.
- * `renderCropPreview` 의 `boundsEMU=frame` 을 일시 `boundsEMU=element.bounds` 로 revert 하면 RED,
- * 복원하면 GREEN 임을 실측했다.
+ * 프리뷰 pivot 이 편집-중 crop 창(`element.bounds`) 중심이면 세 프레임 CTM 이 서로 달라 본체 코너가
+ * 이동해 본 가드가 RED 다. 프리뷰 pivot 을 F 중심([ImageRendererImpl.renderCropPreview] 의
+ * `boundsEMU=frame`)으로 두면 세 프레임 pivot 이 F 중심(80,80)으로 고정돼 본체가 정지 → GREEN.
+ * `boundsEMU` 를 `element.bounds` 로 바꾸면 이 가드가 RED 로 회귀를 포착한다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererImplCropEditBodyFixedTest : BaseTest() {

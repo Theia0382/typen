@@ -495,8 +495,8 @@ internal class ElementManipulationSession {
  *    (grabbedHandle null).
  * 4. first-select body 판정 — 미선택 element 첫 tap. [ElementControllerSet.resolve] 의 hit
  *    (단, select 람다 미실행). body hit → [HitTarget.Element] (grabbedHandle null).
- * 5. 모두 miss — page hit 자체는 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 해제 의도" 로
- *    [HitTarget.Empty], 선택이 없으면 cursor 배치 가능 영역이므로 [HitTarget.Text].
+ * 5. element miss + 선택 존재 — page hit 성공. "빈 영역 탭 = 해제 의도" 로 [HitTarget.Empty].
+ * 6. element miss + 선택 없음 — cursor 배치 가능 영역이므로 [HitTarget.Text].
  *
  * 핸들 판정(step1)을 page-local 변환(step2) 앞으로 둔 이유는, page-local 변환이 page clamp 로 page 밖
  * 좌표를 owner band 안으로 절단해 owner page 위/좌/우로 돌출한 핸들을 miss 시키기 때문이다. owner-page-local
@@ -592,7 +592,8 @@ internal fun resolveHit(
         // 5. element miss — page hit 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 선택 해제"
         //    의도이므로 Empty 로 산출한다(엔진이 Empty→Deselect 전이). 부작용 0 유지 — 실제
         //    deselect/커서이동 합성은 executeActions Deselect 분기 시점. 선택 존재 판정은
-        //    step1 핸들 판정과 동일 selectedElement.value 를 재사용한다(추가 의존 0, SSoT).
+        //    selectedElement.value 로 한다(step1 resolveSelfHandle 은 selectedId.value 로 guard —
+        //    둘 다 동일 선택 상태의 다른 view, 추가 의존 0).
         val hasSelection = elementControllers.shapeController.selectedElement.value != null ||
             elementControllers.imageController.selectedElement.value != null
         if (hasSelection) {
@@ -607,8 +608,10 @@ internal fun resolveHit(
 /**
  * 선택 element 재-grab 의 page-agnostic 핸들 grab 산출 — 부작용 0 ([HitTarget] 만 산출).
  *
- * [resolveHit] 의 step1(page-local 변환 앞)에서 호출되어, owner page 밖(cross-band / 첫 page 위 /
- * 수평 page-out)으로 돌출한 핸들도 포착한다. 선택 element 의 owner page 기준
+ * [resolveHit] 의 step1(page-local 변환 앞)에서 호출되어, owner page 밖(cross-band 상향/하향 = owner
+ * page 위/아래로 돌출하되 문서 세로 extent 내 / 수평 page-out)으로 돌출한 핸들도 포착한다. 단 문서
+ * 최상단 위(content Y<0)로 돌출한 핸들은 세로 extent 밖이라 사상 null 로 fall-through 한다(UDQ-3=A 수용
+ * 한계 — 아래 extent-out 계약 참조). 선택 element 의 owner page 기준
  * [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp 없음)로 down 을 사상해
  * [ElementTransformController.findHandleAt] 에 넘긴다. `findHandleAt` 이 mode 로 crop / resize /
  * rotation 핸들을 이미 택일하므로 세 핸들 family 를 1지점에서 공통 커버한다.
@@ -2119,10 +2122,13 @@ internal fun executeElementDrag(
  * 판정 소스는 element 의 **현 실제(가시) 중심**이다 — [ElementTransformController.move] 는 base
  * geometry ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제
  * 중심은 base center 에 offset 을 더한 값이다(raw bounds center 는 grab 시점에 고정되어 크로싱을
- * 감지하지 못한다). 이 가시 중심 산술은 회전/리사이즈 pivot 과 동일하므로
- * [ElementTransformController.rotationCenter] (= rebuilder SSoT: bounds 중심 + transform.offset) 에
- * 위임한다 — presentation 은 band 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element
- * 타입 분기 0 → OCP). 판정 시점은 move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
+ * 감지하지 못한다). 이 중심 산술을 회전/리사이즈 pivot 과 공유해
+ * [ElementTransformController.rotationCenter] 에 위임한다 — 무-crop 이미지·도형은 pivot 이 bounds 중심
+ * + offset 이라 가시 중심과 일치하고, crop 이미지는 pivot 이 full-source frame F 중심 + offset 이라
+ * 세로 off-center crop 에서 가시 crop-window 중심과 상이할 수 있다(off-center crop 을 page 경계 근처로
+ * 드래그하면 band 재귀속이 F 중심 기준으로 판정되는 수용 latent — crop 미출시). presentation 은 band
+ * 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element 타입 분기 0 → OCP). 판정 시점은
+ * move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
  * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
  * content-global) 에, owner pageTop 은 [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다
  * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
@@ -2140,8 +2146,10 @@ private fun reattributeOwnerIfCrossedBand(
     // pageTop 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
     // 누적되므로(ShapeElementRebuilder/ImageElementRebuilder.rebuildMoved), 현 실제 중심은
     // base center 에 offset 을 더한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
-    // 크로싱을 감지하지 못한다. 가시 중심 = 회전/리사이즈 pivot 이므로 controller.rotationCenter()
-    // (rebuilder SSoT) 에 위임한다(transform 산술 재유도·element 타입 분기 없음).
+    // 크로싱을 감지하지 못한다. 이 중심을 회전/리사이즈 pivot 과 공유해 controller.rotationCenter()
+    // (rebuilder SSoT) 에 위임한다 — 무-crop/도형은 bounds 중심 + offset(=가시 중심), crop 이미지는
+    // F 중심 + offset(off-center crop 시 가시 중심과 상이할 수 있는 수용 latent, crop 미출시). transform
+    // 산술 재유도·element 타입 분기 없음.
     val effectiveCenter = controller.rotationCenter() ?: return
     val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi)
     val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + oldTopPx

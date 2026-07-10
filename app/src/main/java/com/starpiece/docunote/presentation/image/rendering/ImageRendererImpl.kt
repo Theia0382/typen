@@ -508,8 +508,8 @@ class ImageRendererImpl(
         // 의 유도점 uncrop(bounds, crop).center)이다. withElementTransform 이 boundsEMU.center 를 pivot 으로
         // 쓰므로 boundsEMU 에 F(frame)를 넘겨 pivot 을 F 중심으로 고정한다. F 는 crop drag 내내 세션-불변
         // 이라 pivot 이 이동하지 않아, 비-항등(scale≠1 / rot≠0) transform 이미지 본체가 crop 창 이동 중에도
-        // 정지한다. hit 역변환(ImageElementRebuilder.inverseTransformPoint CROPPING 분기)도 동일 F 중심이라
-        // 핸들 마커·본체·hit 판정이 정합한다.
+        // 정지한다. hit 역변환(ImageElementRebuilder.inverseTransformPoint, mode 무관 F 중심)도 동일 F
+        // 중심이라 핸들 마커·본체·hit 판정이 정합한다.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,

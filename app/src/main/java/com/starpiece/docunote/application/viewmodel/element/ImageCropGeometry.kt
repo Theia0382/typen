@@ -86,8 +86,8 @@ object ImageCropGeometry {
      *
      * crop 된 이미지는 transform 이 **소스 전체(F)** 에 적용된 것이므로, pivot 도 F 중심이어야
      * 편집(프리뷰)·committed·hit·rotation 이 세션/재로드 무관하게 정합합니다. crop 편집-중 프리뷰가
-     * F 중심 pivot 으로 full source 를 그리는 것과 hit 역변환([ImageElementRebuilder.inverseTransformPoint]
-     * CROPPING 분기)의 pivot 을 **단일 유도점** [uncrop]`(bounds, crop).center` 로 강결합해, 핸들
+     * F 중심 pivot 으로 full source 를 그리는 것과 hit 역변환([ImageElementRebuilder.inverseTransformPoint],
+     * mode 무관 F 중심)의 pivot 을 **단일 유도점** [uncrop]`(bounds, crop).center` 로 강결합해, 핸들
      * 마커와 hit 판정이 어긋나지 않게 합니다.
      *
      * `crop == null`(무-crop)이면 F == bounds → bounds 중심(기존 값)과 동일하여 비-crop 이미지는

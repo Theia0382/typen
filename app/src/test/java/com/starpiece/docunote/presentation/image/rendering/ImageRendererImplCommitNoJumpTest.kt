@@ -68,7 +68,11 @@ import org.robolectric.RobolectricTestRunner
  * - 단일 Undo(세션당 ReplaceOverlay 1) : `ElementTransformControllerCropTest` (AC3 single-commit-on-exit).
  * - crop 직렬화 roundtrip 보존(bounds/crop/transform) : `ShapeImageElementRoundTripTest`.
  * - 3 committed 매체(Editor / PDF / Thumbnail) crop src Rect 동등 : `ImageRendererImplCropClipTest`.
- * 본 테스트는 이들이 다루지 않는 **프리뷰↔committed 화면 좌표 무점프** 를 실 Matrix 로 봉인한다.
+ * - editing→commit 의 F-보존 loop(cropRectToFraction ↔ uncrop round-trip) : `ImageCropGeometryTest`.
+ * 본 테스트(단일 element)는 프리뷰·committed 가 같은 `uncrop(bounds,crop)` frame 을 by-construction
+ * 공유함을 실 Matrix 로 봉인하며(pivot-SSoT 정합), editing→commit 시간적 전이의 F-보존은 위
+ * `ImageCropGeometryTest` round-trip 에 위임한다(normalizeAndFold 를 포함한 전 chain 은 대표 fixture
+ * 가 no-op 인 미봉인 edge).
  *
  * # first-select 재선택 오프셋 (미검증 latent — 문서화)
  *
@@ -291,31 +295,36 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // CNJ-4 — 재렌더 시각 안정(R1 backward-compat 정량): 동일 필드값 재인스턴스(=roundtrip 후 등가)
-    //         의 committed CTM 이 원본과 delta 0
+    // CNJ-4 — committed CTM 의 3필드(bounds/crop/transform) 종속 (R1 SSoT 배제 검정)
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * `.dnote` roundtrip 은 (bounds / crop / transform) 3 필드를 값-동등하게 복원한다
-     * (`ShapeImageElementRoundTripTest` 가 봉인). committed CTM 은 이 3 필드에만 의존(F=uncrop(bounds,crop),
-     * pivot=F 중심)하므로, 재렌더 시각 delta = 0 이다. 본 테스트는 roundtrip 후 등가 인스턴스(동일 필드값
-     * fresh instance)의 committed CTM 이 원본과 좌표 동일함을 정량한다(마이그레이션 없이 신규 crop 만
-     * F-중심 pivot 을 쓰는 정책 하에서 대표 fixture 재렌더 변화 = 0 근거).
+     * committed CTM 은 (bounds / crop / transform) 3 필드의 순수 함수다(F = uncrop(bounds, crop),
+     * pivot = F 중심). 본 테스트는 그 3 필드를 고정한 채 렌더에 무관해야 하는 필드(id / referenceKey)만
+     * 다르게 준 두 인스턴스의 committed CTM 코너가 동일함을 단언한다 — render 가 3 필드 밖 4번째 필드에
+     * 의존하기 시작하면 이 테스트가 RED 로 포착한다(동일 인스턴스 항진명제 아님, 무관-필드 배제 검정).
+     *
+     * R1 backward-compat 의 나머지 다리(=`.dnote` roundtrip 이 이 3 필드를 값-보존)는
+     * [com.starpiece.docunote.data.serializer.dnote.ShapeImageElementRoundTripTest] 의 crop non-null
+     * roundtrip 이 봉인한다. 두 다리(필드 보존 + CTM 의 3필드 종속)의 합성으로 "신규 crop 만 F 중심
+     * pivot" 정책 하 재렌더 시각 delta = 0 이 성립한다(마이그레이션 불요 — crop 은 feature 브랜치 미출시
+     * 라 보존 대상 실 저장 crop 파일 ≈0). 본 테스트는 실 직렬화 roundtrip 을 수행하지 않는다(그 책임은
+     * 위 roundtrip 테스트).
      */
     @Test
-    fun `CNJ-4 — roundtrip 후 등가 인스턴스의 committed 재렌더가 원본과 화면 좌표 동일 (R1 정량)`() {
+    fun `CNJ-4 — committed CTM 은 bounds∕crop∕transform 3필드에만 의존 (무관 필드 배제, R1 SSoT)`() {
         val renderer = rendererWithBitmap(bitmap())
+        // {bounds, crop, transform} 동일, 렌더 무관 필드(id → referenceKey)만 상이.
         val original = element(id = "a")
-        // roundtrip 후 복원과 등가 — 동일 필드값 fresh instance (참조만 다름).
-        val reloaded = element(id = "a")
+        val other = element(id = "b")
 
         val originalPts = mapCorners(captureCtm { c -> renderer.render(c, original, mediaContext()) }.toMatrix())
-        val reloadedPts = mapCorners(captureCtm { c -> renderer.render(c, reloaded, mediaContext()) }.toMatrix())
+        val otherPts = mapCorners(captureCtm { c -> renderer.render(c, other, mediaContext()) }.toMatrix())
 
         for (i in originalPts.indices) {
             assertEquals(
-                "재렌더 시각 delta ≠ 0 (backward-compat R1) index=$i",
-                originalPts[i], reloadedPts[i], tol
+                "committed CTM 이 bounds/crop/transform 밖 필드(id/referenceKey)에 의존 index=$i (R1 SSoT 위반)",
+                originalPts[i], otherPts[i], tol
             )
         }
     }

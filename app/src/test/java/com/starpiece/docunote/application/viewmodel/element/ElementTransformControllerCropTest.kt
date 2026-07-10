@@ -31,9 +31,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -429,6 +431,42 @@ class ElementTransformControllerCropTest : BaseTest() {
             HandlePosition.BOTTOM_RIGHT,
             controller.findHandleAt(PointEMU(300_000L, 300_000L))
         )
+    }
+
+    // ========================================
+    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 F 중심 (uniform, 마커==hit==body 정합)
+    // ========================================
+
+    @Test
+    fun `containsBody — CROPPING 은 F 중심 pivot 으로 body 판정 (uniform)`() = runTest {
+        // croppedScaledImage: bounds (0,0)-(200000,200000), crop (0,0,0.2,0.2), scale2 → F=(0,0,1000000,1000000).
+        // F 중심 (500000,500000)·scale2 역변환: local = (screen-500000)/2 + 500000.
+        //  - 화면점 (-300000,-300000) → local (100000,100000) ∈ bounds → true (F 중심).
+        //    (구 bounds 중심(100000) pivot 이면 local (-100000,-100000) ∉ bounds → false — 판별.)
+        //  - 화면점 (250000,250000)   → local (375000,375000) ∉ bounds → false (F 중심).
+        //    (구 bounds 중심 pivot 이면 local (175000,175000) ∈ bounds → true — 반대 방향 판별.)
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        assertTrue(controller.containsBody(PointEMU(-300_000L, -300_000L)))
+        assertFalse(controller.containsBody(PointEMU(250_000L, 250_000L)))
+    }
+
+    @Test
+    fun `containsBody — SELECTED 도 F 중심 pivot (uniform, findHandleAt 와 동일 규약)`() = runTest {
+        // 동일 fixture — containsBody 는 mode 무관 F 중심(uniform). SELECTED 에서도 CROPPING 과 동일
+        // 판별점으로 F 중심 판정임을 봉인(향후 containsBody 가 mode 로 분기하거나 bounds 중심으로
+        // 회귀하면 한 단언이 RED).
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)  // SELECTED (CROPPING 아님).
+
+        assertTrue(controller.containsBody(PointEMU(-300_000L, -300_000L)))
+        assertFalse(controller.containsBody(PointEMU(250_000L, 250_000L)))
     }
 
     // ========================================
