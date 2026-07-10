@@ -603,6 +603,46 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
+     * Content-space pixel -> [ownerPageId] 기준 page-local unclamped EMU (inverse).
+     *
+     * [contentPixelToContentGlobalEMU] (연속 content-global 공간) 에서 [ownerPageId] 의 세로 원점
+     * ([pageTopContentPx]) 을 EMU 로 감산하는 순수 합성이다 (신규 산식 없음). band-search·clamp
+     * 미적용이라 owner page 밖 (음수 / page 초과) 좌표도 절단 없이 산출한다.
+     * [pageLocalToContentGlobalEMU]([ownerPageId], ...) 의 역이며, [contentPixelToContentGlobalEMU]
+     * 와 대칭으로 세로 extent 밖 / [ownerPageId] 미발견 시 null.
+     *
+     * @see InputCoordinateResolver.contentPixelToOwnerPageLocalEMU
+     */
+    override fun contentPixelToOwnerPageLocalEMU(
+        document: Document,
+        contentX: Float,
+        contentY: Float,
+        ownerPageId: PageId,
+        dpi: Float,
+        transformStateProvider: () -> TransformState,
+        transformOriginScreenXProvider: () -> Float,
+        transformOriginScreenYProvider: () -> Float
+    ): PointEMU? {
+        // 연속 content-global (clamp 없음). 세로 extent 밖이면 null — drag 좌표와 대칭.
+        val global = contentPixelToContentGlobalEMU(
+            document,
+            contentX,
+            contentY,
+            dpi,
+            transformStateProvider,
+            transformOriginScreenXProvider,
+            transformOriginScreenYProvider
+        ) ?: return null
+
+        // owner page 세로 원점 (pageTop). ownerPageId 가 document.pages 에 없으면 null.
+        val pageTopPx = pageTopContentPx(document, ownerPageId, dpi) ?: return null
+        val pageTopEmu = CoordinateSystem.pixelToEMU(pageTopPx, dpi)
+
+        // X 는 전 page 동일 origin -> 그대로. Y 만 owner 세로 원점 감산 (band-search·clamp 우회).
+        return PointEMU(global.x, global.y - pageTopEmu)
+    }
+
+    /**
      * Page-local EMU 좌표를 content-global unzoomed EMU [PointEMU] 로 변환한다 (forward).
      *
      * [pageLocalEmuToScreenPx] 와 동일한 [cumulativeTopPxBefore] SSoT 로 [pageId] 앞선 page 들의
