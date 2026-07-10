@@ -1,9 +1,11 @@
 package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlin.math.cos
@@ -106,6 +108,22 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
 
     override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
         element.transform.inverseApplyWithBounds(point, element.geometry.calculateBounds())
+
+    /** 도형은 crop 을 지원하지 않으므로 항상 무-crop(null). */
+    override fun currentCrop(element: ShapeElement): ImageCrop? = null
+
+    /**
+     * 도형은 crop 편집 대상이 아니므로 호출되어서는 안 되며, 오사용 시 조용히 흡수하지 않고
+     * 크게 실패시킵니다 (crop 입력 라우팅은 이미지 element 의 crop 핸들에서만 유발됩니다).
+     */
+    override fun rebuildCropped(
+        base: ShapeElement,
+        newBounds: RectEMU,
+        newCrop: ImageCrop?
+    ): ShapeElement =
+        throw UnsupportedOperationException(
+            "crop 편집은 이미지 전용 기능입니다 — ShapeElement 는 crop 을 지원하지 않습니다."
+        )
 
     // ==================== Private helpers (geometry 재산출) ====================
 

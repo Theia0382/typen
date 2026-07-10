@@ -1,9 +1,11 @@
 package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -110,6 +112,28 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
 
     override fun inverseTransformPoint(element: ImageElement, point: PointEMU): PointEMU =
         element.transform.inverseApplyWithBounds(point, element.bounds)
+
+    override fun currentCrop(element: ImageElement): ImageCrop? = element.style.crop
+
+    override fun rebuildCropped(
+        base: ImageElement,
+        newBounds: RectEMU,
+        newCrop: ImageCrop?
+    ): ImageElement {
+        // committed-form crop 반영 — bounds 는 crop window 로, style.crop 은 소스 분율로 재산출하고
+        // crop 외 필드(id / zOrder / referenceKey / mimeType / transform / border)는 전부 보존한다
+        // (ImageElement 는 plain class 라 필드 누락이 silent reset 으로 컴파일 통과 — 보존은 단위
+        // 테스트가 회귀 방어선). style.withCrop 은 copy() 로 border 를 보존한다.
+        return ImageElement(
+            id = base.id,
+            bounds = newBounds,
+            zOrder = base.zOrder,
+            referenceKey = base.referenceKey,
+            mimeType = base.mimeType,
+            transform = base.transform,
+            style = base.style.withCrop(newCrop)
+        )
+    }
 
     // ==================== Private helpers (종횡비 스케일) ====================
 

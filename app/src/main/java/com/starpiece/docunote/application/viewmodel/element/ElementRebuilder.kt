@@ -1,8 +1,10 @@
 package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
  * element-고유 변환 산술 전략. [ElementTransformController] 가 공통 라이프사이클 안에서 호출.
@@ -85,4 +87,32 @@ interface ElementRebuilder<E : PageElement> {
      * @return 원본 geometry 공간으로 역변환된 점 (identity transform 이면 [point] 그대로).
      */
     fun inverseTransformPoint(element: E, point: PointEMU): PointEMU
+
+    /**
+     * 현재 crop 분율을 반환합니다 — crop 편집 산식(F 역산 · dirty-guard)의 base 입력.
+     *
+     * crop 은 이미지 전용 시각 속성이므로 이미지 rebuilder 만 실제 값(`style.crop`)을 반환하고,
+     * crop 을 지원하지 않는 element(도형 등)는 null(무-crop)을 반환합니다. `E : PageElement` 는
+     * `style` 속성을 갖지 않으므로 controller 가 generic 하게 접근할 수 없어 본 전략이 위임받습니다.
+     *
+     * @param element crop 분율 조회 대상 element.
+     * @return image-local 정규화 crop 분율. crop 미설정/미지원이면 null.
+     */
+    fun currentCrop(element: E): ImageCrop?
+
+    /**
+     * crop 편집 rebuild — 새 crop window [newBounds] + 새 crop 분율 [newCrop] 로 committed-form
+     * element 를 재구성합니다 (crop 편집은 `bounds` 를 crop rect 로, `style.crop` 을 소스 분율로
+     * 동시 재산출하므로 move/resize/rotate 재구성과 분리된 별도 경로입니다).
+     *
+     * crop 을 지원하지 않는 element(도형 등)에서는 호출되지 않으며(입력 라우팅이 이미지 element 의
+     * crop 핸들에서만 crop 을 유발), 미지원 구현은 오사용을 조용히 흡수하지 않고 예외로 크게
+     * 실패시킵니다.
+     *
+     * @param base crop 세션 grab 시점 스냅샷 (crop 편집 외 필드 보존의 기준).
+     * @param newBounds 새 crop window (page-local EMU) — committed-form 의 새 bounds.
+     * @param newCrop 새 crop 분율 (정규화/fold 완료). null = 무-crop.
+     * @return crop 이 반영된 committed-form 새 element ([base] 의 crop 외 필드 전부 보존).
+     */
+    fun rebuildCropped(base: E, newBounds: RectEMU, newCrop: ImageCrop?): E
 }
