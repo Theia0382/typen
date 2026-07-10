@@ -193,6 +193,14 @@ class EditorEngineImpl(
                 targetPageId = command.pageId,
                 newElement = command.element
             )
+            is EditorCommand.RelocateOverlay -> executeRelocateOverlay(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                fromPageId = command.fromPageId,
+                toPageId = command.toPageId,
+                element = command.element
+            )
             is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
             is EditorCommand.ExtendSelection ->
                 executeExtendSelection(document, cursor, selection, command.target)
@@ -434,6 +442,7 @@ class EditorEngineImpl(
         is EditorCommand.AddOverlay -> false
         is EditorCommand.RemoveOverlay -> false
         is EditorCommand.ReplaceOverlay -> false
+        is EditorCommand.RelocateOverlay -> false
         is EditorCommand.InsertNewPageAfter -> false
         EditorCommand.SplitPageAtCursor -> false
         is EditorCommand.MergeAdjacentPages -> false
@@ -1838,6 +1847,114 @@ class EditorEngineImpl(
             selection = selection,
             outcome = ExecutionOutcome.Success
         )
+    }
+
+    /**
+     * [EditorCommand.RelocateOverlay] 본문 — element 를 [fromPageId] 에서 제거하고 [toPageId] 에
+     * 추가하는 단일 원자 transaction.
+     *
+     * # 왜 원자인가
+     *
+     * [RemoveOverlay] → [AddOverlay] 2회 dispatch 조합은 첫 remove 후 element 부재 중간상태를
+     * 노출하여 선택 재정합 관찰자의 deselect hazard 를 유발합니다. 본 helper 는 remove→add 를
+     * 단일 [execute] transaction 안에서 수행하므로 중간 emit 이 없고, single dispatch = single Undo
+     * entry 계약을 same-page [ReplaceOverlay] 와 대칭으로 보존합니다.
+     *
+     * # 처리 path
+     *
+     * 1. [fromPageId] 가 [PermanentPage] 이고 `overlays` 에 [element] 의 id 가 존재해야 함 —
+     *    아니면 [ExecutionOutcome.NoOp] + Document 무변동 (mutation 0).
+     * 2. [toPageId] 가 존재해야 함 — 아니면 [ExecutionOutcome.NoOp] (source 무변동, remove 미수행).
+     * 3. source PermanentPage 에서 [element] 제거 (copy-on-write) → 중간 Document.
+     * 4. target 분기:
+     *    - [PermanentPage] → `overlays` 단순 append (격상 트리거 0), [ExecutionOutcome.Success].
+     *    - [EphemeralPage] → [promoteEphemeralPageAndAddOverlay] 로 격상 트리거 발동
+     *      ([AddOverlay] 대칭, I-EP1 보존), [ExecutionOutcome.OverlayAdded].
+     *
+     * # 좌표 무해석 (도메인 순수성)
+     *
+     * [element] 의 **effective 위치**(base geometry + [com.starpiece.docunote.domain.layout.model.ElementTransform])
+     * 가 [toPageId] page-local 로 정합하며, cross-page 변위는 transform.offset 에 담긴다 (base
+     * geometry/vertices 는 rebase 하지 않는다). 본 helper 는 좌표를 해석하지 않고 id 매칭 이동만 수행합니다.
+     *
+     * # invariant 자명 만족
+     *
+     * - I-EP1 (EphemeralPage.overlays.isEmpty): source EphemeralPage 는 NoOp; target
+     *   EphemeralPage 는 격상으로 정합.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일): from != to 전제하 단일 remove(source) +
+     *   단일 add(target, id 보존). 유일 호출부([finishTransform])가 ephemeralOwner != committedOwner
+     *   로 gate 하므로 from != to 가 보장된다.
+     * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
+     *
+     * @see EditorCommand.RelocateOverlay
+     */
+    private fun executeRelocateOverlay(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        fromPageId: PageId,
+        toPageId: PageId,
+        element: PageElement
+    ): EditorResult {
+        val fromPage: Page? = document.findPage(fromPageId)
+        // source 는 element 를 현재 소유한 PermanentPage 여야 한다.
+        if (fromPage !is PermanentPage || fromPage.overlays.none { it.id == element.id }) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "Relocate source invalid (not owning PermanentPage): ${fromPageId.raw}"
+                )
+            )
+        }
+        // target 존재 검증을 remove 전에 수행 — 존재하지 않으면 source 를 훼손하지 않는다.
+        val targetPage: Page? = document.findPage(toPageId)
+        if (targetPage == null) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Relocate target page not found: ${toPageId.raw}")
+            )
+        }
+
+        // 1) source 에서 element 제거 (copy-on-write).
+        val sourceAfterRemove = PermanentPage(
+            id = fromPage.id,
+            pageSettings = fromPage.pageSettings,
+            overlays = fromPage.overlays.filter { it.id != element.id },
+            flow = fromPage.flow,
+            ephemeralPageIds = fromPage.ephemeralPageIds
+        )
+        val documentAfterRemove = replacePage(document, fromPage.id, sourceAfterRemove)
+
+        // 2) target 에 element 추가 (PermanentPage append / EphemeralPage 격상).
+        return when (targetPage) {
+            is PermanentPage -> {
+                val targetAfterAdd = PermanentPage(
+                    id = targetPage.id,
+                    pageSettings = targetPage.pageSettings,
+                    overlays = targetPage.overlays + element,
+                    flow = targetPage.flow,
+                    ephemeralPageIds = targetPage.ephemeralPageIds
+                )
+                val updatedDocument = replacePage(documentAfterRemove, targetPage.id, targetAfterAdd)
+                EditorResult(
+                    document = updatedDocument,
+                    cursor = cursor,
+                    selection = selection,
+                    outcome = ExecutionOutcome.Success
+                )
+            }
+            is EphemeralPage -> promoteEphemeralPageAndAddOverlay(
+                document = documentAfterRemove,
+                cursor = cursor,
+                selection = selection,
+                targetEphemeralPage = targetPage,
+                newOverlay = element
+            )
+        }
     }
 
     /**

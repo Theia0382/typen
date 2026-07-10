@@ -235,10 +235,10 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립하며,
  *   `panelImageStyle` 의 non-null 자체가 [InsertTab] 의 Image 테두리 섹션 전환 게이트다.
  *
- * - **Shape + Image 공유 helper**:
- *   [resolveTargetPageIdForOverlay] helper 가 [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
- *   의 동일 정책 (cursor.pageId 우선 + 첫 PermanentPage fallback) 을 file-private 으로 흡수한다.
- *   EditorInputLayer 의 동일명 helper 는 private 으로 보존된다.
+ * - **이미지 삽입 targetPageId helper**:
+ *   [resolveTargetPageIdForOverlay] helper 가 이미지 삽입 위치(cursor.pageId 우선 + 첫
+ *   [PermanentPage] fallback)를 결정한다. 이미지는 SAF picker 삽입이라 손글씨·도형처럼 그려진
+ *   band 가 없으므로 커서 page 기준이다 (도형·손글씨·eraser 는 그린 band 로 owner 각인).
  *
  * - **ContentResolver byte path**:
  *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
@@ -666,7 +666,7 @@ fun EditorScreen(
     // [rememberLauncherForActivityResult] +
     //   [ActivityResultContracts.GetContent] 으로 SAF image picker 를 등록한다. URI 결과 시점에
     //   [resolveTargetPageIdForOverlay] 위임 (cursor.pageId 우선 + 첫 PermanentPage fallback —
-    //   EditorInputLayer 의 동일 정책) + [ImageViewModel.insertImage] dispatch 결선한다.
+    //   이미지는 그린 band 가 없어 커서 page 기준) + [ImageViewModel.insertImage] dispatch 결선한다.
     //
     // ## ContentResolver byte path
     // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
@@ -1719,29 +1719,24 @@ internal fun resolveCtrlShortcut(
 // ====================================================================================
 
 /**
- * Image / Shape Overlay 추가 시점의 targetPageId 를 결정한다.
+ * 이미지 삽입 시점의 targetPageId 를 결정한다.
  *
- * # 결정 정책 (EditorInputLayer 의 동일명 helper 와 동일)
+ * # 결정 정책 (cursor-first — 터치로 그려진 band 가 없는 삽입 경로)
+ *
+ * 이미지는 SAF picker 로 삽입되어 손글씨·도형처럼 터치가 떨어진 band(firstHit.pageId)를 갖지
+ * 않는다. 따라서 삽입 위치는 편집 커서 page 를 기준으로 결정한다:
  *
  * 1. **cursor.pageId 우선**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
  * 2. **fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
  *    첫 [PermanentPage] 를 fallback 으로 사용 — silent failure 가시성 보강으로 [Log.w].
  * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
- *    불가) → `null` 반환. 호출자 (SAF launcher callback / ShapeDrawing path) 가
- *    별도 [Log.w] + dispatch skip 처리.
+ *    불가) → `null` 반환. 호출자 (SAF launcher callback) 가 별도 [Log.w] + dispatch skip 처리.
  *
- * # EditorInputLayer 의 동일 helper 와의 관계
- *
- * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 안의
- * `resolveTargetPageId` 와 동일 정책이지만, 해당 helper 는 `private` 가시성으로 EditorInputLayer.kt
- * 안에 캡슐화되어 있다. 본 EditorScreen file-private helper 는
- * 동일 정책을 흡수한다 (별도 helper 파일로의 DRY 통합은 현재 미적용).
+ * 도형·손글씨·eraser 는 그린 band(firstHit.pageId) 로 owner 를 각인하므로 본 helper 를 쓰지 않는다.
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
- * @return Overlay 추가 targetPageId. 결정 불가 시 `null`.
- *
- * @see com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
+ * @return 이미지 삽입 targetPageId. 결정 불가 시 `null`.
  */
 private fun resolveTargetPageIdForOverlay(
     document: Document,

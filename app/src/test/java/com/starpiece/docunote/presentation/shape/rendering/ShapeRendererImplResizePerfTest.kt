@@ -63,28 +63,16 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
     // 120Hz frame budget. 8.3ms 안에 매 프레임 작업이 완료되어야 자연스러운 리사이즈 추종이 가능하다.
     private val frameBudgetMs = 8.3
 
-    // ========== reflection 접근 (private 멤버) ==========
-
-    private val createPathMethod = ShapeRendererImpl::class.java
-        .getDeclaredMethod("createPathForElement", ShapeElement::class.java)
-        .apply { isAccessible = true }
-
-    private val geometrySignatureMethod = ShapeRendererImpl::class.java
-        .getDeclaredMethod("geometrySignature", ShapeElement::class.java)
-        .apply { isAccessible = true }
-
-    private val getOrCreatePathMethod = ShapeRendererImpl::class.java
-        .getDeclaredMethod("getOrCreatePath", ShapeElement::class.java)
-        .apply { isAccessible = true }
+    // ========== reflection 접근 (공통 support 위임) ==========
 
     private fun createPathForElement(element: ShapeElement): Path =
-        createPathMethod.invoke(renderer, element) as Path
+        ShapeRendererImplTestSupport.createPathForElement(renderer, element)
 
     private fun geometrySignature(element: ShapeElement): String =
-        geometrySignatureMethod.invoke(renderer, element) as String
+        ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
     private fun getOrCreatePath(element: ShapeElement): Path =
-        getOrCreatePathMethod.invoke(renderer, element) as Path
+        ShapeRendererImplTestSupport.getOrCreatePath(renderer, element)
 
     // ========== ShapeElement 빌더 (리사이즈 프레임 모사) ==========
 

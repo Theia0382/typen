@@ -131,6 +131,98 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
+    // ephemeralOwnerPageId 라이프사이클 (D5-B / R2 stale-owner)
+    // ========================================
+
+    @Test
+    fun `select — ephemeralOwnerPageId 를 committed owner 로 seed`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+
+        controller.select(shape.id)
+
+        assertEquals(pageId, controller.ephemeralOwnerPageId.value)
+    }
+
+    @Test
+    fun `deselect — ephemeralOwnerPageId null 초기화`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        controller.deselect()
+
+        assertNull(controller.ephemeralOwnerPageId.value)
+    }
+
+    @Test
+    fun `beginTransform — ephemeralOwnerPageId 를 committed owner 로 (재)고정`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        controller.beginTransform()
+
+        assertEquals(pageId, controller.ephemeralOwnerPageId.value)
+    }
+
+    @Test
+    fun `rebaseOwner — owner 갱신 + geometry Y-only rebase (X 불변)`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        val newOwner = PageId.generate()
+
+        controller.rebaseOwner(newOwner, 5000L)
+
+        // owner 가 새 band 로 갱신.
+        assertEquals(newOwner, controller.ephemeralOwnerPageId.value)
+        // geometry 는 Y-only rebase — offsetY 만 5000, offsetX 불변(0).
+        val ephemeral = controller.selectedElement.value
+        assertNotNull(ephemeral)
+        assertEquals(0L, ephemeral!!.transform.offsetX)
+        assertEquals(5000L, ephemeral.transform.offsetY)
+    }
+
+    @Test
+    fun `cancelTransform — 앞서간 rebaseOwner 를 committed owner 로 원복`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        // 재귀속이 앞서 owner 를 다른 band 로 옮긴 상태.
+        controller.rebaseOwner(PageId.generate(), 5000L)
+
+        controller.cancelTransform()
+
+        // committed owner(document 진실)로 원복.
+        assertEquals(pageId, controller.ephemeralOwnerPageId.value)
+    }
+
+    @Test
+    fun `document 재emit (SELECTED-idle) — 앞서간 ephemeral owner 를 committed 로 재동기화 (R2)`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val shape = shapeElementAt(0, 0, 1000, 1000)
+            documentFlow.value = documentWithOverlays(listOf(shape))
+            val controller = newController(backgroundScope)
+            controller.select(shape.id)
+            // stale owner 시뮬레이션 — 재귀속이 owner 를 document 에 없는 band 로 옮겨둔 상태.
+            controller.rebaseOwner(PageId.generate(), 0L)
+
+            // SELECTED-idle 에서 document 재emit → 재정합 관찰자가 committed owner 로 재동기화.
+            documentFlow.value = documentWithOverlays(listOf(shape))
+            advanceUntilIdle()
+
+            assertEquals(pageId, controller.ephemeralOwnerPageId.value)
+        }
+
+    // ========================================
     // rotationCenter (rotation handle drag 각도 산출 base)
     // ========================================
 

@@ -31,9 +31,7 @@ import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -134,9 +132,6 @@ private const val TAG = "EditorInputLayer"
  * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
  *
  * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
- * @param cursor 현재 [Cursor] (손글씨 / 도형 commit 시 targetPageId 결정 source).
- *   nullable 이 아닌 시그니처 — 호출자 (EditorCanvas) 가 cursor null 시 본 Composable 진입 0
- *   (wrap if 분기). [resolveTargetPageId] 의 fallback 이 cursor.pageId 미존재 시 첫 PermanentPage 사용.
  * @param inputMode 현재 [InputMode]. [InputMode.ShapeDrawing] 모드는 어댑터 pre-gate 가 [runShapePath]
  *   로 분기하고, 그 외 모드의 Touch & !fingerAsPenEnabled 입력만 엔진 펌프에 도달한다.
  * @param fingerAsPenEnabled 손가락을 펜으로 사용하는 설정. `true` 면 Touch 도 손글씨 pre-gate 로 분기.
@@ -191,7 +186,6 @@ private const val TAG = "EditorInputLayer"
 @Composable
 fun EditorInputLayer(
     document: Document,
-    cursor: Cursor,
     inputMode: InputMode,
     fingerAsPenEnabled: Boolean,
     penConfig: PenConfig,
@@ -234,7 +228,6 @@ fun EditorInputLayer(
                         runShapePath(
                             firstDown = firstDown,
                             document = document,
-                            cursor = cursor,
                             shapeViewModel = shapeViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
@@ -255,7 +248,6 @@ fun EditorInputLayer(
                         runStrokePath(
                             firstDown = firstDown,
                             document = document,
-                            cursor = cursor,
                             penConfig = penConfig,
                             handwritingViewModel = handwritingViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
@@ -474,22 +466,17 @@ fun EditorInputLayer(
  *
  * @property activeController 조작 라이프사이클을 구동할 controller (ElementGrab 시 resolve 로 획득).
  * @property grabbedHandle null = body grab(move), non-null = handle grab(resize / rotate).
- * @property grabHit grab 시점 page-local 좌표 (resize total-delta base).
- * @property previousHit 직전 프레임 page-local 좌표 (move / rotate frame-증분 base + page 경계 추적).
- * @property rotationCenter 회전 중심 (handle-rotate frame-증분 각도 산출용, grab 시점 1회 캐시).
- * @property grabOwnerPageId grab 시점 1회 baked 된 owner page (drag-loop frame-skip 비교 anchor).
- *   매 프레임 [previousHit] 재할당으로 drift 하는 page 추적을 대체하는 불변 anchor 다 —
- *   `previousHit.pageId` 는 첫 프레임 후 band 로 drift 하므로 안정적 비교 기준이 못 된다.
- *   self-hit 재-grab 은 `findOwnerPageId` 산출 owner 가, first-select 는 page-keyed resolve
- *   성공 전제상 band=owner 가 baked 되어 양 경로 모두 owner 를 가리킨다.
+ * @property grabHit grab 시점 content-global unzoomed EMU 좌표 (resize total-delta base).
+ * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move / rotate frame-증분 base).
+ * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate frame-증분 각도
+ *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
  */
-private class ElementManipulationSession {
+internal class ElementManipulationSession {
     var activeController: ElementTransformController<*>? = null
     var grabbedHandle: HandlePosition? = null
-    var grabHit: PageLocalHit? = null
-    var previousHit: PageLocalHit? = null
+    var grabHit: PointEMU? = null
+    var previousHit: PointEMU? = null
     var rotationCenter: PointEMU? = null
-    var grabOwnerPageId: PageId? = null
 }
 
 /**
@@ -565,9 +552,9 @@ internal fun resolveHit(
 
         // 3.5 self-hit — 이미 선택된 element 의 재-grab 한정 page-agnostic body 판정.
         //     handle 과 동일 소스(selectedElement 라이브 geometry)로 page-keyed resolve 의
-        //     owner≠band miss 에 면역. grabBase.pageId 는 owner page(findOwnerPageId) — drag-loop
-        //     frame-skip 비교 및 grab 직접 매핑의 좌표계 정합 전제. page-keyed resolve 보다 우선.
-        val selfHit = resolveSelfBody(document, shapeController, imageController, firstHit.point)
+        //     owner≠band miss 에 면역. grabBase 는 firstHit.toGrabBase()(band pageId + band-local)
+        //     로 handle grab 과 동일 clean 쌍 — grab seed 좌표계 정합의 전제. page-keyed resolve 보다 우선.
+        val selfHit = resolveSelfBody(shapeController, imageController, firstHit)
         if (selfHit != null) {
             return selfHit
         }
@@ -599,48 +586,44 @@ internal fun resolveHit(
  * [resolveHit] 의 step2(handle) 직후·step3(page-keyed body resolve) 앞에서 호출되어, 이미 선택된
  * element 의 본체 down 을 page-keyed [ElementControllerSet.resolve] 의 owner≠band miss 에 면역인
  * 경로로 인식한다. handle 판정([ElementTransformController.findHandleAt])과 동일하게 선택 element
- * 의 라이브 geometry([ElementTransformController.containsBody])만으로 판정하므로 pageId 를 일절
- * 참조하지 않는다.
+ * 의 라이브 geometry([ElementTransformController.containsBody])만으로 판정하므로 element 의 owner
+ * pageId 를 일절 참조하지 않는다.
  *
  * cross-type 단일 선택 불변(전역에서 shape·image 중 최대 1개만 선택)으로 [containsBody] true 후보
  * controller 는 최대 1개다. 따라서 shape→image 판정 순서는 결과에 영향이 없으며(동시 후보 0),
  * [resolveHit] step2 handle 판정 순서(shape→image)와 동일하게 두어 코드 일관성을 유지한다.
  *
- * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와 owner page
- * ([Document.findOwnerPageId]) 로 [GrabBase] 를 구성해 [HitTarget.Element] (grabbedHandle=null,
- * body grab)을 산출한다. `grabBase.pageId` 를 owner page 로 두는 이유는, 산출 [GrabBase] 가
- * 하류 grab session 의 frame-skip 비교 및 controller 직접 매핑의 좌표계 기준이 되기 때문이다 —
- * self-hit·grab·drag 가 단일 owner pageId 기준을 공유해야 page-keyed miss 에 일관 면역된다.
+ * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와 down 이 hit 한 band
+ * ([firstHit] 의 [PageLocalHit.toGrabBase]) 로 [GrabBase] 를 구성해 [HitTarget.Element]
+ * (grabbedHandle=null, body grab)을 산출한다. `grabBase` 를 `firstHit.toGrabBase()`(band pageId +
+ * band-local point) 로 두는 이유는, 산출 [GrabBase] 가 하류 grab seed([executeElementGrab] 의
+ * `pageLocalToContentGlobalEMU`) 의 좌표계 기준이기 때문이다 — pageId 와 point 가 **같은 band**
+ * 여야 승격이 grab pointer 의 참 content-global 과 정합(오차 0)하고 handle grab 과 동일한 clean 쌍이
+ * 된다. owner pageId 와 band-local point 의 불일치 쌍은 seed 를 `cumulativeTop(band) -
+ * cumulativeTop(owner)` 만큼 어긋나게 해 첫 drag 프레임 점프를 유발한다.
  *
- * 선택 element 가 없거나(둘 다 [containsBody] false) owner 가 미식별([findOwnerPageId] null)이면
- * null 을 반환해 self-hit 미발화 → [resolveHit] 가 step3(page-keyed resolve)로 진행한다(미선택
- * element 의 첫 body-tap 선택 경로 보존).
+ * 선택 element 가 없으면(둘 다 [containsBody] false) null 을 반환해 self-hit 미발화 →
+ * [resolveHit] 가 step3(page-keyed resolve)로 진행한다(미선택 element 의 첫 body-tap 선택 경로 보존).
  *
- * @param document owner page lookup 대상.
  * @param shapeController shape 선택 SSoT.
  * @param imageController image 선택 SSoT.
- * @param point 판정 좌표 (Page-local EMU, 화면 공간).
+ * @param firstHit down 이 hit 한 band 와 band-local 좌표 ([PageLocalHit]). body 판정은 `point`,
+ *                 grab seed 는 `pageId`+`point` 를 함께 사용한다.
  * @return self-hit [HitTarget.Element], 미발화 시 null.
  */
 private fun resolveSelfBody(
-    document: Document,
     shapeController: ElementTransformController<ShapeElement>,
     imageController: ElementTransformController<ImageElement>,
-    point: PointEMU
+    firstHit: PageLocalHit
 ): HitTarget.Element? {
-    val (selectedId, owner) = when {
-        shapeController.selectedElement.value != null && shapeController.containsBody(point) ->
-            shapeController.selectedId.value to document.findOwnerPageId(
-                shapeController.selectedId.value ?: return null
-            )
-        imageController.selectedElement.value != null && imageController.containsBody(point) ->
-            imageController.selectedId.value to document.findOwnerPageId(
-                imageController.selectedId.value ?: return null
-            )
+    val selectedId = when {
+        shapeController.selectedElement.value != null && shapeController.containsBody(firstHit.point) ->
+            shapeController.selectedId.value
+        imageController.selectedElement.value != null && imageController.containsBody(firstHit.point) ->
+            imageController.selectedId.value
         else -> return null
-    }
-    if (selectedId == null || owner == null) return null
-    return HitTarget.Element(selectedId, null, GrabBase(owner, point))
+    } ?: return null
+    return HitTarget.Element(selectedId, null, firstHit.toGrabBase())
 }
 
 /**
@@ -755,8 +738,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
  *      outer Box 의 multi-touch only path 위임).
  *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure).
- *    - **up** → [resolveTargetPageId] 위임 + [HandwritingViewModel.endLiveStroke] dispatch
- *      (penConfig.penType / color / baseWidth 인자) + change.consume().
+ *    - **up** → firstHit.pageId(그린 band) 를 targetPageId 로 [HandwritingViewModel.endLiveStroke]
+ *      dispatch (penConfig.penType / color / baseWidth 인자) + change.consume().
  *
  * # ERASER 분기
  *
@@ -766,8 +749,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *
  * 1. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + radius
  *    ([CoordinateSystem.pointToEMU] 변환 — `penConfig.baseWidth * 2f`) 로
- *    [HandwritingViewModel.eraseStrokeElementsAt] 호출. targetPageId 는 [resolveTargetPageId]
- *    위임 (cursor.pageId 우선 + 첫 [PermanentPage] fallback).
+ *    [HandwritingViewModel.eraseStrokeElementsAt] 호출. targetPageId 는 firstHit.pageId(지운
+ *    지점의 band) — eraser 좌표와 동일 page 를 겨냥한다.
  * 2. **drag loop** — awaitPointerEvent(Main pass) 추적 + 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
  *    호출 (per-frame line-circle hit-test). 2-finger 진입 시점은 PEN path 와 동일
  *    하게 즉시 gesture 종료 (consume 0 → outer Box pinch zoom + pan 위임).
@@ -799,7 +782,6 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (endLiveStroke / eraseStrokeElementsAt targetPageId 결정 source).
  * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source — penType=ERASER
  *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
@@ -823,7 +805,6 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
 private suspend fun AwaitPointerEventScope.runStrokePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     document: Document,
-    cursor: Cursor,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -877,7 +858,6 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             firstDown = firstDown,
             firstHit = firstHit,
             document = document,
-            cursor = cursor,
             penConfig = penConfig,
             handwritingViewModel = handwritingViewModel,
             inputCoordinateResolver = inputCoordinateResolver,
@@ -926,29 +906,20 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         val change = event.changes.first()
 
         if (change.changedToUp()) {
-            // up — endLiveStroke.
-            val targetPageId = resolveTargetPageId(document, cursor)
-            if (targetPageId != null) {
-                handwritingViewModel.endLiveStroke(
-                    targetPageId = targetPageId,
-                    penType = penConfig.penType,
-                    color = penConfig.color,
-                    baseWidth = penConfig.baseWidth
-                )
-                if (BuildConfig.DEBUG) {
-                    Log.d(
-                        TAG,
-                        "runStrokePath endLiveStroke: targetPageId=${targetPageId.raw}, " +
-                            "penType=${penConfig.penType}"
-                    )
-                }
-            } else {
-                // defensive — document.pages 가 빈 list (이론상 도달 불가).
-                handwritingViewModel.cancelLiveStroke()
-                Log.w(
+            // up — endLiveStroke. owner=band 각인 — stroke 를 그린 page(firstHit.pageId)가 곧
+            //   owner (geometry 를 표현한 band 와 owner 일치).
+            val targetPageId = firstHit.pageId
+            handwritingViewModel.endLiveStroke(
+                targetPageId = targetPageId,
+                penType = penConfig.penType,
+                color = penConfig.color,
+                baseWidth = penConfig.baseWidth
+            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
                     TAG,
-                    "runStrokePath endLiveStroke skipped: no resolvable target PageId " +
-                        "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
+                    "runStrokePath endLiveStroke: targetPageId=${targetPageId.raw}, " +
+                        "penType=${penConfig.penType}"
                 )
             }
             change.consume()
@@ -1001,10 +972,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *
  * # 본문
  *
- * 1. **targetPageId 결정** — [resolveTargetPageId] 위임
- *    (cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
- *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
- *    path).
+ * 1. **targetPageId 결정** — firstHit.pageId(지운 지점의 band). eraser 좌표(firstHit.point)와
+ *    동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
  * 2. **eraserRadiusEmu 산출** — `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`
  *    (radius 가 baseWidth 의 2배인 라인 지우개 의미 보존).
  * 3. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + eraserRadiusEmu
@@ -1021,7 +990,6 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   consume 처리).
  * @param firstHit 첫 down 시점의 [PageLocalHit] (caller 가 산출).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor].
  * @param penConfig 현재 [PenConfig] (penType=ERASER 가정 — caller 가 분기 보장).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
  *   cancelLiveStroke dispatch 진입점.
@@ -1049,7 +1017,6 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     firstHit: PageLocalHit,
     document: Document,
-    cursor: Cursor,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -1058,16 +1025,9 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
-    // 1. targetPageId 결정 — resolveTargetPageId 위임.
-    val targetPageId = resolveTargetPageId(document, cursor)
-    if (targetPageId == null) {
-        Log.w(
-            TAG,
-            "runEraserPath skipped: no resolvable target PageId " +
-                "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
-        )
-        return
-    }
+    // 1. targetPageId 결정 — firstHit.pageId(지운 stroke 가 놓인 band). eraser 좌표(firstHit.point)
+    //    와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
+    val targetPageId = firstHit.pageId
 
     // 2. eraserRadiusEmu 산출 (radius = baseWidth * 2 typography point → EMU).
     //    baseWidth 는 PenConfig 의 typography point 단위 (CoordinateSystem.pointToEMU SSoT).
@@ -1361,47 +1321,6 @@ private fun dispatchTapAtContentPixel(
 }
 
 /**
- * [Cursor.pageId] 를 우선 사용하여 endLiveStroke targetPageId 를 결정한다.
- * InkInputLayer.resolveTargetPageId 가 흡수한다.
- *
- * # 결정 정책
- *
- * 1. **primary**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
- * 2. **fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
- *    첫 [PermanentPage] 를 fallback 으로 사용. fallback 진입 시점에
- *    [Log.w] 로 명시 로깅 (silent failure 가시성 정합).
- * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
- *    불가) → `null` 반환. 호출자 ([runStrokePath]) 가 별도 [Log.w] + cancelLiveStroke 처리.
- *
- * @param document 현재 [Document].
- * @param cursor 현재 [Cursor].
- * @return endLiveStroke 의 targetPageId. 결정 불가 시 `null`.
- */
-private fun resolveTargetPageId(
-    document: Document,
-    cursor: Cursor
-): PageId? {
-    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용.
-    val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
-    if (cursorPage != null) {
-        return cursorPage.id
-    }
-
-    // 2. fallback — 첫 PermanentPage. silent failure 로깅 보강.
-    val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
-    if (firstPermanent != null) {
-        Log.w(
-            TAG,
-            "endLiveStroke fallback to first PermanentPage (cursor.pageId=${cursor.pageId.raw} " +
-                "not found in document.pages — fallback). " +
-                "fallbackPageId=${firstPermanent.id.raw}"
-        )
-        return firstPermanent.id
-    }
-    return null
-}
-
-/**
  * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
  *
  * # 책임
@@ -1419,10 +1338,8 @@ private fun resolveTargetPageId(
  *
  * 1. **first hit** — [InputCoordinateResolver.contentPixelToPageLocalEMU] 위임. hit miss 시 gesture 종료
  *    (cumulative content 영역 밖 — 도형 그리기 시작 0).
- * 2. **targetPageId 결정** — [resolveTargetPageId] 위임
- *    (cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
- *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
- *    path).
+ * 2. **targetPageId 결정** — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
+ *    owner (owner=band 각인).
  * 3. **startDrawing** — first hit 의 page-local [com.starpiece.docunote.domain.layout.model.PointEMU]
  *    로 [ShapeViewModel.startDrawing] dispatch — [ShapeViewModel.liveShapeState] StateFlow 활성화
  *    (SSoT — ShapeLayer 의 collectAsState 결선 자연 시각화).
@@ -1451,7 +1368,6 @@ private fun resolveTargetPageId(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (commitShape targetPageId 결정 source — 정합).
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
  *   cancelDrawing dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
@@ -1479,7 +1395,6 @@ private fun resolveTargetPageId(
 private suspend fun AwaitPointerEventScope.runShapePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     document: Document,
-    cursor: Cursor,
     shapeViewModel: ShapeViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
@@ -1520,22 +1435,9 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         return
     }
 
-    // 2. targetPageId 결정 — resolveTargetPageId 위임.
-    //    도형 그리기 path 는 cursor.pageId 우선 (사용자가 cursor 가 위치한 page 안에
-    //    도형 그릴 가능성 높음) + 첫 PermanentPage fallback (이론상 도달 불가 path).
-    //
-    //    firstHit.pageId 사용 vs resolveTargetPageId — runStrokePath 와 sibling 정합으로
-    //    resolveTargetPageId 위임. 사용자가 ShapeDrawing 모드 진입 + drag 시점에 cursor.pageId
-    //    와 firstHit.pageId 가 동일하면 변경 0; 불일치 시 cursor.pageId 우선.
-    val targetPageId = resolveTargetPageId(document, cursor)
-    if (targetPageId == null) {
-        Log.w(
-            TAG,
-            "runShapePath skipped: no resolvable target PageId " +
-                "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
-        )
-        return
-    }
+    // 2. targetPageId 결정 — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
+    //    owner (owner=band 각인, runStrokePath 와 sibling 정합).
+    val targetPageId = firstHit.pageId
 
     // 3. startDrawing — first hit 의 page-local PointEMU 로 ShapeViewModel.liveShapeState 활성화.
     //    PointEMU 는 firstHit.point 직접 활용 (PageLocalHit.point: PointEMU 정합).
@@ -1630,7 +1532,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
  *
  * `ElementDragTo.pos` 는 raw screen px 이며, EMU 변환은 본 함수가 실행 시점에 fresh read 한다
- * (`contentPixelToPageLocalEMU` — drag 중 외부 zoom 변경에도 정확). grab base 만 down 시점 1회 baking 한다.
+ * (drag 중 외부 zoom 변경에도 정확). element drag 는 `contentPixelToContentGlobalEMU`(per-page
+ * clamp 없는 content-global unzoomed EMU 단일 연속 공간)로, 그 외 hit(Text / Handwriting /
+ * ShapeDraw)은 `contentPixelToPageLocalEMU`(per-page band-local)로 변환한다. grab base 만 down 시점
+ * 1회 baking 한다.
  *
  * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
  *   consume 하는 source). down 주입 / long-press timeout 경로처럼 단일 프레임이 없을 때는 null —
@@ -1660,7 +1565,14 @@ private fun executeActions(
             // ── Element grab / drag / release / cancel / tap / contextmenu ──────────
             is GestureAction.ElementGrab -> {
                 if (elementControllers != null) {
-                    executeElementGrab(action.hit, elementControllers, session)
+                    executeElementGrab(
+                        action.hit,
+                        elementControllers,
+                        session,
+                        document,
+                        inputCoordinateResolver,
+                        dpi
+                    )
                     change.consume()
                 }
             }
@@ -1693,7 +1605,14 @@ private fun executeActions(
                 // 현 라이프사이클 보존 — select + beginTransform → finishTransform(dirty-guard
                 // dispatch 0). 이동 0 이므로 dirty-guard 가 ReplaceOverlay 를 생략한다.
                 if (elementControllers != null) {
-                    executeElementGrab(action.hit, elementControllers, session)
+                    executeElementGrab(
+                        action.hit,
+                        elementControllers,
+                        session,
+                        document,
+                        inputCoordinateResolver,
+                        dpi
+                    )
                     session.activeController?.finishTransform()
                 }
             }
@@ -1913,10 +1832,13 @@ private fun executeViewportTransform(
  *   controller 를 실행 시점에 획득(select 람다 조기 발화 차단)하고, miss 가 아니면
  *   [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type deselect + VM 고유 select hook 경유).
  */
-private fun executeElementGrab(
+internal fun executeElementGrab(
     hit: HitTarget.Element,
     elementControllers: ElementControllerSet,
-    session: ElementManipulationSession
+    session: ElementManipulationSession,
+    document: Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
 ) {
     val grabBase = hit.grabBase
     val controller = resolveGrabController(hit, elementControllers)
@@ -1930,14 +1852,30 @@ private fun executeElementGrab(
 
     session.activeController = controller
     session.grabbedHandle = hit.grabbedHandle
-    session.grabHit = PageLocalHit(grabBase.pageId, grabBase.point)
-    session.previousHit = PageLocalHit(grabBase.pageId, grabBase.point)
-    // grab 시점 1회 owner page baking — drag-loop frame-skip 비교 anchor (drift 하는 previousHit 대체).
-    // self-hit 재-grab 은 grabBase.pageId = findOwnerPageId 산출 owner, first-select 은 page-keyed
-    // resolve 성공 전제상 band=owner — 양 경로 모두 owner 를 가리킨다.
-    session.grabOwnerPageId = grabBase.pageId
+    // grab POINT (band-local 실좌표) → content-global : grabBase.pageId 기준 seed.
+    val grabGlobal = inputCoordinateResolver.pageLocalToContentGlobalEMU(
+        document = document,
+        pageId = grabBase.pageId,
+        localPoint = grabBase.point,
+        dpi = dpi
+    )
+    session.grabHit = grabGlobal
+    session.previousHit = grabGlobal
     controller.beginTransform()
-    session.rotationCenter = controller.rotationCenter()
+    // rotation center (owner-local anchor) → content-global : owner pageId(findOwnerPageId) 기준
+    // 승격. grab POINT 의 band pageId 와 명시 분기한다 — owner offset 을 가산해야 각도 산식이 정합.
+    val rawRotationCenter = controller.rotationCenter()
+    val ownerPageId = document.findOwnerPageId(hit.elementId)
+    session.rotationCenter = if (rawRotationCenter != null && ownerPageId != null) {
+        inputCoordinateResolver.pageLocalToContentGlobalEMU(
+            document = document,
+            pageId = ownerPageId,
+            localPoint = rawRotationCenter,
+            dpi = dpi
+        )
+    } else {
+        null
+    }
 }
 
 /**
@@ -1999,11 +1937,9 @@ internal fun executeElementContextMenu(
  * - **resize** (corner / edge handle) — grab 시점 대비 누적 total-delta(증분 누적 drift 차단).
  * - **rotate** (rotation handle) — 회전 중심 기준 pointer 각도의 frame-증분.
  *
- * page 경계 frame skip — null(viewport 밖) 또는 grab 시점 baked owner page 와 불일치 시 산식 미적용
- * (page-local 좌표계 불일치 차분 방지). 비교 anchor 는 매 프레임 재할당으로 drift 하는 직전 hit 의
- * page 가 아니라 grab 시점 1회 baked 된 [ElementManipulationSession.grabOwnerPageId] 다.
+ * 변환 결과가 null(viewport 밖)이면 산식을 적용하지 않고 조기 종료한다(문서 외부 조기 종료).
  */
-private fun executeElementDrag(
+internal fun executeElementDrag(
     document: Document,
     pos: PointPx,
     session: ElementManipulationSession,
@@ -2016,9 +1952,8 @@ private fun executeElementDrag(
     val controller = session.activeController ?: return
     val previousHit = session.previousHit ?: return
     val grabHit = session.grabHit ?: return
-    val grabOwnerPageId = session.grabOwnerPageId ?: return
 
-    val curHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val curHit = inputCoordinateResolver.contentPixelToContentGlobalEMU(
         document = document,
         contentX = pos.x,
         contentY = pos.y,
@@ -2027,10 +1962,6 @@ private fun executeElementDrag(
         transformOriginScreenXProvider = transformOriginScreenXProvider,
         transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: return
-    if (shouldFrameSkip(curHit.pageId, grabOwnerPageId)) {
-        // page-local 좌표계 불일치 — frame skip (page 경계 넘는 차분 방지).
-        return
-    }
 
     val grabbedHandle = session.grabbedHandle
     when {
@@ -2038,12 +1969,12 @@ private fun executeElementDrag(
             val rotationCenter = session.rotationCenter
             if (rotationCenter != null) {
                 val prevAngle = atan2(
-                    (previousHit.point.y - rotationCenter.y).toDouble(),
-                    (previousHit.point.x - rotationCenter.x).toDouble()
+                    (previousHit.y - rotationCenter.y).toDouble(),
+                    (previousHit.x - rotationCenter.x).toDouble()
                 )
                 val curAngle = atan2(
-                    (curHit.point.y - rotationCenter.y).toDouble(),
-                    (curHit.point.x - rotationCenter.x).toDouble()
+                    (curHit.y - rotationCenter.y).toDouble(),
+                    (curHit.x - rotationCenter.x).toDouble()
                 )
                 val deltaDeg = Math.toDegrees(curAngle - prevAngle).toFloat()
                 controller.rotate(deltaDeg)
@@ -2052,33 +1983,88 @@ private fun executeElementDrag(
         }
         grabbedHandle != null -> {
             // 크기 조절 — grab 시점 대비 누적 total-delta (grab-base, 증분 누적 아님).
-            val totalDeltaX = curHit.point.x - grabHit.point.x
-            val totalDeltaY = curHit.point.y - grabHit.point.y
+            val totalDeltaX = curHit.x - grabHit.x
+            val totalDeltaY = curHit.y - grabHit.y
             controller.resize(grabbedHandle, totalDeltaX, totalDeltaY)
             session.previousHit = curHit
         }
         else -> {
             // 이동 — frame-증분 (직전 hit 대비, additive 누적).
-            val frameDeltaX = curHit.point.x - previousHit.point.x
-            val frameDeltaY = curHit.point.y - previousHit.point.y
+            val frameDeltaX = curHit.x - previousHit.x
+            val frameDeltaY = curHit.y - previousHit.y
             controller.move(frameDeltaX, frameDeltaY)
             session.previousHit = curHit
+            // cross-page 동적 재귀속 (move 분기 한정) — move 직후 · 렌더 전 원자 평가.
+            reattributeOwnerIfCrossedBand(controller, document, inputCoordinateResolver, dpi)
         }
     }
 }
 
 /**
- * drag-loop page 경계 frame-skip 판정 — 현 프레임 page 가 grab 시점 baked owner page 와 다르면 skip.
+ * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — [ElementTransformController.move] 직후
+ * live ephemeral element 의 중심(bounds center, 현 owner page-local)을 content-global 로 승격해
+ * 어느 band 에 속하는지 재판정하고, 현 ephemeral owner 와 다른 band 로 넘어갔으면
+ * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮기고 effective 위치를 새 owner
+ * page-local 로 정합한다(transform.offset 누적, base geometry 불변; dispatch 0 — release 시 relocate commit).
  *
- * 비교 anchor 가 매 프레임 `previousHit = curHit` 재할당으로 drift 하는 직전 hit 의 page 가 아니라
- * grab 시점 1회 baked 된 owner page([ElementManipulationSession.grabOwnerPageId]) 라는 점이 핵심이다 —
- * owner=band 최빈 케이스에서 `curHit.pageId == grabOwnerPageId == band` 가 매 프레임 성립해 frame-skip 이
- * 발생하지 않으므로 본체 이동이 끊김 없이 추종한다.
+ * transform.offset 누적은 element 의 절대 content 위치를 보존하는 **순수 좌표계 이동**(page 간 상수
+ * pageTop 차분과 상쇄)이므로, session anchor([ElementManipulationSession.grabHit] /
+ * [ElementManipulationSession.previousHit] / [ElementManipulationSession.rotationCenter], 모두
+ * content-global) 는 owner 재귀속에 불변이라 재-seed 가 불필요하다. 결과로 element 의 effective 위치가
+ * 항상 현 owner page 안에 머물러 ephemeral 렌더 레이어의 owner pageTop 주입과 정합한다.
  *
- * @param curPageId 현 프레임 변환 결과 page (band page).
- * @param grabOwnerPageId grab 시점 baked owner page.
- * @return 두 page 가 다르면 true(산식 미적용).
+ * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
+ * 않는다 — oversized resize element 는 owner page-local geometry 로 남아 committed clip 되는 기존
+ * 동작을 유지한다.
+ *
+ * 판정 소스는 element 의 **현 실제(가시) 중심**이다 — [ElementTransformController.move] 는 base
+ * geometry ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제
+ * 중심은 base center 에 offset 을 더한 값이다(raw bounds center 는 grab 시점에 고정되어 크로싱을
+ * 감지하지 못한다). 이 가시 중심 산술은 회전/리사이즈 pivot 과 동일하므로
+ * [ElementTransformController.rotationCenter] (= rebuilder SSoT: bounds 중심 + transform.offset) 에
+ * 위임한다 — presentation 은 band 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element
+ * 타입 분기 0 → OCP). 판정 시점은 move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
+ * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
+ * content-global) 에, owner pageTop 은 [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다
+ * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
  */
-internal fun shouldFrameSkip(curPageId: PageId, grabOwnerPageId: PageId): Boolean =
-    curPageId != grabOwnerPageId
+private fun reattributeOwnerIfCrossedBand(
+    controller: ElementTransformController<*>,
+    document: Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
+) {
+    val oldOwner = controller.ephemeralOwnerPageId.value ?: return
+    val oldTopPx = inputCoordinateResolver.pageTopContentPx(document, oldOwner, dpi) ?: return
+
+    // element 의 **현 실제(가시) 중심**(owner page-local) → content-global content pixel (owner
+    // pageTop 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
+    // 누적되므로(ShapeElementRebuilder/ImageElementRebuilder.rebuildMoved), 현 실제 중심은
+    // base center 에 offset 을 더한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
+    // 크로싱을 감지하지 못한다. 가시 중심 = 회전/리사이즈 pivot 이므로 controller.rotationCenter()
+    // (rebuilder SSoT) 에 위임한다(transform 산술 재유도·element 타입 분기 없음).
+    val effectiveCenter = controller.rotationCenter() ?: return
+    val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi)
+    val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + oldTopPx
+
+    // content-global center 가 속한 band 재판정 — IDENTITY transform 이라 content pixel 이 곧
+    // content-global. band 는 세로 Y 누적으로만 결정되므로(:457) X 는 band 선택에 무영향.
+    val newBand = inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = centerContentPxX,
+        contentY = centerContentPxY,
+        dpi = dpi,
+        transformStateProvider = { TransformState.IDENTITY },
+        transformOriginScreenXProvider = { 0f },
+        transformOriginScreenYProvider = { 0f }
+    )?.pageId ?: return
+
+    if (newBand == oldOwner) return
+
+    // Δtop = old/new owner pageTop 차분(px)을 EMU 로 — transform.offset 에 누적해 effective 위치를
+    // 새 owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 pageTop 차분과 상쇄).
+    val newTopPx = inputCoordinateResolver.pageTopContentPx(document, newBand, dpi) ?: return
+    val deltaYEmu = CoordinateSystem.pixelToEMU(oldTopPx - newTopPx, dpi)
+    controller.rebaseOwner(newBand, deltaYEmu)
+}
 

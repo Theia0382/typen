@@ -31,9 +31,11 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * 1. [renderShapeElement]: 완성된 도형 (RenderingPipeline에서 호출)
  * 2. [renderLiveShape]: 실시간 프리뷰 (Compose ShapeLayer에서 호출)
  *
- * 패턴 참조: HandwritingRenderer (presentation/handwriting/rendering/HandwritingRenderer.kt:59)
- * - LRU Path 캐시 (100개, WeakReference로 메모리 효율)
+ * 공유 패턴 참조: HandwritingRenderer (presentation/handwriting/rendering/HandwritingRenderer.kt)
  * - Paint 풀링 (미리 생성된 Paint 객체 재사용, GC 압력 제거)
+ *
+ * Shape 고유 Path 캐시 (HandwritingRenderer 는 단일 reusablePath in-place reset 이라 미공유):
+ * - LRU Path 캐시 (100개, geometry 합성 key, WeakReference로 메모리 효율 — 포맷은 [cacheKey] SSoT)
  *
  * 6가지 도형 타입 지원:
  * - [ShapeType.LINE]: 직선 (두 끝점)
@@ -48,7 +50,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * - 선 두께 변환은 [CoordinateSystem.pointToPixel] 사용 (Points -> Pixel)
  *
  * 성능 최적화:
- * - Path LRU 캐시로 동일 도형 재생성 방지
+ * - id + geometry 서명 합성 key LRU 캐시로 동일 geometry 재생성 방지 (geometry 변경 시 key 불일치로 구조적 auto-miss)
  * - Paint 풀링으로 GC 압력 제거
  * - WeakReference로 메모리 압박 시 GC 회수 허용
  *
@@ -103,9 +105,20 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
          * Path 캐시 최대 크기
          *
          * LRU 정책으로 최근 사용된 100개의 Path만 유지합니다.
-         * HandwritingRenderer와 동일한 크기입니다.
          */
         private const val PATH_CACHE_SIZE = 100
+
+        /**
+         * 합성 cache key `"${'$'}{id.raw}${'$'}CACHE_KEY_DELIMITER${'$'}{geometrySignature}"` 의 구분자.
+         *
+         * [cacheKey] 생성부와 `entryRemoved` 의 역파싱(`substringBefore`)이 **동일 출처**를 참조하도록
+         * 단일 상수로 승격한다 (SSoT) — 리터럴 이중 표현 시 key 포맷 변경이 역파싱을 조용한 no-op 으로
+         * 만들어 [currentKeyById] self-prune 이 무력화되는 결합을 차단한다. [ElementId.raw] 는 이 구분자를
+         * 포함하지 않는다는 전제다 ([ElementId.generate] = UUID v4 라 `#` 부재; `.dnote` Import raw 는
+         * 형식검증이 없어 `#` 포함 시 역파싱이 id 를 절단해 그 도형만 self-prune 이 안 되나, live-id 상한을
+         * 넘지 않는 benign 누수라 fail-safe 다).
+         */
+        private const val CACHE_KEY_DELIMITER = '#'
 
         /**
          * 화살표 머리 각도 (라디안)
@@ -120,6 +133,22 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
          * lineStyle.width * 이 배율 = 화살표 머리 길이 (Points)
          */
         private const val ARROW_HEAD_LENGTH_MULTIPLIER = 4f
+
+        /**
+         * geometry 서명의 vertices↔controlPoints 경계 sentinel.
+         *
+         * [geometrySignature] 의 vertices 루프와 controlPoints 루프 **사이**에 1회 혼입하여
+         * 두 리스트의 경계를 hash 에 각인한다. sentinel 이 없으면 좌표 시퀀스가 동일하고 리스트
+         * 분할만 다른 두 geometry 가 같은 서명으로 aliasing 된다
+         * (예: `vertices=[A,B,C]·controlPoints=[]` == `vertices=[A,B]·controlPoints=[C]`).
+         * 경계에 결정적 상수를 주입해 이 aliasing 을 제거한다.
+         *
+         * disambiguation 은 상수가 어떤 좌표 값과 "겹치는지" 가 아니라 **고정 경계 위치**(vertices 루프와
+         * controlPoints 루프 사이의 추가 ×31 단계)에서 온다 — 위치만으로 리스트 분할이 hash 에 각인된다.
+         * 큰 홀수 상수를 써서 좌표 구동 우연 상쇄(경계를 사이에 둔 두 좌표열이 대수적으로 상쇄되는 경우)에
+         * 대한 강건성을 높인다. 서명은 런타임 cache key 전용(비직렬화)이라 값 선택은 forward-safe 하다.
+         */
+        private const val GEOMETRY_BOUNDARY_SENTINEL = 0x5D_EF_1C_A7_00_00_00_01L
     }
 
     // ========== Path 캐시 (LRU + WeakReference) ==========
@@ -127,7 +156,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     /**
      * 도형 Path 캐시
      *
-     * Key: `"${ElementId.raw}#${geometrySignature}"` 합성 String
+     * Key: 합성 String (포맷은 [cacheKey] SSoT — `id.raw` + [CACHE_KEY_DELIMITER] + geometrySignature)
      * Value: WeakReference<Path> (메모리 압박 시 GC 회수 가능)
      *
      * key 에 geometry 서명을 포함하므로 cache HIT 의 정의가 "동일 id·동일 geometry" 다.
@@ -135,9 +164,36 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * cache miss 가 발생, 항상 신 geometry 의 Path 가 재생성된다. 이동·회전은 geometry 가
      * 불변(transform 만 변경)이라 같은 key·같은 Path 가 유지되어 매 프레임 Canvas matrix 만 적용된다.
      *
-     * 패턴 참조: HandwritingRenderer.pathCache (line 107)
+     * `entryRemoved` 를 override 하여 엔트리가 LRU 축출/명시 제거될 때 [currentKeyById] 를 self-prune
+     * 한다 — 축출된 합성 key 의 id prefix 를 파싱해 보조 맵이 아직 그 key 를 가리킬 때만 해당 id 를
+     * 제거하여 [currentKeyById] 의 상한을 [pathCache] 의 live-id 집합에 묶는다.
      */
-    private val pathCache = LruCache<String, WeakReference<Path>>(PATH_CACHE_SIZE)
+    private val pathCache = object : LruCache<String, WeakReference<Path>>(PATH_CACHE_SIZE) {
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: WeakReference<Path>,
+            newValue: WeakReference<Path>?
+        ) {
+            // 합성 key 가 LRU-evict 되거나 명시 remove 될 때(newValue == null) 그 key 의 id prefix 를
+            // 파싱해 [currentKeyById] 를 self-prune 한다. 합성 key 가 id 를 접두로 담으므로
+            // ("${id}${CACHE_KEY_DELIMITER}...") 역스캔 없이 substringBefore(CACHE_KEY_DELIMITER) 로
+            // 소속 id 를 얻는다 (구분자는 cacheKey 생성부와 동일 상수 = SSoT).
+            //
+            // 동일 key 재적재(put 로 기존 엔트리 교체, newValue != null)는 제외한다 — GC 로 referent 가
+            // 회수된 뒤 같은 key·같은 도형의 Path 를 재생성해 넣는 경우라 보조 맵을 지우면 안 된다.
+            //
+            // 보조 맵이 여전히 이 key 를 가리킬 때만 제거한다. [getOrCreatePath] 가 신 geometry key 를
+            // put 한 직후 옛 key 를 remove 하는 경로에서는 보조 맵이 이미 신 key 를 가리키므로(옛 key ≠ 신
+            // key) 방금 갱신한 매핑을 지우지 않는다.
+            if (newValue == null) {
+                val idRaw = key.substringBefore(CACHE_KEY_DELIMITER)
+                if (currentKeyById[idRaw] == key) {
+                    currentKeyById.remove(idRaw)
+                }
+            }
+        }
+    }
 
     /**
      * 도형 id 당 현재 유효한 합성 cache key 추적 맵.
@@ -148,8 +204,13 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * 리사이즈 드래그 중 매 tick 생성되는 중간 geometry key 가 [pathCache] LRU([PATH_CACHE_SIZE])를
      * 회전시켜 무관 도형 Path 를 축출하는 오염을 차단한다.
      *
-     * id 당 1엔트리이고 문서 도형 수 상한이 통상 수십~수백이라 정리 훅 없이도 누수 규모가 무시 가능하다.
-     * [invalidatePath] 호출 시 본 맵과 [pathCache] 를 함께 동기 제거한다.
+     * # 자립 수명 (self-bound)
+     *
+     * 본 맵은 [pathCache] 에 종속되어 스스로 상한을 유지한다. 합성 key 가 LRU 축출되거나 명시 제거될 때
+     * [pathCache] 의 `entryRemoved` 훅이 축출된 key 의 id prefix 를 파싱해, 본 맵이 여전히 그 key 를
+     * 가리키는 경우에 한해 해당 id 를 prune 한다. 따라서 본 맵의 크기는 [pathCache] 의 live-id 집합에
+     * 묶여 [PATH_CACHE_SIZE] 를 상한으로 하며, 삭제/축출 도형의 추적 엔트리가 무제한 누적되지 않는다.
+     * [invalidatePath] 호출 시에도 본 맵과 [pathCache] 를 함께 동기 제거한다.
      */
     private val currentKeyById = HashMap<String, String>()
 
@@ -386,7 +447,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @return 합성 String cache key
      */
     private fun cacheKey(element: ShapeElement): String =
-        "${element.id.raw}#${geometrySignature(element)}"
+        "${element.id.raw}$CACHE_KEY_DELIMITER${geometrySignature(element)}"
 
     /**
      * [ShapeElement.geometry] 의 결정적 순서 보존 서명(geometry 안정 hash) 산출.
@@ -401,6 +462,10 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * controlPoints(현재 빈 리스트, 향후 베지어 확장)도 포함하여 forward-safe 하다. 도메인 모델은 무변경이라
      * `.dnote` 직렬화 영향이 0이다.
      *
+     * vertices 루프와 controlPoints 루프 **사이**에 [GEOMETRY_BOUNDARY_SENTINEL] 을 1회 혼입해 두
+     * 리스트의 경계를 서명에 각인한다. 경계가 없으면 좌표 시퀀스는 같고 리스트 분할만 다른 geometry 가
+     * 동일 서명으로 aliasing 되어 cache 오적중을 유발한다.
+     *
      * @param element 대상 [ShapeElement]
      * @return geometry 서명 문자열(Long hash 의 십진 표현)
      */
@@ -411,6 +476,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             h = 31L * h + p.x
             h = 31L * h + p.y
         }
+        // vertices↔controlPoints 경계 각인: 좌표 시퀀스 동일·리스트 분할만 다른 geometry 의 aliasing 제거
+        h = 31L * h + GEOMETRY_BOUNDARY_SENTINEL
         for (p in g.controlPoints) {
             h = 31L * h + p.x
             h = 31L * h + p.y

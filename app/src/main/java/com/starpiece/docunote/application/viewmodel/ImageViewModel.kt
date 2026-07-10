@@ -149,6 +149,14 @@ class ImageViewModel(
     /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING) — controller 소유. */
     val imageMode: StateFlow<ElementTransformMode> = controller.mode
 
+    /**
+     * 선택 이미지의 ephemeral owner [PageId] (없으면 null) — controller 소유.
+     *
+     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 pageTop 주입에
+     * 사용한다. idle fallback 은 소비자가 `?: document.findOwnerPageId(id)` 로 결합한다.
+     */
+    val imageEphemeralOwnerPageId: StateFlow<PageId?> = controller.ephemeralOwnerPageId
+
     /** longpress context menu 요청 신호 (소비는 E4 영역) — controller 소유. */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = controller.contextMenuRequest
 

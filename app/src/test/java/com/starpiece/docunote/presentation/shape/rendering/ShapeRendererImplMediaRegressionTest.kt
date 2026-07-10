@@ -8,11 +8,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
-import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
-import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -32,8 +27,10 @@ import java.lang.ref.WeakReference
  *   [ImageRendererImpl] 의 별도 Bitmap 캐시를 referenceKey 로 키잉) Shape key 격상의 영향을 받지 않는다.
  *   ShapeRendererImpl 인스턴스가 ImageElement 와 무관하게 자기 pathCache 만 보유함을 구조적으로 확인한다.
  * - **T-MOVE / T-ROTATE**: 이동·회전은 geometry(vertices) 가 불변이고 [ElementTransform] 만 바뀐다.
- *   geometry 가 같으면 합성 key 가 같아 cache HIT → **같은 Path 인스턴스 재사용**(매 프레임 Canvas matrix 만
- *   적용). 리사이즈만 geometry 를 바꾸므로 transform-only 경로는 key 격상 후에도 무변경이다.
+ *   geometry 가 같으면 합성 key 가 같아 cache HIT → **Path 재생성 없음**(같은 합성 key → 도형당 단일
+ *   엔트리, 매 프레임 Canvas matrix 만 적용). oracle 은 인스턴스 동일성을 단언하지 않고 key 불변 +
+ *   단일 엔트리로 구조 관찰한다(referent GC 무관). 리사이즈만 geometry 를 바꾸므로 transform-only
+ *   경로는 key 격상 후에도 무변경이다.
  * - **T-MEDIA**: PDF Export·Thumbnail 은 Editor 와 **별도 ShapeRendererImpl 인스턴스**(별도 dpi·별도
  *   pathCache)지만, geometrySignature 입력이 **EMU 정수**(EMU→Pixel 변환 이전)라 dpi 무관 → 같은 geometry 는
  *   매체(인스턴스)마다 같은 합성 key 를 산출한다. 본 oracle 이 측정하는 비회귀 불변식은 **EMU 정수 서명의
@@ -75,55 +72,21 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         right: Long,
         bottom: Long,
         transform: ElementTransform = ElementTransform.IDENTITY
-    ): ShapeElement = ShapeElement(
-        id = id,
-        bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
-        zOrder = 0,
-        shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(
-            vertices = listOf(
-                PointEMU(x = left, y = top),
-                PointEMU(x = right, y = bottom)
-            )
-        ),
-        style = ShapeStyle.DEFAULT,
-        transform = transform
-    )
+    ): ShapeElement = ShapeRendererImplTestSupport.rectShape(id, left, top, right, bottom, transform)
 
-    // ========== reflection accessor (기존 회귀 suite 와 동일 패턴) ==========
+    // ========== reflection accessor (공통 support 위임) ==========
 
-    private fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("cacheKey", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement): String =
+        ShapeRendererImplTestSupport.cacheKey(renderer, element)
 
-    private fun geometrySignature(renderer: ShapeRendererImpl, element: ShapeElement): String {
-        val m = ShapeRendererImpl::class.java
-            .getDeclaredMethod("geometrySignature", ShapeElement::class.java)
-        m.isAccessible = true
-        return m.invoke(renderer, element) as String
-    }
+    private fun geometrySignature(renderer: ShapeRendererImpl, element: ShapeElement): String =
+        ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun pathCache(renderer: ShapeRendererImpl): LruCache<String, WeakReference<Path>> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("pathCache")
-        field.isAccessible = true
-        return field.get(renderer) as LruCache<String, WeakReference<Path>>
-    }
+    private fun pathCache(renderer: ShapeRendererImpl): LruCache<String, WeakReference<Path>> =
+        ShapeRendererImplTestSupport.pathCache(renderer)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun currentKeyById(renderer: ShapeRendererImpl): HashMap<String, String> {
-        val field = ShapeRendererImpl::class.java.getDeclaredField("currentKeyById")
-        field.isAccessible = true
-        return field.get(renderer) as HashMap<String, String>
-    }
-
-    private fun cachedPathForId(renderer: ShapeRendererImpl, id: ElementId): Path? {
-        val key = currentKeyById(renderer)[id.raw] ?: return null
-        return pathCache(renderer).get(key)?.get()
-    }
+    private fun currentKeyById(renderer: ShapeRendererImpl): HashMap<String, String> =
+        ShapeRendererImplTestSupport.currentKeyById(renderer)
 
     // ========== T-IMAGE — Image 렌더는 ShapeRendererImpl pathCache 미경유 ==========
 
@@ -168,14 +131,14 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
 
     /**
      * 이동(translate) — geometry 불변, [ElementTransform.offsetX]/offsetY 만 변경. 같은 geometry → 같은
-     * 합성 key → cache HIT → **같은 Path 인스턴스 재사용**(매 프레임 Canvas matrix 만 적용). 리사이즈와 달리
+     * 합성 key → cache HIT → Path 재생성 없음(매 프레임 Canvas matrix 만 적용). 리사이즈와 달리
      * transform-only 경로는 key 격상 후에도 Path 를 재생성하지 않는다.
      *
-     * `isSameInstanceAs` 단정은 pathCache 의 WeakReference 가 두 동기 render 사이 미회수(메모리 압박 부재
-     * Robolectric/JVM)임을 가정한다 — 단위 oracle 로서 허용 가능한 GC 타이밍 전제.
+     * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 두 render 사이 보조 맵 key 불변 + 도형당
+     * 1엔트리(WeakReference wrapper 개수라 referent GC 와 무관) → "동일 key → 단일 엔트리 → 재생성 없음".
      */
     @Test
-    fun `이동 transform 만 바뀌면 geometry 불변이라 같은 key 같은 Path 인스턴스를 재사용한다`() {
+    fun `이동 transform 만 바뀌면 geometry 불변이라 같은 key 로 단일 엔트리를 유지한다`() {
         val renderer = ShapeRendererImpl(dpi = screenDpi)
         val canvas = Canvas()
         val id = ElementId.generate()
@@ -190,25 +153,26 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         assertThat(cacheKey(renderer, base)).isEqualTo(cacheKey(renderer, moved))
 
         renderer.render(canvas, base, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val first = cachedPathForId(renderer, id)
+        val keyAfterBase = currentKeyById(renderer)[id.raw]
         renderer.render(canvas, moved, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val second = cachedPathForId(renderer, id)
+        val keyAfterMove = currentKeyById(renderer)[id.raw]
 
-        assertThat(first).isNotNull()
-        // 같은 key → cache HIT → 동일 인스턴스(이동은 Canvas matrix 로만 처리, Path 재생성 없음).
-        assertThat(second).isSameInstanceAs(first)
+        // 같은 key → cache HIT → 재생성 없음(GC-robust): 두 render 사이 보조 맵 key 불변.
+        assertThat(keyAfterBase).isNotNull()
+        assertThat(keyAfterMove).isEqualTo(keyAfterBase)
         // 도형당 1엔트리 유지(중복 put 없음).
         assertThat(pathCache(renderer).size()).isEqualTo(1)
     }
 
     /**
      * 회전(rotate) — geometry 불변, [ElementTransform.rotation] 만 변경. 이동과 동일하게 같은 geometry →
-     * 같은 합성 key → cache HIT → 같은 Path 인스턴스. 회전은 base Path 위 Canvas matrix 로만 적용된다.
+     * 같은 합성 key → cache HIT → Path 재생성 없음. 회전은 base Path 위 Canvas matrix 로만 적용된다.
      *
-     * `isSameInstanceAs` 단정은 WeakReference 미회수(동기 연속 render·메모리 압박 부재) 가정 하의 검증이다.
+     * "재생성 없음" 은 GC-robust 하게 구조적으로 관찰한다: 두 render 사이 보조 맵 key 불변 + 도형당 1엔트리
+     * (referent GC 무관).
      */
     @Test
-    fun `회전 transform 만 바뀌면 geometry 불변이라 같은 key 같은 Path 인스턴스를 재사용한다`() {
+    fun `회전 transform 만 바뀌면 geometry 불변이라 같은 key 로 단일 엔트리를 유지한다`() {
         val renderer = ShapeRendererImpl(dpi = screenDpi)
         val canvas = Canvas()
         val id = ElementId.generate()
@@ -222,13 +186,13 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         assertThat(cacheKey(renderer, base)).isEqualTo(cacheKey(renderer, rotated))
 
         renderer.render(canvas, base, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val first = cachedPathForId(renderer, id)
+        val keyAfterBase = currentKeyById(renderer)[id.raw]
         renderer.render(canvas, rotated, mediaContextFor(RenderTarget.Screen, screenDpi))
-        val second = cachedPathForId(renderer, id)
+        val keyAfterRotate = currentKeyById(renderer)[id.raw]
 
-        assertThat(first).isNotNull()
-        // 회전은 geometry 를 바꾸지 않으므로 cache HIT → 동일 인스턴스.
-        assertThat(second).isSameInstanceAs(first)
+        // 회전은 geometry 를 바꾸지 않으므로 cache HIT → 재생성 없음(GC-robust): key 불변.
+        assertThat(keyAfterBase).isNotNull()
+        assertThat(keyAfterRotate).isEqualTo(keyAfterBase)
         assertThat(pathCache(renderer).size()).isEqualTo(1)
     }
 

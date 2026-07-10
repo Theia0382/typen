@@ -37,9 +37,11 @@ import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -325,6 +327,10 @@ fun EditorCanvas(
         ?: remember { MutableStateFlow<ShapeElement?>(null) }).collectAsState()
     val shapeAwaitingCommit = rememberAwaitingCommit(shapeMode, documentVersion)
     val shapeEphemeralActive = isEphemeralActive(shapeMode, shapeAwaitingCommit)
+    // 선택 도형의 ephemeral owner override(cross-page 재귀속 채널). idle 은 null → 소비 site 가
+    //   `?: document.findOwnerPageId(id)` 로 committed owner 로 fallback(단일 소스 결합).
+    val shapeEphemeralOwnerPageId by (shapeViewModel?.shapeEphemeralOwnerPageId
+        ?: remember { MutableStateFlow<PageId?>(null) }).collectAsState()
 
     val imageMode by (imageViewModel?.imageMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
@@ -332,6 +338,27 @@ fun EditorCanvas(
         ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
     val imageAwaitingCommit = rememberAwaitingCommit(imageMode, documentVersion)
     val imageEphemeralActive = isEphemeralActive(imageMode, imageAwaitingCommit)
+    val imageEphemeralOwnerPageId by (imageViewModel?.imageEphemeralOwnerPageId
+        ?: remember { MutableStateFlow<PageId?>(null) }).collectAsState()
+
+    // ephemeral 렌더 레이어(ShapeLayer/ImageLayer)에 하향할 owner page pageTop(content pixel).
+    //   effective owner = ephemeralOwnerPageId(재귀속 override) ?: findOwnerPageId(committed owner).
+    //   owner page 가 viewport 밖이어도 전체 document 누적 기반 pageTopContentPx 로 항상 해결된다.
+    //   owner 미해결(선택 없음/미발견) 시 0f — 첫 page(pageTop=0) 와 동일 동작(기존 비회귀).
+    val shapeOwnerPageTopContentPx = remember(
+        selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi
+    ) {
+        val ownerId = shapeEphemeralOwnerPageId
+            ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
+        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) } ?: 0f
+    }
+    val imageOwnerPageTopContentPx = remember(
+        selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi
+    ) {
+        val ownerId = imageEphemeralOwnerPageId
+            ?: selectedImageElement?.id?.let { document.findOwnerPageId(it) }
+        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) } ?: 0f
+    }
 
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
     //   포함한다. ephemeral-body 가 본체를 인계하는 구간이므로 committed 합성에서 제외(이중 렌더 회피).
@@ -802,6 +829,7 @@ fun EditorCanvas(
                     liveShapeState = liveShapeState,
                     selectedShapeElement = selectedShapeElement,
                     shapeEphemeralActive = shapeEphemeralActive,
+                    ownerPageTopContentPx = shapeOwnerPageTopContentPx,
                     mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
@@ -834,6 +862,7 @@ fun EditorCanvas(
                 ImageLayer(
                     selectedImageElement = selectedImageElement,
                     imageEphemeralActive = imageEphemeralActive,
+                    ownerPageTopContentPx = imageOwnerPageTopContentPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
@@ -872,7 +901,6 @@ fun EditorCanvas(
         if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
             EditorInputLayer(
                 document = document,
-                cursor = cursor,
                 inputMode = inputMode,
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 penConfig = penConfig,
@@ -978,7 +1006,8 @@ private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolea
  * 않는 경우 commit 신호가 영영 오지 않으므로, mode 가 SELECTED 를 벗어나는(deselect / 재-grab) 다음 전이가
  * 스냅샷을 결정적으로 회수해 stuck-true 를 제거한다.
  *
- * documentVersion 단일 신호원으로 ephemeral-body·skip 해제(및 pathCache 무효화)를 같은 프레임에 정렬한다.
+ * documentVersion 단일 신호원으로 ephemeral-body·skip 해제를 같은 프레임에 정렬한다. (pathCache 무효화는
+ * 이 신호와 무관하다 — geometry 합성-key 의 구조적 auto-miss 로 처리되며 documentVersion 에 의존하지 않는다.)
  *
  * @param mode 대상 controller 의 [ElementTransformMode] (ShapeViewModel.shapeMode / ImageViewModel.imageMode).
  * @param documentVersion [EditorViewModel.documentVersion] 현재값.
