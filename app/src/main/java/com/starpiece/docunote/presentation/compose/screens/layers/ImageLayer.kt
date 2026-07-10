@@ -83,6 +83,10 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   render() / renderHandles() 메서드를 호출합니다.
  * @param transformState 줌/패닝 변환 상태.
  *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
+ * @param cropPreviewActive crop 편집(CROPPING) 중 여부(EditorCanvas 의 `imageMode.isCropping` 산출값).
+ *   true 면 committed·resize-핸들 경로 대신 [ImageRenderer.renderCropPreview] (full source + dim +
+ *   crop 창 outline + crop 조정 핸들) 만 그린다. crop 핸들이 프리뷰 내부에서 그려지므로 이때
+ *   resize [ImageRenderer.renderHandles] 는 호출하지 않는다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer ShapeLayer 패턴 참조
@@ -98,6 +102,7 @@ fun ImageLayer(
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
+    cropPreviewActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -112,7 +117,8 @@ fun ImageLayer(
                 ownerPageTopContentPx = ownerPageTopContentPx,
                 mediaContext = mediaContext,
                 imageRenderer = imageRenderer,
-                transformState = transformState
+                transformState = transformState,
+                cropPreviewActive = cropPreviewActive
             )
         }
     }
@@ -149,7 +155,8 @@ internal fun drawImageLayerContent(
     ownerPageTopContentPx: Float,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
-    transformState: TransformState
+    transformState: TransformState,
+    cropPreviewActive: Boolean = false
 ) {
     // 선택된 이미지의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
     // bounds 4변 테두리와 리사이즈/회전 핸들을 표시합니다.
@@ -171,15 +178,22 @@ internal fun drawImageLayerContent(
             // translate 누출을 막기 위해 블록 내부에서 save/restore 로 격리한다.
             canvas.save()
             canvas.translate(0f, ownerPageTopContentPx)
-            // ephemeral-body — ephemeral-active 동안에만 본체를 ephemeral 소스로 그린다.
-            // 게이팅 술어(imageEphemeralActive) = isEphemeralActive(mode∈TRANSFORMING OR
-            // release 후 commit 미반영)로, committed renderViewport 의 skip 과 동일 술어
-            // 단일 참조다. commit 반영(documentVersion 증가) 시 committed 가 본체를 인계하고
-            // ephemeral-body 는 중단(이중 렌더 회피).
-            if (imageEphemeralActive) {
-                imageRenderer.render(canvas, selectedImageElement, mediaContext)
+            if (cropPreviewActive) {
+                // crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰를 그린다
+                // (full source + dim + crop 창 outline + crop 조정 핸들). crop 핸들은
+                // renderCropPreview 내부에서 그리므로 resize renderHandles 는 호출하지 않는다.
+                imageRenderer.renderCropPreview(canvas, selectedImageElement, mediaContext)
+            } else {
+                // ephemeral-body — ephemeral-active 동안에만 본체를 ephemeral 소스로 그린다.
+                // 게이팅 술어(imageEphemeralActive) = isEphemeralActive(mode∈TRANSFORMING OR
+                // release 후 commit 미반영)로, committed renderViewport 의 skip 과 동일 술어
+                // 단일 참조다. commit 반영(documentVersion 증가) 시 committed 가 본체를 인계하고
+                // ephemeral-body 는 중단(이중 렌더 회피).
+                if (imageEphemeralActive) {
+                    imageRenderer.render(canvas, selectedImageElement, mediaContext)
+                }
+                imageRenderer.renderHandles(canvas, selectedImageElement)
             }
-            imageRenderer.renderHandles(canvas, selectedImageElement)
             canvas.restore()
         }
 

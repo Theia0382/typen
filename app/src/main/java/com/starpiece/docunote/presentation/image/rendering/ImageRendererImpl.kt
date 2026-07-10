@@ -7,10 +7,13 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.util.Log
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
@@ -161,6 +164,47 @@ class ImageRendererImpl(
          * 이미지 placeholder 테두리 / X 표시 stroke 두께 (px)
          */
         const val PLACEHOLDER_STROKE_WIDTH_PX = 2f
+
+        // ─────────────────────────────────────────────────────────────────────
+        // crop 편집-중 프리뷰 시각 SSoT
+        //
+        // [renderCropPreview] 가 그리는 dim overlay / crop 창 outline / crop 조정 핸들의
+        // 시각 표현을 단일 진실 공급원으로 응집한다. 편집 전용 경로이므로 committed 렌더
+        // (Editor / PDF / Thumbnail) 에는 영향이 없다.
+        // ─────────────────────────────────────────────────────────────────────
+
+        /**
+         * crop 프리뷰 dim overlay 색상 (ARGB) — crop 창 밖(full source 안) 영역을 어둡게.
+         *
+         * 반투명 검정(alpha ≈ 50%)으로 crop 될 영역과 유지될 영역을 시각 구분한다.
+         */
+        const val CROP_DIM_COLOR_ARGB = 0x80000000.toInt()
+
+        /**
+         * crop 창 outline 색상 (ARGB) — 흰색 실선. dim 위에서 crop 경계를 강조한다.
+         */
+        const val CROP_OUTLINE_COLOR_ARGB = 0xFFFFFFFF.toInt()
+
+        /**
+         * crop 창 outline stroke 두께 (px).
+         */
+        const val CROP_OUTLINE_STROKE_WIDTH_PX = 1.5f
+
+        /**
+         * crop 조정 핸들 색상 (ARGB) — 검정 마커. resize 핸들(흰 채우기 + 파란 테두리 원)과
+         * 시각을 구분한다 (Word 식 코너/변 마커).
+         */
+        const val CROP_HANDLE_COLOR_ARGB = 0xFF000000.toInt()
+
+        /**
+         * crop 조정 핸들 마커 길이 (px) — 코너 L 자 / 변 바의 길이.
+         */
+        const val CROP_HANDLE_MARK_LENGTH_PX = 16f
+
+        /**
+         * crop 조정 핸들 마커 두께 (px).
+         */
+        const val CROP_HANDLE_MARK_THICKNESS_PX = 3f
     }
 
     // ========== Paint 풀링 (GC 압력 제거) ==========
@@ -229,6 +273,36 @@ class ImageRendererImpl(
      * 매 렌더링 호출마다 새 인스턴스를 생성하지 않습니다.
      */
     private val dstRect = RectF()
+
+    // ========== crop 편집-중 프리뷰 Paint 풀링 (GC 압력 제거) ==========
+
+    /**
+     * crop 프리뷰 dim overlay Paint (재사용) — crop 창 밖 영역을 반투명 검정으로 덮는다.
+     */
+    private val cropDimPaint = Paint().apply {
+        isAntiAlias = false
+        color = CROP_DIM_COLOR_ARGB
+        style = Paint.Style.FILL
+    }
+
+    /**
+     * crop 창 outline Paint (재사용) — 흰색 실선 사각형.
+     */
+    private val cropOutlinePaint = Paint().apply {
+        isAntiAlias = true
+        color = CROP_OUTLINE_COLOR_ARGB
+        style = Paint.Style.STROKE
+        strokeWidth = CROP_OUTLINE_STROKE_WIDTH_PX
+    }
+
+    /**
+     * crop 조정 핸들 Paint (재사용) — 검정 채우기 마커 (resize 핸들과 시각 구분).
+     */
+    private val cropHandlePaint = Paint().apply {
+        isAntiAlias = true
+        color = CROP_HANDLE_COLOR_ARGB
+        style = Paint.Style.FILL
+    }
 
     // ========== 공개 API: 이미지 렌더링 ==========
 
@@ -355,6 +429,132 @@ class ImageRendererImpl(
             transform = element.transform,
             dpi = dpi
         )
+    }
+
+    // ========== 공개 API: crop 편집-중 프리뷰 ==========
+
+    /**
+     * [ImageRenderer] interface method — crop 편집-중 프리뷰 렌더링 (편집 전용 경로).
+     *
+     * committed [renderImageElement] 는 잘린 부분영역만 그리지만, crop 편집 중에는 전체 소스를
+     * 보여주며 crop 창을 조정해야 하므로 divergent 한 프리뷰를 그린다. committed draw 경로와
+     * 시그니처는 변경하지 않는다 (SRP).
+     *
+     * # 렌더 구성
+     * 1. full-source frame `F` 를 [ImageCropGeometry.uncrop] 로 역산 (재편집 시 committed
+     *    `bounds` 는 잘린 부분영역이므로 소스 전체 프레임 복원). crop == null 이면 `bounds` == `F`.
+     * 2. full bitmap (src == null) 을 `F` 에 그린다.
+     * 3. `F` 안·crop 창(= `bounds`) 밖 영역을 반투명 dim overlay 로 덮는다.
+     * 4. crop 창 outline + crop 조정 핸들 (resize 핸들과 시각 구분) 을 그린다.
+     *
+     * 모든 draw 는 committed draw 와 동일한 [CanvasTransformHelper.withElementTransform] 블록
+     * 안에서 수행되어, 회전/스케일된 이미지의 crop 편집에서도 프리뷰가 committed·핸들 hit 판정
+     * 공간과 정합한다.
+     *
+     * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
+     * @param element crop 편집 중인 ephemeral [ImageElement].
+     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     */
+    override fun renderCropPreview(
+        canvas: Canvas,
+        element: ImageElement,
+        mediaContext: RenderMediaContext
+    ) {
+        // full-source frame F 역산 — committed bounds + crop 분율 → 소스 전체 가상 프레임.
+        val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
+
+        // Bitmap 캐시 조회 (committed 렌더와 동일 캐시 재사용 — 중복 디코딩 0).
+        val bitmap = imageBitmapCache.get(element.referenceKey) {
+            imageByteSourceResolver.resolveBytes(element.referenceKey)
+        }
+
+        // F(pixel) — full source draw 대상.
+        val fLeft = CoordinateSystem.emuToPixel(frame.left, dpi)
+        val fTop = CoordinateSystem.emuToPixel(frame.top, dpi)
+        val fRight = CoordinateSystem.emuToPixel(frame.right, dpi)
+        val fBottom = CoordinateSystem.emuToPixel(frame.bottom, dpi)
+
+        // crop 창(pixel) = 현 crop window (= element.bounds).
+        val cLeft = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
+        val cTop = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
+        val cRight = CoordinateSystem.emuToPixel(element.bounds.right, dpi)
+        val cBottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
+
+        // committed draw 와 동일한 transform 공간 안에서 프리뷰를 그린다 (시각·핸들 hit 정합).
+        CanvasTransformHelper.withElementTransform(
+            canvas = canvas,
+            transform = element.transform,
+            boundsEMU = element.bounds,
+            dpi = dpi
+        ) {
+            if (bitmap != null) {
+                // full source (src == null) 를 F 에 그린다 — committed crop clip 미사용.
+                dstRect.set(fLeft, fTop, fRight, fBottom)
+                canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
+            }
+            // F 안·crop 창 밖 영역 dim overlay (4 band).
+            drawCropDim(canvas, fLeft, fTop, fRight, fBottom, cLeft, cTop, cRight, cBottom)
+            // crop 창 outline.
+            canvas.drawRect(cLeft, cTop, cRight, cBottom, cropOutlinePaint)
+            // crop 조정 핸들 (Word 식 코너/변 마커).
+            drawCropHandles(canvas, element.bounds)
+        }
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "renderCropPreview: id=${element.id.raw}, " +
+                "frame=(${frame.left},${frame.top},${frame.right},${frame.bottom}), " +
+                "cropWindow=(${element.bounds.left},${element.bounds.top}," +
+                "${element.bounds.right},${element.bounds.bottom}), " +
+                "bitmap=${bitmap?.let { "${it.width}x${it.height}" } ?: "null"}")
+        }
+    }
+
+    /**
+     * crop 프리뷰 dim overlay — full-source frame `F` 안·crop 창 밖 영역을 4 band 로 덮는다.
+     *
+     * 각 band 는 폭/높이가 양수일 때만 그린다 (crop 창이 `F` 경계에 붙은 변은 dim 없음).
+     * 좌/우 band 는 상/하 band 와 겹치지 않도록 crop 창의 세로 범위(`cTop`..`cBottom`)로 제한한다.
+     */
+    private fun drawCropDim(
+        canvas: Canvas,
+        fLeft: Float, fTop: Float, fRight: Float, fBottom: Float,
+        cLeft: Float, cTop: Float, cRight: Float, cBottom: Float
+    ) {
+        if (cTop > fTop) canvas.drawRect(fLeft, fTop, fRight, cTop, cropDimPaint)          // top band
+        if (fBottom > cBottom) canvas.drawRect(fLeft, cBottom, fRight, fBottom, cropDimPaint) // bottom band
+        if (cLeft > fLeft) canvas.drawRect(fLeft, cTop, cLeft, cBottom, cropDimPaint)       // left band
+        if (fRight > cRight) canvas.drawRect(cRight, cTop, fRight, cBottom, cropDimPaint)    // right band
+    }
+
+    /**
+     * crop 조정 핸들 마커 — [HandlePosition.cropHandlePositions] 8방향 각 위치에 검정 마커를 그린다.
+     *
+     * 코너(부호 둘 다 non-zero)는 두 변 방향 안쪽으로 뻗는 L 자, 변 중앙은 해당 변에 정렬된 단일
+     * bar 로 그려 resize 핸들(흰 채우기 + 파란 테두리 원)과 시각을 구분한다 (Word 식 마커).
+     */
+    private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU) {
+        val handles = HandlePosition.cropHandlePositions(cropRect)
+        val half = CROP_HANDLE_MARK_THICKNESS_PX / 2f
+        val len = CROP_HANDLE_MARK_LENGTH_PX
+        for ((handle, point) in handles) {
+            val px = CoordinateSystem.emuToPixel(point.x, dpi)
+            val py = CoordinateSystem.emuToPixel(point.y, dpi)
+            val sx = handle.deltaXSign
+            val sy = handle.deltaYSign
+            when {
+                sx != 0 && sy != 0 -> {
+                    // 코너 — 두 변 방향 안쪽으로 뻗는 L 자.
+                    val hx2 = px - sx * len
+                    canvas.drawRect(minOf(px, hx2), py - half, maxOf(px, hx2), py + half, cropHandlePaint)
+                    val vy2 = py - sy * len
+                    canvas.drawRect(px - half, minOf(py, vy2), px + half, maxOf(py, vy2), cropHandlePaint)
+                }
+                sx == 0 -> // 상/하 변 중앙 — 수평 bar.
+                    canvas.drawRect(px - len / 2f, py - half, px + len / 2f, py + half, cropHandlePaint)
+                else -> // 좌/우 변 중앙 (sy == 0) — 수직 bar.
+                    canvas.drawRect(px - half, py - len / 2f, px + half, py + len / 2f, cropHandlePaint)
+            }
+        }
     }
 
     // ========== Private 헬퍼 ==========

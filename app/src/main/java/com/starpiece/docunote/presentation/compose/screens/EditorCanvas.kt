@@ -338,6 +338,11 @@ fun EditorCanvas(
         ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
     val imageAwaitingCommit = rememberAwaitingCommit(imageMode, documentVersion)
     val imageEphemeralActive = isEphemeralActive(imageMode, imageAwaitingCommit)
+    // crop 편집(CROPPING) 프리뷰 게이트 — imageMode.isCropping 단일 참조. true 인 동안 ImageLayer 가
+    //   committed·resize-핸들 대신 편집 전용 프리뷰(full source + dim + crop 창 + crop 핸들)를 그린다.
+    //   CROPPING 은 isTransforming 에 포함되므로 imageEphemeralActive 도 true → committed viewport
+    //   skip 이 동일 술어로 자동 발화(선택 element 이중 draw 회피).
+    val imageCropPreviewActive = imageMode.isCropping
     val imageEphemeralOwnerPageId by (imageViewModel?.imageEphemeralOwnerPageId
         ?: remember { MutableStateFlow<PageId?>(null) }).collectAsState()
 
@@ -866,6 +871,7 @@ fun EditorCanvas(
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
+                    cropPreviewActive = imageCropPreviewActive,
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.7f)
@@ -997,10 +1003,13 @@ private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolea
 /**
  * release-frame documentVersion 스냅샷 기반 `awaitingCommit` 산출 (게이팅 SSoT 입력).
  *
- * [mode] 가 조작 중(MOVING / RESIZING / ROTATING)에서 SELECTED 로 전이하는 순간(release)에 그 프레임의
- * [documentVersion] 을 스냅샷한다. ReplaceOverlay 커밋이 documentVersion 을 그 스냅샷 초과로 증가시키면
- * commit 반영 완료로 보고 `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인
- * 동안 true 다. 조작 중에는 false (mode 단독으로 [isEphemeralActive] 가 이미 true).
+ * [mode] 가 조작 중([ElementTransformMode.isTransforming] — MOVING / RESIZING / ROTATING / CROPPING)에서
+ * SELECTED 로 전이하는 순간(release / crop 커밋)에 그 프레임의 [documentVersion] 을 스냅샷한다.
+ * ReplaceOverlay 커밋이 documentVersion 을 그 스냅샷 초과로 증가시키면 commit 반영 완료로 보고
+ * `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인 동안 true 다. crop 은
+ * CROPPING→SELECTED(commitCrop) 전이가 동일 경로로 흡수되어, commit 미반영 1-frame 동안 프리뷰 대신
+ * committed-form ephemeral 이 유지되므로 settle-gap 깜빡임이 없다. 조작 중에는 false (mode 단독으로
+ * [isEphemeralActive] 가 이미 true).
  *
  * 회수(recovery): finishTransform 의 owner-null no-op 경로처럼 release 가 documentVersion 을 증가시키지
  * 않는 경우 commit 신호가 영영 오지 않으므로, mode 가 SELECTED 를 벗어나는(deselect / 재-grab) 다음 전이가
