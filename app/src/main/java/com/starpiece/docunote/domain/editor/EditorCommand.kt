@@ -250,8 +250,9 @@ sealed interface EditorCommand {
      *
      * # element 좌표는 호출자 책임
      *
-     * [element] 의 geometry 는 이미 [toPageId] page-local 절대 EMU 로 재기준(rebase)된 완성 값이며,
-     * Editor(Domain Layer)는 좌표를 해석하지 않고 id 매칭으로 이동만 수행합니다(도메인 순수성 —
+     * [element] 의 **effective 위치**(base geometry + [ElementTransform])가 [toPageId] page-local 로
+     * 정합하며, cross-page 변위는 transform.offset 에 담깁니다 (base geometry / vertices 는 rebase 하지
+     * 않습니다). Editor(Domain Layer)는 좌표를 해석하지 않고 id 매칭으로 이동만 수행합니다(도메인 순수성 —
      * geometry 모델·직렬화 무변경).
      *
      * # 대상 page 분기
@@ -275,7 +276,8 @@ sealed interface EditorCommand {
      * @property fromPageId 제거 대상 source PermanentPage 의 [PageId]. PermanentPage 가 아니거나
      *           id 부재 시 NoOp.
      * @property toPageId 추가 대상 target Page 의 [PageId]. not found 시 NoOp.
-     * @property element 재귀속할 완성된 [PageElement] (geometry 는 [toPageId] page-local 기준).
+     * @property element 재귀속할 완성된 [PageElement] (effective 위치 = base geometry + transform.offset
+     *           가 [toPageId] page-local 로 정합; base geometry 는 rebase 하지 않음).
      */
     data class RelocateOverlay(
         val fromPageId: PageId,
