@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlin.math.roundToLong
 
@@ -78,6 +79,27 @@ object ImageCropGeometry {
         val fullLeft = bounds.left - (nl.toDouble() * fullW).roundToLong()
         val fullTop = bounds.top - (nt.toDouble() * fullH).roundToLong()
         return RectEMU(fullLeft, fullTop, fullLeft + fullW, fullTop + fullH)
+    }
+
+    /**
+     * 이미지 transform(회전/스케일)의 pivot(EMU) — full-source frame F 의 중심(SSoT).
+     *
+     * crop 된 이미지는 transform 이 **소스 전체(F)** 에 적용된 것이므로, pivot 도 F 중심이어야
+     * 편집(프리뷰)·committed·hit·rotation 이 세션/재로드 무관하게 정합합니다. crop 편집-중 프리뷰가
+     * F 중심 pivot 으로 full source 를 그리는 것과 hit 역변환([ImageElementRebuilder.inverseTransformPoint]
+     * CROPPING 분기)의 pivot 을 **단일 유도점** [uncrop]`(bounds, crop).center` 로 강결합해, 핸들
+     * 마커와 hit 판정이 어긋나지 않게 합니다.
+     *
+     * `crop == null`(무-crop)이면 F == bounds → bounds 중심(기존 값)과 동일하여 비-crop 이미지는
+     * 완전 무회귀입니다.
+     *
+     * @param bounds committed page-local EMU 경계 (crop window).
+     * @param crop image-local 정규화 분율. null = 무-crop.
+     * @return transform pivot(EMU) = full-source frame F 의 중심.
+     */
+    fun effectiveTransformPivot(bounds: RectEMU, crop: ImageCrop?): PointEMU {
+        val f = uncrop(bounds, crop)
+        return PointEMU(f.centerX, f.centerY)
     }
 
     /**

@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -382,6 +383,47 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
+    // findHandleAt pivot 강결합 — CROPPING=F 중심 / SELECTED=bounds 중심
+    // ========================================
+
+    @Test
+    fun `findHandleAt — CROPPING crop 핸들 hit 은 F 중심 pivot 으로 판정 (마커==hit 정합)`() = runTest {
+        // 비-항등(scale 2배) + off-center crop 이미지 [croppedScaledImage].
+        // bounds (0,0)-(200000,200000) = crop window, crop (0,0,0.2,0.2) → F=(0,0,1000000,1000000).
+        // F 중심 (500000,500000) ≠ bounds 중심 (100000,100000) — 두 pivot 이 상이해야 분기 판별 가능.
+        // CROP_BOTTOM_RIGHT local corner = (200000,200000). F 중심·scale2 역변환이 corner 에 정확히
+        // 사상하는 화면점: (point-500000)/2 + 500000 = 200000 → point = -100000.
+        // → 화면점 (-100000,-100000) 이 F 중심 pivot 으로 crop 코너에 정합 → CROP_BOTTOM_RIGHT hit.
+        // (구 bounds 중심 pivot 이면 (-100000-100000)/2+100000 = 0 = CROP_TOP_LEFT 로 오사상 → 회귀.)
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        assertEquals(
+            HandlePosition.CROP_BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
+        )
+    }
+
+    @Test
+    fun `findHandleAt — SELECTED resize 핸들 hit 은 bounds 중심 pivot 유지 (비회귀)`() = runTest {
+        // 동일 fixture, SELECTED(CROPPING 아님) → resize 핸들 + 공용 bounds 중심 pivot.
+        // BOTTOM_RIGHT bounds corner (200000,200000). bounds 중심 (100000,100000)·scale2 역변환이
+        // corner 에 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)  // SELECTED (CROPPING 아님).
+
+        assertEquals(
+            HandlePosition.BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+        )
+    }
+
+    // ========================================
     // Fixture helpers
     // ========================================
 
@@ -394,6 +436,22 @@ class ElementTransformControllerCropTest : BaseTest() {
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
+        )
+
+    /**
+     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING F 중심 pivot vs SELECTED bounds 중심
+     * pivot 분기 판별용. crop window(bounds)=(0,0)-(200000,200000), crop=(0,0,0.2,0.2) → full-source
+     * frame F=(0,0,1000000,1000000). F 중심 (500000,500000) ≠ bounds 중심 (100000,100000).
+     */
+    private fun croppedScaledImage(): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 200_000L, 200_000L),
+            zOrder = 0,
+            referenceKey = "media/img-crop-scaled.png",
+            mimeType = "image/png",
+            transform = ElementTransform(scaleX = 2f, scaleY = 2f),
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.2f, 0.2f))
         )
 
     private fun documentWithOverlays(

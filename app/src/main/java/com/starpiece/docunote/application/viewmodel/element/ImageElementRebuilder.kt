@@ -110,8 +110,22 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         )
     }
 
-    override fun inverseTransformPoint(element: ImageElement, point: PointEMU): PointEMU =
-        element.transform.inverseApplyWithBounds(point, element.bounds)
+    override fun inverseTransformPoint(
+        element: ImageElement,
+        point: PointEMU,
+        cropping: Boolean
+    ): PointEMU =
+        if (cropping) {
+            // crop 편집-중: 프리뷰가 F(full-source frame) 중심 pivot 으로 그려지므로 hit 역변환도
+            // F 중심으로 강결합해 핸들 마커·본체·hit 판정을 정합시킨다(버그 X 편집-중 해소). 공용
+            // inverseApplyWithBounds(bounds 중심)를 우회하고 F 중심 pivot 을 직접 적용한다.
+            // crop==null 이면 F==bounds 라 아래 SELECTED 경로와 동일 pivot 으로 환원된다(무회귀).
+            val pivot = ImageCropGeometry.effectiveTransformPivot(element.bounds, element.style.crop)
+            element.transform.inverseApply(point, pivot.x, pivot.y)
+        } else {
+            // SELECTED(resize/rotation) 및 committed hit: 공용 bounds 중심 pivot 유지(비회귀).
+            element.transform.inverseApplyWithBounds(point, element.bounds)
+        }
 
     override fun currentCrop(element: ImageElement): ImageCrop? = element.style.crop
 

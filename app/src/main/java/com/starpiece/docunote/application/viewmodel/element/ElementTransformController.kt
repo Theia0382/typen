@@ -218,8 +218,11 @@ class ElementTransformController<E : PageElement>(
         radius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS
     ): HandlePosition? {
         val element = _selectedElement.value ?: return null
-        val localPoint = rebuilder.inverseTransformPoint(element, point)
-        val handles = if (_mode.value == ElementTransformMode.CROPPING) {
+        val cropping = _mode.value == ElementTransformMode.CROPPING
+        // crop 편집-중이면 hit 역변환 pivot 을 F(full-source frame) 중심으로 강결합 — 프리뷰 렌더의
+        // F 중심 pivot 과 정합해 crop 핸들 마커와 hit 판정이 어긋나지 않게 한다(버그 X 편집-중).
+        val localPoint = rebuilder.inverseTransformPoint(element, point, cropping)
+        val handles = if (cropping) {
             HandlePosition.cropHandlePositions(element.bounds)
         } else {
             HandlePosition.boundsHandlePositions(element.bounds)
@@ -245,7 +248,10 @@ class ElementTransformController<E : PageElement>(
      */
     fun containsBody(point: PointEMU): Boolean {
         val element = _selectedElement.value ?: return false
-        val localPoint = rebuilder.inverseTransformPoint(element, point)
+        // body 판정도 findHandleAt 과 동일 pivot 규약을 공유한다 — CROPPING 중에는 F 중심, 그 외
+        // 에는 공용 bounds 중심(DRY, 단일 page-agnostic 소스).
+        val cropping = _mode.value == ElementTransformMode.CROPPING
+        val localPoint = rebuilder.inverseTransformPoint(element, point, cropping)
         return element.bounds.contains(localPoint.x, localPoint.y)
     }
 
