@@ -362,15 +362,21 @@ class ElementTransformController<E : PageElement>(
      * 4. ephemeral = committed-form([rebuilder.rebuildCropped]: bounds=newRect, style.crop=newCrop,
      *    crop 외 필드 base 보존).
      *
+     * 입력은 content-global 두 hit 점 [grab] (핸들 grab 시점) · [cur] (현재 프레임) 입니다. 두 점의
+     * 차 `cur − grab` 를 crop window 이동 delta 로 사용합니다.
+     *
      * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
      * element 가 없으면 no-op.
      *
      * @param handle drag 중인 crop 핸들 (CROP_\* — 부호로 이동 경계 결정).
-     * @param totalDx grab 이후 누적 X 변위 (EMU).
-     * @param totalDy grab 이후 누적 Y 변위 (EMU).
+     * @param grab 핸들 grab 시점 content-global hit 점 (EMU).
+     * @param cur 현재 프레임 content-global hit 점 (EMU).
      */
-    fun crop(handle: HandlePosition, totalDx: Long, totalDy: Long) {
+    fun crop(handle: HandlePosition, grab: PointEMU, cur: PointEMU) {
         val base = grabSnapshot ?: _selectedElement.value ?: return
+        // 두 hit 점의 raw 차 — 선형 역변환(S⁻¹R⁻¹) 미적용. grab-base total-delta 와 동치.
+        val totalDx = cur.x - grab.x
+        val totalDy = cur.y - grab.y
         val frame = ImageCropGeometry.uncrop(base.bounds, rebuilder.currentCrop(base))
         val newRect = ImageCropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, frame)
         val newCrop = ImageCropGeometry.normalizeAndFold(

@@ -2069,10 +2069,9 @@ internal fun executeElementDrag(
             // crop 편집 — grab 시점 대비 누적 total-delta (resize 동형, grab-base). crop 분기는 resize
             // 분기 **앞**에 둔다: CROP_* 도 grabbedHandle != null 이라 뒤에 두면 resize 로 오라우팅된다.
             // crop 은 move 전용 cross-page 재귀속(reattributeOwnerIfCrossedBand)을 호출하지 않아
-            // 항상 same-page — commitCrop 이 단일 ReplaceOverlay 로 커밋한다.
-            val totalDeltaX = curHit.x - grabHit.x
-            val totalDeltaY = curHit.y - grabHit.y
-            controller.crop(grabbedHandle, totalDeltaX, totalDeltaY)
+            // 항상 same-page — commitCrop 이 단일 ReplaceOverlay 로 커밋한다. grab·cur 두 hit 점을
+            // 그대로 넘긴다 — 좌표 정합·선형 역변환은 application(controller.crop) 이 전담한다.
+            controller.crop(grabbedHandle, grabHit, curHit)
             session.previousHit = curHit
         }
         grabbedHandle != null -> {

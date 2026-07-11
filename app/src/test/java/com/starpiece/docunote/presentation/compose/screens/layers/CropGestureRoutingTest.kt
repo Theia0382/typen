@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.gesture.GrabBase
@@ -118,12 +119,15 @@ class CropGestureRoutingTest : BaseTest() {
         verify(exactly = 3) { ctx.imageSpy.crop(HandlePosition.CROP_TOP_LEFT, any(), any()) }
         verify(exactly = 0) { ctx.imageSpy.resize(any(), any(), any()) }
 
-        // 마지막 프레임 total-delta = grab 대비 pixel 변위의 pixelToEMU (grab-base, IDENTITY transform).
+        // 마지막 프레임 total-delta = cur − grab 두 hit 점 차 = grab 대비 pixel 변위의 pixelToEMU
+        // (grab-base, IDENTITY transform).
+        val lastDeltaX = ctx.cropCur.last().x - ctx.cropGrab.last().x
+        val lastDeltaY = ctx.cropCur.last().y - ctx.cropGrab.last().y
         val expectedDx = CoordinateSystem.pixelToEMU(end.x - down.x, dpi)
         val expectedDy = CoordinateSystem.pixelToEMU(end.y - down.y, dpi)
         val tol = 24_000L
-        assertThat(kotlin.math.abs(ctx.cropDeltaX.last() - expectedDx)).isAtMost(tol)
-        assertThat(kotlin.math.abs(ctx.cropDeltaY.last() - expectedDy)).isAtMost(tol)
+        assertThat(kotlin.math.abs(lastDeltaX - expectedDx)).isAtMost(tol)
+        assertThat(kotlin.math.abs(lastDeltaY - expectedDy)).isAtMost(tol)
     }
 
     // ==============================
@@ -167,8 +171,8 @@ class CropGestureRoutingTest : BaseTest() {
         private val set: ElementControllerSet,
         private val session: ElementManipulationSession
     ) {
-        val cropDeltaX = mutableListOf<Long>()
-        val cropDeltaY = mutableListOf<Long>()
+        val cropGrab = mutableListOf<PointEMU>()
+        val cropCur = mutableListOf<PointEMU>()
 
         fun grab(
             document: Document,
@@ -210,8 +214,9 @@ class CropGestureRoutingTest : BaseTest() {
         val shapeController =
             ElementTransformController(editorViewModel, ShapeElementRebuilder(), com.starpiece.docunote.domain.document.model.ShapeElement::class, scope)
         val ctx = GrabContext(imageSpy, ElementControllerSet(shapeController, imageSpy), ElementManipulationSession())
-        // crop Δ 캡처 — 라우팅 인자만 관측하고 산식 실행은 격리(just Runs — rebuildCropped 미실행).
-        every { imageSpy.crop(any(), capture(ctx.cropDeltaX), capture(ctx.cropDeltaY)) } just Runs
+        // crop grab·cur 두 hit 점 캡처 — 라우팅 인자만 관측하고 산식 실행은 격리(just Runs —
+        // rebuildCropped 미실행). total-delta 는 cur − grab 로 재구성해 assert 한다.
+        every { imageSpy.crop(any(), capture(ctx.cropGrab), capture(ctx.cropCur)) } just Runs
         return ctx
     }
 

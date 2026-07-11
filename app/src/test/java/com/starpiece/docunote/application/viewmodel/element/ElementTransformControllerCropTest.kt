@@ -127,11 +127,11 @@ class ElementTransformControllerCropTest : BaseTest() {
 
         // drag 1 — BOTTOM_RIGHT 핸들로 우/하 경계 안쪽 이동.
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, -100_000, -100_000)
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
         controller.finishTransform()  // CROPPING defer — dispatch 0.
         // drag 2 — TOP_LEFT 핸들로 좌/상 경계 안쪽 이동.
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_TOP_LEFT, 100_000, 100_000)
+        controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100_000L, 100_000L))
         controller.finishTransform()  // CROPPING defer — dispatch 0.
 
         // 세션 종료 커밋 — 다중 release 에도 단일 ReplaceOverlay.
@@ -154,7 +154,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, -100_000, -100_000)
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
 
         controller.finishTransform()
 
@@ -197,7 +197,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         // normalizeAndFold 가 (0,0,1,1)→null fold → rebuildCropped 가 bounds==base·crop==null 인
         // '새 인스턴스'(값 동일, 참조 상이) 를 산출한다.
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, 100_000, 100_000)
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(100_000L, 100_000L))
 
         val ephemeral = controller.selectedElement.value!!
         // 판별 전제: ephemeral 은 base 와 값-동등하나 다른 인스턴스여야 판별력이 있다.
@@ -233,7 +233,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, -100_000, -100_000)
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
 
         // document 에서 element 제거 — owner 미식별 (CROPPING 중이라 재정합 관찰자는 skip).
         documentFlow.value = documentWithOverlays(emptyList())
@@ -256,7 +256,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, -100_000, -100_000)
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
 
         controller.cancelCrop()
 
@@ -276,7 +276,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
         controller.beginTransform()  // grabSnapshot = 진입 시점(full).
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, -100_000, -100_000)
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
 
         controller.cancelTransform()
 
@@ -334,7 +334,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.enterCropMode()
         controller.beginTransform()
 
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, -100_000, -100_000)
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
 
         val ephemeral = controller.selectedElement.value!!
         assertEquals(image.id, ephemeral.id)

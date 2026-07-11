@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import io.mockk.every
@@ -592,7 +593,7 @@ class ImageViewModelTest : BaseTest() {
  imageViewModel.beginImageCrop()
  val ctrl = imageViewModel.transformController
  ctrl.beginTransform()
- ctrl.crop(HandlePosition.CROP_TOP_LEFT, 100L, 100L)
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
 
  // Act — deselect 가 commitCrop 을 선행.
  imageViewModel.deselectImage()
@@ -638,7 +639,7 @@ class ImageViewModelTest : BaseTest() {
  imageViewModel.beginImageCrop()
  val ctrl = imageViewModel.transformController
  ctrl.beginTransform()
- ctrl.crop(HandlePosition.CROP_TOP_LEFT, 100L, 100L)
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
 
  // Act — image B 로 전환 (crop A 종료 트리거).
  imageViewModel.selectImage(imageB.id)
