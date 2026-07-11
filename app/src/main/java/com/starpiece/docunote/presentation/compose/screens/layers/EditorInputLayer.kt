@@ -28,7 +28,6 @@ import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.common.input.PointerKind
-import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -1933,7 +1932,8 @@ internal fun executeElementGrab(
 
     session.activeController = controller
     session.grabbedHandle = hit.grabbedHandle
-    // grab POINT (band-local 실좌표) → content-global : grabBase.pageId 기준 seed.
+    // grab POINT (grabBase.pageId page-local 실좌표) → content-global : grabBase.pageId 기준 seed.
+    // 핸들 grab 은 owner-local, body grab 은 band-local — 어느 경로든 grabBase.pageId 로 통일 사상.
     val grabGlobal = inputCoordinateResolver.pageLocalToContentGlobalEMU(
         document = document,
         pageId = grabBase.pageId,

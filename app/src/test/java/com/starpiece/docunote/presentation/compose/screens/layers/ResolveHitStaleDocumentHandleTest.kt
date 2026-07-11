@@ -146,7 +146,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `resolveHit stale document — image resize 핸들 in-page → Element(TOP_LEFT) (post-fix GREEN)`() = runTest {
+    fun `resolveHit stale document — image resize 핸들 in-page → Element(TOP_LEFT)`() = runTest {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectImageLive(image)
 
@@ -159,7 +159,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit stale document — image rotation 핸들 in-page → Element(ROTATION) (post-fix GREEN)`() = runTest {
+    fun `resolveHit stale document — image rotation 핸들 in-page → Element(ROTATION)`() = runTest {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectImageLive(image)
 
@@ -172,7 +172,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit stale document — image crop 핸들 in-page → Element(CROP_TOP_LEFT) (post-fix GREEN)`() = runTest {
+    fun `resolveHit stale document — image crop 핸들 in-page → Element(CROP_TOP_LEFT)`() = runTest {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectImageLive(image)
         // crop 세션 진입 — crop=null → cropRect = bounds. CROP_TOP_LEFT owner-local = (2M, 2M).
@@ -186,7 +186,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit stale document — shape resize 핸들 in-page → Element(TOP_LEFT) (post-fix GREEN)`() = runTest {
+    fun `resolveHit stale document — shape resize 핸들 in-page → Element(TOP_LEFT)`() = runTest {
         val shape = shapeAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectShapeLive(shape)
 
@@ -198,7 +198,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit stale document — shape rotation 핸들 in-page → Element(ROTATION) (post-fix GREEN)`() = runTest {
+    fun `resolveHit stale document — shape rotation 핸들 in-page → Element(ROTATION)`() = runTest {
         val shape = shapeAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectShapeLive(shape)
 
@@ -215,7 +215,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `executeElementGrab stale document — image ROTATION → session_rotationCenter non-null (post-fix GREEN)`() = runTest {
+    fun `executeElementGrab stale document — image ROTATION → session_rotationCenter non-null`() = runTest {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectImageLive(image)
 
@@ -245,7 +245,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     @Test
-    fun `executeElementGrab stale document — shape ROTATION → session_rotationCenter non-null (post-fix GREEN)`() = runTest {
+    fun `executeElementGrab stale document — shape ROTATION → session_rotationCenter non-null`() = runTest {
         val shape = shapeAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectShapeLive(shape)
 

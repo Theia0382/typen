@@ -63,7 +63,7 @@ import org.junit.Test
  *   mid-drag crossing) 각각의 이동·resize·rotate 가 활성됨을 봉인한다. 활성(호출 카운트) 위에 값-oracle 을
  *   얹는다 — resize 는 band-index≥1 fixture 에서 total-delta 가 pixel 변위 [CoordinateSystem.pixelToEMU]
  *   와 정합함을(grabHit content-global 좌표공간), rotate 는 `rotationCenter.y` 가 owner pageId 기준
- *   content-global 임을(band offset 가산 회귀 RED) 값으로 판별한다. 호출 카운트만으로는 rotate seed 의
+ *   content-global 임을(owner cumulativeTop 누락 회귀 RED) 값으로 판별한다. 호출 카운트만으로는 rotate seed 의
  *   non-null(경로 존재)만 구분되고 owner-vs-band offset 은 구분되지 않으므로 값-oracle 이 필수다.
  * - **AC4 — owner=band 비회귀**: 단일 page 와 다중 page(page-index≥1, cumulativeTop>0) owner=band
  *   이동의 net Δ 가 동일 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다 — cumulativeTop
@@ -218,30 +218,31 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     /**
-     * modality (ii) resize owner≠band, band on page-index≥1: owner=page0 shape 를 band=page1
-     * (cumulativeTop>0) 에서 corner handle grab (grab POINT=band pageId seed) → grab-base total-delta 로
-     * 매 프레임 [ElementTransformController.resize] 호출.
+     * modality (ii) resize 핸들 grab, owner page-index≥1: owner=page1 (cumulativeTop>0) shape 의 corner
+     * handle 을 grab 한다. 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 owner(page1)로 seed
+     * 하므로(`GrabBase(ownerPageId, ownerLocal)`) production-faithful 하게 [grabHandleOwner]로 owner
+     * grabBase 를 주입한다 — body/first-select grab([grab], band grabBase)과 대비되는 handle-grab 불변식.
      *
      * 활성(호출 카운트) 위에 **값 oracle** 을 얹는다: 마지막 프레임 total-delta 가 grab 대비 pixel 변위의
-     * [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다. band 를 page-index≥1 에 둔 이유는 grabHit 을
-     * content-global 대신 page-local(band-local, cumulativeTop 누락)로 seed 하는 회귀가 이 fixture 에서만
-     * total-delta 를 page0 높이만큼 오염시켜 RED 이기 때문이다 (band=page0 은 cumulativeTop=0 이라 마스킹).
+     * [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다. owner 를 page-index≥1 에 둔 이유는 grab seed 를
+     * content-global 대신 owner page-local(owner cumulativeTop 누락)로 seed 하는 회귀가 이 fixture 에서만
+     * total-delta 를 owner cumulativeTop 만큼 오염시켜 RED 이기 때문이다 (page0 은 cumulativeTop=0 이라 마스킹).
      * content-global total-delta 는 원점 상쇄로 band-index 불변이므로 기대값은 순수 pixel 변위다.
      */
     @Test
-    fun `resize owner not band on page-index 1 total delta matches pixelToEMU`() = runTest {
+    fun `resize handle grab on owner page-index 1 total delta matches pixelToEMU`() = runTest {
         val shape = shapeAt(200_000, 200_000, 1_200_000, 1_200_000)
-        val document = twoPageDoc(shape, ownerIndex = 0)   // owner = page0.
+        val document = twoPageDoc(shape, ownerIndex = 1)   // owner = page1 (cumulativeTop>0).
         documentFlow.value = document
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // grab band = page1 (owner≠band, page-index≥1, cumulativeTop>0), page1 band content pixel.
+        // owner=page1 band content pixel (owner cumulativeTop>0 이라 seed cumulativeTop 누락 회귀 RED).
         val baseY = page0HeightPx + 300f
         val down = PointPx(500f, baseY)
         val frames = listOf(down, PointPx(560f, baseY + 60f), PointPx(640f, baseY + 140f))
-        ctx.grab(
-            document, shape.id, pageId = document.pages[1].id, downPx = down,
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
             handle = HandlePosition.BOTTOM_RIGHT
         )
         frames.forEach { ctx.drag(document, it) }
@@ -267,10 +268,11 @@ class ElementDragAlignmentTest : BaseTest() {
      * grabBase owner pageId 로 [ElementTransformController.rotationCenter] 를 승격하지 못하면 seed 실패
      * (rotate 0회)로 RED (seed 경로 존재만 봉인).
      *
-     * **값 oracle (owner-vs-band 판별)**: `pageLocalToContentGlobalEMU` 는 어느 유효 page 로도 non-null 을
-     * 반환하므로 활성 카운트만으로는 owner-vs-band 를 구분하지 못한다. 따라서 seed 된 `rotationCenter.y` 가
-     * owner pageId(page1) 기준 content-global(page0 높이 A4 만큼 앞섬)임을 값으로 단언한다 —
-     * rotation center 를 band(cumulativeTop=0) offset 으로 승격하는 회귀는 Y < page0 높이라 RED.
+     * **값 oracle (승격 원점 판별)**: `pageLocalToContentGlobalEMU` 는 어느 유효 page 로도 non-null 을
+     * 반환하므로 활성 카운트만으로는 승격 원점을 구분하지 못한다. 따라서 seed 된 `rotationCenter.y` 가
+     * owner pageId(page1) cumulativeTop 기준 content-global(page0 높이 A4 만큼 앞섬)임을 값으로 단언한다 —
+     * rotation center 를 owner cumulativeTop 없이(drop 또는 first-page document.pages[0] 승격) 승격하는
+     * 회귀는 Y < page0 높이라 RED.
      */
     @Test
     fun `rotate on owner not band page seeds rotationCenter on owner page and invokes rotate`() = runTest {
@@ -284,6 +286,12 @@ class ElementDragAlignmentTest : BaseTest() {
         // resolveSelfHandle 과 동형으로 grabBase.pageId = owner(page1) 를 seed 한다. rotation center 주위를
         // 도는 궤적 — 각도 frame-delta 비영.
         val down = PointPx(700f, 200f)
+        // page-out 전제 봉인: down 은 물리적으로 owner(page1) 밖 band(page0)에 놓인다(owner≠band). 좌표/page
+        // 높이 변경으로 down 이 owner band 안으로 들어와 owner=band 로 붕괴하면 값-oracle(Y>page0 높이)이 조용히
+        // GREEN 이 되므로, 실 band pageId 가 owner 와 다름을 여기서 못박는다.
+        val downBand = viewportManager.contentPixelToPageLocalEMU(document, down.x, down.y, dpi)
+        assertThat(downBand).isNotNull()
+        assertThat(downBand!!.pageId).isNotEqualTo(document.pages[1].id)
         val frames = listOf(down, PointPx(760f, 300f), PointPx(700f, 400f))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
@@ -293,8 +301,8 @@ class ElementDragAlignmentTest : BaseTest() {
 
         // 활성: seed 경로 존재 → 매 프레임 rotate.
         verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
-        // 값 판별: rotationCenter 가 owner(page1) 기준 → content-global Y 가 page0 높이(A4)만큼 앞섬.
-        //   band(page0) offset 승격 회귀면 Y < page0 높이 → RED.
+        // 값 판별: rotationCenter 가 owner(page1) cumulativeTop 기준 → content-global Y 가 page0 높이(A4)만큼
+        //   앞섬. owner cumulativeTop 누락 승격(drop 또는 first-page 승격) 회귀면 Y < page0 높이 → RED.
         val page0HeightGlobalEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
         assertThat(ctx.rotationCenter).isNotNull()
         assertThat(ctx.rotationCenter!!.y).isGreaterThan(page0HeightGlobalEmu)
@@ -423,6 +431,10 @@ class ElementDragAlignmentTest : BaseTest() {
                 dpi = dpi
             )
             assertThat(ownerLocal).isNotNull()
+            // 주입 owner grabBase 를 실 production owner-identity SSoT(select 가 seed 한 ephemeralOwnerPageId,
+            // resolveSelfHandle:649 가 읽는 값)에 anchoring — select 의 owner seeding 회귀 시 fixture 가 조용히
+            // ownerPageId 를 통과하지 않고 RED (sibling grab 의 band-identity 봉인과 대칭).
+            assertThat(shapeSpy.ephemeralOwnerPageId.value).isEqualTo(ownerPageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
             executeElementGrab(hit, set, session, document, viewportManager, dpi)
         }
