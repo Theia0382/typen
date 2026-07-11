@@ -301,15 +301,16 @@ class ImageViewModelTest : BaseTest() {
  // ========================================
 
  /**
- * 선택된 image 의 resizeSelectedImage → combine(scale) 산출 element 로 단일 ReplaceOverlay
+ * 선택된 image 의 resizeSelectedImage → bounds 모서리 재산출 산출 element 로 단일 ReplaceOverlay
  * dispatch.
  *
- * bounds 1000x1000 + BOTTOM_RIGHT (deltaXSign=1, deltaYSign=1) + delta(100, 100) + rotation 0
- * → scaleByX = scaleByY = (1000+100)/1000 = 1.1, uniformScale = 1.1.
+ * D1: bounds 1000x1000 + BOTTOM_RIGHT + delta(100, 100) + rotation 0 → 잡은 꼭짓점 bottomRight 만
+ * 이동, 반대편 topLeft 고정 → bounds (0,0,1100,1100). transform.scale 은 identity 유지(bounds 가
+ * 크기 SSoT), 회전 0 이라 보정 없음 → transform 은 IDENTITY.
  */
  @Test
- fun `resizeSelectedImage — combine(scale) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
- // Arrange — 정사각 bounds (종횡비 1) + IDENTITY transform.
+ fun `resizeSelectedImage — bounds 모서리 재산출 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
+ // Arrange — 정사각 bounds + IDENTITY transform.
  val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
  documentFlow.value = documentWithOverlays(listOf(image))
  imageViewModel.selectImage(image.id)
@@ -320,16 +321,19 @@ class ImageViewModelTest : BaseTest() {
  // Act — BOTTOM_RIGHT corner, delta (100, 100).
  imageViewModel.resizeSelectedImage(HandlePosition.BOTTOM_RIGHT, deltaX = 100, deltaY = 100)
 
- // Assert — uniformScale 1.1 결합 (IDENTITY scaleX/Y 1.0 * 1.1 = 1.1).
+ // Assert — bounds 재산출 (0,0,1100,1100) + scale identity, 회전 0 → 보정 없음.
  verify(exactly = 1) {
  editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
  }
  assertEquals(pageId, captured.captured.pageId)
- assertImageElementEquals(
- expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(scaleX = 1.1f, scaleY = 1.1f)),
- actual = captured.captured.element
- )
+ val result = captured.captured.element
+ check(result is ImageElement) { "expected ImageElement but got ${result::class.simpleName}" }
+ assertEquals(image.id, result.id)
+ assertEquals(image.referenceKey, result.referenceKey)
+ assertEquals(image.mimeType, result.mimeType)
+ assertEquals(image.style, result.style)
+ assertEquals(RectEMU(0, 0, 1100, 1100), result.bounds)
+ assertEquals(ElementTransform.IDENTITY, result.transform)
  }
 
  // ========================================

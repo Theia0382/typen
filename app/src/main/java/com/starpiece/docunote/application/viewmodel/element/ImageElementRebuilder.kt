@@ -10,14 +10,15 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * [ImageElement] 변환 산술 전략 — scale 기반.
+ * [ImageElement] 변환 산술 전략 — bounds 기반.
  *
  * 이동/회전은 [ElementTransform.combine] 으로 transform 을 결합하고(bounds 불변), 크기 조절은
- * 종횡비 유지 스케일을 산출하여 `scaleX` / `scaleY` 를 결합합니다(bounds 불변). resize 는 grab
- * 시점 스냅샷을 base 로 누적 total-delta 를 적용합니다 — [calculateAspectRatioScale] 가 fixed
- * bounds 기준으로 스케일을 산출하고 [ElementTransform.combine] 이 scale 을 곱산하므로,
- * frame-증분 스케일을 매 프레임 곱하면 누적 drift 가 발생합니다. grab-base total-delta 가
- * 이를 차단합니다.
+ * 잡은 핸들 정점만 이동시켜 **bounds 모서리를 재산출**하고(반대편 정점 고정), `transform.scale` 은
+ * identity 로 유지합니다(bounds 가 크기 SSoT). 변 핸들은 1축, 꼭짓점 핸들은 2축을 자유롭게 두어
+ * 종횡비를 강제하지 않습니다. 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전한 뒤 정점을
+ * 이동하고, bounds 중심 이동에 의한 시각적 밀림을 [ElementTransform.linearDelta] `(M − I)·dc` 로
+ * 보정해 잡은 반대편 정점의 화면 좌표를 고정합니다. resize 는 grab 시점 스냅샷을 base 로 누적
+ * total-delta 를 적용하므로 frame-증분 누적 drift 가 없습니다.
  *
  * # 보존 계약
  *
@@ -50,35 +51,40 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         totalDeltaX: Long,
         totalDeltaY: Long
     ): ImageElement {
-        // 1. 회전된 이미지의 경우, 화면 공간 delta 를 로컬 geometry 공간으로 역회전.
+        val oldBounds = grabSnapshot.bounds
         val rotation = grabSnapshot.transform.rotation
-        val localDeltaX: Long
-        val localDeltaY: Long
-        if (rotation != 0f) {
-            val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (totalDeltaX * cos(rad) - totalDeltaY * sin(rad)).toLong()
-            localDeltaY = (totalDeltaX * sin(rad) + totalDeltaY * cos(rad)).toLong()
+
+        // 1. 잡은 핸들 정점만 이동시켜 bounds 모서리 재산출 (회전 이미지는 로컬 역회전 후 적용).
+        val newBounds = calculateResizedBounds(oldBounds, rotation, handle, totalDeltaX, totalDeltaY)
+
+        // 2. 회전 이미지: bounds 중심 이동에 의한 시각적 밀림 보정 δ = (M − I)·dc.
+        //    공유 primitive [ElementTransform.linearDelta] 재사용 — resize·crop·Shape 공유 SSoT.
+        //    θ=0 이면 dc 방향으로 (M−I)=0 이라 보정 없음.
+        val compensated = if (rotation != 0f) {
+            val dc = PointEMU(
+                newBounds.centerX - oldBounds.centerX,
+                newBounds.centerY - oldBounds.centerY
+            )
+            val comp = grabSnapshot.transform.linearDelta(dc)
+            if (comp.x != 0L || comp.y != 0L) {
+                grabSnapshot.transform.combine(ElementTransform(offsetX = comp.x, offsetY = comp.y))
+            } else {
+                grabSnapshot.transform
+            }
         } else {
-            localDeltaX = totalDeltaX
-            localDeltaY = totalDeltaY
+            grabSnapshot.transform
         }
 
-        // 2. delta 방향 보정 (deltaXSign / deltaYSign 으로 핸들 방향 통일).
-        val effectiveDx: Long = localDeltaX * handle.deltaXSign
-        val effectiveDy: Long = localDeltaY * handle.deltaYSign
+        // 3. scale identity 유지 — bounds 가 크기 SSoT (legacy scale≠1 은 첫 resize 시 identity 로 리셋).
+        val identityScaleTransform = compensated.copy(scaleX = 1f, scaleY = 1f)
 
-        // 3. 종횡비 유지 스케일 계산 (grab 스냅샷 fixed bounds 기준).
-        val (scaleX, scaleY) = calculateAspectRatioScale(handle, effectiveDx, effectiveDy, grabSnapshot)
-
-        val scaleTransform = ElementTransform(scaleX = scaleX, scaleY = scaleY)
-        val combined = grabSnapshot.transform.combine(scaleTransform)
         return ImageElement(
             id = grabSnapshot.id,
-            bounds = grabSnapshot.bounds,
+            bounds = newBounds,
             zOrder = grabSnapshot.zOrder,
             referenceKey = grabSnapshot.referenceKey,
             mimeType = grabSnapshot.mimeType,
-            transform = combined,
+            transform = identityScaleTransform,
             style = grabSnapshot.style
         )
     }
@@ -157,41 +163,63 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         )
     }
 
-    // ==================== Private helpers (종횡비 스케일) ====================
+    // ==================== Private helpers (bounds 모서리 재산출) ====================
 
     /**
-     * 종횡비 유지 스케일 계산.
+     * 핸들 기반 크기 조절 bounds 계산 — 회전 역회전 후 모서리 재산출.
      *
-     * corner 핸들은 X/Y 스케일 중 큰 쪽으로 uniform scale, edge 핸들은 해당 축 스케일을
-     * 양축에 동일 적용(종횡비 유지). 모든 스케일은 grab 스냅샷의 fixed bounds 기준입니다.
+     * bounds 를 topLeft(left, top)/bottomRight(right, bottom) 두 정점으로 보고, 잡은 핸들 정점만
+     * 이동시켜(반대편 정점 고정) 새 bounds 를 산출합니다. 변 핸들은 1축, 꼭짓점 핸들은 2축을 이동해
+     * 종횡비를 강제하지 않습니다(Shape `calculateResizedGeometry` 사각형 경로와 동형). 회전 이미지는
+     * 화면 delta 를 로컬 geometry 공간으로 역회전한 뒤 적용합니다. 크기/좌우 반전을 방지하기 위해
+     * 결과를 [RectEMU.ensurePositive] 로 정규화합니다. crop / line / rotation 핸들은 resize 대상이
+     * 아니므로 bounds 를 그대로 반환합니다.
      */
-    private fun calculateAspectRatioScale(
+    private fun calculateResizedBounds(
+        oldBounds: RectEMU,
+        rotation: Float,
         handle: HandlePosition,
-        effectiveDx: Long,
-        effectiveDy: Long,
-        image: ImageElement
-    ): Pair<Float, Float> {
-        val boundsWidth = (image.bounds.right - image.bounds.left).toFloat()
-        val boundsHeight = (image.bounds.bottom - image.bounds.top).toFloat()
-        if (boundsWidth == 0f || boundsHeight == 0f) return Pair(1f, 1f)
-
-        return when (handle) {
-            HandlePosition.TOP_LEFT, HandlePosition.TOP_RIGHT,
-            HandlePosition.BOTTOM_LEFT, HandlePosition.BOTTOM_RIGHT -> {
-                val scaleByX = (boundsWidth + effectiveDx) / boundsWidth
-                val scaleByY = (boundsHeight + effectiveDy) / boundsHeight
-                val uniformScale = maxOf(scaleByX, scaleByY, 0.1f)
-                Pair(uniformScale, uniformScale)
-            }
-            HandlePosition.TOP_CENTER, HandlePosition.BOTTOM_CENTER -> {
-                val scaleY = ((boundsHeight + effectiveDy) / boundsHeight).coerceAtLeast(0.1f)
-                Pair(scaleY, scaleY)
-            }
-            HandlePosition.MIDDLE_LEFT, HandlePosition.MIDDLE_RIGHT -> {
-                val scaleX = ((boundsWidth + effectiveDx) / boundsWidth).coerceAtLeast(0.1f)
-                Pair(scaleX, scaleX)
-            }
-            else -> Pair(1f, 1f)
+        deltaX: Long,
+        deltaY: Long
+    ): RectEMU {
+        val localDeltaX: Long
+        val localDeltaY: Long
+        if (rotation != 0f) {
+            val rad = -Math.toRadians(rotation.toDouble())
+            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toLong()
+            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toLong()
+        } else {
+            localDeltaX = deltaX
+            localDeltaY = deltaY
         }
+
+        var newLeft = oldBounds.left
+        var newTop = oldBounds.top
+        var newRight = oldBounds.right
+        var newBottom = oldBounds.bottom
+
+        when (handle) {
+            HandlePosition.TOP_LEFT -> { newLeft += localDeltaX; newTop += localDeltaY }
+            HandlePosition.TOP_CENTER -> { newTop += localDeltaY }
+            HandlePosition.TOP_RIGHT -> { newTop += localDeltaY; newRight += localDeltaX }
+            HandlePosition.MIDDLE_LEFT -> { newLeft += localDeltaX }
+            HandlePosition.MIDDLE_RIGHT -> { newRight += localDeltaX }
+            HandlePosition.BOTTOM_LEFT -> { newLeft += localDeltaX; newBottom += localDeltaY }
+            HandlePosition.BOTTOM_CENTER -> { newBottom += localDeltaY }
+            HandlePosition.BOTTOM_RIGHT -> { newRight += localDeltaX; newBottom += localDeltaY }
+            HandlePosition.LINE_START,
+            HandlePosition.LINE_END,
+            HandlePosition.ROTATION,
+            HandlePosition.CROP_TOP_LEFT,
+            HandlePosition.CROP_TOP_CENTER,
+            HandlePosition.CROP_TOP_RIGHT,
+            HandlePosition.CROP_MIDDLE_LEFT,
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            HandlePosition.CROP_BOTTOM_LEFT,
+            HandlePosition.CROP_BOTTOM_CENTER,
+            HandlePosition.CROP_BOTTOM_RIGHT -> return oldBounds
+        }
+
+        return RectEMU(newLeft, newTop, newRight, newBottom).ensurePositive()
     }
 }

@@ -48,19 +48,18 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         val newGeometry = calculateResizedGeometry(grabSnapshot, handle, totalDeltaX, totalDeltaY)
         val newBounds = newGeometry.calculateBounds().ensurePositive()
 
-        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정.
-        // compensation = dc * (R(θ) - I) → θ=0 이면 보정 없음.
+        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정 δ = (M − I)·dc.
+        // 공유 primitive [ElementTransform.linearDelta] 재사용(image resize·crop 과 동일 산식 — SSoT).
+        // scale 이 identity 인 도형은 M = R_θ 이므로 (R − I)·dc 와 동일하다. θ=0 이면 보정 없음.
         val rotation = grabSnapshot.transform.rotation
         val transformAfterCompensation = if (rotation != 0f) {
-            val dcx = (newBounds.centerX - oldBounds.centerX).toDouble()
-            val dcy = (newBounds.centerY - oldBounds.centerY).toDouble()
-            val rad = Math.toRadians(rotation.toDouble())
-            val cosR = cos(rad)
-            val sinR = sin(rad)
-            val compX: Long = (dcx * (cosR - 1.0) - dcy * sinR).toLong()
-            val compY: Long = (dcx * sinR + dcy * (cosR - 1.0)).toLong()
-            if (compX != 0L || compY != 0L) {
-                grabSnapshot.transform.combine(ElementTransform(offsetX = compX, offsetY = compY))
+            val dc = PointEMU(
+                newBounds.centerX - oldBounds.centerX,
+                newBounds.centerY - oldBounds.centerY
+            )
+            val comp = grabSnapshot.transform.linearDelta(dc)
+            if (comp.x != 0L || comp.y != 0L) {
+                grabSnapshot.transform.combine(ElementTransform(offsetX = comp.x, offsetY = comp.y))
             } else {
                 grabSnapshot.transform
             }

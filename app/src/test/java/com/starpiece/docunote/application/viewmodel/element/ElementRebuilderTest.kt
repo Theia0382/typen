@@ -241,7 +241,9 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
-    fun `Image resize 누적 동치 — grab-base total == 단일 total`() {
+    fun `Image resize 누적 동치 — grab-base total == 단일 total (bounds)`() {
+        // D1: resize 는 bounds 를 재산출한다. grab-base total-delta 는 중간 프레임과 무관하게
+        // 동일 bounds 를 산출한다(모두 grabSnapshot 기준 total-delta 적용).
         val image = squareImage()
 
         val grabSnapshot = image
@@ -250,29 +252,27 @@ class ElementRebuilderTest : BaseTest() {
 
         val single = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
-        assertEquals(single.transform.scaleX, ephemeral.transform.scaleX, 1e-4f)
-        assertEquals(single.transform.scaleY, ephemeral.transform.scaleY, 1e-4f)
+        assertEquals(single.bounds, ephemeral.bounds)
+        assertEquals(1f, ephemeral.transform.scaleX, 1e-4f)
+        assertEquals(1f, ephemeral.transform.scaleY, 1e-4f)
     }
 
     @Test
-    fun `Image resize 곱산 drift — frame-증분 누적은 grab-base total 과 불일치 (R8 근거)`() {
-        // 증분 곱산이 drift 함을 명시 — grab-base total-delta 설계 정당성.
-        // 단일 total (100,100): scale = 1100/1000 = 1.1.
+    fun `Image resize — bounds 재산출은 가법이라 scale 곱산 drift 부재 (identity SSoT)`() {
+        // 옛 설계는 frame-증분 scale 곱산이 drift 했다(1.05 * 1.05 = 1.1025 ≠ 1.1). D1 은 scale 을
+        // 생산하지 않고 bounds 를 가법 재산출하므로, frame-증분 체이닝도 grab-base total 과 동일
+        // bounds 로 수렴하고 scale 은 항상 identity — 곱산 drift 가 구조적으로 부재한다.
         val image = squareImage()
         val single = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
-        // frame-증분 곱산 (잘못된 방식): 매 프레임 직전 ephemeral 위 frame-증분 (50,50) 적용.
-        // frame1: 1050/1000 = 1.05 곱 → scaleX = 1.05.
-        // frame2: 직전 위 (50,50) → 1.05 * (1050/1000) = 1.1025 ≠ 1.1.
-        var driftEphemeral = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 50, 50)
-        driftEphemeral = imageRebuilder.rebuildResized(driftEphemeral, HandlePosition.BOTTOM_RIGHT, 50, 50)
+        // frame-증분 체이닝: 직전 ephemeral 위 (50,50) 두 번.
+        var chained = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 50, 50)
+        chained = imageRebuilder.rebuildResized(chained, HandlePosition.BOTTOM_RIGHT, 50, 50)
 
-        assertEquals(1.1f, single.transform.scaleX, 1e-4f)
-        assertEquals(1.1025f, driftEphemeral.transform.scaleX, 1e-4f)
-        assertTrue(
-            "frame-증분 곱산은 grab-base total 대비 drift",
-            kotlin.math.abs(driftEphemeral.transform.scaleX - single.transform.scaleX) > 1e-3f
-        )
+        assertEquals(RectEMU(0, 0, 1100, 1100), single.bounds)
+        assertEquals(single.bounds, chained.bounds) // 가법 재산출 → drift 없음(곱산과 대비).
+        assertEquals(1f, single.transform.scaleX, 1e-4f)
+        assertEquals(1f, chained.transform.scaleX, 1e-4f)
     }
 
     // ========================================
