@@ -4,12 +4,14 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -38,8 +40,17 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * [ElementTransformController] 라이프사이클 단위 테스트 (Shape 인스턴스로 검증 — 제네릭 동작은
- * type-무관, Image 도 동일).
+ * [ElementTransformController] 라이프사이클 단위 테스트 (주로 Shape 인스턴스로 검증).
+ *
+ * # type-무관 vs type-특정
+ *
+ * select / deselect / dispatch 라이프사이클 / owner-null no-op 등 **제네릭 lifecycle** 은
+ * [rebuilder] 종류와 무관하므로 Shape 인스턴스로 대표 검증한다. 그러나 **resize anchor 산식** 은
+ * type-특정이다 — Image 는 [ImageElementRebuilder] 가 bounds 를 모서리 기반으로 재산출하고
+ * transform.scale 을 identity 로 유지(크기 SSoT)하는 반면, Shape 는 [ShapeElementRebuilder] 가
+ * geometry 정점을 재배치한다. 따라서 Shape resize 골든이 Image resize 정확성을 대신 커버하지
+ * 않는다. Image resize anchor 정밀 골든은 [ElementRebuilderTest] (rebuilder-level) 와 본 클래스의
+ * `resize (Image, drag-중)` 케이스(controller-level bounds 재산출·scale identity)가 담당한다.
  *
  * # 검증 영역
  *
@@ -314,6 +325,31 @@ class ElementTransformControllerTest : BaseTest() {
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
         assertEquals(RectEMU(0, 0, 1100, 1100), ephemeral!!.bounds)
+        assertEquals(ElementTransformMode.RESIZING, controller.mode.value)
+    }
+
+    @Test
+    fun `resize (Image, drag-중) — bounds 모서리 재산출 + scale identity (type-특정 anchor)`() = runTest {
+        // Shape resize 골든이 Image resize 를 대신 커버하지 않음(type-특정 anchor) — Image 는
+        // [ImageElementRebuilder] 가 잡은 꼭짓점만 이동하고 반대편을 고정해 bounds 를 재산출하며,
+        // transform.scale 은 identity 로 유지(bounds 가 크기 SSoT)한다.
+        val image = imageElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithImageOverlays(listOf(image))
+        val controller = newImageController(backgroundScope)
+        controller.select(image.id)
+        controller.beginTransform()
+
+        // BOTTOM_RIGHT total (100,100): topLeft (0,0) 고정, bottomRight (1000,1000)→(1100,1100).
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        val ephemeral = controller.selectedElement.value
+        assertNotNull(ephemeral)
+        // bounds 모서리 재산출(반대편 topLeft 고정) — scale 배율이 아니라 bounds 크기 변화.
+        assertEquals(RectEMU(0, 0, 1100, 1100), ephemeral!!.bounds)
+        // scale identity 유지(크기 SSoT = bounds).
+        assertEquals(1f, ephemeral.transform.scaleX, 1e-4f)
+        assertEquals(1f, ephemeral.transform.scaleY, 1e-4f)
         assertEquals(ElementTransformMode.RESIZING, controller.mode.value)
     }
 
@@ -853,6 +889,48 @@ class ElementTransformControllerTest : BaseTest() {
 
     private fun documentWithOverlays(
         overlays: List<ShapeElement>,
+        actualPageId: PageId = pageId
+    ): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val customPage = PermanentPage(
+            id = actualPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = overlays,
+            flow = basePage.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = base.id, pages = listOf<Page>(customPage), metadata = null)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Image type-특정 resize anchor 검증용 helper (ImageElementRebuilder + ImageElement::class)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private fun newImageController(scope: kotlinx.coroutines.CoroutineScope) =
+        ElementTransformController(
+            editorViewModel = editorViewModel,
+            rebuilder = ImageElementRebuilder(),
+            elementType = ImageElement::class,
+            scope = scope
+        )
+
+    private fun imageElementAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement {
+        require(right > left)
+        require(bottom > top)
+        return ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = 0,
+            referenceKey = "media/img-fixture.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle.DEFAULT
+        )
+    }
+
+    private fun documentWithImageOverlays(
+        overlays: List<ImageElement>,
         actualPageId: PageId = pageId
     ): Document {
         val base = Document.createEmpty()

@@ -25,77 +25,114 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 버그 X 재발방지 가드 (AC1 / AC4) — crop 편집-중 프리뷰([ImageRendererImpl.renderCropPreview])의
- * 이미지 **본체(full-source frame F)** 가 crop 창(핸들) 이동 프레임 사이에서 **화면 좌표 불변**임을
+ * 버그 X(본체 정지) 재발방지 가드 (AC2 제약1) — crop 편집-중 프리뷰([ImageRendererImpl.renderCropPreview])
+ * 의 이미지 **본체(full-source frame F)** 가 crop 창(핸들) 이동 프레임 사이에서 **화면 좌표 불변**임을
  * 실 [Matrix] 로 측정한다.
  *
- * # 근본 기하 (이동 pivot = 버그 X)
+ * # 근본 기하 (가시 중심 pivot + 연속 보상 병진 δ)
  *
- * crop 편집 중 매 프레임의 `crop()` 은 grab 스냅샷으로부터 F = `uncrop(base.bounds, base.crop)` 를
- * 산출하며 F 는 드래그 내내 **세션-불변**이다(transform 보존, bounds/crop 만 갱신). 편집 프리뷰가
- * transform pivot 을 F 중심(= [ImageCropGeometry.effectiveTransformPivot] 유도점)으로 쓰면, F 와
- * transform 이 불변이라 프리뷰 CTM 이 프레임 간 동일 → **비-항등 transform(scale≠1 / rot≠0) 이미지
- * 본체가 정지**한다.
+ * crop 편집 중 pivot 은 가시 crop-window 중심(`element.bounds.center`)이며, crop 창이 프레임마다 이동하면
+ * pivot `c(t)` 도 이동한다. pivot 만 이동하고 offset 이 그대로면 비-항등 CTM 이 프레임마다 달라져 본체가
+ * 밀린다(버그 X). 이를 막기 위해 crop 편집은 crop-window 중심 이동분을 **연속 보상 병진 δ** 로 흡수한다:
  *
- * 버그(수정 전)는 프리뷰 pivot 이 편집-중 live crop 창(`element.bounds`) 중심이었다. crop 창이
- * 프레임마다 이동하면 pivot 이 함께 이동해 **비-항등 CTM 이 프레임마다 달라져 본체가 밀린다**
- * (확정된 근본 원인). F 중심 pivot 으로 옮겨야만 본체가 고정된다.
+ * ```
+ * δ(t)      = (M − I)·(c(t) − c₀)          (M = R_θ·S 선형부, c₀ = base bounds 중심)
+ * offset(t) = offset₀ + δ(t)               (ephemeral transform.offset 에 baking)
+ * CTM_t(x)  = M·x + offset(t) + (I − M)·c(t) = M·x + offset₀ + (I − M)·c₀   ← t 무관
+ * ```
+ *
+ * 즉 pivot 이동(`c(t)`)을 offset 보상(`δ(t)`)이 정확히 상쇄해 full-source frame F 가 **t 무관 화면 영역**
+ * 에 사상 → 소스 본체 정지, crop 창(핸들)만 이동. 본 가드는 이 상쇄를 실 CTM 으로 봉인한다.
  *
  * # oracle 원칙 (실 CTM, replica·pivot any() 금지, dst=F 만 읽지 말 것)
  *
- * - production [ImageRendererImpl.renderCropPreview] 를 crop 창 3 프레임(F 불변, crop 창 이동)에서
- *   **실제 호출**한다.
- * - 각 프레임이 Canvas 에 적용한 `translate` / `rotate` / `scale` 인자를 그대로 포착해, Canvas 의
- *   보편 합성 순서(translate → rotate → scale)로 실 [android.graphics.Matrix] 를 구성한다. 테스트가
- *   아는 것은 합성 순서뿐이며 pivot 값은 production 이 산출한다(pivot `any()` / forward 산식 재유도 금지).
- *   합성된 CTM 을 직접 관측하는 대신 인자를 포착해 순서를 재구성하는 것은 production
- *   [CanvasTransformHelper.withElementTransform] 의 합성 순서(translate → rotate → scale, 단일 pivot)에
- *   앵커링된다 — 그 내부 합성 순서가 바뀌면 본 가드도 함께 갱신해야 한다.
- * - **본 단언**: 본체(full-source frame F) pixel 4 코너를 프레임별 실 CTM 으로 [Matrix.mapPoints] 하여
- *   화면 좌표를 대조 — 세 프레임 모두 **동일**(본체 정지). pivot 적용 CTM 을 실제로 관통해 사상하므로
- *   dst=F 만 읽는 self-fulfilling 이 아니다.
- * - **양성대조(false-green 차단)**: 동일 실 CTM 으로 crop 창(핸들) 코너를 사상한 화면 좌표는 프레임 간
- *   실제로 **달라짐**을 단언한다 — 픽스처가 crop 창을 실제 이동시켰음을 증명(정지 픽스처면 본 대조 실패).
- * - **보조 단언**: 각 프레임 pivot(rotate/scale 의 (px,py)) == F 중심 pixel (80,80). 진단용(보조),
- *   본 단언은 본체 코너 불변이다.
+ * - 각 프레임 ephemeral element 는 **baked offset**(`offset₀ + δ(t)`, 독립 손계산 helper [bakedOffset]
+ *   로 구성)을 갖는다. δ 는 **픽스처 입력**이며(production `rebuildCropped` 의 δ baking 은 실 `commitCrop`
+ *   관통 가드가 담당), 본 가드가 실측하는 production 변수는 [renderCropPreview] 의 **pivot 선택**이다.
+ * - production [ImageRendererImpl.renderCropPreview] 를 3 프레임에서 **실제 호출**하고, Canvas 에 적용한
+ *   `translate` / `rotate` / `scale` 인자를 포착해 보편 합성 순서(translate → rotate → scale)로 실
+ *   [android.graphics.Matrix] 를 구성한다. pivot 값은 production 이 산출한다(pivot `any()` / 재유도 금지).
+ * - **주 teeth 1**: 각 프레임 pivot(rotate/scale 의 (px,py)) == **그 프레임 bounds 중심**(독립 리터럴,
+ *   Frame A (56,56) / B (40,40) / C (72,72)). 현행(F 중심 80,80)에서 RED.
+ * - **주 teeth 2**: 본체(F) pixel 4 코너를 프레임별 실 CTM 으로 [Matrix.mapPoints] 한 화면 좌표가 세
+ *   프레임 모두 **동일**(baked δ + bounds 중심 pivot 상쇄). 현행(F 중심 pivot, offset 만 변동)에서 본체가
+ *   밀려 RED.
+ * - **양성대조 1 (no-δ drift)**: 동일 bounds 중심 pivot 이지만 offset₀(δ 미적용) 손구성 Matrix 로 본체를
+ *   사상하면 프레임 간 **달라짐**을 단언 — δ 가 상쇄에 load-bearing 함을 입증(δ 를 뺀 순진 구성은 drift).
+ * - **양성대조 2 (crop 창 이동)**: 실 CTM 으로 crop 창(핸들) 코너를 사상한 화면 좌표는 프레임 간 실제
+ *   이동 — 픽스처가 crop 창을 실제 이동시켰음을 증명(정지 픽스처 false-green 차단).
  *
- * # 픽스처 (비-항등 transform + F 불변 + crop 창 이동)
+ * # 픽스처 (비-항등 transform + F 불변 + crop 창 이동 + baked δ)
  *
  * identity transform 은 [CanvasTransformHelper.withElementTransform] 이 matrix 를 skip 하므로 버그 X
  * 미재현 — 픽스처는 **반드시** 비-항등 transform 이어야 한다(버그 X 는 사전 resize/rotate 된 비-항등
  * 이미지에서만 발현한다).
  *
  * - dpi = 160 → 914,400 EMU = 1 inch = 160 px.
- * - full-source frame F = RectEMU(0, 0, 914_400, 914_400) → pixel (0, 0, 160, 160), F 중심 pixel (80, 80).
- *   세 프레임 모두 `uncrop(bounds, crop)` == F (아래 손계산으로 검증됨) — F 세션-불변 모사.
- * - transform = rotation 30°, scaleX 1.3, scaleY 0.7 (offset 0) → 비-항등 확정.
- * - 3 프레임 crop 창(F 안 부분영역, 이동):
- *   * Frame A: crop=(0.1,0.1,0.6,0.6) → bounds pixel (16,16,96,96).
- *   * Frame B: crop=(0.1,0.1,0.4,0.4) → bounds pixel (16,16,64,64)  (우/하 핸들 안쪽 이동).
- *   * Frame C: crop=(0.3,0.3,0.6,0.6) → bounds pixel (48,48,96,96)  (좌/상 핸들 안쪽 이동).
+ * - full-source frame F = RectEMU(0, 0, 914_400, 914_400) → pixel (0, 0, 160, 160). 세 프레임 모두
+ *   `uncrop(bounds, crop)` == F (pre-condition 테스트로 실측) — F 세션-불변 모사.
+ * - 선형부 transform = rotation 30°, scaleX 1.3, scaleY 0.7. base(Frame A) offset₀ = 0.
+ * - 3 프레임 crop 창(F 안 부분영역, 이동) + baked δ:
+ *   * Frame A(base): crop=(0.1,0.1,0.6,0.6) → bounds pixel (16,16,96,96), 중심 (56,56), offset 0.
+ *   * Frame B: crop=(0.1,0.1,0.4,0.4) → bounds pixel (16,16,64,64), 중심 (40,40), offset δ_B (baked).
+ *   * Frame C: crop=(0.3,0.3,0.6,0.6) → bounds pixel (48,48,96,96), 중심 (72,72), offset δ_C (baked).
  *   세 crop 창은 모두 `uncrop` 이 F=(0,0,914_400,914_400) 를 낳도록 손계산 배치 → F 불변, 창만 이동.
  *
- * # pre-fix RED 계약 (AC4)
+ * # pre-fix RED 계약 (AC2 제약1)
  *
- * 프리뷰 pivot 이 편집-중 crop 창(`element.bounds`) 중심이면 세 프레임 CTM 이 서로 달라 본체 코너가
- * 이동해 본 가드가 RED 다. 프리뷰 pivot 을 F 중심([ImageRendererImpl.renderCropPreview] 의
- * `boundsEMU=frame`)으로 두면 세 프레임 pivot 이 F 중심(80,80)으로 고정돼 본체가 정지 → GREEN.
- * `boundsEMU` 를 `element.bounds` 로 바꾸면 이 가드가 RED 로 회귀를 포착한다.
+ * 현행 [renderCropPreview] 는 pivot 을 F 중심(`boundsEMU=frame`)으로 고정한다. baked δ + F 중심 pivot 은
+ * 본체 CTM = `M·x + offset(t) + (I−M)·F.center` 로, offset(t)=offset₀+δ(t) 가 프레임마다 달라 본체가
+ * 밀린다 → 주 teeth 2 RED. pivot 도 F 중심(80,80)이라 주 teeth 1 RED. `boundsEMU` 를 `element.bounds`
+ * 로 옮기면 pivot=`c(t)` 가 δ 와 상쇄해 본체 정지 → GREEN.
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     private val dpi = 160f
 
-    /** 비-항등 transform (scale≠1 + rot≠0, offset 0) — 버그 X 재현 전제(R8). */
-    private val transform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
-
-    /** 독립 손계산 리터럴 — full-source frame F 중심(pixel). 세 프레임 공통 pivot(고정). */
-    private val fCenterPixelX = 80f
-    private val fCenterPixelY = 80f
+    /** 비-항등 선형부 (scale≠1 + rot≠0) — 버그 X 재현 전제. offset 은 프레임별 baked δ 로 주입. */
+    private val rotationDeg = 30f
+    private val scaleXf = 1.3f
+    private val scaleYf = 0.7f
 
     /** 독립 손계산 리터럴 — 본체(F) pixel 4 코너(0,0,160,160). 세 프레임 mapPoints 대상(불변). */
     private val fCornersPixel = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)
+
+    /** 독립 손계산 리터럴 — 프레임별 bounds 중심(pixel). 새 규약 pivot(가시 crop-window 중심). */
+    private val aCenterPixel = floatArrayOf(56f, 56f)
+    private val bCenterPixel = floatArrayOf(40f, 40f)
+    private val cCenterPixel = floatArrayOf(72f, 72f)
+
+    /**
+     * baked δ helper — crop-window 중심 이동분 보상 병진 `δ = (M − I)·dc` (M = R_θ·S 선형부).
+     *
+     * 픽스처 **입력** 구성용(production 산출 오라클 아님) — base(Frame A) 중심 대비 dc(EMU)를 받아
+     * ephemeral offset 에 baking 할 δ(EMU)를 산출한다. 본 helper 의 M 은 fixture 의 (rotation 30°,
+     * scale 1.3/0.7) 과 동일한 독립 손산식이다.
+     */
+    private fun bakedOffset(dcxEmu: Long, dcyEmu: Long): ElementTransform {
+        val rad = Math.toRadians(rotationDeg.toDouble())
+        val cos = kotlin.math.cos(rad)
+        val sin = kotlin.math.sin(rad)
+        // M = R_θ · S (Scale 먼저, Rotate 나중 — ElementTransform.apply 순서와 동형).
+        val m11 = cos * scaleXf; val m12 = -sin * scaleYf
+        val m21 = sin * scaleXf; val m22 = cos * scaleYf
+        // (M − I)·dc.
+        val dx = (m11 - 1.0) * dcxEmu + m12 * dcyEmu
+        val dy = m21 * dcxEmu + (m22 - 1.0) * dcyEmu
+        return ElementTransform(
+            offsetX = Math.round(dx),
+            offsetY = Math.round(dy),
+            rotation = rotationDeg,
+            scaleX = scaleXf,
+            scaleY = scaleYf
+        )
+    }
+
+    /** base(Frame A) bounds 중심(EMU) = (320040, 320040). B/C dc = ±91440. */
+    private val transformA = ElementTransform(rotation = rotationDeg, scaleX = scaleXf, scaleY = scaleYf)
+    private val transformB = bakedOffset(-91_440L, -91_440L)  // dc_B = c_B − c_A = (228600−320040)
+    private val transformC = bakedOffset(91_440L, 91_440L)    // dc_C = c_C − c_A = (411480−320040)
 
     private val bitmapWidth = 100
     private val bitmapHeight = 80
@@ -116,15 +153,16 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
         reservedColor = ColorSpaceHint.SRGB
     )
 
-    private fun element(crop: ImageCrop, bounds: RectEMU): ImageElement = ImageElement(
-        id = ElementId("crop-edit"),
-        bounds = bounds,
-        zOrder = 0,
-        referenceKey = "media/img-crop-edit.png",
-        mimeType = "image/png",
-        transform = transform,
-        style = ImageStyle(border = null, crop = crop)
-    )
+    private fun element(crop: ImageCrop, bounds: RectEMU, transform: ElementTransform): ImageElement =
+        ImageElement(
+            id = ElementId("crop-edit"),
+            bounds = bounds,
+            zOrder = 0,
+            referenceKey = "media/img-crop-edit.png",
+            mimeType = "image/png",
+            transform = transform,
+            style = ImageStyle(border = null, crop = crop)
+        )
 
     // ─────────────────────────────────────────────────────────────────────────
     // 3 crop-drag 프레임 — F 세션-불변, crop 창(핸들) 이동. (bounds, crop) 독립 손계산 리터럴.
@@ -134,15 +172,18 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     private val frameA = element(
         crop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f),
-        bounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L)   // pixel (16,16,96,96)
+        bounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L),  // pixel (16,16,96,96), 중심 (56,56)
+        transform = transformA                                    // offset 0 (base)
     )
     private val frameB = element(
         crop = ImageCrop(0.1f, 0.1f, 0.4f, 0.4f),
-        bounds = RectEMU(91_440L, 91_440L, 365_760L, 365_760L)   // pixel (16,16,64,64)
+        bounds = RectEMU(91_440L, 91_440L, 365_760L, 365_760L),  // pixel (16,16,64,64), 중심 (40,40)
+        transform = transformB                                    // offset = δ_B (baked)
     )
     private val frameC = element(
         crop = ImageCrop(0.3f, 0.3f, 0.6f, 0.6f),
-        bounds = RectEMU(274_320L, 274_320L, 548_640L, 548_640L) // pixel (48,48,96,96)
+        bounds = RectEMU(274_320L, 274_320L, 548_640L, 548_640L), // pixel (48,48,96,96), 중심 (72,72)
+        transform = transformC                                    // offset = δ_C (baked)
     )
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -229,40 +270,40 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // CEBF-1 — 본체 정지 + 양성대조(crop 창 이동): 편집-중 프리뷰 본체가 프레임 간 화면 좌표 불변,
-    //          crop 창 코너는 프레임 간 실제 이동 (실 CTM)
+    // CEBF-1 — 가시 중심 pivot(주 teeth 1) + baked δ 본체 정지(주 teeth 2) + crop 창 이동 양성대조
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `CEBF-1 — 비-항등 transform 이미지의 crop 창 이동 3 프레임에서 본체 화면 코너 불변(핸들은 실제 이동)`() {
+    fun `CEBF-1 — bounds 중심 pivot + baked δ 로 3 프레임 본체 화면 코너 불변(핸들은 실제 이동)`() {
         val ctmA = capturePreviewCtm(frameA)
         val ctmB = capturePreviewCtm(frameB)
         val ctmC = capturePreviewCtm(frameC)
 
-        // 보조 단언 — 세 프레임 pivot 모두 F 중심(80,80). (진단용 보조, AC1 보조.)
-        for (c in listOf(ctmA, ctmB, ctmC)) {
-            assertEquals(fCenterPixelX, c.rotPx!!, tol)
-            assertEquals(fCenterPixelY, c.rotPy!!, tol)
-            assertEquals(fCenterPixelX, c.scalePx!!, tol)
-            assertEquals(fCenterPixelY, c.scalePy!!, tol)
-        }
+        // 주 teeth 1 — 각 프레임 pivot == 그 프레임 bounds 중심(가시 crop-window 중심). 현행 F 중심(80,80) RED.
+        assertEquals(aCenterPixel[0], ctmA.rotPx!!, tol); assertEquals(aCenterPixel[1], ctmA.rotPy!!, tol)
+        assertEquals(bCenterPixel[0], ctmB.rotPx!!, tol); assertEquals(bCenterPixel[1], ctmB.rotPy!!, tol)
+        assertEquals(cCenterPixel[0], ctmC.rotPx!!, tol); assertEquals(cCenterPixel[1], ctmC.rotPy!!, tol)
+        assertEquals(aCenterPixel[0], ctmA.scalePx!!, tol); assertEquals(aCenterPixel[1], ctmA.scalePy!!, tol)
+        assertEquals(bCenterPixel[0], ctmB.scalePx!!, tol); assertEquals(bCenterPixel[1], ctmB.scalePy!!, tol)
+        assertEquals(cCenterPixel[0], ctmC.scalePx!!, tol); assertEquals(cCenterPixel[1], ctmC.scalePy!!, tol)
 
-        // 본 단언 — 본체(full-source frame F) 코너를 실 CTM 으로 사상한 화면 좌표가 세 프레임 모두 동일.
+        // 주 teeth 2 — 본체(full-source frame F) 코너를 실 CTM 으로 사상한 화면 좌표가 세 프레임 모두 동일.
+        //   baked δ(offset) 가 pivot 이동(c(t))을 정확히 상쇄 → 본체 정지.
         val bodyA = map(ctmA.toMatrix(), fCornersPixel)
         val bodyB = map(ctmB.toMatrix(), fCornersPixel)
         val bodyC = map(ctmC.toMatrix(), fCornersPixel)
         for (i in bodyA.indices) {
             assertEquals(
-                "본체 코너 index=$i: Frame A↔B 화면 좌표 불일치(이동 pivot = 버그 X 재발)",
+                "본체 코너 index=$i: Frame A↔B 화면 좌표 불일치(pivot 이동 미상쇄 = 버그 X 재발)",
                 bodyA[i], bodyB[i], tol
             )
             assertEquals(
-                "본체 코너 index=$i: Frame A↔C 화면 좌표 불일치(이동 pivot = 버그 X 재발)",
+                "본체 코너 index=$i: Frame A↔C 화면 좌표 불일치(pivot 이동 미상쇄 = 버그 X 재발)",
                 bodyA[i], bodyC[i], tol
             )
         }
 
-        // 양성대조 — 동일 실 CTM 으로 crop 창(핸들) 코너를 사상한 화면 좌표는 프레임 간 실제 이동.
+        // 양성대조 2 — 동일 실 CTM 으로 crop 창(핸들) 코너를 사상한 화면 좌표는 프레임 간 실제 이동.
         //   (픽스처가 crop 창을 실제 이동시켰음을 증명 → 정지 픽스처 false-green 차단.)
         val handleA = map(ctmA.toMatrix(), boundsCornersPixel(frameA))
         val handleB = map(ctmB.toMatrix(), boundsCornersPixel(frameB))
@@ -275,5 +316,39 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
             "crop 창 코너가 Frame B↔C 에서 이동하지 않음 — 픽스처 미가동(false-green 위험). maxDelta=${maxDelta(handleB, handleC)}",
             maxDelta(handleB, handleC) > tol
         )
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CEBF-2 — 양성대조 1 (no-δ drift): δ 를 뺀 순진 구성(bounds 중심 pivot + offset₀=0)은 본체가 밀린다
+    //          → δ 가 본체 정지에 load-bearing 함을 입증 (항상 GREEN 자기완결 대조)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `CEBF-2 — no-δ(bounds 중심 pivot + offset0) 순진 구성은 본체가 프레임 간 이동(δ load-bearing)`() {
+        // 각 프레임 bounds 중심 pivot 은 유지하되 δ 보상 offset 을 제거(offset₀=0)한 손구성 Matrix.
+        //   CTM = M·x + 0 + (I−M)·c(t) → c(t) 가 프레임마다 달라 본체가 밀린다.
+        val naiveA = handMatrix(aCenterPixel[0], aCenterPixel[1])
+        val naiveB = handMatrix(bCenterPixel[0], bCenterPixel[1])
+        val naiveC = handMatrix(cCenterPixel[0], cCenterPixel[1])
+
+        val bodyA = map(naiveA, fCornersPixel)
+        val bodyB = map(naiveB, fCornersPixel)
+        val bodyC = map(naiveC, fCornersPixel)
+
+        assertTrue(
+            "no-δ 구성인데 본체가 Frame A↔B 에서 정지 — δ 미적용이 drift 를 못 만듦(픽스처 무의미). maxDelta=${maxDelta(bodyA, bodyB)}",
+            maxDelta(bodyA, bodyB) > tol
+        )
+        assertTrue(
+            "no-δ 구성인데 본체가 Frame A↔C 에서 정지 — δ 미적용이 drift 를 못 만듦(픽스처 무의미). maxDelta=${maxDelta(bodyA, bodyC)}",
+            maxDelta(bodyA, bodyC) > tol
+        )
+    }
+
+    /** offset₀=0(δ 미적용) + 지정 pivot 의 손구성 실 Matrix — Canvas 합성 순서(translate→rotate→scale). */
+    private fun handMatrix(pivotX: Float, pivotY: Float): Matrix = Matrix().apply {
+        setTranslate(0f, 0f)
+        preRotate(rotationDeg, pivotX, pivotY)
+        preScale(scaleXf, scaleYf, pivotX, pivotY)
     }
 }

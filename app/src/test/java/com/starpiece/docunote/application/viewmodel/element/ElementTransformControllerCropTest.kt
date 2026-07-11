@@ -385,18 +385,18 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 F 중심 (uniform, 커밋 무점프 cascade)
+    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
     // ========================================
 
     @Test
-    fun `findHandleAt — CROPPING crop 핸들 hit 은 F 중심 pivot 으로 판정 (마커==hit 정합)`() = runTest {
+    fun `findHandleAt — CROPPING crop 핸들 hit 은 bounds 중심 pivot 으로 판정 (마커==hit 정합)`() = runTest {
         // 비-항등(scale 2배) + off-center crop 이미지 [croppedScaledImage].
         // bounds (0,0)-(200000,200000) = crop window, crop (0,0,0.2,0.2) → F=(0,0,1000000,1000000).
-        // F 중심 (500000,500000) ≠ bounds 중심 (100000,100000) — 두 pivot 이 상이해야 분기 판별 가능.
-        // CROP_BOTTOM_RIGHT local corner = (200000,200000). F 중심·scale2 역변환이 corner 에 정확히
-        // 사상하는 화면점: (point-500000)/2 + 500000 = 200000 → point = -100000.
-        // → 화면점 (-100000,-100000) 이 F 중심 pivot 으로 crop 코너에 정합 → CROP_BOTTOM_RIGHT hit.
-        // (구 bounds 중심 pivot 이면 (-100000-100000)/2+100000 = 0 = CROP_TOP_LEFT 로 오사상 → 회귀.)
+        // bounds 중심 (100000,100000) ≠ F 중심 (500000,500000) — 두 pivot 이 상이해야 분기 판별 가능.
+        // CROP_BOTTOM_RIGHT local corner = (200000,200000). bounds 중심·scale2 역변환이 corner 에 정확히
+        // 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
+        // → 화면점 (300000,300000) 이 bounds 중심 pivot 으로 crop 코너에 정합 → CROP_BOTTOM_RIGHT hit.
+        // (구 F 중심 pivot 이면 (300000-500000)/2+500000 = 400000 = 코너 밖 → 회귀.)
         val image = croppedScaledImage()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
@@ -405,17 +405,18 @@ class ElementTransformControllerCropTest : BaseTest() {
 
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
+            controller.findHandleAt(PointEMU(300_000L, 300_000L))
         )
     }
 
     @Test
-    fun `findHandleAt — SELECTED resize 핸들 hit 은 committed F 중심 pivot 으로 판정 (uniform)`() = runTest {
+    fun `findHandleAt — SELECTED resize 핸들 hit 은 committed bounds 중심 pivot 으로 판정 (uniform)`() = runTest {
         // 동일 fixture(cropped+scale2), SELECTED(CROPPING 아님) → resize 핸들 + committed 본체 렌더와
-        // 동일한 F 중심 pivot(uniform). committed 렌더가 F 중심 pivot 을 쓰므로 hit 도 F 중심이어야
-        // 마커·본체·hit 가 정합한다(커밋 무점프 cascade — crop 이미지 SELECTED 도 F 중심).
-        // BOTTOM_RIGHT bounds corner (200000,200000). F 중심 (500000,500000)·scale2 역변환이 corner 에
-        // 사상하는 화면점: (point-500000)/2 + 500000 = 200000 → point = -100000.
+        // 동일한 bounds 중심(가시 crop-window 중심) pivot(uniform). committed 렌더가 bounds 중심 pivot 을
+        // 쓰므로 hit 도 bounds 중심이어야 마커·본체·hit 가 정합한다(가시 중심 cascade — crop 이미지 SELECTED
+        // 도 bounds 중심).
+        // BOTTOM_RIGHT bounds corner (200000,200000). bounds 중심 (100000,100000)·scale2 역변환이 corner 에
+        // 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
         val image = croppedScaledImage()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
@@ -423,50 +424,50 @@ class ElementTransformControllerCropTest : BaseTest() {
 
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
+            controller.findHandleAt(PointEMU(300_000L, 300_000L))
         )
-        // 구 bounds 중심 pivot 화면점(300000)은 uniform F 중심 전이 후 BOTTOM_RIGHT 에 더 이상 hit
-        // 하지 않는다(F 중심 역변환 시 local (400000,400000) → 핸들 반경 밖 null — 변화 입증).
+        // 구 F 중심 pivot 화면점(-100000)은 uniform bounds 중심 전이 후 BOTTOM_RIGHT 에 더 이상 hit
+        // 하지 않는다(bounds 중심 역변환 시 local (0,0) → TOP_LEFT — 변화 입증).
         assertNotEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
         )
     }
 
     // ========================================
-    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 F 중심 (uniform, 마커==hit==body 정합)
+    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
     // ========================================
 
     @Test
-    fun `containsBody — CROPPING 은 F 중심 pivot 으로 body 판정 (uniform)`() = runTest {
+    fun `containsBody — CROPPING 은 bounds 중심 pivot 으로 body 판정 (uniform)`() = runTest {
         // croppedScaledImage: bounds (0,0)-(200000,200000), crop (0,0,0.2,0.2), scale2 → F=(0,0,1000000,1000000).
-        // F 중심 (500000,500000)·scale2 역변환: local = (screen-500000)/2 + 500000.
-        //  - 화면점 (-300000,-300000) → local (100000,100000) ∈ bounds → true (F 중심).
-        //    (구 bounds 중심(100000) pivot 이면 local (-100000,-100000) ∉ bounds → false — 판별.)
-        //  - 화면점 (250000,250000)   → local (375000,375000) ∉ bounds → false (F 중심).
-        //    (구 bounds 중심 pivot 이면 local (175000,175000) ∈ bounds → true — 반대 방향 판별.)
+        // bounds 중심 (100000,100000)·scale2 역변환: local = (screen-100000)/2 + 100000 = screen/2 + 50000.
+        //  - 화면점 (250000,250000) → local (175000,175000) ∈ bounds → true (bounds 중심).
+        //    (구 F 중심(500000) pivot 이면 local (375000,375000) ∉ bounds → false — 판별.)
+        //  - 화면점 (-300000,-300000) → local (-100000,-100000) ∉ bounds → false (bounds 중심).
+        //    (구 F 중심 pivot 이면 local (100000,100000) ∈ bounds → true — 반대 방향 판별.)
         val image = croppedScaledImage()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
         controller.select(image.id)
         controller.enterCropMode()
 
-        assertTrue(controller.containsBody(PointEMU(-300_000L, -300_000L)))
-        assertFalse(controller.containsBody(PointEMU(250_000L, 250_000L)))
+        assertTrue(controller.containsBody(PointEMU(250_000L, 250_000L)))
+        assertFalse(controller.containsBody(PointEMU(-300_000L, -300_000L)))
     }
 
     @Test
-    fun `containsBody — SELECTED 도 F 중심 pivot (uniform, findHandleAt 와 동일 규약)`() = runTest {
-        // 동일 fixture — containsBody 는 mode 무관 F 중심(uniform). SELECTED 에서도 CROPPING 과 동일
-        // 판별점으로 F 중심 판정임을 봉인(향후 containsBody 가 mode 로 분기하거나 bounds 중심으로
-        // 회귀하면 한 단언이 RED).
+    fun `containsBody — SELECTED 도 bounds 중심 pivot (uniform, findHandleAt 와 동일 규약)`() = runTest {
+        // 동일 fixture — containsBody 는 mode 무관 bounds 중심(가시 crop-window 중심, uniform). SELECTED
+        // 에서도 CROPPING 과 동일 판별점으로 bounds 중심 판정임을 봉인(향후 containsBody 가 mode 로 분기
+        // 하거나 F 중심으로 회귀하면 한 단언이 RED).
         val image = croppedScaledImage()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
         controller.select(image.id)  // SELECTED (CROPPING 아님).
 
-        assertTrue(controller.containsBody(PointEMU(-300_000L, -300_000L)))
-        assertFalse(controller.containsBody(PointEMU(250_000L, 250_000L)))
+        assertTrue(controller.containsBody(PointEMU(250_000L, 250_000L)))
+        assertFalse(controller.containsBody(PointEMU(-300_000L, -300_000L)))
     }
 
     // ========================================
@@ -485,10 +486,10 @@ class ElementTransformControllerCropTest : BaseTest() {
         )
 
     /**
-     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 F 중심 pivot(uniform)임을
-     * bounds 중심과 대조해 판별하는 fixture. crop window(bounds)=(0,0)-(200000,200000),
-     * crop=(0,0,0.2,0.2) → full-source frame F=(0,0,1000000,1000000). F 중심 (500000,500000) ≠
-     * bounds 중심 (100000,100000) 이라 F 중심 적용 여부를 화면점으로 판별할 수 있다.
+     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 bounds 중심(가시 crop-window
+     * 중심) pivot(uniform)임을 F 중심과 대조해 판별하는 fixture. crop window(bounds)=(0,0)-(200000,200000),
+     * crop=(0,0,0.2,0.2) → full-source frame F=(0,0,1000000,1000000). bounds 중심 (100000,100000) ≠
+     * F 중심 (500000,500000) 이라 bounds 중심 적용 여부를 화면점으로 판별할 수 있다.
      */
     private fun croppedScaledImage(): ImageElement =
         ImageElement(
