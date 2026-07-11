@@ -362,8 +362,12 @@ class ElementTransformController<E : PageElement>(
      * 4. ephemeral = committed-form([rebuilder.rebuildCropped]: bounds=newRect, style.crop=newCrop,
      *    crop 외 필드 base 보존).
      *
-     * 입력은 content-global 두 hit 점 [grab] (핸들 grab 시점) · [cur] (현재 프레임) 입니다. 두 점의
-     * 차 `cur − grab` 를 crop window 이동 delta 로 사용합니다.
+     * 입력은 content-global 두 hit 점 [grab] (핸들 grab 시점) · [cur] (현재 프레임) 입니다. 두 점을
+     * 각각 [rebuilder.inverseTransformPoint] (hit 판정과 동일 inverse SSoT) 로 element 로컬 공간에
+     * 역변환한 뒤 **차분**해 crop window 이동 delta 로 사용합니다. 두 점 차분에서 offset·pivot 병진이
+     * 상쇄되어 선형부 `S⁻¹·R⁻¹` 만 남으므로(legacy scale≠1 de-scale · 회전 de-rotate 동시 정합),
+     * pivot 규약(`bounds.center`)과 무관하게 정합합니다 — resize 후 crop(배율) / rotate 후 crop(회전)이
+     * 화면 delta 를 로컬 공간으로 정확히 사상합니다. 두 점 차분은 pivot 결정과 독립입니다.
      *
      * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
      * element 가 없으면 no-op.
@@ -374,9 +378,14 @@ class ElementTransformController<E : PageElement>(
      */
     fun crop(handle: HandlePosition, grab: PointEMU, cur: PointEMU) {
         val base = grabSnapshot ?: _selectedElement.value ?: return
-        // 두 hit 점의 raw 차 — 선형 역변환(S⁻¹R⁻¹) 미적용. grab-base total-delta 와 동치.
-        val totalDx = cur.x - grab.x
-        val totalDy = cur.y - grab.y
+        // 두 hit 점을 각각 element 로컬 공간으로 역변환 후 차분 — 선형부 S⁻¹R⁻¹ 만 남긴다(offset·pivot
+        // 병진 상쇄). hit 판정과 동일한 inverseTransformPoint 를 재사용하므로 crop delta 와 hit-test 가
+        // 동일 inverse 규약을 공유한다(drift 0). raw 화면 차 cur−grab 는 legacy scale≠1 de-scale ·
+        // 회전 de-rotate 를 놓쳐 crop window 가 과/오이동한다.
+        val localGrab = rebuilder.inverseTransformPoint(base, grab)
+        val localCur = rebuilder.inverseTransformPoint(base, cur)
+        val totalDx = localCur.x - localGrab.x
+        val totalDy = localCur.y - localGrab.y
         val frame = ImageCropGeometry.uncrop(base.bounds, rebuilder.currentCrop(base))
         val newRect = ImageCropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, frame)
         val newCrop = ImageCropGeometry.normalizeAndFold(
