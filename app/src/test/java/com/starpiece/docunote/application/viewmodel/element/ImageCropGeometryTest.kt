@@ -3,10 +3,8 @@ package com.starpiece.docunote.application.viewmodel.element
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -328,49 +326,5 @@ class ImageCropGeometryTest : BaseTest() {
         // l=(r-MIN).coerceAtLeast(0)=0.95 로 좌/상 경계를 되당겨 폭 0.05 보장 (fold 아님, l>ε).
         val result = ImageCropGeometry.normalizeAndFold(ImageCrop(0.98f, 0.98f, 0.99f, 0.99f))!!
         assertCropEquals(ImageCrop(0.95f, 0.95f, 1.0f, 1.0f), result)
-    }
-
-    // ========================================
-    // effectiveTransformPivot — F 중심 pivot SSoT — 독립 리터럴
-    // ========================================
-
-    @Test
-    fun `effectiveTransformPivot — crop=null 이면 bounds 중심 (무-crop 무회귀)`() {
-        // crop==null → F==bounds → pivot = bounds 중심.
-        val bounds = RectEMU(200, 200, 600, 600)
-        assertEquals(PointEMU(400, 400), ImageCropGeometry.effectiveTransformPivot(bounds, null))
-    }
-
-    @Test
-    fun `effectiveTransformPivot — off-center crop 이면 F 중심 (bounds 중심과 상이)`() {
-        // bounds (200,200)-(600,600), 중심 (400,400).
-        // crop (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = uncrop:
-        //   fullW = 400/0.4 = 1000, fullH = 1000. fullLeft = 200 - 0.2*1000 = 0, fullTop = 0.
-        //   F = (0,0,1000,1000), 중심 (500,500) ≠ bounds 중심 (400,400).
-        val bounds = RectEMU(200, 200, 600, 600)
-        val crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f)
-        val pivot = ImageCropGeometry.effectiveTransformPivot(bounds, crop)
-        assertEquals(PointEMU(500, 500), pivot)
-        assertNotEquals(PointEMU(bounds.centerX, bounds.centerY), pivot)
-    }
-
-    @Test
-    fun `effectiveTransformPivot — crop window 이동에도 F 중심 pivot 세션-불변`() {
-        // 편집-중 crop 창 이동(bounds/crop 동시 갱신)에도 pivot=F 중심이 고정됨을 검증 —
-        // uncrop 왕복 항등이 pivot 을 세션-불변으로 만든다(버그 X 편집-중 본체 정지 근거).
-        // grab: bounds (200,200)-(600,600), crop (0.2,0.2,0.6,0.6) → F=(0,0,1000,1000), 중심 (500,500).
-        val grabBounds = RectEMU(200, 200, 600, 600)
-        val grabCrop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f)
-        val grabPivot = ImageCropGeometry.effectiveTransformPivot(grabBounds, grabCrop)
-        assertEquals(PointEMU(500, 500), grabPivot)
-
-        // crop 창을 F 안 다른 위치로 이동: newRect (100,100)-(700,700).
-        // newCrop = cropRectToFraction(newRect, F) = (0.1,0.1,0.7,0.7).
-        //   uncrop(newRect, newCrop): cw=ch=0.6. fullW=600/0.6=1000. fullLeft=100-0.1*1000=0.
-        //   F' = (0,0,1000,1000), 중심 (500,500) == grabPivot (세션-불변).
-        val newRect = RectEMU(100, 100, 700, 700)
-        val newCrop = ImageCropGeometry.cropRectToFraction(newRect, RectEMU(0, 0, 1000, 1000))
-        val movedPivot = ImageCropGeometry.effectiveTransformPivot(newRect, newCrop)
-        assertEquals(grabPivot, movedPivot)
     }
 }

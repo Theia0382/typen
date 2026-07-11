@@ -341,7 +341,18 @@ class ElementTransformControllerCropTest : BaseTest() {
         assertEquals(7, ephemeral.zOrder)
         assertEquals("media/img-abc.png", ephemeral.referenceKey)
         assertEquals("image/png", ephemeral.mimeType)
-        assertEquals(transform, ephemeral.transform)
+        // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
+        // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를
+        // 떨구지 않음을 봉인한다(δ 값 정확성 자체는 세 제약 crop 가드가 담당). offset 은 δ baking 으로
+        // base 와 달라진다(비-항등 M·crop 창 중심 이동 → δ≠0).
+        assertEquals(
+            transform.copy(offsetX = 0L, offsetY = 0L),
+            ephemeral.transform.copy(offsetX = 0L, offsetY = 0L)
+        )
+        assertNotEquals(
+            PointEMU(transform.offsetX, transform.offsetY),
+            PointEMU(ephemeral.transform.offsetX, ephemeral.transform.offsetY)
+        )
         // crop 은 실제로 반영되어야 함 (bounds 축소 + crop 분율 설정).
         assertNotEquals(image.bounds, ephemeral.bounds)
         // border 는 crop 편집에 무영향 — withCrop=copy 로 정확 보존 (null 아닌 실 값 검증).

@@ -158,6 +158,38 @@ data class ElementTransform(
     }
 
     /**
+     * 중심-이동 보상 병진 `(M − I)·v` — 선형부 `M = R_θ · S` 만 적용한 뒤 원본 벡터를 뺀 값입니다.
+     *
+     * pivot = `bounds.center` 규약의 변환에서, 회전/스케일 불변점(bounds 중심)이 [v] 만큼 이동할 때
+     * 가시 내용을 화면상 고정(anchor)하려면 이 반환값을 `offset` 에 더합니다. 반환은 **보상량 그 자체**
+     * (`M·v` 선형부 이미지가 아니라 `(M − I)·v`)이므로, 소비자가 별도로 `−v` 를 재차 처리할 필요가
+     * 없습니다.
+     *
+     * 이미지 crop-window 중심 이동 보상과 회전 element resize 중심-이동 보정이 동일 형식을 사용하므로,
+     * 단일 정의로 수렴시켜 이중 정의·부호 오차를 차단합니다(SSoT). [apply] 의 선형부(Scale → Rotate
+     * 순서)와 동형이며 offset·pivot 은 관여하지 않습니다.
+     *
+     * @param v 중심 이동 벡터 (EMU) — 일반적으로 `새 중심 − 옛 중심`.
+     * @return 보상 병진 `(M − I)·v` (EMU).
+     */
+    fun linearDelta(v: PointEMU): PointEMU {
+        // 선형부 M = R_θ · S 적용 (Scale 먼저, Rotate 나중 — apply 순서와 동형).
+        var x = v.x * scaleX.toDouble()
+        var y = v.y * scaleY.toDouble()
+        if (rotation != 0f) {
+            val rad = Math.toRadians(rotation.toDouble())
+            val cosR = cos(rad)
+            val sinR = sin(rad)
+            val rx = x * cosR - y * sinR
+            val ry = x * sinR + y * cosR
+            x = rx
+            y = ry
+        }
+        // (M − I)·v = M·v − v.
+        return PointEMU((x - v.x).toLong(), (y - v.y).toLong())
+    }
+
+    /**
      * 두 변환 결합
      *
      * 이동량은 합산, 회전은 합산, 스케일은 곱산합니다.

@@ -2122,10 +2122,9 @@ internal fun executeElementDrag(
  * geometry ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제
  * 중심은 base center 에 offset 을 더한 값이다(raw bounds center 는 grab 시점에 고정되어 크로싱을
  * 감지하지 못한다). 이 중심 산술을 회전/리사이즈 pivot 과 공유해
- * [ElementTransformController.rotationCenter] 에 위임한다 — 무-crop 이미지·도형은 pivot 이 bounds 중심
- * + offset 이라 가시 중심과 일치하고, crop 이미지는 pivot 이 full-source frame F 중심 + offset 이라
- * 세로 off-center crop 에서 가시 crop-window 중심과 상이할 수 있다(off-center crop 을 page 경계 근처로
- * 드래그하면 band 재귀속이 F 중심 기준으로 판정되는 수용 latent — crop 미출시). presentation 은 band
+ * [ElementTransformController.rotationCenter] 에 위임한다 — 이미지·도형 공히 pivot 이 가시 crop-window
+ * 중심(bounds 중심) + offset 이라 가시 중심과 일치한다(crop 이미지도 pivot 이 bounds 중심이므로 band
+ * 재귀속이 가시 crop-window 중심 기준으로 판정된다). presentation 은 band
  * 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element 타입 분기 0 → OCP). 판정 시점은
  * move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
  * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
@@ -2146,9 +2145,8 @@ private fun reattributeOwnerIfCrossedBand(
     // 누적되므로(ShapeElementRebuilder/ImageElementRebuilder.rebuildMoved), 현 실제 중심은
     // base center 에 offset 을 더한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
     // 크로싱을 감지하지 못한다. 이 중심을 회전/리사이즈 pivot 과 공유해 controller.rotationCenter()
-    // (rebuilder SSoT) 에 위임한다 — 무-crop/도형은 bounds 중심 + offset(=가시 중심), crop 이미지는
-    // F 중심 + offset(off-center crop 시 가시 중심과 상이할 수 있는 수용 latent, crop 미출시). transform
-    // 산술 재유도·element 타입 분기 없음.
+    // (rebuilder SSoT) 에 위임한다 — 이미지·도형 공히 bounds 중심 + offset(=가시 crop-window 중심)이라
+    // crop 이미지도 band 재귀속이 가시 중심 기준으로 판정된다. transform 산술 재유도·element 타입 분기 없음.
     val effectiveCenter = controller.rotationCenter() ?: return
     val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi)
     val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + oldTopPx

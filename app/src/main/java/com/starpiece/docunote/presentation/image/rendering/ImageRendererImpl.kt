@@ -364,19 +364,17 @@ class ImageRendererImpl(
         // Bitmap 캐시 조회 (단일 해석 지점 SSoT — [resolveBitmap]).
         val bitmap = resolveBitmap(element)
 
-        // Transform pivot 은 full-source frame F 의 중심(= ImageCropGeometry.effectiveTransformPivot
-        // 의 유도점 uncrop(bounds, crop).center)이다. crop 이 적용된 이미지는 transform(scale/rotation)
-        // 이 소스 전체(F)에 적용된 것이므로 pivot 도 F 중심이어야 편집 프리뷰([renderCropPreview])·
-        // 핸들([renderHandles])·hit 판정과 정합해 커밋 순간 점프가 없다. withElementTransform 이
-        // boundsEMU.center 를 pivot 으로 쓰므로 boundsEMU 에 F 를 넘긴다. crop==null 이면 F==bounds 라
-        // 기존 pivot 과 동일(비-crop 무회귀). draw 대상 dstRect 는 여전히 crop window(bounds)이다.
-        val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
+        // Transform pivot 은 가시 crop-window 중심(element.bounds.center)이다. crop 이미지의
+        // 회전/스케일이 가시 crop-window 중심을 돌아 편집 프리뷰([renderCropPreview])·핸들
+        // ([renderHandles])·hit 판정과 정합해 커밋 순간 점프가 없다. withElementTransform 이
+        // boundsEMU.center 를 pivot 으로 쓰므로 boundsEMU 에 element.bounds 를 넘긴다. crop==null 이면
+        // bounds 가 곧 full frame 이라 무-crop 무회귀. draw 대상 dstRect 도 crop window(bounds)이다.
 
         // Transform 적용 후 Bitmap drawBitmap 또는 placeholder 렌더링.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
-            boundsEMU = frame,
+            boundsEMU = element.bounds,
             dpi = dpi
         ) {
             if (bitmap != null) {
@@ -442,16 +440,15 @@ class ImageRendererImpl(
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(canvas: Canvas, element: ImageElement) {
-        // 핸들 위치·선택 테두리는 bounds(crop window) 기준이나, transform pivot 은 committed 본체
-        // 렌더([renderImageElement])와 동일하게 full-source frame F 중심을 쓴다(crop 이미지 본체-핸들
-        // 정합). crop==null 이면 F==bounds 라 기존 pivot 과 동일(비-crop 무회귀).
-        val pivotBounds = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
+        // 핸들 위치·선택 테두리·transform pivot 모두 가시 crop-window 중심(element.bounds) 기준이다 —
+        // committed 본체 렌더([renderImageElement])와 동일 pivot 이라 본체·핸들이 정합한다. crop==null
+        // 이면 bounds 가 곧 full frame 이라 무-crop 무회귀.
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
             dpi = dpi,
-            pivotBounds = pivotBounds
+            pivotBounds = element.bounds
         )
     }
 
@@ -504,16 +501,17 @@ class ImageRendererImpl(
         val cRight = CoordinateSystem.emuToPixel(element.bounds.right, dpi)
         val cBottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
 
-        // 편집-중 transform pivot 은 full-source frame F 의 중심(= ImageCropGeometry.effectiveTransformPivot
-        // 의 유도점 uncrop(bounds, crop).center)이다. withElementTransform 이 boundsEMU.center 를 pivot 으로
-        // 쓰므로 boundsEMU 에 F(frame)를 넘겨 pivot 을 F 중심으로 고정한다. F 는 crop drag 내내 세션-불변
-        // 이라 pivot 이 이동하지 않아, 비-항등(scale≠1 / rot≠0) transform 이미지 본체가 crop 창 이동 중에도
-        // 정지한다. hit 역변환(ImageElementRebuilder.inverseTransformPoint, mode 무관 F 중심)도 동일 F
-        // 중심이라 핸들 마커·본체·hit 판정이 정합한다.
+        // 편집-중 transform pivot 은 가시 crop-window 중심(element.bounds.center)이다. withElementTransform
+        // 이 boundsEMU.center 를 pivot 으로 쓰므로 boundsEMU 에 element.bounds 를 넘긴다. crop 핸들 drag 로
+        // crop 창 중심이 이동하면 rebuildCropped 가 그 이동분 δ 를 ephemeral offset 에 baking 하므로,
+        // pivot 이동을 offset 이 정확히 상쇄해 비-항등(scale≠1 / rot≠0) transform 이미지 본체가 crop 창
+        // 이동 중에도 정지한다(자기완결 ephemeral). hit 역변환(ImageElementRebuilder.inverseTransformPoint,
+        // bounds 중심)·committed 렌더도 동일 bounds 중심이라 핸들 마커·본체·hit 판정이 정합한다. full
+        // source 는 여전히 F(frame)에 그린다.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
-            boundsEMU = frame,
+            boundsEMU = element.bounds,
             dpi = dpi
         ) {
             if (bitmap != null) {
