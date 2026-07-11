@@ -610,9 +610,10 @@ internal fun resolveHit(
  *
  * [resolveHit] 의 step1(page-local 변환 앞)에서 호출되어, owner page 밖(cross-band 상향/하향 = owner
  * page 위/아래로 돌출하되 문서 세로 extent 내 / 수평 page-out)으로 돌출한 핸들도 포착한다. 단 문서
- * 최상단 위(content Y<0)로 돌출한 핸들은 세로 extent 밖이라 사상 null 로 fall-through 한다(UDQ-3=A 수용
- * 한계 — 아래 extent-out 계약 참조). 선택 element 의 owner page 기준
- * [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp 없음)로 down 을 사상해
+ * 최상단 위(content Y<0)로 돌출한 핸들은 세로 extent 밖이라 사상 null 로 fall-through 한다(extent-out
+ * 계약). owner pageId 는 [ElementTransformController.ephemeralOwnerPageId](render 와 동일 라이브 SSoT
+ * 인스턴스)로 식별하므로 gesture 클로저의 stale document snapshot 에 면역이다. 선택 element 의 owner
+ * page 기준 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp 없음)로 down 을 사상해
  * [ElementTransformController.findHandleAt] 에 넘긴다. `findHandleAt` 이 mode 로 crop / resize /
  * rotation 핸들을 이미 택일하므로 세 핸들 family 를 1지점에서 공통 커버한다.
  *
@@ -626,8 +627,8 @@ internal fun resolveHit(
  * 핸들 미명중이면 null 을 반환해 [resolveHit] 가 이하 body / first-select / deselect 라우팅으로
  * 정상 fall-through 하게 한다(body / 빈영역 / text tap 을 삼키지 않음).
  *
- * @param controller 핸들 grab 대상 controller (shape 또는 image). [selectedId] / [findHandleAt] SSoT.
- * @param document owner page 식별([Document.findOwnerPageId]) 및 좌표 사상 대상.
+ * @param controller 핸들 grab 대상 controller (shape 또는 image). [selectedId] / [ephemeralOwnerPageId](라이브 owner 식별) / [findHandleAt] SSoT.
+ * @param document owner-page-local 좌표 사상 대상(owner 식별은 controller 라이브 소스가 담당).
  * @param downPosition down content-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
  * @param handleRadius zoom 보정된 핸들 판정 반경(EMU).
@@ -645,7 +646,7 @@ private fun resolveSelfHandle(
     dpi: Float
 ): HitTarget.Element? {
     val selectedId = controller.selectedId.value ?: return null
-    val ownerPageId = document.findOwnerPageId(selectedId) ?: return null
+    val ownerPageId = controller.ephemeralOwnerPageId.value ?: return null
     val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
         document = document,
         contentX = downPosition.x,
@@ -1942,19 +1943,17 @@ internal fun executeElementGrab(
     session.grabHit = grabGlobal
     session.previousHit = grabGlobal
     controller.beginTransform()
-    // rotation center (owner-local anchor) → content-global : owner pageId(findOwnerPageId) 기준
-    // 승격. grab POINT 의 band pageId 와 명시 분기한다 — owner offset 을 가산해야 각도 산식이 정합.
+    // rotation center (owner-local anchor) → content-global : grab base 의 라이브 owner pageId 재사용.
+    // grabBase.pageId 는 핸들 grab 시 산출된 라이브 owner (non-null) 이므로 grab POINT seed 와 owner
+    // 소스를 단일화한다 — owner offset 을 가산해야 각도 산식이 정합.
     val rawRotationCenter = controller.rotationCenter()
-    val ownerPageId = document.findOwnerPageId(hit.elementId)
-    session.rotationCenter = if (rawRotationCenter != null && ownerPageId != null) {
+    session.rotationCenter = rawRotationCenter?.let {
         inputCoordinateResolver.pageLocalToContentGlobalEMU(
             document = document,
-            pageId = ownerPageId,
-            localPoint = rawRotationCenter,
+            pageId = grabBase.pageId,
+            localPoint = it,
             dpi = dpi
         )
-    } else {
-        null
     }
 }
 
