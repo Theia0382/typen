@@ -321,8 +321,8 @@ class ImageViewModel(
      * dispatch.
      *
      * grab 스냅샷은 [ElementTransformController.beginTransform] 이 선택 element 로 보관하므로,
-     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (기존 단일 호출 거동
-     * 동치 — 종횡비 유지 스케일 + 회전 역회전 + deltaSign 보정).
+     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (bounds 모서리 재산출
+     * — 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정 `(M−I)·중심차`, scale identity 유지).
      */
     fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         controller.beginTransform()

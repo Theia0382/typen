@@ -504,4 +504,136 @@ class ElementTransformTest : BaseTest() {
         assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
         assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
     }
+
+    // ========================================================================
+    // linearDelta() — 중심-이동 보상 병진 (M − I)·v (SSoT primitive)
+    //
+    // 반환은 보상량 (M − I)·v (선형 이미지 M·v 가 아님, M = R_θ · S). 이미지 resize·crop·Shape
+    // resize 회전보정이 공유하는 산식이므로, 부호/기저/순서 규약을 독립 손계산 리터럴로 봉인한다.
+    // ========================================================================
+
+    @Test
+    fun `linearDelta identity transform returns zero`() {
+        // M = I → (I − I)·v = 0.
+        val result = ElementTransform.IDENTITY.linearDelta(PointEMU(100000, 200000))
+
+        assertThat(result.x).isEqualTo(0L)
+        assertThat(result.y).isEqualTo(0L)
+    }
+
+    @Test
+    fun `linearDelta zero vector returns zero`() {
+        // v = 0 → (M − I)·0 = 0 (임의 변환).
+        val transform = ElementTransform(rotation = 45f, scaleX = 2f, scaleY = 3f)
+        val result = transform.linearDelta(PointEMU(0, 0))
+
+        assertThat(result.x).isEqualTo(0L)
+        assertThat(result.y).isEqualTo(0L)
+    }
+
+    @Test
+    fun `linearDelta scale only asymmetric equals (s-1) v`() {
+        // M = S(2,3), rot 0 → (M − I)·v = ((2−1)vx, (3−1)vy) = (vx, 2vy).
+        val transform = ElementTransform(scaleX = 2f, scaleY = 3f)
+        val result = transform.linearDelta(PointEMU(100000, 100000))
+
+        assertThat(result.x).isIn(99999L..100001L)   // (2−1)·100000 = 100000
+        assertThat(result.y).isIn(199999L..200001L)   // (3−1)·100000 = 200000
+    }
+
+    @Test
+    fun `linearDelta rotation only 90deg`() {
+        // M = R(90), scale 1. v=(100000,0) → M·v=(0,100000) → (M−I)·v=(−100000,100000).
+        val transform = ElementTransform(rotation = 90f)
+        val result = transform.linearDelta(PointEMU(100000, 0))
+
+        assertThat(result.x).isIn(-100001L..-99999L)
+        assertThat(result.y).isIn(99999L..100001L)
+    }
+
+    @Test
+    fun `linearDelta combined scale and rotation (R7)`() {
+        // M = R(90)·S(2,2). v=(100000,0): S→(200000,0), R(90)→(0,200000) → (M−I)·v=(−100000,200000).
+        val transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
+        val result = transform.linearDelta(PointEMU(100000, 0))
+
+        assertThat(result.x).isIn(-100001L..-99999L)
+        assertThat(result.y).isIn(199999L..200001L)
+    }
+
+    @Test
+    fun `linearDelta returns compensation not linear image M v (sign convention)`() {
+        // (M − I)·v = M·v − v — 반환이 선형 이미지 M·v 가 아니라 보상량임을 명시 봉인.
+        // scale 2, rot 0: M·v = (200000, 200000), (M−I)·v = (100000, 100000).
+        val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
+        val v = PointEMU(100000, 100000)
+        val delta = transform.linearDelta(v)
+
+        // 보상량 = (M−I)·v (M·v 인 (200000,200000) 이 아님).
+        assertThat(delta.x).isIn(99999L..100001L)
+        assertThat(delta.y).isIn(99999L..100001L)
+        // (M−I)·v + v == M·v.
+        assertThat(delta.x + v.x).isIn(199999L..200001L)
+        assertThat(delta.y + v.y).isIn(199999L..200001L)
+    }
+
+    @Test
+    fun `linearDelta negative vector`() {
+        // M = R(90). v=(−100000,0): R(90)→(0,−100000) → (M−I)·v=(100000,−100000).
+        val transform = ElementTransform(rotation = 90f)
+        val result = transform.linearDelta(PointEMU(-100000, 0))
+
+        assertThat(result.x).isIn(99999L..100001L)
+        assertThat(result.y).isIn(-100001L..-99999L)
+    }
+
+    // ========================================================================
+    // compensatedForCenterShift() — 중심-이동 보상이 offset 에 baking 된 변환 (SSoT orchestration)
+    //
+    // image resize 회전보정 · crop-window 중심 이동 baking · shape resize 회전보정이 공유하는 단일
+    // 경로. 보상 병진 (M − I)·(newCenter − oldCenter) 를 offset 에 가산하고, 보상 0 이면 this 반환.
+    // ========================================================================
+
+    @Test
+    fun `compensatedForCenterShift identity transform returns this (no offset change)`() {
+        // M = I → 보상 0 → offset 무변.
+        val transform = ElementTransform(offsetX = 500L, offsetY = 300L)
+        val result = transform.compensatedForCenterShift(PointEMU(0, 0), PointEMU(1000, 1000))
+
+        assertThat(result).isEqualTo(transform)
+    }
+
+    @Test
+    fun `compensatedForCenterShift no center shift returns this`() {
+        // oldCenter == newCenter → 중심차 0 → 보상 0 → offset 무변.
+        val transform = ElementTransform(offsetX = 500L, scaleX = 2f, scaleY = 2f, rotation = 30f)
+        val result = transform.compensatedForCenterShift(PointEMU(700, 700), PointEMU(700, 700))
+
+        assertThat(result).isEqualTo(transform)
+    }
+
+    @Test
+    fun `compensatedForCenterShift scale bakes (s-1) shift into offset preserving other fields`() {
+        // scale 2, 중심차 (1000,0) → 보상 ((2−1)·1000, 0) = (1000,0) → offset += (1000,0).
+        val transform = ElementTransform(offsetX = 500L, offsetY = 0L, scaleX = 2f, scaleY = 2f)
+        val result = transform.compensatedForCenterShift(PointEMU(0, 0), PointEMU(1000, 0))
+
+        assertThat(result.offsetX).isIn(1499L..1501L)   // 500 + 1000
+        assertThat(result.offsetY).isIn(-1L..1L)
+        // 선형부·회전은 보존 (offset 만 baking).
+        assertThat(result.scaleX).isEqualTo(2f)
+        assertThat(result.scaleY).isEqualTo(2f)
+        assertThat(result.rotation).isEqualTo(0f)
+    }
+
+    @Test
+    fun `compensatedForCenterShift rotation bakes (M-I) shift into offset preserving rotation`() {
+        // rot 90, 중심차 (0,1000): (M−I)·v = (−1000,−1000) → offset += (−1000,−1000). 회전 보존.
+        val transform = ElementTransform(offsetX = 0L, offsetY = 0L, rotation = 90f)
+        val result = transform.compensatedForCenterShift(PointEMU(0, 0), PointEMU(0, 1000))
+
+        assertThat(result.offsetX).isIn(-1001L..-999L)
+        assertThat(result.offsetY).isIn(-1001L..-999L)
+        assertThat(result.rotation).isEqualTo(90f)
+    }
 }

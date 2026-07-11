@@ -3687,11 +3687,9 @@ class LayoutEngineImpl(
                 // PageElement sealed interface 는 transform 을 노출하지 않으므로 구체 type 으로
                 // narrowing 한다. 역변환 산식 (inverseApplyWithBounds) 의 pivot 은 element.bounds
                 // 중심이다. ShapeElement 는 bounds ≈ geometry.calculateBounds() (RectEMU.EPSILON 이내)
-                // 이고 handle 경로도 bounds 중심이라 ≤1 EMU 동치. crop 이 적용된 ImageElement 는
-                // handle·committed 렌더가 full-source frame F 중심 pivot 을 쓰는 반면 본 first-select
-                // 판정은 bounds 중심을 유지하므로, 비-항등 transform + off-center crop 이미지의 body
-                // 재선택이 렌더와 (I-M)·(F_c-B_c) 만큼 어긋날 수 있다(수용된 잔여 오프셋 — 대다수
-                // 이미지는 crop 미적용이라 F==bounds 로 무오프셋, 핸들 근접 tap 으로 재선택 가능).
+                // 이고 handle 경로도 bounds 중심이라 ≤1 EMU 동치. crop 이 적용된 ImageElement 도
+                // handle·committed 렌더·first-select 판정이 모두 가시 crop-window 중심(bounds 중심)
+                // pivot 으로 통일되어 있어, off-center crop 이미지의 body 재선택이 렌더와 정합한다.
                 // isIdentity() 변환은 point 를 그대로 반환하므로 미변환 element 는 raw contains 와 동치.
                 val testPoint = when (element) {
                     is ShapeElement ->

@@ -40,11 +40,11 @@ interface ElementRebuilder<E : PageElement> {
      * 크기 조절(resize) — grab 시점 [grabSnapshot] + grab 이후 누적 total-delta 로 새 element
      * 를 산출합니다.
      *
-     * **grab-base total-delta**(증분 누적 아님): Image resize 는 종횡비 스케일이 fixed bounds
-     * 기준으로 산출되고 [com.starpiece.docunote.domain.layout.model.ElementTransform.combine]
-     * 이 scale 을 곱산하므로, frame-증분 스케일을 매 프레임 곱하면 누적 drift 가 발생합니다.
-     * 이를 차단하기 위해 grab 시점 스냅샷을 base 로 누적 total-delta 를 매 프레임 재적용합니다.
-     * Shape resize(geometry additive)도 동일 grab-base total-delta 시그니처로 통일합니다.
+     * **grab-base total-delta**(증분 누적 아님): Image resize 는 잡은 핸들 정점만 이동시켜 bounds
+     * 모서리를 재산출하고(반대편 정점 고정) `transform.scale` 을 identity 로 유지하므로(bounds 가
+     * 크기 SSoT) 산술이 가법이라 곱산 drift 가 구조적으로 부재합니다. grab 시점 스냅샷을 base 로
+     * 누적 total-delta 를 매 프레임 재적용하는 것은 drift 차단이 아니라 Shape resize(geometry
+     * additive)와 시그니처 규약을 통일하기 위함입니다.
      *
      * @param grabSnapshot grab 시점(onDragStart) element 스냅샷 — 누적 base.
      * @param handle 드래그 중인 핸들 ([HandlePosition]).
@@ -67,8 +67,9 @@ interface ElementRebuilder<E : PageElement> {
     fun rebuildRotated(element: E, angleDelta: Float): E
 
     /**
-     * 회전/리사이즈 pivot — handle grab 역변환·회전 보정용 중심점. 도형·무-crop 이미지는 bounds
-     * 중심, crop 이미지는 full-source frame F 중심(+ transform.offset)을 반환합니다.
+     * 회전/리사이즈 pivot — handle grab 역변환·회전 보정용 중심점. 도형·이미지 공히(crop 유무 무관)
+     * 가시 crop-window 중심(`bounds.center`)에 `transform.offset` 을 더한 좌표를 반환합니다. crop
+     * 이미지도 동일 규약이며, 무-crop 이면 bounds 가 곧 full-source frame 이라 자연 환원됩니다.
      *
      * @param element pivot 산출 대상 element.
      * @return pivot 좌표 (Page-local EMU).
@@ -76,7 +77,10 @@ interface ElementRebuilder<E : PageElement> {
     fun rotationCenter(element: E): PointEMU
 
     /**
-     * 화면 공간 좌표를 element 의 원본 geometry 공간으로 역변환합니다(handle grab 판정용).
+     * 화면 공간 좌표를 element 의 원본 geometry 공간으로 역변환합니다. handle grab hit-test 와 crop
+     * 편집 delta 산출이 공유하는 **단일 inverse 규약**입니다 — 두 점을 각각 역변환해 차분하면 offset·
+     * pivot 병진이 상쇄되어 선형부 `S⁻¹·R⁻¹` 만 남으므로 pivot 규약과 무관하게 crop delta 를 로컬
+     * 공간으로 정확히 사상합니다.
      *
      * `E : PageElement` 는 `transform` 속성을 갖지 않으므로(자식 구체 타입에만 존재) controller
      * 가 generic 하게 역변환을 수행할 수 없습니다. transform 의존 산술의 단일 권위 규약에 따라
@@ -84,9 +88,8 @@ interface ElementRebuilder<E : PageElement> {
      * 좌표와 비교 가능하도록 환산합니다.
      *
      * 역변환 pivot 은 element 의 편집 프리뷰·committed 본체·핸들 렌더가 공유하는 transform pivot
-     * 과 동일해야 핸들 마커·본체·hit 판정이 정합합니다. 이미지는 full-source frame F 중심(crop 이
-     * 적용되면 bounds 중심과 상이하고, 무-crop 이면 F == bounds 로 환원), 도형은 geometry bounds
-     * 중심을 pivot 으로 씁니다.
+     * 과 동일해야 핸들 마커·본체·hit 판정이 정합합니다. 도형·이미지 공히 가시 crop-window 중심
+     * (`bounds.center`)을 pivot 으로 쓰며, 무-crop 이면 bounds 가 곧 full-source frame 입니다.
      *
      * @param element 역변환 기준 element.
      * @param point 역변환할 점 (Page-local EMU, 화면 공간).

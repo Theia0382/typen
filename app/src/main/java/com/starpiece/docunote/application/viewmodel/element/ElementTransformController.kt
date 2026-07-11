@@ -308,7 +308,8 @@ class ElementTransformController<E : PageElement>(
      * (dispatch 0).
      *
      * grab 시점 스냅샷([beginTransform] 보관) 을 base 로 grab 이후 누적 total-delta 를 재적용
-     * 합니다 — Image scale 곱산의 frame-증분 누적 drift 차단.
+     * 합니다. Image resize 는 bounds 를 가법적으로 재산출(scale identity)하므로 곱산 drift 가 없으며,
+     * grab-base 는 drift 차단이 아니라 Shape resize 와의 시그니처 규약 통일 목적입니다.
      *
      * @param handle 드래그 중인 핸들.
      * @param totalDeltaX grab 이후 누적 X 변위 (EMU).

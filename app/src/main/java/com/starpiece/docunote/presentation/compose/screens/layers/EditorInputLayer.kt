@@ -2013,9 +2013,11 @@ internal fun executeElementContextMenu(
  * move / crop / resize / rotate 산식을 [ElementTransformController] 에 위임한다.
  *
  * - **move** (body grab) — 직전 hit 대비 frame-증분(additive 누적 = total 동치).
- * - **crop** (CROP_\* handle) — grab 시점 대비 누적 total-delta(resize 동형). CROP_\* 도
- *   `grabbedHandle != null` 이라 resize 분기 **앞**에 두어 resize 로의 오라우팅을 원천 차단한다.
- * - **resize** (corner / edge handle) — grab 시점 대비 누적 total-delta(증분 누적 drift 차단).
+ * - **crop** (CROP_\* handle) — content-global 두 hit 점(grab·cur)을 그대로 controller 에 전달하고,
+ *   두 점의 좌표 정합·선형 역변환(`S⁻¹R⁻¹`)은 application(controller.crop)이 전담한다(resize 는 raw
+ *   total-delta 전달의 비대칭). CROP_\* 도 `grabbedHandle != null` 이라 resize 분기 **앞**에 두어
+ *   resize 로의 오라우팅을 원천 차단한다.
+ * - **resize** (corner / edge handle) — grab 시점 대비 누적 total-delta(bounds 가법 재산출).
  * - **rotate** (rotation handle) — 회전 중심 기준 pointer 각도의 frame-증분.
  *
  * CROPPING 중 본체 drag(`grabbedHandle == null`)는 move 분기 앞에서 no-op 로 봉쇄한다 — move 로
@@ -2066,11 +2068,12 @@ internal fun executeElementDrag(
             session.previousHit = curHit
         }
         grabbedHandle != null && grabbedHandle.isCropHandle() -> {
-            // crop 편집 — grab 시점 대비 누적 total-delta (resize 동형, grab-base). crop 분기는 resize
-            // 분기 **앞**에 둔다: CROP_* 도 grabbedHandle != null 이라 뒤에 두면 resize 로 오라우팅된다.
-            // crop 은 move 전용 cross-page 재귀속(reattributeOwnerIfCrossedBand)을 호출하지 않아
-            // 항상 same-page — commitCrop 이 단일 ReplaceOverlay 로 커밋한다. grab·cur 두 hit 점을
-            // 그대로 넘긴다 — 좌표 정합·선형 역변환은 application(controller.crop) 이 전담한다.
+            // crop 편집 — content-global 두 hit 점(grab·cur)을 그대로 controller 에 전달한다(grab-base).
+            // crop 분기는 resize 분기 **앞**에 둔다: CROP_* 도 grabbedHandle != null 이라 뒤에 두면
+            // resize 로 오라우팅된다. crop 은 move 전용 cross-page 재귀속(reattributeOwnerIfCrossedBand)을
+            // 호출하지 않아 항상 same-page — commitCrop 이 단일 ReplaceOverlay 로 커밋한다. 두 점의 좌표
+            // 정합·선형 역변환(S⁻¹R⁻¹)은 application(controller.crop) 이 전담한다 — resize 의 raw delta
+            // 전달과 비대칭이다.
             controller.crop(grabbedHandle, grabHit, curHit)
             session.previousHit = curHit
         }

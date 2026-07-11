@@ -39,7 +39,8 @@ import org.robolectric.RobolectricTestRunner
  * 를 쓰면 pivot 차 = 0 이라 구조적으로 0 이다. 따라서 "preview 코너 == committed 코너" 는 동일 pivot 하
  * **구조적 항진**이며, 본 테스트에서는 두 렌더 경로가 pivot 기저를 서로 다르게 발산하는 회귀를 막는
  * **future-regression guard** 로 역할한다. **주 teeth 는 절대 pivot 리터럴**(committed / preview pivot ==
- * `bounds.center`)이다 — 현행 코드는 pivot 을 F 중심으로 산출하므로 이 절대 리터럴이 **pre-fix RED** 다.
+ * `bounds.center`)이며, 가시 crop-window 중심 pivot 규약을 봉인한다 — 구 규약인 full-source frame `F`
+ * 중심으로 회귀하면 이 절대 리터럴이 RED 로 검출한다.
  *
  * # oracle 원칙 (실 CTM 측정, replica·pivot any() 금지)
  *
@@ -67,12 +68,12 @@ import org.robolectric.RobolectricTestRunner
  *
  * # 비회귀 스윕 참조 (본 테스트 밖 기존 커버리지)
  *
- * - 단일 Undo(세션당 ReplaceOverlay 1) : `ElementTransformControllerCropTest` (AC3 single-commit-on-exit).
+ * - crop 세션당 단일 ReplaceOverlay 커밋 + dispatch == 현 ephemeral : `ElementTransformControllerCropTest`.
  * - crop 직렬화 roundtrip 보존(bounds/crop/transform) : `ShapeImageElementRoundTripTest`.
  * - 3 committed 매체(Editor / PDF / Thumbnail) crop src Rect 동등 : `ImageRendererImplCropClipTest`.
- * - 실 `commitCrop` 관통 within-session 무점프(δ baking → ReplaceOverlay) : 세 제약 동시 crop 가드.
+ * - 실 `rebuildCropped` δ 연속 baking 다중세션 무드리프트 + 편집-중 본체 정지 : `ImageCropMultiSessionNoDriftTest`.
  * 본 테스트(단일 element)는 프리뷰·committed 가 같은 `bounds.center` pivot 을 쓰는지를 실 Matrix 로
- * 봉인한다(pivot-SSoT 정합). 편집 세션의 δ 연속 baking 무점프는 위 세 제약 가드에 위임한다.
+ * 봉인한다(pivot-SSoT 정합). 편집 세션의 δ 연속 baking 무점프·무드리프트는 위 두 가드에 위임한다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererImplCommitNoJumpTest : BaseTest() {

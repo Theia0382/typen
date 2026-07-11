@@ -32,13 +32,12 @@ import org.robolectric.RobolectricTestRunner
  * - **제약2 (가시 중심 회전)**: 회전이 가시 crop-window 중심(`bounds.center`)을 축으로 돈다.
  * - **제약3 (커밋 무점프)**: committed 렌더 pivot 이 `bounds.center` 라 프리뷰(동일 pivot)와 무점프.
  *
- * # 목표 semantics (D3)
+ * # semantics
  *
- * 현행은 crop 이미지 pivot 을 full-source frame `F` 중심으로 통일한다. off-center crop 에서
- * `F.center ≠ bounds.center` 이므로 (제약2·3) 회전·커밋 pivot 이 가시 중심이 아니며, (제약1)
- * 은 F 중심 pivot 이 세션-불변이라 «F 중심 규약» 으로만 성립한다. D3 는 pivot 을 `bounds.center`
- * 로 통일하고, crop-window 중심 이동을 δ=(M−I)·(B(t).center−B₀.center) 로 offset 에 연속 baking
- * 하여 세 제약을 동시에 성립시킨다.
+ * crop 이미지 pivot 은 가시 crop-window 중심(`bounds.center`)으로 통일되어 있고, crop-window 중심 이동은
+ * δ=(M−I)·(B(t).center−B₀.center) 로 offset 에 연속 baking 되어 세 제약이 동시에 성립한다. 구 규약(pivot=
+ * full-source frame `F` 중심)에서는 off-center crop 에서 `F.center ≠ bounds.center` 이므로 (제약2·3) 회전·
+ * 커밋 pivot 이 가시 중심이 아니고 (제약1) 은 F 중심 세션-불변에만 의존해 어긋난다.
  *
  * # oracle 원칙 (실 CTM, replica·pivot any() 금지)
  *
@@ -46,11 +45,11 @@ import org.robolectric.RobolectricTestRunner
  * translate/rotate/scale 인자를 그대로 포착해 Canvas 보편 합성 순서(translate→rotate→scale)로 실
  * [Matrix] 를 구성한다. pivot 값은 production 이 산출하며, 기대값은 **독립 손계산 pixel 리터럴**이다.
  *
- * # pre-fix RED 계약
+ * # 회귀 검출 계약
  *
  * off-center crop(`F.center=(80,80) ≠ bounds.center=(48,64)`) fixture 로 목표 `bounds.center` pivot
- * 값과 현행 F 중심 값이 상이하다 → 제약2/3 pivot 리터럴·회전 불변 단언과 제약1 본체 규약값 단언이
- * 모두 RED. pivot=`bounds.center` 통일 + δ baking(crop-window 중심 이동 보상) 으로 GREEN.
+ * 값과 구 규약 F 중심 값이 상이하므로, pivot 을 F 중심으로 회귀시키면 제약2/3 pivot 리터럴·회전 불변
+ * 단언과 제약1 본체 규약값 단언이 모두 RED 로 검출된다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
@@ -67,7 +66,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     private val bCenterPixelX = 48f
     private val bCenterPixelY = 64f
 
-    /** 독립 손계산 리터럴 — full-source frame F 중심(pixel). 현행(버그) pivot / off-center 대조. */
+    /** 독립 손계산 리터럴 — full-source frame F 중심(pixel). 구 규약(기각) pivot / off-center 대조. */
     private val fCenterPixelX = 80f
     private val fCenterPixelY = 80f
 
@@ -154,7 +153,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 제약3 — committed 렌더 pivot == bounds.center (pre-fix RED: 현행 F 중심)
+    // 제약3 — committed 렌더 pivot == bounds.center (구 규약 F 중심 회귀 시 RED)
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test

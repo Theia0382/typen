@@ -16,9 +16,9 @@ import kotlin.math.sin
  * 잡은 핸들 정점만 이동시켜 **bounds 모서리를 재산출**하고(반대편 정점 고정), `transform.scale` 은
  * identity 로 유지합니다(bounds 가 크기 SSoT). 변 핸들은 1축, 꼭짓점 핸들은 2축을 자유롭게 두어
  * 종횡비를 강제하지 않습니다. 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전한 뒤 정점을
- * 이동하고, bounds 중심 이동에 의한 시각적 밀림을 [ElementTransform.linearDelta] `(M − I)·dc` 로
- * 보정해 잡은 반대편 정점의 화면 좌표를 고정합니다. resize 는 grab 시점 스냅샷을 base 로 누적
- * total-delta 를 적용하므로 frame-증분 누적 drift 가 없습니다.
+ * 이동하고, bounds 중심 이동에 의한 시각적 밀림을 [ElementTransform.compensatedForCenterShift]
+ * `(M − I)·중심차` 로 보정해 잡은 반대편 정점의 화면 좌표를 고정합니다. resize 는 grab 시점 스냅샷을
+ * base 로 누적 total-delta 를 적용하므로 frame-증분 누적 drift 가 없습니다.
  *
  * # 보존 계약
  *
@@ -57,20 +57,15 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         // 1. 잡은 핸들 정점만 이동시켜 bounds 모서리 재산출 (회전 이미지는 로컬 역회전 후 적용).
         val newBounds = calculateResizedBounds(oldBounds, rotation, handle, totalDeltaX, totalDeltaY)
 
-        // 2. 회전 이미지: bounds 중심 이동에 의한 시각적 밀림 보정 δ = (M − I)·dc.
-        //    공유 primitive [ElementTransform.linearDelta] 재사용 — resize·crop·Shape 공유 SSoT.
-        //    θ=0 이면 dc 방향으로 (M−I)=0 이라 보정 없음.
+        // 2. 회전 이미지: bounds 중심 이동에 의한 시각적 밀림 보정을 공유 orchestration
+        //    [ElementTransform.compensatedForCenterShift] 에 위임한다(resize·crop·Shape 공유 SSoT).
+        //    비-회전 이미지는 scale 을 identity 로 리셋하므로(3단계) legacy scale≠1 의 1회 크기 변화는
+        //    수용 latent 이며 별도 중심-이동 보상을 하지 않는다 — 회전 이미지만 보상 대상이다.
         val compensated = if (rotation != 0f) {
-            val dc = PointEMU(
-                newBounds.centerX - oldBounds.centerX,
-                newBounds.centerY - oldBounds.centerY
+            grabSnapshot.transform.compensatedForCenterShift(
+                PointEMU(oldBounds.centerX, oldBounds.centerY),
+                PointEMU(newBounds.centerX, newBounds.centerY)
             )
-            val comp = grabSnapshot.transform.linearDelta(dc)
-            if (comp.x != 0L || comp.y != 0L) {
-                grabSnapshot.transform.combine(ElementTransform(offsetX = comp.x, offsetY = comp.y))
-            } else {
-                grabSnapshot.transform
-            }
         } else {
             grabSnapshot.transform
         }
@@ -139,18 +134,14 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         // style.withCrop 은 copy() 로 border 를 보존한다.
         //
         // transform 은 연속 보상 병진 δ 를 offset 에 baking 한다. pivot 이 가시 crop-window 중심
-        // (bounds.center)이므로, crop 창 중심이 dc(= 새 중심 − 옛 중심)만큼 이동하면 δ = (M − I)·dc 를
-        // offset 에 더해 가시 본체를 화면상 정지시킨다(M = base 선형부 R_θ·S). 이로써 ephemeral 이
-        // 자기완결(pivot=bounds.center, offset=baked)이 되어 편집-중 본체 정지·커밋 무점프가 구조적으로
-        // 성립한다. dc=0(bounds 불변)이면 δ=0 이라 offset 무변(무회귀).
-        val dc = PointEMU(
-            newBounds.centerX - base.bounds.centerX,
-            newBounds.centerY - base.bounds.centerY
-        )
-        val delta = base.transform.linearDelta(dc)
-        val bakedTransform = base.transform.copy(
-            offsetX = base.transform.offsetX + delta.x,
-            offsetY = base.transform.offsetY + delta.y
+        // (bounds.center)이므로, crop 창 중심이 새 중심 − 옛 중심만큼 이동하면 δ = (M − I)·중심차 를
+        // offset 에 더해 가시 본체를 화면상 정지시킨다(M = base 선형부 R_θ·S). resize 회전보정과 동일
+        // 공유 orchestration [ElementTransform.compensatedForCenterShift] 를 재사용한다(SSoT). 이로써
+        // ephemeral 이 자기완결(pivot=bounds.center, offset=baked)이 되어 편집-중 본체 정지·커밋 무점프가
+        // 구조적으로 성립한다. 중심 불변(bounds 불변)이면 δ=0 이라 offset 무변(무회귀).
+        val bakedTransform = base.transform.compensatedForCenterShift(
+            PointEMU(base.bounds.centerX, base.bounds.centerY),
+            PointEMU(newBounds.centerX, newBounds.centerY)
         )
         return ImageElement(
             id = base.id,

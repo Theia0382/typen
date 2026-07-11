@@ -69,7 +69,7 @@ import org.junit.Test
  *
  * ## transform path (ReplaceOverlay)
  * 5. **move** — moveSelectedImage → combine(offset) 산출 element 로 단일 ReplaceOverlay dispatch + setDocument 0.
- * 6. **resize** — resizeSelectedImage → combine(scale) 산출 element 로 단일 ReplaceOverlay dispatch.
+ * 6. **resize** — resizeSelectedImage → bounds 모서리 재산출(scale identity) 산출 element 로 단일 ReplaceOverlay dispatch.
  * 7. **rotate** — rotateSelectedImage → combine(rotation) 산출 element 로 단일 ReplaceOverlay dispatch.
  * 8. **선택 영역 없음** — selectImage 호출 0 → transform → dispatch 0.
  * 9. **owner page 식별 실패** — transform 산출 후 owner page 없음 → ReplaceOverlay dispatch 0 + 핸들 캐시 무갱신.

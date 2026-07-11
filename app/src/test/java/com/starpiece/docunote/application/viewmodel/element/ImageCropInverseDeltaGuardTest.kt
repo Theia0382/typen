@@ -158,6 +158,47 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // AC34 lemma — scale2 AND θ90 결합: 두 점 역변환 차분 == S⁻¹R⁻¹(cur−grab) (동시 정합)
+    //   inverseApply 는 R(−θ) 후 S⁻¹ 순. Δscreen=(200,100) → R⁻¹Δ=(100,−200) → S⁻¹=(50,−100).
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `AC34-lemma — scale2+회전(90°) 결합 이미지에서 두 점 역변환 차분은 S 역·R 역 동시 적용`() {
+        val image = croppedScaledRotated(scale = 2f, rotationDeg = 90f)
+        val grab = PointEMU(700, 700)
+        val cur = PointEMU(900, 800) // Δscreen=(200,100)
+
+        val localGrab = imageRebuilder.inverseTransformPoint(image, grab)
+        val localCur = imageRebuilder.inverseTransformPoint(image, cur)
+        val localDelta = PointEMU(localCur.x - localGrab.x, localCur.y - localGrab.y)
+
+        // S⁻¹R⁻¹Δ = S⁻¹(R⁻¹(200,100)) = S⁻¹(100,−200) = (50,−100).
+        assertEquals("de-scale·de-rotate X", 50.0, localDelta.x.toDouble(), 2.0)
+        assertEquals("de-scale·de-rotate Y", -100.0, localDelta.y.toDouble(), 2.0)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // AC34 — resize(scale2) 후 rotate(90°) 후 crop: controller.crop 이 S⁻¹R⁻¹ 로컬 delta 로 조정
+    //   base crop window 우/하 = (600,600). S⁻¹R⁻¹Δ=(50,−100) → newRect 우/하 (650,500).
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `AC34 — scale2+회전(90°) 후 crop 은 S 역·R 역 동시 적용된 로컬 delta 로 crop window 를 조정`() = runTest {
+        val image = croppedScaledRotated(scale = 2f, rotationDeg = 90f)
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(700, 700), PointEMU(900, 800))
+
+        val bounds = controller.selectedElement.value!!.bounds
+        assertEquals("de-scale·de-rotate right (600 + 50)", 650.0, bounds.right.toDouble(), 2.0)
+        assertEquals("de-scale·de-rotate bottom (600 − 100)", 500.0, bounds.bottom.toDouble(), 2.0)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Fixtures — off-center crop 이라 pivot 규약(F/bounds)에 따라 절대 역변환값은 다르나,
     //   두 점 차분은 pivot 무관 동일(§4.3). bounds=(200,200,600,600), crop=(0.2,0.2,0.6,0.6)
     //   → full-source frame F=(0,0,1000,1000).
@@ -180,6 +221,16 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         referenceKey = "media/img-rot.png",
         mimeType = "image/png",
         transform = ElementTransform(rotation = rotationDeg),
+        style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
+    )
+
+    private fun croppedScaledRotated(scale: Float, rotationDeg: Float): ImageElement = ImageElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(200, 200, 600, 600),
+        zOrder = 0,
+        referenceKey = "media/img-scaled-rot.png",
+        mimeType = "image/png",
+        transform = ElementTransform(rotation = rotationDeg, scaleX = scale, scaleY = scale),
         style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
     )
 

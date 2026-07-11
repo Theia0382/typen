@@ -155,8 +155,77 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // AC1-A6 — 반대편 정점 너머 drag: bounds 붕괴/반전 방지 (ensurePositive EPSILON 클램프)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `AC1-A6 — BOTTOM_RIGHT 를 topLeft 너머로 끌면 bounds 가 EPSILON 최소폭으로 클램프(반전 없음)`() {
+        // base (0,0,1000,1000). BOTTOM_RIGHT (-1500,-1500) → 우/하 경계가 좌/상 너머(-500,-500).
+        // ensurePositive: right<=left → left+EPSILON, bottom<=top → top+EPSILON → (0,0,1,1).
+        val image = squareImage()
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, -1500, -1500)
+
+        assertEquals(RectEMU(0, 0, 1, 1), resized.bounds)
+        // 좌우/상하 반전 없음 (left < right, top < bottom).
+        assertTrue("좌우 반전 없음", resized.bounds.right > resized.bounds.left)
+        assertTrue("상하 반전 없음", resized.bounds.bottom > resized.bounds.top)
+        assertEquals(1L, resized.bounds.width)
+        assertEquals(1L, resized.bounds.height)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // AC1-A7 — legacy scale≠1 은 첫 resize 시 identity 로 리셋 (UDQ-1=A, 신규-only 수용 latent)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `AC1-A7 — legacy scale2 이미지 resize 는 scale 을 identity 로 리셋 (bounds 가 크기 SSoT)`() {
+        // scale 2 legacy 이미지, 비회전. BOTTOM_RIGHT (100,100) → bounds (0,0,1100,1100), scale→identity.
+        val legacy = scaledImage(scale = 2f)
+        val resized = imageRebuilder.rebuildResized(legacy, HandlePosition.BOTTOM_RIGHT, 100, 100)
+
+        assertEquals(1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(1f, resized.transform.scaleY, 1e-4f)
+        assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds)
+        // 비회전이라 중심-이동 보상 없음 → offset 무변.
+        assertEquals(0L, resized.transform.offsetX)
+        assertEquals(0L, resized.transform.offsetY)
+    }
+
+    @Test
+    fun `AC1-A7b — 회전(90°)+legacy scale2 resize 의 회전보정 δ 는 M=R·S(scale≠1) 선형부로 산출`() {
+        // scale 2 + rot 90. BOTTOM_RIGHT (200,0) → local (0,-200) → bounds (0,0,1000,800),
+        // 중심차 dc=(0,-100). δ = (M−I)·dc, M=R(90)·S(2). δ.x=200 (scale1 이면 100 — 판별) / δ.y≈100.
+        val legacy = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0, 0, 1000, 1000),
+            zOrder = 0,
+            referenceKey = "media/img-rot-scale.png",
+            mimeType = "image/png",
+            transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
+        )
+        val resized = imageRebuilder.rebuildResized(legacy, HandlePosition.BOTTOM_RIGHT, 200, 0)
+
+        // scale identity 리셋 + 회전 보존.
+        assertEquals(1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(1f, resized.transform.scaleY, 1e-4f)
+        assertEquals(90f, resized.transform.rotation, 1e-4f)
+        // δ 가 grab M=R·S(scale 2) 선형부로 산출됨을 offset 리터럴로 봉인 (scale 1 이면 δ.x=100).
+        assertEquals("δ.x 는 M=R·S(scale2) 산출 == 200", 200.0, resized.transform.offsetX.toDouble(), 3.0)
+        assertEquals("δ.y ≈ 100", 100.0, resized.transform.offsetY.toDouble(), 3.0)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Fixtures
     // ─────────────────────────────────────────────────────────────────────────
+
+    private fun scaledImage(scale: Float): ImageElement = ImageElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(0, 0, 1000, 1000),
+        zOrder = 0,
+        referenceKey = "media/img-scaled.png",
+        mimeType = "image/png",
+        transform = ElementTransform(scaleX = scale, scaleY = scale)
+    )
 
     private fun squareImage(): ImageElement = ImageElement(
         id = ElementId.generate(),

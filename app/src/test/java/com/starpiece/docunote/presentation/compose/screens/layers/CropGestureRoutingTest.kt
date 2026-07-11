@@ -57,8 +57,8 @@ import org.junit.Test
  * # 검증 축 (AC1 / R3 / R8)
  *
  * - **R3 — CROP_\* 정확 라우팅**: CROP_\* 핸들 grab→drag 가 [ElementTransformController.crop] 로
- *   라우팅되며(전달 handle == grab CROP_\*, totalDx/totalDy == grab-base 누적 delta `curHit − grabHit`),
- *   [ElementTransformController.resize] 로 오라우팅되지 않음을 봉인한다 — crop 분기가 resize 분기 뒤에
+ *   라우팅되며(전달 handle == grab CROP_\*, 두 hit 점 grab·cur 를 그대로 전달 — `cur − grab` == grab-base
+ *   누적 delta), [ElementTransformController.resize] 로 오라우팅되지 않음을 봉인한다 — crop 분기가 resize 분기 뒤에
  *   있으면 CROP_\* 도 `grabbedHandle != null` 이라 resize 로 새어 RED.
  * - **R8 — CROPPING 본체 drag 봉쇄**: CROPPING 중 본체 drag(`grabbedHandle == null`)가
  *   [ElementTransformController.move] 를 호출하지 않고 mode 가 CROPPING 을 유지하며 dispatch 0 임을
@@ -66,8 +66,8 @@ import org.junit.Test
  *
  * # oracle 원칙
  *
- * crop delta 기대값은 [CoordinateSystem.pixelToEMU] (좌표 변환 SSoT) 재사용으로만 유도한다 — grab-base
- * total-delta 산식(resize 동형)을 재유도(replica)하지 않는다. 라우팅 활성은 controller spy 호출 카운트로
+ * crop delta 기대값은 [CoordinateSystem.pixelToEMU] (좌표 변환 SSoT) 재사용으로만 유도한다 — 두 hit 점
+ * grab·cur 의 차 `cur − grab` 산식을 재유도(replica)하지 않는다. 라우팅 활성은 controller spy 호출 카운트로
  * 관측한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,7 +99,7 @@ class CropGestureRoutingTest : BaseTest() {
 
     /**
      * CROPPING 진입 후 CROP_TOP_LEFT 핸들 grab→drag 가 [ElementTransformController.crop] 로 정확히
-     * 라우팅된다 — 전달 handle == grab CROP_\*, totalDx/totalDy == grab-base 누적 delta. resize 는 0회.
+     * 라우팅된다 — 전달 handle == grab CROP_\*, 두 hit 점 grab·cur (cur − grab == grab-base 누적 delta). resize 는 0회.
      */
     @Test
     fun `crop handle drag routes to controller crop with grab-base delta and never resize`() = runTest {

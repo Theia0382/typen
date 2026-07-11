@@ -35,8 +35,9 @@ import org.junit.Test
  *   false-green 을 차단.
  * - **누적 동치 (R8 — UX 격상)**: N-프레임 시퀀스 구동 결과 == 동일 총변위 단일 call.
  *   - move / rotate: frame-증분 additive 누적 == 단일 total.
- *   - resize: grab-base total-delta == 단일 total. Image scale 곱산의 frame-증분 누적 drift
- *     가 grab-base total-delta 로 차단됨을 명시 검증(증분 곱산은 drift).
+ *   - resize: grab-base total-delta == 단일 total. Image resize 는 잡은 정점만 이동해 bounds 모서리를
+ *     재산출(반대편 정점 고정)하고 `transform.scale` 을 identity 로 유지하므로(bounds 가 크기 SSoT)
+ *     산술이 가법이라 곱산 drift 가 구조적으로 부재하며, grab-base 는 Shape resize 와의 규약 통일 목적.
  */
 class ElementRebuilderTest : BaseTest() {
 

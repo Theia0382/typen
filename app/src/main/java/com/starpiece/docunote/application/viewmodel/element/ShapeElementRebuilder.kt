@@ -48,21 +48,16 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         val newGeometry = calculateResizedGeometry(grabSnapshot, handle, totalDeltaX, totalDeltaY)
         val newBounds = newGeometry.calculateBounds().ensurePositive()
 
-        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정 δ = (M − I)·dc.
-        // 공유 primitive [ElementTransform.linearDelta] 재사용(image resize·crop 과 동일 산식 — SSoT).
-        // scale 이 identity 인 도형은 M = R_θ 이므로 (R − I)·dc 와 동일하다. θ=0 이면 보정 없음.
+        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정을 공유 orchestration
+        // [ElementTransform.compensatedForCenterShift] 에 위임한다(image resize·crop 과 동일 산식 — SSoT).
+        // scale 이 identity 인 도형은 M = R_θ 이므로 보상 병진이 (R − I)·중심차 와 동일하다. θ=0 이면
+        // 보상량 0 이라 무변.
         val rotation = grabSnapshot.transform.rotation
         val transformAfterCompensation = if (rotation != 0f) {
-            val dc = PointEMU(
-                newBounds.centerX - oldBounds.centerX,
-                newBounds.centerY - oldBounds.centerY
+            grabSnapshot.transform.compensatedForCenterShift(
+                PointEMU(oldBounds.centerX, oldBounds.centerY),
+                PointEMU(newBounds.centerX, newBounds.centerY)
             )
-            val comp = grabSnapshot.transform.linearDelta(dc)
-            if (comp.x != 0L || comp.y != 0L) {
-                grabSnapshot.transform.combine(ElementTransform(offsetX = comp.x, offsetY = comp.y))
-            } else {
-                grabSnapshot.transform
-            }
         } else {
             grabSnapshot.transform
         }
@@ -106,8 +101,8 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     }
 
     override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
-        // 도형은 crop 을 지원하지 않으므로 pivot 은 항상 geometry bounds 중심이다(이미지 전용
-        // full-source frame F 중심 pivot 과 대비 — 도형은 F 개념이 없다).
+        // 도형·이미지 공히 pivot 은 가시 crop-window 중심(= bounds 중심)이다. 도형은 crop 이 없어
+        // bounds 가 곧 geometry.calculateBounds() 이므로 이를 pivot 으로 쓴다.
         element.transform.inverseApplyWithBounds(point, element.geometry.calculateBounds())
 
     /** 도형은 crop 을 지원하지 않으므로 항상 무-crop(null). */

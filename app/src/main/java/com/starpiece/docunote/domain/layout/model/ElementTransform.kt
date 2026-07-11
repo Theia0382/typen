@@ -190,6 +190,29 @@ data class ElementTransform(
     }
 
     /**
+     * 중심-이동 보상이 반영된 변환 — pivot(`bounds.center`) 규약의 변환에서 회전/스케일 불변점이
+     * [oldCenter]→[newCenter] 로 이동할 때 가시 내용을 화면상 고정(anchor)하기 위해, 보상 병진
+     * `(M − I)·(newCenter − oldCenter)` 를 [offset] 에 더한 새 변환을 반환합니다.
+     *
+     * 이미지 resize 회전보정 · 이미지 crop-window 중심 이동 baking · 도형 resize 회전보정이 모두
+     * 동일 orchestration(중심차 → [linearDelta] → offset 가산)을 공유하므로 단일 경로로 수렴시켜
+     * 이중 정의를 차단합니다(SSoT). 보상량이 0(중심 불변 또는 선형부 항등)이면 원본 변환을 그대로
+     * 반환합니다(무회귀).
+     *
+     * @param oldCenter 이동 전 중심 (EMU).
+     * @param newCenter 이동 후 중심 (EMU).
+     * @return 보상 병진이 offset 에 baking 된 변환. 보상 0 이면 [this].
+     */
+    fun compensatedForCenterShift(oldCenter: PointEMU, newCenter: PointEMU): ElementTransform {
+        val comp = linearDelta(PointEMU(newCenter.x - oldCenter.x, newCenter.y - oldCenter.y))
+        return if (comp.x != 0L || comp.y != 0L) {
+            copy(offsetX = offsetX + comp.x, offsetY = offsetY + comp.y)
+        } else {
+            this
+        }
+    }
+
+    /**
      * 두 변환 결합
      *
      * 이동량은 합산, 회전은 합산, 스케일은 곱산합니다.

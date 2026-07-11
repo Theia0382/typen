@@ -47,16 +47,17 @@ import org.robolectric.RobolectricTestRunner
  * # oracle 원칙 (실 CTM, replica·pivot any() 금지, dst=F 만 읽지 말 것)
  *
  * - 각 프레임 ephemeral element 는 **baked offset**(`offset₀ + δ(t)`, 독립 손계산 helper [bakedOffset]
- *   로 구성)을 갖는다. δ 는 **픽스처 입력**이며(production `rebuildCropped` 의 δ baking 은 실 `commitCrop`
- *   관통 가드가 담당), 본 가드가 실측하는 production 변수는 [renderCropPreview] 의 **pivot 선택**이다.
+ *   로 구성)을 갖는다. δ 는 **픽스처 입력**이며(production `rebuildCropped` 의 δ 연속 baking 은
+ *   `ImageCropMultiSessionNoDriftTest` 가 실 `rebuildCropped` 로 관통 봉인), 본 가드가 실측하는 production
+ *   변수는 [renderCropPreview] 의 **pivot 선택**이다.
  * - production [ImageRendererImpl.renderCropPreview] 를 3 프레임에서 **실제 호출**하고, Canvas 에 적용한
  *   `translate` / `rotate` / `scale` 인자를 포착해 보편 합성 순서(translate → rotate → scale)로 실
  *   [android.graphics.Matrix] 를 구성한다. pivot 값은 production 이 산출한다(pivot `any()` / 재유도 금지).
  * - **주 teeth 1**: 각 프레임 pivot(rotate/scale 의 (px,py)) == **그 프레임 bounds 중심**(독립 리터럴,
- *   Frame A (56,56) / B (40,40) / C (72,72)). 현행(F 중심 80,80)에서 RED.
+ *   Frame A (56,56) / B (40,40) / C (72,72))을 봉인 — 구 규약 F 중심(80,80)으로 회귀하면 RED.
  * - **주 teeth 2**: 본체(F) pixel 4 코너를 프레임별 실 CTM 으로 [Matrix.mapPoints] 한 화면 좌표가 세
- *   프레임 모두 **동일**(baked δ + bounds 중심 pivot 상쇄). 현행(F 중심 pivot, offset 만 변동)에서 본체가
- *   밀려 RED.
+ *   프레임 모두 **동일**(baked δ + bounds 중심 pivot 상쇄)함을 봉인 — F 중심 pivot(offset 만 변동)으로
+ *   회귀하면 본체가 밀려 RED.
  * - **양성대조 1 (no-δ drift)**: 동일 bounds 중심 pivot 이지만 offset₀(δ 미적용) 손구성 Matrix 로 본체를
  *   사상하면 프레임 간 **달라짐**을 단언 — δ 가 상쇄에 load-bearing 함을 입증(δ 를 뺀 순진 구성은 drift).
  * - **양성대조 2 (crop 창 이동)**: 실 CTM 으로 crop 창(핸들) 코너를 사상한 화면 좌표는 프레임 간 실제
@@ -78,12 +79,13 @@ import org.robolectric.RobolectricTestRunner
  *   * Frame C: crop=(0.3,0.3,0.6,0.6) → bounds pixel (48,48,96,96), 중심 (72,72), offset δ_C (baked).
  *   세 crop 창은 모두 `uncrop` 이 F=(0,0,914_400,914_400) 를 낳도록 손계산 배치 → F 불변, 창만 이동.
  *
- * # pre-fix RED 계약 (AC2 제약1)
+ * # 회귀 검출 계약 (AC2 제약1)
  *
- * 현행 [renderCropPreview] 는 pivot 을 F 중심(`boundsEMU=frame`)으로 고정한다. baked δ + F 중심 pivot 은
- * 본체 CTM = `M·x + offset(t) + (I−M)·F.center` 로, offset(t)=offset₀+δ(t) 가 프레임마다 달라 본체가
- * 밀린다 → 주 teeth 2 RED. pivot 도 F 중심(80,80)이라 주 teeth 1 RED. `boundsEMU` 를 `element.bounds`
- * 로 옮기면 pivot=`c(t)` 가 δ 와 상쇄해 본체 정지 → GREEN.
+ * [renderCropPreview] 는 pivot 을 가시 crop-window 중심(`boundsEMU=element.bounds`)으로 산출하므로,
+ * pivot=`c(t)` 가 baked δ 와 상쇄해 본체가 정지한다 → 주 teeth 1·2 GREEN. 구 규약(pivot=F 중심,
+ * `boundsEMU=frame`)으로 회귀하면 본체 CTM = `M·x + offset(t) + (I−M)·F.center` 가 되어 offset(t)=
+ * offset₀+δ(t) 의 프레임 변동이 상쇄되지 않아 본체가 밀리고(주 teeth 2 RED) pivot 도 F 중심(80,80)이라
+ * 주 teeth 1 RED 로 검출된다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
