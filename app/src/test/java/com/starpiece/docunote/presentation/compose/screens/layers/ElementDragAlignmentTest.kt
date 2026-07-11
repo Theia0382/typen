@@ -256,17 +256,21 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     /**
-     * modality (ii) rotate owner≠band: owner=page1 shape 를 band=page0 에서 rotation handle grab.
+     * modality (ii) rotate owner≠band: owner=page1 shape 의 rotation handle 이 owner 위쪽 band(page0)로
+     * 돌출한 상태에서 grab. down content-pixel 은 page0 band 에 물리적으로 놓이나(page-out 핸들 = 버그 Y),
+     * 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 **owner(page1)** 로 seed 한다
+     * (`GrabBase(ownerPageId, ownerLocal)`, ownerPageId = [ElementTransformController.ephemeralOwnerPageId]).
+     * 즉 핸들 grab 의 grabBase 는 band 가 아니라 owner 다 — [executeElementGrab] 의 grab seed·rotation
+     * center owner 소스가 이 단일 grabBase 로 통일된다(SSoT).
      *
      * **활성 oracle**: `rotationCenter` 가 non-null seed 되어야만 매 프레임 rotate 호출된다 —
-     * [ElementTransformController.rotationCenter] 부재 또는 owner 미식별([Document.findOwnerPageId] null)
-     * 이면 seed 실패(rotate 0회)로 RED (seed 경로 존재만 봉인).
+     * grabBase owner pageId 로 [ElementTransformController.rotationCenter] 를 승격하지 못하면 seed 실패
+     * (rotate 0회)로 RED (seed 경로 존재만 봉인).
      *
-     * **값 oracle (owner-vs-band 판별)**: `pageLocalToContentGlobalEMU` 는 band(page0)도 유효 page 라
-     * band offset 을 가산해도 non-null 을 반환하므로 활성 카운트만으로는 owner-vs-band 를 구분하지 못한다.
-     * 따라서 seed 된 `rotationCenter.y` 가 owner pageId(page1) 기준 content-global(page0 높이 A4 만큼 앞섬)
-     * 임을 값으로 단언한다 — grab band(page0, cumulativeTop=0) offset 을 가산하는 회귀는 Y < page0 높이라
-     * RED (owner-pageId 승격 L1-F1 의 값-oracle).
+     * **값 oracle (owner-vs-band 판별)**: `pageLocalToContentGlobalEMU` 는 어느 유효 page 로도 non-null 을
+     * 반환하므로 활성 카운트만으로는 owner-vs-band 를 구분하지 못한다. 따라서 seed 된 `rotationCenter.y` 가
+     * owner pageId(page1) 기준 content-global(page0 높이 A4 만큼 앞섬)임을 값으로 단언한다 —
+     * rotation center 를 band(cumulativeTop=0) offset 으로 승격하는 회귀는 Y < page0 높이라 RED.
      */
     @Test
     fun `rotate on owner not band page seeds rotationCenter on owner page and invokes rotate`() = runTest {
@@ -276,11 +280,13 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // grab band = page0 (owner≠band). rotation center 주위를 도는 궤적 — 각도 frame-delta 비영.
+        // down content-pixel 은 page0 band 에 놓이나(owner=page1 위쪽 돌출 = page-out 핸들), 핸들 grab 은
+        // resolveSelfHandle 과 동형으로 grabBase.pageId = owner(page1) 를 seed 한다. rotation center 주위를
+        // 도는 궤적 — 각도 frame-delta 비영.
         val down = PointPx(700f, 200f)
         val frames = listOf(down, PointPx(760f, 300f), PointPx(700f, 400f))
-        ctx.grab(
-            document, shape.id, pageId = document.pages[0].id, downPx = down,
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
             handle = HandlePosition.ROTATION
         )
         frames.forEach { ctx.drag(document, it) }
@@ -288,7 +294,7 @@ class ElementDragAlignmentTest : BaseTest() {
         // 활성: seed 경로 존재 → 매 프레임 rotate.
         verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
         // 값 판별: rotationCenter 가 owner(page1) 기준 → content-global Y 가 page0 높이(A4)만큼 앞섬.
-        //   band(page0) offset 가산 회귀면 Y < page0 높이 → RED.
+        //   band(page0) offset 승격 회귀면 Y < page0 높이 → RED.
         val page0HeightGlobalEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
         assertThat(ctx.rotationCenter).isNotNull()
         assertThat(ctx.rotationCenter!!.y).isGreaterThan(page0HeightGlobalEmu)
@@ -392,6 +398,32 @@ class ElementDragAlignmentTest : BaseTest() {
             assertThat(resolved).isNotNull()
             assertThat(resolved!!.pageId).isEqualTo(pageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
+            executeElementGrab(hit, set, session, document, viewportManager, dpi)
+        }
+
+        /**
+         * 핸들 grab 을 실 [resolveSelfHandle] 산출과 동형으로 구동한다 — grabBase.pageId 를 band 가 아니라
+         * **owner** 로 seed 한다(`GrabBase(ownerPageId, ownerLocal)`). owner-local down 은 실
+         * [ViewportManagerImpl.contentPixelToOwnerPageLocalEMU](unclamped, page-out 허용)로 사상한다.
+         * body/first-select grab([grab])과 달리 핸들 grab 은 owner pageId 를 grabBase 에 실으므로,
+         * [executeElementGrab] 의 grab seed·rotation center owner 소스가 이 단일 owner grabBase 로 통일된다.
+         */
+        fun grabHandleOwner(
+            document: Document,
+            elementId: ElementId,
+            ownerPageId: PageId,
+            downPx: PointPx,
+            handle: HandlePosition
+        ) {
+            val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
+                document = document,
+                contentX = downPx.x,
+                contentY = downPx.y,
+                ownerPageId = ownerPageId,
+                dpi = dpi
+            )
+            assertThat(ownerLocal).isNotNull()
+            val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
             executeElementGrab(hit, set, session, document, viewportManager, dpi)
         }
 
