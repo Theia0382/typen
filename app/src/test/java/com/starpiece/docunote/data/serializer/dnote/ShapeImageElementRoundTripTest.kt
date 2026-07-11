@@ -492,6 +492,45 @@ class ShapeImageElementRoundTripTest {
  }
 
  @Test
+ fun `scale≠1 + rotation + crop non-null + baked offset ImageElement 가 ZIP round-trip 후 전 필드 보존된다`() {
+ // 가시 crop-window 중심(bounds.center) pivot 규약에서 crop 편집은 crop-window 중심 이동분을
+ // transform.offset 에 baking 한다. 따라서 committed 이미지의 offset 은 baked 값으로 직렬화되며,
+ // scale≠1(legacy) · rotation · crop 이 한 element 에 삼중 결합한다. 이 결합 전체가 wire 를 왕복해도
+ // transform 4 성분(offsetX/offsetY/scale/rotation)과 style.crop 이 손실 없이 보존되어야, pivot 규약
+ // 전환 이후에도 저장 파일 round-trip 이 위치·크기·회전·crop 을 그대로 복원한다(backward-compat).
+ val bakedTransform = ElementTransform(
+ offsetX = 12_345L,   // crop-window 중심 이동 δ 가 baking 된 병진(비-0).
+ offsetY = -6_789L,
+ scaleX = 1.3f,       // legacy scale≠1 — 잔존 필드로 계속 유효.
+ scaleY = 0.7f,
+ rotation = 30.0f
+ )
+ val original = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 91_440, top = 91_440, right = 548_640, bottom = 365_760),
+ zOrder = 0,
+ referenceKey = "media/img-scaled-cropped.webp",
+ mimeType = "image/webp",
+ transform = bakedTransform,
+ style = ImageStyle(
+ border = null,
+ crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
+ )
+ )
+
+ val restored = roundTripImage(original)
+
+ assertImageElementEqual(restored, original)
+ // 명시 확인 — baked offset · legacy scale · rotation · crop 전 성분 보존.
+ assertThat(restored.transform.offsetX).isEqualTo(12_345L)
+ assertThat(restored.transform.offsetY).isEqualTo(-6_789L)
+ assertThat(restored.transform.scaleX).isEqualTo(1.3f)
+ assertThat(restored.transform.scaleY).isEqualTo(0.7f)
+ assertThat(restored.transform.rotation).isEqualTo(30.0f)
+ assertThat(restored.style.crop).isEqualTo(ImageCrop(0.1f, 0.2f, 0.5f, 0.6f))
+ }
+
+ @Test
  fun `malformed crop JSON 을 decode 해도 throw 없이 값을 그대로 흡수한다`() {
  // R7 — ImageCrop init 은 non-throwing 계약. 구버전/외부 .dnote 가 의미 계약
  // (0 <= left < right <= 1, 0 <= top < bottom <= 1) 을 위반한 crop 을 담아도

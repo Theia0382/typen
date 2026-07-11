@@ -5,6 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.docunote.domain.document.findOwnerPageId
@@ -19,6 +20,8 @@ import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
@@ -251,6 +254,74 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(effectiveBottom).isAtMost(a4HeightEmu)
     }
 
+    /**
+     * off-center crop ImageElement 의 cross-band 재귀속 — band 배정 기준점이 가시 crop-window 중심
+     * (`bounds.center + offset`)임을 봉인한다. crop 이미지 회전/재귀속 pivot 을 가시 중심으로 통일한
+     * 뒤(F 중심 폐기), cross-page relocate 가 소비하는 중심 SSoT([ElementTransformController.rotationCenter])
+     * 도 가시 중심을 따라야 한다. off-center crop 은 `F.center ≠ bounds.center` 이므로, 만약 회귀로 pivot
+     * 이 F 중심으로 되돌아가면 band 배정 기준점이 어긋난다 — 본 가드는 (i) rotationCenter 가 가시 중심이고
+     * F 중심과 상이함을 실측하고, (ii) 그 가시 중심 기준으로 relocate 가 P2 로 귀속됨을 봉인한다.
+     */
+    @Test
+    fun `off-center crop image dragged across band relocates by visible crop-window center`() = runTest {
+        val image = imageAtCropped(
+            left = 1_000_000, top = 10_000_000, right = 1_400_000, bottom = 10_400_000,
+            crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
+        )
+        val (document, page1, page2) = docWith(image)
+        documentFlow.value = document
+
+        val ctx = context(backgroundScope, document, useImage = true)
+        ctx.controller.select(image.id)
+
+        // (i) band 배정 SSoT = 가시 crop-window 중심(bounds.center + offset), F 중심 아님.
+        val visibleCenter = ctx.controller.rotationCenter()!!
+        assertThat(visibleCenter.x).isEqualTo(1_200_000L)   // bounds.center.x + offset(0).
+        assertThat(visibleCenter.y).isEqualTo(10_200_000L)  // bounds.center.y + offset(0).
+        val fFrame = ImageCropGeometry.uncrop(image.bounds, image.style.crop)
+        // off-center crop 판별력 — F 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
+        assertThat(abs(fFrame.centerY - visibleCenter.y)).isGreaterThan(geomTolEmu)
+
+        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
+        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
+        val down = PointPx(downX, downY)
+        val frames = listOf(
+            down,
+            PointPx(downX, downY + 100f),
+            PointPx(downX, downY + 200f)
+        )
+
+        val hit = ctx.resolveDown(document, down)
+        assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
+        val element = hit as HitTarget.Element
+        assertThat(element.grabbedHandle).isNull()
+        assertThat(element.elementId).isEqualTo(image.id)
+
+        ctx.grab(element, document)
+        frames.forEach { ctx.drag(document, it) }
+
+        // (ii) 가시 중심 기준 band 크로싱 → P2 재귀속.
+        assertThat(ctx.rebaseCount).isEqualTo(1)
+        assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
+        assertThat(abs(ctx.preRebaseCenterGlobalPxY - ctx.postRebaseCenterGlobalPxY))
+            .isLessThan(continuityTolPx)
+
+        ctx.controller.finishTransform()
+        assertThat(ctx.dispatched).hasSize(1)
+        val command = ctx.dispatched.single()
+
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val cursor = Cursor(page1.id, page1.flow.paragraphs.first().id, 0)
+        val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
+
+        // owner==band(P2) + crop style 보존.
+        assertThat(result.document.findOwnerPageId(image.id)).isEqualTo(page2.id)
+        val relocated = result.document.findPage(page2.id)!!.let { page ->
+            (page as PermanentPage).overlays.first { it.id == image.id } as ImageElement
+        }
+        assertThat(relocated.style.crop).isEqualTo(ImageCrop(0.1f, 0.2f, 0.5f, 0.6f))
+    }
+
     // ==============================
     // Harness
     // ==============================
@@ -364,6 +435,19 @@ class ElementCrossPageRelocateTest : BaseTest() {
             referenceKey = "media/test-image.png",
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
+        )
+
+    private fun imageAtCropped(
+        left: Int, top: Int, right: Int, bottom: Int, crop: ImageCrop
+    ): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = 0,
+            referenceKey = "media/test-image-cropped.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(border = null, crop = crop)
         )
 
     /** owner=P1(A4) + P2(A4) fixture. element 는 P1 overlays 에만 귀속. */
