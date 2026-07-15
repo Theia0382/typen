@@ -1,13 +1,13 @@
 package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * [ShapeElement] 변환 산술 전략 — geometry 기반.
@@ -46,22 +46,16 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         val newGeometry = calculateResizedGeometry(grabSnapshot, handle, totalDeltaX, totalDeltaY)
         val newBounds = newGeometry.calculateBounds().ensurePositive()
 
-        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정.
-        // compensation = dc * (R(θ) - I) → θ=0 이면 보정 없음.
+        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정을 공유 orchestration
+        // [ElementTransform.compensatedForCenterShift] 에 위임한다(image resize·crop 과 동일 산식 — SSoT).
+        // scale 이 identity 인 도형은 M = R_θ 이므로 보상 병진이 (R − I)·중심차 와 동일하다. θ=0 이면
+        // 보상량 0 이라 무변.
         val rotation = grabSnapshot.transform.rotation
         val transformAfterCompensation = if (rotation != 0f) {
-            val dcx = (newBounds.centerX - oldBounds.centerX).toDouble()
-            val dcy = (newBounds.centerY - oldBounds.centerY).toDouble()
-            val rad = Math.toRadians(rotation.toDouble())
-            val cosR = cos(rad)
-            val sinR = sin(rad)
-            val compX: Long = (dcx * (cosR - 1.0) - dcy * sinR).toLong()
-            val compY: Long = (dcx * sinR + dcy * (cosR - 1.0)).toLong()
-            if (compX != 0L || compY != 0L) {
-                grabSnapshot.transform.combine(ElementTransform(offsetX = compX, offsetY = compY))
-            } else {
-                grabSnapshot.transform
-            }
+            grabSnapshot.transform.compensatedForCenterShift(
+                PointEMU(oldBounds.centerX, oldBounds.centerY),
+                PointEMU(newBounds.centerX, newBounds.centerY)
+            )
         } else {
             grabSnapshot.transform
         }
@@ -105,7 +99,25 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     }
 
     override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
+        // 도형·이미지 공히 pivot 은 가시 crop-window 중심(= bounds 중심)이다. 도형은 crop 이 없어
+        // bounds 가 곧 geometry.calculateBounds() 이므로 이를 pivot 으로 쓴다.
         element.transform.inverseApplyWithBounds(point, element.geometry.calculateBounds())
+
+    /** 도형은 crop 을 지원하지 않으므로 항상 무-crop(null). */
+    override fun currentCrop(element: ShapeElement): ImageCrop? = null
+
+    /**
+     * 도형은 crop 편집 대상이 아니므로 호출되어서는 안 되며, 오사용 시 조용히 흡수하지 않고
+     * 크게 실패시킵니다 (crop 입력 라우팅은 이미지 element 의 crop 핸들에서만 유발됩니다).
+     */
+    override fun rebuildCropped(
+        base: ShapeElement,
+        newBounds: RectEMU,
+        newCrop: ImageCrop?
+    ): ShapeElement =
+        throw UnsupportedOperationException(
+            "crop 편집은 이미지 전용 기능입니다 — ShapeElement 는 crop 을 지원하지 않습니다."
+        )
 
     // ==================== Private helpers (geometry 재산출) ====================
 
@@ -118,17 +130,11 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         deltaX: Long,
         deltaY: Long
     ): ShapeGeometry {
-        val rotation = shape.transform.rotation
-        val localDeltaX: Long
-        val localDeltaY: Long
-        if (rotation != 0f) {
-            val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toLong()
-            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toLong()
-        } else {
-            localDeltaX = deltaX
-            localDeltaY = deltaY
-        }
+        // 회전 도형은 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
+        // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
+        val localDelta = shape.transform.inverseRotateDelta(deltaX, deltaY)
+        val localDeltaX = localDelta.x
+        val localDeltaY = localDelta.y
 
         if (shape.shapeType == ShapeType.POLYGON && shape.geometry.vertices.size > 2) {
             return resizePolygonGeometry(shape, handle, localDeltaX, localDeltaY)
@@ -193,6 +199,17 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
                 )
             }
             HandlePosition.ROTATION -> {
+                return shape.geometry
+            }
+            HandlePosition.CROP_TOP_LEFT,
+            HandlePosition.CROP_TOP_CENTER,
+            HandlePosition.CROP_TOP_RIGHT,
+            HandlePosition.CROP_MIDDLE_LEFT,
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            HandlePosition.CROP_BOTTOM_LEFT,
+            HandlePosition.CROP_BOTTOM_CENTER,
+            HandlePosition.CROP_BOTTOM_RIGHT -> {
+                // crop 핸들은 이미지 crop 창 조정 전용으로 도형 리사이즈에 적용되지 않습니다.
                 return shape.geometry
             }
         }

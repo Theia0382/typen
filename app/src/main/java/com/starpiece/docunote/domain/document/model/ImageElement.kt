@@ -24,7 +24,8 @@ import kotlinx.serialization.Serializable
  *   모델은 [bounds] 만 보유 — Page 좌표계의 시각 크기.
  *
  * **inline 필드**: [mimeType] / [transform] / [style] 필드를 보유한다.
- * crop 은 [ImageStyle.crop] 예약 자리로 정의되어 있다 (wire format 자리만 — 렌더링 / 편집 미적용).
+ * crop 은 [ImageStyle.crop] 으로 소스 이미지 crop 영역(정규화 분율)을 표현한다
+ * (렌더 clip 과 crop 편집에 반영, null = crop 없음).
  *
  * 직렬화: `@SerialName("image")` 으로 [PageElement] sealed polymorphism discriminator 부여.
  *
@@ -43,7 +44,7 @@ import kotlinx.serialization.Serializable
  *                        실제 이미지 바이너리는 `.dnote` media 파트에 저장됨.
  * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)
  * @property transform 변환 정보 (이동, 회전, 스케일)
- * @property style 이미지 시각 스타일 (테두리 + crop 예약 자리). 기본값: [ImageStyle.DEFAULT]
+ * @property style 이미지 시각 스타일 (테두리 + crop 영역). 기본값: [ImageStyle.DEFAULT]
  *                 (테두리 없음, crop 없음) — style 키가 없는 구버전 .dnote 디코드 시에도 적용.
  *
  * @see PageElement
@@ -87,7 +88,7 @@ class ImageElement(
      *   bounds 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
      *   offsetY 는 base 좌표 위 추가 이동량이므로 bounds 가 Y 평행 이동된 상태에서도 그
      *   대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
-     * - [style] ([ImageStyle]) 은 좌표 무관 시각 속성 (테두리 + crop 예약 자리).
+     * - [style] ([ImageStyle]) 은 좌표 무관 시각 속성 (테두리 + crop 영역).
      *
      * **inline 필드 보존**: [id] / [zOrder] / [referenceKey] / [mimeType] / [transform] /
      * [style] 모두 보존.

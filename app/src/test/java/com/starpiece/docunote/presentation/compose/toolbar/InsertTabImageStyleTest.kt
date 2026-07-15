@@ -121,6 +121,9 @@ class InsertTabImageStyleTest : BaseTest() {
     private fun setInsertTab(
         imageStyleProvider: () -> ImageStyle?,
         onShapeStyleChanged: (ShapeStyle) -> Unit = {},
+        cropActive: Boolean = false,
+        onEnterCrop: () -> Unit = {},
+        onCommitCrop: () -> Unit = {},
         onImageStyleChanged: (ImageStyle) -> Unit = {}
     ) {
         composeRule.setContent {
@@ -133,6 +136,9 @@ class InsertTabImageStyleTest : BaseTest() {
                     onShapeStyleChanged = onShapeStyleChanged,
                     selectedImageStyle = imageStyleProvider(),
                     onImageStyleChanged = onImageStyleChanged,
+                    cropActive = cropActive,
+                    onEnterCrop = onEnterCrop,
+                    onCommitCrop = onCommitCrop,
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -439,5 +445,73 @@ class InsertTabImageStyleTest : BaseTest() {
             crop = null
         )
         assertThat(emitted).containsExactly(expected)
+    }
+
+    // ==================== crop 토글 (진입 트리거 UI) ====================
+
+    /**
+     * crop 토글 — Image 선택 중이면 "자르기" 토글이 테두리 섹션 아래 노출된다 (Image 비선택엔 부재).
+     */
+    @Test
+    fun `crop toggle shows when image selected and hides when not`() {
+        setInsertTab(imageStyleProvider = { borderedBase })
+        composeRule.onNodeWithText("자르기").assertExists()
+    }
+
+    /**
+     * crop 토글 — Image 비선택(Shape 그룹)에서는 "자르기" 토글이 존재하지 않는다.
+     */
+    @Test
+    fun `crop toggle absent when image not selected`() {
+        setInsertTab(imageStyleProvider = { null })
+        composeRule.onNodeWithText("자르기").assertDoesNotExist()
+    }
+
+    /**
+     * crop 토글 off (cropActive=false) 에서 tap 시 crop 편집 진입(`onEnterCrop`) 이 정확히 1회
+     * 발화하고 종료(`onCommitCrop`) 는 발화하지 않는다.
+     */
+    @Test
+    fun `crop toggle tap when inactive enters crop once`() {
+        var enterCount = 0
+        var commitCount = 0
+        setInsertTab(
+            imageStyleProvider = { borderedBase },
+            cropActive = false,
+            onEnterCrop = { enterCount++ },
+            onCommitCrop = { commitCount++ }
+        )
+
+        composeRule.onNodeWithText("자르기")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertThat(enterCount).isEqualTo(1)
+        assertThat(commitCount).isEqualTo(0)
+    }
+
+    /**
+     * crop 토글 on (cropActive=true) 에서 tap 시 crop 종료·커밋(`onCommitCrop`) 이 정확히 1회
+     * 발화하고 진입(`onEnterCrop`) 은 발화하지 않는다 (토글 자체가 종료 트리거).
+     */
+    @Test
+    fun `crop toggle tap when active commits crop once`() {
+        var enterCount = 0
+        var commitCount = 0
+        setInsertTab(
+            imageStyleProvider = { borderedBase },
+            cropActive = true,
+            onEnterCrop = { enterCount++ },
+            onCommitCrop = { commitCount++ }
+        )
+
+        composeRule.onNodeWithText("자르기")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertThat(commitCount).isEqualTo(1)
+        assertThat(enterCount).isEqualTo(0)
     }
 }

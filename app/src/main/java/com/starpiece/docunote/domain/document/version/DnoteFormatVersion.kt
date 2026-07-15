@@ -122,7 +122,7 @@ data class DnoteFormatVersion(
          *   Loose 호환 (forward / backward).
          * - **v2.6**: `ImageElement` 에 `style: ImageStyle` 필드 추가 —
          *   `border: LineStyle?` (영구 테두리 선 스타일, null = 테두리 없음) +
-         *   `crop: ImageCrop?` (정규화 분율 crop 예약 자리, null = crop 없음).
+         *   `crop: ImageCrop?` (소스 이미지 crop 영역, 정규화 분율, null = crop 없음).
          *   필드 기본값 `ImageStyle.DEFAULT` 보유로 v2.5 이하 파일 (style 키 부재) 도
          *   정상 로드되며 (backward), v2.5 reader 는 `ignoreUnknownKeys=true` 로
          *   미지 키 style 을 안전하게 흡수 (forward). 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6

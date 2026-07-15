@@ -1,7 +1,9 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +39,8 @@ import kotlin.math.roundToInt
  * 좌표 산식 0).
  *
  * @param anchorScreenPx 메뉴를 띄울 screen-space pixel anchor (long-press 지점 forward 변환 결과).
- * @param actions 노출할 액션 목록. 현재 범위는 [SelectedElementMenuAction.Delete] 단일 항목.
+ * @param actions 노출할 액션 목록. 도형은 [SelectedElementMenuAction.Delete] 단일 항목, 이미지는
+ *   [SelectedElementMenuAction.Crop] + [SelectedElementMenuAction.Delete] 를 호출부가 구성한다.
  * @param onAction 액션 항목 tap 시 호출 (선택된 [SelectedElementMenuAction] 전달). Composable 은
  *   dispatch 를 직접 호출하지 않고 본 callback 으로 상위 hub 에 위임한다.
  * @param onDismiss Popup 밖 tap / back 등 dismiss 요청 시 호출.
@@ -67,14 +70,41 @@ fun SelectedElementContextMenu(
             shadowElevation = 6.dp,
             color = MaterialTheme.colorScheme.surface
         ) {
-            actions.forEach { action ->
-                when (action) {
-                    SelectedElementMenuAction.Delete -> DeleteMenuItem(
-                        onClick = { onAction(SelectedElementMenuAction.Delete) }
-                    )
+            // 다중 항목 (자르기 + 삭제) 을 수직 스택으로 배치한다 — Column 없이 Surface 에 직접
+            // emit 하면 항목이 동일 위치에 겹쳐 히트 판정이 마지막 항목으로 쏠린다.
+            Column {
+                actions.forEach { action ->
+                    when (action) {
+                        SelectedElementMenuAction.Crop -> CropMenuItem(
+                            onClick = { onAction(SelectedElementMenuAction.Crop) }
+                        )
+                        SelectedElementMenuAction.Delete -> DeleteMenuItem(
+                            onClick = { onAction(SelectedElementMenuAction.Delete) }
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * 자르기 메뉴 항목 (아이콘 + 라벨). [SelectedElementContextMenu] 내부 전용. 이미지 crop 편집
+ * 진입의 보조 경로다.
+ */
+@Composable
+private fun CropMenuItem(onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Filled.Crop,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = stringResource(id = R.string.menu_crop),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 8.dp)
+        )
     }
 }
 

@@ -626,7 +626,7 @@ class DnoteV2RoundtripTest {
  // ============================================================
  // 시나리오 6 — manifest.formatVersion = "2.6" wire format 검증
  // (— DnoteFormatVersion CURRENT 2.5 → 2.6 minor bump 봉인,
- // ImageElement style (border / crop 예약) 필드 추가의 wire format 차원 격상)
+ // ImageElement style (border / crop) 필드 추가의 wire format 차원 격상)
  // ============================================================
 
  @Test

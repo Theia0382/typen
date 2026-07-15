@@ -54,6 +54,7 @@ import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
+import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.ShapeStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.resolveImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelImageStyle
@@ -595,6 +596,34 @@ fun EditorScreen(
     }
 
     // ============================================================================
+    // context menu 액션 목록 + 자르기 진입 hub (이미지 전용 보조 진입 경로).
+    //
+    // 자르기 항목의 노출 판정은 anchor([activeContextMenuRequest]) · 삭제 라우팅
+    // ([onSelectedElementDelete])과 **동일한** 활성 element type SSoT
+    // ([resolveSelectedElementDeleteTarget], shape-first tie-break)에서 파생한다 — 활성 type 지식이
+    // 한 곳에만 존재해, tie-break 변경 시 제공 액션이 anchor / 삭제 라우팅과 desync 되지 않는다.
+    // 자르기는 IMAGE 일 때만 포함 (crop 은 이미지 전용, 도형 미노출). 자르기 tap 은
+    // [ImageViewModel.beginImageCrop] (CROPPING 진입) + 양 VM dismiss 로 합류한다. 진입 대상
+    // 이미지는 long-press 가 이미 선택했으므로 (executeElementContextMenu 의 first-select)
+    // enterCropMode 의 선택-필요 계약을 충족한다.
+    // ============================================================================
+    val selectedElementMenuActions = when (
+        resolveSelectedElementDeleteTarget(shapeContextMenuRequest, imageContextMenuRequest)
+    ) {
+        SelectedElementDeleteTarget.IMAGE ->
+            listOf(SelectedElementMenuAction.Crop, SelectedElementMenuAction.Delete)
+        SelectedElementDeleteTarget.SHAPE,
+        SelectedElementDeleteTarget.NONE ->
+            listOf(SelectedElementMenuAction.Delete)
+    }
+    val onSelectedElementCrop: () -> Unit = {
+        imageViewModel.beginImageCrop()
+        // 진입 후 메뉴 닫기 — 양 VM dismiss (cross-type 단일 선택 불변, 소거는 멱등).
+        shapeViewModel.dismissContextMenu()
+        imageViewModel.dismissContextMenu()
+    }
+
+    // ============================================================================
     // 선택 element context menu 닫기 hub (비-삭제 dismiss).
     //
     // 외부 tap 등 삭제를 동반하지 않는 닫기 경로가 합류하는 진입점이다. 신호 SSoT 인 controller 의
@@ -1058,7 +1087,9 @@ fun EditorScreen(
                     //   (state down / event up). EditorCanvas 가 anchor 변환 + Popup 표시 담당,
                     //   신호 재-collect 0 (single-collect SSoT 는 EditorScreen).
                     selectedElementContextMenuRequest = activeContextMenuRequest,
+                    selectedElementMenuActions = selectedElementMenuActions,
                     onSelectedElementDelete = onSelectedElementDelete,
+                    onSelectedElementCrop = onSelectedElementCrop,
                     onSelectedElementDismiss = onSelectedElementDismiss,
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
@@ -1271,6 +1302,19 @@ fun EditorScreen(
                             )
                         }
                     },
+                    // ====================================================================
+                    // crop 편집 진입/종료 cascading (INSERT 탭 crop 토글).
+                    //
+                    //   cropActive 는 선택 Image 의 [ElementTransformMode.isCropping] derive 값이다
+                    //   (imageTransformMode 단일 collect). 토글 off→on 은 [beginImageCrop]
+                    //   (CROPPING 진입, dispatch 0), on→off 는 [commitImageCrop] (single-commit-on-
+                    //   exit — 세션 변경분을 단일 ReplaceOverlay 로 커밋). deselect / 타 element
+                    //   select 종료는 ImageViewModel 의 select/deselect forward 가 커밋을 선행한다.
+                    // ====================================================================
+                    cropActive = imageTransformMode.isCropping,
+                    onEnterCrop = { imageViewModel.beginImageCrop() },
+                    onCommitCrop = { imageViewModel.commitImageCrop() },
+
                     onImageInsertRequested = {
                         imagePickerLauncher.launch("image/*")
                         if (BuildConfig.DEBUG) {

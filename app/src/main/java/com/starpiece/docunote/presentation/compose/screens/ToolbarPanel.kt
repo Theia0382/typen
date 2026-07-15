@@ -80,6 +80,9 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *   (선택 element 의 style 이 패널 표시값 + with* builder base), null 이면 Image 비선택
  *   (EditorScreen 이 derive)
  * @param onImageStyleChanged Image 스타일 변경 콜백 (INSERT 탭용)
+ * @param cropActive 선택 Image 의 crop 편집 mode 활성 여부 (INSERT 탭용 crop 토글 표시)
+ * @param onEnterCrop crop 편집 진입 콜백 (INSERT 탭용)
+ * @param onCommitCrop crop 편집 종료·커밋 콜백 (INSERT 탭용)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)
  * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용)
  * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
@@ -108,6 +111,9 @@ fun ToolbarPanel(
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
     selectedImageStyle: ImageStyle? = null,
     onImageStyleChanged: (ImageStyle) -> Unit = {},
+    cropActive: Boolean = false,
+    onEnterCrop: () -> Unit = {},
+    onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
     onPageBreakInsertRequested: () -> Unit = {},
     // LayoutTab 파라미터
@@ -192,6 +198,9 @@ fun ToolbarPanel(
                 onShapeStyleChanged = onShapeStyleChanged,
                 selectedImageStyle = selectedImageStyle,
                 onImageStyleChanged = onImageStyleChanged,
+                cropActive = cropActive,
+                onEnterCrop = onEnterCrop,
+                onCommitCrop = onCommitCrop,
                 onImageInsertRequested = onImageInsertRequested,
                 onPageBreakInsertRequested = onPageBreakInsertRequested,
                 modifier = Modifier.fillMaxWidth()

@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import io.mockk.every
@@ -68,7 +69,7 @@ import org.junit.Test
  *
  * ## transform path (ReplaceOverlay)
  * 5. **move** — moveSelectedImage → combine(offset) 산출 element 로 단일 ReplaceOverlay dispatch + setDocument 0.
- * 6. **resize** — resizeSelectedImage → combine(scale) 산출 element 로 단일 ReplaceOverlay dispatch.
+ * 6. **resize** — resizeSelectedImage → bounds 모서리 재산출(scale identity) 산출 element 로 단일 ReplaceOverlay dispatch.
  * 7. **rotate** — rotateSelectedImage → combine(rotation) 산출 element 로 단일 ReplaceOverlay dispatch.
  * 8. **선택 영역 없음** — selectImage 호출 0 → transform → dispatch 0.
  * 9. **owner page 식별 실패** — transform 산출 후 owner page 없음 → ReplaceOverlay dispatch 0 + 핸들 캐시 무갱신.
@@ -301,15 +302,16 @@ class ImageViewModelTest : BaseTest() {
  // ========================================
 
  /**
- * 선택된 image 의 resizeSelectedImage → combine(scale) 산출 element 로 단일 ReplaceOverlay
+ * 선택된 image 의 resizeSelectedImage → bounds 모서리 재산출 산출 element 로 단일 ReplaceOverlay
  * dispatch.
  *
- * bounds 1000x1000 + BOTTOM_RIGHT (deltaXSign=1, deltaYSign=1) + delta(100, 100) + rotation 0
- * → scaleByX = scaleByY = (1000+100)/1000 = 1.1, uniformScale = 1.1.
+ * D1: bounds 1000x1000 + BOTTOM_RIGHT + delta(100, 100) + rotation 0 → 잡은 꼭짓점 bottomRight 만
+ * 이동, 반대편 topLeft 고정 → bounds (0,0,1100,1100). transform.scale 은 identity 유지(bounds 가
+ * 크기 SSoT), 회전 0 이라 보정 없음 → transform 은 IDENTITY.
  */
  @Test
- fun `resizeSelectedImage — combine(scale) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
- // Arrange — 정사각 bounds (종횡비 1) + IDENTITY transform.
+ fun `resizeSelectedImage — bounds 모서리 재산출 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
+ // Arrange — 정사각 bounds + IDENTITY transform.
  val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
  documentFlow.value = documentWithOverlays(listOf(image))
  imageViewModel.selectImage(image.id)
@@ -320,16 +322,19 @@ class ImageViewModelTest : BaseTest() {
  // Act — BOTTOM_RIGHT corner, delta (100, 100).
  imageViewModel.resizeSelectedImage(HandlePosition.BOTTOM_RIGHT, deltaX = 100, deltaY = 100)
 
- // Assert — uniformScale 1.1 결합 (IDENTITY scaleX/Y 1.0 * 1.1 = 1.1).
+ // Assert — bounds 재산출 (0,0,1100,1100) + scale identity, 회전 0 → 보정 없음.
  verify(exactly = 1) {
  editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
  }
  assertEquals(pageId, captured.captured.pageId)
- assertImageElementEquals(
- expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(scaleX = 1.1f, scaleY = 1.1f)),
- actual = captured.captured.element
- )
+ val result = captured.captured.element
+ check(result is ImageElement) { "expected ImageElement but got ${result::class.simpleName}" }
+ assertEquals(image.id, result.id)
+ assertEquals(image.referenceKey, result.referenceKey)
+ assertEquals(image.mimeType, result.mimeType)
+ assertEquals(image.style, result.style)
+ assertEquals(RectEMU(0, 0, 1100, 1100), result.bounds)
+ assertEquals(ElementTransform.IDENTITY, result.transform)
  }
 
  // ========================================
@@ -566,6 +571,100 @@ class ImageViewModelTest : BaseTest() {
  )
 
  // Assert — dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ // ========================================
+ // crop 종료 트리거 (deselect / 타 element select → commitCrop 선행)
+ // ========================================
+
+ /**
+ * crop 편집 중(CROPPING) deselectImage 는 진행 중 crop 세션을 단일 ReplaceOverlay 로
+ * 커밋한 뒤 선택을 해제한다 (crop 종료 트리거 'deselect').
+ */
+ @Test
+ fun `deselectImage — CROPPING 변경분 있으면 단일 ReplaceOverlay 커밋 선행`() = runTest {
+ // Arrange — image 선택 후 crop 진입 + 핸들 drag 로 crop window 변경.
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+ imageViewModel.beginImageCrop()
+ val ctrl = imageViewModel.transformController
+ ctrl.beginTransform()
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
+
+ // Act — deselect 가 commitCrop 을 선행.
+ imageViewModel.deselectImage()
+
+ // Assert — crop 세션 커밋 = 단일 ReplaceOverlay dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ /**
+ * crop 편집 중이 아닌 일반 deselectImage 는 commitCrop no-op 이라 ReplaceOverlay dispatch 0
+ * (신규 commit 선행 배선이 일반 선택 해제에 spurious dispatch 를 유발하지 않음).
+ */
+ @Test
+ fun `deselectImage — 비-CROPPING 은 ReplaceOverlay dispatch 0`() = runTest {
+ // Arrange — 선택만 (crop 진입 없음).
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ // Act
+ imageViewModel.deselectImage()
+
+ // Assert — commitCrop no-op → dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ /**
+ * crop 편집 중(CROPPING) 타 이미지로 selectImage 는 진행 중 crop 세션을 단일 ReplaceOverlay 로
+ * 커밋한 뒤 선택을 전환한다 (crop 종료 트리거 '타 element select'). deselectImage 와 대칭 —
+ * selectImage 의 commitCrop 선행 배선을 독립 봉인 (한쪽만 제거되는 회귀 포착).
+ */
+ @Test
+ fun `selectImage — CROPPING 중 타 이미지 선택은 단일 ReplaceOverlay 커밋 선행`() = runTest {
+ // Arrange — image A 선택 후 crop 진입 + 핸들 drag 로 변경. 같은 page 에 image B 도 존재.
+ val imageA = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ val imageB = imageElementAt(left = 2000, top = 2000, right = 3000, bottom = 3000)
+ documentFlow.value = documentWithOverlays(listOf(imageA, imageB))
+ imageViewModel.selectImage(imageA.id)
+ imageViewModel.beginImageCrop()
+ val ctrl = imageViewModel.transformController
+ ctrl.beginTransform()
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
+
+ // Act — image B 로 전환 (crop A 종료 트리거).
+ imageViewModel.selectImage(imageB.id)
+
+ // Assert — A 의 crop 세션 커밋 = 단일 ReplaceOverlay dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ /**
+ * crop 편집 중이 아닌 일반 selectImage(타 이미지 전환)는 commitCrop no-op 이라 ReplaceOverlay
+ * dispatch 0 (commit 선행 배선이 일반 선택 전환에 spurious dispatch 를 유발하지 않음).
+ */
+ @Test
+ fun `selectImage — 비-CROPPING 타 이미지 전환은 ReplaceOverlay dispatch 0`() = runTest {
+ val imageA = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ val imageB = imageElementAt(left = 2000, top = 2000, right = 3000, bottom = 3000)
+ documentFlow.value = documentWithOverlays(listOf(imageA, imageB))
+ imageViewModel.selectImage(imageA.id)
+
+ // Act — 일반 전환 (crop 진입 없음).
+ imageViewModel.selectImage(imageB.id)
+
+ // Assert — commitCrop no-op → dispatch 0.
  verify(exactly = 0) {
  editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
  }

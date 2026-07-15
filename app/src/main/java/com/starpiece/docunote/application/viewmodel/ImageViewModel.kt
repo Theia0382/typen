@@ -146,7 +146,7 @@ class ImageViewModel(
     /** Document 의 모든 [ImageElement] 집계 (UI 렌더링 source) — controller 소유. */
     val allImageElements: StateFlow<List<ImageElement>> = controller.allElements
 
-    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING) — controller 소유. */
+    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING) — controller 소유. */
     val imageMode: StateFlow<ElementTransformMode> = controller.mode
 
     /**
@@ -247,17 +247,29 @@ class ImageViewModel(
     // ==================== 이미지 선택/해제 (controller forward) ====================
 
     /**
-     * 이미지 선택 — [ElementTransformController.select] thin forward (Image 는 선택 부가 hook 없음).
+     * 이미지 선택 — [ElementTransformController.select] forward.
+     *
+     * crop 편집 중(CROPPING) 타 element 로 전환하는 경우 [ElementTransformController.commitCrop] 을
+     * 선행해 진행 중 crop 세션을 단일 ReplaceOverlay 로 커밋한 뒤 선택을 전환한다 (crop 종료 트리거
+     * 집합 중 '타 element select'). CROPPING 이 아니면 commitCrop 은 no-op 이라 일반 선택은 무영향.
      */
     fun selectImage(imageId: ElementId) {
+        controller.commitCrop()
         controller.select(imageId)
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "selectImage: ${imageId.raw}")
         }
     }
 
-    /** 이미지 선택 해제 — [ElementTransformController.deselect] thin forward. */
+    /**
+     * 이미지 선택 해제 — [ElementTransformController.deselect] forward.
+     *
+     * crop 편집 중(CROPPING) 선택 해제(빈 영역 tap / cross-type 전환)는
+     * [ElementTransformController.commitCrop] 을 선행해 진행 중 crop 세션을 커밋한 뒤 해제한다
+     * (crop 종료 트리거 집합 중 'deselect'). CROPPING 이 아니면 commitCrop 은 no-op.
+     */
     fun deselectImage() {
+        controller.commitCrop()
         controller.deselect()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deselectImage")
@@ -309,8 +321,8 @@ class ImageViewModel(
      * dispatch.
      *
      * grab 스냅샷은 [ElementTransformController.beginTransform] 이 선택 element 로 보관하므로,
-     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (기존 단일 호출 거동
-     * 동치 — 종횡비 유지 스케일 + 회전 역회전 + deltaSign 보정).
+     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (bounds 모서리 재산출
+     * — 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정 `(M−I)·중심차`, scale identity 유지).
      */
     fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         controller.beginTransform()
@@ -330,6 +342,51 @@ class ImageViewModel(
         controller.finishTransform()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "rotateSelectedImage: angleDelta=$angleDelta")
+        }
+    }
+
+    // ==================== 이미지 crop 편집 (진입/종료 forward) ====================
+
+    /**
+     * crop 편집 진입 — [ElementTransformController.enterCropMode] forward.
+     *
+     * 선택 이미지를 [ElementTransformMode.CROPPING] 으로 전환합니다 (dispatch 0). 진입 후 crop 핸들
+     * drag 는 입력 레이어가 controller 를 프레임별로 직접 구동하며(`controller.crop`), 세션 커밋은
+     * [commitImageCrop] 이 단독으로 담당합니다(single-commit-on-exit). 선택 이미지가 없으면 no-op.
+     */
+    fun beginImageCrop() {
+        controller.enterCropMode()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "beginImageCrop")
+        }
+    }
+
+    /**
+     * crop 편집 커밋 — [ElementTransformController.commitCrop] forward.
+     *
+     * crop 세션 종료 트리거 중 **패널 crop 토글 off** 가 본 메서드를 호출합니다. 나머지 종료
+     * 트리거(deselect / 타 element select)는 [selectImage] / [deselectImage] 가
+     * [ElementTransformController.commitCrop] 을 직접 선행 호출하므로 본 메서드를 경유하지 않습니다.
+     * 세션 내 변경이 있으면 단일 [EditorCommand.ReplaceOverlay] 로 커밋하고 mode 를 SELECTED 로
+     * 되돌립니다 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합됩니다. CROPPING 이 아니면 no-op.
+     */
+    fun commitImageCrop() {
+        controller.commitCrop()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "commitImageCrop")
+        }
+    }
+
+    /**
+     * crop 편집 세션-전체 취소 — [ElementTransformController.cancelCrop] forward.
+     *
+     * 진입 시점 상태로 ephemeral 을 원복하고 mode 를 SELECTED 로 되돌립니다
+     * (dispatch 0). crop 핸들 drag 도중의 mid-drag 취소(세션 유지)와 달리 세션 전체를 취소합니다.
+     */
+    fun cancelImageCrop() {
+        controller.cancelCrop()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "cancelImageCrop")
         }
     }
 

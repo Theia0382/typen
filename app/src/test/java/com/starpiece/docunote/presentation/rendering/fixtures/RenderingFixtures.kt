@@ -431,6 +431,14 @@ object RenderingFixtures {
             // no-op for testing
         }
 
+        override fun renderCropPreview(
+            canvas: Canvas,
+            element: ImageElement,
+            mediaContext: RenderMediaContext
+        ) {
+            // no-op for testing
+        }
+
         fun reset() {
             callCount = 0
             callHistory.clear()

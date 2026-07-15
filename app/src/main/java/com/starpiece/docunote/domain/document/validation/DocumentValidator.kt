@@ -2,7 +2,9 @@ package com.starpiece.docunote.domain.document.validation
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -10,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.image.model.ImageCrop
 
 /**
  * Document level 관계 invariant 외부 검증기 — Page-First Domain Model v0.4.
@@ -100,6 +103,64 @@ object DocumentValidator {
         validateD4PagesOrderMatchesEphemeralIds(document)
         validateTF1TextFlowSingleOwner(document)
         validateTF4ParagraphSingleOwner(document)
+    }
+
+    /**
+     * [ImageElement.style] 의 [ImageCrop] 계약 위반을 **비-throw 로 진단**합니다 (advisory).
+     *
+     * # [validate] 와의 분리 근거
+     *
+     * [validate] 는 first-fail-throw 정책([DomainInvariantViolation])입니다. crop invariant 를
+     * 거기에 넣으면 계약 범위 밖 malformed crop 을 담은 `.dnote` 역직렬화가 로드 실패로 이어져
+     * **Loose forward 호환이 파손**됩니다. 따라서 crop 진단은 [validate] 경로에 넣지 않고, 본
+     * **비-throw 분리 경로**로 제공합니다. 계약 clamp / 정규화는 생산자(편집 커밋, application)의
+     * 책임이며, 본 메서드는 참고용 진단만 반환합니다 (throw 없음).
+     *
+     * # 진단 계약
+     *
+     * [ImageStyle.crop] 이 non-null 인 모든 [ImageElement] 를 순회하며 의미 계약
+     * (`0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`) 위반 시 [CropAdvisory] 를
+     * 누적합니다. crop == null (무-crop) 및 계약 만족 crop 은 advisory 를 발생시키지 않습니다.
+     * 어떤 입력에도 예외를 throw 하지 않습니다.
+     *
+     * @param document 진단 대상 [Document].
+     * @return 계약 위반 [CropAdvisory] 목록. 위반 0 이면 빈 목록.
+     */
+    fun adviseImageCrop(document: Document): List<CropAdvisory> {
+        val advisories = mutableListOf<CropAdvisory>()
+        for (page in document.pages) {
+            for (element in page.overlays) {
+                if (element !is ImageElement) continue
+                val crop = element.style.crop ?: continue
+                val issue = cropContractIssue(crop)
+                if (issue != null) {
+                    advisories.add(CropAdvisory(element.id, crop, issue))
+                }
+            }
+        }
+        return advisories
+    }
+
+    /**
+     * [ImageCrop] 의미 계약 위반 사유를 반환합니다. 위반 없으면 null.
+     *
+     * 계약: `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
+     */
+    private fun cropContractIssue(crop: ImageCrop): String? {
+        val reasons = mutableListOf<String>()
+        if (crop.left < 0f || crop.left >= crop.right || crop.right > 1f) {
+            reasons.add(
+                "x range invalid (left=${crop.left}, right=${crop.right}; " +
+                    "expected 0.0 <= left < right <= 1.0)"
+            )
+        }
+        if (crop.top < 0f || crop.top >= crop.bottom || crop.bottom > 1f) {
+            reasons.add(
+                "y range invalid (top=${crop.top}, bottom=${crop.bottom}; " +
+                    "expected 0.0 <= top < bottom <= 1.0)"
+            )
+        }
+        return if (reasons.isEmpty()) null else reasons.joinToString("; ")
     }
 
     /**
@@ -564,3 +625,18 @@ object DocumentValidator {
         }
     }
 }
+
+/**
+ * [ImageCrop] 의미 계약 위반 진단 항목 ([DocumentValidator.adviseImageCrop] 결과 원소).
+ *
+ * 비-throw advisory 전용 — 로드된 crop 의 계약 위반을 보고할 뿐, 강제 / 수정하지 않습니다.
+ *
+ * @property elementId 위반 crop 을 보유한 [ImageElement] 의 식별자.
+ * @property crop 계약을 위반한 원본 [ImageCrop] 값 (진단용, 원본 그대로).
+ * @property message 위반 사유 (사람이 읽을 수 있는 형태).
+ */
+data class CropAdvisory(
+    val elementId: ElementId,
+    val crop: ImageCrop,
+    val message: String
+)

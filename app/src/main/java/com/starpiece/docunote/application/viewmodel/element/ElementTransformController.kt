@@ -103,7 +103,7 @@ class ElementTransformController<E : PageElement>(
         )
 
     private val _mode = MutableStateFlow(ElementTransformMode.IDLE)
-    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING). */
+    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING). */
     val mode: StateFlow<ElementTransformMode> = _mode.asStateFlow()
 
     // ==================== ephemeral owner (cross-page 재귀속 SSoT) ====================
@@ -150,6 +150,16 @@ class ElementTransformController<E : PageElement>(
      */
     private var grabSnapshot: E? = null
 
+    /**
+     * crop 세션 진입 시점([enterCropMode]) element 스냅샷 — crop 세션의 커밋 dirty-guard 와
+     * 세션-전체 취소([cancelCrop]) 의 base.
+     *
+     * [grabSnapshot] 이 crop 핸들 drag 1회의 grab-base(매 release 마다 갱신)인 것과 달리, 본
+     * 스냅샷은 crop 세션 전체(enter→여러 핸들 drag→commit/cancel)의 시작 상태를 붙잡아, 세션
+     * 종료 시 «무변경이면 dispatch 0» dirty-guard 와 세션 취소 원복의 기준이 됩니다.
+     */
+    private var cropSessionBase: E? = null
+
     // ==================== 공통 표면 ====================
 
     /**
@@ -177,14 +187,22 @@ class ElementTransformController<E : PageElement>(
         _ephemeralOwnerPageId.value = null
         _mode.value = ElementTransformMode.IDLE
         grabSnapshot = null
+        // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
+        // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
+        cropSessionBase = null
     }
 
     /**
      * 선택 element 기준 handle grab 판정.
      *
      * 회전 element 는 [rebuilder.inverseTransformPoint] 로 원본 geometry 공간으로 역변환한 후
-     * [HandlePosition.boundsHandlePositions] + [HandlePosition.findHandleAt] 로 핸들 판정합니다
-     * (회전 역변환 내부 처리). 선택 element 가 없으면 null.
+     * [HandlePosition.findHandleAt] 로 핸들 판정합니다 (회전 역변환 내부 처리). 선택 element 가
+     * 없으면 null.
+     *
+     * **mode 분기 (crop 핸들 hit 분리)**: [ElementTransformMode.CROPPING] 중에는 crop window
+     * 8방향 [HandlePosition.cropHandlePositions] (crop 핸들) 만 판정 대상으로 노출하고, 그 외
+     * mode 에서는 bounds 8방향 + 회전 [HandlePosition.boundsHandlePositions] (resize 핸들) 을
+     * 판정합니다. crop mode 에선 resize 핸들이 미노출되어 hit 반경 중첩 충돌이 원천 차단됩니다.
      *
      * [radius] 는 핸들 잡기 판정 반경(EMU)으로, 호출 레이어가 화면 배율(scale)에 따라 보정한
      * 값을 주입합니다 — 저배율에서 화면상 일정 px 의 잡기 면적을 유지하기 위함입니다(zoom 보정).
@@ -200,8 +218,17 @@ class ElementTransformController<E : PageElement>(
         radius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS
     ): HandlePosition? {
         val element = _selectedElement.value ?: return null
+        val cropping = _mode.value == ElementTransformMode.CROPPING
+        // hit 역변환 pivot 은 rebuilder 가 element transform pivot(이미지·도형 공히 가시 crop-window
+        // 중심 = bounds.center)으로 강결합한다 — 프리뷰·committed·핸들 렌더가 모두 동일 pivot 이라 핸들
+        // 마커와 hit 판정이 어긋나지 않는다. cropping 은 판정 대상 핸들 집합(crop 창 8방향 vs bounds
+        // 8방향+회전)만 가른다.
         val localPoint = rebuilder.inverseTransformPoint(element, point)
-        val handles = HandlePosition.boundsHandlePositions(element.bounds)
+        val handles = if (cropping) {
+            HandlePosition.cropHandlePositions(element.bounds)
+        } else {
+            HandlePosition.boundsHandlePositions(element.bounds)
+        }
         return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, radius)
     }
 
@@ -223,6 +250,9 @@ class ElementTransformController<E : PageElement>(
      */
     fun containsBody(point: PointEMU): Boolean {
         val element = _selectedElement.value ?: return false
+        // body 판정도 findHandleAt 과 동일 pivot 규약을 공유한다 — rebuilder 가 element transform
+        // pivot(이미지·도형 공히 가시 crop-window 중심 = bounds.center)으로 역변환한다(DRY, 단일
+        // page-agnostic 소스).
         val localPoint = rebuilder.inverseTransformPoint(element, point)
         return element.bounds.contains(localPoint.x, localPoint.y)
     }
@@ -278,7 +308,8 @@ class ElementTransformController<E : PageElement>(
      * (dispatch 0).
      *
      * grab 시점 스냅샷([beginTransform] 보관) 을 base 로 grab 이후 누적 total-delta 를 재적용
-     * 합니다 — Image scale 곱산의 frame-증분 누적 drift 차단.
+     * 합니다. Image resize 는 bounds 를 가법적으로 재산출(scale identity)하므로 곱산 drift 가 없으며,
+     * grab-base 는 drift 차단이 아니라 Shape resize 와의 시그니처 규약 통일 목적입니다.
      *
      * @param handle 드래그 중인 핸들.
      * @param totalDeltaX grab 이후 누적 X 변위 (EMU).
@@ -299,6 +330,127 @@ class ElementTransformController<E : PageElement>(
         val current = _selectedElement.value ?: return
         _mode.value = ElementTransformMode.ROTATING
         _selectedElement.value = rebuilder.rebuildRotated(current, angleDelta)
+    }
+
+    // ==================== crop 편집 (이미지 전용, 공유 controller 코드) ====================
+
+    /**
+     * crop 편집 진입 — 선택 element 를 crop mode 로 전환합니다 (dispatch 0).
+     *
+     * 진입 시점 element 를 [cropSessionBase] 로 붙잡아 세션 종료의 dirty-guard / 세션 취소
+     * 원복 base 로 삼고, mode 를 [ElementTransformMode.CROPPING] 으로 전이합니다. ephemeral
+     * ([selectedElement]) 은 committed-form(진입 시점 그대로) 을 유지하며, crop 핸들 drag 전까지
+     * 아무 변화도 커밋하지 않습니다. 선택 element 가 없으면 no-op.
+     *
+     * crop 은 move 전용 cross-page 재귀속([rebaseOwner]) 경로를 배선하지 않으므로 세션 내내
+     * owner 가 불변 — 항상 same-page 커밋([commitCrop] 의 단일 ReplaceOverlay)입니다.
+     */
+    fun enterCropMode() {
+        val element = _selectedElement.value ?: return
+        cropSessionBase = element
+        _mode.value = ElementTransformMode.CROPPING
+    }
+
+    /**
+     * crop 핸들 drag — grab 시점([beginTransform] 이 보관한 [grabSnapshot]) 기준 grab-base
+     * total-delta 로 crop window 를 조정하고 ephemeral 을 committed-form 으로 갱신합니다 (dispatch 0).
+     *
+     * 산식은 [ImageCropGeometry] (crop 산식 SSoT) 에 위임합니다:
+     * 1. `F = uncrop(base.bounds, base.crop)` — full-source frame 역산.
+     * 2. `newRect = adjustCropRect(base.bounds, handle, Δ, F)` — 핸들 방향 경계 이동 + frame clamp +
+     *    최소 crop window.
+     * 3. `newCrop = normalizeAndFold(cropRectToFraction(newRect, F))` — 분율화 + clamp + 전체→null fold.
+     * 4. ephemeral = committed-form([rebuilder.rebuildCropped]: bounds=newRect, style.crop=newCrop,
+     *    crop 외 필드 base 보존).
+     *
+     * 입력은 content-global 두 hit 점 [grab] (핸들 grab 시점) · [cur] (현재 프레임) 입니다. 두 점을
+     * 각각 [rebuilder.inverseTransformPoint] (hit 판정과 동일 inverse SSoT) 로 element 로컬 공간에
+     * 역변환한 뒤 **차분**해 crop window 이동 delta 로 사용합니다. 두 점 차분에서 offset·pivot 병진이
+     * 상쇄되어 선형부 `S⁻¹·R⁻¹` 만 남으므로(legacy scale≠1 de-scale · 회전 de-rotate 동시 정합),
+     * pivot 규약(`bounds.center`)과 무관하게 정합합니다 — resize 후 crop(배율) / rotate 후 crop(회전)이
+     * 화면 delta 를 로컬 공간으로 정확히 사상합니다. 두 점 차분은 pivot 결정과 독립입니다.
+     *
+     * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
+     * element 가 없으면 no-op.
+     *
+     * @param handle drag 중인 crop 핸들 (CROP_\* — 부호로 이동 경계 결정).
+     * @param grab 핸들 grab 시점 content-global hit 점 (EMU).
+     * @param cur 현재 프레임 content-global hit 점 (EMU).
+     */
+    fun crop(handle: HandlePosition, grab: PointEMU, cur: PointEMU) {
+        val base = grabSnapshot ?: _selectedElement.value ?: return
+        // 두 hit 점을 각각 element 로컬 공간으로 역변환 후 차분 — 선형부 S⁻¹R⁻¹ 만 남긴다(offset·pivot
+        // 병진 상쇄). hit 판정과 동일한 inverseTransformPoint 를 재사용하므로 crop delta 와 hit-test 가
+        // 동일 inverse 규약을 공유한다(drift 0). raw 화면 차 cur−grab 는 legacy scale≠1 de-scale ·
+        // 회전 de-rotate 를 놓쳐 crop window 가 과/오이동한다.
+        val localGrab = rebuilder.inverseTransformPoint(base, grab)
+        val localCur = rebuilder.inverseTransformPoint(base, cur)
+        val totalDx = localCur.x - localGrab.x
+        val totalDy = localCur.y - localGrab.y
+        val frame = ImageCropGeometry.uncrop(base.bounds, rebuilder.currentCrop(base))
+        val newRect = ImageCropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, frame)
+        val newCrop = ImageCropGeometry.normalizeAndFold(
+            ImageCropGeometry.cropRectToFraction(newRect, frame)
+        )
+        _mode.value = ElementTransformMode.CROPPING
+        _selectedElement.value = rebuilder.rebuildCropped(base, newRect, newCrop)
+    }
+
+    /**
+     * crop 세션 커밋 — 세션 내 변경이 있으면 단일 [EditorCommand.ReplaceOverlay] 로 커밋하고
+     * mode 를 SELECTED 로 되돌립니다 (single-commit-on-exit).
+     *
+     * # 단일 Undo entry
+     *
+     * crop 핸들 drag 는 세션 내 여러 번 발생해도 매번 dispatch 0([crop]) 이고, [finishTransform]
+     * 은 CROPPING 중 defer(early-return) 하므로, 세션 전체가 종료 시점의 본 커밋 1회로만 도메인에
+     * 반영됩니다 — 다중 핸들 세션이 단일 ReplaceOverlay(= Undo entry 1) 로 통합됩니다. crop 은
+     * 항상 same-page 이므로 [replace] 의 same-page ReplaceOverlay 경로를 재사용합니다.
+     *
+     * # dirty-guard (무변경 = dispatch 0)
+     *
+     * [ImageElement] 등 element 는 `equals()` 미오버라이드 plain class(reference 동등)이므로 element
+     * 전체 `==` 는 서로 다른 인스턴스면 항상 spurious dispatch 를 유발합니다. 따라서 crop 이 실제로
+     * 바꾸는 필드(`bounds` + `style.crop`)만 value 비교합니다 — `bounds`([RectEMU]) 와
+     * [rebuilder.currentCrop] ([ImageCrop], 둘 다 data class value 동등). crop 편집은 border 등 다른
+     * style 필드를 건드리지 않으므로(rebuildCropped 가 withCrop=copy 로 보존) 이 두 필드 비교가
+     * style 전체 비교와 동치입니다. 무변경 세션(핸들 미조정 enter→commit)은 dispatch 0.
+     *
+     * CROPPING 이 아니면 no-op (오호출 방어).
+     */
+    fun commitCrop() {
+        if (_mode.value != ElementTransformMode.CROPPING) return
+        val base = cropSessionBase
+        val ephemeral = _selectedElement.value
+        if (base != null && ephemeral != null) {
+            val changed = ephemeral.bounds != base.bounds ||
+                rebuilder.currentCrop(ephemeral) != rebuilder.currentCrop(base)
+            if (changed) {
+                replace(ephemeral)
+            }
+        }
+        _mode.value = ElementTransformMode.SELECTED
+        cropSessionBase = null
+        grabSnapshot = null
+    }
+
+    /**
+     * crop 세션-전체 취소 — 진입 시점([cropSessionBase]) 으로 ephemeral 을 원복하고 mode 를
+     * SELECTED 로 되돌립니다 (dispatch 0).
+     *
+     * crop 핸들 drag 도중 2-finger conflict 등으로 발생하는 mid-drag 취소([cancelTransform] 의
+     * CROPPING 분기 — 현재 핸들 drag 만 원복, 세션 유지)와 달리, 본 메서드는 세션 전체를 취소하여
+     * 진입 시점 상태로 되돌립니다.
+     *
+     * CROPPING 이 아니면 no-op ([commitCrop] 과 대칭 오호출 방어) — 세션 밖 stray/중복 호출이 mode 를
+     * SELECTED 로 뒤집어 IDLE↔SELECTED 불일치를 만드는 것을 차단합니다.
+     */
+    fun cancelCrop() {
+        if (_mode.value != ElementTransformMode.CROPPING) return
+        cropSessionBase?.let { _selectedElement.value = it }
+        _mode.value = ElementTransformMode.SELECTED
+        cropSessionBase = null
+        grabSnapshot = null
     }
 
     /**
@@ -385,8 +537,21 @@ class ElementTransformController<E : PageElement>(
      * 후 committed 가 신 owner 를 반영하기 전, effective 위치는 이미 새 owner page-local 로 정합됨) 에
      * 렌더가 어긋나지 않도록, ephemeral owner 를 유지한 채 다음 committed document emit 에서 재정합
      * 관찰자가 committed owner 로 재동기화(인계) 합니다.
+     *
+     * # crop 핸들 release defer (single-commit-on-exit)
+     *
+     * CROPPING 중 crop 핸들 release([ElementTransformMode.CROPPING] 은 [isTransforming] 에 포함)는
+     * 여기서 dispatch 하지 않고 defer(early-return) 합니다 — crop 세션 커밋은 세션 종료 시 [commitCrop]
+     * 이 same-page ReplaceOverlay 로 단독 담당하므로, 다중 핸들 release 마다 커밋되면 세션이 여러 Undo
+     * entry 로 쪼개집니다. defer 로 crop 세션이 단일 Undo entry 로 통합됩니다.
      */
     fun finishTransform() {
+        if (_mode.value == ElementTransformMode.CROPPING) {
+            // crop 핸들 release — 커밋은 commitCrop(세션 종료) 이 전담(single-commit-on-exit).
+            // grabSnapshot 은 다음 crop 핸들 grab 을 위해 해제.
+            grabSnapshot = null
+            return
+        }
         val transformed = _mode.value.isTransforming
         if (transformed) {
             val element = _selectedElement.value
@@ -420,8 +585,20 @@ class ElementTransformController<E : PageElement>(
      * drag 취소(onDragCancel — 2-finger 등) — grab 스냅샷으로 ephemeral 원복, dispatch 0.
      *
      * 선택은 유지(mode = SELECTED) 하되 변환 미리보기만 원복합니다.
+     *
+     * # crop mid-drag 취소 (세션 유지)
+     *
+     * CROPPING 중 crop 핸들 drag 도중 취소가 발화하면, 현재 핸들 drag 만 [grabSnapshot] 으로
+     * 원복하되 mode 는 CROPPING 을 유지하여 crop 세션([cropSessionBase]) 을 이탈시키지 않습니다
+     * (세션 전체 취소는 [cancelCrop]). 이 분기가 없으면 아래 공통 경로가 mode 를 SELECTED 로
+     * 뒤집어 mid-drag 취소가 crop 세션을 이탈시키고 [cropSessionBase] 가 dangling 으로 남습니다.
      */
     fun cancelTransform() {
+        if (_mode.value == ElementTransformMode.CROPPING) {
+            grabSnapshot?.let { _selectedElement.value = it }
+            grabSnapshot = null
+            return
+        }
         val snapshot = grabSnapshot
         if (snapshot != null) {
             _selectedElement.value = snapshot

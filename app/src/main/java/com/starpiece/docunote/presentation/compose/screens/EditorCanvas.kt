@@ -247,8 +247,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
  *   menu 통합 신호 (page-local EMU anchor). non-null 시 [SelectedElementContextMenu] Popup 을
  *   screen-space 로 표시한다. null 시 메뉴 미표시.
+ * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
+ *   element type 에 따라 구성한다 (이미지 = 자르기 + 삭제, 도형 = 삭제).
  * @param onSelectedElementDelete context menu 삭제 액션 hub callback. EditorScreen 의 삭제
  *   dispatch hub 로 위임 (event up, dispatch 직접 호출 금지).
+ * @param onSelectedElementCrop context menu 자르기 액션 hub callback. EditorScreen 의 crop 진입
+ *   hub 로 위임 (이미지 crop 편집 진입 보조 경로).
  * @param onSelectedElementDismiss context menu 비-삭제 닫기 (외부 tap 등) hub callback.
  *   EditorScreen 의 닫기 hub 로 위임.
  * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
@@ -292,7 +296,10 @@ fun EditorCanvas(
     imageViewModel: ImageViewModel? = null,
     elementControllers: ElementControllerSet? = null,
     selectedElementContextMenuRequest: ContextMenuRequest? = null,
+    selectedElementMenuActions: List<SelectedElementMenuAction> =
+        listOf(SelectedElementMenuAction.Delete),
     onSelectedElementDelete: () -> Unit = {},
+    onSelectedElementCrop: () -> Unit = {},
     onSelectedElementDismiss: () -> Unit = {},
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
@@ -338,6 +345,11 @@ fun EditorCanvas(
         ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
     val imageAwaitingCommit = rememberAwaitingCommit(imageMode, documentVersion)
     val imageEphemeralActive = isEphemeralActive(imageMode, imageAwaitingCommit)
+    // crop 편집(CROPPING) 프리뷰 게이트 — imageMode.isCropping 단일 참조. true 인 동안 ImageLayer 가
+    //   committed·resize-핸들 대신 편집 전용 프리뷰(full source + dim + crop 창 + crop 핸들)를 그린다.
+    //   CROPPING 은 isTransforming 에 포함되므로 imageEphemeralActive 도 true → committed viewport
+    //   skip 이 동일 술어로 자동 발화(선택 element 이중 draw 회피).
+    val imageCropPreviewActive = imageMode.isCropping
     val imageEphemeralOwnerPageId by (imageViewModel?.imageEphemeralOwnerPageId
         ?: remember { MutableStateFlow<PageId?>(null) }).collectAsState()
 
@@ -866,6 +878,7 @@ fun EditorCanvas(
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
+                    cropPreviewActive = imageCropPreviewActive,
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.7f)
@@ -949,8 +962,10 @@ fun EditorCanvas(
         // anchor 가 이미 screen px 로 환산된 절대 좌표이므로 Popup 을 graphicsLayer transform 밖
         // (outer Box) 에 둔다 — transform 이중 적용 차단 (EditorInputLayer 와 동일 배치 원칙).
         //
-        // 삭제 액션 (event up) 은 EditorScreen 의 [onSelectedElementDelete] hub 로 위임한다
-        // (dispatch 직접 호출 금지). 외부 tap dismiss 는 Popup onDismissRequest -> EditorScreen 의
+        // 액션 (event up) 은 EditorScreen hub 로 위임한다 — 삭제는 [onSelectedElementDelete],
+        // 자르기는 [onSelectedElementCrop] (dispatch 직접 호출 금지). 목록은 활성 신호의 element
+        // type 에 따라 EditorScreen 이 [selectedElementMenuActions] 로 구성한다. 외부 tap
+        // dismiss 는 Popup onDismissRequest -> EditorScreen 의
         // [onSelectedElementDismiss] hub 로 합류한다 (back / 선택 해제 트리거는 EditorScreen 에 결선).
         // ============================================================================
         if (selectedElementContextMenuRequest != null) {
@@ -966,8 +981,13 @@ fun EditorCanvas(
             if (anchorScreenPx != null) {
                 SelectedElementContextMenu(
                     anchorScreenPx = anchorScreenPx,
-                    actions = listOf(SelectedElementMenuAction.Delete),
-                    onAction = { onSelectedElementDelete() },
+                    actions = selectedElementMenuActions,
+                    onAction = { action ->
+                        when (action) {
+                            SelectedElementMenuAction.Crop -> onSelectedElementCrop()
+                            SelectedElementMenuAction.Delete -> onSelectedElementDelete()
+                        }
+                    },
                     onDismiss = { onSelectedElementDismiss() }
                 )
             }
@@ -997,10 +1017,13 @@ private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolea
 /**
  * release-frame documentVersion 스냅샷 기반 `awaitingCommit` 산출 (게이팅 SSoT 입력).
  *
- * [mode] 가 조작 중(MOVING / RESIZING / ROTATING)에서 SELECTED 로 전이하는 순간(release)에 그 프레임의
- * [documentVersion] 을 스냅샷한다. ReplaceOverlay 커밋이 documentVersion 을 그 스냅샷 초과로 증가시키면
- * commit 반영 완료로 보고 `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인
- * 동안 true 다. 조작 중에는 false (mode 단독으로 [isEphemeralActive] 가 이미 true).
+ * [mode] 가 조작 중([ElementTransformMode.isTransforming] — MOVING / RESIZING / ROTATING / CROPPING)에서
+ * SELECTED 로 전이하는 순간(release / crop 커밋)에 그 프레임의 [documentVersion] 을 스냅샷한다.
+ * ReplaceOverlay 커밋이 documentVersion 을 그 스냅샷 초과로 증가시키면 commit 반영 완료로 보고
+ * `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인 동안 true 다. crop 은
+ * CROPPING→SELECTED(commitCrop) 전이가 동일 경로로 흡수되어, commit 미반영 1-frame 동안 프리뷰 대신
+ * committed-form ephemeral 이 유지되므로 settle-gap 깜빡임이 없다. 조작 중에는 false (mode 단독으로
+ * [isEphemeralActive] 가 이미 true).
  *
  * 회수(recovery): finishTransform 의 owner-null no-op 경로처럼 release 가 documentVersion 을 증가시키지
  * 않는 경우 commit 신호가 영영 오지 않으므로, mode 가 SELECTED 를 벗어나는(deselect / 재-grab) 다음 전이가

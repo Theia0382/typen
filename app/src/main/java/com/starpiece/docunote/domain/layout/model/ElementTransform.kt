@@ -158,6 +158,85 @@ data class ElementTransform(
     }
 
     /**
+     * 화면(전역) delta 를 이 변환의 **회전만** 역적용해 로컬 geometry 공간의 delta 로 되돌립니다
+     * (scale·offset 무관). resize 시 화면 드래그 delta 를 비회전 로컬 좌표계로 옮겨 핸들 정점을
+     * 이동할 때 사용하며, image/shape resize 가 공유하는 회전 역변환 delta 의 단일 정의입니다
+     * (SSoT/DRY). scale 을 배제하는 이유는 resize 가 bounds 를 크기 SSoT 로 두고 `scale` 을 identity
+     * 로 리셋하기 때문입니다(로컬 delta 는 원본 scale 이 아닌 회전만 되돌린 좌표계에서 적용). 각도는
+     * `−rotation` 을 사용해 [apply] 의 순방향 회전을 역회전합니다. `rotation == 0` 이면 원본 delta 를
+     * 그대로 반환합니다(무변).
+     *
+     * @param deltaX 화면 X delta (EMU).
+     * @param deltaY 화면 Y delta (EMU).
+     * @return 로컬 geometry 공간의 delta (EMU).
+     */
+    fun inverseRotateDelta(deltaX: Long, deltaY: Long): PointEMU {
+        if (rotation == 0f) return PointEMU(deltaX, deltaY)
+        val rad = -Math.toRadians(rotation.toDouble())
+        val cosR = cos(rad)
+        val sinR = sin(rad)
+        return PointEMU(
+            (deltaX * cosR - deltaY * sinR).toLong(),
+            (deltaX * sinR + deltaY * cosR).toLong()
+        )
+    }
+
+    /**
+     * 중심-이동 보상 병진 `(M − I)·v` — 선형부 `M = R_θ · S` 만 적용한 뒤 원본 벡터를 뺀 값입니다.
+     *
+     * pivot = `bounds.center` 규약의 변환에서, 회전/스케일 불변점(bounds 중심)이 [v] 만큼 이동할 때
+     * 가시 내용을 화면상 고정(anchor)하려면 이 반환값을 `offset` 에 더합니다. 반환은 **보상량 그 자체**
+     * (`M·v` 선형부 이미지가 아니라 `(M − I)·v`)이므로, 소비자가 별도로 `−v` 를 재차 처리할 필요가
+     * 없습니다.
+     *
+     * 이미지 crop-window 중심 이동 보상과 회전 element resize 중심-이동 보정이 동일 형식을 사용하므로,
+     * 단일 정의로 수렴시켜 이중 정의·부호 오차를 차단합니다(SSoT). [apply] 의 선형부(Scale → Rotate
+     * 순서)와 동형이며 offset·pivot 은 관여하지 않습니다.
+     *
+     * @param v 중심 이동 벡터 (EMU) — 일반적으로 `새 중심 − 옛 중심`.
+     * @return 보상 병진 `(M − I)·v` (EMU).
+     */
+    fun linearDelta(v: PointEMU): PointEMU {
+        // 선형부 M = R_θ · S 적용 (Scale 먼저, Rotate 나중 — apply 순서와 동형).
+        var x = v.x * scaleX.toDouble()
+        var y = v.y * scaleY.toDouble()
+        if (rotation != 0f) {
+            val rad = Math.toRadians(rotation.toDouble())
+            val cosR = cos(rad)
+            val sinR = sin(rad)
+            val rx = x * cosR - y * sinR
+            val ry = x * sinR + y * cosR
+            x = rx
+            y = ry
+        }
+        // (M − I)·v = M·v − v.
+        return PointEMU((x - v.x).toLong(), (y - v.y).toLong())
+    }
+
+    /**
+     * 중심-이동 보상이 반영된 변환 — pivot(`bounds.center`) 규약의 변환에서 회전/스케일 불변점이
+     * [oldCenter]→[newCenter] 로 이동할 때 가시 내용을 화면상 고정(anchor)하기 위해, 보상 병진
+     * `(M − I)·(newCenter − oldCenter)` 를 [offset] 에 더한 새 변환을 반환합니다.
+     *
+     * 이미지 resize 회전보정 · 이미지 crop-window 중심 이동 baking · 도형 resize 회전보정이 모두
+     * 동일 orchestration(중심차 → [linearDelta] → offset 가산)을 공유하므로 단일 경로로 수렴시켜
+     * 이중 정의를 차단합니다(SSoT). 보상량이 0(중심 불변 또는 선형부 항등)이면 원본 변환을 그대로
+     * 반환합니다(무회귀).
+     *
+     * @param oldCenter 이동 전 중심 (EMU).
+     * @param newCenter 이동 후 중심 (EMU).
+     * @return 보상 병진이 offset 에 baking 된 변환. 보상 0 이면 [this].
+     */
+    fun compensatedForCenterShift(oldCenter: PointEMU, newCenter: PointEMU): ElementTransform {
+        val comp = linearDelta(PointEMU(newCenter.x - oldCenter.x, newCenter.y - oldCenter.y))
+        return if (comp.x != 0L || comp.y != 0L) {
+            copy(offsetX = offsetX + comp.x, offsetY = offsetY + comp.y)
+        } else {
+            this
+        }
+    }
+
+    /**
      * 두 변환 결합
      *
      * 이동량은 합산, 회전은 합산, 스케일은 곱산합니다.

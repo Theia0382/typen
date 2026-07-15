@@ -124,6 +124,14 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         every {
             resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
         } returns hit
+        // page-agnostic 핸들 grab 경로(resolveSelfHandle)가 owner-page-local unclamped 사상을 쓴다.
+        // owner==band(단일 page) 최빈 케이스에서 owner-local 은 page-local 과 ≤1 EMU 동치이므로
+        // hit.point 로 스텁한다(미스텁 시 relaxed mock 이 (0,0) 을 반환해 origin element 핸들 오검출).
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                any(), any(), any(), any(), any(), any(), any(), any()
+            )
+        } returns hit?.point
     }
 
     private fun resolve(controllers: ElementControllerSet?): HitTarget = resolveHit(

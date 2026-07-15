@@ -44,6 +44,7 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +55,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -103,6 +105,14 @@ class ResolveHitTest : BaseTest() {
         every {
             resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
         } returns hit
+        // page-agnostic 핸들 grab 경로(resolveSelfHandle)는 owner-page-local unclamped 사상을 쓴다.
+        // owner==band(단일 page) 최빈 케이스에서 owner-local 은 page-local 과 ≤1 EMU 동치이므로
+        // hit.point 로 스텁한다. page-out 확장 케이스는 개별 테스트에서 이 스텁을 override 한다.
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                any(), any(), any(), any(), any(), any(), any(), any()
+            )
+        } returns hit?.point
     }
 
     private fun resolve(
@@ -380,8 +390,8 @@ class ResolveHitTest : BaseTest() {
 
     @Test
     fun `resolveHit — 선택 element handle down 시 handle 우선(self-hit 미진입) (TC-R1)`() = runTest {
-        // step2 handle 이 step3.5 self-hit 보다 앞이므로, handle 잡힘 시 즉시 Element(grabbedHandle
-        //   non-null) 반환하고 self-hit 에 도달하지 않는다 → resize/rotate 비회귀.
+        // step1 page-agnostic handle 이 step3 self-body 보다 앞이므로, handle 잡힘 시 즉시
+        //   Element(grabbedHandle non-null) 반환하고 self-body 에 도달하지 않는다 → resize/rotate 비회귀.
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // BOTTOM_RIGHT handle(1000000,1000000) 위 점 → handle hit.
@@ -555,6 +565,213 @@ class ResolveHitTest : BaseTest() {
         assertEquals(ownerPageId, element.grabBase.pageId)
         // 부작용 0 — resolveHit 은 select 람다 미실행.
         assertNull(sc.selectedId.value)
+    }
+
+    // ========================================
+    // page-agnostic 핸들 grab (resolveSelfHandle — owner-page-local unclamped)
+    //
+    // 핸들 판정을 firstHit(page-local, clamp+band-null) 앞으로 옮기고, 선택 element 의 owner page
+    // 기준 unclamped 좌표로 findHandleAt 을 호출한다. in-page 는 기존과 (좌표 허용오차 내) 동치,
+    // page-out(cross-band / 수평 / 첫 page 위 음수 Y)에서만 확장된다(crop/resize/rotation 공통).
+    // ========================================
+
+    /** owner-page-local 좌표 스텁 override — page-local(null 등)과 독립으로 핸들 좌표를 주입한다. */
+    private fun stubOwnerLocal(point: PointEMU?) {
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                any(), any(), any(), any(), any(), any(), any(), any()
+            )
+        } returns point
+    }
+
+    private fun assertPointWithin(expected: PointEMU, actual: PointEMU, tolerance: Long) {
+        assertTrue(
+            "expected $expected within ±$tolerance of $actual",
+            kotlin.math.abs(expected.x - actual.x) <= tolerance &&
+                kotlin.math.abs(expected.y - actual.y) <= tolerance
+        )
+    }
+
+    @Test
+    fun `resolveHit — in-page image 핸들 grab → Element(handle non-null, grabBase owner 쌍 ±2 EMU) (TC-InPage-Image)`() = runTest {
+        // owner==band(단일 page) — owner-local 이 page-local 과 ≤1 EMU 동치라 기존 handle 경로와
+        //   (좌표 허용오차 내) 동일한 Element 를 산출한다.
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        val handlePoint = PointEMU(1_000_000, 1_000_000) // BOTTOM_RIGHT
+        stubResolver(PageLocalHit(pageId, handlePoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(image.id, element.elementId)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
+        // grabBase = (owner pageId, owner-local). owner==band 라 pageId 동일, point≈handlePoint(±2 EMU).
+        assertEquals(pageId, element.grabBase.pageId)
+        assertPointWithin(handlePoint, element.grabBase.point, tolerance = 2)
+    }
+
+    @Test
+    fun `resolveHit — in-page shape 핸들 grab → Element(handle non-null) (TC-InPage-Shape, AC5 대칭)`() = runTest {
+        // AC5 image+shape 대칭 — shape 선택 핸들도 동일 page-agnostic 경로로 산출.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val handlePoint = PointEMU(1_000_000, 1_000_000) // BOTTOM_RIGHT
+        stubResolver(PageLocalHit(pageId, handlePoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
+        assertEquals(pageId, element.grabBase.pageId)
+        assertPointWithin(handlePoint, element.grabBase.point, tolerance = 2)
+    }
+
+    @Test
+    fun `resolveHit — page-out resize 핸들 grab (page-local null, owner-local hit) → Element (TC-PageOut-Resize)`() = runTest {
+        // 버그 Y 핵심: 핸들이 owner page 밖으로 돌출해 page-local(clamp+band-null)이 null 을
+        //   반환해도, owner-page-local unclamped 사상이 핸들을 포착해 Element(handle non-null)을 낳는다.
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        stubResolver(null)                       // page-local miss (page-out clamp/band-null)
+        stubOwnerLocal(PointEMU(1_000_000, 1_000_000)) // owner-local 은 BOTTOM_RIGHT 위 좌표
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(image.id, element.elementId)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
+        assertEquals(pageId, element.grabBase.pageId)
+        assertPointWithin(PointEMU(1_000_000, 1_000_000), element.grabBase.point, tolerance = 2)
+    }
+
+    @Test
+    fun `resolveHit — page-out rotation 핸들 grab (owner-local 음수 Y, cross-band 상향 모사) → Element (TC-PageOut-Rotation)`() = runTest {
+        // ROTATION 핸들 = (centerX, top - ROTATION_HANDLE_OFFSET) = (500000, -180000) — owner page 위(음수 Y).
+        //   본 테스트는 resolver 를 완전 stub 하여 라우팅 계약만 격리 검증한다: owner-local 이 음수 Y 를 보존
+        //   (page-local clamp 는 Y 를 0 으로 절단해 rotation 핸들 miss)하면 findHandleAt 이 ROTATION 을 낳음을
+        //   봉인한다. 음수 owner-local Y 가 물리적으로 실현되는 경로는 owner≠band 인 multi-page cross-band
+        //   상향뿐이다(첫 page 위 = content Y<0 은 세로 extent 밖 → 실 resolver null, UDQ-3=A 수용 한계). 실
+        //   ViewportManagerImpl + multi-page 로 그 실현 경로를 봉인하는 것은 ResolveHitPageOutRealResolverTest(Stage 17).
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        stubResolver(null)
+        stubOwnerLocal(PointEMU(500_000, -180_000)) // ROTATION handle
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)                          // SELECTED → boundsHandlePositions(ROTATION 포함)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(image.id, element.elementId)
+        assertEquals(HandlePosition.ROTATION, element.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — page-out crop 핸들 grab (CROPPING mode) → Element (TC-PageOut-Crop)`() = runTest {
+        // CROPPING mode → findHandleAt 이 cropHandlePositions 를 택일. crop=null 이라 cropRect=bounds
+        //   → CROP_BOTTOM_RIGHT=(1000000,1000000). page-out(page-local null) 에서도 owner-local 로 포착.
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        stubResolver(null)
+        stubOwnerLocal(PointEMU(1_000_000, 1_000_000)) // CROP_BOTTOM_RIGHT
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)
+        ic.enterCropMode()
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(image.id, element.elementId)
+        assertEquals(HandlePosition.CROP_BOTTOM_RIGHT, element.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — page-out resize 핸들 grab (shape, AC5 대칭) → Element (TC-PageOut-Shape)`() = runTest {
+        // AC5 image+shape 대칭 — shape resize 핸들도 page-out 에서 owner-local 로 포착.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        stubResolver(null)
+        stubOwnerLocal(PointEMU(1_000_000, 1_000_000)) // BOTTOM_RIGHT
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        assertNotNull(element.grabbedHandle)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
+        assertEquals(pageId, element.grabBase.pageId)
+    }
+
+    @Test
+    fun `resolveHit — 선택 없음 → resolveSelfHandle skip(owner-local 미호출) → 기존 firstHit 경로 (TC-NoSelection)`() = runTest {
+        // 선택이 없으면 resolveSelfHandle 은 selectedId null 로 즉시 skip — owner-local 사상을 호출조차
+        //   하지 않고 기존 firstHit(page-local) 경로로 진행한다. page hit + 선택 없음 → Text.
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        assertEquals(HitTarget.Text, resolve(set))
+        // 선택 없음 → resolveSelfHandle 즉시 skip(owner-local 사상 미호출) 봉인.
+        verify(exactly = 0) {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                any(), any(), any(), any(), any(), any(), any(), any()
+            )
+        }
+    }
+
+    @Test
+    fun `resolveHit — 선택 element + 핸들 미명중 down → resolveSelfHandle null → body·deselect 라우팅 불변 (TC-Precedence)`() = runTest {
+        // precedence reorder 회귀 가드 — 핸들을 firstHit 앞으로 옮겨도, 핸들 미명중 시 resolveSelfHandle
+        //   이 null 을 반환해 이하 body/first-select/deselect 라우팅으로 정상 fall-through 한다
+        //   (body/빈영역 tap 을 삼키지 않음).
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+
+        // (a) body 안 down(핸들 미명중, owner-local=center) → self-body body grab(grabbedHandle null).
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val bodySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val bodyResult = resolve(bodySet)
+        assertTrue(bodyResult is HitTarget.Element)
+        val bodyElement = bodyResult as HitTarget.Element
+        assertEquals(shape.id, bodyElement.elementId)
+        assertNull(bodyElement.grabbedHandle)
+
+        // (b) body 밖 빈 영역 down(핸들·body 미명중) → Empty(빈 영역 탭 = 해제, deselect 라우팅 불변).
+        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
+        val emptySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        assertEquals(HitTarget.Empty, resolve(emptySet))
     }
 
     // ========================================

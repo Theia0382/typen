@@ -4,6 +4,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -15,6 +16,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,8 +35,9 @@ import org.junit.Test
  *   false-green 을 차단.
  * - **누적 동치 (R8 — UX 격상)**: N-프레임 시퀀스 구동 결과 == 동일 총변위 단일 call.
  *   - move / rotate: frame-증분 additive 누적 == 단일 total.
- *   - resize: grab-base total-delta == 단일 total. Image scale 곱산의 frame-증분 누적 drift
- *     가 grab-base total-delta 로 차단됨을 명시 검증(증분 곱산은 drift).
+ *   - resize: grab-base total-delta == 단일 total. Image resize 는 잡은 정점만 이동해 bounds 모서리를
+ *     재산출(반대편 정점 고정)하고 `transform.scale` 을 identity 로 유지하므로(bounds 가 크기 SSoT)
+ *     산술이 가법이라 곱산 drift 가 구조적으로 부재하며, grab-base 는 Shape resize 와의 규약 통일 목적.
  */
 class ElementRebuilderTest : BaseTest() {
 
@@ -80,6 +83,17 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds)
         assertEquals(shape.transform, resized.transform) // rotation 0 → 보정 없음.
         assertEquals(shape.style, resized.style)
+    }
+
+    @Test
+    fun `Shape rebuildResized — CROP_ 핸들은 도형 geometry 불변 (D5=A 격리)`() {
+        // crop 핸들은 이미지 crop 창 전용 — 도형 리사이즈에 적용되지 않아 geometry/bounds 불변.
+        val shape = squareShape()
+
+        val cropped = shapeRebuilder.rebuildResized(shape, HandlePosition.CROP_TOP_LEFT, 100, 100)
+
+        assertEquals(shape.geometry, cropped.geometry)
+        assertEquals(shape.bounds, cropped.bounds)
     }
 
     @Test
@@ -135,16 +149,18 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
-    fun `Image rebuildResized — corner uniform scale 종횡비 유지`() {
-        // 1000x1000 image, BOTTOM_RIGHT, delta (100, 100).
-        // effectiveDx = 100*1 = 100, effectiveDy = 100*1 = 100.
-        // scaleByX = 1100/1000 = 1.1, scaleByY = 1100/1000 = 1.1 → uniform 1.1.
+    fun `Image rebuildResized — corner bounds 재산출 + scale identity`() {
+        // 1000x1000 image, BOTTOM_RIGHT, delta (100, 100). 잡은 꼭짓점 bottomRight (1000,1000) 만
+        // (1100,1100) 로 이동, 반대편 topLeft (0,0) 고정 → bounds 재산출 (0,0,1100,1100).
+        // D1: bounds 가 크기 SSoT 이므로 transform.scale 은 identity 로 유지(scale 미생산).
+        // 주: 정방+등량 delta 라 corner 종횡비 lock 과 2축 자유의 산출이 (0,0,1100,1100) 로 일치한다
+        // — 종횡비 lock semantics 의 판별은 비-정방 fixture 를 쓰는 ImageResizeAnchorGuardTest 소관.
         val image = squareImage()
         val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
-        assertEquals(1.1f, resized.transform.scaleX, 1e-4f)
-        assertEquals(1.1f, resized.transform.scaleY, 1e-4f)
-        assertEquals(image.bounds, resized.bounds) // bounds 불변.
+        assertEquals(1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(1f, resized.transform.scaleY, 1e-4f)
+        assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds) // bounds 모서리 재산출.
     }
 
     // ========================================
@@ -165,7 +181,10 @@ class ElementRebuilderTest : BaseTest() {
         val image = borderedImage()
         val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
-        assertEquals(1.1f, resized.transform.scaleX, 1e-4f)
+        // D1: bounds 모서리 재산출 + scale identity (bounds 가 크기 SSoT), style 보존.
+        assertEquals(1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(1f, resized.transform.scaleY, 1e-4f)
+        assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds)
         assertEquals(image.style, resized.style)
     }
 
@@ -225,7 +244,9 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
-    fun `Image resize 누적 동치 — grab-base total == 단일 total`() {
+    fun `Image resize 누적 동치 — grab-base total == 단일 total (bounds)`() {
+        // D1: resize 는 bounds 를 재산출한다. grab-base total-delta 는 중간 프레임과 무관하게
+        // 동일 bounds 를 산출한다(모두 grabSnapshot 기준 total-delta 적용).
         val image = squareImage()
 
         val grabSnapshot = image
@@ -234,29 +255,27 @@ class ElementRebuilderTest : BaseTest() {
 
         val single = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
-        assertEquals(single.transform.scaleX, ephemeral.transform.scaleX, 1e-4f)
-        assertEquals(single.transform.scaleY, ephemeral.transform.scaleY, 1e-4f)
+        assertEquals(single.bounds, ephemeral.bounds)
+        assertEquals(1f, ephemeral.transform.scaleX, 1e-4f)
+        assertEquals(1f, ephemeral.transform.scaleY, 1e-4f)
     }
 
     @Test
-    fun `Image resize 곱산 drift — frame-증분 누적은 grab-base total 과 불일치 (R8 근거)`() {
-        // 증분 곱산이 drift 함을 명시 — grab-base total-delta 설계 정당성.
-        // 단일 total (100,100): scale = 1100/1000 = 1.1.
+    fun `Image resize — bounds 재산출은 가법이라 scale 곱산 drift 부재 (identity SSoT)`() {
+        // 옛 설계는 frame-증분 scale 곱산이 drift 했다(1.05 * 1.05 = 1.1025 ≠ 1.1). D1 은 scale 을
+        // 생산하지 않고 bounds 를 가법 재산출하므로, frame-증분 체이닝도 grab-base total 과 동일
+        // bounds 로 수렴하고 scale 은 항상 identity — 곱산 drift 가 구조적으로 부재한다.
         val image = squareImage()
         val single = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
-        // frame-증분 곱산 (잘못된 방식): 매 프레임 직전 ephemeral 위 frame-증분 (50,50) 적용.
-        // frame1: 1050/1000 = 1.05 곱 → scaleX = 1.05.
-        // frame2: 직전 위 (50,50) → 1.05 * (1050/1000) = 1.1025 ≠ 1.1.
-        var driftEphemeral = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 50, 50)
-        driftEphemeral = imageRebuilder.rebuildResized(driftEphemeral, HandlePosition.BOTTOM_RIGHT, 50, 50)
+        // frame-증분 체이닝: 직전 ephemeral 위 (50,50) 두 번.
+        var chained = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 50, 50)
+        chained = imageRebuilder.rebuildResized(chained, HandlePosition.BOTTOM_RIGHT, 50, 50)
 
-        assertEquals(1.1f, single.transform.scaleX, 1e-4f)
-        assertEquals(1.1025f, driftEphemeral.transform.scaleX, 1e-4f)
-        assertTrue(
-            "frame-증분 곱산은 grab-base total 대비 drift",
-            kotlin.math.abs(driftEphemeral.transform.scaleX - single.transform.scaleX) > 1e-3f
-        )
+        assertEquals(RectEMU(0, 0, 1100, 1100), single.bounds)
+        assertEquals(single.bounds, chained.bounds) // 가법 재산출 → drift 없음(곱산과 대비).
+        assertEquals(1f, single.transform.scaleX, 1e-4f)
+        assertEquals(1f, chained.transform.scaleX, 1e-4f)
     }
 
     // ========================================
@@ -266,19 +285,98 @@ class ElementRebuilderTest : BaseTest() {
     @Test
     fun `Shape inverseTransformPoint — identity 는 동일 점`() {
         val shape = squareShape()
-        assertEquals(PointEMU(500, 500), shapeRebuilder.inverseTransformPoint(shape, PointEMU(500, 500)))
+        assertEquals(
+            PointEMU(500, 500),
+            shapeRebuilder.inverseTransformPoint(shape, PointEMU(500, 500))
+        )
     }
 
     @Test
     fun `Image inverseTransformPoint — identity 는 동일 점`() {
         val image = squareImage()
-        assertEquals(PointEMU(500, 500), imageRebuilder.inverseTransformPoint(image, PointEMU(500, 500)))
+        assertEquals(
+            PointEMU(500, 500),
+            imageRebuilder.inverseTransformPoint(image, PointEMU(500, 500))
+        )
+    }
+
+    // ========================================
+    // inverseTransformPoint — uniform bounds 중심 pivot (가시 crop-window 중심 / mode 무관)
+    // ========================================
+
+    @Test
+    fun `Image inverseTransformPoint — cropped 이미지는 bounds 중심 pivot (F 중심과 상이)`() {
+        // 비-항등 transform(scale 2배) + off-center crop → bounds 중심(가시 crop-window 중심) pivot 이
+        // F 중심과 상이해야 어느 pivot 이 적용됐는지 화면점으로 판별할 수 있다(항등/정중앙 crop 은
+        // 두 pivot 이 동일해 false-green).
+        // bounds = (200,200)-(600,600), 중심 (400,400).
+        // crop = (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = uncrop:
+        //   fullW = 400/0.4 = 1000, fullH = 1000. fullLeft = 200 - 0.2*1000 = 0, fullTop = 0.
+        //   F = (0,0,1000,1000), F 중심 (500,500). → bounds 중심(400,400) ≠ F 중심(500,500).
+        val bounds = RectEMU(200, 200, 600, 600)
+        val crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f)
+        val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = 0,
+            referenceKey = "media/img-test.png",
+            mimeType = "image/png",
+            transform = transform,
+            style = ImageStyle(crop = crop)
+        )
+        val point = PointEMU(700, 700)
+
+        // bounds 중심 pivot(400,400) 직접 적용과 정확 동치.
+        // scale 2배, pivot (400,400): invX = (700-400)/2 + 400 = 550. invY = 550.
+        val actual = imageRebuilder.inverseTransformPoint(image, point)
+        assertEquals(PointEMU(550, 550), actual)
+        assertEquals(transform.inverseApplyWithBounds(point, bounds), actual)
+
+        // F 중심 경로와 실제로 상이(bounds 중심 pivot 활성 — false-green 차단).
+        assertNotEquals(transform.inverseApply(point, 500, 500), actual)
+    }
+
+    @Test
+    fun `Image inverseTransformPoint — crop=null 이면 bounds 중심 (비-crop 무회귀)`() {
+        // crop==null → F==bounds → pivot 이 bounds 중심으로 환원(비-crop 무회귀).
+        val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0, 0, 1000, 1000),
+            zOrder = 0,
+            referenceKey = "media/img-test.png",
+            mimeType = "image/png",
+            transform = transform,
+            style = ImageStyle.DEFAULT
+        )
+        val point = PointEMU(700, 700)
+        val actual = imageRebuilder.inverseTransformPoint(image, point)
+        assertEquals(transform.inverseApplyWithBounds(point, image.bounds), actual)
     }
 
     @Test
     fun `rotationCenter — bounds 중심`() {
         assertEquals(PointEMU(500, 500), shapeRebuilder.rotationCenter(squareShape()))
         assertEquals(PointEMU(500, 500), imageRebuilder.rotationCenter(squareImage()))
+    }
+
+    @Test
+    fun `rotationCenter — cropped 이미지는 bounds 중심 + offset (F 중심과 상이)`() {
+        // off-center crop 으로 bounds 중심(400,400)이 F 중심(500,500)과 상이. transform.offset(30,-40)
+        // 가산 → 가시 중심 (430,360). crop 이미지의 회전 pivot 이 가시 crop-window 중심(bounds 중심)과
+        // 정합함을 입증한다(F 중심 500,500 + offset = 530,460 이면 RED — false-green 차단).
+        // bounds=(200,200,600,600) 중심(400,400). crop=(0.2,0.2,0.6,0.6) → F=(0,0,1000,1000) 중심(500,500).
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(200, 200, 600, 600),
+            zOrder = 0,
+            referenceKey = "media/img-test.png",
+            mimeType = "image/png",
+            transform = ElementTransform(offsetX = 30, offsetY = -40),
+            style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
+        )
+        assertEquals(PointEMU(430, 360), imageRebuilder.rotationCenter(image))
     }
 
     // ========================================

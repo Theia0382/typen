@@ -115,6 +115,72 @@ interface InputCoordinateResolver {
     ): PointEMU?
 
     /**
+     * Compose Canvas content-space pixel 좌표를 **[ownerPageId] 기준** page-local unclamped EMU
+     * [PointEMU] 로 변환한다 (inverse).
+     *
+     * [contentPixelToPageLocalEMU] 와 달리 band-search 로 소속 page 를 판정하지 않고 [ownerPageId]
+     * 를 직접 세로 원점 기준으로 삼는다. page bound clamp 도 적용하지 않으므로, pointer 가
+     * [ownerPageId] page 밖 (음수 / page 폭·높이 초과) 을 가리켜도 좌표를 절단 없이 산출한다 —
+     * owner page 밖 (cross-band / page 위 돌출) 으로 뻗은 핸들 grab 좌표의 목적지다.
+     *
+     * # 산식 — 기존 두 변환의 순수 합성 (신규 산식 없음)
+     *
+     * [contentPixelToContentGlobalEMU] (연속 content-global 공간) 에서 [ownerPageId] 의 세로 원점
+     * ([pageTopContentPx]) 을 EMU 로 감산한다:
+     *
+     * ```
+     * ownerLocal.x = global.x                                         (전 page 동일 X origin)
+     * ownerLocal.y = global.y - pixelToEMU(pageTopContentPx(ownerPageId))
+     * ```
+     *
+     * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward
+     * (`global.y = ownerLocal.y + pageTopEmu`) 를 round-trip 항등 (round 오차 이내) 으로 되돌린다.
+     *
+     * # [contentPixelToPageLocalEMU] 와의 in-page 동치 (≤1 EMU)
+     *
+     * pointer 가 [ownerPageId] band 안이면 그쪽 clamp 가 no-op 이라 산출값이
+     * [contentPixelToPageLocalEMU] 의 `point` 와 **≤1 EMU 이내로 동치**하다 (정확 등호 아님).
+     * 본 합성은 convert-then-subtract (`pixelToEMU(global.y) − pixelToEMU(pageTopPx)`) 인 반면
+     * page-local 은 subtract-then-convert (`pixelToEMU(unzoomedY − cumulativeTop)`) 이고,
+     * [CoordinateSystem.pixelToEMU] 가 `.toLong()` 절삭이라 두 순서가 0 또는 ±1 EMU 차이를 낸다.
+     * handle radius ≫ 1 EMU 라 hit 판정에는 무해하다 (in-page 동치 단언은 strict equality 아닌
+     * 좌표 허용오차 기반).
+     *
+     * # null 의미
+     *
+     * [contentPixelToContentGlobalEMU] 와 동일 — 문서 세로 누적 extent `[0, Σ page height px)` 밖
+     * (첫 page 위 / 마지막 page 아래) 이면 null. 또한 [ownerPageId] 가 [Document.pages] 에 없으면
+     * null. drag 좌표 ([contentPixelToContentGlobalEMU]) 와 대칭 null 이라 grab·drag 거동이 일관된다.
+     *
+     * @param document 대상 [Document]. 빈 pages 는 null.
+     * @param contentX pointer event X 좌표 (px, screen space).
+     * @param contentY pointer event Y 좌표 (px, screen space).
+     * @param ownerPageId page-local 세로 원점 기준으로 삼을 [PageId] (선택 element 의 owner page).
+     * @param dpi 매체 dpi.
+     * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read.
+     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+     *   (Px = viewportWidth / 2). [contentPixelToContentGlobalEMU] 와 동일 pivot 공유.
+     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+     *   (Py = viewportHeight / 2). [contentPixelToContentGlobalEMU] 와 동일 pivot 공유.
+     * @return [ownerPageId] 기준 page-local unclamped [PointEMU], 또는 null (빈 pages / 세로 extent
+     *   밖 / [ownerPageId] 미발견).
+     *
+     * @see contentPixelToContentGlobalEMU
+     * @see pageTopContentPx
+     * @see contentPixelToPageLocalEMU
+     */
+    fun contentPixelToOwnerPageLocalEMU(
+        document: Document,
+        contentX: Float,
+        contentY: Float,
+        ownerPageId: PageId,
+        dpi: Float,
+        transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
+        transformOriginScreenXProvider: () -> Float = { 0f },
+        transformOriginScreenYProvider: () -> Float = { 0f }
+    ): PointEMU?
+
+    /**
      * Page-local EMU 좌표를 **content-global unzoomed EMU** [PointEMU] 로 변환한다 (forward).
      *
      * [contentPixelToContentGlobalEMU] 의 좌표공간과 동일한 content-global 목적지로, grab 시점의

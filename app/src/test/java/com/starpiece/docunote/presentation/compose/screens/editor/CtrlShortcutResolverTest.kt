@@ -113,12 +113,17 @@ class CtrlShortcutResolverTest : BaseTest() {
         ).isEqualTo(CtrlShortcutAction.Undo)
     }
 
-    /** CS-7: transform-active 게이트(SSoT 술어) — drag 3종만 true, IDLE/SELECTED 는 false. */
+    /**
+     * CS-7: transform-active 게이트(SSoT 술어) — MOVING/RESIZING/ROTATING/CROPPING 4종 true,
+     * IDLE/SELECTED 는 false. crop 세션 중에도 단축키(Undo/Redo/Delete 등)는 차단되어야 하므로
+     * CROPPING 도 게이트 활성이다.
+     */
     @Test
     fun CS7_transformActiveGate_mapping() {
         assertThat(ElementTransformMode.MOVING.isTransforming).isTrue()
         assertThat(ElementTransformMode.RESIZING.isTransforming).isTrue()
         assertThat(ElementTransformMode.ROTATING.isTransforming).isTrue()
+        assertThat(ElementTransformMode.CROPPING.isTransforming).isTrue()
         assertThat(ElementTransformMode.IDLE.isTransforming).isFalse()
         assertThat(ElementTransformMode.SELECTED.isTransforming).isFalse()
     }
