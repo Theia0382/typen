@@ -447,8 +447,7 @@ class ImageRendererImpl(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
-            dpi = dpi,
-            pivotBounds = element.bounds
+            dpi = dpi
         )
     }
 

@@ -143,15 +143,17 @@ class HandleRenderer {
      * 가 다루지 않으므로, linear shape 의 핸들 path 가 별도 필요한 경우 본 메서드와 분리된
      * 후속 path 가 도입됩니다.
      *
+     * # Transform pivot
+     *
+     * transform(회전/스케일)의 pivot 은 [bounds]의 중심이며, 선택 테두리·9 핸들 위치도 모두
+     * [bounds] 기준이다. Image 의 경우 [bounds]는 가시 crop-window 이므로 committed 본체 렌더와
+     * 동일 pivot(bounds.center)으로 정합하고, crop 이 없으면 [bounds]가 곧 full frame 이다.
+     *
      * @param canvas Android [Canvas] (nativeCanvas)
-     * @param bounds 요소 바운딩 박스 (EMU 좌표) — element 의 `bounds` 필드 직접 전달. 선택 테두리와
-     *   9 핸들 위치의 기준.
+     * @param bounds 요소 바운딩 박스 (EMU 좌표) — element 의 `bounds` 필드 직접 전달. 선택 테두리·
+     *   9 핸들 위치·transform pivot 의 단일 기준.
      * @param transform 요소 transform — element 의 `transform` 필드 직접 전달
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
-     * @param pivotBounds transform(회전/스케일) pivot 산출용 바운딩 박스 (EMU). 기본값 [bounds] —
-     *   핸들 위치·선택 테두리는 항상 [bounds] 기준이나, crop 이 적용된 이미지는 committed 본체
-     *   렌더와 pivot 을 정합시키기 위해 full-source frame F 를 주입한다(도형·무-crop 이미지는 기본값
-     *   [bounds] 유지 → 무회귀).
      *
      * @see HandlePosition.boundsHandlePositions
      * @see com.starpiece.docunote.domain.document.model.ShapeElement
@@ -161,13 +163,12 @@ class HandleRenderer {
         canvas: Canvas,
         bounds: RectEMU,
         transform: ElementTransform,
-        dpi: Float,
-        pivotBounds: RectEMU = bounds
+        dpi: Float
     ) {
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = transform,
-            boundsEMU = pivotBounds,
+            boundsEMU = bounds,
             dpi = dpi
         ) {
             // 선택 영역 테두리 (bounds 4변 파란색 실선) — 핸들보다 먼저 그려 핸들이 위에 오도록.

@@ -200,7 +200,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext()) }
         val committedCtm = captureCtm { c -> renderer.render(c, el, mediaContext()) }
 
-        // 주 teeth — 두 경로 pivot 모두 bounds 중심(= (48,64)) 절대 리터럴. 현행 F 중심(80,80) 대비 RED.
+        // 주 teeth — 두 경로 pivot 모두 bounds 중심(= (48,64)) 절대 리터럴. 기각된 구 F 중심(80,80) 회귀 시 RED.
         assertEquals(bCenterPixelX, previewCtm.rotPx!!, tol)
         assertEquals(bCenterPixelY, previewCtm.rotPy!!, tol)
         assertEquals(bCenterPixelX, committedCtm.rotPx!!, tol)

@@ -281,7 +281,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
         val ctmB = capturePreviewCtm(frameB)
         val ctmC = capturePreviewCtm(frameC)
 
-        // 주 teeth 1 — 각 프레임 pivot == 그 프레임 bounds 중심(가시 crop-window 중심). 현행 F 중심(80,80) RED.
+        // 주 teeth 1 — 각 프레임 pivot == 그 프레임 bounds 중심(가시 crop-window 중심). 기각된 구 F 중심(80,80) 회귀 시 RED.
         assertEquals(aCenterPixel[0], ctmA.rotPx!!, tol); assertEquals(aCenterPixel[1], ctmA.rotPy!!, tol)
         assertEquals(bCenterPixel[0], ctmB.rotPx!!, tol); assertEquals(bCenterPixel[1], ctmB.rotPy!!, tol)
         assertEquals(cCenterPixel[0], ctmC.rotPx!!, tol); assertEquals(cCenterPixel[1], ctmC.rotPy!!, tol)
