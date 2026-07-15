@@ -8,8 +8,6 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * [ShapeElement] 변환 산술 전략 — geometry 기반.
@@ -132,17 +130,11 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         deltaX: Long,
         deltaY: Long
     ): ShapeGeometry {
-        val rotation = shape.transform.rotation
-        val localDeltaX: Long
-        val localDeltaY: Long
-        if (rotation != 0f) {
-            val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toLong()
-            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toLong()
-        } else {
-            localDeltaX = deltaX
-            localDeltaY = deltaY
-        }
+        // 회전 도형은 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
+        // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
+        val localDelta = shape.transform.inverseRotateDelta(deltaX, deltaY)
+        val localDeltaX = localDelta.x
+        val localDeltaY = localDelta.y
 
         if (shape.shapeType == ShapeType.POLYGON && shape.geometry.vertices.size > 2) {
             return resizePolygonGeometry(shape, handle, localDeltaX, localDeltaY)

@@ -6,8 +6,6 @@ import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * [ImageElement] 변환 산술 전략 — bounds 기반.
@@ -57,7 +55,7 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         val rotation = grabSnapshot.transform.rotation
 
         // 1. 잡은 핸들 정점만 이동시켜 bounds 모서리 재산출 (회전 이미지는 로컬 역회전 후 적용).
-        val newBounds = calculateResizedBounds(oldBounds, rotation, handle, totalDeltaX, totalDeltaY)
+        val newBounds = calculateResizedBounds(oldBounds, grabSnapshot.transform, handle, totalDeltaX, totalDeltaY)
 
         // 2. 회전 이미지: bounds 중심 이동에 의한 시각적 밀림 보정을 공유 orchestration
         //    [ElementTransform.compensatedForCenterShift] 에 위임한다(resize·crop·Shape 공유 SSoT).
@@ -172,21 +170,16 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
      */
     private fun calculateResizedBounds(
         oldBounds: RectEMU,
-        rotation: Float,
+        transform: ElementTransform,
         handle: HandlePosition,
         deltaX: Long,
         deltaY: Long
     ): RectEMU {
-        val localDeltaX: Long
-        val localDeltaY: Long
-        if (rotation != 0f) {
-            val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toLong()
-            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toLong()
-        } else {
-            localDeltaX = deltaX
-            localDeltaY = deltaY
-        }
+        // 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
+        // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
+        val localDelta = transform.inverseRotateDelta(deltaX, deltaY)
+        val localDeltaX = localDelta.x
+        val localDeltaY = localDelta.y
 
         var newLeft = oldBounds.left
         var newTop = oldBounds.top

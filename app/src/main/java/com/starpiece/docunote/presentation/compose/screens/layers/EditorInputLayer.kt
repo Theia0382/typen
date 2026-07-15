@@ -2017,7 +2017,10 @@ internal fun executeElementContextMenu(
  *   두 점의 좌표 정합·선형 역변환(`S⁻¹R⁻¹`)은 application(controller.crop)이 전담한다(resize 는 raw
  *   total-delta 전달의 비대칭). CROP_\* 도 `grabbedHandle != null` 이라 resize 분기 **앞**에 두어
  *   resize 로의 오라우팅을 원천 차단한다.
- * - **resize** (corner / edge handle) — grab 시점 대비 누적 total-delta(bounds 가법 재산출).
+ * - **resize** (edge / corner handle) — grab 시점 대비 누적 total-delta 를 element rebuilder 에 위임한다.
+ *   edge 는 1축 가법(직교 축 불변, 종횡비 비강제), corner 는 원본 종횡비 lock(드래그 성장량을
+ *   대각선에 투영한 균일 스케일 — 이미지 전용, 도형 corner 는 2축 자유)이다. 두 semantics 의 SSoT 는
+ *   각 rebuilder(ImageElementRebuilder / ShapeElementRebuilder)가 소유한다.
  * - **rotate** (rotation handle) — 회전 중심 기준 pointer 각도의 frame-증분.
  *
  * CROPPING 중 본체 drag(`grabbedHandle == null`)는 move 분기 앞에서 no-op 로 봉쇄한다 — move 로

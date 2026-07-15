@@ -506,6 +506,52 @@ class ElementTransformTest : BaseTest() {
     }
 
     // ========================================================================
+    // inverseRotateDelta() — 화면 delta 를 회전만 역적용해 로컬 delta 로 되돌림 (SSoT primitive)
+    //
+    // image/shape resize 가 공유하는 회전-역변환 delta. 각도 −rotation, scale·offset 무관.
+    // rotation 90° → (dx,dy) ↦ (dy, −dx) 을 독립 손계산 리터럴로 봉인한다.
+    // ========================================================================
+
+    @Test
+    fun `inverseRotateDelta rotation 0 returns delta unchanged`() {
+        // rotation 0 → 원본 delta 그대로.
+        val result = ElementTransform.IDENTITY.inverseRotateDelta(100000, 200000)
+
+        assertThat(result.x).isEqualTo(100000L)
+        assertThat(result.y).isEqualTo(200000L)
+    }
+
+    @Test
+    fun `inverseRotateDelta rotation 90deg maps dx dy to dy minus-dx`() {
+        // 각도 −90°: (dx,dy) ↦ (dy, −dx). (100000,0) → (0,−100000).
+        val transform = ElementTransform(rotation = 90f)
+        val result = transform.inverseRotateDelta(100000, 0)
+
+        assertThat(result.x).isIn(-1L..1L)
+        assertThat(result.y).isIn(-100001L..-99999L)
+    }
+
+    @Test
+    fun `inverseRotateDelta rotation 90deg second axis`() {
+        // (0,100000) → (100000, 0).
+        val transform = ElementTransform(rotation = 90f)
+        val result = transform.inverseRotateDelta(0, 100000)
+
+        assertThat(result.x).isIn(99999L..100001L)
+        assertThat(result.y).isIn(-1L..1L)
+    }
+
+    @Test
+    fun `inverseRotateDelta ignores scale (rotation-only)`() {
+        // scale 2 를 포함해도 회전만 역적용 — rotation 90 결과가 scale 무관 동일((0,−100000)).
+        val transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
+        val result = transform.inverseRotateDelta(100000, 0)
+
+        assertThat(result.x).isIn(-1L..1L)
+        assertThat(result.y).isIn(-100001L..-99999L)
+    }
+
+    // ========================================================================
     // linearDelta() — 중심-이동 보상 병진 (M − I)·v (SSoT primitive)
     //
     // 반환은 보상량 (M − I)·v (선형 이미지 M·v 가 아님, M = R_θ · S). 이미지 resize·crop·Shape

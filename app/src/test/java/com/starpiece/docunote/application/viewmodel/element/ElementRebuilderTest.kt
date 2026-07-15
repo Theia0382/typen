@@ -153,6 +153,8 @@ class ElementRebuilderTest : BaseTest() {
         // 1000x1000 image, BOTTOM_RIGHT, delta (100, 100). 잡은 꼭짓점 bottomRight (1000,1000) 만
         // (1100,1100) 로 이동, 반대편 topLeft (0,0) 고정 → bounds 재산출 (0,0,1100,1100).
         // D1: bounds 가 크기 SSoT 이므로 transform.scale 은 identity 로 유지(scale 미생산).
+        // 주: 정방+등량 delta 라 corner 종횡비 lock 과 2축 자유의 산출이 (0,0,1100,1100) 로 일치한다
+        // — 종횡비 lock semantics 의 판별은 비-정방 fixture 를 쓰는 ImageResizeAnchorGuardTest 소관.
         val image = squareImage()
         val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 

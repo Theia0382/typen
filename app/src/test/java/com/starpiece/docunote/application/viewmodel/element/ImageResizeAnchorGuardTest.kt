@@ -32,12 +32,15 @@ import org.junit.Test
  * - 회전 이미지: 화면 delta 를 로컬 역회전 후 정점 이동 + 회전 element 중심-이동 보정
  *   `(M−I)·dc` → 잡은 반대편 정점의 **화면 좌표 불변**.
  *
- * # pre-fix RED 계약 (꼭짓점 종횡비 유지)
+ * # 판별 계약 (꼭짓점 종횡비 유지)
  *
- * 개정 전 `calculateResizedBounds` 의 꼭짓점 분기는 잡은 정점을 2축 자유로 이동해 종횡비를
- * 강제하지 않으므로(비-uniform), 아래 corner 단언(비-정방 원본 종횡비 유지)이 RED 다. 꼭짓점
- * 분기를 대각선 투영 균일 스케일로 전환하면 GREEN. edge 1축·collapse·legacy-scale 가드는
- * 비회귀 유지다.
+ * 아래 corner 단언(비-정방 원본 종횡비 유지)은 꼭짓점 분기가 드래그 성장량을 대각선에 투영한
+ * 균일 스케일로 종횡비를 유지할 때만 GREEN 이다. 만약 꼭짓점 분기가 잡은 정점을 2축 자유로
+ * 이동한다면(비-uniform) 종횡비가 이탈해 RED 가 되므로, 이 비-정방 리터럴이 종횡비 유지
+ * semantics 를 판별한다(정방 fixture 는 2축 자유와 종횡비 유지의 산출이 일치해 무-판별).
+ * 4개 꼭짓점(TOP_LEFT / TOP_RIGHT / BOTTOM_LEFT / BOTTOM_RIGHT)은 각기 다른 대각 정점을
+ * 고정하고 성장 부호가 다르므로 각각을 독립 리터럴로 봉인한다. edge 1축·collapse·legacy-scale
+ * 가드는 종횡비 강제와 무관하게 유지된다.
  *
  * # 회전 Shape 반대편-정점 화면 불변 (양성대조·오라클)
  *
@@ -90,6 +93,100 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         )
         assertEquals(1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // AC1-A2b/A2c/A2d — 나머지 세 꼭짓점: 각 대각 정점 고정 · 원본 종횡비(2:1) 유지 · 성장 방향
+    //   (A2 는 BOTTOM_RIGHT 만 봉인 — 세 꼭짓점은 고정 정점과 성장 부호가 각기 달라 별도 리터럴 필요)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `AC1-A2b — image TOP_LEFT 는 bottomRight 고정·원본 종횡비(2대1) 유지·좌상 성장`() {
+        // 비-정방 base (0,0,2000,1000) 종횡비 2:1. TOP_LEFT (-100,-100) → 좌상으로 끌어 성장.
+        // 잡은 정점의 폭·높이 성장량 (gw,gh) = (-Δx,-Δy) = (100,100).
+        // s = 1 + (100·2000 + 100·1000)/(2000²+1000²) = 1 + 300000/5000000 = 1.06.
+        // 고정 = bottomRight (2000,1000). newLeft = 2000 − 2000·1.06 = −120, newTop = 1000 − 1000·1.06 = −60.
+        // → bounds (−120,−60,2000,1000), 폭 2120 / 높이 1060 → 종횡비 2:1 유지.
+        val image = rectImage()
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.TOP_LEFT, -100, -100)
+
+        assertEquals(RectEMU(-120, -60, 2000, 1000), resized.bounds)
+        // 고정 대각 정점 = bottomRight 좌표 불변.
+        assertEquals("bottomRight.x 고정", 2000L, resized.bounds.right)
+        assertEquals("bottomRight.y 고정", 1000L, resized.bounds.bottom)
+        // 종횡비 2:1 유지 + 성장(폭·높이 증가).
+        assertEquals("종횡비 2:1 유지", 0.0, (resized.bounds.width * 1000L - resized.bounds.height * 2000L).toDouble(), 0.0)
+        assertTrue("폭 성장", resized.bounds.width > 2000L)
+        assertTrue("높이 성장", resized.bounds.height > 1000L)
+        assertEquals(1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(1f, resized.transform.scaleY, 1e-4f)
+    }
+
+    @Test
+    fun `AC1-A2c — image TOP_RIGHT 는 bottomLeft 고정·원본 종횡비(2대1) 유지·우상 성장`() {
+        // 비-정방 base (0,0,2000,1000) 종횡비 2:1. TOP_RIGHT (100,-100) → 우상으로 끌어 성장.
+        // (gw,gh) = (Δx,-Δy) = (100,100). s = 1.06.
+        // 고정 = bottomLeft (0,1000). newRight = 0 + 2000·1.06 = 2120, newTop = 1000 − 1000·1.06 = −60.
+        // → bounds (0,−60,2120,1000), 폭 2120 / 높이 1060 → 종횡비 2:1 유지.
+        val image = rectImage()
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.TOP_RIGHT, 100, -100)
+
+        assertEquals(RectEMU(0, -60, 2120, 1000), resized.bounds)
+        // 고정 대각 정점 = bottomLeft 좌표 불변.
+        assertEquals("bottomLeft.x 고정", 0L, resized.bounds.left)
+        assertEquals("bottomLeft.y 고정", 1000L, resized.bounds.bottom)
+        assertEquals("종횡비 2:1 유지", 0.0, (resized.bounds.width * 1000L - resized.bounds.height * 2000L).toDouble(), 0.0)
+        assertTrue("폭 성장", resized.bounds.width > 2000L)
+        assertTrue("높이 성장", resized.bounds.height > 1000L)
+        assertEquals(1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(1f, resized.transform.scaleY, 1e-4f)
+    }
+
+    @Test
+    fun `AC1-A2d — image BOTTOM_LEFT 는 topRight 고정·원본 종횡비(2대1) 유지·좌하 성장`() {
+        // 비-정방 base (0,0,2000,1000) 종횡비 2:1. BOTTOM_LEFT (-100,100) → 좌하로 끌어 성장.
+        // (gw,gh) = (-Δx,Δy) = (100,100). s = 1.06.
+        // 고정 = topRight (2000,0). newLeft = 2000 − 2000·1.06 = −120, newBottom = 0 + 1000·1.06 = 1060.
+        // → bounds (−120,0,2000,1060), 폭 2120 / 높이 1060 → 종횡비 2:1 유지.
+        val image = rectImage()
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_LEFT, -100, 100)
+
+        assertEquals(RectEMU(-120, 0, 2000, 1060), resized.bounds)
+        // 고정 대각 정점 = topRight 좌표 불변.
+        assertEquals("topRight.x 고정", 2000L, resized.bounds.right)
+        assertEquals("topRight.y 고정", 0L, resized.bounds.top)
+        assertEquals("종횡비 2:1 유지", 0.0, (resized.bounds.width * 1000L - resized.bounds.height * 2000L).toDouble(), 0.0)
+        assertTrue("폭 성장", resized.bounds.width > 2000L)
+        assertTrue("높이 성장", resized.bounds.height > 1000L)
+        assertEquals(1f, resized.transform.scaleX, 1e-4f)
+        assertEquals(1f, resized.transform.scaleY, 1e-4f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // AC1-A2e — image↔shape corner 대조: 동일 비-정방 delta 에서 image=종횡비 lock, shape=2축 자유
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `AC1-A2e — 동일 비-정방 BOTTOM_RIGHT delta 에서 image 는 종횡비 lock, shape 는 2축 자유`() {
+        // AC1: 종횡비 lock 은 이미지 전용 UX 다. 동일 비-정방(2:1) 원본 + 동일 delta (100,100) 에서
+        // image 는 대각선 투영 균일 스케일로 2:1 을 유지하고(2120×1060), shape 는 정점 2축 자유
+        // 이동으로 2:1 을 이탈한다(2100×1100). 이 대비를 봉인해 shape 자유-리사이즈 비회귀를 방어한다.
+        val image = rectImage()
+        val imageResized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
+
+        val shape = rectShape()
+        val shapeResized = shapeRebuilder.rebuildResized(shape, HandlePosition.BOTTOM_RIGHT, 100, 100)
+
+        // image: 종횡비 2:1 유지(균일 스케일).
+        assertEquals(RectEMU(0, 0, 2120, 1060), imageResized.bounds)
+        assertEquals("image 종횡비 2:1 유지", 0.0, (imageResized.bounds.width * 1000L - imageResized.bounds.height * 2000L).toDouble(), 0.0)
+
+        // shape: 2축 자유(종횡비 이탈).
+        assertEquals(RectEMU(0, 0, 2100, 1100), shapeResized.bounds)
+        assertTrue(
+            "shape 종횡비 이탈(2:1 미강제)",
+            (shapeResized.bounds.width * 1000L - shapeResized.bounds.height * 2000L) != 0L
+        )
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -190,6 +287,10 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         assertEquals(1L, resized.bounds.height)
     }
 
+    // aspectScale 의 `denom == 0.0 -> 1.0` 방어분기(퇴화 zero-size bounds)는 [ImageElement] 가
+    // 도메인 불변식(양수 bounds)으로 zero-size 구성을 거부하므로 도메인 레벨에서 도달 불가능하다
+    // — YAGNI 로 가드를 두지 않는다(구성 불가능한 상태에 대한 방어 코드).
+
     // ─────────────────────────────────────────────────────────────────────────
     // AC1-A7 — legacy scale≠1 은 첫 resize 시 identity 로 리셋 (UDQ-1=A, 신규-only 수용 latent)
     // ─────────────────────────────────────────────────────────────────────────
@@ -214,7 +315,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         // 종횡비 유지 corner: s = 1 + (0·1000 + (-200)·1000)/(1000²+1000²) = 1 − 0.1 = 0.9
         //   → 새 폭/높이 = 900/900 → bounds (0,0,900,900), 중심차 dc = (450−500, 450−500) = (−50,−50).
         // δ = (M−I)·dc, M=R(90)·S(2)=[0,−2;2,0], M−I=[−1,−2;2,−1] → δ=(150,−50).
-        // (scale 1 이면 M=R(90), δ=(100,−100) — scale 판별 리터럴.)
+        // (scale 1 이면 M=R(90)=[0,−1;1,0], M−I=[−1,−1;1,−1] → δ=(100,0) — δ.x·δ.y 양측이 scale 판별.)
         val legacy = ImageElement(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
@@ -265,6 +366,17 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         zOrder = 0,
         referenceKey = "media/img-rect.png",
         mimeType = "image/png",
+        transform = ElementTransform.IDENTITY
+    )
+
+    /** 비-정방(2:1) 사각 도형 — image 종횡비 lock ↔ shape 2축 자유 corner 대조용. */
+    private fun rectShape(): ShapeElement = ShapeElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(0, 0, 2000, 1000),
+        zOrder = 0,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(2000, 1000))),
+        style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )
 

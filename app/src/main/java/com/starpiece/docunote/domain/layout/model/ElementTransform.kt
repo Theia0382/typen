@@ -158,6 +158,30 @@ data class ElementTransform(
     }
 
     /**
+     * 화면(전역) delta 를 이 변환의 **회전만** 역적용해 로컬 geometry 공간의 delta 로 되돌립니다
+     * (scale·offset 무관). resize 시 화면 드래그 delta 를 비회전 로컬 좌표계로 옮겨 핸들 정점을
+     * 이동할 때 사용하며, image/shape resize 가 공유하는 회전 역변환 delta 의 단일 정의입니다
+     * (SSoT/DRY). scale 을 배제하는 이유는 resize 가 bounds 를 크기 SSoT 로 두고 `scale` 을 identity
+     * 로 리셋하기 때문입니다(로컬 delta 는 원본 scale 이 아닌 회전만 되돌린 좌표계에서 적용). 각도는
+     * `−rotation` 을 사용해 [apply] 의 순방향 회전을 역회전합니다. `rotation == 0` 이면 원본 delta 를
+     * 그대로 반환합니다(무변).
+     *
+     * @param deltaX 화면 X delta (EMU).
+     * @param deltaY 화면 Y delta (EMU).
+     * @return 로컬 geometry 공간의 delta (EMU).
+     */
+    fun inverseRotateDelta(deltaX: Long, deltaY: Long): PointEMU {
+        if (rotation == 0f) return PointEMU(deltaX, deltaY)
+        val rad = -Math.toRadians(rotation.toDouble())
+        val cosR = cos(rad)
+        val sinR = sin(rad)
+        return PointEMU(
+            (deltaX * cosR - deltaY * sinR).toLong(),
+            (deltaX * sinR + deltaY * cosR).toLong()
+        )
+    }
+
+    /**
      * 중심-이동 보상 병진 `(M − I)·v` — 선형부 `M = R_θ · S` 만 적용한 뒤 원본 벡터를 뺀 값입니다.
      *
      * pivot = `bounds.center` 규약의 변환에서, 회전/스케일 불변점(bounds 중심)이 [v] 만큼 이동할 때
