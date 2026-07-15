@@ -16,31 +16,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 이미지 resize anchor 재발방지 가드 (AC1) — 이미지 리사이즈가 **반대편 고정 · 변=1축 · 꼭짓점=2축**
- * 으로 bounds 를 재산출하고 `transform.scale` 을 identity 로 유지하는지, 회전 이미지는 잡은 반대편
+ * 이미지 resize anchor 가드 (AC1) — 이미지 리사이즈가 **반대편 고정 · 변=1축 · 꼭짓점=종횡비 유지**
+ * 로 bounds 를 재산출하고 `transform.scale` 을 identity 로 유지하는지, 회전 이미지는 잡은 반대편
  * 정점의 **화면 좌표가 불변**인지를 실 [ElementTransform.apply] 로 측정한다.
  *
- * # 목표 semantics (D1=A)
+ * # 목표 semantics
  *
- * 현행 이미지 resize 는 bounds 를 고정한 채 종횡비-강제 uniform scale(`scaleX==scaleY`)을 결합한다.
- * 목표는 Shape `calculateResizedGeometry` 와 동일한 **bounds-모서리 재산출**이다:
- * - **변 핸들(edge)**: 해당 1축만 이동(반대 변 고정), 직교 축 불변 → 종횡비 비강제.
- * - **꼭짓점 핸들(corner)**: 잡은 정점 2축 자유, 대각 정점 고정.
- * - 산출 `transform.scale == identity`(bounds 가 크기 SSoT).
+ * 이미지 resize 는 잡은 핸들 정점만 이동시켜 **bounds-모서리를 재산출**하고(반대편 정점 고정)
+ * `transform.scale` 을 identity 로 유지한다(bounds 가 크기 SSoT):
+ * - **변 중점 핸들(edge)**: 해당 1축만 이동(반대 변 고정), 직교 축 불변 → 종횡비 비강제.
+ * - **꼭짓점 핸들(corner)**: 원본 bounds 종횡비(W:H) 유지 — 드래그 성장량을 대각선에 투영한
+ *   균일 스케일 `s = 1 + (gw·W + gh·H)/(W²+H²)` 로 새 폭/높이 `W·s / H·s` 를 재구성하고
+ *   대각 정점을 고정한다(표준 이미지 편집 UX).
+ * - 산출 `transform.scale == identity`.
  * - 회전 이미지: 화면 delta 를 로컬 역회전 후 정점 이동 + 회전 element 중심-이동 보정
  *   `(M−I)·dc` → 잡은 반대편 정점의 **화면 좌표 불변**.
  *
- * # pre-fix RED 계약
+ * # pre-fix RED 계약 (꼭짓점 종횡비 유지)
  *
- * 현행 `rebuildResized` 는 (i) bounds 를 그대로 두고(재산출 안 함), (ii) `scaleX==scaleY==1.1`
- * 를 생산하며, (iii) 반대편 정점 화면 좌표가 scale 로 밀린다 → 아래 단언이 모두 RED.
- * bounds 재산출 + scale identity + 회전보정으로 전환하면 GREEN.
+ * 개정 전 `calculateResizedBounds` 의 꼭짓점 분기는 잡은 정점을 2축 자유로 이동해 종횡비를
+ * 강제하지 않으므로(비-uniform), 아래 corner 단언(비-정방 원본 종횡비 유지)이 RED 다. 꼭짓점
+ * 분기를 대각선 투영 균일 스케일로 전환하면 GREEN. edge 1축·collapse·legacy-scale 가드는
+ * 비회귀 유지다.
  *
  * # 회전 Shape 반대편-정점 화면 불변 (양성대조·오라클)
  *
- * Shape `rebuildResized` 는 이미 bounds 재산출 + `(R−I)·dc` 회전보정을 수행하므로 회전 Shape 의
- * 반대편-정점 화면 좌표 불변은 **현행에서 GREEN**이다 — 이미지 D1 이 반드시 정합해야 할 참조
- * 오라클로 함께 봉인한다(image RED / shape GREEN 의 대조로 목표를 특정).
+ * Shape `rebuildResized` 는 bounds 재산출 + `(R−I)·dc` 회전보정을 수행하므로 회전 Shape 의
+ * 반대편-정점 화면 좌표 불변은 **GREEN**이다 — 회전 좌표계 보정의 참조 오라클로 함께 봉인한다.
+ * (도형 꼭짓점은 벡터 자유 리사이즈가 표준이라 종횡비를 강제하지 않으며, 이미지 전용 UX 다.)
  */
 class ImageResizeAnchorGuardTest : BaseTest() {
 
@@ -65,29 +68,41 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // AC1-A2 — 꼭짓점 핸들(corner): 대각 정점 고정 · 2축 자유 재산출 · scale identity
+    // AC1-A2 — 꼭짓점 핸들(corner): 대각 정점 고정 · 원본 종횡비(2:1) 유지 · scale identity
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `AC1-A2 — image BOTTOM_RIGHT 는 topLeft 고정·2축 재산출(비-uniform)·scale identity`() {
-        // base (0,0,1000,1000). BOTTOM_RIGHT (100,50) → (0,0,1100,1050) — 2축 독립(비-uniform).
-        val image = squareImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 50)
+    fun `AC1-A2 — image BOTTOM_RIGHT 는 topLeft 고정·원본 종횡비(2대1) 유지·scale identity`() {
+        // 비-정방 base (0,0,2000,1000) 종횡비 2:1. BOTTOM_RIGHT (100,100).
+        // 대각선 투영: s = 1 + (100·2000 + 100·1000)/(2000² + 1000²) = 1 + 300000/5000000 = 1.06.
+        // 새 폭/높이 = 2000·1.06 / 1000·1.06 = 2120 / 1060 → bounds (0,0,2120,1060), 종횡비 2:1 유지.
+        // (2축 자유였다면 (0,0,2100,1100) 로 종횡비가 2:1 에서 이탈 — 이 리터럴이 판별.)
+        val image = rectImage()
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
-        assertEquals(RectEMU(0, 0, 1100, 1050), resized.bounds)
+        assertEquals(RectEMU(0, 0, 2120, 1060), resized.bounds)
+        // 원본 종횡비(W:H = 2:1) 정확 유지: newW·H_orig == newH·W_orig.
+        assertEquals(
+            "종횡비 2:1 유지",
+            0.0,
+            (resized.bounds.width * 1000L - resized.bounds.height * 2000L).toDouble(),
+            0.0
+        )
         assertEquals(1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // AC1-A3 — 회전 이미지(θ=30°): 잡은 반대편 정점 화면 좌표 불변 + scale identity
+    // AC1-A3/AC2 — 회전 이미지(θ=30°) corner: 반대편 정점 화면 좌표 불변 + 원본 종횡비(2:1) 유지
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `AC1-A3 — 회전(30°) image BOTTOM_RIGHT resize 후 반대편 정점(topLeft) 화면 좌표 불변`() {
+    fun `AC1-A3 — 회전(30°) image BOTTOM_RIGHT resize 후 반대편 정점 화면 불변 + 원본 종횡비(2대1) 유지`() {
+        // 비-정방 회전 base (0,0,2000,1000) 종횡비 2:1, θ=30°. corner 드래그의 종횡비 유지는
+        // 이미지 로컬(비회전) 좌표계에서 성립해야 한다(사용자가 인지하는 이미지 비율).
         val base = ImageElement(
             id = ElementId.generate(),
-            bounds = RectEMU(0, 0, 1000, 1000),
+            bounds = RectEMU(0, 0, 2000, 1000),
             zOrder = 0,
             referenceKey = "media/img-rot.png",
             mimeType = "image/png",
@@ -95,18 +110,20 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         )
         val resized = imageRebuilder.rebuildResized(base, HandlePosition.BOTTOM_RIGHT, 200, 120)
 
-        // 잡은 핸들(BOTTOM_RIGHT)의 반대편 정점 = topLeft (geometry 위치 불변).
+        // (AC2) 잡은 핸들(BOTTOM_RIGHT)의 반대편 정점 = 로컬 topLeft 의 화면 좌표 불변.
         val anchor = PointEMU(base.bounds.left, base.bounds.top)
         val screenBefore = base.transform.apply(anchor, base.bounds.centerX, base.bounds.centerY)
         val screenAfter = resized.transform.apply(anchor, resized.bounds.centerX, resized.bounds.centerY)
-
-        // 회전 element 중심-이동 보정 `(M−I)·dc` 로 anchor 화면 좌표 불변 (허용오차 = 회전 정수 반올림).
         assertEquals("anchor 화면 X 불변", screenBefore.x.toDouble(), screenAfter.x.toDouble(), 2.0)
         assertEquals("anchor 화면 Y 불변", screenBefore.y.toDouble(), screenAfter.y.toDouble(), 2.0)
-        // scale identity 유지.
+
+        // (AC2) 원본 종횡비(2:1) 로컬 유지 — 2축 자유였다면 회전 로컬 delta 로 비율이 이탈한다.
+        val ratio = resized.bounds.width.toDouble() / resized.bounds.height.toDouble()
+        assertEquals("로컬 종횡비 2:1 유지", 2.0, ratio, 0.01)
+
+        // scale identity + 회전 보존.
         assertEquals(1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
-        // 회전 보존.
         assertEquals(30f, resized.transform.rotation, 1e-4f)
     }
 
@@ -192,9 +209,12 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     }
 
     @Test
-    fun `AC1-A7b — 회전(90°)+legacy scale2 resize 의 회전보정 δ 는 M=R·S(scale≠1) 선형부로 산출`() {
-        // scale 2 + rot 90. BOTTOM_RIGHT (200,0) → local (0,-200) → bounds (0,0,1000,800),
-        // 중심차 dc=(0,-100). δ = (M−I)·dc, M=R(90)·S(2). δ.x=200 (scale1 이면 100 — 판별) / δ.y≈100.
+    fun `AC1-A7b — 회전(90°)+legacy scale2 corner 회전보정 δ 는 M=R·S(scale≠1) 선형부로 산출`() {
+        // scale 2 + rot 90 (정방 base). BOTTOM_RIGHT (200,0) → local (0,-200).
+        // 종횡비 유지 corner: s = 1 + (0·1000 + (-200)·1000)/(1000²+1000²) = 1 − 0.1 = 0.9
+        //   → 새 폭/높이 = 900/900 → bounds (0,0,900,900), 중심차 dc = (450−500, 450−500) = (−50,−50).
+        // δ = (M−I)·dc, M=R(90)·S(2)=[0,−2;2,0], M−I=[−1,−2;2,−1] → δ=(150,−50).
+        // (scale 1 이면 M=R(90), δ=(100,−100) — scale 판별 리터럴.)
         val legacy = ImageElement(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
@@ -205,13 +225,15 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         )
         val resized = imageRebuilder.rebuildResized(legacy, HandlePosition.BOTTOM_RIGHT, 200, 0)
 
+        // 종횡비 유지 bounds (정방 유지).
+        assertEquals(RectEMU(0, 0, 900, 900), resized.bounds)
         // scale identity 리셋 + 회전 보존.
         assertEquals(1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
         assertEquals(90f, resized.transform.rotation, 1e-4f)
-        // δ 가 grab M=R·S(scale 2) 선형부로 산출됨을 offset 리터럴로 봉인 (scale 1 이면 δ.x=100).
-        assertEquals("δ.x 는 M=R·S(scale2) 산출 == 200", 200.0, resized.transform.offsetX.toDouble(), 3.0)
-        assertEquals("δ.y ≈ 100", 100.0, resized.transform.offsetY.toDouble(), 3.0)
+        // δ 가 grab M=R·S(scale 2) 선형부로 산출됨을 offset 리터럴로 봉인 (scale 1 이면 δ=(100,−100)).
+        assertEquals("δ.x 는 M=R·S(scale2) 산출 == 150", 150.0, resized.transform.offsetX.toDouble(), 3.0)
+        assertEquals("δ.y == −50", -50.0, resized.transform.offsetY.toDouble(), 3.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -232,6 +254,16 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
         referenceKey = "media/img-test.png",
+        mimeType = "image/png",
+        transform = ElementTransform.IDENTITY
+    )
+
+    /** 비-정방(2:1) 이미지 — 꼭짓점 종횡비 유지 판별용(정방이면 종횡비 유지/2축자유가 구분 안 됨). */
+    private fun rectImage(): ImageElement = ImageElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(0, 0, 2000, 1000),
+        zOrder = 0,
+        referenceKey = "media/img-rect.png",
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )

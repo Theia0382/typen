@@ -13,12 +13,14 @@ import kotlin.math.sin
  * [ImageElement] 변환 산술 전략 — bounds 기반.
  *
  * 이동/회전은 [ElementTransform.combine] 으로 transform 을 결합하고(bounds 불변), 크기 조절은
- * 잡은 핸들 정점만 이동시켜 **bounds 모서리를 재산출**하고(반대편 정점 고정), `transform.scale` 은
- * identity 로 유지합니다(bounds 가 크기 SSoT). 변 핸들은 1축, 꼭짓점 핸들은 2축을 자유롭게 두어
- * 종횡비를 강제하지 않습니다. 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전한 뒤 정점을
- * 이동하고, bounds 중심 이동에 의한 시각적 밀림을 [ElementTransform.compensatedForCenterShift]
- * `(M − I)·중심차` 로 보정해 잡은 반대편 정점의 화면 좌표를 고정합니다. resize 는 grab 시점 스냅샷을
- * base 로 누적 total-delta 를 적용하므로 frame-증분 누적 drift 가 없습니다.
+ * 잡은 핸들 정점을 이동시켜 **bounds 모서리를 재산출**하고(반대편 정점 고정), `transform.scale` 은
+ * identity 로 유지합니다(bounds 가 크기 SSoT). 변 중점 핸들은 해당 1축만 자유(직교 축 불변)라
+ * 종횡비를 강제하지 않고, 꼭짓점 핸들은 드래그 성장량을 대각선에 투영한 균일 스케일로 원본 bounds
+ * 종횡비(W:H)를 유지합니다(표준 이미지 편집 corner UX). 회전 이미지는 화면 delta 를 로컬 geometry
+ * 공간으로 역회전한 뒤 정점을 이동하고(종횡비 유지도 이미지 로컬 좌표계에서 성립), bounds 중심
+ * 이동에 의한 시각적 밀림을 [ElementTransform.compensatedForCenterShift] `(M − I)·중심차` 로
+ * 보정해 잡은 반대편 정점의 화면 좌표를 고정합니다. resize 는 grab 시점 스냅샷을 base 로 누적
+ * total-delta 를 적용하므로 frame-증분 누적 drift 가 없습니다.
  *
  * # 보존 계약
  *
@@ -159,12 +161,14 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
     /**
      * 핸들 기반 크기 조절 bounds 계산 — 회전 역회전 후 모서리 재산출.
      *
-     * bounds 를 topLeft(left, top)/bottomRight(right, bottom) 두 정점으로 보고, 잡은 핸들 정점만
-     * 이동시켜(반대편 정점 고정) 새 bounds 를 산출합니다. 변 핸들은 1축, 꼭짓점 핸들은 2축을 이동해
-     * 종횡비를 강제하지 않습니다(Shape `calculateResizedGeometry` 사각형 경로와 동형). 회전 이미지는
-     * 화면 delta 를 로컬 geometry 공간으로 역회전한 뒤 적용합니다. 크기/좌우 반전을 방지하기 위해
-     * 결과를 [RectEMU.ensurePositive] 로 정규화합니다. crop / line / rotation 핸들은 resize 대상이
-     * 아니므로 bounds 를 그대로 반환합니다.
+     * bounds 를 topLeft(left, top)/bottomRight(right, bottom) 두 정점으로 보고, 잡은 핸들 정점을
+     * 이동시켜(반대편 정점 고정) 새 bounds 를 산출합니다. 변 중점 핸들은 해당 1축만 이동해 종횡비를
+     * 강제하지 않고, 꼭짓점 핸들은 드래그 성장량을 대각선 (W, H) 에 투영한 균일 스케일 s 로
+     * (`s = 1 + (gw·W + gh·H)/(W²+H²)`) 새 폭/높이 `W·s / H·s` 를 재구성해 원본 종횡비를 유지합니다
+     * (대각 정점 고정). 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전한 뒤 적용하므로
+     * 종횡비 유지가 이미지 로컬(비회전) 좌표계에서 성립합니다. 크기/좌우 반전을 방지하기 위해 결과를
+     * [RectEMU.ensurePositive] 로 정규화합니다. crop / line / rotation 핸들은 resize 대상이 아니므로
+     * bounds 를 그대로 반환합니다.
      */
     private fun calculateResizedBounds(
         oldBounds: RectEMU,
@@ -189,15 +193,49 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         var newRight = oldBounds.right
         var newBottom = oldBounds.bottom
 
+        // 꼭짓점(corner) 핸들의 원본 종횡비 유지용 균일 스케일.
+        //
+        // 잡은 정점의 (부호화된) 폭·높이 성장량 (gw, gh) 를 대각선 방향 (W, H) 에 투영해 원본 종횡비
+        // (W:H) 를 유지하는 스케일 s = 1 + (gw·W + gh·H)/(W²+H²) 를 얻는다(대각선 투영 = 표준 이미지
+        // 편집 corner 종횡비 lock). 새 폭/높이 = W·s / H·s 이므로 종횡비가 정확히 보존된다. denom==0
+        // (퇴화 bounds)이면 스케일 무변(1.0)로 둔다. 회전 이미지는 이미 로컬 역회전된 delta 를 쓰므로
+        // 종횡비 유지는 이미지 로컬(비회전) 좌표계에서 성립한다.
+        val w = oldBounds.width.toDouble()
+        val h = oldBounds.height.toDouble()
+        fun aspectScale(growthW: Long, growthH: Long): Double {
+            val denom = w * w + h * h
+            return if (denom == 0.0) 1.0 else 1.0 + (growthW * w + growthH * h) / denom
+        }
+
         when (handle) {
-            HandlePosition.TOP_LEFT -> { newLeft += localDeltaX; newTop += localDeltaY }
+            // 변 중점(edge) 핸들 — 해당 1축만 이동(반대 변 고정), 직교 축 불변 → 종횡비 비강제.
             HandlePosition.TOP_CENTER -> { newTop += localDeltaY }
-            HandlePosition.TOP_RIGHT -> { newTop += localDeltaY; newRight += localDeltaX }
             HandlePosition.MIDDLE_LEFT -> { newLeft += localDeltaX }
             HandlePosition.MIDDLE_RIGHT -> { newRight += localDeltaX }
-            HandlePosition.BOTTOM_LEFT -> { newLeft += localDeltaX; newBottom += localDeltaY }
             HandlePosition.BOTTOM_CENTER -> { newBottom += localDeltaY }
-            HandlePosition.BOTTOM_RIGHT -> { newRight += localDeltaX; newBottom += localDeltaY }
+
+            // 꼭짓점(corner) 핸들 — 원본 종횡비 유지, 대각 정점 고정. 성장 부호는 정점별로 폭/높이가
+            // 어느 방향으로 커지는지에 따른다(예: TOP_LEFT 은 Δ 가 음수일 때 폭이 커지므로 −Δ).
+            HandlePosition.BOTTOM_RIGHT -> {
+                val s = aspectScale(localDeltaX, localDeltaY) // 고정 = topLeft.
+                newRight = oldBounds.left + (w * s).toLong()
+                newBottom = oldBounds.top + (h * s).toLong()
+            }
+            HandlePosition.TOP_LEFT -> {
+                val s = aspectScale(-localDeltaX, -localDeltaY) // 고정 = bottomRight.
+                newLeft = oldBounds.right - (w * s).toLong()
+                newTop = oldBounds.bottom - (h * s).toLong()
+            }
+            HandlePosition.TOP_RIGHT -> {
+                val s = aspectScale(localDeltaX, -localDeltaY) // 고정 = bottomLeft.
+                newRight = oldBounds.left + (w * s).toLong()
+                newTop = oldBounds.bottom - (h * s).toLong()
+            }
+            HandlePosition.BOTTOM_LEFT -> {
+                val s = aspectScale(-localDeltaX, localDeltaY) // 고정 = topRight.
+                newLeft = oldBounds.right - (w * s).toLong()
+                newBottom = oldBounds.top + (h * s).toLong()
+            }
             HandlePosition.LINE_START,
             HandlePosition.LINE_END,
             HandlePosition.ROTATION,
