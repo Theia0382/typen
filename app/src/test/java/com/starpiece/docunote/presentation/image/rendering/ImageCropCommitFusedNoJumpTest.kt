@@ -60,8 +60,7 @@ import org.robolectric.RobolectricTestRunner
  * 합성으로 "commitCrop 이 dispatch 하는 element 가 편집 중 renderCropPreview 가 보여준 동일
  * `_selectedElement.value`" 라는 seam 은 **구조적으로** 동일하나, 실 controller.crop(D2 두 점
  * inverse) → commitCrop(dispatch) → render CTM 을 관통해 무점프를 실 CTM 으로 단언하는 가드는
- * 없었다. crop 은 iteration 전반 자동 GREEN 이 실 UX 를 못 보장한 false-green 전례가 반복된
- * 표면이므로, 본 가드가 그 관통 경로를 실 CTM 으로 봉인한다.
+ * 없었다. 본 가드가 그 관통 경로를 실 CTM 으로 봉인한다.
  *
  * # oracle 원칙 (실 CTM + 독립 리터럴, replica·vacuous 금지)
  *
@@ -91,7 +90,9 @@ import org.robolectric.RobolectricTestRunner
  * production `ImageElementRebuilder.rebuildCropped` 의 δ baking(`bakedTransform =
  * base.transform.compensatedForCenterShift(...)`) 을 `base.transform` 으로 일시 변조하면, crop 창
  * 중심 이동을 offset 이 보상하지 못해 preview·committed 본체가 base-anchored 규약값 대비 이격 →
- * 주 teeth 가 RED. δ baking 복원 시 GREEN(가드가 vacuous 아님 실증).
+ * **주 CTM teeth 가 직접 RED**. δ baking 복원 시 GREEN(가드가 vacuous 아님 실증). offset(δ)≠0
+ * liveness 단언은 주 teeth **뒤에** 배치한다 — 이 변조(δ 제거 → offset=0)가 liveness precondition
+ * 에서 먼저 종료돼 헤드라인 teeth 를 pre-empt 하는 것을 막고, RED 가 CTM teeth 에 착지함을 보장한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -275,12 +276,11 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             // 편집 마지막 프리뷰 element(= 커밋 직전 ephemeral).
             val lastPreview = controller.selectedElement.value!!
 
-            // 픽스처 가동 — crop 창이 실제로 이동(정지 픽스처 false-green 차단) + δ 가 offset 에 baking.
+            // 픽스처 가동 precondition — crop 창이 실제로 이동(정지 픽스처 false-green 차단).
+            // δ 이 실제로 offset 에 baking 됐는지(offset≠0)는 CTM teeth 뒤에서 corroborate 한다 —
+            // guard-first δ-제거 변조(offset=0)가 이 단언에서 먼저 RED 로 종료돼 헤드라인 teeth 를
+            // pre-empt 하는 것을 막고, 변조 RED 가 CTM teeth 에 직접 착지하도록 순서를 둔다.
             assertNotEquals("crop 창(bounds)이 이동해야 δ≠0", image.bounds, lastPreview.bounds)
-            assertTrue(
-                "δ baking 미발생(offset=0) — 픽스처가 δ≠0 을 유도하지 못함. offset=(${lastPreview.transform.offsetX},${lastPreview.transform.offsetY})",
-                lastPreview.transform.offsetX != 0L || lastPreview.transform.offsetY != 0L
-            )
 
             // 커밋 관통 — commitCrop 이 단일 ReplaceOverlay 로 dispatch.
             controller.commitCrop()
@@ -315,6 +315,14 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             assertTrue(
                 "편집 마지막 프리뷰 본체 ↔ 커밋 첫 렌더 본체 화면 좌표 이격(커밋 점프). maxDelta=${maxDelta(previewBody, committedBody)}",
                 maxDelta(previewBody, committedBody) <= tol
+            )
+
+            // 픽스처 liveness corroboration — δ 가 실제로 offset 에 baking 됐음(offset≠0)을 CTM teeth
+            // 이후에 확인한다. teeth 앞에 두면 guard-first δ-제거 변조가 이 단언에서 먼저 RED 로 종료돼
+            // 헤드라인 teeth 가 미착지하므로(evidence 갭), 반드시 teeth 뒤에 corroborate 한다.
+            assertTrue(
+                "δ baking 미발생(offset=0) — 픽스처가 δ≠0 을 유도하지 못함. offset=(${lastPreview.transform.offsetX},${lastPreview.transform.offsetY})",
+                lastPreview.transform.offsetX != 0L || lastPreview.transform.offsetY != 0L
             )
         }
 
