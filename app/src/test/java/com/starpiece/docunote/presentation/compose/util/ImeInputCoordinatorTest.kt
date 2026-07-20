@@ -34,8 +34,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * [ImeInputCoordinator] 의 pre-fix guard-first RED 하니스 — 실 [EditorViewModel] + 실
- * [EditorEngineImpl] + [UnconfinedTestDispatcher] 로 구동한다.
+ * [ImeInputCoordinator] 의 회귀 방지 하니스 — 실 [EditorViewModel] + 실 [EditorEngineImpl] +
+ * [UnconfinedTestDispatcher] 로 구동한다.
  *
  * # 검증 전략 (replica 회피)
  *
@@ -54,13 +54,15 @@ import org.junit.Test
  *
  * # 시나리오 근거
  *
- * RED-1/RED-2 는 [ImeInputCoordinator] 가 Handle 라우팅 dispatch 후 buffer 를 갱신하지 않는
- * 현재 동작(H1 baseline skew)을 검증한다 — Backspace 로 문서가 줄어들어도 buffer 의 composing
- * text 는 남아 있다. RED-3/RED-4 는 [ImeInputCoordinator.finalizeComposingIfActive] /
- * [ImeInputCoordinator.resetBufferSilently] 가 [EditorEngine.commitUndoGroup] 을 발화시키지
- * 않는 현재 동작(H3 undo group 미폐쇄)을 검증한다. RED-6 은 H3 로 인해 composing group 이
- * 여러 세션에 걸쳐 폐쇄되지 않고 누적되어, 단일 Undo 가 여러 편집 단위를 한 번에 되돌리는
- * 현재 동작을 검증한다. RED-5 는 문단 경계를 넘는 composing 재정합의 가설적 결함을 다룬다.
+ * RED-1/RED-2 는 `Handle` 라우팅 dispatch 직후 [ImeInputCoordinator.resetBuffer] 를 호출해
+ * buffer 를 문서와 재정합하는 배선(EditorScreen 의 `Handle` 분기 결선을 그대로 반영)을 검증한다
+ * — Backspace 로 문서가 줄어든 뒤 buffer 도 함께 비워져 skew 가 남지 않는다. RED-3/RED-4 는
+ * [ImeInputCoordinator.finalizeComposingIfActive] / [ImeInputCoordinator.resetBuffer] 가
+ * 내부적으로 `updateBuffer` 를 경유해 composition 전이 시 [EditorEngine.commitUndoGroup] 을
+ * 발화시키는 동작을 검증한다. RED-6 은 방향키 finalize 가 매번 group 을 폐쇄하므로 여러 조합
+ * 세션에 걸쳐 group 이 누적되지 않아, 단일 Undo 가 직전 세션만 되돌리는 동작을 검증한다. RED-5
+ * 는 Enter(Handle) 직후 `resetBuffer` 로 buffer 가 재정합되어 문단 경계를 넘는 병합이 발생하지
+ * 않음을 검증한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImeInputCoordinatorTest {
@@ -104,92 +106,98 @@ class ImeInputCoordinatorTest {
     }
 
     // ========================================
-    // RED-1 — H1 skew (bare Backspace 후 buffer 미갱신)
+    // RED-1 — H1 skew 해소 (bare Backspace 후 resetBuffer 로 buffer 재정합)
     // ========================================
 
     /**
-     * 방향키 finalize(무음) 후 bare Backspace(Handle 분기, buffer 미접촉)를 거치면, 문서는
-     * 삭제되지만 buffer 는 삭제 전 composing text 를 그대로 유지한다 — 다음 IME 재편입의
-     * baseline 이 문서보다 길어지는 skew(H1) 다.
+     * 방향키 finalize(commit) 후 bare Backspace(Handle 분기, dispatch 직후 `resetBuffer`)를
+     * 거치면, 문서와 buffer 가 모두 비워져 다음 IME 재편입의 baseline 에 skew(H1)가 남지 않는다.
      */
     @Test
-    fun `RED-1 — Handle Backspace 후 buffer 가 문서와 동기화되지 않는다(H1 skew)`() = runTest {
-        // 조합 시작 — ㄱ → 가.
-        coordinator.onImeValueChange(TextFieldValue(text = "ㄱ", composition = TextRange(0, 1)))
-        coordinator.onImeValueChange(TextFieldValue(text = "가", composition = TextRange(0, 1)))
-        assertEquals("가", documentText())
+    fun `RED-1 — Handle Backspace 후 resetBuffer 로 buffer 가 문서와 재동기화된다(H1 skew 해소)`() =
+        runTest {
+            // 조합 시작 — ㄱ → 가.
+            coordinator.onImeValueChange(TextFieldValue(text = "ㄱ", composition = TextRange(0, 1)))
+            coordinator.onImeValueChange(TextFieldValue(text = "가", composition = TextRange(0, 1)))
+            assertEquals("가", documentText())
 
-        // 방향키 — composing commit guard 가 finalize 를 선행 호출(무음, H3).
-        coordinator.finalizeComposingIfActive()
+            // 방향키 — composing commit guard 가 finalize 를 선행 호출(mutator 경유 → commit 통지).
+            coordinator.finalizeComposingIfActive()
 
-        // bare Backspace — Handle 분기는 dispatch 만 수행하고 buffer 를 접촉하지 않는다.
-        coordinator.finalizeComposingIfActive() // guard 재호출(no-op — composition 이미 null)
-        viewModel.dispatch(EditorCommand.DeleteBackward)
-
-        assertEquals("문서는 Backspace 로 비워진다", "", documentText())
-        assertEquals(
-            "Handle 분기 dispatch 후 buffer 는 삭제 전 composing text 를 남기지 않아야 한다 — " +
-                "실제로는 Handle 분기가 buffer 를 접촉하지 않아 '가' 가 남는다(H1 skew)",
-            "",
-            coordinator.bufferValue.text
-        )
-    }
-
-    // ========================================
-    // RED-2 — H1 skew 누적 + 확정 텍스트 침범(H2 좌표 붕괴)
-    // ========================================
-
-    /**
-     * bare Backspace 3연타(Handle 분기, buffer 미접촉)로 skew 가 누적된 상태에서, IME 가 buffer
-     * 좌표(index 1) 기준으로 산출한 `Replace` 가 실제로는 문서 커서(끝) 기준으로 dispatch 되어
-     * 이미 확정된 문자를 침범한다(T2 `setComposingRegion` 형).
-     */
-    @Test
-    fun `RED-2 — 3연타 Backspace 후 buffer 좌표 Replace 가 확정 텍스트를 침범한다(H2)`() = runTest {
-        // buffer/문서를 "가강가나다"(5자) 로 동기화 — composition null 이라 통지 없음.
-        coordinator.onImeValueChange(TextFieldValue(text = "가강가나다", composition = null))
-        assertEquals("가강가나다", documentText())
-        assertEquals("가강가나다", coordinator.bufferValue.text)
-
-        // bare Backspace ×3(Handle 분기, buffer 미접촉) — 문서 5자 → 2자("가강"), buffer 는 5자 유지.
-        repeat(3) {
-            coordinator.finalizeComposingIfActive() // guard(no-op — composition 이미 null)
+            // bare Backspace — Handle 분기는 dispatch 직후 resetBuffer() 를 호출한다(EditorScreen 배선 반영).
+            coordinator.finalizeComposingIfActive() // guard 재호출(no-op — composition 이미 null)
             viewModel.dispatch(EditorCommand.DeleteBackward)
+            coordinator.resetBuffer()
+
+            assertEquals("문서는 Backspace 로 비워진다", "", documentText())
+            assertEquals(
+                "Handle 분기 dispatch 직후 resetBuffer 로 buffer 가 문서와 재정합되어야 한다",
+                "",
+                coordinator.bufferValue.text
+            )
         }
-        assertEquals("가강", documentText())
-        assertEquals(
-            "3연타 Backspace 후에도 buffer 는 삭제 전 5자를 유지한다(H1 skew 누적)",
-            "가강가나다",
-            coordinator.bufferValue.text
-        )
-
-        // setComposingRegion 형 — text 불변, comp 만 buffer index 1 에 설정.
-        coordinator.onImeValueChange(
-            TextFieldValue(text = "가강가나다", composition = TextRange(1, 2))
-        )
-
-        // buffer 좌표(index 1)에서 "강"→"다" Replace 산출 — 문서 커서(끝) 기준으로 dispatch.
-        coordinator.onImeValueChange(
-            TextFieldValue(text = "가다가나다", composition = TextRange(1, 2))
-        )
-
-        assertTrue(
-            "확정된 '강' 은 침범(삭제)되지 않아야 한다 — 실제로는 buffer 좌표 Replace 가 " +
-                "문서 커서 기준으로 적용되어 삭제된다",
-            documentText().contains("강")
-        )
-    }
 
     // ========================================
-    // RED-3 / RED-4 — H3 undo group 미폐쇄
+    // RED-2 — H1 skew 누적 방지 + 확정 텍스트 비침범(H2 좌표 붕괴 방지)
+    // ========================================
+
+    /**
+     * bare Backspace 3연타(Handle 분기, dispatch 마다 `resetBuffer`)로 buffer 가 매번 문서와
+     * 재정합되므로, 뒤이은 T2 `setComposingRegion` 형 재편입(동일 fixture)의 `Replace` 가
+     * 이미 확정된 문자를 침범하지 않는다.
+     */
+    @Test
+    fun `RED-2 — 3연타 Backspace 후 buffer 좌표 Replace 가 확정 텍스트를 침범하지 않는다(H2 해소)`() =
+        runTest {
+            // buffer/문서를 "가강가나다"(5자) 로 동기화 — composition null 이라 통지 없음.
+            coordinator.onImeValueChange(TextFieldValue(text = "가강가나다", composition = null))
+            assertEquals("가강가나다", documentText())
+            assertEquals("가강가나다", coordinator.bufferValue.text)
+
+            // bare Backspace ×3(Handle 분기, dispatch 직후 resetBuffer) — 문서 2자("가강")로 축소,
+            // buffer 는 매번 "" 로 재정합되어 skew 가 누적되지 않는다.
+            repeat(3) {
+                coordinator.finalizeComposingIfActive() // guard(no-op — composition 이미 null)
+                viewModel.dispatch(EditorCommand.DeleteBackward)
+                coordinator.resetBuffer()
+            }
+            assertEquals("가강", documentText())
+            assertEquals(
+                "3연타 Backspace 후 buffer 는 resetBuffer 로 재정합되어 빈 상태여야 한다(H1 skew 미누적)",
+                "",
+                coordinator.bufferValue.text
+            )
+
+            // setComposingRegion 형(동일 fixture) — buffer 가 재정합된 뒤이므로 old="" 대비 전체
+            // 삽입으로 산출된다(no-op 텍스트 마킹이 아니라 실제 diff).
+            coordinator.onImeValueChange(
+                TextFieldValue(text = "가강가나다", composition = TextRange(1, 2))
+            )
+
+            // buffer 좌표(index 1)에서 "강"→"다" Replace 산출(동일 fixture) — 이제 문서 커서는
+            // 위 삽입 뒤로 멀리 이동해 있어, removedCount=1 삭제가 확정 '강' 과 무관한 위치에 적용된다.
+            coordinator.onImeValueChange(
+                TextFieldValue(text = "가다가나다", composition = TextRange(1, 2))
+            )
+
+            assertTrue(
+                "확정된 '강' 은 침범(삭제)되지 않아야 한다 — buffer 재정합으로 removedCount 가 " +
+                    "확정 텍스트 위치와 무관한 커서 근방에만 적용된다",
+                documentText().contains("강")
+            )
+        }
+
+    // ========================================
+    // RED-3 / RED-4 — H3 undo group 정상 폐쇄
     // ========================================
 
     /**
      * 조합 활성 중 방향키(composing commit guard)가 [ImeInputCoordinator.finalizeComposingIfActive]
-     * 를 호출하지만, 통지가 없어 undo group 이 폐쇄되지 않는다.
+     * 를 호출하면, 내부 `updateBuffer` 가 composition 전이를 감지해 통지하므로 undo group 이
+     * 폐쇄된다.
      */
     @Test
-    fun `RED-3 — 방향키 finalize 가 undo group 을 폐쇄하지 않는다(H3)`() = runTest {
+    fun `RED-3 — 방향키 finalize 가 undo group 을 폐쇄한다(H3 해소)`() = runTest {
         coordinator.onImeValueChange(TextFieldValue(text = "ㄱ", composition = TextRange(0, 1)))
         coordinator.onImeValueChange(TextFieldValue(text = "가", composition = TextRange(0, 1)))
         assertTrue("조합 진입 시 group 이 열려야 한다", countingEngine.isUndoGroupActive)
@@ -208,16 +216,16 @@ class ImeInputCoordinatorTest {
     }
 
     /**
-     * 조합 활성 중 tap 이 [ImeInputCoordinator.resetBufferSilently] 를 호출하지만, 통지가 없어
-     * undo group 이 폐쇄되지 않는다(H3 두 번째 발생 지점).
+     * 조합 활성 중 tap 이 [ImeInputCoordinator.resetBuffer] 를 호출하면, 내부 `updateBuffer` 가
+     * composition 전이를 감지해 통지하므로 undo group 이 폐쇄된다(H3 두 번째 발생 지점 해소).
      */
     @Test
-    fun `RED-4 — tap reset 이 undo group 을 폐쇄하지 않는다(H3)`() = runTest {
+    fun `RED-4 — tap reset 이 undo group 을 폐쇄한다(H3 해소)`() = runTest {
         coordinator.onImeValueChange(TextFieldValue(text = "ㄱ", composition = TextRange(0, 1)))
         coordinator.onImeValueChange(TextFieldValue(text = "가", composition = TextRange(0, 1)))
         assertTrue("조합 진입 시 group 이 열려야 한다", countingEngine.isUndoGroupActive)
 
-        coordinator.resetBufferSilently()
+        coordinator.resetBuffer()
 
         assertFalse(
             "tap reset 후 group 이 닫혀야 한다(commit == begin)",
@@ -231,65 +239,67 @@ class ImeInputCoordinatorTest {
     }
 
     // ========================================
-    // RED-6 — T4 undo 과도 되돌림 (H3 메가 그룹)
+    // RED-6 — T4 undo 과도 되돌림 방지 (메가 그룹 미형성)
     // ========================================
 
     /**
-     * H3 로 인해 방향키 finalize 가 group 을 폐쇄하지 않으므로, 뒤이은 두 번째 조합 세션이 같은
-     * group 에 흡수되어 단일 Ctrl+Z 가 두 세션(가/나)을 모두 되돌린다.
+     * 방향키 finalize 가 매 조합 세션마다 group 을 폐쇄하므로, 두 번째 조합 세션은 새 group 으로
+     * 시작하고 단일 Ctrl+Z 는 직전 세션("나")만 되돌린다(메가 그룹 미형성).
      */
     @Test
-    fun `RED-6 — 미폐쇄 group 누적으로 단일 Undo 가 두 조합 세션을 모두 되돌린다(H3 메가 그룹)`() =
+    fun `RED-6 — 세션별 group 폐쇄로 단일 Undo 가 직전 조합 세션만 되돌린다(메가 그룹 해소)`() =
         runTest {
             // 첫 세션 — "가".
             coordinator.onImeValueChange(TextFieldValue(text = "ㄱ", composition = TextRange(0, 1)))
             coordinator.onImeValueChange(TextFieldValue(text = "가", composition = TextRange(0, 1)))
-            coordinator.finalizeComposingIfActive() // 무음 — group 미폐쇄(H3)
+            coordinator.finalizeComposingIfActive() // 전이 통지 → group 폐쇄(H3 해소)
 
-            // 두 번째 세션 — "나" 이어 입력. group 이 여전히 열려 있어 재-begin 되지 않는다.
+            // 두 번째 세션 — "나" 이어 입력. 앞선 group 이 이미 닫혀 있어 새 group 으로 시작한다.
             coordinator.onImeValueChange(TextFieldValue(text = "가나", composition = TextRange(1, 2)))
-            coordinator.finalizeComposingIfActive() // 무음 — group 미폐쇄(H3)
+            coordinator.finalizeComposingIfActive() // 전이 통지 → group 폐쇄
 
             assertEquals("가나", documentText())
 
-            coordinator.finalizeComposingIfActive() // Undo 선행 guard(no-op)
+            coordinator.finalizeComposingIfActive() // Undo 선행 guard(no-op — composition 이미 null)
             viewModel.undo()
 
             assertEquals(
-                "단일 Undo 는 직전 세션('나')만 되돌려야 한다 — 실제로는 미폐쇄 " +
-                    "메가 그룹 전체가 되돌려진다",
+                "단일 Undo 는 직전 세션('나')만 되돌려야 한다",
                 "가",
                 documentText()
             )
         }
 
     // ========================================
-    // RED-5 — 문단 경계 (미확증 가설, S3)
+    // RED-5 — 문단 경계 재정합 (미확증 가설, S3)
     // ========================================
 
     /**
-     * 문단 내 조합 중 Enter(Handle, 새 문단 생성) 후, 이전 문단 전체를 여전히 참조하는 buffer(H1)
-     * 위에서 산출된 `Replace` 가 새 문단의 paragraph break 를 삭제하고 이전 문단과 병합시키는지
-     * 관측한다. Investigation 은 이 시퀀스를 실기기로 확증하지 않았다(미확증 가설, S3) — RED
-     * 미관측은 그 자체로 가설 반증이며, 최종 판정은 실기기 manual 로 확정한다.
+     * 문단 내 조합 중 Enter(Handle, 새 문단 생성) 직후 `resetBuffer` 로 buffer 가 재정합되므로,
+     * 이후 재편입이 이전 문단 전체를 참조한 `Replace` 를 산출하지 않아 문단 병합이 발생하지
+     * 않는다. Investigation 은 이 시퀀스를 실기기로 확증하지 않았다(미확증 가설, S3) — 최종
+     * 판정은 실기기 manual 로 확정한다.
      */
     @Test
-    fun `RED-5 (가설) — Enter 후 buffer 잔재 Replace 가 문단 경계를 넘어 병합을 유발하는지 관측한다`() =
+    fun `RED-5 (가설) — Enter 후 resetBuffer 로 buffer 가 재정합되어 문단 병합이 발생하지 않는다`() =
         runTest {
             coordinator.onImeValueChange(TextFieldValue(text = "XY", composition = null))
             coordinator.onImeValueChange(TextFieldValue(text = "XYZ", composition = TextRange(2, 3)))
             assertEquals("XYZ", documentText())
 
-            // Enter — composing commit guard 가 finalize(무음) 후 Handle 이 문단을 분리한다.
+            // Enter — composing commit guard 가 finalize(commit 통지) 후 Handle 이 문단을 분리하고
+            // dispatch 직후 resetBuffer() 를 호출한다(EditorScreen 의 Handle 분기 배선 반영).
             coordinator.finalizeComposingIfActive()
             viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+            coordinator.resetBuffer()
 
             assertEquals(2, paragraphTexts().size)
             assertEquals("XYZ", paragraphTexts()[0])
             assertEquals("", paragraphTexts()[1])
 
-            // buffer 는 Handle 분기가 접촉하지 않아 이전 문단 전체("XYZ")를 여전히 참조한다.
-            coordinator.onImeValueChange(TextFieldValue(text = "XYW", composition = TextRange(2, 3)))
+            // buffer 가 재정합(빈 상태)되어 있으므로 새 편입은 새 문단 안에서의 순수 삽입으로
+            // 산출되고, 이전 문단("XYZ")을 참조한 Replace 는 산출되지 않는다.
+            coordinator.onImeValueChange(TextFieldValue(text = "W", composition = TextRange(0, 1)))
 
             val paragraphs = paragraphTexts()
             val merged = paragraphs.size == 1

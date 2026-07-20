@@ -863,11 +863,13 @@ fun EditorScreen(
             CtrlShortcutAction.Undo -> {
                 imeCoordinator.finalizeComposingIfActive()
                 editorViewModel.undo()
+                imeCoordinator.resetBuffer()
                 true
             }
             CtrlShortcutAction.Redo -> {
                 imeCoordinator.finalizeComposingIfActive()
                 editorViewModel.redo()
+                imeCoordinator.resetBuffer()
                 true
             }
             // Undo/Redo 로 귀착하지 않는 모든 Ctrl 조합 — 소비만 하고 dispatch 0 (no-op swallow).
@@ -944,6 +946,7 @@ fun EditorScreen(
                     when (val route = resolveBareKeyRoute(keyEvent.key, keyEvent.utf16CodePoint)) {
                         is BareKeyRoute.Handle -> {
                             editorViewModel.dispatch(route.command)
+                            imeCoordinator.resetBuffer()
                             true
                         }
                         // 문자 키 — 조상 Box 미소비. focus 자손 BasicTextField 의 InputConnection 으로
@@ -1015,7 +1018,7 @@ fun EditorScreen(
                     // 2. **keyboardController?.show()** — soft keyboard 를
                     //    명시 호출한다 (focus 만으로는 일부 단말 / IME 에서 미표시되는 회귀
                     //    회피). nullable safe-call (CompositionLocal 미제공 환경 안전성).
-                    // 3. **imeCoordinator.resetBufferSilently()** —
+                    // 3. **imeCoordinator.resetBuffer()** —
                     //    buffer reset. tap → MoveCursor dispatch 시점에 reset 한다. 다음
                     //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입하여
                     //    ImeTextDiff suffix-stripping 의 정확한 diff 산출을 보장한다
@@ -1035,7 +1038,7 @@ fun EditorScreen(
                     onTapDispatched = {
                         imeFocusRequester.requestFocus()
                         keyboardController?.show()
-                        imeCoordinator.resetBufferSilently()
+                        imeCoordinator.resetBuffer()
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
