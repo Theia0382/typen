@@ -41,8 +41,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -88,8 +86,7 @@ import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
-import com.starpiece.docunote.presentation.compose.util.computeImeTextDiff
-import com.starpiece.docunote.presentation.compose.util.toEditorCommands
+import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
 import org.koin.androidx.compose.koinViewModel
@@ -253,7 +250,7 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  * - **TapToMoveCursorLayer onTapDispatched**:
  *   EditorCanvas 호출 site 의 [onTapDispatched] callback 본문에서 invisible BasicTextField 의
  *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
- *   [imeTextFieldValue] reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
+ *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
  *   (imeFocusRequester 는 이미 durable focus 소유자이므로 재요청은 idempotent 이며,
  *   tap → MoveCursor dispatch 는 변경되지 않는다).
  *
@@ -790,11 +787,10 @@ fun EditorScreen(
     //   LocalSoftwareKeyboardController.show() path 의 결선 state 를 EditorScreen 에 hoist 한다.
     //   invisible BasicTextField 의 size/alpha (Modifier.size(1.dp).alpha(0f))
     //   를 BasicTextField 본문에 적용한다 (하단 Box wrapper 안 BasicTextField 본문 참조).
-    //   TextFieldValue 는 EditorScreen 안에 hoist 한다 (별도 ViewModel 미신설).
     //   BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
     //   BasicTextField 가 sibling — Scaffold content lambda 안 Box).
-    //   TextFieldValue holder 는 rememberSaveable + TextFieldValue.Saver
-    //   로 process death 를 회복한다 (Saver 는 Compose 표준 제공 saver — `TextFieldValue.Saver`).
+    //   composing buffer([TextFieldValue])는 [ImeInputCoordinator] 가 단일 소유하며,
+    //   EditorScreen 은 [imeCoordinator] 로 hoist 한다 (별도 ViewModel 미신설).
     //
     // ## imeFocusRequester (유일 focusable + durable focus 소유자)
     // - `imeFocusRequester` 는 invisible BasicTextField 전용 FocusRequester 로, 이 필드가 편집
@@ -810,16 +806,19 @@ fun EditorScreen(
     //   동일 boolean 재호출은 Compose semantics 상 미실행(key 동일)이라 무한 loop 를 회피한다.
     //
     // ## onValueChange
-    // onValueChange 는 diff 산출 + EditorCommand dispatch 후 state 갱신을 수행한다 — 문자
-    //   InsertText 의 단일 진입점(SSoT)이다.
+    // onValueChange 는 [imeCoordinator] 로 위임된다 — diff 산출 + EditorCommand dispatch 후
+    //   buffer 갱신이 [ImeInputCoordinator.onImeValueChange] 안에서 수행된다.
     //
     // ## Compose IME 활성화
     // BasicTextField 의 size 1.dp + alpha 0f 가 IME 활성화에 충분한 measurable bounds 를 제공한다.
     // ================================================================================
 
-    // IME TextFieldValue holder.
-    var imeTextFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(""))
+    // IME composing buffer coordinator.
+    val imeCoordinator = remember {
+        ImeInputCoordinator(
+            dispatch = editorViewModel::dispatch,
+            notifyComposing = editorViewModel::notifyComposingStateChanged,
+        )
     }
 
     // IME focusRequester — 편집 화면 유일 focusable + durable focus 소유자.
@@ -845,20 +844,10 @@ fun EditorScreen(
     //   에서 keyboardController?.show() 를 호출하여 cascading 한다.
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // composing 활성 시 강제 commit (text 보존).
-    //   composing 중 커서 이동 / Undo 가 발생하면 composing buffer 와 EditorEngine 커서 위치가
-    //   불일치하여 데이터 손상이 발생할 수 있다. composition 을 null 로 설정하면 Compose framework
-    //   가 finishComposingText() 를 호출하여 composing 을 확정한다. bare 문자 키는 본 헬퍼를
-    //   거치지 않으므로 IME 위임이 보존된다.
-    fun finalizeComposingIfActive() {
-        if (imeTextFieldValue.composition != null) {
-            imeTextFieldValue = TextFieldValue(
-                text = imeTextFieldValue.text,
-                selection = TextRange(imeTextFieldValue.text.length),
-                composition = null
-            )
-        }
-    }
+    // composing 활성 시 강제 commit (text 보존) — [ImeInputCoordinator.finalizeComposingIfActive]
+    //   위임. composing 중 커서 이동 / Undo 가 발생하면 composing buffer 와 EditorEngine 커서
+    //   위치가 불일치하여 데이터 손상이 발생할 수 있다. bare 문자 키는 이 위임을 거치지 않으므로
+    //   IME 위임이 보존된다.
 
     // Ctrl 조합 단축키 핸들러 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩).
     //   호출 지점은 공통 조상 Box.onPreviewKeyEvent 이며, focus-무관 도달을 위해 조상 노드에
@@ -872,13 +861,15 @@ fun EditorScreen(
             isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
         )) {
             CtrlShortcutAction.Undo -> {
-                finalizeComposingIfActive()
+                imeCoordinator.finalizeComposingIfActive()
                 editorViewModel.undo()
+                imeCoordinator.resetBuffer()
                 true
             }
             CtrlShortcutAction.Redo -> {
-                finalizeComposingIfActive()
+                imeCoordinator.finalizeComposingIfActive()
                 editorViewModel.redo()
+                imeCoordinator.resetBuffer()
                 true
             }
             // Undo/Redo 로 귀착하지 않는 모든 Ctrl 조합 — 소비만 하고 dispatch 0 (no-op swallow).
@@ -931,11 +922,15 @@ fun EditorScreen(
                     // DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
                     // char 를 삭제하여 데이터 손상이 발생할 수 있다.
                     //
-                    // composition 을 null 로 설정하면 Compose framework 가 내부적으로
-                    // finishComposingText() 를 호출하여 composing 을 확정한다.
+                    // imeCoordinator.finalizeComposingIfActive() 는 composition 을 null 로
+                    // 하는 프로그래밍적 buffer 대입이며, 이 대입은 BasicTextField.onValueChange
+                    // 를 호출하지 않는다. ImeInputCoordinator.updateBuffer 가 이 대입 자체에서
+                    // composition 전이(non-null → null)를 동기 감지해 notifyComposing 을
+                    // 명시 호출한다 — IME 가 내부적으로 finishComposingText() 를 호출해
+                    // onValueChange 를 트리거하는 경로에 의존하지 않는다.
                     // text 는 보존하여 이미 모델에 반영된 composing text 소실을 방지.
                     val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
-                    if (isNavigationOrControl) finalizeComposingIfActive()
+                    if (isNavigationOrControl) imeCoordinator.finalizeComposingIfActive()
 
                     // Ctrl 조합 라우팅 — 조상 Box 는 모든 Ctrl 조합을 consume 한다.
                     //   Ctrl+Z(Undo) / Ctrl+Y(Redo) 는 handleCtrlShortcut 이 도메인 dispatch 후 true 를 반환한다.
@@ -955,6 +950,7 @@ fun EditorScreen(
                     when (val route = resolveBareKeyRoute(keyEvent.key, keyEvent.utf16CodePoint)) {
                         is BareKeyRoute.Handle -> {
                             editorViewModel.dispatch(route.command)
+                            imeCoordinator.resetBuffer()
                             true
                         }
                         // 문자 키 — 조상 Box 미소비. focus 자손 BasicTextField 의 InputConnection 으로
@@ -1026,7 +1022,7 @@ fun EditorScreen(
                     // 2. **keyboardController?.show()** — soft keyboard 를
                     //    명시 호출한다 (focus 만으로는 일부 단말 / IME 에서 미표시되는 회귀
                     //    회피). nullable safe-call (CompositionLocal 미제공 환경 안전성).
-                    // 3. **imeTextFieldValue = TextFieldValue("")** —
+                    // 3. **imeCoordinator.resetBuffer()** —
                     //    buffer reset. tap → MoveCursor dispatch 시점에 reset 한다. 다음
                     //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입하여
                     //    ImeTextDiff suffix-stripping 의 정확한 diff 산출을 보장한다
@@ -1039,20 +1035,20 @@ fun EditorScreen(
                     // Box 에 배선되어 BasicTextField 가 focus 를 쥔 상태에서도 조상-우선 preview 로 항상
                     // 먼저 발화한다 (focus-무관 도달).
                     //
-                    // ## imeTextFieldValue reset 의 buffer 영향
+                    // ## buffer reset 의 buffer 영향
                     // reset 시점은 tap → MoveCursor dispatch 즉시이며,
                     // 다음 onValueChange 가 oldText="" 로 시작하여 suffix-stripping 정확성을 보장한다.
                     // ====================================================================
                     onTapDispatched = {
                         imeFocusRequester.requestFocus()
                         keyboardController?.show()
-                        imeTextFieldValue = TextFieldValue("")
+                        imeCoordinator.resetBuffer()
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
                                 "onTapDispatched: " +
                                     "imeFocusRequester.requestFocus + keyboardController.show + " +
-                                    "imeTextFieldValue reset"
+                                    "buffer reset"
                             )
                         }
                     },
@@ -1389,11 +1385,9 @@ fun EditorScreen(
             //   durable focus 소유자다.
             // - Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의 measurable bounds 가
             //   Compose IME 활성화를 보장한다.
-            // - value/onValueChange 가 EditorScreen hoist 의 imeTextFieldValue state 와 결선된다.
-            //
-            // ## onValueChange
-            // onValueChange 는 diff 산출 + EditorCommand dispatch 후 state 갱신을 수행한다 — 문자
-            // InsertText 의 단일 진입점(SSoT)이다.
+            // - value/onValueChange 가 [imeCoordinator] 의 buffer 로 위임된다 —
+            //   [ImeInputCoordinator.onImeValueChange] 가 diff 산출 + EditorCommand dispatch +
+            //   composing 상태 통지 + buffer 갱신을 전담한다.
             //
             // ## focus 소유자 + 재획득
             // 본 BasicTextField 가 유일 focusable + durable focus 소유자다. EditorScreen hoist 의
@@ -1404,62 +1398,8 @@ fun EditorScreen(
             // keyboardController?.show() 로 soft keyboard 를 표출한다.
             // ============================================================================
             BasicTextField(
-                value = imeTextFieldValue,
-                onValueChange = { newValue ->
-                    // ====================================================================
-                    // diff 산출 + EditorCommand dispatch.
-                    //
-                    //   suffix-stripping diff 알고리즘으로 oldText /
-                    //   newText 를 비교하여 InsertText / DeleteBackward / Replace 로 매핑한다.
-                    //   한글 IME composing 은 자동 흡수된다
-                    //   (Compose framework 가 매 composing 시점마다 onValueChange 를 호출하면
-                    //   helper 가 단순 text diff 로 매핑).
-                    //
-                    // ## dispatch chain
-                    // 1. computeImeTextDiff(oldText, newText) → ImeTextDiff sealed 결과.
-                    // 2. ImeTextDiff.toEditorCommands() → List<EditorCommand> 매핑.
-                    // 3. forEach { editorViewModel.dispatch(cmd) } — 순차 dispatch.
-                    // 4. imeTextFieldValue = newValue — state 갱신 (composition 보존).
-                    //
-                    // ## 한글 IME composing 보존
-                    // newValue 의 composition 이 non-null 인 상태에서도 imeTextFieldValue 를
-                    // newValue 로 그대로 갱신하여 — Compose framework 가 다음 composing 시점에
-                    // 동일 composition 위치를 보장한다.
-                    //
-                    // ## NoChange 처리
-                    // diff 가 NoChange 이면 toEditorCommands() == emptyList() — forEach 가
-                    // no-op 으로 동작하여 dispatch 가 없다.
-                    // ====================================================================
-
-                    // Composing 상태 감지 — EditorViewModel 의 undo group 연동.
-                    //
-                    // TextFieldValue.composition 의 null/non-null 전이를 감지하여
-                    // EditorViewModel.notifyComposingStateChanged 를 호출합니다.
-                    //
-                    // ## 전이 정책
-                    // - oldComposition == null && newComposition != null → composing 진입
-                    //   → notifyComposingStateChanged(true) → EditorEngine.beginUndoGroup
-                    // - oldComposition != null && newComposition == null → composing 종료
-                    //   → notifyComposingStateChanged(false) → EditorEngine.commitUndoGroup
-                    // - 동일 상태 (null→null / non-null→non-null) → 호출 없음 (중복 방지)
-                    //
-                    // ## composing commit guard 연동
-                    // onPreviewKeyEvent 의 composing commit guard 가 composition = null 로
-                    // 강제 설정 → 본 onValueChange 가 트리거 → oldComposition non-null /
-                    // newComposition null 감지 → notifyComposingStateChanged(false) → group
-                    // commit 자연 발생.
-                    val wasComposing = imeTextFieldValue.composition != null
-                    val isComposing = newValue.composition != null
-                    if (wasComposing != isComposing) {
-                        editorViewModel.notifyComposingStateChanged(isComposing)
-                    }
-
-                    val diff = computeImeTextDiff(imeTextFieldValue.text, newValue.text)
-                    diff.toEditorCommands().forEach { cmd ->
-                        editorViewModel.dispatch(cmd)
-                    }
-                    imeTextFieldValue = newValue
-                },
+                value = imeCoordinator.bufferValue,
+                onValueChange = { newValue -> imeCoordinator.onImeValueChange(newValue) },
                 modifier = Modifier
                     .size(1.dp)
                     .alpha(0f)
