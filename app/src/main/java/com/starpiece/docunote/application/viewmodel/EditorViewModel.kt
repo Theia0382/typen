@@ -313,9 +313,11 @@ class EditorViewModel(
  *
  * # navigation/control 키 연동
  *
- * EditorScreen 의 composing commit guard (방향키/Backspace 등 입력 시 composition = null 강제) →
- * onValueChange 트리거 → composition == null 감지 → `notifyComposingStateChanged(false)` →
- * commitUndoGroup 자연 발생. 별도 dispatch 내 group 관리 불필요.
+ * EditorScreen 의 composing commit guard (방향키/Backspace 등 입력 시
+ * `ImeInputCoordinator.finalizeComposingIfActive` 호출)는 composition 을 null 로 하는
+ * 프로그래밍적 buffer 대입이며, `BasicTextField.onValueChange` 를 트리거하지 않는다.
+ * `ImeInputCoordinator.updateBuffer` 가 이 대입 자체에서 composition 전이를 동기 감지해
+ * 본 메서드를 **명시 호출**한다 — onValueChange 를 경유해 "자연 발생" 하는 경로는 없다.
  *
  * # 방어적 설계
  *
@@ -343,12 +345,21 @@ class EditorViewModel(
  * IME composing 취소 — composing 시작 직전 상태로 모델을 복원합니다.
  *
  * composing 도중 조합이 commit 없이 중단되어야 할 때 ([notifyComposingStateChanged] 의
- * commit path 가 아닌 cancel path) 호출합니다. [EditorEngine.cancelUndoGroup] 이 반환하는
- * composing 시작 직전 snapshot 으로 [EditorCommand.RollbackToSnapshot] 을 [dispatch] 하여
- * 조합 도중 누적된 모델 변경을 되돌립니다.
+ * commit path 가 아닌 cancel path) 호출하도록 만들어진 메서드입니다. [EditorEngine.cancelUndoGroup]
+ * 이 반환하는 composing 시작 직전 snapshot 으로 [EditorCommand.RollbackToSnapshot] 을 [dispatch]
+ * 하여 조합 도중 누적된 모델 변경을 되돌립니다.
  *
  * composing group 이 비활성이면 ([EditorEngine.cancelUndoGroup] 이 null 반환) dispatch 없이
  * 즉시 반환합니다 (no-op).
+ *
+ * # 현재 production 배선 없음
+ *
+ * `BasicTextField(value, onValueChange)` 는 IME 가 조합을 취소할 때도 commit 과 동일하게
+ * `onValueChange(composition = null)` 만 발신하며, 이 오버로드에는 cancel 과 commit 을 구별하는
+ * 신호가 없다. 실기기(HoneyBoard) 검증에서도 본 메서드 호출 지점 0·조합 취소 통보 경로 관측
+ * 0이었다(관측된 IME 취소 통보 경로 부재). 따라서 본 메서드는 현재 production 코드 경로에서
+ * 호출되지 않으며, [EditorEngine] undo API([cancelUndoGroup])의 짝과 그 테스트 커버리지
+ * 목적으로만 유지된다.
  *
  * @see EditorEngine.cancelUndoGroup
  * @see EditorCommand.RollbackToSnapshot

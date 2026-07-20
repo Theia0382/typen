@@ -922,8 +922,12 @@ fun EditorScreen(
                     // DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
                     // char 를 삭제하여 데이터 손상이 발생할 수 있다.
                     //
-                    // composition 을 null 로 설정하면 Compose framework 가 내부적으로
-                    // finishComposingText() 를 호출하여 composing 을 확정한다.
+                    // imeCoordinator.finalizeComposingIfActive() 는 composition 을 null 로
+                    // 하는 프로그래밍적 buffer 대입이며, 이 대입은 BasicTextField.onValueChange
+                    // 를 호출하지 않는다. ImeInputCoordinator.updateBuffer 가 이 대입 자체에서
+                    // composition 전이(non-null → null)를 동기 감지해 notifyComposing 을
+                    // 명시 호출한다 — IME 가 내부적으로 finishComposingText() 를 호출해
+                    // onValueChange 를 트리거하는 경로에 의존하지 않는다.
                     // text 는 보존하여 이미 모델에 반영된 composing text 소실을 방지.
                     val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
                     if (isNavigationOrControl) imeCoordinator.finalizeComposingIfActive()
