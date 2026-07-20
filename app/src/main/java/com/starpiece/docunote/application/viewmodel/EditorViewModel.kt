@@ -298,8 +298,10 @@ class EditorViewModel(
  *
  * # 책임
  *
- * Presentation Layer (EditorScreen 의 `BasicTextField.onValueChange`) 가 `TextFieldValue.composition`
- * non-null/null 전이를 감지하여 본 메서드를 호출합니다. 본 메서드는 composing 시작/종료에 대응하여
+ * `ImeInputCoordinator.updateBuffer` (Presentation Layer) 가 buffer 대입 시점에 `TextFieldValue.composition`
+ * non-null/null 전이를 동기 감지하여 본 메서드를 호출합니다 — 그 대입 경로는 IME 발 `onValueChange`
+ * 위임(`onImeValueChange`) 뿐 아니라 `finalizeComposingIfActive` / `resetBuffer` 발 프로그래밍적
+ * 재정합(onValueChange 미경유) 도 포함합니다. 본 메서드는 composing 시작/종료에 대응하여
  * [EditorEngine.beginUndoGroup] / [EditorEngine.commitUndoGroup] 을 호출하여 IME composing 기간의
  * 모든 mutation (RollbackToSnapshot + InsertText 반복) 을 단일 Undo entry 로 묶습니다.
  *

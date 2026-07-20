@@ -276,9 +276,9 @@ class ImeInputCoordinatorTest {
 
     /**
      * 문단 내 조합 중 Enter(Handle, 새 문단 생성) 직후 `resetBuffer` 로 buffer 가 재정합되므로,
-     * 이후 재편입이 이전 문단 전체를 참조한 `Replace` 를 산출하지 않아 문단 병합이 발생하지
-     * 않는다. Investigation 은 이 시퀀스를 실기기로 확증하지 않았다(미확증 가설, S3) — 최종
-     * 판정은 실기기 manual 로 확정한다.
+     * 이후 재편입이 이전 문단을 침범하는 `Replace`(문단 경계를 넘는 DeleteBackward) 를 산출하지
+     * 않아 문단 병합이 발생하지 않는다. Investigation 은 이 시퀀스를 실기기로 확증하지 않았다
+     * (미확증 가설, S3) — 최종 판정은 실기기 manual 로 확정한다.
      */
     @Test
     fun `RED-5 (가설) — Enter 후 resetBuffer 로 buffer 가 재정합되어 문단 병합이 발생하지 않는다`() =
@@ -298,8 +298,9 @@ class ImeInputCoordinatorTest {
             assertEquals("", paragraphTexts()[1])
 
             // buffer 가 재정합(빈 상태)되어 있으므로 새 편입은 새 문단 안에서의 순수 삽입으로
-            // 산출되고, 이전 문단("XYZ")을 참조한 Replace 는 산출되지 않는다.
-            coordinator.onImeValueChange(TextFieldValue(text = "W", composition = TextRange(0, 1)))
+            // 산출되고, 이전 문단("XYZ")을 참조한 Replace 는 산출되지 않는다. fixture 리터럴은
+            // Stage 1 에서 pre-fix RED(merged=[XYZW])로 실관측된 것과 동일하다(guard-first 정합).
+            coordinator.onImeValueChange(TextFieldValue(text = "XYW", composition = TextRange(2, 3)))
 
             val paragraphs = paragraphTexts()
             val merged = paragraphs.size == 1
