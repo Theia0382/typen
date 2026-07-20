@@ -119,12 +119,13 @@ Editor 는 IME (Input Method Editor) 와 직접 통신하지 않습니다. IME �
 [IME] ─── InputConnection ──→ [invisible BasicTextField]
                                      │
                                      ▼ onValueChange(newValue: TextFieldValue)
-                               [computeImeTextDiff(oldText, newText)]
+                             [ImeInputCoordinator.onImeValueChange(newValue)]
                                      │
-                                     ▼ ImeTextDiff.toEditorCommands()
-                               [List<EditorCommand>]
+              ① diff = computeImeTextDiff(bufferValue.text, newValue.text)
+              ② updateBuffer(newValue)  ← composition 전이 감지 + notifyComposing + buffer 대입
+              ③ diff.toEditorCommands().forEach { editorViewModel.dispatch(cmd) }
                                      │
-                                     ▼ forEach { editorViewModel.dispatch(cmd) }
+                                     ▼
                                [EditorEngine.execute(command)]
 ```
 
@@ -168,18 +169,18 @@ fun ImeTextDiff.toEditorCommands(): List<EditorCommand>
 - I-DIFF1: `computeImeTextDiff(s, s) == NoChange`.
 - I-DIFF2: `toEditorCommands()` 는 항상 0 ~ N 개의 단일 char 영향 EditorCommand 산출.
 
-#### 2.3.3 onValueChange dispatch chain (EditorScreen 본문)
+#### 2.3.3 onValueChange dispatch chain (ImeInputCoordinator 경유)
 
-`BasicTextField` 의 `onValueChange` 본문:
+`BasicTextField` 의 `onValueChange` 는 buffer 를 소유하는 `ImeInputCoordinator.onImeValueChange(newValue)` 로 위임됩니다. 그 본문:
 ```
-val diff = computeImeTextDiff(imeTextFieldValue.text, newValue.text)
-diff.toEditorCommands().forEach { cmd ->
-    editorViewModel.dispatch(cmd)
+fun onImeValueChange(newValue: TextFieldValue) {
+    val diff = computeImeTextDiff(bufferValue.text, newValue.text)  // 직전 buffer text 기준 선계산
+    updateBuffer(newValue)                                          // composition 전이 감지 + notify + buffer 대입
+    diff.toEditorCommands().forEach { cmd -> dispatch(cmd) }        // 통지가 후속 dispatch 에 선행
 }
-imeTextFieldValue = newValue
 ```
 
-**핵심**: Compose framework 의 `BasicTextField` 는 IME composing 도중에도 매 `onValueChange` 에서 `newValue.text` 를 dispatch 합니다. `ImeTextDiff` 는 text 단순 diff 만 수행하므로 composing interim 도 `InsertText` / `DeleteBackward` / `Replace` 로 자연 매핑됩니다. 별도 composing state machine 이 불필요합니다.
+**핵심**: buffer 대입은 private `updateBuffer` 단일 지점으로 봉인되며(§2.3.4), diff 는 대입 이전 `bufferValue.text` 를 기준으로 선계산됩니다. Compose framework 의 `BasicTextField` 는 IME composing 도중에도 매 `onValueChange` 에서 `newValue.text` 를 전달하므로, `ImeTextDiff` 의 text 단순 diff 가 composing interim 을 `InsertText` / `DeleteBackward` / `Replace` 로 자연 매핑합니다. text diff 자체에는 별도 상태 기계가 필요 없으나, composing 시작 ~ commit 을 단일 Undo entry 로 묶는 group 경계는 `updateBuffer` 의 composition 전이 감지가 담당합니다(§2.3.4).
 
 Editor (Domain Layer) 는 `EditorCommand` sealed interface 만 수신하며, IME / `InputConnection` / `TextFieldValue` 등 플랫폼 타입에 의존하지 않습니다.
 
@@ -1272,12 +1273,13 @@ Editor 의 IME 처리는 다음 3 컴포넌트로 구성됩니다.
 [시스템 IME] ──InputConnection──→ [invisible BasicTextField]
                                          │
                                          ▼ onValueChange(newValue: TextFieldValue)
-                                   [computeImeTextDiff(oldText, newText)]
+                                   [ImeInputCoordinator.onImeValueChange(newValue)]
                                          │
-                                         ▼ ImeTextDiff.toEditorCommands()
-                                   [List<EditorCommand>]
+                    ① diff = computeImeTextDiff(bufferValue.text, newValue.text)
+                    ② updateBuffer(newValue)  ← composition 전이 감지 + notifyComposing + buffer 대입
+                    ③ diff.toEditorCommands().forEach { editorViewModel.dispatch(cmd) }
                                          │
-                                         ▼ forEach { editorViewModel.dispatch(cmd) }
+                                         ▼
                                    [EditorEngine.execute(command)]
 ```
 
@@ -1285,7 +1287,7 @@ Editor 의 IME 처리는 다음 3 컴포넌트로 구성됩니다.
 |----------|------|------|
 | invisible `BasicTextField` | `EditorScreen` (`presentation/compose/screens/`) | IME 의 `InputConnection` 생성 대상. `Modifier.size(1.dp).alpha(0f)` 로 화면 비표시. |
 | `ImeTextDiff` + `computeImeTextDiff` | `presentation/compose/util/ImeTextDiff.kt` | suffix-stripping diff 알고리즘으로 oldText / newText 비교 → `EditorCommand` 리스트 매핑. |
-| `onValueChange` dispatch chain | `EditorScreen` 의 `BasicTextField.onValueChange` 본문 | `computeImeTextDiff` → `toEditorCommands()` → `editorViewModel.dispatch` 순차 수행. |
+| `ImeInputCoordinator` | `presentation/compose/util/ImeInputCoordinator.kt` | composing/commit buffer(`TextFieldValue`) 소유. `onValueChange` 를 위임받아 diff 선계산 → `updateBuffer`(composition 전이 감지 + notify + buffer 대입) → `dispatch`. buffer 대입 단일 지점(§2.3.4). |
 
 Editor (Domain Layer) 는 `EditorCommand` (InsertText / DeleteBackward 등) 만 수신합니다. IME / `InputConnection` / `TextFieldValue` 등 플랫폼 타입에 의존하지 않습니다.
 
@@ -1320,20 +1322,16 @@ composing 취소 (ESC / IME dismiss 등) 시 IME 가 composing text 를 제거�
 
 **동기**: composing 중 `MoveCursor` 가 EditorEngine 커서를 이동시키면, 이후 IME 의 composing 갱신이 `ImeTextDiff.Replace` → `DeleteBackward` 를 산출할 때 composing buffer 가 아닌 다른 char 를 삭제하여 데이터 손상이 발생할 수 있습니다.
 
-**구현** (`EditorScreen` 의 `onPreviewKeyEvent` 본문):
+**구현** (`EditorScreen` 의 `onPreviewKeyEvent` 본문 — navigation/control 키 처리 직전):
 
 ```kotlin
 val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
-if (isNavigationOrControl && imeTextFieldValue.composition != null) {
-    imeTextFieldValue = TextFieldValue(
-        text = imeTextFieldValue.text,
-        selection = TextRange(imeTextFieldValue.text.length),
-        composition = null
-    )
+if (isNavigationOrControl) {
+    imeCoordinator.finalizeComposingIfActive()  // composing 활성 시에만 강제 commit
 }
 ```
 
-`composition = null` 설정 시 Compose framework 가 내부적으로 `finishComposingText()` 를 호출하여 composing 을 확정합니다. `text` 는 보존하여 이미 모델에 반영된 composing text 소실을 방지합니다.
+`finalizeComposingIfActive()` 는 composition 이 활성이면 `text` 를 보존한 채 `composition` 만 null 로 하는 **프로그래밍적** buffer 대입을 수행합니다(§2.3.4). 이 대입은 `BasicTextField.onValueChange` 를 트리거하지 않으며, `ImeInputCoordinator.updateBuffer` 가 대입 자체에서 composition 전이를 동기 감지해 `notifyComposingStateChanged(false)` 를 명시 호출함으로써 composing Undo group 을 확정합니다 — IME 의 `finishComposingText()` 재진입에 의존하지 않습니다. `text` 를 보존하므로 이미 모델에 반영된 composing text 소실은 발생하지 않습니다.
 
 **대상 키**:
 
@@ -1372,7 +1370,7 @@ if (isNavigationOrControl && imeTextFieldValue.composition != null) {
 callback 본문 (`EditorScreen` 의 state hoist 영역):
 1. `imeFocusRequester.requestFocus()` — invisible `BasicTextField` 에 focus 부여.
 2. `keyboardController?.show()` — 소프트 키보드 표시.
-3. `imeTextFieldValue = TextFieldValue("")` — 다음 `onValueChange` 가 `oldText=""` / `newText="입력문자"` 로 진입하여 `ImeTextDiff` 의 정확한 diff 산출 보장.
+3. `imeCoordinator.resetBuffer()` — buffer 를 빈 `TextFieldValue` 로 재정합하여 다음 `onImeValueChange` 가 `oldText=""` / `newText="입력문자"` 로 진입, `ImeTextDiff` 의 정확한 diff 산출 보장. (composing 활성 중이었다면 전이 감지로 group 이 먼저 확정됨.)
 
 ### 9.6 Open Issue
 
@@ -1512,9 +1510,9 @@ fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true)
 
 **구현 흐름** (§2.3.4 의 composing group flow):
 
-1. `BasicTextField.onValueChange` 에서 `TextFieldValue.composition` 이 null → non-null 전이 감지 → `editorViewModel.notifyComposingStateChanged(true)` 호출 → `EditorEngine.beginUndoGroup()` → `UndoStack.beginGroup()`.
+1. `ImeInputCoordinator.updateBuffer` 가 buffer 대입 시 `TextFieldValue.composition` 이 null → non-null 전이를 동기 감지 → `editorViewModel.notifyComposingStateChanged(true)` 호출 → `EditorEngine.beginUndoGroup()` → `UndoStack.beginGroup()`.
 2. composing 진행 중: `UndoStack.push()` 의 첫 snapshot 만 group 복원 지점으로 보존, 이후 push 는 undoStack 에 직접 push 하지 않음.
-3. composing 확정 (composition non-null → null 전이) → `editorViewModel.notifyComposingStateChanged(false)` → `EditorEngine.commitUndoGroup()` → `UndoStack.commitGroup()` → 첫 snapshot 을 undoStack 에 단일 entry 로 push.
+3. composing 확정 (composition non-null → null 전이 — IME 발 `onImeValueChange` 위임이든 `finalizeComposingIfActive` / `resetBuffer` 발 프로그래밍적 재정합이든) → `updateBuffer` 가 전이 감지 → `editorViewModel.notifyComposingStateChanged(false)` → `EditorEngine.commitUndoGroup()` → `UndoStack.commitGroup()` → 첫 snapshot 을 undoStack 에 단일 entry 로 push.
 
 **결과**: 사용자가 '간' 을 입력하는 과정 (ㄱ → 가 → 간) 에서 발생하는 3 개의 EditorCommand 가 단일 Undo entry 로 기록됩니다. Undo 시 composing 시작 직전 상태 (입력 전) 로 한 번에 복원됩니다.
 
