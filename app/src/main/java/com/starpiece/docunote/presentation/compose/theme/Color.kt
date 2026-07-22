@@ -9,21 +9,33 @@ import androidx.compose.ui.graphics.Color
  *
  * Light 모드와 Dark 모드를 위한 색상 정의.
  * 기존 View 시스템의 색상(accent_blue #2196F3)과 일관성을 유지합니다.
+ *
+ * `ColorScheme` 이 갖는 M3 역할 전부를 명시 값으로 채운다(무인자 `lightColorScheme()` /
+ * `darkColorScheme()` 의 baseline 보라 팔레트로 떨어지는 역할이 없도록). `scrim` 은
+ * M3 baseline 과 동일하게 범용 불투명 검정(#000000)을 그대로 사용한다 — 오버레이 딤 처리는
+ * 브랜드 색상과 무관한 범용 값이 정당하다.
  */
 
 // Light Mode 색상
 val LightColorScheme = lightColorScheme(
     // Primary: 주요 액션, 버튼, 강조 요소
     primary = Color(0xFF1976D2),
-    onPrimary = Color(0xFFFFFFFF),
+    onPrimary = Color(0xFFFCFCFC),
     primaryContainer = Color(0xFFBBDEFB),
     onPrimaryContainer = Color(0xFF01579B),
+    inversePrimary = Color(0xFF90CAF9),
 
     // Secondary: 보조 색상, 덜 중요한 액션
     secondary = Color(0xFF455A64),
-    onSecondary = Color(0xFFFFFFFF),
+    onSecondary = Color(0xFFFCFCFC),
     secondaryContainer = Color(0xFFCFD8DC),
     onSecondaryContainer = Color(0xFF263238),
+
+    // Tertiary: 세 번째 강조 accent (청록)
+    tertiary = Color(0xFF00796B),
+    onTertiary = Color(0xFFFCFCFC),
+    tertiaryContainer = Color(0xFFB2DFDB),
+    onTertiaryContainer = Color(0xFF004D40),
 
     // Background: 앱 전체 배경
     background = Color(0xFFFAFAFA),
@@ -34,16 +46,33 @@ val LightColorScheme = lightColorScheme(
     onSurface = Color(0xFF212121),
     surfaceVariant = Color(0xFFF5F5F5),
     onSurfaceVariant = Color(0xFF616161),
+    surfaceTint = Color(0xFF1976D2),
+
+    // Surface Container: surface 명도 계단 (어두운 순 → 밝은 순)
+    surfaceDim = Color(0xFFDCDAD9),
+    surfaceContainerHighest = Color(0xFFE4E2E1),
+    surfaceContainerHigh = Color(0xFFEAE8E7),
+    surfaceContainer = Color(0xFFF0EEED),
+    surfaceContainerLow = Color(0xFFF6F4F3),
+    surfaceBright = Color(0xFFFFFBFA),
+    surfaceContainerLowest = Color(0xFFFFFEFD),
+
+    // Inverse: 반전 표면 (Snackbar 등 강한 대비 알림용)
+    inverseSurface = Color(0xFF2E2E2E),
+    inverseOnSurface = Color(0xFFF2F2F2),
 
     // Error: 에러 상태, 경고
     error = Color(0xFFD32F2F),
-    onError = Color(0xFFFFFFFF),
+    onError = Color(0xFFFCFCFC),
     errorContainer = Color(0xFFFFCDD2),
     onErrorContainer = Color(0xFFB71C1C),
 
     // Outline: 테두리, 구분선
     outline = Color(0xFFBDBDBD),
     outlineVariant = Color(0xFFE0E0E0),
+
+    // Scrim: 모달/다이얼로그 배경 딤 처리
+    scrim = Color(0xFF000000),
 )
 
 // Dark Mode 색상
@@ -53,12 +82,19 @@ val DarkColorScheme = darkColorScheme(
     onPrimary = Color(0xFF0D47A1),
     primaryContainer = Color(0xFF1565C0),
     onPrimaryContainer = Color(0xFFBBDEFB),
+    inversePrimary = Color(0xFF1565C0),
 
     // Secondary: 차분한 회색 톤
     secondary = Color(0xFF90A4AE),
     onSecondary = Color(0xFF263238),
     secondaryContainer = Color(0xFF455A64),
     onSecondaryContainer = Color(0xFFCFD8DC),
+
+    // Tertiary: 세 번째 강조 accent (청록)
+    tertiary = Color(0xFF4DB6AC),
+    onTertiary = Color(0xFF00332C),
+    tertiaryContainer = Color(0xFF00695C),
+    onTertiaryContainer = Color(0xFFB2DFDB),
 
     // Background: 어두운 배경 (#121212는 Material Design 권장)
     background = Color(0xFF121212),
@@ -69,6 +105,20 @@ val DarkColorScheme = darkColorScheme(
     onSurface = Color(0xFFE0E0E0),
     surfaceVariant = Color(0xFF2C2C2C),
     onSurfaceVariant = Color(0xFFBDBDBD),
+    surfaceTint = Color(0xFF64B5F6),
+
+    // Surface Container: surface 명도 계단 (어두운 순 → 밝은 순)
+    surfaceContainerLowest = Color(0xFF0D0D0D),
+    surfaceDim = Color(0xFF121212),
+    surfaceContainerLow = Color(0xFF1A1A1A),
+    surfaceContainer = Color(0xFF1F1F1F),
+    surfaceContainerHigh = Color(0xFF272727),
+    surfaceContainerHighest = Color(0xFF313131),
+    surfaceBright = Color(0xFF3D3D3D),
+
+    // Inverse: 반전 표면 (Snackbar 등 강한 대비 알림용)
+    inverseSurface = Color(0xFFECECEC),
+    inverseOnSurface = Color(0xFF262626),
 
     // Error: 밝은 빨강 (어두운 배경에 맞춤)
     error = Color(0xFFEF5350),
@@ -79,4 +129,7 @@ val DarkColorScheme = darkColorScheme(
     // Outline: 어두운 배경에 맞는 구분선
     outline = Color(0xFF757575),
     outlineVariant = Color(0xFF424242),
+
+    // Scrim: 모달/다이얼로그 배경 딤 처리
+    scrim = Color(0xFF000000),
 )
