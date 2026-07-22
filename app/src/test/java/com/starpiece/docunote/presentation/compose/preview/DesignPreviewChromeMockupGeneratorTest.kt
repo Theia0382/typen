@@ -56,7 +56,9 @@ class DesignPreviewChromeMockupGeneratorTest {
         for (label in listOf("직선", "사각형", "타원", "화살표", "다각형", "텍스트")) {
             assertThat(html).contains(label)
         }
-        for (label in listOf("실선", "파선", "점선", "혼합")) {
+        // 실선(SOLID) 이 default 선택 상태(체크마크 접두) — 나머지 3종은 비선택 그대로.
+        assertThat(html).contains(">✓ 실선</div>")
+        for (label in listOf("파선", "점선", "혼합")) {
             assertThat(html).contains(">$label</div>")
         }
     }
@@ -64,9 +66,25 @@ class DesignPreviewChromeMockupGeneratorTest {
     @Test
     fun `LAYOUT 탭 방향 세로 가로와 용지 라벨이 존재한다`() {
         assertThat(html).contains("용지 크기")
-        assertThat(html).contains(">세로</div>")
+        // 신규 문서 기본 PageSettings.orientation = Portrait("세로") — D14 #4 교정 대상.
+        assertThat(html).contains(">✓ 세로</div>")
         assertThat(html).contains(">가로</div>")
         assertThat(html).contains("여백")
+    }
+
+    @Test
+    fun `INSERT LAYOUT 기본 화면에 실 구분선 위치가 2개씩 존재하고 제거된 active 클래스가 잔존하지 않는다`() {
+        // 게이트-D — semantics 무노출 요소(HorizontalDivider)의 충실도 및 D14 #1(HOME Bold
+        // 비활성)로 소비처가 사라진 CSS 클래스의 잔존 여부를 손계산 리터럴로 봉인한다.
+        val insertDefault =
+            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT)
+        val layoutDefault =
+            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT)
+        // InsertTab.kt:207(페이지 나누기 뒤) · :230(갤러리 버튼 뒤) 대응.
+        assertThat(Regex("chrome-divider").findAll(insertDefault).count()).isEqualTo(2)
+        // LayoutTab.kt:91(용지 드롭다운 뒤) · :128(방향 세그먼트 뒤) 대응.
+        assertThat(Regex("chrome-divider").findAll(layoutDefault).count()).isEqualTo(2)
+        assertThat(html).doesNotContain("chrome-icon-btn--active")
     }
 
     @Test

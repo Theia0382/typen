@@ -18,6 +18,11 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
  * `EditorScreen`/`LibraryScreen` 실측)의 dp/sp 값을 [DesignPreviewProfile] 단일 배율
  * `s = 1.75` 로 절대 px 에 사상합니다(Preview 규약 C1/C2). 배치는 절대 위치만 사용하고,
  * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4).
+ *
+ * 각 스테이지의 콘텐츠는 [ChromeStageVariant] 로 구분되고 [stageContent] 가 이를 조립한다 —
+ * [generate] 는 전체 변형을 순회해 Light/Dark 쌍으로 배치할 뿐, 변형별 조립 로직 자체는
+ * [stageContent] 단일 지점에 있다. 실 노드 완전성 오라클([ChromeTabMockupParityTest])이
+ * 소비하는 문자열도 동일한 [stageContent] 이므로 오라클과 emit 경로가 같은 함수를 공유한다.
  */
 object DesignPreviewChromeMockupGenerator {
 
@@ -41,6 +46,7 @@ object DesignPreviewChromeMockupGenerator {
     private const val SECTION_GAP_DP = 16.0
     private const val SWATCH_SIZE_DP = 28.0
     private const val ICON_BUTTON_SIZE_DP = 40.0
+    private const val DIVIDER_HEIGHT_DP = 1.0
 
     // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
 
@@ -56,7 +62,36 @@ object DesignPreviewChromeMockupGenerator {
         )
     }
 
+    /** 실 Slider 의 `valueRange` 대비 [value] 의 fraction(0.0~1.0) — thumb/fill 위치 산식 SSoT. */
+    private fun sliderFraction(value: Double, min: Double, max: Double): Double =
+        (value - min) / (max - min)
+
+    /** SegmentedButton 항목 하나 — 선택 시 체크마크, 비선택 시 [inactiveGlyph] 접두(있는 경우)로 emit. */
+    private data class SegItem(val label: String, val selected: Boolean, val inactiveGlyph: String? = null)
+
     // ===== 공개 API =====
+
+    /** chrome 목업 스테이지의 종류 — [stageContent] 가 각 항목을 실제 HTML 로 조립한다. */
+    enum class ChromeStageVariant(val badge: String) {
+        HOME_DEFAULT("Toolbar + HOME 탭"),
+        DRAW_DEFAULT("Toolbar + DRAW 탭"),
+        INSERT_DEFAULT("Toolbar + INSERT 탭"),
+        LAYOUT_DEFAULT("Toolbar + LAYOUT 탭"),
+        LIBRARY("Library 화면"),
+        LIBRARY_EMPTY("Library 빈 상태"),
+        OVERLAYS("다이얼로그 · Snackbar · 선택 메뉴")
+    }
+
+    /** [variant] 하나의 스테이지 콘텐츠(배지 제외, `<section>` 내부) 를 HTML 로 emit 한다. */
+    fun stageContent(variant: ChromeStageVariant): String = when (variant) {
+        ChromeStageVariant.HOME_DEFAULT -> editorShell(ChromeTab.HOME)
+        ChromeStageVariant.DRAW_DEFAULT -> editorShell(ChromeTab.DRAW)
+        ChromeStageVariant.INSERT_DEFAULT -> editorShell(ChromeTab.INSERT)
+        ChromeStageVariant.LAYOUT_DEFAULT -> editorShell(ChromeTab.LAYOUT)
+        ChromeStageVariant.LIBRARY -> libraryScreen()
+        ChromeStageVariant.LIBRARY_EMPTY -> libraryEmptyState()
+        ChromeStageVariant.OVERLAYS -> dialogsAndOverlays()
+    }
 
     /** chrome 목업 전용 CSS 규칙(기존 [DesignPreviewHtmlGenerator] CSS 변수만 참조, 신규 변수 없음). */
     fun css(): String = buildString {
@@ -113,11 +148,20 @@ object DesignPreviewChromeMockupGenerator {
                 "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
         )
         appendLine(
-            ".chrome-filled-btn { position: absolute; box-sizing: border-box; " +
-                "border: none; border-radius: var(--md-sys-shape-corner-large); " +
-                "background: var(--md-sys-color-secondary-container); " +
-                "color: var(--md-sys-color-on-secondary-container); " +
+            ".chrome-shape-btn { position: absolute; box-sizing: border-box; " +
+                "border-radius: var(--md-sys-shape-corner-small); " +
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
+                "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
                 "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
+        )
+        appendLine(
+            ".chrome-shape-btn--selected { border: ${2.0.px()} solid var(--md-sys-color-primary); " +
+                "background: var(--md-sys-color-primary-container); " +
+                "color: var(--md-sys-color-on-primary-container); }"
+        )
+        appendLine(
+            ".chrome-divider { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-outline-variant); }"
         )
         appendLine(
             ".chrome-segmented { position: absolute; box-sizing: border-box; " +
@@ -147,10 +191,6 @@ object DesignPreviewChromeMockupGenerator {
             ".chrome-icon-btn { position: absolute; box-sizing: border-box; border-radius: 50%; " +
                 "display: flex; align-items: center; justify-content: center; font-size: ${16.0.px()}; " +
                 "color: var(--md-sys-color-on-surface); }"
-        )
-        appendLine(
-            ".chrome-icon-btn--active { color: var(--md-sys-color-primary); " +
-                "background: var(--md-sys-color-primary-container); }"
         )
         appendLine(
             ".chrome-slider-track { position: absolute; box-sizing: border-box; " +
@@ -270,13 +310,9 @@ object DesignPreviewChromeMockupGenerator {
 
     /** 7개 chrome 목업 스테이지 쌍(Light/Dark 14 섹션)을 HTML 로 emit 한다. */
     fun generate(): String = buildString {
-        append(stagePair("Toolbar + HOME 탭") { editorShell(ChromeTab.HOME) })
-        append(stagePair("Toolbar + DRAW 탭") { editorShell(ChromeTab.DRAW) })
-        append(stagePair("Toolbar + INSERT 탭") { editorShell(ChromeTab.INSERT) })
-        append(stagePair("Toolbar + LAYOUT 탭") { editorShell(ChromeTab.LAYOUT) })
-        append(stagePair("Library 화면") { libraryScreen() })
-        append(stagePair("Library 빈 상태") { libraryEmptyState() })
-        append(stagePair("다이얼로그 · Snackbar · 선택 메뉴") { dialogsAndOverlays() })
+        for (variant in ChromeStageVariant.entries) {
+            append(stagePair(variant.badge) { stageContent(variant) })
+        }
     }
 
     // ===== 스테이지 프레임 조립 =====
@@ -297,7 +333,7 @@ object DesignPreviewChromeMockupGenerator {
         appendLine("</section>")
     }
 
-    // ===== Toolbar + 4탭 (Step 6.1/6.2) — 전체 Editor chrome shell =====
+    // ===== Toolbar + 4탭 — 전체 Editor chrome shell =====
 
     private fun editorShell(activeTab: ChromeTab): String = buildString {
         // 좌측: 페이지 썸네일 패널 (120dp)
@@ -368,6 +404,15 @@ object DesignPreviewChromeMockupGenerator {
             y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
         }
 
+        /** 실 chrome 의 `HorizontalDivider()` 대응 — 1dp 구분선. */
+        fun divider(sb: StringBuilder) {
+            sb.appendLine(
+                "<div class=\"chrome-divider\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${DIVIDER_HEIGHT_DP.px()};\"></div>"
+            )
+            y += DIVIDER_HEIGHT_DP + SECTION_GAP_DP
+        }
+
         fun dropdown(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-dropdown\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
@@ -376,18 +421,28 @@ object DesignPreviewChromeMockupGenerator {
             y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
         }
 
-        fun segmented(sb: StringBuilder, items: List<Pair<String, Boolean>>) {
+        /**
+         * SegmentedButton 행 — 선택 항목은 체크마크(`✓ `) 접두, 비선택 항목은 [SegItem.inactiveGlyph]
+         * 가 있으면 그 글리프를 접두한다(DRAW 펜 타입처럼 M3 `icon` 파라미터를 명시하는 세그먼트만
+         * 해당 — 실 컴포저블에서 `icon` 을 명시하지 않는 세그먼트는 비선택 시 글리프가 없다).
+         */
+        fun segmented(sb: StringBuilder, items: List<SegItem>) {
             sb.appendLine(
                 "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">"
             )
             // C4 — 세그먼트는 flex 신축 균등 분배가 아니라 절대 좌표로 균등 분할해 배치한다.
             val segmentWidth = CONTENT_WIDTH_DP / items.size
-            items.forEachIndexed { index, (text, selected) ->
-                val cls = if (selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
+            items.forEachIndexed { index, item ->
+                val cls = if (item.selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
+                val display = when {
+                    item.selected -> "✓ ${item.label}"
+                    item.inactiveGlyph != null -> "${item.inactiveGlyph} ${item.label}"
+                    else -> item.label
+                }
                 sb.appendLine(
                     "<div class=\"$cls\" style=\"left:${(index * segmentWidth).px()}; top:${0.0.px()}; " +
-                        "width:${segmentWidth.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$text</div>"
+                        "width:${segmentWidth.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$display</div>"
                 )
             }
             sb.appendLine("</div>")
@@ -490,12 +545,13 @@ object DesignPreviewChromeMockupGenerator {
         c.dropdown(this, "12 pt")
         c.label(this, "서식")
         run {
-            val icons = listOf("B" to true, "I" to false, "U" to false, "S" to false)
+            // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
+            // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
+            val icons = listOf("B", "I", "U", "S")
             var x = CONTENT_LEFT_DP
-            for ((glyph, active) in icons) {
-                val cls = if (active) "chrome-icon-btn chrome-icon-btn--active" else "chrome-icon-btn"
+            for (glyph in icons) {
                 appendLine(
-                    "<div class=\"$cls\" style=\"left:${x.px()}; top:${c.y.px()}; " +
+                    "<div class=\"chrome-icon-btn\" style=\"left:${x.px()}; top:${c.y.px()}; " +
                         "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">$glyph</div>"
                 )
                 x += ICON_BUTTON_SIZE_DP + 4.0
@@ -516,14 +572,20 @@ object DesignPreviewChromeMockupGenerator {
         c.label(this, "입력 모드")
         c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true)
         c.label(this, "펜 타입")
+        // 비선택 세그먼트는 실 타입 아이콘(Create/Brush/FormatColorFill/Delete)의 근사 글리프를 접두한다.
         c.segmented(
             this,
-            listOf("펜" to true, "압력 펜" to false, "형광펜" to false, "지우개" to false)
+            listOf(
+                SegItem("펜", true, "✏"),
+                SegItem("압력 펜", false, "🖌"),
+                SegItem("형광펜", false, "🖍"),
+                SegItem("지우개", false, "🗑")
+            )
         )
         c.label(this, "색상")
         c.swatchRow(this, PEN_SWATCH_HEXES, selectedIndex = 0)
         c.valueRow(this, "두께", "2pt")
-        c.slider(this, fraction = 0.15)
+        c.slider(this, fraction = sliderFraction(2.0, 1.0, 20.0))
         c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false)
     }
 
@@ -531,10 +593,14 @@ object DesignPreviewChromeMockupGenerator {
         val c = Cursor()
         c.label(this, "페이지")
         c.outlinedButton(this, "⊞ 페이지 나누기")
+        c.divider(this)
         c.label(this, "이미지")
         c.outlinedButton(this, "🖼 갤러리에서 선택")
+        c.divider(this)
         c.label(this, "도형 타입")
         run {
+            // default 상태는 TextInput 모드라 도형 grid 전 버튼 무강조(선택 표현은 ShapeDrawing
+            // 모드에서만 성립 — InsertTab.kt selected = currentInputMode == ShapeDrawing && ...).
             val shapes = listOf("― 직선", "▭ 사각형", "○ 타원", "→ 화살표", "△ 다각형", "T 텍스트")
             val cols = 3
             val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * 8.0) / cols
@@ -542,10 +608,8 @@ object DesignPreviewChromeMockupGenerator {
             shapes.forEachIndexed { index, shapeLabel ->
                 val row = index / cols
                 val col = index % cols
-                val selected = index == 1
-                val cls = if (selected) "chrome-filled-btn" else "chrome-outlined-btn"
                 appendLine(
-                    "<div class=\"$cls\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + 8.0)).px()}; " +
+                    "<div class=\"chrome-shape-btn\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + 8.0)).px()}; " +
                         "top:${(c.y + row * (cellHeight + 8.0)).px()}; width:${cellWidth.px()}; " +
                         "height:${cellHeight.px()};\">$shapeLabel</div>"
                 )
@@ -553,26 +617,32 @@ object DesignPreviewChromeMockupGenerator {
             c.y += 2 * cellHeight + 8.0 + SECTION_GAP_DP
         }
         c.label(this, "선 색상")
-        c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = 1)
-        c.valueRow(this, "선 두께", "3pt")
-        c.slider(this, fraction = 0.3)
+        c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = 0)
+        c.valueRow(this, "선 두께", "2pt")
+        c.slider(this, fraction = sliderFraction(2.0, 1.0, 10.0))
         c.label(this, "선 패턴")
-        c.segmented(this, listOf("실선" to true, "파선" to false, "점선" to false, "혼합" to false))
+        c.segmented(
+            this,
+            listOf(SegItem("실선", true), SegItem("파선", false), SegItem("점선", false), SegItem("혼합", false))
+        )
         c.label(this, "채우기")
-        c.segmented(this, listOf("없음" to true, "단색" to false))
+        c.segmented(this, listOf(SegItem("없음", true), SegItem("단색", false)))
     }
 
     private fun layoutTabContent(): String = buildString {
         val c = Cursor()
         c.label(this, "용지 크기")
         c.dropdown(this, "A4 (210 x 297 mm)")
+        c.divider(this)
         c.label(this, "방향")
-        c.segmented(this, listOf("세로" to false, "가로" to true))
+        // 신규 문서 기본 PageSettings.orientation = Portrait("세로") — PageSettings.kt:58,83-87
+        c.segmented(this, listOf(SegItem("세로", true), SegItem("가로", false)))
+        c.divider(this)
         c.label(this, "여백")
         c.dropdown(this, "보통")
     }
 
-    // ===== Library 화면 (Step 6.3) =====
+    // ===== Library 화면 =====
 
     private fun libraryScreen(): String = buildString {
         val appbarHeight = 64.0
@@ -671,7 +741,7 @@ object DesignPreviewChromeMockupGenerator {
         )
     }
 
-    // ===== 다이얼로그 · Snackbar · 선택 element 메뉴 (Step 6.4) =====
+    // ===== 다이얼로그 · Snackbar · 선택 element 메뉴 =====
 
     private fun dialogsAndOverlays(): String = buildString {
         val dialogWidth = 420.0
