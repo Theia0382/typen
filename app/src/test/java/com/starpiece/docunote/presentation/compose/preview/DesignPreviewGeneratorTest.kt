@@ -275,6 +275,66 @@ class DesignPreviewGeneratorTest : BaseTest() {
         assertThat(toolbarIndex).isLessThan(outerIndex)
     }
 
+    /**
+     * 게이트 V-8 — 뷰어 2단 선택기(화면 그룹 4버튼 + 탭 4버튼) 의 정확한 id·초기 클래스·라벨이
+     * 존재한다. 초기 상태는 D31=A(전체 표시) — 전체 버튼만 active, 탭 4버튼은 disabled 표시.
+     */
+    @Test
+    fun `V-8 뷰어 2단 선택기 버튼 8개의 id·초기 클래스·라벨이 존재한다`() {
+        assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">화면</span>")
+        assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">탭</span>")
+
+        assertThat(generatedHtml)
+            .contains("id=\"viewer-group-all\" class=\"viewer-btn viewer-btn--active\"")
+        assertThat(generatedHtml).contains("id=\"viewer-group-toolbar\" class=\"viewer-btn\"")
+        assertThat(generatedHtml).contains("id=\"viewer-group-library\" class=\"viewer-btn\"")
+        assertThat(generatedHtml).contains("id=\"viewer-group-overlays\" class=\"viewer-btn\"")
+
+        for (tab in listOf("home", "draw", "insert", "layout")) {
+            assertThat(generatedHtml)
+                .contains("id=\"viewer-tab-$tab\" class=\"viewer-btn viewer-btn--disabled\"")
+        }
+    }
+
+    /**
+     * 게이트 V-9 — 화면 그룹·탭 은닉 규칙 18건이 정확한 리터럴로 존재하고, 뷰어 CSS 마커
+     * 구간의 `.stage` 선택자 규칙 총수가 20(테마 2 + 신규 18)으로 폐쇄된다. `:not(` 부정
+     * 선택자 부재(positive 기전 봉인)와 `.stage` 규칙 선택자 전건 `body.viewer-` 접두(무JS
+     * 폴백 봉인 — 무조건부 은닉 규칙 금지)도 함께 확인한다.
+     */
+    @Test
+    fun `V-9 은닉 규칙 18건이 존재하고 stage 규칙 family 가 20건으로 폐쇄된다`() {
+        val groups = listOf("toolbar", "library", "overlays")
+        for (selected in groups) {
+            for (other in groups.filter { it != selected }) {
+                assertThat(generatedHtml).contains(
+                    "body.viewer-group-$selected .viewer-chrome .stage--group-$other { display: none; }"
+                )
+            }
+        }
+
+        val tabs = listOf("home", "draw", "insert", "layout")
+        for (selected in tabs) {
+            for (other in tabs.filter { it != selected }) {
+                assertThat(generatedHtml).contains(
+                    "body.viewer-tab-$selected .viewer-chrome .stage--tab-$other { display: none; }"
+                )
+            }
+        }
+
+        val begin = generatedHtml.indexOf("/* viewer-css:begin */")
+        val end = generatedHtml.indexOf("/* viewer-css:end */")
+        check(begin >= 0 && end > begin) { "뷰어 CSS 마커를 찾지 못했다" }
+        val viewerCss = generatedHtml.substring(begin, end)
+
+        val stageRules = Regex("""([^{}]*\.stage[^{}]*)\{([^}]*)}""").findAll(viewerCss).toList()
+        assertThat(stageRules).hasSize(20)
+        for (rule in stageRules) {
+            assertThat(rule.groupValues[1]).doesNotContain(":not(")
+            assertThat(rule.groupValues[1].trim()).startsWith("body.viewer-")
+        }
+    }
+
     // ========== F1: 타이포 행높이 국소·체인 게이트 (D11/D12/D13) ==========
 
     /**

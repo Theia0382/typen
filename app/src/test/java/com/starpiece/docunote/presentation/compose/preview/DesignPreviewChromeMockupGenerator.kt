@@ -101,6 +101,28 @@ object DesignPreviewChromeMockupGenerator {
         OVERLAYS("다이얼로그 · Snackbar · 선택 메뉴")
     }
 
+    /**
+     * [variant] 가 속한 뷰어 표시 그룹·탭 마커 클래스를 emit 한다 — `stagePair` 가 이 값을
+     * `<section>` 의 `stage--light|dark` 뒤에 덧붙인다(뷰어 2단 선택기 은닉 규칙 앵커).
+     *
+     * `when` 은 else 없는 완전 분기다 — [ChromeStageVariant] 에 항목이 추가되면 이 사상이
+     * 누락된 채로는 컴파일이 되지 않는다(조용한 오필터 차단).
+     */
+    private fun stageMarkerClasses(variant: ChromeStageVariant): String = when (variant) {
+        ChromeStageVariant.HOME_DEFAULT -> "stage--group-toolbar stage--tab-home"
+        ChromeStageVariant.DRAW_DEFAULT,
+        ChromeStageVariant.DRAW_HIGHLIGHTER,
+        ChromeStageVariant.DRAW_ERASER -> "stage--group-toolbar stage--tab-draw"
+        ChromeStageVariant.INSERT_DEFAULT,
+        ChromeStageVariant.INSERT_SOLID_FILL,
+        ChromeStageVariant.INSERT_IMAGE_SELECTED -> "stage--group-toolbar stage--tab-insert"
+        ChromeStageVariant.LAYOUT_DEFAULT,
+        ChromeStageVariant.LAYOUT_CUSTOM_MARGIN -> "stage--group-toolbar stage--tab-layout"
+        ChromeStageVariant.LIBRARY,
+        ChromeStageVariant.LIBRARY_EMPTY -> "stage--group-library"
+        ChromeStageVariant.OVERLAYS -> "stage--group-overlays"
+    }
+
     /** [variant] 하나의 스테이지 콘텐츠(배지 제외, `<section>` 내부) 를 HTML 로 emit 한다. */
     fun stageContent(variant: ChromeStageVariant): String = when (variant) {
         ChromeStageVariant.HOME_DEFAULT -> editorShell(ChromeTab.HOME, homeTabContent())
@@ -351,7 +373,7 @@ object DesignPreviewChromeMockupGenerator {
     /** 12개 chrome 목업 스테이지 쌍(Light/Dark 24 섹션)을 HTML 로 emit 한다. */
     fun generate(): String = buildString {
         for (variant in ChromeStageVariant.entries) {
-            append(stagePair(variant.badge) { stageContent(variant) })
+            append(stagePair(variant))
         }
     }
 
@@ -361,14 +383,26 @@ object DesignPreviewChromeMockupGenerator {
         HOME("HOME"), DRAW("DRAW"), INSERT("INSERT"), LAYOUT("LAYOUT")
     }
 
-    private fun stagePair(badgeText: String, body: () -> String): String = buildString {
-        val content = body()
-        appendLine("<section class=\"stage stage--light\" style=\"background: var(--md-sys-color-background);\">")
-        badge(badgeText)
+    /**
+     * [variant] 하나의 Light/Dark 스테이지 쌍을 emit 한다 — `stage--light|dark` 뒤에
+     * [stageMarkerClasses] 가 사상한 화면 그룹·탭 마커를 이어붙인다(뷰어 은닉 규칙이
+     * `.stage--group-*`/`.stage--tab-*` 로 이 스테이지를 겨냥한다).
+     */
+    private fun stagePair(variant: ChromeStageVariant): String = buildString {
+        val content = stageContent(variant)
+        val markers = stageMarkerClasses(variant)
+        appendLine(
+            "<section class=\"stage stage--light $markers\" " +
+                "style=\"background: var(--md-sys-color-background);\">"
+        )
+        badge(variant.badge)
         append(content)
         appendLine("</section>")
-        appendLine("<section class=\"stage stage--dark\" style=\"background: var(--md-sys-color-background);\">")
-        badge(badgeText)
+        appendLine(
+            "<section class=\"stage stage--dark $markers\" " +
+                "style=\"background: var(--md-sys-color-background);\">"
+        )
+        badge(variant.badge)
         append(content)
         appendLine("</section>")
     }
