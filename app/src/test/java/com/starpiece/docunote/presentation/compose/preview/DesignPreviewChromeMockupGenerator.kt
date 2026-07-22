@@ -1,0 +1,721 @@
+package com.starpiece.docunote.presentation.compose.preview
+
+/**
+ * [DesignPreviewHtmlGenerator] 가 emit 한 CSS 커스텀 프로퍼티
+ * (`--md-sys-color-*`/`--md-sys-typescale-*`/`--md-sys-shape-corner-*`)를 `var(...)` 참조로
+ * 소비해 chrome 화면 목업(Toolbar 4탭 · Library 화면/카드/빈 상태 ·
+ * 다이얼로그·Snackbar·선택 element 메뉴)을 고정 스테이지 HTML 로 조립합니다.
+ *
+ * 본 오브젝트는 새 CSS 변수를 emit 하지 않습니다 — 색·타이포·모양 값은 전부
+ * [DesignPreviewHtmlGenerator] 가 이미 반사한 값을 참조만 합니다. 좌표는 실제 chrome 레이아웃
+ * 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등, `EditorScreen`/`LibraryScreen` 실측)를
+ * [DesignPreviewProfile] 단일 배율로 절대 좌표(px)에 사상합니다(Preview 규약 C1/C2/C4 — 절대
+ * 배치만, 유동 레이아웃 없음).
+ */
+object DesignPreviewChromeMockupGenerator {
+
+    // ===== 레이아웃 치수 (dp, 실 chrome 코드 치수 반영) =====
+
+    private const val THUMB_PANEL_WIDTH_DP = 120.0
+    private const val TOOLBAR_WIDTH_DP = 240.0
+    private val CANVAS_WIDTH_DP =
+        DesignPreviewProfile.LOGICAL_WIDTH_DP - THUMB_PANEL_WIDTH_DP - TOOLBAR_WIDTH_DP
+    private val TOOLBAR_LEFT_DP = DesignPreviewProfile.LOGICAL_WIDTH_DP - TOOLBAR_WIDTH_DP
+    private val FULL_HEIGHT_DP = DesignPreviewProfile.LOGICAL_HEIGHT_DP
+
+    private const val TAB_ROW_HEIGHT_DP = 48.0
+    private const val PANEL_PADDING_DP = 16.0
+    private val CONTENT_LEFT_DP = TOOLBAR_LEFT_DP + PANEL_PADDING_DP
+    private val CONTENT_WIDTH_DP = TOOLBAR_WIDTH_DP - 2 * PANEL_PADDING_DP
+
+    private const val LABEL_HEIGHT_DP = 20.0
+    private const val LABEL_GAP_DP = 6.0
+    private const val CONTROL_HEIGHT_DP = 40.0
+    private const val SECTION_GAP_DP = 16.0
+    private const val SWATCH_SIZE_DP = 28.0
+    private const val SWATCH_GAP_DP = 10.0
+    private const val ICON_BUTTON_SIZE_DP = 40.0
+
+    // ===== 목업 badge 라벨 (테마 역할과 무관한 주석 — 고정 반투명 배지) =====
+
+    private fun StringBuilder.badge(text: String) {
+        appendLine(
+            "<div class=\"chrome-badge\" style=\"top:${8.0.px()};left:${8.0.px()};\">$text</div>"
+        )
+    }
+
+    // ===== 공개 API =====
+
+    /** chrome 목업 전용 CSS 규칙(기존 [DesignPreviewHtmlGenerator] CSS 변수만 참조, 신규 변수 없음). */
+    fun css(): String = buildString {
+        appendLine(".chrome-badge {")
+        appendLine("  position: absolute; z-index: 10; padding: 4px 10px; border-radius: 999px;")
+        appendLine("  background: rgba(0,0,0,0.55); color: #fff; font-size: 13px; font-weight: 700;")
+        appendLine("}")
+        appendLine(".chrome-panel { position: absolute; top: 0; box-sizing: border-box; }")
+        appendLine(
+            ".chrome-thumb { background: var(--md-sys-color-surface); " +
+                "border-right: 1px solid var(--md-sys-color-outline-variant); }"
+        )
+        appendLine(
+            ".chrome-thumb-page { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-surface-container-highest); " +
+                "color: var(--md-sys-color-on-surface-variant); " +
+                "border: 1px solid var(--md-sys-color-outline-variant); " +
+                "border-radius: var(--md-sys-shape-corner-extra-small); " +
+                "display: flex; align-items: center; justify-content: center; font-size: 13px; }"
+        )
+        appendLine(
+            ".chrome-canvas { background: var(--md-sys-color-background); " +
+                "color: var(--md-sys-color-on-surface-variant); " +
+                "display: flex; align-items: center; justify-content: center; font-size: 18px; }"
+        )
+        appendLine(".chrome-toolbar { background: var(--md-sys-color-surface); }")
+        appendLine(
+            ".chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; " +
+                "font-size: 13px; font-weight: 700; display: flex; align-items: center; " +
+                "justify-content: center; }"
+        )
+        appendLine(
+            ".chrome-tab--active { color: var(--md-sys-color-primary); " +
+                "border-bottom: 3px solid var(--md-sys-color-primary); }"
+        )
+        appendLine(".chrome-tab--inactive { color: var(--md-sys-color-on-surface-variant); }")
+        appendLine(
+            ".chrome-label { position: absolute; box-sizing: border-box; " +
+                "color: var(--md-sys-color-on-surface-variant); font-size: 12px; font-weight: 700; }"
+        )
+        appendLine(
+            ".chrome-sublabel { position: absolute; box-sizing: border-box; " +
+                "color: var(--md-sys-color-on-surface-variant); font-size: 11px; }"
+        )
+        appendLine(
+            ".chrome-value { position: absolute; box-sizing: border-box; " +
+                "color: var(--md-sys-color-on-surface); font-size: 13px; }"
+        )
+        appendLine(
+            ".chrome-outlined-btn { position: absolute; box-sizing: border-box; " +
+                "border: 1px solid var(--md-sys-color-outline); " +
+                "border-radius: var(--md-sys-shape-corner-large); " +
+                "color: var(--md-sys-color-primary); background: transparent; " +
+                "display: flex; align-items: center; justify-content: center; font-size: 13px; }"
+        )
+        appendLine(
+            ".chrome-filled-btn { position: absolute; box-sizing: border-box; " +
+                "border: none; border-radius: var(--md-sys-shape-corner-large); " +
+                "background: var(--md-sys-color-secondary-container); " +
+                "color: var(--md-sys-color-on-secondary-container); " +
+                "display: flex; align-items: center; justify-content: center; font-size: 13px; }"
+        )
+        appendLine(
+            ".chrome-segmented { position: absolute; box-sizing: border-box; display: flex; " +
+                "border-radius: var(--md-sys-shape-corner-large); overflow: hidden; " +
+                "border: 1px solid var(--md-sys-color-outline); }"
+        )
+        appendLine(
+            ".chrome-segment { flex: 1; display: flex; align-items: center; justify-content: center; " +
+                "font-size: 12px; border-left: 1px solid var(--md-sys-color-outline); " +
+                "color: var(--md-sys-color-on-surface); }"
+        )
+        appendLine(".chrome-segment:first-child { border-left: none; }")
+        appendLine(
+            ".chrome-segment--selected { background: var(--md-sys-color-secondary-container); " +
+                "color: var(--md-sys-color-on-secondary-container); font-weight: 700; }"
+        )
+        appendLine(
+            ".chrome-swatch { position: absolute; box-sizing: border-box; border-radius: 50%; " +
+                "border: 1px solid var(--md-sys-color-outline); }"
+        )
+        appendLine(
+            ".chrome-swatch--selected { box-shadow: 0 0 0 2px var(--md-sys-color-surface), " +
+                "0 0 0 4px var(--md-sys-color-primary); }"
+        )
+        appendLine(
+            ".chrome-icon-btn { position: absolute; box-sizing: border-box; border-radius: 50%; " +
+                "display: flex; align-items: center; justify-content: center; font-size: 16px; " +
+                "color: var(--md-sys-color-on-surface); }"
+        )
+        appendLine(
+            ".chrome-icon-btn--active { color: var(--md-sys-color-primary); " +
+                "background: var(--md-sys-color-primary-container); }"
+        )
+        appendLine(
+            ".chrome-slider-track { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-surface-variant); border-radius: 999px; }"
+        )
+        appendLine(
+            ".chrome-slider-fill { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-primary); border-radius: 999px; }"
+        )
+        appendLine(
+            ".chrome-slider-thumb { position: absolute; box-sizing: border-box; border-radius: 50%; " +
+                "background: var(--md-sys-color-primary); }"
+        )
+        appendLine(
+            ".chrome-switch-track { position: absolute; box-sizing: border-box; border-radius: 999px; " +
+                "border: 2px solid var(--md-sys-color-outline); }"
+        )
+        appendLine(
+            ".chrome-switch-track--on { background: var(--md-sys-color-primary); " +
+                "border-color: var(--md-sys-color-primary); }"
+        )
+        appendLine(
+            ".chrome-switch-track--off { background: var(--md-sys-color-surface-variant); }"
+        )
+        appendLine(
+            ".chrome-switch-thumb { position: absolute; box-sizing: border-box; border-radius: 50%; " +
+                "background: var(--md-sys-color-outline); }"
+        )
+        appendLine(
+            ".chrome-switch-thumb--on { background: var(--md-sys-color-on-primary); }"
+        )
+        appendLine(
+            ".chrome-dropdown { position: absolute; box-sizing: border-box; " +
+                "border: 1px solid var(--md-sys-color-outline); " +
+                "border-radius: var(--md-sys-shape-corner-extra-small); " +
+                "color: var(--md-sys-color-on-surface); font-size: 13px; " +
+                "display: flex; align-items: center; padding: 0 10px; }"
+        )
+        appendLine(
+            ".chrome-appbar { position: absolute; box-sizing: border-box; top: 0; left: 0; " +
+                "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
+                "display: flex; align-items: center; }"
+        )
+        appendLine(
+            ".chrome-fab { position: absolute; box-sizing: border-box; border-radius: " +
+                "var(--md-sys-shape-corner-large); background: var(--md-sys-color-primary-container); " +
+                "color: var(--md-sys-color-on-primary-container); display: flex; align-items: center; " +
+                "justify-content: center; font-size: 28px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }"
+        )
+        appendLine(
+            ".chrome-card { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
+                "border-radius: var(--md-sys-shape-corner-medium); overflow: hidden; " +
+                "box-shadow: 0 1px 3px rgba(0,0,0,0.3); }"
+        )
+        appendLine(
+            ".chrome-card-thumb { position: absolute; box-sizing: border-box; top: 0; left: 0; " +
+                "background: var(--md-sys-color-surface-variant); }"
+        )
+        appendLine(
+            ".chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; " +
+                "padding: 0 8px; font-size: 12px; }"
+        )
+        appendLine(
+            ".chrome-dialog-scrim { position: absolute; box-sizing: border-box; " +
+                "background: rgba(0,0,0,0.4); }"
+        )
+        appendLine(
+            ".chrome-dialog { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
+                "border-radius: var(--md-sys-shape-corner-extra-large); padding: 20px; " +
+                "box-shadow: 0 4px 12px rgba(0,0,0,0.4); }"
+        )
+        appendLine(
+            ".chrome-dialog-title { font-size: 18px; font-weight: 700; margin: 0 0 12px 0; }"
+        )
+        appendLine(".chrome-dialog-text { font-size: 13px; line-height: 1.5; margin: 0 0 16px 0; }")
+        appendLine(
+            ".chrome-dialog-field { border: 1px solid var(--md-sys-color-outline); " +
+                "border-radius: var(--md-sys-shape-corner-extra-small); padding: 8px 10px; " +
+                "font-size: 13px; margin-bottom: 16px; color: var(--md-sys-color-on-surface); }"
+        )
+        appendLine(
+            ".chrome-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }"
+        )
+        appendLine(
+            ".chrome-textbutton { color: var(--md-sys-color-primary); font-size: 13px; " +
+                "font-weight: 700; padding: 8px 12px; }"
+        )
+        appendLine(".chrome-textbutton--error { color: var(--md-sys-color-error); }")
+        appendLine(
+            ".chrome-snackbar { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-inverse-surface); " +
+                "color: var(--md-sys-color-inverse-on-surface); " +
+                "border-radius: var(--md-sys-shape-corner-extra-small); " +
+                "display: flex; align-items: center; padding: 0 16px; font-size: 13px; " +
+                "box-shadow: 0 2px 6px rgba(0,0,0,0.3); }"
+        )
+        appendLine(
+            ".chrome-menu { position: absolute; box-sizing: border-box; " +
+                "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
+                "border-radius: var(--md-sys-shape-corner-medium); " +
+                "box-shadow: 0 2px 8px rgba(0,0,0,0.35); overflow: hidden; }"
+        )
+        appendLine(
+            ".chrome-menu-item { display: flex; align-items: center; gap: 8px; padding: 0 14px; " +
+                "font-size: 13px; }"
+        )
+        appendLine(".chrome-menu-item--error { color: var(--md-sys-color-error); }")
+    }
+
+    /** 6개 chrome 목업 스테이지 쌍(Light/Dark 12 섹션)을 HTML 로 emit 한다. */
+    fun generate(): String = buildString {
+        append(stagePair("Toolbar + HOME 탭") { editorShell(ChromeTab.HOME) })
+        append(stagePair("Toolbar + DRAW 탭") { editorShell(ChromeTab.DRAW) })
+        append(stagePair("Toolbar + INSERT 탭") { editorShell(ChromeTab.INSERT) })
+        append(stagePair("Toolbar + LAYOUT 탭") { editorShell(ChromeTab.LAYOUT) })
+        append(stagePair("Library 화면") { libraryScreen() })
+        append(stagePair("Library 빈 상태") { libraryEmptyState() })
+        append(stagePair("다이얼로그 · Snackbar · 선택 메뉴") { dialogsAndOverlays() })
+    }
+
+    // ===== 스테이지 프레임 조립 =====
+
+    private enum class ChromeTab(val label: String) {
+        HOME("HOME"), DRAW("DRAW"), INSERT("INSERT"), LAYOUT("LAYOUT")
+    }
+
+    private fun stagePair(badgeText: String, body: () -> String): String = buildString {
+        val content = body()
+        appendLine("<section class=\"stage stage--light\" style=\"background: var(--md-sys-color-background);\">")
+        badge(badgeText)
+        append(content)
+        appendLine("</section>")
+        appendLine("<section class=\"stage stage--dark\" style=\"background: var(--md-sys-color-background);\">")
+        badge(badgeText)
+        append(content)
+        appendLine("</section>")
+    }
+
+    // ===== Toolbar + 4탭 (Step 6.1/6.2) — 전체 Editor chrome shell =====
+
+    private fun editorShell(activeTab: ChromeTab): String = buildString {
+        // 좌측: 페이지 썸네일 패널 (120dp)
+        appendLine(
+            "<div class=\"chrome-panel chrome-thumb\" style=\"left:${0.0.px()}; " +
+                "width:${THUMB_PANEL_WIDTH_DP.px()}; height:${FULL_HEIGHT_DP.px()};\">"
+        )
+        var thumbY = 24.0
+        for (page in 1..3) {
+            appendLine(
+                "<div class=\"chrome-thumb-page\" style=\"left:${16.0.px()}; top:${thumbY.px()}; " +
+                    "width:${(THUMB_PANEL_WIDTH_DP - 32.0).px()}; height:${120.0.px()};\">$page</div>"
+            )
+            thumbY += 140.0
+        }
+        appendLine("</div>")
+
+        // 중앙: Canvas placeholder
+        appendLine(
+            "<div class=\"chrome-panel chrome-canvas\" style=\"left:${THUMB_PANEL_WIDTH_DP.px()}; " +
+                "width:${CANVAS_WIDTH_DP.px()}; height:${FULL_HEIGHT_DP.px()};\">캔버스</div>"
+        )
+
+        // 우측: Toolbar 패널 (240dp)
+        appendLine(
+            "<div class=\"chrome-panel chrome-toolbar\" style=\"left:${TOOLBAR_LEFT_DP.px()}; " +
+                "width:${TOOLBAR_WIDTH_DP.px()}; height:${FULL_HEIGHT_DP.px()};\">"
+        )
+        append(tabRow(activeTab))
+        append(tabContent(activeTab))
+        appendLine("</div>")
+    }
+
+    private fun tabRow(activeTab: ChromeTab): String = buildString {
+        val tabWidthDp = TOOLBAR_WIDTH_DP / ChromeTab.entries.size
+        ChromeTab.entries.forEachIndexed { index, tab ->
+            val active = tab == activeTab
+            val stateClass = if (active) "chrome-tab--active" else "chrome-tab--inactive"
+            appendLine(
+                "<div class=\"chrome-tab $stateClass\" style=\"left:${(index * tabWidthDp).px()}; " +
+                    "width:${tabWidthDp.px()}; height:${TAB_ROW_HEIGHT_DP.px()};\">${tab.label}</div>"
+            )
+        }
+    }
+
+    private fun tabContent(activeTab: ChromeTab): String = when (activeTab) {
+        ChromeTab.HOME -> homeTabContent()
+        ChromeTab.DRAW -> drawTabContent()
+        ChromeTab.INSERT -> insertTabContent()
+        ChromeTab.LAYOUT -> layoutTabContent()
+    }
+
+    /** dp 좌표를 [CONTENT_LEFT_DP] 기준 절대 좌표로 emit 하는 작은 커서. */
+    private class Cursor(var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
+        fun label(sb: StringBuilder, text: String) {
+            sb.appendLine(
+                "<div class=\"chrome-label\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${LABEL_HEIGHT_DP.px()};\">$text</div>"
+            )
+            y += LABEL_HEIGHT_DP + LABEL_GAP_DP
+        }
+
+        fun outlinedButton(sb: StringBuilder, text: String) {
+            sb.appendLine(
+                "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$text</div>"
+            )
+            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+        }
+
+        fun dropdown(sb: StringBuilder, text: String) {
+            sb.appendLine(
+                "<div class=\"chrome-dropdown\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$text ▾</div>"
+            )
+            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+        }
+
+        fun segmented(sb: StringBuilder, items: List<Pair<String, Boolean>>) {
+            sb.appendLine(
+                "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">"
+            )
+            for ((text, selected) in items) {
+                val cls = if (selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
+                sb.appendLine("<div class=\"$cls\">$text</div>")
+            }
+            sb.appendLine("</div>")
+            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+        }
+
+        fun swatchRow(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
+            var x = CONTENT_LEFT_DP
+            val gap = (CONTENT_WIDTH_DP - colorsHex.size * SWATCH_SIZE_DP) /
+                (colorsHex.size - 1).coerceAtLeast(1)
+            colorsHex.forEachIndexed { index, hex ->
+                val cls = if (index == selectedIndex) {
+                    "chrome-swatch chrome-swatch--selected"
+                } else {
+                    "chrome-swatch"
+                }
+                sb.appendLine(
+                    "<div class=\"$cls\" style=\"left:${x.px()}; top:${y.px()}; " +
+                        "width:${SWATCH_SIZE_DP.px()}; height:${SWATCH_SIZE_DP.px()}; " +
+                        "background:$hex;\"></div>"
+                )
+                x += SWATCH_SIZE_DP + gap
+            }
+            y += SWATCH_SIZE_DP + SECTION_GAP_DP
+        }
+
+        fun slider(sb: StringBuilder, fraction: Double) {
+            val trackHeight = 4.0
+            val thumbSize = 16.0
+            val trackY = y + (CONTROL_HEIGHT_DP - trackHeight) / 2.0
+            sb.appendLine(
+                "<div class=\"chrome-slider-track\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
+                    "top:${trackY.px()}; width:${CONTENT_WIDTH_DP.px()}; height:${trackHeight.px()};\">" +
+                    "</div>"
+            )
+            val fillWidth = CONTENT_WIDTH_DP * fraction
+            sb.appendLine(
+                "<div class=\"chrome-slider-fill\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
+                    "top:${trackY.px()}; width:${fillWidth.px()}; height:${trackHeight.px()};\"></div>"
+            )
+            val thumbX = CONTENT_LEFT_DP + fillWidth - thumbSize / 2.0
+            val thumbY = y + (CONTROL_HEIGHT_DP - thumbSize) / 2.0
+            sb.appendLine(
+                "<div class=\"chrome-slider-thumb\" style=\"left:${thumbX.px()}; top:${thumbY.px()}; " +
+                    "width:${thumbSize.px()}; height:${thumbSize.px()};\"></div>"
+            )
+            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+        }
+
+        fun switchRow(sb: StringBuilder, title: String, subtitle: String, on: Boolean) {
+            val rowHeight = 44.0
+            sb.appendLine(
+                "<div class=\"chrome-value\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
+                    "width:${(CONTENT_WIDTH_DP - 48.0).px()}; height:${18.0.px()};\">$title</div>"
+            )
+            sb.appendLine(
+                "<div class=\"chrome-sublabel\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
+                    "top:${(y + 18.0).px()}; width:${(CONTENT_WIDTH_DP - 48.0).px()}; " +
+                    "height:${16.0.px()};\">$subtitle</div>"
+            )
+            val trackW = 36.0
+            val trackH = 20.0
+            val trackX = CONTENT_LEFT_DP + CONTENT_WIDTH_DP - trackW
+            val trackY = y + (rowHeight - trackH) / 2.0
+            val trackCls = if (on) "chrome-switch-track chrome-switch-track--on" else {
+                "chrome-switch-track chrome-switch-track--off"
+            }
+            sb.appendLine(
+                "<div class=\"$trackCls\" style=\"left:${trackX.px()}; top:${trackY.px()}; " +
+                    "width:${trackW.px()}; height:${trackH.px()};\"></div>"
+            )
+            val thumbSize = 14.0
+            val thumbX = if (on) trackX + trackW - thumbSize - 3.0 else trackX + 3.0
+            val thumbCls = if (on) "chrome-switch-thumb chrome-switch-thumb--on" else "chrome-switch-thumb"
+            sb.appendLine(
+                "<div class=\"$thumbCls\" style=\"left:${thumbX.px()}; " +
+                    "top:${(trackY + (trackH - thumbSize) / 2.0).px()}; width:${thumbSize.px()}; " +
+                    "height:${thumbSize.px()};\"></div>"
+            )
+            y += rowHeight + SECTION_GAP_DP
+        }
+
+        fun valueRow(sb: StringBuilder, left: String, right: String) {
+            sb.appendLine(
+                "<div class=\"chrome-label\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
+                    "width:${(CONTENT_WIDTH_DP / 2).px()}; height:${LABEL_HEIGHT_DP.px()};\">$left</div>"
+            )
+            sb.appendLine(
+                "<div class=\"chrome-sublabel\" style=\"left:${(CONTENT_LEFT_DP + CONTENT_WIDTH_DP / 2).px()}; " +
+                    "top:${y.px()}; width:${(CONTENT_WIDTH_DP / 2).px()}; height:${LABEL_HEIGHT_DP.px()}; " +
+                    "text-align:right;\">$right</div>"
+            )
+            y += LABEL_HEIGHT_DP + LABEL_GAP_DP
+        }
+    }
+
+    private fun homeTabContent(): String = buildString {
+        val c = Cursor()
+        c.label(this, "폰트 크기")
+        c.dropdown(this, "12 pt")
+        c.label(this, "서식")
+        run {
+            val icons = listOf("B" to true, "I" to false, "U" to false, "S" to false)
+            var x = CONTENT_LEFT_DP
+            for ((glyph, active) in icons) {
+                val cls = if (active) "chrome-icon-btn chrome-icon-btn--active" else "chrome-icon-btn"
+                appendLine(
+                    "<div class=\"$cls\" style=\"left:${x.px()}; top:${c.y.px()}; " +
+                        "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">$glyph</div>"
+                )
+                x += ICON_BUTTON_SIZE_DP + 4.0
+            }
+            c.y += ICON_BUTTON_SIZE_DP + SECTION_GAP_DP
+        }
+        c.label(this, "정렬")
+        c.y += LABEL_HEIGHT_DP // 실 chrome 과 동일하게 정렬 버튼 미구현(플레이스홀더만) 반영
+        c.label(this, "텍스트 색상")
+        val textColors = listOf(
+            "#000000", "#D32F2F", "#F57C00", "#1976D2",
+            "#388E3C", "#7B1FA2", "#5D4037", "#616161"
+        )
+        c.swatchRow(this, textColors.take(4), selectedIndex = 0)
+        c.swatchRow(this, textColors.drop(4), selectedIndex = -1)
+    }
+
+    private fun drawTabContent(): String = buildString {
+        val c = Cursor()
+        c.label(this, "입력 모드")
+        c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true)
+        c.label(this, "펜 타입")
+        c.segmented(
+            this,
+            listOf("펜" to true, "압력 펜" to false, "형광펜" to false, "지우개" to false)
+        )
+        c.label(this, "색상")
+        c.swatchRow(this, listOf("#000000", "#D32F2F", "#1976D2", "#388E3C", "#F57C00"), selectedIndex = 0)
+        c.valueRow(this, "두께", "2pt")
+        c.slider(this, fraction = 0.15)
+        c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false)
+    }
+
+    private fun insertTabContent(): String = buildString {
+        val c = Cursor()
+        c.label(this, "페이지")
+        c.outlinedButton(this, "⊞ 페이지 나누기")
+        c.label(this, "이미지")
+        c.outlinedButton(this, "🖼 갤러리에서 선택")
+        c.label(this, "도형 타입")
+        run {
+            val shapes = listOf("― 직선", "▭ 사각형", "○ 타원", "→ 화살표", "△ 다각형", "T 텍스트")
+            val cols = 3
+            val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * 8.0) / cols
+            val cellHeight = 40.0
+            shapes.forEachIndexed { index, shapeLabel ->
+                val row = index / cols
+                val col = index % cols
+                val selected = index == 1
+                val cls = if (selected) "chrome-filled-btn" else "chrome-outlined-btn"
+                appendLine(
+                    "<div class=\"$cls\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + 8.0)).px()}; " +
+                        "top:${(c.y + row * (cellHeight + 8.0)).px()}; width:${cellWidth.px()}; " +
+                        "height:${cellHeight.px()};\">$shapeLabel</div>"
+                )
+            }
+            c.y += 2 * cellHeight + 8.0 + SECTION_GAP_DP
+        }
+        c.label(this, "선 색상")
+        c.swatchRow(this, listOf("#000000", "#1976D2", "#D32F2F", "#388E3C", "#F57C00"), selectedIndex = 1)
+        c.valueRow(this, "선 두께", "3pt")
+        c.slider(this, fraction = 0.3)
+        c.label(this, "선 패턴")
+        c.segmented(this, listOf("실선" to true, "파선" to false, "점선" to false, "혼합" to false))
+        c.label(this, "채우기")
+        c.segmented(this, listOf("없음" to true, "단색" to false))
+    }
+
+    private fun layoutTabContent(): String = buildString {
+        val c = Cursor()
+        c.label(this, "용지 크기")
+        c.dropdown(this, "A4 (210 x 297 mm)")
+        c.label(this, "방향")
+        c.segmented(this, listOf("세로" to false, "가로" to true))
+        c.label(this, "여백")
+        c.dropdown(this, "보통")
+    }
+
+    // ===== Library 화면 (Step 6.3) =====
+
+    private fun libraryScreen(): String = buildString {
+        val appbarHeight = 64.0
+        appendLine(
+            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
+                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:20px; " +
+                "font-weight:700;\">라이브러리" +
+                "<div class=\"chrome-icon-btn\" style=\"position:static; margin-left:auto; " +
+                "margin-right:${16.0.px()}; width:${ICON_BUTTON_SIZE_DP.px()}; " +
+                "height:${ICON_BUTTON_SIZE_DP.px()};\">⇩</div></div>"
+        )
+
+        data class Card(val name: String, val size: String, val date: String)
+        val items = listOf(
+            Card("1학기 강의노트", "1.2 MB", "2026-07-20"),
+            Card("프로젝트 기획안", "860 KB", "2026-07-18"),
+            Card("회의록 0512", "2.4 MB", "2026-05-12")
+        )
+        val cardWidth = 260.0
+        val cardHeight = cardWidth * 7.0 / 5.0
+        val gap = 24.0
+        val thumbHeight = cardHeight * 0.72
+        var x = 24.0
+        val top = appbarHeight + 24.0
+        for (item in items) {
+            appendLine(
+                "<div class=\"chrome-card\" style=\"left:${x.px()}; top:${top.px()}; " +
+                    "width:${cardWidth.px()}; height:${cardHeight.px()};\">"
+            )
+            appendLine(
+                "<div class=\"chrome-card-thumb\" style=\"width:${cardWidth.px()}; " +
+                    "height:${thumbHeight.px()};\"></div>"
+            )
+            appendLine(
+                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0).px()}; " +
+                    "height:${18.0.px()}; font-weight:700;\">${item.name}</div>"
+            )
+            appendLine(
+                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
+                    "height:${16.0.px()}; display:flex; justify-content:space-between; " +
+                    "color: var(--md-sys-color-on-surface-variant); font-size:11px;\">" +
+                    "<span>${item.size}</span><span>${item.date}</span></div>"
+            )
+            appendLine(
+                "<div class=\"chrome-icon-btn\" style=\"right:${4.0.px()}; top:${4.0.px()}; " +
+                    "left:auto; width:${28.0.px()}; height:${28.0.px()}; " +
+                    "background: var(--md-sys-color-surface); box-shadow: 0 1px 3px rgba(0,0,0,0.3);\">⋮</div>"
+            )
+            appendLine("</div>")
+            x += cardWidth + gap
+        }
+
+        val fabSize = 56.0
+        appendLine(
+            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.LOGICAL_WIDTH_DP - fabSize - 24.0).px()}; " +
+                "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
+                "height:${fabSize.px()};\">+</div>"
+        )
+    }
+
+    // ===== Library 빈 상태 =====
+
+    private fun libraryEmptyState(): String = buildString {
+        val appbarHeight = 64.0
+        appendLine(
+            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
+                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:20px; " +
+                "font-weight:700;\">라이브러리</div>"
+        )
+        val centerX = DesignPreviewProfile.LOGICAL_WIDTH_DP / 2.0
+        val centerY = FULL_HEIGHT_DP / 2.0
+        appendLine(
+            "<div class=\"chrome-value\" style=\"left:${(centerX - 200.0).px()}; " +
+                "top:${(centerY - 20.0).px()}; width:${400.0.px()}; height:${32.0.px()}; " +
+                "text-align:center; font-size:22px; font-weight:700;\">문서가 없습니다</div>"
+        )
+        appendLine(
+            "<div class=\"chrome-sublabel\" style=\"left:${(centerX - 200.0).px()}; " +
+                "top:${(centerY + 16.0).px()}; width:${400.0.px()}; height:${20.0.px()}; " +
+                "text-align:center; font-size:14px;\">새 문서를 만들어 시작하세요</div>"
+        )
+        val fabSize = 56.0
+        appendLine(
+            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.LOGICAL_WIDTH_DP - fabSize - 24.0).px()}; " +
+                "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
+                "height:${fabSize.px()};\">+</div>"
+        )
+    }
+
+    // ===== 다이얼로그 · Snackbar · 선택 element 메뉴 (Step 6.4) =====
+
+    private fun dialogsAndOverlays(): String = buildString {
+        val dialogWidth = 420.0
+        val gap = 40.0
+        var x = 40.0
+        val top = 60.0
+
+        // Rename Dialog
+        appendLine(
+            "<div class=\"chrome-dialog-scrim\" style=\"left:${(x - 20.0).px()}; top:${(top - 20.0).px()}; " +
+                "width:${(dialogWidth + 40.0).px()}; height:${260.0.px()};\"></div>"
+        )
+        appendLine(
+            "<div class=\"chrome-dialog\" style=\"left:${x.px()}; top:${top.px()}; " +
+                "width:${dialogWidth.px()};\">" +
+                "<div class=\"chrome-dialog-title\">이름 변경</div>" +
+                "<div class=\"chrome-dialog-field\">1학기 강의노트</div>" +
+                "<div class=\"chrome-dialog-actions\">" +
+                "<span class=\"chrome-textbutton\">취소</span>" +
+                "<span class=\"chrome-textbutton\">확인</span>" +
+                "</div></div>"
+        )
+        x += dialogWidth + gap
+
+        // Delete Confirm Dialog
+        appendLine(
+            "<div class=\"chrome-dialog-scrim\" style=\"left:${(x - 20.0).px()}; top:${(top - 20.0).px()}; " +
+                "width:${(dialogWidth + 40.0).px()}; height:${260.0.px()};\"></div>"
+        )
+        appendLine(
+            "<div class=\"chrome-dialog\" style=\"left:${x.px()}; top:${top.px()}; " +
+                "width:${dialogWidth.px()};\">" +
+                "<div class=\"chrome-dialog-title\">문서 삭제</div>" +
+                "<div class=\"chrome-dialog-text\">\"1학기 강의노트\" 을(를) 삭제하시겠습니까?<br>" +
+                "이 작업은 되돌릴 수 없습니다.</div>" +
+                "<div class=\"chrome-dialog-actions\">" +
+                "<span class=\"chrome-textbutton\">취소</span>" +
+                "<span class=\"chrome-textbutton chrome-textbutton--error\">삭제</span>" +
+                "</div></div>"
+        )
+        x += dialogWidth + gap
+
+        // LoadFailed Dialog
+        appendLine(
+            "<div class=\"chrome-dialog-scrim\" style=\"left:${(x - 20.0).px()}; top:${(top - 20.0).px()}; " +
+                "width:${(dialogWidth + 40.0).px()}; height:${260.0.px()};\"></div>"
+        )
+        appendLine(
+            "<div class=\"chrome-dialog\" style=\"left:${x.px()}; top:${top.px()}; " +
+                "width:${dialogWidth.px()};\">" +
+                "<div class=\"chrome-dialog-title\">문서를 열 수 없습니다</div>" +
+                "<div class=\"chrome-dialog-text\">항목을 찾을 수 없습니다</div>" +
+                "<div class=\"chrome-dialog-actions\">" +
+                "<span class=\"chrome-textbutton\">확인</span>" +
+                "</div></div>"
+        )
+
+        // Snackbar
+        val snackbarTop = top + 300.0
+        appendLine(
+            "<div class=\"chrome-snackbar\" style=\"left:${40.0.px()}; top:${snackbarTop.px()}; " +
+                "width:${560.0.px()}; height:${48.0.px()};\">" +
+                "서식 적용 실패: IllegalStateException</div>"
+        )
+
+        // 선택 element 컨텍스트 메뉴 (자르기 + 삭제)
+        val menuTop = snackbarTop + 90.0
+        appendLine(
+            "<div class=\"chrome-menu\" style=\"left:${40.0.px()}; top:${menuTop.px()}; " +
+                "width:${160.0.px()};\">" +
+                "<div class=\"chrome-menu-item\" style=\"height:${44.0.px()};\">⛶ 자르기</div>" +
+                "<div class=\"chrome-menu-item chrome-menu-item--error\" style=\"height:${44.0.px()};\">" +
+                "✕ 삭제</div></div>"
+        )
+    }
+
+    private fun Double.px(): String = "%.2f".format(this) + "px"
+}

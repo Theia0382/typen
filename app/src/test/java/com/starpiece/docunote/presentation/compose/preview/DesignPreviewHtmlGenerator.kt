@@ -103,6 +103,7 @@ object DesignPreviewHtmlGenerator {
                     shapesTop = shapesTop
                 )
             )
+            append(DesignPreviewChromeMockupGenerator.generate())
             appendLine("</body>")
             appendLine("</html>")
         }
@@ -187,6 +188,7 @@ object DesignPreviewHtmlGenerator {
         appendLine("  gap: ${COLOR_GRID_GAP.px()};")
         appendLine("}")
         appendLine(".shape-swatch { display: flex; align-items: center; justify-content: center; font-size: 13px; }")
+        append(DesignPreviewChromeMockupGenerator.css())
     }
 
     private fun buildStage(
