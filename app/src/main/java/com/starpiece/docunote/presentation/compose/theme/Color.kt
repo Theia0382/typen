@@ -11,15 +11,18 @@ import androidx.compose.ui.graphics.Color
  * 기존 View 시스템의 색상(accent_blue #2196F3)과 일관성을 유지합니다.
  *
  * `ColorScheme` 이 갖는 M3 역할 전부를 명시 값으로 채운다(무인자 `lightColorScheme()` /
- * `darkColorScheme()` 의 baseline 보라 팔레트로 떨어지는 역할이 없도록). `scrim` 은
- * M3 baseline 과 동일하게 범용 불투명 검정(#000000)을 그대로 사용한다 — 오버레이 딤 처리는
- * 브랜드 색상과 무관한 범용 값이 정당하다.
+ * `darkColorScheme()` 의 baseline 보라 팔레트로 떨어지는 역할이 없도록). `scrim`(오버레이 딤은
+ * 브랜드 색상과 무관한 범용 불투명 검정 #000000)과 Light `onError`(에러 색 위 텍스트로 의도한
+ * 순백 #FFFFFF)는 M3 baseline 과 값이 같지만 정당한 authoring 값이다. 그 외 밝은 on* 역할
+ * (Light `onPrimary` 등)은 baseline 순백과 구별되는 근사 백색(#FCFCFC)을 사용해 시각적으로는
+ * 백색을 유지하면서 명시 authoring 임을 값으로 드러낸다.
  */
 
 // Light Mode 색상
 val LightColorScheme = lightColorScheme(
     // Primary: 주요 액션, 버튼, 강조 요소
     primary = Color(0xFF1976D2),
+    // 근사 백색 — baseline 순백(#FFFFFF)과 구별되는 명시 authoring 값 (시각적으로는 백색)
     onPrimary = Color(0xFFFCFCFC),
     primaryContainer = Color(0xFFBBDEFB),
     onPrimaryContainer = Color(0xFF01579B),
@@ -27,6 +30,7 @@ val LightColorScheme = lightColorScheme(
 
     // Secondary: 보조 색상, 덜 중요한 액션
     secondary = Color(0xFF455A64),
+    // 근사 백색 — baseline 순백(#FFFFFF)과 구별되는 명시 authoring 값 (시각적으로는 백색)
     onSecondary = Color(0xFFFCFCFC),
     secondaryContainer = Color(0xFFCFD8DC),
     onSecondaryContainer = Color(0xFF263238),
@@ -63,7 +67,8 @@ val LightColorScheme = lightColorScheme(
 
     // Error: 에러 상태, 경고
     error = Color(0xFFD32F2F),
-    onError = Color(0xFFFCFCFC),
+    // 에러 색 위 텍스트로 의도한 순백 — baseline 과의 일치는 정당한 우연 (G-auth 허용목록 등재)
+    onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFCDD2),
     onErrorContainer = Color(0xFFB71C1C),
 

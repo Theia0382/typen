@@ -24,7 +24,9 @@ class ColorShapeAuthoringGuardTest {
     // 정당한 baseline 우연 일치로 허용되는 역할. 전 역할 명시 authoring 이 목표이므로 최소로 유지한다.
     // scrim: 모달/다이얼로그 딤 오버레이는 브랜드 색상과 무관한 범용 값이며, M3 baseline 과
     // 동일하게 불투명 검정(#000000)이 정당한 authoring 값이다(authoring 누락이 아님).
-    private val allowedLightBaselineMatches = setOf("scrim")
+    // onError(Light): 에러 색 위 텍스트로 의도한 순백(#FFFFFF)이며, M3 baseline Light onError
+    // 와의 일치는 정당한 우연이다(authoring 누락이 아님).
+    private val allowedLightBaselineMatches = setOf("scrim", "onError")
     private val allowedDarkBaselineMatches = setOf("scrim")
     private val allowedShapeBaselineMatches = emptySet<String>()
 
