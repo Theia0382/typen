@@ -25,7 +25,9 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
  * 좌표·치수·폰트 크기는 실제 chrome 레이아웃 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등,
  * `EditorScreen`/`LibraryScreen` 실측)의 dp/sp 값을 [DesignPreviewProfile] 단일 배율
  * `s = 1.75` 로 절대 px 에 사상합니다(Preview 규약 C1/C2). 배치는 절대 위치만 사용하고,
- * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4).
+ * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4). 좌표 기준
+ * 공간은 요소마다 다르다 — 프레임(스테이지 컨테이너) 직속 요소는 프레임 기준 좌표를, positioned
+ * 컨테이너(Toolbar 패널 등) 내부의 자식은 그 컨테이너 기준의 상대 좌표를 갖는다(Contract C1).
  *
  * 각 스테이지의 콘텐츠는 [ChromeStageVariant] 로 구분되고 [stageContent] 가 이를 조립한다 —
  * [generate] 는 전체 변형을 순회해 Light/Dark 쌍으로 배치할 뿐, 변형별 조립 로직 자체는
@@ -45,7 +47,9 @@ object DesignPreviewChromeMockupGenerator {
 
     private const val TAB_ROW_HEIGHT_DP = 48.0
     private const val PANEL_PADDING_DP = 16.0
-    private val CONTENT_LEFT_DP = TOOLBAR_LEFT_DP + PANEL_PADDING_DP
+
+    /** Toolbar 패널-상대 콘텐츠 기점 x(패널 좌측 패딩) — [Cursor] 가 이 값을 기준으로 emit 한다. */
+    private val CONTENT_LEFT_DP = PANEL_PADDING_DP
     private val CONTENT_WIDTH_DP = TOOLBAR_WIDTH_DP - 2 * PANEL_PADDING_DP
 
     private const val LABEL_HEIGHT_DP = 20.0
@@ -415,7 +419,13 @@ object DesignPreviewChromeMockupGenerator {
         }
     }
 
-    /** dp 좌표를 [CONTENT_LEFT_DP] 기준 절대 좌표로 emit 하는 작은 커서. */
+    /**
+     * dp 좌표를 Toolbar **패널-상대**로 emit 하는 작은 커서 — 수평은 [CONTENT_LEFT_DP](패널
+     * 좌측 패딩 기점), 수직은 패널 top 기준 누적 `y` 를 쓴다. absolute 자식의 좌표 기준은
+     * 최근접 positioned 조상(Contract C1) — 이 커서가 emit 하는 요소들의 조상은 Toolbar
+     * 패널이므로, 패널이 실제로 배치되는 프레임 절대 위치와 무관하게 패널 내부 상대값만
+     * 다룬다.
+     */
     private class Cursor(var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
         fun label(sb: StringBuilder, text: String) {
             sb.appendLine(
@@ -790,13 +800,16 @@ object DesignPreviewChromeMockupGenerator {
 
     private fun libraryScreen(): String = buildString {
         val appbarHeight = 64.0
-        // Import 아이콘은 auto 마진 유동이 아니라 절대 좌표(우단 16dp 여백)로 배치한다(C4).
+        // AppBar 는 top:0/left:0 전고-full-width(프레임 직속, 폭 = 프레임 폭) 이므로 그 폭이 곧
+        // 부모 기준 좌표계다 — Import 아이콘 left 는 이 부모(AppBar)-상대 산식(폭 - 우단 여백 -
+        // 버튼 크기)으로 emit 한다. auto 마진 유동이 아니라 절대 좌표 배치다(C4).
+        val appbarWidthDp = DesignPreviewProfile.LOGICAL_WIDTH_DP
         appendLine(
-            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
+            "<div class=\"chrome-appbar\" style=\"width:${appbarWidthDp.px()}; " +
                 "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
                 "font-weight:700;\">라이브러리" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${
-                    (DesignPreviewProfile.LOGICAL_WIDTH_DP - 16.0 - ICON_BUTTON_SIZE_DP).px()
+                    (appbarWidthDp - 16.0 - ICON_BUTTON_SIZE_DP).px()
                 }; top:${((appbarHeight - ICON_BUTTON_SIZE_DP) / 2.0).px()}; " +
                 "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">⇩</div></div>"
         )
