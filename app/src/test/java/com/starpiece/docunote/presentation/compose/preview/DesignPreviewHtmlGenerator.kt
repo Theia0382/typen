@@ -19,17 +19,23 @@ object DesignPreviewHtmlGenerator {
     private const val GENERATOR_ENTRY_POINT =
         "app/src/test/java/com/starpiece/docunote/presentation/compose/preview/DesignPreviewGeneratorTest.kt"
 
+    /**
+     * 타이포그래피 표의 라이브 샘플 문자열.
+     *
+     * 한글 전용·개행 없음이 전제다 — 세로 봉쇄(글리프 span ≤ 최소 line-height)와 가로 적합
+     * (어드밴스 ≤ 표 너비) 산술 보증이 이 전제 위에서만 성립한다. 값을 바꾸면
+     * [DesignPreviewGeneratorTest] 의 SAMPLE_TEXT 리터럴 pin 이 즉시 RED 로 재검을 강제한다.
+     */
     private const val SAMPLE_TEXT = "다람쥐 헌 쳇바퀴에 타고파"
 
     private const val COLOR_GRID_COLUMNS = 7
     private const val COLOR_CELL_WIDTH = 400.0
-    private const val COLOR_CELL_HEIGHT = 90.0
+    private const val COLOR_CELL_HEIGHT = 80.0
     private const val COLOR_GRID_GAP = 6.0
 
     private const val TYPE_ROW_HEIGHT = 52.0
     private const val TYPE_GRID_COLUMNS = "260px 1fr 160px 160px 130px 100px"
     private const val TYPE_GRID_WIDTH = 2900.0
-    private const val TYPE_HEADER_ROWS = 1
 
     private const val SHAPE_CELL_WIDTH = 560.0
     private const val SHAPE_CELL_HEIGHT = 150.0
@@ -59,7 +65,11 @@ object DesignPreviewHtmlGenerator {
         val colorsHeight = colorRows * (COLOR_CELL_HEIGHT + COLOR_GRID_GAP)
         val colorsTop = HEADER_HEIGHT + SECTION_GAP
         val typographyTop = colorsTop + colorsHeight + SECTION_GAP
-        val typographyHeight = (typeStyles.size + TYPE_HEADER_ROWS) * TYPE_ROW_HEIGHT
+        // 헤더 행(TYPE_ROW_HEIGHT) + 스타일별 행(스타일 line-height 를 수용하는 max(52, lineHeightPx)).
+        // 어느 행도 해당 스타일의 line-height 보다 낮지 않아 트랙 내 텍스트 겹침이 발생하지 않는다.
+        val typeRowHeights: List<Double> =
+            listOf(TYPE_ROW_HEIGHT) + typeStyles.map { maxOf(TYPE_ROW_HEIGHT, it.lineHeightPx) }
+        val typographyHeight = typeRowHeights.sum()
         val shapesTop = typographyTop + typographyHeight + SECTION_GAP
 
         return buildString {
@@ -71,7 +81,7 @@ object DesignPreviewHtmlGenerator {
             appendLine("<meta charset=\"utf-8\">")
             appendLine("<title>Docunote 디자인 토큰 프리뷰</title>")
             appendLine("<style>")
-            append(buildCss(fontAssets, typeStyles, corners, lightColors, darkColors))
+            append(buildCss(fontAssets, typeStyles, typeRowHeights, corners, lightColors, darkColors))
             appendLine("</style>")
             appendLine("</head>")
             appendLine("<body>")
@@ -112,6 +122,7 @@ object DesignPreviewHtmlGenerator {
     private fun buildCss(
         fontAssets: List<DesignPreviewFontEmbed.FontAsset>,
         typeStyles: List<TypeStyleToken>,
+        typeRowHeights: List<Double>,
         corners: List<CornerToken>,
         lightColors: List<ColorRoleToken>,
         darkColors: List<ColorRoleToken>
@@ -175,7 +186,7 @@ object DesignPreviewHtmlGenerator {
         appendLine("  position: absolute; left: ${SECTION_LEFT.px()}; width: ${TYPE_GRID_WIDTH.px()};")
         appendLine("  display: grid;")
         appendLine("  grid-template-columns: $TYPE_GRID_COLUMNS;")
-        appendLine("  grid-auto-rows: ${TYPE_ROW_HEIGHT.px()};")
+        appendLine("  grid-template-rows: ${typeRowHeights.joinToString(" ") { it.px() }};")
         appendLine("  align-items: center;")
         appendLine("}")
         appendLine(".type-cell { overflow: hidden; font-size: 13px; padding: 0 8px; }")

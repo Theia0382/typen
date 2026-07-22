@@ -170,6 +170,71 @@ class DesignPreviewGeneratorTest : BaseTest() {
         assertThat(generatedHtml.lowercase()).doesNotContain("<script")
     }
 
+    // ========== F1: 타이포 행높이 국소·체인 게이트 (D11/D12/D13) ==========
+
+    /**
+     * 게이트 F-1 — 각 행 트랙이 해당 스타일의 line-height 를 수용하는지 확인한다.
+     *
+     * 이중 형식 파싱(`grid-template-rows` 리스트 우선, 부재 시 `grid-auto-rows` 단일값을 전
+     * 행 균일 적용으로 해석)이 guard-first 를 성립시킨다 — 교정 전 산출물은 `grid-auto-rows`
+     * 단일값(52px)이 전 행에 균일 적용되어 `display*`/`headline*` 6개 스타일에서 RED 를 낸다.
+     *
+     * post-fix 항진 한계: 교정 후 트랙 값 자체가 `max(52, lineHeightPx)` 로 동일 reflector
+     * 값에서 파생되므로 이 단언은 항진이 된다 — 보호력은 pre-fix RED 관측과 "트랙 공식이
+     * 상수/축소형으로 회귀"하는 것의 차단에 한정된다. 실질 회귀 방어는 게이트 F-2 의
+     * 독립 리터럴 앵커가 담당한다.
+     */
+    @Test
+    fun `G-html 타이포 각 행 트랙이 해당 스타일 line-height 를 수용한다`() {
+        val rowCount = typeStyleTokens.size + 1
+        val rowHeights = extractTypeTableRowHeights(generatedHtml, rowCount)
+        val styleOrder = extractTypeTableRowStyleOrder(generatedHtml)
+
+        assertThat(styleOrder).isEqualTo(typeStyleTokens.map { it.cssVarSuffix })
+
+        for ((index, suffix) in styleOrder.withIndex()) {
+            val expected = typeStyleTokens.single { it.cssVarSuffix == suffix }
+            val assignedHeight = rowHeights[index + 1] // 인덱스 0 = 헤더 행
+            assertThat(assignedHeight).isAtLeast(expected.lineHeightPx)
+        }
+    }
+
+    /**
+     * 게이트 F-2 — 섹션 체인이 프레임 예산에 수용되는지, 독립 리터럴 앵커로 확인한다.
+     *
+     * 체인 부등식 자체는 산출물 수치끼리의 대조라 동어반복이지만(회귀 가드 목적), 하단
+     * 앵커 3건은 실 산출물이 아닌 손계산 리터럴이다 — D12 미보상·예산 재발 회귀를 이 세
+     * 앵커가 직접 포착한다:
+     * - `typographyTop == 664.00` = 80(COLOR_CELL_HEIGHT) + 34(SECTION_GAP) +
+     *   6×(80+6)(colorsHeight) + 34(SECTION_GAP)
+     * - `shapeRowTop == 1687.00` = 664 + 52(헤더) + (52×9 + 112+91+77+70+63+56)(스타일 행 합) + 34
+     * - `shapeRowTop + 150.00 ≤ 1848.00` — 우변은 파싱값이 아닌 손계산 프레임 하단 리터럴
+     *   (1056dp × 1.75)이며, 기존 G-html 프레임 치수 pin(`1848.00px`)과 교차검증된다.
+     */
+    @Test
+    fun `G-html 섹션 체인이 프레임 예산에 수용된다 — 독립 리터럴 앵커`() {
+        val rowCount = typeStyleTokens.size + 1
+        val rowHeights = extractTypeTableRowHeights(generatedHtml, rowCount)
+        val typographyTop = extractInlineTopPx(generatedHtml, "type-table")
+        val shapeRowTop = extractInlineTopPx(generatedHtml, "shape-row")
+        val typographyHeight = rowHeights.sum()
+
+        // 체인 부등식 — 산출물끼리의 상호 정합(회귀 가드)
+        assertThat(typographyTop + typographyHeight + 34.00).isAtMost(shapeRowTop)
+        assertThat(shapeRowTop + 150.00).isAtMost(1848.00)
+
+        // 독립 리터럴 앵커 — 손계산 (intra-derivation 아님)
+        assertThat(typographyTop).isEqualTo(664.00)
+        assertThat(shapeRowTop).isEqualTo(1687.00)
+    }
+
+    @Test
+    fun `F1 SAMPLE_TEXT 리터럴이 예산 산술 전제와 동일하다`() {
+        // 세로 봉쇄·가로 적합 산술 보증은 이 한글 전용 샘플에 결부된다 — 값이 바뀌면
+        // 이 pin 이 RED 로 재검을 강제한다(DesignPreviewHtmlGenerator.SAMPLE_TEXT KDoc 참조).
+        assertThat(generatedHtml).contains("다람쥐 헌 쳇바퀴에 타고파")
+    }
+
     @Test
     fun `G-html GENERATED 배너가 리터럴로 존재한다`() {
         assertThat(generatedHtml).contains("GENERATED — do not edit by hand")
@@ -258,5 +323,62 @@ class DesignPreviewGeneratorTest : BaseTest() {
         val regex = Regex(Regex.escape(varName) + """:\s*'([^']+)';""")
         return regex.find(html)?.groupValues?.get(1)
             ?: error("$varName 값을 찾지 못했다")
+    }
+
+    /**
+     * `.type-table` 의 행 트랙 모델을 산출물 CSS 텍스트에서 파싱한다.
+     *
+     * 이중 형식: `grid-template-rows: (px 리스트);` 가 존재하면 리스트를 그대로 파싱하고,
+     * 부재 시(교정 전 산출물) `grid-auto-rows: (px 단일값);` 을 전체 [rowCount] 행에
+     * 균일 적용한 것으로 해석한다 — 두 형식을 모두 이해해야 guard-first RED 관측이 성립한다.
+     */
+    private fun extractTypeTableRowHeights(html: String, rowCount: Int): List<Double> {
+        val cssBlock = Regex("""\.type-table\s*\{([^}]*)}""").find(html)?.groupValues?.get(1)
+            ?: error(".type-table CSS 블록을 찾지 못했다")
+
+        val templateRows = Regex("""grid-template-rows:\s*([^;]+);""").find(cssBlock)
+        if (templateRows != null) {
+            val values = Regex("""([0-9.]+)px""").findAll(templateRows.groupValues[1])
+                .map { it.groupValues[1].toDouble() }
+                .toList()
+            check(values.size == rowCount) {
+                "grid-template-rows 값 개수(${values.size})가 예상 행 수($rowCount)와 다르다"
+            }
+            return values
+        }
+
+        val autoRows = Regex("""grid-auto-rows:\s*([0-9.]+)px;""").find(cssBlock)
+            ?: error(".type-table 에 grid-template-rows 도 grid-auto-rows 도 없다")
+        val uniformHeight = autoRows.groupValues[1].toDouble()
+        return List(rowCount) { uniformHeight }
+    }
+
+    /**
+     * light 스테이지 `.type-table` 첫 열(스타일명) 셀의 등장 순서를 파싱한다.
+     *
+     * 행 순서를 하드코딩하지 않고 실 마크업 등장 순서에서 도출한다 — 각 스타일 행은
+     * `class="type-cell"`(속성 추가 없는 형태)로 5칸(스타일명·크기·행간·자간·굵기)을 emit
+     * 하므로, 5칸 주기의 첫 칸이 스타일명이다(라이브 샘플 칸은 `style=` 속성이 붙어
+     * 이 정확 일치 클래스 매치에서 자연 제외된다).
+     */
+    private fun extractTypeTableRowStyleOrder(html: String): List<String> {
+        val start = html.indexOf("<div class=\"type-table\"")
+        check(start >= 0) { "type-table 블록을 찾지 못했다" }
+        val end = html.indexOf("<div class=\"shape-row\"", start)
+        check(end >= 0) { "shape-row 블록을 찾지 못했다" }
+        val block = html.substring(start, end)
+
+        val plainCellValues = Regex("""<div class="type-cell">([^<]+)</div>""").findAll(block)
+            .map { it.groupValues[1] }
+            .toList()
+        return plainCellValues.filterIndexed { index, _ -> index % 5 == 0 }
+    }
+
+    /** `<div class="$divClass" style="top: (X)px;">` 형태의 인라인 top 오프셋을 파싱한다. */
+    private fun extractInlineTopPx(html: String, divClass: String): Double {
+        val regex = Regex("""<div class="${Regex.escape(divClass)}" style="top:\s*([0-9.]+)px;""")
+        val raw = regex.find(html)?.groupValues?.get(1)
+            ?: error("$divClass 의 top 을 찾지 못했다")
+        return raw.toDouble()
     }
 }
