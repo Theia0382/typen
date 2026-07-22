@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * 검사하고 상한 포함(anchor+길이 ≤ parent) 검사는 생략한다 — `.chrome-dialog`/`.chrome-menu`(height
  * 부재), `.chrome-badge`/`.stage-heading`/`.section-label`/`.color-grid`/`.shape-row`(width 부재)가
  * 이 규칙을 탄다. 이 한계는 in-flow 콘텐츠([PreviewHtmlBoxParser] 의 positioned 판별 KDoc)의 자연
- * 연장이다 — 명시 치수가 없는 축은애초 이 게이트가 다룰 수치 자체가 없다.
+ * 연장이다 — 명시 치수가 없는 축은 애초에 이 게이트가 다룰 수치 자체가 없다.
  *
  * **프레임 층위 우측-기준 제외**: CT-2(프레임 층위 수평)는 `자신 left` 를 누적 기준으로 삼는다.
  * 우측-기준(right-anchored, `left:auto`+`right`) 박스는 이 누적에 자연 참여하지 못하므로 프레임

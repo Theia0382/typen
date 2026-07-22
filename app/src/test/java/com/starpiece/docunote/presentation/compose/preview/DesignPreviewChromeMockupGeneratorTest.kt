@@ -37,8 +37,9 @@ class DesignPreviewChromeMockupGeneratorTest {
      * 순서(group 이 theme 뒤, tab 이 group 뒤)로 보유하고, 마커별 출현 수가 독립 리터럴
      * 분포(toolbar 18 / library 4 / overlays 2, home 2 / draw 6 / insert 6 / layout 4)와
      * 일치한다. 정규식이 class 속성 전체를 정확히 매치해야 하므로(순서 위반은 비매치),
-     * 매치 수 == 24 자체가 순서 게이트를 겸한다 — 갤러리 2섹션은 그룹 마커가 없어 이 정규식과
-     * 비매치라 자연 배제된다.
+     * 매치 수 == 24 자체가 순서 게이트를 겸한다 — 입력 [html] 은 chrome 전용 산출물이라
+     * 24 section 전건이 그룹 마커를 보유해야 하며, 마커 부재 section 은 비매치로 즉시 개수
+     * 미달을 유발한다.
      */
     @Test
     fun `게이트-마커 chrome 24 section 이 화면 그룹 탭 마커를 순서·분포대로 보유한다`() {
