@@ -172,8 +172,10 @@ class DesignPreviewChromeMockupGeneratorTest {
         assertThat(html).contains("width:2959.25px")
         // FAB left = (1691 − 56 − 24)dp × 1.75 = 2819.25px — 우하단 코너
         assertThat(html).contains("left:2819.25px")
-        // 전고 패널 높이 = 1056dp × 1.75 = 1848.00px
-        assertThat(html).contains("height:1848.00px")
+        // Editor 3패널 높이(전고−AppBar 밴드) = (1056 − 64)dp × 1.75 = 1736.00px
+        assertThat(html).contains("height:1736.00px")
+        // AppBar 밴드 높이 = 64dp × 1.75 = 112.00px
+        assertThat(html).contains("height:112.00px")
     }
 
     @Test

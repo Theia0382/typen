@@ -108,4 +108,6 @@ Library 빈 상태
 항목을 찾을 수 없습니다
 서식 적용 실패: IllegalStateException
 ✕ 삭제
-원본 cmap 밖 자형은 브라우저 폴백으로 렌더: ▾ ⊞ 🖼 ▭ ⋮ ⛶ ✕ ✏ 🖌 🖍 🗑
+Editor AppBar
+←
+원본 cmap 밖 자형은 브라우저 폴백으로 렌더: ▾ ⊞ 🖼 ▭ ⋮ ⛶ ✕ ✏ 🖌 🖍 🗑 ↶ ↷

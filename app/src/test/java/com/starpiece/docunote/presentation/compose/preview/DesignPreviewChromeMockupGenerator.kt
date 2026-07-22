@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.LineStyle
@@ -16,7 +17,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
 /**
  * [DesignPreviewHtmlGenerator] 가 emit 한 CSS 커스텀 프로퍼티
  * (`--md-sys-color-*`/`--md-sys-typescale-*`/`--md-sys-shape-corner-*`)를 `var(...)` 참조로
- * 소비해 chrome 화면 목업(Toolbar 4탭 · Library 화면/카드/빈 상태 ·
+ * 소비해 chrome 화면 목업(Editor AppBar · Toolbar 4탭 · Library 화면/카드/빈 상태 ·
  * 다이얼로그·Snackbar·선택 element 메뉴)을 고정 스테이지 HTML 로 조립합니다.
  *
  * 본 오브젝트는 새 CSS 변수를 emit 하지 않습니다 — 색·타이포·모양 값은 전부
@@ -44,6 +45,15 @@ object DesignPreviewChromeMockupGenerator {
         DesignPreviewProfile.LOGICAL_WIDTH_DP - THUMB_PANEL_WIDTH_DP - TOOLBAR_WIDTH_DP
     private val TOOLBAR_LEFT_DP = DesignPreviewProfile.LOGICAL_WIDTH_DP - TOOLBAR_WIDTH_DP
     private val FULL_HEIGHT_DP = DesignPreviewProfile.LOGICAL_HEIGHT_DP
+
+    /** M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유 (SSoT hoist). */
+    private const val APPBAR_HEIGHT_DP = 64.0
+
+    /** Editor 3패널 시작 y — AppBar 밴드 하단. */
+    private val EDITOR_PANEL_TOP_DP = APPBAR_HEIGHT_DP
+
+    /** Editor 3패널 높이 — 전고 − AppBar 밴드 (1056 − 64 = 992). */
+    private val EDITOR_PANEL_HEIGHT_DP = FULL_HEIGHT_DP - APPBAR_HEIGHT_DP
 
     private const val TAB_ROW_HEIGHT_DP = 48.0
     private const val PANEL_PADDING_DP = 16.0
@@ -156,6 +166,10 @@ object DesignPreviewChromeMockupGenerator {
         appendLine("}")
         appendLine(".chrome-panel { position: absolute; top: 0; box-sizing: border-box; }")
         appendLine(
+            "/* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 " +
+                "오버라이드한다. */"
+        )
+        appendLine(
             ".chrome-thumb { background: var(--md-sys-color-surface); " +
                 "border-right: ${1.0.px()} solid var(--md-sys-color-outline-variant); }"
         )
@@ -247,6 +261,8 @@ object DesignPreviewChromeMockupGenerator {
                 "display: flex; align-items: center; justify-content: center; font-size: ${16.0.px()}; " +
                 "color: var(--md-sys-color-on-surface); }"
         )
+        // 0.38 = M3 IconButtonTokens.DisabledIconOpacity 실측 미러 — disabled 아이콘 시각(D39).
+        appendLine(".chrome-icon-btn--disabled { opacity: 0.38; }")
         appendLine(
             ".chrome-slider-track { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-surface-variant); border-radius: 999px; }"
@@ -407,13 +423,56 @@ object DesignPreviewChromeMockupGenerator {
         appendLine("</section>")
     }
 
-    // ===== Toolbar + 4탭 — 전체 Editor chrome shell =====
+    // ===== Editor AppBar + Toolbar 4탭 — 전체 Editor chrome shell =====
+
+    /**
+     * Editor AppBar 밴드 하나를 단일 중첩 subtree(단일 [appendLine])로 emit 한다 — 뒤로가기 ·
+     * title("새 문서", 실 SSoT [DefaultFileNameGeneratorImpl] 직접 read) · Undo/Redo(disabled) ·
+     * 더보기. 저장 spinner 는 도달 불가 상태라 미표현, overflow 메뉴는 default 닫힘이라 미표현.
+     */
+    private fun editorAppBar(): String = buildString {
+        val displayName = DefaultFileNameGeneratorImpl().generateDefault(emptyList())
+        val appbarPaddingDp = 4.0
+        val touchTargetDp = 48.0 // M3 아이콘 버튼 최소 터치 타깃(시각 크기 ICON_BUTTON_SIZE_DP 40dp 보다 큼)
+        val navTop = (APPBAR_HEIGHT_DP - ICON_BUTTON_SIZE_DP) / 2.0
+        val navLeft = appbarPaddingDp + (touchTargetDp - ICON_BUTTON_SIZE_DP) / 2.0
+        val titleLeft = appbarPaddingDp + touchTargetDp
+        val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0
+        // trailing 산식 — k=0 overflow, 1 Redo, 2 Undo (우단 기준, 프레임 폭 SSoT 직접 참조).
+        fun trailingLeft(k: Int): Double =
+            DesignPreviewProfile.LOGICAL_WIDTH_DP - appbarPaddingDp - (k + 1) * touchTargetDp + appbarPaddingDp
+
+        appendLine(
+            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
+                "height:${APPBAR_HEIGHT_DP.px()};\">" +
+                "<div class=\"chrome-icon-btn\" style=\"left:${navLeft.px()}; top:${navTop.px()}; " +
+                "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">←</div>" +
+                "<div class=\"chrome-value\" style=\"left:${titleLeft.px()}; top:${titleTop.px()}; " +
+                "font-size: var(--md-sys-typescale-title-large-size); " +
+                "line-height: var(--md-sys-typescale-title-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-title-large-weight);\">$displayName</div>" +
+                "<div class=\"chrome-icon-btn chrome-icon-btn--disabled\" style=\"left:${trailingLeft(2).px()}; " +
+                "top:${navTop.px()}; width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()}; " +
+                "color: var(--md-sys-color-on-surface-variant);\">↶</div>" +
+                "<div class=\"chrome-icon-btn chrome-icon-btn--disabled\" style=\"left:${trailingLeft(1).px()}; " +
+                "top:${navTop.px()}; width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()}; " +
+                "color: var(--md-sys-color-on-surface-variant);\">↷</div>" +
+                "<div class=\"chrome-icon-btn\" style=\"left:${trailingLeft(0).px()}; top:${navTop.px()}; " +
+                "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()}; " +
+                "color: var(--md-sys-color-on-surface-variant);\">⋮</div>" +
+                "</div>"
+        )
+    }
 
     private fun editorShell(activeTab: ChromeTab, tabContentHtml: String): String = buildString {
-        // 좌측: 페이지 썸네일 패널 (120dp)
+        // AppBar 밴드 (full-width, 높이 64dp) — 시각 순서상 3패널보다 선두에 emit.
+        append(editorAppBar())
+
+        // 좌측: 페이지 썸네일 패널 (120dp) — top/height 는 AppBar 밴드 하단부터.
         appendLine(
             "<div class=\"chrome-panel chrome-thumb\" style=\"left:${0.0.px()}; " +
-                "width:${THUMB_PANEL_WIDTH_DP.px()}; height:${FULL_HEIGHT_DP.px()};\">"
+                "top:${EDITOR_PANEL_TOP_DP.px()}; width:${THUMB_PANEL_WIDTH_DP.px()}; " +
+                "height:${EDITOR_PANEL_HEIGHT_DP.px()};\">"
         )
         var thumbY = 24.0
         for (page in 1..3) {
@@ -428,13 +487,15 @@ object DesignPreviewChromeMockupGenerator {
         // 중앙: Canvas placeholder
         appendLine(
             "<div class=\"chrome-panel chrome-canvas\" style=\"left:${THUMB_PANEL_WIDTH_DP.px()}; " +
-                "width:${CANVAS_WIDTH_DP.px()}; height:${FULL_HEIGHT_DP.px()};\">캔버스</div>"
+                "top:${EDITOR_PANEL_TOP_DP.px()}; width:${CANVAS_WIDTH_DP.px()}; " +
+                "height:${EDITOR_PANEL_HEIGHT_DP.px()};\">캔버스</div>"
         )
 
         // 우측: Toolbar 패널 (240dp)
         appendLine(
             "<div class=\"chrome-panel chrome-toolbar\" style=\"left:${TOOLBAR_LEFT_DP.px()}; " +
-                "width:${TOOLBAR_WIDTH_DP.px()}; height:${FULL_HEIGHT_DP.px()};\">"
+                "top:${EDITOR_PANEL_TOP_DP.px()}; width:${TOOLBAR_WIDTH_DP.px()}; " +
+                "height:${EDITOR_PANEL_HEIGHT_DP.px()};\">"
         )
         append(tabRow(activeTab))
         append(tabContentHtml)
@@ -833,18 +894,17 @@ object DesignPreviewChromeMockupGenerator {
     // ===== Library 화면 =====
 
     private fun libraryScreen(): String = buildString {
-        val appbarHeight = 64.0
-        // AppBar 는 top:0/left:0 전고-full-width(프레임 직속, 폭 = 프레임 폭) 이므로 그 폭이 곧
-        // 부모 기준 좌표계다 — Import 아이콘 left 는 이 부모(AppBar)-상대 산식(폭 - 우단 여백 -
-        // 버튼 크기)으로 emit 한다. auto 마진 유동이 아니라 절대 좌표 배치다(C4).
+        // AppBar 는 top:0/left:0 full-width 밴드(높이 64dp)(프레임 직속, 폭 = 프레임 폭) 이므로
+        // 그 폭이 곧 부모 기준 좌표계다 — Import 아이콘 left 는 이 부모(AppBar)-상대 산식(폭 -
+        // 우단 여백 - 버튼 크기)으로 emit 한다. auto 마진 유동이 아니라 절대 좌표 배치다(C4).
         val appbarWidthDp = DesignPreviewProfile.LOGICAL_WIDTH_DP
         appendLine(
             "<div class=\"chrome-appbar\" style=\"width:${appbarWidthDp.px()}; " +
-                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
+                "height:${APPBAR_HEIGHT_DP.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
                 "font-weight:700;\">라이브러리" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${
                     (appbarWidthDp - 16.0 - ICON_BUTTON_SIZE_DP).px()
-                }; top:${((appbarHeight - ICON_BUTTON_SIZE_DP) / 2.0).px()}; " +
+                }; top:${((APPBAR_HEIGHT_DP - ICON_BUTTON_SIZE_DP) / 2.0).px()}; " +
                 "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">⇩</div></div>"
         )
 
@@ -859,7 +919,7 @@ object DesignPreviewChromeMockupGenerator {
         val gap = 24.0
         val thumbHeight = cardHeight * 0.72
         var x = 24.0
-        val top = appbarHeight + 24.0
+        val top = APPBAR_HEIGHT_DP + 24.0
         for (item in items) {
             appendLine(
                 "<div class=\"chrome-card\" style=\"left:${x.px()}; top:${top.px()}; " +
@@ -906,10 +966,9 @@ object DesignPreviewChromeMockupGenerator {
     // ===== Library 빈 상태 =====
 
     private fun libraryEmptyState(): String = buildString {
-        val appbarHeight = 64.0
         appendLine(
             "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
-                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
+                "height:${APPBAR_HEIGHT_DP.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
                 "font-weight:700;\">라이브러리</div>"
         )
         val centerX = DesignPreviewProfile.LOGICAL_WIDTH_DP / 2.0
