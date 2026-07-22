@@ -9,9 +9,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.shape.model.FillType
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -27,8 +32,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [DesignPreviewChromeMockupGenerator.stageContent] 가 실 chrome 탭 컴포저블의 default 상태를
+ * [DesignPreviewChromeMockupGenerator.stageContent] 가 실 chrome 탭 컴포저블의 상태를
  * 정확히 미러링하는지 실 노드 semantics 로 검증하는 완전성 오라클.
+ *
+ * default 4 variant(HOME/DRAW/INSERT/LAYOUT)에 형광펜·지우개·단색 채우기·이미지 선택·
+ * 사용자 정의 여백 5종 상태 변형을 더한 9 variant 전체를 대상으로 한다. 각 변형은 실
+ * 도메인 전이 함수([PenConfig.withPenType] / [ShapeStyle.withFillType] 등)를 그대로 경유해
+ * 상태를 조성한다 — 실기기 default 재현이 곧 mockup 의 SSoT 파생이다.
  *
  * # 매핑 규약 (unmergedTree 열거)
  *
@@ -129,10 +139,15 @@ class ChromeTabMockupParityTest : BaseTest() {
     private fun String.countClassToken(token: String): Int =
         Regex("class=\"${Regex.escape(token)}(?:\"|\\s)").findAll(this).count()
 
+    /**
+     * `--selected` 라벨을 추출하고 근사 글리프 접두(✓ 체크마크, `chrome-shape-btn` 아이콘 근사
+     * 글리프 — 실 [ShapeTypeButton] 은 아이콘을 별도 `Icon` 노드로 렌더해 Text semantics 에는
+     * 라벨만 실린다)를 제거한다. 실 라벨은 전부 순 한글이므로 첫 한글 문자 이전을 제거한다.
+     */
     private fun String.selectedLabels(baseClass: String): Set<String> =
         Regex("class=\"${Regex.escape(baseClass)} ${Regex.escape(baseClass)}--selected\"[^>]*>([^<]+)<")
             .findAll(this)
-            .map { it.groupValues[1].removePrefix("✓ ").trim() }
+            .map { it.groupValues[1].removePrefix("✓ ").replace(Regex("^[^가-힣]+"), "").trim() }
             .toSet()
 
     private fun String.selectedSwatchBackgrounds(): Set<String> =
@@ -242,6 +257,74 @@ class ChromeTabMockupParityTest : BaseTest() {
         setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT) {
             LayoutTab(
                 currentPageSettings = PageSettings.DEFAULT,
+                onPageSettingsChanged = {}
+            )
+        }
+    }
+
+    @Test
+    fun drawHighlighter_parity() {
+        setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_HIGHLIGHTER) {
+            DrawTab(
+                currentInputMode = InputMode.HandwritingInput,
+                currentPenConfig = PenConfig().withPenType(PenType.HIGHLIGHTER),
+                fingerAsPenEnabled = true,
+                onInputModeChanged = {},
+                onPenConfigChanged = {},
+                onFingerAsPenEnabledChanged = {}
+            )
+        }
+    }
+
+    @Test
+    fun drawEraser_parity() {
+        setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_ERASER) {
+            DrawTab(
+                currentInputMode = InputMode.HandwritingInput,
+                currentPenConfig = PenConfig().withPenType(PenType.ERASER),
+                fingerAsPenEnabled = true,
+                onInputModeChanged = {},
+                onPenConfigChanged = {},
+                onFingerAsPenEnabledChanged = {}
+            )
+        }
+    }
+
+    @Test
+    fun insertSolidFill_parity() {
+        setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_SOLID_FILL) {
+            InsertTab(
+                currentInputMode = InputMode.ShapeDrawing,
+                selectedShapeType = ShapeType.RECTANGLE,
+                currentShapeStyle = ShapeStyle.DEFAULT.withFillType(FillType.SOLID),
+                onShapeTypeChanged = {},
+                onShapeStyleChanged = {}
+            )
+        }
+    }
+
+    @Test
+    fun insertImageSelected_parity() {
+        setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_IMAGE_SELECTED) {
+            InsertTab(
+                currentInputMode = InputMode.TextInput,
+                selectedShapeType = ShapeType.RECTANGLE,
+                currentShapeStyle = ShapeStyle.DEFAULT,
+                onShapeTypeChanged = {},
+                onShapeStyleChanged = {},
+                selectedImageStyle = ImageStyle(border = LineStyle()),
+                onImageStyleChanged = {}
+            )
+        }
+    }
+
+    @Test
+    fun layoutCustomMargin_parity() {
+        setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_CUSTOM_MARGIN) {
+            LayoutTab(
+                currentPageSettings = PageSettings.DEFAULT.copy(
+                    margins = PageMargins(left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L)
+                ),
                 onPageSettingsChanged = {}
             )
         }

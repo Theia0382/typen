@@ -10,7 +10,15 @@ import java.util.Locale
  * 적용 여부(토큰 갤러리는 이미 스케일된 값, chrome 목업은 `scaleToPx` 선행)만 다르므로
  * 포맷 자체는 이 단일 지점에서만 정의한다.
  */
-internal fun Double.formatPx(): String = "%.2f".format(Locale.ROOT, this) + "px"
+internal fun Double.formatPx(): String = formatDecimal(2) + "px"
 
 /** 부동소수를 [Locale.ROOT] 소수점 고정 CSS `em` 리터럴로 변환합니다. */
-internal fun Double.formatEm(): String = "%.4f".format(Locale.ROOT, this) + "em"
+internal fun Double.formatEm(): String = formatDecimal(4) + "em"
+
+/**
+ * 부동소수를 [Locale.ROOT] 소수점 고정 [digits] 자리 리터럴로 변환합니다(단위 접미사 없음).
+ *
+ * [formatPx]/[formatEm] 이 위임하는 공용 하부 primitive — `rgba(...)` alpha 값처럼 px/em
+ * 접미사가 붙지 않는 수치 emit 도 이 단일 지점을 경유한다(신규 `%.Nf` 직접 사용 금지).
+ */
+internal fun Double.formatDecimal(digits: Int): String = "%.${digits}f".format(Locale.ROOT, this)

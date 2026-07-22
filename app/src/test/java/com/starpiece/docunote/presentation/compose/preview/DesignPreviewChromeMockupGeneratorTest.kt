@@ -2,10 +2,12 @@ package com.starpiece.docunote.presentation.compose.preview
 
 import androidx.compose.ui.graphics.toArgb
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
 import org.junit.Test
+import java.util.Locale
 
 /**
  * [DesignPreviewChromeMockupGenerator] 가 emit 하는 chrome 화면 목업(Toolbar 4탭 ·
@@ -24,9 +26,10 @@ class DesignPreviewChromeMockupGeneratorTest {
     private val css = DesignPreviewChromeMockupGenerator.css()
 
     @Test
-    fun `7개 화면 목업이 Light Dark 각각 하나씩 총 14개 스테이지로 존재한다`() {
+    fun `12개 화면 목업이 Light Dark 각각 하나씩 총 24개 스테이지로 존재한다`() {
         val stageCount = Regex("""<section class="stage stage--(light|dark)""").findAll(html).count()
-        assertThat(stageCount).isEqualTo(14) // 7 화면(Toolbar 4탭 + Library 2종 + 다이얼로그) x Light/Dark
+        // 12 화면(Toolbar 4탭 default + 상태 변형 5종 + Library 2종 + 다이얼로그) x Light/Dark
+        assertThat(stageCount).isEqualTo(24)
     }
 
     @Test
@@ -117,6 +120,18 @@ class DesignPreviewChromeMockupGeneratorTest {
     }
 
     @Test
+    fun `게이트-L overlay 확장 — 이미지 선택 메뉴만 자르기를 보유하고 도형 선택 메뉴는 삭제 전용으로 병기된다`() {
+        // 이미지 = 자르기 + 삭제, 도형 = 삭제만 (EditorCanvas.kt KDoc, EditorScreen.kt 실 분기) —
+        // stageContent(OVERLAYS) 단일 스테이지 콘텐츠 기준(전체 generate() 는 Light/Dark 중복
+        // emit 이라 리터럴 개수가 2배로 오염된다). 이미지 선택 메뉴(⛶ 자르기 1건) 아래 도형
+        // 선택 메뉴(✕ 삭제 단독)가 별도로 병기된다.
+        val overlays =
+            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS)
+        assertThat(Regex("⛶ 자르기").findAll(overlays).count()).isEqualTo(1)
+        assertThat(Regex("✕ 삭제").findAll(overlays).count()).isEqualTo(2)
+    }
+
+    @Test
     fun `C2 배율 — 대표 요소 절대 좌표가 독립 리터럴 기대값으로 프레임을 채운다`() {
         // 기대값은 DesignPreviewProfile 재유도가 아닌 손계산 독립 리터럴이다(replica oracle 금지).
         // Toolbar 패널 left = (1691 − 240)dp × 1.75 = 2539.25px
@@ -182,5 +197,21 @@ class DesignPreviewChromeMockupGeneratorTest {
         // 독립 리터럴 스폿체크 — 과거 하드코딩과 값이 다른 역할로 SSoT 소비를 실증한다
         assertThat(html).contains("background:#0066CC") // PenColors.BLUE
         assertThat(html).contains("background:#795548") // TextColors.Brown
+    }
+
+    @Test
+    fun `게이트-P 형광펜 팔레트 6색이 cssRgba SSoT 값으로 emit 되고 독립 리터럴과 일치한다`() {
+        // HighlighterColors.ALL 을 SSoT 에서 직접 read(기존 #%06X 선례와 동형) —
+        // 생성기의 private cssRgba() 를 재구현하지 않고 rgba 산식만 독립 계산한다.
+        for (color in HighlighterColors.ALL) {
+            val r = (color shr 16) and 0xFF
+            val g = (color shr 8) and 0xFF
+            val b = color and 0xFF
+            val a = (color ushr 24) and 0xFF
+            val expected = "rgba($r, $g, $b, ${"%.2f".format(Locale.ROOT, a / 255.0)})"
+            assertThat(html).contains(expected)
+        }
+        // 독립 리터럴 스폿체크 — YELLOW(0x80FFFF00) 손계산: r=255,g=255,b=0, a=128/255=0.50
+        assertThat(html).contains("rgba(255, 255, 0, 0.50)")
     }
 }

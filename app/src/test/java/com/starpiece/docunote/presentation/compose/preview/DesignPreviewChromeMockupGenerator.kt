@@ -1,7 +1,15 @@
 package com.starpiece.docunote.presentation.compose.preview
 
 import androidx.compose.ui.graphics.toArgb
+import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.shape.model.FillType
+import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.LineStyle
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
 
@@ -52,7 +60,9 @@ object DesignPreviewChromeMockupGenerator {
 
     private val PEN_SWATCH_HEXES = PenColors.ALL.map { it.cssHex() }
     private val LINE_SWATCH_HEXES = ShapeColors.LINE_PALETTE.map { it.cssHex() }
+    private val FILL_SWATCH_HEXES = ShapeColors.FILL_PALETTE.map { it.cssHex() }
     private val TEXT_SWATCH_HEX_ROWS = TextColors.palette.map { row -> row.map { it.toArgb().cssHex() } }
+    private val HIGHLIGHTER_SWATCH_RGBAS = HighlighterColors.ALL.map { it.cssRgba() }
 
     // ===== 목업 badge 라벨 (테마 역할과 무관한 주석 — 고정 반투명 배지) =====
 
@@ -75,8 +85,13 @@ object DesignPreviewChromeMockupGenerator {
     enum class ChromeStageVariant(val badge: String) {
         HOME_DEFAULT("Toolbar + HOME 탭"),
         DRAW_DEFAULT("Toolbar + DRAW 탭"),
+        DRAW_HIGHLIGHTER("Toolbar + DRAW 탭 — 형광펜"),
+        DRAW_ERASER("Toolbar + DRAW 탭 — 지우개"),
         INSERT_DEFAULT("Toolbar + INSERT 탭"),
+        INSERT_SOLID_FILL("Toolbar + INSERT 탭 — 단색 채우기"),
+        INSERT_IMAGE_SELECTED("Toolbar + INSERT 탭 — 이미지 선택"),
         LAYOUT_DEFAULT("Toolbar + LAYOUT 탭"),
+        LAYOUT_CUSTOM_MARGIN("Toolbar + LAYOUT 탭 — 사용자 정의 여백"),
         LIBRARY("Library 화면"),
         LIBRARY_EMPTY("Library 빈 상태"),
         OVERLAYS("다이얼로그 · Snackbar · 선택 메뉴")
@@ -84,10 +99,24 @@ object DesignPreviewChromeMockupGenerator {
 
     /** [variant] 하나의 스테이지 콘텐츠(배지 제외, `<section>` 내부) 를 HTML 로 emit 한다. */
     fun stageContent(variant: ChromeStageVariant): String = when (variant) {
-        ChromeStageVariant.HOME_DEFAULT -> editorShell(ChromeTab.HOME)
-        ChromeStageVariant.DRAW_DEFAULT -> editorShell(ChromeTab.DRAW)
-        ChromeStageVariant.INSERT_DEFAULT -> editorShell(ChromeTab.INSERT)
-        ChromeStageVariant.LAYOUT_DEFAULT -> editorShell(ChromeTab.LAYOUT)
+        ChromeStageVariant.HOME_DEFAULT -> editorShell(ChromeTab.HOME, homeTabContent())
+        ChromeStageVariant.DRAW_DEFAULT -> editorShell(ChromeTab.DRAW, drawTabContent())
+        ChromeStageVariant.DRAW_HIGHLIGHTER ->
+            editorShell(ChromeTab.DRAW, drawTabContent(PenConfig().withPenType(PenType.HIGHLIGHTER)))
+        ChromeStageVariant.DRAW_ERASER ->
+            editorShell(ChromeTab.DRAW, drawTabContent(PenConfig().withPenType(PenType.ERASER)))
+        ChromeStageVariant.INSERT_DEFAULT -> editorShell(ChromeTab.INSERT, insertTabContent())
+        ChromeStageVariant.INSERT_SOLID_FILL -> editorShell(
+            ChromeTab.INSERT,
+            insertTabContent(shapeStyle = ShapeStyle.DEFAULT.withFillType(FillType.SOLID), selectedShapeIndex = 1)
+        )
+        ChromeStageVariant.INSERT_IMAGE_SELECTED -> editorShell(
+            ChromeTab.INSERT,
+            insertTabContent(selectedImageStyle = ImageStyle(border = LineStyle()))
+        )
+        ChromeStageVariant.LAYOUT_DEFAULT -> editorShell(ChromeTab.LAYOUT, layoutTabContent())
+        ChromeStageVariant.LAYOUT_CUSTOM_MARGIN ->
+            editorShell(ChromeTab.LAYOUT, layoutTabContent(customMargin = true))
         ChromeStageVariant.LIBRARY -> libraryScreen()
         ChromeStageVariant.LIBRARY_EMPTY -> libraryEmptyState()
         ChromeStageVariant.OVERLAYS -> dialogsAndOverlays()
@@ -223,6 +252,13 @@ object DesignPreviewChromeMockupGenerator {
             ".chrome-switch-thumb--on { background: var(--md-sys-color-on-primary); }"
         )
         appendLine(
+            ".chrome-textfield { position: absolute; box-sizing: border-box; " +
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
+                "border-radius: var(--md-sys-shape-corner-extra-small); " +
+                "color: var(--md-sys-color-on-surface); font-size: ${13.0.px()}; " +
+                "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
+        )
+        appendLine(
             ".chrome-dropdown { position: absolute; box-sizing: border-box; " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
@@ -308,7 +344,7 @@ object DesignPreviewChromeMockupGenerator {
         appendLine(".chrome-menu-item--error { color: var(--md-sys-color-error); }")
     }
 
-    /** 7개 chrome 목업 스테이지 쌍(Light/Dark 14 섹션)을 HTML 로 emit 한다. */
+    /** 12개 chrome 목업 스테이지 쌍(Light/Dark 24 섹션)을 HTML 로 emit 한다. */
     fun generate(): String = buildString {
         for (variant in ChromeStageVariant.entries) {
             append(stagePair(variant.badge) { stageContent(variant) })
@@ -335,7 +371,7 @@ object DesignPreviewChromeMockupGenerator {
 
     // ===== Toolbar + 4탭 — 전체 Editor chrome shell =====
 
-    private fun editorShell(activeTab: ChromeTab): String = buildString {
+    private fun editorShell(activeTab: ChromeTab, tabContentHtml: String): String = buildString {
         // 좌측: 페이지 썸네일 패널 (120dp)
         appendLine(
             "<div class=\"chrome-panel chrome-thumb\" style=\"left:${0.0.px()}; " +
@@ -363,7 +399,7 @@ object DesignPreviewChromeMockupGenerator {
                 "width:${TOOLBAR_WIDTH_DP.px()}; height:${FULL_HEIGHT_DP.px()};\">"
         )
         append(tabRow(activeTab))
-        append(tabContent(activeTab))
+        append(tabContentHtml)
         appendLine("</div>")
     }
 
@@ -377,13 +413,6 @@ object DesignPreviewChromeMockupGenerator {
                     "width:${tabWidthDp.px()}; height:${TAB_ROW_HEIGHT_DP.px()};\">${tab.label}</div>"
             )
         }
-    }
-
-    private fun tabContent(activeTab: ChromeTab): String = when (activeTab) {
-        ChromeTab.HOME -> homeTabContent()
-        ChromeTab.DRAW -> drawTabContent()
-        ChromeTab.INSERT -> insertTabContent()
-        ChromeTab.LAYOUT -> layoutTabContent()
     }
 
     /** dp 좌표를 [CONTENT_LEFT_DP] 기준 절대 좌표로 emit 하는 작은 커서. */
@@ -537,6 +566,30 @@ object DesignPreviewChromeMockupGenerator {
             )
             y += LABEL_HEIGHT_DP + LABEL_GAP_DP
         }
+
+        /**
+         * `OutlinedTextField` 4개를 2×2 그리드로 배치한다 (LAYOUT 사용자 정의 여백 필드).
+         *
+         * 각 필드는 라벨·값·"mm" 단위를 하나의 텍스트 노드로 근사 표시한다(C4 — 신축 배치
+         * 없이 고정 leaf 박스 내부 콘텐츠 단일 표시).
+         */
+        fun textFieldGrid(sb: StringBuilder, fields: List<Pair<String, String>>) {
+            val cols = 2
+            val gap = 8.0
+            val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * gap) / cols
+            val cellHeight = 48.0
+            fields.forEachIndexed { index, (label, value) ->
+                val row = index / cols
+                val col = index % cols
+                sb.appendLine(
+                    "<div class=\"chrome-textfield\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + gap)).px()}; " +
+                        "top:${(y + row * (cellHeight + gap)).px()}; width:${cellWidth.px()}; " +
+                        "height:${cellHeight.px()};\">$label $value mm</div>"
+                )
+            }
+            val rows = (fields.size + cols - 1) / cols
+            y += rows * (cellHeight + gap) + SECTION_GAP_DP - gap
+        }
     }
 
     private fun homeTabContent(): String = buildString {
@@ -567,7 +620,15 @@ object DesignPreviewChromeMockupGenerator {
         }
     }
 
-    private fun drawTabContent(): String = buildString {
+    /**
+     * DRAW 탭 콘텐츠 — [penConfig] 의 펜 타입에 따라 색상·두께 섹션 노출이 갈린다
+     * (지우개는 두 섹션 모두 부재 — `DrawTab.kt` Section 2/3 조건 분기 대응).
+     *
+     * `withPenType()` 은 색상을 보존하므로(`PenConfig.kt`), 형광펜 전환 변형에서
+     * `PenConfig().withPenType(HIGHLIGHTER)` 의 color 는 BLACK 그대로다 — 형광펜 팔레트
+     * 6색 중 어느 것과도 일치하지 않아 선택 없음 상태가 실기기와 정확히 대응한다.
+     */
+    private fun drawTabContent(penConfig: PenConfig = PenConfig.default()): String = buildString {
         val c = Cursor()
         c.label(this, "입력 모드")
         c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true)
@@ -576,20 +637,49 @@ object DesignPreviewChromeMockupGenerator {
         c.segmented(
             this,
             listOf(
-                SegItem("펜", true, "✏"),
-                SegItem("압력 펜", false, "🖌"),
-                SegItem("형광펜", false, "🖍"),
-                SegItem("지우개", false, "🗑")
+                SegItem("펜", penConfig.penType == PenType.PEN, "✏"),
+                SegItem("압력 펜", penConfig.penType == PenType.PRESSURE_PEN, "🖌"),
+                SegItem("형광펜", penConfig.penType == PenType.HIGHLIGHTER, "🖍"),
+                SegItem("지우개", penConfig.penType == PenType.ERASER, "🗑")
             )
         )
-        c.label(this, "색상")
-        c.swatchRow(this, PEN_SWATCH_HEXES, selectedIndex = 0)
-        c.valueRow(this, "두께", "2pt")
-        c.slider(this, fraction = sliderFraction(2.0, 1.0, 20.0))
+        if (penConfig.penType != PenType.ERASER) {
+            c.label(this, "색상")
+            val paletteColors = if (penConfig.penType == PenType.HIGHLIGHTER) HighlighterColors.ALL else PenColors.ALL
+            val paletteHexes = if (penConfig.penType == PenType.HIGHLIGHTER) {
+                HIGHLIGHTER_SWATCH_RGBAS
+            } else {
+                PEN_SWATCH_HEXES
+            }
+            c.swatchRow(this, paletteHexes, selectedIndex = paletteColors.indexOf(penConfig.color))
+            c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
+            c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0))
+        }
         c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false)
     }
 
-    private fun insertTabContent(): String = buildString {
+    /** [LineDash] 의 한글 표시 이름 — `InsertTab.kt` `displayName()` 과 동일한 근사 미러 표기. */
+    private fun LineDash.mockupLabel(): String = when (this) {
+        LineDash.SOLID -> "실선"
+        LineDash.DASH -> "파선"
+        LineDash.DOT -> "점선"
+        LineDash.DASH_DOT -> "혼합"
+    }
+
+    /**
+     * INSERT 탭 콘텐츠.
+     *
+     * `selectedImageStyle` 이 non-null 이면 Image 선택 중 — 선 색상/두께/패턴/채우기
+     * 그룹이 Image 테두리 섹션(토글/색상/두께/패턴 + 자르기 토글)으로 전환된다
+     * (`InsertTab.kt` 패널 전환 분기 대응). 도형 grid 는 두 경로 모두 항상 표시되며,
+     * [selectedShapeIndex] 가 있는 항목만 선택 강조(`ShapeDrawing` 모드 1차 게이트 대응 —
+     * Image 선택 중에는 항상 null 이라 무강조).
+     */
+    private fun insertTabContent(
+        shapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
+        selectedImageStyle: ImageStyle? = null,
+        selectedShapeIndex: Int? = null
+    ): String = buildString {
         val c = Cursor()
         c.label(this, "페이지")
         c.outlinedButton(this, "⊞ 페이지 나누기")
@@ -599,8 +689,6 @@ object DesignPreviewChromeMockupGenerator {
         c.divider(this)
         c.label(this, "도형 타입")
         run {
-            // default 상태는 TextInput 모드라 도형 grid 전 버튼 무강조(선택 표현은 ShapeDrawing
-            // 모드에서만 성립 — InsertTab.kt selected = currentInputMode == ShapeDrawing && ...).
             val shapes = listOf("― 직선", "▭ 사각형", "○ 타원", "→ 화살표", "△ 다각형", "T 텍스트")
             val cols = 3
             val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * 8.0) / cols
@@ -608,28 +696,76 @@ object DesignPreviewChromeMockupGenerator {
             shapes.forEachIndexed { index, shapeLabel ->
                 val row = index / cols
                 val col = index % cols
+                val cls = if (index == selectedShapeIndex) {
+                    "chrome-shape-btn chrome-shape-btn--selected"
+                } else {
+                    "chrome-shape-btn"
+                }
                 appendLine(
-                    "<div class=\"chrome-shape-btn\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + 8.0)).px()}; " +
+                    "<div class=\"$cls\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + 8.0)).px()}; " +
                         "top:${(c.y + row * (cellHeight + 8.0)).px()}; width:${cellWidth.px()}; " +
                         "height:${cellHeight.px()};\">$shapeLabel</div>"
                 )
             }
             c.y += 2 * cellHeight + 8.0 + SECTION_GAP_DP
         }
-        c.label(this, "선 색상")
-        c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = 0)
-        c.valueRow(this, "선 두께", "2pt")
-        c.slider(this, fraction = sliderFraction(2.0, 1.0, 10.0))
-        c.label(this, "선 패턴")
-        c.segmented(
-            this,
-            listOf(SegItem("실선", true), SegItem("파선", false), SegItem("점선", false), SegItem("혼합", false))
-        )
-        c.label(this, "채우기")
-        c.segmented(this, listOf(SegItem("없음", true), SegItem("단색", false)))
+
+        if (selectedImageStyle != null) {
+            c.label(this, "테두리")
+            c.segmented(
+                this,
+                listOf(
+                    SegItem("없음", selectedImageStyle.border == null),
+                    SegItem("있음", selectedImageStyle.border != null)
+                )
+            )
+            val border = selectedImageStyle.border
+            if (border != null) {
+                c.label(this, "테두리 색상")
+                c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = ShapeColors.LINE_PALETTE.indexOf(border.color))
+                c.valueRow(this, "테두리 두께", "${border.width.toInt()}pt")
+                c.slider(this, fraction = sliderFraction(border.width.toDouble(), 1.0, 10.0))
+                c.label(this, "테두리 패턴")
+                c.segmented(
+                    this,
+                    LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), border.dashPattern == dash) }
+                )
+            }
+            c.outlinedButton(this, "⛶ 자르기")
+        } else {
+            c.label(this, "선 색상")
+            c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = ShapeColors.LINE_PALETTE.indexOf(shapeStyle.lineStyle.color))
+            c.valueRow(this, "선 두께", "${shapeStyle.lineStyle.width.toInt()}pt")
+            c.slider(this, fraction = sliderFraction(shapeStyle.lineStyle.width.toDouble(), 1.0, 10.0))
+            c.label(this, "선 패턴")
+            c.segmented(
+                this,
+                LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), shapeStyle.lineStyle.dashPattern == dash) }
+            )
+            c.label(this, "채우기")
+            c.segmented(
+                this,
+                listOf(
+                    SegItem("없음", shapeStyle.fillStyle.type == FillType.NONE),
+                    SegItem("단색", shapeStyle.fillStyle.type == FillType.SOLID)
+                )
+            )
+            if (shapeStyle.fillStyle.type == FillType.SOLID) {
+                c.swatchRow(
+                    this,
+                    FILL_SWATCH_HEXES,
+                    selectedIndex = ShapeColors.FILL_PALETTE.indexOf(shapeStyle.fillStyle.color)
+                )
+            }
+        }
     }
 
-    private fun layoutTabContent(): String = buildString {
+    /**
+     * LAYOUT 탭 콘텐츠 — [customMargin] 이 true 면 여백 드롭다운이 "사용자 정의" 로 전환되고
+     * 2×2 여백 입력 필드 4개(상단·하단·좌측·우측)가 노출된다(`MarginPreset.CUSTOM` 감지 —
+     * `LayoutTab.kt` `detectMarginPreset`/`MarginInputFields` 대응, 사방 20mm 고정 근사).
+     */
+    private fun layoutTabContent(customMargin: Boolean = false): String = buildString {
         val c = Cursor()
         c.label(this, "용지 크기")
         c.dropdown(this, "A4 (210 x 297 mm)")
@@ -639,7 +775,15 @@ object DesignPreviewChromeMockupGenerator {
         c.segmented(this, listOf(SegItem("세로", true), SegItem("가로", false)))
         c.divider(this)
         c.label(this, "여백")
-        c.dropdown(this, "보통")
+        if (customMargin) {
+            c.dropdown(this, "사용자 정의")
+            c.textFieldGrid(
+                this,
+                listOf("상단" to "20", "하단" to "20", "좌측" to "20", "우측" to "20")
+            )
+        } else {
+            c.dropdown(this, "보통")
+        }
     }
 
     // ===== Library 화면 =====
@@ -807,12 +951,23 @@ object DesignPreviewChromeMockupGenerator {
                 "서식 적용 실패: IllegalStateException</div>"
         )
 
-        // 선택 element 컨텍스트 메뉴 (자르기 + 삭제)
+        // 이미지 선택 element 컨텍스트 메뉴 (자르기 + 삭제)
         val menuTop = snackbarTop + 90.0
+        val menuWidth = 160.0
         appendLine(
             "<div class=\"chrome-menu\" style=\"left:${40.0.px()}; top:${menuTop.px()}; " +
-                "width:${160.0.px()};\">" +
+                "width:${menuWidth.px()};\">" +
                 "<div class=\"chrome-menu-item\" style=\"height:${44.0.px()};\">⛶ 자르기</div>" +
+                "<div class=\"chrome-menu-item chrome-menu-item--error\" style=\"height:${44.0.px()};\">" +
+                "✕ 삭제</div></div>"
+        )
+
+        // 도형 선택 element 컨텍스트 메뉴 (삭제 전용 — 자르기는 이미지 전용, EditorCanvas.kt KDoc /
+        // EditorScreen.kt 실 분기 대응).
+        val shapeMenuLeft = 40.0 + menuWidth + 40.0
+        appendLine(
+            "<div class=\"chrome-menu\" style=\"left:${shapeMenuLeft.px()}; top:${menuTop.px()}; " +
+                "width:${menuWidth.px()};\">" +
                 "<div class=\"chrome-menu-item chrome-menu-item--error\" style=\"height:${44.0.px()};\">" +
                 "✕ 삭제</div></div>"
         )
@@ -822,6 +977,25 @@ object DesignPreviewChromeMockupGenerator {
     private fun Double.px(): String =
         DesignPreviewProfile.scaleToPx(this).formatPx()
 
-    /** 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다(콘텐츠 팔레트는 전색 불투명). */
+    /**
+     * 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다.
+     *
+     * 콘텐츠 팔레트 대부분(펜/도형/텍스트 색상)은 전색 불투명(alpha=255)이라 이 변환으로
+     * 충분하다. alpha ≠ 255 인 반투명 팔레트(형광펜)는 [cssRgba] 를 경유한다.
+     */
     private fun Int.cssHex(): String = "#%06X".format(this and 0xFFFFFF)
+
+    /**
+     * 반투명 ARGB Int 를 CSS `rgba(r, g, b, a)` 로 변환한다(a = alpha/255, 소수 둘째 자리).
+     *
+     * 형광펜 팔레트([HighlighterColors.ALL], alpha=128)처럼 불투명이 아닌 콘텐츠 색상 emit 에
+     * 사용한다 — [formatDecimal] 공용 primitive 경유로 Locale.ROOT 소수점을 보장한다(H1).
+     */
+    private fun Int.cssRgba(): String {
+        val r = (this shr 16) and 0xFF
+        val g = (this shr 8) and 0xFF
+        val b = this and 0xFF
+        val a = ((this ushr 24) and 0xFF) / 255.0
+        return "rgba($r, $g, $b, ${a.formatDecimal(2)})"
+    }
 }
