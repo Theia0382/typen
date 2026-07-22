@@ -57,8 +57,10 @@ class DesignPreviewGeneratorTest : BaseTest() {
         val outputFile = File(outputDir, "index.html")
         outputFile.writeText(generatedHtml, Charsets.UTF_8)
 
+        // 내용 검증은 G-emit/G-html 게이트가 담당한다 — 여기서는 산출 파일이 실제로
+        // 기록되었다는 최소 불변식만 확인한다(방금 쓴 문자열 되읽기 동어반복 대조 금지).
         assertThat(outputFile.exists()).isTrue()
-        assertThat(outputFile.readText(Charsets.UTF_8)).isEqualTo(generatedHtml)
+        assertThat(outputFile.length()).isGreaterThan(0L)
     }
 
     // ========== G-emit: 색 역할 전수 대조 ==========
@@ -120,6 +122,10 @@ class DesignPreviewGeneratorTest : BaseTest() {
                 .isWithin(0.0001).of(expected.trackingEm)
             assertThat(extractCssVarInt(generatedHtml, "--md-sys-typescale-$suffix-weight"))
                 .isEqualTo(expected.weight)
+            // 폰트 패밀리 emit 게이트 — Typography 의 SANS 주입이 회귀하면 reflector 가
+            // 조용히 system-ui 로 폴백하므로, 산출물 차원에서 RED 로 포착한다(defense-in-depth).
+            assertThat(extractCssVarQuoted(generatedHtml, "--md-sys-typescale-$suffix-font"))
+                .isEqualTo(DesignPreviewHtmlGenerator.SANS_DISPLAY_NAME)
         }
     }
 
@@ -147,6 +153,10 @@ class DesignPreviewGeneratorTest : BaseTest() {
 
         assertThat(generatedHtml).contains("width: $expectedWidth")
         assertThat(generatedHtml).contains("height: $expectedHeight")
+        // 독립 리터럴 대조 — Profile 상수 오타 시 파생 기대값과 emit 이 동시 오염되는
+        // 약한 replica 성격을 보강한다(1691dp × 1.75 / 1056dp × 1.75 손계산 값).
+        assertThat(generatedHtml).contains("width: 2959.25px")
+        assertThat(generatedHtml).contains("height: 1848.00px")
     }
 
     @Test
@@ -213,5 +223,11 @@ class DesignPreviewGeneratorTest : BaseTest() {
         val raw = regex.find(html)?.groupValues?.get(1)
             ?: error("$varName 값을 찾지 못했다")
         return raw.toInt()
+    }
+
+    private fun extractCssVarQuoted(html: String, varName: String): String {
+        val regex = Regex(Regex.escape(varName) + """:\s*'([^']+)';""")
+        return regex.find(html)?.groupValues?.get(1)
+            ?: error("$varName 값을 찾지 못했다")
     }
 }

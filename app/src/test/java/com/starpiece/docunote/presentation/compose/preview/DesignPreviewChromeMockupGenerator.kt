@@ -1,5 +1,10 @@
 package com.starpiece.docunote.presentation.compose.preview
 
+import androidx.compose.ui.graphics.toArgb
+import com.starpiece.docunote.domain.handwriting.model.PenColors
+import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
+import com.starpiece.docunote.presentation.compose.toolbar.TextColors
+
 /**
  * [DesignPreviewHtmlGenerator] 가 emit 한 CSS 커스텀 프로퍼티
  * (`--md-sys-color-*`/`--md-sys-typescale-*`/`--md-sys-shape-corner-*`)를 `var(...)` 참조로
@@ -7,10 +12,12 @@ package com.starpiece.docunote.presentation.compose.preview
  * 다이얼로그·Snackbar·선택 element 메뉴)을 고정 스테이지 HTML 로 조립합니다.
  *
  * 본 오브젝트는 새 CSS 변수를 emit 하지 않습니다 — 색·타이포·모양 값은 전부
- * [DesignPreviewHtmlGenerator] 가 이미 반사한 값을 참조만 합니다. 좌표는 실제 chrome 레이아웃
- * 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등, `EditorScreen`/`LibraryScreen` 실측)를
- * [DesignPreviewProfile] 단일 배율로 절대 좌표(px)에 사상합니다(Preview 규약 C1/C2/C4 — 절대
- * 배치만, 유동 레이아웃 없음).
+ * [DesignPreviewHtmlGenerator] 가 이미 반사한 값을 참조만 합니다. 콘텐츠 색 스와치는
+ * 실 팔레트 SSoT([PenColors]/[TextColors]/[ShapeColors])에서 직접 read 합니다(수동 전사 배제).
+ * 좌표·치수·폰트 크기는 실제 chrome 레이아웃 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등,
+ * `EditorScreen`/`LibraryScreen` 실측)의 dp/sp 값을 [DesignPreviewProfile] 단일 배율
+ * `s = 1.75` 로 절대 px 에 사상합니다(Preview 규약 C1/C2). 배치는 절대 위치만 사용하고,
+ * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4).
  */
 object DesignPreviewChromeMockupGenerator {
 
@@ -33,8 +40,13 @@ object DesignPreviewChromeMockupGenerator {
     private const val CONTROL_HEIGHT_DP = 40.0
     private const val SECTION_GAP_DP = 16.0
     private const val SWATCH_SIZE_DP = 28.0
-    private const val SWATCH_GAP_DP = 10.0
     private const val ICON_BUTTON_SIZE_DP = 40.0
+
+    // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
+
+    private val PEN_SWATCH_HEXES = PenColors.ALL.map { it.cssHex() }
+    private val LINE_SWATCH_HEXES = ShapeColors.LINE_PALETTE.map { it.cssHex() }
+    private val TEXT_SWATCH_HEX_ROWS = TextColors.palette.map { row -> row.map { it.toArgb().cssHex() } }
 
     // ===== 목업 badge 라벨 (테마 역할과 무관한 주석 — 고정 반투명 배지) =====
 
@@ -49,72 +61,73 @@ object DesignPreviewChromeMockupGenerator {
     /** chrome 목업 전용 CSS 규칙(기존 [DesignPreviewHtmlGenerator] CSS 변수만 참조, 신규 변수 없음). */
     fun css(): String = buildString {
         appendLine(".chrome-badge {")
-        appendLine("  position: absolute; z-index: 10; padding: 4px 10px; border-radius: 999px;")
-        appendLine("  background: rgba(0,0,0,0.55); color: #fff; font-size: 13px; font-weight: 700;")
+        appendLine("  position: absolute; z-index: 10; padding: ${4.0.px()} ${10.0.px()}; border-radius: 999px;")
+        appendLine("  background: rgba(0,0,0,0.55); color: #fff; font-size: ${13.0.px()}; font-weight: 700;")
         appendLine("}")
         appendLine(".chrome-panel { position: absolute; top: 0; box-sizing: border-box; }")
         appendLine(
             ".chrome-thumb { background: var(--md-sys-color-surface); " +
-                "border-right: 1px solid var(--md-sys-color-outline-variant); }"
+                "border-right: ${1.0.px()} solid var(--md-sys-color-outline-variant); }"
         )
         appendLine(
             ".chrome-thumb-page { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-surface-container-highest); " +
                 "color: var(--md-sys-color-on-surface-variant); " +
-                "border: 1px solid var(--md-sys-color-outline-variant); " +
+                "border: ${1.0.px()} solid var(--md-sys-color-outline-variant); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
-                "display: flex; align-items: center; justify-content: center; font-size: 13px; }"
+                "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
         )
         appendLine(
             ".chrome-canvas { background: var(--md-sys-color-background); " +
                 "color: var(--md-sys-color-on-surface-variant); " +
-                "display: flex; align-items: center; justify-content: center; font-size: 18px; }"
+                "display: flex; align-items: center; justify-content: center; font-size: ${18.0.px()}; }"
         )
         appendLine(".chrome-toolbar { background: var(--md-sys-color-surface); }")
         appendLine(
             ".chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; " +
-                "font-size: 13px; font-weight: 700; display: flex; align-items: center; " +
+                "font-size: ${13.0.px()}; font-weight: 700; display: flex; align-items: center; " +
                 "justify-content: center; }"
         )
         appendLine(
             ".chrome-tab--active { color: var(--md-sys-color-primary); " +
-                "border-bottom: 3px solid var(--md-sys-color-primary); }"
+                "border-bottom: ${3.0.px()} solid var(--md-sys-color-primary); }"
         )
         appendLine(".chrome-tab--inactive { color: var(--md-sys-color-on-surface-variant); }")
         appendLine(
             ".chrome-label { position: absolute; box-sizing: border-box; " +
-                "color: var(--md-sys-color-on-surface-variant); font-size: 12px; font-weight: 700; }"
+                "color: var(--md-sys-color-on-surface-variant); font-size: ${12.0.px()}; font-weight: 700; }"
         )
         appendLine(
             ".chrome-sublabel { position: absolute; box-sizing: border-box; " +
-                "color: var(--md-sys-color-on-surface-variant); font-size: 11px; }"
+                "color: var(--md-sys-color-on-surface-variant); font-size: ${11.0.px()}; }"
         )
         appendLine(
             ".chrome-value { position: absolute; box-sizing: border-box; " +
-                "color: var(--md-sys-color-on-surface); font-size: 13px; }"
+                "color: var(--md-sys-color-on-surface); font-size: ${13.0.px()}; }"
         )
         appendLine(
             ".chrome-outlined-btn { position: absolute; box-sizing: border-box; " +
-                "border: 1px solid var(--md-sys-color-outline); " +
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-large); " +
                 "color: var(--md-sys-color-primary); background: transparent; " +
-                "display: flex; align-items: center; justify-content: center; font-size: 13px; }"
+                "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
         )
         appendLine(
             ".chrome-filled-btn { position: absolute; box-sizing: border-box; " +
                 "border: none; border-radius: var(--md-sys-shape-corner-large); " +
                 "background: var(--md-sys-color-secondary-container); " +
                 "color: var(--md-sys-color-on-secondary-container); " +
-                "display: flex; align-items: center; justify-content: center; font-size: 13px; }"
+                "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
         )
         appendLine(
-            ".chrome-segmented { position: absolute; box-sizing: border-box; display: flex; " +
+            ".chrome-segmented { position: absolute; box-sizing: border-box; " +
                 "border-radius: var(--md-sys-shape-corner-large); overflow: hidden; " +
-                "border: 1px solid var(--md-sys-color-outline); }"
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); }"
         )
         appendLine(
-            ".chrome-segment { flex: 1; display: flex; align-items: center; justify-content: center; " +
-                "font-size: 12px; border-left: 1px solid var(--md-sys-color-outline); " +
+            ".chrome-segment { position: absolute; box-sizing: border-box; display: flex; " +
+                "align-items: center; justify-content: center; " +
+                "font-size: ${12.0.px()}; border-left: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(".chrome-segment:first-child { border-left: none; }")
@@ -124,15 +137,15 @@ object DesignPreviewChromeMockupGenerator {
         )
         appendLine(
             ".chrome-swatch { position: absolute; box-sizing: border-box; border-radius: 50%; " +
-                "border: 1px solid var(--md-sys-color-outline); }"
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); }"
         )
         appendLine(
-            ".chrome-swatch--selected { box-shadow: 0 0 0 2px var(--md-sys-color-surface), " +
-                "0 0 0 4px var(--md-sys-color-primary); }"
+            ".chrome-swatch--selected { box-shadow: 0 0 0 ${2.0.px()} var(--md-sys-color-surface), " +
+                "0 0 0 ${4.0.px()} var(--md-sys-color-primary); }"
         )
         appendLine(
             ".chrome-icon-btn { position: absolute; box-sizing: border-box; border-radius: 50%; " +
-                "display: flex; align-items: center; justify-content: center; font-size: 16px; " +
+                "display: flex; align-items: center; justify-content: center; font-size: ${16.0.px()}; " +
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(
@@ -153,7 +166,7 @@ object DesignPreviewChromeMockupGenerator {
         )
         appendLine(
             ".chrome-switch-track { position: absolute; box-sizing: border-box; border-radius: 999px; " +
-                "border: 2px solid var(--md-sys-color-outline); }"
+                "border: ${2.0.px()} solid var(--md-sys-color-outline); }"
         )
         appendLine(
             ".chrome-switch-track--on { background: var(--md-sys-color-primary); " +
@@ -171,10 +184,10 @@ object DesignPreviewChromeMockupGenerator {
         )
         appendLine(
             ".chrome-dropdown { position: absolute; box-sizing: border-box; " +
-                "border: 1px solid var(--md-sys-color-outline); " +
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
-                "color: var(--md-sys-color-on-surface); font-size: 13px; " +
-                "display: flex; align-items: center; padding: 0 10px; }"
+                "color: var(--md-sys-color-on-surface); font-size: ${13.0.px()}; " +
+                "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
         appendLine(
             ".chrome-appbar { position: absolute; box-sizing: border-box; top: 0; left: 0; " +
@@ -185,13 +198,14 @@ object DesignPreviewChromeMockupGenerator {
             ".chrome-fab { position: absolute; box-sizing: border-box; border-radius: " +
                 "var(--md-sys-shape-corner-large); background: var(--md-sys-color-primary-container); " +
                 "color: var(--md-sys-color-on-primary-container); display: flex; align-items: center; " +
-                "justify-content: center; font-size: 28px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }"
+                "justify-content: center; font-size: ${28.0.px()}; " +
+                "box-shadow: 0 ${2.0.px()} ${6.0.px()} rgba(0,0,0,0.3); }"
         )
         appendLine(
             ".chrome-card { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
                 "border-radius: var(--md-sys-shape-corner-medium); overflow: hidden; " +
-                "box-shadow: 0 1px 3px rgba(0,0,0,0.3); }"
+                "box-shadow: 0 ${1.0.px()} ${3.0.px()} rgba(0,0,0,0.3); }"
         )
         appendLine(
             ".chrome-card-thumb { position: absolute; box-sizing: border-box; top: 0; left: 0; " +
@@ -199,7 +213,7 @@ object DesignPreviewChromeMockupGenerator {
         )
         appendLine(
             ".chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; " +
-                "padding: 0 8px; font-size: 12px; }"
+                "padding: 0 ${8.0.px()}; font-size: ${12.0.px()}; }"
         )
         appendLine(
             ".chrome-dialog-scrim { position: absolute; box-sizing: border-box; " +
@@ -208,24 +222,29 @@ object DesignPreviewChromeMockupGenerator {
         appendLine(
             ".chrome-dialog { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
-                "border-radius: var(--md-sys-shape-corner-extra-large); padding: 20px; " +
-                "box-shadow: 0 4px 12px rgba(0,0,0,0.4); }"
+                "border-radius: var(--md-sys-shape-corner-extra-large); padding: ${20.0.px()}; " +
+                "box-shadow: 0 ${4.0.px()} ${12.0.px()} rgba(0,0,0,0.4); }"
         )
         appendLine(
-            ".chrome-dialog-title { font-size: 18px; font-weight: 700; margin: 0 0 12px 0; }"
-        )
-        appendLine(".chrome-dialog-text { font-size: 13px; line-height: 1.5; margin: 0 0 16px 0; }")
-        appendLine(
-            ".chrome-dialog-field { border: 1px solid var(--md-sys-color-outline); " +
-                "border-radius: var(--md-sys-shape-corner-extra-small); padding: 8px 10px; " +
-                "font-size: 13px; margin-bottom: 16px; color: var(--md-sys-color-on-surface); }"
+            ".chrome-dialog-title { font-size: ${18.0.px()}; font-weight: 700; " +
+                "margin: 0 0 ${12.0.px()} 0; }"
         )
         appendLine(
-            ".chrome-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }"
+            ".chrome-dialog-text { font-size: ${13.0.px()}; line-height: 1.5; " +
+                "margin: 0 0 ${16.0.px()} 0; }"
         )
         appendLine(
-            ".chrome-textbutton { color: var(--md-sys-color-primary); font-size: 13px; " +
-                "font-weight: 700; padding: 8px 12px; }"
+            ".chrome-dialog-field { border: ${1.0.px()} solid var(--md-sys-color-outline); " +
+                "border-radius: var(--md-sys-shape-corner-extra-small); padding: ${8.0.px()} ${10.0.px()}; " +
+                "font-size: ${13.0.px()}; margin-bottom: ${16.0.px()}; color: var(--md-sys-color-on-surface); }"
+        )
+        appendLine(
+            ".chrome-dialog-actions { text-align: right; }"
+        )
+        appendLine(
+            ".chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); " +
+                "font-size: ${13.0.px()}; font-weight: 700; padding: ${8.0.px()} ${12.0.px()}; " +
+                "margin-left: ${8.0.px()}; }"
         )
         appendLine(".chrome-textbutton--error { color: var(--md-sys-color-error); }")
         appendLine(
@@ -233,23 +252,23 @@ object DesignPreviewChromeMockupGenerator {
                 "background: var(--md-sys-color-inverse-surface); " +
                 "color: var(--md-sys-color-inverse-on-surface); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
-                "display: flex; align-items: center; padding: 0 16px; font-size: 13px; " +
-                "box-shadow: 0 2px 6px rgba(0,0,0,0.3); }"
+                "display: flex; align-items: center; padding: 0 ${16.0.px()}; font-size: ${13.0.px()}; " +
+                "box-shadow: 0 ${2.0.px()} ${6.0.px()} rgba(0,0,0,0.3); }"
         )
         appendLine(
             ".chrome-menu { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
                 "border-radius: var(--md-sys-shape-corner-medium); " +
-                "box-shadow: 0 2px 8px rgba(0,0,0,0.35); overflow: hidden; }"
+                "box-shadow: 0 ${2.0.px()} ${8.0.px()} rgba(0,0,0,0.35); overflow: hidden; }"
         )
         appendLine(
-            ".chrome-menu-item { display: flex; align-items: center; gap: 8px; padding: 0 14px; " +
-                "font-size: 13px; }"
+            ".chrome-menu-item { display: flex; align-items: center; padding: 0 ${14.0.px()}; " +
+                "font-size: ${13.0.px()}; }"
         )
         appendLine(".chrome-menu-item--error { color: var(--md-sys-color-error); }")
     }
 
-    /** 6개 chrome 목업 스테이지 쌍(Light/Dark 12 섹션)을 HTML 로 emit 한다. */
+    /** 7개 chrome 목업 스테이지 쌍(Light/Dark 14 섹션)을 HTML 로 emit 한다. */
     fun generate(): String = buildString {
         append(stagePair("Toolbar + HOME 탭") { editorShell(ChromeTab.HOME) })
         append(stagePair("Toolbar + DRAW 탭") { editorShell(ChromeTab.DRAW) })
@@ -362,9 +381,14 @@ object DesignPreviewChromeMockupGenerator {
                 "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">"
             )
-            for ((text, selected) in items) {
+            // C4 — 세그먼트는 flex 신축 균등 분배가 아니라 절대 좌표로 균등 분할해 배치한다.
+            val segmentWidth = CONTENT_WIDTH_DP / items.size
+            items.forEachIndexed { index, (text, selected) ->
                 val cls = if (selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
-                sb.appendLine("<div class=\"$cls\">$text</div>")
+                sb.appendLine(
+                    "<div class=\"$cls\" style=\"left:${(index * segmentWidth).px()}; top:${0.0.px()}; " +
+                        "width:${segmentWidth.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$text</div>"
+                )
             }
             sb.appendLine("</div>")
             y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
@@ -481,12 +505,10 @@ object DesignPreviewChromeMockupGenerator {
         c.label(this, "정렬")
         c.y += LABEL_HEIGHT_DP // 실 chrome 과 동일하게 정렬 버튼 미구현(플레이스홀더만) 반영
         c.label(this, "텍스트 색상")
-        val textColors = listOf(
-            "#000000", "#D32F2F", "#F57C00", "#1976D2",
-            "#388E3C", "#7B1FA2", "#5D4037", "#616161"
-        )
-        c.swatchRow(this, textColors.take(4), selectedIndex = 0)
-        c.swatchRow(this, textColors.drop(4), selectedIndex = -1)
+        // TextColors.palette 12색(3x4) 전수 — 첫 행 Black 이 기본 선택(SimpleTextFormat 기본값)
+        TEXT_SWATCH_HEX_ROWS.forEachIndexed { rowIndex, rowHexes ->
+            c.swatchRow(this, rowHexes, selectedIndex = if (rowIndex == 0) 0 else -1)
+        }
     }
 
     private fun drawTabContent(): String = buildString {
@@ -499,7 +521,7 @@ object DesignPreviewChromeMockupGenerator {
             listOf("펜" to true, "압력 펜" to false, "형광펜" to false, "지우개" to false)
         )
         c.label(this, "색상")
-        c.swatchRow(this, listOf("#000000", "#D32F2F", "#1976D2", "#388E3C", "#F57C00"), selectedIndex = 0)
+        c.swatchRow(this, PEN_SWATCH_HEXES, selectedIndex = 0)
         c.valueRow(this, "두께", "2pt")
         c.slider(this, fraction = 0.15)
         c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false)
@@ -531,7 +553,7 @@ object DesignPreviewChromeMockupGenerator {
             c.y += 2 * cellHeight + 8.0 + SECTION_GAP_DP
         }
         c.label(this, "선 색상")
-        c.swatchRow(this, listOf("#000000", "#1976D2", "#D32F2F", "#388E3C", "#F57C00"), selectedIndex = 1)
+        c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = 1)
         c.valueRow(this, "선 두께", "3pt")
         c.slider(this, fraction = 0.3)
         c.label(this, "선 패턴")
@@ -554,13 +576,15 @@ object DesignPreviewChromeMockupGenerator {
 
     private fun libraryScreen(): String = buildString {
         val appbarHeight = 64.0
+        // Import 아이콘은 auto 마진 유동이 아니라 절대 좌표(우단 16dp 여백)로 배치한다(C4).
         appendLine(
             "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
-                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:20px; " +
+                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
                 "font-weight:700;\">라이브러리" +
-                "<div class=\"chrome-icon-btn\" style=\"position:static; margin-left:auto; " +
-                "margin-right:${16.0.px()}; width:${ICON_BUTTON_SIZE_DP.px()}; " +
-                "height:${ICON_BUTTON_SIZE_DP.px()};\">⇩</div></div>"
+                "<div class=\"chrome-icon-btn\" style=\"left:${
+                    (DesignPreviewProfile.LOGICAL_WIDTH_DP - 16.0 - ICON_BUTTON_SIZE_DP).px()
+                }; top:${((appbarHeight - ICON_BUTTON_SIZE_DP) / 2.0).px()}; " +
+                "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">⇩</div></div>"
         )
 
         data class Card(val name: String, val size: String, val date: String)
@@ -588,16 +612,23 @@ object DesignPreviewChromeMockupGenerator {
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0).px()}; " +
                     "height:${18.0.px()}; font-weight:700;\">${item.name}</div>"
             )
+            // 파일 크기(좌)와 수정일(우)은 space-between 유동이 아니라 정렬 방향이 다른
+            // 두 절대 배치 행으로 emit 한다(C4).
             appendLine(
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
-                    "height:${16.0.px()}; display:flex; justify-content:space-between; " +
-                    "color: var(--md-sys-color-on-surface-variant); font-size:11px;\">" +
-                    "<span>${item.size}</span><span>${item.date}</span></div>"
+                    "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
+                    "font-size:${11.0.px()};\">${item.size}</div>"
+            )
+            appendLine(
+                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
+                    "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
+                    "font-size:${11.0.px()}; text-align:right;\">${item.date}</div>"
             )
             appendLine(
                 "<div class=\"chrome-icon-btn\" style=\"right:${4.0.px()}; top:${4.0.px()}; " +
                     "left:auto; width:${28.0.px()}; height:${28.0.px()}; " +
-                    "background: var(--md-sys-color-surface); box-shadow: 0 1px 3px rgba(0,0,0,0.3);\">⋮</div>"
+                    "background: var(--md-sys-color-surface); " +
+                    "box-shadow: 0 ${1.0.px()} ${3.0.px()} rgba(0,0,0,0.3);\">⋮</div>"
             )
             appendLine("</div>")
             x += cardWidth + gap
@@ -617,7 +648,7 @@ object DesignPreviewChromeMockupGenerator {
         val appbarHeight = 64.0
         appendLine(
             "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
-                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:20px; " +
+                "height:${appbarHeight.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
                 "font-weight:700;\">라이브러리</div>"
         )
         val centerX = DesignPreviewProfile.LOGICAL_WIDTH_DP / 2.0
@@ -625,12 +656,12 @@ object DesignPreviewChromeMockupGenerator {
         appendLine(
             "<div class=\"chrome-value\" style=\"left:${(centerX - 200.0).px()}; " +
                 "top:${(centerY - 20.0).px()}; width:${400.0.px()}; height:${32.0.px()}; " +
-                "text-align:center; font-size:22px; font-weight:700;\">문서가 없습니다</div>"
+                "text-align:center; font-size:${22.0.px()}; font-weight:700;\">문서가 없습니다</div>"
         )
         appendLine(
             "<div class=\"chrome-sublabel\" style=\"left:${(centerX - 200.0).px()}; " +
                 "top:${(centerY + 16.0).px()}; width:${400.0.px()}; height:${20.0.px()}; " +
-                "text-align:center; font-size:14px;\">새 문서를 만들어 시작하세요</div>"
+                "text-align:center; font-size:${14.0.px()};\">새 문서를 만들어 시작하세요</div>"
         )
         val fabSize = 56.0
         appendLine(
@@ -717,5 +748,10 @@ object DesignPreviewChromeMockupGenerator {
         )
     }
 
-    private fun Double.px(): String = "%.2f".format(this) + "px"
+    /** dp/sp 수치를 Preview 규약 C2 단일 배율(`s = 1.75`)로 절대 px 문자열로 사상한다. */
+    private fun Double.px(): String =
+        "%.2f".format(DesignPreviewProfile.scaleToPx(this)) + "px"
+
+    /** 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다(콘텐츠 팔레트는 전색 불투명). */
+    private fun Int.cssHex(): String = "#%06X".format(this and 0xFFFFFF)
 }

@@ -1,6 +1,10 @@
 package com.starpiece.docunote.presentation.compose.preview
 
+import androidx.compose.ui.graphics.toArgb
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.handwriting.model.PenColors
+import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
+import com.starpiece.docunote.presentation.compose.toolbar.TextColors
 import org.junit.Test
 
 /**
@@ -10,15 +14,17 @@ import org.junit.Test
  * Preview 규약의 전역 조항(고정 px 프레임·`@media`/`<script>` 부재·GENERATED/C6 배너)은
  * [DesignPreviewGeneratorTest] 의 G-html 이 [DesignPreviewHtmlGenerator.generate] 전체 산출물에
  * 대해 이미 검증하므로(본 목업도 그 산출물에 포함되어 함께 대상이 된다), 본 파일은 chrome 목업
- * 콘텐츠에 고유한 것만 다룬다 — 6개 화면 각각의 Light/Dark 존재, 실 chrome 라벨 텍스트 노출,
- * 프레임 폭을 넘지 않는 절대 좌표.
+ * 콘텐츠에 고유한 것만 다룬다 — 7개 화면 각각의 Light/Dark 존재, 실 chrome 라벨 텍스트 노출,
+ * C2 배율(s=1.75)이 적용된 절대 좌표(대표 요소 독립 리터럴 대조), 콘텐츠 색 팔레트 SSoT 정합,
+ * flex 신축 배치 부재(C4).
  */
 class DesignPreviewChromeMockupGeneratorTest {
 
     private val html = DesignPreviewChromeMockupGenerator.generate()
+    private val css = DesignPreviewChromeMockupGenerator.css()
 
     @Test
-    fun `6개 화면 목업이 Light Dark 각각 하나씩 총 12개 스테이지로 존재한다`() {
+    fun `7개 화면 목업이 Light Dark 각각 하나씩 총 14개 스테이지로 존재한다`() {
         val stageCount = Regex("""<section class="stage stage--(light|dark)""").findAll(html).count()
         assertThat(stageCount).isEqualTo(14) // 7 화면(Toolbar 4탭 + Library 2종 + 다이얼로그) x Light/Dark
     }
@@ -88,33 +94,75 @@ class DesignPreviewChromeMockupGeneratorTest {
     fun `Snackbar 메시지와 선택 element 메뉴 2항목이 존재한다`() {
         assertThat(html).contains("서식 적용 실패")
         assertThat(html).contains("자르기")
-        assertThat(html).contains("chrome-menu-item--error\" style=\"height:44.00px;\">✕ 삭제")
+        // 44dp × 1.75 = 77.00px — 메뉴 항목 높이에 C2 배율이 적용된 emit (독립 리터럴)
+        assertThat(html).contains("chrome-menu-item--error\" style=\"height:77.00px;\">✕ 삭제")
     }
 
     @Test
-    fun `모든 절대 좌표 left 값이 프레임 폭을 넘지 않는다`() {
+    fun `C2 배율 — 대표 요소 절대 좌표가 독립 리터럴 기대값으로 프레임을 채운다`() {
+        // 기대값은 DesignPreviewProfile 재유도가 아닌 손계산 독립 리터럴이다(replica oracle 금지).
+        // Toolbar 패널 left = (1691 − 240)dp × 1.75 = 2539.25px
+        assertThat(html).contains("left:2539.25px")
+        // Library AppBar 폭 = 1691dp × 1.75 = 2959.25px — 프레임 가로를 정확히 채운다
+        assertThat(html).contains("width:2959.25px")
+        // FAB left = (1691 − 56 − 24)dp × 1.75 = 2819.25px — 우하단 코너
+        assertThat(html).contains("left:2819.25px")
+        // 전고 패널 높이 = 1056dp × 1.75 = 1848.00px
+        assertThat(html).contains("height:1848.00px")
+    }
+
+    @Test
+    fun `모든 절대 좌표 left 값이 프레임 폭 이내이고 콘텐츠가 프레임 우측까지 도달한다`() {
         val leftValues = Regex("""left:(-?[0-9.]+)px""").findAll(html)
             .map { it.groupValues[1].toDouble() }
             .toList()
         assertThat(leftValues).isNotEmpty()
         for (left in leftValues) {
-            assertThat(left).isAtMost(DesignPreviewProfile.FRAME_WIDTH_PX)
+            assertThat(left).isAtMost(2959.25) // = 1691dp × 1.75 (독립 리터럴)
             assertThat(left).isAtLeast(0.0)
         }
+        // 미스케일 회귀 방지 — 배율 누락 시 left 최대치는 ≈1691px 에 머물러 이 하한이 RED 가 된다
+        assertThat(leftValues.max()).isAtLeast(2539.25)
     }
 
     @Test
-    fun `목업은 새 CSS 커스텀 프로퍼티를 정의하지 않고 기존 토큰만 참조한다`() {
-        // chrome-*.css 규칙 안에서 신규 --md-sys-* 변수 선언(:root/.stage--* 블록 밖 정의) 부재 확인 —
-        // var(--md-sys-...) 참조만 존재하고, 좌변 선언(--md-sys-...:)은 DesignPreviewHtmlGenerator 의
-        // :root/.stage--light/.stage--dark 블록에만 존재해야 한다(생성기 CSS 변수 SSoT 유지).
-        val declarationCount = Regex("""--md-sys-[a-z-]+:\s*[^;]+;""").findAll(html).count()
-        val referenceCount = Regex("""var\(--md-sys-[a-z-]+\)""").findAll(html).count()
-        assertThat(referenceCount).isGreaterThan(0)
-        // 선언은 :root(타이포/모양) + .stage--light/.stage--dark(색) 3블록에서만 나온다 — chrome
-        // 목업 CSS 는 참조(var())만 하므로 선언 수는 목업 도입 전후로 불변이어야 하지만, 정확한
-        // 불변 수치를 하드코딩하지 않고 "참조가 선언보다 압도적으로 많다(목업이 대량 참조 추가)"는
-        // 구조적 사실만 assert 한다 — 회귀 시(목업이 실수로 새 변수를 선언) 이 비율이 무너진다.
-        assertThat(referenceCount).isGreaterThan(declarationCount)
+    fun `목업 CSS 와 HTML 은 새 CSS 커스텀 프로퍼티를 선언하지 않고 기존 토큰을 참조만 한다`() {
+        // 좌변 선언(--md-sys-…:)은 DesignPreviewHtmlGenerator 의 :root/.stage--light/.stage--dark
+        // 블록에만 존재해야 한다 — chrome CSS 규칙과 chrome HTML(인라인 style 포함) 양쪽 모두
+        // 선언 0 을 직접 assert 한다(참조 var(...) 는 콜론이 뒤따르지 않아 매치되지 않는다).
+        val declaration = Regex("""--md-sys-[a-z0-9-]+\s*:""")
+        assertThat(declaration.findAll(css).count()).isEqualTo(0)
+        assertThat(declaration.findAll(html).count()).isEqualTo(0)
+        assertThat(Regex("""var\(--md-sys-[a-z0-9-]+\)""").findAll(css).count()).isGreaterThan(0)
+        assertThat(Regex("""var\(--md-sys-[a-z0-9-]+\)""").findAll(html).count()).isGreaterThan(0)
+    }
+
+    @Test
+    fun `C4 — flex 신축과 auto 마진과 양끝 정렬 배치가 emit 되지 않는다`() {
+        // 고정 leaf 박스 내부의 단일 콘텐츠 센터링(display:flex + center)은 C4 가 허용하는
+        // 고정 프레임 내 정렬이다. 금지 대상은 형제 요소를 콘텐츠/여백 기반으로 유동 분배하는
+        // 신축 배치 family — flex 성장 계수, auto 마진, 양끝 정렬 — 이다(구조적 정규식 대조).
+        val fluid = Regex(
+            """flex:\s*[0-9]|margin-(left|right):\s*auto|justify-content:\s*(space-between|space-around|flex-end)"""
+        )
+        assertThat(fluid.findAll(css).map { it.value }.toList()).isEmpty()
+        assertThat(fluid.findAll(html).map { it.value }.toList()).isEmpty()
+    }
+
+    @Test
+    fun `콘텐츠 색 스와치가 실 팔레트 SSoT 값으로 emit 된다`() {
+        // DrawTab 펜 팔레트 = PenColors.ALL, InsertTab 선 팔레트 = ShapeColors.LINE_PALETTE,
+        // HomeTab 텍스트 팔레트 = TextColors.palette 12색 전수 — SSoT 객체에서 직접 read 한
+        // 값이 전부 산출물에 나타나야 한다(하드코딩 복제 drift 차단).
+        val penHexes = PenColors.ALL.map { "#%06X".format(it and 0xFFFFFF) }
+        val lineHexes = ShapeColors.LINE_PALETTE.map { "#%06X".format(it and 0xFFFFFF) }
+        val textHexes = TextColors.all.map { "#%06X".format(it.toArgb() and 0xFFFFFF) }
+        assertThat(textHexes).hasSize(12)
+        for (hex in penHexes + lineHexes + textHexes) {
+            assertThat(html).contains("background:$hex")
+        }
+        // 독립 리터럴 스폿체크 — 과거 하드코딩과 값이 다른 역할로 SSoT 소비를 실증한다
+        assertThat(html).contains("background:#0066CC") // PenColors.BLUE
+        assertThat(html).contains("background:#795548") // TextColors.Brown
     }
 }

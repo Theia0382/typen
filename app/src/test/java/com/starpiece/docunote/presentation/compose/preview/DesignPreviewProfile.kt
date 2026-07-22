@@ -5,6 +5,9 @@ package com.starpiece.docunote.presentation.compose.preview
  *
  * 값은 `docs/design-preview/preview-contract.md` 의 "대상 프로파일" 표와 정확히 일치한다
  * (실기기 `wm size` / `wm density` 실측으로 확정된 값 — Contract 문서가 이 상수의 SSoT).
+ *
+ * Contract 표(마크다운)와 이 상수 사이에는 자동 대조 게이트가 없다 — 값을 변경할 때는
+ * 반드시 Contract 표와 이 파일을 함께 갱신한다(수기 동기화 필수).
  */
 object DesignPreviewProfile {
 
