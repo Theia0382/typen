@@ -150,7 +150,8 @@ class PreviewHtmlBoxParserTest {
 
     @Test
     fun `grid-template-columns 폭 파생 — repeat 형이 손계산 기대값과 일치한다`() {
-        // preview/DesignPreviewHtmlGenerator.kt:190 (.color-grid) / :207 (.shape-row) 실 상수 대응.
+        // DesignPreviewHtmlGenerator 의 .color-grid(COLOR_GRID_COLUMNS 반복) / .shape-row(corners.size
+        // 반복)가 emit 하는 grid-template-columns repeat 형 실 상수 대응.
         assertThat(PreviewHtmlBoxParser.deriveGridColumnsWidth("repeat(7, 400.00px)", 6.0))
             .isEqualTo(2836.00) // 7×400 + 6×6 (트랙 6개 간격)
         assertThat(PreviewHtmlBoxParser.deriveGridColumnsWidth("repeat(5, 560.00px)", 6.0))
@@ -165,7 +166,7 @@ class PreviewHtmlBoxParserTest {
 
     @Test
     fun `grid-template-columns 에 1fr 이 섞이면 폭 파생이 불가능해 예외를 던진다`() {
-        // preview/DesignPreviewHtmlGenerator.kt:39 TYPE_GRID_COLUMNS 실 리터럴 대응 —
+        // DesignPreviewHtmlGenerator 의 TYPE_GRID_COLUMNS 실 리터럴(1fr 혼합) 대응 —
         // 이 컨테이너(.type-table)는 명시 width 를 별도로 사용해야 한다.
         assertThrows(IllegalStateException::class.java) {
             PreviewHtmlBoxParser.deriveGridColumnsWidth("260px 1fr 160px 160px 130px 100px", 6.0)

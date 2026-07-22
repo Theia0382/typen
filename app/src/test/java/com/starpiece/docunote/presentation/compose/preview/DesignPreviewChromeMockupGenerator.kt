@@ -440,7 +440,8 @@ object DesignPreviewChromeMockupGenerator {
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0
         // trailing 산식 — k=0 overflow, 1 Redo, 2 Undo (우단 기준, 프레임 폭 SSoT 직접 참조).
         fun trailingLeft(k: Int): Double =
-            DesignPreviewProfile.LOGICAL_WIDTH_DP - appbarPaddingDp - (k + 1) * touchTargetDp + appbarPaddingDp
+            DesignPreviewProfile.LOGICAL_WIDTH_DP - appbarPaddingDp - (k + 1) * touchTargetDp +
+                (touchTargetDp - ICON_BUTTON_SIZE_DP) / 2.0
 
         appendLine(
             "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
