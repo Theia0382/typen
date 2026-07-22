@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.Locale
 
 /**
  * 컴파일된 M3 테마 객체(`Color.kt`/`Typography.kt`/`Shape.kt`)를 읽어 고정 스테이지 토큰
@@ -148,8 +149,8 @@ class DesignPreviewGeneratorTest : BaseTest() {
 
     @Test
     fun `G-html 고정 px 프레임 치수가 Contract 확정 배율로 emit 된다`() {
-        val expectedWidth = "%.2f".format(DesignPreviewProfile.FRAME_WIDTH_PX) + "px"
-        val expectedHeight = "%.2f".format(DesignPreviewProfile.FRAME_HEIGHT_PX) + "px"
+        val expectedWidth = "%.2f".format(Locale.ROOT, DesignPreviewProfile.FRAME_WIDTH_PX) + "px"
+        val expectedHeight = "%.2f".format(Locale.ROOT, DesignPreviewProfile.FRAME_HEIGHT_PX) + "px"
 
         assertThat(generatedHtml).contains("width: $expectedWidth")
         assertThat(generatedHtml).contains("height: $expectedHeight")
@@ -177,6 +178,34 @@ class DesignPreviewGeneratorTest : BaseTest() {
     @Test
     fun `G-html C6 결정용 판정용 경계 배너가 리터럴로 존재한다`() {
         assertThat(generatedHtml).contains("프리뷰 — 최종 판정은 실기기")
+    }
+
+    // ========== H1: Locale 독립성 ==========
+
+    @Test
+    fun `H1 Locale 강제 하에서도 emit 이 period 소수점으로 결정론적이다`() {
+        val originalLocale = Locale.getDefault()
+        val html: String
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            html = DesignPreviewHtmlGenerator.generate(
+                lightColors = lightColorTokens,
+                darkColors = darkColorTokens,
+                typeStyles = typeStyleTokens,
+                corners = cornerTokens,
+                fontAssets = DesignPreviewFontEmbed.loadSubsetFonts()
+            )
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+
+        // comma-decimal 일반형 매치 — 소수 자릿수 무관(px 는 2자리·em 은 4자리 모두 매치).
+        // 이 단언을 선두에 두면 실패 시 매치 목록에 px·em 양 경로 오염이 한 번에 드러난다.
+        assertThat(Regex("""\d,\d+(px|em)""").findAll(html).toList()).isEmpty()
+        // px 경로 양성 pin
+        assertThat(html).contains("width: 2959.25px")
+        // em 경로 양성 pin — px 만 고정하고 em 이 Locale.ROOT 를 놓친 회귀도 이 단언이 RED 로 포착한다.
+        assertThat(html).contains("--md-sys-typescale-body-large-tracking: 0.0313em")
     }
 
     // ========== oracle 헬퍼 (실 산출물 텍스트 파싱 — replica 아님) ==========

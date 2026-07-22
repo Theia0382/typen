@@ -254,6 +254,6 @@ object DesignPreviewHtmlGenerator {
         appendLine("</section>")
     }
 
-    private fun Double.px(): String = "%.2f".format(this) + "px"
-    private fun Double.em(): String = "%.4f".format(this) + "em"
+    private fun Double.px(): String = formatPx()
+    private fun Double.em(): String = formatEm()
 }

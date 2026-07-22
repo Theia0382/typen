@@ -750,7 +750,7 @@ object DesignPreviewChromeMockupGenerator {
 
     /** dp/sp 수치를 Preview 규약 C2 단일 배율(`s = 1.75`)로 절대 px 문자열로 사상한다. */
     private fun Double.px(): String =
-        "%.2f".format(DesignPreviewProfile.scaleToPx(this)) + "px"
+        DesignPreviewProfile.scaleToPx(this).formatPx()
 
     /** 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다(콘텐츠 팔레트는 전색 불투명). */
     private fun Int.cssHex(): String = "#%06X".format(this and 0xFFFFFF)
