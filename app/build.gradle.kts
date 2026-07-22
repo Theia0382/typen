@@ -205,4 +205,7 @@ dependencies {
     // Koin Test
     testImplementation(libs.koin.test)
     testImplementation(libs.koin.test.junit4)
+
+    // Kotlin Reflection (테마 객체 프로퍼티 반사 열거 — memberProperties 기반 값 추출)
+    testImplementation(kotlin("reflect"))
 }
