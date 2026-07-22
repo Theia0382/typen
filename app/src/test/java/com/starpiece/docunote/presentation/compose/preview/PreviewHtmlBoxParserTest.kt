@@ -13,8 +13,8 @@ class PreviewHtmlBoxParserTest {
 
     @Test
     fun `단일 행에 중첩된 subtree 를 정확히 부모-자식으로 복원한다`() {
-        // preview/DesignPreviewChromeMockupGenerator.kt:794-801 의 appbar+icon-btn 단일 appendLine
-        // 중첩 subtree 형태를 그대로 미러링한 합성 스니펫 — 개행이 전혀 없다.
+        // LIBRARY appbar+icon-btn 단일 appendLine 중첩 subtree 형태를 그대로 미러링한 합성
+        // 스니펫 — 개행이 전혀 없다.
         val html = "<div class=\"chrome-appbar\" style=\"top:0.00px;left:0.00px;width:100.00px;" +
             "height:64.00px;\">라이브러리<div class=\"chrome-icon-btn\" style=\"left:50.00px;" +
             "top:12.00px;width:40.00px;height:40.00px;\">X</div></div>"
@@ -37,7 +37,7 @@ class PreviewHtmlBoxParserTest {
 
     @Test
     fun `void br 태그는 예외 없이 무시되고 자식으로 기여하지 않는다`() {
-        // preview/DesignPreviewChromeMockupGenerator.kt:922 의 다이얼로그 본문 <br> 대응.
+        // 다이얼로그 본문 <br> 대응 (dialogsAndOverlays 의 삭제 확인 다이얼로그 형태).
         val html = "<div class=\"chrome-dialog\" style=\"left:10.00px;top:20.00px;" +
             "width:400.00px;\"><div class=\"chrome-dialog-text\">1행<br>2행</div></div>"
 
@@ -52,7 +52,7 @@ class PreviewHtmlBoxParserTest {
 
     @Test
     fun `right anchored 요소는 left auto 와 right 값을 그대로 보존한다`() {
-        // preview/DesignPreviewChromeMockupGenerator.kt:842-845 의 카드 우상단 아이콘 버튼 대응.
+        // LIBRARY 카드 우상단 right-anchored 아이콘 버튼 형태 대응.
         val html = "<div class=\"chrome-card\" style=\"left:24.00px;top:60.00px;" +
             "width:260.00px;height:364.00px;\"><div class=\"chrome-icon-btn\" style=\"" +
             "right:4.00px;top:4.00px;left:auto;width:28.00px;height:28.00px;\"></div></div>"
@@ -67,7 +67,8 @@ class PreviewHtmlBoxParserTest {
 
     @Test
     fun `class 기하 테이블이 기본값을 제공하고 인라인 명시값이 그 축만 override 한다`() {
-        // .chrome-panel 은 top=0 만 CSS 로 제공한다(preview/DesignPreviewChromeMockupGenerator.kt:131).
+        // .chrome-panel 은 CSS 로 top=0 만 제공하고, Editor 패널 인스턴스는 인라인 top 으로
+        // 오버라이드한다(D40=A).
         val table = mapOf("chrome-panel" to PreviewHtmlBoxParser.BoxGeometry(top = 0.0))
 
         val withoutInlineTop = PreviewHtmlBoxParser.parseBoxes(

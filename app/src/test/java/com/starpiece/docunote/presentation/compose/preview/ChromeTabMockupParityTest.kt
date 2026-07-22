@@ -32,8 +32,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [DesignPreviewChromeMockupGenerator.stageContent] 가 실 chrome 탭 컴포저블의 상태를
- * 정확히 미러링하는지 실 노드 semantics 로 검증하는 완전성 오라클.
+ * [DesignPreviewChromeMockupGenerator.stageContent] 가 실 chrome 탭 콘텐츠(스코프: 탭
+ * 컴포저블 4종 — HOME/DRAW/INSERT/LAYOUT)의 상태를 정확히 미러링하는지 실 노드 semantics
+ * 로 검증하는 **탭 콘텐츠 상태 parity 오라클**.
+ *
+ * 화면 구조 완전성(패널·클래스 존재·개수)은 `DesignPreviewStructureManifestGateTest` 소관이고,
+ * Editor AppBar 콘텐츠는 `EditorAppBarMockupParityTest` 소관이다 — 본 파일은 탭 컴포저블
+ * 4종의 상태 parity만 검증한다.
  *
  * default 4 variant(HOME/DRAW/INSERT/LAYOUT)에 형광펜·지우개·단색 채우기·이미지 선택·
  * 사용자 정의 여백 5종 상태 변형을 더한 9 variant 전체를 대상으로 한다. 각 변형은 실

@@ -32,7 +32,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
  *
  * 각 스테이지의 콘텐츠는 [ChromeStageVariant] 로 구분되고 [stageContent] 가 이를 조립한다 —
  * [generate] 는 전체 변형을 순회해 Light/Dark 쌍으로 배치할 뿐, 변형별 조립 로직 자체는
- * [stageContent] 단일 지점에 있다. 실 노드 완전성 오라클([ChromeTabMockupParityTest])이
+ * [stageContent] 단일 지점에 있다. 탭 콘텐츠 상태 parity 오라클([ChromeTabMockupParityTest])이
  * 소비하는 문자열도 동일한 [stageContent] 이므로 오라클과 emit 경로가 같은 함수를 공유한다.
  */
 object DesignPreviewChromeMockupGenerator {
