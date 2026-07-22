@@ -963,10 +963,11 @@ object DesignPreviewChromeMockupGenerator {
         )
 
         // 도형 선택 element 컨텍스트 메뉴 (삭제 전용 — 자르기는 이미지 전용, EditorCanvas.kt KDoc /
-        // EditorScreen.kt 실 분기 대응).
-        val shapeMenuLeft = 40.0 + menuWidth + 40.0
+        // EditorScreen.kt 실 분기 대응). 이미지 선택 메뉴(2항목 × 44dp, .chrome-menu 자체 패딩
+        // 없음) 아래에 배치한다.
+        val shapeMenuTop = menuTop + 2 * 44.0 + 40.0
         appendLine(
-            "<div class=\"chrome-menu\" style=\"left:${shapeMenuLeft.px()}; top:${menuTop.px()}; " +
+            "<div class=\"chrome-menu\" style=\"left:${40.0.px()}; top:${shapeMenuTop.px()}; " +
                 "width:${menuWidth.px()};\">" +
                 "<div class=\"chrome-menu-item chrome-menu-item--error\" style=\"height:${44.0.px()};\">" +
                 "✕ 삭제</div></div>"

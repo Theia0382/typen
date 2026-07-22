@@ -231,12 +231,14 @@ class DesignPreviewGeneratorTest : BaseTest() {
      *
      * `Math.min([^)]*, 1)` 형 정규식은 fit 분기의 중첩 괄호를 매치하지 못해 preset clamp 만으로
      * GREEN 되는 false-green 을 낼 수 있어, 양 분기를 각각의 정확한 리터럴 문자열로 독립
-     * 단언한다.
+     * 단언한다. 뷰어 상수는 스크립트 선언문 전체(`var FRAME_H = 1848.00;`)로 앵커한다 —
+     * bare 수치(`1848`)는 chrome 콘텐츠의 `height:1848.00px` 에도 등장해 스크립트 상수가
+     * 삭제되어도 GREEN 으로 남는 부분적 false-green 이 되기 때문이다.
      */
     @Test
     fun `V-4 뷰어 상수와 배율 상한 1 clamp 가 fit·preset 양 분기 독립 리터럴로 존재한다`() {
-        assertThat(generatedHtml).contains("2959.25")
-        assertThat(generatedHtml).contains("1848")
+        assertThat(generatedHtml).contains("var FRAME_W = 2959.25;")
+        assertThat(generatedHtml).contains("var FRAME_H = 1848.00;")
         assertThat(generatedHtml).contains("/ FRAME_H, 1)")
         assertThat(generatedHtml).contains("Math.min(zoom, 1)")
         assertThat(generatedHtml)
@@ -308,7 +310,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
      * 체인 부등식 자체는 산출물 수치끼리의 대조라 동어반복이지만(회귀 가드 목적), 하단
      * 앵커 3건은 실 산출물이 아닌 손계산 리터럴이다 — D12 미보상·예산 재발 회귀를 이 세
      * 앵커가 직접 포착한다:
-     * - `typographyTop == 664.00` = 80(COLOR_CELL_HEIGHT) + 34(SECTION_GAP) +
+     * - `typographyTop == 664.00` = 80(HEADER_HEIGHT) + 34(SECTION_GAP) +
      *   6×(80+6)(colorsHeight) + 34(SECTION_GAP)
      * - `shapeRowTop == 1687.00` = 664 + 52(헤더) + (52×9 + 112+91+77+70+63+56)(스타일 행 합) + 34
      * - `shapeRowTop + 150.00 ≤ 1848.00` — 우변은 파싱값이 아닌 손계산 프레임 하단 리터럴
