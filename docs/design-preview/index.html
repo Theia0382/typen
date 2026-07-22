@@ -269,13 +269,37 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .chrome-menu { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 3.50px 14.00px rgba(0,0,0,0.35); overflow: hidden; }
 .chrome-menu-item { display: flex; align-items: center; padding: 0 24.50px; font-size: 22.75px; }
 .chrome-menu-item--error { color: var(--md-sys-color-error); }
+/* viewer-css:begin */
+body { padding-top: 64.00px; }
+.viewer-toolbar { position: fixed; top: 0; left: 0; right: 0; height: 48.00px; z-index: 100; background: #222222; color: #EEEEEE; display: flex; align-items: center; gap: 8px; padding: 0 16px; font: 13px sans-serif; }
+.viewer-toolbar-label { opacity: 0.7; margin-left: 8px; }
+.viewer-btn { background: #3A3A3A; color: #EEEEEE; border: 1px solid #555555; border-radius: 4px; padding: 6px 12px; font: 13px sans-serif; cursor: pointer; }
+.viewer-btn--active { background: #1976D2; border-color: #1976D2; }
+.viewer-outer { overflow: hidden; }
+.viewer-scale { transform-origin: 0 0; width: 2959.25px; }
+body.viewer-theme-light .viewer-chrome .stage--dark { display: none; }
+body.viewer-theme-dark .viewer-chrome .stage--light { display: none; }
+/* viewer-css:end */
 </style>
 </head>
 <body>
+<div class="viewer-toolbar">
+<span class="viewer-toolbar-label">테마</span>
+<button type="button" id="viewer-theme-light" class="viewer-btn viewer-btn--active">Light</button>
+<button type="button" id="viewer-theme-dark" class="viewer-btn">Dark</button>
+<button type="button" id="viewer-theme-both" class="viewer-btn">병치</button>
+<span class="viewer-toolbar-label">배율</span>
+<button type="button" id="viewer-zoom-fit" class="viewer-btn viewer-btn--active">맞춤</button>
+<button type="button" id="viewer-zoom-100" class="viewer-btn">100%</button>
+<button type="button" id="viewer-zoom-50" class="viewer-btn">50%</button>
+<button type="button" id="viewer-zoom-33" class="viewer-btn">33%</button>
+</div>
 <div class="preview-banner">
 <p>자동 생성됨 — 직접 편집하지 마세요 (theme/*.kt 로부터 생성기가 자동 emit)</p>
 <p>프리뷰 — 최종 판정은 실기기 (최종 시각 판정 오라클은 실기기 스크린샷입니다)</p>
 </div>
+<div class="viewer-outer" id="viewer-outer">
+<div class="viewer-scale" id="viewer-scale">
 <section class="stage stage--light" style="background: var(--md-sys-color-background); color: var(--md-sys-color-on-background);">
 <h2 class="stage-heading">색상 토큰 — Light</h2>
 <div class="color-grid" style="top: 114.00px;">
@@ -572,6 +596,7 @@ html, body { margin: 0; padding: 0; background: #444444; }
 <div class="shape-swatch" style="background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); border-radius: var(--md-sys-shape-corner-small);">small (7.00px)</div>
 </div>
 </section>
+<div class="viewer-chrome">
 <section class="stage stage--light" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + HOME 탭</div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; width:210.00px; height:1848.00px;">
@@ -1396,5 +1421,66 @@ html, body { margin: 0; padding: 0; background: #444444; }
 <div class="chrome-menu" style="left:70.00px; top:787.50px; width:280.00px;"><div class="chrome-menu-item" style="height:77.00px;">⛶ 자르기</div><div class="chrome-menu-item chrome-menu-item--error" style="height:77.00px;">✕ 삭제</div></div>
 <div class="chrome-menu" style="left:420.00px; top:787.50px; width:280.00px;"><div class="chrome-menu-item chrome-menu-item--error" style="height:77.00px;">✕ 삭제</div></div>
 </section>
+</div>
+</div>
+</div>
+<script id="viewer-script">
+(function () {
+  var FRAME_W = 2959.25;
+  var FRAME_H = 1848.00;
+  var TOOLBAR_H = 64.00;
+  var PAD = 16.00;
+  var zoom = 'fit';
+  var scaleEl = document.getElementById('viewer-scale');
+  var outerEl = document.getElementById('viewer-outer');
+  var themeButtons = {
+    light: document.getElementById('viewer-theme-light'),
+    dark: document.getElementById('viewer-theme-dark'),
+    both: document.getElementById('viewer-theme-both')
+  };
+  var zoomButtons = {
+    fit: document.getElementById('viewer-zoom-fit'),
+    '1': document.getElementById('viewer-zoom-100'),
+    '0.5': document.getElementById('viewer-zoom-50'),
+    '0.33': document.getElementById('viewer-zoom-33')
+  };
+  function apply() {
+    var k;
+    if (zoom === 'fit') {
+      k = Math.min((window.innerWidth - PAD) / FRAME_W, (window.innerHeight - TOOLBAR_H - PAD) / FRAME_H, 1);
+    } else {
+      k = Math.min(zoom, 1);
+    }
+    scaleEl.style.transform = 'scale(' + k + ')';
+    outerEl.style.width = (FRAME_W * k) + 'px';
+    outerEl.style.height = (scaleEl.scrollHeight * k) + 'px';
+  }
+  function setTheme(t) {
+    document.body.classList.remove('viewer-theme-light', 'viewer-theme-dark', 'viewer-theme-both');
+    document.body.classList.add('viewer-theme-' + t);
+    Object.keys(themeButtons).forEach(function (name) {
+      themeButtons[name].classList.toggle('viewer-btn--active', name === t);
+    });
+    apply();
+  }
+  function setZoom(z) {
+    zoom = z;
+    Object.keys(zoomButtons).forEach(function (key) {
+      zoomButtons[key].classList.toggle('viewer-btn--active', key === String(z));
+    });
+    apply();
+  }
+  themeButtons.light.addEventListener('click', function () { setTheme('light'); });
+  themeButtons.dark.addEventListener('click', function () { setTheme('dark'); });
+  themeButtons.both.addEventListener('click', function () { setTheme('both'); });
+  zoomButtons.fit.addEventListener('click', function () { setZoom('fit'); });
+  zoomButtons['1'].addEventListener('click', function () { setZoom(1); });
+  zoomButtons['0.5'].addEventListener('click', function () { setZoom(0.5); });
+  zoomButtons['0.33'].addEventListener('click', function () { setZoom(0.33); });
+  window.addEventListener('resize', apply);
+  setTheme('light');
+  setZoom('fit');
+})();
+</script>
 </body>
 </html>

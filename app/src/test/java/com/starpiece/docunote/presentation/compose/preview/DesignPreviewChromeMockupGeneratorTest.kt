@@ -13,7 +13,7 @@ import java.util.Locale
  * [DesignPreviewChromeMockupGenerator] 가 emit 하는 chrome 화면 목업(Toolbar 4탭 ·
  * Library 화면/카드/빈 상태 · 다이얼로그·Snackbar·선택 element 메뉴)의 구조를 검증한다.
  *
- * Preview 규약의 전역 조항(고정 px 프레임·`@media`/`<script>` 부재·GENERATED/C6 배너)은
+ * Preview 규약의 전역 조항(고정 px 프레임·`@media` 부재·뷰어 레이어 구조(C7)·GENERATED/C6 배너)은
  * [DesignPreviewGeneratorTest] 의 G-html 이 [DesignPreviewHtmlGenerator.generate] 전체 산출물에
  * 대해 이미 검증하므로(본 목업도 그 산출물에 포함되어 함께 대상이 된다), 본 파일은 chrome 목업
  * 콘텐츠에 고유한 것만 다룬다 — 7개 화면 각각의 Light/Dark 존재, 실 chrome 라벨 텍스트 노출,

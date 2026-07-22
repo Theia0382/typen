@@ -6,7 +6,9 @@ package com.starpiece.docunote.presentation.compose.preview
  *
  * 출력은 Preview 규약(`docs/design-preview/preview-contract.md`)을 따른다 —
  * 고정 px 프레임(C1) · 단일 배율 dp/sp→px 사상(C2) · 반사 파생 CSS 변수 명명(C3) ·
- * 절대/grid 배치만 허용하는 유동 레이아웃 금지(C4) · GENERATED 배너(C5) · 판정 경계 배너(C6).
+ * 절대/grid 배치만 허용하는 유동 레이아웃 금지(C4) · GENERATED 배너(C5) · 판정 경계 배너(C6) ·
+ * 콘텐츠/뷰어 레이어 분리(C7). [DesignPreviewViewerGenerator] 가 담당하는 뷰어 레이어(툴바·
+ * 뷰어 CSS·문서 말미 스크립트)를 이 조립 지점에서 결선한다.
  */
 object DesignPreviewHtmlGenerator {
 
@@ -85,10 +87,13 @@ object DesignPreviewHtmlGenerator {
             appendLine("</style>")
             appendLine("</head>")
             appendLine("<body>")
+            append(DesignPreviewViewerGenerator.toolbarHtml())
             appendLine("<div class=\"preview-banner\">")
             appendLine("<p>자동 생성됨 — 직접 편집하지 마세요 (theme/*.kt 로부터 생성기가 자동 emit)</p>")
             appendLine("<p>프리뷰 — 최종 판정은 실기기 (최종 시각 판정 오라클은 실기기 스크린샷입니다)</p>")
             appendLine("</div>")
+            appendLine("<div class=\"viewer-outer\" id=\"viewer-outer\">")
+            appendLine("<div class=\"viewer-scale\" id=\"viewer-scale\">")
             append(
                 buildStage(
                     stageClass = "stage--light",
@@ -113,7 +118,12 @@ object DesignPreviewHtmlGenerator {
                     shapesTop = shapesTop
                 )
             )
+            appendLine("<div class=\"viewer-chrome\">")
             append(DesignPreviewChromeMockupGenerator.generate())
+            appendLine("</div>")
+            appendLine("</div>")
+            appendLine("</div>")
+            append(DesignPreviewViewerGenerator.scriptHtml())
             appendLine("</body>")
             appendLine("</html>")
         }
@@ -200,6 +210,9 @@ object DesignPreviewHtmlGenerator {
         appendLine("}")
         appendLine(".shape-swatch { display: flex; align-items: center; justify-content: center; font-size: 13px; }")
         append(DesignPreviewChromeMockupGenerator.css())
+        // 뷰어 CSS 는 변수/콘텐츠 블록 훨씬 뒤에 emit — 표시 규칙 선택자(`body.viewer-theme-*`)가
+        // G-emit 헬퍼의 행-앵커 정규식과 비매치이도록 이중 방어한다(V-5·게이트-G).
+        append(DesignPreviewViewerGenerator.css())
     }
 
     private fun buildStage(

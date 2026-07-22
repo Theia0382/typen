@@ -161,13 +161,116 @@ class DesignPreviewGeneratorTest : BaseTest() {
     }
 
     @Test
-    fun `G-html 미디어쿼리 반응형이 부재한다`() {
+    fun `V-7 미디어쿼리류 at-rule 반응형이 부재한다`() {
         assertThat(generatedHtml).doesNotContain("@media")
+        // `@container`/`@supports`/`@import` 우회 사각까지 확장 봉인 — 미디어쿼리류 at-rule 계열
+        // 전체가 반응형 회귀 통로다.
+        assertThat(Regex("""@(media|container|supports|import)""").containsMatchIn(generatedHtml)).isFalse()
     }
 
+    // ========== C7: 뷰어 레이어 구조 게이트 (V-1~V-6) ==========
+
+    /** 게이트 V-1 — 뷰어 스크립트 블록이 정확히 1개다(증식·산개 차단). */
     @Test
-    fun `G-html reflow 유발 스크립트가 전혀 없다`() {
-        assertThat(generatedHtml.lowercase()).doesNotContain("<script")
+    fun `V-1 뷰어 스크립트 블록이 정확히 1개 존재한다`() {
+        val lower = generatedHtml.lowercase()
+        assertThat(Regex("<script").findAll(lower).count()).isEqualTo(1)
+        assertThat(Regex("</script>").findAll(lower).count()).isEqualTo(1)
+    }
+
+    /** 게이트 V-2 — 유일한 스크립트 블록이 전 스테이지 `</section>` 뒤(문서 말미)에 위치한다. */
+    @Test
+    fun `V-2 스크립트 블록은 전 스테이지 뒤에 위치한다`() {
+        assertThat(generatedHtml.lastIndexOf("<script")).isGreaterThan(generatedHtml.lastIndexOf("</section>"))
+    }
+
+    /**
+     * 게이트 V-3 — 콘텐츠 DOM 은 접근 경로가 구조적으로 차단된다.
+     *
+     * 1차(allowlist): 문서 전체 `id="..."` 값이 전건 `viewer-` 접두다 — 콘텐츠 마크업에는
+     * id 가 0건이라 `getElementById` 로 콘텐츠 노드에 도달할 핸들 자체가 없다. script 의 DOM
+     * 조회 API 는 `getElementById` 뿐이며(`querySelector`/`getElementsBy*`/`document.write`
+     * 부재), `getElementById` 인자 리터럴도 전건 `viewer-` 접두다. `document.body` 참조는
+     * 테마 마커 `classList` 형태만 존재한다.
+     *
+     * 2차(denylist, 회귀 tripwire): 스크립트가 고정 emit 리터럴(표면 유계)이므로 변이 API
+     * 부재를 유계 목록으로 재확인한다 — adversarial 봉쇄가 아니라 회귀 차단이다.
+     */
+    @Test
+    fun `V-3 콘텐츠 DOM 은 접근 경로가 구조적으로 차단된다`() {
+        val idValues = Regex("""id="([^"]+)"""").findAll(generatedHtml).map { it.groupValues[1] }.toList()
+        assertThat(idValues).isNotEmpty()
+        for (id in idValues) {
+            assertThat(id).startsWith("viewer-")
+        }
+
+        assertThat(Regex("""querySelector|getElementsBy|document\.write""").containsMatchIn(generatedHtml))
+            .isFalse()
+
+        val getElementByIdArgs = Regex("""getElementById\(\s*'([^']+)'\s*\)""").findAll(generatedHtml)
+            .map { it.groupValues[1] }
+            .toList()
+        assertThat(getElementByIdArgs).isNotEmpty()
+        for (arg in getElementByIdArgs) {
+            assertThat(arg).startsWith("viewer-")
+        }
+
+        assertThat(Regex("""document\.body(?!\.classList)""").containsMatchIn(generatedHtml)).isFalse()
+
+        val mutationApis = Regex(
+            """(inner|outer)HTML|innerText|insertAdjacent|appendChild|removeChild|replaceChild|""" +
+                """replaceChildren|replaceWith|insertBefore|createElement|createTextNode|cloneNode|""" +
+                """textContent|nodeValue|setAttribute|\.append\(|\.prepend\(|\.before\(|\.after\(|""" +
+                """\.remove\(\)"""
+        )
+        assertThat(mutationApis.findAll(generatedHtml).map { it.value }.toList()).isEmpty()
+    }
+
+    /**
+     * 게이트 V-4 — 뷰어 상수·배율 상한 1 clamp 가 fit·preset 두 분기 각각 독립 리터럴로 pin 된다.
+     *
+     * `Math.min([^)]*, 1)` 형 정규식은 fit 분기의 중첩 괄호를 매치하지 못해 preset clamp 만으로
+     * GREEN 되는 false-green 을 낼 수 있어, 양 분기를 각각의 정확한 리터럴 문자열로 독립
+     * 단언한다.
+     */
+    @Test
+    fun `V-4 뷰어 상수와 배율 상한 1 clamp 가 fit·preset 양 분기 독립 리터럴로 존재한다`() {
+        assertThat(generatedHtml).contains("2959.25")
+        assertThat(generatedHtml).contains("1848")
+        assertThat(generatedHtml).contains("/ FRAME_H, 1)")
+        assertThat(generatedHtml).contains("Math.min(zoom, 1)")
+        assertThat(generatedHtml)
+            .contains(".viewer-scale { transform-origin: 0 0; width: 2959.25px; }")
+    }
+
+    /**
+     * 게이트 V-5 — 뷰어 CSS 마커 사이에서 `.stage` 선택자를 포함하는 규칙은 본문이 정확히
+     * `display: none;` 뿐이다(콘텐츠 기하 개입 차단).
+     */
+    @Test
+    fun `V-5 뷰어 CSS 의 stage 선택자 규칙은 display 전용이다`() {
+        val begin = generatedHtml.indexOf("/* viewer-css:begin */")
+        val end = generatedHtml.indexOf("/* viewer-css:end */")
+        check(begin >= 0 && end > begin) { "뷰어 CSS 마커를 찾지 못했다" }
+        val viewerCss = generatedHtml.substring(begin, end)
+
+        val stageRules = Regex("""([^{}]*\.stage[^{}]*)\{([^}]*)}""").findAll(viewerCss).toList()
+        assertThat(stageRules).isNotEmpty()
+        for (rule in stageRules) {
+            assertThat(rule.groupValues[2].trim()).isEqualTo("display: none;")
+        }
+    }
+
+    /** 게이트 V-6 — 뷰어 툴바 마크업이 `transform` 래퍼(`.viewer-outer`)보다 문서상 앞선다. */
+    @Test
+    fun `V-6 뷰어 툴바가 transform 래퍼보다 문서상 앞선다`() {
+        // CSS 규칙(`.viewer-outer { ... }`)은 `<head>` 안에 emit 되어 부분 문자열 "viewer-outer"
+        // 가 본문보다 먼저 등장한다 — 순서 판정은 마크업 태그(`<div class="viewer-outer"`) 기준.
+        val toolbarIndex = generatedHtml.indexOf("<div class=\"viewer-toolbar\">")
+        val outerIndex = generatedHtml.indexOf("<div class=\"viewer-outer\"")
+        check(toolbarIndex >= 0) { "viewer-toolbar 마크업을 찾지 못했다" }
+        check(outerIndex >= 0) { "viewer-outer 마크업을 찾지 못했다" }
+        assertThat(toolbarIndex).isLessThan(outerIndex)
     }
 
     // ========== F1: 타이포 행높이 국소·체인 게이트 (D11/D12/D13) ==========
@@ -275,9 +378,19 @@ class DesignPreviewGeneratorTest : BaseTest() {
 
     // ========== oracle 헬퍼 (실 산출물 텍스트 파싱 — replica 아님) ==========
 
+    /**
+     * `.stage--light`/`.stage--dark` CSS 블록을 파싱하기 위한 행-앵커 블록 정규식.
+     *
+     * 뷰어 CSS 의 테마 표시 규칙(`body.viewer-theme-light .viewer-chrome .stage--dark { ... }`)은
+     * 선택자 부분 문자열로 `.stage--dark {` 를 포함하지만 행 시작이 `body.viewer-theme-*` 라
+     * `(?m)^` 앵커와 비매치한다 — 변수 값 블록(`appendLine(".stage--light {")` 로 행 시작에
+     * emit) 만 매치해 첫-매치 파싱 오염을 이중 방어한다(V-5·emit 순서와 별개의 방어선).
+     */
+    private fun stageBlockRegex(stageSelector: String): Regex =
+        Regex("""(?m)^""" + Regex.escape(stageSelector) + """\s*\{([^}]*)}""")
+
     private fun extractColorVarSuffixes(html: String, stageSelector: String): Set<String> {
-        val blockRegex = Regex(Regex.escape(stageSelector) + """\s*\{([^}]*)}""")
-        val block = blockRegex.find(html)?.groupValues?.get(1)
+        val block = stageBlockRegex(stageSelector).find(html)?.groupValues?.get(1)
             ?: error("$stageSelector CSS 블록을 찾지 못했다")
         return Regex("""--md-sys-color-([a-z0-9-]+):""").findAll(block)
             .map { it.groupValues[1] }
@@ -285,8 +398,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
     }
 
     private fun extractColorValue(html: String, stageSelector: String, suffix: String): String {
-        val blockRegex = Regex(Regex.escape(stageSelector) + """\s*\{([^}]*)}""")
-        val block = blockRegex.find(html)?.groupValues?.get(1)
+        val block = stageBlockRegex(stageSelector).find(html)?.groupValues?.get(1)
             ?: error("$stageSelector CSS 블록을 찾지 못했다")
         val valueRegex = Regex("""--md-sys-color-${Regex.escape(suffix)}:\s*(#[0-9A-Fa-f]{6});""")
         return valueRegex.find(block)?.groupValues?.get(1)
