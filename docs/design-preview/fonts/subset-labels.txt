@@ -1,0 +1,11 @@
+Docunote 디자인 토큰 프리뷰
+자동 생성됨 — 직접 편집하지 마세요
+프리뷰 — 최종 판정은 실기기 (최종 시각 판정 오라클은 실기기 스크린샷입니다)
+색상 토큰 — Light
+색상 토큰 — Dark
+타이포그래피 스케일
+모양 (Corner Radius)
+다람쥐 헌 쳇바퀴에 타고파
+크기(px) 행간(px) 자간(em) 굵기 폰트
+폰트 서브셋: Noto Sans KR (Regular/Bold) — pyftsubset 사전 처리
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~

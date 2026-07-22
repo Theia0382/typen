@@ -1,0 +1,257 @@
+package com.starpiece.docunote.presentation.compose.preview
+
+/**
+ * [ColorRoleToken]/[TypeStyleToken]/[CornerToken] 스냅샷과 임베드 폰트로부터 고정 스테이지
+ * 토큰 갤러리 HTML 문서 하나를 조립합니다.
+ *
+ * 출력은 Preview 규약(`docs/design-preview/preview-contract.md`)을 따른다 —
+ * 고정 px 프레임(C1) · 단일 배율 dp/sp→px 사상(C2) · 반사 파생 CSS 변수 명명(C3) ·
+ * 절대/grid 배치만 허용하는 유동 레이아웃 금지(C4) · GENERATED 배너(C5) · 판정 경계 배너(C6).
+ */
+object DesignPreviewHtmlGenerator {
+
+    /**
+     * chrome SANS 브리지([com.starpiece.docunote.presentation.compose.theme.buildDocunoteSansFontFamily])가
+     * 주입될 때 CSS `font-family` 값으로 노출할 표시 이름.
+     */
+    const val SANS_DISPLAY_NAME = "Noto Sans KR"
+
+    private const val GENERATOR_ENTRY_POINT =
+        "app/src/test/java/com/starpiece/docunote/presentation/compose/preview/DesignPreviewGeneratorTest.kt"
+
+    private const val SAMPLE_TEXT = "다람쥐 헌 쳇바퀴에 타고파"
+
+    private const val COLOR_GRID_COLUMNS = 7
+    private const val COLOR_CELL_WIDTH = 400.0
+    private const val COLOR_CELL_HEIGHT = 90.0
+    private const val COLOR_GRID_GAP = 6.0
+
+    private const val TYPE_ROW_HEIGHT = 52.0
+    private const val TYPE_GRID_COLUMNS = "260px 1fr 160px 160px 130px 100px"
+    private const val TYPE_GRID_WIDTH = 2900.0
+    private const val TYPE_HEADER_ROWS = 1
+
+    private const val SHAPE_CELL_WIDTH = 560.0
+    private const val SHAPE_CELL_HEIGHT = 150.0
+
+    private const val SECTION_LEFT = 24.0
+    private const val HEADER_HEIGHT = 80.0
+    private const val SECTION_GAP = 34.0
+    private const val SECTION_LABEL_HEIGHT = 22.0
+
+    /**
+     * 토큰 갤러리 HTML 문서를 생성합니다.
+     *
+     * @param lightColors [androidx.compose.material3.ColorScheme] 반사 결과 (Light)
+     * @param darkColors [androidx.compose.material3.ColorScheme] 반사 결과 (Dark)
+     * @param typeStyles [androidx.compose.material3.Typography] 반사 결과 (테마 모드 무관, 공용)
+     * @param corners [androidx.compose.material3.Shapes] 반사 결과 (테마 모드 무관, 공용)
+     * @param fontAssets 인라인 임베드할 서브셋 폰트 자산 (Regular/Bold)
+     */
+    fun generate(
+        lightColors: List<ColorRoleToken>,
+        darkColors: List<ColorRoleToken>,
+        typeStyles: List<TypeStyleToken>,
+        corners: List<CornerToken>,
+        fontAssets: List<DesignPreviewFontEmbed.FontAsset>
+    ): String {
+        val colorRows = kotlin.math.ceil(lightColors.size / COLOR_GRID_COLUMNS.toDouble()).toInt()
+        val colorsHeight = colorRows * (COLOR_CELL_HEIGHT + COLOR_GRID_GAP)
+        val colorsTop = HEADER_HEIGHT + SECTION_GAP
+        val typographyTop = colorsTop + colorsHeight + SECTION_GAP
+        val typographyHeight = (typeStyles.size + TYPE_HEADER_ROWS) * TYPE_ROW_HEIGHT
+        val shapesTop = typographyTop + typographyHeight + SECTION_GAP
+
+        return buildString {
+            appendLine("<!-- GENERATED — do not edit by hand -->")
+            appendLine("<!-- generator: $GENERATOR_ENTRY_POINT -->")
+            appendLine("<!doctype html>")
+            appendLine("<html lang=\"ko\">")
+            appendLine("<head>")
+            appendLine("<meta charset=\"utf-8\">")
+            appendLine("<title>Docunote 디자인 토큰 프리뷰</title>")
+            appendLine("<style>")
+            append(buildCss(fontAssets, typeStyles, corners, lightColors, darkColors))
+            appendLine("</style>")
+            appendLine("</head>")
+            appendLine("<body>")
+            appendLine("<div class=\"preview-banner\">")
+            appendLine("<p>자동 생성됨 — 직접 편집하지 마세요 (theme/*.kt 로부터 생성기가 자동 emit)</p>")
+            appendLine("<p>프리뷰 — 최종 판정은 실기기 (최종 시각 판정 오라클은 실기기 스크린샷입니다)</p>")
+            appendLine("</div>")
+            append(
+                buildStage(
+                    stageClass = "stage--light",
+                    heading = "색상 토큰 — Light",
+                    colors = lightColors,
+                    typeStyles = typeStyles,
+                    corners = corners,
+                    colorsTop = colorsTop,
+                    typographyTop = typographyTop,
+                    shapesTop = shapesTop
+                )
+            )
+            append(
+                buildStage(
+                    stageClass = "stage--dark",
+                    heading = "색상 토큰 — Dark",
+                    colors = darkColors,
+                    typeStyles = typeStyles,
+                    corners = corners,
+                    colorsTop = colorsTop,
+                    typographyTop = typographyTop,
+                    shapesTop = shapesTop
+                )
+            )
+            appendLine("</body>")
+            appendLine("</html>")
+        }
+    }
+
+    private fun buildCss(
+        fontAssets: List<DesignPreviewFontEmbed.FontAsset>,
+        typeStyles: List<TypeStyleToken>,
+        corners: List<CornerToken>,
+        lightColors: List<ColorRoleToken>,
+        darkColors: List<ColorRoleToken>
+    ): String = buildString {
+        appendLine("* { box-sizing: border-box; }")
+        appendLine("html, body { margin: 0; padding: 0; background: #444444; }")
+        for (asset in fontAssets) {
+            appendLine("@font-face {")
+            appendLine("  font-family: '$SANS_DISPLAY_NAME';")
+            appendLine("  font-weight: ${asset.weight};")
+            appendLine("  src: url(${asset.dataUri}) format('woff2');")
+            appendLine("}")
+        }
+        appendLine(":root {")
+        for (style in typeStyles) {
+            val p = style.cssVarSuffix
+            appendLine("  --md-sys-typescale-$p-font: '${style.fontFamilyName}';")
+            appendLine("  --md-sys-typescale-$p-weight: ${style.weight};")
+            appendLine("  --md-sys-typescale-$p-size: ${style.sizePx.px()};")
+            appendLine("  --md-sys-typescale-$p-line-height: ${style.lineHeightPx.px()};")
+            appendLine("  --md-sys-typescale-$p-tracking: ${style.trackingEm.em()};")
+        }
+        for (corner in corners) {
+            appendLine("  --md-sys-shape-corner-${corner.cssVarSuffix}: ${corner.px.px()};")
+        }
+        appendLine("}")
+        appendLine(".stage--light {")
+        for (color in lightColors) {
+            appendLine("  --md-sys-color-${color.cssVarSuffix}: ${color.cssHex};")
+        }
+        appendLine("}")
+        appendLine(".stage--dark {")
+        for (color in darkColors) {
+            appendLine("  --md-sys-color-${color.cssVarSuffix}: ${color.cssHex};")
+        }
+        appendLine("}")
+        appendLine(".stage {")
+        appendLine("  position: relative;")
+        appendLine("  width: ${DesignPreviewProfile.FRAME_WIDTH_PX.px()};")
+        appendLine("  height: ${DesignPreviewProfile.FRAME_HEIGHT_PX.px()};")
+        appendLine("  overflow: hidden;")
+        appendLine("  margin: 0 0 40px 0;")
+        appendLine("  font-family: '$SANS_DISPLAY_NAME', sans-serif;")
+        appendLine("}")
+        appendLine(".stage-heading {")
+        appendLine("  position: absolute; top: 0px; left: ${SECTION_LEFT.px()}; height: ${HEADER_HEIGHT.px()};")
+        appendLine("}")
+        appendLine(".section-label {")
+        appendLine("  position: absolute; left: ${SECTION_LEFT.px()}; height: ${SECTION_LABEL_HEIGHT.px()};")
+        appendLine("  margin: 0; font-size: 15px; font-weight: 700;")
+        appendLine("}")
+        appendLine(".color-grid {")
+        appendLine("  position: absolute; left: ${SECTION_LEFT.px()};")
+        appendLine("  display: grid;")
+        appendLine("  grid-template-columns: repeat($COLOR_GRID_COLUMNS, ${COLOR_CELL_WIDTH.px()});")
+        appendLine("  grid-auto-rows: ${COLOR_CELL_HEIGHT.px()};")
+        appendLine("  gap: ${COLOR_GRID_GAP.px()};")
+        appendLine("}")
+        appendLine(".color-swatch { border: 1px solid rgba(0,0,0,0.15); font-size: 13px; padding: 4px; overflow: hidden; }")
+        appendLine(".type-table {")
+        appendLine("  position: absolute; left: ${SECTION_LEFT.px()}; width: ${TYPE_GRID_WIDTH.px()};")
+        appendLine("  display: grid;")
+        appendLine("  grid-template-columns: $TYPE_GRID_COLUMNS;")
+        appendLine("  grid-auto-rows: ${TYPE_ROW_HEIGHT.px()};")
+        appendLine("  align-items: center;")
+        appendLine("}")
+        appendLine(".type-cell { overflow: hidden; font-size: 13px; padding: 0 8px; }")
+        appendLine(".type-cell--label { font-weight: 700; }")
+        appendLine(".shape-row {")
+        appendLine("  position: absolute; left: ${SECTION_LEFT.px()};")
+        appendLine("  display: grid;")
+        appendLine("  grid-template-columns: repeat(${corners.size}, ${SHAPE_CELL_WIDTH.px()});")
+        appendLine("  grid-auto-rows: ${SHAPE_CELL_HEIGHT.px()};")
+        appendLine("  gap: ${COLOR_GRID_GAP.px()};")
+        appendLine("}")
+        appendLine(".shape-swatch { display: flex; align-items: center; justify-content: center; font-size: 13px; }")
+    }
+
+    private fun buildStage(
+        stageClass: String,
+        heading: String,
+        colors: List<ColorRoleToken>,
+        typeStyles: List<TypeStyleToken>,
+        corners: List<CornerToken>,
+        colorsTop: Double,
+        typographyTop: Double,
+        shapesTop: Double
+    ): String = buildString {
+        appendLine("<section class=\"stage $stageClass\" style=\"background: var(--md-sys-color-background); color: var(--md-sys-color-on-background);\">")
+        appendLine("<h2 class=\"stage-heading\">$heading</h2>")
+        appendLine("<div class=\"color-grid\" style=\"top: ${colorsTop.px()};\">")
+        for (color in colors) {
+            appendLine(
+                "<div class=\"color-swatch\" style=\"background: var(--md-sys-color-${color.cssVarSuffix}); " +
+                    "color: var(--md-sys-color-on-background);\">${color.cssVarSuffix}<br>${color.cssHex}</div>"
+            )
+        }
+        appendLine("</div>")
+        appendLine(
+            "<h3 class=\"section-label\" style=\"top: ${(typographyTop - SECTION_LABEL_HEIGHT).px()};\">" +
+                "타이포그래피 스케일</h3>"
+        )
+        appendLine("<div class=\"type-table\" style=\"top: ${typographyTop.px()};\">")
+        appendLine("<div class=\"type-cell type-cell--label\">스타일</div>")
+        appendLine("<div class=\"type-cell type-cell--label\">$SAMPLE_TEXT</div>")
+        appendLine("<div class=\"type-cell type-cell--label\">크기(px)</div>")
+        appendLine("<div class=\"type-cell type-cell--label\">행간(px)</div>")
+        appendLine("<div class=\"type-cell type-cell--label\">자간(em)</div>")
+        appendLine("<div class=\"type-cell type-cell--label\">굵기</div>")
+        for (style in typeStyles) {
+            appendLine("<div class=\"type-cell\">${style.cssVarSuffix}</div>")
+            appendLine(
+                "<div class=\"type-cell\" style=\"font-size: var(--md-sys-typescale-${style.cssVarSuffix}-size); " +
+                    "line-height: var(--md-sys-typescale-${style.cssVarSuffix}-line-height); " +
+                    "letter-spacing: var(--md-sys-typescale-${style.cssVarSuffix}-tracking); " +
+                    "font-weight: var(--md-sys-typescale-${style.cssVarSuffix}-weight); " +
+                    "font-family: var(--md-sys-typescale-${style.cssVarSuffix}-font);\">$SAMPLE_TEXT</div>"
+            )
+            appendLine("<div class=\"type-cell\">${style.sizePx.px()}</div>")
+            appendLine("<div class=\"type-cell\">${style.lineHeightPx.px()}</div>")
+            appendLine("<div class=\"type-cell\">${style.trackingEm.em()}</div>")
+            appendLine("<div class=\"type-cell\">${style.weight}</div>")
+        }
+        appendLine("</div>")
+        appendLine(
+            "<h3 class=\"section-label\" style=\"top: ${(shapesTop - SECTION_LABEL_HEIGHT).px()};\">" +
+                "모양 (Corner Radius)</h3>"
+        )
+        appendLine("<div class=\"shape-row\" style=\"top: ${shapesTop.px()};\">")
+        for (corner in corners) {
+            appendLine(
+                "<div class=\"shape-swatch\" style=\"background: var(--md-sys-color-primary-container); " +
+                    "color: var(--md-sys-color-on-primary-container); " +
+                    "border-radius: var(--md-sys-shape-corner-${corner.cssVarSuffix});\">" +
+                    "${corner.cssVarSuffix} (${corner.px.px()})</div>"
+            )
+        }
+        appendLine("</div>")
+        appendLine("</section>")
+    }
+
+    private fun Double.px(): String = "%.2f".format(this) + "px"
+    private fun Double.em(): String = "%.4f".format(this) + "em"
+}
