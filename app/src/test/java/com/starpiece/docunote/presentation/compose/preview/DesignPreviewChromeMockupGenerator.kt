@@ -104,6 +104,13 @@ object DesignPreviewChromeMockupGenerator {
      */
     private const val SLIDER_ROW_HEIGHT_DP = 44.0
 
+    /**
+     * 선택 element 컨텍스트 메뉴(`DropdownMenuItem`) 항목 높이(F-9 javap 실측 —
+     * `material3-release-runtime.jar` `MenuKt.<clinit>` 의 private 필드
+     * `MenuListItemContainerHeight` 상수 로드 확인) — 기존 44.0 리터럴 대체.
+     */
+    private const val MENU_ITEM_HEIGHT_DP = 48.0
+
     private const val DIVIDER_HEIGHT_DP = 1.0
 
     // ===== Slider 내부 기하(`SliderTokens` 바이트코드 javap 실측 —
@@ -482,9 +489,11 @@ object DesignPreviewChromeMockupGenerator {
             ".chrome-card-thumb { position: absolute; box-sizing: border-box; top: 0; left: 0; " +
                 "background: var(--md-sys-color-surface-variant); }"
         )
+        // 기본값(카드 이름, 명시 override 없음)은 bodyMedium(`LibraryItemCard.kt:241`) —
+        // 파일 크기·수정일 행은 각자 인라인 11px override 를 유지해 무영향이다.
         appendLine(
             ".chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; " +
-                "padding: 0 ${8.0.px()}; font-size: ${12.0.px()}; }"
+                "padding: 0 ${8.0.px()}; font-size: var(--md-sys-typescale-body-medium-size); }"
         )
         appendLine(
             ".chrome-dialog-scrim { position: absolute; box-sizing: border-box; " +
@@ -493,16 +502,18 @@ object DesignPreviewChromeMockupGenerator {
         appendLine(
             ".chrome-dialog { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
-                "border-radius: var(--md-sys-shape-corner-extra-large); padding: ${20.0.px()}; " +
+                "border-radius: var(--md-sys-shape-corner-extra-large); padding: ${24.0.px()}; " +
                 "box-shadow: 0 ${4.0.px()} ${12.0.px()} rgba(0,0,0,0.4); }"
         )
+        // DialogTokens 컨테이너 패딩 24dp(42.00px) — 구형 20px 리터럴 대체.
         appendLine(
-            ".chrome-dialog-title { font-size: ${18.0.px()}; font-weight: 700; " +
+            ".chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); " +
+                "line-height: var(--md-sys-typescale-headline-small-line-height); " +
                 "margin: 0 0 ${12.0.px()} 0; }"
         )
         appendLine(
-            ".chrome-dialog-text { font-size: ${13.0.px()}; line-height: 1.5; " +
-                "margin: 0 0 ${16.0.px()} 0; }"
+            ".chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); " +
+                "line-height: 1.5; margin: 0 0 ${16.0.px()} 0; }"
         )
         appendLine(
             ".chrome-dialog-field { border: ${1.0.px()} solid var(--md-sys-color-outline); " +
@@ -533,11 +544,21 @@ object DesignPreviewChromeMockupGenerator {
                 "border-radius: var(--md-sys-shape-corner-medium); " +
                 "box-shadow: 0 ${2.0.px()} ${8.0.px()} rgba(0,0,0,0.35); overflow: hidden; }"
         )
+        // 라벨 타이포 = bodyLarge(F-9 javap 실측 — `ListTokens.<clinit>` 의
+        // ListItemLabelTextFont = TypographyKeyTokens.BodyLarge 상수 로드 확인, DropdownMenuItem
+        // 라벨이 실제로 소비하는 토큰) — 구형 13px 리터럴 대체.
         appendLine(
             ".chrome-menu-item { display: flex; align-items: center; padding: 0 ${14.0.px()}; " +
-                "font-size: ${13.0.px()}; }"
+                "font-size: var(--md-sys-typescale-body-large-size); }"
         )
         appendLine(".chrome-menu-item--error { color: var(--md-sys-color-error); }")
+        // Library 빈 상태 아이콘 근사 글리프 전용 — `chrome-icon-btn` 계열이 아니다(원형 클리핑·
+        // 클릭 컨텍스트 없는 순수 시각 아이콘, `LibraryEmptyState.kt:58-63` `Icon(80dp)` 미러).
+        appendLine(
+            ".chrome-empty-icon { position: absolute; box-sizing: border-box; display: flex; " +
+                "align-items: center; justify-content: center; " +
+                "color: var(--md-sys-color-on-surface-variant); }"
+        )
     }
 
     /** 12개 chrome 목업 스테이지 쌍(Light/Dark 24 섹션)을 HTML 로 emit 한다. */
@@ -628,13 +649,22 @@ object DesignPreviewChromeMockupGenerator {
                 "top:${EDITOR_PANEL_TOP_DP.px()}; width:${THUMB_PANEL_WIDTH_DP.px()}; " +
                 "height:${EDITOR_PANEL_HEIGHT_DP.px()};\">"
         )
-        var thumbY = 24.0
+        // ThumbnailItem.kt:43-45 사상(F-10 실독 확정) — `fillMaxWidth().aspectRatio(0.7f)` 가
+        // 아이템 피치(LazyColumn 행 높이)를 결정한 **후** `.padding(8.dp)` 가 카드 시각 폭·높이를
+        // 인셋한다(패딩이 아이템 자체 크기에 영향 없이 내부만 인셋 — 패널 폭 120dp 기준 파생).
+        // `PageThumbnailPanel` 은 `LazyColumn` 직속이라 컨테이너 상단 여백이 없다(첫 아이템 top=0).
+        val thumbPitchDp = THUMB_PANEL_WIDTH_DP / 0.7
+        val thumbPaddingDp = 8.0
+        val thumbCardWidthDp = THUMB_PANEL_WIDTH_DP - 2 * thumbPaddingDp
+        val thumbCardHeightDp = thumbPitchDp - 2 * thumbPaddingDp
+        var thumbY = 0.0
         for (page in 1..3) {
             appendLine(
-                "<div class=\"chrome-thumb-page\" style=\"left:${16.0.px()}; top:${thumbY.px()}; " +
-                    "width:${(THUMB_PANEL_WIDTH_DP - 32.0).px()}; height:${120.0.px()};\">$page</div>"
+                "<div class=\"chrome-thumb-page\" style=\"left:${thumbPaddingDp.px()}; " +
+                    "top:${thumbY.px()}; width:${thumbCardWidthDp.px()}; " +
+                    "height:${thumbCardHeightDp.px()};\">$page</div>"
             )
-            thumbY += 140.0
+            thumbY += thumbPitchDp
         }
         appendLine("</div>")
 
@@ -1238,22 +1268,46 @@ object DesignPreviewChromeMockupGenerator {
         }
     }
 
+    // ===== Library AppBar (LIBRARY · LIBRARY_EMPTY 공유) =====
+
+    /**
+     * Library 화면 상단 AppBar 밴드 — 제목("라이브러리", `LibraryAppBar.kt:44-47` 기본
+     * `TopAppBar` title-large) + (선택적) Import 아이콘을 단일 중첩 subtree(단일 [appendLine])로
+     * emit 한다. 제목은 [editorAppBar] 의 title-large 참조 방식과 통일한다(생성기 내부 비일관
+     * 해소). Import 아이콘은 [editorAppBar] 의 trailing 슬롯 산술과 동형이다 — visual left =
+     * `W − appbarPaddingDp − ICON_BUTTON_SLOT_DP + (ICON_BUTTON_SLOT_DP − ICON_BUTTON_VISUAL_DP) / 2`
+     * (Editor AppBar `trailingLeft(0)` 과 동일 산식, Planning §4.6.1 앵커 3 갱신 손계산 근거).
+     *
+     * AppBar 는 top:0/left:0 full-width 밴드(프레임 직속, 폭 = 프레임 폭)이므로 그 폭이 곧
+     * Import 아이콘의 부모 기준 좌표계다 — auto 마진 유동이 아니라 절대 좌표 배치다(C4).
+     */
+    private fun libraryAppBar(showImportIcon: Boolean): String {
+        val appbarWidthDp = DesignPreviewProfile.LOGICAL_WIDTH_DP
+        val appbarPaddingDp = 4.0
+        val titleLeft = 16.0
+        val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0 // title-large lineHeight 28 — editorAppBar 동형
+        val importIcon = if (showImportIcon) {
+            val visualLeft = appbarWidthDp - appbarPaddingDp - ICON_BUTTON_SLOT_DP +
+                (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+            val visualTop = (APPBAR_HEIGHT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+            "<div class=\"chrome-icon-btn\" style=\"left:${visualLeft.px()}; top:${visualTop.px()}; " +
+                "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()};\">⇩</div>"
+        } else {
+            ""
+        }
+        return "<div class=\"chrome-appbar\" style=\"width:${appbarWidthDp.px()}; " +
+            "height:${APPBAR_HEIGHT_DP.px()};\">" +
+            "<div class=\"chrome-value\" style=\"left:${titleLeft.px()}; top:${titleTop.px()}; " +
+            "font-size: var(--md-sys-typescale-title-large-size); " +
+            "line-height: var(--md-sys-typescale-title-large-line-height); " +
+            "font-weight: var(--md-sys-typescale-title-large-weight);\">라이브러리</div>" +
+            "$importIcon</div>"
+    }
+
     // ===== Library 화면 =====
 
     private fun libraryScreen(): String = buildString {
-        // AppBar 는 top:0/left:0 full-width 밴드(높이 64dp)(프레임 직속, 폭 = 프레임 폭) 이므로
-        // 그 폭이 곧 부모 기준 좌표계다 — Import 아이콘 left 는 이 부모(AppBar)-상대 산식(폭 -
-        // 우단 여백 - 버튼 크기)으로 emit 한다. auto 마진 유동이 아니라 절대 좌표 배치다(C4).
-        val appbarWidthDp = DesignPreviewProfile.LOGICAL_WIDTH_DP
-        appendLine(
-            "<div class=\"chrome-appbar\" style=\"width:${appbarWidthDp.px()}; " +
-                "height:${APPBAR_HEIGHT_DP.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
-                "font-weight:700;\">라이브러리" +
-                "<div class=\"chrome-icon-btn\" style=\"left:${
-                    (appbarWidthDp - 16.0 - ICON_BUTTON_VISUAL_DP).px()
-                }; top:${((APPBAR_HEIGHT_DP - ICON_BUTTON_VISUAL_DP) / 2.0).px()}; " +
-                "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()};\">⇩</div></div>"
-        )
+        appendLine(libraryAppBar(showImportIcon = true))
 
         data class Card(val name: String, val size: String, val date: String)
         val items = listOf(
@@ -1278,7 +1332,7 @@ object DesignPreviewChromeMockupGenerator {
             )
             appendLine(
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0).px()}; " +
-                    "height:${18.0.px()}; font-weight:700;\">${item.name}</div>"
+                    "height:${18.0.px()};\">${item.name}</div>"
             )
             // 파일 크기(좌)와 수정일(우)은 space-between 유동이 아니라 정렬 방향이 다른
             // 두 절대 배치 행으로 emit 한다(C4).
@@ -1292,9 +1346,14 @@ object DesignPreviewChromeMockupGenerator {
                     "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
                     "font-size:${11.0.px()}; text-align:right;\">${item.date}</div>"
             )
+            // 카드 우상단 flush 코너 배지 — 실 `IconButton(modifier = Modifier.size(48.dp))`
+            // (`LibraryItemCard.kt:249`) 노드 전체를 그대로 emit 한다(다른 아이콘 버튼처럼
+            // 40dp 시각을 48dp 슬롯 안에 센터링하는 대신, 이 배지는 이미 지속 표시되는
+            // 배경/그림자를 갖는 기존 목업 관례를 그대로 유지 — 크기만 노드 실측치로 교정).
             appendLine(
-                "<div class=\"chrome-icon-btn\" style=\"right:${4.0.px()}; top:${4.0.px()}; " +
-                    "left:auto; width:${28.0.px()}; height:${28.0.px()}; " +
+                "<div class=\"chrome-icon-btn\" style=\"right:${0.0.px()}; top:${0.0.px()}; " +
+                    "left:auto; width:${ICON_BUTTON_SLOT_DP.px()}; height:${ICON_BUTTON_SLOT_DP.px()}; " +
+                    "font-size:${ICON_GLYPH_DP.px()}; " +
                     "background: var(--md-sys-color-surface); " +
                     "box-shadow: 0 ${1.0.px()} ${3.0.px()} rgba(0,0,0,0.3);\">⋮</div>"
             )
@@ -1313,22 +1372,42 @@ object DesignPreviewChromeMockupGenerator {
     // ===== Library 빈 상태 =====
 
     private fun libraryEmptyState(): String = buildString {
-        appendLine(
-            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
-                "height:${APPBAR_HEIGHT_DP.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
-                "font-weight:700;\">라이브러리</div>"
-        )
+        appendLine(libraryAppBar(showImportIcon = false))
+
+        // 아이콘(80dp) + spacer(16) + 제목(headlineSmall lineHeight 32) + spacer(8) +
+        // 부제(bodyMedium lineHeight 20) 수직 블록 전체를 centerY 기준으로 센터링한다
+        // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러 —
+        // 중앙 배치 산술 자체(centerX/centerY = 프레임 절반)는 기존 그대로 유지).
         val centerX = DesignPreviewProfile.LOGICAL_WIDTH_DP / 2.0
         val centerY = FULL_HEIGHT_DP / 2.0
+        val iconSizeDp = 80.0
+        val iconTitleGapDp = 16.0
+        val titleHeightDp = 32.0 // headlineSmall lineHeight
+        val titleSubtitleGapDp = 8.0
+        val subtitleHeightDp = 20.0 // bodyMedium lineHeight
+        val totalBlockHeightDp = iconSizeDp + iconTitleGapDp + titleHeightDp +
+            titleSubtitleGapDp + subtitleHeightDp
+        val blockTop = centerY - totalBlockHeightDp / 2.0
+        val iconTop = blockTop
+        val titleTop = iconTop + iconSizeDp + iconTitleGapDp
+        val subtitleTop = titleTop + titleHeightDp + titleSubtitleGapDp
+
+        appendLine(
+            "<div class=\"chrome-empty-icon\" style=\"left:${(centerX - iconSizeDp / 2.0).px()}; " +
+                "top:${iconTop.px()}; width:${iconSizeDp.px()}; height:${iconSizeDp.px()}; " +
+                "font-size:${iconSizeDp.px()};\">📄</div>"
+        )
         appendLine(
             "<div class=\"chrome-value\" style=\"left:${(centerX - 200.0).px()}; " +
-                "top:${(centerY - 20.0).px()}; width:${400.0.px()}; height:${32.0.px()}; " +
-                "text-align:center; font-size:${22.0.px()}; font-weight:700;\">문서가 없습니다</div>"
+                "top:${titleTop.px()}; width:${400.0.px()}; height:${titleHeightDp.px()}; " +
+                "text-align:center; font-size: var(--md-sys-typescale-headline-small-size); " +
+                "line-height: var(--md-sys-typescale-headline-small-line-height);\">문서가 없습니다</div>"
         )
         appendLine(
             "<div class=\"chrome-sublabel\" style=\"left:${(centerX - 200.0).px()}; " +
-                "top:${(centerY + 16.0).px()}; width:${400.0.px()}; height:${20.0.px()}; " +
-                "text-align:center; font-size:${14.0.px()};\">새 문서를 만들어 시작하세요</div>"
+                "top:${subtitleTop.px()}; width:${400.0.px()}; height:${subtitleHeightDp.px()}; " +
+                "text-align:center; font-size: var(--md-sys-typescale-body-medium-size);\">" +
+                "새 문서를 만들어 시작하세요</div>"
         )
         val fabSize = 56.0
         appendLine(
@@ -1404,26 +1483,28 @@ object DesignPreviewChromeMockupGenerator {
                 "서식 적용 실패: IllegalStateException</div>"
         )
 
-        // 이미지 선택 element 컨텍스트 메뉴 (자르기 + 삭제)
+        // 이미지 선택 element 컨텍스트 메뉴 (자르기 + 삭제) — 항목 높이 MENU_ITEM_HEIGHT_DP(48dp,
+        // F-9 실측).
         val menuTop = snackbarTop + 90.0
         val menuWidth = 160.0
         appendLine(
             "<div class=\"chrome-menu\" style=\"left:${40.0.px()}; top:${menuTop.px()}; " +
                 "width:${menuWidth.px()};\">" +
-                "<div class=\"chrome-menu-item\" style=\"height:${44.0.px()};\">⛶ 자르기</div>" +
-                "<div class=\"chrome-menu-item chrome-menu-item--error\" style=\"height:${44.0.px()};\">" +
-                "✕ 삭제</div></div>"
+                "<div class=\"chrome-menu-item\" style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">⛶ 자르기</div>" +
+                "<div class=\"chrome-menu-item chrome-menu-item--error\" " +
+                "style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">✕ 삭제</div></div>"
         )
 
         // 도형 선택 element 컨텍스트 메뉴 (삭제 전용 — 자르기는 이미지 전용, EditorCanvas.kt KDoc /
-        // EditorScreen.kt 실 분기 대응). 이미지 선택 메뉴(2항목 × 44dp, .chrome-menu 자체 패딩
-        // 없음) 아래에 배치한다.
-        val shapeMenuTop = menuTop + 2 * 44.0 + 40.0
+        // EditorScreen.kt 실 분기 대응). 이미지 선택 메뉴(2항목 × MENU_ITEM_HEIGHT_DP, .chrome-menu
+        // 자체 패딩 없음) 아래에 배치한다 — 상수 참조라 MENU_ITEM_HEIGHT_DP 변경 시 이 파생식도
+        // 자동 추종한다.
+        val shapeMenuTop = menuTop + 2 * MENU_ITEM_HEIGHT_DP + 40.0
         appendLine(
             "<div class=\"chrome-menu\" style=\"left:${40.0.px()}; top:${shapeMenuTop.px()}; " +
                 "width:${menuWidth.px()};\">" +
-                "<div class=\"chrome-menu-item chrome-menu-item--error\" style=\"height:${44.0.px()};\">" +
-                "✕ 삭제</div></div>"
+                "<div class=\"chrome-menu-item chrome-menu-item--error\" " +
+                "style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">✕ 삭제</div></div>"
         )
     }
 

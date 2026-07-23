@@ -352,12 +352,14 @@ class DesignPreviewContainmentGateTest : BaseTest() {
             .isEqualTo(2845.85)
 
         // 앵커 3 — LIBRARY appbar 내 icon-btn(단일 appendLine 중첩 subtree + class 오버레이 경로).
+        // Library AppBar Import 아이콘 이원 모델(D51=A) — visual left = 1691−4−48+(48−40)/2 =
+        // 1643dp → 실효 1643×1.75 (Editor AppBar trailing 산식과 동형 손계산, Planning §4.6.1).
         val libraryLight = chromeStages[
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY.ordinal * 2
         ]
         val importIconBtn = libraryLight.flatten().first { "chrome-icon-btn" in it.classes }
         assertWithMessage("LIBRARY appbar icon-btn 실효 x").that(effectiveLeft(importIconBtn))
-            .isEqualTo(2861.25)
+            .isEqualTo(2875.25)
 
         // 앵커 4 — 갤러리 .color-grid 실효 우단(grid-template-columns 폭 파생 경로, R9).
         val galleryLight = galleryStages[0]

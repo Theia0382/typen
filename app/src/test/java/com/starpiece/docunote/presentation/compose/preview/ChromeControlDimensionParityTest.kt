@@ -36,13 +36,16 @@ import java.io.File
  * chrome 목업 내부 컨트롤 치수 충실도 오라클 — 실노드 축(CD, 고정 dp 크기·x-위치/갭 한정) +
  * 목업 px pin(CM — 크기·x축)·세로 리듬 pin(CY)·force-text 패널 폭 소스 앵커(CS1)를 검증한다.
  * 파일명의 "Dimension" 은 컨트롤 충실도 오라클의 총칭이며, 타이포 var() 참조 pin(CV) 도 이
- * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되므로
- * (§4.5.3), 현재 CM1/CM2/CM3/CM4/CM5/CM6/CM7 + CY1/CY2/CY3/CY4 + CV1~CV8 이 존재하고
- * 다이얼로그·메뉴·Library 분(CM8/CM9 + 해당 CV) 은 D51 확장 표면 후속 Stage 에서 늘어난다.
+ * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 된다
+ * (§4.5.3) — CM1~CM9 + CY1~CY4 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
+ * 전건 존재한다.
  *
  * [ChromeTabMockupParityTest] 가 상태(선택·개수) parity 를 전담하고 [EditorAppBarMockupParityTest]
  * 가 AppBar 밴드 기하를 전담하는 것과 병렬로, 본 파일은 Toolbar 4탭 내부 컨트롤의 **치수**
  * (크기·x-위치/갭) 충실도를 전담한다(SRP).
+ *
+ * CM8/CM9(LIBRARY 카드 overflow·OVERLAYS 메뉴 항목)와 CV9~CV14(다이얼로그·메뉴·Library 타이포)는
+ * D51 확장 표면(Library·다이얼로그·메뉴·썸네일) 교정 Stage 에서 추가되었다.
  *
  * # 대상 축에서 제외된 것 (정직한 한계)
  *
@@ -592,6 +595,59 @@ class ChromeControlDimensionParityTest : BaseTest() {
     }
 
     /**
+     * CM8 — LIBRARY 카드 우상단 `chrome-icon-btn`(overflow 배지) 목업 px pin(guard-first).
+     *
+     * 실 `IconButton(modifier = Modifier.size(48.dp))`(`LibraryItemCard.kt:249`) 노드 전체를
+     * flush 코너(right:0/top:0)로 emit 한다 — 구형 28dp(49.00px) 였던 이전 값은 이 pin 이
+     * RED 로 봉인한다. LIBRARY appbar 의 Import `chrome-icon-btn`(단일 `chrome-appbar` 라인에
+     * 중첩)은 `chrome-appbar` 포함 라인을 제외해 자연히 제외된다(CM6 과 동형 필터).
+     */
+    @Test
+    fun CM8_libraryCardOverflowIconButtonPxPinMatchesNodeSize() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY,
+            "chrome-icon-btn"
+        ).filterNot { "chrome-appbar" in it }
+
+        assertWithMessage("CM8 — LIBRARY 카드 chrome-icon-btn 라인 수(카드 3장)가 예상과 다르다")
+            .that(lines).hasSize(3)
+        for (line in lines) {
+            assertWithMessage("CM8 — 카드 overflow 배지 폭이 48dp(84.00px) 가 아니다: $line")
+                .that(line)
+                .contains("width:84.00px")
+        }
+    }
+
+    /**
+     * CM9 — OVERLAYS `chrome-menu-item` 목업 px pin(guard-first).
+     *
+     * `MENU_ITEM_HEIGHT_DP`(48dp, F-9 javap 실측 — `MenuKt.MenuListItemContainerHeight`) 전환 —
+     * 구형 44dp(77.00px) 였던 이전 값은 이 pin 이 RED 로 봉인한다. `stageContent(OVERLAYS)`
+     * 단일 스테이지 콘텐츠 기준(전체 `generate()` 는 Light/Dark 중복 emit 이라 개수가 2배로
+     * 오염된다). 이미지 선택 메뉴(2항목)+도형 선택 메뉴(1항목)가 각 `chrome-menu` 컨테이너
+     * 안에 단일 중첩 subtree(단일 `appendLine`)로 emit 되어 항목 3개가 모두 한 줄에 걸치므로
+     * (에디터 AppBar 선례와 동형), 라인 필터가 아니라 태그별 정규식 추출로 개수·값을 검사한다.
+     */
+    @Test
+    fun CM9_overlaysMenuItemPxPinMatchesMenuItemHeightDp() {
+        val overlays = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS
+        )
+        val heights = Regex("""class="chrome-menu-item[^"]*" style="height:([0-9.]+)px;"""")
+            .findAll(overlays)
+            .map { it.groupValues[1] }
+            .toList()
+
+        assertWithMessage("CM9 — OVERLAYS chrome-menu-item 개수(이미지 메뉴 2 + 도형 메뉴 1 = 3)가 예상과 다르다")
+            .that(heights).hasSize(3)
+        for (height in heights) {
+            assertWithMessage("CM9 — chrome-menu-item 높이가 48dp(84.00px) 가 아니다: $height")
+                .that(height)
+                .isEqualTo("84.00")
+        }
+    }
+
+    /**
      * CY1 — HOME "서식" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(12) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+12) 드롭다운 top 92
@@ -765,6 +821,86 @@ class ChromeControlDimensionParityTest : BaseTest() {
         val line = cssDeclarationLine(".chrome-shape-btn {")
         assertWithMessage("CV8 — .chrome-shape-btn 이 label-small size var 를 참조하지 않는다")
             .that(line).contains("font-size: var(--md-sys-typescale-label-small-size)")
+    }
+
+    /**
+     * CV9 — `.chrome-dialog-title` 타이포 var() 참조 pin(guard-first) —
+     * headlineSmall 24(구형 18px/700, Bold 과대 표현).
+     */
+    @Test
+    fun CV9_chromeDialogTitleReferencesHeadlineSmallVar() {
+        val line = cssDeclarationLine(".chrome-dialog-title {")
+        assertWithMessage("CV9 — .chrome-dialog-title 이 headline-small size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-headline-small-size)")
+        assertWithMessage("CV9 — .chrome-dialog-title 이 headline-small line-height var 를 참조하지 않는다")
+            .that(line).contains("line-height: var(--md-sys-typescale-headline-small-line-height)")
+    }
+
+    /** CV10 — `.chrome-dialog-text` 타이포 var() 참조 pin(guard-first) — bodyMedium 14(구형 13px). */
+    @Test
+    fun CV10_chromeDialogTextReferencesBodyMediumVar() {
+        val line = cssDeclarationLine(".chrome-dialog-text {")
+        assertWithMessage("CV10 — .chrome-dialog-text 가 body-medium size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-medium-size)")
+    }
+
+    /**
+     * CV11 — `.chrome-menu-item` 타이포 var() 참조 pin(guard-first) — bodyLarge 16(F-9 javap
+     * 확정, `ListTokens.ListItemLabelTextFont` = `TypographyKeyTokens.BodyLarge`, 구형 13px).
+     */
+    @Test
+    fun CV11_chromeMenuItemReferencesBodyLargeVar() {
+        val line = cssDeclarationLine(".chrome-menu-item {")
+        assertWithMessage("CV11 — .chrome-menu-item 이 body-large size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-large-size)")
+    }
+
+    /**
+     * CV12 — LIBRARY AppBar 제목 타이포 var() 참조 pin(guard-first) — titleLarge 22(구형 20px/700
+     * 하드코딩). `chrome-appbar` 인라인 전환 행이라 css class 가 아닌 `stageContent(LIBRARY)`
+     * 산출물 라인을 스코프로 한다(§4.5.3 "인라인 전환 행은 대표 사용처 라인").
+     */
+    @Test
+    fun CV12_libraryAppBarTitleReferencesTitleLargeVars() {
+        val library = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY
+        )
+        val line = library.lines().single { ">라이브러리</div>" in it }
+        assertWithMessage("CV12 — LIBRARY AppBar 제목이 title-large size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-title-large-size)")
+        assertWithMessage("CV12 — LIBRARY AppBar 제목이 title-large weight var 를 참조하지 않는다")
+            .that(line).contains("font-weight: var(--md-sys-typescale-title-large-weight)")
+    }
+
+    /**
+     * CV13 — LIBRARY 카드 이름 타이포 var() 참조 pin(guard-first) — bodyMedium 14(구형
+     * 12px/700). `.chrome-card-meta` 기본값(override 없는 콜사이트가 카드 이름 유일)을 스코프로
+     * 한다 — 파일 크기·수정일 행은 각자 인라인 11px override 를 보유해 무영향이다.
+     */
+    @Test
+    fun CV13_libraryCardNameReferencesBodyMediumVar() {
+        val line = cssDeclarationLine(".chrome-card-meta {")
+        assertWithMessage("CV13 — .chrome-card-meta 기본값이 body-medium size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-medium-size)")
+    }
+
+    /**
+     * CV14 — LIBRARY_EMPTY 제목/부제 타이포 var() 참조 pin(guard-first) — headlineSmall 24
+     * (구형 22px/700) + bodyMedium 14(구형 14px, 그대로였으나 var 미참조). 두 서브파트를
+     * 하나의 pin 에 담는다(§4.5.3 "행당 대표 1핀", CV5 의 2-서브파트 선례와 동형).
+     */
+    @Test
+    fun CV14_libraryEmptyTitleAndSubtitleReferenceHeadlineSmallAndBodyMediumVars() {
+        val libraryEmpty = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY_EMPTY
+        )
+        val titleLine = libraryEmpty.lines().single { ">문서가 없습니다</div>" in it }
+        assertWithMessage("CV14 — LIBRARY_EMPTY 제목이 headline-small size var 를 참조하지 않는다")
+            .that(titleLine).contains("font-size: var(--md-sys-typescale-headline-small-size)")
+
+        val subtitleLine = libraryEmpty.lines().single { "새 문서를 만들어 시작하세요</div>" in it }
+        assertWithMessage("CV14 — LIBRARY_EMPTY 부제가 body-medium size var 를 참조하지 않는다")
+            .that(subtitleLine).contains("font-size: var(--md-sys-typescale-body-medium-size)")
     }
 
     /**

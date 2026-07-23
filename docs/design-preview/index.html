@@ -259,19 +259,20 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .chrome-fab { position: absolute; box-sizing: border-box; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); display: flex; align-items: center; justify-content: center; font-size: 49.00px; box-shadow: 0 3.50px 10.50px rgba(0,0,0,0.3); }
 .chrome-card { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); overflow: hidden; box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3); }
 .chrome-card-thumb { position: absolute; box-sizing: border-box; top: 0; left: 0; background: var(--md-sys-color-surface-variant); }
-.chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; padding: 0 14.00px; font-size: 21.00px; }
+.chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; padding: 0 14.00px; font-size: var(--md-sys-typescale-body-medium-size); }
 .chrome-dialog-scrim { position: absolute; box-sizing: border-box; background: rgba(0,0,0,0.4); }
-.chrome-dialog { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-extra-large); padding: 35.00px; box-shadow: 0 7.00px 21.00px rgba(0,0,0,0.4); }
-.chrome-dialog-title { font-size: 31.50px; font-weight: 700; margin: 0 0 21.00px 0; }
-.chrome-dialog-text { font-size: 22.75px; line-height: 1.5; margin: 0 0 28.00px 0; }
+.chrome-dialog { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-extra-large); padding: 42.00px; box-shadow: 0 7.00px 21.00px rgba(0,0,0,0.4); }
+.chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); margin: 0 0 21.00px 0; }
+.chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); line-height: 1.5; margin: 0 0 28.00px 0; }
 .chrome-dialog-field { border: 1.75px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 14.00px 17.50px; font-size: 22.75px; margin-bottom: 28.00px; color: var(--md-sys-color-on-surface); }
 .chrome-dialog-actions { text-align: right; }
 .chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); padding: 14.00px 21.00px; margin-left: 14.00px; }
 .chrome-textbutton--error { color: var(--md-sys-color-error); }
 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 28.00px; font-size: 22.75px; box-shadow: 0 3.50px 10.50px rgba(0,0,0,0.3); }
 .chrome-menu { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 3.50px 14.00px rgba(0,0,0,0.35); overflow: hidden; }
-.chrome-menu-item { display: flex; align-items: center; padding: 0 24.50px; font-size: 22.75px; }
+.chrome-menu-item { display: flex; align-items: center; padding: 0 24.50px; font-size: var(--md-sys-typescale-body-large-size); }
 .chrome-menu-item--error { color: var(--md-sys-color-error); }
+.chrome-empty-icon { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: var(--md-sys-color-on-surface-variant); }
 /* viewer-css:begin */
 body { padding-top: 64.00px; }
 .viewer-toolbar { position: fixed; top: 0; left: 0; right: 0; height: 48.00px; z-index: 100; background: #222222; color: #EEEEEE; display: flex; align-items: center; gap: 8px; padding: 0 16px; font: 13px sans-serif; }
@@ -633,9 +634,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + HOME 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -670,9 +671,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + HOME 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -707,9 +708,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + DRAW 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -770,9 +771,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + DRAW 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -833,9 +834,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + DRAW 탭 — 형광펜</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -897,9 +898,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + DRAW 탭 — 형광펜</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -961,9 +962,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + DRAW 탭 — 지우개</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -993,9 +994,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + DRAW 탭 — 지우개</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1025,9 +1026,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + INSERT 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1087,9 +1088,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + INSERT 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1149,9 +1150,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + INSERT 탭 — 단색 채우기</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1216,9 +1217,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + INSERT 탭 — 단색 채우기</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1283,9 +1284,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + INSERT 탭 — 이미지 선택</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1346,9 +1347,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + INSERT 탭 — 이미지 선택</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1409,9 +1410,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + LAYOUT 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1436,9 +1437,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + LAYOUT 탭</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1463,9 +1464,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + LAYOUT 탭 — 사용자 정의 여백</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1498,9 +1499,9 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Toolbar + LAYOUT 탭 — 사용자 정의 여백</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-icon-btn" style="left:14.00px; top:21.00px; width:70.00px; height:70.00px;">←</div><div class="chrome-value" style="left:91.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">새 문서</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2707.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↶</div><div class="chrome-icon-btn chrome-icon-btn--disabled" style="left:2791.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">↷</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px; color: var(--md-sys-color-on-surface-variant);">⋮</div></div>
 <div class="chrome-panel chrome-thumb" style="left:0.00px; top:112.00px; width:210.00px; height:1736.00px;">
-<div class="chrome-thumb-page" style="left:28.00px; top:42.00px; width:154.00px; height:210.00px;">1</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:287.00px; width:154.00px; height:210.00px;">2</div>
-<div class="chrome-thumb-page" style="left:28.00px; top:532.00px; width:154.00px; height:210.00px;">3</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:0.00px; width:182.00px; height:272.00px;">1</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:300.00px; width:182.00px; height:272.00px;">2</div>
+<div class="chrome-thumb-page" style="left:14.00px; top:600.00px; width:182.00px; height:272.00px;">3</div>
 </div>
 <div class="chrome-panel chrome-canvas" style="left:210.00px; top:112.00px; width:2329.25px; height:1736.00px;">캔버스</div>
 <div class="chrome-panel chrome-toolbar" style="left:2539.25px; top:112.00px; width:420.00px; height:1736.00px;">
@@ -1531,68 +1532,70 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 </section>
 <section class="stage stage--light stage--group-library" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Library 화면</div>
-<div class="chrome-appbar" style="width:2959.25px; height:112.00px; padding-left:28.00px; font-size:35.00px; font-weight:700;">라이브러리<div class="chrome-icon-btn" style="left:2861.25px; top:21.00px; width:70.00px; height:70.00px;">⇩</div></div>
+<div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-value" style="left:28.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px;">⇩</div></div>
 <div class="chrome-card" style="left:42.00px; top:154.00px; width:455.00px; height:637.00px;">
 <div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px; font-weight:700;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">1학기 강의노트</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">1.2 MB</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-20</div>
-<div class="chrome-icon-btn" style="right:7.00px; top:7.00px; left:auto; width:49.00px; height:49.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
+<div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-card" style="left:539.00px; top:154.00px; width:455.00px; height:637.00px;">
 <div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px; font-weight:700;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">프로젝트 기획안</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">860 KB</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-18</div>
-<div class="chrome-icon-btn" style="right:7.00px; top:7.00px; left:auto; width:49.00px; height:49.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
+<div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-card" style="left:1036.00px; top:154.00px; width:455.00px; height:637.00px;">
 <div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px; font-weight:700;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">회의록 0512</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">2.4 MB</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-05-12</div>
-<div class="chrome-icon-btn" style="right:7.00px; top:7.00px; left:auto; width:49.00px; height:49.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
+<div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2819.25px; top:1708.00px; width:98.00px; height:98.00px;">+</div>
 </section>
 <section class="stage stage--dark stage--group-library" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Library 화면</div>
-<div class="chrome-appbar" style="width:2959.25px; height:112.00px; padding-left:28.00px; font-size:35.00px; font-weight:700;">라이브러리<div class="chrome-icon-btn" style="left:2861.25px; top:21.00px; width:70.00px; height:70.00px;">⇩</div></div>
+<div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-value" style="left:28.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px;">⇩</div></div>
 <div class="chrome-card" style="left:42.00px; top:154.00px; width:455.00px; height:637.00px;">
 <div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px; font-weight:700;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">1학기 강의노트</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">1.2 MB</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-20</div>
-<div class="chrome-icon-btn" style="right:7.00px; top:7.00px; left:auto; width:49.00px; height:49.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
+<div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-card" style="left:539.00px; top:154.00px; width:455.00px; height:637.00px;">
 <div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px; font-weight:700;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">프로젝트 기획안</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">860 KB</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-18</div>
-<div class="chrome-icon-btn" style="right:7.00px; top:7.00px; left:auto; width:49.00px; height:49.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
+<div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-card" style="left:1036.00px; top:154.00px; width:455.00px; height:637.00px;">
 <div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px; font-weight:700;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">회의록 0512</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">2.4 MB</div>
 <div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-05-12</div>
-<div class="chrome-icon-btn" style="right:7.00px; top:7.00px; left:auto; width:49.00px; height:49.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
+<div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2819.25px; top:1708.00px; width:98.00px; height:98.00px;">+</div>
 </section>
 <section class="stage stage--light stage--group-library" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Library 빈 상태</div>
-<div class="chrome-appbar" style="width:2959.25px; height:112.00px; padding-left:28.00px; font-size:35.00px; font-weight:700;">라이브러리</div>
-<div class="chrome-value" style="left:1129.63px; top:889.00px; width:700.00px; height:56.00px; text-align:center; font-size:38.50px; font-weight:700;">문서가 없습니다</div>
-<div class="chrome-sublabel" style="left:1129.63px; top:952.00px; width:700.00px; height:35.00px; text-align:center; font-size:24.50px;">새 문서를 만들어 시작하세요</div>
+<div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-value" style="left:28.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div></div>
+<div class="chrome-empty-icon" style="left:1409.63px; top:787.50px; width:140.00px; height:140.00px; font-size:140.00px;">📄</div>
+<div class="chrome-value" style="left:1129.63px; top:955.50px; width:700.00px; height:56.00px; text-align:center; font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height);">문서가 없습니다</div>
+<div class="chrome-sublabel" style="left:1129.63px; top:1025.50px; width:700.00px; height:35.00px; text-align:center; font-size: var(--md-sys-typescale-body-medium-size);">새 문서를 만들어 시작하세요</div>
 <div class="chrome-fab" style="left:2819.25px; top:1708.00px; width:98.00px; height:98.00px;">+</div>
 </section>
 <section class="stage stage--dark stage--group-library" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Library 빈 상태</div>
-<div class="chrome-appbar" style="width:2959.25px; height:112.00px; padding-left:28.00px; font-size:35.00px; font-weight:700;">라이브러리</div>
-<div class="chrome-value" style="left:1129.63px; top:889.00px; width:700.00px; height:56.00px; text-align:center; font-size:38.50px; font-weight:700;">문서가 없습니다</div>
-<div class="chrome-sublabel" style="left:1129.63px; top:952.00px; width:700.00px; height:35.00px; text-align:center; font-size:24.50px;">새 문서를 만들어 시작하세요</div>
+<div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-value" style="left:28.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div></div>
+<div class="chrome-empty-icon" style="left:1409.63px; top:787.50px; width:140.00px; height:140.00px; font-size:140.00px;">📄</div>
+<div class="chrome-value" style="left:1129.63px; top:955.50px; width:700.00px; height:56.00px; text-align:center; font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height);">문서가 없습니다</div>
+<div class="chrome-sublabel" style="left:1129.63px; top:1025.50px; width:700.00px; height:35.00px; text-align:center; font-size: var(--md-sys-typescale-body-medium-size);">새 문서를 만들어 시작하세요</div>
 <div class="chrome-fab" style="left:2819.25px; top:1708.00px; width:98.00px; height:98.00px;">+</div>
 </section>
 <section class="stage stage--light stage--group-overlays" style="background: var(--md-sys-color-background);">
@@ -1604,8 +1607,8 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-dialog-scrim" style="left:1645.00px; top:70.00px; width:805.00px; height:455.00px;"></div>
 <div class="chrome-dialog" style="left:1680.00px; top:105.00px; width:735.00px;"><div class="chrome-dialog-title">문서를 열 수 없습니다</div><div class="chrome-dialog-text">항목을 찾을 수 없습니다</div><div class="chrome-dialog-actions"><span class="chrome-textbutton">확인</span></div></div>
 <div class="chrome-snackbar" style="left:70.00px; top:630.00px; width:980.00px; height:84.00px;">서식 적용 실패: IllegalStateException</div>
-<div class="chrome-menu" style="left:70.00px; top:787.50px; width:280.00px;"><div class="chrome-menu-item" style="height:77.00px;">⛶ 자르기</div><div class="chrome-menu-item chrome-menu-item--error" style="height:77.00px;">✕ 삭제</div></div>
-<div class="chrome-menu" style="left:70.00px; top:1011.50px; width:280.00px;"><div class="chrome-menu-item chrome-menu-item--error" style="height:77.00px;">✕ 삭제</div></div>
+<div class="chrome-menu" style="left:70.00px; top:787.50px; width:280.00px;"><div class="chrome-menu-item" style="height:84.00px;">⛶ 자르기</div><div class="chrome-menu-item chrome-menu-item--error" style="height:84.00px;">✕ 삭제</div></div>
+<div class="chrome-menu" style="left:70.00px; top:1025.50px; width:280.00px;"><div class="chrome-menu-item chrome-menu-item--error" style="height:84.00px;">✕ 삭제</div></div>
 </section>
 <section class="stage stage--dark stage--group-overlays" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">다이얼로그 · Snackbar · 선택 메뉴</div>
@@ -1616,8 +1619,8 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-dialog-scrim" style="left:1645.00px; top:70.00px; width:805.00px; height:455.00px;"></div>
 <div class="chrome-dialog" style="left:1680.00px; top:105.00px; width:735.00px;"><div class="chrome-dialog-title">문서를 열 수 없습니다</div><div class="chrome-dialog-text">항목을 찾을 수 없습니다</div><div class="chrome-dialog-actions"><span class="chrome-textbutton">확인</span></div></div>
 <div class="chrome-snackbar" style="left:70.00px; top:630.00px; width:980.00px; height:84.00px;">서식 적용 실패: IllegalStateException</div>
-<div class="chrome-menu" style="left:70.00px; top:787.50px; width:280.00px;"><div class="chrome-menu-item" style="height:77.00px;">⛶ 자르기</div><div class="chrome-menu-item chrome-menu-item--error" style="height:77.00px;">✕ 삭제</div></div>
-<div class="chrome-menu" style="left:70.00px; top:1011.50px; width:280.00px;"><div class="chrome-menu-item chrome-menu-item--error" style="height:77.00px;">✕ 삭제</div></div>
+<div class="chrome-menu" style="left:70.00px; top:787.50px; width:280.00px;"><div class="chrome-menu-item" style="height:84.00px;">⛶ 자르기</div><div class="chrome-menu-item chrome-menu-item--error" style="height:84.00px;">✕ 삭제</div></div>
+<div class="chrome-menu" style="left:70.00px; top:1025.50px; width:280.00px;"><div class="chrome-menu-item chrome-menu-item--error" style="height:84.00px;">✕ 삭제</div></div>
 </section>
 </div>
 </div>
