@@ -36,8 +36,9 @@ import java.io.File
  * chrome 목업 내부 컨트롤 치수 충실도 오라클 — 실노드 축(CD, 고정 dp 크기·x-위치/갭 한정) +
  * 목업 px pin(CM — 크기·x축)·세로 리듬 pin(CY)·force-text 패널 폭 소스 앵커(CS1)를 검증한다.
  * 파일명의 "Dimension" 은 컨트롤 충실도 오라클의 총칭이며, 타이포 var() 참조 pin(CV) 도 이
- * 동일 파일이 담는다. CM/CY 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되므로
- * (§4.5.3), 현재 CM1/CM2/CM6 + CY3 만 존재하고 나머지는 대응 컨트롤 재작화와 함께 늘어난다.
+ * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되므로
+ * (§4.5.3), 현재 CM1/CM2/CM3/CM4/CM5/CM6/CM7 + CY1/CY2/CY3/CY4 + CV1~CV8 이 존재하고
+ * 다이얼로그·메뉴·Library 분(CM8/CM9 + 해당 CV) 은 D51 확장 표면 후속 Stage 에서 늘어난다.
  *
  * [ChromeTabMockupParityTest] 가 상태(선택·개수) parity 를 전담하고 [EditorAppBarMockupParityTest]
  * 가 AppBar 밴드 기하를 전담하는 것과 병렬로, 본 파일은 Toolbar 4탭 내부 컨트롤의 **치수**
@@ -500,8 +501,275 @@ class ChromeControlDimensionParityTest : BaseTest() {
     }
 
     /**
+     * CM3 — HOME `chrome-dropdown`(폰트 크기) 목업 px pin(guard-first).
+     *
+     * `TEXTFIELD_HEIGHT_DP`(56dp) 전환 — 구형 `CONTROL_HEIGHT_DP`(40dp, 70.00px) 였던 이전
+     * 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CM3_homeDropdownHeightPxPinMatchesTextFieldHeightDp() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT,
+            "chrome-dropdown"
+        )
+        assertWithMessage("CM3 — HOME chrome-dropdown 라인 수(폰트 크기 1개)가 예상과 다르다")
+            .that(lines).hasSize(1)
+        assertWithMessage("CM3 — chrome-dropdown 높이가 56dp(98.00px) 가 아니다")
+            .that(lines.single())
+            .contains("height:98.00px")
+    }
+
+    /**
+     * CM4 — DRAW `chrome-slider-track`/`chrome-slider-thumb` 목업 px pin(guard-first).
+     *
+     * Slider 신형 재작화 — track 16dp(28.00px)·handle bar 44dp(77.00px). 구형
+     * track 4dp(7.00px)·thumb 16dp(28.00px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CM4_drawSliderTrackAndThumbPxPinMatchesNewGeometry() {
+        val trackLines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT,
+            "chrome-slider-track"
+        )
+        assertWithMessage("CM4 — DRAW chrome-slider-track 라인 수(슬라이더 1개)가 예상과 다르다")
+            .that(trackLines).hasSize(1)
+        assertWithMessage("CM4 — chrome-slider-track 높이가 16dp(28.00px) 가 아니다")
+            .that(trackLines.single())
+            .contains("height:28.00px")
+
+        val thumbLines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT,
+            "chrome-slider-thumb"
+        )
+        assertWithMessage("CM4 — DRAW chrome-slider-thumb 라인 수(슬라이더 1개)가 예상과 다르다")
+            .that(thumbLines).hasSize(1)
+        assertWithMessage("CM4 — chrome-slider-thumb 높이가 44dp(77.00px) 가 아니다")
+            .that(thumbLines.single())
+            .contains("height:77.00px")
+    }
+
+    /**
+     * CM5 — DRAW `chrome-switch-track` 목업 px pin(guard-first).
+     *
+     * Switch 이원 모델 — track 52×32dp(91.00px×56.00px, `SwitchTokens.TrackWidth`/
+     * `TrackHeight`). 구형 36×20dp(63.00px×35.00px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     * Section 0(on)·Section 4(off) 양쪽 모두 동일 track 치수라 2건 전부 검사한다.
+     */
+    @Test
+    fun CM5_drawSwitchTrackPxPinMatchesSwitchTokens() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT,
+            "chrome-switch-track"
+        )
+        assertWithMessage("CM5 — DRAW chrome-switch-track 라인 수(Section 0 + Section 4 = 2)가 예상과 다르다")
+            .that(lines).hasSize(2)
+        for (line in lines) {
+            assertWithMessage("CM5 — chrome-switch-track 이 52×32dp(91.00px×56.00px) 가 아니다: $line")
+                .that(line)
+                .contains("width:91.00px; height:56.00px")
+        }
+    }
+
+    /**
+     * CM7 — LAYOUT `chrome-textfield`(사용자 정의 여백 2×2) 목업 px pin(guard-first).
+     *
+     * `TEXTFIELD_HEIGHT_DP`(56dp) 전환 — 구형 48dp(84.00px) 였던 이전 값은 이 pin 이 RED 로
+     * 봉인한다.
+     */
+    @Test
+    fun CM7_layoutTextFieldHeightPxPinMatchesTextFieldHeightDp() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_CUSTOM_MARGIN,
+            "chrome-textfield"
+        )
+        assertWithMessage("CM7 — LAYOUT chrome-textfield 라인 수(2×2=4)가 예상과 다르다")
+            .that(lines).hasSize(4)
+        for (line in lines) {
+            assertWithMessage("CM7 — chrome-textfield 높이가 56dp(98.00px) 가 아니다: $line")
+                .that(line)
+                .contains("height:98.00px")
+        }
+    }
+
+    /**
+     * CY1 — HOME "서식" 라벨 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(12) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+12) 드롭다운 top 92
+     * →(56+12) spacer top 160 →(4+12) "서식" 176dp = 308.00px. 구 모델(라벨 20+6 · 컨트롤
+     * 40+16)의 146dp(255.50px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CY1_homeFormatLabelTopPxPinMatchesSpacedByHandCalc() {
+        val homeDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT
+        )
+        val label = homeDefault.lines().single { ">서식</div>" in it }
+
+        assertWithMessage("CY1 — HOME \"서식\" 라벨 top 이 176dp(308.00px) 가 아니다")
+            .that(label)
+            .contains("top:308.00px")
+    }
+
+    /**
+     * CY2 — DRAW "펜 타입" 라벨 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(16) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+16) 스위치 top 96
+     * →(52+16) spacer top 164 →(8+16) "펜 타입" 188dp = 329.00px. 구 모델(라벨 20+6 · 스위치
+     * 44+16)의 150dp(262.50px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CY2_drawPenTypeLabelTopPxPinMatchesSpacedByHandCalc() {
+        val drawDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT
+        )
+        val label = drawDefault.lines().single { ">펜 타입</div>" in it }
+
+        assertWithMessage("CY2 — DRAW \"펜 타입\" 라벨 top 이 188dp(329.00px) 가 아니다")
+            .that(label)
+            .contains("top:329.00px")
+    }
+
+    /**
+     * CY4 — LAYOUT "방향" 라벨 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(16) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+16) 드롭다운 top 96
+     * →(56+16) 구분선 top 168 →(1+16) "방향" 185dp = 323.75px. 구 모델(라벨 20+6 · 컨트롤
+     * 40+16 · 구분선 1+16)의 163dp(285.25px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CY4_layoutOrientationLabelTopPxPinMatchesSpacedByHandCalc() {
+        val layoutDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT
+        )
+        val label = layoutDefault.lines().single { ">방향</div>" in it }
+
+        assertWithMessage("CY4 — LAYOUT \"방향\" 라벨 top 이 185dp(323.75px) 가 아니다")
+            .that(label)
+            .contains("top:323.75px")
+    }
+
+    /**
+     * [prefix] 로 시작하는 CSS 규칙 선언 라인 하나를 [DesignPreviewChromeMockupGenerator.css]
+     * 산출물에서 찾는다 — 각 규칙이 단일 문자열 결합(개행 없음)으로 emit 되므로 `.lines()`
+     * 로 정확히 한 줄에 대응한다(CV pin 의 "CSS class 선언 라인" 스코프).
+     */
+    private fun cssDeclarationLine(prefix: String): String =
+        DesignPreviewChromeMockupGenerator.css().lines().single { it.trimStart().startsWith(prefix) }
+
+    /**
+     * CV1 — `.chrome-tab` 타이포 var() 참조 pin(guard-first, §4.4 표 상단 행 "3종").
+     *
+     * Tab titleSmall 14/Medium — 손전사 px 리터럴(13px/700) 이었던 이전 값은 이 pin 이 RED 로
+     * 봉인한다. C4 게이트는 신규 CSS 변수 **선언**만 검사하고 참조 롤 정합은 검사하지 않으므로
+     * (§4.5.3 CV 취지), 이 pin 이 롤 오사상 사각을 봉쇄한다.
+     */
+    @Test
+    fun CV1_chromeTabReferencesTitleSmallVars() {
+        val line = cssDeclarationLine(".chrome-tab {")
+        assertWithMessage("CV1 — .chrome-tab 이 title-small size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-title-small-size)")
+        assertWithMessage("CV1 — .chrome-tab 이 title-small line-height var 를 참조하지 않는다")
+            .that(line).contains("line-height: var(--md-sys-typescale-title-small-line-height)")
+        assertWithMessage("CV1 — .chrome-tab 이 title-small weight var 를 참조하지 않는다")
+            .that(line).contains("font-weight: var(--md-sys-typescale-title-small-weight)")
+    }
+
+    /**
+     * CV2 — `.chrome-label` 타이포 var() 참조 pin(guard-first, weight 교정 행).
+     *
+     * labelMedium 12/Medium — 손전사 12px, weight 700(Bold 과대 표현) 이었던 이전 값을 이 pin 이
+     * RED 로 봉인한다(weight 가 격차 본질이라 size 뿐 아니라 weight 도 pin).
+     */
+    @Test
+    fun CV2_chromeLabelReferencesLabelMediumVars() {
+        val line = cssDeclarationLine(".chrome-label {")
+        assertWithMessage("CV2 — .chrome-label 이 label-medium size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-label-medium-size)")
+        assertWithMessage("CV2 — .chrome-label 이 label-medium weight var 를 참조하지 않는다")
+            .that(line).contains("font-weight: var(--md-sys-typescale-label-medium-weight)")
+    }
+
+    /** CV3 — `.chrome-sublabel` 타이포 var() 참조 pin(guard-first) — bodySmall 12(구형 11px). */
+    @Test
+    fun CV3_chromeSublabelReferencesBodySmallVar() {
+        val line = cssDeclarationLine(".chrome-sublabel {")
+        assertWithMessage("CV3 — .chrome-sublabel 이 body-small size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-small-size)")
+    }
+
+    /** CV4 — `.chrome-value` 타이포 var() 참조 pin(guard-first) — bodyMedium 14(구형 13px). */
+    @Test
+    fun CV4_chromeValueReferencesBodyMediumVar() {
+        val line = cssDeclarationLine(".chrome-value {")
+        assertWithMessage("CV4 — .chrome-value 가 body-medium size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-medium-size)")
+    }
+
+    /**
+     * CV5 — `.chrome-segment` 타이포 var() 참조 pin(guard-first, 기본+패턴 세그먼트 인라인
+     * 변형 양쪽).
+     *
+     * 기본 labelLarge 14 는 class 선언에서, 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:392`/
+     * `:617` 명시 labelSmall) 한정 labelSmall 은 대표 사용처 인라인에서 참조한다(§4.5.3 "인라인
+     * 전환 행은 대표 사용처 라인").
+     */
+    @Test
+    fun CV5_chromeSegmentReferencesLabelLargeAndPatternUsesLabelSmall() {
+        val baseLine = cssDeclarationLine(".chrome-segment {")
+        assertWithMessage("CV5 — .chrome-segment 가 label-large size var 를 참조하지 않는다")
+            .that(baseLine).contains("font-size: var(--md-sys-typescale-label-large-size)")
+
+        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
+        )
+        val patternSegmentLine = insertDefault.lines().single { "class=\"chrome-segment" in it && "실선" in it }
+        assertWithMessage("CV5 — INSERT 선 패턴 세그먼트(대표 \"실선\")가 label-small size var 인라인 재정의를 참조하지 않는다")
+            .that(patternSegmentLine)
+            .contains("font-size: var(--md-sys-typescale-label-small-size)")
+    }
+
+    /**
+     * CV6 — `.chrome-outlined-btn`/`.chrome-textbutton` 타이포 var() 참조 pin(guard-first).
+     *
+     * labelLarge 14/Medium — `.chrome-textbutton` 은 구형 700(Bold 과대 표현) 이었던 weight 도
+     * 함께 교정한다.
+     */
+    @Test
+    fun CV6_chromeOutlinedBtnAndTextButtonReferenceLabelLargeVars() {
+        val outlinedLine = cssDeclarationLine(".chrome-outlined-btn {")
+        assertWithMessage("CV6 — .chrome-outlined-btn 이 label-large size var 를 참조하지 않는다")
+            .that(outlinedLine).contains("font-size: var(--md-sys-typescale-label-large-size)")
+
+        val textButtonLine = cssDeclarationLine(".chrome-textbutton {")
+        assertWithMessage("CV6 — .chrome-textbutton 이 label-large size var 를 참조하지 않는다")
+            .that(textButtonLine).contains("font-size: var(--md-sys-typescale-label-large-size)")
+        assertWithMessage("CV6 — .chrome-textbutton 이 label-large weight var 를 참조하지 않는다")
+            .that(textButtonLine).contains("font-weight: var(--md-sys-typescale-label-large-weight)")
+    }
+
+    /** CV7 — `.chrome-dropdown`/`.chrome-textfield` 타이포 var() 참조 pin(guard-first) — bodyLarge 16. */
+    @Test
+    fun CV7_chromeDropdownAndTextFieldReferenceBodyLargeVar() {
+        val dropdownLine = cssDeclarationLine(".chrome-dropdown {")
+        assertWithMessage("CV7 — .chrome-dropdown 이 body-large size var 를 참조하지 않는다")
+            .that(dropdownLine).contains("font-size: var(--md-sys-typescale-body-large-size)")
+
+        val textFieldLine = cssDeclarationLine(".chrome-textfield {")
+        assertWithMessage("CV7 — .chrome-textfield 가 body-large size var 를 참조하지 않는다")
+            .that(textFieldLine).contains("font-size: var(--md-sys-typescale-body-large-size)")
+    }
+
+    /** CV8 — `.chrome-shape-btn` 라벨 타이포 var() 참조 pin(guard-first) — labelSmall 11. */
+    @Test
+    fun CV8_chromeShapeBtnReferencesLabelSmallVar() {
+        val line = cssDeclarationLine(".chrome-shape-btn {")
+        assertWithMessage("CV8 — .chrome-shape-btn 이 label-small size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-label-small-size)")
+    }
+
+    /**
      * CS1 — `EditorScreen.kt` 소스 텍스트에서 `.width(120.dp)`(페이지 썸네일 패널)와
-     * `.width(240.dp)`(Toolbar 패널) 리터럴이 각각 파일 내 유일함을 검사한다(D48=B).
+     * `.width(240.dp)`(Toolbar 패널) 리터럴이 각각 파일 내 유일함을 검사한다(force-text 소스 앵커).
      *
      * 실 노드 측정이 아니라 소스 텍스트 정적 검사다 — `EditorScreen` 은 Koin/ViewModel 3종 +
      * `EditorDependencies` 결선이 필요해 단독 조성 선례가 없고(Investigation §4.3-b), 두

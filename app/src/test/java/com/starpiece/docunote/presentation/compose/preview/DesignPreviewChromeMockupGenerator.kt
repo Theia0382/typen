@@ -37,7 +37,8 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
  */
 object DesignPreviewChromeMockupGenerator {
 
-    // ===== 레이아웃 치수 (dp, 실 chrome 코드 치수 반영) =====
+    // ===== 레이아웃 치수 (dp, 실 chrome 코드 리터럴 + material3 1.3.0 토큰 실측 미러 —
+    // 출처는 상수별 주석) =====
 
     private const val THUMB_PANEL_WIDTH_DP = 120.0
     private const val TOOLBAR_WIDTH_DP = 240.0
@@ -93,14 +94,56 @@ object DesignPreviewChromeMockupGenerator {
     /** `OutlinedSegmentedButtonTokens.ContainerHeight` — OutlinedButton 과 우연 일치값이라 분리. */
     private const val SEGMENTED_HEIGHT_DP = 40.0
 
+    /** `TextFieldDefaults.MinHeight` — 드롭다운·여백 필드 공용(동일 토큰). */
+    private const val TEXTFIELD_HEIGHT_DP = 56.0
+
     /**
-     * 드롭다운·Slider 행 높이 — `TextFieldDefaults.MinHeight`(56dp)·Slider 실측치(F-2) 로 각각
-     * 교체될 때까지 두 소비처(dropdown/slider) 한정으로 존치한다(dropdown 자체는 값보존 스왑
-     * 대상이 아니라 emit 변경 대상이라 이 상수 삭제와 원자적으로 처리해야 한다).
+     * DRAW Slider 노드 실측(F-2) — `ChromeControlDimensionParityTest` CD5 pre-probe(확대 창
+     * `w1280dp-h1280dp-land`)로 확정한 행 높이 목표값. 기본 창에서는 세로 예산 고갈로
+     * 16dp 로 잘못 코어스되므로, 이 값은 실기기 조성과 무관한 확대 창 실측치다.
      */
-    private const val CONTROL_HEIGHT_DP = 40.0
+    private const val SLIDER_ROW_HEIGHT_DP = 44.0
 
     private const val DIVIDER_HEIGHT_DP = 1.0
+
+    // ===== Slider 내부 기하(`SliderTokens` 바이트코드 javap 실측 —
+    // material3-release-runtime.jar `<clinit>` 상수 로드 확인. 내측 코너만 토큰 부재로 근사) =====
+
+    /** `SliderTokens.ActiveTrackHeight`/`InactiveTrackHeight`. */
+    private const val SLIDER_TRACK_HEIGHT_DP = 16.0
+
+    /** `SliderTokens.HandleWidth`. */
+    private const val SLIDER_HANDLE_WIDTH_DP = 4.0
+
+    /** `SliderTokens.HandleHeight`. */
+    private const val SLIDER_HANDLE_HEIGHT_DP = 44.0
+
+    /** `SliderTokens.ActiveHandlePadding` — handle 과 track/fill 사이 간격. */
+    private const val SLIDER_HANDLE_TRACK_GAP_DP = 6.0
+
+    /** `SliderTokens.StopIndicatorSize` — tick 원점 지름. */
+    private const val SLIDER_TICK_SIZE_DP = 4.0
+
+    /**
+     * track/fill 의 handle 인접단 소코너 근사(px 시각 전용, oracle 비대상 — Slider 내부 기하는
+     * 단일 semantics 노드라 전체 bounds 까지만 오라클 대상이다, `ChromeControlDimensionParityTest`
+     * CD5 KDoc). 바이트코드에 대응 토큰이 없어 정확한 M3 산식이 아니라 시각 근사임을 명시한다.
+     */
+    private const val SLIDER_INNER_CORNER_DP = 2.0
+
+    // ===== Switch 이원(`SwitchTokens` 바이트코드 javap 실측) =====
+
+    /** `SwitchTokens.TrackWidth`. */
+    private const val SWITCH_TRACK_WIDTH_DP = 52.0
+
+    /** `SwitchTokens.TrackHeight`. */
+    private const val SWITCH_TRACK_HEIGHT_DP = 32.0
+
+    /** `SwitchTokens.SelectedHandleWidth`/`SelectedHandleHeight`. */
+    private const val SWITCH_THUMB_ON_DP = 24.0
+
+    /** `SwitchTokens.UnselectedHandleWidth`/`UnselectedHandleHeight`. */
+    private const val SWITCH_THUMB_OFF_DP = 16.0
 
     // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
 
@@ -142,6 +185,39 @@ object DesignPreviewChromeMockupGenerator {
 
     /** SegmentedButton 항목 하나 — 선택 시 체크마크, 비선택 시 [inactiveGlyph] 접두(있는 경우)로 emit. */
     private data class SegItem(val label: String, val selected: Boolean, val inactiveGlyph: String? = null)
+
+    // ===== 도형 타입 grid (intrinsic-hug 근사) =====
+
+    /** 도형 grid 셀 하나 — 아이콘 근사 글리프(상) + 라벨(하) 2단(§4.3.4). */
+    private data class ShapeGridItem(val glyph: String, val label: String)
+
+    private val SHAPE_GRID_ITEMS = listOf(
+        ShapeGridItem("―", "직선"),
+        ShapeGridItem("▭", "사각형"),
+        ShapeGridItem("○", "타원"),
+        ShapeGridItem("→", "화살표"),
+        ShapeGridItem("△", "다각형"),
+        ShapeGridItem("T", "텍스트")
+    )
+
+    /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:722-743`. */
+    private const val SHAPE_GRID_CELL_HEIGHT_DP = 54.0
+
+    /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:722-743` `Icon` 크기. */
+    private const val SHAPE_GRID_ICON_DP = 20.0
+
+    /** `FlowRow spacedBy(8)` — `InsertTab.kt:241-242`(가로·세로 공유 gap). */
+    private const val SHAPE_GRID_GAP_DP = 8.0
+
+    /**
+     * 도형 grid 셀 폭의 intrinsic-hug 근사 — h패딩 24dp(양쪽 12dp) + max(아이콘 20dp,
+     * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
+     * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
+     * 없다 — 이 산식은 근사이며, 셀 폭 축은 oracle 대상에서 제외한다(텍스트 파생 축의
+     * x축 연장, `ChromeControlDimensionParityTest` §대상 축 제외 KDoc).
+     */
+    private fun shapeGridCellWidth(label: String): Double =
+        2 * 12.0 + maxOf(SHAPE_GRID_ICON_DP, label.length * 11.0)
 
     // ===== 공개 API =====
 
@@ -239,8 +315,10 @@ object DesignPreviewChromeMockupGenerator {
         appendLine(".chrome-toolbar { background: var(--md-sys-color-surface); }")
         appendLine(
             ".chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; " +
-                "font-size: ${13.0.px()}; font-weight: 700; display: flex; align-items: center; " +
-                "justify-content: center; }"
+                "font-size: var(--md-sys-typescale-title-small-size); " +
+                "line-height: var(--md-sys-typescale-title-small-line-height); " +
+                "font-weight: var(--md-sys-typescale-title-small-weight); display: flex; " +
+                "align-items: center; justify-content: center; }"
         )
         appendLine(
             ".chrome-tab--active { color: var(--md-sys-color-primary); " +
@@ -249,29 +327,40 @@ object DesignPreviewChromeMockupGenerator {
         appendLine(".chrome-tab--inactive { color: var(--md-sys-color-on-surface-variant); }")
         appendLine(
             ".chrome-label { position: absolute; box-sizing: border-box; " +
-                "color: var(--md-sys-color-on-surface-variant); font-size: ${12.0.px()}; font-weight: 700; }"
+                "color: var(--md-sys-color-on-surface-variant); " +
+                "font-size: var(--md-sys-typescale-label-medium-size); " +
+                "font-weight: var(--md-sys-typescale-label-medium-weight); }"
         )
         appendLine(
             ".chrome-sublabel { position: absolute; box-sizing: border-box; " +
-                "color: var(--md-sys-color-on-surface-variant); font-size: ${11.0.px()}; }"
+                "color: var(--md-sys-color-on-surface-variant); " +
+                "font-size: var(--md-sys-typescale-body-small-size); }"
         )
         appendLine(
             ".chrome-value { position: absolute; box-sizing: border-box; " +
-                "color: var(--md-sys-color-on-surface); font-size: ${13.0.px()}; }"
+                "color: var(--md-sys-color-on-surface); " +
+                "font-size: var(--md-sys-typescale-body-medium-size); }"
         )
         appendLine(
             ".chrome-outlined-btn { position: absolute; box-sizing: border-box; " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-large); " +
                 "color: var(--md-sys-color-primary); background: transparent; " +
-                "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
+                "display: flex; align-items: center; justify-content: center; " +
+                "font-size: var(--md-sys-typescale-label-large-size); }"
         )
+        // 2단(아이콘 위·라벨 아래) — column-reverse 로 소스 순서(라벨 텍스트 → 아이콘 div)를
+        // 시각적으로 뒤집는다(`ChromeTabMockupParityTest` M2 의 `selectedLabels` 정규식이
+        // 요구하는 "태그 직후 순 텍스트" 제약을 만족하려면 라벨이 인접 자식 없이 태그 바로
+        // 뒤의 텍스트 노드여야 하므로, 아이콘을 뒤에 두고 시각 순서만 CSS 로 뒤집는다).
         appendLine(
             ".chrome-shape-btn { position: absolute; box-sizing: border-box; " +
                 "border-radius: var(--md-sys-shape-corner-small); " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
-                "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
+                "display: flex; flex-direction: column-reverse; gap: ${2.0.px()}; " +
+                "align-items: center; justify-content: center; " +
+                "font-size: var(--md-sys-typescale-label-small-size); }"
         )
         appendLine(
             ".chrome-shape-btn--selected { border: ${2.0.px()} solid var(--md-sys-color-primary); " +
@@ -290,7 +379,8 @@ object DesignPreviewChromeMockupGenerator {
         appendLine(
             ".chrome-segment { position: absolute; box-sizing: border-box; display: flex; " +
                 "align-items: center; justify-content: center; " +
-                "font-size: ${12.0.px()}; border-left: ${1.0.px()} solid var(--md-sys-color-outline); " +
+                "font-size: var(--md-sys-typescale-label-large-size); " +
+                "border-left: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(".chrome-segment:first-child { border-left: none; }")
@@ -324,9 +414,17 @@ object DesignPreviewChromeMockupGenerator {
             ".chrome-slider-fill { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-primary); border-radius: 999px; }"
         )
+        // 형상(폭 4dp × 높이 44dp bar, radius full)은 인스턴스별 인라인 스타일로 재정의한다
+        // ("형상만 인라인 재정의") — 클래스 자체의 `border-radius: 50%` 는 재정의로
+        // 항상 오버라이드되므로(인라인 스타일 우선) 무해하다.
         appendLine(
             ".chrome-slider-thumb { position: absolute; box-sizing: border-box; border-radius: 50%; " +
                 "background: var(--md-sys-color-primary); }"
+        )
+        // tick 은 인라인 좌표를 항상 보유한다(CT-4 완전성 게이트 등재 불요).
+        appendLine(
+            ".chrome-slider-tick { position: absolute; box-sizing: border-box; border-radius: 50%; " +
+                "background: var(--md-sys-color-on-surface-variant); }"
         )
         appendLine(
             ".chrome-switch-track { position: absolute; box-sizing: border-box; border-radius: 999px; " +
@@ -350,14 +448,16 @@ object DesignPreviewChromeMockupGenerator {
             ".chrome-textfield { position: absolute; box-sizing: border-box; " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
-                "color: var(--md-sys-color-on-surface); font-size: ${13.0.px()}; " +
+                "color: var(--md-sys-color-on-surface); " +
+                "font-size: var(--md-sys-typescale-body-large-size); " +
                 "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
         appendLine(
             ".chrome-dropdown { position: absolute; box-sizing: border-box; " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
-                "color: var(--md-sys-color-on-surface); font-size: ${13.0.px()}; " +
+                "color: var(--md-sys-color-on-surface); " +
+                "font-size: var(--md-sys-typescale-body-large-size); " +
                 "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
         appendLine(
@@ -414,8 +514,9 @@ object DesignPreviewChromeMockupGenerator {
         )
         appendLine(
             ".chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); " +
-                "font-size: ${13.0.px()}; font-weight: 700; padding: ${8.0.px()} ${12.0.px()}; " +
-                "margin-left: ${8.0.px()}; }"
+                "font-size: var(--md-sys-typescale-label-large-size); " +
+                "font-weight: var(--md-sys-typescale-label-large-weight); " +
+                "padding: ${8.0.px()} ${12.0.px()}; margin-left: ${8.0.px()}; }"
         )
         appendLine(".chrome-textbutton--error { color: var(--md-sys-color-error); }")
         appendLine(
@@ -660,26 +761,35 @@ object DesignPreviewChromeMockupGenerator {
             advance(DIVIDER_HEIGHT_DP)
         }
 
+        /** `TextFieldDefaults.MinHeight`(56dp) — [TEXTFIELD_HEIGHT_DP], 여백 필드와 공유하는 동일 토큰. */
         fun dropdown(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-dropdown\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$text ▾</div>"
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${TEXTFIELD_HEIGHT_DP.px()};\">$text ▾</div>"
             )
-            advance(CONTROL_HEIGHT_DP)
+            advance(TEXTFIELD_HEIGHT_DP)
         }
 
         /**
          * SegmentedButton 행 — 선택 항목은 체크마크(`✓ `) 접두, 비선택 항목은 [SegItem.inactiveGlyph]
          * 가 있으면 그 글리프를 접두한다(DRAW 펜 타입처럼 M3 `icon` 파라미터를 명시하는 세그먼트만
          * 해당 — 실 컴포저블에서 `icon` 을 명시하지 않는 세그먼트는 비선택 시 글리프가 없다).
+         *
+         * [small] 은 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:392`/`:617` 명시 labelSmall)
+         * 한정 — 기본값은 labelLarge(`DrawTab.kt:191` 등 대다수 세그먼트). 인라인 `font-size`
+         * 재정의로 적용한다(신규 modifier class 가 아니다) — `ChromeTabMockupParityTest` M2 의
+         * `selectedLabels` 정규식이 `class="chrome-segment chrome-segment--selected"` 정확한
+         * 2-토큰 값을 요구해, 세 번째 class 토큰을 더하면 선택된 패턴 세그먼트에서 그 정규식이
+         * 깨진다 — class 목록은 항상 원 2-토큰 형태로 유지하고 크기만 인라인으로 얹는다.
          */
-        fun segmented(sb: StringBuilder, items: List<SegItem>) {
+        fun segmented(sb: StringBuilder, items: List<SegItem>, small: Boolean = false) {
             sb.appendLine(
                 "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${SEGMENTED_HEIGHT_DP.px()};\">"
             )
             // C4 — 세그먼트는 flex 신축 균등 분배가 아니라 절대 좌표로 균등 분할해 배치한다.
             val segmentWidth = CONTENT_WIDTH_DP / items.size
+            val sizeOverride = if (small) "font-size: var(--md-sys-typescale-label-small-size); " else ""
             items.forEachIndexed { index, item ->
                 val cls = if (item.selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
                 val display = when {
@@ -689,7 +799,8 @@ object DesignPreviewChromeMockupGenerator {
                 }
                 sb.appendLine(
                     "<div class=\"$cls\" style=\"left:${(index * segmentWidth).px()}; top:${0.0.px()}; " +
-                        "width:${segmentWidth.px()}; height:${SEGMENTED_HEIGHT_DP.px()};\">$display</div>"
+                        "width:${segmentWidth.px()}; height:${SEGMENTED_HEIGHT_DP.px()}; " +
+                        "$sizeOverride\">$display</div>"
                 )
             }
             sb.appendLine("</div>")
@@ -768,57 +879,138 @@ object DesignPreviewChromeMockupGenerator {
             advance(ICON_BUTTON_SLOT_DP)
         }
 
-        fun slider(sb: StringBuilder, fraction: Double) {
-            val trackHeight = 4.0
-            val thumbSize = 16.0
-            val trackY = y + (CONTROL_HEIGHT_DP - trackHeight) / 2.0
-            sb.appendLine(
-                "<div class=\"chrome-slider-track\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
-                    "top:${trackY.px()}; width:${CONTENT_WIDTH_DP.px()}; height:${trackHeight.px()};\">" +
-                    "</div>"
-            )
-            val fillWidth = CONTENT_WIDTH_DP * fraction
-            sb.appendLine(
-                "<div class=\"chrome-slider-fill\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
-                    "top:${trackY.px()}; width:${fillWidth.px()}; height:${trackHeight.px()};\"></div>"
-            )
-            val thumbX = CONTENT_LEFT_DP + fillWidth - thumbSize / 2.0
-            val thumbY = y + (CONTROL_HEIGHT_DP - thumbSize) / 2.0
-            sb.appendLine(
-                "<div class=\"chrome-slider-thumb\" style=\"left:${thumbX.px()}; top:${thumbY.px()}; " +
-                    "width:${thumbSize.px()}; height:${thumbSize.px()};\"></div>"
-            )
-            advance(CONTROL_HEIGHT_DP)
+        /**
+         * 도형 타입 grid(intrinsic-hug 근사) — 좌측 정렬 + `FlowRow(maxItemsInEachRow = 3, spacedBy(8))`
+         * 줄바꿈을 미러한다(`InsertTab.kt:238-242` — 행당 아이템 수 고정이지 폭 초과 자동
+         * 줄바꿈이 아니다, 폭 기반 wrap 은 실 기전과 어긋난다). 셀 폭은 [shapeGridCellWidth]
+         * intrinsic-hug 근사, 셀 높이는 [SHAPE_GRID_CELL_HEIGHT_DP](54dp, 고정 dp 합산이라
+         * oracle 제외 대상이 아니다 — 폭만 텍스트 파생이라 제외).
+         *
+         * 셀 내부는 아이콘(상)+라벨(하) 2단이나, 라벨을 소스상 **먼저**(아이콘보다 앞) 텍스트
+         * 노드로 두고 `flex-direction: column-reverse` 로 시각 순서만 뒤집는다 —
+         * `ChromeTabMockupParityTest` M2 의 `selectedLabels` 정규식이 "태그 직후 순 텍스트"를
+         * 요구하므로, 라벨이 태그 바로 뒤 텍스트 노드여야 정규식이 선택 라벨을 추출할 수 있다.
+         */
+        fun shapeGrid(sb: StringBuilder, items: List<ShapeGridItem>, selectedIndex: Int?, itemsPerRow: Int = 3) {
+            var x = CONTENT_LEFT_DP
+            items.forEachIndexed { index, item ->
+                if (index > 0 && index % itemsPerRow == 0) {
+                    x = CONTENT_LEFT_DP
+                    y += SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP
+                }
+                val width = shapeGridCellWidth(item.label)
+                val cls = if (index == selectedIndex) "chrome-shape-btn chrome-shape-btn--selected" else "chrome-shape-btn"
+                sb.appendLine(
+                    "<div class=\"$cls\" style=\"left:${x.px()}; top:${y.px()}; width:${width.px()}; " +
+                        "height:${SHAPE_GRID_CELL_HEIGHT_DP.px()};\">${item.label}" +
+                        "<div style=\"font-size:${SHAPE_GRID_ICON_DP.px()};\">${item.glyph}</div></div>"
+                )
+                x += width + SHAPE_GRID_GAP_DP
+            }
+            advance(SHAPE_GRID_CELL_HEIGHT_DP)
         }
 
-        fun switchRow(sb: StringBuilder, title: String, subtitle: String, on: Boolean) {
-            val rowHeight = 44.0
+        /**
+         * Slider 신형 재작화 — track 16dp + bar handle 4×44dp + tick [tickCount]개.
+         * 3개 class(`chrome-slider-track`/`chrome-slider-fill`/`chrome-slider-thumb`) 를
+         * 그대로 재사용해 M5(`ProgressBarRangeInfo` 수 ↔ `chrome-slider-track` 수) 계수를
+         * 무변으로 유지한다 — `chrome-slider-track` 은 슬라이더당 정확히 1건(inactive 구간)만
+         * emit 하고 active 구간은 `chrome-slider-fill` 이 담당한다.
+         *
+         * handle 좌우로 [SLIDER_HANDLE_TRACK_GAP_DP](`SliderTokens.ActiveHandlePadding` javap
+         * 실측) 만큼 간격을 두고 fill/track 을 나눈다. handle 인접단 소코너
+         * ([SLIDER_INNER_CORNER_DP])는 시각 근사이고 oracle 비대상이다(`ChromeControlDimensionParityTest`
+         * CD5 KDoc — Slider 내부 기하는 단일 semantics 노드라 전체 bounds 까지만 오라클 대상).
+         *
+         * [tickCount] 는 실 `Slider(steps = n)` 의 `n + 2`(양끝 포함) 를 그대로 미러한다 — DRAW
+         * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:313`,
+         * `InsertTab.kt:364`/`:589`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
+         */
+        fun slider(sb: StringBuilder, fraction: Double, tickCount: Int) {
+            val trackY = y + (SLIDER_ROW_HEIGHT_DP - SLIDER_TRACK_HEIGHT_DP) / 2.0
+            val handleY = y + (SLIDER_ROW_HEIGHT_DP - SLIDER_HANDLE_HEIGHT_DP) / 2.0
+            val handleCenterX = CONTENT_LEFT_DP + CONTENT_WIDTH_DP * fraction
+            val handleLeft = handleCenterX - SLIDER_HANDLE_WIDTH_DP / 2.0
+            val handleRight = handleCenterX + SLIDER_HANDLE_WIDTH_DP / 2.0
+            val contentRight = CONTENT_LEFT_DP + CONTENT_WIDTH_DP
+
+            val fillRight = (handleLeft - SLIDER_HANDLE_TRACK_GAP_DP).coerceIn(CONTENT_LEFT_DP, contentRight)
+            val fillWidth = fillRight - CONTENT_LEFT_DP
             sb.appendLine(
-                "<div class=\"chrome-value\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${(CONTENT_WIDTH_DP - 48.0).px()}; height:${18.0.px()};\">$title</div>"
+                "<div class=\"chrome-slider-fill\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
+                    "top:${trackY.px()}; width:${fillWidth.px()}; height:${SLIDER_TRACK_HEIGHT_DP.px()}; " +
+                    "border-radius: var(--md-sys-shape-corner-full) ${SLIDER_INNER_CORNER_DP.px()} " +
+                    "${SLIDER_INNER_CORNER_DP.px()} var(--md-sys-shape-corner-full);\"></div>"
+            )
+
+            val trackLeft = (handleRight + SLIDER_HANDLE_TRACK_GAP_DP).coerceIn(CONTENT_LEFT_DP, contentRight)
+            val trackWidth = contentRight - trackLeft
+            sb.appendLine(
+                "<div class=\"chrome-slider-track\" style=\"left:${trackLeft.px()}; top:${trackY.px()}; " +
+                    "width:${trackWidth.px()}; height:${SLIDER_TRACK_HEIGHT_DP.px()}; " +
+                    "border-radius: ${SLIDER_INNER_CORNER_DP.px()} var(--md-sys-shape-corner-full) " +
+                    "var(--md-sys-shape-corner-full) ${SLIDER_INNER_CORNER_DP.px()};\"></div>"
+            )
+
+            sb.appendLine(
+                "<div class=\"chrome-slider-thumb\" style=\"left:${handleLeft.px()}; top:${handleY.px()}; " +
+                    "width:${SLIDER_HANDLE_WIDTH_DP.px()}; height:${SLIDER_HANDLE_HEIGHT_DP.px()}; " +
+                    "border-radius: var(--md-sys-shape-corner-full);\"></div>"
+            )
+
+            val tickY = trackY + (SLIDER_TRACK_HEIGHT_DP - SLIDER_TICK_SIZE_DP) / 2.0
+            for (i in 0 until tickCount) {
+                val tickCenterX = CONTENT_LEFT_DP + CONTENT_WIDTH_DP * i / (tickCount - 1).toDouble()
+                val tickX = tickCenterX - SLIDER_TICK_SIZE_DP / 2.0
+                sb.appendLine(
+                    "<div class=\"chrome-slider-tick\" style=\"left:${tickX.px()}; top:${tickY.px()}; " +
+                        "width:${SLIDER_TICK_SIZE_DP.px()}; height:${SLIDER_TICK_SIZE_DP.px()};\"></div>"
+                )
+            }
+            advance(SLIDER_ROW_HEIGHT_DP)
+        }
+
+        /**
+         * Switch 행 — 이원 치수 모델(F-4 실측 반영) 시각 track 52×32 를 행 우단에 배치하고, thumb
+         * on 24dp/off 16dp 를 track 내 센터링(반 트랙-썸 차 산술 — on 우측 인셋과 off 좌측 인셋
+         * 모두 `(트랙높이−썸크기)/2` 로 동일 산식이다, §4.3.2)한다.
+         *
+         * 타이틀/서브타이틀은 bodyMedium(lineHeight 20)/bodySmall(lineHeight 16) 2줄 텍스트
+         * 블록(§4.4) — [rowHeight] 는 호출부가 실 `padding(vertical=8.dp)` 유무에 따라 지정한다
+         * (Section 0 입력 모드 52dp = 텍스트 2줄 36 + 패딩 8×2, Section 4 스타일러스 48dp =
+         * 패딩 없이 Switch 최소 터치 슬롯이 지배 — `DrawTab.kt:141`,`:338`). 텍스트 블록은 행
+         * 안에서 수직 센터링해 배치한다.
+         */
+        fun switchRow(sb: StringBuilder, title: String, subtitle: String, on: Boolean, rowHeight: Double) {
+            val titleHeight = 20.0
+            val subtitleHeight = 16.0
+            val textWidth = CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP - SWATCH_ROW_GAP_DP
+            val textTop = y + (rowHeight - (titleHeight + subtitleHeight)) / 2.0
+            sb.appendLine(
+                "<div class=\"chrome-value\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${textTop.px()}; " +
+                    "width:${textWidth.px()}; height:${titleHeight.px()};\">$title</div>"
             )
             sb.appendLine(
                 "<div class=\"chrome-sublabel\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
-                    "top:${(y + 18.0).px()}; width:${(CONTENT_WIDTH_DP - 48.0).px()}; " +
-                    "height:${16.0.px()};\">$subtitle</div>"
+                    "top:${(textTop + titleHeight).px()}; width:${textWidth.px()}; " +
+                    "height:${subtitleHeight.px()};\">$subtitle</div>"
             )
-            val trackW = 36.0
-            val trackH = 20.0
-            val trackX = CONTENT_LEFT_DP + CONTENT_WIDTH_DP - trackW
-            val trackY = y + (rowHeight - trackH) / 2.0
+            val trackX = CONTENT_LEFT_DP + CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP
+            val trackY = y + (rowHeight - SWITCH_TRACK_HEIGHT_DP) / 2.0
             val trackCls = if (on) "chrome-switch-track chrome-switch-track--on" else {
                 "chrome-switch-track chrome-switch-track--off"
             }
             sb.appendLine(
                 "<div class=\"$trackCls\" style=\"left:${trackX.px()}; top:${trackY.px()}; " +
-                    "width:${trackW.px()}; height:${trackH.px()};\"></div>"
+                    "width:${SWITCH_TRACK_WIDTH_DP.px()}; height:${SWITCH_TRACK_HEIGHT_DP.px()};\"></div>"
             )
-            val thumbSize = 14.0
-            val thumbX = if (on) trackX + trackW - thumbSize - 3.0 else trackX + 3.0
+            val thumbSize = if (on) SWITCH_THUMB_ON_DP else SWITCH_THUMB_OFF_DP
+            val thumbInset = (SWITCH_TRACK_HEIGHT_DP - thumbSize) / 2.0
+            val thumbX = if (on) trackX + SWITCH_TRACK_WIDTH_DP - thumbSize - thumbInset else trackX + thumbInset
             val thumbCls = if (on) "chrome-switch-thumb chrome-switch-thumb--on" else "chrome-switch-thumb"
             sb.appendLine(
                 "<div class=\"$thumbCls\" style=\"left:${thumbX.px()}; " +
-                    "top:${(trackY + (trackH - thumbSize) / 2.0).px()}; width:${thumbSize.px()}; " +
+                    "top:${(trackY + thumbInset).px()}; width:${thumbSize.px()}; " +
                     "height:${thumbSize.px()};\"></div>"
             )
             advance(rowHeight)
@@ -840,21 +1032,31 @@ object DesignPreviewChromeMockupGenerator {
         /**
          * `OutlinedTextField` 4개를 2×2 그리드로 배치한다 (LAYOUT 사용자 정의 여백 필드).
          *
-         * 각 필드는 라벨·값·"mm" 단위를 하나의 텍스트 노드로 근사 표시한다(C4 — 신축 배치
-         * 없이 고정 leaf 박스 내부 콘텐츠 단일 표시).
+         * 셀 자체([TEXTFIELD_HEIGHT_DP] 56dp)는 값+단위("mm")를 하나의 텍스트 노드로 근사
+         * 표시하고(C4 — 신축 배치 없이 고정 leaf 박스 내부 콘텐츠 단일 표시), floating label
+         * ("상단" 등)은 패널-직속 형제 `chrome-sublabel` div 로 셀 상단 경계 위(top −8dp,
+         * left +12dp)에 별도 emit 한다 — 박스 자식으로 음수 top 을 주면 CT-3(containment)를
+         * 위반하므로 형제 배치가 구조 제약이다(§4.3.3).
          */
         fun textFieldGrid(sb: StringBuilder, fields: List<Pair<String, String>>) {
             val cols = 2
             val gap = 8.0
             val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * gap) / cols
-            val cellHeight = 48.0
+            val cellHeight = TEXTFIELD_HEIGHT_DP
+            val floatingLabelHeight = 16.0 // bodySmall lineHeight
             fields.forEachIndexed { index, (label, value) ->
                 val row = index / cols
                 val col = index % cols
+                val cellX = CONTENT_LEFT_DP + col * (cellWidth + gap)
+                val cellY = y + row * (cellHeight + gap)
                 sb.appendLine(
-                    "<div class=\"chrome-textfield\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + gap)).px()}; " +
-                        "top:${(y + row * (cellHeight + gap)).px()}; width:${cellWidth.px()}; " +
-                        "height:${cellHeight.px()};\">$label $value mm</div>"
+                    "<div class=\"chrome-sublabel\" style=\"left:${(cellX + 12.0).px()}; " +
+                        "top:${(cellY - 8.0).px()}; width:${(cellWidth - 24.0).px()}; " +
+                        "height:${floatingLabelHeight.px()};\">$label</div>"
+                )
+                sb.appendLine(
+                    "<div class=\"chrome-textfield\" style=\"left:${cellX.px()}; top:${cellY.px()}; " +
+                        "width:${cellWidth.px()}; height:${cellHeight.px()};\">$value mm</div>"
                 )
             }
             val rows = (fields.size + cols - 1) / cols
@@ -889,7 +1091,9 @@ object DesignPreviewChromeMockupGenerator {
     private fun drawTabContent(penConfig: PenConfig = PenConfig.default()): String = buildString {
         val c = Cursor(SECTION_SPACING_DP)
         c.label(this, "입력 모드")
-        c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true)
+        // Section 0(입력 모드) 행 52dp = 텍스트 2줄 36 + `padding(vertical=8.dp)`×2 — DrawTab.kt:141.
+        c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 52.0)
+        c.spacer(8.0) // DrawTab.kt:162 — Section 0/1 사이 무조건부 Spacer(8.dp)
         c.label(this, "펜 타입")
         // 비선택 세그먼트는 실 타입 아이콘(Create/Brush/FormatColorFill/Delete)의 근사 글리프를 접두한다.
         c.segmented(
@@ -911,9 +1115,11 @@ object DesignPreviewChromeMockupGenerator {
             }
             c.swatchRowSpacedByCoarse(this, paletteHexes, selectedIndex = paletteColors.indexOf(penConfig.color))
             c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
-            c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0))
+            // DrawTab.kt:313 steps=18 → tickCount 20(양끝 포함)
+            c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
         }
-        c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false)
+        // Section 4(스타일러스) 행 48dp = 패딩 없이 Switch 최소 터치 슬롯이 지배 — DrawTab.kt:338.
+        c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 48.0)
     }
 
     /** [LineDash] 의 한글 표시 이름 — `InsertTab.kt` `displayName()` 과 동일한 근사 미러 표기. */
@@ -946,27 +1152,7 @@ object DesignPreviewChromeMockupGenerator {
         c.outlinedButton(this, "🖼 갤러리에서 선택")
         c.divider(this)
         c.label(this, "도형 타입")
-        run {
-            val shapes = listOf("― 직선", "▭ 사각형", "○ 타원", "→ 화살표", "△ 다각형", "T 텍스트")
-            val cols = 3
-            val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * 8.0) / cols
-            val cellHeight = 40.0
-            shapes.forEachIndexed { index, shapeLabel ->
-                val row = index / cols
-                val col = index % cols
-                val cls = if (index == selectedShapeIndex) {
-                    "chrome-shape-btn chrome-shape-btn--selected"
-                } else {
-                    "chrome-shape-btn"
-                }
-                appendLine(
-                    "<div class=\"$cls\" style=\"left:${(CONTENT_LEFT_DP + col * (cellWidth + 8.0)).px()}; " +
-                        "top:${(c.y + row * (cellHeight + 8.0)).px()}; width:${cellWidth.px()}; " +
-                        "height:${cellHeight.px()};\">$shapeLabel</div>"
-                )
-            }
-            c.advance(2 * cellHeight + 8.0)
-        }
+        c.shapeGrid(this, SHAPE_GRID_ITEMS, selectedShapeIndex)
 
         if (selectedImageStyle != null) {
             c.label(this, "테두리")
@@ -982,11 +1168,13 @@ object DesignPreviewChromeMockupGenerator {
                 c.label(this, "테두리 색상")
                 c.swatchRowSpaceEvenly(this, LINE_SWATCH_HEXES, selectedIndex = ShapeColors.LINE_PALETTE.indexOf(border.color))
                 c.valueRow(this, "테두리 두께", "${border.width.toInt()}pt")
-                c.slider(this, fraction = sliderFraction(border.width.toDouble(), 1.0, 10.0))
+                // InsertTab.kt:364 steps=8 → tickCount 10(양끝 포함)
+                c.slider(this, fraction = sliderFraction(border.width.toDouble(), 1.0, 10.0), tickCount = 10)
                 c.label(this, "테두리 패턴")
                 c.segmented(
                     this,
-                    LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), border.dashPattern == dash) }
+                    LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), border.dashPattern == dash) },
+                    small = true
                 )
             }
             c.outlinedButton(this, "⛶ 자르기")
@@ -998,11 +1186,13 @@ object DesignPreviewChromeMockupGenerator {
                 selectedIndex = ShapeColors.LINE_PALETTE.indexOf(shapeStyle.lineStyle.color)
             )
             c.valueRow(this, "선 두께", "${shapeStyle.lineStyle.width.toInt()}pt")
-            c.slider(this, fraction = sliderFraction(shapeStyle.lineStyle.width.toDouble(), 1.0, 10.0))
+            // InsertTab.kt:589 steps=8 → tickCount 10(양끝 포함)
+            c.slider(this, fraction = sliderFraction(shapeStyle.lineStyle.width.toDouble(), 1.0, 10.0), tickCount = 10)
             c.label(this, "선 패턴")
             c.segmented(
                 this,
-                LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), shapeStyle.lineStyle.dashPattern == dash) }
+                LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), shapeStyle.lineStyle.dashPattern == dash) },
+                small = true
             )
             c.label(this, "채우기")
             c.segmented(
