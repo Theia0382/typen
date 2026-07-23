@@ -105,9 +105,14 @@ object DesignPreviewChromeMockupGenerator {
     private const val SLIDER_ROW_HEIGHT_DP = 44.0
 
     /**
-     * 선택 element 컨텍스트 메뉴(`DropdownMenuItem`) 항목 높이(F-9 javap 실측 —
-     * `material3-release-runtime.jar` `MenuKt.<clinit>` 의 private 필드
-     * `MenuListItemContainerHeight` 상수 로드 확인) — 기존 44.0 리터럴 대체.
+     * 선택 element 컨텍스트 메뉴 항목 높이 — 실 메뉴는 `SelectedElementContextMenu`(`Popup` +
+     * `Surface` + `Column` of `TextButton`, `EditorCanvas` 가 렌더)이며 Material3
+     * `DropdownMenu`/`DropdownMenuItem` 이 아니다. 항목(`TextButton`)의 노드 높이는
+     * `ButtonDefaults.MinHeight`(40dp)를 M3 `Surface(onClick)` 의
+     * `minimumInteractiveComponentSize`(48dp 최소 터치 타깃, 레이아웃 크기에 반영)가 지배해
+     * 디바이스 불변 48dp 다. 실 노드 실측은 `ChromeControlDimensionParityTest` CD8(F-11) —
+     * Robolectric 텍스트 메트릭 팽창분(52dp)은 테스트 환경 고유 편차라 목업에 반영하지
+     * 않는다(F-3 → [TEXTFIELD_HEIGHT_DP] 채택과 동형 처리).
      */
     private const val MENU_ITEM_HEIGHT_DP = 48.0
 
@@ -169,6 +174,14 @@ object DesignPreviewChromeMockupGenerator {
      * spacedBy 간격)이라 단일 상수로 통합한다.
      */
     private const val SWATCH_ROW_GAP_DP = 8.0
+
+    /**
+     * Switch 행 텍스트 블록과 track 사이 시각 간격 근사 — 실 `Row` 는 텍스트 `Column` 이
+     * `weight(1f)` 로 잔여 폭 전부를 차지해(`DrawTab.kt:145`) 대응 간격 토큰 자체가 없다.
+     * [SWATCH_ROW_GAP_DP](스와치 행간)와 값(8dp)만 우연히 같은 독립 지식이라 상수를 공유하지
+     * 않는다(동일 토큰 값만 상수 공유 원칙).
+     */
+    private const val SWITCH_TEXT_TRACK_GAP_DP = 8.0
 
     // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
 
@@ -544,12 +557,15 @@ object DesignPreviewChromeMockupGenerator {
                 "border-radius: var(--md-sys-shape-corner-medium); " +
                 "box-shadow: 0 ${2.0.px()} ${8.0.px()} rgba(0,0,0,0.35); overflow: hidden; }"
         )
-        // 라벨 타이포 = bodyLarge(F-9 javap 실측 — `ListTokens.<clinit>` 의
-        // ListItemLabelTextFont = TypographyKeyTokens.BodyLarge 상수 로드 확인, DropdownMenuItem
-        // 라벨이 실제로 소비하는 토큰) — 구형 13px 리터럴 대체.
+        // 라벨 타이포 = labelLarge — 실 element 컨텍스트 메뉴는 `SelectedElementContextMenu`
+        // (`Surface` + `Column` of `TextButton`, `EditorCanvas` 가 렌더)이고 M3 Button 계열
+        // 라벨은 `ProvideTextStyle(labelLarge)` 를 소비한다(`DropdownMenuItem` 해석을 취하더라도
+        // `MenuKt.DropdownMenuItemContent` 가 labelLarge 를 소비해 동일 결론 — javap 실측.
+        // BodyLarge 는 `ListItem` 컴포넌트 토큰 `ListTokens.ListItemLabelTextFont` 오귀속이었다).
         appendLine(
             ".chrome-menu-item { display: flex; align-items: center; padding: 0 ${14.0.px()}; " +
-                "font-size: var(--md-sys-typescale-body-large-size); }"
+                "font-size: var(--md-sys-typescale-label-large-size); " +
+                "font-weight: var(--md-sys-typescale-label-large-weight); }"
         )
         appendLine(".chrome-menu-item--error { color: var(--md-sys-color-error); }")
         // Library 빈 상태 아이콘 근사 글리프 전용 — `chrome-icon-btn` 계열이 아니다(원형 클리핑·
@@ -650,9 +666,10 @@ object DesignPreviewChromeMockupGenerator {
                 "height:${EDITOR_PANEL_HEIGHT_DP.px()};\">"
         )
         // ThumbnailItem.kt:43-45 사상(F-10 실독 확정) — `fillMaxWidth().aspectRatio(0.7f)` 가
-        // 아이템 피치(LazyColumn 행 높이)를 결정한 **후** `.padding(8.dp)` 가 카드 시각 폭·높이를
-        // 인셋한다(패딩이 아이템 자체 크기에 영향 없이 내부만 인셋 — 패널 폭 120dp 기준 파생).
-        // `PageThumbnailPanel` 은 `LazyColumn` 직속이라 컨테이너 상단 여백이 없다(첫 아이템 top=0).
+        // 아이템 피치(LazyColumn 행 높이)를 결정한 **후** `.padding(8.dp)` 가 4면 대칭으로 카드
+        // 시각을 인셋한다(아이템 자체 크기는 무영향, 패널 폭 120dp 기준 파생) — 좌측(left 8dp)
+        // 뿐 아니라 상단도 동일해 카드 시각 top = 아이템 top + 8dp 다. `PageThumbnailPanel` 은
+        // `LazyColumn` 직속이라 컨테이너 상단 여백이 없다(첫 아이템 top=0, 첫 카드 시각 top=8dp).
         val thumbPitchDp = THUMB_PANEL_WIDTH_DP / 0.7
         val thumbPaddingDp = 8.0
         val thumbCardWidthDp = THUMB_PANEL_WIDTH_DP - 2 * thumbPaddingDp
@@ -661,7 +678,7 @@ object DesignPreviewChromeMockupGenerator {
         for (page in 1..3) {
             appendLine(
                 "<div class=\"chrome-thumb-page\" style=\"left:${thumbPaddingDp.px()}; " +
-                    "top:${thumbY.px()}; width:${thumbCardWidthDp.px()}; " +
+                    "top:${(thumbY + thumbPaddingDp).px()}; width:${thumbCardWidthDp.px()}; " +
                     "height:${thumbCardHeightDp.px()};\">$page</div>"
             )
             thumbY += thumbPitchDp
@@ -1014,7 +1031,7 @@ object DesignPreviewChromeMockupGenerator {
         fun switchRow(sb: StringBuilder, title: String, subtitle: String, on: Boolean, rowHeight: Double) {
             val titleHeight = 20.0
             val subtitleHeight = 16.0
-            val textWidth = CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP - SWATCH_ROW_GAP_DP
+            val textWidth = CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP - SWITCH_TEXT_TRACK_GAP_DP
             val textTop = y + (rowHeight - (titleHeight + subtitleHeight)) / 2.0
             sb.appendLine(
                 "<div class=\"chrome-value\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${textTop.px()}; " +
@@ -1103,6 +1120,7 @@ object DesignPreviewChromeMockupGenerator {
         // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
         // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
         c.iconButtonRow(this, listOf("B", "I", "U", "S"))
+        c.spacer(8.0) // HomeTab.kt:197 — BIUS 행/정렬 섹션 사이 무조건부 Spacer(8.dp)
         c.label(this, "정렬")
         c.spacer(8.0) // HomeTab.kt:208 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
         c.label(this, "텍스트 색상")
@@ -1183,6 +1201,7 @@ object DesignPreviewChromeMockupGenerator {
         c.divider(this)
         c.label(this, "도형 타입")
         c.shapeGrid(this, SHAPE_GRID_ITEMS, selectedShapeIndex)
+        c.spacer(8.0) // InsertTab.kt:261 — 도형 grid/후속 섹션 사이 무조건부 Spacer(8.dp)
 
         if (selectedImageStyle != null) {
             c.label(this, "테두리")
@@ -1207,6 +1226,7 @@ object DesignPreviewChromeMockupGenerator {
                     small = true
                 )
             }
+            c.spacer(4.0) // InsertTab.kt:277 — 자르기 토글 앞 무조건부 Spacer(4.dp)
             c.outlinedButton(this, "⛶ 자르기")
         } else {
             c.label(this, "선 색상")
@@ -1224,6 +1244,7 @@ object DesignPreviewChromeMockupGenerator {
                 LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), shapeStyle.lineStyle.dashPattern == dash) },
                 small = true
             )
+            c.spacer(4.0) // InsertTab.kt:400 — 채우기 섹션 앞 Spacer(4.dp)
             c.label(this, "채우기")
             c.segmented(
                 this,
@@ -1233,6 +1254,7 @@ object DesignPreviewChromeMockupGenerator {
                 )
             )
             if (shapeStyle.fillStyle.type == FillType.SOLID) {
+                c.spacer(4.0) // InsertTab.kt:434 — 채우기 스와치 앞 Spacer(4.dp)
                 c.swatchRowSpaceEvenly(
                     this,
                     FILL_SWATCH_HEXES,
@@ -1483,8 +1505,9 @@ object DesignPreviewChromeMockupGenerator {
                 "서식 적용 실패: IllegalStateException</div>"
         )
 
-        // 이미지 선택 element 컨텍스트 메뉴 (자르기 + 삭제) — 항목 높이 MENU_ITEM_HEIGHT_DP(48dp,
-        // F-9 실측).
+        // 이미지 선택 element 컨텍스트 메뉴 (자르기 + 삭제) — 실 SelectedElementContextMenu
+        // (Surface + Column of TextButton) 미러, 항목 높이 MENU_ITEM_HEIGHT_DP(48dp, CD8/F-11
+        // 실측 근거 — 상수 KDoc 참조).
         val menuTop = snackbarTop + 90.0
         val menuWidth = 160.0
         appendLine(

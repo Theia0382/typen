@@ -147,9 +147,10 @@ class DesignPreviewChromeMockupGeneratorTest {
     fun `Snackbar 메시지와 선택 element 메뉴 2항목이 존재한다`() {
         assertThat(html).contains("서식 적용 실패")
         assertThat(html).contains("자르기")
-        // 48dp × 1.75 = 84.00px — MenuKt.MenuListItemContainerHeight(F-9 javap 실측)에 C2
-        // 배율이 적용된 emit (독립 리터럴). 구형 44dp(77.00px) 리터럴은 D51 확장 표면 교정으로
-        // 대체되었다.
+        // 48dp × 1.75 = 84.00px — 실 SelectedElementContextMenu 메뉴 항목(TextButton)의
+        // ButtonDefaults.MinHeight(40dp)를 minimumInteractiveComponentSize(48dp)가 지배한
+        // 값([ChromeControlDimensionParityTest] CD8/F-11 실측 근거)에 C2 배율이 적용된 emit
+        // (독립 리터럴). 구형 44dp(77.00px) 리터럴은 D51 확장 표면 교정으로 대체되었다.
         assertThat(html).contains("chrome-menu-item--error\" style=\"height:84.00px;\">✕ 삭제")
     }
 

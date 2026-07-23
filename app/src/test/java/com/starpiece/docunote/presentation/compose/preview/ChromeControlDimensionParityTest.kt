@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,6 +21,8 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
+import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.toolbar.DrawTab
 import com.starpiece.docunote.presentation.compose.toolbar.HomeTab
@@ -37,8 +40,10 @@ import java.io.File
  * 목업 px pin(CM — 크기·x축)·세로 리듬 pin(CY)·force-text 패널 폭 소스 앵커(CS1)를 검증한다.
  * 파일명의 "Dimension" 은 컨트롤 충실도 오라클의 총칭이며, 타이포 var() 참조 pin(CV) 도 이
  * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 된다
- * (§4.5.3) — CM1~CM9 + CY1~CY4 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
- * 전건 존재한다.
+ * (§4.5.3) — CM1~CM10 + CY1~CY9 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
+ * 전건 존재한다. CY5~CY9 는 실 탭의 인터섹션 `Spacer`(`HomeTab.kt:197` ·
+ * `InsertTab.kt:261/:277/:400/:434`) 미러를, CM10 은 도형 grid 셀 높이를, CD8 은 실
+ * `SelectedElementContextMenu` 항목 높이(F-11)를 각각 봉인한다.
  *
  * [ChromeTabMockupParityTest] 가 상태(선택·개수) parity 를 전담하고 [EditorAppBarMockupParityTest]
  * 가 AppBar 밴드 기하를 전담하는 것과 병렬로, 본 파일은 Toolbar 4탭 내부 컨트롤의 **치수**
@@ -54,10 +59,10 @@ import java.io.File
  * bounds 까지만 오라클 대상), Segmented 내부 텍스트 줄바꿈, 색·보더·코너는 실노드 축에서
  * 제외한다. 이 축들은 사용자 수동 재열람(M-9) 전담이다.
  *
- * # pre-probe 실측표 (F-1~F-6 확정 — 이후 상수 목표값의 근거)
+ * # pre-probe 실측표 (F-1~F-6·F-11 확정 — 이후 상수 목표값의 근거)
  *
  * 240dp 폭 fixture 로 각 탭을 단독 호스팅해 [androidx.compose.ui.test.getBoundsInRoot] 로
- * 실측한 결과다. 실측은 CD1~CD7 하단 각 테스트에서 재현되며, 이 표는 그 결과의 요약이다.
+ * 실측한 결과다. 실측은 CD1~CD8 하단 각 테스트에서 재현되며, 이 표는 그 결과의 요약이다.
  * Planning 의 예측치와 다른 항목은 실측을 채택한다(R1 — "예측이 실측과 상이 시 실측값 채택").
  *
  * | # | 대상 | 실측 | 비고 |
@@ -68,6 +73,7 @@ import java.io.File
  * | F-4 | DRAW Section 4 Switch 노드 bounds | 52.0dp × 32.0dp | `SwitchTokens.TrackWidth/TrackHeight` 그대로 — 터치 타깃 확장 없음(CD7) |
  * | F-5 | DRAW 펜 스와치(5색) Row 코어스 폭·left | 폭 [48,48,48,40,0] · left [16,72,128,184,0] | 5번째는 0-width 코어스로 bounds 전체가 (0,0,0,0)(CD3) |
  * | F-6 | HOME BIUS 4개 아이콘 left | [20,76,132,184] | 1~3번째는 48dp 슬롯 안에 40dp 시각을 4dp 인셋 중앙 배치, 4번째는 슬롯 자체가 40dp 로 코어스되어 인셋 0(CD4) |
+ * | F-11 | 실 `SelectedElementContextMenu` 메뉴 항목(`TextButton`) 높이 | 52.0dp | Robolectric 텍스트 shadow 메트릭 팽창 포함(F-3 동형) — 실기기 기대값은 48dp(`minimumInteractiveComponentSize` 지배), 목업 상수는 48dp 채택(CD8) |
  *
  * F-1/F-6 은 Planning 예측(1~3번째 48dp 폭 가정)과 실측이 상이하다 — 실측치는 `IconButton`
  * 의 시각 폭이 전 구간 40dp 로 균일하고, `Row` 의 순차 배치(1~3번째는 48dp 슬롯+8dp 간격 pitch
@@ -387,6 +393,62 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .of(32.0f)
     }
 
+    private fun setSelectedElementContextMenu() {
+        composeTestRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset.Zero,
+                    actions = listOf(SelectedElementMenuAction.Crop, SelectedElementMenuAction.Delete),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * CD8 — 실 element 컨텍스트 메뉴([SelectedElementContextMenu] = `Popup` + `Surface` +
+     * `Column` of `TextButton`) 항목 노드 높이 실측(F-11) — `MENU_ITEM_HEIGHT_DP` 근거
+     * 컴포넌트의 실 노드 기준선이다.
+     *
+     * 목업 `.chrome-menu-item` 이 미러하는 실 컴포넌트는 `EditorCanvas` 가 렌더하는 이
+     * Composable 이며 Material3 `DropdownMenu`/`DropdownMenuItem` 이 아니다 — 항목의 실체는
+     * `TextButton`(자르기/삭제) 이라 높이의 근거 토큰도 `MenuKt.MenuListItemContainerHeight`
+     * 가 아니라 `ButtonDefaults.MinHeight`(40dp) + M3 `Surface(onClick)` 의
+     * `minimumInteractiveComponentSize`(48dp 최소 터치 타깃, 레이아웃 크기에 반영) 다.
+     *
+     * 실측 52dp 는 48dp(터치 타깃) 초과다 — Robolectric 텍스트 shadow 메트릭이 라벨 높이를
+     * 실기기보다 크게 계산해 콘텐츠(라벨 + v패딩 16)가 터치 타깃을 넘어선 결과로, F-3/CD6
+     * (드롭다운 68dp vs 토큰 56dp)과 동형의 테스트 환경 고유 편차다. 이 축의 목적은 회귀
+     * 감지(현재 실 노드 기준선 고정)이지 실기기 48dp 증명이 아니며, 목업 상수
+     * `MENU_ITEM_HEIGHT_DP` 는 디바이스 불변 48dp(터치 타깃 지배)를 채택한다(F-3 →
+     * `TEXTFIELD_HEIGHT_DP`=56 채택과 동형 처리). 두 항목(자르기 + 삭제) 모두 검사해 항목
+     * 종류와 무관한 균일 높이임을 함께 실증한다.
+     */
+    @Test
+    fun CD8_selectedElementContextMenuItemHeightsMatchRealNodeBaseline() {
+        setSelectedElementContextMenu()
+
+        val buttonMatcher = SemanticsMatcher("Role is Button") {
+            it.config.getOrNull(SemanticsProperties.Role) == Role.Button
+        }
+        val matches = composeTestRule.onAllNodes(buttonMatcher)
+        val count = matches.fetchSemanticsNodes().size
+
+        assertWithMessage("Role.Button 노드 수가 예상(자르기 + 삭제 = 2)과 다르다")
+            .that(count)
+            .isEqualTo(2)
+
+        (0 until count).forEach { i ->
+            val bounds = matches[i].getBoundsInRoot()
+            assertWithMessage("CD8[$i] 메뉴 항목(TextButton) 높이가 F-11 실측 기준선(52.0dp)과 불일치")
+                .that(bounds.height.value)
+                .isWithin(0.02f)
+                .of(52.0f)
+        }
+    }
+
     /**
      * [variant] 목업에서 class 속성이 [classToken] 으로 시작하는 라인만 필터한다 — 손전사 px
      * 리터럴 pin 을 그 class 의 라인으로 한정한다(라인 스코프, 선례
@@ -406,7 +468,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CM1 — HOME `chrome-swatch`(텍스트 색 3행×4색) 목업 px pin(guard-first).
      *
      * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러 — Planning §5.2/§4.5.3. 폭은
-     * 12행 전부 균일 36dp(63.00px), 마지막 스와치(3번째 행 4번째 열) 패널-상대 left 는
+     * 12개 스와치(3행×4색) 전부 균일 36dp(63.00px), 마지막 스와치(3번째 행 4번째 열) 패널-상대 left 는
      * 175.2dp(306.60px)다. justified 배치였던 이전 값(28dp, 49.00px)은 이 pin 이 RED 로
      * 봉인한다.
      */
@@ -621,7 +683,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CM9 — OVERLAYS `chrome-menu-item` 목업 px pin(guard-first).
      *
-     * `MENU_ITEM_HEIGHT_DP`(48dp, F-9 javap 실측 — `MenuKt.MenuListItemContainerHeight`) 전환 —
+     * `MENU_ITEM_HEIGHT_DP`(48dp — 실 [SelectedElementContextMenu] `TextButton` 의
+     * `ButtonDefaults.MinHeight` 40dp 를 `minimumInteractiveComponentSize` 48dp 가 지배,
+     * CD8/F-11 실측 근거) 전환 —
      * 구형 44dp(77.00px) 였던 이전 값은 이 pin 이 RED 로 봉인한다. `stageContent(OVERLAYS)`
      * 단일 스테이지 콘텐츠 기준(전체 `generate()` 는 Light/Dark 중복 emit 이라 개수가 2배로
      * 오염된다). 이미지 선택 메뉴(2항목)+도형 선택 메뉴(1항목)가 각 `chrome-menu` 컨테이너
@@ -644,6 +708,30 @@ class ChromeControlDimensionParityTest : BaseTest() {
             assertWithMessage("CM9 — chrome-menu-item 높이가 48dp(84.00px) 가 아니다: $height")
                 .that(height)
                 .isEqualTo("84.00")
+        }
+    }
+
+    /**
+     * CM10 — INSERT `chrome-shape-btn`(도형 grid 셀 6개) 높이 목업 px pin(회귀 봉인).
+     *
+     * 셀 높이 54dp(94.50px) = v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16
+     * (`InsertTab.kt:722-743` 고정 dp 합산). 텍스트 파생인 셀 **폭**과 달리 높이는 고정 dp
+     * 합산이라 §대상 축 제외(정직한 한계)의 대상이 아니다 — pin 시점에 emit 이 이미 목표값과
+     * 일치해 pre-fix RED 가 없는 순수 회귀 봉인 pin 이며, 이후 54dp 에서 이탈하는 회귀만
+     * RED 로 잡는다.
+     */
+    @Test
+    fun CM10_insertShapeGridCellHeightPxPinMatchesFixedDpSum() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT,
+            "chrome-shape-btn"
+        )
+        assertWithMessage("CM10 — INSERT chrome-shape-btn 라인 수(도형 6종)가 예상과 다르다")
+            .that(lines).hasSize(6)
+        for (line in lines) {
+            assertWithMessage("CM10 — chrome-shape-btn 높이가 54dp(94.50px) 가 아니다: $line")
+                .that(line)
+                .contains("height:94.50px")
         }
     }
 
@@ -702,6 +790,112 @@ class ChromeControlDimensionParityTest : BaseTest() {
         assertWithMessage("CY4 — LAYOUT \"방향\" 라벨 top 이 185dp(323.75px) 가 아니다")
             .that(label)
             .contains("top:323.75px")
+    }
+
+    /**
+     * CY5 — HOME "텍스트 색상" 라벨 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(12) 손계산 체인 — "서식" 176 →(라벨16+12) BIUS 슬롯 top 204 →(48+12)
+     * spacer(`HomeTab.kt:197`) top 264 →(8+12) "정렬" 284 →(16+12) spacer(`:208`) 312 →(8+12)
+     * "텍스트 색상" 332dp = 581.00px. `HomeTab.kt:197` Spacer(8) 미러 부재로 312dp(546.00px)
+     * 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CY5_homeTextColorLabelTopPxPinMatchesSpacedByHandCalc() {
+        val homeDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT
+        )
+        val label = homeDefault.lines().single { ">텍스트 색상</div>" in it }
+
+        assertWithMessage("CY5 — HOME \"텍스트 색상\" 라벨 top 이 332dp(581.00px) 가 아니다")
+            .that(label)
+            .contains("top:581.00px")
+    }
+
+    /**
+     * CY6 — INSERT "선 색상" 라벨 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(16) 손계산 체인 — "도형 타입" 274 →(라벨16+16) grid 1행 top 306 →(행
+     * 피치 54+8) 2행 top 368 →(54+16) spacer(`InsertTab.kt:261`) top 438 →(8+16) "선 색상"
+     * 462dp = 808.50px. `InsertTab.kt:261` Spacer(8) 미러 부재로 438dp(766.50px) 였던 이전
+     * 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CY6_insertLineColorLabelTopPxPinMatchesSpacedByHandCalc() {
+        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
+        )
+        val label = insertDefault.lines().single { ">선 색상</div>" in it }
+
+        assertWithMessage("CY6 — INSERT \"선 색상\" 라벨 top 이 462dp(808.50px) 가 아니다")
+            .that(label)
+            .contains("top:808.50px")
+    }
+
+    /**
+     * CY7 — INSERT "채우기" 라벨 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(16) 손계산 체인(CY6 에서 이어짐) — "선 색상" 462 →(라벨16+16) 스와치
+     * 행 top 494 →(36+16) 값 행 top 546 →(16+16) 슬라이더 top 578 →(44+16) "선 패턴" 638
+     * →(16+16) 세그먼트 top 670 →(40+16) spacer(`InsertTab.kt:400`) top 726 →(4+16) "채우기"
+     * 746dp = 1305.50px. `InsertTab.kt:400` Spacer(4)·`:261` Spacer(8) 미러 부재로 702dp
+     * (1228.50px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CY7_insertFillLabelTopPxPinMatchesSpacedByHandCalc() {
+        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
+        )
+        val label = insertDefault.lines().single { ">채우기</div>" in it }
+
+        assertWithMessage("CY7 — INSERT \"채우기\" 라벨 top 이 746dp(1305.50px) 가 아니다")
+            .that(label)
+            .contains("top:1305.50px")
+    }
+
+    /**
+     * CY8 — INSERT_SOLID_FILL 채우기 스와치 행 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 746 →(라벨16+16) 세그먼트
+     * top 778 →(40+16) spacer(`InsertTab.kt:434`) top 834 →(4+16) 채우기 스와치 행 854dp =
+     * 1494.50px. `InsertTab.kt:434` Spacer(4) 포함 3개 spacer 미러 부재로 790dp(1382.50px)
+     * 였던 이전 값은 이 pin 이 RED 로 봉인한다. SOLID 변형의 `chrome-swatch` 는 선 색상 5 +
+     * 채우기 5 = 10건이고 채우기 행은 후반 5건(동일 top)이라 마지막 라인으로 검사한다.
+     */
+    @Test
+    fun CY8_insertSolidFillSwatchRowTopPxPinMatchesSpacedByHandCalc() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_SOLID_FILL,
+            "chrome-swatch"
+        )
+        assertWithMessage("CY8 — INSERT_SOLID_FILL chrome-swatch 라인 수(선 5 + 채우기 5 = 10)가 예상과 다르다")
+            .that(lines).hasSize(10)
+
+        assertWithMessage("CY8 — 채우기 스와치 행 top 이 854dp(1494.50px) 가 아니다")
+            .that(lines.last())
+            .contains("top:1494.50px")
+    }
+
+    /**
+     * CY9 — INSERT_IMAGE_SELECTED "⛶ 자르기" 버튼 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(16) 손계산 체인 — spacer(`InsertTab.kt:261`) 후 "테두리" 462 →(라벨
+     * 16+16) 세그먼트 top 494 →(40+16) "테두리 색상" 550 →(16+16) 스와치 행 top 582 →(36+16)
+     * 값 행 top 634 →(16+16) 슬라이더 top 666 →(44+16) "테두리 패턴" 726 →(16+16) 세그먼트
+     * top 758 →(40+16) spacer(`InsertTab.kt:277`) top 814 →(4+16) "⛶ 자르기" 834dp =
+     * 1459.50px. `InsertTab.kt:277` Spacer(4)·`:261` Spacer(8) 미러 부재로 790dp(1382.50px)
+     * 였던 이전 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CY9_insertImageCropButtonTopPxPinMatchesSpacedByHandCalc() {
+        val imageSelected = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_IMAGE_SELECTED
+        )
+        val button = imageSelected.lines().single { ">⛶ 자르기</div>" in it }
+
+        assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 834dp(1459.50px) 가 아니다")
+            .that(button)
+            .contains("top:1459.50px")
     }
 
     /**
@@ -845,14 +1039,23 @@ class ChromeControlDimensionParityTest : BaseTest() {
     }
 
     /**
-     * CV11 — `.chrome-menu-item` 타이포 var() 참조 pin(guard-first) — bodyLarge 16(F-9 javap
-     * 확정, `ListTokens.ListItemLabelTextFont` = `TypographyKeyTokens.BodyLarge`, 구형 13px).
+     * CV11 — `.chrome-menu-item` 타이포 var() 참조 pin(guard-first) — labelLarge 14/Medium.
+     *
+     * 이 목업이 미러하는 실 element 컨텍스트 메뉴는 [SelectedElementContextMenu](`Surface` +
+     * `Column` of `TextButton`, CD8/F-11)이고, M3 Button 계열 라벨은
+     * `ProvideTextStyle(labelLarge)` 를 소비한다(`DropdownMenuItem` 해석을 취하더라도
+     * `MenuKt.DropdownMenuItemContent` 가 labelLarge 를 소비해 동일 결론 — javap 실측).
+     * `ListTokens.ListItemLabelTextFont`(BodyLarge, `ListItem` 컴포넌트 토큰) 오귀속으로
+     * body-large 16 을 참조하던 이전 값은 이 pin 이 RED 로 봉인한다(weight 격차 —
+     * Regular↔Medium — 도 함께 pin).
      */
     @Test
-    fun CV11_chromeMenuItemReferencesBodyLargeVar() {
+    fun CV11_chromeMenuItemReferencesLabelLargeVars() {
         val line = cssDeclarationLine(".chrome-menu-item {")
-        assertWithMessage("CV11 — .chrome-menu-item 이 body-large size var 를 참조하지 않는다")
-            .that(line).contains("font-size: var(--md-sys-typescale-body-large-size)")
+        assertWithMessage("CV11 — .chrome-menu-item 이 label-large size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-label-large-size)")
+        assertWithMessage("CV11 — .chrome-menu-item 이 label-large weight var 를 참조하지 않는다")
+            .that(line).contains("font-weight: var(--md-sys-typescale-label-large-weight)")
     }
 
     /**
