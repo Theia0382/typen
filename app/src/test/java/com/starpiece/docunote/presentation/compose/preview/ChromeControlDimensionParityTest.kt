@@ -506,8 +506,8 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CM3 — HOME `chrome-dropdown`(폰트 크기) 목업 px pin(guard-first).
      *
-     * `TEXTFIELD_HEIGHT_DP`(56dp) 전환 — 구형 `CONTROL_HEIGHT_DP`(40dp, 70.00px) 였던 이전
-     * 값은 이 pin 이 RED 로 봉인한다.
+     * `TEXTFIELD_HEIGHT_DP`(56dp) 전환 — 구형 40dp(70.00px) 였던 이전 값은 이 pin 이 RED 로
+     * 봉인한다.
      */
     @Test
     fun CM3_homeDropdownHeightPxPinMatchesTextFieldHeightDp() {
