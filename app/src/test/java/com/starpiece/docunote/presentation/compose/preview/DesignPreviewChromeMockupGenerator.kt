@@ -62,13 +62,63 @@ object DesignPreviewChromeMockupGenerator {
     private val CONTENT_LEFT_DP = PANEL_PADDING_DP
     private val CONTENT_WIDTH_DP = TOOLBAR_WIDTH_DP - 2 * PANEL_PADDING_DP
 
-    private const val LABEL_HEIGHT_DP = 20.0
-    private const val LABEL_GAP_DP = 6.0
+    // ===== 스와치 (실 코드 리터럴 출처 — 팔레트별 이원, 단일 상수 교정 불가) =====
+
+    /**
+     * HOME 텍스트 색 + INSERT 선/채우기 색 36dp 색상 스와치 한정 — `HomeTab.kt:236` ·
+     * `InsertTab.kt:316`/`:450`/`:550` `Modifier.size(36.dp)`. 도형 타입 grid 셀 치수가
+     * 아니다(그 셀은 독립 치수 — [InsertTab.kt] 도형 grid 참조).
+     */
+    private const val SWATCH_SIZE_TEXT_SHAPE_DP = 36.0
+
+    /** DRAW 스와치 — `ColorButton.kt:64` 기본 `.size(48.dp)`(DrawTab 이 size 를 전달하지 않는 경로). */
+    private const val SWATCH_SIZE_DRAW_DP = 48.0
+
+    // ===== 아이콘 버튼 이원(시각 박스를 레이아웃 슬롯 안에 센터링해 emit) =====
+
+    /** `IconButtonTokens.StateLayerSize` — 아이콘 버튼 시각(원) 크기. */
+    private const val ICON_BUTTON_VISUAL_DP = 40.0
+
+    /** `LocalMinimumInteractiveComponentSize` — 아이콘 버튼 최소 터치 슬롯(F-1 pre-probe 확정). */
+    private const val ICON_BUTTON_SLOT_DP = 48.0
+
+    /** `IconButtonTokens.IconSize` — 아이콘 글리프 근사 font-size 사상. */
+    private const val ICON_GLYPH_DP = 24.0
+
+    // ===== 컨트롤 유형별 높이(M3 토큰 1:1, 동일 토큰 값만 상수 공유) =====
+
+    /** `ButtonDefaults.MinHeight`. */
+    private const val OUTLINED_BUTTON_HEIGHT_DP = 40.0
+
+    /** `OutlinedSegmentedButtonTokens.ContainerHeight` — OutlinedButton 과 우연 일치값이라 분리. */
+    private const val SEGMENTED_HEIGHT_DP = 40.0
+
+    /**
+     * 드롭다운·Slider 행 높이 — `TextFieldDefaults.MinHeight`(56dp)·Slider 실측치(F-2) 로 각각
+     * 교체될 때까지 두 소비처(dropdown/slider) 한정으로 존치한다(dropdown 자체는 값보존 스왑
+     * 대상이 아니라 emit 변경 대상이라 이 상수 삭제와 원자적으로 처리해야 한다).
+     */
     private const val CONTROL_HEIGHT_DP = 40.0
-    private const val SECTION_GAP_DP = 16.0
-    private const val SWATCH_SIZE_DP = 28.0
-    private const val ICON_BUTTON_SIZE_DP = 40.0
+
     private const val DIVIDER_HEIGHT_DP = 1.0
+
+    // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
+
+    /** `DrawTab.kt:115` · `InsertTab.kt:185` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
+    private const val SECTION_SPACING_DP = 16.0
+
+    /** `HomeTab.kt:99` `Column spacedBy(12)`. */
+    private const val SECTION_SPACING_HOME_DP = 12.0
+
+    /** labelMedium lineHeight 16sp — `Typography.kt`. */
+    private const val LABEL_HEIGHT_DP = 16.0
+
+    /**
+     * `HomeTab.kt:126`/`:224` `spacedBy(8)`(BIUS 행·텍스트 색 grid 행간) ·
+     * `DrawTab.kt:270` `spacedBy(8.dp)`(스와치 gap) — 세 콜사이트가 공유하는 동일 지식(8dp
+     * spacedBy 간격)이라 단일 상수로 통합한다.
+     */
+    private const val SWATCH_ROW_GAP_DP = 8.0
 
     // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
 
@@ -250,11 +300,14 @@ object DesignPreviewChromeMockupGenerator {
         )
         appendLine(
             ".chrome-swatch { position: absolute; box-sizing: border-box; border-radius: 50%; " +
-                "border: ${1.0.px()} solid var(--md-sys-color-outline); }"
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); display: flex; " +
+                "align-items: center; justify-content: center; font-size: ${14.0.px()}; " +
+                "color: var(--md-sys-color-on-primary); }"
         )
+        // 실 [ColorButton] 선택 시각(`ColorButton.kt:67-72`) 미러 — 3dp primary 테두리(base 의
+        // 1dp outline 을 override) + 중앙 ✓ 글리프(base 의 flex 센터링을 그대로 사용).
         appendLine(
-            ".chrome-swatch--selected { box-shadow: 0 0 0 ${2.0.px()} var(--md-sys-color-surface), " +
-                "0 0 0 ${4.0.px()} var(--md-sys-color-primary); }"
+            ".chrome-swatch--selected { border: ${3.0.px()} solid var(--md-sys-color-primary); }"
         )
         appendLine(
             ".chrome-icon-btn { position: absolute; box-sizing: border-box; border-radius: 50%; " +
@@ -433,33 +486,32 @@ object DesignPreviewChromeMockupGenerator {
     private fun editorAppBar(): String = buildString {
         val displayName = DefaultFileNameGeneratorImpl().generateDefault(emptyList())
         val appbarPaddingDp = 4.0
-        val touchTargetDp = 48.0 // M3 아이콘 버튼 최소 터치 타깃(시각 크기 ICON_BUTTON_SIZE_DP 40dp 보다 큼)
-        val navTop = (APPBAR_HEIGHT_DP - ICON_BUTTON_SIZE_DP) / 2.0
-        val navLeft = appbarPaddingDp + (touchTargetDp - ICON_BUTTON_SIZE_DP) / 2.0
-        val titleLeft = appbarPaddingDp + touchTargetDp
+        val navTop = (APPBAR_HEIGHT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+        val navLeft = appbarPaddingDp + (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+        val titleLeft = appbarPaddingDp + ICON_BUTTON_SLOT_DP
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0
         // trailing 산식 — k=0 overflow, 1 Redo, 2 Undo (우단 기준, 프레임 폭 SSoT 직접 참조).
         fun trailingLeft(k: Int): Double =
-            DesignPreviewProfile.LOGICAL_WIDTH_DP - appbarPaddingDp - (k + 1) * touchTargetDp +
-                (touchTargetDp - ICON_BUTTON_SIZE_DP) / 2.0
+            DesignPreviewProfile.LOGICAL_WIDTH_DP - appbarPaddingDp - (k + 1) * ICON_BUTTON_SLOT_DP +
+                (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
 
         appendLine(
             "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
                 "height:${APPBAR_HEIGHT_DP.px()};\">" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${navLeft.px()}; top:${navTop.px()}; " +
-                "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">←</div>" +
+                "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()};\">←</div>" +
                 "<div class=\"chrome-value\" style=\"left:${titleLeft.px()}; top:${titleTop.px()}; " +
                 "font-size: var(--md-sys-typescale-title-large-size); " +
                 "line-height: var(--md-sys-typescale-title-large-line-height); " +
                 "font-weight: var(--md-sys-typescale-title-large-weight);\">$displayName</div>" +
                 "<div class=\"chrome-icon-btn chrome-icon-btn--disabled\" style=\"left:${trailingLeft(2).px()}; " +
-                "top:${navTop.px()}; width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()}; " +
+                "top:${navTop.px()}; width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
                 "color: var(--md-sys-color-on-surface-variant);\">↶</div>" +
                 "<div class=\"chrome-icon-btn chrome-icon-btn--disabled\" style=\"left:${trailingLeft(1).px()}; " +
-                "top:${navTop.px()}; width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()}; " +
+                "top:${navTop.px()}; width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
                 "color: var(--md-sys-color-on-surface-variant);\">↷</div>" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${trailingLeft(0).px()}; top:${navTop.px()}; " +
-                "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()}; " +
+                "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
                 "color: var(--md-sys-color-on-surface-variant);\">⋮</div>" +
                 "</div>"
         )
@@ -516,27 +568,87 @@ object DesignPreviewChromeMockupGenerator {
     }
 
     /**
+     * Row 순차 측정 코어스 폭 열 — 자식별 `maxWidth` = 잔여 폭([itemSize] 상한), [gap] 만큼
+     * 순차 소모한다. DRAW 스와치·HOME BIUS 슬롯이 공유하는 실측 코어스 모델의
+     * SSoT(Planning §4.2.2/§4.2.3 산술 — F-5/F-6 pre-probe 실측이 이 산술과 정확히 대응함을
+     * `ChromeControlDimensionParityTest` CD3/CD4 가 실증한다).
+     */
+    private fun sequentialCoarseWidths(n: Int, itemSize: Double, gap: Double, totalWidth: Double): List<Double> {
+        var remaining = totalWidth
+        val widths = ArrayList<Double>(n)
+        for (i in 0 until n) {
+            if (i > 0) remaining = (remaining - gap).coerceAtLeast(0.0)
+            val w = minOf(itemSize, remaining)
+            widths += w
+            remaining -= w
+        }
+        return widths
+    }
+
+    /**
+     * 색상 스와치 하나를 emit 한다 — 선택 시 실 [ColorButton] 모델(3dp primary 테두리 + 중앙
+     * ✓ 글리프)을, 비선택 시 1dp outline 을 반영한다(D46/D47 공통 시각 — `ColorButton.kt:67-72`/
+     * `:81-86`). `chrome-swatch--selected` class 는 유지한다(M3/M7 게이트 계수·regex 무변).
+     */
+    private fun emitSwatch(
+        sb: StringBuilder,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        hex: String,
+        selected: Boolean
+    ) {
+        val cls = if (selected) "chrome-swatch chrome-swatch--selected" else "chrome-swatch"
+        val glyph = if (selected) "✓" else ""
+        sb.appendLine(
+            "<div class=\"$cls\" style=\"left:${x.px()}; top:${y.px()}; " +
+                "width:${width.px()}; height:${height.px()}; background:$hex;\">$glyph</div>"
+        )
+    }
+
+    /**
      * dp 좌표를 Toolbar **패널-상대**로 emit 하는 작은 커서 — 수평은 [CONTENT_LEFT_DP](패널
      * 좌측 패딩 기점), 수직은 패널 top 기준 누적 `y` 를 쓴다. absolute 자식의 좌표 기준은
      * 최근접 positioned 조상(Contract C1) — 이 커서가 emit 하는 요소들의 조상은 Toolbar
      * 패널이므로, 패널이 실제로 배치되는 프레임 절대 위치와 무관하게 패널 내부 상대값만
      * 다룬다.
+     *
+     * 실 chrome 의 `Column(verticalArrangement = spacedBy([spacing]))` 모델을 미러한다 —
+     * 모든 인접 자식(Spacer 포함) 사이 간격이 [spacing] 이다. 탭별 [spacing] 은
+     * `HomeTab.kt:99`(12) / `DrawTab.kt:115`·`InsertTab.kt:185`·`LayoutTab.kt:73`(16) 대응.
      */
-    private class Cursor(var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
+    private class Cursor(private val spacing: Double, var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
+
+        /**
+         * 요소 하나를 emit 한 뒤 `y` 를 [height] + [spacing] 만큼 전진시키는 공용 전진 primitive.
+         * Cursor 메서드 내부뿐 아니라, Cursor 위임 없이 직접 HTML 을 emit 하는 호출부(도형
+         * grid 등)의 수동 y 전진에도 쓰인다(default 가시성 — private class 소속이라 외부
+         * 노출 범위는 이 파일 내로 이미 한정된다).
+         */
+        fun advance(height: Double) {
+            y += height + spacing
+        }
+
         fun label(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-label\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${LABEL_HEIGHT_DP.px()};\">$text</div>"
             )
-            y += LABEL_HEIGHT_DP + LABEL_GAP_DP
+            advance(LABEL_HEIGHT_DP)
+        }
+
+        /** 실 `Spacer(Modifier.height(h))` 대응 — `y += h + spacing`(spacedBy 가 Spacer 양측에도 적용). */
+        fun spacer(h: Double) {
+            advance(h)
         }
 
         fun outlinedButton(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$text</div>"
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${OUTLINED_BUTTON_HEIGHT_DP.px()};\">$text</div>"
             )
-            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+            advance(OUTLINED_BUTTON_HEIGHT_DP)
         }
 
         /** 실 chrome 의 `HorizontalDivider()` 대응 — 1dp 구분선. */
@@ -545,7 +657,7 @@ object DesignPreviewChromeMockupGenerator {
                 "<div class=\"chrome-divider\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${DIVIDER_HEIGHT_DP.px()};\"></div>"
             )
-            y += DIVIDER_HEIGHT_DP + SECTION_GAP_DP
+            advance(DIVIDER_HEIGHT_DP)
         }
 
         fun dropdown(sb: StringBuilder, text: String) {
@@ -553,7 +665,7 @@ object DesignPreviewChromeMockupGenerator {
                 "<div class=\"chrome-dropdown\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$text ▾</div>"
             )
-            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+            advance(CONTROL_HEIGHT_DP)
         }
 
         /**
@@ -564,7 +676,7 @@ object DesignPreviewChromeMockupGenerator {
         fun segmented(sb: StringBuilder, items: List<SegItem>) {
             sb.appendLine(
                 "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${CONTROL_HEIGHT_DP.px()};\">"
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${SEGMENTED_HEIGHT_DP.px()};\">"
             )
             // C4 — 세그먼트는 flex 신축 균등 분배가 아니라 절대 좌표로 균등 분할해 배치한다.
             val segmentWidth = CONTENT_WIDTH_DP / items.size
@@ -577,31 +689,83 @@ object DesignPreviewChromeMockupGenerator {
                 }
                 sb.appendLine(
                     "<div class=\"$cls\" style=\"left:${(index * segmentWidth).px()}; top:${0.0.px()}; " +
-                        "width:${segmentWidth.px()}; height:${CONTROL_HEIGHT_DP.px()};\">$display</div>"
+                        "width:${segmentWidth.px()}; height:${SEGMENTED_HEIGHT_DP.px()};\">$display</div>"
                 )
             }
             sb.appendLine("</div>")
-            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+            advance(SEGMENTED_HEIGHT_DP)
         }
 
-        fun swatchRow(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
-            var x = CONTENT_LEFT_DP
-            val gap = (CONTENT_WIDTH_DP - colorsHex.size * SWATCH_SIZE_DP) /
-                (colorsHex.size - 1).coerceAtLeast(1)
-            colorsHex.forEachIndexed { index, hex ->
-                val cls = if (index == selectedIndex) {
-                    "chrome-swatch chrome-swatch--selected"
-                } else {
-                    "chrome-swatch"
-                }
-                sb.appendLine(
-                    "<div class=\"$cls\" style=\"left:${x.px()}; top:${y.px()}; " +
-                        "width:${SWATCH_SIZE_DP.px()}; height:${SWATCH_SIZE_DP.px()}; " +
-                        "background:$hex;\"></div>"
-                )
-                x += SWATCH_SIZE_DP + gap
+        /**
+         * HOME/INSERT 색상 행 — 실 `Arrangement.SpaceEvenly` 를 손계산 산식으로 미러한다
+         * `gap = (CONTENT_WIDTH_DP − n×36) / (n+1)`, `xᵢ = CONTENT_LEFT_DP + (i+1)×gap +
+         * i×36`. 이 산식을 게이트 기대값 재유도에 쓰지 않는다 — 손전사 리터럴만 pin 근거로
+         * 삼는다(R6, `ChromeControlDimensionParityTest` CD1/CD2 KDoc 계보).
+         */
+        fun swatchRowSpaceEvenly(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
+            emitSpaceEvenlyRow(sb, colorsHex, selectedIndex)
+            advance(SWATCH_SIZE_TEXT_SHAPE_DP)
+        }
+
+        /**
+         * HOME 텍스트 색 3행×4색 grid — 행간은 [SWATCH_ROW_GAP_DP](내부 `Column spacedBy(8)`,
+         * 탭 [spacing] 아님)이고, grid 종료 후에만 탭 [spacing] 이 적용된다(§4.1.3).
+         */
+        fun swatchGrid(sb: StringBuilder, rows: List<List<String>>, selectedRowIndex: Int, selectedColIndex: Int) {
+            rows.forEachIndexed { rowIndex, rowHexes ->
+                emitSpaceEvenlyRow(sb, rowHexes, if (rowIndex == selectedRowIndex) selectedColIndex else -1)
+                y += SWATCH_SIZE_TEXT_SHAPE_DP + if (rowIndex == rows.lastIndex) spacing else SWATCH_ROW_GAP_DP
             }
-            y += SWATCH_SIZE_DP + SECTION_GAP_DP
+        }
+
+        private fun emitSpaceEvenlyRow(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
+            val n = colorsHex.size
+            val gap = (CONTENT_WIDTH_DP - n * SWATCH_SIZE_TEXT_SHAPE_DP) / (n + 1)
+            colorsHex.forEachIndexed { index, hex ->
+                val x = CONTENT_LEFT_DP + (index + 1) * gap + index * SWATCH_SIZE_TEXT_SHAPE_DP
+                emitSwatch(sb, x, y, SWATCH_SIZE_TEXT_SHAPE_DP, SWATCH_SIZE_TEXT_SHAPE_DP, hex, index == selectedIndex)
+            }
+        }
+
+        /**
+         * DRAW 색상 행 — 실 `Row`(`spacedBy(8.dp)`, `.size(48.dp)`) 의 순차 측정 코어스를
+         * 정직 미러한다(F-5 pre-probe 실측 [48,48,48,40,0(,0)] 대응). 0-width 스와치도
+         * div 를 emit 한다 — 실 semantics 트리에는 팔레트 전수 RadioButton 노드가 존재하므로
+         * 생략하면 M6(RadioButton 수) 이 RED 가 된다.
+         */
+        fun swatchRowSpacedByCoarse(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
+            val widths = sequentialCoarseWidths(colorsHex.size, SWATCH_SIZE_DRAW_DP, SWATCH_ROW_GAP_DP, CONTENT_WIDTH_DP)
+            var x = CONTENT_LEFT_DP
+            colorsHex.forEachIndexed { index, hex ->
+                val w = widths[index]
+                emitSwatch(sb, x, y, w, SWATCH_SIZE_DRAW_DP, hex, index == selectedIndex)
+                x += w + SWATCH_ROW_GAP_DP
+            }
+            advance(SWATCH_SIZE_DRAW_DP)
+        }
+
+        /**
+         * HOME BIUS(Bold/Italic/Underline/Strikethrough) 아이콘 버튼 행 — 이원 치수 모델
+         * (F-1/F-6 pre-probe 실측 반영). 슬롯([ICON_BUTTON_SLOT_DP] + `spacedBy(8)`)을 실 `Row`
+         * 순차 측정 코어스로 배치([sequentialCoarseWidths] 공유 산술)하고, 시각 원
+         * ([ICON_BUTTON_VISUAL_DP])은 각 슬롯 안에 센터링해 emit 한다(슬롯 자체는 emit 하지
+         * 않는다 — Editor AppBar 선례와 동일, `editorAppBar` 함수).
+         */
+        fun iconButtonRow(sb: StringBuilder, glyphs: List<String>) {
+            val slotWidths = sequentialCoarseWidths(glyphs.size, ICON_BUTTON_SLOT_DP, SWATCH_ROW_GAP_DP, CONTENT_WIDTH_DP)
+            var slotX = CONTENT_LEFT_DP
+            val visualTop = y + (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+            glyphs.forEachIndexed { index, glyph ->
+                val slotWidth = slotWidths[index]
+                val visualLeft = slotX + (slotWidth - ICON_BUTTON_VISUAL_DP) / 2.0
+                sb.appendLine(
+                    "<div class=\"chrome-icon-btn\" style=\"left:${visualLeft.px()}; top:${visualTop.px()}; " +
+                        "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
+                        "font-size:${ICON_GLYPH_DP.px()};\">$glyph</div>"
+                )
+                slotX += slotWidth + SWATCH_ROW_GAP_DP
+            }
+            advance(ICON_BUTTON_SLOT_DP)
         }
 
         fun slider(sb: StringBuilder, fraction: Double) {
@@ -624,7 +788,7 @@ object DesignPreviewChromeMockupGenerator {
                 "<div class=\"chrome-slider-thumb\" style=\"left:${thumbX.px()}; top:${thumbY.px()}; " +
                     "width:${thumbSize.px()}; height:${thumbSize.px()};\"></div>"
             )
-            y += CONTROL_HEIGHT_DP + SECTION_GAP_DP
+            advance(CONTROL_HEIGHT_DP)
         }
 
         fun switchRow(sb: StringBuilder, title: String, subtitle: String, on: Boolean) {
@@ -657,7 +821,7 @@ object DesignPreviewChromeMockupGenerator {
                     "top:${(trackY + (trackH - thumbSize) / 2.0).px()}; width:${thumbSize.px()}; " +
                     "height:${thumbSize.px()};\"></div>"
             )
-            y += rowHeight + SECTION_GAP_DP
+            advance(rowHeight)
         }
 
         fun valueRow(sb: StringBuilder, left: String, right: String) {
@@ -670,7 +834,7 @@ object DesignPreviewChromeMockupGenerator {
                     "top:${y.px()}; width:${(CONTENT_WIDTH_DP / 2).px()}; height:${LABEL_HEIGHT_DP.px()}; " +
                     "text-align:right;\">$right</div>"
             )
-            y += LABEL_HEIGHT_DP + LABEL_GAP_DP
+            advance(LABEL_HEIGHT_DP)
         }
 
         /**
@@ -694,36 +858,24 @@ object DesignPreviewChromeMockupGenerator {
                 )
             }
             val rows = (fields.size + cols - 1) / cols
-            y += rows * (cellHeight + gap) + SECTION_GAP_DP - gap
+            y += rows * (cellHeight + gap) + spacing - gap
         }
     }
 
     private fun homeTabContent(): String = buildString {
-        val c = Cursor()
+        val c = Cursor(SECTION_SPACING_HOME_DP)
         c.label(this, "폰트 크기")
         c.dropdown(this, "12 pt")
+        c.spacer(4.0) // HomeTab.kt:114 Spacer(Modifier.height(4.dp))
         c.label(this, "서식")
-        run {
-            // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
-            // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
-            val icons = listOf("B", "I", "U", "S")
-            var x = CONTENT_LEFT_DP
-            for (glyph in icons) {
-                appendLine(
-                    "<div class=\"chrome-icon-btn\" style=\"left:${x.px()}; top:${c.y.px()}; " +
-                        "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">$glyph</div>"
-                )
-                x += ICON_BUTTON_SIZE_DP + 4.0
-            }
-            c.y += ICON_BUTTON_SIZE_DP + SECTION_GAP_DP
-        }
+        // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
+        // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
+        c.iconButtonRow(this, listOf("B", "I", "U", "S"))
         c.label(this, "정렬")
-        c.y += LABEL_HEIGHT_DP // 실 chrome 과 동일하게 정렬 버튼 미구현(플레이스홀더만) 반영
+        c.spacer(8.0) // HomeTab.kt:208 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
         c.label(this, "텍스트 색상")
         // TextColors.palette 12색(3x4) 전수 — 첫 행 Black 이 기본 선택(SimpleTextFormat 기본값)
-        TEXT_SWATCH_HEX_ROWS.forEachIndexed { rowIndex, rowHexes ->
-            c.swatchRow(this, rowHexes, selectedIndex = if (rowIndex == 0) 0 else -1)
-        }
+        c.swatchGrid(this, TEXT_SWATCH_HEX_ROWS, selectedRowIndex = 0, selectedColIndex = 0)
     }
 
     /**
@@ -735,7 +887,7 @@ object DesignPreviewChromeMockupGenerator {
      * 6색 중 어느 것과도 일치하지 않아 선택 없음 상태가 실기기와 정확히 대응한다.
      */
     private fun drawTabContent(penConfig: PenConfig = PenConfig.default()): String = buildString {
-        val c = Cursor()
+        val c = Cursor(SECTION_SPACING_DP)
         c.label(this, "입력 모드")
         c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true)
         c.label(this, "펜 타입")
@@ -757,7 +909,7 @@ object DesignPreviewChromeMockupGenerator {
             } else {
                 PEN_SWATCH_HEXES
             }
-            c.swatchRow(this, paletteHexes, selectedIndex = paletteColors.indexOf(penConfig.color))
+            c.swatchRowSpacedByCoarse(this, paletteHexes, selectedIndex = paletteColors.indexOf(penConfig.color))
             c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
             c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0))
         }
@@ -786,7 +938,7 @@ object DesignPreviewChromeMockupGenerator {
         selectedImageStyle: ImageStyle? = null,
         selectedShapeIndex: Int? = null
     ): String = buildString {
-        val c = Cursor()
+        val c = Cursor(SECTION_SPACING_DP)
         c.label(this, "페이지")
         c.outlinedButton(this, "⊞ 페이지 나누기")
         c.divider(this)
@@ -813,7 +965,7 @@ object DesignPreviewChromeMockupGenerator {
                         "height:${cellHeight.px()};\">$shapeLabel</div>"
                 )
             }
-            c.y += 2 * cellHeight + 8.0 + SECTION_GAP_DP
+            c.advance(2 * cellHeight + 8.0)
         }
 
         if (selectedImageStyle != null) {
@@ -828,7 +980,7 @@ object DesignPreviewChromeMockupGenerator {
             val border = selectedImageStyle.border
             if (border != null) {
                 c.label(this, "테두리 색상")
-                c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = ShapeColors.LINE_PALETTE.indexOf(border.color))
+                c.swatchRowSpaceEvenly(this, LINE_SWATCH_HEXES, selectedIndex = ShapeColors.LINE_PALETTE.indexOf(border.color))
                 c.valueRow(this, "테두리 두께", "${border.width.toInt()}pt")
                 c.slider(this, fraction = sliderFraction(border.width.toDouble(), 1.0, 10.0))
                 c.label(this, "테두리 패턴")
@@ -840,7 +992,11 @@ object DesignPreviewChromeMockupGenerator {
             c.outlinedButton(this, "⛶ 자르기")
         } else {
             c.label(this, "선 색상")
-            c.swatchRow(this, LINE_SWATCH_HEXES, selectedIndex = ShapeColors.LINE_PALETTE.indexOf(shapeStyle.lineStyle.color))
+            c.swatchRowSpaceEvenly(
+                this,
+                LINE_SWATCH_HEXES,
+                selectedIndex = ShapeColors.LINE_PALETTE.indexOf(shapeStyle.lineStyle.color)
+            )
             c.valueRow(this, "선 두께", "${shapeStyle.lineStyle.width.toInt()}pt")
             c.slider(this, fraction = sliderFraction(shapeStyle.lineStyle.width.toDouble(), 1.0, 10.0))
             c.label(this, "선 패턴")
@@ -857,7 +1013,7 @@ object DesignPreviewChromeMockupGenerator {
                 )
             )
             if (shapeStyle.fillStyle.type == FillType.SOLID) {
-                c.swatchRow(
+                c.swatchRowSpaceEvenly(
                     this,
                     FILL_SWATCH_HEXES,
                     selectedIndex = ShapeColors.FILL_PALETTE.indexOf(shapeStyle.fillStyle.color)
@@ -872,7 +1028,7 @@ object DesignPreviewChromeMockupGenerator {
      * `LayoutTab.kt` `detectMarginPreset`/`MarginInputFields` 대응, 사방 20mm 고정 근사).
      */
     private fun layoutTabContent(customMargin: Boolean = false): String = buildString {
-        val c = Cursor()
+        val c = Cursor(SECTION_SPACING_DP)
         c.label(this, "용지 크기")
         c.dropdown(this, "A4 (210 x 297 mm)")
         c.divider(this)
@@ -904,9 +1060,9 @@ object DesignPreviewChromeMockupGenerator {
                 "height:${APPBAR_HEIGHT_DP.px()}; padding-left:${16.0.px()}; font-size:${20.0.px()}; " +
                 "font-weight:700;\">라이브러리" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${
-                    (appbarWidthDp - 16.0 - ICON_BUTTON_SIZE_DP).px()
-                }; top:${((APPBAR_HEIGHT_DP - ICON_BUTTON_SIZE_DP) / 2.0).px()}; " +
-                "width:${ICON_BUTTON_SIZE_DP.px()}; height:${ICON_BUTTON_SIZE_DP.px()};\">⇩</div></div>"
+                    (appbarWidthDp - 16.0 - ICON_BUTTON_VISUAL_DP).px()
+                }; top:${((APPBAR_HEIGHT_DP - ICON_BUTTON_VISUAL_DP) / 2.0).px()}; " +
+                "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()};\">⇩</div></div>"
         )
 
         data class Card(val name: String, val size: String, val date: String)

@@ -240,8 +240,8 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .chrome-segment { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 21.00px; border-left: 1.75px solid var(--md-sys-color-outline); color: var(--md-sys-color-on-surface); }
 .chrome-segment:first-child { border-left: none; }
 .chrome-segment--selected { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
-.chrome-swatch { position: absolute; box-sizing: border-box; border-radius: 50%; border: 1.75px solid var(--md-sys-color-outline); }
-.chrome-swatch--selected { box-shadow: 0 0 0 3.50px var(--md-sys-color-surface), 0 0 0 7.00px var(--md-sys-color-primary); }
+.chrome-swatch { position: absolute; box-sizing: border-box; border-radius: 50%; border: 1.75px solid var(--md-sys-color-outline); display: flex; align-items: center; justify-content: center; font-size: 24.50px; color: var(--md-sys-color-on-primary); }
+.chrome-swatch--selected { border: 5.25px solid var(--md-sys-color-primary); }
 .chrome-icon-btn { position: absolute; box-sizing: border-box; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28.00px; color: var(--md-sys-color-on-surface); }
 .chrome-icon-btn--disabled { opacity: 0.38; }
 .chrome-slider-track { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-variant); border-radius: 999px; }
@@ -642,27 +642,27 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">폰트 크기</div>
-<div class="chrome-dropdown" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">12 pt ▾</div>
-<div class="chrome-label" style="left:28.00px; top:255.50px; width:364.00px; height:35.00px;">서식</div>
-<div class="chrome-icon-btn" style="left:28.00px; top:301.00px; width:70.00px; height:70.00px;">B</div>
-<div class="chrome-icon-btn" style="left:105.00px; top:301.00px; width:70.00px; height:70.00px;">I</div>
-<div class="chrome-icon-btn" style="left:182.00px; top:301.00px; width:70.00px; height:70.00px;">U</div>
-<div class="chrome-icon-btn" style="left:259.00px; top:301.00px; width:70.00px; height:70.00px;">S</div>
-<div class="chrome-label" style="left:28.00px; top:399.00px; width:364.00px; height:35.00px;">정렬</div>
-<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:35.00px;">텍스트 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:525.00px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:133.00px; top:525.00px; width:49.00px; height:49.00px; background:#424242;"></div>
-<div class="chrome-swatch" style="left:238.00px; top:525.00px; width:49.00px; height:49.00px; background:#757575;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:525.00px; width:49.00px; height:49.00px; background:#BDBDBD;"></div>
-<div class="chrome-swatch" style="left:28.00px; top:602.00px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:133.00px; top:602.00px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-swatch" style="left:238.00px; top:602.00px; width:49.00px; height:49.00px; background:#FBC02D;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:602.00px; width:49.00px; height:49.00px; background:#795548;"></div>
-<div class="chrome-swatch" style="left:28.00px; top:679.00px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:133.00px; top:679.00px; width:49.00px; height:49.00px; background:#0097A7;"></div>
-<div class="chrome-swatch" style="left:238.00px; top:679.00px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:679.00px; width:49.00px; height:49.00px; background:#7B1FA2;"></div>
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">폰트 크기</div>
+<div class="chrome-dropdown" style="left:28.00px; top:161.00px; width:364.00px; height:70.00px;">12 pt ▾</div>
+<div class="chrome-label" style="left:28.00px; top:280.00px; width:364.00px; height:28.00px;">서식</div>
+<div class="chrome-icon-btn" style="left:35.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">B</div>
+<div class="chrome-icon-btn" style="left:133.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">I</div>
+<div class="chrome-icon-btn" style="left:231.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">U</div>
+<div class="chrome-icon-btn" style="left:322.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">S</div>
+<div class="chrome-label" style="left:28.00px; top:434.00px; width:364.00px; height:28.00px;">정렬</div>
+<div class="chrome-label" style="left:28.00px; top:518.00px; width:364.00px; height:28.00px;">텍스트 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:50.40px; top:567.00px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:135.80px; top:567.00px; width:63.00px; height:63.00px; background:#424242;"></div>
+<div class="chrome-swatch" style="left:221.20px; top:567.00px; width:63.00px; height:63.00px; background:#757575;"></div>
+<div class="chrome-swatch" style="left:306.60px; top:567.00px; width:63.00px; height:63.00px; background:#BDBDBD;"></div>
+<div class="chrome-swatch" style="left:50.40px; top:644.00px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:135.80px; top:644.00px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-swatch" style="left:221.20px; top:644.00px; width:63.00px; height:63.00px; background:#FBC02D;"></div>
+<div class="chrome-swatch" style="left:306.60px; top:644.00px; width:63.00px; height:63.00px; background:#795548;"></div>
+<div class="chrome-swatch" style="left:50.40px; top:721.00px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:135.80px; top:721.00px; width:63.00px; height:63.00px; background:#0097A7;"></div>
+<div class="chrome-swatch" style="left:221.20px; top:721.00px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:306.60px; top:721.00px; width:63.00px; height:63.00px; background:#7B1FA2;"></div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-home" style="background: var(--md-sys-color-background);">
@@ -679,27 +679,27 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">폰트 크기</div>
-<div class="chrome-dropdown" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">12 pt ▾</div>
-<div class="chrome-label" style="left:28.00px; top:255.50px; width:364.00px; height:35.00px;">서식</div>
-<div class="chrome-icon-btn" style="left:28.00px; top:301.00px; width:70.00px; height:70.00px;">B</div>
-<div class="chrome-icon-btn" style="left:105.00px; top:301.00px; width:70.00px; height:70.00px;">I</div>
-<div class="chrome-icon-btn" style="left:182.00px; top:301.00px; width:70.00px; height:70.00px;">U</div>
-<div class="chrome-icon-btn" style="left:259.00px; top:301.00px; width:70.00px; height:70.00px;">S</div>
-<div class="chrome-label" style="left:28.00px; top:399.00px; width:364.00px; height:35.00px;">정렬</div>
-<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:35.00px;">텍스트 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:525.00px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:133.00px; top:525.00px; width:49.00px; height:49.00px; background:#424242;"></div>
-<div class="chrome-swatch" style="left:238.00px; top:525.00px; width:49.00px; height:49.00px; background:#757575;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:525.00px; width:49.00px; height:49.00px; background:#BDBDBD;"></div>
-<div class="chrome-swatch" style="left:28.00px; top:602.00px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:133.00px; top:602.00px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-swatch" style="left:238.00px; top:602.00px; width:49.00px; height:49.00px; background:#FBC02D;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:602.00px; width:49.00px; height:49.00px; background:#795548;"></div>
-<div class="chrome-swatch" style="left:28.00px; top:679.00px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:133.00px; top:679.00px; width:49.00px; height:49.00px; background:#0097A7;"></div>
-<div class="chrome-swatch" style="left:238.00px; top:679.00px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:679.00px; width:49.00px; height:49.00px; background:#7B1FA2;"></div>
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">폰트 크기</div>
+<div class="chrome-dropdown" style="left:28.00px; top:161.00px; width:364.00px; height:70.00px;">12 pt ▾</div>
+<div class="chrome-label" style="left:28.00px; top:280.00px; width:364.00px; height:28.00px;">서식</div>
+<div class="chrome-icon-btn" style="left:35.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">B</div>
+<div class="chrome-icon-btn" style="left:133.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">I</div>
+<div class="chrome-icon-btn" style="left:231.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">U</div>
+<div class="chrome-icon-btn" style="left:322.00px; top:336.00px; width:70.00px; height:70.00px; font-size:42.00px;">S</div>
+<div class="chrome-label" style="left:28.00px; top:434.00px; width:364.00px; height:28.00px;">정렬</div>
+<div class="chrome-label" style="left:28.00px; top:518.00px; width:364.00px; height:28.00px;">텍스트 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:50.40px; top:567.00px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:135.80px; top:567.00px; width:63.00px; height:63.00px; background:#424242;"></div>
+<div class="chrome-swatch" style="left:221.20px; top:567.00px; width:63.00px; height:63.00px; background:#757575;"></div>
+<div class="chrome-swatch" style="left:306.60px; top:567.00px; width:63.00px; height:63.00px; background:#BDBDBD;"></div>
+<div class="chrome-swatch" style="left:50.40px; top:644.00px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:135.80px; top:644.00px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-swatch" style="left:221.20px; top:644.00px; width:63.00px; height:63.00px; background:#FBC02D;"></div>
+<div class="chrome-swatch" style="left:306.60px; top:644.00px; width:63.00px; height:63.00px; background:#795548;"></div>
+<div class="chrome-swatch" style="left:50.40px; top:721.00px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:135.80px; top:721.00px; width:63.00px; height:63.00px; background:#0097A7;"></div>
+<div class="chrome-swatch" style="left:221.20px; top:721.00px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:306.60px; top:721.00px; width:63.00px; height:63.00px; background:#7B1FA2;"></div>
 </div>
 </section>
 <section class="stage stage--light stage--group-toolbar stage--tab-draw" style="background: var(--md-sys-color-background);">
@@ -716,33 +716,33 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--active" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">입력 모드</div>
-<div class="chrome-value" style="left:28.00px; top:157.50px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
-<div class="chrome-sublabel" style="left:28.00px; top:189.00px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
-<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:178.50px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:183.75px; width:24.50px; height:24.50px;"></div>
-<div class="chrome-label" style="left:28.00px; top:262.50px; width:364.00px; height:35.00px;">펜 타입</div>
-<div class="chrome-segmented" style="left:28.00px; top:308.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">입력 모드</div>
+<div class="chrome-value" style="left:28.00px; top:168.00px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
+<div class="chrome-sublabel" style="left:28.00px; top:199.50px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
+<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:189.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:194.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:273.00px; width:364.00px; height:28.00px;">펜 타입</div>
+<div class="chrome-segmented" style="left:28.00px; top:329.00px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 펜</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">🖌 압력 펜</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">🖍 형광펜</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">🗑 지우개</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:406.00px; width:364.00px; height:35.00px;">색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:451.50px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:451.50px; width:49.00px; height:49.00px; background:#0066CC;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:451.50px; width:49.00px; height:49.00px; background:#CC0000;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:451.50px; width:49.00px; height:49.00px; background:#009900;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:451.50px; width:49.00px; height:49.00px; background:#6633CC;"></div>
-<div class="chrome-label" style="left:28.00px; top:528.50px; width:182.00px; height:35.00px;">두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:528.50px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:605.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:605.50px; width:19.16px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:33.16px; top:595.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-value" style="left:28.00px; top:672.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
-<div class="chrome-sublabel" style="left:28.00px; top:703.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
-<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:693.00px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb" style="left:334.25px; top:698.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:427.00px; width:364.00px; height:28.00px;">색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:483.00px; width:84.00px; height:84.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:126.00px; top:483.00px; width:84.00px; height:84.00px; background:#0066CC;"></div>
+<div class="chrome-swatch" style="left:224.00px; top:483.00px; width:84.00px; height:84.00px; background:#CC0000;"></div>
+<div class="chrome-swatch" style="left:322.00px; top:483.00px; width:70.00px; height:84.00px; background:#009900;"></div>
+<div class="chrome-swatch" style="left:406.00px; top:483.00px; width:0.00px; height:84.00px; background:#6633CC;"></div>
+<div class="chrome-label" style="left:28.00px; top:595.00px; width:182.00px; height:28.00px;">두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:595.00px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:682.50px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:682.50px; width:19.16px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:33.16px; top:672.00px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-value" style="left:28.00px; top:749.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
+<div class="chrome-sublabel" style="left:28.00px; top:780.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
+<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:770.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb" style="left:334.25px; top:775.25px; width:24.50px; height:24.50px;"></div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-draw" style="background: var(--md-sys-color-background);">
@@ -759,33 +759,33 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--active" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">입력 모드</div>
-<div class="chrome-value" style="left:28.00px; top:157.50px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
-<div class="chrome-sublabel" style="left:28.00px; top:189.00px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
-<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:178.50px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:183.75px; width:24.50px; height:24.50px;"></div>
-<div class="chrome-label" style="left:28.00px; top:262.50px; width:364.00px; height:35.00px;">펜 타입</div>
-<div class="chrome-segmented" style="left:28.00px; top:308.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">입력 모드</div>
+<div class="chrome-value" style="left:28.00px; top:168.00px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
+<div class="chrome-sublabel" style="left:28.00px; top:199.50px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
+<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:189.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:194.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:273.00px; width:364.00px; height:28.00px;">펜 타입</div>
+<div class="chrome-segmented" style="left:28.00px; top:329.00px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 펜</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">🖌 압력 펜</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">🖍 형광펜</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">🗑 지우개</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:406.00px; width:364.00px; height:35.00px;">색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:451.50px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:451.50px; width:49.00px; height:49.00px; background:#0066CC;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:451.50px; width:49.00px; height:49.00px; background:#CC0000;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:451.50px; width:49.00px; height:49.00px; background:#009900;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:451.50px; width:49.00px; height:49.00px; background:#6633CC;"></div>
-<div class="chrome-label" style="left:28.00px; top:528.50px; width:182.00px; height:35.00px;">두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:528.50px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:605.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:605.50px; width:19.16px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:33.16px; top:595.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-value" style="left:28.00px; top:672.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
-<div class="chrome-sublabel" style="left:28.00px; top:703.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
-<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:693.00px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb" style="left:334.25px; top:698.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:427.00px; width:364.00px; height:28.00px;">색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:483.00px; width:84.00px; height:84.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:126.00px; top:483.00px; width:84.00px; height:84.00px; background:#0066CC;"></div>
+<div class="chrome-swatch" style="left:224.00px; top:483.00px; width:84.00px; height:84.00px; background:#CC0000;"></div>
+<div class="chrome-swatch" style="left:322.00px; top:483.00px; width:70.00px; height:84.00px; background:#009900;"></div>
+<div class="chrome-swatch" style="left:406.00px; top:483.00px; width:0.00px; height:84.00px; background:#6633CC;"></div>
+<div class="chrome-label" style="left:28.00px; top:595.00px; width:182.00px; height:28.00px;">두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:595.00px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:682.50px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:682.50px; width:19.16px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:33.16px; top:672.00px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-value" style="left:28.00px; top:749.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
+<div class="chrome-sublabel" style="left:28.00px; top:780.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
+<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:770.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb" style="left:334.25px; top:775.25px; width:24.50px; height:24.50px;"></div>
 </div>
 </section>
 <section class="stage stage--light stage--group-toolbar stage--tab-draw" style="background: var(--md-sys-color-background);">
@@ -802,34 +802,34 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--active" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">입력 모드</div>
-<div class="chrome-value" style="left:28.00px; top:157.50px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
-<div class="chrome-sublabel" style="left:28.00px; top:189.00px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
-<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:178.50px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:183.75px; width:24.50px; height:24.50px;"></div>
-<div class="chrome-label" style="left:28.00px; top:262.50px; width:364.00px; height:35.00px;">펜 타입</div>
-<div class="chrome-segmented" style="left:28.00px; top:308.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">입력 모드</div>
+<div class="chrome-value" style="left:28.00px; top:168.00px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
+<div class="chrome-sublabel" style="left:28.00px; top:199.50px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
+<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:189.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:194.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:273.00px; width:364.00px; height:28.00px;">펜 타입</div>
+<div class="chrome-segmented" style="left:28.00px; top:329.00px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✏ 펜</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">🖌 압력 펜</div>
 <div class="chrome-segment chrome-segment--selected" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 형광펜</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">🗑 지우개</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:406.00px; width:364.00px; height:35.00px;">색상</div>
-<div class="chrome-swatch" style="left:28.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(255, 255, 0, 0.50);"></div>
-<div class="chrome-swatch" style="left:91.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(0, 255, 0, 0.50);"></div>
-<div class="chrome-swatch" style="left:154.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(255, 0, 255, 0.50);"></div>
-<div class="chrome-swatch" style="left:217.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(255, 128, 0, 0.50);"></div>
-<div class="chrome-swatch" style="left:280.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(0, 128, 255, 0.50);"></div>
-<div class="chrome-swatch" style="left:343.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(128, 0, 255, 0.50);"></div>
-<div class="chrome-label" style="left:28.00px; top:528.50px; width:182.00px; height:35.00px;">두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:528.50px; width:182.00px; height:35.00px; text-align:right;">10pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:605.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:605.50px; width:172.42px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:186.42px; top:595.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-value" style="left:28.00px; top:672.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
-<div class="chrome-sublabel" style="left:28.00px; top:703.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
-<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:693.00px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb" style="left:334.25px; top:698.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:427.00px; width:364.00px; height:28.00px;">색상</div>
+<div class="chrome-swatch" style="left:28.00px; top:483.00px; width:84.00px; height:84.00px; background:rgba(255, 255, 0, 0.50);"></div>
+<div class="chrome-swatch" style="left:126.00px; top:483.00px; width:84.00px; height:84.00px; background:rgba(0, 255, 0, 0.50);"></div>
+<div class="chrome-swatch" style="left:224.00px; top:483.00px; width:84.00px; height:84.00px; background:rgba(255, 0, 255, 0.50);"></div>
+<div class="chrome-swatch" style="left:322.00px; top:483.00px; width:70.00px; height:84.00px; background:rgba(255, 128, 0, 0.50);"></div>
+<div class="chrome-swatch" style="left:406.00px; top:483.00px; width:0.00px; height:84.00px; background:rgba(0, 128, 255, 0.50);"></div>
+<div class="chrome-swatch" style="left:420.00px; top:483.00px; width:0.00px; height:84.00px; background:rgba(128, 0, 255, 0.50);"></div>
+<div class="chrome-label" style="left:28.00px; top:595.00px; width:182.00px; height:28.00px;">두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:595.00px; width:182.00px; height:28.00px; text-align:right;">10pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:682.50px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:682.50px; width:172.42px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:186.42px; top:672.00px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-value" style="left:28.00px; top:749.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
+<div class="chrome-sublabel" style="left:28.00px; top:780.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
+<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:770.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb" style="left:334.25px; top:775.25px; width:24.50px; height:24.50px;"></div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-draw" style="background: var(--md-sys-color-background);">
@@ -846,34 +846,34 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--active" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">입력 모드</div>
-<div class="chrome-value" style="left:28.00px; top:157.50px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
-<div class="chrome-sublabel" style="left:28.00px; top:189.00px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
-<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:178.50px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:183.75px; width:24.50px; height:24.50px;"></div>
-<div class="chrome-label" style="left:28.00px; top:262.50px; width:364.00px; height:35.00px;">펜 타입</div>
-<div class="chrome-segmented" style="left:28.00px; top:308.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">입력 모드</div>
+<div class="chrome-value" style="left:28.00px; top:168.00px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
+<div class="chrome-sublabel" style="left:28.00px; top:199.50px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
+<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:189.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:194.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:273.00px; width:364.00px; height:28.00px;">펜 타입</div>
+<div class="chrome-segmented" style="left:28.00px; top:329.00px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✏ 펜</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">🖌 압력 펜</div>
 <div class="chrome-segment chrome-segment--selected" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 형광펜</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">🗑 지우개</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:406.00px; width:364.00px; height:35.00px;">색상</div>
-<div class="chrome-swatch" style="left:28.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(255, 255, 0, 0.50);"></div>
-<div class="chrome-swatch" style="left:91.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(0, 255, 0, 0.50);"></div>
-<div class="chrome-swatch" style="left:154.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(255, 0, 255, 0.50);"></div>
-<div class="chrome-swatch" style="left:217.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(255, 128, 0, 0.50);"></div>
-<div class="chrome-swatch" style="left:280.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(0, 128, 255, 0.50);"></div>
-<div class="chrome-swatch" style="left:343.00px; top:451.50px; width:49.00px; height:49.00px; background:rgba(128, 0, 255, 0.50);"></div>
-<div class="chrome-label" style="left:28.00px; top:528.50px; width:182.00px; height:35.00px;">두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:528.50px; width:182.00px; height:35.00px; text-align:right;">10pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:605.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:605.50px; width:172.42px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:186.42px; top:595.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-value" style="left:28.00px; top:672.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
-<div class="chrome-sublabel" style="left:28.00px; top:703.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
-<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:693.00px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb" style="left:334.25px; top:698.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:427.00px; width:364.00px; height:28.00px;">색상</div>
+<div class="chrome-swatch" style="left:28.00px; top:483.00px; width:84.00px; height:84.00px; background:rgba(255, 255, 0, 0.50);"></div>
+<div class="chrome-swatch" style="left:126.00px; top:483.00px; width:84.00px; height:84.00px; background:rgba(0, 255, 0, 0.50);"></div>
+<div class="chrome-swatch" style="left:224.00px; top:483.00px; width:84.00px; height:84.00px; background:rgba(255, 0, 255, 0.50);"></div>
+<div class="chrome-swatch" style="left:322.00px; top:483.00px; width:70.00px; height:84.00px; background:rgba(255, 128, 0, 0.50);"></div>
+<div class="chrome-swatch" style="left:406.00px; top:483.00px; width:0.00px; height:84.00px; background:rgba(0, 128, 255, 0.50);"></div>
+<div class="chrome-swatch" style="left:420.00px; top:483.00px; width:0.00px; height:84.00px; background:rgba(128, 0, 255, 0.50);"></div>
+<div class="chrome-label" style="left:28.00px; top:595.00px; width:182.00px; height:28.00px;">두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:595.00px; width:182.00px; height:28.00px; text-align:right;">10pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:682.50px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:682.50px; width:172.42px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:186.42px; top:672.00px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-value" style="left:28.00px; top:749.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
+<div class="chrome-sublabel" style="left:28.00px; top:780.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
+<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:770.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb" style="left:334.25px; top:775.25px; width:24.50px; height:24.50px;"></div>
 </div>
 </section>
 <section class="stage stage--light stage--group-toolbar stage--tab-draw" style="background: var(--md-sys-color-background);">
@@ -890,22 +890,22 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--active" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">입력 모드</div>
-<div class="chrome-value" style="left:28.00px; top:157.50px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
-<div class="chrome-sublabel" style="left:28.00px; top:189.00px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
-<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:178.50px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:183.75px; width:24.50px; height:24.50px;"></div>
-<div class="chrome-label" style="left:28.00px; top:262.50px; width:364.00px; height:35.00px;">펜 타입</div>
-<div class="chrome-segmented" style="left:28.00px; top:308.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">입력 모드</div>
+<div class="chrome-value" style="left:28.00px; top:168.00px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
+<div class="chrome-sublabel" style="left:28.00px; top:199.50px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
+<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:189.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:194.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:273.00px; width:364.00px; height:28.00px;">펜 타입</div>
+<div class="chrome-segmented" style="left:28.00px; top:329.00px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✏ 펜</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">🖌 압력 펜</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">🖍 형광펜</div>
 <div class="chrome-segment chrome-segment--selected" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 지우개</div>
 </div>
-<div class="chrome-value" style="left:28.00px; top:406.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
-<div class="chrome-sublabel" style="left:28.00px; top:437.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
-<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:427.00px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb" style="left:334.25px; top:432.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-value" style="left:28.00px; top:427.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
+<div class="chrome-sublabel" style="left:28.00px; top:458.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
+<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:448.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb" style="left:334.25px; top:453.25px; width:24.50px; height:24.50px;"></div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-draw" style="background: var(--md-sys-color-background);">
@@ -922,22 +922,22 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--active" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">입력 모드</div>
-<div class="chrome-value" style="left:28.00px; top:157.50px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
-<div class="chrome-sublabel" style="left:28.00px; top:189.00px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
-<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:178.50px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:183.75px; width:24.50px; height:24.50px;"></div>
-<div class="chrome-label" style="left:28.00px; top:262.50px; width:364.00px; height:35.00px;">펜 타입</div>
-<div class="chrome-segmented" style="left:28.00px; top:308.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">입력 모드</div>
+<div class="chrome-value" style="left:28.00px; top:168.00px; width:280.00px; height:31.50px;">손글씨 입력 모드</div>
+<div class="chrome-sublabel" style="left:28.00px; top:199.50px; width:280.00px; height:28.00px;">활성화 시 화면 터치로 손글씨 입력</div>
+<div class="chrome-switch-track chrome-switch-track--on" style="left:329.00px; top:189.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb chrome-switch-thumb--on" style="left:362.25px; top:194.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-label" style="left:28.00px; top:273.00px; width:364.00px; height:28.00px;">펜 타입</div>
+<div class="chrome-segmented" style="left:28.00px; top:329.00px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✏ 펜</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">🖌 압력 펜</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">🖍 형광펜</div>
 <div class="chrome-segment chrome-segment--selected" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 지우개</div>
 </div>
-<div class="chrome-value" style="left:28.00px; top:406.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
-<div class="chrome-sublabel" style="left:28.00px; top:437.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
-<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:427.00px; width:63.00px; height:35.00px;"></div>
-<div class="chrome-switch-thumb" style="left:334.25px; top:432.25px; width:24.50px; height:24.50px;"></div>
+<div class="chrome-value" style="left:28.00px; top:427.00px; width:280.00px; height:31.50px;">스타일러스 펜만 사용</div>
+<div class="chrome-sublabel" style="left:28.00px; top:458.50px; width:280.00px; height:28.00px;">터치 입력 무시 (향후 구현 예정)</div>
+<div class="chrome-switch-track chrome-switch-track--off" style="left:329.00px; top:448.00px; width:63.00px; height:35.00px;"></div>
+<div class="chrome-switch-thumb" style="left:334.25px; top:453.25px; width:24.50px; height:24.50px;"></div>
 </div>
 </section>
 <section class="stage stage--light stage--group-toolbar stage--tab-insert" style="background: var(--md-sys-color-background);">
@@ -954,39 +954,39 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--active" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">페이지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">이미지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">도형 타입</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:504.00px; width:112.00px; height:70.00px;">― 직선</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:504.00px; width:112.00px; height:70.00px;">▭ 사각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:504.00px; width:112.00px; height:70.00px;">○ 타원</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:588.00px; width:112.00px; height:70.00px;">→ 화살표</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:588.00px; width:112.00px; height:70.00px;">△ 다각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:588.00px; width:112.00px; height:70.00px;">T 텍스트</div>
-<div class="chrome-label" style="left:28.00px; top:686.00px; width:364.00px; height:35.00px;">선 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:731.50px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:731.50px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:731.50px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:731.50px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:731.50px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-label" style="left:28.00px; top:808.50px; width:182.00px; height:35.00px;">선 두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:808.50px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:885.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:885.50px; width:40.44px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:54.44px; top:875.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-label" style="left:28.00px; top:952.00px; width:364.00px; height:35.00px;">선 패턴</div>
-<div class="chrome-segmented" style="left:28.00px; top:997.50px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">페이지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">이미지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">도형 타입</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:535.50px; width:112.00px; height:70.00px;">― 직선</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:535.50px; width:112.00px; height:70.00px;">▭ 사각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:535.50px; width:112.00px; height:70.00px;">○ 타원</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:619.50px; width:112.00px; height:70.00px;">→ 화살표</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:619.50px; width:112.00px; height:70.00px;">△ 다각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:619.50px; width:112.00px; height:70.00px;">T 텍스트</div>
+<div class="chrome-label" style="left:28.00px; top:717.50px; width:364.00px; height:28.00px;">선 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:773.50px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:773.50px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:773.50px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:773.50px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:773.50px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-label" style="left:28.00px; top:864.50px; width:182.00px; height:28.00px;">선 두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:864.50px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:952.00px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:952.00px; width:40.44px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:54.44px; top:941.50px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-label" style="left:28.00px; top:1018.50px; width:364.00px; height:28.00px;">선 패턴</div>
+<div class="chrome-segmented" style="left:28.00px; top:1074.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 실선</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">파선</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">점선</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">혼합</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:1095.50px; width:364.00px; height:35.00px;">채우기</div>
-<div class="chrome-segmented" style="left:28.00px; top:1141.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:1172.50px; width:364.00px; height:28.00px;">채우기</div>
+<div class="chrome-segmented" style="left:28.00px; top:1228.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 없음</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">단색</div>
 </div>
@@ -1006,39 +1006,39 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--active" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">페이지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">이미지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">도형 타입</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:504.00px; width:112.00px; height:70.00px;">― 직선</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:504.00px; width:112.00px; height:70.00px;">▭ 사각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:504.00px; width:112.00px; height:70.00px;">○ 타원</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:588.00px; width:112.00px; height:70.00px;">→ 화살표</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:588.00px; width:112.00px; height:70.00px;">△ 다각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:588.00px; width:112.00px; height:70.00px;">T 텍스트</div>
-<div class="chrome-label" style="left:28.00px; top:686.00px; width:364.00px; height:35.00px;">선 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:731.50px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:731.50px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:731.50px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:731.50px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:731.50px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-label" style="left:28.00px; top:808.50px; width:182.00px; height:35.00px;">선 두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:808.50px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:885.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:885.50px; width:40.44px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:54.44px; top:875.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-label" style="left:28.00px; top:952.00px; width:364.00px; height:35.00px;">선 패턴</div>
-<div class="chrome-segmented" style="left:28.00px; top:997.50px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">페이지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">이미지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">도형 타입</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:535.50px; width:112.00px; height:70.00px;">― 직선</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:535.50px; width:112.00px; height:70.00px;">▭ 사각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:535.50px; width:112.00px; height:70.00px;">○ 타원</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:619.50px; width:112.00px; height:70.00px;">→ 화살표</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:619.50px; width:112.00px; height:70.00px;">△ 다각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:619.50px; width:112.00px; height:70.00px;">T 텍스트</div>
+<div class="chrome-label" style="left:28.00px; top:717.50px; width:364.00px; height:28.00px;">선 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:773.50px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:773.50px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:773.50px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:773.50px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:773.50px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-label" style="left:28.00px; top:864.50px; width:182.00px; height:28.00px;">선 두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:864.50px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:952.00px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:952.00px; width:40.44px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:54.44px; top:941.50px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-label" style="left:28.00px; top:1018.50px; width:364.00px; height:28.00px;">선 패턴</div>
+<div class="chrome-segmented" style="left:28.00px; top:1074.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 실선</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">파선</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">점선</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">혼합</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:1095.50px; width:364.00px; height:35.00px;">채우기</div>
-<div class="chrome-segmented" style="left:28.00px; top:1141.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:1172.50px; width:364.00px; height:28.00px;">채우기</div>
+<div class="chrome-segmented" style="left:28.00px; top:1228.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 없음</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">단색</div>
 </div>
@@ -1058,47 +1058,47 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--active" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">페이지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">이미지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">도형 타입</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:504.00px; width:112.00px; height:70.00px;">― 직선</div>
-<div class="chrome-shape-btn chrome-shape-btn--selected" style="left:154.00px; top:504.00px; width:112.00px; height:70.00px;">▭ 사각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:504.00px; width:112.00px; height:70.00px;">○ 타원</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:588.00px; width:112.00px; height:70.00px;">→ 화살표</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:588.00px; width:112.00px; height:70.00px;">△ 다각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:588.00px; width:112.00px; height:70.00px;">T 텍스트</div>
-<div class="chrome-label" style="left:28.00px; top:686.00px; width:364.00px; height:35.00px;">선 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:731.50px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:731.50px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:731.50px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:731.50px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:731.50px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-label" style="left:28.00px; top:808.50px; width:182.00px; height:35.00px;">선 두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:808.50px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:885.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:885.50px; width:40.44px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:54.44px; top:875.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-label" style="left:28.00px; top:952.00px; width:364.00px; height:35.00px;">선 패턴</div>
-<div class="chrome-segmented" style="left:28.00px; top:997.50px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">페이지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">이미지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">도형 타입</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:535.50px; width:112.00px; height:70.00px;">― 직선</div>
+<div class="chrome-shape-btn chrome-shape-btn--selected" style="left:154.00px; top:535.50px; width:112.00px; height:70.00px;">▭ 사각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:535.50px; width:112.00px; height:70.00px;">○ 타원</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:619.50px; width:112.00px; height:70.00px;">→ 화살표</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:619.50px; width:112.00px; height:70.00px;">△ 다각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:619.50px; width:112.00px; height:70.00px;">T 텍스트</div>
+<div class="chrome-label" style="left:28.00px; top:717.50px; width:364.00px; height:28.00px;">선 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:773.50px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:773.50px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:773.50px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:773.50px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:773.50px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-label" style="left:28.00px; top:864.50px; width:182.00px; height:28.00px;">선 두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:864.50px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:952.00px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:952.00px; width:40.44px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:54.44px; top:941.50px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-label" style="left:28.00px; top:1018.50px; width:364.00px; height:28.00px;">선 패턴</div>
+<div class="chrome-segmented" style="left:28.00px; top:1074.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 실선</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">파선</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">점선</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">혼합</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:1095.50px; width:364.00px; height:35.00px;">채우기</div>
-<div class="chrome-segmented" style="left:28.00px; top:1141.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:1172.50px; width:364.00px; height:28.00px;">채우기</div>
+<div class="chrome-segmented" style="left:28.00px; top:1228.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">없음</div>
 <div class="chrome-segment chrome-segment--selected" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 단색</div>
 </div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:1239.00px; width:49.00px; height:49.00px; background:#FFFFFF;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:1239.00px; width:49.00px; height:49.00px; background:#BBDEFB;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:1239.00px; width:49.00px; height:49.00px; background:#FFCDD2;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:1239.00px; width:49.00px; height:49.00px; background:#C8E6C9;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:1239.00px; width:49.00px; height:49.00px; background:#FFE0B2;"></div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:1326.50px; width:63.00px; height:63.00px; background:#FFFFFF;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:1326.50px; width:63.00px; height:63.00px; background:#BBDEFB;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:1326.50px; width:63.00px; height:63.00px; background:#FFCDD2;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:1326.50px; width:63.00px; height:63.00px; background:#C8E6C9;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:1326.50px; width:63.00px; height:63.00px; background:#FFE0B2;"></div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-insert" style="background: var(--md-sys-color-background);">
@@ -1115,47 +1115,47 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--active" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">페이지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">이미지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">도형 타입</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:504.00px; width:112.00px; height:70.00px;">― 직선</div>
-<div class="chrome-shape-btn chrome-shape-btn--selected" style="left:154.00px; top:504.00px; width:112.00px; height:70.00px;">▭ 사각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:504.00px; width:112.00px; height:70.00px;">○ 타원</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:588.00px; width:112.00px; height:70.00px;">→ 화살표</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:588.00px; width:112.00px; height:70.00px;">△ 다각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:588.00px; width:112.00px; height:70.00px;">T 텍스트</div>
-<div class="chrome-label" style="left:28.00px; top:686.00px; width:364.00px; height:35.00px;">선 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:731.50px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:731.50px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:731.50px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:731.50px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:731.50px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-label" style="left:28.00px; top:808.50px; width:182.00px; height:35.00px;">선 두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:808.50px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:885.50px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:885.50px; width:40.44px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:54.44px; top:875.00px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-label" style="left:28.00px; top:952.00px; width:364.00px; height:35.00px;">선 패턴</div>
-<div class="chrome-segmented" style="left:28.00px; top:997.50px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">페이지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">이미지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">도형 타입</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:535.50px; width:112.00px; height:70.00px;">― 직선</div>
+<div class="chrome-shape-btn chrome-shape-btn--selected" style="left:154.00px; top:535.50px; width:112.00px; height:70.00px;">▭ 사각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:535.50px; width:112.00px; height:70.00px;">○ 타원</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:619.50px; width:112.00px; height:70.00px;">→ 화살표</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:619.50px; width:112.00px; height:70.00px;">△ 다각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:619.50px; width:112.00px; height:70.00px;">T 텍스트</div>
+<div class="chrome-label" style="left:28.00px; top:717.50px; width:364.00px; height:28.00px;">선 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:773.50px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:773.50px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:773.50px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:773.50px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:773.50px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-label" style="left:28.00px; top:864.50px; width:182.00px; height:28.00px;">선 두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:864.50px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:952.00px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:952.00px; width:40.44px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:54.44px; top:941.50px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-label" style="left:28.00px; top:1018.50px; width:364.00px; height:28.00px;">선 패턴</div>
+<div class="chrome-segmented" style="left:28.00px; top:1074.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 실선</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">파선</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">점선</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">혼합</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:1095.50px; width:364.00px; height:35.00px;">채우기</div>
-<div class="chrome-segmented" style="left:28.00px; top:1141.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:1172.50px; width:364.00px; height:28.00px;">채우기</div>
+<div class="chrome-segmented" style="left:28.00px; top:1228.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">없음</div>
 <div class="chrome-segment chrome-segment--selected" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 단색</div>
 </div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:1239.00px; width:49.00px; height:49.00px; background:#FFFFFF;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:1239.00px; width:49.00px; height:49.00px; background:#BBDEFB;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:1239.00px; width:49.00px; height:49.00px; background:#FFCDD2;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:1239.00px; width:49.00px; height:49.00px; background:#C8E6C9;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:1239.00px; width:49.00px; height:49.00px; background:#FFE0B2;"></div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:1326.50px; width:63.00px; height:63.00px; background:#FFFFFF;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:1326.50px; width:63.00px; height:63.00px; background:#BBDEFB;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:1326.50px; width:63.00px; height:63.00px; background:#FFCDD2;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:1326.50px; width:63.00px; height:63.00px; background:#C8E6C9;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:1326.50px; width:63.00px; height:63.00px; background:#FFE0B2;"></div>
 </div>
 </section>
 <section class="stage stage--light stage--group-toolbar stage--tab-insert" style="background: var(--md-sys-color-background);">
@@ -1172,43 +1172,43 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--active" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">페이지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">이미지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">도형 타입</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:504.00px; width:112.00px; height:70.00px;">― 직선</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:504.00px; width:112.00px; height:70.00px;">▭ 사각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:504.00px; width:112.00px; height:70.00px;">○ 타원</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:588.00px; width:112.00px; height:70.00px;">→ 화살표</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:588.00px; width:112.00px; height:70.00px;">△ 다각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:588.00px; width:112.00px; height:70.00px;">T 텍스트</div>
-<div class="chrome-label" style="left:28.00px; top:686.00px; width:364.00px; height:35.00px;">테두리</div>
-<div class="chrome-segmented" style="left:28.00px; top:731.50px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">페이지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">이미지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">도형 타입</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:535.50px; width:112.00px; height:70.00px;">― 직선</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:535.50px; width:112.00px; height:70.00px;">▭ 사각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:535.50px; width:112.00px; height:70.00px;">○ 타원</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:619.50px; width:112.00px; height:70.00px;">→ 화살표</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:619.50px; width:112.00px; height:70.00px;">△ 다각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:619.50px; width:112.00px; height:70.00px;">T 텍스트</div>
+<div class="chrome-label" style="left:28.00px; top:717.50px; width:364.00px; height:28.00px;">테두리</div>
+<div class="chrome-segmented" style="left:28.00px; top:773.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">없음</div>
 <div class="chrome-segment chrome-segment--selected" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 있음</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:829.50px; width:364.00px; height:35.00px;">테두리 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:875.00px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:875.00px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:875.00px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:875.00px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:875.00px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-label" style="left:28.00px; top:952.00px; width:182.00px; height:35.00px;">테두리 두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:952.00px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:1029.00px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:1029.00px; width:40.44px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:54.44px; top:1018.50px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-label" style="left:28.00px; top:1095.50px; width:364.00px; height:35.00px;">테두리 패턴</div>
-<div class="chrome-segmented" style="left:28.00px; top:1141.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:871.50px; width:364.00px; height:28.00px;">테두리 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:927.50px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:927.50px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:927.50px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:927.50px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:927.50px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-label" style="left:28.00px; top:1018.50px; width:182.00px; height:28.00px;">테두리 두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:1018.50px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:1106.00px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:1106.00px; width:40.44px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:54.44px; top:1095.50px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-label" style="left:28.00px; top:1172.50px; width:364.00px; height:28.00px;">테두리 패턴</div>
+<div class="chrome-segmented" style="left:28.00px; top:1228.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 실선</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">파선</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">점선</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">혼합</div>
 </div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:1239.00px; width:364.00px; height:70.00px;">⛶ 자르기</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:1326.50px; width:364.00px; height:70.00px;">⛶ 자르기</div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-insert" style="background: var(--md-sys-color-background);">
@@ -1225,43 +1225,43 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--active" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">페이지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">이미지</div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">도형 타입</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:504.00px; width:112.00px; height:70.00px;">― 직선</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:504.00px; width:112.00px; height:70.00px;">▭ 사각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:504.00px; width:112.00px; height:70.00px;">○ 타원</div>
-<div class="chrome-shape-btn" style="left:28.00px; top:588.00px; width:112.00px; height:70.00px;">→ 화살표</div>
-<div class="chrome-shape-btn" style="left:154.00px; top:588.00px; width:112.00px; height:70.00px;">△ 다각형</div>
-<div class="chrome-shape-btn" style="left:280.00px; top:588.00px; width:112.00px; height:70.00px;">T 텍스트</div>
-<div class="chrome-label" style="left:28.00px; top:686.00px; width:364.00px; height:35.00px;">테두리</div>
-<div class="chrome-segmented" style="left:28.00px; top:731.50px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">페이지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">⊞ 페이지 나누기</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">이미지</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">🖼 갤러리에서 선택</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">도형 타입</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:535.50px; width:112.00px; height:70.00px;">― 직선</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:535.50px; width:112.00px; height:70.00px;">▭ 사각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:535.50px; width:112.00px; height:70.00px;">○ 타원</div>
+<div class="chrome-shape-btn" style="left:28.00px; top:619.50px; width:112.00px; height:70.00px;">→ 화살표</div>
+<div class="chrome-shape-btn" style="left:154.00px; top:619.50px; width:112.00px; height:70.00px;">△ 다각형</div>
+<div class="chrome-shape-btn" style="left:280.00px; top:619.50px; width:112.00px; height:70.00px;">T 텍스트</div>
+<div class="chrome-label" style="left:28.00px; top:717.50px; width:364.00px; height:28.00px;">테두리</div>
+<div class="chrome-segmented" style="left:28.00px; top:773.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">없음</div>
 <div class="chrome-segment chrome-segment--selected" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 있음</div>
 </div>
-<div class="chrome-label" style="left:28.00px; top:829.50px; width:364.00px; height:35.00px;">테두리 색상</div>
-<div class="chrome-swatch chrome-swatch--selected" style="left:28.00px; top:875.00px; width:49.00px; height:49.00px; background:#000000;"></div>
-<div class="chrome-swatch" style="left:106.75px; top:875.00px; width:49.00px; height:49.00px; background:#1976D2;"></div>
-<div class="chrome-swatch" style="left:185.50px; top:875.00px; width:49.00px; height:49.00px; background:#D32F2F;"></div>
-<div class="chrome-swatch" style="left:264.25px; top:875.00px; width:49.00px; height:49.00px; background:#388E3C;"></div>
-<div class="chrome-swatch" style="left:343.00px; top:875.00px; width:49.00px; height:49.00px; background:#F57C00;"></div>
-<div class="chrome-label" style="left:28.00px; top:952.00px; width:182.00px; height:35.00px;">테두리 두께</div>
-<div class="chrome-sublabel" style="left:210.00px; top:952.00px; width:182.00px; height:35.00px; text-align:right;">2pt</div>
-<div class="chrome-slider-track" style="left:28.00px; top:1029.00px; width:364.00px; height:7.00px;"></div>
-<div class="chrome-slider-fill" style="left:28.00px; top:1029.00px; width:40.44px; height:7.00px;"></div>
-<div class="chrome-slider-thumb" style="left:54.44px; top:1018.50px; width:28.00px; height:28.00px;"></div>
-<div class="chrome-label" style="left:28.00px; top:1095.50px; width:364.00px; height:35.00px;">테두리 패턴</div>
-<div class="chrome-segmented" style="left:28.00px; top:1141.00px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:871.50px; width:364.00px; height:28.00px;">테두리 색상</div>
+<div class="chrome-swatch chrome-swatch--selected" style="left:36.17px; top:927.50px; width:63.00px; height:63.00px; background:#000000;">✓</div>
+<div class="chrome-swatch" style="left:107.33px; top:927.50px; width:63.00px; height:63.00px; background:#1976D2;"></div>
+<div class="chrome-swatch" style="left:178.50px; top:927.50px; width:63.00px; height:63.00px; background:#D32F2F;"></div>
+<div class="chrome-swatch" style="left:249.67px; top:927.50px; width:63.00px; height:63.00px; background:#388E3C;"></div>
+<div class="chrome-swatch" style="left:320.83px; top:927.50px; width:63.00px; height:63.00px; background:#F57C00;"></div>
+<div class="chrome-label" style="left:28.00px; top:1018.50px; width:182.00px; height:28.00px;">테두리 두께</div>
+<div class="chrome-sublabel" style="left:210.00px; top:1018.50px; width:182.00px; height:28.00px; text-align:right;">2pt</div>
+<div class="chrome-slider-track" style="left:28.00px; top:1106.00px; width:364.00px; height:7.00px;"></div>
+<div class="chrome-slider-fill" style="left:28.00px; top:1106.00px; width:40.44px; height:7.00px;"></div>
+<div class="chrome-slider-thumb" style="left:54.44px; top:1095.50px; width:28.00px; height:28.00px;"></div>
+<div class="chrome-label" style="left:28.00px; top:1172.50px; width:364.00px; height:28.00px;">테두리 패턴</div>
+<div class="chrome-segmented" style="left:28.00px; top:1228.50px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:91.00px; height:70.00px;">✓ 실선</div>
 <div class="chrome-segment" style="left:91.00px; top:0.00px; width:91.00px; height:70.00px;">파선</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:91.00px; height:70.00px;">점선</div>
 <div class="chrome-segment" style="left:273.00px; top:0.00px; width:91.00px; height:70.00px;">혼합</div>
 </div>
-<div class="chrome-outlined-btn" style="left:28.00px; top:1239.00px; width:364.00px; height:70.00px;">⛶ 자르기</div>
+<div class="chrome-outlined-btn" style="left:28.00px; top:1326.50px; width:364.00px; height:70.00px;">⛶ 자르기</div>
 </div>
 </section>
 <section class="stage stage--light stage--group-toolbar stage--tab-layout" style="background: var(--md-sys-color-background);">
@@ -1278,17 +1278,17 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--active" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">용지 크기</div>
-<div class="chrome-dropdown" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">방향</div>
-<div class="chrome-segmented" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">용지 크기</div>
+<div class="chrome-dropdown" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">방향</div>
+<div class="chrome-segmented" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 세로</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">가로</div>
 </div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">여백</div>
-<div class="chrome-dropdown" style="left:28.00px; top:504.00px; width:364.00px; height:70.00px;">보통 ▾</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">여백</div>
+<div class="chrome-dropdown" style="left:28.00px; top:535.50px; width:364.00px; height:70.00px;">보통 ▾</div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-layout" style="background: var(--md-sys-color-background);">
@@ -1305,17 +1305,17 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--active" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">용지 크기</div>
-<div class="chrome-dropdown" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">방향</div>
-<div class="chrome-segmented" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">용지 크기</div>
+<div class="chrome-dropdown" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">방향</div>
+<div class="chrome-segmented" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 세로</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">가로</div>
 </div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">여백</div>
-<div class="chrome-dropdown" style="left:28.00px; top:504.00px; width:364.00px; height:70.00px;">보통 ▾</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">여백</div>
+<div class="chrome-dropdown" style="left:28.00px; top:535.50px; width:364.00px; height:70.00px;">보통 ▾</div>
 </div>
 </section>
 <section class="stage stage--light stage--group-toolbar stage--tab-layout" style="background: var(--md-sys-color-background);">
@@ -1332,21 +1332,21 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--active" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">용지 크기</div>
-<div class="chrome-dropdown" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">방향</div>
-<div class="chrome-segmented" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">용지 크기</div>
+<div class="chrome-dropdown" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">방향</div>
+<div class="chrome-segmented" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 세로</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">가로</div>
 </div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">여백</div>
-<div class="chrome-dropdown" style="left:28.00px; top:504.00px; width:364.00px; height:70.00px;">사용자 정의 ▾</div>
-<div class="chrome-textfield" style="left:28.00px; top:602.00px; width:175.00px; height:84.00px;">상단 20 mm</div>
-<div class="chrome-textfield" style="left:217.00px; top:602.00px; width:175.00px; height:84.00px;">하단 20 mm</div>
-<div class="chrome-textfield" style="left:28.00px; top:700.00px; width:175.00px; height:84.00px;">좌측 20 mm</div>
-<div class="chrome-textfield" style="left:217.00px; top:700.00px; width:175.00px; height:84.00px;">우측 20 mm</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">여백</div>
+<div class="chrome-dropdown" style="left:28.00px; top:535.50px; width:364.00px; height:70.00px;">사용자 정의 ▾</div>
+<div class="chrome-textfield" style="left:28.00px; top:633.50px; width:175.00px; height:84.00px;">상단 20 mm</div>
+<div class="chrome-textfield" style="left:217.00px; top:633.50px; width:175.00px; height:84.00px;">하단 20 mm</div>
+<div class="chrome-textfield" style="left:28.00px; top:731.50px; width:175.00px; height:84.00px;">좌측 20 mm</div>
+<div class="chrome-textfield" style="left:217.00px; top:731.50px; width:175.00px; height:84.00px;">우측 20 mm</div>
 </div>
 </section>
 <section class="stage stage--dark stage--group-toolbar stage--tab-layout" style="background: var(--md-sys-color-background);">
@@ -1363,21 +1363,21 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <div class="chrome-tab chrome-tab--inactive" style="left:105.00px; width:105.00px; height:84.00px;">DRAW</div>
 <div class="chrome-tab chrome-tab--inactive" style="left:210.00px; width:105.00px; height:84.00px;">INSERT</div>
 <div class="chrome-tab chrome-tab--active" style="left:315.00px; width:105.00px; height:84.00px;">LAYOUT</div>
-<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:35.00px;">용지 크기</div>
-<div class="chrome-dropdown" style="left:28.00px; top:157.50px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
-<div class="chrome-divider" style="left:28.00px; top:255.50px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:285.25px; width:364.00px; height:35.00px;">방향</div>
-<div class="chrome-segmented" style="left:28.00px; top:330.75px; width:364.00px; height:70.00px;">
+<div class="chrome-label" style="left:28.00px; top:112.00px; width:364.00px; height:28.00px;">용지 크기</div>
+<div class="chrome-dropdown" style="left:28.00px; top:168.00px; width:364.00px; height:70.00px;">A4 (210 x 297 mm) ▾</div>
+<div class="chrome-divider" style="left:28.00px; top:266.00px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:295.75px; width:364.00px; height:28.00px;">방향</div>
+<div class="chrome-segmented" style="left:28.00px; top:351.75px; width:364.00px; height:70.00px;">
 <div class="chrome-segment chrome-segment--selected" style="left:0.00px; top:0.00px; width:182.00px; height:70.00px;">✓ 세로</div>
 <div class="chrome-segment" style="left:182.00px; top:0.00px; width:182.00px; height:70.00px;">가로</div>
 </div>
-<div class="chrome-divider" style="left:28.00px; top:428.75px; width:364.00px; height:1.75px;"></div>
-<div class="chrome-label" style="left:28.00px; top:458.50px; width:364.00px; height:35.00px;">여백</div>
-<div class="chrome-dropdown" style="left:28.00px; top:504.00px; width:364.00px; height:70.00px;">사용자 정의 ▾</div>
-<div class="chrome-textfield" style="left:28.00px; top:602.00px; width:175.00px; height:84.00px;">상단 20 mm</div>
-<div class="chrome-textfield" style="left:217.00px; top:602.00px; width:175.00px; height:84.00px;">하단 20 mm</div>
-<div class="chrome-textfield" style="left:28.00px; top:700.00px; width:175.00px; height:84.00px;">좌측 20 mm</div>
-<div class="chrome-textfield" style="left:217.00px; top:700.00px; width:175.00px; height:84.00px;">우측 20 mm</div>
+<div class="chrome-divider" style="left:28.00px; top:449.75px; width:364.00px; height:1.75px;"></div>
+<div class="chrome-label" style="left:28.00px; top:479.50px; width:364.00px; height:28.00px;">여백</div>
+<div class="chrome-dropdown" style="left:28.00px; top:535.50px; width:364.00px; height:70.00px;">사용자 정의 ▾</div>
+<div class="chrome-textfield" style="left:28.00px; top:633.50px; width:175.00px; height:84.00px;">상단 20 mm</div>
+<div class="chrome-textfield" style="left:217.00px; top:633.50px; width:175.00px; height:84.00px;">하단 20 mm</div>
+<div class="chrome-textfield" style="left:28.00px; top:731.50px; width:175.00px; height:84.00px;">좌측 20 mm</div>
+<div class="chrome-textfield" style="left:217.00px; top:731.50px; width:175.00px; height:84.00px;">우측 20 mm</div>
 </div>
 </section>
 <section class="stage stage--light stage--group-library" style="background: var(--md-sys-color-background);">

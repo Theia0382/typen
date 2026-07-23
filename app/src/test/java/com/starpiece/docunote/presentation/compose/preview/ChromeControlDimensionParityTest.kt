@@ -34,9 +34,10 @@ import java.io.File
 
 /**
  * chrome 목업 내부 컨트롤 치수 충실도 오라클 — 실노드 축(CD, 고정 dp 크기·x-위치/갭 한정) +
- * force-text 패널 폭 소스 앵커(CS1)를 검증한다. 파일명의 "Dimension" 은 컨트롤 충실도 오라클의
- * 총칭이며, 목업 px pin(CM)·세로 리듬 pin(CY)·타이포 var() 참조 pin(CV) 도 이 동일 파일에
- * 후속 Stage 에서 추가된다 — 본 Stage 는 CD1~CD7 + CS1 만을 담는다.
+ * 목업 px pin(CM — 크기·x축)·세로 리듬 pin(CY)·force-text 패널 폭 소스 앵커(CS1)를 검증한다.
+ * 파일명의 "Dimension" 은 컨트롤 충실도 오라클의 총칭이며, 타이포 var() 참조 pin(CV) 도 이
+ * 동일 파일이 담는다. CM/CY 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되므로
+ * (§4.5.3), 현재 CM1/CM2/CM6 + CY3 만 존재하고 나머지는 대응 컨트롤 재작화와 함께 늘어난다.
  *
  * [ChromeTabMockupParityTest] 가 상태(선택·개수) parity 를 전담하고 [EditorAppBarMockupParityTest]
  * 가 AppBar 밴드 기하를 전담하는 것과 병렬로, 본 파일은 Toolbar 4탭 내부 컨트롤의 **치수**
@@ -49,7 +50,7 @@ import java.io.File
  * bounds 까지만 오라클 대상), Segmented 내부 텍스트 줄바꿈, 색·보더·코너는 실노드 축에서
  * 제외한다. 이 축들은 사용자 수동 재열람(M-9) 전담이다.
  *
- * # pre-probe 실측표 (Stage 18 — F-1~F-6 확정, 이후 Stage 의 상수 목표값 근거)
+ * # pre-probe 실측표 (F-1~F-6 확정 — 이후 상수 목표값의 근거)
  *
  * 240dp 폭 fixture 로 각 탭을 단독 호스팅해 [androidx.compose.ui.test.getBoundsInRoot] 로
  * 실측한 결과다. 실측은 CD1~CD7 하단 각 테스트에서 재현되며, 이 표는 그 결과의 요약이다.
@@ -380,6 +381,122 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .that(switchVisualBounds.height.value)
             .isWithin(0.02f)
             .of(32.0f)
+    }
+
+    /**
+     * [variant] 목업에서 class 속성이 [classToken] 으로 시작하는 라인만 필터한다 — 손전사 px
+     * 리터럴 pin 을 그 class 의 라인으로 한정한다(라인 스코프, 선례
+     * `EditorAppBarMockupParityTest.kt:86-91`). `class="chrome-swatch"`·
+     * `class="chrome-swatch chrome-swatch--selected"` 양쪽 다 `class="chrome-swatch` 로
+     * 시작하므로 이 접두 매치 하나로 선택/비선택 모두 포함한다.
+     */
+    private fun mockupLinesWithClass(
+        variant: DesignPreviewChromeMockupGenerator.ChromeStageVariant,
+        classToken: String
+    ): List<String> =
+        DesignPreviewChromeMockupGenerator.stageContent(variant)
+            .lines()
+            .filter { "class=\"$classToken" in it }
+
+    /**
+     * CM1 — HOME `chrome-swatch`(텍스트 색 3행×4색) 목업 px pin(guard-first).
+     *
+     * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러 — Planning §5.2/§4.5.3. 폭은
+     * 12행 전부 균일 36dp(63.00px), 마지막 스와치(3번째 행 4번째 열) 패널-상대 left 는
+     * 175.2dp(306.60px)다. justified 배치였던 이전 값(28dp, 49.00px)은 이 pin 이 RED 로
+     * 봉인한다.
+     */
+    @Test
+    fun CM1_homeSwatchPxPinMatchesSpaceEvenlyHandCalc() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT,
+            "chrome-swatch"
+        )
+        assertWithMessage("CM1 — HOME chrome-swatch 라인 수(3행×4색=12)가 예상과 다르다")
+            .that(lines).hasSize(12)
+
+        for (line in lines) {
+            assertWithMessage("CM1 — chrome-swatch 폭이 36dp(63.00px) 가 아니다: $line")
+                .that(line)
+                .contains("width:63.00px")
+        }
+        assertWithMessage("CM1 — 마지막 chrome-swatch left 가 175.2dp(306.60px) 가 아니다")
+            .that(lines.last())
+            .contains("left:306.60px")
+    }
+
+    /**
+     * CM2 — DRAW `chrome-swatch`(펜 5색) 목업 px pin(guard-first).
+     *
+     * `Row` 순차 측정 코어스 미러(F-5 pre-probe 실측 [48,48,48,40,0] 반영) — 1~3번째 84.00px,
+     * 4번째 70.00px, 5번째 0.00px(0-width 코어스). justified 28dp(49.00px) 균일이었던 이전
+     * 값은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CM2_drawSwatchPxPinMatchesSequentialCoarseHandCalc() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT,
+            "chrome-swatch"
+        )
+        assertWithMessage("CM2 — DRAW chrome-swatch 라인 수(펜 5색)가 예상과 다르다")
+            .that(lines).hasSize(5)
+
+        for (i in 0..2) {
+            assertWithMessage("CM2[$i] — chrome-swatch 폭이 48dp(84.00px) 가 아니다: ${lines[i]}")
+                .that(lines[i])
+                .contains("width:84.00px")
+        }
+        assertWithMessage("CM2[3] — 4번째 chrome-swatch 폭이 40dp(70.00px) 코어스가 아니다")
+            .that(lines[3])
+            .contains("width:70.00px")
+        assertWithMessage("CM2[4] — 5번째 chrome-swatch 폭이 0dp(0.00px) 코어스가 아니다")
+            .that(lines[4])
+            .contains("width:0.00px")
+    }
+
+    /**
+     * CM6 — HOME `chrome-icon-btn`(BIUS 4버튼, AppBar 라인 제외 스코프) 목업 px pin
+     * (guard-first, F-1/F-6 pre-probe 실측 반영).
+     *
+     * 슬롯 산술(pitch 56dp = 슬롯 48 + spacedBy 8) 안에 시각 원(40dp)을 센터링 — 첫 버튼
+     * 시각 left 는 20dp(35.00px). AppBar 의 `chrome-icon-btn` 4건은 단일 `chrome-appbar`
+     * 라인에 중첩되어 있어(`editorAppBar()` 단일 subtree emit) 이 필터에서 자연히 제외된다.
+     * 고정 피치(40+4=44dp) 배치였던 이전 값(16dp, 28.00px)은 이 pin 이 RED 로 봉인한다.
+     */
+    @Test
+    fun CM6_homeBiusIconButtonPxPinMatchesSlotCenteringHandCalc() {
+        val lines = mockupLinesWithClass(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT,
+            "chrome-icon-btn"
+        ).filterNot { "chrome-appbar" in it }
+
+        assertWithMessage("CM6 — HOME BIUS chrome-icon-btn 라인 수(4)가 예상과 다르다")
+            .that(lines).hasSize(4)
+        assertWithMessage("CM6 — 첫 BIUS 아이콘 시각 left 가 20dp(35.00px) 슬롯 센터링이 아니다")
+            .that(lines.first())
+            .contains("left:35.00px")
+    }
+
+    /**
+     * CY3 — INSERT "이미지" 라벨 top 세로 리듬 목업 px pin(guard-first).
+     *
+     * Cursor spacedBy(16) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+16) 버튼 top 96
+     * →(40+16) 구분선 top 152 →(1+16) "이미지" 169dp = 295.75px. 실노드 y 축은 Robolectric
+     * 텍스트 메트릭 비신뢰로 오라클 대상에서 제외되지만(§4.5.2), 이 축은 텍스트 메트릭이
+     * 아니라 고정 dp spacedBy 파생 결정값이라 목업 측에서 독립적으로 pin 가능하다. 구 모델
+     * (라벨 20+6 · 버튼 40+16 · 구분선 1+16)의 163dp(285.25px) 였던 이전 값은 이 pin 이
+     * RED 로 봉인한다.
+     */
+    @Test
+    fun CY3_insertImageLabelTopPxPinMatchesSpacedByHandCalc() {
+        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
+        )
+        val label = insertDefault.lines().single { ">이미지</div>" in it }
+
+        assertWithMessage("CY3 — INSERT \"이미지\" 라벨 top 이 169dp(295.75px) 가 아니다")
+            .that(label)
+            .contains("top:295.75px")
     }
 
     /**

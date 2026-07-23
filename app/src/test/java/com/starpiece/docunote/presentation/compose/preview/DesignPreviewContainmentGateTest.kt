@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * import 하거나 재유도하지 않는다.
  *
  * **불변식 범위(D34)**: containment 만 검사한다 — 형제 겹침은 단언하지 않는다(의도적 겹침 —
- * slider fill⊂track, switch thumb⊂track, 스와치 `box-shadow` 링 — 과 무충돌).
+ * slider fill⊂track, switch thumb⊂track — 과 무충돌).
  *
  * **축별 부분 검사(D25 일반화)**: width/height 가 부재한 박스는 해당 축을 anchor(좌표 존재 확인)만
  * 검사하고 상한 포함(anchor+길이 ≤ parent) 검사는 생략한다 — `.chrome-dialog`/`.chrome-menu`(height
@@ -344,10 +344,12 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         val firstLabel = homeLight.flatten().first { "chrome-label" in it.classes }
         assertWithMessage("HOME Light 첫 chrome-label 실효 x").that(effectiveLeft(firstLabel)).isEqualTo(2567.25)
 
-        // 앵커 2 — 마지막 스와치(기점 순회 emit 경로).
+        // 앵커 2 — 마지막 스와치(기점 순회 emit 경로). `Arrangement.SpaceEvenly` 미러값 —
+        // n=4, gap=(208−144)/5=12.8 → 마지막 left 패널상대 175.2dp → 실효 (1451+175.2)×1.75
+        // (생성기 산식 재유도 아닌 손계산 독립 리터럴 — Planning §4.6.1).
         val lastSwatch = homeLight.flatten().last { "chrome-swatch" in it.classes }
         assertWithMessage("HOME Light 마지막 chrome-swatch 실효 x").that(effectiveLeft(lastSwatch))
-            .isEqualTo(2882.25)
+            .isEqualTo(2845.85)
 
         // 앵커 3 — LIBRARY appbar 내 icon-btn(단일 appendLine 중첩 subtree + class 오버레이 경로).
         val libraryLight = chromeStages[
