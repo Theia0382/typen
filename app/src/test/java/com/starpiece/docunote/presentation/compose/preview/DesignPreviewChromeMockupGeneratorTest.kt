@@ -22,8 +22,9 @@ import java.util.Locale
  */
 class DesignPreviewChromeMockupGeneratorTest {
 
-    private val html = DesignPreviewChromeMockupGenerator.generate()
-    private val css = DesignPreviewChromeMockupGenerator.css()
+    private val chromeMockup = DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE)
+    private val html = chromeMockup.generate()
+    private val css = chromeMockup.css()
 
     @Test
     fun `12개 화면 목업이 Light Dark 각각 하나씩 총 24개 스테이지로 존재한다`() {
@@ -112,9 +113,9 @@ class DesignPreviewChromeMockupGeneratorTest {
         // 게이트-D — semantics 무노출 요소(HorizontalDivider)의 충실도 및 D14 #1(HOME Bold
         // 비활성)로 소비처가 사라진 CSS 클래스의 잔존 여부를 손계산 리터럴로 봉인한다.
         val insertDefault =
-            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT)
+            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT)
         val layoutDefault =
-            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT)
+            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT)
         // InsertTab.kt:207(페이지 나누기 뒤) · :230(갤러리 버튼 뒤) 대응.
         assertThat(Regex("chrome-divider").findAll(insertDefault).count()).isEqualTo(2)
         // LayoutTab.kt:91(용지 드롭다운 뒤) · :128(방향 세그먼트 뒤) 대응.
@@ -161,7 +162,7 @@ class DesignPreviewChromeMockupGeneratorTest {
         // emit 이라 리터럴 개수가 2배로 오염된다). 이미지 선택 메뉴(⛶ 자르기 1건) 아래 도형
         // 선택 메뉴(✕ 삭제 단독)가 별도로 병기된다.
         val overlays =
-            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS)
+            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS)
         assertThat(Regex("⛶ 자르기").findAll(overlays).count()).isEqualTo(1)
         assertThat(Regex("✕ 삭제").findAll(overlays).count()).isEqualTo(2)
     }

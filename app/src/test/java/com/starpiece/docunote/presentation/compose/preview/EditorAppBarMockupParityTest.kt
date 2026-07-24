@@ -85,7 +85,7 @@ class EditorAppBarMockupParityTest : BaseTest() {
 
     /** `HOME_DEFAULT` 목업에서 AppBar 단일 라인만 추출한다(단일 appendLine 중첩 subtree 의존). */
     private fun appbarMockupLine(): String =
-        DesignPreviewChromeMockupGenerator
+        DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE)
             .stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT)
             .lines()
             .single { "chrome-appbar" in it }

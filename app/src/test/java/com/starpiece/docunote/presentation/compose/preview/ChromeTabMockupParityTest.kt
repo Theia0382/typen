@@ -82,6 +82,8 @@ class ChromeTabMockupParityTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    private val chromeMockup = DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE)
+
     /** 실 노드 semantics 로부터 추출한, 목업과 대조할 최소 지표 집합. */
     private data class ParityMetrics(
         val texts: List<String>,
@@ -164,7 +166,7 @@ class ChromeTabMockupParityTest : BaseTest() {
     private fun verifyParity(variant: DesignPreviewChromeMockupGenerator.ChromeStageVariant) {
         composeTestRule.waitForIdle()
         val metrics = computeMetrics(composeTestRule.onRoot(useUnmergedTree = true).fetchSemanticsNode())
-        val mockup = DesignPreviewChromeMockupGenerator.stageContent(variant)
+        val mockup = chromeMockup.stageContent(variant)
 
         for (text in metrics.texts) {
             assertWithMessage("M1 누락 — 실 노드 텍스트 \"$text\" 가 ${variant.name} 목업에 없다")

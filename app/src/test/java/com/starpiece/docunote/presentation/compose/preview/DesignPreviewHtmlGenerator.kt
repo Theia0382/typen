@@ -121,7 +121,7 @@ object DesignPreviewHtmlGenerator {
                 )
             )
             appendLine("<div class=\"viewer-chrome\">")
-            append(DesignPreviewChromeMockupGenerator.generate())
+            append(DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE).generate())
             appendLine("</div>")
             appendLine("</div>")
             appendLine("</div>")
@@ -211,7 +211,7 @@ object DesignPreviewHtmlGenerator {
         appendLine("  gap: ${COLOR_GRID_GAP.px()};")
         appendLine("}")
         appendLine(".shape-swatch { display: flex; align-items: center; justify-content: center; font-size: 13px; }")
-        append(DesignPreviewChromeMockupGenerator.css())
+        append(DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE).css())
         // 뷰어 CSS 는 변수/콘텐츠 블록 훨씬 뒤에 emit — 표시 규칙 선택자(`body.viewer-theme-*`)가
         // G-emit 헬퍼의 행-앵커 정규식과 비매치이도록 이중 방어한다(V-5·게이트-G).
         append(DesignPreviewViewerGenerator.css())

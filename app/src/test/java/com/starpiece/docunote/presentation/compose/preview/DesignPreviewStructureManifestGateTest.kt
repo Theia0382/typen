@@ -21,6 +21,8 @@ import org.junit.Test
  */
 class DesignPreviewStructureManifestGateTest {
 
+    private val chromeMockup = DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE)
+
     /**
      * class 속성 내 임의 위치의 [token] 완전 일치 출현 수 — 1순위 전용 카운터와 달리
      * 2순위 클래스(`class="chrome-panel chrome-thumb"`)를 계수한다. 부분 문자열 오계수 없음
@@ -59,7 +61,7 @@ class DesignPreviewStructureManifestGateTest {
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_CUSTOM_MARGIN
         )
         val violations = toolbarVariants.flatMap { variant ->
-            violationsFor(DesignPreviewChromeMockupGenerator.stageContent(variant), variant.name, requiredSet)
+            violationsFor(chromeMockup.stageContent(variant), variant.name, requiredSet)
         }
         assertWithMessage("T1 위반 ${violations.size}건:\n${violations.joinToString("\n")}")
             .that(violations).isEmpty()
@@ -70,9 +72,9 @@ class DesignPreviewStructureManifestGateTest {
     @Test
     fun `T2 LIBRARY 계열이 required-set을 만족한다`() {
         val libraryContent =
-            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY)
+            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY)
         val libraryEmptyContent =
-            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY_EMPTY)
+            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY_EMPTY)
 
         val violations = violationsFor(
             libraryContent,
@@ -92,7 +94,7 @@ class DesignPreviewStructureManifestGateTest {
     @Test
     fun `T3 OVERLAYS가 required-set을 만족한다`() {
         val content =
-            DesignPreviewChromeMockupGenerator.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS)
+            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS)
         val violations = violationsFor(
             content,
             "OVERLAYS",

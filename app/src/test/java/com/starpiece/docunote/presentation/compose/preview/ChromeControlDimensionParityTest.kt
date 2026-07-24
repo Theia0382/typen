@@ -113,6 +113,8 @@ class ChromeControlDimensionParityTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    private val chromeMockup = DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE)
+
     private fun setHomeTab() {
         composeTestRule.setContent {
             DocunoteTheme {
@@ -460,7 +462,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
         variant: DesignPreviewChromeMockupGenerator.ChromeStageVariant,
         classToken: String
     ): List<String> =
-        DesignPreviewChromeMockupGenerator.stageContent(variant)
+        chromeMockup.stageContent(variant)
             .lines()
             .filter { "class=\"$classToken" in it }
 
@@ -555,7 +557,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY3_insertImageLabelTopPxPinMatchesSpacedByHandCalc() {
-        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val insertDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
         )
         val label = insertDefault.lines().single { ">이미지</div>" in it }
@@ -694,7 +696,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CM9_overlaysMenuItemPxPinMatchesMenuItemHeightDp() {
-        val overlays = DesignPreviewChromeMockupGenerator.stageContent(
+        val overlays = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS
         )
         val heights = Regex("""class="chrome-menu-item[^"]*" style="height:([0-9.]+)px;"""")
@@ -744,7 +746,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY1_homeFormatLabelTopPxPinMatchesSpacedByHandCalc() {
-        val homeDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val homeDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT
         )
         val label = homeDefault.lines().single { ">서식</div>" in it }
@@ -763,7 +765,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY2_drawPenTypeLabelTopPxPinMatchesSpacedByHandCalc() {
-        val drawDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val drawDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT
         )
         val label = drawDefault.lines().single { ">펜 타입</div>" in it }
@@ -782,7 +784,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY4_layoutOrientationLabelTopPxPinMatchesSpacedByHandCalc() {
-        val layoutDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val layoutDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT
         )
         val label = layoutDefault.lines().single { ">방향</div>" in it }
@@ -802,7 +804,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY5_homeTextColorLabelTopPxPinMatchesSpacedByHandCalc() {
-        val homeDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val homeDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT
         )
         val label = homeDefault.lines().single { ">텍스트 색상</div>" in it }
@@ -822,7 +824,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY6_insertLineColorLabelTopPxPinMatchesSpacedByHandCalc() {
-        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val insertDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
         )
         val label = insertDefault.lines().single { ">선 색상</div>" in it }
@@ -843,7 +845,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY7_insertFillLabelTopPxPinMatchesSpacedByHandCalc() {
-        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val insertDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
         )
         val label = insertDefault.lines().single { ">채우기</div>" in it }
@@ -888,7 +890,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CY9_insertImageCropButtonTopPxPinMatchesSpacedByHandCalc() {
-        val imageSelected = DesignPreviewChromeMockupGenerator.stageContent(
+        val imageSelected = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_IMAGE_SELECTED
         )
         val button = imageSelected.lines().single { ">⛶ 자르기</div>" in it }
@@ -904,7 +906,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 로 정확히 한 줄에 대응한다(CV pin 의 "CSS class 선언 라인" 스코프).
      */
     private fun cssDeclarationLine(prefix: String): String =
-        DesignPreviewChromeMockupGenerator.css().lines().single { it.trimStart().startsWith(prefix) }
+        chromeMockup.css().lines().single { it.trimStart().startsWith(prefix) }
 
     /**
      * CV1 — `.chrome-tab` 타이포 var() 참조 pin(guard-first, §4.4 표 상단 행 "3종").
@@ -969,7 +971,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
         assertWithMessage("CV5 — .chrome-segment 가 label-large size var 를 참조하지 않는다")
             .that(baseLine).contains("font-size: var(--md-sys-typescale-label-large-size)")
 
-        val insertDefault = DesignPreviewChromeMockupGenerator.stageContent(
+        val insertDefault = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT
         )
         val patternSegmentLine = insertDefault.lines().single { "class=\"chrome-segment" in it && "실선" in it }
@@ -1065,7 +1067,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CV12_libraryAppBarTitleReferencesTitleLargeVars() {
-        val library = DesignPreviewChromeMockupGenerator.stageContent(
+        val library = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY
         )
         val line = library.lines().single { ">라이브러리</div>" in it }
@@ -1094,7 +1096,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      */
     @Test
     fun CV14_libraryEmptyTitleAndSubtitleReferenceHeadlineSmallAndBodyMediumVars() {
-        val libraryEmpty = DesignPreviewChromeMockupGenerator.stageContent(
+        val libraryEmpty = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY_EMPTY
         )
         val titleLine = libraryEmpty.lines().single { ">문서가 없습니다</div>" in it }

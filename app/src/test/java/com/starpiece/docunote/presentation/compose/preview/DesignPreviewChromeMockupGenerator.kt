@@ -20,12 +20,12 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
  * 소비해 chrome 화면 목업(Editor AppBar · Toolbar 4탭 · Library 화면/카드/빈 상태 ·
  * 다이얼로그·Snackbar·선택 element 메뉴)을 고정 스테이지 HTML 로 조립합니다.
  *
- * 본 오브젝트는 새 CSS 변수를 emit 하지 않습니다 — 색·타이포·모양 값은 전부
+ * 본 클래스는 새 CSS 변수를 emit 하지 않습니다 — 색·타이포·모양 값은 전부
  * [DesignPreviewHtmlGenerator] 가 이미 반사한 값을 참조만 합니다. 콘텐츠 색 스와치는
  * 실 팔레트 SSoT([PenColors]/[TextColors]/[ShapeColors])에서 직접 read 합니다(수동 전사 배제).
  * 좌표·치수·폰트 크기는 실제 chrome 레이아웃 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등,
- * `EditorScreen`/`LibraryScreen` 실측)의 dp 값을 [DesignPreviewProfile] 기본점(280dpi)의 배율
- * `s = 1.75` 로 절대 px 에 사상합니다(Preview 규약 C1/C2). 배치는 절대 위치만 사용하고,
+ * `EditorScreen`/`LibraryScreen` 실측)의 dp 값을 생성자로 주입된 [profile] 의 배율로 절대 px 에
+ * 사상합니다(Preview 규약 C1/C2). 배치는 절대 위치만 사용하고,
  * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4). 좌표 기준
  * 공간은 요소마다 다르다 — 프레임(스테이지 컨테이너) 직속 요소는 프레임 기준 좌표를, positioned
  * 컨테이너(Toolbar 패널 등) 내부의 자식은 그 컨테이너 기준의 상대 좌표를 갖는다(Contract C1).
@@ -34,162 +34,31 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
  * [generate] 는 전체 변형을 순회해 Light/Dark 쌍으로 배치할 뿐, 변형별 조립 로직 자체는
  * [stageContent] 단일 지점에 있다. 탭 콘텐츠 상태 parity 오라클([ChromeTabMockupParityTest])이
  * 소비하는 문자열도 동일한 [stageContent] 이므로 오라클과 emit 경로가 같은 함수를 공유한다.
+ *
+ * @param profile 이 인스턴스가 emit 하는 밀도 세트의 표시 프로파일 — dp→px 배율(`s`)·논리
+ * 가로/세로(`logicalWidthDp`/`logicalHeightDp`)의 출처다. 밀도 불변 dp 상수는 동반 객체에
+ * 남고, 이 프로파일에 의존하는 파생 치수만 생성자 주입값으로 계산한다.
  */
-object DesignPreviewChromeMockupGenerator {
+class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDisplayProfile) {
 
-    // ===== 레이아웃 치수 (dp, 실 chrome 코드 리터럴 + material3 1.3.0 토큰 실측 미러 —
-    // 출처는 상수별 주석) =====
+    // ===== 프로파일 의존 파생 치수 (밀도 세트마다 값이 다르다 — 생성자 [profile] 로 파생) =====
 
-    private const val THUMB_PANEL_WIDTH_DP = 120.0
-    private const val TOOLBAR_WIDTH_DP = 240.0
-    private val CANVAS_WIDTH_DP =
-        DesignPreviewProfile.BASE.logicalWidthDp - THUMB_PANEL_WIDTH_DP - TOOLBAR_WIDTH_DP
-    private val TOOLBAR_LEFT_DP = DesignPreviewProfile.BASE.logicalWidthDp - TOOLBAR_WIDTH_DP
-    private val FULL_HEIGHT_DP = DesignPreviewProfile.BASE.logicalHeightDp
+    private val CANVAS_WIDTH_DP = profile.logicalWidthDp - THUMB_PANEL_WIDTH_DP - TOOLBAR_WIDTH_DP
+    private val TOOLBAR_LEFT_DP = profile.logicalWidthDp - TOOLBAR_WIDTH_DP
+    private val FULL_HEIGHT_DP = profile.logicalHeightDp
 
-    /** M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유 (SSoT hoist). */
-    private const val APPBAR_HEIGHT_DP = 64.0
-
-    /** Editor 3패널 시작 y — AppBar 밴드 하단. */
-    private val EDITOR_PANEL_TOP_DP = APPBAR_HEIGHT_DP
-
-    /** Editor 3패널 높이 — 전고 − AppBar 밴드 (1056 − 64 = 992). */
+    /** Editor 3패널 높이 — 전고 − AppBar 밴드. */
     private val EDITOR_PANEL_HEIGHT_DP = FULL_HEIGHT_DP - APPBAR_HEIGHT_DP
 
-    private const val TAB_ROW_HEIGHT_DP = 48.0
-    private const val PANEL_PADDING_DP = 16.0
-
-    /** Toolbar 패널-상대 콘텐츠 기점 x(패널 좌측 패딩) — [Cursor] 가 이 값을 기준으로 emit 한다. */
-    private val CONTENT_LEFT_DP = PANEL_PADDING_DP
-    private val CONTENT_WIDTH_DP = TOOLBAR_WIDTH_DP - 2 * PANEL_PADDING_DP
-
-    // ===== 스와치 (실 코드 리터럴 출처 — 팔레트별 이원, 단일 상수 교정 불가) =====
-
     /**
-     * HOME 텍스트 색 + INSERT 선/채우기 색 36dp 색상 스와치 한정 — `HomeTab.kt:236` ·
-     * `InsertTab.kt:316`/`:450`/`:550` `Modifier.size(36.dp)`. 도형 타입 grid 셀 치수가
-     * 아니다(그 셀은 독립 치수 — [InsertTab.kt] 도형 grid 참조).
+     * 도형 grid 셀 폭의 intrinsic-hug 근사 — h패딩 24dp(양쪽 12dp) + max(아이콘 20dp,
+     * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
+     * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
+     * 없다 — 이 산식은 근사이며, 셀 폭 축은 oracle 대상에서 제외한다(텍스트 파생 축의
+     * x축 연장, `ChromeControlDimensionParityTest` §대상 축 제외 KDoc).
      */
-    private const val SWATCH_SIZE_TEXT_SHAPE_DP = 36.0
-
-    /** DRAW 스와치 — `ColorButton.kt:64` 기본 `.size(48.dp)`(DrawTab 이 size 를 전달하지 않는 경로). */
-    private const val SWATCH_SIZE_DRAW_DP = 48.0
-
-    // ===== 아이콘 버튼 이원(시각 박스를 레이아웃 슬롯 안에 센터링해 emit) =====
-
-    /** `IconButtonTokens.StateLayerSize` — 아이콘 버튼 시각(원) 크기. */
-    private const val ICON_BUTTON_VISUAL_DP = 40.0
-
-    /** `LocalMinimumInteractiveComponentSize` — 아이콘 버튼 최소 터치 슬롯(F-1 pre-probe 확정). */
-    private const val ICON_BUTTON_SLOT_DP = 48.0
-
-    /** `IconButtonTokens.IconSize` — 아이콘 글리프 근사 font-size 사상. */
-    private const val ICON_GLYPH_DP = 24.0
-
-    // ===== 컨트롤 유형별 높이(M3 토큰 1:1, 동일 토큰 값만 상수 공유) =====
-
-    /** `ButtonDefaults.MinHeight`. */
-    private const val OUTLINED_BUTTON_HEIGHT_DP = 40.0
-
-    /** `OutlinedSegmentedButtonTokens.ContainerHeight` — OutlinedButton 과 우연 일치값이라 분리. */
-    private const val SEGMENTED_HEIGHT_DP = 40.0
-
-    /** `TextFieldDefaults.MinHeight` — 드롭다운·여백 필드 공용(동일 토큰). */
-    private const val TEXTFIELD_HEIGHT_DP = 56.0
-
-    /**
-     * DRAW Slider 노드 실측(F-2) — `ChromeControlDimensionParityTest` CD5 pre-probe(확대 창
-     * `w1280dp-h1280dp-land`)로 확정한 행 높이 목표값. 기본 창에서는 세로 예산 고갈로
-     * 16dp 로 잘못 코어스되므로, 이 값은 실기기 조성과 무관한 확대 창 실측치다.
-     */
-    private const val SLIDER_ROW_HEIGHT_DP = 44.0
-
-    /**
-     * 선택 element 컨텍스트 메뉴 항목 높이 — 실 메뉴는 `SelectedElementContextMenu`(`Popup` +
-     * `Surface` + `Column` of `TextButton`, `EditorCanvas` 가 렌더)이며 Material3
-     * `DropdownMenu`/`DropdownMenuItem` 이 아니다. 항목(`TextButton`)의 노드 높이는
-     * `ButtonDefaults.MinHeight`(40dp)를 M3 `Surface(onClick)` 의
-     * `minimumInteractiveComponentSize`(48dp 최소 터치 타깃, 레이아웃 크기에 반영)가 지배해
-     * 디바이스 불변 48dp 다. 실 노드 실측은 `ChromeControlDimensionParityTest` CD8(F-11) —
-     * Robolectric 텍스트 메트릭 팽창분(52dp)은 테스트 환경 고유 편차라 목업에 반영하지
-     * 않는다(F-3 → [TEXTFIELD_HEIGHT_DP] 채택과 동형 처리).
-     */
-    private const val MENU_ITEM_HEIGHT_DP = 48.0
-
-    private const val DIVIDER_HEIGHT_DP = 1.0
-
-    // ===== Slider 내부 기하(`SliderTokens` 바이트코드 javap 실측 —
-    // material3-release-runtime.jar `<clinit>` 상수 로드 확인. 내측 코너만 토큰 부재로 근사) =====
-
-    /** `SliderTokens.ActiveTrackHeight`/`InactiveTrackHeight`. */
-    private const val SLIDER_TRACK_HEIGHT_DP = 16.0
-
-    /** `SliderTokens.HandleWidth`. */
-    private const val SLIDER_HANDLE_WIDTH_DP = 4.0
-
-    /** `SliderTokens.HandleHeight`. */
-    private const val SLIDER_HANDLE_HEIGHT_DP = 44.0
-
-    /** `SliderTokens.ActiveHandlePadding` — handle 과 track/fill 사이 간격. */
-    private const val SLIDER_HANDLE_TRACK_GAP_DP = 6.0
-
-    /** `SliderTokens.StopIndicatorSize` — tick 원점 지름. */
-    private const val SLIDER_TICK_SIZE_DP = 4.0
-
-    /**
-     * track/fill 의 handle 인접단 소코너 근사(px 시각 전용, oracle 비대상 — Slider 내부 기하는
-     * 단일 semantics 노드라 전체 bounds 까지만 오라클 대상이다, `ChromeControlDimensionParityTest`
-     * CD5 KDoc). 바이트코드에 대응 토큰이 없어 정확한 M3 산식이 아니라 시각 근사임을 명시한다.
-     */
-    private const val SLIDER_INNER_CORNER_DP = 2.0
-
-    // ===== Switch 이원(`SwitchTokens` 바이트코드 javap 실측) =====
-
-    /** `SwitchTokens.TrackWidth`. */
-    private const val SWITCH_TRACK_WIDTH_DP = 52.0
-
-    /** `SwitchTokens.TrackHeight`. */
-    private const val SWITCH_TRACK_HEIGHT_DP = 32.0
-
-    /** `SwitchTokens.SelectedHandleWidth`/`SelectedHandleHeight`. */
-    private const val SWITCH_THUMB_ON_DP = 24.0
-
-    /** `SwitchTokens.UnselectedHandleWidth`/`UnselectedHandleHeight`. */
-    private const val SWITCH_THUMB_OFF_DP = 16.0
-
-    // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
-
-    /** `DrawTab.kt:115` · `InsertTab.kt:185` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
-    private const val SECTION_SPACING_DP = 16.0
-
-    /** `HomeTab.kt:99` `Column spacedBy(12)`. */
-    private const val SECTION_SPACING_HOME_DP = 12.0
-
-    /** labelMedium lineHeight 16sp — `Typography.kt`. */
-    private const val LABEL_HEIGHT_DP = 16.0
-
-    /**
-     * `HomeTab.kt:126`/`:224` `spacedBy(8)`(BIUS 행·텍스트 색 grid 행간) ·
-     * `DrawTab.kt:270` `spacedBy(8.dp)`(스와치 gap) — 세 콜사이트가 공유하는 동일 지식(8dp
-     * spacedBy 간격)이라 단일 상수로 통합한다.
-     */
-    private const val SWATCH_ROW_GAP_DP = 8.0
-
-    /**
-     * Switch 행 텍스트 블록과 track 사이 시각 간격 근사 — 실 `Row` 는 텍스트 `Column` 이
-     * `weight(1f)` 로 잔여 폭 전부를 차지해(`DrawTab.kt:145`) 대응 간격 토큰 자체가 없다.
-     * [SWATCH_ROW_GAP_DP](스와치 행간)와 값(8dp)만 우연히 같은 독립 지식이라 상수를 공유하지
-     * 않는다(동일 토큰 값만 상수 공유 원칙).
-     */
-    private const val SWITCH_TEXT_TRACK_GAP_DP = 8.0
-
-    // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
-
-    private val PEN_SWATCH_HEXES = PenColors.ALL.map { it.cssHex() }
-    private val LINE_SWATCH_HEXES = ShapeColors.LINE_PALETTE.map { it.cssHex() }
-    private val FILL_SWATCH_HEXES = ShapeColors.FILL_PALETTE.map { it.cssHex() }
-    private val TEXT_SWATCH_HEX_ROWS = TextColors.palette.map { row -> row.map { it.toArgb().cssHex() } }
-    private val HIGHLIGHTER_SWATCH_RGBAS = HighlighterColors.ALL.map { it.cssRgba() }
+    private fun shapeGridCellWidth(label: String): Double =
+        2 * 12.0 + maxOf(SHAPE_GRID_ICON_DP, label.length * 11.0)
 
     // ===== 목업 badge 라벨 (테마 역할과 무관한 주석 — 고정 반투명 배지) =====
 
@@ -203,41 +72,207 @@ object DesignPreviewChromeMockupGenerator {
     private fun sliderFraction(value: Double, min: Double, max: Double): Double =
         (value - min) / (max - min)
 
-    /** SegmentedButton 항목 하나 — 선택 시 체크마크, 비선택 시 [inactiveGlyph] 접두(있는 경우)로 emit. */
-    private data class SegItem(val label: String, val selected: Boolean, val inactiveGlyph: String? = null)
-
-    // ===== 도형 타입 grid (intrinsic-hug 근사) =====
-
-    /** 도형 grid 셀 하나 — 아이콘 근사 글리프(상) + 라벨(하) 2단(§4.3.4). */
-    private data class ShapeGridItem(val glyph: String, val label: String)
-
-    private val SHAPE_GRID_ITEMS = listOf(
-        ShapeGridItem("―", "직선"),
-        ShapeGridItem("▭", "사각형"),
-        ShapeGridItem("○", "타원"),
-        ShapeGridItem("→", "화살표"),
-        ShapeGridItem("△", "다각형"),
-        ShapeGridItem("T", "텍스트")
-    )
-
-    /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:722-743`. */
-    private const val SHAPE_GRID_CELL_HEIGHT_DP = 54.0
-
-    /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:722-743` `Icon` 크기. */
-    private const val SHAPE_GRID_ICON_DP = 20.0
-
-    /** `FlowRow spacedBy(8)` — `InsertTab.kt:241-242`(가로·세로 공유 gap). */
-    private const val SHAPE_GRID_GAP_DP = 8.0
-
     /**
-     * 도형 grid 셀 폭의 intrinsic-hug 근사 — h패딩 24dp(양쪽 12dp) + max(아이콘 20dp,
-     * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
-     * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
-     * 없다 — 이 산식은 근사이며, 셀 폭 축은 oracle 대상에서 제외한다(텍스트 파생 축의
-     * x축 연장, `ChromeControlDimensionParityTest` §대상 축 제외 KDoc).
+     * 밀도 불변 레이아웃 치수(dp)·콘텐츠 팔레트·순수 데이터 형상 — 생성자로 주입되는
+     * [profile] 과 무관하므로 인스턴스마다 다시 계산할 이유가 없어 companion 에 둔다
+     * (실 chrome 코드 리터럴 + material3 1.3.0 토큰 실측 미러, 출처는 상수별 주석).
      */
-    private fun shapeGridCellWidth(label: String): Double =
-        2 * 12.0 + maxOf(SHAPE_GRID_ICON_DP, label.length * 11.0)
+    companion object {
+
+        // ===== 레이아웃 치수 =====
+
+        private const val THUMB_PANEL_WIDTH_DP = 120.0
+        private const val TOOLBAR_WIDTH_DP = 240.0
+
+        /** M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유 (SSoT hoist). */
+        private const val APPBAR_HEIGHT_DP = 64.0
+
+        /** Editor 3패널 시작 y — AppBar 밴드 하단. */
+        private const val EDITOR_PANEL_TOP_DP = APPBAR_HEIGHT_DP
+
+        private const val TAB_ROW_HEIGHT_DP = 48.0
+        private const val PANEL_PADDING_DP = 16.0
+
+        /** Toolbar 패널-상대 콘텐츠 기점 x(패널 좌측 패딩) — [Cursor] 가 이 값을 기준으로 emit 한다. */
+        private const val CONTENT_LEFT_DP = PANEL_PADDING_DP
+        private const val CONTENT_WIDTH_DP = TOOLBAR_WIDTH_DP - 2 * PANEL_PADDING_DP
+
+        // ===== 스와치 (실 코드 리터럴 출처 — 팔레트별 이원, 단일 상수 교정 불가) =====
+
+        /**
+         * HOME 텍스트 색 + INSERT 선/채우기 색 36dp 색상 스와치 한정 — `HomeTab.kt:236` ·
+         * `InsertTab.kt:316`/`:450`/`:550` `Modifier.size(36.dp)`. 도형 타입 grid 셀 치수가
+         * 아니다(그 셀은 독립 치수 — [InsertTab.kt] 도형 grid 참조).
+         */
+        private const val SWATCH_SIZE_TEXT_SHAPE_DP = 36.0
+
+        /** DRAW 스와치 — `ColorButton.kt:64` 기본 `.size(48.dp)`(DrawTab 이 size 를 전달하지 않는 경로). */
+        private const val SWATCH_SIZE_DRAW_DP = 48.0
+
+        // ===== 아이콘 버튼 이원(시각 박스를 레이아웃 슬롯 안에 센터링해 emit) =====
+
+        /** `IconButtonTokens.StateLayerSize` — 아이콘 버튼 시각(원) 크기. */
+        private const val ICON_BUTTON_VISUAL_DP = 40.0
+
+        /** `LocalMinimumInteractiveComponentSize` — 아이콘 버튼 최소 터치 슬롯(F-1 pre-probe 확정). */
+        private const val ICON_BUTTON_SLOT_DP = 48.0
+
+        /** `IconButtonTokens.IconSize` — 아이콘 글리프 근사 font-size 사상. */
+        private const val ICON_GLYPH_DP = 24.0
+
+        // ===== 컨트롤 유형별 높이(M3 토큰 1:1, 동일 토큰 값만 상수 공유) =====
+
+        /** `ButtonDefaults.MinHeight`. */
+        private const val OUTLINED_BUTTON_HEIGHT_DP = 40.0
+
+        /** `OutlinedSegmentedButtonTokens.ContainerHeight` — OutlinedButton 과 우연 일치값이라 분리. */
+        private const val SEGMENTED_HEIGHT_DP = 40.0
+
+        /** `TextFieldDefaults.MinHeight` — 드롭다운·여백 필드 공용(동일 토큰). */
+        private const val TEXTFIELD_HEIGHT_DP = 56.0
+
+        /**
+         * DRAW Slider 노드 실측(F-2) — `ChromeControlDimensionParityTest` CD5 pre-probe(확대 창
+         * `w1280dp-h1280dp-land`)로 확정한 행 높이 목표값. 기본 창에서는 세로 예산 고갈로
+         * 16dp 로 잘못 코어스되므로, 이 값은 실기기 조성과 무관한 확대 창 실측치다.
+         */
+        private const val SLIDER_ROW_HEIGHT_DP = 44.0
+
+        /**
+         * 선택 element 컨텍스트 메뉴 항목 높이 — 실 메뉴는 `SelectedElementContextMenu`(`Popup` +
+         * `Surface` + `Column` of `TextButton`, `EditorCanvas` 가 렌더)이며 Material3
+         * `DropdownMenu`/`DropdownMenuItem` 이 아니다. 항목(`TextButton`)의 노드 높이는
+         * `ButtonDefaults.MinHeight`(40dp)를 M3 `Surface(onClick)` 의
+         * `minimumInteractiveComponentSize`(48dp 최소 터치 타깃, 레이아웃 크기에 반영)가 지배해
+         * 디바이스 불변 48dp 다. 실 노드 실측은 `ChromeControlDimensionParityTest` CD8(F-11) —
+         * Robolectric 텍스트 메트릭 팽창분(52dp)은 테스트 환경 고유 편차라 목업에 반영하지
+         * 않는다(F-3 → [TEXTFIELD_HEIGHT_DP] 채택과 동형 처리).
+         */
+        private const val MENU_ITEM_HEIGHT_DP = 48.0
+
+        private const val DIVIDER_HEIGHT_DP = 1.0
+
+        // ===== Slider 내부 기하(`SliderTokens` 바이트코드 javap 실측 —
+        // material3-release-runtime.jar `<clinit>` 상수 로드 확인. 내측 코너만 토큰 부재로 근사) =====
+
+        /** `SliderTokens.ActiveTrackHeight`/`InactiveTrackHeight`. */
+        private const val SLIDER_TRACK_HEIGHT_DP = 16.0
+
+        /** `SliderTokens.HandleWidth`. */
+        private const val SLIDER_HANDLE_WIDTH_DP = 4.0
+
+        /** `SliderTokens.HandleHeight`. */
+        private const val SLIDER_HANDLE_HEIGHT_DP = 44.0
+
+        /** `SliderTokens.ActiveHandlePadding` — handle 과 track/fill 사이 간격. */
+        private const val SLIDER_HANDLE_TRACK_GAP_DP = 6.0
+
+        /** `SliderTokens.StopIndicatorSize` — tick 원점 지름. */
+        private const val SLIDER_TICK_SIZE_DP = 4.0
+
+        /**
+         * track/fill 의 handle 인접단 소코너 근사(px 시각 전용, oracle 비대상 — Slider 내부 기하는
+         * 단일 semantics 노드라 전체 bounds 까지만 오라클 대상이다, `ChromeControlDimensionParityTest`
+         * CD5 KDoc). 바이트코드에 대응 토큰이 없어 정확한 M3 산식이 아니라 시각 근사임을 명시한다.
+         */
+        private const val SLIDER_INNER_CORNER_DP = 2.0
+
+        // ===== Switch 이원(`SwitchTokens` 바이트코드 javap 실측) =====
+
+        /** `SwitchTokens.TrackWidth`. */
+        private const val SWITCH_TRACK_WIDTH_DP = 52.0
+
+        /** `SwitchTokens.TrackHeight`. */
+        private const val SWITCH_TRACK_HEIGHT_DP = 32.0
+
+        /** `SwitchTokens.SelectedHandleWidth`/`SelectedHandleHeight`. */
+        private const val SWITCH_THUMB_ON_DP = 24.0
+
+        /** `SwitchTokens.UnselectedHandleWidth`/`UnselectedHandleHeight`. */
+        private const val SWITCH_THUMB_OFF_DP = 16.0
+
+        // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
+
+        /** `DrawTab.kt:115` · `InsertTab.kt:185` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
+        private const val SECTION_SPACING_DP = 16.0
+
+        /** `HomeTab.kt:99` `Column spacedBy(12)`. */
+        private const val SECTION_SPACING_HOME_DP = 12.0
+
+        /** labelMedium lineHeight 16sp — `Typography.kt`. */
+        private const val LABEL_HEIGHT_DP = 16.0
+
+        /**
+         * `HomeTab.kt:126`/`:224` `spacedBy(8)`(BIUS 행·텍스트 색 grid 행간) ·
+         * `DrawTab.kt:270` `spacedBy(8.dp)`(스와치 gap) — 세 콜사이트가 공유하는 동일 지식(8dp
+         * spacedBy 간격)이라 단일 상수로 통합한다.
+         */
+        private const val SWATCH_ROW_GAP_DP = 8.0
+
+        /**
+         * Switch 행 텍스트 블록과 track 사이 시각 간격 근사 — 실 `Row` 는 텍스트 `Column` 이
+         * `weight(1f)` 로 잔여 폭 전부를 차지해(`DrawTab.kt:145`) 대응 간격 토큰 자체가 없다.
+         * [SWATCH_ROW_GAP_DP](스와치 행간)와 값(8dp)만 우연히 같은 독립 지식이라 상수를 공유하지
+         * 않는다(동일 토큰 값만 상수 공유 원칙).
+         */
+        private const val SWITCH_TEXT_TRACK_GAP_DP = 8.0
+
+        // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
+
+        private val PEN_SWATCH_HEXES = PenColors.ALL.map { it.cssHex() }
+        private val LINE_SWATCH_HEXES = ShapeColors.LINE_PALETTE.map { it.cssHex() }
+        private val FILL_SWATCH_HEXES = ShapeColors.FILL_PALETTE.map { it.cssHex() }
+        private val TEXT_SWATCH_HEX_ROWS = TextColors.palette.map { row -> row.map { it.toArgb().cssHex() } }
+        private val HIGHLIGHTER_SWATCH_RGBAS = HighlighterColors.ALL.map { it.cssRgba() }
+
+        /** SegmentedButton 항목 하나 — 선택 시 체크마크, 비선택 시 [inactiveGlyph] 접두(있는 경우)로 emit. */
+        private data class SegItem(val label: String, val selected: Boolean, val inactiveGlyph: String? = null)
+
+        // ===== 도형 타입 grid (intrinsic-hug 근사) =====
+
+        /** 도형 grid 셀 하나 — 아이콘 근사 글리프(상) + 라벨(하) 2단(§4.3.4). */
+        private data class ShapeGridItem(val glyph: String, val label: String)
+
+        private val SHAPE_GRID_ITEMS = listOf(
+            ShapeGridItem("―", "직선"),
+            ShapeGridItem("▭", "사각형"),
+            ShapeGridItem("○", "타원"),
+            ShapeGridItem("→", "화살표"),
+            ShapeGridItem("△", "다각형"),
+            ShapeGridItem("T", "텍스트")
+        )
+
+        /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:722-743`. */
+        private const val SHAPE_GRID_CELL_HEIGHT_DP = 54.0
+
+        /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:722-743` `Icon` 크기. */
+        private const val SHAPE_GRID_ICON_DP = 20.0
+
+        /** `FlowRow spacedBy(8)` — `InsertTab.kt:241-242`(가로·세로 공유 gap). */
+        private const val SHAPE_GRID_GAP_DP = 8.0
+
+        /**
+         * 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다.
+         *
+         * 콘텐츠 팔레트 대부분(펜/도형/텍스트 색상)은 전색 불투명(alpha=255)이라 이 변환으로
+         * 충분하다. alpha ≠ 255 인 반투명 팔레트(형광펜)는 [cssRgba] 를 경유한다.
+         */
+        private fun Int.cssHex(): String = "#%06X".format(this and 0xFFFFFF)
+
+        /**
+         * 반투명 ARGB Int 를 CSS `rgba(r, g, b, a)` 로 변환한다(a = alpha/255, 소수 둘째 자리).
+         *
+         * 형광펜 팔레트([HighlighterColors.ALL], alpha=128)처럼 불투명이 아닌 콘텐츠 색상 emit 에
+         * 사용한다 — [formatDecimal] 공용 primitive 경유로 Locale.ROOT 소수점을 보장한다(H1).
+         */
+        private fun Int.cssRgba(): String {
+            val r = (this shr 16) and 0xFF
+            val g = (this shr 8) and 0xFF
+            val b = this and 0xFF
+            val a = ((this ushr 24) and 0xFF) / 255.0
+            return "rgba($r, $g, $b, ${a.formatDecimal(2)})"
+        }
+    }
 
     // ===== 공개 API =====
 
@@ -630,11 +665,11 @@ object DesignPreviewChromeMockupGenerator {
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0
         // trailing 산식 — k=0 overflow, 1 Redo, 2 Undo (우단 기준, 프레임 폭 SSoT 직접 참조).
         fun trailingLeft(k: Int): Double =
-            DesignPreviewProfile.BASE.logicalWidthDp - appbarPaddingDp - (k + 1) * ICON_BUTTON_SLOT_DP +
+            profile.logicalWidthDp - appbarPaddingDp - (k + 1) * ICON_BUTTON_SLOT_DP +
                 (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
 
         appendLine(
-            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.BASE.logicalWidthDp.px()}; " +
+            "<div class=\"chrome-appbar\" style=\"width:${profile.logicalWidthDp.px()}; " +
                 "height:${APPBAR_HEIGHT_DP.px()};\">" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${navLeft.px()}; top:${navTop.px()}; " +
                 "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()};\">←</div>" +
@@ -765,8 +800,11 @@ object DesignPreviewChromeMockupGenerator {
      * 실 chrome 의 `Column(verticalArrangement = spacedBy([spacing]))` 모델을 미러한다 —
      * 모든 인접 자식(Spacer 포함) 사이 간격이 [spacing] 이다. 탭별 [spacing] 은
      * `HomeTab.kt:99`(12) / `DrawTab.kt:115`·`InsertTab.kt:185`·`LayoutTab.kt:73`(16) 대응.
+     *
+     * `inner` 로 선언한다 — 바깥 인스턴스의 `.px()`(profile 배율)·`emitSwatch`·
+     * `sequentialCoarseWidths`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.
      */
-    private class Cursor(private val spacing: Double, var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
+    private inner class Cursor(private val spacing: Double, var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
 
         /**
          * 요소 하나를 emit 한 뒤 `y` 를 [height] + [spacing] 만큼 전진시키는 공용 전진 primitive.
@@ -1304,7 +1342,7 @@ object DesignPreviewChromeMockupGenerator {
      * Import 아이콘의 부모 기준 좌표계다 — auto 마진 유동이 아니라 절대 좌표 배치다(C4).
      */
     private fun libraryAppBar(showImportIcon: Boolean): String {
-        val appbarWidthDp = DesignPreviewProfile.BASE.logicalWidthDp
+        val appbarWidthDp = profile.logicalWidthDp
         val appbarPaddingDp = 4.0
         val titleLeft = 16.0
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0 // title-large lineHeight 28 — editorAppBar 동형
@@ -1385,7 +1423,7 @@ object DesignPreviewChromeMockupGenerator {
 
         val fabSize = 56.0
         appendLine(
-            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.BASE.logicalWidthDp - fabSize - 24.0).px()}; " +
+            "<div class=\"chrome-fab\" style=\"left:${(profile.logicalWidthDp - fabSize - 24.0).px()}; " +
                 "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
                 "height:${fabSize.px()};\">+</div>"
         )
@@ -1400,7 +1438,7 @@ object DesignPreviewChromeMockupGenerator {
         // 부제(bodyMedium lineHeight 20) 수직 블록 전체를 centerY 기준으로 센터링한다
         // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러 —
         // 중앙 배치 산술 자체(centerX/centerY = 프레임 절반)는 기존 그대로 유지).
-        val centerX = DesignPreviewProfile.BASE.logicalWidthDp / 2.0
+        val centerX = profile.logicalWidthDp / 2.0
         val centerY = FULL_HEIGHT_DP / 2.0
         val iconSizeDp = 80.0
         val iconTitleGapDp = 16.0
@@ -1433,7 +1471,7 @@ object DesignPreviewChromeMockupGenerator {
         )
         val fabSize = 56.0
         appendLine(
-            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.BASE.logicalWidthDp - fabSize - 24.0).px()}; " +
+            "<div class=\"chrome-fab\" style=\"left:${(profile.logicalWidthDp - fabSize - 24.0).px()}; " +
                 "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
                 "height:${fabSize.px()};\">+</div>"
         )
@@ -1531,29 +1569,7 @@ object DesignPreviewChromeMockupGenerator {
         )
     }
 
-    /** dp 수치를 Preview 규약 C2 기본점(280dpi, `s = 1.75`) 배율로 절대 px 문자열로 사상한다. */
+    /** dp 수치를 이 인스턴스의 [profile] 배율(Preview 규약 C1/C2)로 절대 px 문자열로 사상한다. */
     private fun Double.px(): String =
-        DesignPreviewProfile.BASE.dpToPx(this).formatPx()
-
-    /**
-     * 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다.
-     *
-     * 콘텐츠 팔레트 대부분(펜/도형/텍스트 색상)은 전색 불투명(alpha=255)이라 이 변환으로
-     * 충분하다. alpha ≠ 255 인 반투명 팔레트(형광펜)는 [cssRgba] 를 경유한다.
-     */
-    private fun Int.cssHex(): String = "#%06X".format(this and 0xFFFFFF)
-
-    /**
-     * 반투명 ARGB Int 를 CSS `rgba(r, g, b, a)` 로 변환한다(a = alpha/255, 소수 둘째 자리).
-     *
-     * 형광펜 팔레트([HighlighterColors.ALL], alpha=128)처럼 불투명이 아닌 콘텐츠 색상 emit 에
-     * 사용한다 — [formatDecimal] 공용 primitive 경유로 Locale.ROOT 소수점을 보장한다(H1).
-     */
-    private fun Int.cssRgba(): String {
-        val r = (this shr 16) and 0xFF
-        val g = (this shr 8) and 0xFF
-        val b = this and 0xFF
-        val a = ((this ushr 24) and 0xFF) / 255.0
-        return "rgba($r, $g, $b, ${a.formatDecimal(2)})"
-    }
+        profile.dpToPx(this).formatPx()
 }
