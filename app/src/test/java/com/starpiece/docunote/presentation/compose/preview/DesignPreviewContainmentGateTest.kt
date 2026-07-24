@@ -29,11 +29,15 @@ import org.robolectric.annotation.Config
  * **불변식 범위(D34)**: containment 만 검사한다 — 형제 겹침은 단언하지 않는다(의도적 겹침 —
  * slider fill⊂track, switch thumb⊂track — 과 무충돌).
  *
- * **축별 부분 검사(D25 일반화)**: width/height 가 부재한 박스는 해당 축을 anchor(좌표 존재 확인)만
- * 검사하고 상한 포함(anchor+길이 ≤ parent) 검사는 생략한다 — `.chrome-dialog`/`.chrome-menu`(height
+ * **축별 부분 검사(D25 일반화)**: width/height 가 부재한 박스는 해당 축을 anchor 검사만 하고
+ * 상한 포함(anchor+길이 ≤ parent) 검사는 생략한다 — `.chrome-dialog`/`.chrome-menu`(height
  * 부재), `.chrome-badge`/`.stage-heading`/`.section-label`/`.color-grid`/`.shape-row`(width 부재)가
- * 이 규칙을 탄다. 이 한계는 in-flow 콘텐츠([PreviewHtmlBoxParser] 의 positioned 판별 KDoc)의 자연
- * 연장이다 — 명시 치수가 없는 축은 애초에 이 게이트가 다룰 수치 자체가 없다.
+ * 이 규칙을 탄다. 단 CT-3 의 anchor 검사는 하한(≥ 0)뿐 아니라 **기점 상한**(top ≤ parent 높이,
+ * 실효y ≤ 프레임 높이)도 포함한다 — 명시 height 가 없는 박스가 부모/프레임 아래로 통째로
+ * 밀려나 전량 클립되는 결함(기점 자체가 밖)은 길이 없이도 판정 가능하므로 생략 대상이 아니다.
+ * 명시 치수가 없는 축에서 생략되는 것은 "anchor+길이" 형 상한뿐이다. 이 한계는 in-flow 콘텐츠
+ * ([PreviewHtmlBoxParser] 의 positioned 판별 KDoc)의 자연 연장이다 — 명시 치수가 없는 축은
+ * 애초에 이 게이트가 다룰 수치 자체가 없다.
  *
  * **프레임 층위 우측-기준 제외**: CT-2(프레임 층위 수평)는 `자신 left` 를 누적 기준으로 삼는다.
  * 우측-기준(right-anchored, `left:auto`+`right`) 박스는 이 누적에 자연 참여하지 못하므로 프레임
@@ -155,11 +159,11 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         private const val SECTIONS_PER_DENSITY_SET = 24
 
         /**
-         * Editor 패널 예산이 [DesignPreviewChromeMockupGenerator] 의 실측 최장 콘텐츠 종단보다
-         * 작은 밀도 집합(§3.4) — 이 집합의 chrome-toolbar 하위 박스는 CT-3 세로 상한(overflow)
-         * 검사만 면제된다(수평·기점 검사는 전 프로파일 유지). 폐쇄 열거 — 생성기의
-         * `VERTICAL_BUDGET_SHORTFALL_DENSITIES` 와 값만 대응할 뿐 그 상수를 참조하지 않는다
-         * (독립 손계산 리터럴, replica 금지).
+         * Editor 패널 예산이 [DesignPreviewChromeMockupGenerator] 의 실측 최장 콘텐츠 종단
+         * (INSERT 계열 체인 약 906dp)보다 작은 밀도 집합(§3.4 — 예산 860/757/640dp) — 이
+         * 집합의 chrome-toolbar 하위 박스는 CT-3 세로 상한(overflow·기점 상한) 검사만
+         * 면제된다(수평·기점 하한 검사는 전 프로파일 유지). 폐쇄 열거 — 생성기 상수를
+         * 참조하지 않는 독립 손계산 리터럴이다(replica 금지).
          */
         private val VERTICAL_BUDGET_EXEMPT_DENSITIES = setOf(320, 360, 420)
 
@@ -370,6 +374,13 @@ class DesignPreviewContainmentGateTest : BaseTest() {
                         violations += "${stageLabel(stage)} ${box.classes}: top=$top < 0"
                         violatingStages += stage.stageIndex
                     }
+                    // 기점 상한 — height 부재 박스가 부모 아래로 통째로 밀려나면 top+height
+                    // 검사가 skip 되어 무통과였던 공백을 메운다(클래스 KDoc "축별 부분 검사" 절).
+                    if (!exempt && top > parentH) {
+                        violations += "${stageLabel(stage)} ${box.classes}: " +
+                            "top=$top > parent.height=$parentH (기점이 부모 밖 — 전량 클립)"
+                        violatingStages += stage.stageIndex
+                    }
                     val height = box.geometry.height
                     if (!exempt && height != null && top + height > parentH) {
                         violations += "${stageLabel(stage)} ${box.classes}: " +
@@ -381,6 +392,11 @@ class DesignPreviewContainmentGateTest : BaseTest() {
                 if (effY != null) {
                     if (effY < 0.0) {
                         violations += "${stageLabel(stage)} ${box.classes}: 실효y=$effY < 0"
+                        violatingStages += stage.stageIndex
+                    }
+                    if (!exempt && effY > frameH) {
+                        violations += "${stageLabel(stage)} ${box.classes}: " +
+                            "실효y=$effY > $frameH (기점이 프레임 밖 — 전량 클립)"
                         violatingStages += stage.stageIndex
                     }
                     val height = box.geometry.height
@@ -413,6 +429,39 @@ class DesignPreviewContainmentGateTest : BaseTest() {
             if (toolbarBoxes.isEmpty()) continue // LIBRARY/LIBRARY_EMPTY/OVERLAYS 는 toolbar 부재
             assertWithMessage("${stageLabel(stage)}(${dpi}dpi) chrome-toolbar 하위 면제 대상 박스가 비어 있다")
                 .that(toolbarOverflowExemptBoxes(stage)).isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `CT-3 면제가 vacuous 하지 않다 — 면제 밀도마다 세로 상한을 실제로 넘는 면제 박스가 존재한다`() {
+        // 면제 로직이 load-bearing 임을 값으로 입증한다 — 면제 대상 박스 중 CT-3 세로 상한
+        // (top+height > parentH, top > parentH, 실효y 동형)을 실제로 넘는 박스가 각 면제
+        // 밀도에서 1건 이상 존재해야 한다(존재하지 않으면 면제를 제거해도 CT-3 가 GREEN 인
+        // 죽은 면제다 — INSERT 계열 체인이 패널 예산을 하회하도록 콘텐츠가 줄었다면 면제
+        // 집합 자체를 재검토해야 한다).
+        val wouldViolateCountByDpi = mutableMapOf<Int, Int>()
+        for (stage in chromeStages) {
+            val dpi = densityProfileForChromeStage(stage).densityDpi
+            if (dpi !in VERTICAL_BUDGET_EXEMPT_DENSITIES) continue
+            val frameH = stageFrameHeight(stage)
+            for (box in toolbarOverflowExemptBoxes(stage)) {
+                val parentH = parentHeight(box, frameH)
+                val top = box.geometry.top
+                val effY = effectiveTop(box)
+                val height = box.geometry.height
+                val wouldViolate =
+                    (top != null && (top > parentH || (height != null && top + height > parentH))) ||
+                        (effY != null && (effY > frameH || (height != null && effY + height > frameH)))
+                if (wouldViolate) {
+                    wouldViolateCountByDpi.merge(dpi, 1, Int::plus)
+                }
+            }
+        }
+        for (dpi in VERTICAL_BUDGET_EXEMPT_DENSITIES) {
+            assertWithMessage(
+                "${dpi}dpi 에서 면제 없이는 CT-3 위반이 될 박스가 0건 — 면제가 vacuous 하다 " +
+                    "(밀도별 실측: $wouldViolateCountByDpi)"
+            ).that(wouldViolateCountByDpi.getOrDefault(dpi, 0)).isAtLeast(1)
         }
     }
 

@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
@@ -52,26 +53,31 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     private val EDITOR_PANEL_HEIGHT_DP = FULL_HEIGHT_DP - APPBAR_HEIGHT_DP
 
     /**
-     * Toolbar 계열 스테이지의 실측 최장 콘텐츠 종단(패널-상대 y, dp) — `INSERT_SOLID_FILL` 변형의
-     * [Cursor] 진행이 마지막 요소를 emit 한 뒤 도달하는 `y` 를 그대로 읽는다(별도 손계산
-     * 재유도 없음, 값 SSoT 는 [insertTabContent] 의 [Cursor] 진행 단 하나). `Cursor.advance` 는
-     * 매 요소 뒤에 탭 `spacing` 을 더하므로 이 값은 마지막 요소의 시각적 하단보다 그 `spacing`
-     * 만큼 크다 — "다음 요소가 있었다면 시작했을 y" 이며, 보수적(더 큰) 종단으로 쓰기에
-     * 안전하다. [Cursor] 는 dp 공간에서 진행하므로 이 값은 밀도([profile])와 무관하게 동일하다.
+     * 스크롤 없는 탭(HOME/DRAW) 계열 [variant] 의 실측 콘텐츠 체인 종단(패널-상대 y, dp) —
+     * 해당 변형이 실제로 emit 하는 탭 콘텐츠 함수를 그대로 실행해 [Cursor] 진행 종단을 읽는다
+     * (별도 손계산 재유도 없음, 값 SSoT 는 각 탭 콘텐츠 함수의 [Cursor] 진행 그 자체).
+     * `Cursor.advance` 는 매 요소 뒤에 탭 `spacing` 을 더하므로 이 값은 마지막 요소의 시각적
+     * 하단보다 그 `spacing` 만큼 크다 — 보수적(더 큰) 종단으로 쓰기에 안전하다. [Cursor] 는
+     * dp 공간에서 진행하므로 이 값은 밀도([profile])와 무관하게 동일하다.
      *
-     * 밀도 320 이상에서 Editor 패널 예산([EDITOR_PANEL_HEIGHT_DP])이 이 종단보다 작아진다
-     * (§1.2 표) — `InsertTab`/`LayoutTab` 은 실코드에 `verticalScroll` 이 있어 무해하지만,
-     * `HomeTab`/`DrawTab` 은 스크롤이 없어 하단 컨트롤이 실기기에서도 화면 밖으로 밀려날 수
-     * 있다(§3.4 — [badgeTextFor] 부기의 계산 원천).
+     * `InsertTab`/`LayoutTab` 계열은 실코드에 `verticalScroll` 이 있어 하단 도달 불가 위험
+     * (§3.4)의 대상이 아니므로 `null` 을 반환한다 — 세로 예산 판정은 각 탭 **자신의** 체인으로만
+     * 한다(다른 탭의 최장 체인을 귀속시키면 badge 가 허위 정량을 부기하게 된다).
      */
-    private val toolbarWorstChainDp: Double by lazy {
-        var bottomDp = 0.0
-        insertTabContent(
-            shapeStyle = ShapeStyle.DEFAULT.withFillType(FillType.SOLID),
-            selectedShapeIndex = 1,
-            chainBottomDpOut = { bottomDp = it }
-        )
-        bottomDp
+    private fun nonScrollingTabChainBottomDp(variant: ChromeStageVariant): Double? {
+        var bottomDp: Double? = null
+        when (variant) {
+            ChromeStageVariant.HOME_DEFAULT ->
+                homeTabContent(chainBottomDpOut = { bottomDp = it })
+            ChromeStageVariant.DRAW_DEFAULT ->
+                drawTabContent(chainBottomDpOut = { bottomDp = it })
+            ChromeStageVariant.DRAW_HIGHLIGHTER ->
+                drawTabContent(PenConfig().withPenType(PenType.HIGHLIGHTER), chainBottomDpOut = { bottomDp = it })
+            ChromeStageVariant.DRAW_ERASER ->
+                drawTabContent(PenConfig().withPenType(PenType.ERASER), chainBottomDpOut = { bottomDp = it })
+            else -> {}
+        }
+        return bottomDp
     }
 
     /**
@@ -94,36 +100,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     /**
      * [variant] 의 badge 문자열 — 기본 배지에 이 인스턴스가 emit 하는 밀도(dpi)를 병기하고,
-     * Toolbar 세로 예산([EDITOR_PANEL_HEIGHT_DP])이 실측 최장 콘텐츠 종단([toolbarWorstChainDp])
-     * 보다 작은 프로파일([VERTICAL_BUDGET_SHORTFALL_DENSITIES])에서 HOME/DRAW 탭 변형이면
-     * 화면 밖으로 밀려나는 하단 여유분을 기계 산출해 부기한다 — HOME/DRAW 는 실코드에 스크롤이
-     * 없어 실기기에서도 도달 불가 가능성이 있다(INSERT/LAYOUT 은 실코드 `verticalScroll` 이
-     * 있어 이 위험에서 제외된다, §3.4).
+     * 스크롤 없는 탭(HOME/DRAW) 변형에서 **그 변형 자신의** 실측 콘텐츠 체인
+     * ([nonScrollingTabChainBottomDp])이 Toolbar 세로 예산([EDITOR_PANEL_HEIGHT_DP])을
+     * 초과하는 경우에만 화면 밖으로 밀려나는 하단 여유분을 기계 산출해 부기한다 — HOME/DRAW 는
+     * 실코드에 스크롤이 없어 자체 체인이 예산을 넘으면 실기기에서도 하단 도달 불가다
+     * (INSERT/LAYOUT 은 실코드 `verticalScroll` 이 있어 이 위험에서 제외된다, §3.4). 자체
+     * 체인이 예산 내면 부기하지 않는다 — 다른 탭의 최장 체인을 귀속시킨 초과 부기는 허위
+     * 정량이다.
      */
     private fun badgeTextFor(variant: ChromeStageVariant): String {
         val base = "${variant.badge} — ${profile.densityDpi}dpi"
-        val activeTab = activeTabFor(variant)
-        val isShortfallDensity = profile.densityDpi in VERTICAL_BUDGET_SHORTFALL_DENSITIES
-        val isNonScrollingTab = activeTab == ChromeTab.HOME || activeTab == ChromeTab.DRAW
-        if (!isShortfallDensity || !isNonScrollingTab) return base
-        val shortfallDp = (toolbarWorstChainDp - EDITOR_PANEL_HEIGHT_DP).toInt()
-        return "$base · 세로 예산 초과 — 하단 ${shortfallDp}dp 화면 밖(HOME/DRAW 는 실코드 무스크롤)"
-    }
-
-    /** [variant] 가 [editorShell] 로 조립되는 경우의 활성 탭 — 그 외(Library/Overlays)는 `null`. */
-    private fun activeTabFor(variant: ChromeStageVariant): ChromeTab? = when (variant) {
-        ChromeStageVariant.HOME_DEFAULT -> ChromeTab.HOME
-        ChromeStageVariant.DRAW_DEFAULT,
-        ChromeStageVariant.DRAW_HIGHLIGHTER,
-        ChromeStageVariant.DRAW_ERASER -> ChromeTab.DRAW
-        ChromeStageVariant.INSERT_DEFAULT,
-        ChromeStageVariant.INSERT_SOLID_FILL,
-        ChromeStageVariant.INSERT_IMAGE_SELECTED -> ChromeTab.INSERT
-        ChromeStageVariant.LAYOUT_DEFAULT,
-        ChromeStageVariant.LAYOUT_CUSTOM_MARGIN -> ChromeTab.LAYOUT
-        ChromeStageVariant.LIBRARY,
-        ChromeStageVariant.LIBRARY_EMPTY,
-        ChromeStageVariant.OVERLAYS -> null
+        val chainBottomDp = nonScrollingTabChainBottomDp(variant) ?: return base
+        val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
+        if (shortfallDp <= 0.0) return base
+        return "$base · 세로 예산 초과 — 하단 ${ceil(shortfallDp).toInt()}dp 화면 밖(HOME/DRAW 는 실코드 무스크롤)"
     }
 
     /** 실 Slider 의 `valueRange` 대비 [value] 의 fraction(0.0~1.0) — thumb/fill 위치 산식 SSoT. */
@@ -154,14 +144,6 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `LibraryScreen.kt:430-436` 세 콜사이트가 동일 값(12dp)이라 단일 상수로 통합한다.
          */
         private const val LIBRARY_GRID_GAP_DP = 12.0
-
-        /**
-         * Editor 패널 예산이 [toolbarWorstChainDp] 를 하회하는 밀도 집합(§1.2/§3.4 — 860/757/640dp
-         * < 890dp 안팎) — 폐쇄 열거다. 신규 밀도를 [DesignPreviewProfile.DISPLAY_PROFILES] 에
-         * 추가해도 이 집합은 자동 확장되지 않는다(면제·부기 범위가 무제한 확장되지 않도록 하는
-         * 의도적 제약).
-         */
-        private val VERTICAL_BUDGET_SHORTFALL_DENSITIES = setOf(320, 360, 420)
 
         /** M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유 (SSoT hoist). */
         private const val APPBAR_HEIGHT_DP = 64.0
@@ -1268,21 +1250,30 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         }
     }
 
-    private fun homeTabContent(): String = buildString {
+    /**
+     * HOME 탭 콘텐츠. [chainBottomDpOut] 이 주어지면 [Cursor] 진행이 마지막 요소 뒤에 도달하는
+     * 패널-상대 `y`(dp) 를 전달한다 — [nonScrollingTabChainBottomDp] 가 소비하는 부수 출력
+     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체).
+     */
+    private fun homeTabContent(chainBottomDpOut: ((Double) -> Unit)? = null): String {
         val c = Cursor(SECTION_SPACING_HOME_DP)
-        c.label(this, "폰트 크기")
-        c.dropdown(this, "12 pt")
-        c.spacer(4.0) // HomeTab.kt:114 Spacer(Modifier.height(4.dp))
-        c.label(this, "서식")
-        // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
-        // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
-        c.iconButtonRow(this, listOf("B", "I", "U", "S"))
-        c.spacer(8.0) // HomeTab.kt:197 — BIUS 행/정렬 섹션 사이 무조건부 Spacer(8.dp)
-        c.label(this, "정렬")
-        c.spacer(8.0) // HomeTab.kt:208 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
-        c.label(this, "텍스트 색상")
-        // TextColors.palette 12색(3x4) 전수 — 첫 행 Black 이 기본 선택(SimpleTextFormat 기본값)
-        c.swatchGrid(this, TEXT_SWATCH_HEX_ROWS, selectedRowIndex = 0, selectedColIndex = 0)
+        val html = buildString {
+            c.label(this, "폰트 크기")
+            c.dropdown(this, "12 pt")
+            c.spacer(4.0) // HomeTab.kt:114 Spacer(Modifier.height(4.dp))
+            c.label(this, "서식")
+            // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
+            // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
+            c.iconButtonRow(this, listOf("B", "I", "U", "S"))
+            c.spacer(8.0) // HomeTab.kt:197 — BIUS 행/정렬 섹션 사이 무조건부 Spacer(8.dp)
+            c.label(this, "정렬")
+            c.spacer(8.0) // HomeTab.kt:208 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
+            c.label(this, "텍스트 색상")
+            // TextColors.palette 12색(3x4) 전수 — 첫 행 Black 이 기본 선택(SimpleTextFormat 기본값)
+            c.swatchGrid(this, TEXT_SWATCH_HEX_ROWS, selectedRowIndex = 0, selectedColIndex = 0)
+        }
+        chainBottomDpOut?.invoke(c.y)
+        return html
     }
 
     /**
@@ -1292,39 +1283,50 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * `withPenType()` 은 색상을 보존하므로(`PenConfig.kt`), 형광펜 전환 변형에서
      * `PenConfig().withPenType(HIGHLIGHTER)` 의 color 는 BLACK 그대로다 — 형광펜 팔레트
      * 6색 중 어느 것과도 일치하지 않아 선택 없음 상태가 실기기와 정확히 대응한다.
+     *
+     * [chainBottomDpOut] 이 주어지면 이 변형의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
+     * 패널-상대 `y`(dp) 를 전달한다 — [nonScrollingTabChainBottomDp] 가 소비하는 부수 출력
+     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체).
      */
-    private fun drawTabContent(penConfig: PenConfig = PenConfig.default()): String = buildString {
+    private fun drawTabContent(
+        penConfig: PenConfig = PenConfig.default(),
+        chainBottomDpOut: ((Double) -> Unit)? = null
+    ): String {
         val c = Cursor(SECTION_SPACING_DP)
-        c.label(this, "입력 모드")
-        // Section 0(입력 모드) 행 52dp = 텍스트 2줄 36 + `padding(vertical=8.dp)`×2 — DrawTab.kt:141.
-        c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 52.0)
-        c.spacer(8.0) // DrawTab.kt:162 — Section 0/1 사이 무조건부 Spacer(8.dp)
-        c.label(this, "펜 타입")
-        // 비선택 세그먼트는 실 타입 아이콘(Create/Brush/FormatColorFill/Delete)의 근사 글리프를 접두한다.
-        c.segmented(
-            this,
-            listOf(
-                SegItem("펜", penConfig.penType == PenType.PEN, "✏"),
-                SegItem("압력 펜", penConfig.penType == PenType.PRESSURE_PEN, "🖌"),
-                SegItem("형광펜", penConfig.penType == PenType.HIGHLIGHTER, "🖍"),
-                SegItem("지우개", penConfig.penType == PenType.ERASER, "🗑")
+        val html = buildString {
+            c.label(this, "입력 모드")
+            // Section 0(입력 모드) 행 52dp = 텍스트 2줄 36 + `padding(vertical=8.dp)`×2 — DrawTab.kt:141.
+            c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 52.0)
+            c.spacer(8.0) // DrawTab.kt:162 — Section 0/1 사이 무조건부 Spacer(8.dp)
+            c.label(this, "펜 타입")
+            // 비선택 세그먼트는 실 타입 아이콘(Create/Brush/FormatColorFill/Delete)의 근사 글리프를 접두한다.
+            c.segmented(
+                this,
+                listOf(
+                    SegItem("펜", penConfig.penType == PenType.PEN, "✏"),
+                    SegItem("압력 펜", penConfig.penType == PenType.PRESSURE_PEN, "🖌"),
+                    SegItem("형광펜", penConfig.penType == PenType.HIGHLIGHTER, "🖍"),
+                    SegItem("지우개", penConfig.penType == PenType.ERASER, "🗑")
+                )
             )
-        )
-        if (penConfig.penType != PenType.ERASER) {
-            c.label(this, "색상")
-            val paletteColors = if (penConfig.penType == PenType.HIGHLIGHTER) HighlighterColors.ALL else PenColors.ALL
-            val paletteHexes = if (penConfig.penType == PenType.HIGHLIGHTER) {
-                HIGHLIGHTER_SWATCH_RGBAS
-            } else {
-                PEN_SWATCH_HEXES
+            if (penConfig.penType != PenType.ERASER) {
+                c.label(this, "색상")
+                val paletteColors = if (penConfig.penType == PenType.HIGHLIGHTER) HighlighterColors.ALL else PenColors.ALL
+                val paletteHexes = if (penConfig.penType == PenType.HIGHLIGHTER) {
+                    HIGHLIGHTER_SWATCH_RGBAS
+                } else {
+                    PEN_SWATCH_HEXES
+                }
+                c.swatchRowSpacedByCoarse(this, paletteHexes, selectedIndex = paletteColors.indexOf(penConfig.color))
+                c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
+                // DrawTab.kt:313 steps=18 → tickCount 20(양끝 포함)
+                c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
             }
-            c.swatchRowSpacedByCoarse(this, paletteHexes, selectedIndex = paletteColors.indexOf(penConfig.color))
-            c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
-            // DrawTab.kt:313 steps=18 → tickCount 20(양끝 포함)
-            c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
+            // Section 4(스타일러스) 행 48dp = 패딩 없이 Switch 최소 터치 슬롯이 지배 — DrawTab.kt:338.
+            c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 48.0)
         }
-        // Section 4(스타일러스) 행 48dp = 패딩 없이 Switch 최소 터치 슬롯이 지배 — DrawTab.kt:338.
-        c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 48.0)
+        chainBottomDpOut?.invoke(c.y)
+        return html
     }
 
     /** [LineDash] 의 한글 표시 이름 — `InsertTab.kt` `displayName()` 과 동일한 근사 미러 표기. */
@@ -1345,9 +1347,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * Image 선택 중에는 항상 null 이라 무강조).
      *
      * [chainBottomDpOut] 이 주어지면 이 탭 콘텐츠의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
-     * 패널-상대 `y`(dp) 를 전달한다(탭 `spacing` 만큼 시각적 하단보다 큰 값 — [toolbarWorstChainDp]
-     * KDoc 참조) — [toolbarWorstChainDp] 가 소비하는 부수 출력 채널이다(별도 재계산 없음, 값
-     * SSoT 는 이 함수의 [Cursor] 진행 그 자체).
+     * 패널-상대 `y`(dp) 를 전달한다(탭 `spacing` 만큼 시각적 하단보다 큰 값 —
+     * [nonScrollingTabChainBottomDp] KDoc 참조) — 부수 출력 채널이다(별도 재계산 없음, 값
+     * SSoT 는 이 함수의 [Cursor] 진행 그 자체). INSERT 는 실코드 `verticalScroll` 보유로
+     * badge 세로 예산 부기 대상이 아니지만, 채널 자체는 HOME/DRAW 와 대칭으로 유지한다.
      */
     private fun insertTabContent(
         shapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
@@ -1628,9 +1631,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 다이얼로그 배열은 실기기에서 동시에 표시되지 않는 항목들을 나열하는 표현적(presentational)
      * 갤러리 배치다 — 배열 자체의 밀도별 가변은 충실도 축이 아니다. 밀도가 좁아져 3개가 한
      * 행에 들어가지 못하면(`x` 누적이 이 프로파일의 논리 폭 − 40dp 여백을 넘는 지점) 다음
-     * 행으로 넘어간다(행-wrap, §3.5). Snackbar·선택 메뉴는 실제로 쓰인 다이얼로그 행 수만큼
-     * 아래로 밀려 wrap 된 다이얼로그와 겹치지 않는다 — wrap 이 발동하지 않는 밀도(1행)에서는
-     * 이 계산이 기존 고정 오프셋과 정확히 같은 값을 낸다.
+     * 행으로 넘어간다(행-wrap, §3.5).
+     *
+     * Snackbar·선택 메뉴 스택의 배치는 wrap 여부에 따라 갈린다 — 1행 밀도(240/280/320)에서는
+     * 종전과 동일하게 다이얼로그 블록 아래에 세로로 이어지고(고정 오프셋과 정확히 같은 값),
+     * 2행 wrap 밀도(360/420)에서는 다이얼로그 블록 아래에 두면 스택 하단이 프레임 세로 예산
+     * (§1.2 — 360=821dp/420=704dp)을 넘어 전량 클립되므로, 마지막 행의 다이얼로그(1개) 우측
+     * 잔여 수평 공간에 같은 스택을 배치한다 — 스택 우단(Snackbar 좌 500dp + 폭 560dp =
+     * 1060dp)과 하단(도형 메뉴 하단 594dp)이 지원 매트릭스 최협 프레임(420dpi — 논리 폭
+     * 1127dp·여백 40dp, 세로 704dp) 안에 들어감을 손계산으로 확인했고, 전량 클립 결함은
+     * CT-3 기점 상한 검사가 봉인한다.
      */
     private fun dialogsAndOverlays(): String = buildString {
         val dialogWidth = 420.0
@@ -1639,10 +1649,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val startX = 40.0
         val startY = 60.0
         // 다이얼로그 시각 높이(스크림 포함, 260dp 고정 슬롯) — 행 사이 세로 피치로 그대로
-        // 재사용한다. 행 간 여백을 별도로 더하지 않는 것은 의도적이다 — 360/420dpi 2행 배치의
-        // 하단 Snackbar/메뉴가 프레임 세로 예산을 넘지 않으려면(§3.5 "세로 여유" 손계산) 이
-        // 피치가 최소여야 한다(스크림 높이만큼만 내려가면 앞 행 스크림과 겹치지 않고 맞닿는다 —
-        // 시각 결함 없이 예산도 지킨다).
+        // 재사용한다. 행 간 여백을 별도로 더하지 않는 것은 의도적이다 — 스크림 높이만큼만
+        // 내려가면 앞 행 스크림과 겹치지 않고 맞닿아, 2행 wrap 밀도에서 우측 잔여 공간의
+        // 세로 여유(오버레이 스택 예산)가 최대가 된다(§3.5 "세로 여유" 손계산).
         val rowPitchDp = 260.0
 
         data class DialogPlacement(val x: Double, val y: Double)
@@ -1700,22 +1709,34 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "</div>"
         )
 
-        // Snackbar — 다이얼로그 마지막 행 하단(그 행 y + 260dp) 아래 40dp 여백.
-        val dialogBlockBottomDp = startY + (rowsUsed - 1) * rowPitchDp + 260.0
-        val snackbarTop = dialogBlockBottomDp + gap
+        // 오버레이 스택(Snackbar → 이미지 메뉴 → 도형 메뉴) 기점 — 1행 밀도는 다이얼로그
+        // 블록 아래(종전 오프셋과 동일값), 2행 wrap 밀도는 마지막 행 다이얼로그(1개) 우측
+        // 잔여 수평 공간(클래스 KDoc 손계산 — 최협 420dpi 에서도 우단 1060dp ≤ 1087dp,
+        // 하단 594dp ≤ 704dp).
+        val overlayLeftDp: Double
+        val overlayTopDp: Double
+        if (rowsUsed == 1) {
+            val dialogBlockBottomDp = startY + 260.0
+            overlayLeftDp = 40.0
+            overlayTopDp = dialogBlockBottomDp + gap
+        } else {
+            overlayLeftDp = startX + dialogWidth + gap
+            overlayTopDp = startY + (rowsUsed - 1) * rowPitchDp
+        }
+
         appendLine(
-            "<div class=\"chrome-snackbar\" style=\"left:${40.0.px()}; top:${snackbarTop.px()}; " +
+            "<div class=\"chrome-snackbar\" style=\"left:${overlayLeftDp.px()}; top:${overlayTopDp.px()}; " +
                 "width:${560.0.px()}; height:${48.0.px()};\">" +
                 "서식 적용 실패: IllegalStateException</div>"
         )
 
         // 이미지 선택 element 컨텍스트 메뉴 (자르기 + 삭제) — 실 SelectedElementContextMenu
         // (Surface + Column of TextButton) 미러, 항목 높이 MENU_ITEM_HEIGHT_DP(48dp, CD8/F-11
-        // 실측 근거 — 상수 KDoc 참조).
-        val menuTop = snackbarTop + 90.0
+        // 실측 근거 — 상수 KDoc 참조). Snackbar 하단(48dp) 아래 42dp 여백.
+        val menuTop = overlayTopDp + 90.0
         val menuWidth = 160.0
         appendLine(
-            "<div class=\"chrome-menu\" style=\"left:${40.0.px()}; top:${menuTop.px()}; " +
+            "<div class=\"chrome-menu\" style=\"left:${overlayLeftDp.px()}; top:${menuTop.px()}; " +
                 "width:${menuWidth.px()};\">" +
                 "<div class=\"chrome-menu-item\" style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">⛶ 자르기</div>" +
                 "<div class=\"chrome-menu-item chrome-menu-item--error\" " +
@@ -1728,7 +1749,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 자동 추종한다.
         val shapeMenuTop = menuTop + 2 * MENU_ITEM_HEIGHT_DP + 40.0
         appendLine(
-            "<div class=\"chrome-menu\" style=\"left:${40.0.px()}; top:${shapeMenuTop.px()}; " +
+            "<div class=\"chrome-menu\" style=\"left:${overlayLeftDp.px()}; top:${shapeMenuTop.px()}; " +
                 "width:${menuWidth.px()};\">" +
                 "<div class=\"chrome-menu-item chrome-menu-item--error\" " +
                 "style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">✕ 삭제</div></div>"

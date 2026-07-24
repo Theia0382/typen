@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.compose.theme.DarkColorScheme
 import com.starpiece.docunote.presentation.compose.theme.DocunoteShapes
@@ -52,17 +53,32 @@ class DesignPreviewGeneratorTest : BaseTest() {
     }
 
     @Test
-    fun `토큰 갤러리 HTML 을 docs design-preview index html 에 생성한다`() {
+    fun `토큰 갤러리 HTML 을 docs design-preview index html 에 생성한다 — 커밋본과 byte 동일`() {
         val outputDir = File(DesignPreviewFontEmbed.findRepoRoot(), "docs/design-preview")
         outputDir.mkdirs()
         val outputFile = File(outputDir, "index.html")
+
+        // byte 결정론 round-trip pin — 생성기 변경 후 산출물 재생성·재커밋 누락(stale 산출물)을
+        // 수동 규율이 아닌 자동 게이트로 차단한다(golden-file 규율). 기존 파일 내용을 쓰기 전에
+        // 읽어 두고, 파일 갱신 후 SHA-256 으로 대조한다 — 생성기를 의도적으로 변경한 경우 이
+        // 실행이 파일을 새 내용으로 이미 갱신했으므로, 재실행 + 산출물 커밋으로 GREEN 이 된다.
+        // (방금 쓴 문자열 되읽기 동어반복이 아니다 — 대조 상대는 쓰기 전에 존재하던 커밋본이다.)
+        val committedBytes = outputFile.takeIf { it.exists() }?.readBytes()
         outputFile.writeText(generatedHtml, Charsets.UTF_8)
 
-        // 내용 검증은 G-emit/G-html 게이트가 담당한다 — 여기서는 산출 파일이 실제로
-        // 기록되었다는 최소 불변식만 확인한다(방금 쓴 문자열 되읽기 동어반복 대조 금지).
         assertThat(outputFile.exists()).isTrue()
         assertThat(outputFile.length()).isGreaterThan(0L)
+        assertWithMessage(
+            "커밋된 docs/design-preview/index.html 이 생성본과 byte 불일치(stale 산출물) — " +
+                "이 실행이 파일을 생성본으로 갱신했으므로, 산출물 diff 를 확인·커밋한 뒤 재실행하라"
+        ).that(committedBytes?.let { sha256Hex(it) })
+            .isEqualTo(sha256Hex(generatedHtml.toByteArray(Charsets.UTF_8)))
     }
+
+    /** [bytes] 의 SHA-256 hex — round-trip pin 대조를 파일 전문 diff 출력 없이 수행하기 위한 요약. */
+    private fun sha256Hex(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
 
     // ========== G-emit: 색 역할 전수 대조 ==========
 
@@ -356,12 +372,13 @@ class DesignPreviewGeneratorTest : BaseTest() {
     }
 
     /**
-     * 게이트 V-8 — 뷰어 2행 선택기(화면 그룹 4버튼 + 탭 4버튼 + 폰트 스케일 9버튼 + 밀도 5버튼)
-     * 의 정확한 id·초기 클래스·라벨이 존재한다. 초기 상태는 D31=A(전체 표시) + D58(기본점
-     * 280dpi·글꼴 100%) — 전체·100%·280 버튼만 active, 탭 4버튼은 disabled 표시.
+     * 게이트 V-8 — 뷰어 2행 선택기 버튼 22개(화면 그룹 4 + 탭 4 + 폰트 스케일 9 + 밀도 5)와
+     * 라벨 4개(화면/탭/글꼴/밀도)의 정확한 id·초기 클래스·라벨이 존재한다. 초기 상태는
+     * D31=A(전체 표시) + D58(기본점 280dpi·글꼴 100%) — 전체·100%·280 버튼만 active,
+     * 탭 4버튼은 disabled 표시.
      */
     @Test
-    fun `V-8 뷰어 2행 선택기 버튼 26개의 id·초기 클래스·라벨이 존재한다`() {
+    fun `V-8 뷰어 2행 선택기 버튼 22개와 라벨 4개의 id·초기 클래스·라벨이 존재한다`() {
         assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">화면</span>")
         assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">탭</span>")
         assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">글꼴</span>")

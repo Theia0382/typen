@@ -1203,4 +1203,36 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .that(Regex("""\.width\(240\.dp\)""").findAll(editorScreenSource).count())
             .isEqualTo(1)
     }
+
+    /**
+     * CS2 — `LibraryScreen.kt` 소스 텍스트에서 Library 그리드 파라미터 리터럴
+     * (`GridCells.Adaptive(minSize = 160.dp)` 1건 · `PaddingValues(12.dp)` 1건 ·
+     * `spacedBy(12.dp)` 2건 — 세로/가로 Arrangement)이 정확한 건수로 존재함을 검사한다
+     * (force-text 소스 앵커, [CS1_editorScreenPanelWidthLiteralsAreUnique] 계보).
+     *
+     * 생성기 mirror 상수(`LIBRARY_GRID_MIN_CELL_DP`/`LIBRARY_GRID_GAP_DP`)와 DS4
+     * ([LibraryAdaptiveColumnRealNodeTest]) fixture 가 이 리터럴들을 손전사 미러하므로,
+     * 실소스의 minSize/spacing 이 변경되면 이 앵커가 먼저 RED 로 desync 를 드러낸다 —
+     * 출처 주석만으로는 조용한 표류를 막지 못하는 공백을 메운다.
+     */
+    @Test
+    fun CS2_libraryScreenGridParameterLiteralsAreAnchored() {
+        val libraryScreenSource = File(
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt"
+        ).readText()
+
+        assertWithMessage(
+            "LibraryScreen.kt 에 GridCells.Adaptive(minSize = 160.dp) 리터럴이 유일하지 않다 — " +
+                "Library 그리드 minSize 앵커 훼손"
+        ).that(Regex("""GridCells\.Adaptive\(minSize = 160\.dp\)""").findAll(libraryScreenSource).count())
+            .isEqualTo(1)
+
+        assertWithMessage("LibraryScreen.kt 에 PaddingValues(12.dp) 리터럴이 유일하지 않다 — contentPadding 앵커 훼손")
+            .that(Regex("""PaddingValues\(12\.dp\)""").findAll(libraryScreenSource).count())
+            .isEqualTo(1)
+
+        assertWithMessage("LibraryScreen.kt 의 spacedBy(12.dp) 리터럴이 2건(세로·가로 Arrangement)이 아니다 — 그리드 간격 앵커 훼손")
+            .that(Regex("""spacedBy\(12\.dp\)""").findAll(libraryScreenSource).count())
+            .isEqualTo(2)
+    }
 }

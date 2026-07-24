@@ -23,11 +23,18 @@ object DesignPreviewViewerGenerator {
     private const val BODY_PADDING_TOP_PX = 112.0
     private const val ZOOM_FIT_PAD_PX = 16.0
 
-    /** 뷰어가 초기 표시하는 밀도(280dpi) — 지원 매트릭스 기본점(D58). */
-    private const val INITIAL_DS = 280
+    /**
+     * 뷰어가 초기 표시하는 밀도(280dpi) — 지원 매트릭스 기본점(D58). 값층 SSoT
+     * ([DesignPreviewProfile.BASE])에서 파생한다 — 기본점이 이동하면 뷰어 초기 상태도
+     * 자동 추종한다(별도 리터럴 재선언으로 이원화하지 않는다).
+     */
+    private val INITIAL_DS = DesignPreviewProfile.BASE.densityDpi
 
-    /** 뷰어가 초기 표시하는 폰트 스케일 percent 토큰(100 = 1.0) — 지원 매트릭스 기본점(D58). */
-    private const val INITIAL_FS = 100
+    /**
+     * 뷰어가 초기 표시하는 폰트 스케일 percent 토큰(100 = 1.0) — 지원 매트릭스 기본점(D58).
+     * 값층 SSoT([DesignPreviewProfile.BASE_FONT_SCALE])에서 [toFontScaleToken] 으로 파생한다.
+     */
+    private val INITIAL_FS = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()
 
     /**
      * 밀도 하나의 `.viewer-scale` 표시 폭(px) — 해당 밀도 프레임 폭과 기본점(280dpi) 프레임 폭 중

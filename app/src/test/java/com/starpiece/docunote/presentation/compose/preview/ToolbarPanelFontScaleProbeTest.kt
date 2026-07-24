@@ -26,7 +26,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * F-12 fontScale probe — 실 [ToolbarPanel] 을 240dp fixture 로 호스팅(선례
+ * F-12 fontScale probe — 실 [ToolbarPanel] 을 240dp fixture 로 호스팅(호스팅 선례
+ * `InsertTabSliderCommitTest.kt:104-110`, 클래스·환경 셋업 선례
  * `ChromeControlDimensionParityTest.kt:109-114`)해 메서드 단위 `@Config(fontScale=…)`
  * 9단계에서 TabRow 탭 노드 bounds·라벨 wrap·fontScale 전파(P1) 를 실측한다. 이 클래스는
  * **게이트가 아니라 실측 기준선**이다 — 탭 밴드 기하 파급의 경로(α/β) 1차 분기 조건을
@@ -55,11 +56,13 @@ import org.robolectric.annotation.Config
  *
  * # P1 — fontScale 전파 판정: 성립
  *
- * 탭 행 높이가 fontScale 에 따라 단조 증가(52.0→72.0px)하고, 증가 곡선이 비선형(구간별
- * 증분이 균일하지 않고 고 fontScale 구간에서 체감)이다 — `FontScaleConverter` 비선형
- * 사상(D57, Planning §2.2)과 정성적으로 정합해, Compose 텍스트 측정에 fontScale 이 실제
- * 전파됨을 실증한다. [F12_p1_fontScale200RowHeightExceedsFontScale100Baseline] 이 P1 의
- * 정의("2.0 에서 탭 라벨 텍스트 노드 높이 > 1.0 기준")를 직접 명제로 남긴다. R10(P1 실패
+ * 탭 행 높이가 fontScale 에 따라 단조 증가(52.0→72.0px)하고, 구간별 증분이 균일하지
+ * 않다(비선형 — 최대 단일 증분 +8px 는 최상단 구간 1.7→2.0 에서 나타난다). 이 성장은
+ * Compose 텍스트 측정에 fontScale 이 실제 전파됨을 실증한다. P1 은 탭 라벨 텍스트 노드가
+ * 아니라 `Role.Tab` 행 높이(boundsInRoot)로 전파를 **대리 측정**한다 — 행 높이가
+ * min-height(48dp)를 초과해 fontScale 연동 성장하는 것 자체가 텍스트 측정 전파의 직접
+ * 증거다. [F12_p1_fontScale200RowHeightExceedsFontScale100Baseline] 이 P1 의
+ * 판정 기준("2.0 에서 행 높이 > 1.0 기준")을 직접 명제로 남긴다. R10(P1 실패
  * 시 강등 경로)은 이 Stage 에서 발동하지 않는다.
  *
  * # P2 — 라벨 wrap 판정: 9단계 전 구간 wrap 미관측
@@ -93,7 +96,9 @@ import org.robolectric.annotation.Config
  * 와 동형, 창 예산 부족으로 인한 잘못된 코어스 방지) + 메서드 레벨 `@Config(fontScale = …)`
  * 오버라이드(Robolectric 은 메서드 레벨 `@Config` 미지정 필드를 클래스 레벨 값으로 상속한다).
  * `ToolbarPanel` 은 `Modifier.width(240.dp)` 로 단독 호스팅해 240dp 폭 fixture 를 강제한다
- * (선례 `ChromeControlDimensionParityTest.kt:109-114`, `InsertTabSliderCommitTest.kt:104-110`).
+ * (호스팅 선례 `InsertTabSliderCommitTest.kt:104-110`; `ChromeControlDimensionParityTest.kt`
+ * 는 :109-114 가 클래스·`@Config` 환경 셋업 선례이고 각 탭의 `width(240.dp)` 호스팅 자체는
+ * :132/:149/:165 다).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")

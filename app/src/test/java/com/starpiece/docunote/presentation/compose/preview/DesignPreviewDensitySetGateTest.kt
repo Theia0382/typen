@@ -163,6 +163,35 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         }
     }
 
+    // ===== DS5: HOME/DRAW badge 정직성 — 세로 예산 부기는 자체 체인 초과 시에만 =====
+
+    /**
+     * HOME/DRAW 계열 badge 가 전 밀도에서 "`{변형 라벨} — {D}dpi`" 로 닫히는지(초과 부기
+     * 없음) 정확 리터럴로 pin 한다. HOME(~512dp)/DRAW(~544dp 이하) 자체 콘텐츠 체인은 최소
+     * Editor 패널 예산(420dpi 640dp)보다도 작아 어느 밀도에서도 세로 예산을 넘지 않는다 —
+     * 다른 탭(INSERT ~906dp)의 최장 체인을 이 탭들에 귀속시킨 초과 부기는 허위 정량이므로
+     * 금지된다. 향후 HOME/DRAW 콘텐츠가 실제로 예산을 넘게 되면 부기가 다시 나타나 이 pin
+     * 이 RED 가 된다 — 그 시점에 손계산 재확인과 함께 pin 을 의식적으로 갱신한다.
+     */
+    @Test
+    fun `DS5 HOME,DRAW 계열 badge 는 전 밀도에서 밀도 병기로만 닫힌다 — 세로 예산 초과 부기 없음`() {
+        val nonScrollingBadges = listOf(
+            "Toolbar + HOME 탭",
+            "Toolbar + DRAW 탭",
+            "Toolbar + DRAW 탭 — 형광펜",
+            "Toolbar + DRAW 탭 — 지우개"
+        )
+        for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+            for (badge in nonScrollingBadges) {
+                val expected = ">$badge — ${profile.densityDpi}dpi</div>"
+                assertWithMessage(
+                    "DS5 — \"$badge\"(${profile.densityDpi}dpi) badge 가 밀도 병기로 닫히지 않는다" +
+                        "(초과 부기 등 접미 잔존 의심)"
+                ).that(generatedHtml).contains(expected)
+            }
+        }
+    }
+
     // ===== O-1: emit 순서 =====
 
     @Test

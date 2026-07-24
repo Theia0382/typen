@@ -11,6 +11,11 @@ import kotlin.math.floor
  * 배율을 다시 곱해 얻는다 — 절삭 유래 서브픽셀 오차(예: 280dpi 점의 가로 0.75px 차이)는 이
  * 파생 규칙의 자연스러운 귀결이다. 물리 px 기저 자체가 SSoT 가 아니라, 절삭된 논리 dp 가 프레임
  * px 의 단일 진실 공급원이다.
+ *
+ * 특정 밀도 레벨의 실기기 실측(`wm size`)이 이 floor 파생치와 어긋나는 것으로 확인되면,
+ * 전역 파생 규칙을 고치지 않고 **그 레벨에만** 명시 override 필드를 도입해 점 단위로 정정한다
+ * — 파생 규칙은 기본 경로로 유지하고, 실측이 우선하는 레벨만 예외를 명시하는 방식이다.
+ * 현재 등재된 레벨 중 override 가 필요한 레벨은 없다.
  */
 data class DesignPreviewDisplayProfile(val densityDpi: Int) {
 
