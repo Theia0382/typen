@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
+import kotlin.math.floor
 
 /**
  * [DesignPreviewHtmlGenerator] 가 emit 한 CSS 커스텀 프로퍼티
@@ -140,6 +141,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         private const val THUMB_PANEL_WIDTH_DP = 120.0
         private const val TOOLBAR_WIDTH_DP = 240.0
+
+        /**
+         * Library 그리드 `GridCells.Adaptive(minSize = 160.dp)` 최소 셀 폭 — `LibraryScreen.kt:430-436`.
+         * 열 수 산식(§4)의 분모 항이며, 실 셀 폭은 이 값 자체가 아니라 잔여 공간의 균등 분배로
+         * 파생된다(`LIBRARY_GRID_GAP_DP` 와 함께 [libraryScreen] 참조).
+         */
+        private const val LIBRARY_GRID_MIN_CELL_DP = 160.0
+
+        /**
+         * Library 그리드 `contentPadding(12.dp)`/가로·세로 `spacedBy(12.dp)` 공유 간격 —
+         * `LibraryScreen.kt:430-436` 세 콜사이트가 동일 값(12dp)이라 단일 상수로 통합한다.
+         */
+        private const val LIBRARY_GRID_GAP_DP = 12.0
 
         /**
          * Editor 패널 예산이 [toolbarWorstChainDp] 를 하회하는 밀도 집합(§1.2/§3.4 — 860/757/640dp
@@ -433,14 +447,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ".chrome-thumb { background: var(--md-sys-color-surface); " +
                 "border-right: ${1.0.px()} solid var(--md-sys-color-outline-variant); }"
         )
+        // 페이지 번호 텍스트 = 실 ThumbnailItem 스타일(`ThumbnailItem.kt:67` titleLarge) —
+        // 손근사 13px 이 어떤 sp×1.75 와도 일치하지 않던 값을 실 스타일 var 로 승격한다(D60).
         appendLine(
             ".chrome-thumb-page { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-surface-container-highest); " +
                 "color: var(--md-sys-color-on-surface-variant); " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline-variant); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
-                "display: flex; align-items: center; justify-content: center; font-size: ${13.0.px()}; }"
+                "display: flex; align-items: center; justify-content: center; " +
+                "font-size: var(--md-sys-typescale-title-large-size); }"
         )
+        // `.chrome-canvas` 18px 는 D60 비대상 — 캔버스 플레이스홀더 텍스트("빈 캔버스" 안내 등)는
+        // 실 EditorCanvas 가 렌더하는 실 텍스트 노드가 아닌 목업 전용 placeholder 라 대응하는 실
+        // 스타일이 없다. px 리터럴을 그대로 유지한다.
         appendLine(
             ".chrome-canvas { background: var(--md-sys-color-background); " +
                 "color: var(--md-sys-color-on-surface-variant); " +
@@ -617,7 +637,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "background: var(--md-sys-color-surface-variant); }"
         )
         // 기본값(카드 이름, 명시 override 없음)은 bodyMedium(`LibraryItemCard.kt:241`) —
-        // 파일 크기·수정일 행은 각자 인라인 11px override 를 유지해 무영향이다.
+        // 파일 크기·수정일 행은 각자 인라인 body-small var override 를 유지해 무영향이다
+        // (`LibraryItemCard.kt:333,340` 실 `MaterialTheme.typography.bodySmall`, D60 승격).
         appendLine(
             ".chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; " +
                 "padding: 0 ${8.0.px()}; font-size: var(--md-sys-typescale-body-medium-size); }"
@@ -642,10 +663,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ".chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); " +
                 "line-height: 1.5; margin: 0 0 ${16.0.px()} 0; }"
         )
+        // 실 RenameDialog 는 `OutlinedTextField`(Material3 `OutlinedTextFieldTokens.InputFont`
+        // = bodyLarge, javap 실측) 를 사용한다 — `.chrome-textfield`/`.chrome-dropdown` 과 동일
+        // body-large var 로 손근사 13px 을 승격한다(D60).
         appendLine(
             ".chrome-dialog-field { border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); padding: ${8.0.px()} ${10.0.px()}; " +
-                "font-size: ${13.0.px()}; margin-bottom: ${16.0.px()}; color: var(--md-sys-color-on-surface); }"
+                "font-size: var(--md-sys-typescale-body-large-size); margin-bottom: ${16.0.px()}; " +
+                "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(
             ".chrome-dialog-actions { text-align: right; }"
@@ -657,12 +682,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "padding: ${8.0.px()} ${12.0.px()}; margin-left: ${8.0.px()}; }"
         )
         appendLine(".chrome-textbutton--error { color: var(--md-sys-color-error); }")
+        // 실 Snackbar 는 표준 M3 `SnackbarHost`/`Snackbar`(`EditorScreen.kt:884`) 이고
+        // `SnackbarTokens.SupportingTextFont` = bodyMedium(javap 실측) — 손근사 13px 을 승격한다
+        // (D60).
         appendLine(
             ".chrome-snackbar { position: absolute; box-sizing: border-box; " +
                 "background: var(--md-sys-color-inverse-surface); " +
                 "color: var(--md-sys-color-inverse-on-surface); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
-                "display: flex; align-items: center; padding: 0 ${16.0.px()}; font-size: ${13.0.px()}; " +
+                "display: flex; align-items: center; padding: 0 ${16.0.px()}; " +
+                "font-size: var(--md-sys-typescale-body-medium-size); " +
                 "box-shadow: 0 ${2.0.px()} ${6.0.px()} rgba(0,0,0,0.3); }"
         )
         appendLine(
@@ -1469,13 +1498,26 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             Card("프로젝트 기획안", "860 KB", "2026-07-18"),
             Card("회의록 0512", "2.4 MB", "2026-05-12")
         )
-        val cardWidth = 260.0
+
+        // Library Adaptive 열 수 산식(D62) — 실 `GridCells.Adaptive(minSize = 160.dp)` +
+        // `contentPadding(12.dp)` + 가로·세로 `spacedBy(12.dp)`(`LibraryScreen.kt:430-436`) 의
+        // 정수 나눗셈 열 수 결정 + 잔여 균등 분배 셀 폭을 dp 공간에서 미러한다(§4). 전 밀도
+        // 일괄 적용(UDQ-7=A) — 기본점(280dpi) 도 예외 없이 이 산식의 한 점이다. 표시 카드 수는
+        // 3 고정(콘텐츠 = 표본 문서 3건, T2 `chrome-card=3` 불변)이다 — 밀도 축이 바꾸는 것은
+        // 열 폭·좌표(화면당 가시량의 기하)뿐이며, 6~11 열 변화 자체가 이 산식이 미러하는
+        // 실제 열 수다(Compose 는 항상 이 폭의 그리드를 전체 열로 채운다 — 목업이 3장만 그리는
+        // 것은 표본 콘텐츠 선택일 뿐, 열 폭 산식과는 독립이다).
+        val availableDp = profile.logicalWidthDp - 2 * LIBRARY_GRID_GAP_DP
+        val cols = maxOf(
+            1,
+            floor((availableDp + LIBRARY_GRID_GAP_DP) / (LIBRARY_GRID_MIN_CELL_DP + LIBRARY_GRID_GAP_DP)).toInt()
+        )
+        val cardWidth = (availableDp - (cols - 1) * LIBRARY_GRID_GAP_DP) / cols
         val cardHeight = cardWidth * 7.0 / 5.0
-        val gap = 24.0
         val thumbHeight = cardHeight * 0.72
-        var x = 24.0
-        val top = APPBAR_HEIGHT_DP + 24.0
-        for (item in items) {
+        val top = APPBAR_HEIGHT_DP + LIBRARY_GRID_GAP_DP
+        for ((index, item) in items.withIndex()) {
+            val x = LIBRARY_GRID_GAP_DP + index * (cardWidth + LIBRARY_GRID_GAP_DP)
             appendLine(
                 "<div class=\"chrome-card\" style=\"left:${x.px()}; top:${top.px()}; " +
                     "width:${cardWidth.px()}; height:${cardHeight.px()};\">"
@@ -1489,16 +1531,18 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "height:${18.0.px()};\">${item.name}</div>"
             )
             // 파일 크기(좌)와 수정일(우)은 space-between 유동이 아니라 정렬 방향이 다른
-            // 두 절대 배치 행으로 emit 한다(C4).
+            // 두 절대 배치 행으로 emit 한다(C4). font-size 는 실 `LibraryItemCard.kt:333,340`
+            // `MaterialTheme.typography.bodySmall` var 참조로 승격했다(D60 — 손근사 11px 제거).
             appendLine(
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
                     "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
-                    "font-size:${11.0.px()};\">${item.size}</div>"
+                    "font-size: var(--md-sys-typescale-body-small-size);\">${item.size}</div>"
             )
             appendLine(
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
                     "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
-                    "font-size:${11.0.px()}; text-align:right;\">${item.date}</div>"
+                    "font-size: var(--md-sys-typescale-body-small-size); text-align:right;\">" +
+                    "${item.date}</div>"
             )
             // 카드 우상단 flush 코너 배지 — 실 `IconButton(modifier = Modifier.size(48.dp))`
             // (`LibraryItemCard.kt:249`) 노드 전체를 그대로 emit 한다(다른 아이콘 버튼처럼
@@ -1512,7 +1556,6 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "box-shadow: 0 ${1.0.px()} ${3.0.px()} rgba(0,0,0,0.3);\">⋮</div>"
             )
             appendLine("</div>")
-            x += cardWidth + gap
         }
 
         val fabSize = 56.0

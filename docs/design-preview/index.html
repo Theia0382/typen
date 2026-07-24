@@ -232,7 +232,7 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-240 .chrome-panel { position: absolute; top: 0; box-sizing: border-box; }
 /* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 오버라이드한다. */
 .viewer-chrome .stage--ds-240 .chrome-thumb { background: var(--md-sys-color-surface); border-right: 1.50px solid var(--md-sys-color-outline-variant); }
-.viewer-chrome .stage--ds-240 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 1.50px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: 19.50px; }
+.viewer-chrome .stage--ds-240 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 1.50px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: var(--md-sys-typescale-title-large-size); }
 .viewer-chrome .stage--ds-240 .chrome-canvas { background: var(--md-sys-color-background); color: var(--md-sys-color-on-surface-variant); display: flex; align-items: center; justify-content: center; font-size: 27.00px; }
 .viewer-chrome .stage--ds-240 .chrome-toolbar { background: var(--md-sys-color-surface); }
 .viewer-chrome .stage--ds-240 .chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; font-size: var(--md-sys-typescale-title-small-size); line-height: var(--md-sys-typescale-title-small-line-height); font-weight: var(--md-sys-typescale-title-small-weight); display: flex; align-items: center; justify-content: center; }
@@ -273,11 +273,11 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-240 .chrome-dialog { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-extra-large); padding: 36.00px; box-shadow: 0 6.00px 18.00px rgba(0,0,0,0.4); }
 .viewer-chrome .stage--ds-240 .chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); margin: 0 0 18.00px 0; }
 .viewer-chrome .stage--ds-240 .chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); line-height: 1.5; margin: 0 0 24.00px 0; }
-.viewer-chrome .stage--ds-240 .chrome-dialog-field { border: 1.50px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 12.00px 15.00px; font-size: 19.50px; margin-bottom: 24.00px; color: var(--md-sys-color-on-surface); }
+.viewer-chrome .stage--ds-240 .chrome-dialog-field { border: 1.50px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 12.00px 15.00px; font-size: var(--md-sys-typescale-body-large-size); margin-bottom: 24.00px; color: var(--md-sys-color-on-surface); }
 .viewer-chrome .stage--ds-240 .chrome-dialog-actions { text-align: right; }
 .viewer-chrome .stage--ds-240 .chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); padding: 12.00px 18.00px; margin-left: 12.00px; }
 .viewer-chrome .stage--ds-240 .chrome-textbutton--error { color: var(--md-sys-color-error); }
-.viewer-chrome .stage--ds-240 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 24.00px; font-size: 19.50px; box-shadow: 0 3.00px 9.00px rgba(0,0,0,0.3); }
+.viewer-chrome .stage--ds-240 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 24.00px; font-size: var(--md-sys-typescale-body-medium-size); box-shadow: 0 3.00px 9.00px rgba(0,0,0,0.3); }
 .viewer-chrome .stage--ds-240 .chrome-menu { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 3.00px 12.00px rgba(0,0,0,0.35); overflow: hidden; }
 .viewer-chrome .stage--ds-240 .chrome-menu-item { display: flex; align-items: center; padding: 0 21.00px; font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); }
 .viewer-chrome .stage--ds-240 .chrome-menu-item--error { color: var(--md-sys-color-error); }
@@ -298,7 +298,7 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-280 .chrome-panel { position: absolute; top: 0; box-sizing: border-box; }
 /* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 오버라이드한다. */
 .viewer-chrome .stage--ds-280 .chrome-thumb { background: var(--md-sys-color-surface); border-right: 1.75px solid var(--md-sys-color-outline-variant); }
-.viewer-chrome .stage--ds-280 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 1.75px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: 22.75px; }
+.viewer-chrome .stage--ds-280 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 1.75px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: var(--md-sys-typescale-title-large-size); }
 .viewer-chrome .stage--ds-280 .chrome-canvas { background: var(--md-sys-color-background); color: var(--md-sys-color-on-surface-variant); display: flex; align-items: center; justify-content: center; font-size: 31.50px; }
 .viewer-chrome .stage--ds-280 .chrome-toolbar { background: var(--md-sys-color-surface); }
 .viewer-chrome .stage--ds-280 .chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; font-size: var(--md-sys-typescale-title-small-size); line-height: var(--md-sys-typescale-title-small-line-height); font-weight: var(--md-sys-typescale-title-small-weight); display: flex; align-items: center; justify-content: center; }
@@ -339,11 +339,11 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-280 .chrome-dialog { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-extra-large); padding: 42.00px; box-shadow: 0 7.00px 21.00px rgba(0,0,0,0.4); }
 .viewer-chrome .stage--ds-280 .chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); margin: 0 0 21.00px 0; }
 .viewer-chrome .stage--ds-280 .chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); line-height: 1.5; margin: 0 0 28.00px 0; }
-.viewer-chrome .stage--ds-280 .chrome-dialog-field { border: 1.75px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 14.00px 17.50px; font-size: 22.75px; margin-bottom: 28.00px; color: var(--md-sys-color-on-surface); }
+.viewer-chrome .stage--ds-280 .chrome-dialog-field { border: 1.75px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 14.00px 17.50px; font-size: var(--md-sys-typescale-body-large-size); margin-bottom: 28.00px; color: var(--md-sys-color-on-surface); }
 .viewer-chrome .stage--ds-280 .chrome-dialog-actions { text-align: right; }
 .viewer-chrome .stage--ds-280 .chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); padding: 14.00px 21.00px; margin-left: 14.00px; }
 .viewer-chrome .stage--ds-280 .chrome-textbutton--error { color: var(--md-sys-color-error); }
-.viewer-chrome .stage--ds-280 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 28.00px; font-size: 22.75px; box-shadow: 0 3.50px 10.50px rgba(0,0,0,0.3); }
+.viewer-chrome .stage--ds-280 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 28.00px; font-size: var(--md-sys-typescale-body-medium-size); box-shadow: 0 3.50px 10.50px rgba(0,0,0,0.3); }
 .viewer-chrome .stage--ds-280 .chrome-menu { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 3.50px 14.00px rgba(0,0,0,0.35); overflow: hidden; }
 .viewer-chrome .stage--ds-280 .chrome-menu-item { display: flex; align-items: center; padding: 0 24.50px; font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); }
 .viewer-chrome .stage--ds-280 .chrome-menu-item--error { color: var(--md-sys-color-error); }
@@ -364,7 +364,7 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-320 .chrome-panel { position: absolute; top: 0; box-sizing: border-box; }
 /* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 오버라이드한다. */
 .viewer-chrome .stage--ds-320 .chrome-thumb { background: var(--md-sys-color-surface); border-right: 2.00px solid var(--md-sys-color-outline-variant); }
-.viewer-chrome .stage--ds-320 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 2.00px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: 26.00px; }
+.viewer-chrome .stage--ds-320 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 2.00px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: var(--md-sys-typescale-title-large-size); }
 .viewer-chrome .stage--ds-320 .chrome-canvas { background: var(--md-sys-color-background); color: var(--md-sys-color-on-surface-variant); display: flex; align-items: center; justify-content: center; font-size: 36.00px; }
 .viewer-chrome .stage--ds-320 .chrome-toolbar { background: var(--md-sys-color-surface); }
 .viewer-chrome .stage--ds-320 .chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; font-size: var(--md-sys-typescale-title-small-size); line-height: var(--md-sys-typescale-title-small-line-height); font-weight: var(--md-sys-typescale-title-small-weight); display: flex; align-items: center; justify-content: center; }
@@ -405,11 +405,11 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-320 .chrome-dialog { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-extra-large); padding: 48.00px; box-shadow: 0 8.00px 24.00px rgba(0,0,0,0.4); }
 .viewer-chrome .stage--ds-320 .chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); margin: 0 0 24.00px 0; }
 .viewer-chrome .stage--ds-320 .chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); line-height: 1.5; margin: 0 0 32.00px 0; }
-.viewer-chrome .stage--ds-320 .chrome-dialog-field { border: 2.00px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 16.00px 20.00px; font-size: 26.00px; margin-bottom: 32.00px; color: var(--md-sys-color-on-surface); }
+.viewer-chrome .stage--ds-320 .chrome-dialog-field { border: 2.00px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 16.00px 20.00px; font-size: var(--md-sys-typescale-body-large-size); margin-bottom: 32.00px; color: var(--md-sys-color-on-surface); }
 .viewer-chrome .stage--ds-320 .chrome-dialog-actions { text-align: right; }
 .viewer-chrome .stage--ds-320 .chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); padding: 16.00px 24.00px; margin-left: 16.00px; }
 .viewer-chrome .stage--ds-320 .chrome-textbutton--error { color: var(--md-sys-color-error); }
-.viewer-chrome .stage--ds-320 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 32.00px; font-size: 26.00px; box-shadow: 0 4.00px 12.00px rgba(0,0,0,0.3); }
+.viewer-chrome .stage--ds-320 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 32.00px; font-size: var(--md-sys-typescale-body-medium-size); box-shadow: 0 4.00px 12.00px rgba(0,0,0,0.3); }
 .viewer-chrome .stage--ds-320 .chrome-menu { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 4.00px 16.00px rgba(0,0,0,0.35); overflow: hidden; }
 .viewer-chrome .stage--ds-320 .chrome-menu-item { display: flex; align-items: center; padding: 0 28.00px; font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); }
 .viewer-chrome .stage--ds-320 .chrome-menu-item--error { color: var(--md-sys-color-error); }
@@ -430,7 +430,7 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-360 .chrome-panel { position: absolute; top: 0; box-sizing: border-box; }
 /* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 오버라이드한다. */
 .viewer-chrome .stage--ds-360 .chrome-thumb { background: var(--md-sys-color-surface); border-right: 2.25px solid var(--md-sys-color-outline-variant); }
-.viewer-chrome .stage--ds-360 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 2.25px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: 29.25px; }
+.viewer-chrome .stage--ds-360 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 2.25px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: var(--md-sys-typescale-title-large-size); }
 .viewer-chrome .stage--ds-360 .chrome-canvas { background: var(--md-sys-color-background); color: var(--md-sys-color-on-surface-variant); display: flex; align-items: center; justify-content: center; font-size: 40.50px; }
 .viewer-chrome .stage--ds-360 .chrome-toolbar { background: var(--md-sys-color-surface); }
 .viewer-chrome .stage--ds-360 .chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; font-size: var(--md-sys-typescale-title-small-size); line-height: var(--md-sys-typescale-title-small-line-height); font-weight: var(--md-sys-typescale-title-small-weight); display: flex; align-items: center; justify-content: center; }
@@ -471,11 +471,11 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-360 .chrome-dialog { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-extra-large); padding: 54.00px; box-shadow: 0 9.00px 27.00px rgba(0,0,0,0.4); }
 .viewer-chrome .stage--ds-360 .chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); margin: 0 0 27.00px 0; }
 .viewer-chrome .stage--ds-360 .chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); line-height: 1.5; margin: 0 0 36.00px 0; }
-.viewer-chrome .stage--ds-360 .chrome-dialog-field { border: 2.25px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 18.00px 22.50px; font-size: 29.25px; margin-bottom: 36.00px; color: var(--md-sys-color-on-surface); }
+.viewer-chrome .stage--ds-360 .chrome-dialog-field { border: 2.25px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 18.00px 22.50px; font-size: var(--md-sys-typescale-body-large-size); margin-bottom: 36.00px; color: var(--md-sys-color-on-surface); }
 .viewer-chrome .stage--ds-360 .chrome-dialog-actions { text-align: right; }
 .viewer-chrome .stage--ds-360 .chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); padding: 18.00px 27.00px; margin-left: 18.00px; }
 .viewer-chrome .stage--ds-360 .chrome-textbutton--error { color: var(--md-sys-color-error); }
-.viewer-chrome .stage--ds-360 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 36.00px; font-size: 29.25px; box-shadow: 0 4.50px 13.50px rgba(0,0,0,0.3); }
+.viewer-chrome .stage--ds-360 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 36.00px; font-size: var(--md-sys-typescale-body-medium-size); box-shadow: 0 4.50px 13.50px rgba(0,0,0,0.3); }
 .viewer-chrome .stage--ds-360 .chrome-menu { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 4.50px 18.00px rgba(0,0,0,0.35); overflow: hidden; }
 .viewer-chrome .stage--ds-360 .chrome-menu-item { display: flex; align-items: center; padding: 0 31.50px; font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); }
 .viewer-chrome .stage--ds-360 .chrome-menu-item--error { color: var(--md-sys-color-error); }
@@ -496,7 +496,7 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-420 .chrome-panel { position: absolute; top: 0; box-sizing: border-box; }
 /* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 오버라이드한다. */
 .viewer-chrome .stage--ds-420 .chrome-thumb { background: var(--md-sys-color-surface); border-right: 2.63px solid var(--md-sys-color-outline-variant); }
-.viewer-chrome .stage--ds-420 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 2.63px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: 34.13px; }
+.viewer-chrome .stage--ds-420 .chrome-thumb-page { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); border: 2.63px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; justify-content: center; font-size: var(--md-sys-typescale-title-large-size); }
 .viewer-chrome .stage--ds-420 .chrome-canvas { background: var(--md-sys-color-background); color: var(--md-sys-color-on-surface-variant); display: flex; align-items: center; justify-content: center; font-size: 47.25px; }
 .viewer-chrome .stage--ds-420 .chrome-toolbar { background: var(--md-sys-color-surface); }
 .viewer-chrome .stage--ds-420 .chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; font-size: var(--md-sys-typescale-title-small-size); line-height: var(--md-sys-typescale-title-small-line-height); font-weight: var(--md-sys-typescale-title-small-weight); display: flex; align-items: center; justify-content: center; }
@@ -537,11 +537,11 @@ html, body { margin: 0; padding: 0; background: #444444; }
 .viewer-chrome .stage--ds-420 .chrome-dialog { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-extra-large); padding: 63.00px; box-shadow: 0 10.50px 31.50px rgba(0,0,0,0.4); }
 .viewer-chrome .stage--ds-420 .chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); margin: 0 0 31.50px 0; }
 .viewer-chrome .stage--ds-420 .chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); line-height: 1.5; margin: 0 0 42.00px 0; }
-.viewer-chrome .stage--ds-420 .chrome-dialog-field { border: 2.63px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 21.00px 26.25px; font-size: 34.13px; margin-bottom: 42.00px; color: var(--md-sys-color-on-surface); }
+.viewer-chrome .stage--ds-420 .chrome-dialog-field { border: 2.63px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-extra-small); padding: 21.00px 26.25px; font-size: var(--md-sys-typescale-body-large-size); margin-bottom: 42.00px; color: var(--md-sys-color-on-surface); }
 .viewer-chrome .stage--ds-420 .chrome-dialog-actions { text-align: right; }
 .viewer-chrome .stage--ds-420 .chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); padding: 21.00px 31.50px; margin-left: 21.00px; }
 .viewer-chrome .stage--ds-420 .chrome-textbutton--error { color: var(--md-sys-color-error); }
-.viewer-chrome .stage--ds-420 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 42.00px; font-size: 34.13px; box-shadow: 0 5.25px 15.75px rgba(0,0,0,0.3); }
+.viewer-chrome .stage--ds-420 .chrome-snackbar { position: absolute; box-sizing: border-box; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); border-radius: var(--md-sys-shape-corner-extra-small); display: flex; align-items: center; padding: 0 42.00px; font-size: var(--md-sys-typescale-body-medium-size); box-shadow: 0 5.25px 15.75px rgba(0,0,0,0.3); }
 .viewer-chrome .stage--ds-420 .chrome-menu { position: absolute; box-sizing: border-box; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 5.25px 21.00px rgba(0,0,0,0.35); overflow: hidden; }
 .viewer-chrome .stage--ds-420 .chrome-menu-item { display: flex; align-items: center; padding: 0 36.75px; font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-label-large-weight); }
 .viewer-chrome .stage--ds-420 .chrome-menu-item--error { color: var(--md-sys-color-error); }
@@ -1806,25 +1806,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--light stage--group-library stage--ds-240" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:12.00px;left:12.00px;">Library 화면 — 240dpi</div>
 <div class="chrome-appbar" style="width:2959.50px; height:96.00px;"><div class="chrome-value" style="left:24.00px; top:27.00px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2887.50px; top:18.00px; width:60.00px; height:60.00px;">⇩</div></div>
-<div class="chrome-card" style="left:36.00px; top:132.00px; width:390.00px; height:546.00px;">
-<div class="chrome-card-thumb" style="width:390.00px; height:393.12px;"></div>
-<div class="chrome-card-meta" style="top:402.12px; height:27.00px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:18.00px; top:114.00px; width:249.41px; height:349.17px;">
+<div class="chrome-card-thumb" style="width:249.41px; height:251.40px;"></div>
+<div class="chrome-card-meta" style="top:260.40px; height:27.00px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:72.00px; height:72.00px; font-size:36.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.50px 4.50px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:462.00px; top:132.00px; width:390.00px; height:546.00px;">
-<div class="chrome-card-thumb" style="width:390.00px; height:393.12px;"></div>
-<div class="chrome-card-meta" style="top:402.12px; height:27.00px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px;">860 KB</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:285.41px; top:114.00px; width:249.41px; height:349.17px;">
+<div class="chrome-card-thumb" style="width:249.41px; height:251.40px;"></div>
+<div class="chrome-card-meta" style="top:260.40px; height:27.00px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:72.00px; height:72.00px; font-size:36.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.50px 4.50px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:888.00px; top:132.00px; width:390.00px; height:546.00px;">
-<div class="chrome-card-thumb" style="width:390.00px; height:393.12px;"></div>
-<div class="chrome-card-meta" style="top:402.12px; height:27.00px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:552.82px; top:114.00px; width:249.41px; height:349.17px;">
+<div class="chrome-card-thumb" style="width:249.41px; height:251.40px;"></div>
+<div class="chrome-card-meta" style="top:260.40px; height:27.00px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:72.00px; height:72.00px; font-size:36.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.50px 4.50px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2839.50px; top:1728.00px; width:84.00px; height:84.00px;">+</div>
@@ -1832,25 +1832,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--dark stage--group-library stage--ds-240" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:12.00px;left:12.00px;">Library 화면 — 240dpi</div>
 <div class="chrome-appbar" style="width:2959.50px; height:96.00px;"><div class="chrome-value" style="left:24.00px; top:27.00px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2887.50px; top:18.00px; width:60.00px; height:60.00px;">⇩</div></div>
-<div class="chrome-card" style="left:36.00px; top:132.00px; width:390.00px; height:546.00px;">
-<div class="chrome-card-thumb" style="width:390.00px; height:393.12px;"></div>
-<div class="chrome-card-meta" style="top:402.12px; height:27.00px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:18.00px; top:114.00px; width:249.41px; height:349.17px;">
+<div class="chrome-card-thumb" style="width:249.41px; height:251.40px;"></div>
+<div class="chrome-card-meta" style="top:260.40px; height:27.00px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:72.00px; height:72.00px; font-size:36.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.50px 4.50px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:462.00px; top:132.00px; width:390.00px; height:546.00px;">
-<div class="chrome-card-thumb" style="width:390.00px; height:393.12px;"></div>
-<div class="chrome-card-meta" style="top:402.12px; height:27.00px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px;">860 KB</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:285.41px; top:114.00px; width:249.41px; height:349.17px;">
+<div class="chrome-card-thumb" style="width:249.41px; height:251.40px;"></div>
+<div class="chrome-card-meta" style="top:260.40px; height:27.00px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:72.00px; height:72.00px; font-size:36.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.50px 4.50px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:888.00px; top:132.00px; width:390.00px; height:546.00px;">
-<div class="chrome-card-thumb" style="width:390.00px; height:393.12px;"></div>
-<div class="chrome-card-meta" style="top:402.12px; height:27.00px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:432.12px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size:16.50px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:552.82px; top:114.00px; width:249.41px; height:349.17px;">
+<div class="chrome-card-thumb" style="width:249.41px; height:251.40px;"></div>
+<div class="chrome-card-meta" style="top:260.40px; height:27.00px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:290.40px; height:24.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:72.00px; height:72.00px; font-size:36.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.50px 4.50px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2839.50px; top:1728.00px; width:84.00px; height:84.00px;">+</div>
@@ -2798,25 +2798,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--light stage--group-library stage--ds-280" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Library 화면 — 280dpi</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-value" style="left:28.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px;">⇩</div></div>
-<div class="chrome-card" style="left:42.00px; top:154.00px; width:455.00px; height:637.00px;">
-<div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:21.00px; top:133.00px; width:305.47px; height:427.66px;">
+<div class="chrome-card-thumb" style="width:305.47px; height:307.92px;"></div>
+<div class="chrome-card-meta" style="top:318.42px; height:31.50px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:539.00px; top:154.00px; width:455.00px; height:637.00px;">
-<div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">860 KB</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:347.47px; top:133.00px; width:305.47px; height:427.66px;">
+<div class="chrome-card-thumb" style="width:305.47px; height:307.92px;"></div>
+<div class="chrome-card-meta" style="top:318.42px; height:31.50px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1036.00px; top:154.00px; width:455.00px; height:637.00px;">
-<div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:673.94px; top:133.00px; width:305.47px; height:427.66px;">
+<div class="chrome-card-thumb" style="width:305.47px; height:307.92px;"></div>
+<div class="chrome-card-meta" style="top:318.42px; height:31.50px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2819.25px; top:1708.00px; width:98.00px; height:98.00px;">+</div>
@@ -2824,25 +2824,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--dark stage--group-library stage--ds-280" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:14.00px;left:14.00px;">Library 화면 — 280dpi</div>
 <div class="chrome-appbar" style="width:2959.25px; height:112.00px;"><div class="chrome-value" style="left:28.00px; top:31.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2875.25px; top:21.00px; width:70.00px; height:70.00px;">⇩</div></div>
-<div class="chrome-card" style="left:42.00px; top:154.00px; width:455.00px; height:637.00px;">
-<div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:21.00px; top:133.00px; width:305.47px; height:427.66px;">
+<div class="chrome-card-thumb" style="width:305.47px; height:307.92px;"></div>
+<div class="chrome-card-meta" style="top:318.42px; height:31.50px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:539.00px; top:154.00px; width:455.00px; height:637.00px;">
-<div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">860 KB</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:347.47px; top:133.00px; width:305.47px; height:427.66px;">
+<div class="chrome-card-thumb" style="width:305.47px; height:307.92px;"></div>
+<div class="chrome-card-meta" style="top:318.42px; height:31.50px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1036.00px; top:154.00px; width:455.00px; height:637.00px;">
-<div class="chrome-card-thumb" style="width:455.00px; height:458.64px;"></div>
-<div class="chrome-card-meta" style="top:469.14px; height:31.50px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:504.14px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size:19.25px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:673.94px; top:133.00px; width:305.47px; height:427.66px;">
+<div class="chrome-card-thumb" style="width:305.47px; height:307.92px;"></div>
+<div class="chrome-card-meta" style="top:318.42px; height:31.50px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:353.42px; height:28.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:84.00px; height:84.00px; font-size:42.00px; background: var(--md-sys-color-surface); box-shadow: 0 1.75px 5.25px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2819.25px; top:1708.00px; width:98.00px; height:98.00px;">+</div>
@@ -3790,25 +3790,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--light stage--group-library stage--ds-320" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:16.00px;left:16.00px;">Library 화면 — 320dpi</div>
 <div class="chrome-appbar" style="width:2960.00px; height:128.00px;"><div class="chrome-value" style="left:32.00px; top:36.00px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2864.00px; top:24.00px; width:80.00px; height:80.00px;">⇩</div></div>
-<div class="chrome-card" style="left:48.00px; top:176.00px; width:520.00px; height:728.00px;">
-<div class="chrome-card-thumb" style="width:520.00px; height:524.16px;"></div>
-<div class="chrome-card-meta" style="top:536.16px; height:36.00px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:24.00px; top:152.00px; width:343.00px; height:480.20px;">
+<div class="chrome-card-thumb" style="width:343.00px; height:345.74px;"></div>
+<div class="chrome-card-meta" style="top:357.74px; height:36.00px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:96.00px; height:96.00px; font-size:48.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.00px 6.00px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:616.00px; top:176.00px; width:520.00px; height:728.00px;">
-<div class="chrome-card-thumb" style="width:520.00px; height:524.16px;"></div>
-<div class="chrome-card-meta" style="top:536.16px; height:36.00px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px;">860 KB</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:391.00px; top:152.00px; width:343.00px; height:480.20px;">
+<div class="chrome-card-thumb" style="width:343.00px; height:345.74px;"></div>
+<div class="chrome-card-meta" style="top:357.74px; height:36.00px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:96.00px; height:96.00px; font-size:48.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.00px 6.00px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1184.00px; top:176.00px; width:520.00px; height:728.00px;">
-<div class="chrome-card-thumb" style="width:520.00px; height:524.16px;"></div>
-<div class="chrome-card-meta" style="top:536.16px; height:36.00px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:758.00px; top:152.00px; width:343.00px; height:480.20px;">
+<div class="chrome-card-thumb" style="width:343.00px; height:345.74px;"></div>
+<div class="chrome-card-meta" style="top:357.74px; height:36.00px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:96.00px; height:96.00px; font-size:48.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.00px 6.00px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2800.00px; top:1688.00px; width:112.00px; height:112.00px;">+</div>
@@ -3816,25 +3816,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--dark stage--group-library stage--ds-320" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:16.00px;left:16.00px;">Library 화면 — 320dpi</div>
 <div class="chrome-appbar" style="width:2960.00px; height:128.00px;"><div class="chrome-value" style="left:32.00px; top:36.00px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2864.00px; top:24.00px; width:80.00px; height:80.00px;">⇩</div></div>
-<div class="chrome-card" style="left:48.00px; top:176.00px; width:520.00px; height:728.00px;">
-<div class="chrome-card-thumb" style="width:520.00px; height:524.16px;"></div>
-<div class="chrome-card-meta" style="top:536.16px; height:36.00px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:24.00px; top:152.00px; width:343.00px; height:480.20px;">
+<div class="chrome-card-thumb" style="width:343.00px; height:345.74px;"></div>
+<div class="chrome-card-meta" style="top:357.74px; height:36.00px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:96.00px; height:96.00px; font-size:48.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.00px 6.00px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:616.00px; top:176.00px; width:520.00px; height:728.00px;">
-<div class="chrome-card-thumb" style="width:520.00px; height:524.16px;"></div>
-<div class="chrome-card-meta" style="top:536.16px; height:36.00px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px;">860 KB</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:391.00px; top:152.00px; width:343.00px; height:480.20px;">
+<div class="chrome-card-thumb" style="width:343.00px; height:345.74px;"></div>
+<div class="chrome-card-meta" style="top:357.74px; height:36.00px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:96.00px; height:96.00px; font-size:48.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.00px 6.00px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1184.00px; top:176.00px; width:520.00px; height:728.00px;">
-<div class="chrome-card-thumb" style="width:520.00px; height:524.16px;"></div>
-<div class="chrome-card-meta" style="top:536.16px; height:36.00px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:576.16px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size:22.00px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:758.00px; top:152.00px; width:343.00px; height:480.20px;">
+<div class="chrome-card-thumb" style="width:343.00px; height:345.74px;"></div>
+<div class="chrome-card-meta" style="top:357.74px; height:36.00px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:397.74px; height:32.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:96.00px; height:96.00px; font-size:48.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.00px 6.00px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2800.00px; top:1688.00px; width:112.00px; height:112.00px;">+</div>
@@ -4782,25 +4782,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--light stage--group-library stage--ds-360" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:18.00px;left:18.00px;">Library 화면 — 360dpi</div>
 <div class="chrome-appbar" style="width:2958.75px; height:144.00px;"><div class="chrome-value" style="left:36.00px; top:40.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2850.75px; top:27.00px; width:90.00px; height:90.00px;">⇩</div></div>
-<div class="chrome-card" style="left:54.00px; top:198.00px; width:585.00px; height:819.00px;">
-<div class="chrome-card-thumb" style="width:585.00px; height:589.68px;"></div>
-<div class="chrome-card-meta" style="top:603.18px; height:40.50px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:27.00px; top:171.00px; width:391.82px; height:548.55px;">
+<div class="chrome-card-thumb" style="width:391.82px; height:394.96px;"></div>
+<div class="chrome-card-meta" style="top:408.46px; height:40.50px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:108.00px; height:108.00px; font-size:54.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.25px 6.75px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:693.00px; top:198.00px; width:585.00px; height:819.00px;">
-<div class="chrome-card-thumb" style="width:585.00px; height:589.68px;"></div>
-<div class="chrome-card-meta" style="top:603.18px; height:40.50px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px;">860 KB</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:445.82px; top:171.00px; width:391.82px; height:548.55px;">
+<div class="chrome-card-thumb" style="width:391.82px; height:394.96px;"></div>
+<div class="chrome-card-meta" style="top:408.46px; height:40.50px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:108.00px; height:108.00px; font-size:54.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.25px 6.75px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1332.00px; top:198.00px; width:585.00px; height:819.00px;">
-<div class="chrome-card-thumb" style="width:585.00px; height:589.68px;"></div>
-<div class="chrome-card-meta" style="top:603.18px; height:40.50px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:864.64px; top:171.00px; width:391.82px; height:548.55px;">
+<div class="chrome-card-thumb" style="width:391.82px; height:394.96px;"></div>
+<div class="chrome-card-meta" style="top:408.46px; height:40.50px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:108.00px; height:108.00px; font-size:54.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.25px 6.75px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2778.75px; top:1667.25px; width:126.00px; height:126.00px;">+</div>
@@ -4808,25 +4808,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--dark stage--group-library stage--ds-360" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:18.00px;left:18.00px;">Library 화면 — 360dpi</div>
 <div class="chrome-appbar" style="width:2958.75px; height:144.00px;"><div class="chrome-value" style="left:36.00px; top:40.50px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2850.75px; top:27.00px; width:90.00px; height:90.00px;">⇩</div></div>
-<div class="chrome-card" style="left:54.00px; top:198.00px; width:585.00px; height:819.00px;">
-<div class="chrome-card-thumb" style="width:585.00px; height:589.68px;"></div>
-<div class="chrome-card-meta" style="top:603.18px; height:40.50px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:27.00px; top:171.00px; width:391.82px; height:548.55px;">
+<div class="chrome-card-thumb" style="width:391.82px; height:394.96px;"></div>
+<div class="chrome-card-meta" style="top:408.46px; height:40.50px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:108.00px; height:108.00px; font-size:54.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.25px 6.75px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:693.00px; top:198.00px; width:585.00px; height:819.00px;">
-<div class="chrome-card-thumb" style="width:585.00px; height:589.68px;"></div>
-<div class="chrome-card-meta" style="top:603.18px; height:40.50px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px;">860 KB</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:445.82px; top:171.00px; width:391.82px; height:548.55px;">
+<div class="chrome-card-thumb" style="width:391.82px; height:394.96px;"></div>
+<div class="chrome-card-meta" style="top:408.46px; height:40.50px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:108.00px; height:108.00px; font-size:54.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.25px 6.75px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1332.00px; top:198.00px; width:585.00px; height:819.00px;">
-<div class="chrome-card-thumb" style="width:585.00px; height:589.68px;"></div>
-<div class="chrome-card-meta" style="top:603.18px; height:40.50px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:648.18px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size:24.75px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:864.64px; top:171.00px; width:391.82px; height:548.55px;">
+<div class="chrome-card-thumb" style="width:391.82px; height:394.96px;"></div>
+<div class="chrome-card-meta" style="top:408.46px; height:40.50px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:453.46px; height:36.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:108.00px; height:108.00px; font-size:54.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.25px 6.75px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2778.75px; top:1667.25px; width:126.00px; height:126.00px;">+</div>
@@ -5774,25 +5774,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--light stage--group-library stage--ds-420" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:21.00px;left:21.00px;">Library 화면 — 420dpi</div>
 <div class="chrome-appbar" style="width:2958.38px; height:168.00px;"><div class="chrome-value" style="left:42.00px; top:47.25px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2832.38px; top:31.50px; width:105.00px; height:105.00px;">⇩</div></div>
-<div class="chrome-card" style="left:63.00px; top:231.00px; width:682.50px; height:955.50px;">
-<div class="chrome-card-thumb" style="width:682.50px; height:687.96px;"></div>
-<div class="chrome-card-meta" style="top:703.71px; height:47.25px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:31.50px; top:199.50px; width:456.31px; height:638.84px;">
+<div class="chrome-card-thumb" style="width:456.31px; height:459.96px;"></div>
+<div class="chrome-card-meta" style="top:475.71px; height:47.25px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:126.00px; height:126.00px; font-size:63.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.63px 7.88px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:808.50px; top:231.00px; width:682.50px; height:955.50px;">
-<div class="chrome-card-thumb" style="width:682.50px; height:687.96px;"></div>
-<div class="chrome-card-meta" style="top:703.71px; height:47.25px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px;">860 KB</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:519.31px; top:199.50px; width:456.31px; height:638.84px;">
+<div class="chrome-card-thumb" style="width:456.31px; height:459.96px;"></div>
+<div class="chrome-card-meta" style="top:475.71px; height:47.25px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:126.00px; height:126.00px; font-size:63.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.63px 7.88px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1554.00px; top:231.00px; width:682.50px; height:955.50px;">
-<div class="chrome-card-thumb" style="width:682.50px; height:687.96px;"></div>
-<div class="chrome-card-meta" style="top:703.71px; height:47.25px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:1007.13px; top:199.50px; width:456.31px; height:638.84px;">
+<div class="chrome-card-thumb" style="width:456.31px; height:459.96px;"></div>
+<div class="chrome-card-meta" style="top:475.71px; height:47.25px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:126.00px; height:126.00px; font-size:63.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.63px 7.88px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2748.38px; top:1638.00px; width:147.00px; height:147.00px;">+</div>
@@ -5800,25 +5800,25 @@ body.viewer-tab-layout .viewer-chrome .stage--tab-insert { display: none; }
 <section class="stage stage--dark stage--group-library stage--ds-420" style="background: var(--md-sys-color-background);">
 <div class="chrome-badge" style="top:21.00px;left:21.00px;">Library 화면 — 420dpi</div>
 <div class="chrome-appbar" style="width:2958.38px; height:168.00px;"><div class="chrome-value" style="left:42.00px; top:47.25px; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: var(--md-sys-typescale-title-large-weight);">라이브러리</div><div class="chrome-icon-btn" style="left:2832.38px; top:31.50px; width:105.00px; height:105.00px;">⇩</div></div>
-<div class="chrome-card" style="left:63.00px; top:231.00px; width:682.50px; height:955.50px;">
-<div class="chrome-card-thumb" style="width:682.50px; height:687.96px;"></div>
-<div class="chrome-card-meta" style="top:703.71px; height:47.25px;">1학기 강의노트</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px;">1.2 MB</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px; text-align:right;">2026-07-20</div>
+<div class="chrome-card" style="left:31.50px; top:199.50px; width:456.31px; height:638.84px;">
+<div class="chrome-card-thumb" style="width:456.31px; height:459.96px;"></div>
+<div class="chrome-card-meta" style="top:475.71px; height:47.25px;">1학기 강의노트</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">1.2 MB</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-20</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:126.00px; height:126.00px; font-size:63.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.63px 7.88px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:808.50px; top:231.00px; width:682.50px; height:955.50px;">
-<div class="chrome-card-thumb" style="width:682.50px; height:687.96px;"></div>
-<div class="chrome-card-meta" style="top:703.71px; height:47.25px;">프로젝트 기획안</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px;">860 KB</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px; text-align:right;">2026-07-18</div>
+<div class="chrome-card" style="left:519.31px; top:199.50px; width:456.31px; height:638.84px;">
+<div class="chrome-card-thumb" style="width:456.31px; height:459.96px;"></div>
+<div class="chrome-card-meta" style="top:475.71px; height:47.25px;">프로젝트 기획안</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">860 KB</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-07-18</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:126.00px; height:126.00px; font-size:63.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.63px 7.88px rgba(0,0,0,0.3);">⋮</div>
 </div>
-<div class="chrome-card" style="left:1554.00px; top:231.00px; width:682.50px; height:955.50px;">
-<div class="chrome-card-thumb" style="width:682.50px; height:687.96px;"></div>
-<div class="chrome-card-meta" style="top:703.71px; height:47.25px;">회의록 0512</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px;">2.4 MB</div>
-<div class="chrome-card-meta" style="top:756.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size:28.88px; text-align:right;">2026-05-12</div>
+<div class="chrome-card" style="left:1007.13px; top:199.50px; width:456.31px; height:638.84px;">
+<div class="chrome-card-thumb" style="width:456.31px; height:459.96px;"></div>
+<div class="chrome-card-meta" style="top:475.71px; height:47.25px;">회의록 0512</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size);">2.4 MB</div>
+<div class="chrome-card-meta" style="top:528.21px; height:42.00px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); text-align:right;">2026-05-12</div>
 <div class="chrome-icon-btn" style="right:0.00px; top:0.00px; left:auto; width:126.00px; height:126.00px; font-size:63.00px; background: var(--md-sys-color-surface); box-shadow: 0 2.63px 7.88px rgba(0,0,0,0.3);">⋮</div>
 </div>
 <div class="chrome-fab" style="left:2748.38px; top:1638.00px; width:147.00px; height:147.00px;">+</div>

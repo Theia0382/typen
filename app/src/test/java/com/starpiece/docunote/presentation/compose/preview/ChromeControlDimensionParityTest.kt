@@ -1109,6 +1109,75 @@ class ChromeControlDimensionParityTest : BaseTest() {
     }
 
     /**
+     * CV15 — `.chrome-thumb-page` 타이포 var() 참조 pin(guard-first) — titleLarge 22
+     * (구형 13px 손근사). 실 대응물은 `ThumbnailItem.kt:67`
+     * `Text(pageNumber, style = MaterialTheme.typography.titleLarge)` 다(D60).
+     */
+    @Test
+    fun CV15_chromeThumbPageReferencesTitleLargeVar() {
+        val line = cssDeclarationLine(".chrome-thumb-page {")
+        assertWithMessage("CV15 — .chrome-thumb-page 가 title-large size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-title-large-size)")
+    }
+
+    /**
+     * CV16 — `.chrome-dialog-field` 타이포 var() 참조 pin(guard-first) — bodyLarge 16
+     * (구형 13px 손근사). 실 대응물은 [RenameDialog] 의 `OutlinedTextField` 이고, M3
+     * `OutlinedTextFieldTokens.InputFont` = bodyLarge(javap 실측 — `.chrome-textfield`/
+     * `.chrome-dropdown` 과 동일 var, D60).
+     */
+    @Test
+    fun CV16_chromeDialogFieldReferencesBodyLargeVar() {
+        val line = cssDeclarationLine(".chrome-dialog-field {")
+        assertWithMessage("CV16 — .chrome-dialog-field 가 body-large size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-large-size)")
+    }
+
+    /**
+     * CV17 — `.chrome-snackbar` 타이포 var() 참조 pin(guard-first) — bodyMedium 14
+     * (구형 13px 손근사). 실 Snackbar 는 표준 M3 `SnackbarHost`(`EditorScreen.kt:884`) 이고
+     * `SnackbarTokens.SupportingTextFont` = bodyMedium(javap 실측, D60).
+     */
+    @Test
+    fun CV17_chromeSnackbarReferencesBodyMediumVar() {
+        val line = cssDeclarationLine(".chrome-snackbar {")
+        assertWithMessage("CV17 — .chrome-snackbar 가 body-medium size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-medium-size)")
+    }
+
+    /**
+     * CV18 — LIBRARY 카드 파일 크기 행 타이포 var() 참조 pin(guard-first) — bodySmall 12
+     * (구형 11px 손근사). 실 대응물은 `LibraryItemCard.kt:333`
+     * `Text(formatFileSize(...), style = MaterialTheme.typography.bodySmall)` 다(D60). 표본
+     * 데이터의 첫 카드 파일 크기("1.2 MB")가 유일한 콜사이트 앵커다.
+     */
+    @Test
+    fun CV18_libraryCardFileSizeReferencesBodySmallVar() {
+        val library = chromeMockup.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY
+        )
+        val line = library.lines().single { ">1.2 MB</div>" in it }
+        assertWithMessage("CV18 — LIBRARY 카드 파일 크기 행이 body-small size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-small-size)")
+    }
+
+    /**
+     * CV19 — LIBRARY 카드 수정일 행 타이포 var() 참조 pin(guard-first) — bodySmall 12
+     * (구형 11px 손근사). 실 대응물은 `LibraryItemCard.kt:340`
+     * `Text(formatModifiedAt(...), style = MaterialTheme.typography.bodySmall)` 다(D60). 표본
+     * 데이터의 첫 카드 수정일("2026-07-20")이 유일한 콜사이트 앵커다.
+     */
+    @Test
+    fun CV19_libraryCardModifiedDateReferencesBodySmallVar() {
+        val library = chromeMockup.stageContent(
+            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY
+        )
+        val line = library.lines().single { ">2026-07-20</div>" in it }
+        assertWithMessage("CV19 — LIBRARY 카드 수정일 행이 body-small size var 를 참조하지 않는다")
+            .that(line).contains("font-size: var(--md-sys-typescale-body-small-size)")
+    }
+
+    /**
      * CS1 — `EditorScreen.kt` 소스 텍스트에서 `.width(120.dp)`(페이지 썸네일 패널)와
      * `.width(240.dp)`(Toolbar 패널) 리터럴이 각각 파일 내 유일함을 검사한다(force-text 소스 앵커).
      *

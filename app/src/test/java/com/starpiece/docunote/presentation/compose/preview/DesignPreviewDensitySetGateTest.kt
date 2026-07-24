@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.compose.theme.DarkColorScheme
 import com.starpiece.docunote.presentation.compose.theme.DocunoteShapes
@@ -106,6 +107,59 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             assertThat(generatedHtml).contains("top:${k.panelTopPx};")
             // Editor 3패널 height(inline) — 전고 − AppBar 밴드의 이 밀도 배율 환산값.
             assertThat(generatedHtml).contains("height:${k.panelHeightPx};")
+        }
+    }
+
+    // ===== DS3: Library Adaptive 열 수 산식(D62) 점별 카드 기하 =====
+
+    /**
+     * 밀도 하나의 Library 카드 3장(index 0~2) 기하 px 리터럴 — §4 표 손계산(생성기 상수
+     * 재유도 금지). `cardWidthDp`/`cols` 는 Compose `GridCells.Adaptive(minSize = 160.dp)` +
+     * `contentPadding(12.dp)` + `spacedBy(12.dp)`(`LibraryScreen.kt:430-436`) 의 정수 나눗셈
+     * 열 수 결정을 손으로 재현한 산식이다 — **이 pin 은 그 산식의 replica 등급이며, 산식
+     * 자체의 정당성(실제로 열 수가 이렇게 나오는가)은 [LibraryAdaptiveColumnRealNodeTest]
+     * (DS4, 실 `LazyVerticalGrid` 노드 대조)가 전담한다.**
+     */
+    private data class LibraryCardGeometry(
+        val densityDpi: Int,
+        val leftPx: String,
+        val topPx: String,
+        val widthPx: String,
+        val heightPx: String
+    )
+
+    private val LIBRARY_CARD_TABLE = listOf(
+        // 240dpi — cols=11, cardWidthDp=166.2727... → 249.41px(×1.5)
+        LibraryCardGeometry(240, "18.00px", "114.00px", "249.41px", "349.17px"),
+        LibraryCardGeometry(240, "285.41px", "114.00px", "249.41px", "349.17px"),
+        LibraryCardGeometry(240, "552.82px", "114.00px", "249.41px", "349.17px"),
+        // 280dpi(기본점) — cols=9, cardWidthDp=174.5556... → 305.47px(×1.75, UDQ-7=A 전 밀도
+        // 일괄 — 기본점도 260dp 고정 손배치가 아니라 이 산식의 한 점).
+        LibraryCardGeometry(280, "21.00px", "133.00px", "305.47px", "427.66px"),
+        LibraryCardGeometry(280, "347.47px", "133.00px", "305.47px", "427.66px"),
+        LibraryCardGeometry(280, "673.94px", "133.00px", "305.47px", "427.66px"),
+        // 320dpi — cols=8, cardWidthDp=171.5 → 343.00px(×2.0, 정수 배율이라 소수점 없음)
+        LibraryCardGeometry(320, "24.00px", "152.00px", "343.00px", "480.20px"),
+        LibraryCardGeometry(320, "391.00px", "152.00px", "343.00px", "480.20px"),
+        LibraryCardGeometry(320, "758.00px", "152.00px", "343.00px", "480.20px"),
+        // 360dpi — cols=7, cardWidthDp=174.142857... → 391.82px(×2.25)
+        LibraryCardGeometry(360, "27.00px", "171.00px", "391.82px", "548.55px"),
+        LibraryCardGeometry(360, "445.82px", "171.00px", "391.82px", "548.55px"),
+        LibraryCardGeometry(360, "864.64px", "171.00px", "391.82px", "548.55px"),
+        // 420dpi — cols=6, cardWidthDp=173.833333... → 456.31px(×2.625)
+        LibraryCardGeometry(420, "31.50px", "199.50px", "456.31px", "638.84px"),
+        LibraryCardGeometry(420, "519.31px", "199.50px", "456.31px", "638.84px"),
+        LibraryCardGeometry(420, "1007.13px", "199.50px", "456.31px", "638.84px")
+    )
+
+    @Test
+    fun `DS3 각 ds 의 Library 카드 3장 left,top,width,height px 리터럴이 D62 열 수 산식 손계산과 일치한다`() {
+        for (g in LIBRARY_CARD_TABLE) {
+            val expected = "class=\"chrome-card\" style=\"left:${g.leftPx}; top:${g.topPx}; " +
+                "width:${g.widthPx}; height:${g.heightPx};\""
+            assertWithMessage(
+                "DS3 — ${g.densityDpi}dpi Library 카드(left=${g.leftPx}) 기하 리터럴을 찾지 못했다"
+            ).that(generatedHtml).contains(expected)
         }
     }
 
