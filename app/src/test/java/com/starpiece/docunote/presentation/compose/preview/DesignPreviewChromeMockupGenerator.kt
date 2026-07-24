@@ -467,12 +467,18 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "display: flex; align-items: center; justify-content: center; font-size: ${18.0.px()}; }"
         )
         appendLine(".chrome-toolbar { background: var(--md-sys-color-surface); }")
+        // 탭 라벨(HOME/DRAW/INSERT/LAYOUT)은 단일 영단어라 CSS 기본값은 중절 없이 가로
+        // overflow 한다 — `overflow-wrap: anywhere` 로 고정 60x48dp 탭 박스 안에서 브라우저
+        // 자연 줄바꿈이 fontScale 확대 시 실기기 2줄 체감을 근사 재현하게 한다(경로 α, 잠정
+        // 지위 — F-12 probe 는 Robolectric 텍스트 측정에서 wrap 자체를 관측하지 못했고, 이
+        // 경로의 최종 확정은 실기기 대조에 종속된다). 절단점 위치가 Compose 의 grapheme 폴백
+        // 절단점과 정확히 일치하지는 않는다(근사 한계).
         appendLine(
             ".chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; " +
                 "font-size: var(--md-sys-typescale-title-small-size); " +
                 "line-height: var(--md-sys-typescale-title-small-line-height); " +
                 "font-weight: var(--md-sys-typescale-title-small-weight); display: flex; " +
-                "align-items: center; justify-content: center; }"
+                "align-items: center; justify-content: center; overflow-wrap: anywhere; }"
         )
         appendLine(
             ".chrome-tab--active { color: var(--md-sys-color-primary); " +

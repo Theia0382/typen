@@ -166,7 +166,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     // ===== O-1: emit 순서 =====
 
     @Test
-    fun `O-1 emit 순서가 root 다음 ds 스코프 블록 다음 뷰어 css 마커 순으로 단조 증가한다`() {
+    fun `O-1 emit 순서가 root 다음 ds 스코프 블록 다음 fs,ds 블록 다음 뷰어 css 마커 순으로 단조 증가한다`() {
         val rootIndex = generatedHtml.indexOf(":root {")
         check(rootIndex >= 0) { ":root 블록을 찾지 못했다" }
 
@@ -175,13 +175,32 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             check(index >= 0) { "ds-${profile.densityDpi} 프레임 블록을 찾지 못했다(인덱스 -1)" }
             index
         }
+        val lastDsBlockIndex = dsBlockIndices.max()
+
+        // (fs,ds) typescale 블록(§2.3) — 45개 전건이 ds 스코프 블록들보다 뒤, 뷰어 CSS 마커보다
+        // 앞에 위치해야 한다(O-1 확장 — 신 emit 단계 삽입).
+        val fsDsBlockIndices = DesignPreviewProfile.FONT_SCALES.flatMap { fontScale ->
+            val fsToken = Math.round(fontScale * 100).toInt()
+            DesignPreviewProfile.DISPLAY_PROFILES.map { profile ->
+                val index = generatedHtml.indexOf(
+                    "body.viewer-fs-$fsToken .viewer-chrome .stage--ds-${profile.densityDpi} {"
+                )
+                check(index >= 0) {
+                    "(fs=$fsToken, ds=${profile.densityDpi}) typescale 블록을 찾지 못했다(인덱스 -1)"
+                }
+                index
+            }
+        }
 
         val viewerCssIndex = generatedHtml.indexOf("/* viewer-css:begin */")
         check(viewerCssIndex >= 0) { "뷰어 CSS 시작 마커를 찾지 못했다" }
 
         for (dsIndex in dsBlockIndices) {
             assertThat(rootIndex).isLessThan(dsIndex)
-            assertThat(dsIndex).isLessThan(viewerCssIndex)
+        }
+        for (fsDsIndex in fsDsBlockIndices) {
+            assertThat(lastDsBlockIndex).isLessThan(fsDsIndex)
+            assertThat(fsDsIndex).isLessThan(viewerCssIndex)
         }
     }
 }

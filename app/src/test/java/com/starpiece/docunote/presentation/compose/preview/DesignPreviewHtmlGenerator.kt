@@ -232,10 +232,45 @@ object DesignPreviewHtmlGenerator {
                 )
             )
         }
+        append(buildFontScaleBlocks(typeStyles))
         // 뷰어 CSS 는 변수/콘텐츠 블록 훨씬 뒤에 emit — 표시 규칙 선택자(`body.viewer-theme-*`)가
         // G-emit 헬퍼의 행-앵커 정규식과 비매치이도록 이중 방어한다(V-5·게이트-G).
         append(DesignPreviewViewerGenerator.css())
     }
+
+    /**
+     * (fs,ds) typescale 오버라이드 블록 45개를 emit 한다 — 밀도 5 × 폰트 스케일 9 조합마다
+     * 정확히 하나씩, 각 스타일의 size/line-height 2 변수를 [DesignPreviewProfile.spToPx] 로
+     * 다시 산출해 오버라이드한다(Preview 규약 C2 — sp 사상은 Compose Density 사상과 동일).
+     *
+     * 선택자 `body.viewer-fs-{F} .viewer-chrome .stage--ds-{D}` 는 뷰어가 body 에 부여하는
+     * 표시 상태 클래스(fs)와 각 chrome 스테이지가 이미 지닌 밀도 마커(ds)의 곱집합이라, 어느
+     * 스테이지든 현재 표시 상태에 정확히 하나의 블록만 매치한다 — cascade 충돌이 구조적으로
+     * 없다. `:root` 블록(기본점 값)은 이 함수보다 emit 순서가 먼저이므로 무JS 폴백에서는
+     * `:root` 값이, 표시 상태 선택 시에는 이 오버라이드가 유효하다(O-1).
+     *
+     * corner 토큰은 fs 축과 무관(ds 축 오버라이드 블록이 전담, §3.3)이라 이 함수의 대상이
+     * 아니다. color 는 양축 불변이라 역시 대상이 아니다.
+     */
+    private fun buildFontScaleBlocks(typeStyles: List<TypeStyleToken>): String = buildString {
+        for (fontScale in DesignPreviewProfile.FONT_SCALES) {
+            val fsToken = fontScale.toFontScaleToken()
+            for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+                appendLine("body.viewer-fs-$fsToken .viewer-chrome .stage--ds-${profile.densityDpi} {")
+                for (style in typeStyles) {
+                    val p = style.cssVarSuffix
+                    val sizePx = DesignPreviewProfile.spToPx(style.sizeSp, fontScale, profile)
+                    val lineHeightPx = DesignPreviewProfile.spToPx(style.lineHeightSp, fontScale, profile)
+                    appendLine("  --md-sys-typescale-$p-size: ${sizePx.px()};")
+                    appendLine("  --md-sys-typescale-$p-line-height: ${lineHeightPx.px()};")
+                }
+                appendLine("}")
+            }
+        }
+    }
+
+    /** 지원 매트릭스 fontScale 값을 뷰어 body 클래스/셀렉터가 쓰는 정수 percent 토큰으로 변환한다. */
+    private fun Double.toFontScaleToken(): Int = Math.round(this * 100).toInt()
 
     private fun buildStage(
         stageClass: String,
