@@ -25,9 +25,11 @@ import kotlin.math.floor
  * 본 클래스는 새 CSS 변수를 emit 하지 않습니다 — 색·타이포·모양 값은 전부
  * [DesignPreviewHtmlGenerator] 가 이미 반사한 값을 참조만 합니다. 콘텐츠 색 스와치는
  * 실 팔레트 SSoT([PenColors]/[TextColors]/[ShapeColors])에서 직접 read 합니다(수동 전사 배제).
- * 좌표·치수·폰트 크기는 실제 chrome 레이아웃 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등,
+ * 좌표·치수는 실제 chrome 레이아웃 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등,
  * `EditorScreen`/`LibraryScreen` 실측)의 dp 값을 생성자로 주입된 [profile] 의 배율로 절대 px 에
- * 사상합니다(Preview 규약 C1/C2). 배치는 절대 위치만 사용하고,
+ * 사상합니다(Preview 규약 C1/C2). 텍스트 폰트 크기는 [DesignPreviewHtmlGenerator] 가 반사한
+ * typescale `var(...)` 참조를 소비하고, 아이콘 글리프 근사(✓/＋/⋮ 등)·placeholder 박스의
+ * font-size 만 dp→px 사상을 유지합니다. 배치는 절대 위치만 사용하고,
  * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4). 좌표 기준
  * 공간은 요소마다 다르다 — 프레임(스테이지 컨테이너) 직속 요소는 프레임 기준 좌표를, positioned
  * 컨테이너(Toolbar 패널 등) 내부의 자식은 그 컨테이너 기준의 상대 좌표를 갖는다(Contract C1).
@@ -341,9 +343,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * [css] 의 각 규칙 선택자 앞에 [scopeSelector] 를 기계적으로 부여한다(§3.3 ds 스코프
          * 5벌 emit) — 규칙 자체(속성·값·중첩 여부)는 그대로 두고 선택자만 감싼다.
          *
-         * [css] 는 이 클래스의 [css] 가 emit 하는 형식(CSS 주석 없음, 매 규칙이
-         * `.class[:pseudo] {` 로 시작하는 행)만 전제한다 — 그 형식을 벗어나는 임의 CSS 텍스트
-         * 일반 파서가 아니다.
+         * [css] 는 이 클래스의 [css] 가 emit 하는 형식(매 규칙이 `.class[:pseudo] {` 로
+         * 시작하는 행)만 전제한다 — 규칙 사이의 CSS 주석 행은 [CSS_RULE_OPEN] 이 매치하지
+         * 않아 스코프 접두 없이 그대로 통과한다(주석은 선택자가 아니라 동작 무영향). 그
+         * 형식을 벗어나는 임의 CSS 텍스트 일반 파서가 아니다.
          */
         fun scopeCss(css: String, scopeSelector: String): String =
             CSS_RULE_OPEN.replace(css) { match -> "$scopeSelector ${match.value}" }
