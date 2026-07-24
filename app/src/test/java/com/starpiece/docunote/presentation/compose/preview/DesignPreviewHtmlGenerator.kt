@@ -69,8 +69,10 @@ object DesignPreviewHtmlGenerator {
         val typographyTop = colorsTop + colorsHeight + SECTION_GAP
         // 헤더 행(TYPE_ROW_HEIGHT) + 스타일별 행(스타일 line-height 를 수용하는 max(52, lineHeightPx)).
         // 어느 행도 해당 스타일의 line-height 보다 낮지 않아 트랙 내 텍스트 겹침이 발생하지 않는다.
+        // 토큰 갤러리는 기본점(280dpi)+기본 폰트 스케일(1.0)로만 파생한다(Preview 규약 C7 — 스케일
+        // 축은 chrome 스테이지 한정).
         val typeRowHeights: List<Double> =
-            listOf(TYPE_ROW_HEIGHT) + typeStyles.map { maxOf(TYPE_ROW_HEIGHT, it.lineHeightPx) }
+            listOf(TYPE_ROW_HEIGHT) + typeStyles.map { maxOf(TYPE_ROW_HEIGHT, it.lineHeightPxAtBase()) }
         val typographyHeight = typeRowHeights.sum()
         val shapesTop = typographyTop + typographyHeight + SECTION_GAP
 
@@ -151,12 +153,12 @@ object DesignPreviewHtmlGenerator {
             val p = style.cssVarSuffix
             appendLine("  --md-sys-typescale-$p-font: '${style.fontFamilyName}';")
             appendLine("  --md-sys-typescale-$p-weight: ${style.weight};")
-            appendLine("  --md-sys-typescale-$p-size: ${style.sizePx.px()};")
-            appendLine("  --md-sys-typescale-$p-line-height: ${style.lineHeightPx.px()};")
+            appendLine("  --md-sys-typescale-$p-size: ${style.sizePxAtBase().px()};")
+            appendLine("  --md-sys-typescale-$p-line-height: ${style.lineHeightPxAtBase().px()};")
             appendLine("  --md-sys-typescale-$p-tracking: ${style.trackingEm.em()};")
         }
         for (corner in corners) {
-            appendLine("  --md-sys-shape-corner-${corner.cssVarSuffix}: ${corner.px.px()};")
+            appendLine("  --md-sys-shape-corner-${corner.cssVarSuffix}: ${corner.pxAtBase().px()};")
         }
         appendLine("}")
         appendLine(".stage--light {")
@@ -171,8 +173,8 @@ object DesignPreviewHtmlGenerator {
         appendLine("}")
         appendLine(".stage {")
         appendLine("  position: relative;")
-        appendLine("  width: ${DesignPreviewProfile.FRAME_WIDTH_PX.px()};")
-        appendLine("  height: ${DesignPreviewProfile.FRAME_HEIGHT_PX.px()};")
+        appendLine("  width: ${DesignPreviewProfile.BASE.frameWidthPx.px()};")
+        appendLine("  height: ${DesignPreviewProfile.BASE.frameHeightPx.px()};")
         appendLine("  overflow: hidden;")
         appendLine("  margin: 0 0 40px 0;")
         appendLine("  font-family: '$SANS_DISPLAY_NAME', sans-serif;")
@@ -255,8 +257,8 @@ object DesignPreviewHtmlGenerator {
                     "font-weight: var(--md-sys-typescale-${style.cssVarSuffix}-weight); " +
                     "font-family: var(--md-sys-typescale-${style.cssVarSuffix}-font);\">$SAMPLE_TEXT</div>"
             )
-            appendLine("<div class=\"type-cell\">${style.sizePx.px()}</div>")
-            appendLine("<div class=\"type-cell\">${style.lineHeightPx.px()}</div>")
+            appendLine("<div class=\"type-cell\">${style.sizePxAtBase().px()}</div>")
+            appendLine("<div class=\"type-cell\">${style.lineHeightPxAtBase().px()}</div>")
             appendLine("<div class=\"type-cell\">${style.trackingEm.em()}</div>")
             appendLine("<div class=\"type-cell\">${style.weight}</div>")
         }
@@ -271,7 +273,7 @@ object DesignPreviewHtmlGenerator {
                 "<div class=\"shape-swatch\" style=\"background: var(--md-sys-color-primary-container); " +
                     "color: var(--md-sys-color-on-primary-container); " +
                     "border-radius: var(--md-sys-shape-corner-${corner.cssVarSuffix});\">" +
-                    "${corner.cssVarSuffix} (${corner.px.px()})</div>"
+                    "${corner.cssVarSuffix} (${corner.pxAtBase().px()})</div>"
             )
         }
         appendLine("</div>")
@@ -280,4 +282,16 @@ object DesignPreviewHtmlGenerator {
 
     private fun Double.px(): String = formatPx()
     private fun Double.em(): String = formatEm()
+
+    /**
+     * 토큰 갤러리는 지원 매트릭스의 기본점(280dpi, 폰트 스케일 1.0)으로만 파생한다(Preview 규약
+     * C7 — 밀도·폰트 스케일 축은 chrome 스테이지 한정, 갤러리는 항상 기준점 표시).
+     */
+    private fun TypeStyleToken.sizePxAtBase(): Double =
+        DesignPreviewProfile.spToPx(sizeSp, DesignPreviewProfile.BASE_FONT_SCALE, DesignPreviewProfile.BASE)
+
+    private fun TypeStyleToken.lineHeightPxAtBase(): Double =
+        DesignPreviewProfile.spToPx(lineHeightSp, DesignPreviewProfile.BASE_FONT_SCALE, DesignPreviewProfile.BASE)
+
+    private fun CornerToken.pxAtBase(): Double = DesignPreviewProfile.BASE.dpToPx(dp)
 }

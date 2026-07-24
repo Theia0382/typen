@@ -99,7 +99,7 @@ object DesignPreviewViewerGenerator {
         appendLine(".viewer-btn--disabled { opacity: 0.4; cursor: default; }")
         appendLine(".viewer-outer { overflow: hidden; }")
         appendLine(
-            ".viewer-scale { transform-origin: 0 0; width: ${DesignPreviewProfile.FRAME_WIDTH_PX.formatPx()}; }"
+            ".viewer-scale { transform-origin: 0 0; width: ${DesignPreviewProfile.BASE.frameWidthPx.formatPx()}; }"
         )
         appendLine("body.viewer-theme-light .viewer-chrome .stage--dark { display: none; }")
         appendLine("body.viewer-theme-dark .viewer-chrome .stage--light { display: none; }")
@@ -145,8 +145,8 @@ object DesignPreviewViewerGenerator {
      * (다른 그룹 열람 후 Toolbar 로 복귀하면 항상 탭 필터가 해제된 9변형 전체가 보인다).
      */
     fun scriptHtml(): String {
-        val frameW = DesignPreviewProfile.FRAME_WIDTH_PX.formatDecimal(2)
-        val frameH = DesignPreviewProfile.FRAME_HEIGHT_PX.formatDecimal(2)
+        val frameW = DesignPreviewProfile.BASE.frameWidthPx.formatDecimal(2)
+        val frameH = DesignPreviewProfile.BASE.frameHeightPx.formatDecimal(2)
         val toolbarH = BODY_PADDING_TOP_PX.formatDecimal(2)
         val pad = ZOOM_FIT_PAD_PX.formatDecimal(2)
         return buildString {

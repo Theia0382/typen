@@ -38,6 +38,9 @@ object DesignTokenReflector {
      * `fontFamily` 는 값을 그대로 옮기는 대신 [sansFamily] 와의 참조 동일성으로 [sansDisplayName] 에
      * 매핑합니다 — Compose `FontFamily` 는 내부 자형 소스를 노출하지 않는 합성 객체이므로,
      * 주입된 SANS 브리지 객체와의 동일성 판정이 신뢰 가능한 유일한 반사 지점입니다.
+     *
+     * 크기·행간은 원시 sp 값 그대로 반사한다 — px 파생은 emit 시점에 (밀도, 폰트 스케일) 을
+     * 명시 인자로 받는 [DesignPreviewProfile.spToPx] 가 전담한다.
      */
     fun reflectTypeStyles(
         typography: Typography,
@@ -57,8 +60,8 @@ object DesignTokenReflector {
                 val fontName = if (style.fontFamily === sansFamily) sansDisplayName else "system-ui"
                 TypeStyleToken(
                     styleName = role.name,
-                    sizePx = DesignPreviewProfile.scaleToPx(sizeSp),
-                    lineHeightPx = DesignPreviewProfile.scaleToPx(lineHeightSp),
+                    sizeSp = sizeSp,
+                    lineHeightSp = lineHeightSp,
                     trackingEm = if (sizeSp == 0.0) 0.0 else trackingSp / sizeSp,
                     weight = weight,
                     fontFamilyName = fontName
@@ -66,7 +69,12 @@ object DesignTokenReflector {
             }
             .sortedBy { it.styleName }
 
-    /** [shapes] 의 [CornerBasedShape] 타입 corner 프로퍼티 전부를 [CornerToken] 으로 변환합니다. */
+    /**
+     * [shapes] 의 [CornerBasedShape] 타입 corner 프로퍼티 전부를 [CornerToken] 으로 변환합니다.
+     *
+     * 반경은 원시 dp 값 그대로 반사한다 — px 파생은 emit 시점에 밀도 프로파일을 명시 인자로
+     * 받는 [DesignPreviewDisplayProfile.dpToPx] 가 전담한다.
+     */
     fun reflectCornerRoles(shapes: Shapes): List<CornerToken> =
         Shapes::class.memberProperties
             .filter { it.returnType.classifier == CornerBasedShape::class }
@@ -74,7 +82,7 @@ object DesignTokenReflector {
             .map { role ->
                 val shape = role.getter.call(shapes) as CornerBasedShape
                 val dp = shape.topStart.toPx(Size(0f, 0f), Density(density = 1f))
-                CornerToken(roleName = role.name, px = DesignPreviewProfile.scaleToPx(dp.toDouble()))
+                CornerToken(roleName = role.name, dp = dp.toDouble())
             }
             .sortedBy { it.roleName }
 

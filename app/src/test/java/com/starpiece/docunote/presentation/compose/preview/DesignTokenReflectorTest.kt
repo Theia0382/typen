@@ -12,7 +12,7 @@ import com.starpiece.docunote.presentation.compose.theme.LightColorScheme
 import org.junit.Test
 
 /**
- * [DesignTokenReflector] 의 반사 변환 산식(ARGB hex 순서 · dp/sp→px 배율 · tracking em 비율 ·
+ * [DesignTokenReflector] 의 반사 변환 산식(ARGB hex 순서 · 원시 sp/dp 보존 · tracking em 비율 ·
  * fontFamily 참조 동일성 매핑)을 손계산 독립 리터럴로 검증한다. Compose graphics/material3
  * 객체는 JVM 단독 사용이 가능하므로 Robolectric 러너를 필요로 하지 않는다.
  */
@@ -40,7 +40,7 @@ class DesignTokenReflectorTest {
     // ========== reflectTypeStyles: sp→px 배율 ==========
 
     @Test
-    fun `sp 수치를 단일 배율로 px 로 변환한다`() {
+    fun `sp 수치를 변환 없이 원시 그대로 반사한다`() {
         val tokens = DesignTokenReflector.reflectTypeStyles(
             typography = Typography(),
             sansFamily = FontFamily.Cursive,
@@ -49,12 +49,13 @@ class DesignTokenReflectorTest {
 
         val bodyLarge = tokens.single { it.styleName == "bodyLarge" }
 
-        // M3 baseline bodyLarge = 16sp/24sp, 배율 1.75 손계산 — 16×1.75=28.0, 24×1.75=42.0
-        assertThat(bodyLarge.sizePx).isEqualTo(28.0)
-        assertThat(bodyLarge.lineHeightPx).isEqualTo(42.0)
-        // 배율 함수 자체도 독립 리터럴로 직접 대조
-        assertThat(DesignPreviewProfile.scaleToPx(12.0)).isEqualTo(21.0)
-        assertThat(DesignPreviewProfile.scaleToPx(44.0)).isEqualTo(77.0)
+        // M3 baseline bodyLarge = 16sp/24sp — 반사는 배율 변환 없이 원시 sp 그대로 보관한다.
+        assertThat(bodyLarge.sizeSp).isEqualTo(16.0)
+        assertThat(bodyLarge.lineHeightSp).isEqualTo(24.0)
+        // px 파생은 emit 시점 함수(DesignPreviewProfile.BASE.dpToPx)가 전담 — 독립 리터럴 대조.
+        // 기본점 280dpi 배율 1.75 손계산 — 12×1.75=21.0, 44×1.75=77.0
+        assertThat(DesignPreviewProfile.BASE.dpToPx(12.0)).isEqualTo(21.0)
+        assertThat(DesignPreviewProfile.BASE.dpToPx(44.0)).isEqualTo(77.0)
     }
 
     // ========== reflectTypeStyles: tracking→em ==========
@@ -124,10 +125,12 @@ class DesignTokenReflectorTest {
     // ========== reflectCornerRoles: dp→px ==========
 
     @Test
-    fun `corner 반경 dp 를 단일 배율로 px 로 변환한다`() {
+    fun `corner 반경을 변환 없이 원시 dp 그대로 반사한다`() {
         val medium = DesignTokenReflector.reflectCornerRoles(Shapes()).single { it.roleName == "medium" }
 
-        // M3 baseline medium = 12dp, 배율 1.75 손계산 — 12×1.75=21.0
-        assertThat(medium.px).isEqualTo(21.0)
+        // M3 baseline medium = 12dp — 반사는 배율 변환 없이 원시 dp 그대로 보관한다.
+        assertThat(medium.dp).isEqualTo(12.0)
+        // px 파생은 emit 시점 함수가 전담 — 독립 리터럴 대조 (기본점 280dpi 배율 1.75).
+        assertThat(DesignPreviewProfile.BASE.dpToPx(medium.dp)).isEqualTo(21.0)
     }
 }

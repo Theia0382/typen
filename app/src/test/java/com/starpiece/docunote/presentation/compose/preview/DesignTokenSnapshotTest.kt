@@ -27,8 +27,8 @@ class DesignTokenSnapshotTest {
     fun `타이포그래피 스타일 이름을 kebab-case CSS 변수 접미사로 변환한다`() {
         val token = TypeStyleToken(
             styleName = "bodyLarge",
-            sizePx = 0.0,
-            lineHeightPx = 0.0,
+            sizeSp = 0.0,
+            lineHeightSp = 0.0,
             trackingEm = 0.0,
             weight = 400,
             fontFamilyName = "x"

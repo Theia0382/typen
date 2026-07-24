@@ -7,8 +7,8 @@ import java.util.Locale
  *
  * 항상 [Locale.ROOT] 로 소수점을 고정한다 — 실행 환경의 기본 로케일이 comma-decimal
  * 표기(예: 독일어)여도 emit 은 period-decimal 로 결정론적이다. 생성기별 `px()` 는 스케일
- * 적용 여부(토큰 갤러리는 이미 스케일된 값, chrome 목업은 `scaleToPx` 선행)만 다르므로
- * 포맷 자체는 이 단일 지점에서만 정의한다.
+ * 적용 여부(토큰 갤러리는 이미 스케일 파생이 끝난 값, chrome 목업은 `DesignPreviewProfile`
+ * 기본점 배율 선행)만 다르므로 포맷 자체는 이 단일 지점에서만 정의한다.
  */
 internal fun Double.formatPx(): String = formatDecimal(2) + "px"
 

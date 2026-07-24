@@ -116,9 +116,21 @@ class DesignPreviewGeneratorTest : BaseTest() {
             val suffix = expected.cssVarSuffix
 
             assertThat(extractCssVarNumeric(generatedHtml, "--md-sys-typescale-$suffix-size"))
-                .isWithin(0.01).of(expected.sizePx)
+                .isWithin(0.01).of(
+                    DesignPreviewProfile.spToPx(
+                        expected.sizeSp,
+                        DesignPreviewProfile.BASE_FONT_SCALE,
+                        DesignPreviewProfile.BASE
+                    )
+                )
             assertThat(extractCssVarNumeric(generatedHtml, "--md-sys-typescale-$suffix-line-height"))
-                .isWithin(0.01).of(expected.lineHeightPx)
+                .isWithin(0.01).of(
+                    DesignPreviewProfile.spToPx(
+                        expected.lineHeightSp,
+                        DesignPreviewProfile.BASE_FONT_SCALE,
+                        DesignPreviewProfile.BASE
+                    )
+                )
             assertThat(extractCssVarNumeric(generatedHtml, "--md-sys-typescale-$suffix-tracking"))
                 .isWithin(0.0001).of(expected.trackingEm)
             assertThat(extractCssVarInt(generatedHtml, "--md-sys-typescale-$suffix-weight"))
@@ -141,7 +153,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
 
         for (corner in cornerTokens) {
             assertThat(extractCssVarNumeric(generatedHtml, "--md-sys-shape-corner-${corner.cssVarSuffix}"))
-                .isWithin(0.01).of(corner.px)
+                .isWithin(0.01).of(DesignPreviewProfile.BASE.dpToPx(corner.dp))
         }
     }
 
@@ -149,8 +161,8 @@ class DesignPreviewGeneratorTest : BaseTest() {
 
     @Test
     fun `G-html 고정 px 프레임 치수가 Contract 확정 배율로 emit 된다`() {
-        val expectedWidth = "%.2f".format(Locale.ROOT, DesignPreviewProfile.FRAME_WIDTH_PX) + "px"
-        val expectedHeight = "%.2f".format(Locale.ROOT, DesignPreviewProfile.FRAME_HEIGHT_PX) + "px"
+        val expectedWidth = "%.2f".format(Locale.ROOT, DesignPreviewProfile.BASE.frameWidthPx) + "px"
+        val expectedHeight = "%.2f".format(Locale.ROOT, DesignPreviewProfile.BASE.frameHeightPx) + "px"
 
         assertThat(generatedHtml).contains("width: $expectedWidth")
         assertThat(generatedHtml).contains("height: $expectedHeight")
@@ -360,7 +372,13 @@ class DesignPreviewGeneratorTest : BaseTest() {
         for ((index, suffix) in styleOrder.withIndex()) {
             val expected = typeStyleTokens.single { it.cssVarSuffix == suffix }
             val assignedHeight = rowHeights[index + 1] // 인덱스 0 = 헤더 행
-            assertThat(assignedHeight).isAtLeast(expected.lineHeightPx)
+            assertThat(assignedHeight).isAtLeast(
+                DesignPreviewProfile.spToPx(
+                    expected.lineHeightSp,
+                    DesignPreviewProfile.BASE_FONT_SCALE,
+                    DesignPreviewProfile.BASE
+                )
+            )
         }
     }
 

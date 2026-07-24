@@ -24,7 +24,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.TextColors
  * [DesignPreviewHtmlGenerator] 가 이미 반사한 값을 참조만 합니다. 콘텐츠 색 스와치는
  * 실 팔레트 SSoT([PenColors]/[TextColors]/[ShapeColors])에서 직접 read 합니다(수동 전사 배제).
  * 좌표·치수·폰트 크기는 실제 chrome 레이아웃 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등,
- * `EditorScreen`/`LibraryScreen` 실측)의 dp/sp 값을 [DesignPreviewProfile] 단일 배율
+ * `EditorScreen`/`LibraryScreen` 실측)의 dp 값을 [DesignPreviewProfile] 기본점(280dpi)의 배율
  * `s = 1.75` 로 절대 px 에 사상합니다(Preview 규약 C1/C2). 배치는 절대 위치만 사용하고,
  * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4). 좌표 기준
  * 공간은 요소마다 다르다 — 프레임(스테이지 컨테이너) 직속 요소는 프레임 기준 좌표를, positioned
@@ -43,9 +43,9 @@ object DesignPreviewChromeMockupGenerator {
     private const val THUMB_PANEL_WIDTH_DP = 120.0
     private const val TOOLBAR_WIDTH_DP = 240.0
     private val CANVAS_WIDTH_DP =
-        DesignPreviewProfile.LOGICAL_WIDTH_DP - THUMB_PANEL_WIDTH_DP - TOOLBAR_WIDTH_DP
-    private val TOOLBAR_LEFT_DP = DesignPreviewProfile.LOGICAL_WIDTH_DP - TOOLBAR_WIDTH_DP
-    private val FULL_HEIGHT_DP = DesignPreviewProfile.LOGICAL_HEIGHT_DP
+        DesignPreviewProfile.BASE.logicalWidthDp - THUMB_PANEL_WIDTH_DP - TOOLBAR_WIDTH_DP
+    private val TOOLBAR_LEFT_DP = DesignPreviewProfile.BASE.logicalWidthDp - TOOLBAR_WIDTH_DP
+    private val FULL_HEIGHT_DP = DesignPreviewProfile.BASE.logicalHeightDp
 
     /** M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유 (SSoT hoist). */
     private const val APPBAR_HEIGHT_DP = 64.0
@@ -630,11 +630,11 @@ object DesignPreviewChromeMockupGenerator {
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0
         // trailing 산식 — k=0 overflow, 1 Redo, 2 Undo (우단 기준, 프레임 폭 SSoT 직접 참조).
         fun trailingLeft(k: Int): Double =
-            DesignPreviewProfile.LOGICAL_WIDTH_DP - appbarPaddingDp - (k + 1) * ICON_BUTTON_SLOT_DP +
+            DesignPreviewProfile.BASE.logicalWidthDp - appbarPaddingDp - (k + 1) * ICON_BUTTON_SLOT_DP +
                 (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
 
         appendLine(
-            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.LOGICAL_WIDTH_DP.px()}; " +
+            "<div class=\"chrome-appbar\" style=\"width:${DesignPreviewProfile.BASE.logicalWidthDp.px()}; " +
                 "height:${APPBAR_HEIGHT_DP.px()};\">" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${navLeft.px()}; top:${navTop.px()}; " +
                 "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()};\">←</div>" +
@@ -1298,13 +1298,13 @@ object DesignPreviewChromeMockupGenerator {
      * emit 한다. 제목은 [editorAppBar] 의 title-large 참조 방식과 통일한다(생성기 내부 비일관
      * 해소). Import 아이콘은 [editorAppBar] 의 trailing 슬롯 산술과 동형이다 — visual left =
      * `W − appbarPaddingDp − ICON_BUTTON_SLOT_DP + (ICON_BUTTON_SLOT_DP − ICON_BUTTON_VISUAL_DP) / 2`
-     * (Editor AppBar `trailingLeft(0)` 과 동일 산식, Planning §4.6.1 앵커 3 갱신 손계산 근거).
+     * (Editor AppBar `trailingLeft(0)` 과 동일 산식).
      *
      * AppBar 는 top:0/left:0 full-width 밴드(프레임 직속, 폭 = 프레임 폭)이므로 그 폭이 곧
      * Import 아이콘의 부모 기준 좌표계다 — auto 마진 유동이 아니라 절대 좌표 배치다(C4).
      */
     private fun libraryAppBar(showImportIcon: Boolean): String {
-        val appbarWidthDp = DesignPreviewProfile.LOGICAL_WIDTH_DP
+        val appbarWidthDp = DesignPreviewProfile.BASE.logicalWidthDp
         val appbarPaddingDp = 4.0
         val titleLeft = 16.0
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0 // title-large lineHeight 28 — editorAppBar 동형
@@ -1385,7 +1385,7 @@ object DesignPreviewChromeMockupGenerator {
 
         val fabSize = 56.0
         appendLine(
-            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.LOGICAL_WIDTH_DP - fabSize - 24.0).px()}; " +
+            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.BASE.logicalWidthDp - fabSize - 24.0).px()}; " +
                 "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
                 "height:${fabSize.px()};\">+</div>"
         )
@@ -1400,7 +1400,7 @@ object DesignPreviewChromeMockupGenerator {
         // 부제(bodyMedium lineHeight 20) 수직 블록 전체를 centerY 기준으로 센터링한다
         // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러 —
         // 중앙 배치 산술 자체(centerX/centerY = 프레임 절반)는 기존 그대로 유지).
-        val centerX = DesignPreviewProfile.LOGICAL_WIDTH_DP / 2.0
+        val centerX = DesignPreviewProfile.BASE.logicalWidthDp / 2.0
         val centerY = FULL_HEIGHT_DP / 2.0
         val iconSizeDp = 80.0
         val iconTitleGapDp = 16.0
@@ -1433,7 +1433,7 @@ object DesignPreviewChromeMockupGenerator {
         )
         val fabSize = 56.0
         appendLine(
-            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.LOGICAL_WIDTH_DP - fabSize - 24.0).px()}; " +
+            "<div class=\"chrome-fab\" style=\"left:${(DesignPreviewProfile.BASE.logicalWidthDp - fabSize - 24.0).px()}; " +
                 "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
                 "height:${fabSize.px()};\">+</div>"
         )
@@ -1531,9 +1531,9 @@ object DesignPreviewChromeMockupGenerator {
         )
     }
 
-    /** dp/sp 수치를 Preview 규약 C2 단일 배율(`s = 1.75`)로 절대 px 문자열로 사상한다. */
+    /** dp 수치를 Preview 규약 C2 기본점(280dpi, `s = 1.75`) 배율로 절대 px 문자열로 사상한다. */
     private fun Double.px(): String =
-        DesignPreviewProfile.scaleToPx(this).formatPx()
+        DesignPreviewProfile.BASE.dpToPx(this).formatPx()
 
     /**
      * 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다.
