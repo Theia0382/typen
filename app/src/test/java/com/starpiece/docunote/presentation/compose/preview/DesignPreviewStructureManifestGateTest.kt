@@ -21,7 +21,12 @@ import org.junit.Test
  */
 class DesignPreviewStructureManifestGateTest {
 
-    private val chromeMockup = DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE)
+    /**
+     * required-set 은 프로파일 불변이다(§6.2 — chrome-card=3 유지) — 밀도 5세트 전건에서
+     * 구조가 동일한지 이 목록을 순회해 확인한다(단일 BASE 인스턴스만으로는 다른 4개 세트의
+     * 구조 회귀를 놓친다).
+     */
+    private val chromeMockups = DesignPreviewProfile.DISPLAY_PROFILES.map { DesignPreviewChromeMockupGenerator(it) }
 
     /**
      * class 속성 내 임의 위치의 [token] 완전 일치 출현 수 — 1순위 전용 카운터와 달리
@@ -60,8 +65,10 @@ class DesignPreviewStructureManifestGateTest {
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT,
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_CUSTOM_MARGIN
         )
-        val violations = toolbarVariants.flatMap { variant ->
-            violationsFor(chromeMockup.stageContent(variant), variant.name, requiredSet)
+        val violations = chromeMockups.flatMap { mockup ->
+            toolbarVariants.flatMap { variant ->
+                violationsFor(mockup.stageContent(variant), "${variant.name}", requiredSet)
+            }
         }
         assertWithMessage("T1 위반 ${violations.size}건:\n${violations.joinToString("\n")}")
             .that(violations).isEmpty()
@@ -71,20 +78,22 @@ class DesignPreviewStructureManifestGateTest {
 
     @Test
     fun `T2 LIBRARY 계열이 required-set을 만족한다`() {
-        val libraryContent =
-            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY)
-        val libraryEmptyContent =
-            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY_EMPTY)
+        val violations = chromeMockups.flatMap { mockup ->
+            val libraryContent =
+                mockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY)
+            val libraryEmptyContent =
+                mockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY_EMPTY)
 
-        val violations = violationsFor(
-            libraryContent,
-            "LIBRARY",
-            mapOf("chrome-appbar" to 1, "chrome-card" to 3, "chrome-card-thumb" to 3, "chrome-fab" to 1)
-        ) + violationsFor(
-            libraryEmptyContent,
-            "LIBRARY_EMPTY",
-            mapOf("chrome-appbar" to 1, "chrome-fab" to 1)
-        )
+            violationsFor(
+                libraryContent,
+                "LIBRARY",
+                mapOf("chrome-appbar" to 1, "chrome-card" to 3, "chrome-card-thumb" to 3, "chrome-fab" to 1)
+            ) + violationsFor(
+                libraryEmptyContent,
+                "LIBRARY_EMPTY",
+                mapOf("chrome-appbar" to 1, "chrome-fab" to 1)
+            )
+        }
         assertWithMessage("T2 위반 ${violations.size}건:\n${violations.joinToString("\n")}")
             .that(violations).isEmpty()
     }
@@ -93,13 +102,15 @@ class DesignPreviewStructureManifestGateTest {
 
     @Test
     fun `T3 OVERLAYS가 required-set을 만족한다`() {
-        val content =
-            chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS)
-        val violations = violationsFor(
-            content,
-            "OVERLAYS",
-            mapOf("chrome-dialog" to 3, "chrome-dialog-scrim" to 3, "chrome-snackbar" to 1, "chrome-menu" to 2)
-        )
+        val violations = chromeMockups.flatMap { mockup ->
+            val content =
+                mockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.OVERLAYS)
+            violationsFor(
+                content,
+                "OVERLAYS",
+                mapOf("chrome-dialog" to 3, "chrome-dialog-scrim" to 3, "chrome-snackbar" to 1, "chrome-menu" to 2)
+            )
+        }
         assertWithMessage("T3 위반 ${violations.size}건:\n${violations.joinToString("\n")}")
             .that(violations).isEmpty()
     }

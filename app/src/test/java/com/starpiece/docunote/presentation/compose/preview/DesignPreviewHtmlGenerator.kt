@@ -121,7 +121,9 @@ object DesignPreviewHtmlGenerator {
                 )
             )
             appendLine("<div class=\"viewer-chrome\">")
-            append(DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE).generate())
+            for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+                append(DesignPreviewChromeMockupGenerator(profile).generate())
+            }
             appendLine("</div>")
             appendLine("</div>")
             appendLine("</div>")
@@ -211,7 +213,25 @@ object DesignPreviewHtmlGenerator {
         appendLine("  gap: ${COLOR_GRID_GAP.px()};")
         appendLine("}")
         appendLine(".shape-swatch { display: flex; align-items: center; justify-content: center; font-size: 13px; }")
-        append(DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE).css())
+        // 밀도 5세트 ds 스코프 블록 — 프레임/corner 오버라이드 + chrome 콘텐츠 CSS(§3.3).
+        // 각 chrome `<section>` 은 정확히 하나의 `stage--ds-{D}` 마커만 갖기 때문에(상호
+        // 배타적 셀렉터) 이 5벌은 서로 충돌하지 않는다 — cascade 순서는 무관하다.
+        for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+            val scopeSelector = ".viewer-chrome .stage--ds-${profile.densityDpi}"
+            appendLine("$scopeSelector {")
+            appendLine("  width: ${profile.frameWidthPx.px()};")
+            appendLine("  height: ${profile.frameHeightPx.px()};")
+            for (corner in corners) {
+                appendLine("  --md-sys-shape-corner-${corner.cssVarSuffix}: ${profile.dpToPx(corner.dp).px()};")
+            }
+            appendLine("}")
+            append(
+                DesignPreviewChromeMockupGenerator.scopeCss(
+                    DesignPreviewChromeMockupGenerator(profile).css(),
+                    scopeSelector
+                )
+            )
+        }
         // 뷰어 CSS 는 변수/콘텐츠 블록 훨씬 뒤에 emit — 표시 규칙 선택자(`body.viewer-theme-*`)가
         // G-emit 헬퍼의 행-앵커 정규식과 비매치이도록 이중 방어한다(V-5·게이트-G).
         append(DesignPreviewViewerGenerator.css())
@@ -228,7 +248,9 @@ object DesignPreviewHtmlGenerator {
         shapesTop: Double
     ): String = buildString {
         appendLine("<section class=\"stage $stageClass\" style=\"background: var(--md-sys-color-background); color: var(--md-sys-color-on-background);\">")
-        appendLine("<h2 class=\"stage-heading\">$heading</h2>")
+        // 갤러리는 밀도·폰트 스케일 축 무관 상시 기준점 표시다(D59) — 혼동 차단을 위해 헤딩에
+        // 기준점을 명시 병기한다.
+        appendLine("<h2 class=\"stage-heading\">$heading (기준점 280dpi · 글꼴 100% 고정)</h2>")
         appendLine("<div class=\"color-grid\" style=\"top: ${colorsTop.px()};\">")
         for (color in colors) {
             appendLine(

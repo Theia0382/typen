@@ -170,6 +170,23 @@ class DesignPreviewGeneratorTest : BaseTest() {
         // 약한 replica 성격을 보강한다(1691dp × 1.75 / 1056dp × 1.75 손계산 값).
         assertThat(generatedHtml).contains("width: 2959.25px")
         assertThat(generatedHtml).contains("height: 1848.00px")
+
+        // 프레임 pin 점별 5쌍 확장(§1.2 표 손계산) — 밀도 세트별 `.viewer-chrome .stage--ds-{D}`
+        // 오버라이드 블록의 width/height 리터럴. DS2 가 AppBar/Toolbar/패널 keystone 을 전담하는
+        // 것과 달리, 이 테스트는 프레임 W/H 그 자체(순수 CSS 블록 값)만 다룬다.
+        val framePins = mapOf(
+            240 to ("2959.50px" to "1848.00px"),
+            280 to ("2959.25px" to "1848.00px"),
+            320 to ("2960.00px" to "1848.00px"),
+            360 to ("2958.75px" to "1847.25px"),
+            420 to ("2958.38px" to "1848.00px")
+        )
+        for ((dpi, expected) in framePins) {
+            val (w, h) = expected
+            assertThat(generatedHtml).contains(".viewer-chrome .stage--ds-$dpi {")
+            assertThat(generatedHtml).contains("width: $w;")
+            assertThat(generatedHtml).contains("height: $h;")
+        }
     }
 
     @Test
@@ -454,6 +471,10 @@ class DesignPreviewGeneratorTest : BaseTest() {
         assertThat(html).contains("width: 2959.25px")
         // em 경로 양성 pin — px 만 고정하고 em 이 Locale.ROOT 를 놓친 회귀도 이 단언이 RED 로 포착한다.
         assertThat(html).contains("--md-sys-typescale-body-large-tracking: 0.0313em")
+        // 신 리터럴 pin — 360dpi ds 스코프 블록은 절삭 유래 서브픽셀 프레임 높이(1847.25px)를
+        // emit 한다(§1.2 표). 위 두 pin 은 밀도 파라메트릭화 이전부터 존재하던 값이라 이 새
+        // emit 경로(ds 스코프 루프)의 Locale 안전성은 별도로 확인해야 한다.
+        assertThat(html).contains("height: 1847.25px;")
     }
 
     // ========== oracle 헬퍼 (실 산출물 텍스트 파싱 — replica 아님) ==========

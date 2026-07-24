@@ -142,12 +142,80 @@ class DesignPreviewContainmentGateTest : BaseTest() {
     )
 
     companion object {
-        /** 프레임 폭(px) — 1691dp × 1.75 손계산 (생성기 상수 재유도 금지). */
+        /** 프레임 폭(px) — 1691dp × 1.75 손계산(갤러리 기준점 — 생성기 상수 재유도 금지). */
         private const val FRAME_WIDTH_PX = 2959.25
 
-        /** 프레임 높이(px) — 1056dp × 1.75 손계산. */
+        /** 프레임 높이(px) — 1056dp × 1.75 손계산(갤러리 기준점). */
         private const val FRAME_HEIGHT_PX = 1848.00
+
+        /** chrome 이전에 emit 되는 갤러리 섹션 수(DS1 폐쇄 계수 — light+dark 2개, ds 무관). */
+        private const val GALLERY_SECTION_COUNT = 2
+
+        /** 밀도 세트 하나가 차지하는 chrome 섹션 수(12 변형 × light/dark 2 — DS1 폐쇄 계수). */
+        private const val SECTIONS_PER_DENSITY_SET = 24
+
+        /**
+         * Editor 패널 예산이 [DesignPreviewChromeMockupGenerator] 의 실측 최장 콘텐츠 종단보다
+         * 작은 밀도 집합(§3.4) — 이 집합의 chrome-toolbar 하위 박스는 CT-3 세로 상한(overflow)
+         * 검사만 면제된다(수평·기점 검사는 전 프로파일 유지). 폐쇄 열거 — 생성기의
+         * `VERTICAL_BUDGET_SHORTFALL_DENSITIES` 와 값만 대응할 뿐 그 상수를 참조하지 않는다
+         * (독립 손계산 리터럴, replica 금지).
+         */
+        private val VERTICAL_BUDGET_EXEMPT_DENSITIES = setOf(320, 360, 420)
+
+        /**
+         * 밀도별 프레임 폭(px) — §1.2 표 손계산(반올림 2자리 리터럴). 실제 emit 은 이 값을
+         * [formatPx] 로 반올림한 문자열이므로, containment 비교 상대 값도 반올림 후 값을
+         * 써야 한다 — [DesignPreviewDisplayProfile.frameWidthPx] 의 미반올림 원시 double(예:
+         * 420dpi 2958.375)을 그대로 쓰면 파싱된 자식 폭(반올림 2958.38)과 0.005 격차가 생겨
+         * 참 위반이 아닌데도 RED 가 된다 — 생성기 프로퍼티 재유도가 아니라 독립 손계산 pin.
+         */
+        private val DENSITY_FRAME_WIDTH_PX = mapOf(
+            240 to 2959.50, 280 to 2959.25, 320 to 2960.00, 360 to 2958.75, 420 to 2958.38
+        )
+
+        /** 밀도별 프레임 높이(px) — §1.2 표 손계산(반올림 2자리 리터럴, 위와 동일 사유). */
+        private val DENSITY_FRAME_HEIGHT_PX = mapOf(
+            240 to 1848.00, 280 to 1848.00, 320 to 1848.00, 360 to 1847.25, 420 to 1848.00
+        )
     }
+
+    /**
+     * [stage] 가 속한 밀도 프로파일 — emit 순서(ds 외측 루프·변형 내측 루프, §3.3)가 만드는
+     * 구조적 색인이다: 갤러리 [GALLERY_SECTION_COUNT]개 다음, [SECTIONS_PER_DENSITY_SET]개씩
+     * [DesignPreviewProfile.DISPLAY_PROFILES] 순서대로 밀도 세트가 이어진다. 생성기 상수를
+     * import 하지 않고 이 색인 산술만으로 도출한다(호출은 chrome 스테이지에 한정).
+     */
+    private fun densityProfileForChromeStage(stage: PreviewHtmlBoxParser.StageBoxes): DesignPreviewDisplayProfile {
+        check(stage.isChrome) { "gallery 스테이지는 밀도 프로파일이 없다: stage${stage.stageIndex}" }
+        val chromeLocalIndex = stage.stageIndex - GALLERY_SECTION_COUNT
+        val profileIndex = chromeLocalIndex / SECTIONS_PER_DENSITY_SET
+        return DesignPreviewProfile.DISPLAY_PROFILES[profileIndex]
+    }
+
+    /** [stage] 의 프레임 폭(px) — 갤러리는 기준점 상수, chrome 은 소속 밀도 세트의 반올림 pin. */
+    private fun stageFrameWidth(stage: PreviewHtmlBoxParser.StageBoxes): Double =
+        if (stage.isChrome) {
+            DENSITY_FRAME_WIDTH_PX.getValue(densityProfileForChromeStage(stage).densityDpi)
+        } else {
+            FRAME_WIDTH_PX
+        }
+
+    /** [stage] 의 프레임 높이(px) — 갤러리는 기준점 상수, chrome 은 소속 밀도 세트의 반올림 pin. */
+    private fun stageFrameHeight(stage: PreviewHtmlBoxParser.StageBoxes): Double =
+        if (stage.isChrome) {
+            DENSITY_FRAME_HEIGHT_PX.getValue(densityProfileForChromeStage(stage).densityDpi)
+        } else {
+            FRAME_HEIGHT_PX
+        }
+
+    /**
+     * [root] 자신을 제외한 모든 positioned 후손을 평평하게 나열한다 — CT-3 의 chrome-toolbar
+     * 세로 상한 면제 대상(§3.4)을 식별하는 데 쓰인다. [PreviewHtmlBoxParser.Box] 는 일반
+     * class(참조 동일성)라 반환된 인스턴스를 `Set` 원소로 그대로 식별 키에 쓸 수 있다.
+     */
+    private fun PreviewHtmlBoxParser.Box.descendants(): List<PreviewHtmlBoxParser.Box> =
+        children.flatMap { listOf(it) + it.descendants() }
 
     private val CLASS_GEOMETRY: Map<String, PreviewHtmlBoxParser.BoxGeometry> by lazy {
         CLASS_GEOMETRY_TABLE.associate { it.className to it.geometry }
@@ -176,30 +244,31 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         return ancestorSum + ownTop
     }
 
-    /** [box] 의 부모 폭 — 최근접 positioned 조상의 폭, 스테이지 직속이면 프레임 폭. */
-    private fun parentWidth(box: PreviewHtmlBoxParser.Box): Double =
+    /** [box] 의 부모 폭 — 최근접 positioned 조상의 폭, 스테이지 직속이면 그 스테이지의 [frameW]. */
+    private fun parentWidth(box: PreviewHtmlBoxParser.Box, frameW: Double): Double =
         box.parentChain.firstOrNull()?.width
-            ?: FRAME_WIDTH_PX.takeIf { box.parentChain.isEmpty() }
+            ?: frameW.takeIf { box.parentChain.isEmpty() }
             ?: error("부모 폭 부재 — CT-1 전제 위반(컨테이너는 폭을 가져야 함): ${box.classes}")
 
-    /** [box] 의 부모 높이 — 최근접 positioned 조상의 높이, 스테이지 직속이면 프레임 높이. */
-    private fun parentHeight(box: PreviewHtmlBoxParser.Box): Double =
+    /** [box] 의 부모 높이 — 최근접 positioned 조상의 높이, 스테이지 직속이면 그 스테이지의 [frameH]. */
+    private fun parentHeight(box: PreviewHtmlBoxParser.Box, frameH: Double): Double =
         box.parentChain.firstOrNull()?.height
-            ?: FRAME_HEIGHT_PX.takeIf { box.parentChain.isEmpty() }
+            ?: frameH.takeIf { box.parentChain.isEmpty() }
             ?: error("부모 높이 부재 — CT-3 전제 위반(컨테이너는 높이를 가져야 함): ${box.classes}")
 
     private fun stageLabel(stage: PreviewHtmlBoxParser.StageBoxes): String =
         "stage${stage.stageIndex}(${if (stage.isChrome) "chrome" else "gallery"})"
 
-    // ===== CT-1: 부모 층위 수평 containment — 전 산출물(갤러리 2 + chrome 24) =====
+    // ===== CT-1: 부모 층위 수평 containment — 전 산출물(갤러리 2 + chrome 120) =====
 
     @Test
     fun `CT-1 부모 층위 수평 containment 이 전 산출물에서 성립한다`() {
         val violations = mutableListOf<String>()
         val violatingStages = mutableSetOf<Int>()
         for (stage in stages) {
+            val frameW = stageFrameWidth(stage)
             for (box in stage.flatten()) {
-                val parentW = parentWidth(box)
+                val parentW = parentWidth(box, frameW)
                 when {
                     box.geometry.isRightAnchored -> {
                         val right = requireNotNull(box.geometry.right)
@@ -244,6 +313,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         val violations = mutableListOf<String>()
         val violatingStages = mutableSetOf<Int>()
         for (stage in stages) {
+            val frameW = stageFrameWidth(stage)
             for (box in stage.flatten()) {
                 if (box.geometry.isRightAnchored) continue // 프레임 층위 제외(클래스 KDoc 근거)
                 val effX = effectiveLeft(box) ?: continue
@@ -252,9 +322,9 @@ class DesignPreviewContainmentGateTest : BaseTest() {
                     violatingStages += stage.stageIndex
                 }
                 val width = box.geometry.width
-                if (width != null && effX + width > FRAME_WIDTH_PX) {
+                if (width != null && effX + width > frameW) {
                     violations += "${stageLabel(stage)} ${box.classes}: " +
-                        "실효x=$effX + width=$width > $FRAME_WIDTH_PX"
+                        "실효x=$effX + width=$width > $frameW"
                     violatingStages += stage.stageIndex
                 }
             }
@@ -265,15 +335,35 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         ).that(violations).isEmpty()
     }
 
-    // ===== CT-3: 수직 containment — chrome 24섹션 한정(D23=B, 갤러리 수직은 F-2 존치) =====
+    // ===== CT-3: 수직 containment — chrome 120섹션 한정(D23=B, 갤러리 수직은 F-2 존치) =====
+
+    /**
+     * CT-3 세로 상한(overflow) 검사를 면제할 [stage] 의 chrome-toolbar 하위 박스 집합(§3.4) —
+     * [VERTICAL_BUDGET_EXEMPT_DENSITIES] 에 속한 밀도의 chrome 스테이지에서만, `.chrome-toolbar`
+     * 최상위 박스의 후손(자신 제외)이 대상이다. 기점(top/실효y ≥ 0)·수평 검사는 이 집합과
+     * 무관하게 전 프로파일 유지된다.
+     */
+    private fun toolbarOverflowExemptBoxes(
+        stage: PreviewHtmlBoxParser.StageBoxes
+    ): Set<PreviewHtmlBoxParser.Box> {
+        if (!stage.isChrome) return emptySet()
+        if (densityProfileForChromeStage(stage).densityDpi !in VERTICAL_BUDGET_EXEMPT_DENSITIES) return emptySet()
+        return stage.rootBoxes
+            .filter { "chrome-toolbar" in it.classes }
+            .flatMap { it.descendants() }
+            .toSet()
+    }
 
     @Test
     fun `CT-3 부모·프레임 층위 수직 containment 이 chrome 스테이지에서 성립한다`() {
         val violations = mutableListOf<String>()
         val violatingStages = mutableSetOf<Int>()
         for (stage in chromeStages) {
+            val frameH = stageFrameHeight(stage)
+            val overflowExempt = toolbarOverflowExemptBoxes(stage)
             for (box in stage.flatten()) {
-                val parentH = parentHeight(box)
+                val exempt = box in overflowExempt
+                val parentH = parentHeight(box, frameH)
                 val top = box.geometry.top
                 if (top != null) {
                     if (top < 0.0) {
@@ -281,7 +371,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
                         violatingStages += stage.stageIndex
                     }
                     val height = box.geometry.height
-                    if (height != null && top + height > parentH) {
+                    if (!exempt && height != null && top + height > parentH) {
                         violations += "${stageLabel(stage)} ${box.classes}: " +
                             "top=$top + height=$height > parent.height=$parentH"
                         violatingStages += stage.stageIndex
@@ -294,9 +384,9 @@ class DesignPreviewContainmentGateTest : BaseTest() {
                         violatingStages += stage.stageIndex
                     }
                     val height = box.geometry.height
-                    if (height != null && effY + height > FRAME_HEIGHT_PX) {
+                    if (!exempt && height != null && effY + height > frameH) {
                         violations += "${stageLabel(stage)} ${box.classes}: " +
-                            "실효y=$effY + height=$height > $FRAME_HEIGHT_PX"
+                            "실효y=$effY + height=$height > $frameH"
                         violatingStages += stage.stageIndex
                     }
                 }
@@ -306,6 +396,24 @@ class DesignPreviewContainmentGateTest : BaseTest() {
             "CT-3 위반 섹션 수=${violatingStages.size}, 위반 박스 수=${violations.size}, " +
                 "예시(최대 5건):\n${violations.take(5).joinToString("\n")}"
         ).that(violations).isEmpty()
+    }
+
+    @Test
+    fun `CT-3 면제 대상 프로파일 320,360,420 에서 chrome-toolbar 하위 박스가 실제로 면제된다`() {
+        // 면제 조건 자체(예산 < 체인)를 손계산 리터럴로 pin 한다 — 면제가 무제한 확장되지
+        // 않도록 대상 집합이 정확히 {320, 360, 420} 인지, 그리고 그 세 프로파일에서 면제
+        // 대상 박스가 실제로 1건 이상 존재하는지(면제 로직이 공집합으로 조용히 무력화되지
+        // 않았는지) 확인한다.
+        assertThat(VERTICAL_BUDGET_EXEMPT_DENSITIES).containsExactly(320, 360, 420)
+        for (stage in chromeStages) {
+            if (!stage.isChrome) continue
+            val dpi = densityProfileForChromeStage(stage).densityDpi
+            if (dpi !in VERTICAL_BUDGET_EXEMPT_DENSITIES) continue
+            val toolbarBoxes = stage.rootBoxes.filter { "chrome-toolbar" in it.classes }
+            if (toolbarBoxes.isEmpty()) continue // LIBRARY/LIBRARY_EMPTY/OVERLAYS 는 toolbar 부재
+            assertWithMessage("${stageLabel(stage)}(${dpi}dpi) chrome-toolbar 하위 면제 대상 박스가 비어 있다")
+                .that(toolbarOverflowExemptBoxes(stage)).isNotEmpty()
+        }
     }
 
     // ===== class 기하 테이블 — CSS drift pin (D24=A) =====
@@ -321,25 +429,33 @@ class DesignPreviewContainmentGateTest : BaseTest() {
     // ===== CT-4: 게이트 자기 무결성 =====
 
     @Test
-    fun `CT-4 섹션 수는 갤러리 2 + chrome 24 = 26 이다`() {
-        assertThat(stages).hasSize(26)
+    fun `CT-4 섹션 수는 갤러리 2 + chrome 120 = 122 이다`() {
+        assertThat(stages).hasSize(122)
         assertThat(galleryStages).hasSize(2)
-        assertThat(chromeStages).hasSize(24)
+        assertThat(chromeStages).hasSize(120)
     }
 
     @Test
     fun `CT-4 파싱된 positioned 박스 총수가 보수적 하한을 상회한다`() {
         val total = stages.sumOf { it.flatten().size }
-        // 보수적 하한 — chrome 24섹션 × 최소 십수 박스 수준의 손확정 리터럴(산출물 정확 개수
-        // 재유도 아님). 빈 파싱·파서 조기 종료 false-green 을 차단한다.
-        assertWithMessage("파싱된 박스 총수=$total").that(total).isAtLeast(500)
+        // 보수적 하한 — chrome 120섹션(밀도 5세트 × 24) × 최소 십수 박스 수준의 손확정
+        // 리터럴(산출물 정확 개수 재유도 아님). 빈 파싱·파서 조기 종료 false-green 을 차단한다.
+        assertWithMessage("파싱된 박스 총수=$total").that(total).isAtLeast(2500)
     }
 
     @Test
-    fun `CT-4 양성 실효좌표 앵커 4건 — 상이한 오프셋 합산 경로를 각각 값으로 입증한다`() {
+    fun `CT-4 양성 실효좌표 앵커 5건 — 상이한 오프셋 합산 경로를 각각 값으로 입증한다`() {
+        // 밀도 세트 emit 순서(ds 외측 루프)는 DesignPreviewProfile.DISPLAY_PROFILES 순서
+        // [240, 280, 320, 360, 420] 다 — 280dpi(BASE) 는 두 번째 세트라 chrome 로컬 색인
+        // 24(=SECTIONS_PER_DENSITY_SET)만큼 오프셋된다. 앵커 1~3 은 기존 280dpi 기준 손계산을
+        // 그대로 유지하고 색인만 이 오프셋을 반영한다.
+        val baseSetOffset = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(DesignPreviewProfile.BASE) *
+            SECTIONS_PER_DENSITY_SET
+        check(baseSetOffset == 24) { "BASE(280dpi) 는 두 번째 밀도 세트여야 한다 — 실제 오프셋=$baseSetOffset" }
+
         // 앵커 1 — HOME Light "폰트 크기" chrome-label (패널 중첩, 다중 appendLine 경로).
         val homeLight = chromeStages[
-            DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT.ordinal * 2
+            baseSetOffset + DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT.ordinal * 2
         ]
         val firstLabel = homeLight.flatten().first { "chrome-label" in it.classes }
         assertWithMessage("HOME Light 첫 chrome-label 실효 x").that(effectiveLeft(firstLabel)).isEqualTo(2567.25)
@@ -355,18 +471,30 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         // Library AppBar Import 아이콘 이원 모델(D51=A) — visual left = 1691−4−48+(48−40)/2 =
         // 1643dp → 실효 1643×1.75 (Editor AppBar trailing 산식과 동형 손계산, Planning §4.6.1).
         val libraryLight = chromeStages[
-            DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY.ordinal * 2
+            baseSetOffset + DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY.ordinal * 2
         ]
         val importIconBtn = libraryLight.flatten().first { "chrome-icon-btn" in it.classes }
         assertWithMessage("LIBRARY appbar icon-btn 실효 x").that(effectiveLeft(importIconBtn))
             .isEqualTo(2875.25)
 
-        // 앵커 4 — 갤러리 .color-grid 실효 우단(grid-template-columns 폭 파생 경로, R9).
+        // 앵커 4 — 갤러리 .color-grid 실효 우단(grid-template-columns 폭 파생 경로, R9 — 밀도
+        // 무관, 갤러리는 상시 기준점).
         val galleryLight = galleryStages[0]
         val colorGrid = galleryLight.flatten().first { "color-grid" in it.classes }
         val derivedWidth = deriveClassGridWidth("color-grid")
         val effectiveRight = requireNotNull(effectiveLeft(colorGrid)) + derivedWidth
         assertWithMessage(".color-grid 실효 우단").that(effectiveRight).isEqualTo(2860.00)
+
+        // 앵커 5(비기본점 신설) — 420dpi(다섯 번째·마지막 세트, 로컬 오프셋 96) LIBRARY appbar
+        // Import 아이콘. visual left = 1127(420dpi logicalWidthDp) − 4 − 48 + (48−40)/2 = 1079dp
+        // → 실효 1079 × 2.625(s) = 2832.375 → 2 소수 반올림 2832.38(앵커 3 과 동형 손계산).
+        val library420Set = 4 * SECTIONS_PER_DENSITY_SET
+        val library420Light = chromeStages[
+            library420Set + DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY.ordinal * 2
+        ]
+        val importIconBtn420 = library420Light.flatten().first { "chrome-icon-btn" in it.classes }
+        assertWithMessage("420dpi LIBRARY appbar icon-btn 실효 x").that(effectiveLeft(importIconBtn420))
+            .isEqualTo(2832.38)
     }
 
     /**
@@ -386,7 +514,12 @@ class DesignPreviewContainmentGateTest : BaseTest() {
 
     @Test
     fun `CT-4 positioned 검출 완전성 — CSS position 보유 콘텐츠 class 전건이 검출 가능하다`() {
-        val positionedClasses = Regex("""(?m)^\.([a-zA-Z0-9-]+)[^{}]*\{([^{}]*)}""")
+        // 규칙 선택자가 `.viewer-chrome .stage--ds-{D} .chrome-X {` 형 ds 스코프 접두(§3.3)를
+        // 가질 수 있어, 여는 행 맨 앞 토큰이 아니라 `{` 바로 앞의 마지막 leaf 토큰을 캡처한다
+        // (접두 세그먼트는 비capture 그룹으로 0개 이상 건너뛴다 — 단일 토큰 규칙도 계속 매치).
+        val positionedClasses = Regex(
+            """(?m)^(?:\.[\w-]+(?::[\w-]+)?\s+)*\.([a-zA-Z0-9-]+)(?::[a-zA-Z-]+)?\s*\{([^{}]*)}"""
+        )
             .findAll(styleBlock)
             .filter { Regex("""position:\s*(absolute|relative)""").containsMatchIn(it.groupValues[2]) }
             .map { it.groupValues[1] }

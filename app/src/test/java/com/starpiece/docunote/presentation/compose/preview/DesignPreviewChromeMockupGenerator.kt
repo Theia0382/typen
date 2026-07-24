@@ -51,6 +51,29 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     private val EDITOR_PANEL_HEIGHT_DP = FULL_HEIGHT_DP - APPBAR_HEIGHT_DP
 
     /**
+     * Toolbar 계열 스테이지의 실측 최장 콘텐츠 종단(패널-상대 y, dp) — `INSERT_SOLID_FILL` 변형의
+     * [Cursor] 진행이 마지막 요소를 emit 한 뒤 도달하는 `y` 를 그대로 읽는다(별도 손계산
+     * 재유도 없음, 값 SSoT 는 [insertTabContent] 의 [Cursor] 진행 단 하나). `Cursor.advance` 는
+     * 매 요소 뒤에 탭 `spacing` 을 더하므로 이 값은 마지막 요소의 시각적 하단보다 그 `spacing`
+     * 만큼 크다 — "다음 요소가 있었다면 시작했을 y" 이며, 보수적(더 큰) 종단으로 쓰기에
+     * 안전하다. [Cursor] 는 dp 공간에서 진행하므로 이 값은 밀도([profile])와 무관하게 동일하다.
+     *
+     * 밀도 320 이상에서 Editor 패널 예산([EDITOR_PANEL_HEIGHT_DP])이 이 종단보다 작아진다
+     * (§1.2 표) — `InsertTab`/`LayoutTab` 은 실코드에 `verticalScroll` 이 있어 무해하지만,
+     * `HomeTab`/`DrawTab` 은 스크롤이 없어 하단 컨트롤이 실기기에서도 화면 밖으로 밀려날 수
+     * 있다(§3.4 — [badgeTextFor] 부기의 계산 원천).
+     */
+    private val toolbarWorstChainDp: Double by lazy {
+        var bottomDp = 0.0
+        insertTabContent(
+            shapeStyle = ShapeStyle.DEFAULT.withFillType(FillType.SOLID),
+            selectedShapeIndex = 1,
+            chainBottomDpOut = { bottomDp = it }
+        )
+        bottomDp
+    }
+
+    /**
      * 도형 grid 셀 폭의 intrinsic-hug 근사 — h패딩 24dp(양쪽 12dp) + max(아이콘 20dp,
      * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
      * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
@@ -68,6 +91,40 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         )
     }
 
+    /**
+     * [variant] 의 badge 문자열 — 기본 배지에 이 인스턴스가 emit 하는 밀도(dpi)를 병기하고,
+     * Toolbar 세로 예산([EDITOR_PANEL_HEIGHT_DP])이 실측 최장 콘텐츠 종단([toolbarWorstChainDp])
+     * 보다 작은 프로파일([VERTICAL_BUDGET_SHORTFALL_DENSITIES])에서 HOME/DRAW 탭 변형이면
+     * 화면 밖으로 밀려나는 하단 여유분을 기계 산출해 부기한다 — HOME/DRAW 는 실코드에 스크롤이
+     * 없어 실기기에서도 도달 불가 가능성이 있다(INSERT/LAYOUT 은 실코드 `verticalScroll` 이
+     * 있어 이 위험에서 제외된다, §3.4).
+     */
+    private fun badgeTextFor(variant: ChromeStageVariant): String {
+        val base = "${variant.badge} — ${profile.densityDpi}dpi"
+        val activeTab = activeTabFor(variant)
+        val isShortfallDensity = profile.densityDpi in VERTICAL_BUDGET_SHORTFALL_DENSITIES
+        val isNonScrollingTab = activeTab == ChromeTab.HOME || activeTab == ChromeTab.DRAW
+        if (!isShortfallDensity || !isNonScrollingTab) return base
+        val shortfallDp = (toolbarWorstChainDp - EDITOR_PANEL_HEIGHT_DP).toInt()
+        return "$base · 세로 예산 초과 — 하단 ${shortfallDp}dp 화면 밖(HOME/DRAW 는 실코드 무스크롤)"
+    }
+
+    /** [variant] 가 [editorShell] 로 조립되는 경우의 활성 탭 — 그 외(Library/Overlays)는 `null`. */
+    private fun activeTabFor(variant: ChromeStageVariant): ChromeTab? = when (variant) {
+        ChromeStageVariant.HOME_DEFAULT -> ChromeTab.HOME
+        ChromeStageVariant.DRAW_DEFAULT,
+        ChromeStageVariant.DRAW_HIGHLIGHTER,
+        ChromeStageVariant.DRAW_ERASER -> ChromeTab.DRAW
+        ChromeStageVariant.INSERT_DEFAULT,
+        ChromeStageVariant.INSERT_SOLID_FILL,
+        ChromeStageVariant.INSERT_IMAGE_SELECTED -> ChromeTab.INSERT
+        ChromeStageVariant.LAYOUT_DEFAULT,
+        ChromeStageVariant.LAYOUT_CUSTOM_MARGIN -> ChromeTab.LAYOUT
+        ChromeStageVariant.LIBRARY,
+        ChromeStageVariant.LIBRARY_EMPTY,
+        ChromeStageVariant.OVERLAYS -> null
+    }
+
     /** 실 Slider 의 `valueRange` 대비 [value] 의 fraction(0.0~1.0) — thumb/fill 위치 산식 SSoT. */
     private fun sliderFraction(value: Double, min: Double, max: Double): Double =
         (value - min) / (max - min)
@@ -83,6 +140,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         private const val THUMB_PANEL_WIDTH_DP = 120.0
         private const val TOOLBAR_WIDTH_DP = 240.0
+
+        /**
+         * Editor 패널 예산이 [toolbarWorstChainDp] 를 하회하는 밀도 집합(§1.2/§3.4 — 860/757/640dp
+         * < 890dp 안팎) — 폐쇄 열거다. 신규 밀도를 [DesignPreviewProfile.DISPLAY_PROFILES] 에
+         * 추가해도 이 집합은 자동 확장되지 않는다(면제·부기 범위가 무제한 확장되지 않도록 하는
+         * 의도적 제약).
+         */
+        private val VERTICAL_BUDGET_SHORTFALL_DENSITIES = setOf(320, 360, 420)
 
         /** M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유 (SSoT hoist). */
         private const val APPBAR_HEIGHT_DP = 64.0
@@ -272,6 +337,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val a = ((this ushr 24) and 0xFF) / 255.0
             return "rgba($r, $g, $b, ${a.formatDecimal(2)})"
         }
+
+        /** [css] 규칙 선택자 앞에 부여할 descendant 스코프 접두 정규식 — 매 규칙의 여는 행만 매치한다. */
+        private val CSS_RULE_OPEN = Regex("""(?m)^\.[A-Za-z0-9_-]+(?::[A-Za-z-]+)?\s*\{""")
+
+        /**
+         * [css] 의 각 규칙 선택자 앞에 [scopeSelector] 를 기계적으로 부여한다(§3.3 ds 스코프
+         * 5벌 emit) — 규칙 자체(속성·값·중첩 여부)는 그대로 두고 선택자만 감싼다.
+         *
+         * [css] 는 이 클래스의 [css] 가 emit 하는 형식(CSS 주석 없음, 매 규칙이
+         * `.class[:pseudo] {` 로 시작하는 행)만 전제한다 — 그 형식을 벗어나는 임의 CSS 텍스트
+         * 일반 파서가 아니다.
+         */
+        fun scopeCss(css: String, scopeSelector: String): String =
+            CSS_RULE_OPEN.replace(css) { match -> "$scopeSelector ${match.value}" }
     }
 
     // ===== 공개 API =====
@@ -612,7 +691,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         )
     }
 
-    /** 12개 chrome 목업 스테이지 쌍(Light/Dark 24 섹션)을 HTML 로 emit 한다. */
+    /**
+     * 12개 chrome 목업 스테이지 쌍(Light/Dark 24 섹션)을 이 인스턴스의 [profile] 밀도 세트로
+     * HTML 로 emit 한다. [DesignPreviewHtmlGenerator] 가 [DesignPreviewProfile.DISPLAY_PROFILES]
+     * 각 항목마다 이 인스턴스를 새로 만들어 호출해 밀도 5세트(총 120 섹션)를 조립한다.
+     */
     fun generate(): String = buildString {
         for (variant in ChromeStageVariant.entries) {
             append(stagePair(variant))
@@ -632,19 +715,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      */
     private fun stagePair(variant: ChromeStageVariant): String = buildString {
         val content = stageContent(variant)
-        val markers = stageMarkerClasses(variant)
+        val markers = "${stageMarkerClasses(variant)} stage--ds-${profile.densityDpi}"
+        val badgeText = badgeTextFor(variant)
         appendLine(
             "<section class=\"stage stage--light $markers\" " +
                 "style=\"background: var(--md-sys-color-background);\">"
         )
-        badge(variant.badge)
+        badge(badgeText)
         append(content)
         appendLine("</section>")
         appendLine(
             "<section class=\"stage stage--dark $markers\" " +
                 "style=\"background: var(--md-sys-color-background);\">"
         )
-        badge(variant.badge)
+        badge(badgeText)
         append(content)
         appendLine("</section>")
     }
@@ -1224,13 +1308,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * (`InsertTab.kt` 패널 전환 분기 대응). 도형 grid 는 두 경로 모두 항상 표시되며,
      * [selectedShapeIndex] 가 있는 항목만 선택 강조(`ShapeDrawing` 모드 1차 게이트 대응 —
      * Image 선택 중에는 항상 null 이라 무강조).
+     *
+     * [chainBottomDpOut] 이 주어지면 이 탭 콘텐츠의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
+     * 패널-상대 `y`(dp) 를 전달한다(탭 `spacing` 만큼 시각적 하단보다 큰 값 — [toolbarWorstChainDp]
+     * KDoc 참조) — [toolbarWorstChainDp] 가 소비하는 부수 출력 채널이다(별도 재계산 없음, 값
+     * SSoT 는 이 함수의 [Cursor] 진행 그 자체).
      */
     private fun insertTabContent(
         shapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
         selectedImageStyle: ImageStyle? = null,
-        selectedShapeIndex: Int? = null
-    ): String = buildString {
+        selectedShapeIndex: Int? = null,
+        chainBottomDpOut: ((Double) -> Unit)? = null
+    ): String {
         val c = Cursor(SECTION_SPACING_DP)
+        val html = buildString {
         c.label(this, "페이지")
         c.outlinedButton(this, "⊞ 페이지 나누기")
         c.divider(this)
@@ -1300,6 +1391,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
             }
         }
+        }
+        chainBottomDpOut?.invoke(c.y)
+        return html
     }
 
     /**
@@ -1479,64 +1573,87 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     // ===== 다이얼로그 · Snackbar · 선택 element 메뉴 =====
 
+    /**
+     * 다이얼로그 3개(Rename/Delete/LoadFailed) + Snackbar + 선택 element 메뉴 2종을 emit 한다.
+     *
+     * 다이얼로그 배열은 실기기에서 동시에 표시되지 않는 항목들을 나열하는 표현적(presentational)
+     * 갤러리 배치다 — 배열 자체의 밀도별 가변은 충실도 축이 아니다. 밀도가 좁아져 3개가 한
+     * 행에 들어가지 못하면(`x` 누적이 이 프로파일의 논리 폭 − 40dp 여백을 넘는 지점) 다음
+     * 행으로 넘어간다(행-wrap, §3.5). Snackbar·선택 메뉴는 실제로 쓰인 다이얼로그 행 수만큼
+     * 아래로 밀려 wrap 된 다이얼로그와 겹치지 않는다 — wrap 이 발동하지 않는 밀도(1행)에서는
+     * 이 계산이 기존 고정 오프셋과 정확히 같은 값을 낸다.
+     */
     private fun dialogsAndOverlays(): String = buildString {
         val dialogWidth = 420.0
         val gap = 40.0
-        var x = 40.0
-        val top = 60.0
+        val marginDp = 40.0
+        val startX = 40.0
+        val startY = 60.0
+        // 다이얼로그 시각 높이(스크림 포함, 260dp 고정 슬롯) — 행 사이 세로 피치로 그대로
+        // 재사용한다. 행 간 여백을 별도로 더하지 않는 것은 의도적이다 — 360/420dpi 2행 배치의
+        // 하단 Snackbar/메뉴가 프레임 세로 예산을 넘지 않으려면(§3.5 "세로 여유" 손계산) 이
+        // 피치가 최소여야 한다(스크림 높이만큼만 내려가면 앞 행 스크림과 겹치지 않고 맞닿는다 —
+        // 시각 결함 없이 예산도 지킨다).
+        val rowPitchDp = 260.0
 
-        // Rename Dialog
-        appendLine(
-            "<div class=\"chrome-dialog-scrim\" style=\"left:${(x - 20.0).px()}; top:${(top - 20.0).px()}; " +
-                "width:${(dialogWidth + 40.0).px()}; height:${260.0.px()};\"></div>"
-        )
-        appendLine(
-            "<div class=\"chrome-dialog\" style=\"left:${x.px()}; top:${top.px()}; " +
-                "width:${dialogWidth.px()};\">" +
-                "<div class=\"chrome-dialog-title\">이름 변경</div>" +
+        data class DialogPlacement(val x: Double, val y: Double)
+
+        val placements = ArrayList<DialogPlacement>(3)
+        var x = startX
+        var row = 0
+        repeat(3) {
+            if (x + dialogWidth > profile.logicalWidthDp - marginDp) {
+                row += 1
+                x = startX
+            }
+            placements += DialogPlacement(x, startY + row * rowPitchDp)
+            x += dialogWidth + gap
+        }
+        val rowsUsed = row + 1
+
+        fun scrimAndDialog(placement: DialogPlacement, bodyHtml: String) {
+            appendLine(
+                "<div class=\"chrome-dialog-scrim\" style=\"left:${(placement.x - 20.0).px()}; " +
+                    "top:${(placement.y - 20.0).px()}; width:${(dialogWidth + 40.0).px()}; " +
+                    "height:${260.0.px()};\"></div>"
+            )
+            appendLine(
+                "<div class=\"chrome-dialog\" style=\"left:${placement.x.px()}; top:${placement.y.px()}; " +
+                    "width:${dialogWidth.px()};\">$bodyHtml</div>"
+            )
+        }
+
+        scrimAndDialog(
+            placements[0],
+            "<div class=\"chrome-dialog-title\">이름 변경</div>" +
                 "<div class=\"chrome-dialog-field\">1학기 강의노트</div>" +
                 "<div class=\"chrome-dialog-actions\">" +
                 "<span class=\"chrome-textbutton\">취소</span>" +
                 "<span class=\"chrome-textbutton\">확인</span>" +
-                "</div></div>"
+                "</div>"
         )
-        x += dialogWidth + gap
-
-        // Delete Confirm Dialog
-        appendLine(
-            "<div class=\"chrome-dialog-scrim\" style=\"left:${(x - 20.0).px()}; top:${(top - 20.0).px()}; " +
-                "width:${(dialogWidth + 40.0).px()}; height:${260.0.px()};\"></div>"
-        )
-        appendLine(
-            "<div class=\"chrome-dialog\" style=\"left:${x.px()}; top:${top.px()}; " +
-                "width:${dialogWidth.px()};\">" +
-                "<div class=\"chrome-dialog-title\">문서 삭제</div>" +
+        scrimAndDialog(
+            placements[1],
+            "<div class=\"chrome-dialog-title\">문서 삭제</div>" +
                 "<div class=\"chrome-dialog-text\">\"1학기 강의노트\" 을(를) 삭제하시겠습니까?<br>" +
                 "이 작업은 되돌릴 수 없습니다.</div>" +
                 "<div class=\"chrome-dialog-actions\">" +
                 "<span class=\"chrome-textbutton\">취소</span>" +
                 "<span class=\"chrome-textbutton chrome-textbutton--error\">삭제</span>" +
-                "</div></div>"
+                "</div>"
         )
-        x += dialogWidth + gap
-
-        // LoadFailed Dialog
-        appendLine(
-            "<div class=\"chrome-dialog-scrim\" style=\"left:${(x - 20.0).px()}; top:${(top - 20.0).px()}; " +
-                "width:${(dialogWidth + 40.0).px()}; height:${260.0.px()};\"></div>"
-        )
-        appendLine(
-            "<div class=\"chrome-dialog\" style=\"left:${x.px()}; top:${top.px()}; " +
-                "width:${dialogWidth.px()};\">" +
-                "<div class=\"chrome-dialog-title\">문서를 열 수 없습니다</div>" +
+        scrimAndDialog(
+            placements[2],
+            "<div class=\"chrome-dialog-title\">문서를 열 수 없습니다</div>" +
                 "<div class=\"chrome-dialog-text\">항목을 찾을 수 없습니다</div>" +
                 "<div class=\"chrome-dialog-actions\">" +
                 "<span class=\"chrome-textbutton\">확인</span>" +
-                "</div></div>"
+                "</div>"
         )
 
-        // Snackbar
-        val snackbarTop = top + 300.0
+        // Snackbar — 다이얼로그 마지막 행 하단(그 행 y + 260dp) 아래 40dp 여백.
+        val dialogBlockBottomDp = startY + (rowsUsed - 1) * rowPitchDp + 260.0
+        val snackbarTop = dialogBlockBottomDp + gap
         appendLine(
             "<div class=\"chrome-snackbar\" style=\"left:${40.0.px()}; top:${snackbarTop.px()}; " +
                 "width:${560.0.px()}; height:${48.0.px()};\">" +

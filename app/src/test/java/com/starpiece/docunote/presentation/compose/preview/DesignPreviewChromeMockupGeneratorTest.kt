@@ -44,8 +44,11 @@ class DesignPreviewChromeMockupGeneratorTest {
      */
     @Test
     fun `게이트-마커 chrome 24 section 이 화면 그룹 탭 마커를 순서·분포대로 보유한다`() {
+        // `stage--ds-{D}` 마커(§3.3)가 tab 마커 뒤에 이어붙으므로 닫는 따옴표 앞에 그 마커를
+        // 위한 비capture 여지를 둔다 — group/tab 마커 자체의 존재·순서·분포 판정은 무관하다.
         val markerRegex = Regex(
-            """class="stage stage--(?:light|dark)( stage--group-[a-z]+)( stage--tab-[a-z]+)?""""
+            """class="stage stage--(?:light|dark)( stage--group-[a-z]+)( stage--tab-[a-z]+)?""" +
+                """(?: stage--ds-[0-9]+)?""""
         )
         val matches = markerRegex.findAll(html).toList()
         assertThat(matches).hasSize(24)
