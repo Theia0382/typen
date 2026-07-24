@@ -1,29 +1,59 @@
 package com.starpiece.docunote.presentation.compose.preview
 
 /**
- * 프리뷰 문서의 뷰어 레이어(열람 편의 장치)를 emit합니다 — 상단 고정 툴바, 뷰어 CSS,
+ * 프리뷰 문서의 뷰어 레이어(열람 편의 장치)를 emit합니다 — 상단 고정 2행 툴바, 뷰어 CSS,
  * 문서 말미의 단일 스크립트 블록.
  *
  * 뷰어 레이어는 콘텐츠 레이어([DesignPreviewHtmlGenerator]/[DesignPreviewChromeMockupGenerator]
  * 가 emit하는 고정 스테이지)의 표시 방식만 조작한다 — 프레임 전체의 균등 축소(fit-to-window
  * 연속 배율 또는 100%/50%/33% 프리셋, 상한 1), chrome 스테이지의 테마 표시 전환(Light/Dark/병치),
- * chrome 스테이지의 화면 그룹·탭 표시 전환(전체/Toolbar/Library/다이얼로그 × HOME/DRAW/INSERT/LAYOUT)
- * 뿐이며, 어느 조작도 콘텐츠 DOM 구조·기하·값을 변경하지 않는다(Preview 규약 C7). 화면 그룹과 탭은
- * 별개 컨트롤이다 — 탭 선택기는 Toolbar 그룹에서만 활성화되고, 다른 그룹에서는 비활성 표시로
- * 무시된다(눌러도 상태가 바뀌지 않는 거짓 어포던스를 피하기 위해 클릭 자체를 가드한다).
+ * chrome 스테이지의 화면 그룹·탭 표시 전환(전체/Toolbar/Library/다이얼로그 × HOME/DRAW/INSERT/LAYOUT),
+ * chrome 스테이지의 밀도 세트 표시 전환(240/280/320/360/420dpi 중 하나), 타입스케일 폰트 스케일
+ * 표시 전환(80%~200% 9단계 중 하나) 뿐이며, 어느 조작도 콘텐츠 DOM 구조·기하·값을 변경하지
+ * 않는다(Preview 규약 C7 — 사전 emit 된 정적 대안 사이의 표시 선택만 수행). 밀도·폰트 스케일은
+ * 화면 그룹·탭과 달리 비종속 축이라 어느 상태에서도 항상 유효하고 서로 리셋하지 않는다.
  *
  * emit되는 툴바 HTML·CSS·스크립트 텍스트 전체는 이 오브젝트의 고정 리터럴이다 — 재생성 산출물은
  * 항상 byte 단위로 동일하다.
  */
 object DesignPreviewViewerGenerator {
 
-    private const val TOOLBAR_HEIGHT_PX = 48.0
-    private const val BODY_PADDING_TOP_PX = 64.0
+    private const val TOOLBAR_HEIGHT_PX = 96.0
+    private const val TOOLBAR_ROW_HEIGHT_PX = 48.0
+    private const val BODY_PADDING_TOP_PX = 112.0
     private const val ZOOM_FIT_PAD_PX = 16.0
 
-    /** 상단 고정 툴바 마크업 — 테마 전환 [Light | Dark | 병치] + 배율 [맞춤 | 100% | 50% | 33%]. */
+    /** 뷰어가 초기 표시하는 밀도(280dpi) — 지원 매트릭스 기본점(D58). */
+    private const val INITIAL_DS = 280
+
+    /** 뷰어가 초기 표시하는 폰트 스케일 percent 토큰(100 = 1.0) — 지원 매트릭스 기본점(D58). */
+    private const val INITIAL_FS = 100
+
+    /**
+     * 밀도 하나의 `.viewer-scale` 표시 폭(px) — 해당 밀도 프레임 폭과 기본점(280dpi) 프레임 폭 중
+     * 큰 값이다. 갤러리(기준점 고정)가 모든 화면 그룹 상태에서 상시 표시되므로, 래퍼 폭은 두
+     * 값의 최대여야 어느 밀도를 선택해도 갤러리가 수평으로 잘리지 않는다.
+     */
+    private fun DesignPreviewDisplayProfile.viewerFrameWidthPx(): Double =
+        maxOf(frameWidthPx, DesignPreviewProfile.BASE.frameWidthPx)
+
+    /** 밀도 하나의 `.viewer-scale`/`FRAME` 표시 높이(px) — 폭과 동일한 최대값 산식. */
+    private fun DesignPreviewDisplayProfile.viewerFrameHeightPx(): Double =
+        maxOf(frameHeightPx, DesignPreviewProfile.BASE.frameHeightPx)
+
+    /**
+     * 상단 고정 2행 툴바 마크업.
+     *
+     * 1행: 테마 전환 [Light | Dark | 병치] + 배율 [맞춤 | 100% | 50% | 33%] + 화면 그룹
+     * [전체 | Toolbar | Library | 다이얼로그] + 탭 [HOME | DRAW | INSERT | LAYOUT](Toolbar
+     * 그룹에서만 활성).
+     *
+     * 2행: 글꼴 스케일 9단계 [80% ~ 200%] + 밀도 5단계 [240 ~ 420]. 두 축 모두 항상 활성(다른
+     * 축의 상태와 무관하게 눌린다)이며 서로를 리셋하지 않는다.
+     */
     fun toolbarHtml(): String = buildString {
         appendLine("<div class=\"viewer-toolbar\">")
+        appendLine("<div class=\"viewer-toolbar-row\">")
         appendLine("<span class=\"viewer-toolbar-label\">테마</span>")
         appendLine(
             "<button type=\"button\" id=\"viewer-theme-light\" class=\"viewer-btn viewer-btn--active\">" +
@@ -67,14 +97,34 @@ object DesignPreviewViewerGenerator {
                 "LAYOUT</button>"
         )
         appendLine("</div>")
+        appendLine("<div class=\"viewer-toolbar-row\">")
+        appendLine("<span class=\"viewer-toolbar-label\">글꼴</span>")
+        for (fontScale in DesignPreviewProfile.FONT_SCALES) {
+            val token = fontScale.toFontScaleToken()
+            val activeSuffix = if (token == INITIAL_FS) " viewer-btn--active" else ""
+            appendLine(
+                "<button type=\"button\" id=\"viewer-fs-$token\" class=\"viewer-btn$activeSuffix\">" +
+                    "$token%</button>"
+            )
+        }
+        appendLine("<span class=\"viewer-toolbar-label\">밀도</span>")
+        for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+            val d = profile.densityDpi
+            val activeSuffix = if (d == INITIAL_DS) " viewer-btn--active" else ""
+            appendLine("<button type=\"button\" id=\"viewer-ds-$d\" class=\"viewer-btn$activeSuffix\">$d</button>")
+        }
+        appendLine("</div>")
+        appendLine("</div>")
     }
 
     /**
      * 뷰어 CSS — `/* viewer-css:begin */`~`/* viewer-css:end */` 마커 사이에 emit한다.
      *
-     * 마커는 게이트(V-5)의 스코프 추출 앵커다. 콘텐츠(`.stage` 선택자를 포함하는 규칙)를
-     * 겨냥하는 규칙은 테마 표시 전환 2건 + 화면 그룹·탭 표시 전환 18건뿐이며 본문은
-     * `display: none;` 만 갖는다 — 콘텐츠 기하 프로퍼티를 일절 선언하지 않는다.
+     * 마커는 게이트(V-5/V-5b)의 스코프 추출 앵커다. 콘텐츠(`.stage`/`.chrome-`/`.viewer-chrome`
+     * 선택자를 포함하거나 본문에 `--md-sys-` 선언을 갖는 규칙)를 겨냥하는 규칙은 테마 표시
+     * 전환 2건 + 화면 그룹·탭 표시 전환 18건 + 밀도 표시 전환 20건뿐이며 본문은 `display: none;`
+     * 만 갖는다 — 콘텐츠 기하·토큰 프로퍼티를 일절 선언하지 않는다. 밀도 축의 `.viewer-scale`
+     * 폭 오버라이드 5건은 뷰어 소유 셀렉터(`.viewer-scale`)를 겨냥하므로 이 제약의 대상이 아니다.
      *
      * 은닉 규칙은 전부 "선택 외 **마커 보유** 스테이지"만 겨냥하는 positive 기전이다 —
      * `:not()` 형 부정 선택자는 쓰지 않는다. 마커가 없는 스테이지(토큰 갤러리)는 어느
@@ -87,8 +137,11 @@ object DesignPreviewViewerGenerator {
         appendLine(
             ".viewer-toolbar { position: fixed; top: 0; left: 0; right: 0; " +
                 "height: ${TOOLBAR_HEIGHT_PX.formatPx()}; z-index: 100; background: #222222; " +
-                "color: #EEEEEE; display: flex; align-items: center; gap: 8px; padding: 0 16px; " +
-                "font: 13px sans-serif; }"
+                "color: #EEEEEE; font: 13px sans-serif; }"
+        )
+        appendLine(
+            ".viewer-toolbar-row { display: flex; align-items: center; gap: 8px; padding: 0 16px; " +
+                "height: ${TOOLBAR_ROW_HEIGHT_PX.formatPx()}; }"
         )
         appendLine(".viewer-toolbar-label { opacity: 0.7; margin-left: 8px; }")
         appendLine(
@@ -101,12 +154,21 @@ object DesignPreviewViewerGenerator {
         appendLine(
             ".viewer-scale { transform-origin: 0 0; width: ${DesignPreviewProfile.BASE.frameWidthPx.formatPx()}; }"
         )
+        for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+            appendLine(
+                "body.viewer-ds-${profile.densityDpi} .viewer-scale " +
+                    "{ width: ${profile.viewerFrameWidthPx().formatPx()}; }"
+            )
+        }
         appendLine("body.viewer-theme-light .viewer-chrome .stage--dark { display: none; }")
         appendLine("body.viewer-theme-dark .viewer-chrome .stage--light { display: none; }")
         for (rule in groupHideRules()) {
             appendLine(rule)
         }
         for (rule in tabHideRules()) {
+            appendLine(rule)
+        }
+        for (rule in dsHideRules()) {
             appendLine(rule)
         }
         appendLine("/* viewer-css:end */")
@@ -129,31 +191,50 @@ object DesignPreviewViewerGenerator {
         }
     }
 
+    /** 밀도 은닉 규칙 20건 (5밀도 순열, D≠E) — `.viewer-chrome` 스코프 positive 기전. */
+    private fun dsHideRules(): List<String> = DesignPreviewProfile.DISPLAY_PROFILES.flatMap { selected ->
+        DesignPreviewProfile.DISPLAY_PROFILES.filter { it.densityDpi != selected.densityDpi }.map { other ->
+            "body.viewer-ds-${selected.densityDpi} .viewer-chrome .stage--ds-${other.densityDpi} " +
+                "{ display: none; }"
+        }
+    }
+
+    /** `FRAME` 스크립트 맵 리터럴 — 밀도별 `[width, height]` 쌍(§viewerFrameWidthPx/HeightPx). */
+    private fun frameMapEntries(): String = DesignPreviewProfile.DISPLAY_PROFILES.joinToString(", ") { profile ->
+        "'${profile.densityDpi}': [${profile.viewerFrameWidthPx().formatDecimal(2)}, " +
+            "${profile.viewerFrameHeightPx().formatDecimal(2)}]"
+    }
+
     /**
      * `</body>` 직전에 위치하는 단일 스크립트 블록.
      *
      * 상태는 `theme`(light/dark/both, 초기 light)·`zoom`(fit/1/0.5/0.33, 초기 fit)·
      * `group`(all/toolbar/library/overlays, 초기 all)·`tab`(all/home/draw/insert/layout,
-     * 초기 all) 네 변수다. 네 축은 각자 독립 body 클래스 + `display: none` 규칙이라 규칙 곱
-     * 없이 CSS cascade 로 합성된다. DOM 조회는 `getElementById` 로 `viewer-` 접두 id만
-     * 사용하고, DOM 변경은 `body.classList`(테마·그룹·탭 마커)와 `#viewer-outer`/`#viewer-scale`
-     * 의 `style`, 툴바 버튼의 `classList` 뿐이다 — 콘텐츠 마크업에는 id가 없어 이 스크립트로
-     * 콘텐츠 노드에 도달할 경로 자체가 없다.
+     * 초기 all)·`ds`(240/280/320/360/420, 초기 280)·`fs`(80~200 9단계, 초기 100) 여섯
+     * 변수다. 여섯 축은 각자 독립 body 클래스 + `display: none` 규칙이라 규칙 곱 없이 CSS
+     * cascade 로 합성된다. DOM 조회는 `getElementById` 로 `viewer-` 접두 id만 사용하고, DOM
+     * 변경은 `body.classList`(테마·그룹·탭·밀도·폰트 스케일 마커)와 `#viewer-outer`/
+     * `#viewer-scale` 의 `style`, 툴바 버튼의 `classList` 뿐이다 — 콘텐츠 마크업에는 id가 없어
+     * 이 스크립트로 콘텐츠 노드에 도달할 경로 자체가 없다.
      *
      * 탭 선택기는 화면 그룹이 Toolbar 일 때만 활성이다 — `setTab` 은 진입에서 그룹이
      * Toolbar 가 아니면 즉시 반환하고, `setGroup` 은 매 호출마다 탭을 `all` 로 리셋한다
      * (다른 그룹 열람 후 Toolbar 로 복귀하면 항상 탭 필터가 해제된 9변형 전체가 보인다).
+     * `ds`/`fs` 는 화면 그룹·탭과 달리 비종속 축이라 disabled 게이팅·상호 리셋이 없다 — 어느
+     * group/theme/tab 상태에서도 유효하고, 서로도 리셋하지 않는다.
+     *
+     * `apply()` 는 현재 `ds` 값에 대응하는 `FRAME[ds]` 항목으로 fit 배율·프레임 표시 크기를
+     * 산출한다 — 밀도 전환마다 프레임 물리 치수가 바뀌므로 고정 상수가 아니라 맵 조회다.
      */
     fun scriptHtml(): String {
-        val frameW = DesignPreviewProfile.BASE.frameWidthPx.formatDecimal(2)
-        val frameH = DesignPreviewProfile.BASE.frameHeightPx.formatDecimal(2)
         val toolbarH = BODY_PADDING_TOP_PX.formatDecimal(2)
         val pad = ZOOM_FIT_PAD_PX.formatDecimal(2)
+        val fsTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }
+        val dsTokens = DesignPreviewProfile.DISPLAY_PROFILES.map { it.densityDpi }
         return buildString {
             appendLine("<script id=\"viewer-script\">")
             appendLine("(function () {")
-            appendLine("  var FRAME_W = $frameW;")
-            appendLine("  var FRAME_H = $frameH;")
+            appendLine("  var FRAME = { ${frameMapEntries()} };")
             appendLine("  var TOOLBAR_H = $toolbarH;")
             appendLine("  var PAD = $pad;")
             appendLine("  var zoom = 'fit';")
@@ -172,6 +253,8 @@ object DesignPreviewViewerGenerator {
             appendLine("  };")
             appendLine("  var group = 'all';")
             appendLine("  var tab = 'all';")
+            appendLine("  var ds = '$INITIAL_DS';")
+            appendLine("  var fs = '$INITIAL_FS';")
             appendLine("  var groupButtons = {")
             appendLine("    all: document.getElementById('viewer-group-all'),")
             appendLine("    toolbar: document.getElementById('viewer-group-toolbar'),")
@@ -184,18 +267,33 @@ object DesignPreviewViewerGenerator {
             appendLine("    insert: document.getElementById('viewer-tab-insert'),")
             appendLine("    layout: document.getElementById('viewer-tab-layout')")
             appendLine("  };")
+            appendLine("  var dsButtons = {")
+            for ((index, token) in dsTokens.withIndex()) {
+                val comma = if (index == dsTokens.lastIndex) "" else ","
+                appendLine("    '$token': document.getElementById('viewer-ds-$token')$comma")
+            }
+            appendLine("  };")
+            appendLine("  var fsButtons = {")
+            for ((index, token) in fsTokens.withIndex()) {
+                val comma = if (index == fsTokens.lastIndex) "" else ","
+                appendLine("    '$token': document.getElementById('viewer-fs-$token')$comma")
+            }
+            appendLine("  };")
             appendLine("  function apply() {")
             appendLine("    var k;")
+            appendLine("    var frame = FRAME[ds];")
+            appendLine("    var frameW = frame[0];")
+            appendLine("    var frameH = frame[1];")
             appendLine("    if (zoom === 'fit') {")
             appendLine(
-                "      k = Math.min((window.innerWidth - PAD) / FRAME_W, " +
-                    "(window.innerHeight - TOOLBAR_H - PAD) / FRAME_H, 1);"
+                "      k = Math.min((window.innerWidth - PAD) / frameW, " +
+                    "(window.innerHeight - TOOLBAR_H - PAD) / frameH, 1);"
             )
             appendLine("    } else {")
             appendLine("      k = Math.min(zoom, 1);")
             appendLine("    }")
             appendLine("    scaleEl.style.transform = 'scale(' + k + ')';")
-            appendLine("    outerEl.style.width = (FRAME_W * k) + 'px';")
+            appendLine("    outerEl.style.width = (frameW * k) + 'px';")
             appendLine("    outerEl.style.height = (scaleEl.scrollHeight * k) + 'px';")
             appendLine("  }")
             appendLine("  function setTheme(t) {")
@@ -249,6 +347,28 @@ object DesignPreviewViewerGenerator {
             appendLine("    });")
             appendLine("    apply();")
             appendLine("  }")
+            appendLine("  function setDs(d) {")
+            appendLine("    Object.keys(dsButtons).forEach(function (key) {")
+            appendLine("      document.body.classList.remove('viewer-ds-' + key);")
+            appendLine("    });")
+            appendLine("    document.body.classList.add('viewer-ds-' + d);")
+            appendLine("    ds = d;")
+            appendLine("    Object.keys(dsButtons).forEach(function (key) {")
+            appendLine("      dsButtons[key].classList.toggle('viewer-btn--active', key === d);")
+            appendLine("    });")
+            appendLine("    apply();")
+            appendLine("  }")
+            appendLine("  function setFs(f) {")
+            appendLine("    Object.keys(fsButtons).forEach(function (key) {")
+            appendLine("      document.body.classList.remove('viewer-fs-' + key);")
+            appendLine("    });")
+            appendLine("    document.body.classList.add('viewer-fs-' + f);")
+            appendLine("    fs = f;")
+            appendLine("    Object.keys(fsButtons).forEach(function (key) {")
+            appendLine("      fsButtons[key].classList.toggle('viewer-btn--active', key === f);")
+            appendLine("    });")
+            appendLine("    apply();")
+            appendLine("  }")
             appendLine("  themeButtons.light.addEventListener('click', function () { setTheme('light'); });")
             appendLine("  themeButtons.dark.addEventListener('click', function () { setTheme('dark'); });")
             appendLine("  themeButtons.both.addEventListener('click', function () { setTheme('both'); });")
@@ -270,10 +390,18 @@ object DesignPreviewViewerGenerator {
             appendLine("  tabButtons.draw.addEventListener('click', function () { setTab('draw'); });")
             appendLine("  tabButtons.insert.addEventListener('click', function () { setTab('insert'); });")
             appendLine("  tabButtons.layout.addEventListener('click', function () { setTab('layout'); });")
+            appendLine("  Object.keys(dsButtons).forEach(function (key) {")
+            appendLine("    dsButtons[key].addEventListener('click', function () { setDs(key); });")
+            appendLine("  });")
+            appendLine("  Object.keys(fsButtons).forEach(function (key) {")
+            appendLine("    fsButtons[key].addEventListener('click', function () { setFs(key); });")
+            appendLine("  });")
             appendLine("  window.addEventListener('resize', apply);")
             appendLine("  setTheme('light');")
             appendLine("  setZoom('fit');")
             appendLine("  setGroup('all');")
+            appendLine("  setDs('$INITIAL_DS');")
+            appendLine("  setFs('$INITIAL_FS');")
             appendLine("})();")
             appendLine("</script>")
         }

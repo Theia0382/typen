@@ -256,22 +256,37 @@ class DesignPreviewGeneratorTest : BaseTest() {
     }
 
     /**
-     * 게이트 V-4 — 뷰어 상수·배율 상한 1 clamp 가 fit·preset 두 분기 각각 독립 리터럴로 pin 된다.
+     * 게이트 V-4 — 뷰어 `FRAME` 맵·`.viewer-scale` 밀도별 폭 오버라이드·배율 상한 1 clamp 가
+     * fit·preset 두 분기 각각 독립 리터럴로 pin 된다.
      *
      * `Math.min([^)]*, 1)` 형 정규식은 fit 분기의 중첩 괄호를 매치하지 못해 preset clamp 만으로
      * GREEN 되는 false-green 을 낼 수 있어, 양 분기를 각각의 정확한 리터럴 문자열로 독립
-     * 단언한다. 뷰어 상수는 스크립트 선언문 전체(`var FRAME_H = 1848.00;`)로 앵커한다 —
+     * 단언한다. `FRAME` 맵은 전체 선언문 리터럴(5개 밀도 점의 `[width, height]` 쌍)로 앵커한다 —
      * bare 수치(`1848`)는 chrome 콘텐츠의 `height:1848.00px` 에도 등장해 스크립트 상수가
      * 삭제되어도 GREEN 으로 남는 부분적 false-green 이 되기 때문이다.
      */
     @Test
-    fun `V-4 뷰어 상수와 배율 상한 1 clamp 가 fit·preset 양 분기 독립 리터럴로 존재한다`() {
-        assertThat(generatedHtml).contains("var FRAME_W = 2959.25;")
-        assertThat(generatedHtml).contains("var FRAME_H = 1848.00;")
-        assertThat(generatedHtml).contains("/ FRAME_H, 1)")
+    fun `V-4 뷰어 FRAME 맵과 배율 상한 1 clamp 가 fit·preset 양 분기 독립 리터럴로 존재한다`() {
+        assertThat(generatedHtml).contains(
+            "var FRAME = { '240': [2959.50, 1848.00], '280': [2959.25, 1848.00], " +
+                "'320': [2960.00, 1848.00], '360': [2959.25, 1848.00], '420': [2959.25, 1848.00] };"
+        )
+        assertThat(generatedHtml).contains("var TOOLBAR_H = 112.00;")
+        assertThat(generatedHtml).contains("/ frameH, 1)")
         assertThat(generatedHtml).contains("Math.min(zoom, 1)")
         assertThat(generatedHtml)
             .contains(".viewer-scale { transform-origin: 0 0; width: 2959.25px; }")
+
+        val dsScaleWidths = mapOf(
+            240 to "2959.50px",
+            280 to "2959.25px",
+            320 to "2960.00px",
+            360 to "2959.25px",
+            420 to "2959.25px"
+        )
+        for ((dpi, width) in dsScaleWidths) {
+            assertThat(generatedHtml).contains("body.viewer-ds-$dpi .viewer-scale { width: $width; }")
+        }
     }
 
     /**
@@ -292,6 +307,42 @@ class DesignPreviewGeneratorTest : BaseTest() {
         }
     }
 
+    /**
+     * 게이트 V-5b — 뷰어 CSS 마커 내 규칙 중 셀렉터가 `.stage`/`.chrome-`/`.viewer-chrome` 를
+     * 겨냥하거나 본문에 `--md-sys-` 선언을 포함하면 본문이 정확히 `display: none;` 뿐이다
+     * (V-5 의 `.stage` 전용 앵커를 콘텐츠 계열 선택자·토큰 선언 전반으로 일반화한 기계 가드 —
+     * `.viewer-scale`/`.viewer-btn` 등 뷰어 소유 셀렉터는 이 조건에 매치하지 않아 대상이 아니다).
+     *
+     * 현재 HEAD 는 이 조건을 위반하는 규칙이 emit 구조상 존재하지 않아(fs 오버라이드 블록은
+     * 콘텐츠 CSS 영역에, ds `.viewer-scale` 규칙은 뷰어 소유 셀렉터로 배치) 회귀형 RED 를 관측할
+     * 수 없다 — 자기검증형 게이트다. 위반 규칙(`.chrome-` 선택자에 `--md-sys-` 선언을 지닌 채
+     * `display: none;` 이 아닌 본문)을 뷰어 CSS 에 임시 주입해 이 단언이 실제로 RED 를 내는지
+     * 확인한 뒤 되돌렸다 — 주입 diff·RED 출력·revert 사실은 Stage Worklog 에 기록한다.
+     */
+    @Test
+    fun `V-5b 뷰어 CSS 의 stage,chrome,md-sys 겨냥 규칙은 display 전용이다`() {
+        val begin = generatedHtml.indexOf("/* viewer-css:begin */")
+        val end = generatedHtml.indexOf("/* viewer-css:end */")
+        check(begin >= 0 && end > begin) { "뷰어 CSS 마커를 찾지 못했다" }
+        val viewerCss = generatedHtml.substring(begin, end)
+
+        val allRules = Regex("""([^{}]+)\{([^}]*)}""").findAll(viewerCss).toList()
+        assertThat(allRules).isNotEmpty()
+
+        val targetedRules = allRules.filter { rule ->
+            val selector = rule.groupValues[1]
+            val body = rule.groupValues[2]
+            selector.contains(".stage") ||
+                selector.contains(".chrome-") ||
+                selector.contains(".viewer-chrome") ||
+                body.contains("--md-sys-")
+        }
+        assertThat(targetedRules).isNotEmpty()
+        for (rule in targetedRules) {
+            assertThat(rule.groupValues[2].trim()).isEqualTo("display: none;")
+        }
+    }
+
     /** 게이트 V-6 — 뷰어 툴바 마크업이 `transform` 래퍼(`.viewer-outer`)보다 문서상 앞선다. */
     @Test
     fun `V-6 뷰어 툴바가 transform 래퍼보다 문서상 앞선다`() {
@@ -305,13 +356,16 @@ class DesignPreviewGeneratorTest : BaseTest() {
     }
 
     /**
-     * 게이트 V-8 — 뷰어 2단 선택기(화면 그룹 4버튼 + 탭 4버튼) 의 정확한 id·초기 클래스·라벨이
-     * 존재한다. 초기 상태는 D31=A(전체 표시) — 전체 버튼만 active, 탭 4버튼은 disabled 표시.
+     * 게이트 V-8 — 뷰어 2행 선택기(화면 그룹 4버튼 + 탭 4버튼 + 폰트 스케일 9버튼 + 밀도 5버튼)
+     * 의 정확한 id·초기 클래스·라벨이 존재한다. 초기 상태는 D31=A(전체 표시) + D58(기본점
+     * 280dpi·글꼴 100%) — 전체·100%·280 버튼만 active, 탭 4버튼은 disabled 표시.
      */
     @Test
-    fun `V-8 뷰어 2단 선택기 버튼 8개의 id·초기 클래스·라벨이 존재한다`() {
+    fun `V-8 뷰어 2행 선택기 버튼 26개의 id·초기 클래스·라벨이 존재한다`() {
         assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">화면</span>")
         assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">탭</span>")
+        assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">글꼴</span>")
+        assertThat(generatedHtml).contains("<span class=\"viewer-toolbar-label\">밀도</span>")
 
         assertThat(generatedHtml)
             .contains("id=\"viewer-group-all\" class=\"viewer-btn viewer-btn--active\"")
@@ -323,16 +377,28 @@ class DesignPreviewGeneratorTest : BaseTest() {
             assertThat(generatedHtml)
                 .contains("id=\"viewer-tab-$tab\" class=\"viewer-btn viewer-btn--disabled\"")
         }
+
+        val fsTokens = listOf(80, 90, 100, 108, 115, 130, 150, 170, 200)
+        for (token in fsTokens) {
+            val expectedClass = if (token == 100) "viewer-btn viewer-btn--active" else "viewer-btn"
+            assertThat(generatedHtml).contains("id=\"viewer-fs-$token\" class=\"$expectedClass\">$token%</button>")
+        }
+
+        val dsTokens = listOf(240, 280, 320, 360, 420)
+        for (token in dsTokens) {
+            val expectedClass = if (token == 280) "viewer-btn viewer-btn--active" else "viewer-btn"
+            assertThat(generatedHtml).contains("id=\"viewer-ds-$token\" class=\"$expectedClass\">$token</button>")
+        }
     }
 
     /**
-     * 게이트 V-9 — 화면 그룹·탭 은닉 규칙 18건이 정확한 리터럴로 존재하고, 뷰어 CSS 마커
-     * 구간의 `.stage` 선택자 규칙 총수가 20(테마 2 + 신규 18)으로 폐쇄된다. `:not(` 부정
-     * 선택자 부재(positive 기전 봉인)와 `.stage` 규칙 선택자 전건 `body.viewer-` 접두(무JS
-     * 폴백 봉인 — 무조건부 은닉 규칙 금지)도 함께 확인한다.
+     * 게이트 V-9 — 화면 그룹·탭·밀도 은닉 규칙 38건이 정확한 리터럴로 존재하고, 뷰어 CSS 마커
+     * 구간의 `.stage` 선택자 규칙 총수가 40(테마 2 + 그룹 6 + 탭 12 + 밀도 20)으로 폐쇄된다.
+     * `:not(` 부정 선택자 부재(positive 기전 봉인)와 `.stage` 규칙 선택자 전건 `body.viewer-`
+     * 접두(무JS 폴백 봉인 — 무조건부 은닉 규칙 금지)도 함께 확인한다.
      */
     @Test
-    fun `V-9 은닉 규칙 18건이 존재하고 stage 규칙 family 가 20건으로 폐쇄된다`() {
+    fun `V-9 은닉 규칙 38건이 존재하고 stage 규칙 family 가 40건으로 폐쇄된다`() {
         val groups = listOf("toolbar", "library", "overlays")
         for (selected in groups) {
             for (other in groups.filter { it != selected }) {
@@ -351,13 +417,22 @@ class DesignPreviewGeneratorTest : BaseTest() {
             }
         }
 
+        val densities = listOf(240, 280, 320, 360, 420)
+        for (selected in densities) {
+            for (other in densities.filter { it != selected }) {
+                assertThat(generatedHtml).contains(
+                    "body.viewer-ds-$selected .viewer-chrome .stage--ds-$other { display: none; }"
+                )
+            }
+        }
+
         val begin = generatedHtml.indexOf("/* viewer-css:begin */")
         val end = generatedHtml.indexOf("/* viewer-css:end */")
         check(begin >= 0 && end > begin) { "뷰어 CSS 마커를 찾지 못했다" }
         val viewerCss = generatedHtml.substring(begin, end)
 
         val stageRules = Regex("""([^{}]*\.stage[^{}]*)\{([^}]*)}""").findAll(viewerCss).toList()
-        assertThat(stageRules).hasSize(20)
+        assertThat(stageRules).hasSize(40)
         for (rule in stageRules) {
             assertThat(rule.groupValues[1]).doesNotContain(":not(")
             assertThat(rule.groupValues[1].trim()).startsWith("body.viewer-")

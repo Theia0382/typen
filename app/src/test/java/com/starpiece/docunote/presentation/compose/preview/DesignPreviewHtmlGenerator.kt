@@ -269,9 +269,6 @@ object DesignPreviewHtmlGenerator {
         }
     }
 
-    /** 지원 매트릭스 fontScale 값을 뷰어 body 클래스/셀렉터가 쓰는 정수 percent 토큰으로 변환한다. */
-    private fun Double.toFontScaleToken(): Int = Math.round(this * 100).toInt()
-
     private fun buildStage(
         stageClass: String,
         heading: String,

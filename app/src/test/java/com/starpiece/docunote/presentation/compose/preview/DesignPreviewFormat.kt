@@ -22,3 +22,11 @@ internal fun Double.formatEm(): String = formatDecimal(4) + "em"
  * 접미사가 붙지 않는 수치 emit 도 이 단일 지점을 경유한다(신규 `%.Nf` 직접 사용 금지).
  */
 internal fun Double.formatDecimal(digits: Int): String = "%.${digits}f".format(Locale.ROOT, this)
+
+/**
+ * 지원 매트릭스 폰트 스케일 값을 body 클래스·CSS 셀렉터·뷰어 버튼 id 가 공유하는 정수 percent
+ * 토큰으로 변환합니다(예: 1.08 → 108). [DesignPreviewHtmlGenerator]의 (fs,ds) 블록 셀렉터와
+ * [DesignPreviewViewerGenerator]의 뷰어 버튼 id·body 클래스가 이 단일 지점에서 파생해 두 emit
+ * 지점의 토큰 표기가 항상 일치한다.
+ */
+internal fun Double.toFontScaleToken(): Int = Math.round(this * 100).toInt()
