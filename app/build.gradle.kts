@@ -198,6 +198,9 @@ dependencies {
     // Robolectric (빠른 UI 테스트)
     testImplementation("org.robolectric:robolectric:4.11.1")
 
+    // 결정론 기하 엔진 spike — JVM 내 ES5 산술 실행기(디자인 프리뷰 채널 전용, 프로덕션 미의존)
+    testImplementation("org.mozilla:rhino:1.8.0")
+
     // Assertion Libraries
     testImplementation("com.google.truth:truth:1.1.5")
     androidTestImplementation("com.google.truth:truth:1.1.5")
