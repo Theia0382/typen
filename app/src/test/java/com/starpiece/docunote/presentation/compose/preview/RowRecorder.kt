@@ -9,12 +9,34 @@ package com.starpiece.docunote.presentation.compose.preview
  * 하한 대비 텍스트 슬롯 높이)을 쓴다 — 둘의 차이는 [RowTextSlot.lcRef] 유무(등재 여부)로만
  * 갈리고, 성장 계급 값 자체가 산식을 바꾸지 않는다. `C`/`D`(고정 — 구분선·스와치·아이콘 버튼
  * 등)는 fs 와 무관하게 emit 시점 값을 그대로 유지한다. [isGrowing] 이 이 이분법을 노출한다.
+ *
+ * # invariant — A/B 구분은 텍스트 슬롯의 lcRef 유무로만 결정된다
+ *
+ * `A` ⇔ 텍스트 슬롯 중 [RowTextSlot.lcRef] 를 보유한 슬롯이 하나 이상 있다(census 등재 행).
+ * `B` ⇔ 텍스트 슬롯을 보유하되 전 슬롯이 `lcRef == null` 이다(census 비대상, 항상 1줄 전제).
+ * [forTexts] 가 이 invariant 를 유일한 진실 공급원으로 유도한다 — 호출부가 A/B 를 직접 손전사로
+ * 고르지 않는다(호출부가 lcRef 를 실수로 누락해도 계급이 조용히 어긋나지 않는다).
  */
 enum class RowGrowthClass {
     A, B, C, D;
 
     /** 이 행이 [DesignPreviewGeometryReference] 의 fs-파라메트릭 높이 산식 대상인지. */
     val isGrowing: Boolean get() = this == A || this == B
+
+    companion object {
+        /**
+         * [texts] 중 [RowTextSlot.lcRef] 보유 슬롯이 하나라도 있으면 [A], 텍스트 슬롯은 있되
+         * 전부 `lcRef == null` 이면 [B] — A/B invariant 의 유일한 유도 지점(SSoT).
+         *
+         * @throws IllegalArgumentException [texts] 가 비어있을 때 — 성장 계급은 텍스트 슬롯을
+         * 전제하므로(고정 행은 [C]/[D] 를 호출부가 직접 고른다), 빈 목록으로 이 함수를 부르는
+         * 것은 호출부 오류다
+         */
+        fun forTexts(texts: List<RowTextSlot>): RowGrowthClass {
+            require(texts.isNotEmpty()) { "forTexts 는 텍스트 슬롯이 있는 성장 행 전용이다 — 빈 목록으로 호출됨" }
+            return if (texts.any { it.lcRef != null }) A else B
+        }
+    }
 }
 
 /** 행의 텍스트 슬롯 여럿을 결합하는 방식 — 세로로 쌓이면 [SUM], 같은 y 를 공유하면 [MAX]. */
@@ -164,6 +186,13 @@ class RowRecorder {
         vPad: Double = 0.0,
         elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass)
     ): RowRecord {
+        // 텍스트 슬롯을 등록한 행이 고정 계급(C/D)으로 조용히 기록되는 방향을 막는다 — 반대
+        // 방향(텍스트-역할 div 를 emit 하면서 texts 인자 자체를 누락하는 결함)은 이 가드의
+        // 사정거리 밖이라, kind→emit 텍스트-역할 class 표 기반 폐쇄 단언이 별도로 담당한다
+        // (RowRecorderGeometryReferenceTest).
+        require(texts.isEmpty() || growthClass.isGrowing) {
+            "kind=$kind — 텍스트 슬롯을 보유한 행은 growthClass 가 A 또는 B 여야 한다(현재: $growthClass)"
+        }
         val elements = elementSpecs.map { (dyDp, heightMode) ->
             RowElement(ordinal = _nextElementOrdinal++, dyDp = dyDp, heightMode = heightMode)
         }

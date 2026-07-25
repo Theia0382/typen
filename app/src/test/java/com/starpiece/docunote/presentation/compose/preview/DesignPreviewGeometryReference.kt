@@ -40,7 +40,8 @@ object DesignPreviewGeometryReference {
         "headline-small" to 32.0,
         "title-small" to 20.0,
         "label-large" to 20.0,
-        "label-small" to 16.0
+        "label-small" to 16.0,
+        "label-medium" to 16.0
     )
 
     /** [sp] 를 [fs] 에서 [DesignPreviewProfile.spToPx] 로 변환한 dp 값(밀도 배율 제외 순수 dp). */

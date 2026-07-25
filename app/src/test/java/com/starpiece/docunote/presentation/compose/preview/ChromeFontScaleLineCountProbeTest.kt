@@ -100,11 +100,13 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
      *
      * - `ROBOLECTRIC` 셀 — 표 리터럴과 실 노드의 parity 를 단언한다(이 환경이 그 셀의 진실
      *   원천일 때만 성립하는 대조).
-     * - `DEVICE` 셀 — 표 값(실기기 진실, 1 이 아닐 수 있다)에 실 노드 측정을 **커플링하지
-     *   않는다**. 대신 "이 환경은 width 기반 자동 wrap 을 계산하지 않는다"는 환경 불변식
-     *   (`measured == 1`)만 회귀 감지한다 — 실기기 캡처로 DEVICE 셀이 2 로 정정되어도 이
-     *   probe 는 무풍이고(허위 RED 없음), 이 환경의 wrap 계산 능력이 바뀌면 즉시 RED 로
-     *   ROBOLECTRIC 전환 검토를 알린다.
+     * - `DEVICE_OBSERVED`/`DEVICE_PROVISIONAL` 셀 — 표 값(실기기 진실 또는 잠정값, 1 이 아닐 수
+     *   있다)에 실 노드 측정을 **커플링하지 않는다**. 대신 "이 환경은 width 기반 자동 wrap 을
+     *   계산하지 않는다"는 환경 불변식(`measured == 1`)만 회귀 감지한다 — 확정 여부
+     *   (`OBSERVED`/`PROVISIONAL`) 는 표 값의 신뢰도 축일 뿐 이 환경 불변식과 무관하다. 실기기
+     *   캡처로 셀이 `PROVISIONAL`→`OBSERVED` 로 전환되고 값이 2 로 정정되어도 이 probe 는
+     *   무풍이고(허위 RED 없음), 이 환경의 wrap 계산 능력이 바뀌면 즉시 RED 로 ROBOLECTRIC
+     *   전환 검토를 알린다.
      * - `ANALYTIC` 셀 — 계급 A 표에 존재해서는 안 되는 범주라 즉시 실패한다.
      */
     private fun assertCell(rowId: String, fsToken: Int, measuredLineCount: Int) {
@@ -116,10 +118,10 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
             )
                 .that(measuredLineCount)
                 .isEqualTo(cell.lineCount)
-            GeometryCellProvenance.DEVICE -> assertWithMessage(
+            GeometryCellProvenance.DEVICE_OBSERVED, GeometryCellProvenance.DEVICE_PROVISIONAL -> assertWithMessage(
                 "\"$rowId\" (fs=$fsToken) 실측 lineCount(${measuredLineCount})가 1 이 아니다 — 이 환경의 " +
-                    "wrap 미재현 불변식이 이 셀에서 깨졌다(ROBOLECTRIC 전환 검토 신호). DEVICE 표 값" +
-                    "(${cell.lineCount})은 실기기 진실이라 이 측정과 대조하지 않는다"
+                    "wrap 미재현 불변식이 이 셀에서 깨졌다(ROBOLECTRIC 전환 검토 신호). ${cell.provenance} 표 값" +
+                    "(${cell.lineCount})은 실기기(확정 또는 잠정) 값이라 이 측정과 대조하지 않는다"
             )
                 .that(measuredLineCount)
                 .isEqualTo(1)
@@ -148,6 +150,31 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
         )
             .that(robolectricCells)
             .isEqualTo(0)
+    }
+
+    /**
+     * DEVICE_OBSERVED/DEVICE_PROVISIONAL 세분화(§0.1)의 잠정 셀 기계 열거 — `tabs.insert`/
+     * `tabs.layout` 2행(9 fs 토큰 전 구간, 18셀)만 확정이고 나머지 27행(243셀)은 잠정이다.
+     * [ChromeFontScaleLineCounts.provisionalCells] 가 이 27행을 patch 시점마다 자동 재산출하므로,
+     * 이 pin 은 "패치 후 미갱신 셀"이 기계적으로 줄어드는지 감지하는 기준점이다.
+     */
+    @Test
+    fun provenanceSplit_observedAndProvisionalCellCountsMatchCensus() {
+        val allCells = ChromeFontScaleLineCounts.table.values.flatMap { it.values }
+        val observedCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_OBSERVED }
+        val provisionalCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_PROVISIONAL }
+
+        assertWithMessage("DEVICE_OBSERVED 셀 수(확정 2행 x fs 9)").that(observedCount).isEqualTo(18)
+        assertWithMessage("DEVICE_PROVISIONAL 셀 수(잠정 27행 x fs 9)").that(provisionalCount).isEqualTo(243)
+        assertWithMessage("확정+잠정 총합이 표 전체 셀 수(29행 x fs 9 = 261)와 다르다")
+            .that(observedCount + provisionalCount).isEqualTo(261)
+
+        val provisionalCells = ChromeFontScaleLineCounts.provisionalCells()
+        assertWithMessage("잠정 셀 기계 열거 결과 수가 provenance 카운트와 다르다")
+            .that(provisionalCells).hasSize(provisionalCount)
+        assertWithMessage("tabs.insert/tabs.layout(확정 2행) 이 잠정 셀 열거에 잘못 섞여 있다")
+            .that(provisionalCells.map { it.first }.toSet())
+            .containsNoneOf("tabs.insert", "tabs.layout")
     }
 
     /** 그룹 1 — [DrawTab] + [LayoutTab] + [InsertTab](기본 상태) 동시 호스팅, 18행. */

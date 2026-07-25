@@ -47,8 +47,17 @@ internal object DesignPreviewGeometryEngineGenerator {
      * (libraryEmptyIcon 은 고정이지만 이 컨텍스트에서는 항상 주소를 싣는다). 이 집합 밖 행은
      * `addr:-1`(미주소)로 emit 된다 — [RowRecord.elements] 자체는 모든 패널-직속 div 를 이미
      * 서수로 등록하므로, 이 집합은 "등록"이 아니라 "GEO 에 주소를 노출할지"만 가른다.
+     *
+     * (가) 재분류(label/valueRow/textFieldGridRow/shapeGridRow)로 성장 행이 늘었지만 이 집합은
+     * 그대로다 — 다중 요소 행(valueRow 2개·textFieldGridRow 필드×2·shapeGridRow 항목 수만큼)의
+     * 주소 노출은 `addr` 단일 필드로 표현할 수 없어(현 GEO 스키마는 행당 최대 2주소 —
+     * `titleAddr`/`subAddr`, switchRow 전용) 요소 전 재기입("(라) apply 전 요소 전파")과 같은
+     * 작업 단위로 스키마를 확장해야 한다 — 이 집합 확대는 그 확장의 몫이다.
+     * `DesignPreviewGeometryEngineManifestGateTest` 는 이 경계를 [RowRecord.elements] 총수
+     * ([JsRow.n]) 기반 별도 불변식으로 검증한다(`apply()` DOM 재기입 미대상 성장 행 존재는
+     * 알려진 간극).
      */
-    private val ADDRESSED_KINDS = setOf(
+    internal val ADDRESSED_KINDS = setOf(
         "switchRow", "outlinedButton", "dropdown", "segmented", "tab",
         "libraryEmptyIcon", "libraryEmptyTitle", "libraryEmptySubtitle"
     )

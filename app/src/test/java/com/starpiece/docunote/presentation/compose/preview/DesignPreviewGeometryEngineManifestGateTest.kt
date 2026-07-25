@@ -47,7 +47,7 @@ class DesignPreviewGeometryEngineManifestGateTest {
     }
 
     @Test
-    fun `EN-4 addr 서수가 toolbarPanel 섹션마다 전역 유일·문서 순서 비감소이고 모든 성장 행이 주소를 보유한다`() {
+    fun `EN-4 addr 서수가 toolbarPanel 섹션마다 전역 유일·문서 순서 비감소이고, addr 노출 성장 행은 주소를, 그 밖 성장 행은 등록만을 보유한다`() {
         RhinoGeometryEngineBridge.withEngine { bridge ->
             var checkedSections = 0
             for ((sectionIndex, section) in bridge.sections.withIndex()) {
@@ -62,20 +62,31 @@ class DesignPreviewGeometryEngineManifestGateTest {
                     assertWithMessage("섹션 $sectionIndex 탭 행이 주소를 보유하지 않는다")
                         .that(row.addr >= 0).isTrue()
                 }
-                // 성장 행 ⇒ 주소 보유 불변식 — 주소 없는 성장 행은 apply() 가 조용히 건너뛰어
-                // 브라우저에서 영영 재기입되지 않는데도 EN 스위트가 GREEN 으로 남는 false-green
-                // 표면이므로, 데이터 수준에서 봉쇄한다.
+                // addr 노출 성장 행 ⇒ 주소 보유 불변식 — 주소 없는 addr-노출 대상 성장 행은
+                // apply() 가 조용히 건너뛰어 브라우저에서 영영 재기입되지 않는데도 EN 스위트가
+                // GREEN 으로 남는 false-green 표면이므로, 데이터 수준에서 봉쇄한다. addr 노출
+                // 대상 밖 성장 행(R21 대응)은 "등록은 됐다"(n>=1, 요소 서수가 실제로 매겨졌다)
+                // 만 확인한다 — GEO 가 그 kind 를 애초에 addr 로 노출하지 않으므로 addr 보유를
+                // 요구하면 vacuous RED(positional order-manifest 서수 등록 모델 하에서는
+                // 애초에 발생하지 않는 조건)가 된다.
                 for (row in requireNotNull(section.rows)) {
                     if (!row.g) continue
-                    val addressed = if (row.k == "switchRow") {
-                        row.titleAddr >= 0 && row.subAddr >= 0
+                    if (row.k in DesignPreviewGeometryEngineGenerator.ADDRESSED_KINDS) {
+                        val addressed = if (row.k == "switchRow") {
+                            row.titleAddr >= 0 && row.subAddr >= 0
+                        } else {
+                            row.addr >= 0
+                        }
+                        assertWithMessage(
+                            "섹션 $sectionIndex addr 노출 대상 성장 행(kind=${row.k}) 이 주소를 보유하지 않는다 — " +
+                                "apply() 재기입 스코프 밖 성장 행은 브라우저 동결 false-green 경로다"
+                        ).that(addressed).isTrue()
                     } else {
-                        row.addr >= 0
+                        assertWithMessage(
+                            "섹션 $sectionIndex addr 미노출 성장 행(kind=${row.k}) 이 요소를 하나도 등록하지 않았다 " +
+                                "— 등록 누락은 apply 전 요소 전파의 전제 자체가 무너지는 결함이다(R21)"
+                        ).that(row.n).isAtLeast(1)
                     }
-                    assertWithMessage(
-                        "섹션 $sectionIndex 성장 행(kind=${row.k}) 이 주소를 보유하지 않는다 — " +
-                            "apply() 재기입 스코프 밖 성장 행은 브라우저 동결 false-green 경로다"
-                    ).that(addressed).isTrue()
                 }
                 checkedSections++
             }

@@ -231,12 +231,13 @@ class RowRecorderGeometryReferenceTest {
     // ===== 계급 C/D(고정) 행 props — top 만, A/B(성장) 행 — top+height =====
 
     @Test
-    fun `고정 행(divider label 등)의 props 는 top 만이고, 성장 행(switchRow dropdown 등)은 top+height 다`() {
+    fun `고정 행(divider spacer 등)의 props 는 top 만이고, 성장 행(switchRow segmented label 등)은 top+height 다`() {
         var recorder: RowRecorder? = null
         generator.drawTabContent(rowRecorderOut = { recorder = it })
 
-        val fixedKinds = setOf("label", "spacer")
-        val growingKinds = setOf("switchRow", "segmented")
+        // label 은 계급 B(성장)다 — 이 탭엔 divider 가 없으므로 spacer 만 고정 행으로 남는다.
+        val fixedKinds = setOf("spacer")
+        val growingKinds = setOf("switchRow", "segmented", "label")
 
         for (row in recorder!!.records) {
             when (row.kind) {

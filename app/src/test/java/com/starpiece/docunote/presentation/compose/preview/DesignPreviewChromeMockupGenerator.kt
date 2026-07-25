@@ -415,6 +415,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:722-743`. */
         private const val SHAPE_GRID_CELL_HEIGHT_DP = 54.0
 
+        /**
+         * `InsertTab.kt:728-736` 셀 내부 수직 구성 중 텍스트(labelSmall) 를 제외한 성분 —
+         * `padding(vertical = 8.dp)` × 2 + `Icon` 20 + `spacedBy(2.dp)` = 8×2+20+2 = 38.
+         * fs=1.0: labelSmall 16 + 38 = 54 = [SHAPE_GRID_CELL_HEIGHT_DP] (분해-유래, 항등 성립).
+         */
+        private const val SHAPE_GRID_V_PAD_DP = 38.0
+
         /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:722-743` `Icon` 크기. */
         private const val SHAPE_GRID_ICON_DP = 20.0
 
@@ -972,11 +979,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "<div class=\"chrome-tab $stateClass\" style=\"left:${(index * tabWidthDp).px()}; " +
                         "width:${tabWidthDp.px()}; height:${TAB_ROW_HEIGHT_DP.px()};\">${tab.label}</div>"
                 )
+                val texts = listOf(RowTextSlot("title-small", "tabs.${tab.name.lowercase()}"))
                 recorder.record(
                     kind = "tab",
-                    growthClass = RowGrowthClass.B,
+                    growthClass = RowGrowthClass.forTexts(texts),
                     gapAfterDp = 0.0,
-                    texts = listOf(RowTextSlot("title-small", "tabs.${tab.name.lowercase()}")),
+                    texts = texts,
                     minH = TAB_ROW_HEIGHT_DP
                 )
             }
@@ -1091,12 +1099,23 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             advance(height)
         }
 
+        /**
+         * 계급 B(census 비대상 — 항상 1줄 전제) — labelMedium(`.chrome-label` CSS 폰트,
+         * lineHeight 16sp) 클램프 하한 대비 텍스트 높이(vPad 0, 실 `Text` 는 패딩 없는 leaf 라
+         * 텍스트 외 성분이 없다)를 [DesignPreviewGeometryReference] 가 산출한다.
+         */
         fun label(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-label\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${LABEL_HEIGHT_DP.px()};\">$text</div>"
             )
-            advanceRecording(LABEL_HEIGHT_DP, kind = "label")
+            advanceRecording(
+                LABEL_HEIGHT_DP,
+                kind = "label",
+                growthClass = RowGrowthClass.B,
+                texts = listOf(RowTextSlot("label-medium")),
+                minH = LABEL_HEIGHT_DP
+            )
         }
 
         /** 실 `Spacer(Modifier.height(h))` 대응 — `y += h + spacing`(spacedBy 가 Spacer 양측에도 적용). */
@@ -1116,11 +1135,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${OUTLINED_BUTTON_HEIGHT_DP.px()};\">$text</div>"
             )
+            val texts = listOf(RowTextSlot("label-large", lcRef))
             advanceRecording(
                 OUTLINED_BUTTON_HEIGHT_DP,
                 kind = "outlinedButton",
-                growthClass = RowGrowthClass.B,
-                texts = listOf(RowTextSlot("label-large", lcRef)),
+                growthClass = RowGrowthClass.forTexts(texts),
+                texts = texts,
                 minH = OUTLINED_BUTTON_HEIGHT_DP,
                 vPad = OUTLINED_BUTTON_V_PAD_DP
             )
@@ -1198,11 +1218,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // `ButtonDefaults.TextButtonContentPadding` 수직 성분 — `ButtonKt.class` javap
             // 실측: top 8 + bottom 8 = 16(fs=1.0: labelLarge 20+16=36 ≤ 40, labelSmall
             // 16+16=32 ≤ 40, 둘 다 클램프 지배).
+            val texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) }
             advanceRecording(
                 SEGMENTED_HEIGHT_DP,
                 kind = "segmented",
-                growthClass = RowGrowthClass.B,
-                texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) },
+                growthClass = RowGrowthClass.forTexts(texts),
+                texts = texts,
                 combine = TextSlotCombine.MAX,
                 minH = SEGMENTED_HEIGHT_DP,
                 vPad = SEGMENTED_V_PAD_DP
@@ -1327,10 +1348,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     x = CONTENT_LEFT_DP
                     recorder.record(
                         kind = "shapeGridRow",
-                        growthClass = RowGrowthClass.D,
+                        growthClass = RowGrowthClass.B,
                         gapAfterDp = SHAPE_GRID_GAP_DP,
-                        fixedHeightDp = SHAPE_GRID_CELL_HEIGHT_DP,
-                        elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.None }
+                        texts = listOf(RowTextSlot("label-small")),
+                        minH = SHAPE_GRID_CELL_HEIGHT_DP,
+                        vPad = SHAPE_GRID_V_PAD_DP,
+                        elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.Row }
                     )
                     y += SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP
                     gridRowIndex++
@@ -1350,7 +1373,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             advanceRecording(
                 SHAPE_GRID_CELL_HEIGHT_DP,
                 kind = "shapeGridRow",
-                elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.None }
+                growthClass = RowGrowthClass.B,
+                texts = listOf(RowTextSlot("label-small")),
+                minH = SHAPE_GRID_CELL_HEIGHT_DP,
+                vPad = SHAPE_GRID_V_PAD_DP,
+                elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.Row }
             )
         }
 
@@ -1481,14 +1508,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // emit 순서(title → sub → track → thumb) 그대로 등록한다 — 넷 다 엔진의 switchRow
             // 전용 fs-가변 배치 산식([ElementHeightMode.SwitchRowSpecial])을 따르므로 dyDp 는
             // 행 top(y) 대비 emit 시점 오프셋을 그대로 싣는다(fs=1.0 표시값 그 자체).
+            val texts = listOf(
+                RowTextSlot("body-medium", titleLcRef),
+                RowTextSlot("body-small", subtitleLcRef)
+            )
             advanceRecording(
                 rowHeight,
                 kind = "switchRow",
-                growthClass = RowGrowthClass.B,
-                texts = listOf(
-                    RowTextSlot("body-medium", titleLcRef),
-                    RowTextSlot("body-small", subtitleLcRef)
-                ),
+                growthClass = RowGrowthClass.forTexts(texts),
+                texts = texts,
                 minH = rowHeight,
                 vPad = vPad,
                 elementSpecs = listOf(
@@ -1500,6 +1528,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
         }
 
+        /**
+         * 계급 B(census 비대상) — 좌 labelMedium(`.chrome-label`)·우 bodySmall(`.chrome-sublabel`)
+         * 병렬 2박스가 같은 y 를 공유하므로 [TextSlotCombine.MAX] 로 결합한다(행 높이 = 둘 중 큰
+         * 쪽). 두 박스는 실 `DrawTab.kt:295-305` 처럼 독립 `Text` 라 서로의 높이에 종속되지
+         * 않는다 — [ElementHeightMode.Text] 로 각자 자기 typescale role 을 추종하도록 등록한다
+         * (행 높이 [ElementHeightMode.Row] 를 쓰면 짧은 쪽 박스가 긴 쪽 높이까지 부풀어 실
+         * 컴포저블과 어긋난다).
+         */
         fun valueRow(sb: StringBuilder, left: String, right: String) {
             sb.appendLine(
                 "<div class=\"chrome-label\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
@@ -1513,7 +1549,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             advanceRecording(
                 LABEL_HEIGHT_DP,
                 kind = "valueRow",
-                elementSpecs = listOf(0.0 to ElementHeightMode.None, 0.0 to ElementHeightMode.None)
+                growthClass = RowGrowthClass.B,
+                texts = listOf(RowTextSlot("label-medium"), RowTextSlot("body-small")),
+                combine = TextSlotCombine.MAX,
+                minH = LABEL_HEIGHT_DP,
+                elementSpecs = listOf(
+                    0.0 to ElementHeightMode.Text("label-medium"),
+                    0.0 to ElementHeightMode.Text("body-small")
+                )
             )
         }
 
@@ -1555,13 +1598,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 // 것과 정확히 같은 순서이므로, 여기서 다시 구성해도 등록 서수가 실 DOM 순서와
                 // 어긋나지 않는다.
                 val fieldsInRow = minOf(cols, fields.size - rowIndex * cols)
+                // 셀 값(bodyLarge, `.chrome-textfield`)이 행 높이를 지배한다(SUM 결합의 유일한
+                // 슬롯) — floating label(bodySmall, `.chrome-sublabel`)은 셀보다 훨씬 작아
+                // 행 높이 산식에 참여시키면(SUM/MAX 무엇이든) 셀 성장분에 항상 종속돼 자기 role
+                // 성장을 반영하지 못한다. 그래서 floating label 은 [RowRecord.texts] 밖에 두고
+                // [ElementHeightMode.Text] 로 독립 추종시킨다(§2.1.2 — TEXT(role) 신설 근거).
                 recorder.record(
                     kind = "textFieldGridRow",
-                    growthClass = RowGrowthClass.D,
+                    growthClass = RowGrowthClass.B,
                     gapAfterDp = gapAfter,
-                    fixedHeightDp = cellHeight,
+                    texts = listOf(RowTextSlot("body-large")),
+                    minH = cellHeight,
+                    vPad = TEXTFIELD_V_PAD_DP,
                     elementSpecs = (0 until fieldsInRow).flatMap {
-                        listOf(-8.0 to ElementHeightMode.None, 0.0 to ElementHeightMode.None)
+                        listOf(-8.0 to ElementHeightMode.Text("body-small"), 0.0 to ElementHeightMode.Row)
                     }
                 )
                 y += cellHeight + gapAfter
