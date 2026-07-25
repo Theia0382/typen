@@ -9,9 +9,12 @@ import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 
 /**
- * 미니 행 모델 파라미터 — 대표 3종(스위치 행 cursor 체인 / 드롭다운 min-height 클램프 /
- * Library 빈 상태 centered block)의 고정 치수(dp)만 담는다. 성장분(텍스트 line-height)은
- * [DesignPreviewProfile.spToPx] 가 fs 에 따라 별도로 산출한다.
+ * 미니 행 모델 파라미터 — 대표 3종(스위치 행 rowHeight 클램프 / 드롭다운 min-height 클램프 /
+ * Library 빈 상태 centered block 조성)의 고정 치수(dp)만 담는다. 성장분(텍스트 line-height)은
+ * [DesignPreviewProfile.spToPx] 가 fs 에 따라 별도로 산출한다. switchRow 내부 텍스트 수직
+ * 센터링·cursor 누적은 이 미니 스키마의 산출 대상이 아니다 — 감산-센터링 primitive 는
+ * centered block(③)이 대표하고, 완결 산출은 실 엔진([DesignPreviewGeometryEngineGenerator]
+ * `computeToolbarSection`)과 EN-1 parity 게이트가 담당한다.
  */
 private object MiniRowParams {
     // ① switchRow — 내부 제목/설명 사이 수직 패딩, 트랙 최소 터치 슬롯.
@@ -210,9 +213,20 @@ class MiniGeometryEngineSpikeTest {
 
     // ===== S2-G2 — ES5 서브셋 봉인 프로토타입 =====
 
+    /**
+     * 미니 엔진의 축소 스키마 필드 이름 + 하이픈 키(문자열 첨자 접근 대상인 typescale 역할
+     * 키) — 프로덕션 폐쇄 집합([EngineAllowlistScanner] `ALLOWED_GENERIC_MEMBERS`)을
+     * 오염시키지 않도록, 이 spike 만 `extraAllowedMembers` 로 자기 스키마를 주입한다
+     * (프로덕션 게이트 EN-5 는 기본값 공집합으로 호출).
+     */
+    private val miniEngineSchemaMembers = setOf(
+        "lh", "params", "switchVpad", "switchMinH", "dropdownMinH", "dropdownPadding",
+        "iconSize", "iconTitleGap", "titleSubtitleGap"
+    ) + roleLineHeightSp.keys
+
     @Test
     fun `S2-G2 미니 엔진 텍스트는 allowlist 스캔을 위반 0건으로 통과한다`() {
-        val violations = EngineAllowlistScanner.scan(engineScript)
+        val violations = EngineAllowlistScanner.scan(engineScript, miniEngineSchemaMembers)
         assertWithMessage("미니 엔진 텍스트에서 allowlist 스캔 위반이 검출됐다: $violations")
             .that(violations).isEmpty()
     }
@@ -225,7 +239,7 @@ class MiniGeometryEngineSpikeTest {
         assertWithMessage("주입 앵커 텍스트를 찾지 못해 위반 주입 자체가 실패했다 — 테스트 픽스처 상태 확인 필요")
             .that(corrupted).isNotEqualTo(engineScript)
 
-        val violations = EngineAllowlistScanner.scan(corrupted)
+        val violations = EngineAllowlistScanner.scan(corrupted, miniEngineSchemaMembers)
 
         assertWithMessage("Math.pow 주입에도 allowlist 스캔이 위반을 검출하지 못했다(자기검증 실패)")
             .that(violations).isNotEmpty()

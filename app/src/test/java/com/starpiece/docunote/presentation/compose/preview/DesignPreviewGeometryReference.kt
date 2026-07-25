@@ -8,9 +8,12 @@ package com.starpiece.docunote.presentation.compose.preview
  * 참조 계산이다.
  *
  * 이 객체는 **truth 가 아니다** — 결정론 JS 엔진의 산출과 이 참조의 산출을 대조하는
- * engine-parity 렌즈 전용이다(추후 이식 동등성 대조의 Kotlin 측 기준). 실측 진실은
- * [ChromeFontScaleLineCounts] 의 `ROBOLECTRIC`/`DEVICE` provenance 셀과 실기기 관측이 쥔다 —
- * 이 참조는 그 표를 소비만 할 뿐 스스로 값을 관측하지 않는다.
+ * engine-parity 렌즈 전용이다(이식 동등성 대조의 Kotlin 측 기준). 실측 진실은 실기기 관측이
+ * 쥔다 — 이 참조가 소비하는 [ChromeFontScaleLineCounts] 는 현재 `ROBOLECTRIC` 셀 0건이고,
+ * `DEVICE` 29행 중 실기기 관측 확정은 `tabs.insert`/`tabs.layout` 2행뿐이며 나머지 27행은
+ * 실기기 캡처 전까지의 보수적 잠정값(1, 자리표시)이다. 이 참조는 그 잠정값을 그대로 소비
+ * 하므로, 잠정 셀이 실기기 관측으로 정정되면 이 참조의 fs≠1.0 산출도 함께 바뀐다(표가 값
+ * SSoT — 이 참조는 스스로 아무것도 관측하지 않는다).
  *
  * fs=1.0 에서는 모든 [RowRecord] 의 클램프 하한([RowRecord.minH])·고정 높이
  * ([RowRecord.fixedHeightDp]) 가 실 emit 값 그 자체이므로, 이 참조의 산출은 항상 커밋본의
@@ -22,10 +25,13 @@ object DesignPreviewGeometryReference {
     private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
 
     /**
-     * typescale 역할([RowTextSlot.role]) → 그 역할의 line-height sp — `Typography.kt` 값
-     * 그대로 미러(생성기가 CSS `var(--md-sys-typescale-*-line-height)` 로 emit 하는 것과 동일
-     * 소스). 여기 등재되지 않은 역할로 [rowHeightDp] 를 호출하면 즉시 예외로 실패한다(fail-loud
-     * — 등재 누락을 무음 0 취급하지 않는다).
+     * typescale 역할([RowTextSlot.role]) → 그 역할의 line-height sp — `Typography.kt` 값의
+     * **손전사 리터럴**이다(반사 스냅샷 `TypeStyleToken.lineHeightSp` 와는 별개 표기 — 순수
+     * JUnit 배치라 반사 스냅샷을 직접 소비하지 못한다). drift 는
+     * [DesignPreviewGeneratorTest] 의 반사 대조 게이트가 전 역할 sp 동등으로 봉인한다 —
+     * `Typography.kt` 가 바뀌면 그 게이트가 RED 로 이 표의 갱신을 강제한다. 여기 등재되지
+     * 않은 역할로 [rowHeightDp] 를 호출하면 즉시 예외로 실패한다(fail-loud — 등재 누락을
+     * 무음 0 취급하지 않는다).
      */
     val ROLE_LINE_HEIGHT_SP: Map<String, Double> = mapOf(
         "body-medium" to 20.0,
@@ -54,8 +60,12 @@ object DesignPreviewGeometryReference {
         return ChromeFontScaleLineCounts.table.getValue(lcRef).getValue(fsToken).lineCount
     }
 
-    /** [slot] 이 [fs] 에서 차지하는 높이(dp) = `lineCount(fs) x line-height(role, fs)`. */
-    private fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double {
+    /**
+     * [slot] 이 [fs] 에서 차지하는 높이(dp) = `lineCount(fs) x line-height(role, fs)` —
+     * EN-1(parity 게이트)의 switchRow 내부 박스 대조도 이 함수를 직접 소비한다(산식 사본
+     * 이중화 방지, internal 노출).
+     */
+    internal fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double {
         val sp = ROLE_LINE_HEIGHT_SP[slot.role]
             ?: error("등재되지 않은 typescale 역할 '${slot.role}' — ROLE_LINE_HEIGHT_SP 갱신 필요")
         return lineCount(slot, fs) * lineHeightDp(sp, fs)

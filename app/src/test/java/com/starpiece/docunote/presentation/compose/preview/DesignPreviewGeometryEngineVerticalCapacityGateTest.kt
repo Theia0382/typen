@@ -18,7 +18,7 @@ import org.junit.Test
  * (1) 대표 스팟(switchRow 제목, fs=1.15/280dpi) 손계산 리터럴과, (2) 전 성장 행 × 45조합
  * 전수를 [DesignPreviewProfile.spToPx]/[ChromeFontScaleLineCounts] 로 독립 재계산한 요구값과
  * 대조해 GREEN 이다 — `compute()` 만 호출한다(`apply()` DOM 재기입은 이 스위트의 대상이
- * 아니다, §1.4.2 seam).
+ * 아니다).
  *
  * **EN-3w** 는 별도의 영구(committed) 위반-단언 테스트다 — 동결된 커밋 DOM 리터럴(fs=1.0)이
  * fs≠1.0 요구값에 못 미친다는 사실 자체를 단언한다. 커밋 DOM 이 기준점 리터럴을 유지하는 한
@@ -78,9 +78,9 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
         return maxOf(row.minH * profile.scalePxPerDp, combined)
     }
 
-    /** GEO.sections 는 밀도-major/변형-minor 순서다(§1.3.2) — 12변형 × 인덱스 나눗셈. */
+    /** GEO.sections 는 밀도-major/변형-minor 순서다 — 변형 수로 나눠 밀도 프로파일을 얻는다(리터럴 12 미고정). */
     private fun profileForSectionIndex(index: Int): DesignPreviewDisplayProfile =
-        DesignPreviewProfile.DISPLAY_PROFILES[index / 12]
+        DesignPreviewProfile.DISPLAY_PROFILES[index / DesignPreviewChromeMockupGenerator.ChromeStageVariant.entries.size]
 
     /**
      * EN-3 — `compute(115)` 가 산출한 DRAW switch0 제목 박스(280dpi) 높이가 손계산 요구값과
@@ -120,17 +120,23 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
     /**
      * EN-3 45조합 — `compute(fsToken)` 산출의 전 성장 행(switchRow/outlinedButton/dropdown/
      * segmented/tab, toolbarPanel+centeredBlock 스코프)이 45조합(fs 9 × ds 5) 전수에서
-     * [requiredRowHeightPx] 독립 재계산 요구값 이상이다 — §1.5.2 가 명시하는 검출 표면(스코프
-     * 누락·내부 텍스트 블록 누락·계급 C/D 면제 정당성)을 전 조합에서 기계 확인한다. 정상
-     * 재기입 대상 내부에서는 이 대조가 산식 자기 대조(tautology, §1.5.2 문서화)이지만, 표 자체
-     * (`ChromeFontScaleLineCounts`)·typescale 변환(`DesignPreviewProfile.spToPx`) 은 GEO 데이터
-     * emit 원본과 무관하게 이 테스트가 독립적으로 재호출하므로 emit 값 손상(예: typescale
-     * 테이블 오기재)은 여전히 검출된다.
+     * [requiredRowHeightPx] 독립 재계산 요구값 이상이다.
+     *
+     * **실 검출 표면의 정직한 한정**: 이 가드는 `row.g == true`(성장 분류) 행만 순회한다 —
+     * 성장 행 내부에서는 엔진 산식과 요구값 산식이 같은 구조라 사실상 자기 대조이고, 실제
+     * 검출력은 표(`ChromeFontScaleLineCounts`)·typescale 변환(`DesignPreviewProfile.spToPx`)을
+     * GEO emit 과 무관하게 독립 재호출하는 데서 나온다(emit 값 손상·표 오기재 검출). 반면
+     * **성장 행을 고정(계급 C/D)으로 오분류한 결함은 이 가드가 원리적으로 보지 못한다** —
+     * 오분류 행은 `g:false` 로 emit 되어 순회에서 빠지고 texts 도 비어 요구값 자체가 없다.
+     * 분류 자체의 진실(어느 행이 실기기에서 자라는가)은 자동 게이트 밖이며, 그 1차 확인은
+     * 실기기 대조·브라우저 재열람이다(비성장 행 전수의 폐쇄 면제 목록화는 계급 재분류와 함께
+     * 후속 확장 대상으로 남는다).
      */
     @Test
     fun `EN-3 45조합 — 전 성장 행이 fs,ds 45조합 전수에서 line-height 요구값을 충족한다`() {
         RhinoGeometryEngineBridge.withEngine(GeometryEngineBlockExtractor.extractEngineBlock(committedHtml)) { bridge ->
             val sections = bridge.sections
+            assertWithMessage("GEO.sections 개수가 60(밀도5 x 변형12) 이 아니다").that(sections).hasSize(60)
             var checkedGrowingRows = 0
 
             for (fs in DesignPreviewProfile.FONT_SCALES) {
@@ -172,8 +178,10 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
                 }
             }
 
-            assertWithMessage("검사된 성장 행(밴드 포함) 수가 0 이다 — 스코프 자체가 비어 vacuous-pass 위험")
-                .that(checkedGrowingRows).isGreaterThan(0)
+            // 정확 총량 pin — 1800 = (성장 행 155 + toolbarPanel 밴드 45) x fs 9. 스코프가
+            // 부분 붕괴(행·섹션 누락)해도 GREEN 으로 남지 않게 한다.
+            assertWithMessage("검사된 성장 행(밴드 포함) 수가 정확 총량 pin(1800) 과 다르다")
+                .that(checkedGrowingRows).isEqualTo(1800)
         }
     }
 

@@ -2,7 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 /**
  * 프리뷰 문서의 뷰어 레이어(열람 편의 장치)를 emit합니다 — 상단 고정 2행 툴바, 뷰어 CSS,
- * 문서 말미의 단일 스크립트 블록.
+ * 문서 말미 두 스크립트 블록(콘텐츠 소속 `geometry-engine` 블록 → 뷰어 블록) 중 뷰어 블록.
  *
  * 뷰어 레이어는 콘텐츠 레이어([DesignPreviewHtmlGenerator]/[DesignPreviewChromeMockupGenerator]
  * 가 emit하는 고정 스테이지)의 표시 방식만 조작한다 — 프레임 전체의 균등 축소(fit-to-window
@@ -219,7 +219,9 @@ object DesignPreviewViewerGenerator {
     }
 
     /**
-     * `</body>` 직전에 위치하는 단일 스크립트 블록.
+     * `</body>` 직전 두 스크립트 블록 중 뒤쪽 — 뷰어 스크립트 블록(앞쪽은 콘텐츠 소속
+     * `geometry-engine` 블록이며, 뷰어 `setFs` 가 그 엔진 전역을 참조하므로 로드 순서상
+     * 엔진 블록이 선행한다).
      *
      * 상태는 `theme`(light/dark/both, 초기 light)·`zoom`(fit/1/0.5/0.33, 초기 fit)·
      * `group`(all/toolbar/library/overlays, 초기 all)·`tab`(all/home/draw/insert/layout,

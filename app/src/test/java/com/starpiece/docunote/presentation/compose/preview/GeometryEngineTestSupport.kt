@@ -76,8 +76,8 @@ internal data class JsComputedSection(val bandH: Double? = null, val rows: List<
  * `DocunoteGeometryEngine.compute(fsToken)` 을 JVM 값(kotlinx.serialization 역직렬화)으로
  * 가교한다 — EN-1/EN-3/EN-4/EN-6 이 공유하는 추출→평가→역직렬화 경로다(중복 제거).
  *
- * `compute()` 만 호출한다 — `apply()` DOM 재기입은 이 브릿지의 대상이 아니다(§1.4.2 seam,
- * EN 스위트 전체의 공통 경계).
+ * `compute()` 만 호출한다 — `apply()` DOM 재기입은 이 브릿지의 대상이 아니다(EN 스위트
+ * 전체의 공통 경계 — apply 의 라이브 DOM 정합은 브라우저 재열람이 1차 게이트다).
  */
 internal class RhinoGeometryEngineBridge private constructor(
     private val context: Context,

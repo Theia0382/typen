@@ -32,10 +32,12 @@ internal object EngineAllowlistScanner {
     private val ALLOWED_MATH_MEMBERS = setOf("floor", "ceil", "round", "min", "max", "abs")
 
     /**
-     * `Math.*` 이외의 멤버 접근에서 허용하는 이름 전수 — GEO 데이터 스키마 필드(§1.3.2)·
-     * `compute()` 산출 필드·ES5 표준 배열/객체 멤버·`apply()` 전용 DOM 표면 + 캐시 마커를
-     * 폐쇄 목록으로 유지한다. 엔진 블록에 새 프로퍼티가 추가되면 이 집합도 함께 갱신해야
-     * 스캔이 계속 무결하다(누락 시 정당한 새 프로퍼티가 즉시 RED — fail-loud, 조용한 통과 없음).
+     * `Math.*` 이외의 멤버 접근에서 허용하는 이름 전수 — 실 프로덕션 `geometry-engine` 블록의
+     * GEO 데이터 스키마 필드·`compute()` 산출 필드·ES5 표준 배열/객체 멤버·`apply()` 전용 DOM
+     * 표면 + 캐시 마커만을 폐쇄 목록으로 유지한다(프로덕션 외 스키마 이름은 여기 두지 않는다 —
+     * spike 류 축소 스키마는 [scan] 의 `extraAllowedMembers` 인자로 자기 집합을 주입한다).
+     * 엔진 블록에 새 프로퍼티가 추가되면 이 집합도 함께 갱신해야 스캔이 계속 무결하다
+     * (누락 시 정당한 새 프로퍼티가 즉시 RED — fail-loud, 조용한 통과 없음).
      */
     private val ALLOWED_GENERIC_MEMBERS = setOf(
         // GEO 데이터 스키마 필드
@@ -46,18 +48,18 @@ internal object EngineAllowlistScanner {
         "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH",
         // ES5 표준 배열/객체 멤버
         "length", "push", "hasOwnProperty",
-        // apply() 전용 DOM 표면(§1.4.3) + 캐시 마커
+        // apply() 전용 DOM 표면 + 캐시 마커
         "style", "__dnT", "__dnH", "getElementsByClassName", "getElementsByTagName",
         // 엔진 export 멤버
-        "compute", "apply",
-        // MiniGeometryEngineSpikeTest(S2) 미니 엔진 스키마 필드 — 본 구현과 다른 축소 스키마를
-        // 쓰지만 동일 allowlist 스캐너를 공유한다(§1.1.2 S2-G2 프로토타입 승격).
-        "lh", "params", "switchVpad", "switchMinH", "dropdownMinH", "dropdownPadding",
-        "iconSize", "iconTitleGap", "titleSubtitleGap"
+        "compute", "apply"
     )
 
-    /** 점 없이 즉시 호출되는 전역 식별자 중 허용하는 소수 빌트인. */
-    private val ALLOWED_BARE_GLOBALS = setOf("Number", "isNaN", "parseFloat")
+    /**
+     * 점 없이 즉시 호출되는 전역 식별자 중 허용하는 소수 빌트인 — `Number`(숫자 강제 변환,
+     * ECMA-262 ToNumber 는 완전 결정)와 `Error`(fail-loud `throw new Error(...)` 전용 — 생성
+     * 자체가 결정론이고 메시지 문자열 결합 외 어떤 산출에도 관여하지 않는다)만 연다.
+     */
+    private val ALLOWED_BARE_GLOBALS = setOf("Number", "Error")
 
     private val JS_KEYWORDS = setOf(
         "if", "else", "for", "while", "function", "return", "var", "new", "typeof",
@@ -68,7 +70,7 @@ internal object EngineAllowlistScanner {
     private val DENYLISTED_TOKENS = listOf(
         "Date", "toLocale", "getBoundingClientRect", "measureText", "getComputedStyle", "canvas",
         "innerWidth", "innerHeight", "scrollHeight", "scrollWidth", "offsetWidth", "offsetHeight",
-        "clientWidth", "clientHeight", "=>", "let ", "const ", "`", "?."
+        "clientWidth", "clientHeight", "=>", "let ", "const ", "`", "?.", "class ", "..."
     )
 
     private val MATH_MEMBER_REGEX = Regex("""Math\.([A-Za-z_$][A-Za-z0-9_$]*)""")
@@ -101,8 +103,36 @@ internal object EngineAllowlistScanner {
      */
     private fun stripLineComments(js: String): String = LINE_COMMENT_REGEX.replace(js, "")
 
-    /** [js] 텍스트를 스캔해 위반 사유 목록을 반환한다 — 빈 목록이면 위반 없음. */
-    fun scan(js: String): List<String> {
+    /**
+     * `obj["name"]`/`obj['name']` 형 단일 문자열 리터럴 첨자 접근 — 점(`.`) 표기 멤버 규칙·
+     * denylist 부분 문자열 스캔(양쪽 다 문자열 내용이 `_` 로 지워진 뒤라 이름이 보이지 않는다)
+     * 을 동시에 우회하는 ES5 문법 탈출구다. 전면 금지 대신 **치환 이전 원문에서 이름을 추출해
+     * 멤버 allowlist 와 동일하게 대조**한다 — 하이픈 포함 데이터 키(`lh["body-medium"]` 류,
+     * 점 표기가 문법상 불가능한 키)의 정당한 접근을 허용하면서 `Math['random']` 류의 allowlist
+     * 우회는 봉쇄한다. 첨자 접근은 항상 표현식 뒤에 오므로 직전 문자를 식별자 문자·`)`·`]` 로
+     * 한정한다(문자열 리터럴 내용에 우연히 든 `[...]` 텍스트의 오탐 배제).
+     */
+    private val BRACKET_STRING_NAME_REGEX =
+        Regex("""(?<=[\w$)\]])\[\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*\]""")
+
+    /**
+     * 치환 뒤에도 대괄호 안에 문자열 잔재(`_`)와 다른 토큰이 **섞여** 남는 패턴 — 문자열
+     * 연결식 첨자(`['ran'+'dom']` 류)처럼 [BRACKET_STRING_NAME_REGEX] 단일 리터럴 규칙이
+     * 소비하지 못하는 동적 이름 조립이다. 이름을 정적으로 대조할 수 없으므로 전면 위반으로
+     * 잡는다(순수 잔재 `[____]` 는 단일 리터럴 규칙이 이미 이름 대조를 마친 것이라 제외,
+     * 중괄호를 포함한 내용은 객체 리터럴 데이터라 제외).
+     */
+    private val STRIPPED_BRACKET_CONTENT_REGEX = Regex("""\[([^\[\]{}]*)\]""")
+
+    /**
+     * [js] 텍스트를 스캔해 위반 사유 목록을 반환한다 — 빈 목록이면 위반 없음.
+     *
+     * @param extraAllowedMembers 이 호출에 한해 [ALLOWED_GENERIC_MEMBERS] 에 합산할 추가 허용
+     * 멤버 이름 — spike 류 축소 스키마 전용(프로덕션 게이트는 기본값 공집합으로 호출해
+     * 폐쇄 집합을 오염시키지 않는다)
+     */
+    fun scan(js: String, extraAllowedMembers: Set<String> = emptySet()): List<String> {
+        val allowedMembers = ALLOWED_GENERIC_MEMBERS + extraAllowedMembers
         val code = stripLineComments(stripStringLiterals(js))
         val violations = mutableListOf<String>()
 
@@ -119,8 +149,22 @@ internal object EngineAllowlistScanner {
             val precedingText = code.substring(0, match.range.first)
             val receiver = RECEIVER_TAIL_REGEX.find(precedingText)?.value
             if (receiver == "Math") continue // Math 멤버는 위에서 이미 전용 규칙으로 판정했다.
-            if (member !in ALLOWED_GENERIC_MEMBERS) {
+            if (member !in allowedMembers) {
                 violations += "허용되지 않은 멤버 접근: ${receiver ?: "?"}.$member"
+            }
+        }
+
+        for (match in BRACKET_STRING_NAME_REGEX.findAll(js)) {
+            val name = match.groupValues[1].ifEmpty { match.groupValues[2] }
+            if (name !in allowedMembers) {
+                violations += "허용되지 않은 문자열 첨자 멤버 접근: [\"$name\"]"
+            }
+        }
+
+        for (match in STRIPPED_BRACKET_CONTENT_REGEX.findAll(code)) {
+            val content = match.groupValues[1]
+            if (content.contains('_') && content.any { it != '_' && !it.isWhitespace() }) {
+                violations += "동적 조립 문자열 첨자 접근 검출: [$content]"
             }
         }
 

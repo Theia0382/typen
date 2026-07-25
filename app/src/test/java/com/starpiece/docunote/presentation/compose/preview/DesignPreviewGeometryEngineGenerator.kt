@@ -17,22 +17,24 @@ import com.starpiece.docunote.presentation.compose.preview.DesignPreviewChromeMo
  * 뿐, 별도 기하 산식을 다시 유도하지 않는다(emit 문자열 경로와 완전 독립). `compute(fsToken)`
  * 은 이 데이터만 입력으로 받는 순수 함수이고, `apply(fsToken)` 만 DOM 을 재기입한다.
  *
- * **주소화 범위(이 Stage 의 의도적 축소)**: `apply()` 는 텍스트가 폰트 스케일에 따라 실제로
- * 자라는 행(switchRow 제목/설명, outlinedButton, dropdown, segmented 컨테이너, 탭 라벨)의
- * DOM 요소만 직접 재기입한다 — 이 행들은 각자의 CSS class(`chrome-value`/`chrome-sublabel`/
- * `chrome-outlined-btn`/`chrome-dropdown`/`chrome-segmented`/`chrome-tab`) 내에서 문서 순서
- * 발생 횟수(occurrence index)로 주소화된다(추가 마크업 없이 positional — D71). 성장하지 않는
- * 형제 행(구분선·스와치·아이콘 버튼 등, 계급 C/D)의 하류 y-전파(cursor 재배치)는 이 Stage 의
- * 자동 게이트 대상이 아닌 `apply()` DOM 재기입 세부에 한해 다루지 않는다 — `apply()` 자체가
- * 자동 게이트 비대상이고(EN 스위트는 `compute()` 만 호출), 그 시각 재배치 정합의 1차 게이트는
- * 브라우저 재열람(AC1)이다. `compute()` 는 이 축소와 무관하게 **전 행**(성장·고정 모두)의
- * 세로 누적을 정확히 산출한다 — switchRow 뒤 행의 y 는 앞선 성장분을 반영해 올바르게 계산되고,
- * 다만 그 값이 비성장 형제 행의 DOM top 재기입으로 아직 이어지지 않을 뿐이다.
+ * **주소화 범위(현 설계의 의도적 축소, 알려진 간극)**: `apply()` 는 텍스트가 폰트 스케일에
+ * 따라 실제로 자라는 행(switchRow 제목/설명, outlinedButton, dropdown, segmented 컨테이너,
+ * 탭 라벨)의 DOM 요소만 직접 재기입한다 — 이 행들은 각자의 CSS class(`chrome-value`/
+ * `chrome-sublabel`/`chrome-outlined-btn`/`chrome-dropdown`/`chrome-segmented`/`chrome-tab`)
+ * 내에서 문서 순서 발생 횟수(occurrence index)로 주소화된다(추가 마크업 없이 positional).
+ * 성장하지 않는 형제 행(구분선·스와치·아이콘 버튼 등, 계급 C/D)의 하류 y-전파(cursor 재배치)는
+ * `apply()` DOM 재기입 대상이 아니다 — 따라서 fs≠1.0 표시 상태에서 성장 행과 비성장 형제 행
+ * 사이의 상대 배치는 기준점과 달라질 수 있고, `apply()` 자체가 자동 게이트 비대상(EN 스위트는
+ * `compute()` 만 호출)이라 이 간극은 자동 GREEN 으로 덮이지 않는다 — 그 시각 정합의 1차
+ * 게이트는 브라우저 재열람(fs≠1.0 수동 확인)이다. `compute()` 는 이 축소와 무관하게 **전 행**
+ * (성장·고정 모두)의 세로 누적을 정확히 산출한다 — switchRow 뒤 행의 y 는 앞선 성장분을
+ * 반영해 올바르게 계산되고, 다만 그 값이 비성장 형제 행의 DOM top 재기입으로 이어지지 않을
+ * 뿐이다.
  */
 internal object DesignPreviewGeometryEngineGenerator {
 
-    /** `Column(verticalArrangement = spacedBy(16))` 탭 밴드-콘텐츠 사이 패딩 — `PANEL_PADDING_DP` 리터럴 재확인(R6). */
-    private const val PANEL_PADDING_DP = 16.0
+    /** `Column(verticalArrangement = spacedBy(16))` 탭 밴드-콘텐츠 사이 패딩 — 목업 생성기 상수 단일 정의를 직접 공유한다(SSoT). */
+    private val PANEL_PADDING_DP = DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
 
     private fun jsStr(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -223,7 +225,10 @@ internal object DesignPreviewGeometryEngineGenerator {
      * `DocunoteGeometryEngine` 엔진 텍스트 — ES5 `function(){}` 작법만 사용한다.
      * `compute(fsToken)` 은 [GEO] 만 입력으로 받는 순수 함수(DOM 무접촉), `apply(fsToken)` 은
      * `compute` 결과를 class+occurrence 주소로 DOM 에 재기입한다. `fsToken` 이 기준점(100)이면
-     * `apply` 는 최초 재기입 시점에 캐시한 원본 인라인 값을 그대로 복원한다(기준점 bit-동일).
+     * `apply` 는 최초 재기입 직전에 캐시한 원본 인라인 **문자열**을 그대로 되써 복원한다
+     * (기준점 인라인 선언 문자열까지 원본과 동일 — 수치 왕복 재직렬화 없음). 미등록 fsToken·
+     * 주소 해석 실패·뷰어 chrome 루트 부재는 전부 즉시 `throw` 다(fail-loud — 값 층 단독
+     * 전환이나 일부 행만 동결된 부분 상태를 무음으로 남기지 않는다).
      */
     private fun engineText(): String = """
         var DocunoteGeometryEngine = (function () {
@@ -251,9 +256,9 @@ internal object DesignPreviewGeometryEngineGenerator {
           }
 
           // 세로 누적(y)·행 높이는 전 산식이 dp 공간에서 진행한다(Kotlin 참조 기하와 동일
-          // 결합 순서 — §1.5.1 위임 #2). 최종 px 사상은 이 dp 좌표계 산출이 끝난 뒤, 이
-          // 함수들이 반환 직전에 `section.s` 를 단 한 번만 곱해 수행한다(사상은 섹션 자기
-          // 배율 곱 1벌로 5밀도를 커버 — §1.3.2).
+          // 좌→우 결합 순서 — IEEE754 상 동일 산출 보장). 최종 px 사상은 이 dp 좌표계 산출이
+          // 끝난 뒤, 이 함수들이 반환 직전에 section.s 를 단 한 번만 곱해 수행한다(사상은
+          // 섹션 자기 배율 곱 1벌로 5밀도를 커버).
 
           function computeToolbarSection(section, i) {
             var bandH = 0;
@@ -306,6 +311,7 @@ internal object DesignPreviewGeometryEngineGenerator {
           function compute(fsToken) {
             var f = Number(fsToken);
             var i = fsIndex(f);
+            if (i < 0) { throw new Error('geometry-engine: unknown fsToken ' + f); }
             var out = [];
             var s;
             for (s = 0; s < GEO.sections.length; s++) {
@@ -321,22 +327,27 @@ internal object DesignPreviewGeometryEngineGenerator {
             return out;
           }
 
+          // 기준점 복원 캐시는 원본 인라인 문자열 그 자체다 — 수치 파싱·재직렬화 없이 처음
+          // 재기입하기 직전의 style.top/style.height 문자열을 그대로 보관했다가 그대로 되쓴다
+          // (인라인 선언이 없던 요소는 빈 문자열이 복원되어 CSS class 값으로 되돌아간다).
           function cacheBox(el) {
-            if (!el) { return; }
+            if (!el) { throw new Error('geometry-engine: addressed element missing'); }
             if (!el.hasOwnProperty('__dnT')) {
-              el.__dnT = parseFloat(el.style.top);
-              el.__dnH = parseFloat(el.style.height);
+              el.__dnT = el.style.top;
+              el.__dnH = el.style.height;
             }
           }
 
           function restoreBox(el) {
-            if (!el) { return; }
-            if (el.hasOwnProperty('__dnT')) { el.style.top = el.__dnT + 'px'; }
-            if (el.hasOwnProperty('__dnH') && !isNaN(el.__dnH)) { el.style.height = el.__dnH + 'px'; }
+            if (!el) { throw new Error('geometry-engine: addressed element missing'); }
+            if (el.hasOwnProperty('__dnT')) {
+              el.style.top = el.__dnT;
+              el.style.height = el.__dnH;
+            }
           }
 
           function setBox(el, top, height) {
-            if (!el) { return; }
+            if (!el) { throw new Error('geometry-engine: addressed element missing'); }
             cacheBox(el);
             el.style.top = top + 'px';
             if (height !== null && height !== undefined) { el.style.height = height + 'px'; }
@@ -344,6 +355,7 @@ internal object DesignPreviewGeometryEngineGenerator {
 
           function addressed(scopeEl, cls, idx) {
             var list = scopeEl.getElementsByClassName(cls);
+            if (!list[idx]) { throw new Error('geometry-engine: address miss ' + cls + ' #' + idx); }
             return list[idx];
           }
 
@@ -386,7 +398,7 @@ internal object DesignPreviewGeometryEngineGenerator {
             var f = Number(fsToken);
             var fsBase = f === ${DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()};
             var chromeRoot = document.getElementsByClassName('viewer-chrome')[0];
-            if (!chromeRoot) { return; }
+            if (!chromeRoot) { throw new Error('geometry-engine: viewer-chrome root missing'); }
             var stages = chromeRoot.getElementsByClassName('stage');
             var computed = compute(f);
             var s;

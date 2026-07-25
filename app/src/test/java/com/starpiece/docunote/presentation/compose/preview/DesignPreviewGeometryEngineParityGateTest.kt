@@ -26,8 +26,16 @@ import org.junit.Test
  * 재호출해 얻는다 — 이 recorder 채널은 [RowRecorderGeometryReferenceTest] 가 이미
  * emit-side/structure-side 동등을 확인한 그 채널이므로 재유도가 아니라 소비다. `top`/`height`
  * 누적 순서(초기 y → 행별 `y += h(fs) + gap`)는 `geometry-engine` 블록의 `computeToolbarSection`/
- * `computeCenteredBlock` 과 동일한 좌→우 결합 순서를 그대로 재현해 IEEE754 상 동일 산출을
- * 보장한다(§1.5.1 위임 #2).
+ * `computeCenteredBlock` 과 동일한 좌→우 결합 순서를 이 테스트가 그대로 재현해 IEEE754 상
+ * 동일 산출을 보장한다(누적 loop 자체는 참조 object 밖 — 이 테스트의 재현 산술이다).
+ *
+ * # 오라클 지위 — engine-parity 렌즈, truth 아님
+ *
+ * 이 GREEN 은 **이식 동등성**(JS 엔진 ≡ Kotlin 참조)만 보증한다 — truth 로 승격하지 않는다.
+ * 입력 lineCounts 는 `tabs.insert`/`tabs.layout` 실기기 관측 2행을 제외하면 전부 DEVICE
+ * 잠정값(1)이라, 이 대조의 GREEN 은 fs≠1.0 기하의 실기기 정확성이 아니라 두 구현이 같은
+ * 데이터에서 같은 산출을 낸다는 사실만 말한다(기하 진실 anchor 는 실기기 캡처다). 이 게이트의
+ * "엔진 부재→존재" RED 역시 행동-RED(EN-3/EN-3w 의 세로 용량 위반 실관측)의 대체물이 아니다.
  */
 class DesignPreviewGeometryEngineParityGateTest {
 
@@ -92,14 +100,9 @@ class DesignPreviewGeometryEngineParityGateTest {
      */
     private val PANEL_PADDING_DP = 16.0
 
-    /** [slot] 이 [fs] 에서 차지하는 높이(dp) — [ChromeFontScaleLineCounts] + [DesignPreviewProfile.spToPx] 독립 재계산(참조 object 의 동명 private 함수와 동일 SSoT 를 그대로 소비할 뿐 재유도가 아니다). */
-    private fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double {
-        val lineCount = slot.lcRef?.let { lcRef ->
-            ChromeFontScaleLineCounts.table.getValue(lcRef).getValue(fs.toFontScaleToken()).lineCount
-        } ?: 1
-        val sp = DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue(slot.role)
-        return lineCount * DesignPreviewProfile.spToPx(sp, fs, DesignPreviewDisplayProfile(160))
-    }
+    /** [slot] 이 [fs] 에서 차지하는 높이(dp) — 참조 object 의 산식을 직접 소비한다(테스트 로컬 사본 없음). */
+    private fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double =
+        DesignPreviewGeometryReference.textSlotHeightDp(slot, fs)
 
     @Test
     fun `EN-1 compute 산출이 45조합 x 전 섹션 항목에서 Kotlin 참조 기하와 double 동등이다`() {
@@ -193,9 +196,12 @@ class DesignPreviewGeometryEngineParityGateTest {
             }
         }
 
-        assertWithMessage("검사된 행 수가 0 이다 — 스코프가 비어 vacuous-pass 위험")
-            .that(comparedRows).isGreaterThan(0)
-        assertWithMessage("검사된 탭 밴드 수가 0 이다 — 스코프가 비어 vacuous-pass 위험")
-            .that(comparedBands).isGreaterThan(0)
+        // 정확 총량 pin — 스코프 부분 붕괴(변형 누락·행 누락)도 GREEN 으로 남지 않게 한다.
+        // 5355 = 전 비교 행(centeredBlock 3행 x 5밀도 + toolbarPanel 콘텐츠 행 전수 x 5밀도) x fs 9,
+        // 405 = toolbarPanel 45섹션 x fs 9.
+        assertWithMessage("검사된 행 수가 정확 총량 pin 과 다르다 — 스코프 붕괴 또는 행 구성 변화")
+            .that(comparedRows).isEqualTo(5355)
+        assertWithMessage("검사된 탭 밴드 수가 정확 총량 pin(45x9) 과 다르다")
+            .that(comparedBands).isEqualTo(405)
     }
 }

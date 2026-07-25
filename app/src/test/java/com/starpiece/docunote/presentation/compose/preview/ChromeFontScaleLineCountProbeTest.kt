@@ -48,8 +48,9 @@ import org.robolectric.annotation.Config
  * 대조 — 대상 0건이라 공집합)이 아니라, **그 공집합 자체가 옳다는 것을 매 fontScale 에서
  * 재확인하는 회귀 감지**다 — `lineCount == 1` 편차가 생기면(이 환경의 wrap 계산 능력이
  * 바뀐 신호), 그 셀은 `ROBOLECTRIC` 으로 전환해야 하는 새 사실이 생겼다는 뜻이며 이
- * 테스트가 즉시 RED 로 알린다. 계급 B(해석 모델 delta parity) 는
- * [ChromeFontScaleGeometryDeltaParityTest] 가 별도 담당한다.
+ * 테스트가 즉시 RED 로 알린다. 계급 B 는 [ChromeFontScaleClassBHeightRegressionPinTest]
+ * 가 별도 담당한다(해석 모델 delta parity 는 그 실측에서 불성립 확인 — 실 노드 h(fs) 곡선
+ * 자체를 회귀 pin).
  *
  * # 그룹 편성 — `setContent` 1회/테스트 제약
  *
@@ -93,14 +94,60 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
         return results.first().lineCount
     }
 
+    /**
+     * provenance 별로 단언 대상을 분리한다(D73 의 범주 오류 차단을 스키마가 아니라 게이트
+     * 수준에서 물질화):
+     *
+     * - `ROBOLECTRIC` 셀 — 표 리터럴과 실 노드의 parity 를 단언한다(이 환경이 그 셀의 진실
+     *   원천일 때만 성립하는 대조).
+     * - `DEVICE` 셀 — 표 값(실기기 진실, 1 이 아닐 수 있다)에 실 노드 측정을 **커플링하지
+     *   않는다**. 대신 "이 환경은 width 기반 자동 wrap 을 계산하지 않는다"는 환경 불변식
+     *   (`measured == 1`)만 회귀 감지한다 — 실기기 캡처로 DEVICE 셀이 2 로 정정되어도 이
+     *   probe 는 무풍이고(허위 RED 없음), 이 환경의 wrap 계산 능력이 바뀌면 즉시 RED 로
+     *   ROBOLECTRIC 전환 검토를 알린다.
+     * - `ANALYTIC` 셀 — 계급 A 표에 존재해서는 안 되는 범주라 즉시 실패한다.
+     */
     private fun assertCell(rowId: String, fsToken: Int, measuredLineCount: Int) {
         val cell = ChromeFontScaleLineCounts.table.getValue(rowId).getValue(fsToken)
+        when (cell.provenance) {
+            GeometryCellProvenance.ROBOLECTRIC -> assertWithMessage(
+                "\"$rowId\" lineCount(fs=$fsToken) 실측(${measuredLineCount})이 ROBOLECTRIC 표 값" +
+                    "(${cell.lineCount})과 다르다 — 표 정정 또는 회귀"
+            )
+                .that(measuredLineCount)
+                .isEqualTo(cell.lineCount)
+            GeometryCellProvenance.DEVICE -> assertWithMessage(
+                "\"$rowId\" (fs=$fsToken) 실측 lineCount(${measuredLineCount})가 1 이 아니다 — 이 환경의 " +
+                    "wrap 미재현 불변식이 이 셀에서 깨졌다(ROBOLECTRIC 전환 검토 신호). DEVICE 표 값" +
+                    "(${cell.lineCount})은 실기기 진실이라 이 측정과 대조하지 않는다"
+            )
+                .that(measuredLineCount)
+                .isEqualTo(1)
+            GeometryCellProvenance.ANALYTIC ->
+                error("계급 A 표에 ANALYTIC 셀이 있다 — 범주 오류: $rowId(fs=$fsToken)")
+        }
+    }
+
+    /**
+     * 표 구조 census — 행 수가 [ChromeFontScaleLineCounts.ROW_COUNT] 와 일치하고(상수 drift
+     * 차단), `ROBOLECTRIC` provenance 셀이 0건임을 명시 단언한다(공집합 자체가 실측 결론이다 —
+     * 셀을 ROBOLECTRIC 으로 전환하는 순간 이 pin 을 의식적으로 갱신해야 한다).
+     */
+    @Test
+    fun tableCensus_rowCountMatchesAndRobolectricProvenanceIsEmpty() {
+        assertWithMessage("표 행 수가 ROW_COUNT census 상수와 다르다 — 상수 또는 표 갱신 누락")
+            .that(ChromeFontScaleLineCounts.table)
+            .hasSize(ChromeFontScaleLineCounts.ROW_COUNT)
+
+        val robolectricCells = ChromeFontScaleLineCounts.table.values
+            .flatMap { it.values }
+            .count { it.provenance == GeometryCellProvenance.ROBOLECTRIC }
         assertWithMessage(
-            "\"$rowId\" lineCount(fs=$fsToken) 실측(${measuredLineCount})이 표 잠정값(${cell.lineCount})과 " +
-                "다르다 — wrap 미재현 한계가 이 셀에서 해소된 신호일 수 있다(ROBOLECTRIC 전환 검토)"
+            "ROBOLECTRIC provenance 셀이 생겼다 — 이 환경의 wrap 재현 능력이 바뀐 신호이며, " +
+                "assertCell 의 provenance 분기·이 pin 을 함께 의식적으로 갱신하라"
         )
-            .that(measuredLineCount)
-            .isEqualTo(cell.lineCount)
+            .that(robolectricCells)
+            .isEqualTo(0)
     }
 
     /** 그룹 1 — [DrawTab] + [LayoutTab] + [InsertTab](기본 상태) 동시 호스팅, 18행. */

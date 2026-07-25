@@ -155,16 +155,23 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * [variant] 의 fs≠1.0 세로 예산 초과 부기표 — fs 토큰(100 제외) → 초과분(dp). [badgeTextFor]
      * 의 fs=1.0 산식을 [DesignPreviewGeometryReference.chainBottomDp] 로 fs-파라메트릭 확장한
      * 것이다(같은 [nonScrollingTabRecords] 입력, 같은 [EDITOR_PANEL_HEIGHT_DP] 예산 상수).
-     * 초과가 없는 fs 는 맵에 나타나지 않는다(부기 실재 조합만 pre-emit — D72=A 사유 (1)).
+     * 콘텐츠 진입 y 도 fs-파라메트릭이다 — 탭 밴드는 fs 성장 대상(INSERT/LAYOUT 라벨 2줄
+     * onset)이므로 고정 `TAB_ROW_HEIGHT_DP` 가 아니라 [DesignPreviewGeometryReference.maxRowHeightDp]
+     * 로 밴드 높이를 재산출해 더한다(기하 엔진 `computeToolbarSection` 의 `y = bandH + pad` 와
+     * 단일 모델). 초과가 없는 fs 는 맵에 나타나지 않는다(부기 실재 조합만 pre-emit — D72=A
+     * 사유 (1)).
      */
     private fun badgeFsSpansFor(variant: ChromeStageVariant): Map<Int, Double> {
         val records = nonScrollingTabRecords(variant) ?: return emptyMap()
+        val activeTab = if (variant == ChromeStageVariant.HOME_DEFAULT) ChromeTab.HOME else ChromeTab.DRAW
+        var tabRecords: List<RowRecord> = emptyList()
+        tabRow(activeTab, recorderOut = { tabRecords = it.records })
         val spans = LinkedHashMap<Int, Double>()
         for (fs in DesignPreviewProfile.FONT_SCALES) {
             if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
             val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(
                 records,
-                initialY = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP,
+                initialY = DesignPreviewGeometryReference.maxRowHeightDp(tabRecords, fs) + PANEL_PADDING_DP,
                 fs = fs
             )
             val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
@@ -209,7 +216,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private const val EDITOR_PANEL_TOP_DP = APPBAR_HEIGHT_DP
 
         private const val TAB_ROW_HEIGHT_DP = 48.0
-        private const val PANEL_PADDING_DP = 16.0
+
+        /** Toolbar 패널 패딩 — [DesignPreviewGeometryEngineGenerator] 가 GEO `pad` 로 emit 하는 단일 정의(SSoT). */
+        internal const val PANEL_PADDING_DP = 16.0
 
         /** Toolbar 패널-상대 콘텐츠 기점 x(패널 좌측 패딩) — [Cursor] 가 이 값을 기준으로 emit 한다. */
         private const val CONTENT_LEFT_DP = PANEL_PADDING_DP
@@ -1007,12 +1016,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val recorder = RowRecorder()
 
         /**
-         * 요소 하나를 emit 한 뒤 `y` 를 [height] + [spacing] 만큼 전진시키는 공용 전진 primitive.
-         * Cursor 메서드 내부뿐 아니라, Cursor 위임 없이 직접 HTML 을 emit 하는 호출부(도형
-         * grid 등)의 수동 y 전진에도 쓰인다(default 가시성 — private class 소속이라 외부
-         * 노출 범위는 이 파일 내로 이미 한정된다).
+         * `y` 를 [height] + [spacing] 만큼 전진시키는 전진 primitive — 호출부는
+         * [advanceRecording] 하나뿐이다(private — 계측 없는 단독 전진 경로를 가시성 수준에서
+         * 봉쇄한다. 그룹 내부 행간이 다른 특수 primitive 는 `y` 를 직접 갱신하되 같은 자리에서
+         * [RowRecorder.record] 를 함께 호출한다).
          */
-        fun advance(height: Double) {
+        private fun advance(height: Double) {
             y += height + spacing
         }
 
@@ -1243,6 +1252,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 요구하므로, 라벨이 태그 바로 뒤 텍스트 노드여야 정규식이 선택 라벨을 추출할 수 있다.
          */
         fun shapeGrid(sb: StringBuilder, items: List<ShapeGridItem>, selectedIndex: Int?, itemsPerRow: Int = 3) {
+            if (items.isEmpty()) return // 빈 grid 는 emit·계측·전진 모두 없음(행 0개는 정상 입력이다).
             var x = CONTENT_LEFT_DP
             val gridRowCount = (items.size + itemsPerRow - 1) / itemsPerRow
             var gridRowIndex = 0

@@ -14,12 +14,14 @@ import org.junit.Test
  * [RowRecorder] 가 실 [DesignPreviewChromeMockupGenerator] 진행에서 적재한 행 레코드가
  * [DesignPreviewGeometryReference] 의 fs=1.0 산출과 정확히 일치함을 검증한다.
  *
- * 두 값은 서로 독립인 경로에서 나온다 — 하나는 emit 되는 HTML 과 함께 실행되는 `Cursor` 의
- * `advance` 누적(`chainBottomDpOut`, `nonScrollingTabChainBottomDp` 가 소비하는 것과 동일
- * 채널), 다른 하나는 [RowRecorder] 가 적재한 구조 데이터를 [DesignPreviewGeometryReference]
- * 가 fs=1.0 으로 재계산한 값이다. 이 둘이 정확히 일치한다는 사실 자체가 계측(recorder)이 실
- * emit 진행과 어긋나지 않았음을 확인하는 오라클이다 — 참조 산식이 자기 자신을 대조하는
- * tautology 가 아니라, 서로 다른 두 산출 경로(emit-side / structure-side) 사이의 대조다.
+ * 두 값은 emit-side(`Cursor` 의 `advance` 누적 — `chainBottomDpOut` 채널)와 structure-side
+ * (recorder 적재 데이터의 참조 재계산)라는 별개 경로에서 나온다. 다만 **실 검출 표면은
+ * 정직하게 한정된다** — 대부분의 행은 `advanceRecording` 이 동일 인자를 양쪽에 한 호출로
+ * 공급하므로 그 행들에서 parity 는 구조적으로 성립하고, 이 게이트가 실제로 잡는 것은
+ * (a) 기록/전진을 분리 수행하는 특수 primitive(swatchGrid/shapeGrid/textFieldGrid)의 간격
+ * 기록 drift, (b) 행 누락·중복·순서·gapAfterDp 오기·minH 불일치다. 텍스트 슬롯의 role/lcRef
+ * 오배선은 fs=1.0 산출을 바꾸지 않아 여기서 관측되지 않으며(성장 행은 fs=1.0 에서 항상
+ * minH 가 지배), fs≠1.0 산식의 진실 앵커는 실기기 캡처다.
  */
 class RowRecorderGeometryReferenceTest {
 

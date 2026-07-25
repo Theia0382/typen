@@ -30,8 +30,8 @@ import org.robolectric.annotation.Config
  * `InsertTabSliderCommitTest.kt:104-110`, 클래스·환경 셋업 선례
  * `ChromeControlDimensionParityTest.kt:109-114`)해 메서드 단위 `@Config(fontScale=…)`
  * 9단계에서 TabRow 탭 노드 bounds·라벨 wrap·fontScale 전파(P1) 를 실측한다. 이 클래스는
- * **게이트가 아니라 실측 기준선**이다 — 탭 밴드 기하 파급의 경로(α/β) 1차 분기 조건을
- * 제공하되, 경로 확정 권한은 아래 "경로 판정" 절의 규율을 따른다.
+ * **게이트가 아니라 실측 기준선**이다 — 이 환경의 탭 행 높이·wrap 거동을 회귀 감지 값으로
+ * pin 할 뿐, 탭 밴드 높이의 확정 권한은 갖지 않는다(아래 "판정 지위" 절).
  *
  * # 실측표 (9단계, 240dp fixture, `w1280dp-h1280dp-land` / sdk 33)
  *
@@ -62,8 +62,8 @@ import org.robolectric.annotation.Config
  * 아니라 `Role.Tab` 행 높이(boundsInRoot)로 전파를 **대리 측정**한다 — 행 높이가
  * min-height(48dp)를 초과해 fontScale 연동 성장하는 것 자체가 텍스트 측정 전파의 직접
  * 증거다. [F12_p1_fontScale200RowHeightExceedsFontScale100Baseline] 이 P1 의
- * 판정 기준("2.0 에서 행 높이 > 1.0 기준")을 직접 명제로 남긴다. R10(P1 실패
- * 시 강등 경로)은 이 Stage 에서 발동하지 않는다.
+ * 판정 기준("2.0 에서 행 높이 > 1.0 기준")을 직접 명제로 남긴다. P1 실패 시의 강등
+ * 경로는 발동하지 않았다(전파 성립).
  *
  * # P2 — 라벨 wrap 판정: 9단계 전 구간 wrap 미관측
  *
@@ -76,18 +76,16 @@ import org.robolectric.annotation.Config
  * 있음이 이미 알려져 있다(선례 `ChromeControlDimensionParityTest.kt` KDoc "대상 축에서
  * 제외된 것" — "Segmented 내부 텍스트 줄바꿈").
  *
- * # 경로 판정 (Planning §2.4/§6.2 판정 권한 규율)
+ * # 판정 지위 — 회귀 기준선, 높이 권한 없음
  *
- * 탭 행 높이의 성장(52→72px)은 P1 신호(전파 확인)이지 β 를 트리거하는 신호가 아니다 —
- * 경로 β 의 구제책은 "toolbar 계열 스테이지 내부 밴드 마크업의 **wrap-기하** 변형 emit"
- * (§2.4)으로 명시적으로 wrap 현상에 결부되어 있는데, 이 실측에서 wrap 은 전 구간(9단계)
- * 미관측이다(P2 negative) — β 를 에스컬레이션할 근거가 없다. 단, Robolectric 은 α 를
- * **종결**할 권한이 없다(wrap 부재가 Robolectric 고유의 텍스트 메트릭 한계일 가능성을
- * 이 실측만으로는 배제할 수 없다) — 이 Stage 의 판정은 **경로 α, 잠정(provisional)** 이다.
- * 최종 종결은 Verification 의 **M-b 실기기 대조**(fs=1.15 실기기 탭 2줄 vs 프리뷰 표시
- * 대조, blocking — 행 높이 성장 실증 시 NEEDS_WORK → 경로 β 이행)에 종속한다. 디바이스
- * 진실은 이 probe 가 아니라 C6 실기기 anchor 다 — 이 클래스의 관측은 회귀 기준선 지위까지만
- * 가지며 경로 브랜치를 최종 종결할 권한이 없다.
+ * 이 실측의 wrap 미관측(P2 negative)은 Robolectric 텍스트 메트릭의 구조적 한계와 정합하는
+ * 관측이지 실기기 wrap 부재의 증명이 아니다 — 실기기 관측(fs>=1.15 에서 INSERT/LAYOUT 2줄)이
+ * [ChromeFontScaleLineCounts] 의 `tabs.insert`/`tabs.layout` DEVICE 셀에 이미 반영되어 있다.
+ * 탭 밴드 높이의 확정 권한은 그 실측표를 소비하는 결정론 기하 엔진
+ * ([DesignPreviewGeometryEngineGenerator]) 단독이고, `.chrome-tab` 의 `overflow-wrap:anywhere`
+ * (경로 α)는 시각 배치 전용이다. 이 클래스의 관측은 이 환경 기준선의 회귀 감지 지위만 갖고,
+ * 디바이스 진실은 실기기 anchor(C6)가 쥔다 — DEVICE 셀 정정이 생기면 표(단일 SSoT)만 patch
+ * 하면 되고 이 probe 는 무관하게 유지된다.
  *
  * # 테스트 환경
  *

@@ -8,9 +8,8 @@ import org.junit.Test
  * 빠지는 부재 결함)을 required-set manifest(class → 개수)로 검증한다.
  *
  * [DesignPreviewChromeMockupGeneratorTest] 는 chrome 목업의 라벨·좌표·팔레트 등 콘텐츠 충실도를
- * 다루고, `EditorAppBarMockupParityTest`(Stage 16)는 AppBar 콘텐츠·기하를 다룬다 — 본 파일은
- * 그 사이에 낀 구조적 부재를 전담한다(SRP). 기존 게이트 파일은 무개정 유지하고 동일 패키지
- * test 소스셋에 신규 파일로 신설한다.
+ * 다루고, `EditorAppBarMockupParityTest` 는 AppBar 콘텐츠·기하를 다룬다 — 본 파일은
+ * 그 사이에 낀 구조적 부재를 전담한다(SRP).
  *
  * required-set 은 실 산출물 실측 표를 원천으로 한 손전사 독립 리터럴이다 — 생성기 상수·순회를
  * 재유도하지 않는다.

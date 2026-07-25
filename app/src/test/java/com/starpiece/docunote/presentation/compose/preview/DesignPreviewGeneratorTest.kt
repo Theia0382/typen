@@ -80,6 +80,25 @@ class DesignPreviewGeneratorTest : BaseTest() {
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
 
+    /**
+     * [DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP] 손전사 리터럴 표의 drift 게이트 —
+     * 등재된 전 역할의 sp 값이 반사 스냅샷([DesignTokenReflector] 가 실 `Typography.kt` 에서
+     * 얻은 [TypeStyleToken.lineHeightSp])과 정확히 일치해야 한다. 참조 기하는 순수 JUnit
+     * 배치라 반사 스냅샷을 직접 소비하지 못하므로, 이 게이트가 두 원천의 동등을 봉인한다 —
+     * `Typography.kt` 변경 시 CSS emit 은 자동 추종하고 참조 표만 정체되는 무음 괴리를 RED 로
+     * 만든다.
+     */
+    @Test
+    fun `참조 기하 ROLE_LINE_HEIGHT_SP 손전사 표가 반사 typescale lineHeightSp 와 전 역할 일치한다`() {
+        val reflectedBySuffix = typeStyleTokens.associateBy { it.cssVarSuffix }
+        for ((role, sp) in DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP) {
+            val reflected = reflectedBySuffix[role]
+                ?: error("ROLE_LINE_HEIGHT_SP 역할 '$role' 이 반사 typescale 에 없다 — 표 갱신 필요")
+            assertWithMessage("역할 '$role' 의 손전사 line-height sp 가 반사 값과 다르다(drift)")
+                .that(sp).isEqualTo(reflected.lineHeightSp)
+        }
+    }
+
     // ========== G-emit: 색 역할 전수 대조 ==========
 
     @Test
@@ -263,6 +282,17 @@ class DesignPreviewGeneratorTest : BaseTest() {
     fun `V-3 뷰어 스크립트는 콘텐츠 DOM 접근 경로가 구조적으로 차단된다`() {
         val viewerScript = extractViewerScriptText(generatedHtml)
 
+        // 문서 전역 id 폐쇄 — 콘텐츠 마크업에는 id 가 없다. 문서 전체의 id 값은 뷰어 소유
+        // (`viewer-` 접두, viewer-script 포함)와 콘텐츠 소속 기하 엔진 블록의 자기 id
+        // (`geometry-engine`) 두 계열로 완전 폐쇄된다 — 그 밖의 id 유입은 콘텐츠 마크업
+        // 오염이므로 RED 다.
+        val allIds = Regex("""id="([^"]+)"""").findAll(generatedHtml).map { it.groupValues[1] }.toList()
+        assertThat(allIds).isNotEmpty()
+        for (id in allIds) {
+            assertWithMessage("문서 전역 id 폐쇄 위반 — 허용 계열(viewer-*, geometry-engine) 밖 id: $id")
+                .that(id.startsWith("viewer-") || id == "geometry-engine").isTrue()
+        }
+
         val idValues = Regex("""id="([^"]+)"""").findAll(viewerScript).map { it.groupValues[1] }.toList()
         assertThat(idValues).isNotEmpty()
         for (id in idValues) {
@@ -356,7 +386,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
      * 콘텐츠 CSS 영역에, ds `.viewer-scale` 규칙은 뷰어 소유 셀렉터로 배치) 회귀형 RED 를 관측할
      * 수 없다 — 자기검증형 게이트다. 위반 규칙(`.chrome-` 선택자에 `--md-sys-` 선언을 지닌 채
      * `display: none;` 이 아닌 본문)을 뷰어 CSS 에 임시 주입해 이 단언이 실제로 RED 를 내는지
-     * 확인한 뒤 되돌렸다 — 주입 diff·RED 출력·revert 사실은 Stage Worklog 에 기록한다.
+     * 확인한 뒤 되돌렸다(이 파일에는 주입 흔적이 남지 않는다).
      */
     @Test
     fun `V-5b 뷰어 CSS 의 stage,chrome,md-sys 겨냥 규칙은 display 전용이다`() {

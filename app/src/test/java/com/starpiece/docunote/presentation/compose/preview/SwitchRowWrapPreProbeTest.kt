@@ -38,10 +38,11 @@ import org.robolectric.annotation.Config
  * 는 subtitle 문자열("활성화 시 화면 터치로 손글씨 입력", 공백 5개·어절 6개)을 프로덕션
  * 서브타이틀 폭(148dp — `DesignPreviewChromeMockupGenerator.kt:1176`
  * `CONTENT_WIDTH_DP(208) - SWITCH_TRACK_WIDTH_DP(52) - SWITCH_TEXT_TRACK_GAP_DP(8)`)보다
- * 뚜렷이 좁은 60dp·20dp fixture 로 호스팅한다. **실측: 60dp·20dp 모두 `lineCount == 1`,
- * `TextLayoutResult.size`(박스 자체)는 매 폭에서 지정값과 정확히 일치하지만 높이는 35(px,
- * 단일 줄 높이)로 고정 — wrap 이 전혀 계산되지 않는다.** 20dp 는 19자 문자열 중 단 한 글자도
- * 들어갈 수 없는 극단폭이라 "충분히 좁지 않아서"라는 반론이 성립하지 않는다.
+ * 뚜렷이 좁은 60dp·20dp fixture 로 호스팅한다. **실측: 60dp·20dp 모두 `lineCount == 1` 이고,
+ * `TextLayoutResult.size.width` 는 매 폭에서 지정값과 정확히 일치한다(폭 제약 적용 자체를
+ * 단언으로 pin — 제약 무력화 반론 배제) — 폭이 적용되는데도 wrap 이 전혀 계산되지 않는다**
+ * (높이는 단일 줄 높이로 고정 관측). 20dp 는 19자 문자열 중 단 한 글자도 들어갈 수 없는
+ * 극단폭이라 "충분히 좁지 않아서"라는 반론이 성립하지 않는다.
  *
  * [explicitNewlineProducesMultiLineLayout] 은 이 미재현이 `GetTextLayoutResult` 액션 자체의
  * 결함이 아님을 대조 확인하는 통제 실험이다 — 명시적 개행(`\n`)을 넣은 문자열은 (폭 제약 없이도)
@@ -72,9 +73,10 @@ import org.robolectric.annotation.Config
  * | switchRow subtitle 류(다어절, 어절 wrap) | **미재현**(① 실측 — 60dp·20dp 전부 lineCount 고정 1) | **DEVICE** — ROBOLECTRIC 표 편입 불가 |
  * | RT-1(탭 행, 공백 없는 단일 영단어, grapheme 절단) | 미재현(`ToolbarPanelFontScaleProbeTest` P2 — 9단계 전 구간) | **DEVICE** |
  *
- * 두 셀 그룹 모두 DEVICE 원천이다 — 다어절 여부는 재현성을 가르지 못했다(① 결론). 계급 A
- * 다어절 행(스위치·라벨 등)에 대해 ROBOLECTRIC lineCount(fs) 표를 세우려면, 이 결과를
- * 반영해 대상 범위를 재조정(사실상 계급 A 전반 DEVICE 편입)해야 정직한 표가 된다.
+ * 두 셀 그룹 모두 DEVICE 원천이다 — 다어절 여부는 재현성을 가르지 못했다(① 결론).
+ * [ChromeFontScaleLineCounts] 는 이 결과에 따라 계급 A 전 행(29종)을 DEVICE 원천으로
+ * 등재한다(ROBOLECTRIC 셀 0건 — 그 공집합 유지 자체를 [ChromeFontScaleLineCountProbeTest]
+ * 가 매 fontScale 에서 회귀 감지한다).
  *
  * # 테스트 환경
  *
@@ -125,10 +127,26 @@ class SwitchRowWrapPreProbeTest : BaseTest() {
      * 않는다. lineCount 가 1 로 고정되는 현재 상태 자체를 오라클로 pin 한다(회귀 감지 —
      * 향후 이 값이 실제로 커진다면 이 환경의 wrap 계산 능력이 개선된 신호다).
      */
+    /**
+     * 폭 제약이 레이아웃에 실제로 적용됐음을 함께 단언한다 — 제약이 무력해서(near-zero
+     * advance 로 텍스트가 임의 폭에 항상 수용되어 wrap 계산 자체가 불발) `lineCount == 1` 이
+     * 나온다는 자명 설명을 배제해야 "wrap 이 계산되지 않는다"는 결론이 오라클로 성립한다.
+     * 이 fixture 는 밀도 배율 1.0(mdpi)이라 dp == px 다.
+     */
+    private fun assertWidthConstraintApplied(layout: TextLayoutResult, widthDp: Int) {
+        assertWithMessage(
+            "${widthDp}dp 폭 제약이 TextLayoutResult.size 에 반영되지 않았다 — 제약 무력화 " +
+                "상태에서는 lineCount==1 이 wrap 미계산의 증거가 되지 못한다"
+        )
+            .that(layout.size.width)
+            .isEqualTo(widthDp)
+    }
+
     @Test
     fun automaticWrapNotReproducedAtNarrowWidth60dp() {
         hostSubtitle(widthDp = 60)
         val layout = textLayoutResultOf(subtitleText)
+        assertWidthConstraintApplied(layout, widthDp = 60)
 
         assertWithMessage(
             "60dp 폭 subtitle lineCount 가 1 이 아니다 — 이 pin 은 현재 미재현 상태 자체를 " +
@@ -143,6 +161,7 @@ class SwitchRowWrapPreProbeTest : BaseTest() {
     fun automaticWrapNotReproducedAtNarrowWidth20dp() {
         hostSubtitle(widthDp = 20)
         val layout = textLayoutResultOf(subtitleText)
+        assertWidthConstraintApplied(layout, widthDp = 20)
 
         assertWithMessage(
             "20dp 극단폭 subtitle lineCount 가 1 이 아니다 — \"충분히 좁지 않아서\" 라는 " +

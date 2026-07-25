@@ -20,13 +20,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * EN-2 (부분) — 계급 B(단일줄 lineHeight 성장, singleLine 클램프) 행 h(fs) 실측 parity.
+ * EN-2 (부분) — 계급 B(단일줄 lineHeight 성장, singleLine 클램프) 대표 행의 실 노드 h(fs)
+ * 곡선 회귀 pin.
  *
  * 대표 행: HOME 폰트 크기 드롭다운(`FontSizeDropdown` 의 `OutlinedTextField`, RT-9 —
  * `ChromeControlDimensionParityTest.kt:332-354` CD6/F-3 이 fs=1.0 기준 68.0dp 를 이미
  * 실노드로 확정한 그 필드). 계급 B 는 해석 산식(`max(토큰, lineHeight(fs)+패딩)`)으로
- * 무실측 산출이 원칙이나, 이 클래스는 그 해석 모델이 실 노드와 봉인되는지 fontScale 9단계
- * 전 구간으로 검증한다.
+ * 무실측 산출이 원칙이나, 그 해석 모델을 이 환경 실 노드로 봉인하려는 실측의 결과는 아래와
+ * 같이 **모델 불성립**이다 — 그래서 이 클래스는 해석 모델 delta parity 가 아니라 실 노드
+ * 곡선 자체를 pin 한다(클래스명이 그 실 지위다).
  *
  * # 실측 결과 — 단순 가산 델타 모델은 성립하지 않는다 (정직한 한계, 4번째 사례)
  *
@@ -52,7 +54,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
-class ChromeFontScaleGeometryDeltaParityTest : BaseTest() {
+class ChromeFontScaleClassBHeightRegressionPinTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()

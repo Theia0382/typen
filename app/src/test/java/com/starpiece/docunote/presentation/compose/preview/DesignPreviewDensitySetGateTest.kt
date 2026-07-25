@@ -210,17 +210,24 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
 
     /**
      * (variant, ds, fs≠1.0) 부기 실재 조합의 실측 — HOME/DRAW 4 non-scrolling 변형 × 밀도 5 ×
-     * fs 8(=160조합) 전수를, [DesignPreviewGeometryReference] 로 [DesignPreviewChromeMockupGenerator]
-     * 와 독립 재계산해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를 호출하지
-     * 않는다 — 각 변형의 공개 `*TabContent(rowRecorderOut=...)` API 로 행 레코드를 직접
-     * 재획득하는 R6 parity 패턴, `RowRecorderGeometryReferenceTest` 계보). **실측 결과**: 어느
-     * 조합도 초과하지 않는다(폐쇄 조합 0건) — DRAW 기본(가장 긴 non-scrolling 체인)조차
-     * fs=2.0/420dpi 에서 chainBottom 552dp 로 최소 예산(640dp)에 88dp 여유가 있다(제목/설명
-     * lineCount 가 census 상 전 fs 에서 1로 고정돼 있어 line-height 순수 성장분만 반영되기
-     * 때문 — 2줄 wrap 성장은 이 표에 아직 반영되지 않은 잠정값, `ChromeFontScaleLineCounts`
-     * KDoc). 이 실측이 이 시점의 진실이며, badge span emit 메커니즘 자체는 표시 규칙 8건 +
-     * `.chrome-badge-fs` 기본 은닉으로 검증한다 — 부기가 실재 emit 되지 않는 이 시점에는 산출물
-     * 에 `chrome-badge-fs` span 이 0건이어야 정직하다(폐쇄 조합 0건과 emit 0건의 상호 정합).
+     * fs 8(=160조합) 전수를, 각 변형의 공개 `*TabContent(rowRecorderOut=...)` API 로 행 레코드를
+     * 직접 재획득해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를 호출하지 않는다).
+     * **공유 산식 의존의 정직한 명시**: 체인 재계산은 emit 경로와 동일한
+     * [DesignPreviewGeometryReference.chainBottomDp]/[DesignPreviewGeometryReference.maxRowHeightDp]
+     * 를 소비하므로 그 산식 자체의 결함에는 공동 실패한다 — 이 테스트의 독립 하중은 예산 표
+     * 손 pin([EDITOR_PANEL_HEIGHT_DP_TABLE])·대표 스팟 chainBottom 리터럴 pin(아래)·폐쇄 조합
+     * ↔ emit 0건 상호 정합 대조에 있다. 콘텐츠 진입 y 는 badge emit 경로와 동일하게 탭 밴드
+     * fs 성장을 반영한다(`maxRowHeightDp(tabRecords, fs) + 16` — 기하 엔진 `y = bandH + pad`
+     * 와 단일 모델, 고정 64dp 는 fs=1.0 전제에서만 성립).
+     *
+     * **실측 결과**: 어느 조합도 초과하지 않는다(폐쇄 조합 0건) — DRAW 기본(가장 긴
+     * non-scrolling 체인)조차 fs=2.0/420dpi 에서 chainBottom 572dp 로 최소 예산(640dp)에
+     * 68dp 여유가 있다(제목/설명 lineCount 가 census 상 전 fs 에서 1로 고정돼 있어 line-height
+     * 순수 성장분 + 탭 밴드 성장분(fs=2.0 에서 +20dp)만 반영되기 때문 — 2줄 wrap 성장은 이
+     * 표에 아직 반영되지 않은 잠정값, `ChromeFontScaleLineCounts` KDoc). 이 실측이 이 시점의
+     * 진실이며, badge span emit 메커니즘 자체는 표시 규칙 8건 + `.chrome-badge-fs` 기본 은닉으로
+     * 검증한다 — 부기가 실재 emit 되지 않는 이 시점에는 산출물에 `chrome-badge-fs` span 이
+     * 0건이어야 정직하다(폐쇄 조합 0건과 emit 0건의 상호 정합).
      */
     @Test
     fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측 0건이 emit 0건과 정합한다`() {
@@ -236,9 +243,13 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
 
         var overflowCombos = 0
         var checkedCombos = 0
+        var drawDefaultChainBottomAtFs200: Double? = null
         for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
             val budgetDp = EDITOR_PANEL_HEIGHT_DP_TABLE.getValue(profile.densityDpi)
             val g = DesignPreviewChromeMockupGenerator(profile)
+
+            var tabRecords: List<RowRecord> = emptyList()
+            g.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.DRAW, recorderOut = { tabRecords = it.records })
 
             var homeRecords: List<RowRecord> = emptyList()
             g.homeTabContent(rowRecorderOut = { homeRecords = it.records })
@@ -265,7 +276,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
                 for (fs in DesignPreviewProfile.FONT_SCALES) {
                     if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
                     checkedCombos++
-                    val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(records, 64.0, fs)
+                    val initialY = DesignPreviewGeometryReference.maxRowHeightDp(tabRecords, fs) + 16.0
+                    val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(records, initialY, fs)
+                    if (label == "DRAW_DEFAULT" && profile.densityDpi == 420 && fs == 2.0) {
+                        drawDefaultChainBottomAtFs200 = chainBottomDp
+                    }
                     if (chainBottomDp - budgetDp > 0.0) {
                         overflowCombos++
                         println("DS5b overflow: $label ds=${profile.densityDpi} fs=$fs")
@@ -274,6 +289,14 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             }
         }
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
+
+        // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
+        // 성장점). "폐쇄 조합 0건"이 공유 산식의 공동 붕괴(예: chainBottomDp 가 0 을 반환)로
+        // 나온 vacuous 결론이 아님을 고정값으로 봉인한다 — 행 구성·간격·성장 모델이 바뀌면
+        // 이 리터럴이 RED 로 의식적 재확인을 강제한다.
+        assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(572.0)
+
         assertWithMessage(
             "DS5b 독립 재계산이 예산 초과 조합을 발견했다 — badgeFsSpansFor 산식이 이를 span 으로 " +
                 "emit 해야 하고 이 테스트도 그 실측치로 갱신해야 한다"

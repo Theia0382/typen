@@ -7497,9 +7497,9 @@ var DocunoteGeometryEngine = (function () {
   }
 
   // 세로 누적(y)·행 높이는 전 산식이 dp 공간에서 진행한다(Kotlin 참조 기하와 동일
-  // 결합 순서 — §1.5.1 위임 #2). 최종 px 사상은 이 dp 좌표계 산출이 끝난 뒤, 이
-  // 함수들이 반환 직전에 `section.s` 를 단 한 번만 곱해 수행한다(사상은 섹션 자기
-  // 배율 곱 1벌로 5밀도를 커버 — §1.3.2).
+  // 좌→우 결합 순서 — IEEE754 상 동일 산출 보장). 최종 px 사상은 이 dp 좌표계 산출이
+  // 끝난 뒤, 이 함수들이 반환 직전에 section.s 를 단 한 번만 곱해 수행한다(사상은
+  // 섹션 자기 배율 곱 1벌로 5밀도를 커버).
 
   function computeToolbarSection(section, i) {
     var bandH = 0;
@@ -7552,6 +7552,7 @@ var DocunoteGeometryEngine = (function () {
   function compute(fsToken) {
     var f = Number(fsToken);
     var i = fsIndex(f);
+    if (i < 0) { throw new Error('geometry-engine: unknown fsToken ' + f); }
     var out = [];
     var s;
     for (s = 0; s < GEO.sections.length; s++) {
@@ -7567,22 +7568,27 @@ var DocunoteGeometryEngine = (function () {
     return out;
   }
 
+  // 기준점 복원 캐시는 원본 인라인 문자열 그 자체다 — 수치 파싱·재직렬화 없이 처음
+  // 재기입하기 직전의 style.top/style.height 문자열을 그대로 보관했다가 그대로 되쓴다
+  // (인라인 선언이 없던 요소는 빈 문자열이 복원되어 CSS class 값으로 되돌아간다).
   function cacheBox(el) {
-    if (!el) { return; }
+    if (!el) { throw new Error('geometry-engine: addressed element missing'); }
     if (!el.hasOwnProperty('__dnT')) {
-      el.__dnT = parseFloat(el.style.top);
-      el.__dnH = parseFloat(el.style.height);
+      el.__dnT = el.style.top;
+      el.__dnH = el.style.height;
     }
   }
 
   function restoreBox(el) {
-    if (!el) { return; }
-    if (el.hasOwnProperty('__dnT')) { el.style.top = el.__dnT + 'px'; }
-    if (el.hasOwnProperty('__dnH') && !isNaN(el.__dnH)) { el.style.height = el.__dnH + 'px'; }
+    if (!el) { throw new Error('geometry-engine: addressed element missing'); }
+    if (el.hasOwnProperty('__dnT')) {
+      el.style.top = el.__dnT;
+      el.style.height = el.__dnH;
+    }
   }
 
   function setBox(el, top, height) {
-    if (!el) { return; }
+    if (!el) { throw new Error('geometry-engine: addressed element missing'); }
     cacheBox(el);
     el.style.top = top + 'px';
     if (height !== null && height !== undefined) { el.style.height = height + 'px'; }
@@ -7590,6 +7596,7 @@ var DocunoteGeometryEngine = (function () {
 
   function addressed(scopeEl, cls, idx) {
     var list = scopeEl.getElementsByClassName(cls);
+    if (!list[idx]) { throw new Error('geometry-engine: address miss ' + cls + ' #' + idx); }
     return list[idx];
   }
 
@@ -7632,7 +7639,7 @@ var DocunoteGeometryEngine = (function () {
     var f = Number(fsToken);
     var fsBase = f === 100;
     var chromeRoot = document.getElementsByClassName('viewer-chrome')[0];
-    if (!chromeRoot) { return; }
+    if (!chromeRoot) { throw new Error('geometry-engine: viewer-chrome root missing'); }
     var stages = chromeRoot.getElementsByClassName('stage');
     var computed = compute(f);
     var s;

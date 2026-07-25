@@ -5,29 +5,36 @@ import org.junit.Test
 
 /**
  * EN-4(order-manifest 정렬) — GEO row/tab 항목이 보유한 `cls`+`idx`(occurrence index) 주소화가
- * (1) class 별로 0부터 연속·중복 없는 서수를 이루고, 그 개수가 실 DOM 발생 횟수와 정확히
- * 일치하며(**개수 구조 검증**) (2) 커밋 DOM(fs=1.0) 을 [PreviewHtmlBoxParser] 로 파싱한 결과와
- * class+occurrence-index 로 zip 했을 때, 그 요소의 인라인 값이 `compute(100)`(base fs) 해당
- * 항목과 일치함을 검증한다.
+ * (1) class 별로 0 이상·중복 없는 서수를 이루고(그림자 소비자 때문에 0..n-1 완전 폐쇄는
+ * 요구하지 않는다 — 아래 메서드 KDoc), 문서 순서로 비감소하며, 선언 개수(최대 idx+1)가 실
+ * DOM 발생 횟수를 **초과하지 않고**(상한 구조 검증), 모든 성장 행이 주소를 보유하며
+ * (2) 커밋 DOM(fs=1.0) 을 [PreviewHtmlBoxParser] 로 파싱한 결과와 class+occurrence-index 로
+ * zip 했을 때, 그 요소의 인라인 값이 `compute(100)`(base fs) 해당 항목과 일치함을 검증한다.
  *
- * 실 구현은 Planning 스키마 예시의 별도 `manifest:[{ord,props},...]` 배열이 아니라
- * `cls`+`idx`(+switchRow 전용 `subIdx`) 를 각 row 객체에 직접 실어 주소화한다(§1.3.3 D71
- * positional order-manifest 의 실 구현 형태) — "manifest 항목" 은 이 주소를 보유한 row/tab
- * 전체를 가리킨다.
+ * 실 구현은 별도 `manifest:[{ord,props},...]` 배열이 아니라 `cls`+`idx`(+switchRow 전용
+ * `subIdx`) 를 각 row 객체에 직접 실어 주소화한다 — "manifest 항목" 은 이 주소를 보유한
+ * row/tab 전체를 가리킨다.
+ *
+ * **zip 의 성립 전제**: 이 게이트의 occurrence 대조는 "파서 가시 발생 서수 == 브라우저
+ * `getElementsByClassName` 전 발생 서수" 불변식 위에서만 브라우저 대리가 된다 — 인라인 기하
+ * 없는 동일 class 요소가 끼어들면 파서 서수만 유지된 채 브라우저 서수가 밀린다. 그래서 이
+ * 클래스는 주소화 대상 class 의 원시(raw) `class="..."` 발생 횟수와 파서 가시 박스 수의 전역
+ * 동등을 별도 테스트로 함께 봉인한다.
  *
  * **`compute(100)` 은 formatPx(2자리 반올림) 로 양자화한 뒤 문자열로 대조한다** — 커밋 인라인
  * 리터럴 자체가 `formatPx` 반올림 값이라(`DesignPreviewFormat.kt:13`, `DesignPreviewChromeMockupGenerator.kt:1764`),
  * switchRow textTop 처럼 `/2` 나눗셈이 낀 산식은 fs=1.0 에서도 2자리를 초과하는 잔여
  * 소수(예: 280dpi 반정수 dp × 1.75 → `x.875`)를 낼 수 있어 full-precision tolerance-0 대조는
- * 반올림 artifact false-RED 를 낸다(EN-6 과 동일 근거 — §1.5.1).
+ * 반올림 artifact false-RED 를 낸다(EN-6 과 동일 근거).
  *
- * **`apply()` DOM 스텁 강화 옵션은 채택하지 않는다**(§1.5.1 EN-4 "검토 항목"). Rhino Scriptable
- * DOM 목(mock)을 구현해 `apply(115)` 실행 자체를 자동화하는 방안은 이 클래스가 이미 제공하는
- * "실 DOM 발생 순서 zip + 값 일치" 교차검증(주소가 가리키는 요소가 곧 그 행이 의도한 요소임을
- * 실 DOM 으로 실증) 대비 한계 추가 확신이 낮고, `getElementsByClassName` 인덱싱·style 프로퍼티
- * 쓰기를 Scriptable 로 흉내 내는 구현·유지 비용이 그 확신 대비 부담이 크다. `apply()` 의 라이브
- * DOM 순회 자체는 §1.4.2 seam 이 명시하는 대로 자동 게이트 비대상으로 남고, 그 1차 게이트는
- * AC1(브라우저 재열람, Verification manual-required)이다.
+ * **`apply()` DOM 스텁 강화 옵션은 채택하지 않는다**. Rhino Scriptable DOM 목(mock)을 구현해
+ * `apply(115)` 실행 자체를 자동화하는 방안은 이 클래스가 이미 제공하는 "실 DOM 발생 순서 zip +
+ * 값 일치" 교차검증(주소가 가리키는 요소가 곧 그 행이 의도한 요소임을 실 DOM 으로 실증) 대비
+ * 한계 추가 확신이 낮고, `getElementsByClassName` 인덱싱·style 프로퍼티 쓰기를 Scriptable 로
+ * 흉내 내는 구현·유지 비용이 그 확신 대비 부담이 크다. 단, 이 zip 은 `compute` 값 대조일 뿐
+ * `apply()` 의 기준점 복원 경로(cacheBox/restoreBox, fs 왕복 후 fsBase=100 복귀)는 커버하지
+ * 않는다 — `apply()` 의 라이브 DOM 순회·복원은 자동 게이트 비대상으로 남고, 그 1차 게이트는
+ * 브라우저 재열람(fs 왕복 1.0 → 확대 → 1.0 후 기준점 표시 동일성 포함, 수동 확인)이다.
  */
 class DesignPreviewGeometryEngineManifestGateTest {
 
@@ -41,7 +48,7 @@ class DesignPreviewGeometryEngineManifestGateTest {
      * 정합은 아래 두 테스트(개수 상한 + 값 대조)가 담당한다.
      */
     @Test
-    fun `EN-4 addressed idx 가 toolbarPanel 섹션마다 class 별로 0 이상·중복 없음을 이룬다`() {
+    fun `EN-4 addressed idx 가 toolbarPanel 섹션마다 class 별로 0 이상·중복 없음·문서 순서 비감소를 이룬다`() {
         RhinoGeometryEngineBridge.withEngine { bridge ->
             var checkedSections = 0
             for ((sectionIndex, section) in bridge.sections.withIndex()) {
@@ -55,16 +62,70 @@ class DesignPreviewGeometryEngineManifestGateTest {
                     } else if (row.cls != null) {
                         byClass.getOrPut(row.cls) { mutableListOf() }.add(row.idx)
                     }
+
+                    // 성장 행 ⇒ 주소 보유 불변식 — 주소 없는 성장 행은 apply() 가 조용히
+                    // 건너뛰어 브라우저에서 영영 재기입되지 않는데도 EN 스위트가 GREEN 으로
+                    // 남는 false-green 표면이므로, 데이터 수준에서 봉쇄한다.
+                    if (row.g) {
+                        val addressed = if (row.k == "switchRow") {
+                            row.idx >= 0 && row.subIdx >= 0
+                        } else {
+                            row.cls != null && row.idx >= 0
+                        }
+                        assertWithMessage(
+                            "섹션 $sectionIndex 성장 행(kind=${row.k}) 이 주소를 보유하지 않는다 — " +
+                                "apply() 재기입 스코프 밖 성장 행은 브라우저 동결 false-green 경로다"
+                        ).that(addressed).isTrue()
+                    }
                 }
                 for ((cls, idxs) in byClass) {
                     assertWithMessage("섹션 $sectionIndex class=$cls 에 음수 idx 가 있다: $idxs")
                         .that(idxs.all { it >= 0 }).isTrue()
                     assertWithMessage("섹션 $sectionIndex class=$cls idx 에 중복이 있다: $idxs")
                         .that(idxs.distinct()).hasSize(idxs.size)
+                    assertWithMessage("섹션 $sectionIndex class=$cls idx 가 문서 순서로 비감소가 아니다: $idxs")
+                        .that(idxs).isEqualTo(idxs.sorted())
                 }
                 checkedSections++
             }
-            assertWithMessage("toolbarPanel 섹션이 0 개 검사됐다").that(checkedSections).isGreaterThan(0)
+            assertWithMessage("toolbarPanel 섹션 수가 정확 총량 pin(45) 과 다르다")
+                .that(checkedSections).isEqualTo(45)
+        }
+    }
+
+    /**
+     * zip 성립 전제의 봉인 — 주소화 대상 class 각각에 대해, 문서 전체의 원시 `class="..."`
+     * 발생 횟수(정규식 계수)와 [PreviewHtmlBoxParser] 가 가시 박스로 올린 수가 정확히 같아야
+     * 한다. 인라인 기하 없는 동일 class 요소가 하나라도 생기면(파서 투과) 브라우저
+     * `getElementsByClassName` 서수와 파서 서수가 어긋나 apply() 가 다른 요소를 재기입하는데,
+     * 값 zip 은 파서 서수 기준이라 그 drift 를 보지 못한다 — 이 전역 동등이 그 seam 을 닫는다.
+     */
+    @Test
+    fun `EN-4 주소화 class 의 원시 발생 횟수와 파서 가시 박스 수가 전역 동등이다`() {
+        val html = GeometryEngineBlockExtractor.committedHtml()
+        val stages = PreviewHtmlBoxParser.parse(html)
+        val allBoxes = stages.flatMap { stage -> stage.flatten() }
+
+        val addressedClasses = mutableSetOf("chrome-value", "chrome-sublabel")
+        RhinoGeometryEngineBridge.withEngine { bridge ->
+            for (section in bridge.sections) {
+                section.rows?.forEach { row -> row.cls?.let { addressedClasses += it } }
+                section.tabs?.forEach { row -> row.cls?.let { addressedClasses += it } }
+            }
+        }
+        addressedClasses += "chrome-tab"
+        addressedClasses += "chrome-empty-icon"
+
+        val classAttrRegex = Regex("""class="([^"]+)"""")
+        val rawClassLists = classAttrRegex.findAll(html).map { it.groupValues[1].split(' ') }.toList()
+
+        for (cls in addressedClasses.sorted()) {
+            val rawCount = rawClassLists.count { cls in it }
+            val parsedCount = allBoxes.count { cls in it.classes }
+            assertWithMessage(
+                "class=$cls — 원시 발생($rawCount) 과 파서 가시 박스($parsedCount) 수가 다르다: " +
+                    "인라인 기하 없는 동일 class 요소가 존재해 occurrence zip 의 브라우저 대리성이 깨진다"
+            ).that(parsedCount).isEqualTo(rawCount)
         }
     }
 
@@ -79,6 +140,8 @@ class DesignPreviewGeometryEngineManifestGateTest {
     fun `EN-4 addressed class 별 idx 최댓값+1 이 toolbarPanel 실 DOM 발생 횟수를 초과하지 않는다`() {
         val html = GeometryEngineBlockExtractor.committedHtml()
         val stages = PreviewHtmlBoxParser.parse(html).filter { it.isChrome }
+        assertWithMessage("chrome stage 수가 120(밀도5 x 변형12 x Light/Dark2) 이 아니다")
+            .that(stages).hasSize(120)
 
         RhinoGeometryEngineBridge.withEngine { bridge ->
             val sections = bridge.sections
@@ -111,7 +174,8 @@ class DesignPreviewGeometryEngineManifestGateTest {
                 }
                 checkedStages++
             }
-            assertWithMessage("검사된 toolbarPanel stage 가 0 개다").that(checkedStages).isGreaterThan(0)
+            assertWithMessage("검사된 toolbarPanel stage 수가 정확 총량 pin(90 = 45섹션 x Light/Dark2) 과 다르다")
+                .that(checkedStages).isEqualTo(90)
         }
     }
 
@@ -119,6 +183,8 @@ class DesignPreviewGeometryEngineManifestGateTest {
     fun `EN-4 fs=1_0 addressed div 를 실 DOM 순서로 찾으면 compute(100) 과 formatPx 양자화 동등이다`() {
         val html = GeometryEngineBlockExtractor.committedHtml()
         val stages = PreviewHtmlBoxParser.parse(html).filter { it.isChrome }
+        assertWithMessage("chrome stage 수가 120(밀도5 x 변형12 x Light/Dark2) 이 아니다")
+            .that(stages).hasSize(120)
 
         RhinoGeometryEngineBridge.withEngine { bridge ->
             val sections = bridge.sections
@@ -166,8 +232,8 @@ class DesignPreviewGeometryEngineManifestGateTest {
                     }
                 }
             }
-            assertWithMessage("검사된 addressed 요소 수가 0 이다 — 스코프가 비어 vacuous-pass 위험")
-                .that(checkedElements).isGreaterThan(0)
+            assertWithMessage("검사된 addressed 요소 수가 정확 총량 pin(350) 과 다르다 — 스코프 붕괴 또는 주소 구성 변화")
+                .that(checkedElements).isEqualTo(350)
         }
     }
 }
