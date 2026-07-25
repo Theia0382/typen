@@ -266,7 +266,8 @@ class DesignPreviewGeneratorTest : BaseTest() {
      * 게이트 V-3 — 뷰어 스크립트 자신은 콘텐츠 DOM 접근 경로가 구조적으로 차단된다.
      *
      * 스코프는 `viewer-script` 블록 텍스트로 좁힌다 — `geometry-engine` 블록은 콘텐츠 소속이며
-     * `apply()` 가 class 기반으로 콘텐츠 DOM 을 정당하게 재기입하므로, 이 게이트가
+     * `apply()` 가 positional order-manifest 서수(`panelEl.children[ord]`)로 콘텐츠 DOM 을
+     * 정당하게 재기입하므로, 이 게이트가
      * 원래 겨냥하는 "뷰어 스크립트가 콘텐츠 노드에 도달하지 못한다"는 불변식과 무관하다.
      *
      * 1차(allowlist): 뷰어 스크립트 블록 내 `id="..."` 값이 전건 `viewer-` 접두다. script 의

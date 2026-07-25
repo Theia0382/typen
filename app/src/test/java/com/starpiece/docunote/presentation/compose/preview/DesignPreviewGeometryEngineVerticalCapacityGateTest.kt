@@ -119,7 +119,8 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
 
     /**
      * EN-3 45조합 — `compute(fsToken)` 산출의 전 성장 행(switchRow/outlinedButton/dropdown/
-     * segmented/tab, toolbarPanel+centeredBlock 스코프)이 45조합(fs 9 × ds 5) 전수에서
+     * segmented/tab/label/valueRow/textFieldGridRow/shapeGridRow/libraryEmptyTitle·Subtitle,
+     * toolbarPanel+centeredBlock 스코프)이 45조합(fs 9 × ds 5) 전수에서
      * [requiredRowHeightPx] 독립 재계산 요구값 이상이다.
      *
      * **실 검출 표면의 정직한 한정**: 이 가드는 `row.g == true`(성장 분류) 행만 순회한다 —
@@ -183,9 +184,10 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
                 }
             }
 
-            // 정확 총량 pin — 4005 = (성장 행 400 + toolbarPanel 밴드 45) x fs 9. label/
-            // valueRow/textFieldGridRow/shapeGridRow 가 성장 행에 편입되며 155 → 400 으로
-            // 늘었다(실행 결과 옮겨적기 — 산식 재유도 아님). 스코프가 부분 붕괴(행·섹션
+            // 정확 총량 pin — 4005 = (성장 행 400 + toolbarPanel 밴드 45) x fs 9. 성장 행
+            // 400 의 산출물 기반 독립 유도: GEO 의 g:true 행 총수 580 − 탭 행 180(45섹션 × 4,
+            // 탭은 밴드 축으로 별도 계상) = 400. label/valueRow/textFieldGridRow/shapeGridRow
+            // 의 성장 행 편입으로 155 → 400 이 된 구성이다. 스코프가 부분 붕괴(행·섹션
             // 누락)해도 GREEN 으로 남지 않게 한다.
             assertWithMessage("검사된 성장 행(밴드 포함) 수가 정확 총량 pin(4005) 과 다르다")
                 .that(checkedGrowingRows).isEqualTo(4005)

@@ -9,8 +9,8 @@ import java.io.File
 
 /**
  * 커밋본 `docs/design-preview/index.html` 에서 `<script id="geometry-engine">` 블록 텍스트를
- * byte 단위로 추출한다 — EN-1/EN-3/EN-4/EN-5/EN-6 게이트가 공유하는 단일 추출 경로다(추출
- * 로직 중복 제거, SSoT).
+ * byte 단위로 추출한다 — EN-1/EN-3/EN-4/EN-5/EN-6/EN-8 게이트가 공유하는 단일 추출 경로다
+ * (추출 로직 중복 제거, SSoT).
  */
 internal object GeometryEngineBlockExtractor {
 
@@ -31,6 +31,17 @@ internal object GeometryEngineBlockExtractor {
         return html.substring(contentStart, end)
     }
 }
+
+/**
+ * 밀도별 Editor 패널 세로 예산(dp) — DS2 keystone 표의 `panelHeightPx ÷ 배율` 과 동일 원장의
+ * hand-pinned 리터럴. DS5b(`DesignPreviewDensitySetGateTest`)와 EN-3 축②
+ * (`DesignPreviewGeometryEngineTextRoleCoverageGateTest`)가 공유하는 단일 정의다 — 판정 기준
+ * 값의 이원 보유는 한쪽만 갱신되는 drift 를 만들므로 여기 한 곳에서만 유지한다(생성기 private
+ * 상수를 재유도하지 않는 독립 판정 기준 지위는 그대로다).
+ */
+internal val EDITOR_PANEL_HEIGHT_DP_TABLE = mapOf(
+    240 to 1168.0, 280 to 992.0, 320 to 860.0, 360 to 757.0, 420 to 640.0
+)
 
 @Serializable
 internal data class JsRowText(val r: String, val l: String? = null)
@@ -105,8 +116,9 @@ internal data class JsComputedSection(val bandH: Double? = null, val rows: List<
  * `DocunoteGeometryEngine.compute(fsToken)` 을 JVM 값(kotlinx.serialization 역직렬화)으로
  * 가교한다 — EN-1/EN-3/EN-4/EN-6 이 공유하는 추출→평가→역직렬화 경로다(중복 제거).
  *
- * `compute()` 만 호출한다 — `apply()` DOM 재기입은 이 브릿지의 대상이 아니다(EN 스위트
- * 전체의 공통 경계 — apply 의 라이브 DOM 정합은 브라우저 재열람이 1차 게이트다).
+ * `compute()` 만 호출한다 — `apply()` DOM 재기입은 이 브릿지의 대상이 아니다. `apply()` 의
+ * 실행 봉인은 EN-8(`DesignPreviewGeometryEngineApplyStubGateTest` 의 [DomStubApplyHarness]
+ * DOM 스텁)이 담당하고, 라이브 브라우저 DOM 정합의 1차 게이트는 여전히 브라우저 재열람이다.
  */
 internal class RhinoGeometryEngineBridge private constructor(
     private val context: Context,
@@ -179,6 +191,13 @@ internal fun assertAddressedRowGeometryMatches(
         val rowWhere = "$where row=$rowIndex(${row.k})"
         when {
             row.k == "switchRow" -> {
+                // requireAddressed 스코프(centeredBlock — "전 행 주소 보유" 불변식)에서는
+                // switchRow 도 예외 없이 주소를 보유해야 한다 — 이 분기가 requireAddressed
+                // 검사보다 먼저 평가되므로 여기서 명시 단언해 불변식 강도를 보존한다.
+                if (requireAddressed) {
+                    assertWithMessage("$rowWhere 이 스코프의 switchRow 는 titleAddr/subAddr 를 보유해야 한다")
+                        .that(row.titleAddr >= 0 && row.subAddr >= 0).isTrue()
+                }
                 val titleBox = boxAt(row.titleAddr)
                 val subBox = boxAt(row.subAddr)
                 assertWithMessage("$rowWhere switchRow title top 불일치")

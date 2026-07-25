@@ -10,7 +10,8 @@ package com.starpiece.docunote.presentation.compose.preview
  * 이 객체는 **truth 가 아니다** — 결정론 JS 엔진의 산출과 이 참조의 산출을 대조하는
  * engine-parity 렌즈 전용이다(이식 동등성 대조의 Kotlin 측 기준). 실측 진실은 실기기 관측이
  * 쥔다 — 이 참조가 소비하는 [ChromeFontScaleLineCounts] 는 현재 `ROBOLECTRIC` 셀 0건이고,
- * `DEVICE` 29행 중 실기기 관측 확정은 `tabs.insert`/`tabs.layout` 2행뿐이며 나머지 27행은
+ * DEVICE 계열 29행 중 관측 확정([GeometryCellProvenance.DEVICE_OBSERVED])은
+ * `tabs.insert`/`tabs.layout` 2행뿐이며 나머지 27행은
  * 실기기 캡처 전까지의 보수적 잠정값(1, 자리표시)이다. 이 참조는 그 잠정값을 그대로 소비
  * 하므로, 잠정 셀이 실기기 관측으로 정정되면 이 참조의 fs≠1.0 산출도 함께 바뀐다(표가 값
  * SSoT — 이 참조는 스스로 아무것도 관측하지 않는다).
@@ -72,8 +73,12 @@ object DesignPreviewGeometryReference {
         return lineCount(slot, fs) * lineHeightDp(sp, fs)
     }
 
-    /** [row] 의 텍스트 슬롯들을 [RowRecord.combine] 방식으로 결합한 높이(dp). */
-    private fun combinedTextHeightDp(row: RowRecord, fs: Double): Double {
+    /**
+     * [row] 의 텍스트 슬롯들을 [RowRecord.combine] 방식으로 결합한 높이(dp) — fs=1.0 계약
+     * 게이트(`DesignPreviewGeometryEngineRealNodeFloorGateTest`)가 실 레코드의
+     * `combined + vPad` 대 `minH` 등호/부등식 대조에 직접 소비한다(internal 노출).
+     */
+    internal fun combinedTextHeightDp(row: RowRecord, fs: Double): Double {
         if (row.texts.isEmpty()) return 0.0
         val heights = row.texts.map { textSlotHeightDp(it, fs) }
         return when (row.combine) {
@@ -89,24 +94,33 @@ object DesignPreviewGeometryReference {
      * [RowRecord.vPad])`, 고정 행은 [RowRecord.fixedHeightDp] 그대로다. fs=[DesignPreviewProfile.BASE_FONT_SCALE]
      * 에서는 텍스트 결합 높이 + `vPad` 가 [RowRecord.minH] 이하가 되도록 `vPad` 를 실증하므로
      * (developer 실증 의무 — javap/소스 근거), 이 산식은 항상 `minH` 와 일치한다.
+     *
+     * 탭 행(`kind == "tab"`)은 이 산식의 대상이 아니다 — 탭 밴드의 단일 진실 경로는
+     * [tabBandHeightDp](lineCount 단계 상수 + 실노드 성장 하한 결합 모델)이고, 두 모델은
+     * fs≥1.08 구간에서 서로 다른 값을 낸다. 호출부 규율이 아니라 이 require 가 오용을 막는다.
      */
-    fun rowHeightDp(row: RowRecord, fs: Double): Double =
-        if (row.growthClass.isGrowing) {
+    fun rowHeightDp(row: RowRecord, fs: Double): Double {
+        require(row.kind != "tab") { "tab 행 높이는 tabBandHeightDp(탭 밴드 모델)가 단일 진실 경로다" }
+        return if (row.growthClass.isGrowing) {
             maxOf(row.minH, combinedTextHeightDp(row, fs) + row.vPad)
         } else {
             row.fixedHeightDp
         }
+    }
 
     /**
      * 탭 밴드 lineCount(1-base) 별 M3 컨테이너 상수(dp) — 인덱스 `lc-1`(1줄 48dp/2줄 72dp).
-     * [maxRowHeightDp] 의 `hByLc` 항.
+     * [tabBandHeightDp] 의 `hByLc` 항. 1줄 값은 실 emit 상수
+     * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생한다(SSoT —
+     * `PANEL_PADDING_DP` 공유 선례와 동형, 두 곳 독립 리터럴 drift 차단).
      */
-    val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> = listOf(48.0, 72.0)
+    val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> =
+        listOf(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP, 72.0)
 
     /**
      * 탭 밴드 실노드 h(fs) 곡선(`ToolbarPanelFontScaleProbeTest` F12 9점 pin —
      * 52/54/56/57/58/59/62/64/72dp)을 fs=1.0 앵커(56.0dp) 대비 델타로 옮긴 손전사 리터럴 —
-     * fontScale 토큰(×100 정수) 별. [maxRowHeightDp] 의 `Δnode(fs)` 항 — raw 절대값을 직접
+     * fontScale 토큰(×100 정수) 별. [tabBandHeightDp] 의 `Δnode(fs)` 항 — raw 절대값을 직접
      * 소비하지 않고 델타만 쓴다(delta-정규화 규율).
      */
     val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> = mapOf(
@@ -129,8 +143,9 @@ object DesignPreviewGeometryReference {
         rows.fold(initialY) { y, row -> y + rowHeightDp(row, fs) + row.gapAfterDp }
 
     /**
-     * 탭 밴드처럼 같은 y 를 공유하는 병렬 텍스트 행 [rows](탭 4개)가 [fs] 에서 필요로 하는
-     * 공용 높이(dp) — `bandH(fs) = max(hByLc[lc(fs)-1], hByLc[0] + Δnode(fs))`.
+     * **탭 밴드 전용** — 같은 y 를 공유하는 탭 행 [rows](탭 4개, 전 행 `kind == "tab"`)가
+     * [fs] 에서 필요로 하는 공용 밴드 높이(dp) —
+     * `bandH(fs) = max(hByLc[lc(fs)-1], hByLc[0] + Δnode(fs))`.
      *
      * M3 Tab 컨테이너 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정은 실노드 pin
      * (`ToolbarPanelFontScaleProbeTest` F12 — lineCount 가 9단계 전 구간 1로 고정된 상태에서도
@@ -138,8 +153,15 @@ object DesignPreviewGeometryReference {
      * ([TAB_BAND_HEIGHT_BY_LINE_COUNT])와, 그 F12 곡선을 fs=1.0 앵커 대비 델타로 옮긴 실노드
      * 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 동시에 만족하는 하한으로 산출한다. `lc(fs)` 는
      * [rows] 의 텍스트 슬롯 중 그 fs 에서 가장 큰 줄 수([ChromeFontScaleLineCounts] 조회)다.
+     *
+     * 이 산식은 [rows] 의 `minH`/`vPad`/결합 높이를 일절 소비하지 않는다 — 탭이 아닌 병렬
+     * 밴드(valueRow 류)에 재사용하면 그 행 내용과 무관한 48/72 상수 곡선이 나온다. require 가
+     * 그 오용을 차단한다(JS 이식 대응물 `tabBandHeightDp` 와 이름·계약 대칭).
      */
-    fun maxRowHeightDp(rows: List<RowRecord>, fs: Double): Double {
+    fun tabBandHeightDp(rows: List<RowRecord>, fs: Double): Double {
+        require(rows.isNotEmpty() && rows.all { it.kind == "tab" }) {
+            "tabBandHeightDp 는 탭 행 전용 밴드 모델이다 — 전달된 kind: ${rows.map { it.kind }}"
+        }
         val lc = rows.flatMap { it.texts }.maxOf { lineCount(it, fs) }
         val byLc = TAB_BAND_HEIGHT_BY_LINE_COUNT.getOrNull(lc - 1)
             ?: error("탭 밴드 lineCount $lc 에 대응하는 hByLc 값이 등재되지 않았다")

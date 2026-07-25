@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.preview
 
-import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -25,10 +24,12 @@ import org.junit.Test
  * `style.top`/`style.height`(문자열 read/write)·`hasOwnProperty`/expando 만 흉내 낸다 — CSSOM·
  * 레이아웃·이벤트 없는 순수 자료구조다. 이 게이트가 봉인하는 것은 `apply()` 의 **순회·산술·
  * 복원 경로**뿐이다. **주소 서수가 가리키는 실 요소가 올바른지(주소 해석 정합)는 이 게이트의
- * 대상이 아니다** — 그 진실은 EN-4(fs=1.0 실 DOM 값 zip)가 담당한다(스텁이 요소→행 사상을
- * 엔진과 동일한 주소 모델로 유도하므로, 주소 자체의 오류는 엔진·스텁 공동 결함으로 이 게이트를
- * 통과할 수 있다 — (나)의 EN-1 parity 한계와 동형 구조). 브라우저 재열람(RV-3 왕복 확인)의
- * 1차 게이트 지위는 이 게이트 신설 이후에도 불변이다.
+ * 대상이 아니다** — 그 진실은 EN-4(fs=1.0 실 DOM 값 zip, addr 축소 노출분)와
+ * `DesignPreviewGeometryEngineElementZipGateTest`(els 전수 fs=1.0 zip — dy·서수 포함 전 등록
+ * 요소의 커밋 DOM 앵커)가 담당한다(스텁이 요소→행 사상을 엔진과 동일한 주소 모델로 유도하므로,
+ * 주소 자체의 오류는 엔진·스텁 공동 결함으로 이 게이트를 통과할 수 있다 — (나)의 EN-1 parity
+ * 한계와 동형 구조). 브라우저 재열람(RV-3 왕복 확인)의 1차 게이트 지위는 이 게이트 신설
+ * 이후에도 불변이다.
  *
  * # 오라클
  *
@@ -40,11 +41,11 @@ import org.junit.Test
  * `DesignPreviewGeometryEngineBaseEquivalenceGateTest` 가 파싱 트리 대 `compute()` 로 이미
  * 쓰는 것과 동형 논거).
  *
- * # RED-3 witness (guard-first, Stage 41 완료 HEAD 대상 손전사 선고정)
+ * # RED-3 witness (guard-first, 전 요소 전파 도입 이전 HEAD 대상 손전사 선고정)
  *
  * 두 witness 는 **관측 전에** 커밋 산출물 인라인 리터럴을 직접 읽고(fs=1.0 pre-fix 값) 손으로
  * 옮겨 적었다 — 계산 도구(Rhino 로 `compute(115)` 1회 호출)는 fs=115 기대값 산출에만 썼고, 그
- * 결과도 관측 이전에 옮겨 적어 고정했다(§5 RED-3 절차 그대로).
+ * 결과도 관측 이전에 옮겨 적어 고정했다.
  *
  * - **witness 1 — divider**: INSERT_DEFAULT@240dpi light(chrome stage 서수 8, `chrome-toolbar`
  *   직속 서수 6 — 탭 4 + label + outlinedButton 다음). 커밋 리터럴(fs=1.0) `top:228.00px`
@@ -55,11 +56,18 @@ import org.junit.Test
  *   (`docs/design-preview/index.html:2422`). fs=115 기대값(`compute(115)` 섹션 0 행 4 top
  *   `350.09999656677246` + dyDp(4.0)×s(1.5)=6.0) = `356.09999656677246px`.
  *
- * Stage 41 완료 HEAD(이 게이트 신설 시점) 에서 두 witness 모두 `apply(115)` 후에도 top 이
- * fs=1.0 커밋 리터럴 그대로 남아 기대값과 불일치했다 — `applyToolbarSection` 이 `row.addr`
- * 없는 행(`row.k` 가 [DesignPreviewGeometryEngineGenerator.ADDRESSED_KINDS] 밖)을 완전히
- * 건너뛰었기 때문이다(`else if (row.addr >= 0)` 게이트, `DesignPreviewGeometryEngineGenerator.kt`
- * 舊 `applyToolbarSection`). 이 클래스가 그 RED 를 봉인해 GREEN 으로 전환시킨다.
+ * 전 요소 전파 도입 이전 HEAD(이 게이트 신설 시점)에서 두 witness 모두 `apply(115)` 후에도
+ * top 이 fs=1.0 커밋 리터럴 그대로 남아 기대값과 불일치했다 — 당시 `applyToolbarSection` 이
+ * `row.addr` 없는 행(`row.k` 가 [DesignPreviewGeometryEngineGenerator.ADDRESSED_KINDS] 밖)을
+ * 완전히 건너뛰었기 때문이다(`else if (row.addr >= 0)` 게이트). 이 클래스가 그 RED 를 봉인해
+ * GREEN 으로 전환시킨다.
+ *
+ * # 순회 스코프 — 검증기는 light stage 만 돈다(`s += 2`)
+ *
+ * light/dark 쌍은 `Math.floor(s / 2)` 로 같은 GEO 섹션을 공유하고 `apply()` 는 전 stage 를
+ * 같은 코드 경로로 재기입하므로, 사상·순회·산술 결함은 light 축에서 반드시 함께 드러난다 —
+ * dark stage 의 fs=1.0 값 정합 자체는 EN-4/EN-6/els 전수 zip 이 120 stage 전수로 별도
+ * 커버한다(이 한정은 검증기 실행 시간 절반화의 의도적 트레이드오프다).
  */
 class DesignPreviewGeometryEngineApplyStubGateTest {
 
@@ -78,12 +86,13 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
     }
 
     /**
-     * toolbarPanel 콘텐츠 행(switchRow 제외)·centeredBlock 행의 [JsRow.els] 전 요소를 light
-     * stage 만 순회해 `apply(fsToken)` 직후 스텁 DOM 실측 top/height 를 **그 자리에서 새로
-     * 호출한** `compute(fsToken)` 산출과 대조하고, 불일치 목록 + 검사 총수를 JSON 으로 반환하는
-     * 함수([VERIFIER_JS])를 스텁 스코프에 등록한다. switchRow 는 4요소(제목/설명/track/thumb)가
-     * 서로 다른 산식(텍스트 wrap-aware 센터링 vs track/thumb 재센터링)이라 별도
-     * [switchRowVerifierJs] 가 전담한다.
+     * toolbarPanel 탭 밴드·콘텐츠 행(switchRow 제외)·centeredBlock 행의 [JsRow.els] 전 요소를
+     * light stage 만 순회해 `apply(fsToken)` 직후 스텁 DOM 실측 top/height 를 **그 자리에서
+     * 새로 호출한** `compute(fsToken)` 산출과 대조하고, 불일치 목록 + 검사 총수를 JSON 으로
+     * 반환하는 함수를 스텁 스코프에 등록한다. 탭은 `setBox(tabEl, 0, bandH)` 재기입 계약
+     * (top=0, height=밴드 높이)을 그대로 대조하고, centeredBlock 은 top 과 함께 height(`Row`
+     * 모드 요소)도 대조한다. switchRow 는 4요소(제목/설명/track/thumb)가 별도 산식이라
+     * [switchRowVerifierJs] 가 4요소 전담한다.
      */
     private val elementVerifierJs = """
         function __verifyElements(fsToken, includeCentered) {
@@ -101,6 +110,18 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             var stageEl = stages[s];
             if (section.mode === 'toolbarPanel') {
               var toolbar = stageEl.getElementsByClassName('chrome-toolbar')[0];
+              var t;
+              for (t = 0; t < section.tabs.length; t++) {
+                var tabEl = toolbar.children[section.tabs[t].els[0].o];
+                checked++;
+                if (!tabEl) { mismatches.push('s=' + s + ' tab=' + t + ' element missing'); continue; }
+                var tabTop = parseFloat(tabEl.style.top);
+                var tabHeight = parseFloat(tabEl.style.height);
+                if (tabTop !== 0) { mismatches.push('s=' + s + ' tab=' + t + ' top ' + tabTop + '!=0'); }
+                if (tabHeight !== comp.bandH) {
+                  mismatches.push('s=' + s + ' tab=' + t + ' height ' + tabHeight + '!=' + comp.bandH);
+                }
+              }
               var r;
               for (r = 0; r < section.rows.length; r++) {
                 var row = section.rows[r];
@@ -138,6 +159,12 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                   if (ctop !== ce.top) {
                     mismatches.push('centered s=' + s + ' r=' + rr + ' o=' + ce.o + ' top ' + ctop + '!=' + ce.top);
                   }
+                  if (ce.height !== null && ce.height !== undefined) {
+                    var cheight = parseFloat(cel.style.height);
+                    if (cheight !== ce.height) {
+                      mismatches.push('centered s=' + s + ' r=' + rr + ' o=' + ce.o + ' height ' + cheight + '!=' + ce.height);
+                    }
+                  }
                 }
               }
             }
@@ -153,6 +180,10 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
      * `apply()` 의 계약은 애초에 재계산이 아니라 "최초 재기입 직전 캐시한 원본 문자열을 그대로
      * 되쓰기"이므로, 이 검증도 **재기입 전 스냅샷 문자열과의 정확한 문자열 동일성**으로
      * 대조해야 계약을 정직하게 검사한다.
+     *
+     * 스코프는 재기입 대상 전수다 — 탭 밴드(원본에 인라인 top 선언이 없어 빈 문자열 복원까지
+     * 검증), switchRow 4요소(track/thumb restoreBox 경로 포함), 나머지 행 `els[]`,
+     * centeredBlock. 왕복은 산식과 무관한 문자열 동일성이라 특수 산식 행을 제외할 이유가 없다.
      */
     private val snapshotVerifierJs = """
         function __captureOriginal(includeCentered) {
@@ -167,10 +198,15 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             var stageEl = stages[s];
             if (section.mode === 'toolbarPanel') {
               var toolbar = stageEl.getElementsByClassName('chrome-toolbar')[0];
+              var t;
+              for (t = 0; t < section.tabs.length; t++) {
+                var tabO = section.tabs[t].els[0].o;
+                var tabEl = toolbar.children[tabO];
+                snapshot['s' + s + 'o' + tabO] = { top: tabEl.style.top, height: tabEl.style.height };
+              }
               var r, k;
               for (r = 0; r < section.rows.length; r++) {
                 var row = section.rows[r];
-                if (row.k === 'switchRow') { continue; }
                 for (k = 0; k < row.els.length; k++) {
                   var o = row.els[k].o;
                   var el = toolbar.children[o];
@@ -206,10 +242,20 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             var stageEl = stages[s];
             if (section.mode === 'toolbarPanel') {
               var toolbar = stageEl.getElementsByClassName('chrome-toolbar')[0];
+              var t;
+              for (t = 0; t < section.tabs.length; t++) {
+                var tabO = section.tabs[t].els[0].o;
+                var tabEl = toolbar.children[tabO];
+                var tabKey = 's' + s + 'o' + tabO;
+                var tabExpected = snapshot[tabKey];
+                checked++;
+                if (tabEl.style.top !== tabExpected.top || tabEl.style.height !== tabExpected.height) {
+                  mismatches.push(tabKey + ' top=' + tabEl.style.top + '(exp ' + tabExpected.top + ') height=' + tabEl.style.height + '(exp ' + tabExpected.height + ')');
+                }
+              }
               var r, k;
               for (r = 0; r < section.rows.length; r++) {
                 var row = section.rows[r];
-                if (row.k === 'switchRow') { continue; }
                 for (k = 0; k < row.els.length; k++) {
                   var o = row.els[k].o;
                   var el = toolbar.children[o];
@@ -242,9 +288,14 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
         }
     """.trimIndent()
 
-    /** switchRow 4요소 중 track([JsRow.els] index 2)·thumb(index 3)의 재센터링 top 을 [JsComputedRow.trackTop]/[JsComputedRow.thumbTop] 과 대조한다. */
+    /**
+     * switchRow 4요소 전담 — 제목([JsRow.els] index 0)/설명(index 1)의 top+height 를
+     * [JsComputedRow.titleTop]/[JsComputedRow.titleH]/[JsComputedRow.subTop]/[JsComputedRow.subH]
+     * 와, track(index 2)·thumb(index 3)의 재센터링 top 을 [JsComputedRow.trackTop]/
+     * [JsComputedRow.thumbTop] 과 대조한다.
+     */
     private val switchRowVerifierJs = """
-        function __verifySwitchRowTrackThumb(fsToken) {
+        function __verifySwitchRowElements(fsToken) {
           var mismatches = [];
           var checked = 0;
           var chromeRoot = document.getElementsByClassName('viewer-chrome')[0];
@@ -262,17 +313,29 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
               var row = section.rows[r];
               if (row.k !== 'switchRow') { continue; }
               var entry = comp.rows[r];
+              var titleEl = toolbar.children[row.els[0].o];
+              var subEl = toolbar.children[row.els[1].o];
               var trackEl = toolbar.children[row.els[2].o];
               var thumbEl = toolbar.children[row.els[3].o];
-              checked += 2;
-              if (!trackEl || !thumbEl) { mismatches.push('s=' + s + ' r=' + r + ' track/thumb element missing'); continue; }
-              var trackTop = parseFloat(trackEl.style.top);
-              var thumbTop = parseFloat(thumbEl.style.top);
-              if (trackTop !== entry.trackTop) {
-                mismatches.push('s=' + s + ' r=' + r + ' track top ' + trackTop + '!=' + entry.trackTop);
+              checked += 4;
+              if (!titleEl || !subEl || !trackEl || !thumbEl) { mismatches.push('s=' + s + ' r=' + r + ' switchRow element missing'); continue; }
+              if (parseFloat(titleEl.style.top) !== entry.titleTop) {
+                mismatches.push('s=' + s + ' r=' + r + ' title top ' + titleEl.style.top + '!=' + entry.titleTop);
               }
-              if (thumbTop !== entry.thumbTop) {
-                mismatches.push('s=' + s + ' r=' + r + ' thumb top ' + thumbTop + '!=' + entry.thumbTop);
+              if (parseFloat(titleEl.style.height) !== entry.titleH) {
+                mismatches.push('s=' + s + ' r=' + r + ' title height ' + titleEl.style.height + '!=' + entry.titleH);
+              }
+              if (parseFloat(subEl.style.top) !== entry.subTop) {
+                mismatches.push('s=' + s + ' r=' + r + ' sub top ' + subEl.style.top + '!=' + entry.subTop);
+              }
+              if (parseFloat(subEl.style.height) !== entry.subH) {
+                mismatches.push('s=' + s + ' r=' + r + ' sub height ' + subEl.style.height + '!=' + entry.subH);
+              }
+              if (parseFloat(trackEl.style.top) !== entry.trackTop) {
+                mismatches.push('s=' + s + ' r=' + r + ' track top ' + trackEl.style.top + '!=' + entry.trackTop);
+              }
+              if (parseFloat(thumbEl.style.top) !== entry.thumbTop) {
+                mismatches.push('s=' + s + ' r=' + r + ' thumb top ' + thumbEl.style.top + '!=' + entry.thumbTop);
               }
             }
           }
@@ -285,8 +348,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
     @Test
     fun `EN-8 R27-i 스텁이 이미 addr 로 재기입되던 outlinedButton 의 단일 스타일 쓰기와 fsBase 왕복 복원을 재현한다`() {
         // INSERT_DEFAULT@240dpi light(chrome stage 8) 의 outlinedButton(chrome-toolbar 직속
-        // 서수 5) — Stage 41 HEAD 에서도 ADDRESSED_KINDS 안이라 이미 재기입 대상이다. 이 요소가
-        // 스텁에서 정상 동작하면 스텁 자체의 최소 실행 가능성(R27-i)이 성립한다.
+        // 서수 5) — 전 요소 전파 도입 이전부터 ADDRESSED_KINDS 로 이미 재기입되던 요소다. 이
+        // 요소가 스텁에서 정상 동작하면 스텁 자체의 최소 실행 가능성(R27-i)이 성립한다.
         DomStubApplyHarness.withStub(stubRoot) { harness ->
             val elExpr = "document.getElementsByClassName('viewer-chrome')[0]" +
                 ".getElementsByClassName('stage')[8].getElementsByClassName('chrome-toolbar')[0].children[5]"
@@ -354,31 +417,35 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
     // ===== 전 요소 커버리지 — count pin + 불일치 0건 =====
 
     @Test
-    fun `EN-8 toolbarPanel 콘텐츠 행 + centeredBlock 행의 전 등록 요소가 apply(115) 후 compute(115) 와 불일치 0건이다`() {
+    fun `EN-8 탭 밴드 + toolbarPanel 콘텐츠 행 + centeredBlock 행의 전 등록 요소가 apply(115) 후 compute(115) 와 불일치 0건이다`() {
         DomStubApplyHarness.withStub(stubRoot) { harness ->
             harness.evaluate(elementVerifierJs)
             harness.apply(115)
             val result = json.decodeFromString<VerifyResult>(harness.evalString("__verifyElements(115, true)"))
 
             assertWithMessage("불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
-            // 1305(toolbarPanel 45섹션 rows.n 합) + 15(centeredBlock 5섹션 rows.n 합) − 120
-            // (switchRow 30 인스턴스 × 4 요소 — 이 검증에서 제외, 전용 축이 별도 담당) = 1200.
-            // switchRow 30 인스턴스 산출: DRAW 계열 3변형(기본/형광펜/지우개) × 5밀도 ×
-            // Section0+Section4 2개 = 30(독립 손계산 총량 pin, §2.7 요구).
-            assertWithMessage("검사된 요소 수가 정확 총량 pin(1200) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
-                .that(result.checked).isEqualTo(1200)
+            // 1305(toolbarPanel 45섹션 rows.n 합) + 180(탭 45섹션 × 4) + 15(centeredBlock
+            // 5섹션 rows.n 합) − 120(switchRow 30 인스턴스 × 4 요소 — 전용 축이 4요소 전담)
+            // = 1380. switchRow 30 인스턴스 산출: DRAW 계열 3변형(기본/형광펜/지우개) × 5밀도
+            // × Section0+Section4 2개 = 30(독립 손계산 총량 pin).
+            assertWithMessage("검사된 요소 수가 정확 총량 pin(1380) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
+                .that(result.checked).isEqualTo(1380)
         }
     }
 
     @Test
-    fun `EN-8 switchRow track thumb top 이 apply(115) 후 재센터링 산식(compute trackTop thumbTop) 과 불일치 0건이다`() {
+    fun `EN-8 switchRow 4요소(제목 설명 track thumb) 가 apply(115) 후 compute 산출과 불일치 0건이다`() {
         DomStubApplyHarness.withStub(stubRoot) { harness ->
             harness.evaluate(switchRowVerifierJs)
             harness.apply(115)
-            val result = json.decodeFromString<VerifyResult>(harness.evalString("__verifySwitchRowTrackThumb(115)"))
+            val result = json.decodeFromString<VerifyResult>(harness.evalString("__verifySwitchRowElements(115)"))
 
             assertWithMessage("불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
-            assertThat(result.checked).isGreaterThan(0)
+            // 정확 총량 pin — switchRow 30 인스턴스(DRAW 3변형 × 5밀도 × Section0/4) × 4요소
+            // = 120. 하한 단언이 아니라 정확 pin 이어야 섹션 사상·행 필터의 스코프 붕괴가
+            // 드러난다.
+            assertWithMessage("검사된 switchRow 요소 수가 정확 총량 pin(120) 과 다르다 — 스코프 붕괴")
+                .that(result.checked).isEqualTo(120)
         }
     }
 
@@ -397,8 +464,11 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             )
 
             assertWithMessage("왕복 복원 후 불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
-            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1200) 과 다르다")
-                .that(result.checked).isEqualTo(1200)
+            // 1305(toolbarPanel rows.n 합, switchRow 120 포함 — 왕복은 산식 무관 문자열 동일성
+            // 이라 특수 산식 행도 제외하지 않는다) + 180(탭 45섹션 × 4 — 인라인 top 이 없던
+            // 요소의 빈 문자열 복원까지 검증) + 15(centeredBlock) = 1500.
+            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1500) 과 다르다")
+                .that(result.checked).isEqualTo(1500)
         }
     }
 

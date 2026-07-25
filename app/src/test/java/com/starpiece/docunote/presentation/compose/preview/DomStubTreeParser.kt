@@ -8,7 +8,9 @@ package com.starpiece.docunote.presentation.compose.preview
  * 투과시키지만(containment 판정용 근사), 이 파서는 **문서에 등장하는 태그를 하나도 빠짐없이
  * 실 DOM 자식 순서 그대로** 보존한다 — `apply()` 의 `panelEl.children[ord]` positional 주소
  * 해석이 실 브라우저 DOM 과 동일한 자식 개수·순서를 전제하므로, in-flow 래퍼를 투과시키면
- * 서수가 실제 자식 인덱스와 어긋난다.
+ * 서수가 실제 자식 인덱스와 어긋난다. `<br>` 도 자식 없는 element 노드로 트리에 남긴다 —
+ * 실 브라우저 `Element.children` 은 `<br>` 를 포함하므로, 폐기하면 그 뒤 형제들의 스텁 서수가
+ * 브라우저 서수와 어긋난 채 GREEN 이 되는 seam 이 생긴다.
  *
  * 스타일 속성에서는 `top`/`height` 두 프로퍼티의 원문 문자열만 뽑는다(다른 프로퍼티는 apply()
  * 왕복 복원의 대상이 아니다) — 값을 px 숫자로 파싱하지 않고 원문 그대로 보존해, 스텁의
@@ -82,7 +84,14 @@ internal object DomStubTreeParser {
                 continue
             }
 
-            if (tagName == VOID_TAG) continue // <br> — 자식 없는 투과, 스택 조작 없음
+            if (tagName == VOID_TAG) {
+                // <br> — void element: 자식 없는 노드로 즉시 적재(닫는 태그·스택 조작 없음).
+                // 실 브라우저 Element.children 과 동일한 서수 공간을 유지하기 위해 폐기하지 않는다.
+                stack.last().gathered += DomStubNode(
+                    tag = VOID_TAG, classes = emptyList(), styleTop = "", styleHeight = "", children = emptyList()
+                )
+                continue
+            }
 
             check(tagName in ALLOWED_TAGS) {
                 "허용되지 않은 태그: <$tagName> (허용 집합: $ALLOWED_TAGS ∪ {$VOID_TAG})"

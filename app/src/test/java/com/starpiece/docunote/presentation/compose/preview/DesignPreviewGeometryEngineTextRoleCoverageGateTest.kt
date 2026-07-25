@@ -5,9 +5,9 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
- * EN-3 축① — 텍스트-역할 박스 전수 폐쇄(§2.5.1). 커밋 산출물 CSS 에서 `font-size` 를 보유한
+ * EN-3 축① — 텍스트-역할 박스 폐쇄. 커밋 산출물 CSS 에서 `font-size` 를 보유한
  * `.chrome-*` class 전수를 파싱해(구조적 유도 — 손목록 아님) 대상 집합으로 삼고, 그 집합의
- * 각 박스가 다음 중 **정확히 하나**임을 단언한다:
+ * 각 class 가 다음 중 **정확히 하나**임을 단언한다:
  *
  * 1. **용량 커버** — 그 class 를 emit 하는 [RowRecord.kind] 의 등록 요소([RowElement])가
  *    [ElementHeightMode.Row]/[ElementHeightMode.Text]/[ElementHeightMode.SwitchRowSpecial] 로
@@ -18,7 +18,14 @@ import org.junit.Test
  *
  * 대상↔[RowRecord.kind] 사상은 [KIND_ELEMENT_CLASSES] 가 담당한다 — 중첩 div(segmented 자식
  * `chrome-segment`, shape-btn 내부 아이콘)는 이 사상 밖이다(등록 비대상, Contract C1). 이
- * 클래스는 §2.5.2 의 축②(containment 합성, 세로 조건부 면제 + 가로 CT-3 위임)도 함께 담는다.
+ * 클래스는 축②(containment 합성, 세로 조건부 면제 + 가로 CT-3 위임)도 함께 담는다.
+ *
+ * **폐쇄 우주의 정직한 한정** — 인스턴스 판정의 우주는 산출물 박스 전수가 아니라 **census
+ * 등록 요소**([allChromeCensusRecords])이고 면제는 class 단위다. 따라서 커버 class 에 속하면서
+ * recorder 미등록인 인스턴스(대표적으로 editorAppBar/libraryAppBar 제목의 `chrome-value` —
+ * fs typescale 오버라이드는 받지만 엔진 재기입·census 어느 쪽에도 속하지 않는 AppBar 스코프)
+ * 는 이 폐쇄 밖에 남는다 — 그 잔여 표면의 확인은 브라우저 재열람·실기기 관측 몫이다(인스턴스
+ * 단위 폐쇄 승격은 (섹션 모드 × 컨테이너 × class) 튜플 면제 재설계가 필요한 후속 과제).
  *
  * **검출 한계(정직 명시)**: 용량 커버 판정은 [ElementHeightMode] 등록 여부(구조 신호)이지
  * `compute()` 가 그 요소 개별 top/height 를 실제로 산출한다는 뜻은 아니다 — `Row`/
@@ -84,11 +91,31 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
     private fun textFieldGridElementClasses(row: RowRecord): Map<Int, String> =
         row.elements.indices.associateWith { if (it % 2 == 0) "sublabel" else "textfield" }
 
+    /**
+     * 22종 font-size class 요소를 하나도 emit 하지 않는 kind 전수 — [elementClassesFor] 가
+     * 미등재 kind 를 `emptyMap()` 으로 조용히 통과시키면 신규 kind 가 텍스트-역할 class 를
+     * emit 해도 무검사로 남는 손목록 누수가 생기므로, 무관 kind 도 명시 등재를 강제한다
+     * (미등재 kind 는 즉시 RED).
+     */
+    private val NO_COVERED_ELEMENT_KINDS = setOf(
+        "divider", "spacer", "swatchRow", "swatchRowCoarse", "swatchGridRow",
+        "iconButtonRow", "slider", "libraryEmptyIcon",
+        // segmented 컨테이너(chrome-segmented) 자신은 22종 밖(font-size 는 자식 chrome-segment
+        // 에 있고 그 자식은 면제 class — Contract C1 중첩 위임) — 행 높이 추종은 EN-3 45조합이
+        // 행 수치 축으로 검사한다.
+        "segmented"
+    )
+
     /** [row] 가 emit 한 요소 중 22종 font-size class 에 속하는 것만의 (인덱스→class 명) 사상. */
     private fun elementClassesFor(row: RowRecord): Map<Int, String> = when (row.kind) {
         "shapeGridRow" -> shapeGridElementClasses(row)
         "textFieldGridRow" -> textFieldGridElementClasses(row)
-        else -> KIND_ELEMENT_CLASSES[row.kind] ?: emptyMap()
+        in KIND_ELEMENT_CLASSES -> KIND_ELEMENT_CLASSES.getValue(row.kind)
+        in NO_COVERED_ELEMENT_KINDS -> emptyMap()
+        else -> throw AssertionError(
+            "kind=${row.kind} 가 KIND_ELEMENT_CLASSES/NO_COVERED_ELEMENT_KINDS 어느 표에도 없다 — " +
+                "신규 kind 는 커버 대상 여부를 명시 등재해야 한다(손목록 누수 차단)"
+        )
     }
 
     /**
@@ -139,29 +166,33 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
     // ===== 폐쇄 면제 — file:line 사유 + vacuous 가드 =====
 
     /**
-     * 22종 중 커버 대상 밖(폐쇄 면제) class 전수와 정당 사유. 세 범주로 나뉜다 —
+     * 22종 중 커버 대상 밖(폐쇄 면제) class 전수와 정당 사유. 네 범주로 나뉜다 —
      * (i) LIBRARY/OVERLAYS static 스코프(D59, GEO `mode:"static"`, 엔진이 fs 매트릭스 안에서도
      * 이 스테이지를 전혀 건드리지 않는다 — `DesignPreviewGeometryEngineGenerator.kt` `sectionFor`
-     * `ChromeStageVariant.LIBRARY, ChromeStageVariant.OVERLAYS -> "{mode:\"static\"}"`),
+     * `ChromeStageVariant.LIBRARY, ChromeStageVariant.OVERLAYS -> "{mode:\"static\"}"`).
+     * **주의 — 이 범주는 비성장 실증이 아니다**: 이 박스들도 fs 별 typescale CSS 변수
+     * 오버라이드는 그대로 받으므로 실제로는 fs 에 따라 자란다. 여기 등재는 "엔진 검증 스코프
+     * 밖"의 선언일 뿐이고, static 스코프의 C2 세로 적합은 미폐쇄 잔여 갭으로 남는다(브라우저
+     * 재열람·실기기 확인 몫 — `DesignPreviewGeometryEngineGenerator` KDoc 동일 명시).
      * (ii) 아이콘 글리프(font-size 가 CSS 리터럴 px — typescale CSS 변수가 아니다, 코드 실측),
      * (iii) 단일 불변 콘텐츠(`chrome-thumb-page` 페이지 번호 "1"~"3" 한 글자 — 폭 여유가 극단적으로
      * 커 fs 어떤 값에서도 wrap 대상이 아니다) / 중첩 위임(`chrome-segment`, Contract C1 — 부모
      * `.chrome-segmented` 가 이미 커버되고 `overflow:hidden` 없이 형제 항목 각자 flex 배치이므로
-     * 부모 성장분이 곧 자식의 여유 공간이 된다).
+     * 부모 성장분이 곧 자식의 여유 공간이 된다),
+     * (iv) 뷰어 메타 오버레이(`chrome-badge` — 실 UI 콘텐츠가 아닌 뷰어 도구 표면).
      */
     private val EXEMPT_CLASSES: Map<String, String> = mapOf(
-        // (i) static 스코프 — DesignPreviewChromeMockupGenerator.kt:1911(card-meta, LIBRARY 카드),
-        // :2090-2158(dialog-title/text/field/textbutton/menu-item/snackbar, OVERLAYS `dialogsAndOverlays()`)
-        "card-meta" to "LIBRARY 카드 메타 — GEO static 스코프(D59), 엔진 fs 매트릭스 무개입",
-        "dialog-title" to "OVERLAYS 다이얼로그 — GEO static 스코프(D59)",
-        "dialog-text" to "OVERLAYS 다이얼로그 본문 — GEO static 스코프(D59)",
-        "dialog-field" to "OVERLAYS 다이얼로그 입력 필드 — GEO static 스코프(D59)",
-        "textbutton" to "OVERLAYS 다이얼로그 버튼 — GEO static 스코프(D59)",
-        "menu-item" to "OVERLAYS 선택 element 컨텍스트 메뉴 — GEO static 스코프(D59)",
-        "snackbar" to "OVERLAYS Snackbar — GEO static 스코프(D59)",
+        // (i) static 스코프 — DesignPreviewChromeMockupGenerator.kt:1966-1978(card-meta, LIBRARY
+        // 카드 메타 emit, CSS :752), :2090-2158(dialog-title/text/field/textbutton/menu-item/
+        // snackbar, OVERLAYS `dialogsAndOverlays()`)
+        "card-meta" to "LIBRARY 카드 메타 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)",
+        "dialog-title" to "OVERLAYS 다이얼로그 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)",
+        "dialog-text" to "OVERLAYS 다이얼로그 본문 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)",
+        "dialog-field" to "OVERLAYS 다이얼로그 입력 필드 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)",
+        "textbutton" to "OVERLAYS 다이얼로그 버튼 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)",
+        "menu-item" to "OVERLAYS 선택 element 컨텍스트 메뉴 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)",
+        "snackbar" to "OVERLAYS Snackbar — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)",
         // (ii) 아이콘 글리프 — font-size 가 typescale CSS 변수가 아니라 리터럴 px(코드 실측)
-        "badge" to "font-size 13px 리터럴 — 밀도/fs 주석용 뷰어 메타 배지(`DesignPreviewChromeMockupGenerator.kt:536-539`), " +
-            "실 UI 콘텐츠가 아니라 뷰어 도구 오버레이라 스테이지 콘텐츠 census 스코프 밖",
         "canvas" to "font-size 18px 리터럴(플레이스홀더 글리프, D60 비대상 — 대응 실 텍스트 없음)",
         "icon-btn" to "font-size 16px 리터럴(아이콘 글리프 크기)",
         "swatch" to "font-size 14px 리터럴(선택 체크마크 글리프 크기)",
@@ -171,7 +202,10 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
             "어떤 fs 에서도 2줄 wrap 대상이 아니다(구조적으로 불변, census 비대상)",
         "segment" to "chrome-segmented(부모, 커버 대상 outlinedButton 동형 ROW 요소) 의 중첩 자식 — " +
             "등록 비대상(Contract C1). 부모만 overflow:hidden 이고 자식은 그 안에서 flex 배치라 " +
-            "부모 성장분이 곧 자식의 여유 공간이 된다"
+            "부모 성장분이 곧 자식의 여유 공간이 된다",
+        // (iv) 뷰어 메타 오버레이
+        "badge" to "font-size 13px 리터럴 — 밀도/fs 주석용 뷰어 메타 배지(`DesignPreviewChromeMockupGenerator.kt:536-539`), " +
+            "실 UI 콘텐츠가 아니라 뷰어 도구 오버레이라 스테이지 콘텐츠 census 스코프 밖"
     )
 
     @Test
@@ -185,24 +219,23 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
 
     // ===== 축② — containment 합성(§2.5.2), 세로 조건부 면제 + 가로 CT-3 위임 =====
 
-    /**
-     * 밀도별 Editor 패널 세로 예산(dp) — `DesignPreviewDensitySetGateTest` 의
-     * `EDITOR_PANEL_HEIGHT_DP_TABLE` 과 동일 원장(§1.2 손계산)이나, 이 클래스는 독립적으로
-     * 유지되는 hand-pinned 리터럴이다(`DesignPreviewContainmentGateTest` 의
-     * `DENSITY_FRAME_HEIGHT_PX` 가 DS5b 예산 표와 별개로 유지되는 것과 동일 관례 — 공유 상수
-     * 추출은 별도 정리 작업 소관).
-     */
-    private val EDITOR_PANEL_HEIGHT_DP_TABLE = mapOf(
-        240 to 1168.0, 280 to 992.0, 320 to 860.0, 360 to 757.0, 420 to 640.0
-    )
+    // 밀도별 패널 세로 예산은 DS5b 와 공유하는 단일 정의 [EDITOR_PANEL_HEIGHT_DP_TABLE]
+    // (GeometryEngineTestSupport.kt) 를 소비한다 — 동일 판정 기준 값의 이원 보유 drift 차단.
 
     /**
      * 축② 세로 — `compute()` 45조합(toolbarPanel 스코프)의 각 (밀도,fs) 조합에서, 그 조합의
      * chainBottom(마지막 행 top+height+gap)이 패널 예산을 넘지 않으면 그 조합의 전 행이
      * top+height ≤ 예산 을 충족해야 하고, chainBottom 이 예산을 넘으면(실재 overflow 미러, D69)
      * 그 조합은 조건부 면제된다. 가로(x/width)는 이 산식의 산출 대상이 아니므로(compute 는
-     * top/height 만 산출, §0 가로 축 동결) 새 검출 표면이 아니다 — fs 불변인 커밋 x/width 좌표의
+     * top/height 만 산출, 가로 축 동결) 새 검출 표면이 아니다 — fs 불변인 커밋 x/width 좌표의
      * containment 는 이미 `DesignPreviewContainmentGateTest`(CT-3)가 봉인한다(위임, 재검사 없음).
+     *
+     * **검출력의 정직한 한정** — compute 의 세로 누적은 `y += rh + gap` 단조(음수 gap/높이
+     * 없음)라, 면제 조건(chainBottom ≤ 예산)이 성립하는 조합에서 개별 행의 top+height 는
+     * 구조적으로 chainBottom 이하다. 즉 본문 단언은 산식 붕괴(음수 gap/높이 회귀) 감시이지
+     * 신규 위반 검출 표면이 아니며, 이 축의 실효 검출력은 총량 pin(405 조합 순회 + 면제
+     * vacuous 가드)에 한정된다. 요소 단위(dy·자기 role 높이 합성 박스) containment 로의
+     * 재무장은 후속 과제로 남는다 — 그때까지 이 축을 검출 표면으로 계상하지 않는다.
      */
     @Test
     fun `축② 세로 — compute 45조합에서 패널 하단 초과는 chainBottom 초과 조합에서만 발생한다`() {
@@ -257,10 +290,13 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
 
     private companion object {
         /**
-         * [checkedElements] 정확 총량 pin — census 범위(4탭 대표 변형 + libraryEmptyState) 축소를
-         * 봉인한다(독립 손계산 아닌 실행 결과 옮겨적기 — census 구성이 바뀌면 의식적 재확인
-         * 대상, R6 계보와 달리 이 값 자체는 emit 실행 결과의 그대로의 기록이다).
+         * [checkedElements] 정확 총량 pin — census 범위([allChromeCensusRecords] 수집 컨테이너
+         * 8종) 축소를 봉인한다. 성격은 실행 결과 pin(emit 실행 결과의 그대로의 기록)이며,
+         * census 구성이 바뀌면 의식적 재확인 대상이다. kind 별 구성(census 실측 합산):
+         * label 25 + shapeGridRow 12 + textFieldGridRow 8 + valueRow 6 + dropdown 5 +
+         * outlinedButton 5 + switchRow 4(제목/설명 × 2행) + tab 4 + libraryEmptyTitle/Subtitle
+         * 2 = 71.
          */
-        const val EXPECTED_COVERED_ELEMENT_COUNT = 53
+        const val EXPECTED_COVERED_ELEMENT_COUNT = 71
     }
 }

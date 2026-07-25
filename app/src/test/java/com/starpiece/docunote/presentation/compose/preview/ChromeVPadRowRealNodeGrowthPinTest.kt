@@ -105,12 +105,19 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
         it.config.getOrNull(SemanticsProperties.Role) == Role.Switch
     }
 
-    /** switchRow Section 0 Row 전체 bounds — `Role.Switch` 매치 2건 중 더 넓은 쪽. */
+    /**
+     * switchRow Section 0 Row 전체 bounds — `Role.Switch` 매치 2건 중 더 넓은 쪽.
+     * `SemanticsNode.boundsInRoot` 는 px 공간 [androidx.compose.ui.geometry.Rect] 라 밀도로
+     * 나눠 dp 로 정규화한다 — 텍스트 노드 측정([measureTextNodeHeightDp])의 `DpRect` 경로와
+     * 단위를 통일해, 밀도 qualifier 가 붙는 확장 시 pin 이 무음 오염되지 않게 한다(현
+     * qualifier 는 밀도 미지정 = 배율 1.0 이라 값 자체는 종전과 같다).
+     */
     private fun measureSwitchSection0RowHeightDp(): Float {
         val matches = composeTestRule.onAllNodes(switchRoleMatcher).fetchSemanticsNodes()
         assertWithMessage("Role.Switch 노드 수(Section 0 Row 1 + Section 4 Switch 1 = 2)가 예상과 다르다")
             .that(matches).hasSize(2)
-        return matches.map { it.boundsInRoot }.maxByOrNull { it.width }!!.height
+        val heightPx = matches.map { it.boundsInRoot }.maxByOrNull { it.width }!!.height
+        return heightPx / composeTestRule.density.density
     }
 
     private fun measureTextNodeHeightDp(text: String): Float =
@@ -125,6 +132,7 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
         expectedOutlinedButtonDp: Float,
         expectedSegmentedDp: Float
     ) {
+        assertFsTokenMatchesActiveFontScale(fsToken)
         hostGroup()
 
         assertWithMessage("switchRow Section 0 Row 높이(fs=$fsToken)가 실측 회귀 기준선과 다르다")

@@ -7503,7 +7503,7 @@ var DocunoteGeometryEngine = (function () {
   // 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정이 실노드 pin(lineCount 고정 구간에서도
   // 연속 성장)으로 반증됐기 때문이다. 대신 lineCount 단계별 상수(GEO.tabBandByLc)와
   // 그 실노드 곡선을 fs=1.0 앵커 대비 델타로 옮긴 성장 하한(GEO.tabBandDeltaDp)을
-  // 동시에 만족하는 하한을 쓴다 — Kotlin 참조 DesignPreviewGeometryReference.maxRowHeightDp
+  // 동시에 만족하는 하한을 쓴다 — Kotlin 참조 DesignPreviewGeometryReference.tabBandHeightDp
   // 와 동형 산식(이식 동등성 대조 대상).
   function tabBandHeightDp(section, i) {
     var maxLc = 1;
@@ -7515,7 +7515,16 @@ var DocunoteGeometryEngine = (function () {
       }
     }
     var byLc = GEO.tabBandByLc[maxLc - 1];
+    // Kotlin 참조와 동형의 fail-loud — lineCount 미등재를 undefined→NaN 으로 무음
+    // 전파하면 뷰어 전 행 top 이 'NaNpx' 로 조용히 붕괴한다(실기기 캡처가 잠정
+    // lineCount 셀을 3 이상으로 정정하면 실제로 도달하는 경로).
+    if (byLc === undefined) {
+      throw new Error('geometry-engine: tab band lineCount ' + maxLc + ' has no hByLc entry');
+    }
     var deltaFloor = GEO.tabBandByLc[0] + GEO.tabBandDeltaDp[i];
+    if (GEO.tabBandDeltaDp[i] === undefined) {
+      throw new Error('geometry-engine: tab band growth delta missing for fs index ' + i);
+    }
     return Math.max(byLc, deltaFloor);
   }
 

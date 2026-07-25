@@ -80,12 +80,13 @@ import org.robolectric.annotation.Config
  *
  * 이 실측의 wrap 미관측(P2 negative)은 Robolectric 텍스트 메트릭의 구조적 한계와 정합하는
  * 관측이지 실기기 wrap 부재의 증명이 아니다 — 실기기 관측(fs>=1.15 에서 INSERT/LAYOUT 2줄)이
- * [ChromeFontScaleLineCounts] 의 `tabs.insert`/`tabs.layout` DEVICE 셀에 이미 반영되어 있다.
+ * [ChromeFontScaleLineCounts] 의 `tabs.insert`/`tabs.layout` `DEVICE_OBSERVED` 셀에 이미
+ * 반영되어 있다.
  * 탭 밴드 높이의 확정 권한은 그 실측표를 소비하는 결정론 기하 엔진
  * ([DesignPreviewGeometryEngineGenerator]) 단독이고, `.chrome-tab` 의 `overflow-wrap:anywhere`
  * (경로 α)는 시각 배치 전용이다. 이 클래스의 관측은 이 환경 기준선의 회귀 감지 지위만 갖고,
- * 디바이스 진실은 실기기 anchor(C6)가 쥔다 — DEVICE 셀 정정이 생기면 표(단일 SSoT)만 patch
- * 하면 되고 이 probe 는 무관하게 유지된다.
+ * 디바이스 진실은 실기기 anchor(C6)가 쥔다 — `DEVICE_PROVISIONAL` 셀 정정(관측 확정 전환)이
+ * 생기면 표(단일 SSoT)만 patch 하면 되고 이 probe 는 무관하게 유지된다.
  *
  * # 테스트 환경
  *

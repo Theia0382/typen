@@ -133,8 +133,14 @@ class RowRecorderGeometryReferenceTest {
 
     // ===== tabRow — 병렬 4행 =====
 
+    /**
+     * 밴드 모델의 fs=1.0 앵커가 실 emit 상수와 묶여 있음을 확인한다 — `hByLc[0]` 이
+     * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생되므로(SSoT),
+     * 이 단언은 리터럴 자기 대조가 아니라 "파생이 유지되고 fs=1.0 밴드 산출이 그 앵커로
+     * 수렴한다(lc=1, Δnode=0)"는 배선 확인이다.
+     */
     @Test
-    fun `tabRow 4개 병렬 행의 fs=1_0 참조 최대 높이가 TAB_ROW_HEIGHT_DP 와 일치한다`() {
+    fun `tabRow 4개 병렬 행의 fs=1_0 밴드 높이가 실 emit 상수 TAB_ROW_HEIGHT_DP 로 수렴한다`() {
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { recorder = it })
 
@@ -142,12 +148,15 @@ class RowRecorderGeometryReferenceTest {
         assertThat(recorder!!.records).hasSize(4)
         assertThat(recorder!!.records.map { it.kind }).containsExactly("tab", "tab", "tab", "tab")
 
-        val maxHeight = DesignPreviewGeometryReference.maxRowHeightDp(
+        val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(
             recorder!!.records,
             fs = DesignPreviewProfile.BASE_FONT_SCALE
         )
-        assertWithMessage("탭 밴드 fs=1.0 참조 최대 높이가 실 TAB_ROW_HEIGHT_DP(48.0) 와 불일치")
-            .that(maxHeight).isEqualTo(48.0)
+        assertWithMessage("탭 밴드 fs=1.0 산출이 실 emit 상수 TAB_ROW_HEIGHT_DP 와 불일치")
+            .that(bandHeight).isEqualTo(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP)
+        assertWithMessage("hByLc[0] 이 실 emit 상수 TAB_ROW_HEIGHT_DP 에서 파생되지 않았다")
+            .that(DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[0])
+            .isEqualTo(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP)
     }
 
     @Test
@@ -228,24 +237,27 @@ class RowRecorderGeometryReferenceTest {
         assertThat(wiredLcRefs).hasSize(ChromeFontScaleLineCounts.ROW_COUNT)
     }
 
-    // ===== 계급 C/D(고정) 행 props — top 만, A/B(성장) 행 — top+height =====
+    // ===== 요소 재기입 방식 계약 — heightMode 가 행 계급과 정합 =====
 
+    /**
+     * 엔진 재기입 방식의 SSoT 는 요소 단위 [ElementHeightMode] 다 — 고정 행(계급 C/D)의 등록
+     * 요소는 전부 [ElementHeightMode.None](top 만 재기입)이어야 하고, 성장 행(A/B)은 fs 성장을
+     * 추종하는 요소([ElementHeightMode.Row]/[ElementHeightMode.Text]/
+     * [ElementHeightMode.SwitchRowSpecial])를 1개 이상 보유해야 한다(성장 분류인데 전 요소가
+     * 동결이면 브라우저 표시가 fs 에 잠긴다).
+     */
     @Test
-    fun `고정 행(divider spacer 등)의 props 는 top 만이고, 성장 행(switchRow segmented label 등)은 top+height 다`() {
-        var recorder: RowRecorder? = null
-        generator.drawTabContent(rowRecorderOut = { recorder = it })
-
-        // label 은 계급 B(성장)다 — 이 탭엔 divider 가 없으므로 spacer 만 고정 행으로 남는다.
-        val fixedKinds = setOf("spacer")
-        val growingKinds = setOf("switchRow", "segmented", "label")
-
-        for (row in recorder!!.records) {
-            when (row.kind) {
-                in fixedKinds -> assertWithMessage("${row.kind} 는 top 만 재기입해야 한다")
-                    .that(row.props).containsExactly("top")
-                in growingKinds -> assertWithMessage("${row.kind} 는 top+height 를 재기입해야 한다")
-                    .that(row.props).containsExactly("top", "height")
-                else -> {}
+    fun `고정 행 요소는 전부 heightMode None 이고 성장 행은 성장 추종 요소를 1개 이상 보유한다`() {
+        for (row in allChromeCensusRecords()) {
+            if (!row.hasDom) continue
+            if (row.growthClass.isGrowing) {
+                assertWithMessage("성장 행 kind=${row.kind} 에 fs 성장 추종 요소가 하나도 없다")
+                    .that(row.elements.any { it.heightMode != ElementHeightMode.None }).isTrue()
+            } else {
+                row.elements.forEachIndexed { index, element ->
+                    assertWithMessage("고정 행 kind=${row.kind} 요소[$index] 가 None 이 아니다(${element.heightMode})")
+                        .that(element.heightMode).isEqualTo(ElementHeightMode.None)
+                }
             }
         }
     }
@@ -277,18 +289,19 @@ class RowRecorderGeometryReferenceTest {
     }
 
     /**
-     * 계급 A/B 행 수의 pin — census 컨테이너 6종(HOME tabRow + DRAW/LAYOUT/INSERT×2 콘텐츠 +
-     * libraryEmptyState, §2.1.4 확대 범위) 이 실제로 적재한 계급 A/B 행 수를 고정값과 대조한다.
-     * 값 자체는 산식 재유도가 아니라 이 스위트를 실행해 얻은 결과를 그대로 옮겨 적은 "실행 결과
-     * pin"이다. census 구성(census 컨테이너 종류·탭 변형)이 바뀌면 이 값도 함께 재측정해야 한다.
+     * 계급 A/B 행 수의 pin — census 컨테이너 8종([allChromeCensusRecords] — tabRow + HOME +
+     * DRAW + LAYOUT×2 + INSERT×2 콘텐츠 + libraryEmptyState) 이 실제로 적재한 계급 A/B 행
+     * 수를 고정값과 대조한다. 값 자체는 산식 재유도가 아니라 이 스위트를 실행해 얻은 결과를
+     * 그대로 옮겨 적은 "실행 결과 pin"이다(변화 감지 전용 — truth 아님). census 구성(census
+     * 컨테이너 종류·탭 변형)이 바뀌면 이 값도 함께 재측정해야 한다.
      */
     @Test
-    fun `census 컨테이너 6종의 계급 A B 행 수가 독립 손계산 리터럴과 일치한다`() {
+    fun `census 컨테이너 8종의 계급 A B 행 수가 실행 결과 pin 과 일치한다`() {
         val records = allChromeCensusRecords()
         val aCount = records.count { it.growthClass == RowGrowthClass.A }
         val bCount = records.count { it.growthClass == RowGrowthClass.B }
-        assertWithMessage("계급 A 행 수(census 컨테이너 6종 합)").that(aCount).isEqualTo(EXPECTED_A_COUNT)
-        assertWithMessage("계급 B 행 수(census 컨테이너 6종 합)").that(bCount).isEqualTo(EXPECTED_B_COUNT)
+        assertWithMessage("계급 A 행 수(census 컨테이너 8종 합)").that(aCount).isEqualTo(EXPECTED_A_COUNT)
+        assertWithMessage("계급 B 행 수(census 컨테이너 8종 합)").that(bCount).isEqualTo(EXPECTED_B_COUNT)
     }
 
     /**
@@ -304,20 +317,30 @@ class RowRecorderGeometryReferenceTest {
         "shapeGridRow" to true,
         "outlinedButton" to true,
         "dropdown" to true,
-        "segmented" to false, // chrome-segmented(컨테이너)는 21종 font-size class 밖 — 자식 chrome-segment 는 등록 비대상(Contract C1)
+        "segmented" to false, // chrome-segmented(컨테이너)는 22종 font-size class 밖 — 자식 chrome-segment 는 등록 비대상(Contract C1)
         "tab" to true,
         "switchRow" to true,
         "libraryEmptyTitle" to true,
         "libraryEmptySubtitle" to true,
         "libraryEmptyIcon" to false,
         "divider" to false,
-        "spacer" to false
+        "spacer" to false,
+        // 텍스트-역할 class 미emit kind — 명시 false 등재(미등재 kind 는 아래 테스트가 즉시 RED)
+        "swatchRow" to false,
+        "swatchRowCoarse" to false,
+        "swatchGridRow" to false,
+        "iconButtonRow" to false, // chrome-icon-btn 은 글리프 리터럴 px(면제 class) — 텍스트 역할 아님
+        "slider" to false
     )
 
     @Test
     fun `텍스트-역할 class 를 emit 하는 kind 는 RowRecord texts 가 비어있지 않다`() {
         for (row in allChromeCensusRecords()) {
-            val emitsTextRole = KIND_TEXT_ROLE_CLASSES[row.kind] ?: continue
+            val emitsTextRole = KIND_TEXT_ROLE_CLASSES[row.kind]
+                ?: throw AssertionError(
+                    "kind=${row.kind} 가 KIND_TEXT_ROLE_CLASSES 에 미등재다 — 신규 kind 는 텍스트-역할 " +
+                        "emit 여부를 명시 등재해야 한다(손목록 누수 차단)"
+                )
             if (emitsTextRole) {
                 assertWithMessage("kind=${row.kind} 는 텍스트-역할 class 를 emit 하는데 texts 가 비어있다")
                     .that(row.texts).isNotEmpty()
@@ -327,8 +350,8 @@ class RowRecorderGeometryReferenceTest {
 
     private companion object {
         /** [allChromeCensusRecords] 실행 결과의 계급 A 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
-        const val EXPECTED_A_COUNT = 17
+        const val EXPECTED_A_COUNT = 18
         /** [allChromeCensusRecords] 실행 결과의 계급 B 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
-        const val EXPECTED_B_COUNT = 29
+        const val EXPECTED_B_COUNT = 41
     }
 }

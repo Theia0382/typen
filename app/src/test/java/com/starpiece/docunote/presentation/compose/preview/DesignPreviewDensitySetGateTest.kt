@@ -197,27 +197,19 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
 
     // ===== DS5b: badge fs 부기 span — 표시 규칙 폐쇄 계수 + 폐쇄 조합 전수 실측 =====
 
-    /**
-     * 밀도별 Editor 패널 세로 예산(dp) — 손계산(`DS2`.`DENSITY_KEYSTONE_TABLE` 의
-     * `panelHeightPx` ÷ 배율과 동일 원장, 이 표는 `CT-3`
-     * (`DesignPreviewContainmentGateTest.kt:177-184` `DENSITY_FRAME_HEIGHT_PX`/`WIDTH_PX`) 와도
-     * 독립적으로 유지되는 hand-pinned 리터럴이다 — 생성기 `EDITOR_PANEL_HEIGHT_DP` private
-     * 상수를 재유도하지 않는다).
-     */
-    private val EDITOR_PANEL_HEIGHT_DP_TABLE = mapOf(
-        240 to 1168.0, 280 to 992.0, 320 to 860.0, 360 to 757.0, 420 to 640.0
-    )
+    // 밀도별 패널 세로 예산은 EN-3 축② 와 공유하는 단일 정의 [EDITOR_PANEL_HEIGHT_DP_TABLE]
+    // (GeometryEngineTestSupport.kt) 를 소비한다 — 동일 판정 기준 값의 이원 보유 drift 차단.
 
     /**
      * (variant, ds, fs≠1.0) 부기 실재 조합의 실측 — HOME/DRAW 4 non-scrolling 변형 × 밀도 5 ×
      * fs 8(=160조합) 전수를, 각 변형의 공개 `*TabContent(rowRecorderOut=...)` API 로 행 레코드를
      * 직접 재획득해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를 호출하지 않는다).
      * **공유 산식 의존의 정직한 명시**: 체인 재계산은 emit 경로와 동일한
-     * [DesignPreviewGeometryReference.chainBottomDp]/[DesignPreviewGeometryReference.maxRowHeightDp]
+     * [DesignPreviewGeometryReference.chainBottomDp]/[DesignPreviewGeometryReference.tabBandHeightDp]
      * 를 소비하므로 그 산식 자체의 결함에는 공동 실패한다 — 이 테스트의 독립 하중은 예산 표
      * 손 pin([EDITOR_PANEL_HEIGHT_DP_TABLE])·대표 스팟 chainBottom 리터럴 pin(아래)·폐쇄 조합
      * ↔ emit 0건 상호 정합 대조에 있다. 콘텐츠 진입 y 는 badge emit 경로와 동일하게 탭 밴드
-     * fs 성장을 반영한다(`maxRowHeightDp(tabRecords, fs) + 16` — 기하 엔진 `y = bandH + pad`
+     * fs 성장을 반영한다(`tabBandHeightDp(tabRecords, fs) + 16` — 기하 엔진 `y = bandH + pad`
      * 와 단일 모델, 고정 64dp 는 fs=1.0 전제에서만 성립).
      *
      * **실측 결과(R23 — 성장 계급 확대로 폐쇄 조합이 0건→양수로 전환)**: DRAW 기본·형광펜(가장
@@ -276,14 +268,13 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
                 for (fs in DesignPreviewProfile.FONT_SCALES) {
                     if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
                     checkedCombos++
-                    val initialY = DesignPreviewGeometryReference.maxRowHeightDp(tabRecords, fs) + 16.0
+                    val initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + 16.0
                     val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(records, initialY, fs)
                     if (label == "DRAW_DEFAULT" && profile.densityDpi == 420 && fs == 2.0) {
                         drawDefaultChainBottomAtFs200 = chainBottomDp
                     }
                     if (chainBottomDp - budgetDp > 0.0) {
                         overflowCombos++
-                        println("DS5b overflow: $label ds=${profile.densityDpi} fs=$fs")
                     }
                 }
             }

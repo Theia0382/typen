@@ -15,9 +15,11 @@ import org.junit.Test
  * 해석된다 — class+occurrence 카운터가 아니다. 중첩 div(segmented 형제 항목·shape-btn 아이콘
  * 등)는 이 서수 공간 밖이라(컨테이너-상대 좌표, 조상 이동에 자동 추종) 등록되지 않는다.
  * [PreviewHtmlBoxParser.Box.children] 은 "positioned 자식"(in-flow 래퍼 투과)이지만,
- * `chrome-toolbar` 의 실 DOM 직속 자식은 예외 없이 인라인 `left`/`top` 을 갖춰(Cursor 가
- * emit 하는 모든 div) 파서 트리에서도 투과가 일어나지 않는다 — 그래서 이 스코프에서
- * `Box.children` 은 실 DOM 직속 자식 목록과 정확히 같은 순서·개수를 이룬다.
+ * `chrome-toolbar` 의 실 DOM 직속 자식은 예외 없이 인라인 `left`/`top`/`right` 중 하나를
+ * 보유해(탭 div 는 `left` 만, 나머지 행 요소는 `top` 포함) 파서 트리에서도 투과가 일어나지
+ * 않는다 — 이 전제 자체는 산문이 아니라 파서 비의존 게이트가 봉인한다:
+ * `DesignPreviewGeometryEngineElementZipGateTest`(EN-4 확장) 가 [DomStubTreeParser](실 DOM
+ * `children` 과 동일 서수 공간)로 직속 자식 총수·요소별 값을 독립 대조한다.
  *
  * **`compute(100)` 은 formatPx(2자리 반올림) 로 양자화한 뒤 문자열로 대조한다** — 커밋 인라인
  * 리터럴 자체가 `formatPx` 반올림 값이라(`DesignPreviewFormat.kt:13`,
@@ -25,15 +27,29 @@ import org.junit.Test
  * fs=1.0 에서도 2자리를 초과하는 잔여 소수(예: 280dpi 반정수 dp × 1.75 → `x.875`)를 낼 수 있어
  * full-precision tolerance-0 대조는 반올림 artifact false-RED 를 낸다(EN-6 과 동일 근거).
  *
- * **`apply()` DOM 스텁 강화는 이 클래스의 axis 가 아니다** — 이 zip 은 `compute` 값 대조일
- * 뿐 `apply()` 의 기준점 복원 경로(cacheBox/restoreBox, fs 왕복 후 fsBase=100 복귀)는 커버하지
- * 않는다. 그 1차 게이트는 브라우저 재열람이다.
+ * **EN-8 과의 분담** — `apply()` 의 순회·산술·fs 왕복 복원(cacheBox/restoreBox)은 EN-8
+ * (`DesignPreviewGeometryEngineApplyStubGateTest` 의 DOM 스텁 실행)이 자동 봉인하고, 라이브
+ * 브라우저 DOM 의 1차 게이트 지위는 브라우저 재열람이 유지한다. 반대로 **주소 서수가 가리키는
+ * 실 요소의 정합(주소 해석 정합)은 EN-8 이 원리적으로 담당할 수 없는 축**(스텁이 엔진과 같은
+ * 주소 모델을 공유)이라, 이 클래스의 fs=1.0 실 DOM 값 zip 과
+ * `DesignPreviewGeometryEngineElementZipGateTest` 의 els 전수 zip 이 담당한다.
  *
  * 세 번째 테스트(fs=1.0 addr 서수 zip)의 실 값 대조 본체는 [assertAddressedRowGeometryMatches]
  * (`GeometryEngineTestSupport.kt`) 로 옮겨져 있다 — `DesignPreviewGeometryEngineBaseEquivalenceGateTest`
  * (EN-6) 의 값 대조와 동형이던 코드를 단일 정의로 합친 것이다.
  */
 class DesignPreviewGeometryEngineManifestGateTest {
+
+    /**
+     * addr 노출 대상 성장 행 kind — 생성기 `ADDRESSED_KINDS`(SUT 상수)를 재사용하지 않는 손
+     * pin 집합이다. SUT 상수를 분기 조건에 그대로 쓰면 생성기의 `ordAt` 이 정확히 같은
+     * 조건에서만 주소를 emit 하므로 단언이 tautology 가 된다 — 손 pin 이면 GEO 에 새 성장
+     * kind 가 나타나거나 기존 kind 의 노출 처분이 바뀔 때 즉시 RED 로 드러난다.
+     */
+    private val ADDR_EXPOSED_GROWING_KINDS = setOf("switchRow", "outlinedButton", "dropdown", "segmented")
+
+    /** addr 미노출(등록만 보유) 성장 행 kind — 손 pin(위와 동일 근거). */
+    private val REGISTER_ONLY_GROWING_KINDS = setOf("label", "valueRow", "textFieldGridRow", "shapeGridRow")
 
     /** [section] 의 tabs+rows 를 문서 순서(탭 → 콘텐츠 행)로 순회하며 주소 서수 전수를 모은다. */
     private fun addressedOrdinals(section: JsSection): List<Int> {
@@ -75,21 +91,28 @@ class DesignPreviewGeometryEngineManifestGateTest {
                 // 애초에 발생하지 않는 조건)가 된다.
                 for (row in requireNotNull(section.rows)) {
                     if (!row.g) continue
-                    if (row.k in DesignPreviewGeometryEngineGenerator.ADDRESSED_KINDS) {
-                        val addressed = if (row.k == "switchRow") {
-                            row.titleAddr >= 0 && row.subAddr >= 0
-                        } else {
-                            row.addr >= 0
+                    when (row.k) {
+                        in ADDR_EXPOSED_GROWING_KINDS -> {
+                            val addressed = if (row.k == "switchRow") {
+                                row.titleAddr >= 0 && row.subAddr >= 0
+                            } else {
+                                row.addr >= 0
+                            }
+                            assertWithMessage(
+                                "섹션 $sectionIndex addr 노출 대상 성장 행(kind=${row.k}) 이 주소를 보유하지 않는다 — " +
+                                    "EN-4/EN-6 fs=1.0 값 zip 의 대조 전제가 무너진다"
+                            ).that(addressed).isTrue()
                         }
-                        assertWithMessage(
-                            "섹션 $sectionIndex addr 노출 대상 성장 행(kind=${row.k}) 이 주소를 보유하지 않는다 — " +
-                                "apply() 재기입 스코프 밖 성장 행은 브라우저 동결 false-green 경로다"
-                        ).that(addressed).isTrue()
-                    } else {
-                        assertWithMessage(
-                            "섹션 $sectionIndex addr 미노출 성장 행(kind=${row.k}) 이 요소를 하나도 등록하지 않았다 " +
-                                "— 등록 누락은 apply 전 요소 전파의 전제 자체가 무너지는 결함이다(R21)"
-                        ).that(row.n).isAtLeast(1)
+                        in REGISTER_ONLY_GROWING_KINDS -> {
+                            assertWithMessage(
+                                "섹션 $sectionIndex addr 미노출 성장 행(kind=${row.k}) 이 요소를 하나도 등록하지 않았다 " +
+                                    "— 등록 누락은 apply 전 요소 전파의 전제 자체가 무너지는 결함이다(R21)"
+                            ).that(row.n).isAtLeast(1)
+                        }
+                        else -> throw AssertionError(
+                            "섹션 $sectionIndex 미분류 성장 행 kind=${row.k} — 신규 성장 kind 는 addr 노출/등록-전용 " +
+                                "손 pin 집합에 명시 분류해야 한다(손목록 누수 차단)"
+                        )
                     }
                 }
                 checkedSections++
@@ -103,8 +126,10 @@ class DesignPreviewGeometryEngineManifestGateTest {
      * zip 성립 전제의 봉인 — 섹션이 등록한 요소 총수([JsRow.n] 합, 탭 밴드 포함)가 실 커밋 DOM
      * 의 `chrome-toolbar` 직속 자식 수와 정확히 같아야 한다. 등록 누락·과잉이 하나라도 있으면
      * 이후 서수가 가리키는 실 요소가 밀려 `addr` 서수의 브라우저 대리성이 깨진다 — 이 전역
-     * 동등이 그 seam 을 닫는다(class+occurrence 시절의 "원시 발생 수 vs 파서 가시 박스 수"
-     * 전역 동등 검사를 서수 모델로 치환한 것).
+     * 동등이 그 seam 을 닫는다. 이 축은 [PreviewHtmlBoxParser](positioned 투영) 기준이고,
+     * 파서 비의존(실 DOM `children` 서수 공간) 동등은
+     * `DesignPreviewGeometryEngineElementZipGateTest` 가 별도로 봉인한다(이중 축 — 파서 투과
+     * seam 까지 폐쇄).
      */
     @Test
     fun `EN-4 섹션이 등록한 요소 총수가 실 DOM chrome-toolbar 직속 자식 총수와 전역 동등이다`() {

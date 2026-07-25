@@ -156,7 +156,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 의 fs=1.0 산식을 [DesignPreviewGeometryReference.chainBottomDp] 로 fs-파라메트릭 확장한
      * 것이다(같은 [nonScrollingTabRecords] 입력, 같은 [EDITOR_PANEL_HEIGHT_DP] 예산 상수).
      * 콘텐츠 진입 y 도 fs-파라메트릭이다 — 탭 밴드는 fs 성장 대상(INSERT/LAYOUT 라벨 2줄
-     * onset)이므로 고정 `TAB_ROW_HEIGHT_DP` 가 아니라 [DesignPreviewGeometryReference.maxRowHeightDp]
+     * onset)이므로 고정 `TAB_ROW_HEIGHT_DP` 가 아니라 [DesignPreviewGeometryReference.tabBandHeightDp]
      * 로 밴드 높이를 재산출해 더한다(기하 엔진 `computeToolbarSection` 의 `y = bandH + pad` 와
      * 단일 모델). 초과가 없는 fs 는 맵에 나타나지 않는다(부기 실재 조합만 pre-emit — D72=A
      * 사유 (1)).
@@ -171,7 +171,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
             val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(
                 records,
-                initialY = DesignPreviewGeometryReference.maxRowHeightDp(tabRecords, fs) + PANEL_PADDING_DP,
+                initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + PANEL_PADDING_DP,
                 fs = fs
             )
             val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
@@ -215,7 +215,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** Editor 3패널 시작 y — AppBar 밴드 하단. */
         private const val EDITOR_PANEL_TOP_DP = APPBAR_HEIGHT_DP
 
-        private const val TAB_ROW_HEIGHT_DP = 48.0
+        internal const val TAB_ROW_HEIGHT_DP = 48.0
 
         /** Toolbar 패널 패딩 — [DesignPreviewGeometryEngineGenerator] 가 GEO `pad` 로 emit 하는 단일 정의(SSoT). */
         internal const val PANEL_PADDING_DP = 16.0
@@ -966,7 +966,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 레코드(각 `"tabs.${tab}"` [ChromeFontScaleLineCounts] 주소, 계급 B — RT-1 이 실기기
      * 관측으로 뒷받침)를 담은 [RowRecorder] 를 전달한다 — `chainBottomDpOut` 과 동형의 부수
      * 출력 채널이다. 4개 탭은 같은 y 를 공유하는 병렬 행이라(순차 [Cursor] 진행이 아니다)
-     * [DesignPreviewGeometryReference.maxRowHeightDp] 로 소비한다.
+     * [DesignPreviewGeometryReference.tabBandHeightDp] 로 소비한다.
      */
     internal fun tabRow(activeTab: ChromeTab, recorderOut: ((RowRecorder) -> Unit)? = null): String {
         val recorder = RowRecorder()
@@ -1315,7 +1315,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
                 slotX += slotWidth + SWATCH_ROW_GAP_DP
             }
-            val iconDy = (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+            // dy 는 emit 지역변수(visualTop)에서 그대로 유도한다 — 센터링 산식을 여기서
+            // 재유도하면 emit 상수 변경 시 등록값만 조용히 낡는다(SSoT: emit 이 단일 원천).
+            val iconDy = visualTop - y
             advanceRecording(
                 ICON_BUTTON_SLOT_DP,
                 kind = "iconButtonRow",
@@ -1575,6 +1577,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * gap) / cols
             val cellHeight = TEXTFIELD_HEIGHT_DP
             val floatingLabelHeight = 16.0 // bodySmall lineHeight
+            // floating label 의 행-상대 수직 오프셋 — emit 문자열과 요소 등록(dyDp)이 이 지역
+            // 변수 하나를 공유한다(재유도 금지, SSoT: emit 이 단일 원천).
+            val floatingLabelDy = -8.0
             fields.forEachIndexed { index, (label, value) ->
                 val row = index / cols
                 val col = index % cols
@@ -1582,7 +1587,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 val cellY = y + row * (cellHeight + gap)
                 sb.appendLine(
                     "<div class=\"chrome-sublabel\" style=\"left:${(cellX + 12.0).px()}; " +
-                        "top:${(cellY - 8.0).px()}; width:${(cellWidth - 24.0).px()}; " +
+                        "top:${(cellY + floatingLabelDy).px()}; width:${(cellWidth - 24.0).px()}; " +
                         "height:${floatingLabelHeight.px()};\">$label</div>"
                 )
                 sb.appendLine(
@@ -1611,7 +1616,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     minH = cellHeight,
                     vPad = TEXTFIELD_V_PAD_DP,
                     elementSpecs = (0 until fieldsInRow).flatMap {
-                        listOf(-8.0 to ElementHeightMode.Text("body-small"), 0.0 to ElementHeightMode.Row)
+                        listOf(floatingLabelDy to ElementHeightMode.Text("body-small"), 0.0 to ElementHeightMode.Row)
                     }
                 )
                 y += cellHeight + gapAfter

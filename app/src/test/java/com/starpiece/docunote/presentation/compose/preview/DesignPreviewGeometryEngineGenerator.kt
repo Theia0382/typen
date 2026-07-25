@@ -46,9 +46,12 @@ import com.starpiece.docunote.presentation.compose.preview.DesignPreviewChromeMo
  * 기준점(fs=1.0) 커밋 좌표를 그대로 유지한다(성장 모델이 세로 성장으로 정의된 의도된 스코프
  * 한정이지, 문면 재개정이 아니다 — Contract 문면 자체에는 축 구분이 없으므로 이 한정을 이
  * KDoc 이 실태로 명시한다). `sectionFor` 가 `mode:"static"` 으로 emit 하는 LIBRARY/OVERLAYS
- * 스코프는 이 엔진이 아예 개입하지 않는 별도 표시 상태이고, 그 스코프의 C2 적합은
- * [DesignPreviewGeometryEngineTextRoleCoverageGateTest] 의 폐쇄 면제 목록(file:line 사유 +
- * vacuous 가드)이 담당한다.
+ * 스코프는 이 엔진이 아예 개입하지 않는 별도 표시 상태인데, 그 스테이지의 텍스트-역할 박스도
+ * fs 별 typescale CSS 변수 오버라이드(`body.viewer-fs-*` 블록)는 그대로 받는다 — 즉 static
+ * 스코프의 C2 적합은 세로 축에서도 **아직 폐쇄되지 않은 잔여 갭**이다(엔진 재기입 대상이
+ * 아니면서 fs 성장은 받으므로). [DesignPreviewGeometryEngineTextRoleCoverageGateTest] 의 면제
+ * 목록은 그 박스들이 이 엔진의 검증 스코프 밖임을 선언할 뿐 비성장 실증이 아니며, 이 갭의
+ * 확인은 브라우저 재열람·실기기 관측 몫이다.
  */
 internal object DesignPreviewGeometryEngineGenerator {
 
@@ -59,11 +62,13 @@ internal object DesignPreviewGeometryEngineGenerator {
      * `addr`/`titleAddr`/`subAddr`(레거시 축소 노출, 행당 최대 2주소) 를 emit 받는 행 종류 —
      * toolbarPanel 컨텍스트의 성장 행 5종(switchRow/outlinedButton/dropdown/segmented/tab) +
      * centeredBlock 컨텍스트의 3행 전부(libraryEmptyIcon 은 고정이지만 이 컨텍스트에서는 항상
-     * 주소를 싣는다). 이 집합은 `apply()` 의 실 재기입 대상이 **아니다** — 재기입은 `els[]`
-     * (kind 무관, [RowRecord.elements] 전수)가 담당한다. 이 집합은 `DesignPreviewGeometryEngineManifestGateTest`
-     * (EN-4)/`DesignPreviewGeometryEngineBaseEquivalenceGateTest`(EN-6)가 소비하는 fs=1.0 실
-     * DOM 값 zip 축소 노출로만 남아 있다(단일/이중 요소 행만 그 두 필드로 표현 가능해, 다중
-     * 요소 행(valueRow/textFieldGridRow/shapeGridRow)은 애초에 이 집합에 들지 않는다).
+     * 주소를 싣는다). **콘텐츠 행**의 재기입은 `els[]`(kind 무관, [RowRecord.elements] 전수)가
+     * 담당하고 이 집합의 addr 는 `DesignPreviewGeometryEngineManifestGateTest`(EN-4)/
+     * `DesignPreviewGeometryEngineBaseEquivalenceGateTest`(EN-6)가 소비하는 fs=1.0 실 DOM 값
+     * zip 축소 노출로 남아 있다 — 단 **탭 밴드만은 예외**로, `applyToolbarSection` 이 여전히
+     * `section.tabs[t].addr` 로 밴드 높이를 재기입한다(탭 요소의 els[0].o 와 addr 는 같은
+     * 서수라 값 층 이중성은 없다). 다중 요소 행(valueRow/textFieldGridRow/shapeGridRow)은
+     * 단일/이중 필드로 표현 불가라 애초에 이 집합에 들지 않는다.
      */
     internal val ADDRESSED_KINDS = setOf(
         "switchRow", "outlinedButton", "dropdown", "segmented", "tab",
@@ -314,7 +319,7 @@ internal object DesignPreviewGeometryEngineGenerator {
           // 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정이 실노드 pin(lineCount 고정 구간에서도
           // 연속 성장)으로 반증됐기 때문이다. 대신 lineCount 단계별 상수(GEO.tabBandByLc)와
           // 그 실노드 곡선을 fs=1.0 앵커 대비 델타로 옮긴 성장 하한(GEO.tabBandDeltaDp)을
-          // 동시에 만족하는 하한을 쓴다 — Kotlin 참조 DesignPreviewGeometryReference.maxRowHeightDp
+          // 동시에 만족하는 하한을 쓴다 — Kotlin 참조 DesignPreviewGeometryReference.tabBandHeightDp
           // 와 동형 산식(이식 동등성 대조 대상).
           function tabBandHeightDp(section, i) {
             var maxLc = 1;
@@ -326,7 +331,16 @@ internal object DesignPreviewGeometryEngineGenerator {
               }
             }
             var byLc = GEO.tabBandByLc[maxLc - 1];
+            // Kotlin 참조와 동형의 fail-loud — lineCount 미등재를 undefined→NaN 으로 무음
+            // 전파하면 뷰어 전 행 top 이 'NaNpx' 로 조용히 붕괴한다(실기기 캡처가 잠정
+            // lineCount 셀을 3 이상으로 정정하면 실제로 도달하는 경로).
+            if (byLc === undefined) {
+              throw new Error('geometry-engine: tab band lineCount ' + maxLc + ' has no hByLc entry');
+            }
             var deltaFloor = GEO.tabBandByLc[0] + GEO.tabBandDeltaDp[i];
+            if (GEO.tabBandDeltaDp[i] === undefined) {
+              throw new Error('geometry-engine: tab band growth delta missing for fs index ' + i);
+            }
             return Math.max(byLc, deltaFloor);
           }
 

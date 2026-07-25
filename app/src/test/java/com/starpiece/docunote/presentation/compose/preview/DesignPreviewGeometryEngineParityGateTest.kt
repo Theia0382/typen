@@ -152,7 +152,7 @@ class DesignPreviewGeometryEngineParityGateTest {
                             assertWithMessage("$where — 섹션 모드가 toolbarPanel 이 아니다")
                                 .that(jsSection.mode).isEqualTo("toolbarPanel")
 
-                            val refBandDp = DesignPreviewGeometryReference.maxRowHeightDp(records.tabRecords, fs)
+                            val refBandDp = DesignPreviewGeometryReference.tabBandHeightDp(records.tabRecords, fs)
                             assertWithMessage("$where — 탭 밴드 높이 불일치")
                                 .that(requireNotNull(jsComputed.bandH)).isEqualTo(refBandDp * s)
                             comparedBands++

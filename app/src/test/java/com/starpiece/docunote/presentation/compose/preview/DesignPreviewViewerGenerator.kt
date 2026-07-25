@@ -231,8 +231,8 @@ object DesignPreviewViewerGenerator {
      * 변경은 `body.classList`(테마·그룹·탭·밀도·폰트 스케일 마커)와 `#viewer-outer`/
      * `#viewer-scale` 의 `style`, 툴바 버튼의 `classList` 뿐이다 — 콘텐츠 마크업에는 id가 없어
      * 이 스크립트 자신은 콘텐츠 노드에 도달할 경로가 없다. 유일한 예외는 `setFs` 말미의
-     * `DocunoteGeometryEngine.apply(f)` 호출이다 — 기하 적용은 콘텐츠 소속 엔진(class 기반
-     * 주소화)에 위임하고, 이 뷰어 스크립트는 그 fs 토큰만 전달할 뿐 콘텐츠 노드를 직접
+     * `DocunoteGeometryEngine.apply(f)` 호출이다 — 기하 적용은 콘텐츠 소속 엔진(positional
+     * order-manifest 서수 주소화)에 위임하고, 이 뷰어 스크립트는 그 fs 토큰만 전달할 뿐 콘텐츠 노드를 직접
      * 조회·조작하지 않는다(UDQ-8=A — 무보호 호출, 엔진 부재·예외 시 `setFs` 전체가 즉시
      * 실패해 값 층 단독 전환 상태가 구조적으로 발생하지 않는다).
      *

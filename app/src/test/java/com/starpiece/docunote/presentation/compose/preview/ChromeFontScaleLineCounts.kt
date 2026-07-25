@@ -40,7 +40,9 @@ data class LineCountCell(val lineCount: Int, val provenance: GeometryCellProvena
  * RT-4(Segmented 내부 텍스트) + RT-8(버튼 라벨) 전 인스턴스로 이 한계 확인을 확장했고,
  * fontScale 2.0(가장 큰 성장)까지 포함한 9단계 전 구간에서 예외 없이 동일 한계가 재확인됐다
  * — 계급 A 전 행 타입에 걸쳐 `ROBOLECTRIC` provenance 셀이 0건인 이유다. 정확한 lineCount(fs)
- * 진실은 실기기 관측에 종속된다 — 자동 측정이 재현하지 못하는 셀은 `DEVICE` 로 분류한다.
+ * 진실은 실기기 관측에 종속된다 — 자동 측정이 재현하지 못하는 셀은 DEVICE 계열
+ * ([GeometryCellProvenance.DEVICE_OBSERVED]/[GeometryCellProvenance.DEVICE_PROVISIONAL])로
+ * 분류한다.
  *
  * RT-1 INSERT/LAYOUT 은 사용자 실기기 관측(fs≥1.15 에서 2줄)이 이미 있어 그 값을 그대로
  * 옮긴다. 그 외 셀(RT-1 HOME/DRAW, RT-3/RT-4/RT-8 전건)은 실기기 관측이 아직 없어 "현재
@@ -64,7 +66,7 @@ object ChromeFontScaleLineCounts {
         deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 1, 1, 1, 1, 2, 2, 2, 2, 2)
 
     val table: Map<String, Map<Int, LineCountCell>> = mapOf(
-        // RT-1 — 탭 행 라벨 (fontScale 축 wrap 미재현 확정 — DEVICE)
+        // RT-1 — 탭 행 라벨 (fontScale 축 wrap 미재현 확정 — DEVICE 계열)
         "tabs.home" to allOnesDeviceRow(),
         "tabs.draw" to allOnesDeviceRow(),
         "tabs.insert" to tabInsertLayoutRow(),

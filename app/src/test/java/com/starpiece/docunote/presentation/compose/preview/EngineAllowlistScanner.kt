@@ -47,10 +47,12 @@ internal object EngineAllowlistScanner {
         "els", "o", "dy", "m",
         // compute() 산출 필드
         "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH", "trackTop", "thumbTop",
-        // ES5 표준 배열/객체 멤버
-        "length", "push", "hasOwnProperty", "children", "indexOf", "substring",
-        // apply() 전용 DOM 표면 + 캐시 마커
-        "style", "__dnT", "__dnH", "getElementsByClassName", "getElementsByTagName",
+        // ES5 표준 배열/객체/문자열 멤버
+        "length", "push", "hasOwnProperty", "indexOf", "substring",
+        // apply() 전용 DOM 표면 + 캐시 마커 — `children` 은 element-only live HTMLCollection
+        // 이라 공백 텍스트 노드가 서수에 섞이지 않는다(childNodes 와 달리 문서 순서 서수가
+        // element 만으로 완전 결정 — positional order-manifest 결정성의 근거).
+        "style", "children", "__dnT", "__dnH", "getElementsByClassName", "getElementsByTagName",
         // 엔진 export 멤버
         "compute", "apply"
     )

@@ -7,12 +7,13 @@ import org.junit.Test
  * EN-6(fs=1.0 전 표면 등가) — `compute(100)`(raw compute, 복원-캐시 경유가 API 상 존재하지
  * 않는 순수 함수) 출력을 formatPx(2자리 HALF_UP·`Locale.ROOT`) 로 양자화한 뒤, 커밋본을
  * [PreviewHtmlBoxParser] 로 파싱한 인라인 px 리터럴과 **문자열 동등**으로 대조한다 — 대조
- * 스코프는 **주소 보유 요소**(탭 밴드·switchRow 제목/설명·`cls` 를 실은 성장 행·centeredBlock
- * 3행)다. `cls` 가 없는 비성장 행은 compute 가 top/height 를 산출하더라도 이 zip 의 대조
- * 대상이 아니다 — 다만 cursor 순차 전파 구조상 중간 행의 누적 오차는 다음 주소 행의 top 에서
- * 드러나고, 마지막 주소 행 뒤 미대조 구간의 잔여 오차는 chainBottom 계열 게이트(DS5b)와
- * 브라우저 재열람이 담당한다. 122섹션(전 스테이지, `DesignPreviewDensitySetGateTest` DS1 122
- * pin 과 동일 총량) 전수를 순회한다.
+ * 스코프는 **주소 보유 요소**(탭 밴드·switchRow 제목/설명·`addr` 를 실은
+ * `ADDRESSED_KINDS` 성장 행·centeredBlock 3행)다. `addr` 미노출 행(등록은 `els[]` 로 되어
+ * 있는 apply 재기입 대상)은 이 zip 의 대조 대상이 아니다 — 그 전수 대조는
+ * `DesignPreviewGeometryEngineElementZipGateTest`(els 전수 fs=1.0 zip)가, fs≠1.0 의 apply
+ * 실행 정합은 EN-8(`DesignPreviewGeometryEngineApplyStubGateTest`)이, 잔여 표면은 chainBottom
+ * 계열 게이트(DS5b)와 브라우저 재열람이 담당한다. 122섹션(전 스테이지,
+ * `DesignPreviewDensitySetGateTest` DS1 122 pin 과 동일 총량) 전수를 순회한다.
  *
  * **양자화 이유**: 커밋 인라인 리터럴 자체가 `formatPx` 2자리 반올림 값이라(`DesignPreviewFormat.kt:13`,
  * `DesignPreviewChromeMockupGenerator.kt:1764`), switchRow textTop 처럼 `/2` 나눗셈이 낀 산식은
@@ -34,9 +35,12 @@ import org.junit.Test
  * 마찬가지로 등록 없이 emit 한다. [PreviewHtmlBoxParser] 는 `chrome-badge` 는 그대로(positioned,
  * 좌표 보유) 트리에 올리고, `chrome-appbar` 는 non-positioned 래퍼로 보아 투과시켜 그 안의
  * positioned 제목만 [PreviewHtmlBoxParser.StageBoxes.rootBoxes] 에 올린다 — "래퍼 1개 투과"
- * 와 "래퍼 1개 자신이 슬롯을 차지"가 우연히 같은 개수(1)라, badge 몫 1개를 더한
+ * 와 "래퍼 1개 자신이 슬롯을 차지"가 같은 개수(1)라, badge 몫 1개를 더한
  * `stage.rootBoxes[addr]` 직접 색인이 실 DOM 서수와 일치한다(둘 다 6개: 실 DOM 은
  * [badge, appbar, icon, title, sub, fab], 파서는 [badge, hoisted-title, icon, title, sub, fab]).
+ * 이 실 DOM 구성 자체(직속 자식 6 + 위치별 class)는
+ * `DesignPreviewGeometryEngineElementZipGateTest` 가 파서 비의존([DomStubTreeParser])으로
+ * 직접 pin 한다 — 이 색인의 성립 전제가 산문 논증이 아니라 기계 단언이다.
  */
 class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
 

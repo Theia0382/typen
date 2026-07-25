@@ -35,10 +35,23 @@ import org.junit.Test
  * # 증거력 한계
  *
  * dropdown 은 9점 중 fs=1.7(+2.0)·fs=2.0(+6.0) 2점만 유효(그 외 구간은 실노드 성장분이
- * 0 이하). outlinedButton/segmented 는 fs=2.0(+2.0) 1점만 유효. 탭 밴드는 fs=1.08~2.0
- * 6점 전부 유효(단조 성장 곡선). 앵커 구조 불일치(dropdown 실노드 fs=1.0 앵커 68.0dp 는
- * 참조 행 minH 56.0dp 와 다른 박스 구조) 로, GREEN 이 vPad 절대값에 주는 증거력은 하한
- * 방향에 한정된다 — 값 확정은 fs=1.0 계약(등호/부등식) + M-b 몫이다.
+ * 0 이하). outlinedButton/segmented 는 fs=2.0(+2.0) 1점만 유효. 앵커 구조 불일치(dropdown
+ * 실노드 fs=1.0 앵커 68.0dp 는 참조 행 minH 56.0dp 와, outlinedButton/segmented 실노드 앵커
+ * 52.0dp 는 대응 행 minH 40.0dp 와 다른 박스 구조 — 측정 노드가 행 자체가 아닐 수 있다는
+ * 신호로, 이 계열은 delta 하한 용도로만 소비하고 절대값 근거로 쓰지 않는다) 로, GREEN 이
+ * vPad 절대값에 주는 증거력은 하한 방향에 한정된다 — 값 확정은 fs=1.0 계약(등호/부등식) +
+ * M-b 몫이다.
+ *
+ * **탭 밴드 축은 구조적 항등이다** — 참조가 실노드 곡선의 델타 표를 그대로 내장하는 결합
+ * 모델이라 `참조 성장분 ≥ 실노드 성장분` 은 lc=1 구간에서 등호, lc=2 구간에서 상수 여유로
+ * 항상 참이다. 이 축의 실 검출 대상은 참조 델타 표([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])
+ * 와 이 파일의 raw pin 손전사 사본 사이의 drift 뿐이며, 모델 자체의 진실은 실기기 캡처 몫이다.
+ *
+ * **EN-7 미커버 vPad 목록(실기기 캡처 배정 대상)** — 이 하한 축이 원리적으로 검출하지 못해
+ * 실기기 관측(M-b)에 1:1 배정해야 하는 vPad 실증: switchRow Section 0(16)/Section 4(0) —
+ * 실노드가 9단계 전 구간 평평해 유효 지점 0개, shapeGridRow(38)·textFieldGridRow(32) —
+ * 실노드 성장 pin 자체가 부재. 이 네 값의 자동 층 방어선은 아래 fs=1.0 계약(실 레코드
+ * 등호/부등식)과 DS5b 스팟 리터럴이 전부다.
  */
 class DesignPreviewGeometryEngineRealNodeFloorGateTest {
 
@@ -119,8 +132,8 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
     fun `EN-7 탭 밴드 참조 성장분이 실노드 성장분(fs1_08~2_0) 을 하회하지 않는다`() {
         val tabs = tabRecords()
         val refDeltas = fsTokens.indices.map { i ->
-            DesignPreviewGeometryReference.maxRowHeightDp(tabs, DesignPreviewProfile.FONT_SCALES[i]) -
-                DesignPreviewGeometryReference.maxRowHeightDp(tabs, DesignPreviewProfile.BASE_FONT_SCALE)
+            DesignPreviewGeometryReference.tabBandHeightDp(tabs, DesignPreviewProfile.FONT_SCALES[i]) -
+                DesignPreviewGeometryReference.tabBandHeightDp(tabs, DesignPreviewProfile.BASE_FONT_SCALE)
         }
         val realDeltas = deltas(tabBandRealNodeHeightsDp)
 
@@ -147,39 +160,74 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
         assertReferenceGrowthAtLeastRealNode("segmented", segmentedRow(), segmentedRealNodeHeightsDp)
     }
 
-    // ===== 참조 fs=1.0 계약 이원화(§2.2.3) — vPad 후보 값의 독립 산술 자기 검증 =====
+    // ===== 참조 fs=1.0 계약 이원화 — 실 레코드의 vPad·minH 를 행 주도로 봉인 =====
 
     /**
-     * javap/소스로 실증한 vPad 후보(§2.2.2 근거 표)가 fs=1.0 텍스트 결합 높이와 함께 minH 를
-     * 벗어나지 않는지 — **[RowRecord.vPad] 를 아직 참조하지 않는다**(이 값은 Stage 40 Step 2
-     * 가 신설한다). `DesignPreviewGeometryReference.textSlotHeightDp` 로 fs=1.0 텍스트 높이만
-     * 독립 재계산하고, vPad 후보는 이 테스트가 리터럴로 직접 쥔다(생성기 상수 재유도 아님 —
-     * 실 emit 상수 `OUTLINED_BUTTON_HEIGHT_DP` 등은 아래 [row.minH] 값 그 자체로 이미
-     * 대조된다).
+     * fs=1.0 계약을 **실 recorder 레코드**로 봉인한다 — census 전 성장 행을 순회하며
+     * `combinedTextHeightDp(row, 1.0) + row.vPad` 를 (분해-유래 행은 `row.minH` 와 **등호**,
+     * 클램프 토큰 행은 `≤ row.minH` **부등식**) 으로 단언하고, 행별 기대 vPad·minH 를 독립
+     * 손전사 리터럴로 함께 pin 한다. 테스트 로컬 리터럴만 자기 대조하던 형태로는 recorder
+     * 배선 drift(호출부가 vPad 인자를 누락해 기본값 0.0 이 실리는 사고)나 vPad 과소 오실증
+     * (fs=1.0 클램프에 흡수되어 침묵)을 원리적으로 못 잡는다 — 등호가 vPad 자유도를 0 으로
+     * 조인다.
      *
-     * **분해-유래 minH 행**(등호 — vPad 자유도 0): dropdown(24+32=56), outlinedButton
-     * (20+16=36 ≤ 40, 실은 클램프 지배라 아래 분류 재확인), switchRow Section 0(36+16=52).
-     * **클램프 토큰 minH 행**(부등식): switchRow Section 4(36+0=36 ≤ 48), segmented
-     * (labelLarge 20+16=36 ≤ 40, labelSmall 16+16=32 ≤ 40).
-     *
-     * outlinedButton 은 §2.2.2 표에서 "M3 토큰 유래 vPad" 로 분류되지만 fs=1.0 산술은
-     * `20+16=36 < 40` 로 등호가 아니라 클램프가 지배함이 이 계산에서 재확인된다(표 각주 —
-     * `ButtonDefaults.MinHeight` 자체가 텍스트+패딩 합보다 큰 M3 최소 치수 토큰).
+     * **분해-유래(등호)**: label(16+0=16)·valueRow(max(16,16)+0=16)·dropdown(24+32=56)·
+     * switchRow S0(36+16=52)·shapeGridRow(16+38=54)·textFieldGridRow(24+32=56)·
+     * libraryEmptyTitle(32+0=32)·libraryEmptySubtitle(20+0=20).
+     * **클램프 토큰(부등식)**: outlinedButton(36≤40)·segmented(36≤40)·switchRow S4(36≤48) —
+     * M3 최소 치수 토큰(`ButtonDefaults.MinHeight` 등)이 텍스트+패딩 합보다 커서 클램프가
+     * 지배한다. 탭 행은 밴드 모델([DesignPreviewGeometryReference.tabBandHeightDp]) 소관이라
+     * 이 계약 밖이다.
      */
     @Test
-    fun `참조 fs=1_0 계약 — vPad 후보가 텍스트 결합 높이와 함께 minH 부등식을 만족한다`() {
-        fun textH(role: String, fs: Double = 1.0) = DesignPreviewGeometryReference.textSlotHeightDp(RowTextSlot(role), fs)
+    fun `참조 fs=1_0 계약 — census 전 성장 행의 combined+vPad 가 minH 등호·부등식과 행별 기대 리터럴을 만족한다`() {
+        /** (기대 vPad, 기대 minH, 클램프 지배 여부) — 값은 전부 독립 손전사 리터럴. */
+        data class RowContract(val vPad: Double, val minH: Double, val clampDominated: Boolean)
 
-        // 분해-유래(등호) — dropdown/switchRow Section 0
-        assertWithMessage("dropdown — bodyLarge(fs=1.0) + vPad(32) 가 minH(56) 와 다르다")
-            .that(textH("body-large") + 32.0).isEqualTo(56.0)
-        assertWithMessage("switchRow Section 0 — bodyMedium+bodySmall(fs=1.0) + vPad(16) 가 minH(52) 와 다르다")
-            .that(textH("body-medium") + textH("body-small") + 16.0).isEqualTo(52.0)
+        val contracts = mapOf(
+            "label" to RowContract(0.0, 16.0, clampDominated = false),
+            "valueRow" to RowContract(0.0, 16.0, clampDominated = false),
+            "dropdown" to RowContract(32.0, 56.0, clampDominated = false),
+            "shapeGridRow" to RowContract(38.0, 54.0, clampDominated = false),
+            "textFieldGridRow" to RowContract(32.0, 56.0, clampDominated = false),
+            "libraryEmptyTitle" to RowContract(0.0, 32.0, clampDominated = false),
+            "libraryEmptySubtitle" to RowContract(0.0, 20.0, clampDominated = false),
+            "outlinedButton" to RowContract(16.0, 40.0, clampDominated = true),
+            "segmented" to RowContract(16.0, 40.0, clampDominated = true)
+        )
+        // switchRow 는 인스턴스별 계약이 다르다 — minH 로 판별(S0=52 등호 / S4=48 클램프).
+        val switchRowContracts = mapOf(
+            52.0 to RowContract(16.0, 52.0, clampDominated = false),
+            48.0 to RowContract(0.0, 48.0, clampDominated = true)
+        )
 
-        // 클램프 토큰(부등식) — outlinedButton/switchRow Section 4/segmented
-        assertThat(textH("label-large") + 16.0).isAtMost(40.0) // outlinedButton
-        assertThat(textH("body-medium") + textH("body-small") + 0.0).isAtMost(48.0) // switchRow Section 4
-        assertThat(textH("label-large") + 16.0).isAtMost(40.0) // segmented(기본 labelLarge)
-        assertThat(textH("label-small") + 16.0).isAtMost(40.0) // segmented(패턴 labelSmall)
+        var checkedGrowingRows = 0
+        for (row in allChromeCensusRecords()) {
+            if (!row.growthClass.isGrowing || row.kind == "tab") continue
+            val contract = if (row.kind == "switchRow") {
+                switchRowContracts[row.minH]
+                    ?: throw AssertionError("switchRow minH(${row.minH}) 가 알려진 계약(52/48) 밖이다")
+            } else {
+                contracts[row.kind]
+                    ?: throw AssertionError("성장 행 kind=${row.kind} 의 fs=1.0 계약이 미등재다 — 신규 성장 행은 계약 등재가 강제된다")
+            }
+
+            assertWithMessage("${row.kind} — 실 레코드 vPad 가 기대 리터럴과 다르다(배선 drift)")
+                .that(row.vPad).isEqualTo(contract.vPad)
+            assertWithMessage("${row.kind} — 실 레코드 minH 가 기대 리터럴과 다르다")
+                .that(row.minH).isEqualTo(contract.minH)
+
+            val combined = DesignPreviewGeometryReference.combinedTextHeightDp(row, fs = 1.0)
+            if (contract.clampDominated) {
+                assertWithMessage("${row.kind} — 클램프 토큰 행: 텍스트 결합(${combined})+vPad(${row.vPad}) 가 minH 를 초과한다")
+                    .that(combined + row.vPad).isAtMost(row.minH)
+            } else {
+                assertWithMessage("${row.kind} — 분해-유래 행 등호: 텍스트 결합(${combined})+vPad(${row.vPad}) ≠ minH(${row.minH})")
+                    .that(combined + row.vPad).isEqualTo(row.minH)
+            }
+            checkedGrowingRows++
+        }
+        assertWithMessage("계약 검사된 성장 행 수가 0 에 가깝다 — census 수집 붕괴")
+            .that(checkedGrowingRows).isAtLeast(30)
     }
 }

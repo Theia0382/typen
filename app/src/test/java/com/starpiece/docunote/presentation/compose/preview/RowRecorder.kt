@@ -14,8 +14,9 @@ package com.starpiece.docunote.presentation.compose.preview
  *
  * `A` ⇔ 텍스트 슬롯 중 [RowTextSlot.lcRef] 를 보유한 슬롯이 하나 이상 있다(census 등재 행).
  * `B` ⇔ 텍스트 슬롯을 보유하되 전 슬롯이 `lcRef == null` 이다(census 비대상, 항상 1줄 전제).
- * [forTexts] 가 이 invariant 를 유일한 진실 공급원으로 유도한다 — 호출부가 A/B 를 직접 손전사로
- * 고르지 않는다(호출부가 lcRef 를 실수로 누락해도 계급이 조용히 어긋나지 않는다).
+ * [forTexts] 가 이 invariant 의 유도 지점이다 — 다만 lcRef 가 구조적으로 없는 일부 호출부는
+ * `B` 를 직접 지정하므로, 실 배선이 invariant 를 지키는지는 census 전수 계약 게이트
+ * (`RowRecorderGeometryReferenceTest` — lcRef 보유 ⟺ A)가 방어한다(손전사 회귀 검출).
  */
 enum class RowGrowthClass {
     A, B, C, D;
@@ -79,7 +80,12 @@ sealed interface ElementHeightMode {
  * @property ordinal 이 [RowRecorder] 인스턴스가 등록한 패널-직속 div 전체에서 emit 순서로 매긴
  * 0-base 서수 — 탭 밴드([RowRecorder] 별도 인스턴스)와 콘텐츠 행 사이의 오프셋은 소비자(생성기)
  * 가 결합 시점에 더한다
- * @property dyDp 행 top 대비 이 요소의 fs-불변 수직 오프셋(dp) — emit 시점의 `divTop − rowTop`
+ * @property dyDp 행 top 대비 이 요소의 수직 오프셋(dp) — emit 시점의 `divTop − rowTop`.
+ * [heightMode] 가 [ElementHeightMode.None]/[ElementHeightMode.Row]/[ElementHeightMode.Text]
+ * 면 fs-불변 오프셋으로 그대로 소비되지만, [ElementHeightMode.SwitchRowSpecial](switchRow
+ * 4요소)은 **fs=1.0 시점 스냅샷**이다 — 그 요소들의 실 오프셋은 fs-가변(센터링 산식 유래)
+ * 이라 엔진의 switchRow 전용 산식이 이 스냅샷과 행 성장분에서 재유도한다(fs-불변으로 신뢰
+ * 하면 안 된다)
  * @property heightMode fs 변화에 대한 이 요소의 재기입 방식
  */
 data class RowElement(val ordinal: Int, val dyDp: Double, val heightMode: ElementHeightMode)
@@ -128,14 +134,7 @@ data class RowRecord(
     val gapAfterDp: Double,
     val elements: List<RowElement>,
     val vPad: Double = 0.0
-) {
-    /**
-     * 엔진이 재기입하는 프로퍼티 집합 — 고정 행([RowGrowthClass.isGrowing] 아님)은 하류
-     * y-전파를 위해 `top` 만, 성장 행은 `top`+`height` 를 재기입한다.
-     */
-    val props: Set<String>
-        get() = if (growthClass.isGrowing) setOf("top", "height") else setOf("top")
-}
+)
 
 /**
  * [hasDom]·[growthClass] 만으로 결정되는 기본 요소 명세 — 정확히 1개의 패널-직속 div 를 emit
