@@ -248,4 +248,86 @@ class RowRecorderGeometryReferenceTest {
             }
         }
     }
+
+    // ===== 표↔계급 계약 확장(§2.1.4) — 4탭 대표 변형 + libraryEmptyState 전체 census =====
+    // census 수집([allChromeCensusRecords])은 이 클래스와 EN-3 축①
+    // ([DesignPreviewGeometryEngineTextRoleCoverageGateTest]) 이 공유하는 SSoT다(ChromeCensusRecords.kt).
+
+    /**
+     * §2.1.1 invariant — lcRef 보유 텍스트 슬롯이 있으면 반드시 계급 A, 계급 B 행은 lcRef 를
+     * 전혀 보유하지 않는다. [RowGrowthClass.forTexts] 가 이 invariant 를 유도하므로, 이 테스트는
+     * "유도 함수가 옳다"가 아니라 "실 [DesignPreviewChromeMockupGenerator] 호출부가 유도 함수를
+     * 실제로 쓴다"를 확인하는 배선 오라클이다(호출부가 계급을 손전사로 되돌리면 이 테스트가
+     * 잡는다).
+     */
+    @Test
+    fun `lcRef 보유 텍스트 슬롯이 있는 행은 전부 계급 A 이고, 계급 B 행은 lcRef 를 전혀 보유하지 않는다`() {
+        for (row in allChromeCensusRecords()) {
+            if (row.texts.isEmpty()) continue
+            val hasLcRef = row.texts.any { it.lcRef != null }
+            if (hasLcRef) {
+                assertWithMessage("kind=${row.kind} 가 lcRef 를 보유하는데 계급 A 가 아니다(실제: ${row.growthClass})")
+                    .that(row.growthClass).isEqualTo(RowGrowthClass.A)
+            } else {
+                assertWithMessage("kind=${row.kind} 가 lcRef 없이 계급 B 가 아니다(실제: ${row.growthClass})")
+                    .that(row.growthClass).isEqualTo(RowGrowthClass.B)
+            }
+        }
+    }
+
+    /**
+     * 계급 A/B 행 수의 pin — census 컨테이너 6종(HOME tabRow + DRAW/LAYOUT/INSERT×2 콘텐츠 +
+     * libraryEmptyState, §2.1.4 확대 범위) 이 실제로 적재한 계급 A/B 행 수를 고정값과 대조한다.
+     * 값 자체는 산식 재유도가 아니라 이 스위트를 실행해 얻은 결과를 그대로 옮겨 적은 "실행 결과
+     * pin"이다. census 구성(census 컨테이너 종류·탭 변형)이 바뀌면 이 값도 함께 재측정해야 한다.
+     */
+    @Test
+    fun `census 컨테이너 6종의 계급 A B 행 수가 독립 손계산 리터럴과 일치한다`() {
+        val records = allChromeCensusRecords()
+        val aCount = records.count { it.growthClass == RowGrowthClass.A }
+        val bCount = records.count { it.growthClass == RowGrowthClass.B }
+        assertWithMessage("계급 A 행 수(census 컨테이너 6종 합)").that(aCount).isEqualTo(EXPECTED_A_COUNT)
+        assertWithMessage("계급 B 행 수(census 컨테이너 6종 합)").that(bCount).isEqualTo(EXPECTED_B_COUNT)
+    }
+
+    /**
+     * emit↔record 폐쇄(§2.1.2) — kind 가 텍스트-역할 CSS class(font-size 보유 `.chrome-*`)를
+     * emit 하면 그 kind 의 [RowRecord.texts] 는 비어있지 않아야 한다. `RowRecorder.record` 의
+     * 가드([RowGrowthClass.forTexts] 사용 강제)는 "texts 보유 ⟹ 계급 growing" 방향만 막는다 —
+     * 이 표는 그 반대 방향(텍스트-역할 div 를 emit 하면서 texts 인자 자체를 누락)을 막는다.
+     */
+    private val KIND_TEXT_ROLE_CLASSES: Map<String, Boolean> = mapOf(
+        "label" to true,
+        "valueRow" to true,
+        "textFieldGridRow" to true,
+        "shapeGridRow" to true,
+        "outlinedButton" to true,
+        "dropdown" to true,
+        "segmented" to false, // chrome-segmented(컨테이너)는 21종 font-size class 밖 — 자식 chrome-segment 는 등록 비대상(Contract C1)
+        "tab" to true,
+        "switchRow" to true,
+        "libraryEmptyTitle" to true,
+        "libraryEmptySubtitle" to true,
+        "libraryEmptyIcon" to false,
+        "divider" to false,
+        "spacer" to false
+    )
+
+    @Test
+    fun `텍스트-역할 class 를 emit 하는 kind 는 RowRecord texts 가 비어있지 않다`() {
+        for (row in allChromeCensusRecords()) {
+            val emitsTextRole = KIND_TEXT_ROLE_CLASSES[row.kind] ?: continue
+            if (emitsTextRole) {
+                assertWithMessage("kind=${row.kind} 는 텍스트-역할 class 를 emit 하는데 texts 가 비어있다")
+                    .that(row.texts).isNotEmpty()
+            }
+        }
+    }
+
+    private companion object {
+        /** [allChromeCensusRecords] 실행 결과의 계급 A 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
+        const val EXPECTED_A_COUNT = 17
+        /** [allChromeCensusRecords] 실행 결과의 계급 B 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
+        const val EXPECTED_B_COUNT = 29
+    }
 }
