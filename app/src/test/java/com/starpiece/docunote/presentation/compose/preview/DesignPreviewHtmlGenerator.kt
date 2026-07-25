@@ -215,7 +215,7 @@ object DesignPreviewHtmlGenerator {
         appendLine("  gap: ${COLOR_GRID_GAP.px()};")
         appendLine("}")
         appendLine(".shape-swatch { display: flex; align-items: center; justify-content: center; font-size: 13px; }")
-        // 밀도 5세트 ds 스코프 블록 — 프레임/corner 오버라이드 + chrome 콘텐츠 CSS(§3.3).
+        // 밀도 5세트 ds 스코프 블록 — 프레임/corner 오버라이드 + chrome 콘텐츠 CSS.
         // 각 chrome `<section>` 은 정확히 하나의 `stage--ds-{D}` 마커만 갖기 때문에(상호
         // 배타적 셀렉터) 이 5벌은 서로 충돌하지 않는다 — cascade 순서는 무관하다.
         for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
@@ -252,7 +252,7 @@ object DesignPreviewHtmlGenerator {
      * 없다. `:root` 블록(기본점 값)은 이 함수보다 emit 순서가 먼저이므로 무JS 폴백에서는
      * `:root` 값이, 표시 상태 선택 시에는 이 오버라이드가 유효하다(O-1).
      *
-     * corner 토큰은 fs 축과 무관(ds 축 오버라이드 블록이 전담, §3.3)이라 이 함수의 대상이
+     * corner 토큰은 fs 축과 무관(ds 축 오버라이드 블록이 전담)이라 이 함수의 대상이
      * 아니다. color 는 양축 불변이라 역시 대상이 아니다.
      */
     private fun buildFontScaleBlocks(typeStyles: List<TypeStyleToken>): String = buildString {

@@ -21,7 +21,7 @@ import org.junit.Test
 class DesignPreviewStructureManifestGateTest {
 
     /**
-     * required-set 은 프로파일 불변이다(§6.2 — chrome-card=3 유지) — 밀도 5세트 전건에서
+     * required-set 은 프로파일 불변이다(chrome-card=3 유지) — 밀도 5세트 전건에서
      * 구조가 동일한지 이 목록을 순회해 확인한다(단일 BASE 인스턴스만으로는 다른 4개 세트의
      * 구조 회귀를 놓친다).
      */

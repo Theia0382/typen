@@ -179,6 +179,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
 
     /** 그룹 1 — [DrawTab] + [LayoutTab] + [InsertTab](기본 상태) 동시 호스팅, 18행. */
     private fun probeGroup1(fsToken: Int) {
+        assertFsTokenMatchesActiveFontScale(fsToken)
         composeTestRule.setContent {
             DocunoteTheme {
                 Column {
@@ -231,6 +232,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
 
     /** 그룹 2 — [InsertTab] Image 선택·테두리 없음, 3행. */
     private fun probeGroup2(fsToken: Int) {
+        assertFsTokenMatchesActiveFontScale(fsToken)
         composeTestRule.setContent {
             DocunoteTheme {
                 InsertTab(
@@ -254,6 +256,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
 
     /** 그룹 3 — [InsertTab] Image 선택·테두리 있음, 4행. */
     private fun probeGroup3(fsToken: Int) {
+        assertFsTokenMatchesActiveFontScale(fsToken)
         composeTestRule.setContent {
             DocunoteTheme {
                 InsertTab(

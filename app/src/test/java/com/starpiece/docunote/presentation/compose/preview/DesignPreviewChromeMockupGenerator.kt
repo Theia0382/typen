@@ -62,8 +62,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 하단보다 그 `spacing` 만큼 크다 — 보수적(더 큰) 종단으로 쓰기에 안전하다. [Cursor] 는
      * dp 공간에서 진행하므로 이 값은 밀도([profile])와 무관하게 동일하다.
      *
-     * `InsertTab`/`LayoutTab` 계열은 실코드에 `verticalScroll` 이 있어 하단 도달 불가 위험
-     * (§3.4)의 대상이 아니므로 `null` 을 반환한다 — 세로 예산 판정은 각 탭 **자신의** 체인으로만
+     * `InsertTab`/`LayoutTab` 계열은 실코드에 `verticalScroll` 이 있어 하단 도달 불가 위험의
+     * 대상이 아니므로 `null` 을 반환한다 — 세로 예산 판정은 각 탭 **자신의** 체인으로만
      * 한다(다른 탭의 최장 체인을 귀속시키면 badge 가 허위 정량을 부기하게 된다).
      */
     private fun nonScrollingTabChainBottomDp(variant: ChromeStageVariant): Double? {
@@ -118,7 +118,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * ([nonScrollingTabChainBottomDp])이 Toolbar 세로 예산([EDITOR_PANEL_HEIGHT_DP])을
      * 초과하는 경우에만 화면 밖으로 밀려나는 하단 여유분을 기계 산출해 부기한다 — HOME/DRAW 는
      * 실코드에 스크롤이 없어 자체 체인이 예산을 넘으면 실기기에서도 하단 도달 불가다
-     * (INSERT/LAYOUT 은 실코드 `verticalScroll` 이 있어 이 위험에서 제외된다, §3.4). 자체
+     * (INSERT/LAYOUT 은 실코드 `verticalScroll` 이 있어 이 위험에서 제외된다). 자체
      * 체인이 예산 내면 부기하지 않는다 — 다른 탭의 최장 체인을 귀속시킨 초과 부기는 허위
      * 정량이다.
      */
@@ -198,7 +198,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * Library 그리드 `GridCells.Adaptive(minSize = 160.dp)` 최소 셀 폭 — `LibraryScreen.kt:430-436`.
-         * 열 수 산식(§4)의 분모 항이며, 실 셀 폭은 이 값 자체가 아니라 잔여 공간의 균등 분배로
+         * 열 수 산식의 분모 항이며, 실 셀 폭은 이 값 자체가 아니라 잔여 공간의 균등 분배로
          * 파생된다(`LIBRARY_GRID_GAP_DP` 와 함께 [libraryScreen] 참조).
          */
         private const val LIBRARY_GRID_MIN_CELL_DP = 160.0
@@ -400,7 +400,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         // ===== 도형 타입 grid (intrinsic-hug 근사) =====
 
-        /** 도형 grid 셀 하나 — 아이콘 근사 글리프(상) + 라벨(하) 2단(§4.3.4). */
+        /** 도형 grid 셀 하나 — 아이콘 근사 글리프(상) + 라벨(하) 2단 구성. */
         private data class ShapeGridItem(val glyph: String, val label: String)
 
         private val SHAPE_GRID_ITEMS = listOf(
@@ -454,8 +454,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private val CSS_RULE_OPEN = Regex("""(?m)^\.[A-Za-z0-9_-]+(?::[A-Za-z-]+)?\s*\{""")
 
         /**
-         * [css] 의 각 규칙 선택자 앞에 [scopeSelector] 를 기계적으로 부여한다(§3.3 ds 스코프
-         * 5벌 emit) — 규칙 자체(속성·값·중첩 여부)는 그대로 두고 선택자만 감싼다.
+         * [css] 의 각 규칙 선택자 앞에 [scopeSelector] 를 기계적으로 부여한다(밀도 ds 스코프
+         * 5벌 emit 이 이 함수를 호출) — 규칙 자체(속성·값·중첩 여부)는 그대로 두고 선택자만 감싼다.
          *
          * [css] 는 이 클래스의 [css] 가 emit 하는 형식(매 규칙이 `.class[:pseudo] {` 로
          * 시작하는 행)만 전제한다 — 규칙 사이의 CSS 주석 행은 [CSS_RULE_OPEN] 이 매치하지
@@ -996,8 +996,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     /**
      * Row 순차 측정 코어스 폭 열 — 자식별 `maxWidth` = 잔여 폭([itemSize] 상한), [gap] 만큼
      * 순차 소모한다. DRAW 스와치·HOME BIUS 슬롯이 공유하는 실측 코어스 모델의
-     * SSoT(Planning §4.2.2/§4.2.3 산술 — F-5/F-6 pre-probe 실측이 이 산술과 정확히 대응함을
-     * `ChromeControlDimensionParityTest` CD3/CD4 가 실증한다).
+     * SSoT다 — F-5/F-6 pre-probe 실측이 이 산술과 정확히 대응함을
+     * `ChromeControlDimensionParityTest` CD3/CD4 가 실증한다.
      */
     private fun sequentialCoarseWidths(n: Int, itemSize: Double, gap: Double, totalWidth: Double): List<Double> {
         var remaining = totalWidth
@@ -1247,7 +1247,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * HOME 텍스트 색 3행×4색 grid — 행간은 [SWATCH_ROW_GAP_DP](내부 `Column spacedBy(8)`,
-         * 탭 [spacing] 아님)이고, grid 종료 후에만 탭 [spacing] 이 적용된다(§4.1.3).
+         * 탭 [spacing] 아님)이고, grid 종료 후에만 탭 [spacing] 이 적용된다.
          */
         fun swatchGrid(sb: StringBuilder, rows: List<List<String>>, selectedRowIndex: Int, selectedColIndex: Int) {
             rows.forEachIndexed { rowIndex, rowHexes ->
@@ -1451,10 +1451,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /**
          * Switch 행 — 이원 치수 모델(F-4 실측 반영) 시각 track 52×32 를 행 우단에 배치하고, thumb
          * on 24dp/off 16dp 를 track 내 센터링(반 트랙-썸 차 산술 — on 우측 인셋과 off 좌측 인셋
-         * 모두 `(트랙높이−썸크기)/2` 로 동일 산식이다, §4.3.2)한다.
+         * 모두 `(트랙높이−썸크기)/2` 로 동일 산식이다)한다.
          *
          * 타이틀/서브타이틀은 bodyMedium(lineHeight 20)/bodySmall(lineHeight 16) 2줄 텍스트
-         * 블록(§4.4) — [rowHeight] 는 호출부가 실 `padding(vertical=8.dp)` 유무에 따라 지정한다
+         * 블록이다 — [rowHeight] 는 호출부가 실 `padding(vertical=8.dp)` 유무에 따라 지정한다
          * (Section 0 입력 모드 52dp = 텍스트 2줄 36 + 패딩 8×2, Section 4 스타일러스 48dp =
          * 패딩 없이 Switch 최소 터치 슬롯이 지배 — `DrawTab.kt:141`,`:338`). 텍스트 블록은 행
          * 안에서 수직 센터링해 배치한다. [vPad] 는 그 실 `padding(vertical=…)` 의 수직 성분을
@@ -1567,7 +1567,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 표시하고(C4 — 신축 배치 없이 고정 leaf 박스 내부 콘텐츠 단일 표시), floating label
          * ("상단" 등)은 패널-직속 형제 `chrome-sublabel` div 로 셀 상단 경계 위(top −8dp,
          * left +12dp)에 별도 emit 한다 — 박스 자식으로 음수 top 을 주면 CT-3(containment)를
-         * 위반하므로 형제 배치가 구조 제약이다(§4.3.3).
+         * 위반하므로 형제 배치가 구조 제약이다.
          */
         fun textFieldGrid(sb: StringBuilder, fields: List<Pair<String, String>>) {
             val cols = 2
@@ -1932,7 +1932,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         // Library Adaptive 열 수 산식(D62) — 실 `GridCells.Adaptive(minSize = 160.dp)` +
         // `contentPadding(12.dp)` + 가로·세로 `spacedBy(12.dp)`(`LibraryScreen.kt:430-436`) 의
-        // 정수 나눗셈 열 수 결정 + 잔여 균등 분배 셀 폭을 dp 공간에서 미러한다(§4). 전 밀도
+        // 정수 나눗셈 열 수 결정 + 잔여 균등 분배 셀 폭을 dp 공간에서 미러한다. 전 밀도
         // 일괄 적용(UDQ-7=A) — 기본점(280dpi) 도 예외 없이 이 산식의 한 점이다. 표시 카드 수는
         // 3 고정(콘텐츠 = 표본 문서 3건, T2 `chrome-card=3` 불변)이다 — 밀도 축이 바꾸는 것은
         // 열 폭·좌표(화면당 가시량의 기하)뿐이며, 6~11 열 변화 자체가 이 산식이 미러하는
@@ -2085,12 +2085,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 다이얼로그 배열은 실기기에서 동시에 표시되지 않는 항목들을 나열하는 표현적(presentational)
      * 갤러리 배치다 — 배열 자체의 밀도별 가변은 충실도 축이 아니다. 밀도가 좁아져 3개가 한
      * 행에 들어가지 못하면(`x` 누적이 이 프로파일의 논리 폭 − 40dp 여백을 넘는 지점) 다음
-     * 행으로 넘어간다(행-wrap, §3.5).
+     * 행으로 넘어간다(행-wrap).
      *
      * Snackbar·선택 메뉴 스택의 배치는 wrap 여부에 따라 갈린다 — 1행 밀도(240/280/320)에서는
      * 종전과 동일하게 다이얼로그 블록 아래에 세로로 이어지고(고정 오프셋과 정확히 같은 값),
      * 2행 wrap 밀도(360/420)에서는 다이얼로그 블록 아래에 두면 스택 하단이 프레임 세로 예산
-     * (§1.2 — 360=821dp/420=704dp)을 넘어 전량 클립되므로, 마지막 행의 다이얼로그(1개) 우측
+     * (360=821dp/420=704dp)을 넘어 전량 클립되므로, 마지막 행의 다이얼로그(1개) 우측
      * 잔여 수평 공간에 같은 스택을 배치한다 — 스택 우단(Snackbar 좌 500dp + 폭 560dp =
      * 1060dp)과 하단(도형 메뉴 하단 594dp)이 지원 매트릭스 최협 프레임(420dpi — 논리 폭
      * 1127dp·여백 40dp, 세로 704dp) 안에 들어감을 손계산으로 확인했고, 전량 클립 결함은
@@ -2105,7 +2105,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 다이얼로그 시각 높이(스크림 포함, 260dp 고정 슬롯) — 행 사이 세로 피치로 그대로
         // 재사용한다. 행 간 여백을 별도로 더하지 않는 것은 의도적이다 — 스크림 높이만큼만
         // 내려가면 앞 행 스크림과 겹치지 않고 맞닿아, 2행 wrap 밀도에서 우측 잔여 공간의
-        // 세로 여유(오버레이 스택 예산)가 최대가 된다(§3.5 "세로 여유" 손계산).
+        // 세로 여유(오버레이 스택 예산)가 최대가 된다("세로 여유" 손계산).
         val rowPitchDp = 260.0
 
         data class DialogPlacement(val x: Double, val y: Double)

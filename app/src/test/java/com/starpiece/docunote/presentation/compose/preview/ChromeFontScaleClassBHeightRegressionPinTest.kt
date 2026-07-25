@@ -88,6 +88,7 @@ class ChromeFontScaleClassBHeightRegressionPinTest : BaseTest() {
     }
 
     private fun probe(fsToken: Int, expectedHeightDp: Float) {
+        assertFsTokenMatchesActiveFontScale(fsToken)
         hostHomeTab()
         assertWithMessage(
             "HOME 폰트 크기 드롭다운 높이(fs=$fsToken)가 실측 회귀 기준선과 다르다 " +

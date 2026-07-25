@@ -24,7 +24,9 @@ import org.junit.Test
  *
  * `DesignPreviewGeometryEngineManifestGateTest`(EN-4) 와 스코프가 겹친다 — 의도된 상호
  * 보강이다: EN-4 는 addressed toolbarPanel 행의 주소 구조 정합에 집중하고, 이 클래스는 탭
- * 밴드·centeredBlock 을 더해 엔진이 값을 산출하는 주소 보유 표면 전체를 커버한다.
+ * 밴드·centeredBlock 을 더해 엔진이 값을 산출하는 주소 보유 표면 전체를 커버한다. 두 클래스가
+ * 공유하는 행 단위 값 대조 본체는 [assertAddressedRowGeometryMatches](`GeometryEngineTestSupport.kt`)
+ * 단일 정의다(centeredBlock 은 전 행 addr 보유 불변식을 `requireAddressed=true` 로 함께 봉인).
  *
  * **centeredBlock 서수 색인**: `stagePair` 가 스테이지마다 `chrome-badge` div 1개를
  * [RowRecorder] 등록 없이 먼저 emit 하고, 이어서 `libraryEmptyState` 가
@@ -84,54 +86,24 @@ class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
                         checkedElements++
                     }
 
-                    requireNotNull(section.rows).forEachIndexed { rowIndex, row ->
-                        val entry = computedSection.rows[rowIndex]
-                        val where = "stage=$s row=$rowIndex(${row.k})"
-                        if (row.k == "switchRow") {
-                            val titleBox = toolbarBox.children[row.titleAddr]
-                            val subBox = toolbarBox.children[row.subAddr]
-                            assertWithMessage("$where switchRow title top")
-                                .that(requireNotNull(titleBox.geometry.top).formatPx())
-                                .isEqualTo(requireNotNull(entry.titleTop).formatPx())
-                            assertWithMessage("$where switchRow title height")
-                                .that(requireNotNull(titleBox.geometry.height).formatPx())
-                                .isEqualTo(requireNotNull(entry.titleH).formatPx())
-                            assertWithMessage("$where switchRow subtitle top")
-                                .that(requireNotNull(subBox.geometry.top).formatPx())
-                                .isEqualTo(requireNotNull(entry.subTop).formatPx())
-                            assertWithMessage("$where switchRow subtitle height")
-                                .that(requireNotNull(subBox.geometry.height).formatPx())
-                                .isEqualTo(requireNotNull(entry.subH).formatPx())
-                            checkedElements += 2
-                        } else if (row.addr >= 0) {
-                            val box = toolbarBox.children[row.addr]
-                            assertWithMessage("$where top")
-                                .that(requireNotNull(box.geometry.top).formatPx())
-                                .isEqualTo(entry.top.formatPx())
-                            assertWithMessage("$where height")
-                                .that(requireNotNull(box.geometry.height).formatPx())
-                                .isEqualTo(entry.height.formatPx())
-                            checkedElements++
-                        }
-                    }
+                    checkedElements += assertAddressedRowGeometryMatches(
+                        where = "stage=$s",
+                        boxAt = { idx -> toolbarBox.children[idx] },
+                        rows = requireNotNull(section.rows),
+                        computedRows = computedSection.rows
+                    )
                 } else {
                     assertWithMessage("stage=$s 섹션 모드가 centeredBlock 이 아니다").that(section.mode).isEqualTo("centeredBlock")
                     assertWithMessage("stage=$s centeredBlock rootBoxes 수가 6(badge+appbar 제목 hoisted+icon+title+sub+fab) 가 아니다")
                         .that(stage.rootBoxes).hasSize(6)
 
-                    requireNotNull(section.rows).forEachIndexed { rowIndex, row ->
-                        val entry = computedSection.rows[rowIndex]
-                        assertWithMessage("stage=$s row=$rowIndex centeredBlock 행에 addr 가 없다").that(row.addr >= 0).isTrue()
-                        val box = stage.rootBoxes[row.addr]
-                        val where = "stage=$s row=$rowIndex(${row.k})"
-                        assertWithMessage("$where top")
-                            .that(requireNotNull(box.geometry.top).formatPx())
-                            .isEqualTo(entry.top.formatPx())
-                        assertWithMessage("$where height")
-                            .that(requireNotNull(box.geometry.height).formatPx())
-                            .isEqualTo(entry.height.formatPx())
-                        checkedElements++
-                    }
+                    checkedElements += assertAddressedRowGeometryMatches(
+                        where = "stage=$s",
+                        boxAt = { idx -> stage.rootBoxes[idx] },
+                        rows = requireNotNull(section.rows),
+                        computedRows = computedSection.rows,
+                        requireAddressed = true
+                    )
                 }
             }
 

@@ -2,7 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 /**
  * ES5 결정 서브셋 allowlist 스캔(EN-5) — 엔진 블록 텍스트에서 멤버 접근(`.ident`)·전역 호출
- * 식별자를 전수 추출해 §1.4.3 허용 집합과 대조한다(집합 밖 1건이라도 위반), ES5 금지 시퀀스도
+ * 식별자를 전수 추출해 이 파일이 정의한 허용 집합과 대조한다(집합 밖 1건이라도 위반), ES5 금지 시퀀스도
  * 보조로 스캔한다. **allowlist 가 주된 판정 축이다** — denylist 단독이 아니다(zero-residue
  * denylist 누수 교훈 — 새 멤버/전역이 추가돼도 allowlist 에 등재되지 않으면 자동으로 위반으로
  * 잡힌다, opt-in 폐쇄).

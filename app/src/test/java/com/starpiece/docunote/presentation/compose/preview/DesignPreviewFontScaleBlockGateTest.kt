@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * (fs,ds) typescale 오버라이드 블록(§2.3) emit 의 구조적 폐쇄(FS1)와 스팟 값 pin(FS2)을
+ * (fs,ds) typescale 오버라이드 블록 emit 의 구조적 폐쇄(FS1)와 스팟 값 pin(FS2)을
  * 산출물 전수에서 검증한다.
  *
  * FS2 는 [DesignPreviewProfile.spToPx] 산식이 실제로 참조하는 원천 테이블에서 손계산한
@@ -95,7 +95,7 @@ class DesignPreviewFontScaleBlockGateTest : BaseTest() {
 
     // ===== FS2: 스팟 값 pin =====
 
-    /** §2.3 표 S1~S8 손계산 스팟 — [DesignPreviewProfile.spToPx] 원천 테이블 기반(forward-replica 등급). */
+    /** S1~S8 손계산 스팟 — [DesignPreviewProfile.spToPx] 원천 테이블 기반(forward-replica 등급). */
     private data class TypescaleSpot(
         val fontScaleToken: Int,
         val densityDpi: Int,

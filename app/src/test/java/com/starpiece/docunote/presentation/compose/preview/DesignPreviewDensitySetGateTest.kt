@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 밀도 5세트(§3.3) emit 의 구조적 폐쇄·점별 keystone 기하·emit 순서를 산출물 전수에서
+ * 밀도 5세트 emit 의 구조적 폐쇄·점별 keystone 기하·emit 순서를 산출물 전수에서
  * 검증한다 — [DesignPreviewContainmentGateTest] 가 containment(포함 관계)를 다루는 것과
  * 달리, 이 파일은 "세트 자체가 존재·폐쇄하는가"(DS1) · "점별 수치가 손계산과 일치하는가"(DS2) ·
  * "emit 순서가 O-1 규약을 지키는가" 를 전담한다(SRP — 신설 게이트는 신 파일, 기존 게이트 파일은
@@ -70,7 +70,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
 
     // ===== DS2: 점별 keystone 기하 =====
 
-    /** 밀도 하나의 keystone px 리터럴 — §1.2 표 손계산(생성기 상수 재유도 금지). */
+    /** 밀도 하나의 keystone px 리터럴 — 손계산(생성기 상수 재유도 금지). */
     private data class DensityKeystone(
         val densityDpi: Int,
         val frameWidthPx: String,
@@ -90,9 +90,9 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     )
 
     @Test
-    fun `DS2 각 ds 세트의 프레임·AppBar·Toolbar left·Editor 패널 top,height px 리터럴이 §1_2 표 손계산과 일치한다`() {
+    fun `DS2 각 ds 세트의 프레임·AppBar·Toolbar left·Editor 패널 top,height px 리터럴이 손계산과 일치한다`() {
         for (k in DENSITY_KEYSTONE_TABLE) {
-            // 프레임 블록(§3.3 오버라이드) — .viewer-chrome .stage--ds-{D} { width: ...; height: ...; }
+            // 프레임 블록(ds 스코프 오버라이드) — .viewer-chrome .stage--ds-{D} { width: ...; height: ...; }
             val frameBlock = Regex(
                 """(?m)^\.viewer-chrome \.stage--ds-${k.densityDpi} \{([^}]*)}"""
             ).find(generatedHtml)?.groupValues?.get(1)
@@ -115,7 +115,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     // ===== DS3: Library Adaptive 열 수 산식(D62) 점별 카드 기하 =====
 
     /**
-     * 밀도 하나의 Library 카드 3장(index 0~2) 기하 px 리터럴 — §4 표 손계산(생성기 상수
+     * 밀도 하나의 Library 카드 3장(index 0~2) 기하 px 리터럴 — 손계산(생성기 상수
      * 재유도 금지). `cardWidthDp`/`cols` 는 Compose `GridCells.Adaptive(minSize = 160.dp)` +
      * `contentPadding(12.dp)` + `spacedBy(12.dp)`(`LibraryScreen.kt:430-436`) 의 정수 나눗셈
      * 열 수 결정을 손으로 재현한 산식이다 — **이 pin 은 그 산식의 replica 등급이며, 산식
@@ -198,7 +198,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     // ===== DS5b: badge fs 부기 span — 표시 규칙 폐쇄 계수 + 폐쇄 조합 전수 실측 =====
 
     /**
-     * 밀도별 Editor 패널 세로 예산(dp) — §1.2 표 손계산(`DS2`.`DENSITY_KEYSTONE_TABLE` 의
+     * 밀도별 Editor 패널 세로 예산(dp) — 손계산(`DS2`.`DENSITY_KEYSTONE_TABLE` 의
      * `panelHeightPx` ÷ 배율과 동일 원장, 이 표는 `CT-3`
      * (`DesignPreviewContainmentGateTest.kt:177-184` `DENSITY_FRAME_HEIGHT_PX`/`WIDTH_PX`) 와도
      * 독립적으로 유지되는 hand-pinned 리터럴이다 — 생성기 `EDITOR_PANEL_HEIGHT_DP` private
@@ -323,7 +323,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         }
         val lastDsBlockIndex = dsBlockIndices.max()
 
-        // (fs,ds) typescale 블록(§2.3) — 45개 전건이 ds 스코프 블록들보다 뒤, 뷰어 CSS 마커보다
+        // (fs,ds) typescale 오버라이드 블록 — 45개 전건이 ds 스코프 블록들보다 뒤, 뷰어 CSS 마커보다
         // 앞에 위치해야 한다(O-1 확장 — 신 emit 단계 삽입).
         val fsDsBlockIndices = DesignPreviewProfile.FONT_SCALES.flatMap { fontScale ->
             val fsToken = Math.round(fontScale * 100).toInt()

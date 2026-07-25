@@ -71,7 +71,7 @@ import org.robolectric.annotation.Config
  * 의 `lineCount` 가 HOME/DRAW/INSERT/LAYOUT 4개 라벨 모두, 9단계 전 구간(0.8~2.0)에서
  * 예외 없이 1 이다 — 탭 라벨 중 가장 긴 "INSERT"/"LAYOUT" 도 fontScale=2.0(60dp 슬롯
  * 대비 가장 큰 라벨 폭 요구) 에서 wrap 되지 않는다. 사용자 실기기 관측(G5 — fs=1.15 에서
- * INSERT/LAYOUT 2줄, Investigation §2.4-(i))과 상이한 결과다. 이는 새 결함이 아니라
+ * INSERT/LAYOUT 2줄)과 상이한 결과다. 이는 새 결함이 아니라
  * 문서화된 한계의 재확인이다 — Robolectric 텍스트 wrap 메트릭은 실 디바이스와 다를 수
  * 있음이 이미 알려져 있다(선례 `ChromeControlDimensionParityTest.kt` KDoc "대상 축에서
  * 제외된 것" — "Segmented 내부 텍스트 줄바꿈").
@@ -153,7 +153,8 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
         return results.first().lineCount
     }
 
-    private fun probe(expectedRowHeightPx: Float) {
+    private fun probe(fsToken: Int, expectedRowHeightPx: Float) {
+        assertFsTokenMatchesActiveFontScale(fsToken)
         hostToolbarPanel()
 
         assertWithMessage("탭 행 높이 실측이 pin 과 상이하다(P1 전파 회귀 감지)")
@@ -170,43 +171,43 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
 
     @Config(fontScale = 0.8f)
     @Test
-    fun F12_fontScale080_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 52.0f)
+    fun F12_fontScale080_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 80, expectedRowHeightPx = 52.0f)
 
     @Config(fontScale = 0.9f)
     @Test
-    fun F12_fontScale090_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 54.0f)
+    fun F12_fontScale090_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 90, expectedRowHeightPx = 54.0f)
 
     @Config(fontScale = 1.0f)
     @Test
-    fun F12_fontScale100_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 56.0f)
+    fun F12_fontScale100_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 100, expectedRowHeightPx = 56.0f)
 
     @Config(fontScale = 1.08f)
     @Test
-    fun F12_fontScale108_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 57.0f)
+    fun F12_fontScale108_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 108, expectedRowHeightPx = 57.0f)
 
     @Config(fontScale = 1.15f)
     @Test
-    fun F12_fontScale115_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 58.0f)
+    fun F12_fontScale115_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 115, expectedRowHeightPx = 58.0f)
 
     @Config(fontScale = 1.3f)
     @Test
-    fun F12_fontScale130_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 59.0f)
+    fun F12_fontScale130_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 130, expectedRowHeightPx = 59.0f)
 
     @Config(fontScale = 1.5f)
     @Test
-    fun F12_fontScale150_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 62.0f)
+    fun F12_fontScale150_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 150, expectedRowHeightPx = 62.0f)
 
     @Config(fontScale = 1.7f)
     @Test
-    fun F12_fontScale170_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 64.0f)
+    fun F12_fontScale170_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 170, expectedRowHeightPx = 64.0f)
 
     @Config(fontScale = 2.0f)
     @Test
-    fun F12_fontScale200_tabRowHeightAndLabelWrapBaseline() = probe(expectedRowHeightPx = 72.0f)
+    fun F12_fontScale200_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 200, expectedRowHeightPx = 72.0f)
 
     /**
      * P1 명시 단언 — fontScale=2.0 탭 행 높이가 fontScale=1.0 기준(56.0px,
-     * [F12_fontScale100_tabRowHeightAndLabelWrapBaseline] pin)보다 크다는 §2.4 의 P1
+     * [F12_fontScale100_tabRowHeightAndLabelWrapBaseline] pin)보다 크다는 P1
      * 정의("예: 2.0 에서 탭 라벨 텍스트 노드 높이 > 1.0 기준")를 직접 명제로 남긴다. 위
      * 9개 개별 pin 이 이미 단조 증가를 실증하지만, 이 테스트는 그 판정 기준 자체를
      * 독립적으로 재확인한다.
@@ -214,6 +215,7 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
     @Config(fontScale = 2.0f)
     @Test
     fun F12_p1_fontScale200RowHeightExceedsFontScale100Baseline() {
+        assertFsTokenMatchesActiveFontScale(fsToken = 200)
         hostToolbarPanel()
 
         assertWithMessage("fontScale=2.0 탭 행 높이가 1.0 기준(56.0px) 을 초과하지 않는다 — P1 전파 실패")

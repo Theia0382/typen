@@ -206,7 +206,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
         assertThat(generatedHtml).contains("width: 2959.25px")
         assertThat(generatedHtml).contains("height: 1848.00px")
 
-        // 프레임 pin 점별 5쌍 확장(§1.2 표 손계산) — 밀도 세트별 `.viewer-chrome .stage--ds-{D}`
+        // 프레임 pin 점별 5쌍 확장(손계산) — 밀도 세트별 `.viewer-chrome .stage--ds-{D}`
         // 오버라이드 블록의 width/height 리터럴. DS2 가 AppBar/Toolbar/패널 keystone 을 전담하는
         // 것과 달리, 이 테스트는 프레임 W/H 그 자체(순수 CSS 블록 값)만 다룬다.
         val framePins = mapOf(
@@ -236,7 +236,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
 
     /**
      * 게이트 V-1 — 문서 말미 스크립트 블록이 정확히 2개다(증식·산개 차단) — 콘텐츠 소속
-     * `geometry-engine` 블록과 뷰어 소속 `viewer-script` 블록(§1.4.1, C7 ③ 2블록 확정).
+     * `geometry-engine` 블록과 뷰어 소속 `viewer-script` 블록(C7 ③ 2블록 확정).
      */
     @Test
     fun `V-1 문서 말미 스크립트 블록이 geometry-engine,viewer-script 2개로 폐쇄된다`() {
@@ -266,7 +266,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
      * 게이트 V-3 — 뷰어 스크립트 자신은 콘텐츠 DOM 접근 경로가 구조적으로 차단된다.
      *
      * 스코프는 `viewer-script` 블록 텍스트로 좁힌다 — `geometry-engine` 블록은 콘텐츠 소속이며
-     * `apply()` 가 class 기반으로 콘텐츠 DOM 을 정당하게 재기입하므로(§1.4.2), 이 게이트가
+     * `apply()` 가 class 기반으로 콘텐츠 DOM 을 정당하게 재기입하므로, 이 게이트가
      * 원래 겨냥하는 "뷰어 스크립트가 콘텐츠 노드에 도달하지 못한다"는 불변식과 무관하다.
      *
      * 1차(allowlist): 뷰어 스크립트 블록 내 `id="..."` 값이 전건 `viewer-` 접두다. script 의
@@ -617,7 +617,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
         // em 경로 양성 pin — px 만 고정하고 em 이 Locale.ROOT 를 놓친 회귀도 이 단언이 RED 로 포착한다.
         assertThat(html).contains("--md-sys-typescale-body-large-tracking: 0.0313em")
         // 신 리터럴 pin — 360dpi ds 스코프 블록은 절삭 유래 서브픽셀 프레임 높이(1847.25px)를
-        // emit 한다(§1.2 표). 위 두 pin 은 밀도 파라메트릭화 이전부터 존재하던 값이라 이 새
+        // emit 한다. 위 두 pin 은 밀도 파라메트릭화 이전부터 존재하던 값이라 이 새
         // emit 경로(ds 스코프 루프)의 Locale 안전성은 별도로 확인해야 한다.
         assertThat(html).contains("height: 1847.25px;")
     }

@@ -37,6 +37,18 @@ import com.starpiece.docunote.presentation.compose.preview.DesignPreviewChromeMo
  * 성립한다)를 별도 산식으로 처리한다. `compute()` 는 이 재기입 대상 확장과 무관하게 항상
  * **전 행**(성장·고정 모두)의 세로 누적을 정확히 산출해 왔다 — 이제 `apply()` 가 그 산출을
  * 완전히 반영한다.
+ *
+ * **Contract C2 의 "단일 점의 정확한 값·기하 동시 보유" 실태 일치 — 세로 축 한정**: 이
+ * 전 요소 재기입과 [DesignPreviewGeometryEngineTextRoleCoverageGateTest] 의 텍스트-역할 박스
+ * 전수 폐쇄가 결합해, `preview-contract.md` C2 의 "어느 표시 상태에서도 스테이지는 단일 점의
+ * 정확한 값·기하를 동시 보유"라는 문면과 산출물 실태가 일치한다 — 단 이 일치는 **top/height
+ * (세로) 축에 한한다**. `compute()`/`apply()` 는 세로만 산출·재기입하고, 가로(x/width)는
+ * 기준점(fs=1.0) 커밋 좌표를 그대로 유지한다(성장 모델이 세로 성장으로 정의된 의도된 스코프
+ * 한정이지, 문면 재개정이 아니다 — Contract 문면 자체에는 축 구분이 없으므로 이 한정을 이
+ * KDoc 이 실태로 명시한다). `sectionFor` 가 `mode:"static"` 으로 emit 하는 LIBRARY/OVERLAYS
+ * 스코프는 이 엔진이 아예 개입하지 않는 별도 표시 상태이고, 그 스코프의 C2 적합은
+ * [DesignPreviewGeometryEngineTextRoleCoverageGateTest] 의 폐쇄 면제 목록(file:line 사유 +
+ * vacuous 가드)이 담당한다.
  */
 internal object DesignPreviewGeometryEngineGenerator {
 

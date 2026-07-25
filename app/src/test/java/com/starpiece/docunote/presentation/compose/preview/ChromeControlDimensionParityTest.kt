@@ -39,8 +39,8 @@ import java.io.File
  * chrome 목업 내부 컨트롤 치수 충실도 오라클 — 실노드 축(CD, 고정 dp 크기·x-위치/갭 한정) +
  * 목업 px pin(CM — 크기·x축)·세로 리듬 pin(CY)·force-text 패널 폭 소스 앵커(CS1)를 검증한다.
  * 파일명의 "Dimension" 은 컨트롤 충실도 오라클의 총칭이며, 타이포 var() 참조 pin(CV) 도 이
- * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 된다
- * (§4.5.3) — CM1~CM10 + CY1~CY9 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
+ * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되며,
+ * CM1~CM10 + CY1~CY9 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
  * 전건 존재한다. CY5~CY9 는 실 탭의 인터섹션 `Spacer`(`HomeTab.kt:197` ·
  * `InsertTab.kt:261/:277/:400/:434`) 미러를, CM10 은 도형 grid 셀 높이를, CD8 은 실
  * `SelectedElementContextMenu` 항목 높이(F-11)를 각각 봉인한다.
@@ -199,7 +199,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
 
     /**
      * CD1 — HOME 텍스트 색 스와치 4개(Row 0: Black/DarkGray/Gray/LightGray) bounds.
-     * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러 — Planning §5.2.
+     * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러.
      */
     @Test
     fun CD1_homeTextColorSwatchBoundsMatchSpaceEvenlyHandCalc() {
@@ -216,7 +216,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
 
     /**
      * CD2 — INSERT 선 색상 스와치 5개(ShapeColors.LINE_PALETTE) bounds.
-     * `Arrangement.SpaceEvenly` 손계산(n=5, gap=4.666…dp) 미러 — Planning §5.2.
+     * `Arrangement.SpaceEvenly` 손계산(n=5, gap=4.666…dp) 미러.
      */
     @Test
     fun CD2_insertLineColorSwatchBoundsMatchSpaceEvenlyHandCalc() {
@@ -361,7 +361,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * null)` 는 semantics 를 전혀 emit 하지 않는다) `Row` 전체 폭(208dp)이 bounds 로 잡히고,
      * Section 4 는 `Row` 자체가 toggleable 이 아니라 내부 `Switch(onCheckedChange = { … },
      * enabled = false)` 자신이 `Role.Switch` 를 보유해 시각 컨트롤 자체의 작은 bounds 가 잡힌다.
-     * 슬롯 산술(§4.3.2)의 실측 입력은 후자이므로, 두 매치 중 **폭이 더 작은 노드**를 선택해
+     * 슬롯 산술의 실측 입력은 후자이므로, 두 매치 중 **폭이 더 작은 노드**를 선택해
      * 선택 로직 자체가 이 구분을 실증한다(단순 index 고정은 우연한 컴포지션 순서 의존이라 회피).
      * 실측 52×32dp 는 `SwitchTokens.TrackWidth/TrackHeight` 그대로다 — 이 환경에서는 터치
      * 타깃 확장(48dp 최소치)이 보고 크기에 반영되지 않는다(CD4 의 40dp IconButton 실측과
@@ -469,7 +469,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CM1 — HOME `chrome-swatch`(텍스트 색 3행×4색) 목업 px pin(guard-first).
      *
-     * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러 — Planning §5.2/§4.5.3. 폭은
+     * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러(CD1 손계산과 동형, CSS px pin 대상). 폭은
      * 12개 스와치(3행×4색) 전부 균일 36dp(63.00px), 마지막 스와치(3번째 행 4번째 열) 패널-상대 left 는
      * 175.2dp(306.60px)다. justified 배치였던 이전 값(28dp, 49.00px)은 이 pin 이 RED 로
      * 봉인한다.
@@ -548,9 +548,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CY3 — INSERT "이미지" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+16) 버튼 top 96
+     * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 64 →(라벨16+16) 버튼 top 96
      * →(40+16) 구분선 top 152 →(1+16) "이미지" 169dp = 295.75px. 실노드 y 축은 Robolectric
-     * 텍스트 메트릭 비신뢰로 오라클 대상에서 제외되지만(§4.5.2), 이 축은 텍스트 메트릭이
+     * 텍스트 메트릭 비신뢰로 오라클 대상에서 제외되지만, 이 축은 텍스트 메트릭이
      * 아니라 고정 dp spacedBy 파생 결정값이라 목업 측에서 독립적으로 pin 가능하다. 구 모델
      * (라벨 20+6 · 버튼 40+16 · 구분선 1+16)의 163dp(285.25px) 였던 이전 값은 이 pin 이
      * RED 로 봉인한다.
@@ -740,7 +740,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CY1 — HOME "서식" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(12) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+12) 드롭다운 top 92
+     * Cursor spacedBy(12) 세로 리듬 모델 손계산 체인 — 64 →(라벨16+12) 드롭다운 top 92
      * →(56+12) spacer top 160 →(4+12) "서식" 176dp = 308.00px. 구 모델(라벨 20+6 · 컨트롤
      * 40+16)의 146dp(255.50px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
      */
@@ -759,7 +759,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CY2 — DRAW "펜 타입" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+16) 스위치 top 96
+     * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 64 →(라벨16+16) 스위치 top 96
      * →(52+16) spacer top 164 →(8+16) "펜 타입" 188dp = 329.00px. 구 모델(라벨 20+6 · 스위치
      * 44+16)의 150dp(262.50px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
      */
@@ -778,7 +778,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CY4 — LAYOUT "방향" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 신모델 손계산 체인(Planning §5.4) — 64 →(라벨16+16) 드롭다운 top 96
+     * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 64 →(라벨16+16) 드롭다운 top 96
      * →(56+16) 구분선 top 168 →(1+16) "방향" 185dp = 323.75px. 구 모델(라벨 20+6 · 컨트롤
      * 40+16 · 구분선 1+16)의 163dp(285.25px) 였던 이전 값은 이 pin 이 RED 로 봉인한다.
      */
@@ -909,11 +909,11 @@ class ChromeControlDimensionParityTest : BaseTest() {
         chromeMockup.css().lines().single { it.trimStart().startsWith(prefix) }
 
     /**
-     * CV1 — `.chrome-tab` 타이포 var() 참조 pin(guard-first, §4.4 표 상단 행 "3종").
+     * CV1 — `.chrome-tab` 타이포 var() 참조 pin(guard-first).
      *
      * Tab titleSmall 14/Medium — 손전사 px 리터럴(13px/700) 이었던 이전 값은 이 pin 이 RED 로
-     * 봉인한다. C4 게이트는 신규 CSS 변수 **선언**만 검사하고 참조 롤 정합은 검사하지 않으므로
-     * (§4.5.3 CV 취지), 이 pin 이 롤 오사상 사각을 봉쇄한다.
+     * 봉인한다. C4 게이트는 신규 CSS 변수 **선언**만 검사하고 참조 롤 정합은 검사하지 않으므로,
+     * CV 계열이 그 사각(선언은 맞지만 엉뚱한 롤을 참조하는 경우)을 pin 으로 봉쇄한다.
      */
     @Test
     fun CV1_chromeTabReferencesTitleSmallVars() {
@@ -962,8 +962,8 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 변형 양쪽).
      *
      * 기본 labelLarge 14 는 class 선언에서, 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:392`/
-     * `:617` 명시 labelSmall) 한정 labelSmall 은 대표 사용처 인라인에서 참조한다(§4.5.3 "인라인
-     * 전환 행은 대표 사용처 라인").
+     * `:617` 명시 labelSmall) 한정 labelSmall 은 대표 사용처 인라인에서 참조한다(css class 가 아닌
+     * 콜사이트별 인라인 전환 행이라, 대표 사용처 한 라인만 스코프로 삼는다).
      */
     @Test
     fun CV5_chromeSegmentReferencesLabelLargeAndPatternUsesLabelSmall() {
@@ -1063,7 +1063,8 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CV12 — LIBRARY AppBar 제목 타이포 var() 참조 pin(guard-first) — titleLarge 22(구형 20px/700
      * 하드코딩). `chrome-appbar` 인라인 전환 행이라 css class 가 아닌 `stageContent(LIBRARY)`
-     * 산출물 라인을 스코프로 한다(§4.5.3 "인라인 전환 행은 대표 사용처 라인").
+     * 산출물 라인을 스코프로 한다(css class 가 아닌 콜사이트 인라인 전환 행이라, 대표 사용처
+     * 한 라인만 스코프로 삼는다).
      */
     @Test
     fun CV12_libraryAppBarTitleReferencesTitleLargeVars() {
@@ -1092,7 +1093,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CV14 — LIBRARY_EMPTY 제목/부제 타이포 var() 참조 pin(guard-first) — headlineSmall 24
      * (구형 22px/700) + bodyMedium 14(구형 14px, 그대로였으나 var 미참조). 두 서브파트를
-     * 하나의 pin 에 담는다(§4.5.3 "행당 대표 1핀", CV5 의 2-서브파트 선례와 동형).
+     * 하나의 pin 에 담는다(행당 대표 1핀 원칙 — CV5 의 2-서브파트 선례와 동형).
      */
     @Test
     fun CV14_libraryEmptyTitleAndSubtitleReferenceHeadlineSmallAndBodyMediumVars() {
@@ -1182,7 +1183,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * `.width(240.dp)`(Toolbar 패널) 리터럴이 각각 파일 내 유일함을 검사한다(force-text 소스 앵커).
      *
      * 실 노드 측정이 아니라 소스 텍스트 정적 검사다 — `EditorScreen` 은 Koin/ViewModel 3종 +
-     * `EditorDependencies` 결선이 필요해 단독 조성 선례가 없고(Investigation §4.3-b), 두
+     * `EditorDependencies` 결선이 필요해 단독 조성 선례가 없고, 두
      * 패널 폭이 이 두 콜사이트에만 존재한다는 사실 자체가 CD1~CD7 가 사용하는 240dp fixture
      * 폭의 근거다 — fixture 폭은 이 앵커로 고정된 값의 재사용이며 독립 검증이 아니다.
      *

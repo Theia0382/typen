@@ -28,6 +28,10 @@ import org.junit.Test
  * **`apply()` DOM 스텁 강화는 이 클래스의 axis 가 아니다** — 이 zip 은 `compute` 값 대조일
  * 뿐 `apply()` 의 기준점 복원 경로(cacheBox/restoreBox, fs 왕복 후 fsBase=100 복귀)는 커버하지
  * 않는다. 그 1차 게이트는 브라우저 재열람이다.
+ *
+ * 세 번째 테스트(fs=1.0 addr 서수 zip)의 실 값 대조 본체는 [assertAddressedRowGeometryMatches]
+ * (`GeometryEngineTestSupport.kt`) 로 옮겨져 있다 — `DesignPreviewGeometryEngineBaseEquivalenceGateTest`
+ * (EN-6) 의 값 대조와 동형이던 코드를 단일 정의로 합친 것이다.
  */
 class DesignPreviewGeometryEngineManifestGateTest {
 
@@ -150,37 +154,12 @@ class DesignPreviewGeometryEngineManifestGateTest {
                 val toolbarBox = stages[s].rootBoxes.first { "chrome-toolbar" in it.classes }
 
                 val computedSection = requireNotNull(computed100[sectionIndex])
-                val rows = requireNotNull(section.rows)
-                rows.forEachIndexed { rowIndex, row ->
-                    val entry = computedSection.rows[rowIndex]
-                    val where = "stage=$s row=$rowIndex(${row.k})"
-                    if (row.k == "switchRow") {
-                        val titleBox = toolbarBox.children[row.titleAddr]
-                        val subBox = toolbarBox.children[row.subAddr]
-                        assertWithMessage("$where switchRow title top 불일치")
-                            .that(requireNotNull(titleBox.geometry.top).formatPx())
-                            .isEqualTo(requireNotNull(entry.titleTop).formatPx())
-                        assertWithMessage("$where switchRow title height 불일치")
-                            .that(requireNotNull(titleBox.geometry.height).formatPx())
-                            .isEqualTo(requireNotNull(entry.titleH).formatPx())
-                        assertWithMessage("$where switchRow subtitle top 불일치")
-                            .that(requireNotNull(subBox.geometry.top).formatPx())
-                            .isEqualTo(requireNotNull(entry.subTop).formatPx())
-                        assertWithMessage("$where switchRow subtitle height 불일치")
-                            .that(requireNotNull(subBox.geometry.height).formatPx())
-                            .isEqualTo(requireNotNull(entry.subH).formatPx())
-                        checkedElements += 2
-                    } else if (row.addr >= 0) {
-                        val box = toolbarBox.children[row.addr]
-                        assertWithMessage("$where top 불일치")
-                            .that(requireNotNull(box.geometry.top).formatPx())
-                            .isEqualTo(entry.top.formatPx())
-                        assertWithMessage("$where height 불일치")
-                            .that(requireNotNull(box.geometry.height).formatPx())
-                            .isEqualTo(entry.height.formatPx())
-                        checkedElements++
-                    }
-                }
+                checkedElements += assertAddressedRowGeometryMatches(
+                    where = "stage=$s",
+                    boxAt = { idx -> toolbarBox.children[idx] },
+                    rows = requireNotNull(section.rows),
+                    computedRows = computedSection.rows
+                )
             }
             assertWithMessage("검사된 addressed 요소 수가 정확 총량 pin(350) 과 다르다 — 스코프 붕괴 또는 주소 구성 변화")
                 .that(checkedElements).isEqualTo(350)

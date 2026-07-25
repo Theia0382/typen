@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.preview
 
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.mozilla.javascript.Context
@@ -151,4 +152,61 @@ internal class RhinoGeometryEngineBridge private constructor(
             }
         }
     }
+}
+
+/**
+ * EN-4/EN-6 공유 — [rows] 를 [computedRows] 와 나란히 순회하며, `switchRow` 는 제목/설명
+ * top+height 를, 그 외 `addr` 보유 성장 행은 [boxAt] 이 그 서수로 해석한 박스의 top+height
+ * 를 [entry] 의 해당 산출과 formatPx 양자화 문자열 동등으로 대조한다. 두 게이트가 각자
+ * 재유도하던 동형 비교 로직(switchRow 4필드 + generic 2필드)을 단일 정의로 합친 것 — 대조한
+ * 요소 수를 반환하며, 이 반환값이 호출부의 정확 총량 pin(EN-4 350·EN-6 740)을 구성한다.
+ *
+ * [requireAddressed] 가 `true` 면 `switchRow` 가 아니면서 `addr` 가 없는 행을 즉시 실패시킨다
+ * (centeredBlock 스코프처럼 그 컨텍스트의 전 행이 주소를 보유해야 하는 불변식을 봉인할 때
+ * 사용 — toolbarPanel 콘텐츠 행처럼 주소 미노출 성장 행이 정상 존재하는 스코프는 기본값
+ * `false` 로 그 행을 건너뛴다).
+ */
+internal fun assertAddressedRowGeometryMatches(
+    where: String,
+    boxAt: (Int) -> PreviewHtmlBoxParser.Box,
+    rows: List<JsRow>,
+    computedRows: List<JsComputedRow>,
+    requireAddressed: Boolean = false
+): Int {
+    var checked = 0
+    rows.forEachIndexed { rowIndex, row ->
+        val entry = computedRows[rowIndex]
+        val rowWhere = "$where row=$rowIndex(${row.k})"
+        when {
+            row.k == "switchRow" -> {
+                val titleBox = boxAt(row.titleAddr)
+                val subBox = boxAt(row.subAddr)
+                assertWithMessage("$rowWhere switchRow title top 불일치")
+                    .that(requireNotNull(titleBox.geometry.top).formatPx())
+                    .isEqualTo(requireNotNull(entry.titleTop).formatPx())
+                assertWithMessage("$rowWhere switchRow title height 불일치")
+                    .that(requireNotNull(titleBox.geometry.height).formatPx())
+                    .isEqualTo(requireNotNull(entry.titleH).formatPx())
+                assertWithMessage("$rowWhere switchRow subtitle top 불일치")
+                    .that(requireNotNull(subBox.geometry.top).formatPx())
+                    .isEqualTo(requireNotNull(entry.subTop).formatPx())
+                assertWithMessage("$rowWhere switchRow subtitle height 불일치")
+                    .that(requireNotNull(subBox.geometry.height).formatPx())
+                    .isEqualTo(requireNotNull(entry.subH).formatPx())
+                checked += 2
+            }
+            row.addr >= 0 -> {
+                val box = boxAt(row.addr)
+                assertWithMessage("$rowWhere top 불일치")
+                    .that(requireNotNull(box.geometry.top).formatPx())
+                    .isEqualTo(entry.top.formatPx())
+                assertWithMessage("$rowWhere height 불일치")
+                    .that(requireNotNull(box.geometry.height).formatPx())
+                    .isEqualTo(entry.height.formatPx())
+                checked++
+            }
+            requireAddressed -> throw AssertionError("$rowWhere 에 addr 가 없다 — 이 스코프의 전 행은 주소를 보유해야 한다")
+        }
+    }
+    return checked
 }

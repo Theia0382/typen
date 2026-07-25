@@ -160,7 +160,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
 
         /**
          * Editor 패널 예산이 [DesignPreviewChromeMockupGenerator] 의 실측 최장 콘텐츠 종단
-         * (INSERT 계열 체인 약 906dp)보다 작은 밀도 집합(§3.4 — 예산 860/757/640dp) — 이
+         * (INSERT 계열 체인 약 906dp)보다 작은 밀도 집합(예산 860/757/640dp) — 이
          * 집합의 chrome-toolbar 하위 박스는 CT-3 세로 상한(overflow·기점 상한) 검사만
          * 면제된다(수평·기점 하한 검사는 전 프로파일 유지). 폐쇄 열거 — 생성기 상수를
          * 참조하지 않는 독립 손계산 리터럴이다(replica 금지).
@@ -168,7 +168,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         private val VERTICAL_BUDGET_EXEMPT_DENSITIES = setOf(320, 360, 420)
 
         /**
-         * 밀도별 프레임 폭(px) — §1.2 표 손계산(반올림 2자리 리터럴). 실제 emit 은 이 값을
+         * 밀도별 프레임 폭(px) — 손계산(반올림 2자리 리터럴). 실제 emit 은 이 값을
          * [formatPx] 로 반올림한 문자열이므로, containment 비교 상대 값도 반올림 후 값을
          * 써야 한다 — [DesignPreviewDisplayProfile.frameWidthPx] 의 미반올림 원시 double(예:
          * 420dpi 2958.375)을 그대로 쓰면 파싱된 자식 폭(반올림 2958.38)과 0.005 격차가 생겨
@@ -178,14 +178,14 @@ class DesignPreviewContainmentGateTest : BaseTest() {
             240 to 2959.50, 280 to 2959.25, 320 to 2960.00, 360 to 2958.75, 420 to 2958.38
         )
 
-        /** 밀도별 프레임 높이(px) — §1.2 표 손계산(반올림 2자리 리터럴, 위와 동일 사유). */
+        /** 밀도별 프레임 높이(px) — 손계산(반올림 2자리 리터럴, 위와 동일 사유). */
         private val DENSITY_FRAME_HEIGHT_PX = mapOf(
             240 to 1848.00, 280 to 1848.00, 320 to 1848.00, 360 to 1847.25, 420 to 1848.00
         )
     }
 
     /**
-     * [stage] 가 속한 밀도 프로파일 — emit 순서(ds 외측 루프·변형 내측 루프, §3.3)가 만드는
+     * [stage] 가 속한 밀도 프로파일 — emit 순서(ds 외측 루프·변형 내측 루프)가 만드는
      * 구조적 색인이다: 갤러리 [GALLERY_SECTION_COUNT]개 다음, [SECTIONS_PER_DENSITY_SET]개씩
      * [DesignPreviewProfile.DISPLAY_PROFILES] 순서대로 밀도 세트가 이어진다. 생성기 상수를
      * import 하지 않고 이 색인 산술만으로 도출한다(호출은 chrome 스테이지에 한정).
@@ -215,7 +215,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
 
     /**
      * [root] 자신을 제외한 모든 positioned 후손을 평평하게 나열한다 — CT-3 의 chrome-toolbar
-     * 세로 상한 면제 대상(§3.4)을 식별하는 데 쓰인다. [PreviewHtmlBoxParser.Box] 는 일반
+     * 세로 상한 면제 대상을 식별하는 데 쓰인다. [PreviewHtmlBoxParser.Box] 는 일반
      * class(참조 동일성)라 반환된 인스턴스를 `Set` 원소로 그대로 식별 키에 쓸 수 있다.
      */
     private fun PreviewHtmlBoxParser.Box.descendants(): List<PreviewHtmlBoxParser.Box> =
@@ -342,7 +342,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
     // ===== CT-3: 수직 containment — chrome 120섹션 한정(D23=B, 갤러리 수직은 F-2 존치) =====
 
     /**
-     * CT-3 세로 상한(overflow) 검사를 면제할 [stage] 의 chrome-toolbar 하위 박스 집합(§3.4) —
+     * CT-3 세로 상한(overflow) 검사를 면제할 [stage] 의 chrome-toolbar 하위 박스 집합 —
      * [VERTICAL_BUDGET_EXEMPT_DENSITIES] 에 속한 밀도의 chrome 스테이지에서만, `.chrome-toolbar`
      * 최상위 박스의 후손(자신 제외)이 대상이다. 기점(top/실효y ≥ 0)·수평 검사는 이 집합과
      * 무관하게 전 프로파일 유지된다.
@@ -511,14 +511,14 @@ class DesignPreviewContainmentGateTest : BaseTest() {
 
         // 앵커 2 — 마지막 스와치(기점 순회 emit 경로). `Arrangement.SpaceEvenly` 미러값 —
         // n=4, gap=(208−144)/5=12.8 → 마지막 left 패널상대 175.2dp → 실효 (1451+175.2)×1.75
-        // (생성기 산식 재유도 아닌 손계산 독립 리터럴 — Planning §4.6.1).
+        // (생성기 산식 재유도 아닌 손계산 독립 리터럴).
         val lastSwatch = homeLight.flatten().last { "chrome-swatch" in it.classes }
         assertWithMessage("HOME Light 마지막 chrome-swatch 실효 x").that(effectiveLeft(lastSwatch))
             .isEqualTo(2845.85)
 
         // 앵커 3 — LIBRARY appbar 내 icon-btn(단일 appendLine 중첩 subtree + class 오버레이 경로).
         // Library AppBar Import 아이콘 이원 모델(D51=A) — visual left = 1691−4−48+(48−40)/2 =
-        // 1643dp → 실효 1643×1.75 (Editor AppBar trailing 산식과 동형 손계산, Planning §4.6.1).
+        // 1643dp → 실효 1643×1.75 (Editor AppBar trailing 산식과 동형 손계산).
         val libraryLight = chromeStages[
             baseSetOffset + DesignPreviewChromeMockupGenerator.ChromeStageVariant.LIBRARY.ordinal * 2
         ]
@@ -563,7 +563,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
 
     @Test
     fun `CT-4 positioned 검출 완전성 — CSS position 보유 콘텐츠 class 전건이 검출 가능하다`() {
-        // 규칙 선택자가 `.viewer-chrome .stage--ds-{D} .chrome-X {` 형 ds 스코프 접두(§3.3)를
+        // 규칙 선택자가 `.viewer-chrome .stage--ds-{D} .chrome-X {` 형 ds 스코프 접두를
         // 가질 수 있어, 여는 행 맨 앞 토큰이 아니라 `{` 바로 앞의 마지막 leaf 토큰을 캡처한다
         // (접두 세그먼트는 비capture 그룹으로 0개 이상 건너뛴다 — 단일 토큰 규칙도 계속 매치).
         val positionedClasses = Regex(

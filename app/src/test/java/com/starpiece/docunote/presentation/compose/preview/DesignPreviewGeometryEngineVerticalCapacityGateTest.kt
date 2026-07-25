@@ -125,12 +125,17 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      * **실 검출 표면의 정직한 한정**: 이 가드는 `row.g == true`(성장 분류) 행만 순회한다 —
      * 성장 행 내부에서는 엔진 산식과 요구값 산식이 같은 구조라 사실상 자기 대조이고, 실제
      * 검출력은 표(`ChromeFontScaleLineCounts`)·typescale 변환(`DesignPreviewProfile.spToPx`)을
-     * GEO emit 과 무관하게 독립 재호출하는 데서 나온다(emit 값 손상·표 오기재 검출). 반면
-     * **성장 행을 고정(계급 C/D)으로 오분류한 결함은 이 가드가 원리적으로 보지 못한다** —
-     * 오분류 행은 `g:false` 로 emit 되어 순회에서 빠지고 texts 도 비어 요구값 자체가 없다.
-     * 분류 자체의 진실(어느 행이 실기기에서 자라는가)은 자동 게이트 밖이며, 그 1차 확인은
-     * 실기기 대조·브라우저 재열람이다(비성장 행 전수의 폐쇄 면제 목록화는 계급 재분류와 함께
-     * 후속 확장 대상으로 남는다).
+     * GEO emit 과 무관하게 독립 재호출하는 데서 나온다(emit 값 손상·표 오기재 검출).
+     * **성장 행을 고정(계급 C/D)으로 오분류한 결함**(이 가드는 `g:false` 로 emit 된 행을
+     * 순회에서 건너뛰므로 원리적으로 보지 못한다)은 [DesignPreviewGeometryEngineTextRoleCoverageGateTest]
+     * (EN-3 축①)가 별도로 폐쇄한다 — 커밋 산출물 CSS 에서 `font-size` 를 보유한 `.chrome-*`
+     * class 전수를 구조적으로 유도해, 그 대상 집합의 매 박스가 용량 커버(heightMode 로 fs
+     * 성장을 실제로 추종) 아니면 file:line 사유의 폐쇄 면제(vacuous 가드 동반) 어느 하나여야
+     * 함을 강제한다. 이 클래스는 그 등록·면제 판정이 아니라, 등록된 성장 행이 실제로 요구
+     * line-height 를 충족하는지의 수치 축만 담당한다. 남는 자기 대조 한계(성장 행 내부에서
+     * 엔진 산식과 요구값 산식이 같은 형태를 공유하는 것)의 truth 는 EN-7(실노드 성장 하한,
+     * `DesignPreviewGeometryEngineRealNodeFloorGateTest`)·이 클래스의 손전사 스팟(switch0
+     * 제목 35.00→38.15)·M-b 실기기 캡처·브라우저 재열람이 담당한다.
      */
     @Test
     fun `EN-3 45조합 — 전 성장 행이 fs,ds 45조합 전수에서 line-height 요구값을 충족한다`() {

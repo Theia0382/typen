@@ -212,7 +212,7 @@ object DesignPreviewViewerGenerator {
         }
     }
 
-    /** `FRAME` 스크립트 맵 리터럴 — 밀도별 `[width, height]` 쌍(§viewerFrameWidthPx/HeightPx). */
+    /** `FRAME` 스크립트 맵 리터럴 — 밀도별 `[width, height]` 쌍([DesignPreviewDisplayProfile.viewerFrameWidthPx]/[DesignPreviewDisplayProfile.viewerFrameHeightPx]). */
     private fun frameMapEntries(): String = DesignPreviewProfile.DISPLAY_PROFILES.joinToString(", ") { profile ->
         "'${profile.densityDpi}': [${profile.viewerFrameWidthPx().formatDecimal(2)}, " +
             "${profile.viewerFrameHeightPx().formatDecimal(2)}]"
