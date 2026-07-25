@@ -146,6 +146,102 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
         }
     """.trimIndent()
 
+    /**
+     * fsBase(100) 왕복 복원의 verbatim 검증 — [elementVerifierJs] 처럼 매번 새 `compute(100)`
+     * 값과 대조하면 커밋 인라인 리터럴 자체가 `formatPx` 2자리 반올림값이라(EN-4/EN-6 과 동일
+     * 근거) full-precision `compute(100)` 과 어긋나는 반올림 artifact false-RED 가 난다.
+     * `apply()` 의 계약은 애초에 재계산이 아니라 "최초 재기입 직전 캐시한 원본 문자열을 그대로
+     * 되쓰기"이므로, 이 검증도 **재기입 전 스냅샷 문자열과의 정확한 문자열 동일성**으로
+     * 대조해야 계약을 정직하게 검사한다.
+     */
+    private val snapshotVerifierJs = """
+        function __captureOriginal(includeCentered) {
+          var snapshot = {};
+          var chromeRoot = document.getElementsByClassName('viewer-chrome')[0];
+          var stages = chromeRoot.getElementsByClassName('stage');
+          var s;
+          for (s = 0; s < stages.length; s += 2) {
+            var sectionIndex = Math.floor(s / 2);
+            var section = GEO.sections[sectionIndex];
+            if (!section) { continue; }
+            var stageEl = stages[s];
+            if (section.mode === 'toolbarPanel') {
+              var toolbar = stageEl.getElementsByClassName('chrome-toolbar')[0];
+              var r, k;
+              for (r = 0; r < section.rows.length; r++) {
+                var row = section.rows[r];
+                if (row.k === 'switchRow') { continue; }
+                for (k = 0; k < row.els.length; k++) {
+                  var o = row.els[k].o;
+                  var el = toolbar.children[o];
+                  snapshot['s' + s + 'o' + o] = { top: el.style.top, height: el.style.height };
+                }
+              }
+            } else if (includeCentered && section.mode === 'centeredBlock') {
+              var rr, kk;
+              for (rr = 0; rr < section.rows.length; rr++) {
+                var crow = section.rows[rr];
+                for (kk = 0; kk < crow.els.length; kk++) {
+                  var co = crow.els[kk].o;
+                  var cel = stageEl.children[co];
+                  snapshot['c' + s + 'o' + co] = { top: cel.style.top, height: cel.style.height };
+                }
+              }
+            }
+          }
+          return JSON.stringify(snapshot);
+        }
+
+        function __verifyRestored(snapshotJson, includeCentered) {
+          var snapshot = JSON.parse(snapshotJson);
+          var mismatches = [];
+          var checked = 0;
+          var chromeRoot = document.getElementsByClassName('viewer-chrome')[0];
+          var stages = chromeRoot.getElementsByClassName('stage');
+          var s;
+          for (s = 0; s < stages.length; s += 2) {
+            var sectionIndex = Math.floor(s / 2);
+            var section = GEO.sections[sectionIndex];
+            if (!section) { continue; }
+            var stageEl = stages[s];
+            if (section.mode === 'toolbarPanel') {
+              var toolbar = stageEl.getElementsByClassName('chrome-toolbar')[0];
+              var r, k;
+              for (r = 0; r < section.rows.length; r++) {
+                var row = section.rows[r];
+                if (row.k === 'switchRow') { continue; }
+                for (k = 0; k < row.els.length; k++) {
+                  var o = row.els[k].o;
+                  var el = toolbar.children[o];
+                  var key = 's' + s + 'o' + o;
+                  var expected = snapshot[key];
+                  checked++;
+                  if (el.style.top !== expected.top || el.style.height !== expected.height) {
+                    mismatches.push(key + ' top=' + el.style.top + '(exp ' + expected.top + ') height=' + el.style.height + '(exp ' + expected.height + ')');
+                  }
+                }
+              }
+            } else if (includeCentered && section.mode === 'centeredBlock') {
+              var rr, kk;
+              for (rr = 0; rr < section.rows.length; rr++) {
+                var crow = section.rows[rr];
+                for (kk = 0; kk < crow.els.length; kk++) {
+                  var co = crow.els[kk].o;
+                  var cel = stageEl.children[co];
+                  var ckey = 'c' + s + 'o' + co;
+                  var cexpected = snapshot[ckey];
+                  checked++;
+                  if (cel.style.top !== cexpected.top || cel.style.height !== cexpected.height) {
+                    mismatches.push(ckey + ' top=' + cel.style.top + '(exp ' + cexpected.top + ') height=' + cel.style.height + '(exp ' + cexpected.height + ')');
+                  }
+                }
+              }
+            }
+          }
+          return JSON.stringify({ checked: checked, mismatches: mismatches.slice(0, 20) });
+        }
+    """.trimIndent()
+
     /** switchRow 4요소 중 track([JsRow.els] index 2)·thumb(index 3)의 재센터링 top 을 [JsComputedRow.trackTop]/[JsComputedRow.thumbTop] 과 대조한다. */
     private val switchRowVerifierJs = """
         function __verifySwitchRowTrackThumb(fsToken) {
@@ -265,10 +361,12 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val result = json.decodeFromString<VerifyResult>(harness.evalString("__verifyElements(115, true)"))
 
             assertWithMessage("불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
-            // 1305(toolbarPanel 45섹션 rows.n 합) + 15(centeredBlock 5섹션 rows.n 합) — 독립
-            // 손계산 총량 pin(§2.7 요구, EN-4 의 registeredCount 산식과 동형 재사용).
-            assertWithMessage("검사된 요소 수가 정확 총량 pin(1320) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
-                .that(result.checked).isEqualTo(1320)
+            // 1305(toolbarPanel 45섹션 rows.n 합) + 15(centeredBlock 5섹션 rows.n 합) − 120
+            // (switchRow 30 인스턴스 × 4 요소 — 이 검증에서 제외, 전용 축이 별도 담당) = 1200.
+            // switchRow 30 인스턴스 산출: DRAW 계열 3변형(기본/형광펜/지우개) × 5밀도 ×
+            // Section0+Section4 2개 = 30(독립 손계산 총량 pin, §2.7 요구).
+            assertWithMessage("검사된 요소 수가 정확 총량 pin(1200) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
+                .that(result.checked).isEqualTo(1200)
         }
     }
 
@@ -287,16 +385,23 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
     // ===== fsBase 왕복 — 전 요소 verbatim 복원 =====
 
     @Test
-    fun `EN-8 apply(115) 다음 apply(100) 후 전 등록 요소가 compute(100) 과 불일치 0건이다(왕복 복원)`() {
+    fun `EN-8 apply(115) 다음 apply(100) 후 전 등록 요소가 재기입 전 원본 인라인 문자열과 verbatim 동일하다(왕복 복원)`() {
         DomStubApplyHarness.withStub(stubRoot) { harness ->
-            harness.evaluate(elementVerifierJs)
+            harness.evaluate(snapshotVerifierJs)
+            val snapshot = harness.evalString("__captureOriginal(true)")
+
             harness.apply(115)
             harness.apply(100)
-            val result = json.decodeFromString<VerifyResult>(harness.evalString("__verifyElements(100, true)"))
+            val result = json.decodeFromString<VerifyResult>(
+                harness.evalString("__verifyRestored(${jsonStringLiteral(snapshot)}, true)")
+            )
 
             assertWithMessage("왕복 복원 후 불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
-            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1320) 과 다르다")
-                .that(result.checked).isEqualTo(1320)
+            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1200) 과 다르다")
+                .that(result.checked).isEqualTo(1200)
         }
     }
+
+    /** [s] 를 Rhino 재평가용 JS 문자열 리터럴로 감싼다(스냅샷 JSON 을 [DomStubApplyHarness.evalString] 인자로 되돌려 넣기 위함). */
+    private fun jsonStringLiteral(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }

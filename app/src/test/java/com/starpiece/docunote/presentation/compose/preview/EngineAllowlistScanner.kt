@@ -44,10 +44,11 @@ internal object EngineAllowlistScanner {
         "fsTokens", "typescale", "lineCounts", "sections", "tabBandByLc", "tabBandDeltaDp",
         "s", "mode", "pad", "tabs", "rows", "centerY",
         "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "n", "addr", "titleAddr", "subAddr", "r", "l",
+        "els", "o", "dy", "m",
         // compute() 산출 필드
-        "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH",
+        "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH", "trackTop", "thumbTop",
         // ES5 표준 배열/객체 멤버
-        "length", "push", "hasOwnProperty", "children",
+        "length", "push", "hasOwnProperty", "children", "indexOf", "substring",
         // apply() 전용 DOM 표면 + 캐시 마커
         "style", "__dnT", "__dnH", "getElementsByClassName", "getElementsByTagName",
         // 엔진 export 멤버

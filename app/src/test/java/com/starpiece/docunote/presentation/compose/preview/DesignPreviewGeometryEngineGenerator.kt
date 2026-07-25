@@ -19,22 +19,24 @@ import com.starpiece.docunote.presentation.compose.preview.DesignPreviewChromeMo
  *
  * **주소화 모델 — positional order-manifest**: 각 [RowRecord] 가 emit 한 패널-직속 자식 div
  * 는 [RowRecorder] 가 emit 순서로 부여한 전역 서수([RowElement.ordinal])를 그대로 주소로
- * 싣는다(`addr`, switchRow 는 `titleAddr`/`subAddr` 2개) — `apply()` 는 그 서수를
- * `panelEl.children[ord]` 로 직접 해석한다. 탭 밴드([RowRecorder] 인스턴스 하나)와 콘텐츠
- * 영역(별도 인스턴스)은 서수 공간을 나눠 쓰므로, 콘텐츠 행의 서수에는 탭 밴드가 등록한 요소
- * 수만큼 오프셋을 더해 결합한다(centeredBlock 은 `libraryAppBar` 가 emit 하는 비-recorder
- * 래퍼 div 1개만큼 오프셋을 더한다).
+ * 싣는다 — `apply()` 는 그 서수를 `panelEl.children[ord]` 로 직접 해석한다. 탭 밴드
+ * ([RowRecorder] 인스턴스 하나)와 콘텐츠 영역(별도 인스턴스)은 서수 공간을 나눠 쓰므로,
+ * 콘텐츠 행의 서수에는 탭 밴드가 등록한 요소 수만큼 오프셋을 더해 결합한다(centeredBlock 은
+ * `libraryAppBar` 가 emit 하는 비-recorder 래퍼 div 1개만큼 오프셋을 더한다). 서수는 두
+ * 경로로 노출된다 — 레거시 축소 노출 `addr`/`titleAddr`/`subAddr`([ADDRESSED_KINDS] 로 한정,
+ * EN-4/EN-6 이 소비)와, 그 상위 집합인 `els[]`([RowRecord.elements] 전수, kind 무관 — `apply()`
+ * 의 실 재기입 대상은 이 배열이다).
  *
- * **주소화 범위(현 설계의 의도적 축소, 알려진 간극)**: `apply()` 는 텍스트가 폰트 스케일에
- * 따라 실제로 자라는 행(switchRow 제목/설명, outlinedButton, dropdown, segmented 컨테이너,
- * 탭 라벨, centeredBlock 3행)의 DOM 요소만 직접 재기입한다. 성장하지 않는 형제 행(구분선·
- * 스와치·아이콘 버튼 등, 계급 C/D)의 하류 y-전파(cursor 재배치)는 `apply()` DOM 재기입
- * 대상이 아니다 — 따라서 fs≠1.0 표시 상태에서 성장 행과 비성장 형제 행 사이의 상대 배치는
- * 기준점과 달라질 수 있고, `apply()` 자체가 자동 게이트 비대상(EN 스위트는 `compute()` 만
- * 호출)이라 이 간극은 자동 GREEN 으로 덮이지 않는다 — 그 시각 정합의 1차 게이트는 브라우저
- * 재열람(fs≠1.0 수동 확인)이다. `compute()` 는 이 축소와 무관하게 **전 행**(성장·고정 모두)의
- * 세로 누적을 정확히 산출한다 — switchRow 뒤 행의 y 는 앞선 성장분을 반영해 올바르게
- * 계산되고, 다만 그 값이 비성장 형제 행의 DOM top 재기입으로 이어지지 않을 뿐이다.
+ * **`apply()` 의 재기입 범위 — 전 요소**: switchRow 를 제외한 모든 행은 `els[]` 를 순회해
+ * 요소별 [ElementHeightMode] 태그(`n`=top 만, `r`=행 높이 추종, `t:<role>`=자기 typescale
+ * role 추종)로 top(+height)을 재기입한다 — 성장 행이든 고정 행이든(구분선·스와치·아이콘
+ * 버튼·슬라이더 track/fill/thumb/tick 등) 예외 없이 자기 서수의 top 을 매 `apply()` 호출마다
+ * 다시 쓴다("(라) apply 전 요소 전파"). switchRow 는 제목/설명(텍스트 wrap-aware 센터링,
+ * 기존 산식 그대로)과 track/thumb(row 성장분의 절반만큼 미는 재센터링 — `entry.trackTop`/
+ * `entry.thumbTop`, [RowElement.dyDp] 의 fs=1.0 오프셋 차만으로 유도해 별도 상수 없이
+ * 성립한다)를 별도 산식으로 처리한다. `compute()` 는 이 재기입 대상 확장과 무관하게 항상
+ * **전 행**(성장·고정 모두)의 세로 누적을 정확히 산출해 왔다 — 이제 `apply()` 가 그 산출을
+ * 완전히 반영한다.
  */
 internal object DesignPreviewGeometryEngineGenerator {
 
@@ -42,20 +44,14 @@ internal object DesignPreviewGeometryEngineGenerator {
     private val PANEL_PADDING_DP = DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
 
     /**
-     * `apply()` 가 실제로 재기입하는 행 종류 — toolbarPanel 컨텍스트의 성장 행 5종
-     * (switchRow/outlinedButton/dropdown/segmented/tab) + centeredBlock 컨텍스트의 3행 전부
-     * (libraryEmptyIcon 은 고정이지만 이 컨텍스트에서는 항상 주소를 싣는다). 이 집합 밖 행은
-     * `addr:-1`(미주소)로 emit 된다 — [RowRecord.elements] 자체는 모든 패널-직속 div 를 이미
-     * 서수로 등록하므로, 이 집합은 "등록"이 아니라 "GEO 에 주소를 노출할지"만 가른다.
-     *
-     * (가) 재분류(label/valueRow/textFieldGridRow/shapeGridRow)로 성장 행이 늘었지만 이 집합은
-     * 그대로다 — 다중 요소 행(valueRow 2개·textFieldGridRow 필드×2·shapeGridRow 항목 수만큼)의
-     * 주소 노출은 `addr` 단일 필드로 표현할 수 없어(현 GEO 스키마는 행당 최대 2주소 —
-     * `titleAddr`/`subAddr`, switchRow 전용) 요소 전 재기입("(라) apply 전 요소 전파")과 같은
-     * 작업 단위로 스키마를 확장해야 한다 — 이 집합 확대는 그 확장의 몫이다.
-     * `DesignPreviewGeometryEngineManifestGateTest` 는 이 경계를 [RowRecord.elements] 총수
-     * ([JsRow.n]) 기반 별도 불변식으로 검증한다(`apply()` DOM 재기입 미대상 성장 행 존재는
-     * 알려진 간극).
+     * `addr`/`titleAddr`/`subAddr`(레거시 축소 노출, 행당 최대 2주소) 를 emit 받는 행 종류 —
+     * toolbarPanel 컨텍스트의 성장 행 5종(switchRow/outlinedButton/dropdown/segmented/tab) +
+     * centeredBlock 컨텍스트의 3행 전부(libraryEmptyIcon 은 고정이지만 이 컨텍스트에서는 항상
+     * 주소를 싣는다). 이 집합은 `apply()` 의 실 재기입 대상이 **아니다** — 재기입은 `els[]`
+     * (kind 무관, [RowRecord.elements] 전수)가 담당한다. 이 집합은 `DesignPreviewGeometryEngineManifestGateTest`
+     * (EN-4)/`DesignPreviewGeometryEngineBaseEquivalenceGateTest`(EN-6)가 소비하는 fs=1.0 실
+     * DOM 값 zip 축소 노출로만 남아 있다(단일/이중 요소 행만 그 두 필드로 표현 가능해, 다중
+     * 요소 행(valueRow/textFieldGridRow/shapeGridRow)은 애초에 이 집합에 들지 않는다).
      */
     internal val ADDRESSED_KINDS = setOf(
         "switchRow", "outlinedButton", "dropdown", "segmented", "tab",
@@ -63,6 +59,19 @@ internal object DesignPreviewGeometryEngineGenerator {
     )
 
     private fun jsStr(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    /**
+     * [ElementHeightMode] 를 `els[].m` 압축 문자열로 인코딩한다 — `apply()` 의 generic 요소
+     * 루프가 이 문자열 접두로 분기한다(`"n"`=top 만, `"r"`=행 높이 추종, `"t:<role>"`=자기
+     * typescale role 추종). [ElementHeightMode.SwitchRowSpecial] 은 switchRow 전용 4요소용
+     * 마커로만 emit 될 뿐 generic 루프가 소비하지 않는다(별도 track/thumb 재센터링 산식).
+     */
+    private fun modeTag(mode: ElementHeightMode): String = when (mode) {
+        ElementHeightMode.None -> "n"
+        ElementHeightMode.Row -> "r"
+        is ElementHeightMode.Text -> "t:${mode.role}"
+        ElementHeightMode.SwitchRowSpecial -> "s"
+    }
 
     /** [values] 를 라운드트립 정확 표기(`Double.toString()`)로 JS 배열 리터럴 텍스트로 만든다. */
     private fun jsDoubleArray(values: List<Double>): String =
@@ -72,9 +81,9 @@ internal object DesignPreviewGeometryEngineGenerator {
 
     /**
      * [row] 하나의 GEO 리터럴 — [row.elements] 가 이미 보유한 전역 서수에 [elementOrdinalOffset]
-     * 을 더해 `addr`(단일 요소 주소, switchRow 는 `titleAddr`+`subAddr`)로 emit 한다.
-     * [ADDRESSED_KINDS] 밖 행은 요소를 이미 등록했더라도 `-1`(미주소)을 emit 한다 — `apply()`
-     * 의 재기입 대상 집합은 이 함수가 아니라 그 집합 자체가 정의한다.
+     * 을 더한 두 표기를 함께 emit 한다: 레거시 축소 노출 `addr`/`titleAddr`+`subAddr`
+     * ([ADDRESSED_KINDS] 밖은 `-1`, EN-4/EN-6 전용) 와, `apply()` 가 실제로 순회하는 `els[]`
+     * (kind 무관 전 요소, 서수+[RowElement.dyDp]+[modeTag] 인코딩).
      */
     private fun rowLiteral(row: RowRecord, elementOrdinalOffset: Int): String {
         val texts = row.texts.joinToString(prefix = "[", postfix = "]") { t ->
@@ -88,9 +97,14 @@ internal object DesignPreviewGeometryEngineGenerator {
         } else {
             "addr:${ordAt(0)}"
         }
+        // kind·addr 노출 여부와 무관하게 이 행이 등록한 패널-직속 요소 전수를 노출한다 —
+        // apply() 의 전 요소 전파("(라)")가 addr 축소 노출이 아니라 이 배열을 순회한다.
+        val els = row.elements.joinToString(prefix = "[", postfix = "]") { el ->
+            "{o:${el.ordinal + elementOrdinalOffset},dy:${el.dyDp},m:${jsStr(modeTag(el.heightMode))}}"
+        }
         return "{k:${jsStr(row.kind)},g:${row.growthClass.isGrowing},c:${jsStr(combine)}," +
             "texts:$texts,minH:${row.minH},fix:${row.fixedHeightDp},gap:${row.gapAfterDp}," +
-            "vp:${row.vPad},n:${row.elements.size},$addrFields}"
+            "vp:${row.vPad},n:${row.elements.size},$addrFields,els:$els}"
     }
 
     // ===== toolbarPanel / centeredBlock 섹션 데이터 소스 (RowRecorder 부수 출력 재사용) =====
@@ -252,11 +266,12 @@ internal object DesignPreviewGeometryEngineGenerator {
     /**
      * `DocunoteGeometryEngine` 엔진 텍스트 — ES5 `function(){}` 작법만 사용한다.
      * `compute(fsToken)` 은 [GEO] 만 입력으로 받는 순수 함수(DOM 무접촉), `apply(fsToken)` 은
-     * `compute` 결과를 class+occurrence 주소로 DOM 에 재기입한다. `fsToken` 이 기준점(100)이면
-     * `apply` 는 최초 재기입 직전에 캐시한 원본 인라인 **문자열**을 그대로 되써 복원한다
-     * (기준점 인라인 선언 문자열까지 원본과 동일 — 수치 왕복 재직렬화 없음). 미등록 fsToken·
-     * 주소 해석 실패·뷰어 chrome 루트 부재는 전부 즉시 `throw` 다(fail-loud — 값 층 단독
-     * 전환이나 일부 행만 동결된 부분 상태를 무음으로 남기지 않는다).
+     * `compute` 결과를 positional order-manifest 서수로 DOM 에 재기입한다 — switchRow 를
+     * 제외한 모든 행은 `els[]` 전 요소를 순회해 top(+height)을 재기입한다("(라) apply 전 요소
+     * 전파"). `fsToken` 이 기준점(100)이면 `apply` 는 최초 재기입 직전에 캐시한 원본 인라인
+     * **문자열**을 그대로 되써 복원한다(기준점 인라인 선언 문자열까지 원본과 동일 — 수치 왕복
+     * 재직렬화 없음). 미등록 fsToken·주소 해석 실패·뷰어 chrome 루트 부재는 전부 즉시 `throw`
+     * 다(fail-loud — 값 층 단독 전환이나 일부 행만 동결된 부분 상태를 무음으로 남기지 않는다).
      */
     private fun engineText(): String = """
         var DocunoteGeometryEngine = (function () {
@@ -308,6 +323,30 @@ internal object DesignPreviewGeometryEngineGenerator {
           // 끝난 뒤, 이 함수들이 반환 직전에 section.s 를 단 한 번만 곱해 수행한다(사상은
           // 섹션 자기 배율 곱 1벌로 5밀도를 커버).
 
+          // row.els[] 전 요소의 (top, height|null) — [dp] 공간에서 top = y + el.dy, height 는
+          // heightMode 태그(els[].m)로 분기한다: 'r'(행 높이 rh 추종) / 't:<role>'(자기
+          // typescale role 의 단일 줄 높이 lh(role,i) 추종, lc 는 role 슬롯이 lcRef 를 두지
+          // 않으므로 항상 1) / 'n'(top 만, height 는 emit 시점 값 유지) / 's'(switchRow 전용
+          // 마커 — 이 함수가 아니라 computeToolbarSection 의 switchRow 분기가 처리하므로
+          // 건너뛴다). 반환 직전 section.s 를 곱해 px 로 사상한다.
+          function computeRowElements(row, y, rh, i, s) {
+            var out = [];
+            var k;
+            for (k = 0; k < row.els.length; k++) {
+              var el = row.els[k];
+              if (el.m === 's') { continue; }
+              var top = (y + el.dy) * s;
+              var height = null;
+              if (el.m === 'r') {
+                height = rh * s;
+              } else if (el.m.indexOf('t:') === 0) {
+                height = lh(el.m.substring(2), i) * s;
+              }
+              out.push({ o: el.o, top: top, height: height });
+            }
+            return out;
+          }
+
           function computeToolbarSection(section, i) {
             var bandH = tabBandHeightDp(section, i);
             var y = bandH + section.pad;
@@ -325,6 +364,17 @@ internal object DesignPreviewGeometryEngineGenerator {
                 entry.titleH = titleH * section.s;
                 entry.subTop = (textTop + titleH) * section.s;
                 entry.subH = subH * section.s;
+                // track/thumb 은 자기 크기가 fs 와 무관한 고정 widget 이라, 행이 자랄 때
+                // "중심을 유지한 채 성장분의 절반만큼 밀린다" — fs=1.0 시점의 dy(el.dy, emit
+                // 시점 divTop-rowTop)에 그 절반(growth/2)만 더하면 되므로 트랙 높이 같은 별도
+                // 상수가 없어도 유도된다(row.minH 는 fs=1.0 에서 rh 와 항상 같다 — switchRow
+                // rowHeight 인자가 그대로 minH 로 전달되고, fs=1.0 은 그 값이 텍스트+vPad 합과
+                // 항등이거나 클램프로 그 값 자체가 나오므로).
+                var half = (rh - row.minH) / 2;
+                entry.trackTop = (y + row.els[2].dy + half) * section.s;
+                entry.thumbTop = (y + row.els[3].dy + half) * section.s;
+              } else {
+                entry.els = computeRowElements(row, y, rh, i, section.s);
               }
               rows.push(entry);
               y = y + rh + row.gap;
@@ -346,8 +396,14 @@ internal object DesignPreviewGeometryEngineGenerator {
             var y = section.centerY - total / 2;
             var rows = [];
             for (r = 0; r < section.rows.length; r++) {
-              rows.push({ top: y * section.s, height: heights[r] * section.s });
-              y = y + heights[r] + section.rows[r].gap;
+              var row = section.rows[r];
+              var h = heights[r];
+              rows.push({
+                top: y * section.s,
+                height: h * section.s,
+                els: computeRowElements(row, y, h, i, section.s)
+              });
+              y = y + h + row.gap;
             }
             return { rows: rows };
           }
@@ -406,6 +462,18 @@ internal object DesignPreviewGeometryEngineGenerator {
             return el;
           }
 
+          // row.els[]/computed 의 els[] 를 함께 순회하며 요소별 setBox/restoreBox 를 적용한다
+          // — switchRow 를 제외한 모든 행이 이 경로 하나로 재기입된다(고정 행도 top 만 다시
+          // 쓰인다, "(라) apply 전 요소 전파").
+          function applyRowElements(panelEl, computedEls, fsBase) {
+            var k;
+            for (k = 0; k < computedEls.length; k++) {
+              var ce = computedEls[k];
+              var el = addressedEl(panelEl, ce.o);
+              if (fsBase) { restoreBox(el); } else { setBox(el, ce.top, ce.height); }
+            }
+          }
+
           function applyToolbarSection(stageEl, section, computed, fsBase) {
             var toolbar = stageEl.getElementsByClassName('chrome-toolbar')[0];
             var t;
@@ -418,15 +486,20 @@ internal object DesignPreviewGeometryEngineGenerator {
               var row = section.rows[r];
               var e = computed.rows[r];
               if (row.k === 'switchRow') {
-                var titleEl = addressedEl(toolbar, row.titleAddr);
-                var subEl = addressedEl(toolbar, row.subAddr);
-                if (fsBase) { restoreBox(titleEl); restoreBox(subEl); } else {
+                var titleEl = addressedEl(toolbar, row.els[0].o);
+                var subEl = addressedEl(toolbar, row.els[1].o);
+                var trackEl = addressedEl(toolbar, row.els[2].o);
+                var thumbEl = addressedEl(toolbar, row.els[3].o);
+                if (fsBase) {
+                  restoreBox(titleEl); restoreBox(subEl); restoreBox(trackEl); restoreBox(thumbEl);
+                } else {
                   setBox(titleEl, e.titleTop, e.titleH);
                   setBox(subEl, e.subTop, e.subH);
+                  setBox(trackEl, e.trackTop, null);
+                  setBox(thumbEl, e.thumbTop, null);
                 }
-              } else if (row.addr >= 0) {
-                var el = addressedEl(toolbar, row.addr);
-                if (fsBase) { restoreBox(el); } else { setBox(el, e.top, e.height); }
+              } else {
+                applyRowElements(toolbar, e.els, fsBase);
               }
             }
           }
@@ -434,10 +507,7 @@ internal object DesignPreviewGeometryEngineGenerator {
           function applyCenteredBlock(stageEl, section, computed, fsBase) {
             var r;
             for (r = 0; r < section.rows.length; r++) {
-              var row = section.rows[r];
-              var e = computed.rows[r];
-              var el = addressedEl(stageEl, row.addr);
-              if (fsBase) { restoreBox(el); } else { setBox(el, e.top, row.g ? e.height : null); }
+              applyRowElements(stageEl, computed.rows[r].els, fsBase);
             }
           }
 
