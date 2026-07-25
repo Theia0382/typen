@@ -35,11 +35,23 @@ internal object GeometryEngineBlockExtractor {
 internal data class JsRowText(val r: String, val l: String? = null)
 
 /**
+ * 행이 emit 한 패널-직속 자식 div 하나의 GEO 노출 — [RowElement.ordinal]([o])·
+ * [RowElement.dyDp]([dy])·[RowElement.heightMode] 를 압축 문자열로 인코딩한 [m]("n"=`None`,
+ * "r"=`Row`, "t:<role>"=`Text(role)`, "s"=`SwitchRowSpecial` — switchRow 4요소 전용, apply()
+ * 가 별도 산식으로 처리하므로 이 문자열 자체를 소비하지 않는다)로 구성된다. [k]([RowRecord.kind])
+ * 와 무관하게 **모든 행**이 자신이 등록한 요소 전수를 이 배열로 노출한다("(라) apply 전 요소
+ * 전파"의 데이터 기반 — `addr`/`titleAddr`/`subAddr` 처럼 특정 kind 로 노출을 제한하지 않는다).
+ */
+@Serializable
+internal data class JsElement(val o: Int, val dy: Double, val m: String)
+
+/**
  * `n` 은 이 행이 emit 한 패널-직속 자식 div 총수([RowRecord.elements] 크기 그대로) — 성장
  * 여부·주소화 여부와 무관하게 실 DOM 등록 개수를 노출해, EN-4 가 GEO 등록 총량과 실 DOM 직속
  * 자식 총수를 대조할 수 있게 한다. `addr`(단일 요소 주소, -1 은 미주소)/`titleAddr`+`subAddr`
  * (switchRow 전용)는 positional order-manifest 서수 — `apply()` 가 `panelEl.children[addr]`
- * 로 직접 해석한다.
+ * 로 직접 해석한다(EN-4/EN-6 이 소비하는 레거시 축소 노출). [els] 는 그 상위 집합 —
+ * [RowRecord.elements] 전수를 kind 무관하게 노출하는 전 요소 노출이다(EN-8 이 소비).
  */
 @Serializable
 internal data class JsRow(
@@ -53,7 +65,8 @@ internal data class JsRow(
     val n: Int = 0,
     val addr: Int = -1,
     val titleAddr: Int = -1,
-    val subAddr: Int = -1
+    val subAddr: Int = -1,
+    val els: List<JsElement> = emptyList()
 )
 
 @Serializable
@@ -66,6 +79,10 @@ internal data class JsSection(
     val rows: List<JsRow>? = null
 )
 
+/** [JsRow.els] 의 원소별 `compute()` 산출 — [top]/[height]는 이미 `section.s` 로 스케일된 px, [o] 는 [JsElement.o] 그대로(주소 재해석 없이 바로 소비). [height] 는 `None` 모드 요소는 `null`("top 만 재기입"). */
+@Serializable
+internal data class JsComputedElement(val o: Int, val top: Double, val height: Double? = null)
+
 @Serializable
 internal data class JsComputedRow(
     val top: Double,
@@ -73,7 +90,10 @@ internal data class JsComputedRow(
     val titleTop: Double? = null,
     val titleH: Double? = null,
     val subTop: Double? = null,
-    val subH: Double? = null
+    val subH: Double? = null,
+    val trackTop: Double? = null,
+    val thumbTop: Double? = null,
+    val els: List<JsComputedElement> = emptyList()
 )
 
 @Serializable
