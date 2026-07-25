@@ -220,18 +220,17 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * fs 성장을 반영한다(`maxRowHeightDp(tabRecords, fs) + 16` — 기하 엔진 `y = bandH + pad`
      * 와 단일 모델, 고정 64dp 는 fs=1.0 전제에서만 성립).
      *
-     * **실측 결과**: 어느 조합도 초과하지 않는다(폐쇄 조합 0건) — DRAW 기본(가장 긴
-     * non-scrolling 체인)조차 fs=2.0/420dpi 에서 chainBottom 602dp 로 최소 예산(640dp)에
-     * 38dp 여유가 있다(제목/설명 lineCount 가 census 상 전 fs 에서 1로 고정돼 있어 line-height
-     * 순수 성장분 + 탭 밴드 성장분(UDQ-9=C 모델, fs=2.0 에서 +24dp) + vPad 성장분(switchRow
-     * Section 0 +16dp, segmented +10dp — §2.2 (나))만 반영되기 때문 — 2줄 wrap 성장은 이
-     * 표에 아직 반영되지 않은 잠정값, `ChromeFontScaleLineCounts` KDoc). 이 실측이 이 시점의
-     * 진실이며, badge span emit 메커니즘 자체는 표시 규칙 8건 + `.chrome-badge-fs` 기본 은닉으로
-     * 검증한다 — 부기가 실재 emit 되지 않는 이 시점에는 산출물에 `chrome-badge-fs` span 이
-     * 0건이어야 정직하다(폐쇄 조합 0건과 emit 0건의 상호 정합).
+     * **실측 결과(R23 — 성장 계급 확대로 폐쇄 조합이 0건→양수로 전환)**: DRAW 기본·형광펜(가장
+     * 긴 non-scrolling 체인 2종)이 420dpi·fs=2.0 에서 chainBottom 650dp 로 최소 예산(640dp)을
+     * 10dp 초과한다 — label/valueRow/shapeGridRow/textFieldGridRow 가 성장 행에 편입되며 그
+     * vPad·line-height 성장분이 DRAW 체인에 누적된 결과다(정확한 성분 분해는 emit 실행 결과
+     * 자체가 SSoT — 산식 재유도 아님). HOME 기본·DRAW 지우개(색상 섹션 부재로 체인이 짧다)는
+     * 여전히 예산 내다. 폐쇄 조합 실재 전환에 따라 badge span 도 정확히 2건 emit 된다(폐쇄
+     * 조합 수 = emit span 수 상호 정합) — 이 전환의 브라우저 표시 확인은 별도 실기기/브라우저
+     * 재열람 절차의 관측 대상이다.
      */
     @Test
-    fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측 0건이 emit 0건과 정합한다`() {
+    fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측이 emit 건수와 정합한다`() {
         val fsTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }
             .filter { it != DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken() }
         assertThat(fsTokens).hasSize(8)
@@ -292,20 +291,22 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
 
         // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점). "폐쇄 조합 0건"이 공유 산식의 공동 붕괴(예: chainBottomDp 가 0 을 반환)로
-        // 나온 vacuous 결론이 아님을 고정값으로 봉인한다 — 행 구성·간격·성장 모델이 바뀌면
-        // 이 리터럴이 RED 로 의식적 재확인을 강제한다.
+        // 성장점, R23 전환 이후 실측 650.0). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로
+        // 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(602.0)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(650.0)
 
-        assertWithMessage(
-            "DS5b 독립 재계산이 예산 초과 조합을 발견했다 — badgeFsSpansFor 산식이 이를 span 으로 " +
-                "emit 해야 하고 이 테스트도 그 실측치로 갱신해야 한다"
-        ).that(overflowCombos).isEqualTo(0)
+        // R23 전환 pin — 성장 계급 확대 이후 DRAW 기본·형광펜(420dpi·fs=2.0) 2combo 가 예산을
+        // 초과한다(독립 재계산 실측, badgeFsSpansFor 와 별도 경로). 이 수가 0 이 아니게 된 것
+        // 자체가 실측 결론이지 결함이 아니다 — emit 된 span 수와의 상호 정합만 확인한다.
+        assertWithMessage("DS5b 독립 재계산 예산 초과 조합 수가 실측 pin(2) 과 다르다")
+            .that(overflowCombos).isEqualTo(2)
 
-        assertWithMessage("폐쇄 조합 0건인데 산출물에 chrome-badge-fs span 이 emit 됐다 — emit/실측 불일치")
+        // 산출물은 Light/Dark 를 각각 별도 stage 로 emit 하므로(동일 profile/variant 조합에
+        // badge() 가 2회 호출된다) 실 span 수는 논리 폐쇄 조합 수의 2배다.
+        assertWithMessage("폐쇄 조합 수(2) x Light/Dark 2 와 산출물에 emit 된 chrome-badge-fs span 수가 다르다 — emit/실측 불일치")
             .that(Regex("""chrome-badge-fs chrome-badge-fs--\d+""").findAll(generatedHtml).count())
-            .isEqualTo(0)
+            .isEqualTo(overflowCombos * 2)
     }
 
     // ===== O-1: emit 순서 =====

@@ -178,10 +178,12 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
                 }
             }
 
-            // 정확 총량 pin — 1800 = (성장 행 155 + toolbarPanel 밴드 45) x fs 9. 스코프가
-            // 부분 붕괴(행·섹션 누락)해도 GREEN 으로 남지 않게 한다.
-            assertWithMessage("검사된 성장 행(밴드 포함) 수가 정확 총량 pin(1800) 과 다르다")
-                .that(checkedGrowingRows).isEqualTo(1800)
+            // 정확 총량 pin — 4005 = (성장 행 400 + toolbarPanel 밴드 45) x fs 9. label/
+            // valueRow/textFieldGridRow/shapeGridRow 가 성장 행에 편입되며 155 → 400 으로
+            // 늘었다(실행 결과 옮겨적기 — 산식 재유도 아님). 스코프가 부분 붕괴(행·섹션
+            // 누락)해도 GREEN 으로 남지 않게 한다.
+            assertWithMessage("검사된 성장 행(밴드 포함) 수가 정확 총량 pin(4005) 과 다르다")
+                .that(checkedGrowingRows).isEqualTo(4005)
         }
     }
 
