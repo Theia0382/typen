@@ -325,7 +325,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             assertThat(fsDsIndex).isLessThan(viewerCssIndex)
         }
 
-        // badge-fs 표시 블록(D72=A 경로 (b), Stage 36 확장) — fs,ds 45블록 전부보다 뒤, 뷰어
+        // badge-fs 표시 블록(D72=A 경로 (b)) — fs,ds 45블록 전부보다 뒤, 뷰어
         // CSS 시작 마커보다 앞(콘텐츠 소속, 뷰어 마커 구간 밖).
         val badgeFsRuleIndices = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }
             .filter { it != DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken() }
@@ -341,7 +341,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             assertThat(badgeFsIndex).isLessThan(viewerCssIndex)
         }
 
-        // 스크립트 블록 순서(Stage 36 확장, C7 ③ 2블록 확정) — geometry-engine 이 viewer-script
+        // 스크립트 블록 순서(C7 ③ 2블록 확정) — geometry-engine 이 viewer-script
         // 보다 앞(뷰어 setFs 가 엔진 전역을 참조하므로 로드 순서가 선행해야 한다).
         val geometryEngineIndex = generatedHtml.indexOf("<script id=\"geometry-engine\">")
         val viewerScriptIndex = generatedHtml.indexOf("<script id=\"viewer-script\">")

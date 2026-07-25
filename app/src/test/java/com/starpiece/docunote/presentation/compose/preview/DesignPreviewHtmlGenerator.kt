@@ -7,8 +7,9 @@ package com.starpiece.docunote.presentation.compose.preview
  * 출력은 Preview 규약(`docs/design-preview/preview-contract.md`)을 따른다 —
  * 고정 px 프레임(C1) · 단일 배율 dp/sp→px 사상(C2) · 반사 파생 CSS 변수 명명(C3) ·
  * 절대/grid 배치만 허용하는 유동 레이아웃 금지(C4) · GENERATED 배너(C5) · 판정 경계 배너(C6) ·
- * 콘텐츠/뷰어 레이어 분리(C7). [DesignPreviewViewerGenerator] 가 담당하는 뷰어 레이어(툴바·
- * 뷰어 CSS·문서 말미 스크립트)를 이 조립 지점에서 결선한다.
+ * 콘텐츠/뷰어 레이어 분리(C7). [DesignPreviewGeometryEngineGenerator] 가 담당하는 콘텐츠 레이어
+ * 소속 기하 엔진·데이터 스크립트와 [DesignPreviewViewerGenerator] 가 담당하는 뷰어 레이어(툴바·
+ * 뷰어 CSS·뷰어 스크립트)를 이 조립 지점에서 문서 말미에 순서대로(엔진 먼저) 결선한다.
  */
 object DesignPreviewHtmlGenerator {
 
