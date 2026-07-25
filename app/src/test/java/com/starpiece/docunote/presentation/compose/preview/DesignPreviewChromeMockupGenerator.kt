@@ -288,8 +288,18 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private val TEXT_SWATCH_HEX_ROWS = TextColors.palette.map { row -> row.map { it.toArgb().cssHex() } }
         private val HIGHLIGHTER_SWATCH_RGBAS = HighlighterColors.ALL.map { it.cssRgba() }
 
-        /** SegmentedButton 항목 하나 — 선택 시 체크마크, 비선택 시 [inactiveGlyph] 접두(있는 경우)로 emit. */
-        private data class SegItem(val label: String, val selected: Boolean, val inactiveGlyph: String? = null)
+        /**
+         * SegmentedButton 항목 하나 — 선택 시 체크마크, 비선택 시 [inactiveGlyph] 접두(있는 경우)로 emit.
+         *
+         * @property lcRef 이 항목 라벨의 [ChromeFontScaleLineCounts] 행 인스턴스 주소 — 계급 A
+         * 등재 항목만 채운다(비등재 항목은 `null`, [RowRecorder] 가 항상 1줄로 간주).
+         */
+        private data class SegItem(
+            val label: String,
+            val selected: Boolean,
+            val inactiveGlyph: String? = null,
+            val lcRef: String? = null
+        )
 
         // ===== 도형 타입 grid (intrinsic-hug 근사) =====
 
@@ -724,7 +734,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     // ===== 스테이지 프레임 조립 =====
 
-    private enum class ChromeTab(val label: String) {
+    internal enum class ChromeTab(val label: String) {
         HOME("HOME"), DRAW("DRAW"), INSERT("INSERT"), LAYOUT("LAYOUT")
     }
 
@@ -842,16 +852,35 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine("</div>")
     }
 
-    private fun tabRow(activeTab: ChromeTab): String = buildString {
+    /**
+     * [activeTab] 을 강조한 탭 밴드 4개를 emit 한다. [recorderOut] 이 주어지면 탭 4개의 행
+     * 레코드(각 `"tabs.${tab}"` [ChromeFontScaleLineCounts] 주소, 계급 B — RT-1 이 실기기
+     * 관측으로 뒷받침)를 담은 [RowRecorder] 를 전달한다 — `chainBottomDpOut` 과 동형의 부수
+     * 출력 채널이다. 4개 탭은 같은 y 를 공유하는 병렬 행이라(순차 [Cursor] 진행이 아니다)
+     * [DesignPreviewGeometryReference.maxRowHeightDp] 로 소비한다.
+     */
+    internal fun tabRow(activeTab: ChromeTab, recorderOut: ((RowRecorder) -> Unit)? = null): String {
+        val recorder = RowRecorder()
         val tabWidthDp = TOOLBAR_WIDTH_DP / ChromeTab.entries.size
-        ChromeTab.entries.forEachIndexed { index, tab ->
-            val active = tab == activeTab
-            val stateClass = if (active) "chrome-tab--active" else "chrome-tab--inactive"
-            appendLine(
-                "<div class=\"chrome-tab $stateClass\" style=\"left:${(index * tabWidthDp).px()}; " +
-                    "width:${tabWidthDp.px()}; height:${TAB_ROW_HEIGHT_DP.px()};\">${tab.label}</div>"
-            )
+        val html = buildString {
+            ChromeTab.entries.forEachIndexed { index, tab ->
+                val active = tab == activeTab
+                val stateClass = if (active) "chrome-tab--active" else "chrome-tab--inactive"
+                appendLine(
+                    "<div class=\"chrome-tab $stateClass\" style=\"left:${(index * tabWidthDp).px()}; " +
+                        "width:${tabWidthDp.px()}; height:${TAB_ROW_HEIGHT_DP.px()};\">${tab.label}</div>"
+                )
+                recorder.record(
+                    kind = "tab",
+                    growthClass = RowGrowthClass.B,
+                    gapAfterDp = 0.0,
+                    texts = listOf(RowTextSlot("title-small", "tabs.${tab.name.lowercase()}")),
+                    minH = TAB_ROW_HEIGHT_DP
+                )
+            }
         }
+        recorderOut?.invoke(recorder)
+        return html
     }
 
     /**
@@ -911,6 +940,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     private inner class Cursor(private val spacing: Double, var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
 
         /**
+         * 이 Cursor 가 진행하며 적재하는 행 레코드 — [advance] 로 y 를 전진시키는 그 자리에서
+         * [advanceRecording] 이 동시에 [RowRecorder.record] 를 호출한다(emit 문자열과 완전
+         * 독립인 부수 출력, byte 무영향).
+         */
+        val recorder = RowRecorder()
+
+        /**
          * 요소 하나를 emit 한 뒤 `y` 를 [height] + [spacing] 만큼 전진시키는 공용 전진 primitive.
          * Cursor 메서드 내부뿐 아니라, Cursor 위임 없이 직접 HTML 을 emit 하는 호출부(도형
          * grid 등)의 수동 y 전진에도 쓰인다(default 가시성 — private class 소속이라 외부
@@ -920,25 +956,65 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             y += height + spacing
         }
 
+        /**
+         * [advance] 와 [RowRecorder.record] 를 한 호출로 묶는다 — HTML 진행과 계측이 서로
+         * 어긋날 여지를 구조적으로 차단한다(별도 두 호출로 나누면 한쪽만 갱신되는 drift 가
+         * 가능해진다). [gapAfterDp] 기본값은 이 Cursor 의 [spacing] — `swatchGrid`/`shapeGrid`/
+         * `textFieldGrid` 처럼 그룹 내부 행간이 다른 특수 primitive 만 명시적으로 override 한다.
+         */
+        private fun advanceRecording(
+            height: Double,
+            kind: String,
+            growthClass: RowGrowthClass = RowGrowthClass.D,
+            hasDom: Boolean = true,
+            texts: List<RowTextSlot> = emptyList(),
+            combine: TextSlotCombine = TextSlotCombine.SUM,
+            minH: Double = 0.0,
+            gapAfterDp: Double = spacing
+        ) {
+            recorder.record(
+                kind = kind,
+                growthClass = growthClass,
+                gapAfterDp = gapAfterDp,
+                hasDom = hasDom,
+                texts = texts,
+                combine = combine,
+                minH = minH,
+                fixedHeightDp = height
+            )
+            advance(height)
+        }
+
         fun label(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-label\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${LABEL_HEIGHT_DP.px()};\">$text</div>"
             )
-            advance(LABEL_HEIGHT_DP)
+            advanceRecording(LABEL_HEIGHT_DP, kind = "label")
         }
 
         /** 실 `Spacer(Modifier.height(h))` 대응 — `y += h + spacing`(spacedBy 가 Spacer 양측에도 적용). */
         fun spacer(h: Double) {
-            advance(h)
+            advanceRecording(h, kind = "spacer", hasDom = false)
         }
 
-        fun outlinedButton(sb: StringBuilder, text: String) {
+        /**
+         * [lcRef] 가 있으면 이 버튼 라벨은 [ChromeFontScaleLineCounts] 계급 A 등재 행이다 —
+         * `ButtonDefaults.MinHeight`([OUTLINED_BUTTON_HEIGHT_DP]) 클램프 하한 대비 labelLarge
+         * 텍스트 성장을 [DesignPreviewGeometryReference] 가 산출한다.
+         */
+        fun outlinedButton(sb: StringBuilder, text: String, lcRef: String? = null) {
             sb.appendLine(
                 "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${OUTLINED_BUTTON_HEIGHT_DP.px()};\">$text</div>"
             )
-            advance(OUTLINED_BUTTON_HEIGHT_DP)
+            advanceRecording(
+                OUTLINED_BUTTON_HEIGHT_DP,
+                kind = "outlinedButton",
+                growthClass = RowGrowthClass.B,
+                texts = listOf(RowTextSlot("label-large", lcRef)),
+                minH = OUTLINED_BUTTON_HEIGHT_DP
+            )
         }
 
         /** 실 chrome 의 `HorizontalDivider()` 대응 — 1dp 구분선. */
@@ -947,16 +1023,25 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "<div class=\"chrome-divider\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${DIVIDER_HEIGHT_DP.px()};\"></div>"
             )
-            advance(DIVIDER_HEIGHT_DP)
+            advanceRecording(DIVIDER_HEIGHT_DP, kind = "divider")
         }
 
-        /** `TextFieldDefaults.MinHeight`(56dp) — [TEXTFIELD_HEIGHT_DP], 여백 필드와 공유하는 동일 토큰. */
+        /**
+         * `TextFieldDefaults.MinHeight`(56dp) — [TEXTFIELD_HEIGHT_DP], 여백 필드와 공유하는 동일
+         * 토큰. 계급 B(표 불요, bodyLarge 값 텍스트는 census 비대상 — 항상 1줄 전제).
+         */
         fun dropdown(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-dropdown\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
                     "width:${CONTENT_WIDTH_DP.px()}; height:${TEXTFIELD_HEIGHT_DP.px()};\">$text ▾</div>"
             )
-            advance(TEXTFIELD_HEIGHT_DP)
+            advanceRecording(
+                TEXTFIELD_HEIGHT_DP,
+                kind = "dropdown",
+                growthClass = RowGrowthClass.B,
+                texts = listOf(RowTextSlot("body-large")),
+                minH = TEXTFIELD_HEIGHT_DP
+            )
         }
 
         /**
@@ -993,7 +1078,17 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
             }
             sb.appendLine("</div>")
-            advance(SEGMENTED_HEIGHT_DP)
+            // 형제 항목은 같은 y 를 공유하는 병렬 텍스트라 TextSlotCombine.MAX — 어느 한 항목이
+            // 2줄로 자라면 그 항목만이 아니라 컨테이너 전체(모든 형제)가 그 높이를 수용해야
+            // clip 없이 담는다(항목 중 하나라도 잘리면 그 항목의 결함이다).
+            advanceRecording(
+                SEGMENTED_HEIGHT_DP,
+                kind = "segmented",
+                growthClass = RowGrowthClass.B,
+                texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) },
+                combine = TextSlotCombine.MAX,
+                minH = SEGMENTED_HEIGHT_DP
+            )
         }
 
         /**
@@ -1004,7 +1099,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         fun swatchRowSpaceEvenly(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
             emitSpaceEvenlyRow(sb, colorsHex, selectedIndex)
-            advance(SWATCH_SIZE_TEXT_SHAPE_DP)
+            advanceRecording(SWATCH_SIZE_TEXT_SHAPE_DP, kind = "swatchRow")
         }
 
         /**
@@ -1014,7 +1109,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         fun swatchGrid(sb: StringBuilder, rows: List<List<String>>, selectedRowIndex: Int, selectedColIndex: Int) {
             rows.forEachIndexed { rowIndex, rowHexes ->
                 emitSpaceEvenlyRow(sb, rowHexes, if (rowIndex == selectedRowIndex) selectedColIndex else -1)
-                y += SWATCH_SIZE_TEXT_SHAPE_DP + if (rowIndex == rows.lastIndex) spacing else SWATCH_ROW_GAP_DP
+                val gapAfter = if (rowIndex == rows.lastIndex) spacing else SWATCH_ROW_GAP_DP
+                recorder.record(
+                    kind = "swatchGridRow",
+                    growthClass = RowGrowthClass.D,
+                    gapAfterDp = gapAfter,
+                    fixedHeightDp = SWATCH_SIZE_TEXT_SHAPE_DP
+                )
+                y += SWATCH_SIZE_TEXT_SHAPE_DP + gapAfter
             }
         }
 
@@ -1041,7 +1143,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 emitSwatch(sb, x, y, w, SWATCH_SIZE_DRAW_DP, hex, index == selectedIndex)
                 x += w + SWATCH_ROW_GAP_DP
             }
-            advance(SWATCH_SIZE_DRAW_DP)
+            advanceRecording(SWATCH_SIZE_DRAW_DP, kind = "swatchRowCoarse")
         }
 
         /**
@@ -1065,7 +1167,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
                 slotX += slotWidth + SWATCH_ROW_GAP_DP
             }
-            advance(ICON_BUTTON_SLOT_DP)
+            advanceRecording(ICON_BUTTON_SLOT_DP, kind = "iconButtonRow")
         }
 
         /**
@@ -1082,10 +1184,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         fun shapeGrid(sb: StringBuilder, items: List<ShapeGridItem>, selectedIndex: Int?, itemsPerRow: Int = 3) {
             var x = CONTENT_LEFT_DP
+            val gridRowCount = (items.size + itemsPerRow - 1) / itemsPerRow
+            var gridRowIndex = 0
             items.forEachIndexed { index, item ->
                 if (index > 0 && index % itemsPerRow == 0) {
                     x = CONTENT_LEFT_DP
+                    recorder.record(
+                        kind = "shapeGridRow",
+                        growthClass = RowGrowthClass.D,
+                        gapAfterDp = SHAPE_GRID_GAP_DP,
+                        fixedHeightDp = SHAPE_GRID_CELL_HEIGHT_DP
+                    )
                     y += SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP
+                    gridRowIndex++
                 }
                 val width = shapeGridCellWidth(item.label)
                 val cls = if (index == selectedIndex) "chrome-shape-btn chrome-shape-btn--selected" else "chrome-shape-btn"
@@ -1096,7 +1207,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
                 x += width + SHAPE_GRID_GAP_DP
             }
-            advance(SHAPE_GRID_CELL_HEIGHT_DP)
+            check(gridRowIndex == gridRowCount - 1) {
+                "도형 grid 행 계측 불일치 — 산출 행 수 $gridRowCount, 계측 마지막 행 인덱스 $gridRowIndex"
+            }
+            advanceRecording(SHAPE_GRID_CELL_HEIGHT_DP, kind = "shapeGridRow")
         }
 
         /**
@@ -1156,7 +1270,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                         "width:${SLIDER_TICK_SIZE_DP.px()}; height:${SLIDER_TICK_SIZE_DP.px()};\"></div>"
                 )
             }
-            advance(SLIDER_ROW_HEIGHT_DP)
+            advanceRecording(SLIDER_ROW_HEIGHT_DP, kind = "slider")
         }
 
         /**
@@ -1170,7 +1284,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 패딩 없이 Switch 최소 터치 슬롯이 지배 — `DrawTab.kt:141`,`:338`). 텍스트 블록은 행
          * 안에서 수직 센터링해 배치한다.
          */
-        fun switchRow(sb: StringBuilder, title: String, subtitle: String, on: Boolean, rowHeight: Double) {
+        fun switchRow(
+            sb: StringBuilder,
+            title: String,
+            subtitle: String,
+            on: Boolean,
+            rowHeight: Double,
+            titleLcRef: String? = null,
+            subtitleLcRef: String? = null
+        ) {
             val titleHeight = 20.0
             val subtitleHeight = 16.0
             val textWidth = CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP - SWITCH_TEXT_TRACK_GAP_DP
@@ -1202,7 +1324,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "top:${(trackY + thumbInset).px()}; width:${thumbSize.px()}; " +
                     "height:${thumbSize.px()};\"></div>"
             )
-            advance(rowHeight)
+            // 제목·설명 텍스트 슬롯을 TextSlotCombine.SUM 으로 쌓는다 — [rowHeight] 는 호출부가
+            // 실 padding 을 이미 반영해 넘긴 fs=1.0 클램프 하한이므로, 별도 패딩 상수를
+            // 추가하지 않는다(문서화되지 않은 상수를 새로 발명하지 않는다 — KISS).
+            advanceRecording(
+                rowHeight,
+                kind = "switchRow",
+                growthClass = RowGrowthClass.B,
+                texts = listOf(
+                    RowTextSlot("body-medium", titleLcRef),
+                    RowTextSlot("body-small", subtitleLcRef)
+                ),
+                minH = rowHeight
+            )
         }
 
         fun valueRow(sb: StringBuilder, left: String, right: String) {
@@ -1215,7 +1349,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "top:${y.px()}; width:${(CONTENT_WIDTH_DP / 2).px()}; height:${LABEL_HEIGHT_DP.px()}; " +
                     "text-align:right;\">$right</div>"
             )
-            advance(LABEL_HEIGHT_DP)
+            advanceRecording(LABEL_HEIGHT_DP, kind = "valueRow")
         }
 
         /**
@@ -1248,17 +1382,33 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                         "width:${cellWidth.px()}; height:${cellHeight.px()};\">$value mm</div>"
                 )
             }
-            val rows = (fields.size + cols - 1) / cols
-            y += rows * (cellHeight + gap) + spacing - gap
+            val gridRowCount = (fields.size + cols - 1) / cols
+            for (rowIndex in 0 until gridRowCount) {
+                val gapAfter = if (rowIndex == gridRowCount - 1) spacing else gap
+                recorder.record(
+                    kind = "textFieldGridRow",
+                    growthClass = RowGrowthClass.D,
+                    gapAfterDp = gapAfter,
+                    fixedHeightDp = cellHeight
+                )
+                y += cellHeight + gapAfter
+            }
         }
     }
 
     /**
      * HOME 탭 콘텐츠. [chainBottomDpOut] 이 주어지면 [Cursor] 진행이 마지막 요소 뒤에 도달하는
      * 패널-상대 `y`(dp) 를 전달한다 — [nonScrollingTabChainBottomDp] 가 소비하는 부수 출력
-     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체).
+     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체). [rowRecorderOut]
+     * 이 주어지면 이 [Cursor] 가 적재한 행 레코드 전수([RowRecorder])를 전달한다 — 동일한
+     * [Cursor] 진행의 또 다른 부수 출력 채널(값 SSoT 는 여전히 이 함수의 [Cursor] 진행 그
+     * 자체, 재계산 없음). 테스트가 [DesignPreviewGeometryReference] 를 실 emit 진행과
+     * 대조할 수 있도록 `internal` 가시성을 둔다(이 클래스 전체가 test 소스셋 전용 도구).
      */
-    private fun homeTabContent(chainBottomDpOut: ((Double) -> Unit)? = null): String {
+    internal fun homeTabContent(
+        chainBottomDpOut: ((Double) -> Unit)? = null,
+        rowRecorderOut: ((RowRecorder) -> Unit)? = null
+    ): String {
         val c = Cursor(SECTION_SPACING_HOME_DP)
         val html = buildString {
             c.label(this, "폰트 크기")
@@ -1276,6 +1426,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             c.swatchGrid(this, TEXT_SWATCH_HEX_ROWS, selectedRowIndex = 0, selectedColIndex = 0)
         }
         chainBottomDpOut?.invoke(c.y)
+        rowRecorderOut?.invoke(c.recorder)
         return html
     }
 
@@ -1289,27 +1440,32 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      *
      * [chainBottomDpOut] 이 주어지면 이 변형의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
      * 패널-상대 `y`(dp) 를 전달한다 — [nonScrollingTabChainBottomDp] 가 소비하는 부수 출력
-     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체).
+     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체). [rowRecorderOut]
+     * 은 [homeTabContent] 와 동형의 행 레코드 채널이다.
      */
-    private fun drawTabContent(
+    internal fun drawTabContent(
         penConfig: PenConfig = PenConfig.default(),
-        chainBottomDpOut: ((Double) -> Unit)? = null
+        chainBottomDpOut: ((Double) -> Unit)? = null,
+        rowRecorderOut: ((RowRecorder) -> Unit)? = null
     ): String {
         val c = Cursor(SECTION_SPACING_DP)
         val html = buildString {
             c.label(this, "입력 모드")
             // Section 0(입력 모드) 행 52dp = 텍스트 2줄 36 + `padding(vertical=8.dp)`×2 — DrawTab.kt:141.
-            c.switchRow(this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 52.0)
+            c.switchRow(
+                this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 52.0,
+                titleLcRef = "draw.switch0.title", subtitleLcRef = "draw.switch0.subtitle"
+            )
             c.spacer(8.0) // DrawTab.kt:162 — Section 0/1 사이 무조건부 Spacer(8.dp)
             c.label(this, "펜 타입")
             // 비선택 세그먼트는 실 타입 아이콘(Create/Brush/FormatColorFill/Delete)의 근사 글리프를 접두한다.
             c.segmented(
                 this,
                 listOf(
-                    SegItem("펜", penConfig.penType == PenType.PEN, "✏"),
-                    SegItem("압력 펜", penConfig.penType == PenType.PRESSURE_PEN, "🖌"),
-                    SegItem("형광펜", penConfig.penType == PenType.HIGHLIGHTER, "🖍"),
-                    SegItem("지우개", penConfig.penType == PenType.ERASER, "🗑")
+                    SegItem("펜", penConfig.penType == PenType.PEN, "✏", lcRef = "draw.pentype.pen"),
+                    SegItem("압력 펜", penConfig.penType == PenType.PRESSURE_PEN, "🖌", lcRef = "draw.pentype.pressurePen"),
+                    SegItem("형광펜", penConfig.penType == PenType.HIGHLIGHTER, "🖍", lcRef = "draw.pentype.highlighter"),
+                    SegItem("지우개", penConfig.penType == PenType.ERASER, "🗑", lcRef = "draw.pentype.eraser")
                 )
             )
             if (penConfig.penType != PenType.ERASER) {
@@ -1326,9 +1482,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
             }
             // Section 4(스타일러스) 행 48dp = 패딩 없이 Switch 최소 터치 슬롯이 지배 — DrawTab.kt:338.
-            c.switchRow(this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 48.0)
+            c.switchRow(
+                this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 48.0,
+                titleLcRef = "draw.switch4.title", subtitleLcRef = "draw.switch4.subtitle"
+            )
         }
         chainBottomDpOut?.invoke(c.y)
+        rowRecorderOut?.invoke(c.recorder)
         return html
     }
 
@@ -1338,6 +1498,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         LineDash.DASH -> "파선"
         LineDash.DOT -> "점선"
         LineDash.DASH_DOT -> "혼합"
+    }
+
+    /** [LineDash] 의 [ChromeFontScaleLineCounts] 행 인스턴스 주소 접미 — `insert.*Dash.{접미}` 키. */
+    private fun LineDash.lcRefKey(): String = when (this) {
+        LineDash.SOLID -> "solid"
+        LineDash.DASH -> "dash"
+        LineDash.DOT -> "dot"
+        LineDash.DASH_DOT -> "dashDot"
     }
 
     /**
@@ -1354,20 +1522,22 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * [nonScrollingTabChainBottomDp] KDoc 참조) — 부수 출력 채널이다(별도 재계산 없음, 값
      * SSoT 는 이 함수의 [Cursor] 진행 그 자체). INSERT 는 실코드 `verticalScroll` 보유로
      * badge 세로 예산 부기 대상이 아니지만, 채널 자체는 HOME/DRAW 와 대칭으로 유지한다.
+     * [rowRecorderOut] 은 [homeTabContent] 와 동형의 행 레코드 채널이다.
      */
-    private fun insertTabContent(
+    internal fun insertTabContent(
         shapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
         selectedImageStyle: ImageStyle? = null,
         selectedShapeIndex: Int? = null,
-        chainBottomDpOut: ((Double) -> Unit)? = null
+        chainBottomDpOut: ((Double) -> Unit)? = null,
+        rowRecorderOut: ((RowRecorder) -> Unit)? = null
     ): String {
         val c = Cursor(SECTION_SPACING_DP)
         val html = buildString {
         c.label(this, "페이지")
-        c.outlinedButton(this, "⊞ 페이지 나누기")
+        c.outlinedButton(this, "⊞ 페이지 나누기", lcRef = "insert.pageBreakButton")
         c.divider(this)
         c.label(this, "이미지")
-        c.outlinedButton(this, "🖼 갤러리에서 선택")
+        c.outlinedButton(this, "🖼 갤러리에서 선택", lcRef = "insert.imageInsertButton")
         c.divider(this)
         c.label(this, "도형 타입")
         c.shapeGrid(this, SHAPE_GRID_ITEMS, selectedShapeIndex)
@@ -1378,8 +1548,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             c.segmented(
                 this,
                 listOf(
-                    SegItem("없음", selectedImageStyle.border == null),
-                    SegItem("있음", selectedImageStyle.border != null)
+                    SegItem("없음", selectedImageStyle.border == null, lcRef = "insert.imageBorderToggle.none"),
+                    SegItem("있음", selectedImageStyle.border != null, lcRef = "insert.imageBorderToggle.exists")
                 )
             )
             val border = selectedImageStyle.border
@@ -1392,12 +1562,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 c.label(this, "테두리 패턴")
                 c.segmented(
                     this,
-                    LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), border.dashPattern == dash) },
+                    LineDash.entries.map { dash ->
+                        SegItem(dash.mockupLabel(), border.dashPattern == dash, lcRef = "insert.imageBorderDash.${dash.lcRefKey()}")
+                    },
                     small = true
                 )
             }
             c.spacer(4.0) // InsertTab.kt:277 — 자르기 토글 앞 무조건부 Spacer(4.dp)
-            c.outlinedButton(this, "⛶ 자르기")
+            c.outlinedButton(this, "⛶ 자르기", lcRef = "insert.cropToggleButton")
         } else {
             c.label(this, "선 색상")
             c.swatchRowSpaceEvenly(
@@ -1411,7 +1583,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             c.label(this, "선 패턴")
             c.segmented(
                 this,
-                LineDash.entries.map { dash -> SegItem(dash.mockupLabel(), shapeStyle.lineStyle.dashPattern == dash) },
+                LineDash.entries.map { dash ->
+                    SegItem(dash.mockupLabel(), shapeStyle.lineStyle.dashPattern == dash, lcRef = "insert.shapeLineDash.${dash.lcRefKey()}")
+                },
                 small = true
             )
             c.spacer(4.0) // InsertTab.kt:400 — 채우기 섹션 앞 Spacer(4.dp)
@@ -1419,8 +1593,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             c.segmented(
                 this,
                 listOf(
-                    SegItem("없음", shapeStyle.fillStyle.type == FillType.NONE),
-                    SegItem("단색", shapeStyle.fillStyle.type == FillType.SOLID)
+                    SegItem("없음", shapeStyle.fillStyle.type == FillType.NONE, lcRef = "insert.shapeFillType.none"),
+                    SegItem("단색", shapeStyle.fillStyle.type == FillType.SOLID, lcRef = "insert.shapeFillType.solid")
                 )
             )
             if (shapeStyle.fillStyle.type == FillType.SOLID) {
@@ -1434,6 +1608,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         }
         }
         chainBottomDpOut?.invoke(c.y)
+        rowRecorderOut?.invoke(c.recorder)
         return html
     }
 
@@ -1441,26 +1616,45 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * LAYOUT 탭 콘텐츠 — [customMargin] 이 true 면 여백 드롭다운이 "사용자 정의" 로 전환되고
      * 2×2 여백 입력 필드 4개(상단·하단·좌측·우측)가 노출된다(`MarginPreset.CUSTOM` 감지 —
      * `LayoutTab.kt` `detectMarginPreset`/`MarginInputFields` 대응, 사방 20mm 고정 근사).
+     *
+     * [chainBottomDpOut]/[rowRecorderOut] 은 [homeTabContent] 와 동형의 부수 출력 채널이다 —
+     * LAYOUT 은 실코드 `verticalScroll` 보유로 badge 세로 예산 부기 대상이 아니지만, 채널
+     * 자체는 HOME/DRAW/INSERT 와 대칭으로 유지한다.
      */
-    private fun layoutTabContent(customMargin: Boolean = false): String = buildString {
+    internal fun layoutTabContent(
+        customMargin: Boolean = false,
+        chainBottomDpOut: ((Double) -> Unit)? = null,
+        rowRecorderOut: ((RowRecorder) -> Unit)? = null
+    ): String {
         val c = Cursor(SECTION_SPACING_DP)
-        c.label(this, "용지 크기")
-        c.dropdown(this, "A4 (210 x 297 mm)")
-        c.divider(this)
-        c.label(this, "방향")
-        // 신규 문서 기본 PageSettings.orientation = Portrait("세로") — PageSettings.kt:58,83-87
-        c.segmented(this, listOf(SegItem("세로", true), SegItem("가로", false)))
-        c.divider(this)
-        c.label(this, "여백")
-        if (customMargin) {
-            c.dropdown(this, "사용자 정의")
-            c.textFieldGrid(
+        val html = buildString {
+            c.label(this, "용지 크기")
+            c.dropdown(this, "A4 (210 x 297 mm)")
+            c.divider(this)
+            c.label(this, "방향")
+            // 신규 문서 기본 PageSettings.orientation = Portrait("세로") — PageSettings.kt:58,83-87
+            c.segmented(
                 this,
-                listOf("상단" to "20", "하단" to "20", "좌측" to "20", "우측" to "20")
+                listOf(
+                    SegItem("세로", true, lcRef = "layout.orientation.portrait"),
+                    SegItem("가로", false, lcRef = "layout.orientation.landscape")
+                )
             )
-        } else {
-            c.dropdown(this, "보통")
+            c.divider(this)
+            c.label(this, "여백")
+            if (customMargin) {
+                c.dropdown(this, "사용자 정의")
+                c.textFieldGrid(
+                    this,
+                    listOf("상단" to "20", "하단" to "20", "좌측" to "20", "우측" to "20")
+                )
+            } else {
+                c.dropdown(this, "보통")
+            }
         }
+        chainBottomDpOut?.invoke(c.y)
+        rowRecorderOut?.invoke(c.recorder)
+        return html
     }
 
     // ===== Library AppBar (LIBRARY · LIBRARY_EMPTY 공유) =====
@@ -1580,50 +1774,82 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     // ===== Library 빈 상태 =====
 
-    private fun libraryEmptyState(): String = buildString {
-        appendLine(libraryAppBar(showImportIcon = false))
+    /**
+     * [recorderOut] 이 주어지면 icon → title → subtitle 순 3행의 [RowRecorder] 를 전달한다 —
+     * `chainBottomDpOut` 과 동형의 부수 출력 채널. 제목/부제 행은 [ChromeFontScaleLineCounts]
+     * census 비대상(길이가 짧아 wrap 관측이 없어 항상 1줄 전제)이라 계급 B(클램프 하한 = 이
+     * fs=1.0 emit 값)로 기록한다 — [DesignPreviewGeometryReference.centeredBlockTopDp] 가
+     * `blockTop(fs) = centerY − Σh(fs)/2` 를 fs-파라메트릭으로 재산출하는 입력이다.
+     */
+    internal fun libraryEmptyState(recorderOut: ((RowRecorder) -> Unit)? = null): String {
+        val recorder = RowRecorder()
+        val html = buildString {
+            appendLine(libraryAppBar(showImportIcon = false))
 
-        // 아이콘(80dp) + spacer(16) + 제목(headlineSmall lineHeight 32) + spacer(8) +
-        // 부제(bodyMedium lineHeight 20) 수직 블록 전체를 centerY 기준으로 센터링한다
-        // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러 —
-        // 중앙 배치 산술 자체(centerX/centerY = 프레임 절반)는 기존 그대로 유지).
-        val centerX = profile.logicalWidthDp / 2.0
-        val centerY = FULL_HEIGHT_DP / 2.0
-        val iconSizeDp = 80.0
-        val iconTitleGapDp = 16.0
-        val titleHeightDp = 32.0 // headlineSmall lineHeight
-        val titleSubtitleGapDp = 8.0
-        val subtitleHeightDp = 20.0 // bodyMedium lineHeight
-        val totalBlockHeightDp = iconSizeDp + iconTitleGapDp + titleHeightDp +
-            titleSubtitleGapDp + subtitleHeightDp
-        val blockTop = centerY - totalBlockHeightDp / 2.0
-        val iconTop = blockTop
-        val titleTop = iconTop + iconSizeDp + iconTitleGapDp
-        val subtitleTop = titleTop + titleHeightDp + titleSubtitleGapDp
+            // 아이콘(80dp) + spacer(16) + 제목(headlineSmall lineHeight 32) + spacer(8) +
+            // 부제(bodyMedium lineHeight 20) 수직 블록 전체를 centerY 기준으로 센터링한다
+            // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러 —
+            // 중앙 배치 산술 자체(centerX/centerY = 프레임 절반)는 기존 그대로 유지).
+            val centerX = profile.logicalWidthDp / 2.0
+            val centerY = FULL_HEIGHT_DP / 2.0
+            val iconSizeDp = 80.0
+            val iconTitleGapDp = 16.0
+            val titleHeightDp = 32.0 // headlineSmall lineHeight
+            val titleSubtitleGapDp = 8.0
+            val subtitleHeightDp = 20.0 // bodyMedium lineHeight
+            val totalBlockHeightDp = iconSizeDp + iconTitleGapDp + titleHeightDp +
+                titleSubtitleGapDp + subtitleHeightDp
+            val blockTop = centerY - totalBlockHeightDp / 2.0
+            val iconTop = blockTop
+            val titleTop = iconTop + iconSizeDp + iconTitleGapDp
+            val subtitleTop = titleTop + titleHeightDp + titleSubtitleGapDp
 
-        appendLine(
-            "<div class=\"chrome-empty-icon\" style=\"left:${(centerX - iconSizeDp / 2.0).px()}; " +
-                "top:${iconTop.px()}; width:${iconSizeDp.px()}; height:${iconSizeDp.px()}; " +
-                "font-size:${iconSizeDp.px()};\">📄</div>"
-        )
-        appendLine(
-            "<div class=\"chrome-value\" style=\"left:${(centerX - 200.0).px()}; " +
-                "top:${titleTop.px()}; width:${400.0.px()}; height:${titleHeightDp.px()}; " +
-                "text-align:center; font-size: var(--md-sys-typescale-headline-small-size); " +
-                "line-height: var(--md-sys-typescale-headline-small-line-height);\">문서가 없습니다</div>"
-        )
-        appendLine(
-            "<div class=\"chrome-sublabel\" style=\"left:${(centerX - 200.0).px()}; " +
-                "top:${subtitleTop.px()}; width:${400.0.px()}; height:${subtitleHeightDp.px()}; " +
-                "text-align:center; font-size: var(--md-sys-typescale-body-medium-size);\">" +
-                "새 문서를 만들어 시작하세요</div>"
-        )
-        val fabSize = 56.0
-        appendLine(
-            "<div class=\"chrome-fab\" style=\"left:${(profile.logicalWidthDp - fabSize - 24.0).px()}; " +
-                "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
-                "height:${fabSize.px()};\">+</div>"
-        )
+            appendLine(
+                "<div class=\"chrome-empty-icon\" style=\"left:${(centerX - iconSizeDp / 2.0).px()}; " +
+                    "top:${iconTop.px()}; width:${iconSizeDp.px()}; height:${iconSizeDp.px()}; " +
+                    "font-size:${iconSizeDp.px()};\">📄</div>"
+            )
+            recorder.record(
+                kind = "libraryEmptyIcon",
+                growthClass = RowGrowthClass.D,
+                gapAfterDp = iconTitleGapDp,
+                fixedHeightDp = iconSizeDp
+            )
+            appendLine(
+                "<div class=\"chrome-value\" style=\"left:${(centerX - 200.0).px()}; " +
+                    "top:${titleTop.px()}; width:${400.0.px()}; height:${titleHeightDp.px()}; " +
+                    "text-align:center; font-size: var(--md-sys-typescale-headline-small-size); " +
+                    "line-height: var(--md-sys-typescale-headline-small-line-height);\">문서가 없습니다</div>"
+            )
+            recorder.record(
+                kind = "libraryEmptyTitle",
+                growthClass = RowGrowthClass.B,
+                gapAfterDp = titleSubtitleGapDp,
+                texts = listOf(RowTextSlot("headline-small")),
+                minH = titleHeightDp
+            )
+            appendLine(
+                "<div class=\"chrome-sublabel\" style=\"left:${(centerX - 200.0).px()}; " +
+                    "top:${subtitleTop.px()}; width:${400.0.px()}; height:${subtitleHeightDp.px()}; " +
+                    "text-align:center; font-size: var(--md-sys-typescale-body-medium-size);\">" +
+                    "새 문서를 만들어 시작하세요</div>"
+            )
+            recorder.record(
+                kind = "libraryEmptySubtitle",
+                growthClass = RowGrowthClass.B,
+                gapAfterDp = 0.0,
+                texts = listOf(RowTextSlot("body-medium")),
+                minH = subtitleHeightDp
+            )
+            val fabSize = 56.0
+            appendLine(
+                "<div class=\"chrome-fab\" style=\"left:${(profile.logicalWidthDp - fabSize - 24.0).px()}; " +
+                    "top:${(FULL_HEIGHT_DP - fabSize - 24.0).px()}; width:${fabSize.px()}; " +
+                    "height:${fabSize.px()};\">+</div>"
+            )
+        }
+        recorderOut?.invoke(recorder)
+        return html
     }
 
     // ===== 다이얼로그 · Snackbar · 선택 element 메뉴 =====
