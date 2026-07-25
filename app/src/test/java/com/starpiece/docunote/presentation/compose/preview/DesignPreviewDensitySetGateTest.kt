@@ -221,9 +221,10 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * 와 단일 모델, 고정 64dp 는 fs=1.0 전제에서만 성립).
      *
      * **실측 결과**: 어느 조합도 초과하지 않는다(폐쇄 조합 0건) — DRAW 기본(가장 긴
-     * non-scrolling 체인)조차 fs=2.0/420dpi 에서 chainBottom 572dp 로 최소 예산(640dp)에
-     * 68dp 여유가 있다(제목/설명 lineCount 가 census 상 전 fs 에서 1로 고정돼 있어 line-height
-     * 순수 성장분 + 탭 밴드 성장분(fs=2.0 에서 +20dp)만 반영되기 때문 — 2줄 wrap 성장은 이
+     * non-scrolling 체인)조차 fs=2.0/420dpi 에서 chainBottom 602dp 로 최소 예산(640dp)에
+     * 38dp 여유가 있다(제목/설명 lineCount 가 census 상 전 fs 에서 1로 고정돼 있어 line-height
+     * 순수 성장분 + 탭 밴드 성장분(UDQ-9=C 모델, fs=2.0 에서 +24dp) + vPad 성장분(switchRow
+     * Section 0 +16dp, segmented +10dp — §2.2 (나))만 반영되기 때문 — 2줄 wrap 성장은 이
      * 표에 아직 반영되지 않은 잠정값, `ChromeFontScaleLineCounts` KDoc). 이 실측이 이 시점의
      * 진실이며, badge span emit 메커니즘 자체는 표시 규칙 8건 + `.chrome-badge-fs` 기본 은닉으로
      * 검증한다 — 부기가 실재 emit 되지 않는 이 시점에는 산출물에 `chrome-badge-fs` span 이
@@ -295,7 +296,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         // 나온 vacuous 결론이 아님을 고정값으로 봉인한다 — 행 구성·간격·성장 모델이 바뀌면
         // 이 리터럴이 RED 로 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(572.0)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(602.0)
 
         assertWithMessage(
             "DS5b 독립 재계산이 예산 초과 조합을 발견했다 — badgeFsSpansFor 산식이 이를 span 으로 " +
