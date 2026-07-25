@@ -2,11 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import org.junit.Test
-import org.mozilla.javascript.Context
-import java.io.File
 
 /**
  * EN-3(세로 용량) 와 EN-3w(영구 RED-witness) — 커밋 산출물의 텍스트-역할 박스가 폰트 스케일
@@ -14,10 +10,10 @@ import java.io.File
  *
  * (가) 순수 JUnit — 커밋본 `docs/design-preview/index.html` 을 직접 로드한다(Robolectric 비의존,
  * `DesignPreviewGeneratorTest` 가 이미 그 파일을 재생성·byte 동일성으로 봉인한 상태를 전제).
+ * 추출-평가-역직렬화 경로는 [GeometryEngineBlockExtractor]/[RhinoGeometryEngineBridge] 를
+ * 통해 EN-1/EN-4/EN-6 과 공유한다(중복 제거).
  *
  * **EN-3** 는 "박스 height ≥ lineCount(fs) × line-height(role,fs)" 불변식을 검사하는 가드다 —
- * 대상 데이터는 이 클래스가 발전하며 바뀌었다: 도입 시점(Stage 36 Step 1, 엔진 부재)에는 커밋
- * DOM 의 fs=1.0 리터럴을 그대로 fs≠1.0 요구값과 대조해 RED 를 실관측했다. 지금(Step 3)은
  * `geometry-engine` 블록을 커밋본에서 byte 추출해 Rhino 로 평가하고, `compute(fsToken)` 산출을
  * (1) 대표 스팟(switchRow 제목, fs=1.15/280dpi) 손계산 리터럴과, (2) 전 성장 행 × 45조합
  * 전수를 [DesignPreviewProfile.spToPx]/[ChromeFontScaleLineCounts] 로 독립 재계산한 요구값과
@@ -31,12 +27,7 @@ import java.io.File
  */
 class DesignPreviewGeometryEngineVerticalCapacityGateTest {
 
-    private val committedHtml: String by lazy {
-        val file = File(DesignPreviewFontEmbed.findRepoRoot(), "docs/design-preview/index.html")
-        assertWithMessage("커밋본 index.html 이 없다 — DesignPreviewGeneratorTest 선행 실행 필요")
-            .that(file.exists()).isTrue()
-        file.readText(Charsets.UTF_8)
-    }
+    private val committedHtml: String by lazy { GeometryEngineBlockExtractor.committedHtml() }
 
     /** 밀도 160(배율 1.0)의 가상 프로파일 — sp→dp 순수 변환만 얻기 위한 도구. */
     private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
@@ -66,75 +57,7 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
         assertThat(requiredHeightAt115x280).isWithin(0.005).of(38.15)
     }
 
-    // ===== Rhino 추출-실행 인프라 =====
-
-    private fun extractEngineBlock(html: String): String {
-        val start = html.indexOf("<script id=\"geometry-engine\">")
-        check(start >= 0) { "geometry-engine 스크립트 블록을 찾지 못했다" }
-        val contentStart = html.indexOf('>', start) + 1
-        val end = html.indexOf("</script>", contentStart)
-        check(end >= 0) { "geometry-engine 스크립트 블록 종료를 찾지 못했다" }
-        return html.substring(contentStart, end)
-    }
-
-    @Serializable
-    private data class JsRowText(val r: String, val l: String? = null)
-
-    @Serializable
-    private data class JsRow(
-        val k: String,
-        val g: Boolean,
-        val c: String,
-        val texts: List<JsRowText>,
-        val minH: Double,
-        val fix: Double,
-        val gap: Double,
-        val cls: String? = null,
-        val idx: Int = -1,
-        val subIdx: Int = -1
-    )
-
-    @Serializable
-    private data class JsSection(
-        val s: Double? = null,
-        val mode: String,
-        val pad: Double? = null,
-        val centerY: Double? = null,
-        val tabs: List<JsRow>? = null,
-        val rows: List<JsRow>? = null
-    )
-
-    @Serializable
-    private data class JsComputedRow(
-        val top: Double,
-        val height: Double,
-        val titleTop: Double? = null,
-        val titleH: Double? = null,
-        val subTop: Double? = null,
-        val subH: Double? = null
-    )
-
-    @Serializable
-    private data class JsComputedSection(val bandH: Double? = null, val rows: List<JsComputedRow>)
-
-    /** 커밋본에서 추출한 엔진 블록을 Rhino 로 1회 평가해 `GEO`/`DocunoteGeometryEngine` 전역을 로드한다. */
-    private fun evaluateEngine(context: Context, scope: org.mozilla.javascript.Scriptable) {
-        context.evaluateString(scope, extractEngineBlock(committedHtml), "geometry-engine-extract", 1, null)
-    }
-
-    private fun geoSectionsJson(context: Context, scope: org.mozilla.javascript.Scriptable): String =
-        context.evaluateString(scope, "JSON.stringify(GEO.sections);", "geo-sections", 1, null) as String
-
-    private fun computeJson(context: Context, scope: org.mozilla.javascript.Scriptable, fsToken: Int): String =
-        context.evaluateString(
-            scope,
-            "JSON.stringify(DocunoteGeometryEngine.compute($fsToken));",
-            "compute-call",
-            1,
-            null
-        ) as String
-
-    private val json = Json { ignoreUnknownKeys = true }
+    // ===== 독립 요구값 재계산(표 자체·typescale 변환의 emit-무관 오라클) =====
 
     /** 텍스트 슬롯 하나가 [fs]/[profile] 에서 필요로 하는 px 높이 — [ChromeFontScaleLineCounts] + [DesignPreviewProfile.spToPx] 독립 재계산. */
     private fun requiredTextHeightPx(text: JsRowText, fs: Double, profile: DesignPreviewDisplayProfile): Double {
@@ -167,13 +90,8 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      */
     @Test
     fun `EN-3 세로 용량 — switchRow 제목 박스가 fs=1_15 280dpi 요구 line-height 를 충족한다`() {
-        val context = Context.enter()
-        try {
-            context.optimizationLevel = -1
-            val scope = context.initStandardObjects()
-            evaluateEngine(context, scope)
-
-            val sections = json.decodeFromString<List<JsSection>>(geoSectionsJson(context, scope))
+        RhinoGeometryEngineBridge.withEngine(GeometryEngineBlockExtractor.extractEngineBlock(committedHtml)) { bridge ->
+            val sections = bridge.sections
             val drawDefaultAt280SectionIndex = 13
             val section = sections[drawDefaultAt280SectionIndex]
             assertWithMessage("섹션 13 이 toolbarPanel 이 아니다 — GEO.sections 순서가 바뀌었다")
@@ -184,7 +102,7 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
             assertWithMessage("draw.switch0.title switchRow 를 GEO.sections[13] 에서 찾지 못했다")
                 .that(switchRowIndex).isAtLeast(0)
 
-            val computed = json.decodeFromString<List<JsComputedSection?>>(computeJson(context, scope, 115))
+            val computed = bridge.compute(115)
             val entry = requireNotNull(computed[drawDefaultAt280SectionIndex]).rows[switchRowIndex]
 
             assertWithMessage(
@@ -196,8 +114,6 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
                 "compute(115) 의 switchRow 제목 titleH(${entry.titleH}) 가 fs=1.15/280dpi 요구값" +
                     "($requiredHeightAt115x280 px) 미만이다"
             ).that(entry.titleH).isAtLeast(requiredHeightAt115x280)
-        } finally {
-            Context.exit()
         }
     }
 
@@ -213,18 +129,13 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      */
     @Test
     fun `EN-3 45조합 — 전 성장 행이 fs,ds 45조합 전수에서 line-height 요구값을 충족한다`() {
-        val context = Context.enter()
-        try {
-            context.optimizationLevel = -1
-            val scope = context.initStandardObjects()
-            evaluateEngine(context, scope)
-
-            val sections = json.decodeFromString<List<JsSection>>(geoSectionsJson(context, scope))
+        RhinoGeometryEngineBridge.withEngine(GeometryEngineBlockExtractor.extractEngineBlock(committedHtml)) { bridge ->
+            val sections = bridge.sections
             var checkedGrowingRows = 0
 
             for (fs in DesignPreviewProfile.FONT_SCALES) {
                 val fsToken = fs.toFontScaleToken()
-                val computed = json.decodeFromString<List<JsComputedSection?>>(computeJson(context, scope, fsToken))
+                val computed = bridge.compute(fsToken)
 
                 for ((sectionIndex, section) in sections.withIndex()) {
                     if (section.mode == "static") continue
@@ -263,8 +174,6 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
 
             assertWithMessage("검사된 성장 행(밴드 포함) 수가 0 이다 — 스코프 자체가 비어 vacuous-pass 위험")
                 .that(checkedGrowingRows).isGreaterThan(0)
-        } finally {
-            Context.exit()
         }
     }
 
@@ -275,8 +184,9 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      * 이 메서드는 [switch0TitleBoxAt280] 이 커밋 DOM 에 fs=1.0 고정 리터럴로 남아있는 한 영구히
      * GREEN 이다 — 기하 엔진이 배선된 뒤에도(그 엔진은 `apply()` DOM 재기입 시점에만 height 를
      * 바꾸고, 이 테스트가 읽는 정적 커밋 리터럴 자체는 Preview 규약 C7 기준점 bit-동일 요구사항
-     * 때문에 앞으로도 계속 35.00px 로 남는다). Stage 36 Step 1 시점의 pre-fix RED 관측
-     * (`EN-3 세로 용량` 메서드가 이 시점에 RED)의 근거를 재현 가능한 커밋 아티팩트로 보존한다.
+     * 때문에 앞으로도 계속 35.00px 로 남는다) — 엔진이 왜 필요한지의 근거(동결 기하가 fs≠1.0
+     * 요구값에 못 미친다는 사실)를 developer 의 일회성 기록이 아니라 재현 가능한 커밋
+     * 아티팩트로 보존한다.
      */
     @Test
     fun `EN-3w RED-witness — 동결 커밋 DOM 은 fs=1_15 280dpi 요구 line-height 를 충족하지 못한다`() {
