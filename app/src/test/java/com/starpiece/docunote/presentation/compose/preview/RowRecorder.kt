@@ -88,6 +88,12 @@ data class RowElement(val ordinal: Int, val dyDp: Double, val heightMode: Elemen
  * @property elements 이 행이 emit 한 패널-직속 자식 div 전수(문서 순서) — [hasDom] 이 `false`
  * 면 비어있다. 여러 div 를 emit 하는 행(switchRow 4개, valueRow/textFieldGrid 필드 2개,
  * swatchRow/iconButtonRow/slider/shapeGridRow 는 항목 수만큼)은 그 수만큼의 원소를 갖는다
+ * @property vPad 성장 행([RowGrowthClass.isGrowing])에서 텍스트 슬롯 결합 높이에 더해지는
+ * fs-불변 세로 상수(dp) — 실 컴포저블의 수직 패딩·내부 간격 등 텍스트 외 성분(예: switchRow
+ * Section 0 의 `padding(vertical = 8.dp)` ×2 = 16, outlinedButton 의
+ * `ButtonDefaults.ContentPadding` 수직 성분 8×2 = 16, dropdown 의 `OutlinedTextField` 수직
+ * `contentPadding` 16×2 = 32). 고정 행([RowGrowthClass.isGrowing] 아님)에서는 쓰이지 않는다
+ * (기본값 0.0)
  */
 data class RowRecord(
     val kind: String,
@@ -98,7 +104,8 @@ data class RowRecord(
     val minH: Double,
     val fixedHeightDp: Double,
     val gapAfterDp: Double,
-    val elements: List<RowElement>
+    val elements: List<RowElement>,
+    val vPad: Double = 0.0
 ) {
     /**
      * 엔진이 재기입하는 프로퍼티 집합 — 고정 행([RowGrowthClass.isGrowing] 아님)은 하류
@@ -154,6 +161,7 @@ class RowRecorder {
         combine: TextSlotCombine = TextSlotCombine.SUM,
         minH: Double = 0.0,
         fixedHeightDp: Double = 0.0,
+        vPad: Double = 0.0,
         elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass)
     ): RowRecord {
         val elements = elementSpecs.map { (dyDp, heightMode) ->
@@ -168,7 +176,8 @@ class RowRecorder {
             minH = minH,
             fixedHeightDp = fixedHeightDp,
             gapAfterDp = gapAfterDp,
-            elements = elements
+            elements = elements,
+            vPad = vPad
         )
         _records += row
         return row

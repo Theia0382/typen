@@ -84,16 +84,34 @@ object DesignPreviewGeometryReference {
     /**
      * 행 하나의 [fs] 시점 높이(dp) — `h(fs)`.
      *
-     * 성장 행([RowGrowthClass.isGrowing])은 `max(클램프 하한, 텍스트 슬롯 결합 높이)`,
-     * 고정 행은 [RowRecord.fixedHeightDp] 그대로다. fs=[DesignPreviewProfile.BASE_FONT_SCALE]
-     * 에서는 [RowRecord.minH] 가 실 emit 시 쓰인 값 그 자체라 이 산식이 항상 그 값과 일치한다.
+     * 성장 행([RowGrowthClass.isGrowing])은 `max(클램프 하한, 텍스트 슬롯 결합 높이 +
+     * [RowRecord.vPad])`, 고정 행은 [RowRecord.fixedHeightDp] 그대로다. fs=[DesignPreviewProfile.BASE_FONT_SCALE]
+     * 에서는 텍스트 결합 높이 + `vPad` 가 [RowRecord.minH] 이하가 되도록 `vPad` 를 실증하므로
+     * (developer 실증 의무 — javap/소스 근거), 이 산식은 항상 `minH` 와 일치한다.
      */
     fun rowHeightDp(row: RowRecord, fs: Double): Double =
         if (row.growthClass.isGrowing) {
-            maxOf(row.minH, combinedTextHeightDp(row, fs))
+            maxOf(row.minH, combinedTextHeightDp(row, fs) + row.vPad)
         } else {
             row.fixedHeightDp
         }
+
+    /**
+     * 탭 밴드 lineCount(1-base) 별 M3 컨테이너 상수(dp) — 인덱스 `lc-1`(1줄 48dp/2줄 72dp).
+     * [maxRowHeightDp] 의 `hByLc` 항.
+     */
+    val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> = listOf(48.0, 72.0)
+
+    /**
+     * 탭 밴드 실노드 h(fs) 곡선(`ToolbarPanelFontScaleProbeTest` F12 9점 pin —
+     * 52/54/56/57/58/59/62/64/72dp)을 fs=1.0 앵커(56.0dp) 대비 델타로 옮긴 손전사 리터럴 —
+     * fontScale 토큰(×100 정수) 별. [maxRowHeightDp] 의 `Δnode(fs)` 항 — raw 절대값을 직접
+     * 소비하지 않고 델타만 쓴다(delta-정규화 규율).
+     */
+    val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> = mapOf(
+        80 to -4.0, 90 to -2.0, 100 to 0.0, 108 to 1.0, 115 to 2.0,
+        130 to 3.0, 150 to 6.0, 170 to 8.0, 200 to 16.0
+    )
 
     /**
      * [rows] 를 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 의 `advance` 산술과 동일한
@@ -110,11 +128,24 @@ object DesignPreviewGeometryReference {
         rows.fold(initialY) { y, row -> y + rowHeightDp(row, fs) + row.gapAfterDp }
 
     /**
-     * [rows] 가 같은 y 를 공유하는 병렬 행(예: 탭 밴드의 탭 4개)일 때, 그 밴드가 [fs] 에서
-     * 필요로 하는 공용 높이(dp) — 자식 중 가장 큰 `h(fs)` 를 그 밴드 전체가 수용해야 한다.
+     * 탭 밴드처럼 같은 y 를 공유하는 병렬 텍스트 행 [rows](탭 4개)가 [fs] 에서 필요로 하는
+     * 공용 높이(dp) — `bandH(fs) = max(hByLc[lc(fs)-1], hByLc[0] + Δnode(fs))`.
+     *
+     * M3 Tab 컨테이너 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정은 실노드 pin
+     * (`ToolbarPanelFontScaleProbeTest` F12 — lineCount 가 9단계 전 구간 1로 고정된 상태에서도
+     * 탭 행이 연속 성장함을 실증)이 반증한다 — 그래서 이 함수는 lineCount 단계별 상수
+     * ([TAB_BAND_HEIGHT_BY_LINE_COUNT])와, 그 F12 곡선을 fs=1.0 앵커 대비 델타로 옮긴 실노드
+     * 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 동시에 만족하는 하한으로 산출한다. `lc(fs)` 는
+     * [rows] 의 텍스트 슬롯 중 그 fs 에서 가장 큰 줄 수([ChromeFontScaleLineCounts] 조회)다.
      */
-    fun maxRowHeightDp(rows: List<RowRecord>, fs: Double): Double =
-        rows.maxOf { rowHeightDp(it, fs) }
+    fun maxRowHeightDp(rows: List<RowRecord>, fs: Double): Double {
+        val lc = rows.flatMap { it.texts }.maxOf { lineCount(it, fs) }
+        val byLc = TAB_BAND_HEIGHT_BY_LINE_COUNT.getOrNull(lc - 1)
+            ?: error("탭 밴드 lineCount $lc 에 대응하는 hByLc 값이 등재되지 않았다")
+        val delta = TAB_BAND_GROWTH_DELTA_DP[fs.toFontScaleToken()]
+            ?: error("탭 밴드 실노드 성장분 표에 fontScale $fs(토큰 ${fs.toFontScaleToken()}) 가 등재되지 않았다")
+        return maxOf(byLc, TAB_BAND_HEIGHT_BY_LINE_COUNT[0] + delta)
+    }
 
     /**
      * [rows] 를 세로로 쌓은 뒤 [centerYDp] 기준으로 센터링하는 centered block(Library 빈

@@ -81,7 +81,7 @@ internal object DesignPreviewGeometryEngineGenerator {
         }
         return "{k:${jsStr(row.kind)},g:${row.growthClass.isGrowing},c:${jsStr(combine)}," +
             "texts:$texts,minH:${row.minH},fix:${row.fixedHeightDp},gap:${row.gapAfterDp}," +
-            "n:${row.elements.size},$addrFields}"
+            "vp:${row.vPad},n:${row.elements.size},$addrFields}"
     }
 
     // ===== toolbarPanel / centeredBlock 섹션 데이터 소스 (RowRecorder 부수 출력 재사용) =====
@@ -215,6 +215,14 @@ internal object DesignPreviewGeometryEngineGenerator {
             ChromeStageVariant.entries.map { variant -> sectionFor(profile, variant) }
         }.joinToString(",\n    ")
 
+    /** `GEO.tabBandDeltaDp` — [DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP] 를 fsTokens 순서로 직렬화한다(SSoT, 재유도 아님). */
+    private fun tabBandDeltaLiteral(): String =
+        jsDoubleArray(
+            DesignPreviewProfile.FONT_SCALES.map { fs ->
+                DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP.getValue(fs.toFontScaleToken())
+            }
+        )
+
     private fun geoDataLiteral(): String = buildString {
         appendLine("var GEO = {")
         appendLine("  fsTokens: ${jsIntArray(DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() })},")
@@ -224,6 +232,8 @@ internal object DesignPreviewGeometryEngineGenerator {
         appendLine("  lineCounts: {")
         appendLine("    ${lineCountsLiteral()}")
         appendLine("  },")
+        appendLine("  tabBandByLc: ${jsDoubleArray(DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT)},")
+        appendLine("  tabBandDeltaDp: ${tabBandDeltaLiteral()},")
         appendLine("  sections: [")
         appendLine("    ${sectionsLiteral()}")
         appendLine("  ]")
@@ -261,7 +271,27 @@ internal object DesignPreviewGeometryEngineGenerator {
               var th = textH(row.texts[k], i);
               if (row.c === 'max') { h = Math.max(h, th); } else { h = h + th; }
             }
-            return Math.max(row.minH, h);
+            return Math.max(row.minH, h + row.vp);
+          }
+
+          // 탭 밴드는 rowHeightDp 의 텍스트+vPad 클램프 모델을 쓰지 않는다 — M3 Tab 컨테이너
+          // 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정이 실노드 pin(lineCount 고정 구간에서도
+          // 연속 성장)으로 반증됐기 때문이다. 대신 lineCount 단계별 상수(GEO.tabBandByLc)와
+          // 그 실노드 곡선을 fs=1.0 앵커 대비 델타로 옮긴 성장 하한(GEO.tabBandDeltaDp)을
+          // 동시에 만족하는 하한을 쓴다 — Kotlin 참조 DesignPreviewGeometryReference.maxRowHeightDp
+          // 와 동형 산식(이식 동등성 대조 대상).
+          function tabBandHeightDp(section, i) {
+            var maxLc = 1;
+            var t, k;
+            for (t = 0; t < section.tabs.length; t++) {
+              var tabTexts = section.tabs[t].texts;
+              for (k = 0; k < tabTexts.length; k++) {
+                maxLc = Math.max(maxLc, lc(tabTexts[k].l, i));
+              }
+            }
+            var byLc = GEO.tabBandByLc[maxLc - 1];
+            var deltaFloor = GEO.tabBandByLc[0] + GEO.tabBandDeltaDp[i];
+            return Math.max(byLc, deltaFloor);
           }
 
           // 세로 누적(y)·행 높이는 전 산식이 dp 공간에서 진행한다(Kotlin 참조 기하와 동일
@@ -270,11 +300,7 @@ internal object DesignPreviewGeometryEngineGenerator {
           // 섹션 자기 배율 곱 1벌로 5밀도를 커버).
 
           function computeToolbarSection(section, i) {
-            var bandH = 0;
-            var t;
-            for (t = 0; t < section.tabs.length; t++) {
-              bandH = Math.max(bandH, rowHeightDp(section.tabs[t], i));
-            }
+            var bandH = tabBandHeightDp(section, i);
             var y = bandH + section.pad;
             var rows = [];
             var r;

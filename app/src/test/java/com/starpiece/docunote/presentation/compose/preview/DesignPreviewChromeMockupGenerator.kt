@@ -258,6 +258,39 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `TextFieldDefaults.MinHeight` — 드롭다운·여백 필드 공용(동일 토큰). */
         private const val TEXTFIELD_HEIGHT_DP = 56.0
 
+        // ===== 세로 성장 산식의 vPad 항(§2.2 — M3 바이트코드 javap 실측, 텍스트 결합 높이
+        // 위에 더해지는 fs-불변 수직 상수) =====
+
+        /**
+         * `ButtonDefaults.ContentPadding` 수직 성분 — `ButtonKt.class` `<clinit>` javap 실측:
+         * `ButtonVerticalPadding` 8dp(top+bottom 대칭) × 2 = 16.
+         */
+        private const val OUTLINED_BUTTON_V_PAD_DP = 16.0
+
+        /**
+         * `SegmentedButtonContent` 가 쓰는 `ButtonDefaults.TextButtonContentPadding` 수직 성분 —
+         * `ButtonKt.class` `<clinit>` javap 실측: `ContentPadding.calculateTopPadding()`(8) +
+         * `calculateBottomPadding()`(8) = 16. fs=1.0: labelLarge 20+16=36 ≤ 40, labelSmall
+         * 16+16=32 ≤ 40 — 둘 다 [SEGMENTED_HEIGHT_DP] 클램프가 지배한다.
+         */
+        private const val SEGMENTED_V_PAD_DP = 16.0
+
+        /**
+         * `OutlinedTextField` 수직 `contentPadding` 성분(드롭다운·여백 필드 공용) —
+         * `TextFieldImplKt.class` `<clinit>` javap 실측: `TextFieldPadding` 16dp(top+bottom
+         * 대칭) × 2 = 32. fs=1.0: bodyLarge 24+32=56 — [TEXTFIELD_HEIGHT_DP] 와 정확 동일
+         * (분해-유래 minH, 클램프가 아니라 항등 성립).
+         */
+        private const val TEXTFIELD_V_PAD_DP = 32.0
+
+        /**
+         * switchRow Section 0(입력 모드) 의 실 `padding(vertical = 8.dp)`(`DrawTab.kt:141`)
+         * 수직 성분 — 8dp × 2 = 16. fs=1.0: 텍스트 2줄 36 + 16 = 52(분해-유래, 항등 성립).
+         * Section 4 는 패딩이 없어(`DrawTab.kt:319-324`) 호출부가 `vPad = 0.0` 을 직접 넘긴다
+         * (kind 단위가 아니라 인스턴스 단위로 상이 — switchRow 호출부 손전사).
+         */
+        private const val SWITCH_ROW_SECTION0_V_PAD_DP = 16.0
+
         /**
          * DRAW Slider 노드 실측(F-2) — `ChromeControlDimensionParityTest` CD5 pre-probe(확대 창
          * `w1280dp-h1280dp-land`)로 확정한 행 높이 목표값. 기본 창에서는 세로 예산 고갈로
@@ -1039,6 +1072,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             texts: List<RowTextSlot> = emptyList(),
             combine: TextSlotCombine = TextSlotCombine.SUM,
             minH: Double = 0.0,
+            vPad: Double = 0.0,
             gapAfterDp: Double = spacing,
             elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass)
         ) {
@@ -1051,6 +1085,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 combine = combine,
                 minH = minH,
                 fixedHeightDp = height,
+                vPad = vPad,
                 elementSpecs = elementSpecs
             )
             advance(height)
@@ -1072,7 +1107,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /**
          * [lcRef] 가 있으면 이 버튼 라벨은 [ChromeFontScaleLineCounts] 계급 A 등재 행이다 —
          * `ButtonDefaults.MinHeight`([OUTLINED_BUTTON_HEIGHT_DP]) 클램프 하한 대비 labelLarge
-         * 텍스트 성장을 [DesignPreviewGeometryReference] 가 산출한다.
+         * 텍스트 결합 높이 + [OUTLINED_BUTTON_V_PAD_DP](`ButtonDefaults.ContentPadding` 수직
+         * 성분 — `ButtonKt.class` javap 실측: `ButtonVerticalPadding` 8dp×2 = 16)를
+         * [DesignPreviewGeometryReference] 가 산출한다.
          */
         fun outlinedButton(sb: StringBuilder, text: String, lcRef: String? = null) {
             sb.appendLine(
@@ -1084,7 +1121,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 kind = "outlinedButton",
                 growthClass = RowGrowthClass.B,
                 texts = listOf(RowTextSlot("label-large", lcRef)),
-                minH = OUTLINED_BUTTON_HEIGHT_DP
+                minH = OUTLINED_BUTTON_HEIGHT_DP,
+                vPad = OUTLINED_BUTTON_V_PAD_DP
             )
         }
 
@@ -1099,7 +1137,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * `TextFieldDefaults.MinHeight`(56dp) — [TEXTFIELD_HEIGHT_DP], 여백 필드와 공유하는 동일
-         * 토큰. 계급 B(표 불요, bodyLarge 값 텍스트는 census 비대상 — 항상 1줄 전제).
+         * 토큰. 계급 B(표 불요, bodyLarge 값 텍스트는 census 비대상 — 항상 1줄 전제). 클램프
+         * 하한 대비 bodyLarge 텍스트 높이 + [TEXTFIELD_V_PAD_DP](`OutlinedTextField` 수직
+         * `contentPadding` — `TextFieldImplKt.class` javap 실측: `TextFieldPadding` 16dp×2 =
+         * 32, fs=1.0: 24+32=56 정확 동일)를 [DesignPreviewGeometryReference] 가 산출한다.
          */
         fun dropdown(sb: StringBuilder, text: String) {
             sb.appendLine(
@@ -1111,7 +1152,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 kind = "dropdown",
                 growthClass = RowGrowthClass.B,
                 texts = listOf(RowTextSlot("body-large")),
-                minH = TEXTFIELD_HEIGHT_DP
+                minH = TEXTFIELD_HEIGHT_DP,
+                vPad = TEXTFIELD_V_PAD_DP
             )
         }
 
@@ -1151,14 +1193,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             sb.appendLine("</div>")
             // 형제 항목은 같은 y 를 공유하는 병렬 텍스트라 TextSlotCombine.MAX — 어느 한 항목이
             // 2줄로 자라면 그 항목만이 아니라 컨테이너 전체(모든 형제)가 그 높이를 수용해야
-            // clip 없이 담는다(항목 중 하나라도 잘리면 그 항목의 결함이다).
+            // clip 없이 담는다(항목 중 하나라도 잘리면 그 항목의 결함이다). vPad
+            // (SEGMENTED_V_PAD_DP)는 항목 내부 `SegmentedButtonContent` 가 쓰는
+            // `ButtonDefaults.TextButtonContentPadding` 수직 성분 — `ButtonKt.class` javap
+            // 실측: top 8 + bottom 8 = 16(fs=1.0: labelLarge 20+16=36 ≤ 40, labelSmall
+            // 16+16=32 ≤ 40, 둘 다 클램프 지배).
             advanceRecording(
                 SEGMENTED_HEIGHT_DP,
                 kind = "segmented",
                 growthClass = RowGrowthClass.B,
                 texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) },
                 combine = TextSlotCombine.MAX,
-                minH = SEGMENTED_HEIGHT_DP
+                minH = SEGMENTED_HEIGHT_DP,
+                vPad = SEGMENTED_V_PAD_DP
             )
         }
 
@@ -1383,7 +1430,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 블록(§4.4) — [rowHeight] 는 호출부가 실 `padding(vertical=8.dp)` 유무에 따라 지정한다
          * (Section 0 입력 모드 52dp = 텍스트 2줄 36 + 패딩 8×2, Section 4 스타일러스 48dp =
          * 패딩 없이 Switch 최소 터치 슬롯이 지배 — `DrawTab.kt:141`,`:338`). 텍스트 블록은 행
-         * 안에서 수직 센터링해 배치한다.
+         * 안에서 수직 센터링해 배치한다. [vPad] 는 그 실 `padding(vertical=…)` 의 수직 성분을
+         * 호출부가 그대로 넘긴다(Section 0: 8dp×2=16, Section 4: 0 — 패딩 부재).
          */
         fun switchRow(
             sb: StringBuilder,
@@ -1391,6 +1439,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             subtitle: String,
             on: Boolean,
             rowHeight: Double,
+            vPad: Double,
             titleLcRef: String? = null,
             subtitleLcRef: String? = null
         ) {
@@ -1426,8 +1475,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "height:${thumbSize.px()};\"></div>"
             )
             // 제목·설명 텍스트 슬롯을 TextSlotCombine.SUM 으로 쌓는다 — [rowHeight] 는 호출부가
-            // 실 padding 을 이미 반영해 넘긴 fs=1.0 클램프 하한이므로, 별도 패딩 상수를
-            // 추가하지 않는다(문서화되지 않은 상수를 새로 발명하지 않는다 — KISS).
+            // 실 padding 을 이미 반영해 넘긴 fs=1.0 클램프 하한이고, [vPad] 는 그 padding 의
+            // 수직 성분이라 fs=1.0 에서 textH(1.0)+vPad == rowHeight 가 항등으로 성립한다
+            // (Section 0: 36+16=52, Section 4: 36+0=36 ≤ 48 — 터치 슬롯 클램프 지배).
             // emit 순서(title → sub → track → thumb) 그대로 등록한다 — 넷 다 엔진의 switchRow
             // 전용 fs-가변 배치 산식([ElementHeightMode.SwitchRowSpecial])을 따르므로 dyDp 는
             // 행 top(y) 대비 emit 시점 오프셋을 그대로 싣는다(fs=1.0 표시값 그 자체).
@@ -1440,6 +1490,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     RowTextSlot("body-small", subtitleLcRef)
                 ),
                 minH = rowHeight,
+                vPad = vPad,
                 elementSpecs = listOf(
                     (textTop - y) to ElementHeightMode.SwitchRowSpecial,
                     (textTop + titleHeight - y) to ElementHeightMode.SwitchRowSpecial,
@@ -1576,6 +1627,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // Section 0(입력 모드) 행 52dp = 텍스트 2줄 36 + `padding(vertical=8.dp)`×2 — DrawTab.kt:141.
             c.switchRow(
                 this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 52.0,
+                vPad = SWITCH_ROW_SECTION0_V_PAD_DP,
                 titleLcRef = "draw.switch0.title", subtitleLcRef = "draw.switch0.subtitle"
             )
             c.spacer(8.0) // DrawTab.kt:162 — Section 0/1 사이 무조건부 Spacer(8.dp)
@@ -1606,6 +1658,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // Section 4(스타일러스) 행 48dp = 패딩 없이 Switch 최소 터치 슬롯이 지배 — DrawTab.kt:338.
             c.switchRow(
                 this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 48.0,
+                vPad = 0.0,
                 titleLcRef = "draw.switch4.title", subtitleLcRef = "draw.switch4.subtitle"
             )
         }

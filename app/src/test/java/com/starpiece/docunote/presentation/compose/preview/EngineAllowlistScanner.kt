@@ -41,9 +41,9 @@ internal object EngineAllowlistScanner {
      */
     private val ALLOWED_GENERIC_MEMBERS = setOf(
         // GEO 데이터 스키마 필드
-        "fsTokens", "typescale", "lineCounts", "sections",
+        "fsTokens", "typescale", "lineCounts", "sections", "tabBandByLc", "tabBandDeltaDp",
         "s", "mode", "pad", "tabs", "rows", "centerY",
-        "k", "g", "c", "texts", "minH", "fix", "gap", "n", "addr", "titleAddr", "subAddr", "r", "l",
+        "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "n", "addr", "titleAddr", "subAddr", "r", "l",
         // compute() 산출 필드
         "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH",
         // ES5 표준 배열/객체 멤버
