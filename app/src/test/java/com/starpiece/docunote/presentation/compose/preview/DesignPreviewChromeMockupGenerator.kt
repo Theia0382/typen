@@ -1039,7 +1039,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             texts: List<RowTextSlot> = emptyList(),
             combine: TextSlotCombine = TextSlotCombine.SUM,
             minH: Double = 0.0,
-            gapAfterDp: Double = spacing
+            gapAfterDp: Double = spacing,
+            elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass)
         ) {
             recorder.record(
                 kind = kind,
@@ -1049,7 +1050,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 texts = texts,
                 combine = combine,
                 minH = minH,
-                fixedHeightDp = height
+                fixedHeightDp = height,
+                elementSpecs = elementSpecs
             )
             advance(height)
         }
@@ -1168,7 +1170,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         fun swatchRowSpaceEvenly(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
             emitSpaceEvenlyRow(sb, colorsHex, selectedIndex)
-            advanceRecording(SWATCH_SIZE_TEXT_SHAPE_DP, kind = "swatchRow")
+            advanceRecording(
+                SWATCH_SIZE_TEXT_SHAPE_DP,
+                kind = "swatchRow",
+                elementSpecs = List(colorsHex.size) { 0.0 to ElementHeightMode.None }
+            )
         }
 
         /**
@@ -1183,7 +1189,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     kind = "swatchGridRow",
                     growthClass = RowGrowthClass.D,
                     gapAfterDp = gapAfter,
-                    fixedHeightDp = SWATCH_SIZE_TEXT_SHAPE_DP
+                    fixedHeightDp = SWATCH_SIZE_TEXT_SHAPE_DP,
+                    elementSpecs = List(rowHexes.size) { 0.0 to ElementHeightMode.None }
                 )
                 y += SWATCH_SIZE_TEXT_SHAPE_DP + gapAfter
             }
@@ -1212,7 +1219,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 emitSwatch(sb, x, y, w, SWATCH_SIZE_DRAW_DP, hex, index == selectedIndex)
                 x += w + SWATCH_ROW_GAP_DP
             }
-            advanceRecording(SWATCH_SIZE_DRAW_DP, kind = "swatchRowCoarse")
+            advanceRecording(
+                SWATCH_SIZE_DRAW_DP,
+                kind = "swatchRowCoarse",
+                elementSpecs = List(colorsHex.size) { 0.0 to ElementHeightMode.None }
+            )
         }
 
         /**
@@ -1236,7 +1247,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
                 slotX += slotWidth + SWATCH_ROW_GAP_DP
             }
-            advanceRecording(ICON_BUTTON_SLOT_DP, kind = "iconButtonRow")
+            val iconDy = (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+            advanceRecording(
+                ICON_BUTTON_SLOT_DP,
+                kind = "iconButtonRow",
+                elementSpecs = List(glyphs.size) { iconDy to ElementHeightMode.None }
+            )
         }
 
         /**
@@ -1255,6 +1271,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             if (items.isEmpty()) return // 빈 grid 는 emit·계측·전진 모두 없음(행 0개는 정상 입력이다).
             var x = CONTENT_LEFT_DP
             val gridRowCount = (items.size + itemsPerRow - 1) / itemsPerRow
+            // 행별 실 항목 수 — 마지막 행만 itemsPerRow 보다 작을 수 있다(계측 elementSpecs 의
+            // 요소 수가 그 행이 emit 한 실 div 수와 정확히 같아야 하므로 미리 유도한다).
+            val rowSizes = (0 until gridRowCount).map { r -> minOf(itemsPerRow, items.size - r * itemsPerRow) }
             var gridRowIndex = 0
             items.forEachIndexed { index, item ->
                 if (index > 0 && index % itemsPerRow == 0) {
@@ -1263,7 +1282,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                         kind = "shapeGridRow",
                         growthClass = RowGrowthClass.D,
                         gapAfterDp = SHAPE_GRID_GAP_DP,
-                        fixedHeightDp = SHAPE_GRID_CELL_HEIGHT_DP
+                        fixedHeightDp = SHAPE_GRID_CELL_HEIGHT_DP,
+                        elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.None }
                     )
                     y += SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP
                     gridRowIndex++
@@ -1280,7 +1300,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             check(gridRowIndex == gridRowCount - 1) {
                 "도형 grid 행 계측 불일치 — 산출 행 수 $gridRowCount, 계측 마지막 행 인덱스 $gridRowIndex"
             }
-            advanceRecording(SHAPE_GRID_CELL_HEIGHT_DP, kind = "shapeGridRow")
+            advanceRecording(
+                SHAPE_GRID_CELL_HEIGHT_DP,
+                kind = "shapeGridRow",
+                elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.None }
+            )
         }
 
         /**
@@ -1340,7 +1364,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                         "width:${SLIDER_TICK_SIZE_DP.px()}; height:${SLIDER_TICK_SIZE_DP.px()};\"></div>"
                 )
             }
-            advanceRecording(SLIDER_ROW_HEIGHT_DP, kind = "slider")
+            // emit 순서(fill → track → thumb → tick×tickCount) 그대로 요소를 등록한다 — fill/track
+            // 은 같은 trackY, thumb 는 handleY, tick 은 tickY(모두 행 top 대비 dp 오프셋).
+            val sliderElementSpecs = listOf(
+                (trackY - y) to ElementHeightMode.None, // fill
+                (trackY - y) to ElementHeightMode.None, // track
+                (handleY - y) to ElementHeightMode.None // thumb
+            ) + List(tickCount) { (tickY - y) to ElementHeightMode.None }
+            advanceRecording(SLIDER_ROW_HEIGHT_DP, kind = "slider", elementSpecs = sliderElementSpecs)
         }
 
         /**
@@ -1397,6 +1428,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // 제목·설명 텍스트 슬롯을 TextSlotCombine.SUM 으로 쌓는다 — [rowHeight] 는 호출부가
             // 실 padding 을 이미 반영해 넘긴 fs=1.0 클램프 하한이므로, 별도 패딩 상수를
             // 추가하지 않는다(문서화되지 않은 상수를 새로 발명하지 않는다 — KISS).
+            // emit 순서(title → sub → track → thumb) 그대로 등록한다 — 넷 다 엔진의 switchRow
+            // 전용 fs-가변 배치 산식([ElementHeightMode.SwitchRowSpecial])을 따르므로 dyDp 는
+            // 행 top(y) 대비 emit 시점 오프셋을 그대로 싣는다(fs=1.0 표시값 그 자체).
             advanceRecording(
                 rowHeight,
                 kind = "switchRow",
@@ -1405,7 +1439,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     RowTextSlot("body-medium", titleLcRef),
                     RowTextSlot("body-small", subtitleLcRef)
                 ),
-                minH = rowHeight
+                minH = rowHeight,
+                elementSpecs = listOf(
+                    (textTop - y) to ElementHeightMode.SwitchRowSpecial,
+                    (textTop + titleHeight - y) to ElementHeightMode.SwitchRowSpecial,
+                    (trackY - y) to ElementHeightMode.SwitchRowSpecial,
+                    (trackY + thumbInset - y) to ElementHeightMode.SwitchRowSpecial
+                )
             )
         }
 
@@ -1419,7 +1459,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "top:${y.px()}; width:${(CONTENT_WIDTH_DP / 2).px()}; height:${LABEL_HEIGHT_DP.px()}; " +
                     "text-align:right;\">$right</div>"
             )
-            advanceRecording(LABEL_HEIGHT_DP, kind = "valueRow")
+            advanceRecording(
+                LABEL_HEIGHT_DP,
+                kind = "valueRow",
+                elementSpecs = listOf(0.0 to ElementHeightMode.None, 0.0 to ElementHeightMode.None)
+            )
         }
 
         /**
@@ -1455,11 +1499,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val gridRowCount = (fields.size + cols - 1) / cols
             for (rowIndex in 0 until gridRowCount) {
                 val gapAfter = if (rowIndex == gridRowCount - 1) spacing else gap
+                // 한 그리드 행의 emit 순서는 항상 (필드0 label, 필드0 textfield, 필드1 label,
+                // 필드1 textfield, ...) — 위 forEachIndexed 가 인덱스 순으로(row-major) 도는
+                // 것과 정확히 같은 순서이므로, 여기서 다시 구성해도 등록 서수가 실 DOM 순서와
+                // 어긋나지 않는다.
+                val fieldsInRow = minOf(cols, fields.size - rowIndex * cols)
                 recorder.record(
                     kind = "textFieldGridRow",
                     growthClass = RowGrowthClass.D,
                     gapAfterDp = gapAfter,
-                    fixedHeightDp = cellHeight
+                    fixedHeightDp = cellHeight,
+                    elementSpecs = (0 until fieldsInRow).flatMap {
+                        listOf(-8.0 to ElementHeightMode.None, 0.0 to ElementHeightMode.None)
+                    }
                 )
                 y += cellHeight + gapAfter
             }

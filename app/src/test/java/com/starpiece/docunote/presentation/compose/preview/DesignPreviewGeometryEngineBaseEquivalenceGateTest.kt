@@ -25,6 +25,16 @@ import org.junit.Test
  * `DesignPreviewGeometryEngineManifestGateTest`(EN-4) 와 스코프가 겹친다 — 의도된 상호
  * 보강이다: EN-4 는 addressed toolbarPanel 행의 주소 구조 정합에 집중하고, 이 클래스는 탭
  * 밴드·centeredBlock 을 더해 엔진이 값을 산출하는 주소 보유 표면 전체를 커버한다.
+ *
+ * **centeredBlock 서수 색인**: `stagePair` 가 스테이지마다 `chrome-badge` div 1개를
+ * [RowRecorder] 등록 없이 먼저 emit 하고, 이어서 `libraryEmptyState` 가
+ * `libraryAppBar`(`chrome-appbar` 래퍼, 내부에 제목 1개만 — `showImportIcon=false`)를
+ * 마찬가지로 등록 없이 emit 한다. [PreviewHtmlBoxParser] 는 `chrome-badge` 는 그대로(positioned,
+ * 좌표 보유) 트리에 올리고, `chrome-appbar` 는 non-positioned 래퍼로 보아 투과시켜 그 안의
+ * positioned 제목만 [PreviewHtmlBoxParser.StageBoxes.rootBoxes] 에 올린다 — "래퍼 1개 투과"
+ * 와 "래퍼 1개 자신이 슬롯을 차지"가 우연히 같은 개수(1)라, badge 몫 1개를 더한
+ * `stage.rootBoxes[addr]` 직접 색인이 실 DOM 서수와 일치한다(둘 다 6개: 실 DOM 은
+ * [badge, appbar, icon, title, sub, fab], 파서는 [badge, hoisted-title, icon, title, sub, fab]).
  */
 class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
 
@@ -65,10 +75,8 @@ class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
 
                 if (section.mode == "toolbarPanel") {
                     val toolbarBox = stage.rootBoxes.first { "chrome-toolbar" in it.classes }
-                    val descendants = toolbarBox.flatten()
-                    fun nthByClass(cls: String, idx: Int) = descendants.filter { cls in it.classes }[idx]
 
-                    val tabBoxes = descendants.filter { "chrome-tab" in it.classes }
+                    val tabBoxes = requireNotNull(section.tabs).map { toolbarBox.children[it.addr] }
                     val expectedBand = requireNotNull(computedSection.bandH).formatPx()
                     for (tabBox in tabBoxes) {
                         assertWithMessage("stage=$s 탭 밴드 height 불일치")
@@ -80,8 +88,8 @@ class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
                         val entry = computedSection.rows[rowIndex]
                         val where = "stage=$s row=$rowIndex(${row.k})"
                         if (row.k == "switchRow") {
-                            val titleBox = nthByClass("chrome-value", row.idx)
-                            val subBox = nthByClass("chrome-sublabel", row.subIdx)
+                            val titleBox = toolbarBox.children[row.titleAddr]
+                            val subBox = toolbarBox.children[row.subAddr]
                             assertWithMessage("$where switchRow title top")
                                 .that(requireNotNull(titleBox.geometry.top).formatPx())
                                 .isEqualTo(requireNotNull(entry.titleTop).formatPx())
@@ -95,8 +103,8 @@ class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
                                 .that(requireNotNull(subBox.geometry.height).formatPx())
                                 .isEqualTo(requireNotNull(entry.subH).formatPx())
                             checkedElements += 2
-                        } else if (row.cls != null) {
-                            val box = nthByClass(row.cls, row.idx)
+                        } else if (row.addr >= 0) {
+                            val box = toolbarBox.children[row.addr]
                             assertWithMessage("$where top")
                                 .that(requireNotNull(box.geometry.top).formatPx())
                                 .isEqualTo(entry.top.formatPx())
@@ -108,13 +116,13 @@ class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
                     }
                 } else {
                     assertWithMessage("stage=$s 섹션 모드가 centeredBlock 이 아니다").that(section.mode).isEqualTo("centeredBlock")
-                    val descendants = stage.flatten()
-                    fun nthByClass(cls: String, idx: Int) = descendants.filter { cls in it.classes }[idx]
+                    assertWithMessage("stage=$s centeredBlock rootBoxes 수가 6(badge+appbar 제목 hoisted+icon+title+sub+fab) 가 아니다")
+                        .that(stage.rootBoxes).hasSize(6)
 
                     requireNotNull(section.rows).forEachIndexed { rowIndex, row ->
                         val entry = computedSection.rows[rowIndex]
-                        requireNotNull(row.cls) { "stage=$s row=$rowIndex centeredBlock 행에 cls 가 없다" }
-                        val box = nthByClass(row.cls, row.idx)
+                        assertWithMessage("stage=$s row=$rowIndex centeredBlock 행에 addr 가 없다").that(row.addr >= 0).isTrue()
+                        val box = stage.rootBoxes[row.addr]
                         val where = "stage=$s row=$rowIndex(${row.k})"
                         assertWithMessage("$where top")
                             .that(requireNotNull(box.geometry.top).formatPx())

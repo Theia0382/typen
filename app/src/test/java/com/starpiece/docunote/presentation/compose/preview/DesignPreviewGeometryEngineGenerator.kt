@@ -17,24 +17,41 @@ import com.starpiece.docunote.presentation.compose.preview.DesignPreviewChromeMo
  * 뿐, 별도 기하 산식을 다시 유도하지 않는다(emit 문자열 경로와 완전 독립). `compute(fsToken)`
  * 은 이 데이터만 입력으로 받는 순수 함수이고, `apply(fsToken)` 만 DOM 을 재기입한다.
  *
+ * **주소화 모델 — positional order-manifest**: 각 [RowRecord] 가 emit 한 패널-직속 자식 div
+ * 는 [RowRecorder] 가 emit 순서로 부여한 전역 서수([RowElement.ordinal])를 그대로 주소로
+ * 싣는다(`addr`, switchRow 는 `titleAddr`/`subAddr` 2개) — `apply()` 는 그 서수를
+ * `panelEl.children[ord]` 로 직접 해석한다. 탭 밴드([RowRecorder] 인스턴스 하나)와 콘텐츠
+ * 영역(별도 인스턴스)은 서수 공간을 나눠 쓰므로, 콘텐츠 행의 서수에는 탭 밴드가 등록한 요소
+ * 수만큼 오프셋을 더해 결합한다(centeredBlock 은 `libraryAppBar` 가 emit 하는 비-recorder
+ * 래퍼 div 1개만큼 오프셋을 더한다).
+ *
  * **주소화 범위(현 설계의 의도적 축소, 알려진 간극)**: `apply()` 는 텍스트가 폰트 스케일에
  * 따라 실제로 자라는 행(switchRow 제목/설명, outlinedButton, dropdown, segmented 컨테이너,
- * 탭 라벨)의 DOM 요소만 직접 재기입한다 — 이 행들은 각자의 CSS class(`chrome-value`/
- * `chrome-sublabel`/`chrome-outlined-btn`/`chrome-dropdown`/`chrome-segmented`/`chrome-tab`)
- * 내에서 문서 순서 발생 횟수(occurrence index)로 주소화된다(추가 마크업 없이 positional).
- * 성장하지 않는 형제 행(구분선·스와치·아이콘 버튼 등, 계급 C/D)의 하류 y-전파(cursor 재배치)는
- * `apply()` DOM 재기입 대상이 아니다 — 따라서 fs≠1.0 표시 상태에서 성장 행과 비성장 형제 행
- * 사이의 상대 배치는 기준점과 달라질 수 있고, `apply()` 자체가 자동 게이트 비대상(EN 스위트는
- * `compute()` 만 호출)이라 이 간극은 자동 GREEN 으로 덮이지 않는다 — 그 시각 정합의 1차
- * 게이트는 브라우저 재열람(fs≠1.0 수동 확인)이다. `compute()` 는 이 축소와 무관하게 **전 행**
- * (성장·고정 모두)의 세로 누적을 정확히 산출한다 — switchRow 뒤 행의 y 는 앞선 성장분을
- * 반영해 올바르게 계산되고, 다만 그 값이 비성장 형제 행의 DOM top 재기입으로 이어지지 않을
- * 뿐이다.
+ * 탭 라벨, centeredBlock 3행)의 DOM 요소만 직접 재기입한다. 성장하지 않는 형제 행(구분선·
+ * 스와치·아이콘 버튼 등, 계급 C/D)의 하류 y-전파(cursor 재배치)는 `apply()` DOM 재기입
+ * 대상이 아니다 — 따라서 fs≠1.0 표시 상태에서 성장 행과 비성장 형제 행 사이의 상대 배치는
+ * 기준점과 달라질 수 있고, `apply()` 자체가 자동 게이트 비대상(EN 스위트는 `compute()` 만
+ * 호출)이라 이 간극은 자동 GREEN 으로 덮이지 않는다 — 그 시각 정합의 1차 게이트는 브라우저
+ * 재열람(fs≠1.0 수동 확인)이다. `compute()` 는 이 축소와 무관하게 **전 행**(성장·고정 모두)의
+ * 세로 누적을 정확히 산출한다 — switchRow 뒤 행의 y 는 앞선 성장분을 반영해 올바르게
+ * 계산되고, 다만 그 값이 비성장 형제 행의 DOM top 재기입으로 이어지지 않을 뿐이다.
  */
 internal object DesignPreviewGeometryEngineGenerator {
 
     /** `Column(verticalArrangement = spacedBy(16))` 탭 밴드-콘텐츠 사이 패딩 — 목업 생성기 상수 단일 정의를 직접 공유한다(SSoT). */
     private val PANEL_PADDING_DP = DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
+
+    /**
+     * `apply()` 가 실제로 재기입하는 행 종류 — toolbarPanel 컨텍스트의 성장 행 5종
+     * (switchRow/outlinedButton/dropdown/segmented/tab) + centeredBlock 컨텍스트의 3행 전부
+     * (libraryEmptyIcon 은 고정이지만 이 컨텍스트에서는 항상 주소를 싣는다). 이 집합 밖 행은
+     * `addr:-1`(미주소)로 emit 된다 — [RowRecord.elements] 자체는 모든 패널-직속 div 를 이미
+     * 서수로 등록하므로, 이 집합은 "등록"이 아니라 "GEO 에 주소를 노출할지"만 가른다.
+     */
+    private val ADDRESSED_KINDS = setOf(
+        "switchRow", "outlinedButton", "dropdown", "segmented", "tab",
+        "libraryEmptyIcon", "libraryEmptyTitle", "libraryEmptySubtitle"
+    )
 
     private fun jsStr(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -44,45 +61,27 @@ internal object DesignPreviewGeometryEngineGenerator {
 
     private fun jsIntArray(values: List<Int>): String = values.joinToString(prefix = "[", postfix = "]")
 
-    // ===== 행 CSS class 주소화 =====
-
-    private data class RowAddress(val cls: String? = null, val idx: Int = -1, val subIdx: Int = -1)
-
     /**
-     * [records] 를 문서 순서로 순회하며 성장 대상 행의 (class, occurrence index) 주소를
-     * 계산한다 — `chrome-value`/`chrome-sublabel` 은 switchRow 제목/설명뿐 아니라 valueRow
-     * (`chrome-sublabel`)도 공유하므로, 두 class 각각의 누적 카운터를 전 행에 걸쳐 유지해야
-     * 뒤에 오는 switchRow 의 occurrence index 가 올바르다(예: DRAW 탭의 switchRow(Section 0)
-     * → [valueRow] → switchRow(Section 4) 순서에서 Section 4 설명은 valueRow 가 이미 쓴
-     * `chrome-sublabel` occurrence 를 건너뛰어야 한다).
+     * [row] 하나의 GEO 리터럴 — [row.elements] 가 이미 보유한 전역 서수에 [elementOrdinalOffset]
+     * 을 더해 `addr`(단일 요소 주소, switchRow 는 `titleAddr`+`subAddr`)로 emit 한다.
+     * [ADDRESSED_KINDS] 밖 행은 요소를 이미 등록했더라도 `-1`(미주소)을 emit 한다 — `apply()`
+     * 의 재기입 대상 집합은 이 함수가 아니라 그 집합 자체가 정의한다.
      */
-    private fun computeAddresses(records: List<RowRecord>): List<RowAddress> {
-        var valueCount = 0
-        var sublabelCount = 0
-        var outlinedCount = 0
-        var dropdownCount = 0
-        var segmentedCount = 0
-        return records.map { row ->
-            when (row.kind) {
-                "switchRow" -> RowAddress(idx = valueCount++, subIdx = sublabelCount++)
-                "valueRow" -> { sublabelCount++; RowAddress() }
-                "outlinedButton" -> RowAddress(cls = "chrome-outlined-btn", idx = outlinedCount++)
-                "dropdown" -> RowAddress(cls = "chrome-dropdown", idx = dropdownCount++)
-                "segmented" -> RowAddress(cls = "chrome-segmented", idx = segmentedCount++)
-                else -> RowAddress()
-            }
-        }
-    }
-
-    private fun rowLiteral(row: RowRecord, addr: RowAddress): String {
+    private fun rowLiteral(row: RowRecord, elementOrdinalOffset: Int): String {
         val texts = row.texts.joinToString(prefix = "[", postfix = "]") { t ->
             "{r:${jsStr(t.role)},l:${t.lcRef?.let { jsStr(it) } ?: "null"}}"
         }
         val combine = if (row.combine == TextSlotCombine.MAX) "max" else "sum"
-        val cls = if (row.kind == "switchRow") "\"chrome-value\"" else (addr.cls?.let { jsStr(it) } ?: "null")
+        fun ordAt(index: Int): Int =
+            if (row.kind in ADDRESSED_KINDS) row.elements[index].ordinal + elementOrdinalOffset else -1
+        val addrFields = if (row.kind == "switchRow") {
+            "titleAddr:${ordAt(0)},subAddr:${ordAt(1)}"
+        } else {
+            "addr:${ordAt(0)}"
+        }
         return "{k:${jsStr(row.kind)},g:${row.growthClass.isGrowing},c:${jsStr(combine)}," +
             "texts:$texts,minH:${row.minH},fix:${row.fixedHeightDp},gap:${row.gapAfterDp}," +
-            "cls:$cls,idx:${addr.idx},subIdx:${addr.subIdx}}"
+            "n:${row.elements.size},$addrFields}"
     }
 
     // ===== toolbarPanel / centeredBlock 섹션 데이터 소스 (RowRecorder 부수 출력 재사용) =====
@@ -95,21 +94,31 @@ internal object DesignPreviewGeometryEngineGenerator {
     ): String {
         var tabRecords: List<RowRecord> = emptyList()
         content.tabRow(tab, recorderOut = { tabRecords = it.records })
-        val addresses = computeAddresses(contentRecords)
-        val rows = contentRecords.zip(addresses).joinToString(",") { (row, addr) -> rowLiteral(row, addr) }
-        val tabs = tabRecords.joinToString(",") { rowLiteral(it, RowAddress()) }
+        // 탭 밴드와 콘텐츠 영역은 서로 다른 RowRecorder 인스턴스라 서수가 각자 0부터 시작한다
+        // — 실 DOM 은 탭 4개가 콘텐츠보다 먼저 emit 되므로, 콘텐츠 행의 서수에는 탭 밴드가
+        // 등록한 요소 수(항상 4 — 탭당 1 요소)를 오프셋으로 더해야 `panelEl.children[ord]` 가
+        // 올바른 실 DOM 위치를 가리킨다.
+        val tabElementOffset = tabRecords.sumOf { it.elements.size }
+        val rows = contentRecords.joinToString(",") { row -> rowLiteral(row, elementOrdinalOffset = tabElementOffset) }
+        val tabs = tabRecords.joinToString(",") { row -> rowLiteral(row, elementOrdinalOffset = 0) }
         return "{s:${profile.scalePxPerDp},mode:\"toolbarPanel\",pad:$PANEL_PADDING_DP," +
             "tabs:[$tabs],rows:[$rows]}"
     }
 
+    /**
+     * `stagePair` 가 스테이지마다 [RowRecorder] 등록 없이 `chrome-badge` div 1개를 먼저 emit
+     * 하고(`badge()` — 모든 stage 공통), 이어서 `libraryEmptyState` 가 `libraryAppBar`
+     * (`chrome-appbar` 래퍼 div 1개, 내부에 제목만 — `showImportIcon=false`)를 마찬가지로
+     * 등록 없이 emit 한다 — icon/title/subtitle 3행의 서수 앞에 그 둘(badge + appbar 래퍼)
+     * 만큼 오프셋을 더해야 `stageEl.children[ord]` 가 올바른 실 DOM 위치를 가리킨다.
+     */
+    private const val LIBRARY_EMPTY_PRECEDING_UNTRACKED_CHILDREN = 2
+
     private fun centeredBlockSection(profile: DesignPreviewDisplayProfile, records: List<RowRecord>): String {
         check(records.size == 3) { "libraryEmptyState 행 레코드 수가 3이 아니다: ${records.size}" }
-        val addresses = listOf(
-            RowAddress(cls = "chrome-empty-icon", idx = 0),
-            RowAddress(cls = "chrome-value", idx = 1),
-            RowAddress(cls = "chrome-sublabel", idx = 0)
-        )
-        val rows = records.zip(addresses).joinToString(",") { (row, addr) -> rowLiteral(row, addr) }
+        val rows = records.joinToString(",") { row ->
+            rowLiteral(row, elementOrdinalOffset = LIBRARY_EMPTY_PRECEDING_UNTRACKED_CHILDREN)
+        }
         val centerY = profile.logicalHeightDp / 2.0
         return "{s:${profile.scalePxPerDp},mode:\"centeredBlock\",centerY:$centerY,rows:[$rows]}"
     }
@@ -353,32 +362,35 @@ internal object DesignPreviewGeometryEngineGenerator {
             if (height !== null && height !== undefined) { el.style.height = height + 'px'; }
           }
 
-          function addressed(scopeEl, cls, idx) {
-            var list = scopeEl.getElementsByClassName(cls);
-            if (!list[idx]) { throw new Error('geometry-engine: address miss ' + cls + ' #' + idx); }
-            return list[idx];
+          // positional order-manifest — 서수는 panelEl(chrome-toolbar 또는 stage) 의 실 DOM
+          // 직속 자식 인덱스 그대로다(중첩 div — segmented 형제 항목·shape-btn 아이콘 등 — 는
+          // 등록 비대상이라 이 서수 공간에 나타나지 않는다).
+          function addressedEl(panelEl, ord) {
+            var el = panelEl.children[ord];
+            if (!el) { throw new Error('geometry-engine: address miss ord=' + ord); }
+            return el;
           }
 
           function applyToolbarSection(stageEl, section, computed, fsBase) {
             var toolbar = stageEl.getElementsByClassName('chrome-toolbar')[0];
-            var tabEls = toolbar.getElementsByClassName('chrome-tab');
             var t;
-            for (t = 0; t < tabEls.length; t++) {
-              if (fsBase) { restoreBox(tabEls[t]); } else { setBox(tabEls[t], 0, computed.bandH); }
+            for (t = 0; t < section.tabs.length; t++) {
+              var tabEl = addressedEl(toolbar, section.tabs[t].addr);
+              if (fsBase) { restoreBox(tabEl); } else { setBox(tabEl, 0, computed.bandH); }
             }
             var r;
             for (r = 0; r < section.rows.length; r++) {
               var row = section.rows[r];
               var e = computed.rows[r];
               if (row.k === 'switchRow') {
-                var titleEl = addressed(toolbar, 'chrome-value', row.idx);
-                var subEl = addressed(toolbar, 'chrome-sublabel', row.subIdx);
+                var titleEl = addressedEl(toolbar, row.titleAddr);
+                var subEl = addressedEl(toolbar, row.subAddr);
                 if (fsBase) { restoreBox(titleEl); restoreBox(subEl); } else {
                   setBox(titleEl, e.titleTop, e.titleH);
                   setBox(subEl, e.subTop, e.subH);
                 }
-              } else if (row.cls) {
-                var el = addressed(toolbar, row.cls, row.idx);
+              } else if (row.addr >= 0) {
+                var el = addressedEl(toolbar, row.addr);
                 if (fsBase) { restoreBox(el); } else { setBox(el, e.top, e.height); }
               }
             }
@@ -389,7 +401,7 @@ internal object DesignPreviewGeometryEngineGenerator {
             for (r = 0; r < section.rows.length; r++) {
               var row = section.rows[r];
               var e = computed.rows[r];
-              var el = addressed(stageEl, row.cls, row.idx);
+              var el = addressedEl(stageEl, row.addr);
               if (fsBase) { restoreBox(el); } else { setBox(el, e.top, row.g ? e.height : null); }
             }
           }

@@ -43,11 +43,11 @@ internal object EngineAllowlistScanner {
         // GEO 데이터 스키마 필드
         "fsTokens", "typescale", "lineCounts", "sections",
         "s", "mode", "pad", "tabs", "rows", "centerY",
-        "k", "g", "c", "texts", "minH", "fix", "gap", "cls", "idx", "subIdx", "r", "l",
+        "k", "g", "c", "texts", "minH", "fix", "gap", "n", "addr", "titleAddr", "subAddr", "r", "l",
         // compute() 산출 필드
         "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH",
         // ES5 표준 배열/객체 멤버
-        "length", "push", "hasOwnProperty",
+        "length", "push", "hasOwnProperty", "children",
         // apply() 전용 DOM 표면 + 캐시 마커
         "style", "__dnT", "__dnH", "getElementsByClassName", "getElementsByTagName",
         // 엔진 export 멤버

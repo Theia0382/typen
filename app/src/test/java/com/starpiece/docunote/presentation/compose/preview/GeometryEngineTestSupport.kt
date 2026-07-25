@@ -34,6 +34,13 @@ internal object GeometryEngineBlockExtractor {
 @Serializable
 internal data class JsRowText(val r: String, val l: String? = null)
 
+/**
+ * `n` 은 이 행이 emit 한 패널-직속 자식 div 총수([RowRecord.elements] 크기 그대로) — 성장
+ * 여부·주소화 여부와 무관하게 실 DOM 등록 개수를 노출해, EN-4 가 GEO 등록 총량과 실 DOM 직속
+ * 자식 총수를 대조할 수 있게 한다. `addr`(단일 요소 주소, -1 은 미주소)/`titleAddr`+`subAddr`
+ * (switchRow 전용)는 positional order-manifest 서수 — `apply()` 가 `panelEl.children[addr]`
+ * 로 직접 해석한다.
+ */
 @Serializable
 internal data class JsRow(
     val k: String,
@@ -43,9 +50,10 @@ internal data class JsRow(
     val minH: Double,
     val fix: Double,
     val gap: Double,
-    val cls: String? = null,
-    val idx: Int = -1,
-    val subIdx: Int = -1
+    val n: Int = 0,
+    val addr: Int = -1,
+    val titleAddr: Int = -1,
+    val subAddr: Int = -1
 )
 
 @Serializable

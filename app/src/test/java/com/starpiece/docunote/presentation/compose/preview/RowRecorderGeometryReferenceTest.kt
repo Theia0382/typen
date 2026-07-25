@@ -240,9 +240,9 @@ class RowRecorderGeometryReferenceTest {
 
         for (row in recorder!!.records) {
             when (row.kind) {
-                in fixedKinds -> assertWithMessage("${row.kind}(ord=${row.ord}) 는 top 만 재기입해야 한다")
+                in fixedKinds -> assertWithMessage("${row.kind} 는 top 만 재기입해야 한다")
                     .that(row.props).containsExactly("top")
-                in growingKinds -> assertWithMessage("${row.kind}(ord=${row.ord}) 는 top+height 를 재기입해야 한다")
+                in growingKinds -> assertWithMessage("${row.kind} 는 top+height 를 재기입해야 한다")
                     .that(row.props).containsExactly("top", "height")
                 else -> {}
             }

@@ -31,18 +31,49 @@ enum class TextSlotCombine { SUM, MAX }
 data class RowTextSlot(val role: String, val lcRef: String? = null)
 
 /**
+ * 행이 emit 하는 패널-직속 자식 div 하나가 fs 변화에 어떻게 반응해야 하는지를 표현한다 —
+ * [RowElement.heightMode] 의 값 도메인.
+ */
+sealed interface ElementHeightMode {
+    /** top 만 fs 에 따라 재기입 대상 — 자기 높이는 emit 시점 값에서 fs 와 무관하게 유지된다. */
+    data object None : ElementHeightMode
+
+    /** 소속 행의 fs-파라메트릭 높이를 그대로 추종한다 — outlinedButton/dropdown/segmented/tab 류 단일 박스. */
+    data object Row : ElementHeightMode
+
+    /** 소속 행 높이와 독립적으로 자기 typescale [role] 의 fs-파라메트릭 줄높이를 추종한다. */
+    data class Text(val role: String) : ElementHeightMode
+
+    /** switchRow 내부 title/subtitle/track/thumb — 엔진의 switchRow 전용 fs-가변 배치 산식을 따른다. */
+    data object SwitchRowSpecial : ElementHeightMode
+}
+
+/**
+ * 행이 emit 한 패널-직속 자식 div 하나 — [RowRecorder] 가 emit 순서 그대로 부여하는 전역
+ * 서수([ordinal])를 보유한다. `apply()` 의 positional order-manifest 주소화가 이 서수를 그대로
+ * `panelEl.children[ordinal]` 로 해석한다(중첩 div — segmented 형제 항목·shape-btn 아이콘 등 —
+ * 는 등록 비대상, 컨테이너-상대 좌표로 조상 이동에 자동 추종한다).
+ *
+ * @property ordinal 이 [RowRecorder] 인스턴스가 등록한 패널-직속 div 전체에서 emit 순서로 매긴
+ * 0-base 서수 — 탭 밴드([RowRecorder] 별도 인스턴스)와 콘텐츠 행 사이의 오프셋은 소비자(생성기)
+ * 가 결합 시점에 더한다
+ * @property dyDp 행 top 대비 이 요소의 fs-불변 수직 오프셋(dp) — emit 시점의 `divTop − rowTop`
+ * @property heightMode fs 변화에 대한 이 요소의 재기입 방식
+ */
+data class RowElement(val ordinal: Int, val dyDp: Double, val heightMode: ElementHeightMode)
+
+/**
  * [DesignPreviewChromeMockupGenerator.Cursor]/`tabRow`/`libraryEmptyState` 의 emit 헬퍼가 HTML
  * 을 [StringBuilder] 에 쓰는 그 자리에서 [RowRecorder.record] 로 적재하는 행 레코드 하나 —
  * emit 문자열 경로와 완전히 독립인 부수 출력이라 이 레코드의 존재·내용은 emit 되는 byte 에
  * 어떤 영향도 주지 않는다(세로 예산 부수 출력 채널 `chainBottomDpOut` 이 이미 확립한 "emit
  * 실행 그 자체가 값 SSoT" 패턴의 확장).
  *
- * @property ord 컨테이너-상대 문서 순서 서수(0-base) — [RowRecorder] 가 기록 순서대로 부여
  * @property kind 행 종류 식별자(예: `"switchRow"`/`"tab"`/`"outlinedButton"`) — 참고·디버깅용,
  * 산식 분기는 [growthClass] 가 전담한다
  * @property growthClass 세로 성장 모델
- * @property hasDom `true` 면 실 DOM div 를 하나 보유(positional order-manifest 대상), `false`
- * 면 `Spacer` 처럼 DOM 을 보유하지 않고 [Cursor] 의 y 진행에만 기여한다
+ * @property hasDom `true` 면 실 DOM div 를 하나 이상 보유([elements] 참조), `false` 면 `Spacer`
+ * 처럼 DOM 을 보유하지 않고 [Cursor] 의 y 진행에만 기여한다
  * @property texts 행이 보유한 텍스트 슬롯([RowGrowthClass.isGrowing] 행만 비어있지 않다)
  * @property combine [texts] 가 둘 이상일 때 결합 방식 — switchRow 의 제목+설명은 세로로 쌓여
  * [TextSlotCombine.SUM], segmented 의 형제 항목은 같은 행에서 최대값을 취해 [TextSlotCombine.MAX]
@@ -54,9 +85,11 @@ data class RowTextSlot(val role: String, val lcRef: String? = null)
  * @property gapAfterDp 이 행 뒤에 다음 행 시작까지의 간격(dp) — [Cursor.advance] 의
  * `spacing` 인자와 동일 값을 기본으로 쓰되, `swatchGrid`/`shapeGrid`/`textFieldGrid` 처럼 그룹
  * 내부 행간이 컨테이너 `spacing` 과 다른 특수 primitive 는 행마다 실제 간격을 그대로 기록한다
+ * @property elements 이 행이 emit 한 패널-직속 자식 div 전수(문서 순서) — [hasDom] 이 `false`
+ * 면 비어있다. 여러 div 를 emit 하는 행(switchRow 4개, valueRow/textFieldGrid 필드 2개,
+ * swatchRow/iconButtonRow/slider/shapeGridRow 는 항목 수만큼)은 그 수만큼의 원소를 갖는다
  */
 data class RowRecord(
-    val ord: Int,
     val kind: String,
     val growthClass: RowGrowthClass,
     val hasDom: Boolean,
@@ -64,7 +97,8 @@ data class RowRecord(
     val combine: TextSlotCombine,
     val minH: Double,
     val fixedHeightDp: Double,
-    val gapAfterDp: Double
+    val gapAfterDp: Double,
+    val elements: List<RowElement>
 ) {
     /**
      * 엔진이 재기입하는 프로퍼티 집합 — 고정 행([RowGrowthClass.isGrowing] 아님)은 하류
@@ -75,17 +109,42 @@ data class RowRecord(
 }
 
 /**
+ * [hasDom]·[growthClass] 만으로 결정되는 기본 요소 명세 — 정확히 1개의 패널-직속 div 를 emit
+ * 하는 대다수 행(label/divider/outlinedButton/dropdown/segmented/tab 등)이 별도 인자 없이
+ * 쓰는 경로다. 한 행이 2개 이상의 div 를 emit 하거나(switchRow/valueRow/swatchRow/
+ * iconButtonRow/slider/swatchGrid/shapeGrid/textFieldGrid 류) dyDp 가 0 이 아닌 요소를 가지면
+ * [RowRecorder.record] 호출부가 `elementSpecs` 를 명시적으로 넘긴다.
+ */
+internal fun defaultElementSpecs(
+    hasDom: Boolean,
+    growthClass: RowGrowthClass
+): List<Pair<Double, ElementHeightMode>> =
+    if (!hasDom) {
+        emptyList()
+    } else {
+        listOf(0.0 to (if (growthClass.isGrowing) ElementHeightMode.Row else ElementHeightMode.None))
+    }
+
+/**
  * 컨테이너(Toolbar 패널 내부의 한 탭 콘텐츠, 탭 밴드, Library 빈 상태 centered block) 하나의
- * 행 레코드를 문서 순서로 적재하는 계측기.
+ * 행 레코드를 문서 순서로 적재하는 계측기 — 동시에 그 컨테이너가 emit 하는 패널-직속 자식
+ * div 전체에 emit 순서 서수를 부여하는 등록기다([RowElement.ordinal]).
  *
  * 인스턴스 하나가 컨테이너 하나에 대응한다 — [DesignPreviewChromeMockupGenerator.Cursor] 는
  * 자기 소유 인스턴스를 갖고, `tabRow`/`libraryEmptyState` 는 호출마다 로컬 인스턴스를 만들어
- * 선택적 out-lambda 로 노출한다(`chainBottomDpOut` 과 동형의 부수 출력 관례).
+ * 선택적 out-lambda 로 노출한다(`chainBottomDpOut` 과 동형의 부수 출력 관례). 탭 밴드와 콘텐츠
+ * 영역처럼 서로 다른 컨테이너가 같은 패널의 서수 공간을 나눠 쓰는 경우, 서수 오프셋 결합은
+ * 소비자([DesignPreviewGeometryEngineGenerator])의 몫이다.
  */
 class RowRecorder {
     private val _records = mutableListOf<RowRecord>()
+    private var _nextElementOrdinal = 0
 
-    /** 서수를 자동 부여하며 레코드 하나를 적재하고 반환한다. */
+    /**
+     * 레코드 하나를 적재하고 반환한다. [elementSpecs] 는 이 행이 emit 하는 패널-직속 div 전수를
+     * emit 순서로 (dyDp, heightMode) 쌍으로 나열한 것 — 생략하면 [defaultElementSpecs] 가
+     * [hasDom]/[growthClass] 만으로 정확히 1개(또는 0개) 요소를 유도한다.
+     */
     fun record(
         kind: String,
         growthClass: RowGrowthClass,
@@ -94,10 +153,13 @@ class RowRecorder {
         texts: List<RowTextSlot> = emptyList(),
         combine: TextSlotCombine = TextSlotCombine.SUM,
         minH: Double = 0.0,
-        fixedHeightDp: Double = 0.0
+        fixedHeightDp: Double = 0.0,
+        elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass)
     ): RowRecord {
+        val elements = elementSpecs.map { (dyDp, heightMode) ->
+            RowElement(ordinal = _nextElementOrdinal++, dyDp = dyDp, heightMode = heightMode)
+        }
         val row = RowRecord(
-            ord = _records.size,
             kind = kind,
             growthClass = growthClass,
             hasDom = hasDom,
@@ -105,15 +167,13 @@ class RowRecorder {
             combine = combine,
             minH = minH,
             fixedHeightDp = fixedHeightDp,
-            gapAfterDp = gapAfterDp
+            gapAfterDp = gapAfterDp,
+            elements = elements
         )
         _records += row
         return row
     }
 
-    /** 지금까지 적재된 레코드 전수(문서 순서, 서수 단조 증가). */
+    /** 지금까지 적재된 레코드 전수(문서 순서). */
     val records: List<RowRecord> get() = _records
-
-    /** [records] 중 실 DOM div 를 보유한 행만 — positional order-manifest 대상. */
-    fun manifestRows(): List<RowRecord> = _records.filter { it.hasDom }
 }
