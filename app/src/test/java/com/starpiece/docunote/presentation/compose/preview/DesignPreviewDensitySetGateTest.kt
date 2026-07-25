@@ -4,6 +4,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.presentation.compose.theme.DarkColorScheme
 import com.starpiece.docunote.presentation.compose.theme.DocunoteShapes
 import com.starpiece.docunote.presentation.compose.theme.LightColorScheme
@@ -163,18 +165,20 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         }
     }
 
-    // ===== DS5: HOME/DRAW badge 정직성 — 세로 예산 부기는 자체 체인 초과 시에만 =====
+    // ===== DS5: HOME/DRAW badge 정직성 — fs=1.0 세로 예산 부기는 자체 체인 초과 시에만 =====
 
     /**
-     * HOME/DRAW 계열 badge 가 전 밀도에서 "`{변형 라벨} — {D}dpi`" 로 닫히는지(초과 부기
-     * 없음) 정확 리터럴로 pin 한다. HOME(~512dp)/DRAW(~544dp 이하) 자체 콘텐츠 체인은 최소
-     * Editor 패널 예산(420dpi 640dp)보다도 작아 어느 밀도에서도 세로 예산을 넘지 않는다 —
-     * 다른 탭(INSERT ~906dp)의 최장 체인을 이 탭들에 귀속시킨 초과 부기는 허위 정량이므로
-     * 금지된다. 향후 HOME/DRAW 콘텐츠가 실제로 예산을 넘게 되면 부기가 다시 나타나 이 pin
-     * 이 RED 가 된다 — 그 시점에 손계산 재확인과 함께 pin 을 의식적으로 갱신한다.
+     * HOME/DRAW 계열 badge 의 fs=1.0 기본 문면이 전 밀도에서 "`{변형 라벨} — {D}dpi`" 로
+     * **개방** 되는지(뒤 문자가 `</div>` 든 fs 부기 `<span>` 이든 무관) pin 한다(D72=A 경로
+     * (b) 도입에 따른 재정의 — 이전에는 `</div>` 로 정확히 닫혔으나, 이제는 fs 부기가 실재하는
+     * (variant, ds, fs≠1.0) 조합에 한해 그 뒤로 `<span class="chrome-badge-fs...">` 가
+     * 이어붙는다). fs=1.0 기본 문면 자체(부기 없는 상태)는 HOME(~512dp)/DRAW(~544dp 이하) 자체
+     * 콘텐츠 체인이 최소 Editor 패널 예산(420dpi 640dp)보다 작아 어느 밀도에서도 fs=1.0 세로
+     * 예산을 넘지 않는다는 사실은 그대로 유지된다 — 다른 탭(INSERT ~906dp)의 최장 체인을 이
+     * 탭들에 귀속시킨 초과 부기는 여전히 허위 정량이므로 금지된다.
      */
     @Test
-    fun `DS5 HOME,DRAW 계열 badge 는 전 밀도에서 밀도 병기로만 닫힌다 — 세로 예산 초과 부기 없음`() {
+    fun `DS5 HOME,DRAW 계열 badge 기본 문면은 전 밀도에서 밀도 병기 직후 개방형으로 emit 된다`() {
         val nonScrollingBadges = listOf(
             "Toolbar + HOME 탭",
             "Toolbar + DRAW 탭",
@@ -183,13 +187,101 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         )
         for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
             for (badge in nonScrollingBadges) {
-                val expected = ">$badge — ${profile.densityDpi}dpi</div>"
+                val expected = ">$badge — ${profile.densityDpi}dpi"
                 assertWithMessage(
-                    "DS5 — \"$badge\"(${profile.densityDpi}dpi) badge 가 밀도 병기로 닫히지 않는다" +
-                        "(초과 부기 등 접미 잔존 의심)"
+                    "DS5 — \"$badge\"(${profile.densityDpi}dpi) badge 기본 문면이 밀도 병기로 개방되지 않는다"
                 ).that(generatedHtml).contains(expected)
             }
         }
+    }
+
+    // ===== DS5b: badge fs 부기 span — 표시 규칙 폐쇄 계수 + 폐쇄 조합 전수 실측 =====
+
+    /**
+     * 밀도별 Editor 패널 세로 예산(dp) — §1.2 표 손계산(`DS2`.`DENSITY_KEYSTONE_TABLE` 의
+     * `panelHeightPx` ÷ 배율과 동일 원장, 이 표는 `CT-3`
+     * (`DesignPreviewContainmentGateTest.kt:177-184` `DENSITY_FRAME_HEIGHT_PX`/`WIDTH_PX`) 와도
+     * 독립적으로 유지되는 hand-pinned 리터럴이다 — 생성기 `EDITOR_PANEL_HEIGHT_DP` private
+     * 상수를 재유도하지 않는다).
+     */
+    private val EDITOR_PANEL_HEIGHT_DP_TABLE = mapOf(
+        240 to 1168.0, 280 to 992.0, 320 to 860.0, 360 to 757.0, 420 to 640.0
+    )
+
+    /**
+     * (variant, ds, fs≠1.0) 부기 실재 조합의 실측 — HOME/DRAW 4 non-scrolling 변형 × 밀도 5 ×
+     * fs 8(=160조합) 전수를, [DesignPreviewGeometryReference] 로 [DesignPreviewChromeMockupGenerator]
+     * 와 독립 재계산해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를 호출하지
+     * 않는다 — 각 변형의 공개 `*TabContent(rowRecorderOut=...)` API 로 행 레코드를 직접
+     * 재획득하는 R6 parity 패턴, `RowRecorderGeometryReferenceTest` 계보). **실측 결과**: 어느
+     * 조합도 초과하지 않는다(폐쇄 조합 0건) — DRAW 기본(가장 긴 non-scrolling 체인)조차
+     * fs=2.0/420dpi 에서 chainBottom 552dp 로 최소 예산(640dp)에 88dp 여유가 있다(제목/설명
+     * lineCount 가 census 상 전 fs 에서 1로 고정돼 있어 line-height 순수 성장분만 반영되기
+     * 때문 — 2줄 wrap 성장은 이 표에 아직 반영되지 않은 잠정값, `ChromeFontScaleLineCounts`
+     * KDoc). 이 실측이 이 시점의 진실이며, badge span emit 메커니즘 자체는 표시 규칙 8건 +
+     * `.chrome-badge-fs` 기본 은닉으로 검증한다 — 부기가 실재 emit 되지 않는 이 시점에는 산출물
+     * 에 `chrome-badge-fs` span 이 0건이어야 정직하다(폐쇄 조합 0건과 emit 0건의 상호 정합).
+     */
+    @Test
+    fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측 0건이 emit 0건과 정합한다`() {
+        val fsTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }
+            .filter { it != DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken() }
+        assertThat(fsTokens).hasSize(8)
+
+        for (fsToken in fsTokens) {
+            val expected = "body.viewer-fs-$fsToken .viewer-chrome .chrome-badge-fs--$fsToken { display: inline; }"
+            assertWithMessage("DS5b — fs=$fsToken 표시 규칙을 찾지 못했다").that(generatedHtml).contains(expected)
+        }
+        assertThat(generatedHtml).contains(".chrome-badge-fs { display: none; }")
+
+        var overflowCombos = 0
+        var checkedCombos = 0
+        for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+            val budgetDp = EDITOR_PANEL_HEIGHT_DP_TABLE.getValue(profile.densityDpi)
+            val g = DesignPreviewChromeMockupGenerator(profile)
+
+            var homeRecords: List<RowRecord> = emptyList()
+            g.homeTabContent(rowRecorderOut = { homeRecords = it.records })
+            var drawDefaultRecords: List<RowRecord> = emptyList()
+            g.drawTabContent(rowRecorderOut = { drawDefaultRecords = it.records })
+            var drawHighlighterRecords: List<RowRecord> = emptyList()
+            g.drawTabContent(
+                PenConfig().withPenType(PenType.HIGHLIGHTER),
+                rowRecorderOut = { drawHighlighterRecords = it.records }
+            )
+            var drawEraserRecords: List<RowRecord> = emptyList()
+            g.drawTabContent(
+                PenConfig().withPenType(PenType.ERASER),
+                rowRecorderOut = { drawEraserRecords = it.records }
+            )
+
+            val recordsByVariant = listOf(
+                "HOME_DEFAULT" to homeRecords,
+                "DRAW_DEFAULT" to drawDefaultRecords,
+                "DRAW_HIGHLIGHTER" to drawHighlighterRecords,
+                "DRAW_ERASER" to drawEraserRecords
+            )
+            for ((label, records) in recordsByVariant) {
+                for (fs in DesignPreviewProfile.FONT_SCALES) {
+                    if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
+                    checkedCombos++
+                    val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(records, 64.0, fs)
+                    if (chainBottomDp - budgetDp > 0.0) {
+                        overflowCombos++
+                        println("DS5b overflow: $label ds=${profile.densityDpi} fs=$fs")
+                    }
+                }
+            }
+        }
+        assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
+        assertWithMessage(
+            "DS5b 독립 재계산이 예산 초과 조합을 발견했다 — badgeFsSpansFor 산식이 이를 span 으로 " +
+                "emit 해야 하고 이 테스트도 그 실측치로 갱신해야 한다"
+        ).that(overflowCombos).isEqualTo(0)
+
+        assertWithMessage("폐쇄 조합 0건인데 산출물에 chrome-badge-fs span 이 emit 됐다 — emit/실측 불일치")
+            .that(Regex("""chrome-badge-fs chrome-badge-fs--\d+""").findAll(generatedHtml).count())
+            .isEqualTo(0)
     }
 
     // ===== O-1: emit 순서 =====
@@ -220,6 +312,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
                 index
             }
         }
+        val lastFsDsBlockIndex = fsDsBlockIndices.max()
 
         val viewerCssIndex = generatedHtml.indexOf("/* viewer-css:begin */")
         check(viewerCssIndex >= 0) { "뷰어 CSS 시작 마커를 찾지 못했다" }
@@ -231,5 +324,29 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             assertThat(lastDsBlockIndex).isLessThan(fsDsIndex)
             assertThat(fsDsIndex).isLessThan(viewerCssIndex)
         }
+
+        // badge-fs 표시 블록(D72=A 경로 (b), Stage 36 확장) — fs,ds 45블록 전부보다 뒤, 뷰어
+        // CSS 시작 마커보다 앞(콘텐츠 소속, 뷰어 마커 구간 밖).
+        val badgeFsRuleIndices = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }
+            .filter { it != DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken() }
+            .map { fsToken ->
+                val index = generatedHtml.indexOf(
+                    "body.viewer-fs-$fsToken .viewer-chrome .chrome-badge-fs--$fsToken { display: inline; }"
+                )
+                check(index >= 0) { "fs=$fsToken badge-fs 표시 규칙을 찾지 못했다(인덱스 -1)" }
+                index
+            }
+        for (badgeFsIndex in badgeFsRuleIndices) {
+            assertThat(lastFsDsBlockIndex).isLessThan(badgeFsIndex)
+            assertThat(badgeFsIndex).isLessThan(viewerCssIndex)
+        }
+
+        // 스크립트 블록 순서(Stage 36 확장, C7 ③ 2블록 확정) — geometry-engine 이 viewer-script
+        // 보다 앞(뷰어 setFs 가 엔진 전역을 참조하므로 로드 순서가 선행해야 한다).
+        val geometryEngineIndex = generatedHtml.indexOf("<script id=\"geometry-engine\">")
+        val viewerScriptIndex = generatedHtml.indexOf("<script id=\"viewer-script\">")
+        check(geometryEngineIndex >= 0) { "geometry-engine 스크립트 블록을 찾지 못했다" }
+        check(viewerScriptIndex >= 0) { "viewer-script 스크립트 블록을 찾지 못했다" }
+        assertThat(geometryEngineIndex).isLessThan(viewerScriptIndex)
     }
 }

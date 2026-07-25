@@ -127,6 +127,7 @@ object DesignPreviewHtmlGenerator {
             appendLine("</div>")
             appendLine("</div>")
             appendLine("</div>")
+            append(DesignPreviewGeometryEngineGenerator.scriptHtml())
             append(DesignPreviewViewerGenerator.scriptHtml())
             appendLine("</body>")
             appendLine("</html>")
@@ -233,6 +234,7 @@ object DesignPreviewHtmlGenerator {
             )
         }
         append(buildFontScaleBlocks(typeStyles))
+        append(buildBadgeFsDisplayRules())
         // 뷰어 CSS 는 변수/콘텐츠 블록 훨씬 뒤에 emit — 표시 규칙 선택자(`body.viewer-theme-*`)가
         // G-emit 헬퍼의 행-앵커 정규식과 비매치이도록 이중 방어한다(V-5·게이트-G).
         append(DesignPreviewViewerGenerator.css())
@@ -266,6 +268,25 @@ object DesignPreviewHtmlGenerator {
                 }
                 appendLine("}")
             }
+        }
+    }
+
+    /**
+     * badge fs 부기 span 표시 규칙(D72=A 경로 (b)) — fs=100 을 제외한 8개 fs 토큰마다 정확히
+     * 하나씩, `body.viewer-fs-{F}` 표시 시점에만 그 fs 의 부기 span 을 드러내는 positive 기전
+     * 규칙이다. `.chrome-badge-fs` 기본 은닉 규칙([DesignPreviewChromeMockupGenerator.css])과
+     * 짝을 이룬다. [buildFontScaleBlocks] 직후·뷰어 CSS 마커 이전에 emit 한다(콘텐츠 소속,
+     * O-1 순서 조항) — 뷰어 마커 구간(`/* viewer-css:begin */`~`:end`) 밖이라 V-5/V-5b/V-9 는
+     * 이 블록과 무접점이고, 셀렉터가 `.stage` 를 포함하지 않아 V-9 의 `.stage` family 40건
+     * 폐쇄에도 편입되지 않는다.
+     */
+    private fun buildBadgeFsDisplayRules(): String = buildString {
+        for (fontScale in DesignPreviewProfile.FONT_SCALES) {
+            val fsToken = fontScale.toFontScaleToken()
+            if (fsToken == DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()) continue
+            appendLine(
+                "body.viewer-fs-$fsToken .viewer-chrome .chrome-badge-fs--$fsToken { display: inline; }"
+            )
         }
     }
 

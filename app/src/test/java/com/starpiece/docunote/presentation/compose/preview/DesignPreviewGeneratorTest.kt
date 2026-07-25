@@ -215,44 +215,64 @@ class DesignPreviewGeneratorTest : BaseTest() {
 
     // ========== C7: 뷰어 레이어 구조 게이트 (V-1~V-6) ==========
 
-    /** 게이트 V-1 — 뷰어 스크립트 블록이 정확히 1개다(증식·산개 차단). */
+    /**
+     * 게이트 V-1 — 문서 말미 스크립트 블록이 정확히 2개다(증식·산개 차단) — 콘텐츠 소속
+     * `geometry-engine` 블록과 뷰어 소속 `viewer-script` 블록(§1.4.1, C7 ③ 2블록 확정).
+     */
     @Test
-    fun `V-1 뷰어 스크립트 블록이 정확히 1개 존재한다`() {
+    fun `V-1 문서 말미 스크립트 블록이 geometry-engine,viewer-script 2개로 폐쇄된다`() {
         val lower = generatedHtml.lowercase()
-        assertThat(Regex("<script").findAll(lower).count()).isEqualTo(1)
-        assertThat(Regex("</script>").findAll(lower).count()).isEqualTo(1)
+        assertThat(Regex("<script").findAll(lower).count()).isEqualTo(2)
+        assertThat(Regex("</script>").findAll(lower).count()).isEqualTo(2)
+        assertThat(generatedHtml).contains("<script id=\"geometry-engine\">")
+        assertThat(generatedHtml).contains("<script id=\"viewer-script\">")
     }
 
-    /** 게이트 V-2 — 유일한 스크립트 블록이 전 스테이지 `</section>` 뒤(문서 말미)에 위치한다. */
+    /** 게이트 V-2 — 뷰어 스크립트 블록(문서 말미 마지막 `<script`)이 전 스테이지 `</section>` 뒤에 위치한다. */
     @Test
     fun `V-2 스크립트 블록은 전 스테이지 뒤에 위치한다`() {
         assertThat(generatedHtml.lastIndexOf("<script")).isGreaterThan(generatedHtml.lastIndexOf("</section>"))
     }
 
+    /** 뷰어 스크립트 블록(`id="viewer-script"`)의 텍스트만 추출한다 — V-3 스코프 좁히기용. */
+    private fun extractViewerScriptText(html: String): String {
+        val start = html.indexOf("<script id=\"viewer-script\">")
+        check(start >= 0) { "viewer-script 블록 시작을 찾지 못했다" }
+        val end = html.indexOf("</script>", start)
+        check(end >= 0) { "viewer-script 블록 종료를 찾지 못했다" }
+        return html.substring(start, end)
+    }
+
     /**
-     * 게이트 V-3 — 콘텐츠 DOM 은 접근 경로가 구조적으로 차단된다.
+     * 게이트 V-3 — 뷰어 스크립트 자신은 콘텐츠 DOM 접근 경로가 구조적으로 차단된다.
      *
-     * 1차(allowlist): 문서 전체 `id="..."` 값이 전건 `viewer-` 접두다 — 콘텐츠 마크업에는
-     * id 가 0건이라 `getElementById` 로 콘텐츠 노드에 도달할 핸들 자체가 없다. script 의 DOM
-     * 조회 API 는 `getElementById` 뿐이며(`querySelector`/`getElementsBy*`/`document.write`
+     * 스코프는 `viewer-script` 블록 텍스트로 좁힌다 — `geometry-engine` 블록은 콘텐츠 소속이며
+     * `apply()` 가 class 기반으로 콘텐츠 DOM 을 정당하게 재기입하므로(§1.4.2), 이 게이트가
+     * 원래 겨냥하는 "뷰어 스크립트가 콘텐츠 노드에 도달하지 못한다"는 불변식과 무관하다.
+     *
+     * 1차(allowlist): 뷰어 스크립트 블록 내 `id="..."` 값이 전건 `viewer-` 접두다. script 의
+     * DOM 조회 API 는 `getElementById` 뿐이며(`querySelector`/`getElementsBy*`/`document.write`
      * 부재), `getElementById` 인자 리터럴도 전건 `viewer-` 접두다. `document.body` 참조는
-     * 테마 마커 `classList` 형태만 존재한다.
+     * 테마 마커 `classList` 형태만 존재한다. 유일한 콘텐츠 접점은 `DocunoteGeometryEngine.apply(f)`
+     * 호출 자체(fs 토큰 전달)이며, 이는 콘텐츠 노드를 직접 조회·조작하는 것이 아니다.
      *
      * 2차(denylist, 회귀 tripwire): 스크립트가 고정 emit 리터럴(표면 유계)이므로 변이 API
      * 부재를 유계 목록으로 재확인한다 — adversarial 봉쇄가 아니라 회귀 차단이다.
      */
     @Test
-    fun `V-3 콘텐츠 DOM 은 접근 경로가 구조적으로 차단된다`() {
-        val idValues = Regex("""id="([^"]+)"""").findAll(generatedHtml).map { it.groupValues[1] }.toList()
+    fun `V-3 뷰어 스크립트는 콘텐츠 DOM 접근 경로가 구조적으로 차단된다`() {
+        val viewerScript = extractViewerScriptText(generatedHtml)
+
+        val idValues = Regex("""id="([^"]+)"""").findAll(viewerScript).map { it.groupValues[1] }.toList()
         assertThat(idValues).isNotEmpty()
         for (id in idValues) {
             assertThat(id).startsWith("viewer-")
         }
 
-        assertThat(Regex("""querySelector|getElementsBy|document\.write""").containsMatchIn(generatedHtml))
+        assertThat(Regex("""querySelector|getElementsBy|document\.write""").containsMatchIn(viewerScript))
             .isFalse()
 
-        val getElementByIdArgs = Regex("""getElementById\(\s*'([^']+)'\s*\)""").findAll(generatedHtml)
+        val getElementByIdArgs = Regex("""getElementById\(\s*'([^']+)'\s*\)""").findAll(viewerScript)
             .map { it.groupValues[1] }
             .toList()
         assertThat(getElementByIdArgs).isNotEmpty()
@@ -260,7 +280,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
             assertThat(arg).startsWith("viewer-")
         }
 
-        assertThat(Regex("""document\.body(?!\.classList)""").containsMatchIn(generatedHtml)).isFalse()
+        assertThat(Regex("""document\.body(?!\.classList)""").containsMatchIn(viewerScript)).isFalse()
 
         val mutationApis = Regex(
             """(inner|outer)HTML|innerText|insertAdjacent|appendChild|removeChild|replaceChild|""" +
@@ -268,7 +288,10 @@ class DesignPreviewGeneratorTest : BaseTest() {
                 """textContent|nodeValue|setAttribute|\.append\(|\.prepend\(|\.before\(|\.after\(|""" +
                 """\.remove\(\)"""
         )
-        assertThat(mutationApis.findAll(generatedHtml).map { it.value }.toList()).isEmpty()
+        assertThat(mutationApis.findAll(viewerScript).map { it.value }.toList()).isEmpty()
+
+        // geometry-engine 호출은 정확히 1건(f 토큰 전달)만 존재 — 그 이상의 콘텐츠 접점 없음.
+        assertThat(Regex("""DocunoteGeometryEngine\.apply\(f\);""").findAll(viewerScript).count()).isEqualTo(1)
     }
 
     /**

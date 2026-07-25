@@ -9,9 +9,15 @@ package com.starpiece.docunote.presentation.compose.preview
  * 연속 배율 또는 100%/50%/33% 프리셋, 상한 1), chrome 스테이지의 테마 표시 전환(Light/Dark/병치),
  * chrome 스테이지의 화면 그룹·탭 표시 전환(전체/Toolbar/Library/다이얼로그 × HOME/DRAW/INSERT/LAYOUT),
  * chrome 스테이지의 밀도 세트 표시 전환(240/280/320/360/420dpi 중 하나), 타입스케일 폰트 스케일
- * 표시 전환(80%~200% 9단계 중 하나) 뿐이며, 어느 조작도 콘텐츠 DOM 구조·기하·값을 변경하지
- * 않는다(Preview 규약 C7 — 사전 emit 된 정적 대안 사이의 표시 선택만 수행). 밀도·폰트 스케일은
- * 화면 그룹·탭과 달리 비종속 축이라 어느 상태에서도 항상 유효하고 서로 리셋하지 않는다.
+ * 표시 전환(80%~200% 9단계 중 하나) 뿐이다(Preview 규약 C7 — 사전 emit 된 정적 대안 사이의 표시
+ * 선택만 수행). 밀도·폰트 스케일은 화면 그룹·탭과 달리 비종속 축이라 어느 상태에서도 항상
+ * 유효하고 서로 리셋하지 않는다.
+ *
+ * 폰트 스케일 전환([setFs])만은 값 층 선택(사전 emit CSS 변수 블록, body class)에 그치지 않고
+ * 콘텐츠 소속 결정론 기하 엔진([DesignPreviewGeometryEngineGenerator] 이 emit 하는
+ * `DocunoteGeometryEngine.apply`)의 산출 적용 호출로 이어진다 — 기하 층 SSoT 는 여전히 그
+ * 엔진(콘텐츠 소속)이고, 이 뷰어는 선택된 fs 토큰을 그 호출에 전달할 뿐 기하 산식을 갖지 않는다.
+ * 그 외 다섯 축(테마·배율·화면 그룹·탭·밀도)은 여전히 콘텐츠 DOM 구조·기하·값을 변경하지 않는다.
  *
  * emit되는 툴바 HTML·CSS·스크립트 텍스트 전체는 이 오브젝트의 고정 리터럴이다 — 재생성 산출물은
  * 항상 byte 단위로 동일하다.
@@ -222,7 +228,11 @@ object DesignPreviewViewerGenerator {
      * cascade 로 합성된다. DOM 조회는 `getElementById` 로 `viewer-` 접두 id만 사용하고, DOM
      * 변경은 `body.classList`(테마·그룹·탭·밀도·폰트 스케일 마커)와 `#viewer-outer`/
      * `#viewer-scale` 의 `style`, 툴바 버튼의 `classList` 뿐이다 — 콘텐츠 마크업에는 id가 없어
-     * 이 스크립트로 콘텐츠 노드에 도달할 경로 자체가 없다.
+     * 이 스크립트 자신은 콘텐츠 노드에 도달할 경로가 없다. 유일한 예외는 `setFs` 말미의
+     * `DocunoteGeometryEngine.apply(f)` 호출이다 — 기하 적용은 콘텐츠 소속 엔진(class 기반
+     * 주소화)에 위임하고, 이 뷰어 스크립트는 그 fs 토큰만 전달할 뿐 콘텐츠 노드를 직접
+     * 조회·조작하지 않는다(UDQ-8=A — 무보호 호출, 엔진 부재·예외 시 `setFs` 전체가 즉시
+     * 실패해 값 층 단독 전환 상태가 구조적으로 발생하지 않는다).
      *
      * 탭 선택기는 화면 그룹이 Toolbar 일 때만 활성이다 — `setTab` 은 진입에서 그룹이
      * Toolbar 가 아니면 즉시 반환하고, `setGroup` 은 매 호출마다 탭을 `all` 로 리셋한다
@@ -375,6 +385,7 @@ object DesignPreviewViewerGenerator {
             appendLine("      fsButtons[key].classList.toggle('viewer-btn--active', key === f);")
             appendLine("    });")
             appendLine("    apply();")
+            appendLine("    DocunoteGeometryEngine.apply(f);")
             appendLine("  }")
             appendLine("  themeButtons.light.addEventListener('click', function () { setTheme('light'); });")
             appendLine("  themeButtons.dark.addEventListener('click', function () { setTheme('dark'); });")

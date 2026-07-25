@@ -94,9 +94,21 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     // ===== 목업 badge 라벨 (테마 역할과 무관한 주석 — 고정 반투명 배지) =====
 
-    private fun StringBuilder.badge(text: String) {
+    /**
+     * [fsSpans] 이 주어지면(fs 토큰 → 세로 예산 초과 dp) badge div 내부 후미에 fs별 부기
+     * `<span>` 을 pre-emit 한다(D72=A 경로 (b)) — 기본 표시는 `.chrome-badge-fs { display:
+     * none; }` 이고, [DesignPreviewHtmlGenerator] 가 emit 하는 표시 규칙(`body.viewer-fs-{F}
+     * .viewer-chrome .chrome-badge-fs--{F} { display: inline; }`)만이 해당 fs 표시 시점에
+     * 그 span 을 드러낸다. badge div 의 기본 문면(`>{라벨} — {D}dpi`)은 이 span 유무와 무관하게
+     * bit-동일하게 유지된다 — span 은 그 뒤에 이어붙는다.
+     */
+    private fun StringBuilder.badge(text: String, fsSpans: Map<Int, Double> = emptyMap()) {
+        val spans = fsSpans.entries.joinToString("") { (fsToken, shortfallDp) ->
+            "<span class=\"chrome-badge-fs chrome-badge-fs--$fsToken\"> · 세로 예산 초과 — 하단 " +
+                "${ceil(shortfallDp).toInt()}dp 화면 밖(HOME/DRAW 는 실코드 무스크롤)</span>"
+        }
         appendLine(
-            "<div class=\"chrome-badge\" style=\"top:${8.0.px()};left:${8.0.px()};\">$text</div>"
+            "<div class=\"chrome-badge\" style=\"top:${8.0.px()};left:${8.0.px()};\">$text$spans</div>"
         )
     }
 
@@ -116,6 +128,49 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
         if (shortfallDp <= 0.0) return base
         return "$base · 세로 예산 초과 — 하단 ${ceil(shortfallDp).toInt()}dp 화면 밖(HOME/DRAW 는 실코드 무스크롤)"
+    }
+
+    /**
+     * [nonScrollingTabChainBottomDp] 와 동형의 변형 매칭이지만, 종단 y 대신 그 진행이 적재한
+     * 행 레코드([RowRecord])를 반환한다 — [badgeFsSpansFor] 가 fs-파라메트릭
+     * chainBottom([DesignPreviewGeometryReference.chainBottomDp])을 재산출하는 입력이다.
+     */
+    private fun nonScrollingTabRecords(variant: ChromeStageVariant): List<RowRecord>? {
+        var records: List<RowRecord>? = null
+        when (variant) {
+            ChromeStageVariant.HOME_DEFAULT ->
+                homeTabContent(rowRecorderOut = { records = it.records })
+            ChromeStageVariant.DRAW_DEFAULT ->
+                drawTabContent(rowRecorderOut = { records = it.records })
+            ChromeStageVariant.DRAW_HIGHLIGHTER ->
+                drawTabContent(PenConfig().withPenType(PenType.HIGHLIGHTER), rowRecorderOut = { records = it.records })
+            ChromeStageVariant.DRAW_ERASER ->
+                drawTabContent(PenConfig().withPenType(PenType.ERASER), rowRecorderOut = { records = it.records })
+            else -> {}
+        }
+        return records
+    }
+
+    /**
+     * [variant] 의 fs≠1.0 세로 예산 초과 부기표 — fs 토큰(100 제외) → 초과분(dp). [badgeTextFor]
+     * 의 fs=1.0 산식을 [DesignPreviewGeometryReference.chainBottomDp] 로 fs-파라메트릭 확장한
+     * 것이다(같은 [nonScrollingTabRecords] 입력, 같은 [EDITOR_PANEL_HEIGHT_DP] 예산 상수).
+     * 초과가 없는 fs 는 맵에 나타나지 않는다(부기 실재 조합만 pre-emit — D72=A 사유 (1)).
+     */
+    private fun badgeFsSpansFor(variant: ChromeStageVariant): Map<Int, Double> {
+        val records = nonScrollingTabRecords(variant) ?: return emptyMap()
+        val spans = LinkedHashMap<Int, Double>()
+        for (fs in DesignPreviewProfile.FONT_SCALES) {
+            if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
+            val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(
+                records,
+                initialY = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP,
+                fs = fs
+            )
+            val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
+            if (shortfallDp > 0.0) spans[fs.toFontScaleToken()] = shortfallDp
+        }
+        return spans
     }
 
     /** 실 Slider 의 `valueRange` 대비 [value] 의 fraction(0.0~1.0) — thumb/fill 위치 산식 SSoT. */
@@ -433,6 +488,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine("  position: absolute; z-index: 10; padding: ${4.0.px()} ${10.0.px()}; border-radius: 999px;")
         appendLine("  background: rgba(0,0,0,0.55); color: #fff; font-size: ${13.0.px()}; font-weight: 700;")
         appendLine("}")
+        // fs 별 부기 span(D72=A 경로 (b)) — 기본 은닉, 표시 규칙은 [DesignPreviewHtmlGenerator] 가
+        // 값 층 45블록 직후에 별도 emit 한다(뷰어 마커 구간 밖 — V-5/V-9 무풍).
+        appendLine(".chrome-badge-fs { display: none; }")
         appendLine(".chrome-panel { position: absolute; top: 0; box-sizing: border-box; }")
         appendLine(
             "/* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 " +
@@ -747,18 +805,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val content = stageContent(variant)
         val markers = "${stageMarkerClasses(variant)} stage--ds-${profile.densityDpi}"
         val badgeText = badgeTextFor(variant)
+        val fsSpans = badgeFsSpansFor(variant)
         appendLine(
             "<section class=\"stage stage--light $markers\" " +
                 "style=\"background: var(--md-sys-color-background);\">"
         )
-        badge(badgeText)
+        badge(badgeText, fsSpans)
         append(content)
         appendLine("</section>")
         appendLine(
             "<section class=\"stage stage--dark $markers\" " +
                 "style=\"background: var(--md-sys-color-background);\">"
         )
-        badge(badgeText)
+        badge(badgeText, fsSpans)
         append(content)
         appendLine("</section>")
     }
