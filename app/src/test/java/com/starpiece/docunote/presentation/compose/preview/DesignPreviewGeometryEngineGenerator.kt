@@ -250,6 +250,11 @@ internal object DesignPreviewGeometryEngineGenerator {
             return Math.max(row.minH, h);
           }
 
+          // 세로 누적(y)·행 높이는 전 산식이 dp 공간에서 진행한다(Kotlin 참조 기하와 동일
+          // 결합 순서 — §1.5.1 위임 #2). 최종 px 사상은 이 dp 좌표계 산출이 끝난 뒤, 이
+          // 함수들이 반환 직전에 `section.s` 를 단 한 번만 곱해 수행한다(사상은 섹션 자기
+          // 배율 곱 1벌로 5밀도를 커버 — §1.3.2).
+
           function computeToolbarSection(section, i) {
             var bandH = 0;
             var t;
@@ -262,20 +267,20 @@ internal object DesignPreviewGeometryEngineGenerator {
             for (r = 0; r < section.rows.length; r++) {
               var row = section.rows[r];
               var rh = rowHeightDp(row, i);
-              var entry = { top: y, height: rh };
+              var entry = { top: y * section.s, height: rh * section.s };
               if (row.k === 'switchRow') {
                 var titleH = textH(row.texts[0], i);
                 var subH = textH(row.texts[1], i);
                 var textTop = y + (rh - (titleH + subH)) / 2;
-                entry.titleTop = textTop;
-                entry.titleH = titleH;
-                entry.subTop = textTop + titleH;
-                entry.subH = subH;
+                entry.titleTop = textTop * section.s;
+                entry.titleH = titleH * section.s;
+                entry.subTop = (textTop + titleH) * section.s;
+                entry.subH = subH * section.s;
               }
               rows.push(entry);
               y = y + rh + row.gap;
             }
-            return { bandH: bandH, rows: rows };
+            return { bandH: bandH * section.s, rows: rows };
           }
 
           function computeCenteredBlock(section, i) {
@@ -292,7 +297,7 @@ internal object DesignPreviewGeometryEngineGenerator {
             var y = section.centerY - total / 2;
             var rows = [];
             for (r = 0; r < section.rows.length; r++) {
-              rows.push({ top: y, height: heights[r] });
+              rows.push({ top: y * section.s, height: heights[r] * section.s });
               y = y + heights[r] + section.rows[r].gap;
             }
             return { rows: rows };
