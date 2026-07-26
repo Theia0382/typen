@@ -967,7 +967,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "<div class=\"chrome-value\" style=\"left:${titleLeft.px()}; top:${titleTop.px()}; " +
                 "font-size: var(--md-sys-typescale-title-large-size); " +
                 "line-height: var(--md-sys-typescale-title-large-line-height); " +
-                "font-weight: var(--md-sys-typescale-title-large-weight);\">$displayName</div>" +
+                "font-weight: var(--md-sys-typescale-title-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-title-large-tracking);\">$displayName</div>" +
                 "<div class=\"chrome-icon-btn chrome-icon-btn--disabled\" style=\"left:${trailingLeft(2).px()}; " +
                 "top:${navTop.px()}; width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
                 "color: var(--md-sys-color-on-surface-variant);\">↶</div>" +
@@ -1264,7 +1265,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
             // C4 — 세그먼트는 flex 신축 균등 분배가 아니라 절대 좌표로 균등 분할해 배치한다.
             val segmentWidth = CONTENT_WIDTH_DP / items.size
-            val sizeOverride = if (small) "font-size: var(--md-sys-typescale-label-small-size); " else ""
+            val sizeOverride = if (small) {
+                "font-size: var(--md-sys-typescale-label-small-size); " +
+                    "line-height: var(--md-sys-typescale-label-small-line-height); " +
+                    "font-weight: var(--md-sys-typescale-label-small-weight); " +
+                    "letter-spacing: var(--md-sys-typescale-label-small-tracking); "
+            } else {
+                ""
+            }
             items.forEachIndexed { index, item ->
                 val cls = if (item.selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
                 val display = when {
@@ -1379,7 +1387,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 sb.appendLine(
                     "<div class=\"chrome-icon-btn\" style=\"left:${visualLeft.px()}; top:${visualTop.px()}; " +
                         "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
-                        "font-size:${ICON_GLYPH_DP.px()};\">$glyph</div>"
+                        "font-size:${ICON_GLYPH_DP.px()}; line-height: 1;\">$glyph</div>"
                 )
                 slotX += slotWidth + SWATCH_ROW_GAP_DP
             }
@@ -1433,7 +1441,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 sb.appendLine(
                     "<div class=\"$cls\" style=\"left:${x.px()}; top:${y.px()}; width:${width.px()}; " +
                         "height:${SHAPE_GRID_CELL_HEIGHT_DP.px()};\">${item.label}" +
-                        "<div style=\"font-size:${SHAPE_GRID_ICON_DP.px()};\">${item.glyph}</div></div>"
+                        "<div style=\"font-size:${SHAPE_GRID_ICON_DP.px()}; line-height: 1;\">${item.glyph}</div></div>"
                 )
                 x += width + SHAPE_GRID_GAP_DP
             }
@@ -1987,7 +1995,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             "<div class=\"chrome-value\" style=\"left:${titleLeft.px()}; top:${titleTop.px()}; " +
             "font-size: var(--md-sys-typescale-title-large-size); " +
             "line-height: var(--md-sys-typescale-title-large-line-height); " +
-            "font-weight: var(--md-sys-typescale-title-large-weight);\">라이브러리</div>" +
+            "font-weight: var(--md-sys-typescale-title-large-weight); " +
+            "letter-spacing: var(--md-sys-typescale-title-large-tracking);\">라이브러리</div>" +
             "$importIcon</div>"
     }
 
@@ -2040,12 +2049,18 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             appendLine(
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
                     "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
-                    "font-size: var(--md-sys-typescale-body-small-size);\">${item.size}</div>"
+                    "font-size: var(--md-sys-typescale-body-small-size); " +
+                    "line-height: var(--md-sys-typescale-body-small-line-height); " +
+                    "font-weight: var(--md-sys-typescale-body-small-weight); " +
+                    "letter-spacing: var(--md-sys-typescale-body-small-tracking);\">${item.size}</div>"
             )
             appendLine(
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
                     "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
-                    "font-size: var(--md-sys-typescale-body-small-size); text-align:right;\">" +
+                    "font-size: var(--md-sys-typescale-body-small-size); " +
+                    "line-height: var(--md-sys-typescale-body-small-line-height); " +
+                    "font-weight: var(--md-sys-typescale-body-small-weight); " +
+                    "letter-spacing: var(--md-sys-typescale-body-small-tracking); text-align:right;\">" +
                     "${item.date}</div>"
             )
             // 카드 우상단 flush 코너 배지 — 실 `IconButton(modifier = Modifier.size(48.dp))`
@@ -2055,7 +2070,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             appendLine(
                 "<div class=\"chrome-icon-btn\" style=\"right:${0.0.px()}; top:${0.0.px()}; " +
                     "left:auto; width:${ICON_BUTTON_SLOT_DP.px()}; height:${ICON_BUTTON_SLOT_DP.px()}; " +
-                    "font-size:${ICON_GLYPH_DP.px()}; " +
+                    "font-size:${ICON_GLYPH_DP.px()}; line-height: 1; " +
                     "background: var(--md-sys-color-surface); " +
                     "box-shadow: 0 ${1.0.px()} ${3.0.px()} rgba(0,0,0,0.3);\">⋮</div>"
             )
@@ -2105,7 +2120,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             appendLine(
                 "<div class=\"chrome-empty-icon\" style=\"left:${(centerX - iconSizeDp / 2.0).px()}; " +
                     "top:${iconTop.px()}; width:${iconSizeDp.px()}; height:${iconSizeDp.px()}; " +
-                    "font-size:${iconSizeDp.px()};\">📄</div>"
+                    "font-size:${iconSizeDp.px()}; line-height: 1;\">📄</div>"
             )
             recorder.record(
                 kind = "libraryEmptyIcon",
@@ -2117,7 +2132,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "<div class=\"chrome-value\" style=\"left:${(centerX - 200.0).px()}; " +
                     "top:${titleTop.px()}; width:${400.0.px()}; height:${titleHeightDp.px()}; " +
                     "text-align:center; font-size: var(--md-sys-typescale-headline-small-size); " +
-                    "line-height: var(--md-sys-typescale-headline-small-line-height);\">문서가 없습니다</div>"
+                    "line-height: var(--md-sys-typescale-headline-small-line-height); " +
+                    "font-weight: var(--md-sys-typescale-headline-small-weight); " +
+                    "letter-spacing: var(--md-sys-typescale-headline-small-tracking);\">문서가 없습니다</div>"
             )
             recorder.record(
                 kind = "libraryEmptyTitle",
@@ -2129,7 +2146,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             appendLine(
                 "<div class=\"chrome-sublabel\" style=\"left:${(centerX - 200.0).px()}; " +
                     "top:${subtitleTop.px()}; width:${400.0.px()}; height:${subtitleHeightDp.px()}; " +
-                    "text-align:center; font-size: var(--md-sys-typescale-body-medium-size);\">" +
+                    "text-align:center; font-size: var(--md-sys-typescale-body-medium-size); " +
+                    "line-height: var(--md-sys-typescale-body-medium-line-height); " +
+                    "font-weight: var(--md-sys-typescale-body-medium-weight); " +
+                    "letter-spacing: var(--md-sys-typescale-body-medium-tracking);\">" +
                     "새 문서를 만들어 시작하세요</div>"
             )
             recorder.record(

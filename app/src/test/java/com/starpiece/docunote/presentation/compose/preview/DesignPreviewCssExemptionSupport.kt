@@ -28,18 +28,22 @@ internal fun classInstancesConfinedToOverlaysStage(html: String, className: Stri
     if (instances.isEmpty()) return false
     return instances.all { instance ->
         val section = sections.firstOrNull { instance.range.first in it.range } ?: return@all false
-        section.isOverlays
+        section.className.contains("stage--group-overlays")
     }
 }
 
-private data class SectionSpan(val range: IntRange, val isOverlays: Boolean)
+/** 최상위 `<section class="...">...</section>` 구간 하나 — [flatSectionSpans] 가 추출한다. */
+internal data class SectionSpan(val range: IntRange, val className: String)
 
 /**
  * [html] 을 순서대로 훑어 최상위 `<section class="...">...</section>` 구간 전수를 추출한다 —
  * 섹션이 중첩되지 않는다는 전제(생성기 실측)라 여는 태그 직후 첫 `</section>` 이 항상 그 짝이다.
- * 짝이 없는 여는 태그는 산출물 구조 붕괴이므로 fail-loud.
+ * 짝이 없는 여는 태그는 산출물 구조 붕괴이므로 fail-loud. `className` 을 그대로 노출해
+ * 소비자별 필터(overlays 소속 / chrome 스테이지 그룹 소속 등)를 각자 판단하게 한다 — 판정
+ * 자체(불리언 사전 계산)를 이 함수가 대신하지 않는 게 재사용 축의 SSoT다
+ * (`DesignPreviewCssTypographyPairGateTest` 축 B 우주 필터가 두 번째 소비자).
  */
-private fun flatSectionSpans(html: String): List<SectionSpan> {
+internal fun flatSectionSpans(html: String): List<SectionSpan> {
     val openTag = Regex("""<section class="([^"]*)"""")
     val spans = mutableListOf<SectionSpan>()
     var searchStart = 0
@@ -47,7 +51,7 @@ private fun flatSectionSpans(html: String): List<SectionSpan> {
         val open = openTag.find(html, searchStart) ?: break
         val close = html.indexOf("</section>", open.range.last)
         check(close >= 0) { "매칭되는 </section> 을 찾지 못했다(open at ${open.range.first}) — 섹션 구조 붕괴" }
-        spans += SectionSpan(open.range.first..close, open.groupValues[1].contains("stage--group-overlays"))
+        spans += SectionSpan(open.range.first..close, open.groupValues[1])
         searchStart = close + "</section>".length
     }
     return spans

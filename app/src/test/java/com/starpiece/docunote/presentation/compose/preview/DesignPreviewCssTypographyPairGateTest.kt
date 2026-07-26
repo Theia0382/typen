@@ -20,6 +20,15 @@ import org.junit.Test
  * `.chrome-segment--selected` 형 modifier 가 font-size 없이 font-weight 리터럴만 들고 짝 게이트
  * 검증을 탈출하는 경로를 3번째 분기가 봉쇄한다(fail-loud — 신규 modifier 리터럴은 등재 없이
  * 통과할 수 없다).
+ *
+ * 축 B — chrome 스테이지 마크업의 **인라인** `style="..."` font-size 재정의 전수(D79=B). 인라인
+ * size 재정의는 부모 클래스가 공급하는 다른 role 의 weight·tracking 과 혼합 렌더되므로(예:
+ * label-small 인라인 size × `.chrome-segment` 클래스의 label-large tracking), 짝 폭을 클래스
+ * 규칙과 동일하게 quadruple 로 통일한다. 우주는 chrome 스테이지 그룹 섹션(`stage--group-toolbar`/
+ * `stage--group-library`/`stage--group-overlays`) 마크업 범위로 한정한다(D80=A) — 토큰 갤러리
+ * `.type-cell` 섹션(그룹 마커 미보유, 전건 quadruple 기존재라 판정 실익 없음)과 뷰어 표면(섹션
+ * 밖 마크업)은 [chromeInlineFontSizeStyles] 가 [flatSectionSpans] 의 `stage--group-` 필터로
+ * 자연 배제한다.
  */
 class DesignPreviewCssTypographyPairGateTest {
 
@@ -27,6 +36,20 @@ class DesignPreviewCssTypographyPairGateTest {
     private val universe: List<ChromeCssRule> by lazy { chromeCssRules(committedHtml).filter { it.hasFontSizeOrWeight() } }
 
     // ===== 판정 공유 지점 — 실검사와 자기검증 RED 가 같은 함수를 호출한다 =====
+
+    /**
+     * [body] (CSS 규칙 본문 또는 인라인 `style` attr 본문 — 축 A/B 공유 판정)에서 [role] 의
+     * line-height/font-weight/letter-spacing var 선언 중 누락분을 반환한다(빈 리스트 = quadruple
+     * 완결). CSS property 명과 typescale var 접미사가 다른 축(font-weight 프로퍼티는 "-weight"
+     * 접미사, letter-spacing 프로퍼티는 "-tracking" 접미사)이라 (property, varSuffix) 쌍으로
+     * 명시한다 — property 명을 var 접미사로 재사용하면 font-weight 축이 항상 미스매치된다.
+     */
+    private fun missingQuadruplePairs(body: String, role: String): List<String> {
+        val requiredPairs = listOf("line-height" to "line-height", "font-weight" to "weight", "letter-spacing" to "tracking")
+        return requiredPairs.filter { (property, varSuffix) ->
+            !body.contains("$property: var(--md-sys-typescale-$role-$varSuffix)")
+        }.map { it.first }
+    }
 
     /**
      * [rule] 이 다음 3분기 중 위반이면 메시지를, 정상이면 `null` 을 반환한다.
@@ -57,13 +80,7 @@ class DesignPreviewCssTypographyPairGateTest {
         if (declaredRole != role) {
             return ".chrome-${rule.className} 의 font-size role($role) 이 등재 role($declaredRole) 과 다르다"
         }
-        // CSS property 명과 typescale var 접미사가 다른 축(font-weight 프로퍼티는 "-weight"
-        // 접미사, letter-spacing 프로퍼티는 "-tracking" 접미사)이라 (property, varSuffix) 쌍으로
-        // 명시한다 — property 명을 var 접미사로 재사용하면 font-weight 축이 항상 미스매치된다.
-        val requiredPairs = listOf("line-height" to "line-height", "font-weight" to "weight", "letter-spacing" to "tracking")
-        val missing = requiredPairs.filter { (property, varSuffix) ->
-            !rule.body.contains("$property: var(--md-sys-typescale-$role-$varSuffix)")
-        }.map { it.first }
+        val missing = missingQuadruplePairs(rule.body, role)
         if (missing.isNotEmpty()) {
             return ".chrome-${rule.className}(role=$role) 이 quadruple 미완결 — 누락: ${missing.joinToString()}"
         }
@@ -161,6 +178,84 @@ class DesignPreviewCssTypographyPairGateTest {
             .that(ruleViolation(fabricated)).isNotNull()
     }
 
+    // ===== 축 B — 인라인 attr 전수 (D79=B, 우주 D80=A) =====
+
+    private val inlineFontSizeAttrs: List<String> by lazy { chromeInlineFontSizeStyles(committedHtml) }
+
+    /**
+     * [attrBody] ([style="..."] 내부 텍스트, 축 A [ChromeCssRule.body] 와 동형의 판정 대상)가
+     * 축 B 2분기 중 위반이면 메시지를, 정상이면 `null` 을 반환한다. 판정 폭은 축 A var 분기와
+     * 동일(quadruple)이나 role 은 클래스 대응표가 아니라 인라인 font-size var 자체에서 직접
+     * 읽는다 — 인라인 재정의는 className 자체가 role 을 규정하지 않기 때문(D79=B).
+     */
+    private fun inlineViolation(attrBody: String): String? {
+        val varRole = VAR_FONT_SIZE_ROLE.find(attrBody)?.groupValues?.get(1)
+        return when {
+            varRole != null -> {
+                val missing = missingQuadruplePairs(attrBody, varRole)
+                if (missing.isNotEmpty()) {
+                    "인라인 font-size var(role=$varRole) 이 quadruple 미완결 — 누락: ${missing.joinToString()} (style=$attrBody)"
+                } else {
+                    null
+                }
+            }
+            LITERAL_PX_FONT_SIZE.containsMatchIn(attrBody) ->
+                if (!LITERAL_LINE_HEIGHT_ONE.containsMatchIn(attrBody)) {
+                    "인라인 px 리터럴 font-size 가 line-height: 1 을 보유하지 않는다(D78=A x D79=B, style=$attrBody)"
+                } else {
+                    null
+                }
+            else -> "인라인 font-size 판정 2분기 어디에도 속하지 않는다(var 도 px 리터럴도 아니다) — style=$attrBody"
+        }
+    }
+
+    @Test
+    fun `축B 우주 구조 유도 — chrome 스테이지 인라인 font-size 570건이 var 310(role별 표) 과 px 리터럴 260 으로 정확히 분해된다`() {
+        assertWithMessage("chrome 스테이지(D80=A 우주) 인라인 font-size 전수가 570 과 다르다")
+            .that(inlineFontSizeAttrs).hasSize(570)
+
+        val varAttrs = inlineFontSizeAttrs.filter { VAR_FONT_SIZE_ROLE.containsMatchIn(it) }
+        val literalAttrs = inlineFontSizeAttrs.filter { LITERAL_PX_FONT_SIZE.containsMatchIn(it) }
+        assertWithMessage("인라인 var font-size 수가 310 과 다르다").that(varAttrs).hasSize(310)
+        assertWithMessage("인라인 px 리터럴 font-size 수가 260 과 다르다").that(literalAttrs).hasSize(260)
+        assertWithMessage("var+px 분해 합이 우주 전체와 다르다(판정 2분기 밖 잔여 존재)")
+            .that(varAttrs.size + literalAttrs.size).isEqualTo(inlineFontSizeAttrs.size)
+
+        val roleCounts = varAttrs.mapNotNull { VAR_FONT_SIZE_ROLE.find(it)?.groupValues?.get(1) }
+            .groupingBy { it }.eachCount()
+        assertWithMessage("role별 인라인 var font-size 분포가 기대 표와 다르다 — 실측: $roleCounts")
+            .that(roleCounts).isEqualTo(INLINE_VAR_ROLE_PIN)
+    }
+
+    @Test
+    fun `축B 짝 게이트 — chrome 스테이지 인라인 font-size 전건이 var quadruple 또는 px line-height1 판정을 위반 없이 통과한다`() {
+        val violations = inlineFontSizeAttrs.mapNotNull { inlineViolation(it) }
+        assertWithMessage("축B 짝 게이트 위반 ${violations.size}건:\n${violations.take(20).joinToString("\n")}")
+            .that(violations).isEmpty()
+    }
+
+    @Test
+    fun `자기검증 RED — 인라인 var attr 에서 tracking var 를 제거하면 축B 판정이 검출한다`() {
+        val normal = inlineFontSizeAttrs.first { VAR_FONT_SIZE_ROLE.find(it)?.groupValues?.get(1) == "body-small" }
+        assertWithMessage("사전조건 — body-small 인라인 attr 는 정상 상태에서 위반이 없어야 한다")
+            .that(inlineViolation(normal)).isNull()
+
+        val corrupted = normal.replace(Regex("""letter-spacing: var\(--md-sys-typescale-body-small-tracking\); ?"""), "")
+        assertWithMessage("tracking var 제거 위장 주입에도 inlineViolation 이 위반을 검출하지 못했다(자기검증 실패)")
+            .that(inlineViolation(corrupted)).isNotNull()
+    }
+
+    @Test
+    fun `자기검증 RED — 인라인 px 리터럴 attr 에서 line-height 1 을 제거하면 축B 판정이 검출한다`() {
+        val normal = inlineFontSizeAttrs.first { LITERAL_PX_FONT_SIZE.containsMatchIn(it) }
+        assertWithMessage("사전조건 — px 리터럴 인라인 attr 는 정상 상태에서 위반이 없어야 한다")
+            .that(inlineViolation(normal)).isNull()
+
+        val corrupted = normal.replace(Regex("""line-height:\s*1;\s*"""), "")
+        assertWithMessage("line-height:1 제거 위장 주입에도 inlineViolation 이 위반을 검출하지 못했다(자기검증 실패)")
+            .that(inlineViolation(corrupted)).isNotNull()
+    }
+
     private companion object {
         /** `font-size: var(--md-sys-typescale-<role>-size)` 에서 role 을 뽑는다. */
         val VAR_FONT_SIZE_ROLE = Regex("""font-size:\s*var\(--md-sys-typescale-([a-z-]+)-size\)""")
@@ -220,6 +315,21 @@ class DesignPreviewCssTypographyPairGateTest {
          * 포함).
          */
         val OVERFLOW_WRAP_REQUIRED_CLASSES: Set<String> = ROLE_BY_VAR_CLASS.keys - OVERFLOW_WRAP_EXEMPT.keys
+
+        /**
+         * 축 B role 별 인라인 var font-size 분포 pin — paired 3 사이트 실태(title-large 110 +
+         * headline-small 10 = 120, 기 triple 이라 tracking·weight+tracking 만 증분) + unpaired
+         * 190(label-small 120 세그먼트 `sizeOverride` + body-small 60 카드 크기·수정일 + body-medium
+         * 10 빈 상태 부제, §2.1.2). 합 310 — 실측 role 분포 자체가 이 표와 달라지면 우주 유도
+         * 결함(신규/소실 인라인 var 사이트)이지 기대치 조정 대상이 아니다.
+         */
+        val INLINE_VAR_ROLE_PIN: Map<String, Int> = mapOf(
+            "title-large" to 110,
+            "label-small" to 120,
+            "body-small" to 60,
+            "headline-small" to 10,
+            "body-medium" to 10
+        )
     }
 }
 
@@ -241,3 +351,19 @@ internal fun chromeCssRules(html: String): List<ChromeCssRule> =
         .findAll(html)
         .map { ChromeCssRule(className = it.groupValues[1], body = it.groupValues[2]) }
         .toList()
+
+/**
+ * [html] 안에서 chrome 스테이지 그룹 섹션([flatSectionSpans] 의 `className` 이 `stage--group-`
+ * 을 포함하는 구간 — toolbar/library/overlays 3종, D80=A) 의 `font-size:` 보유 인라인
+ * `style="..."` attr 값 전수를 추출한다. 토큰 갤러리 `.type-cell` 섹션(그룹 마커 미보유)과
+ * 뷰어 표면(섹션 밖 마크업)은 이 필터로 자연 배제된다 — 손목록·별도 배제 로직이 아니라
+ * 섹션 구조 자체가 우주 경계다.
+ */
+internal fun chromeInlineFontSizeStyles(html: String): List<String> =
+    flatSectionSpans(html)
+        .filter { it.className.contains("stage--group-") }
+        .flatMap { span ->
+            Regex("""style="([^"]*font-size:[^"]*)"""")
+                .findAll(html.substring(span.range.first, span.range.last + 1))
+                .map { it.groupValues[1] }
+        }
