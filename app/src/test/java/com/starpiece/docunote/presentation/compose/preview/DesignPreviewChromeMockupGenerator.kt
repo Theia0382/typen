@@ -535,7 +535,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     fun css(): String = buildString {
         appendLine(".chrome-badge {")
         appendLine("  position: absolute; z-index: 10; padding: ${4.0.px()} ${10.0.px()}; border-radius: 999px;")
-        appendLine("  background: rgba(0,0,0,0.55); color: #fff; font-size: ${13.0.px()}; font-weight: 700;")
+        appendLine(
+            "  background: rgba(0,0,0,0.55); color: #fff; font-size: ${13.0.px()}; font-weight: 700; " +
+                "line-height: 1;"
+        )
         appendLine("}")
         // fs 별 부기 span(D72=A 경로 (b)) — 기본 은닉, 표시 규칙은 [DesignPreviewHtmlGenerator] 가
         // 값 층 45블록 직후에 별도 emit 한다(뷰어 마커 구간 밖 — V-5/V-9 무풍).
@@ -558,7 +561,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "border: ${1.0.px()} solid var(--md-sys-color-outline-variant); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
                 "display: flex; align-items: center; justify-content: center; " +
-                "font-size: var(--md-sys-typescale-title-large-size); }"
+                "font-size: var(--md-sys-typescale-title-large-size); " +
+                "line-height: var(--md-sys-typescale-title-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-title-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-title-large-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         // `.chrome-canvas` 18px 는 D60 비대상 — 캔버스 플레이스홀더 텍스트("빈 캔버스" 안내 등)는
         // 실 EditorCanvas 가 렌더하는 실 텍스트 노드가 아닌 목업 전용 placeholder 라 대응하는 실
@@ -566,7 +573,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-canvas { background: var(--md-sys-color-background); " +
                 "color: var(--md-sys-color-on-surface-variant); " +
-                "display: flex; align-items: center; justify-content: center; font-size: ${18.0.px()}; }"
+                "display: flex; align-items: center; justify-content: center; font-size: ${18.0.px()}; " +
+                "line-height: 1; }"
         )
         appendLine(".chrome-toolbar { background: var(--md-sys-color-surface); }")
         // 탭 라벨(HOME/DRAW/INSERT/LAYOUT)은 단일 영단어라 CSS 기본값은 중절 없이 가로
@@ -580,7 +588,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ".chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; " +
                 "font-size: var(--md-sys-typescale-title-small-size); " +
                 "line-height: var(--md-sys-typescale-title-small-line-height); " +
-                "font-weight: var(--md-sys-typescale-title-small-weight); display: flex; " +
+                "font-weight: var(--md-sys-typescale-title-small-weight); " +
+                "letter-spacing: var(--md-sys-typescale-title-small-tracking); display: flex; " +
                 "align-items: center; justify-content: center; overflow-wrap: anywhere; }"
         )
         appendLine(
@@ -592,17 +601,28 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ".chrome-label { position: absolute; box-sizing: border-box; " +
                 "color: var(--md-sys-color-on-surface-variant); " +
                 "font-size: var(--md-sys-typescale-label-medium-size); " +
-                "font-weight: var(--md-sys-typescale-label-medium-weight); }"
+                "line-height: var(--md-sys-typescale-label-medium-line-height); " +
+                "font-weight: var(--md-sys-typescale-label-medium-weight); " +
+                "letter-spacing: var(--md-sys-typescale-label-medium-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         appendLine(
             ".chrome-sublabel { position: absolute; box-sizing: border-box; " +
                 "color: var(--md-sys-color-on-surface-variant); " +
-                "font-size: var(--md-sys-typescale-body-small-size); }"
+                "font-size: var(--md-sys-typescale-body-small-size); " +
+                "line-height: var(--md-sys-typescale-body-small-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-small-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-small-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         appendLine(
             ".chrome-value { position: absolute; box-sizing: border-box; " +
                 "color: var(--md-sys-color-on-surface); " +
-                "font-size: var(--md-sys-typescale-body-medium-size); }"
+                "font-size: var(--md-sys-typescale-body-medium-size); " +
+                "line-height: var(--md-sys-typescale-body-medium-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-medium-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-medium-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         appendLine(
             ".chrome-outlined-btn { position: absolute; box-sizing: border-box; " +
@@ -610,7 +630,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "border-radius: var(--md-sys-shape-corner-large); " +
                 "color: var(--md-sys-color-primary); background: transparent; " +
                 "display: flex; align-items: center; justify-content: center; " +
-                "font-size: var(--md-sys-typescale-label-large-size); }"
+                "font-size: var(--md-sys-typescale-label-large-size); " +
+                "line-height: var(--md-sys-typescale-label-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-label-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-label-large-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         // 2단(아이콘 위·라벨 아래) — column-reverse 로 소스 순서(라벨 텍스트 → 아이콘 div)를
         // 시각적으로 뒤집는다(`ChromeTabMockupParityTest` M2 의 `selectedLabels` 정규식이
@@ -623,7 +647,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
                 "display: flex; flex-direction: column-reverse; gap: ${2.0.px()}; " +
                 "align-items: center; justify-content: center; " +
-                "font-size: var(--md-sys-typescale-label-small-size); }"
+                "font-size: var(--md-sys-typescale-label-small-size); " +
+                "line-height: var(--md-sys-typescale-label-small-line-height); " +
+                "font-weight: var(--md-sys-typescale-label-small-weight); " +
+                "letter-spacing: var(--md-sys-typescale-label-small-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         appendLine(
             ".chrome-shape-btn--selected { border: ${2.0.px()} solid var(--md-sys-color-primary); " +
@@ -643,18 +671,26 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ".chrome-segment { position: absolute; box-sizing: border-box; display: flex; " +
                 "align-items: center; justify-content: center; " +
                 "font-size: var(--md-sys-typescale-label-large-size); " +
+                "line-height: var(--md-sys-typescale-label-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-label-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-label-large-tracking); " +
+                "overflow-wrap: anywhere; " +
                 "border-left: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(".chrome-segment:first-child { border-left: none; }")
+        // 실 M3 SegmentedButton 은 선택 weight override 가 없다(`DrawTab.kt:191/:211` fontWeight
+        // 미지정 + SegmentedButtonKt 바이트코드 실측) — base 의 label-large weight var 만으로
+        // 선택/비선택이 동일 굵기이므로 이 규칙은 배경·색 선언만 남는다(P8).
         appendLine(
             ".chrome-segment--selected { background: var(--md-sys-color-secondary-container); " +
-                "color: var(--md-sys-color-on-secondary-container); font-weight: 700; }"
+                "color: var(--md-sys-color-on-secondary-container); }"
         )
         appendLine(
             ".chrome-swatch { position: absolute; box-sizing: border-box; border-radius: 50%; " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); display: flex; " +
                 "align-items: center; justify-content: center; font-size: ${14.0.px()}; " +
+                "line-height: 1; " +
                 "color: var(--md-sys-color-on-primary); }"
         )
         // 실 [ColorButton] 선택 시각(`ColorButton.kt:67-72`) 미러 — 3dp primary 테두리(base 의
@@ -665,6 +701,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-icon-btn { position: absolute; box-sizing: border-box; border-radius: 50%; " +
                 "display: flex; align-items: center; justify-content: center; font-size: ${16.0.px()}; " +
+                "line-height: 1; " +
                 "color: var(--md-sys-color-on-surface); }"
         )
         // 0.38 = M3 IconButtonTokens.DisabledIconOpacity 실측 미러 — disabled 아이콘 시각(D39).
@@ -713,6 +750,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
                 "color: var(--md-sys-color-on-surface); " +
                 "font-size: var(--md-sys-typescale-body-large-size); " +
+                "line-height: var(--md-sys-typescale-body-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-large-tracking); " +
+                "overflow-wrap: anywhere; " +
                 "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
         appendLine(
@@ -721,6 +762,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
                 "color: var(--md-sys-color-on-surface); " +
                 "font-size: var(--md-sys-typescale-body-large-size); " +
+                "line-height: var(--md-sys-typescale-body-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-large-tracking); " +
+                "overflow-wrap: anywhere; " +
                 "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
         appendLine(
@@ -732,7 +777,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ".chrome-fab { position: absolute; box-sizing: border-box; border-radius: " +
                 "var(--md-sys-shape-corner-large); background: var(--md-sys-color-primary-container); " +
                 "color: var(--md-sys-color-on-primary-container); display: flex; align-items: center; " +
-                "justify-content: center; font-size: ${28.0.px()}; " +
+                "justify-content: center; font-size: ${28.0.px()}; line-height: 1; " +
                 "box-shadow: 0 ${2.0.px()} ${6.0.px()} rgba(0,0,0,0.3); }"
         )
         appendLine(
@@ -750,7 +795,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // (`LibraryItemCard.kt:333,340` 실 `MaterialTheme.typography.bodySmall`, D60 승격).
         appendLine(
             ".chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; " +
-                "padding: 0 ${8.0.px()}; font-size: var(--md-sys-typescale-body-medium-size); }"
+                "padding: 0 ${8.0.px()}; font-size: var(--md-sys-typescale-body-medium-size); " +
+                "line-height: var(--md-sys-typescale-body-medium-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-medium-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-medium-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         appendLine(
             ".chrome-dialog-scrim { position: absolute; box-sizing: border-box; " +
@@ -766,11 +815,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-dialog-title { font-size: var(--md-sys-typescale-headline-small-size); " +
                 "line-height: var(--md-sys-typescale-headline-small-line-height); " +
+                "font-weight: var(--md-sys-typescale-headline-small-weight); " +
+                "letter-spacing: var(--md-sys-typescale-headline-small-tracking); " +
                 "margin: 0 0 ${12.0.px()} 0; }"
         )
         appendLine(
             ".chrome-dialog-text { font-size: var(--md-sys-typescale-body-medium-size); " +
-                "line-height: 1.5; margin: 0 0 ${16.0.px()} 0; }"
+                "line-height: var(--md-sys-typescale-body-medium-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-medium-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-medium-tracking); " +
+                "margin: 0 0 ${16.0.px()} 0; }"
         )
         // 실 RenameDialog 는 `OutlinedTextField`(Material3 `OutlinedTextFieldTokens.InputFont`
         // = bodyLarge, javap 실측) 를 사용한다 — `.chrome-textfield`/`.chrome-dropdown` 과 동일
@@ -778,7 +832,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-dialog-field { border: ${1.0.px()} solid var(--md-sys-color-outline); " +
                 "border-radius: var(--md-sys-shape-corner-extra-small); padding: ${8.0.px()} ${10.0.px()}; " +
-                "font-size: var(--md-sys-typescale-body-large-size); margin-bottom: ${16.0.px()}; " +
+                "font-size: var(--md-sys-typescale-body-large-size); " +
+                "line-height: var(--md-sys-typescale-body-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-large-tracking); " +
+                "overflow-wrap: anywhere; margin-bottom: ${16.0.px()}; " +
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(
@@ -787,7 +845,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-textbutton { display: inline-block; color: var(--md-sys-color-primary); " +
                 "font-size: var(--md-sys-typescale-label-large-size); " +
+                "line-height: var(--md-sys-typescale-label-large-line-height); " +
                 "font-weight: var(--md-sys-typescale-label-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-label-large-tracking); " +
+                "overflow-wrap: anywhere; " +
                 "padding: ${8.0.px()} ${12.0.px()}; margin-left: ${8.0.px()}; }"
         )
         appendLine(".chrome-textbutton--error { color: var(--md-sys-color-error); }")
@@ -801,6 +862,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "border-radius: var(--md-sys-shape-corner-extra-small); " +
                 "display: flex; align-items: center; padding: 0 ${16.0.px()}; " +
                 "font-size: var(--md-sys-typescale-body-medium-size); " +
+                "line-height: var(--md-sys-typescale-body-medium-line-height); " +
+                "font-weight: var(--md-sys-typescale-body-medium-weight); " +
+                "letter-spacing: var(--md-sys-typescale-body-medium-tracking); " +
+                "overflow-wrap: anywhere; " +
                 "box-shadow: 0 ${2.0.px()} ${6.0.px()} rgba(0,0,0,0.3); }"
         )
         appendLine(
@@ -817,7 +882,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-menu-item { display: flex; align-items: center; padding: 0 ${14.0.px()}; " +
                 "font-size: var(--md-sys-typescale-label-large-size); " +
-                "font-weight: var(--md-sys-typescale-label-large-weight); }"
+                "line-height: var(--md-sys-typescale-label-large-line-height); " +
+                "font-weight: var(--md-sys-typescale-label-large-weight); " +
+                "letter-spacing: var(--md-sys-typescale-label-large-tracking); " +
+                "overflow-wrap: anywhere; }"
         )
         appendLine(".chrome-menu-item--error { color: var(--md-sys-color-error); }")
         // Library 빈 상태 아이콘 근사 글리프 전용 — `chrome-icon-btn` 계열이 아니다(원형 클리핑·
