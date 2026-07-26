@@ -72,10 +72,27 @@ sealed interface ElementHeightMode {
 }
 
 /**
+ * 컨테이너-상대 중첩 자식(segmented 셀)의 높이 재기입 방식 — 현재 ROW(행 높이 추종) 단일.
+ */
+enum class NestedCellHeightMode { ROW }
+
+/**
+ * 패널-직속 요소의 컨테이너-상대 중첩 자식 하나 — (부모 서수, 자식 인덱스) 2단 주소의 자식
+ * 축. top 좌표 필드를 두지 않는다: 셀 top 은 컨테이너-상대 0 으로 커밋되고 fs 와 무관하게
+ * 불변이므로, 패널-공간 top 산식이 오적용될 통로 자체를 스키마에서 제거한다.
+ *
+ * @property childIndex 부모 요소의 실 DOM 직속 자식 중 이 셀의 순서(0-base, 문서 순서 항등)
+ * @property heightMode fs 변화에 대한 이 셀의 높이 재기입 방식
+ */
+data class NestedCell(val childIndex: Int, val heightMode: NestedCellHeightMode = NestedCellHeightMode.ROW)
+
+/**
  * 행이 emit 한 패널-직속 자식 div 하나 — [RowRecorder] 가 emit 순서 그대로 부여하는 전역
  * 서수([ordinal])를 보유한다. `apply()` 의 positional order-manifest 주소화가 이 서수를 그대로
  * `panelEl.children[ordinal]` 로 해석한다(중첩 div — segmented 형제 항목·shape-btn 아이콘 등 —
- * 는 등록 비대상, 컨테이너-상대 좌표로 조상 이동에 자동 추종한다).
+ * 는 등록 비대상, 컨테이너-상대 좌표로 조상 이동에 자동 추종한다). [nestedCells] 가 있으면
+ * (segmented 처럼) 이 요소 자신의 실 DOM 직속 자식 중 일부가 2단 주소(이 요소의 [ordinal],
+ * 자식의 [NestedCell.childIndex])로 별도 재기입 대상이 된다.
  *
  * @property ordinal 이 [RowRecorder] 인스턴스가 등록한 패널-직속 div 전체에서 emit 순서로 매긴
  * 0-base 서수 — 탭 밴드([RowRecorder] 별도 인스턴스)와 콘텐츠 행 사이의 오프셋은 소비자(생성기)
@@ -87,8 +104,14 @@ sealed interface ElementHeightMode {
  * 이라 엔진의 switchRow 전용 산식이 이 스냅샷과 행 성장분에서 재유도한다(fs-불변으로 신뢰
  * 하면 안 된다)
  * @property heightMode fs 변화에 대한 이 요소의 재기입 방식
+ * @property nestedCells 이 요소의 컨테이너-상대 중첩 자식 전수(문서 순서) — 없으면 빈 목록
  */
-data class RowElement(val ordinal: Int, val dyDp: Double, val heightMode: ElementHeightMode)
+data class RowElement(
+    val ordinal: Int,
+    val dyDp: Double,
+    val heightMode: ElementHeightMode,
+    val nestedCells: List<NestedCell> = emptyList()
+)
 
 /**
  * [DesignPreviewChromeMockupGenerator.Cursor]/`tabRow`/`libraryEmptyState` 의 emit 헬퍼가 HTML
@@ -172,6 +195,11 @@ class RowRecorder {
      * 레코드 하나를 적재하고 반환한다. [elementSpecs] 는 이 행이 emit 하는 패널-직속 div 전수를
      * emit 순서로 (dyDp, heightMode) 쌍으로 나열한 것 — 생략하면 [defaultElementSpecs] 가
      * [hasDom]/[growthClass] 만으로 정확히 1개(또는 0개) 요소를 유도한다.
+     *
+     * @param nestedSpecs 요소별 [NestedCell] 목록 — 키는 **그 행 [elementSpecs] 의 0-base 지역
+     * 인덱스**다(전역 서수 아님). 셀은 [_nextElementOrdinal] 소비 경로 밖에서 생성되므로 서수
+     * 붕괴가 구조적으로 불가능하다. 키가 [elementSpecs] 범위 밖이면 오키 지정이 무음 kids 0건
+     * 으로 새지 않도록 즉시 실패한다.
      */
     fun record(
         kind: String,
@@ -183,7 +211,8 @@ class RowRecorder {
         minH: Double = 0.0,
         fixedHeightDp: Double = 0.0,
         vPad: Double = 0.0,
-        elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass)
+        elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass),
+        nestedSpecs: Map<Int, List<NestedCell>> = emptyMap()
     ): RowRecord {
         // 텍스트 슬롯을 등록한 행이 고정 계급(C/D)으로 조용히 기록되는 방향을 막는다 — 반대
         // 방향(텍스트-역할 div 를 emit 하면서 texts 인자 자체를 누락하는 결함)은 이 가드의
@@ -192,8 +221,16 @@ class RowRecorder {
         require(texts.isEmpty() || growthClass.isGrowing) {
             "kind=$kind — 텍스트 슬롯을 보유한 행은 growthClass 가 A 또는 B 여야 한다(현재: $growthClass)"
         }
-        val elements = elementSpecs.map { (dyDp, heightMode) ->
-            RowElement(ordinal = _nextElementOrdinal++, dyDp = dyDp, heightMode = heightMode)
+        require(nestedSpecs.keys.all { it in elementSpecs.indices }) {
+            "kind=$kind — nestedSpecs 키가 elementSpecs 지역 인덱스 범위 밖이다(size=${elementSpecs.size}): ${nestedSpecs.keys}"
+        }
+        val elements = elementSpecs.mapIndexed { index, (dyDp, heightMode) ->
+            RowElement(
+                ordinal = _nextElementOrdinal++,
+                dyDp = dyDp,
+                heightMode = heightMode,
+                nestedCells = nestedSpecs[index] ?: emptyList()
+            )
         }
         val row = RowRecord(
             kind = kind,

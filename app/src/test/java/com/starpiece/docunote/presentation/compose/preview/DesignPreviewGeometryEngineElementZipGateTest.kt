@@ -145,4 +145,92 @@ class DesignPreviewGeometryEngineElementZipGateTest {
                 .that(checkedElements).isEqualTo(2640)
         }
     }
+
+    /**
+     * EN-4 kids 확장(segmented 2단 서수, D74=A) — [JsElement.kids] `ci` 전수를 실 DOM 컨테이너
+     * (`el.o` 요소)의 직속 자식 수·순서와 zip 하고, fs=1.0 커밋 인라인 height 를 소속 행 높이
+     * ([JsRow.minH] × `section.s` — segmented 는 클램프 하한이 곧 emit 높이라 fs=1.0 에서 항상
+     * 이 값과 같다)와 대조한다. `els 전수 zip` 과 같은 논거로 커밋 DOM 인라인이 기대값의 한
+     * 변이라 replica 가 아니다.
+     */
+    @Test
+    fun `EN-4 kids 확장 — GEO 중첩 셀 ci 전수가 실 DOM 컨테이너 직속 자식 수와 zip 이고 fs=1_0 인라인 height 가 행 높이와 일치한다`() {
+        val chromeRoot = allByClass(stubRoot, "viewer-chrome").single()
+        val stages = allByClass(chromeRoot, "stage")
+
+        RhinoGeometryEngineBridge.withEngine { bridge ->
+            val sections = bridge.sections
+            var checkedCells = 0
+            var checkedElementsWithKids = 0
+
+            for (s in stages.indices) {
+                val sectionIndex = s / 2
+                val section = sections[sectionIndex]
+                if (section.mode != "toolbarPanel") continue
+                val panel = allByClass(stages[s], "chrome-toolbar").single()
+                val rows = requireNotNull(section.rows)
+                val sectionScale = requireNotNull(section.s)
+
+                rows.forEachIndexed { rowIndex, row ->
+                    row.els.forEachIndexed { elIdx, el ->
+                        if (el.kids.isEmpty()) return@forEachIndexed
+                        checkedElementsWithKids++
+                        val containerNode = panel.children[el.o]
+                        val where = "stage=$s row=$rowIndex(${row.k}) el=$elIdx(o=${el.o})"
+                        assertWithMessage(
+                            "$where 컨테이너 실 DOM 직속 자식 수(${containerNode.children.size}) 가 GEO kids 등록 수" +
+                                "(${el.kids.size}) 와 다르다 — 2단 서수 등록 붕괴"
+                        ).that(containerNode.children).hasSize(el.kids.size)
+
+                        val expectedCellHeight = (row.minH * sectionScale).formatPx()
+                        el.kids.forEachIndexed { kIdx, kid ->
+                            val kidWhere = "$where kid=$kIdx(ci=${kid.ci})"
+                            assertWithMessage("$kidWhere — ci 가 문서 순서($kIdx)와 다르다 — 셀 서수 오정렬")
+                                .that(kid.ci).isEqualTo(kIdx)
+                            val cellNode = containerNode.children[kid.ci]
+                            assertWithMessage("$kidWhere 커밋 인라인 height 가 없다(빈 문자열)")
+                                .that(cellNode.styleHeight).isNotEmpty()
+                            assertWithMessage("$kidWhere 커밋 인라인 height 가 행 높이(minH×s) 와 다르다")
+                                .that(cellNode.styleHeight).isEqualTo(expectedCellHeight)
+                            checkedCells++
+                        }
+                    }
+                }
+            }
+
+            // 정확 총량 pin — 11행/34셀 × 5밀도 × Light/Dark 2 = 110행/340셀(census §2.2.4,
+            // `chrome-segment` 실 DOM 340 = 34×5×L/D 교차 검산과 일치).
+            assertWithMessage("kids 보유 요소 수가 정확 총량 pin(110) 과 다르다 — 스코프 붕괴 또는 segmented 구성 변화")
+                .that(checkedElementsWithKids).isEqualTo(110)
+            assertWithMessage("검사된 중첩 셀 수가 정확 총량 pin(340) 과 다르다 — 스코프 붕괴 또는 segmented 구성 변화")
+                .that(checkedCells).isEqualTo(340)
+        }
+    }
+
+    /**
+     * EN-4 kids GEO census(D74=A) — `bridge.sections`(60, 밀도×변형 — Light/Dark 비중복 GEO
+     * 데이터 그 자체)만으로 segmented 중첩 행·셀 총량을 pin 한다. 위 DOM zip 테스트의 340 이
+     * Light/Dark 이중 계상인 것과 달리, 이 pin 은 GEO 데이터 층 단독의 census(밀도당 11행/34셀
+     * × 5밀도)다.
+     */
+    @Test
+    fun `EN-4 kids GEO census — segmented 중첩 행 55 셀 170`() {
+        RhinoGeometryEngineBridge.withEngine { bridge ->
+            var rows = 0
+            var cells = 0
+            bridge.sections.forEach { section ->
+                if (section.mode != "toolbarPanel") return@forEach
+                section.rows?.forEach { row ->
+                    row.els.forEach { el ->
+                        if (el.kids.isNotEmpty()) {
+                            rows++
+                            cells += el.kids.size
+                        }
+                    }
+                }
+            }
+            assertWithMessage("GEO segmented 중첩 행 수가 정확 총량 pin(55) 과 다르다").that(rows).isEqualTo(55)
+            assertWithMessage("GEO segmented 중첩 셀 수가 정확 총량 pin(170) 과 다르다").that(cells).isEqualTo(170)
+        }
+    }
 }

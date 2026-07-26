@@ -47,15 +47,23 @@ internal val EDITOR_PANEL_HEIGHT_DP_TABLE = mapOf(
 internal data class JsRowText(val r: String, val l: String? = null)
 
 /**
+ * [RowElement.nestedCells] 하나의 GEO 노출 — [NestedCell.childIndex]([ci])와
+ * [NestedCell.heightMode] 압축 문자열([m], 현재 `"r"`=`ROW` 단일).
+ */
+@Serializable
+internal data class JsNestedCell(val ci: Int, val m: String)
+
+/**
  * 행이 emit 한 패널-직속 자식 div 하나의 GEO 노출 — [RowElement.ordinal]([o])·
  * [RowElement.dyDp]([dy])·[RowElement.heightMode] 를 압축 문자열로 인코딩한 [m]("n"=`None`,
  * "r"=`Row`, "t:<role>"=`Text(role)`, "s"=`SwitchRowSpecial` — switchRow 4요소 전용, apply()
  * 가 별도 산식으로 처리하므로 이 문자열 자체를 소비하지 않는다)로 구성된다. [k]([RowRecord.kind])
  * 와 무관하게 **모든 행**이 자신이 등록한 요소 전수를 이 배열로 노출한다("(라) apply 전 요소
  * 전파"의 데이터 기반 — `addr`/`titleAddr`/`subAddr` 처럼 특정 kind 로 노출을 제한하지 않는다).
+ * [kids] 는 [RowElement.nestedCells] 노출 — 없으면 빈 목록(segmented 외 대다수 요소).
  */
 @Serializable
-internal data class JsElement(val o: Int, val dy: Double, val m: String)
+internal data class JsElement(val o: Int, val dy: Double, val m: String, val kids: List<JsNestedCell> = emptyList())
 
 /**
  * `n` 은 이 행이 emit 한 패널-직속 자식 div 총수([RowRecord.elements] 크기 그대로) — 성장
@@ -91,9 +99,18 @@ internal data class JsSection(
     val rows: List<JsRow>? = null
 )
 
-/** [JsRow.els] 의 원소별 `compute()` 산출 — [top]/[height]는 이미 `section.s` 로 스케일된 px, [o] 는 [JsElement.o] 그대로(주소 재해석 없이 바로 소비). [height] 는 `None` 모드 요소는 `null`("top 만 재기입"). */
+/** [JsElement.kids] 원소별 `compute()` 산출 — [ci] 는 [JsNestedCell.ci] 그대로, [height] 는 이미 `section.s` 로 스케일된 px(현재 ROW 단일 모드 — 소속 행 높이 rh×s 균일 기입). */
 @Serializable
-internal data class JsComputedElement(val o: Int, val top: Double, val height: Double? = null)
+internal data class JsComputedNestedCell(val ci: Int, val height: Double)
+
+/** [JsRow.els] 의 원소별 `compute()` 산출 — [top]/[height]는 이미 `section.s` 로 스케일된 px, [o] 는 [JsElement.o] 그대로(주소 재해석 없이 바로 소비). [height] 는 `None` 모드 요소는 `null`("top 만 재기입"). [kids] 는 [JsElement.kids] 산출 — 없으면 빈 목록. */
+@Serializable
+internal data class JsComputedElement(
+    val o: Int,
+    val top: Double,
+    val height: Double? = null,
+    val kids: List<JsComputedNestedCell> = emptyList()
+)
 
 @Serializable
 internal data class JsComputedRow(

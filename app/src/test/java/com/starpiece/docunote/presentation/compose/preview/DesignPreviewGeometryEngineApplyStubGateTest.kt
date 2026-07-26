@@ -184,6 +184,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
      * 스코프는 재기입 대상 전수다 — 탭 밴드(원본에 인라인 top 선언이 없어 빈 문자열 복원까지
      * 검증), switchRow 4요소(track/thumb restoreBox 경로 포함), 나머지 행 `els[]`,
      * centeredBlock. 왕복은 산식과 무관한 문자열 동일성이라 특수 산식 행을 제외할 이유가 없다.
+     * `els[k].kids`(segmented 중첩 셀, D74=A)가 있으면 그 요소의 실 DOM 직속 자식
+     * (`el.children[ci]`)도 같은 key 스킴에 `'k' + ci` 접미를 더해 함께 스냅샷·복원 검증한다.
      */
     private val snapshotVerifierJs = """
         function __captureOriginal(includeCentered) {
@@ -211,6 +213,14 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                   var o = row.els[k].o;
                   var el = toolbar.children[o];
                   snapshot['s' + s + 'o' + o] = { top: el.style.top, height: el.style.height };
+                  if (row.els[k].kids) {
+                    var j;
+                    for (j = 0; j < row.els[k].kids.length; j++) {
+                      var ci = row.els[k].kids[j].ci;
+                      var kidEl = el.children[ci];
+                      snapshot['s' + s + 'o' + o + 'k' + ci] = { top: kidEl.style.top, height: kidEl.style.height };
+                    }
+                  }
                 }
               }
             } else if (includeCentered && section.mode === 'centeredBlock') {
@@ -264,6 +274,19 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                   checked++;
                   if (el.style.top !== expected.top || el.style.height !== expected.height) {
                     mismatches.push(key + ' top=' + el.style.top + '(exp ' + expected.top + ') height=' + el.style.height + '(exp ' + expected.height + ')');
+                  }
+                  if (row.els[k].kids) {
+                    var j;
+                    for (j = 0; j < row.els[k].kids.length; j++) {
+                      var ci = row.els[k].kids[j].ci;
+                      var kidEl = el.children[ci];
+                      var kidKey = key + 'k' + ci;
+                      var kidExpected = snapshot[kidKey];
+                      checked++;
+                      if (kidEl.style.top !== kidExpected.top || kidEl.style.height !== kidExpected.height) {
+                        mismatches.push(kidKey + ' top=' + kidEl.style.top + '(exp ' + kidExpected.top + ') height=' + kidEl.style.height + '(exp ' + kidExpected.height + ')');
+                      }
+                    }
                   }
                 }
               }
@@ -414,6 +437,46 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
         }
     }
 
+    @Test
+    fun `EN-8 RED-3 witness3 kids segmented 첫 셀 height 가 apply(200) 후 compute(200) 기대값과 일치하고 왕복 복원이 verbatim 이다`() {
+        // DRAW_DEFAULT@240dpi light(chrome stage 서수 2), chrome-toolbar 직속 서수 10(펜 타입
+        // segmented 컨테이너 — GEO 예시 리터럴의 o:10 그 인스턴스), 그 첫 중첩 셀(ci=0, "펜").
+        // fs=2.0(fsToken 200) 을 쓰는 이유 — fs=1.15(115) 는 label-large 텍스트 결합 높이 +
+        // vPad 가 여전히 minH(40dp) 클램프 아래라 셀 height 가 fs=1.0 과 같은 값(60px)으로
+        // 남아 "재계산됐지만 수치가 같은" 애매한 witness 가 된다. fs=2.0 은 클램프를 확실히
+        // 넘겨 실제 성장을 witness1/2 와 동형으로 실증한다.
+        DomStubApplyHarness.withStub(stubRoot) { harness ->
+            val containerExpr = "document.getElementsByClassName('viewer-chrome')[0]" +
+                ".getElementsByClassName('stage')[2].getElementsByClassName('chrome-toolbar')[0].children[10]"
+            val kidExpr = "$containerExpr.children[0]"
+
+            val preFixTop = harness.evalString("$kidExpr.style.top")
+            val preFixHeight = harness.evalString("$kidExpr.style.height")
+            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) top 이 기대와 다르다").that(preFixTop).isEqualTo("0.00px")
+            // 40dp × s(240dpi=1.5) = 60px — 커밋 인라인은 이미 px 로 스케일된 값이다(EN-1 독립
+            // 리터럴 앵커 60.0 과 동일 근거).
+            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) height 가 기대와 다르다").that(preFixHeight).isEqualTo("60.00px")
+
+            harness.apply(200)
+            val grownTop = harness.evalString("$kidExpr.style.top")
+            val grownHeight = pxToDouble(harness.evalString("$kidExpr.style.height"))
+
+            assertWithMessage("apply(200) 후 top 이 컨테이너-상대 0(원본) 에서 벗어났다 — 좌표공간 오적용")
+                .that(grownTop).isEqualTo(preFixTop)
+            assertWithMessage(
+                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(75.0)과 다르다"
+            ).that(grownHeight).isEqualTo(75.0)
+
+            harness.apply(100)
+            val restoredTop = harness.evalString("$kidExpr.style.top")
+            val restoredHeight = harness.evalString("$kidExpr.style.height")
+            assertWithMessage("fsBase 왕복 후 top 이 원본 인라인 문자열과 verbatim 동일하지 않다")
+                .that(restoredTop).isEqualTo(preFixTop)
+            assertWithMessage("fsBase 왕복 후 height 가 원본 인라인 문자열과 verbatim 동일하지 않다")
+                .that(restoredHeight).isEqualTo(preFixHeight)
+        }
+    }
+
     // ===== 전 요소 커버리지 — count pin + 불일치 0건 =====
 
     @Test
@@ -466,9 +529,10 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             assertWithMessage("왕복 복원 후 불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
             // 1305(toolbarPanel rows.n 합, switchRow 120 포함 — 왕복은 산식 무관 문자열 동일성
             // 이라 특수 산식 행도 제외하지 않는다) + 180(탭 45섹션 × 4 — 인라인 top 이 없던
-            // 요소의 빈 문자열 복원까지 검증) + 15(centeredBlock) = 1500.
-            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1500) 과 다르다")
-                .that(result.checked).isEqualTo(1500)
+            // 요소의 빈 문자열 복원까지 검증) + 15(centeredBlock) + 170(kids 축, D74=A — 11행/
+            // 34셀 census × 5밀도, light stage 전용이라 Light/Dark 이중 계상 없음) = 1670.
+            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1670) 과 다르다")
+                .that(result.checked).isEqualTo(1670)
         }
     }
 

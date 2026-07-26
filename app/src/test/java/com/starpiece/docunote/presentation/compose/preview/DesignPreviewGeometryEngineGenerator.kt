@@ -90,6 +90,11 @@ internal object DesignPreviewGeometryEngineGenerator {
         ElementHeightMode.SwitchRowSpecial -> "s"
     }
 
+    /** [NestedCell.heightMode] 를 `els[].kids[].m` 압축 문자열로 인코딩한다(현재 `"r"`=`ROW` 단일). */
+    private fun nestedModeTag(mode: NestedCellHeightMode): String = when (mode) {
+        NestedCellHeightMode.ROW -> "r"
+    }
+
     /** [values] 를 라운드트립 정확 표기(`Double.toString()`)로 JS 배열 리터럴 텍스트로 만든다. */
     private fun jsDoubleArray(values: List<Double>): String =
         values.joinToString(prefix = "[", postfix = "]") { it.toString() }
@@ -116,8 +121,18 @@ internal object DesignPreviewGeometryEngineGenerator {
         }
         // kind·addr 노출 여부와 무관하게 이 행이 등록한 패널-직속 요소 전수를 노출한다 —
         // apply() 의 전 요소 전파("(라)")가 addr 축소 노출이 아니라 이 배열을 순회한다.
+        // nestedCells 가 있으면(segmented 컨테이너) kids 필드를 병기한다(D74=A) — 비어 있으면
+        // 필드 자체를 생략해 기존 pin 정규식·산출물 크기를 보존한다.
         val els = row.elements.joinToString(prefix = "[", postfix = "]") { el ->
-            "{o:${el.ordinal + elementOrdinalOffset},dy:${el.dyDp},m:${jsStr(modeTag(el.heightMode))}}"
+            val kidsField = if (el.nestedCells.isEmpty()) {
+                ""
+            } else {
+                val kids = el.nestedCells.joinToString(prefix = "[", postfix = "]") { cell ->
+                    "{ci:${cell.childIndex},m:${jsStr(nestedModeTag(cell.heightMode))}}"
+                }
+                ",kids:$kids"
+            }
+            "{o:${el.ordinal + elementOrdinalOffset},dy:${el.dyDp},m:${jsStr(modeTag(el.heightMode))}$kidsField}"
         }
         return "{k:${jsStr(row.kind)},g:${row.growthClass.isGrowing},c:${jsStr(combine)}," +
             "texts:$texts,minH:${row.minH},fix:${row.fixedHeightDp},gap:${row.gapAfterDp}," +
@@ -354,7 +369,10 @@ internal object DesignPreviewGeometryEngineGenerator {
           // typescale role 의 단일 줄 높이 lh(role,i) 추종, lc 는 role 슬롯이 lcRef 를 두지
           // 않으므로 항상 1) / 'n'(top 만, height 는 emit 시점 값 유지) / 's'(switchRow 전용
           // 마커 — 이 함수가 아니라 computeToolbarSection 의 switchRow 분기가 처리하므로
-          // 건너뛴다). 반환 직전 section.s 를 곱해 px 로 사상한다.
+          // 건너뛴다). els[].kids 가 있으면(segmented 컨테이너, D74=A) 중첩 셀 산출도 병기한다
+          // — 현재 ROW 단일 모드라 셀 height 는 항상 rh*s(소속 행 높이 균일 기입, top 은
+          // 컨테이너-상대 0 불변이라 산출하지 않는다). 반환 직전 section.s 를 곱해 px 로
+          // 사상한다.
           function computeRowElements(row, y, rh, i, s) {
             var out = [];
             var k;
@@ -368,7 +386,16 @@ internal object DesignPreviewGeometryEngineGenerator {
               } else if (el.m.indexOf('t:') === 0) {
                 height = lh(el.m.substring(2), i) * s;
               }
-              out.push({ o: el.o, top: top, height: height });
+              var entry = { o: el.o, top: top, height: height };
+              if (el.kids) {
+                var kids = [];
+                var j;
+                for (j = 0; j < el.kids.length; j++) {
+                  kids.push({ ci: el.kids[j].ci, height: rh * s });
+                }
+                entry.kids = kids;
+              }
+              out.push(entry);
             }
             return out;
           }
@@ -479,6 +506,15 @@ internal object DesignPreviewGeometryEngineGenerator {
             if (height !== null && height !== undefined) { el.style.height = height + 'px'; }
           }
 
+          // 중첩 셀(segmented 형제 항목, D74=A) 전용 — top 은 컨테이너-상대 0 불변이라 재기입
+          // 대상에 두지 않는다(top 을 쓰는 코드 경로 자체를 두지 않아 좌표공간 오적용을 구조로
+          // 봉쇄한다, C1:41). setBox 와 별개 함수인 이유가 그 top 무접촉 보장이다.
+          function setKidHeight(el, h) {
+            if (!el) { throw new Error('geometry-engine: addressed element missing'); }
+            cacheBox(el);
+            el.style.height = h + 'px';
+          }
+
           // positional order-manifest — 서수는 panelEl(chrome-toolbar 또는 stage) 의 실 DOM
           // 직속 자식 인덱스 그대로다(중첩 div — segmented 형제 항목·shape-btn 아이콘 등 — 는
           // 등록 비대상이라 이 서수 공간에 나타나지 않는다).
@@ -490,13 +526,24 @@ internal object DesignPreviewGeometryEngineGenerator {
 
           // row.els[]/computed 의 els[] 를 함께 순회하며 요소별 setBox/restoreBox 를 적용한다
           // — switchRow 를 제외한 모든 행이 이 경로 하나로 재기입된다(고정 행도 top 만 다시
-          // 쓰인다, "(라) apply 전 요소 전파").
+          // 쓰인다, "(라) apply 전 요소 전파"). ce.kids 가 있으면(segmented 컨테이너, D74=A)
+          // 그 요소의 실 DOM 직속 자식(children[kid.ci])까지 2단 주소로 재기입한다 — 미해석
+          // 주소는 즉시 throw(fail-loud, positional order-manifest 계약 동형).
           function applyRowElements(panelEl, computedEls, fsBase) {
             var k;
             for (k = 0; k < computedEls.length; k++) {
               var ce = computedEls[k];
               var el = addressedEl(panelEl, ce.o);
               if (fsBase) { restoreBox(el); } else { setBox(el, ce.top, ce.height); }
+              if (ce.kids) {
+                var j;
+                for (j = 0; j < ce.kids.length; j++) {
+                  var kid = ce.kids[j];
+                  var kidEl = el.children[kid.ci];
+                  if (!kidEl) { throw new Error('geometry-engine: nested address miss ci=' + kid.ci); }
+                  if (fsBase) { restoreBox(kidEl); } else { setKidHeight(kidEl, kid.height); }
+                }
+              }
             }
           }
 

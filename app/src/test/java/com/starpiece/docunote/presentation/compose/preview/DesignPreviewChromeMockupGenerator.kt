@@ -1151,7 +1151,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             minH: Double = 0.0,
             vPad: Double = 0.0,
             gapAfterDp: Double = spacing,
-            elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass)
+            elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass),
+            nestedSpecs: Map<Int, List<NestedCell>> = emptyMap()
         ) {
             recorder.record(
                 kind = kind,
@@ -1163,7 +1164,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 minH = minH,
                 fixedHeightDp = height,
                 vPad = vPad,
-                elementSpecs = elementSpecs
+                elementSpecs = elementSpecs,
+                nestedSpecs = nestedSpecs
             )
             advance(height)
         }
@@ -1302,7 +1304,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 texts = texts,
                 combine = TextSlotCombine.MAX,
                 minH = SEGMENTED_HEIGHT_DP,
-                vPad = SEGMENTED_V_PAD_DP
+                vPad = SEGMENTED_V_PAD_DP,
+                // 컨테이너(패널-직속, 등록 요소 1개 — defaultElementSpecs)의 지역 인덱스 0 이
+                // items 전수를 실 DOM 문서 순서 그대로 중첩 자식으로 보유한다(D74=A — 행 max
+                // 균일 기입, NestedCellHeightMode.ROW 단일 모드).
+                nestedSpecs = mapOf(0 to items.indices.map { NestedCell(it) })
             )
         }
 

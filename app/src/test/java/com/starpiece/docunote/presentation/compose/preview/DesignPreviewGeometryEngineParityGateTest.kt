@@ -108,6 +108,9 @@ class DesignPreviewGeometryEngineParityGateTest {
     fun `EN-1 compute 산출이 45조합 x 전 섹션 항목에서 Kotlin 참조 기하와 double 동등이다`() {
         var comparedRows = 0
         var comparedBands = 0
+        var comparedKidsElements = 0
+        var comparedKidsCells = 0
+        var independentKidsAnchorChecked = false
 
         RhinoGeometryEngineBridge.withEngine { bridge ->
             val sections = bridge.sections
@@ -187,6 +190,37 @@ class DesignPreviewGeometryEngineParityGateTest {
                                         .that(requireNotNull(entry.subH)).isEqualTo(subH * s)
                                 }
 
+                                // kids 축(D74=A) — segmented 컨테이너의 중첩 셀 산출(rh*s
+                                // 균일 기입, NestedCellHeightMode.ROW 항등 사상)을 엔진과
+                                // 대조한다. 오라클 지위: 양측이 rh 를 공유하는 항등 대조라
+                                // 신규 검출력은 0 에 수렴한다 — 실검출(오사상·top 오염·복원
+                                // 실패)은 EN-4(GEO↔DOM zip)/EN-8(왕복 witness) 이 담당한다.
+                                row.elements.forEachIndexed elLoop@{ elIdx, el ->
+                                    if (el.nestedCells.isEmpty()) return@elLoop
+                                    val computedEl = entry.els[elIdx]
+                                    val expectedKidHeight = DesignPreviewGeometryReference.nestedCellHeightDp(row, fs) * s
+                                    assertWithMessage("$where 행 $rowIndex(${row.kind}) el=$elIdx kids 개수 불일치")
+                                        .that(computedEl.kids).hasSize(el.nestedCells.size)
+                                    computedEl.kids.forEachIndexed { kIdx, kid ->
+                                        assertWithMessage(
+                                            "$where 행 $rowIndex(${row.kind}) el=$elIdx kid=$kIdx(ci=${kid.ci}) height 불일치"
+                                        ).that(kid.height).isEqualTo(expectedKidHeight)
+                                        comparedKidsCells++
+                                    }
+                                    comparedKidsElements++
+
+                                    // 독립 리터럴 앵커 — fs=1.0/240dpi(s=1.5)/DRAW_DEFAULT 펜
+                                    // 타입 세그먼트의 커밋 인라인 height(40dp) 를 산식이 아닌
+                                    // 손전사 리터럴(40.0*1.5=60.0)로 직접 대조한다(항등 오라클의
+                                    // 자기지시 방지).
+                                    if (fs == 1.0 && densityIndex == 0 && variant == ChromeStageVariant.DRAW_DEFAULT) {
+                                        assertWithMessage(
+                                            "$where 행 $rowIndex(${row.kind}) 독립 리터럴 앵커 — fs=1.0 240dpi 셀 height 가 60.0(40dp×1.5) 과 다르다"
+                                        ).that(computedEl.kids.first().height).isEqualTo(60.0)
+                                        independentKidsAnchorChecked = true
+                                    }
+                                }
+
                                 y += rh + row.gapAfterDp
                                 comparedRows++
                             }
@@ -203,5 +237,10 @@ class DesignPreviewGeometryEngineParityGateTest {
             .that(comparedRows).isEqualTo(5355)
         assertWithMessage("검사된 탭 밴드 수가 정확 총량 pin(45x9) 과 다르다")
             .that(comparedBands).isEqualTo(405)
+        // kids 축 정확 총량 pin — 11행/34셀(census §2.2.4) x 5밀도 x fs 9 = 495행/1530셀.
+        assertWithMessage("kids 보유 요소 수가 정확 총량 pin(495) 과 다르다").that(comparedKidsElements).isEqualTo(495)
+        assertWithMessage("검사된 kids 셀 수가 정확 총량 pin(1530) 과 다르다").that(comparedKidsCells).isEqualTo(1530)
+        assertWithMessage("독립 리터럴 앵커가 실행되지 않았다 — 대상 조합(fs=1.0/240dpi/DRAW_DEFAULT) 이 유실됐다")
+            .that(independentKidsAnchorChecked).isTrue()
     }
 }

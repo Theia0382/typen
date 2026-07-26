@@ -187,6 +187,13 @@ object DesignPreviewGeometryReference {
     }
 
     /**
+     * 중첩 셀(segmented 형제 항목, D74=A) 높이(dp) — 소속 행의 fs-파라메트릭 높이 [rowHeightDp]
+     * 를 그대로 추종한다([NestedCellHeightMode.ROW] 단일 모드의 항등 사상). EN-1(parity 게이트)의
+     * kids 축 대조 대상 — 엔진 JS `computeRowElements` 의 `rh*s` 산출과 이식 동등성을 대조한다.
+     */
+    fun nestedCellHeightDp(row: RowRecord, fs: Double): Double = rowHeightDp(row, fs)
+
+    /**
      * [rows](icon → title → subtitle 순) 를 [centerYDp] 기준으로 수직 센터링했을 때 첫 행의
      * top(dp) — `blockTop(fs) = centerY − Σh(fs)/2`([DesignPreviewChromeMockupGenerator.libraryEmptyState]
      * 산식의 fs-파라메트릭 확장).

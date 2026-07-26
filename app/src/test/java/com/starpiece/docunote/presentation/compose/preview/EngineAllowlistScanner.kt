@@ -45,6 +45,8 @@ internal object EngineAllowlistScanner {
         "s", "mode", "pad", "tabs", "rows", "centerY",
         "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "n", "addr", "titleAddr", "subAddr", "r", "l",
         "els", "o", "dy", "m",
+        // segmented 2단 서수 중첩 셀(D74=A) — GEO els[].kids[].ci/m + compute() 산출 els[].kids[].height
+        "kids", "ci",
         // compute() 산출 필드
         "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH", "trackTop", "thumbTop",
         // ES5 표준 배열/객체/문자열 멤버
