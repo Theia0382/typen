@@ -194,7 +194,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // ===== 레이아웃 치수 =====
 
         private const val THUMB_PANEL_WIDTH_DP = 120.0
-        private const val TOOLBAR_WIDTH_DP = 240.0
+
+        /**
+         * Toolbar 패널 폭 — androidTest fontScale 하니스(`ChromeFontScaleLineCountHarnessTest`)의
+         * `FIXTURE_WIDTH_DP` 손전사 리터럴과 test 소스셋 드리프트 게이트가 대조하는 SSoT라
+         * `internal` 로 노출한다(androidTest 소스셋은 이 파일에 직접 접근할 수 없어 이 값
+         * 자체를 참조하지 못하지만, 같은 test 소스셋의 드리프트 게이트는 참조한다).
+         */
+        internal const val TOOLBAR_WIDTH_DP = 240.0
 
         /**
          * Library 그리드 `GridCells.Adaptive(minSize = 160.dp)` 최소 셀 폭 — `LibraryScreen.kt:430-436`.
