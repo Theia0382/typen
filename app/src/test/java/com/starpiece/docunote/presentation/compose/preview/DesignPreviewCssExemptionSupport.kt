@@ -17,19 +17,76 @@ internal fun ruleBodyDeclaresLineHeight(ruleBody: String): Boolean =
     Regex("""line-height\s*:""").containsMatchIn(ruleBody)
 
 /**
- * [html] 안에서 `chrome-$className` class 를 보유한 요소 인스턴스 전수가 `stage--group-overlays`
- * 섹션 범위 안에만 출현하는지 확인한다. 섹션은 서로 중첩되지 않는 flat `<section>...</section>`
- * 구조다(생성기가 각 밀도×변형 스테이지를 독립 `<section>` 으로 emit — 실측 확인). 인스턴스가
- * 0건이면 vacuous 면제이므로 `false`(별도 vacuous 가드는 호출부가 명시적으로 겸한다).
+ * [ruleBody](CSS 규칙 중괄호 내부 텍스트)의 `font-size` 가 typescale `var(...)` 를 소비하지 않는
+ * px 리터럴인지 — 아이콘/뷰어 메타 글리프 박스(`canvas`/`icon-btn`/`swatch`/`fab`/`badge`) 면제
+ * 사유의 사실 주장 그 자체를 기계 확인한다.
  */
-internal fun classInstancesConfinedToOverlaysStage(html: String, className: String): Boolean {
+internal fun ruleBodyHasLiteralPxFontSize(ruleBody: String): Boolean =
+    Regex("""font-size:\s*[0-9.]+px""").containsMatchIn(ruleBody) &&
+        !ruleBody.contains("var(--md-sys-typescale")
+
+/**
+ * [html] 의 GEO(`geometry-engine` 스크립트 블록) 안에 LIBRARY/OVERLAYS 섹션의 `mode:"static"`
+ * 리터럴이 밀도 5종 × 변형 2종(LIBRARY/OVERLAYS) = 10건 실재하는지 — `sectionFor` 가 이 두
+ * 변형에서만 emit 하는 고정 리터럴이라, 정확 10건은 "엔진이 이 두 변형을 fs 매트릭스 밖(static)
+ * 으로 취급한다"는 사실을 구조적으로 확인한다(밀도/변형별 개별 식별은 리터럴 자체가 동형이라
+ * 불가 — 총량으로 실재를 확인한다).
+ */
+internal fun geoStaticModeLiteralPresent(html: String): Boolean =
+    Regex(Regex.escape("mode:\"static\"")).findAll(html).count() == 10
+
+/**
+ * [html] 안에서 `chrome-$className` class 를 보유한 요소 인스턴스 전수가 [stageGroupClass]
+ * (`stage--group-library`/`stage--group-overlays`) 섹션 범위 안에만 출현하는지 확인한다. 섹션은
+ * 서로 중첩되지 않는 flat `<section>...</section>` 구조다(생성기가 각 밀도×변형 스테이지를
+ * 독립 `<section>` 으로 emit — 실측 확인). 인스턴스가 0건이면 vacuous 면제이므로 `false`(별도
+ * vacuous 가드는 호출부가 명시적으로 겸한다).
+ */
+internal fun classInstancesConfinedToStageGroup(html: String, className: String, stageGroupClass: String): Boolean {
     val sections = flatSectionSpans(html)
     val instances = Regex("""class="[^"]*\bchrome-$className\b[^"]*"""").findAll(html).toList()
     if (instances.isEmpty()) return false
     return instances.all { instance ->
         val section = sections.firstOrNull { instance.range.first in it.range } ?: return@all false
-        section.className.contains("stage--group-overlays")
+        section.className.contains(stageGroupClass)
     }
+}
+
+/** [classInstancesConfinedToStageGroup] 의 `stage--group-overlays` 특수화(기존 호출부 보존). */
+internal fun classInstancesConfinedToOverlaysStage(html: String, className: String): Boolean =
+    classInstancesConfinedToStageGroup(html, className, "stage--group-overlays")
+
+/**
+ * [html] 안에서 `chrome-$className` 단일-class(`class="chrome-$className"`, modifier 토큰 없음)
+ * div 인스턴스 전수의 텍스트 콘텐츠가 모두 숫자 한 글자인지 — `chrome-thumb-page` 면제 사유
+ * ("항상 단일 숫자 콘텐츠")의 사실 주장을 기계 확인한다. 인스턴스 0건이면 vacuous 이므로 `false`.
+ */
+internal fun classInstancesHaveSingleDigitContent(html: String, className: String): Boolean {
+    val contents = Regex("""class="chrome-$className"[^>]*>([^<]*)</div>""")
+        .findAll(html)
+        .map { it.groupValues[1] }
+        .toList()
+    if (contents.isEmpty()) return false
+    return contents.all { it.length == 1 && it[0].isDigit() }
+}
+
+/**
+ * [html] 의 밀도-태그(`stage--ds-`) 보유 `<section>`(chrome 목업 스테이지, 토큰 갤러리 2건 제외)
+ * 전수 — `chrome-badge` 면제 사유("스테이지 콘텐츠 census 밖, 스테이지 1건당 정확히 1개의 뷰어
+ * 메타 오버레이") 중 후자를 [classInstanceCountEqualsDensityTaggedSectionCount] 가 기계 확인하는 기준값.
+ */
+internal fun densityTaggedStageSectionCount(html: String): Int =
+    flatSectionSpans(html).count { it.className.contains("stage--ds-") }
+
+/**
+ * [html] 안의 `class="chrome-$className"`(단일-class, modifier 없음) 인스턴스 총수가
+ * [densityTaggedStageSectionCount] 와 정확히 같은지 — 콘텐츠 항목 수(kind·item 수)와 무관하게
+ * 스테이지 1건당 정확히 1개만 출현한다는 "뷰어 메타 오버레이" 지위의 구조 확인이다(census 등록
+ * 요소처럼 kind 별 인스턴스 수가 변하는 콘텐츠와 대비된다).
+ */
+internal fun classInstanceCountEqualsDensityTaggedSectionCount(html: String, className: String): Boolean {
+    val instanceCount = Regex("""class="chrome-$className"""").findAll(html).count()
+    return instanceCount > 0 && instanceCount == densityTaggedStageSectionCount(html)
 }
 
 /** 최상위 `<section class="...">...</section>` 구간 하나 — [flatSectionSpans] 가 추출한다. */
