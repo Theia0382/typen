@@ -149,6 +149,15 @@ internal class RhinoGeometryEngineBridge private constructor(
         json.decodeFromString(raw)
     }
 
+    /**
+     * `GEO.provenance` 전문(rowId → fs 토큰 순 9자 코드 문자열, D86=A) — 최초 접근 시 1회만
+     * evaluate.
+     */
+    val provenance: Map<String, String> by lazy {
+        val raw = context.evaluateString(scope, "JSON.stringify(GEO.provenance);", "geo-provenance", 1, null) as String
+        json.decodeFromString(raw)
+    }
+
     /** `DocunoteGeometryEngine.compute(fsToken)` 산출(섹션 순서, static 섹션은 `null`). */
     fun compute(fsToken: Int): List<JsComputedSection?> {
         val raw = context.evaluateString(

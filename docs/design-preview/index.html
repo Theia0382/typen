@@ -2007,6 +2007,7 @@ body { padding-top: 112.00px; }
 .viewer-btn { background: #3A3A3A; color: #EEEEEE; border: 1px solid #555555; border-radius: 4px; padding: 6px 12px; font: 13px sans-serif; cursor: pointer; }
 .viewer-btn--active { background: #1976D2; border-color: #1976D2; }
 .viewer-btn--disabled { opacity: 0.4; cursor: default; }
+.viewer-provisional-badge { display: none; margin-left: 8px; color: #FFCC66; }
 .viewer-outer { overflow: hidden; }
 .viewer-scale { transform-origin: 0 0; width: 2959.25px; }
 body.viewer-ds-240 .viewer-scale { width: 2959.50px; }
@@ -2054,6 +2055,14 @@ body.viewer-ds-420 .viewer-chrome .stage--ds-240 { display: none; }
 body.viewer-ds-420 .viewer-chrome .stage--ds-280 { display: none; }
 body.viewer-ds-420 .viewer-chrome .stage--ds-320 { display: none; }
 body.viewer-ds-420 .viewer-chrome .stage--ds-360 { display: none; }
+body.viewer-fs-80 .viewer-provisional-badge--80 { display: inline; }
+body.viewer-fs-90 .viewer-provisional-badge--90 { display: inline; }
+body.viewer-fs-108 .viewer-provisional-badge--108 { display: inline; }
+body.viewer-fs-115 .viewer-provisional-badge--115 { display: inline; }
+body.viewer-fs-130 .viewer-provisional-badge--130 { display: inline; }
+body.viewer-fs-150 .viewer-provisional-badge--150 { display: inline; }
+body.viewer-fs-170 .viewer-provisional-badge--170 { display: inline; }
+body.viewer-fs-200 .viewer-provisional-badge--200 { display: inline; }
 /* viewer-css:end */
 </style>
 </head>
@@ -2091,6 +2100,14 @@ body.viewer-ds-420 .viewer-chrome .stage--ds-360 { display: none; }
 <button type="button" id="viewer-fs-150" class="viewer-btn">150%</button>
 <button type="button" id="viewer-fs-170" class="viewer-btn">170%</button>
 <button type="button" id="viewer-fs-200" class="viewer-btn">200%</button>
+<span class="viewer-provisional-badge viewer-provisional-badge--80">기하 잠정 27행 — 실기기 확정 전</span>
+<span class="viewer-provisional-badge viewer-provisional-badge--90">기하 잠정 27행 — 실기기 확정 전</span>
+<span class="viewer-provisional-badge viewer-provisional-badge--108">기하 잠정 27행 — 실기기 확정 전</span>
+<span class="viewer-provisional-badge viewer-provisional-badge--115">기하 잠정 27행 — 실기기 확정 전</span>
+<span class="viewer-provisional-badge viewer-provisional-badge--130">기하 잠정 27행 — 실기기 확정 전</span>
+<span class="viewer-provisional-badge viewer-provisional-badge--150">기하 잠정 27행 — 실기기 확정 전</span>
+<span class="viewer-provisional-badge viewer-provisional-badge--170">기하 잠정 27행 — 실기기 확정 전</span>
+<span class="viewer-provisional-badge viewer-provisional-badge--200">기하 잠정 27행 — 실기기 확정 전</span>
 <span class="viewer-toolbar-label">밀도</span>
 <button type="button" id="viewer-ds-240" class="viewer-btn">240</button>
 <button type="button" id="viewer-ds-280" class="viewer-btn viewer-btn--active">280</button>
@@ -7408,6 +7425,37 @@ var GEO = {
     "insert.pageBreakButton":[1, 1, 1, 1, 1, 1, 1, 1, 1],
     "insert.imageInsertButton":[1, 1, 1, 1, 1, 1, 1, 1, 1],
     "insert.cropToggleButton":[1, 1, 1, 1, 1, 1, 1, 1, 1]
+  },
+  provenance: {
+    "tabs.home":"ppppppppp",
+    "tabs.draw":"ppppppppp",
+    "tabs.insert":"ooooooooo",
+    "tabs.layout":"ooooooooo",
+    "draw.switch0.title":"ppppppppp",
+    "draw.switch0.subtitle":"ppppppppp",
+    "draw.switch4.title":"ppppppppp",
+    "draw.switch4.subtitle":"ppppppppp",
+    "draw.pentype.pen":"ppppppppp",
+    "draw.pentype.pressurePen":"ppppppppp",
+    "draw.pentype.highlighter":"ppppppppp",
+    "draw.pentype.eraser":"ppppppppp",
+    "layout.orientation.portrait":"ppppppppp",
+    "layout.orientation.landscape":"ppppppppp",
+    "insert.shapeLineDash.solid":"ppppppppp",
+    "insert.shapeLineDash.dash":"ppppppppp",
+    "insert.shapeLineDash.dot":"ppppppppp",
+    "insert.shapeLineDash.dashDot":"ppppppppp",
+    "insert.shapeFillType.none":"ppppppppp",
+    "insert.shapeFillType.solid":"ppppppppp",
+    "insert.imageBorderToggle.none":"ppppppppp",
+    "insert.imageBorderToggle.exists":"ppppppppp",
+    "insert.imageBorderDash.solid":"ppppppppp",
+    "insert.imageBorderDash.dash":"ppppppppp",
+    "insert.imageBorderDash.dot":"ppppppppp",
+    "insert.imageBorderDash.dashDot":"ppppppppp",
+    "insert.pageBreakButton":"ppppppppp",
+    "insert.imageInsertButton":"ppppppppp",
+    "insert.cropToggleButton":"ppppppppp"
   },
   tabBandByLc: [48.0, 72.0],
   tabBandDeltaDp: [-4.0, -2.0, 0.0, 1.0, 2.0, 3.0, 6.0, 8.0, 16.0],

@@ -265,6 +265,24 @@ internal object DesignPreviewGeometryEngineGenerator {
             "${jsStr(rowId)}:${jsIntArray(values)}"
         }
 
+    /**
+     * `GEO.provenance` — [ChromeFontScaleLineCounts.table] 각 행의 fs 토큰 순 provenance를
+     * [GeometryCellProvenance.toGeoCode] SSoT 사상으로 압축한 9자 코드 문자열(D86=A). 데이터
+     * 리터럴 키 emit 뿐이다 — 엔진 텍스트(`compute`/`apply`)는 이 필드를 멤버 접근으로 읽지
+     * 않는다(provisional badge 문구는 [DesignPreviewViewerGenerator] 가 이 Kotlin 표를 생성
+     * 시점에 직접 소비해 산출하고, 그 산출을 뷰어가 다시 브라우저에서 읽지 않는다 — "뷰어 계산
+     * 0"). 따라서 `EngineAllowlistScanner.ALLOWED_GENERIC_MEMBERS` 증설 대상이 아니다(§2.2.4
+     * kids·ci 동형 파급이 성립하려면 `.provenance` 점 표기 멤버 접근이 실재해야 하는데, 이
+     * 필드는 객체 리터럴 키로만 emit·소비되어 그 조건이 성립하지 않는다 — Stage 48 확정 기록).
+     */
+    private fun provenanceLiteral(): String =
+        ChromeFontScaleLineCounts.table.entries.joinToString(",\n    ") { (rowId, cells) ->
+            val code = DesignPreviewProfile.FONT_SCALES.joinToString("") { fs ->
+                cells.getValue(fs.toFontScaleToken()).provenance.toGeoCode().toString()
+            }
+            "${jsStr(rowId)}:${jsStr(code)}"
+        }
+
     private fun sectionsLiteral(): String =
         DesignPreviewProfile.DISPLAY_PROFILES.flatMap { profile ->
             ChromeStageVariant.entries.map { variant -> sectionFor(profile, variant) }
@@ -286,6 +304,9 @@ internal object DesignPreviewGeometryEngineGenerator {
         appendLine("  },")
         appendLine("  lineCounts: {")
         appendLine("    ${lineCountsLiteral()}")
+        appendLine("  },")
+        appendLine("  provenance: {")
+        appendLine("    ${provenanceLiteral()}")
         appendLine("  },")
         appendLine("  tabBandByLc: ${jsDoubleArray(DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT)},")
         appendLine("  tabBandDeltaDp: ${tabBandDeltaLiteral()},")

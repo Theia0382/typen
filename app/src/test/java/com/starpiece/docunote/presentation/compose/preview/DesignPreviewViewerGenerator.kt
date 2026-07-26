@@ -120,6 +120,7 @@ object DesignPreviewViewerGenerator {
                     "$token%</button>"
             )
         }
+        append(provisionalBadgeSpansHtml())
         appendLine("<span class=\"viewer-toolbar-label\">밀도</span>")
         for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
             val d = profile.densityDpi
@@ -163,6 +164,7 @@ object DesignPreviewViewerGenerator {
         )
         appendLine(".viewer-btn--active { background: #1976D2; border-color: #1976D2; }")
         appendLine(".viewer-btn--disabled { opacity: 0.4; cursor: default; }")
+        appendLine(".viewer-provisional-badge { display: none; margin-left: 8px; color: #FFCC66; }")
         appendLine(".viewer-outer { overflow: hidden; }")
         appendLine(
             ".viewer-scale { transform-origin: 0 0; width: ${DesignPreviewProfile.BASE.frameWidthPx.formatPx()}; }"
@@ -182,6 +184,9 @@ object DesignPreviewViewerGenerator {
             appendLine(rule)
         }
         for (rule in dsHideRules()) {
+            appendLine(rule)
+        }
+        for (rule in provisionalBadgeDisplayRules()) {
             appendLine(rule)
         }
         appendLine("/* viewer-css:end */")
@@ -211,6 +216,59 @@ object DesignPreviewViewerGenerator {
                 "{ display: none; }"
         }
     }
+
+    // ===== provisional badge(D86=A) — fs 토큰별 미확정 원천 행 수 부기 =====
+
+    /**
+     * [fsToken] 에서 [ChromeFontScaleLineCounts] lineCount 가 미확정 원천
+     * ([GeometryCellProvenance.DEVICE_PROVISIONAL]·[GeometryCellProvenance.DEVICE_EXTRAPOLATED])
+     * 인 행 수 — 생성 시점 census. 뷰어는 이 값을 재계산하지 않는다(브라우저 계산 0, 생성기
+     * 산출을 span 문구로 pre-emit 할 뿐이다).
+     */
+    private fun provisionalRowCountAt(fsToken: Int): Int =
+        ChromeFontScaleLineCounts.table.count { (_, cells) ->
+            val provenance = cells.getValue(fsToken).provenance
+            provenance == GeometryCellProvenance.DEVICE_PROVISIONAL ||
+                provenance == GeometryCellProvenance.DEVICE_EXTRAPOLATED
+        }
+
+    /**
+     * provisional badge span pre-emit(D86=A) — [provisionalRowCountAt] 이 0 을 넘는 fs 토큰
+     * (기준점 100 제외 — 기준점은 커밋 리터럴 표시라 표를 소비하지 않는다)마다 "기하 잠정
+     * N행 — 실기기 확정 전" 문구의 `<span class="viewer-provisional-badge
+     * viewer-provisional-badge--{F}">` 를 emit한다. 기본 표시는 [css] 의
+     * `.viewer-provisional-badge { display: none; }` 이고, [provisionalBadgeDisplayRules] 가
+     * emit 하는 표시 규칙만이 그 fs 표시 시점에 span 을 드러낸다 — `chrome-badge-fs` positive
+     * 기전 선례([DesignPreviewChromeMockupGenerator.badge]/
+     * [DesignPreviewHtmlGenerator.buildBadgeFsDisplayRules]) 동형이다. N=0 인 fs 토큰은 span
+     * 자체를 emit 하지 않는다 — 하니스 표 patch 진행에 따라 이 span 이 자동으로 줄어든다
+     * (재생성 파생, 산문 열거 비의존).
+     */
+    private fun provisionalBadgeSpansHtml(): String = buildString {
+        for (fontScale in DesignPreviewProfile.FONT_SCALES) {
+            val token = fontScale.toFontScaleToken()
+            if (token == DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()) continue
+            val n = provisionalRowCountAt(token)
+            if (n == 0) continue
+            appendLine(
+                "<span class=\"viewer-provisional-badge viewer-provisional-badge--$token\">" +
+                    "기하 잠정 ${n}행 — 실기기 확정 전</span>"
+            )
+        }
+    }
+
+    /**
+     * provisional badge positive 표시 규칙 — [provisionalBadgeSpansHtml] 이 실제로 emit 한 fs
+     * 토큰(N>0)마다 정확히 하나씩, `body.viewer-fs-{F}` 표시 시점에만 그 span 을 드러낸다.
+     * span 이 emit 되지 않은 fs 토큰(N=0)은 대응 규칙도 emit 하지 않는다(emit/실측 상호 정합).
+     */
+    private fun provisionalBadgeDisplayRules(): List<String> =
+        DesignPreviewProfile.FONT_SCALES.mapNotNull { fontScale ->
+            val token = fontScale.toFontScaleToken()
+            if (token == DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()) return@mapNotNull null
+            if (provisionalRowCountAt(token) == 0) return@mapNotNull null
+            "body.viewer-fs-$token .viewer-provisional-badge--$token { display: inline; }"
+        }
 
     /** `FRAME` 스크립트 맵 리터럴 — 밀도별 `[width, height]` 쌍([DesignPreviewDisplayProfile.viewerFrameWidthPx]/[DesignPreviewDisplayProfile.viewerFrameHeightPx]). */
     private fun frameMapEntries(): String = DesignPreviewProfile.DISPLAY_PROFILES.joinToString(", ") { profile ->
