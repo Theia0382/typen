@@ -66,8 +66,10 @@ class DesignPreviewGeneratorTest : BaseTest() {
         val committedBytes = outputFile.takeIf { it.exists() }?.readBytes()
         outputFile.writeText(generatedHtml, Charsets.UTF_8)
 
-        assertThat(outputFile.exists()).isTrue()
-        assertThat(outputFile.length()).isGreaterThan(0L)
+        // `exists()`/`length() > 0` 단언은 여기 없다 — 방금 이 테스트 자신이 writeText 로 쓴
+        // 파일에 대한 확인이라 항상 참인 vacuous 단언이었다(쓰기 실패는 writeText 자체가
+        // 예외로 던진다). 아래 SHA-256 대조가 유일한 실 오라클이다(subset-chars.txt round-trip
+        // pin 과 동일 처분).
         assertWithMessage(
             "커밋된 docs/design-preview/index.html 이 생성본과 byte 불일치(stale 산출물) — " +
                 "이 실행이 파일을 생성본으로 갱신했으므로, 산출물 diff 를 확인·커밋한 뒤 재실행하라"

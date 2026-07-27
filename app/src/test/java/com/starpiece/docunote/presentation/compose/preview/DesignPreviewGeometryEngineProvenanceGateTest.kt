@@ -146,6 +146,39 @@ class DesignPreviewGeometryEngineProvenanceGateTest {
      * 값 자체(N=0)가 현재 실측 결론임을 리터럴 pin 으로 별도 고정한다(향후 신규 미확정 행이
      * 표에 추가되면 이 pin 이 의식적 재확인을 강제한다).
      */
+    /**
+     * positive-경로 검출력 축 — 실 `ChromeFontScaleLineCounts` 표가 29행 전건 확정(N=0)이라
+     * 위 전수 테스트의 `expectedN>0` 분기가 어느 fs 토큰에서도 실행되지 않는다(vacuous). 이
+     * 축은 표 데이터를 건드리지 않고, 생산 경로가 실제로 소비하는 emit 함수
+     * ([DesignPreviewViewerGenerator.provisionalBadgeSpanLine]/
+     * [DesignPreviewViewerGenerator.provisionalBadgeDisplayRule])를 합성 N(위장 3행)으로
+     * 직접 호출해 span 문구·표시 규칙의 정확한 형식을 독립 리터럴로 대조한다 — N=0 이 아닌
+     * 경로가 실제로 옳은 문자열을 내는지가 이 축이 있어야만 검출된다(제거하면 이 assert 가
+     * 사라져도 위 전수 테스트는 그대로 GREEN 이다 — vacuity 를 자기증명).
+     */
+    @Test
+    fun `EN-9 positive 경로 - 합성 N행으로 badge span·표시 규칙 emit 형식을 직접 검증한다`() {
+        val syntheticToken = 150
+        val syntheticN = 3
+
+        val span = DesignPreviewViewerGenerator.provisionalBadgeSpanLine(syntheticToken, syntheticN)
+        assertWithMessage("합성 N=$syntheticN span 이 기대 리터럴과 다르다")
+            .that(span)
+            .isEqualTo(
+                "<span class=\"viewer-provisional-badge viewer-provisional-badge--150\">" +
+                    "기하 잠정 3행 — 실기기 확정 전</span>\n"
+            )
+
+        val rule = DesignPreviewViewerGenerator.provisionalBadgeDisplayRule(syntheticToken)
+        assertWithMessage("표시 규칙이 기대 리터럴과 다르다")
+            .that(rule)
+            .isEqualTo("body.viewer-fs-150 .viewer-provisional-badge--150 { display: inline; }")
+
+        assertWithMessage("합성 N=0 span 과 합성 N=3 span 이 우연히 같다 — 검출력 붕괴")
+            .that(DesignPreviewViewerGenerator.provisionalBadgeSpanLine(syntheticToken, 0))
+            .isNotEqualTo(span)
+    }
+
     @Test
     fun `EN-9 표 patch 후 8개 fs 토큰 전부에서 provisional badge 가 emit 되지 않는다`() {
         val fsTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }

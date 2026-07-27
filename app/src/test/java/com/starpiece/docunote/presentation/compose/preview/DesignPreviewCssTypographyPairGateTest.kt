@@ -173,11 +173,28 @@ class DesignPreviewCssTypographyPairGateTest {
         for ((className, exemption) in OVERFLOW_WRAP_EXEMPT) {
             val bodies = chromeCssRules(committedHtml).filter { it.className == className }.map { it.body }
             assertWithMessage("면제 대상 .chrome-$className 의 커밋본 규칙이 0건이다(vacuous)").that(bodies).isNotEmpty()
-            assertWithMessage("면제 대상 .chrome-$className 의 규칙 중 line-height 미선언 규칙이 있다")
-                .that(bodies.all { ruleBodyDeclaresLineHeight(it) }).isTrue()
-            assertWithMessage("면제 사유 '$className' 검증 실패 — ${exemption.reason}")
+            assertWithMessage("면제 사유 '$className' 검증 실패(line-height 축 + confinement 축 모두 verify 가 담보) — ${exemption.reason}")
                 .that(exemption.verify(committedHtml)).isTrue()
         }
+    }
+
+    /**
+     * 자기검증 RED — [OVERFLOW_WRAP_EXEMPT] 의 `verify` 가 line-height 축을 실제로 담보하는지
+     * 확인한다(호출부가 별도로 재확인하지 않아도 `verify` 단독으로 이 축의 결손을 잡아야 한다).
+     */
+    @Test
+    fun `자기검증 RED — dialog-title 규칙에서 line-height 를 제거하면 면제 verify 가 line-height 축을 검출한다`() {
+        // confinement 축은 참으로 고정(OVERLAYS 섹션 안에 실 인스턴스 존재)하고 line-height 축만
+        // 결손시켜, verify 가 confinement 축 우연 실패가 아니라 line-height 축 자체를 검출함을
+        // 증명한다.
+        val fabricated = "<style>.chrome-dialog-title { font-size: var(--md-sys-typescale-title-small-size); " +
+            "font-weight: 400; }</style>" +
+            "<section class=\"stage stage--group-overlays\"><div class=\"chrome-dialog-title\">Title</div></section>"
+
+        assertWithMessage("사전조건 — confinement 축은 참이어야 한다(그래야 line-height 축 단독 실패를 증명한다)")
+            .that(classInstancesConfinedToOverlaysStage(fabricated, "dialog-title")).isTrue()
+        assertWithMessage("line-height 미선언 위장 주입에도 exemption.verify 가 검출하지 못했다(자기검증 실패)")
+            .that(OVERFLOW_WRAP_EXEMPT.getValue("dialog-title").verify(fabricated)).isFalse()
     }
 
     // ===== 자기검증 RED — 위장 주입에도 ruleViolation 이 실제로 잡는다 =====
@@ -269,6 +286,52 @@ class DesignPreviewCssTypographyPairGateTest {
             .groupingBy { it }.eachCount()
         assertWithMessage("role별 인라인 var font-size 분포가 기대 표와 다르다 — 실측: $roleCounts")
             .that(roleCounts).isEqualTo(INLINE_VAR_ROLE_PIN)
+    }
+
+    /**
+     * 축B 리터럴 190 이 어느 host element 에 붙어있는지(class 유무·이름)로 3집합 분해한다 —
+     * 위 "인라인 px 리터럴 190" 총량 pin 만으로는 세 집합 사이에서 인스턴스가 재배분돼도(예:
+     * 도형 grid 5건이 icon-btn 으로 오기재) 총량이 그대로면 무음 통과한다. 이 축은 총량을 host
+     * element 단위로 재분해해 그 재배분을 잡는다.
+     *
+     * - **무클래스(150)** — 도형 grid 중 cmap 보유 5종(`class` 속성 자체가 없는 `<div>`).
+     * - **`chrome-icon-btn`(40)** — HOME BIUS 서식 토글 아이콘 근사(B/I/U/S).
+     * - **`chrome-empty-icon`(0)** — Library 빈 상태 아이콘은 SVG 로 렌더돼 문자 `font-size` 가
+     *   붙을 대상 자체가 없다(0 자체가 "SVG 렌더가 유지되고 있다"는 실측 확정 — 문자 폴백이
+     *   되돌아오면 이 셀이 즉시 0 을 벗어난다).
+     */
+    @Test
+    fun `축B 리터럴 190 이 무클래스 150 + icon-btn 40 + empty-icon 0 세 집합으로 정확히 분해된다`() {
+        val instances = literalInlineFontSizeHostInstances(committedHtml)
+        assertWithMessage("축B 리터럴 host census 추출 우주가 리터럴 축 pin(190)과 다르다 — 추출이 무음 실패했을 수 있다")
+            .that(instances).hasSize(190)
+
+        val noClass = instances.filter { it.className == null }
+        val iconBtn = instances.filter { it.className == "chrome-icon-btn" }
+        val emptyIcon = instances.filter { it.className == "chrome-empty-icon" }
+        val uncategorized = instances - noClass.toSet() - iconBtn.toSet() - emptyIcon.toSet()
+
+        assertWithMessage("무클래스(도형 grid 5종) 인스턴스 수가 150 과 다르다").that(noClass).hasSize(150)
+        assertWithMessage("chrome-icon-btn(BIUS) 인스턴스 수가 40 과 다르다").that(iconBtn).hasSize(40)
+        assertWithMessage(
+            "chrome-empty-icon 인스턴스 수가 0 과 다르다 — G8 SVG 전환 이후 문자 font-size 가 잔존/재유입했다"
+        ).that(emptyIcon).isEmpty()
+        assertWithMessage("3집합 밖 잔여 인스턴스가 있다 — census 분해가 190 전건을 덮지 못한다: $uncategorized")
+            .that(uncategorized).isEmpty()
+    }
+
+    /**
+     * 자기검증 RED — `chrome-empty-icon` host 에 리터럴 px font-size 를 위장 주입하면 3집합
+     * 분해가 `empty-icon` 셀 0 pin 을 통해 그 재유입을 검출하는지 확인한다.
+     */
+    @Test
+    fun `자기검증 RED — chrome-empty-icon 에 리터럴 px font-size 를 위장 주입하면 3집합 분해가 검출한다`() {
+        val fabricated = "<section class=\"stage stage--group-library\">" +
+            "<div class=\"chrome-empty-icon\" style=\"font-size: 80.00px; line-height: 1\">📁</div>" +
+            "</section>"
+        val instances = literalInlineFontSizeHostInstances(fabricated)
+        assertWithMessage("위장 주입이 host census 추출에서 검출되지 않았다 — 게이트가 vacuous 하다")
+            .that(instances.count { it.className == "chrome-empty-icon" }).isEqualTo(1)
     }
 
     /**
@@ -398,13 +461,27 @@ class DesignPreviewCssTypographyPairGateTest {
          * (D76=B). `DesignPreviewGeometryEngineTextRoleCoverageGateTest` 의 13건 확장이 이
          * 술어 체계를 그대로 소비한다(공용 헬퍼, 중복 구현 금지).
          */
+        /**
+         * [reason] 이 주장하는 두 사실(line-height 기선언 + OVERLAYS 스테이지 전용 소속) 모두를
+         * `verify` 람다 한 곳에서 담보한다 — 이전에는 confinement 만 `verify` 가 보고 line-height
+         * 축은 호출부(테스트)가 별도로 단언했는데, `MachineVerifiedExemption` 객체를 다른 호출부가
+         * 재사용하면 그 별도 단언이 함께 따라오지 않아 사유의 절반이 무음으로 미검증 상태가 될 수
+         * 있었다. `reason` 이 주장하는 사실 전부를 `verify` 하나가 담보해야 재사용 지점에서도
+         * 드리프트가 새지 않는다.
+         */
+        private fun lineHeightAndConfinedToOverlays(html: String, className: String): Boolean {
+            val bodies = chromeCssRules(html).filter { it.className == className }.map { it.body }
+            return bodies.isNotEmpty() && bodies.all { ruleBodyDeclaresLineHeight(it) } &&
+                classInstancesConfinedToOverlaysStage(html, className)
+        }
+
         val OVERFLOW_WRAP_EXEMPT: Map<String, MachineVerifiedExemption> = mapOf(
             "dialog-title" to MachineVerifiedExemption(
                 reason = "OVERLAYS 다이얼로그 제목 — line-height 기선언 + OVERLAYS 스테이지 전용 소속(D81 승인 스코프 14종 밖)"
-            ) { html -> classInstancesConfinedToOverlaysStage(html, "dialog-title") },
+            ) { html -> lineHeightAndConfinedToOverlays(html, "dialog-title") },
             "dialog-text" to MachineVerifiedExemption(
                 reason = "OVERLAYS 다이얼로그 본문 — line-height 기선언 + OVERLAYS 스테이지 전용 소속(D81 승인 스코프 14종 밖)"
-            ) { html -> classInstancesConfinedToOverlaysStage(html, "dialog-text") }
+            ) { html -> lineHeightAndConfinedToOverlays(html, "dialog-text") }
         )
 
         /**
@@ -492,4 +569,32 @@ internal fun chromeInlineFontSizeStyles(html: String): List<String> =
             Regex("""style="([^"]*font-size:[^"]*)"""")
                 .findAll(html.substring(span.range.first, span.range.last + 1))
                 .map { it.groupValues[1] }
+        }
+
+/** 축B 리터럴 host census 셀 하나 — [className] 은 `class` 속성이 없으면 `null`. */
+internal data class LiteralInlineFontSizeHostInstance(val className: String?, val style: String)
+
+/**
+ * [html] 의 chrome 스테이지 그룹 섹션 안에서, `style` 에 리터럴 px `font-size` 를 가진 태그
+ * 전수를 그 태그의 `class` 속성(없으면 `null`)과 함께 추출한다 — [chromeInlineFontSizeStyles]
+ * 와 같은 우주(섹션 필터 동일)를 다루지만, host element 의 `class` 유무·이름까지 함께 반환해
+ * 총량 pin 뒤에 숨는 집합 간 재배분을 검출할 수 있게 한다.
+ */
+internal fun literalInlineFontSizeHostInstances(html: String): List<LiteralInlineFontSizeHostInstance> =
+    flatSectionSpans(html)
+        .filter { it.className.contains("stage--group-") }
+        .flatMap { span ->
+            val sectionText = html.substring(span.range.first, span.range.last + 1)
+            Regex("""<(?:div|span)((?:\s+[a-z-]+="[^"]*")*)\s*>""")
+                .findAll(sectionText)
+                .mapNotNull { tag ->
+                    val attrs = tag.groupValues[1]
+                    val style = Regex("""style="([^"]*)"""").find(attrs)?.groupValues?.get(1) ?: return@mapNotNull null
+                    // DesignPreviewCssTypographyPairGateTest.LITERAL_PX_FONT_SIZE 와 동형 패턴
+                    // (private companion object 소속이라 여기서 직접 참조 불가 — 패턴 자체가
+                    // 단순 리터럴 검출이라 중복 정의의 SSoT 위험이 낮다).
+                    if (!Regex("""font-size:\s*[0-9.]+px""").containsMatchIn(style)) return@mapNotNull null
+                    val className = Regex("""class="([^"]*)"""").find(attrs)?.groupValues?.get(1)
+                    LiteralInlineFontSizeHostInstance(className, style)
+                }
         }

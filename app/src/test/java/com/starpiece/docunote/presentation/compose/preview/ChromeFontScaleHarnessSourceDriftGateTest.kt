@@ -65,6 +65,23 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
         extractRowIdListLiteral(source, "CONFIRMED_ROW_IDS")
 
     /**
+     * `OBSERVED_INSERT_CURVE`/`OBSERVED_LAYOUT_CURVE`(`fsToken to lineCount` 쌍의 `mapOf(...)`
+     * 리터럴)를 파싱해 `Map<Int, Int>` 로 반환한다.
+     */
+    private fun extractObservedCurve(source: String, constantName: String): Map<Int, Int> {
+        val match = Regex("""$constantName\s*=\s*mapOf\(([^)]*)\)""").find(source)
+            ?: error("하니스 소스에서 $constantName 리터럴을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
+        return Regex("""(\d+)\s*to\s*(\d+)""").findAll(match.groupValues[1])
+            .associate { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+    }
+
+    private fun extractObservedInsertCurve(source: String): Map<Int, Int> =
+        extractObservedCurve(source, "OBSERVED_INSERT_CURVE")
+
+    private fun extractObservedLayoutCurve(source: String): Map<Int, Int> =
+        extractObservedCurve(source, "OBSERVED_LAYOUT_CURVE")
+
+    /**
      * `EditorScreen.kt` 의 실 `ToolbarPanel` 호출부 `modifier = Modifier.width(NNN.dp)` 리터럴을
      * 추출한다. 같은 파일에 페이지 썸네일 패널의 `.width(120.dp)` 리터럴도 존재하므로
      * (`ChromeControlDimensionParityTest.CS1_editorScreenPanelWidthLiteralsAreUnique` 가 두
@@ -178,6 +195,56 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
         )
             .that(union.toSet())
             .isEqualTo(ChromeFontScaleLineCounts.table.keys)
+    }
+
+    /**
+     * 하니스 witness 축① 기준 곡선(`OBSERVED_INSERT_CURVE`/`OBSERVED_LAYOUT_CURVE`)이
+     * `ChromeFontScaleLineCounts.table` 의 `tabs.insert`/`tabs.layout` 셀과 tolerance 0 으로
+     * 일치하는지 대조한다. 하니스 소스 리터럴과 표 셀은 서로 다른 소스셋(androidTest/test)에
+     * 독립적으로 손전사돼 있어, 표가 후속에 정정되는데 하니스 리터럴이 그대로 남으면(또는 그
+     * 반대) 두 "실기기 truth" 표기가 무음으로 어긋난다 — 이 축이 그 이탈을 즉시 RED 로 잡는다.
+     */
+    @Test
+    fun `하니스 witness 축① 기준 곡선이 ChromeFontScaleLineCounts 표 셀과 tolerance 0 으로 일치한다`() {
+        val insertCurve = extractObservedInsertCurve(harnessSource)
+        val layoutCurve = extractObservedLayoutCurve(harnessSource)
+        assertWithMessage("OBSERVED_INSERT_CURVE 가 정확히 2셀(fs=100/115)이 아니다")
+            .that(insertCurve.keys).containsExactly(100, 115)
+        assertWithMessage("OBSERVED_LAYOUT_CURVE 가 정확히 2셀(fs=100/115)이 아니다")
+            .that(layoutCurve.keys).containsExactly(100, 115)
+
+        val insertTable = ChromeFontScaleLineCounts.table.getValue("tabs.insert")
+        val layoutTable = ChromeFontScaleLineCounts.table.getValue("tabs.layout")
+        for ((fsToken, lineCount) in insertCurve) {
+            assertWithMessage(
+                "하니스 OBSERVED_INSERT_CURVE[$fsToken]($lineCount) 이 표 tabs.insert[$fsToken]" +
+                    "(${insertTable.getValue(fsToken).lineCount}) 과 다르다 — witness 축① 손전사 이탈"
+            ).that(lineCount).isEqualTo(insertTable.getValue(fsToken).lineCount)
+        }
+        for ((fsToken, lineCount) in layoutCurve) {
+            assertWithMessage(
+                "하니스 OBSERVED_LAYOUT_CURVE[$fsToken]($lineCount) 이 표 tabs.layout[$fsToken]" +
+                    "(${layoutTable.getValue(fsToken).lineCount}) 과 다르다 — witness 축① 손전사 이탈"
+            ).that(lineCount).isEqualTo(layoutTable.getValue(fsToken).lineCount)
+        }
+    }
+
+    /**
+     * 자기검증 RED — 위장 주입으로 witness 축① 기준 곡선 대조가 실제 이탈을 검출하는지
+     * 확인한다(vacuous 방지).
+     */
+    @Test
+    fun `자기검증 - OBSERVED_INSERT_CURVE 위조 주입 시 표 대조가 이탈을 검출한다`() {
+        val forged = harnessSource.replaceFirst(
+            "OBSERVED_INSERT_CURVE = mapOf(100 to 2, 115 to 3)",
+            "OBSERVED_INSERT_CURVE = mapOf(100 to 9, 115 to 3)"
+        )
+        val forgedCurve = extractObservedInsertCurve(forged)
+        assertWithMessage("위조 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다")
+            .that(forgedCurve).isNotEqualTo(extractObservedInsertCurve(harnessSource))
+        assertWithMessage("위조값이 표 셀과 우연히 일치한다 — 자기검증 무의미")
+            .that(forgedCurve.getValue(100))
+            .isNotEqualTo(ChromeFontScaleLineCounts.table.getValue("tabs.insert").getValue(100).lineCount)
     }
 
     /** 자기검증 RED — 위장 주입으로 폭 추출 로직이 실제 값 변화를 검출하는지 확인한다(vacuous 방지). */

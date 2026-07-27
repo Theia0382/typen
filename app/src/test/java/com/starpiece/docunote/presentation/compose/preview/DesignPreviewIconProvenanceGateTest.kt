@@ -88,9 +88,20 @@ class DesignPreviewIconProvenanceGateTest {
             .isGreaterThan(0)
     }
 
-    /** 자기검증 RED — 공시 심볼을 위조하면 **실 판정 함수**가 불일치를 보고하는지 확인한다. */
+    /**
+     * 자기검증 RED — 공시 심볼을 **실재하는 다른 아이콘 심볼**로 위조해도 **실 판정 함수**가
+     * 불일치를 보고하는지 확인한다.
+     *
+     * 존재하지 않는 문자열(`NonExistentForgedSymbol` 류 오탈자)만 부재를 확인하면, 그 판정
+     * 함수가 "문자열이 코드에 있는지"만 보고 "그 심볼이 이 아이콘 상수가 공시한 대상과 같은
+     * 아이콘인지"는 실제로 구분하지 못해도 자기검증이 통과할 수 있다(실무에서 실제로 벌어지는
+     * drift 는 오탈자가 아니라 "다른 진짜 아이콘으로 교체"다). 이 테스트는 다른 `ICON_D_*`
+     * 항목이 공시한 **실재하는** 심볼 중, 대상 파일 텍스트에 우연히도 등장하지 않는 것을 런타임에
+     * 골라 위조값으로 쓴다 — 후보 자체가 실재이므로 검출력이 "존재하지 않는 문자열 부재 확인"
+     * 보다 더 현실적인 축이다.
+     */
     @Test
-    fun `자기검증 - 심볼 공시를 위조하면 대응 사상 검사가 검출한다`() {
+    fun `자기검증 - 실재하는 다른 아이콘 심볼로 위조해도 대응 사상 검사가 검출한다`() {
         val entry = entries.first()
         val file = entry.siteFiles.firstNotNullOfOrNull { mainSourceFile(it) }
         assertThat(file).isNotNull()
@@ -98,8 +109,18 @@ class DesignPreviewIconProvenanceGateTest {
 
         assertWithMessage("기준선 미성립 — 실 공시 심볼이 실코드에서 확인되지 않는다")
             .that(usesAnySymbol(text, entry.symbols)).isTrue()
-        assertWithMessage("위조 심볼이 판정 함수에서 검출되지 않았다 — 게이트가 vacuous 하다")
-            .that(usesAnySymbol(text, listOf("Icons.Filled.NonExistentForgedSymbol"))).isFalse()
+
+        val otherRealSymbols = entries.filter { it != entry }.flatMap { it.symbols }.distinct()
+        val realButAbsentSymbol = otherRealSymbols.firstOrNull { candidate ->
+            !usesAnySymbol(text, listOf(candidate))
+        } ?: error(
+            "실재-유사 위조에 쓸 다른 아이콘 심볼을 찾지 못했다 — 후보 전건이 대상 파일에 우연히 등장한다"
+        )
+
+        assertWithMessage(
+            "위조 심볼($realButAbsentSymbol, 실재하는 다른 아이콘)이 판정 함수에서 검출되지 않았다 " +
+                "— 게이트가 vacuous 하다"
+        ).that(usesAnySymbol(text, listOf(realButAbsentSymbol))).isFalse()
     }
 
     /**

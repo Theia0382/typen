@@ -250,12 +250,20 @@ object DesignPreviewViewerGenerator {
             if (token == DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()) continue
             val n = provisionalRowCountAt(token)
             if (n == 0) continue
-            appendLine(
-                "<span class=\"viewer-provisional-badge viewer-provisional-badge--$token\">" +
-                    "기하 잠정 ${n}행 — 실기기 확정 전</span>"
-            )
+            append(provisionalBadgeSpanLine(token, n))
         }
     }
+
+    /**
+     * provisional badge span 한 줄의 emit 형식(internal — [DesignPreviewGeometryEngineProvenanceGateTest]
+     * 의 positive-경로 검출력 축이 합성 [n] 값으로 이 함수를 직접 호출해 형식을 검증한다). 실
+     * `ChromeFontScaleLineCounts` 표가 현재 29행 전건 확정이라(N=0) [provisionalBadgeSpansHtml]
+     * 만으로는 N>0 분기가 실행되지 않는다 — 이 함수를 분리해 두면 표 데이터와 무관하게 형식
+     * 자체의 회귀를 잡을 수 있다(같은 함수를 생산 경로와 테스트가 공유 — replica 아님).
+     */
+    internal fun provisionalBadgeSpanLine(fsToken: Int, n: Int): String =
+        "<span class=\"viewer-provisional-badge viewer-provisional-badge--$fsToken\">" +
+            "기하 잠정 ${n}행 — 실기기 확정 전</span>\n"
 
     /**
      * provisional badge positive 표시 규칙 — [provisionalBadgeSpansHtml] 이 실제로 emit 한 fs
@@ -267,8 +275,16 @@ object DesignPreviewViewerGenerator {
             val token = fontScale.toFontScaleToken()
             if (token == DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()) return@mapNotNull null
             if (provisionalRowCountAt(token) == 0) return@mapNotNull null
-            "body.viewer-fs-$token .viewer-provisional-badge--$token { display: inline; }"
+            provisionalBadgeDisplayRule(token)
         }
+
+    /**
+     * provisional badge 표시 규칙 한 줄의 emit 형식(internal — [provisionalBadgeSpanLine] 과
+     * 동일 이유로 분리, [DesignPreviewGeometryEngineProvenanceGateTest] 의 positive-경로
+     * 검출력 축이 직접 호출한다).
+     */
+    internal fun provisionalBadgeDisplayRule(fsToken: Int): String =
+        "body.viewer-fs-$fsToken .viewer-provisional-badge--$fsToken { display: inline; }"
 
     /** `FRAME` 스크립트 맵 리터럴 — 밀도별 `[width, height]` 쌍([DesignPreviewDisplayProfile.viewerFrameWidthPx]/[DesignPreviewDisplayProfile.viewerFrameHeightPx]). */
     private fun frameMapEntries(): String = DesignPreviewProfile.DISPLAY_PROFILES.joinToString(", ") { profile ->

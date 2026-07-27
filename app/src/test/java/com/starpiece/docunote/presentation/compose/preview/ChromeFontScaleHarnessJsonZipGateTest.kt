@@ -140,9 +140,18 @@ class ChromeFontScaleHarnessJsonZipGateTest {
     }
 
     /**
-     * witness 축① 2행(`tabs.insert`/`tabs.layout`) 이 표의 확정 곡선과 정확히 일치한다 —
-     * 하니스가 채취 당시 검증한 관측 곡선과, 표에 전사한 값이 갈라지지 않았는지의
-     * 3차 방어.
+     * witness 축① 2행(`tabs.insert`/`tabs.layout`) 이 표의 확정 곡선과 정확히 일치한다.
+     *
+     * **이 대조의 독립 검출력에 관한 구조 공시**: `witness.lineCountAxis` 와 `body` 는 하니스
+     * (`ChromeFontScaleLineCountHarnessTest.rt1`)가 같은 계측 실행에서 같은 `insert`/`layout`
+     * lineCount 값을 두 필드에 함께 기록한 것이라 — 즉 이 JSON **안에서는** 서로 다른 원천이
+     * 아니다. 그래서 이 테스트는 "JSON 저작이 내부적으로 자기 일관됐는가"(JSON 필드 간 정합)만
+     * 확인하고, 위 "JSON body ↔ 표" zip 대조가 이미 `tabs.insert`/`tabs.layout` 두 행을 포함해
+     * 덮으므로 그 축과 겹친다. **하니스 측정 자체가 실제로 옳은지(표 전사가 아니라 계측값
+     * 자체의 진실성)를 담보하는 독립 축**은 `ChromeFontScaleHarnessSourceDriftGateTest` 가
+     * 대조하는, 하니스 **소스 텍스트**의 손전사 리터럴(`OBSERVED_INSERT_CURVE`/
+     * `OBSERVED_LAYOUT_CURVE`, 실기기 screencap 재관측으로 확정된 값)이다 — 그 리터럴은 JSON
+     * 산출 경로와 완전히 독립적으로 작성됐다.
      */
     @Test
     fun `witness lineCountAxis 2행이 표의 확정 곡선과 tolerance 0 으로 일치한다`() {

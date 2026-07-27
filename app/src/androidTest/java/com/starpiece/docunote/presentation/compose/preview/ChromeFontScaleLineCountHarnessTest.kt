@@ -169,6 +169,17 @@ import kotlin.math.abs
  *   [writeJsonResults] 가 완료성 검사에서 이를 감지해 JSON 을 기록하지 않는다(fail-loud,
  *   부분 산출 금지).
  *
+ * ## JSON `witness.lineCountAxis` 는 `body` 의 사본이다(구조 공시)
+ *
+ * [buildResultJson] 이 emit 하는 `witness.lineCountAxis`(`tabs.insert`/`tabs.layout` 두 행)와
+ * `body` 의 같은 두 행은 이 클래스의 같은 [rt1] 실행에서 얻은 **동일 계측값**을 두 JSON 필드에
+ * 나눠 기록한 것이다 — 서로 다른 원천이 아니다. 그래서 `ChromeFontScaleHarnessJsonZipGateTest`
+ * 가 JSON 내부에서 `witness.lineCountAxis` 를 표와 대조하는 테스트는 "JSON 저작이 자기
+ * 일관됐는가"를 확인할 뿐, 이 하니스의 계측 자체가 실제로 옳은지를 독립적으로 담보하지 않는다.
+ * 그 독립 축은 이 파일의 [OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE] **소스 리터럴**을
+ * `ChromeFontScaleHarnessSourceDriftGateTest`(test 소스셋)가 표와 대조하는 축이다 — 그 리터럴은
+ * 실기기 screencap 재관측으로 이 JSON 산출 경로와 완전히 독립적으로 작성됐다.
+ *
  * ## 선행 실행의 구조 강제
  *
  * `@Before`([verifyCalibrationBeforeCollection])가 축②를 매 테스트 실행 전 전량

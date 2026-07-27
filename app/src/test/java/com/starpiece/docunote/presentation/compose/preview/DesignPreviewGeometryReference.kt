@@ -109,6 +109,21 @@ object DesignPreviewGeometryReference {
     }
 
     /**
+     * 탭 밴드 캡처 픽셀 판독의 물리적 불확실성(dp) — 판독 경계(색 전이 픽셀)의 안티에일리어싱
+     * 때문에 생기는 ±1 물리 픽셀 오차를, [DesignPreviewProfile.BASE] 배율(280dpi = 1.75px/dp)
+     * 로 dp 환산한 값이다(`1.0 / 1.75 ≈ 0.5714`).
+     *
+     * [TAB_BAND_HEIGHT_BY_LINE_COUNT]/[TAB_BAND_GROWTH_DELTA_DP] 의 리터럴은 소수점 둘째
+     * 자리까지(예: `78.86`) 표기돼 있지만, 그 표기 정밀도가 곧 측정 정밀도는 아니다 — 실제
+     * 픽셀 판독은 이 상수가 나타내는 규모의 오차를 항상 동반한다(예: fs=0.8 지점의 실측
+     * 47.43dp 가 물리 하한 48.0dp 에 못 미치는 것은 정확히 이 규모의 판독 오차다). 이 상수는
+     * 그 오차 규모를 코드로 명시해, 향후 재캡처 값을 이 필드들과 대조할 때 0.01dp 급 tolerance
+     * 를 쓰지 않도록 한다(`DesignPreviewGeometryReferenceCaptureToleranceTest` 가 이 상수의
+     * 파생·자릿수를 pin 한다).
+     */
+    const val TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP: Double = 1.0 / 1.75
+
+    /**
      * 탭 밴드 lineCount(1-base) 별 컨테이너 **안전 하한** 상수(dp) — 인덱스 `lc-1`(1줄 48dp ~
      * 6줄 256dp). [tabBandHeightDp] 의 `hByLc` 항.
      *
@@ -137,6 +152,41 @@ object DesignPreviewGeometryReference {
      * 16dp 패딩을 반영하면 `tabs.layout` 이 fs=1.0 에서도 3줄로 접히므로, 기준점 밴드 높이는
      * 캡처 실측 78.86dp 다(위 근거). 기준점 좌표축 자체는 그대로이고 그 지점의 높이 값만
      * 실측으로 확정된 상태다.
+     *
+     * # 측정 규약·재판독 재현
+     *
+     * 측정 규약은 "밴드 상단 = 탭 행 배경(panel-entry) 시작 px, 밴드 하단 = 탭 행 바로 아래
+     * 전체 폭 구분선 시작 px"다. 이 규약을 `capture-session/layout/fs{080,090,100,108,115,
+     * 130,150,170,200}-crop.png` 9장에 대해 독립 픽셀 스캔(panel 배경색 `rgb(243,248,253)`
+     * 최초 등장 y, 구분선 색 `rgb(224,224,224)` 최초 등장 y 를 각 crop 의 여러 x 열에서
+     * 다수결로 확정)으로 재현한 결과, 9개 fs 토큰 전 구간에서 밴드 상단은 물리 68px 로 불변,
+     * 밴드 하단은 fs 별로 151/162/206/220/227/248/333/413/517px 였다 — dp 환산(÷1.75)하면
+     * 기존 리터럴(47.43/53.71/78.86/86.86/90.86/102.86/151.43/197.14/256.57)과 **정확히
+     * 일치**한다. 즉 측정 박스가 탭 컨테이너 밖(다른 요소)을 포함하는 오귀속은 없다 — 기존
+     * 상수는 이 규약으로 정확히 재유도된다. 재판독 근거 crop 은
+     * `docs/design-preview/evidence/tab-band-fs{080,090,100,108,115,130,150,170,200}.png`
+     * 에 커밋돼 있다(밴드 영역만 축소).
+     *
+     * fs=0.8 지점(47.43dp)이 물리 하한 48.0dp 에 못 미치는 정도(0.57dp)는 정확히
+     * [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP](±1 물리 픽셀)와 같다 — 판독 경계의 안티에일리어싱
+     * 오차로 설명되는 규모이지, 측정 박스 오류의 징후가 아니다.
+     *
+     * # 잔차 성장(밴드 − lc×line-height)에 대한 실증
+     *
+     * "밴드 높이 − lc × role line-height" 잔차가 fs=0.8→2.0 구간에서 15.43dp → 52.57dp 로
+     * 커진다(`DesignPreviewProfile.spToPx(20.0, fs, ...)` 로 역산한 role line-height 와 위
+     * 절대 곡선으로 직접 계산 가능). 이 잔차를 "M3 컨테이너 수직 패딩(dp 고정 상수)"으로만
+     * 해석하면 상수여야 하는데 실측은 그렇지 않다 — 그러나 이는 측정 박스 오귀속이 아니라 모델
+     * 분해의 문제다: 이 잔차는 고정 컨테이너 패딩뿐 아니라 fs 에 비례해 함께 자라는 줄당 폰트
+     * 메트릭 오버헤드(각 텍스트 줄의 실 렌더 라인 박스가 typescale 토큰이 선언하는 명목
+     * line-height 를 초과하는 몫 — 한국어 혼용 텍스트의 ascent/descent 여유가 대표적 원인이며
+     * sp 스케일과 함께 커진다)를 함께 담기 때문이다. 그 증거로 같은 lineCount 구간 안에서도
+     * (예: fs=1.0→1.08, 둘 다 lc=3) 잔차가 18.86→23.98dp 로 늘어난다 — lc 가 바뀌지 않았는데도
+     * 잔차가 변하는 것은 "패딩만의 상수 항"이라는 가설과 모순되고, "fs 에 비례하는 줄당 오버헤드"
+     * 가설과는 정합한다. 결론: 잔차 성장은 실측 이상이 아니라 모델이 원래 담아야 할 성분(고정
+     * 패딩 + fs-비례 줄당 오버헤드)의 합이며, [TAB_BAND_GROWTH_DELTA_DP] 절대 곡선은 그 두
+     * 성분을 분해하지 않고 합산한 채로 소비한다(분해 모델로의 전환은 전 좌표 재유도 파급이 커서
+     * 별도 결정 사안).
      */
     val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> =
         listOf(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP, 48.0, 78.0, 151.0, 197.0, 256.0)
@@ -149,16 +199,19 @@ object DesignPreviewGeometryReference {
      * 노출한다).
      *
      * 원천은 실기기 캡처(SM-X910, density 280, capture-session/layout/fs{080..200}
-     * -crop.png 9종 전 구간) — 탭 밴드 상단부터 바로 아래 구분선까지의 픽셀 거리를 1.75px/dp 로
-     * 환산한 절대 높이 47.43/53.71/78.86/86.86/90.86/102.86/151.43/197.14/256.57dp 에서
-     * `hByLc[0]`(48.0)을 뺀 값이며, fs=0.8 지점만 실측(47.43)이 [TAB_ROW_HEIGHT_DP] 하한(48.0)
-     * 미만이라(픽셀 경계 판독 오차) 델타를 0.0 으로 clamp 했다 — 실 M3 `Tab` 컨테이너가 48dp
-     * 미만으로 줄어들 수는 없으므로 이 하한 clamp 는 모델의 안전 불변식이다.
+     * -crop.png 9종 전 구간, 재판독 근거는 [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc 참고) — 탭 밴드
+     * 상단부터 바로 아래 구분선까지의 픽셀 거리를 1.75px/dp 로 환산한 절대 높이 47.43/53.71/
+     * 78.86/86.86/90.86/102.86/151.43/197.14/256.57dp 에서 `hByLc[0]`(48.0)을 뺀 값이며,
+     * fs=0.8 지점만 실측(47.43)이 [TAB_ROW_HEIGHT_DP] 하한(48.0) 미만이라(픽셀 경계 판독
+     * 오차 — [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP] 규모, 측정 박스 오류 아님) 델타를 0.0 으로
+     * clamp 했다 — 실 M3 `Tab` 컨테이너가 48dp 미만으로 줄어들 수는 없으므로 이 하한 clamp 는
+     * 모델의 안전 불변식이다.
      *
      * 이 곡선은 lineCount 가 몇 줄이든(같은 lc 구간 안에서도) fs 증가에 따라 계속 자라는 연속
      * 성장을 담아, [tabBandHeightDp] 의 `max(hByLc[lc-1], deltaFloor(fs))` 가 lc 구간 경계
      * 내부에서도 fs 증가에 단조 비감소로 반응하게 한다 — `hByLc` 만으로는(같은 lc 구간에서 상수
-     * 이므로) 이 연속성이 성립하지 않는다.
+     * 이므로) 이 연속성이 성립하지 않는다. 이 연속 성장의 실증(고정 패딩 + fs-비례 줄당 오버헤드
+     * 합산)은 [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc "잔차 성장" 절 참고.
      *
      * 이전 값(F12 9점 Robolectric pin, `ToolbarPanelFontScaleProbeTest` 참고 — 52/54/56/57/58/
      * 59/62/64/72dp, lineCount 가 9단계 전 구간 1로 고정된 이 환경의 순수 폰트 메트릭 성장분)은

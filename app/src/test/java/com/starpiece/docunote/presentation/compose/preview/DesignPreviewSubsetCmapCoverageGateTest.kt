@@ -70,6 +70,22 @@ class DesignPreviewSubsetCmapCoverageGateTest {
         return census.filterNot { it in faceCmap.codePoints || it in FALLBACK_ALLOWLIST }
     }
 
+    /**
+     * [FALLBACK_ALLOWLIST] 가 현재 공집합임을 리터럴 pin 으로 고정한다. 이 상수는 escape
+     * hatch 다 — census 밖 문자가 생기면 재추출 없이도 이 목록에 등재하는 것만으로 축①이
+     * 통과해 버린다. 공집합이 아니게 되는 모든 변경은(등재 사유가 무엇이든) 이 pin 을 깨뜨려
+     * 의식적 재확인을 강제한다. 값 자체(공집합)는 census 가 서브셋 cmap 을 이미 완전히
+     * 덮는다는, 위 축① 이 이미 실측으로 확인하는 사실의 재확인이 아니라, "폐쇄 상태를 유지할
+     * 책임"을 이 pin 하나로 명시한다.
+     */
+    @Test
+    fun `FALLBACK_ALLOWLIST 는 현재 공집합이다`() {
+        assertWithMessage(
+            "FALLBACK_ALLOWLIST 가 공집합이 아니게 됐다 — escape hatch 재확대는 의식적 " +
+                "등재·재추출 계획이 동반돼야 한다"
+        ).that(FALLBACK_ALLOWLIST).isEmpty()
+    }
+
     @Test
     fun `축① 위장 문자 주입은 검출된다(자기검증 RED)`() {
         // 실 census 에 cmap·허용목록 어디에도 없는 위장 코드포인트(U+E000, 사설 영역) 하나를

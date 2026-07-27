@@ -107,6 +107,20 @@ tasks.register<JacocoReport>("jacocoTestReport") {
     })
 }
 
+// ChromeFontScaleHarnessSourceDriftGateTest(app/src/test)는 androidTest 소스셋의 하니스
+// 파일 텍스트를 File.readText() 로 직접 읽어 파싱한다. androidTest 소스셋은 이 unit test task 의
+// 컴파일 classpath 밖이라 Gradle 이 기본 변경 감지 입력에 그 파일을 포함하지 않는다 — 하니스
+// 파일만 바뀌고 다른 입력이 그대로면 이 task 가 UP-TO-DATE 로 스킵돼, 게이트가 최신 하니스 소스를
+// 재검사하지 않는 stale-pass 채널이 생긴다. 그 디렉터리 전체를 명시 입력으로 배선해 이 채널을
+// 닫는다(향후 같은 패키지에 파일이 추가돼도 자동으로 포함된다).
+afterEvaluate {
+    tasks.named<Test>("testDebugUnitTest") {
+        inputs.dir(layout.projectDirectory.dir("src/androidTest/java/com/starpiece/docunote/presentation/compose/preview"))
+            .withPropertyName("chromeFontScalePreviewAndroidTestSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
+
 // 통합 커버리지 측정 태스크: 테스트 실행 + 리포트 생성
 tasks.register("testDebugUnitTestCoverage") {
     group = "verification"
