@@ -27,6 +27,12 @@ internal fun Double.toHarnessFsToken(): Int = Math.round(this * 100).toInt()
  * `FontScaleShellMutationRule` 이 유도한 fsToken 과, 각 측정 함수(`rt1`/`group1`/`group2`/
  * `group3`)에 명시 전달된 fsToken/fsValue 리터럴 인자가 실제 전역 변이 결과와 어긋나지
  * 않는지 검증하는 배선 교차 단언이다.
+ *
+ * 이 대조는 프로세스 전역 Resources 기준이라, 이미 살아있는 특정 `Activity` 인스턴스 자신의
+ * Configuration 이 같은 시점에 최신인지는 별도로 보증하지 않는다 — 그 확인은
+ * `FontScaleShellMutationRule` 의 `scenario.recreate()` + Activity 레벨 폴링, 그리고 fixture
+ * 컴포지션 내부의 `LocalDensity` 재시도 확인이 각각 담당한다(`ChromeFontScaleLineCountHarnessTest`
+ * 클래스 KDoc "Activity/composition 반영 확인" 절 참고).
  */
 internal fun assertGlobalFontScaleMutationApplied(context: Context, fsToken: Int, fsValue: Double) {
     val observedFontScale = context.resources.configuration.fontScale.toDouble()

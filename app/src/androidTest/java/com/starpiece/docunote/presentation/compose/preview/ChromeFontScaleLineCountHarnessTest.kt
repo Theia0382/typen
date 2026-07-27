@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -15,7 +16,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
@@ -25,6 +27,8 @@ import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.fontscaling.FontScaleConverterFactory
 import androidx.compose.ui.unit.sp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
@@ -69,10 +73,34 @@ import kotlin.math.abs
  * 직접 override)는 이 프로세스 전역 `Configuration` 을 건드리지 않는 인위적 구성이었다 —
  * 실기기 교정 게이트(witness 축①, RT-1 18셀)가 이 방식과 불일치했다(실측 확정, R2 처분). 이
  * 하니스는 대신 [FontScaleShellMutationRule] 이 `UiAutomation.executeShellCommand("settings put
- * system font_scale <값>")` 으로 **전역** font_scale 을 변이하고, [waitForGlobalFontScaleReflected]
- * 로 이 프로세스 `Resources.Configuration.fontScale` 에 반영될 때까지 폴링 대기한 뒤에야 fixture
- * 를 렌더한다 — fixture 는 `LocalDensity` 를 override 하지 않고 실제(전역 변이가 반영된) ambient
- * 밀도를 그대로 사용한다. 이 순서 강제의 근거는 [FontScaleShellMutationRule] KDoc 참고.
+ * system font_scale <값>")` 으로 **전역** font_scale 을 변이한다 — fixture 는 `LocalDensity` 를
+ * override 하지 않고 실제(전역 변이가 반영된) ambient 밀도를 그대로 사용한다.
+ *
+ * ## Activity/composition 반영 확인 — 3단 게이트
+ *
+ * 프로세스 전역 `Resources.Configuration`(측정 대상 [Context] 가 [InstrumentationRegistry]
+ * `targetContext`) 이 변이를 반영했다는 사실이, 그 시점에 이미 **살아있는** `Activity` 인스턴스가
+ * 동일 변이를 반영했다는 사실을 보장하지 않는다 — 개별 `Activity` 는 자신이 attach 될 때의
+ * `Configuration` 스냅샷을 들고 있고, 시스템 config-change 콜백 전달은 비동기다. 이 간극(stale
+ * Activity racing)을 좁히기 위해 [FontScaleShellMutationRule] 은 세 단계로 확인한다:
+ *
+ * 1. [waitForGlobalFontScaleReflected] — 전역(프로세스) `Resources.Configuration.fontScale` 이
+ *    목표값에 도달할 때까지 폴링 대기.
+ * 2. `composeTestRule.activityRule.scenario.recreate()` — (1) 확인 이후, 호스트 `Activity` 를
+ *    강제 재생성한다. 재생성된 `Activity` 는 그 시점의 시스템 `Configuration` 을 다시 읽으므로,
+ *    선행 launch 시점이 변이 반영 이전이었는지 여부와 무관하게 최신 값을 보장받는다.
+ * 3. [waitForActivityFontScaleReflected] — 재생성된 `Activity` 자신의
+ *    `activity.resources.configuration.fontScale` 이 목표값에 도달했는지 `ActivityScenario.onActivity`
+ *    로 직접 폴링 확인.
+ *
+ * 이 세 단계가 모두 통과한 뒤에야 `@Test` 메서드 본문(fixture `setContent`)이 실행된다 —
+ * [FontScaleShellMutationRule] 이 [composeTestRule] 을 감싸는 순서(아래 KDoc 참고)가 이를 강제한다.
+ *
+ * fixture 컴포지션 내부에서는 [CaptureInTreeWitness]/[waitForInTreeWitnessMatch] 가 네 번째
+ * 확인을 더한다 — `LocalDensity.current.fontScale` 이 목표값과 일치할 때까지 `waitForIdle()` 을
+ * 반복 재시도하고(타임아웃 시 fail-loud), 이후에야 [lineCountOfText]/[lineCountOfTag] 로 실제
+ * 측정을 진행한다. 이 네 겹 확인(전역 Resources → Activity 재생성 → Activity Resources →
+ * in-tree composition)이 D88=B 의 configuration 동기화 게이트다.
  *
  * 원본 font_scale 은 [saveOriginalFontScale]([BeforeClass])에서 저장하고
  * [restoreOriginalFontScale]([AfterClass])에서 반드시 원복한다 — JUnit4 는 `@AfterClass` 메서드
@@ -116,8 +144,10 @@ import kotlin.math.abs
  * `Configuration.fontScale` 이 목표값에 도달했음을 확인하지만, 그 값이 실제로 fixture
  * **컴포지션 내부**(ambient `LocalDensity`)에 도달했는지는 별도로 증명해야 한다.
  * [CaptureInTreeWitness] 가 각 fixture 트리 내부에서 `LocalDensity.current.fontScale` 과 대표
- * sp 1건([WITNESS_SAMPLE_SPS] 첫 값)의 sp→dp 값을 읽어 목표 토큰과 대조한다
- * ([assertInTreeWitnessMatchesInjection]).
+ * sp 1건([WITNESS_SAMPLE_SPS] 첫 값)의 sp→dp 값을 읽고, [waitForInTreeWitnessMatch] 가 그 값이
+ * 목표 토큰과 일치할 때까지 `waitForIdle()` 을 반복 재시도한 뒤(타임아웃 시
+ * [assertInTreeWitnessMatchesInjection] 이 fail-loud) 측정으로 넘어간다 — `Activity` 재생성
+ * 직후 첫 컴포지션 프레임이 아직 최신 밀도를 완전히 반영하지 못한 경우를 흡수한다.
  *
  * # 교정 게이트(D88 수용 조건) — witness 2축
  *
@@ -184,10 +214,10 @@ import kotlin.math.abs
 class ChromeFontScaleLineCountHarnessTest {
 
     @get:Rule(order = 0)
-    val fontScaleShellRule = FontScaleShellMutationRule()
+    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @get:Rule(order = 1)
-    val composeTestRule = createComposeRule()
+    val fontScaleShellRule = FontScaleShellMutationRule(composeTestRule)
 
     @Before
     fun verifyCalibrationBeforeCollection() {
@@ -228,8 +258,7 @@ class ChromeFontScaleLineCountHarnessTest {
                 }
             }
         }
-        composeTestRule.waitForIdle()
-        assertInTreeWitnessMatchesInjection(witness, fsToken, fsValue)
+        waitForInTreeWitnessMatch(witness, fsToken, fsValue)
 
         val home = lineCountOfText("HOME")
         val draw = lineCountOfText("DRAW")
@@ -322,8 +351,7 @@ class ChromeFontScaleLineCountHarnessTest {
                 }
             }
         }
-        composeTestRule.waitForIdle()
-        assertInTreeWitnessMatchesInjection(witness, fsToken, fsValue)
+        waitForInTreeWitnessMatch(witness, fsToken, fsValue)
 
         HarnessResults.recordLineCount("draw.switch0.title", fsToken, lineCountOfText("손글씨 입력 모드"))
         HarnessResults.recordLineCount("draw.switch0.subtitle", fsToken, lineCountOfText("활성화 시 화면 터치로 손글씨 입력"))
@@ -397,8 +425,7 @@ class ChromeFontScaleLineCountHarnessTest {
                 }
             }
         }
-        composeTestRule.waitForIdle()
-        assertInTreeWitnessMatchesInjection(witness, fsToken, fsValue)
+        waitForInTreeWitnessMatch(witness, fsToken, fsValue)
 
         HarnessResults.recordLineCount("insert.cropToggleButton", fsToken, lineCountOfText("자르기"))
 
@@ -460,8 +487,7 @@ class ChromeFontScaleLineCountHarnessTest {
                 }
             }
         }
-        composeTestRule.waitForIdle()
-        assertInTreeWitnessMatchesInjection(witness, fsToken, fsValue)
+        waitForInTreeWitnessMatch(witness, fsToken, fsValue)
 
         HarnessResults.recordLineCount("insert.imageBorderDash.solid", fsToken, lineCountOfText("실선"))
         HarnessResults.recordLineCount("insert.imageBorderDash.dash", fsToken, lineCountOfText("파선"))
@@ -516,6 +542,25 @@ class ChromeFontScaleLineCountHarnessTest {
         val results = mutableListOf<TextLayoutResult>()
         action.action?.invoke(results)
         return results.first().lineCount
+    }
+
+    /**
+     * fixture 컴포지션의 in-tree ambient 밀도([witness])가 [fsToken]/[fsValue] 목표값과 일치할
+     * 때까지 `composeTestRule.waitForIdle()` 을 반복 재시도한다(폴링 간격
+     * [FONT_SCALE_POLL_INTERVAL_MS], 총 타임아웃 [FONT_SCALE_PROPAGATION_TIMEOUT_MS]). `Activity`
+     * 재생성 직후 첫 idle 시점에 아직 최신 밀도가 완전히 반영되지 않은 컴포지션 프레임을 흡수하기
+     * 위함이다 — 재시도 종료 후 [assertInTreeWitnessMatchesInjection] 이 최종 상태를 엄격 대조하고,
+     * 여전히 불일치하면 fail-loud 한다.
+     */
+    private fun waitForInTreeWitnessMatch(witness: InTreeWitness, fsToken: Int, fsValue: Double) {
+        val deadline = SystemClock.uptimeMillis() + FONT_SCALE_PROPAGATION_TIMEOUT_MS
+        while (true) {
+            composeTestRule.waitForIdle()
+            val matches = abs(witness.fontScale.toDouble() - fsValue) < FONT_SCALE_POLL_TOLERANCE
+            if (matches || SystemClock.uptimeMillis() >= deadline) break
+            Thread.sleep(FONT_SCALE_POLL_INTERVAL_MS)
+        }
+        assertInTreeWitnessMatchesInjection(witness, fsToken, fsValue)
     }
 
     private fun assertPositiveControlBoundary(group: String, fsToken: Int, measuredLineCount: Int) {
@@ -824,7 +869,9 @@ private fun writeSystemFontScale(uiAutomation: UiAutomation, fontScale: Double) 
  * [context] 의 `Resources.Configuration.fontScale` 이 [target] 값으로 반영될 때까지 폴링
  * 대기한다. 전역 `settings put system font_scale` 변이는 시스템이 비동기로 전파하므로 즉시
  * 반영되지 않는다 — [timeoutMs] 내 미반영 시 fail-loud(부분 반영 상태로 측정을 진행하지
- * 않는다).
+ * 않는다). 이 확인은 프로세스 전역 Resources 대상이며, 이미 살아있는 특정 `Activity` 인스턴스
+ * 자신의 Configuration 이 같은 시점에 최신인지는 보장하지 않는다 — 그 간극은
+ * [waitForActivityFontScaleReflected] 가 별도로 닫는다.
  */
 private fun waitForGlobalFontScaleReflected(
     context: Context,
@@ -847,17 +894,55 @@ private fun waitForGlobalFontScaleReflected(
 }
 
 /**
- * D88=B — 매 `@Test` 실행 전 메서드명 접미(`_fs<3자리토큰>`)에서 fs 토큰을 추출해 셸
- * `settings put system font_scale` 로 전역 font_scale 을 변이하고, [waitForGlobalFontScaleReflected]
- * 로 이 프로세스 `Resources.Configuration.fontScale` 반영을 확인한 뒤에야 [base]
- * (`ChromeFontScaleLineCountHarnessTest.composeTestRule` 의 호스트 Activity 생성 포함)를
- * 실행한다. `@get:Rule(order = 0)` 로 `composeTestRule`(`order = 1`) 보다 바깥에 둬(JUnit rule
- * order — 낮은 값이 바깥) 호스트 Activity 가 **변이 반영 완료 후**에 생성되도록 강제한다:
- * 이미 살아있는 Activity 상태에서 전역 font_scale 을 바꾸면(`configChanges` 에 `fontScale`
- * 미선언 시) 시스템이 그 Activity 를 비동기 재생성할 수 있고, 그 재생성이 측정 도중에
- * 끼어드는 경로를 이 순서 강제로 원천 차단한다.
+ * [scenario] 가 호스팅하는 `Activity` 자신의 `resources.configuration.fontScale` 이 [target]
+ * 값으로 반영될 때까지 폴링 대기한다(`ActivityScenario.onActivity` 로 메인 스레드에서 직접
+ * 읽는다 — 프로세스 전역 Resources 가 아니라 그 특정 Activity 인스턴스가 실제로 들고 있는
+ * Configuration 을 대조한다). [FontScaleShellMutationRule] 이 `scenario.recreate()` 직후 호출해,
+ * 재생성된 Activity 가 실제로 최신 font_scale 을 반영했는지 확인한다 — [timeoutMs] 내 미반영
+ * 시 fail-loud.
  */
-class FontScaleShellMutationRule : TestRule {
+private fun waitForActivityFontScaleReflected(
+    scenario: ActivityScenario<ComponentActivity>,
+    target: Double,
+    timeoutMs: Long = FONT_SCALE_PROPAGATION_TIMEOUT_MS
+) {
+    val deadline = SystemClock.uptimeMillis() + timeoutMs
+    while (true) {
+        var observed = Double.NaN
+        scenario.onActivity { activity -> observed = activity.resources.configuration.fontScale.toDouble() }
+        if (abs(observed - target) < FONT_SCALE_POLL_TOLERANCE) return
+        if (SystemClock.uptimeMillis() >= deadline) {
+            error(
+                "Activity 재생성 대기 시간 초과(${timeoutMs}ms) — target=$target, 마지막 관측=$observed. " +
+                    "scenario.recreate() 로 재생성된 Activity 인스턴스 자신의 " +
+                    "resources.configuration.fontScale 이 전역 변이를 반영하지 않았다(D88=B configuration " +
+                    "동기화 게이트 전제 위반) — 전역 Resources 는 이미 반영을 확인했으므로, 이 Activity " +
+                    "인스턴스에 한정된 stale 상태다."
+            )
+        }
+        Thread.sleep(FONT_SCALE_POLL_INTERVAL_MS)
+    }
+}
+
+/**
+ * D88=B — 매 `@Test` 실행 전 메서드명 접미(`_fs<3자리토큰>`)에서 fs 토큰을 추출해 셸
+ * `settings put system font_scale` 로 전역 font_scale 을 변이한다. [waitForGlobalFontScaleReflected]
+ * 로 이 프로세스 `Resources.Configuration.fontScale` 반영을 확인한 뒤, [composeTestRule] 이
+ * 호스팅하는 `Activity` 를 `scenario.recreate()` 로 강제 재생성하고, 재생성된 인스턴스 자신의
+ * Configuration 이 실제로 목표값을 반영했는지 [waitForActivityFontScaleReflected] 로 재확인한다
+ * — 이 세 확인이 모두 끝난 뒤에야 [base]([composeTestRule] 를 통한 `@Test` 메서드 본문, fixture
+ * `setContent` 포함)를 실행한다.
+ *
+ * `@get:Rule(order = 1)` 로 `composeTestRule`(`order = 0`) 보다 안쪽에 둔다(JUnit rule order —
+ * 낮은 값이 바깥) — `composeTestRule` 이 먼저 Activity 를 launch 해 살아있는 인스턴스를 만든
+ * 뒤에야 이 규칙이 그 인스턴스를 재생성하며 변이를 강제 주입할 수 있기 때문이다. 프로세스 전역
+ * Resources 확인만으로는 이미 살아있는 특정 Activity 인스턴스의 stale Configuration 을 감지하지
+ * 못하므로(개별 Activity 는 attach 시점의 Configuration 스냅샷을 들고 있다), `recreate()` 로
+ * 그 인스턴스를 강제로 최신 시스템 상태에서 다시 구성해 이 간극을 근본적으로 닫는다.
+ */
+class FontScaleShellMutationRule(
+    private val composeTestRule: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity>
+) : TestRule {
     override fun apply(base: Statement, description: Description): Statement = object : Statement() {
         override fun evaluate() {
             val fsToken = fsTokenFromTestMethodName(description.methodName)
@@ -866,6 +951,9 @@ class FontScaleShellMutationRule : TestRule {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             writeSystemFontScale(uiAutomation, fsValue)
             waitForGlobalFontScaleReflected(context, fsValue)
+            val scenario = composeTestRule.activityRule.scenario
+            scenario.recreate()
+            waitForActivityFontScaleReflected(scenario, fsValue)
             base.evaluate()
         }
     }
