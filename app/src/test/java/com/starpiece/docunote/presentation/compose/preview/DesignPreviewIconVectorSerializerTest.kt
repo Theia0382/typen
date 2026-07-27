@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.compose.preview
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.ui.graphics.Color
@@ -9,16 +11,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
- * [serializeToSvgPathData]/[svgPathDataEquivalent] 자체의 동작을
- * 검증한다 — 어느 아이콘의 최종 SVG `d` 원천이 채택되는지(D84=A/B)와 무관하게, 이 두
- * 유틸리티가 실제로 옳게 동작한다는 사실은 별개로 성립·검증돼야 한다.
+ * [serializeToSvgPathData]/[svgPathDataEquivalent] 의 동작과, 생성기가 실제로 미러하는 14종
+ * 아이콘 전체에 대한 그 채택 판정을 검증한다.
  *
- * D84 spike 의 채택 판정(Description/MoreVert 대 javap 리터럴 대조, 정규화 동치)은
- * [DesignPreviewComposeBomVersionDriftGateTest] KDoc 에 그 결과(폴백 B 전환 + 불일치 원문)를
- * 기록한다 — 이 클래스는 spike 판정 자체를 다루지 않는다.
+ * **D84 spike 판정(GREEN, D84=A)**: `Icons.Outlined.Description`/`Icons.Filled.MoreVert` 를
+ * 이 직렬화기로 직렬화한 산출을 각각의 javap 바이트코드 실측 리터럴과 [svgPathDataEquivalent]
+ * (정규화 동치, 허용오차 1e-4)로 대조한 결과 **둘 다 성립**한다 — 생성기(`DesignPreviewChromeMockupGenerator`)
+ * 의 `ICON_D_*` 상수 14종은 이 직렬화기의 런타임 산출을 그대로 소비하며 path d 문자열 리터럴을
+ * 두지 않는다([DesignPreviewIconProvenanceGateTest] 가 리터럴 부재를 기계 확인).
+ *
+ * 이전에 한 차례 Description 대조가 실패한 적이 있었는데, 원인은 직렬화기가 아니라 **대조
+ * 리터럴의 출처 오류**였다 — 그 리터럴은 `DescriptionKt` 바이트코드가 아니라 상류 Material
+ * SVG 자산의 `H`/`V` shorthand 표기를 손전사한 것이었고, 실제 바이트코드는 그 지점에서
+ * `lineTo`(절대좌표)를 직접 호출한다. 아래 [description javap 리터럴][descriptionJavapLiteral]
+ * 은 `DescriptionKt.class` 를 직접 역어셈블해 재확인한 값이다.
  */
 class DesignPreviewIconVectorSerializerTest {
 
@@ -29,6 +39,23 @@ class DesignPreviewIconVectorSerializerTest {
 
         assertThat(description).isNotEmpty()
         assertThat(moreVert).isNotEmpty()
+    }
+
+    @Test
+    fun `Description(직선·curveRelative 혼합) 직렬화 산출이 javap 리터럴과 정규화 동치`() {
+        // androidx.compose.material.icons.outlined.DescriptionKt `javap -c` 역어셈블 손전사 —
+        // moveTo(8,16)+h8+v2+lineTo(8,18)+close, moveTo(8,12)+h8+v2+lineTo(8,14)+close,
+        // moveTo(14,2)+lineTo(6,2)+curveToRelative(-1.1,0,-2,0.9,-2,2)+v16+
+        // curveToRelative(0,1.1,0.89,2,1.99,2)+lineTo(18,22)+curveToRelative(1.1,0,2,-0.9,2,-2)+
+        // lineTo(20,8)+lineToRelative(-6,-6)+close, moveTo(18,20)+lineTo(6,20)+lineTo(6,4)+h7+v5+
+        // h5+v11+close. 이전 spike 실패의 대조 리터럴(상류 Material SVG 자산 `H`/`V` shorthand
+        // 표기)과 달리 이 값은 바이트코드가 실제로 호출하는 lineTo/lineToRelative 를 그대로 옮긴 것이다.
+        val descriptionJavapLiteral =
+            "M8,16h8v2L8,18zM8,12h8v2L8,14zM14,2L6,2c-1.1,0,-2,0.9,-2,2v16c0,1.1,0.89,2,1.99,2" +
+                "L18,22c1.1,0,2,-0.9,2,-2L20,8l-6,-6zM18,20L6,20L6,4h7v5h5v11z"
+
+        val serialized = Icons.Outlined.Description.serializeToSvgPathData()
+        assertThat(svgPathDataEquivalent(serialized, descriptionJavapLiteral)).isTrue()
     }
 
     @Test
@@ -54,6 +81,62 @@ class DesignPreviewIconVectorSerializerTest {
             PathNode.RelativeReflectiveCurveTo::class.java,
             PathNode.Close::class.java,
         )
+    }
+
+    @Test
+    fun `생성기가 미러하는 14종 아이콘의 PathNode 타입 전부가 javap 대조로 검증된 타입에 포함된다`() {
+        // Description/MoreVert(위 두 테스트) 와 Delete/Redo(javap 실측 — 아래 상수) 네 아이콘의
+        // 대조로 확인된 타입 집합. Delete 는 HorizontalTo/VerticalTo(절대) 를, Redo 는
+        // CurveTo(절대) 를 추가로 검증한다(둘 다 Description/MoreVert 표본에는 없던 타입).
+        val validatedTypes = setOf(
+            PathNode.MoveTo::class.java,
+            PathNode.LineTo::class.java,
+            PathNode.RelativeLineTo::class.java,
+            PathNode.HorizontalTo::class.java,
+            PathNode.RelativeHorizontalTo::class.java,
+            PathNode.VerticalTo::class.java,
+            PathNode.RelativeVerticalTo::class.java,
+            PathNode.CurveTo::class.java,
+            PathNode.RelativeCurveTo::class.java,
+            PathNode.RelativeReflectiveCurveTo::class.java,
+            PathNode.Close::class.java,
+        )
+
+        val unvalidated = DesignPreviewChromeMockupGenerator.ALL_MIRRORED_ICON_VECTORS
+            .flatMap { it.collectPathNodeTypes() }
+            .filter { it !in validatedTypes }
+            .distinct()
+
+        assertWithMessage(
+            "javap 리터럴 대조로 검증되지 않은 PathNode 타입 발견: $unvalidated — " +
+                "그 타입을 보유한 아이콘 1종을 추가 javap 실측해 이 테스트의 대조 표에 등재해야 한다",
+        ).that(unvalidated).isEmpty()
+    }
+
+    @Test
+    fun `Delete(HorizontalTo·VerticalTo 절대) 직렬화 산출이 javap 리터럴과 정규화 동치`() {
+        // androidx.compose.material.icons.filled.DeleteKt `javap -c` 역어셈블 손전사 —
+        // moveTo(6,19)+curveToRelative+h8+curveToRelative+verticalLineTo(7,절대)+
+        // horizontalLineTo(6,절대)+v12+close, moveTo(19,4)+h-3.5+l-1,-1+h-5+l-1,1+
+        // horizontalLineTo(5,절대)+v2+h14+verticalLineTo(4,절대)+close.
+        val deleteJavapLiteral =
+            "M6,19c0,1.1,0.9,2,2,2h8c1.1,0,2,-0.9,2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z"
+
+        val serialized = Icons.Filled.Delete.serializeToSvgPathData()
+        assertThat(svgPathDataEquivalent(serialized, deleteJavapLiteral)).isTrue()
+    }
+
+    @Test
+    fun `Redo(CurveTo 절대) 직렬화 산출이 javap 리터럴과 정규화 동치`() {
+        // androidx.compose.material.icons.automirrored.filled.RedoKt `javap -c` 역어셈블 손전사 —
+        // moveTo(18.4,10.6)+curveTo(절대)+curveToRelative+lineTo+curveToRelative+curveToRelative+
+        // lineTo+h9+verticalLineTo(7,절대)+l-3.6,3.6+close.
+        val redoJavapLiteral =
+            "M18.4,10.6C16.55,8.99,14.15,8,11.5,8c-4.65,0,-8.58,3.03,-9.96,7.22L3.9,16c1.05,-3.19," +
+                "4.05,-5.5,7.6,-5.5c1.95,0,3.73,0.72,5.12,1.88L13,16h9V7l-3.6,3.6z"
+
+        val serialized = Icons.AutoMirrored.Filled.Redo.serializeToSvgPathData()
+        assertThat(svgPathDataEquivalent(serialized, redoJavapLiteral)).isTrue()
     }
 
     @Test

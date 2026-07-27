@@ -7,10 +7,10 @@ import androidx.compose.ui.graphics.vector.VectorNode
 import androidx.compose.ui.graphics.vector.VectorPath
 
 /**
- * D84 spike(`DesignPreviewComposeBomVersionDriftGateTest` KDoc 에 판정 기록) 결과 SVG path
- * 원천은 이 반사 직렬화기가 아니라 javap 손전사 리터럴로 확정됐다(D84=B) — 이 파일은
- * production emit 경로에 배선되지 않으며, [DesignPreviewIconVectorSerializerTest] 가 검증하는
- * 독립 유틸리티로 남는다.
+ * `DesignPreviewChromeMockupGenerator` 의 `ICON_D_*` 상수 14종은 전부 이 파일의
+ * [ImageVector.serializeToSvgPathData] 런타임 산출을 그 자리에서 소비한다 — 생성기 소스에
+ * SVG path d 문자열 리터럴을 두지 않는다. 직렬화기 자체의 정확성(대응 SVG 명령 사상)은
+ * [DesignPreviewIconVectorSerializerTest] 가 javap 바이트코드 실측 리터럴 대조로 검증한다.
  *
  * [ImageVector.serializeToSvgPathData] 가 지원 범위를 벗어난 노드·속성(그룹 변환·clip, stroke,
  * 부분 투명·trim)을 만났을 때 던진다 — 무음 근사 대신 즉시 실패해, currentColor 단색 단일

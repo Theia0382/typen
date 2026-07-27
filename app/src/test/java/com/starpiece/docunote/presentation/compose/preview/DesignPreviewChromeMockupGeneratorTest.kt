@@ -100,7 +100,9 @@ class DesignPreviewChromeMockupGeneratorTest {
         // 라벨 직후 아이콘 태그 인접(구조) + Check 아이콘 실 path 데이터 존재(콘텐츠) 2축 대조 —
         // 완화(글리프 제거만) 가 아니라 이전 1건 단언보다 검출력을 늘린 2건 단언이다.
         assertThat(html).contains(">실선<svg")
-        assertThat(html).contains("d=\"M9,16.17L4.83,12l-1.42,1.41L9,19L21,7l-1.41,-1.41Z\"")
+        assertThat(html).contains(
+            "d=\"M9.000,16.170L4.830,12.000l-1.420,1.410L9.000,19.000L21.000,7.000l-1.410,-1.410Z\""
+        )
         for (label in listOf("파선", "점선", "혼합")) {
             assertThat(html).contains(">$label</div>")
         }
@@ -113,7 +115,9 @@ class DesignPreviewChromeMockupGeneratorTest {
         // 텍스트 체크마크 대신 Check SVG 아이콘(라벨 직후 DOM, row-reverse
         // 시각 반전). 구조(라벨-아이콘 인접) + 콘텐츠(Check path 데이터) 2축.
         assertThat(html).contains(">세로<svg")
-        assertThat(html).contains("d=\"M9,16.17L4.83,12l-1.42,1.41L9,19L21,7l-1.41,-1.41Z\"")
+        assertThat(html).contains(
+            "d=\"M9.000,16.170L4.830,12.000l-1.420,1.410L9.000,19.000L21.000,7.000l-1.410,-1.410Z\""
+        )
         assertThat(html).contains(">가로</div>")
         assertThat(html).contains("여백")
     }
@@ -167,7 +171,8 @@ class DesignPreviewChromeMockupGeneratorTest {
         // 아이콘 실 path 데이터 + 라벨 인접(콘텐츠) 2축 — 이전 1건보다 검출력을 늘린 2건 단언.
         assertThat(html).contains("chrome-menu-item--error\" style=\"height:84.00px;\"><svg")
         assertThat(html).contains(
-            "d=\"M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12ZM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4Z\"" +
+            "d=\"M6.000,19.000c0.000,1.100 0.900,2.000 2.000,2.000h8.000c1.100,0.000 2.000,-0.900 2.000,-2.000" +
+                "V7.000H6.000v12.000ZM19.000,4.000h-3.500l-1.000,-1.000h-5.000l-1.000,1.000H5.000v2.000h14.000V4.000Z\"" +
                 "></path></svg>삭제"
         )
     }
@@ -183,10 +188,14 @@ class DesignPreviewChromeMockupGeneratorTest {
         // 텍스트 글리프 접두 대신 실 아이콘(Crop/Delete) SVG path 데이터 + 라벨 인접을
         // 카운트 대상으로 삼는다(글리프 제거만으로 단언을 완화하지 않는다 — 아이콘 종류까지
         // 특정하는 콘텐츠 대조라 이전 리터럴 대조보다 검출력이 낮지 않다).
-        val cropIconThenLabel = "d=\"M17,15h2V7c0,-1.1 -0.9,-2 -2,-2H9v2h8v8ZM7,17V1H5v4H1v2h4v10c0,1.1" +
-            " 0.9,2 2,2h10v4h2v-4h4v-2H7Z\"></path></svg>자르기"
-        val deleteIconThenLabel = "d=\"M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12ZM19,4h-3.5l-1,-1h-5" +
-            "l-1,1H5v2h14V4Z\"></path></svg>삭제"
+        val cropIconThenLabel =
+            "d=\"M17.000,15.000h2.000V7.000c0.000,-1.100 -0.900,-2.000 -2.000,-2.000H9.000v2.000h8.000v8.000" +
+                "ZM7.000,17.000V1.000H5.000v4.000H1.000v2.000h4.000v10.000c0.000,1.100 0.900,2.000 2.000,2.000" +
+                "h10.000v4.000h2.000v-4.000h4.000v-2.000H7.000Z\"></path></svg>자르기"
+        val deleteIconThenLabel =
+            "d=\"M6.000,19.000c0.000,1.100 0.900,2.000 2.000,2.000h8.000c1.100,0.000 2.000,-0.900 2.000,-2.000" +
+                "V7.000H6.000v12.000ZM19.000,4.000h-3.500l-1.000,-1.000h-5.000l-1.000,1.000H5.000v2.000h14.000" +
+                "V4.000Z\"></path></svg>삭제"
         assertThat(Regex(Regex.escape(cropIconThenLabel)).findAll(overlays).count()).isEqualTo(1)
         assertThat(Regex(Regex.escape(deleteIconThenLabel)).findAll(overlays).count()).isEqualTo(2)
     }

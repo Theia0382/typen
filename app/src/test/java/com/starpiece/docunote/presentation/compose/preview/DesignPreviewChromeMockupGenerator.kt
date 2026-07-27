@@ -1,6 +1,22 @@
 package com.starpiece.docunote.presentation.compose.preview
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.CropSquare
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FormatColorFill
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.InsertPageBreak
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -266,68 +282,48 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `IconButtonTokens.IconSize` — 아이콘 글리프 근사 font-size 사상. */
         private const val ICON_GLYPH_DP = 24.0
 
-        // ===== cmap 부재 심볼·이모지 SVG 아이콘 미러 (path d 리터럴 원천 = javap/실행 결과 반사 손전사) =====
+        // ===== cmap 부재 심볼·이모지 SVG 아이콘 미러 (path d 원천 = 런타임 ImageVector 반사) =====
         //
-        // 아래 `d` 리터럴 전부는 material-icons-extended(compose-bom 2024.09.03 —
-        // `DesignPreviewComposeBomVersionDriftGateTest` 가 이 버전 문자열과 결속) 아이콘의
-        // `ImageVector` 를 1회 실행해(`DesignPreviewIconVectorSerializer`, 24×24 viewport 확인)
-        // 얻은 SVG path 문자열을 그대로 손전사한 것이다 — javap 바이트코드가 구성하는 것과
-        // 동일한 `PathNode` 시퀀스를 담으므로 실코드 실측 리터럴 지위와 동등하다. 소수 자리
-        // trailing zero 는 가독성을 위해 제거했다(값 불변, `DesignPreviewSvgPathNormalizer`
-        // 정규화 동치 판정 대상 밖 — 생성기가 소비하지 않는 별도 유틸리티다). BOM 버전이
-        // 바뀌면 재실측이 필요하다(같은 drift 게이트가 감시).
+        // 아래 `d` 값 전부는 리터럴이 아니라, 각 상수 초기화 시점에 [DesignPreviewIconVectorSerializer]
+        // (`serializeToSvgPathData`)가 실제 material-icons `ImageVector` 트리를 순회해 그 자리에서
+        // 산출한다 — 생성기 소스에는 SVG path d 문자열이 존재하지 않는다(`DesignPreviewIconProvenanceGateTest`
+        // 가 이 부재를 기계 확인). 값은 test 실행 시점의 compose BOM(`app/build.gradle.kts:121`)이
+        // 제공하는 아이콘 정의를 그대로 반영하므로 BOM 이 올라가도 재실측이 필요 없다. 직렬화기
+        // 자체의 정확성(대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가 javap
+        // 바이트코드 실측 리터럴 대조로 검증한다.
 
         /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 접두(`DrawTab.kt:184`). */
-        private const val ICON_D_CREATE =
-            "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25ZM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41" +
-                "l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83l3.75,3.75l1.83,-1.83Z"
+        private val ICON_D_CREATE: String = Icons.Filled.Create.serializeToSvgPathData()
 
         /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 접두(`DrawTab.kt:204`). */
-        private const val ICON_D_BRUSH =
-            "M7,14c-1.66,0 -3,1.34 -3,3c0,1.31 -1.16,2 -2,2c0.92,1.22 2.49,2 4,2c2.21,0 4,-1.79 4,-4" +
-                "c0,-1.66 -1.34,-3 -3,-3ZM20.71,4.63l-1.34,-1.34c-0.39,-0.39 -1.02,-0.39 -1.41,0L9,12.25" +
-                "L11.75,15l8.96,-8.96c0.39,-0.39 0.39,-1.02 0,-1.41Z"
+        private val ICON_D_BRUSH: String = Icons.Filled.Brush.serializeToSvgPathData()
 
         /** `Icons.Filled.FormatColorFill` — DRAW 펜 타입 세그먼트 "형광펜" 접두(`DrawTab.kt:224`). */
-        private const val ICON_D_FORMAT_COLOR_FILL =
-            "M16.56,8.94L7.62,0L6.21,1.41l2.38,2.38L3.44,8.94c-0.59,0.59 -0.59,1.54 0,2.12l5.5,5.5" +
-                "C9.23,16.85 9.62,17 10,17s0.77,-0.15 1.06,-0.44l5.5,-5.5C17.15,10.48 17.15,9.53 16.56,8.94" +
-                "ZM5.21,10L10,5.21L14.79,10H5.21ZM19,11.5c0,0 -2,2.17 -2,3.5c0,1.1 0.9,2 2,2s2,-0.9 2,-2" +
-                "C21,13.67 19,11.5 19,11.5ZM2,20h20v4H2V20Z"
+        private val ICON_D_FORMAT_COLOR_FILL: String = Icons.Filled.FormatColorFill.serializeToSvgPathData()
 
         /**
          * `Icons.Filled.Delete` — DRAW 펜 타입 세그먼트 "지우개" 접두(`DrawTab.kt:244`) **및**
          * 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`) 공용 —
          * 실코드가 동일 아이콘을 재사용하므로 상수도 공유한다.
          */
-        private const val ICON_D_DELETE =
-            "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12ZM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4Z"
+        private val ICON_D_DELETE: String = Icons.Filled.Delete.serializeToSvgPathData()
 
         /**
          * `Icons.Outlined.Description` — Library 빈 상태 아이콘(`LibraryEmptyState.kt:59`, G8).
          */
-        private const val ICON_D_DESCRIPTION =
-            "M8,16h8v2L8,18ZM8,12h8v2L8,14ZM14,2L6,2c-1.1,0 -2,0.9 -2,2v16c0,1.1 0.89,2 1.99,2L18,22" +
-                "c1.1,0 2,-0.9 2,-2L20,8l-6,-6ZM18,20L6,20L6,4h7v5h5v11Z"
+        private val ICON_D_DESCRIPTION: String = Icons.Outlined.Description.serializeToSvgPathData()
 
         /**
          * `Icons.Filled.MoreVert` — Editor AppBar 더보기(`EditorAppBar.kt:143`) **및** Library
          * 카드 우상단 더보기(`LibraryItemCard.kt:252`) 공용.
          */
-        private const val ICON_D_MORE_VERT =
-            "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2s-2,0.9 -2,2s0.9,2 2,2ZM12,10c-1.1,0 -2,0.9 -2,2" +
-                "s0.9,2 2,2s2,-0.9 2,-2s-0.9,-2 -2,-2ZM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2s2,-0.9 2,-2" +
-                "s-0.9,-2 -2,-2Z"
+        private val ICON_D_MORE_VERT: String = Icons.Filled.MoreVert.serializeToSvgPathData()
 
         /** `Icons.AutoMirrored.Filled.Undo` — Editor AppBar 실행 취소(`EditorAppBar.kt:121`). */
-        private const val ICON_D_UNDO =
-            "M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88" +
-                "c3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8Z"
+        private val ICON_D_UNDO: String = Icons.AutoMirrored.Filled.Undo.serializeToSvgPathData()
 
         /** `Icons.AutoMirrored.Filled.Redo` — Editor AppBar 다시 실행(`EditorAppBar.kt:127`). */
-        private const val ICON_D_REDO =
-            "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 " +
-                "4.05,-5.5 7.6,-5.5c1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6Z"
+        private val ICON_D_REDO: String = Icons.AutoMirrored.Filled.Redo.serializeToSvgPathData()
 
         /**
          * `Icons.Filled.ArrowDropDown` — 드롭다운 trailing icon. 앱 실코드가 아니라 M3 라이브러리
@@ -335,30 +331,22 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `ExposedDropdownMenuDefaults.class` `ArrowDropDownKt.getArrowDropDown` 호출)이다 —
          * `HomeTab.kt:367`/`LayoutTab.kt:248,299` 가 이 컴포저블 기본값을 그대로 소비한다.
          */
-        private const val ICON_D_ARROW_DROP_DOWN = "M7,10l5,5l5,-5Z"
+        private val ICON_D_ARROW_DROP_DOWN: String = Icons.Filled.ArrowDropDown.serializeToSvgPathData()
 
         /** `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼(`InsertTab.kt:199`). */
-        private const val ICON_D_INSERT_PAGE_BREAK =
-            "M4,20c0,1.1 0.89,2 1.99,2H18c1.1,0 2,-0.9 2,-2v-3H4L4,20ZM20,8l-6,-6H6C4.9,2 4.01,2.9 " +
-                "4.01,4l0,7H20V8ZM13,9V3.5L18.5,9H13ZM9,13h6v2h-6ZM17,13h6v2h-6ZM1,13h6v2h-6Z"
+        private val ICON_D_INSERT_PAGE_BREAK: String = Icons.Filled.InsertPageBreak.serializeToSvgPathData()
 
         /** `Icons.Default.Image` — INSERT "갤러리에서 선택" 버튼(`InsertTab.kt:221`). */
-        private const val ICON_D_IMAGE =
-            "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2" +
-                "ZM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5Z"
+        private val ICON_D_IMAGE: String = Icons.Filled.Image.serializeToSvgPathData()
 
         /**
          * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:634`) **및** 선택 element
          * 컨텍스트 메뉴 "자르기" 항목(`SelectedElementContextMenu.kt:99`) 공용.
          */
-        internal const val ICON_D_CROP =
-            "M17,15h2V7c0,-1.1 -0.9,-2 -2,-2H9v2h8v8ZM7,17V1H5v4H1v2h4v10c0,1.1 0.9,2 2,2h10v4h2v-4h4" +
-                "v-2H7Z"
+        internal val ICON_D_CROP: String = Icons.Filled.Crop.serializeToSvgPathData()
 
         /** `Icons.Default.CropSquare` — `ShapeType.RECTANGLE` 도형 grid 셀 "사각형"(`InsertTab.kt:654`). */
-        private const val ICON_D_CROP_SQUARE =
-            "M18,4L6,4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2L20,6c0,-1.1 -0.9,-2 " +
-                "-2,-2ZM18,18L6,18L6,6h12v12Z"
+        private val ICON_D_CROP_SQUARE: String = Icons.Filled.CropSquare.serializeToSvgPathData()
 
         /**
          * `Icons.Filled.Check` — 실코드가 호출하는 `SegmentedButtonDefaults.Icon`(활성 상태)
@@ -366,7 +354,30 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * (material3 1.3.0 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck`
          * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:182` 등 전 세그먼트 공용).
          */
-        private const val ICON_D_CHECK = "M9,16.17L4.83,12l-1.42,1.41L9,19L21,7l-1.41,-1.41Z"
+        private val ICON_D_CHECK: String = Icons.Filled.Check.serializeToSvgPathData()
+
+        /**
+         * 위 14개 상수가 반사하는 [ImageVector] 전체 — [DesignPreviewIconVectorSerializerTest] 의
+         * PathNode 타입 커버리지 게이트가 이 목록을 그대로 순회해, 생성기가 실제로 소비하는
+         * 아이콘 집합과 검증 대상 집합이 어긋나지 않게 한다(SSoT — 아이콘 추가·교체 시 이
+         * 목록도 함께 갱신).
+         */
+        internal val ALL_MIRRORED_ICON_VECTORS: List<ImageVector> = listOf(
+            Icons.Filled.Create,
+            Icons.Filled.Brush,
+            Icons.Filled.FormatColorFill,
+            Icons.Filled.Delete,
+            Icons.Outlined.Description,
+            Icons.Filled.MoreVert,
+            Icons.AutoMirrored.Filled.Undo,
+            Icons.AutoMirrored.Filled.Redo,
+            Icons.Filled.ArrowDropDown,
+            Icons.Filled.InsertPageBreak,
+            Icons.Filled.Image,
+            Icons.Filled.Crop,
+            Icons.Filled.CropSquare,
+            Icons.Filled.Check,
+        )
 
         /** `SegmentedButtonDefaults` `IconSize`(material3 1.3.0 바이트코드 실측 — 18dp). */
         private const val SEGMENTED_ICON_SIZE_DP = 18.0

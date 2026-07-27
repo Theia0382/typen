@@ -15,10 +15,11 @@ import java.io.File
  *   지목하는 실코드 파일에서 실제로 사용되는지 확인한다. 실코드가 다른 아이콘으로 교체되면
  *   목업이 무음으로 stale 이 되는 경로를 닫는다.
  * - **축② 파일 실재** — 지목된 실코드 파일이 존재하는지 fail-loud 로 확인한다(경로 이동 검출).
- * - **축③ provenance 버전 결속** — `d` 리터럴 원천을 공시하는 주석의 compose BOM 버전 표기가
- *   빌드 스크립트의 BOM 좌표와 같은지 확인한다. BOM 이 올라가면 아이콘 path 재실측이
- *   필요한데, 그 강제가 버전 상수 결속 하나에만 걸려 있으면 provenance 주석 표기가 조용히
- *   낡는다.
+ * - **축③ path d 리터럴 부재** — `ICON_D_*` 값은 전부 [DesignPreviewIconVectorSerializer] 의
+ *   런타임 산출을 소비하며, 생성기 소스에는 SVG path d 문자열 리터럴이 존재하지 않는다. BOM 이
+ *   올라가도 값이 test 실행 시점의 실제 아이콘 정의를 그대로 반영하므로(재실측 불요), 리터럴이
+ *   손전사로 되돌아가는 회귀만 감시하면 된다 — 버전 문자열 결속(구 축③)은 대조할 리터럴 자체가
+ *   없어져 더 이상 성립하지 않는 축이라 제거했다.
  *
  * 우주는 손목록이 아니라 생성기 소스에서 구조적으로 유도한다 — `ICON_D_*` 상수 전수를 정규식
  * 으로 뽑고, 개수 하한 pin 으로 추출 무음 실패(vacuous green)를 막는다.
@@ -70,17 +71,21 @@ class DesignPreviewIconProvenanceGateTest {
     }
 
     @Test
-    fun `path 리터럴 provenance 주석의 BOM 버전 표기가 빌드 스크립트 BOM 좌표와 일치한다`() {
-        val declared = Regex("""compose-bom\s+(\d{4}\.\d{2}\.\d{2})""").find(generatorSource)
-            ?: error("생성기 provenance 주석에서 compose BOM 버전 표기를 찾지 못했다 — 공시 누락")
-        val buildScript = File(repoRoot, BUILD_GRADLE_PATH).readText(Charsets.UTF_8)
-        val actual = Regex("""androidx\.compose:compose-bom:(\d{4}\.\d{2}\.\d{2})""").find(buildScript)
-            ?: error("빌드 스크립트에서 compose-bom 좌표를 찾지 못했다")
-
+    fun `생성기 소스에 SVG path d 문자열 리터럴이 남아있지 않다`() {
+        val matches = PATH_LITERAL_START.findAll(generatorSource).count()
         assertWithMessage(
-            "아이콘 path 리터럴 provenance 주석의 BOM 표기(${declared.groupValues[1]})가 " +
-                "실제 BOM(${actual.groupValues[1]})과 다르다 — 아이콘 재실측 없이 BOM 이 올라갔거나 표기가 낡았다"
-        ).that(declared.groupValues[1]).isEqualTo(actual.groupValues[1])
+            "생성기 소스에 SVG path d 리터럴로 보이는 문자열이 $matches 건 남아있다 — " +
+                "ICON_D_* 값은 전부 DesignPreviewIconVectorSerializer 런타임 산출만 소비해야 한다(D84=A)",
+        ).that(matches).isEqualTo(0)
+    }
+
+    /** 자기검증 RED — 위장 path d 리터럴을 주입하면 위 구조 단언이 검출하는지 확인한다. */
+    @Test
+    fun `자기검증 - path d 리터럴 주입은 검출된다`() {
+        val forged = generatorSource + "\n        private val FORGED = \"M12,34 L5,6z\"\n"
+        assertWithMessage("위장 리터럴 주입이 검출되지 않았다 — 게이트가 vacuous 하다")
+            .that(PATH_LITERAL_START.findAll(forged).count())
+            .isGreaterThan(0)
     }
 
     /** 자기검증 RED — 공시 심볼을 위조하면 **실 판정 함수**가 불일치를 보고하는지 확인한다. */
@@ -123,13 +128,14 @@ class DesignPreviewIconProvenanceGateTest {
 
         private const val GENERATOR_PATH =
             "app/src/test/java/com/starpiece/docunote/presentation/compose/preview/DesignPreviewChromeMockupGenerator.kt"
-        private const val BUILD_GRADLE_PATH = "app/build.gradle.kts"
         private const val MAIN_SOURCE_ROOT = "app/src/main/java/com/starpiece/docunote/presentation"
 
         /** 현재 14종. 추출이 무음 실패하면 0 이 되므로 하한을 pin 한다. */
         private const val MIN_ICON_CONSTANTS = 14
 
-        private val CONST_DECL = Regex("""(?:private|internal)\s+const\s+val\s+(ICON_D_[A-Z_]+)\s*=""")
+        private val CONST_DECL = Regex("""(?:private|internal)\s+val\s+(ICON_D_[A-Z_]+)\s*(?::\s*String)?\s*=""")
+        /** `ICON_D_*` 선언이 문자열 리터럴로 직접 대입되는지 보는 구조 술어 — SVG path d 는 항상 `M` 로 시작한다. */
+        private val PATH_LITERAL_START = Regex(""""M[0-9]""")
         /** 백틱 안의 점 표기 심볼 — `Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값 컴포저블. */
         private val SYMBOL_IN_DOC = Regex("""`([A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){1,3})`""")
         /** 실코드 지점 표기 — 단일 행(`Foo.kt:12`), 범위(`Foo.kt:12-34`), 복수(`Foo.kt:12,34`) 모두 포섭. */
