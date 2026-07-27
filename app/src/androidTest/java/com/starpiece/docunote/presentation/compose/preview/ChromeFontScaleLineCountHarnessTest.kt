@@ -151,8 +151,9 @@ import kotlin.math.abs
  *
  * # 교정 게이트 — witness 2축
  *
- * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을, 실기기 목시로
- *   실제 관측이 확인된 두 셀([OBSERVED_INSERT_LAYOUT_CURVE] — fs=1.0→1줄, fs=1.15→2줄)에
+ * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을, 실기기 screencap
+ *   재관측으로 확인된 두 셀([OBSERVED_INSERT_LAYOUT_CURVE] — density 280, Material3 `Tab`
+ *   라벨 슬롯 좌우 16dp 패딩으로 60dp 탭의 실효 폭이 28dp 임을 반영해 fs=1.0→2줄, fs=1.15→3줄)에
  *   한해서만 정확값으로 대조한다. 나머지 7개 fs 토큰(0.8/0.9/1.08/1.3/1.5/1.7/2.0)은 실기기로
  *   확인된 적 없는 외삽 구간이라, 이 하니스에게는 검증 기준이 아니라 **채취 대상**(truth)이다
  *   — 여기에 정확값을 단언하면 미관측 추정을 실측인 양 취급하는 오류가 된다. 대신
@@ -266,6 +267,14 @@ class ChromeFontScaleLineCountHarnessTest {
         val insert = lineCountOfText("INSERT")
         val layout = lineCountOfText("LAYOUT")
 
+        // 측정값을 단언보다 먼저 기록한다 — witness 축① 불일치로 assertWithMessage 가
+        // 던져도 실측값이 HarnessResults 에 이미 남아, 중단된 실행에서도 실측 증거가
+        // 소실되지 않는다.
+        HarnessResults.recordLineCount("tabs.insert", fsToken, insert)
+        HarnessResults.recordLineCount("tabs.layout", fsToken, layout)
+        HarnessResults.recordLineCount("tabs.home", fsToken, home)
+        HarnessResults.recordLineCount("tabs.draw", fsToken, draw)
+
         val expected = OBSERVED_INSERT_LAYOUT_CURVE[fsToken]
         if (expected != null) {
             val axisOk = insert == expected && layout == expected
@@ -277,11 +286,6 @@ class ChromeFontScaleLineCountHarnessTest {
                 "witness 축① tabs.layout lineCount(fs=$fsToken) 실측($layout) 이 실기기 목시 관측값($expected) 과 다르다"
             ).that(layout).isEqualTo(expected)
         }
-
-        HarnessResults.recordLineCount("tabs.insert", fsToken, insert)
-        HarnessResults.recordLineCount("tabs.layout", fsToken, layout)
-        HarnessResults.recordLineCount("tabs.home", fsToken, home)
-        HarnessResults.recordLineCount("tabs.draw", fsToken, draw)
 
         val pc = lineCountOfTag(RT1_POSITIVE_CONTROL_TAG)
         HarnessResults.recordPositiveControl(GROUP_RT1, fsToken, pc)
@@ -695,13 +699,14 @@ class ChromeFontScaleLineCountHarnessTest {
         )
 
         /**
-         * `tabs.insert`/`tabs.layout` witness 축① 대조 기준 — 실기기 목시 관측이 실제로
-         * 확인된 두 셀만 담는다(fs=1.0→1줄, fs=1.15→2줄, `ChromeFontScaleLineCounts.kt` 의
-         * `tabInsertLayoutRow()` 관측값과 동형, 손전사·소스셋 경계). 나머지 fs 토큰은 미관측
-         * 외삽 구간이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은
-         * [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
+         * `tabs.insert`/`tabs.layout` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910,
+         * density 280)으로 확인된 두 셀만 담는다. Material3 `Tab` 은 라벨 슬롯에 좌우 16dp
+         * 패딩을 무조건 적용해 60dp 탭의 실효 라벨 폭이 28dp 로 좁아지고, 그 결과 fs=1.0 에서
+         * 이미 `INS`/`ERT` 2줄로 wrap 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다.
+         * 나머지 fs 토큰은 미관측 외삽 구간이라 정확값 대조 대상에 포함하지 않는다 — 그
+         * 구간은 [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
          */
-        private val OBSERVED_INSERT_LAYOUT_CURVE = mapOf(100 to 1, 115 to 2)
+        private val OBSERVED_INSERT_LAYOUT_CURVE = mapOf(100 to 2, 115 to 3)
 
         private const val GROUP_RT1 = "rt1"
         private const val GROUP_1 = "group1"
@@ -1048,9 +1053,18 @@ private fun assertInTreeWitnessMatchesInjection(witness: InTreeWitness, fsToken:
  * 정확한 줄바꿈 경계값을 실기기로 확인하지 못한 fs 구간에서도, fs 가 커지는데 lineCount 가
  * 줄어드는 결과는 물리적으로 불가능하다 — Activity 재생성 경합 등으로 이전 fs 값의 렌더가
  * 섞여 측정된 결함을 이 구조적 불변식으로 잡아낸다(미관측 셀에 대한 정확값 단언을 대체한다).
+ *
+ * [tokens] 중 [row] 에 기록되지 않은 키가 있으면 `false` 를 반환한다(예외를 던지지 않는다) —
+ * 이 함수는 [writeJsonResults] 의 `check(...)` 조건식 안에서 호출되므로, 여기서 예외가
+ * 새어 나가면 그 `check` 의 진단 메시지(어느 축이 실패했는지)가 통째로 소실되고 대신
+ * `Map.getValue` 의 "Key is missing" 예외만 표면화된다. 실행이 중단돼 일부 fs 토큰이
+ * 미기록인 상황 자체도 하나의 결함이므로, false 로 처리해 fail-loud 는 유지하되 진단
+ * 메시지는 살아남게 한다.
  */
-private fun isLineCountCurveNonDecreasing(row: Map<Int, Int>, tokens: List<Int>): Boolean =
-    tokens.map { row.getValue(it) }.zipWithNext().all { (prev, next) -> next >= prev }
+private fun isLineCountCurveNonDecreasing(row: Map<Int, Int>, tokens: List<Int>): Boolean {
+    val values = tokens.map { row[it] ?: return false }
+    return values.zipWithNext().all { (prev, next) -> next >= prev }
+}
 
 /**
  * 하니스 전체 실행(단일 `am instrument` 프로세스)에 걸쳐 계측 결과를 누적하는 공유 상태.

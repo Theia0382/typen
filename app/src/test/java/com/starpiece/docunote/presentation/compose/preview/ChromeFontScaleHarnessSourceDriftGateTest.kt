@@ -17,12 +17,19 @@ import java.io.File
  * 값을 이 소스셋의 독립 SSoT 와 tolerance 0 으로 대조한다 — "하니스 리터럴 대 자기 자신"이
  * 아니라 "하니스 리터럴 대 독립 SSoT" 대조이므로 vacuous 자기대조가 아니다.
  *
+ * 폭 SSoT 사슬은 하니스 `FIXTURE_WIDTH_DP` ↔ 생성기 `TOOLBAR_WIDTH_DP` 대조만으로는
+ * 닫히지 않는다 — `EditorScreen.kt` 의 실 `ToolbarPanel` 호출부 `.width(240.dp)` 리터럴은
+ * 어느 대조에도 걸리지 않아, `TOOLBAR_WIDTH_DP`/`FIXTURE_WIDTH_DP` 를 함께 바꾸는 변경이
+ * 생산 소스와 조용히 어긋날 수 있었다. 이 게이트는 같은 소스 텍스트 스캔 패턴으로 그
+ * 생산 소스 리터럴도 추출해 `TOOLBAR_WIDTH_DP` 와 대조함으로써 사슬을 닫는다.
+ *
  * 하니스 소스 경로는 Gradle Test 작업 디렉터리(모듈 루트) 기준 상대 경로로 해석한다(선례
  * [ChromeControlDimensionParityTest]).
  */
 class ChromeFontScaleHarnessSourceDriftGateTest {
 
     private val harnessSource: String by lazy { File(HARNESS_SOURCE_PATH).readText() }
+    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
 
     private fun extractWidthDp(source: String): Double {
         val match = Regex("""FIXTURE_WIDTH_DP:\s*Double\s*=\s*(\d+(?:\.\d+)?)""").find(source)
@@ -57,6 +64,24 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
     private fun extractConfirmedRowIds(source: String): List<String> =
         extractRowIdListLiteral(source, "CONFIRMED_ROW_IDS")
 
+    /**
+     * `EditorScreen.kt` 의 실 `ToolbarPanel` 호출부 `modifier = Modifier.width(NNN.dp)` 리터럴을
+     * 추출한다. 같은 파일에 페이지 썸네일 패널의 `.width(120.dp)` 리터럴도 존재하므로
+     * (`ChromeControlDimensionParityTest.CS1_editorScreenPanelWidthLiteralsAreUnique` 가 두
+     * 리터럴의 유일성을 이미 검증), `ToolbarPanel(` 호출 직후의 `modifier = Modifier` 블록에
+     * 한정해 매치한다.
+     */
+    private fun extractEditorScreenToolbarPanelWidthDp(source: String): Double {
+        val match = Regex(
+            """ToolbarPanel\(\s*modifier = Modifier\s*\.width\((\d+(?:\.\d+)?)\.dp\)"""
+        ).find(source)
+            ?: error(
+                "EditorScreen.kt 소스에서 ToolbarPanel 의 modifier = Modifier.width(NNN.dp) 리터럴을 " +
+                    "찾지 못했다 — 정규식 또는 선언 형태 이탈"
+            )
+        return match.groupValues[1].toDouble()
+    }
+
     @Test
     fun `하니스 FIXTURE_WIDTH_DP 가 TOOLBAR_WIDTH_DP 와 tolerance 0 으로 일치한다`() {
         assertWithMessage(
@@ -64,6 +89,18 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
                 "(${DesignPreviewChromeMockupGenerator.TOOLBAR_WIDTH_DP}) 와 다르다 — 폭 SSoT 이탈(R11)"
         )
             .that(extractWidthDp(harnessSource))
+            .isEqualTo(DesignPreviewChromeMockupGenerator.TOOLBAR_WIDTH_DP)
+    }
+
+    @Test
+    fun `EditorScreen 실 ToolbarPanel width 리터럴이 TOOLBAR_WIDTH_DP 와 tolerance 0 으로 일치한다`() {
+        assertWithMessage(
+            "EditorScreen.kt 의 ToolbarPanel width 리터럴" +
+                "(${extractEditorScreenToolbarPanelWidthDp(editorScreenSource)}) 이 생성기 TOOLBAR_WIDTH_DP" +
+                "(${DesignPreviewChromeMockupGenerator.TOOLBAR_WIDTH_DP}) 와 다르다 — 생산 소스 폭 리터럴이 " +
+                "목업/하니스 폭 SSoT 사슬에서 이탈했다(R11)"
+        )
+            .that(extractEditorScreenToolbarPanelWidthDp(editorScreenSource))
             .isEqualTo(DesignPreviewChromeMockupGenerator.TOOLBAR_WIDTH_DP)
     }
 
@@ -189,9 +226,29 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
             .isNotEqualTo(extractFsTokens(harnessSource))
     }
 
+    /**
+     * 자기검증 RED — 위장 주입으로 `EditorScreen.kt` ToolbarPanel width 리터럴 추출 로직이
+     * 실제 값 변화를 검출하는지 확인한다(vacuous 방지).
+     */
+    @Test
+    fun `자기검증 - EditorScreen ToolbarPanel width 리터럴 위조 주입 시 추출값이 실제 원본과 달라진다`() {
+        val forged = editorScreenSource.replaceFirst(
+            Regex("""(ToolbarPanel\(\s*modifier = Modifier\s*\.width\()\d+(?:\.\d+)?(\.dp\))"""),
+            "$1241$2"
+        )
+        assertWithMessage(
+            "위조 ToolbarPanel width 리터럴 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다"
+        )
+            .that(extractEditorScreenToolbarPanelWidthDp(forged))
+            .isNotEqualTo(extractEditorScreenToolbarPanelWidthDp(editorScreenSource))
+    }
+
     companion object {
         private const val HARNESS_SOURCE_PATH =
             "src/androidTest/java/com/starpiece/docunote/presentation/compose/preview/" +
                 "ChromeFontScaleLineCountHarnessTest.kt"
+
+        private const val EDITOR_SCREEN_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
     }
 }
