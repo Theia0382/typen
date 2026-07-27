@@ -311,7 +311,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "c1.1,0 2,-0.9 2,-2L20,8l-6,-6ZM18,20L6,20L6,4h7v5h5v11Z"
 
         /**
-         * `Icons.Filled.MoreVert` — Editor AppBar 더보기(`EditorAppBarKt:143`) **및** Library
+         * `Icons.Filled.MoreVert` — Editor AppBar 더보기(`EditorAppBar.kt:143`) **및** Library
          * 카드 우상단 더보기(`LibraryItemCard.kt:252`) 공용.
          */
         private const val ICON_D_MORE_VERT =
@@ -319,12 +319,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "s0.9,2 2,2s2,-0.9 2,-2s-0.9,-2 -2,-2ZM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2s2,-0.9 2,-2" +
                 "s-0.9,-2 -2,-2Z"
 
-        /** `Icons.AutoMirrored.Filled.Undo` — Editor AppBar 실행 취소(`EditorAppBarKt:121`). */
+        /** `Icons.AutoMirrored.Filled.Undo` — Editor AppBar 실행 취소(`EditorAppBar.kt:121`). */
         private const val ICON_D_UNDO =
             "M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88" +
                 "c3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8Z"
 
-        /** `Icons.AutoMirrored.Filled.Redo` — Editor AppBar 다시 실행(`EditorAppBarKt:127`). */
+        /** `Icons.AutoMirrored.Filled.Redo` — Editor AppBar 다시 실행(`EditorAppBar.kt:127`). */
         private const val ICON_D_REDO =
             "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 " +
                 "4.05,-5.5 7.6,-5.5c1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6Z"
@@ -351,7 +351,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:634`) **및** 선택 element
          * 컨텍스트 메뉴 "자르기" 항목(`SelectedElementContextMenu.kt:99`) 공용.
          */
-        private const val ICON_D_CROP =
+        internal const val ICON_D_CROP =
             "M17,15h2V7c0,-1.1 -0.9,-2 -2,-2H9v2h8v8ZM7,17V1H5v4H1v2h4v10c0,1.1 0.9,2 2,2h10v4h2v-4h4" +
                 "v-2H7Z"
 
@@ -361,9 +361,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "-2,-2ZM18,18L6,18L6,6h12v12Z"
 
         /**
-         * `Icons.Filled.Check` — `SegmentedButtonDefaults.ActiveIcon` 기본값(material3 1.3.0
-         * 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck` 호출). 선택된
-         * SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:180-215` 등 전 세그먼트 공용).
+         * `Icons.Filled.Check` — 실코드가 호출하는 `SegmentedButtonDefaults.Icon`(활성 상태)
+         * 의 기본 활성 콘텐츠 `SegmentedButtonDefaults.ActiveIcon` 이 그리는 아이콘이다
+         * (material3 1.3.0 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck`
+         * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:182` 등 전 세그먼트 공용).
          */
         private const val ICON_D_CHECK = "M9,16.17L4.83,12l-1.42,1.41L9,19L21,7l-1.41,-1.41Z"
 
@@ -557,7 +558,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * SVG 미러) 중 정확히 하나를 갖는다 — "사각형"(▭, U+25AD)만 원본 서브셋에도
          * 부재해 [ICON_D_CROP_SQUARE] 를 쓴다.
          */
-        private data class ShapeGridItem(val glyph: String? = null, val label: String, val iconPathD: String? = null)
+        private data class ShapeGridItem(val glyph: String? = null, val label: String, val iconPathD: String? = null) {
+            init {
+                // 둘 다 null 이면 emit 이 문자열 보간으로 "null" 을 산출물에 조용히 써넣는다 —
+                // 이 패키지의 fail-loud 관례대로 구성 시점에 막는다.
+                require((glyph == null) != (iconPathD == null)) {
+                    "도형 grid 셀 \"$label\" 은 glyph/iconPathD 중 정확히 하나를 가져야 한다 " +
+                        "(glyph=$glyph, iconPathD=${iconPathD?.take(12)})"
+                }
+            }
+        }
 
         private val SHAPE_GRID_ITEMS = listOf(
             ShapeGridItem(glyph = "―", label = "직선"),

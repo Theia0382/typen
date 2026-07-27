@@ -115,6 +115,40 @@ class DesignPreviewCssTypographyPairGateTest {
                 "유도: $inducedClasses / 선언: $declaredClasses"
         ).that(inducedClasses).isEqualTo(declaredClasses)
         assertWithMessage("var role 표 17종 + px 리터럴 5종이 22종이 아니다").that(declaredClasses).hasSize(22)
+
+        // 밀도별 재-emit 5사본 균일성 — 총량 110·집합 22종만으로는 한 class 4사본 + 다른 class
+        // 6사본 같은 밀도 emit 붕괴가 무음 통과한다.
+        val copiesPerClass = fontSizeRules.groupingBy { it.className }.eachCount()
+        val nonUniform = copiesPerClass.filterValues { it != DesignPreviewProfile.DISPLAY_PROFILES.size }
+        assertWithMessage("밀도별 사본 수가 5가 아닌 class 가 있다(밀도 emit 붕괴): $nonUniform")
+            .that(nonUniform).isEmpty()
+    }
+
+    /**
+     * 축A 우주 완결성 — 선택자 형태와 무관하게 `.chrome-` 토큰을 가진 CSS 규칙 전수를 광폭
+     * 정규식으로 독립 산출하고, 그중 font-size/font-weight 를 보유한 규칙 집합이 [universe]
+     * 유도 결과와 정확히 같음을 확인한다.
+     *
+     * [chromeCssRules] 는 식별자 문자 클래스 기반이라 콜론 결합자(`:first-child` 등)가 붙은
+     * 선택자를 구조적으로 배제한다. 그 배제가 무해하다는 사실(배제된 규칙에 타이포 선언이
+     * 없다)이 이 테스트로 상시 확인되지 않으면, 그 계열에 font 선언이 생기는 순간 3분기 봉쇄를
+     * 통째로 우회하는 탈출 채널이 된다.
+     */
+    @Test
+    fun `축A 우주 완결성 — 선택자 형태 무관 chrome 규칙 중 타이포 선언 보유 집합이 유도 우주와 정확히 같다`() {
+        val broadRules = allCssRuleBlocks(committedHtml).filter { (selector, body) ->
+            selector.contains(".chrome-") &&
+                (body.contains("font-size") || body.contains("font-weight"))
+        }
+
+        assertWithMessage("광폭 유도 결과가 비었다 — 완결성 검사가 vacuous 하다")
+            .that(broadRules).isNotEmpty()
+        val escaped = broadRules.map { it.first }.toSet()
+            .minus(universe.map { ".chrome-${it.className}" }.toSet())
+        assertWithMessage(
+            "선택자 형태 무관 타이포 보유 chrome 규칙 수(${broadRules.size})가 유도 우주 크기" +
+                "(${universe.size})와 다르다 — 우주 밖으로 탈출한 선택자: $escaped"
+        ).that(broadRules).hasSize(universe.size)
     }
 
     @Test
@@ -245,15 +279,42 @@ class DesignPreviewCssTypographyPairGateTest {
      */
     @Test
     fun `전환 대상 14종 글리프는 인라인 px 리터럴 style 안에 잔존하지 않는다`() {
-        val literalAttrsWithSiblingText = Regex("""style="([^"]*font-size:\s*[0-9.]+px[^"]*)">([^<]*)""")
-            .findAll(GeometryEngineBlockExtractor.committedHtml())
-            .map { it.groupValues[2] }
-            .toList()
-        val residue = literalAttrsWithSiblingText.filter { text -> CONVERTED_GLYPHS.any { it in text } }
+        val html = GeometryEngineBlockExtractor.committedHtml()
+        val literalSiblingTexts = literalStyleSiblingTexts(html)
+
+        // vacuity 가드 — 마크업 형태가 바뀌어 추출이 무음 실패하면 residue 는 늘 빈 리스트가
+        // 되어 이 축이 GREEN 을 가장한다. 추출 우주 크기를 리터럴 축 pin 과 결속한다.
+        assertWithMessage("인라인 px 리터럴 추출 우주가 리터럴 축 pin(190)과 다르다 — 추출이 무음 실패했을 수 있다")
+            .that(literalSiblingTexts).hasSize(190)
+
+        val residue = convertedGlyphResidue(literalSiblingTexts)
         assertWithMessage("전환 대상 글리프가 인라인 px 리터럴 텍스트로 잔존함: $residue")
             .that(residue)
             .isEmpty()
     }
+
+    /** 자기검증 RED — 전환 대상 글리프를 인라인 px 리터럴 텍스트로 위장 주입하면 검출되는지 확인한다. */
+    @Test
+    fun `자기검증 RED — 전환 대상 글리프를 인라인 px 리터럴로 위장 주입하면 잔존 판정이 검출한다`() {
+        val forgedTexts = literalStyleSiblingTexts(
+            """<div style="font-size: 18.00px; line-height: 1">${CONVERTED_GLYPHS.first()}</div>"""
+        )
+        assertWithMessage("위장 주입 마크업에서 추출이 되지 않았다 — 추출 술어가 실 형태와 어긋난다")
+            .that(forgedTexts).isNotEmpty()
+        assertWithMessage("위장 주입 글리프가 잔존 판정에서 검출되지 않았다 — 축이 vacuous 하다")
+            .that(convertedGlyphResidue(forgedTexts)).hasSize(1)
+    }
+
+    /** 인라인 px 리터럴 font-size style attr 바로 뒤의 텍스트 노드 전수 — 판정 우주 유도. */
+    private fun literalStyleSiblingTexts(html: String): List<String> =
+        Regex("""style="([^"]*font-size:\s*[0-9.]+px[^"]*)">([^<]*)""")
+            .findAll(html)
+            .map { it.groupValues[2] }
+            .toList()
+
+    /** 전환 대상 글리프가 남아 있는 텍스트만 골라낸다 — 실 테스트와 자기검증이 공유한다. */
+    private fun convertedGlyphResidue(texts: List<String>): List<String> =
+        texts.filter { text -> CONVERTED_GLYPHS.any { it in text } }
 
     @Test
     fun `축B 짝 게이트 — chrome 스테이지 인라인 font-size 전건이 var quadruple 또는 px line-height1 판정을 위반 없이 통과한다`() {
@@ -292,7 +353,11 @@ class DesignPreviewCssTypographyPairGateTest {
         val LITERAL_PX_FONT_SIZE = Regex("""font-size:\s*[0-9.]+px""")
 
         /** `line-height: 1` 또는 `line-height: 1;` — 소수점 변형(1.0 등) 없이 정수 1 단독. */
-        val LITERAL_LINE_HEIGHT_ONE = Regex("""line-height:\s*1\s*[;}]""")
+        /**
+         * `line-height: 1` 단독 선언 — 뒤따르는 숫자·소수점을 배제해 `line-height: 11` 류를
+         * 정수 1 로 오판(false GREEN)하지 않고, 세미콜론 없이 규칙 말미에 오는 선언도 포섭한다.
+         */
+        val LITERAL_LINE_HEIGHT_ONE = Regex("""line-height:\s*1(?![0-9.])\s*(?:[;}]|$)""")
 
         /** SVG 전환 대상 14종(cmap 부재) — 이 문자들이 인라인 px 리터럴 텍스트로 남으면 회귀다. */
         val CONVERTED_GLYPHS = listOf(
@@ -367,6 +432,32 @@ class DesignPreviewCssTypographyPairGateTest {
 }
 
 /** `.chrome-<className>` 규칙 블록 하나의 (class 명, 중괄호 내부 본문) — 밀도별로 개별 인스턴스다. */
+/**
+ * [html] 안의 CSS 규칙 블록 전수를 `(선택자, 본문)` 쌍으로 열거한다 — 선택자 형태(결합자·
+ * pseudo-class·모디파이어)를 일절 가정하지 않는 광폭 유도다. [chromeCssRules] 의 식별자 기반
+ * 유도가 무엇을 배제하는지 독립적으로 확인하는 완결성 검사에 쓴다.
+ *
+ * 정규식이 아니라 선형 문자 스캔이다 — 산출물에는 base64 폰트 data URI 같은 초대형 무-중괄호
+ * 구간이 있어, `[^{}]+` 류 탐욕 매칭은 그 구간에서 2차 시간으로 퇴화한다.
+ */
+internal fun allCssRuleBlocks(html: String): List<Pair<String, String>> {
+    val blocks = mutableListOf<Pair<String, String>>()
+    var searchFrom = 0
+    while (true) {
+        val open = html.indexOf('{', searchFrom)
+        if (open < 0) break
+        val close = html.indexOf('}', open + 1)
+        if (close < 0) break
+        val body = html.substring(open + 1, close)
+        if (!body.contains('{')) {
+            val selectorStart = html.lastIndexOf('}', open).let { if (it < 0) 0 else it + 1 }
+            blocks += html.substring(selectorStart, open).trim() to body
+        }
+        searchFrom = close + 1
+    }
+    return blocks
+}
+
 internal data class ChromeCssRule(val className: String, val body: String) {
     fun hasFontSizeOrWeight(): Boolean = body.contains("font-size") || body.contains("font-weight")
 }
@@ -375,12 +466,14 @@ internal data class ChromeCssRule(val className: String, val body: String) {
  * [html] 에서 `.chrome-<class> { ... }` 규칙 블록 전수를 **블록 단위**(선택자 뒤 첫 `{` ~ 대응
  * `}`, 개행 포섭)로 추출한다 — 부정 문자 클래스 `[^}]*` 는 `.` 와 달리 DOTALL 옵션 없이도 개행을
  * 포함하므로, `.chrome-badge` 같은 다중 라인 emit 규칙도 라인 단위 파싱의 무음 탈락 없이 잡는다.
- * 콜론 결합자(`:first-child`)가 붙은 선택자는 식별자 문자 클래스 밖이라 애초에 매치되지 않는다
- * (문자 클래스가 `-`/영소문자만 허용 — 결합자·모디파이어 접미(`--selected` 등)는 식별자에
- * 포함되지만 콜론은 포함되지 않는다).
+ * 식별자 문자 클래스는 영소문자·숫자·`-` 를 허용한다 — 숫자를 배제하면 `.chrome-badge-fs--200`
+ * 계열처럼 숫자를 포함하는 class 규칙이 우주 밖으로 무음 탈락해, 그 계열에 나중에 font-size/
+ * font-weight 가 붙어도 짝 게이트가 GREEN 을 유지한다. 콜론 결합자(`:first-child`)가 붙은
+ * 선택자는 여전히 매치되지 않는다(콜론은 식별자 문자 클래스 밖) — 그 잔여는
+ * `축A 우주 완결성` 테스트가 명시 예외로 pin 한다.
  */
 internal fun chromeCssRules(html: String): List<ChromeCssRule> =
-    Regex("""\.chrome-([a-z-]+) \{([^}]*)}""")
+    Regex("""\.chrome-([a-z0-9-]+) \{([^}]*)}""")
         .findAll(html)
         .map { ChromeCssRule(className = it.groupValues[1], body = it.groupValues[2]) }
         .toList()

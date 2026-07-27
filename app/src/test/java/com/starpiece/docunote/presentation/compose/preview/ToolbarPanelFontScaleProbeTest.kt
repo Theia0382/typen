@@ -85,8 +85,9 @@ import org.robolectric.annotation.Config
  * 탭 밴드 높이의 확정 권한은 그 실측표를 소비하는 결정론 기하 엔진
  * ([DesignPreviewGeometryEngineGenerator]) 단독이고, `.chrome-tab` 의 `overflow-wrap:anywhere`
  * (경로 α)는 시각 배치 전용이다. 이 클래스의 관측은 이 환경 기준선의 회귀 감지 지위만 갖고,
- * 디바이스 진실은 실기기 anchor(C6)가 쥔다 — `DEVICE_PROVISIONAL` 셀 정정(관측 확정 전환)이
- * 생기면 표(단일 SSoT)만 patch 하면 되고 이 probe 는 무관하게 유지된다.
+ * 디바이스 진실은 실기기 anchor(C6)가 쥔다 — 표의 DEVICE 셀은 screencap 직접 판독 또는
+ * 계측 하니스 산출로 확정되며, 후속 정정이 생기면 표(단일 SSoT)만 patch 하면 되고 이 probe 는
+ * 무관하게 유지된다.
  *
  * # 테스트 환경
  *

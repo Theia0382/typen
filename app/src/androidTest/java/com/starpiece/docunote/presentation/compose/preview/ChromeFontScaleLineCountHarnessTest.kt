@@ -63,16 +63,13 @@ import kotlin.math.abs
 /**
  * D88=B — `ChromeFontScaleLineCounts` 행의 lineCount(fs) truth 를 실기기 계측으로 채취하는
  * androidTest 하니스. D89=A 에 따라 이 하니스는 전 29행 중 **`ANDROID_TEST_ROW_IDS` 18행**만
- * 측정·기록한다 — `CONFIRMED_ROW_IDS` 2행(`tabs.insert`/`tabs.layout`)은 이미 사용자 실기기
- * 목시 관측으로 확정됐고(축① 대조 기준으로 이 하니스가 계속 계측한다), `MANUAL_CAPTURE_ROW_IDS`
- * 9행은 실기기 세션에서 사용자 목시 캡처로 별도 확정한다(§2.7.3 세션 절차).
+ * 측정·기록한다 — `CONFIRMED_ROW_IDS` 2행(`tabs.insert`/`tabs.layout`)은 실기기 screencap
+ * 재관측으로 확정됐고(축① 대조 기준으로 이 하니스가 계속 계측한다), `MANUAL_CAPTURE_ROW_IDS`
+ * 9행은 실기기 세션에서 사용자 목시 캡처로 별도 확정한다.
  *
  * # fs 변이(D88=B) — shell 전역 `settings put system font_scale`, LocalDensity override 폐지
  *
- * D88=A(`Density(context.createConfigurationContext(...))` 를 `CompositionLocalProvider` 로
- * 직접 override)는 이 프로세스 전역 `Configuration` 을 건드리지 않는 인위적 구성이었다 —
- * 실기기 교정 게이트(witness 축①, RT-1 18셀)가 이 방식과 불일치했다(실측 확정, R2 처분). 이
- * 하니스는 대신 [FontScaleShellMutationRule] 이 `UiAutomation.executeShellCommand("settings put
+ * 이 하니스는 [FontScaleShellMutationRule] 이 `UiAutomation.executeShellCommand("settings put
  * system font_scale <값>")` 으로 **전역** font_scale 을 변이한다 — fixture 는 `LocalDensity` 를
  * override 하지 않고 실제(전역 변이가 반영된) ambient 밀도를 그대로 사용한다.
  *
@@ -156,9 +153,8 @@ import kotlin.math.abs
  *   Material3 `Tab` 라벨 슬롯 좌우 16dp 패딩으로 60dp 탭의 실효 폭이 28dp 임을 반영, `tabs.insert`
  *   는 fs=1.0→2줄·fs=1.15→3줄, `tabs.layout` 은 fs=1.0/1.15 모두 3줄 — 두 탭의 접힘 수가 서로
  *   달라 탭별 곡선으로 분리)에 한해서만 정확값으로 대조한다. 나머지 7개 fs 토큰(0.8/0.9/1.08/1.3/
- *   1.5/1.7/2.0)은 실기기로 확인된 적 없는 외삽 구간이라, 이 하니스에게는 검증 기준이 아니라 **채취
- *   대상**(truth)이다
- *   — 여기에 정확값을 단언하면 미관측 추정을 실측인 양 취급하는 오류가 된다. 대신
+ *   1.5/1.7/2.0)은 이 하니스에게 검증 기준이 아니라 **채취 대상**(truth)이라 정확값 단언을 두지
+ *   않는다 — 채취 이후 그 구간의 확정은 `ChromeFontScaleLineCounts` 표가 보유한다. 대신
  *   [isLineCountCurveNonDecreasing] 이 9 fs 토큰 전 구간의 lineCount 곡선이 fs 증가에
  *   따라 비감소(non-decreasing)함을 구조적으로 검증한다 — 정확한 줄바꿈 경계를 모르는
  *   구간에서도 Activity 재생성 경합 등으로 곡선이 역행하는 결함을 잡아낸다.
@@ -168,7 +164,7 @@ import kotlin.math.abs
  *   83-96` 과 동형 산식)과 tolerance 0.01dp 로 대조한다. 이 축은 `Density(context.
  *   createConfigurationContext(...))` 로 각 fs 값의 **순수 sp→dp 변환 산식**을 검증하는
  *   계산이며 `setContent` 를 호출하지 않는다.
- * - **채택 기준**: 축① 관측 2셀 일치 AND 곡선 단조 비감소(tabs.insert/tabs.layout 각각) AND
+ * - **채택 기준**: 축① 관측 2셀 일치 AND 측정 20행 전건의 곡선 단조 비감소 AND
  *   축② 36/36 전건 일치. 하나라도 불일치 시 채취 중단 — [HarnessResults] 가 실패를 기록하고,
  *   [writeJsonResults] 가 완료성 검사에서 이를 감지해 JSON 을 기록하지 않는다(fail-loud,
  *   부분 산출 금지).
@@ -202,7 +198,7 @@ import kotlin.math.abs
  *   },
  *   "positiveControl": { "rt1": {"80": 1, ...}, "group1": {...}, "group2": {...}, "group3": {...} },
  *   "witness": {
- *     "lineCountAxis": { "tabs.insert": [1,1,1,1,2,2,2,2,2], "tabs.layout": [...] },
+ *     "lineCountAxis": { "tabs.insert": [c0..c8], "tabs.layout": [c0..c8] },
  *     "continuousAxisSpValuesDp": { "11.0": [d0..d8], "14.0": [...], "16.0": [...], "22.0": [...] }
  *   },
  *   "body": { "tabs.insert": [v0..v8], ... }
@@ -210,7 +206,7 @@ import kotlin.math.abs
  * ```
  *
  * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
- * + positive control 4곡선 × 9토큰 + 축② 9×4 + 축① tabs.insert/tabs.layout 곡선 단조 비감소)를
+ * + positive control 4곡선 × 9토큰 + 축② 9×4 + 측정 20행 전건의 곡선 단조 비감소)를
  * 통과하지 못하면 [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
  */
 @RunWith(AndroidJUnit4::class)
@@ -577,13 +573,13 @@ class ChromeFontScaleLineCountHarnessTest {
         if (fsToken == FS_TOKENS.first()) {
             assertWithMessage(
                 "positive control($group) fs=${FS_VALUES.first()} 에서 1줄이 아니다(${measuredLineCount}) " +
-                    "— 측정 채널 생존 전제 위반(§2.7.1)"
+                    "— 측정 채널 생존 전제 위반(작은 fs 에서도 접히면 폭·라벨 fixture 가 깨진 것)"
             ).that(measuredLineCount).isEqualTo(1)
         }
         if (fsToken == FS_TOKENS.last()) {
             assertWithMessage(
                 "positive control($group) fs=${FS_VALUES.last()} 에서 2줄 이상이 아니다(${measuredLineCount}) " +
-                    "— fs 반영 증거 전제 위반(§2.7.1)"
+                    "— fs 반영 증거 전제 위반(최대 fs 에서도 안 접히면 변이가 측정 대상에 도달하지 않은 것)"
             ).that(measuredLineCount).isAtLeast(2)
         }
     }
@@ -678,11 +674,15 @@ class ChromeFontScaleLineCountHarnessTest {
         )
 
         /**
-         * D89=A — 실기기 세션(§2.7.3)에서 사용자 목시 캡처로 확정할 9행. 짧은 1~3자 라벨(단일
+         * D89=A — 실기기 세션에서 사용자 목시 캡처로 확정할 9행. 짧은 1~3자 라벨(단일
          * 상태 이진 토글류)만 선정해, wrap 여부를 한 화면 스크린샷으로 신속히 육안 확정할 수
          * 있게 했다 — 긴 subtitle 류(정밀 측정 가치가 큰 행)는 [ANDROID_TEST_ROW_IDS] 에 남겨
-         * androidTest 가 fs 9토큰 전 구간을 정밀 계측한다. 각 그룹(1~3)에 최소 1행을 androidTest
-         * 에 남겨(§ANDROID_TEST_ROW_IDS 참고) fixture 다양성 검증이 전량 소실되지 않게 했다.
+         * androidTest 가 fs 9토큰 전 구간을 정밀 계측한다. 각 그룹(1~3)에 최소 1행을
+         * [ANDROID_TEST_ROW_IDS] 에 남겨 fixture 다양성 검증이 전량 소실되지 않게 했다.
+         *
+         * `insert.cropToggleButton` 은 사용자 이미지 선택 조작이 선행돼야 하는 행이라 목시 캡처
+         * 대신 그룹 3 fixture 의 자동 계측으로 배정했다 — 캡처 9행은 조작 없이 한 화면에서
+         * 판독 가능한 짧은 라벨로만 구성한다.
          */
         private val MANUAL_CAPTURE_ROW_IDS = listOf(
             "layout.orientation.portrait", "layout.orientation.landscape",
@@ -705,19 +705,19 @@ class ChromeFontScaleLineCountHarnessTest {
          * `tabs.insert` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910, density 280)으로
          * 확인된 두 셀만 담는다. Material3 `Tab` 은 라벨 슬롯에 좌우 16dp 패딩을 무조건 적용해
          * 60dp 탭의 실효 라벨 폭이 28dp 로 좁아지고, `INSERT` 라벨은 fs=1.0 에서 `INS`/`ERT` 2줄로
-         * wrap 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다. 나머지 fs 토큰은 미관측 외삽
-         * 구간이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은 [isLineCountCurveNonDecreasing]
-         * 의 단조성 검증만 적용받는다.
+         * wrap 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다. 나머지 fs 토큰은 이 하니스의
+         * 채취 대상이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은
+         * [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
          */
         private val OBSERVED_INSERT_CURVE = mapOf(100 to 2, 115 to 3)
 
         /**
          * `tabs.layout` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910, density 280)으로
-         * 확인된 두 셀만 담는다. `LAYOUT` 라벨은 같은 28dp 실효 폭에서 `tabs.insert` 보다 한 글자
-         * 길어(더 큰 wrap 압력) fs=1.0/1.15 모두 `LAY`/`OU`/`T` 3줄로 wrap 된다 — `tabs.insert`
-         * 와 접힘 수가 서로 다르므로 별도 곡선으로 분리한다. 나머지 fs 토큰은 미관측 외삽
-         * 구간이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은 [isLineCountCurveNonDecreasing]
-         * 의 단조성 검증만 적용받는다.
+         * 확인된 두 셀만 담는다. `LAYOUT` 은 `INSERT` 와 같은 6자지만 글리프 advance 폭 합이 더
+         * 커(같은 28dp 실효 폭에서 wrap 압력이 크다) fs=1.0/1.15 모두 `LAY`/`OU`/`T` 3줄로 wrap
+         * 된다 — `tabs.insert` 와 접힘 수가 서로 다르므로 별도 곡선으로 분리한다. 나머지 fs
+         * 토큰은 이 하니스의 채취 대상이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은
+         * [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
          */
         private val OBSERVED_LAYOUT_CURVE = mapOf(100 to 3, 115 to 3)
 
@@ -735,15 +735,32 @@ class ChromeFontScaleLineCountHarnessTest {
         private var originalFontScaleRaw: String? = null
 
         /**
+         * 축① 기준 곡선([OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE])이 성립하는 물리 밀도.
+         * lineCount 는 dp 폭과 글리프 advance 의 함수라 밀도가 다르면 wrap 경계가 달라진다.
+         */
+        private const val CALIBRATION_DENSITY_DPI = 280
+
+        /**
          * D88=B 원복 보장 축① — 클래스의 모든 테스트가 실행되기 전, 원본 전역 font_scale 을
          * 셸 `settings get system font_scale` 로 읽어 저장한다. 이 시점 이후에만
          * [FontScaleShellMutationRule] 이 전역 값을 변이한다.
+         *
+         * 같은 시점에 실행 기기의 물리 밀도가 축① 기준 곡선의 관측 밀도와 같은지 fail-loud 로
+         * 확인한다 — 다른 밀도에서 돌리면 정상 렌더인데도 축①이 RED 가 되므로, 실패 원인이
+         * 밀도 차이임을 진단 문면으로 즉시 알린다.
          */
         @JvmStatic
         @BeforeClass
         fun saveOriginalFontScale() {
-            val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
-            originalFontScaleRaw = readSystemFontScaleRaw(uiAutomation)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val densityDpi = instrumentation.targetContext.resources.configuration.densityDpi
+            check(densityDpi == CALIBRATION_DENSITY_DPI) {
+                "실행 기기의 물리 밀도(densityDpi=$densityDpi)가 축① 기준 곡선의 관측 밀도" +
+                    "($CALIBRATION_DENSITY_DPI)와 다르다 — 축① 정확값은 그 밀도 전용 관측이라 " +
+                    "다른 밀도에서는 정상 렌더도 불일치로 판정된다. 기준 곡선을 그 밀도로 " +
+                    "재관측하거나 해당 밀도 기기에서 실행할 것."
+            }
+            originalFontScaleRaw = readSystemFontScaleRaw(instrumentation.uiAutomation)
         }
 
         /**
@@ -774,7 +791,7 @@ class ChromeFontScaleLineCountHarnessTest {
         /**
          * 계측 완료 후 단일 JSON 을 `getExternalFilesDir(null)` 에 기록한다(`adb pull` 대상).
          * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
-         * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 축① tabs.insert/tabs.layout
+         * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 측정 20행 전건의
          * 곡선 단조 비감소)를 통과하지 못하거나 witness 축①의 관측 2셀이 실패로 기록됐으면
          * JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지 않는다).
          */
@@ -792,18 +809,22 @@ class ChromeFontScaleLineCountHarnessTest {
             }
             val axis2Complete = HarnessResults.continuousAxis.size == FS_TOKENS.size &&
                 HarnessResults.continuousAxis.values.all { it.size == WITNESS_SAMPLE_SPS.size }
-            val axis1CurvesNonDecreasing = listOf("tabs.insert", "tabs.layout").all { rowId ->
+            // 곡선 단조 비감소는 측정 20행 전건에 적용한다 — 이 검사가 겨냥하는 Activity 재생성
+            // 경합(이전 fs 렌더가 섞임)은 tabs 2행뿐 아니라 group1~3 fixture 18행에서도 동일하게
+            // 발생하므로, 우주를 측정 대상 전건으로 두어야 그 fixture 에서만 일어난 경합이
+            // 무음 통과하지 않는다.
+            val curvesNonDecreasing = measuredRowIds.all { rowId ->
                 val row = HarnessResults.lineCounts[rowId]
                 row != null && isLineCountCurveNonDecreasing(row, FS_TOKENS)
             }
 
             check(
-                rowsComplete && controlsComplete && axis2Complete && axis1CurvesNonDecreasing &&
+                rowsComplete && controlsComplete && axis2Complete && curvesNonDecreasing &&
                     !HarnessResults.axis1Failed
             ) {
                 "하니스 계측이 불완전하거나 교정 축이 실패했다 — JSON 을 기록하지 않는다. " +
                     "rowsComplete=$rowsComplete controlsComplete=$controlsComplete " +
-                    "axis2Complete=$axis2Complete axis1CurvesNonDecreasing=$axis1CurvesNonDecreasing " +
+                    "axis2Complete=$axis2Complete curvesNonDecreasing=$curvesNonDecreasing " +
                     "axis1Failed=${HarnessResults.axis1Failed} axis2Verified=${HarnessResults.axis2Verified}"
             }
 
@@ -1037,9 +1058,9 @@ private fun PositiveControlNode(tag: String) {
 }
 
 /**
- * [witness] 가 실제로 [fsToken]/[fsValue] 전역 변이를 관측했는지 대조한다 — 컴포지션 내부 도달
- * 증거(§2.7.1 in-tree 주입 도달 단언). fontScale 은 정확 일치, 대표 sp(11.0)→dp 는 값 SSoT
- * 동일 사상 대비 tolerance 0.01dp.
+ * [witness] 가 실제로 [fsToken]/[fsValue] 전역 변이를 관측했는지 대조한다 — 전역 변이가 측정
+ * 서브트리 컴포지션까지 도달했다는 in-tree 증거다. fontScale 은 정확 일치, 대표 sp(11.0)→dp 는
+ * 값 SSoT 동일 사상 대비 tolerance 0.01dp.
  */
 private fun assertInTreeWitnessMatchesInjection(witness: InTreeWitness, fsToken: Int, fsValue: Double) {
     assertWithMessage(

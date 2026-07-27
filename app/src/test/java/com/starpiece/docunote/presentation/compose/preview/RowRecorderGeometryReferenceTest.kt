@@ -29,21 +29,15 @@ class RowRecorderGeometryReferenceTest {
     private val generator = DesignPreviewChromeMockupGenerator(profile)
 
     /**
-     * Toolbar 콘텐츠 [Cursor] 의 y 초기값 — 실 탭 밴드 fs=1.0 높이
-     * ([DesignPreviewGeometryReference.tabBandHeightDp]) + `PANEL_PADDING_DP`(16.0). `tabs.layout`
-     * 이 fs=1.0 에서도 3줄로 접히므로 더 이상 `TAB_ROW_HEIGHT_DP`(48.0) 고정 리터럴이
-     * 아니다 — 생성기의 실 4탭 레코드([DesignPreviewChromeMockupGenerator.tabRow])를 그대로
-     * 재사용해(재유도 아니라 같은 emit 경로의 값 재확인) 계산한다.
+     * Toolbar 콘텐츠 [Cursor] 의 y 초기값 — 실기기 캡처로 확정된 fs=1.0 탭 밴드 높이
+     * (78.86dp, SM-X910 density 280 픽셀 판독) + `PANEL_PADDING_DP`(16.0) = 94.86dp.
+     *
+     * **손전사 독립 리터럴이다** — 생성기 산출을 다시 불러 만들면 이 파일의 chainBottom parity
+     * 단언이 "생성기 산출 대 생성기 산출" 자기 대조가 되어 독립 pin 성격을 잃는다. 생성기
+     * 파생값과 이 리터럴이 일치하는지는 아래
+     * [탭 밴드 파생값이 손전사 진입 y 리터럴과 일치한다] 가 별도 축으로 확인한다.
      */
-    private val TOOLBAR_CONTENT_INITIAL_Y: Double by lazy {
-        var tabRecords: List<RowRecord> = emptyList()
-        generator.tabRow(
-            DesignPreviewChromeMockupGenerator.ChromeTab.HOME,
-            recorderOut = { tabRecords = it.records }
-        )
-        DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, DesignPreviewProfile.BASE_FONT_SCALE) +
-            DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
-    }
+    private val TOOLBAR_CONTENT_INITIAL_Y: Double = 94.86
 
     private fun assertChainBottomParity(label: String, actualY: Double?, recorder: RowRecorder?) {
         assertWithMessage("$label — chainBottomDpOut 이 호출되지 않았다").that(actualY).isNotNull()
@@ -141,30 +135,54 @@ class RowRecorderGeometryReferenceTest {
         assertChainBottomParity("LAYOUT custom margin", actualY, recorder)
     }
 
+    /**
+     * 손전사 진입 y 리터럴([TOOLBAR_CONTENT_INITIAL_Y])이 생성기 실 emit 경로의 파생값과
+     * 일치하는지 확인한다 — 리터럴을 독립 pin 으로 유지하면서도 emit 경로 변경 시 즉시
+     * RED 가 되도록 두 값을 이 한 축에서만 만나게 한다.
+     */
+    @Test
+    fun `탭 밴드 파생값이 손전사 진입 y 리터럴과 일치한다`() {
+        var tabRecords: List<RowRecord> = emptyList()
+        generator.tabRow(
+            DesignPreviewChromeMockupGenerator.ChromeTab.HOME,
+            recorderOut = { tabRecords = it.records }
+        )
+        val derived = DesignPreviewGeometryReference.tabBandHeightDp(
+            tabRecords,
+            DesignPreviewProfile.BASE_FONT_SCALE
+        ) + DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
+
+        assertWithMessage("생성기 파생 진입 y 가 손전사 리터럴(94.86dp)과 다르다 — emit 경로 변경 미반영")
+            .that(derived).isWithin(0.01).of(TOOLBAR_CONTENT_INITIAL_Y)
+    }
+
     // ===== tabRow — 병렬 4행 =====
 
     /**
-     * `hByLc[0]`(lc=1 앵커)이 실 emit 상수 [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP]
-     * 에서 직접 파생되는 배선을 확인한다. fs=1.0 실제 밴드 산출 자체는 이 앵커로 수렴하지
-     * 않는다 — `tabs.layout` 이 fs=1.0 에서도 "LAY/OU/T" 3줄로 접히므로(실 M3 `Tab` 라벨 슬롯
-     * 좌우 16dp 패딩 반영 재확정), 4탭 병렬 밴드의 fs=1.0 산출은 lc=3 실측
-     * 하한(78.86dp, capture-session/layout/fs100-crop.png 독립 픽셀 측정 — 이 산식을 통해
-     * 재유도한 값이 아니다)으로 수렴한다.
+     * `hByLc[0]`(lc=1 안전 하한 앵커)이 M3 `Tab` 컨테이너 하한 상수
+     * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생되는 배선을
+     * 확인한다(두 곳 독립 리터럴 drift 차단). 이 상수는 밴드 emit 높이로 직접 쓰이지 않는다 —
+     * emit 은 `tabBandHeightDp` 산출을 쓰고, 그 산출은 실측 델타 항이 지배한다.
      */
     @Test
-    fun `tabRow 4개 병렬 행의 hByLc(0) 이 실 emit 상수 TAB_ROW_HEIGHT_DP 에서 파생된다`() {
-        assertWithMessage("hByLc[0] 이 실 emit 상수 TAB_ROW_HEIGHT_DP 에서 파생되지 않았다")
+    fun `tabRow 4개 병렬 행의 hByLc(0) 이 M3 Tab 하한 상수 TAB_ROW_HEIGHT_DP 에서 파생된다`() {
+        assertWithMessage("hByLc[0] 이 M3 Tab 하한 상수 TAB_ROW_HEIGHT_DP 에서 파생되지 않았다")
             .that(DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[0])
             .isEqualTo(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP)
     }
 
     /**
-     * 4탭(HOME/DRAW/INSERT/LAYOUT) 병렬 밴드의 fs=1.0 산출이, LAYOUT 탭이 3줄로 접히는
-     * 실기기 밴드 실측 하한(캡처 픽셀 측정 — 독립 리터럴, 이 산식의 재유도 아님)으로
-     * 수렴함을 확인한다.
+     * 4탭(HOME/DRAW/INSERT/LAYOUT) 병렬 밴드의 fs=1.0 산출이 **텍스트가 요구하는 최소 높이**를
+     * 실제로 담는지, `Δ` 표를 소비하지 않는 독립 축으로 확인한다.
+     *
+     * 밴드 산출값을 `Δ` 표에서 나온 절대 리터럴과 등호로 맞추면 자기지시가 된다 — `Δ(100)` 자체가
+     * "캡처 절대 78.86 − 48.0" 으로 역산된 값이라 `48 + (78.86 − 48) == 78.86` 을 확인하는 꼴이기
+     * 때문이다. 그래서 여기서는 표(lineCount)와 typescale(line-height) 두 독립 SSoT 로 하한을
+     * 재계산해 부등식으로 단언한다: 가장 많이 접히는 탭이 `lc` 줄이면 밴드는 최소
+     * `lc × title-small line-height` 이상이어야 한다.
      */
     @Test
-    fun `tabRow 4개 병렬 행의 fs=1_0 밴드 높이가 LAYOUT 3줄 실기기 실측 하한으로 수렴한다`() {
+    fun `tabRow 4개 병렬 행의 fs=1_0 밴드 높이가 표·typescale 독립 하한을 담는다`() {
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { recorder = it })
 
@@ -172,12 +190,41 @@ class RowRecorderGeometryReferenceTest {
         assertThat(recorder!!.records).hasSize(4)
         assertThat(recorder!!.records.map { it.kind }).containsExactly("tab", "tab", "tab", "tab")
 
-        val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(
-            recorder!!.records,
-            fs = DesignPreviewProfile.BASE_FONT_SCALE
-        )
-        assertWithMessage("탭 밴드 fs=1.0 산출이 LAYOUT 3줄 실기기 실측 하한(78.86dp)과 다르다")
-            .that(bandHeight).isWithin(0.01).of(78.86)
+        val fs = DesignPreviewProfile.BASE_FONT_SCALE
+        val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(recorder!!.records, fs = fs)
+        val textFloor = recorder!!.records.flatMap { it.texts }
+            .maxOf { DesignPreviewGeometryReference.textSlotHeightDp(it, fs) }
+
+        assertWithMessage("탭 밴드 fs=1.0 산출이 텍스트 요구 높이(표 lineCount x title-small line-height)보다 작다")
+            .that(bandHeight).isAtLeast(textFloor)
+        assertWithMessage("탭 밴드 fs=1.0 산출이 M3 Tab 컨테이너 하한(48dp) 미만이다")
+            .that(bandHeight).isAtLeast(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP)
+    }
+
+    /**
+     * 탭 밴드 모델 두 항의 실제 지배 관계를 명시 pin 한다 —
+     * `bandH(fs) = max(hByLc[lc-1], hByLc[0] + Δ(fs))` 에서 `Δ` 곡선이 캡처 절대 높이를
+     * `hByLc[0]` 대비 델타로 역산한 값이라, 현 데이터에서는 9 fs 토큰 전 구간에서 델타 항이
+     * 지배한다. `hByLc` 는 그 아래에 놓인 lineCount 단계별 **안전 하한**이다.
+     *
+     * 이 관계를 코드로 고정해 두면, 두 항 중 어느 쪽이 판정을 좌우하는지가 문면 주장이 아니라
+     * 실측이 된다 — 지배 관계가 뒤집히면(예: 캡처 재판독으로 델타가 낮아지면) 이 pin 이
+     * RED 로 알린다.
+     */
+    @Test
+    fun `탭 밴드 모델은 fs 전 구간에서 실측 델타 항이 lineCount 단계 하한을 지배한다`() {
+        var recorder: RowRecorder? = null
+        generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { recorder = it })
+        val records = recorder!!.records
+
+        val byLcFloor = DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[0]
+        for (fs in DesignPreviewProfile.FONT_SCALES) {
+            val delta = DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP.getValue(fs.toFontScaleToken())
+            val deltaFloor = byLcFloor + delta
+            val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
+            assertWithMessage("fs=${fs.toFontScaleToken()} 에서 밴드 높이가 델타 항 산출과 다르다 — 지배 관계 전환")
+                .that(bandHeight).isWithin(0.001).of(deltaFloor)
+        }
     }
 
     @Test
@@ -338,7 +385,10 @@ class RowRecorderGeometryReferenceTest {
         "shapeGridRow" to true,
         "outlinedButton" to true,
         "dropdown" to true,
-        "segmented" to false, // chrome-segmented(컨테이너)는 22종 font-size class 밖 — 자식 chrome-segment 는 등록 비대상(Contract C1)
+        // chrome-segmented(컨테이너) 자신은 22종 font-size class 밖이지만, 그 자식
+        // chrome-segment 는 22종 텍스트-역할 class 이고 2단 서수(NestedCell)로 등록된다 —
+        // 즉 이 kind 는 텍스트-역할 class 를 emit 한다.
+        "segmented" to true,
         "tab" to true,
         "switchRow" to true,
         "libraryEmptyTitle" to true,

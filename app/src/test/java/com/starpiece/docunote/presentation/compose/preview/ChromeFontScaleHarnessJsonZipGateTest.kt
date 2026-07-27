@@ -19,9 +19,11 @@ import org.junit.Test
  * # 커버 범위
  *
  * JSON 은 [HarnessJsonBody.rowIds] 20행(androidTest 계측 18 + 이미 확정 2)만 담는다 —
- * 나머지 9행(`MANUAL_CAPTURE_ROW_IDS`, 실기기 수동 screencap 판독)은 이 JSON 의 대상이 아니라
- * 실기기 세션에서 orchestrator 가 직접 제공한 값이며 이 파일의 zip 대조 범위 밖이다(그 9행은
- * [ChromeFontScaleMonotonicityGateTest]/probe census pin 이 별도로 방어한다).
+ * 나머지 9행(`MANUAL_CAPTURE_ROW_IDS`, 실기기 수동 screencap 판독)은 계측 하니스의 산출이
+ * 아니라 사람이 화면을 읽어 확정한 값이라 이 JSON 의 대상이 아니다. 그 사각이 무음으로 넓어지지
+ * 않도록, 잔여 집합이 정확히 그 9행이고 표 안에서 원천이
+ * [GeometryCellProvenance.DEVICE_OBSERVED] 로 구분돼 있음을 이 파일이 함께 pin 한다
+ * (곡선 형태 자체는 [ChromeFontScaleMonotonicityGateTest]/probe census pin 이 방어한다).
  *
  * # 헤더 메타 ↔ 상수 결속
  *
@@ -157,13 +159,99 @@ class ChromeFontScaleHarnessJsonZipGateTest {
 
     /**
      * JSON body 20행 × fs 9토큰 = 180셀을 표와 tolerance 0 으로 zip 대조한다(전사 오탈 검출의 핵심 축).
+     *
+     * 판정 본체는 [zipMismatches] 하나뿐이고, 아래 자기검증 RED 도 같은 함수를 통과한다 —
+     * 판정 로직이 망가지면 자기검증도 함께 무너지도록 경로를 단일화했다(replica 오라클 금지).
      */
     @Test
     fun `JSON body 20행이 표와 셀 단위 tolerance 0 으로 zip 일치한다`() {
         val parsed = loadHarnessJson()
+        val result = zipMismatches(parsed.body)
+        assertWithMessage("JSON↔표 zip 불일치 ${result.mismatches.size}건:\n${result.mismatches.joinToString("\n")}")
+            .that(result.mismatches).isEmpty()
+        assertWithMessage("zip 대조 셀 수가 180(20행 x fs 9) 이 아니다").that(result.checked).isEqualTo(180)
+    }
+
+    /**
+     * JSON 이 덮지 못하는 표 행이 정확히 수동 캡처 9행이고, 그 9행 전건이 계측 하니스가 아니라
+     * screencap 직접 판독([GeometryCellProvenance.DEVICE_OBSERVED])으로 분류돼 있음을 pin 한다.
+     *
+     * 하니스 JSON 은 구조상 20행만 담으므로 나머지 9행은 이 zip 대조 밖이다. 그 사각이 무음으로
+     * 넓어지지 않도록(예: 새 행이 JSON 밖에 추가되는데 아무도 모르는 상태) 잔여 집합을 정확
+     * 집합으로 고정하고, 잔여 행의 원천이 표 안에서 기계로 식별되는지 함께 확인한다 — 원천이
+     * 하니스와 뭉뚱그려져 있으면 후속 반증 시 오염 범위를 특정할 수 없다.
+     */
+    @Test
+    fun `JSON 이 덮지 못하는 잔여 9행이 수동 캡처 정확 집합이고 원천이 screencap 판독으로 구분된다`() {
+        val parsed = loadHarnessJson()
+        val uncovered = ChromeFontScaleLineCounts.table.keys - parsed.body.keys
+
+        assertWithMessage("JSON 미커버 행 집합이 captureAssignment.manualCaptureRowIds 와 다르다 — zip 사각이 무음 확대됐다")
+            .that(uncovered)
+            .isEqualTo(parsed.captureAssignment.manualCaptureRowIds.toSet())
+        assertWithMessage("JSON 미커버 행 수가 9(수동 캡처 분담)가 아니다").that(uncovered).hasSize(9)
+
+        val nonObserved = uncovered.filter { rowId ->
+            ChromeFontScaleLineCounts.table.getValue(rowId).values
+                .any { it.provenance != GeometryCellProvenance.DEVICE_OBSERVED }
+        }
+        assertWithMessage("JSON 미커버 행 중 screencap 직접 판독으로 분류되지 않은 행이 있다: $nonObserved")
+            .that(nonObserved).isEmpty()
+    }
+
+    /**
+     * 자기검증 RED — JSON body 값 하나를 위조해 실제 판정 함수([zipMismatches])에 통과시키고,
+     * 정확히 1건의 불일치가 보고되는지 확인한다(산술 항등 재확인이 아니라 판정 로직 실행).
+     */
+    @Test
+    fun `자기검증 - JSON body 값 위조 시 zip 대조가 이탈을 정확히 1건 검출한다`() {
+        val parsed = loadHarnessJson()
+        val rowId = "tabs.home"
+        val forgedValues = parsed.body.getValue(rowId).toMutableList()
+        forgedValues[0] = forgedValues[0] + 1
+        val forgedBody = parsed.body.toMutableMap().apply { put(rowId, forgedValues) }
+
+        val result = zipMismatches(forgedBody)
+        assertWithMessage("위조 주입이 zip 판정에서 검출되지 않았다 — 게이트가 vacuous 하다")
+            .that(result.mismatches).hasSize(1)
+        assertWithMessage("검출된 불일치가 위조 지점이 아니다").that(result.mismatches.single()).contains(rowId)
+        assertWithMessage("위조본에서도 대조 셀 수는 180 이어야 한다").that(result.checked).isEqualTo(180)
+    }
+
+    /**
+     * witness 축②(대표 sp 4건 × fs 9토큰 = 36건) 가 이 소스셋의 값 SSoT 사상과 일치하는지
+     * 재대조한다 — 하니스가 실기기에서 관측한 sp→dp 변환이 선형/비선형 어느 분기를 탔는지를
+     * 기기 없이도 상시 재검하는 축이다. 이 축이 없으면 JSON 의 축② 데이터는 파싱만 되고 어떤
+     * 판정에도 쓰이지 않는다.
+     */
+    @Test
+    fun `witness continuousAxis 36건이 값 SSoT 사상과 tolerance 0_01dp 로 일치한다`() {
+        val parsed = loadHarnessJson()
+        val profile = DesignPreviewProfile.BASE
         var checked = 0
         val mismatches = mutableListOf<String>()
-        for ((rowId, values) in parsed.body) {
+        for ((spText, values) in parsed.witness.continuousAxisSpValuesDp) {
+            val sp = spText.toDouble()
+            DesignPreviewProfile.FONT_SCALES.forEachIndexed { index, fs ->
+                val expectedDp = DesignPreviewProfile.spToPx(sp, fs, profile) / profile.scalePxPerDp
+                if (kotlin.math.abs(values[index] - expectedDp) > 0.01) {
+                    mismatches += "sp=$sp fs=${fs.toFontScaleToken()} json=${values[index]} ssot=$expectedDp"
+                }
+                checked++
+            }
+        }
+        assertWithMessage("witness 축② 불일치 ${mismatches.size}건:\n${mismatches.joinToString("\n")}")
+            .that(mismatches).isEmpty()
+        assertWithMessage("축② 대조 건수가 36(대표 sp 4 x fs 9) 이 아니다").that(checked).isEqualTo(36)
+    }
+
+    private data class ZipResult(val mismatches: List<String>, val checked: Int)
+
+    /** JSON body ↔ 표 zip 판정 본체 — 실 테스트와 자기검증이 공유하는 단일 구현. */
+    private fun zipMismatches(body: Map<String, List<Int>>): ZipResult {
+        var checked = 0
+        val mismatches = mutableListOf<String>()
+        for ((rowId, values) in body) {
             val tableCells = ChromeFontScaleLineCounts.table[rowId]
                 ?: error("JSON rowId \"$rowId\" 가 ChromeFontScaleLineCounts.table 에 없다")
             DesignPreviewProfile.FONT_SCALES.forEachIndexed { index, fs ->
@@ -176,24 +264,6 @@ class ChromeFontScaleHarnessJsonZipGateTest {
                 checked++
             }
         }
-        assertWithMessage("JSON↔표 zip 불일치 ${mismatches.size}건:\n${mismatches.joinToString("\n")}")
-            .that(mismatches).isEmpty()
-        assertWithMessage("zip 대조 셀 수가 180(20행 x fs 9) 이 아니다").that(checked).isEqualTo(180)
-    }
-
-    /** 자기검증 RED — JSON body 값 하나를 위조하면 zip 대조가 실제로 검출하는지 확인한다(vacuous 방지). */
-    @Test
-    fun `자기검증 - JSON body 값 위조 시 zip 대조가 이탈을 검출한다`() {
-        val parsed = loadHarnessJson()
-        val rowId = "tabs.home"
-        val forgedValues = parsed.body.getValue(rowId).toMutableList()
-        forgedValues[0] = forgedValues[0] + 1
-        val forgedBody = parsed.body.toMutableMap().apply { put(rowId, forgedValues) }
-
-        val tableCells = ChromeFontScaleLineCounts.table.getValue(rowId)
-        val fsToken = DesignPreviewProfile.FONT_SCALES.first().toFontScaleToken()
-        assertWithMessage("위조 JSON body 값 주입이 표 값과 우연히 같아 검출력이 없다(vacuous)")
-            .that(forgedBody.getValue(rowId)[0])
-            .isNotEqualTo(tableCells.getValue(fsToken).lineCount)
+        return ZipResult(mismatches, checked)
     }
 }

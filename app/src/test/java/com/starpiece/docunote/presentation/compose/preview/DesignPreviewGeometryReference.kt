@@ -10,11 +10,11 @@ package com.starpiece.docunote.presentation.compose.preview
  * 이 객체는 **truth 가 아니다** — 결정론 JS 엔진의 산출과 이 참조의 산출을 대조하는
  * engine-parity 렌즈 전용이다(이식 동등성 대조의 Kotlin 측 기준). 실측 진실은 실기기 관측이
  * 쥔다 — 이 참조가 소비하는 [ChromeFontScaleLineCounts] 는 현재 `ROBOLECTRIC` 셀 0건이고,
- * DEVICE 계열 29행 중 관측 확정([GeometryCellProvenance.DEVICE_OBSERVED])은
- * `tabs.insert`/`tabs.layout` 2행뿐이며 나머지 27행은
- * 실기기 캡처 전까지의 보수적 잠정값(1, 자리표시)이다. 이 참조는 그 잠정값을 그대로 소비
- * 하므로, 잠정 셀이 실기기 관측으로 정정되면 이 참조의 fs≠1.0 산출도 함께 바뀐다(표가 값
- * SSoT — 이 참조는 스스로 아무것도 관측하지 않는다).
+ * DEVICE 계열 29행 전건이 실기기 원천으로 확정된 상태다(screencap 직접 판독
+ * [GeometryCellProvenance.DEVICE_OBSERVED] 11행 + 계측 하니스
+ * [GeometryCellProvenance.DEVICE_HARNESS] 18행). 이 참조는 그 값을 그대로 소비하므로, 표가
+ * 후속에 정정되면 이 참조의 fs≠1.0 산출도 함께 바뀐다(표가 값 SSoT — 이 참조는 스스로
+ * 아무것도 관측하지 않는다).
  *
  * fs=1.0 에서는 모든 [RowRecord] 의 클램프 하한([RowRecord.minH])·고정 높이
  * ([RowRecord.fixedHeightDp]) 가 실 emit 값 그 자체이므로, 이 참조의 산출은 항상 커밋본의
@@ -109,10 +109,19 @@ object DesignPreviewGeometryReference {
     }
 
     /**
-     * 탭 밴드 lineCount(1-base) 별 컨테이너 하한 상수(dp) — 인덱스 `lc-1`(1줄 48dp ~ 6줄
-     * 256dp). [tabBandHeightDp] 의 `hByLc` 항. 1줄 값은 실 emit 상수
+     * 탭 밴드 lineCount(1-base) 별 컨테이너 **안전 하한** 상수(dp) — 인덱스 `lc-1`(1줄 48dp ~
+     * 6줄 256dp). [tabBandHeightDp] 의 `hByLc` 항.
+     *
+     * 이 항은 `max` 의 두 항 중 아래쪽이다 — [TAB_BAND_GROWTH_DELTA_DP] 가 캡처 절대 높이를
+     * `hByLc[0]` 대비 델타로 역산한 곡선이라, 현 데이터에서는 9 fs 토큰 전 구간에서 델타 항이
+     * 이 상수를 상회한다(그 지배 관계는 `RowRecorderGeometryReferenceTest` 가 명시 pin 한다).
+     * 즉 이 리스트는 판정을 좌우하는 값이 아니라, 델타 곡선이 재판독으로 낮아지더라도 lineCount
+     * 단계별 최소 높이는 보장하는 안전망이다.
+     *
+     * 1줄 값은 M3 `Tab` 컨테이너 하한 상수
      * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생한다(SSoT —
-     * `PANEL_PADDING_DP` 공유 선례와 동형, 두 곳 독립 리터럴 drift 차단).
+     * `PANEL_PADDING_DP` 공유 선례와 동형, 두 곳 독립 리터럴 drift 차단). 이 상수는 현재
+     * `tabRow` 의 emit 높이로 직접 쓰이지는 않는다 — emit 은 [tabBandHeightDp] 산출을 쓴다.
      *
      * 2~6줄(인덱스 1~5) 값은 실기기 캡처(SM-X910, density 280 = 1.75px/dp, LAYOUT 탭
      * "LAY/OU/T" 계열이 각 lineCount 로 처음 접히는 fs 지점의 밴드 스크린샷 — capture-session/
@@ -124,12 +133,10 @@ object DesignPreviewGeometryReference {
      * 하한"일 뿐이며, 같은 lineCount 구간 안에서 fs 가 더 자랄 때의 연속 성장은 [tabBandHeightDp]
      * 가 [TAB_BAND_GROWTH_DELTA_DP] 항과 함께 취하는 `max` 가 담당한다(아래 참고).
      *
-     * **탭 밴드 fs=1.0 앵커 재정정**: 실기기 fs=1.0 탭 밴드 실측이 단일 고정값(48dp 등)인지
-     * 판정하는 전제 자체가, `.chrome-tab` 좌우 16dp 패딩 반영으로 `tabs.layout` 이 fs=1.0
-     * 에서도 3줄로 접힘을 확인한 시점에 무너졌다 — 종전 값들은 모두 "fs=1.0 은 항상 1줄"
-     * 이라는 목업 시대 가정 위의 숫자였다. 실제 fs=1.0 밴드 높이는 이 리스트의 3줄 항
-     * (78.86dp, 위 근거)이며, 기준점(280dpi × fs=1.0) 자체는 그대로 두고 그 기준점이
-     * 요구하는 실제 높이만 정정됐다(재앵커는 발동하지 않는다).
+     * **기준점(280dpi × fs=1.0)의 실제 탭 밴드 높이는 48dp 가 아니다.** `.chrome-tab` 좌우
+     * 16dp 패딩을 반영하면 `tabs.layout` 이 fs=1.0 에서도 3줄로 접히므로, 기준점 밴드 높이는
+     * 캡처 실측 78.86dp 다(위 근거). 기준점 좌표축 자체는 그대로이고 그 지점의 높이 값만
+     * 실측으로 확정된 상태다.
      */
     val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> =
         listOf(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP, 48.0, 78.0, 151.0, 197.0, 256.0)

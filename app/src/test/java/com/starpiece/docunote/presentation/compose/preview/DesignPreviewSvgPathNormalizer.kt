@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import kotlin.math.abs
 
 /**
- * SVG `d` 문자열의 정규화 동치 판정 primitive — [DesignPreviewIconVectorSerializer] 의 emit
+ * SVG `d` 문자열의 정규화 동치 판정 primitive — [serializeToSvgPathData] 의 emit
  * 산출과 javap 로 손전사한 리터럴처럼, 표기(절대/상대, `H`/`V`/`S`/`T` shorthand 사용 여부)가
  * 달라도 같은 도형을 그리면 동치로 판정하기 위해 양쪽을 절대좌표 명령열로 정규화한 뒤 비교한다.
  *

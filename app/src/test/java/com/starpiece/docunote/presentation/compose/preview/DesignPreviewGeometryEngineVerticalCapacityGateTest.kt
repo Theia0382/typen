@@ -125,9 +125,13 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      * [requiredRowHeightPx] 독립 재계산 요구값 이상이다.
      *
      * **실 검출 표면의 정직한 한정**: 이 가드는 `row.g == true`(성장 분류) 행만 순회한다 —
-     * 성장 행 내부에서는 엔진 산식과 요구값 산식이 같은 구조라 사실상 자기 대조이고, 실제
-     * 검출력은 표(`ChromeFontScaleLineCounts`)·typescale 변환(`DesignPreviewProfile.spToPx`)을
-     * GEO emit 과 무관하게 독립 재호출하는 데서 나온다(emit 값 손상·표 오기재 검출).
+     * 성장 행 내부에서는 엔진 산식과 요구값 산식이 구조를 공유하므로, 이 축이 새로 증명하는
+     * 것은 산식의 정당성이 아니라 **표 값이 GEO emit 에 정확히 실렸는지**다. 그 표
+     * (`ChromeFontScaleLineCounts`)는 이제 29행 전건이 실기기 원천으로 확정된 상태이고
+     * (screencap 직접 판독 11행 + 계측 하니스 18행), 이 가드는 그 확정 표와 typescale 변환
+     * (`DesignPreviewProfile.spToPx`)을 GEO emit 과 무관하게 독립 재호출해 대조한다 — 즉
+     * 요구값 쪽 입력이 잠정 추정이 아니라 실측 truth 라서, emit 값 손상·표 오기재가 실기기
+     * 기준으로 판정된다.
      * **성장 행을 고정(계급 C/D)으로 오분류한 결함**(이 가드는 `g:false` 로 emit 된 행을
      * 순회에서 건너뛰므로 원리적으로 보지 못한다)은 [DesignPreviewGeometryEngineTextRoleCoverageGateTest]
      * (EN-3 축①)가 별도로 폐쇄한다 — 커밋 산출물 CSS 에서 `font-size` 를 보유한 `.chrome-*`

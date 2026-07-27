@@ -162,10 +162,10 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
     }
 
     /**
-     * DEVICE 4분류 세분화의 confirmation census — 표 patch 이후 29행 전체가
-     * 실기기 진실 원천으로 확정됐다: `tabs.insert`/`tabs.layout` 2행(9 fs 토큰 전 구간, 18셀)은
-     * 실기기 재관측 확정([DEVICE_OBSERVED]), 나머지 27행(243셀)은 androidTest 하니스 계측 또는
-     * 실기기 수동 screencap 판독으로 확정됐다([DEVICE_HARNESS]). [DEVICE_PROVISIONAL]/
+     * DEVICE 4분류 세분화의 confirmation census — 29행 전체가 실기기 진실 원천으로 확정됐고
+     * 원천 종류가 셀 단위로 갈린다: 11행(99셀)은 실기기 screencap 직접 판독
+     * ([DEVICE_OBSERVED] — `tabs.insert`/`tabs.layout` 재관측 2행 + 수동 캡처 9행),
+     * 18행(162셀)은 androidTest 계측 하니스 산출([DEVICE_HARNESS]). [DEVICE_PROVISIONAL]/
      * [DEVICE_EXTRAPOLATED] 는 0건이 이 시점의 실측 결론이다 — 공집합 자체가 결론이라
      * `ROBOLECTRIC` 0건 pin([tableCensus_rowCountMatchesAndRobolectricProvenanceIsEmpty])과
      * 동형으로 명시 단언한다. [ChromeFontScaleLineCounts.provisionalCells] 가 잠정 셀을
@@ -173,16 +173,17 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
      * 누적되지 않는지 감지하는 기준점으로 남는다.
      */
     @Test
-    fun provenanceSplit_observedAndProvisionalCellCountsMatchCensus() {
+    fun provenanceSplit_deviceFourWayCellCountsMatchCensus() {
         val allCells = ChromeFontScaleLineCounts.table.values.flatMap { it.values }
         val observedCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_OBSERVED }
         val harnessCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_HARNESS }
         val extrapolatedCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_EXTRAPOLATED }
         val provisionalCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_PROVISIONAL }
 
-        assertWithMessage("DEVICE_OBSERVED 셀 수(확정 2행 x fs 9)").that(observedCount).isEqualTo(18)
-        assertWithMessage("DEVICE_HARNESS 셀 수(표 patch 후 확정 27행 x fs 9)")
-            .that(harnessCount).isEqualTo(243)
+        assertWithMessage("DEVICE_OBSERVED 셀 수(screencap 직접 판독 11행 x fs 9)")
+            .that(observedCount).isEqualTo(99)
+        assertWithMessage("DEVICE_HARNESS 셀 수(계측 하니스 산출 18행 x fs 9)")
+            .that(harnessCount).isEqualTo(162)
         assertWithMessage("DEVICE_EXTRAPOLATED 셀 수(하니스 정상 경로에서 0건이 목표 상태)")
             .that(extrapolatedCount).isEqualTo(0)
         assertWithMessage("DEVICE_PROVISIONAL 셀 수(표 patch 후 0건이 실측 결론)")

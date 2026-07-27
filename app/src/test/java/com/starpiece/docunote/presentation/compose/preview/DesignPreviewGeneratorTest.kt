@@ -85,7 +85,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
      * 실제로 쓰는 문자 전수를 [DesignPreviewSubsetCensus] 로 산출해 `pyftsubset --text-file`
      * 입력 형식으로 `docs/design-preview/fonts/subset-chars.txt` 에 emit 한다.
      * [DesignPreviewSubsetCmapCoverageGateTest] 가 같은 census 함수를 소비하므로 이원 구현이
-     * 아니며, 수기 라벨 목록(`subset-labels.txt`, 폐지됨)을 이 기계 산출물이 대체한다.
+     * 아니다 — 수기 라벨 목록은 두지 않고 이 기계 산출물이 서브셋 입력의 단일 원천이다.
      *
      * index.html 과 동일한 byte 결정론 round-trip pin — census 가 변했는데 이 파일이
      * 재생성·재커밋되지 않은 스테일 상태를 RED 로 잡는다.
@@ -98,8 +98,6 @@ class DesignPreviewGeneratorTest : BaseTest() {
         val committedBytes = outputFile.takeIf { it.exists() }?.readBytes()
         outputFile.writeText(charsText, Charsets.UTF_8)
 
-        assertThat(outputFile.exists()).isTrue()
-        assertThat(outputFile.length()).isGreaterThan(0L)
         assertWithMessage(
             "커밋된 docs/design-preview/fonts/subset-chars.txt 가 생성본과 byte 불일치(스테일 census) — " +
                 "이 실행이 파일을 생성본으로 갱신했으므로, 산출물 diff 를 확인·커밋한 뒤 재실행하라"

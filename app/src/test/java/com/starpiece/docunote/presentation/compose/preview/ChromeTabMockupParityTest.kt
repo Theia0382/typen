@@ -148,9 +148,11 @@ class ChromeTabMockupParityTest : BaseTest() {
         Regex("class=\"${Regex.escape(token)}(?:\"|\\s)").findAll(this).count()
 
     /**
-     * `--selected` 라벨을 추출하고 근사 글리프 접두(✓ 체크마크, `chrome-shape-btn` 아이콘 근사
-     * 글리프 — 실 [ShapeTypeButton] 은 아이콘을 별도 `Icon` 노드로 렌더해 Text semantics 에는
-     * 라벨만 실린다)를 제거한다. 실 라벨은 전부 순 한글이므로 첫 한글 문자 이전을 제거한다.
+     * `--selected` 라벨을 추출한다. 세그먼트 선택 셀의 접두는 Check SVG 노드라 이 정규식이
+     * 캡처하는 텍스트에는 라벨만 실린다 — 실 `SegmentedButton` 도 아이콘을 별도 `Icon` 노드로
+     * 렌더해 Text semantics 에 라벨만 싣는 것과 동형이다. 남는 접두 제거(`^[^가-힣]+`)는
+     * `chrome-shape-btn` 처럼 텍스트 접두를 갖는 표면에 대한 방어로 유지한다(실 라벨은 전부
+     * 순 한글이다).
      */
     private fun String.selectedLabels(baseClass: String): Set<String> =
         Regex("class=\"${Regex.escape(baseClass)} ${Regex.escape(baseClass)}--selected\"[^>]*>([^<]+)<")

@@ -13,7 +13,7 @@ import java.security.MessageDigest
  * **사이드카 형식**: `face=<regular|bold>` 행 다음 `sha256=<hex>` 행, 그 뒤로 그 면의
  * 코드포인트를 4자리 이상 대문자 hex 로 1행 1항 나열한다. 두 면을 순서대로 반복한다.
  * fonttools(`fontTools.ttLib.TTFont.getBestCmap()`)로 커밋 woff2 를 직접 읽어 산출한
- * 손전사 자산이다(폰트 자산 예외 지위 — C5 `preview-contract.md:76-81`, `pyftsubset` 계열
+ * 손전사 자산이다(폰트 자산 예외 지위 — `preview-contract.md` C5 절, `pyftsubset` 계열
  * 수동 절차와 동형).
  *
  * **네 축 전건**:
@@ -27,11 +27,10 @@ import java.security.MessageDigest
  *   `font-family: 'Noto Sans KR'` 선언이 `.stage` 규칙 하나뿐인지 확인한다.
  * - 위장 주입(자기검증 RED) — 네 축 각각의 판정 로직이 실제로 위반을 검출하는지 확인한다.
  *
- * **[FALLBACK_ALLOWLIST]**: 목표 상태(공집합)가 이미 성립했다 — 원본 `NotoSansKR-*.otf` 에는
- * 존재하지만 이전 커밋 서브셋(292 entries, `pyftsubset` 수동 재추출 이전 상태)에는 없던 한글
- * 8종(`산·초·과·는·코·롤·꼴·준`)을 재추출로 편입했다. 이 상수는 신규 진입 즉시 RED 인 폐쇄
- * allowlist 지위를 유지한다(denylist 아님) — 향후 census 밖 문자가 다시 생기면 이 목록에
- * 사유와 함께 등재하고, 서브셋 재추출로 소거하는 것이 목표다.
+ * **[FALLBACK_ALLOWLIST]**: 현재 공집합이다 — `.stage` 우주 문자 전수가 커밋 서브셋 cmap 에
+ * 빠짐없이 포함된 상태다. 이 상수는 신규 진입 즉시 RED 인 폐쇄 allowlist 지위를 갖는다
+ * (denylist 아님) — census 밖 문자가 새로 생기면 사유와 함께 이 목록에 등재하고, 서브셋
+ * 재추출로 소거하는 것이 목표다.
  */
 class DesignPreviewSubsetCmapCoverageGateTest {
 
@@ -53,25 +52,35 @@ class DesignPreviewSubsetCmapCoverageGateTest {
     }
 
     private fun assertMissing(face: String) {
-        val faceCmap = requireNotNull(faces[face]) { "사이드카에 face=$face 항목이 없음" }
         val census = DesignPreviewSubsetCensus.stageCodePoints(indexHtml)
-        val missing = census.filterNot { it in faceCmap.codePoints || it in FALLBACK_ALLOWLIST }
+        val missing = missingFor(census, face)
         assertWithMessage(
             "cmap 우주 폐쇄 위반($face) — 사이드카 cmap 과 FALLBACK_ALLOWLIST 어디에도 없는 문자 " +
                 "${missing.size}건: ${missing.joinToString(", ") { "U+%04X".format(it) }}"
         ).that(missing).isEmpty()
     }
 
+    /**
+     * `census ⊆ (그 면의 cmap ∪ [FALLBACK_ALLOWLIST])` 판정 본체 — 실 테스트와 자기검증이
+     * 공유하는 단일 구현이다(판정식을 테스트 안에 복제하면 실 판정이 약해져도 자기검증이
+     * GREEN 을 유지한다).
+     */
+    private fun missingFor(census: Set<Int>, face: String): List<Int> {
+        val faceCmap = requireNotNull(faces[face]) { "사이드카에 face=$face 항목이 없음" }
+        return census.filterNot { it in faceCmap.codePoints || it in FALLBACK_ALLOWLIST }
+    }
+
     @Test
     fun `축① 위장 문자 주입은 검출된다(자기검증 RED)`() {
-        val faceCmap = requireNotNull(faces["regular"])
-        // 실제 census 대신 cmap·허용목록 어디에도 없는 위장 코드포인트(U+E000, 사설 영역)를 직접
-        // 구성해 판정 함수가 이를 놓치지 않는지 확인한다 — census 함수 자체가 아니라 ⊆ 판정
-        // 로직의 위장 검출을 검증하는 별도 축이다.
-        val forgedCensus = setOf(0x0020, 0xE000)
-        val missing = forgedCensus.filterNot { it in faceCmap.codePoints || it in FALLBACK_ALLOWLIST }
+        // 실 census 에 cmap·허용목록 어디에도 없는 위장 코드포인트(U+E000, 사설 영역) 하나를
+        // 더해 **실 판정 함수**에 통과시킨다 — 위장 문자 정확히 1건만 보고돼야 한다.
+        val realCensus = DesignPreviewSubsetCensus.stageCodePoints(indexHtml)
+        assertWithMessage("실 census 가 이미 폐쇄 위반 상태다 — 자기검증 기준선이 성립하지 않는다")
+            .that(missingFor(realCensus, "regular")).isEmpty()
+
+        val forgedCensus = realCensus + 0xE000
         assertWithMessage("위장 코드포인트 주입이 검출되지 않음 — 판정이 vacuous 하다")
-            .that(missing)
+            .that(missingFor(forgedCensus, "regular"))
             .containsExactly(0xE000)
     }
 
@@ -81,22 +90,31 @@ class DesignPreviewSubsetCmapCoverageGateTest {
     fun `축② regular bold 면 코드포인트 목록이 동일하다(면간 동일성)`() {
         val regular = requireNotNull(faces["regular"]) { "사이드카에 face=regular 항목이 없음" }.codePoints
         val bold = requireNotNull(faces["bold"]) { "사이드카에 face=bold 항목이 없음" }.codePoints
+        val (regularOnly, boldOnly) = faceMismatch(regular, bold)
         assertWithMessage(
             "regular/bold 면 코드포인트 목록 불일치 — 두 면이 서로 다른 문자 집합을 커버한다 " +
-                "(regular 전용: ${(regular - bold).joinToString { "U+%04X".format(it) }}, " +
-                "bold 전용: ${(bold - regular).joinToString { "U+%04X".format(it) }})"
-        ).that(regular).isEqualTo(bold)
+                "(regular 전용: ${regularOnly.joinToString { "U+%04X".format(it) }}, " +
+                "bold 전용: ${boldOnly.joinToString { "U+%04X".format(it) }})"
+        ).that(regularOnly + boldOnly).isEmpty()
     }
+
+    /** 면간 동일성 판정 본체 — `(regular 전용, bold 전용)`. 실 테스트와 자기검증이 공유한다. */
+    private fun faceMismatch(regular: Set<Int>, bold: Set<Int>): Pair<Set<Int>, Set<Int>> =
+        (regular - bold) to (bold - regular)
 
     @Test
     fun `축② 위장 면간 불일치는 검출된다(자기검증 RED)`() {
         val regular = requireNotNull(faces["regular"]).codePoints
-        // 실 census 에 포함되는 것으로 확인된 코드포인트('A', U+0041) 하나를 제거한 위장 bold
-        // 목록을 구성해, 동일성 판정이 실제 차이를 놓치지 않는지 확인한다.
+        // 실 사이드카에 실재하는 코드포인트('A', U+0041) 하나를 제거한 위장 bold 목록을 실
+        // 판정 함수에 통과시켜, 차이가 정확히 그 1건으로 보고되는지 확인한다.
+        assertWithMessage("위장 대상 코드포인트가 실 사이드카에 없다 — 자기검증 기준선 미성립")
+            .that(regular).contains(0x0041)
         val forgedBold = regular.filterNot { it == 0x0041 }.toSet()
+
+        val (regularOnly, boldOnly) = faceMismatch(regular, forgedBold)
         assertWithMessage("면간 불일치 위장 주입이 검출되지 않음 — 판정이 vacuous 하다")
-            .that(regular)
-            .isNotEqualTo(forgedBold)
+            .that(regularOnly).containsExactly(0x0041)
+        assertWithMessage("위장 방향과 반대쪽에 잔여 차이가 보고됐다").that(boldOnly).isEmpty()
     }
 
     @Test

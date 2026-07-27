@@ -12,7 +12,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * [DesignPreviewIconVectorSerializer]/[DesignPreviewSvgPathNormalizer] 자체의 동작을
+ * [serializeToSvgPathData]/[svgPathDataEquivalent] 자체의 동작을
  * 검증한다 — 어느 아이콘의 최종 SVG `d` 원천이 채택되는지(D84=A/B)와 무관하게, 이 두
  * 유틸리티가 실제로 옳게 동작한다는 사실은 별개로 성립·검증돼야 한다.
  *

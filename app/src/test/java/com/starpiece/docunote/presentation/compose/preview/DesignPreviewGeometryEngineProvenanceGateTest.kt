@@ -59,6 +59,35 @@ class DesignPreviewGeometryEngineProvenanceGateTest {
 
     // ===== toGeoCode SSoT 사상 자기검증형 RED =====
 
+    /**
+     * 사상 자체의 독립 오라클 — 위 zip 축은 기대값을 `toGeoCode()` 재호출로 만들므로 사상이
+     * 통째로 뒤바뀌어도(예: `o`↔`p`) 전송 정합만 보고 통과한다. 여기서는 손전사 리터럴 표로
+     * 6상수 전건을 고정해 사상 자체를 봉인한다 — 사상 대상 4종은 기대 문자를, 사상 대상 밖
+     * 2종은 즉시 실패를 요구하고, `entries` 전수 순회로 신규 상수가 어느 쪽에도 분류되지 않은
+     * 채 추가되는 경우를 fail-loud 로 잡는다.
+     */
+    @Test
+    fun `EN-9 toGeoCode 사상이 손전사 리터럴 표와 전건 일치하고 6상수를 빠짐없이 덮는다`() {
+        val expectedCodes = mapOf(
+            GeometryCellProvenance.DEVICE_OBSERVED to 'o',
+            GeometryCellProvenance.DEVICE_HARNESS to 'h',
+            GeometryCellProvenance.DEVICE_EXTRAPOLATED to 'e',
+            GeometryCellProvenance.DEVICE_PROVISIONAL to 'p'
+        )
+        val expectedThrowing = setOf(GeometryCellProvenance.ANALYTIC, GeometryCellProvenance.ROBOLECTRIC)
+
+        assertWithMessage("사상 표 + throw 목록이 GeometryCellProvenance 전수를 덮지 못한다 — 미분류 상수 존재")
+            .that(expectedCodes.keys + expectedThrowing)
+            .isEqualTo(GeometryCellProvenance.entries.toSet())
+
+        for ((provenance, expected) in expectedCodes) {
+            assertWithMessage("$provenance 의 GEO 코드 문자가 손전사 기대값과 다르다")
+                .that(provenance.toGeoCode()).isEqualTo(expected)
+        }
+        assertWithMessage("사상 문자 4종이 서로 구별되지 않는다 — 원천 구분이 코드 층에서 붕괴")
+            .that(expectedCodes.values.toSet()).hasSize(4)
+    }
+
     @Test
     fun `EN-9 ANALYTIC,ROBOLECTRIC 는 GEO 코드 사상 대상이 아니라 즉시 실패한다`() {
         assertThrows(IllegalStateException::class.java) { GeometryCellProvenance.ANALYTIC.toGeoCode() }

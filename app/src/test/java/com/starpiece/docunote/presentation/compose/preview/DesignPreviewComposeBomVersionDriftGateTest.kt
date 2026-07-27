@@ -5,17 +5,18 @@ import org.junit.Test
 import java.io.File
 
 /**
- * D84 spike 판정 기록 — [DesignPreviewIconVectorSerializer] 로 `Icons.Outlined.Description`/
- * `Icons.Filled.MoreVert` 를 직렬화해 javap 실측 리터럴과
+ * D84 spike 판정 기록 — `DesignPreviewIconVectorSerializer.kt` 의 직렬화기로
+ * `Icons.Outlined.Description`/`Icons.Filled.MoreVert` 를 직렬화해 참조 리터럴과
  * [svgPathDataEquivalent] 로 대조한 결과, **MoreVert 는 정규화 동치가 성립했으나
  * Description 은 성립하지 않았다** — spike 는 두 표본 모두의 GREEN 을 요구하므로 판정은
  * 실패, D84=B(SVG path 원천 = javap 손전사 리터럴)로 전환한다(사전 확정 분기).
  *
  * **불일치 원문**(정규화 완화·리터럴 수정 없이 그대로 보존):
  * - 직렬화 산출: `M8,16h8v2L8,18zM8,12h8v2L8,14zM14,2L6,2c-1.1,0,-2,0.9,-2,2v16c0,1.1,0.89,2,1.99,2` +
- *   `L18,22c1.1,0,2,-0.9,2,-2L20,8l-6,-6zM18,20L6,20L6,4h7v5h5v11z`(포맷 리터럴은
- *   [DesignPreviewIconVectorSerializer] emit 그대로, 소수 3자리 고정)
- * - javap 리터럴(실측 기록): `M8 16h8v2H8z M8 12h8v2H8z M14 2H6c-1.1 0-2 .9-2 2v16` +
+ *   `L18,22c1.1,0,2,-0.9,2,-2L20,8l-6,-6zM18,20L6,20L6,4h7v5h5v11z` — **가독 정규화한 재표기다**
+ *   (수치는 동일, 포맷 상이). 실제 emit 은 모든 수치를 소수 3자리로 고정하고 curve 파라미터
+ *   쌍을 공백으로 구분한다(`M3.000,17.250V21.000h3.750…` 형태).
+ * - 대조 리터럴(상류 Material SVG 자산 표기): `M8 16h8v2H8z M8 12h8v2H8z M14 2H6c-1.1 0-2 .9-2 2v16` +
  *   `c0 1.1.89 2 1.99 2h12c1.1 0 2-.9 2-2V8l-6-6z M18 20H6V4h7v5h5v11z`
  * - **원인**: 세 번째 subpath 중간에서 두 표기가 서로 다른 절대점으로 수렴한다 — 리터럴은
  *   두 번째 curve 종점(4,20)+curveRelative(...,1.99,2)=(5.99,22)에서 `h12`(→17.99,22)로
@@ -23,9 +24,10 @@ import java.io.File
  *   (절대, relative 아님)을 직접 호출한다 — 0.01 단위 발산(허용오차 1e-4 초과). 뒤이은
  *   `V8`/실제 `lineTo(20f,8f)` 지점도 동형 발산(19.99 대 20)이며, 그 결과 리터럴판 subpath
  *   는 시작점(14,2)으로 정확히 닫히지 않는(13.99,2) 반면 실제 바이트코드판은 정확히
- *   닫힌다 — Compose 의 Material 아이콘 포팅이 참조 SVG 대비 미세 좌표 스냅을 갖는다는
- *   독립 증거다(직렬화기·정규화 함수 자체의 결함이 아니다 — [DesignPreviewIconVectorSerializerTest]
- *   가 MoreVert·throw 경로 전건을 별도로 검증한다).
+ *   닫힌다 — 즉 발산의 출처는 직렬화기가 아니라 **대조 리터럴이 바이트코드가 아닌 상류
+ *   Material SVG 자산 표기**라는 점이다(Compose 의 아이콘 포팅이 참조 SVG 대비 미세 좌표
+ *   스냅을 갖는다). 직렬화기·정규화 함수 자체의 결함이 아니다 —
+ *   [DesignPreviewIconVectorSerializerTest] 가 MoreVert·throw 경로 전건을 별도로 검증한다.
  *
  * **B 경로에서 drift 게이트는 비-vacuous 로 재정의된다** — 런타임 산출과 대조할
  * 손전사 리터럴이 이 시점엔 spike 대조 기록(위 문단)뿐이라 자기 대조는 무검출이므로, 이
@@ -77,6 +79,7 @@ class DesignPreviewComposeBomVersionDriftGateTest {
         /** D84 spike(Description/MoreVert javap 대조)를 수행한 시점의 compose BOM 버전. */
         private const val RECORDED_BOM_VERSION = "2024.09.03"
 
+        /** 경로는 Gradle Test 작업 디렉터리(모듈 루트) 기준 상대 경로다. */
         private const val BUILD_GRADLE_PATH = "build.gradle.kts"
     }
 }

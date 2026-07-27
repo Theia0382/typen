@@ -89,8 +89,8 @@ data class NestedCell(val childIndex: Int, val heightMode: NestedCellHeightMode 
 /**
  * 행이 emit 한 패널-직속 자식 div 하나 — [RowRecorder] 가 emit 순서 그대로 부여하는 전역
  * 서수([ordinal])를 보유한다. `apply()` 의 positional order-manifest 주소화가 이 서수를 그대로
- * `panelEl.children[ordinal]` 로 해석한다(중첩 div — segmented 형제 항목·shape-btn 아이콘 등 —
- * 는 등록 비대상, 컨테이너-상대 좌표로 조상 이동에 자동 추종한다). [nestedCells] 가 있으면
+ * `panelEl.children[ordinal]` 로 해석한다(중첩 div 는 이 패널-직속 서수 공간에 참여하지 않고,
+ * top 은 컨테이너-상대 좌표로 조상 이동에 자동 추종한다). [nestedCells] 가 있으면
  * (segmented 처럼) 이 요소 자신의 실 DOM 직속 자식 중 일부가 2단 주소(이 요소의 [ordinal],
  * 자식의 [NestedCell.childIndex])로 별도 재기입 대상이 된다.
  *

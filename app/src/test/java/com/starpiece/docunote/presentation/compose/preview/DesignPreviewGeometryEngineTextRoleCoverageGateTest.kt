@@ -250,12 +250,9 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
      * 정확히 1개만 출현해 콘텐츠 census 와 무관하다), 술어는 [ruleBodyHasLiteralPxFontSize] +
      * [classInstanceCountEqualsDensityTaggedSectionCount].
      *
-     * `chrome-segment`(segmented 형제 항목)는 더 이상 이 표에 없다(P2 — 이전 "등록 비대상,
-     * Contract C1 위임" 사유는 자기 모순이었다: `chrome-segmented` 부모 자체가 이미 커버
-     * 대상이면서 그 유일한 텍스트 콘텐츠는 자식에 있는데 자식을 면제한다는 논리는 성립하지
-     * 않는다). D74=A 의 2단 서수 스키마가 중첩 자식에 개별 [NestedCell] 주소를 부여해
-     * fs-파라메트릭 높이 재기입 대상이 됐으므로(D75=B), [NESTED_KIND_ELEMENT_CLASSES] 를 통해
-     * 커버 집합으로 이동했다.
+     * `chrome-segment`(segmented 형제 항목)는 이 면제 표의 대상이 아니다 —
+     * [NESTED_KIND_ELEMENT_CLASSES] 가 담당하는 커버 집합에 속한다. 2단 서수 스키마가 중첩
+     * 자식에 개별 [NestedCell] 주소를 부여해 fs-파라메트릭 높이 재기입 대상이기 때문이다.
      */
     private val EXEMPT_CLASSES: Map<String, MachineVerifiedExemption> = mapOf(
         // (i) static 스코프 — DesignPreviewChromeMockupGenerator.kt:1966-1978(card-meta, LIBRARY

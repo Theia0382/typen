@@ -9,8 +9,8 @@ import java.io.File
 
 /**
  * 커밋본 `docs/design-preview/index.html` 에서 `<script id="geometry-engine">` 블록 텍스트를
- * byte 단위로 추출한다 — EN-1/EN-3/EN-4/EN-5/EN-6/EN-8 게이트가 공유하는 단일 추출 경로다
- * (추출 로직 중복 제거, SSoT).
+ * byte 단위로 추출한다 — EN-1/EN-3/EN-4/EN-5/EN-6/EN-8/EN-9 게이트가 공유하는 단일 추출
+ * 경로다(추출 로직 중복 제거, SSoT).
  */
 internal object GeometryEngineBlockExtractor {
 
@@ -131,7 +131,8 @@ internal data class JsComputedSection(val bandH: Double? = null, val rows: List<
 /**
  * 커밋본에서 추출한 `geometry-engine` 블록을 Rhino 로 1회 평가하고, `GEO.sections`/
  * `DocunoteGeometryEngine.compute(fsToken)` 을 JVM 값(kotlinx.serialization 역직렬화)으로
- * 가교한다 — EN-1/EN-3/EN-4/EN-6 이 공유하는 추출→평가→역직렬화 경로다(중복 제거).
+ * 가교한다 — EN-1/EN-3/EN-4/EN-6/EN-9 가 공유하는 추출→평가→역직렬화 경로다(중복 제거).
+ * EN-9 는 이 브릿지의 `provenance` 프로퍼티(GEO 최상위 provenance 코드 표)를 소비한다.
  *
  * `compute()` 만 호출한다 — `apply()` DOM 재기입은 이 브릿지의 대상이 아니다. `apply()` 의
  * 실행 봉인은 EN-8(`DesignPreviewGeometryEngineApplyStubGateTest` 의 [DomStubApplyHarness]

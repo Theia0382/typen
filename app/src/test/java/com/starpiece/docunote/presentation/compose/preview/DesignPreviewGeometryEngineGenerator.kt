@@ -537,8 +537,9 @@ internal object DesignPreviewGeometryEngineGenerator {
           }
 
           // positional order-manifest — 서수는 panelEl(chrome-toolbar 또는 stage) 의 실 DOM
-          // 직속 자식 인덱스 그대로다(중첩 div — segmented 형제 항목·shape-btn 아이콘 등 — 는
-          // 등록 비대상이라 이 서수 공간에 나타나지 않는다).
+          // 직속 자식 인덱스 그대로다. 중첩 div 는 이 패널-직속 서수 공간에 나타나지 않는다 —
+          // segmented 형제 항목은 (부모 서수, ci) 2단 주소로 별도 등록되고, shape-btn 내부
+          // 아이콘처럼 등록 자체가 없는 장식 자식은 어느 축에도 들지 않는다.
           function addressedEl(panelEl, ord) {
             var el = panelEl.children[ord];
             if (!el) { throw new Error('geometry-engine: address miss ord=' + ord); }
