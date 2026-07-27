@@ -412,9 +412,6 @@ class DesignPreviewCssTypographyPairGateTest {
         /** `font-size: var(--md-sys-typescale-<role>-size)` 에서 role 을 뽑는다. */
         val VAR_FONT_SIZE_ROLE = Regex("""font-size:\s*var\(--md-sys-typescale-([a-z-]+)-size\)""")
 
-        /** `font-size: <숫자>px` px 리터럴(엔진 var 미소비 글리프 박스). */
-        val LITERAL_PX_FONT_SIZE = Regex("""font-size:\s*[0-9.]+px""")
-
         /** `line-height: 1` 또는 `line-height: 1;` — 소수점 변형(1.0 등) 없이 정수 1 단독. */
         /**
          * `line-height: 1` 단독 선언 — 뒤따르는 숫자·소수점을 배제해 `line-height: 11` 류를
@@ -540,6 +537,12 @@ internal data class ChromeCssRule(val className: String, val body: String) {
 }
 
 /**
+ * `font-size: <숫자>px` px 리터럴(엔진 var 미소비 글리프 박스) — 클래스 규칙 짝 판정(축A)과
+ * 인라인 host census(축B, [literalInlineFontSizeHostInstances])가 공유하는 단일 정의다.
+ */
+internal val LITERAL_PX_FONT_SIZE = Regex("""font-size:\s*[0-9.]+px""")
+
+/**
  * [html] 에서 `.chrome-<class> { ... }` 규칙 블록 전수를 **블록 단위**(선택자 뒤 첫 `{` ~ 대응
  * `}`, 개행 포섭)로 추출한다 — 부정 문자 클래스 `[^}]*` 는 `.` 와 달리 DOTALL 옵션 없이도 개행을
  * 포함하므로, `.chrome-badge` 같은 다중 라인 emit 규칙도 라인 단위 파싱의 무음 탈락 없이 잡는다.
@@ -590,10 +593,7 @@ internal fun literalInlineFontSizeHostInstances(html: String): List<LiteralInlin
                 .mapNotNull { tag ->
                     val attrs = tag.groupValues[1]
                     val style = Regex("""style="([^"]*)"""").find(attrs)?.groupValues?.get(1) ?: return@mapNotNull null
-                    // DesignPreviewCssTypographyPairGateTest.LITERAL_PX_FONT_SIZE 와 동형 패턴
-                    // (private companion object 소속이라 여기서 직접 참조 불가 — 패턴 자체가
-                    // 단순 리터럴 검출이라 중복 정의의 SSoT 위험이 낮다).
-                    if (!Regex("""font-size:\s*[0-9.]+px""").containsMatchIn(style)) return@mapNotNull null
+                    if (!LITERAL_PX_FONT_SIZE.containsMatchIn(style)) return@mapNotNull null
                     val className = Regex("""class="([^"]*)"""").find(attrs)?.groupValues?.get(1)
                     LiteralInlineFontSizeHostInstance(className, style)
                 }

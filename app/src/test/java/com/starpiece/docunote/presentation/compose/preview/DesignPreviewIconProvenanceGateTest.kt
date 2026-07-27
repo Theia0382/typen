@@ -39,7 +39,7 @@ class DesignPreviewIconProvenanceGateTest {
     @Test
     fun `아이콘 상수 전수가 대응 심볼과 실코드 지점을 KDoc 으로 공시한다`() {
         assertWithMessage("ICON_D_* 상수 추출이 무음 실패했다 — 선언 형태가 바뀌었을 수 있다")
-            .that(entries.size).isAtLeast(MIN_ICON_CONSTANTS)
+            .that(entries.size).isEqualTo(MIN_ICON_CONSTANTS)
 
         val withoutSymbol = entries.filter { it.symbols.isEmpty() }
         assertWithMessage("대응 심볼 공시가 없는 아이콘 상수: ${withoutSymbol.map { it.name }}")
@@ -48,6 +48,23 @@ class DesignPreviewIconProvenanceGateTest {
         val withoutSite = entries.filter { it.siteFiles.isEmpty() }
         assertWithMessage("실코드 지점 공시가 없는 아이콘 상수: ${withoutSite.map { it.name }}")
             .that(withoutSite).isEmpty()
+    }
+
+    /**
+     * `ALL_MIRRORED_ICON_VECTORS`([DesignPreviewChromeMockupGenerator] 의 PathNode 타입 커버리지
+     * 게이트 우주)가 정말 `ICON_D_*` 상수 전수를 반사하는지 개수 등호로 기계 결속한다 — 두 목록이
+     * 그 KDoc 이 "SSoT" 라고 주장할 뿐 실제로는 서로 다른 개수를 담아도(누락·중복 추가) 개수만
+     * 우연히 하한을 넘기면 이전에는 아무 게이트도 알아채지 못했다.
+     */
+    @Test
+    fun `ALL_MIRRORED_ICON_VECTORS 개수가 ICON_D 상수 전수와 정확히 같다`() {
+        assertWithMessage(
+            "DesignPreviewChromeMockupGenerator.ALL_MIRRORED_ICON_VECTORS 개수" +
+                "(${DesignPreviewChromeMockupGenerator.ALL_MIRRORED_ICON_VECTORS.size}) 가 ICON_D_* 상수 전수" +
+                "(${entries.size}) 와 다르다 — SSoT 목록이 실제 상수 집합과 어긋났다"
+        )
+            .that(DesignPreviewChromeMockupGenerator.ALL_MIRRORED_ICON_VECTORS.size)
+            .isEqualTo(entries.size)
     }
 
     @Test
@@ -82,9 +99,25 @@ class DesignPreviewIconProvenanceGateTest {
     /** 자기검증 RED — 위장 path d 리터럴을 주입하면 위 구조 단언이 검출하는지 확인한다. */
     @Test
     fun `자기검증 - path d 리터럴 주입은 검출된다`() {
-        val forged = generatorSource + "\n        private val FORGED = \"M12,34 L5,6z\"\n"
+        val forged = generatorSource + "\n        private val ICON_D_FORGED = \"M12,34 L5,6z\"\n"
         assertWithMessage("위장 리터럴 주입이 검출되지 않았다 — 게이트가 vacuous 하다")
             .that(PATH_LITERAL_START.findAll(forged).count())
+            .isGreaterThan(0)
+    }
+
+    /**
+     * 자기검증 RED — 소문자 `m`(SVG 상대 명령)·따옴표 뒤 공백으로 위장한 리터럴도 검출되는지
+     * 확인한다(대소문자·공백 회피 방지, `PATH_LITERAL_START` 강화 축 전용).
+     */
+    @Test
+    fun `자기검증 - 소문자 m·공백 위장 리터럴 주입도 검출된다`() {
+        val forgedLowercase = generatorSource + "\n        private val ICON_D_FORGED = \"m12,34 l5,6z\"\n"
+        val forgedWhitespace = generatorSource + "\n        internal val ICON_D_FORGED_TWO = \"  M12,34 L5,6z\"\n"
+        assertWithMessage("소문자 m 위장 리터럴이 검출되지 않았다 — 게이트가 대소문자 회피에 취약하다")
+            .that(PATH_LITERAL_START.findAll(forgedLowercase).count())
+            .isGreaterThan(0)
+        assertWithMessage("따옴표 뒤 공백 위장 리터럴이 검출되지 않았다 — 게이트가 공백 회피에 취약하다")
+            .that(PATH_LITERAL_START.findAll(forgedWhitespace).count())
             .isGreaterThan(0)
     }
 
@@ -151,12 +184,23 @@ class DesignPreviewIconProvenanceGateTest {
             "app/src/test/java/com/starpiece/docunote/presentation/compose/preview/DesignPreviewChromeMockupGenerator.kt"
         private const val MAIN_SOURCE_ROOT = "app/src/main/java/com/starpiece/docunote/presentation"
 
-        /** 현재 14종. 추출이 무음 실패하면 0 이 되므로 하한을 pin 한다. */
+        /** 현재 14종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. */
         private const val MIN_ICON_CONSTANTS = 14
 
         private val CONST_DECL = Regex("""(?:private|internal)\s+val\s+(ICON_D_[A-Z_]+)\s*(?::\s*String)?\s*=""")
-        /** `ICON_D_*` 선언이 문자열 리터럴로 직접 대입되는지 보는 구조 술어 — SVG path d 는 항상 `M` 로 시작한다. */
-        private val PATH_LITERAL_START = Regex(""""M[0-9]""")
+
+        /**
+         * `ICON_D_*` 선언의 **우변**이 문자열 리터럴로 직접 대입되는지 보는 구조 술어 — SVG path
+         * d 는 대문자(절대)·소문자(상대) 명령 모두 유효해 `M`/`m` 둘 다 검사하고, 문자열 여는
+         * 따옴표와 명령 문자 사이 공백(들여쓰기·개행 흔적)도 허용한다. 임의 이름의 문자열
+         * 리터럴이 아니라 `ICON_D_*` 선언 우변으로 한정한 이유는, 이 축이 검증하는 불변식이
+         * "생성기 소스 전체에 M 로 시작하는 문자열이 없다"가 아니라 "`ICON_D_*` 상수가 손전사
+         * 리터럴로 되돌아가지 않는다"이기 때문이다 — 범위를 좁혀야 무관한 문자열(KDoc 예시 등)의
+         * 우연 일치로 인한 오탐도 함께 줄어든다.
+         */
+        private val PATH_LITERAL_START = Regex(
+            """(?:private|internal)\s+val\s+ICON_D_[A-Z_]+\s*(?::\s*String)?\s*=\s*"\s*[Mm][0-9]"""
+        )
         /** 백틱 안의 점 표기 심볼 — `Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값 컴포저블. */
         private val SYMBOL_IN_DOC = Regex("""`([A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){1,3})`""")
         /** 실코드 지점 표기 — 단일 행(`Foo.kt:12`), 범위(`Foo.kt:12-34`), 복수(`Foo.kt:12,34`) 모두 포섭. */

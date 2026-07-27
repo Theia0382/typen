@@ -113,10 +113,17 @@ tasks.register<JacocoReport>("jacocoTestReport") {
 // 파일만 바뀌고 다른 입력이 그대로면 이 task 가 UP-TO-DATE 로 스킵돼, 게이트가 최신 하니스 소스를
 // 재검사하지 않는 stale-pass 채널이 생긴다. 그 디렉터리 전체를 명시 입력으로 배선해 이 채널을
 // 닫는다(향후 같은 패키지에 파일이 추가돼도 자동으로 포함된다).
+// design-preview 채널의 게이트(DesignPreviewDocMetaResidueGateTest 등)도 같은 이유로
+// `docs/design-preview/`(리포지토리 루트, 이 모듈 밖) 파일을 File.readText() 로 직접 읽는다 —
+// 컴파일 classpath 밖이라 그 디렉터리만 바뀌면 동일한 stale-pass 채널이 생긴다. 같은 방식으로
+// 명시 입력을 배선해 닫는다.
 afterEvaluate {
     tasks.named<Test>("testDebugUnitTest") {
         inputs.dir(layout.projectDirectory.dir("src/androidTest/java/com/starpiece/docunote/presentation/compose/preview"))
             .withPropertyName("chromeFontScalePreviewAndroidTestSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.dir(layout.projectDirectory.dir("../docs/design-preview"))
+            .withPropertyName("designPreviewDocsChannel")
             .withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }

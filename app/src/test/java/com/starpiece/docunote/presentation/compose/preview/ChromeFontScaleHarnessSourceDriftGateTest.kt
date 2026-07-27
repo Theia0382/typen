@@ -203,15 +203,19 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
      * 일치하는지 대조한다. 하니스 소스 리터럴과 표 셀은 서로 다른 소스셋(androidTest/test)에
      * 독립적으로 손전사돼 있어, 표가 후속에 정정되는데 하니스 리터럴이 그대로 남으면(또는 그
      * 반대) 두 "실기기 truth" 표기가 무음으로 어긋난다 — 이 축이 그 이탈을 즉시 RED 로 잡는다.
+     * 두 곡선 모두 fs 9토큰(80/90/100/108/115/130/150/170/200) 전건을 담는다 — 전 토큰이 같은
+     * 실기기 캡처 세션에서 탭 라벨 줄수 판독으로 확정됐다(`ChromeFontScaleLineCounts.table`
+     * `tabs.insert`/`tabs.layout` KDoc 참고).
      */
     @Test
     fun `하니스 witness 축① 기준 곡선이 ChromeFontScaleLineCounts 표 셀과 tolerance 0 으로 일치한다`() {
         val insertCurve = extractObservedInsertCurve(harnessSource)
         val layoutCurve = extractObservedLayoutCurve(harnessSource)
-        assertWithMessage("OBSERVED_INSERT_CURVE 가 정확히 2셀(fs=100/115)이 아니다")
-            .that(insertCurve.keys).containsExactly(100, 115)
-        assertWithMessage("OBSERVED_LAYOUT_CURVE 가 정확히 2셀(fs=100/115)이 아니다")
-            .that(layoutCurve.keys).containsExactly(100, 115)
+        val expectedTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }.toSet()
+        assertWithMessage("OBSERVED_INSERT_CURVE 가 fs 9토큰 전건이 아니다")
+            .that(insertCurve.keys).isEqualTo(expectedTokens)
+        assertWithMessage("OBSERVED_LAYOUT_CURVE 가 fs 9토큰 전건이 아니다")
+            .that(layoutCurve.keys).isEqualTo(expectedTokens)
 
         val insertTable = ChromeFontScaleLineCounts.table.getValue("tabs.insert")
         val layoutTable = ChromeFontScaleLineCounts.table.getValue("tabs.layout")
@@ -235,10 +239,7 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
      */
     @Test
     fun `자기검증 - OBSERVED_INSERT_CURVE 위조 주입 시 표 대조가 이탈을 검출한다`() {
-        val forged = harnessSource.replaceFirst(
-            "OBSERVED_INSERT_CURVE = mapOf(100 to 2, 115 to 3)",
-            "OBSERVED_INSERT_CURVE = mapOf(100 to 9, 115 to 3)"
-        )
+        val forged = harnessSource.replaceFirst("100 to 2, 108 to 2", "100 to 9, 108 to 2")
         val forgedCurve = extractObservedInsertCurve(forged)
         assertWithMessage("위조 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다")
             .that(forgedCurve).isNotEqualTo(extractObservedInsertCurve(harnessSource))

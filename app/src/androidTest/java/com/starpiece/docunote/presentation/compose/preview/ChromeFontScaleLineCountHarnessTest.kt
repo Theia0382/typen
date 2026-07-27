@@ -148,26 +148,26 @@ import kotlin.math.abs
  *
  * # 교정 게이트 — witness 2축
  *
- * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을, 실기기 screencap
- *   재관측으로 확인된 두 셀씩([OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE] — density 280,
+ * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을, 실기기 재관측으로
+ *   확인된 fs 9토큰 전건([OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE] — density 280,
  *   Material3 `Tab` 라벨 슬롯 좌우 16dp 패딩으로 60dp 탭의 실효 폭이 28dp 임을 반영, `tabs.insert`
  *   는 fs=1.0→2줄·fs=1.15→3줄, `tabs.layout` 은 fs=1.0/1.15 모두 3줄 — 두 탭의 접힘 수가 서로
- *   달라 탭별 곡선으로 분리)에 한해서만 정확값으로 대조한다. 나머지 7개 fs 토큰(0.8/0.9/1.08/1.3/
- *   1.5/1.7/2.0)은 이 하니스에게 검증 기준이 아니라 **채취 대상**(truth)이라 정확값 단언을 두지
- *   않는다 — 채취 이후 그 구간의 확정은 `ChromeFontScaleLineCounts` 표가 보유한다. 대신
- *   [isLineCountCurveNonDecreasing] 이 9 fs 토큰 전 구간의 lineCount 곡선이 fs 증가에
- *   따라 비감소(non-decreasing)함을 구조적으로 검증한다 — 정확한 줄바꿈 경계를 모르는
- *   구간에서도 Activity 재생성 경합 등으로 곡선이 역행하는 결함을 잡아낸다.
+ *   달라 탭별 곡선으로 분리)에 대해 정확값으로 대조한다. `ChromeFontScaleLineCounts` 표의
+ *   `tabs.insert`/`tabs.layout` 셀과 같은 원천(LAYOUT 탭 라벨 줄수 캡처 세션)이라, 표가 후속에
+ *   정정되면 `ChromeFontScaleHarnessSourceDriftGateTest`(test 소스셋)가 두 리터럴 사이 이탈을
+ *   즉시 RED 로 잡는다. 그 외 측정 18행은 [isLineCountCurveNonDecreasing] 이 9 fs 토큰 전 구간의
+ *   lineCount 곡선이 fs 증가에 따라 비감소(non-decreasing)함을 구조적으로 검증한다 — 정확한
+ *   줄바꿈 경계를 모르는 행에서도 Activity 재생성 경합 등으로 곡선이 역행하는 결함을 잡아낸다.
  * - **축② 연속 수치(선형/비선형 판별)** — [verifyContinuousAxis] 가 대표 sp 4건
  *   ([WITNESS_SAMPLE_SPS]) × 9 fs 토큰 = 36건을, 값 SSoT 와 동일한 2분기 사상
  *   ([expectedSpToDp] — `isNonLinearFontScalingActive` 판정 위임, `DesignPreviewProfile.kt:
  *   83-96` 과 동형 산식)과 tolerance 0.01dp 로 대조한다. 이 축은 `Density(context.
  *   createConfigurationContext(...))` 로 각 fs 값의 **순수 sp→dp 변환 산식**을 검증하는
  *   계산이며 `setContent` 를 호출하지 않는다.
- * - **채택 기준**: 축① 관측 2셀 일치 AND 측정 20행 전건의 곡선 단조 비감소 AND
- *   축② 36/36 전건 일치. 하나라도 불일치 시 채취 중단 — [HarnessResults] 가 실패를 기록하고,
- *   [writeJsonResults] 가 완료성 검사에서 이를 감지해 JSON 을 기록하지 않는다(fail-loud,
- *   부분 산출 금지).
+ * - **채택 기준**: 축① 관측 9토큰(tabs.insert/tabs.layout 각) 전건 일치 AND 측정 20행 전건의
+ *   곡선 단조 비감소 AND 축② 36/36 전건 일치. 하나라도 불일치 시 채취 중단 — [HarnessResults] 가
+ *   실패를 기록하고, [writeJsonResults] 가 완료성 검사에서 이를 감지해 JSON 을 기록하지 않는다
+ *   (fail-loud, 부분 산출 금지).
  *
  * ## JSON `witness.lineCountAxis` 는 `body` 의 사본이다(구조 공시)
  *
@@ -713,24 +713,27 @@ class ChromeFontScaleLineCountHarnessTest {
         )
 
         /**
-         * `tabs.insert` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910, density 280)으로
-         * 확인된 두 셀만 담는다. Material3 `Tab` 은 라벨 슬롯에 좌우 16dp 패딩을 무조건 적용해
-         * 60dp 탭의 실효 라벨 폭이 28dp 로 좁아지고, `INSERT` 라벨은 fs=1.0 에서 `INS`/`ERT` 2줄로
-         * wrap 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다. 나머지 fs 토큰은 이 하니스의
-         * 채취 대상이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은
-         * [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
+         * `tabs.insert` witness 축① 대조 기준 — 실기기 재관측(SM-X910, density 280)으로 확인된
+         * fs 9토큰(80/90/100/108/115/130/150/170/200) 전건을 담는다(`ChromeFontScaleLineCounts`
+         * 표 `tabs.insert` 셀과 동일 원천 — LAYOUT 탭 라벨 줄수 캡처 세션에서 하니스 채취와 교차
+         * 일치 확인). Material3 `Tab` 은 라벨 슬롯에 좌우 16dp 패딩을 무조건 적용해 60dp 탭의
+         * 실효 라벨 폭이 28dp 로 좁아지고, `INSERT` 라벨은 fs=1.0 에서 `INS`/`ERT` 2줄로 wrap
+         * 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다.
          */
-        private val OBSERVED_INSERT_CURVE = mapOf(100 to 2, 115 to 3)
+        private val OBSERVED_INSERT_CURVE = mapOf(
+            80 to 2, 90 to 2, 100 to 2, 108 to 2, 115 to 3, 130 to 3, 150 to 3, 170 to 4, 200 to 5
+        )
 
         /**
-         * `tabs.layout` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910, density 280)으로
-         * 확인된 두 셀만 담는다. `LAYOUT` 은 `INSERT` 와 같은 6자지만 글리프 advance 폭 합이 더
-         * 커(같은 28dp 실효 폭에서 wrap 압력이 크다) fs=1.0/1.15 모두 `LAY`/`OU`/`T` 3줄로 wrap
-         * 된다 — `tabs.insert` 와 접힘 수가 서로 다르므로 별도 곡선으로 분리한다. 나머지 fs
-         * 토큰은 이 하니스의 채취 대상이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은
-         * [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
+         * `tabs.layout` witness 축① 대조 기준 — 실기기 재관측(SM-X910, density 280)으로 확인된
+         * fs 9토큰 전건을 담는다(`ChromeFontScaleLineCounts` 표 `tabs.layout` 셀과 동일 원천).
+         * `LAYOUT` 은 `INSERT` 와 같은 6자지만 글리프 advance 폭 합이 더 커(같은 28dp 실효 폭에서
+         * wrap 압력이 크다) fs=1.0/1.15 모두 `LAY`/`OU`/`T` 3줄로 wrap 된다 — `tabs.insert` 와
+         * 접힘 수가 서로 다르므로 별도 곡선으로 분리한다.
          */
-        private val OBSERVED_LAYOUT_CURVE = mapOf(100 to 3, 115 to 3)
+        private val OBSERVED_LAYOUT_CURVE = mapOf(
+            80 to 2, 90 to 2, 100 to 3, 108 to 3, 115 to 3, 130 to 3, 150 to 4, 170 to 5, 200 to 6
+        )
 
         private const val GROUP_RT1 = "rt1"
         private const val GROUP_1 = "group1"
@@ -803,8 +806,9 @@ class ChromeFontScaleLineCountHarnessTest {
          * 계측 완료 후 단일 JSON 을 `getExternalFilesDir(null)` 에 기록한다(`adb pull` 대상).
          * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
          * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 측정 20행 전건의
-         * 곡선 단조 비감소)를 통과하지 못하거나 witness 축①의 관측 2셀이 실패로 기록됐으면
-         * JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지 않는다).
+         * 곡선 단조 비감소)를 통과하지 못하거나 witness 축①의 관측 9토큰(tabs.insert/tabs.layout
+         * 각) 중 하나라도 실패로 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud —
+         * 부분/오염 산출물을 남기지 않는다).
          */
         @JvmStatic
         @AfterClass

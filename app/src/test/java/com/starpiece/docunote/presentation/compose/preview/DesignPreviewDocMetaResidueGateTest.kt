@@ -93,8 +93,8 @@ class DesignPreviewDocMetaResidueGateTest {
         private const val SELF_FILE_NAME = "DesignPreviewDocMetaResidueGateTest.kt"
 
         /**
-         * 현재 우주는 test 소스셋 66(자기 자신 제외) + androidTest 소스셋 2 + docs 산출물 4 =
-         * 72 규모다(`git ls-files` 실측). 절반 이하로 줄면 우주 정의 결함.
+         * 현재 우주는 test 소스셋 67(자기 자신 제외) + androidTest 소스셋 2 + docs 산출물 4 =
+         * 73 규모다(`git ls-files` 실측). 절반 이하로 줄면 우주 정의 결함.
          */
         private const val MIN_SCANNED_FILES = 40
 

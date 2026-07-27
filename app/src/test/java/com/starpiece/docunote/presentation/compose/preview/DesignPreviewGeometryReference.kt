@@ -171,47 +171,54 @@ object DesignPreviewGeometryReference {
      * [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP](±1 물리 픽셀)와 같다 — 판독 경계의 안티에일리어싱
      * 오차로 설명되는 규모이지, 측정 박스 오류의 징후가 아니다.
      *
-     * # 잔차 성장(밴드 − lc×line-height)에 대한 실증
+     * # 잔차(밴드 − lc×line-height)는 미분해 상태다
      *
      * "밴드 높이 − lc × role line-height" 잔차가 fs=0.8→2.0 구간에서 15.43dp → 52.57dp 로
      * 커진다(`DesignPreviewProfile.spToPx(20.0, fs, ...)` 로 역산한 role line-height 와 위
-     * 절대 곡선으로 직접 계산 가능). 이 잔차를 "M3 컨테이너 수직 패딩(dp 고정 상수)"으로만
-     * 해석하면 상수여야 하는데 실측은 그렇지 않다 — 그러나 이는 측정 박스 오귀속이 아니라 모델
-     * 분해의 문제다: 이 잔차는 고정 컨테이너 패딩뿐 아니라 fs 에 비례해 함께 자라는 줄당 폰트
-     * 메트릭 오버헤드(각 텍스트 줄의 실 렌더 라인 박스가 typescale 토큰이 선언하는 명목
-     * line-height 를 초과하는 몫 — 한국어 혼용 텍스트의 ascent/descent 여유가 대표적 원인이며
-     * sp 스케일과 함께 커진다)를 함께 담기 때문이다. 그 증거로 같은 lineCount 구간 안에서도
-     * (예: fs=1.0→1.08, 둘 다 lc=3) 잔차가 18.86→23.98dp 로 늘어난다 — lc 가 바뀌지 않았는데도
-     * 잔차가 변하는 것은 "패딩만의 상수 항"이라는 가설과 모순되고, "fs 에 비례하는 줄당 오버헤드"
-     * 가설과는 정합한다. 결론: 잔차 성장은 실측 이상이 아니라 모델이 원래 담아야 할 성분(고정
-     * 패딩 + fs-비례 줄당 오버헤드)의 합이며, [TAB_BAND_GROWTH_DELTA_DP] 절대 곡선은 그 두
-     * 성분을 분해하지 않고 합산한 채로 소비한다(분해 모델로의 전환은 전 좌표 재유도 파급이 커서
-     * 별도 결정 사안).
+     * 절대 곡선으로 직접 계산 가능). 같은 lineCount 구간 안에서도(예: fs=1.0→1.08, 둘 다 lc=3)
+     * 잔차가 18.86→23.98dp 로 변해, "M3 컨테이너 수직 패딩(dp 고정 상수)" 단독 가설과는 맞지
+     * 않는다 — 두 점만으로 회귀선을 세우면 절편이 음의 dp 로 나오는 등 잔차를 몇 개의 성분으로
+     * 나누는 시도는 현재 데이터로 뒷받침되지 않는다.
+     *
+     * 이 잔차를 고정 패딩과 fs-비례 오버헤드로 분해하는 모델은 **확정되지 않았다** — 관측 절대
+     * 곡선([TAB_BAND_HEIGHT_BY_LINE_COUNT]/[TAB_BAND_GROWTH_DELTA_DP]) 자체가 값 SSoT 이고,
+     * [tabBandHeightDp] 는 그 곡선을 성분 분해 없이 그대로 소비한다. 성분 분해는 잔여 항으로
+     * 남겨 두고, 필요해지면 재캡처와 함께 별도로 검증한다.
      */
     val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> =
         listOf(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP, 48.0, 78.0, 151.0, 197.0, 256.0)
 
     /**
-     * 탭 밴드 실측 h(fs) 절대 곡선을 `hByLc[0]`(48dp) 대비 델타로 옮긴 값 — fontScale 토큰
-     * (×100 정수) 별. [tabBandHeightDp] 의 `Δnode(fs)` 항, `deltaFloor(fs) = hByLc[0] +
-     * Δnode(fs)` 가 그 fs 시점의 실측 절대 밴드 높이와 정확히 같아지도록 역산했다(raw 절대값을
-     * 직접 소비하지 않고 델타만 쓴다는 delta-정규화 규율은 그대로 유지 — 계산 산식만 이렇게
-     * 노출한다).
+     * 탭 밴드 실측 h(fs) **절대** 높이(dp) — fontScale 토큰(×100 정수) 별, clamp 이전 원천
+     * 값이다. [TAB_BAND_GROWTH_DELTA_DP] 는 이 맵에서 `hByLc[0]`(48.0)을 뺀 값으로 파생되므로
+     * (하한 clamp 만 별도 적용), 재캡처로 이 맵이 갱신되면 델타 맵과 그 값을 소비하는 모든 테스트
+     * 리터럴이 함께 따라간다 — 이 맵이 단일 원천이다.
      *
      * 원천은 실기기 캡처(SM-X910, density 280, capture-session/layout/fs{080..200}
      * -crop.png 9종 전 구간, 재판독 근거는 [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc 참고) — 탭 밴드
-     * 상단부터 바로 아래 구분선까지의 픽셀 거리를 1.75px/dp 로 환산한 절대 높이 47.43/53.71/
-     * 78.86/86.86/90.86/102.86/151.43/197.14/256.57dp 에서 `hByLc[0]`(48.0)을 뺀 값이며,
-     * fs=0.8 지점만 실측(47.43)이 [TAB_ROW_HEIGHT_DP] 하한(48.0) 미만이라(픽셀 경계 판독
-     * 오차 — [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP] 규모, 측정 박스 오류 아님) 델타를 0.0 으로
-     * clamp 했다 — 실 M3 `Tab` 컨테이너가 48dp 미만으로 줄어들 수는 없으므로 이 하한 clamp 는
-     * 모델의 안전 불변식이다.
+     * 상단부터 바로 아래 구분선까지의 픽셀 거리를 1.75px/dp 로 환산한 값이다.
+     */
+    internal val TAB_BAND_ABSOLUTE_CAPTURE_DP: Map<Int, Double> = mapOf(
+        80 to 47.43, 90 to 53.71, 100 to 78.86, 108 to 86.86, 115 to 90.86,
+        130 to 102.86, 150 to 151.43, 170 to 197.14, 200 to 256.57
+    )
+
+    /**
+     * [TAB_BAND_ABSOLUTE_CAPTURE_DP] 를 `hByLc[0]`(48dp) 대비 델타로 옮긴 값 — [tabBandHeightDp]
+     * 의 `Δnode(fs)` 항, `deltaFloor(fs) = hByLc[0] + Δnode(fs)` 가 그 fs 시점의 실측 절대 밴드
+     * 높이와 정확히 같아지도록 파생했다(raw 절대값을 직접 소비하지 않고 델타만 쓴다는
+     * delta-정규화 규율은 그대로 유지 — 계산 산식만 이렇게 노출한다).
+     *
+     * fs=0.8 지점만 원천(47.43)이 [TAB_ROW_HEIGHT_DP] 하한(48.0) 미만이라(픽셀 경계 판독 오차 —
+     * [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP] 규모, 측정 박스 오류 아님) 델타를 0.0 으로 clamp
+     * 한다 — 실 M3 `Tab` 컨테이너가 48dp 미만으로 줄어들 수는 없으므로 이 하한 clamp 는 모델의
+     * 안전 불변식이다.
      *
      * 이 곡선은 lineCount 가 몇 줄이든(같은 lc 구간 안에서도) fs 증가에 따라 계속 자라는 연속
      * 성장을 담아, [tabBandHeightDp] 의 `max(hByLc[lc-1], deltaFloor(fs))` 가 lc 구간 경계
      * 내부에서도 fs 증가에 단조 비감소로 반응하게 한다 — `hByLc` 만으로는(같은 lc 구간에서 상수
-     * 이므로) 이 연속성이 성립하지 않는다. 이 연속 성장의 실증(고정 패딩 + fs-비례 줄당 오버헤드
-     * 합산)은 [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc "잔차 성장" 절 참고.
+     * 이므로) 이 연속성이 성립하지 않는다. 잔차 성분 분해는 미확정 상태다
+     * ([TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc "잔차" 절 참고).
      *
      * 이전 값(F12 9점 Robolectric pin, `ToolbarPanelFontScaleProbeTest` 참고 — 52/54/56/57/58/
      * 59/62/64/72dp, lineCount 가 9단계 전 구간 1로 고정된 이 환경의 순수 폰트 메트릭 성장분)은
@@ -219,10 +226,15 @@ object DesignPreviewGeometryReference {
      * 탭 밴드 EN-7 축이 그 값을 여전히 별도 오라클로 보유하며, 이 실측 곡선이 그 값을 항상
      * 상회함을 대조한다(더 이상 "구조적 항등"이 아니라 두 독립 원천 사이의 실 하한 대조).
      */
-    val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> = mapOf(
-        80 to 0.0, 90 to 5.71, 100 to 30.86, 108 to 38.86, 115 to 42.86,
-        130 to 54.86, 150 to 103.43, 170 to 149.14, 200 to 208.57
-    )
+    val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> =
+        TAB_BAND_ABSOLUTE_CAPTURE_DP.mapValues { (_, absoluteDp) ->
+            // 소수 둘째 자리로 반올림한다 — 원천·산출 리터럴 모두 소수 둘째 자리 표기라, 반올림
+            // 없이 그대로 빼면 이진 부동소수 표현 오차(예: 53.71 − 48.0 = 5.710000000000001)가
+            // 하위 소비처(GEO.tabBandDeltaDp 직렬화 등)에 그대로 전파돼 커밋 산출물이 표기상
+            // 동일한 값인데도 byte 단위로 갈라진다.
+            val delta = absoluteDp - TAB_BAND_HEIGHT_BY_LINE_COUNT[0]
+            maxOf(0.0, Math.round(delta * 100) / 100.0)
+        }
 
     /**
      * [rows] 를 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 의 `advance` 산술과 동일한
