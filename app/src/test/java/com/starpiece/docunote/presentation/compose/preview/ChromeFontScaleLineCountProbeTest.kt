@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
  * [ToolbarPanelFontScaleProbeTest](RT-1, fontScale 축)와 [SwitchRowWrapPreProbeTest](RT-3
  * subtitle, width 축)가 각각 독립 축으로 확인한 "이 Robolectric 환경은 텍스트 폭 제약 기반
  * 자동 wrap 을 계산하지 않는다"는 구조적 한계를, 이 클래스는 계급 A 나머지 전 인스턴스
- * (RT-3 나머지 3 텍스트 + RT-4 Segmented 라벨 6그룹 20라벨 + RT-8 버튼 라벨 3개 —
+ * (RT-3 4 + RT-4 18 + RT-8 3 —
  * [ChromeFontScaleLineCounts.ROW_COUNT] − RT-1 4행 = 25행)로 fontScale 9단계 전 구간
  * 확장 재확인한다.
  *

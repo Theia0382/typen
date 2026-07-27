@@ -198,7 +198,7 @@ class DesignPreviewGeometryEngineElementZipGateTest {
                 }
             }
 
-            // 정확 총량 pin — 11행/34셀 × 5밀도 × Light/Dark 2 = 110행/340셀(census §2.2.4,
+            // 정확 총량 pin — 11행/34셀 × 5밀도 × Light/Dark 2 = 110행/340셀(census 실측,
             // `chrome-segment` 실 DOM 340 = 34×5×L/D 교차 검산과 일치).
             assertWithMessage("kids 보유 요소 수가 정확 총량 pin(110) 과 다르다 — 스코프 붕괴 또는 segmented 구성 변화")
                 .that(checkedElementsWithKids).isEqualTo(110)

@@ -353,7 +353,7 @@ class DesignPreviewCssTypographyPairGateTest {
          * 축 B role 별 인라인 var font-size 분포 pin — paired 3 사이트 실태(title-large 110 +
          * headline-small 10 = 120, 기 triple 이라 tracking·weight+tracking 만 증분) + unpaired
          * 190(label-small 120 세그먼트 `sizeOverride` + body-small 60 카드 크기·수정일 + body-medium
-         * 10 빈 상태 부제, §2.1.2). 합 310 — 실측 role 분포 자체가 이 표와 달라지면 우주 유도
+         * 10 빈 상태 부제). 합 310 — 실측 role 분포 자체가 이 표와 달라지면 우주 유도
          * 결함(신규/소실 인라인 var 사이트)이지 기대치 조정 대상이 아니다.
          */
         val INLINE_VAR_ROLE_PIN: Map<String, Int> = mapOf(

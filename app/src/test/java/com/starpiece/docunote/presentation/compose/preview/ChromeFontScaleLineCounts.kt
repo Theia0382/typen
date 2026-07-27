@@ -88,10 +88,14 @@ data class LineCountCell(val lineCount: Int, val provenance: GeometryCellProvena
  *
  * lineCount **측정 의미론은 실기기 truth 단독**이다 — 이 표가 값 SSoT 이고, CSS 목업(`α` 경로,
  * `overflow-wrap: anywhere`)은 그 값이 정한 박스 안에서 글리프가 시각적으로 근사 배치되도록
- * 보조할 뿐 truth 원천이 아니다. 다만 이모지·심볼 글리프의 SVG 미러 전환과 세그먼트 선택 weight
- * 리터럴 정리가 아직 집행 전이라, 브라우저 `α` 근사의 절단점이 실기기 실측 절단점과 완전히
- * 일치하지 않는 잔여 구간(C6 근사 미러 한계)이 이 시점에는 남아 있다 — 그 분기 소멸 확정은
- * 후속 Stage 의 몫이다.
+ * 보조할 뿐 truth 원천이 아니다. 이모지·심볼 글리프의 SVG 미러 전환(cmap 부재 14종), 한글
+ * 서브셋 재추출, 세그먼트 선택 셀의 접두 아이콘 Check SVG 전환, `.chrome-segment--selected`
+ * font-weight 리터럴 제거(base var 단일 굵기로 선택/비선택 통일), quadruple 짝 선언(size·
+ * line-height·weight·tracking)의 세그먼트 적용이 모두 집행된 현재, `α` 근사가 실기기 실측과
+ * 갈라지던 요인은 전부 소거됐다 — 브라우저 `α` 근사의 절단점과 실기기 실측 절단점 사이의 분기는
+ * 소멸했다. 남는 잔여 계상은 하나뿐이다: 실기기의 sp-절대 tracking(값 SSoT 사슬이 읽는 실 M3
+ * 토큰)과 목업의 em-비례 tracking 사상(C2) 사이에, 비선형 fontScale 변환 구간(f≥1.03)에서
+ * 발생하는 2차 항 근사 오차 — px 단위로는 미세해 육안 절단점에는 영향하지 않는다.
  */
 object ChromeFontScaleLineCounts {
 
@@ -108,11 +112,11 @@ object ChromeFontScaleLineCounts {
     private fun harnessRow(vararg lineCounts: Int): Map<Int, LineCountCell> =
         deviceRow(GeometryCellProvenance.DEVICE_HARNESS, *lineCounts)
 
-    /** RT-1 INSERT — 실기기 재관측 확정 곡선(§ChromeFontScaleLineCounts KDoc — 오귀속 정정). */
+    /** RT-1 INSERT — 실기기 재관측 확정 곡선(위 클래스 KDoc — 오귀속 정정). */
     private fun tabInsertRow(): Map<Int, LineCountCell> =
         deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 2, 2, 2, 2, 3, 3, 3, 4, 5)
 
-    /** RT-1 LAYOUT — 실기기 재관측 확정 곡선(§ChromeFontScaleLineCounts KDoc — 오귀속 정정). */
+    /** RT-1 LAYOUT — 실기기 재관측 확정 곡선(위 클래스 KDoc — 오귀속 정정). */
     private fun tabLayoutRow(): Map<Int, LineCountCell> =
         deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 2, 2, 3, 3, 3, 3, 4, 5, 6)
 

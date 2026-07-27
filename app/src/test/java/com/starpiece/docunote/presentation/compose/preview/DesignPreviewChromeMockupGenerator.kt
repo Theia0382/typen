@@ -88,7 +88,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
      * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
      * 없다 — 이 산식은 근사이며, 셀 폭 축은 oracle 대상에서 제외한다(텍스트 파생 축의
-     * x축 연장, `ChromeControlDimensionParityTest` §대상 축 제외 KDoc).
+     * x축 연장 — `ChromeControlDimensionParityTest` 의 동일 축 제외 KDoc 참고).
      */
     private fun shapeGridCellWidth(label: String): Double =
         2 * 12.0 + maxOf(SHAPE_GRID_ICON_DP, label.length * 11.0)
@@ -408,7 +408,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `TextFieldDefaults.MinHeight` — 드롭다운·여백 필드 공용(동일 토큰). */
         private const val TEXTFIELD_HEIGHT_DP = 56.0
 
-        // ===== 세로 성장 산식의 vPad 항(§2.2 — M3 바이트코드 javap 실측, 텍스트 결합 높이
+        // ===== 세로 성장 산식의 vPad 항(M3 바이트코드 javap 실측, 텍스트 결합 높이
         // 위에 더해지는 fs-불변 수직 상수) =====
 
         /**
@@ -1952,7 +1952,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 // 슬롯) — floating label(bodySmall, `.chrome-sublabel`)은 셀보다 훨씬 작아
                 // 행 높이 산식에 참여시키면(SUM/MAX 무엇이든) 셀 성장분에 항상 종속돼 자기 role
                 // 성장을 반영하지 못한다. 그래서 floating label 은 [RowRecord.texts] 밖에 두고
-                // [ElementHeightMode.Text] 로 독립 추종시킨다(§2.1.2 — TEXT(role) 신설 근거).
+                // [ElementHeightMode.Text] 로 독립 추종시킨다(TEXT(role) 도입 근거).
                 recorder.record(
                     kind = "textFieldGridRow",
                     growthClass = RowGrowthClass.B,

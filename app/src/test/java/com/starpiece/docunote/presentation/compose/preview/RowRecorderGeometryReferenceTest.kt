@@ -283,12 +283,12 @@ class RowRecorderGeometryReferenceTest {
         }
     }
 
-    // ===== 표↔계급 계약 확장(§2.1.4) — 4탭 대표 변형 + libraryEmptyState 전체 census =====
+    // ===== 표↔계급 계약 확장 — 4탭 대표 변형 + libraryEmptyState 전체 census =====
     // census 수집([allChromeCensusRecords])은 이 클래스와 EN-3 축①
     // ([DesignPreviewGeometryEngineTextRoleCoverageGateTest]) 이 공유하는 SSoT다(ChromeCensusRecords.kt).
 
     /**
-     * §2.1.1 invariant — lcRef 보유 텍스트 슬롯이 있으면 반드시 계급 A, 계급 B 행은 lcRef 를
+     * 불변식 — lcRef 보유 텍스트 슬롯이 있으면 반드시 계급 A, 계급 B 행은 lcRef 를
      * 전혀 보유하지 않는다. [RowGrowthClass.forTexts] 가 이 invariant 를 유도하므로, 이 테스트는
      * "유도 함수가 옳다"가 아니라 "실 [DesignPreviewChromeMockupGenerator] 호출부가 유도 함수를
      * 실제로 쓴다"를 확인하는 배선 오라클이다(호출부가 계급을 손전사로 되돌리면 이 테스트가
@@ -326,7 +326,7 @@ class RowRecorderGeometryReferenceTest {
     }
 
     /**
-     * emit↔record 폐쇄(§2.1.2) — kind 가 텍스트-역할 CSS class(font-size 보유 `.chrome-*`)를
+     * emit↔record 폐쇄 — kind 가 텍스트-역할 CSS class(font-size 보유 `.chrome-*`)를
      * emit 하면 그 kind 의 [RowRecord.texts] 는 비어있지 않아야 한다. `RowRecorder.record` 의
      * 가드([RowGrowthClass.forTexts] 사용 강제)는 "texts 보유 ⟹ 계급 growing" 방향만 막는다 —
      * 이 표는 그 반대 방향(텍스트-역할 div 를 emit 하면서 texts 인자 자체를 누락)을 막는다.

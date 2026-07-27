@@ -717,7 +717,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      *
      * 셀 높이 54dp(94.50px) = v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16
      * (`InsertTab.kt:722-743` 고정 dp 합산). 텍스트 파생인 셀 **폭**과 달리 높이는 고정 dp
-     * 합산이라 §대상 축 제외(정직한 한계)의 대상이 아니다 — pin 시점에 emit 이 이미 목표값과
+     * 합산이라 대상 축 제외(정직한 한계)의 대상이 아니다 — pin 시점에 emit 이 이미 목표값과
      * 일치해 pre-fix RED 가 없는 순수 회귀 봉인 pin 이며, 이후 54dp 에서 이탈하는 회귀만
      * RED 로 잡는다.
      */

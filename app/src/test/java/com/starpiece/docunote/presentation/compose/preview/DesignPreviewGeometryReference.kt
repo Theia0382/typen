@@ -188,7 +188,7 @@ object DesignPreviewGeometryReference {
      * 잡지 못한다 — 그래서 이 함수는 그 상수와, 실측 절대 밴드 높이 곡선을 `hByLc[0]` 대비
      * 델타로 옮긴 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 동시에 만족하는 하한으로 산출한다.
      * `lc(fs)` 는 [rows] 의 텍스트 슬롯 중 그 fs 에서 가장 큰 줄 수([ChromeFontScaleLineCounts]
-     * 조회)다. `tabs.insert`/`tabs.layout` 이 이제 fs=1.0 에서도 2~3줄로 접히므로(§ 실
+     * 조회)다. `tabs.insert`/`tabs.layout` 이 이제 fs=1.0 에서도 2~3줄로 접히므로(실
      * M3 `Tab` 라벨 슬롯 좌우 16dp 패딩 반영), fs=1.0 밴드 높이는 더 이상 `hByLc[0]`(48dp)로
      * 수렴하지 않는다 — 그 값은 lc=1 인 이론적 경우에만 성립하는 앵커다.
      *

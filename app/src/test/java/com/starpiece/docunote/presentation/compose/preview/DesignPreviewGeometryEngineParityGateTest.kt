@@ -239,7 +239,7 @@ class DesignPreviewGeometryEngineParityGateTest {
             .that(comparedRows).isEqualTo(5355)
         assertWithMessage("검사된 탭 밴드 수가 정확 총량 pin(45x9) 과 다르다")
             .that(comparedBands).isEqualTo(405)
-        // kids 축 정확 총량 pin — 11행/34셀(census §2.2.4) x 5밀도 x fs 9 = 495행/1530셀.
+        // kids 축 정확 총량 pin — 11행/34셀(census 실측) x 5밀도 x fs 9 = 495행/1530셀.
         assertWithMessage("kids 보유 요소 수가 정확 총량 pin(495) 과 다르다").that(comparedKidsElements).isEqualTo(495)
         assertWithMessage("검사된 kids 셀 수가 정확 총량 pin(1530) 과 다르다").that(comparedKidsCells).isEqualTo(1530)
         assertWithMessage("독립 리터럴 앵커가 실행되지 않았다 — 대상 조합(fs=1.0/240dpi/DRAW_DEFAULT) 이 유실됐다")

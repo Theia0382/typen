@@ -13,7 +13,7 @@ import org.junit.Test
  * `GEO.provenance` 는 [DesignPreviewGeometryEngineGenerator.provenanceLiteral] KDoc 이 확정
  * 기록한 대로 객체 리터럴 키 emit + Kotlin 브리지(이 스위트) 소비뿐이다 — 엔진 텍스트
  * (`compute`/`apply`)는 이 필드를 `.provenance` 멤버 접근으로 읽지 않으므로
- * `EngineAllowlistScanner.ALLOWED_GENERIC_MEMBERS` 증설 대상이 아니다(§2.2.4 kids·ci 파급과
+ * `EngineAllowlistScanner.ALLOWED_GENERIC_MEMBERS` 증설 대상이 아니다(kids·ci 파급과
  * 달리 이 필드는 값 층 데이터로만 존재한다).
  */
 class DesignPreviewGeometryEngineProvenanceGateTest {

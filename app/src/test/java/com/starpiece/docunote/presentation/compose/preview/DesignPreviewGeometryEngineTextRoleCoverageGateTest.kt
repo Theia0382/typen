@@ -112,7 +112,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
     /**
      * 22종 중 부모 요소 자신(패널-직속)은 커버 표 밖이나, 그 실 DOM 문서 순서상 직속 자식
      * (중첩 셀)이 22종에 속하는 kind → (부모 요소 지역 인덱스 → 중첩 자식 class 명) 사상
-     * (D74=A/D75=B). [NestedCellHeightMode] 값 도메인이 `ROW` 단일이라(§[NestedCell] KDoc)
+     * (D74=A/D75=B). [NestedCellHeightMode] 값 도메인이 `ROW` 단일이라([NestedCell] KDoc 참고)
      * "미등록"([RowElement.nestedCells] 부재)만이 검출 가능한 위반 형태다 — 패널-직속 축의
      * `heightMode NONE` 상당의 위장은 이 스키마 자체가 표현할 수 없다.
      */
@@ -255,7 +255,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
      * 대상이면서 그 유일한 텍스트 콘텐츠는 자식에 있는데 자식을 면제한다는 논리는 성립하지
      * 않는다). D74=A 의 2단 서수 스키마가 중첩 자식에 개별 [NestedCell] 주소를 부여해
      * fs-파라메트릭 높이 재기입 대상이 됐으므로(D75=B), [NESTED_KIND_ELEMENT_CLASSES] 를 통해
-     * 커버 집합으로 이동했다(§2.3.1/§2.3.2).
+     * 커버 집합으로 이동했다.
      */
     private val EXEMPT_CLASSES: Map<String, MachineVerifiedExemption> = mapOf(
         // (i) static 스코프 — DesignPreviewChromeMockupGenerator.kt:1966-1978(card-meta, LIBRARY
@@ -361,7 +361,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
         ).that(classInstanceCountEqualsDensityTaggedSectionCount(fabricated, "badge")).isFalse()
     }
 
-    // ===== 축② — containment 합성(§2.5.2), 요소 단위 세로 재무장(D75=B) + 가로 CT-3 위임 =====
+    // ===== 축② — containment 합성, 요소 단위 세로 재무장(D75=B) + 가로 CT-3 위임 =====
 
     // 밀도별 패널 세로 예산은 DS5b 와 공유하는 단일 정의 [EDITOR_PANEL_HEIGHT_DP_TABLE]
     // (GeometryEngineTestSupport.kt) 를 소비한다 — 동일 판정 기준 값의 이원 보유 drift 차단.
@@ -400,7 +400,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
 
     /**
      * [computedEl] 의 top + [heightPx] 가 [budgetPx] 를 넘으면 위반 메시지, 아니면 `null`.
-     * **정밀도 혼합 tolerance**(§2.3.1) — `r`/`t` 요소([computedEl.height] non-null, compute
+     * **정밀도 혼합 tolerance** — `r`/`t` 요소([computedEl.height] non-null, compute
      * full precision 산출)는 기존 여유 0.01 을, `n` 요소([computedEl.height] null, [resolvedElementHeightPx]
      * 의 파서 실측 경로 — formatPx 2자리 반올림, ±0.005)는 반올림 상계를 더한 [NESTED_SYNTH_EPS]
      * (0.015)를 쓴다. 실검사와 자기검증 RED(아래)가 공유하는 유일한 판정 지점이다.
@@ -517,7 +517,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
     }
 
     /**
-     * 축② 중첩 셀 항등 pin(D75=B, §2.3.1) — cellBottom = 컨테이너 top + rh ≡ 행 bottom(구성
+     * 축② 중첩 셀 항등 pin(D75=B) — cellBottom = 컨테이너 top + rh ≡ 행 bottom(구성
      * 항등, 엔진 `computeRowElements` 가 kid.height 와 entry.height 를 동일 `rh*section.s` 로
      * 산출)이므로, 별도 예산 검사 대신 [JsComputedNestedCell.height] 가 소속 행의
      * [JsComputedRow.height] 와 정확히 같다는 항등 pin 1건으로 계상한다 — D74=A 가 만든 셀
@@ -583,7 +583,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          */
         const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6958
 
-        /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀(§2.2.4) × fs 9. */
+        /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9
     }
 }

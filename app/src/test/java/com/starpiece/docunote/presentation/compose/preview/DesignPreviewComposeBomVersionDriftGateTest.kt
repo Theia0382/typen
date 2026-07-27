@@ -6,16 +6,16 @@ import java.io.File
 
 /**
  * D84 spike 판정 기록 — [DesignPreviewIconVectorSerializer] 로 `Icons.Outlined.Description`/
- * `Icons.Filled.MoreVert` 를 직렬화해 Investigation §3.1.3 javap 리터럴과
+ * `Icons.Filled.MoreVert` 를 직렬화해 javap 실측 리터럴과
  * [svgPathDataEquivalent] 로 대조한 결과, **MoreVert 는 정규화 동치가 성립했으나
  * Description 은 성립하지 않았다** — spike 는 두 표본 모두의 GREEN 을 요구하므로 판정은
- * 실패, D84=B(SVG path 원천 = javap 손전사 리터럴)로 전환한다(§2.5.1 사전 확정 분기).
+ * 실패, D84=B(SVG path 원천 = javap 손전사 리터럴)로 전환한다(사전 확정 분기).
  *
  * **불일치 원문**(정규화 완화·리터럴 수정 없이 그대로 보존):
  * - 직렬화 산출: `M8,16h8v2L8,18zM8,12h8v2L8,14zM14,2L6,2c-1.1,0,-2,0.9,-2,2v16c0,1.1,0.89,2,1.99,2` +
  *   `L18,22c1.1,0,2,-0.9,2,-2L20,8l-6,-6zM18,20L6,20L6,4h7v5h5v11z`(포맷 리터럴은
  *   [DesignPreviewIconVectorSerializer] emit 그대로, 소수 3자리 고정)
- * - javap 리터럴(Investigation §3.1.3): `M8 16h8v2H8z M8 12h8v2H8z M14 2H6c-1.1 0-2 .9-2 2v16` +
+ * - javap 리터럴(실측 기록): `M8 16h8v2H8z M8 12h8v2H8z M14 2H6c-1.1 0-2 .9-2 2v16` +
  *   `c0 1.1.89 2 1.99 2h12c1.1 0 2-.9 2-2V8l-6-6z M18 20H6V4h7v5h5v11z`
  * - **원인**: 세 번째 subpath 중간에서 두 표기가 서로 다른 절대점으로 수렴한다 — 리터럴은
  *   두 번째 curve 종점(4,20)+curveRelative(...,1.99,2)=(5.99,22)에서 `h12`(→17.99,22)로
@@ -27,7 +27,7 @@ import java.io.File
  *   독립 증거다(직렬화기·정규화 함수 자체의 결함이 아니다 — [DesignPreviewIconVectorSerializerTest]
  *   가 MoreVert·throw 경로 전건을 별도로 검증한다).
  *
- * **B 경로에서 drift 게이트는 비-vacuous 로 재정의된다**(§2.5.1) — 런타임 산출과 대조할
+ * **B 경로에서 drift 게이트는 비-vacuous 로 재정의된다** — 런타임 산출과 대조할
  * 손전사 리터럴이 이 시점엔 spike 대조 기록(위 문단)뿐이라 자기 대조는 무검출이므로, 이
  * 게이트는 대신 **compose BOM 버전 결속**을 기계 단언한다: `material-icons-extended`
  * (`app/build.gradle.kts:132`)는 무버전 선언(BOM 관리)이고 `gradle/libs.versions.toml` 에는
@@ -50,7 +50,7 @@ class DesignPreviewComposeBomVersionDriftGateTest {
         val actual = extractComposeBomVersion(buildGradleSource)
         assertWithMessage(
             "compose-bom 버전이 D84 spike 측정 시점(${RECORDED_BOM_VERSION})과 달라졌다 — " +
-                "javap 리터럴 재측정 필요(§2.5.1 B 경로 drift 게이트)",
+                "javap 리터럴 재측정 필요(B 경로 drift 게이트)",
         )
             .that(actual)
             .isEqualTo(RECORDED_BOM_VERSION)
