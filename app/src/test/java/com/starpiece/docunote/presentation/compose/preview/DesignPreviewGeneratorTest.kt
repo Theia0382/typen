@@ -81,6 +81,33 @@ class DesignPreviewGeneratorTest : BaseTest() {
             .joinToString("") { "%02x".format(it) }
 
     /**
+     * 재생성 경로에 `.stage` 서브트리 문자 census 기계 수집 도구를 편입한다 — 커밋 산출물이
+     * 실제로 쓰는 문자 전수를 [DesignPreviewSubsetCensus] 로 산출해 `pyftsubset --text-file`
+     * 입력 형식으로 `docs/design-preview/fonts/subset-chars.txt` 에 emit 한다.
+     * [DesignPreviewSubsetCmapCoverageGateTest] 가 같은 census 함수를 소비하므로 이원 구현이
+     * 아니며, 수기 라벨 목록(`subset-labels.txt`, 폐지됨)을 이 기계 산출물이 대체한다.
+     *
+     * index.html 과 동일한 byte 결정론 round-trip pin — census 가 변했는데 이 파일이
+     * 재생성·재커밋되지 않은 스테일 상태를 RED 로 잡는다.
+     */
+    @Test
+    fun `stage 서브트리 문자 census 를 subset-chars txt 로 emit 한다 — 커밋본과 byte 동일`() {
+        val charsText = DesignPreviewSubsetCensus.stageCharsText(generatedHtml)
+        val outputFile = File(DesignPreviewFontEmbed.findRepoRoot(), "docs/design-preview/fonts/subset-chars.txt")
+
+        val committedBytes = outputFile.takeIf { it.exists() }?.readBytes()
+        outputFile.writeText(charsText, Charsets.UTF_8)
+
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+        assertWithMessage(
+            "커밋된 docs/design-preview/fonts/subset-chars.txt 가 생성본과 byte 불일치(스테일 census) — " +
+                "이 실행이 파일을 생성본으로 갱신했으므로, 산출물 diff 를 확인·커밋한 뒤 재실행하라"
+        ).that(committedBytes?.let { sha256Hex(it) })
+            .isEqualTo(sha256Hex(charsText.toByteArray(Charsets.UTF_8)))
+    }
+
+    /**
      * [DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP] 손전사 리터럴 표의 drift 게이트 —
      * 등재된 전 역할의 sp 값이 반사 스냅샷([DesignTokenReflector] 가 실 `Typography.kt` 에서
      * 얻은 [TypeStyleToken.lineHeightSp])과 정확히 일치해야 한다. 참조 기하는 순수 JUnit

@@ -25,24 +25,47 @@ internal object DesignPreviewSubsetCensus {
         "&apos;" to "'"
     )
 
-    /** [html] 전체에서 `.stage` 서브트리 텍스트 노드가 사용하는 코드포인트 전수(중복 제거 집합). */
-    fun stageCodePoints(html: String): Set<Int> {
-        val codePoints = mutableSetOf<Int>()
+    /**
+     * [html] 안의 `.stage` 서브트리 원본 조각(여는/닫는 `<section>` 태그 포함) 전수 — 섹션
+     * 경계 탐색 로직을 [stageCodePoints] 와 공유해, `.stage` 폐쇄(closure) 검증처럼 섹션 경계
+     * 자체가 필요한 소비자가 별도로 경계 탐색을 재구현하지 않게 한다(이원 구현 금지).
+     */
+    fun stageSections(html: String): List<String> {
+        val sections = mutableListOf<String>()
         var searchFrom = 0
         while (true) {
             val openMatch = SECTION_OPEN.find(html, searchFrom) ?: break
-            val contentStart = openMatch.range.last + 1
-            val closeIndex = html.indexOf(SECTION_CLOSE, contentStart)
+            val closeIndex = html.indexOf(SECTION_CLOSE, openMatch.range.last + 1)
             check(closeIndex >= 0) {
                 "섹션의 닫는 </section> 을 찾을 수 없음 (open at ${openMatch.range.first})"
             }
-            val content = html.substring(contentStart, closeIndex)
+            val sectionEnd = closeIndex + SECTION_CLOSE.length
+            sections += html.substring(openMatch.range.first, sectionEnd)
+            searchFrom = sectionEnd
+        }
+        return sections
+    }
+
+    /** [html] 전체에서 `.stage` 서브트리 텍스트 노드가 사용하는 코드포인트 전수(중복 제거 집합). */
+    fun stageCodePoints(html: String): Set<Int> {
+        val codePoints = mutableSetOf<Int>()
+        for (section in stageSections(html)) {
+            val contentStart = SECTION_OPEN.find(section)?.range?.last?.plus(1)
+                ?: error("stageSections 가 반환한 조각이 여는 <section> 태그로 시작하지 않음")
+            val content = section.substring(contentStart, section.length - SECTION_CLOSE.length)
             val text = decodeEntities(TAG.replace(content, ""))
             codePoints += textCodePoints(text)
-            searchFrom = closeIndex + SECTION_CLOSE.length
         }
         return codePoints
     }
+
+    /**
+     * [html] 의 `.stage` 서브트리 문자 census 를 코드포인트 오름차순으로 이어붙인 문자열 —
+     * `pyftsubset --text-file` 입력 형식이며, `docs/design-preview/fonts/subset-chars.txt` 로
+     * emit 되는 문자열이 정확히 이 값이다.
+     */
+    fun stageCharsText(html: String): String =
+        stageCodePoints(html).sorted().joinToString(separator = "") { String(Character.toChars(it)) }
 
     /** [text] 의 코드포인트 전수(서로게이트 쌍을 올바른 단일 코드포인트로 병합, 제어문자 제외). */
     private fun textCodePoints(text: String): Set<Int> {

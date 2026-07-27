@@ -75,10 +75,13 @@ CSS 커스텀 프로퍼티(변수) 이름은 컴파일된 테마 객체의 역�
 
 **폰트 자산 예외**: 위 원칙은 색·치수·이름의 전사(transcription)에 적용되며, 폰트 자형(glyph) 자산에는 다음 예외가 적용된다. Docunote 앱 내장 Noto 전체 폰트는 용량이 커서(수십 MB) 프리뷰에 그대로 인라인 임베드할 수 없다. 대신 프리뷰가 실제로 표시하는 라벨 문자 집합(탭 이름, 버튼 라벨, 다이얼로그 문구 등 짧은 고정 텍스트)만 `pyftsubset` 으로 사전 추출한 서브셋 폰트 파일을 별도 수동 단계로 만들어 리포지토리에 커밋한다. 생성기는 이 커밋된 서브셋 파일을 읽어 data URI 로 인라인한다(값 전사가 아니라 자산 준비 단계이므로 C5 의 "생성기만 만든다" 원칙의 예외로 다룬다). 라벨 텍스트가 바뀌어 서브셋에 없는 문자가 필요해지면 서브셋을 다음 절차로 재생성한다.
 
-1. 프리뷰가 표시하는 모든 chrome 라벨 문자열을 수집한다(생성기 소스의 라벨 리터럴 전수).
-2. `pyftsubset <원본 Noto 폰트> --text="<수집한 문자 전체>" --output-file=<서브셋 경로> --flavor=woff2` 로 서브셋을 추출한다.
-3. 서브셋 산출물을 `docs/design-preview/fonts/` 아래 커밋한다.
-4. 생성기가 새 서브셋 파일을 소비하도록 재실행해 `index.html` 을 재생성·재커밋한다.
+**커버리지 검증**: 사람이 라벨 목록을 손으로 옮겨 적으면 검증되지 않는 누락이 생긴다(예: 새 라벨 추가 시 서브셋 갱신 누락). 생성기는 재생성 경로에서 `.stage` 서브트리 텍스트 노드 문자 전수를 기계 수집해 `docs/design-preview/fonts/subset-chars.txt`(1단계 입력 파일 자체)로 emit 하고, 이 census 를 대상으로 사이드카(`docs/design-preview/fonts/subset-cmap.txt` — 면별 코드포인트 목록 + 면별 SHA-256)와 커밋 폰트 파일이 실제로 그 문자 전수를 커버하는지 게이트가 상시 검증한다. 사람이 유지하는 라벨 목록은 두지 않는다.
+
+1. 재생성 경로가 emit 한 `docs/design-preview/fonts/subset-chars.txt`(커밋 산출물 `.stage` 서브트리 텍스트 노드 문자 전수 — 생성기가 기계 수집)를 확인한다.
+2. `pyftsubset <원본 Noto 폰트> --text-file=docs/design-preview/fonts/subset-chars.txt --output-file=<서브셋 경로> --flavor=woff2` 로 regular/bold 서브셋을 각각 추출한다.
+3. 각 서브셋 파일의 cmap(`fontTools.ttLib.TTFont.getBestCmap()`)과 SHA-256 을 산출해 사이드카(`docs/design-preview/fonts/subset-cmap.txt` — 면별 코드포인트 hex 정렬 목록 2개 + 면별 SHA-256 헤더)를 갱신한다.
+4. 서브셋 산출물과 사이드카를 `docs/design-preview/fonts/` 아래 커밋한다.
+5. 생성기가 새 서브셋 파일을 소비하도록 재실행해 `index.html` 을 재생성·재커밋한다.
 
 `pyftsubset` 이 설치되지 않았거나 서브셋 추출이 실패하는 환경에서는, 프리뷰는 시스템 근사 폰트 스택(`sans-serif` 등)으로 대체하고 산출물에 "폰트 근사 — 자형 판정은 실기기" 배너를 추가한다. 이 경우에도 `--md-sys-typescale-*-font` 변수 값 자체는 실제 chrome 폰트 패밀리 이름을 정확히 가리킨다(렌더 충실도만 근사).
 
