@@ -152,10 +152,12 @@ import kotlin.math.abs
  * # 교정 게이트 — witness 2축
  *
  * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을, 실기기 screencap
- *   재관측으로 확인된 두 셀([OBSERVED_INSERT_LAYOUT_CURVE] — density 280, Material3 `Tab`
- *   라벨 슬롯 좌우 16dp 패딩으로 60dp 탭의 실효 폭이 28dp 임을 반영해 fs=1.0→2줄, fs=1.15→3줄)에
- *   한해서만 정확값으로 대조한다. 나머지 7개 fs 토큰(0.8/0.9/1.08/1.3/1.5/1.7/2.0)은 실기기로
- *   확인된 적 없는 외삽 구간이라, 이 하니스에게는 검증 기준이 아니라 **채취 대상**(truth)이다
+ *   재관측으로 확인된 두 셀씩([OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE] — density 280,
+ *   Material3 `Tab` 라벨 슬롯 좌우 16dp 패딩으로 60dp 탭의 실효 폭이 28dp 임을 반영, `tabs.insert`
+ *   는 fs=1.0→2줄·fs=1.15→3줄, `tabs.layout` 은 fs=1.0/1.15 모두 3줄 — 두 탭의 접힘 수가 서로
+ *   달라 탭별 곡선으로 분리)에 한해서만 정확값으로 대조한다. 나머지 7개 fs 토큰(0.8/0.9/1.08/1.3/
+ *   1.5/1.7/2.0)은 실기기로 확인된 적 없는 외삽 구간이라, 이 하니스에게는 검증 기준이 아니라 **채취
+ *   대상**(truth)이다
  *   — 여기에 정확값을 단언하면 미관측 추정을 실측인 양 취급하는 오류가 된다. 대신
  *   [isLineCountCurveNonDecreasing] 이 9 fs 토큰 전 구간의 lineCount 곡선이 fs 증가에
  *   따라 비감소(non-decreasing)함을 구조적으로 검증한다 — 정확한 줄바꿈 경계를 모르는
@@ -275,16 +277,17 @@ class ChromeFontScaleLineCountHarnessTest {
         HarnessResults.recordLineCount("tabs.home", fsToken, home)
         HarnessResults.recordLineCount("tabs.draw", fsToken, draw)
 
-        val expected = OBSERVED_INSERT_LAYOUT_CURVE[fsToken]
-        if (expected != null) {
-            val axisOk = insert == expected && layout == expected
+        val expectedInsert = OBSERVED_INSERT_CURVE[fsToken]
+        val expectedLayout = OBSERVED_LAYOUT_CURVE[fsToken]
+        if (expectedInsert != null && expectedLayout != null) {
+            val axisOk = insert == expectedInsert && layout == expectedLayout
             HarnessResults.recordAxis1Result(fsToken, axisOk)
             assertWithMessage(
-                "witness 축① tabs.insert lineCount(fs=$fsToken) 실측($insert) 이 실기기 목시 관측값($expected) 과 다르다"
-            ).that(insert).isEqualTo(expected)
+                "witness 축① tabs.insert lineCount(fs=$fsToken) 실측($insert) 이 실기기 목시 관측값($expectedInsert) 과 다르다"
+            ).that(insert).isEqualTo(expectedInsert)
             assertWithMessage(
-                "witness 축① tabs.layout lineCount(fs=$fsToken) 실측($layout) 이 실기기 목시 관측값($expected) 과 다르다"
-            ).that(layout).isEqualTo(expected)
+                "witness 축① tabs.layout lineCount(fs=$fsToken) 실측($layout) 이 실기기 목시 관측값($expectedLayout) 과 다르다"
+            ).that(layout).isEqualTo(expectedLayout)
         }
 
         val pc = lineCountOfTag(RT1_POSITIVE_CONTROL_TAG)
@@ -699,14 +702,24 @@ class ChromeFontScaleLineCountHarnessTest {
         )
 
         /**
-         * `tabs.insert`/`tabs.layout` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910,
-         * density 280)으로 확인된 두 셀만 담는다. Material3 `Tab` 은 라벨 슬롯에 좌우 16dp
-         * 패딩을 무조건 적용해 60dp 탭의 실효 라벨 폭이 28dp 로 좁아지고, 그 결과 fs=1.0 에서
-         * 이미 `INS`/`ERT` 2줄로 wrap 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다.
-         * 나머지 fs 토큰은 미관측 외삽 구간이라 정확값 대조 대상에 포함하지 않는다 — 그
-         * 구간은 [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
+         * `tabs.insert` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910, density 280)으로
+         * 확인된 두 셀만 담는다. Material3 `Tab` 은 라벨 슬롯에 좌우 16dp 패딩을 무조건 적용해
+         * 60dp 탭의 실효 라벨 폭이 28dp 로 좁아지고, `INSERT` 라벨은 fs=1.0 에서 `INS`/`ERT` 2줄로
+         * wrap 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다. 나머지 fs 토큰은 미관측 외삽
+         * 구간이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은 [isLineCountCurveNonDecreasing]
+         * 의 단조성 검증만 적용받는다.
          */
-        private val OBSERVED_INSERT_LAYOUT_CURVE = mapOf(100 to 2, 115 to 3)
+        private val OBSERVED_INSERT_CURVE = mapOf(100 to 2, 115 to 3)
+
+        /**
+         * `tabs.layout` witness 축① 대조 기준 — 실기기 screencap 재관측(SM-X910, density 280)으로
+         * 확인된 두 셀만 담는다. `LAYOUT` 라벨은 같은 28dp 실효 폭에서 `tabs.insert` 보다 한 글자
+         * 길어(더 큰 wrap 압력) fs=1.0/1.15 모두 `LAY`/`OU`/`T` 3줄로 wrap 된다 — `tabs.insert`
+         * 와 접힘 수가 서로 다르므로 별도 곡선으로 분리한다. 나머지 fs 토큰은 미관측 외삽
+         * 구간이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은 [isLineCountCurveNonDecreasing]
+         * 의 단조성 검증만 적용받는다.
+         */
+        private val OBSERVED_LAYOUT_CURVE = mapOf(100 to 3, 115 to 3)
 
         private const val GROUP_RT1 = "rt1"
         private const val GROUP_1 = "group1"
