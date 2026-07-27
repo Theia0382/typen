@@ -379,7 +379,7 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             val originalTop = harness.evalString("$elExpr.style.top")
             val originalHeight = harness.evalString("$elExpr.style.height")
-            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("144.00px")
+            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("190.29px")
             assertWithMessage("outlinedButton 커밋 리터럴 height 가 기대와 다르다").that(originalHeight).isEqualTo("60.00px")
 
             harness.apply(115)
@@ -407,14 +407,14 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
             assertWithMessage("divider 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("228.00px")
+                .that(preFixLiteral).isEqualTo("274.29px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(267.14999771118164)과 다르다"
-            ).that(observedTop).isEqualTo(267.14999771118164)
+                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(295.43999771118166)과 다르다"
+            ).that(observedTop).isEqualTo(295.43999771118166)
         }
     }
 
@@ -426,14 +426,14 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
             assertWithMessage("iconButtonRow 첫 아이콘 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("312.00px")
+                .that(preFixLiteral).isEqualTo("358.29px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(356.09999656677246)과 다르다"
-            ).that(observedTop).isEqualTo(356.09999656677246)
+                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(384.3899965667725)과 다르다"
+            ).that(observedTop).isEqualTo(384.3899965667725)
         }
     }
 
@@ -453,9 +453,9 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val preFixTop = harness.evalString("$kidExpr.style.top")
             val preFixHeight = harness.evalString("$kidExpr.style.height")
             assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) top 이 기대와 다르다").that(preFixTop).isEqualTo("0.00px")
-            // 40dp × s(240dpi=1.5) = 60px — 커밋 인라인은 이미 px 로 스케일된 값이다(EN-1 독립
-            // 리터럴 앵커 60.0 과 동일 근거).
-            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) height 가 기대와 다르다").that(preFixHeight).isEqualTo("60.00px")
+            // 56dp(PENTYPE_SEGMENTED_HEIGHT_DP — labelLarge 2줄+vPad 가 40dp 클램프를 넘어서
+            // 상향) × s(240dpi=1.5) = 84px — 커밋 인라인은 이미 px 로 스케일된 값이다.
+            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) height 가 기대와 다르다").that(preFixHeight).isEqualTo("84.00px")
 
             harness.apply(200)
             val grownTop = harness.evalString("$kidExpr.style.top")
@@ -464,8 +464,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             assertWithMessage("apply(200) 후 top 이 컨테이너-상대 0(원본) 에서 벗어났다 — 좌표공간 오적용")
                 .that(grownTop).isEqualTo(preFixTop)
             assertWithMessage(
-                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(75.0)과 다르다"
-            ).that(grownHeight).isEqualTo(75.0)
+                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(177.0)과 다르다"
+            ).that(grownHeight).isEqualTo(177.0)
 
             harness.apply(100)
             val restoredTop = harness.evalString("$kidExpr.style.top")

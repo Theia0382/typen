@@ -35,17 +35,24 @@ import org.junit.Test
  * # 증거력 한계
  *
  * dropdown 은 9점 중 fs=1.7(+2.0)·fs=2.0(+6.0) 2점만 유효(그 외 구간은 실노드 성장분이
- * 0 이하). outlinedButton/segmented 는 fs=2.0(+2.0) 1점만 유효. 앵커 구조 불일치(dropdown
- * 실노드 fs=1.0 앵커 68.0dp 는 참조 행 minH 56.0dp 와, outlinedButton/segmented 실노드 앵커
- * 52.0dp 는 대응 행 minH 40.0dp 와 다른 박스 구조 — 측정 노드가 행 자체가 아닐 수 있다는
- * 신호로, 이 계열은 delta 하한 용도로만 소비하고 절대값 근거로 쓰지 않는다) 로, GREEN 이
+ * 0 이하). outlinedButton/segmented 는 fs=2.0(+2.0) 1점만 유효. **앵커 구조 불일치 확정**:
+ * dropdown 실노드 fs=1.0 앵커 68.0dp 는 참조 행 minH 56.0dp 와, outlinedButton/segmented
+ * 실노드 앵커 52.0dp 는 대응 행 minH 40.0dp 와 다른데, 실기기 캡처(SM-X910, density 280,
+ * LAYOUT 탭 "용지 크기" 드롭다운/"방향" 세그먼트 박스
+ * 픽셀 측정)로 이 불일치의 원인이 오귀속임을 확인했다 — 드롭다운/세그먼트·아웃라인버튼 박스
+ * 자체(테두리 대 테두리)는 각각 실측 ~54~56dp/~39dp 로 M3 토큰(56dp/40dp)에 정확히 수렴하고,
+ * 68dp/52dp 는 라벨 텍스트 + 라벨-박스 간격까지 포함한 **행 전체** 측정값이다(측정 노드가
+ * 행 자체가 아니라 행+라벨이었다는 신호가 확정으로 전환). 코드·상수 변경은 없다 — 이 계열은
+ * 원래 설계대로 delta 하한 용도로만 계속 소비하고 절대값 근거로 쓰지 않는다. GREEN 이
  * vPad 절대값에 주는 증거력은 하한 방향에 한정된다 — 값 확정은 fs=1.0 계약(등호/부등식) +
  * M-b 몫이다.
  *
- * **탭 밴드 축은 구조적 항등이다** — 참조가 실노드 곡선의 델타 표를 그대로 내장하는 결합
- * 모델이라 `참조 성장분 ≥ 실노드 성장분` 은 lc=1 구간에서 등호, lc=2 구간에서 상수 여유로
- * 항상 참이다. 이 축의 실 검출 대상은 참조 델타 표([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])
- * 와 이 파일의 raw pin 손전사 사본 사이의 drift 뿐이며, 모델 자체의 진실은 실기기 캡처 몫이다.
+ * **탭 밴드 축은 이제 두 독립 원천 사이의 실 하한 대조다** — 참조 델타 표
+ * ([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])는 실기기 밴드 절대 캡처(LAYOUT
+ * 탭 lc 최대 6줄 곡선)에서 유도되고, 이 파일의 `tabBandRealNodeHeightsDp` 는 별개의
+ * Robolectric 실노드 곡선(lineCount 가 9단계 전 구간 1로 고정된 환경의 순수 폰트 메트릭
+ * 성장분)이다 — 서로 다른 원천이라 이 축의 GREEN 은 "실기기 밴드 성장이 Robolectric 순수
+ * 메트릭 성장보다 항상 크다"는 실 검출력을 가진 대조다.
  *
  * **EN-7 미커버 vPad 목록(실기기 캡처 배정 대상)** — 이 하한 축이 원리적으로 검출하지 못해
  * 실기기 관측(M-b)에 1:1 배정해야 하는 vPad 실증: switchRow Section 0(16)/Section 4(0) —
@@ -172,12 +179,14 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * 조인다.
      *
      * **분해-유래(등호)**: label(16+0=16)·valueRow(max(16,16)+0=16)·dropdown(24+32=56)·
-     * switchRow S0(36+16=52)·shapeGridRow(16+38=54)·textFieldGridRow(24+32=56)·
-     * libraryEmptyTitle(32+0=32)·libraryEmptySubtitle(20+0=20).
-     * **클램프 토큰(부등식)**: outlinedButton(36≤40)·segmented(36≤40)·switchRow S4(36≤48) —
-     * M3 최소 치수 토큰(`ButtonDefaults.MinHeight` 등)이 텍스트+패딩 합보다 커서 클램프가
-     * 지배한다. 탭 행은 밴드 모델([DesignPreviewGeometryReference.tabBandHeightDp]) 소관이라
-     * 이 계약 밖이다.
+     * switchRow S0(20+16+16=52)·switchRow S4(20+32+0=52 — 실기기 재확정 곡선으로 설명이
+     * fs=1.0 에서도 2줄이라 48dp 터치 슬롯 클램프를 넘어서 상향)·shapeGridRow(16+38=54)·
+     * textFieldGridRow(24+32=56)·libraryEmptyTitle(32+0=32)·libraryEmptySubtitle(20+0=20)·
+     * segmented pentype 인스턴스(labelLarge 2줄 40+16=56 — 동일 사유, `PENTYPE_SEGMENTED_HEIGHT_DP`).
+     * **클램프 토큰(부등식)**: outlinedButton(36≤40)·segmented 그 외 인스턴스(36≤40) — M3 최소
+     * 치수 토큰(`ButtonDefaults.MinHeight` 등)이 텍스트+패딩 합보다 커서 클램프가 지배한다.
+     * 탭 행은 밴드 모델([DesignPreviewGeometryReference.tabBandHeightDp]) 소관이라 이 계약
+     * 밖이다.
      */
     @Test
     fun `참조 fs=1_0 계약 — census 전 성장 행의 combined+vPad 가 minH 등호·부등식과 행별 기대 리터럴을 만족한다`() {
@@ -192,21 +201,33 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
             "textFieldGridRow" to RowContract(32.0, 56.0, clampDominated = false),
             "libraryEmptyTitle" to RowContract(0.0, 32.0, clampDominated = false),
             "libraryEmptySubtitle" to RowContract(0.0, 20.0, clampDominated = false),
-            "outlinedButton" to RowContract(16.0, 40.0, clampDominated = true),
-            "segmented" to RowContract(16.0, 40.0, clampDominated = true)
+            "outlinedButton" to RowContract(16.0, 40.0, clampDominated = true)
         )
-        // switchRow 는 인스턴스별 계약이 다르다 — minH 로 판별(S0=52 등호 / S4=48 클램프).
+        // switchRow 는 인스턴스별 계약이 다르다 — (minH, vPad) 쌍으로 판별(S0=52/16 등호 /
+        // S4=52/0 등호 — 둘 다 minH 52 로 수렴하되 vPad 가 서로 달라 쌍으로만 유일하게
+        // 식별된다).
         val switchRowContracts = mapOf(
-            52.0 to RowContract(16.0, 52.0, clampDominated = false),
-            48.0 to RowContract(0.0, 48.0, clampDominated = true)
+            (52.0 to 16.0) to RowContract(16.0, 52.0, clampDominated = false),
+            (52.0 to 0.0) to RowContract(0.0, 52.0, clampDominated = false)
+        )
+
+        // segmented 도 인스턴스별 계약이 다르다 — minH 로 판별(펜 타입=56 등호 / 그 외=40 클램프).
+        val segmentedContracts = mapOf(
+            56.0 to RowContract(16.0, 56.0, clampDominated = false),
+            40.0 to RowContract(16.0, 40.0, clampDominated = true)
         )
 
         var checkedGrowingRows = 0
         for (row in allChromeCensusRecords()) {
             if (!row.growthClass.isGrowing || row.kind == "tab") continue
             val contract = if (row.kind == "switchRow") {
-                switchRowContracts[row.minH]
-                    ?: throw AssertionError("switchRow minH(${row.minH}) 가 알려진 계약(52/48) 밖이다")
+                switchRowContracts[row.minH to row.vPad]
+                    ?: throw AssertionError(
+                        "switchRow (minH=${row.minH}, vPad=${row.vPad}) 가 알려진 계약((52,16)/(52,0)) 밖이다"
+                    )
+            } else if (row.kind == "segmented") {
+                segmentedContracts[row.minH]
+                    ?: throw AssertionError("segmented minH(${row.minH}) 가 알려진 계약(56/40) 밖이다")
             } else {
                 contracts[row.kind]
                     ?: throw AssertionError("성장 행 kind=${row.kind} 의 fs=1.0 계약이 미등재다 — 신규 성장 행은 계약 등재가 강제된다")

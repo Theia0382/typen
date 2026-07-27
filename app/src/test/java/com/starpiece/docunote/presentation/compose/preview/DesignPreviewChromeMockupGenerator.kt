@@ -224,6 +224,17 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         internal const val TAB_ROW_HEIGHT_DP = 48.0
 
+        /**
+         * 실 M3 `Tab` 라벨 슬롯 좌우 패딩(material3 1.3.0 `TabKt`/`TabRowDefaults` 바이트코드
+         * 실측). 60dp 탭([TOOLBAR_WIDTH_DP]/4) 안에서 라벨의 실효 가용 폭을 28dp(60−2×16)로
+         * 좁혀, 4자 이상 라벨(HOME/DRAW/INSERT/LAYOUT)이 fs=1.0 에서도 wrap 되는 실기기 거동
+         * ([ChromeFontScaleLineCounts] 의 `tabs.*` 확정 곡선)을 CSS 로 근사 재현한다.
+         * 이 패딩 반영 이전 값은 목업이 패딩 없는 60dp 박스로 wrap 을 근사해 실기기보다 늦게
+         * 접히는 오귀속을 낳았다(오귀속 판명 — `ChromeFontScaleLineCounts` 의 `tabs.insert`/
+         * `tabs.layout` 재확정 곡선과 함께 정정).
+         */
+        private const val TAB_LABEL_H_PAD_DP = 16.0
+
         /** Toolbar 패널 패딩 — [DesignPreviewGeometryEngineGenerator] 가 GEO `pad` 로 emit 하는 단일 정의(SSoT). */
         internal const val PANEL_PADDING_DP = 16.0
 
@@ -261,6 +272,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /** `OutlinedSegmentedButtonTokens.ContainerHeight` — OutlinedButton 과 우연 일치값이라 분리. */
         private const val SEGMENTED_HEIGHT_DP = 40.0
+
+        /**
+         * DRAW 펜 타입 세그먼트(`draw.pentype.*`) 전용 fs=1.0 높이 — 실기기 재확정
+         * 곡선("압력 펜"/"형광펜"/"지우개" 3항목이 fs=1.0 에서도 2줄)으로 labelLarge 2줄
+         * (20sp×2=40) + [SEGMENTED_V_PAD_DP](16) = 56 이 [SEGMENTED_HEIGHT_DP](40) 클램프를
+         * 넘어선다 — 이 값이 실 내용에 맞춘 분해-유래 높이다(다른 세그먼트 인스턴스는 전부
+         * lc=1 유지라 [SEGMENTED_HEIGHT_DP] 클램프 그대로).
+         */
+        private const val PENTYPE_SEGMENTED_HEIGHT_DP = 56.0
 
         /** `TextFieldDefaults.MinHeight` — 드롭다운·여백 필드 공용(동일 토큰). */
         private const val TEXTFIELD_HEIGHT_DP = 56.0
@@ -585,14 +605,17 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         )
         appendLine(".chrome-toolbar { background: var(--md-sys-color-surface); }")
         // 탭 라벨(HOME/DRAW/INSERT/LAYOUT)은 단일 영단어라 CSS 기본값은 중절 없이 가로
-        // overflow 한다 — `overflow-wrap: anywhere` 로 고정 60x48dp 탭 박스 안에서 브라우저
-        // 자연 줄바꿈이 fontScale 확대 시 실기기 wrap 을 근사 재현하게 한다(경로 α). 탭 밴드
-        // 높이 권한은 이 α 가 아니라 [ChromeFontScaleLineCounts] 의 RT-1 lineCount 실측표
-        // (DEVICE 원천) 를 소비하는 결정론 기하 엔진(`DocunoteGeometryEngine`) 단독이다 — α
-        // 는 그 엔진이 확정한 박스 안에서 성장한 글리프의 시각 배치만 담당한다. 절단점
-        // 위치가 Compose 의 grapheme 폴백 절단점과 정확히 일치하지는 않는다(근사 한계).
+        // overflow 한다 — `overflow-wrap: anywhere` 로 좌우 TAB_LABEL_H_PAD_DP 패딩을 뺀
+        // 실효 폭 안에서 브라우저 자연 줄바꿈이 fontScale 확대 시 실기기 wrap 을 근사
+        // 재현하게 한다(경로 α — 패딩 반영으로 실효 폭이 60dp→28dp 로 좁아져 fs=1.0
+        // 에서도 4자 이상 라벨이 접힌다). 탭 밴드 높이 권한은 이 α 가 아니라
+        // [ChromeFontScaleLineCounts] 의 RT-1 lineCount 실측표(DEVICE 원천) 를 소비하는
+        // 결정론 기하 엔진(`DocunoteGeometryEngine`) 단독이다 — α 는 그 엔진이 확정한 박스
+        // 안에서 성장한 글리프의 시각 배치만 담당한다. 절단점 위치가 Compose 의 grapheme
+        // 폴백 절단점과 정확히 일치하지는 않는다(근사 한계).
         appendLine(
             ".chrome-tab { position: absolute; top: 0; box-sizing: border-box; text-align: center; " +
+                "padding: 0 ${TAB_LABEL_H_PAD_DP.px()}; " +
                 "font-size: var(--md-sys-typescale-title-small-size); " +
                 "line-height: var(--md-sys-typescale-title-small-line-height); " +
                 "font-weight: var(--md-sys-typescale-title-small-weight); " +
@@ -1043,31 +1066,63 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 관측으로 뒷받침)를 담은 [RowRecorder] 를 전달한다 — `chainBottomDpOut` 과 동형의 부수
      * 출력 채널이다. 4개 탭은 같은 y 를 공유하는 병렬 행이라(순차 [Cursor] 진행이 아니다)
      * [DesignPreviewGeometryReference.tabBandHeightDp] 로 소비한다.
+     *
+     * emit 되는 각 탭 div 의 fs=1.0 `height` 는 [TAB_ROW_HEIGHT_DP] 고정이 아니라
+     * [DesignPreviewGeometryReference.tabBandHeightDp] 의 fs=1.0 산출을 그대로 쓴다(등록을
+     * 먼저 마쳐 4탭 lcRef 를 확보한 뒤 계산 — 결정론 기하 엔진 `compute(100)` 이 이 값으로
+     * 수렴해야 EN-4/EN-6 fs=1.0 동등이 성립한다) — `tabs.layout` 이 fs=1.0 에서도 3줄로
+     * 접히므로 이 값은 더 이상 48dp 가 아니다.
      */
     internal fun tabRow(activeTab: ChromeTab, recorderOut: ((RowRecorder) -> Unit)? = null): String {
-        val recorder = RowRecorder()
+        val recorder = tabBandRecorder()
         val tabWidthDp = TOOLBAR_WIDTH_DP / ChromeTab.entries.size
+        val bandHeightAtBase = DesignPreviewGeometryReference.tabBandHeightDp(
+            recorder.records,
+            DesignPreviewProfile.BASE_FONT_SCALE
+        )
         val html = buildString {
             ChromeTab.entries.forEachIndexed { index, tab ->
                 val active = tab == activeTab
                 val stateClass = if (active) "chrome-tab--active" else "chrome-tab--inactive"
                 appendLine(
                     "<div class=\"chrome-tab $stateClass\" style=\"left:${(index * tabWidthDp).px()}; " +
-                        "width:${tabWidthDp.px()}; height:${TAB_ROW_HEIGHT_DP.px()};\">${tab.label}</div>"
-                )
-                val texts = listOf(RowTextSlot("title-small", "tabs.${tab.name.lowercase()}"))
-                recorder.record(
-                    kind = "tab",
-                    growthClass = RowGrowthClass.forTexts(texts),
-                    gapAfterDp = 0.0,
-                    texts = texts,
-                    minH = TAB_ROW_HEIGHT_DP
+                        "width:${tabWidthDp.px()}; height:${bandHeightAtBase.px()};\">${tab.label}</div>"
                 )
             }
         }
         recorderOut?.invoke(recorder)
         return html
     }
+
+    /**
+     * 4탭(HOME/DRAW/INSERT/LAYOUT) 공용 [RowRecord] 목록을 적재한 [RowRecorder] — [tabRow] 의
+     * emit 과, 탭 콘텐츠 [Cursor] 진입 y([tabBandHeightAtBaseDp])가 공유하는 단일 원천이다
+     * (재유도 금지 — 4탭 lcRef 는 항상 동일해 이 recorder 도 항상 동형이다).
+     */
+    private fun tabBandRecorder(): RowRecorder {
+        val recorder = RowRecorder()
+        ChromeTab.entries.forEach { tab ->
+            val texts = listOf(RowTextSlot("title-small", "tabs.${tab.name.lowercase()}"))
+            recorder.record(
+                kind = "tab",
+                growthClass = RowGrowthClass.forTexts(texts),
+                gapAfterDp = 0.0,
+                texts = texts,
+                minH = TAB_ROW_HEIGHT_DP
+            )
+        }
+        return recorder
+    }
+
+    /**
+     * 탭 콘텐츠 [Cursor] 진입 y 의 밴드 항 — fs=1.0 시점 실 탭 밴드 높이
+     * ([DesignPreviewGeometryReference.tabBandHeightDp]). `tabs.layout` 이 fs=1.0 에서도
+     * 3줄로 접히므로 [TAB_ROW_HEIGHT_DP] 고정값이 아니다 — [tabRow] 가 emit 하는
+     * 탭 div 실 높이와 이 값이 항상 같은 원천([tabBandRecorder])에서 나와야 EN-4/EN-6
+     * fs=1.0 동등이 성립한다.
+     */
+    private fun tabBandHeightAtBaseDp(): Double =
+        DesignPreviewGeometryReference.tabBandHeightDp(tabBandRecorder().records, DesignPreviewProfile.BASE_FONT_SCALE)
 
     /**
      * Row 순차 측정 코어스 폭 열 — 자식별 `maxWidth` = 잔여 폭([itemSize] 상한), [gap] 만큼
@@ -1123,7 +1178,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * `inner` 로 선언한다 — 바깥 인스턴스의 `.px()`(profile 배율)·`emitSwatch`·
      * `sequentialCoarseWidths`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.
      */
-    private inner class Cursor(private val spacing: Double, var y: Double = TAB_ROW_HEIGHT_DP + PANEL_PADDING_DP) {
+    private inner class Cursor(private val spacing: Double, var y: Double = tabBandHeightAtBaseDp() + PANEL_PADDING_DP) {
 
         /**
          * 이 Cursor 가 진행하며 적재하는 행 레코드 — [advance] 로 y 를 전진시키는 그 자리에서
@@ -1266,11 +1321,21 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `selectedLabels` 정규식이 `class="chrome-segment chrome-segment--selected"` 정확한
          * 2-토큰 값을 요구해, 세 번째 class 토큰을 더하면 선택된 패턴 세그먼트에서 그 정규식이
          * 깨진다 — class 목록은 항상 원 2-토큰 형태로 유지하고 크기만 인라인으로 얹는다.
+         *
+         * [heightOverride] 는 fs=1.0 clamp 하한(기본 [SEGMENTED_HEIGHT_DP])이 그 인스턴스의
+         * 실측 텍스트 결합 높이(`ChromeFontScaleLineCounts` 확정 곡선 기준)를 못 담을
+         * 때만 개별 호출부가 명시 상향한다(예 [PENTYPE_SEGMENTED_HEIGHT_DP] — 대다수 세그먼트는
+         * lc=1 유지라 기본값 그대로).
          */
-        fun segmented(sb: StringBuilder, items: List<SegItem>, small: Boolean = false) {
+        fun segmented(
+            sb: StringBuilder,
+            items: List<SegItem>,
+            small: Boolean = false,
+            heightOverride: Double = SEGMENTED_HEIGHT_DP
+        ) {
             sb.appendLine(
                 "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${SEGMENTED_HEIGHT_DP.px()};\">"
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${heightOverride.px()};\">"
             )
             // C4 — 세그먼트는 flex 신축 균등 분배가 아니라 절대 좌표로 균등 분할해 배치한다.
             val segmentWidth = CONTENT_WIDTH_DP / items.size
@@ -1291,7 +1356,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 }
                 sb.appendLine(
                     "<div class=\"$cls\" style=\"left:${(index * segmentWidth).px()}; top:${0.0.px()}; " +
-                        "width:${segmentWidth.px()}; height:${SEGMENTED_HEIGHT_DP.px()}; " +
+                        "width:${segmentWidth.px()}; height:${heightOverride.px()}; " +
                         "$sizeOverride\">$display</div>"
                 )
             }
@@ -1302,15 +1367,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // (SEGMENTED_V_PAD_DP)는 항목 내부 `SegmentedButtonContent` 가 쓰는
             // `ButtonDefaults.TextButtonContentPadding` 수직 성분 — `ButtonKt.class` javap
             // 실측: top 8 + bottom 8 = 16(fs=1.0: labelLarge 20+16=36 ≤ 40, labelSmall
-            // 16+16=32 ≤ 40, 둘 다 클램프 지배).
+            // 16+16=32 ≤ 40 — 대다수 세그먼트는 클램프 지배. [heightOverride] 가 상향된
+            // 인스턴스는 분해-유래 등호로 전환된다, 예 pentype: labelLarge 2줄(40)+16=56).
             val texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) }
             advanceRecording(
-                SEGMENTED_HEIGHT_DP,
+                heightOverride,
                 kind = "segmented",
                 growthClass = RowGrowthClass.forTexts(texts),
                 texts = texts,
                 combine = TextSlotCombine.MAX,
-                minH = SEGMENTED_HEIGHT_DP,
+                minH = heightOverride,
                 vPad = SEGMENTED_V_PAD_DP,
                 // 컨테이너(패널-직속, 등록 요소 1개 — defaultElementSpecs)의 지역 인덱스 0 이
                 // items 전수를 실 DOM 문서 순서 그대로 중첩 자식으로 보유한다(D74=A — 행 max
@@ -1561,8 +1627,18 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             titleLcRef: String? = null,
             subtitleLcRef: String? = null
         ) {
-            val titleHeight = 20.0
-            val subtitleHeight = 16.0
+            // fs=1.0 실 lineCount(등재 없으면 1 — DesignPreviewGeometryReference.lineCount 계약)
+            // 을 그대로 반영한다 — 결정론 기하 엔진 compute(100) 의 textH() 산식과 정확히
+            // 동일해야 텍스트 중앙 정렬 textTop 이 EN-6/EN-4 fs=1.0 동등을 만족한다(
+            // Section 4 subtitle 이 fs=1.0 에서도 2줄이라 더 이상 고정 16dp 가 아니다).
+            val titleHeight = DesignPreviewGeometryReference.textSlotHeightDp(
+                RowTextSlot("body-medium", titleLcRef),
+                DesignPreviewProfile.BASE_FONT_SCALE
+            )
+            val subtitleHeight = DesignPreviewGeometryReference.textSlotHeightDp(
+                RowTextSlot("body-small", subtitleLcRef),
+                DesignPreviewProfile.BASE_FONT_SCALE
+            )
             val textWidth = CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP - SWITCH_TEXT_TRACK_GAP_DP
             val textTop = y + (rowHeight - (titleHeight + subtitleHeight)) / 2.0
             sb.appendLine(
@@ -1595,7 +1671,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // 제목·설명 텍스트 슬롯을 TextSlotCombine.SUM 으로 쌓는다 — [rowHeight] 는 호출부가
             // 실 padding 을 이미 반영해 넘긴 fs=1.0 클램프 하한이고, [vPad] 는 그 padding 의
             // 수직 성분이라 fs=1.0 에서 textH(1.0)+vPad == rowHeight 가 항등으로 성립한다
-            // (Section 0: 36+16=52, Section 4: 36+0=36 ≤ 48 — 터치 슬롯 클램프 지배).
+            // (Section 0: 제목 20(1줄)+설명 16(1줄)+vPad16=52, Section 4: 제목 20(1줄)+설명
+            // 32(2줄)+vPad0=52 — 둘 다 분해-유래 등호. 실기기 재확정 곡선으로 Section 4
+            // 설명이 fs=1.0 에서도 2줄이라 48dp 터치 슬롯 클램프를 넘어선다).
             // emit 순서(title → sub → track → thumb) 그대로 등록한다 — 넷 다 엔진의 switchRow
             // 전용 fs-가변 배치 산식([ElementHeightMode.SwitchRowSpecial])을 따르므로 dyDp 는
             // 행 top(y) 대비 emit 시점 오프셋을 그대로 싣는다(fs=1.0 표시값 그 자체).
@@ -1784,7 +1862,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     SegItem("압력 펜", penConfig.penType == PenType.PRESSURE_PEN, "🖌", lcRef = "draw.pentype.pressurePen"),
                     SegItem("형광펜", penConfig.penType == PenType.HIGHLIGHTER, "🖍", lcRef = "draw.pentype.highlighter"),
                     SegItem("지우개", penConfig.penType == PenType.ERASER, "🗑", lcRef = "draw.pentype.eraser")
-                )
+                ),
+                heightOverride = PENTYPE_SEGMENTED_HEIGHT_DP
             )
             if (penConfig.penType != PenType.ERASER) {
                 c.label(this, "색상")
@@ -1799,9 +1878,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 // DrawTab.kt:313 steps=18 → tickCount 20(양끝 포함)
                 c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
             }
-            // Section 4(스타일러스) 행 48dp = 패딩 없이 Switch 최소 터치 슬롯이 지배 — DrawTab.kt:338.
+            // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:338 Switch 최소 터치
+            // 슬롯(48dp)이 지배하던 클램프였으나, 실기기 재확정 곡선("터치 입력 무시
+            // (향후 구현 예정)" subtitle 이 fs=1.0 에서도 2줄)으로 텍스트 결합 높이(제목 20 +
+            // 설명 2줄 32 = 52)가 48dp 클램프를 넘어선다 — 분해-유래 52dp 로 상향(20+32+0=52).
             c.switchRow(
-                this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 48.0,
+                this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 52.0,
                 vPad = 0.0,
                 titleLcRef = "draw.switch4.title", subtitleLcRef = "draw.switch4.subtitle"
             )

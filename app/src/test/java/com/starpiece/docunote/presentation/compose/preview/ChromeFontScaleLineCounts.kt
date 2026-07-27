@@ -8,15 +8,14 @@ package com.starpiece.docunote.presentation.compose.preview
  * 직접 대조 가능한 셀 — `EN-2` probe 가 이 provenance 셀만 실노드 parity 를 단언한다. `DEVICE`
  * 계열은 이 환경에서 wrap 이 재현되지 않아(구조적 한계, 아래 [ChromeFontScaleLineCounts] KDoc
  * 참고) 실기기 관측이 유일한 진실 원천인 셀이며, 그 진실 원천 종류로 다시 갈린다 —
- * [DEVICE_OBSERVED] 는 사용자 실기기 목시 관측으로 값이 이미 확정됐고(현재 `tabs.insert`/
- * `tabs.layout` 2행), [DEVICE_HARNESS] 는 androidTest LocalDensity 주입 하니스가 실기기에서
- * `GetTextLayoutResult` 로 계측한 값이며, [DEVICE_EXTRAPOLATED] 는 하니스 캡처 점 사이를 단조
- * 외삽한 값(하니스 폴백 경로 전용, 정상 경로에서는 0건이 목표 상태)이고, [DEVICE_PROVISIONAL]
- * 은 아직 어느 진실 원천으로도 확정되지 않아 보수적 잠정값(1)을 두고 있다(정정 경로: 셀 단건
- * patch — [ChromeFontScaleLineCounts] KDoc, provenance 를 [DEVICE_HARNESS](표준 경로) 또는
- * [DEVICE_OBSERVED](목시 관측 한정 경로)로 전환). `DEVICE_OBSERVED` 와 `DEVICE_HARNESS` 를
- * 별도 범주로 구분하는 이유는 진실 원천이 다르기 때문이다 — "사용자 목시 관측"과 "계측 하니스
- * 산출"을 하나로 뭉치면 후속 반증 시 오염 범위를 자동 특정할 수 없다.
+ * [DEVICE_OBSERVED] 는 사용자 실기기 목시 관측으로 값이 확정된 셀(현재 `tabs.insert`/
+ * `tabs.layout` 2행), [DEVICE_HARNESS] 는 androidTest LocalDensity 주입 하니스 계측 또는
+ * 동일 실기기 세션의 수동 screencap 판독으로 확정된 값(현재 나머지 27행), [DEVICE_EXTRAPOLATED]
+ * 는 하니스 캡처 점 사이를 단조 외삽한 값(하니스 폴백 경로 전용, 정상 경로에서는 0건이 목표
+ * 상태)이고, [DEVICE_PROVISIONAL] 은 아직 어느 진실 원천으로도 확정되지 않아 보수적 잠정값(1)을
+ * 두는 자리 표시(현재 0건)다. `DEVICE_OBSERVED` 와 `DEVICE_HARNESS` 를 별도 범주로 구분하는
+ * 이유는 진실 원천이 다르기 때문이다 — "사용자 목시 관측"과 "계측 하니스 산출"을 하나로 뭉치면
+ * 후속 반증 시 오염 범위를 자동 특정할 수 없다.
  */
 enum class GeometryCellProvenance {
     ANALYTIC, ROBOLECTRIC,
@@ -72,13 +71,27 @@ data class LineCountCell(val lineCount: Int, val provenance: GeometryCellProvena
  * [GeometryCellProvenance.DEVICE_EXTRAPOLATED]/[GeometryCellProvenance.DEVICE_PROVISIONAL])로
  * 분류한다.
  *
- * RT-1 INSERT/LAYOUT 은 사용자 실기기 목시 관측(fs≥1.15 에서 2줄)이 이미 있어 그 값을 그대로
- * 옮긴다. 그 외 셀(RT-1 HOME/DRAW, RT-3/RT-4/RT-8 전건)은 아직 어느 진실 원천으로도 확정되지
- * 않아 "현재 폭·라벨 길이로는 wrap 이 필요 없다"는 보수적 잠정값(1)을 둔다 — androidTest 하니스
- * 계측(표준 경로, provenance 를 [GeometryCellProvenance.DEVICE_HARNESS] 로 전환) 또는 사용자
- * 실기기 목시 관측(provenance 를 [GeometryCellProvenance.DEVICE_OBSERVED] 로 전환)으로 정정될
- * 때까지의 자리 표시다(셀 단건 patch, `SwitchRowWrapPreProbeTest` KDoc·
- * `ToolbarPanelFontScaleProbeTest` KDoc 동형 선례).
+ * # 현재 확정 상태
+ *
+ * 29행 전체가 실기기 진실 원천으로 확정됐다 — `tabs.insert`/`tabs.layout` 2행은 실기기 screencap
+ * 재관측([GeometryCellProvenance.DEVICE_OBSERVED]), 나머지 27행(243셀)은 androidTest
+ * `ChromeFontScaleLineCountHarnessTest` 계측(18행) 또는 동일 실기기 세션의 수동 screencap
+ * 판독(9행) 으로 확정됐다([GeometryCellProvenance.DEVICE_HARNESS]). [DEVICE_PROVISIONAL]/
+ * [DEVICE_EXTRAPOLATED] 셀은 0건이다([provisionalCells] 가 공집합을 기계 재확인).
+ *
+ * `tabs.insert`/`tabs.layout` 은 최초 목시 관측(fs≥1.15 에서 2줄)이 실 M3 `Tab` 라벨 슬롯의
+ * 좌우 16dp 패딩(실효 폭 60dp−2×16dp=28dp, material3 1.3.0 바이트코드 실측)을 반영하지 못한
+ * 목업 60dp 박스 거동의 산물로 판명돼(오귀속), 이 patch 에서 재확정 곡선(`tabs.insert`
+ * fs=1.0→2줄·fs=1.15→3줄, `tabs.layout` 은 fs=1.0/1.15 모두 3줄, 두 탭 모두 fs=2.0 에서 5·6줄)
+ * 으로 교체됐다 — 이 오귀속 정정은 `DesignPreviewChromeMockupGenerator` 의 `.chrome-tab` 좌우
+ * 패딩 반영과 함께 집행됐다(값 SSoT 는 이 표 하나).
+ *
+ * lineCount **측정 의미론은 실기기 truth 단독**이다 — 이 표가 값 SSoT 이고, CSS 목업(`α` 경로,
+ * `overflow-wrap: anywhere`)은 그 값이 정한 박스 안에서 글리프가 시각적으로 근사 배치되도록
+ * 보조할 뿐 truth 원천이 아니다. 다만 이모지·심볼 글리프의 SVG 미러 전환과 세그먼트 선택 weight
+ * 리터럴 정리가 아직 집행 전이라, 브라우저 `α` 근사의 절단점이 실기기 실측 절단점과 완전히
+ * 일치하지 않는 잔여 구간(C6 근사 미러 한계)이 이 시점에는 남아 있다 — 그 분기 소멸 확정은
+ * 후속 Stage 의 몫이다.
  */
 object ChromeFontScaleLineCounts {
 
@@ -87,61 +100,71 @@ object ChromeFontScaleLineCounts {
             .zip(lineCounts.toList())
             .associate { (fs, lc) -> fs to LineCountCell(lc, provenance) }
 
-    /** RT-1 HOME/DRAW·RT-3/RT-4/RT-8 전건 잠정값(1) — 9개 fs 토큰 전 구간, 실기기 캡처 전. */
-    private fun allOnesDeviceRow(): Map<Int, LineCountCell> =
-        deviceRow(GeometryCellProvenance.DEVICE_PROVISIONAL, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+    /**
+     * androidTest 하니스 계측(`ChromeFontScaleLineCountHarnessTest`, `ANDROID_TEST_ROW_IDS`
+     * 18행) 또는 동일 실기기 세션의 수동 screencap 판독(`MANUAL_CAPTURE_ROW_IDS` 9행)으로
+     * 확정된 lineCount 곡선 — 9개 fs 토큰(80/90/100/108/115/130/150/170/200) 순.
+     */
+    private fun harnessRow(vararg lineCounts: Int): Map<Int, LineCountCell> =
+        deviceRow(GeometryCellProvenance.DEVICE_HARNESS, *lineCounts)
 
-    /** RT-1 INSERT/LAYOUT — G5 실기기 관측 확정(fs<1.15: 1, fs>=1.15: 2). */
-    private fun tabInsertLayoutRow(): Map<Int, LineCountCell> =
-        deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 1, 1, 1, 1, 2, 2, 2, 2, 2)
+    /** RT-1 INSERT — 실기기 재관측 확정 곡선(§ChromeFontScaleLineCounts KDoc — 오귀속 정정). */
+    private fun tabInsertRow(): Map<Int, LineCountCell> =
+        deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 2, 2, 2, 2, 3, 3, 3, 4, 5)
+
+    /** RT-1 LAYOUT — 실기기 재관측 확정 곡선(§ChromeFontScaleLineCounts KDoc — 오귀속 정정). */
+    private fun tabLayoutRow(): Map<Int, LineCountCell> =
+        deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 2, 2, 3, 3, 3, 3, 4, 5, 6)
 
     val table: Map<String, Map<Int, LineCountCell>> = mapOf(
-        // RT-1 — 탭 행 라벨 (fontScale 축 wrap 미재현 확정 — DEVICE 계열)
-        "tabs.home" to allOnesDeviceRow(),
-        "tabs.draw" to allOnesDeviceRow(),
-        "tabs.insert" to tabInsertLayoutRow(),
-        "tabs.layout" to tabInsertLayoutRow(),
+        // RT-1 — 탭 행 라벨 (harness 계측 2행 + 실기기 재관측 확정 2행)
+        "tabs.home" to harnessRow(2, 2, 2, 2, 2, 2, 4, 4, 4),
+        "tabs.draw" to harnessRow(2, 2, 2, 2, 2, 2, 3, 4, 4),
+        "tabs.insert" to tabInsertRow(),
+        "tabs.layout" to tabLayoutRow(),
 
-        // RT-3 — DrawTab 스위치 행 (Section 0 / Section 4) 제목·설명
-        "draw.switch0.title" to allOnesDeviceRow(),
-        "draw.switch0.subtitle" to allOnesDeviceRow(),
-        "draw.switch4.title" to allOnesDeviceRow(),
-        "draw.switch4.subtitle" to allOnesDeviceRow(),
+        // RT-3 — DrawTab 스위치 행 (Section 0 / Section 4) 제목·설명 — harness 계측
+        "draw.switch0.title" to harnessRow(1, 1, 1, 1, 1, 1, 1, 2, 2),
+        "draw.switch0.subtitle" to harnessRow(1, 1, 1, 1, 1, 1, 1, 2, 2),
+        "draw.switch4.title" to harnessRow(1, 1, 1, 1, 1, 2, 2, 2, 2),
+        "draw.switch4.subtitle" to harnessRow(1, 1, 2, 2, 2, 2, 2, 2, 3),
 
-        // RT-4 — DrawTab 펜 타입 Segmented 라벨
-        "draw.pentype.pen" to allOnesDeviceRow(),
-        "draw.pentype.pressurePen" to allOnesDeviceRow(),
-        "draw.pentype.highlighter" to allOnesDeviceRow(),
-        "draw.pentype.eraser" to allOnesDeviceRow(),
+        // RT-4 — DrawTab 펜 타입 Segmented 라벨 — harness 계측
+        "draw.pentype.pen" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
+        "draw.pentype.pressurePen" to harnessRow(2, 2, 2, 2, 3, 3, 3, 3, 3),
+        "draw.pentype.highlighter" to harnessRow(2, 2, 2, 2, 3, 3, 3, 3, 3),
+        "draw.pentype.eraser" to harnessRow(2, 2, 2, 2, 3, 3, 3, 3, 3),
 
-        // RT-4 — LayoutTab 용지 방향 Segmented 라벨
-        "layout.orientation.portrait" to allOnesDeviceRow(),
-        "layout.orientation.landscape" to allOnesDeviceRow(),
+        // RT-4 — LayoutTab 용지 방향 Segmented 라벨 — 실기기 수동 screencap 판독
+        "layout.orientation.portrait" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
+        "layout.orientation.landscape" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
 
-        // RT-4 — InsertTab 도형 선 패턴 Segmented 라벨
-        "insert.shapeLineDash.solid" to allOnesDeviceRow(),
-        "insert.shapeLineDash.dash" to allOnesDeviceRow(),
-        "insert.shapeLineDash.dot" to allOnesDeviceRow(),
-        "insert.shapeLineDash.dashDot" to allOnesDeviceRow(),
+        // RT-4 — InsertTab 도형 선 패턴 Segmented 라벨 — solid/dash/dot 은 harness 계측,
+        // dashDot 은 실기기 수동 screencap 판독
+        "insert.shapeLineDash.solid" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
+        "insert.shapeLineDash.dash" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
+        "insert.shapeLineDash.dot" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
+        "insert.shapeLineDash.dashDot" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
 
-        // RT-4 — InsertTab 도형 채우기 타입 Segmented 라벨
-        "insert.shapeFillType.none" to allOnesDeviceRow(),
-        "insert.shapeFillType.solid" to allOnesDeviceRow(),
+        // RT-4 — InsertTab 도형 채우기 타입 Segmented 라벨 — 실기기 수동 screencap 판독
+        "insert.shapeFillType.none" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
+        "insert.shapeFillType.solid" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
 
-        // RT-4 — InsertTab 이미지 테두리 유무 토글 라벨
-        "insert.imageBorderToggle.none" to allOnesDeviceRow(),
-        "insert.imageBorderToggle.exists" to allOnesDeviceRow(),
+        // RT-4 — InsertTab 이미지 테두리 유무 토글 라벨 — 실기기 수동 screencap 판독
+        "insert.imageBorderToggle.none" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
+        "insert.imageBorderToggle.exists" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
 
-        // RT-4 — InsertTab 이미지 테두리 패턴 Segmented 라벨
-        "insert.imageBorderDash.solid" to allOnesDeviceRow(),
-        "insert.imageBorderDash.dash" to allOnesDeviceRow(),
-        "insert.imageBorderDash.dot" to allOnesDeviceRow(),
-        "insert.imageBorderDash.dashDot" to allOnesDeviceRow(),
+        // RT-4 — InsertTab 이미지 테두리 패턴 Segmented 라벨 — solid/dash 는 harness 계측,
+        // dot/dashDot 은 실기기 수동 screencap 판독
+        "insert.imageBorderDash.solid" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
+        "insert.imageBorderDash.dash" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
+        "insert.imageBorderDash.dot" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
+        "insert.imageBorderDash.dashDot" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
 
-        // RT-8 — InsertTab 버튼 라벨
-        "insert.pageBreakButton" to allOnesDeviceRow(),
-        "insert.imageInsertButton" to allOnesDeviceRow(),
-        "insert.cropToggleButton" to allOnesDeviceRow()
+        // RT-8 — InsertTab 버튼 라벨 — harness 계측
+        "insert.pageBreakButton" to harnessRow(1, 1, 1, 1, 1, 1, 1, 2, 2),
+        "insert.imageInsertButton" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
+        "insert.cropToggleButton" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1)
     )
 
     /** [table] 이 등재한 행 인스턴스 전수(census — RT-1 4 + RT-3 4 + RT-4 18 + RT-8 3 = 29). */

@@ -37,12 +37,13 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
 
     /**
      * DRAW 스위치 0(Section 0, "손글씨 입력 모드") 제목 박스의 280dpi 커밋 리터럴 — 고정
-     * `class="chrome-value"` div, fs=1.0 titleHeight(20dp)×1.75 = 35.00px
-     * (`DesignPreviewChromeMockupGenerator.switchRow` 의 `titleHeight = 20.0` 리터럴 손전사,
-     * 생성기 상수 재유도 아님).
+     * `class="chrome-value"` div, fs=1.0 titleHeight(20dp — lineCount 1×bodyMedium 20sp)×1.75
+     * = 35.00px. top(236.01px)은 Cursor 진입 y 가 실 탭 밴드 fs=1.0 높이로 정의돼(더 이상
+     * 64dp 고정이 아니다) 나온 값이다(`DesignPreviewChromeMockupGenerator.switchRow`/
+     * `tabBandHeightAtBaseDp` 리터럴 손전사, 생성기 상수 재유도 아님).
      */
     private val switch0TitleBoxAt280 =
-        "<div class=\"chrome-value\" style=\"left:28.00px; top:182.00px; width:259.00px; " +
+        "<div class=\"chrome-value\" style=\"left:28.00px; top:236.01px; width:259.00px; " +
             "height:35.00px;\">손글씨 입력 모드</div>"
 
     /**

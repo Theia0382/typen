@@ -110,10 +110,10 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
      *   없음), 이 환경의 wrap 계산 능력이 바뀌면 즉시 RED 로 ROBOLECTRIC 전환 검토를 알린다.
      * - `ANALYTIC` 셀 — 계급 A 표에 존재해서는 안 되는 범주라 즉시 실패한다.
      *
-     * 4분기 전부를 열거하며 `else` 로 뭉치지 않는다 — Stage 50 에서 243셀이 `PROVISIONAL`→
-     * `HARNESS` 로 전사될 때 blanket `else` 였다면 그 243셀이 이 환경 불변식 검사에서 무음
-     * 이탈했을 것이다(신규 provenance 값이 게이트 분기에 명시 등재되지 않은 채 조용히
-     * 통과하는 경로를 구조로 봉쇄).
+     * 4분기 전부를 열거하며 `else` 로 뭉치지 않는다 — 243셀이 `PROVISIONAL`→`HARNESS` 로
+     * 전사될 때 blanket `else` 였다면 그 243셀이 이 환경 불변식 검사에서 무음 이탈했을
+     * 것이다(신규 provenance 값이 게이트 분기에 명시 등재되지 않은 채 조용히 통과하는
+     * 경로를 구조로 봉쇄).
      */
     private fun assertCell(rowId: String, fsToken: Int, measuredLineCount: Int) {
         val cell = ChromeFontScaleLineCounts.table.getValue(rowId).getValue(fsToken)
@@ -162,14 +162,15 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
     }
 
     /**
-     * DEVICE 4분류 세분화(§0.1)의 잠정 셀 기계 열거 — `tabs.insert`/`tabs.layout` 2행(9 fs 토큰
-     * 전 구간, 18셀)만 확정이고 나머지 27행(243셀)은 잠정이다. `DEVICE_HARNESS`/
-     * `DEVICE_EXTRAPOLATED`(신설)는 하니스 세션 전인 이 시점 0건이 목표 상태다 — 공집합
-     * 자체가 실측 결론이라 `ROBOLECTRIC` 0건 pin([tableCensus_rowCountMatchesAndRobolectricProvenanceIsEmpty])
-     * 과 동형으로 명시 단언한다(하니스 표 patch 가 이 셀들을 채우면 이 pin 을 의식적으로
-     * 갱신해야 한다). [ChromeFontScaleLineCounts.provisionalCells] 가 잠정 27행을 patch
-     * 시점마다 자동 재산출하므로, 이 pin 은 "패치 후 미갱신 셀"이 기계적으로 줄어드는지
-     * 감지하는 기준점이다.
+     * DEVICE 4분류 세분화의 confirmation census — 표 patch 이후 29행 전체가
+     * 실기기 진실 원천으로 확정됐다: `tabs.insert`/`tabs.layout` 2행(9 fs 토큰 전 구간, 18셀)은
+     * 실기기 재관측 확정([DEVICE_OBSERVED]), 나머지 27행(243셀)은 androidTest 하니스 계측 또는
+     * 실기기 수동 screencap 판독으로 확정됐다([DEVICE_HARNESS]). [DEVICE_PROVISIONAL]/
+     * [DEVICE_EXTRAPOLATED] 는 0건이 이 시점의 실측 결론이다 — 공집합 자체가 결론이라
+     * `ROBOLECTRIC` 0건 pin([tableCensus_rowCountMatchesAndRobolectricProvenanceIsEmpty])과
+     * 동형으로 명시 단언한다. [ChromeFontScaleLineCounts.provisionalCells] 가 잠정 셀을
+     * patch 시점마다 자동 재산출하므로, 이 pin 은 향후 신규 행 추가 시 미확정 잔여가 무음으로
+     * 누적되지 않는지 감지하는 기준점으로 남는다.
      */
     @Test
     fun provenanceSplit_observedAndProvisionalCellCountsMatchCensus() {
@@ -180,11 +181,12 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
         val provisionalCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_PROVISIONAL }
 
         assertWithMessage("DEVICE_OBSERVED 셀 수(확정 2행 x fs 9)").that(observedCount).isEqualTo(18)
-        assertWithMessage("DEVICE_HARNESS 셀 수(하니스 표 patch 전 — 0건이 이 시점 실측 결론)")
-            .that(harnessCount).isEqualTo(0)
+        assertWithMessage("DEVICE_HARNESS 셀 수(표 patch 후 확정 27행 x fs 9)")
+            .that(harnessCount).isEqualTo(243)
         assertWithMessage("DEVICE_EXTRAPOLATED 셀 수(하니스 정상 경로에서 0건이 목표 상태)")
             .that(extrapolatedCount).isEqualTo(0)
-        assertWithMessage("DEVICE_PROVISIONAL 셀 수(잠정 27행 x fs 9)").that(provisionalCount).isEqualTo(243)
+        assertWithMessage("DEVICE_PROVISIONAL 셀 수(표 patch 후 0건이 실측 결론)")
+            .that(provisionalCount).isEqualTo(0)
         assertWithMessage("4분류 총합이 표 전체 셀 수(29행 x fs 9 = 261)와 다르다")
             .that(observedCount + harnessCount + extrapolatedCount + provisionalCount).isEqualTo(261)
 

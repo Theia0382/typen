@@ -110,23 +110,22 @@ class DesignPreviewGeometryEngineProvenanceGateTest {
     }
 
     /**
-     * 현재 표는 27행이 전 fs 토큰에서 일괄 `DEVICE_PROVISIONAL`(§0.1) 이라, 8개(100 제외) fs
-     * 토큰 전부가 N=27 배지를 부기한다 — 위 전수 테스트가 이미 이 값을 독립 재계산으로
-     * 검증하지만, 이 값 자체(27)가 Stage 48 시점 실측 결론임을 리터럴 pin 으로 별도 고정한다
-     * (하니스 표 patch 로 이 수가 줄면 이 pin 이 의식적 재확인을 강제한다).
+     * 표 patch 이후 29행 전부가 확정(`DEVICE_OBSERVED`/`DEVICE_HARNESS`) 이라
+     * `DEVICE_PROVISIONAL`/`DEVICE_EXTRAPOLATED` 셀이 0건이다 — 8개(100 제외) fs 토큰 전부에서
+     * badge span 자체가 emit 되지 않는다(N=0 이면 span 자체를 emit 하지 않는 규약). 위 전수
+     * 테스트가 이미 이 사실을 독립 재계산으로 검증하지만, "패치 후 badge 자동 소멸"이라는 이
+     * 값 자체(N=0)가 현재 실측 결론임을 리터럴 pin 으로 별도 고정한다(향후 신규 미확정 행이
+     * 표에 추가되면 이 pin 이 의식적 재확인을 강제한다).
      */
     @Test
-    fun `EN-9 현재 표는 8개 fs 토큰 전부에서 미확정 27행을 부기한다`() {
+    fun `EN-9 표 patch 후 8개 fs 토큰 전부에서 provisional badge 가 emit 되지 않는다`() {
         val fsTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }
             .filter { it != DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken() }
         assertThat(fsTokens).hasSize(8)
 
         for (token in fsTokens) {
-            assertWithMessage("fs=$token provisional badge span(N=27) 을 찾지 못했다")
-                .that(committedHtml).contains(
-                    "<span class=\"viewer-provisional-badge viewer-provisional-badge--$token\">" +
-                        "기하 잠정 27행 — 실기기 확정 전</span>"
-                )
+            assertWithMessage("fs=$token provisional badge span 이 emit 됐다 — N=0 이라 비emit 이어야 한다")
+                .that(committedHtml).doesNotContain("viewer-provisional-badge--$token")
         }
     }
 }

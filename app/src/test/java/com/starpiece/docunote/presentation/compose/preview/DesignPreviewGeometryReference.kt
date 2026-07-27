@@ -109,23 +109,59 @@ object DesignPreviewGeometryReference {
     }
 
     /**
-     * 탭 밴드 lineCount(1-base) 별 M3 컨테이너 상수(dp) — 인덱스 `lc-1`(1줄 48dp/2줄 72dp).
-     * [tabBandHeightDp] 의 `hByLc` 항. 1줄 값은 실 emit 상수
+     * 탭 밴드 lineCount(1-base) 별 컨테이너 하한 상수(dp) — 인덱스 `lc-1`(1줄 48dp ~ 6줄
+     * 256dp). [tabBandHeightDp] 의 `hByLc` 항. 1줄 값은 실 emit 상수
      * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생한다(SSoT —
      * `PANEL_PADDING_DP` 공유 선례와 동형, 두 곳 독립 리터럴 drift 차단).
+     *
+     * 2~6줄(인덱스 1~5) 값은 실기기 캡처(SM-X910, density 280 = 1.75px/dp, LAYOUT 탭
+     * "LAY/OU/T" 계열이 각 lineCount 로 처음 접히는 fs 지점의 밴드 스크린샷 — capture-session/
+     * layout/fs{080,100,150,170,200}-crop.png)에서, 탭 밴드 상단(패널 진입 y)부터 탭 밴드 바로
+     * 아래 전체 폭 구분선까지의 픽셀 거리를 측정해 dp 로 환산한 값을 내림한 것이다(2줄=fs=0.8
+     * 47.43dp→48(=[TAB_ROW_HEIGHT_DP], 실측이 minH 하한 미만으로 나온 것은 픽셀 경계 판독
+     * 오차 — minH 하한으로 clamp), 3줄=fs=1.0 78.86dp→78, 4줄=fs=1.5 151.43dp→151, 5줄=fs=1.7
+     * 197.14dp→197, 6줄=fs=2.0 256.57dp→256). 이 값들은 "그 lineCount 가 처음 성립하는 지점의
+     * 하한"일 뿐이며, 같은 lineCount 구간 안에서 fs 가 더 자랄 때의 연속 성장은 [tabBandHeightDp]
+     * 가 [TAB_BAND_GROWTH_DELTA_DP] 항과 함께 취하는 `max` 가 담당한다(아래 참고).
+     *
+     * **탭 밴드 fs=1.0 앵커 재정정**: 실기기 fs=1.0 탭 밴드 실측이 단일 고정값(48dp 등)인지
+     * 판정하는 전제 자체가, `.chrome-tab` 좌우 16dp 패딩 반영으로 `tabs.layout` 이 fs=1.0
+     * 에서도 3줄로 접힘을 확인한 시점에 무너졌다 — 종전 값들은 모두 "fs=1.0 은 항상 1줄"
+     * 이라는 목업 시대 가정 위의 숫자였다. 실제 fs=1.0 밴드 높이는 이 리스트의 3줄 항
+     * (78.86dp, 위 근거)이며, 기준점(280dpi × fs=1.0) 자체는 그대로 두고 그 기준점이
+     * 요구하는 실제 높이만 정정됐다(재앵커는 발동하지 않는다).
      */
     val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> =
-        listOf(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP, 72.0)
+        listOf(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP, 48.0, 78.0, 151.0, 197.0, 256.0)
 
     /**
-     * 탭 밴드 실노드 h(fs) 곡선(`ToolbarPanelFontScaleProbeTest` F12 9점 pin —
-     * 52/54/56/57/58/59/62/64/72dp)을 fs=1.0 앵커(56.0dp) 대비 델타로 옮긴 손전사 리터럴 —
-     * fontScale 토큰(×100 정수) 별. [tabBandHeightDp] 의 `Δnode(fs)` 항 — raw 절대값을 직접
-     * 소비하지 않고 델타만 쓴다(delta-정규화 규율).
+     * 탭 밴드 실측 h(fs) 절대 곡선을 `hByLc[0]`(48dp) 대비 델타로 옮긴 값 — fontScale 토큰
+     * (×100 정수) 별. [tabBandHeightDp] 의 `Δnode(fs)` 항, `deltaFloor(fs) = hByLc[0] +
+     * Δnode(fs)` 가 그 fs 시점의 실측 절대 밴드 높이와 정확히 같아지도록 역산했다(raw 절대값을
+     * 직접 소비하지 않고 델타만 쓴다는 delta-정규화 규율은 그대로 유지 — 계산 산식만 이렇게
+     * 노출한다).
+     *
+     * 원천은 실기기 캡처(SM-X910, density 280, capture-session/layout/fs{080..200}
+     * -crop.png 9종 전 구간) — 탭 밴드 상단부터 바로 아래 구분선까지의 픽셀 거리를 1.75px/dp 로
+     * 환산한 절대 높이 47.43/53.71/78.86/86.86/90.86/102.86/151.43/197.14/256.57dp 에서
+     * `hByLc[0]`(48.0)을 뺀 값이며, fs=0.8 지점만 실측(47.43)이 [TAB_ROW_HEIGHT_DP] 하한(48.0)
+     * 미만이라(픽셀 경계 판독 오차) 델타를 0.0 으로 clamp 했다 — 실 M3 `Tab` 컨테이너가 48dp
+     * 미만으로 줄어들 수는 없으므로 이 하한 clamp 는 모델의 안전 불변식이다.
+     *
+     * 이 곡선은 lineCount 가 몇 줄이든(같은 lc 구간 안에서도) fs 증가에 따라 계속 자라는 연속
+     * 성장을 담아, [tabBandHeightDp] 의 `max(hByLc[lc-1], deltaFloor(fs))` 가 lc 구간 경계
+     * 내부에서도 fs 증가에 단조 비감소로 반응하게 한다 — `hByLc` 만으로는(같은 lc 구간에서 상수
+     * 이므로) 이 연속성이 성립하지 않는다.
+     *
+     * 이전 값(F12 9점 Robolectric pin, `ToolbarPanelFontScaleProbeTest` 참고 — 52/54/56/57/58/
+     * 59/62/64/72dp, lineCount 가 9단계 전 구간 1로 고정된 이 환경의 순수 폰트 메트릭 성장분)은
+     * 이제 이 필드의 원천이 아니다 — [DesignPreviewGeometryEngineRealNodeFloorGateTest] 의
+     * 탭 밴드 EN-7 축이 그 값을 여전히 별도 오라클로 보유하며, 이 실측 곡선이 그 값을 항상
+     * 상회함을 대조한다(더 이상 "구조적 항등"이 아니라 두 독립 원천 사이의 실 하한 대조).
      */
     val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> = mapOf(
-        80 to -4.0, 90 to -2.0, 100 to 0.0, 108 to 1.0, 115 to 2.0,
-        130 to 3.0, 150 to 6.0, 170 to 8.0, 200 to 16.0
+        80 to 0.0, 90 to 5.71, 100 to 30.86, 108 to 38.86, 115 to 42.86,
+        130 to 54.86, 150 to 103.43, 170 to 149.14, 200 to 208.57
     )
 
     /**
@@ -147,12 +183,14 @@ object DesignPreviewGeometryReference {
      * [fs] 에서 필요로 하는 공용 밴드 높이(dp) —
      * `bandH(fs) = max(hByLc[lc(fs)-1], hByLc[0] + Δnode(fs))`.
      *
-     * M3 Tab 컨테이너 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정은 실노드 pin
-     * (`ToolbarPanelFontScaleProbeTest` F12 — lineCount 가 9단계 전 구간 1로 고정된 상태에서도
-     * 탭 행이 연속 성장함을 실증)이 반증한다 — 그래서 이 함수는 lineCount 단계별 상수
-     * ([TAB_BAND_HEIGHT_BY_LINE_COUNT])와, 그 F12 곡선을 fs=1.0 앵커 대비 델타로 옮긴 실노드
-     * 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 동시에 만족하는 하한으로 산출한다. `lc(fs)` 는
-     * [rows] 의 텍스트 슬롯 중 그 fs 에서 가장 큰 줄 수([ChromeFontScaleLineCounts] 조회)다.
+     * lineCount 단계(1~6줄)별 컨테이너 하한 상수([TAB_BAND_HEIGHT_BY_LINE_COUNT])만으로는 같은
+     * lc 구간 안의 연속 성장(실측 — 아래 [TAB_BAND_GROWTH_DELTA_DP] KDoc 참고)을
+     * 잡지 못한다 — 그래서 이 함수는 그 상수와, 실측 절대 밴드 높이 곡선을 `hByLc[0]` 대비
+     * 델타로 옮긴 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 동시에 만족하는 하한으로 산출한다.
+     * `lc(fs)` 는 [rows] 의 텍스트 슬롯 중 그 fs 에서 가장 큰 줄 수([ChromeFontScaleLineCounts]
+     * 조회)다. `tabs.insert`/`tabs.layout` 이 이제 fs=1.0 에서도 2~3줄로 접히므로(§ 실
+     * M3 `Tab` 라벨 슬롯 좌우 16dp 패딩 반영), fs=1.0 밴드 높이는 더 이상 `hByLc[0]`(48dp)로
+     * 수렴하지 않는다 — 그 값은 lc=1 인 이론적 경우에만 성립하는 앵커다.
      *
      * 이 산식은 [rows] 의 `minH`/`vPad`/결합 높이를 일절 소비하지 않는다 — 탭이 아닌 병렬
      * 밴드(valueRow 류)에 재사용하면 그 행 내용과 무관한 48/72 상수 곡선이 나온다. require 가

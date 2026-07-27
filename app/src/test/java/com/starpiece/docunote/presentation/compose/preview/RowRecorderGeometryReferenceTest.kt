@@ -29,11 +29,21 @@ class RowRecorderGeometryReferenceTest {
     private val generator = DesignPreviewChromeMockupGenerator(profile)
 
     /**
-     * Toolbar 콘텐츠 [Cursor] 의 y 초기값 — `TAB_ROW_HEIGHT_DP`(48.0) + `PANEL_PADDING_DP`
-     * (16.0), `DesignPreviewChromeMockupGenerator.kt` companion 상수 리터럴 그대로 손전사
-     * (재계산이 아니라 값 재확인 — R6).
+     * Toolbar 콘텐츠 [Cursor] 의 y 초기값 — 실 탭 밴드 fs=1.0 높이
+     * ([DesignPreviewGeometryReference.tabBandHeightDp]) + `PANEL_PADDING_DP`(16.0). `tabs.layout`
+     * 이 fs=1.0 에서도 3줄로 접히므로 더 이상 `TAB_ROW_HEIGHT_DP`(48.0) 고정 리터럴이
+     * 아니다 — 생성기의 실 4탭 레코드([DesignPreviewChromeMockupGenerator.tabRow])를 그대로
+     * 재사용해(재유도 아니라 같은 emit 경로의 값 재확인) 계산한다.
      */
-    private val TOOLBAR_CONTENT_INITIAL_Y = 64.0
+    private val TOOLBAR_CONTENT_INITIAL_Y: Double by lazy {
+        var tabRecords: List<RowRecord> = emptyList()
+        generator.tabRow(
+            DesignPreviewChromeMockupGenerator.ChromeTab.HOME,
+            recorderOut = { tabRecords = it.records }
+        )
+        DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, DesignPreviewProfile.BASE_FONT_SCALE) +
+            DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
+    }
 
     private fun assertChainBottomParity(label: String, actualY: Double?, recorder: RowRecorder?) {
         assertWithMessage("$label — chainBottomDpOut 이 호출되지 않았다").that(actualY).isNotNull()
@@ -134,13 +144,27 @@ class RowRecorderGeometryReferenceTest {
     // ===== tabRow — 병렬 4행 =====
 
     /**
-     * 밴드 모델의 fs=1.0 앵커가 실 emit 상수와 묶여 있음을 확인한다 — `hByLc[0]` 이
-     * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생되므로(SSoT),
-     * 이 단언은 리터럴 자기 대조가 아니라 "파생이 유지되고 fs=1.0 밴드 산출이 그 앵커로
-     * 수렴한다(lc=1, Δnode=0)"는 배선 확인이다.
+     * `hByLc[0]`(lc=1 앵커)이 실 emit 상수 [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP]
+     * 에서 직접 파생되는 배선을 확인한다. fs=1.0 실제 밴드 산출 자체는 이 앵커로 수렴하지
+     * 않는다 — `tabs.layout` 이 fs=1.0 에서도 "LAY/OU/T" 3줄로 접히므로(실 M3 `Tab` 라벨 슬롯
+     * 좌우 16dp 패딩 반영 재확정), 4탭 병렬 밴드의 fs=1.0 산출은 lc=3 실측
+     * 하한(78.86dp, capture-session/layout/fs100-crop.png 독립 픽셀 측정 — 이 산식을 통해
+     * 재유도한 값이 아니다)으로 수렴한다.
      */
     @Test
-    fun `tabRow 4개 병렬 행의 fs=1_0 밴드 높이가 실 emit 상수 TAB_ROW_HEIGHT_DP 로 수렴한다`() {
+    fun `tabRow 4개 병렬 행의 hByLc(0) 이 실 emit 상수 TAB_ROW_HEIGHT_DP 에서 파생된다`() {
+        assertWithMessage("hByLc[0] 이 실 emit 상수 TAB_ROW_HEIGHT_DP 에서 파생되지 않았다")
+            .that(DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[0])
+            .isEqualTo(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP)
+    }
+
+    /**
+     * 4탭(HOME/DRAW/INSERT/LAYOUT) 병렬 밴드의 fs=1.0 산출이, LAYOUT 탭이 3줄로 접히는
+     * 실기기 밴드 실측 하한(캡처 픽셀 측정 — 독립 리터럴, 이 산식의 재유도 아님)으로
+     * 수렴함을 확인한다.
+     */
+    @Test
+    fun `tabRow 4개 병렬 행의 fs=1_0 밴드 높이가 LAYOUT 3줄 실기기 실측 하한으로 수렴한다`() {
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { recorder = it })
 
@@ -152,11 +176,8 @@ class RowRecorderGeometryReferenceTest {
             recorder!!.records,
             fs = DesignPreviewProfile.BASE_FONT_SCALE
         )
-        assertWithMessage("탭 밴드 fs=1.0 산출이 실 emit 상수 TAB_ROW_HEIGHT_DP 와 불일치")
-            .that(bandHeight).isEqualTo(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP)
-        assertWithMessage("hByLc[0] 이 실 emit 상수 TAB_ROW_HEIGHT_DP 에서 파생되지 않았다")
-            .that(DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[0])
-            .isEqualTo(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP)
+        assertWithMessage("탭 밴드 fs=1.0 산출이 LAYOUT 3줄 실기기 실측 하한(78.86dp)과 다르다")
+            .that(bandHeight).isWithin(0.01).of(78.86)
     }
 
     @Test

@@ -27,6 +27,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33])
 class DesignPreviewDensitySetGateTest : BaseTest() {
 
+    /**
+     * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 실행 결과 그대로 옮겨 적은 값(탭 밴드
+     * 실기기 재확정 곡선 반영 후 재실측). 손계산 유도가 아니라 실행 결과 자체가 SSoT다(160조합
+     * 중 chainBottom 이 밀도별 예산을 넘는 조합 수).
+     */
+    private val EXPECTED_OVERFLOW_COMBOS = 26
+
     private val assetManager by lazy {
         ApplicationProvider.getApplicationContext<android.content.Context>().assets
     }
@@ -210,16 +217,16 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * 손 pin([EDITOR_PANEL_HEIGHT_DP_TABLE])·대표 스팟 chainBottom 리터럴 pin(아래)·폐쇄 조합
      * ↔ emit 0건 상호 정합 대조에 있다. 콘텐츠 진입 y 는 badge emit 경로와 동일하게 탭 밴드
      * fs 성장을 반영한다(`tabBandHeightDp(tabRecords, fs) + 16` — 기하 엔진 `y = bandH + pad`
-     * 와 단일 모델, 고정 64dp 는 fs=1.0 전제에서만 성립).
+     * 와 단일 모델. `tabs.layout` 이 fs=1.0 에서도 3줄로 접혀 이 항은 fs=1.0 을 포함한 모든
+     * fs 에서 실측 밴드 높이를 반영한다 — 더 이상 고정 64dp 전제가 아니다).
      *
-     * **실측 결과(R23 — 성장 계급 확대로 폐쇄 조합이 0건→양수로 전환)**: DRAW 기본·형광펜(가장
-     * 긴 non-scrolling 체인 2종)이 420dpi·fs=2.0 에서 chainBottom 650dp 로 최소 예산(640dp)을
-     * 10dp 초과한다 — label/valueRow/shapeGridRow/textFieldGridRow 가 성장 행에 편입되며 그
-     * vPad·line-height 성장분이 DRAW 체인에 누적된 결과다(정확한 성분 분해는 emit 실행 결과
-     * 자체가 SSoT — 산식 재유도 아님). HOME 기본·DRAW 지우개(색상 섹션 부재로 체인이 짧다)는
-     * 여전히 예산 내다. 폐쇄 조합 실재 전환에 따라 badge span 도 정확히 2건 emit 된다(폐쇄
-     * 조합 수 = emit span 수 상호 정합) — 이 전환의 브라우저 표시 확인은 별도 실기기/브라우저
-     * 재열람 절차의 관측 대상이다.
+     * **실측 결과**: 탭 밴드가 이제 lc 최대 6줄(`tabs.layout` fs=2.0)까지 자라 모든 toolbarPanel
+     * 변형의 콘텐츠 진입 y(`tabBandHeightDp(fs)+16`)가 고성장 fs 구간에서 크게 상승한다 —
+     * DRAW 기본은 420dpi·fs=2.0 에서 chainBottom 이 1054.57dp 로 최소 예산(640dp)을 크게
+     * 초과한다(정확한 성분 분해는 emit 실행 결과 자체가 SSoT — 산식 재유도 아님). 폐쇄 조합
+     * 수는 26 건으로 늘었고, badge span 도 그 수만큼 emit 된다(폐쇄 조합 수 = emit span 수
+     * 상호 정합) — 이 전환의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의 관측
+     * 대상이다.
      */
     @Test
     fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측이 emit 건수와 정합한다`() {
@@ -282,16 +289,17 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
 
         // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점, R23 전환 이후 실측 650.0). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로
-        // 의식적 재확인을 강제한다.
+        // 성장점, 실측 1054.57). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로 의식적
+        // 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(650.0)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1054.57)
 
-        // R23 전환 pin — 성장 계급 확대 이후 DRAW 기본·형광펜(420dpi·fs=2.0) 2combo 가 예산을
-        // 초과한다(독립 재계산 실측, badgeFsSpansFor 와 별도 경로). 이 수가 0 이 아니게 된 것
-        // 자체가 실측 결론이지 결함이 아니다 — emit 된 span 수와의 상호 정합만 확인한다.
-        assertWithMessage("DS5b 독립 재계산 예산 초과 조합 수가 실측 pin(2) 과 다르다")
-            .that(overflowCombos).isEqualTo(2)
+        // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
+        // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립
+        // 재계산 실측, badgeFsSpansFor 와 별도 경로). 이 수가 커진 것 자체가 실측 결론이지
+        // 결함이 아니다 — emit 된 span 수와의 상호 정합만 확인한다.
+        assertWithMessage("DS5b 독립 재계산 예산 초과 조합 수가 실측 pin($EXPECTED_OVERFLOW_COMBOS) 과 다르다")
+            .that(overflowCombos).isEqualTo(EXPECTED_OVERFLOW_COMBOS)
 
         // 산출물은 Light/Dark 를 각각 별도 stage 로 emit 하므로(동일 profile/variant 조합에
         // badge() 가 2회 호출된다) 실 span 수는 논리 폐쇄 조합 수의 2배다.

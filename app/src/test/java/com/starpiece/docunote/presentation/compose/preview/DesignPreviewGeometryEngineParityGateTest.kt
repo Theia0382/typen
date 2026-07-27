@@ -210,13 +210,15 @@ class DesignPreviewGeometryEngineParityGateTest {
                                     comparedKidsElements++
 
                                     // 독립 리터럴 앵커 — fs=1.0/240dpi(s=1.5)/DRAW_DEFAULT 펜
-                                    // 타입 세그먼트의 커밋 인라인 height(40dp) 를 산식이 아닌
-                                    // 손전사 리터럴(40.0*1.5=60.0)로 직접 대조한다(항등 오라클의
+                                    // 타입 세그먼트의 커밋 인라인 height(56dp,
+                                    // PENTYPE_SEGMENTED_HEIGHT_DP — labelLarge 2줄+vPad 가
+                                    // 40dp 클램프를 넘어서 상향) 를 산식이 아닌 손전사
+                                    // 리터럴(56.0*1.5=84.0)로 직접 대조한다(항등 오라클의
                                     // 자기지시 방지).
                                     if (fs == 1.0 && densityIndex == 0 && variant == ChromeStageVariant.DRAW_DEFAULT) {
                                         assertWithMessage(
-                                            "$where 행 $rowIndex(${row.kind}) 독립 리터럴 앵커 — fs=1.0 240dpi 셀 height 가 60.0(40dp×1.5) 과 다르다"
-                                        ).that(computedEl.kids.first().height).isEqualTo(60.0)
+                                            "$where 행 $rowIndex(${row.kind}) 독립 리터럴 앵커 — fs=1.0 240dpi 셀 height 가 84.0(56dp×1.5) 과 다르다"
+                                        ).that(computedEl.kids.first().height).isEqualTo(84.0)
                                         independentKidsAnchorChecked = true
                                     }
                                 }
