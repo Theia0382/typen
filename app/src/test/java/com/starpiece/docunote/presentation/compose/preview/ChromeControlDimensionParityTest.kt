@@ -888,7 +888,10 @@ class ChromeControlDimensionParityTest : BaseTest() {
         val imageSelected = chromeMockup.stageContent(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_IMAGE_SELECTED
         )
-        val button = imageSelected.lines().single { ">⛶ 자르기</div>" in it }
+        // "⛶ 자르기" 글리프+라벨 텍스트가 Crop SVG 아이콘 + 라벨로 대체됐다. 추출
+        // 술어를 라벨 텍스트 기준으로 재작성한다(아이콘이 라벨을 앞서더라도 `</svg>` 의 닫는
+        // `>` 가 라벨 직전에 오므로 이 부분 문자열 형태는 변함없이 성립한다).
+        val button = imageSelected.lines().single { ">자르기</div>" in it }
 
         assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 864.86dp(1513.51px) 가 아니다")
             .that(button)

@@ -57,8 +57,9 @@ import org.robolectric.annotation.Config
  * | M6 | Role.RadioButton 노드 수 | `chrome-swatch`+`chrome-segment`+`chrome-shape-btn` 수 | 팔레트·세그먼트·도형 grid 누락 |
  * | M7 | (SSoT 보조) 선택 [ColorButton] 의 `colorButton-{ARGB}` testTag | `chrome-swatch--selected` 의 background hex | 선택 색상 편차 |
  *
- * M1 의 방향성은 실 노드 → 목업(누락형 봉인)이다. 세그먼트의 "✓ " 접두는 contains 매치에 무해하다
- * (실 텍스트 "실선" ⊆ 목업 "✓ 실선").
+ * M1 의 방향성은 실 노드 → 목업(누락형 봉인)이다. 선택 세그먼트의 접두는 SVG Check 아이콘
+ * (DOM 상 라벨 뒤·row-reverse 시각 반전)이라 라벨 텍스트 자체는 접두 없이 그대로 노출된다
+ * (실 텍스트 "실선" == 목업 라벨 "실선").
  *
  * # 정직한 한계
  *

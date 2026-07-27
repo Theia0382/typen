@@ -209,15 +209,25 @@ class DesignPreviewCssTypographyPairGateTest {
         }
     }
 
+    /**
+     * cmap 부재 심볼·이모지의 SVG 전환 후 축 B 리터럴 pin(**190**, 이전 260 에서 축소) — 실측
+     * 재유도 값이다. 인라인 px 리터럴 190건 = ⓐ 도형 grid 중 cmap **보유** 5종(―/○/→/△/T,
+     * 각 30건 = 150 — "사각형"(▭) 만 cmap 부재라 SVG 전환 대상이었고 나머지 5종은 텍스트
+     * 존치) + ⓑ HOME BIUS 서식 토글 아이콘 근사(B/I/U/S, 각 10건 = 40 — 순 라틴 문자라 cmap
+     * 무관 SVG 전환 대상 아님). 리터럴 260 중 이번에 전환된 것은 ▭(30)·📄(10)·Library 카드
+     * `⋮` 아이콘 인라인 override(30) = 70 뿐이었다(260−190=70, 위 ⓐⓑ 190건과 정확히 상보).
+     * **의미 있는 불변식은 총량 0 이 아니라 "전환 대상 14종의 리터럴 잔존 0"** 이므로 별도
+     * 축으로 이를 직접 확인한다(아래).
+     */
     @Test
-    fun `축B 우주 구조 유도 — chrome 스테이지 인라인 font-size 570건이 var 310(role별 표) 과 px 리터럴 260 으로 정확히 분해된다`() {
-        assertWithMessage("chrome 스테이지(D80=A 우주) 인라인 font-size 전수가 570 과 다르다")
-            .that(inlineFontSizeAttrs).hasSize(570)
+    fun `축B 우주 구조 유도 — chrome 스테이지 인라인 font-size 500건이 var 310(role별 표) 과 px 리터럴 190 으로 정확히 분해된다`() {
+        assertWithMessage("chrome 스테이지(D80=A 우주) 인라인 font-size 전수가 500 과 다르다")
+            .that(inlineFontSizeAttrs).hasSize(500)
 
         val varAttrs = inlineFontSizeAttrs.filter { VAR_FONT_SIZE_ROLE.containsMatchIn(it) }
         val literalAttrs = inlineFontSizeAttrs.filter { LITERAL_PX_FONT_SIZE.containsMatchIn(it) }
         assertWithMessage("인라인 var font-size 수가 310 과 다르다").that(varAttrs).hasSize(310)
-        assertWithMessage("인라인 px 리터럴 font-size 수가 260 과 다르다").that(literalAttrs).hasSize(260)
+        assertWithMessage("인라인 px 리터럴 font-size 수가 190 과 다르다").that(literalAttrs).hasSize(190)
         assertWithMessage("var+px 분해 합이 우주 전체와 다르다(판정 2분기 밖 잔여 존재)")
             .that(varAttrs.size + literalAttrs.size).isEqualTo(inlineFontSizeAttrs.size)
 
@@ -225,6 +235,24 @@ class DesignPreviewCssTypographyPairGateTest {
             .groupingBy { it }.eachCount()
         assertWithMessage("role별 인라인 var font-size 분포가 기대 표와 다르다 — 실측: $roleCounts")
             .that(roleCounts).isEqualTo(INLINE_VAR_ROLE_PIN)
+    }
+
+    /**
+     * 총량 190 이 vacuous 축으로 남지 않도록, "전환 대상 14종의 리터럴 잔존 0"을 직접
+     * 단언한다 — [DesignPreviewSubsetCmapCoverageGateTest] 가 검증하는 cmap 폐쇄와 별개로, 이
+     * 축은 **인라인 font-size 리터럴 style 안에** 전환 대상 글리프 문자가 남아있지 않은지
+     * 확인한다(신규 px 리터럴 인라인 진입 시 즉시 RED).
+     */
+    @Test
+    fun `전환 대상 14종 글리프는 인라인 px 리터럴 style 안에 잔존하지 않는다`() {
+        val literalAttrsWithSiblingText = Regex("""style="([^"]*font-size:\s*[0-9.]+px[^"]*)">([^<]*)""")
+            .findAll(GeometryEngineBlockExtractor.committedHtml())
+            .map { it.groupValues[2] }
+            .toList()
+        val residue = literalAttrsWithSiblingText.filter { text -> CONVERTED_GLYPHS.any { it in text } }
+        assertWithMessage("전환 대상 글리프가 인라인 px 리터럴 텍스트로 잔존함: $residue")
+            .that(residue)
+            .isEmpty()
     }
 
     @Test
@@ -265,6 +293,11 @@ class DesignPreviewCssTypographyPairGateTest {
 
         /** `line-height: 1` 또는 `line-height: 1;` — 소수점 변형(1.0 등) 없이 정수 1 단독. */
         val LITERAL_LINE_HEIGHT_ONE = Regex("""line-height:\s*1\s*[;}]""")
+
+        /** SVG 전환 대상 14종(cmap 부재) — 이 문자들이 인라인 px 리터럴 텍스트로 남으면 회귀다. */
+        val CONVERTED_GLYPHS = listOf(
+            "⋮", "↶", "↷", "▾", "⊞", "🖼", "⛶", "▭", "✕", "✏", "🖌", "🖍", "🗑", "📄"
+        )
 
         /**
          * typescale var 를 소비하는 17종 `.chrome-*` class → 그 font-size 가 참조하는 typescale

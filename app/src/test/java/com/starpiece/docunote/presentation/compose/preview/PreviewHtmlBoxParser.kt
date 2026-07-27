@@ -9,9 +9,11 @@ package com.starpiece.docunote.presentation.compose.preview
  * 밖). 태그 인식은 문자열 인덱스를 따라가는 정규식 순회이며 행 단위로 자르지 않는다 — 단일 행에
  * 여러 태그가 중첩된 subtree(예: appbar 안에 icon-btn 이 한 줄로 emit 되는 경우)도 정확히 처리된다.
  *
- * **허용 태그**: `div` / `span` / `h2` / `h3` (+ void `<br>`). 이 집합 밖의 태그나 형식 이상
- * (닫는 태그 불일치, 기하 프로퍼티의 비 px 값 등)은 즉시 예외를 던진다 — 관용적으로 건너뛰면
- * 결함이 조용히 은폐된다.
+ * **허용 태그**: `div` / `span` / `h2` / `h3` / `svg` / `path` (+ void `<br>`). 이 집합 밖의
+ * 태그나 형식 이상(닫는 태그 불일치, 기하 프로퍼티의 비 px 값 등)은 즉시 예외를 던진다 —
+ * 관용적으로 건너뛰면 결함이 조용히 은폐된다. `svg`/`path` 는 인라인 좌표도 class 기하
+ * 오버레이도 갖지 않아(SVG 아이콘은 항상 non-positioned) 항상 in-flow 로 분류돼
+ * 투과한다 — 위치 판정에 영향을 주지 않고 부모 positioned 박스의 시각 콘텐츠로만 존재한다.
  *
  * **positioned 판별과 검출 완전성**: 박스는 (a) 인라인 `style` 에 `left`/`top`/`right` 중 하나라도
  * 있거나 (b) 자신의 class 중 하나가 호출자가 주입한 [BoxGeometry] 오버레이 테이블에 등재되어
@@ -31,7 +33,7 @@ package com.starpiece.docunote.presentation.compose.preview
  */
 object PreviewHtmlBoxParser {
 
-    private val ALLOWED_TAGS = setOf("div", "span", "h2", "h3")
+    private val ALLOWED_TAGS = setOf("div", "span", "h2", "h3", "svg", "path")
     private const val VOID_TAG = "br"
 
     private val TAG_TOKEN = Regex("""<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>""")

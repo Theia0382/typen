@@ -16,11 +16,16 @@ package com.starpiece.docunote.presentation.compose.preview
  * 왕복 복원의 대상이 아니다) — 값을 px 숫자로 파싱하지 않고 원문 그대로 보존해, 스텁의
  * `style.top`/`style.height` 문자열 round-trip 이 커밋 파일의 실제 표기(`"12.00px"` 등)를
  * 그대로 되돌리는지 검증할 수 있게 한다.
+ *
+ * `svg`/`path` 는 self-closing 없이 항상 명시 종료 태그(`<path ...></path>`)로 emit 된다는
+ * 전제로 취급한다 — 이 파서의 태그 토큰 정규식은 `/>` 자기 종료를 인식하지 않으므로(여는
+ * 태그로 push 후 대응하는 닫는 태그를 요구), self-closing 을 허용하는 대신 생성기가 항상
+ * 명시 종료 태그를 emit 하는 쪽을 택했다(SVG 아이콘 전환의 파서 우주 증설 선택).
  */
 internal object DomStubTreeParser {
 
     /** 커밋 산출물 `<body>` 마크업에 실제 등장하는 태그 전수 — 이 집합 밖 태그는 형식 이상으로 간주해 즉시 예외를 던진다. */
-    private val ALLOWED_TAGS = setOf("body", "div", "span", "h2", "h3", "p", "button", "section")
+    private val ALLOWED_TAGS = setOf("body", "div", "span", "h2", "h3", "p", "button", "section", "svg", "path")
     private const val VOID_TAG = "br"
 
     private val TAG_TOKEN = Regex("""<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>""")

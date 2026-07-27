@@ -28,8 +28,9 @@ import kotlin.math.floor
  * 좌표·치수는 실제 chrome 레이아웃 치수(Toolbar 240dp, 페이지 썸네일 패널 120dp 등,
  * `EditorScreen`/`LibraryScreen` 실측)의 dp 값을 생성자로 주입된 [profile] 의 배율로 절대 px 에
  * 사상합니다(Preview 규약 C1/C2). 텍스트 폰트 크기는 [DesignPreviewHtmlGenerator] 가 반사한
- * typescale `var(...)` 참조를 소비하고, 아이콘 글리프 근사(✓/＋/⋮ 등)·placeholder 박스의
- * font-size 만 dp→px 사상을 유지합니다. 배치는 절대 위치만 사용하고,
+ * typescale `var(...)` 참조를 소비하고, cmap 서브셋이 보유한 글리프(＋ 등)·placeholder 박스의
+ * font-size 만 dp→px 사상을 유지합니다 — cmap 부재 심볼·이모지(체크마크 포함)는 인라인 SVG
+ * 아이콘으로 미러합니다. 배치는 절대 위치만 사용하고,
  * 고정 leaf 박스 내부의 단일 콘텐츠 센터링 외에는 flex 신축을 쓰지 않습니다(C4). 좌표 기준
  * 공간은 요소마다 다르다 — 프레임(스테이지 컨테이너) 직속 요소는 프레임 기준 좌표를, positioned
  * 컨테이너(Toolbar 패널 등) 내부의 자식은 그 컨테이너 기준의 상대 좌표를 갖는다(Contract C1).
@@ -265,6 +266,128 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `IconButtonTokens.IconSize` — 아이콘 글리프 근사 font-size 사상. */
         private const val ICON_GLYPH_DP = 24.0
 
+        // ===== cmap 부재 심볼·이모지 SVG 아이콘 미러 (path d 리터럴 원천 = javap/실행 결과 반사 손전사) =====
+        //
+        // 아래 `d` 리터럴 전부는 material-icons-extended(compose-bom 2024.09.03 —
+        // `DesignPreviewComposeBomVersionDriftGateTest` 가 이 버전 문자열과 결속) 아이콘의
+        // `ImageVector` 를 1회 실행해(`DesignPreviewIconVectorSerializer`, 24×24 viewport 확인)
+        // 얻은 SVG path 문자열을 그대로 손전사한 것이다 — javap 바이트코드가 구성하는 것과
+        // 동일한 `PathNode` 시퀀스를 담으므로 실코드 실측 리터럴 지위와 동등하다. 소수 자리
+        // trailing zero 는 가독성을 위해 제거했다(값 불변, `DesignPreviewSvgPathNormalizer`
+        // 정규화 동치 판정 대상 밖 — 생성기가 소비하지 않는 별도 유틸리티다). BOM 버전이
+        // 바뀌면 재실측이 필요하다(같은 drift 게이트가 감시).
+
+        /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 접두(`DrawTab.kt:184`). */
+        private const val ICON_D_CREATE =
+            "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25ZM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41" +
+                "l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83l3.75,3.75l1.83,-1.83Z"
+
+        /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 접두(`DrawTab.kt:204`). */
+        private const val ICON_D_BRUSH =
+            "M7,14c-1.66,0 -3,1.34 -3,3c0,1.31 -1.16,2 -2,2c0.92,1.22 2.49,2 4,2c2.21,0 4,-1.79 4,-4" +
+                "c0,-1.66 -1.34,-3 -3,-3ZM20.71,4.63l-1.34,-1.34c-0.39,-0.39 -1.02,-0.39 -1.41,0L9,12.25" +
+                "L11.75,15l8.96,-8.96c0.39,-0.39 0.39,-1.02 0,-1.41Z"
+
+        /** `Icons.Filled.FormatColorFill` — DRAW 펜 타입 세그먼트 "형광펜" 접두(`DrawTab.kt:224`). */
+        private const val ICON_D_FORMAT_COLOR_FILL =
+            "M16.56,8.94L7.62,0L6.21,1.41l2.38,2.38L3.44,8.94c-0.59,0.59 -0.59,1.54 0,2.12l5.5,5.5" +
+                "C9.23,16.85 9.62,17 10,17s0.77,-0.15 1.06,-0.44l5.5,-5.5C17.15,10.48 17.15,9.53 16.56,8.94" +
+                "ZM5.21,10L10,5.21L14.79,10H5.21ZM19,11.5c0,0 -2,2.17 -2,3.5c0,1.1 0.9,2 2,2s2,-0.9 2,-2" +
+                "C21,13.67 19,11.5 19,11.5ZM2,20h20v4H2V20Z"
+
+        /**
+         * `Icons.Filled.Delete` — DRAW 펜 타입 세그먼트 "지우개" 접두(`DrawTab.kt:244`) **및**
+         * 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`) 공용 —
+         * 실코드가 동일 아이콘을 재사용하므로 상수도 공유한다.
+         */
+        private const val ICON_D_DELETE =
+            "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12ZM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4Z"
+
+        /**
+         * `Icons.Outlined.Description` — Library 빈 상태 아이콘(`LibraryEmptyState.kt:59`, G8).
+         */
+        private const val ICON_D_DESCRIPTION =
+            "M8,16h8v2L8,18ZM8,12h8v2L8,14ZM14,2L6,2c-1.1,0 -2,0.9 -2,2v16c0,1.1 0.89,2 1.99,2L18,22" +
+                "c1.1,0 2,-0.9 2,-2L20,8l-6,-6ZM18,20L6,20L6,4h7v5h5v11Z"
+
+        /**
+         * `Icons.Filled.MoreVert` — Editor AppBar 더보기(`EditorAppBarKt:143`) **및** Library
+         * 카드 우상단 더보기(`LibraryItemCard.kt:252`) 공용.
+         */
+        private const val ICON_D_MORE_VERT =
+            "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2s-2,0.9 -2,2s0.9,2 2,2ZM12,10c-1.1,0 -2,0.9 -2,2" +
+                "s0.9,2 2,2s2,-0.9 2,-2s-0.9,-2 -2,-2ZM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2s2,-0.9 2,-2" +
+                "s-0.9,-2 -2,-2Z"
+
+        /** `Icons.AutoMirrored.Filled.Undo` — Editor AppBar 실행 취소(`EditorAppBarKt:121`). */
+        private const val ICON_D_UNDO =
+            "M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88" +
+                "c3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8Z"
+
+        /** `Icons.AutoMirrored.Filled.Redo` — Editor AppBar 다시 실행(`EditorAppBarKt:127`). */
+        private const val ICON_D_REDO =
+            "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 " +
+                "4.05,-5.5 7.6,-5.5c1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6Z"
+
+        /**
+         * `Icons.Filled.ArrowDropDown` — 드롭다운 trailing icon. 앱 실코드가 아니라 M3 라이브러리
+         * 기본값 실측(`ExposedDropdownMenuDefaults.TrailingIcon`, material3 1.3.0 바이트코드 —
+         * `ExposedDropdownMenuDefaults.class` `ArrowDropDownKt.getArrowDropDown` 호출)이다 —
+         * `HomeTab.kt:367`/`LayoutTab.kt:248,299` 가 이 컴포저블 기본값을 그대로 소비한다.
+         */
+        private const val ICON_D_ARROW_DROP_DOWN = "M7,10l5,5l5,-5Z"
+
+        /** `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼(`InsertTab.kt:199`). */
+        private const val ICON_D_INSERT_PAGE_BREAK =
+            "M4,20c0,1.1 0.89,2 1.99,2H18c1.1,0 2,-0.9 2,-2v-3H4L4,20ZM20,8l-6,-6H6C4.9,2 4.01,2.9 " +
+                "4.01,4l0,7H20V8ZM13,9V3.5L18.5,9H13ZM9,13h6v2h-6ZM17,13h6v2h-6ZM1,13h6v2h-6Z"
+
+        /** `Icons.Default.Image` — INSERT "갤러리에서 선택" 버튼(`InsertTab.kt:221`). */
+        private const val ICON_D_IMAGE =
+            "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2" +
+                "ZM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5Z"
+
+        /**
+         * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:634`) **및** 선택 element
+         * 컨텍스트 메뉴 "자르기" 항목(`SelectedElementContextMenu.kt:99`) 공용.
+         */
+        private const val ICON_D_CROP =
+            "M17,15h2V7c0,-1.1 -0.9,-2 -2,-2H9v2h8v8ZM7,17V1H5v4H1v2h4v10c0,1.1 0.9,2 2,2h10v4h2v-4h4" +
+                "v-2H7Z"
+
+        /** `Icons.Default.CropSquare` — `ShapeType.RECTANGLE` 도형 grid 셀 "사각형"(`InsertTab.kt:654`). */
+        private const val ICON_D_CROP_SQUARE =
+            "M18,4L6,4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2L20,6c0,-1.1 -0.9,-2 " +
+                "-2,-2ZM18,18L6,18L6,6h12v12Z"
+
+        /**
+         * `Icons.Filled.Check` — `SegmentedButtonDefaults.ActiveIcon` 기본값(material3 1.3.0
+         * 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck` 호출). 선택된
+         * SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:180-215` 등 전 세그먼트 공용).
+         */
+        private const val ICON_D_CHECK = "M9,16.17L4.83,12l-1.42,1.41L9,19L21,7l-1.41,-1.41Z"
+
+        /** `SegmentedButtonDefaults` `IconSize`(material3 1.3.0 바이트코드 실측 — 18dp). */
+        private const val SEGMENTED_ICON_SIZE_DP = 18.0
+
+        /** `SegmentedButtonKt` `IconSpacing`(material3 1.3.0 바이트코드 실측 — 8dp). */
+        private const val SEGMENTED_ICON_SPACING_DP = 8.0
+
+        /** `OutlinedButton` 내부 `Icon(Modifier.size(20.dp))` — `InsertTab.kt:201,223`. */
+        private const val OUTLINED_BUTTON_ICON_DP = 20.0
+
+        /** `OutlinedButton` 내부 `Spacer(Modifier.width(8.dp))` — `InsertTab.kt:203,225`. */
+        private const val OUTLINED_BUTTON_ICON_GAP_DP = 8.0
+
+        /**
+         * 선택 element 컨텍스트 메뉴 `Icon`(크기 미지정 — Compose 기본 24dp,
+         * `SelectedElementContextMenu.kt:98,117`).
+         */
+        private const val MENU_ITEM_ICON_DP = 24.0
+
+        /** 선택 element 컨텍스트 메뉴 `Text(Modifier.padding(start = 8.dp))` — `:106,126`. */
+        private const val MENU_ITEM_ICON_GAP_DP = 8.0
+
         // ===== 컨트롤 유형별 높이(M3 토큰 1:1, 동일 토큰 값만 상수 공유) =====
 
         /** `ButtonDefaults.MinHeight`. */
@@ -413,7 +536,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private val HIGHLIGHTER_SWATCH_RGBAS = HighlighterColors.ALL.map { it.cssRgba() }
 
         /**
-         * SegmentedButton 항목 하나 — 선택 시 체크마크, 비선택 시 [inactiveGlyph] 접두(있는 경우)로 emit.
+         * SegmentedButton 항목 하나 — 선택 시 Check 아이콘([ICON_D_CHECK]), 비선택
+         * 시 [inactiveIconPathD] 아이콘(있는 경우)을 라벨 옆 슬롯에 emit 한다.
          *
          * @property lcRef 이 항목 라벨의 [ChromeFontScaleLineCounts] 행 인스턴스 주소 — 계급 A
          * 등재 항목만 채운다(비등재 항목은 `null`, [RowRecorder] 가 항상 1줄로 간주).
@@ -421,22 +545,27 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private data class SegItem(
             val label: String,
             val selected: Boolean,
-            val inactiveGlyph: String? = null,
+            val inactiveIconPathD: String? = null,
             val lcRef: String? = null
         )
 
         // ===== 도형 타입 grid (intrinsic-hug 근사) =====
 
-        /** 도형 grid 셀 하나 — 아이콘 근사 글리프(상) + 라벨(하) 2단 구성. */
-        private data class ShapeGridItem(val glyph: String, val label: String)
+        /**
+         * 도형 grid 셀 하나 — 아이콘(상) + 라벨(하) 2단 구성. 아이콘은 [glyph](cmap 서브셋 보유
+         * 문자, ―/○/→/△/T 5종 — 각 문자 cmap 실측 PRESENT) 아니면 [iconPathD](cmap 부재
+         * SVG 미러) 중 정확히 하나를 갖는다 — "사각형"(▭, U+25AD)만 원본 서브셋에도
+         * 부재해 [ICON_D_CROP_SQUARE] 를 쓴다.
+         */
+        private data class ShapeGridItem(val glyph: String? = null, val label: String, val iconPathD: String? = null)
 
         private val SHAPE_GRID_ITEMS = listOf(
-            ShapeGridItem("―", "직선"),
-            ShapeGridItem("▭", "사각형"),
-            ShapeGridItem("○", "타원"),
-            ShapeGridItem("→", "화살표"),
-            ShapeGridItem("△", "다각형"),
-            ShapeGridItem("T", "텍스트")
+            ShapeGridItem(glyph = "―", label = "직선"),
+            ShapeGridItem(label = "사각형", iconPathD = ICON_D_CROP_SQUARE),
+            ShapeGridItem(glyph = "○", label = "타원"),
+            ShapeGridItem(glyph = "→", label = "화살표"),
+            ShapeGridItem(glyph = "△", label = "다각형"),
+            ShapeGridItem(glyph = "T", label = "텍스트")
         )
 
         /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:722-743`. */
@@ -697,8 +826,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "border-radius: var(--md-sys-shape-corner-large); overflow: hidden; " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); }"
         )
+        // 아이콘 슬롯(체크·펜타입) 도입에 따라 라벨(DOM 선행) + 아이콘(DOM
+        // 후행)을 row-reverse 로 시각 반전한다(`.chrome-shape-btn` column-reverse 선례 동형).
+        // 아이콘 미보유 항목(단일 텍스트 자식)은 flex-direction 무영향.
         appendLine(
             ".chrome-segment { position: absolute; box-sizing: border-box; display: flex; " +
+                "flex-direction: row-reverse; gap: ${SEGMENTED_ICON_SPACING_DP.px()}; " +
                 "align-items: center; justify-content: center; " +
                 "font-size: var(--md-sys-typescale-label-large-size); " +
                 "line-height: var(--md-sys-typescale-label-large-line-height); " +
@@ -911,6 +1044,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // BodyLarge 는 `ListItem` 컴포넌트 토큰 `ListTokens.ListItemLabelTextFont` 오귀속이었다).
         appendLine(
             ".chrome-menu-item { display: flex; align-items: center; padding: 0 ${14.0.px()}; " +
+                "gap: ${MENU_ITEM_ICON_GAP_DP.px()}; " +
                 "font-size: var(--md-sys-typescale-label-large-size); " +
                 "line-height: var(--md-sys-typescale-label-large-line-height); " +
                 "font-weight: var(--md-sys-typescale-label-large-weight); " +
@@ -1001,13 +1135,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "letter-spacing: var(--md-sys-typescale-title-large-tracking);\">$displayName</div>" +
                 "<div class=\"chrome-icon-btn chrome-icon-btn--disabled\" style=\"left:${trailingLeft(2).px()}; " +
                 "top:${navTop.px()}; width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
-                "color: var(--md-sys-color-on-surface-variant);\">↶</div>" +
+                "color: var(--md-sys-color-on-surface-variant);\">${svgIcon(ICON_D_UNDO, ICON_GLYPH_DP)}</div>" +
                 "<div class=\"chrome-icon-btn chrome-icon-btn--disabled\" style=\"left:${trailingLeft(1).px()}; " +
                 "top:${navTop.px()}; width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
-                "color: var(--md-sys-color-on-surface-variant);\">↷</div>" +
+                "color: var(--md-sys-color-on-surface-variant);\">${svgIcon(ICON_D_REDO, ICON_GLYPH_DP)}</div>" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${trailingLeft(0).px()}; top:${navTop.px()}; " +
                 "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
-                "color: var(--md-sys-color-on-surface-variant);\">⋮</div>" +
+                "color: var(--md-sys-color-on-surface-variant);\">${svgIcon(ICON_D_MORE_VERT, ICON_GLYPH_DP)}</div>" +
                 "</div>"
         )
     }
@@ -1165,6 +1299,27 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     }
 
     /**
+     * cmap 부재 심볼·이모지 글리프를 미러하는 인라인 SVG 아이콘 — `viewBox="0 0 24 24"`
+     * 고정(전 아이콘이 24×24 실측, companion `ICON_D_*` 참조), `fill="currentColor"` 로 부모
+     * `color` cascade 를 그대로 승계한다(별도 색 emit 없음 — 클래스 color 사슬 재사용).
+     * `width`/`height` 는 [sizeDp] 를 이 인스턴스의 [profile] 배율로 사상한 px 다. `<path>` 는
+     * self-closing 없이 명시 종료 태그로 emit 한다(`DomStubTreeParser`/`PreviewHtmlBoxParser`
+     * 파서 우주 증설 전제 — self-closing 미지원).
+     */
+    private fun svgIcon(pathD: String, sizeDp: Double): String = svgIconRaw(pathD, sizeDp.px(), sizeDp.px())
+
+    /**
+     * [svgIcon] 과 동형이지만 `width`/`height` 를 부모 박스에 꽉 채우는 `100%` 로 emit 한다 —
+     * Library 빈 상태 아이콘(G8, `.chrome-empty-icon` 박스 자체가 이미 실측 80dp 크기라 별도
+     * px 사상이 불필요).
+     */
+    private fun svgIconFill(pathD: String): String = svgIconRaw(pathD, "100%", "100%")
+
+    private fun svgIconRaw(pathD: String, widthAttr: String, heightAttr: String): String =
+        "<svg viewBox=\"0 0 24 24\" width=\"$widthAttr\" height=\"$heightAttr\" " +
+            "fill=\"currentColor\"><path d=\"$pathD\"></path></svg>"
+
+    /**
      * dp 좌표를 Toolbar **패널-상대**로 emit 하는 작은 커서 — 수평은 [CONTENT_LEFT_DP](패널
      * 좌측 패딩 기점), 수직은 패널 top 기준 누적 `y` 를 쓴다. absolute 자식의 좌표 기준은
      * 최근접 positioned 조상(Contract C1) — 이 커서가 emit 하는 요소들의 조상은 Toolbar
@@ -1262,11 +1417,22 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 텍스트 결합 높이 + [OUTLINED_BUTTON_V_PAD_DP](`ButtonDefaults.ContentPadding` 수직
          * 성분 — `ButtonKt.class` javap 실측: `ButtonVerticalPadding` 8dp×2 = 16)를
          * [DesignPreviewGeometryReference] 가 산출한다.
+         *
+         * [iconPathD] 가 있으면 아이콘(SVG) + 간격 + 라벨을 DOM·시각 모두 실 UI 순서대로
+         * emit 한다(`Icon`→`Spacer`→`Text`, `InsertTab.kt:198-204`/`:220-226` — 세그먼트와
+         * 달리 M2 정규식 제약이 없어 row-reverse 우회가 불요하다).
          */
-        fun outlinedButton(sb: StringBuilder, text: String, lcRef: String? = null) {
+        fun outlinedButton(sb: StringBuilder, text: String, iconPathD: String? = null, lcRef: String? = null) {
+            val content = if (iconPathD != null) {
+                svgIcon(iconPathD, OUTLINED_BUTTON_ICON_DP) +
+                    "<span style=\"display:inline-block; width:${OUTLINED_BUTTON_ICON_GAP_DP.px()};\"></span>" +
+                    text
+            } else {
+                text
+            }
             sb.appendLine(
                 "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${OUTLINED_BUTTON_HEIGHT_DP.px()};\">$text</div>"
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${OUTLINED_BUTTON_HEIGHT_DP.px()};\">$content</div>"
             )
             val texts = listOf(RowTextSlot("label-large", lcRef))
             advanceRecording(
@@ -1298,7 +1464,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         fun dropdown(sb: StringBuilder, text: String) {
             sb.appendLine(
                 "<div class=\"chrome-dropdown\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${TEXTFIELD_HEIGHT_DP.px()};\">$text ▾</div>"
+                    "width:${CONTENT_WIDTH_DP.px()}; height:${TEXTFIELD_HEIGHT_DP.px()};\">" +
+                    "$text ${svgIcon(ICON_D_ARROW_DROP_DOWN, ICON_GLYPH_DP)}</div>"
             )
             advanceRecording(
                 TEXTFIELD_HEIGHT_DP,
@@ -1311,9 +1478,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         }
 
         /**
-         * SegmentedButton 행 — 선택 항목은 체크마크(`✓ `) 접두, 비선택 항목은 [SegItem.inactiveGlyph]
-         * 가 있으면 그 글리프를 접두한다(DRAW 펜 타입처럼 M3 `icon` 파라미터를 명시하는 세그먼트만
-         * 해당 — 실 컴포저블에서 `icon` 을 명시하지 않는 세그먼트는 비선택 시 글리프가 없다).
+         * SegmentedButton 행 — 선택 항목은 Check 아이콘([ICON_D_CHECK]), 비선택
+         * 항목은 [SegItem.inactiveIconPathD] 가 있으면 그 아이콘을 슬롯에 emit 한다(DRAW 펜
+         * 타입처럼 M3 `icon` 파라미터를 명시하는 세그먼트만 해당 — 실 컴포저블에서 `icon` 을
+         * 명시하지 않는 세그먼트는 비선택 시 아이콘이 없다). **DOM 순서**: 라벨
+         * 텍스트를 먼저, 아이콘 `<svg>` 를 뒤에 emit 하고 `.chrome-segment` 의
+         * `flex-direction: row-reverse` 로 시각 순서만 반전한다 — `ChromeTabMockupParityTest`
+         * M2 의 `selectedLabels` 정규식이 태그 직후 순수 텍스트(`>([^<]+)<`)를 요구하므로,
+         * 아이콘이 라벨보다 먼저 오면 그 캡처가 빈 문자열이 된다(`.chrome-shape-btn`
+         * column-reverse 선례와 동형 구조).
          *
          * [small] 은 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:392`/`:617` 명시 labelSmall)
          * 한정 — 기본값은 labelLarge(`DrawTab.kt:191` 등 대다수 세그먼트). 인라인 `font-size`
@@ -1349,10 +1522,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             }
             items.forEachIndexed { index, item ->
                 val cls = if (item.selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
-                val display = when {
-                    item.selected -> "✓ ${item.label}"
-                    item.inactiveGlyph != null -> "${item.inactiveGlyph} ${item.label}"
-                    else -> item.label
+                val iconPathD = if (item.selected) ICON_D_CHECK else item.inactiveIconPathD
+                val display = if (iconPathD != null) {
+                    "${item.label}${svgIcon(iconPathD, SEGMENTED_ICON_SIZE_DP)}"
+                } else {
+                    item.label
                 }
                 sb.appendLine(
                     "<div class=\"$cls\" style=\"left:${(index * segmentWidth).px()}; top:${0.0.px()}; " +
@@ -1517,10 +1691,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 }
                 val width = shapeGridCellWidth(item.label)
                 val cls = if (index == selectedIndex) "chrome-shape-btn chrome-shape-btn--selected" else "chrome-shape-btn"
+                val iconHtml = if (item.iconPathD != null) {
+                    svgIcon(item.iconPathD, SHAPE_GRID_ICON_DP)
+                } else {
+                    "<div style=\"font-size:${SHAPE_GRID_ICON_DP.px()}; line-height: 1;\">${item.glyph}</div>"
+                }
                 sb.appendLine(
                     "<div class=\"$cls\" style=\"left:${x.px()}; top:${y.px()}; width:${width.px()}; " +
-                        "height:${SHAPE_GRID_CELL_HEIGHT_DP.px()};\">${item.label}" +
-                        "<div style=\"font-size:${SHAPE_GRID_ICON_DP.px()}; line-height: 1;\">${item.glyph}</div></div>"
+                        "height:${SHAPE_GRID_CELL_HEIGHT_DP.px()};\">${item.label}$iconHtml</div>"
                 )
                 x += width + SHAPE_GRID_GAP_DP
             }
@@ -1858,10 +2036,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             c.segmented(
                 this,
                 listOf(
-                    SegItem("펜", penConfig.penType == PenType.PEN, "✏", lcRef = "draw.pentype.pen"),
-                    SegItem("압력 펜", penConfig.penType == PenType.PRESSURE_PEN, "🖌", lcRef = "draw.pentype.pressurePen"),
-                    SegItem("형광펜", penConfig.penType == PenType.HIGHLIGHTER, "🖍", lcRef = "draw.pentype.highlighter"),
-                    SegItem("지우개", penConfig.penType == PenType.ERASER, "🗑", lcRef = "draw.pentype.eraser")
+                    SegItem("펜", penConfig.penType == PenType.PEN, ICON_D_CREATE, lcRef = "draw.pentype.pen"),
+                    SegItem(
+                        "압력 펜",
+                        penConfig.penType == PenType.PRESSURE_PEN,
+                        ICON_D_BRUSH,
+                        lcRef = "draw.pentype.pressurePen"
+                    ),
+                    SegItem(
+                        "형광펜",
+                        penConfig.penType == PenType.HIGHLIGHTER,
+                        ICON_D_FORMAT_COLOR_FILL,
+                        lcRef = "draw.pentype.highlighter"
+                    ),
+                    SegItem("지우개", penConfig.penType == PenType.ERASER, ICON_D_DELETE, lcRef = "draw.pentype.eraser")
                 ),
                 heightOverride = PENTYPE_SEGMENTED_HEIGHT_DP
             )
@@ -1935,10 +2123,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val c = Cursor(SECTION_SPACING_DP)
         val html = buildString {
         c.label(this, "페이지")
-        c.outlinedButton(this, "⊞ 페이지 나누기", lcRef = "insert.pageBreakButton")
+        c.outlinedButton(this, "페이지 나누기", ICON_D_INSERT_PAGE_BREAK, lcRef = "insert.pageBreakButton")
         c.divider(this)
         c.label(this, "이미지")
-        c.outlinedButton(this, "🖼 갤러리에서 선택", lcRef = "insert.imageInsertButton")
+        c.outlinedButton(this, "갤러리에서 선택", ICON_D_IMAGE, lcRef = "insert.imageInsertButton")
         c.divider(this)
         c.label(this, "도형 타입")
         c.shapeGrid(this, SHAPE_GRID_ITEMS, selectedShapeIndex)
@@ -1970,7 +2158,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
             }
             c.spacer(4.0) // InsertTab.kt:277 — 자르기 토글 앞 무조건부 Spacer(4.dp)
-            c.outlinedButton(this, "⛶ 자르기", lcRef = "insert.cropToggleButton")
+            c.outlinedButton(this, "자르기", ICON_D_CROP, lcRef = "insert.cropToggleButton")
         } else {
             c.label(this, "선 색상")
             c.swatchRowSpaceEvenly(
@@ -2165,9 +2353,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             appendLine(
                 "<div class=\"chrome-icon-btn\" style=\"right:${0.0.px()}; top:${0.0.px()}; " +
                     "left:auto; width:${ICON_BUTTON_SLOT_DP.px()}; height:${ICON_BUTTON_SLOT_DP.px()}; " +
-                    "font-size:${ICON_GLYPH_DP.px()}; line-height: 1; " +
                     "background: var(--md-sys-color-surface); " +
-                    "box-shadow: 0 ${1.0.px()} ${3.0.px()} rgba(0,0,0,0.3);\">⋮</div>"
+                    "box-shadow: 0 ${1.0.px()} ${3.0.px()} rgba(0,0,0,0.3);\">" +
+                    "${svgIcon(ICON_D_MORE_VERT, ICON_GLYPH_DP)}</div>"
             )
             appendLine("</div>")
         }
@@ -2214,8 +2402,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
             appendLine(
                 "<div class=\"chrome-empty-icon\" style=\"left:${(centerX - iconSizeDp / 2.0).px()}; " +
-                    "top:${iconTop.px()}; width:${iconSizeDp.px()}; height:${iconSizeDp.px()}; " +
-                    "font-size:${iconSizeDp.px()}; line-height: 1;\">📄</div>"
+                    "top:${iconTop.px()}; width:${iconSizeDp.px()}; height:${iconSizeDp.px()};\">" +
+                    "${svgIconFill(ICON_D_DESCRIPTION)}</div>"
             )
             recorder.record(
                 kind = "libraryEmptyIcon",
@@ -2377,12 +2565,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 실측 근거 — 상수 KDoc 참조). Snackbar 하단(48dp) 아래 42dp 여백.
         val menuTop = overlayTopDp + 90.0
         val menuWidth = 160.0
+        val cropMenuIcon = svgIcon(ICON_D_CROP, MENU_ITEM_ICON_DP)
+        val deleteMenuIcon = svgIcon(ICON_D_DELETE, MENU_ITEM_ICON_DP)
         appendLine(
             "<div class=\"chrome-menu\" style=\"left:${overlayLeftDp.px()}; top:${menuTop.px()}; " +
                 "width:${menuWidth.px()};\">" +
-                "<div class=\"chrome-menu-item\" style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">⛶ 자르기</div>" +
+                "<div class=\"chrome-menu-item\" style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">${cropMenuIcon}자르기</div>" +
                 "<div class=\"chrome-menu-item chrome-menu-item--error\" " +
-                "style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">✕ 삭제</div></div>"
+                "style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">${deleteMenuIcon}삭제</div></div>"
         )
 
         // 도형 선택 element 컨텍스트 메뉴 (삭제 전용 — 자르기는 이미지 전용, EditorCanvas.kt KDoc /
@@ -2394,7 +2584,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             "<div class=\"chrome-menu\" style=\"left:${overlayLeftDp.px()}; top:${shapeMenuTop.px()}; " +
                 "width:${menuWidth.px()};\">" +
                 "<div class=\"chrome-menu-item chrome-menu-item--error\" " +
-                "style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">✕ 삭제</div></div>"
+                "style=\"height:${MENU_ITEM_HEIGHT_DP.px()};\">${deleteMenuIcon}삭제</div></div>"
         )
     }
 
