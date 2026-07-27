@@ -149,25 +149,26 @@ import kotlin.math.abs
  * [assertInTreeWitnessMatchesInjection] 이 fail-loud) 측정으로 넘어간다 — `Activity` 재생성
  * 직후 첫 컴포지션 프레임이 아직 최신 밀도를 완전히 반영하지 못한 경우를 흡수한다.
  *
- * # 교정 게이트(D88 수용 조건) — witness 2축
+ * # 교정 게이트 — witness 2축
  *
- * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을 이미 확정된
- *   실기기 목시 관측 곡선([KNOWN_INSERT_LAYOUT_CURVE], `ChromeFontScaleLineCounts.kt` 의
- *   `tabInsertLayoutRow()` 값과 동형 — 소스셋 경계로 참조 대신 손전사) 과 9 fs 토큰 전건
- *   대조한다(18셀). 전역 변이 하 측정이므로 통과가 기대되나(D88=A 의 인위적 구성 문제가 없다),
- *   불일치 시 여전히 채취를 중단한다(fail-loud, 데이터 미기록 — 원칙 불변).
+ * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을, 실기기 목시로
+ *   실제 관측이 확인된 두 셀([OBSERVED_INSERT_LAYOUT_CURVE] — fs=1.0→1줄, fs=1.15→2줄)에
+ *   한해서만 정확값으로 대조한다. 나머지 7개 fs 토큰(0.8/0.9/1.08/1.3/1.5/1.7/2.0)은 실기기로
+ *   확인된 적 없는 외삽 구간이라, 이 하니스에게는 검증 기준이 아니라 **채취 대상**(truth)이다
+ *   — 여기에 정확값을 단언하면 미관측 추정을 실측인 양 취급하는 오류가 된다. 대신
+ *   [isLineCountCurveNonDecreasing] 이 9 fs 토큰 전 구간의 lineCount 곡선이 fs 증가에
+ *   따라 비감소(non-decreasing)함을 구조적으로 검증한다 — 정확한 줄바꿈 경계를 모르는
+ *   구간에서도 Activity 재생성 경합 등으로 곡선이 역행하는 결함을 잡아낸다.
  * - **축② 연속 수치(선형/비선형 판별)** — [verifyContinuousAxis] 가 대표 sp 4건
  *   ([WITNESS_SAMPLE_SPS]) × 9 fs 토큰 = 36건을, 값 SSoT 와 동일한 2분기 사상
  *   ([expectedSpToDp] — `isNonLinearFontScalingActive` 판정 위임, `DesignPreviewProfile.kt:
  *   83-96` 과 동형 산식)과 tolerance 0.01dp 로 대조한다. 이 축은 `Density(context.
  *   createConfigurationContext(...))` 로 각 fs 값의 **순수 sp→dp 변환 산식**을 검증하는
- *   계산이며 `setContent` 를 호출하지 않는다 — D88=A 가 문제였던 지점은 "이 구성 방식으로
- *   compose 트리 렌더링을 override 하는 것"이었지, "이 구성으로 FontScaleConverterFactory
- *   산식 자체를 조회하는 것"이 아니다. 두 용법은 독립적이며, 이 축은 D88=A→B 전환과 무관하게
- *   유효하다.
- * - **채택 기준**: 축① 18/18 AND 축② 36/36 전건 일치. 어느 한 축이라도 불일치 시 채취
- *   중단 — [HarnessResults] 가 실패를 기록하고, [writeJsonResults] 가 완료성 검사에서 이를
- *   감지해 JSON 을 기록하지 않는다(fail-loud, 부분 산출 금지).
+ *   계산이며 `setContent` 를 호출하지 않는다.
+ * - **채택 기준**: 축① 관측 2셀 일치 AND 곡선 단조 비감소(tabs.insert/tabs.layout 각각) AND
+ *   축② 36/36 전건 일치. 하나라도 불일치 시 채취 중단 — [HarnessResults] 가 실패를 기록하고,
+ *   [writeJsonResults] 가 완료성 검사에서 이를 감지해 JSON 을 기록하지 않는다(fail-loud,
+ *   부분 산출 금지).
  *
  * ## 선행 실행의 구조 강제
  *
@@ -206,8 +207,8 @@ import kotlin.math.abs
  * ```
  *
  * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
- * + positive control 4곡선 × 9토큰 + 축② 9×4)를 통과하지 못하면 [writeJsonResults] 는 JSON 을
- * 기록하지 않고 즉시 실패한다.
+ * + positive control 4곡선 × 9토큰 + 축② 9×4 + 축① tabs.insert/tabs.layout 곡선 단조 비감소)를
+ * 통과하지 못하면 [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -265,15 +266,17 @@ class ChromeFontScaleLineCountHarnessTest {
         val insert = lineCountOfText("INSERT")
         val layout = lineCountOfText("LAYOUT")
 
-        val expected = KNOWN_INSERT_LAYOUT_CURVE.getValue(fsToken)
-        val axisOk = insert == expected && layout == expected
-        HarnessResults.recordAxis1Result(fsToken, axisOk)
-        assertWithMessage(
-            "witness 축① tabs.insert lineCount(fs=$fsToken) 실측($insert) 이 확정 곡선($expected) 과 다르다"
-        ).that(insert).isEqualTo(expected)
-        assertWithMessage(
-            "witness 축① tabs.layout lineCount(fs=$fsToken) 실측($layout) 이 확정 곡선($expected) 과 다르다"
-        ).that(layout).isEqualTo(expected)
+        val expected = OBSERVED_INSERT_LAYOUT_CURVE[fsToken]
+        if (expected != null) {
+            val axisOk = insert == expected && layout == expected
+            HarnessResults.recordAxis1Result(fsToken, axisOk)
+            assertWithMessage(
+                "witness 축① tabs.insert lineCount(fs=$fsToken) 실측($insert) 이 실기기 목시 관측값($expected) 과 다르다"
+            ).that(insert).isEqualTo(expected)
+            assertWithMessage(
+                "witness 축① tabs.layout lineCount(fs=$fsToken) 실측($layout) 이 실기기 목시 관측값($expected) 과 다르다"
+            ).that(layout).isEqualTo(expected)
+        }
 
         HarnessResults.recordLineCount("tabs.insert", fsToken, insert)
         HarnessResults.recordLineCount("tabs.layout", fsToken, layout)
@@ -692,13 +695,13 @@ class ChromeFontScaleLineCountHarnessTest {
         )
 
         /**
-         * `tabs.insert`/`tabs.layout` 확정 실기기 목시 관측 곡선 —
-         * `ChromeFontScaleLineCounts.kt` 의 `tabInsertLayoutRow()`(fs<1.15: 1, fs>=1.15: 2)
-         * 와 동형(손전사, 소스셋 경계). witness 축①의 대조 기준이다.
+         * `tabs.insert`/`tabs.layout` witness 축① 대조 기준 — 실기기 목시 관측이 실제로
+         * 확인된 두 셀만 담는다(fs=1.0→1줄, fs=1.15→2줄, `ChromeFontScaleLineCounts.kt` 의
+         * `tabInsertLayoutRow()` 관측값과 동형, 손전사·소스셋 경계). 나머지 fs 토큰은 미관측
+         * 외삽 구간이라 정확값 대조 대상에 포함하지 않는다 — 그 구간은
+         * [isLineCountCurveNonDecreasing] 의 단조성 검증만 적용받는다.
          */
-        private val KNOWN_INSERT_LAYOUT_CURVE = mapOf(
-            80 to 1, 90 to 1, 100 to 1, 108 to 1, 115 to 2, 130 to 2, 150 to 2, 170 to 2, 200 to 2
-        )
+        private val OBSERVED_INSERT_LAYOUT_CURVE = mapOf(100 to 1, 115 to 2)
 
         private const val GROUP_RT1 = "rt1"
         private const val GROUP_1 = "group1"
@@ -753,9 +756,9 @@ class ChromeFontScaleLineCountHarnessTest {
         /**
          * 계측 완료 후 단일 JSON 을 `getExternalFilesDir(null)` 에 기록한다(`adb pull` 대상).
          * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
-         * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4)를 통과하지 못하거나 witness
-         * 축①이 실패로 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염
-         * 산출물을 남기지 않는다).
+         * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 축① tabs.insert/tabs.layout
+         * 곡선 단조 비감소)를 통과하지 못하거나 witness 축①의 관측 2셀이 실패로 기록됐으면
+         * JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지 않는다).
          */
         @JvmStatic
         @AfterClass
@@ -771,12 +774,19 @@ class ChromeFontScaleLineCountHarnessTest {
             }
             val axis2Complete = HarnessResults.continuousAxis.size == FS_TOKENS.size &&
                 HarnessResults.continuousAxis.values.all { it.size == WITNESS_SAMPLE_SPS.size }
+            val axis1CurvesNonDecreasing = listOf("tabs.insert", "tabs.layout").all { rowId ->
+                val row = HarnessResults.lineCounts[rowId]
+                row != null && isLineCountCurveNonDecreasing(row, FS_TOKENS)
+            }
 
-            check(rowsComplete && controlsComplete && axis2Complete && !HarnessResults.axis1Failed) {
+            check(
+                rowsComplete && controlsComplete && axis2Complete && axis1CurvesNonDecreasing &&
+                    !HarnessResults.axis1Failed
+            ) {
                 "하니스 계측이 불완전하거나 교정 축이 실패했다 — JSON 을 기록하지 않는다. " +
                     "rowsComplete=$rowsComplete controlsComplete=$controlsComplete " +
-                    "axis2Complete=$axis2Complete axis1Failed=${HarnessResults.axis1Failed} " +
-                    "axis2Verified=${HarnessResults.axis2Verified}"
+                    "axis2Complete=$axis2Complete axis1CurvesNonDecreasing=$axis1CurvesNonDecreasing " +
+                    "axis1Failed=${HarnessResults.axis1Failed} axis2Verified=${HarnessResults.axis2Verified}"
             }
 
             val json = buildResultJson()
@@ -1032,6 +1042,15 @@ private fun assertInTreeWitnessMatchesInjection(witness: InTreeWitness, fsToken:
             "tolerance 0.01dp 를 벗어난다 — 이 서브트리에 도달한 밀도가 목표 fs 와 다르다"
     ).that(witness.sampleSpToDp.toDouble()).isWithin(0.01).of(expectedDp)
 }
+
+/**
+ * [row] 의 lineCount 값이 [tokens] 순서(fs 오름차순)로 비감소(non-decreasing)하는지 확인한다.
+ * 정확한 줄바꿈 경계값을 실기기로 확인하지 못한 fs 구간에서도, fs 가 커지는데 lineCount 가
+ * 줄어드는 결과는 물리적으로 불가능하다 — Activity 재생성 경합 등으로 이전 fs 값의 렌더가
+ * 섞여 측정된 결함을 이 구조적 불변식으로 잡아낸다(미관측 셀에 대한 정확값 단언을 대체한다).
+ */
+private fun isLineCountCurveNonDecreasing(row: Map<Int, Int>, tokens: List<Int>): Boolean =
+    tokens.map { row.getValue(it) }.zipWithNext().all { (prev, next) -> next >= prev }
 
 /**
  * 하니스 전체 실행(단일 `am instrument` 프로세스)에 걸쳐 계측 결과를 누적하는 공유 상태.
