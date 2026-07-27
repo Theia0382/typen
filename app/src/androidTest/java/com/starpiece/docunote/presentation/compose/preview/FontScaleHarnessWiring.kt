@@ -1,6 +1,6 @@
 package com.starpiece.docunote.presentation.compose.preview
 
-import android.content.res.Configuration
+import android.content.Context
 import com.google.common.truth.Truth.assertWithMessage
 
 /**
@@ -9,26 +9,32 @@ import com.google.common.truth.Truth.assertWithMessage
  * 참조할 수 없어(소스셋 경계 — 공유 배선 전무) 이 androidTest 소스셋 전용 사본을 둔다. 산식
  * 자체(×100 반올림)는 안정된 순수 변환이라 드리프트 게이트 대상이 아니다 — 게이트 대상은
  * [ChromeFontScaleLineCountHarnessTest] 의 `FIXTURE_WIDTH_DP`·`FS_TOKENS`/`FS_VALUES`·
- * `ROW_IDS` 세 값뿐이다(R11).
+ * `ANDROID_TEST_ROW_IDS`/`MANUAL_CAPTURE_ROW_IDS`/`CONFIRMED_ROW_IDS` 뿐이다(R11).
  */
 internal fun Double.toHarnessFsToken(): Int = Math.round(this * 100).toInt()
 
 /**
- * [ChromeFontScaleLineCountHarnessTest] 가 fontScale 주입에 직접 사용한 [Configuration]
- * 객체의 `fontScale` 필드가, 그 계측 지점의 [fsToken] 인자와 같은 지점을 가리키는지 대조한다.
+ * D88=B — [context] 의 `Resources.Configuration.fontScale`(셸 `settings put system
+ * font_scale` 전역 변이가 반영된 실측값)이 그 계측 지점의 [fsToken]/[fsValue] 인자와 같은
+ * 지점을 가리키는지 대조한다.
  *
- * 유닛 판(`FontScaleProbeWiring.assertFsTokenMatchesActiveFontScale`)은 Robolectric 전역
- * `ApplicationProvider.getApplicationContext().resources.configuration` 을 읽어 대조하는데,
- * 이 하니스는 `LocalDensity` 를 `CompositionLocalProvider` 로 직접 override 해 fontScale 을
- * 주입하므로 전역 Configuration 은 주입 이전 값(기기 실제 설정)에 그대로 고정된다 — 유닛 판
- * 방식을 그대로 이식하면 전역 상태가 주입과 무관하게 남아 허위 RED(또는 무음 통과)를 낸다.
- * androidTest 판은 하니스가 `createConfigurationContext` 에 넘긴 [Configuration] 객체
- * 자체의 fontScale 필드를 대조해 전역 상태를 참조하지 않는다.
+ * D88=A(`LocalDensity` 를 `CompositionLocalProvider` 로 직접 override)는 이 프로세스 전역
+ * `Configuration` 을 건드리지 않아, 유닛 판(`FontScaleProbeWiring`)이 쓰는 전역 Configuration
+ * 참조 방식을 그대로 이식할 수 없었다(당시는 하니스가 구성한 별도 `Configuration` 객체를
+ * 직접 대조했다). D88=B 는 반대로 셸로 전역 설정 자체를 변이하므로, 이 androidTest 판은
+ * [context] 의 실측 `Configuration.fontScale`(전역 상태, [FontScaleShellMutationRule] 이 변이
+ * 하고 폴링 대기로 반영을 확인한 그 값)을 직접 읽어 대조한다 — 테스트 메서드명 접미에서
+ * `FontScaleShellMutationRule` 이 유도한 fsToken 과, 각 측정 함수(`rt1`/`group1`/`group2`/
+ * `group3`)에 명시 전달된 fsToken/fsValue 리터럴 인자가 실제 전역 변이 결과와 어긋나지
+ * 않는지 검증하는 배선 교차 단언이다.
  */
-internal fun assertInjectedConfigurationMatchesFsToken(injectedConfiguration: Configuration, fsToken: Int) {
-    val activeToken = injectedConfiguration.fontScale.toDouble().toHarnessFsToken()
+internal fun assertGlobalFontScaleMutationApplied(context: Context, fsToken: Int, fsValue: Double) {
+    val observedFontScale = context.resources.configuration.fontScale.toDouble()
+    val observedToken = observedFontScale.toHarnessFsToken()
     assertWithMessage(
-        "하니스 fsToken($fsToken) 이 주입 Configuration.fontScale(${injectedConfiguration.fontScale}, " +
-            "token=$activeToken) 과 다르다 — 주입 Configuration 구성과 fsToken 인자가 오배선됐다"
-    ).that(fsToken).isEqualTo(activeToken)
+        "하니스 fsToken($fsToken, fsValue=$fsValue) 이 전역 셸 변이 반영 후 관측된 " +
+            "Configuration.fontScale($observedFontScale, token=$observedToken) 과 다르다 — " +
+            "settings put system font_scale 변이가 이 프로세스에 반영되지 않았거나 " +
+            "FontScaleShellMutationRule 이 유도한 토큰과 측정 함수에 전달된 리터럴 인자가 어긋난다"
+    ).that(fsToken).isEqualTo(observedToken)
 }

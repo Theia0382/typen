@@ -8,11 +8,12 @@ import java.io.File
  * R11 — androidTest 소스셋(`ChromeFontScaleLineCountHarnessTest`)과 이 test 소스셋 사이에는
  * 공유 배선이 전무하다(`sourceSets`/`srcDir`/`testFixtures` 선언 0건 — 빌드 스크립트 실측).
  * 하니스가 손전사한 폭 리터럴(`FIXTURE_WIDTH_DP`)·fs 토큰/실값 배열(`FS_TOKENS`/`FS_VALUES`)·
- * 행 ID 목록(`ROW_IDS`)이 이 소스셋의 SSoT(`DesignPreviewChromeMockupGenerator.TOOLBAR_WIDTH_DP`·
+ * D89=A 분담 행 ID 세 목록(`ANDROID_TEST_ROW_IDS`/`MANUAL_CAPTURE_ROW_IDS`/`CONFIRMED_ROW_IDS`)
+ * 이 이 소스셋의 SSoT(`DesignPreviewChromeMockupGenerator.TOOLBAR_WIDTH_DP`·
  * `DesignPreviewProfile.FONT_SCALES`·`ChromeFontScaleLineCounts.table` 키 집합)와 이탈해도
  * 두 소스셋은 독립 컴파일되므로 컴파일 타임에 잡히지 않는다.
  *
- * 이 게이트는 하니스 **소스 파일 텍스트**를 구조적 정규식으로 파싱해 세 값을 추출하고, 그
+ * 이 게이트는 하니스 **소스 파일 텍스트**를 구조적 정규식으로 파싱해 값을 추출하고, 그
  * 값을 이 소스셋의 독립 SSoT 와 tolerance 0 으로 대조한다 — "하니스 리터럴 대 자기 자신"이
  * 아니라 "하니스 리터럴 대 독립 SSoT" 대조이므로 vacuous 자기대조가 아니다.
  *
@@ -41,11 +42,20 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
         return match.groupValues[1].split(",").map { it.trim().toDouble() }
     }
 
-    private fun extractRowIds(source: String): List<String> {
-        val match = Regex("""ROW_IDS\s*=\s*listOf\(([\s\S]*?)\n {8}\)""").find(source)
-            ?: error("하니스 소스에서 ROW_IDS 리터럴 블록을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
+    private fun extractRowIdListLiteral(source: String, constantName: String): List<String> {
+        val match = Regex("""$constantName\s*=\s*listOf\(([\s\S]*?)\n {8}\)""").find(source)
+            ?: error("하니스 소스에서 $constantName 리터럴 블록을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
         return Regex("\"([^\"]+)\"").findAll(match.groupValues[1]).map { it.groupValues[1] }.toList()
     }
+
+    private fun extractAndroidTestRowIds(source: String): List<String> =
+        extractRowIdListLiteral(source, "ANDROID_TEST_ROW_IDS")
+
+    private fun extractManualCaptureRowIds(source: String): List<String> =
+        extractRowIdListLiteral(source, "MANUAL_CAPTURE_ROW_IDS")
+
+    private fun extractConfirmedRowIds(source: String): List<String> =
+        extractRowIdListLiteral(source, "CONFIRMED_ROW_IDS")
 
     @Test
     fun `하니스 FIXTURE_WIDTH_DP 가 TOOLBAR_WIDTH_DP 와 tolerance 0 으로 일치한다`() {
@@ -76,13 +86,60 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
     }
 
     @Test
-    fun `하니스 ROW_IDS 가 ChromeFontScaleLineCounts 표 키 집합과 개수·집합 모두 일치한다`() {
-        val extracted = extractRowIds(harnessSource)
-        assertWithMessage("하니스 ROW_IDS 개수(${extracted.size}) 가 ROW_COUNT(${ChromeFontScaleLineCounts.ROW_COUNT}) 와 다르다")
-            .that(extracted)
+    fun `하니스 ANDROID_TEST_ROW_IDS 가 정확히 18행이다`() {
+        assertWithMessage(
+            "D89=A 는 androidTest 채취 대상을 18행으로 정한다 — 하니스 ANDROID_TEST_ROW_IDS 개수" +
+                "(${extractAndroidTestRowIds(harnessSource).size}) 가 다르다"
+        )
+            .that(extractAndroidTestRowIds(harnessSource))
+            .hasSize(18)
+    }
+
+    @Test
+    fun `하니스 MANUAL_CAPTURE_ROW_IDS 가 정확히 9행이다`() {
+        assertWithMessage(
+            "D89=A 는 실기기 수동 캡처 대상을 9행으로 정한다 — 하니스 MANUAL_CAPTURE_ROW_IDS 개수" +
+                "(${extractManualCaptureRowIds(harnessSource).size}) 가 다르다"
+        )
+            .that(extractManualCaptureRowIds(harnessSource))
+            .hasSize(9)
+    }
+
+    @Test
+    fun `하니스 CONFIRMED_ROW_IDS 가 정확히 2행이다`() {
+        assertWithMessage(
+            "이미 DEVICE_OBSERVED 로 확정된 행은 2행(tabs.insert, tabs.layout)이다 — 하니스" +
+                " CONFIRMED_ROW_IDS 개수(${extractConfirmedRowIds(harnessSource).size}) 가 다르다"
+        )
+            .that(extractConfirmedRowIds(harnessSource))
+            .hasSize(2)
+    }
+
+    @Test
+    fun `하니스 세 분담 목록이 중복 없이 ChromeFontScaleLineCounts 표 키 집합 전체를 덮는다`() {
+        val androidTestIds = extractAndroidTestRowIds(harnessSource)
+        val manualIds = extractManualCaptureRowIds(harnessSource)
+        val confirmedIds = extractConfirmedRowIds(harnessSource)
+        val union = androidTestIds + manualIds + confirmedIds
+
+        assertWithMessage(
+            "ANDROID_TEST_ROW_IDS/MANUAL_CAPTURE_ROW_IDS/CONFIRMED_ROW_IDS 세 집합 사이 중복이 있다 " +
+                "— 총합(${union.size}) 이 합집합 크기(${union.toSet().size}) 와 다르다"
+        )
+            .that(union.size)
+            .isEqualTo(union.toSet().size)
+
+        assertWithMessage(
+            "하니스 개수(${union.size}) 가 ROW_COUNT(${ChromeFontScaleLineCounts.ROW_COUNT}) 와 다르다"
+        )
+            .that(union)
             .hasSize(ChromeFontScaleLineCounts.ROW_COUNT)
-        assertWithMessage("하니스 ROW_IDS 집합이 표 키 집합과 다르다 — 이식 행 ID 이탈(R11)")
-            .that(extracted.toSet())
+
+        assertWithMessage(
+            "세 집합 합집합이 ChromeFontScaleLineCounts 표 키 집합과 다르다 — D89=A 분담 파티션이 " +
+                "표 전체를 덮지 못한다"
+        )
+            .that(union.toSet())
             .isEqualTo(ChromeFontScaleLineCounts.table.keys)
     }
 
@@ -99,20 +156,24 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
     }
 
     /**
-     * 자기검증 RED — 위장 주입으로 행 ID 집합 대조가 실제 이탈을 검출하는지 확인한다(vacuous
-     * 방지). `"tabs.home"` 단독 리터럴은 파일 상단 KDoc JSON 스키마 예시에도 등장해
-     * [String.replaceFirst] 가 그 예시를 먼저 위조할 위험이 있다 — `ROW_IDS` 선언에만
-     * 나타나는 선두열(`"tabs.home", "tabs.draw"`)로 대상을 좁혀 실제 선언을 위조한다.
+     * 자기검증 RED — 위장 주입으로 androidTest 행 ID 집합 대조가 실제 이탈을 검출하는지
+     * 확인한다(vacuous 방지). `"tabs.home"` 단독 리터럴은 파일 상단 KDoc JSON 스키마 예시에도
+     * 등장해 [String.replaceFirst] 가 그 예시를 먼저 위조할 위험이 있다 — `ANDROID_TEST_ROW_IDS`
+     * 선언에만 나타나는 선두열(`"tabs.home", "tabs.draw"`)로 대상을 좁혀 실제 선언을 위조한다.
      */
     @Test
-    fun `자기검증 - 행 ID 위조 주입 시 표 키 집합 대조가 이탈을 검출한다`() {
+    fun `자기검증 - androidTest 행 ID 위조 주입 시 합집합 대조가 이탈을 검출한다`() {
         val forged = harnessSource.replaceFirst(
             "\"tabs.home\", \"tabs.draw\"",
             "\"tabs.homeForged\", \"tabs.draw\""
         )
-        val forgedIds = extractRowIds(forged).toSet()
+        val forgedUnion = (
+            extractAndroidTestRowIds(forged) +
+                extractManualCaptureRowIds(forged) +
+                extractConfirmedRowIds(forged)
+            ).toSet()
         assertWithMessage("위조 행 ID 주입이 표 키 집합 대조에서 검출되지 않았다 — 게이트가 vacuous 하다")
-            .that(forgedIds)
+            .that(forgedUnion)
             .isNotEqualTo(ChromeFontScaleLineCounts.table.keys)
     }
 

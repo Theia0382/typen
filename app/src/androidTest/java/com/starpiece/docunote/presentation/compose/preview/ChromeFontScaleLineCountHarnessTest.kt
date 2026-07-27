@@ -1,12 +1,14 @@
 package com.starpiece.docunote.presentation.compose.preview
 
+import android.app.UiAutomation
 import android.content.Context
 import android.content.res.Configuration
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -42,37 +44,49 @@ import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.AfterClass
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
+import org.junit.runners.model.Statement
 import java.io.File
+import kotlin.math.abs
 
 /**
- * D88=A — `ChromeFontScaleLineCounts` 27행(RT-1 잠정 2 + 그룹 1~3 25)의 lineCount(fs) truth 를
- * 실기기 계측으로 채취하는 androidTest 하니스.
+ * D88=B — `ChromeFontScaleLineCounts` 행의 lineCount(fs) truth 를 실기기 계측으로 채취하는
+ * androidTest 하니스. D89=A 에 따라 이 하니스는 전 29행 중 **`ANDROID_TEST_ROW_IDS` 18행**만
+ * 측정·기록한다 — `CONFIRMED_ROW_IDS` 2행(`tabs.insert`/`tabs.layout`)은 이미 사용자 실기기
+ * 목시 관측으로 확정됐고(축① 대조 기준으로 이 하니스가 계속 계측한다), `MANUAL_CAPTURE_ROW_IDS`
+ * 9행은 실기기 세션에서 사용자 목시 캡처로 별도 확정한다(§2.7.3 세션 절차).
  *
- * # fs 주입(D88=A) — `LocalDensity` override, 전역 Configuration 비참조
+ * # fs 변이(D88=B) — shell 전역 `settings put system font_scale`, LocalDensity override 폐지
  *
- * `Density(context.createConfigurationContext(Configuration(base).apply { fontScale = f }))` 로
- * 구성한 실 [Density] 를 `CompositionLocalProvider(LocalDensity provides density)` 로 각 fixture
- * 서브트리에 주입한다. `Density(Context)` 는 [FontScaleConverterFactory] 를 내부 소비해 앱이
- * 실제로 의존하는 값 SSoT 사슬(`DesignPreviewProfile.kt:83-96`)과 동일 비선형 사상을 따른다.
+ * D88=A(`Density(context.createConfigurationContext(...))` 를 `CompositionLocalProvider` 로
+ * 직접 override)는 이 프로세스 전역 `Configuration` 을 건드리지 않는 인위적 구성이었다 —
+ * 실기기 교정 게이트(witness 축①, RT-1 18셀)가 이 방식과 불일치했다(실측 확정, R2 처분). 이
+ * 하니스는 대신 [FontScaleShellMutationRule] 이 `UiAutomation.executeShellCommand("settings put
+ * system font_scale <값>")` 으로 **전역** font_scale 을 변이하고, [waitForGlobalFontScaleReflected]
+ * 로 이 프로세스 `Resources.Configuration.fontScale` 에 반영될 때까지 폴링 대기한 뒤에야 fixture
+ * 를 렌더한다 — fixture 는 `LocalDensity` 를 override 하지 않고 실제(전역 변이가 반영된) ambient
+ * 밀도를 그대로 사용한다. 이 순서 강제의 근거는 [FontScaleShellMutationRule] KDoc 참고.
  *
- * **금지 축**: `Density(density, fontScale)` 선형 생성자 사용 금지 — 이 생성자는
- * [FontScaleConverterFactory] 를 소비하지 않아 fontScale≥1.03 비선형 구간에서 실기기와
- * 분기한다. [verifyContinuousAxis] (교정 witness 축②) 가 이 오배선을 fs≥1.03 첫 토큰에서 즉시
- * RED 로 검출한다.
+ * 원본 font_scale 은 [saveOriginalFontScale]([BeforeClass])에서 저장하고
+ * [restoreOriginalFontScale]([AfterClass])에서 반드시 원복한다 — JUnit4 는 `@AfterClass` 메서드
+ * 전건을 개별 try/catch 로 실행하므로([writeJsonResults] 가 던져도) 원복은 실패 중단 경로에서도
+ * 보장된다.
  *
- * # fixture — 29행, `Modifier.width(FIXTURE_WIDTH_DP.dp)` 폭 SSoT
+ * # fixture — `Modifier.width(FIXTURE_WIDTH_DP.dp)` 폭 SSoT
  *
- * [ChromeFontScaleLineCountProbeTest] 그룹 1~3(25행, Robolectric)을 이식하고, RT-1
- * [ToolbarPanel] 실 컴포저블을 신규 호스팅해 HOME/DRAW/INSERT/LAYOUT 4탭 라벨을 더한다(총
- * 29행). lineCount 오라클은 probe 와 동일한 실 노드 `GetTextLayoutResult.lineCount` 다. 이식은
- * fixture 컴포저블과 조회 헬퍼에 한정한다 — probe `assertCell` 의 표 값 커플링(특히
- * `measured == 1` 환경 불변식)은 이식하지 않는다. 이 하니스는 측정값을 **기록만** 한다(표
- * 대조는 하지 않는다 — androidTest 소스셋은 `ChromeFontScaleLineCounts` 를 참조할 수 없다).
+ * [ChromeFontScaleLineCountProbeTest] 그룹 1~3(Robolectric)을 이식하고, RT-1 [ToolbarPanel] 실
+ * 컴포저블을 신규 호스팅해 HOME/DRAW/INSERT/LAYOUT 4탭 라벨을 계측한다. lineCount 오라클은
+ * probe 와 동일한 실 노드 `GetTextLayoutResult.lineCount` 다. 이식은 fixture 컴포저블과 조회
+ * 헬퍼에 한정한다 — probe `assertCell` 의 표 값 커플링(특히 `measured == 1` 환경 불변식)은
+ * 이식하지 않는다. 이 하니스는 측정값을 **기록만** 한다(표 대조는 하지 않는다 — androidTest
+ * 소스셋은 `ChromeFontScaleLineCounts` 를 참조할 수 없다).
  *
  * ## 폭 SSoT 와 소스셋 경계
  *
@@ -82,44 +96,45 @@ import java.io.File
  * 구속한다. androidTest ↔ test 소스셋 사이에는 공유 배선이 전무해(`sourceSets`/`srcDir`/
  * `testFixtures` 선언 0건) 이 값을 상수 참조로 파생할 수 없다 — 대신
  * `ChromeFontScaleHarnessSourceDriftGateTest`(test 소스셋)가 이 파일의 소스 텍스트를
- * 구조적 정규식으로 파싱해 [FIXTURE_WIDTH_DP]·[FS_TOKENS]/[FS_VALUES]·[ROW_IDS] 세 값을
- * `TOOLBAR_WIDTH_DP`(internal)·`DesignPreviewProfile.FONT_SCALES`·
- * `ChromeFontScaleLineCounts.table` 키 집합과 tolerance 0 으로 대조한다(R11 — 이탈은 즉시
- * RED). **교정 통과 목적의 fixture 폭·패딩 조정 금지** — 불일치는 표 patch 가 아니라 사용자
- * 보고 후 처분 대상이다.
+ * 구조적 정규식으로 파싱해 [FIXTURE_WIDTH_DP]·[FS_TOKENS]/[FS_VALUES]·[ANDROID_TEST_ROW_IDS]/
+ * [MANUAL_CAPTURE_ROW_IDS]/[CONFIRMED_ROW_IDS] 를 `TOOLBAR_WIDTH_DP`(internal)·
+ * `DesignPreviewProfile.FONT_SCALES`·`ChromeFontScaleLineCounts.table` 키 집합과 tolerance 0
+ * 으로 대조한다(R11 — 이탈은 즉시 RED). **교정 통과 목적의 fixture 폭·패딩 조정 금지** — 불일치는
+ * 표 patch 가 아니라 사용자 보고 후 처분 대상이다.
  *
  * # positive control — 측정 채널 생존 + fs 반영 증거
  *
- * 표 243셀 잠정값이 전건 1 이므로, 채널이 죽은 채(폭 과대·wrap 미발생 호스팅) HARNESS 로
- * 승격되면 placeholder 와 동일 값인데 provenance 만 승격되는 false-green 이 성립한다. 각
- * fixture(RT-1·그룹 1~3, [POSITIVE_CONTROL_TEXT] 2자 + [POSITIVE_CONTROL_WIDTH_DP] 좁은 폭
- * 노드)는 fs 경계 민감형 강제 wrap 대조 노드를 함께 호스팅해, fs=0.8 에서 1줄·fs=2.0 에서
- * ≥2줄을 각 fixture 서브트리에서 직접 단언한다([assertPositiveControlBoundary]).
+ * 표 잠정값이 전건 1 이므로, 채널이 죽은 채(폭 과대·wrap 미발생 호스팅) HARNESS 로 승격되면
+ * placeholder 와 동일 값인데 provenance 만 승격되는 false-green 이 성립한다. 각 fixture(RT-1·
+ * 그룹 1~3, [POSITIVE_CONTROL_TEXT] 2자 + [POSITIVE_CONTROL_WIDTH_DP] 좁은 폭 노드)는 fs 경계
+ * 민감형 강제 wrap 대조 노드를 함께 호스팅해, fs=0.8 에서 1줄·fs=2.0 에서 ≥2줄을 각 fixture
+ * 서브트리에서 직접 단언한다([assertPositiveControlBoundary]).
  *
  * # in-tree 주입 도달 단언
  *
- * 교정 witness 2축([verifyContinuousAxis])은 이 클래스의 [Context] 로 직접 구성한 [Density]
- * 객체만 검사하므로, 그 객체가 실제로 각 fixture 서브트리의 컴포지션에 도달했는지는 별도로
- * 증명해야 한다. [CaptureInTreeWitness] 가 각 fixture 트리 내부에서
- * `LocalDensity.current.fontScale` 과 대표 sp 1건([WITNESS_SAMPLE_SPS] 첫 값)의 sp→dp 값을
- * 읽어 주입 토큰과 대조한다 — 이 단언 없이는 "그룹 서브트리에 주입이 도달하지 않음 +
- * positive control 은 이미 참(다른 경로로 렌더된) + 전건 1" 조합이 truth 승격 전제를
- * 통과할 수 있다.
+ * [assertGlobalFontScaleMutationApplied] 는 fixture 렌더 **이전**에 이 프로세스 전역
+ * `Configuration.fontScale` 이 목표값에 도달했음을 확인하지만, 그 값이 실제로 fixture
+ * **컴포지션 내부**(ambient `LocalDensity`)에 도달했는지는 별도로 증명해야 한다.
+ * [CaptureInTreeWitness] 가 각 fixture 트리 내부에서 `LocalDensity.current.fontScale` 과 대표
+ * sp 1건([WITNESS_SAMPLE_SPS] 첫 값)의 sp→dp 값을 읽어 목표 토큰과 대조한다
+ * ([assertInTreeWitnessMatchesInjection]).
  *
  * # 교정 게이트(D88 수용 조건) — witness 2축
  *
  * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을 이미 확정된
  *   실기기 목시 관측 곡선([KNOWN_INSERT_LAYOUT_CURVE], `ChromeFontScaleLineCounts.kt` 의
  *   `tabInsertLayoutRow()` 값과 동형 — 소스셋 경계로 참조 대신 손전사) 과 9 fs 토큰 전건
- *   대조한다(18셀). 이 축 단독의 정보량은 "전이가 108 과 115 사이" 라는 1비트뿐이다 — 선형
- *   생성자 오배선도 fs≥1.03 에서 텍스트가 더 커져 같은 전이를 낳을 수 있어 18/18 을
- *   통과시킬 수 있다("주입 완전 무효" 극단만 단독 검출).
+ *   대조한다(18셀). 전역 변이 하 측정이므로 통과가 기대되나(D88=A 의 인위적 구성 문제가 없다),
+ *   불일치 시 여전히 채취를 중단한다(fail-loud, 데이터 미기록 — 원칙 불변).
  * - **축② 연속 수치(선형/비선형 판별)** — [verifyContinuousAxis] 가 대표 sp 4건
  *   ([WITNESS_SAMPLE_SPS]) × 9 fs 토큰 = 36건을, 값 SSoT 와 동일한 2분기 사상
  *   ([expectedSpToDp] — `isNonLinearFontScalingActive` 판정 위임, `DesignPreviewProfile.kt:
- *   83-96` 과 동형 산식)과 tolerance 0.01dp 로 대조한다. 선형 3토큰(0.8/0.9/1.0)은 축소·제외
- *   하지 않고, 그 구간이 실제로 `sp × fontScale` 분기를 통과함을 별도 단언한다(전 토큰 단일
- *   경로 처리의 무음 통과 방지).
+ *   83-96` 과 동형 산식)과 tolerance 0.01dp 로 대조한다. 이 축은 `Density(context.
+ *   createConfigurationContext(...))` 로 각 fs 값의 **순수 sp→dp 변환 산식**을 검증하는
+ *   계산이며 `setContent` 를 호출하지 않는다 — D88=A 가 문제였던 지점은 "이 구성 방식으로
+ *   compose 트리 렌더링을 override 하는 것"이었지, "이 구성으로 FontScaleConverterFactory
+ *   산식 자체를 조회하는 것"이 아니다. 두 용법은 독립적이며, 이 축은 D88=A→B 전환과 무관하게
+ *   유효하다.
  * - **채택 기준**: 축① 18/18 AND 축② 36/36 전건 일치. 어느 한 축이라도 불일치 시 채취
  *   중단 — [HarnessResults] 가 실패를 기록하고, [writeJsonResults] 가 완료성 검사에서 이를
  *   감지해 JSON 을 기록하지 않는다(fail-loud, 부분 산출 금지).
@@ -132,8 +147,7 @@ import java.io.File
  * 수 없다 — 대신 `@FixMethodOrder(NAME_ASCENDING)` 로 RT-1 테스트(`aRt1_*`)가 그룹
  * 테스트(`bGroup1_*`/`cGroup2_*`/`dGroup3_*`)보다 먼저 실행되도록 강제하고, RT-1 테스트 자신이
  * 계측 직후 축①을 단언해 [HarnessResults] 에 결과를 기록하며, 이후 모든 테스트의 `@Before`
- * 는 그 기록이 실패였으면 즉시 차단한다. 두 기전의 결합이 "교정 불일치 → 채취 자체 실패" 를
- * 사람 규율이 아니라 코드로 강제한다.
+ * 는 그 기록이 실패였으면 즉시 차단한다.
  *
  * # 결과 채널 — JSON
  *
@@ -145,24 +159,34 @@ import java.io.File
  * {
  *   "fixtureWidthDp": 240.0,
  *   "fsTokens": [80, 90, ..., 200],
- *   "rowIds": ["tabs.home", ...],
+ *   "rowIds": ["tabs.insert", "tabs.layout", "tabs.home", ...],
+ *   "captureAssignment": {
+ *     "androidTestRowIds": [...18...],
+ *     "manualCaptureRowIds": [...9...],
+ *     "alreadyConfirmedRowIds": ["tabs.insert", "tabs.layout"],
+ *     "manualCaptureRequiredCombo": "..."
+ *   },
  *   "positiveControl": { "rt1": {"80": 1, ...}, "group1": {...}, "group2": {...}, "group3": {...} },
  *   "witness": {
  *     "lineCountAxis": { "tabs.insert": [1,1,1,1,2,2,2,2,2], "tabs.layout": [...] },
  *     "continuousAxisSpValuesDp": { "11.0": [d0..d8], "14.0": [...], "16.0": [...], "22.0": [...] }
  *   },
- *   "body": { "tabs.home": [v0..v8], ... }
+ *   "body": { "tabs.insert": [v0..v8], ... }
  * }
  * ```
  *
- * 완료성 검사(29행 × 9토큰 전건 + positive control 4곡선 × 9토큰 + 축② 9×4)를 통과하지 못하면
- * [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
+ * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
+ * + positive control 4곡선 × 9토큰 + 축② 9×4)를 통과하지 못하면 [writeJsonResults] 는 JSON 을
+ * 기록하지 않고 즉시 실패한다.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class ChromeFontScaleLineCountHarnessTest {
 
-    @get:Rule
+    @get:Rule(order = 0)
+    val fontScaleShellRule = FontScaleShellMutationRule()
+
+    @get:Rule(order = 1)
     val composeTestRule = createComposeRule()
 
     @Before
@@ -180,31 +204,27 @@ class ChromeFontScaleLineCountHarnessTest {
 
     private fun rt1(fsToken: Int, fsValue: Double) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val injectedConfiguration = buildInjectedConfiguration(context, fsValue)
-        assertInjectedConfigurationMatchesFsToken(injectedConfiguration, fsToken)
-        val density = Density(context.createConfigurationContext(injectedConfiguration))
+        assertGlobalFontScaleMutationApplied(context, fsToken, fsValue)
         val witness = InTreeWitness()
 
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalDensity provides density) {
-                DocunoteTheme {
-                    Column {
-                        ToolbarPanel(
-                            formattingState = FormattingViewState(),
-                            renderingState = ToolbarRenderingState(),
-                            currentInputMode = InputMode.TextInput,
-                            currentPenConfig = PenConfig.default(),
-                            onFormatChanged = {},
-                            onFontSizeChanged = {},
-                            onAlignmentChanged = {},
-                            onColorSelected = {},
-                            onInputModeChanged = {},
-                            onPenConfigChanged = {},
-                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
-                        )
-                        PositiveControlNode(RT1_POSITIVE_CONTROL_TAG)
-                        CaptureInTreeWitness(witness)
-                    }
+            DocunoteTheme {
+                Column {
+                    ToolbarPanel(
+                        formattingState = FormattingViewState(),
+                        renderingState = ToolbarRenderingState(),
+                        currentInputMode = InputMode.TextInput,
+                        currentPenConfig = PenConfig.default(),
+                        onFormatChanged = {},
+                        onFontSizeChanged = {},
+                        onAlignmentChanged = {},
+                        onColorSelected = {},
+                        onInputModeChanged = {},
+                        onPenConfigChanged = {},
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                    )
+                    PositiveControlNode(RT1_POSITIVE_CONTROL_TAG)
+                    CaptureInTreeWitness(witness)
                 }
             }
         }
@@ -226,10 +246,10 @@ class ChromeFontScaleLineCountHarnessTest {
             "witness 축① tabs.layout lineCount(fs=$fsToken) 실측($layout) 이 확정 곡선($expected) 과 다르다"
         ).that(layout).isEqualTo(expected)
 
-        HarnessResults.recordLineCount("tabs.home", fsToken, home)
-        HarnessResults.recordLineCount("tabs.draw", fsToken, draw)
         HarnessResults.recordLineCount("tabs.insert", fsToken, insert)
         HarnessResults.recordLineCount("tabs.layout", fsToken, layout)
+        HarnessResults.recordLineCount("tabs.home", fsToken, home)
+        HarnessResults.recordLineCount("tabs.draw", fsToken, draw)
 
         val pc = lineCountOfTag(RT1_POSITIVE_CONTROL_TAG)
         HarnessResults.recordPositiveControl(GROUP_RT1, fsToken, pc)
@@ -263,44 +283,42 @@ class ChromeFontScaleLineCountHarnessTest {
     @Test
     fun aRt1_fs200() = rt1(200, 2.0)
 
-    // ===== 그룹 1 — DrawTab + LayoutTab + InsertTab(기본 상태), 18행 =====
+    // ===== 그룹 1 — DrawTab + LayoutTab + InsertTab(기본 상태), androidTest 대상 13행 =====
+    // (D89=A — layout.orientation.*·insert.shapeFillType.*·insert.shapeLineDash.dashDot 5행은
+    // MANUAL_CAPTURE_ROW_IDS 로 이관, 이 fixture 는 렌더는 하되 그 5행은 기록하지 않는다)
 
     private fun group1(fsToken: Int, fsValue: Double) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val injectedConfiguration = buildInjectedConfiguration(context, fsValue)
-        assertInjectedConfigurationMatchesFsToken(injectedConfiguration, fsToken)
-        val density = Density(context.createConfigurationContext(injectedConfiguration))
+        assertGlobalFontScaleMutationApplied(context, fsToken, fsValue)
         val witness = InTreeWitness()
 
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalDensity provides density) {
-                DocunoteTheme {
-                    Column {
-                        DrawTab(
-                            currentInputMode = InputMode.HandwritingInput,
-                            currentPenConfig = PenConfig.default(),
-                            fingerAsPenEnabled = true,
-                            onInputModeChanged = {},
-                            onPenConfigChanged = {},
-                            onFingerAsPenEnabledChanged = {},
-                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
-                        )
-                        LayoutTab(
-                            currentPageSettings = PageSettings(),
-                            onPageSettingsChanged = {},
-                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
-                        )
-                        InsertTab(
-                            currentInputMode = InputMode.TextInput,
-                            selectedShapeType = ShapeType.RECTANGLE,
-                            currentShapeStyle = ShapeStyle.DEFAULT,
-                            onShapeTypeChanged = {},
-                            onShapeStyleChanged = {},
-                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
-                        )
-                        PositiveControlNode(GROUP1_POSITIVE_CONTROL_TAG)
-                        CaptureInTreeWitness(witness)
-                    }
+            DocunoteTheme {
+                Column {
+                    DrawTab(
+                        currentInputMode = InputMode.HandwritingInput,
+                        currentPenConfig = PenConfig.default(),
+                        fingerAsPenEnabled = true,
+                        onInputModeChanged = {},
+                        onPenConfigChanged = {},
+                        onFingerAsPenEnabledChanged = {},
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                    )
+                    LayoutTab(
+                        currentPageSettings = PageSettings(),
+                        onPageSettingsChanged = {},
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                    )
+                    InsertTab(
+                        currentInputMode = InputMode.TextInput,
+                        selectedShapeType = ShapeType.RECTANGLE,
+                        currentShapeStyle = ShapeStyle.DEFAULT,
+                        onShapeTypeChanged = {},
+                        onShapeStyleChanged = {},
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                    )
+                    PositiveControlNode(GROUP1_POSITIVE_CONTROL_TAG)
+                    CaptureInTreeWitness(witness)
                 }
             }
         }
@@ -315,16 +333,11 @@ class ChromeFontScaleLineCountHarnessTest {
         HarnessResults.recordLineCount("draw.pentype.pressurePen", fsToken, lineCountOfText("압력 펜"))
         HarnessResults.recordLineCount("draw.pentype.highlighter", fsToken, lineCountOfText("형광펜"))
         HarnessResults.recordLineCount("draw.pentype.eraser", fsToken, lineCountOfText("지우개"))
-        HarnessResults.recordLineCount("layout.orientation.portrait", fsToken, lineCountOfText("세로"))
-        HarnessResults.recordLineCount("layout.orientation.landscape", fsToken, lineCountOfText("가로"))
         HarnessResults.recordLineCount("insert.pageBreakButton", fsToken, lineCountOfText("페이지 나누기"))
         HarnessResults.recordLineCount("insert.imageInsertButton", fsToken, lineCountOfText("갤러리에서 선택"))
         HarnessResults.recordLineCount("insert.shapeLineDash.solid", fsToken, lineCountOfText("실선"))
         HarnessResults.recordLineCount("insert.shapeLineDash.dash", fsToken, lineCountOfText("파선"))
         HarnessResults.recordLineCount("insert.shapeLineDash.dot", fsToken, lineCountOfText("점선"))
-        HarnessResults.recordLineCount("insert.shapeLineDash.dashDot", fsToken, lineCountOfText("혼합"))
-        HarnessResults.recordLineCount("insert.shapeFillType.none", fsToken, lineCountOfText("없음"))
-        HarnessResults.recordLineCount("insert.shapeFillType.solid", fsToken, lineCountOfText("단색"))
 
         val pc = lineCountOfTag(GROUP1_POSITIVE_CONTROL_TAG)
         HarnessResults.recordPositiveControl(GROUP_1, fsToken, pc)
@@ -358,40 +371,35 @@ class ChromeFontScaleLineCountHarnessTest {
     @Test
     fun bGroup1_fs200() = group1(200, 2.0)
 
-    // ===== 그룹 2 — InsertTab(Image 선택 · 테두리 없음), 3행 =====
+    // ===== 그룹 2 — InsertTab(Image 선택 · 테두리 없음), androidTest 대상 1행 =====
+    // (D89=A — insert.imageBorderToggle.none/exists 2행은 MANUAL_CAPTURE_ROW_IDS 로 이관)
 
     private fun group2(fsToken: Int, fsValue: Double) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val injectedConfiguration = buildInjectedConfiguration(context, fsValue)
-        assertInjectedConfigurationMatchesFsToken(injectedConfiguration, fsToken)
-        val density = Density(context.createConfigurationContext(injectedConfiguration))
+        assertGlobalFontScaleMutationApplied(context, fsToken, fsValue)
         val witness = InTreeWitness()
 
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalDensity provides density) {
-                DocunoteTheme {
-                    Column {
-                        InsertTab(
-                            currentInputMode = InputMode.TextInput,
-                            selectedShapeType = ShapeType.RECTANGLE,
-                            currentShapeStyle = ShapeStyle.DEFAULT,
-                            onShapeTypeChanged = {},
-                            onShapeStyleChanged = {},
-                            selectedImageStyle = ImageStyle(border = null),
-                            onImageStyleChanged = {},
-                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
-                        )
-                        PositiveControlNode(GROUP2_POSITIVE_CONTROL_TAG)
-                        CaptureInTreeWitness(witness)
-                    }
+            DocunoteTheme {
+                Column {
+                    InsertTab(
+                        currentInputMode = InputMode.TextInput,
+                        selectedShapeType = ShapeType.RECTANGLE,
+                        currentShapeStyle = ShapeStyle.DEFAULT,
+                        onShapeTypeChanged = {},
+                        onShapeStyleChanged = {},
+                        selectedImageStyle = ImageStyle(border = null),
+                        onImageStyleChanged = {},
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                    )
+                    PositiveControlNode(GROUP2_POSITIVE_CONTROL_TAG)
+                    CaptureInTreeWitness(witness)
                 }
             }
         }
         composeTestRule.waitForIdle()
         assertInTreeWitnessMatchesInjection(witness, fsToken, fsValue)
 
-        HarnessResults.recordLineCount("insert.imageBorderToggle.none", fsToken, lineCountOfText("없음"))
-        HarnessResults.recordLineCount("insert.imageBorderToggle.exists", fsToken, lineCountOfText("있음"))
         HarnessResults.recordLineCount("insert.cropToggleButton", fsToken, lineCountOfText("자르기"))
 
         val pc = lineCountOfTag(GROUP2_POSITIVE_CONTROL_TAG)
@@ -426,32 +434,29 @@ class ChromeFontScaleLineCountHarnessTest {
     @Test
     fun cGroup2_fs200() = group2(200, 2.0)
 
-    // ===== 그룹 3 — InsertTab(Image 선택 · 테두리 있음), 4행 =====
+    // ===== 그룹 3 — InsertTab(Image 선택 · 테두리 있음), androidTest 대상 2행 =====
+    // (D89=A — insert.imageBorderDash.dot/dashDot 2행은 MANUAL_CAPTURE_ROW_IDS 로 이관)
 
     private fun group3(fsToken: Int, fsValue: Double) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val injectedConfiguration = buildInjectedConfiguration(context, fsValue)
-        assertInjectedConfigurationMatchesFsToken(injectedConfiguration, fsToken)
-        val density = Density(context.createConfigurationContext(injectedConfiguration))
+        assertGlobalFontScaleMutationApplied(context, fsToken, fsValue)
         val witness = InTreeWitness()
 
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalDensity provides density) {
-                DocunoteTheme {
-                    Column {
-                        InsertTab(
-                            currentInputMode = InputMode.TextInput,
-                            selectedShapeType = ShapeType.RECTANGLE,
-                            currentShapeStyle = ShapeStyle.DEFAULT,
-                            onShapeTypeChanged = {},
-                            onShapeStyleChanged = {},
-                            selectedImageStyle = ImageStyle(border = LineStyle()),
-                            onImageStyleChanged = {},
-                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
-                        )
-                        PositiveControlNode(GROUP3_POSITIVE_CONTROL_TAG)
-                        CaptureInTreeWitness(witness)
-                    }
+            DocunoteTheme {
+                Column {
+                    InsertTab(
+                        currentInputMode = InputMode.TextInput,
+                        selectedShapeType = ShapeType.RECTANGLE,
+                        currentShapeStyle = ShapeStyle.DEFAULT,
+                        onShapeTypeChanged = {},
+                        onShapeStyleChanged = {},
+                        selectedImageStyle = ImageStyle(border = LineStyle()),
+                        onImageStyleChanged = {},
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                    )
+                    PositiveControlNode(GROUP3_POSITIVE_CONTROL_TAG)
+                    CaptureInTreeWitness(witness)
                 }
             }
         }
@@ -460,8 +465,6 @@ class ChromeFontScaleLineCountHarnessTest {
 
         HarnessResults.recordLineCount("insert.imageBorderDash.solid", fsToken, lineCountOfText("실선"))
         HarnessResults.recordLineCount("insert.imageBorderDash.dash", fsToken, lineCountOfText("파선"))
-        HarnessResults.recordLineCount("insert.imageBorderDash.dot", fsToken, lineCountOfText("점선"))
-        HarnessResults.recordLineCount("insert.imageBorderDash.dashDot", fsToken, lineCountOfText("혼합"))
 
         val pc = lineCountOfTag(GROUP3_POSITIVE_CONTROL_TAG)
         HarnessResults.recordPositiveControl(GROUP_3, fsToken, pc)
@@ -534,14 +537,16 @@ class ChromeFontScaleLineCountHarnessTest {
 
     /**
      * 대표 sp 4건 × fs 9토큰 = 36건을, 값 SSoT 와 동일한 2분기 사상([expectedSpToDp])과
-     * tolerance 0.01dp 로 대조한다. `setContent` 를 호출하지 않는 순수 계산이라
-     * `@Before` 에서 매 테스트 실행 전 전량 재검증할 수 있다.
+     * tolerance 0.01dp 로 대조한다. `Density(context.createConfigurationContext(...))` 로 각 fs
+     * 값의 sp→dp 변환 산식만 조회하는 순수 계산이며 `setContent` 를 호출하지 않는다(D88=A→B
+     * 전환과 무관 — 클래스 KDoc "축② 연속 수치" 절 참고). `@Before` 에서 매 테스트 실행 전 전량
+     * 재검증할 수 있다.
      */
     private fun verifyContinuousAxis() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         for ((fsToken, fsValue) in FS_TOKENS.zip(FS_VALUES)) {
             val fontScale = fsValue.toFloat()
-            val injectedConfiguration = buildInjectedConfiguration(context, fsValue)
+            val injectedConfiguration = buildLocalConfigurationForMathCheck(context, fsValue)
             val density = Density(context.createConfigurationContext(injectedConfiguration))
             val nonLinear = FontScaleConverterFactory.isNonLinearFontScalingActive(fontScale)
 
@@ -552,8 +557,7 @@ class ChromeFontScaleLineCountHarnessTest {
 
                 assertWithMessage(
                     "witness 축② sp=$sampleSp fs=$fsToken(${fsValue}) 측정 dp($measuredDp) 가 SSoT 사상 " +
-                        "기대값($expectedDp) 과 tolerance 0.01dp 를 벗어난다 — 주입 Density 가 선형 " +
-                        "(Density(density, fontScale) 오배선) 이거나 비선형 사상이 SSoT 와 어긋난다"
+                        "기대값($expectedDp) 과 tolerance 0.01dp 를 벗어난다 — 비선형 사상이 SSoT 와 어긋난다"
                 ).that(measuredDp.toDouble()).isWithin(0.01).of(expectedDp)
 
                 if (!nonLinear) {
@@ -603,19 +607,43 @@ class ChromeFontScaleLineCountHarnessTest {
         private val WITNESS_SAMPLE_SPS = listOf(11.0, 14.0, 16.0, 22.0)
 
         /**
-         * 계급 A 29행 인스턴스 주소(rowId) — `ChromeFontScaleLineCounts.table` 키 집합과
-         * 동형(손전사, R11). `ChromeFontScaleHarnessSourceDriftGateTest` 가 집합 단위로 대조한다.
+         * D89=A — 이 하니스가 실제로 측정·기록하는 18행(rowId) — `ChromeFontScaleLineCounts.table`
+         * 키 집합의 부분집합(손전사, R11). 나머지 9행은 [MANUAL_CAPTURE_ROW_IDS], 2행은
+         * [CONFIRMED_ROW_IDS] 로 분담한다. `ChromeFontScaleHarnessSourceDriftGateTest` 가 세
+         * 목록의 합집합이 표 키 집합 전체를 중복 없이 덮는지 대조한다.
          */
-        private val ROW_IDS = listOf(
-            "tabs.home", "tabs.draw", "tabs.insert", "tabs.layout",
+        private val ANDROID_TEST_ROW_IDS = listOf(
+            "tabs.home", "tabs.draw",
             "draw.switch0.title", "draw.switch0.subtitle", "draw.switch4.title", "draw.switch4.subtitle",
             "draw.pentype.pen", "draw.pentype.pressurePen", "draw.pentype.highlighter", "draw.pentype.eraser",
+            "insert.shapeLineDash.solid", "insert.shapeLineDash.dash", "insert.shapeLineDash.dot",
+            "insert.pageBreakButton", "insert.imageInsertButton",
+            "insert.imageBorderDash.solid", "insert.imageBorderDash.dash",
+            "insert.cropToggleButton"
+        )
+
+        /**
+         * D89=A — 실기기 세션(§2.7.3)에서 사용자 목시 캡처로 확정할 9행. 짧은 1~3자 라벨(단일
+         * 상태 이진 토글류)만 선정해, wrap 여부를 한 화면 스크린샷으로 신속히 육안 확정할 수
+         * 있게 했다 — 긴 subtitle 류(정밀 측정 가치가 큰 행)는 [ANDROID_TEST_ROW_IDS] 에 남겨
+         * androidTest 가 fs 9토큰 전 구간을 정밀 계측한다. 각 그룹(1~3)에 최소 1행을 androidTest
+         * 에 남겨(§ANDROID_TEST_ROW_IDS 참고) fixture 다양성 검증이 전량 소실되지 않게 했다.
+         */
+        private val MANUAL_CAPTURE_ROW_IDS = listOf(
             "layout.orientation.portrait", "layout.orientation.landscape",
-            "insert.shapeLineDash.solid", "insert.shapeLineDash.dash", "insert.shapeLineDash.dot", "insert.shapeLineDash.dashDot",
             "insert.shapeFillType.none", "insert.shapeFillType.solid",
+            "insert.shapeLineDash.dashDot",
             "insert.imageBorderToggle.none", "insert.imageBorderToggle.exists",
-            "insert.imageBorderDash.solid", "insert.imageBorderDash.dash", "insert.imageBorderDash.dot", "insert.imageBorderDash.dashDot",
-            "insert.pageBreakButton", "insert.imageInsertButton", "insert.cropToggleButton"
+            "insert.imageBorderDash.dot", "insert.imageBorderDash.dashDot"
+        )
+
+        /**
+         * RT-1 확정 2행 — 이미 [GeometryCellProvenance.DEVICE_OBSERVED] 로 사용자 실기기 목시
+         * 관측 확정된 값(`tabs.insert`/`tabs.layout`). 이 하니스는 witness 축① 대조 기준으로
+         * 계속 계측·기록한다(D89 분담과 무관하게 항상 측정 — RT-1 fixture 가 이미 호스팅한다).
+         */
+        private val CONFIRMED_ROW_IDS = listOf(
+            "tabs.insert", "tabs.layout"
         )
 
         /**
@@ -637,16 +665,58 @@ class ChromeFontScaleLineCountHarnessTest {
         private const val GROUP2_POSITIVE_CONTROL_TAG = "positiveControlGroup2"
         private const val GROUP3_POSITIVE_CONTROL_TAG = "positiveControlGroup3"
 
+        /** 세션 시작 전 원본 전역 font_scale 원문(셸 `settings get` 결과, 미설정 시 `"null"`). */
+        private var originalFontScaleRaw: String? = null
+
+        /**
+         * D88=B 원복 보장 축① — 클래스의 모든 테스트가 실행되기 전, 원본 전역 font_scale 을
+         * 셸 `settings get system font_scale` 로 읽어 저장한다. 이 시점 이후에만
+         * [FontScaleShellMutationRule] 이 전역 값을 변이한다.
+         */
+        @JvmStatic
+        @BeforeClass
+        fun saveOriginalFontScale() {
+            val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            originalFontScaleRaw = readSystemFontScaleRaw(uiAutomation)
+        }
+
+        /**
+         * D88=B 원복 보장 축② — 클래스의 모든 테스트가 끝난 뒤(개별 테스트 실패·
+         * [writeJsonResults] 실패 여부와 무관하게) 원본 전역 font_scale 을 복원한다. JUnit4
+         * `RunAfters` 는 `@AfterClass` 메서드 전건을 개별 try/catch 로 실행하므로 다른
+         * `@AfterClass`([writeJsonResults])가 던져도 이 메서드는 실행된다 — 원복이 실패 중단
+         * 경로에서도 보장되는 근거다. 원본이 미설정(`"null"`) 이었으면 값을 쓰지 않고
+         * `settings delete` 로 되돌린다(임의 기본값 1.0 추정을 피한다).
+         */
+        @JvmStatic
+        @AfterClass
+        fun restoreOriginalFontScale() {
+            val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            val raw = originalFontScaleRaw
+            checkNotNull(raw) {
+                "원본 font_scale 이 저장되지 않았다 — saveOriginalFontScale() 이 실행되지 않았거나 실패했다"
+            }
+            if (raw == "null") {
+                executeShellCommandForOutput(uiAutomation, "settings delete system font_scale")
+            } else {
+                val originalValue = raw.toDoubleOrNull()
+                    ?: error("원본 font_scale 값(\"$raw\")을 Double 로 파싱할 수 없다 — 원복 불가")
+                writeSystemFontScale(uiAutomation, originalValue)
+            }
+        }
+
         /**
          * 계측 완료 후 단일 JSON 을 `getExternalFilesDir(null)` 에 기록한다(`adb pull` 대상).
-         * 완료성 검사(29행 × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4)를 통과하지
-         * 못하거나 witness 축①이 실패로 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다
-         * (fail-loud — 부분/오염 산출물을 남기지 않는다).
+         * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
+         * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4)를 통과하지 못하거나 witness
+         * 축①이 실패로 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염
+         * 산출물을 남기지 않는다).
          */
         @JvmStatic
         @AfterClass
         fun writeJsonResults() {
-            val rowsComplete = ROW_IDS.all { rowId ->
+            val measuredRowIds = CONFIRMED_ROW_IDS + ANDROID_TEST_ROW_IDS
+            val rowsComplete = measuredRowIds.all { rowId ->
                 val row = HarnessResults.lineCounts[rowId]
                 row != null && FS_TOKENS.all { it in row }
             }
@@ -673,11 +743,23 @@ class ChromeFontScaleLineCountHarnessTest {
         }
 
         private fun buildResultJson(): String {
+            val bodyRowIds = CONFIRMED_ROW_IDS + ANDROID_TEST_ROW_IDS
             val sb = StringBuilder()
             sb.append("{\n")
             sb.append("  \"fixtureWidthDp\": $FIXTURE_WIDTH_DP,\n")
             sb.append("  \"fsTokens\": [${FS_TOKENS.joinToString(", ")}],\n")
-            sb.append("  \"rowIds\": [${ROW_IDS.joinToString(", ") { "\"$it\"" }}],\n")
+            sb.append("  \"rowIds\": [${bodyRowIds.joinToString(", ") { "\"$it\"" }}],\n")
+
+            sb.append("  \"captureAssignment\": {\n")
+            sb.append("    \"androidTestRowIds\": [${ANDROID_TEST_ROW_IDS.joinToString(", ") { "\"$it\"" }}],\n")
+            sb.append("    \"manualCaptureRowIds\": [${MANUAL_CAPTURE_ROW_IDS.joinToString(", ") { "\"$it\"" }}],\n")
+            sb.append("    \"alreadyConfirmedRowIds\": [${CONFIRMED_ROW_IDS.joinToString(", ") { "\"$it\"" }}],\n")
+            sb.append(
+                "    \"manualCaptureRequiredCombo\": " +
+                    "\"fs 9 tokens(80/90/100/108/115/130/150/170/200) x baseline density(280dpi, C7 anchor)" +
+                    " - adb settings put system font_scale + wm density\"\n"
+            )
+            sb.append("  },\n")
 
             sb.append("  \"positiveControl\": {\n")
             val groups = listOf(GROUP_RT1, GROUP_1, GROUP_2, GROUP_3)
@@ -705,10 +787,10 @@ class ChromeFontScaleLineCountHarnessTest {
             sb.append("  },\n")
 
             sb.append("  \"body\": {\n")
-            ROW_IDS.forEachIndexed { index, rowId ->
+            bodyRowIds.forEachIndexed { index, rowId ->
                 val row = HarnessResults.lineCounts.getValue(rowId)
                 sb.append("    \"$rowId\": [${FS_TOKENS.joinToString(", ") { row.getValue(it).toString() }}]")
-                sb.append(if (index != ROW_IDS.lastIndex) ",\n" else "\n")
+                sb.append(if (index != bodyRowIds.lastIndex) ",\n" else "\n")
             }
             sb.append("  }\n")
             sb.append("}\n")
@@ -717,8 +799,87 @@ class ChromeFontScaleLineCountHarnessTest {
     }
 }
 
-/** fontScale 을 [fontScale] 로 오버라이드한 [Configuration] 사본을 구성한다. */
-private fun buildInjectedConfiguration(context: Context, fontScale: Double): Configuration =
+// ===== D88=B — 셸 전역 font_scale 변이 인프라 =====
+
+private const val FONT_SCALE_PROPAGATION_TIMEOUT_MS = 5_000L
+private const val FONT_SCALE_POLL_INTERVAL_MS = 50L
+private const val FONT_SCALE_POLL_TOLERANCE = 0.005
+
+/** [uiAutomation] 으로 셸 명령을 실행하고 표준출력 전체를 읽어 반환한다(스트림 완전 소진 — 미소진 시 명령이 미완료로 남을 위험이 있다). */
+private fun executeShellCommandForOutput(uiAutomation: UiAutomation, command: String): String =
+    ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command)).use { stream ->
+        stream.readBytes().toString(Charsets.UTF_8)
+    }
+
+/** 전역 system font_scale 셸 설정값을 원문 그대로 읽는다(미설정 시 리터럴 `"null"` 일 수 있다). */
+private fun readSystemFontScaleRaw(uiAutomation: UiAutomation): String =
+    executeShellCommandForOutput(uiAutomation, "settings get system font_scale").trim()
+
+/** 셸 `settings put system font_scale` 로 전역 font_scale 을 [fontScale] 로 변이한다. */
+private fun writeSystemFontScale(uiAutomation: UiAutomation, fontScale: Double) {
+    executeShellCommandForOutput(uiAutomation, "settings put system font_scale $fontScale")
+}
+
+/**
+ * [context] 의 `Resources.Configuration.fontScale` 이 [target] 값으로 반영될 때까지 폴링
+ * 대기한다. 전역 `settings put system font_scale` 변이는 시스템이 비동기로 전파하므로 즉시
+ * 반영되지 않는다 — [timeoutMs] 내 미반영 시 fail-loud(부분 반영 상태로 측정을 진행하지
+ * 않는다).
+ */
+private fun waitForGlobalFontScaleReflected(
+    context: Context,
+    target: Double,
+    timeoutMs: Long = FONT_SCALE_PROPAGATION_TIMEOUT_MS
+) {
+    val deadline = SystemClock.uptimeMillis() + timeoutMs
+    while (true) {
+        val current = context.resources.configuration.fontScale.toDouble()
+        if (abs(current - target) < FONT_SCALE_POLL_TOLERANCE) return
+        if (SystemClock.uptimeMillis() >= deadline) {
+            error(
+                "전역 font_scale 변이 반영 대기 시간 초과(${timeoutMs}ms) — target=$target, " +
+                    "마지막 관측=$current. shell 'settings put system font_scale' 변이가 이 " +
+                    "프로세스의 Resources.Configuration 에 반영되지 않았다(D88=B 교정 게이트 전제 위반)."
+            )
+        }
+        Thread.sleep(FONT_SCALE_POLL_INTERVAL_MS)
+    }
+}
+
+/**
+ * D88=B — 매 `@Test` 실행 전 메서드명 접미(`_fs<3자리토큰>`)에서 fs 토큰을 추출해 셸
+ * `settings put system font_scale` 로 전역 font_scale 을 변이하고, [waitForGlobalFontScaleReflected]
+ * 로 이 프로세스 `Resources.Configuration.fontScale` 반영을 확인한 뒤에야 [base]
+ * (`ChromeFontScaleLineCountHarnessTest.composeTestRule` 의 호스트 Activity 생성 포함)를
+ * 실행한다. `@get:Rule(order = 0)` 로 `composeTestRule`(`order = 1`) 보다 바깥에 둬(JUnit rule
+ * order — 낮은 값이 바깥) 호스트 Activity 가 **변이 반영 완료 후**에 생성되도록 강제한다:
+ * 이미 살아있는 Activity 상태에서 전역 font_scale 을 바꾸면(`configChanges` 에 `fontScale`
+ * 미선언 시) 시스템이 그 Activity 를 비동기 재생성할 수 있고, 그 재생성이 측정 도중에
+ * 끼어드는 경로를 이 순서 강제로 원천 차단한다.
+ */
+class FontScaleShellMutationRule : TestRule {
+    override fun apply(base: Statement, description: Description): Statement = object : Statement() {
+        override fun evaluate() {
+            val fsToken = fsTokenFromTestMethodName(description.methodName)
+            val fsValue = fsToken / 100.0
+            val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            writeSystemFontScale(uiAutomation, fsValue)
+            waitForGlobalFontScaleReflected(context, fsValue)
+            base.evaluate()
+        }
+    }
+}
+
+/** 테스트 메서드명(`aRt1_fs080` 등) 접미의 3자리 fs 토큰을 추출한다. */
+private fun fsTokenFromTestMethodName(methodName: String): Int {
+    val match = Regex("""_fs(\d{3})$""").find(methodName)
+        ?: error("테스트 메서드명(\"$methodName\")에서 fs 토큰 접미(_fs 뒤 3자리 숫자)를 추출하지 못했다")
+    return match.groupValues[1].toInt()
+}
+
+/** witness 축②(순수 sp→dp 산식 조회)용 [Configuration] 사본을 구성한다 — 컴포지션 주입에는 쓰이지 않는다. */
+private fun buildLocalConfigurationForMathCheck(context: Context, fontScale: Double): Configuration =
     Configuration(context.resources.configuration).apply { this.fontScale = fontScale.toFloat() }
 
 /** positive control 텍스트 — 2자, 저 fs 에서 1줄·고 fs 에서 wrap 되도록 [POSITIVE_CONTROL_WIDTH_DP] 와 함께 교정. */
@@ -738,7 +899,7 @@ private class InTreeWitness {
     @Volatile var sampleSpToDp: Float = Float.NaN
 }
 
-/** [witness] 트리 내부에서 실 `LocalDensity.current` 값을 캡처한다(in-tree 주입 도달 단언). */
+/** [witness] 트리 내부에서 실 ambient `LocalDensity.current` 값을 캡처한다(in-tree 주입 도달 단언). */
 @Composable
 private fun CaptureInTreeWitness(witness: InTreeWitness) {
     val density = LocalDensity.current
@@ -760,14 +921,14 @@ private fun PositiveControlNode(tag: String) {
 }
 
 /**
- * [witness] 가 실제로 [fsToken]/[fsValue] 주입을 관측했는지 대조한다 — 컴포지션 내부 도달
+ * [witness] 가 실제로 [fsToken]/[fsValue] 전역 변이를 관측했는지 대조한다 — 컴포지션 내부 도달
  * 증거(§2.7.1 in-tree 주입 도달 단언). fontScale 은 정확 일치, 대표 sp(11.0)→dp 는 값 SSoT
  * 동일 사상 대비 tolerance 0.01dp.
  */
 private fun assertInTreeWitnessMatchesInjection(witness: InTreeWitness, fsToken: Int, fsValue: Double) {
     assertWithMessage(
-        "in-tree LocalDensity.current.fontScale(${witness.fontScale}) 이 주입 토큰(fs=$fsToken, " +
-            "$fsValue) 에 도달하지 않았다 — CompositionLocalProvider 주입이 이 서브트리에 반영되지 않았다"
+        "in-tree LocalDensity.current.fontScale(${witness.fontScale}) 이 목표 토큰(fs=$fsToken, " +
+            "$fsValue) 에 도달하지 않았다 — 전역 font_scale 변이가 이 서브트리 컴포지션에 반영되지 않았다"
     ).that(witness.fontScale.toDouble()).isWithin(0.0001).of(fsValue)
 
     val fontScale = fsValue.toFloat()
@@ -780,7 +941,7 @@ private fun assertInTreeWitnessMatchesInjection(witness: InTreeWitness, fsToken:
     }
     assertWithMessage(
         "in-tree 대표 sp(11.0)→dp 측정(${witness.sampleSpToDp}) 이 SSoT 사상 기대값($expectedDp) 과 " +
-            "tolerance 0.01dp 를 벗어난다 — 이 서브트리에 도달한 Density 가 주입 객체와 다르다"
+            "tolerance 0.01dp 를 벗어난다 — 이 서브트리에 도달한 밀도가 목표 fs 와 다르다"
     ).that(witness.sampleSpToDp.toDouble()).isWithin(0.01).of(expectedDp)
 }
 
