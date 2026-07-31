@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
@@ -220,35 +221,40 @@ import kotlin.math.abs
  * 반환한다. [BoxHeightAxisProbe] 가 [BOX_HEIGHT_SP_SLOT_IDS] 5슬롯([MaterialTheme] typography
  * 대표 롤 — labelSmall(11sp)/bodySmall(12sp)/bodyMedium(14sp)/bodyLarge(16sp)/
  * headlineSmall(24sp), fontSize 축이 쓰는 고유 sp 값 전 우주)을 [rt1] 컴포지션에 동거 호스팅해
- * fs 9토큰 전 구간의 단일 줄 박스 높이를 채취하고, [group1] 은 기존 다중 줄 후보 행
- * ([BOX_HEIGHT_MULTILINE_ROW_IDS] — `draw.switch0.subtitle`/`draw.switch4.subtitle`, 라틴·숫자·
- * 괄호 혼재 문자열 포함)의 박스 높이를 lineCount 와 동일 노드에서 병행 채취한다. `size` 는
- * 일반적으로 표시 여부와 무관하지만, `group1` 이 호스팅하는 `DrawTab` 소속인 이 두 행은
+ * fs 9토큰 전 구간의 단일 줄 박스 높이를 채취하고, [group1] 은 [Group1Tab.DRAW] 상태에서
+ * 기존 다중 줄 후보 행([BOX_HEIGHT_MULTILINE_ROW_IDS] — `draw.switch0.subtitle`/
+ * `draw.switch4.subtitle`, 라틴·숫자·괄호 혼재 문자열 포함)의 박스 높이를 lineCount 와 동일
+ * 노드에서 병행 채취한다. `size` 는 일반적으로 표시 여부와 무관하지만, 이 두 행이 뷰포트
  * 스크롤 가시 영역 밖이면 0 으로 측정될 수 있다는 사실이 실기기 재현으로 확인됐다 —
  * [boxHeightPxOfText] 가 `performScrollTo()` → `assertIsDisplayed()` → 측정값 0 이하 배제
  * 순서로 이를 fail-loud 가드한다.
  *
  * # 그리드 행 수 계측 축
  *
- * [measureShapeGridRowCount] 는 [group1] 이 호스팅하는 실 `InsertTab` 도형 타입 그리드
- * ([SHAPE_TYPE_LABELS] 6개 라벨)의 `boundsInRoot.top` 을 [shapeGridLabelTop] 으로 라벨별로 읽어
- * 근접 그룹으로 묶어 행 수를 구조적으로 산정한다(같은 행의 버튼은 높이가 같아 top 이 실질적으로
- * 같다 — 라벨 사이 간격이 [ROW_GROUPING_EPSILON_PX] 를 넘으면 다른 행으로 판정). fs 가 커지면
- * 버튼 폭이 넓어져 `FlowRow(maxItemsInEachRow = 3)` 의 실제 줄바꿈 수가 바뀌므로, 이 축은 fs
- * 9토큰의 행 수만 채취한다(열 배치는 dp 공간에서 결정되므로 밀도 축은 불요). `maxItemsInEachRow
- * = 3` 은 라벨 6개를 폭과 무관하게 최소 [MIN_SHAPE_GRID_ROWS](=ceil(6/3)=2)행으로 강제
- * wrap 하는 구조 하한이라, [measureShapeGridRowCount] 는 이 하한 미달을 즉시 fail-loud 한다.
- * [shapeGridLabelTop] 은 질의를 `hasAnyAncestor(selectableGroup 마커)` 로 그 그리드 서브트리에
- * 한정한다. [group1] 은 `InsertTab` 을 stack 맨 앞에 배치해 그 컨테이너 자신이 뷰포트 안에
- * 오도록 하고(`InsertTab.kt` 는 자신의 root `Column` 에 이미 `Modifier.verticalScroll` 을 갖고
- * 있다 — outer `Column` 은 스크롤을 걸지 않는다, 스크롤 가능 컴포저블을 또 다른 스크롤 가능
- * 컴포저블로 감싸면 안쪽이 무한 최대 높이로 측정돼 크래시한다), 그리드가 그 내부 스크롤
- * 가시 영역 밖이면 `performScrollTo()` 가 그 기존 내부 스크롤러로 라벨을 끌어온다. 그 뒤
- * `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을 단언하고 `boundsInRoot` 가
- * `Rect.Zero` 가 아님을 확인한다 — `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가
- * 미부착 상태면 조용히 `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어
- * 배치·표시 여부와 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이
- * 단언들이 그 미표시 상태를 fail-loud 로 승격한다.
+ * [measureShapeGridRowCount] 는 [group1] 이 [Group1Tab.INSERT] 상태에서 호스팅하는 실
+ * `InsertTab` 도형 타입 그리드([SHAPE_TYPE_LABELS] 6개 라벨)의 `boundsInRoot.top` 을
+ * [shapeGridLabelTop] 으로 라벨별로 읽어 근접 그룹으로 묶어 행 수를 구조적으로 산정한다(같은
+ * 행의 버튼은 높이가 같아 top 이 실질적으로 같다 — 라벨 사이 간격이 [ROW_GROUPING_EPSILON_PX]
+ * 를 넘으면 다른 행으로 판정). fs 가 커지면 버튼 폭이 넓어져 `FlowRow(maxItemsInEachRow = 3)`
+ * 의 실제 줄바꿈 수가 바뀌므로, 이 축은 fs 9토큰의 행 수만 채취한다(열 배치는 dp 공간에서
+ * 결정되므로 밀도 축은 불요). `maxItemsInEachRow = 3` 은 라벨 6개를 폭과 무관하게 최소
+ * [MIN_SHAPE_GRID_ROWS](=ceil(6/3)=2)행으로 강제 wrap 하는 구조 하한이라,
+ * [measureShapeGridRowCount] 는 이 하한 미달을 즉시 fail-loud 한다.
+ *
+ * 6개 라벨의 `top` 은 **같은 스크롤 상태**에서 비교해야 유효하다 — 라벨마다 개별
+ * `performScrollTo()` 를 호출하면 그 사이 스크롤 오프셋이 바뀌어 절대 `top` 비교가
+ * 무의미해진다는 사실이 실기기 재현으로 확인됐다(3탭 균등 분할 뷰포트에서 그리드가 분할
+ * 창보다 커지는 fs 부터 행 수가 1로 붕괴). [scrollShapeGridIntoView] 가 그리드를 **1회만**
+ * 가시 영역에 들이고, [shapeGridLabelTop] 은 추가 스크롤 없이 그 상태에서 6개 라벨 전부를
+ * 읽는다. [group1] 이 `InsertTab` 을 [Group1Tab] 배타 표시로 단독 호스팅해(뷰포트 전체를
+ * 단독 사용) 그리드 전체 높이(최대 3행)가 뷰포트보다 작으므로, 한 라벨만 가시 영역에 들이면
+ * 나머지도 같은 스크롤 상태에서 함께 들어온다. [shapeGridLabelTop] 은 질의를
+ * `hasAnyAncestor(selectableGroup 마커)` 로 그 그리드 서브트리에 한정하고, `assertIsDisplayed()`
+ * 로 노드가 실제 배치·표시된 상태임을 단언하고 `boundsInRoot` 가 `Rect.Zero` 가 아님을
+ * 확인한다 — `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가 미부착 상태면 조용히
+ * `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어 배치·표시 여부와
+ * 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이 단언들이 그
+ * 미표시 상태를 fail-loud 로 승격한다.
  *
  * # 결과 채널 — JSON
  *
@@ -402,57 +408,57 @@ class ChromeFontScaleLineCountHarnessTest {
     @Test
     fun aRt1_fs200() = rt1(200, 2.0)
 
-    // ===== 그룹 1 — DrawTab + LayoutTab + InsertTab(기본 상태), androidTest 대상 13행 =====
-    // (D89=A — layout.orientation.*·insert.shapeFillType.*·insert.shapeLineDash.dashDot 5행은
+    // ===== 그룹 1 — DrawTab / LayoutTab / InsertTab(기본 상태) 배타 표시, androidTest 대상 13행 =====
+    // (Group1Tab 배타 표시 — 세 탭을 동거 stacked 호스팅하지 않고 한 번에 하나만 렌더링해 그
+    // 탭이 항상 뷰포트 전체를 단독 사용한다. D89=A — layout.orientation.*·insert.shapeFillType.*·
+    // insert.shapeLineDash.dashDot 5행은
     // MANUAL_CAPTURE_ROW_IDS 로 이관, 이 fixture 는 렌더는 하되 그 5행은 기록하지 않는다)
 
     private fun group1(fsToken: Int, fsValue: Double) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertGlobalFontScaleMutationApplied(context, fsToken, fsValue)
         val witness = InTreeWitness()
+        // 세 탭을 동거 stacked 호스팅(보강2~4)하면 항상 하나가 뷰포트를 소진해 나머지가
+        // 화면 밖으로 밀리거나(보강2/3), weight 로 균등 분할해도 그리드가 분할 창보다 커지는
+        // fs 부터 라벨별 개별 performScrollTo 가 서로 다른 스크롤 상태를 만들어 그룹 판정이
+        // 붕괴한다(보강4, 실기기 재현 — fs≥1.08에서 gridRowCount 가 1로 붕괴). 배타 표시로
+        // 구조를 바꾼다 — [activeTab] 이 세 탭 중 하나만 렌더링해 그 탭이 항상 뷰포트 전체를
+        // 단독 사용하도록 한다(각 탭 자신의 폭·서식은 무변— 아래 각 상태 모두
+        // `Modifier.width(FIXTURE_WIDTH_DP.dp)` 를 그대로 적용한다).
+        val activeTab = mutableStateOf(Group1Tab.INSERT)
 
         composeTestRule.setContent {
             DocunoteTheme {
-                // outer Column 은 스크롤을 걸지 않는다 — InsertTab.kt/LayoutTab.kt 는 이미 각자
-                // 자신의 root Column 에 `Modifier.verticalScroll()` 을 갖고 있어, 이 outer 를
-                // 스크롤 가능하게 만들면 그 내부 스크롤러가 무한(Infinity) 최대 높이 제약을
-                // 받아 "Vertically scrollable component was measured with an infinity maximum
-                // height constraints" 로 크래시한다(중첩 스크롤 금지). 대신 세 탭 각각에
-                // `Modifier.weight(1f)` 를 줘 뷰포트 높이를 균등 3분할한다 — verticalScroll
-                // 컴포저블(InsertTab/LayoutTab)이 첫 자식으로 뷰포트 전체를 소진하면(실측
-                // 확인 — DrawTab 두 번째 배치 시 그 subtitle 두 행의 size 조차 0으로 읽혔다)
-                // 뒤 형제가 전부 뷰포트 밖으로 밀린다. weight(1f) 는 각 탭에게 정확히 균등
-                // 슬롯을 강제해(min=max 동일 constraint) 순서와 무관하게 셋 다 뷰포트 안에
-                // 남는다. DrawTab 은 자신의 내부 스크롤이 없어 이 fixture 에서만
-                // `.verticalScroll()` 을 추가한다(DrawTab.kt 자체는 무변경 — 전달되는 modifier
-                // 에 이어붙는 것뿐이다). InsertTab/LayoutTab 은 각자 이미 내부 스크롤이 있어
-                // weight(1f) 만 준다(추가 verticalScroll 은 중첩 크래시를 재발시킨다).
                 Column {
-                    InsertTab(
-                        currentInputMode = InputMode.TextInput,
-                        selectedShapeType = ShapeType.RECTANGLE,
-                        currentShapeStyle = ShapeStyle.DEFAULT,
-                        onShapeTypeChanged = {},
-                        onShapeStyleChanged = {},
-                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp).weight(1f)
-                    )
-                    DrawTab(
-                        currentInputMode = InputMode.HandwritingInput,
-                        currentPenConfig = PenConfig.default(),
-                        fingerAsPenEnabled = true,
-                        onInputModeChanged = {},
-                        onPenConfigChanged = {},
-                        onFingerAsPenEnabledChanged = {},
-                        modifier = Modifier
-                            .width(FIXTURE_WIDTH_DP.dp)
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                    )
-                    LayoutTab(
-                        currentPageSettings = PageSettings(),
-                        onPageSettingsChanged = {},
-                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp).weight(1f)
-                    )
+                    when (activeTab.value) {
+                        Group1Tab.INSERT -> InsertTab(
+                            currentInputMode = InputMode.TextInput,
+                            selectedShapeType = ShapeType.RECTANGLE,
+                            currentShapeStyle = ShapeStyle.DEFAULT,
+                            onShapeTypeChanged = {},
+                            onShapeStyleChanged = {},
+                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                        )
+                        Group1Tab.DRAW -> DrawTab(
+                            currentInputMode = InputMode.HandwritingInput,
+                            currentPenConfig = PenConfig.default(),
+                            fingerAsPenEnabled = true,
+                            onInputModeChanged = {},
+                            onPenConfigChanged = {},
+                            onFingerAsPenEnabledChanged = {},
+                            // DrawTab 은 자신의 내부 스크롤이 없다(InsertTab.kt/LayoutTab.kt 와
+                            // 달리) — fixture 에서만 verticalScroll 을 추가한다(DrawTab.kt 자체는
+                            // 무변경, 전달되는 modifier 에 이어붙는 것뿐이다).
+                            modifier = Modifier
+                                .width(FIXTURE_WIDTH_DP.dp)
+                                .verticalScroll(rememberScrollState())
+                        )
+                        Group1Tab.LAYOUT -> LayoutTab(
+                            currentPageSettings = PageSettings(),
+                            onPageSettingsChanged = {},
+                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                        )
+                    }
                     PositiveControlNode(GROUP1_POSITIVE_CONTROL_TAG)
                     CaptureInTreeWitness(witness)
                 }
@@ -460,6 +466,17 @@ class ChromeFontScaleLineCountHarnessTest {
         }
         waitForInTreeWitnessMatch(witness, fsToken, fsValue)
 
+        // ===== 상태 A: InsertTab(초기 상태) — 도형 타입 그리드 + insert.* lineCount =====
+        HarnessResults.recordLineCount("insert.pageBreakButton", fsToken, lineCountOfText("페이지 나누기"))
+        HarnessResults.recordLineCount("insert.imageInsertButton", fsToken, lineCountOfText("갤러리에서 선택"))
+        HarnessResults.recordLineCount("insert.shapeLineDash.solid", fsToken, lineCountOfText("실선"))
+        HarnessResults.recordLineCount("insert.shapeLineDash.dash", fsToken, lineCountOfText("파선"))
+        HarnessResults.recordLineCount("insert.shapeLineDash.dot", fsToken, lineCountOfText("점선"))
+        HarnessResults.recordGridRowCount(fsToken, measureShapeGridRowCount())
+
+        // ===== 상태 B: DrawTab — draw.* lineCount + 다중 줄 후보 2행 박스 높이 =====
+        composeTestRule.runOnUiThread { activeTab.value = Group1Tab.DRAW }
+        composeTestRule.waitForIdle()
         HarnessResults.recordLineCount("draw.switch0.title", fsToken, lineCountOfText("손글씨 입력 모드"))
         HarnessResults.recordLineCount("draw.switch0.subtitle", fsToken, lineCountOfText("활성화 시 화면 터치로 손글씨 입력"))
         HarnessResults.recordLineCount("draw.switch4.title", fsToken, lineCountOfText("스타일러스 펜만 사용"))
@@ -468,19 +485,17 @@ class ChromeFontScaleLineCountHarnessTest {
         HarnessResults.recordLineCount("draw.pentype.pressurePen", fsToken, lineCountOfText("압력 펜"))
         HarnessResults.recordLineCount("draw.pentype.highlighter", fsToken, lineCountOfText("형광펜"))
         HarnessResults.recordLineCount("draw.pentype.eraser", fsToken, lineCountOfText("지우개"))
-        HarnessResults.recordLineCount("insert.pageBreakButton", fsToken, lineCountOfText("페이지 나누기"))
-        HarnessResults.recordLineCount("insert.imageInsertButton", fsToken, lineCountOfText("갤러리에서 선택"))
-        HarnessResults.recordLineCount("insert.shapeLineDash.solid", fsToken, lineCountOfText("실선"))
-        HarnessResults.recordLineCount("insert.shapeLineDash.dash", fsToken, lineCountOfText("파선"))
-        HarnessResults.recordLineCount("insert.shapeLineDash.dot", fsToken, lineCountOfText("점선"))
-
         HarnessResults.recordBoxHeight(
             "draw.switch0.subtitle", fsToken, boxHeightPxOfText("활성화 시 화면 터치로 손글씨 입력")
         )
         HarnessResults.recordBoxHeight(
             "draw.switch4.subtitle", fsToken, boxHeightPxOfText("터치 입력 무시 (향후 구현 예정)")
         )
-        HarnessResults.recordGridRowCount(fsToken, measureShapeGridRowCount())
+
+        // ===== 상태 C: LayoutTab — 이 그룹은 이 상태에서 기록하는 행이 없다(D89=A 수동 캡처
+        // 대상 layout.orientation.* 행의 렌더 파리티만 유지 — 자동 하니스는 값을 읽지 않는다) =====
+        composeTestRule.runOnUiThread { activeTab.value = Group1Tab.LAYOUT }
+        composeTestRule.waitForIdle()
 
         val pc = lineCountOfTag(GROUP1_POSITIVE_CONTROL_TAG)
         HarnessResults.recordPositiveControl(GROUP_1, fsToken, pc)
@@ -728,15 +743,25 @@ class ChromeFontScaleLineCountHarnessTest {
      * 아이콘·라벨 구조가 동일해 높이가 같으므로 라벨 자신의 top 이 실질적으로 같다 —
      * [ROW_GROUPING_EPSILON_PX] 이내 차이는 같은 행, 초과하면 다른 행으로 판정한다.
      *
+     * 6개 라벨의 `top` 을 서로 비교하려면 **전부 같은 스크롤 상태**에서 읽어야 한다 — 라벨마다
+     * 개별로 `performScrollTo()` 하면 그 호출 사이 스크롤 오프셋이 바뀌어(뒤 라벨을 보이게
+     * 스크롤하면 앞서 읽은 라벨이 밀려난다) 절대 `top` 비교가 무의미해진다는 사실이 실기기
+     * 재현으로 확인됐다(fs≥1.08 에서 행 수가 1로 붕괴). [scrollShapeGridIntoView] 로 그리드를
+     * 가시 영역에 1회만 들인 뒤(`group1` 이 `InsertTab` 을 배타 표시해 뷰포트 전체를 단독
+     * 사용하므로, 그리드 전체 높이(최대 3행)가 뷰포트보다 작아 한 라벨만 들이면 나머지도
+     * 같은 스크롤 상태에서 함께 들어온다), 이후 [shapeGridLabelTop] 은 추가 스크롤 없이 6개
+     * 라벨 전부를 같은 스크롤 상태에서 읽는다.
+     *
      * `InsertTab.kt` 의 `FlowRow(maxItemsInEachRow = 3)` 는 라벨 6개를 폭과 무관하게 최소
      * [MIN_SHAPE_GRID_ROWS](=ceil(6/3)=2)행으로 강제 wrap 하는 구조 하한이다 — 산정 행 수가
      * 이 하한 미만이면 라벨 조회가 그리드를 벗어났거나 bounds 가 유효하지 않게 읽혔다는
      * 구조적 증거이므로 즉시 fail-loud 한다.
      */
     private fun measureShapeGridRowCount(): Int {
-        // 직전 lineCount/boxHeight 계측(semantics action 호출)이 남긴 보류 상태를 걷어내
-        // boundsInRoot 가 실제 배치된 좌표를 읽도록 재동기화한다.
+        // 직전 lineCount 계측(semantics action 호출)이 남긴 보류 상태를 걷어내 boundsInRoot 가
+        // 실제 배치된 좌표를 읽도록 재동기화한다.
         composeTestRule.waitForIdle()
+        scrollShapeGridIntoView()
         val tops = SHAPE_TYPE_LABELS.map { label -> shapeGridLabelTop(label) }
         val rows = countDistinctRows(tops)
         assertWithMessage(
@@ -750,16 +775,27 @@ class ChromeFontScaleLineCountHarnessTest {
     }
 
     /**
+     * [SHAPE_TYPE_LABELS] 의 **마지막**(그리드 최하단 행) 라벨 하나에만 `performScrollTo()` 를
+     * 호출해 도형 타입 그리드 전체를 가시 영역으로 끌어온다. 최하단 라벨을 가시 영역에 들이면
+     * (스크롤을 최소로 움직여 그 라벨의 bounds 를 뷰포트 안에 넣는 방향으로 동작하므로) 그
+     * 위에 있는 나머지 행들도 같은 스크롤 상태에서 함께 들어온다 — 그리드 전체 높이(최대
+     * 3행)가 `InsertTab` 배타 표시 뷰포트보다 작기 때문이다. [measureShapeGridRowCount] 가
+     * 라벨별 `top` 을 서로 비교하기 전에 이 함수를 **정확히 1회만** 호출해야 한다.
+     */
+    private fun scrollShapeGridIntoView() {
+        composeTestRule.onNode(
+            hasText(SHAPE_TYPE_LABELS.last()) and hasAnyAncestor(isSelectableGroupMatcher()),
+            useUnmergedTree = true
+        ).performScrollTo()
+    }
+
+    /**
      * [label] 라벨(InsertTab 도형 타입 그리드 버튼)의 `boundsInRoot.top` 을 반환한다. 질의를
      * `hasAnyAncestor(selectableGroup 마커)` 로 그 `FlowRow` 서브트리에 한정해(동명 라벨이 다른
-     * 화면에 신설돼도 오검출을 차단) 정확히 그리드 내부 버튼만 짚는다.
-     *
-     * `group1` fixture 는 `InsertTab` 을 stack 맨 앞에 배치해 그 컨테이너 자신이 실기기 뷰포트
-     * 안에 오도록 한다 — `InsertTab.kt` 는 자신의 root `Column` 에 이미 `Modifier.verticalScroll`
-     * 을 갖고 있어(outer `Column` 은 스크롤을 걸지 않는다 — 스크롤 가능 컴포저블을 또 다른
-     * 스크롤 가능 컴포저블로 중첩 감싸면 안쪽이 무한 최대 높이로 측정돼 크래시한다),
-     * 그리드가 그 내부 스크롤 가시 영역 밖이면 `performScrollTo()` 가 그 기존 내부 스크롤러로
-     * 라벨을 끌어온다. 그 뒤 `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을 단언한다.
+     * 화면에 신설돼도 오검출을 차단) 정확히 그리드 내부 버튼만 짚는다. [scrollShapeGridIntoView]
+     * 가 이미 그리드 전체를 가시 영역에 들여놓은 뒤 호출되므로 이 함수 자신은 스크롤하지
+     * 않는다(추가 스크롤은 라벨마다 스크롤 상태를 바꿔 `top` 비교를 무의미하게 만든다).
+     * `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을 단언한다 —
      * `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가 미부착 상태면 조용히
      * `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어 배치·표시 여부와
      * 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이 단언과 그 뒤의
@@ -770,9 +806,6 @@ class ChromeFontScaleLineCountHarnessTest {
             hasText(label) and hasAnyAncestor(isSelectableGroupMatcher()),
             useUnmergedTree = true
         )
-        // 그리드가 InsertTab 자신의 내부 verticalScroll 가시 영역 밖이면 그 기존 스크롤러로
-        // 라벨을 끌어온다(outer Column 은 스크롤이 없다 — 중첩 스크롤 크래시 회피).
-        interaction.performScrollTo()
         interaction.assertIsDisplayed()
         val bounds = interaction.fetchSemanticsNode().boundsInRoot
         assertWithMessage(
@@ -1342,6 +1375,13 @@ private const val BOX_HEIGHT_SP12_TAG = "boxHeight.sp12"
 private const val BOX_HEIGHT_SP14_TAG = "boxHeight.sp14"
 private const val BOX_HEIGHT_SP16_TAG = "boxHeight.sp16"
 private const val BOX_HEIGHT_SP24_TAG = "boxHeight.sp24"
+
+/**
+ * [group1] fixture 가 배타 표시하는 3탭 중 현재 활성 탭 — 한 번에 하나만 렌더링해 그 탭이
+ * 항상 실기기 뷰포트 전체를 단독 사용하도록 한다(동거 stacked 호스팅 시 발생하던 화면 밖
+ * 배치·크로스 스크롤 상태 그룹 판정 붕괴를 구조적으로 제거한다).
+ */
+private enum class Group1Tab { INSERT, DRAW, LAYOUT }
 
 /** in-tree 주입 도달 단언용 캡처 상태 — 컴포지션 밖에서 읽기 위한 단순 가변 홀더. */
 private class InTreeWitness {
