@@ -30,9 +30,12 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     /**
      * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 실행 결과 그대로 옮겨 적은 값(탭 밴드
      * 실기기 재확정 곡선 반영 후 재실측). 손계산 유도가 아니라 실행 결과 자체가 SSoT다(160조합
-     * 중 chainBottom 이 밀도별 예산을 넘는 조합 수).
+     * 중 chainBottom 이 밀도별 예산을 넘는 조합 수). `draw.switch0.subtitle` census 정정(merged-tree
+     * 결함 해소 후 재채취, fs=1.0 에서도 2줄)으로 DRAW 3변형(기본/형광펜/지우개) 의 Section 0
+     * switchRow 가 52→68dp 로 자라 chainBottom 이 전 조합에서 +16.0dp 상승했고, 그 결과 경계에
+     * 있던 3개 조합이 새로 예산을 넘어 26 → 29 로 늘었다.
      */
-    private val EXPECTED_OVERFLOW_COMBOS = 26
+    private val EXPECTED_OVERFLOW_COMBOS = 29
 
     private val assetManager by lazy {
         ApplicationProvider.getApplicationContext<android.content.Context>().assets
@@ -293,11 +296,14 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
 
         // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점), 1055.57dp(F-1 구분선 +1.0dp 반영, DRAW 탭은 outlinedButton 이 없고 유일한
-        // segmented(pentype)가 이미 56dp≥48dp 라 F-2 기여는 0). 행 구성·간격·성장 모델이
-        // 바뀌면 이 리터럴이 RED 로 의식적 재확인을 강제한다.
+        // 성장점), 1083.57dp(F-1 구분선 +1.0dp 반영, DRAW 탭은 outlinedButton 이 없고 유일한
+        // segmented(pentype)가 이미 56dp≥48dp 라 F-2 기여는 0). Section 0 switchRow 가 실기기
+        // 재확정 곡선(`draw.switch0.subtitle` 이 fs=1.0 에서도 2줄)으로 52→68dp 로 자라
+        // 이전 값(1055.57)보다 +16.0dp 커졌다(스위치 행 성장분은 밀도 무관 dp 항이라 전 밀도에
+        // 동일하게 반영된다). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로 의식적
+        // 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1055.57)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1083.57)
 
         // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
         // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립

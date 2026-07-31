@@ -762,8 +762,10 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CY2 — DRAW "펜 타입" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 95.86(CY1 KDoc 근거 동일)
-     * →(라벨16+16) 스위치 top 127.86 →(52+16) spacer top 195.86 →(8+16) "펜 타입"
-     * 219.86dp = 384.76px.
+     * →(라벨16+16) 스위치 top 127.86 →(68+16) spacer top 211.86 →(8+16) "펜 타입"
+     * 235.86dp = 412.76px. 스위치 행 68dp 는 실기기 재확정 곡선(`draw.switch0.subtitle`
+     * 이 fs=1.0 에서도 2줄)에 따른 분해-유래 값(제목 20+설명 2줄 32+vPad16=68 —
+     * `DesignPreviewChromeMockupGenerator.drawTabContent` 참고)이다.
      */
     @Test
     fun CY2_drawPenTypeLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -772,9 +774,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = drawDefault.lines().single { ">펜 타입</div>" in it }
 
-        assertWithMessage("CY2 — DRAW \"펜 타입\" 라벨 top 이 219.86dp(384.76px) 가 아니다")
+        assertWithMessage("CY2 — DRAW \"펜 타입\" 라벨 top 이 235.86dp(412.76px) 가 아니다")
             .that(label)
-            .contains("top:384.76px")
+            .contains("top:412.76px")
     }
 
     /**

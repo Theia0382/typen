@@ -2106,9 +2106,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val c = Cursor(SECTION_SPACING_DP)
         val html = buildString {
             c.label(this, "입력 모드")
-            // Section 0(입력 모드) 행 52dp = 텍스트 2줄 36 + `padding(vertical=8.dp)`×2 — DrawTab.kt:141.
+            // Section 0(입력 모드) 행 68dp — 실기기 재확정 곡선(merged-tree 정정 후 재채취,
+            // "활성화 시 화면 터치로 손글씨 입력" subtitle 이 fs=1.0 에서도 2줄)으로 텍스트 결합
+            // 높이(제목 20(1줄) + 설명 2줄 32 = 52)가 `padding(vertical=8.dp)`×2 = 16 을 더한
+            // 68dp 로, 이전 고정 52dp(설명 1줄 가정)보다 커진다 — 분해-유래 68dp 로 상향
+            // (20+32+16=68, DrawTab.kt:141).
             c.switchRow(
-                this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 52.0,
+                this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 68.0,
                 vPad = SWITCH_ROW_SECTION0_V_PAD_DP,
                 titleLcRef = "draw.switch0.title", subtitleLcRef = "draw.switch0.subtitle"
             )

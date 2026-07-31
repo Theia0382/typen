@@ -579,9 +579,11 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 넘어서는 현상 자체는 별도 대응 대상이지 이 pin 의 결함이 아니다. F-1(TabRow 하단
          * 구분선 +1.0dp) + F-2(outlinedButton/segmented 48dp 레이아웃 슬롯) 반영으로 콘텐츠
          * 진입 y·행 진행이 더 커져 예산 초과 조합이 다시 늘었고(6958→6800), 그만큼 요소 검사
-         * 스코프가 좁아졌다.
+         * 스코프가 좁아졌다. `draw.switch0.subtitle` census 정정(merged-tree 결함 해소 후
+         * 재채취, fs=1.0 에서도 2줄)으로 DRAW switchRow S0 가 52→68dp 로 더 자라 예산 초과
+         * 조합이 다시 늘었고(6800→6704), 그만큼 스코프가 한 번 더 좁아졌다.
          */
-        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6800
+        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6704
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9

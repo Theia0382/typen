@@ -179,7 +179,8 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * 조인다.
      *
      * **분해-유래(등호)**: label(16+0=16)·valueRow(max(16,16)+0=16)·dropdown(24+32=56)·
-     * switchRow S0(20+16+16=52)·switchRow S4(20+32+0=52 — 실기기 재확정 곡선으로 설명이
+     * switchRow S0(20+32+16=68 — 실기기 재확정 곡선으로 설명이 fs=1.0 에서도 2줄이라 이전
+     * 52dp 를 넘어서 상향)·switchRow S4(20+32+0=52 — 실기기 재확정 곡선으로 설명이
      * fs=1.0 에서도 2줄이라 48dp 터치 슬롯 클램프를 넘어서 상향)·shapeGridRow(16+38=54)·
      * textFieldGridRow(24+32=56)·libraryEmptyTitle(32+0=32)·libraryEmptySubtitle(20+0=20)·
      * segmented pentype 인스턴스(labelLarge 2줄 40+16=56 — 동일 사유, `PENTYPE_SEGMENTED_HEIGHT_DP`).
@@ -203,11 +204,10 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
             "libraryEmptySubtitle" to RowContract(0.0, 20.0, clampDominated = false),
             "outlinedButton" to RowContract(16.0, 40.0, clampDominated = true)
         )
-        // switchRow 는 인스턴스별 계약이 다르다 — (minH, vPad) 쌍으로 판별(S0=52/16 등호 /
-        // S4=52/0 등호 — 둘 다 minH 52 로 수렴하되 vPad 가 서로 달라 쌍으로만 유일하게
-        // 식별된다).
+        // switchRow 는 인스턴스별 계약이 다르다 — (minH, vPad) 쌍으로 판별(S0=68/16 등호 /
+        // S4=52/0 등호 — minH 가 서로 달라 쌍으로 유일하게 식별된다).
         val switchRowContracts = mapOf(
-            (52.0 to 16.0) to RowContract(16.0, 52.0, clampDominated = false),
+            (68.0 to 16.0) to RowContract(16.0, 68.0, clampDominated = false),
             (52.0 to 0.0) to RowContract(0.0, 52.0, clampDominated = false)
         )
 
@@ -223,7 +223,7 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
             val contract = if (row.kind == "switchRow") {
                 switchRowContracts[row.minH to row.vPad]
                     ?: throw AssertionError(
-                        "switchRow (minH=${row.minH}, vPad=${row.vPad}) 가 알려진 계약((52,16)/(52,0)) 밖이다"
+                        "switchRow (minH=${row.minH}, vPad=${row.vPad}) 가 알려진 계약((68,16)/(52,0)) 밖이다"
                     )
             } else if (row.kind == "segmented") {
                 segmentedContracts[row.minH]

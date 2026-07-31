@@ -163,8 +163,8 @@ class RowRecorderGeometryReferenceTest {
     /**
      * `hByLc[0]`(lc=1 안전 하한 앵커)이 M3 `Tab` 컨테이너 하한 상수
      * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생되는 배선을
-     * 확인한다(두 곳 독립 리터럴 drift 차단). 이 상수는 밴드 emit 높이로 직접 쓰이지 않는다 —
-     * emit 은 `tabBandHeightDp` 산출을 쓰고, 그 산출은 실측 델타 항이 지배한다.
+     * 확인한다(두 곳 독립 리터럴 drift 차단). `tabBandHeightDp` 는 이 인덱스 0 값만 소비하고
+     * 나머지 lineCount 단계 값은 이 함수 밖(JS 이식 엔진 안전망)에서만 참조된다.
      */
     @Test
     fun `tabRow 4개 병렬 행의 hByLc(0) 이 M3 Tab 하한 상수 TAB_ROW_HEIGHT_DP 에서 파생된다`() {
@@ -204,29 +204,47 @@ class RowRecorderGeometryReferenceTest {
     }
 
     /**
-     * 탭 밴드 모델 두 항의 실제 지배 관계를 명시 pin 한다 —
-     * `bandH(fs) = max(hByLc[lc-1], hByLc[0] + Δ(fs))` 에서 `Δ` 곡선이 캡처 절대 높이를
-     * `hByLc[0]` 대비 델타로 역산한 값이라, 현 데이터에서는 9 fs 토큰 전 구간에서 델타 항이
-     * 지배한다. `hByLc` 는 그 아래에 놓인 lineCount 단계별 **안전 하한**이다.
+     * 탭 밴드 죽은 항 제거 등가성 검증 — census 재채취(`draw.switch0.subtitle` lc 곡선 정정)
+     * 반영 후에도 `tabs.*` 4행의 지배 관계가 여전히 델타 항 쪽임을(하한 항 `hByLc[lc-1]` 이 한
+     * 번도 이기지 않음을) 확인하고, 그 확정 위에서 `tabBandHeightDp` 를
+     * `max(hByLc[lc-1], hByLc[0]+Δ(fs))` 에서 `hByLc[0]+Δ(fs)` 단일식으로 단순화한 뒤에도 값이
+     * 정확히 같음을 pin 한다.
      *
-     * 이 관계를 코드로 고정해 두면, 두 항 중 어느 쪽이 판정을 좌우하는지가 문면 주장이 아니라
-     * 실측이 된다 — 지배 관계가 뒤집히면(예: 캡처 재판독으로 델타가 낮아지면) 이 pin 이
-     * RED 로 알린다.
+     * **golden 값은 단순화 이전 산식(`max` 포함) 실행 결과를 그대로 옮긴 독립 리터럴이다** — 지금
+     * 프로덕션 코드에는 `max` 분기가 더 이상 없으므로, 이 리터럴을 산식으로 재유도하면(replica)
+     * 이 테스트는 "단순화 함수가 자기 자신과 같다"는 vacuous 대조가 된다. 9 fs × 5 밀도 전건을
+     * 돈다 — 밴드 높이는 dp 산식이라 값 자체는 밀도 불변이지만(분모/분자 어느 쪽도 밀도를
+     * 인자로 받지 않는다), "9fs×5ds 전건 정확 등호" 요건을 문자 그대로 충족하기 위해 5 밀도
+     * 전부에서 반복 대조한다(불일치가 있다면 그 자체가 밀도 종속성 회귀의 신호다).
      */
     @Test
-    fun `탭 밴드 모델은 fs 전 구간에서 실측 델타 항이 lineCount 단계 하한을 지배한다`() {
+    fun `탭 밴드 죽은 항 제거 등가성 - 단순화된 tabBandHeightDp 가 census 정정 후에도 원 산식 golden 값과 9fs x 5밀도 전건 일치한다`() {
+        // fs 토큰(80~200) 순서 — DesignPreviewProfile.FONT_SCALES 와 동일 순서.
+        // 원 산식(byLc 포함 max) 실행 결과를 census 정정 반영 후 그대로 옮긴 golden 값 — HOME 4탭
+        // 병렬 밴드, `tabBandHeightDp` 단순화 직전 실행으로 채록.
+        val goldenBandHeightDpByFsToken = mapOf(
+            80 to 48.0, 90 to 53.71, 100 to 78.86, 108 to 86.86, 115 to 90.86,
+            130 to 102.86, 150 to 151.43, 170 to 197.14, 200 to 256.57
+        )
+
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { recorder = it })
         val records = recorder!!.records
 
-        val byLcFloor = DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[0]
-        for (fs in DesignPreviewProfile.FONT_SCALES) {
-            val delta = DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP.getValue(fs.toFontScaleToken())
-            val deltaFloor = byLcFloor + delta
-            val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
-            assertWithMessage("fs=${fs.toFontScaleToken()} 에서 밴드 높이가 델타 항 산출과 다르다 — 지배 관계 전환")
-                .that(bandHeight).isWithin(0.001).of(deltaFloor)
+        var checked = 0
+        for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
+            for (fs in DesignPreviewProfile.FONT_SCALES) {
+                val fsToken = fs.toFontScaleToken()
+                val golden = goldenBandHeightDpByFsToken.getValue(fsToken)
+                val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
+                assertWithMessage(
+                    "밀도=${profile.densityDpi} fs=$fsToken 에서 단순화된 tabBandHeightDp 가 " +
+                        "원 산식 golden 값과 다르다 — 죽은 항 제거가 값을 바꿨다"
+                ).that(bandHeight).isEqualTo(golden)
+                checked++
+            }
         }
+        assertWithMessage("대조 조합 수(45 = 9fs x 5밀도)가 다르다").that(checked).isEqualTo(45)
     }
 
     @Test

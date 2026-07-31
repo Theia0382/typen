@@ -265,32 +265,31 @@ object DesignPreviewGeometryReference {
 
     /**
      * **탭 밴드 전용** — 같은 y 를 공유하는 탭 행 [rows](탭 4개, 전 행 `kind == "tab"`)가
-     * [fs] 에서 필요로 하는 공용 밴드 높이(dp) —
-     * `bandH(fs) = max(hByLc[lc(fs)-1], hByLc[0] + Δnode(fs))`.
+     * [fs] 에서 필요로 하는 공용 밴드 높이(dp) — `bandH(fs) = hByLc[0] + Δnode(fs)`.
      *
-     * lineCount 단계(1~6줄)별 컨테이너 하한 상수([TAB_BAND_HEIGHT_BY_LINE_COUNT])만으로는 같은
-     * lc 구간 안의 연속 성장(실측 — 아래 [TAB_BAND_GROWTH_DELTA_DP] KDoc 참고)을
-     * 잡지 못한다 — 그래서 이 함수는 그 상수와, 실측 절대 밴드 높이 곡선을 `hByLc[0]` 대비
-     * 델타로 옮긴 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 동시에 만족하는 하한으로 산출한다.
-     * `lc(fs)` 는 [rows] 의 텍스트 슬롯 중 그 fs 에서 가장 큰 줄 수([ChromeFontScaleLineCounts]
-     * 조회)다. `tabs.insert`/`tabs.layout` 이 이제 fs=1.0 에서도 2~3줄로 접히므로(실
-     * M3 `Tab` 라벨 슬롯 좌우 16dp 패딩 반영), fs=1.0 밴드 높이는 더 이상 `hByLc[0]`(48dp)로
-     * 수렴하지 않는다 — 그 값은 lc=1 인 이론적 경우에만 성립하는 앵커다.
+     * lineCount 단계(1~6줄)별 컨테이너 하한 상수([TAB_BAND_HEIGHT_BY_LINE_COUNT])와 실측 절대
+     * 밴드 높이 곡선을 `hByLc[0]` 대비 델타로 옮긴 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 함께
+     * `max` 로 취하던 이전 형태는, `Δnode` 곡선이 캡처 절대 높이의 역산값이라 9 fs 토큰 전 구간에서
+     * `max` 의 lineCount 단계 하한 항이 구조적으로 이길 수 없음이 재확인돼(`RowRecorderGeometryReferenceTest`
+     * 의 등가성 검증 — census 재채취로 `tabs.*` lc 곡선이 바뀐 뒤에도 지배 관계 불변) 죽은 항으로
+     * 확정됐다 — 이 함수는 이제 살아있는 항(`Δnode`)만 남긴 단일식이다.
      *
-     * 이 산식은 [rows] 의 `minH`/`vPad`/결합 높이를 일절 소비하지 않는다 — 탭이 아닌 병렬
-     * 밴드(valueRow 류)에 재사용하면 그 행 내용과 무관한 48/72 상수 곡선이 나온다. require 가
-     * 그 오용을 차단한다(JS 이식 대응물 `tabBandHeightDp` 와 이름·계약 대칭).
+     * [TAB_BAND_HEIGHT_BY_LINE_COUNT] 는 인덱스 0(`hByLc[0]`)만 이 함수가 계속 소비한다 — 나머지
+     * lineCount 단계 값(인덱스 1~5)은 이 함수 밖(JS 이식 엔진의 `GEO.tabBandByLc` 데이터·EN-7
+     * 오라클)에서만 참조되는 별도 안전망 데이터로 존치한다.
+     *
+     * 이 산식은 [rows] 의 `minH`/`vPad`/결합 높이/텍스트 슬롯을 일절 소비하지 않는다 — 탭이 아닌
+     * 병렬 밴드(valueRow 류)에 재사용하면 그 행 내용과 무관한 상수 곡선이 나온다. require 가 그
+     * 오용을 차단한다(JS 이식 대응물 `tabBandHeightDp` 와 이름·계약 대칭 — JS 측은 안전망 항을
+     * 유지하며 그 쪽 처분은 이 함수와 별개다).
      */
     fun tabBandHeightDp(rows: List<RowRecord>, fs: Double): Double {
         require(rows.isNotEmpty() && rows.all { it.kind == "tab" }) {
             "tabBandHeightDp 는 탭 행 전용 밴드 모델이다 — 전달된 kind: ${rows.map { it.kind }}"
         }
-        val lc = rows.flatMap { it.texts }.maxOf { lineCount(it, fs) }
-        val byLc = TAB_BAND_HEIGHT_BY_LINE_COUNT.getOrNull(lc - 1)
-            ?: error("탭 밴드 lineCount $lc 에 대응하는 hByLc 값이 등재되지 않았다")
         val delta = TAB_BAND_GROWTH_DELTA_DP[fs.toFontScaleToken()]
             ?: error("탭 밴드 실노드 성장분 표에 fontScale $fs(토큰 ${fs.toFontScaleToken()}) 가 등재되지 않았다")
-        return maxOf(byLc, TAB_BAND_HEIGHT_BY_LINE_COUNT[0] + delta)
+        return TAB_BAND_HEIGHT_BY_LINE_COUNT[0] + delta
     }
 
     /**
