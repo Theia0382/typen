@@ -103,10 +103,10 @@ class DesignPreviewDocMetaResidueGateTest {
         /**
          * 스캔 우주 파일 수 정확 등호 pin — 서사적 구성 분해(소스셋별 개수 손계산)가 아니라
          * 파일 증감 Stage 마다 그 시점 실측으로 갱신하는 기계 pin 이다(fail-loud 마찰이 의도된
-         * 결정 사유 — 우주 축소가 조용히 통과하지 않게 한다). 75 = 파일 증감 Stage 마다 이
-         * 값을 실측 갱신할 것.
+         * 결정 사유 — 우주 축소가 조용히 통과하지 않게 한다). 파일 증감 Stage 마다 이 값을
+         * 실측 갱신할 것.
          */
-        private const val EXPECTED_SCANNED_FILE_COUNT = 75
+        private const val EXPECTED_SCANNED_FILE_COUNT = 79
 
         private fun residueIn(text: String, path: String): List<String> =
             RESIDUE_PATTERNS.flatMap { pattern ->

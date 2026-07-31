@@ -82,8 +82,9 @@ CSS 커스텀 프로퍼티(변수) 이름은 컴파일된 테마 객체의 역�
 1. 재생성 경로가 emit 한 `docs/design-preview/fonts/subset-chars.txt`(커밋 산출물 `.stage` 서브트리 텍스트 노드 문자 전수 — 생성기가 기계 수집)를 확인한다.
 2. `pyftsubset <원본 Noto 폰트> --text-file=docs/design-preview/fonts/subset-chars.txt --output-file=<서브셋 경로> --flavor=woff2` 로 regular/bold 서브셋을 각각 추출한다.
 3. 각 서브셋 파일의 cmap(`fontTools.ttLib.TTFont.getBestCmap()`)과 SHA-256 을 산출해 사이드카(`docs/design-preview/fonts/subset-cmap.txt` — 면별 코드포인트 hex 정렬 목록 2개 + 면별 SHA-256 헤더)를 갱신한다.
-4. 서브셋 산출물과 사이드카를 `docs/design-preview/fonts/` 아래 커밋한다.
-5. 생성기가 새 서브셋 파일을 소비하도록 재실행해 `index.html` 을 재생성·재커밋한다.
+4. 각 서브셋 파일의 `hhea`(ascender/descender/lineGap)·`head`(unitsPerEm)·`OS/2`(fsSelection 의 `USE_TYPO_METRICS` 비트·usWinAscent/usWinDescent)가 원본 Noto 폰트에서 불변으로 보존됐는지 확인하고, 그 값과 SHA-256 을 사이드카(`docs/design-preview/fonts/subset-hhea.txt` — 면별 `key=value` 메트릭 + SHA-256 헤더)에 갱신한다. WOFF2 는 Brotli 압축이라 유닛 테스트가 표준 라이브러리만으로 직접 읽을 수 없으므로, 이 사이드카가 앱 OTF 파싱값과의 대조를 매개한다(`DesignPreviewFontMetricsGateTest`).
+5. 서브셋 산출물과 두 사이드카(cmap·hhea)를 `docs/design-preview/fonts/` 아래 커밋한다.
+6. 생성기가 새 서브셋 파일을 소비하도록 재실행해 `index.html` 을 재생성·재커밋한다.
 
 `pyftsubset` 이 설치되지 않았거나 서브셋 추출이 실패하는 환경에서는, 프리뷰는 시스템 근사 폰트 스택(`sans-serif` 등)으로 대체하고 산출물에 "폰트 근사 — 자형 판정은 실기기" 배너를 추가한다. 이 경우에도 `--md-sys-typescale-*-font` 변수 값 자체는 실제 chrome 폰트 패밀리 이름을 정확히 가리킨다(렌더 충실도만 근사).
 
