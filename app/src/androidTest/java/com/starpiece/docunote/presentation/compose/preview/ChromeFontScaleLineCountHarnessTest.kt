@@ -224,10 +224,12 @@ import kotlin.math.abs
  * fs 9토큰 전 구간의 단일 줄 박스 높이를 채취하고, [group1] 은 [Group1Tab.DRAW] 상태에서
  * 기존 다중 줄 후보 행([BOX_HEIGHT_MULTILINE_ROW_IDS] — `draw.switch0.subtitle`/
  * `draw.switch4.subtitle`, 라틴·숫자·괄호 혼재 문자열 포함)의 박스 높이를 lineCount 와 동일
- * 노드에서 병행 채취한다. `size` 는 일반적으로 표시 여부와 무관하지만, 이 두 행이 뷰포트
- * 스크롤 가시 영역 밖이면 0 으로 측정될 수 있다는 사실이 실기기 재현으로 확인됐다 —
- * [boxHeightPxOfText] 가 `performScrollTo()` → `assertIsDisplayed()` → 측정값 0 이하 배제
- * 순서로 이를 fail-loud 가드한다.
+ * 노드에서 병행 채취한다. `size` 는 일반적으로 표시 여부와 무관하지만, 조회 노드가 뷰포트
+ * 스크롤 가시 영역 밖이면 0 이하로 측정될 수 있다는 사실이 실기기 재현으로 확인됐다 — [rt1]
+ * 은 `ToolbarPanel` 과 [BoxHeightAxisProbe] 가 동거 stacked 호스팅돼 fs 확대 시 뒤이은 sp
+ * 슬롯이 밀려날 수 있고, [group1] 의 `DrawTab` 다중 줄 후보 행도 같은 위험을 공유한다. 두
+ * 컴포지션 모두 `verticalScroll` 로 감싸고, [boxHeightPxOfText]/[boxHeightPxOfTag] 가
+ * `performScrollTo()` → `assertIsDisplayed()` → 측정값 0 이하 배제 순서로 동형 가드한다.
  *
  * # 그리드 행 수 계측 축
  *
@@ -289,8 +291,9 @@ import kotlin.math.abs
  *
  * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
  * + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯 × 9토큰(전 슬롯 양수 포함) +
- * 그리드 행 수 9토큰 + 측정 20행 전건의 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조
- * 비감소)를 통과하지 못하면 [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
+ * 그리드 행 수 9토큰 + 측정 20행 전건의 곡선 단조 비감소 + `BOX_HEIGHT_SP_SLOT_IDS` 5슬롯
+ * 자신의 박스 높이 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지 못하면
+ * [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -322,7 +325,12 @@ class ChromeFontScaleLineCountHarnessTest {
 
         composeTestRule.setContent {
             DocunoteTheme {
-                Column {
+                // ToolbarPanel(HomeTab 기본 탭 포함) + BoxHeightAxisProbe 가 동거 stacked
+                // 호스팅되므로, fs 확대 시 ToolbarPanel 쪽 콘텐츠가 길어지면 뒤이은
+                // BoxHeightAxisProbe 슬롯이 뷰포트 밖으로 밀릴 수 있다 — verticalScroll 로
+                // 감싸 그 슬롯이 항상 스크롤로 가시 영역에 도달 가능하도록 한다
+                // (boxHeightPxOfTag 가 performScrollTo() 로 실제 가시 영역에 끌어온다).
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     ToolbarPanel(
                         formattingState = FormattingViewState(),
                         renderingState = ToolbarRenderingState(),
@@ -704,10 +712,25 @@ class ChromeFontScaleLineCountHarnessTest {
         return height
     }
 
-    /** [tag] 로 조회한 노드의 layout 박스 높이(px)를 반환한다 — 태그 조회는 질의 문자열이 없어 텍스트 동등 단언은 적용하지 않는다. */
+    /**
+     * [tag] 로 조회한 노드의 layout 박스 높이(px)를 반환한다 — 태그 조회는 질의 문자열이 없어
+     * 텍스트 동등 단언은 [boxHeightPxOfText] 와 달리 적용하지 않지만, 스크롤 가시 영역 가드
+     * 체인은 동형으로 적용한다: `performScrollTo()` 로 가시 영역에 끌어온 뒤
+     * `assertIsDisplayed()` 로 배치·표시 상태를 단언하고, 그 뒤 측정값이 0 이하면 fail-loud
+     * 한다(rt1 fixture 는 `ToolbarPanel` 과 동거 stacked 호스팅돼 fs 확대 시 이 태그가 뷰포트
+     * 밖으로 밀릴 수 있다 — [boxHeightPxOfText] KDoc 의 같은 실기기 재현 근거를 공유한다).
+     */
     private fun boxHeightPxOfTag(tag: String): Int {
-        val node = composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
-        return node.size.height
+        val interaction = composeTestRule.onNodeWithTag(tag, useUnmergedTree = true)
+        interaction.performScrollTo()
+        interaction.assertIsDisplayed()
+        val node = interaction.fetchSemanticsNode()
+        val height = node.size.height
+        assertWithMessage(
+            "박스 높이 계측 태그(\"$tag\") 의 size.height 가 0 이하다($height) — 노드가 배치되지 " +
+                "않았거나 스크롤 가시 영역 밖에서 읽혔다"
+        ).that(height).isGreaterThan(0)
+        return height
     }
 
     /**
@@ -1097,7 +1120,10 @@ class ChromeFontScaleLineCountHarnessTest {
          * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯([BOX_HEIGHT_SP_SLOT_IDS]
          * 5 + [BOX_HEIGHT_MULTILINE_ROW_IDS] 2) × 9토큰(전 슬롯 양수 — `boxHeightAllPositive`,
          * 미배치·미표시 상태에서 0 이 조용히 기록되는 결함 재발 방지) + 그리드 행 수 9토큰 +
-         * 측정 20행 전건의 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지
+         * 측정 20행 전건의 곡선 단조 비감소 + [BOX_HEIGHT_SP_SLOT_IDS] 5슬롯 자신의 박스 높이
+         * 단조 비감소(`boxHeightSpSlotsNonDecreasing` — 단일 줄 고정 라벨이라 fs 증가에 박스
+         * 높이가 줄어들 수 없다는 물리적 불변식, 스크롤 가시 영역 밖에서 0 이 아닌 축소값으로
+         * 조용히 기록되는 결함을 잡는다) + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지
          * 못하거나 witness 축①의 관측 9토큰(tabs.insert/tabs.layout 각) 중 하나라도 실패로
          * 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지
          * 않는다).
@@ -1136,6 +1162,17 @@ class ChromeFontScaleLineCountHarnessTest {
                 val row = HarnessResults.boxHeightPx[slotId]
                 row != null && FS_TOKENS.all { fsToken -> (row[fsToken] ?: 0) > 0 }
             }
+            // sp 슬롯([BOX_HEIGHT_SP_SLOT_IDS])은 고정 짧은 2자 라벨의 단일 줄 박스라 높이가
+            // 순전히 font metrics(fs 배율)의 함수다 — fs 증가에 박스 높이가 줄어드는 결과는
+            // 물리적으로 불가능하다(rt1 fixture 가 ToolbarPanel 과 동거 stacked 호스팅돼 스크롤
+            // 가시 영역 밖으로 밀린 슬롯을 boxHeightAllPositive 의 값 존재만으로는 못 잡는
+            // 경우 — 0 이 아니라 부분 배치된 축소값으로 기록될 수 있다 — 를 이 단조성 검사가
+            // 구조적으로 잡는다). 다중 줄 후보 행([BOX_HEIGHT_MULTILINE_ROW_IDS])은 lineCount
+            // wrap 경계 이동이 섞여 이 불변식 대상에서 제외한다.
+            val boxHeightSpSlotsNonDecreasing = BOX_HEIGHT_SP_SLOT_IDS.all { slotId ->
+                val row = HarnessResults.boxHeightPx[slotId]
+                row != null && isLineCountCurveNonDecreasing(row, FS_TOKENS)
+            }
             val gridRowCountComplete = FS_TOKENS.all { it in HarnessResults.gridRowCount }
             // gridRowCount 자신도 lineCount 행들과 동일한 구조적 불변식(Activity 재생성 경합 등으로
             // fs 증가에도 행 수가 줄어드는 결과는 물리적으로 불가능하다)의 대상이다 — 기존
@@ -1144,13 +1181,14 @@ class ChromeFontScaleLineCountHarnessTest {
 
             check(
                 rowsComplete && controlsComplete && axis2Complete && curvesNonDecreasing &&
-                    boxHeightComplete && boxHeightAllPositive && gridRowCountComplete &&
-                    gridRowCountNonDecreasing && !HarnessResults.axis1Failed
+                    boxHeightComplete && boxHeightAllPositive && boxHeightSpSlotsNonDecreasing &&
+                    gridRowCountComplete && gridRowCountNonDecreasing && !HarnessResults.axis1Failed
             ) {
                 "하니스 계측이 불완전하거나 교정 축이 실패했다 — JSON 을 기록하지 않는다. " +
                     "rowsComplete=$rowsComplete controlsComplete=$controlsComplete " +
                     "axis2Complete=$axis2Complete curvesNonDecreasing=$curvesNonDecreasing " +
                     "boxHeightComplete=$boxHeightComplete boxHeightAllPositive=$boxHeightAllPositive " +
+                    "boxHeightSpSlotsNonDecreasing=$boxHeightSpSlotsNonDecreasing " +
                     "gridRowCountComplete=$gridRowCountComplete " +
                     "gridRowCountNonDecreasing=$gridRowCountNonDecreasing " +
                     "axis1Failed=${HarnessResults.axis1Failed} axis2Verified=${HarnessResults.axis2Verified}"
@@ -1450,10 +1488,13 @@ private fun assertInTreeWitnessMatchesInjection(witness: InTreeWitness, fsToken:
 }
 
 /**
- * [row] 의 lineCount 값이 [tokens] 순서(fs 오름차순)로 비감소(non-decreasing)하는지 확인한다.
- * 정확한 줄바꿈 경계값을 실기기로 확인하지 못한 fs 구간에서도, fs 가 커지는데 lineCount 가
- * 줄어드는 결과는 물리적으로 불가능하다 — Activity 재생성 경합 등으로 이전 fs 값의 렌더가
- * 섞여 측정된 결함을 이 구조적 불변식으로 잡아낸다(미관측 셀에 대한 정확값 단언을 대체한다).
+ * [row] 의 정수값(fs 오름차순)이 [tokens] 순서로 비감소(non-decreasing)하는지 확인한다 —
+ * lineCount 행뿐 아니라 그리드 행 수([HarnessResults.gridRowCount])와 sp 슬롯 박스 높이
+ * ([BOX_HEIGHT_SP_SLOT_IDS])에도 동일 구조로 재사용한다(모두 `Map<Int, Int>` 형태). 정확한
+ * 경계값을 실기기로 확인하지 못한 축에서도, fs 가 커지는데 값이 줄어드는 결과는 물리적으로
+ * 불가능하다 — Activity 재생성 경합이나 스크롤 가시 영역 밖 축소 측정 등으로 이전 fs 값의
+ * 렌더가 섞여 측정된 결함을 이 구조적 불변식으로 잡아낸다(미관측 셀에 대한 정확값 단언을
+ * 대체한다).
  *
  * [tokens] 중 [row] 에 기록되지 않은 키가 있으면 `false` 를 반환한다(예외를 던지지 않는다) —
  * 이 함수는 [writeJsonResults] 의 `check(...)` 조건식 안에서 호출되므로, 여기서 예외가
