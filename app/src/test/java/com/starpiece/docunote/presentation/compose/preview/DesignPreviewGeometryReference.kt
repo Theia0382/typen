@@ -50,6 +50,45 @@ object DesignPreviewGeometryReference {
         DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile)
 
     /**
+     * typescale 역할([RowTextSlot.role]) → 그 역할의 **fontSize** sp — `Typography.kt` 값의
+     * 손전사 리터럴이다([ROLE_LINE_HEIGHT_SP] 와 동형 표기 규약, sp 축만 다르다). 자연
+     * 라인박스([naturalLineBoxDp])의 입력은 line-height sp 가 아니라 이 fontSize sp 다 — 폰트
+     * 메트릭 기반 라인박스는 글자 크기에서 파생되고, line-height sp 는 다중 줄 가산항의 값
+     * 원천으로만 남는다([textSlotHeightDp] 가 둘을 함께 조합한다).
+     *
+     * drift 는 [DesignPreviewGeneratorTest] 의 반사 대조 게이트가 반사 typescale
+     * `TypeStyleToken.sizeSp` 와 전 역할 일치로 봉인한다.
+     */
+    val ROLE_FONT_SIZE_SP: Map<String, Double> = mapOf(
+        "body-medium" to 14.0,
+        "body-small" to 12.0,
+        "body-large" to 16.0,
+        "headline-small" to 24.0,
+        "title-small" to 14.0,
+        "label-large" to 14.0,
+        "label-small" to 11.0,
+        "label-medium" to 12.0
+    )
+
+    /**
+     * 단일 줄 텍스트가 차지하는 폰트 자연 라인박스 dp — `[DesignPreviewFontMetrics.LINE_BOX_RATIO]
+     * x fontSizeDp([role], [fs])`. `fontSizeDp` 는 [ROLE_FONT_SIZE_SP] 를 [DesignPreviewProfile.spToPx]
+     * 로 변환한 순수 dp(밀도 배율 제외)다.
+     *
+     * 이 함수는 GEO emit·CSS emit·Kotlin 참조가 공유해야 하는 단일 깔때기다 — 세 경로가 모두
+     * 이 함수를 경유해야 곱 순서(dp 산출 후 밀도 배율 마지막 1회)가 어긋나지 않는다. 아직
+     * [rowHeightDp]/[textSlotHeightDp] 의 소비 대상은 아니다 — 그 배선(GEO·엔진·CSS 동시
+     * 전환)은 이 참조와 별개 시점에 이뤄진다.
+     *
+     * @throws NoSuchElementException [role] 이 [ROLE_FONT_SIZE_SP] 에 없을 때(fail-loud)
+     */
+    fun naturalLineBoxDp(role: String, fs: Double): Double {
+        val sizeSp = ROLE_FONT_SIZE_SP[role]
+            ?: error("등재되지 않은 typescale 역할 '$role' — ROLE_FONT_SIZE_SP 갱신 필요")
+        return DesignPreviewFontMetrics.LINE_BOX_RATIO * DesignPreviewProfile.spToPx(sizeSp, fs, dpOnlyProfile)
+    }
+
+    /**
      * [slot] 이 [fs] 에서 차지하는 줄 수 — [RowTextSlot.lcRef] 가 있으면
      * [ChromeFontScaleLineCounts.table] 조회, 없으면(census 비대상) 항상 1(fs=1.0 전제 유지).
      *

@@ -126,6 +126,23 @@ class DesignPreviewGeneratorTest : BaseTest() {
         }
     }
 
+    /**
+     * [DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP] 손전사 리터럴 표의 drift 게이트 —
+     * [ROLE_LINE_HEIGHT_SP] 반사 대조 게이트와 동형으로, 자연 라인박스 모델의 신규 입력 축인
+     * fontSize sp 표가 반사 스냅샷([TypeStyleToken.sizeSp])과 전 역할 일치해야 한다.
+     * `Typography.kt` 의 `fontSize` 가 바뀌면 이 게이트가 참조 표의 정체를 RED 로 잡는다.
+     */
+    @Test
+    fun `참조 기하 ROLE_FONT_SIZE_SP 손전사 표가 반사 typescale sizeSp 와 전 역할 일치한다`() {
+        val reflectedBySuffix = typeStyleTokens.associateBy { it.cssVarSuffix }
+        for ((role, sizeSp) in DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP) {
+            val reflected = reflectedBySuffix[role]
+                ?: error("ROLE_FONT_SIZE_SP 역할 '$role' 이 반사 typescale 에 없다 — 표 갱신 필요")
+            assertWithMessage("역할 '$role' 의 손전사 fontSize sp 가 반사 값과 다르다(drift)")
+                .that(sizeSp).isEqualTo(reflected.sizeSp)
+        }
+    }
+
     // ========== G-emit: 색 역할 전수 대조 ==========
 
     @Test

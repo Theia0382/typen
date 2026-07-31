@@ -33,6 +33,30 @@ internal object GeometryEngineBlockExtractor {
 }
 
 /**
+ * `GEO.typescale` 데이터 리터럴 블록(`typescale: { "role":[v0,...,v8], ... },`)을 role별 dp
+ * 배열([Double.toString] 라운드트립 그대로)로 파싱한다 — [DesignPreviewGeoCssTypescaleCrossGateTest]
+ * (emit-emit 대조)와 [DesignPreviewLineBoxDeviceAnchorGateTest](1급 실측 앵커 대조)가 공유하는
+ * 단일 추출 경로다(파싱 로직 중복 제거, SSoT — 두 게이트가 서로 다른 파서를 쓰면 한쪽만 파싱
+ * 결함을 안고도 다른 쪽이 GREEN 을 유지하는 사각이 생긴다).
+ */
+internal object GeoTypescaleParser {
+
+    /** [engineBlock] 에서 `GEO.typescale` 블록을 잘라 role → dp 9배열([DesignPreviewProfile.FONT_SCALES] 순서)로 파싱한다. */
+    fun parse(engineBlock: String): Map<String, List<Double>> {
+        val blockStart = engineBlock.indexOf("typescale: {")
+        check(blockStart >= 0) { "GEO.typescale 리터럴 블록 시작을 찾지 못했다" }
+        val blockEnd = engineBlock.indexOf("\n  },", blockStart)
+        check(blockEnd >= 0) { "GEO.typescale 리터럴 블록 종료를 찾지 못했다" }
+        val body = engineBlock.substring(blockStart, blockEnd)
+
+        val entries = Regex(""""([a-z-]+)":\[([^\]]*)]""").findAll(body)
+            .associate { m -> m.groupValues[1] to m.groupValues[2].split(",").map { it.trim().toDouble() } }
+        check(entries.isNotEmpty()) { "GEO.typescale 역할별 배열을 하나도 파싱하지 못했다" }
+        return entries
+    }
+}
+
+/**
  * 밀도별 Editor 패널 세로 예산(dp) — DS2 keystone 표의 `panelHeightPx ÷ 배율` 과 동일 원장의
  * hand-pinned 리터럴. DS5b(`DesignPreviewDensitySetGateTest`)와 EN-3 축②
  * (`DesignPreviewGeometryEngineTextRoleCoverageGateTest`)가 공유하는 단일 정의다 — 판정 기준

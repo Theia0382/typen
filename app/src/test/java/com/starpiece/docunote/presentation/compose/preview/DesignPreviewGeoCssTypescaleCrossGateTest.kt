@@ -64,7 +64,7 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
 
     @Test
     fun `GEO typescale 360셀 전건이 formatPx 곱 순서 SSoT 로 CSS fs 오버라이드 블록과 정확히 일치한다`() {
-        val geoTypescale = parseGeoTypescale(engineBlock)
+        val geoTypescale = GeoTypescaleParser.parse(engineBlock)
         assertWithMessage("GEO.typescale 파싱 역할 집합이 ROLE_LINE_HEIGHT_SP 8역할과 다르다")
             .that(geoTypescale.keys).isEqualTo(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys)
 
@@ -157,24 +157,6 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
 
         /** `--md-sys-typescale-<role>-line-height` 원시 토큰(선언·`var()` 소비 전수) 정규식. */
         val ROLE_LINE_HEIGHT_TOKEN_REGEX = Regex("""--md-sys-typescale-[a-z-]+-line-height""")
-
-        /**
-         * `GEO.typescale` 리터럴 블록(`typescale: { "role":[v0,...,v8], ... },`)을 잘라 role별
-         * 배열을 [Double.toString] 라운드트립 그대로 파싱한다 — 배열 원소는 `,` 로만 구분되고
-         * 중괄호를 포함하지 않으므로, 블록 종료는 다음 줄의 `  },` 로 확정한다.
-         */
-        fun parseGeoTypescale(engineBlock: String): Map<String, List<Double>> {
-            val blockStart = engineBlock.indexOf("typescale: {")
-            check(blockStart >= 0) { "GEO.typescale 리터럴 블록 시작을 찾지 못했다" }
-            val blockEnd = engineBlock.indexOf("\n  },", blockStart)
-            check(blockEnd >= 0) { "GEO.typescale 리터럴 블록 종료를 찾지 못했다" }
-            val body = engineBlock.substring(blockStart, blockEnd)
-
-            val entries = Regex(""""([a-z-]+)":\[([^\]]*)]""").findAll(body)
-                .associate { m -> m.groupValues[1] to m.groupValues[2].split(",").map { it.trim().toDouble() } }
-            check(entries.isNotEmpty()) { "GEO.typescale 역할별 배열을 하나도 파싱하지 못했다" }
-            return entries
-        }
 
         /** `:root { ... }` 블록 안의 `-line-height` 선언을 (role → "N.NNpx") 로 파싱한다. */
         fun parseRootLineHeights(html: String): Map<String, String> {
