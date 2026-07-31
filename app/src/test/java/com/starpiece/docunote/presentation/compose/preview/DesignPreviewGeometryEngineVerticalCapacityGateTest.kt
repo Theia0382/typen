@@ -29,13 +29,11 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
 
     private val committedHtml: String by lazy { GeometryEngineBlockExtractor.committedHtml() }
 
-    /**
-     * [sp] 를 [fs] 에서 [DeviceMeasuredTypescale](F-3, 실기기 계측 sp→dp 곡선)로 변환한 순수
-     * dp 값(밀도 배율 제외) — GEO emit 이 F-3 이후 이 원천을 쓰므로, 이 파일의 독립 재계산
-     * 오라클도 동일 원천을 쓴다(`requiredTextHeightPx` KDoc과 동일 사유).
-     */
+    /** 밀도 160(배율 1.0)의 가상 프로파일 — sp→dp 순수 변환만 얻기 위한 도구. */
+    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
+
     private fun lineHeightDp(sp: Double, fs: Double): Double =
-        DeviceMeasuredTypescale.dpFor(sp, fs.toFontScaleToken())
+        DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile)
 
     /**
      * DRAW 스위치 0(Section 0, "손글씨 입력 모드") 제목 박스의 280dpi 커밋 리터럴 — 고정
@@ -51,37 +49,34 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
 
     /**
      * fs=1.15/280dpi 에서 이 박스가 실제 필요로 하는 최소 높이(px) — bodyMedium(20sp) lineHeight
-     * 를 [DeviceMeasuredTypescale] 로 독립 재계산한 값(생성기/커밋 리터럴 어느 쪽도 재유도하지
-     * 않는다). 20sp 는 [ChromeFontScaleLineCounts] census 앵커(11/14/16/22) 밖이라 F-3 구간
-     * 보간이다 — JSON `continuousAxisSpValuesDp` fs=115 열의 16sp(18.099998) ↔ 22sp(23.5)
-     * 사이를 선형 보간: `18.099998 + (20−16)/(22−16) × (23.5−18.099998) ≈ 21.7dp` ×
-     * 1.75(280dpi 배율) ≈ 37.975dp.
+     * 를 [DesignPreviewProfile.spToPx] 로 재유도한 값. 생성기·게이트가 이미 쓰는 것과 같은 산식을
+     * 다시 호출하는 **transport(3급) 오라클**이다(오라클 3계급 규칙 — 값 SSoT 재유도는
+     * "표 값이 GEO emit 에 실렸는지"만 보고, `spToPx` 산식 자체의 정당성은 1급 실기기 앵커
+     * 축이 담당한다). 손계산: 20sp → 21.8dp(비선형 스케일) × 1.75(280dpi 배율) = 38.15dp.
      */
     private val requiredHeightAt115x280 = lineHeightDp(20.0, 1.15) * DesignPreviewDisplayProfile(280).scalePxPerDp
 
     @Test
-    fun `switchRow 제목 성장 격차 손계산이 35_00 대 37_975 로 재확인된다`() {
-        assertThat(requiredHeightAt115x280).isWithin(0.005).of(37.975)
+    fun `switchRow 제목 성장 격차 손계산이 35_00 대 38_15 로 재확인된다`() {
+        assertThat(requiredHeightAt115x280).isWithin(0.005).of(38.15)
     }
 
-    // ===== 독립 요구값 재계산(표 자체·typescale 변환의 emit-무관 오라클) =====
+    // ===== 요구값 재유도(표 자체·typescale 변환의 transport 오라클) =====
 
     /**
      * 텍스트 슬롯 하나가 [fs]/[profile] 에서 필요로 하는 px 높이 — [ChromeFontScaleLineCounts] +
-     * [DeviceMeasuredTypescale](F-3, 실기기 계측 sp→dp 곡선) 독립 재계산. GEO emit
-     * ([DesignPreviewGeometryEngineGenerator.typescaleLiteral]) 이 F-3 이후 이 원천을 쓰므로,
-     * "표 값이 GEO emit 에 정확히 실렸는지" 를 확인하는 이 오라클도 같은 원천을 써야
-     * 정직하다 — 옛 [DesignPreviewProfile.spToPx] 를 그대로 두면 F-3 이 의도적으로 낮춘
-     * typescale 값을 "요구값 미달"로 오판정한다(모델 변경 자체를 결함으로 재고발하는 오라클
-     * drift).
+     * [DesignPreviewProfile.spToPx] 재유도. GEO emit
+     * ([DesignPreviewGeometryEngineGenerator.typescaleLiteral]) 과 같은 산식·원천을 다시
+     * 호출하는 **transport(3급) 오라클**이다 — "표 값이 GEO emit 에 정확히 실렸는지"만 확인하고,
+     * `spToPx` 산식 자체의 정당성은 보지 않는다(오라클 3계급 규칙 — 정당성 판정은 1급 실기기
+     * 앵커 축의 몫).
      */
     private fun requiredTextHeightPx(text: JsRowText, fs: Double, profile: DesignPreviewDisplayProfile): Double {
         val lineCount = text.l?.let { lcRef ->
             ChromeFontScaleLineCounts.table.getValue(lcRef).getValue(fs.toFontScaleToken()).lineCount
         } ?: 1
         val sp = DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue(text.r)
-        val dp = DeviceMeasuredTypescale.dpFor(sp, fs.toFontScaleToken())
-        return lineCount * profile.dpToPx(dp)
+        return lineCount * DesignPreviewProfile.spToPx(sp, fs, profile)
     }
 
     private fun requiredRowHeightPx(row: JsRow, fs: Double, profile: DesignPreviewDisplayProfile): Double {

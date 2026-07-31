@@ -248,16 +248,12 @@ internal object DesignPreviewGeometryEngineGenerator {
 
     // ===== typescale / lineCounts 데이터 테이블 =====
 
-    /**
-     * `GEO.typescale` — [DeviceMeasuredTypescale](F-3, 실기기 계측 sp→dp 곡선)로 산출한 role별
-     * fs 9토큰 line-height dp 배열. `DesignPreviewGeometryReference.lineHeightDp` 와 같은 값
-     * 원천을 쓴다(SSoT — 이 데이터가 JS 엔진에 emit 되고, Kotlin 참조가 이식 동등성 대조 대상).
-     */
+    /** 밀도 160(배율 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
+    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
+
     private fun typescaleLiteral(): String =
         DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.entries.joinToString(",\n    ") { (role, sp) ->
-            val values = DesignPreviewProfile.FONT_SCALES.map { fs ->
-                DeviceMeasuredTypescale.dpFor(sp, fs.toFontScaleToken())
-            }
+            val values = DesignPreviewProfile.FONT_SCALES.map { fs -> DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile) }
             "${jsStr(role)}:${jsDoubleArray(values)}"
         }
 

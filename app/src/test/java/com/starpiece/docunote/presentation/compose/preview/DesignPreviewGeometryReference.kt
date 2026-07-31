@@ -2,7 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 /**
  * [RowRecorder] 가 적재한 행 모델 + [ChromeFontScaleLineCounts] 표 + typescale dp 변환
- * ([DeviceMeasuredTypescale])을 입력으로, fontScale(fs) 이 기준점(1.0)이 아닌 값일 때
+ * ([DesignPreviewProfile.spToPx])을 입력으로, fontScale(fs) 이 기준점(1.0)이 아닌 값일 때
  * chrome 목업의 기하(행 높이 `h(fs)` · [Cursor][DesignPreviewChromeMockupGenerator.Cursor]
  * 누적 진행 · centered block 배치 · 탭 없는 체인 종단 `chainBottom(fs)`)를 산출하는 순수
  * 참조 계산이다.
@@ -21,6 +21,9 @@ package com.starpiece.docunote.presentation.compose.preview
  * fs=1.0 기하와 정확히 일치한다(구조적 귀결 — 별도 대조 없이도 성립).
  */
 object DesignPreviewGeometryReference {
+
+    /** 밀도 160(배율 정확히 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
+    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
 
     /**
      * typescale 역할([RowTextSlot.role]) → 그 역할의 line-height sp — `Typography.kt` 값의
@@ -42,13 +45,9 @@ object DesignPreviewGeometryReference {
         "label-medium" to 16.0
     )
 
-    /**
-     * [sp] 를 [fs] 에서 [DeviceMeasuredTypescale] 로 변환한 dp 값(밀도 배율 제외 순수 dp, F-3) —
-     * 실기기 계측 곡선(`chrome-font-scale-line-counts.json` witness continuousAxis)이 값
-     * SSoT다.
-     */
+    /** [sp] 를 [fs] 에서 [DesignPreviewProfile.spToPx] 로 변환한 dp 값(밀도 배율 제외 순수 dp). */
     private fun lineHeightDp(sp: Double, fs: Double): Double =
-        DeviceMeasuredTypescale.dpFor(sp, fs.toFontScaleToken())
+        DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile)
 
     /**
      * [slot] 이 [fs] 에서 차지하는 줄 수 — [RowTextSlot.lcRef] 가 있으면

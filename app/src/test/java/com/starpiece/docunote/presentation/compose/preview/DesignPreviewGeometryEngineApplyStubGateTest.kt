@@ -417,8 +417,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(308.93999699999995)과 다르다"
-            ).that(observedTop).isEqualTo(308.93999699999995)
+                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(308.93999771118166)과 다르다"
+            ).that(observedTop).isEqualTo(308.93999771118166)
         }
     }
 
@@ -438,8 +438,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(386.03999500000003)과 다르다"
-            ).that(observedTop).isEqualTo(386.03999500000003)
+                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(385.8899965667725)과 다르다"
+            ).that(observedTop).isEqualTo(385.8899965667725)
         }
     }
 
@@ -469,13 +469,12 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             assertWithMessage("apply(200) 후 top 이 컨테이너-상대 0(원본) 에서 벗어났다 — 좌표공간 오적용")
                 .that(grownTop).isEqualTo(preFixTop)
-            // F-3(DeviceMeasuredTypescale 재교정) — label-large(20sp) fs=2.0 line-height 가
-            // 34.0dp(구 FontScaleConverterFactory 값) 에서 32.666667dp(JSON 외삽)로 낮아져,
-            // 최대 3줄(pressurePen/highlighter/eraser) × 32.666667 + vPad 16 = 114.0dp ×
-            // s(1.5) = 171.0px 로 순감소한다.
+            // label-large(20sp) fs=2.0 line-height 는 DesignPreviewProfile.spToPx 로 34.0dp —
+            // 최대 3줄(pressurePen/highlighter/eraser) × 34.0 + vPad 16 = 118.0dp × s(1.5) =
+            // 177.0px.
             assertWithMessage(
-                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(171.0)과 다르다"
-            ).that(grownHeight).isEqualTo(171.0)
+                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(177.0)과 다르다"
+            ).that(grownHeight).isEqualTo(177.0)
 
             harness.apply(100)
             val restoredTop = harness.evalString("$kidExpr.style.top")

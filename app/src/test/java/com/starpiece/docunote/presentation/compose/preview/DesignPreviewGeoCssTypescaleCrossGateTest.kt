@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.preview
 
-import androidx.compose.ui.unit.fontscaling.FontScaleConverterFactory
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
@@ -26,13 +25,11 @@ import org.junit.Test
  * `Double` 계산 순서를 지나므로 반올림 표기(`formatPx`, 소수 2자리)에서 ULP 이탈이 생기지
  * 않는다.
  *
- * **F-3 모델 하에서의 사전 면제** — 현재 GEO 값은 실기기 계측 곡선(`DeviceMeasuredTypescale`)
- * 에서, CSS 값은 [DesignPreviewProfile.spToPx] 공식 변환에서 파생된다. 두 원천은 sp=16(census
- * 앵커 자체)이거나 폰트 스케일이 선형 구간(비선형 활성화 밖)일 때만 항등이 보장되고, 그 밖
- * (sp≠16 인 역할 × 비선형 활성 fs)에서는 서로 다른 값을 낸다. 이 이원화는 이 게이트가 최초
- * 신설되는 시점의 알려진 상태([isKnownFrozenMismatch])로 명시 등재해 그 조합만 면제하고,
- * 그 밖의 어떤 불일치도 면제하지 않는다 — 이원화 해소 이후에는 면제 표가 공집합이 되어야
- * 하고, 그 소거는 이 게이트를 신설한 직후 확정 계획이다.
+ * **F-3 철회 이후 무면제 등호** — GEO 값과 CSS 값은 이제 같은 원천([DesignPreviewProfile.spToPx])
+ * 에서 파생되므로, 8역할×9fs×5ds 360셀 전건이 예외 없이 문자열 등호로 일치한다. 신설 직후
+ * 관측된 150셀 불일치(F-3 이원화 — sp≠16 역할 × 비선형 활성 fs)는 F-3 철회로 소거됐다(이
+ * 소거 자체가 게이트 검출력의 실증이었다 — 철회 전 pre-fix RED 관측 없이는 이 게이트가 아무
+ * 것도 증명하지 못했을 것이다).
  */
 class DesignPreviewGeoCssTypescaleCrossGateTest {
 
@@ -66,7 +63,7 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
     // ===== 핵심 교차 대조 — GEO 8역할 × fs 9 × ds 5 = 360셀 =====
 
     @Test
-    fun `GEO typescale 360셀 전건이 formatPx 곱 순서 SSoT 로 CSS fs 오버라이드 블록과 일치한다(F-3 이원화 사전 면제 등재)`() {
+    fun `GEO typescale 360셀 전건이 formatPx 곱 순서 SSoT 로 CSS fs 오버라이드 블록과 정확히 일치한다`() {
         val geoTypescale = parseGeoTypescale(engineBlock)
         assertWithMessage("GEO.typescale 파싱 역할 집합이 ROLE_LINE_HEIGHT_SP 8역할과 다르다")
             .that(geoTypescale.keys).isEqualTo(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys)
@@ -77,18 +74,14 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         val result = crossGateResult(geoTypescale, cssBlocks)
 
         assertWithMessage(
-            "면제 밖 GEO↔CSS 불일치 ${result.mismatches.size}건:\n${result.mismatches.take(10).joinToString("\n")}"
+            "GEO↔CSS 불일치 ${result.mismatches.size}건:\n${result.mismatches.take(10).joinToString("\n")}"
         ).that(result.mismatches).isEmpty()
         assertWithMessage("검사 셀 수가 정확 총량 pin(360=8역할×9fs×5ds) 과 다르다")
             .that(result.checkedCells).isEqualTo(360)
-        assertWithMessage(
-            "F-3 이원화 사전 면제 셀 수가 예측(150=sp≠16 인 5역할×비선형 fs 6토큰×5ds) 과 다르다 " +
-                "— Stage 56(F-3 철회)이 이 면제를 소거하고 GREEN 전이를 관측한다"
-        ).that(result.exemptCells).isEqualTo(150)
     }
 
     @Test
-    fun `자기검증 RED — 면제 대상 밖 셀을 위조하면 crossGateResult 가 실제로 불일치를 잡는다`() {
+    fun `자기검증 RED — CSS 값을 위조하면 crossGateResult 가 실제로 불일치를 잡는다`() {
         val geo = mapOf("body-medium" to List(9) { 20.0 }) // sp=16 항등 역할이 아니라 sp=20 역할 값 20.0 고정(선형 fs=1.0 앵커에서 항등)
         val fsToken = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()
         val ds = DesignPreviewProfile.BASE.densityDpi
@@ -103,22 +96,21 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
     }
 
     @Test
-    fun `자기검증 RED — 면제 술어 밖 조합으로 위조하면 사전 면제로 흡수되지 않는다`() {
-        // sp=16 항등 역할(label-medium)은 KNOWN_FROZEN_MISMATCH 대상이 아니다 — 이 역할에서
-        // 불일치가 나면 면제로 흡수되지 않고 그대로 실패해야 한다.
-        assertWithMessage("사전조건 — label-medium 은 sp=16 항등 역할(비면제 대상)이어야 한다")
-            .that(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue("label-medium")).isEqualTo(16.0)
+    fun `자기검증 RED — 구 F-3 면제 조합(sp≠16 역할 × 비선형 fs)도 예외 없이 검출된다`() {
+        // label-medium(sp=16 항등 역할)이 아니라 body-medium(sp=20)을 fs=200(비선형 활성)에서
+        // 위조한다 — F-3 철회 전에는 이 조합이 isKnownFrozenMismatch 로 면제됐으나, 면제
+        // 소거 이후에는 다른 조합과 동일하게 예외 없이 검출돼야 한다.
+        assertWithMessage("사전조건 — body-medium 은 sp=16 항등 역할이 아니다")
+            .that(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue("body-medium")).isEqualTo(20.0)
 
-        val fsToken = 200 // 비선형 활성 fs 토큰(면제 술어의 다른 축)
+        val fsToken = 200
         val ds = DesignPreviewProfile.BASE.densityDpi
-        val geo = mapOf("label-medium" to List(9) { 16.0 })
-        val corruptedCss = mapOf(FsBlockKey(fsToken, ds) to mapOf("label-medium" to "999.99px"))
+        val geo = mapOf("body-medium" to List(9) { 20.0 })
+        val corruptedCss = mapOf(FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
 
         val result = crossGateResult(geo, corruptedCss, fsIndexOverride = DesignPreviewProfile.FONT_SCALES.indexOf(2.0))
-        assertWithMessage("label-medium 불일치가 면제로 흡수돼 검출되지 않았다(자기검증 실패)")
+        assertWithMessage("구 F-3 면제 조합의 불일치가 검출되지 않았다(면제 소거 회귀)")
             .that(result.mismatches).isNotEmpty()
-        assertWithMessage("label-medium 은 면제 대상이 아니므로 exemptCells 가 0이어야 한다")
-            .that(result.exemptCells).isEqualTo(0)
     }
 
     // ===== `:root` 기본점 등호 pin — 8역할 =====
@@ -213,28 +205,7 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
             }
         }
 
-        /**
-         * F-3 모델 하에서 이 게이트 신설 시점에 알려진 유일한 불일치 원인 — sp≠16 인 역할(값
-         * 원천 곡선이 sp=16 앵커에서만 공식 변환과 항등)과 비선형 활성 fs(선형 구간에서는 두
-         * 원천이 `sp × fs` 로 자연 일치)의 교집합. 손목록이 아니라 실제 값 원천에서 구조적으로
-         * 유도한다 — sp 값은 [DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP] 자체에서,
-         * 비선형 여부는 CSS 가 실제로 호출하는 [FontScaleConverterFactory] 판정에서 얻는다.
-         * F-3 가 철회되면(GEO 도 CSS 와 같은 공식 변환을 쓰게 되면) 이 집합의 교집합은 공집합이
-         * 되어야 하고, 그 소거가 다음 Stage 의 산출물이다.
-         */
-        val NON_ANCHOR_SP_ROLES: Set<String> =
-            DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.filterValues { it != 16.0 }.keys
-
-        val NONLINEAR_FS_TOKENS: Set<Int> =
-            DesignPreviewProfile.FONT_SCALES
-                .filter { FontScaleConverterFactory.isNonLinearFontScalingActive(it.toFloat()) }
-                .map { it.toFontScaleToken() }
-                .toSet()
-
-        fun isKnownFrozenMismatch(role: String, fsToken: Int): Boolean =
-            role in NON_ANCHOR_SP_ROLES && fsToken in NONLINEAR_FS_TOKENS
-
-        data class CrossGateResult(val checkedCells: Int, val exemptCells: Int, val mismatches: List<String>)
+        data class CrossGateResult(val checkedCells: Int, val mismatches: List<String>)
 
         /**
          * [geoTypescale]([role → dp 배열, [DesignPreviewProfile.FONT_SCALES] 순서])과
@@ -249,7 +220,6 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         ): CrossGateResult {
             val mismatches = mutableListOf<String>()
             var checkedCells = 0
-            var exemptCells = 0
 
             for ((role, geoValues) in geoTypescale) {
                 val fsIndices = fsIndexOverride?.let { listOf(it) } ?: geoValues.indices.toList()
@@ -264,16 +234,12 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
                             .single { it.densityDpi == key.densityDpi }.scalePxPerDp
                         val expected = (geoDp * profileScale).formatPx()
                         if (expected != cssValue) {
-                            if (isKnownFrozenMismatch(role, fsToken)) {
-                                exemptCells++
-                            } else {
-                                mismatches += "role=$role fsToken=$fsToken ds=${key.densityDpi} GEO=$expected CSS=$cssValue"
-                            }
+                            mismatches += "role=$role fsToken=$fsToken ds=${key.densityDpi} GEO=$expected CSS=$cssValue"
                         }
                     }
                 }
             }
-            return CrossGateResult(checkedCells, exemptCells, mismatches)
+            return CrossGateResult(checkedCells, mismatches)
         }
     }
 

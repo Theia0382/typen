@@ -293,13 +293,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
 
         // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점, 1046.237 — F-3(DeviceMeasuredTypescale 재교정)이 DRAW 탭의 다수 label-large/
-        // label-medium 성장 행 높이를 낮춰 종전 1054.57 대비 순감소한다(F-1 구분선 +1.0 은
-        // 상쇄되고도 남는다 — DRAW 탭은 outlinedButton 이 없고 유일한 segmented(pentype)가
-        // 이미 56dp≥48dp 라 F-2 기여는 0). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로
-        // 의식적 재확인을 강제한다.
+        // 성장점), 1055.57dp(F-1 구분선 +1.0dp 반영, DRAW 탭은 outlinedButton 이 없고 유일한
+        // segmented(pentype)가 이미 56dp≥48dp 라 F-2 기여는 0). 행 구성·간격·성장 모델이
+        // 바뀌면 이 리터럴이 RED 로 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1046.237)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1055.57)
 
         // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
         // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립

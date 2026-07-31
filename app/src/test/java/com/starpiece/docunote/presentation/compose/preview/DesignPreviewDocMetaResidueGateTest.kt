@@ -42,6 +42,11 @@ class DesignPreviewDocMetaResidueGateTest {
             .that(scannedFiles.size)
             .isAtLeast(MIN_SCANNED_FILES)
 
+        assertWithMessage(
+            "스캔 우주 파일 수가 정확 등호 pin(${EXPECTED_SCANNED_FILE_COUNT})과 다르다 — " +
+                "파일이 늘거나 줄면 이 pin 을 그 시점 실측으로 갱신할 것(서사 숫자 대신 기계 등호로 우주 크기를 봉인)"
+        ).that(scannedFiles.size).isEqualTo(EXPECTED_SCANNED_FILE_COUNT)
+
         val residue = scannedFiles.flatMap { file -> residueIn(file.readText(Charsets.UTF_8), relativePath(file)) }
 
         assertWithMessage(
@@ -92,11 +97,16 @@ class DesignPreviewDocMetaResidueGateTest {
          */
         private const val SELF_FILE_NAME = "DesignPreviewDocMetaResidueGateTest.kt"
 
-        /**
-         * 현재 우주는 test 소스셋 67(자기 자신 제외) + androidTest 소스셋 2 + docs 산출물 4 =
-         * 73 규모다(`git ls-files` 실측). 절반 이하로 줄면 우주 정의 결함.
-         */
+        /** 스캔 우주가 절반 이하로 줄면 우주 정의 결함이라는 vacuous-green 하한. */
         private const val MIN_SCANNED_FILES = 40
+
+        /**
+         * 스캔 우주 파일 수 정확 등호 pin — 서사적 구성 분해(소스셋별 개수 손계산)가 아니라
+         * 파일 증감 Stage 마다 그 시점 실측으로 갱신하는 기계 pin 이다(fail-loud 마찰이 의도된
+         * 결정 사유 — 우주 축소가 조용히 통과하지 않게 한다). 75 = 파일 증감 Stage 마다 이
+         * 값을 실측 갱신할 것.
+         */
+        private const val EXPECTED_SCANNED_FILE_COUNT = 75
 
         private fun residueIn(text: String, path: String): List<String> =
             RESIDUE_PATTERNS.flatMap { pattern ->
