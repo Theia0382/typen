@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -85,13 +86,29 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    /**
+     * `useUnmergedTree = true` 로 질의하고 두 구조 단언을 수행한다 — 병합 트리 질의는
+     * `mergeDescendants` 조상 노드를 반환할 수 있어 개별 텍스트 조회 의도와 어긋난다. ①
+     * [GetTextLayoutResult] 결과가 정확히 1건인지(병합 노드는 자식 수만큼 반환할 수 있다) ②
+     * 조회된 노드 자신의 텍스트가 질의 문자열과 같은지(병합 노드는 자식 텍스트가 이어붙는다).
+     */
     private fun lineCountOf(text: String): Int {
-        val node = composeTestRule.onNodeWithText(text).fetchSemanticsNode()
+        val node = composeTestRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val ownText = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(separator = "") { it.text }
+        assertWithMessage(
+            "질의 문자열(\"$text\") 로 찾은 노드 자신의 텍스트(\"$ownText\") 가 질의와 다르다 — " +
+                "병합 노드가 반환돼 자식 텍스트가 합쳐졌을 가능성이 있다"
+        ).that(ownText).isEqualTo(text)
+
         val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
             ?: error("\"$text\" 텍스트 노드에 GetTextLayoutResult 액션이 없다")
         val results = mutableListOf<TextLayoutResult>()
         action.action?.invoke(results)
-        return results.first().lineCount
+        assertWithMessage(
+            "\"$text\" 조회에서 TextLayoutResult 가 정확히 1건이 아니다(${results.size}건) — " +
+                "병합 노드가 반환돼 자식들의 레이아웃이 함께 딸려온 것일 수 있다"
+        ).that(results.size).isEqualTo(1)
+        return results.single().lineCount
     }
 
     /**

@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -15,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -190,11 +193,43 @@ import kotlin.math.abs
  * 계측 직후 축①을 단언해 [HarnessResults] 에 결과를 기록하며, 이후 모든 테스트의 `@Before`
  * 는 그 기록이 실패였으면 즉시 차단한다.
  *
+ * # 조회 헬퍼 구조 단언 — 병합 노드 오검출 차단
+ *
+ * [lineCountOfText]/[lineCountOfTag]/[boxHeightPxOfText] 는 모두 `useUnmergedTree = true` 로
+ * 질의한다 — 병합 트리 질의는 `mergeDescendants` 조상 노드(예: 선택 가능한 Row)를 반환할 수
+ * 있고, 그 노드는 자식 텍스트가 합쳐진 하나의 semantics 노드라 개별 텍스트 조회 의도와 어긋난다.
+ * 두 구조 단언이 이 오검출을 fail-loud 로 잡는다: ① [assertSingleTextLayoutResult] — 조회된
+ * 노드의 `GetTextLayoutResult` 액션이 정확히 1건의 [TextLayoutResult] 를 반환하는지(병합 노드는
+ * 자식 수만큼 반환할 수 있다) ② [assertQueriedNodeOwnTextMatches] — 조회된 노드 자신의
+ * [SemanticsProperties.Text] 가 질의 문자열과 정확히 같은지(병합 노드는 자식 텍스트가 이어붙어
+ * 질의 문자열과 달라진다). 두 단언 모두 개별 텍스트를 올바르게 가리키는 정상 경로에서는 항상
+ * 참이라 회귀 감지 전용이다.
+ *
+ * # 박스 높이 계측 축
+ *
+ * [boxHeightPxOfText]/[boxHeightPxOfTag] 는 조회 노드의 `size.height`(px, layout 박스 높이 —
+ * ascent/descent 만 보는 `TextLayoutResult` 와 달리 패딩을 포함한 실제 배치 높이)를 그대로
+ * 반환한다. [BoxHeightAxisProbe] 가 [BOX_HEIGHT_SP_SLOT_IDS] 5슬롯([MaterialTheme] typography
+ * 대표 롤 — labelSmall(11sp)/bodySmall(12sp)/bodyMedium(14sp)/bodyLarge(16sp)/
+ * headlineSmall(24sp), fontSize 축이 쓰는 고유 sp 값 전 우주)을 [rt1] 컴포지션에 동거 호스팅해
+ * fs 9토큰 전 구간의 단일 줄 박스 높이를 채취하고, [group1] 은 기존 다중 줄 후보 행
+ * ([BOX_HEIGHT_MULTILINE_ROW_IDS] — `draw.switch0.subtitle`/`draw.switch4.subtitle`, 라틴·숫자·
+ * 괄호 혼재 문자열 포함)의 박스 높이를 lineCount 와 동일 노드에서 병행 채취한다.
+ *
+ * # 그리드 행 수 계측 축
+ *
+ * [measureShapeGridRowCount] 는 [group1] 이 호스팅하는 실 `InsertTab` 도형 타입 그리드
+ * ([SHAPE_TYPE_LABELS] 6개 라벨)의 `boundsInRoot.top` 을 라벨별로 읽어 근접 그룹으로 묶어
+ * 행 수를 구조적으로 산정한다(같은 행의 버튼은 높이가 같아 top 이 실질적으로 같다 — 라벨
+ * 사이 간격이 [ROW_GROUPING_EPSILON_PX] 를 넘으면 다른 행으로 판정). fs 가 커지면 버튼 폭이
+ * 넓어져 `FlowRow(maxItemsInEachRow = 3)` 의 실제 줄바꿈 수가 바뀌므로, 이 축은 fs 9토큰의
+ * 행 수만 채취한다(열 배치는 dp 공간에서 결정되므로 밀도 축은 불요).
+ *
  * # 결과 채널 — JSON
  *
  * [writeJsonResults]([AfterClass]) 가 계측 완료 후 단일 JSON 을
- * `getExternalFilesDir(null)/chrome-font-scale-line-counts.json` 에 기록한다(`adb pull` 로
- * 채취, `app/src/test/resources/` 아래 커밋은 Stage 50 의 책임). 스키마:
+ * `getExternalFilesDir(null)/chrome-font-scale-line-counts.json` 에 기록한다(`adb pull` 로 채취).
+ * 스키마:
  *
  * ```
  * {
@@ -212,13 +247,19 @@ import kotlin.math.abs
  *     "lineCountAxis": { "tabs.insert": [c0..c8], "tabs.layout": [c0..c8] },
  *     "continuousAxisSpValuesDp": { "11.0": [d0..d8], "14.0": [...], "16.0": [...], "22.0": [...] }
  *   },
- *   "body": { "tabs.insert": [v0..v8], ... }
+ *   "body": { "tabs.insert": [v0..v8], ... },
+ *   "boxHeightPx": {
+ *     "sp11": [h0..h8], "sp12": [...], "sp14": [...], "sp16": [...], "sp24": [...],
+ *     "draw.switch0.subtitle": [...], "draw.switch4.subtitle": [...]
+ *   },
+ *   "gridRowCount": [r0..r8]
  * }
  * ```
  *
  * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
- * + positive control 4곡선 × 9토큰 + 축② 9×4 + 측정 20행 전건의 곡선 단조 비감소)를
- * 통과하지 못하면 [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
+ * + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯 × 9토큰 + 그리드 행 수 9토큰 +
+ * 측정 20행 전건의 곡선 단조 비감소)를 통과하지 못하면 [writeJsonResults] 는 JSON 을 기록하지
+ * 않고 즉시 실패한다.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -265,6 +306,7 @@ class ChromeFontScaleLineCountHarnessTest {
                         modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                     )
                     PositiveControlNode(RT1_POSITIVE_CONTROL_TAG)
+                    BoxHeightAxisProbe()
                     CaptureInTreeWitness(witness)
                 }
             }
@@ -275,6 +317,12 @@ class ChromeFontScaleLineCountHarnessTest {
         val draw = lineCountOfText("DRAW")
         val insert = lineCountOfText("INSERT")
         val layout = lineCountOfText("LAYOUT")
+
+        HarnessResults.recordBoxHeight("sp11", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP11_TAG))
+        HarnessResults.recordBoxHeight("sp12", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP12_TAG))
+        HarnessResults.recordBoxHeight("sp14", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP14_TAG))
+        HarnessResults.recordBoxHeight("sp16", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP16_TAG))
+        HarnessResults.recordBoxHeight("sp24", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP24_TAG))
 
         // 측정값을 단언보다 먼저 기록한다 — witness 축① 불일치로 assertWithMessage 가
         // 던져도 실측값이 HarnessResults 에 이미 남아, 중단된 실행에서도 실측 증거가
@@ -383,6 +431,14 @@ class ChromeFontScaleLineCountHarnessTest {
         HarnessResults.recordLineCount("insert.shapeLineDash.solid", fsToken, lineCountOfText("실선"))
         HarnessResults.recordLineCount("insert.shapeLineDash.dash", fsToken, lineCountOfText("파선"))
         HarnessResults.recordLineCount("insert.shapeLineDash.dot", fsToken, lineCountOfText("점선"))
+
+        HarnessResults.recordBoxHeight(
+            "draw.switch0.subtitle", fsToken, boxHeightPxOfText("활성화 시 화면 터치로 손글씨 입력")
+        )
+        HarnessResults.recordBoxHeight(
+            "draw.switch4.subtitle", fsToken, boxHeightPxOfText("터치 입력 무시 (향후 구현 예정)")
+        )
+        HarnessResults.recordGridRowCount(fsToken, measureShapeGridRowCount())
 
         val pc = lineCountOfTag(GROUP1_POSITIVE_CONTROL_TAG)
         HarnessResults.recordPositiveControl(GROUP_1, fsToken, pc)
@@ -544,21 +600,90 @@ class ChromeFontScaleLineCountHarnessTest {
     // ===== 조회 헬퍼 — probe 이식 =====
 
     private fun lineCountOfText(text: String): Int {
-        val node = composeTestRule.onNodeWithText(text).fetchSemanticsNode()
+        val node = composeTestRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        assertQueriedNodeOwnTextMatches(node, text)
         val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
             ?: error("\"$text\" 텍스트 노드에 GetTextLayoutResult 액션이 없다")
         val results = mutableListOf<TextLayoutResult>()
         action.action?.invoke(results)
-        return results.first().lineCount
+        assertSingleTextLayoutResult(results, "text=\"$text\"")
+        return results.single().lineCount
     }
 
     private fun lineCountOfTag(tag: String): Int {
-        val node = composeTestRule.onNodeWithTag(tag).fetchSemanticsNode()
+        val node = composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
         val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
             ?: error("태그 \"$tag\" 노드에 GetTextLayoutResult 액션이 없다")
         val results = mutableListOf<TextLayoutResult>()
         action.action?.invoke(results)
-        return results.first().lineCount
+        assertSingleTextLayoutResult(results, "tag=\"$tag\"")
+        return results.single().lineCount
+    }
+
+    /**
+     * [text] 로 조회한 노드의 layout 박스 높이(px, 패딩 포함 실 배치 크기 — `TextLayoutResult`
+     * ascent/descent 만 보는 것과 다르다)를 반환한다. 구조 단언은 [lineCountOfText] 와 동형이다.
+     */
+    private fun boxHeightPxOfText(text: String): Int {
+        val node = composeTestRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        assertQueriedNodeOwnTextMatches(node, text)
+        return node.size.height
+    }
+
+    /** [tag] 로 조회한 노드의 layout 박스 높이(px)를 반환한다 — 태그 조회는 질의 문자열이 없어 텍스트 동등 단언은 적용하지 않는다. */
+    private fun boxHeightPxOfTag(tag: String): Int {
+        val node = composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        return node.size.height
+    }
+
+    /**
+     * `GetTextLayoutResult` 조회 결과가 정확히 1건인지 단언한다. 병합 트리 질의로 조상 노드가
+     * 반환되면 그 노드의 자식 텍스트 수만큼 [TextLayoutResult] 가 반환될 수 있어(각 자식 Text 가
+     * 자신의 layout 을 보고), 2건 이상이면 개별 텍스트가 아니라 병합 조상을 짚었다는 구조적
+     * 증거다.
+     */
+    private fun assertSingleTextLayoutResult(results: List<TextLayoutResult>, context: String) {
+        assertWithMessage(
+            "$context 조회에서 TextLayoutResult 가 정확히 1건이 아니다(${results.size}건) — " +
+                "병합 노드가 반환돼 자식들의 레이아웃이 함께 딸려온 것일 수 있다"
+        ).that(results.size).isEqualTo(1)
+    }
+
+    /**
+     * 조회된 [node] 자신의 [SemanticsProperties.Text] 를 [expectedText] 와 정확히 대조한다.
+     * 병합 트리 질의로 조상 노드(예: 선택 가능한 Row)가 반환되면 그 노드의 텍스트는 자식
+     * 텍스트 전부가 이어붙은 값이라 질의 문자열과 달라진다 — 이 단언이 그 오검출을 잡는다.
+     */
+    private fun assertQueriedNodeOwnTextMatches(node: SemanticsNode, expectedText: String) {
+        val ownText = node.config.getOrNull(SemanticsProperties.Text)
+            ?.joinToString(separator = "") { it.text }
+        assertWithMessage(
+            "질의 문자열(\"$expectedText\") 로 찾은 노드 자신의 텍스트(\"$ownText\") 가 질의와 다르다 — " +
+                "병합 노드가 반환돼 자식 텍스트가 합쳐졌을 가능성이 있다"
+        ).that(ownText).isEqualTo(expectedText)
+    }
+
+    /**
+     * 실 `InsertTab` 도형 타입 그리드([SHAPE_TYPE_LABELS] 6라벨)의 `boundsInRoot.top` 을 읽어
+     * 근접 그룹으로 묶어 행 수를 반환한다. 같은 행의 버튼은 아이콘·라벨 구조가 동일해 높이가
+     * 같으므로 라벨 자신의 top 이 실질적으로 같다 — [ROW_GROUPING_EPSILON_PX] 이내 차이는 같은
+     * 행, 초과하면 다른 행으로 판정한다.
+     */
+    private fun measureShapeGridRowCount(): Int {
+        val tops = SHAPE_TYPE_LABELS.map { label ->
+            composeTestRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        }
+        return countDistinctRows(tops)
+    }
+
+    /** [tops] 를 정렬해 인접 값 차가 [epsilonPx] 를 넘는 지점마다 행을 나눠 행 수를 센다. */
+    private fun countDistinctRows(tops: List<Float>, epsilonPx: Float = ROW_GROUPING_EPSILON_PX): Int {
+        val sorted = tops.sorted()
+        var rows = 1
+        for (i in 1 until sorted.size) {
+            if (sorted[i] - sorted[i - 1] > epsilonPx) rows++
+        }
+        return rows
     }
 
     /**
@@ -667,6 +792,21 @@ class ChromeFontScaleLineCountHarnessTest {
 
         /** witness 축② 대표 sp 표본 — chrome typescale 실사용 범위 대표(`PX1` 게이트 표본과 동형). */
         private val WITNESS_SAMPLE_SPS = listOf(11.0, 14.0, 16.0, 22.0)
+
+        /** 박스 높이 계측 축 슬롯 ID — JSON `boxHeightPx` 키 집합(완료성 검사가 참조). */
+        private val BOX_HEIGHT_SP_SLOT_IDS = listOf("sp11", "sp12", "sp14", "sp16", "sp24")
+
+        /**
+         * 다중 줄·라틴 숫자 괄호 혼재 법칙 판정용 박스 높이 채취 대상 — 기존 lineCount 측정
+         * 행([ANDROID_TEST_ROW_IDS] 부분집합)과 같은 노드에서 박스 높이를 병행 채취한다.
+         */
+        private val BOX_HEIGHT_MULTILINE_ROW_IDS = listOf("draw.switch0.subtitle", "draw.switch4.subtitle")
+
+        /** 도형 타입 그리드 6라벨(`InsertTab` `ShapeType.entries` 표시 라벨, 실 UI 문자열과 동형). */
+        private val SHAPE_TYPE_LABELS = listOf("직선", "사각형", "타원", "화살표", "다각형", "텍스트")
+
+        /** 그리드 행 그룹핑 오차 허용치(px) — 같은 행 버튼 사이 잔여 오차보다 크고 행간 간격보다 작다. */
+        private const val ROW_GROUPING_EPSILON_PX = 4f
 
         /**
          * D89=A — 이 하니스가 실제로 측정·기록하는 18행(rowId) — `ChromeFontScaleLineCounts.table`
@@ -805,7 +945,8 @@ class ChromeFontScaleLineCountHarnessTest {
         /**
          * 계측 완료 후 단일 JSON 을 `getExternalFilesDir(null)` 에 기록한다(`adb pull` 대상).
          * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
-         * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 측정 20행 전건의
+         * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯([BOX_HEIGHT_SP_SLOT_IDS]
+         * 5 + [BOX_HEIGHT_MULTILINE_ROW_IDS] 2) × 9토큰 + 그리드 행 수 9토큰 + 측정 20행 전건의
          * 곡선 단조 비감소)를 통과하지 못하거나 witness 축①의 관측 9토큰(tabs.insert/tabs.layout
          * 각) 중 하나라도 실패로 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud —
          * 부분/오염 산출물을 남기지 않는다).
@@ -832,14 +973,21 @@ class ChromeFontScaleLineCountHarnessTest {
                 val row = HarnessResults.lineCounts[rowId]
                 row != null && isLineCountCurveNonDecreasing(row, FS_TOKENS)
             }
+            val boxHeightSlotIds = BOX_HEIGHT_SP_SLOT_IDS + BOX_HEIGHT_MULTILINE_ROW_IDS
+            val boxHeightComplete = boxHeightSlotIds.all { slotId ->
+                val row = HarnessResults.boxHeightPx[slotId]
+                row != null && FS_TOKENS.all { it in row }
+            }
+            val gridRowCountComplete = FS_TOKENS.all { it in HarnessResults.gridRowCount }
 
             check(
                 rowsComplete && controlsComplete && axis2Complete && curvesNonDecreasing &&
-                    !HarnessResults.axis1Failed
+                    boxHeightComplete && gridRowCountComplete && !HarnessResults.axis1Failed
             ) {
                 "하니스 계측이 불완전하거나 교정 축이 실패했다 — JSON 을 기록하지 않는다. " +
                     "rowsComplete=$rowsComplete controlsComplete=$controlsComplete " +
                     "axis2Complete=$axis2Complete curvesNonDecreasing=$curvesNonDecreasing " +
+                    "boxHeightComplete=$boxHeightComplete gridRowCountComplete=$gridRowCountComplete " +
                     "axis1Failed=${HarnessResults.axis1Failed} axis2Verified=${HarnessResults.axis2Verified}"
             }
 
@@ -901,7 +1049,18 @@ class ChromeFontScaleLineCountHarnessTest {
                 sb.append("    \"$rowId\": [${FS_TOKENS.joinToString(", ") { row.getValue(it).toString() }}]")
                 sb.append(if (index != bodyRowIds.lastIndex) ",\n" else "\n")
             }
-            sb.append("  }\n")
+            sb.append("  },\n")
+
+            sb.append("  \"boxHeightPx\": {\n")
+            val boxHeightSlotIds = BOX_HEIGHT_SP_SLOT_IDS + BOX_HEIGHT_MULTILINE_ROW_IDS
+            boxHeightSlotIds.forEachIndexed { index, slotId ->
+                val row = HarnessResults.boxHeightPx.getValue(slotId)
+                sb.append("    \"$slotId\": [${FS_TOKENS.joinToString(", ") { row.getValue(it).toString() }}]")
+                sb.append(if (index != boxHeightSlotIds.lastIndex) ",\n" else "\n")
+            }
+            sb.append("  },\n")
+
+            sb.append("  \"gridRowCount\": [${FS_TOKENS.joinToString(", ") { HarnessResults.gridRowCount.getValue(it).toString() }}]\n")
             sb.append("}\n")
             return sb.toString()
         }
@@ -1045,6 +1204,13 @@ private const val POSITIVE_CONTROL_TEXT = "가나"
  */
 private const val POSITIVE_CONTROL_WIDTH_DP = 40.0
 
+/** 박스 높이 계측 축 태그 — [MaterialTheme] typography 대표 롤(11/12/14/16/24sp 전 우주). */
+private const val BOX_HEIGHT_SP11_TAG = "boxHeight.sp11"
+private const val BOX_HEIGHT_SP12_TAG = "boxHeight.sp12"
+private const val BOX_HEIGHT_SP14_TAG = "boxHeight.sp14"
+private const val BOX_HEIGHT_SP16_TAG = "boxHeight.sp16"
+private const val BOX_HEIGHT_SP24_TAG = "boxHeight.sp24"
+
 /** in-tree 주입 도달 단언용 캡처 상태 — 컴포지션 밖에서 읽기 위한 단순 가변 홀더. */
 private class InTreeWitness {
     @Volatile var fontScale: Float = Float.NaN
@@ -1070,6 +1236,20 @@ private fun PositiveControlNode(tag: String) {
             .width(POSITIVE_CONTROL_WIDTH_DP.dp)
             .testTag(tag)
     )
+}
+
+/**
+ * 박스 높이 계측 축 fixture — fontSize 축이 실제로 쓰는 고유 sp 값 전 우주(11/12/14/16/24sp)를
+ * 각 대표 [MaterialTheme] typography 롤로 1슬롯씩 호스팅한다. 짧은 2자 라벨이라 [FIXTURE_WIDTH_DP]
+ * 폭에서는 fs=2.0 에서도 줄바꿈되지 않는다(단일 줄 박스 높이 전용 fixture).
+ */
+@Composable
+private fun BoxHeightAxisProbe() {
+    Text(text = "높이11", style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag(BOX_HEIGHT_SP11_TAG))
+    Text(text = "높이12", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag(BOX_HEIGHT_SP12_TAG))
+    Text(text = "높이14", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag(BOX_HEIGHT_SP14_TAG))
+    Text(text = "높이16", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag(BOX_HEIGHT_SP16_TAG))
+    Text(text = "높이24", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag(BOX_HEIGHT_SP24_TAG))
 }
 
 /**
@@ -1125,6 +1305,8 @@ private object HarnessResults {
     val lineCounts: MutableMap<String, MutableMap<Int, Int>> = mutableMapOf()
     val positiveControlCurve: MutableMap<String, MutableMap<Int, Int>> = mutableMapOf()
     val continuousAxis: MutableMap<Int, MutableMap<Double, Float>> = mutableMapOf()
+    val boxHeightPx: MutableMap<String, MutableMap<Int, Int>> = mutableMapOf()
+    val gridRowCount: MutableMap<Int, Int> = mutableMapOf()
 
     @Volatile var axis1Attempted: Boolean = false
     @Volatile var axis1Failed: Boolean = false
@@ -1145,5 +1327,13 @@ private object HarnessResults {
     fun recordAxis1Result(fsToken: Int, ok: Boolean) {
         axis1Attempted = true
         if (!ok) axis1Failed = true
+    }
+
+    fun recordBoxHeight(slotId: String, fsToken: Int, heightPx: Int) {
+        boxHeightPx.getOrPut(slotId) { mutableMapOf() }[fsToken] = heightPx
+    }
+
+    fun recordGridRowCount(fsToken: Int, rowCount: Int) {
+        gridRowCount[fsToken] = rowCount
     }
 }
