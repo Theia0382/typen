@@ -43,7 +43,7 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      * `tabBandHeightAtBaseDp` 리터럴 손전사, 생성기 상수 재유도 아님).
      */
     private val switch0TitleBoxAt280 =
-        "<div class=\"chrome-value\" style=\"left:28.00px; top:236.01px; width:259.00px; " +
+        "<div class=\"chrome-value\" style=\"left:28.00px; top:236.01px; width:273.00px; " +
             "height:35.00px;\">손글씨 입력 모드</div>"
 
     /**

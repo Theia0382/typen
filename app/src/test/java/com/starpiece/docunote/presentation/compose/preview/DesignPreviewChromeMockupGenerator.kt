@@ -531,14 +531,6 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         private const val SWATCH_ROW_GAP_DP = 8.0
 
-        /**
-         * Switch 행 텍스트 블록과 track 사이 시각 간격 근사 — 실 `Row` 는 텍스트 `Column` 이
-         * `weight(1f)` 로 잔여 폭 전부를 차지해(`DrawTab.kt:145`) 대응 간격 토큰 자체가 없다.
-         * [SWATCH_ROW_GAP_DP](스와치 행간)와 값(8dp)만 우연히 같은 독립 지식이라 상수를 공유하지
-         * 않는다(동일 토큰 값만 상수 공유 원칙).
-         */
-        private const val SWITCH_TEXT_TRACK_GAP_DP = 8.0
-
         // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
 
         private val PEN_SWATCH_HEXES = PenColors.ALL.map { it.cssHex() }
@@ -1838,7 +1830,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 RowTextSlot("body-small", subtitleLcRef),
                 DesignPreviewProfile.BASE_FONT_SCALE
             )
-            val textWidth = CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP - SWITCH_TEXT_TRACK_GAP_DP
+            // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:145`),
+            // `Arrangement.SpaceBetween` 은 weighted 자식 하나가 잔여 폭을 전부 소비하는 구성에서
+            // 분배할 여유 폭이 없어 추가 간격을 만들지 않는다 — track 좌측까지의 폭 전부가 텍스트
+            // Column 몫이다. 별도 간격 상수를 빼면 실 레이아웃과 어긋난다.
+            val textWidth = CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP
             val textTop = y + (rowHeight - (titleHeight + subtitleHeight)) / 2.0
             sb.appendLine(
                 "<div class=\"chrome-value\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${textTop.px()}; " +

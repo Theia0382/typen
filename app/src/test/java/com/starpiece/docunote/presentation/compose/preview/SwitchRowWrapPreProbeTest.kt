@@ -36,8 +36,9 @@ import org.robolectric.annotation.Config
  *
  * [automaticWrapNotReproducedAtNarrowWidth60dp]/[automaticWrapNotReproducedAtNarrowWidth20dp]
  * 는 subtitle 문자열("활성화 시 화면 터치로 손글씨 입력", 공백 5개·어절 6개)을 프로덕션
- * 서브타이틀 폭(148dp — `DesignPreviewChromeMockupGenerator.kt:1176`
- * `CONTENT_WIDTH_DP(208) - SWITCH_TRACK_WIDTH_DP(52) - SWITCH_TEXT_TRACK_GAP_DP(8)`)보다
+ * 서브타이틀 폭(156dp — `DesignPreviewChromeMockupGenerator.kt`
+ * `CONTENT_WIDTH_DP(208) - SWITCH_TRACK_WIDTH_DP(52)`, 실 `Row` 는 텍스트 `Column` 이
+ * `weight(1f)` 로 잔여 폭 전부를 차지해 별도 간격이 없다)보다
  * 뚜렷이 좁은 60dp·20dp fixture 로 호스팅한다. **실측: 60dp·20dp 모두 `lineCount == 1` 이고,
  * `TextLayoutResult.size.width` 는 매 폭에서 지정값과 정확히 일치한다(폭 제약 적용 자체를
  * 단언으로 pin — 제약 무력화 반론 배제) — 폭이 적용되는데도 wrap 이 전혀 계산되지 않는다**
@@ -123,7 +124,7 @@ class SwitchRowWrapPreProbeTest : BaseTest() {
     }
 
     /**
-     * ① 미재현 실측 — 60dp(프로덕션 148dp 대비 뚜렷이 좁음)에서도 subtitle 이 wrap 되지
+     * ① 미재현 실측 — 60dp(프로덕션 156dp 대비 뚜렷이 좁음)에서도 subtitle 이 wrap 되지
      * 않는다. lineCount 가 1 로 고정되는 현재 상태 자체를 오라클로 pin 한다(회귀 감지 —
      * 향후 이 값이 실제로 커진다면 이 환경의 wrap 계산 능력이 개선된 신호다).
      */

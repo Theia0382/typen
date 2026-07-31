@@ -1,0 +1,150 @@
+package com.starpiece.docunote.presentation.compose.preview
+
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.presentation.compose.preview.DesignPreviewChromeMockupGenerator.ChromeStageVariant
+import org.junit.Test
+
+/**
+ * DRAW 탭 switchRow(Section 0 "손글씨 입력 모드" · Section 4 "스타일러스 펜만 사용") 제목/설명
+ * 텍스트 폭이 실 `DrawTab.kt` 레이아웃과 일치하는지 대조한다.
+ *
+ * # 배경 — fs=1.15 switch4 제목/설명 겹침(사용자 브라우저 실관측)
+ *
+ * `switchRow()`(`DesignPreviewChromeMockupGenerator.kt`)가 산정하던 텍스트 폭은
+ * `CONTENT_WIDTH_DP(208) - SWITCH_TRACK_WIDTH_DP(52) - 8`(148dp)이었다 — 마지막 8dp 는
+ * "Switch 행 텍스트 블록과 track 사이 시각 간격 근사"라는 자기-주석이 이미 밝히듯 실
+ * `DrawTab.kt:317-337` 코드에는 대응하는 간격이 없다: `Row(Arrangement.SpaceBetween)` 안에
+ * `Column(Modifier.weight(1f))`(텍스트) + `Switch`(고정 폭) 2개 자식뿐이라, weighted 자식
+ * 하나가 잔여 폭을 전부 소비해 `Arrangement.SpaceBetween` 이 분배할 여유가 없다 — 텍스트
+ * Column 은 `CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP`(156dp) 전부를 차지한다.
+ *
+ * fs=1.15 에서 Section 4 제목("스타일러스 펜만 사용")은 148dp 예산 대비 실측 폭 146.07dp(embedded
+ * `notosans-kr-subset-regular.woff2` hmtx 전수 합 + tracking, 여백 1.93dp/1.3%)로 브라우저의
+ * 실 텍스트 셰이핑 오차 흡수 여유가 사실상 없었다 — 게다가 Section 4 는 `vPad=0`(패딩 없이
+ * Switch 최소 터치 슬롯이 지배)라 제목이 예측보다 단 몇 px 만 더 넓게 셰이핑돼도 흡수할 세로
+ * 여유가 전혀 없다(제목 박스 바로 아래가 설명 박스 시작점). 148dp 는 실 코드에 없는 폭이므로,
+ * `ChromeFontScaleLineCountHarnessTest`(androidTest, 실 `DrawTab` 240dp 호스팅 — 텍스트
+ * Column 이 실제로 차지하는 폭도 156dp)가 기록한 lineCount census 와 애초에 다른 폭을 전제하고
+ * 있었다. 156dp 로 고치면 여백이 9.93dp(6.4%)로 넓어져 이 여유 소진이 해소된다.
+ *
+ * # 이 게이트가 대조하는 것
+ *
+ * [EXPECTED_TEXT_WIDTH_DP]는 이 KDoc 이 인용한 `DrawTab.kt` 실 레이아웃 사실(Row/weight/Switch)
+ * 에서 손으로 유도한 독립 리터럴이다(생성기 상수 재참조 없음 — replica 방지). 커밋된
+ * `docs/design-preview/index.html`(실 산출물, [DesignPreviewGeneratorTest] 가 신선도를 보증)
+ * 에서 제목/설명 div 의 인라인 `width` px 값을 밀도별로 그대로 읽어(재유도 아닌 실 노드 소비)
+ * dp 로 환산한 뒤 [EXPECTED_TEXT_WIDTH_DP] 집합과 대조한다.
+ */
+class DesignPreviewSwitchRowTextWidthGateTest {
+
+    companion object {
+        /**
+         * DRAW 탭 switchRow 텍스트 Column 의 실 폭(dp) — `TOOLBAR_WIDTH_DP`(240.0) −
+         * `PANEL_PADDING_DP`(16.0)×2 − `SwitchTokens.TrackWidth`(52.0, M3 Switch 트랙 폭) =
+         * 156.0. `DrawTab.kt:317-337` 의 `Row(Arrangement.SpaceBetween) { Column(weight(1f)) {
+         * ... }; Switch(...) }` 구조에서, weighted 자식 하나가 잔여 폭을 전부 소비해
+         * `SpaceBetween` 이 분배할 여유 폭이 없으므로 유도된다(별도 간격 토큰 없음).
+         */
+        private const val EXPECTED_TEXT_WIDTH_DP = 156.0
+
+        private const val SWITCH0_TITLE = "손글씨 입력 모드"
+        private const val SWITCH0_SUBTITLE = "활성화 시 화면 터치로 손글씨 입력"
+        private const val SWITCH4_TITLE = "스타일러스 펜만 사용"
+        private const val SWITCH4_SUBTITLE = "터치 입력 무시 (향후 구현 예정)"
+    }
+
+    private fun widthsPxFor(html: String, cssClass: String, text: String): Set<Double> {
+        val pattern = Regex(
+            """<div class="$cssClass"[^>]*style="left:[0-9.]+px; top:[0-9.]+px; """ +
+                """width:([0-9.]+)px; height:[0-9.]+px;">${Regex.escape(text)}</div>"""
+        )
+        val matches = pattern.findAll(html).map { it.groupValues[1].toDouble() }.toSet()
+        assertWithMessage("커밋본에서 \"$text\"($cssClass) 박스를 하나도 찾지 못했다 — 정규식 형식 이상 또는 텍스트 유실")
+            .that(matches).isNotEmpty()
+        return matches
+    }
+
+    @Test
+    fun `switch4 제목-설명 텍스트 폭이 실 DrawTab weight(1f) 레이아웃 폭과 밀도 전 구간 일치한다`() {
+        val html = GeometryEngineBlockExtractor.committedHtml()
+        val expectedWidthsPx = DesignPreviewProfile.DISPLAY_PROFILES
+            .map { it.dpToPx(EXPECTED_TEXT_WIDTH_DP) }
+            .toSet()
+
+        val titleWidthsPx = widthsPxFor(html, "chrome-value", SWITCH4_TITLE)
+        assertWithMessage(
+            "switch4 제목(\"$SWITCH4_TITLE\") 박스 폭 집합 $titleWidthsPx 이 실 DrawTab 레이아웃 " +
+                "기대 폭 $expectedWidthsPx 과 다르다 — SWITCH_TEXT_TRACK_GAP_DP 류 가공(허구) 간격이 재유입됐다"
+        ).that(titleWidthsPx).isEqualTo(expectedWidthsPx)
+
+        val subtitleWidthsPx = widthsPxFor(html, "chrome-sublabel", SWITCH4_SUBTITLE)
+        assertWithMessage(
+            "switch4 설명(\"$SWITCH4_SUBTITLE\") 박스 폭 집합 $subtitleWidthsPx 이 실 DrawTab 레이아웃 " +
+                "기대 폭 $expectedWidthsPx 과 다르다"
+        ).that(subtitleWidthsPx).isEqualTo(expectedWidthsPx)
+    }
+
+    @Test
+    fun `switch0 제목-설명 텍스트 폭도 동일 기대 폭 집합과 일치한다`() {
+        val html = GeometryEngineBlockExtractor.committedHtml()
+        val expectedWidthsPx = DesignPreviewProfile.DISPLAY_PROFILES
+            .map { it.dpToPx(EXPECTED_TEXT_WIDTH_DP) }
+            .toSet()
+
+        val titleWidthsPx = widthsPxFor(html, "chrome-value", SWITCH0_TITLE)
+        assertWithMessage("switch0 제목 박스 폭 집합 $titleWidthsPx 이 기대 폭 $expectedWidthsPx 과 다르다")
+            .that(titleWidthsPx).isEqualTo(expectedWidthsPx)
+
+        val subtitleWidthsPx = widthsPxFor(html, "chrome-sublabel", SWITCH0_SUBTITLE)
+        assertWithMessage("switch0 설명 박스 폭 집합 $subtitleWidthsPx 이 기대 폭 $expectedWidthsPx 과 다르다")
+            .that(subtitleWidthsPx).isEqualTo(expectedWidthsPx)
+    }
+
+    /**
+     * switch0/switch4 제목·설명 박스가 `DocunoteGeometryEngine.compute(fsToken)` 산출에서
+     * fs 9단계 × 밀도 5단계 = 45조합 전 구간 서로 교차하지 않는지 구조적으로 확인한다 —
+     * `subTop == titleTop + titleH`(정확히 접함, 겹침 0)가 `computeToolbarSection` 의 switchRow
+     * 분기 산식 자체에서 항상 성립하는지를 실 Rhino 실행으로 검증한다(폭 여유 확보는 위 텍스트
+     * 폭 대조가 담당 — 이 축은 그 폭에서 산출되는 세로 배치가 항상 무겹침임을 별도로 지킨다).
+     */
+    @Test
+    fun `switch0-switch4 제목-설명 rect 가 fs9 x 밀도5 = 45조합 전 구간에서 교차하지 않는다`() {
+        var checkedPairs = 0
+        RhinoGeometryEngineBridge.withEngine { bridge ->
+            val sections = bridge.sections
+            val variantIndex = ChromeStageVariant.entries.indexOf(ChromeStageVariant.DRAW_DEFAULT)
+
+            for (fsToken in DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }) {
+                val computed = bridge.compute(fsToken)
+                for (densityIndex in DesignPreviewProfile.DISPLAY_PROFILES.indices) {
+                    val sectionIndex = densityIndex * ChromeStageVariant.entries.size + variantIndex
+                    val section = sections[sectionIndex]
+                    val rows = requireNotNull(section.rows) { "섹션 $sectionIndex rows 가 null 이다" }
+                    val computedRows = requireNotNull(computed[sectionIndex]).rows
+
+                    val switchRowIndices = rows.withIndex()
+                        .filter { (_, row) -> row.k == "switchRow" }
+                        .map { it.index }
+                    assertWithMessage("fs=$fsToken density=$densityIndex — switchRow 가 2개(Section 0/4)가 아니다")
+                        .that(switchRowIndices).hasSize(2)
+
+                    for (rowIndex in switchRowIndices) {
+                        val entry = computedRows[rowIndex]
+                        val titleBottom = requireNotNull(entry.titleTop) + requireNotNull(entry.titleH)
+                        val subTop = requireNotNull(entry.subTop)
+                        // IEEE754 배정도 누적 오차(px 단위 대비 10^-13 급, 무의미) 허용 — 여기서
+                        // 지키는 불변식은 "실질 겹침 없음"이지 "bit 단위 동일"이 아니다.
+                        assertWithMessage(
+                            "fs=$fsToken density=$densityIndex row=$rowIndex — 제목 하단($titleBottom) 이 " +
+                                "설명 상단($subTop) 을 유의미하게 넘어선다(rect 교차)"
+                        ).that(titleBottom - subTop).isLessThan(1e-6)
+                        checkedPairs++
+                    }
+                }
+            }
+        }
+
+        assertWithMessage("검사된 (fs x 밀도 x switchRow) 조합 수가 45x2=90 이 아니다 — 스코프 붕괴")
+            .that(checkedPairs).isEqualTo(90)
+    }
+}
