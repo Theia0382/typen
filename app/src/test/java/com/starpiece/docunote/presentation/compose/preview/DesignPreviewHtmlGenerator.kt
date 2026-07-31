@@ -49,6 +49,15 @@ object DesignPreviewHtmlGenerator {
     private const val SECTION_LABEL_HEIGHT = 22.0
 
     /**
+     * 토큰 갤러리 프레임 하단 여백(px) — 도형 섹션 아래 잔여 슬랙. 물리 고정 프레임(C1) 채택
+     * 시점의 여백(1848.00 − (1687.00 shape-row top + 150.00 shape-row 높이) = 11.00px)을 콘텐츠
+     * 유래 프레임으로 전환한 뒤에도 그대로 보존한 손계산 상수다 — 갤러리는 실기기 대응물이 없는
+     * 토큰 카탈로그라 물리 프레임 예산에 구속되지 않는다(chrome 스테이지는 물리 고정 프레임을
+     * 유지한다, C1 채택 사유와 별개).
+     */
+    private const val GALLERY_BOTTOM_PAD = 11.0
+
+    /**
      * 토큰 갤러리 HTML 문서를 생성합니다.
      *
      * @param lightColors [androidx.compose.material3.ColorScheme] 반사 결과 (Light)
@@ -68,14 +77,20 @@ object DesignPreviewHtmlGenerator {
         val colorsHeight = colorRows * (COLOR_CELL_HEIGHT + COLOR_GRID_GAP)
         val colorsTop = HEADER_HEIGHT + SECTION_GAP
         val typographyTop = colorsTop + colorsHeight + SECTION_GAP
-        // 헤더 행(TYPE_ROW_HEIGHT) + 스타일별 행(스타일 line-height 를 수용하는 max(52, lineHeightPx)).
-        // 어느 행도 해당 스타일의 line-height 보다 낮지 않아 트랙 내 텍스트 겹침이 발생하지 않는다.
+        // 헤더 행(TYPE_ROW_HEIGHT) + 스타일별 행(스타일 자연 라인박스를 수용하는 max(52, naturalLineBoxPx)).
+        // 어느 행도 해당 스타일의 자연 라인박스(line-height 변수가 이제 담는 값 그 자체)보다
+        // 낮지 않아 트랙 내 텍스트 겹침이 발생하지 않는다.
         // 토큰 갤러리는 기본점(280dpi)+기본 폰트 스케일(1.0)로만 파생한다(Preview 규약 C7 — 스케일
         // 축은 chrome 스테이지 한정).
         val typeRowHeights: List<Double> =
-            listOf(TYPE_ROW_HEIGHT) + typeStyles.map { maxOf(TYPE_ROW_HEIGHT, it.lineHeightPxAtBase()) }
+            listOf(TYPE_ROW_HEIGHT) + typeStyles.map { maxOf(TYPE_ROW_HEIGHT, it.naturalLineBoxPxAtBase()) }
         val typographyHeight = typeRowHeights.sum()
         val shapesTop = typographyTop + typographyHeight + SECTION_GAP
+        // 갤러리 프레임 높이는 콘텐츠 유래다(chrome 스테이지의 물리 고정 프레임과 분리) — 도형
+        // 섹션(단일 행, SHAPE_CELL_HEIGHT)까지의 실제 콘텐츠 종단에 여백만 더한다. 자연 라인박스
+        // 전환으로 typographyHeight 가 성장해도 이 값이 함께 자라 갤러리 콘텐츠가 결코 프레임
+        // 아래로 클립되지 않는다.
+        val galleryFrameHeightPx = shapesTop + SHAPE_CELL_HEIGHT + GALLERY_BOTTOM_PAD
 
         return buildString {
             appendLine("<!-- GENERATED — do not edit by hand -->")
@@ -106,7 +121,8 @@ object DesignPreviewHtmlGenerator {
                     corners = corners,
                     colorsTop = colorsTop,
                     typographyTop = typographyTop,
-                    shapesTop = shapesTop
+                    shapesTop = shapesTop,
+                    frameHeightPx = galleryFrameHeightPx
                 )
             )
             append(
@@ -118,7 +134,8 @@ object DesignPreviewHtmlGenerator {
                     corners = corners,
                     colorsTop = colorsTop,
                     typographyTop = typographyTop,
-                    shapesTop = shapesTop
+                    shapesTop = shapesTop,
+                    frameHeightPx = galleryFrameHeightPx
                 )
             )
             appendLine("<div class=\"viewer-chrome\">")
@@ -158,7 +175,7 @@ object DesignPreviewHtmlGenerator {
             appendLine("  --md-sys-typescale-$p-font: '${style.fontFamilyName}';")
             appendLine("  --md-sys-typescale-$p-weight: ${style.weight};")
             appendLine("  --md-sys-typescale-$p-size: ${style.sizePxAtBase().px()};")
-            appendLine("  --md-sys-typescale-$p-line-height: ${style.lineHeightPxAtBase().px()};")
+            appendLine("  --md-sys-typescale-$p-line-height: ${style.naturalLineBoxPxAtBase().px()};")
             appendLine("  --md-sys-typescale-$p-tracking: ${style.trackingEm.em()};")
         }
         for (corner in corners) {
@@ -175,6 +192,9 @@ object DesignPreviewHtmlGenerator {
             appendLine("  --md-sys-color-${color.cssVarSuffix}: ${color.cssHex};")
         }
         appendLine("}")
+        // 공용 프레임 높이는 chrome 스테이지(물리 고정 프레임)의 기본값이다 — 갤러리 섹션
+        // (`stage--light`/`stage--dark`)은 buildStage 가 이 값을 콘텐츠 유래 인라인 height 로
+        // 오버라이드해 도형 섹션까지의 실제 콘텐츠가 결코 클립되지 않는다.
         appendLine(".stage {")
         appendLine("  position: relative;")
         appendLine("  width: ${DesignPreviewProfile.BASE.frameWidthPx.px()};")
@@ -243,8 +263,9 @@ object DesignPreviewHtmlGenerator {
 
     /**
      * (fs,ds) typescale 오버라이드 블록 45개를 emit 한다 — 밀도 5 × 폰트 스케일 9 조합마다
-     * 정확히 하나씩, 각 스타일의 size/line-height 2 변수를 [DesignPreviewProfile.spToPx] 로
-     * 다시 산출해 오버라이드한다(Preview 규약 C2 — sp 사상은 Compose Density 사상과 동일).
+     * 정확히 하나씩, `size` 변수는 [DesignPreviewProfile.spToPx] 로(Preview 규약 C2 — sp 사상은
+     * Compose Density 사상과 동일), `line-height` 변수는 [DesignPreviewGeometryReference.naturalLineBoxDp]
+     * (폰트 자연 라인박스 — fontSize sp 입력, line-height sp 아님)로 다시 산출해 오버라이드한다.
      *
      * 선택자 `body.viewer-fs-{F} .viewer-chrome .stage--ds-{D}` 는 뷰어가 body 에 부여하는
      * 표시 상태 클래스(fs)와 각 chrome 스테이지가 이미 지닌 밀도 마커(ds)의 곱집합이라, 어느
@@ -263,7 +284,7 @@ object DesignPreviewHtmlGenerator {
                 for (style in typeStyles) {
                     val p = style.cssVarSuffix
                     val sizePx = DesignPreviewProfile.spToPx(style.sizeSp, fontScale, profile)
-                    val lineHeightPx = DesignPreviewProfile.spToPx(style.lineHeightSp, fontScale, profile)
+                    val lineHeightPx = profile.dpToPx(DesignPreviewGeometryReference.naturalLineBoxDp(style.sizeSp, fontScale))
                     appendLine("  --md-sys-typescale-$p-size: ${sizePx.px()};")
                     appendLine("  --md-sys-typescale-$p-line-height: ${lineHeightPx.px()};")
                 }
@@ -299,9 +320,16 @@ object DesignPreviewHtmlGenerator {
         corners: List<CornerToken>,
         colorsTop: Double,
         typographyTop: Double,
-        shapesTop: Double
+        shapesTop: Double,
+        frameHeightPx: Double
     ): String = buildString {
-        appendLine("<section class=\"stage $stageClass\" style=\"background: var(--md-sys-color-background); color: var(--md-sys-color-on-background);\">")
+        // 인라인 height 는 공용 `.stage` 클래스의 고정 프레임 높이(chrome 스테이지가 쓰는 물리
+        // 치수)를 이 갤러리 섹션에 한정해 콘텐츠 유래 값으로 오버라이드한다(cascade 상 inline >
+        // class). chrome 스테이지는 이 함수를 거치지 않으므로 물리 고정 프레임을 그대로 유지한다.
+        appendLine(
+            "<section class=\"stage $stageClass\" style=\"background: var(--md-sys-color-background); " +
+                "color: var(--md-sys-color-on-background); height: ${frameHeightPx.px()};\">"
+        )
         // 갤러리는 밀도·폰트 스케일 축 무관 상시 기준점 표시다(D59) — 혼동 차단을 위해 헤딩에
         // 기준점을 명시 병기한다.
         appendLine("<h2 class=\"stage-heading\">$heading (기준점 280dpi · 글꼴 100% 고정)</h2>")
@@ -334,7 +362,7 @@ object DesignPreviewHtmlGenerator {
                     "font-family: var(--md-sys-typescale-${style.cssVarSuffix}-font);\">$SAMPLE_TEXT</div>"
             )
             appendLine("<div class=\"type-cell\">${style.sizePxAtBase().px()}</div>")
-            appendLine("<div class=\"type-cell\">${style.lineHeightPxAtBase().px()}</div>")
+            appendLine("<div class=\"type-cell\">${style.naturalLineBoxPxAtBase().px()}</div>")
             appendLine("<div class=\"type-cell\">${style.trackingEm.em()}</div>")
             appendLine("<div class=\"type-cell\">${style.weight}</div>")
         }
@@ -366,8 +394,11 @@ object DesignPreviewHtmlGenerator {
     private fun TypeStyleToken.sizePxAtBase(): Double =
         DesignPreviewProfile.spToPx(sizeSp, DesignPreviewProfile.BASE_FONT_SCALE, DesignPreviewProfile.BASE)
 
-    private fun TypeStyleToken.lineHeightPxAtBase(): Double =
-        DesignPreviewProfile.spToPx(lineHeightSp, DesignPreviewProfile.BASE_FONT_SCALE, DesignPreviewProfile.BASE)
+    /** 자연 라인박스(폰트 메트릭 파생, `line-height` 변수가 담는 값 그 자체) 의 기본점 px. */
+    private fun TypeStyleToken.naturalLineBoxPxAtBase(): Double =
+        DesignPreviewProfile.BASE.dpToPx(
+            DesignPreviewGeometryReference.naturalLineBoxDp(sizeSp, DesignPreviewProfile.BASE_FONT_SCALE)
+        )
 
     private fun CornerToken.pxAtBase(): Double = DesignPreviewProfile.BASE.dpToPx(dp)
 }

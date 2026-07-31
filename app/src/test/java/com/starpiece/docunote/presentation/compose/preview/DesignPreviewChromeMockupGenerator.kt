@@ -447,15 +447,6 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `OutlinedSegmentedButtonTokens.ContainerHeight` — OutlinedButton 과 우연 일치값이라 분리. */
         private const val SEGMENTED_HEIGHT_DP = 40.0
 
-        /**
-         * DRAW 펜 타입 세그먼트(`draw.pentype.*`) 전용 fs=1.0 높이 — 실기기 재확정
-         * 곡선("압력 펜"/"형광펜"/"지우개" 3항목이 fs=1.0 에서도 2줄)으로 labelLarge 2줄
-         * (20sp×2=40) + [SEGMENTED_V_PAD_DP](16) = 56 이 [SEGMENTED_HEIGHT_DP](40) 클램프를
-         * 넘어선다 — 이 값이 실 내용에 맞춘 분해-유래 높이다(다른 세그먼트 인스턴스는 전부
-         * lc=1 유지라 [SEGMENTED_HEIGHT_DP] 클램프 그대로).
-         */
-        private const val PENTYPE_SEGMENTED_HEIGHT_DP = 56.0
-
         /** `TextFieldDefaults.MinHeight` — 드롭다운·여백 필드 공용(동일 토큰). */
         private const val TEXTFIELD_HEIGHT_DP = 56.0
 
@@ -552,6 +543,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `SwitchTokens.UnselectedHandleWidth`/`UnselectedHandleHeight`. */
         private const val SWITCH_THUMB_OFF_DP = 16.0
 
+        /**
+         * `Switch` 최소 터치 슬롯(`DrawTab.kt:338` 패딩 없는 Section 4 클램프 하한) — switchRow
+         * 행 높이의 클램프 하한으로 쓰인다(텍스트 결합 높이가 이를 넘지 않으면 이 값이 지배).
+         */
+        private const val SWITCH_ROW_MIN_HEIGHT_DP = 48.0
+
         // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
 
         /** `DrawTab.kt:115` · `InsertTab.kt:185` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
@@ -560,8 +557,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `HomeTab.kt:99` `Column spacedBy(12)`. */
         private const val SECTION_SPACING_HOME_DP = 12.0
 
-        /** labelMedium lineHeight 16sp — `Typography.kt`. */
-        private const val LABEL_HEIGHT_DP = 16.0
+        /**
+         * labelMedium 자연 라인박스(fs=1.0) — `label()`/`valueRow()` 가 emit 하는 단일 줄 텍스트
+         * 행의 fs=1.0 시각 높이. bodySmall 도 같은 fontSize(12sp)라 값이 우연히 같아 `valueRow`
+         * 우측(bodySmall) 박스에도 그대로 쓴다.
+         */
+        private val LABEL_HEIGHT_DP =
+            DesignPreviewGeometryReference.naturalLineBoxDp("label-medium", DesignPreviewProfile.BASE_FONT_SCALE)
 
         /**
          * `HomeTab.kt:126`/`:224` `spacedBy(8)`(BIUS 행·텍스트 색 grid 행간) ·
@@ -1565,22 +1567,26 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 2-토큰 값을 요구해, 세 번째 class 토큰을 더하면 선택된 패턴 세그먼트에서 그 정규식이
          * 깨진다 — class 목록은 항상 원 2-토큰 형태로 유지하고 크기만 인라인으로 얹는다.
          *
-         * [heightOverride] 는 fs=1.0 clamp 하한(기본 [SEGMENTED_HEIGHT_DP])이 그 인스턴스의
-         * 실측 텍스트 결합 높이(`ChromeFontScaleLineCounts` 확정 곡선 기준)를 못 담을
-         * 때만 개별 호출부가 명시 상향한다(예 [PENTYPE_SEGMENTED_HEIGHT_DP] — 대다수 세그먼트는
-         * lc=1 유지라 기본값 그대로).
+         * 행 높이는 `max(`[SEGMENTED_HEIGHT_DP]`(fs=1.0 clamp 하한), 항목 결합 높이 +
+         * `[SEGMENTED_V_PAD_DP]`)` 로 이 함수가 직접 산출한다(호출부 손전사 금지 — 대다수
+         * 세그먼트는 lc=1 유지라 하한이 지배하지만, 항목 중 하나라도 다중 줄로 자라면 결합
+         * 높이가 하한을 넘어설 수 있다, 예 DRAW 펜 타입 세그먼트).
          *
          * 가시 박스(컨테이너) top 은 행의 레이아웃 슬롯([OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP],
-         * F-2) 안에서 수직 중앙 정렬된다 — [heightOverride] 가 슬롯 하한(48dp)을 넘어서면(예
-         * [PENTYPE_SEGMENTED_HEIGHT_DP]=56) 오프셋은 0 으로 소멸한다(자연 높이가 슬롯을
-         * 넘어서는 fs 고배율 구간에서 실기기 확장이 사라지는 것과 동형).
+         * F-2) 안에서 수직 중앙 정렬된다 — 산출 높이가 슬롯 하한(48dp)을 넘어서면 오프셋은
+         * 0 으로 소멸한다(자연 높이가 슬롯을 넘어서는 fs 고배율 구간에서 실기기 확장이
+         * 사라지는 것과 동형).
          */
         fun segmented(
             sb: StringBuilder,
             items: List<SegItem>,
-            small: Boolean = false,
-            heightOverride: Double = SEGMENTED_HEIGHT_DP
+            small: Boolean = false
         ) {
+            val texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) }
+            val combinedHeight = texts.maxOf {
+                DesignPreviewGeometryReference.textSlotHeightDp(it, DesignPreviewProfile.BASE_FONT_SCALE)
+            }
+            val heightOverride = maxOf(SEGMENTED_HEIGHT_DP, combinedHeight + SEGMENTED_V_PAD_DP)
             val centerOffsetDp = maxOf(0.0, (OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP - heightOverride) / 2.0)
             sb.appendLine(
                 "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
@@ -1617,10 +1623,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // clip 없이 담는다(항목 중 하나라도 잘리면 그 항목의 결함이다). vPad
             // (SEGMENTED_V_PAD_DP)는 항목 내부 `SegmentedButtonContent` 가 쓰는
             // `ButtonDefaults.TextButtonContentPadding` 수직 성분 — `ButtonKt.class` javap
-            // 실측: top 8 + bottom 8 = 16(fs=1.0: labelLarge 20+16=36 ≤ 40, labelSmall
-            // 16+16=32 ≤ 40 — 대다수 세그먼트는 클램프 지배. [heightOverride] 가 상향된
-            // 인스턴스는 분해-유래 등호로 전환된다, 예 pentype: labelLarge 2줄(40)+16=56).
-            val texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) }
+            // 실측: top 8 + bottom 8 = 16(대다수 세그먼트는 lc=1 유지라 결합 높이+vPad 가 40dp
+            // 클램프 하한에 못 미쳐 하한이 지배한다. lc=2 로 자라는 인스턴스, 예 DRAW 펜 타입은
+            // 결합 높이+vPad 가 하한을 넘어서 [heightOverride] 산출값이 곧 그 결합값이 된다).
             advanceRecording(
                 heightOverride,
                 kind = "segmented",
@@ -1862,23 +1867,38 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         }
 
         /**
+         * [lcRef] 가 기준점(fs=1.0)에서 이미 다중 줄([ChromeFontScaleLineCounts] lineCount≥2)
+         * 이면 잉크 pitch 를 다중 줄 가산항([DesignPreviewGeometryReference.additiveLineHeightDp])
+         * 으로 인라인 고정하는 CSS 선언 문자열을 반환한다(정적 커밋 상태의 다중 줄
+         * 슬롯도 엔진 `apply()` 와 동일한 인라인 기입 규약을 따라야 하므로 생성기가 이 지점에서
+         * 정적으로 emit 한다). 단일 줄이면 빈 문자열(CSS class 기본값 — 자연 라인박스 — 그대로).
+         */
+        private fun multiLineInlineLineHeightStyle(role: String, lcRef: String?): String {
+            if (lcRef == null) return ""
+            val baseFsToken = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()
+            val lineCount = ChromeFontScaleLineCounts.table.getValue(lcRef).getValue(baseFsToken).lineCount
+            if (lineCount <= 1) return ""
+            val additiveDp = DesignPreviewGeometryReference.additiveLineHeightDp(role, DesignPreviewProfile.BASE_FONT_SCALE)
+            return "line-height:${additiveDp.px()}; "
+        }
+
+        /**
          * Switch 행 — 이원 치수 모델(F-4 실측 반영) 시각 track 52×32 를 행 우단에 배치하고, thumb
          * on 24dp/off 16dp 를 track 내 센터링(반 트랙-썸 차 산술 — on 우측 인셋과 off 좌측 인셋
          * 모두 `(트랙높이−썸크기)/2` 로 동일 산식이다)한다.
          *
-         * 타이틀/서브타이틀은 bodyMedium(lineHeight 20)/bodySmall(lineHeight 16) 2줄 텍스트
-         * 블록이다 — [rowHeight] 는 호출부가 실 `padding(vertical=8.dp)` 유무에 따라 지정한다
-         * (Section 0 입력 모드 52dp = 텍스트 2줄 36 + 패딩 8×2, Section 4 스타일러스 48dp =
-         * 패딩 없이 Switch 최소 터치 슬롯이 지배 — `DrawTab.kt:141`,`:338`). 텍스트 블록은 행
-         * 안에서 수직 센터링해 배치한다. [vPad] 는 그 실 `padding(vertical=…)` 의 수직 성분을
-         * 호출부가 그대로 넘긴다(Section 0: 8dp×2=16, Section 4: 0 — 패딩 부재).
+         * 타이틀/서브타이틀은 bodyMedium/bodySmall 자연 라인박스 텍스트 블록이다 — 행 높이는
+         * `max(`[SWITCH_ROW_MIN_HEIGHT_DP]`(Switch 최소 터치 슬롯), 제목+설명 결합 높이 + `[vPad]`)`
+         * 로 이 함수가 직접 산출한다(호출부 손전사 금지 — 자연 라인박스·다중 줄 가산항이 자랄
+         * 때마다 호출부 리터럴을 따로 갱신해야 하는 drift 원천을 제거한다). [vPad] 는 실
+         * `padding(vertical=…)` 의 수직 성분을 호출부가 그대로 넘긴다(Section 0: 8dp×2=16,
+         * Section 4: 0 — 패딩 부재). 텍스트 블록은 행 안에서 수직 센터링해 배치한다.
          */
         fun switchRow(
             sb: StringBuilder,
             title: String,
             subtitle: String,
             on: Boolean,
-            rowHeight: Double,
             vPad: Double,
             titleLcRef: String? = null,
             subtitleLcRef: String? = null
@@ -1895,6 +1915,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 RowTextSlot("body-small", subtitleLcRef),
                 DesignPreviewProfile.BASE_FONT_SCALE
             )
+            val rowHeight = maxOf(SWITCH_ROW_MIN_HEIGHT_DP, titleHeight + subtitleHeight + vPad)
             // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:145`),
             // `Arrangement.SpaceBetween` 은 weighted 자식 하나가 잔여 폭을 전부 소비하는 구성에서
             // 분배할 여유 폭이 없어 추가 간격을 만들지 않는다 — track 좌측까지의 폭 전부가 텍스트
@@ -1903,12 +1924,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val textTop = y + (rowHeight - (titleHeight + subtitleHeight)) / 2.0
             sb.appendLine(
                 "<div class=\"chrome-value\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${textTop.px()}; " +
-                    "width:${textWidth.px()}; height:${titleHeight.px()};\">$title</div>"
+                    "width:${textWidth.px()}; height:${titleHeight.px()}; " +
+                    "${multiLineInlineLineHeightStyle("body-medium", titleLcRef)}\">$title</div>"
             )
             sb.appendLine(
                 "<div class=\"chrome-sublabel\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
                     "top:${(textTop + titleHeight).px()}; width:${textWidth.px()}; " +
-                    "height:${subtitleHeight.px()};\">$subtitle</div>"
+                    "height:${subtitleHeight.px()}; " +
+                    "${multiLineInlineLineHeightStyle("body-small", subtitleLcRef)}\">$subtitle</div>"
             )
             val trackX = CONTENT_LEFT_DP + CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP
             val trackY = y + (rowHeight - SWITCH_TRACK_HEIGHT_DP) / 2.0
@@ -1928,12 +1951,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "top:${(trackY + thumbInset).px()}; width:${thumbSize.px()}; " +
                     "height:${thumbSize.px()};\"></div>"
             )
-            // 제목·설명 텍스트 슬롯을 TextSlotCombine.SUM 으로 쌓는다 — [rowHeight] 는 호출부가
-            // 실 padding 을 이미 반영해 넘긴 fs=1.0 클램프 하한이고, [vPad] 는 그 padding 의
-            // 수직 성분이라 fs=1.0 에서 textH(1.0)+vPad == rowHeight 가 항등으로 성립한다
-            // (Section 0: 제목 20(1줄)+설명 16(1줄)+vPad16=52, Section 4: 제목 20(1줄)+설명
-            // 32(2줄)+vPad0=52 — 둘 다 분해-유래 등호. 실기기 재확정 곡선으로 Section 4
-            // 설명이 fs=1.0 에서도 2줄이라 48dp 터치 슬롯 클램프를 넘어선다).
+            // 제목·설명 텍스트 슬롯을 TextSlotCombine.SUM 으로 쌓는다 — [rowHeight] 는 이 함수가
+            // `max(SWITCH_ROW_MIN_HEIGHT_DP, 결합 높이 + vPad)` 로 직접 산출하므로
+            // [DesignPreviewGeometryReference.rowHeightDp] 의 재계산과 항상 정확히 같다(양쪽이
+            // 같은 [SWITCH_ROW_MIN_HEIGHT_DP] 클램프 하한을 공유). Section 4 설명은 fs=1.0 에서도
+            // 2줄이라(실기기 재확정 곡선) 결합 높이가 48dp 터치 슬롯 클램프를 넘어선다.
             // emit 순서(title → sub → track → thumb) 그대로 등록한다 — 넷 다 엔진의 switchRow
             // 전용 fs-가변 배치 산식([ElementHeightMode.SwitchRowSpecial])을 따르므로 dyDp 는
             // 행 top(y) 대비 emit 시점 오프셋을 그대로 싣는다(fs=1.0 표시값 그 자체).
@@ -1946,7 +1968,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 kind = "switchRow",
                 growthClass = RowGrowthClass.forTexts(texts),
                 texts = texts,
-                minH = rowHeight,
+                minH = SWITCH_ROW_MIN_HEIGHT_DP,
                 vPad = vPad,
                 elementSpecs = listOf(
                     (textTop - y) to ElementHeightMode.SwitchRowSpecial,
@@ -2003,7 +2025,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val gap = 8.0
             val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * gap) / cols
             val cellHeight = TEXTFIELD_HEIGHT_DP
-            val floatingLabelHeight = 16.0 // bodySmall lineHeight
+            val floatingLabelHeight = DesignPreviewGeometryReference.naturalLineBoxDp(
+                "body-small",
+                DesignPreviewProfile.BASE_FONT_SCALE
+            )
             // floating label 의 행-상대 수직 오프셋 — emit 문자열과 요소 등록(dyDp)이 이 지역
             // 변수 하나를 공유한다(재유도 금지, SSoT: emit 이 단일 원천).
             val floatingLabelDy = -8.0
@@ -2106,13 +2131,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val c = Cursor(SECTION_SPACING_DP)
         val html = buildString {
             c.label(this, "입력 모드")
-            // Section 0(입력 모드) 행 68dp — 실기기 재확정 곡선(merged-tree 정정 후 재채취,
-            // "활성화 시 화면 터치로 손글씨 입력" subtitle 이 fs=1.0 에서도 2줄)으로 텍스트 결합
-            // 높이(제목 20(1줄) + 설명 2줄 32 = 52)가 `padding(vertical=8.dp)`×2 = 16 을 더한
-            // 68dp 로, 이전 고정 52dp(설명 1줄 가정)보다 커진다 — 분해-유래 68dp 로 상향
-            // (20+32+16=68, DrawTab.kt:141).
+            // Section 0(입력 모드) 행 — "활성화 시 화면 터치로 손글씨 입력" subtitle 이 fs=1.0 에서도
+            // 2줄이라(실기기 재확정 곡선) 제목+설명 자연 라인박스 결합 높이가 `padding(vertical=8.dp)`
+            // ×2 = 16 을 더해 48dp 터치 슬롯 클램프를 넘어선다 — [DesignPreviewChromeMockupGenerator.switchRow]
+            // 가 이 결합 높이를 직접 산출한다(호출부 리터럴 손전사 아님, DrawTab.kt:141).
             c.switchRow(
-                this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true, rowHeight = 68.0,
+                this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true,
                 vPad = SWITCH_ROW_SECTION0_V_PAD_DP,
                 titleLcRef = "draw.switch0.title", subtitleLcRef = "draw.switch0.subtitle"
             )
@@ -2136,8 +2160,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                         lcRef = "draw.pentype.highlighter"
                     ),
                     SegItem("지우개", penConfig.penType == PenType.ERASER, ICON_D_DELETE, lcRef = "draw.pentype.eraser")
-                ),
-                heightOverride = PENTYPE_SEGMENTED_HEIGHT_DP
+                )
             )
             if (penConfig.penType != PenType.ERASER) {
                 c.label(this, "색상")
@@ -2153,11 +2176,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
             }
             // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:338 Switch 최소 터치
-            // 슬롯(48dp)이 지배하던 클램프였으나, 실기기 재확정 곡선("터치 입력 무시
-            // (향후 구현 예정)" subtitle 이 fs=1.0 에서도 2줄)으로 텍스트 결합 높이(제목 20 +
-            // 설명 2줄 32 = 52)가 48dp 클램프를 넘어선다 — 분해-유래 52dp 로 상향(20+32+0=52).
+            // 슬롯(48dp)이 클램프 하한이나, "터치 입력 무시 (향후 구현 예정)" subtitle 이 fs=1.0
+            // 에서도 2줄이라(실기기 재확정 곡선) 제목+설명 자연 라인박스 결합 높이가 그 하한을
+            // 넘어선다 — [DesignPreviewChromeMockupGenerator.switchRow] 가 결합 높이를 직접 산출한다.
             c.switchRow(
-                this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false, rowHeight = 52.0,
+                this, "스타일러스 펜만 사용", "터치 입력 무시 (향후 구현 예정)", on = false,
                 vPad = 0.0,
                 titleLcRef = "draw.switch4.title", subtitleLcRef = "draw.switch4.subtitle"
             )
@@ -2468,17 +2491,23 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val html = buildString {
             appendLine(libraryAppBar(showImportIcon = false))
 
-            // 아이콘(80dp) + spacer(16) + 제목(headlineSmall lineHeight 32) + spacer(8) +
-            // 부제(bodyMedium lineHeight 20) 수직 블록 전체를 centerY 기준으로 센터링한다
+            // 아이콘(80dp) + spacer(16) + 제목(headlineSmall 자연 라인박스) + spacer(8) +
+            // 부제(bodyMedium 자연 라인박스) 수직 블록 전체를 centerY 기준으로 센터링한다
             // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러 —
             // 중앙 배치 산술 자체(centerX/centerY = 프레임 절반)는 기존 그대로 유지).
             val centerX = profile.logicalWidthDp / 2.0
             val centerY = FULL_HEIGHT_DP / 2.0
             val iconSizeDp = 80.0
             val iconTitleGapDp = 16.0
-            val titleHeightDp = 32.0 // headlineSmall lineHeight
+            val titleHeightDp = DesignPreviewGeometryReference.naturalLineBoxDp(
+                "headline-small",
+                DesignPreviewProfile.BASE_FONT_SCALE
+            )
             val titleSubtitleGapDp = 8.0
-            val subtitleHeightDp = 20.0 // bodyMedium lineHeight
+            val subtitleHeightDp = DesignPreviewGeometryReference.naturalLineBoxDp(
+                "body-medium",
+                DesignPreviewProfile.BASE_FONT_SCALE
+            )
             val totalBlockHeightDp = iconSizeDp + iconTitleGapDp + titleHeightDp +
                 titleSubtitleGapDp + subtitleHeightDp
             val blockTop = centerY - totalBlockHeightDp / 2.0

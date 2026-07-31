@@ -248,12 +248,29 @@ internal object DesignPreviewGeometryEngineGenerator {
 
     // ===== typescale / lineCounts 데이터 테이블 =====
 
-    /** 밀도 160(배율 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
-    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
-
+    /**
+     * `GEO.typescale` — 역할별 단일 줄 자연 라인박스 dp 9배열
+     * ([DesignPreviewGeometryReference.naturalLineBoxDp], 폰트 메트릭 파생 [DesignPreviewFontMetrics.LINE_BOX_RATIO]
+     * x fontSizeDp). 역할 집합은 [DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP] 8종 그대로다.
+     */
     private fun typescaleLiteral(): String =
-        DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.entries.joinToString(",\n    ") { (role, sp) ->
-            val values = DesignPreviewProfile.FONT_SCALES.map { fs -> DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile) }
+        DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.keys.joinToString(",\n    ") { role ->
+            val values = DesignPreviewProfile.FONT_SCALES.map { fs ->
+                DesignPreviewGeometryReference.naturalLineBoxDp(role, fs)
+            }
+            "${jsStr(role)}:${jsDoubleArray(values)}"
+        }
+
+    /**
+     * `GEO.typescaleLine` — 역할별 다중 줄 가산항 dp 9배열
+     * ([DesignPreviewGeometryReference.additiveLineHeightDp], M3 선언 line-height sp 의
+     * [DesignPreviewProfile.spToPx] 변환값). [typescaleLiteral] 과 같은 역할 집합을 공유한다.
+     */
+    private fun typescaleLineLiteral(): String =
+        DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys.joinToString(",\n    ") { role ->
+            val values = DesignPreviewProfile.FONT_SCALES.map { fs ->
+                DesignPreviewGeometryReference.additiveLineHeightDp(role, fs)
+            }
             "${jsStr(role)}:${jsDoubleArray(values)}"
         }
 
@@ -299,8 +316,14 @@ internal object DesignPreviewGeometryEngineGenerator {
     private fun geoDataLiteral(): String = buildString {
         appendLine("var GEO = {")
         appendLine("  fsTokens: ${jsIntArray(DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() })},")
+        appendLine(
+            "  baseFsIndex: ${DesignPreviewProfile.FONT_SCALES.indexOf(DesignPreviewProfile.BASE_FONT_SCALE)},"
+        )
         appendLine("  typescale: {")
         appendLine("    ${typescaleLiteral()}")
+        appendLine("  },")
+        appendLine("  typescaleLine: {")
+        appendLine("    ${typescaleLineLiteral()}")
         appendLine("  },")
         appendLine("  lineCounts: {")
         appendLine("    ${lineCountsLiteral()}")
@@ -337,8 +360,17 @@ internal object DesignPreviewGeometryEngineGenerator {
           }
 
           function lh(role, i) { return GEO.typescale[role][i]; }
+          function lhAdd(role, i) { return GEO.typescaleLine[role][i]; }
           function lc(lcRef, i) { return lcRef ? GEO.lineCounts[lcRef][i] : 1; }
-          function textH(t, i) { return lc(t.l, i) * lh(t.r, i); }
+          // 단일 줄(N=1) 은 자연 라인박스 그대로, 다중 줄(N>=2) 은 자연 라인박스 + (N-1) x
+          // 가산항 — Kotlin 참조 DesignPreviewGeometryReference.textSlotHeightDp 와 동형
+          // 산식(이식 동등성 대조 대상).
+          function textH(t, i) {
+            var n = lc(t.l, i);
+            var base = lh(t.r, i);
+            if (n <= 1) { return base; }
+            return base + (n - 1) * lhAdd(t.r, i);
+          }
 
           function rowHeightDp(row, i) {
             if (!row.g) { return row.fix; }
@@ -449,6 +481,8 @@ internal object DesignPreviewGeometryEngineGenerator {
               var centerOff = (lh - rh) / 2;
               var entry = { top: (y + centerOff) * section.s, height: rh * section.s };
               if (row.k === 'switchRow') {
+                var titleLc = lc(row.texts[0].l, i);
+                var subLc = lc(row.texts[1].l, i);
                 var titleH = textH(row.texts[0], i);
                 var subH = textH(row.texts[1], i);
                 var textTop = y + (rh - (titleH + subH)) / 2;
@@ -456,14 +490,22 @@ internal object DesignPreviewGeometryEngineGenerator {
                 entry.titleH = titleH * section.s;
                 entry.subTop = (textTop + titleH) * section.s;
                 entry.subH = subH * section.s;
+                // 다중 줄(N>=2) 슬롯만 잉크 pitch 를 가산항으로 인라인 고정한다 —
+                // CSS `-line-height` 변수는 자연 라인박스로 재정의돼 단일 줄 잉크와는 이미
+                // 일치하지만, 다중 줄 잉크는 가산항 pitch 로 그려야 박스 모델(자연 + (N-1)x가산항)
+                // 과 정합한다. 단일 줄(N=1) 은 null 로 둬 CSS class 기본값(자연 라인박스)을
+                // 그대로 쓴다.
+                entry.titleLineHeight = titleLc > 1 ? lhAdd(row.texts[0].r, i) * section.s : null;
+                entry.subLineHeight = subLc > 1 ? lhAdd(row.texts[1].r, i) * section.s : null;
                 // track/thumb 은 자기 크기가 fs 와 무관한 고정 widget 이라, 행이 자랄 때
-                // "중심을 유지한 채 성장분의 절반만큼 밀린다" — fs=1.0 시점의 dy(el.dy, emit
-                // 시점 divTop-rowTop)에 그 절반(growth/2)만 더하면 되므로 트랙 높이 같은 별도
-                // 상수가 없어도 유도된다(row.minH 는 fs=1.0 에서 rh 와 항상 같다 — switchRow
-                // rowHeight 인자가 그대로 minH 로 전달되고, fs=1.0 은 그 값이 텍스트+vPad 합과
-                // 항등이거나 클램프로 그 값 자체가 나오므로). switchRow 는 row.fl 을 쓰지
-                // 않으므로(F-2 대상 밖) lh === rh 가 항상 성립한다.
-                var half = (rh - row.minH) / 2;
+                // "중심을 유지한 채 fs=1.0 대비 성장분의 절반만큼 밀린다" — fs=1.0 시점의
+                // dy(el.dy, emit 시점 divTop-rowTop)는 이미 그 시점의 rh(baseFsIndex)를
+                // 반영한 오프셋이므로, 여기 더할 항은 rh(fs) 자체가 아니라 rh(fs)와
+                // rh(baseFsIndex)의 차이의 절반이어야 이중 계상이 없다(row.minH 는 순수
+                // 클램프 하한일 뿐 fs=1.0 rh 와 같다는 보장이 없다 — SWITCH_ROW_MIN_HEIGHT_DP
+                // 처럼 텍스트가 기준점에서 이미 하한을 넘는 행이 실재한다). switchRow 는
+                // row.fl 을 쓰지 않으므로(F-2 대상 밖) lh === rh 가 항상 성립한다.
+                var half = (rh - rowHeightDp(row, GEO.baseFsIndex)) / 2;
                 entry.trackTop = (y + row.els[2].dy + half) * section.s;
                 entry.thumbTop = (y + row.els[3].dy + half) * section.s;
               } else {
@@ -523,11 +565,14 @@ internal object DesignPreviewGeometryEngineGenerator {
           // 기준점 복원 캐시는 원본 인라인 문자열 그 자체다 — 수치 파싱·재직렬화 없이 처음
           // 재기입하기 직전의 style.top/style.height 문자열을 그대로 보관했다가 그대로 되쓴다
           // (인라인 선언이 없던 요소는 빈 문자열이 복원되어 CSS class 값으로 되돌아간다).
+          // 기준점 복원 캐시는 top/height 뿐 아니라 인라인 line-height 문자열도 함께 보관한다
+          // (다중 줄 잉크 인라인 기입의 왕복 대상 — kids 캐시 확장 선례와 동형).
           function cacheBox(el) {
             if (!el) { throw new Error('geometry-engine: addressed element missing'); }
             if (!el.hasOwnProperty('__dnT')) {
               el.__dnT = el.style.top;
               el.__dnH = el.style.height;
+              el.__dnLh = el.style.lineHeight;
             }
           }
 
@@ -536,14 +581,21 @@ internal object DesignPreviewGeometryEngineGenerator {
             if (el.hasOwnProperty('__dnT')) {
               el.style.top = el.__dnT;
               el.style.height = el.__dnH;
+              el.style.lineHeight = el.__dnLh;
             }
           }
 
-          function setBox(el, top, height) {
+          // lineHeight 가 undefined 면 인라인 line-height 를 건드리지 않는다(스위치 title/subtitle
+          // 밖의 일반 setBox 호출부는 이 인자를 넘기지 않아 기존 동작이 그대로 보존된다). null 이면
+          // 인라인 값을 비워 CSS class 기본값(자연 라인박스)으로 되돌린다.
+          function setBox(el, top, height, lineHeight) {
             if (!el) { throw new Error('geometry-engine: addressed element missing'); }
             cacheBox(el);
             el.style.top = top + 'px';
             if (height !== null && height !== undefined) { el.style.height = height + 'px'; }
+            if (lineHeight !== undefined) {
+              el.style.lineHeight = lineHeight === null ? '' : (lineHeight + 'px');
+            }
           }
 
           // 중첩 셀(segmented 형제 항목, D74=A) 전용 — top 은 컨테이너-상대 0 불변이라 재기입
@@ -607,8 +659,8 @@ internal object DesignPreviewGeometryEngineGenerator {
                 if (fsBase) {
                   restoreBox(titleEl); restoreBox(subEl); restoreBox(trackEl); restoreBox(thumbEl);
                 } else {
-                  setBox(titleEl, e.titleTop, e.titleH);
-                  setBox(subEl, e.subTop, e.subH);
+                  setBox(titleEl, e.titleTop, e.titleH, e.titleLineHeight);
+                  setBox(subEl, e.subTop, e.subH, e.subLineHeight);
                   setBox(trackEl, e.trackTop, null);
                   setBox(thumbEl, e.thumbTop, null);
                 }

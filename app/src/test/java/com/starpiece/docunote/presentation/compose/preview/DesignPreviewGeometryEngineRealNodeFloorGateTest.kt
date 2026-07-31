@@ -4,6 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
+/** [row] 의 fs=1.0 계약에서 minH 와 combined+vPad 의 관계 — 값은 전부 독립 손전사 리터럴로 판정한다. */
+private enum class MinHRelation { CLAMP_DOMINATED, EXACT, TEXT_DOMINATED }
+
 /**
  * EN-7(참조-실노드 성장 하한) — [DesignPreviewGeometryReference] 의 참조 산식이 실 노드 h(fs)
  * 곡선의 **성장분**(fs=1.0 앵커 대비 delta)에 미달하지 않는지 대조한다.
@@ -178,56 +181,60 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * (fs=1.0 클램프에 흡수되어 침묵)을 원리적으로 못 잡는다 — 등호가 vPad 자유도를 0 으로
      * 조인다.
      *
-     * **분해-유래(등호)**: label(16+0=16)·valueRow(max(16,16)+0=16)·dropdown(24+32=56)·
-     * switchRow S0(20+32+16=68 — 실기기 재확정 곡선으로 설명이 fs=1.0 에서도 2줄이라 이전
-     * 52dp 를 넘어서 상향)·switchRow S4(20+32+0=52 — 실기기 재확정 곡선으로 설명이
-     * fs=1.0 에서도 2줄이라 48dp 터치 슬롯 클램프를 넘어서 상향)·shapeGridRow(16+38=54)·
-     * textFieldGridRow(24+32=56)·libraryEmptyTitle(32+0=32)·libraryEmptySubtitle(20+0=20)·
-     * segmented pentype 인스턴스(labelLarge 2줄 40+16=56 — 동일 사유, `PENTYPE_SEGMENTED_HEIGHT_DP`).
-     * **클램프 토큰(부등식)**: outlinedButton(36≤40)·segmented 그 외 인스턴스(36≤40) — M3 최소
-     * 치수 토큰(`ButtonDefaults.MinHeight` 등)이 텍스트+패딩 합보다 커서 클램프가 지배한다.
+     * **분해-유래(등호, minH 가 combined+vPad 그 자체에서 자기참조로 파생)**: label(자연
+     * 라인박스 17.376+0)·valueRow(max(17.376,17.376)+0)·libraryEmptyTitle(자연 라인박스
+     * 34.752+0)·libraryEmptySubtitle(자연 라인박스 20.272+0)·segmented pentype 인스턴스
+     * (labelLarge 2줄 40.272+16=56.272 — `segmented()` 가 `heightOverride` 를 그 결합값
+     * 자체로 산출).
+     * **클램프 토큰(부등식, minH 가 결합값과 무관한 독립 상수라 결합값이 하회)**:
+     * dropdown(23.168+32=55.168≤56)·shapeGridRow(15.928+38=53.928≤54)·
+     * textFieldGridRow(23.168+32=55.168≤56)·outlinedButton(20.272+16=36.272≤40)·segmented
+     * 그 외 인스턴스(≤40) — M3 최소 치수 토큰이 텍스트+패딩 합보다 커서 클램프가 지배한다.
+     * **텍스트 지배(부등식 반대 방향, minH 가 독립 floor 인데 결합값이 그 floor 를 이미
+     * 넘어섬)**: switchRow S0/S4(제목+설명 자연 라인박스 결합이 [SWITCH_ROW_MIN_HEIGHT_DP]
+     * (48dp, Switch 최소 터치 슬롯)를 이미 넘어선다 — `switchRow()` 가 실제 행 높이를
+     * `max(48, 결합값)` 으로 산출해 결합값(69.648/53.648)이 그대로 행 높이가 된다).
      * 탭 행은 밴드 모델([DesignPreviewGeometryReference.tabBandHeightDp]) 소관이라 이 계약
      * 밖이다.
      */
     @Test
     fun `참조 fs=1_0 계약 — census 전 성장 행의 combined+vPad 가 minH 등호·부등식과 행별 기대 리터럴을 만족한다`() {
-        /** (기대 vPad, 기대 minH, 클램프 지배 여부) — 값은 전부 독립 손전사 리터럴. */
-        data class RowContract(val vPad: Double, val minH: Double, val clampDominated: Boolean)
+        data class RowContract(val vPad: Double, val minH: Double, val relation: MinHRelation)
 
         val contracts = mapOf(
-            "label" to RowContract(0.0, 16.0, clampDominated = false),
-            "valueRow" to RowContract(0.0, 16.0, clampDominated = false),
-            "dropdown" to RowContract(32.0, 56.0, clampDominated = false),
-            "shapeGridRow" to RowContract(38.0, 54.0, clampDominated = false),
-            "textFieldGridRow" to RowContract(32.0, 56.0, clampDominated = false),
-            "libraryEmptyTitle" to RowContract(0.0, 32.0, clampDominated = false),
-            "libraryEmptySubtitle" to RowContract(0.0, 20.0, clampDominated = false),
-            "outlinedButton" to RowContract(16.0, 40.0, clampDominated = true)
+            "label" to RowContract(0.0, 17.376, MinHRelation.EXACT),
+            "valueRow" to RowContract(0.0, 17.376, MinHRelation.EXACT),
+            "dropdown" to RowContract(32.0, 56.0, MinHRelation.CLAMP_DOMINATED),
+            "shapeGridRow" to RowContract(38.0, 54.0, MinHRelation.CLAMP_DOMINATED),
+            "textFieldGridRow" to RowContract(32.0, 56.0, MinHRelation.CLAMP_DOMINATED),
+            "libraryEmptyTitle" to RowContract(0.0, 34.752, MinHRelation.EXACT),
+            "libraryEmptySubtitle" to RowContract(0.0, 20.272, MinHRelation.EXACT),
+            "outlinedButton" to RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
         )
-        // switchRow 는 인스턴스별 계약이 다르다 — (minH, vPad) 쌍으로 판별(S0=68/16 등호 /
-        // S4=52/0 등호 — minH 가 서로 달라 쌍으로 유일하게 식별된다).
+        // switchRow 는 fs=1.0 에서도 텍스트가 SWITCH_ROW_MIN_HEIGHT_DP(48) floor 를 이미
+        // 넘어서므로 minH 는 두 인스턴스 모두 48 로 같다 — vPad(S0=16/S4=0)로 유일 식별한다.
         val switchRowContracts = mapOf(
-            (68.0 to 16.0) to RowContract(16.0, 68.0, clampDominated = false),
-            (52.0 to 0.0) to RowContract(0.0, 52.0, clampDominated = false)
+            16.0 to RowContract(16.0, 48.0, MinHRelation.TEXT_DOMINATED),
+            0.0 to RowContract(0.0, 48.0, MinHRelation.TEXT_DOMINATED)
         )
 
-        // segmented 도 인스턴스별 계약이 다르다 — minH 로 판별(펜 타입=56 등호 / 그 외=40 클램프).
-        val segmentedContracts = mapOf(
-            56.0 to RowContract(16.0, 56.0, clampDominated = false),
-            40.0 to RowContract(16.0, 40.0, clampDominated = true)
-        )
+        // segmented 는 minH 가 `heightOverride`(그 인스턴스의 실 결합값 자체 또는 40dp 클램프)
+        // 자기참조라 두 인스턴스가 40dp 근방인지로 판별한다(펜 타입만 40dp 를 넘어 EXACT).
+        fun segmentedContract(minH: Double): RowContract =
+            if (minH > 40.0 + 0.001) {
+                RowContract(16.0, minH, MinHRelation.EXACT)
+            } else {
+                RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
+            }
 
         var checkedGrowingRows = 0
         for (row in allChromeCensusRecords()) {
             if (!row.growthClass.isGrowing || row.kind == "tab") continue
             val contract = if (row.kind == "switchRow") {
-                switchRowContracts[row.minH to row.vPad]
-                    ?: throw AssertionError(
-                        "switchRow (minH=${row.minH}, vPad=${row.vPad}) 가 알려진 계약((68,16)/(52,0)) 밖이다"
-                    )
+                switchRowContracts[row.vPad]
+                    ?: throw AssertionError("switchRow vPad(${row.vPad}) 가 알려진 계약(16.0/0.0) 밖이다")
             } else if (row.kind == "segmented") {
-                segmentedContracts[row.minH]
-                    ?: throw AssertionError("segmented minH(${row.minH}) 가 알려진 계약(56/40) 밖이다")
+                segmentedContract(row.minH)
             } else {
                 contracts[row.kind]
                     ?: throw AssertionError("성장 행 kind=${row.kind} 의 fs=1.0 계약이 미등재다 — 신규 성장 행은 계약 등재가 강제된다")
@@ -235,16 +242,25 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
 
             assertWithMessage("${row.kind} — 실 레코드 vPad 가 기대 리터럴과 다르다(배선 drift)")
                 .that(row.vPad).isEqualTo(contract.vPad)
-            assertWithMessage("${row.kind} — 실 레코드 minH 가 기대 리터럴과 다르다")
-                .that(row.minH).isEqualTo(contract.minH)
+            if (row.kind != "segmented") {
+                // EXACT 관계의 일부 minH 는 폰트 메트릭 비율(1.448)의 부동소수 곱으로 파생돼
+                // 손전사 리터럴과 마지막 ulp 가 갈릴 수 있다 — 근사가 아닌 부동소수 표현
+                // 오차만 흡수한다.
+                assertWithMessage("${row.kind} — 실 레코드 minH 가 기대 리터럴과 다르다")
+                    .that(row.minH).isWithin(1e-9).of(contract.minH)
+            }
 
             val combined = DesignPreviewGeometryReference.combinedTextHeightDp(row, fs = 1.0)
-            if (contract.clampDominated) {
-                assertWithMessage("${row.kind} — 클램프 토큰 행: 텍스트 결합(${combined})+vPad(${row.vPad}) 가 minH 를 초과한다")
-                    .that(combined + row.vPad).isAtMost(row.minH)
-            } else {
-                assertWithMessage("${row.kind} — 분해-유래 행 등호: 텍스트 결합(${combined})+vPad(${row.vPad}) ≠ minH(${row.minH})")
-                    .that(combined + row.vPad).isEqualTo(row.minH)
+            when (contract.relation) {
+                MinHRelation.CLAMP_DOMINATED ->
+                    assertWithMessage("${row.kind} — 클램프 토큰 행: 텍스트 결합(${combined})+vPad(${row.vPad}) 가 minH 를 초과한다")
+                        .that(combined + row.vPad).isAtMost(row.minH)
+                MinHRelation.EXACT ->
+                    assertWithMessage("${row.kind} — 분해-유래 행 등호: 텍스트 결합(${combined})+vPad(${row.vPad}) ≠ minH(${row.minH})")
+                        .that(combined + row.vPad).isWithin(1e-9).of(row.minH)
+                MinHRelation.TEXT_DOMINATED ->
+                    assertWithMessage("${row.kind} — 텍스트 지배 행: 텍스트 결합(${combined})+vPad(${row.vPad}) 가 minH 이하다")
+                        .that(combined + row.vPad).isGreaterThan(row.minH)
             }
             checkedGrowingRows++
         }

@@ -107,7 +107,9 @@ class DesignPreviewFontScaleBlockGateTest : BaseTest() {
     private val TYPESCALE_SPOTS = listOf(
         TypescaleSpot(100, 280, "title-small", "size", "24.50px"), // S1: 14 x 1.0 x 1.75
         TypescaleSpot(115, 280, "title-small", "size", "28.70px"), // S2: 테이블 14->16.4dp x 1.75
-        TypescaleSpot(115, 280, "title-small", "line-height", "38.15px"), // S3: 테이블 20->21.8dp x 1.75
+        // S3: 자연 라인박스(1.448 x fontSizeDp) — title-small(14sp) fs=1.15 fontSizeDp 16.4
+        // (비선형 스케일) x 1.448 = 23.7472dp x 1.75 = 41.5576px → formatPx 41.56px.
+        TypescaleSpot(115, 280, "title-small", "line-height", "41.56px"),
         TypescaleSpot(130, 280, "headline-small", "size", "46.20px"), // S4: 테이블 24->26.4dp x 1.75
         TypescaleSpot(200, 420, "body-large", "size", "73.50px"), // S5: 16sp t=0.5 보간 28dp x 2.625
         TypescaleSpot(80, 240, "label-large", "size", "16.80px"), // S6: 선형 14 x 0.8 x 1.5

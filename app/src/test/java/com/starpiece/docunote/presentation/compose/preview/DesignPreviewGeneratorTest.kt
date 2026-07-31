@@ -204,10 +204,11 @@ class DesignPreviewGeneratorTest : BaseTest() {
                 )
             assertThat(extractCssVarNumeric(generatedHtml, "--md-sys-typescale-$suffix-line-height"))
                 .isWithin(0.01).of(
-                    DesignPreviewProfile.spToPx(
-                        expected.lineHeightSp,
-                        DesignPreviewProfile.BASE_FONT_SCALE,
-                        DesignPreviewProfile.BASE
+                    DesignPreviewProfile.BASE.dpToPx(
+                        DesignPreviewGeometryReference.naturalLineBoxDp(
+                            expected.sizeSp,
+                            DesignPreviewProfile.BASE_FONT_SCALE
+                        )
                     )
                 )
             assertThat(extractCssVarNumeric(generatedHtml, "--md-sys-typescale-$suffix-tracking"))
@@ -569,7 +570,7 @@ class DesignPreviewGeneratorTest : BaseTest() {
      * 독립 리터럴 앵커가 담당한다.
      */
     @Test
-    fun `G-html 타이포 각 행 트랙이 해당 스타일 line-height 를 수용한다`() {
+    fun `G-html 타이포 각 행 트랙이 해당 스타일 자연 라인박스를 수용한다`() {
         val rowCount = typeStyleTokens.size + 1
         val rowHeights = extractTypeTableRowHeights(generatedHtml, rowCount)
         val styleOrder = extractTypeTableRowStyleOrder(generatedHtml)
@@ -579,43 +580,57 @@ class DesignPreviewGeneratorTest : BaseTest() {
         for ((index, suffix) in styleOrder.withIndex()) {
             val expected = typeStyleTokens.single { it.cssVarSuffix == suffix }
             val assignedHeight = rowHeights[index + 1] // 인덱스 0 = 헤더 행
-            assertThat(assignedHeight).isAtLeast(
-                DesignPreviewProfile.spToPx(
-                    expected.lineHeightSp,
-                    DesignPreviewProfile.BASE_FONT_SCALE,
-                    DesignPreviewProfile.BASE
+            val naturalLineBoxPx = DesignPreviewProfile.BASE.dpToPx(
+                DesignPreviewGeometryReference.naturalLineBoxDp(
+                    expected.sizeSp,
+                    DesignPreviewProfile.BASE_FONT_SCALE
                 )
             )
+            // 파싱된 트랙 높이는 CSS 2자리 반올림 표기라 원시 자연 라인박스 값보다 최대
+            // 0.005px 작을 수 있다(formatPx 반올림) — 그 여유만 흡수한다.
+            assertThat(assignedHeight).isAtLeast(naturalLineBoxPx - 0.005)
         }
     }
 
     /**
-     * 게이트 F-2 — 섹션 체인이 프레임 예산에 수용되는지, 독립 리터럴 앵커로 확인한다.
+     * 게이트 F-2 — 섹션 체인이 갤러리 프레임(콘텐츠 유래)에 수용되는지, 독립 리터럴 앵커로
+     * 확인한다.
      *
-     * 체인 부등식 자체는 산출물 수치끼리의 대조라 동어반복이지만(회귀 가드 목적), 하단
-     * 앵커 3건은 실 산출물이 아닌 손계산 리터럴이다 — D12 미보상·예산 재발 회귀를 이 세
-     * 앵커가 직접 포착한다:
+     * 토큰 갤러리(`stage--light`)는 도형 섹션 종단까지의 실제 콘텐츠 높이에 여백
+     * ([DesignPreviewHtmlGenerator] `GALLERY_BOTTOM_PAD` 손계산 11.00px)을 더한 값을 인라인
+     * height 로 갖는다 — chrome 스테이지가 쓰는 물리 고정 프레임과는 별개다(갤러리는 실기기
+     * 대응물이 없는 토큰 카탈로그). 체인 부등식 자체는 산출물 수치끼리의 대조라 동어반복이지만
+     * (회귀 가드 목적), 하단 앵커 3건은 실 산출물이 아닌 손계산 리터럴이다:
      * - `typographyTop == 664.00` = 80(HEADER_HEIGHT) + 34(SECTION_GAP) +
-     *   6×(80+6)(colorsHeight) + 34(SECTION_GAP)
-     * - `shapeRowTop == 1687.00` = 664 + 52(헤더) + (52×9 + 112+91+77+70+63+56)(스타일 행 합) + 34
-     * - `shapeRowTop + 150.00 ≤ 1848.00` — 우변은 파싱값이 아닌 손계산 프레임 하단 리터럴
-     *   (1056dp × 1.75)이며, 기존 G-html 프레임 치수 pin(`1848.00px`)과 교차검증된다.
+     *   6×(80+6)(colorsHeight) + 34(SECTION_GAP) — 색상 그리드 아래 위치는 타이포 스타일과
+     *   무관해 자연 라인박스 전환의 영향을 받지 않는다.
+     * - `shapeRowTop == 1784.30` = 664 + 52(헤더) + (8×52(자연 라인박스가 52dp 클램프 하한에
+     *   못 미치는 8 스타일) + 144.44+114.03+91.22+81.09+70.95+60.82+55.75(52 를 넘는 7 스타일
+     *   자연 라인박스 실측 합)) + 34
+     * - `galleryFrameHeightPx == 1945.30` = shapeRowTop + 150.00(SHAPE_CELL_HEIGHT) +
+     *   11.00(GALLERY_BOTTOM_PAD) — `stage--light` 섹션의 인라인 height 와 문자열 등호.
      */
     @Test
-    fun `G-html 섹션 체인이 프레임 예산에 수용된다 — 독립 리터럴 앵커`() {
+    fun `G-html 섹션 체인이 갤러리 프레임(콘텐츠 유래)에 수용된다 — 독립 리터럴 앵커`() {
         val rowCount = typeStyleTokens.size + 1
         val rowHeights = extractTypeTableRowHeights(generatedHtml, rowCount)
         val typographyTop = extractInlineTopPx(generatedHtml, "type-table")
         val shapeRowTop = extractInlineTopPx(generatedHtml, "shape-row")
         val typographyHeight = rowHeights.sum()
+        val galleryFrameHeightPx = extractStageHeightPx(generatedHtml, "stage--light")
 
-        // 체인 부등식 — 산출물끼리의 상호 정합(회귀 가드)
-        assertThat(typographyTop + typographyHeight + 34.00).isAtMost(shapeRowTop)
-        assertThat(shapeRowTop + 150.00).isAtMost(1848.00)
+        // 체인 부등식 — 산출물끼리의 상호 정합(회귀 가드). 파싱된 각 행 높이는 CSS 2자리
+        // 반올림 표기라, 그 합을 그대로 더하면 이진 부동소수 표현 오차(마지막 자리 ulp)가
+        // 누적될 수 있다 — 비교 전 formatPx 와 같은 2자리 반올림으로 흡수한다(D105 곱 순서
+        // SSoT 와 동일 취지).
+        assertThat(roundPx(typographyTop + typographyHeight + 34.00)).isAtMost(roundPx(shapeRowTop))
+        assertThat(roundPx(shapeRowTop + 150.00 + 11.00)).isEqualTo(roundPx(galleryFrameHeightPx))
+        assertThat(roundPx(shapeRowTop + 150.00)).isAtMost(roundPx(galleryFrameHeightPx))
 
         // 독립 리터럴 앵커 — 손계산 (intra-derivation 아님)
         assertThat(typographyTop).isEqualTo(664.00)
-        assertThat(shapeRowTop).isEqualTo(1687.00)
+        assertThat(shapeRowTop).isEqualTo(1784.30)
+        assertThat(galleryFrameHeightPx).isEqualTo(1945.30)
     }
 
     @Test
@@ -777,11 +792,27 @@ class DesignPreviewGeneratorTest : BaseTest() {
         return plainCellValues.filterIndexed { index, _ -> index % 5 == 0 }
     }
 
+    /** [x] 를 formatPx 와 동일한 2자리 반올림으로 흡수한다(부동소수 합산 오차 흡수용). */
+    private fun roundPx(x: Double): Double = Math.round(x * 100.0) / 100.0
+
     /** `<div class="$divClass" style="top: (X)px;">` 형태의 인라인 top 오프셋을 파싱한다. */
     private fun extractInlineTopPx(html: String, divClass: String): Double {
         val regex = Regex("""<div class="${Regex.escape(divClass)}" style="top:\s*([0-9.]+)px;""")
         val raw = regex.find(html)?.groupValues?.get(1)
             ?: error("$divClass 의 top 을 찾지 못했다")
+        return raw.toDouble()
+    }
+
+    /**
+     * `<section class="stage $stageClass" style="...height: (X)px;">` 형태의 인라인 height 를
+     * 파싱한다 — 갤러리 스테이지(콘텐츠 유래 프레임 높이)의 인라인 오버라이드 값 확인용.
+     */
+    private fun extractStageHeightPx(html: String, stageClass: String): Double {
+        val regex = Regex(
+            """<section class="stage ${Regex.escape(stageClass)}" style="[^"]*height:\s*([0-9.]+)px;"""
+        )
+        val raw = regex.find(html)?.groupValues?.get(1)
+            ?: error("$stageClass 섹션의 인라인 height 를 찾지 못했다")
         return raw.toDouble()
     }
 }

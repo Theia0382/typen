@@ -57,6 +57,50 @@ internal object GeoTypescaleParser {
 }
 
 /**
+ * 커밋본 CSS `--md-sys-typescale-<role>-line-height` emit 을 파싱하는 공유 경로 —
+ * [DesignPreviewGeoCssTypescaleCrossGateTest](emit-emit 대조)와
+ * [DesignPreviewGeometryEngineVerticalCapacityGateTest](EN-3, 이 파서로 원천을 커밋 CSS emit 에
+ * 고정 — 방침 2 ① 이행)이 공유하는 단일 추출 경로다(중복 제거 — 두 게이트가 서로 다른 파서를
+ * 쓰면 한쪽만 파싱 결함을 안고도 다른 쪽이 GREEN 을 유지하는 사각이 생긴다).
+ */
+internal object CssTypescaleLineHeightParser {
+
+    data class FsBlockKey(val fsToken: Int, val densityDpi: Int)
+
+    private val LINE_HEIGHT_DECL_REGEX = Regex("""--md-sys-typescale-([a-z-]+)-line-height:\s*([0-9.]+px);""")
+    private val FS_BLOCK_REGEX = Regex("""(?m)^body\.viewer-fs-(\d+) \.viewer-chrome \.stage--ds-(\d+) \{([^}]*)}""")
+
+    /** `:root { ... }` 블록 안의 `-line-height` 선언을 (role → "N.NNpx") 로 파싱한다. */
+    fun parseRootLineHeights(html: String): Map<String, String> {
+        val start = html.indexOf(":root {")
+        check(start >= 0) { ":root 블록 시작을 찾지 못했다" }
+        val end = html.indexOf("\n}", start)
+        check(end >= 0) { ":root 블록 종료를 찾지 못했다" }
+        val body = html.substring(start, end)
+        return LINE_HEIGHT_DECL_REGEX.findAll(body).associate { it.groupValues[1] to it.groupValues[2] }
+    }
+
+    /**
+     * `body.viewer-fs-{F} .viewer-chrome .stage--ds-{D} { ... }` 블록 전수를 (fs,ds) →
+     * (role → "N.NNpx") 로 파싱한다 — 블록 본문은 단순 변수 선언만 담아 중괄호 중첩이 없으므로
+     * `[^}]*` 로 안전하다.
+     */
+    fun parseFontScaleBlocks(html: String): Map<FsBlockKey, Map<String, String>> =
+        FS_BLOCK_REGEX.findAll(html).associate { m ->
+            val fsToken = m.groupValues[1].toInt()
+            val densityDpi = m.groupValues[2].toInt()
+            val vars = LINE_HEIGHT_DECL_REGEX.findAll(m.groupValues[3]).associate { it.groupValues[1] to it.groupValues[2] }
+            FsBlockKey(fsToken, densityDpi) to vars
+        }
+
+    /** [pxString]("N.NNpx") 을 [Double] 로 변환한다 — fail-loud("px" 접미 없으면 형식 이상). */
+    fun parsePx(pxString: String): Double {
+        check(pxString.endsWith("px")) { "px 표기가 아니다: '$pxString'" }
+        return pxString.removeSuffix("px").toDouble()
+    }
+}
+
+/**
  * 밀도별 Editor 패널 세로 예산(dp) — DS2 keystone 표의 `panelHeightPx ÷ 배율` 과 동일 원장의
  * hand-pinned 리터럴. DS5b(`DesignPreviewDensitySetGateTest`)와 EN-3 축②
  * (`DesignPreviewGeometryEngineTextRoleCoverageGateTest`)가 공유하는 단일 정의다 — 판정 기준
@@ -144,6 +188,8 @@ internal data class JsComputedRow(
     val titleH: Double? = null,
     val subTop: Double? = null,
     val subH: Double? = null,
+    val titleLineHeight: Double? = null,
+    val subLineHeight: Double? = null,
     val trackTop: Double? = null,
     val thumbTop: Double? = null,
     val els: List<JsComputedElement> = emptyList()

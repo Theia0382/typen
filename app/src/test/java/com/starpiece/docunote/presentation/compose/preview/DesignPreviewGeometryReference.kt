@@ -72,20 +72,43 @@ object DesignPreviewGeometryReference {
 
     /**
      * 단일 줄 텍스트가 차지하는 폰트 자연 라인박스 dp — `[DesignPreviewFontMetrics.LINE_BOX_RATIO]
-     * x fontSizeDp([role], [fs])`. `fontSizeDp` 는 [ROLE_FONT_SIZE_SP] 를 [DesignPreviewProfile.spToPx]
-     * 로 변환한 순수 dp(밀도 배율 제외)다.
+     * x fontSizeDp([sizeSp], [fs])`. `fontSizeDp` 는 [sizeSp] 를 [DesignPreviewProfile.spToPx] 로
+     * 변환한 순수 dp(밀도 배율 제외)다.
      *
-     * 이 함수는 GEO emit·CSS emit·Kotlin 참조가 공유해야 하는 단일 깔때기다 — 세 경로가 모두
-     * 이 함수를 경유해야 곱 순서(dp 산출 후 밀도 배율 마지막 1회)가 어긋나지 않는다. 아직
-     * [rowHeightDp]/[textSlotHeightDp] 의 소비 대상은 아니다 — 그 배선(GEO·엔진·CSS 동시
-     * 전환)은 이 참조와 별개 시점에 이뤄진다.
+     * 이 함수는 GEO emit·CSS emit·Kotlin 참조가 공유하는 단일 깔때기다 — 세 경로 모두 이 함수를
+     * 경유해야 곱 순서(dp 산출 후 밀도 배율 마지막 1회)가 어긋나지 않는다(GEO·CSS 는 role→sizeSp
+     * 매핑을 각자 원천[[ROLE_FONT_SIZE_SP]/반사 `TypeStyleToken.sizeSp`]에서 얻은 뒤 이 함수를
+     * 호출한다).
+     */
+    fun naturalLineBoxDp(sizeSp: Double, fs: Double): Double =
+        DesignPreviewFontMetrics.LINE_BOX_RATIO * DesignPreviewProfile.spToPx(sizeSp, fs, dpOnlyProfile)
+
+    /**
+     * [role] 의 자연 라인박스 dp — [ROLE_FONT_SIZE_SP] 로 역할을 fontSize sp 로 해석한 뒤
+     * [naturalLineBoxDp] 깔때기에 위임한다. [rowHeightDp]/[textSlotHeightDp] 가 이 함수를
+     * 소비한다(단일 줄 높이 항).
      *
      * @throws NoSuchElementException [role] 이 [ROLE_FONT_SIZE_SP] 에 없을 때(fail-loud)
      */
     fun naturalLineBoxDp(role: String, fs: Double): Double {
         val sizeSp = ROLE_FONT_SIZE_SP[role]
             ?: error("등재되지 않은 typescale 역할 '$role' — ROLE_FONT_SIZE_SP 갱신 필요")
-        return DesignPreviewFontMetrics.LINE_BOX_RATIO * DesignPreviewProfile.spToPx(sizeSp, fs, dpOnlyProfile)
+        return naturalLineBoxDp(sizeSp, fs)
+    }
+
+    /**
+     * [role] 의 다중 줄 가산항 dp — 줄 하나가 늘 때마다 더해지는 M3 선언 line-height sp 의
+     * [DesignPreviewProfile.spToPx] 변환값([ROLE_LINE_HEIGHT_SP] 원천). 단일 줄 자연 라인박스
+     * ([naturalLineBoxDp])와는 별개 항이다 — CSS 는 역할당 line-height 변수 하나만 가져 이
+     * 값을 별도 변수로 emit 하지 않으므로, 엔진이 다중 줄 상태의 lcRef 슬롯에만 인라인
+     * `line-height` 로 기입해 잉크 pitch 를 이 값으로 맞춘다.
+     *
+     * @throws NoSuchElementException [role] 이 [ROLE_LINE_HEIGHT_SP] 에 없을 때(fail-loud)
+     */
+    fun additiveLineHeightDp(role: String, fs: Double): Double {
+        val sp = ROLE_LINE_HEIGHT_SP[role]
+            ?: error("등재되지 않은 typescale 역할 '$role' — ROLE_LINE_HEIGHT_SP 갱신 필요")
+        return lineHeightDp(sp, fs)
     }
 
     /**
@@ -102,14 +125,16 @@ object DesignPreviewGeometryReference {
     }
 
     /**
-     * [slot] 이 [fs] 에서 차지하는 높이(dp) = `lineCount(fs) x line-height(role, fs)` —
-     * EN-1(parity 게이트)의 switchRow 내부 박스 대조도 이 함수를 직접 소비한다(산식 사본
-     * 이중화 방지, internal 노출).
+     * [slot] 이 [fs] 에서 차지하는 높이(dp) = 단일 줄이면 자연 라인박스([naturalLineBoxDp]) 그대로,
+     * 다중 줄(N≥2)이면 `naturalLineBoxDp(role, fs) + (lineCount(fs) − 1) x additiveLineHeightDp(role, fs)`
+     * — EN-1(parity 게이트)의 switchRow 내부 박스 대조도 이 함수를 직접 소비한다(산식 사본
+     * 이중화 방지, internal 노출). JS 엔진의 `textH(t, i)` 가 이식 동등성 대조 대상이다.
      */
     internal fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double {
-        val sp = ROLE_LINE_HEIGHT_SP[slot.role]
-            ?: error("등재되지 않은 typescale 역할 '${slot.role}' — ROLE_LINE_HEIGHT_SP 갱신 필요")
-        return lineCount(slot, fs) * lineHeightDp(sp, fs)
+        val lc = lineCount(slot, fs)
+        val natural = naturalLineBoxDp(slot.role, fs)
+        if (lc <= 1) return natural
+        return natural + (lc - 1) * additiveLineHeightDp(slot.role, fs)
     }
 
     /**

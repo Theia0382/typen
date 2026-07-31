@@ -9,8 +9,9 @@ import org.mozilla.javascript.Scriptable
  * 하네스 — EN-8(`DesignPreviewGeometryEngineApplyStubGateTest`)이 소비한다.
  *
  * 스텁이 제공하는 DOM 표면은 `getElementsByClassName`(node 메서드 + `document` 위임)·
- * `children`(배열)·`style.top`/`style.height`(문자열 read/write)·`hasOwnProperty`/expando
- * 뿐이다 — 프로덕션 `apply()` 가 실제로 참조하는 표면과 정확히 같다([EngineAllowlistScanner]
+ * `children`(배열)·`style.top`/`style.height`/`style.lineHeight`(문자열 read/write)·
+ * `hasOwnProperty`/expando 뿐이다 — 프로덕션 `apply()` 가 실제로 참조하는 표면과 정확히
+ * 같다([EngineAllowlistScanner]
  * `ALLOWED_GENERIC_MEMBERS` 의 "apply() 전용 DOM 표면" 부분집합).
  *
  * **스텁은 브라우저 대리가 아니다** — CSSOM·레이아웃·이벤트 없이 이 좁은 표면만 흉내 낸다.
@@ -56,6 +57,7 @@ internal class DomStubApplyHarness private constructor(
             }
             sb.append("],style:{top:").append(jsStrLit(node.styleTop))
             sb.append(",height:").append(jsStrLit(node.styleHeight))
+            sb.append(",lineHeight:").append(jsStrLit(node.styleLineHeight))
             sb.append("},children:[")
             node.children.forEachIndexed { index, child ->
                 if (index > 0) sb.append(',')

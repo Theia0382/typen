@@ -315,7 +315,9 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
      * switchRow 4요소 전담 — 제목([JsRow.els] index 0)/설명(index 1)의 top+height 를
      * [JsComputedRow.titleTop]/[JsComputedRow.titleH]/[JsComputedRow.subTop]/[JsComputedRow.subH]
      * 와, track(index 2)·thumb(index 3)의 재센터링 top 을 [JsComputedRow.trackTop]/
-     * [JsComputedRow.thumbTop] 과 대조한다.
+     * [JsComputedRow.thumbTop] 과 대조한다. 제목/설명의 인라인 `line-height`(다중 줄
+     * 잉크 인라인 기입)도 [JsComputedRow.titleLineHeight]/[JsComputedRow.subLineHeight] 와
+     * 대조한다 — `null` 기대값은 인라인 미설정(빈 문자열, CSS class 기본값 사용)을 뜻한다.
      */
     private val switchRowVerifierJs = """
         function __verifySwitchRowElements(fsToken) {
@@ -354,6 +356,14 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
               if (parseFloat(subEl.style.height) !== entry.subH) {
                 mismatches.push('s=' + s + ' r=' + r + ' sub height ' + subEl.style.height + '!=' + entry.subH);
               }
+              var expectedTitleLh = (entry.titleLineHeight === null || entry.titleLineHeight === undefined) ? '' : (entry.titleLineHeight + 'px');
+              if (titleEl.style.lineHeight !== expectedTitleLh) {
+                mismatches.push('s=' + s + ' r=' + r + ' title line-height ' + titleEl.style.lineHeight + '!=' + expectedTitleLh);
+              }
+              var expectedSubLh = (entry.subLineHeight === null || entry.subLineHeight === undefined) ? '' : (entry.subLineHeight + 'px');
+              if (subEl.style.lineHeight !== expectedSubLh) {
+                mismatches.push('s=' + s + ' r=' + r + ' sub line-height ' + subEl.style.lineHeight + '!=' + expectedSubLh);
+              }
               if (parseFloat(trackEl.style.top) !== entry.trackTop) {
                 mismatches.push('s=' + s + ' r=' + r + ' track top ' + trackEl.style.top + '!=' + entry.trackTop);
               }
@@ -379,9 +389,10 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             val originalTop = harness.evalString("$elExpr.style.top")
             val originalHeight = harness.evalString("$elExpr.style.height")
-            // F-1(TabRow 하단 구분선 +1.0dp) + F-2(outlinedButton 자기 자신의 48dp 레이아웃
-            // 슬롯 중앙 정렬 +4.0dp) 가 반영된 새 커밋 top — 131.86dp × 1.5(240dpi) = 197.79px.
-            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("197.79px")
+            // F-1(TabRow 하단 구분선 +1.0dp) + 선행 라벨 행(labelMedium 자연 라인박스
+            // 17.376dp)의 결합 성장이 반영된 새 커밋 top — 133.233dp × 1.5(240dpi) = 199.85px.
+            // 가시 높이(40dp = 60.00px)는 outlinedButton 자기 자신의 고정 치수라 무변.
+            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("199.85px")
             assertWithMessage("outlinedButton 커밋 리터럴 height 가 기대와 다르다").that(originalHeight).isEqualTo("60.00px")
 
             harness.apply(115)
@@ -408,17 +419,17 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 ".getElementsByClassName('stage')[8].getElementsByClassName('chrome-toolbar')[0].children[6]"
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
-            // F-1(구분선 +1.0dp) + F-2(선행 outlinedButton 1개의 48dp 레이아웃 슬롯, 가시
-            // 높이 40dp 대비 +8.0dp) 가 반영된 새 커밋 top — 191.86dp × 1.5(240dpi) = 287.79px.
+            // F-1(구분선 +1.0dp) + 선행 라벨·outlinedButton 행의 자연 라인박스 결합 성장이
+            // 반영된 새 커밋 top — 193.233dp × 1.5(240dpi) = 289.85px.
             assertWithMessage("divider 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("287.79px")
+                .that(preFixLiteral).isEqualTo("289.85px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(308.93999771118166)과 다르다"
-            ).that(observedTop).isEqualTo(308.93999771118166)
+                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(311.76360041427614)과 다르다"
+            ).that(observedTop).isEqualTo(311.76360041427614)
         }
     }
 
@@ -429,17 +440,17 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 ".getElementsByClassName('stage')[0].getElementsByClassName('chrome-toolbar')[0].children[7]"
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
-            // F-1(구분선 +1.0dp) 만 반영 — HOME 탭은 이 요소보다 앞서 outlinedButton/segmented
-            // 행이 없어 F-2 기여는 0. 358.29 + 1.0×1.5(240dpi) = 359.79px.
+            // F-1(구분선 +1.0dp) + 선행 라벨 행(labelMedium 자연 라인박스)의 결합 성장이
+            // 반영된 새 커밋 top — 242.613dp × 1.5(240dpi) = 363.92px.
             assertWithMessage("iconButtonRow 첫 아이콘 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("359.79px")
+                .that(preFixLiteral).isEqualTo("363.92px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(385.8899965667725)과 다르다"
-            ).that(observedTop).isEqualTo(385.8899965667725)
+                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(393.0503975143433)과 다르다"
+            ).that(observedTop).isEqualTo(393.0503975143433)
         }
     }
 
@@ -459,9 +470,10 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val preFixTop = harness.evalString("$kidExpr.style.top")
             val preFixHeight = harness.evalString("$kidExpr.style.height")
             assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) top 이 기대와 다르다").that(preFixTop).isEqualTo("0.00px")
-            // 56dp(PENTYPE_SEGMENTED_HEIGHT_DP — labelLarge 2줄+vPad 가 40dp 클램프를 넘어서
-            // 상향) × s(240dpi=1.5) = 84px — 커밋 인라인은 이미 px 로 스케일된 값이다.
-            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) height 가 기대와 다르다").that(preFixHeight).isEqualTo("84.00px")
+            // labelLarge 자연 라인박스 2줄(20.272+16.0=36.272)+vPad16=56.272dp(40dp 클램프를
+            // 넘어서 상향, `segmented()` 가 직접 산출) × s(240dpi=1.5) = 84.408px → formatPx
+            // 2자리 반올림 84.41px — 커밋 인라인은 이미 px 로 스케일된 값이다.
+            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) height 가 기대와 다르다").that(preFixHeight).isEqualTo("84.41px")
 
             harness.apply(200)
             val grownTop = harness.evalString("$kidExpr.style.top")
@@ -469,12 +481,9 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             assertWithMessage("apply(200) 후 top 이 컨테이너-상대 0(원본) 에서 벗어났다 — 좌표공간 오적용")
                 .that(grownTop).isEqualTo(preFixTop)
-            // label-large(20sp) fs=2.0 line-height 는 DesignPreviewProfile.spToPx 로 34.0dp —
-            // 최대 3줄(pressurePen/highlighter/eraser) × 34.0 + vPad 16 = 118.0dp × s(1.5) =
-            // 177.0px.
             assertWithMessage(
-                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(177.0)과 다르다"
-            ).that(grownHeight).isEqualTo(177.0)
+                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(182.47199999999998)과 다르다"
+            ).that(grownHeight).isEqualTo(182.47199999999998)
 
             harness.apply(100)
             val restoredTop = harness.evalString("$kidExpr.style.top")

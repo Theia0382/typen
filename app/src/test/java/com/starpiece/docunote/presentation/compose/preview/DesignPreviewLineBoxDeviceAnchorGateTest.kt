@@ -32,16 +32,10 @@ import org.junit.Test
  * 각 점의 판정 tolerance 는 해당 밀도의 `1/density = 160/densityDpi` dp(라운드 2회 근사의
  * 이론 상한) 다.
  *
- * # guard-first — 구모델 사전 면제
+ * # 무면제 대조
  *
- * 이 게이트가 읽는 `GEO.typescale` 은 현재 아직 구모델(line-height sp 를
- * [DesignPreviewProfile.spToPx] 로 직접 변환)이라 앵커 4점 전건이 근사 상한을 벗어난다 —
- * 면제 없이 최초 실행해 **실측**한 결과는 구모델 산출값 16.0 / 18.099998474121094(×2) /
- * 28.0dp 대 앵커 17.143 / 20.000 / 19.810 / 34.857dp 로 `|Δ|` 1.143 / 1.900 / 1.710 /
- * 6.857dp 전건 근사 상한(0.571 / 0.571 / 0.381 / 0.571dp) 초과(RED 확정). 이 사실을
- * [PRE_CONVERSION_EXEMPTION_ACTIVE] 로 명시 등재해 GREEN 종료한다 — GEO 를 자연 라인박스
- * 신모델로 재생성하는 후속 전환이 이 상수를 제거해 GREEN 전이를 관측한다. 그 전까지 이 게이트
- * 파일은 면제 상수·주석을 제외하면 바이트 무변경이어야 한다.
+ * `GEO.typescale` 은 [DesignPreviewGeometryReference.naturalLineBoxDp] 자연 라인박스 신모델을
+ * emit 한다 — 앵커 4점을 면제 없이 대조한다.
  */
 class DesignPreviewLineBoxDeviceAnchorGateTest {
 
@@ -55,35 +49,23 @@ class DesignPreviewLineBoxDeviceAnchorGateTest {
             "GEO.typescale 에 label-medium 역할이 없다"
         }
 
-        val result = evaluateAnchors(labelMediumDp, exemptionActive = PRE_CONVERSION_EXEMPTION_ACTIVE)
+        val result = evaluateAnchors(labelMediumDp)
 
         assertWithMessage(
-            "면제 밖 앵커 불일치 ${result.mismatches.size}건:\n${result.mismatches.joinToString("\n")}"
+            "앵커 불일치 ${result.mismatches.size}건:\n${result.mismatches.joinToString("\n")}"
         ).that(result.mismatches).isEmpty()
-        assertWithMessage(
-            "구모델 사전 면제 앵커 수가 예측(4=V-M1 4점 전건)과 다르다 — GEO 신모델 전환이 이 면제를 " +
-                "소거하고 GREEN 전이를 관측한다"
-        ).that(result.exemptCells).isEqualTo(4)
     }
 
     @Test
     fun `자기검증 RED — 앵커 대조가 위조된 GEO 값을 실제로 잡는다`() {
         val forgedDp = List(DesignPreviewProfile.FONT_SCALES.size) { 999.0 }
-        val result = evaluateAnchors(forgedDp, exemptionActive = false)
+        val result = evaluateAnchors(forgedDp)
         assertWithMessage("위조된 GEO 값에도 앵커 대조가 불일치를 검출하지 못했다(자기검증 실패)")
             .that(result.mismatches).isNotEmpty()
         assertWithMessage("위조 케이스는 앵커 4점 전건이 불일치해야 한다").that(result.mismatches).hasSize(4)
     }
 
     private companion object {
-
-        /**
-         * `GEO.typescale` 이 아직 구모델이라 앵커 4점 전건이 근사 상한을 벗어난다(사전 관측
-         * |Δ| 1.143~6.857dp, 클래스 KDoc 참고). GEO 를 [DesignPreviewGeometryReference.naturalLineBoxDp]
-         * 신모델로 재생성하는 후속 전환이 이 상수를 제거하고, 그 시점부터 앵커 4점은 무면제로
-         * 대조한다.
-         */
-        const val PRE_CONVERSION_EXEMPTION_ACTIVE = true
 
         data class DeviceAnchor(val fontScale: Double, val densityDpi: Int, val expectedDp: Double)
 
@@ -94,14 +76,10 @@ class DesignPreviewLineBoxDeviceAnchorGateTest {
             DeviceAnchor(fontScale = 2.0, densityDpi = 280, expectedDp = 34.857)
         )
 
-        data class AnchorResult(val mismatches: List<String>, val exemptCells: Int)
+        data class AnchorResult(val mismatches: List<String>)
 
-        fun evaluateAnchors(
-            labelMediumDp: List<Double>,
-            exemptionActive: Boolean = false
-        ): AnchorResult {
+        fun evaluateAnchors(labelMediumDp: List<Double>): AnchorResult {
             val mismatches = mutableListOf<String>()
-            var exemptCells = 0
 
             for (anchor in DEVICE_ANCHORS) {
                 val fsIndex = DesignPreviewProfile.FONT_SCALES.indexOf(anchor.fontScale)
@@ -112,15 +90,11 @@ class DesignPreviewLineBoxDeviceAnchorGateTest {
                 val delta = abs(observedDp - anchor.expectedDp)
 
                 if (delta > tolerance) {
-                    if (exemptionActive) {
-                        exemptCells++
-                    } else {
-                        mismatches += "fs=${anchor.fontScale} ds=${anchor.densityDpi} GEO=$observedDp " +
-                            "anchor=${anchor.expectedDp} |Δ|=$delta tol=$tolerance"
-                    }
+                    mismatches += "fs=${anchor.fontScale} ds=${anchor.densityDpi} GEO=$observedDp " +
+                        "anchor=${anchor.expectedDp} |Δ|=$delta tol=$tolerance"
                 }
             }
-            return AnchorResult(mismatches, exemptCells)
+            return AnchorResult(mismatches)
         }
     }
 }

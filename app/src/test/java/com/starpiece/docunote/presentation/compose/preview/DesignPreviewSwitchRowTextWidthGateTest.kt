@@ -54,9 +54,14 @@ class DesignPreviewSwitchRowTextWidthGateTest {
     }
 
     private fun widthsPxFor(html: String, cssClass: String, text: String): Set<Double> {
+        // 다중 줄(N≥2) 슬롯은 `height:...px;` 뒤에 인라인 `line-height:...px;` 가 추가로 emit
+        // 된다(`multiLineInlineLineHeightStyle`) — 단일 줄은 그 자리가 빈 문자열이라
+        // `height:...px; ` 뒤 trailing space 뿐이다. 두 경우 모두 매치하도록 그 구간을 관대하게
+        // 둔다(폭 대조 관심사와 무관한 attr 이므로 캡처하지 않는다).
         val pattern = Regex(
             """<div class="$cssClass"[^>]*style="left:[0-9.]+px; top:[0-9.]+px; """ +
-                """width:([0-9.]+)px; height:[0-9.]+px;">${Regex.escape(text)}</div>"""
+                """width:([0-9.]+)px; height:[0-9.]+px; (?:line-height:[0-9.]+px; )?">""" +
+                Regex.escape(text) + """</div>"""
         )
         val matches = pattern.findAll(html).map { it.groupValues[1].toDouble() }.toSet()
         assertWithMessage("커밋본에서 \"$text\"($cssClass) 박스를 하나도 찾지 못했다 — 정규식 형식 이상 또는 텍스트 유실")

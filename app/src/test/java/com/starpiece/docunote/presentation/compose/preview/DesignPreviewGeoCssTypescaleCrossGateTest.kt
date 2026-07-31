@@ -68,7 +68,7 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         assertWithMessage("GEO.typescale 파싱 역할 집합이 ROLE_LINE_HEIGHT_SP 8역할과 다르다")
             .that(geoTypescale.keys).isEqualTo(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys)
 
-        val cssBlocks = parseFontScaleBlocks(committedHtml)
+        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(committedHtml)
         assertWithMessage("CSS fs 오버라이드 블록이 45개(fs 9 × ds 5)가 아니다").that(cssBlocks).hasSize(45)
 
         val result = crossGateResult(geoTypescale, cssBlocks)
@@ -85,11 +85,11 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         val geo = mapOf("body-medium" to List(9) { 20.0 }) // sp=16 항등 역할이 아니라 sp=20 역할 값 20.0 고정(선형 fs=1.0 앵커에서 항등)
         val fsToken = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()
         val ds = DesignPreviewProfile.BASE.densityDpi
-        val goodCss = mapOf(FsBlockKey(fsToken, ds) to mapOf("body-medium" to (20.0 * DesignPreviewProfile.BASE.scalePxPerDp).formatPx()))
+        val goodCss = mapOf(CssTypescaleLineHeightParser.FsBlockKey(fsToken, ds) to mapOf("body-medium" to (20.0 * DesignPreviewProfile.BASE.scalePxPerDp).formatPx()))
         val sanity = crossGateResult(geo, goodCss)
         assertWithMessage("사전조건 — 정상 값은 불일치가 없어야 한다").that(sanity.mismatches).isEmpty()
 
-        val corruptedCss = mapOf(FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
+        val corruptedCss = mapOf(CssTypescaleLineHeightParser.FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
         val corrupted = crossGateResult(geo, corruptedCss)
         assertWithMessage("위조된 CSS 값에도 crossGateResult 가 불일치를 검출하지 못했다(자기검증 실패)")
             .that(corrupted.mismatches).isNotEmpty()
@@ -106,7 +106,7 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         val fsToken = 200
         val ds = DesignPreviewProfile.BASE.densityDpi
         val geo = mapOf("body-medium" to List(9) { 20.0 })
-        val corruptedCss = mapOf(FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
+        val corruptedCss = mapOf(CssTypescaleLineHeightParser.FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
 
         val result = crossGateResult(geo, corruptedCss, fsIndexOverride = DesignPreviewProfile.FONT_SCALES.indexOf(2.0))
         assertWithMessage("구 F-3 면제 조합의 불일치가 검출되지 않았다(면제 소거 회귀)")
@@ -117,9 +117,9 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
 
     @Test
     fun `root 기본점 line-height 8역할이 fs=100 ds=280 CSS 오버라이드 블록과 문자열 등호다`() {
-        val rootValues = parseRootLineHeights(committedHtml)
-        val cssBlocks = parseFontScaleBlocks(committedHtml)
-        val baseKey = FsBlockKey(
+        val rootValues = CssTypescaleLineHeightParser.parseRootLineHeights(committedHtml)
+        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(committedHtml)
+        val baseKey = CssTypescaleLineHeightParser.FsBlockKey(
             fsToken = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken(),
             densityDpi = DesignPreviewProfile.BASE.densityDpi
         )
@@ -143,9 +143,9 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
             "{ --md-sys-typescale-body-medium-line-height: 28.00px; }"
         val forged = forgedRoot + forgedBase
 
-        val rootValues = parseRootLineHeights(forged)
-        val cssBlocks = parseFontScaleBlocks(forged)
-        val baseBlock = requireNotNull(cssBlocks[FsBlockKey(100, 280)])
+        val rootValues = CssTypescaleLineHeightParser.parseRootLineHeights(forged)
+        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(forged)
+        val baseBlock = requireNotNull(cssBlocks[CssTypescaleLineHeightParser.FsBlockKey(100, 280)])
         assertWithMessage(":root 위조 값이 fs=100/ds=280 블록 값과 우연히 같으면 자기검증이 무의미하다")
             .that(rootValues.getValue("body-medium")).isNotEqualTo(baseBlock.getValue("body-medium"))
     }
@@ -158,46 +158,17 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         /** `--md-sys-typescale-<role>-line-height` 원시 토큰(선언·`var()` 소비 전수) 정규식. */
         val ROLE_LINE_HEIGHT_TOKEN_REGEX = Regex("""--md-sys-typescale-[a-z-]+-line-height""")
 
-        /** `:root { ... }` 블록 안의 `-line-height` 선언을 (role → "N.NNpx") 로 파싱한다. */
-        fun parseRootLineHeights(html: String): Map<String, String> {
-            val start = html.indexOf(":root {")
-            check(start >= 0) { ":root 블록 시작을 찾지 못했다" }
-            val end = html.indexOf("\n}", start)
-            check(end >= 0) { ":root 블록 종료를 찾지 못했다" }
-            val body = html.substring(start, end)
-            return Regex("""--md-sys-typescale-([a-z-]+)-line-height:\s*([0-9.]+px);""")
-                .findAll(body)
-                .associate { it.groupValues[1] to it.groupValues[2] }
-        }
-
-        /**
-         * `body.viewer-fs-{F} .viewer-chrome .stage--ds-{D} { ... }` 블록 전수를 (fs,ds) →
-         * (role → "N.NNpx") 로 파싱한다 — 블록 본문은 단순 변수 선언만 담아 중괄호 중첩이
-         * 없으므로 `[^}]*` 로 안전하다([DesignPreviewFontScaleBlockGateTest] 의 fsBlockRegex 와
-         * 동형 셀렉터 패턴).
-         */
-        fun parseFontScaleBlocks(html: String): Map<FsBlockKey, Map<String, String>> {
-            val blockRegex = Regex("""(?m)^body\.viewer-fs-(\d+) \.viewer-chrome \.stage--ds-(\d+) \{([^}]*)}""")
-            val varRegex = Regex("""--md-sys-typescale-([a-z-]+)-line-height:\s*([0-9.]+px);""")
-            return blockRegex.findAll(html).associate { m ->
-                val fsToken = m.groupValues[1].toInt()
-                val densityDpi = m.groupValues[2].toInt()
-                val vars = varRegex.findAll(m.groupValues[3]).associate { it.groupValues[1] to it.groupValues[2] }
-                FsBlockKey(fsToken, densityDpi) to vars
-            }
-        }
-
         data class CrossGateResult(val checkedCells: Int, val mismatches: List<String>)
 
         /**
          * [geoTypescale]([role → dp 배열, [DesignPreviewProfile.FONT_SCALES] 순서])과
-         * [cssBlocks]([FsBlockKey] → role → CSS 값 문자열)을 대조하는 판정 본체 — 실검사와
-         * 자기검증이 공유하는 유일한 지점이다. [fsIndexOverride] 가 있으면 그 인덱스 하나만
-         * 검사한다(자기검증에서 특정 fs 조합만 겨냥할 때 사용).
+         * [cssBlocks]([CssTypescaleLineHeightParser.FsBlockKey] → role → CSS 값 문자열)을
+         * 대조하는 판정 본체 — 실검사와 자기검증이 공유하는 유일한 지점이다. [fsIndexOverride]
+         * 가 있으면 그 인덱스 하나만 검사한다(자기검증에서 특정 fs 조합만 겨냥할 때 사용).
          */
         fun crossGateResult(
             geoTypescale: Map<String, List<Double>>,
-            cssBlocks: Map<FsBlockKey, Map<String, String>>,
+            cssBlocks: Map<CssTypescaleLineHeightParser.FsBlockKey, Map<String, String>>,
             fsIndexOverride: Int? = null
         ): CrossGateResult {
             val mismatches = mutableListOf<String>()
@@ -224,6 +195,4 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
             return CrossGateResult(checkedCells, mismatches)
         }
     }
-
-    private data class FsBlockKey(val fsToken: Int, val densityDpi: Int)
 }

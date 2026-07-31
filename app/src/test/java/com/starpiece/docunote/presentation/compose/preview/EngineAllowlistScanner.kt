@@ -41,20 +41,25 @@ internal object EngineAllowlistScanner {
      */
     private val ALLOWED_GENERIC_MEMBERS = setOf(
         // GEO 데이터 스키마 필드
-        "fsTokens", "typescale", "lineCounts", "sections", "tabBandByLc", "tabBandDeltaDp",
+        "fsTokens", "baseFsIndex", "typescale", "typescaleLine", "lineCounts", "sections",
+        "tabBandByLc", "tabBandDeltaDp",
         "s", "mode", "pad", "tabs", "rows", "centerY",
         "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "fl", "n", "addr", "titleAddr", "subAddr", "r", "l",
         "els", "o", "dy", "m",
         // segmented 2단 서수 중첩 셀(D74=A) — GEO els[].kids[].ci/m + compute() 산출 els[].kids[].height
         "kids", "ci",
-        // compute() 산출 필드
+        // compute() 산출 필드 — titleLineHeight/subLineHeight 는 다중 줄(N≥2) switchRow 슬롯의
+        // 인라인 line-height 재기입값(null 이면 미기입).
         "top", "height", "titleTop", "titleH", "subTop", "subH", "bandH", "trackTop", "thumbTop",
+        "titleLineHeight", "subLineHeight",
         // ES5 표준 배열/객체/문자열 멤버
         "length", "push", "hasOwnProperty", "indexOf", "substring",
         // apply() 전용 DOM 표면 + 캐시 마커 — `children` 은 element-only live HTMLCollection
         // 이라 공백 텍스트 노드가 서수에 섞이지 않는다(childNodes 와 달리 문서 순서 서수가
-        // element 만으로 완전 결정 — positional order-manifest 결정성의 근거).
-        "style", "children", "__dnT", "__dnH", "getElementsByClassName", "getElementsByTagName",
+        // element 만으로 완전 결정 — positional order-manifest 결정성의 근거). `__dnLh`/
+        // `style.lineHeight` 는 다중 줄 switchRow 슬롯의 인라인 line-height 왕복 캐시.
+        "style", "children", "__dnT", "__dnH", "__dnLh", "lineHeight",
+        "getElementsByClassName", "getElementsByTagName",
         // 엔진 export 멤버
         "compute", "apply"
     )

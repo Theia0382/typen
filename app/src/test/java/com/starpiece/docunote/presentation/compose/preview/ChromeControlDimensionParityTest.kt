@@ -549,9 +549,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CY3 — INSERT "이미지" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 95.86(CY1 KDoc 근거 동일, F-1 구분선
-     * +1.0 반영) →(라벨16+16) 버튼 top 127.86 →(레이아웃 슬롯 48+16, F-2 —
+     * +1.0 반영) →(라벨 자연 라인박스 17.376+16) 버튼 top 129.236 →(레이아웃 슬롯 48+16, F-2 —
      * `OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP`. 가시 높이 40dp 가 아니라 슬롯 48dp 로
-     * 전진한다) 구분선 top 191.86 →(1+16) "이미지" 208.86dp = 365.51px. 실노드 y 축은
+     * 전진한다) 구분선 top 193.236 →(1+16) "이미지" 210.236dp = 367.91px. 실노드 y 축은
      * Robolectric 텍스트 메트릭 비신뢰로 오라클 대상에서 제외되지만, 이 축은 텍스트 메트릭이
      * 아니라 고정 dp spacedBy 파생 결정값이라 목업 측에서 독립적으로 pin 가능하다.
      */
@@ -562,9 +562,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = insertDefault.lines().single { ">이미지</div>" in it }
 
-        assertWithMessage("CY3 — INSERT \"이미지\" 라벨 top 이 208.86dp(365.51px) 가 아니다")
+        assertWithMessage("CY3 — INSERT \"이미지\" 라벨 top 이 210.236dp(367.91px) 가 아니다")
             .that(label)
-            .contains("top:365.51px")
+            .contains("top:367.91px")
     }
 
     /**
@@ -743,8 +743,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * Cursor spacedBy(12) 세로 리듬 모델 손계산 체인 — 95.86(Cursor 진입 y — 실 탭 밴드
      * fs=1.0 높이 78.86dp + 실 `TabRow` 하단 구분선 두께 1.0dp(F-1,
      * `TAB_ROW_DIVIDER_HEIGHT_DP`) + 16dp, `tabs.layout` 이 fs=1.0 에서도 3줄로 접혀 고정
-     * 64dp 가 아니다) →(라벨16+12) 드롭다운 top 123.86 →(56+12) spacer top 191.86 →(4+12)
-     * "서식" 207.86dp = 363.76px.
+     * 64dp 가 아니다) →(라벨 자연 라인박스 17.376+12) 드롭다운 top 125.236 →(56+12) spacer
+     * top 193.236 →(4+12) "서식" 209.236dp = 366.16px. 라벨 행 높이는 labelMedium 자연
+     * 라인박스(1.448×12sp=17.376dp, `DesignPreviewChromeMockupGenerator.label` 참고)다.
      */
     @Test
     fun CY1_homeFormatLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -753,19 +754,19 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = homeDefault.lines().single { ">서식</div>" in it }
 
-        assertWithMessage("CY1 — HOME \"서식\" 라벨 top 이 207.86dp(363.76px) 가 아니다")
+        assertWithMessage("CY1 — HOME \"서식\" 라벨 top 이 209.236dp(366.16px) 가 아니다")
             .that(label)
-            .contains("top:363.76px")
+            .contains("top:366.16px")
     }
 
     /**
      * CY2 — DRAW "펜 타입" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 95.86(CY1 KDoc 근거 동일)
-     * →(라벨16+16) 스위치 top 127.86 →(68+16) spacer top 211.86 →(8+16) "펜 타입"
-     * 235.86dp = 412.76px. 스위치 행 68dp 는 실기기 재확정 곡선(`draw.switch0.subtitle`
-     * 이 fs=1.0 에서도 2줄)에 따른 분해-유래 값(제목 20+설명 2줄 32+vPad16=68 —
-     * `DesignPreviewChromeMockupGenerator.drawTabContent` 참고)이다.
+     * →(라벨 17.376+16) 스위치 top 129.236 →(69.648+16) spacer top 214.884 →(8+16) "펜 타입"
+     * 238.884dp = 418.05px. 스위치 행 69.648dp = 제목(bodyMedium 자연 라인박스 20.272) +
+     * 설명(bodySmall 자연 라인박스 17.376 + 다중 줄 가산항 16, 2줄) + vPad16 = 69.648
+     * (`DesignPreviewChromeMockupGenerator.switchRow` 가 직접 산출).
      */
     @Test
     fun CY2_drawPenTypeLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -774,17 +775,17 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = drawDefault.lines().single { ">펜 타입</div>" in it }
 
-        assertWithMessage("CY2 — DRAW \"펜 타입\" 라벨 top 이 235.86dp(412.76px) 가 아니다")
+        assertWithMessage("CY2 — DRAW \"펜 타입\" 라벨 top 이 238.884dp(418.05px) 가 아니다")
             .that(label)
-            .contains("top:412.76px")
+            .contains("top:418.05px")
     }
 
     /**
      * CY4 — LAYOUT "방향" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 95.86(CY1 KDoc 근거 동일)
-     * →(라벨16+16) 드롭다운 top 127.86 →(56+16) 구분선 top 199.86 →(1+16) "방향"
-     * 216.86dp = 379.51px.
+     * →(라벨 17.376+16) 드롭다운 top 129.236 →(56+16) 구분선 top 201.236 →(1+16) "방향"
+     * 218.236dp = 381.91px.
      */
     @Test
     fun CY4_layoutOrientationLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -793,17 +794,18 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = layoutDefault.lines().single { ">방향</div>" in it }
 
-        assertWithMessage("CY4 — LAYOUT \"방향\" 라벨 top 이 216.86dp(379.51px) 가 아니다")
+        assertWithMessage("CY4 — LAYOUT \"방향\" 라벨 top 이 218.236dp(381.91px) 가 아니다")
             .that(label)
-            .contains("top:379.51px")
+            .contains("top:381.91px")
     }
 
     /**
      * CY5 — HOME "텍스트 색상" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(12) 손계산 체인 — "서식" 207.86(CY1 KDoc 근거) →(라벨16+12)
-     * BIUS 슬롯 top 235.86 →(48+12) spacer(`HomeTab.kt:197`) top 295.86 →(8+12) "정렬"
-     * 315.86 →(16+12) spacer(`:208`) 343.86 →(8+12) "텍스트 색상" 363.86dp = 636.76px.
+     * Cursor spacedBy(12) 손계산 체인 — "서식" 209.236(CY1 KDoc 근거) →(라벨 17.376+12)
+     * BIUS 슬롯 top 238.612 →(48+12) spacer(`HomeTab.kt:197`) top 298.612 →(8+12) "정렬"
+     * 318.612 →(라벨 17.376+12) spacer(`:208`) 348.0 →(8+12) "텍스트 색상" 367.988dp =
+     * 643.98px.
      */
     @Test
     fun CY5_homeTextColorLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -812,20 +814,20 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = homeDefault.lines().single { ">텍스트 색상</div>" in it }
 
-        assertWithMessage("CY5 — HOME \"텍스트 색상\" 라벨 top 이 363.86dp(636.76px) 가 아니다")
+        assertWithMessage("CY5 — HOME \"텍스트 색상\" 라벨 top 이 367.988dp(643.98px) 가 아니다")
             .that(label)
-            .contains("top:636.76px")
+            .contains("top:643.98px")
     }
 
     /**
      * CY6 — INSERT "선 색상" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 손계산 체인 — 95.86(CY1 KDoc 근거) →(라벨16+16) 버튼1("페이지
-     * 나누기") top 127.86 →(레이아웃 슬롯 48+16, F-2) 구분선 top 191.86 →(1+16) "이미지"
-     * 208.86(CY3 KDoc 근거와 동일) →(16+16) 버튼2("갤러리에서 선택") top 240.86 →(48+16,
-     * F-2) 구분선 top 304.86 →(1+16) "도형 타입" 321.86 →(16+16) grid 1행 top 353.86
-     * →(행 피치 54+8) 2행 top 415.86 →(54+16) spacer(`InsertTab.kt:261`) top 485.86
-     * →(8+16) "선 색상" 509.86dp = 892.26px.
+     * Cursor spacedBy(16) 손계산 체인 — 95.86(CY1 KDoc 근거) →(라벨 17.376+16) 버튼1("페이지
+     * 나누기") top 129.236 →(레이아웃 슬롯 48+16, F-2) 구분선 top 193.236 →(1+16) "이미지"
+     * 210.236(CY3 KDoc 근거와 동일) →(라벨 17.376+16) 버튼2("갤러리에서 선택") top 243.612
+     * →(48+16, F-2) 구분선 top 307.612 →(1+16) "도형 타입" 324.612 →(라벨 17.376+16) grid 1행
+     * top 357.988 →(행 피치 54+8) 2행 top 419.988 →(54+16) spacer(`InsertTab.kt:261`) top
+     * 489.988 →(8+16) "선 색상" 513.988dp = 899.48px.
      */
     @Test
     fun CY6_insertLineColorLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -834,18 +836,19 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = insertDefault.lines().single { ">선 색상</div>" in it }
 
-        assertWithMessage("CY6 — INSERT \"선 색상\" 라벨 top 이 509.86dp(892.26px) 가 아니다")
+        assertWithMessage("CY6 — INSERT \"선 색상\" 라벨 top 이 513.988dp(899.48px) 가 아니다")
             .that(label)
-            .contains("top:892.26px")
+            .contains("top:899.48px")
     }
 
     /**
      * CY7 — INSERT "채우기" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 손계산 체인(CY6 에서 이어짐) — "선 색상" 509.86 →(라벨16+16) 스와치
-     * 행 top 541.86 →(36+16) 값 행 top 593.86 →(16+16) 슬라이더 top 625.86 →(44+16) "선 패턴"
-     * 685.86 →(16+16) 세그먼트 top 717.86 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:400`)
-     * top 781.86 →(4+16) "채우기" 801.86dp = 1403.26px.
+     * Cursor spacedBy(16) 손계산 체인(CY6 에서 이어짐) — "선 색상" 513.988 →(라벨 17.376+16)
+     * 스와치 행 top 547.364 →(36+16) 값 행 top 599.364 →(값 행도 라벨과 같은 자연 라인박스
+     * 17.376+16) 슬라이더 top 632.74 →(44+16) "선 패턴" 692.74 →(라벨 17.376+16) 세그먼트 top
+     * 726.116 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:400`) top 790.116 →(4+16)
+     * "채우기" 810.116dp = 1417.70px.
      */
     @Test
     fun CY7_insertFillLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -854,18 +857,19 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = insertDefault.lines().single { ">채우기</div>" in it }
 
-        assertWithMessage("CY7 — INSERT \"채우기\" 라벨 top 이 801.86dp(1403.26px) 가 아니다")
+        assertWithMessage("CY7 — INSERT \"채우기\" 라벨 top 이 810.116dp(1417.70px) 가 아니다")
             .that(label)
-            .contains("top:1403.26px")
+            .contains("top:1417.70px")
     }
 
     /**
      * CY8 — INSERT_SOLID_FILL 채우기 스와치 행 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 801.86 →(라벨16+16) 세그먼트
-     * top 833.86 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:434`) top 897.86 →(4+16)
-     * 채우기 스와치 행 917.86dp = 1606.26px. SOLID 변형의 `chrome-swatch` 는 선 색상 5 +
-     * 채우기 5 = 10건이고 채우기 행은 후반 5건(동일 top)이라 마지막 라인으로 검사한다.
+     * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 810.116 →(라벨 17.376+16)
+     * 세그먼트 top 843.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:434`) top
+     * 907.492 →(4+16) 채우기 스와치 행 927.492dp = 1623.11px. SOLID 변형의 `chrome-swatch`
+     * 는 선 색상 5 + 채우기 5 = 10건이고 채우기 행은 후반 5건(동일 top)이라 마지막 라인으로
+     * 검사한다.
      */
     @Test
     fun CY8_insertSolidFillSwatchRowTopPxPinMatchesSpacedByHandCalc() {
@@ -876,22 +880,23 @@ class ChromeControlDimensionParityTest : BaseTest() {
         assertWithMessage("CY8 — INSERT_SOLID_FILL chrome-swatch 라인 수(선 5 + 채우기 5 = 10)가 예상과 다르다")
             .that(lines).hasSize(10)
 
-        assertWithMessage("CY8 — 채우기 스와치 행 top 이 917.86dp(1606.26px) 가 아니다")
+        assertWithMessage("CY8 — 채우기 스와치 행 top 이 927.492dp(1623.11px) 가 아니다")
             .that(lines.last())
-            .contains("top:1606.26px")
+            .contains("top:1623.11px")
     }
 
     /**
      * CY9 — INSERT_IMAGE_SELECTED "⛶ 자르기" 버튼 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 손계산 체인 — spacer(`InsertTab.kt:261`) 후 "테두리"
-     * 509.86(CY6 KDoc 근거로 anchor 상향) →(라벨16+16) 세그먼트 top 541.86 →(레이아웃 슬롯
-     * 48+16, F-2) "테두리 색상" 605.86 →(16+16) 스와치 행 top 637.86 →(36+16) 값 행 top
-     * 689.86 →(16+16) 슬라이더 top 721.86 →(44+16) "테두리 패턴" 781.86 →(16+16) 세그먼트 top
-     * 813.86 →(48+16, F-2) spacer(`InsertTab.kt:277`) top 897.86 →(4+16) "⛶ 자르기" 버튼
-     * 슬롯 top 917.86, 그 안에서 가시 박스(40dp)가 중앙 정렬되어 `(48−40)/2=4.0` 만큼
-     * 아래로 밀린 901.86dp = 1578.26px 가 이 버튼 자신의 가시 top 이다(F-2 — 버튼 자기
-     * 자신도 outlinedButton 이라 레이아웃 슬롯 대비 중앙 정렬 대상).
+     * 513.988(CY6 KDoc 근거로 anchor 상향) →(라벨 17.376+16) 세그먼트 top 547.364 →(레이아웃
+     * 슬롯 48+16, F-2) "테두리 색상" 611.364 →(라벨 17.376+16) 스와치 행 top 644.74 →(36+16)
+     * 값 행 top 696.74 →(값 행도 라벨과 같은 자연 라인박스 17.376+16) 슬라이더 top 730.116
+     * →(44+16) "테두리 패턴" 790.116 →(라벨 17.376+16) 세그먼트 top 823.492 →(48+16, F-2)
+     * spacer(`InsertTab.kt:277`) top 887.492 →(4+16) "⛶ 자르기" 버튼 슬롯 top 907.492, 그
+     * 안에서 가시 박스(40dp)가 중앙 정렬되어 `(48−40)/2=4.0` 만큼 아래로 밀린 911.492dp =
+     * 1595.11px 가 이 버튼 자신의 가시 top 이다(F-2 — 버튼 자기 자신도 outlinedButton 이라
+     * 레이아웃 슬롯 대비 중앙 정렬 대상).
      */
     @Test
     fun CY9_insertImageCropButtonTopPxPinMatchesSpacedByHandCalc() {
@@ -906,9 +911,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .that(button)
             .contains(DesignPreviewChromeMockupGenerator.ICON_D_CROP)
 
-        assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 901.86dp(1578.26px) 가 아니다")
+        assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 911.492dp(1595.11px) 가 아니다")
             .that(button)
-            .contains("top:1578.26px")
+            .contains("top:1595.11px")
     }
 
     /**
