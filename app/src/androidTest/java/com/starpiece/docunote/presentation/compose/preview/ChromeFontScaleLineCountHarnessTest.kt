@@ -13,12 +13,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -219,11 +224,19 @@ import kotlin.math.abs
  * # 그리드 행 수 계측 축
  *
  * [measureShapeGridRowCount] 는 [group1] 이 호스팅하는 실 `InsertTab` 도형 타입 그리드
- * ([SHAPE_TYPE_LABELS] 6개 라벨)의 `boundsInRoot.top` 을 라벨별로 읽어 근접 그룹으로 묶어
- * 행 수를 구조적으로 산정한다(같은 행의 버튼은 높이가 같아 top 이 실질적으로 같다 — 라벨
- * 사이 간격이 [ROW_GROUPING_EPSILON_PX] 를 넘으면 다른 행으로 판정). fs 가 커지면 버튼 폭이
- * 넓어져 `FlowRow(maxItemsInEachRow = 3)` 의 실제 줄바꿈 수가 바뀌므로, 이 축은 fs 9토큰의
- * 행 수만 채취한다(열 배치는 dp 공간에서 결정되므로 밀도 축은 불요).
+ * ([SHAPE_TYPE_LABELS] 6개 라벨)의 `boundsInRoot.top` 을 [shapeGridLabelTop] 으로 라벨별로 읽어
+ * 근접 그룹으로 묶어 행 수를 구조적으로 산정한다(같은 행의 버튼은 높이가 같아 top 이 실질적으로
+ * 같다 — 라벨 사이 간격이 [ROW_GROUPING_EPSILON_PX] 를 넘으면 다른 행으로 판정). fs 가 커지면
+ * 버튼 폭이 넓어져 `FlowRow(maxItemsInEachRow = 3)` 의 실제 줄바꿈 수가 바뀌므로, 이 축은 fs
+ * 9토큰의 행 수만 채취한다(열 배치는 dp 공간에서 결정되므로 밀도 축은 불요). `maxItemsInEachRow
+ * = 3` 은 라벨 6개를 폭과 무관하게 최소 [MIN_SHAPE_GRID_ROWS](=ceil(6/3)=2)행으로 강제
+ * wrap 하는 구조 하한이라, [measureShapeGridRowCount] 는 이 하한 미달을 즉시 fail-loud 한다.
+ * [shapeGridLabelTop] 은 질의를 `hasAnyAncestor(selectableGroup 마커)` 로 그 그리드 서브트리에
+ * 한정하고 `assertIsDisplayed()` 로 노드가 실제 배치·부착됐음을 먼저 단언한 뒤 `boundsInRoot` 가
+ * `Rect.Zero` 가 아님을 확인한다 — `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가
+ * 미부착 상태면 조용히 `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어
+ * 배치 여부와 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이
+ * 단언들이 그 미부착 상태를 fail-loud 로 승격한다.
  *
  * # 결과 채널 — JSON
  *
@@ -258,8 +271,8 @@ import kotlin.math.abs
  *
  * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
  * + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯 × 9토큰 + 그리드 행 수 9토큰 +
- * 측정 20행 전건의 곡선 단조 비감소)를 통과하지 못하면 [writeJsonResults] 는 JSON 을 기록하지
- * 않고 즉시 실패한다.
+ * 측정 20행 전건의 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지 못하면
+ * [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -664,17 +677,59 @@ class ChromeFontScaleLineCountHarnessTest {
     }
 
     /**
-     * 실 `InsertTab` 도형 타입 그리드([SHAPE_TYPE_LABELS] 6라벨)의 `boundsInRoot.top` 을 읽어
-     * 근접 그룹으로 묶어 행 수를 반환한다. 같은 행의 버튼은 아이콘·라벨 구조가 동일해 높이가
-     * 같으므로 라벨 자신의 top 이 실질적으로 같다 — [ROW_GROUPING_EPSILON_PX] 이내 차이는 같은
-     * 행, 초과하면 다른 행으로 판정한다.
+     * 실 `InsertTab` 도형 타입 그리드([SHAPE_TYPE_LABELS] 6라벨)의 `boundsInRoot.top` 을
+     * [shapeGridLabelTop] 으로 읽어 근접 그룹으로 묶어 행 수를 반환한다. 같은 행의 버튼은
+     * 아이콘·라벨 구조가 동일해 높이가 같으므로 라벨 자신의 top 이 실질적으로 같다 —
+     * [ROW_GROUPING_EPSILON_PX] 이내 차이는 같은 행, 초과하면 다른 행으로 판정한다.
+     *
+     * `InsertTab.kt` 의 `FlowRow(maxItemsInEachRow = 3)` 는 라벨 6개를 폭과 무관하게 최소
+     * [MIN_SHAPE_GRID_ROWS](=ceil(6/3)=2)행으로 강제 wrap 하는 구조 하한이다 — 산정 행 수가
+     * 이 하한 미만이면 라벨 조회가 그리드를 벗어났거나 bounds 가 유효하지 않게 읽혔다는
+     * 구조적 증거이므로 즉시 fail-loud 한다.
      */
     private fun measureShapeGridRowCount(): Int {
-        val tops = SHAPE_TYPE_LABELS.map { label ->
-            composeTestRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
-        }
-        return countDistinctRows(tops)
+        // 직전 lineCount/boxHeight 계측(semantics action 호출)이 남긴 보류 상태를 걷어내
+        // boundsInRoot 가 실제 배치된 좌표를 읽도록 재동기화한다.
+        composeTestRule.waitForIdle()
+        val tops = SHAPE_TYPE_LABELS.map { label -> shapeGridLabelTop(label) }
+        val rows = countDistinctRows(tops)
+        assertWithMessage(
+            "InsertTab 도형 타입 그리드 행 수($rows) 가 구조 하한($MIN_SHAPE_GRID_ROWS) 미만이다 — " +
+                "FlowRow(maxItemsInEachRow = 3) 는 라벨 ${SHAPE_TYPE_LABELS.size}개를 폭과 무관하게 " +
+                "최소 ceil(${SHAPE_TYPE_LABELS.size}/3)=$MIN_SHAPE_GRID_ROWS 행으로 강제 wrap 한다 — " +
+                "이 하한 미달은 라벨 조회가 그리드를 벗어났거나 boundsInRoot 가 유효하지 않게 읽혔다는 " +
+                "구조적 증거다"
+        ).that(rows).isAtLeast(MIN_SHAPE_GRID_ROWS)
+        return rows
     }
+
+    /**
+     * [label] 라벨(InsertTab 도형 타입 그리드 버튼)의 `boundsInRoot.top` 을 반환한다. 질의를
+     * `hasAnyAncestor(selectableGroup 마커)` 로 그 `FlowRow` 서브트리에 한정해(동명 라벨이 다른
+     * 화면에 신설돼도 오검출을 차단) 정확히 그리드 내부 버튼만 짚는다. `assertIsDisplayed()` 로
+     * 노드가 실제 배치·부착된 상태임을 먼저 단언한다 — `SemanticsNode.boundsInRoot` 는 노드의
+     * `NodeCoordinator` 가 미부착 상태면 조용히 `Rect.Zero` 를 반환하는 방어 동작이 있는데
+     * (`size` 는 이 방어가 없어 배치 여부와 무관하게 실측값을 반환하므로 다른 계측 축은 이
+     * 상태를 드러내지 않는다), 이 단언과 그 뒤의 zero-rect 확인이 그 미부착 상태를 fail-loud
+     * 로 승격한다.
+     */
+    private fun shapeGridLabelTop(label: String): Float {
+        val interaction = composeTestRule.onNode(
+            hasText(label) and hasAnyAncestor(isSelectableGroupMatcher()),
+            useUnmergedTree = true
+        )
+        interaction.assertIsDisplayed()
+        val bounds = interaction.fetchSemanticsNode().boundsInRoot
+        assertWithMessage(
+            "gridRowCount 계측 라벨(\"$label\") 의 boundsInRoot 가 Rect.Zero 다 — 노드가 배치되지 " +
+                "않았거나 부착 해제된 상태에서 읽혔다"
+        ).that(bounds).isNotEqualTo(Rect.Zero)
+        return bounds.top
+    }
+
+    /** `InsertTab` 도형 타입 그리드 `FlowRow` 가 호스팅하는 `Modifier.selectableGroup()` 마커를 식별하는 매처. */
+    private fun isSelectableGroupMatcher(): SemanticsMatcher =
+        SemanticsMatcher("isSelectableGroup") { it.config.contains(SemanticsProperties.SelectableGroup) }
 
     /** [tops] 를 정렬해 인접 값 차가 [epsilonPx] 를 넘는 지점마다 행을 나눠 행 수를 센다. */
     private fun countDistinctRows(tops: List<Float>, epsilonPx: Float = ROW_GROUPING_EPSILON_PX): Int {
@@ -807,6 +862,12 @@ class ChromeFontScaleLineCountHarnessTest {
 
         /** 그리드 행 그룹핑 오차 허용치(px) — 같은 행 버튼 사이 잔여 오차보다 크고 행간 간격보다 작다. */
         private const val ROW_GROUPING_EPSILON_PX = 4f
+
+        /**
+         * 도형 타입 그리드 행 수 구조 하한 — `InsertTab.kt` 의 `FlowRow(maxItemsInEachRow = 3)` 는
+         * [SHAPE_TYPE_LABELS] 6라벨을 폭과 무관하게 항상 최소 ceil(6/3)=2행으로 wrap 한다.
+         */
+        private const val MIN_SHAPE_GRID_ROWS = 2
 
         /**
          * D89=A — 이 하니스가 실제로 측정·기록하는 18행(rowId) — `ChromeFontScaleLineCounts.table`
@@ -947,9 +1008,9 @@ class ChromeFontScaleLineCountHarnessTest {
          * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
          * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯([BOX_HEIGHT_SP_SLOT_IDS]
          * 5 + [BOX_HEIGHT_MULTILINE_ROW_IDS] 2) × 9토큰 + 그리드 행 수 9토큰 + 측정 20행 전건의
-         * 곡선 단조 비감소)를 통과하지 못하거나 witness 축①의 관측 9토큰(tabs.insert/tabs.layout
-         * 각) 중 하나라도 실패로 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud —
-         * 부분/오염 산출물을 남기지 않는다).
+         * 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지 못하거나 witness
+         * 축①의 관측 9토큰(tabs.insert/tabs.layout 각) 중 하나라도 실패로 기록됐으면 JSON 을
+         * 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지 않는다).
          */
         @JvmStatic
         @AfterClass
@@ -979,15 +1040,21 @@ class ChromeFontScaleLineCountHarnessTest {
                 row != null && FS_TOKENS.all { it in row }
             }
             val gridRowCountComplete = FS_TOKENS.all { it in HarnessResults.gridRowCount }
+            // gridRowCount 자신도 lineCount 행들과 동일한 구조적 불변식(Activity 재생성 경합 등으로
+            // fs 증가에도 행 수가 줄어드는 결과는 물리적으로 불가능하다)의 대상이다 — 기존
+            // isLineCountCurveNonDecreasing 을 그대로 재사용한다(Map<Int, Int> 형태 동일).
+            val gridRowCountNonDecreasing = isLineCountCurveNonDecreasing(HarnessResults.gridRowCount, FS_TOKENS)
 
             check(
                 rowsComplete && controlsComplete && axis2Complete && curvesNonDecreasing &&
-                    boxHeightComplete && gridRowCountComplete && !HarnessResults.axis1Failed
+                    boxHeightComplete && gridRowCountComplete && gridRowCountNonDecreasing &&
+                    !HarnessResults.axis1Failed
             ) {
                 "하니스 계측이 불완전하거나 교정 축이 실패했다 — JSON 을 기록하지 않는다. " +
                     "rowsComplete=$rowsComplete controlsComplete=$controlsComplete " +
                     "axis2Complete=$axis2Complete curvesNonDecreasing=$curvesNonDecreasing " +
                     "boxHeightComplete=$boxHeightComplete gridRowCountComplete=$gridRowCountComplete " +
+                    "gridRowCountNonDecreasing=$gridRowCountNonDecreasing " +
                     "axis1Failed=${HarnessResults.axis1Failed} axis2Verified=${HarnessResults.axis2Verified}"
             }
 
