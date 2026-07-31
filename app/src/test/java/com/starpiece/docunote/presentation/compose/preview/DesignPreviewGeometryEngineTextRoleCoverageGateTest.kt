@@ -576,9 +576,12 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 여부는 fs·밀도에 따라 갈리므로 손계산 유도가 아니라 실행 결과 자체가 SSoT다). 세그먼트
          * pentype·switchRow S4·탭 밴드 높이가 실기기 재확정 곡선을 반영해 커지면서 chainBottom
          * 예산 초과(면제) 조합이 늘어 이 값이 축소됐다 — 실 콘텐츠 성장이 예산을 더 자주
-         * 넘어서는 현상 자체는 별도 대응 대상이지 이 pin 의 결함이 아니다.
+         * 넘어서는 현상 자체는 별도 대응 대상이지 이 pin 의 결함이 아니다. F-1(TabRow 하단
+         * 구분선 +1.0dp) + F-2(outlinedButton/segmented 48dp 레이아웃 슬롯) 반영으로 콘텐츠
+         * 진입 y·행 진행이 더 커져 예산 초과 조합이 다시 늘었고(6958→6800), 그만큼 요소 검사
+         * 스코프가 좁아졌다.
          */
-        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6958
+        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6800
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9

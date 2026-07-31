@@ -48,13 +48,13 @@ import org.junit.Test
  * 결과도 관측 이전에 옮겨 적어 고정했다.
  *
  * - **witness 1 — divider**: INSERT_DEFAULT@240dpi light(chrome stage 서수 8, `chrome-toolbar`
- *   직속 서수 6 — 탭 4 + label + outlinedButton 다음). 커밋 리터럴(fs=1.0) `top:228.00px`
- *   (`docs/design-preview/index.html:2813`). fs=115 기대값(`compute(115)` 섹션 4 행 2)
- *   `267.14999771118164px`.
+ *   직속 서수 6 — 탭 4 + label + outlinedButton 다음). 커밋 리터럴(fs=1.0) `top:287.79px`(F-1
+ *   구분선 +1.0dp + F-2 선행 outlinedButton 1개의 48dp 레이아웃 슬롯 +8.0dp 반영). fs=115
+ *   기대값(`compute(115)`) `308.93999699999995px`.
  * - **witness 2 — iconButtonRow 첫 아이콘("B")**: HOME_DEFAULT@240dpi light(chrome stage 서수
- *   0, `chrome-toolbar` 직속 서수 7). 커밋 리터럴(fs=1.0) `top:312.00px`
- *   (`docs/design-preview/index.html:2422`). fs=115 기대값(`compute(115)` 섹션 0 행 4 top
- *   `350.09999656677246` + dyDp(4.0)×s(1.5)=6.0) = `356.09999656677246px`.
+ *   0, `chrome-toolbar` 직속 서수 7). 커밋 리터럴(fs=1.0) `top:359.79px`(F-1 구분선 +1.0dp
+ *   만 반영 — HOME 탭은 선행 outlinedButton/segmented 가 없어 F-2 기여 0). fs=115 기대값
+ *   (`compute(115)`) `386.03999500000003px`.
  *
  * 전 요소 전파 도입 이전 HEAD(이 게이트 신설 시점)에서 두 witness 모두 `apply(115)` 후에도
  * top 이 fs=1.0 커밋 리터럴 그대로 남아 기대값과 불일치했다 — 당시 `applyToolbarSection` 이
@@ -379,7 +379,9 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             val originalTop = harness.evalString("$elExpr.style.top")
             val originalHeight = harness.evalString("$elExpr.style.height")
-            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("190.29px")
+            // F-1(TabRow 하단 구분선 +1.0dp) + F-2(outlinedButton 자기 자신의 48dp 레이아웃
+            // 슬롯 중앙 정렬 +4.0dp) 가 반영된 새 커밋 top — 131.86dp × 1.5(240dpi) = 197.79px.
+            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("197.79px")
             assertWithMessage("outlinedButton 커밋 리터럴 height 가 기대와 다르다").that(originalHeight).isEqualTo("60.00px")
 
             harness.apply(115)
@@ -406,15 +408,17 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 ".getElementsByClassName('stage')[8].getElementsByClassName('chrome-toolbar')[0].children[6]"
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
+            // F-1(구분선 +1.0dp) + F-2(선행 outlinedButton 1개의 48dp 레이아웃 슬롯, 가시
+            // 높이 40dp 대비 +8.0dp) 가 반영된 새 커밋 top — 191.86dp × 1.5(240dpi) = 287.79px.
             assertWithMessage("divider 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("274.29px")
+                .that(preFixLiteral).isEqualTo("287.79px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(295.43999771118166)과 다르다"
-            ).that(observedTop).isEqualTo(295.43999771118166)
+                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(308.93999699999995)과 다르다"
+            ).that(observedTop).isEqualTo(308.93999699999995)
         }
     }
 
@@ -425,15 +429,17 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 ".getElementsByClassName('stage')[0].getElementsByClassName('chrome-toolbar')[0].children[7]"
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
+            // F-1(구분선 +1.0dp) 만 반영 — HOME 탭은 이 요소보다 앞서 outlinedButton/segmented
+            // 행이 없어 F-2 기여는 0. 358.29 + 1.0×1.5(240dpi) = 359.79px.
             assertWithMessage("iconButtonRow 첫 아이콘 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("358.29px")
+                .that(preFixLiteral).isEqualTo("359.79px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(384.3899965667725)과 다르다"
-            ).that(observedTop).isEqualTo(384.3899965667725)
+                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(386.03999500000003)과 다르다"
+            ).that(observedTop).isEqualTo(386.03999500000003)
         }
     }
 
@@ -463,9 +469,13 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             assertWithMessage("apply(200) 후 top 이 컨테이너-상대 0(원본) 에서 벗어났다 — 좌표공간 오적용")
                 .that(grownTop).isEqualTo(preFixTop)
+            // F-3(DeviceMeasuredTypescale 재교정) — label-large(20sp) fs=2.0 line-height 가
+            // 34.0dp(구 FontScaleConverterFactory 값) 에서 32.666667dp(JSON 외삽)로 낮아져,
+            // 최대 3줄(pressurePen/highlighter/eraser) × 32.666667 + vPad 16 = 114.0dp ×
+            // s(1.5) = 171.0px 로 순감소한다.
             assertWithMessage(
-                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(177.0)과 다르다"
-            ).that(grownHeight).isEqualTo(177.0)
+                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(171.0)과 다르다"
+            ).that(grownHeight).isEqualTo(171.0)
 
             harness.apply(100)
             val restoredTop = harness.evalString("$kidExpr.style.top")

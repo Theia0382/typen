@@ -43,7 +43,7 @@ internal object EngineAllowlistScanner {
         // GEO 데이터 스키마 필드
         "fsTokens", "typescale", "lineCounts", "sections", "tabBandByLc", "tabBandDeltaDp",
         "s", "mode", "pad", "tabs", "rows", "centerY",
-        "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "n", "addr", "titleAddr", "subAddr", "r", "l",
+        "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "fl", "n", "addr", "titleAddr", "subAddr", "r", "l",
         "els", "o", "dy", "m",
         // segmented 2단 서수 중첩 셀(D74=A) — GEO els[].kids[].ci/m + compute() 산출 els[].kids[].height
         "kids", "ci",

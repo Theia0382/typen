@@ -100,6 +100,12 @@ class DesignPreviewGeometryEngineParityGateTest {
      */
     private val PANEL_PADDING_DP = 16.0
 
+    /**
+     * 실 `TabRow` 하단 구분선 두께(F-1) —
+     * `DesignPreviewChromeMockupGenerator.TAB_ROW_DIVIDER_HEIGHT_DP`(1.0) 리터럴 손전사(R6).
+     */
+    private val TAB_ROW_DIVIDER_HEIGHT_DP = 1.0
+
     /** [slot] 이 [fs] 에서 차지하는 높이(dp) — 참조 object 의 산식을 직접 소비한다(테스트 로컬 사본 없음). */
     private fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double =
         DesignPreviewGeometryReference.textSlotHeightDp(slot, fs)
@@ -148,7 +154,9 @@ class DesignPreviewGeometryEngineParityGateTest {
                                     .that(entry.top).isEqualTo(y * s)
                                 assertWithMessage("$where 행 $rowIndex(${row.kind}) height 불일치")
                                     .that(entry.height).isEqualTo(h * s)
-                                y += h + row.gapAfterDp
+                                // JS `y = y + h + row.gap;` 과 동일 좌→우 결합 순서(위 toolbarPanel
+                                // 분기와 동일 사유).
+                                y = y + h + row.gapAfterDp
                                 comparedRows++
                             }
                         } else {
@@ -164,12 +172,20 @@ class DesignPreviewGeometryEngineParityGateTest {
                                 .that(jsComputed.rows).hasSize(records.contentRecords.size)
 
                             // 밴드가 fs 성장(RT-1 wrap onset)에 따라 자라면 콘텐츠 진입 y 도 함께
-                            // 자란다 — `computeToolbarSection` 의 `y = bandH + section.pad` 와
-                            // 동일 산식(고정 64dp 는 fs=1.0 전제에서만 성립하는 특수 값이다).
-                            var y = refBandDp + PANEL_PADDING_DP
+                            // 자란다 — `computeToolbarSection` 의
+                            // `y = bandH + TAB_ROW_DIVIDER_HEIGHT_DP + section.pad` 와 동일
+                            // 산식(F-1, 고정 64dp 는 fs=1.0 전제에서만 성립하는 특수 값이다).
+                            var y = refBandDp + TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP
                             records.contentRecords.forEachIndexed { rowIndex, row ->
                                 val rh = DesignPreviewGeometryReference.rowHeightDp(row, fs)
-                                val top = y
+                                val lh = DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs)
+                                // centerOff — 레이아웃 슬롯(lh)이 가시 높이(rh)보다 큰 행
+                                // (row.layoutFloorDp>0, F-2)에서만 0 이 아니다. row 수준
+                                // entry.top 은 그 오프셋을 포함한다(엔진 `computeToolbarSection`
+                                // 과 동일 계약 — EN-4/EN-6 의 addr 기반 실 DOM 박스 대조와
+                                // 정합해야 한다).
+                                val centerOff = (lh - rh) / 2.0
+                                val top = y + centerOff
                                 val entry = jsComputed.rows[rowIndex]
                                 assertWithMessage("$where 행 $rowIndex(${row.kind}) top 불일치")
                                     .that(entry.top).isEqualTo(top * s)
@@ -223,7 +239,11 @@ class DesignPreviewGeometryEngineParityGateTest {
                                     }
                                 }
 
-                                y += rh + row.gapAfterDp
+                                // JS `y = y + lh + row.gap;` 과 동일 좌→우 결합 순서로 쓴다 —
+                                // `y += (X + Y)` 형 압축 대입은 X+Y 를 먼저 묶어 IEEE754
+                                // 반올림 결과가 갈릴 수 있다(이식 동등성 double 항등 전제,
+                                // Generator KDoc "동일 좌→우 결합 순서" 참고).
+                                y = y + DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs) + row.gapAfterDp
                                 comparedRows++
                             }
                         }

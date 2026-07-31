@@ -2,7 +2,7 @@ package com.starpiece.docunote.presentation.compose.preview
 
 /**
  * [RowRecorder] 가 적재한 행 모델 + [ChromeFontScaleLineCounts] 표 + typescale dp 변환
- * ([DesignPreviewProfile.spToPx])을 입력으로, fontScale(fs) 이 기준점(1.0)이 아닌 값일 때
+ * ([DeviceMeasuredTypescale])을 입력으로, fontScale(fs) 이 기준점(1.0)이 아닌 값일 때
  * chrome 목업의 기하(행 높이 `h(fs)` · [Cursor][DesignPreviewChromeMockupGenerator.Cursor]
  * 누적 진행 · centered block 배치 · 탭 없는 체인 종단 `chainBottom(fs)`)를 산출하는 순수
  * 참조 계산이다.
@@ -21,9 +21,6 @@ package com.starpiece.docunote.presentation.compose.preview
  * fs=1.0 기하와 정확히 일치한다(구조적 귀결 — 별도 대조 없이도 성립).
  */
 object DesignPreviewGeometryReference {
-
-    /** 밀도 160(배율 정확히 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
-    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
 
     /**
      * typescale 역할([RowTextSlot.role]) → 그 역할의 line-height sp — `Typography.kt` 값의
@@ -45,9 +42,13 @@ object DesignPreviewGeometryReference {
         "label-medium" to 16.0
     )
 
-    /** [sp] 를 [fs] 에서 [DesignPreviewProfile.spToPx] 로 변환한 dp 값(밀도 배율 제외 순수 dp). */
+    /**
+     * [sp] 를 [fs] 에서 [DeviceMeasuredTypescale] 로 변환한 dp 값(밀도 배율 제외 순수 dp, F-3) —
+     * 실기기 계측 곡선(`chrome-font-scale-line-counts.json` witness continuousAxis)이 값
+     * SSoT다.
+     */
     private fun lineHeightDp(sp: Double, fs: Double): Double =
-        DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile)
+        DeviceMeasuredTypescale.dpFor(sp, fs.toFontScaleToken())
 
     /**
      * [slot] 이 [fs] 에서 차지하는 줄 수 — [RowTextSlot.lcRef] 가 있으면
@@ -107,6 +108,19 @@ object DesignPreviewGeometryReference {
             row.fixedHeightDp
         }
     }
+
+    /**
+     * [row] 가 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 진행·chainBottom 누적에서
+     * 실제로 예약하는 세로 슬롯(dp) — `max(row.layoutFloorDp, `[rowHeightDp]`(row, fs))`.
+     * [RowRecord.layoutFloorDp] 가 0.0(기본값, `outlinedButton`/`segmented` 외 전 행)이면 항상
+     * [rowHeightDp] 와 같다 — 그 값들에서는 이 함수와 [rowHeightDp] 가 항등이다.
+     *
+     * 가시 박스([rowHeightDp])와 레이아웃 슬롯(이 함수)이 갈리는 행은, 그 차이의 절반만큼
+     * 가시 박스가 슬롯 안에서 아래로 밀려 중앙 정렬된다(엔진 JS `computeRowElements` 의
+     * `centerOff` — 단일 진실 산식은 그 함수, 이 KDoc 은 계약만 명시).
+     */
+    fun rowLayoutHeightDp(row: RowRecord, fs: Double): Double =
+        if (row.layoutFloorDp > 0.0) maxOf(row.layoutFloorDp, rowHeightDp(row, fs)) else rowHeightDp(row, fs)
 
     /**
      * 탭 밴드 캡처 픽셀 판독의 물리적 불확실성(dp) — 판독 경계(색 전이 픽셀)의 안티에일리어싱
@@ -248,7 +262,7 @@ object DesignPreviewGeometryReference {
      * @param initialY 컨테이너 진입 시점 y(dp) — 탭 콘텐츠라면 탭 밴드 높이 + 패널 패딩
      */
     fun chainBottomDp(rows: List<RowRecord>, initialY: Double, fs: Double): Double =
-        rows.fold(initialY) { y, row -> y + rowHeightDp(row, fs) + row.gapAfterDp }
+        rows.fold(initialY) { y, row -> y + rowLayoutHeightDp(row, fs) + row.gapAfterDp }
 
     /**
      * **탭 밴드 전용** — 같은 y 를 공유하는 탭 행 [rows](탭 4개, 전 행 `kind == "tab"`)가

@@ -145,6 +145,12 @@ data class RowElement(
  * `ButtonDefaults.ContentPadding` 수직 성분 8×2 = 16, dropdown 의 `OutlinedTextField` 수직
  * `contentPadding` 16×2 = 32). 고정 행([RowGrowthClass.isGrowing] 아님)에서는 쓰이지 않는다
  * (기본값 0.0)
+ * @property layoutFloorDp 이 행이 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 진행·
+ * chainBottom 누적에서 실제로 예약하는 세로 슬롯의 추가 하한(dp) — 가시 박스 자체의 클램프
+ * 하한([minH])과 별개다. 0.0(기본값)이면 슬롯 = 가시 높이(변화 없음). 0.0 초과면 슬롯 =
+ * `max(layoutFloorDp, 가시 높이)`이고, 가시 박스는 그 슬롯 안에서 수직 중앙 정렬된다(슬롯이
+ * 가시 높이보다 클 때만 상단에 `(슬롯 − 가시 높이) / 2` 만큼 밀림). `outlinedButton`/
+ * `segmented` 행 한정(`OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP` 참고) — 그 외 행은 항상 0.0.
  */
 data class RowRecord(
     val kind: String,
@@ -156,7 +162,8 @@ data class RowRecord(
     val fixedHeightDp: Double,
     val gapAfterDp: Double,
     val elements: List<RowElement>,
-    val vPad: Double = 0.0
+    val vPad: Double = 0.0,
+    val layoutFloorDp: Double = 0.0
 )
 
 /**
@@ -211,6 +218,7 @@ class RowRecorder {
         minH: Double = 0.0,
         fixedHeightDp: Double = 0.0,
         vPad: Double = 0.0,
+        layoutFloorDp: Double = 0.0,
         elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass),
         nestedSpecs: Map<Int, List<NestedCell>> = emptyMap()
     ): RowRecord {
@@ -242,7 +250,8 @@ class RowRecorder {
             fixedHeightDp = fixedHeightDp,
             gapAfterDp = gapAfterDp,
             elements = elements,
-            vPad = vPad
+            vPad = vPad,
+            layoutFloorDp = layoutFloorDp
         )
         _records += row
         return row

@@ -174,7 +174,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 것이다(같은 [nonScrollingTabRecords] 입력, 같은 [EDITOR_PANEL_HEIGHT_DP] 예산 상수).
      * 콘텐츠 진입 y 도 fs-파라메트릭이다 — 탭 밴드는 fs 성장 대상(INSERT/LAYOUT 라벨 2줄
      * onset)이므로 고정 `TAB_ROW_HEIGHT_DP` 가 아니라 [DesignPreviewGeometryReference.tabBandHeightDp]
-     * 로 밴드 높이를 재산출해 더한다(기하 엔진 `computeToolbarSection` 의 `y = bandH + pad` 와
+     * 로 밴드 높이를 재산출하고, 실 `TabRow` 하단 구분선 두께([TAB_ROW_DIVIDER_HEIGHT_DP])와
+     * 패널 패딩을 더한다(기하 엔진 `computeToolbarSection` 의 `y = bandH + divDp + pad` 와
      * 단일 모델). 초과가 없는 fs 는 맵에 나타나지 않는다(부기 실재 조합만 pre-emit — D72=A
      * 사유 (1)).
      */
@@ -188,7 +189,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
             val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(
                 records,
-                initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + PANEL_PADDING_DP,
+                initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) +
+                    TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP,
                 fs = fs
             )
             val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
@@ -254,6 +256,43 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /** Toolbar 패널 패딩 — [DesignPreviewGeometryEngineGenerator] 가 GEO `pad` 로 emit 하는 단일 정의(SSoT). */
         internal const val PANEL_PADDING_DP = 16.0
+
+        /**
+         * 실 `TabRow`(`ToolbarPanel.kt` — `divider` 인자 미지정, M3 기본값 소비) 하단 구분선
+         * 두께(dp) — material3 1.3.0 바이트코드 실측. `TabRowKt.TabRow-pAZo6Ak` 의 `divider`
+         * 기본 인자는 `ComposableSingletons$TabRowKt.lambda-3`(`getLambda-3$material3_release`)
+         * 이고, 그 람다 바이트코드가 인자 없이 `DividerKt.HorizontalDivider-9IZ8Weo` 를 직접
+         * 호출한다 — 즉 두께는 `HorizontalDivider` 자신의 기본값을 그대로 쓴다.
+         * `HorizontalDivider` 기본 두께는 `DividerDefaults.getThickness-D9Ej5fM()` 이고, 그
+         * getter 는 `DividerTokens.getThickness-D9Ej5fM()` 을 그대로 반환하며,
+         * `DividerTokens` 의 `<clinit>` 이 그 필드를 `Dp(1.0f)` 로 초기화한다(전 경로 javap
+         * 확인, `androidx.compose.material3:material3-android:1.3.0` classes.jar). 실기기
+         * V-M1 캡처(밴드 하단 구분선 시작 y ↔ 콘텐츠 첫 행 진입 y 간극)가 이 두께와 정합함을
+         * 확인했다 — 목업은 이 두께만큼 탭 밴드와 콘텐츠 진입 y 사이에 간격을 더한다(밴드
+         * 자체의 높이·경계 판정에는 영향하지 않는다 — 밴드 하단은 여전히 "구분선 시작 y").
+         */
+        internal const val TAB_ROW_DIVIDER_HEIGHT_DP = 1.0
+
+        /**
+         * `outlinedButton`/`segmented` 행이 레이아웃(Column 진행)에서 실제로 예약하는 최소
+         * 세로 슬롯(dp) — 가시 박스 자체의 클램프 하한(`OUTLINED_BUTTON_HEIGHT_DP`/
+         * `SEGMENTED_HEIGHT_DP`, 40dp)과는 별개다.
+         *
+         * **근거의 성격**: material3 1.3.0 `ButtonKt`(`Button`/`OutlinedButton`)·
+         * `SegmentedButtonKt`·이 둘이 위임하는 `SurfaceKt.Surface-o_FOJdg`(onClick 오버로드)
+         * 바이트코드를 전수 javap 실측한 결과, `InteractiveComponentSizeKt.minimumInteractiveComponentSize`
+         * 호출(또는 `MinimumInteractiveModifier` 참조)이 세 클래스 어디에도 없다 — 이 값은
+         * 그 API 호출의 bytecode 확인으로 뒷받침되지 않는다(대조: `IconButtonKt` 는 그 호출을
+         * 실제로 갖고 있어 [ICON_BUTTON_SLOT_DP] 는 API 확인 근거를 가진다). 그럼에도 이 상수를
+         * 두는 이유는 V-M1 실기기 캡처(SM-X910)가 fs=1.15/2.0 두 배율 × INSERT `outlinedButton`
+         * 2행 × `segmented` 인스턴스에서, 가시 박스 top 오프셋(레이아웃 슬롯 성장분의 절반)과
+         * 다음 행 top 오프셋(레이아웃 슬롯 성장분 전체)이 모두 "슬롯 = max(48, 가시 높이)"
+         * 모델과 소수점 이하로 정합함을 **여러 독립 지점에서** 확인했기 때문이다(자연 높이가
+         * 48dp 를 넘어서면(예: fs=1.7+ pentype 세그먼트) 확장이 관측대로 소멸한다). 즉 이 값은
+         * "API 이름"이 아니라 "관측된 dp 거동"의 SSoT다 — 정확한 확장 기전(예: 플랫폼
+         * 접근성 터치 타깃 보정 등 라이브러리 바이트코드 밖의 경로)은 미확인 상태로 남는다.
+         */
+        internal const val OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP = 48.0
 
         /** Toolbar 패널-상대 콘텐츠 기점 x(패널 좌측 패딩) — [Cursor] 가 이 값을 기준으로 emit 한다. */
         private const val CONTENT_LEFT_DP = PANEL_PADDING_DP
@@ -1346,7 +1385,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * `inner` 로 선언한다 — 바깥 인스턴스의 `.px()`(profile 배율)·`emitSwatch`·
      * `sequentialCoarseWidths`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.
      */
-    private inner class Cursor(private val spacing: Double, var y: Double = tabBandHeightAtBaseDp() + PANEL_PADDING_DP) {
+    private inner class Cursor(
+        private val spacing: Double,
+        var y: Double = tabBandHeightAtBaseDp() + TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP
+    ) {
 
         /**
          * 이 Cursor 가 진행하며 적재하는 행 레코드 — [advance] 로 y 를 전진시키는 그 자리에서
@@ -1380,6 +1422,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             combine: TextSlotCombine = TextSlotCombine.SUM,
             minH: Double = 0.0,
             vPad: Double = 0.0,
+            layoutFloorDp: Double = 0.0,
             gapAfterDp: Double = spacing,
             elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass),
             nestedSpecs: Map<Int, List<NestedCell>> = emptyMap()
@@ -1394,10 +1437,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 minH = minH,
                 fixedHeightDp = height,
                 vPad = vPad,
+                layoutFloorDp = layoutFloorDp,
                 elementSpecs = elementSpecs,
                 nestedSpecs = nestedSpecs
             )
-            advance(height)
+            // 레이아웃 슬롯(layoutFloorDp>0 이면 max(floor, height))만큼 y 를 전진시킨다 — 가시
+            // 박스(height)와 슬롯이 갈리는 행([RowRecord.layoutFloorDp] 참고)에서도 다음 행이
+            // 슬롯 하단부터 시작해야 실기기와 정합한다(F-2, `OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP`).
+            advance(maxOf(layoutFloorDp, height))
         }
 
         /**
@@ -1434,6 +1481,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * [iconPathD] 가 있으면 아이콘(SVG) + 간격 + 라벨을 DOM·시각 모두 실 UI 순서대로
          * emit 한다(`Icon`→`Spacer`→`Text`, `InsertTab.kt:198-204`/`:220-226` — 세그먼트와
          * 달리 M2 정규식 제약이 없어 row-reverse 우회가 불요하다).
+         *
+         * 가시 박스 top 은 행의 레이아웃 슬롯([OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP], F-2)
+         * 안에서 수직 중앙 정렬된 위치다 — fs=1.0 시점 가시 높이가 항상 [OUTLINED_BUTTON_HEIGHT_DP]
+         * 이므로 그 오프셋은 `(48 − 40) / 2 = 4.0` 으로 상수 접힘된다.
          */
         fun outlinedButton(sb: StringBuilder, text: String, iconPathD: String? = null, lcRef: String? = null) {
             val content = if (iconPathD != null) {
@@ -1443,9 +1494,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             } else {
                 text
             }
+            val centerOffsetDp = maxOf(
+                0.0,
+                (OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP - OUTLINED_BUTTON_HEIGHT_DP) / 2.0
+            )
             sb.appendLine(
-                "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${OUTLINED_BUTTON_HEIGHT_DP.px()};\">$content</div>"
+                "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
+                    "top:${(y + centerOffsetDp).px()}; width:${CONTENT_WIDTH_DP.px()}; " +
+                    "height:${OUTLINED_BUTTON_HEIGHT_DP.px()};\">$content</div>"
             )
             val texts = listOf(RowTextSlot("label-large", lcRef))
             advanceRecording(
@@ -1454,7 +1510,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 growthClass = RowGrowthClass.forTexts(texts),
                 texts = texts,
                 minH = OUTLINED_BUTTON_HEIGHT_DP,
-                vPad = OUTLINED_BUTTON_V_PAD_DP
+                vPad = OUTLINED_BUTTON_V_PAD_DP,
+                layoutFloorDp = OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP
             )
         }
 
@@ -1512,6 +1569,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 실측 텍스트 결합 높이(`ChromeFontScaleLineCounts` 확정 곡선 기준)를 못 담을
          * 때만 개별 호출부가 명시 상향한다(예 [PENTYPE_SEGMENTED_HEIGHT_DP] — 대다수 세그먼트는
          * lc=1 유지라 기본값 그대로).
+         *
+         * 가시 박스(컨테이너) top 은 행의 레이아웃 슬롯([OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP],
+         * F-2) 안에서 수직 중앙 정렬된다 — [heightOverride] 가 슬롯 하한(48dp)을 넘어서면(예
+         * [PENTYPE_SEGMENTED_HEIGHT_DP]=56) 오프셋은 0 으로 소멸한다(자연 높이가 슬롯을
+         * 넘어서는 fs 고배율 구간에서 실기기 확장이 사라지는 것과 동형).
          */
         fun segmented(
             sb: StringBuilder,
@@ -1519,9 +1581,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             small: Boolean = false,
             heightOverride: Double = SEGMENTED_HEIGHT_DP
         ) {
+            val centerOffsetDp = maxOf(0.0, (OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP - heightOverride) / 2.0)
             sb.appendLine(
-                "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; top:${y.px()}; " +
-                    "width:${CONTENT_WIDTH_DP.px()}; height:${heightOverride.px()};\">"
+                "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
+                    "top:${(y + centerOffsetDp).px()}; width:${CONTENT_WIDTH_DP.px()}; " +
+                    "height:${heightOverride.px()};\">"
             )
             // C4 — 세그먼트는 flex 신축 균등 분배가 아니라 절대 좌표로 균등 분할해 배치한다.
             val segmentWidth = CONTENT_WIDTH_DP / items.size
@@ -1565,6 +1629,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 combine = TextSlotCombine.MAX,
                 minH = heightOverride,
                 vPad = SEGMENTED_V_PAD_DP,
+                layoutFloorDp = OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP,
                 // 컨테이너(패널-직속, 등록 요소 1개 — defaultElementSpecs)의 지역 인덱스 0 이
                 // items 전수를 실 DOM 문서 순서 그대로 중첩 자식으로 보유한다(D74=A — 행 max
                 // 균일 기입, NestedCellHeightMode.ROW 단일 모드).

@@ -136,7 +136,7 @@ internal object DesignPreviewGeometryEngineGenerator {
         }
         return "{k:${jsStr(row.kind)},g:${row.growthClass.isGrowing},c:${jsStr(combine)}," +
             "texts:$texts,minH:${row.minH},fix:${row.fixedHeightDp},gap:${row.gapAfterDp}," +
-            "vp:${row.vPad},n:${row.elements.size},$addrFields,els:$els}"
+            "vp:${row.vPad},fl:${row.layoutFloorDp},n:${row.elements.size},$addrFields,els:$els}"
     }
 
     // ===== toolbarPanel / centeredBlock 섹션 데이터 소스 (RowRecorder 부수 출력 재사용) =====
@@ -248,12 +248,16 @@ internal object DesignPreviewGeometryEngineGenerator {
 
     // ===== typescale / lineCounts 데이터 테이블 =====
 
-    /** 밀도 160(배율 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
-    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
-
+    /**
+     * `GEO.typescale` — [DeviceMeasuredTypescale](F-3, 실기기 계측 sp→dp 곡선)로 산출한 role별
+     * fs 9토큰 line-height dp 배열. `DesignPreviewGeometryReference.lineHeightDp` 와 같은 값
+     * 원천을 쓴다(SSoT — 이 데이터가 JS 엔진에 emit 되고, Kotlin 참조가 이식 동등성 대조 대상).
+     */
     private fun typescaleLiteral(): String =
         DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.entries.joinToString(",\n    ") { (role, sp) ->
-            val values = DesignPreviewProfile.FONT_SCALES.map { fs -> DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile) }
+            val values = DesignPreviewProfile.FONT_SCALES.map { fs ->
+                DeviceMeasuredTypescale.dpFor(sp, fs.toFontScaleToken())
+            }
             "${jsStr(role)}:${jsDoubleArray(values)}"
         }
 
@@ -351,6 +355,15 @@ internal object DesignPreviewGeometryEngineGenerator {
             return Math.max(row.minH, h + row.vp);
           }
 
+          // row 가 Cursor 진행·chainBottom 누적에서 실제로 예약하는 세로 슬롯(dp) —
+          // row.fl(layoutFloorDp) > 0 인 행(outlinedButton/segmented, F-2)만 rowHeightDp
+          // (가시 높이)와 갈린다. Kotlin 참조 DesignPreviewGeometryReference.rowLayoutHeightDp
+          // 와 동형 산식(이식 동등성 대조 대상).
+          function rowLayoutHeightDp(row, i) {
+            var rh = rowHeightDp(row, i);
+            return row.fl > 0 ? Math.max(row.fl, rh) : rh;
+          }
+
           // 탭 밴드는 rowHeightDp 의 텍스트+vPad 클램프 모델을 쓰지 않는다 — M3 Tab 컨테이너
           // 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정이 실노드 pin(lineCount 고정 구간에서도
           // 연속 성장)으로 반증됐기 때문이다. 대신 lineCount 단계별 상수(GEO.tabBandByLc)와
@@ -385,15 +398,16 @@ internal object DesignPreviewGeometryEngineGenerator {
           // 끝난 뒤, 이 함수들이 반환 직전에 section.s 를 단 한 번만 곱해 수행한다(사상은
           // 섹션 자기 배율 곱 1벌로 5밀도를 커버).
 
-          // row.els[] 전 요소의 (top, height|null) — [dp] 공간에서 top = y + el.dy, height 는
-          // heightMode 태그(els[].m)로 분기한다: 'r'(행 높이 rh 추종) / 't:<role>'(자기
-          // typescale role 의 단일 줄 높이 lh(role,i) 추종, lc 는 role 슬롯이 lcRef 를 두지
-          // 않으므로 항상 1) / 'n'(top 만, height 는 emit 시점 값 유지) / 's'(switchRow 전용
-          // 마커 — 이 함수가 아니라 computeToolbarSection 의 switchRow 분기가 처리하므로
-          // 건너뛴다). els[].kids 가 있으면(segmented 컨테이너, D74=A) 중첩 셀 산출도 병기한다
-          // — 현재 ROW 단일 모드라 셀 height 는 항상 rh*s(소속 행 높이 균일 기입, top 은
-          // 컨테이너-상대 0 불변이라 산출하지 않는다). 반환 직전 section.s 를 곱해 px 로
-          // 사상한다.
+          // row.els[] 전 요소의 (top, height|null) — [dp] 공간에서 top = y + el.dy(y 는 호출부가
+          // 이미 centerOff 를 더해 넘긴다 — computeToolbarSection 참고), height 는 heightMode
+          // 태그(els[].m)로 분기한다: 'r'(행 높이 rh 추종) / 't:<role>'(자기 typescale role 의
+          // 단일 줄 높이 lh(role,i) 추종, lc 는 role 슬롯이 lcRef 를 두지 않으므로 항상 1) /
+          // 'n'(top 만, height 는 emit 시점 값 유지) / 's'(switchRow 전용 마커 — 이 함수가
+          // 아니라 computeToolbarSection 의 switchRow 분기가 처리하므로 건너뛴다). els[].kids 가
+          // 있으면(segmented 컨테이너, D74=A) 중첩 셀 산출도 병기한다 — 현재 ROW 단일 모드라
+          // 셀 height 는 항상 rh*s(소속 행 높이 균일 기입, top 은 컨테이너-상대 0 불변이라
+          // 산출하지 않는다 — 부모 컨테이너 자체가 centerOff 만큼 이미 밀렸으므로 자식은 추가
+          // 보정이 불필요하다). 반환 직전 section.s 를 곱해 px 로 사상한다.
           function computeRowElements(row, y, rh, i, s) {
             var out = [];
             var k;
@@ -423,13 +437,21 @@ internal object DesignPreviewGeometryEngineGenerator {
 
           function computeToolbarSection(section, i) {
             var bandH = tabBandHeightDp(section, i);
-            var y = bandH + section.pad;
+            // F-1 — 실 TabRow 하단 구분선(HorizontalDivider 기본 두께) 만큼 콘텐츠 진입 y 가
+            // 밴드 하단보다 더 내려간다(밴드 자체의 높이·경계 판정에는 영향하지 않는다).
+            var y = bandH + ${DesignPreviewChromeMockupGenerator.TAB_ROW_DIVIDER_HEIGHT_DP} + section.pad;
             var rows = [];
             var r;
             for (r = 0; r < section.rows.length; r++) {
               var row = section.rows[r];
               var rh = rowHeightDp(row, i);
-              var entry = { top: y * section.s, height: rh * section.s };
+              var lh = rowLayoutHeightDp(row, i);
+              // centerOff — 레이아웃 슬롯(lh)이 가시 높이(rh)보다 큰 행(row.fl>0, F-2)에서만
+              // 0 이 아니다. row 수준 entry.top 은 addr 기반 소비처(EN-4/EN-6 — 실 DOM 박스와
+              // 직접 대조)가 읽는 "이 행의 단일 박스 top" 이라, els[]-level top(computeRowElements)
+              // 과 동일한 중앙 정렬 오프셋을 적용해야 두 표현이 정합한다.
+              var centerOff = (lh - rh) / 2;
+              var entry = { top: (y + centerOff) * section.s, height: rh * section.s };
               if (row.k === 'switchRow') {
                 var titleH = textH(row.texts[0], i);
                 var subH = textH(row.texts[1], i);
@@ -443,15 +465,16 @@ internal object DesignPreviewGeometryEngineGenerator {
                 // 시점 divTop-rowTop)에 그 절반(growth/2)만 더하면 되므로 트랙 높이 같은 별도
                 // 상수가 없어도 유도된다(row.minH 는 fs=1.0 에서 rh 와 항상 같다 — switchRow
                 // rowHeight 인자가 그대로 minH 로 전달되고, fs=1.0 은 그 값이 텍스트+vPad 합과
-                // 항등이거나 클램프로 그 값 자체가 나오므로).
+                // 항등이거나 클램프로 그 값 자체가 나오므로). switchRow 는 row.fl 을 쓰지
+                // 않으므로(F-2 대상 밖) lh === rh 가 항상 성립한다.
                 var half = (rh - row.minH) / 2;
                 entry.trackTop = (y + row.els[2].dy + half) * section.s;
                 entry.thumbTop = (y + row.els[3].dy + half) * section.s;
               } else {
-                entry.els = computeRowElements(row, y, rh, i, section.s);
+                entry.els = computeRowElements(row, y + centerOff, rh, i, section.s);
               }
               rows.push(entry);
-              y = y + rh + row.gap;
+              y = y + lh + row.gap;
             }
             return { bandH: bandH * section.s, rows: rows };
           }

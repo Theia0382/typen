@@ -30,14 +30,15 @@ class RowRecorderGeometryReferenceTest {
 
     /**
      * Toolbar 콘텐츠 [Cursor] 의 y 초기값 — 실기기 캡처로 확정된 fs=1.0 탭 밴드 높이
-     * (78.86dp, SM-X910 density 280 픽셀 판독) + `PANEL_PADDING_DP`(16.0) = 94.86dp.
+     * (78.86dp, SM-X910 density 280 픽셀 판독) + 실 `TabRow` 하단 구분선 두께
+     * (`TAB_ROW_DIVIDER_HEIGHT_DP`, 1.0, F-1) + `PANEL_PADDING_DP`(16.0) = 95.86dp.
      *
      * **손전사 독립 리터럴이다** — 생성기 산출을 다시 불러 만들면 이 파일의 chainBottom parity
      * 단언이 "생성기 산출 대 생성기 산출" 자기 대조가 되어 독립 pin 성격을 잃는다. 생성기
      * 파생값과 이 리터럴이 일치하는지는 아래
      * [탭 밴드 파생값이 손전사 진입 y 리터럴과 일치한다] 가 별도 축으로 확인한다.
      */
-    private val TOOLBAR_CONTENT_INITIAL_Y: Double = 94.86
+    private val TOOLBAR_CONTENT_INITIAL_Y: Double = 95.86
 
     private fun assertChainBottomParity(label: String, actualY: Double?, recorder: RowRecorder?) {
         assertWithMessage("$label — chainBottomDpOut 이 호출되지 않았다").that(actualY).isNotNull()
@@ -150,9 +151,10 @@ class RowRecorderGeometryReferenceTest {
         val derived = DesignPreviewGeometryReference.tabBandHeightDp(
             tabRecords,
             DesignPreviewProfile.BASE_FONT_SCALE
-        ) + DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
+        ) + DesignPreviewChromeMockupGenerator.TAB_ROW_DIVIDER_HEIGHT_DP +
+            DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
 
-        assertWithMessage("생성기 파생 진입 y 가 손전사 리터럴(94.86dp)과 다르다 — emit 경로 변경 미반영")
+        assertWithMessage("생성기 파생 진입 y 가 손전사 리터럴(95.86dp)과 다르다 — emit 경로 변경 미반영")
             .that(derived).isWithin(0.01).of(TOOLBAR_CONTENT_INITIAL_Y)
     }
 
