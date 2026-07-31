@@ -8,8 +8,6 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -235,11 +233,13 @@ import kotlin.math.abs
  * = 3` 은 라벨 6개를 폭과 무관하게 최소 [MIN_SHAPE_GRID_ROWS](=ceil(6/3)=2)행으로 강제
  * wrap 하는 구조 하한이라, [measureShapeGridRowCount] 는 이 하한 미달을 즉시 fail-loud 한다.
  * [shapeGridLabelTop] 은 질의를 `hasAnyAncestor(selectableGroup 마커)` 로 그 그리드 서브트리에
- * 한정한다. [group1] 이 DrawTab+LayoutTab+InsertTab 을 stacked 호스팅해 총 높이가 실기기
- * 뷰포트를 넘어설 수 있어(그 fixture 의 `Column` 은 `Modifier.verticalScroll` 을 갖는다), 늦게
- * 나오는 그리드가 뷰포트 밖에 위치할 수 있다 — `performScrollTo()` 로 라벨을 가시 영역으로
- * 끌어온 뒤 `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을 먼저 단언하고 `boundsInRoot`
- * 가 `Rect.Zero` 가 아님을 확인한다 — `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가
+ * 한정한다. [group1] 은 `InsertTab` 을 stack 맨 앞에 배치해 그 컨테이너 자신이 뷰포트 안에
+ * 오도록 하고(`InsertTab.kt` 는 자신의 root `Column` 에 이미 `Modifier.verticalScroll` 을 갖고
+ * 있다 — outer `Column` 은 스크롤을 걸지 않는다, 스크롤 가능 컴포저블을 또 다른 스크롤 가능
+ * 컴포저블로 감싸면 안쪽이 무한 최대 높이로 측정돼 크래시한다), 그리드가 그 내부 스크롤
+ * 가시 영역 밖이면 `performScrollTo()` 가 그 기존 내부 스크롤러로 라벨을 끌어온다. 그 뒤
+ * `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을 단언하고 `boundsInRoot` 가
+ * `Rect.Zero` 가 아님을 확인한다 — `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가
  * 미부착 상태면 조용히 `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어
  * 배치·표시 여부와 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이
  * 단언들이 그 미표시 상태를 fail-loud 로 승격한다.
@@ -407,15 +407,30 @@ class ChromeFontScaleLineCountHarnessTest {
 
         composeTestRule.setContent {
             DocunoteTheme {
-                // 3탭(DrawTab+LayoutTab+InsertTab)을 그대로 stacked 호스팅하면 실기기 가로
-                // 화면 높이를 넘어서는 총 높이가 나온다 — InsertTab 도형 타입 그리드처럼 늦게
-                // 나오는 콘텐츠가 화면 밖(미배치 아님, 뷰포트 밖)에 위치해 `assertIsDisplayed()`
-                // 가 실패한다. 이 스크롤은 각 자식의 `Modifier.width(FIXTURE_WIDTH_DP.dp)`
-                // 폭 제약과 무관해(세로 스크롤은 폭에 관여하지 않는다) lineCount/boxHeight 축의
-                // 채취 조건(폭 240dp)을 바꾸지 않는다 — 그 두 축은 `GetTextLayoutResult` 액션과
-                // `size` 로 읽어 화면 표시 여부와도 무관하다(gridRowCount 만 `boundsInRoot` 를
-                // 통해 배치·표시 상태에 의존한다).
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                // outer Column 은 스크롤을 걸지 않는다 — InsertTab.kt/LayoutTab.kt 는 이미 각자
+                // 자신의 root Column 에 `Modifier.verticalScroll()` 을 갖고 있어, 이 outer 를
+                // 스크롤 가능하게 만들면 그 내부 스크롤러가 무한(Infinity) 최대 높이 제약을
+                // 받아 "Vertically scrollable component was measured with an infinity maximum
+                // height constraints" 로 크래시한다(중첩 스크롤 금지 — Compose Foundation 은
+                // 스크롤 가능 컴포저블을 bounded maxHeight 없이 측정하는 걸 허용하지 않는다).
+                // 대신 `InsertTab` 을 스택 맨 앞에 배치해 그 컨테이너 자신의 top 오프셋이
+                // 화면 상단 부근(뷰포트 안)에 오도록 한다 — outer Column(스크롤 없음)은 각
+                // 자식에게 동일한 bounded maxHeight(실기기 화면 높이 유래)를 주므로 InsertTab
+                // 자신의 내부 verticalScroll 은 항상 정상적으로 bounded 상태다. 도형 타입
+                // 그리드가 InsertTab 내부 스크롤 가시 영역 밖이면 [shapeGridLabelTop] 의
+                // performScrollTo() 가 그 기존 내부 스크롤러를 사용해 끌어온다. DrawTab/LayoutTab
+                // 순서 변경은 lineCount(GetTextLayoutResult 액션)·boxHeight(size) 축 값에
+                // 영향이 없다 — 두 축 모두 표시 여부·트리 내 상대 위치와 무관하게 텍스트
+                // 내용·폭(FIXTURE_WIDTH_DP, 불변)으로만 결정된다.
+                Column {
+                    InsertTab(
+                        currentInputMode = InputMode.TextInput,
+                        selectedShapeType = ShapeType.RECTANGLE,
+                        currentShapeStyle = ShapeStyle.DEFAULT,
+                        onShapeTypeChanged = {},
+                        onShapeStyleChanged = {},
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                    )
                     DrawTab(
                         currentInputMode = InputMode.HandwritingInput,
                         currentPenConfig = PenConfig.default(),
@@ -428,14 +443,6 @@ class ChromeFontScaleLineCountHarnessTest {
                     LayoutTab(
                         currentPageSettings = PageSettings(),
                         onPageSettingsChanged = {},
-                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
-                    )
-                    InsertTab(
-                        currentInputMode = InputMode.TextInput,
-                        selectedShapeType = ShapeType.RECTANGLE,
-                        currentShapeStyle = ShapeStyle.DEFAULT,
-                        onShapeTypeChanged = {},
-                        onShapeStyleChanged = {},
                         modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                     )
                     PositiveControlNode(GROUP1_POSITIVE_CONTROL_TAG)
@@ -722,11 +729,13 @@ class ChromeFontScaleLineCountHarnessTest {
      * `hasAnyAncestor(selectableGroup 마커)` 로 그 `FlowRow` 서브트리에 한정해(동명 라벨이 다른
      * 화면에 신설돼도 오검출을 차단) 정확히 그리드 내부 버튼만 짚는다.
      *
-     * `group1` fixture 는 DrawTab+LayoutTab+InsertTab 을 stacked 호스팅해 총 높이가 실기기
-     * 뷰포트를 넘어설 수 있어, InsertTab 도형 타입 그리드처럼 늦게 나오는 콘텐츠가 뷰포트 밖에
-     * 위치할 수 있다 — `performScrollTo()` 로 그 fixture 의 `verticalScroll` 조상을 스크롤해
-     * 라벨을 가시 영역으로 끌어온 뒤, `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을
-     * 단언한다. `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가 미부착 상태면 조용히
+     * `group1` fixture 는 `InsertTab` 을 stack 맨 앞에 배치해 그 컨테이너 자신이 실기기 뷰포트
+     * 안에 오도록 한다 — `InsertTab.kt` 는 자신의 root `Column` 에 이미 `Modifier.verticalScroll`
+     * 을 갖고 있어(outer `Column` 은 스크롤을 걸지 않는다 — 스크롤 가능 컴포저블을 또 다른
+     * 스크롤 가능 컴포저블로 중첩 감싸면 안쪽이 무한 최대 높이로 측정돼 크래시한다),
+     * 그리드가 그 내부 스크롤 가시 영역 밖이면 `performScrollTo()` 가 그 기존 내부 스크롤러로
+     * 라벨을 끌어온다. 그 뒤 `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을 단언한다.
+     * `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가 미부착 상태면 조용히
      * `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어 배치·표시 여부와
      * 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이 단언과 그 뒤의
      * zero-rect 확인이 그 미표시 상태를 fail-loud 로 승격한다.
@@ -736,9 +745,8 @@ class ChromeFontScaleLineCountHarnessTest {
             hasText(label) and hasAnyAncestor(isSelectableGroupMatcher()),
             useUnmergedTree = true
         )
-        // group1 fixture 는 DrawTab+LayoutTab+InsertTab 을 stacked 호스팅해 총 높이가 실기기
-        // 뷰포트를 넘어설 수 있다 — 라벨을 스크롤 조상(group1 의 verticalScroll Column)의
-        // 가시 영역으로 끌어온 뒤에야 아래 assertIsDisplayed() 가 통과한다.
+        // 그리드가 InsertTab 자신의 내부 verticalScroll 가시 영역 밖이면 그 기존 스크롤러로
+        // 라벨을 끌어온다(outer Column 은 스크롤이 없다 — 중첩 스크롤 크래시 회피).
         interaction.performScrollTo()
         interaction.assertIsDisplayed()
         val bounds = interaction.fetchSemanticsNode().boundsInRoot
