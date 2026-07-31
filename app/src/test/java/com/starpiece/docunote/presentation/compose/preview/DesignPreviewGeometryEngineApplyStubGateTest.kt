@@ -482,8 +482,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             assertWithMessage("apply(200) 후 top 이 컨테이너-상대 0(원본) 에서 벗어났다 — 좌표공간 오적용")
                 .that(grownTop).isEqualTo(preFixTop)
             assertWithMessage(
-                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(182.47199999999998)과 다르다"
-            ).that(grownHeight).isEqualTo(182.47199999999998)
+                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(194.47199999999998)과 다르다"
+            ).that(grownHeight).isEqualTo(194.47199999999998)
 
             harness.apply(100)
             val restoredTop = harness.evalString("$kidExpr.style.top")

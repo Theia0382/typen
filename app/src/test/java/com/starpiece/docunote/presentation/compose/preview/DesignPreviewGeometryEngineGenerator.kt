@@ -263,8 +263,9 @@ internal object DesignPreviewGeometryEngineGenerator {
 
     /**
      * `GEO.typescaleLine` — 역할별 다중 줄 가산항 dp 9배열
-     * ([DesignPreviewGeometryReference.additiveLineHeightDp], M3 선언 line-height sp 의
-     * [DesignPreviewProfile.spToPx] 변환값). [typescaleLiteral] 과 같은 역할 집합을 공유한다.
+     * ([DesignPreviewGeometryReference.additiveLineHeightDp] — fontSize sp 변환값 x M3 선언
+     * 비율(line-height sp / fontSize sp) 뒤 ceil, 실기기 확정 법칙). [typescaleLiteral] 과
+     * 같은 역할 집합을 공유한다.
      */
     private fun typescaleLineLiteral(): String =
         DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys.joinToString(",\n    ") { role ->

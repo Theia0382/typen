@@ -583,9 +583,12 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 재채취, fs=1.0 에서도 2줄)으로 DRAW switchRow S0 가 52→68dp 로 더 자라 예산 초과
          * 조합이 다시 늘었고(6800→6704), 그만큼 스코프가 한 번 더 좁아졌다. 자연 라인박스
          * 신모델 전환으로 텍스트 결합 높이가 전반적으로 더 자라(라벨/스위치/세그먼트 등) 예산
-         * 초과 조합이 다시 늘었고(6704→6477), 그만큼 스코프가 한 번 더 좁아졌다.
+         * 초과 조합이 다시 늘었고(6704→6477), 그만큼 스코프가 한 번 더 좁아졌다. 다중 줄 가산항이
+         * fontSize 변환값 x M3 선언 비율 뒤 ceil 로 정정되면서 다중 줄 텍스트 슬롯(스위치
+         * subtitle·세그먼트 pentype 등)의 결합 높이가 다시 자라 예산 초과 조합이 늘었고
+         * (6477→6342), 그만큼 스코프가 한 번 더 좁아졌다.
          */
-        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6477
+        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6342
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9

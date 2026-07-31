@@ -35,9 +35,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * switchRow 가 52→68dp 로 자라 chainBottom 이 전 조합에서 +16.0dp 상승했고, 그 결과 경계에
      * 있던 3개 조합이 새로 예산을 넘어 26 → 29 로 늘었다. 자연 라인박스 신모델 전환으로 라벨/
      * 스위치/세그먼트 텍스트 결합 높이가 전반적으로 더 자라 경계에 있던 2개 조합이 추가로
-     * 예산을 넘어 29 → 31 로 늘었다.
+     * 예산을 넘어 29 → 31 로 늘었다. 다중 줄 가산항이 fontSize 변환값 x M3 선언 비율 뒤 ceil 로
+     * 정정되면서(실기기 확정 법칙) 다중 줄 텍스트 슬롯의 결합 높이가 다시 자라 경계에 있던
+     * 3개 조합이 추가로 예산을 넘어 31 → 34 로 늘었다.
      */
-    private val EXPECTED_OVERFLOW_COMBOS = 31
+    private val EXPECTED_OVERFLOW_COMBOS = 34
 
     private val assetManager by lazy {
         ApplicationProvider.getApplicationContext<android.content.Context>().assets
@@ -298,12 +300,13 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
 
         // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점), 1135.026dp. 자연 라인박스 신모델 전환으로 라벨/스위치/세그먼트 텍스트 결합
-        // 높이가 전반적으로 자라 이전 값(1083.57)보다 커졌다(정확한 성분 분해는 emit 실행
-        // 결과 자체가 SSoT — 산식 재유도 아님). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이
+        // 성장점), 1167.026dp. 다중 줄 가산항이 fontSize 변환값 x M3 선언 비율 뒤 ceil 로
+        // 정정되면서(실기기 확정 법칙) 스위치 subtitle·세그먼트 pentype 등 다중 줄 텍스트
+        // 슬롯의 결합 높이가 다시 자라 이전 값(1135.026)보다 커졌다(정확한 성분 분해는 emit
+        // 실행 결과 자체가 SSoT — 산식 재유도 아님). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이
         // RED 로 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1135.026)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1167.026)
 
         // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
         // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립

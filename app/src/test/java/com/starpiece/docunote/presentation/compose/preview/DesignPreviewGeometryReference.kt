@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.compose.preview
 
+import kotlin.math.ceil
+
 /**
  * [RowRecorder] 가 적재한 행 모델 + [ChromeFontScaleLineCounts] 표 + typescale dp 변환
  * ([DesignPreviewProfile.spToPx])을 입력으로, fontScale(fs) 이 기준점(1.0)이 아닌 값일 때
@@ -44,10 +46,6 @@ object DesignPreviewGeometryReference {
         "label-small" to 16.0,
         "label-medium" to 16.0
     )
-
-    /** [sp] 를 [fs] 에서 [DesignPreviewProfile.spToPx] 로 변환한 dp 값(밀도 배율 제외 순수 dp). */
-    private fun lineHeightDp(sp: Double, fs: Double): Double =
-        DesignPreviewProfile.spToPx(sp, fs, dpOnlyProfile)
 
     /**
      * typescale 역할([RowTextSlot.role]) → 그 역할의 **fontSize** sp — `Typography.kt` 값의
@@ -97,18 +95,32 @@ object DesignPreviewGeometryReference {
     }
 
     /**
-     * [role] 의 다중 줄 가산항 dp — 줄 하나가 늘 때마다 더해지는 M3 선언 line-height sp 의
-     * [DesignPreviewProfile.spToPx] 변환값([ROLE_LINE_HEIGHT_SP] 원천). 단일 줄 자연 라인박스
-     * ([naturalLineBoxDp])와는 별개 항이다 — CSS 는 역할당 line-height 변수 하나만 가져 이
-     * 값을 별도 변수로 emit 하지 않으므로, 엔진이 다중 줄 상태의 lcRef 슬롯에만 인라인
-     * `line-height` 로 기입해 잉크 pitch 를 이 값으로 맞춘다.
+     * [role] 의 다중 줄 가산항 dp — 줄 하나가 늘 때마다 더해지는 잉크 pitch. 실기기 계측
+     * (`DesignPreviewLineBoxDeviceMeasurementGateTest` 14/14 확정)이 확정한 법칙은
+     * "line-height sp 를 fs 곡선에서 독립적으로 변환한 값"이 아니라 **fontSize sp 의 변환값에
+     * M3 선언 비율(line-height sp / fontSize sp)을 곱한 뒤 ceil** 이다 —
+     * `ceil(fontSizeDp(role, fs) × (ROLE_LINE_HEIGHT_SP[role] / ROLE_FONT_SIZE_SP[role]))`.
+     * 단일 줄 자연 라인박스([naturalLineBoxDp])와는 별개 항이다 — CSS 는 역할당 line-height
+     * 변수 하나만 가져 이 값을 별도 변수로 emit 하지 않으므로, 엔진이 다중 줄 상태의 lcRef
+     * 슬롯에만 인라인 `line-height` 로 기입해 잉크 pitch 를 이 값으로 맞춘다.
      *
-     * @throws NoSuchElementException [role] 이 [ROLE_LINE_HEIGHT_SP] 에 없을 때(fail-loud)
+     * `fontSizeDp`(입력)는 [naturalLineBoxDp] 가 쓰는 것과 동일한 [dpOnlyProfile] 순수 dp
+     * 변환이다 — 실기기 확정 법칙은 캡처 밀도(280dpi) 픽셀 공간의 `ceil` 이지만, 이 참조는
+     * 5개 밀도 전수에 균일 적용되는 단일 dp 배열(`GEO.typescaleLine`)을 산출해야 하므로 `ceil`
+     * 을 밀도-불변 dp 단위에서 근사 적용한다(D96=B 연속 근사). 이 근사가 캡처 밀도가 아닌
+     * 다른 밀도에서 실제로 어느 정도 벌어지는지는 아직 기계 검증 축이 없다 — 이 함수가 그
+     * 근사의 유일한 진실 공급원이다.
+     *
+     * @throws NoSuchElementException [role] 이 [ROLE_LINE_HEIGHT_SP]/[ROLE_FONT_SIZE_SP] 에
+     * 없을 때(fail-loud)
      */
     fun additiveLineHeightDp(role: String, fs: Double): Double {
-        val sp = ROLE_LINE_HEIGHT_SP[role]
+        val lineHeightSp = ROLE_LINE_HEIGHT_SP[role]
             ?: error("등재되지 않은 typescale 역할 '$role' — ROLE_LINE_HEIGHT_SP 갱신 필요")
-        return lineHeightDp(sp, fs)
+        val fontSizeSp = ROLE_FONT_SIZE_SP[role]
+            ?: error("등재되지 않은 typescale 역할 '$role' — ROLE_FONT_SIZE_SP 갱신 필요")
+        val fontSizeDp = DesignPreviewProfile.spToPx(fontSizeSp, fs, dpOnlyProfile)
+        return ceil(fontSizeDp * (lineHeightSp / fontSizeSp))
     }
 
     /**
