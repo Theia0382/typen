@@ -8,6 +8,8 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -220,7 +222,11 @@ import kotlin.math.abs
  * headlineSmall(24sp), fontSize 축이 쓰는 고유 sp 값 전 우주)을 [rt1] 컴포지션에 동거 호스팅해
  * fs 9토큰 전 구간의 단일 줄 박스 높이를 채취하고, [group1] 은 기존 다중 줄 후보 행
  * ([BOX_HEIGHT_MULTILINE_ROW_IDS] — `draw.switch0.subtitle`/`draw.switch4.subtitle`, 라틴·숫자·
- * 괄호 혼재 문자열 포함)의 박스 높이를 lineCount 와 동일 노드에서 병행 채취한다.
+ * 괄호 혼재 문자열 포함)의 박스 높이를 lineCount 와 동일 노드에서 병행 채취한다. `size` 는
+ * 일반적으로 표시 여부와 무관하지만, `group1` 이 호스팅하는 `DrawTab` 소속인 이 두 행은
+ * 스크롤 가시 영역 밖이면 0 으로 측정될 수 있다는 사실이 실기기 재현으로 확인됐다 —
+ * [boxHeightPxOfText] 가 `performScrollTo()` → `assertIsDisplayed()` → 측정값 0 이하 배제
+ * 순서로 이를 fail-loud 가드한다.
  *
  * # 그리드 행 수 계측 축
  *
@@ -276,9 +282,9 @@ import kotlin.math.abs
  * ```
  *
  * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
- * + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯 × 9토큰 + 그리드 행 수 9토큰 +
- * 측정 20행 전건의 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지 못하면
- * [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
+ * + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯 × 9토큰(전 슬롯 양수 포함) +
+ * 그리드 행 수 9토큰 + 측정 20행 전건의 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조
+ * 비감소)를 통과하지 못하면 [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -411,17 +417,16 @@ class ChromeFontScaleLineCountHarnessTest {
                 // 자신의 root Column 에 `Modifier.verticalScroll()` 을 갖고 있어, 이 outer 를
                 // 스크롤 가능하게 만들면 그 내부 스크롤러가 무한(Infinity) 최대 높이 제약을
                 // 받아 "Vertically scrollable component was measured with an infinity maximum
-                // height constraints" 로 크래시한다(중첩 스크롤 금지 — Compose Foundation 은
-                // 스크롤 가능 컴포저블을 bounded maxHeight 없이 측정하는 걸 허용하지 않는다).
-                // 대신 `InsertTab` 을 스택 맨 앞에 배치해 그 컨테이너 자신의 top 오프셋이
-                // 화면 상단 부근(뷰포트 안)에 오도록 한다 — outer Column(스크롤 없음)은 각
-                // 자식에게 동일한 bounded maxHeight(실기기 화면 높이 유래)를 주므로 InsertTab
-                // 자신의 내부 verticalScroll 은 항상 정상적으로 bounded 상태다. 도형 타입
-                // 그리드가 InsertTab 내부 스크롤 가시 영역 밖이면 [shapeGridLabelTop] 의
-                // performScrollTo() 가 그 기존 내부 스크롤러를 사용해 끌어온다. DrawTab/LayoutTab
-                // 순서 변경은 lineCount(GetTextLayoutResult 액션)·boxHeight(size) 축 값에
-                // 영향이 없다 — 두 축 모두 표시 여부·트리 내 상대 위치와 무관하게 텍스트
-                // 내용·폭(FIXTURE_WIDTH_DP, 불변)으로만 결정된다.
+                // height constraints" 로 크래시한다(중첩 스크롤 금지). 대신 세 탭 각각에
+                // `Modifier.weight(1f)` 를 줘 뷰포트 높이를 균등 3분할한다 — verticalScroll
+                // 컴포저블(InsertTab/LayoutTab)이 첫 자식으로 뷰포트 전체를 소진하면(실측
+                // 확인 — DrawTab 두 번째 배치 시 그 subtitle 두 행의 size 조차 0으로 읽혔다)
+                // 뒤 형제가 전부 뷰포트 밖으로 밀린다. weight(1f) 는 각 탭에게 정확히 균등
+                // 슬롯을 강제해(min=max 동일 constraint) 순서와 무관하게 셋 다 뷰포트 안에
+                // 남는다. DrawTab 은 자신의 내부 스크롤이 없어 이 fixture 에서만
+                // `.verticalScroll()` 을 추가한다(DrawTab.kt 자체는 무변경 — 전달되는 modifier
+                // 에 이어붙는 것뿐이다). InsertTab/LayoutTab 은 각자 이미 내부 스크롤이 있어
+                // weight(1f) 만 준다(추가 verticalScroll 은 중첩 크래시를 재발시킨다).
                 Column {
                     InsertTab(
                         currentInputMode = InputMode.TextInput,
@@ -429,7 +434,7 @@ class ChromeFontScaleLineCountHarnessTest {
                         currentShapeStyle = ShapeStyle.DEFAULT,
                         onShapeTypeChanged = {},
                         onShapeStyleChanged = {},
-                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp).weight(1f)
                     )
                     DrawTab(
                         currentInputMode = InputMode.HandwritingInput,
@@ -438,12 +443,15 @@ class ChromeFontScaleLineCountHarnessTest {
                         onInputModeChanged = {},
                         onPenConfigChanged = {},
                         onFingerAsPenEnabledChanged = {},
-                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                        modifier = Modifier
+                            .width(FIXTURE_WIDTH_DP.dp)
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
                     )
                     LayoutTab(
                         currentPageSettings = PageSettings(),
                         onPageSettingsChanged = {},
-                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp).weight(1f)
                     )
                     PositiveControlNode(GROUP1_POSITIVE_CONTROL_TAG)
                     CaptureInTreeWitness(witness)
@@ -657,11 +665,28 @@ class ChromeFontScaleLineCountHarnessTest {
     /**
      * [text] 로 조회한 노드의 layout 박스 높이(px, 패딩 포함 실 배치 크기 — `TextLayoutResult`
      * ascent/descent 만 보는 것과 다르다)를 반환한다. 구조 단언은 [lineCountOfText] 와 동형이다.
+     *
+     * 이 헬퍼가 조회하는 두 행(`draw.switch0.subtitle`/`draw.switch4.subtitle`)은 `group1` 이
+     * 호스팅하는 `DrawTab` 소속이다 — `DrawTab` 은 자신의 내부 스크롤이 없어(`DrawTab.kt` 무변경)
+     * `group1` fixture 가 `Modifier.weight(1f).verticalScroll(rememberScrollState())` 로 감싼다.
+     * `size` 는 [SemanticsNode.boundsInRoot] 와 달리 `NodeCoordinator.isAttached` 를 확인하지
+     * 않아 일반적으로 표시 여부와 무관하지만, 노드가 스크롤 가시 영역 밖이면 그 스크롤 가능
+     * 컴포저블 자신의 배치 처리 경로에 따라 0으로 측정될 수 있다는 사실이 실기기 재현으로
+     * 확인됐다 — `performScrollTo()` 로 가시 영역에 끌어온 뒤 `assertIsDisplayed()` 로 배치·
+     * 표시 상태를 먼저 단언하고, 그 뒤 측정값이 0 이하면 fail-loud 한다.
      */
     private fun boxHeightPxOfText(text: String): Int {
-        val node = composeTestRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val interaction = composeTestRule.onNodeWithText(text, useUnmergedTree = true)
+        interaction.performScrollTo()
+        interaction.assertIsDisplayed()
+        val node = interaction.fetchSemanticsNode()
         assertQueriedNodeOwnTextMatches(node, text)
-        return node.size.height
+        val height = node.size.height
+        assertWithMessage(
+            "박스 높이 계측 텍스트(\"$text\") 의 size.height 가 0 이하다($height) — 노드가 배치되지 " +
+                "않았거나 스크롤 가시 영역 밖에서 읽혔다"
+        ).that(height).isGreaterThan(0)
+        return height
     }
 
     /** [tag] 로 조회한 노드의 layout 박스 높이(px)를 반환한다 — 태그 조회는 질의 문자열이 없어 텍스트 동등 단언은 적용하지 않는다. */
@@ -1037,10 +1062,12 @@ class ChromeFontScaleLineCountHarnessTest {
          * 계측 완료 후 단일 JSON 을 `getExternalFilesDir(null)` 에 기록한다(`adb pull` 대상).
          * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
          * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯([BOX_HEIGHT_SP_SLOT_IDS]
-         * 5 + [BOX_HEIGHT_MULTILINE_ROW_IDS] 2) × 9토큰 + 그리드 행 수 9토큰 + 측정 20행 전건의
-         * 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지 못하거나 witness
-         * 축①의 관측 9토큰(tabs.insert/tabs.layout 각) 중 하나라도 실패로 기록됐으면 JSON 을
-         * 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지 않는다).
+         * 5 + [BOX_HEIGHT_MULTILINE_ROW_IDS] 2) × 9토큰(전 슬롯 양수 — `boxHeightAllPositive`,
+         * 미배치·미표시 상태에서 0 이 조용히 기록되는 결함 재발 방지) + 그리드 행 수 9토큰 +
+         * 측정 20행 전건의 곡선 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지
+         * 못하거나 witness 축①의 관측 9토큰(tabs.insert/tabs.layout 각) 중 하나라도 실패로
+         * 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지
+         * 않는다).
          */
         @JvmStatic
         @AfterClass
@@ -1069,6 +1096,13 @@ class ChromeFontScaleLineCountHarnessTest {
                 val row = HarnessResults.boxHeightPx[slotId]
                 row != null && FS_TOKENS.all { it in row }
             }
+            // 침묵 0 기록 재발 방지 — 존재(boxHeightComplete)만으로는 그 값이 0(미배치·미표시
+            // 상태에서 읽힌 값)인 경우를 잡지 못한다(실기기 재현으로 확인된 결함 형태). 전
+            // 슬롯 × 전 fs 토큰이 양수인지 별도로 확인한다.
+            val boxHeightAllPositive = boxHeightSlotIds.all { slotId ->
+                val row = HarnessResults.boxHeightPx[slotId]
+                row != null && FS_TOKENS.all { fsToken -> (row[fsToken] ?: 0) > 0 }
+            }
             val gridRowCountComplete = FS_TOKENS.all { it in HarnessResults.gridRowCount }
             // gridRowCount 자신도 lineCount 행들과 동일한 구조적 불변식(Activity 재생성 경합 등으로
             // fs 증가에도 행 수가 줄어드는 결과는 물리적으로 불가능하다)의 대상이다 — 기존
@@ -1077,13 +1111,14 @@ class ChromeFontScaleLineCountHarnessTest {
 
             check(
                 rowsComplete && controlsComplete && axis2Complete && curvesNonDecreasing &&
-                    boxHeightComplete && gridRowCountComplete && gridRowCountNonDecreasing &&
-                    !HarnessResults.axis1Failed
+                    boxHeightComplete && boxHeightAllPositive && gridRowCountComplete &&
+                    gridRowCountNonDecreasing && !HarnessResults.axis1Failed
             ) {
                 "하니스 계측이 불완전하거나 교정 축이 실패했다 — JSON 을 기록하지 않는다. " +
                     "rowsComplete=$rowsComplete controlsComplete=$controlsComplete " +
                     "axis2Complete=$axis2Complete curvesNonDecreasing=$curvesNonDecreasing " +
-                    "boxHeightComplete=$boxHeightComplete gridRowCountComplete=$gridRowCountComplete " +
+                    "boxHeightComplete=$boxHeightComplete boxHeightAllPositive=$boxHeightAllPositive " +
+                    "gridRowCountComplete=$gridRowCountComplete " +
                     "gridRowCountNonDecreasing=$gridRowCountNonDecreasing " +
                     "axis1Failed=${HarnessResults.axis1Failed} axis2Verified=${HarnessResults.axis2Verified}"
             }
