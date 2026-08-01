@@ -50,7 +50,7 @@ private object MiniRowParams {
 class MiniGeometryEngineSpikeTest {
 
     /** 밀도 160(배율 정확히 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
-    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
+    private val dpOnlyProfile = DesignPreviewProfile.DP_ONLY
 
     private fun lineHeightDp(sp: Double, fontScale: Double): Double =
         DesignPreviewProfile.spToPx(sp, fontScale, dpOnlyProfile)

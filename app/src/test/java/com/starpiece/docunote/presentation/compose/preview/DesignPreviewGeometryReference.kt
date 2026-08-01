@@ -18,14 +18,13 @@ import kotlin.math.ceil
  * 후속에 정정되면 이 참조의 fs≠1.0 산출도 함께 바뀐다(표가 값 SSoT — 이 참조는 스스로
  * 아무것도 관측하지 않는다).
  *
- * fs=1.0 에서는 모든 [RowRecord] 의 클램프 하한([RowRecord.minH])·고정 높이
- * ([RowRecord.fixedHeightDp]) 가 실 emit 값 그 자체이므로, 이 참조의 산출은 항상 커밋본의
- * fs=1.0 기하와 정확히 일치한다(구조적 귀결 — 별도 대조 없이도 성립).
+ * [RowRecord.minH] 는 **순수 클램프 하한**이고 [RowRecord.fixedHeightDp] 는 고정 행의 emit
+ * 높이다 — fs=1.0 산출이 커밋본과 일치하는 것은 `max` 분기의 결과이지 정의상의 항등이 아니다.
+ * 텍스트가 하한을 넘는 행(switchRow 등)에서는 fs=1.0 에서도 결합 높이가 `minH` 를 상회하고,
+ * 성장 행 `shapeGridRow` 의 `fixedHeightDp` 는 그리드 전체 체인 진행 폭이라 개별 emit 박스
+ * 높이와 다르다. 그 일치 여부는 fs=1.0 계약 게이트가 실 레코드로 판정한다.
  */
 object DesignPreviewGeometryReference {
-
-    /** 밀도 160(배율 정확히 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
-    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
 
     /**
      * typescale 역할([RowTextSlot.role]) → 그 역할의 line-height sp — `Typography.kt` 값의
@@ -52,7 +51,7 @@ object DesignPreviewGeometryReference {
      * 손전사 리터럴이다([ROLE_LINE_HEIGHT_SP] 와 동형 표기 규약, sp 축만 다르다). 자연
      * 라인박스([naturalLineBoxDp])의 입력은 line-height sp 가 아니라 이 fontSize sp 다 — 폰트
      * 메트릭 기반 라인박스는 글자 크기에서 파생되고, line-height sp 는 다중 줄 가산항의 값
-     * 원천으로만 남는다([textSlotHeightDp] 가 둘을 함께 조합한다).
+     * 원천이다 — 단일 줄 항과 가산항의 결합은 [textSlotHeightDp] 가 수행한다.
      *
      * drift 는 [DesignPreviewGeneratorTest] 의 반사 대조 게이트가 반사 typescale
      * `TypeStyleToken.sizeSp` 와 전 역할 일치로 봉인한다.
@@ -79,14 +78,14 @@ object DesignPreviewGeometryReference {
      * 호출한다).
      */
     fun naturalLineBoxDp(sizeSp: Double, fs: Double): Double =
-        DesignPreviewFontMetrics.LINE_BOX_RATIO * DesignPreviewProfile.spToPx(sizeSp, fs, dpOnlyProfile)
+        DesignPreviewFontMetrics.LINE_BOX_RATIO * DesignPreviewProfile.spToDp(sizeSp, fs)
 
     /**
      * [role] 의 자연 라인박스 dp — [ROLE_FONT_SIZE_SP] 로 역할을 fontSize sp 로 해석한 뒤
      * [naturalLineBoxDp] 깔때기에 위임한다. [rowHeightDp]/[textSlotHeightDp] 가 이 함수를
      * 소비한다(단일 줄 높이 항).
      *
-     * @throws NoSuchElementException [role] 이 [ROLE_FONT_SIZE_SP] 에 없을 때(fail-loud)
+     * @throws IllegalStateException [role] 이 [ROLE_FONT_SIZE_SP] 에 없을 때(fail-loud)
      */
     fun naturalLineBoxDp(role: String, fs: Double): Double {
         val sizeSp = ROLE_FONT_SIZE_SP[role]
@@ -125,7 +124,7 @@ object DesignPreviewGeometryReference {
      * 외삽**이지, 그 밀도 자체의 1급 실측 확정이 아니다. 280dpi 산출만 1급 실측
      * ([DesignPreviewLineBoxDeviceAnchorGateTest])의 대조를 받는다.
      *
-     * @throws NoSuchElementException [role] 이 [ROLE_LINE_HEIGHT_SP]/[ROLE_FONT_SIZE_SP] 에
+     * @throws IllegalStateException [role] 이 [ROLE_LINE_HEIGHT_SP]/[ROLE_FONT_SIZE_SP] 에
      * 없을 때(fail-loud)
      */
     fun additiveLineHeightDp(role: String, fs: Double, densityDpi: Int): Double {
@@ -160,9 +159,8 @@ object DesignPreviewGeometryReference {
      * 이중화 방지, internal 노출). JS 엔진의 `textH(t, i, di)` 가 이식 동등성 대조 대상이다.
      *
      * [densityDpi] 는 다중 줄 가산항([additiveLineHeightDp])에만 영향한다(단일 줄 항은 밀도
-     * 불변) — 기본값은 [DesignPreviewProfile.BASE]([DesignPreviewProfile.BASE] 물리 밀도) 로,
-     * 밀도별 정확성이 필요한 호출부(엔진 다중 밀도 emit·EN-1/DS5b 다중 밀도 대조)만 명시
-     * 인자를 넘긴다.
+     * 불변) — 기본값은 [DesignPreviewProfile.BASE] 의 물리 밀도이고, 밀도별 정확성이 필요한
+     * 호출부(엔진 다중 밀도 emit·다중 밀도 대조 게이트)만 명시 인자를 넘긴다.
      */
     internal fun textSlotHeightDp(
         slot: RowTextSlot,
@@ -200,8 +198,8 @@ object DesignPreviewGeometryReference {
      *
      * 성장 행([RowGrowthClass.isGrowing])은 `max(클램프 하한, 텍스트 슬롯 결합 높이 +
      * [RowRecord.vPad])`, 고정 행은 [RowRecord.fixedHeightDp] 그대로다. fs=[DesignPreviewProfile.BASE_FONT_SCALE]
-     * 에서는 텍스트 결합 높이 + `vPad` 가 [RowRecord.minH] 이하가 되도록 `vPad` 를 실증하므로
-     * (developer 실증 의무 — javap/소스 근거), 이 산식은 항상 `minH` 와 일치한다.
+     * 에서 이 산출이 `minH` 와 일치할지는 행마다 다르다 — 클램프가 지배하는 행은 `minH` 와
+     * 같고, 텍스트가 하한을 넘는 행(switchRow 등)은 결합 높이 + `vPad` 가 그대로 행 높이다.
      *
      * 탭 행(`kind == "tab"`)은 이 산식의 대상이 아니다 — 탭 밴드의 단일 진실 경로는
      * [tabBandHeightDp](lineCount 단계 상수 + 실노드 성장 하한 결합 모델)이고, 두 모델은
@@ -252,11 +250,10 @@ object DesignPreviewGeometryReference {
      * 탭 밴드 lineCount(1-base) 별 컨테이너 **안전 하한** 상수(dp) — 인덱스 `lc-1`(1줄 48dp ~
      * 6줄 256dp). [tabBandHeightDp] 의 `hByLc` 항.
      *
-     * 이 항은 `max` 의 두 항 중 아래쪽이다 — [TAB_BAND_GROWTH_DELTA_DP] 가 캡처 절대 높이를
-     * `hByLc[0]` 대비 델타로 역산한 곡선이라, 현 데이터에서는 9 fs 토큰 전 구간에서 델타 항이
-     * 이 상수를 상회한다(그 지배 관계는 `RowRecorderGeometryReferenceTest` 가 명시 pin 한다).
-     * 즉 이 리스트는 판정을 좌우하는 값이 아니라, 델타 곡선이 재판독으로 낮아지더라도 lineCount
-     * 단계별 최소 높이는 보장하는 안전망이다.
+     * Kotlin 참조 [tabBandHeightDp] 는 인덱스 0(`hByLc[0]`)만 소비한다 — [TAB_BAND_GROWTH_DELTA_DP]
+     * 가 캡처 절대 높이를 `hByLc[0]` 대비 델타로 역산한 곡선이라 9 fs 토큰 전 구간에서 델타 항이
+     * 이 상수를 상회하기 때문이다(그 지배 관계는 `RowRecorderGeometryReferenceTest` 의 lineCount
+     * 단계 하한 대조가 확인한다). 인덱스 1~5 는 JS 이식본이 안전망 항으로 보유하는 데이터다.
      *
      * 1줄 값은 M3 `Tab` 컨테이너 하한 상수
      * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생한다(SSoT —
@@ -340,16 +337,13 @@ object DesignPreviewGeometryReference {
      * 안전 불변식이다.
      *
      * 이 곡선은 lineCount 가 몇 줄이든(같은 lc 구간 안에서도) fs 증가에 따라 계속 자라는 연속
-     * 성장을 담아, [tabBandHeightDp] 의 `max(hByLc[lc-1], deltaFloor(fs))` 가 lc 구간 경계
-     * 내부에서도 fs 증가에 단조 비감소로 반응하게 한다 — `hByLc` 만으로는(같은 lc 구간에서 상수
-     * 이므로) 이 연속성이 성립하지 않는다. 잔차 성분 분해는 미확정 상태다
-     * ([TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc "잔차" 절 참고).
+     * 성장을 담아, [tabBandHeightDp] 가 lc 구간 경계 내부에서도 fs 증가에 단조 비감소로 반응하게
+     * 한다 — lineCount 단계 상수만으로는(같은 lc 구간에서 상수이므로) 이 연속성이 성립하지
+     * 않는다. 잔차 성분 분해는 미확정 상태다([TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc "잔차" 절).
      *
-     * 이전 값(F12 9점 Robolectric pin, `ToolbarPanelFontScaleProbeTest` 참고 — 52/54/56/57/58/
-     * 59/62/64/72dp, lineCount 가 9단계 전 구간 1로 고정된 이 환경의 순수 폰트 메트릭 성장분)은
-     * 이제 이 필드의 원천이 아니다 — [DesignPreviewGeometryEngineRealNodeFloorGateTest] 의
-     * 탭 밴드 EN-7 축이 그 값을 여전히 별도 오라클로 보유하며, 이 실측 곡선이 그 값을 항상
-     * 상회함을 대조한다(더 이상 "구조적 항등"이 아니라 두 독립 원천 사이의 실 하한 대조).
+     * [DesignPreviewGeometryEngineRealNodeFloorGateTest] 의 탭 밴드 EN-7 축이 Robolectric 실노드
+     * 성장 곡선을 별도 오라클로 보유하며, 이 실측 곡선이 그 값을 항상 상회함을 대조한다(두 독립
+     * 원천 사이의 실 하한 대조).
      */
     val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> =
         TAB_BAND_ABSOLUTE_CAPTURE_DP.mapValues { (_, absoluteDp) ->
@@ -400,8 +394,39 @@ object DesignPreviewGeometryReference {
         val rowCount = SHAPE_GRID_ROW_COUNT[fs.toFontScaleToken()]
             ?: error("도형 grid 행 수 census 에 fontScale $fs(토큰 ${fs.toFontScaleToken()}) 가 등재되지 않았다")
         val cellHeight = rowHeightDp(row, fs, densityDpi)
-        return rowCount * cellHeight + (rowCount - 1) * DesignPreviewChromeMockupGenerator.SHAPE_GRID_GAP_DP
+        return cellHeight + (rowCount - 1) * shapeGridCellPitchDp(row, fs, densityDpi)
     }
+
+    /**
+     * 도형 grid 의 한 DOM 행에서 다음 DOM 행 상단까지의 세로 pitch(dp) —
+     * `rowHeightDp(row, fs) + SHAPE_GRID_GAP_DP`. 셀 높이가 fs 를 따라 자라므로 pitch 도 함께
+     * 자란다. [RowElement.gridRowIndex] 가 0 이 아닌 요소의 실 수직 오프셋은 이 pitch 의 정수배다
+     * — 그래야 인접 DOM 행의 가시 박스가 겹치지 않는다(pitch ≥ 셀 높이 + 양의 간격, 구조적 보장).
+     * [shapeGridChainHeightDp] 도 같은 pitch 를 소비해 그리드 전체 footprint 를 산출한다(SSoT).
+     */
+    fun shapeGridCellPitchDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double {
+        require(row.kind == "shapeGridRow") {
+            "shapeGridCellPitchDp 는 shapeGridRow 전용이다 — 전달된 kind: ${row.kind}"
+        }
+        return rowHeightDp(row, fs, densityDpi) + DesignPreviewChromeMockupGenerator.SHAPE_GRID_GAP_DP
+    }
+
+    /**
+     * [element] 의 [fs] 시점 실 수직 오프셋(dp, 행 top 대비) — 대다수 요소는
+     * [RowElement.dyDp] 그대로지만, [RowElement.gridRowIndex] 가 0 이 아닌 격자 셀은
+     * `dyDp + gridRowIndex x` [shapeGridCellPitchDp] 로 셀 높이 성장을 추종한다.
+     */
+    fun elementDyDp(
+        row: RowRecord,
+        element: RowElement,
+        fs: Double,
+        densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
+    ): Double =
+        if (element.gridRowIndex == 0) {
+            element.dyDp
+        } else {
+            element.dyDp + element.gridRowIndex * shapeGridCellPitchDp(row, fs, densityDpi)
+        }
 
     /**
      * [row] 가 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 진행·chainBottom 누적에서

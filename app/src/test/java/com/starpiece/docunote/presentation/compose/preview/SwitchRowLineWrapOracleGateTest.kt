@@ -77,6 +77,33 @@ class SwitchRowLineWrapOracleGateTest {
         ).that(violations).isEmpty()
     }
 
+    // ===== 손전사 리터럴 drift 결속 =====
+
+    private fun drawTabTextLiterals(): List<String> {
+        val source = java.io.File(DRAW_TAB_SOURCE_PATH).readText(Charsets.UTF_8)
+        val texts = Regex("""text\s*=\s*"([^"]+)"""").findAll(source).map { it.groupValues[1] }.toList()
+        check(texts.isNotEmpty()) { "DrawTab 소스에서 text 리터럴을 하나도 추출하지 못했다 — 정규식 이탈" }
+        return texts
+    }
+
+    @Test
+    fun `오라클 슬롯 문자열 손전사가 DrawTab 생산 소스 리터럴과 일치한다`() {
+        val sourceTexts = drawTabTextLiterals()
+        for (slot in SwitchRowLineWrapOracle.SLOTS) {
+            assertWithMessage(
+                "오라클 슬롯 '${'$'}{slot.rowId}' 의 손전사 문자열이 DrawTab 생산 소스에 없다 — " +
+                    "생산 문자열이 길어지면 census 만 오르고 오라클은 그대로라 안전 방향으로 무음 통과한다"
+            ).that(sourceTexts).contains(slot.text)
+        }
+        assertWithMessage("결속 대상 슬롯 수가 4건이 아니다").that(SwitchRowLineWrapOracle.SLOTS).hasSize(4)
+    }
+
+    @Test
+    fun `자기검증 - 위조 슬롯 문자열은 생산 소스 대조에서 검출된다`() {
+        assertWithMessage("위조 문자열이 생산 소스에 존재하면 자기검증이 무의미하다")
+            .that(drawTabTextLiterals()).doesNotContain("손글씨 입력 모드(위조)")
+    }
+
     @Test
     fun `면제 셀 목록이 draw switch0 subtitle fs=0-9 1건뿐이다`() {
         assertThat(EXEMPT_CELLS).containsExactly("draw.switch0.subtitle" to 90)
@@ -136,7 +163,11 @@ class SwitchRowLineWrapOracleGateTest {
     }
 
     private companion object {
-        /** 위반 후보 중 경계로 면제할 초과율 임계(%) — Planning 제안값. */
+        /** DRAW 탭 생산 소스 — 슬롯 문자열 손전사의 결속 대상(Gradle Test 작업 디렉터리 기준). */
+        private const val DRAW_TAB_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt"
+
+        /** 위반 후보 중 경계로 면제할 초과율 임계(%). */
         private const val MARGIN_THRESHOLD_PERCENT = 4.0
 
         /**

@@ -13,23 +13,32 @@ import org.junit.Test
  * 얼마나 벌어지는지를 DRAW 대표 체인(라벨 label-medium ×4 · switch title/subtitle ×2 ·
  * valueRow · segmented pentype) 9fs×5ds 45조합에서 병산한다.
  *
- * # 오라클 계급 — 3급(transport)
+ * # 병산 입력 — 커밋 CSS 2자리 리터럴
  *
- * 이 게이트는 모델 내부 정합 축이다 — 연속 근사([DesignPreviewGeometryReference] SSoT)가
- * 독립 재구현한 양자화 법칙(이 파일의 [quantizedSingleLinePx]/[quantizedAdditivePx], 단일 줄은
- * ascender/descender 개별 `round` 뒤 합산, 다중 줄 가산항은 밀도별 px 공간 `ceil`)에서 얼마나
- * 벌어지는지만 재고, 그 벌어짐이 실제로 tolerance 안인지의 **최종 정당성 판정은 1급 실측
+ * 폰트 크기 입력(F)은 `spToPx` 원시 곱이 아니라 **커밋 CSS 의 `--md-sys-typescale-<role>-size`
+ * 2자리 리터럴**이다 — 브라우저가 실제로 받는 값이 그것이므로, 수기 산정과 이 기계 산정이 같은
+ * 모델을 쓰려면 입력도 같아야 한다.
+ *
+ * # 오라클 계급 — 축별로 다르다
+ *
+ * - **단일 줄 축**: 준독립. ascender/descender 를 개별 `round` 한 뒤 합산하는 이 파일의
+ *   [quantizedSingleLinePx] 는 참조의 결합 비율 연속곱(`LINE_BOX_RATIO x fontSize`)과 `round`
+ *   배치가 달라, 두 체인이 실제로 갈릴 수 있다.
+ * - **다중 줄 가산항 축**: replica. [quantizedAdditivePx] 는
+ *   [DesignPreviewGeometryReference.additiveLineHeightDp] 가 내부에서 계산하는 것과 동일
+ *   산식이라 이 축의 근사 오차는 구조적으로 0 이다 — 검출력은 참조가 나중에 이 형태에서
+ *   이탈할 때의 drift 감지에 한정된다. 이 축의 유효 가드는 1급 실기기 계측 게이트
+ *   ([DesignPreviewLineBoxDeviceMeasurementGateTest])다.
+ *
+ * 어느 축이든 벌어짐이 tolerance 안인지의 **최종 정당성 판정은 1급 실측
  * 축**([DesignPreviewLineBoxDeviceAnchorGateTest])의 몫이다.
  *
  * # 판정력의 범위 — V-M1 판정 셀 3점 한정
  *
  * 강제 예산(판정 행 1.0dp, tolerance ±2dp 의 절반)을 **적용하는 지점은 V-M1 재판정이 실제로
  * 실기기와 대조하는 판정 셀에 대응하는 3조합** (1.15,280dpi)/(2.0,280dpi)/(1.15,420dpi) 뿐이다.
- * 이 3점은 다중 줄 가산항이 밀도-불변 dp 공간에서 근사 `ceil` 을 쓰던 형태였을 때 각각
- * 1.461dp/1.648dp 로 실측 FAIL 했던 지점과 정확히 같다 — 그 FAIL 은 실은 이 게이트가 검출력을
- * 갖는다는 guard-first pre-fix RED 관측이었고,
- * [DesignPreviewGeometryReference.additiveLineHeightDp] 를 밀도별 정확 `ceil` 로 정정한
- * 뒤에는 3점 모두 0.32dp 미만으로 대폭 하회한다(아래 리터럴 pin).
+ * 가산항을 밀도-불변 dp 공간에서 `ceil` 하는 형태로 두면 이 3점이 예산을 넘는다 — 그 형태를
+ * 이 파일이 [legacyDensityInvariantAdditivePx] 로 보존해 검출력을 실증한다.
  *
  * # 비판정 조합의 한계 — 예산 미적용, 관측값만 pin
  *
@@ -59,14 +68,32 @@ class DesignPreviewApproximationBudgetGateTest {
         private data class JudgmentCombo(val fs: Double, val densityDpi: Int)
     }
 
+    private val committedHtml: String by lazy { GeometryEngineBlockExtractor.committedHtml() }
+
+    /** 커밋 CSS 의 `-size` 2자리 리터럴 — (fsToken, densityDpi) → role → px. */
+    private val committedSizePx: Map<CssTypescaleLineHeightParser.FsBlockKey, Map<String, Double>> by lazy {
+        CssTypescaleLineHeightParser.parseFontScaleBlockSizes(committedHtml)
+            .mapValues { (_, vars) -> vars.mapValues { (_, v) -> CssTypescaleLineHeightParser.parsePx(v) } }
+    }
+
+    /**
+     * 병산 입력 F — 커밋 CSS 가 실제로 싣는 [role] 의 폰트 크기(px, 2자리 리터럴).
+     * 미등재 (fs,밀도,역할) 조합은 fail-loud 로 잡는다(우주 축소가 무음 통과하지 않게).
+     */
+    private fun committedFontSizePx(role: String, fs: Double, densityDpi: Int): Double {
+        val key = CssTypescaleLineHeightParser.FsBlockKey(fs.toFontScaleToken(), densityDpi)
+        val block = committedSizePx[key] ?: error("커밋 CSS 에 fs=${key.fsToken}/ds=$densityDpi 블록이 없다")
+        return block[role] ?: error("커밋 CSS fs=${key.fsToken}/ds=$densityDpi 블록에 역할 '$role' -size 선언이 없다")
+    }
+
     /**
      * 단일 줄 양자화 법칙(px) — ascender/descender 를 [DesignPreviewFontMetrics] 로 개별
      * round 해 합산한다. [DesignPreviewGeometryReference.naturalLineBoxDp] 의 결합 비율
      * 연속곱(`LINE_BOX_RATIO x fontSizeDp`)과는 독립적으로 재구현했다 — round 두 번을 각각
-     * 적용하는 실기기 법칙(D99 45/45 확정)의 자체 재현이다.
+     * 적용하는 실기기 법칙(45/45 실측 확정)의 자체 재현이다.
      */
-    private fun quantizedSingleLinePx(sizeSp: Double, fs: Double, profile: DesignPreviewDisplayProfile): Double {
-        val fontSizePx = DesignPreviewProfile.spToPx(sizeSp, fs, profile)
+    private fun quantizedSingleLinePx(role: String, fs: Double, profile: DesignPreviewDisplayProfile): Double {
+        val fontSizePx = committedFontSizePx(role, fs, profile.densityDpi)
         val metrics = DesignPreviewFontMetrics.regular
         val ascenderRatio = metrics.ascender.toDouble() / metrics.unitsPerEm
         val descenderRatio = abs(metrics.descender).toDouble() / metrics.unitsPerEm
@@ -77,16 +104,27 @@ class DesignPreviewApproximationBudgetGateTest {
 
     /**
      * 다중 줄 가산항 양자화 법칙(px) — `ceil(fontSizePx x (line-height sp / fontSize sp))`,
-     * [densityDpi] 자신의 px 공간에서 평가한다. 정정된
+     * 대상 밀도 자신의 px 공간에서 평가한다.
      * [DesignPreviewGeometryReference.additiveLineHeightDp] 가 dp 로 반환하기 전 내부에서
-     * 계산하는 것과 동일 산식이다 — 두 축이 이제 일치하는 것은 D96=B 처분(B)가 의도한 결과다
-     * (아래 클래스 KDoc "판정력의 범위" 참고).
+     * 계산하는 것과 동일 산식이다(클래스 KDoc "오라클 계급" — 이 축은 replica 다).
      */
     private fun quantizedAdditivePx(role: String, fs: Double, profile: DesignPreviewDisplayProfile): Double {
         val lineHeightSp = DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue(role)
         val fontSizeSp = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue(role)
-        val fontSizePx = DesignPreviewProfile.spToPx(fontSizeSp, fs, profile)
+        val fontSizePx = committedFontSizePx(role, fs, profile.densityDpi)
         return ceil(fontSizePx * (lineHeightSp / fontSizeSp))
+    }
+
+    /**
+     * 가산항의 **밀도-불변 dp 공간 근사** 형태(px) — 160dpi dp 공간에서 `ceil` 한 뒤 대상 밀도로
+     * 선형 배율한다. 현행 모델이 채택하지 않은 형태이며, 이 게이트가 실제로 형태 차이를
+     * 검출하는지 실증하는 자기검증 전용 경로다.
+     */
+    private fun legacyDensityInvariantAdditivePx(role: String, fs: Double, profile: DesignPreviewDisplayProfile): Double {
+        val lineHeightSp = DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue(role)
+        val fontSizeSp = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue(role)
+        val fontSizeDp = DesignPreviewProfile.spToDp(fontSizeSp, fs)
+        return ceil(fontSizeDp * (lineHeightSp / fontSizeSp)) * profile.scalePxPerDp
     }
 
     private fun lineCountOf(slot: RowTextSlot, fs: Double): Int {
@@ -95,11 +133,16 @@ class DesignPreviewApproximationBudgetGateTest {
     }
 
     /** [row] 의 양자화 결합 높이(px, [profile] 자신의 픽셀 공간). */
-    private fun quantizedRowPx(row: RowRecord, fs: Double, profile: DesignPreviewDisplayProfile): Double {
+    private fun quantizedRowPx(
+        row: RowRecord,
+        fs: Double,
+        profile: DesignPreviewDisplayProfile,
+        additivePx: (String, Double, DesignPreviewDisplayProfile) -> Double = ::quantizedAdditivePx
+    ): Double {
         val heights = row.texts.map { slot ->
             val lc = lineCountOf(slot, fs)
-            var h = quantizedSingleLinePx(DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue(slot.role), fs, profile)
-            if (lc > 1) h += (lc - 1) * quantizedAdditivePx(slot.role, fs, profile)
+            var h = quantizedSingleLinePx(slot.role, fs, profile)
+            if (lc > 1) h += (lc - 1) * additivePx(slot.role, fs, profile)
             h
         }
         return if (row.combine == TextSlotCombine.SUM) heights.sum() else heights.max()
@@ -115,14 +158,19 @@ class DesignPreviewApproximationBudgetGateTest {
     /** [chain] 의 (fs,densityDpi) 시점 연속-양자화 최악 행 델타(dp)와 체인 종단 델타(dp). */
     private data class ComboResult(val worstRowDeltaDp: Double, val terminusDeltaDp: Double)
 
-    private fun evaluateCombo(chain: List<RowRecord>, fs: Double, densityDpi: Int): ComboResult {
+    private fun evaluateCombo(
+        chain: List<RowRecord>,
+        fs: Double,
+        densityDpi: Int,
+        additivePx: (String, Double, DesignPreviewDisplayProfile) -> Double = ::quantizedAdditivePx
+    ): ComboResult {
         val profile = DesignPreviewDisplayProfile(densityDpi)
         var worst = 0.0
         var continuousTerminus = 0.0
         var quantizedTerminusPx = 0.0
         for (row in chain) {
             val continuousDp = DesignPreviewGeometryReference.combinedTextHeightDp(row, fs, densityDpi)
-            val quantizedPx = quantizedRowPx(row, fs, profile)
+            val quantizedPx = quantizedRowPx(row, fs, profile, additivePx)
             val quantizedDp = quantizedPx / profile.scalePxPerDp
             worst = maxOf(worst, abs(continuousDp - quantizedDp))
             continuousTerminus += continuousDp
@@ -191,21 +239,22 @@ class DesignPreviewApproximationBudgetGateTest {
     }
 
     @Test
-    fun `자기검증 RED — 밀도별 정확 ceil 정정 이전 가산항(밀도-불변 dp 근사)이었다면 V-M1 판정 셀이 예산을 초과했을 것이다`() {
-        // 3차 시도(정정 이전)가 실기기 검증에서 실측한 값 — 가산항을 밀도 160dp 공간에서
-        // ceil 한 뒤 대상 밀도로 선형 배율하던 舊 형태의 (1.15,280)/(2.0,280) 최악 행 델타다.
-        // 이 값은 재계산이 아니라 3차 시도 Worklog(구현 완료 전 보고)의 손전사 인용이다 —
-        // 정정 후 코드로는 이 舊 산식 경로가 더 이상 존재하지 않아 재현할 수 없다.
-        val preFixWorstDeltaDp = mapOf(
-            JudgmentCombo(1.15, 280) to 1.461,
-            JudgmentCombo(2.0, 280) to 1.648
-        )
-        for ((combo, preFixDelta) in preFixWorstDeltaDp) {
-            assertWithMessage(
-                "fs=${combo.fs} ds=${combo.densityDpi} — 정정 이전 관측값이 판정 예산 이내였다(자기검증 실패, " +
-                    "이 게이트가 실제로는 정정 효과를 검출하지 못한다는 신호)"
-            ).that(preFixDelta).isAtLeast(JUDGMENT_ROW_BUDGET_DP)
+    fun `자기검증 RED — 가산항을 밀도-불변 dp 근사로 주입하면 같은 판정 경로가 V-M1 예산 초과를 검출한다`() {
+        // 실 판정 함수(evaluateCombo)에 가산항 산출만 밀도-불변 dp 형태로 주입한다 — 판정
+        // 경로 전체를 그대로 통과시켜 이 게이트가 형태 차이를 실제로 검출하는지 실증한다.
+        val chain = drawDefaultChain()
+        val overBudget = JUDGMENT_COMBOS.filter { combo ->
+            val result = evaluateCombo(chain, combo.fs, combo.densityDpi, ::legacyDensityInvariantAdditivePx)
+            result.worstRowDeltaDp >= JUDGMENT_ROW_BUDGET_DP
         }
-        assertThat(preFixWorstDeltaDp).isNotEmpty()
+        assertWithMessage(
+            "밀도-불변 dp 근사 가산항으로도 판정 셀이 전부 예산 이내였다 — 이 게이트가 형태 차이를 검출하지 못한다는 신호"
+        ).that(overBudget).isNotEmpty()
+
+        // 현행(밀도별 정확 ceil) 형태에서는 같은 셀이 전건 예산 이내라는 대조도 함께 둔다.
+        val currentOverBudget = JUDGMENT_COMBOS.filter { combo ->
+            evaluateCombo(chain, combo.fs, combo.densityDpi).worstRowDeltaDp >= JUDGMENT_ROW_BUDGET_DP
+        }
+        assertThat(currentOverBudget).isEmpty()
     }
 }

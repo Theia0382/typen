@@ -58,7 +58,8 @@ class ChromeFontScaleHarnessJsonZipGateTest {
         val positiveControl: Map<String, Map<String, Int>>,
         val witness: Witness,
         val body: Map<String, List<Int>>,
-        val gridRowCount: List<Int>
+        val gridRowCount: List<Int>,
+        val boxHeightPx: Map<String, List<Int>>
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -270,6 +271,53 @@ class ChromeFontScaleHarnessJsonZipGateTest {
             .that(parsed.gridRowCount)
             .isEqualTo(expected)
         assertWithMessage("gridRowCount 셀 수가 9(fs 9종) 가 아니다").that(parsed.gridRowCount).hasSize(9)
+    }
+
+    /**
+     * `boxHeightPx` 축의 구조 결속 — 슬롯 키 집합·곡선 길이·값역·단조 비감소를 pin 한다.
+     * 이 축의 값은 실기기 계측 truth 라 대조할 2차 원천이 없지만(1급), 구조 이탈(슬롯 누락,
+     * 곡선 길이 붕괴, 0/음수 기록, fs 증가에 감소)은 기기 없이도 상시 검출할 수 있다 —
+     * 채취 세션이 1회성이라 오염 산출물이 무음 통과하면 회수 비용이 크다.
+     */
+    @Test
+    fun `JSON boxHeightPx 가 슬롯 집합·길이·양수·단조 비감소 구조를 만족한다`() {
+        val parsed = loadHarnessJson()
+        val expectedSlots = setOf(
+            "sp11", "sp12", "sp14", "sp16", "sp24",
+            "draw.switch0.subtitle", "draw.switch4.subtitle"
+        )
+        assertWithMessage("boxHeightPx 슬롯 집합이 기대와 다르다 — 채취 축 증감은 의식적 갱신 대상이다")
+            .that(parsed.boxHeightPx.keys).isEqualTo(expectedSlots)
+
+        for ((slot, curve) in parsed.boxHeightPx) {
+            assertWithMessage("boxHeightPx 슬롯 '$slot' 곡선 길이가 9(fs 9종) 가 아니다").that(curve).hasSize(9)
+            curve.forEachIndexed { index, px ->
+                assertWithMessage("boxHeightPx 슬롯 '$slot' fs 인덱스 $index 값이 양수가 아니다(미부착·뷰포트 소진 오염)")
+                    .that(px).isGreaterThan(0)
+            }
+            curve.zipWithNext { lower, higher ->
+                assertWithMessage(
+                    "boxHeightPx 슬롯 '$slot' 곡선이 fs 증가에 감소했다($lower → $higher) — 물리 법칙 위반(측정 오염)"
+                ).that(higher).isAtLeast(lower)
+            }
+        }
+    }
+
+    /**
+     * `boxHeightPx` 의 sp 슬롯 키(`sp<N>`)가 실제 typescale fontSize sp 우주와 일치하는지
+     * 대조한다 — 키 이름이 조용히 거짓이 되면 그 값이 1급 실측 앵커로 승격되면서 오염이
+     * 모델 전체로 전파된다.
+     */
+    @Test
+    fun `JSON boxHeightPx 의 sp 슬롯 키가 ROLE_FONT_SIZE_SP 우주와 일치한다`() {
+        val parsed = loadHarnessJson()
+        val slotSpValues = parsed.boxHeightPx.keys
+            .filter { it.startsWith("sp") && it.removePrefix("sp").all(Char::isDigit) }
+            .map { it.removePrefix("sp").toDouble() }
+            .toSet()
+        val roleSpValues = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.values.toSet()
+        assertWithMessage("boxHeightPx sp 슬롯 키 집합이 typescale fontSize sp 우주와 다르다")
+            .that(slotSpValues).isEqualTo(roleSpValues)
     }
 
     private data class ZipResult(val mismatches: List<String>, val checked: Int)

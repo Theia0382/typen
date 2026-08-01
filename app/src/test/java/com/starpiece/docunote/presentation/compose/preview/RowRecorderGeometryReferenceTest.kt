@@ -18,10 +18,9 @@ import org.junit.Test
  * (recorder 적재 데이터의 참조 재계산)라는 별개 경로에서 나온다. 다만 **실 검출 표면은
  * 정직하게 한정된다** — 대부분의 행은 `advanceRecording` 이 동일 인자를 양쪽에 한 호출로
  * 공급하므로 그 행들에서 parity 는 구조적으로 성립하고, 이 게이트가 실제로 잡는 것은
- * (a) 기록/전진을 분리 수행하는 특수 primitive(swatchGrid/shapeGrid/textFieldGrid)의 간격
- * 기록 drift, (b) 행 누락·중복·순서·gapAfterDp 오기·minH 불일치다. 텍스트 슬롯의 role/lcRef
- * 오배선은 fs=1.0 산출을 바꾸지 않아 여기서 관측되지 않으며(성장 행은 fs=1.0 에서 항상
- * minH 가 지배), fs≠1.0 산식의 진실 앵커는 실기기 캡처다.
+ * (a) 기록/전진을 분리 수행하는 특수 primitive(swatchGrid/textFieldGrid)의 간격 기록 drift,
+ * (b) 행 누락·중복·순서·gapAfterDp 오기·minH 불일치다. fs≠1.0 산식의 진실 앵커는 실기기
+ * 계측·캡처다.
  */
 class RowRecorderGeometryReferenceTest {
 
@@ -204,18 +203,16 @@ class RowRecorderGeometryReferenceTest {
     }
 
     /**
-     * 탭 밴드 죽은 항 제거 등가성 검증 — census 재채취(`draw.switch0.subtitle` lc 곡선 정정)
-     * 반영 후에도 `tabs.*` 4행의 지배 관계가 여전히 델타 항 쪽임을(하한 항 `hByLc[lc-1]` 이 한
-     * 번도 이기지 않음을) 확인하고, 그 확정 위에서 `tabBandHeightDp` 를
-     * `max(hByLc[lc-1], hByLc[0]+Δ(fs))` 에서 `hByLc[0]+Δ(fs)` 단일식으로 단순화한 뒤에도 값이
-     * 정확히 같음을 pin 한다.
+     * 탭 밴드 단일식 등가성 pin — `tabBandHeightDp` 의 산출이 lineCount 단계 하한 항을 함께
+     * 취하던 형태의 실행 결과(golden)와 fs 전 구간에서 정확히 같음을 확인하고, `tabs.*` 4행에서
+     * lineCount 단계 하한 항이 델타 항을 한 번도 넘지 못한다는 지배 관계 자체를 직접 단언한다
+     * (문면 주장이 아니라 기계 판정).
      *
-     * **golden 값은 단순화 이전 산식(`max` 포함) 실행 결과를 그대로 옮긴 독립 리터럴이다** — 지금
-     * 프로덕션 코드에는 `max` 분기가 더 이상 없으므로, 이 리터럴을 산식으로 재유도하면(replica)
-     * 이 테스트는 "단순화 함수가 자기 자신과 같다"는 vacuous 대조가 된다. 9 fs × 5 밀도 전건을
-     * 돈다 — 밴드 높이는 dp 산식이라 값 자체는 밀도 불변이지만(분모/분자 어느 쪽도 밀도를
-     * 인자로 받지 않는다), "9fs×5ds 전건 정확 등호" 요건을 문자 그대로 충족하기 위해 5 밀도
-     * 전부에서 반복 대조한다(불일치가 있다면 그 자체가 밀도 종속성 회귀의 신호다).
+     * **golden 값은 하한 항을 포함한 형태의 실행 결과를 그대로 옮긴 독립 리터럴이다** — 현
+     * 산식으로 재유도하면(replica) 이 테스트는 "함수가 자기 자신과 같다"는 vacuous 대조가 된다.
+     *
+     * 밴드 높이는 밀도를 인자로 받지 않아 값 자체가 밀도 불변이므로 대조 축은 9 fs 다 — 밀도를
+     * 곱해 45조합으로 세면 서로 다른 9조합을 5회 반복한 결과를 커버리지로 과대 표시하게 된다.
      */
     @Test
     fun `탭 밴드 죽은 항 제거 등가성 - 단순화된 tabBandHeightDp 가 census 정정 후에도 원 산식 golden 값과 9fs x 5밀도 전건 일치한다`() {
@@ -232,19 +229,26 @@ class RowRecorderGeometryReferenceTest {
         val records = recorder!!.records
 
         var checked = 0
-        for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
-            for (fs in DesignPreviewProfile.FONT_SCALES) {
-                val fsToken = fs.toFontScaleToken()
-                val golden = goldenBandHeightDpByFsToken.getValue(fsToken)
-                val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
-                assertWithMessage(
-                    "밀도=${profile.densityDpi} fs=$fsToken 에서 단순화된 tabBandHeightDp 가 " +
-                        "원 산식 golden 값과 다르다 — 죽은 항 제거가 값을 바꿨다"
-                ).that(bandHeight).isEqualTo(golden)
-                checked++
+        for (fs in DesignPreviewProfile.FONT_SCALES) {
+            val fsToken = fs.toFontScaleToken()
+            val golden = goldenBandHeightDpByFsToken.getValue(fsToken)
+            val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
+            assertWithMessage("fs=$fsToken 에서 tabBandHeightDp 가 golden 값과 다르다")
+                .that(bandHeight).isEqualTo(golden)
+
+            // 지배 관계 직접 판정 — lineCount 단계 하한 항이 델타 항을 넘는 fs 가 하나라도
+            // 생기면 단일식 형태가 더 이상 등가가 아니므로 여기서 먼저 RED 가 된다.
+            val maxLc = records.flatMap { it.texts }.maxOf { slot ->
+                ChromeFontScaleLineCounts.table.getValue(requireNotNull(slot.lcRef)).getValue(fsToken).lineCount
             }
+            val byLcFloor = DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[maxLc - 1]
+            assertWithMessage(
+                "fs=$fsToken (lc=$maxLc) 에서 lineCount 단계 하한($byLcFloor)이 델타 항 산출($bandHeight)을 넘는다 — " +
+                    "단일식 형태가 더 이상 등가가 아니다"
+            ).that(byLcFloor).isAtMost(bandHeight)
+            checked++
         }
-        assertWithMessage("대조 조합 수(45 = 9fs x 5밀도)가 다르다").that(checked).isEqualTo(45)
+        assertWithMessage("대조 fs 수(9)가 다르다").that(checked).isEqualTo(9)
     }
 
     @Test

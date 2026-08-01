@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.compose.preview
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 커밋 `docs/design-preview/index.html` `.stage` 서브트리가 실제로 쓰는 문자 전수가 커밋
@@ -244,8 +243,8 @@ class DesignPreviewSubsetCmapCoverageGateTest {
         return text.substring(selectorStart, braceIndex).trim()
     }
 
-    private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    /** 사이드카 SHA-256 결속의 단일 구현([DesignPreviewFontSidecar]) 위임 — 해시 산출 이원화 방지. */
+    private fun sha256Hex(bytes: ByteArray): String = DesignPreviewFontSidecar.sha256Hex(bytes)
 
     private data class FaceCmap(val sha256: String, val codePoints: Set<Int>)
 

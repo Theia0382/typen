@@ -198,11 +198,11 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * textFieldGridRow(23.168+32=55.168≤56)·outlinedButton(20.272+16=36.272≤40)·segmented
      * 그 외 인스턴스(≤40) — M3 최소 치수 토큰이 텍스트+패딩 합보다 커서 클램프가 지배한다.
      * **텍스트 지배(부등식 반대 방향, minH 가 독립 floor 인데 결합값이 그 floor 를 이미
-     * 넘어섬)**: switchRow S0/S4(제목+설명 자연 라인박스 결합이 [SWITCH_ROW_MIN_HEIGHT_DP]
-     * (48dp, Switch 최소 터치 슬롯)를 이미 넘어선다 — `switchRow()` 가 실제 행 높이를
-     * `max(48, 결합값)` 으로 산출해 결합값(69.648/53.648)이 그대로 행 높이가 된다).
-     * 탭 행은 밴드 모델([DesignPreviewGeometryReference.tabBandHeightDp]) 소관이라 이 계약
-     * 밖이다.
+     * 넘어섬)**: switchRow S0/S4. 이 행의 클램프 하한은 Switch 최소 터치 슬롯(48dp, 콘텐츠
+     * 하한)에 그 인스턴스의 수직 패딩을 더한 값이다 — S0(vPad 16) 64.0 / S4(vPad 0) 48.0.
+     * fs=1.0 결합값(53.648)은 두 하한을 모두 넘어(S0 은 결합+vPad=69.648 이 64 를 넘는다)
+     * 텍스트가 지배한다. 탭 행은 밴드 모델
+     * ([DesignPreviewGeometryReference.tabBandHeightDp]) 소관이라 이 계약 밖이다.
      *
      * **shapeGridRow 계약의 범위 한정**: 이 계약(38.0/54.0)은 [DesignPreviewGeometryReference.rowHeightDp]
      * 가 산출하는 **단일 셀** 높이 floor 다 — 도형 grid **전체**의 fs 별 행 수 성장(census
@@ -224,30 +224,39 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
             "libraryEmptySubtitle" to RowContract(0.0, 20.272, MinHRelation.EXACT),
             "outlinedButton" to RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
         )
-        // switchRow 는 fs=1.0 에서도 텍스트가 SWITCH_ROW_MIN_HEIGHT_DP(48) floor 를 이미
-        // 넘어서므로 minH 는 두 인스턴스 모두 48 로 같다 — vPad(S0=16/S4=0)로 유일 식별한다.
+        // switchRow 의 클램프 하한은 콘텐츠 하한(48) + 그 인스턴스 수직 패딩이다 — S0 64 / S4 48.
+        // vPad 가 두 인스턴스를 유일 식별한다.
         val switchRowContracts = mapOf(
-            16.0 to RowContract(16.0, 48.0, MinHRelation.TEXT_DOMINATED),
+            16.0 to RowContract(16.0, 64.0, MinHRelation.TEXT_DOMINATED),
             0.0 to RowContract(0.0, 48.0, MinHRelation.TEXT_DOMINATED)
         )
 
-        // segmented 는 minH 가 `heightOverride`(그 인스턴스의 실 결합값 자체 또는 40dp 클램프)
-        // 자기참조라 두 인스턴스가 40dp 근방인지로 판별한다(펜 타입만 40dp 를 넘어 EXACT).
-        fun segmentedContract(minH: Double): RowContract =
-            if (minH > 40.0 + 0.001) {
-                RowContract(16.0, minH, MinHRelation.EXACT)
+        // segmented 의 minH 는 `heightOverride`(결합값 자체 또는 40dp 클램프)라 관측값을 그대로
+        // 기대값으로 되돌리면 항진 명제가 된다 — 인스턴스를 텍스트 역할·항목 수로 식별해 기대
+        // minH 를 독립 리터럴로 손전사한다. pentype(label-large 4항목, fs=1.0 2줄 40.272+16)만
+        // 40dp 클램프를 넘어 EXACT 이고, 나머지 6인스턴스는 40dp 클램프가 지배한다.
+        val segmentedPenTypeMinHDp = 56.272
+        fun segmentedContract(row: RowRecord): RowContract {
+            val isPenType = row.texts.any { it.lcRef?.startsWith("draw.pentype.") == true }
+            return if (isPenType) {
+                RowContract(16.0, segmentedPenTypeMinHDp, MinHRelation.EXACT)
             } else {
                 RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
             }
+        }
 
         var checkedGrowingRows = 0
+        var checkedSegmentedExact = 0
+        var checkedSegmentedClamp = 0
         for (row in allChromeCensusRecords()) {
             if (!row.growthClass.isGrowing || row.kind == "tab") continue
             val contract = if (row.kind == "switchRow") {
                 switchRowContracts[row.vPad]
                     ?: throw AssertionError("switchRow vPad(${row.vPad}) 가 알려진 계약(16.0/0.0) 밖이다")
             } else if (row.kind == "segmented") {
-                segmentedContract(row.minH)
+                segmentedContract(row).also {
+                    if (it.relation == MinHRelation.EXACT) checkedSegmentedExact++ else checkedSegmentedClamp++
+                }
             } else {
                 contracts[row.kind]
                     ?: throw AssertionError("성장 행 kind=${row.kind} 의 fs=1.0 계약이 미등재다 — 신규 성장 행은 계약 등재가 강제된다")
@@ -255,13 +264,11 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
 
             assertWithMessage("${row.kind} — 실 레코드 vPad 가 기대 리터럴과 다르다(배선 drift)")
                 .that(row.vPad).isEqualTo(contract.vPad)
-            if (row.kind != "segmented") {
-                // EXACT 관계의 일부 minH 는 폰트 메트릭 비율(1.448)의 부동소수 곱으로 파생돼
-                // 손전사 리터럴과 마지막 ulp 가 갈릴 수 있다 — 근사가 아닌 부동소수 표현
-                // 오차만 흡수한다.
-                assertWithMessage("${row.kind} — 실 레코드 minH 가 기대 리터럴과 다르다")
-                    .that(row.minH).isWithin(1e-9).of(contract.minH)
-            }
+            // EXACT 관계의 일부 minH 는 폰트 메트릭 비율(1.448)의 부동소수 곱으로 파생돼
+            // 손전사 리터럴과 마지막 ulp 가 갈릴 수 있다 — 근사가 아닌 부동소수 표현
+            // 오차만 흡수한다. segmented 도 예외 없이 이 등호를 받는다(관측값 되돌림 금지).
+            assertWithMessage("${row.kind} — 실 레코드 minH 가 기대 리터럴과 다르다")
+                .that(row.minH).isWithin(1e-9).of(contract.minH)
 
             val combined = DesignPreviewGeometryReference.combinedTextHeightDp(row, fs = 1.0)
             when (contract.relation) {
@@ -279,5 +286,11 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
         }
         assertWithMessage("계약 검사된 성장 행 수가 0 에 가깝다 — census 수집 붕괴")
             .that(checkedGrowingRows).isAtLeast(30)
+        // 두 segmented 관계 유형이 모두 실제로 검사됐는지 — 한쪽이 사라지면 등호 pin 이
+        // 조용히 우주 밖으로 빠진다.
+        assertWithMessage("segmented EXACT(pentype) 인스턴스가 검사되지 않았다")
+            .that(checkedSegmentedExact).isEqualTo(1)
+        assertWithMessage("segmented 클램프 인스턴스가 검사되지 않았다")
+            .that(checkedSegmentedClamp).isEqualTo(6)
     }
 }

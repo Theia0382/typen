@@ -142,8 +142,11 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
      * 수학적으로는 ceil≠round 이지만, `draw.switch0.subtitle`/`draw.switch4.subtitle` 양쪽
      * 모두 이 fs 에서 lc=1(다중 줄 가산항 미적용)이라 그 차이가 실제 박스 높이에 반영되지
      * 않는다 — 스코프를 lc>1 으로 좁히지 않으면 무관한 셀까지 섞여 잔차 개수가 다르게 보인다.
-     * 두 연산자의 차이를 코드로 고정해, 향후 누군가 `ceil` 을 `round` 로 되돌리면 이 테스트가
-     * 즉시 그 규모(3셀·1px)까지 재현해 RED 로 알린다(round 재도입 회귀 가드).
+     * 이 테스트가 pin 하는 것은 **`spToPx` 곡선의 반올림 계층 구조**(다중 줄 적용 스코프 안에서
+     * `ceil != round` 인 fs 집합이 정확히 {108,115,130})다. 실측 대조 자체는 위 14셀 법칙
+     * 테스트가 전담한다 — 여기서는 어떤 산출 경로가 어느 연산자를 쓰는지 관측하지 않으므로,
+     * 이 pin 만으로 `round` 재도입을 직접 검출한다고 주장하지 않는다(그 검출은 14셀 실측 대조가
+     * 3셀·1px 불일치로 잡는다).
      */
     @Test
     fun `다중 줄 법칙 - round 아닌 ceil 을 쓰면 잔차가 소멸한다 - 반올림 계층 회귀 가드`() {
@@ -152,7 +155,6 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
         val ratio = 16.0 / 12.0
 
         val roundResidualFsTokens = mutableListOf<Int>()
-        var ceilResidualCount = 0
         var multiLineApplicableFsCount = 0
         for (fs in DesignPreviewProfile.FONT_SCALES) {
             val fsToken = fs.toFontScaleToken()
@@ -164,13 +166,8 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
             val raw = f12 * ratio
             val rounded = raw.roundToInt()
             val ceiled = ceil(raw).toInt()
-            // ceil 은 항상 raw 이상이므로 "부족"이 발생할 수 없다 — 여기서는 round 대비 ceil 이
-            // 실제로 더 큰(또는 같은) 값을 내는지만 구조적으로 확인한다.
             if (ceiled != rounded) {
                 roundResidualFsTokens += fsToken
-            }
-            if (ceiled < raw) {
-                ceilResidualCount++
             }
         }
 
@@ -179,8 +176,6 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
             "round 로 raw 값이 1px 부족해지는 fs 집합이 {108,115,130} 이 아니다 — " +
                 "반올림 계층 판단이 다중 줄 적용 스코프(lc>1) 밖 fs 를 포함했을 수 있다"
         ).that(roundResidualFsTokens).containsExactly(108, 115, 130)
-        assertWithMessage("ceil 은 정의상 raw 이하로 내려갈 수 없다 — 부족 사례가 있으면 ceil 구현 자체가 잘못됐다")
-            .that(ceilResidualCount).isEqualTo(0)
     }
 
     /**

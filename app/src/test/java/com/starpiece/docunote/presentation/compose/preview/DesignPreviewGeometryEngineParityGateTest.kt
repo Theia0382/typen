@@ -25,9 +25,10 @@ import org.junit.Test
  * 행 레코드는 GEO 데이터 emit 원본과 마찬가지로 [DesignPreviewChromeMockupGenerator] 를
  * 재호출해 얻는다 — 이 recorder 채널은 [RowRecorderGeometryReferenceTest] 가 이미
  * emit-side/structure-side 동등을 확인한 그 채널이므로 재유도가 아니라 소비다. `top`/`height`
- * 누적 순서(초기 y → 행별 `y += h(fs) + gap`)는 `geometry-engine` 블록의 `computeToolbarSection`/
- * `computeCenteredBlock` 과 동일한 좌→우 결합 순서를 이 테스트가 그대로 재현해 IEEE754 상
- * 동일 산출을 보장한다(누적 loop 자체는 참조 object 밖 — 이 테스트의 재현 산술이다).
+ * 누적 순서(초기 y → 행별 좌→우 결합 `(y + h(fs)) + gap`, `Cursor.advanceY`·`chainBottomDp` 와
+ * 동일 결합 계약)는 `geometry-engine` 블록의 `computeToolbarSection`/`computeCenteredBlock` 과
+ * 같으며 이 테스트가 그대로 재현해 IEEE754 상 동일 산출을 보장한다(누적 loop 자체는 참조
+ * object 밖 — 이 테스트의 재현 산술이다).
  *
  * # 오라클 지위 — engine-parity 렌즈, truth 아님
  *
@@ -256,8 +257,8 @@ class DesignPreviewGeometryEngineParityGateTest {
                                         .that(computedEl.kids).hasSize(el.nestedCells.size)
                                     // GEO 입력 측 kids[].m(NestedCellHeightMode 압축 인코딩) —
                                     // compute() 산출([JsComputedNestedCell])은 ci/height 만
-                                    // 노출해 m 을 소비하지 않으므로, 이 값은 여태 어느 단언에도
-                                    // 오르지 않은 채 역직렬화만 되고 있었다. 도메인 값역이 ROW
+                                    // 노출해 m 을 소비하지 않으므로, 이 단언이 그 emit 정확성의
+                                    // 유일한 확인 지점이다. 도메인 값역이 ROW
                                     // 단일이라 기대 인코딩("r")도 고정값이지만, GEO emit
                                     // 경로(`nestedModeTag`)가 그 상수를 실제로 정확히 내보내는지
                                     // 자체는 이 단언 없이는 아무 게이트도 확인하지 않았다.

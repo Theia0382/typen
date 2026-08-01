@@ -132,7 +132,8 @@ internal object DesignPreviewGeometryEngineGenerator {
                 }
                 ",kids:$kids"
             }
-            "{o:${el.ordinal + elementOrdinalOffset},dy:${el.dyDp},m:${jsStr(modeTag(el.heightMode))}$kidsField}"
+            val gridField = if (el.gridRowIndex == 0) "" else ",gr:${el.gridRowIndex}"
+            "{o:${el.ordinal + elementOrdinalOffset},dy:${el.dyDp},m:${jsStr(modeTag(el.heightMode))}$gridField$kidsField}"
         }
         return "{k:${jsStr(row.kind)},g:${row.growthClass.isGrowing},c:${jsStr(combine)}," +
             "texts:$texts,minH:${row.minH},fix:${row.fixedHeightDp},gap:${row.gapAfterDp}," +
@@ -157,6 +158,9 @@ internal object DesignPreviewGeometryEngineGenerator {
         val rows = contentRecords.joinToString(",") { row -> rowLiteral(row, elementOrdinalOffset = tabElementOffset) }
         val tabs = tabRecords.joinToString(",") { row -> rowLiteral(row, elementOrdinalOffset = 0) }
         val di = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(profile)
+        // 미등재 밀도는 -1 을 그대로 실어 GEO.typescaleLine[role][-1] → undefined/NaN 으로
+        // 무음 전파되므로 emit 시점에 막는다.
+        require(di >= 0) { "미등재 밀도 프로파일 ${profile.densityDpi} — DISPLAY_PROFILES 에 없다" }
         return "{s:${profile.scalePxPerDp},di:$di,mode:\"toolbarPanel\",pad:$PANEL_PADDING_DP," +
             "tabs:[$tabs],rows:[$rows]}"
     }
@@ -177,6 +181,9 @@ internal object DesignPreviewGeometryEngineGenerator {
         }
         val centerY = profile.logicalHeightDp / 2.0
         val di = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(profile)
+        // 미등재 밀도는 -1 을 그대로 실어 GEO.typescaleLine[role][-1] → undefined/NaN 으로
+        // 무음 전파되므로 emit 시점에 막는다.
+        require(di >= 0) { "미등재 밀도 프로파일 ${profile.densityDpi} — DISPLAY_PROFILES 에 없다" }
         return "{s:${profile.scalePxPerDp},di:$di,mode:\"centeredBlock\",centerY:$centerY,rows:[$rows]}"
     }
 
@@ -428,15 +435,18 @@ internal object DesignPreviewGeometryEngineGenerator {
             if (rowCount === undefined) {
               throw new Error('geometry-engine: grid row count missing for fs index ' + i);
             }
-            return rowCount * rh + (rowCount - 1) * ${DesignPreviewChromeMockupGenerator.SHAPE_GRID_GAP_DP};
+            return rh + (rowCount - 1) * (rh + ${DesignPreviewChromeMockupGenerator.SHAPE_GRID_GAP_DP});
           }
 
           // 탭 밴드는 rowHeightDp 의 텍스트+vPad 클램프 모델을 쓰지 않는다 — M3 Tab 컨테이너
           // 상수(1줄 48dp/2줄 72dp)의 단순 지배 가정이 실노드 pin(lineCount 고정 구간에서도
           // 연속 성장)으로 반증됐기 때문이다. 대신 lineCount 단계별 상수(GEO.tabBandByLc)와
           // 그 실노드 곡선을 fs=1.0 앵커 대비 델타로 옮긴 성장 하한(GEO.tabBandDeltaDp)을
-          // 동시에 만족하는 하한을 쓴다 — Kotlin 참조 DesignPreviewGeometryReference.tabBandHeightDp
-          // 와 동형 산식(이식 동등성 대조 대상).
+          // 동시에 만족하는 하한을 쓴다. Kotlin 참조 DesignPreviewGeometryReference.tabBandHeightDp
+          // 와 **값은 동등하되 형태는 다르다** — 참조는 델타 항이 전 fs 구간에서 lineCount 단계
+          // 상수를 지배한다는 실측 사실을 반영해 단일식(hByLc[0] + delta)이고, 이 이식본은
+          // lineCount 단계 상수를 안전망 항으로 유지한다. 이식 동등성 대조는 두 산출값 사이에서
+          // 성립한다(형태 동일성이 아니라 값 동등성이 계약이다).
           function tabBandHeightDp(section, i) {
             var maxLc = 1;
             var t, k;
@@ -481,7 +491,10 @@ internal object DesignPreviewGeometryEngineGenerator {
             for (k = 0; k < row.els.length; k++) {
               var el = row.els[k];
               if (el.m === 's') { continue; }
-              var top = (y + el.dy) * s;
+              // 격자 셀(gr>0)은 자기 DOM 행 인덱스와 fs 시점 셀 pitch 의 곱만큼 내려간다 —
+              // Kotlin 참조 DesignPreviewGeometryReference.elementDyDp 와 동형(이식 동등성 대조 대상).
+              var gridOff = el.gr ? el.gr * (rh + ${DesignPreviewChromeMockupGenerator.SHAPE_GRID_GAP_DP}) : 0;
+              var top = (y + el.dy + gridOff) * s;
               var height = null;
               if (el.m === 'r') {
                 height = rh * s;

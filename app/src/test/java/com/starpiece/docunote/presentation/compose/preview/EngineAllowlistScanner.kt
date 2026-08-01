@@ -46,6 +46,8 @@ internal object EngineAllowlistScanner {
         "s", "di", "mode", "pad", "tabs", "rows", "centerY",
         "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "fl", "n", "addr", "titleAddr", "subAddr", "r", "l",
         "els", "o", "dy", "m",
+        // 격자 셀의 DOM 행 인덱스(RowElement.gridRowIndex) — 실 오프셋 = dy + gr x 셀 pitch
+        "gr",
         // segmented 2단 서수 중첩 셀(D74=A) — GEO els[].kids[].ci/m + compute() 산출 els[].kids[].height
         "kids", "ci",
         // compute() 산출 필드 — titleLineHeight/subLineHeight 는 다중 줄(N≥2) switchRow 슬롯의

@@ -9,12 +9,11 @@ import org.junit.Test
  * lineCount 곡선이 특정 fs 에서 우연히 같아지면, 그 fs 에서는 **어느 typescale 모델을 쓰든**
  * 두 행의 텍스트 결합 높이가 정확히 같아야 한다 — 이는 모델에 의존하지 않는 구조적 귀결이다.
  *
- * `(1.15, 280)` 에서 census 정정 후 두 행이 처음으로 같은 lineCount 구성(제목 1줄 + 설명 2줄)이
- * 된다. 실기기 캡처(V-M1) 판정이 옛 typescale 모델(`spToPx(ROLE_LINE_HEIGHT_SP)`) 기준으로
- * 손 계산한 두 행의 잔여값이 서로 완전히 같다고 관측한 것은 바로 이 구조적 등식의 구체 사례다.
- * 그 관측 수치 자체는 typescale 모델이 바뀌면 함께 이동하는 값이라 이 게이트는 수치를 pin 하지
- * 않고, 모델이 바뀌어도 살아남는 **구조 등식**만 pin 한다 — 어느 typescale 모델로 재실행해도
- * 이 등식은 성립해야 한다.
+ * 확정 census 에서 두 행의 lineCount 구성이 일치하는 fs 는 여러 지점에 걸쳐 있다(제목 1줄 +
+ * 설명 2줄 구성은 fs=1.0 부터 성립한다). 실기기 캡처 판정이 두 행의 잔여값을 서로 같다고 관측한
+ * 것은 이 구조적 등식의 구체 사례다. 그 관측 수치 자체는 typescale 모델이 바뀌면 함께 이동하는
+ * 값이라 이 게이트는 수치를 pin 하지 않고, 모델이 바뀌어도 살아남는 **구조 등식**만 pin 한다 —
+ * 어느 typescale 모델로 재실행해도 이 등식은 성립해야 한다.
  */
 class DesignPreviewSwitchRowStructuralEquivalenceGateTest {
 

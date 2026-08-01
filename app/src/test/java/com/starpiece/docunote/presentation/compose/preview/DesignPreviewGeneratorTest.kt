@@ -143,6 +143,29 @@ class DesignPreviewGeneratorTest : BaseTest() {
         }
     }
 
+    /**
+     * [SwitchRowLineWrapOracle] 이 폭 산정에 쓰는 letterSpacing 손전사 리터럴의 drift 게이트 —
+     * fontSize·line-height 축과 같은 강도로 tracking 축도 반사 스냅샷에 결속한다(그 축만 무가드로
+     * 남으면 `Typography.kt` letterSpacing 변경이 오라클 폭 산정만 조용히 스테일하게 만든다).
+     */
+    @Test
+    fun `해석 오라클 tracking 손전사가 반사 typescale letterSpacing 과 일치한다`() {
+        val reflectedBySuffix = typeStyleTokens.associateBy { it.cssVarSuffix }
+        val expected = mapOf(
+            "body-medium" to SwitchRowLineWrapOracle.TITLE_TRACKING_SP,
+            "body-small" to SwitchRowLineWrapOracle.SUBTITLE_TRACKING_SP
+        )
+        for ((role, trackingSp) in expected) {
+            val reflected = reflectedBySuffix[role] ?: error("반사 typescale 에 역할 '$role' 이 없다")
+            // 반사 스냅샷은 tracking 을 em(letterSpacing sp / fontSize sp)으로 보관한다 —
+            // 되짚는 곱은 Compose 의 float32 sp 값을 거치므로 tolerance 는 float32 해상도다.
+            assertWithMessage("역할 '$role' 의 손전사 letterSpacing sp 가 반사 값과 다르다(drift)")
+                .that(trackingSp).isWithin(1e-6).of(reflected.trackingEm * reflected.sizeSp)
+        }
+        assertWithMessage("해석 오라클 슬롯 역할 집합이 결속 대상과 다르다 — 새 역할이 결속 밖으로 샌다")
+            .that(SwitchRowLineWrapOracle.SLOTS.map { it.role }.toSet()).isEqualTo(expected.keys)
+    }
+
     // ========== G-emit: 색 역할 전수 대조 ==========
 
     @Test

@@ -254,8 +254,8 @@ import kotlin.math.abs
  * `hasAnyAncestor(selectableGroup 마커)` 로 그 그리드 서브트리에 한정하고, `assertIsDisplayed()`
  * 로 노드가 실제 배치·표시된 상태임을 단언하고 `boundsInRoot` 가 `Rect.Zero` 가 아님을
  * 확인한다 — `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가 미부착 상태면 조용히
- * `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어 배치·표시 여부와
- * 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이 단언들이 그
+ * `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어 미부착 자체를
+ * 드러내지 않지만, 뷰포트가 소진되면 잔여 높이로 압착돼 실측값이 아닐 수 있다 — 그래서 박스 높이 축은 스크롤 확보·표시 단언·곡선 단조 비감소를 별도로 요구한다), 이 단언들이 그
  * 미표시 상태를 fail-loud 로 승격한다.
  *
  * # 결과 채널 — JSON
@@ -691,7 +691,8 @@ class ChromeFontScaleLineCountHarnessTest {
      *
      * 이 헬퍼가 조회하는 두 행(`draw.switch0.subtitle`/`draw.switch4.subtitle`)은 `group1` 이
      * 호스팅하는 `DrawTab` 소속이다 — `DrawTab` 은 자신의 내부 스크롤이 없어(`DrawTab.kt` 무변경)
-     * `group1` fixture 가 `Modifier.weight(1f).verticalScroll(rememberScrollState())` 로 감싼다.
+     * `group1` fixture 가 배타 표시 상태에서
+     * `Modifier.width(...).verticalScroll(rememberScrollState())` 로 감싼다.
      * `size` 는 [SemanticsNode.boundsInRoot] 와 달리 `NodeCoordinator.isAttached` 를 확인하지
      * 않아 일반적으로 표시 여부와 무관하지만, 노드가 스크롤 가시 영역 밖이면 그 스크롤 가능
      * 컴포저블 자신의 배치 처리 경로에 따라 0으로 측정될 수 있다는 사실이 실기기 재현으로
@@ -820,8 +821,8 @@ class ChromeFontScaleLineCountHarnessTest {
      * 않는다(추가 스크롤은 라벨마다 스크롤 상태를 바꿔 `top` 비교를 무의미하게 만든다).
      * `assertIsDisplayed()` 로 노드가 실제 배치·표시된 상태임을 단언한다 —
      * `SemanticsNode.boundsInRoot` 는 노드의 `NodeCoordinator` 가 미부착 상태면 조용히
-     * `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어 배치·표시 여부와
-     * 무관하게 실측값을 반환하므로 다른 계측 축은 이 상태를 드러내지 않는다), 이 단언과 그 뒤의
+     * `Rect.Zero` 를 반환하는 방어 동작이 있는데(`size` 는 이 방어가 없어 미부착 자체를
+     * 드러내지 않지만, 뷰포트가 소진되면 잔여 높이로 압착돼 실측값이 아닐 수 있다 — 그래서 박스 높이 축은 스크롤 확보·표시 단언·곡선 단조 비감소를 별도로 요구한다), 이 단언과 그 뒤의
      * zero-rect 확인이 그 미표시 상태를 fail-loud 로 승격한다.
      */
     private fun shapeGridLabelTop(label: String): Float {

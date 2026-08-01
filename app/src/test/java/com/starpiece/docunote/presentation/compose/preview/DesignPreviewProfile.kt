@@ -71,6 +71,16 @@ object DesignPreviewProfile {
     const val BASE_FONT_SCALE: Double = 1.0
 
     /**
+     * 배율이 정확히 1.0 인 가상 프로파일(밀도 160) — sp 를 밀도 배율 없이 순수 dp 로만 변환할
+     * 때 쓰는 도구다. "sp→dp 순수 변환"이라는 단일 개념이 여러 곳에 각자 선언되면 배율 정의가
+     * 바뀔 때 일부만 따라가므로 여기 한 곳에서만 보유한다(SSoT).
+     */
+    val DP_ONLY: DesignPreviewDisplayProfile = DesignPreviewDisplayProfile(160)
+
+    /** [sp] 를 [fontScale] 시점의 순수 dp 로 변환한다 — [DP_ONLY] 경유(밀도 배율 제외). */
+    fun spToDp(sp: Double, fontScale: Double): Double = spToPx(sp, fontScale, DP_ONLY)
+
+    /**
      * sp 수치를 Compose 실 렌더 경로와 동일한 산식으로 [profile] 기준 px 로 변환한다.
      *
      * 앱이 실제로 의존하는 compose-ui 아티팩트의 `Density(Context)` 가 내부적으로 사용하는

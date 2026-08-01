@@ -8,8 +8,11 @@ package com.starpiece.docunote.presentation.compose.preview
  * `GEO.lineCounts`(엔진 emit 산출)를 전혀 읽지 않는 원천이다 — 앱 내장 폰트 자산을
  * [SfntMetricsParser] 로 직접 파싱해 각 문자의 실 glyph advance width(hmtx, cmap 경유)를 구하고,
  * 실 typescale fontSize dp([DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP] 경유)와 tracking
- * dp 를 더해 문자 폭을 얻은 뒤, [TEXT_WIDTH_BUDGET_DP] 예산 안에서 grapheme 단위(공백 포함, 단어
- * 단위 아님 — Compose 의 grapheme 폴백 줄바꿈과 동형) greedy 줄바꿈을 시뮬레이션한다.
+ * dp 를 더해 문자 폭을 얻은 뒤, [TEXT_WIDTH_BUDGET_DP] 예산 안에서 문자 단위(공백 포함, 단어
+ * 단위 아님) greedy 줄바꿈을 시뮬레이션한다.
+ *
+ * 문자 단위 greedy 는 실 렌더 줄 수의 **보수적 하한**이다 — 단어 경계 wrap 이 개입하면 실제
+ * 필요한 줄 수는 이 하한 이상이 된다. 그래서 판정 방향도 한 쪽만 성립한다(아래).
  *
  * 이 오라클은 truth 가 아니다 — census([ChromeFontScaleLineCounts])가 유일한 실기기 truth
  * 원천이고(D90=A), 이 오라클은 그 census 가 실제 필요한 줄 수보다 **적게** 보고하는 위험(폭
@@ -28,14 +31,17 @@ object SwitchRowLineWrapOracle {
      */
     const val TEXT_WIDTH_BUDGET_DP: Double = 156.0
 
-    /** switchRow 제목 역할의 letterSpacing(sp) — `Typography.kt` `bodyMedium.letterSpacing` 손전사. */
-    private const val TITLE_TRACKING_SP = 0.25
+    /**
+     * switchRow 제목 역할의 letterSpacing(sp) — `Typography.kt` `bodyMedium.letterSpacing` 손전사.
+     * 반사 스냅샷과의 정합은 [SwitchRowLineWrapOracleGateTest] 의 tracking drift 게이트가 봉인한다.
+     */
+    const val TITLE_TRACKING_SP = 0.25
 
-    /** switchRow 설명 역할의 letterSpacing(sp) — `Typography.kt` `bodySmall.letterSpacing` 손전사. */
-    private const val SUBTITLE_TRACKING_SP = 0.4
-
-    /** 밀도 160(배율 정확히 1.0)의 가상 프로파일 — sp→dp 순수 변환값만 얻기 위한 도구. */
-    private val dpOnlyProfile = DesignPreviewDisplayProfile(160)
+    /**
+     * switchRow 설명 역할의 letterSpacing(sp) — `Typography.kt` `bodySmall.letterSpacing` 손전사.
+     * 반사 스냅샷과의 정합은 [SwitchRowLineWrapOracleGateTest] 의 tracking drift 게이트가 봉인한다.
+     */
+    const val SUBTITLE_TRACKING_SP = 0.4
 
     /**
      * 해석 오라클이 대조하는 슬롯 하나 — census rowId(census 조회 키) + typescale 역할 +
@@ -63,16 +69,15 @@ object SwitchRowLineWrapOracle {
      * 줄바꿈 발생 횟수([predictLineCount] − 1)다. n 번째(0-index) 원소는 census 가 `n+1` 줄로
      * 주장할 때, 실제로는 그보다 더 필요하다고 이 오라클이 판단하는 지점의 초과율이다.
      *
-     * 문자 단위(grapheme, 공백 포함) greedy 다 — 단어 경계 wrap 이 아니다. [ChromeFontScaleLineCounts]
-     * KDoc 이 밝히듯 이 채널의 실기기 truth 는 "Compose 의 grapheme 폴백" 줄바꿈이므로 동형이다.
+     * 문자 단위(공백 포함) greedy 다 — 단어 경계 wrap 이 아니다. 따라서 산출은 실 렌더 줄 수의
+     * 보수적 하한이며, 검출도 한 방향(census 가 이 하한보다 적게 보고하는 경우)에서만 성립한다.
      */
     fun wrapOverflowPercents(slot: Slot, fs: Double): List<Double> {
-        val fontSizeDp = DesignPreviewProfile.spToPx(
+        val fontSizeDp = DesignPreviewProfile.spToDp(
             DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue(slot.role),
-            fs,
-            dpOnlyProfile
+            fs
         )
-        val trackingDp = DesignPreviewProfile.spToPx(slot.trackingSp, fs, dpOnlyProfile)
+        val trackingDp = DesignPreviewProfile.spToDp(slot.trackingSp, fs)
         val metrics = DesignPreviewFontMetrics.regular
 
         var lineWidthDp = 0.0

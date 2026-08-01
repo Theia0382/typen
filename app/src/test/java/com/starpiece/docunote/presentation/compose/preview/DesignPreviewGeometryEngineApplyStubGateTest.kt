@@ -41,20 +41,21 @@ import org.junit.Test
  * `DesignPreviewGeometryEngineBaseEquivalenceGateTest` 가 파싱 트리 대 `compute()` 로 이미
  * 쓰는 것과 동형 논거).
  *
- * # RED-3 witness (guard-first, 전 요소 전파 도입 이전 HEAD 대상 손전사 선고정)
+ * # RED-3 witness — 왕복 재기입 실증 지점
  *
- * 두 witness 는 **관측 전에** 커밋 산출물 인라인 리터럴을 직접 읽고(fs=1.0 pre-fix 값) 손으로
- * 옮겨 적었다 — 계산 도구(Rhino 로 `compute(115)` 1회 호출)는 fs=115 기대값 산출에만 썼고, 그
- * 결과도 관측 이전에 옮겨 적어 고정했다.
+ * 두 witness 의 **fs=1.0 리터럴**은 커밋 산출물 인라인 값을 직접 읽어 손으로 옮겨 적은 값이다.
+ * **fs=115 기대값**은 실행 관측 스냅샷이다 — 모델이 이동할 때마다 재유도되는 값이라, 이 pin 의
+ * 성격은 "현 시점 산출을 고정해 변경을 fail-loud 로 드러내는 변경 검출"이지 모델 정당성의
+ * 독립 증거가 아니다(정당성은 1급 실측 축이 쥔다). witness 3 만 독립 손계산 근거를 함께 둔다.
  *
  * - **witness 1 — divider**: INSERT_DEFAULT@240dpi light(chrome stage 서수 8, `chrome-toolbar`
- *   직속 서수 6 — 탭 4 + label + outlinedButton 다음). 커밋 리터럴(fs=1.0) `top:287.79px`(F-1
+ *   직속 서수 6 — 탭 4 + label + outlinedButton 다음). 커밋 리터럴(fs=1.0) `top:289.85px`(F-1
  *   구분선 +1.0dp + F-2 선행 outlinedButton 1개의 48dp 레이아웃 슬롯 +8.0dp 반영). fs=115
- *   기대값(`compute(115)`) `308.93999699999995px`.
+ *   기대값(`compute(115)`) `311.76360041427614px`(실행 관측 스냅샷).
  * - **witness 2 — iconButtonRow 첫 아이콘("B")**: HOME_DEFAULT@240dpi light(chrome stage 서수
- *   0, `chrome-toolbar` 직속 서수 7). 커밋 리터럴(fs=1.0) `top:359.79px`(F-1 구분선 +1.0dp
+ *   0, `chrome-toolbar` 직속 서수 7). 커밋 리터럴(fs=1.0) `top:363.92px`(F-1 구분선 +1.0dp
  *   만 반영 — HOME 탭은 선행 outlinedButton/segmented 가 없어 F-2 기여 0). fs=115 기대값
- *   (`compute(115)`) `386.03999500000003px`.
+ *   (`compute(115)`) 은 실행 관측 스냅샷이다.
  *
  * 전 요소 전파 도입 이전 HEAD(이 게이트 신설 시점)에서 두 witness 모두 `apply(115)` 후에도
  * top 이 fs=1.0 커밋 리터럴 그대로 남아 기대값과 불일치했다 — 당시 `applyToolbarSection` 이
@@ -428,7 +429,7 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "divider(witness1) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(311.76360041427614)과 다르다"
+                "divider(witness1) top 이 apply(115) 후 고정 compute(115) 관측 스냅샷(311.76360041427614)과 다르다"
             ).that(observedTop).isEqualTo(311.76360041427614)
         }
     }

@@ -10,10 +10,15 @@ package com.starpiece.docunote.presentation.compose.preview
  * [DesignPreviewFs1MoveLedgerGateTest] 가 이 값을 실제 파생과 대조해 원장의 자기 정합을
  * 봉인한다.
  *
- * 이 원장은 기준점(fs=1.0) 재유도의 **사전 확정**이다 — 기준점 리터럴 이동은 회귀가 아니라
- * 의도된 모델 전환이지만, "무회귀"와 구별 가능하려면 이동분이 사전에 고정돼 있어야 한다.
- * GEO/CSS 를 신모델로 재생성하는 후속 전환 이후, 실제 산출물 diff 가 이 원장과 정확히
- * 일치하는지(원장 밖 이동 0건)를 대조해 무회귀를 판정한다.
+ * 이 원장은 기준점(fs=1.0) 리터럴 이동의 **폐쇄 목록**이다 — 기준점 이동은 회귀가 아니라
+ * 모델 정의의 귀결이지만, "무회귀"와 구별 가능하려면 이동분이 고정돼 있어야 한다.
+ * [DesignPreviewFs1MoveLedgerGateTest] 가 (가) 이 원장과 모델 파생의 자기 정합과 (나) 커밋
+ * 산출물 `GEO.typescale[role][fs=1.0]` 이 원장 이동량 밖으로 움직이지 않았음을 함께 판정한다.
+ *
+ * 원장의 축은 **역할** 하나다. 행·체인 단위 이동량은 별도 원장을 두지 않는다 — 행 높이는
+ * `max(minH, 텍스트 결합 + vPad)`, 체인은 그 행 높이의 좌→우 fold 이므로 이 역할 이동량에서
+ * 기계적으로 파생되고, 파생 결과의 고정은 각 하류 pin 게이트(행 높이 계약·chainBottom parity·
+ * 밀도 집합 pin)가 담당한다.
  */
 internal val EXPECTED_FS1_MOVE_DP: Map<String, Double> = mapOf(
     "headline-small" to 2.752,

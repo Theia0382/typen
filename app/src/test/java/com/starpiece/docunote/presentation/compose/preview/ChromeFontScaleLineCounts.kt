@@ -88,16 +88,10 @@ data class LineCountCell(val lineCount: Int, val provenance: GeometryCellProvena
  * 으로 교체됐다 — 이 오귀속 정정은 `DesignPreviewChromeMockupGenerator` 의 `.chrome-tab` 좌우
  * 패딩 반영과 함께 집행됐다(값 SSoT 는 이 표 하나).
  *
- * `draw.switch0.subtitle` 은 하니스가 merged tree 로 질의(`toggleable` Row 의
- * mergeDescendants 가 subtitle 셀에 형제 title 의 lineCount 를 대신 기록)하던 결함의 유일한
- * 오염 행이었다 — `useUnmergedTree` 정정(조회 헬퍼 구조 단언 동반) 후 재실행한 계측 하니스가
- * fs=1.0→2줄로 시작해 fs=1.7 이상에서 3줄로 자라는 곡선(`1,1,2,2,2,2,2,3,3`)을 산출했고, 이
- * 값이 정정 전 곡선(`1,1,1,1,1,1,1,2,2` — 형제 title 의 곡선을 오기재한 값)을 대체한다. 정정
- * 전후 두 곡선의 차이(fs 인덱스 2~8, 7셀)는 하류 리터럴 재유도의 원장이다 — 재유도 대상과 실측치는
- * [DesignPreviewGeometryReference]·`RowRecorderGeometryReferenceTest`·
- * `DesignPreviewDensitySetGateTest`·`DesignPreviewGeometryEngineElementZipGateTest`·
- * `DesignPreviewGeometryEngineManifestGateTest`·`DesignPreviewGeneratorTest` 각 파일의 갱신
- * 커밋이 함께 기록한다.
+ * `draw.switch0.subtitle` 곡선(`1,1,2,2,2,2,2,3,3`)은 `useUnmergedTree` 로 질의하는 계측
+ * 하니스(조회 헬퍼 구조 단언 동반)의 실기기 계측치다 — merged tree 질의는 `toggleable` Row 의
+ * mergeDescendants 때문에 subtitle 셀에 형제 title 의 lineCount 를 기록하므로, 이 채널의 질의는
+ * 반드시 unmerged 여야 한다.
  *
  * lineCount **측정 의미론은 실기기 truth 단독**이다 — 이 표가 값 SSoT 이고, CSS 목업(`α` 경로,
  * `overflow-wrap: anywhere`)은 그 값이 정한 박스 안에서 글리프가 시각적으로 근사 배치되도록

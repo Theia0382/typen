@@ -105,12 +105,17 @@ data class NestedCell(val childIndex: Int, val heightMode: NestedCellHeightMode 
  * 하면 안 된다)
  * @property heightMode fs 변화에 대한 이 요소의 재기입 방식
  * @property nestedCells 이 요소의 컨테이너-상대 중첩 자식 전수(문서 순서) — 없으면 빈 목록
+ * @property gridRowIndex 이 요소가 속한 **격자 DOM 행 인덱스**(0-base) — 0 이 아니면 실 수직
+ * 오프셋이 `dyDp + gridRowIndex x (행 높이(fs) + 격자 행간)` 이다. 격자 셀 높이는 fs 를 따라
+ * 자라므로 행 오프셋을 fs=1.0 스냅샷으로 고정하면 고 fontScale 에서 아래 행이 위 행을 파고든다
+ * — 이 축이 오프셋을 셀 높이에 결속해 그 침범을 구조적으로 배제한다. 격자가 아닌 요소는 항상 0
  */
 data class RowElement(
     val ordinal: Int,
     val dyDp: Double,
     val heightMode: ElementHeightMode,
-    val nestedCells: List<NestedCell> = emptyList()
+    val nestedCells: List<NestedCell> = emptyList(),
+    val gridRowIndex: Int = 0
 )
 
 /**
@@ -207,6 +212,8 @@ class RowRecorder {
      * 인덱스**다(전역 서수 아님). 셀은 [_nextElementOrdinal] 소비 경로 밖에서 생성되므로 서수
      * 붕괴가 구조적으로 불가능하다. 키가 [elementSpecs] 범위 밖이면 오키 지정이 무음 kids 0건
      * 으로 새지 않도록 즉시 실패한다.
+     * @param gridRowSpecs 요소별 [RowElement.gridRowIndex] — 키는 [nestedSpecs] 와 동일한 지역
+     * 인덱스이고, 등재되지 않은 요소는 0(격자 아님)이다. 범위 밖 키는 즉시 실패한다.
      */
     fun record(
         kind: String,
@@ -220,7 +227,8 @@ class RowRecorder {
         vPad: Double = 0.0,
         layoutFloorDp: Double = 0.0,
         elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass),
-        nestedSpecs: Map<Int, List<NestedCell>> = emptyMap()
+        nestedSpecs: Map<Int, List<NestedCell>> = emptyMap(),
+        gridRowSpecs: Map<Int, Int> = emptyMap()
     ): RowRecord {
         // 텍스트 슬롯을 등록한 행이 고정 계급(C/D)으로 조용히 기록되는 방향을 막는다 — 반대
         // 방향(텍스트-역할 div 를 emit 하면서 texts 인자 자체를 누락하는 결함)은 이 가드의
@@ -232,12 +240,16 @@ class RowRecorder {
         require(nestedSpecs.keys.all { it in elementSpecs.indices }) {
             "kind=$kind — nestedSpecs 키가 elementSpecs 지역 인덱스 범위 밖이다(size=${elementSpecs.size}): ${nestedSpecs.keys}"
         }
+        require(gridRowSpecs.keys.all { it in elementSpecs.indices }) {
+            "kind=$kind — gridRowSpecs 키가 elementSpecs 지역 인덱스 범위 밖이다(size=${elementSpecs.size}): ${gridRowSpecs.keys}"
+        }
         val elements = elementSpecs.mapIndexed { index, (dyDp, heightMode) ->
             RowElement(
                 ordinal = _nextElementOrdinal++,
                 dyDp = dyDp,
                 heightMode = heightMode,
-                nestedCells = nestedSpecs[index] ?: emptyList()
+                nestedCells = nestedSpecs[index] ?: emptyList(),
+                gridRowIndex = gridRowSpecs[index] ?: 0
             )
         }
         val row = RowRecord(

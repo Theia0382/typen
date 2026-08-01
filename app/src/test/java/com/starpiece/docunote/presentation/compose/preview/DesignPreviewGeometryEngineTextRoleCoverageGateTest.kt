@@ -250,13 +250,13 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
      * `mode:"static"` 리터럴 총 개수가 10(LIBRARY 5밀도 + OVERLAYS 5밀도)인지만 본다 — "이
      * class 자신을 감싸는 GEO 섹션이 static 이다"라는, class 별로 좁힌 주장은 검증하지 않는다.
      * 리터럴 자체가 완전히 동형 문자열이라(위치·순번 정보를 담지 않는다) 텍스트 매칭만으로는
-     * class 단위 귀속을 구분할 방법이 없고, 그 귀속을 실제로 좁히려면 `RhinoGeometryEngineBridge`
-     * 로 GEO 를 평가해 `sections[해당 인덱스].mode` 를 개별 조회해야 하는데, 이 조회는 커밋
-     * `docs/design-preview/index.html` 전문이 있어야만 성립하는 전제라(자기검증이 주입하는 손조립
-     * HTML 조각에는 성립하지 않는다) 이 면제 계열의 자기검증 가능한 술어 형태로 좁히지 못한다.
-     * 이 계열 7종이 공유하는 이 한계는 (i) 범주 전체에 걸쳐 있고, 개별 class 등록으로 좁혀지지
-     * 않는다(총량 10 이 아닌 값으로 드리프트하면 여전히 fail-loud — 아래 vacuous 가드가 그
-     * 축소된 보장을 담당한다).
+     * class 단위 귀속을 구분할 방법이 없다. 귀속을 좁히려면 `RhinoGeometryEngineBridge` 로 GEO 를
+     * 평가해 `sections[해당 인덱스].mode` 를 개별 조회하고, 그 인덱스를 이 class 를 담은 스테이지
+     * 에서 유도해야 한다 — 그 유도(스테이지 서수 → 섹션 인덱스 → 그 섹션의 mode)를 이 게이트가
+     * 아직 시설하지 않았기 때문에 현재 술어가 총량 축에 머문다. 기계화 불가가 아니라 **미시설**
+     * 이라는 뜻이며(브릿지는 `engineBlockText` 를 주입 파라미터로 노출해 위조 주입도 가능하다),
+     * 이 한계는 후속 처분 대상이다. 지금 보장되는 것은 총량 10 이 아닌 값으로 드리프트하면
+     * fail-loud 라는 축소된 형태뿐이다(아래 vacuous 가드가 그 축소된 보장을 담당한다).
      * (ii) 아이콘 글리프 4종(canvas/icon-btn/swatch/fab, font-size 가 CSS 리터럴 px — typescale
      * CSS 변수가 아니다, 코드 실측), 술어는 [ruleBodyHasLiteralPxFontSize].
      * (iii) 단일 불변 콘텐츠(`chrome-thumb-page` 페이지 번호 "1"~"3" 한 글자 — 폭 여유가 극단적으로
@@ -546,8 +546,10 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
 
             assertWithMessage("축② 검사 조합 수가 정확 총량 pin(405 = 45섹션 x fs 9) 과 다르다")
                 .that(checkedCombos).isEqualTo(405)
-            assertWithMessage("축② chainBottom 초과 면제 조합이 0건이다 — 면제가 vacuous 하다")
-                .that(exemptCombos).isAtLeast(1)
+            assertWithMessage(
+                "축② chainBottom 초과 면제 조합 수가 정확 등호 pin($EXPECTED_AXIS2_EXEMPT_COMBO_COUNT) 과 다르다 — " +
+                    "면제가 늘면 요소 검사 커버리지가 그만큼 잠식되므로 무음 증가를 허용하지 않는다"
+            ).that(exemptCombos).isEqualTo(EXPECTED_AXIS2_EXEMPT_COMBO_COUNT)
             assertWithMessage("축② 검사 요소 수가 정확 총량 pin($EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT) 과 다르다 — 스코프 축소")
                 .that(checkedElements).isEqualTo(EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT)
         }
@@ -651,27 +653,26 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
 
         /**
          * 축② 요소 단위 검사([checkedElements]) 정확 총량 pin — 실행 결과 그대로 옮겨 적은 값
-         * (fs 9 종 × 45조합 중 chainBottom 예산 내 조합의 등록 요소 총합 — 조합별 예산 초과
-         * 여부는 fs·밀도에 따라 갈리므로 손계산 유도가 아니라 실행 결과 자체가 SSoT다). 세그먼트
-         * pentype·switchRow S4·탭 밴드 높이가 실기기 재확정 곡선을 반영해 커지면서 chainBottom
-         * 예산 초과(면제) 조합이 늘어 이 값이 축소됐다 — 실 콘텐츠 성장이 예산을 더 자주
-         * 넘어서는 현상 자체는 별도 대응 대상이지 이 pin 의 결함이 아니다. F-1(TabRow 하단
-         * 구분선 +1.0dp) + F-2(outlinedButton/segmented 48dp 레이아웃 슬롯) 반영으로 콘텐츠
-         * 진입 y·행 진행이 더 커져 예산 초과 조합이 다시 늘었고(6958→6800), 그만큼 요소 검사
-         * 스코프가 좁아졌다. `draw.switch0.subtitle` census 정정(merged-tree 결함 해소 후
-         * 재채취, fs=1.0 에서도 2줄)으로 DRAW switchRow S0 가 52→68dp 로 더 자라 예산 초과
-         * 조합이 다시 늘었고(6800→6704), 그만큼 스코프가 한 번 더 좁아졌다. 자연 라인박스
-         * 신모델 전환으로 텍스트 결합 높이가 전반적으로 더 자라(라벨/스위치/세그먼트 등) 예산
-         * 초과 조합이 다시 늘었고(6704→6477), 그만큼 스코프가 한 번 더 좁아졌다. 다중 줄 가산항이
-         * fontSize 변환값 x M3 선언 비율 뒤 ceil 로 정정되면서 다중 줄 텍스트 슬롯(스위치
-         * subtitle·세그먼트 pentype 등)의 결합 높이가 다시 자라 예산 초과 조합이 늘었고
-         * (6477→6342), 그만큼 스코프가 한 번 더 좁아졌다. `shapeGrid()` 가 그리드 전체를
-         * 단일 성장 행으로 통합해(행별 별도 레코드 폐기 — F-4 세로 census 반영) 등록 요소
-         * 자체는 무변(census 실측 91 유지)이나, INSERT×3 변형 × 5밀도 = 15 섹션에서 각 1개씩
-         * 등록 행(요소 6개 보유)이 사라져 전 조합(fs×밀도×섹션) 순회 표면이 줄었고, 그만큼
-         * 검사 요소 수가 다시 축소됐다(6342→6266).
+         * (fs 9 종 × 45조합 중 chainBottom 예산 내 조합의 등록 요소 총합).
+         *
+         * 이 값은 **조합 단위 면제와 반비례**한다 — 순회는 `chainBottom > 예산` 인 조합을 통째로
+         * 건너뛰므로, 콘텐츠가 자라 예산을 넘는 조합이 늘면 검사 요소 수가 그만큼 줄어든다.
+         * 즉 이 pin 의 감소는 등록 요소가 사라진 것이 아니라 **커버리지 잠식**의 신호다(등록
+         * 요소 총량은 [EXPECTED_COVERED_ELEMENT_COUNT] 가 별도로 pin 한다). 그 잠식이 무음으로
+         * 누적되지 않도록 면제 조합 수([EXPECTED_AXIS2_EXEMPT_COMBO_COUNT])도 정확 등호로 함께
+         * 고정한다.
+         *
+         * 손계산 유도가 아니라 실행 결과 자체가 SSoT 다 — 조합별 예산 초과 여부는 fs·밀도·변형에
+         * 따라 갈린다.
          */
         const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6266
+
+        /**
+         * 축② 조합 단위 면제([exemptCombos]) 정확 총량 pin — `chainBottom` 이 패널 예산을 넘어
+         * 요소 검사에서 통째로 빠지는 조합 수다. 하한(`isAtLeast(1)`)만 두면 면제가 늘어나는
+         * 방향(= 검사 커버리지가 줄어드는 방향)이 무음 통과하므로 정확 등호로 고정한다.
+         */
+        const val EXPECTED_AXIS2_EXEMPT_COMBO_COUNT = 146
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9

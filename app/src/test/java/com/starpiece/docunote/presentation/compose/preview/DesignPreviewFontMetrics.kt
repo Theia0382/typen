@@ -27,11 +27,17 @@ object DesignPreviewFontMetrics {
      * 자연 라인박스 비율 — `(ascender + |descender|) / unitsPerEm`.
      *
      * Regular 자산 파생이며, [regular]와 [bold] 의 hhea 가 동등하므로(가중치 축 불필요 —
-     * `hheaTupleOf` 동등 게이트) 어느 웨이트에서 파생해도 값은 같다.
+     * [hheaTupleOf] 동등 게이트) 어느 웨이트에서 파생해도 값은 같다.
      */
-    val LINE_BOX_RATIO: Double by lazy {
-        (regular.ascender + abs(regular.descender)).toDouble() / regular.unitsPerEm
-    }
+    val LINE_BOX_RATIO: Double by lazy { lineBoxRatioOf(regular) }
+
+    /**
+     * 라인박스 비율 파생식 — 실 판정([LINE_BOX_RATIO])과 위장 자기검증이 공유하는 단일 구현이다.
+     * 판정식을 호출부마다 복제하면 실 판정이 약해져도 자기검증이 GREEN 을 유지할 위험이 있다
+     * ([hheaTupleOf] 와 동형 배치).
+     */
+    fun lineBoxRatioOf(metrics: SfntMetricsParser.SfntMetrics): Double =
+        (metrics.ascender + abs(metrics.descender)).toDouble() / metrics.unitsPerEm
 
     /**
      * hhea·upm 동등 비교에 쓰는 필드 튜플 — 실 판정과 위장 자기검증이 공유하는 단일 구현이다.

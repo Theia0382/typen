@@ -31,13 +31,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 실행 결과 그대로 옮겨 적은 값(탭 밴드
      * 실기기 재확정 곡선 반영 후 재실측). 손계산 유도가 아니라 실행 결과 자체가 SSoT다(160조합
      * 중 chainBottom 이 밀도별 예산을 넘는 조합 수). `draw.switch0.subtitle` census 정정(merged-tree
-     * 결함 해소 후 재채취, fs=1.0 에서도 2줄)으로 DRAW 3변형(기본/형광펜/지우개) 의 Section 0
-     * switchRow 가 52→68dp 로 자라 chainBottom 이 전 조합에서 +16.0dp 상승했고, 그 결과 경계에
-     * 있던 3개 조합이 새로 예산을 넘어 26 → 29 로 늘었다. 자연 라인박스 신모델 전환으로 라벨/
-     * 스위치/세그먼트 텍스트 결합 높이가 전반적으로 더 자라 경계에 있던 2개 조합이 추가로
-     * 예산을 넘어 29 → 31 로 늘었다. 다중 줄 가산항이 fontSize 변환값 x M3 선언 비율 뒤 ceil 로
-     * 정정되면서(실기기 확정 법칙) 다중 줄 텍스트 슬롯의 결합 높이가 다시 자라 경계에 있던
-     * 3개 조합이 추가로 예산을 넘어 31 → 34 로 늘었다.
+     * 결함 해소 후 재채취, fs=1.0 에서도 2줄)으로 DRAW 3변형(기본/형광펜/지우개)의 Section 0
+     * switchRow 텍스트 결합 높이가 자랐고, 자연 라인박스 모델과 다중 줄 가산항의 밀도별 정확
+     * ceil 이 그 위에 더해져 chainBottom 이 전반적으로 상승했다 — 상승분은 fs 에 의존하므로
+     * 단일 상수로 요약되지 않는다(예: fs=1.0 구간은 minH 클램프 이동분이 지배하고, fs=2.0 은
+     * subtitle 한 줄 추가분이 지배한다). 경계에 있던 조합들이 차례로 예산을 넘어 현재 값이 됐다.
      */
     private val EXPECTED_OVERFLOW_COMBOS = 34
 
@@ -301,9 +299,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
 
         // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점), 1164.359dp. 다중 줄 가산항이 밀도 자신의 px 공간에서 정확한 ceil 을 적용하는
-        // 형태로 정정되면서(연속 근사 예산 게이트 — 가산항 축의 밀도-불변 근사 소멸) 값이
-        // 다시 이동했다(정확한 성분 분해는 emit 실행 결과 자체가 SSoT — 산식 재유도 아님). 행
+        // 성장점). 성분 분해가 아니라 emit 실행 결과 자체가 SSoT 이며(산식 재유도 아님), 행
         // 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
             .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1164.359)

@@ -52,9 +52,12 @@ class DesignPreviewFontScaleBlockGateTest : BaseTest() {
         )
     }
 
-    /** (fs,ds) 블록 전체 매치 — 선택자 `body.viewer-fs-{F} .viewer-chrome .stage--ds-{D}`. */
-    private val fsBlockRegex =
-        Regex("""(?m)^body\.viewer-fs-(\d+) \.viewer-chrome \.stage--ds-(\d+) \{([^}]*)}""")
+    /**
+     * (fs,ds) 블록 전체 매치 — 선택자 `body.viewer-fs-{F} .viewer-chrome .stage--ds-{D}`.
+     * 셀렉터 형상 정의는 [CssTypescaleLineHeightParser.FS_BLOCK_REGEX] 단일 지점이 쥔다
+     * (같은 리터럴을 재타이핑하면 정의가 이원화된다).
+     */
+    private val fsBlockRegex = CssTypescaleLineHeightParser.FS_BLOCK_REGEX
 
     // ===== FS1: (fs,ds) 블록 폐쇄 =====
 

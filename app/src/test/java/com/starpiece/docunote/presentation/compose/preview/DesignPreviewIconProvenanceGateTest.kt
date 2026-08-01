@@ -200,16 +200,17 @@ class DesignPreviewIconProvenanceGateTest {
          * **선언 우변이 SVG path d 리터럴인 `val` 전수**를 잡는 구조 술어 — SVG path d 는
          * 대문자(절대)·소문자(상대) 명령 모두 유효해 `M`/`m` 둘 다 검사하고, 문자열 여는 따옴표와
          * 명령 문자 사이 공백(들여쓰기·개행 흔적)도 허용한다. 선언 **이름**은 이 술어의 조건에
-         * 들어가지 않는다 — 이름을 조건에 넣으면(예: `ICON_D_[A-Z_]+` 한정) 그 이름 우주 밖의
-         * 이름(숫자 혼입 등)으로 위조 리터럴을 선언해 검사를 통째로 우회할 수 있고, 실제로
-         * `ICON_D_[A-Z_]+`(letters/underscore 전용, 숫자 배제)로 한정했던 이전 형태가 그 우회를
-         * 실제로 허용했다(자기검증이 그 벡터를 실측). 오탐(무관한 다른 `val` 이 우연히 `M0`/`m0`
+         * 들어가지 않는다 — 이름을 조건에 넣으면 그 이름 우주 밖의 이름(숫자 혼입 등)으로 위조
+         * 리터럴을 선언해 검사를 통째로 우회할 수 있다. 가시성 수식어와 `const` 유무도 조건에
+         * 넣지 않는다 — path d 문자열은 컴파일 타임 상수라 `const val` 이 자연스러운 선언 형태이고,
+         * 수식어를 조건에 두면 그 형태가 우주 밖으로 샌다. 오탐(무관한 다른 `val` 이 우연히 `M0`/`m0`
          * 로 시작하는 문자열을 대입하는 경우)은 이름 기반 허용 목록이 아니라 "우변이 `val` 대입
          * 리터럴이고 SVG 명령 문자로 시작한다"는 구조 조건 자체로 흡수한다 — 생성기 소스에는
          * 이런 우연 일치가 실제로 존재하지 않는다(검사 시점 실측).
          */
         private val PATH_LITERAL_START = Regex(
-            """(?:private|internal)\s+val\s+[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*String)?\s*=\s*"\s*[Mm][0-9]"""
+            """(?:(?:private|internal|public|protected)\s+)?(?:const\s+)?val\s+""" +
+                """[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*String)?\s*=\s*"\s*[Mm][0-9]"""
         )
         /** 백틱 안의 점 표기 심볼 — `Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값 컴포저블. */
         private val SYMBOL_IN_DOC = Regex("""`([A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){1,3})`""")

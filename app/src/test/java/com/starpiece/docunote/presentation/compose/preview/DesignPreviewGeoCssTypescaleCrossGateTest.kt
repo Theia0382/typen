@@ -25,11 +25,14 @@ import org.junit.Test
  * `Double` 계산 순서를 지나므로 반올림 표기(`formatPx`, 소수 2자리)에서 ULP 이탈이 생기지
  * 않는다.
  *
- * **F-3 철회 이후 무면제 등호** — GEO 값과 CSS 값은 이제 같은 원천([DesignPreviewProfile.spToPx])
- * 에서 파생되므로, 8역할×9fs×5ds 360셀 전건이 예외 없이 문자열 등호로 일치한다. 신설 직후
- * 관측된 150셀 불일치(F-3 이원화 — sp≠16 역할 × 비선형 활성 fs)는 F-3 철회로 소거됐다(이
- * 소거 자체가 게이트 검출력의 실증이었다 — 철회 전 pre-fix RED 관측 없이는 이 게이트가 아무
- * 것도 증명하지 못했을 것이다).
+ * **무면제 등호** — GEO 값과 CSS 값은 같은 값 원천에서 파생되므로 8역할×9fs×5ds 360셀 전건이
+ * 예외 없이 문자열 등호다. 면제 표를 두지 않는다 — 면제가 필요해졌다면 두 emit 의 값 원천이
+ * 갈렸다는 뜻이고, 그때는 면제 등재가 아니라 원천 통합이 답이다.
+ *
+ * **봉인 계급** — 배율 값 자체의 정당성은 이 게이트 밖(프로파일 축 pin·프레임 치수 독립
+ * 리터럴)이 쥔다. 여기서 봉인하는 것은 양측 배율 배선의 동형성(같은 배율을 같은 순서로
+ * 적용했다는 사실)이지 배율 값의 정당성이 아니다 — 배율이 오염되면 양측이 동시에 오염돼
+ * 이 게이트는 GREEN 을 유지한다.
  */
 class DesignPreviewGeoCssTypescaleCrossGateTest {
 
@@ -96,10 +99,10 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
     }
 
     @Test
-    fun `자기검증 RED — 구 F-3 면제 조합(sp≠16 역할 × 비선형 fs)도 예외 없이 검출된다`() {
-        // label-medium(sp=16 항등 역할)이 아니라 body-medium(sp=20)을 fs=200(비선형 활성)에서
-        // 위조한다 — F-3 철회 전에는 이 조합이 isKnownFrozenMismatch 로 면제됐으나, 면제
-        // 소거 이후에는 다른 조합과 동일하게 예외 없이 검출돼야 한다.
+    fun `자기검증 RED — sp≠16 역할 × 비선형 fs 경계 조합도 예외 없이 검출된다`() {
+        // label-medium(sp=16 항등 역할)이 아니라 body-medium(sp=20)을 fs=200(비선형 fontScale
+        // 변환이 활성인 대역)에서 위조한다 — 두 축이 동시에 항등을 벗어나는 이 조합이 경계
+        // 사례이므로, 면제 없는 판정이 여기서도 성립하는지 별도로 실증한다.
         assertWithMessage("사전조건 — body-medium 은 sp=16 항등 역할이 아니다")
             .that(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue("body-medium")).isEqualTo(20.0)
 
@@ -109,7 +112,7 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         val corruptedCss = mapOf(CssTypescaleLineHeightParser.FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
 
         val result = crossGateResult(geo, corruptedCss, fsIndexOverride = DesignPreviewProfile.FONT_SCALES.indexOf(2.0))
-        assertWithMessage("구 F-3 면제 조합의 불일치가 검출되지 않았다(면제 소거 회귀)")
+        assertWithMessage("sp≠16 역할 × 비선형 fs 경계 조합의 불일치가 검출되지 않았다")
             .that(result.mismatches).isNotEmpty()
     }
 
@@ -125,29 +128,30 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         )
         val baseBlock = requireNotNull(cssBlocks[baseKey]) { ":root 대조 기준 fs=100/ds=280 블록을 찾지 못했다" }
 
-        var checked = 0
-        for (role in DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys) {
-            val rootValue = requireNotNull(rootValues[role]) { ":root 블록에 역할 $role line-height 선언이 없다" }
-            val baseValue = requireNotNull(baseBlock[role]) { "fs=100/ds=280 블록에 역할 $role line-height 선언이 없다" }
-            assertWithMessage(":root[$role] 이 fs=100/ds=280 블록과 다르다 — 기본점 emit 이원화")
-                .that(rootValue).isEqualTo(baseValue)
-            checked++
-        }
-        assertWithMessage(":root 등호 pin 검사 수가 8건이 아니다").that(checked).isEqualTo(8)
+        val result = rootPinResult(rootValues, baseBlock)
+        assertWithMessage(":root 기본점 등호 위반: ${result.mismatches}").that(result.mismatches).isEmpty()
+        assertWithMessage(":root 등호 pin 검사 수가 8건이 아니다").that(result.checkedRoles).isEqualTo(8)
     }
 
     @Test
-    fun `자기검증 RED — root 값을 위조하면 root 대조가 실제로 잡는다`() {
-        val forgedRoot = ":root {\n  --md-sys-typescale-body-medium-line-height: 999.99px;\n}\n"
-        val forgedBase = "body.viewer-fs-100 .viewer-chrome .stage--ds-280 " +
-            "{ --md-sys-typescale-body-medium-line-height: 28.00px; }"
-        val forged = forgedRoot + forgedBase
+    fun `자기검증 RED — root 값을 위조하면 같은 판정 본체가 실제로 잡는다`() {
+        val rootValues = CssTypescaleLineHeightParser.parseRootLineHeights(committedHtml)
+        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(committedHtml)
+        val baseBlock = requireNotNull(
+            cssBlocks[
+                CssTypescaleLineHeightParser.FsBlockKey(
+                    DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken(),
+                    DesignPreviewProfile.BASE.densityDpi
+                )
+            ]
+        )
+        val forgedRoot = rootValues.toMutableMap().apply { put("body-medium", "999.99px") }
 
-        val rootValues = CssTypescaleLineHeightParser.parseRootLineHeights(forged)
-        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(forged)
-        val baseBlock = requireNotNull(cssBlocks[CssTypescaleLineHeightParser.FsBlockKey(100, 280)])
-        assertWithMessage(":root 위조 값이 fs=100/ds=280 블록 값과 우연히 같으면 자기검증이 무의미하다")
-            .that(rootValues.getValue("body-medium")).isNotEqualTo(baseBlock.getValue("body-medium"))
+        val result = rootPinResult(forgedRoot, baseBlock)
+        assertWithMessage(":root 위조 값이 실 판정 본체에서 검출되지 않았다(자기검증 무력)")
+            .that(result.mismatches).hasSize(1)
+        assertWithMessage("검출된 불일치가 위조 역할을 지목하지 않는다")
+            .that(result.mismatches.single()).contains("body-medium")
     }
 
     private companion object {
@@ -159,6 +163,29 @@ class DesignPreviewGeoCssTypescaleCrossGateTest {
         val ROLE_LINE_HEIGHT_TOKEN_REGEX = Regex("""--md-sys-typescale-[a-z-]+-line-height""")
 
         data class CrossGateResult(val checkedCells: Int, val mismatches: List<String>)
+
+        data class RootPinResult(val checkedRoles: Int, val mismatches: List<String>)
+
+        /**
+         * `:root` 기본점 값이 fs=100/ds=280 오버라이드 블록과 역할별 문자열 등호인지 판정하는
+         * 본체 — 실검사와 위조 자기검증이 공유하는 유일한 지점이다.
+         */
+        fun rootPinResult(
+            rootValues: Map<String, String>,
+            baseBlock: Map<String, String>
+        ): RootPinResult {
+            val mismatches = mutableListOf<String>()
+            var checkedRoles = 0
+            for (role in DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys) {
+                val rootValue = requireNotNull(rootValues[role]) { ":root 블록에 역할 $role line-height 선언이 없다" }
+                val baseValue = requireNotNull(baseBlock[role]) { "fs=100/ds=280 블록에 역할 $role line-height 선언이 없다" }
+                checkedRoles++
+                if (rootValue != baseValue) {
+                    mismatches += "role=$role :root=$rootValue base=$baseValue"
+                }
+            }
+            return RootPinResult(checkedRoles, mismatches)
+        }
 
         /**
          * [geoTypescale]([role → dp 배열, [DesignPreviewProfile.FONT_SCALES] 순서])과

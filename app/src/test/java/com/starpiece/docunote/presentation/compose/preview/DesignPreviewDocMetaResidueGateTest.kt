@@ -25,15 +25,41 @@ class DesignPreviewDocMetaResidueGateTest {
 
     private val repoRoot: File by lazy { DesignPreviewFontEmbed.findRepoRoot() }
 
+    /**
+     * 스캔 우주 — **git 이 커밋 대상으로 보는 파일**(추적 중 + 미추적이되 무시 대상 아님)로
+     * 한정한다. 파일시스템 walk 만 쓰면 무시 대상 로컬 생성물까지 섞여 잔재와 무관한 증감으로
+     * 등호 pin 이 RED 가 되고, 추적 파일만 보면 아직 커밋되지 않은 신규 소스가 우주 밖으로
+     * 새어 잔재 검사를 피해 간다.
+     */
     private val scannedFiles: List<File> by lazy {
+        val tracked = gitTrackedPaths()
         SCAN_ROOTS.flatMap { root ->
             val dir = File(repoRoot, root.path)
             check(dir.isDirectory) { "스캔 우주 디렉터리를 찾지 못했다: ${dir.path}" }
-            dir.walkTopDown()
+            tracked.asSequence()
+                .filter { it.startsWith(root.path + "/") }
+                .map { File(repoRoot, it) }
                 .filter { it.isFile && root.matches(it) && it.name != SELF_FILE_NAME }
                 .sortedBy { it.path }
                 .toList()
         }
+    }
+
+    /**
+     * 커밋 대상 파일 경로 전수(저장소 루트 상대) — 추적 파일(`--cached`)과 미추적이되 무시
+     * 대상이 아닌 파일(`--others --exclude-standard`)의 합집합이다.
+     */
+    private fun gitTrackedPaths(): List<String> {
+        val process = ProcessBuilder("git", "ls-files", "--cached", "--others", "--exclude-standard")
+            .directory(repoRoot)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        val exitCode = process.waitFor()
+        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode): $output" }
+        val paths = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+        check(paths.isNotEmpty()) { "git ls-files 산출이 비었다 — 스캔 우주 정의가 성립하지 않는다" }
+        return paths
     }
 
     @Test
@@ -106,7 +132,7 @@ class DesignPreviewDocMetaResidueGateTest {
          * 결정 사유 — 우주 축소가 조용히 통과하지 않게 한다). 파일 증감 Stage 마다 이 값을
          * 실측 갱신할 것.
          */
-        private const val EXPECTED_SCANNED_FILE_COUNT = 88
+        private const val EXPECTED_SCANNED_FILE_COUNT = 91
 
         private fun residueIn(text: String, path: String): List<String> =
             RESIDUE_PATTERNS.flatMap { pattern ->

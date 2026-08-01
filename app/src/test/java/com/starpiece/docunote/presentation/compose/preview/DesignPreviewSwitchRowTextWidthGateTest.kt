@@ -112,7 +112,8 @@ class DesignPreviewSwitchRowTextWidthGateTest {
      *
      * # 스코프 — tautology 공시
      *
-     * 이 pin 은 폭 기반 실 렌더 겹침 위험을 독립적으로 검증하지 않는다 — `computeToolbarSection`
+     * 이 pin 은 `subTop` 이 `titleTop + titleH` 와 **항등**임을 봉인할 뿐, 폭 기반 실 렌더 겹침
+     * 위험을 독립적으로 검증하지 않는다 — `computeToolbarSection`
      * 의 switchRow 분기(`DesignPreviewGeometryEngineGenerator.kt`)가 `entry.subTop =
      * (textTop + titleH) * section.s`(`titleTop = textTop * section.s`, `titleH = titleH *
      * section.s` 와 동일한 배율 `section.s`)로 `subTop` 을 **정의 자체로** `titleTop + titleH`
@@ -124,7 +125,7 @@ class DesignPreviewSwitchRowTextWidthGateTest {
      * 텍스트 폭 대조 두 곳이 나눠 담당하고, 이 pin 은 세로 배치 항등만 지킨다.
      */
     @Test
-    fun `switch0-switch4 제목-설명 rect 가 fs9 x 밀도5 = 45조합 전 구간에서 교차하지 않는다`() {
+    fun `switch0-switch4 subTop 이 fs9 x 밀도5 = 45조합 전 구간에서 titleTop+titleH 와 항등이다`() {
         var checkedPairs = 0
         RhinoGeometryEngineBridge.withEngine { bridge ->
             val sections = bridge.sections
@@ -148,12 +149,13 @@ class DesignPreviewSwitchRowTextWidthGateTest {
                         val entry = computedRows[rowIndex]
                         val titleBottom = requireNotNull(entry.titleTop) + requireNotNull(entry.titleH)
                         val subTop = requireNotNull(entry.subTop)
-                        // IEEE754 배정도 누적 오차(px 단위 대비 10^-13 급, 무의미) 허용 — 여기서
-                        // 지키는 불변식은 "실질 겹침 없음"이지 "bit 단위 동일"이 아니다.
+                        // IEEE754 배정도 누적 오차(px 단위 대비 10^-13 급) 허용 — 항등 봉인이지
+                        // bit 단위 동일 요구가 아니다. 양측 단언이라 간극이 벌어지는 방향도 잡는다.
                         assertWithMessage(
-                            "fs=$fsToken density=$densityIndex row=$rowIndex — 제목 하단($titleBottom) 이 " +
-                                "설명 상단($subTop) 을 유의미하게 넘어선다(rect 교차)"
-                        ).that(titleBottom - subTop).isLessThan(1e-6)
+                            "fs=$fsToken density=$densityIndex row=$rowIndex — subTop($subTop) 이 " +
+                                "titleTop+titleH($titleBottom) 와 항등이 아니다(실 겹침 판정은 " +
+                                "SwitchRowLineWrapOracleGateTest 소관)"
+                        ).that(kotlin.math.abs(titleBottom - subTop)).isLessThan(1e-6)
                         checkedPairs++
                     }
                 }

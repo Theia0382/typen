@@ -30,6 +30,7 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
 
     private val harnessSource: String by lazy { File(HARNESS_SOURCE_PATH).readText() }
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+    private val insertTabSource: String by lazy { File(INSERT_TAB_SOURCE_PATH).readText() }
 
     private fun extractWidthDp(source: String): Double {
         val match = Regex("""FIXTURE_WIDTH_DP:\s*Double\s*=\s*(\d+(?:\.\d+)?)""").find(source)
@@ -239,7 +240,7 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
      */
     @Test
     fun `자기검증 - OBSERVED_INSERT_CURVE 위조 주입 시 표 대조가 이탈을 검출한다`() {
-        val forged = harnessSource.replaceFirst("100 to 2, 108 to 2", "100 to 9, 108 to 2")
+                val forged = harnessSource.replaceFirst("100 to 2, 108 to 2", "100 to 9, 108 to 2")
         val forgedCurve = extractObservedInsertCurve(forged)
         assertWithMessage("위조 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다")
             .that(forgedCurve).isNotEqualTo(extractObservedInsertCurve(harnessSource))
@@ -311,6 +312,108 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
             .isNotEqualTo(extractEditorScreenToolbarPanelWidthDp(editorScreenSource))
     }
 
+    // ===== 도형 그리드 축 결속 (SHAPE_TYPE_LABELS · MIN_SHAPE_GRID_ROWS) =====
+
+    private fun extractShapeTypeLabels(source: String): List<String> {
+        val match = Regex("""SHAPE_TYPE_LABELS\s*=\s*listOf\(([^)]*)\)""").find(source)
+            ?: error("하니스 소스에서 SHAPE_TYPE_LABELS 리터럴을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
+        return Regex(""""([^"]+)"""").findAll(match.groupValues[1]).map { it.groupValues[1] }.toList()
+    }
+
+    private fun extractMinShapeGridRows(source: String): Int {
+        val match = Regex("""MIN_SHAPE_GRID_ROWS\s*=\s*(\d+)""").find(source)
+            ?: error("하니스 소스에서 MIN_SHAPE_GRID_ROWS 리터럴을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
+        return match.groupValues[1].toInt()
+    }
+
+    private fun extractInsertTabShapeLabels(source: String): List<String> {
+        val match = Regex("""fun ShapeType\.displayLabel\(\): String = when \(this\) \{([\s\S]*?)\n}""").find(source)
+            ?: error("InsertTab 소스에서 displayLabel when 블록을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
+        return Regex("""->\s*"([^"]+)"""").findAll(match.groupValues[1]).map { it.groupValues[1] }.toList()
+    }
+
+    private fun extractInsertTabMaxItemsInEachRow(source: String): Int {
+        val match = Regex("""maxItemsInEachRow\s*=\s*(\d+)""").find(source)
+            ?: error("InsertTab 소스에서 maxItemsInEachRow 리터럴을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
+        return match.groupValues[1].toInt()
+    }
+
+    /**
+     * 하니스가 손전사한 도형 타입 라벨 6종이 생산 소스(`InsertTab.displayLabel()`)의 표시 문자열
+     * 집합과 정확히 같은지 대조한다 — 라벨이 바뀌면 세션 당일 노드 조회 실패로만 드러나 1회성
+     * 세션이 소모되므로, 소스 텍스트 pin 이 유일한 사전 결속 경로다.
+     */
+    @Test
+    fun `하니스 SHAPE_TYPE_LABELS 가 InsertTab displayLabel 표시 문자열과 일치한다`() {
+        val harnessLabels = extractShapeTypeLabels(harnessSource)
+        val productionLabels = extractInsertTabShapeLabels(insertTabSource)
+        assertWithMessage("InsertTab displayLabel 문자열을 하나도 추출하지 못했다 — 정규식 이탈")
+            .that(productionLabels).isNotEmpty()
+        assertWithMessage("하니스 SHAPE_TYPE_LABELS 가 생산 표시 라벨 집합과 다르다(drift)")
+            .that(harnessLabels.toSet()).isEqualTo(productionLabels.toSet())
+    }
+
+    /**
+     * 하니스 구조 하한 상수(`MIN_SHAPE_GRID_ROWS`)가 생산 소스의 `maxItemsInEachRow` 와
+     * 라벨 수에서 실제로 유도되는 값인지 대조한다 — 하니스는 그 분모를 손전사로 갖고 있어,
+     * 생산 값이 바뀌면 하한이 조용히 틀린 값이 된다.
+     */
+    @Test
+    fun `하니스 MIN_SHAPE_GRID_ROWS 가 InsertTab maxItemsInEachRow 유도값과 일치한다`() {
+        val labels = extractInsertTabShapeLabels(insertTabSource)
+        val itemsPerRow = extractInsertTabMaxItemsInEachRow(insertTabSource)
+        val derived = (labels.size + itemsPerRow - 1) / itemsPerRow
+        assertWithMessage(
+            "하니스 MIN_SHAPE_GRID_ROWS 가 생산 유도값(ceil(${labels.size}/$itemsPerRow)=$derived)과 다르다"
+        ).that(extractMinShapeGridRows(harnessSource)).isEqualTo(derived)
+    }
+
+    @Test
+    fun `자기검증 - InsertTab 라벨 위조 주입 시 추출값이 실제 원본과 달라진다`() {
+        val forged = insertTabSource.replaceFirst("""-> "직선"""", """-> "직선위조"""")
+        assertWithMessage("위조 라벨 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다")
+            .that(extractInsertTabShapeLabels(forged))
+            .isNotEqualTo(extractInsertTabShapeLabels(insertTabSource))
+    }
+
+    @Test
+    fun `자기검증 - InsertTab maxItemsInEachRow 위조 주입 시 추출값이 실제 원본과 달라진다`() {
+        val forged = insertTabSource.replaceFirst("maxItemsInEachRow = 3", "maxItemsInEachRow = 4")
+        assertWithMessage("위조 maxItemsInEachRow 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다")
+            .that(extractInsertTabMaxItemsInEachRow(forged))
+            .isNotEqualTo(extractInsertTabMaxItemsInEachRow(insertTabSource))
+    }
+
+    private fun extractBoxHeightSpSlotIds(source: String): List<String> {
+        val match = Regex("""BOX_HEIGHT_SP_SLOT_IDS\s*=\s*listOf\(([^)]*)\)""").find(source)
+            ?: error("하니스 소스에서 BOX_HEIGHT_SP_SLOT_IDS 리터럴을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
+        return Regex(""""([^"]+)"""").findAll(match.groupValues[1]).map { it.groupValues[1] }.toList()
+    }
+
+    /**
+     * 하니스가 손전사한 박스 높이 슬롯 ID(`sp<N>`)가 실 typescale fontSize sp 우주와 일치하는지
+     * 대조한다 — 키 이름이 실 sp 와 어긋나면 그 계측값이 잘못된 sp 축의 1급 앵커로 승격된다.
+     */
+    @Test
+    fun `하니스 BOX_HEIGHT_SP_SLOT_IDS 가 ROLE_FONT_SIZE_SP 우주와 일치한다`() {
+        val slotSpValues = extractBoxHeightSpSlotIds(harnessSource)
+            .map { it.removePrefix("sp").toDouble() }
+            .toSet()
+        assertWithMessage("하니스 박스 높이 슬롯 sp 집합이 typescale fontSize sp 우주와 다르다(drift)")
+            .that(slotSpValues).isEqualTo(DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.values.toSet())
+    }
+
+    @Test
+    fun `자기검증 - 하니스 슬롯 ID 위조 주입 시 추출값이 실제 원본과 달라진다`() {
+        val forged = harnessSource.replaceFirst(
+            "BOX_HEIGHT_SP_SLOT_IDS = listOf(\"sp11\"",
+            "BOX_HEIGHT_SP_SLOT_IDS = listOf(\"sp13\""
+        )
+        assertWithMessage("위조 슬롯 ID 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다")
+            .that(extractBoxHeightSpSlotIds(forged))
+            .isNotEqualTo(extractBoxHeightSpSlotIds(harnessSource))
+    }
+
     companion object {
         private const val HARNESS_SOURCE_PATH =
             "src/androidTest/java/com/starpiece/docunote/presentation/compose/preview/" +
@@ -318,5 +421,8 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
 
         private const val EDITOR_SCREEN_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+
+        private const val INSERT_TAB_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
     }
 }

@@ -164,8 +164,10 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      * 함을 강제한다. 이 클래스는 그 등록·면제 판정이 아니라, 등록된 성장 행이 실제로 요구
      * line-height 를 충족하는지의 수치 축만 담당한다. 남는 자기 대조 한계(성장 행 내부에서
      * 엔진 산식과 요구값 산식이 같은 형태를 공유하는 것)의 truth 는 EN-7(실노드 성장 하한,
-     * `DesignPreviewGeometryEngineRealNodeFloorGateTest`)·이 클래스의 손전사 스팟(switch0
-     * 제목 35.48→41.56)·M-b 실기기 캡처·브라우저 재열람이 담당한다.
+     * `DesignPreviewGeometryEngineRealNodeFloorGateTest`)·1급 실측 앵커 게이트
+     * (`DesignPreviewLineBoxDeviceAnchorGateTest`)·FS2 스팟
+     * (`DesignPreviewFontScaleBlockGateTest`)·실기기 캡처·브라우저 재열람이 담당한다 — 이
+     * 클래스의 요구값 축은 전량 커밋 CSS emit 파싱값이라 그 자체가 truth 는 아니다.
      */
     @Test
     fun `EN-3 45조합 — 전 성장 행이 fs,ds 45조합 전수에서 line-height 요구값을 충족한다`() {
@@ -233,7 +235,7 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      * 이 메서드는 [switch0TitleBoxAt280] 이 커밋 DOM 에 fs=1.0 고정 리터럴로 남아있는 한 영구히
      * GREEN 이다 — 기하 엔진이 배선된 뒤에도(그 엔진은 `apply()` DOM 재기입 시점에만 height 를
      * 바꾸고, 이 테스트가 읽는 정적 커밋 리터럴 자체는 Preview 규약 C7 기준점 bit-동일 요구사항
-     * 때문에 앞으로도 계속 35.00px 로 남는다) — 엔진이 왜 필요한지의 근거(동결 기하가 fs≠1.0
+     * 때문에 앞으로도 계속 35.48px 로 남는다) — 엔진이 왜 필요한지의 근거(동결 기하가 fs≠1.0
      * 요구값에 못 미친다는 사실)를 developer 의 일회성 기록이 아니라 재현 가능한 커밋
      * 아티팩트로 보존한다.
      */
@@ -247,7 +249,7 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
         assertWithMessage(
             "EN-3w 위반이 사라졌다 — 동결 커밋 리터럴($frozenHeight px) 이 fs=1.15/280dpi 요구값" +
                 "($requiredHeightAt115x280 px) 을 충족한다. switch0 제목 박스의 fs=1.0 emit " +
-                "height 상수(titleHeight=20.0dp)가 바뀌었다면 이 witness 를 의식적으로 갱신하라"
+                "높이(bodyMedium 자연 라인박스 20.272dp x 1.75 = 35.48px)가 바뀌었다면 이 witness 를 의식적으로 갱신하라"
         ).that(frozenHeight).isLessThan(requiredHeightAt115x280)
     }
 }

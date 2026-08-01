@@ -545,8 +545,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private const val SWITCH_THUMB_OFF_DP = 16.0
 
         /**
-         * `Switch` 최소 터치 슬롯(`DrawTab.kt:338` 패딩 없는 Section 4 클램프 하한) — switchRow
-         * 행 높이의 클램프 하한으로 쓰인다(텍스트 결합 높이가 이를 넘지 않으면 이 값이 지배).
+         * `Switch` 최소 터치 슬롯(`minimumInteractiveComponentSize`) — switchRow **콘텐츠**
+         * 높이의 하한이다. 행 전체의 클램프 하한은 이 값에 그 인스턴스의 수직 패딩을 더한
+         * `SWITCH_ROW_MIN_HEIGHT_DP + vPad` 이며(패딩은 콘텐츠 바깥이므로 하한 위에 더해진다),
+         * 텍스트 결합 높이가 이 하한을 넘으면 텍스트가 지배한다.
          */
         private const val SWITCH_ROW_MIN_HEIGHT_DP = 48.0
 
@@ -1442,7 +1444,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             layoutFloorDp: Double = 0.0,
             gapAfterDp: Double = spacing,
             elementSpecs: List<Pair<Double, ElementHeightMode>> = defaultElementSpecs(hasDom, growthClass),
-            nestedSpecs: Map<Int, List<NestedCell>> = emptyMap()
+            nestedSpecs: Map<Int, List<NestedCell>> = emptyMap(),
+            gridRowSpecs: Map<Int, Int> = emptyMap()
         ) {
             recorder.record(
                 kind = kind,
@@ -1456,7 +1459,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 vPad = vPad,
                 layoutFloorDp = layoutFloorDp,
                 elementSpecs = elementSpecs,
-                nestedSpecs = nestedSpecs
+                nestedSpecs = nestedSpecs,
+                gridRowSpecs = gridRowSpecs
             )
             // 레이아웃 슬롯(layoutFloorDp>0 이면 max(floor, height))만큼 y 를 전진시킨다 — 가시
             // 박스(height)와 슬롯이 갈리는 행([RowRecord.layoutFloorDp] 참고)에서도 다음 행이
@@ -1772,15 +1776,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          *
          * # 단일 성장 행 통합 — 행별 레코드가 아니라 그리드 전체 1개 레코드
          *
-         * 그리드 항목 전체(`items`)를 [RowRecorder] 에 **단일** `shapeGridRow` 레코드로 등록한다
-         * (행마다 별도 레코드였던 이전 구조 폐기). `elementSpecs` 는 그리드 전체 셀 수(`items.size`)
-         * 와 정확히 결속하고, 각 요소의 [RowElement.dyDp] 는 그 항목이 속한 **fs=1.0 고정 DOM
-         * 행**(`index / itemsPerRow`, 셀 재배치 없음)의 그리드 상단 대비 오프셋이다 — 개별 셀의
-         * 가시 top/height([ElementHeightMode.Row], 소속 행의 [rowHeightDp] 추종)는 이 통합과
-         * 무관하게 기존과 동일하다. 통합이 바꾸는 것은 **체인 진행 폭**뿐이다 —
-         * [DesignPreviewGeometryReference.rowChainAdvanceDp] 가 이 kind 를 만나면 개별 셀
-         * 높이가 아니라 [DesignPreviewGeometryReference.shapeGridChainHeightDp](행 수 census
-         * 반영 그리드 전체 footprint)로 다음 행 진입 y 를 산출한다.
+         * 그리드 항목 전체(`items`)를 [RowRecorder] 에 **단일** `shapeGridRow` 레코드로 등록한다.
+         * `elementSpecs` 는 그리드 전체 셀 수(`items.size`)와 결속하고, 각 요소는 자기가 속한
+         * DOM 행 인덱스(`index / itemsPerRow`, 가로 배열 동결 — 셀 재배치 emit 없음)를
+         * [RowElement.gridRowIndex] 로 보유한다. 셀의 실 수직 오프셋은 그 인덱스와
+         * **fs 시점 셀 높이**의 곱([DesignPreviewGeometryReference.shapeGridCellPitchDp])이다 —
+         * 셀 높이([ElementHeightMode.Row], [rowHeightDp] 추종)가 fs 를 따라 자라므로 오프셋을
+         * fs=1.0 스냅샷으로 고정하면 고 fontScale 에서 아래 행이 위 행을 파고든다.
+         * fs=1.0 에서 이 곱은 `54 + 8 = 62dp` 로 emit 시점 배치와 정확히 같다.
+         *
+         * 체인 진행 폭은 셀 높이가 아니라
+         * [DesignPreviewGeometryReference.shapeGridChainHeightDp](행 수 census 반영 그리드 전체
+         * footprint)가 산출한다 — DOM 은 fs=1.0 행 수를 유지하고 체인만 census 행 수를 반영하므로,
+         * census 가 DOM 보다 많은 행을 보고하는 fs 구간에서는 그리드 하단에 미사용 예약 폭이 남는다.
          */
         fun shapeGrid(sb: StringBuilder, items: List<ShapeGridItem>, selectedIndex: Int?, itemsPerRow: Int = 3) {
             if (items.isEmpty()) return // 빈 grid 는 emit·계측·전진 모두 없음(행 0개는 정상 입력이다).
@@ -1793,10 +1801,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val gridRowCount = (items.size + itemsPerRow - 1) / itemsPerRow
             val gridHeightAtBaseDp = gridRowCount * SHAPE_GRID_CELL_HEIGHT_DP +
                 (gridRowCount - 1) * SHAPE_GRID_GAP_DP
-            val elementSpecs = items.indices.map { index ->
-                val domRowIndex = index / itemsPerRow
-                (domRowIndex * (SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP)) to ElementHeightMode.Row
-            }
+            val elementSpecs = items.indices.map { 0.0 to ElementHeightMode.Row }
+            val gridRowSpecs = items.indices.associateWith { index -> index / itemsPerRow }
+            var emittedCellCount = 0
             items.forEachIndexed { index, item ->
                 val domRowIndex = index / itemsPerRow
                 if (index > 0 && index % itemsPerRow == 0) {
@@ -1814,10 +1821,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "<div class=\"$cls\" style=\"left:${x.px()}; top:${rowTopY.px()}; width:${width.px()}; " +
                         "height:${SHAPE_GRID_CELL_HEIGHT_DP.px()};\">${item.label}$iconHtml</div>"
                 )
+                emittedCellCount++
                 x += width + SHAPE_GRID_GAP_DP
             }
-            check(elementSpecs.size == items.size) {
-                "도형 grid 요소 결속 불일치 — 등록 요소 수 ${elementSpecs.size}, 그리드 항목 수 ${items.size}"
+            // 등록 요소 수 ↔ 실제 emit 된 div 수 결속 — elementSpecs 는 items 에서 유도되므로
+            // 그 둘의 size 대조는 항등이다. 실 검출력은 emit 루프가 센 카운터와의 대조에 있다.
+            check(elementSpecs.size == emittedCellCount) {
+                "도형 grid 요소 결속 불일치 — 등록 요소 수 ${elementSpecs.size}, emit 된 셀 div 수 $emittedCellCount"
+            }
+            check(gridRowSpecs.values.max() == gridRowCount - 1) {
+                "도형 grid 행 인덱스 결속 불일치 — 최대 행 인덱스 ${gridRowSpecs.values.max()}, DOM 행 수 $gridRowCount"
             }
             advanceRecording(
                 gridHeightAtBaseDp,
@@ -1826,7 +1839,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 texts = listOf(RowTextSlot("label-small")),
                 minH = SHAPE_GRID_CELL_HEIGHT_DP,
                 vPad = SHAPE_GRID_V_PAD_DP,
-                elementSpecs = elementSpecs
+                elementSpecs = elementSpecs,
+                gridRowSpecs = gridRowSpecs
             )
         }
 
@@ -1923,11 +1937,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 모두 `(트랙높이−썸크기)/2` 로 동일 산식이다)한다.
          *
          * 타이틀/서브타이틀은 bodyMedium/bodySmall 자연 라인박스 텍스트 블록이다 — 행 높이는
-         * `max(`[SWITCH_ROW_MIN_HEIGHT_DP]`(Switch 최소 터치 슬롯), 제목+설명 결합 높이 + `[vPad]`)`
-         * 로 이 함수가 직접 산출한다(호출부 손전사 금지 — 자연 라인박스·다중 줄 가산항이 자랄
-         * 때마다 호출부 리터럴을 따로 갱신해야 하는 drift 원천을 제거한다). [vPad] 는 실
-         * `padding(vertical=…)` 의 수직 성분을 호출부가 그대로 넘긴다(Section 0: 8dp×2=16,
-         * Section 4: 0 — 패딩 부재). 텍스트 블록은 행 안에서 수직 센터링해 배치한다.
+         * `max(`[SWITCH_ROW_MIN_HEIGHT_DP]`(Switch 최소 터치 슬롯), 제목+설명 결합 높이) + `[vPad]``
+         * 으로 이 함수가 직접 산출한다(호출부 손전사 금지 — 자연 라인박스·다중 줄 가산항이 자랄
+         * 때마다 호출부 리터럴을 따로 갱신해야 하는 drift 원천을 제거한다).
+         *
+         * 클램프 하한과 패딩의 결합 순서가 곱셈적으로 중요하다 — 실 `Row` 는 `padding` 을
+         * **콘텐츠 바깥**에 두므로(`DrawTab.kt:141` `.padding(vertical = 8.dp)`), 터치 슬롯 하한은
+         * 콘텐츠 높이에만 걸리고 패딩은 그 위에 더해진다. 하한을 결합 높이+패딩 전체에 걸면
+         * 텍스트가 하한보다 짧은 저 fontScale 구간에서 행이 실 하한보다 [vPad] 만큼 얕아진다.
+         * 그래서 [RowRecord.minH] 로 등록하는 클램프 하한도
+         * `SWITCH_ROW_MIN_HEIGHT_DP + vPad`(Section 0: 64, Section 4: 48)이며,
+         * [DesignPreviewGeometryReference.rowHeightDp] 의 `max(minH, 결합 + vPad)` 와 항등이다.
+         *
+         * [vPad] 는 실 `padding(vertical=…)` 의 수직 성분을 호출부가 그대로 넘긴다(Section 0:
+         * 8dp×2=16, Section 4: 0 — 패딩 부재). 텍스트 블록은 행 안에서 수직 센터링해 배치한다.
          */
         fun switchRow(
             sb: StringBuilder,
@@ -1952,7 +1975,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 DesignPreviewProfile.BASE_FONT_SCALE,
                 profile.densityDpi
             )
-            val rowHeight = maxOf(SWITCH_ROW_MIN_HEIGHT_DP, titleHeight + subtitleHeight + vPad)
+            val clampFloor = SWITCH_ROW_MIN_HEIGHT_DP + vPad
+            val rowHeight = maxOf(clampFloor, titleHeight + subtitleHeight + vPad)
             // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:145`),
             // `Arrangement.SpaceBetween` 은 weighted 자식 하나가 잔여 폭을 전부 소비하는 구성에서
             // 분배할 여유 폭이 없어 추가 간격을 만들지 않는다 — track 좌측까지의 폭 전부가 텍스트
@@ -2005,7 +2029,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 kind = "switchRow",
                 growthClass = RowGrowthClass.forTexts(texts),
                 texts = texts,
-                minH = SWITCH_ROW_MIN_HEIGHT_DP,
+                minH = clampFloor,
                 vPad = vPad,
                 elementSpecs = listOf(
                     (textTop - y) to ElementHeightMode.SwitchRowSpecial,

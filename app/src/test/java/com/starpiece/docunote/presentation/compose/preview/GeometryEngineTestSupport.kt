@@ -68,7 +68,14 @@ internal object CssTypescaleLineHeightParser {
     data class FsBlockKey(val fsToken: Int, val densityDpi: Int)
 
     private val LINE_HEIGHT_DECL_REGEX = Regex("""--md-sys-typescale-([a-z-]+)-line-height:\s*([0-9.]+px);""")
-    private val FS_BLOCK_REGEX = Regex("""(?m)^body\.viewer-fs-(\d+) \.viewer-chrome \.stage--ds-(\d+) \{([^}]*)}""")
+    private val SIZE_DECL_REGEX = Regex("""--md-sys-typescale-([a-z-]+)-size:\s*([0-9.]+px);""")
+
+    /**
+     * fs 오버라이드 블록 셀렉터 — 이 형상의 정의를 소비처마다 재타이핑하면 셀렉터 변경 시
+     * 정의가 갈리므로 여기 한 곳에만 둔다([DesignPreviewFontScaleBlockGateTest]·
+     * [DesignPreviewGeoCssTypescaleCrossGateTest] 가 이 상수를 공유한다).
+     */
+    val FS_BLOCK_REGEX = Regex("""(?m)^body\.viewer-fs-(\d+) \.viewer-chrome \.stage--ds-(\d+) \{([^}]*)}""")
 
     /** `:root { ... }` 블록 안의 `-line-height` 선언을 (role → "N.NNpx") 로 파싱한다. */
     fun parseRootLineHeights(html: String): Map<String, String> {
@@ -92,6 +99,30 @@ internal object CssTypescaleLineHeightParser {
             val vars = LINE_HEIGHT_DECL_REGEX.findAll(m.groupValues[3]).associate { it.groupValues[1] to it.groupValues[2] }
             FsBlockKey(fsToken, densityDpi) to vars
         }
+
+    /**
+     * `body.viewer-fs-{F} .viewer-chrome .stage--ds-{D} { ... }` 블록 전수를 (fs,ds) →
+     * (role → "N.NNpx") 로 파싱한다 — 값은 `-size`(폰트 크기) 선언이다. 브라우저가 실제로
+     * 받는 값은 이 2자리 리터럴이므로, 근사 오차를 병산하는 축은 `spToPx` 원시 곱이 아니라
+     * 이 값을 입력으로 써야 수기 산정과 기계 산정이 같은 모델을 쓴다.
+     */
+    fun parseFontScaleBlockSizes(html: String): Map<FsBlockKey, Map<String, String>> =
+        FS_BLOCK_REGEX.findAll(html).associate { m ->
+            val fsToken = m.groupValues[1].toInt()
+            val densityDpi = m.groupValues[2].toInt()
+            val vars = SIZE_DECL_REGEX.findAll(m.groupValues[3]).associate { it.groupValues[1] to it.groupValues[2] }
+            FsBlockKey(fsToken, densityDpi) to vars
+        }
+
+    /** `:root { ... }` 블록 안의 `-size` 선언을 (role → "N.NNpx") 로 파싱한다. */
+    fun parseRootSizes(html: String): Map<String, String> {
+        val start = html.indexOf(":root {")
+        check(start >= 0) { ":root 블록 시작을 찾지 못했다" }
+        val end = html.indexOf("\n}", start)
+        check(end >= 0) { ":root 블록 종료를 찾지 못했다" }
+        val body = html.substring(start, end)
+        return SIZE_DECL_REGEX.findAll(body).associate { it.groupValues[1] to it.groupValues[2] }
+    }
 
     /** [pxString]("N.NNpx") 을 [Double] 로 변환한다 — fail-loud("px" 접미 없으면 형식 이상). */
     fun parsePx(pxString: String): Double {
@@ -129,9 +160,17 @@ internal data class JsNestedCell(val ci: Int, val m: String)
  * 와 무관하게 **모든 행**이 자신이 등록한 요소 전수를 이 배열로 노출한다("(라) apply 전 요소
  * 전파"의 데이터 기반 — `addr`/`titleAddr`/`subAddr` 처럼 특정 kind 로 노출을 제한하지 않는다).
  * [kids] 는 [RowElement.nestedCells] 노출 — 없으면 빈 목록(segmented 외 대다수 요소).
+ * [gr] 은 [RowElement.gridRowIndex] 노출 — 격자 셀만 0 이 아니고, 실 오프셋은
+ * `dy + gr x (행 높이(fs) + 격자 행간)` 이다(격자 셀 높이 성장 추종).
  */
 @Serializable
-internal data class JsElement(val o: Int, val dy: Double, val m: String, val kids: List<JsNestedCell> = emptyList())
+internal data class JsElement(
+    val o: Int,
+    val dy: Double,
+    val m: String,
+    val kids: List<JsNestedCell> = emptyList(),
+    val gr: Int = 0
+)
 
 /**
  * `n` 은 이 행이 emit 한 패널-직속 자식 div 총수([RowRecord.elements] 크기 그대로) — 성장
