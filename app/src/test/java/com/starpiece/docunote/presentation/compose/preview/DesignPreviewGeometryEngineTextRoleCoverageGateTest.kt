@@ -246,13 +246,26 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
      * 밖"의 선언일 뿐이고, static 스코프의 C2 세로 적합은 미폐쇄 잔여 갭으로 남는다(브라우저
      * 재열람·실기기 확인 몫 — `DesignPreviewGeometryEngineGenerator` KDoc 동일 명시. D93=A 가
      * 선언한 card-meta·menu-item 명시 배제의 3중 계상 중 세 번째 축이 이 문면이다).
+     * **[geoStaticModeLiteralPresent] 의 기계 검증 한계(정직 명시)**: 이 술어는 GEO 전문에서
+     * `mode:"static"` 리터럴 총 개수가 10(LIBRARY 5밀도 + OVERLAYS 5밀도)인지만 본다 — "이
+     * class 자신을 감싸는 GEO 섹션이 static 이다"라는, class 별로 좁힌 주장은 검증하지 않는다.
+     * 리터럴 자체가 완전히 동형 문자열이라(위치·순번 정보를 담지 않는다) 텍스트 매칭만으로는
+     * class 단위 귀속을 구분할 방법이 없고, 그 귀속을 실제로 좁히려면 `RhinoGeometryEngineBridge`
+     * 로 GEO 를 평가해 `sections[해당 인덱스].mode` 를 개별 조회해야 하는데, 이 조회는 커밋
+     * `docs/design-preview/index.html` 전문이 있어야만 성립하는 전제라(자기검증이 주입하는 손조립
+     * HTML 조각에는 성립하지 않는다) 이 면제 계열의 자기검증 가능한 술어 형태로 좁히지 못한다.
+     * 이 계열 7종이 공유하는 이 한계는 (i) 범주 전체에 걸쳐 있고, 개별 class 등록으로 좁혀지지
+     * 않는다(총량 10 이 아닌 값으로 드리프트하면 여전히 fail-loud — 아래 vacuous 가드가 그
+     * 축소된 보장을 담당한다).
      * (ii) 아이콘 글리프 4종(canvas/icon-btn/swatch/fab, font-size 가 CSS 리터럴 px — typescale
      * CSS 변수가 아니다, 코드 실측), 술어는 [ruleBodyHasLiteralPxFontSize].
      * (iii) 단일 불변 콘텐츠(`chrome-thumb-page` 페이지 번호 "1"~"3" 한 글자 — 폭 여유가 극단적으로
      * 커 fs 어떤 값에서도 wrap 대상이 아니다), 술어는 [classInstancesHaveSingleDigitContent].
      * (iv) 뷰어 메타 오버레이(`chrome-badge` — 실 UI 콘텐츠가 아닌 뷰어 도구 표면, 스테이지 1건당
      * 정확히 1개만 출현해 콘텐츠 census 와 무관하다), 술어는 [ruleBodyHasLiteralPxFontSize] +
-     * [classInstanceCountEqualsDensityTaggedSectionCount].
+     * [classInstanceCountEqualsDensityTaggedSectionCount](1건당 1개) +
+     * [badgeIsFirstStageChild](뷰어 도구 오버레이 지위 그 자체 — badge 가 각 스테이지 콘텐츠보다
+     * 먼저 emit 돼 콘텐츠 census 트리 밖에 위치한다는 사실을 emit 순서로 직접 확인).
      *
      * `chrome-segment`(segmented 형제 항목)는 이 면제 표의 대상이 아니다 —
      * [NESTED_KIND_ELEMENT_CLASSES] 가 담당하는 커버 집합에 속한다. 2단 서수 스키마가 중첩
@@ -306,10 +319,12 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
         // (iv) 뷰어 메타 오버레이
         "badge" to MachineVerifiedExemption(
             reason = "font-size 13px 리터럴 — 밀도/fs 주석용 뷰어 메타 배지(`DesignPreviewChromeMockupGenerator.kt:536-539`), " +
-                "실 UI 콘텐츠가 아니라 뷰어 도구 오버레이라 스테이지 콘텐츠 census 스코프 밖(스테이지 1건당 정확히 1개)"
+                "실 UI 콘텐츠가 아니라 뷰어 도구 오버레이(뷰어 emit 블록 유래·콘텐츠 스테이지 DOM 밖)라 " +
+                "스테이지 콘텐츠 census 스코프 밖(스테이지 1건당 정확히 1개)"
         ) { html ->
             chromeCssRules(html).filter { it.className == "badge" }.let { it.isNotEmpty() && it.all { r -> ruleBodyHasLiteralPxFontSize(r.body) } } &&
-                classInstanceCountEqualsDensityTaggedSectionCount(html, "badge")
+                classInstanceCountEqualsDensityTaggedSectionCount(html, "badge") &&
+                badgeIsFirstStageChild(html, "badge")
         }
     )
 
@@ -352,14 +367,47 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
             .that(classInstancesHaveSingleDigitContent(fabricated, "thumb-page")).isFalse()
     }
 
+    /**
+     * 자기검증 RED — 손조립 최소 HTML(`<section>` 2개 + `<div>` 1개)이 아니라, **커밋
+     * 산출물 자체에서 badge div 1건을 실제로 제거**해 위장한다. 손조립 스니펫은 실 문서의
+     * 복잡도(다른 class 를 함께 보유한 stage-heading·중첩 div·개행 등)를 전혀 반영하지 않아,
+     * 판정 함수가 실 문서 형태에서는 다르게 동작할 사각을 남길 수 있다 — 실경로(커밋 HTML →
+     * 위장 주입)를 통과한 데이터로 검출력을 증명한다.
+     */
     @Test
-    fun `자기검증 RED — badge 인스턴스 수를 스테이지 수보다 적게 위장하면 classInstanceCountEqualsDensityTaggedSectionCount 가 검출한다`() {
-        val fabricated = "<section class=\"stage stage--ds-240\"></section>" +
-            "<section class=\"stage stage--ds-280\"></section>" +
-            "<div class=\"chrome-badge\">x</div>"
+    fun `자기검증 RED — 커밋 산출물에서 badge 인스턴스 1건을 실제로 제거하면 classInstanceCountEqualsDensityTaggedSectionCount 가 검출한다`() {
+        assertWithMessage("사전조건 — 커밋본은 정상 상태에서 위반이 없어야 한다")
+            .that(classInstanceCountEqualsDensityTaggedSectionCount(committedHtml, "badge")).isTrue()
+
+        val badgeInstancePattern = Regex("""<div class="chrome-badge"[^>]*>.*?</div>""")
+        val originalCount = badgeInstancePattern.findAll(committedHtml).count()
+        val corrupted = committedHtml.replaceFirst(badgeInstancePattern, "")
+        assertWithMessage("사전조건 — 실제로 badge 인스턴스 1건이 제거됐어야 한다")
+            .that(badgeInstancePattern.findAll(corrupted).count()).isEqualTo(originalCount - 1)
+
         assertWithMessage(
-            "badge 1건 vs 스테이지 2건 불일치에도 classInstanceCountEqualsDensityTaggedSectionCount 가 검출하지 못했다(자기검증 실패)"
-        ).that(classInstanceCountEqualsDensityTaggedSectionCount(fabricated, "badge")).isFalse()
+            "커밋 산출물에서 badge 1건 실제 제거 위장 주입에도 classInstanceCountEqualsDensityTaggedSectionCount 가 " +
+                "검출하지 못했다(자기검증 실패)"
+        ).that(classInstanceCountEqualsDensityTaggedSectionCount(corrupted, "badge")).isFalse()
+    }
+
+    /**
+     * 자기검증 RED — [badgeIsFirstStageChild] 도 동일하게 커밋 산출물의 실 badge div 를
+     * 제거해 위장한다. badge 가 사라지면 그 스테이지의 첫 최상위 div 가 콘텐츠 div 로
+     * 바뀌므로("뷰어 도구 오버레이가 콘텐츠 DOM 밖에 있다"는 주장이 깨진 상태), 판정이
+     * `false` 로 전환돼야 한다.
+     */
+    @Test
+    fun `자기검증 RED — 커밋 산출물에서 badge 인스턴스 1건을 실제로 제거하면 badgeIsFirstStageChild 가 검출한다`() {
+        assertWithMessage("사전조건 — 커밋본은 정상 상태에서 badge 가 각 스테이지의 첫 자식이어야 한다")
+            .that(badgeIsFirstStageChild(committedHtml, "badge")).isTrue()
+
+        val badgeInstancePattern = Regex("""<div class="chrome-badge"[^>]*>.*?</div>""")
+        val corrupted = committedHtml.replaceFirst(badgeInstancePattern, "")
+
+        assertWithMessage(
+            "커밋 산출물에서 첫 badge 실제 제거 위장 주입에도 badgeIsFirstStageChild 가 검출하지 못했다(자기검증 실패)"
+        ).that(badgeIsFirstStageChild(corrupted, "badge")).isFalse()
     }
 
     // ===== 축② — containment 합성, 요소 단위 세로 재무장(D75=B) + 가로 CT-3 위임 =====
@@ -505,16 +553,43 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
         }
     }
 
+    /**
+     * 자기검증 RED — 손조립 `JsComputedElement(o=3, top=500.0, height=40.0)` 대신, 커밋
+     * 산출물을 실 `RhinoGeometryEngineBridge` 로 compute() 한 **실 요소**(top 은 실 산출,
+     * `o` 는 실 서수)에 과대 높이를 주입해도 [elementOverBudgetViolation] 이 여전히 잡는지
+     * 확인한다 — 실경로(committed HTML → 실 파서 → 실 compute)를 통과한 데이터 위에 위장을
+     * 얹어야, 손조립 값이 우연히 실 데이터 형태를 벗어나 판정 함수의 실제 사용 조건과 어긋나는
+     * 사각을 남기지 않는다.
+     */
     @Test
-    fun `자기검증 RED — dy 보유 요소를 과대 높이로 위장 주입하면 elementOverBudgetViolation 이 검출한다`() {
-        val normal = JsComputedElement(o = 3, top = 500.0, height = 40.0)
-        assertWithMessage("사전조건 — 정상 범위에서는 위반이 없어야 한다")
-            .that(elementOverBudgetViolation("사전조건", normal, heightPx = 40.0, budgetPx = 600.0)).isNull()
+    fun `자기검증 RED — 실 compute 산출 요소를 과대 높이로 위장 주입하면 elementOverBudgetViolation 이 검출한다`() {
+        RhinoGeometryEngineBridge.withEngine { bridge ->
+            val sections = bridge.sections
+            val sectionIndex = sections.indexOfFirst { it.mode == "toolbarPanel" }
+            assertWithMessage("toolbarPanel 섹션을 찾지 못했다 — 자기검증 기준선 성립 불가").that(sectionIndex).isAtLeast(0)
+            val densityIndex = sectionIndex / DesignPreviewChromeMockupGenerator.ChromeStageVariant.entries.size
+            val profile = DesignPreviewProfile.DISPLAY_PROFILES[densityIndex]
+            val budgetPx = EDITOR_PANEL_HEIGHT_DP_TABLE.getValue(profile.densityDpi) * profile.scalePxPerDp
 
-        val corrupted = normal.copy(height = 1000.0)
-        val violation = elementOverBudgetViolation("위장", corrupted, heightPx = 1000.0, budgetPx = 600.0)
-        assertWithMessage("과대 높이 위장 주입에도 elementOverBudgetViolation 이 위반을 검출하지 못했다(자기검증 실패)")
-            .that(violation).isNotNull()
+            val computed = bridge.compute(DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken())
+            val computedSection = requireNotNull(computed[sectionIndex])
+            val row = requireNotNull(sections[sectionIndex].rows).first()
+            val computedRow = computedSection.rows.first()
+            val jsEl = row.els.first()
+            val computedEl = requireNotNull(computedRow.els.firstOrNull { it.o == jsEl.o }) {
+                "compute els 산출에 서수 ${jsEl.o} 가 없다 — 자기검증 기준선 성립 불가"
+            }
+
+            val panelBox = toolbarPanelBoxFor(sectionIndex)
+            val heightPx = resolvedElementHeightPx(computedEl, panelBox)
+            assertWithMessage("사전조건 — 실 compute 산출 요소는 정상 상태에서 위반이 없어야 한다")
+                .that(elementOverBudgetViolation("사전조건", computedEl, heightPx, budgetPx)).isNull()
+
+            val corruptedHeightPx = heightPx + budgetPx
+            val violation = elementOverBudgetViolation("위장", computedEl, corruptedHeightPx, budgetPx)
+            assertWithMessage("과대 높이 위장 주입에도 elementOverBudgetViolation 이 위반을 검출하지 못했다(자기검증 실패)")
+                .that(violation).isNotNull()
+        }
     }
 
     /**

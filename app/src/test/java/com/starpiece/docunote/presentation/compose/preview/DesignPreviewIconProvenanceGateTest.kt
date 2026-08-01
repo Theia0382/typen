@@ -106,18 +106,25 @@ class DesignPreviewIconProvenanceGateTest {
     }
 
     /**
-     * 자기검증 RED — 소문자 `m`(SVG 상대 명령)·따옴표 뒤 공백으로 위장한 리터럴도 검출되는지
-     * 확인한다(대소문자·공백 회피 방지, `PATH_LITERAL_START` 강화 축 전용).
+     * 자기검증 RED — 소문자 `m`(SVG 상대 명령)·따옴표 뒤 공백·**상수 이름 숫자 혼입**으로 위장한
+     * 리터럴도 검출되는지 확인한다(대소문자·공백·이름 패턴 회피 방지, `PATH_LITERAL_START` 강화
+     * 축 전용). 이름 숫자 혼입(`ICON_D_FORGED2`)은 이름 우주가 `ICON_D_[A-Z_]+`(letters/
+     * underscore 전용, 숫자 배제)로 한정돼 있던 동안 [PATH_LITERAL_START] 자체를 실제로 우회하던
+     * 벡터다 — 회피가 성립하지 않는 이름(`ICON_D_FORGED_TWO`)으로 눈속임하지 않는다.
      */
     @Test
-    fun `자기검증 - 소문자 m·공백 위장 리터럴 주입도 검출된다`() {
+    fun `자기검증 - 소문자 m·공백·이름 숫자 혼입 위장 리터럴 주입도 검출된다`() {
         val forgedLowercase = generatorSource + "\n        private val ICON_D_FORGED = \"m12,34 l5,6z\"\n"
         val forgedWhitespace = generatorSource + "\n        internal val ICON_D_FORGED_TWO = \"  M12,34 L5,6z\"\n"
+        val forgedDigitName = generatorSource + "\n        private val ICON_D_FORGED2 = \"M12,34 L5,6z\"\n"
         assertWithMessage("소문자 m 위장 리터럴이 검출되지 않았다 — 게이트가 대소문자 회피에 취약하다")
             .that(PATH_LITERAL_START.findAll(forgedLowercase).count())
             .isGreaterThan(0)
         assertWithMessage("따옴표 뒤 공백 위장 리터럴이 검출되지 않았다 — 게이트가 공백 회피에 취약하다")
             .that(PATH_LITERAL_START.findAll(forgedWhitespace).count())
+            .isGreaterThan(0)
+        assertWithMessage("숫자 혼입 이름 위장 리터럴이 검출되지 않았다 — 게이트가 이름 패턴 회피에 취약하다")
+            .that(PATH_LITERAL_START.findAll(forgedDigitName).count())
             .isGreaterThan(0)
     }
 
@@ -190,16 +197,19 @@ class DesignPreviewIconProvenanceGateTest {
         private val CONST_DECL = Regex("""(?:private|internal)\s+val\s+(ICON_D_[A-Z_]+)\s*(?::\s*String)?\s*=""")
 
         /**
-         * `ICON_D_*` 선언의 **우변**이 문자열 리터럴로 직접 대입되는지 보는 구조 술어 — SVG path
-         * d 는 대문자(절대)·소문자(상대) 명령 모두 유효해 `M`/`m` 둘 다 검사하고, 문자열 여는
-         * 따옴표와 명령 문자 사이 공백(들여쓰기·개행 흔적)도 허용한다. 임의 이름의 문자열
-         * 리터럴이 아니라 `ICON_D_*` 선언 우변으로 한정한 이유는, 이 축이 검증하는 불변식이
-         * "생성기 소스 전체에 M 로 시작하는 문자열이 없다"가 아니라 "`ICON_D_*` 상수가 손전사
-         * 리터럴로 되돌아가지 않는다"이기 때문이다 — 범위를 좁혀야 무관한 문자열(KDoc 예시 등)의
-         * 우연 일치로 인한 오탐도 함께 줄어든다.
+         * **선언 우변이 SVG path d 리터럴인 `val` 전수**를 잡는 구조 술어 — SVG path d 는
+         * 대문자(절대)·소문자(상대) 명령 모두 유효해 `M`/`m` 둘 다 검사하고, 문자열 여는 따옴표와
+         * 명령 문자 사이 공백(들여쓰기·개행 흔적)도 허용한다. 선언 **이름**은 이 술어의 조건에
+         * 들어가지 않는다 — 이름을 조건에 넣으면(예: `ICON_D_[A-Z_]+` 한정) 그 이름 우주 밖의
+         * 이름(숫자 혼입 등)으로 위조 리터럴을 선언해 검사를 통째로 우회할 수 있고, 실제로
+         * `ICON_D_[A-Z_]+`(letters/underscore 전용, 숫자 배제)로 한정했던 이전 형태가 그 우회를
+         * 실제로 허용했다(자기검증이 그 벡터를 실측). 오탐(무관한 다른 `val` 이 우연히 `M0`/`m0`
+         * 로 시작하는 문자열을 대입하는 경우)은 이름 기반 허용 목록이 아니라 "우변이 `val` 대입
+         * 리터럴이고 SVG 명령 문자로 시작한다"는 구조 조건 자체로 흡수한다 — 생성기 소스에는
+         * 이런 우연 일치가 실제로 존재하지 않는다(검사 시점 실측).
          */
         private val PATH_LITERAL_START = Regex(
-            """(?:private|internal)\s+val\s+ICON_D_[A-Z_]+\s*(?::\s*String)?\s*=\s*"\s*[Mm][0-9]"""
+            """(?:private|internal)\s+val\s+[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*String)?\s*=\s*"\s*[Mm][0-9]"""
         )
         /** 백틱 안의 점 표기 심볼 — `Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값 컴포저블. */
         private val SYMBOL_IN_DOC = Regex("""`([A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){1,3})`""")

@@ -209,6 +209,19 @@ class DesignPreviewGeometryEngineParityGateTest {
                                         .that(requireNotNull(entry.subTop)).isEqualTo((textTop + titleH) * s)
                                     assertWithMessage("$where 행 $rowIndex switchRow subH 불일치")
                                         .that(requireNotNull(entry.subH)).isEqualTo(subH * s)
+                                } else {
+                                    // switchRow 전용 필드가 다른 kind 로 새어 나가지 않는지의
+                                    // 대칭 확인 — switchRow 축만 편측으로 검사하면 엔진이
+                                    // 비-switchRow 행에 title/sub 필드를 오기입해도(예: 이전
+                                    // 행의 값이 잔류) 이 게이트가 알아채지 못한다.
+                                    assertWithMessage("$where 행 $rowIndex(${row.kind}) titleTop 이 null 이 아니다(switchRow 전용 필드 누출)")
+                                        .that(entry.titleTop).isNull()
+                                    assertWithMessage("$where 행 $rowIndex(${row.kind}) titleH 가 null 이 아니다(switchRow 전용 필드 누출)")
+                                        .that(entry.titleH).isNull()
+                                    assertWithMessage("$where 행 $rowIndex(${row.kind}) subTop 이 null 이 아니다(switchRow 전용 필드 누출)")
+                                        .that(entry.subTop).isNull()
+                                    assertWithMessage("$where 행 $rowIndex(${row.kind}) subH 가 null 이 아니다(switchRow 전용 필드 누출)")
+                                        .that(entry.subH).isNull()
                                 }
 
                                 // kids 축(D74=A) — segmented 컨테이너의 중첩 셀 산출(rh*s
@@ -216,17 +229,51 @@ class DesignPreviewGeometryEngineParityGateTest {
                                 // 대조한다. 오라클 지위: 양측이 rh 를 공유하는 항등 대조라
                                 // 신규 검출력은 0 에 수렴한다 — 실검출(오사상·top 오염·복원
                                 // 실패)은 EN-4(GEO↔DOM zip)/EN-8(왕복 witness) 이 담당한다.
+                                //
+                                // 루프 진입은 요소별 `nestedCells.isEmpty()` 가 아니라 `row.kind`
+                                // 로 결속한다 — 순수 empty 판정만 쓰면 등록이 통째로 소실된
+                                // segmented 행이 무음으로 스킵돼 아래 두 분기 중 어느 쪽도 그
+                                // 소실을 직접 검출하지 못한다(총량 pin 이 최종 방어선이지만
+                                // 이 지점에서는 vacuous). segmented 가 아닌 kind 에 nestedCells 가
+                                // 실린 경우(등록 축 이탈)도 대칭으로 검출한다.
                                 row.elements.forEachIndexed elLoop@{ elIdx, el ->
-                                    if (el.nestedCells.isEmpty()) return@elLoop
+                                    if (row.kind != "segmented") {
+                                        assertWithMessage(
+                                            "$where 행 $rowIndex(${row.kind}) 요소[$elIdx] 가 nestedCells 를 " +
+                                                "보유한다 — segmented 전용 축을 벗어난 등록"
+                                        ).that(el.nestedCells).isEmpty()
+                                        return@elLoop
+                                    }
+                                    assertWithMessage(
+                                        "$where 행 $rowIndex(${row.kind}) 요소[$elIdx] 가 nestedCells 를 " +
+                                            "보유하지 않는다 — 중첩 셀 등록 소실"
+                                    ).that(el.nestedCells).isNotEmpty()
+
                                     val computedEl = entry.els[elIdx]
                                     val expectedKidHeight =
                                         DesignPreviewGeometryReference.nestedCellHeightDp(row, fs, profile.densityDpi) * s
                                     assertWithMessage("$where 행 $rowIndex(${row.kind}) el=$elIdx kids 개수 불일치")
                                         .that(computedEl.kids).hasSize(el.nestedCells.size)
+                                    // GEO 입력 측 kids[].m(NestedCellHeightMode 압축 인코딩) —
+                                    // compute() 산출([JsComputedNestedCell])은 ci/height 만
+                                    // 노출해 m 을 소비하지 않으므로, 이 값은 여태 어느 단언에도
+                                    // 오르지 않은 채 역직렬화만 되고 있었다. 도메인 값역이 ROW
+                                    // 단일이라 기대 인코딩("r")도 고정값이지만, GEO emit
+                                    // 경로(`nestedModeTag`)가 그 상수를 실제로 정확히 내보내는지
+                                    // 자체는 이 단언 없이는 아무 게이트도 확인하지 않았다.
+                                    val jsKids = requireNotNull(jsSection.rows?.getOrNull(rowIndex)?.els?.getOrNull(elIdx)?.kids) {
+                                        "$where 행 $rowIndex(${row.kind}) el=$elIdx — GEO 입력 측 els[].kids 를 찾지 못했다"
+                                    }
                                     computedEl.kids.forEachIndexed { kIdx, kid ->
                                         assertWithMessage(
                                             "$where 행 $rowIndex(${row.kind}) el=$elIdx kid=$kIdx(ci=${kid.ci}) height 불일치"
                                         ).that(kid.height).isEqualTo(expectedKidHeight)
+                                        val jsKid = jsKids.getOrNull(kIdx)
+                                            ?: error("$where 행 $rowIndex(${row.kind}) el=$elIdx kid=$kIdx — GEO 입력 kids 서수가 없다")
+                                        assertWithMessage(
+                                            "$where 행 $rowIndex(${row.kind}) el=$elIdx kid=$kIdx(ci=${kid.ci}) " +
+                                                "GEO 입력 mode tag(m)=\"${jsKid.m}\" 가 NestedCellHeightMode.ROW 인코딩(\"r\") 과 다르다"
+                                        ).that(jsKid.m).isEqualTo("r")
                                         comparedKidsCells++
                                     }
                                     comparedKidsElements++

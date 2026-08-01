@@ -7793,9 +7793,11 @@ var DocunoteGeometryEngine = (function () {
 
   // 중첩 셀(segmented 형제 항목, D74=A) 전용 — top 은 컨테이너-상대 0 불변이라 재기입
   // 대상에 두지 않는다(top 을 쓰는 코드 경로 자체를 두지 않아 좌표공간 오적용을 구조로
-  // 봉쇄한다, C1:41). setBox 와 별개 함수인 이유가 그 top 무접촉 보장이다.
+  // 봉쇄한다, C1:41). setBox 와 별개 함수인 이유가 그 top 무접촉 보장이다. `el` null
+  // 가드는 두지 않는다 — 유일 호출부(`applyRowElements`)가 `kidEl` 을 이미
+  // `if (!kidEl) throw` 로 검증한 뒤에만 이 함수를 호출해, 그 검증을 이 함수 안에서
+  // 되풀이하는 가드는 항상 통과만 하는 도달 불가 코드였다.
   function setKidHeight(el, h) {
-    if (!el) { throw new Error('geometry-engine: addressed element missing'); }
     cacheBox(el);
     el.style.height = h + 'px';
   }

@@ -89,6 +89,29 @@ internal fun classInstanceCountEqualsDensityTaggedSectionCount(html: String, cla
     return instanceCount > 0 && instanceCount == densityTaggedStageSectionCount(html)
 }
 
+/**
+ * [html] 의 chrome 목업 각 `<section class="stage ...">` 구간에서, 그 구간의 첫 최상위
+ * `<div class="...">` 이 [className]("badge") 인지 — `chrome-badge` 면제 사유("실 UI 콘텐츠가
+ * 아니라 뷰어 도구 오버레이")의 핵심 주장을 [classInstanceCountEqualsDensityTaggedSectionCount]
+ * 처럼 개수 일치로 간접 추정하지 않고, 실제 emit 순서(`stagePair` 가 `badge()` 를 스테이지 콘텐츠
+ * 보다 먼저 emit)를 직접 확인한다 — badge 가 콘텐츠 census 트리보다 앞서(밖에서) 등록된다는
+ * 사실 그 자체의 구조 술어다. 스테이지가 0건이면 vacuous 이므로 `false`.
+ */
+internal fun badgeIsFirstStageChild(html: String, className: String): Boolean {
+    // 밀도-태그(`stage--ds-`) 보유 스코프로 한정한다(densityTaggedStageSectionCount 와 동일
+    // 컨벤션) — 토큰 갤러리도 `class="stage stage--light"` 로 첫 토큰이 "stage" 지만
+    // `stage--ds-` 를 붙이지 않아, 첫 토큰만으로 거르면 갤러리 스테이지(첫 자식이 `<h2>`)까지
+    // 우주에 섞여 badge 가 없는데도 위반으로 오탐한다.
+    val stageSpans = flatSectionSpans(html).filter { it.className.contains("stage--ds-") }
+    if (stageSpans.isEmpty()) return false
+    val firstChildDivClass = Regex("""<div class="([^"]*)"""")
+    return stageSpans.all { span ->
+        val body = html.substring(span.range.first, span.range.last + 1)
+        val firstDiv = firstChildDivClass.find(body) ?: return@all false
+        firstDiv.groupValues[1].split(" ").firstOrNull() == "chrome-$className"
+    }
+}
+
 /** 최상위 `<section class="...">...</section>` 구간 하나 — [flatSectionSpans] 가 추출한다. */
 internal data class SectionSpan(val range: IntRange, val className: String)
 
