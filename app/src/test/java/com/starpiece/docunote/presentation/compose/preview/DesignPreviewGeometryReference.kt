@@ -362,10 +362,66 @@ object DesignPreviewGeometryReference {
         }
 
     /**
+     * fs 토큰 → 도형 grid DEVICE census 행 수 — 실기기 계측 하니스 채취값(세션 ①,
+     * `chrome-font-scale-line-counts.json` 의 `gridRowCount` 필드, 커밋본과
+     * [ChromeFontScaleHarnessJsonZipGateTest] 가 zip 대조) 그대로다.
+     *
+     * `shapeGrid()` 는 fs 와 무관하게 항상 [DesignPreviewChromeMockupGenerator.TOOLBAR_WIDTH_DP]
+     * 기준 2행 고정 레이아웃(가로 배열 동결 — 셀 재배치 emit 없음)으로 emit 되지만, 실기기는
+     * `FlowRow` 의 폭 기반 wrap 이 fs≥1.3 에서 라벨 폭 성장으로 조기 발동해 3행이 된다 — 이
+     * 표가 그 행 수 진실을 담아 [shapeGridChainHeightDp] 의 세로 체인 성장에 반영한다.
+     * fs=1.0 값(2)은 `shapeGrid()` 의 구조적 DOM 행 수(`items.size`/`itemsPerRow` 산출)와
+     * 항상 일치해야 하고, 어긋나면 chainBottom parity 게이트
+     * (`RowRecorderGeometryReferenceTest`)가 fail-loud 로 검출한다.
+     */
+    val SHAPE_GRID_ROW_COUNT: Map<Int, Int> = mapOf(
+        80 to 2, 90 to 2, 100 to 2, 108 to 2, 115 to 2, 130 to 3, 150 to 3, 170 to 3, 200 to 3
+    )
+
+    /**
+     * [row]([RowRecord.kind] == `"shapeGridRow"` 전용) 의 [fs] 시점 도형 grid **전체** 세로
+     * footprint(dp) — `gridRowCount(fs) x rowHeightDp(row,fs) + (gridRowCount(fs)-1) x SHAPE_GRID_GAP_DP`.
+     * `gridRowCount(fs)` 는 [SHAPE_GRID_ROW_COUNT] DEVICE census, 셀 높이는 [rowHeightDp] 가
+     * 산출하는 단일 셀 모델(변경 없음, growthClass B 클램프+텍스트) 그대로다.
+     *
+     * `shapeGrid()` 의 emit 은 항상 fs=1.0 기준 고정 레이아웃을 유지하므로(셀 재배치 없음),
+     * 이 함수의 산출은 [rowChainAdvanceDp] 를 통한 **체인 진행·chainBottom 누적 전용**이고
+     * 개별 셀 가시 박스 크기([rowHeightDp], `ElementHeightMode.Row` 추종)와는 독립이다 — 이
+     * kind 의 성장 계약이 "행당"(개별 DOM 행이 자기 텍스트만큼 자란다)에서 "그리드당"(그리드
+     * 전체가 행 수 census 를 반영해 자란다)으로 전환된 지점이다.
+     *
+     * @throws IllegalArgumentException [row] 가 `shapeGridRow` 가 아닐 때
+     * @throws NoSuchElementException [fs] 가 [SHAPE_GRID_ROW_COUNT] 에 없을 때(fail-loud)
+     */
+    fun shapeGridChainHeightDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double {
+        require(row.kind == "shapeGridRow") {
+            "shapeGridChainHeightDp 는 shapeGridRow 전용이다 — 전달된 kind: ${row.kind}"
+        }
+        val rowCount = SHAPE_GRID_ROW_COUNT[fs.toFontScaleToken()]
+            ?: error("도형 grid 행 수 census 에 fontScale $fs(토큰 ${fs.toFontScaleToken()}) 가 등재되지 않았다")
+        val cellHeight = rowHeightDp(row, fs, densityDpi)
+        return rowCount * cellHeight + (rowCount - 1) * DesignPreviewChromeMockupGenerator.SHAPE_GRID_GAP_DP
+    }
+
+    /**
+     * [row] 가 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 진행·chainBottom 누적에서
+     * 다음 행 진입까지 실제로 소비하는 세로 폭(dp) — 대다수 행은 [rowLayoutHeightDp] 그대로지만,
+     * `kind == "shapeGridRow"` 는 [shapeGridChainHeightDp](그리드 전체 footprint, "그리드당"
+     * 성장)로 대체된다. 개별 요소 top/height(rh, centerOff)는 이 대체와 무관하게
+     * [rowLayoutHeightDp]/[rowHeightDp] 그대로다 — 체인 진행 폭만 그리드 행 수 성장을 반영한다.
+     */
+    fun rowChainAdvanceDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double =
+        if (row.kind == "shapeGridRow") {
+            shapeGridChainHeightDp(row, fs, densityDpi)
+        } else {
+            rowLayoutHeightDp(row, fs, densityDpi)
+        }
+
+    /**
      * [rows] 를 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 의 `advance` 산술과 동일한
      * 순서로 누적한 [fs] 시점 종단 y(dp, 컨테이너 상대) — `chainBottom(fs)`.
      *
-     * 각 행마다 `y += h(fs) + gapAfterDp` 를 순차 적용한다(`Cursor.advance` 의
+     * 각 행마다 `y += rowChainAdvanceDp(fs) + gapAfterDp` 를 순차 적용한다(`Cursor.advance` 의
      * `y += height + spacing` 과 정확히 동형 — 마지막 행 뒤에도 간격을 더해 보수적(더 큰)
      * 종단을 낸다, [DesignPreviewChromeMockupGenerator.nonScrollingTabChainBottomDp] KDoc 과
      * 동일 계약).
@@ -378,7 +434,7 @@ object DesignPreviewGeometryReference {
         fs: Double,
         densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
     ): Double =
-        rows.fold(initialY) { y, row -> y + rowLayoutHeightDp(row, fs, densityDpi) + row.gapAfterDp }
+        rows.fold(initialY) { y, row -> y + rowChainAdvanceDp(row, fs, densityDpi) + row.gapAfterDp }
 
     /**
      * **탭 밴드 전용** — 같은 y 를 공유하는 탭 행 [rows](탭 4개, 전 행 `kind == "tab"`)가

@@ -203,6 +203,12 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * `max(48, 결합값)` 으로 산출해 결합값(69.648/53.648)이 그대로 행 높이가 된다).
      * 탭 행은 밴드 모델([DesignPreviewGeometryReference.tabBandHeightDp]) 소관이라 이 계약
      * 밖이다.
+     *
+     * **shapeGridRow 계약의 범위 한정**: 이 계약(38.0/54.0)은 [DesignPreviewGeometryReference.rowHeightDp]
+     * 가 산출하는 **단일 셀** 높이 floor 다 — 도형 grid **전체**의 fs 별 행 수 성장(census
+     * 반영)은 이 계약 밖의 별도 산식([DesignPreviewGeometryReference.shapeGridChainHeightDp],
+     * "그리드당" 체인 성장)이 전담하고, 여기서 검사하는 건 그 산식이 곱하는 단일 셀 항 자체가
+     * 실 emit 값과 정합하는지뿐이다.
      */
     @Test
     fun `참조 fs=1_0 계약 — census 전 성장 행의 combined+vPad 가 minH 등호·부등식과 행별 기대 리터럴을 만족한다`() {

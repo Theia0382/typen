@@ -314,6 +314,18 @@ internal object DesignPreviewGeometryEngineGenerator {
             ChromeStageVariant.entries.map { variant -> sectionFor(profile, variant) }
         }.joinToString(",\n    ")
 
+    /**
+     * `GEO.gridRowCount` — [DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT](도형 grid
+     * DEVICE census)를 fsTokens 순서로 직렬화한다(SSoT, 재유도 아님) — 엔진의
+     * `shapeGridChainHeightDp` 가 이 배열을 소비해 `shapeGridRow` 의 체인 진행 폭을 산출한다.
+     */
+    private fun gridRowCountLiteral(): String =
+        jsIntArray(
+            DesignPreviewProfile.FONT_SCALES.map { fs ->
+                DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT.getValue(fs.toFontScaleToken())
+            }
+        )
+
     /** `GEO.tabBandDeltaDp` — [DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP] 를 fsTokens 순서로 직렬화한다(SSoT, 재유도 아님). */
     private fun tabBandDeltaLiteral(): String =
         jsDoubleArray(
@@ -342,6 +354,7 @@ internal object DesignPreviewGeometryEngineGenerator {
         appendLine("  },")
         appendLine("  tabBandByLc: ${jsDoubleArray(DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT)},")
         appendLine("  tabBandDeltaDp: ${tabBandDeltaLiteral()},")
+        appendLine("  gridRowCount: ${gridRowCountLiteral()},")
         appendLine("  sections: [")
         appendLine("    ${sectionsLiteral()}")
         appendLine("  ]")
@@ -402,6 +415,20 @@ internal object DesignPreviewGeometryEngineGenerator {
           function rowLayoutHeightDp(row, i, di) {
             var rh = rowHeightDp(row, i, di);
             return row.fl > 0 ? Math.max(row.fl, rh) : rh;
+          }
+
+          // shapeGridRow 전체 그리드 footprint(dp) — gridRowCount(fs) x rowHeightDp(row,i,di,
+          // 단일 셀 모델 그대로) + (gridRowCount(fs)-1) x SHAPE_GRID_GAP_DP. 개별 셀 top/height
+          // (rh, computeRowElements)는 이 함수와 무관하고, 체인 진행 폭(rowChainAdvanceDp 의
+          // JS 이식 대응 분기)만 이 값을 쓴다 — Kotlin 참조 DesignPreviewGeometryReference.shapeGridChainHeightDp
+          // 와 동형 산식(이식 동등성 대조 대상).
+          function shapeGridChainHeightDp(row, i, di) {
+            var rh = rowHeightDp(row, i, di);
+            var rowCount = GEO.gridRowCount[i];
+            if (rowCount === undefined) {
+              throw new Error('geometry-engine: grid row count missing for fs index ' + i);
+            }
+            return rowCount * rh + (rowCount - 1) * ${DesignPreviewChromeMockupGenerator.SHAPE_GRID_GAP_DP};
           }
 
           // 탭 밴드는 rowHeightDp 의 텍스트+vPad 클램프 모델을 쓰지 않는다 — M3 Tab 컨테이너
@@ -525,7 +552,12 @@ internal object DesignPreviewGeometryEngineGenerator {
                 entry.els = computeRowElements(row, y + centerOff, rh, i, section.s);
               }
               rows.push(entry);
-              y = y + lh + row.gap;
+              // shapeGridRow 만 체인 진행 폭이 rowLayoutHeightDp(lh, 개별 셀 rh 기반)가 아니라
+              // shapeGridChainHeightDp(그리드 전체 census footprint)다 — centerOff/entry 계산은
+              // 위에서 이미 lh(개별 셀 기준, F-2 layoutFloorDp 미해당이라 rh 와 항등)로 끝났으므로
+              // 이 대체는 다음 행 진입 y 에만 영향한다(Kotlin 참조 rowChainAdvanceDp 와 동형).
+              var chainAdvance = row.k === 'shapeGridRow' ? shapeGridChainHeightDp(row, i, di) : lh;
+              y = y + chainAdvance + row.gap;
             }
             return { bandH: bandH * section.s, rows: rows };
           }

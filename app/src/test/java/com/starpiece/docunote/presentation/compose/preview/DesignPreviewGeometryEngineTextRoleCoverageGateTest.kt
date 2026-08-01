@@ -87,7 +87,11 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
         // 표로 표현할 수 없다 — elementClassesFor 가 행마다 동적으로 유도한다.
     )
 
-    /** `shapeGridRow` 는 행마다 항목 수(1~3)가 달라 전 요소가 `chrome-shape-btn` 이다(고정 인덱스 표 불가). */
+    /**
+     * `shapeGridRow` 는 그리드 전체가 단일 행으로 결속되고 항목 수(가변, 호출부마다 다름 —
+     * 현재 도형 타입 6종)만큼 `chrome-shape-btn` 요소를 보유한다(고정 인덱스 표 불가, 전 요소
+     * 동일 class).
+     */
     private fun shapeGridElementClasses(row: RowRecord): Map<Int, String> =
         row.elements.indices.associateWith { "shape-btn" }
 
@@ -586,9 +590,13 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 초과 조합이 다시 늘었고(6704→6477), 그만큼 스코프가 한 번 더 좁아졌다. 다중 줄 가산항이
          * fontSize 변환값 x M3 선언 비율 뒤 ceil 로 정정되면서 다중 줄 텍스트 슬롯(스위치
          * subtitle·세그먼트 pentype 등)의 결합 높이가 다시 자라 예산 초과 조합이 늘었고
-         * (6477→6342), 그만큼 스코프가 한 번 더 좁아졌다.
+         * (6477→6342), 그만큼 스코프가 한 번 더 좁아졌다. `shapeGrid()` 가 그리드 전체를
+         * 단일 성장 행으로 통합해(행별 별도 레코드 폐기 — F-4 세로 census 반영) 등록 요소
+         * 자체는 무변(census 실측 91 유지)이나, INSERT×3 변형 × 5밀도 = 15 섹션에서 각 1개씩
+         * 등록 행(요소 6개 보유)이 사라져 전 조합(fs×밀도×섹션) 순회 표면이 줄었고, 그만큼
+         * 검사 요소 수가 다시 축소됐다(6342→6266).
          */
-        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6342
+        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6266
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9

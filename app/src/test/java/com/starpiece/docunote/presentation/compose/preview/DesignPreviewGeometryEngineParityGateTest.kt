@@ -245,11 +245,13 @@ class DesignPreviewGeometryEngineParityGateTest {
                                     }
                                 }
 
-                                // JS `y = y + lh + row.gap;` 과 동일 좌→우 결합 순서로 쓴다 —
-                                // `y += (X + Y)` 형 압축 대입은 X+Y 를 먼저 묶어 IEEE754
-                                // 반올림 결과가 갈릴 수 있다(이식 동등성 double 항등 전제,
-                                // Generator KDoc "동일 좌→우 결합 순서" 참고).
-                                y = y + DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs, profile.densityDpi) +
+                                // JS `y = y + chainAdvance + row.gap;` 과 동일 좌→우 결합 순서로
+                                // 쓴다(`y += (X + Y)` 형 압축 대입은 X+Y 를 먼저 묶어 IEEE754
+                                // 반올림 결과가 갈릴 수 있다 — 이식 동등성 double 항등 전제,
+                                // Generator KDoc "동일 좌→우 결합 순서" 참고). shapeGridRow 는
+                                // rowLayoutHeightDp(개별 셀 rh 기반) 대신
+                                // rowChainAdvanceDp(그리드 census footprint)로 진행한다.
+                                y = y + DesignPreviewGeometryReference.rowChainAdvanceDp(row, fs, profile.densityDpi) +
                                     row.gapAfterDp
                                 comparedRows++
                             }
@@ -260,10 +262,13 @@ class DesignPreviewGeometryEngineParityGateTest {
         }
 
         // 정확 총량 pin — 스코프 부분 붕괴(변형 누락·행 누락)도 GREEN 으로 남지 않게 한다.
-        // 5355 = 전 비교 행(centeredBlock 3행 x 5밀도 + toolbarPanel 콘텐츠 행 전수 x 5밀도) x fs 9,
-        // 405 = toolbarPanel 45섹션 x fs 9.
+        // 5220 = 전 비교 행(centeredBlock 3행 x 5밀도 + toolbarPanel 콘텐츠 행 전수 x 5밀도) x fs 9,
+        // 405 = toolbarPanel 45섹션 x fs 9. `shapeGrid()` 가 그리드 전체를 단일 성장 행으로
+        // 통합해(행별 별도 레코드 폐기 — F-4 세로 census 반영) INSERT×3 변형 × 5밀도 = 15
+        // 섹션에서 각 1개씩 shapeGridRow 레코드가 사라져 콘텐츠 행 전수가 15 만큼 줄었다
+        // (5355 → 5220 = 이전 값 − 15×9).
         assertWithMessage("검사된 행 수가 정확 총량 pin 과 다르다 — 스코프 붕괴 또는 행 구성 변화")
-            .that(comparedRows).isEqualTo(5355)
+            .that(comparedRows).isEqualTo(5220)
         assertWithMessage("검사된 탭 밴드 수가 정확 총량 pin(45x9) 과 다르다")
             .that(comparedBands).isEqualTo(405)
         // kids 축 정확 총량 pin — 11행/34셀(census 실측) x 5밀도 x fs 9 = 495행/1530셀.

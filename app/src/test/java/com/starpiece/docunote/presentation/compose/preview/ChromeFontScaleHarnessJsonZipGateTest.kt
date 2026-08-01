@@ -57,7 +57,8 @@ class ChromeFontScaleHarnessJsonZipGateTest {
         val captureAssignment: CaptureAssignment,
         val positiveControl: Map<String, Map<String, Int>>,
         val witness: Witness,
-        val body: Map<String, List<Int>>
+        val body: Map<String, List<Int>>,
+        val gridRowCount: List<Int>
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -252,6 +253,23 @@ class ChromeFontScaleHarnessJsonZipGateTest {
         assertWithMessage("witness 축② 불일치 ${mismatches.size}건:\n${mismatches.joinToString("\n")}")
             .that(mismatches).isEmpty()
         assertWithMessage("축② 대조 건수가 36(대표 sp 4 x fs 9) 이 아니다").that(checked).isEqualTo(36)
+    }
+
+    /**
+     * `gridRowCount` 9셀(fs 토큰 순)이 [DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT]
+     * (표 확정값)와 tolerance 0 으로 zip 일치한다 — F-4 세로 census 표의 손전사 patch 가 커밋
+     * JSON(2차 독립 원천, 실기기 세션 직접 산출물)과 갈리지 않는지 상시(기기 없이) 재대조한다.
+     */
+    @Test
+    fun `JSON gridRowCount 9셀이 SHAPE_GRID_ROW_COUNT 표와 tolerance 0 으로 zip 일치한다`() {
+        val parsed = loadHarnessJson()
+        val expected = DesignPreviewProfile.FONT_SCALES.map { fs ->
+            DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT.getValue(fs.toFontScaleToken())
+        }
+        assertWithMessage("JSON gridRowCount 가 SHAPE_GRID_ROW_COUNT 표와 다르다 — 전사 오탈")
+            .that(parsed.gridRowCount)
+            .isEqualTo(expected)
+        assertWithMessage("gridRowCount 셀 수가 9(fs 9종) 가 아니다").that(parsed.gridRowCount).hasSize(9)
     }
 
     private data class ZipResult(val mismatches: List<String>, val checked: Int)

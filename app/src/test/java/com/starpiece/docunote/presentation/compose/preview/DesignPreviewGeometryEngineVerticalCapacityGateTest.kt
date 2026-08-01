@@ -213,13 +213,16 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
                 }
             }
 
-            // 정확 총량 pin — 4005 = (성장 행 400 + toolbarPanel 밴드 45) x fs 9. 성장 행
-            // 400 의 산출물 기반 독립 유도: GEO 의 g:true 행 총수 580 − 탭 행 180(45섹션 × 4,
-            // 탭은 밴드 축으로 별도 계상) = 400. label/valueRow/textFieldGridRow/shapeGridRow
-            // 의 성장 행 편입으로 155 → 400 이 된 구성이다. 스코프가 부분 붕괴(행·섹션
-            // 누락)해도 GREEN 으로 남지 않게 한다.
-            assertWithMessage("검사된 성장 행(밴드 포함) 수가 정확 총량 pin(4005) 과 다르다")
-                .that(checkedGrowingRows).isEqualTo(4005)
+            // 정확 총량 pin — 3870 = (성장 행 385 + toolbarPanel 밴드 45) x fs 9. 성장 행
+            // 385 의 산출물 기반 독립 유도: GEO 의 g:true 행 총수 565 − 탭 행 180(45섹션 × 4,
+            // 탭은 밴드 축으로 별도 계상) = 385. label/valueRow/textFieldGridRow/shapeGridRow
+            // 의 성장 행 편입으로 155 → 400 이 된 구성이었으나, `shapeGrid()` 가 그리드
+            // 전체를 단일 성장 행으로 통합해(행별 별도 레코드 폐기 — F-4 세로 census 반영)
+            // INSERT×3 변형 × 5밀도 = 15 섹션에서 각 1개씩 shapeGridRow 레코드가 사라져
+            // 580 → 565, 400 → 385 로 축소됐다. 스코프가 부분 붕괴(행·섹션 누락)해도 GREEN
+            // 으로 남지 않게 한다.
+            assertWithMessage("검사된 성장 행(밴드 포함) 수가 정확 총량 pin(3870) 과 다르다")
+                .that(checkedGrowingRows).isEqualTo(3870)
         }
     }
 

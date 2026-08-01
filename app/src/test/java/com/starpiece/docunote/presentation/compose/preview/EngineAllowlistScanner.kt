@@ -42,7 +42,7 @@ internal object EngineAllowlistScanner {
     private val ALLOWED_GENERIC_MEMBERS = setOf(
         // GEO 데이터 스키마 필드
         "fsTokens", "baseFsIndex", "typescale", "typescaleLine", "lineCounts", "sections",
-        "tabBandByLc", "tabBandDeltaDp",
+        "tabBandByLc", "tabBandDeltaDp", "gridRowCount",
         "s", "di", "mode", "pad", "tabs", "rows", "centerY",
         "k", "g", "c", "texts", "minH", "fix", "gap", "vp", "fl", "n", "addr", "titleAddr", "subAddr", "r", "l",
         "els", "o", "dy", "m",

@@ -636,8 +636,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:722-743` `Icon` 크기. */
         private const val SHAPE_GRID_ICON_DP = 20.0
 
-        /** `FlowRow spacedBy(8)` — `InsertTab.kt:241-242`(가로·세로 공유 gap). */
-        private const val SHAPE_GRID_GAP_DP = 8.0
+        /**
+         * `FlowRow spacedBy(8)` — `InsertTab.kt:241-242`(가로·세로 공유 gap). 도형 grid 의
+         * 세로 체인 성장 산식([DesignPreviewGeometryReference.shapeGridChainHeightDp])이 행
+         * 사이 간격 값으로 이 상수를 공유 소비한다(internal — 참조 파일과 SSoT 공유).
+         */
+        internal const val SHAPE_GRID_GAP_DP = 8.0
 
         /**
          * 불투명 ARGB Int 를 CSS 6자리 `#RRGGBB` 로 변환한다.
@@ -1740,39 +1744,55 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * 도형 타입 grid(intrinsic-hug 근사) — 좌측 정렬 + `FlowRow(maxItemsInEachRow = 3, spacedBy(8))`
-         * 줄바꿈을 미러한다(`InsertTab.kt:238-242` — 행당 아이템 수 고정이지 폭 초과 자동
-         * 줄바꿈이 아니다, 폭 기반 wrap 은 실 기전과 어긋난다). 셀 폭은 [shapeGridCellWidth]
-         * intrinsic-hug 근사, 셀 높이는 [SHAPE_GRID_CELL_HEIGHT_DP](54dp, 고정 dp 합산이라
-         * oracle 제외 대상이 아니다 — 폭만 텍스트 파생이라 제외).
+         * 줄바꿈을 미러한다(`InsertTab.kt:238-242`). `FlowRow` 는 폭 기반 자동 줄바꿈을 수행하고
+         * `maxItemsInEachRow = 3` 은 그 위에 얹히는 행당 아이템 수 **상한**이다 — 폭이 좁아지면
+         * (라벨 폰트가 커지는 고 fontScale 등) 3 미만에서도 먼저 접힌다. 이 목업은 그 폭 기반
+         * wrap 자체는 재현하지 않고(고정 `itemsPerRow` 배치를 동결 유지 — 셀 재배치 emit
+         * 없음), 실기기 DEVICE census([DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT])가
+         * 확정한 fs 별 실 행 수를 세로 체인 성장에만 반영한다
+         * ([DesignPreviewGeometryReference.shapeGridChainHeightDp] — "그리드당" 성장 모델. 가로
+         * 배열은 동결 유지하고 세로 체인만 모델링한다). 셀 폭은 [shapeGridCellWidth] intrinsic-hug 근사, 셀
+         * 높이는 [SHAPE_GRID_CELL_HEIGHT_DP](54dp, 고정 dp 합산이라 oracle 제외 대상이 아니다 —
+         * 폭만 텍스트 파생이라 제외).
          *
          * 셀 내부는 아이콘(상)+라벨(하) 2단이나, 라벨을 소스상 **먼저**(아이콘보다 앞) 텍스트
          * 노드로 두고 `flex-direction: column-reverse` 로 시각 순서만 뒤집는다 —
          * `ChromeTabMockupParityTest` M2 의 `selectedLabels` 정규식이 "태그 직후 순 텍스트"를
          * 요구하므로, 라벨이 태그 바로 뒤 텍스트 노드여야 정규식이 선택 라벨을 추출할 수 있다.
+         *
+         * # 단일 성장 행 통합 — 행별 레코드가 아니라 그리드 전체 1개 레코드
+         *
+         * 그리드 항목 전체(`items`)를 [RowRecorder] 에 **단일** `shapeGridRow` 레코드로 등록한다
+         * (행마다 별도 레코드였던 이전 구조 폐기). `elementSpecs` 는 그리드 전체 셀 수(`items.size`)
+         * 와 정확히 결속하고, 각 요소의 [RowElement.dyDp] 는 그 항목이 속한 **fs=1.0 고정 DOM
+         * 행**(`index / itemsPerRow`, 셀 재배치 없음)의 그리드 상단 대비 오프셋이다 — 개별 셀의
+         * 가시 top/height([ElementHeightMode.Row], 소속 행의 [rowHeightDp] 추종)는 이 통합과
+         * 무관하게 기존과 동일하다. 통합이 바꾸는 것은 **체인 진행 폭**뿐이다 —
+         * [DesignPreviewGeometryReference.rowChainAdvanceDp] 가 이 kind 를 만나면 개별 셀
+         * 높이가 아니라 [DesignPreviewGeometryReference.shapeGridChainHeightDp](행 수 census
+         * 반영 그리드 전체 footprint)로 다음 행 진입 y 를 산출한다.
          */
         fun shapeGrid(sb: StringBuilder, items: List<ShapeGridItem>, selectedIndex: Int?, itemsPerRow: Int = 3) {
             if (items.isEmpty()) return // 빈 grid 는 emit·계측·전진 모두 없음(행 0개는 정상 입력이다).
+            val gridTopY = y
             var x = CONTENT_LEFT_DP
+            // fs=1.0 고정 DOM 행 수 — 실 항목 수·itemsPerRow 로만 결정되는 구조값이다(census
+            // 의존 없음). SHAPE_GRID_ROW_COUNT[fs=1.0 토큰] 은 이 값과 항상 일치해야 하고,
+            // 어긋나면 chainBottom parity 게이트(RowRecorderGeometryReferenceTest)가 fail-loud
+            // 로 잡는다(별도 자기 대조 불요 — 그 게이트가 이미 이 등가성을 실증한다).
             val gridRowCount = (items.size + itemsPerRow - 1) / itemsPerRow
-            // 행별 실 항목 수 — 마지막 행만 itemsPerRow 보다 작을 수 있다(계측 elementSpecs 의
-            // 요소 수가 그 행이 emit 한 실 div 수와 정확히 같아야 하므로 미리 유도한다).
-            val rowSizes = (0 until gridRowCount).map { r -> minOf(itemsPerRow, items.size - r * itemsPerRow) }
-            var gridRowIndex = 0
+            val gridHeightAtBaseDp = gridRowCount * SHAPE_GRID_CELL_HEIGHT_DP +
+                (gridRowCount - 1) * SHAPE_GRID_GAP_DP
+            val elementSpecs = items.indices.map { index ->
+                val domRowIndex = index / itemsPerRow
+                (domRowIndex * (SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP)) to ElementHeightMode.Row
+            }
             items.forEachIndexed { index, item ->
+                val domRowIndex = index / itemsPerRow
                 if (index > 0 && index % itemsPerRow == 0) {
                     x = CONTENT_LEFT_DP
-                    recorder.record(
-                        kind = "shapeGridRow",
-                        growthClass = RowGrowthClass.B,
-                        gapAfterDp = SHAPE_GRID_GAP_DP,
-                        texts = listOf(RowTextSlot("label-small")),
-                        minH = SHAPE_GRID_CELL_HEIGHT_DP,
-                        vPad = SHAPE_GRID_V_PAD_DP,
-                        elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.Row }
-                    )
-                    y += SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP
-                    gridRowIndex++
                 }
+                val rowTopY = gridTopY + domRowIndex * (SHAPE_GRID_CELL_HEIGHT_DP + SHAPE_GRID_GAP_DP)
                 val width = shapeGridCellWidth(item.label)
                 val cls = if (index == selectedIndex) "chrome-shape-btn chrome-shape-btn--selected" else "chrome-shape-btn"
                 val iconHtml = if (item.iconPathD != null) {
@@ -1781,22 +1801,22 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "<div style=\"font-size:${SHAPE_GRID_ICON_DP.px()}; line-height: 1;\">${item.glyph}</div>"
                 }
                 sb.appendLine(
-                    "<div class=\"$cls\" style=\"left:${x.px()}; top:${y.px()}; width:${width.px()}; " +
+                    "<div class=\"$cls\" style=\"left:${x.px()}; top:${rowTopY.px()}; width:${width.px()}; " +
                         "height:${SHAPE_GRID_CELL_HEIGHT_DP.px()};\">${item.label}$iconHtml</div>"
                 )
                 x += width + SHAPE_GRID_GAP_DP
             }
-            check(gridRowIndex == gridRowCount - 1) {
-                "도형 grid 행 계측 불일치 — 산출 행 수 $gridRowCount, 계측 마지막 행 인덱스 $gridRowIndex"
+            check(elementSpecs.size == items.size) {
+                "도형 grid 요소 결속 불일치 — 등록 요소 수 ${elementSpecs.size}, 그리드 항목 수 ${items.size}"
             }
             advanceRecording(
-                SHAPE_GRID_CELL_HEIGHT_DP,
+                gridHeightAtBaseDp,
                 kind = "shapeGridRow",
                 growthClass = RowGrowthClass.B,
                 texts = listOf(RowTextSlot("label-small")),
                 minH = SHAPE_GRID_CELL_HEIGHT_DP,
                 vPad = SHAPE_GRID_V_PAD_DP,
-                elementSpecs = List(rowSizes[gridRowIndex]) { 0.0 to ElementHeightMode.Row }
+                elementSpecs = elementSpecs
             )
         }
 

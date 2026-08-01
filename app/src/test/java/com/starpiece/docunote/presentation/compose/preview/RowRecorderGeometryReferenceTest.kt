@@ -443,7 +443,13 @@ class RowRecorderGeometryReferenceTest {
     private companion object {
         /** [allChromeCensusRecords] 실행 결과의 계급 A 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
         const val EXPECTED_A_COUNT = 18
-        /** [allChromeCensusRecords] 실행 결과의 계급 B 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
-        const val EXPECTED_B_COUNT = 41
+        /**
+         * [allChromeCensusRecords] 실행 결과의 계급 B 행 수 — 이 스위트 실행 결과를 그대로
+         * 옮겨 적은 값. `shapeGrid()` 가 그리드 전체를 단일 성장 행으로 통합해(행별 별도
+         * 레코드 폐기 — F-4 세로 census 반영) census 컨테이너 INSERT×2 변형에서 각 1개씩
+         * 2개의 shapeGridRow 레코드가 사라져 41 → 39 로 축소됐다(요소 수 자체는 12 로 무변 —
+         * 레코드 수만 반씩 줄었다).
+         */
+        const val EXPECTED_B_COUNT = 39
     }
 }
