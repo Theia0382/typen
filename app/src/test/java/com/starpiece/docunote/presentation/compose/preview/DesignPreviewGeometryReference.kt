@@ -99,28 +99,44 @@ object DesignPreviewGeometryReference {
      * (`DesignPreviewLineBoxDeviceMeasurementGateTest` 14/14 확정)이 확정한 법칙은
      * "line-height sp 를 fs 곡선에서 독립적으로 변환한 값"이 아니라 **fontSize sp 의 변환값에
      * M3 선언 비율(line-height sp / fontSize sp)을 곱한 뒤 ceil** 이다 —
-     * `ceil(fontSizeDp(role, fs) × (ROLE_LINE_HEIGHT_SP[role] / ROLE_FONT_SIZE_SP[role]))`.
+     * `ceil(fontSizePx(role, fs, densityDpi) × (ROLE_LINE_HEIGHT_SP[role] / ROLE_FONT_SIZE_SP[role])) / scalePxPerDp`.
      * 단일 줄 자연 라인박스([naturalLineBoxDp])와는 별개 항이다 — CSS 는 역할당 line-height
      * 변수 하나만 가져 이 값을 별도 변수로 emit 하지 않으므로, 엔진이 다중 줄 상태의 lcRef
      * 슬롯에만 인라인 `line-height` 로 기입해 잉크 pitch 를 이 값으로 맞춘다.
      *
-     * `fontSizeDp`(입력)는 [naturalLineBoxDp] 가 쓰는 것과 동일한 [dpOnlyProfile] 순수 dp
-     * 변환이다 — 실기기 확정 법칙은 캡처 밀도(280dpi) 픽셀 공간의 `ceil` 이지만, 이 참조는
-     * 5개 밀도 전수에 균일 적용되는 단일 dp 배열(`GEO.typescaleLine`)을 산출해야 하므로 `ceil`
-     * 을 밀도-불변 dp 단위에서 근사 적용한다(D96=B 연속 근사). 이 근사가 캡처 밀도가 아닌
-     * 다른 밀도에서 실제로 어느 정도 벌어지는지는 아직 기계 검증 축이 없다 — 이 함수가 그
-     * 근사의 유일한 진실 공급원이다.
+     * # 밀도별 정확 ceil — dp 산출×배율 1회 계약의 축 한정 예외
+     *
+     * 이 축은 [naturalLineBoxDp] 를 포함한 이 파일 전체가 지키는 "dp 공간에서 산출한 뒤
+     * [densityDpi] 배율을 마지막 1회만 곱한다"는 곱 순서 계약의 **유일한 예외**다.
+     * 실기기 확정 법칙은 캡처 밀도 자신의 **픽셀 공간에서** `ceil` 을 적용한 값이라(다른 밀도의
+     * dp 공간에서 `ceil` 한 뒤 선형 배율하면, 두 `ceil` 이 서로 다른 정수로 반올림돼 최대 거의
+     * 1dp 까지 벌어질 수 있다), 이 함수는 [densityDpi] 자신의 px 로 먼저 변환해 그 px
+     * 공간에서 `ceil` 한 뒤에야 [DesignPreviewDisplayProfile.scalePxPerDp] 로 나눠 dp 로
+     * 되돌린다. 반환값을 호출부가 그 [densityDpi] 의 배율로 다시 곱하면 정확히 그 밀도의
+     * `ceil` px 가 복원되므로, 나머지 다중 줄 조립 산식([textSlotHeightDp] 이하)의 "dp 공간에서
+     * 조립 후 배율 1회" 형태 자체는 깨지지 않는다 — 이 함수가 반환하는 "dp" 값 자체가
+     * 이미 그 밀도에 종속적이라는 점만 예외다.
+     *
+     * # 미실측 밀도의 외삽 지위
+     *
+     * 다중 줄 실기기 계측(`DesignPreviewLineBoxDeviceMeasurementGateTest`)은 캡처 밀도
+     * 280dpi 한 점에서만 이뤄졌다 — 240/320/360/420dpi 에서 이 함수가 산출하는 값은
+     * **검증된 패러다임(밀도별 px 공간 반올림, 단일 줄 축의 `round` 2회 45/45 확정과 동형)의
+     * 외삽**이지, 그 밀도 자체의 1급 실측 확정이 아니다. 280dpi 산출만 1급 실측
+     * ([DesignPreviewLineBoxDeviceAnchorGateTest])의 대조를 받는다.
      *
      * @throws NoSuchElementException [role] 이 [ROLE_LINE_HEIGHT_SP]/[ROLE_FONT_SIZE_SP] 에
      * 없을 때(fail-loud)
      */
-    fun additiveLineHeightDp(role: String, fs: Double): Double {
+    fun additiveLineHeightDp(role: String, fs: Double, densityDpi: Int): Double {
         val lineHeightSp = ROLE_LINE_HEIGHT_SP[role]
             ?: error("등재되지 않은 typescale 역할 '$role' — ROLE_LINE_HEIGHT_SP 갱신 필요")
         val fontSizeSp = ROLE_FONT_SIZE_SP[role]
             ?: error("등재되지 않은 typescale 역할 '$role' — ROLE_FONT_SIZE_SP 갱신 필요")
-        val fontSizeDp = DesignPreviewProfile.spToPx(fontSizeSp, fs, dpOnlyProfile)
-        return ceil(fontSizeDp * (lineHeightSp / fontSizeSp))
+        val profile = DesignPreviewDisplayProfile(densityDpi)
+        val fontSizePx = DesignPreviewProfile.spToPx(fontSizeSp, fs, profile)
+        val additivePx = ceil(fontSizePx * (lineHeightSp / fontSizeSp))
+        return additivePx / profile.scalePxPerDp
     }
 
     /**
@@ -137,26 +153,42 @@ object DesignPreviewGeometryReference {
     }
 
     /**
-     * [slot] 이 [fs] 에서 차지하는 높이(dp) = 단일 줄이면 자연 라인박스([naturalLineBoxDp]) 그대로,
-     * 다중 줄(N≥2)이면 `naturalLineBoxDp(role, fs) + (lineCount(fs) − 1) x additiveLineHeightDp(role, fs)`
+     * [slot] 이 [fs]/[densityDpi] 에서 차지하는 높이(dp) = 단일 줄이면 자연 라인박스
+     * ([naturalLineBoxDp]) 그대로, 다중 줄(N≥2)이면
+     * `naturalLineBoxDp(role, fs) + (lineCount(fs) − 1) x additiveLineHeightDp(role, fs, densityDpi)`
      * — EN-1(parity 게이트)의 switchRow 내부 박스 대조도 이 함수를 직접 소비한다(산식 사본
-     * 이중화 방지, internal 노출). JS 엔진의 `textH(t, i)` 가 이식 동등성 대조 대상이다.
+     * 이중화 방지, internal 노출). JS 엔진의 `textH(t, i, di)` 가 이식 동등성 대조 대상이다.
+     *
+     * [densityDpi] 는 다중 줄 가산항([additiveLineHeightDp])에만 영향한다(단일 줄 항은 밀도
+     * 불변) — 기본값은 [DesignPreviewProfile.BASE]([DesignPreviewProfile.BASE] 물리 밀도) 로,
+     * 밀도별 정확성이 필요한 호출부(엔진 다중 밀도 emit·EN-1/DS5b 다중 밀도 대조)만 명시
+     * 인자를 넘긴다.
      */
-    internal fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double {
+    internal fun textSlotHeightDp(
+        slot: RowTextSlot,
+        fs: Double,
+        densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
+    ): Double {
         val lc = lineCount(slot, fs)
         val natural = naturalLineBoxDp(slot.role, fs)
         if (lc <= 1) return natural
-        return natural + (lc - 1) * additiveLineHeightDp(slot.role, fs)
+        return natural + (lc - 1) * additiveLineHeightDp(slot.role, fs, densityDpi)
     }
 
     /**
      * [row] 의 텍스트 슬롯들을 [RowRecord.combine] 방식으로 결합한 높이(dp) — fs=1.0 계약
      * 게이트(`DesignPreviewGeometryEngineRealNodeFloorGateTest`)가 실 레코드의
      * `combined + vPad` 대 `minH` 등호/부등식 대조에 직접 소비한다(internal 노출).
+     *
+     * [densityDpi] 기본값·의미는 [textSlotHeightDp] 와 동일하다(다중 줄 가산항에만 영향).
      */
-    internal fun combinedTextHeightDp(row: RowRecord, fs: Double): Double {
+    internal fun combinedTextHeightDp(
+        row: RowRecord,
+        fs: Double,
+        densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
+    ): Double {
         if (row.texts.isEmpty()) return 0.0
-        val heights = row.texts.map { textSlotHeightDp(it, fs) }
+        val heights = row.texts.map { textSlotHeightDp(it, fs, densityDpi) }
         return when (row.combine) {
             TextSlotCombine.SUM -> heights.sum()
             TextSlotCombine.MAX -> heights.max()
@@ -175,10 +207,10 @@ object DesignPreviewGeometryReference {
      * [tabBandHeightDp](lineCount 단계 상수 + 실노드 성장 하한 결합 모델)이고, 두 모델은
      * fs≥1.08 구간에서 서로 다른 값을 낸다. 호출부 규율이 아니라 이 require 가 오용을 막는다.
      */
-    fun rowHeightDp(row: RowRecord, fs: Double): Double {
+    fun rowHeightDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double {
         require(row.kind != "tab") { "tab 행 높이는 tabBandHeightDp(탭 밴드 모델)가 단일 진실 경로다" }
         return if (row.growthClass.isGrowing) {
-            maxOf(row.minH, combinedTextHeightDp(row, fs) + row.vPad)
+            maxOf(row.minH, combinedTextHeightDp(row, fs, densityDpi) + row.vPad)
         } else {
             row.fixedHeightDp
         }
@@ -194,8 +226,12 @@ object DesignPreviewGeometryReference {
      * 가시 박스가 슬롯 안에서 아래로 밀려 중앙 정렬된다(엔진 JS `computeRowElements` 의
      * `centerOff` — 단일 진실 산식은 그 함수, 이 KDoc 은 계약만 명시).
      */
-    fun rowLayoutHeightDp(row: RowRecord, fs: Double): Double =
-        if (row.layoutFloorDp > 0.0) maxOf(row.layoutFloorDp, rowHeightDp(row, fs)) else rowHeightDp(row, fs)
+    fun rowLayoutHeightDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double =
+        if (row.layoutFloorDp > 0.0) {
+            maxOf(row.layoutFloorDp, rowHeightDp(row, fs, densityDpi))
+        } else {
+            rowHeightDp(row, fs, densityDpi)
+        }
 
     /**
      * 탭 밴드 캡처 픽셀 판독의 물리적 불확실성(dp) — 판독 경계(색 전이 픽셀)의 안티에일리어싱
@@ -336,8 +372,13 @@ object DesignPreviewGeometryReference {
      *
      * @param initialY 컨테이너 진입 시점 y(dp) — 탭 콘텐츠라면 탭 밴드 높이 + 패널 패딩
      */
-    fun chainBottomDp(rows: List<RowRecord>, initialY: Double, fs: Double): Double =
-        rows.fold(initialY) { y, row -> y + rowLayoutHeightDp(row, fs) + row.gapAfterDp }
+    fun chainBottomDp(
+        rows: List<RowRecord>,
+        initialY: Double,
+        fs: Double,
+        densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
+    ): Double =
+        rows.fold(initialY) { y, row -> y + rowLayoutHeightDp(row, fs, densityDpi) + row.gapAfterDp }
 
     /**
      * **탭 밴드 전용** — 같은 y 를 공유하는 탭 행 [rows](탭 4개, 전 행 `kind == "tab"`)가
@@ -375,10 +416,14 @@ object DesignPreviewGeometryReference {
      * 간격을 두고 마지막 자식 뒤에는 두지 않는다 — [chainBottomDp] 의 보수적 트레일링 관례와
      * 다른 계약이다).
      */
-    private fun centeredBlockTotalHeightDp(rows: List<RowRecord>, fs: Double): Double {
+    private fun centeredBlockTotalHeightDp(
+        rows: List<RowRecord>,
+        fs: Double,
+        densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
+    ): Double {
         var total = 0.0
         rows.forEachIndexed { index, row ->
-            total += rowHeightDp(row, fs)
+            total += rowHeightDp(row, fs, densityDpi)
             if (index < rows.lastIndex) total += row.gapAfterDp
         }
         return total
@@ -389,13 +434,18 @@ object DesignPreviewGeometryReference {
      * 를 그대로 추종한다([NestedCellHeightMode.ROW] 단일 모드의 항등 사상). EN-1(parity 게이트)의
      * kids 축 대조 대상 — 엔진 JS `computeRowElements` 의 `rh*s` 산출과 이식 동등성을 대조한다.
      */
-    fun nestedCellHeightDp(row: RowRecord, fs: Double): Double = rowHeightDp(row, fs)
+    fun nestedCellHeightDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double =
+        rowHeightDp(row, fs, densityDpi)
 
     /**
      * [rows](icon → title → subtitle 순) 를 [centerYDp] 기준으로 수직 센터링했을 때 첫 행의
      * top(dp) — `blockTop(fs) = centerY − Σh(fs)/2`([DesignPreviewChromeMockupGenerator.libraryEmptyState]
      * 산식의 fs-파라메트릭 확장).
      */
-    fun centeredBlockTopDp(centerYDp: Double, rows: List<RowRecord>, fs: Double): Double =
-        centerYDp - centeredBlockTotalHeightDp(rows, fs) / 2.0
+    fun centeredBlockTopDp(
+        centerYDp: Double,
+        rows: List<RowRecord>,
+        fs: Double,
+        densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
+    ): Double = centerYDp - centeredBlockTotalHeightDp(rows, fs, densityDpi) / 2.0
 }

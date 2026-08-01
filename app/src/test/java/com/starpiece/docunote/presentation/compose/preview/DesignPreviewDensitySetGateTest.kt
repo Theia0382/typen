@@ -287,7 +287,8 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
                     if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
                     checkedCombos++
                     val initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + 1.0 + 16.0
-                    val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(records, initialY, fs)
+                    val chainBottomDp =
+                        DesignPreviewGeometryReference.chainBottomDp(records, initialY, fs, profile.densityDpi)
                     if (label == "DRAW_DEFAULT" && profile.densityDpi == 420 && fs == 2.0) {
                         drawDefaultChainBottomAtFs200 = chainBottomDp
                     }
@@ -300,13 +301,12 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
 
         // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점), 1167.026dp. 다중 줄 가산항이 fontSize 변환값 x M3 선언 비율 뒤 ceil 로
-        // 정정되면서(실기기 확정 법칙) 스위치 subtitle·세그먼트 pentype 등 다중 줄 텍스트
-        // 슬롯의 결합 높이가 다시 자라 이전 값(1135.026)보다 커졌다(정확한 성분 분해는 emit
-        // 실행 결과 자체가 SSoT — 산식 재유도 아님). 행 구성·간격·성장 모델이 바뀌면 이 리터럴이
-        // RED 로 의식적 재확인을 강제한다.
+        // 성장점), 1164.359dp. 다중 줄 가산항이 밀도 자신의 px 공간에서 정확한 ceil 을 적용하는
+        // 형태로 정정되면서(연속 근사 예산 게이트 — 가산항 축의 밀도-불변 근사 소멸) 값이
+        // 다시 이동했다(정확한 성분 분해는 emit 실행 결과 자체가 SSoT — 산식 재유도 아님). 행
+        // 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1167.026)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1164.359)
 
         // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
         // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립

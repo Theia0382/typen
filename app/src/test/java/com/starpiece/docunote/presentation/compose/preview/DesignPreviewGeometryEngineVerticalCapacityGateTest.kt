@@ -89,7 +89,7 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
         } ?: 1
         val naturalPx = cssNaturalLineHeightPx(text.r, fs, profile)
         if (lineCount <= 1) return naturalPx
-        val additiveDp = DesignPreviewGeometryReference.additiveLineHeightDp(text.r, fs)
+        val additiveDp = DesignPreviewGeometryReference.additiveLineHeightDp(text.r, fs, profile.densityDpi)
         return naturalPx + (lineCount - 1) * additiveDp * profile.scalePxPerDp
     }
 

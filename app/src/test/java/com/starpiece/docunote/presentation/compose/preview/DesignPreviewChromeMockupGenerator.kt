@@ -191,7 +191,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 records,
                 initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) +
                     TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP,
-                fs = fs
+                fs = fs,
+                densityDpi = profile.densityDpi
             )
             val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
             if (shortfallDp > 0.0) spans[fs.toFontScaleToken()] = shortfallDp
@@ -1584,7 +1585,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         ) {
             val texts = items.map { RowTextSlot(if (small) "label-small" else "label-large", it.lcRef) }
             val combinedHeight = texts.maxOf {
-                DesignPreviewGeometryReference.textSlotHeightDp(it, DesignPreviewProfile.BASE_FONT_SCALE)
+                DesignPreviewGeometryReference.textSlotHeightDp(it, DesignPreviewProfile.BASE_FONT_SCALE, profile.densityDpi)
             }
             val heightOverride = maxOf(SEGMENTED_HEIGHT_DP, combinedHeight + SEGMENTED_V_PAD_DP)
             val centerOffsetDp = maxOf(0.0, (OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP - heightOverride) / 2.0)
@@ -1878,7 +1879,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val baseFsToken = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()
             val lineCount = ChromeFontScaleLineCounts.table.getValue(lcRef).getValue(baseFsToken).lineCount
             if (lineCount <= 1) return ""
-            val additiveDp = DesignPreviewGeometryReference.additiveLineHeightDp(role, DesignPreviewProfile.BASE_FONT_SCALE)
+            val additiveDp = DesignPreviewGeometryReference.additiveLineHeightDp(
+                role,
+                DesignPreviewProfile.BASE_FONT_SCALE,
+                profile.densityDpi
+            )
             return "line-height:${additiveDp.px()}; "
         }
 
@@ -1909,11 +1914,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // Section 4 subtitle 이 fs=1.0 에서도 2줄이라 더 이상 고정 16dp 가 아니다).
             val titleHeight = DesignPreviewGeometryReference.textSlotHeightDp(
                 RowTextSlot("body-medium", titleLcRef),
-                DesignPreviewProfile.BASE_FONT_SCALE
+                DesignPreviewProfile.BASE_FONT_SCALE,
+                profile.densityDpi
             )
             val subtitleHeight = DesignPreviewGeometryReference.textSlotHeightDp(
                 RowTextSlot("body-small", subtitleLcRef),
-                DesignPreviewProfile.BASE_FONT_SCALE
+                DesignPreviewProfile.BASE_FONT_SCALE,
+                profile.densityDpi
             )
             val rowHeight = maxOf(SWITCH_ROW_MIN_HEIGHT_DP, titleHeight + subtitleHeight + vPad)
             // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:145`),

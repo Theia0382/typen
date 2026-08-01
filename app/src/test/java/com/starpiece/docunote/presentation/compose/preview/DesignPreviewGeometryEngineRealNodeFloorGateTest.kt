@@ -174,7 +174,14 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
 
     /**
      * fs=1.0 계약을 **실 recorder 레코드**로 봉인한다 — census 전 성장 행을 순회하며
-     * `combinedTextHeightDp(row, 1.0) + row.vPad` 를 (분해-유래 행은 `row.minH` 와 **등호**,
+     *
+     * # 오라클 계급 — 3급(transport)
+     *
+     * 이 계약은 emit(커밋 리터럴) ↔ 참조([DesignPreviewGeometryReference]) 재유도 대조다 — 두
+     * 값이 같은 원천(같은 산식)에서 나오므로 "emit 이 참조 산식을 정확히 실었는지"만 확인하고,
+     * 그 산식 자체(자연 라인박스 비율·다중 줄 가산항 밀도별 ceil)의 정당성은 보지 않는다(오라클
+     * 3계급 규칙 — 정당성 판정은 [DesignPreviewLineBoxDeviceAnchorGateTest] 등 1급 실측 축의
+     * 몫이다). `combinedTextHeightDp(row, 1.0) + row.vPad` 를 (분해-유래 행은 `row.minH` 와 **등호**,
      * 클램프 토큰 행은 `≤ row.minH` **부등식**) 으로 단언하고, 행별 기대 vPad·minH 를 독립
      * 손전사 리터럴로 함께 pin 한다. 테스트 로컬 리터럴만 자기 대조하던 형태로는 recorder
      * 배선 drift(호출부가 vPad 인자를 누락해 기본값 0.0 이 실리는 사고)나 vPad 과소 오실증

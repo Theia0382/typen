@@ -156,7 +156,8 @@ internal object DesignPreviewGeometryEngineGenerator {
         val tabElementOffset = tabRecords.sumOf { it.elements.size }
         val rows = contentRecords.joinToString(",") { row -> rowLiteral(row, elementOrdinalOffset = tabElementOffset) }
         val tabs = tabRecords.joinToString(",") { row -> rowLiteral(row, elementOrdinalOffset = 0) }
-        return "{s:${profile.scalePxPerDp},mode:\"toolbarPanel\",pad:$PANEL_PADDING_DP," +
+        val di = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(profile)
+        return "{s:${profile.scalePxPerDp},di:$di,mode:\"toolbarPanel\",pad:$PANEL_PADDING_DP," +
             "tabs:[$tabs],rows:[$rows]}"
     }
 
@@ -175,7 +176,8 @@ internal object DesignPreviewGeometryEngineGenerator {
             rowLiteral(row, elementOrdinalOffset = LIBRARY_EMPTY_PRECEDING_UNTRACKED_CHILDREN)
         }
         val centerY = profile.logicalHeightDp / 2.0
-        return "{s:${profile.scalePxPerDp},mode:\"centeredBlock\",centerY:$centerY,rows:[$rows]}"
+        val di = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(profile)
+        return "{s:${profile.scalePxPerDp},di:$di,mode:\"centeredBlock\",centerY:$centerY,rows:[$rows]}"
     }
 
     /** [variant] 하나(단일 [profile])의 GEO 섹션 리터럴 — static 스코프 외 변형은 rows 없는 최소 객체. */
@@ -262,17 +264,23 @@ internal object DesignPreviewGeometryEngineGenerator {
         }
 
     /**
-     * `GEO.typescaleLine` — 역할별 다중 줄 가산항 dp 9배열
-     * ([DesignPreviewGeometryReference.additiveLineHeightDp] — fontSize sp 변환값 x M3 선언
-     * 비율(line-height sp / fontSize sp) 뒤 ceil, 실기기 확정 법칙). [typescaleLiteral] 과
-     * 같은 역할 집합을 공유한다.
+     * `GEO.typescaleLine` — 역할별 **밀도별** 다중 줄 가산항 dp 배열(역할 → 밀도 인덱스(`di`,
+     * [DesignPreviewProfile.DISPLAY_PROFILES] 순서) → fs 9배열의 2단 구조).
+     * [DesignPreviewGeometryReference.additiveLineHeightDp] 가 밀도 자신의 px 공간에서
+     * 정확한 `ceil` 을 적용해 산출한다(fontSize sp 변환값 x M3 선언 비율(line-height sp /
+     * fontSize sp) 뒤 ceil, 실기기 확정 법칙 — [typescaleLiteral] 의 [GEO.typescale] 은 단일
+     * 줄 항이라 밀도 불변 1단 배열로 남지만, 이 축만 밀도별 정확 ceil 을 위해 2단으로
+     * 확장한다). [typescaleLiteral] 과 같은 역할 집합을 공유한다.
      */
     private fun typescaleLineLiteral(): String =
         DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys.joinToString(",\n    ") { role ->
-            val values = DesignPreviewProfile.FONT_SCALES.map { fs ->
-                DesignPreviewGeometryReference.additiveLineHeightDp(role, fs)
+            val perDensity = DesignPreviewProfile.DISPLAY_PROFILES.joinToString(",") { profile ->
+                val values = DesignPreviewProfile.FONT_SCALES.map { fs ->
+                    DesignPreviewGeometryReference.additiveLineHeightDp(role, fs, profile.densityDpi)
+                }
+                jsDoubleArray(values)
             }
-            "${jsStr(role)}:${jsDoubleArray(values)}"
+            "${jsStr(role)}:[$perDensity]"
         }
 
     private fun lineCountsLiteral(): String =
@@ -361,24 +369,27 @@ internal object DesignPreviewGeometryEngineGenerator {
           }
 
           function lh(role, i) { return GEO.typescale[role][i]; }
-          function lhAdd(role, i) { return GEO.typescaleLine[role][i]; }
+          // di(밀도 인덱스, DesignPreviewProfile.DISPLAY_PROFILES 순서) — 다중 줄 가산항만
+          // 밀도별 정확한 ceil 을 쓰므로(Kotlin 참조 DesignPreviewGeometryReference.additiveLineHeightDp
+          // KDoc "밀도별 정확 ceil" 참고) GEO.typescaleLine 은 role -> [di][i] 2단 구조다.
+          function lhAdd(role, i, di) { return GEO.typescaleLine[role][di][i]; }
           function lc(lcRef, i) { return lcRef ? GEO.lineCounts[lcRef][i] : 1; }
           // 단일 줄(N=1) 은 자연 라인박스 그대로, 다중 줄(N>=2) 은 자연 라인박스 + (N-1) x
           // 가산항 — Kotlin 참조 DesignPreviewGeometryReference.textSlotHeightDp 와 동형
           // 산식(이식 동등성 대조 대상).
-          function textH(t, i) {
+          function textH(t, i, di) {
             var n = lc(t.l, i);
             var base = lh(t.r, i);
             if (n <= 1) { return base; }
-            return base + (n - 1) * lhAdd(t.r, i);
+            return base + (n - 1) * lhAdd(t.r, i, di);
           }
 
-          function rowHeightDp(row, i) {
+          function rowHeightDp(row, i, di) {
             if (!row.g) { return row.fix; }
             var h = 0;
             var k;
             for (k = 0; k < row.texts.length; k++) {
-              var th = textH(row.texts[k], i);
+              var th = textH(row.texts[k], i, di);
               if (row.c === 'max') { h = Math.max(h, th); } else { h = h + th; }
             }
             return Math.max(row.minH, h + row.vp);
@@ -388,8 +399,8 @@ internal object DesignPreviewGeometryEngineGenerator {
           // row.fl(layoutFloorDp) > 0 인 행(outlinedButton/segmented, F-2)만 rowHeightDp
           // (가시 높이)와 갈린다. Kotlin 참조 DesignPreviewGeometryReference.rowLayoutHeightDp
           // 와 동형 산식(이식 동등성 대조 대상).
-          function rowLayoutHeightDp(row, i) {
-            var rh = rowHeightDp(row, i);
+          function rowLayoutHeightDp(row, i, di) {
+            var rh = rowHeightDp(row, i, di);
             return row.fl > 0 ? Math.max(row.fl, rh) : rh;
           }
 
@@ -465,6 +476,7 @@ internal object DesignPreviewGeometryEngineGenerator {
           }
 
           function computeToolbarSection(section, i) {
+            var di = section.di;
             var bandH = tabBandHeightDp(section, i);
             // F-1 — 실 TabRow 하단 구분선(HorizontalDivider 기본 두께) 만큼 콘텐츠 진입 y 가
             // 밴드 하단보다 더 내려간다(밴드 자체의 높이·경계 판정에는 영향하지 않는다).
@@ -473,8 +485,8 @@ internal object DesignPreviewGeometryEngineGenerator {
             var r;
             for (r = 0; r < section.rows.length; r++) {
               var row = section.rows[r];
-              var rh = rowHeightDp(row, i);
-              var lh = rowLayoutHeightDp(row, i);
+              var rh = rowHeightDp(row, i, di);
+              var lh = rowLayoutHeightDp(row, i, di);
               // centerOff — 레이아웃 슬롯(lh)이 가시 높이(rh)보다 큰 행(row.fl>0, F-2)에서만
               // 0 이 아니다. row 수준 entry.top 은 addr 기반 소비처(EN-4/EN-6 — 실 DOM 박스와
               // 직접 대조)가 읽는 "이 행의 단일 박스 top" 이라, els[]-level top(computeRowElements)
@@ -484,8 +496,8 @@ internal object DesignPreviewGeometryEngineGenerator {
               if (row.k === 'switchRow') {
                 var titleLc = lc(row.texts[0].l, i);
                 var subLc = lc(row.texts[1].l, i);
-                var titleH = textH(row.texts[0], i);
-                var subH = textH(row.texts[1], i);
+                var titleH = textH(row.texts[0], i, di);
+                var subH = textH(row.texts[1], i, di);
                 var textTop = y + (rh - (titleH + subH)) / 2;
                 entry.titleTop = textTop * section.s;
                 entry.titleH = titleH * section.s;
@@ -496,8 +508,8 @@ internal object DesignPreviewGeometryEngineGenerator {
                 // 일치하지만, 다중 줄 잉크는 가산항 pitch 로 그려야 박스 모델(자연 + (N-1)x가산항)
                 // 과 정합한다. 단일 줄(N=1) 은 null 로 둬 CSS class 기본값(자연 라인박스)을
                 // 그대로 쓴다.
-                entry.titleLineHeight = titleLc > 1 ? lhAdd(row.texts[0].r, i) * section.s : null;
-                entry.subLineHeight = subLc > 1 ? lhAdd(row.texts[1].r, i) * section.s : null;
+                entry.titleLineHeight = titleLc > 1 ? lhAdd(row.texts[0].r, i, di) * section.s : null;
+                entry.subLineHeight = subLc > 1 ? lhAdd(row.texts[1].r, i, di) * section.s : null;
                 // track/thumb 은 자기 크기가 fs 와 무관한 고정 widget 이라, 행이 자랄 때
                 // "중심을 유지한 채 fs=1.0 대비 성장분의 절반만큼 밀린다" — fs=1.0 시점의
                 // dy(el.dy, emit 시점 divTop-rowTop)는 이미 그 시점의 rh(baseFsIndex)를
@@ -506,7 +518,7 @@ internal object DesignPreviewGeometryEngineGenerator {
                 // 클램프 하한일 뿐 fs=1.0 rh 와 같다는 보장이 없다 — SWITCH_ROW_MIN_HEIGHT_DP
                 // 처럼 텍스트가 기준점에서 이미 하한을 넘는 행이 실재한다). switchRow 는
                 // row.fl 을 쓰지 않으므로(F-2 대상 밖) lh === rh 가 항상 성립한다.
-                var half = (rh - rowHeightDp(row, GEO.baseFsIndex)) / 2;
+                var half = (rh - rowHeightDp(row, GEO.baseFsIndex, di)) / 2;
                 entry.trackTop = (y + row.els[2].dy + half) * section.s;
                 entry.thumbTop = (y + row.els[3].dy + half) * section.s;
               } else {
@@ -519,10 +531,11 @@ internal object DesignPreviewGeometryEngineGenerator {
           }
 
           function computeCenteredBlock(section, i) {
+            var di = section.di;
             var heights = [];
             var r;
             for (r = 0; r < section.rows.length; r++) {
-              heights.push(rowHeightDp(section.rows[r], i));
+              heights.push(rowHeightDp(section.rows[r], i, di));
             }
             var total = 0;
             for (r = 0; r < section.rows.length; r++) {

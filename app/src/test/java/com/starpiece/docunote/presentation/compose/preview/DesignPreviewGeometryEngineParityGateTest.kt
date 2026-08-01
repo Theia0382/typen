@@ -106,9 +106,9 @@ class DesignPreviewGeometryEngineParityGateTest {
      */
     private val TAB_ROW_DIVIDER_HEIGHT_DP = 1.0
 
-    /** [slot] 이 [fs] 에서 차지하는 높이(dp) — 참조 object 의 산식을 직접 소비한다(테스트 로컬 사본 없음). */
-    private fun textSlotHeightDp(slot: RowTextSlot, fs: Double): Double =
-        DesignPreviewGeometryReference.textSlotHeightDp(slot, fs)
+    /** [slot] 이 [fs]/[densityDpi] 에서 차지하는 높이(dp) — 참조 object 의 산식을 직접 소비한다(테스트 로컬 사본 없음). */
+    private fun textSlotHeightDp(slot: RowTextSlot, fs: Double, densityDpi: Int): Double =
+        DesignPreviewGeometryReference.textSlotHeightDp(slot, fs, densityDpi)
 
     @Test
     fun `EN-1 compute 산출이 45조합 x 전 섹션 항목에서 Kotlin 참조 기하와 double 동등이다`() {
@@ -144,11 +144,16 @@ class DesignPreviewGeometryEngineParityGateTest {
                             assertWithMessage("$where — 섹션 모드가 centeredBlock 이 아니다")
                                 .that(jsSection.mode).isEqualTo("centeredBlock")
                             val centerY = profile.logicalHeightDp / 2.0
-                            var y = DesignPreviewGeometryReference.centeredBlockTopDp(centerY, records.contentRecords, fs)
+                            var y = DesignPreviewGeometryReference.centeredBlockTopDp(
+                                centerY,
+                                records.contentRecords,
+                                fs,
+                                profile.densityDpi
+                            )
                             assertWithMessage("$where — 행 개수 불일치")
                                 .that(jsComputed.rows).hasSize(records.contentRecords.size)
                             records.contentRecords.forEachIndexed { rowIndex, row ->
-                                val h = DesignPreviewGeometryReference.rowHeightDp(row, fs)
+                                val h = DesignPreviewGeometryReference.rowHeightDp(row, fs, profile.densityDpi)
                                 val entry = jsComputed.rows[rowIndex]
                                 assertWithMessage("$where 행 $rowIndex(${row.kind}) top 불일치")
                                     .that(entry.top).isEqualTo(y * s)
@@ -177,8 +182,8 @@ class DesignPreviewGeometryEngineParityGateTest {
                             // 산식(F-1, 고정 64dp 는 fs=1.0 전제에서만 성립하는 특수 값이다).
                             var y = refBandDp + TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP
                             records.contentRecords.forEachIndexed { rowIndex, row ->
-                                val rh = DesignPreviewGeometryReference.rowHeightDp(row, fs)
-                                val lh = DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs)
+                                val rh = DesignPreviewGeometryReference.rowHeightDp(row, fs, profile.densityDpi)
+                                val lh = DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs, profile.densityDpi)
                                 // centerOff — 레이아웃 슬롯(lh)이 가시 높이(rh)보다 큰 행
                                 // (row.layoutFloorDp>0, F-2)에서만 0 이 아니다. row 수준
                                 // entry.top 은 그 오프셋을 포함한다(엔진 `computeToolbarSection`
@@ -193,8 +198,8 @@ class DesignPreviewGeometryEngineParityGateTest {
                                     .that(entry.height).isEqualTo(rh * s)
 
                                 if (row.kind == "switchRow") {
-                                    val titleH = textSlotHeightDp(row.texts[0], fs)
-                                    val subH = textSlotHeightDp(row.texts[1], fs)
+                                    val titleH = textSlotHeightDp(row.texts[0], fs, profile.densityDpi)
+                                    val subH = textSlotHeightDp(row.texts[1], fs, profile.densityDpi)
                                     val textTop = top + (rh - (titleH + subH)) / 2.0
                                     assertWithMessage("$where 행 $rowIndex switchRow titleTop 불일치")
                                         .that(requireNotNull(entry.titleTop)).isEqualTo(textTop * s)
@@ -214,7 +219,8 @@ class DesignPreviewGeometryEngineParityGateTest {
                                 row.elements.forEachIndexed elLoop@{ elIdx, el ->
                                     if (el.nestedCells.isEmpty()) return@elLoop
                                     val computedEl = entry.els[elIdx]
-                                    val expectedKidHeight = DesignPreviewGeometryReference.nestedCellHeightDp(row, fs) * s
+                                    val expectedKidHeight =
+                                        DesignPreviewGeometryReference.nestedCellHeightDp(row, fs, profile.densityDpi) * s
                                     assertWithMessage("$where 행 $rowIndex(${row.kind}) el=$elIdx kids 개수 불일치")
                                         .that(computedEl.kids).hasSize(el.nestedCells.size)
                                     computedEl.kids.forEachIndexed { kIdx, kid ->
@@ -243,7 +249,8 @@ class DesignPreviewGeometryEngineParityGateTest {
                                 // `y += (X + Y)` 형 압축 대입은 X+Y 를 먼저 묶어 IEEE754
                                 // 반올림 결과가 갈릴 수 있다(이식 동등성 double 항등 전제,
                                 // Generator KDoc "동일 좌→우 결합 순서" 참고).
-                                y = y + DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs) + row.gapAfterDp
+                                y = y + DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs, profile.densityDpi) +
+                                    row.gapAfterDp
                                 comparedRows++
                             }
                         }
