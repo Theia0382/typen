@@ -4,28 +4,32 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
- * 폭 기반 해석 오라클(실 폰트 hmtx advance 합 + 실 typescale dp + 156dp 예산 greedy 줄바꿈)이
- * 산출한 `draw.switch0.subtitle` 예측 lineCount 곡선과, 정정된 계측 하니스가 실기기에서
- * 재채취한 실측 census 를 셀 단위로 대조해 이탈 셀을 **기록**한다.
+ * [SwitchRowLineWrapOracle](hmtx 기반 폭 예산 greedy 줄바꿈 해석 오라클)이 산출한
+ * `draw.switch0.subtitle` 예측 lineCount 곡선과, 계측 하니스가 실기기에서 재채취한 실측 census
+ * 를 셀 단위로 대조해 이탈 셀을 **기록**한다.
  *
- * 이 파일은 이탈을 해소하지 않는다 — hmtx greedy 해석 오라클을 상시 게이트로 코드화하는 축이
- * 별도로 있어야 이탈 원인(경계 여유 마진 등)을 독립적으로 교차 검증할 수 있고, 그 축이 아직
- * 없는 시점에 이 파일이 교차 검증까지 겸하면 두 축이 서로를 전제하는 순환 의존이 된다. 그래서
- * 이 게이트는 예측과 실측이 **정확히 이 두 셀에서만** 갈린다는 사실만 pin 해, 이탈 원인을 교차
- * 검증·census 표를 정정 재집행하는 후속 작업이 그 두 셀 사이에서 실측 census 가 조용히 더
- * 벌어지지 않았는지 보장하는 기준선으로 삼는다.
+ * 이 파일은 이탈을 해소하지 않는다 — 오라클과 census 는 서로 다른 원천(폭 예산 해석 vs 실기기
+ * 렌더)이므로 두 곡선이 정확히 어느 셀에서 갈리는지 pin 해, census 재채취 시 그 이탈 셀 집합이
+ * 조용히 더 벌어지지 않았는지 보장하는 기준선으로 삼는다. 위험 방향 판정(오라클이 census 보다
+ * 많은 줄을 요구하는 census 과소보고 검출)과 경계 마진 면제는 [SwitchRowLineWrapOracleGateTest]
+ * 가 전담한다 — 이 파일은 방향 무관하게 "몇 개 셀에서, 어느 방향으로" 갈리는지만 기록한다.
  */
 class ChromeFontScalePredictedCurveDeviationTest {
 
     /**
-     * 폭 기반 해석 오라클의 예측 lineCount 곡선 — fs 0.8→2.0 9토큰. 인덱스 1(fs=0.9)은 해석
-     * 폭 예산(156dp) 대비 실제 폭 여유가 −1.3%로 좁아 오라클 산식만으로는 재채취 없이 확정할 수
-     * 없다고 명시된 경계 셀이다.
+     * 오라클의 예측 lineCount 곡선 — fs 0.8→2.0 9토큰, [SwitchRowLineWrapOracle.predictLineCount]
+     * 실행 결과 그대로다(손전사 리터럴이 아니다 — 오라클이 갱신되면 이 곡선도 자동 추종한다).
      */
-    private val predictedCurve = listOf(1, 2, 2, 2, 2, 2, 2, 2, 3)
+    private val predictedCurve: List<Int> by lazy {
+        val slot = SwitchRowLineWrapOracle.SLOTS.single { it.rowId == "draw.switch0.subtitle" }
+        DesignPreviewProfile.FONT_SCALES.map { fs -> SwitchRowLineWrapOracle.predictLineCount(slot, fs) }
+    }
 
     @Test
     fun `draw switch0 subtitle 실측 census 가 해석 오라클 예측 곡선과 정확히 2개 셀에서만 이탈한다`() {
+        assertWithMessage("오라클 예측 곡선이 독립 리터럴 기대값(Investigation 유도)과 다르다 — 오라클 구현 drift")
+            .that(predictedCurve).isEqualTo(listOf(1, 2, 2, 2, 2, 2, 2, 2, 3))
+
         val actualCurve = DesignPreviewProfile.FONT_SCALES.map { fs ->
             ChromeFontScaleLineCounts.table.getValue("draw.switch0.subtitle")
                 .getValue(fs.toFontScaleToken()).lineCount

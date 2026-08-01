@@ -106,11 +106,22 @@ class DesignPreviewSwitchRowTextWidthGateTest {
     }
 
     /**
-     * switch0/switch4 제목·설명 박스가 `DocunoteGeometryEngine.compute(fsToken)` 산출에서
-     * fs 9단계 × 밀도 5단계 = 45조합 전 구간 서로 교차하지 않는지 구조적으로 확인한다 —
-     * `subTop == titleTop + titleH`(정확히 접함, 겹침 0)가 `computeToolbarSection` 의 switchRow
-     * 분기 산식 자체에서 항상 성립하는지를 실 Rhino 실행으로 검증한다(폭 여유 확보는 위 텍스트
-     * 폭 대조가 담당 — 이 축은 그 폭에서 산출되는 세로 배치가 항상 무겹침임을 별도로 지킨다).
+     * switch0/switch4 제목·설명 박스의 `subTop` 이 `DocunoteGeometryEngine.compute(fsToken)`
+     * 산출에서 fs 9단계 × 밀도 5단계 = 45조합 × 2행 = 90조합 전 구간 `titleTop + titleH` 와
+     * 정확히 일치하는지 pin 한다.
+     *
+     * # 스코프 — tautology 공시
+     *
+     * 이 pin 은 폭 기반 실 렌더 겹침 위험을 독립적으로 검증하지 않는다 — `computeToolbarSection`
+     * 의 switchRow 분기(`DesignPreviewGeometryEngineGenerator.kt`)가 `entry.subTop =
+     * (textTop + titleH) * section.s`(`titleTop = textTop * section.s`, `titleH = titleH *
+     * section.s` 와 동일한 배율 `section.s`)로 `subTop` 을 **정의 자체로** `titleTop + titleH`
+     * 와 항등이 되도록 산출하므로, 이 대조는 두 산출 경로(entry 필드 vs 그 필드들의 합)가 서로
+     * 흔들리지 않았는지 확인하는 회귀 pin(항등 봉인)이지 "실제 텍스트 폭이 예산 안에 들어와
+     * 겹치지 않는다"는 독립 판정이 아니다(tautology). 텍스트가 폭 예산(156dp)을 실제로 넘어서
+     * census 가 예약한 박스를 침범하는지 감지하는 책임은 [SwitchRowLineWrapOracle] 기반 census
+     * 과소보고 검출 축([SwitchRowLineWrapOracleGateTest])이 진다 — 폭 여유 확보는 그 축과 위
+     * 텍스트 폭 대조 두 곳이 나눠 담당하고, 이 pin 은 세로 배치 항등만 지킨다.
      */
     @Test
     fun `switch0-switch4 제목-설명 rect 가 fs9 x 밀도5 = 45조합 전 구간에서 교차하지 않는다`() {
