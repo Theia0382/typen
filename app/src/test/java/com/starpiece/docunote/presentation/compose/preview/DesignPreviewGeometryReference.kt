@@ -421,10 +421,11 @@ object DesignPreviewGeometryReference {
      * [rows] 를 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 의 `advance` 산술과 동일한
      * 순서로 누적한 [fs] 시점 종단 y(dp, 컨테이너 상대) — `chainBottom(fs)`.
      *
-     * 각 행마다 `y += rowChainAdvanceDp(fs) + gapAfterDp` 를 순차 적용한다(`Cursor.advance` 의
-     * `y += height + spacing` 과 정확히 동형 — 마지막 행 뒤에도 간격을 더해 보수적(더 큰)
-     * 종단을 낸다, [DesignPreviewChromeMockupGenerator.nonScrollingTabChainBottomDp] KDoc 과
-     * 동일 계약).
+     * 각 행마다 좌→우 fold `(y + rowChainAdvanceDp(fs)) + gapAfterDp` 를 순차 적용한다 —
+     * `Cursor.advance` 가 공유하는 `advanceY` 헬퍼(`(y + height) + gap`)와 결합 순서가
+     * 정확히 동일하다(부동소수점 덧셈은 결합 법칙이 성립하지 않으므로 순서 일치가 리터럴
+     * 일치의 전제다). 마지막 행 뒤에도 간격을 더해 보수적(더 큰) 종단을 낸다
+     * ([DesignPreviewChromeMockupGenerator.nonScrollingTabChainBottomDp] KDoc 과 동일 계약).
      *
      * @param initialY 컨테이너 진입 시점 y(dp) — 탭 콘텐츠라면 탭 밴드 높이 + 패널 패딩
      */

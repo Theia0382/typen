@@ -1405,13 +1405,23 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val recorder = RowRecorder()
 
         /**
+         * `y` 를 [height] + [gap] 만큼 전진시키는 좌→우 결합(`(y + height) + gap`) 단일
+         * 산술 — [DesignPreviewGeometryReference.chainBottomDp] 의 `fold` 결합 순서와
+         * 정확히 동일하다. 압축 대입 `y += height + gap` 은 `y + (height + gap)` 로 평가돼
+         * 결합 순서가 갈리고, 부동소수점 덧셈은 결합 법칙이 성립하지 않아 2자리 반올림 경계
+         * 셀에서 산출 리터럴이 흔들릴 수 있다 — 이 함수가 결합 순서 지식의 단일 진실
+         * 공급원이며, [advance]·[swatchGrid]·[textFieldGrid] 3곳이 모두 이 함수만 호출한다.
+         */
+        private fun advanceY(from: Double, height: Double, gap: Double): Double = (from + height) + gap
+
+        /**
          * `y` 를 [height] + [spacing] 만큼 전진시키는 전진 primitive — 호출부는
          * [advanceRecording] 하나뿐이다(private — 계측 없는 단독 전진 경로를 가시성 수준에서
          * 봉쇄한다. 그룹 내부 행간이 다른 특수 primitive 는 `y` 를 직접 갱신하되 같은 자리에서
          * [RowRecorder.record] 를 함께 호출한다).
          */
         private fun advance(height: Double) {
-            y += height + spacing
+            y = advanceY(y, height, spacing)
         }
 
         /**
@@ -1473,7 +1483,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
         }
 
-        /** 실 `Spacer(Modifier.height(h))` 대응 — `y += h + spacing`(spacedBy 가 Spacer 양측에도 적용). */
+        /** 실 `Spacer(Modifier.height(h))` 대응 — [advance] 를 그대로 통해 `y` 를 전진시킨다(spacedBy 가 Spacer 양측에도 적용). */
         fun spacer(h: Double) {
             advanceRecording(h, kind = "spacer", hasDom = false)
         }
@@ -1677,7 +1687,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     fixedHeightDp = SWATCH_SIZE_TEXT_SHAPE_DP,
                     elementSpecs = List(rowHexes.size) { 0.0 to ElementHeightMode.None }
                 )
-                y += SWATCH_SIZE_TEXT_SHAPE_DP + gapAfter
+                y = advanceY(y, SWATCH_SIZE_TEXT_SHAPE_DP, gapAfter)
             }
         }
 
@@ -2098,7 +2108,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                         listOf(floatingLabelDy to ElementHeightMode.Text("body-small"), 0.0 to ElementHeightMode.Row)
                     }
                 )
-                y += cellHeight + gapAfter
+                y = advanceY(y, cellHeight, gapAfter)
             }
         }
     }
