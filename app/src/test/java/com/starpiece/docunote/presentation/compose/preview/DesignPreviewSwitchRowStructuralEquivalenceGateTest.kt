@@ -54,8 +54,12 @@ class DesignPreviewSwitchRowStructuralEquivalenceGateTest {
             val subtitleMatches =
                 section0.subtitleLcByFsToken.getValue(fsToken) == section4.subtitleLcByFsToken.getValue(fsToken)
 
-            val combined0 = section0Slots.sumOf { DesignPreviewGeometryReference.textSlotHeightDp(it, fs) }
-            val combined4 = section4Slots.sumOf { DesignPreviewGeometryReference.textSlotHeightDp(it, fs) }
+            val combined0 = section0Slots.sumOf {
+                DesignPreviewGeometryReference.textSlotHeightDp(it, fs, DesignPreviewProfile.BASE.densityDpi)
+            }
+            val combined4 = section4Slots.sumOf {
+                DesignPreviewGeometryReference.textSlotHeightDp(it, fs, DesignPreviewProfile.BASE.densityDpi)
+            }
 
             if (titleMatches && subtitleMatches) {
                 structurallyIdenticalFsCount++
@@ -96,8 +100,12 @@ class DesignPreviewSwitchRowStructuralEquivalenceGateTest {
             RowTextSlot("body-small", "draw.switch4.subtitle")
         )
 
-        val combined0 = section0Slots.sumOf { DesignPreviewGeometryReference.textSlotHeightDp(it, fs) }
-        val combined4 = section4Slots.sumOf { DesignPreviewGeometryReference.textSlotHeightDp(it, fs) }
+        val combined0 = section0Slots.sumOf {
+            DesignPreviewGeometryReference.textSlotHeightDp(it, fs, DesignPreviewProfile.BASE.densityDpi)
+        }
+        val combined4 = section4Slots.sumOf {
+            DesignPreviewGeometryReference.textSlotHeightDp(it, fs, DesignPreviewProfile.BASE.densityDpi)
+        }
 
         assertWithMessage("fs=1.15 에서 S0/S4 텍스트 결합 높이가 다르다(S0=$combined0, S4=$combined4)")
             .that(combined0).isEqualTo(combined4)

@@ -88,8 +88,16 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      */
     private fun assertReferenceGrowthAtLeastRealNode(label: String, row: RowRecord, realNodeHeightsDp: List<Double>) {
         val refDeltas = fsTokens.indices.map { i ->
-            DesignPreviewGeometryReference.rowHeightDp(row, DesignPreviewProfile.FONT_SCALES[i]) -
-                DesignPreviewGeometryReference.rowHeightDp(row, DesignPreviewProfile.BASE_FONT_SCALE)
+            DesignPreviewGeometryReference.rowHeightDp(
+                row,
+                DesignPreviewProfile.FONT_SCALES[i],
+                DesignPreviewProfile.BASE.densityDpi
+            ) -
+                DesignPreviewGeometryReference.rowHeightDp(
+                    row,
+                    DesignPreviewProfile.BASE_FONT_SCALE,
+                    DesignPreviewProfile.BASE.densityDpi
+                )
         }
         val realDeltas = deltas(realNodeHeightsDp)
 
@@ -272,7 +280,11 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
             assertWithMessage("${row.kind} — 실 레코드 minH 가 기대 리터럴과 다르다")
                 .that(row.minH).isWithin(1e-9).of(contract.minH)
 
-            val combined = DesignPreviewGeometryReference.combinedTextHeightDp(row, fs = 1.0)
+            val combined = DesignPreviewGeometryReference.combinedTextHeightDp(
+                row,
+                fs = 1.0,
+                densityDpi = DesignPreviewProfile.BASE.densityDpi
+            )
             when (contract.relation) {
                 MinHRelation.CLAMP_DOMINATED ->
                     assertWithMessage("${row.kind} — 클램프 토큰 행: 텍스트 결합(${combined})+vPad(${row.vPad}) 가 minH 를 초과한다")

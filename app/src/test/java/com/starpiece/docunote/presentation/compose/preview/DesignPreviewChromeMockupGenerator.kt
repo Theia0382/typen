@@ -586,12 +586,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private const val SECTION_SPACING_HOME_DP = 12.0
 
         /**
-         * labelMedium 자연 라인박스(fs=1.0) — `label()`/`valueRow()` 가 emit 하는 단일 줄 텍스트
-         * 행의 fs=1.0 시각 높이. bodySmall 도 같은 fontSize(12sp)라 값이 우연히 같아 `valueRow`
-         * 우측(bodySmall) 박스에도 그대로 쓴다.
+         * labelMedium 단일 줄 슬롯 높이(fs=1.0) — `label()`/`valueRow()` 가 emit 하는 단일 줄
+         * 텍스트 행의 fs=1.0 시각 높이. bodySmall 도 같은 fontSize(12sp)라 값이 우연히 같아
+         * `valueRow` 우측(bodySmall) 박스에도 그대로 쓴다.
          */
-        private val LABEL_HEIGHT_DP =
-            DesignPreviewGeometryReference.naturalLineBoxDp("label-medium", DesignPreviewProfile.BASE_FONT_SCALE)
+        private val LABEL_HEIGHT_DP = DesignPreviewGeometryReference.singleLineBoxDp(
+            "label-medium",
+            DesignPreviewProfile.BASE_FONT_SCALE,
+            DesignPreviewProfile.BASE.densityDpi
+        )
 
         /**
          * `HomeTab.kt:126`/`:224` `spacedBy(8)`(BIUS 행·텍스트 색 grid 행간) ·
@@ -2174,9 +2177,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val labelGap = 8.0
             val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * gap) / cols
             val cellHeight = TEXTFIELD_HEIGHT_DP
-            val floatingLabelHeight = DesignPreviewGeometryReference.naturalLineBoxDp(
+            val floatingLabelHeight = DesignPreviewGeometryReference.singleLineBoxDp(
                 "body-small",
-                DesignPreviewProfile.BASE_FONT_SCALE
+                DesignPreviewProfile.BASE_FONT_SCALE,
+                profile.densityDpi
             )
             val gridRowCount = (fields.size + cols - 1) / cols
             for (rowIndex in 0 until gridRowCount) {
@@ -2580,10 +2584,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val cardHeight = cardWidth * 7.0 / 5.0
 
         // card-meta 이름 행(body-medium)·크기·수정일 행(body-small)의 단일 줄 높이 —
-        // 기준점(fs=1.0) 은 스코프 고정(static — D59, 엔진 미개입)이라 항상
+        // 기준점(fs=1.0) 은 정적 콘텐츠 스코프(엔진 미개입)라 항상
         // `DesignPreviewProfile.BASE_FONT_SCALE` 로 산출한다([DesignPreviewGeometryReference]
-        // KDoc 의 "max 미발화" 실측이 이 두 역할·전 밀도에서 성립함을 확인했다 — 파생
-        // 전환으로 20.272dp/17.376dp 값 자체는 바뀌지 않는다).
+        // 의 `singleLineBoxDp` 는 자연 라인박스를 그대로 반환하므로 이 값들(20.272dp/
+        // 17.376dp)은 직접 [naturalLineBoxDp] 를 호출하던 이전 형태와 정확히 같다).
         val nameBoxDp = DesignPreviewGeometryReference.singleLineBoxDp(
             "body-medium",
             DesignPreviewProfile.BASE_FONT_SCALE,
@@ -2688,14 +2692,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val centerY = DesignPreviewGeometryReference.centerY(profile.densityDpi, FULL_HEIGHT_DP)
             val iconSizeDp = 80.0
             val iconTitleGapDp = 16.0
-            val titleHeightDp = DesignPreviewGeometryReference.naturalLineBoxDp(
+            val titleHeightDp = DesignPreviewGeometryReference.singleLineBoxDp(
                 "headline-small",
-                DesignPreviewProfile.BASE_FONT_SCALE
+                DesignPreviewProfile.BASE_FONT_SCALE,
+                profile.densityDpi
             )
             val titleSubtitleGapDp = 8.0
-            val subtitleHeightDp = DesignPreviewGeometryReference.naturalLineBoxDp(
+            val subtitleHeightDp = DesignPreviewGeometryReference.singleLineBoxDp(
                 "body-medium",
-                DesignPreviewProfile.BASE_FONT_SCALE
+                DesignPreviewProfile.BASE_FONT_SCALE,
+                profile.densityDpi
             )
             val totalBlockHeightDp = iconSizeDp + iconTitleGapDp + titleHeightDp +
                 titleSubtitleGapDp + subtitleHeightDp

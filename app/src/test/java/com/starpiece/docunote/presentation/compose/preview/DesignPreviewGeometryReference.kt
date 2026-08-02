@@ -139,44 +139,53 @@ object DesignPreviewGeometryReference {
     }
 
     /**
-     * [role] 의 단일 줄 슬롯 높이 dp — `max(`[naturalLineBoxDp]`(role, fs), `[additiveLineHeightDp]
-     * `(role, fs, densityDpi))`. 박스([naturalLineBoxDp], 폰트 메트릭 자연 라인박스)와 다중 줄
-     * 가산항([additiveLineHeightDp], 실기기 확정 ceil 법칙)이 서로 다른 값을 낼 때, 단일 줄이
-     * 실제로 필요로 하는 높이는 둘 중 더 큰 쪽이다 — 이 함수가 그 결합의 단일 깔때기다(박스와
-     * 라인박스 정의 이원화 차단).
+     * [role] 의 단일 줄 텍스트 슬롯 높이 dp — [naturalLineBoxDp]`(role, fs)` 그대로다. GEO
+     * emit·CSS emit·Kotlin 참조의 직접 소비처(생성기 `LABEL_HEIGHT_DP`·floating label 높이·
+     * Library 빈 상태 title/subtitle·card-meta 이름/크기·수정일 행)가 [naturalLineBoxDp] 를
+     * 각자 호출하는 대신 이 함수 하나를 경유해, "단일 줄 텍스트 슬롯 높이"가 소비처에 따라
+     * 다른 정의로 갈리지 않도록 하는 단일 깔때기다.
      *
-     * **현재 소비처는 card-meta 단독이다**(`DesignPreviewChromeMockupGenerator.libraryScreen`).
-     * `textSlotHeightDp`(`:165-174`)의 `lc≤1` 분기·JS 결정론 엔진 `textH`·label-medium/floating
-     * label/빈 상태 title·subtitle 은 아직 이 함수를 경유하지 않고 [naturalLineBoxDp] 를 직접
-     * 소비한다 — 이 전면 경유 전환은 별도로 처분한다(대상 소비처마다 max 미발화를 개별
-     * 실측·기록해야 하는 별개 작업이다). 그때까지는 "단일 줄 슬롯 높이" 개념이 소비처에 따라
-     * 두 함수([naturalLineBoxDp] 직접 호출 vs 이 함수 경유)로 갈린 과도 상태이며, 두 경로는
-     * 아직 이동한 적 없는 역할(body-medium·body-small, fs=1.0 전 밀도)에서는 항등이다(아래
-     * "max 미발화" 참고).
+     * # 자연 라인박스 단독 채택 근거
      *
-     * # fs=1.0 max 미발화 — 전 밀도 실측
+     * `round(ascenderRatio x F) + round(descenderRatio x F)`(`F` = fontSize 의 sp→px 변환,
+     * 소스는 hhea 파싱값) 형태의 자연 라인박스는 대표 sp 5종 x fs 9토큰 45셀 전건에서 px 공간
+     * 실기기 실측과 정확히 일치한다(단일 줄 축 45/45 확정). 이 함수가 대조받는
+     * [DesignPreviewLineBoxDeviceAnchorGateTest] 의 1급 실측 앵커 46점(대표 역할 5종 x
+     * fs 9토큰 + 교차 밀도 1점, 무면제 대조)도 같은 자연 라인박스와 근사 상한(밀도당
+     * `1 / scalePxPerDp`) 이내로 **전건(46/46) 일치**한다.
      *
-     * body-medium(자연 20.272dp)·body-small(자연 17.376dp) 은 fs=1.0 에서 지원 5밀도
-     * (240/280/320/360/420) 전 구간 가산항이 자연을 넘지 않아 `max` 가 항상 자연 쪽으로
-     * 떨어진다 — `additiveLineHeightDp` 의 px 공간 ceil 이 그 밀도의 fontSizePx 배수와 정확히
-     * 맞아떨어지거나(240/280/320/360 은 정수 나눗셈이 정확히 떨어져 잔여 없음) 근소한 잔여만
-     * 남기기(420) 때문이다:
+     * 반면 "단일 줄 높이 = `max(자연 라인박스, `[additiveLineHeightDp]`)`" 형태의 규칙은 같은
+     * 46점 앵커 대조에서 **11점이 근사 상한을 벗어난다** — 대표 역할 body-large(sp16) 는 9개
+     * fs 토큰 중 8개(fs=1.08 만 상한 이내), label-small(sp11) 은 9개 중 3개(fs=0.8/1.3/1.7)가
+     * 이탈한다(예: body-large fs=1.0/d=280 실측 22.857dp 대비 자연 라인박스 23.168dp 는
+     * 0.311dp 로 상한 이내, `max` 값 24.000dp 는 1.143dp 로 상한 초과 — tol 0.5714dp). 그
+     * 규칙의 근거였던 별건 실기기 잔차(아래 참고)는 여전히 실측 사실이지만, 대표 역할
+     * 자신의 1급 앵커 46점과 상충해 전 역할 일반화 근거로 채택하지 않는다 — 이 함수는 자연
+     * 라인박스만 반환한다(`max` 분기를 두지 않는다).
      *
-     * | densityDpi | body-medium 가산항(dp) | body-small 가산항(dp) |
-     * |---|---|---|
-     * | 240 | 20.0 | 16.0 |
-     * | 280 | 20.0 | 16.0 |
-     * | 320 | 20.0 | 16.0 |
-     * | 360 | 20.0 | 16.0 |
-     * | 420 | 20.190476… | 16.0 |
+     * # 미해명 — 드롭다운 행 높이 잔차
      *
-     * 두 역할 모두 5밀도 전 구간에서 가산항 < 자연이므로, 이 함수를 경유해도 card-meta 의
-     * fs=1.0 커밋 리터럴(20.272dp/17.376dp)은 바뀌지 않는다 — byte 불변 확인만으로는 리터럴이
-     * 이미 이 함수를 경유하는 파생값이라 정의 분기(자연 단독 vs max)를 원리적으로 검출하지
-     * 못하므로, 이 표가 그 분기가 실제로 무해함을 별도로 실증한다.
+     * 실기기에서 드롭다운(`ExposedDropdownMenuBox`+`OutlinedTextField`, `LayoutTab.kt` 용지
+     * 크기·여백 선택) 값 텍스트(body-large) 행의 (측정 높이 − 수직 padding 32dp) 가
+     * fs=1.15/2.0(d=280)·fs=1.15(d=420) 3개 조합에서 이 함수의 자연 라인박스보다
+     * +1.220~+1.742dp 크게 실측됐다. 같은 body-large 역할을 쓰는 다른 소비처(도구모음 sp16
+     * 박스 높이 계측 슬롯 — 동일하게 `MaterialTheme.typography.bodyLarge` 소비)는 46점 앵커
+     * 전건이 자연 라인박스와 일치해, 이 잔차가 텍스트 스타일 자체(선언 line-height·폰트
+     * 메트릭)의 차이로는 설명되지 않는다. 배제한 후보: 테두리 1dp(고정, fs 무관) · trailing
+     * 아이콘 24dp(dp 고정 — fontScale 은 sp 에만 적용돼 무관) · 수직 padding 32dp(고정 상수,
+     * fs 무관). `OutlinedTextField` 내부(`BasicTextField`) 의 단일 줄 높이 산출 경로가 일반
+     * `Text` 배치와 어떻게 다른지는 실기기·런타임 계측 없이 정적 분석만으로 확정할 수 없어,
+     * 원인 미규명 상태로 둔다 — 이 잔차를 근거로 자연 라인박스 규칙을 되돌리지 않는다.
+     *
+     * [densityDpi] 는 반환값에 영향하지 않는다(자연 라인박스는 밀도 불변) — [additiveLineHeightDp]
+     * 등 밀도 의존 단일 줄 함수와 시그니처 형태를 맞춰, 소비처가 함수 사이를 오갈 때 호출
+     * 형태가 바뀌지 않도록 보존한다.
      */
-    fun singleLineBoxDp(role: String, fs: Double, densityDpi: Int): Double =
-        maxOf(naturalLineBoxDp(role, fs), additiveLineHeightDp(role, fs, densityDpi))
+    fun singleLineBoxDp(role: String, fs: Double, densityDpi: Int): Double {
+        // densityDpi 는 자연 라인박스의 밀도 불변성을 소비처에 드러내기 위한 파라미터 보존이다
+        // (KDoc "densityDpi 는 반환값에 영향하지 않는다" 참고) — 값 자체는 쓰지 않는다.
+        return naturalLineBoxDp(role, fs)
+    }
 
     /**
      * [slot] 이 [fs] 에서 차지하는 줄 수 — [RowTextSlot.lcRef] 가 있으면

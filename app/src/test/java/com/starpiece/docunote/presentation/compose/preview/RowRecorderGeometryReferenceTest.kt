@@ -46,7 +46,8 @@ class RowRecorderGeometryReferenceTest {
         val referenceY = DesignPreviewGeometryReference.chainBottomDp(
             recorder!!.records,
             TOOLBAR_CONTENT_INITIAL_Y,
-            fs = DesignPreviewProfile.BASE_FONT_SCALE
+            fs = DesignPreviewProfile.BASE_FONT_SCALE,
+            densityDpi = profile.densityDpi
         )
 
         assertWithMessage("$label — fs=1.0 참조 chainBottom 이 실 Cursor 진행과 불일치")
@@ -194,7 +195,7 @@ class RowRecorderGeometryReferenceTest {
         val fs = DesignPreviewProfile.BASE_FONT_SCALE
         val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(recorder!!.records, fs = fs)
         val textFloor = recorder!!.records.flatMap { it.texts }
-            .maxOf { DesignPreviewGeometryReference.textSlotHeightDp(it, fs) }
+            .maxOf { DesignPreviewGeometryReference.textSlotHeightDp(it, fs, profile.densityDpi) }
 
         assertWithMessage("탭 밴드 fs=1.0 산출이 텍스트 요구 높이(표 lineCount x title-small line-height)보다 작다")
             .that(bandHeight).isAtLeast(textFloor)
@@ -284,7 +285,8 @@ class RowRecorderGeometryReferenceTest {
         val referenceTop = DesignPreviewGeometryReference.centeredBlockTopDp(
             centerY,
             recorder!!.records,
-            fs = DesignPreviewProfile.BASE_FONT_SCALE
+            fs = DesignPreviewProfile.BASE_FONT_SCALE,
+            densityDpi = profile.densityDpi
         )
         assertWithMessage("Library 빈 상태 fs=1.0 참조 blockTop 이 실 emit 산식과 불일치")
             .that(referenceTop).isEqualTo(expectedTop)
