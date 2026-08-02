@@ -47,6 +47,7 @@ class DesignPreviewStructureManifestGateTest {
     @Test
     fun `T1 group-toolbar 9변형이 required-set을 만족한다`() {
         val requiredSet = mapOf(
+            "chrome-statusbar" to 1,
             "chrome-appbar" to 1,
             "chrome-thumb" to 1,
             "chrome-canvas" to 1,
@@ -86,11 +87,17 @@ class DesignPreviewStructureManifestGateTest {
             violationsFor(
                 libraryContent,
                 "LIBRARY",
-                mapOf("chrome-appbar" to 1, "chrome-card" to 3, "chrome-card-thumb" to 3, "chrome-fab" to 1)
+                mapOf(
+                    "chrome-statusbar" to 1,
+                    "chrome-appbar" to 1,
+                    "chrome-card" to 3,
+                    "chrome-card-thumb" to 3,
+                    "chrome-fab" to 1
+                )
             ) + violationsFor(
                 libraryEmptyContent,
                 "LIBRARY_EMPTY",
-                mapOf("chrome-appbar" to 1, "chrome-fab" to 1)
+                mapOf("chrome-statusbar" to 1, "chrome-appbar" to 1, "chrome-fab" to 1)
             )
         }
         assertWithMessage("T2 위반 ${violations.size}건:\n${violations.joinToString("\n")}")

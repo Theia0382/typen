@@ -15,10 +15,11 @@ package com.starpiece.docunote.presentation.compose.preview
  * [DesignPreviewFs1MoveLedgerGateTest] 가 (가) 이 원장과 모델 파생의 자기 정합과 (나) 커밋
  * 산출물 `GEO.typescale[role][fs=1.0]` 이 원장 이동량 밖으로 움직이지 않았음을 함께 판정한다.
  *
- * 원장의 축은 **역할** 하나다. 행·체인 단위 이동량은 별도 원장을 두지 않는다 — 행 높이는
- * `max(minH, 텍스트 결합 + vPad)`, 체인은 그 행 높이의 좌→우 fold 이므로 이 역할 이동량에서
- * 기계적으로 파생되고, 파생 결과의 고정은 각 하류 pin 게이트(행 높이 계약·chainBottom parity·
- * 밀도 집합 pin)가 담당한다.
+ * 이 파일은 이동 원장 두 축을 보유한다 — **역할** 축([EXPECTED_FS1_MOVE_DP], 이 객체)과
+ * **프레임 원점** 축([EXPECTED_FS1_FRAME_ORIGIN_MOVE_DP], 상태바 밴드 신설로 밀도별 균일
+ * 병진). 행·체인 단위 이동량은 별도 원장을 두지 않는다 — 행 높이는 `max(minH, 텍스트 결합 +
+ * vPad)`, 체인은 그 행 높이의 좌→우 fold 이므로 역할 이동량에서 기계적으로 파생되고, 파생
+ * 결과의 고정은 각 하류 pin 게이트(행 높이 계약·chainBottom parity·밀도 집합 pin)가 담당한다.
  */
 internal val EXPECTED_FS1_MOVE_DP: Map<String, Double> = mapOf(
     "headline-small" to 2.752,
@@ -29,4 +30,26 @@ internal val EXPECTED_FS1_MOVE_DP: Map<String, Double> = mapOf(
     "body-small" to 1.376,
     "label-medium" to 1.376,
     "label-small" to -0.072
+)
+
+/**
+ * 프레임 원점 이동(D123=B) 원장 — 상태바 밴드 신설로 프레임 미러 스테이지(Library 카드 목록 ·
+ * Library 빈 상태 · Editor 3패널 9변형)의 콘텐츠 원점이 구원점([DesignPreviewGeometryReference.APPBAR_HEIGHT_DP]
+ * 하나, 전 밀도 공통 64.0)에서 신원점([DesignPreviewGeometryReference.appBarBandDp], 밀도별
+ * 상태바 인셋만큼 추가 하강)으로 옮겨간 dp 값이다.
+ *
+ * 값 = `appBarBandDp(d) − APPBAR_HEIGHT_DP` = [DesignPreviewGeometryReference.STATUS_BAR_INSET_DP][d]
+ * 그 자체다(구원점이 밀도 무관 상수 하나였으므로, 이동량은 신원점이 그 위에 추가로 얹는
+ * 상태바 인셋과 정확히 같다). 이동원(源)이 밀도 하나이지 역할(typescale)이 아니므로 역할 축
+ * ([EXPECTED_FS1_MOVE_DP])과는 별도 축이다 — [DesignPreviewFs1FrameOriginLedgerGateTest] 가
+ * (가) 이 원장과 [DesignPreviewGeometryReference.appBarBandDp] 파생의 자기 정합과 (나) 커밋
+ * 산출물의 `chrome-appbar` 인스턴스 top 인라인 리터럴이 이 원장이 예고한 신원점에 도달했음을
+ * 대조한다 — 2급 emit-emit(생산 emit ↔ 검증 emit, 실기기 앵커가 아니다).
+ */
+internal val EXPECTED_FS1_FRAME_ORIGIN_MOVE_DP: Map<Int, Double> = mapOf(
+    240 to 30.0,
+    280 to 30.286,
+    320 to 30.0,
+    360 to 68.0 / 2.25,
+    420 to 30.095
 )

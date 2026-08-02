@@ -176,7 +176,7 @@ class MiniGeometryEngineSpikeTest {
                 val fsToken = fs.toFontScaleToken()
                 for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
                     val s = profile.scalePxPerDp
-                    val centerYDp = profile.logicalHeightDp / 2.0
+                    val centerYDp = DesignPreviewGeometryReference.centerY(profile.densityDpi, profile.logicalHeightDp)
 
                     val callExpr = "DocunoteMiniGeometryEngine.compute($fsToken, $s, $centerYDp);"
                     val resultObj = context.evaluateString(scope, callExpr, "mini-engine-call", 1, null) as Scriptable

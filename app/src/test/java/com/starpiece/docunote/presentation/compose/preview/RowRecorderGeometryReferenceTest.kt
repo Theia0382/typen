@@ -277,7 +277,7 @@ class RowRecorderGeometryReferenceTest {
         // libraryEmptyState 실 emit 산식(아이콘 80 + 간격 16 + 제목(headlineSmall 자연 라인박스
         // 34.752 = 1.448×24) + 간격 8 + 부제(bodyMedium 자연 라인박스 20.272 = 1.448×14)) 독립
         // 재현 — 자연 라인박스 값은 재계산이 아니라 폰트 메트릭 비율(1.448)×sizeSp 손계산이다(R6).
-        val centerY = profile.logicalHeightDp / 2.0
+        val centerY = DesignPreviewGeometryReference.centerY(profile.densityDpi, profile.logicalHeightDp)
         val expectedTotalHeight = 80.0 + 16.0 + 34.752 + 8.0 + 20.272
         val expectedTop = centerY - expectedTotalHeight / 2.0
 

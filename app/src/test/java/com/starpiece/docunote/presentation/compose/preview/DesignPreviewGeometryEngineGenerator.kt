@@ -167,19 +167,22 @@ internal object DesignPreviewGeometryEngineGenerator {
 
     /**
      * `stagePair` 가 스테이지마다 [RowRecorder] 등록 없이 `chrome-badge` div 1개를 먼저 emit
-     * 하고(`badge()` — 모든 stage 공통), 이어서 `libraryEmptyState` 가 `libraryAppBar`
-     * (`chrome-appbar` 래퍼 div 1개, 내부에 제목만 — `showImportIcon=false`)를 마찬가지로
-     * 등록 없이 emit 한다 — icon/title/subtitle 3행의 서수 앞에 그 둘(badge + appbar 래퍼)
-     * 만큼 오프셋을 더해야 `stageEl.children[ord]` 가 올바른 실 DOM 위치를 가리킨다.
+     * 하고(`badge()` — 모든 stage 공통), 이어서 `libraryEmptyState` 가 상태바 div 1개
+     * (`statusBar()`, D123=B) 와 `libraryAppBar`(`chrome-appbar` 래퍼 div 1개, 내부에 제목만 —
+     * `showImportIcon=false`)를 마찬가지로 등록 없이 emit 한다 — icon/title/subtitle 3행의
+     * 서수 앞에 그 셋(badge + 상태바 + appbar 래퍼) 만큼 오프셋을 더해야 `stageEl.children[ord]`
+     * 가 올바른 실 DOM 위치를 가리킨다.
      */
-    private const val LIBRARY_EMPTY_PRECEDING_UNTRACKED_CHILDREN = 2
+    private const val LIBRARY_EMPTY_PRECEDING_UNTRACKED_CHILDREN = 3
 
     private fun centeredBlockSection(profile: DesignPreviewDisplayProfile, records: List<RowRecord>): String {
         check(records.size == 3) { "libraryEmptyState 행 레코드 수가 3이 아니다: ${records.size}" }
         val rows = records.joinToString(",") { row ->
             rowLiteral(row, elementOrdinalOffset = LIBRARY_EMPTY_PRECEDING_UNTRACKED_CHILDREN)
         }
-        val centerY = profile.logicalHeightDp / 2.0
+        // 상태바+AppBar 밴드 아래 가시 영역의 중점 — 프레임 전체 절반이 아니다(D123=B, SSoT
+        // DesignPreviewGeometryReference.centerY).
+        val centerY = DesignPreviewGeometryReference.centerY(profile.densityDpi, profile.logicalHeightDp)
         val di = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(profile)
         // 미등재 밀도는 -1 을 그대로 실어 GEO.typescaleLine[role][-1] → undefined/NaN 으로
         // 무음 전파되므로 emit 시점에 막는다.

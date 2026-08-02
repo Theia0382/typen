@@ -559,6 +559,64 @@ object DesignPreviewGeometryReference {
     fun nestedCellHeightDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double =
         rowHeightDp(row, fs, densityDpi)
 
+    // ===== 상태바 + AppBar 밴드 — 프레임 미러 스테이지 콘텐츠 원점 =====
+
+    /**
+     * M3 small TopAppBar `ContainerHeight` 실측 미러 dp — Editor AppBar 밴드와 Library AppBar
+     * 밴드가 공유하는 밀도 불변 상수다. 밀도 인자를 다루는 이 참조 모델이 SSoT 소유자이고
+     * [DesignPreviewChromeMockupGenerator] 는 이 값을 소비만 한다(복제 방지 — 밴드 산식
+     * ([appBarBandDp])이 이 상수를 참조하므로, 생성기가 별도 리터럴을 두면 그 자체가 복제다).
+     */
+    const val APPBAR_HEIGHT_DP: Double = 64.0
+
+    /**
+     * 시스템 상태바가 AppBar 위에서 차지하는 밀도별 세로 인셋(dp) — 프레임 미러 스테이지
+     * (`chrome-appbar` 를 emit 하는 스테이지: Library 카드 목록 · Library 빈 상태 · Editor
+     * 3패널 9변형)의 콘텐츠 원점이 `0` 이 아니라 이 값(+ [APPBAR_HEIGHT_DP])부터 시작하는
+     * 근거다. `OVERLAYS`(컴포넌트 카탈로그, appbar 미emit)는 이 상수를 소비하지 않는다 — 그
+     * 스테이지는 상태바/앱바 밴드 개념이 부적용이다(프레임 미러가 아니라 컴포넌트 카탈로그).
+     *
+     * 280dpi·420dpi 는 실기기(SM-X910) 캡처 실측(53.0px/79.0px 정합)이고, 나머지 3밀도는 dp
+     * 평값(30.2) 외삽이 아니라 **밀도별 정수 px 고정 → dp 역산**으로 정의한다 —
+     * `round(30.2 × s(d)) / s(d)`(240 → 45px/1.5 · 320 → 60px/2.0 · 360 → 68px/2.25). 실
+     * 상태바는 정수 px 높이이고, dp 평값을 그대로 두면 밀도별로 비정수 px 가 나와 sub-px
+     * 임계(1.0px) 판정에 상시 sub-px 잔차를 주입하기 때문이다.
+     */
+    val STATUS_BAR_INSET_DP: Map<Int, Double> = mapOf(
+        240 to 30.0,        // round(30.2×1.5)=45px / 1.5 — 외삽(정수 px 고정 규약)
+        280 to 30.286,      // 실측(SM-X910, 53.0005px → 53.0px 정합)
+        320 to 30.0,        // round(30.2×2.0)=60px / 2.0 — 외삽
+        360 to 68.0 / 2.25, // round(30.2×2.25)=68px / 2.25 — 외삽(30.222…)
+        420 to 30.095       // 실측(SM-X910, 78.999375px → 79.0px 정합)
+    )
+
+    /**
+     * [densityDpi] 의 상태바+AppBar 결합 밴드(dp) — 프레임 미러 스테이지의 콘텐츠 원점
+     * `band(d) = inset(d) + `[APPBAR_HEIGHT_DP]. 생산(생성기 콘텐츠 원점·Editor 패널 top/height
+     * 원자 전환)과 검증([centerY] 을 경유하는 2급 등가성 가드) 양측이 이 함수 하나로만 밴드
+     * 값을 읽는다 — 복제 재신설 금지.
+     *
+     * @throws NoSuchElementException [densityDpi] 가 [STATUS_BAR_INSET_DP] 에 없을 때(fail-loud)
+     */
+    fun appBarBandDp(densityDpi: Int): Double {
+        val insetDp = STATUS_BAR_INSET_DP[densityDpi]
+            ?: error("등재되지 않은 밀도 $densityDpi — STATUS_BAR_INSET_DP 갱신 필요")
+        return insetDp + APPBAR_HEIGHT_DP
+    }
+
+    /**
+     * [densityDpi]·[logicalHeightDp] 시점 centered block(Library 빈 상태) 센터링 기준
+     * y(dp) — `centerY(d) = (`[appBarBandDp]`(d) + logicalHeightDp) / 2`. 콘텐츠가 프레임
+     * 전체가 아니라 AppBar 밴드 **아래** 가시 영역([appBarBandDp]~`logicalHeightDp`) 안에서
+     * 센터링되도록 기준점을 그 구간의 중점으로 옮긴다(밴드 신설 전에는 프레임 전체 절반
+     * (`logicalHeightDp/2`)을 오기준으로 썼다).
+     *
+     * 생산(엔진 생성기 centeredBlock 섹션·생성기 `libraryEmptyState`)과 검증이 이 함수 하나로만
+     * 값을 읽는다 — 복제 재신설을 막는다.
+     */
+    fun centerY(densityDpi: Int, logicalHeightDp: Double): Double =
+        (appBarBandDp(densityDpi) + logicalHeightDp) / 2.0
+
     /**
      * [rows](icon → title → subtitle 순) 를 [centerYDp] 기준으로 수직 센터링했을 때 첫 행의
      * top(dp) — `blockTop(fs) = centerY − Σh(fs)/2`([DesignPreviewChromeMockupGenerator.libraryEmptyState]

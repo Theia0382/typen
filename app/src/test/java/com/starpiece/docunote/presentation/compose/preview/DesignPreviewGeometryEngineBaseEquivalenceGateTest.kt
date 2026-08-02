@@ -30,31 +30,44 @@ import org.junit.Test
  * 단일 정의다(centeredBlock 은 전 행 addr 보유 불변식을 `requireAddressed=true` 로 함께 봉인).
  *
  * **centeredBlock 서수 색인**: `stagePair` 가 스테이지마다 `chrome-badge` div 1개를
- * [RowRecorder] 등록 없이 먼저 emit 하고, 이어서 `libraryEmptyState` 가
- * `libraryAppBar`(`chrome-appbar` 래퍼, 내부에 제목 1개만 — `showImportIcon=false`)를
- * 마찬가지로 등록 없이 emit 한다. [PreviewHtmlBoxParser] 는 `chrome-badge` 는 그대로(positioned,
- * 좌표 보유) 트리에 올리고, `chrome-appbar` 는 non-positioned 래퍼로 보아 투과시켜 그 안의
- * positioned 제목만 [PreviewHtmlBoxParser.StageBoxes.rootBoxes] 에 올린다 — "래퍼 1개 투과"
- * 와 "래퍼 1개 자신이 슬롯을 차지"가 같은 개수(1)라, badge 몫 1개를 더한
- * `stage.rootBoxes[addr]` 직접 색인이 실 DOM 서수와 일치한다(둘 다 6개: 실 DOM 은
- * [badge, appbar, icon, title, sub, fab], 파서는 [badge, hoisted-title, icon, title, sub, fab]).
- * 이 실 DOM 구성 자체(직속 자식 6 + 위치별 class)는
+ * [RowRecorder] 등록 없이 먼저 emit 하고, 이어서 `libraryEmptyState` 가 `statusBar`
+ * (`chrome-statusbar`, D123=B)와 `libraryAppBar`(`chrome-appbar` 래퍼, 내부에 제목 1개만 —
+ * `showImportIcon=false`)를 마찬가지로 등록 없이 emit 한다. `chrome-appbar` 는 상태바 밴드
+ * 신설로 밀도별 인라인 `top` 을 갖게 돼(D123=B) [PreviewHtmlBoxParser] 가 자체 판별로도
+ * positioned 로 보지만, `chrome-statusbar` 는 인라인 좌표가 없는 leaf div 라 판별 테이블
+ * 등재 없이는 non-positioned 로 투과(소멸)한다 — 실 DOM 서수와 정확히 맞추려면 두 class 를
+ * 함께 [CHROME_STAGE_WRAPPER_GEOMETRY] 오버레이 테이블에 등재해 `stage.rootBoxes` 가 실
+ * DOM 직속 자식 7개(`[badge, statusbar, appbar, icon, title, sub, fab]`)와 정확히 대응하게
+ * 한다 — 그래야 GEO 서수 오프셋 3(badge+statusbar+appbar)이 `stage.rootBoxes[addr]` 직접
+ * 색인과 일치한다. 이 실 DOM 구성 자체(직속 자식 7 + 위치별 class)는
  * `DesignPreviewGeometryEngineElementZipGateTest` 가 파서 비의존([DomStubTreeParser])으로
  * 직접 pin 한다 — 이 색인의 성립 전제가 산문 논증이 아니라 기계 단언이다.
  */
 class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
 
+    /**
+     * badge/statusbar/appbar 래퍼가 실 DOM 서수 그대로 [PreviewHtmlBoxParser] 트리에 올라오도록
+     * 하는 최소 오버레이 — `chrome-badge` 는 이미 인라인 좌표를 가져 등재가 불필요하지만,
+     * `chrome-statusbar`(인라인 좌표 없는 leaf) 는 등재 없이는 투과·소멸한다. `chrome-appbar` 는
+     * 이제 인라인 top 을 가져 등재 없이도 positioned 이지만, left 값 공급을 위해 함께 등재한다
+     * (D24=A 규율과 무관한 색인 보정 전용 — 기하 값 자체의 정당성은 별도 pin 이 검증한다).
+     */
+    private val CHROME_STAGE_WRAPPER_GEOMETRY = mapOf(
+        "chrome-statusbar" to PreviewHtmlBoxParser.BoxGeometry(top = 0.0, left = 0.0),
+        "chrome-appbar" to PreviewHtmlBoxParser.BoxGeometry(left = 0.0)
+    )
+
     @Test
     fun `EN-6 파싱된 전 스테이지 섹션 수가 122 로 DS1 과 동일하다`() {
         val html = GeometryEngineBlockExtractor.committedHtml()
-        val stages = PreviewHtmlBoxParser.parse(html)
+        val stages = PreviewHtmlBoxParser.parse(html, CHROME_STAGE_WRAPPER_GEOMETRY)
         assertWithMessage("파싱된 전체 stage 섹션 수가 122(DS1 SSoT) 가 아니다").that(stages).hasSize(122)
     }
 
     @Test
     fun `EN-6 compute(100) 이 엔진 스코프 전 요소에서 커밋 fs=1_0 인라인 값과 formatPx 양자화 동등이다`() {
         val html = GeometryEngineBlockExtractor.committedHtml()
-        val stages = PreviewHtmlBoxParser.parse(html)
+        val stages = PreviewHtmlBoxParser.parse(html, CHROME_STAGE_WRAPPER_GEOMETRY)
         val chromeStages = stages.filter { it.isChrome }
         assertWithMessage("chrome stage 수가 120(밀도5 x 변형12 x Light/Dark2) 이 아니다")
             .that(chromeStages).hasSize(120)
@@ -98,8 +111,9 @@ class DesignPreviewGeometryEngineBaseEquivalenceGateTest {
                     )
                 } else {
                     assertWithMessage("stage=$s 섹션 모드가 centeredBlock 이 아니다").that(section.mode).isEqualTo("centeredBlock")
-                    assertWithMessage("stage=$s centeredBlock rootBoxes 수가 6(badge+appbar 제목 hoisted+icon+title+sub+fab) 가 아니다")
-                        .that(stage.rootBoxes).hasSize(6)
+                    assertWithMessage(
+                        "stage=$s centeredBlock rootBoxes 수가 7(badge+statusbar+appbar+icon+title+sub+fab) 가 아니다"
+                    ).that(stage.rootBoxes).hasSize(7)
 
                     checkedElements += assertAddressedRowGeometryMatches(
                         where = "stage=$s",

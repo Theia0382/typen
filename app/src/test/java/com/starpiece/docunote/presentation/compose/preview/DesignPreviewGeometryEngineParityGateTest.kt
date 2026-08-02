@@ -144,7 +144,7 @@ class DesignPreviewGeometryEngineParityGateTest {
                         if (variant == ChromeStageVariant.LIBRARY_EMPTY) {
                             assertWithMessage("$where — 섹션 모드가 centeredBlock 이 아니다")
                                 .that(jsSection.mode).isEqualTo("centeredBlock")
-                            val centerY = profile.logicalHeightDp / 2.0
+                            val centerY = DesignPreviewGeometryReference.centerY(profile.densityDpi, profile.logicalHeightDp)
                             var y = DesignPreviewGeometryReference.centeredBlockTopDp(
                                 centerY,
                                 records.contentRecords,

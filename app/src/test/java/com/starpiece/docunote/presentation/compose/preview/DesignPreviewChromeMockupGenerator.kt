@@ -68,8 +68,17 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     private val TOOLBAR_LEFT_DP = profile.logicalWidthDp - TOOLBAR_WIDTH_DP
     private val FULL_HEIGHT_DP = profile.logicalHeightDp
 
-    /** Editor 3패널 높이 — 전고 − AppBar 밴드. */
-    private val EDITOR_PANEL_HEIGHT_DP = FULL_HEIGHT_DP - APPBAR_HEIGHT_DP
+    /**
+     * Editor 3패널 시작 y — 상태바+AppBar 밴드 하단(프레임 미러 스테이지 콘텐츠 원점, 밀도별
+     * [DesignPreviewGeometryReference.appBarBandDp]).
+     */
+    private val EDITOR_PANEL_TOP_DP = DesignPreviewGeometryReference.appBarBandDp(profile.densityDpi)
+
+    /**
+     * Editor 3패널 높이 — 전고 − 상태바+AppBar 밴드. [EDITOR_PANEL_TOP_DP] 와 같은 밴드 값에서
+     * 파생하는 짝이라 항상 원자적으로 함께 바뀐다(한쪽만 옮기면 패널 하단이 프레임을 넘긴다).
+     */
+    private val EDITOR_PANEL_HEIGHT_DP = FULL_HEIGHT_DP - EDITOR_PANEL_TOP_DP
 
     /**
      * 스크롤 없는 탭(HOME/DRAW) 계열 [variant] 의 실측 콘텐츠 체인 종단(패널-상대 y, dp) —
@@ -244,11 +253,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         private const val LIBRARY_GRID_GAP_DP = 12.0
 
-        /** M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유 (SSoT hoist). */
-        private const val APPBAR_HEIGHT_DP = 64.0
-
-        /** Editor 3패널 시작 y — AppBar 밴드 하단. */
-        private const val EDITOR_PANEL_TOP_DP = APPBAR_HEIGHT_DP
+        /**
+         * M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유. SSoT 는
+         * [DesignPreviewGeometryReference.APPBAR_HEIGHT_DP](밀도 인자를 다루는 참조 모델), 여기서는
+         * 그 값을 소비만 한다(복제 방지).
+         */
+        private const val APPBAR_HEIGHT_DP = DesignPreviewGeometryReference.APPBAR_HEIGHT_DP
 
         internal const val TAB_ROW_HEIGHT_DP = 48.0
 
@@ -770,7 +780,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(".chrome-badge-fs { display: none; }")
         appendLine(".chrome-panel { position: absolute; top: 0; box-sizing: border-box; }")
         appendLine(
-            "/* Editor 3패널 인스턴스는 인라인 top(AppBar 밴드 높이 오프셋)으로 이 top:0 을 " +
+            "/* Editor 3패널 인스턴스는 인라인 top(상태바+AppBar 밴드 높이 오프셋)으로 이 top:0 을 " +
                 "오버라이드한다. */"
         )
         appendLine(
@@ -1011,8 +1021,17 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "white-space: nowrap; overflow: hidden; text-overflow: ellipsis; " +
                 "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
+        // 상태바 밴드 — 프레임 최상단(top:0/left:0 은 전 밀도 공통 CSS 기본값), height 만
+        // 밀도별 인라인으로 갈린다(D123=B). 프레임 미러 스테이지(appbar emit 스테이지)만
+        // emit 한다 — OVERLAYS(카탈로그)는 상태바 개념이 부적용이라 이 div 를 emit하지 않는다.
         appendLine(
-            ".chrome-appbar { position: absolute; box-sizing: border-box; top: 0; left: 0; " +
+            ".chrome-statusbar { position: absolute; top: 0; left: 0; box-sizing: border-box; " +
+                "background: var(--md-sys-color-surface-variant); }"
+        )
+        // AppBar top 은 상태바 밴드 신설로 밀도별 값(inset(d))으로 갈라져 전역 CSS 규칙(top:0)
+        // 대신 인스턴스 인라인으로 emit 한다(D123=B) — left 는 전 밀도 공통이라 CSS 잔류.
+        appendLine(
+            ".chrome-appbar { position: absolute; box-sizing: border-box; left: 0; " +
                 "background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); " +
                 "display: flex; align-items: center; }"
         )
@@ -1190,6 +1209,21 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     // ===== Editor AppBar + Toolbar 4탭 — 전체 Editor chrome shell =====
 
     /**
+     * 프레임 미러 스테이지(appbar emit 스테이지) 전용 상태바 밴드 div — 프레임 최상단
+     * `top:0/left:0`(CSS 기본값)에 밀도별 높이([DesignPreviewGeometryReference.STATUS_BAR_INSET_DP])만
+     * 인라인으로 싣는다. emit 순서는 badge 다음·appbar 앞으로 고정한다(프레임 chrome 이 콘텐츠보다
+     * 앞선다는 기존 규약 승계). `OVERLAYS`(컴포넌트 카탈로그)는 이 함수를 호출하지 않는다 — 그
+     * 스테이지는 appbar 를 emit하지 않아 상태바 개념도 부적용이다.
+     */
+    private fun StringBuilder.statusBar() {
+        val insetDp = DesignPreviewGeometryReference.STATUS_BAR_INSET_DP.getValue(profile.densityDpi)
+        appendLine(
+            "<div class=\"chrome-statusbar\" style=\"width:${profile.logicalWidthDp.px()}; " +
+                "height:${insetDp.px()};\"></div>"
+        )
+    }
+
+    /**
      * Editor AppBar 밴드 하나를 단일 중첩 subtree(단일 [appendLine])로 emit 한다 — 뒤로가기 ·
      * title("새 문서", 실 SSoT [DefaultFileNameGeneratorImpl] 직접 read) · Undo/Redo(disabled) ·
      * 더보기. 저장 spinner 는 도달 불가 상태라 미표현, overflow 메뉴는 default 닫힘이라 미표현.
@@ -1201,6 +1235,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val navLeft = appbarPaddingDp + (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
         val titleLeft = appbarPaddingDp + ICON_BUTTON_SLOT_DP
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0
+        // AppBar 자신은 상태바 밴드 아래(top:inset(d))에서 시작한다 — 내부 아이콘/타이틀
+        // 배치(navTop/titleTop)는 AppBar 자기 높이(64dp) 기준 상대 좌표라 이 top 이동과 무관하다.
+        val statusBarInsetDp = DesignPreviewGeometryReference.STATUS_BAR_INSET_DP.getValue(profile.densityDpi)
         // trailing 산식 — k=0 overflow, 1 Redo, 2 Undo (우단 기준, 프레임 폭 SSoT 직접 참조).
         fun trailingLeft(k: Int): Double =
             profile.logicalWidthDp - appbarPaddingDp - (k + 1) * ICON_BUTTON_SLOT_DP +
@@ -1208,7 +1245,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         appendLine(
             "<div class=\"chrome-appbar\" style=\"width:${profile.logicalWidthDp.px()}; " +
-                "height:${APPBAR_HEIGHT_DP.px()};\">" +
+                "height:${APPBAR_HEIGHT_DP.px()}; top:${statusBarInsetDp.px()};\">" +
                 "<div class=\"chrome-icon-btn\" style=\"left:${navLeft.px()}; top:${navTop.px()}; " +
                 "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()};\">←</div>" +
                 "<div class=\"chrome-value\" style=\"left:${titleLeft.px()}; top:${titleTop.px()}; " +
@@ -1230,10 +1267,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     }
 
     private fun editorShell(activeTab: ChromeTab, tabContentHtml: String): String = buildString {
-        // AppBar 밴드 (full-width, 높이 64dp) — 시각 순서상 3패널보다 선두에 emit.
+        // 상태바 밴드 → AppBar 밴드(full-width, 높이 64dp) 순 — 시각 순서상 3패널보다 선두에 emit.
+        statusBar()
         append(editorAppBar())
 
-        // 좌측: 페이지 썸네일 패널 (120dp) — top/height 는 AppBar 밴드 하단부터.
+        // 좌측: 페이지 썸네일 패널 (120dp) — top/height 는 상태바+AppBar 밴드 하단부터.
         appendLine(
             "<div class=\"chrome-panel chrome-thumb\" style=\"left:${0.0.px()}; " +
                 "top:${EDITOR_PANEL_TOP_DP.px()}; width:${THUMB_PANEL_WIDTH_DP.px()}; " +
@@ -2458,14 +2496,18 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * `W − appbarPaddingDp − ICON_BUTTON_SLOT_DP + (ICON_BUTTON_SLOT_DP − ICON_BUTTON_VISUAL_DP) / 2`
      * (Editor AppBar `trailingLeft(0)` 과 동일 산식).
      *
-     * AppBar 는 top:0/left:0 full-width 밴드(프레임 직속, 폭 = 프레임 폭)이므로 그 폭이 곧
-     * Import 아이콘의 부모 기준 좌표계다 — auto 마진 유동이 아니라 절대 좌표 배치다(C4).
+     * AppBar 는 top:inset(d)/left:0 full-width 밴드(프레임 직속, 폭 = 프레임 폭 — 상태바 밴드
+     * 하단부터 시작, D123=B)이므로 그 폭이 곧 Import 아이콘의 부모 기준 좌표계다 — auto 마진
+     * 유동이 아니라 절대 좌표 배치다(C4).
      */
     private fun libraryAppBar(showImportIcon: Boolean): String {
         val appbarWidthDp = profile.logicalWidthDp
         val appbarPaddingDp = 4.0
         val titleLeft = 16.0
         val titleTop = (APPBAR_HEIGHT_DP - 28.0) / 2.0 // title-large lineHeight 28 — editorAppBar 동형
+        // AppBar 자신은 상태바 밴드 아래(top:inset(d))에서 시작한다 — 내부 배치(titleTop 등)는
+        // AppBar 자기 높이(64dp) 기준 상대 좌표라 이 top 이동과 무관하다.
+        val statusBarInsetDp = DesignPreviewGeometryReference.STATUS_BAR_INSET_DP.getValue(profile.densityDpi)
         val importIcon = if (showImportIcon) {
             val visualLeft = appbarWidthDp - appbarPaddingDp - ICON_BUTTON_SLOT_DP +
                 (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
@@ -2476,7 +2518,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ""
         }
         return "<div class=\"chrome-appbar\" style=\"width:${appbarWidthDp.px()}; " +
-            "height:${APPBAR_HEIGHT_DP.px()};\">" +
+            "height:${APPBAR_HEIGHT_DP.px()}; top:${statusBarInsetDp.px()};\">" +
             "<div class=\"chrome-value\" style=\"left:${titleLeft.px()}; top:${titleTop.px()}; " +
             "font-size: var(--md-sys-typescale-title-large-size); " +
             "line-height: var(--md-sys-typescale-title-large-line-height); " +
@@ -2488,6 +2530,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     // ===== Library 화면 =====
 
     private fun libraryScreen(): String = buildString {
+        statusBar()
         appendLine(libraryAppBar(showImportIcon = true))
 
         data class Card(val name: String, val size: String, val date: String)
@@ -2539,7 +2582,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val bottomResidueDp = cardHeight * 0.28 - metaReservedTopDp
         val metaReservedDp = metaReservedTopDp + bottomResidueDp
         val thumbHeight = cardHeight - metaReservedDp
-        val top = APPBAR_HEIGHT_DP + LIBRARY_GRID_GAP_DP
+        // 카드 목록의 콘텐츠 원점 — 상태바+AppBar 밴드 하단(밀도별, D123=B).
+        val top = DesignPreviewGeometryReference.appBarBandDp(profile.densityDpi) + LIBRARY_GRID_GAP_DP
         for ((index, item) in items.withIndex()) {
             val x = LIBRARY_GRID_GAP_DP + index * (cardWidth + LIBRARY_GRID_GAP_DP)
             appendLine(
@@ -2609,14 +2653,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     internal fun libraryEmptyState(recorderOut: ((RowRecorder) -> Unit)? = null): String {
         val recorder = RowRecorder()
         val html = buildString {
+            statusBar()
             appendLine(libraryAppBar(showImportIcon = false))
 
             // 아이콘(80dp) + spacer(16) + 제목(headlineSmall 자연 라인박스) + spacer(8) +
             // 부제(bodyMedium 자연 라인박스) 수직 블록 전체를 centerY 기준으로 센터링한다
-            // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러 —
-            // 중앙 배치 산술 자체(centerX/centerY = 프레임 절반)는 기존 그대로 유지).
+            // (`LibraryEmptyState.kt:58-74` `Column(verticalArrangement = Center)` 자식 시퀀스 미러).
+            // centerY 는 프레임 전체 절반이 아니라 상태바+AppBar 밴드 아래 가시 영역의 중점이다
+            // (D123=B — SSoT [DesignPreviewGeometryReference.centerY]).
             val centerX = profile.logicalWidthDp / 2.0
-            val centerY = FULL_HEIGHT_DP / 2.0
+            val centerY = DesignPreviewGeometryReference.centerY(profile.densityDpi, FULL_HEIGHT_DP)
             val iconSizeDp = 80.0
             val iconTitleGapDp = 16.0
             val titleHeightDp = DesignPreviewGeometryReference.naturalLineBoxDp(

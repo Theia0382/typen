@@ -93,12 +93,20 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         val panelHeightPx: String
     )
 
+    // panelTopPx/panelHeightPx — 상태바+AppBar 밴드(D123=B) x 밀도 배율. 상태바 인셋은
+    // DesignPreviewGeometryReference.STATUS_BAR_INSET_DP 손계산과 동형(재유도 아닌 독립 계산):
+    // 240=(30.0+64.0)×1.5=141.00 · 280=(30.286+64.0)×1.75=165.0005→165.00 ·
+    // 320=(30.0+64.0)×2.0=188.00 · 360=(272/9+64.0)×2.25=212.00(정확) ·
+    // 420=(30.095+64.0)×2.625=246.999375→247.00. panelHeightPx = (logicalHeightDp − 위 dp) ×
+    // 배율: 240=(1232.0−94.0)×1.5=1707.00 · 280=(1056.0−94.286)×1.75=1682.9995→1683.00 ·
+    // 320=(924.0−94.0)×2.0=1660.00 · 360=(821.0−272/9)×2.25=1635.25(정확) ·
+    // 420=(704.0−94.095)×2.625=1601.000625→1601.00.
     private val DENSITY_KEYSTONE_TABLE = listOf(
-        DensityKeystone(240, "2959.50px", "1848.00px", "2959.50px", "2599.50px", "96.00px", "1752.00px"),
-        DensityKeystone(280, "2959.25px", "1848.00px", "2959.25px", "2539.25px", "112.00px", "1736.00px"),
-        DensityKeystone(320, "2960.00px", "1848.00px", "2960.00px", "2480.00px", "128.00px", "1720.00px"),
-        DensityKeystone(360, "2958.75px", "1847.25px", "2958.75px", "2418.75px", "144.00px", "1703.25px"),
-        DensityKeystone(420, "2958.38px", "1848.00px", "2958.38px", "2328.38px", "168.00px", "1680.00px")
+        DensityKeystone(240, "2959.50px", "1848.00px", "2959.50px", "2599.50px", "141.00px", "1707.00px"),
+        DensityKeystone(280, "2959.25px", "1848.00px", "2959.25px", "2539.25px", "165.00px", "1683.00px"),
+        DensityKeystone(320, "2960.00px", "1848.00px", "2960.00px", "2480.00px", "188.00px", "1660.00px"),
+        DensityKeystone(360, "2958.75px", "1847.25px", "2958.75px", "2418.75px", "212.00px", "1635.25px"),
+        DensityKeystone(420, "2958.38px", "1848.00px", "2958.38px", "2328.38px", "247.00px", "1601.00px")
     )
 
     @Test
@@ -117,9 +125,9 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             assertThat(generatedHtml).contains("width:${k.appbarWidthPx};")
             // Toolbar 패널 left(inline) — 논리 폭 − 240dp 를 이 밀도 배율로 환산한 값.
             assertThat(generatedHtml).contains("left:${k.toolbarLeftPx};")
-            // Editor 3패널 top(inline) — AppBar 밴드 높이(64dp)의 이 밀도 배율 환산값.
+            // Editor 3패널 top(inline) — 상태바+AppBar 밴드 높이의 이 밀도 배율 환산값(D123=B).
             assertThat(generatedHtml).contains("top:${k.panelTopPx};")
-            // Editor 3패널 height(inline) — 전고 − AppBar 밴드의 이 밀도 배율 환산값.
+            // Editor 3패널 height(inline) — 전고 − 상태바+AppBar 밴드의 이 밀도 배율 환산값.
             assertThat(generatedHtml).contains("height:${k.panelHeightPx};")
         }
     }
@@ -142,28 +150,33 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         val heightPx: String
     )
 
+    // topPx — Library 카드 목록 콘텐츠 원점(상태바+AppBar 밴드 하단, D123=B) + LIBRARY_GRID_GAP_DP(12dp)
+    // 를 밀도 배율로 환산한 값(생성기 상수 재유도 아닌 독립 손계산 — DesignPreviewGeometryReference.
+    // STATUS_BAR_INSET_DP 와 동형 계산): 240=(94.0+12.0)×1.5=159.00 · 280=(94.286+12.0)×1.75=
+    // 186.0005→186.00 · 320=(94.0+12.0)×2.0=212.00 · 360=(272/9+12.0)×2.25=239.00(정확) ·
+    // 420=(94.095+12.0)×2.625=278.499375→278.50.
     private val LIBRARY_CARD_TABLE = listOf(
         // 240dpi — cols=11, cardWidthDp=166.2727... → 249.41px(×1.5)
-        LibraryCardGeometry(240, "18.00px", "114.00px", "249.41px", "349.17px"),
-        LibraryCardGeometry(240, "285.41px", "114.00px", "249.41px", "349.17px"),
-        LibraryCardGeometry(240, "552.82px", "114.00px", "249.41px", "349.17px"),
+        LibraryCardGeometry(240, "18.00px", "159.00px", "249.41px", "349.17px"),
+        LibraryCardGeometry(240, "285.41px", "159.00px", "249.41px", "349.17px"),
+        LibraryCardGeometry(240, "552.82px", "159.00px", "249.41px", "349.17px"),
         // 280dpi(기본점) — cols=9, cardWidthDp=174.5556... → 305.47px(×1.75, UDQ-7=A 전 밀도
         // 일괄 — 기본점도 260dp 고정 손배치가 아니라 이 산식의 한 점).
-        LibraryCardGeometry(280, "21.00px", "133.00px", "305.47px", "427.66px"),
-        LibraryCardGeometry(280, "347.47px", "133.00px", "305.47px", "427.66px"),
-        LibraryCardGeometry(280, "673.94px", "133.00px", "305.47px", "427.66px"),
+        LibraryCardGeometry(280, "21.00px", "186.00px", "305.47px", "427.66px"),
+        LibraryCardGeometry(280, "347.47px", "186.00px", "305.47px", "427.66px"),
+        LibraryCardGeometry(280, "673.94px", "186.00px", "305.47px", "427.66px"),
         // 320dpi — cols=8, cardWidthDp=171.5 → 343.00px(×2.0, 정수 배율이라 소수점 없음)
-        LibraryCardGeometry(320, "24.00px", "152.00px", "343.00px", "480.20px"),
-        LibraryCardGeometry(320, "391.00px", "152.00px", "343.00px", "480.20px"),
-        LibraryCardGeometry(320, "758.00px", "152.00px", "343.00px", "480.20px"),
+        LibraryCardGeometry(320, "24.00px", "212.00px", "343.00px", "480.20px"),
+        LibraryCardGeometry(320, "391.00px", "212.00px", "343.00px", "480.20px"),
+        LibraryCardGeometry(320, "758.00px", "212.00px", "343.00px", "480.20px"),
         // 360dpi — cols=7, cardWidthDp=174.142857... → 391.82px(×2.25)
-        LibraryCardGeometry(360, "27.00px", "171.00px", "391.82px", "548.55px"),
-        LibraryCardGeometry(360, "445.82px", "171.00px", "391.82px", "548.55px"),
-        LibraryCardGeometry(360, "864.64px", "171.00px", "391.82px", "548.55px"),
+        LibraryCardGeometry(360, "27.00px", "239.00px", "391.82px", "548.55px"),
+        LibraryCardGeometry(360, "445.82px", "239.00px", "391.82px", "548.55px"),
+        LibraryCardGeometry(360, "864.64px", "239.00px", "391.82px", "548.55px"),
         // 420dpi — cols=6, cardWidthDp=173.833333... → 456.31px(×2.625)
-        LibraryCardGeometry(420, "31.50px", "199.50px", "456.31px", "638.84px"),
-        LibraryCardGeometry(420, "519.31px", "199.50px", "456.31px", "638.84px"),
-        LibraryCardGeometry(420, "1007.13px", "199.50px", "456.31px", "638.84px")
+        LibraryCardGeometry(420, "31.50px", "278.50px", "456.31px", "638.84px"),
+        LibraryCardGeometry(420, "519.31px", "278.50px", "456.31px", "638.84px"),
+        LibraryCardGeometry(420, "1007.13px", "278.50px", "456.31px", "638.84px")
     )
 
     @Test

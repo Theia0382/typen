@@ -104,9 +104,17 @@ class DesignPreviewContainmentGateTest : BaseTest() {
             ".chrome-tab { position: absolute; top: 0;"
         ),
         ClassGeometryPin(
-            "chrome-appbar",
+            "chrome-statusbar",
             PreviewHtmlBoxParser.BoxGeometry(top = 0.0, left = 0.0),
-            "top: 0; left: 0;"
+            ".chrome-statusbar { position: absolute; top: 0; left: 0;"
+        ),
+        ClassGeometryPin(
+            // top 은 상태바 밴드 신설로 밀도별 값(D123=B)이라 class 기본값(오버레이 테이블)에는
+            // 없다 — 실 인스턴스가 항상 인라인 top 을 갖고(overlaidBy 가 우선), 별도 인스턴스
+            // top px pin(밀도 5종)이 아래에서 drift 를 봉인한다. left 만 전 밀도 공통 class 기본값.
+            "chrome-appbar",
+            PreviewHtmlBoxParser.BoxGeometry(left = 0.0),
+            ".chrome-appbar { position: absolute; box-sizing: border-box; left: 0;"
         ),
         ClassGeometryPin(
             "chrome-card-thumb",
@@ -468,10 +476,28 @@ class DesignPreviewContainmentGateTest : BaseTest() {
     // ===== class 기하 테이블 — CSS drift pin (D24=A) =====
 
     @Test
-    fun `class 기하 테이블 10종의 CSS 근거 리터럴이 drift 없이 존재한다`() {
+    fun `class 기하 테이블 11종의 CSS 근거 리터럴이 drift 없이 존재한다`() {
         for (pin in CLASS_GEOMETRY_TABLE) {
             assertWithMessage("${pin.className} 의 CSS pin 을 찾지 못했다 — CSS 규칙이 변경되었을 수 있다")
                 .that(generatedHtml).contains(pin.cssLiteralPin)
+        }
+    }
+
+    /**
+     * `chrome-appbar` 인스턴스 top(px) — 상태바 밴드 신설로 top 이 밀도별 값(inset(d))으로
+     * 갈라져 전역 CSS 규칙(구 `top: 0;`)이 아니라 인스턴스 인라인으로 emit 된다(D123=B). 손계산
+     * 독립 리터럴이다 — [DesignPreviewGeometryReference.appBarBandDp] 를 재유도하지 않고 밀도별
+     * 상태바 inset(dp) x 배율을 직접 계산한다(D24=A 규율 승계).
+     */
+    private val CHROME_APPBAR_TOP_PX = mapOf(
+        240 to "45.00px", 280 to "53.00px", 320 to "60.00px", 360 to "68.00px", 420 to "79.00px"
+    )
+
+    @Test
+    fun `chrome-appbar 인스턴스 top px 리터럴이 밀도별 상태바 inset 손계산과 drift 없이 존재한다`() {
+        for ((densityDpi, topPx) in CHROME_APPBAR_TOP_PX) {
+            assertWithMessage("chrome-appbar 인스턴스 top(${densityDpi}dpi=$topPx) 리터럴을 찾지 못했다")
+                .that(generatedHtml).contains("top:$topPx;")
         }
     }
 

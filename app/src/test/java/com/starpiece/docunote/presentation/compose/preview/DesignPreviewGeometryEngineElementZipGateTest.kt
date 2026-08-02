@@ -31,10 +31,11 @@ import org.junit.Test
  *
  * # centeredBlock 직속 자식 구성 pin
  *
- * `stagePair` 의 badge, `libraryAppBar` 래퍼(둘 다 recorder 미등록)가 등록 3행(icon/title/
- * subtitle) 앞에, `chrome-fab` 이 뒤에 온다 — 생성기의 서수 오프셋 상수(2)가 근거하는 실 DOM
- * 구성 `[badge, appbar, icon, title, sub, fab]` 을 여기서 직접 pin 해, "래퍼 1개 투과 ==
- * 래퍼 1슬롯" 우연 일치 논증(EN-6 KDoc)을 기계 단언으로 대체한다.
+ * `stagePair` 의 badge, `statusBar`, `libraryAppBar` 래퍼(셋 다 recorder 미등록)가 등록 3행
+ * (icon/title/subtitle) 앞에, `chrome-fab` 이 뒤에 온다 — 생성기의 서수 오프셋 상수(3, D123=B
+ * 상태바 밴드 신설로 2→3)가 근거하는 실 DOM 구성 `[badge, statusbar, appbar, icon, title, sub,
+ * fab]` 을 여기서 직접 pin 해, "래퍼 N개 투과 == 래퍼 N슬롯" 우연 일치 논증(EN-6 KDoc)을 기계
+ * 단언으로 대체한다.
  */
 class DesignPreviewGeometryEngineElementZipGateTest {
 
@@ -87,10 +88,12 @@ class DesignPreviewGeometryEngineElementZipGateTest {
                     ).that(registered).isEqualTo(panel.children.size)
                 } else {
                     panel = stages[s]
-                    assertWithMessage("stage=$s centeredBlock 실 DOM 직속 자식 수가 6이 아니다")
-                        .that(panel.children).hasSize(6)
-                    val expectedClasses =
-                        listOf("chrome-badge", "chrome-appbar", "chrome-empty-icon", "chrome-value", "chrome-sublabel", "chrome-fab")
+                    assertWithMessage("stage=$s centeredBlock 실 DOM 직속 자식 수가 7이 아니다")
+                        .that(panel.children).hasSize(7)
+                    val expectedClasses = listOf(
+                        "chrome-badge", "chrome-statusbar", "chrome-appbar", "chrome-empty-icon",
+                        "chrome-value", "chrome-sublabel", "chrome-fab"
+                    )
                     expectedClasses.forEachIndexed { index, cls ->
                         assertWithMessage("stage=$s centeredBlock 직속 자식[$index] 이 $cls 가 아니다")
                             .that(panel.children[index].classes).contains(cls)
