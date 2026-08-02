@@ -7882,9 +7882,11 @@ var DocunoteGeometryEngine = (function () {
   // 재기입하기 직전의 style.top/style.height 문자열을 그대로 보관했다가 그대로 되쓴다
   // (인라인 선언이 없던 요소는 빈 문자열이 복원되어 CSS class 값으로 되돌아간다).
   // 기준점 복원 캐시는 top/height 뿐 아니라 인라인 line-height 문자열도 함께 보관한다
-  // (다중 줄 잉크 인라인 기입의 왕복 대상 — kids 캐시 확장 선례와 동형).
+  // (다중 줄 잉크 인라인 기입의 왕복 대상 — kids 캐시 확장 선례와 동형). `el` null
+  // 가드는 두지 않는다 — 전 호출 경로가 `addressedEl` 의 fail-loud 검증을 이미
+  // 통과한 뒤에만 도달해, 이 함수 안에서 되풀이하는 가드는 항상 통과만 하는 도달
+  // 불가 코드였다(`setKidHeight` 무가드 선례와 동형).
   function cacheBox(el) {
-    if (!el) { throw new Error('geometry-engine: addressed element missing'); }
     if (!el.hasOwnProperty('__dnT')) {
       el.__dnT = el.style.top;
       el.__dnH = el.style.height;
@@ -7893,7 +7895,6 @@ var DocunoteGeometryEngine = (function () {
   }
 
   function restoreBox(el) {
-    if (!el) { throw new Error('geometry-engine: addressed element missing'); }
     if (el.hasOwnProperty('__dnT')) {
       el.style.top = el.__dnT;
       el.style.height = el.__dnH;
@@ -7903,9 +7904,9 @@ var DocunoteGeometryEngine = (function () {
 
   // lineHeight 가 undefined 면 인라인 line-height 를 건드리지 않는다(스위치 title/subtitle
   // 밖의 일반 setBox 호출부는 이 인자를 넘기지 않아 기존 동작이 그대로 보존된다). null 이면
-  // 인라인 값을 비워 CSS class 기본값(자연 라인박스)으로 되돌린다.
+  // 인라인 값을 비워 CSS class 기본값(자연 라인박스)으로 되돌린다. `el` null 가드는
+  // [cacheBox] 와 동일 근거로 두지 않는다.
   function setBox(el, top, height, lineHeight) {
-    if (!el) { throw new Error('geometry-engine: addressed element missing'); }
     cacheBox(el);
     el.style.top = top + 'px';
     if (height !== null && height !== undefined) { el.style.height = height + 'px'; }

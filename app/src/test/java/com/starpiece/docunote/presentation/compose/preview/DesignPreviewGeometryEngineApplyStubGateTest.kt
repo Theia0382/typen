@@ -185,8 +185,15 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
      * 스코프는 재기입 대상 전수다 — 탭 밴드(원본에 인라인 top 선언이 없어 빈 문자열 복원까지
      * 검증), switchRow 4요소(track/thumb restoreBox 경로 포함), 나머지 행 `els[]`,
      * centeredBlock. 왕복은 산식과 무관한 문자열 동일성이라 특수 산식 행을 제외할 이유가 없다.
-     * `els[k].kids`(segmented 중첩 셀, D74=A)가 있으면 그 요소의 실 DOM 직속 자식
+     * `els[k].kids`(segmented 중첩 셀)가 있으면 그 요소의 실 DOM 직속 자식
      * (`el.children[ci]`)도 같은 key 스킴에 `'k' + ci` 접미를 더해 함께 스냅샷·복원 검증한다.
+     *
+     * 왕복 witness 는 `{top, height}` 뿐 아니라 **`lineHeight`** 도 스냅샷·복원 검증한다 —
+     * `cacheBox`/`restoreBox`(엔진 생성기)가 `__dnLh` 로 인라인 `line-height` 문자열까지
+     * 캐시·복원하므로, 이 왕복 검증이 top/height 만 대조하면 line-height 왕복 결함(예:
+     * switchRow title/subEl 의 다중 줄 인라인 값이 fsBase 복귀 후 원본 빈 문자열로 돌아오지
+     * 않는 결함)이 이 축을 통과한 채 남을 수 있었다. 인라인 미보유 요소는 빈 문자열이
+     * 그대로 캡처·비교돼 "원래도 없었다"는 사실 자체가 왕복 대상이 된다.
      */
     private val snapshotVerifierJs = """
         function __captureOriginal(includeCentered) {
@@ -205,7 +212,7 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
               for (t = 0; t < section.tabs.length; t++) {
                 var tabO = section.tabs[t].els[0].o;
                 var tabEl = toolbar.children[tabO];
-                snapshot['s' + s + 'o' + tabO] = { top: tabEl.style.top, height: tabEl.style.height };
+                snapshot['s' + s + 'o' + tabO] = { top: tabEl.style.top, height: tabEl.style.height, lineHeight: tabEl.style.lineHeight };
               }
               var r, k;
               for (r = 0; r < section.rows.length; r++) {
@@ -213,13 +220,13 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 for (k = 0; k < row.els.length; k++) {
                   var o = row.els[k].o;
                   var el = toolbar.children[o];
-                  snapshot['s' + s + 'o' + o] = { top: el.style.top, height: el.style.height };
+                  snapshot['s' + s + 'o' + o] = { top: el.style.top, height: el.style.height, lineHeight: el.style.lineHeight };
                   if (row.els[k].kids) {
                     var j;
                     for (j = 0; j < row.els[k].kids.length; j++) {
                       var ci = row.els[k].kids[j].ci;
                       var kidEl = el.children[ci];
-                      snapshot['s' + s + 'o' + o + 'k' + ci] = { top: kidEl.style.top, height: kidEl.style.height };
+                      snapshot['s' + s + 'o' + o + 'k' + ci] = { top: kidEl.style.top, height: kidEl.style.height, lineHeight: kidEl.style.lineHeight };
                     }
                   }
                 }
@@ -231,7 +238,7 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 for (kk = 0; kk < crow.els.length; kk++) {
                   var co = crow.els[kk].o;
                   var cel = stageEl.children[co];
-                  snapshot['c' + s + 'o' + co] = { top: cel.style.top, height: cel.style.height };
+                  snapshot['c' + s + 'o' + co] = { top: cel.style.top, height: cel.style.height, lineHeight: cel.style.lineHeight };
                 }
               }
             }
@@ -260,8 +267,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 var tabKey = 's' + s + 'o' + tabO;
                 var tabExpected = snapshot[tabKey];
                 checked++;
-                if (tabEl.style.top !== tabExpected.top || tabEl.style.height !== tabExpected.height) {
-                  mismatches.push(tabKey + ' top=' + tabEl.style.top + '(exp ' + tabExpected.top + ') height=' + tabEl.style.height + '(exp ' + tabExpected.height + ')');
+                if (tabEl.style.top !== tabExpected.top || tabEl.style.height !== tabExpected.height || tabEl.style.lineHeight !== tabExpected.lineHeight) {
+                  mismatches.push(tabKey + ' top=' + tabEl.style.top + '(exp ' + tabExpected.top + ') height=' + tabEl.style.height + '(exp ' + tabExpected.height + ') lineHeight=' + tabEl.style.lineHeight + '(exp ' + tabExpected.lineHeight + ')');
                 }
               }
               var r, k;
@@ -273,8 +280,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                   var key = 's' + s + 'o' + o;
                   var expected = snapshot[key];
                   checked++;
-                  if (el.style.top !== expected.top || el.style.height !== expected.height) {
-                    mismatches.push(key + ' top=' + el.style.top + '(exp ' + expected.top + ') height=' + el.style.height + '(exp ' + expected.height + ')');
+                  if (el.style.top !== expected.top || el.style.height !== expected.height || el.style.lineHeight !== expected.lineHeight) {
+                    mismatches.push(key + ' top=' + el.style.top + '(exp ' + expected.top + ') height=' + el.style.height + '(exp ' + expected.height + ') lineHeight=' + el.style.lineHeight + '(exp ' + expected.lineHeight + ')');
                   }
                   if (row.els[k].kids) {
                     var j;
@@ -284,8 +291,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                       var kidKey = key + 'k' + ci;
                       var kidExpected = snapshot[kidKey];
                       checked++;
-                      if (kidEl.style.top !== kidExpected.top || kidEl.style.height !== kidExpected.height) {
-                        mismatches.push(kidKey + ' top=' + kidEl.style.top + '(exp ' + kidExpected.top + ') height=' + kidEl.style.height + '(exp ' + kidExpected.height + ')');
+                      if (kidEl.style.top !== kidExpected.top || kidEl.style.height !== kidExpected.height || kidEl.style.lineHeight !== kidExpected.lineHeight) {
+                        mismatches.push(kidKey + ' top=' + kidEl.style.top + '(exp ' + kidExpected.top + ') height=' + kidEl.style.height + '(exp ' + kidExpected.height + ') lineHeight=' + kidEl.style.lineHeight + '(exp ' + kidExpected.lineHeight + ')');
                       }
                     }
                   }
@@ -301,8 +308,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                   var ckey = 'c' + s + 'o' + co;
                   var cexpected = snapshot[ckey];
                   checked++;
-                  if (cel.style.top !== cexpected.top || cel.style.height !== cexpected.height) {
-                    mismatches.push(ckey + ' top=' + cel.style.top + '(exp ' + cexpected.top + ') height=' + cel.style.height + '(exp ' + cexpected.height + ')');
+                  if (cel.style.top !== cexpected.top || cel.style.height !== cexpected.height || cel.style.lineHeight !== cexpected.lineHeight) {
+                    mismatches.push(ckey + ' top=' + cel.style.top + '(exp ' + cexpected.top + ') height=' + cel.style.height + '(exp ' + cexpected.height + ') lineHeight=' + cel.style.lineHeight + '(exp ' + cexpected.lineHeight + ')');
                   }
                 }
               }

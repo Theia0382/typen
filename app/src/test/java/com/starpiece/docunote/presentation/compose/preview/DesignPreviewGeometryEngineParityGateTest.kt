@@ -107,6 +107,14 @@ class DesignPreviewGeometryEngineParityGateTest {
      */
     private val TAB_ROW_DIVIDER_HEIGHT_DP = 1.0
 
+    /**
+     * 탭 밴드와 콘텐츠 영역은 서로 다른 [RowRecorder] 인스턴스라 서수가 각자 0부터 시작한다 —
+     * 실 DOM 은 탭 4개(탭당 1 요소)가 콘텐츠보다 먼저 emit 되므로, GEO `els[].o` 는 콘텐츠 행의
+     * [RowElement.ordinal] 에 이 오프셋을 더한 값이다(엔진 생성기 `toolbarPanelSection` 의
+     * `tabElementOffset` 과 동일 리터럴 손전사, R6).
+     */
+    private val CONTENT_ELEMENT_ORDINAL_OFFSET = 4
+
     /** [slot] 이 [fs]/[densityDpi] 에서 차지하는 높이(dp) — 참조 object 의 산식을 직접 소비한다(테스트 로컬 사본 없음). */
     private fun textSlotHeightDp(slot: RowTextSlot, fs: Double, densityDpi: Int): Double =
         DesignPreviewGeometryReference.textSlotHeightDp(slot, fs, densityDpi)
@@ -326,5 +334,148 @@ class DesignPreviewGeometryEngineParityGateTest {
         assertWithMessage("검사된 kids 셀 수가 정확 총량 pin(1530) 과 다르다").that(comparedKidsCells).isEqualTo(1530)
         assertWithMessage("독립 리터럴 앵커가 실행되지 않았다 — 대상 조합(fs=1.0/240dpi/DRAW_DEFAULT) 이 유실됐다")
             .that(independentKidsAnchorChecked).isTrue()
+    }
+
+    /**
+     * [expectedTopDp]([rowTopWithCenterOffDp] + `elementDyDp`)와 [actualTopPx]([scalePxPerDp]
+     * 배율 적용 JS 엔진 산출)가 동등한지 판정하는 본체 — 실 판정(아래)과 위조 dy
+     * 자기검증(아래)이 이 함수 하나를 공유한다.
+     */
+    private fun elementTopMatches(expectedTopDp: Double, actualTopPx: Double, scalePxPerDp: Double): Boolean =
+        actualTopPx == expectedTopDp * scalePxPerDp
+
+    /**
+     * Parity 게이트의 요소 top 대조 축. [DesignPreviewGeometryReference.elementDyDp] 가
+     * 처음으로 실 소비 축을 얻는다(이전까지는 엔진 생성기 주석 하나("이식 동등성 대조
+     * 대상")에만 그 지위가 적혀 있었을 뿐 어떤 테스트도 실제로 소비하지 않았다).
+     *
+     * # 계급 — fs≠1.0 은 3급 transport 한정
+     *
+     * 이 축은 Kotlin 참조([elementDyDp])와 JS 엔진(`computedEl.top`)을 대조한다 — 두 생산자가
+     * 텍스트 top([EN-1 compute 산출...] 위 테스트)과 동일한 종류의 **이식 동등성**만 증명한다.
+     * 양쪽이 같은 오류를 공유하면(예: [elementDyDp] 자체가 실기기와 다른 오프셋을 산출해도
+     * 엔진 이식이 그 오식을 충실히 복제했다면) 이 축은 GREEN 이다 — 모델이 실기기와 맞는지는
+     * 1급 실측 축의 몫이다.
+     *
+     * fs=1.0 요소 top 은 이 축이 재유도하지 않는다(스코프 밖) —
+     * [DesignPreviewGeometryEngineElementZipGateTest] 가 이미 **2급 앵커**로(대조 좌변은 커밋
+     * DOM 인라인 top 리터럴 — 생산자는 Kotlin `Cursor` 진행인 생성기, 대조 우변은
+     * `compute(100)` — 생산자는 JS 이식 구현, 서로 다른 두 생산자라 참조 모델을 경유하지
+     * 않는다) 전 45섹션·전 등록 요소의 fs=1.0 top 을 이미 봉인했다 — 이 축을 fs=1.0 에서
+     * 재현하면 같은 계약의 emit-emit 이중화(replica)로 퇴화한다. `EN-4 zip` 을 fs 전건으로
+     * 확장하는 대신(대규모 pin 비용), 3급 축(이 테스트)과 2급 앵커(EN-4 zip, fs=1.0 한정)의
+     * 조합으로 사각을 닫는다.
+     *
+     * # 스코프 — 대표 스테이지 하나 x fs 9토큰
+     *
+     * INSERT_DEFAULT@280dpi 하나로 한정한다(비용 대비) — 이 변형은 swatchRow/iconButtonRow(
+     * 일반 `dyDp` 오프셋)와 shapeGridRow([RowElement.gridRowIndex] > 0 인 격자 셀, `elementDyDp`
+     * 의 격자 오프셋 분기)를 모두 보유해, 한 스테이지 안에서 [elementDyDp] 의 두 분기(일반/격자)
+     * 를 함께 대조한다.
+     */
+    @Test
+    fun `EN-1 요소 top 대조 — 대표 스테이지에서 fs 9토큰 전건이 Kotlin 참조 elementDyDp 와 double 동등이다(fs neq 1_0, 3급 transport)`() {
+        var comparedElements = 0
+        val profile = DesignPreviewProfile.BASE
+        val s = profile.scalePxPerDp
+        val variant = ChromeStageVariant.INSERT_DEFAULT
+        val records = requireNotNull(recordsFor(profile, variant))
+        val densityIndex = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(profile)
+        val variantIndex = ChromeStageVariant.entries.indexOf(variant)
+        val sectionIndex = densityIndex * ChromeStageVariant.entries.size + variantIndex
+
+        RhinoGeometryEngineBridge.withEngine { bridge ->
+            for (fs in DesignPreviewProfile.FONT_SCALES) {
+                if (fs == 1.0) continue // fs=1.0 anchor 는 EN-4 zip(2급) 의 스코프 — 여기서 재현하지 않는다
+                val fsToken = fs.toFontScaleToken()
+                val computed = bridge.compute(fsToken)
+                val jsComputed = requireNotNull(computed[sectionIndex]) { "섹션 $sectionIndex compute($fsToken) 결과가 null 이다" }
+
+                val refBandDp = DesignPreviewGeometryReference.tabBandHeightDp(records.tabRecords, fs)
+                var y = refBandDp + TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP
+                records.contentRecords.forEachIndexed { rowIndex, row ->
+                    val rh = DesignPreviewGeometryReference.rowHeightDp(row, fs, profile.densityDpi)
+                    val lh = DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs, profile.densityDpi)
+                    val centerOff = (lh - rh) / 2.0
+                    val top = y + centerOff
+                    val entry = jsComputed.rows[rowIndex]
+                    val where = "fs=$fs variant=$variant 행=$rowIndex(${row.kind})"
+
+                    if (row.kind != "switchRow") {
+                        val computedByOrdinal = entry.els.associateBy { it.o }
+                        row.elements.forEach { el ->
+                            if (el.heightMode is ElementHeightMode.SwitchRowSpecial) return@forEach
+                            val computedEl = requireNotNull(computedByOrdinal[el.ordinal + CONTENT_ELEMENT_ORDINAL_OFFSET]) {
+                                "$where el=${el.ordinal} — compute($fsToken) els 산출에 이 서수가 없다"
+                            }
+                            val expectedTopDp =
+                                top + DesignPreviewGeometryReference.elementDyDp(row, el, fs, profile.densityDpi)
+                            assertWithMessage("$where el=${el.ordinal} top 불일치(elementDyDp 3급 transport)")
+                                .that(elementTopMatches(expectedTopDp, computedEl.top, s)).isTrue()
+                            comparedElements++
+                        }
+                    }
+                    y = y + DesignPreviewGeometryReference.rowChainAdvanceDp(row, fs, profile.densityDpi) + row.gapAfterDp
+                }
+            }
+        }
+
+        // 정확 총량 pin — INSERT_DEFAULT 콘텐츠 행 요소 수 x fs 8(9 - fs=1.0 제외).
+        assertWithMessage("검사된 요소 수가 정확 총량 pin 과 다르다 — 대표 스테이지 축소 또는 요소 등록 붕괴")
+            .that(comparedElements).isEqualTo(EXPECTED_ELEMENT_TOP_COMPARISONS)
+    }
+
+    /**
+     * 검출력 실증 — [elementDyDp] 산출값에 실경로 위조(+1.0dp)를 주입해도
+     * [elementTopMatches] 가 그 불일치를 실제로 잡는지 확인한다(판정 본체 공유형,
+     * `DesignPreviewApproximationBudgetGateTest` 의 `evaluateCombo(…, ::legacy…)` 와 동형).
+     */
+    @Test
+    fun `자기검증 RED — 요소 dy 를 위조하면 elementTopMatches 가 검출한다`() {
+        val profile = DesignPreviewProfile.BASE
+        val s = profile.scalePxPerDp
+        val variant = ChromeStageVariant.INSERT_DEFAULT
+        val fs = 1.3
+        val records = requireNotNull(recordsFor(profile, variant))
+        val densityIndex = DesignPreviewProfile.DISPLAY_PROFILES.indexOf(profile)
+        val variantIndex = ChromeStageVariant.entries.indexOf(variant)
+        val sectionIndex = densityIndex * ChromeStageVariant.entries.size + variantIndex
+
+        RhinoGeometryEngineBridge.withEngine { bridge ->
+            val computed = bridge.compute(fs.toFontScaleToken())
+            val jsComputed = requireNotNull(computed[sectionIndex])
+
+            val refBandDp = DesignPreviewGeometryReference.tabBandHeightDp(records.tabRecords, fs)
+            var y = refBandDp + TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP
+            var forgedMismatchFound = false
+            var genuineMatchFound = false
+            records.contentRecords.forEachIndexed { rowIndex, row ->
+                val rh = DesignPreviewGeometryReference.rowHeightDp(row, fs, profile.densityDpi)
+                val lh = DesignPreviewGeometryReference.rowLayoutHeightDp(row, fs, profile.densityDpi)
+                val top = y + (lh - rh) / 2.0
+                val entry = jsComputed.rows[rowIndex]
+                if (row.kind != "switchRow") {
+                    val computedByOrdinal = entry.els.associateBy { it.o }
+                    row.elements.forEach { el ->
+                        if (el.heightMode is ElementHeightMode.SwitchRowSpecial) return@forEach
+                        val computedEl = requireNotNull(computedByOrdinal[el.ordinal + CONTENT_ELEMENT_ORDINAL_OFFSET])
+                        val genuineTopDp = top + DesignPreviewGeometryReference.elementDyDp(row, el, fs, profile.densityDpi)
+                        if (elementTopMatches(genuineTopDp, computedEl.top, s)) genuineMatchFound = true
+                        val forgedTopDp = genuineTopDp + 1.0
+                        if (!elementTopMatches(forgedTopDp, computedEl.top, s)) forgedMismatchFound = true
+                    }
+                }
+                y = y + DesignPreviewGeometryReference.rowChainAdvanceDp(row, fs, profile.densityDpi) + row.gapAfterDp
+            }
+            assertWithMessage("정상 dy 대조가 하나도 참이 아니다 — 이 자기검증의 실 판정 축 자체가 무력하다")
+                .that(genuineMatchFound).isTrue()
+            assertWithMessage("위조 dy(+1.0dp) 가 elementTopMatches 에서 구별되지 않는다 — 자기검증 무력")
+                .that(forgedMismatchFound).isTrue()
+        }
+    }
+
+    private companion object {
+        /** INSERT_DEFAULT@280dpi 콘텐츠 행 등록 요소 수 x fs 8토큰(9 − fs=1.0 제외) — census 실측. */
+        const val EXPECTED_ELEMENT_TOP_COMPARISONS = 304
     }
 }

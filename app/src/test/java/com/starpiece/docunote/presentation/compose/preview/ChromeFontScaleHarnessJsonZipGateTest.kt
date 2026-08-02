@@ -260,6 +260,15 @@ class ChromeFontScaleHarnessJsonZipGateTest {
      * `gridRowCount` 9셀(fs 토큰 순)이 [DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT]
      * (표 확정값)와 tolerance 0 으로 zip 일치한다 — F-4 세로 census 표의 손전사 patch 가 커밋
      * JSON(2차 독립 원천, 실기기 세션 직접 산출물)과 갈리지 않는지 상시(기기 없이) 재대조한다.
+     *
+     * **이 등호가 이미 봉인하는 사각**: JSON 과 표 어느 한쪽만 오탈나는 경우(전 fs 일률
+     * 3→2 붕괴 포함) — 두 원천이 갈리면 tolerance 0 등호가 즉시 RED 다. **이 등호가 닫지
+     * 못하는 사각**: JSON 과 표가 **함께** 같은 값으로 오염되는 경우(전사 patch 가 양쪽에
+     * 같은 오탈을 넣는 시나리오) — 이 경우 두 원천이 서로 일치해 이 zip 은 GREEN 인 채로
+     * 남는다. 그 잔여 사각은 두 원천 밖의 제3 원천이 필요하고, fs=1.0 은 아래
+     * `커밋 index.html 의 shapeGrid emit 행 수` 테스트가 그 제3 원천으로 닫는다(fs≠1.0 은
+     * CSS 층 전환이라 DOM 행 수 자체가 자라지 않아 이 접근이 적용되지 않는다 — 그 구간의
+     * 동시 오염 사각은 열려 있다).
      */
     @Test
     fun `JSON gridRowCount 9셀이 SHAPE_GRID_ROW_COUNT 표와 tolerance 0 으로 zip 일치한다`() {
@@ -318,6 +327,83 @@ class ChromeFontScaleHarnessJsonZipGateTest {
         val roleSpValues = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.values.toSet()
         assertWithMessage("boxHeightPx sp 슬롯 키 집합이 typescale fontSize sp 우주와 다르다")
             .that(slotSpValues).isEqualTo(roleSpValues)
+    }
+
+    // ========== fs=1.0 제3 원천 pin — gridRowCount 동시 오염 사각 ==========
+
+    private val stubRoot: DomStubTreeParser.DomStubNode by lazy {
+        DomStubTreeParser.parseBody(GeometryEngineBlockExtractor.committedHtml())
+    }
+
+    private fun collectByClass(
+        node: DomStubTreeParser.DomStubNode,
+        cls: String,
+        out: MutableList<DomStubTreeParser.DomStubNode>
+    ) {
+        for (child in node.children) {
+            if (cls in child.classes) out += child
+            collectByClass(child, cls, out)
+        }
+    }
+
+    private fun allByClass(root: DomStubTreeParser.DomStubNode, cls: String): List<DomStubTreeParser.DomStubNode> =
+        mutableListOf<DomStubTreeParser.DomStubNode>().also { collectByClass(root, cls, it) }
+
+    /** [tops] 의 distinct 값 개수 — shapeGrid DOM 행 수 판정 본체(실 판정·자기검증 공유). */
+    private fun distinctRowCount(tops: List<String>): Int = tops.distinct().size
+
+    /**
+     * `chrome-shape-btn` 셀은 top 을 공유하는 셀끼리 같은 DOM 행이다 — INSERT_DEFAULT 대표
+     * 스테이지(밀도 인덱스 0, Light) 하나에서 distinct top 개수를 세어 DOM 행 수를 구조적으로
+     * 얻는다.
+     */
+    private fun shapeGridCellTopsOfRepresentativeStage(): List<String> {
+        val chromeRoot = allByClass(stubRoot, "viewer-chrome").single()
+        val stages = allByClass(chromeRoot, "stage")
+        val variantIndex = DesignPreviewChromeMockupGenerator.ChromeStageVariant.entries
+            .indexOf(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT)
+        val lightStageIndex = variantIndex * 2 // densityIndex=0(대표 밀도 1개) x 12변형 + variantIndex, x2(Light/Dark)
+        val toolbar = allByClass(stages[lightStageIndex], "chrome-toolbar").single()
+        return allByClass(toolbar, "chrome-shape-btn").map { it.styleTop }
+    }
+
+    /**
+     * `gridRowCount` 등호(위 테스트)가 닫지 못하는 "JSON 과 표가 함께 오염되는" 사각을
+     * fs=1.0 한정으로 닫는 제3 원천 pin. `shapeGrid()` 는 실 항목 수([DesignPreviewChromeMockupGenerator]
+     * `SHAPE_GRID_ITEMS`)와 `itemsPerRow` 로만 DOM 행 수를 정하는 구조값이라(census·JSON·표
+     * 어느 쪽도 참조하지 않는다), 커밋 `index.html` 에서 그 구조값을 직접 읽으면 JSON·표
+     * 양쪽과 완전히 독립인 제3 원천이 된다 — [DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT]
+     * KDoc 이 이미 "fs=1.0 값은 구조적 DOM 행 수와 항상 일치해야 한다"고 규정한 불변식의
+     * 기계화다.
+     *
+     * fs≠1.0 은 CSS 층 전환이라(구조적 DOM 행 재배치 없음) 이 접근이 적용되지 않는다 — 그
+     * 구간의 동시 오염 사각은 열려 있다(계약 공시 대상, 세션 표적 계측으로만 해소).
+     */
+    @Test
+    fun `커밋 index_html 의 shapeGrid emit 행 수(fs=1_0, 제3 원천)가 SHAPE_GRID_ROW_COUNT fs=100 셀과 일치한다`() {
+        val tops = shapeGridCellTopsOfRepresentativeStage()
+        assertWithMessage("대표 스테이지에 chrome-shape-btn 요소가 없다 — shapeGrid emit 붕괴").that(tops).isNotEmpty()
+        assertWithMessage("chrome-shape-btn 개수가 SHAPE_GRID_ITEMS 크기(6) 와 다르다").that(tops).hasSize(6)
+        assertWithMessage(
+            "커밋 index.html shapeGrid DOM 행 수(distinct top=${distinctRowCount(tops)}) 가 " +
+                "SHAPE_GRID_ROW_COUNT[100] 과 다르다"
+        ).that(distinctRowCount(tops)).isEqualTo(DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT.getValue(100))
+    }
+
+    /**
+     * 검출력 실증 — 산출물 사본의 grid 행 수를 변조(2행 → 1행으로 붕괴)해도
+     * [distinctRowCount] 가 그 불일치를 실제로 잡는지 확인한다(판정 본체 공유형).
+     */
+    @Test
+    fun `자기검증 RED — shapeGrid 행 수를 산출물 사본에서 변조하면 검출된다`() {
+        val genuineTops = shapeGridCellTopsOfRepresentativeStage()
+        assertWithMessage("위조 전제(2행) 가 성립하지 않는다").that(distinctRowCount(genuineTops)).isEqualTo(2)
+        // 2번째 행(뒤쪽 3개 셀)의 top 을 1번째 행의 top 으로 덮어써 1행으로 붕괴시킨다.
+        val firstRowTop = genuineTops.first()
+        val forgedTops = genuineTops.map { firstRowTop }
+        assertWithMessage("위조 grid 행 수 붕괴가 SHAPE_GRID_ROW_COUNT[100] 과 구별되지 않는다 — 자기검증 무력")
+            .that(distinctRowCount(forgedTops))
+            .isNotEqualTo(DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT.getValue(100))
     }
 
     private data class ZipResult(val mismatches: List<String>, val checked: Int)

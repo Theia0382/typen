@@ -19,10 +19,14 @@ import java.io.File
  *   없으므로(테스트 의존성에 Brotli 부재), 서브셋 재생성 절차(C5)가 산출한 사이드카
  *   (`docs/design-preview/fonts/subset-hhea.txt`)를 매개로 대조한다: (a) 사이드카 SHA-256 이
  *   커밋 woff2 실 바이트와 일치(재추출 후 미갱신·스테일 검출), (b) 사이드카 hhea·upm 이 앱
- *   OTF 파싱값과 일치, (c) 브라우저가 실제로 참조하는 OS/2 `USE_TYPO_METRICS`(0x80) 비활성 +
- *   `usWinAscent`/`usWinDescent` 리터럴(1160/288) 대조 — line-height 를 자연 라인박스로
- *   재정의하는 CSS 층 모델이 브라우저 렌더에서 실제로 성립하려면 서브셋 woff2 가 이 상태여야
- *   한다.
+ *   OTF 파싱값과 일치, (c) 사이드카 `fsSelection` **raw 비트값**(0x40/0x20, `DesignPreviewFontMetricsGateTest`
+ *   앱 OTF 축 리터럴·계약 C5 서술과 동일 표기)이 앱 OTF 파싱값과 일치하고, 그 값의
+ *   `USE_TYPO_METRICS`(bit7=0x80) 가 비활성이며 `usWinAscent`/`usWinDescent` 리터럴(1160/288)
+ *   과도 대조된다 — line-height 를 자연 라인박스로 재정의하는 CSS 층 모델이 브라우저 렌더에서
+ *   실제로 성립하려면 서브셋 woff2 가 이 상태여야 한다. 사이드카는 파생 boolean 이 아니라 raw
+ *   비트값을 기록해, "가중치별 fsSelection 이 다르다(0x40/0x20)"는 사실 자체가 사이드카
+ *   문면에서 사라지지 않는다(파생 boolean 표기였다면 두 웨이트가 같은 `useTypoMetrics=false`
+ *   로 뭉개져 이 차이가 소거됐다).
  * - 각 축마다 위장 주입이 실 판정 함수로 검출되는지 자기검증한다(false-green 방지).
  */
 class DesignPreviewFontMetricsGateTest {
@@ -196,6 +200,25 @@ class DesignPreviewFontMetricsGateTest {
     }
 
     @Test
+    fun `축③ 사이드카 fsSelection raw 값이 앱 OTF 파싱값과 일치한다`() {
+        assertWithMessage("regular 면 사이드카 fsSelection 이 앱 OTF 파싱값(0x40)과 다르다")
+            .that(sidecarFaces.getValue("regular").fsSelection)
+            .isEqualTo(DesignPreviewFontMetrics.regular.fsSelection)
+        assertWithMessage("bold 면 사이드카 fsSelection 이 앱 OTF 파싱값(0x20)과 다르다")
+            .that(sidecarFaces.getValue("bold").fsSelection)
+            .isEqualTo(DesignPreviewFontMetrics.bold.fsSelection)
+    }
+
+    @Test
+    fun `축③ 위장 사이드카 fsSelection 불일치는 검출된다(자기검증 RED)`() {
+        val recorded = requireNotNull(sidecarFaces["regular"])
+        val forged = recorded.copy(fsSelection = recorded.fsSelection + 1)
+        assertWithMessage("위장 fsSelection 불일치가 검출되지 않음 — 대조 판정이 vacuous 하다")
+            .that(forged.fsSelection)
+            .isNotEqualTo(DesignPreviewFontMetrics.regular.fsSelection)
+    }
+
+    @Test
     fun `축③ USE_TYPO_METRICS 비활성과 usWin 리터럴이 대조된다`() {
         for (face in listOf("regular", "bold")) {
             val recorded = requireNotNull(sidecarFaces[face]) { "사이드카에 face=$face 항목이 없음" }
@@ -210,8 +233,10 @@ class DesignPreviewFontMetricsGateTest {
     @Test
     fun `축③ 위장 USE_TYPO_METRICS 활성은 검출된다(자기검증 RED)`() {
         // 실경로 위조 — 사이드카 텍스트를 고쳐 실제 parseSidecar 에 통과시킨다(값 직접 세팅 금지).
-        val forgedText = sidecarText.replace("useTypoMetrics=false", "useTypoMetrics=true")
-        assertWithMessage("사이드카에 useTypoMetrics=false 행이 없어 위조가 성립하지 않는다")
+        // bit7(0x80) 만 얹어 가중치 비트(0x40)는 보존한다 — raw 표기라 파생 boolean 문자열이 아니라
+        // 비트 자체를 조작해야 위조가 성립한다.
+        val forgedText = sidecarText.replace("fsSelection=0x40", "fsSelection=0xC0")
+        assertWithMessage("사이드카에 fsSelection=0x40 행이 없어 위조가 성립하지 않는다")
             .that(forgedText).isNotEqualTo(sidecarText)
         val forgedFaces = parseSidecar(forgedText)
         val forgedRegular = requireNotNull(forgedFaces["regular"])
@@ -236,14 +261,19 @@ class DesignPreviewFontMetricsGateTest {
         val ascender: Int,
         val descender: Int,
         val lineGap: Int,
-        val useTypoMetrics: Boolean,
+        val fsSelection: Int,
         val usWinAscent: Int,
         val usWinDescent: Int
-    )
+    ) {
+        /** `OS/2.fsSelection` bit7 — [SfntMetricsParser.SfntMetrics.useTypoMetrics] 와 동일 비트. */
+        val useTypoMetrics: Boolean get() = (fsSelection and USE_TYPO_METRICS_BIT) != 0
+    }
 
     /**
      * `face=<regular|bold>` 헤더 다음 `key=value` 행 나열 형식의 사이드카를 파싱한다. 두 면을
-     * 순서대로 반복한다(`docs/design-preview/fonts/subset-hhea.txt` 형식).
+     * 순서대로 반복한다(`docs/design-preview/fonts/subset-hhea.txt` 형식). `fsSelection` 은
+     * `0x` 접두 16진 raw 값으로 기록된다(앱 OTF 축 표기·계약 C5 서술과 SSoT 통일 — 파생
+     * boolean 이 아니다).
      */
     private fun parseSidecar(text: String): Map<String, FaceMetrics> {
         val result = mutableMapOf<String, FaceMetrics>()
@@ -259,7 +289,10 @@ class DesignPreviewFontMetricsGateTest {
                 ascender = field("ascender").toInt(),
                 descender = field("descender").toInt(),
                 lineGap = field("lineGap").toInt(),
-                useTypoMetrics = field("useTypoMetrics").toBooleanStrict(),
+                fsSelection = field("fsSelection").let {
+                    require(it.startsWith("0x")) { "면 $face 의 fsSelection 이 raw 0x 표기가 아님: $it" }
+                    it.removePrefix("0x").toInt(16)
+                },
                 usWinAscent = field("usWinAscent").toInt(),
                 usWinDescent = field("usWinDescent").toInt()
             )
@@ -286,5 +319,8 @@ class DesignPreviewFontMetricsGateTest {
         private const val SIDECAR_PATH = "docs/design-preview/fonts/subset-hhea.txt"
         private const val FONT_DIR = "docs/design-preview/fonts"
         private const val EXPECTED_LINE_BOX_RATIO = 1.448
+
+        /** `OS/2.fsSelection` bit7 — [SfntMetricsParser.SfntMetrics.useTypoMetrics] 와 동일 비트. */
+        private const val USE_TYPO_METRICS_BIT = 0x80
     }
 }
