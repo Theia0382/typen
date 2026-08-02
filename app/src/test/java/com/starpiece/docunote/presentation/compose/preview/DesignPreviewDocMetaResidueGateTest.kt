@@ -192,7 +192,7 @@ class DesignPreviewDocMetaResidueGateTest {
          * 결정 사유 — 우주 축소가 조용히 통과하지 않게 한다). 파일 증감 Stage 마다 이 값을
          * 실측 갱신할 것.
          */
-        private const val EXPECTED_SCANNED_FILE_COUNT = 93
+        private const val EXPECTED_SCANNED_FILE_COUNT = 98
 
         private fun residueIn(text: String, path: String, patterns: List<Regex>): List<String> =
             patterns.flatMap { pattern ->

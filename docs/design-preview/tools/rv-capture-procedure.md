@@ -7,6 +7,21 @@
 
 ---
 
+## 0. 세션 선행 유닛 게이트 (자동 — 회수 비용 논거)
+
+세션(② 붙여넣기)은 회수 비용이 크다 — 전수 스윕 재채록은 사람이 브라우저에서 다시 3단계를 밟아야 하는 1회성 작업이다. 스니펫 결함을 세션 당일 브라우저에서 처음 발견하면 그 회수 비용을 고스란히 치르므로, 세션에 들어가기 전 저장소 CI(`./gradlew test`)가 스니펫의 순수 로직·구조를 미리 고정한다:
+
+1. **구문 평가** — `rv-capture-snippet.js` 전문이 (async/await·for-of 를 Rhino 파싱 표면 등가로 정규화한 뒤) 파싱 가능한지. 파싱 실패는 즉시 RED — 브레이스·따옴표·쉼표 등 오타를 세션 전에 잡는다.
+2. **RV-8′ 임계 분류 함수**(`classifyRv8Over`) — 합성 입력(1.5px→violation / 0.4px→informational / 0.0px→ok)으로 직접 호출해 분류 결과를 대조한다.
+3. **RV-4′ 형제 결속 함수**(`findRv4EmptySiblings`) — DOM 스텁 fixture(교란 `.chrome-value` 선행 배치 포함)에서 실행해 올바른 title/sub 를 잡는지 대조한다.
+4. **static 목록 이중화**(`KNOWN_STATIC_STAGE_BADGE_PREFIXES`) — 리터럴이 존재하고 비어있지 않은 문자열 배열 형태인지 확인한다(GEO 표기와의 실제 등호 대조는 브라우저 런타임에서만 가능 — measureStage 의 몫).
+
+**유닛화 불가 범위**: 브라우저 레이아웃 엔진(폰트 메트릭·`Range.getClientRects()`·`getBoundingClientRect()`)에 의존하는 축은 Rhino(레이아웃 엔진 부재)로 검증할 수 없다 — `selfTest()`(아래 ② 참고)가 그 실측을 담당하는 유일한 1급 확인 수단이다.
+
+이 4항이 전건 GREEN 이 아니면 세션을 시작하지 않는다.
+
+---
+
 ## 1. 사용자 절차 (3단계)
 
 ### ① 페이지 열기
@@ -29,6 +44,8 @@ file:///<저장소 경로>/Docunote/docs/design-preview/index.html
 
 - Firefox 가 붙여넣기를 막으면(경고 문구가 뜨면) 콘솔에 `allow pasting` 을 입력하고 Enter — **최초 1회만** 필요하다.
 - `rv-capture-snippet.js` **전문**을 복사해 콘솔에 붙여넣고 Enter.
+
+실행 즉시 **guard-first 자기검증(`selfTest()`)이 먼저 돈다** — 합성 fixture 로 알려진 위반/비위반 패턴의 검출을 확인하고, 전건 PASS 라야 전수 스윕(Phase 1 이후)에 들어간다. 실패하면 `[RV] selfTest 실패 …` 로 즉시 중단된다 — 이 경우 채록을 진행하지 말고 실패 항목을 그대로 보고한다(위 "0. 세션 선행 유닛 게이트"가 이미 통과했다는 전제 하에서 selfTest 가 실패하면, 유닛 게이트가 못 잡는 실 레이아웃 축의 문제다).
 
 실행 중에는 **페이지를 조작하지 말고**(클릭·스크롤·창 크기 변경 금지) **탭을 앞에 둔 채** 기다린다 — 배경 탭으로 보내면 프레임 대기가 지연돼 채록이 멈춘 것처럼 보인다.
 
@@ -78,7 +95,9 @@ copy(__DN_RV__.summaryJson)    // 요약본 (확인 셀 verbatim 수치 포함)
 
 ## 3. 산출 JSON 스키마 (후속 판정 자동화용)
 
-최상위는 `window.__DN_RV__` = `{ full, summary, json, summaryJson, download }`.
+최상위는 `window.__DN_RV__` = `{ full, summary, json, summaryJson, download, selfTest }`. `selfTest` 는
+`selfTest()` 함수 자신(수동 재호출용, `__DN_RV__.selfTest()`) — 채록 시작 시 자동 1회 실행 결과는
+`full.selfTest`/`summary.selfTest` 에 담긴다.
 `json` = `JSON.stringify(full)`, `summaryJson` = `JSON.stringify(summary, null, 1)`.
 
 ### 3.1 `full` (전체 원장)
@@ -95,8 +114,10 @@ full
 │   ├─ stageCount | chromeStageCount
 │   ├─ devicePixelRatio | userAgent | innerWidth | innerHeight
 │   └─ fontsReady | capturedAt (ISO) | capturedAtLocal
-├─ axes              측정 축별 오라클 정의·한계 문면 (RV-1′~10′ + 배율 규약)
+├─ axes              측정 축별 오라클 정의·한계 문면 (RV-1′~10′ + nowrap-overflow + 배율 규약)
 ├─ scopeNotes[]      채록 범위 축소 사실과 미채록 잔여 (Dark 축소분)
+├─ selfTest          guard-first 자기검증 { pass, results[{name,pass,detail}] }
+├─ staticListCrossCheck  자기참조 차단(독립 목록 vs GEO 표기 대조) { mismatches[], mismatchCount }
 ├─ rv3               fs 왕복 1.0→2.0→1.0 verbatim
 │   ├─ roundTrip { equal, lenA, lenB, mismatchCount, mismatches[≤10] }
 │   ├─ changedUnderFs200   (fs=2.0 에서 재기입된 서명 엔트리 수; 0 이면 엔진 미동작 신호)
@@ -126,11 +147,13 @@ combo
 │   ├─ visibleStages
 │   ├─ rv1Constrained | rv1Auto | rv1Violations | rv1Structural | rv1Worst | rv1ByClass{}
 │   ├─ rv2Pairs | rv2BoxOverlaps | rv2InkOverlaps | rv2Designed | rv2WorstArea
-│   ├─ rv8Checked | rv8Violations | rv8Worst | rv8ByClass{}
+│   ├─ rv8Checked | rv8Violations | rv8SubPx | rv8Worst | rv8ByClass{}
 │   ├─ rv9Icons | rv9AllAxesPass
-│   └─ badgeSpanCount
+│   ├─ badgeSpanCount
+│   └─ staticGrowthSkipped | nowrapHClipCount   (둘 다 informational — 판정 불참)
 ├─ rv10 { provisionalBadgeDomCount, provisionalBadgeVisibleCount, densityButtonText{} }
-└─ stages[]               가시 스테이지 12개
+└─ stages[]               가시 스테이지 12개(각 stage 에 isStaticStage · staticGrowthSkipped ·
+                           nowrapHClipCount 필드 추가 — 아래 "3.3 full.combos[i].stages[j]" 절 참고)
 ```
 
 ### 3.3 `full.combos[i].stages[j]`
@@ -139,6 +162,9 @@ combo
 stage
 ├─ stageId "Toolbar + DRAW 탭 — 280dpi | light"   (배지 문면 + 테마 — 조합 내 유일)
 ├─ badgeText | theme | dsMark | stageClass | stageRect{w,h}
+├─ isStaticStage          GEO mode:"static" 조회 결과 — LIBRARY·OVERLAYS 만 true
+├─ staticGrowthSkipped    static 스테이지 fs≠1.0 스킵 계수(informational, RV-1′/8′ 공유)
+├─ nowrapHClipCount       nowrap 요소 scrollWidth>clientWidth 계수(informational)
 ├─ rv1  { constrainedChecked, autoSkipped, violations, structural, worst,
 │          list[≤60], structuralList[≤12], byClass{} }
 │        list 원소: { cls, ord, text, clientH, scrollH, overflowPx, rect{},
@@ -149,9 +175,10 @@ stage
 │          worstBoxAreaPx2, list[≤60], designList[≤12] }
 │        list 원소: { a{cls,ord,text}, b{...}, aRect{}, bRect{},
 │                     overlapW, overlapH, overlapAreaPx2, inkOverlapH, inkHit? }
-├─ rv8  { checked, violations, worst, list[≤60], byClass{} }
+├─ rv8  { checked, violations, subPxCount, worst, list[≤60], byClass{} }
 │        list 원소: { cls, ord, text, borderBoxHpx, contentBoxHpx,
-│                     inkSumH, inkUnionH, rectCount, overflowSumPx, overflowUnionPx }
+│                     inkSumH, inkUnionH, rectCount, overflowUnionPx }
+│        (overSum 항은 판정에서 제외됐다 — list 원소에 overflowSumPx 없음)
 ├─ rv9[] (빈 상태 아이콘마다)
 │        { boxRect, svgRect, svgVsBoxDelta{left,top,right,bottom}, svgMatchesBox,
 │          pathInkRect, pathInkWithinBox,
@@ -181,25 +208,43 @@ stage
 
 ### 3.4 `summary` (요약본)
 
-`schema` · `keys`(축약) · `axes` · `scopeNotes` · `rv3`(축약) · `rv5` · `rv10` · `restore`(축약) ·
-`totals { rv1Violations, rv1Structural, rv2BoxOverlaps, rv2InkOverlaps, rv2StackedByDesign, rv8Violations, rv9FailCombos, combos }` ·
-`perCombo[]`(조합별 집계 한 줄) · `firstViolations[≤40]` · `confirmCells[]`(확인 셀 verbatim 수치).
+`schema` · `keys`(축약) · `axes` · `scopeNotes` · `selfTest { pass, results[] }` ·
+`staticListCrossCheck { mismatches[], mismatchCount }` · `rv3`(축약) · `rv5` · `rv10` · `restore`(축약) ·
+`totals { rv1Violations, rv1Structural, rv2BoxOverlaps, rv2InkOverlaps, rv2StackedByDesign, rv8Violations,
+rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
+`perCombo[]`(조합별 집계 한 줄, `staticGrowthSkipped`·`nowrapHClipCount` 포함) ·
+`firstViolations[≤40]` · `confirmCells[]`(확인 셀 verbatim 수치).
 
 ### 3.5 판정 규칙 (자동화가 그대로 적용할 수 있는 형태)
 
 | 축 | GREEN 조건 |
 |---|---|
-| RV-1′ | 전 조합 `agg.rv1Violations == 0` (※ `rv1Structural` 은 텍스트 클리핑이 아닌 자식 박스 기인 초과로 분리 계상 — 0 이 아니어도 RV-1′ RED 가 아니며 `structuralList` 로 성격을 확인한다) |
+| RV-1′ | 전 조합 **판정 축 위반**(정수 `over ≥ 1`) `agg.rv1Violations == 0` (※ `rv1Structural` 은 텍스트 클리핑이 아닌 자식 박스 기인 초과로 분리 계상 — 0 이 아니어도 RV-1′ RED 가 아니며 `structuralList` 로 성격을 확인한다. `rv1Auto`(autoSkipped)·`staticGrowthSkipped` 는 판정 불참 — 아래 "임계·informational 규약" 참고) |
 | RV-2′ | 전 조합 `agg.rv2BoxOverlaps == 0` **그리고** `agg.rv2InkOverlaps == 0` (※ `rv2Designed` = card-meta 좌/우 정렬 쌍은 설계상 스택으로 분리) |
 | RV-3′ | `rv3.roundTrip.equal == true` **그리고** `restore.sweepEndRoundTrip.equal == true` **그리고** `rv3.changedUnderFs200 > 0` |
-| RV-4′ | 빈 상태 스테이지의 `rv4.ordered && rv4.titleFits && rv4.subFits && rv4.centersAligned` 가 전 fs 에서 참 |
+| RV-4′ | 빈 상태 스테이지의 `rv4.ordered && rv4.titleFits && rv4.subFits && rv4.centersAligned` 가 전 fs 에서 참(`.chrome-empty-icon` 기준 형제 순서 결속으로 산출) |
 | RV-5′ | `rv5.windowOnErrorCount + rv5.consoleErrorCount + rv5.unhandledRejectionCount == 0` **그리고** 전 조합 `engineApplied != false` |
 | RV-6′ | 전 조합 `rv6[*].thumbWithinTrack == true` 이고 `|thumbCenterDy| <= 0.05` |
 | RV-7′ | `badgeSpans` 가 fs=2.0/ds=420 조합에서 4건 (고유 튜플 대조) |
-| RV-8′ | 전 조합 `agg.rv8Violations == 0`, 확인 셀의 `segmenteds[*].uniformHeight == true` 이고 `cells[*].fits == true` |
+| RV-8′ | 전 조합 **판정 축 위반**(union 초과 `overUnion ≥ 1.0px`) `agg.rv8Violations == 0`, 확인 셀의 `segmenteds[*].uniformHeight == true` 이고 `cells[*].fits == true` (※ `overSum` 항은 판정에서 제외됐다 — union 단독) |
 | RV-9′ | 전 조합 `agg.rv9AllAxesPass == true` (3축: `svgMatchesBox` · `colorMatchesToken` · `parentFits`) |
 | RV-10′ | `rv10.provisionalBadgeDomCount == 0` 이고 `provisionalBadgeVisibleCount == 0` |
 | 확인 셀 | `confirmCells` 의 DRAW fs=1.7/2.0 항목과 `.chrome-thumb-page` 항목이 존재하고 `fits == true` |
+| **selfTest / static 목록** | `selfTest.pass == true`(guard-first 자기검증 — 실패 시 채록 자체가 이미 중단돼 있다) **그리고** `staticListCrossCheck.mismatchCount == 0`(자기참조 차단 — 독립 목록과 GEO 표기 불일치가 없어야 한다) |
+
+**GREEN 총괄 정의**: "판정 축 위반(RV-8′ `overUnion ≥ 1.0px`, RV-1′ 정수 `over ≥ 1`) == 0 **그리고** informational 계수(`rv8SubPx`·`staticGrowthSkipped`·`autoSkipped`·`nowrapHClipCount`)는 판정에 불참하고 원장에 그대로 공시" — informational 계수를 0 으로 강제하지 않는다(공시 대상일 뿐 위반이 아니다).
+
+**임계 단위와 밀도별 환산**: RV-1′/RV-8′ 의 판정 임계는 **px 단위**로 정의한다(브라우저가 px 도메인에서 정수로 반올림하는 축을 자르는 값이라 px 가 1차 단위 — `preview-contract.md` 의 dp 1차 단위 관례의 예외). `1.0px` 를 밀도별 dp 로 환산하면(`dp = px / (densityDpi/160)`):
+
+| densityDpi | scalePxPerDp | 1.0px 환산 dp |
+|---|---|---|
+| 240 | 1.5 | 0.667dp |
+| 280 | 1.75 | 0.571dp |
+| 320 | 2.0 | 0.500dp |
+| 360 | 2.25 | 0.444dp |
+| 420 | 2.625 | 0.381dp |
+
+**자기참조 차단 절대값 pin**: `autoSkipped` 의 조합별 절대 계수는 현행 원장 실측 **12**(OVERLAYS 다이얼로그 `height:auto` 12요소 — 잉크를 수용하는 설계이므로 위반이 원리적으로 발생하지 않는다)다. `staticGrowthSkipped` 는 이번 정정으로 신설된 계수라 아직 실측 원장이 없다 — **다음 실 채록에서 최초 확정하고 그 값을 이 표에 pin**한다. 이후 재채록에서 두 값 중 하나라도 이동하면 판정 우주 자체가 옮겨간 신호(예: static/auto 스테이지·요소 구성 변경)이므로 원인을 먼저 규명한다.
 
 **검증 키 불일치 시 원장 전체 무효**. `keys.geometryEngineSha256` / `viewerScriptSha256` / `styleSha256` 세 값이 위 "2. 채록 검증 키" 절의 표와 다르면 재게시 후 재채록한다.
 
@@ -234,7 +279,7 @@ stage
 ## 5. 스니펫이 하지 않는 것 (안전 경계)
 
 - 코드 저장소 파일을 **일절 수정하지 않는다**. 측정만 한다.
-- DOM 변형은 **뷰어 툴바 버튼 클릭**(테마·배율·화면 그룹·글꼴·밀도)뿐이다. 노드 추가·제거·재배열, class 직접 조작, style 기입을 하지 않는다.
+- DOM 변형은 **뷰어 툴바 버튼 클릭**(테마·배율·화면 그룹·글꼴·밀도)뿐이다. 노드 추가·제거·재배열, class 직접 조작, style 기입을 하지 않는다. **예외**: `selfTest()`(guard-first 자기검증)는 화면 밖 전용 컨테이너(`position:fixed; left:-99999px; visibility:hidden`)를 `document.body` 에 일시 부착해 합성 fixture 를 측정하고 검사 직후 제거한다 — 뷰어 chrome·사용자 화면에 영향이 없고, 전수 스윕이 스캔하는 `.viewer-chrome section.stage` 트리 밖이라 측정 결과도 오염시키지 않는다.
 - 측정 종료(또는 중단) 후 뷰어를 **초기 상태(Light / 맞춤 / 전체 / 글꼴 100% / 밀도 280)로 복원**한다.
 - 외부 네트워크에 접근하지 않는다. 유일한 `fetch` 는 지금 열려 있는 문서 자신(`location.href`)이며 `file://` 에서는 실패가 정상이다.
 - `console.error` 를 채록 구간 동안만 감싸 오류를 계수하고(출력은 그대로 통과), 종료 시 원복한다.

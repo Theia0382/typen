@@ -11,7 +11,9 @@
  *
  * 이 스니펫은 **측정만** 한다.
  *   - DOM 변형: 뷰어 툴바 버튼 클릭(테마/배율/그룹/글꼴/밀도 선택기)뿐이다.
- *     노드 추가·제거·재배열·class 직접 조작·style 기입을 하지 않는다.
+ *     노드 추가·제거·재배열·class 직접 조작·style 기입을 하지 않는다. 예외: guard-first
+ *     `selfTest()` 는 화면 밖 전용 컨테이너(`position:fixed; left:-99999px`)를 일시
+ *     부착해 합성 fixture 를 측정하고 직후 제거한다 — 뷰어 상태·사용자 화면에 영향 없음.
  *   - 측정 종료 후 초기 상태(Light / 배율 맞춤 / 전체 / fs=100 / ds=280)를 복원한다.
  *   - 외부 네트워크 접근 없음. 유일한 fetch 는 `location.href`(지금 열려 있는 그
  *     문서 자신)이며 file:// 에서는 실패가 정상이다(대체 키로 폴백).
@@ -19,6 +21,51 @@
  * 사용법: Firefox DevTools 콘솔에 이 파일 전문을 붙여넣고 Enter.
  *         (최초 1회는 콘솔에 `allow pasting` 을 먼저 입력해야 붙여넣기가 허용된다)
  * ==========================================================================*/
+
+// ============================================================ 판정 축 순수 함수 ==
+// async 미개입 top-level 순수 함수 — Rhino 로 독립 평가 가능하다(세션 선행 유닛 게이트 대상,
+// rv-capture-procedure.md "세션 선행 유닛 게이트" 절 참고). 아래 IIFE 내부에서도 그대로
+// 참조한다(같은 스크립트 최상위 스코프이므로 클로저 접근 가능).
+
+/**
+ * RV-8′ 임계 분류 — 텍스트 잉크 union 초과량([overUnion], float 정밀 `Range.getClientRects()`
+ * 축)을 위반(violation)/informational/OK(ok) 로 분류한다. overSum 항은 판정에서 제외한다
+ * (union 단독 판정 — 겹치는 잉크 rect 를 중복 계상하는 sum 축은 판정에서 물러나고 union 만
+ * 남는다). 임계 1.0px 미만이면서 [eps] 보다 크면 informational 로 강등한다 — 이 대역이
+ * 판정 축(RV-1′)이 브라우저 정수 반올림으로 검출하지 못하는 sub-px 잔차의 단독 감시자다.
+ */
+function classifyRv8Over(overUnion, eps) {
+  if (overUnion >= 1.0) return 'violation';
+  if (overUnion > eps) return 'informational';
+  return 'ok';
+}
+
+/**
+ * RV-4′ 형제 순서 결속 — `.chrome-empty-icon` 을 시작점으로 다음 형제 중 첫
+ * `.chrome-value`(title), 그 다음 형제 중 첫 `.chrome-sublabel`(sub) 을 찾는다. stage 전역
+ * `querySelector('.chrome-value')`(첫 매치) 결속을 제거해, stage 안 다른 위치의 무관
+ * `.chrome-value` 가 오결속되는 사각을 막는다 — RV-6′ `previousElementSibling` 형제 탐색
+ * 선례(역방향)와 동형이다. [iconEl] 이 없거나 형제 체인에서 못 찾으면 해당 필드는 `null`.
+ */
+function findRv4EmptySiblings(iconEl) {
+  let title = iconEl ? iconEl.nextElementSibling : null;
+  while (title && !(title.classList && title.classList.contains('chrome-value'))) {
+    title = title.nextElementSibling;
+  }
+  let sub = title ? title.nextElementSibling : null;
+  while (sub && !(sub.classList && sub.classList.contains('chrome-sublabel'))) {
+    sub = sub.nextElementSibling;
+  }
+  return { icon: iconEl, title: title, sub: sub };
+}
+
+// static 스테이지 독립 목록(자기참조 차단) — GEO.sections[*].mode 표기와 별도로
+// 유지되는 설계 의도 원천이다. 판정 도구가 피검 모델의 GEO 표기만으로 판정 대상을 고르면
+// GEO 오기가 곧 판정 회피가 되므로, 이 목록과 GEO 표기를 등호 대조해(measureStage 내부)
+// 불일치 시 즉시 기록한다(요약 staticListCrossCheck.mismatchCount — 0 이 아니면 RED). 값은
+// 배지 문면 접두(밀도 배지 suffix 제외)이며 생성기 리터럴과 바이트 동일해야 한다
+// (DesignPreviewChromeMockupGenerator.kt 의 LIBRARY/OVERLAYS badgeTextFor 값).
+const KNOWN_STATIC_STAGE_BADGE_PREFIXES = ['Library 화면', '다이얼로그 · Snackbar · 선택 메뉴'];
 
 (async function DocunoteRvCapture() {
   'use strict';
@@ -29,7 +76,10 @@
   // 원장 JSON 의 `issue`/`ac`/`decision` 3필드(이슈 좌표)를 대체하는 자기완결 필드다.
   const LEDGER_GENERATION = '1';
   // 측정 축 정의(아래 axes 블록) 버전 — 판정 임계·측정 원천이 바뀌면 사람이 올린다.
-  const AXES_VERSION = '1';
+  // 2 = RV-8′ 판정을 union 단독(overSum 제거) + 임계 밴드로 정정, static 스테이지(GEO
+  //     mode:"static") 판정 우주 예외 신설, RV-4′ 결속을 형제 순서 상대 결속으로 전환 —
+  //     RV-1′~10′ 정의 자체(측정 원천·의미)는 무변경, 판정식·판정 우주만 정정했다.
+  const AXES_VERSION = '2';
   const FS_TOKENS = ['80', '90', '100', '108', '115', '130', '150', '170', '200'];
   const DS_TOKENS = ['240', '280', '320', '360', '420'];
   // Dark 스테이지는 Light 와 동일 마크업·동일 기하다(색만 다름). 따라서 Dark 는
@@ -40,6 +90,7 @@
 
   const EPS = 0.05;          // px — 부동소수 잡음 가드
   const VIOLATION_CAP = 60;  // 조합당 위반 상세 상한
+  const STATIC_LIST_MISMATCHES = [];  // 자기참조 차단 — 독립 목록 vs GEO 표기 불일치
 
   // content-fit(RV-1′) · 잉크 적합(RV-8′) 측정 대상 — 텍스트를 싣는 실 표면
   const FIT_CLASSES = [
@@ -180,6 +231,10 @@
   const geoScript = need('#geometry-engine');
   const viewerScript = need('#viewer-script');
   const styleEl = need('style');
+  if (typeof GEO === 'undefined' || !GEO || !Array.isArray(GEO.sections)) {
+    throw new Error('[RV] 전역 GEO 데이터(GEO.sections)를 찾을 수 없음 — geometry-engine 스크립트가 ' +
+      '실행되지 않았거나 대상 산출물이 아닙니다.');
+  }
 
   const initial = {
     bodyClass: document.body.className,
@@ -335,11 +390,24 @@
       constrainedChecked: 0, autoSkipped: 0, violations: 0, structural: 0,
       worst: 0, list: [], structuralList: [], byClass: {}
     };
-    const rv8 = { checked: 0, violations: 0, worst: 0, list: [], byClass: {} };
+    const rv8 = { checked: 0, violations: 0, subPxCount: 0, worst: 0, list: [], byClass: {} };
     const bump = (map, cls) => { map[cls] = (map[cls] || 0) + 1; };
+    let staticGrowthSkipped = 0;
+    let nowrapHClipCount = 0;
     for (const el of fitEls) {
+      // 가로 동결 계약 하 nowrap 미러 넘침 informational 관측(판정 불참) — 세로 성장 모델과
+      // 달리 가로는 기준점 리터럴로 동결돼 있어 nowrap CSS 가 만드는 가로 잘림은 판정 축이
+      // 아니라 계약이 공시한 대가다. nowrap CSS 를 쓰는 요소가 아직 없는 현재는 0 이 정상이고,
+      // 향후 nowrap 미러가 추가되는 요소부터 이 계수가 그 잘림을 관측 보고한다.
+      if (getComputedStyle(el).whiteSpace === 'nowrap' && el.scrollWidth > el.clientWidth + EPS) {
+        nowrapHClipCount++;
+      }
+
       const hm = heightModeOf(el);
       if (hm !== 'fixed') { rv1.autoSkipped++; continue; }
+      // static 스테이지(GEO mode:"static")는 기준 조합(fs=1.0)에 한정해 판정한다 — fs≠1.0 의
+      // 성장 잘림은 계약이 공시한 설계 의도이지 결함이 아니다.
+      if (opts.isStaticStage && opts.fsToken !== '100') { staticGrowthSkipped++; continue; }
       const cs = getComputedStyle(el);
       const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
       const pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
@@ -348,12 +416,12 @@
       const ink = inkOf(el);
       const key = el.classList[0] || el.tagName.toLowerCase();
 
-      // RV-1′ — scrollHeight <= clientHeight (브라우저 정수 반올림 축)
+      // RV-1′ — scrollHeight <= clientHeight (브라우저 정수 반올림 축, informational 대역 없음)
       const ch = el.clientHeight, sh = el.scrollHeight;
       rv1.constrainedChecked++;
       const over = sh - ch;
       if (over > rv1.worst) rv1.worst = over;
-      if (over >= 1) {
+      if (over >= 1.0) {
         // 텍스트 잉크가 콘텐츠 박스 안에 전부 들어 있는데도 scrollHeight 가 큰 경우는
         // 절대 배치 자식 박스(예: segmented 컨테이너의 셀이 border-box 높이를 그대로
         // 쓰는 emit 특성)에 기인한 구조적 초과다 — 텍스트 클리핑 위반과 분리 계상한다.
@@ -381,23 +449,25 @@
         }
       }
 
-      // RV-8′ — 텍스트 노드 Range.getClientRects() 합 높이 <= 박스 높이 (float 정밀 축)
+      // RV-8′ — 텍스트 노드 Range.getClientRects() union 높이 <= 박스 높이 (float 정밀 축).
+      // overSum 항은 판정에서 제외(union 단독). 1.0px 미만 초과는 informational 로 분리한다.
       if (!ink) continue;
       rv8.checked++;
-      const overSum = ink.sumH - contentH;
       const overUnion = ink.unionH - contentH;
-      const overMax = Math.max(overSum, overUnion);
-      if (overMax > rv8.worst) rv8.worst = overMax;
-      if (overMax > EPS) {
+      if (overUnion > rv8.worst) rv8.worst = overUnion;
+      const rv8Class = classifyRv8Over(overUnion, EPS);
+      if (rv8Class === 'violation') {
         rv8.violations++;
         bump(rv8.byClass, key);
         if (rv8.list.length < VIOLATION_CAP) {
           rv8.list.push(Object.assign(idOf(el, el.parentElement), {
             borderBoxHpx: r3(r.height), contentBoxHpx: r3(contentH),
             inkSumH: r3(ink.sumH), inkUnionH: r3(ink.unionH),
-            rectCount: ink.rectCount, overflowSumPx: r3(overSum), overflowUnionPx: r3(overUnion)
+            rectCount: ink.rectCount, overflowUnionPx: r3(overUnion)
           }));
         }
+      } else if (rv8Class === 'informational') {
+        rv8.subPxCount++;
       }
     }
 
@@ -498,12 +568,12 @@
       });
     });
 
-    // --- RV-4′ Library 빈 상태 3행 ---
+    // --- RV-4′ Library 빈 상태 3행 (형제 순서 상대 결속 — stage 전역 결속이 아니다) ---
     let rv4 = null;
     if (badgeText.indexOf('Library 빈 상태') === 0) {
       const icon = stage.querySelector('.chrome-empty-icon');
-      const title = stage.querySelector('.chrome-value');
-      const sub = stage.querySelector('.chrome-sublabel');
+      const bound = findRv4EmptySiblings(icon);
+      const title = bound.title, sub = bound.sub;
       if (icon && title && sub) {
         const ri = rel(icon.getBoundingClientRect());
         const rt = rel(title.getBoundingClientRect());
@@ -666,10 +736,20 @@
       });
     }
 
+    // 자기참조 차단 — 독립 목록과 GEO 표기 대조(불일치 = 즉시 기록, RED 판정 대상)
+    const listIsStatic = KNOWN_STATIC_STAGE_BADGE_PREFIXES.some((p) => badgeText.indexOf(p) === 0);
+    if (opts.staticMismatchSink && !!opts.isStaticStage !== listIsStatic) {
+      opts.staticMismatchSink.push({
+        stageId: stageId, geoIsStatic: !!opts.isStaticStage, listIsStatic: listIsStatic
+      });
+    }
+
     return {
       stageId, badgeText, theme, dsMark,
       stageClass: cls,
       stageRect: { w: r3(sRect.width), h: r3(sRect.height) },
+      isStaticStage: !!opts.isStaticStage,
+      staticGrowthSkipped, nowrapHClipCount,
       rv1, rv2, rv8, rv9,
       rv4, rv6, badgeSpans,
       cells: { thumbPages, segmenteds, tabs, shapeGrid },
@@ -682,21 +762,122 @@
     return probe ? (probe.style.top || '') : '(no-probe)';
   }
 
+  /**
+   * 세션 채록 전 guard-first 자기검증 — 알려진 위반/비위반 패턴을 합성 DOM fixture 에
+   * 주입해 축별 검출을 확인한다. 전건 PASS 가 아니면 채록 자체를 중단한다(회수 비용 절감 —
+   * 세션은 1회이므로 스니펫 결함을 세션 당일 처음 발견하면 그 회수 비용이 세션 1회분이다).
+   *
+   * fixture 는 `document.body` 아래 화면 밖(`position:fixed; left:-99999px`)에 잠시 붙였다가
+   * 검사 직후 제거한다 — 사용자에게 보이지 않고 뷰어 상태에도 영향이 없다. 실 레이아웃(폰트
+   * 메트릭·Range 잉크 rect)에 의존하므로 Rhino 로는 검증할 수 없다(레이아웃 엔진 부재) — 그
+   * 실측은 이 함수 자신이 유일한 1급 확인 수단이다(rv-capture-procedure.md "세션 선행 유닛
+   * 게이트" 절이 이 유닛화 불가 범위를 명시한다). (b)는 실 DOM 에서 EPS~1.0px 사이 값만 골라
+   * 재현하면 폰트 렌더링 반올림에 취약해지므로, 분류 함수 자체의 임계 계약 확인으로 한정한다
+   * (그 계약은 세션 선행 유닛 게이트 (2)가 Rhino 로 이미 고정한다).
+   */
+  function selfTest() {
+    const results = [];
+    const rec = (name, pass, detail) => results.push({ name: name, pass: !!pass, detail: detail || null });
+    const container = document.createElement('div');
+    container.style.cssText = 'position:fixed; left:-99999px; top:-99999px; visibility:hidden; width:600px;';
+    document.body.appendChild(container);
+    try {
+      // (a) 잉크 초과 >= 1.0px — RV-8′ 위반 계상 (넉넉한 초과폭으로 sub-px 잡음과 무관하게 확정)
+      container.innerHTML =
+        '<div class="chrome-value" style="height:14px; width:200px; box-sizing:border-box;">' +
+        '가나다라마바사아자차카타파하 여러 줄로 강제 줄바꿈되는 자기검증용 문구입니다' +
+        '</div>';
+      const elA = container.firstElementChild;
+      const csA = getComputedStyle(elA);
+      const rA = elA.getBoundingClientRect();
+      const contentHA = rA.height - (parseFloat(csA.paddingTop) || 0) - (parseFloat(csA.paddingBottom) || 0) -
+        (parseFloat(csA.borderTopWidth) || 0) - (parseFloat(csA.borderBottomWidth) || 0);
+      const inkA = inkOf(elA);
+      const overUnionA = inkA ? inkA.unionH - contentHA : null;
+      rec('a-ink-overflow-violation',
+        inkA !== null && overUnionA >= 1.0 && classifyRv8Over(overUnionA, EPS) === 'violation',
+        { overUnionA: overUnionA, contentHA: contentHA, inkUnionH: inkA && inkA.unionH });
+
+      // (b) sub-px 초과 — informational 만(위반 아님). 분류 함수 계약 확인으로 한정(위 KDoc 참고).
+      rec('b-subpx-informational-not-violation',
+        classifyRv8Over(0.4, EPS) === 'informational' && classifyRv8Over(0.02, EPS) === 'ok',
+        { at04: classifyRv8Over(0.4, EPS), at002: classifyRv8Over(0.02, EPS) });
+
+      // (c) 형제 박스 겹침 쌍 — RV-2′ 계상 대상 패턴 존재 확인(overlapOf 직접 호출)
+      container.innerHTML =
+        '<div style="position:relative; height:40px;">' +
+        '<div id="ov-a" class="chrome-value" style="position:absolute; top:0px; left:0px; width:100px; height:20px;"></div>' +
+        '<div id="ov-b" class="chrome-value" style="position:absolute; top:5px; left:10px; width:100px; height:20px;"></div>' +
+        '</div>';
+      const ra = container.querySelector('#ov-a').getBoundingClientRect();
+      const rb = container.querySelector('#ov-b').getBoundingClientRect();
+      const ovC = overlapOf(ra, rb);
+      rec('c-box-overlap-detected', ovC.hit === true, { overlapW: ovC.w, overlapH: ovC.h });
+
+      // (d) RV-4′ 교란 — 빈 상태 3요소 앞에 무관 .chrome-value 를 선행 배치, 신 결속이 올바른
+      // 3요소를 잡는지(오결속 시 title 이 decoy 를 가리킨다)
+      container.innerHTML =
+        '<div class="chrome-value" id="decoy">DECOY</div>' +
+        '<div><span class="chrome-empty-icon" id="icon"></span>' +
+        '<span class="chrome-value" id="real-title">REAL-TITLE</span>' +
+        '<span class="chrome-sublabel" id="real-sub">REAL-SUB</span></div>';
+      const iconEl = container.querySelector('#icon');
+      const bound = findRv4EmptySiblings(iconEl);
+      rec('d-rv4-sibling-binding-ignores-decoy',
+        !!bound.title && bound.title.id === 'real-title' && !!bound.sub && bound.sub.id === 'real-sub',
+        { titleId: bound.title && bound.title.id, subId: bound.sub && bound.sub.id });
+
+      // (e) overSum>0·overUnion<0(또는 미달) 배열 — union 축 판정에서는 위반 미계상. 서로 다른
+      // vertical-align 의 인접 인라인 span 두 개를 한 줄에 배치해 rect 를 둘로 쪼갠다(sum 은
+      // 두 rect 를 중복 계상, union 은 겹치는 세로 범위만 포함).
+      container.innerHTML =
+        '<div class="chrome-value" style="height:20px; width:200px; box-sizing:border-box; white-space:nowrap;">' +
+        '<span style="vertical-align:top;">AB</span><span style="vertical-align:bottom;">CD</span>' +
+        '</div>';
+      const elE = container.firstElementChild;
+      const csE = getComputedStyle(elE);
+      const rE = elE.getBoundingClientRect();
+      const contentHE = rE.height - (parseFloat(csE.paddingTop) || 0) - (parseFloat(csE.paddingBottom) || 0) -
+        (parseFloat(csE.borderTopWidth) || 0) - (parseFloat(csE.borderBottomWidth) || 0);
+      const inkE = inkOf(elE);
+      const overUnionE = inkE ? inkE.unionH - contentHE : null;
+      const overSumE = inkE ? inkE.sumH - contentHE : null;
+      rec('e-overSum-positive-overUnion-not-violation',
+        inkE !== null && overSumE > EPS && classifyRv8Over(overUnionE, EPS) !== 'violation',
+        { overSumE: overSumE, overUnionE: overUnionE });
+    } finally {
+      container.parentNode && container.parentNode.removeChild(container);
+    }
+    const pass = results.every((r) => r.pass);
+    return { pass: pass, results: results };
+  }
+
+  window.__DN_RV__ = window.__DN_RV__ || {};
+  window.__DN_RV__.selfTest = selfTest;
+
   function measureCombo(theme, ds, fs) {
     const ledger = (theme === 'light' && ds === LEDGER_DS && LEDGER_FS.indexOf(fs) >= 0);
     const stages = [];
     const all = chromeRoot.querySelectorAll('section.stage');
     for (let i = 0; i < all.length; i++) {
       if (!isVisible(all[i])) continue;
-      stages.push(measureStage(all[i], { rowLedger: ledger }));
+      // GEO.sections 는 (밀도,변형) 당 light/dark 1쌍씩 DOM 순서로 대응한다
+      // (sectionIndex = domOrder / 2, EN-4 의 정렬 규약과 동형).
+      const sectionIndex = Math.floor(i / 2);
+      const geoSection = GEO.sections[sectionIndex];
+      const geoIsStatic = !!(geoSection && geoSection.mode === 'static');
+      stages.push(measureStage(all[i], {
+        rowLedger: ledger, fsToken: fs, isStaticStage: geoIsStatic,
+        staticMismatchSink: STATIC_LIST_MISMATCHES
+      }));
     }
     const agg = {
       visibleStages: stages.length,
       rv1Constrained: 0, rv1Auto: 0, rv1Violations: 0, rv1Structural: 0, rv1Worst: 0, rv1ByClass: {},
       rv2Pairs: 0, rv2BoxOverlaps: 0, rv2InkOverlaps: 0, rv2Designed: 0, rv2WorstArea: 0,
-      rv8Checked: 0, rv8Violations: 0, rv8Worst: 0, rv8ByClass: {},
+      rv8Checked: 0, rv8Violations: 0, rv8SubPx: 0, rv8Worst: 0, rv8ByClass: {},
       rv9Icons: 0, rv9AllAxesPass: true,
-      badgeSpanCount: 0
+      badgeSpanCount: 0, staticGrowthSkipped: 0, nowrapHClipCount: 0
     };
     const mergeMap = (dst, src) => { for (const k in src) dst[k] = (dst[k] || 0) + src[k]; };
     for (const s of stages) {
@@ -714,12 +895,15 @@
       agg.rv2WorstArea = Math.max(agg.rv2WorstArea, s.rv2.worstBoxAreaPx2);
       agg.rv8Checked += s.rv8.checked;
       agg.rv8Violations += s.rv8.violations;
+      agg.rv8SubPx += s.rv8.subPxCount;
       agg.rv8Worst = Math.max(agg.rv8Worst, s.rv8.worst);
       agg.rv9Icons += s.rv9.length;
       for (const ic of s.rv9) {
         if (!(ic.svgMatchesBox && ic.colorMatchesToken && ic.parentFits)) agg.rv9AllAxesPass = false;
       }
       agg.badgeSpanCount += s.badgeSpans.length;
+      agg.staticGrowthSkipped += s.staticGrowthSkipped;
+      agg.nowrapHClipCount += s.nowrapHClipCount;
     }
     agg.rv1Worst = r3(agg.rv1Worst);
     agg.rv8Worst = r3(agg.rv8Worst);
@@ -755,16 +939,28 @@
     axesVersion: AXES_VERSION,
     keys,
     axes: {
-      'RV-1′': 'content-fit — 기하 구속(인라인 height) 요소의 scrollHeight <= clientHeight. ' +
-        '브라우저가 정수로 반올림하는 축이라 sub-px 초과는 검출하지 못한다(그 정밀도는 RV-8′ 담당). ' +
-        'height:auto 요소는 판정이 항진이므로 autoSkipped 로 분리 계상한다. ' +
-        '텍스트 잉크가 콘텐츠 박스 안에 있는데도 초과가 나는 절대 배치 자식 기인 초과는 structural 로 분리한다.',
+      'RV-1′': 'content-fit — 기하 구속(인라인 height) 요소의 scrollHeight <= clientHeight(over >= 1.0 이 위반). ' +
+        '브라우저가 정수로 반올림하는 축이라 sub-px 초과는 검출하지 못한다(그 정밀도는 RV-8′ 담당) — ' +
+        '이 축에는 informational 대역을 두지 않는다(차가 항상 정수라 그 대역은 구조적 공집합이고, ' +
+        '두면 항상 0 인 계수가 거짓 안심을 만든다). height:auto 요소는 판정이 항진이므로 autoSkipped 로 ' +
+        '분리 계상한다(OVERLAYS 다이얼로그의 auto 박스는 잉크를 수용해 고정 슬롯 위반이 원리적으로 ' +
+        '발생하지 않는 수용 설계다). static 스테이지(GEO mode:"static")는 기준 조합(fs=1.0)에 한정해 ' +
+        '판정하고 fs≠1.0 의 성장 잘림은 staticGrowthSkipped 로 분리 계상한다(계약이 공시한 설계 의도 — ' +
+        '위반이 아니다). 텍스트 잉크가 콘텐츠 박스 안에 있는데도 초과가 나는 절대 배치 자식 기인 초과는 ' +
+        'structural 로 분리한다.',
       'RV-2′': '형제 행 rect 교차 0 — 같은 parentElement 를 갖는 행 대표 요소의 2D 교차 면적. ' +
         '설계상 겹치는 장식(slider track/fill/tick · switch thumb · card-thumb · scrim)과 컨테이너는 대상 밖. ' +
         '같은 top·같은 height 의 card-meta 좌/우 정렬 쌍은 stackedByDesign 으로 분리 계상한다. ' +
         '박스 교차가 잡힌 쌍에 한해 텍스트 잉크(Range) 세로 침범도 함께 기록한다(inkOverlaps).',
-      'RV-8′': '텍스트 노드 Range.getClientRects() 의 합 높이·합집합 높이 <= 콘텐츠 박스 높이(float 정밀). ' +
-        'border·padding 을 뺀 콘텐츠 박스와 비교한다. svg 내부 텍스트는 제외.',
+      'RV-8′': '텍스트 노드 Range.getClientRects() 합집합 높이(overUnion) <= 콘텐츠 박스 높이(float 정밀, ' +
+        'union 단독 판정 — overSum 항은 판정에서 제외했다). border·padding 을 뺀 콘텐츠 박스와 비교한다. ' +
+        'svg 내부 텍스트는 제외. 임계 1.0px 이상은 violations, 1.0px 미만·EPS 초과는 subPxCount' +
+        '(informational, 판정 불참)로 분리 보고한다. static 스테이지 fs≠1.0 잔여는 RV-1′ 와 동일하게 ' +
+        'staticGrowthSkipped 로 뺀다.',
+      'nowrap-overflow': 'nowrap 미러 가로 넘침 informational 관측(판정 축 아님) — white-space:nowrap ' +
+        '요소의 scrollWidth > clientWidth 계수(nowrapHClipCount). 가로 폭·위치는 기준점 폰트 스케일에서 ' +
+        '커밋한 리터럴로 동결되며 폰트 스케일 전환에 반응해 재산출되지 않는 계약 하에서, 그 넘침은 이미 ' +
+        '계약이 공시하는 대가다. ellipsis 는 실 앱 singleLine/hug-content 동작의 미러이지 결함이 아니다.',
       'RV-9′': '(a) svg 실 렌더 rect == 부모 박스 rect (b) computed color == --md-sys-color-on-surface-variant ' +
         '해상값 (c) 부모 scrollHeight <= clientHeight. 보조로 path 실 잉크 rect 의 박스 내포 여부를 함께 기록.',
       'RV-3′': 'fs 왕복 1.0→2.0→1.0 표시 동일성 — 전 chrome 스테이지 후손의 인라인 top/height/line-height + ' +
@@ -778,6 +974,8 @@
       '배율': '전 측정은 등배(100%)에서 수행한다 — preview-contract.md:117 (축소 표시는 리샘플링 개입으로 판정 불가).'
     },
     scopeNotes: [],
+    selfTest: null,
+    staticListCrossCheck: null,
     rv3: null,
     rv5: null,
     combos: [],
@@ -789,6 +987,15 @@
   try {
     console.log('%c[RV] 채록 시작 — 중간에 페이지를 조작하지 마세요.', 'font-weight:bold');
     try { await document.fonts.ready; keys.fontsReady = true; } catch (e) { keys.fontsReady = false; }
+
+    // ---- Phase 0: guard-first 자기검증 — 실패 시 전수 스윕 진입 전 중단 ----
+    const self = selfTest();
+    result.selfTest = self;
+    if (!self.pass) {
+      throw new Error('[RV] selfTest 실패 — 전수 스윕을 시작하지 않습니다. 실패 항목: ' +
+        self.results.filter((r) => !r.pass).map((r) => r.name).join(', '));
+    }
+    console.log('[RV] selfTest 전건 PASS(' + self.results.length + '건) — 전수 스윕 시작.');
 
     // ---- Phase 1: RV-3′ fs 왕복(1.0 → 2.0 → 1.0) verbatim ----
     await setState('light', '280', '100');
@@ -885,6 +1092,9 @@
       note: '이 계수는 스니펫 실행 구간만 포함한다. 페이지 로드 시점 오류는 절차서 목시 항목 V-1 로 확인한다.'
     };
     result.errors = errLog;
+    result.staticListCrossCheck = {
+      mismatches: STATIC_LIST_MISMATCHES, mismatchCount: STATIC_LIST_MISMATCHES.length
+    };
     result.runtimeMs = Math.round(performance.now() - t0);
     restoreHooks();
   }
@@ -904,6 +1114,8 @@
       fontsReady: keys.fontsReady, capturedAt: keys.capturedAt
     },
     scopeNotes: result.scopeNotes,
+    selfTest: result.selfTest && { pass: result.selfTest.pass, results: result.selfTest.results },
+    staticListCrossCheck: result.staticListCrossCheck,
     rv3: result.rv3 && {
       roundTripEqual: result.rv3.roundTrip.equal,
       mismatchCount: result.rv3.roundTrip.mismatchCount,
@@ -920,7 +1132,8 @@
     axes: result.axes,
     totals: {
       rv1Violations: 0, rv1Structural: 0, rv2BoxOverlaps: 0, rv2InkOverlaps: 0,
-      rv2StackedByDesign: 0, rv8Violations: 0, rv9FailCombos: 0, combos: 0
+      rv2StackedByDesign: 0, rv8Violations: 0, rv8SubPx: 0, rv9FailCombos: 0, combos: 0,
+      staticGrowthSkipped: 0, nowrapHClipCount: 0
     },
     perCombo: result.combos.map((c) => ({
       theme: c.theme, ds: c.ds, fs: c.fs,
@@ -933,9 +1146,10 @@
         structural: c.agg.rv1Structural, worstPx: c.agg.rv1Worst, byClass: c.agg.rv1ByClass
       },
       rv2: { pairs: c.agg.rv2Pairs, boxV: c.agg.rv2BoxOverlaps, inkV: c.agg.rv2InkOverlaps, designed: c.agg.rv2Designed, worstAreaPx2: c.agg.rv2WorstArea },
-      rv8: { checked: c.agg.rv8Checked, v: c.agg.rv8Violations, worstPx: c.agg.rv8Worst, byClass: c.agg.rv8ByClass },
+      rv8: { checked: c.agg.rv8Checked, v: c.agg.rv8Violations, subPx: c.agg.rv8SubPx, worstPx: c.agg.rv8Worst, byClass: c.agg.rv8ByClass },
       rv9: { icons: c.agg.rv9Icons, allAxesPass: c.agg.rv9AllAxesPass },
-      rv7BadgeSpans: c.agg.badgeSpanCount
+      rv7BadgeSpans: c.agg.badgeSpanCount,
+      staticGrowthSkipped: c.agg.staticGrowthSkipped, nowrapHClipCount: c.agg.nowrapHClipCount
     })),
     firstViolations: [],
     // 확인 셀은 요약본에도 verbatim 수치로 싣는다
@@ -975,6 +1189,9 @@
     summary.totals.rv2InkOverlaps += c.agg.rv2InkOverlaps;
     summary.totals.rv2StackedByDesign += c.agg.rv2Designed;
     summary.totals.rv8Violations += c.agg.rv8Violations;
+    summary.totals.rv8SubPx += c.agg.rv8SubPx;
+    summary.totals.staticGrowthSkipped += c.agg.staticGrowthSkipped;
+    summary.totals.nowrapHClipCount += c.agg.nowrapHClipCount;
     if (!c.agg.rv9AllAxesPass) summary.totals.rv9FailCombos++;
     for (const s of c.stages) {
       if (summary.firstViolations.length >= 40) break;
@@ -1002,7 +1219,8 @@
   }
 
   window.__DN_RV__ = {
-    full: result, summary: summary, json: fullJson, summaryJson: summaryJson, download: download
+    full: result, summary: summary, json: fullJson, summaryJson: summaryJson, download: download,
+    selfTest: selfTest
   };
 
   // 클립보드 복사 시도 (① Firefox 콘솔 copy() → ② navigator.clipboard)
@@ -1028,6 +1246,10 @@
     ' / RV-2′ stackedByDesign(card-meta 좌우쌍):', summary.totals.rv2StackedByDesign,
     ' / RV-3′ 왕복 동일:', summary.rv3 && summary.rv3.roundTripEqual,
     ' / RV-5′ 오류 계수:', result.rv5.windowOnErrorCount + result.rv5.consoleErrorCount + result.rv5.unhandledRejectionCount);
+  console.log('informational — RV-8′ subPx(1.0px 미만):', summary.totals.rv8SubPx,
+    ' / staticGrowthSkipped(static 스테이지 fs≠1.0 판정 예외):', summary.totals.staticGrowthSkipped,
+    ' / nowrapHClipCount(가로 넘침 관측):', summary.totals.nowrapHClipCount,
+    ' / static 목록 불일치(자기참조 차단):', summary.staticListCrossCheck ? summary.staticListCrossCheck.mismatchCount : null);
   console.log('복원 상태:', result.restore && result.restore.bodyClassName,
     ' / 초기 일치:', result.restore && result.restore.matchesInitialBodyClass);
   console.log('%c--- 아래 요약 JSON 을 복사해 돌려주세요 (전체는 클립보드 또는 __DN_RV__.json) ---', 'font-weight:bold');
