@@ -50,6 +50,19 @@ private enum class MinHRelation { CLAMP_DOMINATED, EXACT, TEXT_DOMINATED }
  * vPad 절대값에 주는 증거력은 하한 방향에 한정된다 — 값 확정은 fs=1.0 계약(등호/부등식) +
  * M-b 몫이다.
  *
+ * # fs<1.0 구간의 무판정 스코프 (dropdown 참조 모델 vs 실노드 리터럴)
+ *
+ * dropdown 행의 참조 모델([DesignPreviewGeometryReference.rowHeightDp])은 fs=0.8/0.9/1.0
+ * 구간에서 clamp 지배로 56.0dp 로 고정 산출되는데, 이 값을 [ChromeFontScaleClassBHeightRegressionPinTest]
+ * 의 실노드 리터럴(68.0dp, 같은 구간 고정)과 직접 대조하는 판정 게이트는 신설하지 않았다 —
+ * 신설의 착수 전 조건("참조 모델 산출이 이 실노드 리터럴과 일치하는지")을 스크래치 프로브로
+ * 먼저 실측한 결과 12.0dp 차로 불일치가 확인돼, 그 위에 판정을 얹으면 이미 어긋난 대조를
+ * 그대로 게이트로 봉인하는 형태가 되기 때문이다. 이 12.0dp 차는 위 "앵커 구조 불일치 확정"
+ * 문단이 이미 규명한 오귀속(측정 노드가 박스 자체가 아니라 행+라벨 전체)과 같은 성격일
+ * 개연성이 있으나, fs<1.0 구간에서 이 설명을 박스 단독 실측으로 재확인하는 절차는 이번
+ * 범위에서 수행되지 않았다 — 이 좁은 축(fs<1.0 참조 모델 ↔ 실노드 리터럴의 직접 대조)은
+ * 원인 확정 전까지 **무판정 상태**로 남으며, 계약 문서가 이 스코프 한계를 공시한다.
+ *
  * **탭 밴드 축은 이제 두 독립 원천 사이의 실 하한 대조다** — 참조 델타 표
  * ([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])는 실기기 밴드 절대 캡처(LAYOUT
  * 탭 lc 최대 6줄 곡선)에서 유도되고, 이 파일의 `tabBandRealNodeHeightsDp` 는 별개의
