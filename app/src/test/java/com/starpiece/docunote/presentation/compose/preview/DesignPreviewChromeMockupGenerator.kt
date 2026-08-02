@@ -293,9 +293,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         internal const val TAB_ROW_DIVIDER_HEIGHT_DP = 1.0
 
         /**
-         * `outlinedButton`/`segmented` 행이 레이아웃(Column 진행)에서 실제로 예약하는 최소
-         * 세로 슬롯(dp) — 가시 박스 자체의 클램프 하한(`OUTLINED_BUTTON_HEIGHT_DP`/
-         * `SEGMENTED_HEIGHT_DP`, 40dp)과는 별개다.
+         * `outlinedButton`/`segmented`/`slider` 행이 레이아웃(Column 진행)에서 실제로 예약하는
+         * 최소 세로 슬롯(dp) — 가시 박스 자체의 클램프 하한(`OUTLINED_BUTTON_HEIGHT_DP`/
+         * `SEGMENTED_HEIGHT_DP` 40dp, [SLIDER_ROW_HEIGHT_DP] 44dp)과는 별개다.
          *
          * **근거의 성격**: material3 1.3.0 `ButtonKt`(`Button`/`OutlinedButton`)·
          * `SegmentedButtonKt`·이 둘이 위임하는 `SurfaceKt.Surface-o_FOJdg`(onClick 오버로드)
@@ -310,8 +310,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 48dp 를 넘어서면(예: fs=1.7+ pentype 세그먼트) 확장이 관측대로 소멸한다). 즉 이 값은
          * "API 이름"이 아니라 "관측된 dp 거동"의 SSoT다 — 정확한 확장 기전(예: 플랫폼
          * 접근성 터치 타깃 보정 등 라이브러리 바이트코드 밖의 경로)은 미확인 상태로 남는다.
+         *
+         * **`slider` 편입**: `slider` 행도 이 슬롯을 공유한다(체인 진행 44→48) — INSERT/DRAW
+         * 실기기 핸들 top 실측(+2.286dp, `outlinedButton`/`segmented` 계열과 판독오차 내 정합)이
+         * 같은 "슬롯 = max(48, 가시 높이)" 모델을 slider 행에서도 확인한다. 세 행 종류가 이름이
+         * 아니라 근거(관측된 접근성 터치 타깃 dp 거동)로 묶이므로, 이름은 그 근거를 가리키는
+         * 역할 중립명을 쓴다(개별 행 종류를 열거하지 않는다 — 넷째 행이 같은 근거로 편입돼도
+         * 이름이 다시 거짓이 되지 않는다).
          */
-        internal const val OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP = 48.0
+        internal const val ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP = 48.0
 
         /** Toolbar 패널-상대 콘텐츠 기점 x(패널 좌측 패딩) — [Cursor] 가 이 값을 기준으로 emit 한다. */
         private const val CONTENT_LEFT_DP = PANEL_PADDING_DP
@@ -1524,7 +1531,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
             // 레이아웃 슬롯(layoutFloorDp>0 이면 max(floor, height))만큼 y 를 전진시킨다 — 가시
             // 박스(height)와 슬롯이 갈리는 행([RowRecord.layoutFloorDp] 참고)에서도 다음 행이
-            // 슬롯 하단부터 시작해야 실기기와 정합한다(F-2, `OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP`).
+            // 슬롯 하단부터 시작해야 실기기와 정합한다(F-2, `ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP`).
             advance(maxOf(layoutFloorDp, height))
         }
 
@@ -1563,7 +1570,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * emit 한다(`Icon`→`Spacer`→`Text`, `InsertTab.kt:198-204`/`:220-226` — 세그먼트와
          * 달리 M2 정규식 제약이 없어 row-reverse 우회가 불요하다).
          *
-         * 가시 박스 top 은 행의 레이아웃 슬롯([OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP], F-2)
+         * 가시 박스 top 은 행의 레이아웃 슬롯([ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP], F-2)
          * 안에서 수직 중앙 정렬된 위치다 — fs=1.0 시점 가시 높이가 항상 [OUTLINED_BUTTON_HEIGHT_DP]
          * 이므로 그 오프셋은 `(48 − 40) / 2 = 4.0` 으로 상수 접힘된다.
          */
@@ -1577,7 +1584,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             }
             val centerOffsetDp = maxOf(
                 0.0,
-                (OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP - OUTLINED_BUTTON_HEIGHT_DP) / 2.0
+                (ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP - OUTLINED_BUTTON_HEIGHT_DP) / 2.0
             )
             sb.appendLine(
                 "<div class=\"chrome-outlined-btn\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
@@ -1592,7 +1599,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 texts = texts,
                 minH = OUTLINED_BUTTON_HEIGHT_DP,
                 vPad = OUTLINED_BUTTON_V_PAD_DP,
-                layoutFloorDp = OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP
+                layoutFloorDp = ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP
             )
         }
 
@@ -1651,7 +1658,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 세그먼트는 lc=1 유지라 하한이 지배하지만, 항목 중 하나라도 다중 줄로 자라면 결합
          * 높이가 하한을 넘어설 수 있다, 예 DRAW 펜 타입 세그먼트).
          *
-         * 가시 박스(컨테이너) top 은 행의 레이아웃 슬롯([OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP],
+         * 가시 박스(컨테이너) top 은 행의 레이아웃 슬롯([ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP],
          * F-2) 안에서 수직 중앙 정렬된다 — 산출 높이가 슬롯 하한(48dp)을 넘어서면 오프셋은
          * 0 으로 소멸한다(자연 높이가 슬롯을 넘어서는 fs 고배율 구간에서 실기기 확장이
          * 사라지는 것과 동형).
@@ -1666,7 +1673,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 DesignPreviewGeometryReference.textSlotHeightDp(it, DesignPreviewProfile.BASE_FONT_SCALE, profile.densityDpi)
             }
             val heightOverride = maxOf(SEGMENTED_HEIGHT_DP, combinedHeight + SEGMENTED_V_PAD_DP)
-            val centerOffsetDp = maxOf(0.0, (OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP - heightOverride) / 2.0)
+            val centerOffsetDp = maxOf(0.0, (ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP - heightOverride) / 2.0)
             sb.appendLine(
                 "<div class=\"chrome-segmented\" style=\"left:${CONTENT_LEFT_DP.px()}; " +
                     "top:${(y + centerOffsetDp).px()}; width:${CONTENT_WIDTH_DP.px()}; " +
@@ -1713,7 +1720,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 combine = TextSlotCombine.MAX,
                 minH = heightOverride,
                 vPad = SEGMENTED_V_PAD_DP,
-                layoutFloorDp = OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP,
+                layoutFloorDp = ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP,
                 // 컨테이너(패널-직속, 등록 요소 1개 — defaultElementSpecs)의 지역 인덱스 0 이
                 // items 전수를 실 DOM 문서 순서 그대로 중첩 자식으로 보유한다(D74=A — 행 max
                 // 균일 기입, NestedCellHeightMode.ROW 단일 모드).
@@ -1919,10 +1926,18 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * [tickCount] 는 실 `Slider(steps = n)` 의 `n + 2`(양끝 포함) 를 그대로 미러한다 — DRAW
          * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:313`,
          * `InsertTab.kt:364`/`:589`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
+         *
+         * 행은 [ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP](48dp) 레이아웃 슬롯을 예약한다 —
+         * `outlinedButton`/`segmented` 와 동형(F-2)으로, 가시 콘텐츠(44dp) 는 그 슬롯 안에서
+         * 수직 중앙 정렬([centerOffsetDp] = `(48−44)/2=2.0`, 실기기 핸들 top +2.286dp 실측과
+         * 판독오차 내 정합)된다 — track/fill/thumb/tick 전부가 `y` 가 아니라 `y + centerOffsetDp`
+         * (= [rowY]) 기준으로 배치된다.
          */
         fun slider(sb: StringBuilder, fraction: Double, tickCount: Int) {
-            val trackY = y + (SLIDER_ROW_HEIGHT_DP - SLIDER_TRACK_HEIGHT_DP) / 2.0
-            val handleY = y + (SLIDER_ROW_HEIGHT_DP - SLIDER_HANDLE_HEIGHT_DP) / 2.0
+            val centerOffsetDp = (ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP - SLIDER_ROW_HEIGHT_DP) / 2.0
+            val rowY = y + centerOffsetDp
+            val trackY = rowY + (SLIDER_ROW_HEIGHT_DP - SLIDER_TRACK_HEIGHT_DP) / 2.0
+            val handleY = rowY + (SLIDER_ROW_HEIGHT_DP - SLIDER_HANDLE_HEIGHT_DP) / 2.0
             val handleCenterX = CONTENT_LEFT_DP + CONTENT_WIDTH_DP * fraction
             val handleLeft = handleCenterX - SLIDER_HANDLE_WIDTH_DP / 2.0
             val handleRight = handleCenterX + SLIDER_HANDLE_WIDTH_DP / 2.0
@@ -1962,13 +1977,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
             }
             // emit 순서(fill → track → thumb → tick×tickCount) 그대로 요소를 등록한다 — fill/track
-            // 은 같은 trackY, thumb 는 handleY, tick 은 tickY(모두 행 top 대비 dp 오프셋).
+            // 은 같은 trackY, thumb 는 handleY, tick 은 tickY(모두 [rowY], 즉 이미 중앙 정렬된
+            // 행 top 대비 dp 오프셋이다 — JS 엔진 `computeToolbarSection` 이 `y + centerOff` 를
+            // 먼저 계산해 넘기므로[centerOffsetDp] 를 여기서 다시 얹으면 이중 계상이 된다).
             val sliderElementSpecs = listOf(
-                (trackY - y) to ElementHeightMode.None, // fill
-                (trackY - y) to ElementHeightMode.None, // track
-                (handleY - y) to ElementHeightMode.None // thumb
-            ) + List(tickCount) { (tickY - y) to ElementHeightMode.None }
-            advanceRecording(SLIDER_ROW_HEIGHT_DP, kind = "slider", elementSpecs = sliderElementSpecs)
+                (trackY - rowY) to ElementHeightMode.None, // fill
+                (trackY - rowY) to ElementHeightMode.None, // track
+                (handleY - rowY) to ElementHeightMode.None // thumb
+            ) + List(tickCount) { (tickY - rowY) to ElementHeightMode.None }
+            advanceRecording(
+                SLIDER_ROW_HEIGHT_DP,
+                kind = "slider",
+                elementSpecs = sliderElementSpecs,
+                layoutFloorDp = ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP
+            )
         }
 
         /**

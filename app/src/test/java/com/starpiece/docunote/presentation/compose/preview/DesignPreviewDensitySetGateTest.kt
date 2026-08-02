@@ -253,10 +253,13 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      *
      * **실측 결과**: 탭 밴드가 lc 최대 6줄(`tabs.layout` fs=2.0)까지 자라 모든 toolbarPanel
      * 변형의 콘텐츠 진입 y가 고성장 fs 구간에서 크게 상승한다 — DRAW 기본은 420dpi·fs=2.0 에서
-     * (자연) chainBottom 이 1148.359dp 로 최소 예산(609.905dp)을 크게 초과한다(정확한 성분
-     * 분해는 emit 실행 결과 자체가 SSoT — 산식 재유도 아님). 폐쇄 조합 수는 42 건이고, badge
-     * span 도 그 수만큼 emit 된다(폐쇄 조합 수 = emit span 수 상호 정합) — 이 전환의 브라우저
-     * 표시 확인은 별도 실기기/브라우저 재열람 절차의 관측 대상이다.
+     * (자연) chainBottom 이 1152.359dp 로 최소 예산(609.905dp)을 크게 초과한다(정확한 성분
+     * 분해는 emit 실행 결과 자체가 SSoT — 산식 재유도 아님. slider 행의 레이아웃 슬롯이
+     * 44→48dp 로 자라 그 뒤를 잇는 "스타일러스 펜만 사용" switchRow 부터 체인 종단까지
+     * +4.0dp 씩 밀려 이전 값(1148.359dp)보다 정확히 4.0dp 상승했다). 폐쇄 조합 수는 42 건이고,
+     * badge span 도 그 수만큼 emit 된다(폐쇄 조합 수 = emit span 수 상호 정합 — slider 이후
+     * 구간의 +4.0dp 상승은 이번 조합들의 문턱을 추가로 넘기지 않아 42 건 그대로 유지된다) — 이
+     * 전환의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의 관측 대상이다.
      */
     @Test
     fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측이 emit 건수와 정합한다`() {
@@ -323,7 +326,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         // 성장점). 성분 분해가 아니라 emit 실행 결과 자체가 SSoT 이며(산식 재유도 아님), 행
         // 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1148.359)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1152.359)
 
         // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
         // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립

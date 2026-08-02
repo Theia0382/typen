@@ -550,7 +550,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      *
      * Cursor spacedBy(16) 세로 리듬 모델 손계산 체인 — 95.86(CY1 KDoc 근거 동일, F-1 구분선
      * +1.0 반영) →(라벨 자연 라인박스 17.376+16) 버튼 top 129.236 →(레이아웃 슬롯 48+16, F-2 —
-     * `OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP`. 가시 높이 40dp 가 아니라 슬롯 48dp 로
+     * `ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP`. 가시 높이 40dp 가 아니라 슬롯 48dp 로
      * 전진한다) 구분선 top 193.236 →(1+16) "이미지" 210.236dp = 367.91px. 실노드 y 축은
      * Robolectric 텍스트 메트릭 비신뢰로 오라클 대상에서 제외되지만, 이 축은 텍스트 메트릭이
      * 아니라 고정 dp spacedBy 파생 결정값이라 목업 측에서 독립적으로 pin 가능하다.
@@ -846,9 +846,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
      *
      * Cursor spacedBy(16) 손계산 체인(CY6 에서 이어짐) — "선 색상" 513.988 →(라벨 17.376+16)
      * 스와치 행 top 547.364 →(36+16) 값 행 top 599.364 →(값 행도 라벨과 같은 자연 라인박스
-     * 17.376+16) 슬라이더 top 632.74 →(44+16) "선 패턴" 692.74 →(라벨 17.376+16) 세그먼트 top
-     * 726.116 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:400`) top 790.116 →(4+16)
-     * "채우기" 810.116dp = 1417.70px.
+     * 17.376+16) 슬라이더 top 632.74 →(레이아웃 슬롯 48+16 — slider 도 F-2 슬롯을 쓴다)
+     * "선 패턴" 696.74 →(라벨 17.376+16) 세그먼트 top 730.116 →(레이아웃 슬롯 48+16, F-2)
+     * spacer(`InsertTab.kt:400`) top 794.116 →(4+16) "채우기" 814.116dp = 1424.70px.
      */
     @Test
     fun CY7_insertFillLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -857,17 +857,17 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = insertDefault.lines().single { ">채우기</div>" in it }
 
-        assertWithMessage("CY7 — INSERT \"채우기\" 라벨 top 이 810.116dp(1417.70px) 가 아니다")
+        assertWithMessage("CY7 — INSERT \"채우기\" 라벨 top 이 814.116dp(1424.70px) 가 아니다")
             .that(label)
-            .contains("top:1417.70px")
+            .contains("top:1424.70px")
     }
 
     /**
      * CY8 — INSERT_SOLID_FILL 채우기 스와치 행 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 810.116 →(라벨 17.376+16)
-     * 세그먼트 top 843.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:434`) top
-     * 907.492 →(4+16) 채우기 스와치 행 927.492dp = 1623.11px. SOLID 변형의 `chrome-swatch`
+     * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 814.116 →(라벨 17.376+16)
+     * 세그먼트 top 847.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:434`) top
+     * 911.492 →(4+16) 채우기 스와치 행 931.492dp = 1630.11px. SOLID 변형의 `chrome-swatch`
      * 는 선 색상 5 + 채우기 5 = 10건이고 채우기 행은 후반 5건(동일 top)이라 마지막 라인으로
      * 검사한다.
      */
@@ -880,9 +880,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
         assertWithMessage("CY8 — INSERT_SOLID_FILL chrome-swatch 라인 수(선 5 + 채우기 5 = 10)가 예상과 다르다")
             .that(lines).hasSize(10)
 
-        assertWithMessage("CY8 — 채우기 스와치 행 top 이 927.492dp(1623.11px) 가 아니다")
+        assertWithMessage("CY8 — 채우기 스와치 행 top 이 931.492dp(1630.11px) 가 아니다")
             .that(lines.last())
-            .contains("top:1623.11px")
+            .contains("top:1630.11px")
     }
 
     /**
@@ -892,11 +892,11 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 513.988(CY6 KDoc 근거로 anchor 상향) →(라벨 17.376+16) 세그먼트 top 547.364 →(레이아웃
      * 슬롯 48+16, F-2) "테두리 색상" 611.364 →(라벨 17.376+16) 스와치 행 top 644.74 →(36+16)
      * 값 행 top 696.74 →(값 행도 라벨과 같은 자연 라인박스 17.376+16) 슬라이더 top 730.116
-     * →(44+16) "테두리 패턴" 790.116 →(라벨 17.376+16) 세그먼트 top 823.492 →(48+16, F-2)
-     * spacer(`InsertTab.kt:277`) top 887.492 →(4+16) "⛶ 자르기" 버튼 슬롯 top 907.492, 그
-     * 안에서 가시 박스(40dp)가 중앙 정렬되어 `(48−40)/2=4.0` 만큼 아래로 밀린 911.492dp =
-     * 1595.11px 가 이 버튼 자신의 가시 top 이다(F-2 — 버튼 자기 자신도 outlinedButton 이라
-     * 레이아웃 슬롯 대비 중앙 정렬 대상).
+     * →(레이아웃 슬롯 48+16) "테두리 패턴" 794.116 →(라벨 17.376+16) 세그먼트 top
+     * 827.492 →(48+16, F-2) spacer(`InsertTab.kt:277`) top 891.492 →(4+16) "⛶ 자르기" 버튼
+     * 슬롯 top 911.492, 그 안에서 가시 박스(40dp)가 중앙 정렬되어 `(48−40)/2=4.0` 만큼 아래로
+     * 밀린 915.492dp = 1602.11px 가 이 버튼 자신의 가시 top 이다(F-2 — 버튼 자기 자신도
+     * outlinedButton 이라 레이아웃 슬롯 대비 중앙 정렬 대상).
      */
     @Test
     fun CY9_insertImageCropButtonTopPxPinMatchesSpacedByHandCalc() {
@@ -911,9 +911,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .that(button)
             .contains(DesignPreviewChromeMockupGenerator.ICON_D_CROP)
 
-        assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 911.492dp(1595.11px) 가 아니다")
+        assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 915.492dp(1602.11px) 가 아니다")
             .that(button)
-            .contains("top:1595.11px")
+            .contains("top:1602.11px")
     }
 
     /**

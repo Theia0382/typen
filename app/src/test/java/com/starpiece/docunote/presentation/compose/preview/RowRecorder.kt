@@ -155,7 +155,8 @@ data class RowElement(
  * 하한([minH])과 별개다. 0.0(기본값)이면 슬롯 = 가시 높이(변화 없음). 0.0 초과면 슬롯 =
  * `max(layoutFloorDp, 가시 높이)`이고, 가시 박스는 그 슬롯 안에서 수직 중앙 정렬된다(슬롯이
  * 가시 높이보다 클 때만 상단에 `(슬롯 − 가시 높이) / 2` 만큼 밀림). `outlinedButton`/
- * `segmented` 행 한정(`OUTLINED_BUTTON_SEGMENTED_LAYOUT_FLOOR_DP` 참고) — 그 외 행은 항상 0.0.
+ * `segmented`/`slider` 행 한정(`ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP` 참고) — 그 외
+ * 행은 항상 0.0.
  */
 data class RowRecord(
     val kind: String,

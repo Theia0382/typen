@@ -15,11 +15,13 @@ package com.starpiece.docunote.presentation.compose.preview
  * [DesignPreviewFs1MoveLedgerGateTest] 가 (가) 이 원장과 모델 파생의 자기 정합과 (나) 커밋
  * 산출물 `GEO.typescale[role][fs=1.0]` 이 원장 이동량 밖으로 움직이지 않았음을 함께 판정한다.
  *
- * 이 파일은 이동 원장 두 축을 보유한다 — **역할** 축([EXPECTED_FS1_MOVE_DP], 이 객체)과
+ * 이 파일은 이동 원장 세 축을 보유한다 — **역할** 축([EXPECTED_FS1_MOVE_DP], 이 객체)·
  * **프레임 원점** 축([EXPECTED_FS1_FRAME_ORIGIN_MOVE_DP], 상태바 밴드 신설로 밀도별 균일
- * 병진). 행·체인 단위 이동량은 별도 원장을 두지 않는다 — 행 높이는 `max(minH, 텍스트 결합 +
- * vPad)`, 체인은 그 행 높이의 좌→우 fold 이므로 역할 이동량에서 기계적으로 파생되고, 파생
- * 결과의 고정은 각 하류 pin 게이트(행 높이 계약·chainBottom parity·밀도 집합 pin)가 담당한다.
+ * 병진)·**행 kind** 축([EXPECTED_FS1_KIND_MOVE_DP], 행·체인 단위 레이아웃 슬롯/구조 개편이
+ * 만드는 이동). 세 축 밖의 행·체인 단위 이동량은 별도 원장을 두지 않는다 — 행 높이는
+ * `max(minH, 텍스트 결합 + vPad)`, 체인은 그 행 높이의 좌→우 fold 이므로 역할 이동량에서
+ * 기계적으로 파생되고, 파생 결과의 고정은 각 하류 pin 게이트(행 높이 계약·chainBottom
+ * parity·밀도 집합 pin)가 담당한다.
  */
 internal val EXPECTED_FS1_MOVE_DP: Map<String, Double> = mapOf(
     "headline-small" to 2.752,
@@ -52,4 +54,34 @@ internal val EXPECTED_FS1_FRAME_ORIGIN_MOVE_DP: Map<Int, Double> = mapOf(
     320 to 30.0,
     360 to 68.0 / 2.25,
     420 to 30.095
+)
+
+/**
+ * 행·체인 단위(kind) 이동 원장 — 역할 축([EXPECTED_FS1_MOVE_DP])·프레임 원점 축
+ * ([EXPECTED_FS1_FRAME_ORIGIN_MOVE_DP])과 달리, 이 축의 각 값은 typescale 역할 곡선
+ * (`GEO.typescale[role]`)이나 상태바 인셋처럼 재유도 가능한 독립 산식 원천을 갖지 않는다 —
+ * 행·체인 레이아웃 슬롯이 개편될 때만 폐쇄 목록으로 등재하는 구조 이동이다. 이 축의 확정
+ * 대조 원천은 **커밋 산출물의 해당 kind 행 인라인 top 리터럴의 pre/post 차**뿐이다(pre 는 그
+ * kind 의 슬롯/구조 개편 착수 직전 커밋 산출물, post 는 개편 반영 후 재생성 산출물 — 둘 다
+ * 실 emit 리터럴이므로 2급 emit-emit, 역할 곡선 기반 축보다 한 단계 낮은 근거다). 원천이
+ * 성립하지 않는 kind(예: 다른 kind 의 최장 체인에 얹혀 단독으로 pre/post 를 분리할 수 없는
+ * 경우)는 이 원장에 등재하지 않고 해당 Stage Worklog 의 pre/post 기록으로 처분한다.
+ *
+ * - `"slider"` = 4.0 — slider 행의 레이아웃 슬롯이 `SLIDER_ROW_HEIGHT_DP`(44.0, 가시 높이
+ *   클램프 하한) 에서 `ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP`(48.0) 로 커진 차다. 대조
+ *   원천은 slider 다음 행(DRAW 기본/형광펜의 "스타일러스 펜만 사용" `switchRow`)의 커밋
+ *   인라인 top 이 slider 슬롯 개편 착수 직전(936.75px, 280dpi) 대비 개편 후 정확히
+ *   `4.0 × 1.75 = 7.0px` 상승(943.75px)했음을 [DesignPreviewFs1MoveLedgerGateTest] 가
+ *   대조한다.
+ * - `"textFieldGridRow"` = 25.376 — LAYOUT 사용자 정의 여백 그리드의 field 행이, 같은 그리드
+ *   행의 `textFieldGridLabelRow`(label 행, 자연 라인박스 17.376dp) + 그 `gapAfterDp`(8.0)
+ *   만큼 아래로 이동한 폭이다. label 행이 삽입되기 전 field 행의 top 은 정확히 지금 label
+ *   행이 emit 하는 top 과 같았다(label 행 삽입이 그 자리를 대체하고 field 행을 그만큼
+ *   밀어냈을 뿐 다른 상류 이동은 없다) — 그래서 대조 원천은 **같은 커밋 산출물 안에서** label
+ *   행 top 과 field 행 top 의 차 그 자체다(별도 역사적 pre 스냅샷이 필요 없는 자기 완결
+ *   pre/post 쌍).
+ */
+internal val EXPECTED_FS1_KIND_MOVE_DP: Map<String, Double> = mapOf(
+    "slider" to 4.0,
+    "textFieldGridRow" to 25.376
 )

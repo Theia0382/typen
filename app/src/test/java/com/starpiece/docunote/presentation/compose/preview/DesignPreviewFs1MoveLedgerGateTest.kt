@@ -24,10 +24,12 @@ import org.junit.Test
  * ([DesignPreviewLineBoxDeviceMeasurementGateTest])가 전담한다. 커밋 산출물 축은 원장과 배포
  * 산출물을 결속하는 2급(산출물 고정)이다.
  *
- * 행·체인 단위 이동량은 별도 원장을 두지 않는다 — 행 높이는
+ * 역할 축에 없는 행·체인 단위 이동량은 별도 원장을 두지 않는다 — 행 높이는
  * `max(minH, 텍스트 결합 + vPad)` 이고 체인은 그 행 높이의 좌→우 fold 이므로, 이 역할 원장에서
  * [DesignPreviewGeometryReference.rowHeightDp]/[DesignPreviewGeometryReference.chainBottomDp]
- * 를 경유해 기계적으로 파생된다(파생 결과의 고정은 각 하류 pin 게이트가 담당한다).
+ * 를 경유해 기계적으로 파생된다(파생 결과의 고정은 각 하류 pin 게이트가 담당한다) — 단, 행·
+ * 체인 레이아웃 슬롯/구조 자체가 개편되는 경우는 [EXPECTED_FS1_KIND_MOVE_DP](행 kind 축, 아래
+ * 별도 테스트 그룹)가 폐쇄 목록으로 담당한다.
  */
 class DesignPreviewFs1MoveLedgerGateTest {
 
@@ -83,6 +85,89 @@ class DesignPreviewFs1MoveLedgerGateTest {
         assertWithMessage("위조한 산출물 값이 실 판정 함수에서 검출되지 않았다(자기검증 무력)")
             .that(mismatches).hasSize(1)
         assertThat(mismatches.single()).contains("body-small")
+    }
+
+    // ===== 행 kind 축 — EXPECTED_FS1_KIND_MOVE_DP =====
+
+    /**
+     * kind 축 폐쇄 목록 대조 — 역할/프레임 원점 축과 달리 재유도 가능한 독립 산식 원천이 없어
+     * (원장 KDoc "원천 문제" 참고), 대상 kind 집합 자체를 정확히 pin 한다. 등재 없이 조용히
+     * kind 가 늘면(원장 갱신 누락) 이 테스트가 RED 로 잡는다.
+     */
+    @Test
+    fun `kind 축 원장이 폐쇄 목록 2종(slider,textFieldGridRow)으로 고정된다`() {
+        assertThat(EXPECTED_FS1_KIND_MOVE_DP.keys).containsExactly("slider", "textFieldGridRow")
+    }
+
+    /**
+     * `"slider"` 축 — 대조 원천은 커밋 산출물의 kind 행 인라인 top 리터럴 pre/post 차다(원장
+     * KDoc 근거). pre(936.75px, 280dpi DRAW 기본/형광펜 "스타일러스 펜만 사용" `switchRow` 첫
+     * `chrome-value` top)는 slider 48dp 슬롯 전환 착수 직전 커밋 산출물의 손전사 리터럴이고,
+     * post 는 그 값에 원장 이동량(dp)×280dpi 배율(1.75)을 더한 값이 실제로 커밋 산출물에
+     * 존재하는지로 판정한다 — DRAW 기본·형광펜 × Light/Dark = 4건 전부에서 일치해야 한다.
+     */
+    @Test
+    fun `kind 축 slider 이동량이 커밋 산출물의 slider 다음 행 pre,post top 차와 일치한다`() {
+        val preTopPx = 936.75
+        val scalePxPerDp = 1.75 // 280dpi(BASE)
+        val expectedPostTopPx = preTopPx + EXPECTED_FS1_KIND_MOVE_DP.getValue("slider") * scalePxPerDp
+        val committedHtml = GeometryEngineBlockExtractor.committedHtml()
+
+        val occurrences = Regex(
+            Regex.escape("class=\"chrome-value\" style=\"left:28.00px; top:${expectedPostTopPx.formatPx()};")
+        ).findAll(committedHtml).count()
+        assertWithMessage(
+            "커밋 산출물에서 slider 다음 switchRow top:${expectedPostTopPx.formatPx()} 리터럴을 " +
+                "DRAW 기본/형광펜 × Light/Dark 4건 찾지 못했다(실측 $occurrences 건) — 원장 밖 이동 또는 재생성 누락"
+        ).that(occurrences).isEqualTo(4)
+    }
+
+    /**
+     * `"textFieldGridRow"` 축 — 별도 역사적 pre 스냅샷 없이, **같은 커밋 산출물 안에서** label
+     * 행(`chrome-sublabel`, textFieldGrid 의 col=0 라벨 — left=49.00px, 280dpi 고정 `cellX+12=
+     * 28dp`)과 field 행(그 뒤에 emit 되는 첫 `chrome-textfield`)의 top 차가 곧 pre/post 차다
+     * (원장 KDoc — label 행이 삽입되기 전 field 행의 top 은 지금 label 행이 emit 하는 top 과
+     * 같았다). 280dpi Light 스테이지(가장 먼저 emit 되는 `LAYOUT_CUSTOM_MARGIN` 인스턴스)의
+     * 첫 쌍으로 대조한다.
+     */
+    @Test
+    fun `kind 축 textFieldGridRow 이동량이 커밋 산출물의 label,field 행 top 차와 일치한다`() {
+        val committedHtml = GeometryEngineBlockExtractor.committedHtml()
+        val labelMatch = Regex("""class="chrome-sublabel" style="left:49\.00px; top:([\d.]+)px;""")
+            .find(committedHtml)
+            ?: error("280dpi textFieldGrid label 행(left:49.00px) 리터럴을 찾지 못했다")
+        val labelTopPx = labelMatch.groupValues[1].toDouble()
+
+        val fieldMatch = Regex("""class="chrome-textfield" style="left:[\d.]+px; top:([\d.]+)px;""")
+            .find(committedHtml, labelMatch.range.last)
+            ?: error("label 행 뒤에서 chrome-textfield 리터럴을 찾지 못했다")
+        val fieldTopPx = fieldMatch.groupValues[1].toDouble()
+
+        val scalePxPerDp = 1.75 // 280dpi(BASE)
+        val expectedDiffPx = EXPECTED_FS1_KIND_MOVE_DP.getValue("textFieldGridRow") * scalePxPerDp
+        assertWithMessage(
+            "textFieldGrid label 행 top(${labelTopPx}px) 과 field 행 top(${fieldTopPx}px) 의 차가 " +
+                "원장 이동량(${expectedDiffPx}px) 과 어긋났다"
+        ).that(fieldTopPx - labelTopPx).isWithin(0.02).of(expectedDiffPx)
+    }
+
+    /**
+     * 자기검증 RED — slider 축 판정이 원장 값에 실제로 의존함을 위조로 입증한다(위조하면
+     * 기대 리터럴이 산출물에 없어 매치 0건이 된다).
+     */
+    @Test
+    fun `자기검증 RED — kind 축 slider 판정도 위조 이동량을 잡는다`() {
+        val forgedMoveDp = 999.0
+        val preTopPx = 936.75
+        val scalePxPerDp = 1.75
+        val forgedExpectedTopPx = preTopPx + forgedMoveDp * scalePxPerDp
+        val committedHtml = GeometryEngineBlockExtractor.committedHtml()
+
+        val occurrences = Regex(
+            Regex.escape("class=\"chrome-value\" style=\"left:28.00px; top:${forgedExpectedTopPx.formatPx()};")
+        ).findAll(committedHtml).count()
+        assertWithMessage("위조한 kind 이동량이 실 판정에서 검출되지 않았다(자기검증 무력)")
+            .that(occurrences).isEqualTo(0)
     }
 
     private companion object {

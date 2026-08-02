@@ -181,11 +181,12 @@ class DesignPreviewContainmentGateTest : BaseTest() {
          * 이전에는 이 면제를 밀도 목록으로 인코딩했다(예산 860/757/640dp < 콘텐츠 종단 약
          * 906dp 인 밀도 집합 {320, 360, 420}) — 그러나 이는 "스크롤 보유 탭"이라는 근본
          * 술어를 밀도로 간접 재부호화한 drift 하기 쉬운 대리 표현이었다. `EDITOR_PANEL_HEIGHT_DP_TABLE`
-         * 이 의도 상태 파생값(830/726.778/609.905dp — 320/360/420)으로 재유도된 뒤에도, 실
-         * 콘텐츠 종단(280dpi INSERT_SOLID_FILL `chrome-swatch` 하단 963.492dp = 채우기 스와치
-         * 행 top 927.492dp + swatch 36dp)이 신 예산(280dpi 961.714dp)을 여전히 초과해 —
-         * 밀도 목록이 근본 술어와 독립적으로 표류함을 실증했다. 탭 정체성을 직접 술어로
-         * 삼으면 이 표류가 구조적으로 불가능해진다.
+         * 이 의도 상태 파생값(830/726.778/609.905dp — 320/360/420)으로 재유도된 시점(slider
+         * 48dp 슬롯 전환 착수 직전)에도, 실 콘텐츠 종단(280dpi INSERT_SOLID_FILL `chrome-swatch`
+         * 하단 963.492dp = 채우기 스와치 행 top 927.492dp + swatch 36dp)이 신 예산(280dpi
+         * 961.714dp)을 여전히 초과해 — 밀도 목록이 근본 술어와 독립적으로 표류함을 실증했다.
+         * 탭 정체성을 직접 술어로 삼으면 이 표류가 구조적으로 불가능해진다(slider 슬롯 전환
+         * 이후 이 종단은 더 커지지만, 탭 술어 자체는 그 구체적 수치에 의존하지 않는다).
          */
         private val SCROLLING_TAB_STAGE_MARKERS = setOf("stage--tab-insert", "stage--tab-layout")
 
