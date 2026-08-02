@@ -1,7 +1,7 @@
-# DOCUNOTE-203 Iteration 9 — AC-4 브라우저 RV 수치 원장 채록 절차서
+# 브라우저 RV(Rendering Verification) 수치 원장 채록 절차서
 
-- **대상 산출물**: `Docunote/docs/design-preview/index.html` (커밋 `7ded8eb8`, working tree clean)
-- **근거**: Planning §2.7.2 (D111=A — 측정 축 이원화 + 채록 검증 키 + 범위 RV-1′~10′ 전건) / Finalize §8.1 MC-1·MC-2·MC-3, §8.2 MC-5
+- **대상 산출물**: `Docunote/docs/design-preview/index.html`
+- **측정 범위**: RV-1′~10′ 축 전건(측정 축 이원화 + 채록 검증 키 포함) — 각 축의 정의는 스니펫의 `axes` 블록과 아래 "3.5 판정 규칙" 절 참고
 - **스니펫**: `rv-capture-snippet.js` (같은 폴더)
 - **소요 단계**: 사용자 조작 **3단계** (열기 → 붙여넣기 → 출력 복사). 그 뒤 목시 체크리스트 8항목(선택적으로 같은 세션에서 함께 확인)
 
@@ -32,7 +32,7 @@ file:///<저장소 경로>/Docunote/docs/design-preview/index.html
 
 실행 중에는 **페이지를 조작하지 말고**(클릭·스크롤·창 크기 변경 금지) **탭을 앞에 둔 채** 기다린다 — 배경 탭으로 보내면 프레임 대기가 지연돼 채록이 멈춘 것처럼 보인다.
 
-진행 로그가 `[RV] 1/56 …` → `[RV] 56/56 …` 로 올라간다. **약 1~5분** 소요. 끝나면 `================ DOCUNOTE-203 RV 원장 채록 완료 ================` 배너와 RED 합계가 찍힌다.
+진행 로그가 `[RV] 1/56 …` → `[RV] 56/56 …` 로 올라간다. **약 1~5분** 소요. 끝나면 `================ RV 원장 채록 완료 ================` 배너와 RED 합계가 찍힌다.
 
 측정이 끝나면 뷰어는 **초기 상태(Light / 맞춤 / 전체 / 글꼴 100% / 밀도 280)로 자동 복원**된다.
 
@@ -60,7 +60,7 @@ copy(__DN_RV__.summaryJson)    // 요약본 (확인 셀 verbatim 수치 포함)
 
 ## 2. 채록 검증 키 — 돌려받은 원장이 유효한지 판별하는 기준
 
-Planning §2.7.2 는 **SHA 가 산출물과 불일치하면 그 원장을 무효**로 처분한다. 아래 값이 대조 기준이다 (커밋 `7ded8eb8` 의 `docs/design-preview/index.html` 에서 산출).
+**SHA 가 산출물과 불일치하면 그 원장은 무효**로 처분한다. 아래 값은 **현행 게시본에서 산출한 대조 기준**이다.
 
 | 키 | 기대값 |
 |---|---|
@@ -70,7 +70,7 @@ Planning §2.7.2 는 **SHA 가 산출물과 불일치하면 그 원장을 무효
 | `keys.styleSha256` | `d11a2bc4d78ac987202ba13bf21aaeece2c086ceef9c7de8db1236aed0135a42` |
 | `keys.stageCount` / `chromeStageCount` | `122` / `120` |
 
-`file://` 로 열면 브라우저가 자기 문서 재요청(fetch)을 막으므로 **`indexHtmlSha256` 이 `null` 로 나오는 것이 정상**이다. 이 경우 나머지 세 블록 해시(기하 엔진 · 뷰어 스크립트 · 스타일)가 산출물 동일성의 판별 수단이며, 세 값 모두 위 표와 일치하면 원장은 `7ded8eb8` 산출물 기준으로 유효하다. 세 블록의 텍스트는 파일 원문과 바이트 동일하다.
+`file://` 로 열면 브라우저가 자기 문서 재요청(fetch)을 막으므로 **`indexHtmlSha256` 이 `null` 로 나오는 것이 정상**이다. 이 경우 나머지 세 블록 해시(기하 엔진 · 뷰어 스크립트 · 스타일)가 산출물 동일성의 판별 수단이며, 세 값 모두 위 표와 일치하면 원장은 현행 게시본 기준으로 유효하다. 세 블록의 텍스트는 파일 원문과 바이트 동일하다.
 
 그 밖에 원장이 강제 포함하는 검증 키: `keys.devicePixelRatio` · `keys.userAgent` · `keys.capturedAt` · 조합별 `bodyClassName`(`viewer-fs-*` / `viewer-ds-*` / `viewer-theme-*` 표시 상태) · 조합별 `dsMarkersVisible`(가시 스테이지의 `stage--ds-*` 마커).
 
@@ -86,8 +86,9 @@ Planning §2.7.2 는 **SHA 가 산출물과 불일치하면 그 원장을 무효
 ```
 full
 ├─ schema            "dn-rv-ledger/1"
-├─ issue "DOCUNOTE-203" / iteration 9 / ac "AC-4" / decision "D111=A"
-├─ keys              검증 키 (§2)
+├─ ledgerGeneration  채록 세대 식별자 (채록마다 사람이 순번을 올린다)
+├─ axesVersion       측정 축 정의(axes 블록) 버전 (임계·측정 원천이 바뀌면 사람이 올린다)
+├─ keys              검증 키 (위 "2. 채록 검증 키" 절)
 │   ├─ indexHtmlSha256 | indexHtmlBytes | indexHtmlShaSource
 │   ├─ geometryEngineSha256 | geometryEngineLen
 │   ├─ viewerScriptSha256 | viewerScriptLen | styleSha256 | styleLen
@@ -163,7 +164,7 @@ stage
 ├─ rv6[] switchRow
 │        { trackRect, thumbRect, thumbCenterDy, thumbInsetTop, thumbInsetBottom,
 │          thumbWithinTrack, rowTitle, rowTop, rowBottom, trackCenterVsRowCenter }
-├─ badgeSpans[] { cls, text }        RV-7′ / U-16
+├─ badgeSpans[] { cls, text }        RV-7′
 ├─ cells
 │   ├─ thumbPages[]  { text, rect, clientH, scrollH, fits, inkSumH, inkUnionH, inkFits }
 │   ├─ segmenteds[]  { containerRect, cellCount, uniformHeight, maxCellH, minCellH,
@@ -194,13 +195,13 @@ stage
 | RV-4′ | 빈 상태 스테이지의 `rv4.ordered && rv4.titleFits && rv4.subFits && rv4.centersAligned` 가 전 fs 에서 참 |
 | RV-5′ | `rv5.windowOnErrorCount + rv5.consoleErrorCount + rv5.unhandledRejectionCount == 0` **그리고** 전 조합 `engineApplied != false` |
 | RV-6′ | 전 조합 `rv6[*].thumbWithinTrack == true` 이고 `|thumbCenterDy| <= 0.05` |
-| RV-7′ | `badgeSpans` 가 fs=2.0/ds=420 조합에서 4건 (U-16 고유 튜플 대조) |
+| RV-7′ | `badgeSpans` 가 fs=2.0/ds=420 조합에서 4건 (고유 튜플 대조) |
 | RV-8′ | 전 조합 `agg.rv8Violations == 0`, 확인 셀의 `segmenteds[*].uniformHeight == true` 이고 `cells[*].fits == true` |
 | RV-9′ | 전 조합 `agg.rv9AllAxesPass == true` (3축: `svgMatchesBox` · `colorMatchesToken` · `parentFits`) |
 | RV-10′ | `rv10.provisionalBadgeDomCount == 0` 이고 `provisionalBadgeVisibleCount == 0` |
 | 확인 셀 | `confirmCells` 의 DRAW fs=1.7/2.0 항목과 `.chrome-thumb-page` 항목이 존재하고 `fits == true` |
 
-**검증 키 불일치 시 원장 전체 무효** (Planning §2.7.2). `keys.geometryEngineSha256` / `viewerScriptSha256` / `styleSha256` 세 값이 §2 표와 다르면 재게시 후 재채록한다.
+**검증 키 불일치 시 원장 전체 무효**. `keys.geometryEngineSha256` / `viewerScriptSha256` / `styleSha256` 세 값이 위 "2. 채록 검증 키" 절의 표와 다르면 재게시 후 재채록한다.
 
 ### 3.6 채록 범위와 미충족 잔여 (명시)
 
@@ -213,20 +214,20 @@ stage
 
 ## 4. 목시 확인 체크리스트 (수치로 못 잡는 항목)
 
-스니펫이 끝난 뒤 같은 창에서 확인한다. **각 항목은 "예/아니오 + 이상하면 한 줄 설명"** 만 돌려주면 된다. 스크린샷을 붙일 수 있으면 그 항목은 D110=B 규약으로 Wiki 보존 대상이 된다.
+스니펫이 끝난 뒤 같은 창에서 확인한다. **각 항목은 "예/아니오 + 이상하면 한 줄 설명"** 만 돌려주면 된다. 스크린샷을 붙일 수 있으면 그 항목은 Wiki 보존 대상이 된다.
 
 | # | 무엇을 | 어떻게 보는가 | 왜 자동 축이 못 잡는가 |
 |---|---|---|---|
 | **V-1** | 페이지 **로드 시점** 콘솔 오류 | F5 직후 콘솔 상단에 빨간 오류 줄이 있는지 (개수) | 스니펫의 오류 계수는 실행 구간만 덮는다 (RV-5′ 로드 구간 사각) |
-| **V-2** | **M-9 / F-4 도형 격자 가로 배열** | 배율 `100%` · 화면 `Toolbar` · 탭 `INSERT` · 밀도 `280` 에서 글꼴을 `130% → 150% → 170% → 200%` 로 올리며 도형 버튼 줄의 가로 배열이 깨지는지(겹침·잘림·간격 붕괴) | D103=B 로 가로 배열은 동결(무개정)이라 자동 축이 존재하지 않는다 — 이 목시가 유일 판정 수단 |
-| **V-3** | **MC-6 격자 하단 빈 예약 폭** | 같은 화면 `fs≥130%` 에서 도형 격자 아래에 아무 것도 없는 빈 띠가 보이는지 | census 는 3행을 예약하나 DOM 은 2행만 emit — 수치는 "빈 공간"을 위반으로 판정할 근거가 없다 |
-| **V-4** | **U-16 초과 badge 문면** | 글꼴 `200%` · 밀도 `420` 에서 각 스테이지 좌상단 배지 뒤에 붙는 "세로 예산 초과 …" 부기 문면이 실제로 읽히는지 (4건) | 존재·계수는 자동이나 "읽히는가"는 목시 |
-| **V-5** | **U-17 provisional badge** | 밀도 버튼(240/280/320/360/420) 옆에 노란 잠정 표식이 붙어 있는지 (**없어야 정상**) | 0건 소멸 확인은 부재 증명이라 목시 동반이 필요 |
-| **V-6** | **RV-2′ / F-3 겹침 재유입 소멸** | 탭 `DRAW` · 밀도 `280` · 글꼴 `170%` 와 `200%` 에서 도구 패널의 행들이 서로 겹쳐 보이는지 | 자동 무겹침 게이트가 현행 모델에서 구조적 항진(Audit T-2) — 실 무겹침의 1차 증거는 브라우저 목시 |
-| **V-7** | **RV-9′ 아이콘 잘림·tint** | 화면 `Library` · 밀도 `280` 에서 "문서가 없습니다" 위 문서 아이콘이 잘리지 않고 회색(on-surface-variant)으로 보이는지. `Dark` 로 전환해도 동일한지 | 박스 높이 대조는 잘림이 있어도 GREEN 이던 축(AC-4 무판별) — 잉크 목시가 보조 근거 |
-| **V-8** | **MC-7 잉크 pitch 이탈** | 글꼴 `200%` 에서 DRAW 펜 타입 선택기 셀 문구와 상단 탭 문구(HOME/DRAW/INSERT/LAYOUT)가 위아래로 치우쳐 보이는지 | 박스 여유가 커서 자동 클립 검출이 안 된다 |
+| **V-2** | **도형 격자 가로 배열** | 배율 `100%` · 화면 `Toolbar` · 탭 `INSERT` · 밀도 `280` 에서 글꼴을 `130% → 150% → 170% → 200%` 로 올리며 도형 버튼 줄의 가로 배열이 깨지는지(겹침·잘림·간격 붕괴) | 가로 배열은 동결(무개정) 대상이라 자동 축이 존재하지 않는다 — 이 목시가 유일 판정 수단 |
+| **V-3** | **도형 격자 하단 빈 예약 폭** | 같은 화면 `fs≥130%` 에서 도형 격자 아래에 아무 것도 없는 빈 띠가 보이는지 | 예약 행 수가 실제 DOM emit 행 수보다 많다 — 수치는 "빈 공간"을 위반으로 판정할 근거가 없다 |
+| **V-4** | **초과 badge 문면** | 글꼴 `200%` · 밀도 `420` 에서 각 스테이지 좌상단 배지 뒤에 붙는 "세로 예산 초과 …" 부기 문면이 실제로 읽히는지 (4건) | 존재·계수는 자동이나 "읽히는가"는 목시 |
+| **V-5** | **provisional badge** | 밀도 버튼(240/280/320/360/420) 옆에 노란 잠정 표식이 붙어 있는지 (**없어야 정상**) | 0건 소멸 확인은 부재 증명이라 목시 동반이 필요 |
+| **V-6** | **RV-2′ 겹침 재유입 소멸** | 탭 `DRAW` · 밀도 `280` · 글꼴 `170%` 와 `200%` 에서 도구 패널의 행들이 서로 겹쳐 보이는지 | 자동 무겹침 게이트가 현행 모델에서 구조적 항진 — 실 무겹침의 1차 증거는 브라우저 목시 |
+| **V-7** | **RV-9′ 아이콘 잘림·tint** | 화면 `Library` · 밀도 `280` 에서 "문서가 없습니다" 위 문서 아이콘이 잘리지 않고 회색(on-surface-variant)으로 보이는지. `Dark` 로 전환해도 동일한지 | 박스 높이 대조는 잘림이 있어도 GREEN 이던 축(수치 축 무판별) — 잉크 목시가 보조 근거 |
+| **V-8** | **잉크 pitch 이탈** | 글꼴 `200%` 에서 DRAW 펜 타입 선택기 셀 문구와 상단 탭 문구(HOME/DRAW/INSERT/LAYOUT)가 위아래로 치우쳐 보이는지 | 박스 여유가 커서 자동 클립 검출이 안 된다 |
 
-> V-2 · V-3 · V-6 · V-7 은 스크린샷이 있으면 판정 근거로 인용된다 (D110=B — 인용된 캡처는 Wiki 보존).
+> V-2 · V-3 · V-6 · V-7 은 스크린샷이 있으면 판정 근거로 인용된다 (인용된 캡처는 Wiki 보존).
 
 ---
 

@@ -39,7 +39,7 @@ class DesignPreviewIconProvenanceGateTest {
     @Test
     fun `아이콘 상수 전수가 대응 심볼과 실코드 지점을 KDoc 으로 공시한다`() {
         assertWithMessage("ICON_D_* 상수 추출이 무음 실패했다 — 선언 형태가 바뀌었을 수 있다")
-            .that(entries.size).isEqualTo(MIN_ICON_CONSTANTS)
+            .that(entries.size).isEqualTo(EXPECTED_ICON_CONSTANT_COUNT)
 
         val withoutSymbol = entries.filter { it.symbols.isEmpty() }
         assertWithMessage("대응 심볼 공시가 없는 아이콘 상수: ${withoutSymbol.map { it.name }}")
@@ -48,6 +48,29 @@ class DesignPreviewIconProvenanceGateTest {
         val withoutSite = entries.filter { it.siteFiles.isEmpty() }
         assertWithMessage("실코드 지점 공시가 없는 아이콘 상수: ${withoutSite.map { it.name }}")
             .that(withoutSite).isEmpty()
+    }
+
+    /** 자기검증 — 우주 추출이 이름 관례가 아니라 구조(RHS `Icons.*.serializeToSvgPathData()` 호출)로 결정됨을 실증한다. */
+    @Test
+    fun `자기검증 - 이름이 ICON_D_ 접두가 아니어도 구조 조건을 만족하면 우주에 포함된다`() {
+        val forged = "\n        private val notIconPrefixed: String = Icons.Filled.Add.serializeToSvgPathData()\n"
+
+        val matches = CONST_DECL.findAll(forged).map { it.groupValues[1] }.toList()
+
+        assertWithMessage(
+            "이름이 ICON_D_ 접두가 아닌 선언이 구조 조건만으로 우주에 포함되지 않았다 — 게이트가 여전히 이름에 의존한다"
+        ).that(matches).containsExactly("notIconPrefixed")
+    }
+
+    /** 자기검증 — 이름만 `ICON_D_` 접두라고 우주에 들어오지 않는다(구조 조건 미충족은 제외). */
+    @Test
+    fun `자기검증 - ICON_D_ 접두여도 구조 조건을 만족하지 않으면 우주에서 제외된다`() {
+        val forged = "\n        private val ICON_D_FORGED_PLAIN: String = \"not-a-serializer-call\"\n"
+
+        val matches = CONST_DECL.findAll(forged).count()
+
+        assertWithMessage("이름만 ICON_D_ 접두인 비구조 선언이 잘못 우주에 포함됐다")
+            .that(matches).isEqualTo(0)
     }
 
     /**
@@ -191,10 +214,24 @@ class DesignPreviewIconProvenanceGateTest {
             "app/src/test/java/com/starpiece/docunote/presentation/compose/preview/DesignPreviewChromeMockupGenerator.kt"
         private const val MAIN_SOURCE_ROOT = "app/src/main/java/com/starpiece/docunote/presentation"
 
-        /** 현재 14종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. */
-        private const val MIN_ICON_CONSTANTS = 14
+        /**
+         * 현재 14종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. 이름이
+         * `MIN_` 이 아니라 `EXPECTED_` 인 이유는 실체가 하한이 아니라 **정확 등호 단언**이기
+         * 때문이다(하한이면 우주가 늘어도 조용히 통과해 vacuous 해진다).
+         */
+        private const val EXPECTED_ICON_CONSTANT_COUNT = 14
 
-        private val CONST_DECL = Regex("""(?:private|internal)\s+val\s+(ICON_D_[A-Z_]+)\s*(?::\s*String)?\s*=""")
+        /**
+         * 아이콘 상수 우주를 뽑는 구조 술어 — **선언 우변이 `Icons.*.serializeToSvgPathData()`
+         * 호출인 `val` 전수**를 잡는다. 이름은 조건에 들어가지 않는다(`ICON_D_[A-Z_]+` 처럼
+         * 특정 접두를 요구하면 그 이름 우주 밖으로 선언된 아이콘 상수가 무음으로 우주에서
+         * 새어 나간다 — 우주 정의가 이름 관례가 아니라 "이 값이 실제로 무엇을 산출하는가"라는
+         * 구조 조건이어야 drift 에 안전하다).
+         */
+        private val CONST_DECL = Regex(
+            """(?:private|internal)\s+val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*=\s*""" +
+                """Icons\.[A-Za-z][A-Za-z0-9.]*\.serializeToSvgPathData\(\)"""
+        )
 
         /**
          * **선언 우변이 SVG path d 리터럴인 `val` 전수**를 잡는 구조 술어 — SVG path d 는

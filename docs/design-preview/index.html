@@ -7621,7 +7621,7 @@ var DocunoteGeometryEngine = (function () {
   // 단일 줄 높이 lh(role,i) 추종, lc 는 role 슬롯이 lcRef 를 두지 않으므로 항상 1) /
   // 'n'(top 만, height 는 emit 시점 값 유지) / 's'(switchRow 전용 마커 — 이 함수가
   // 아니라 computeToolbarSection 의 switchRow 분기가 처리하므로 건너뛴다). els[].kids 가
-  // 있으면(segmented 컨테이너, D74=A) 중첩 셀 산출도 병기한다 — 현재 ROW 단일 모드라
+  // 있으면(segmented 컨테이너) 중첩 셀 산출도 병기한다 — 현재 ROW 단일 모드라
   // 셀 height 는 항상 rh*s(소속 행 높이 균일 기입, top 은 컨테이너-상대 0 불변이라
   // 산출하지 않는다 — 부모 컨테이너 자체가 centerOff 만큼 이미 밀렸으므로 자식은 추가
   // 보정이 불필요하다). 반환 직전 section.s 를 곱해 px 로 사상한다.
@@ -7797,7 +7797,7 @@ var DocunoteGeometryEngine = (function () {
     }
   }
 
-  // 중첩 셀(segmented 형제 항목, D74=A) 전용 — top 은 컨테이너-상대 0 불변이라 재기입
+  // 중첩 셀(segmented 형제 항목) 전용 — top 은 컨테이너-상대 0 불변이라 재기입
   // 대상에 두지 않는다(top 을 쓰는 코드 경로 자체를 두지 않아 좌표공간 오적용을 구조로
   // 봉쇄한다, C1:41). setBox 와 별개 함수인 이유가 그 top 무접촉 보장이다. `el` null
   // 가드는 두지 않는다 — 유일 호출부(`applyRowElements`)가 `kidEl` 을 이미
@@ -7820,7 +7820,7 @@ var DocunoteGeometryEngine = (function () {
 
   // row.els[]/computed 의 els[] 를 함께 순회하며 요소별 setBox/restoreBox 를 적용한다
   // — switchRow 를 제외한 모든 행이 이 경로 하나로 재기입된다(고정 행도 top 만 다시
-  // 쓰인다, "(라) apply 전 요소 전파"). ce.kids 가 있으면(segmented 컨테이너, D74=A)
+  // 쓰인다, "(라) apply 전 요소 전파"). ce.kids 가 있으면(segmented 컨테이너)
   // 그 요소의 실 DOM 직속 자식(children[kid.ci])까지 2단 주소로 재기입한다 — 미해석
   // 주소는 즉시 throw(fail-loud, positional order-manifest 계약 동형).
   function applyRowElements(panelEl, computedEls, fsBase) {

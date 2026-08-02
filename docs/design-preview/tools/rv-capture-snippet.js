@@ -1,9 +1,10 @@
 /* ============================================================================
- * DOCUNOTE-203 Iteration 9 — AC-4 브라우저 RV 수치 원장 채록 스니펫 (D111=A)
+ * 브라우저 RV(Rendering Verification) 수치 원장 채록 스니펫
  *
- * 대상 산출물 : Docunote/docs/design-preview/index.html  (커밋 7ded8eb8)
- * 측정 규약   : Planning §2.7.2 (측정 축 이원화 + 채록 검증 키)
- *               / Iteration 8 Planning §2.9.3 (RV-1′~10′ 정의)
+ * 대상 산출물 : Docunote/docs/design-preview/index.html
+ * 측정 규약   : 절차서(rv-capture-snippet.js 와 같은 폴더의 rv-capture-procedure.md)
+ *               "채록 검증 키"·"판정 규칙" 절 — 측정 축 이원화 + 채록 검증 키 +
+ *               RV-1′~10′ 정의
  * 판정 배율   : 등배(100%) 고정 — preview-contract.md:117
  *               ("축소 표시 상태는 브라우저 리샘플링이 개입하므로 시각 판정에
  *                사용하지 않는다 — 판정은 등배(100%) 표시 또는 실기기 스크린샷")
@@ -24,11 +25,16 @@
 
   // ---------------------------------------------------------------- 상수 --
   const SCHEMA_VERSION = 'dn-rv-ledger/1';
+  // 채록 세대 식별자 — 이 스니펫으로 원장을 새로 채록할 때마다 사람이 순번을 올린다.
+  // 원장 JSON 의 `issue`/`ac`/`decision` 3필드(이슈 좌표)를 대체하는 자기완결 필드다.
+  const LEDGER_GENERATION = '1';
+  // 측정 축 정의(아래 axes 블록) 버전 — 판정 임계·측정 원천이 바뀌면 사람이 올린다.
+  const AXES_VERSION = '1';
   const FS_TOKENS = ['80', '90', '100', '108', '115', '130', '150', '170', '200'];
   const DS_TOKENS = ['240', '280', '320', '360', '420'];
   // Dark 스테이지는 Light 와 동일 마크업·동일 기하다(색만 다름). 따라서 Dark 는
   // RV-9′ tint 축(테마 의존)과 대표 content-fit 확인만 축소 채록한다 —
-  // 축소 사실과 잔여를 JSON scopeNotes 에 명시한다(Planning "축소 시 미충족 잔여 명시").
+  // 축소 사실과 잔여를 JSON scopeNotes 에 명시한다(축소 시 미충족 잔여 명시 규약).
   const DARK_CELLS = FS_TOKENS.map((f) => ['280', f])
     .concat([['420', '170'], ['420', '200']]);
 
@@ -283,8 +289,8 @@
     return out;
   }
 
-  // 행 원장(verbatim 수치)을 전량 채록할 조합 — Planning 확인 셀(DRAW fs=1.7/2.0)
-  // + MC-5(fs=1.3/1.5/1.7/2.0) + 기준점(fs=1.0). 전 조합에 대해 채록하면 JSON 이
+  // 행 원장(verbatim 수치)을 전량 채록할 조합 — 확인 셀(DRAW fs=1.7/2.0) + 밀도
+  // 대표 확장 셀(fs=1.3/1.5) + 기준점(fs=1.0). 전 조합에 대해 채록하면 JSON 이
   // 수 MB 로 불어나므로 이 5셀에 한정한다(잔여 조합은 집계 + 위반 상세로 판정).
   const LEDGER_FS = ['100', '130', '150', '170', '200'];
   const LEDGER_DS = '280';
@@ -745,10 +751,8 @@
   const keys = await buildKeys();
   const result = {
     schema: SCHEMA_VERSION,
-    issue: 'DOCUNOTE-203',
-    iteration: 9,
-    ac: 'AC-4',
-    decision: 'D111=A',
+    ledgerGeneration: LEDGER_GENERATION,
+    axesVersion: AXES_VERSION,
     keys,
     axes: {
       'RV-1′': 'content-fit — 기하 구속(인라인 height) 요소의 scrollHeight <= clientHeight. ' +
@@ -887,7 +891,7 @@
 
   // -------------------------------------------------------------- 요약 산출 --
   const summary = {
-    schema: SCHEMA_VERSION, issue: 'DOCUNOTE-203', ac: 'AC-4', decision: 'D111=A',
+    schema: SCHEMA_VERSION, ledgerGeneration: LEDGER_GENERATION, axesVersion: AXES_VERSION,
     keys: {
       indexHtmlSha256: keys.indexHtmlSha256,
       indexHtmlShaSource: keys.indexHtmlShaSource,
@@ -934,8 +938,8 @@
       rv7BadgeSpans: c.agg.badgeSpanCount
     })),
     firstViolations: [],
-    // Planning §2.7.2 가 명시한 확인 셀은 요약본에도 verbatim 수치로 싣는다
-    // (전체 JSON 이 유실돼도 AC-4 확인 셀 판정이 요약만으로 가능하도록).
+    // 확인 셀은 요약본에도 verbatim 수치로 싣는다
+    // (전체 JSON 이 유실돼도 요약만으로 확인 셀 판정이 가능하도록).
     confirmCells: []
   };
   for (const c of result.combos) {
@@ -1012,7 +1016,7 @@
     catch (e) { copied = 'failed: ' + (e && e.message); }
   }
 
-  console.log('%c================ DOCUNOTE-203 RV 원장 채록 완료 ================', 'font-weight:bold');
+  console.log('%c================ RV 원장 채록 완료 ================', 'font-weight:bold');
   console.log('실행 시간(ms):', result.runtimeMs, ' / 조합 수:', result.combos.length,
     ' / 전체 JSON 길이:', fullJson.length, ' / 클립보드:', copied);
   console.log('RED 합계 — RV-1′:', summary.totals.rv1Violations,
