@@ -7803,6 +7803,8 @@ var DocunoteGeometryEngine = (function () {
         // 일치하지만, 다중 줄 잉크는 가산항 pitch 로 그려야 박스 모델(자연 + (N-1)x가산항)
         // 과 정합한다. 단일 줄(N=1) 은 null 로 둬 CSS class 기본값(자연 라인박스)을
         // 그대로 쓴다.
+        // 배선 범위 = switchRow title/subtitle 4역할 인스턴스로 축소 확정(사용자
+        // 추인을 거친 표현).
         entry.titleLineHeight = titleLc > 1 ? lhAdd(row.texts[0].r, i, di) * section.s : null;
         entry.subLineHeight = subLc > 1 ? lhAdd(row.texts[1].r, i, di) * section.s : null;
         // track/thumb 은 자기 크기가 fs 와 무관한 고정 widget 이라, 행이 자랄 때

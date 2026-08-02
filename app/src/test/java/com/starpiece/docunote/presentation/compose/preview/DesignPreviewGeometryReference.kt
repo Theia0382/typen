@@ -483,6 +483,10 @@ object DesignPreviewGeometryReference {
      * `kind == "shapeGridRow"` 는 [shapeGridChainHeightDp](그리드 전체 footprint, "그리드당"
      * 성장)로 대체된다. 개별 요소 top/height(rh, centerOff)는 이 대체와 무관하게
      * [rowLayoutHeightDp]/[rowHeightDp] 그대로다 — 체인 진행 폭만 그리드 행 수 성장을 반영한다.
+     *
+     * 그리드 전체 행 높이를 체인 진행에만 반영하고 셀 rh/centerOff 는 단일 셀 크기로 유지하는
+     * 이 분리 표현은 사용자 추인을 거친 확정 표현이다(세 표현안의 체인 산출값은 대수 동일,
+     * 판단축은 표현 SSoT 위치였다) — 결정 원장은 Planning 문서의 사후 추인 기록 절에 있다.
      */
     fun rowChainAdvanceDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double =
         if (row.kind == "shapeGridRow") {

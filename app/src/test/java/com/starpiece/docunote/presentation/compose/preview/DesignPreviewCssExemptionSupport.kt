@@ -57,6 +57,42 @@ internal fun classInstancesConfinedToOverlaysStage(html: String, className: Stri
     classInstancesConfinedToStageGroup(html, className, "stage--group-overlays")
 
 /**
+ * [html] 안에서 `chrome-$className` 인스턴스 전수가 속한 chrome 스테이지에 대응하는 GEO 섹션의
+ * `mode` 가 실제로 `"static"` 인지 [bridge] 로 직접 조회해 확인한다 — [geoStaticModeLiteralPresent]
+ * 는 GEO 전문의 `mode:"static"` 리터럴 총량(10건)만 보므로 "이 class 를 담은 섹션 자신이
+ * static 이다"라는 class 별 주장은 검증하지 못한다(리터럴 자체가 완전히 동형 문자열이라 위치·
+ * 순번 정보를 담지 않는다). 이 술어는 chrome 스테이지 순서(밀도 5 × 변형 12 × Light/Dark 2 =
+ * 120)에서 GEO 섹션(밀도 5 × 변형 12 = 60, Light/Dark 는 섹션을 공유) 로의 사상
+ * `sectionIndex = stageIndex / 2`(`DesignPreviewGeometryEngineElementZipGateTest` EN-4 의
+ * 동일 사상 재사용)로 각 인스턴스가 담긴 스테이지를 그 GEO 섹션에 직접 연결해 `mode` 를
+ * 조회한다 — "표기 오기(비-static 스테이지가 static 으로 잘못 표기됨) → 판정 회피" 경로를
+ * 총량 축이 아니라 인스턴스별 실제 귀속으로 닫는다. 인스턴스가 0건이면 vacuous 이므로 `false`.
+ */
+internal fun classInstancesSectionModeStatic(
+    html: String,
+    className: String,
+    bridge: RhinoGeometryEngineBridge
+): Boolean {
+    val stageSpans = flatSectionSpans(html).filter { it.className.contains("stage--ds-") }
+    val instances = Regex("""class="[^"]*\bchrome-$className\b[^"]*"""").findAll(html).toList()
+    if (instances.isEmpty()) return false
+    val sections = bridge.sections
+    return instances.all { instance ->
+        val stageIndex = stageSpans.indexOfFirst { instance.range.first in it.range }
+        if (stageIndex < 0) return@all false
+        sections.getOrNull(stageIndex / 2)?.mode == "static"
+    }
+}
+
+/**
+ * [classInstancesSectionModeStatic] 을 커밋본 산출물 기준 실 엔진 블록(기본 [bridge] 컨텍스트)
+ * 으로 즉시 평가하는 편의 오버로드 — 면제 검증([MachineVerifiedExemption.verify], `(String) ->
+ * Boolean`)이 매 호출마다 별도 컨텍스트를 열 필요 없이 그대로 조합할 수 있게 한다.
+ */
+internal fun classInstancesSectionModeStatic(html: String, className: String): Boolean =
+    RhinoGeometryEngineBridge.withEngine { bridge -> classInstancesSectionModeStatic(html, className, bridge) }
+
+/**
  * [html] 안에서 `chrome-$className` 단일-class(`class="chrome-$className"`, modifier 토큰 없음)
  * div 인스턴스 전수의 텍스트 콘텐츠가 모두 숫자 한 글자인지 — `chrome-thumb-page` 면제 사유
  * ("항상 단일 숫자 콘텐츠")의 사실 주장을 기계 확인한다. 인스턴스 0건이면 vacuous 이므로 `false`.

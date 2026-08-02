@@ -99,6 +99,10 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
      *
      * 줄당 증분은 `(다중 줄 박스 높이 - 단일 줄 박스 높이) / (lc - 1)` 로 역산한다 — lc 는
      * [ChromeFontScaleLineCounts.table] 의 확정 census(정정된 계측 하니스 재채취 반영)를 그대로 쓴다.
+     *
+     * 밀도별 px 공간에서 정확히 ceil 이 성립하는 이 형태는 사용자 추인을 거친 확정 형태다 —
+     * 이 클래스가 보유한 14셀 전건 실측 대조와 아래 반올림 계층 회귀 가드가 형태의 정당성을
+     * 실측으로 뒷받침한다. 결정 원장은 Planning 문서의 사후 추인 기록 절에 있다.
      */
     @Test
     fun `다중 줄 법칙 - ceil(fontSize 변환값 x M3 선언 비율) 이 switch0 switch4 subtitle 실측 증분과 7x2 = 14셀 전건 일치한다`() {
@@ -147,6 +151,9 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
      * 테스트가 전담한다 — 여기서는 어떤 산출 경로가 어느 연산자를 쓰는지 관측하지 않으므로,
      * 이 pin 만으로 `round` 재도입을 직접 검출한다고 주장하지 않는다(그 검출은 14셀 실측 대조가
      * 3셀·1px 불일치로 잡는다).
+     *
+     * 이 회귀 가드는 밀도별 px 공간 정확 ceil 형태의 사용자 추인을 뒷받침하는 두 번째 실측
+     * 축이다 — 결정 원장은 Planning 문서의 사후 추인 기록 절에 있다.
      */
     @Test
     fun `다중 줄 법칙 - round 아닌 ceil 을 쓰면 잔차가 소멸한다 - 반올림 계층 회귀 가드`() {

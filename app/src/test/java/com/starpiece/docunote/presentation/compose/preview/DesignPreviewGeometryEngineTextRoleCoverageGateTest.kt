@@ -252,17 +252,19 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
      * 밖"의 선언일 뿐이고, static 스코프의 C2 세로 적합은 미폐쇄 잔여 갭으로 남는다(브라우저
      * 재열람·실기기 확인 몫 — `DesignPreviewGeometryEngineGenerator` KDoc 동일 명시. D93=A 가
      * 선언한 card-meta·menu-item 명시 배제의 3중 계상 중 세 번째 축이 이 문면이다).
-     * **[geoStaticModeLiteralPresent] 의 기계 검증 한계(정직 명시)**: 이 술어는 GEO 전문에서
-     * `mode:"static"` 리터럴 총 개수가 10(LIBRARY 5밀도 + OVERLAYS 5밀도)인지만 본다 — "이
-     * class 자신을 감싸는 GEO 섹션이 static 이다"라는, class 별로 좁힌 주장은 검증하지 않는다.
-     * 리터럴 자체가 완전히 동형 문자열이라(위치·순번 정보를 담지 않는다) 텍스트 매칭만으로는
-     * class 단위 귀속을 구분할 방법이 없다. 귀속을 좁히려면 `RhinoGeometryEngineBridge` 로 GEO 를
-     * 평가해 `sections[해당 인덱스].mode` 를 개별 조회하고, 그 인덱스를 이 class 를 담은 스테이지
-     * 에서 유도해야 한다 — 그 유도(스테이지 서수 → 섹션 인덱스 → 그 섹션의 mode)를 이 게이트가
-     * 아직 시설하지 않았기 때문에 현재 술어가 총량 축에 머문다. 기계화 불가가 아니라 **미시설**
-     * 이라는 뜻이며(브릿지는 `engineBlockText` 를 주입 파라미터로 노출해 위조 주입도 가능하다),
-     * 이 한계는 후속 처분 대상이다. 지금 보장되는 것은 총량 10 이 아닌 값으로 드리프트하면
-     * fail-loud 라는 축소된 형태뿐이다(아래 vacuous 가드가 그 축소된 보장을 담당한다).
+     * **[geoStaticModeLiteralPresent] 의 기계 검증 한계와 [classInstancesSectionModeStatic] 의
+     * class 별 귀속 시설**: [geoStaticModeLiteralPresent] 는 GEO 전문에서 `mode:"static"` 리터럴
+     * 총 개수가 10(LIBRARY 5밀도 + OVERLAYS 5밀도)인지만 본다 — 리터럴 자체가 완전히 동형
+     * 문자열이라(위치·순번 정보를 담지 않는다) 텍스트 매칭만으로는 "이 class 자신을 감싸는 GEO
+     * 섹션이 static 이다"라는 class 별 주장을 구분하지 못한다. [classInstancesSectionModeStatic]
+     * 이 이 귀속을 시설한다 — `RhinoGeometryEngineBridge` 로 GEO 를 평가해 각 인스턴스가 담긴
+     * chrome 스테이지 서수를 `sectionIndex = stageIndex / 2`(EN-4
+     * `DesignPreviewGeometryEngineElementZipGateTest` 의 동일 사상)로 GEO 섹션 인덱스에 연결하고
+     * 그 섹션의 `mode` 를 개별 조회한다. 두 술어를 아래 EXEMPT_CLASSES 의 7종 static 스코프
+     * 항목이 함께(`&&`) 쓴다 — 총량 축(리터럴 10건 pin, 우주 붕괴 감시)은 존치 병기하고 class 별
+     * 귀속 축을 더해, "표기 오기(비-static 스테이지가 static 으로 잘못 표기됨) → 판정 회피"
+     * 경로를 인스턴스별 실귀속으로 닫는다(자기검증은 `engineBlockText` 위조 주입으로
+     * `classInstancesSectionModeStatic` 이 실제로 mode 불일치를 검출하는지 확인한다).
      * (ii) 아이콘 글리프 4종(canvas/icon-btn/swatch/fab, font-size 가 CSS 리터럴 px — typescale
      * CSS 변수가 아니다, 코드 실측), 술어는 [ruleBodyHasLiteralPxFontSize].
      * (iii) 단일 불변 콘텐츠(`chrome-thumb-page` 페이지 번호 "1"~"3" 한 글자 — 폭 여유가 극단적으로
@@ -284,26 +286,52 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
         "card-meta" to MachineVerifiedExemption(
             reason = "LIBRARY 카드 메타 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
         ) { html ->
-            geoStaticModeLiteralPresent(html) && classInstancesConfinedToStageGroup(html, "card-meta", "stage--group-library")
+            geoStaticModeLiteralPresent(html) &&
+                classInstancesConfinedToStageGroup(html, "card-meta", "stage--group-library") &&
+                classInstancesSectionModeStatic(html, "card-meta")
         },
         "dialog-title" to MachineVerifiedExemption(
             reason = "OVERLAYS 다이얼로그 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
-        ) { html -> geoStaticModeLiteralPresent(html) && classInstancesConfinedToOverlaysStage(html, "dialog-title") },
+        ) { html ->
+            geoStaticModeLiteralPresent(html) &&
+                classInstancesConfinedToOverlaysStage(html, "dialog-title") &&
+                classInstancesSectionModeStatic(html, "dialog-title")
+        },
         "dialog-text" to MachineVerifiedExemption(
             reason = "OVERLAYS 다이얼로그 본문 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
-        ) { html -> geoStaticModeLiteralPresent(html) && classInstancesConfinedToOverlaysStage(html, "dialog-text") },
+        ) { html ->
+            geoStaticModeLiteralPresent(html) &&
+                classInstancesConfinedToOverlaysStage(html, "dialog-text") &&
+                classInstancesSectionModeStatic(html, "dialog-text")
+        },
         "dialog-field" to MachineVerifiedExemption(
             reason = "OVERLAYS 다이얼로그 입력 필드 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
-        ) { html -> geoStaticModeLiteralPresent(html) && classInstancesConfinedToOverlaysStage(html, "dialog-field") },
+        ) { html ->
+            geoStaticModeLiteralPresent(html) &&
+                classInstancesConfinedToOverlaysStage(html, "dialog-field") &&
+                classInstancesSectionModeStatic(html, "dialog-field")
+        },
         "textbutton" to MachineVerifiedExemption(
             reason = "OVERLAYS 다이얼로그 버튼 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
-        ) { html -> geoStaticModeLiteralPresent(html) && classInstancesConfinedToOverlaysStage(html, "textbutton") },
+        ) { html ->
+            geoStaticModeLiteralPresent(html) &&
+                classInstancesConfinedToOverlaysStage(html, "textbutton") &&
+                classInstancesSectionModeStatic(html, "textbutton")
+        },
         "menu-item" to MachineVerifiedExemption(
             reason = "OVERLAYS 선택 element 컨텍스트 메뉴 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
-        ) { html -> geoStaticModeLiteralPresent(html) && classInstancesConfinedToOverlaysStage(html, "menu-item") },
+        ) { html ->
+            geoStaticModeLiteralPresent(html) &&
+                classInstancesConfinedToOverlaysStage(html, "menu-item") &&
+                classInstancesSectionModeStatic(html, "menu-item")
+        },
         "snackbar" to MachineVerifiedExemption(
             reason = "OVERLAYS Snackbar — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
-        ) { html -> geoStaticModeLiteralPresent(html) && classInstancesConfinedToOverlaysStage(html, "snackbar") },
+        ) { html ->
+            geoStaticModeLiteralPresent(html) &&
+                classInstancesConfinedToOverlaysStage(html, "snackbar") &&
+                classInstancesSectionModeStatic(html, "snackbar")
+        },
         // (ii) 아이콘 글리프 — font-size 가 typescale CSS 변수가 아니라 리터럴 px(코드 실측)
         "canvas" to MachineVerifiedExemption(
             reason = "font-size 18px 리터럴(플레이스홀더 글리프, D60 비대상 — 대응 실 텍스트 없음)"
@@ -354,6 +382,35 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
         assertWithMessage(
             "card-meta 인스턴스를 toolbar 그룹으로 위장 이동해도 classInstancesConfinedToStageGroup 이 검출하지 못했다(자기검증 실패)"
         ).that(classInstancesConfinedToStageGroup(fabricated, "card-meta", "stage--group-library")).isFalse()
+    }
+
+    @Test
+    fun `사전조건 — GEO 섹션 mode 가 실제로 static 이면 classInstancesSectionModeStatic 이 참을 반환한다`() {
+        val fabricatedHtml = "<section class=\"stage stage--light stage--group-library stage--ds-280\">" +
+            "<div class=\"chrome-card-meta\" style=\"top:0px;\">x</div></section>" +
+            "<section class=\"stage stage--dark stage--group-library stage--ds-280\">" +
+            "<div class=\"chrome-card-meta\" style=\"top:0px;\">x</div></section>"
+        val engineBlockText = "var GEO = {\"sections\":[{\"mode\":\"static\"}]};"
+        RhinoGeometryEngineBridge.withEngine(engineBlockText = engineBlockText) { bridge ->
+            assertThat(classInstancesSectionModeStatic(fabricatedHtml, "card-meta", bridge)).isTrue()
+        }
+    }
+
+    @Test
+    fun `자기검증 RED — GEO 섹션 mode 가 static 이 아닌데 card-meta 를 담으면 classInstancesSectionModeStatic 이 검출한다`() {
+        val fabricatedHtml = "<section class=\"stage stage--light stage--group-library stage--ds-280\">" +
+            "<div class=\"chrome-card-meta\" style=\"top:0px;\">x</div></section>" +
+            "<section class=\"stage stage--dark stage--group-library stage--ds-280\">" +
+            "<div class=\"chrome-card-meta\" style=\"top:0px;\">x</div></section>"
+        // stageIndex 0·1 이 모두 sectionIndex = stageIndex/2 = 0 으로 사상되므로, 그 유일한
+        // GEO 섹션의 mode 를 비-static 으로 위장하면 두 인스턴스 모두 static 판정에서 빠져야 한다.
+        val forgedEngineBlockText = "var GEO = {\"sections\":[{\"mode\":\"toolbarPanel\"}]};"
+        RhinoGeometryEngineBridge.withEngine(engineBlockText = forgedEngineBlockText) { bridge ->
+            assertWithMessage(
+                "GEO section[0].mode 가 toolbarPanel(비-static) 인데도 classInstancesSectionModeStatic 이 " +
+                    "card-meta 인스턴스를 static 으로 오판정했다(자기검증 실패)"
+            ).that(classInstancesSectionModeStatic(fabricatedHtml, "card-meta", bridge)).isFalse()
+        }
     }
 
     @Test

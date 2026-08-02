@@ -2002,6 +2002,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 으로 인라인 고정하는 CSS 선언 문자열을 반환한다(정적 커밋 상태의 다중 줄
          * 슬롯도 엔진 `apply()` 와 동일한 인라인 기입 규약을 따라야 하므로 생성기가 이 지점에서
          * 정적으로 emit 한다). 단일 줄이면 빈 문자열(CSS class 기본값 — 자연 라인박스 — 그대로).
+         *
+         * 배선 범위 = switchRow title/subtitle 4역할 인스턴스로 축소 확정(추인, 원 확장
+         * 근거는 stale — 미배선 잔여는 계약에 공시) — 결정 원장은 Planning 문서의 사후
+         * 추인 기록 절에 있다.
          */
         private fun multiLineInlineLineHeightStyle(role: String, lcRef: String?): String {
             if (lcRef == null) return ""
