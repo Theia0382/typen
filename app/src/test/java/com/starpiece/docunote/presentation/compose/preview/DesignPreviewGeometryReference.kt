@@ -139,6 +139,46 @@ object DesignPreviewGeometryReference {
     }
 
     /**
+     * [role] 의 단일 줄 슬롯 높이 dp — `max(`[naturalLineBoxDp]`(role, fs), `[additiveLineHeightDp]
+     * `(role, fs, densityDpi))`. 박스([naturalLineBoxDp], 폰트 메트릭 자연 라인박스)와 다중 줄
+     * 가산항([additiveLineHeightDp], 실기기 확정 ceil 법칙)이 서로 다른 값을 낼 때, 단일 줄이
+     * 실제로 필요로 하는 높이는 둘 중 더 큰 쪽이다 — 이 함수가 그 결합의 단일 깔때기다(박스와
+     * 라인박스 정의 이원화 차단).
+     *
+     * **현재 소비처는 card-meta 단독이다**(`DesignPreviewChromeMockupGenerator.libraryScreen`).
+     * `textSlotHeightDp`(`:165-174`)의 `lc≤1` 분기·JS 결정론 엔진 `textH`·label-medium/floating
+     * label/빈 상태 title·subtitle 은 아직 이 함수를 경유하지 않고 [naturalLineBoxDp] 를 직접
+     * 소비한다 — 이 전면 경유 전환은 별도로 처분한다(대상 소비처마다 max 미발화를 개별
+     * 실측·기록해야 하는 별개 작업이다). 그때까지는 "단일 줄 슬롯 높이" 개념이 소비처에 따라
+     * 두 함수([naturalLineBoxDp] 직접 호출 vs 이 함수 경유)로 갈린 과도 상태이며, 두 경로는
+     * 아직 이동한 적 없는 역할(body-medium·body-small, fs=1.0 전 밀도)에서는 항등이다(아래
+     * "max 미발화" 참고).
+     *
+     * # fs=1.0 max 미발화 — 전 밀도 실측
+     *
+     * body-medium(자연 20.272dp)·body-small(자연 17.376dp) 은 fs=1.0 에서 지원 5밀도
+     * (240/280/320/360/420) 전 구간 가산항이 자연을 넘지 않아 `max` 가 항상 자연 쪽으로
+     * 떨어진다 — `additiveLineHeightDp` 의 px 공간 ceil 이 그 밀도의 fontSizePx 배수와 정확히
+     * 맞아떨어지거나(240/280/320/360 은 정수 나눗셈이 정확히 떨어져 잔여 없음) 근소한 잔여만
+     * 남기기(420) 때문이다:
+     *
+     * | densityDpi | body-medium 가산항(dp) | body-small 가산항(dp) |
+     * |---|---|---|
+     * | 240 | 20.0 | 16.0 |
+     * | 280 | 20.0 | 16.0 |
+     * | 320 | 20.0 | 16.0 |
+     * | 360 | 20.0 | 16.0 |
+     * | 420 | 20.190476… | 16.0 |
+     *
+     * 두 역할 모두 5밀도 전 구간에서 가산항 < 자연이므로, 이 함수를 경유해도 card-meta 의
+     * fs=1.0 커밋 리터럴(20.272dp/17.376dp)은 바뀌지 않는다 — byte 불변 확인만으로는 리터럴이
+     * 이미 이 함수를 경유하는 파생값이라 정의 분기(자연 단독 vs max)를 원리적으로 검출하지
+     * 못하므로, 이 표가 그 분기가 실제로 무해함을 별도로 실증한다.
+     */
+    fun singleLineBoxDp(role: String, fs: Double, densityDpi: Int): Double =
+        maxOf(naturalLineBoxDp(role, fs), additiveLineHeightDp(role, fs, densityDpi))
+
+    /**
      * [slot] 이 [fs] 에서 차지하는 줄 수 — [RowTextSlot.lcRef] 가 있으면
      * [ChromeFontScaleLineCounts.table] 조회, 없으면(census 비대상) 항상 1(fs=1.0 전제 유지).
      *

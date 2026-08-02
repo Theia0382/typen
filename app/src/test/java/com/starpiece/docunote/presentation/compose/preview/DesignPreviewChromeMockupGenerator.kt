@@ -105,6 +105,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
      * 없다 — 이 산식은 근사이며, 셀 폭 축은 oracle 대상에서 제외한다(텍스트 파생 축의
      * x축 연장 — `ChromeControlDimensionParityTest` 의 동일 축 제외 KDoc 참고).
+     *
+     * 실기기는 이 근사보다 셀 폭이 더 크게 자라 `FlowRow` 가 더 이른 fs 지점에서 wrap
+     * 한다(`SHAPE_GRID_ROW_COUNT` census 의 3행 전환이 그 결과다) — 목업은 그 **원인**(셀 폭
+     * 재산출)은 동결하고 **결과**(census 행 수)만 [SHAPE_GRID_ROW_COUNT] 로 반영한다. 셀 폭
+     * 자체를 실기기에 맞춰 재산출하지 않는 것은 가로 동결 계약(기준점 폰트 스케일 커밋 리터럴
+     * 유지)의 적용이며, 그 대가로 고 fs 에서 라벨이 이 근사 폭을 넘는 clip 이 남는다 —
+     * `.chrome-shape-btn` 의 `white-space: nowrap` 이 그 clip 을 감추지 않고 그대로 드러낸다
+     * (`nowrapHClipCount` informational 축이 관측).
      */
     private fun shapeGridCellWidth(label: String): Double =
         2 * 12.0 + maxOf(SHAPE_GRID_ICON_DP, label.length * 11.0)
@@ -860,6 +868,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 시각적으로 뒤집는다(`ChromeTabMockupParityTest` M2 의 `selectedLabels` 정규식이
         // 요구하는 "태그 직후 순 텍스트" 제약을 만족하려면 라벨이 인접 자식 없이 태그 바로
         // 뒤의 텍스트 노드여야 하므로, 아이콘을 뒤에 두고 시각 순서만 CSS 로 뒤집는다).
+        // 실 라벨은 hug-content Column 안에 있어 줄바꿈 자체가 발생하지 않는다
+        // (`InsertTab.kt:722-742`) — `white-space: nowrap` 만 적용해 그 전제를 미러한다. 셀
+        // 폭은 fs=1.0 동결을 유지한다(재산출 없음 — 가로 폭·위치는 기준점 폰트 스케일에서
+        // 커밋한 리터럴로 동결되며 폰트 스케일 전환에 반응해 재산출되지 않는다는 계약을
+        // 따른다). 고 fs 에서 라벨이 셀 폭을 넘는 clip 은 그 동결의 대가이고,
+        // `nowrapHClipCount` informational 축이 그 잔여를 판정 불참으로 공시한다.
         appendLine(
             ".chrome-shape-btn { position: absolute; box-sizing: border-box; " +
                 "border-radius: var(--md-sys-shape-corner-small); " +
@@ -871,7 +885,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "line-height: var(--md-sys-typescale-label-small-line-height); " +
                 "font-weight: var(--md-sys-typescale-label-small-weight); " +
                 "letter-spacing: var(--md-sys-typescale-label-small-tracking); " +
-                "overflow-wrap: anywhere; }"
+                "white-space: nowrap; }"
         )
         appendLine(
             ".chrome-shape-btn--selected { border: ${2.0.px()} solid var(--md-sys-color-primary); " +
@@ -968,6 +982,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-switch-thumb--on { background: var(--md-sys-color-on-primary); }"
         )
+        // 실 `OutlinedTextField`/dropdown 은 `singleLine = true`(`LayoutTab.kt:242-246`·
+        // `:293-297`·`:423-432`) — 세로 모델(계급 B, 1줄 전제)은 이미 그 전제를 갖고 있었고,
+        // 이 규칙은 그 전제를 브라우저 렌더와 정합시킨다(`overflow-wrap: anywhere` 는 좁은 폭에서
+        // 실제로 줄바꿈해 세로 모델과 어긋났다). 가로 넘침은 ellipsis 로 흡수한다 — 셀 폭
+        // 재산출은 하지 않는다(가로 동결 계약, `nowrapHClipCount` informational 관측 대상).
         appendLine(
             ".chrome-textfield { position: absolute; box-sizing: border-box; " +
                 "border: ${1.0.px()} solid var(--md-sys-color-outline); " +
@@ -977,7 +996,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "line-height: var(--md-sys-typescale-body-large-line-height); " +
                 "font-weight: var(--md-sys-typescale-body-large-weight); " +
                 "letter-spacing: var(--md-sys-typescale-body-large-tracking); " +
-                "overflow-wrap: anywhere; " +
+                "white-space: nowrap; overflow: hidden; text-overflow: ellipsis; " +
                 "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
         appendLine(
@@ -989,7 +1008,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "line-height: var(--md-sys-typescale-body-large-line-height); " +
                 "font-weight: var(--md-sys-typescale-body-large-weight); " +
                 "letter-spacing: var(--md-sys-typescale-body-large-tracking); " +
-                "overflow-wrap: anywhere; " +
+                "white-space: nowrap; overflow: hidden; text-overflow: ellipsis; " +
                 "display: flex; align-items: center; padding: 0 ${10.0.px()}; }"
         )
         appendLine(
@@ -1017,13 +1036,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 기본값(카드 이름, 명시 override 없음)은 bodyMedium(`LibraryItemCard.kt:241`) —
         // 파일 크기·수정일 행은 각자 인라인 body-small var override 를 유지해 무영향이다
         // (`LibraryItemCard.kt:333,340` 실 `MaterialTheme.typography.bodySmall`, D60 승격).
+        // 실 `Text(maxLines = 1, overflow = TextOverflow.Ellipsis)`(`LibraryItemCard.kt:242-244`·
+        // `:331-344`) 미러 — `overflow-wrap: anywhere` 는 좁은 폭에서 실제로 줄바꿈해 이
+        // 행이 이미 갖는 1줄 전제(고정 height)와 어긋났다.
         appendLine(
             ".chrome-card-meta { position: absolute; box-sizing: border-box; left: 0; right: 0; " +
                 "padding: 0 ${8.0.px()}; font-size: var(--md-sys-typescale-body-medium-size); " +
                 "line-height: var(--md-sys-typescale-body-medium-line-height); " +
                 "font-weight: var(--md-sys-typescale-body-medium-weight); " +
                 "letter-spacing: var(--md-sys-typescale-body-medium-tracking); " +
-                "overflow-wrap: anywhere; }"
+                "white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"
         )
         appendLine(
             ".chrome-dialog-scrim { position: absolute; box-sizing: border-box; " +
@@ -2480,7 +2502,33 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         )
         val cardWidth = (availableDp - (cols - 1) * LIBRARY_GRID_GAP_DP) / cols
         val cardHeight = cardWidth * 7.0 / 5.0
-        val thumbHeight = cardHeight * 0.72
+
+        // card-meta 이름 행(body-medium)·크기·수정일 행(body-small)의 단일 줄 높이 —
+        // 기준점(fs=1.0) 은 스코프 고정(static — D59, 엔진 미개입)이라 항상
+        // `DesignPreviewProfile.BASE_FONT_SCALE` 로 산출한다([DesignPreviewGeometryReference]
+        // KDoc 의 "max 미발화" 실측이 이 두 역할·전 밀도에서 성립함을 확인했다 — 파생
+        // 전환으로 20.272dp/17.376dp 값 자체는 바뀌지 않는다).
+        val nameBoxDp = DesignPreviewGeometryReference.singleLineBoxDp(
+            "body-medium",
+            DesignPreviewProfile.BASE_FONT_SCALE,
+            profile.densityDpi
+        )
+        val sizeBoxDp = DesignPreviewGeometryReference.singleLineBoxDp(
+            "body-small",
+            DesignPreviewProfile.BASE_FONT_SCALE,
+            profile.densityDpi
+        )
+
+        // 썸네일 높이 — 메타 예약분(상단 패딩 6.0 + 이름 행 + 행간 2.0 + 크기·수정일 행)을
+        // 파생값으로 정의하고, 나머지 잔여(`bottomResidueDp`)만 실측 상수로 남긴다. 잔여는 실 앱
+        // 썸네일 `weight(1f)`(`LibraryItemCard.kt:205-217`)가 남기는 여백의 스냅샷이라 이 상수
+        // 자체를 모델이 파생하지 않는다(3급 — 향후 폰트·역할 변경 시 재측정 필요, 나머지 4항은
+        // 자동 추종). 이 잔여는 정의상 구 `thumbHeight = cardHeight × 0.72` 스냅샷의 잔차를
+        // 이름만 바꿔 승계하므로, `thumbHeight` 값 자체는 이 전환 전후로 바뀌지 않는다.
+        val metaReservedTopDp = 6.0 + nameBoxDp + 2.0 + sizeBoxDp
+        val bottomResidueDp = cardHeight * 0.28 - metaReservedTopDp
+        val metaReservedDp = metaReservedTopDp + bottomResidueDp
+        val thumbHeight = cardHeight - metaReservedDp
         val top = APPBAR_HEIGHT_DP + LIBRARY_GRID_GAP_DP
         for ((index, item) in items.withIndex()) {
             val x = LIBRARY_GRID_GAP_DP + index * (cardWidth + LIBRARY_GRID_GAP_DP)
@@ -2494,22 +2542,23 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
             appendLine(
                 "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0).px()}; " +
-                    "height:${18.0.px()};\">${item.name}</div>"
+                    "height:${nameBoxDp.px()};\">${item.name}</div>"
             )
             // 파일 크기(좌)와 수정일(우)은 space-between 유동이 아니라 정렬 방향이 다른
             // 두 절대 배치 행으로 emit 한다(C4). font-size 는 실 `LibraryItemCard.kt:333,340`
             // `MaterialTheme.typography.bodySmall` var 참조로 승격했다(D60 — 손근사 11px 제거).
+            // 행간 2.0dp 유지 — top = 이름 행 top(thumbH+6.0) + 이름 행 높이(nameBoxDp) + 2.0.
             appendLine(
-                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
-                    "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
+                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0 + nameBoxDp + 2.0).px()}; " +
+                    "height:${sizeBoxDp.px()}; color: var(--md-sys-color-on-surface-variant); " +
                     "font-size: var(--md-sys-typescale-body-small-size); " +
                     "line-height: var(--md-sys-typescale-body-small-line-height); " +
                     "font-weight: var(--md-sys-typescale-body-small-weight); " +
                     "letter-spacing: var(--md-sys-typescale-body-small-tracking);\">${item.size}</div>"
             )
             appendLine(
-                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 26.0).px()}; " +
-                    "height:${16.0.px()}; color: var(--md-sys-color-on-surface-variant); " +
+                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0 + nameBoxDp + 2.0).px()}; " +
+                    "height:${sizeBoxDp.px()}; color: var(--md-sys-color-on-surface-variant); " +
                     "font-size: var(--md-sys-typescale-body-small-size); " +
                     "line-height: var(--md-sys-typescale-body-small-line-height); " +
                     "font-weight: var(--md-sys-typescale-body-small-weight); " +

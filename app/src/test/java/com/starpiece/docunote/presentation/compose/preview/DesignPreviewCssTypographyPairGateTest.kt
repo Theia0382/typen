@@ -57,6 +57,9 @@ class DesignPreviewCssTypographyPairGateTest {
      * 1. font-size 가 typescale var → 그 var 가 참조하는 role 그대로 line-height/font-weight/
      *    letter-spacing var 가 병기돼야 한다(**role backreference** — 다른 role 을 참조한 짝도
      *    위반). [OVERFLOW_WRAP_REQUIRED_CLASSES] 소속이면 `overflow-wrap: anywhere` 도 필수.
+     *    [NOWRAP_MIRROR_CLASSES] 소속이면 그 대신 `white-space: nowrap` 이 필수다 — 두 집합은
+     *    서로 배타적이라(같은 class 가 동시에 속하지 않는다) 한 class 에 대해 정확히 한 요구만
+     *    발화한다(요구의 대체이지 단순 면제가 아니다).
      * 2. font-size 가 px 리터럴 → `line-height: 1` 필수(weight·tracking 비요구 — 글리프 박스는
      *    typescale 을 소비하지 않는다).
      * 3. font-size 무보유 + font-weight 리터럴 보유(modifier 탈출) → 무조건 위반.
@@ -85,7 +88,12 @@ class DesignPreviewCssTypographyPairGateTest {
             return ".chrome-${rule.className}(role=$role) 이 quadruple 미완결 — 누락: ${missing.joinToString()}"
         }
         if (rule.className in OVERFLOW_WRAP_REQUIRED_CLASSES && !rule.body.contains("overflow-wrap: anywhere")) {
-            return ".chrome-${rule.className} 가 overflow-wrap: anywhere 를 보유하지 않는다(D81 15종 대상)"
+            return ".chrome-${rule.className} 가 overflow-wrap: anywhere 를 보유하지 않는다(고정 폭 텍스트 클래스의 " +
+                "자연 줄바꿈 요구 대상)"
+        }
+        if (rule.className in NOWRAP_MIRROR_CLASSES && !rule.body.contains("white-space: nowrap")) {
+            return ".chrome-${rule.className} 가 white-space: nowrap 를 보유하지 않는다(실 앱 단일 줄 전제를 미러하는 " +
+                "nowrap 예외 대상 — overflow-wrap 요구가 이 요구로 대체됐다)"
         }
         return null
     }
@@ -159,13 +167,46 @@ class DesignPreviewCssTypographyPairGateTest {
     }
 
     @Test
-    fun `축A overflow-wrap 총량 — D81 15종 x 5밀도 = 75 규칙이 overflow-wrap anywhere 를 보유한다`() {
+    fun `축A overflow-wrap 총량 — 필수 11종 x 5밀도 = 55 규칙이 overflow-wrap anywhere 를 보유한다`() {
         val overflowWrapRules = universe.filter { it.body.contains("overflow-wrap: anywhere") }
-        assertWithMessage("overflow-wrap: anywhere 보유 규칙 수가 15종 x 5밀도(75) 와 다르다")
-            .that(overflowWrapRules).hasSize(75)
+        assertWithMessage("overflow-wrap: anywhere 보유 규칙 수가 11종 x 5밀도(55) 와 다르다")
+            .that(overflowWrapRules).hasSize(55)
         val overflowWrapClasses = overflowWrapRules.map { it.className }.toSet()
-        assertWithMessage("overflow-wrap 보유 class 집합이 OVERFLOW_WRAP_REQUIRED_CLASSES(15종) 와 다르다")
+        assertWithMessage("overflow-wrap 보유 class 집합이 OVERFLOW_WRAP_REQUIRED_CLASSES(11종) 와 다르다")
             .that(overflowWrapClasses).isEqualTo(OVERFLOW_WRAP_REQUIRED_CLASSES)
+    }
+
+    /**
+     * nowrap 미러 예외 4종(card-meta/textfield/dropdown/shape-btn) — 실 앱이 이 4종에서
+     * `maxLines=1`/`singleLine=true`/hug-content 로 애초에 줄바꿈을 만들지 않아, `overflow-wrap:
+     * anywhere`(브라우저 자연 줄바꿈 유도) 요구가 좁은 폭에서 실제로 줄바꿈을 일으켜 그 전제와
+     * 어긋났다. 이 축은 요구가 **소거**됐는지가 아니라 **대체**됐는지를 검증한다 — 총량 축(20건)과
+     * 집합 축(class 4종 정확 일치) 모두 확인해, overflow-wrap 축(위 테스트)에서 빠진 4종이 그냥
+     * 무요구로 남지 않고 `white-space: nowrap` 요구로 갈아탔음을 담보한다.
+     */
+    @Test
+    fun `축A nowrap 미러 총량 — 예외 4종 x 5밀도 = 20 규칙이 white-space nowrap 를 보유한다`() {
+        val nowrapRules = universe.filter { it.className in NOWRAP_MIRROR_CLASSES && it.body.contains("white-space: nowrap") }
+        assertWithMessage("white-space: nowrap 보유 규칙 수가 nowrap 미러 4종 x 5밀도(20) 와 다르다")
+            .that(nowrapRules).hasSize(20)
+        val nowrapClasses = nowrapRules.map { it.className }.toSet()
+        assertWithMessage("white-space: nowrap 보유 class 집합이 NOWRAP_MIRROR_CLASSES(4종) 와 다르다")
+            .that(nowrapClasses).isEqualTo(NOWRAP_MIRROR_CLASSES)
+    }
+
+    /**
+     * 자기검증 RED — [NOWRAP_MIRROR_CLASSES] 소속 규칙에서 `white-space: nowrap` 을 제거하면
+     * [varBranchViolation] 의 nowrap 분기가 실제로 검출하는지 확인한다(대체 요구가 무음으로
+     * 통과하지 않음을 담보).
+     */
+    @Test
+    fun `자기검증 RED — card-meta 규칙에서 white-space nowrap 을 제거하면 nowrap 미러 판정이 검출한다`() {
+        val normal = universe.first { it.className == "card-meta" }
+        assertWithMessage("사전조건 — card-meta 규칙은 정상 상태에서 위반이 없어야 한다").that(ruleViolation(normal)).isNull()
+
+        val corrupted = normal.copy(body = normal.body.replace("white-space: nowrap; ", ""))
+        assertWithMessage("white-space: nowrap 제거 위장 주입에도 ruleViolation 이 위반을 검출하지 못했다(자기검증 실패)")
+            .that(ruleViolation(corrupted)).isNotNull()
     }
 
     @Test
@@ -453,10 +494,12 @@ class DesignPreviewCssTypographyPairGateTest {
         val PX_LITERAL_CLASSES: Set<String> = setOf("badge", "canvas", "swatch", "icon-btn", "fab")
 
         /**
-         * D81 승인 스코프(14종) 밖의 dialog-title/dialog-text — 산문 사유만이 아니라 기계 검증
-         * 술어([classInstancesConfinedToOverlaysStage]·[ruleBodyDeclaresLineHeight])를 동반한다
-         * (D76=B). `DesignPreviewGeometryEngineTextRoleCoverageGateTest` 의 13건 확장이 이
-         * 술어 체계를 그대로 소비한다(공용 헬퍼, 중복 구현 금지).
+         * overflow-wrap 요구 우주(var role 표 17종) 밖의 dialog-title/dialog-text — 산문 사유만이
+         * 아니라 기계 검증 술어([classInstancesConfinedToOverlaysStage]·[ruleBodyDeclaresLineHeight])를
+         * 동반한다. `DesignPreviewGeometryEngineTextRoleCoverageGateTest` 의 13건 확장이 이
+         * 술어 체계를 그대로 소비한다(공용 헬퍼, 중복 구현 금지). [NOWRAP_MIRROR_CLASSES] 와 달리
+         * 이 2종은 대체 요구(nowrap)도 없는 **순수 면제** — OVERLAYS 다이얼로그는 고정 폭 배치가
+         * 아니라 콘텐츠에 맞춰 넓어지는 카드라 줄바꿈 정책 자체가 판정 대상 밖이다.
          */
         /**
          * [reason] 이 주장하는 두 사실(line-height 기선언 + OVERLAYS 스테이지 전용 소속) 모두를
@@ -474,19 +517,32 @@ class DesignPreviewCssTypographyPairGateTest {
 
         val OVERFLOW_WRAP_EXEMPT: Map<String, MachineVerifiedExemption> = mapOf(
             "dialog-title" to MachineVerifiedExemption(
-                reason = "OVERLAYS 다이얼로그 제목 — line-height 기선언 + OVERLAYS 스테이지 전용 소속(D81 승인 스코프 14종 밖)"
+                reason = "OVERLAYS 다이얼로그 제목 — line-height 기선언 + OVERLAYS 스테이지 전용 소속(overflow-wrap 요구 우주 밖)"
             ) { html -> lineHeightAndConfinedToOverlays(html, "dialog-title") },
             "dialog-text" to MachineVerifiedExemption(
-                reason = "OVERLAYS 다이얼로그 본문 — line-height 기선언 + OVERLAYS 스테이지 전용 소속(D81 승인 스코프 14종 밖)"
+                reason = "OVERLAYS 다이얼로그 본문 — line-height 기선언 + OVERLAYS 스테이지 전용 소속(overflow-wrap 요구 우주 밖)"
             ) { html -> lineHeightAndConfinedToOverlays(html, "dialog-text") }
         )
 
         /**
-         * `overflow-wrap: anywhere` 필수 15종(var role 표 17종 − [OVERFLOW_WRAP_EXEMPT] 2종) —
-         * D81=A 승인 스코프(고정 인라인 width 절대 배치 텍스트 클래스 전건, `.chrome-tab` 기보유
-         * 포함).
+         * 실 앱이 `maxLines=1`/`singleLine=true`/hug-content 로 애초에 줄바꿈을 만들지 않는 4종
+         * (card-meta — `LibraryItemCard.kt:242-244`·`:331-344` / textfield·dropdown —
+         * `LayoutTab.kt:242-246`·`:293-297`·`:423-432` / shape-btn — `InsertTab.kt:722-742`).
+         * `overflow-wrap: anywhere` 는 좁은 폭에서 브라우저 자연 줄바꿈을 실제로 일으켜 이
+         * 1줄 전제와 어긋났으므로, 이 4종은 `overflow-wrap: anywhere` 요구 대신
+         * `white-space: nowrap` 요구로 **대체**된다([varBranchViolation] nowrap 분기,
+         * [OVERFLOW_WRAP_EXEMPT] 의 순수 면제와 구분 — 요구가 사라지는 게 아니라 다른 요구로
+         * 갈아탄다).
          */
-        val OVERFLOW_WRAP_REQUIRED_CLASSES: Set<String> = ROLE_BY_VAR_CLASS.keys - OVERFLOW_WRAP_EXEMPT.keys
+        val NOWRAP_MIRROR_CLASSES: Set<String> = setOf("card-meta", "textfield", "dropdown", "shape-btn")
+
+        /**
+         * `overflow-wrap: anywhere` 필수 11종(var role 표 17종 − [OVERFLOW_WRAP_EXEMPT] 2종 −
+         * [NOWRAP_MIRROR_CLASSES] 4종) — 고정 인라인 width 절대 배치 텍스트 클래스 중 실 앱이
+         * 1줄로 제한하지 않는 나머지(`.chrome-tab` 기보유 포함).
+         */
+        val OVERFLOW_WRAP_REQUIRED_CLASSES: Set<String> =
+            ROLE_BY_VAR_CLASS.keys - OVERFLOW_WRAP_EXEMPT.keys - NOWRAP_MIRROR_CLASSES
 
         /**
          * 축 B role 별 인라인 var font-size 분포 pin — paired 3 사이트 실태(title-large 110 +
