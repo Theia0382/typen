@@ -81,34 +81,6 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     private val EDITOR_PANEL_HEIGHT_DP = FULL_HEIGHT_DP - EDITOR_PANEL_TOP_DP
 
     /**
-     * 스크롤 없는 탭(HOME/DRAW) 계열 [variant] 의 실측 콘텐츠 체인 종단(패널-상대 y, dp) —
-     * 해당 변형이 실제로 emit 하는 탭 콘텐츠 함수를 그대로 실행해 [Cursor] 진행 종단을 읽는다
-     * (별도 손계산 재유도 없음, 값 SSoT 는 각 탭 콘텐츠 함수의 [Cursor] 진행 그 자체).
-     * `Cursor.advance` 는 매 요소 뒤에 탭 `spacing` 을 더하므로 이 값은 마지막 요소의 시각적
-     * 하단보다 그 `spacing` 만큼 크다 — 보수적(더 큰) 종단으로 쓰기에 안전하다. [Cursor] 는
-     * dp 공간에서 진행하므로 이 값은 밀도([profile])와 무관하게 동일하다.
-     *
-     * `InsertTab`/`LayoutTab` 계열은 실코드에 `verticalScroll` 이 있어 하단 도달 불가 위험의
-     * 대상이 아니므로 `null` 을 반환한다 — 세로 예산 판정은 각 탭 **자신의** 체인으로만
-     * 한다(다른 탭의 최장 체인을 귀속시키면 badge 가 허위 정량을 부기하게 된다).
-     */
-    private fun nonScrollingTabChainBottomDp(variant: ChromeStageVariant): Double? {
-        var bottomDp: Double? = null
-        when (variant) {
-            ChromeStageVariant.HOME_DEFAULT ->
-                homeTabContent(chainBottomDpOut = { bottomDp = it })
-            ChromeStageVariant.DRAW_DEFAULT ->
-                drawTabContent(chainBottomDpOut = { bottomDp = it })
-            ChromeStageVariant.DRAW_HIGHLIGHTER ->
-                drawTabContent(PenConfig().withPenType(PenType.HIGHLIGHTER), chainBottomDpOut = { bottomDp = it })
-            ChromeStageVariant.DRAW_ERASER ->
-                drawTabContent(PenConfig().withPenType(PenType.ERASER), chainBottomDpOut = { bottomDp = it })
-            else -> {}
-        }
-        return bottomDp
-    }
-
-    /**
      * 도형 grid 셀 폭의 intrinsic-hug 근사 — h패딩 24dp(양쪽 12dp) + max(아이콘 20dp,
      * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
      * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
@@ -138,8 +110,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      */
     private fun StringBuilder.badge(text: String, fsSpans: Map<Int, Double> = emptyMap()) {
         val spans = fsSpans.entries.joinToString("") { (fsToken, shortfallDp) ->
-            "<span class=\"chrome-badge-fs chrome-badge-fs--$fsToken\"> · 세로 예산 초과 — 하단 " +
-                "${ceil(shortfallDp).toInt()}dp 화면 밖(HOME/DRAW 는 실코드 무스크롤)</span>"
+            "<span class=\"chrome-badge-fs chrome-badge-fs--$fsToken\"> · 세로 예산 초과(압착) — 하단 " +
+                "${ceil(shortfallDp).toInt()}dp(HOME/DRAW 는 실코드 무스크롤)</span>"
         }
         appendLine(
             "<div class=\"chrome-badge\" style=\"top:${8.0.px()};left:${8.0.px()};\">$text$spans</div>"
@@ -147,27 +119,61 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     }
 
     /**
-     * [variant] 의 badge 문자열 — 기본 배지에 이 인스턴스가 emit 하는 밀도(dpi)를 병기하고,
-     * 스크롤 없는 탭(HOME/DRAW) 변형에서 **그 변형 자신의** 실측 콘텐츠 체인
-     * ([nonScrollingTabChainBottomDp])이 Toolbar 세로 예산([EDITOR_PANEL_HEIGHT_DP])을
-     * 초과하는 경우에만 화면 밖으로 밀려나는 하단 여유분을 기계 산출해 부기한다 — HOME/DRAW 는
-     * 실코드에 스크롤이 없어 자체 체인이 예산을 넘으면 실기기에서도 하단 도달 불가다
-     * (INSERT/LAYOUT 은 실코드 `verticalScroll` 이 있어 이 위험에서 제외된다). 자체
-     * 체인이 예산 내면 부기하지 않는다 — 다른 탭의 최장 체인을 귀속시킨 초과 부기는 허위
-     * 정량이다.
+     * [activeTab] 의 [fs] 시점 콘텐츠 체인 진입 y(dp, 패널 상대) — 탭 밴드 하단 +
+     * `TabRow` 하단 구분선 두께([TAB_ROW_DIVIDER_HEIGHT_DP]) + 패널 패딩([PANEL_PADDING_DP]).
+     * 탭 밴드는 fs 성장 대상(INSERT/LAYOUT 라벨 2줄 onset)이므로 고정 `TAB_ROW_HEIGHT_DP` 가
+     * 아니라 [DesignPreviewGeometryReference.tabBandHeightDp] 로 밴드 높이를 재산출한다(기하
+     * 엔진 `computeToolbarSection` 의 `y = bandH + divDp + pad` 와 단일 모델). [badgeTextFor]·
+     * [badgeFsSpansFor] 가 공유하는 단일 initialY 정의다(복제 방지).
      */
-    private fun badgeTextFor(variant: ChromeStageVariant): String {
-        val base = "${variant.badge} — ${profile.densityDpi}dpi"
-        val chainBottomDp = nonScrollingTabChainBottomDp(variant) ?: return base
-        val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
-        if (shortfallDp <= 0.0) return base
-        return "$base · 세로 예산 초과 — 하단 ${ceil(shortfallDp).toInt()}dp 화면 밖(HOME/DRAW 는 실코드 무스크롤)"
+    private fun chainInitialYDp(activeTab: ChromeTab, fs: Double): Double {
+        var tabRecords: List<RowRecord> = emptyList()
+        tabRow(activeTab, recorderOut = { tabRecords = it.records })
+        return DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) +
+            TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP
     }
 
     /**
-     * [nonScrollingTabChainBottomDp] 와 동형의 변형 매칭이지만, 종단 y 대신 그 진행이 적재한
-     * 행 레코드([RowRecord])를 반환한다 — [badgeFsSpansFor] 가 fs-파라메트릭
-     * chainBottom([DesignPreviewGeometryReference.chainBottomDp])을 재산출하는 입력이다.
+     * [variant] 의 badge 문자열 — 기본 배지에 이 인스턴스가 emit 하는 밀도(dpi)를 병기하고,
+     * 스크롤 없는 탭(HOME/DRAW) 변형에서 **그 변형 자신의** 콘텐츠
+     * [모델 자연 체인 하단][DesignPreviewGeometryReference.naturalChainBottomDp]이 Toolbar
+     * 세로 예산([EDITOR_PANEL_HEIGHT_DP])을 초과하는 경우에만 그 초과분을 기계 산출해
+     * 부기한다 — HOME/DRAW 는 실코드에 스크롤이 없어 자체 체인이 예산을 넘으면 실기기에서도
+     * 말단 행이 압착된다(INSERT/LAYOUT 은 실코드 `verticalScroll` 이 있어 이 위험에서
+     * 제외된다). 자체 체인이 예산 내면 부기하지 않는다 — 다른 탭의 최장 체인을 귀속시킨
+     * 초과 부기는 허위 정량이다.
+     *
+     * 체인 산출은 [DesignPreviewGeometryReference.naturalChainBottomDp] 를 쓴다 —
+     * [DesignPreviewGeometryReference.chainBottomDp] 의 보수적 트레일링(마지막 행 뒤 간격
+     * 포함) 체인을 그대로 쓰면 실 콘텐츠 종단보다 한 행 간격만큼 낮은 지점을 하단으로 보고해
+     * badge 초과분을 그만큼 과대 공시한다(모델 내부 오차 — 실기기 실측 대조는 별도 검증
+     * 절차의 "모델 자연 체인 하단"이 전담).
+     */
+    private fun badgeTextFor(variant: ChromeStageVariant): String {
+        val base = "${variant.badge} — ${profile.densityDpi}dpi"
+        val records = nonScrollingTabRecords(variant) ?: return base
+        val activeTab = if (variant == ChromeStageVariant.HOME_DEFAULT) ChromeTab.HOME else ChromeTab.DRAW
+        val fs = DesignPreviewProfile.BASE_FONT_SCALE
+        val chainBottomDp = DesignPreviewGeometryReference.naturalChainBottomDp(
+            records,
+            initialY = chainInitialYDp(activeTab, fs),
+            fs = fs,
+            densityDpi = profile.densityDpi
+        )
+        val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
+        if (shortfallDp <= 0.0) return base
+        return "$base · 세로 예산 초과(압착) — 하단 ${ceil(shortfallDp).toInt()}dp(HOME/DRAW 는 실코드 무스크롤)"
+    }
+
+    /**
+     * 스크롤 없는 탭(HOME/DRAW) 계열 [variant] 가 실제로 emit 하는 탭 콘텐츠 함수를 그대로
+     * 실행해 적재된 행 레코드([RowRecord])를 반환한다 — [badgeTextFor]·[badgeFsSpansFor] 가
+     * fs-파라메트릭 chainBottom([DesignPreviewGeometryReference.naturalChainBottomDp])을
+     * 재산출하는 공통 입력이다.
+     *
+     * `InsertTab`/`LayoutTab` 계열은 실코드에 `verticalScroll` 이 있어 압착 위험의 대상이
+     * 아니므로 `null` 을 반환한다 — 세로 예산 판정은 각 탭 **자신의** 체인으로만 한다(다른
+     * 탭의 최장 체인을 귀속시키면 badge 가 허위 정량을 부기하게 된다).
      */
     private fun nonScrollingTabRecords(variant: ChromeStageVariant): List<RowRecord>? {
         var records: List<RowRecord>? = null
@@ -187,27 +193,21 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     /**
      * [variant] 의 fs≠1.0 세로 예산 초과 부기표 — fs 토큰(100 제외) → 초과분(dp). [badgeTextFor]
-     * 의 fs=1.0 산식을 [DesignPreviewGeometryReference.chainBottomDp] 로 fs-파라메트릭 확장한
-     * 것이다(같은 [nonScrollingTabRecords] 입력, 같은 [EDITOR_PANEL_HEIGHT_DP] 예산 상수).
-     * 콘텐츠 진입 y 도 fs-파라메트릭이다 — 탭 밴드는 fs 성장 대상(INSERT/LAYOUT 라벨 2줄
-     * onset)이므로 고정 `TAB_ROW_HEIGHT_DP` 가 아니라 [DesignPreviewGeometryReference.tabBandHeightDp]
-     * 로 밴드 높이를 재산출하고, 실 `TabRow` 하단 구분선 두께([TAB_ROW_DIVIDER_HEIGHT_DP])와
-     * 패널 패딩을 더한다(기하 엔진 `computeToolbarSection` 의 `y = bandH + divDp + pad` 와
-     * 단일 모델). 초과가 없는 fs 는 맵에 나타나지 않는다(부기 실재 조합만 pre-emit — D72=A
-     * 사유 (1)).
+     * 의 fs=1.0 산식을 [DesignPreviewGeometryReference.naturalChainBottomDp] 로 fs-파라메트릭
+     * 확장한 것이다(같은 [nonScrollingTabRecords] 입력, 같은 [EDITOR_PANEL_HEIGHT_DP] 예산
+     * 상수, 같은 [chainInitialYDp] initialY). 초과가 없는 fs 는 맵에 나타나지 않는다 — 부기
+     * span 은 실재하는 초과 조합만 pre-emit 한다(빈 값을 등재하면 표시 규칙과의 정합이
+     * 무의미해진다).
      */
     private fun badgeFsSpansFor(variant: ChromeStageVariant): Map<Int, Double> {
         val records = nonScrollingTabRecords(variant) ?: return emptyMap()
         val activeTab = if (variant == ChromeStageVariant.HOME_DEFAULT) ChromeTab.HOME else ChromeTab.DRAW
-        var tabRecords: List<RowRecord> = emptyList()
-        tabRow(activeTab, recorderOut = { tabRecords = it.records })
         val spans = LinkedHashMap<Int, Double>()
         for (fs in DesignPreviewProfile.FONT_SCALES) {
             if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
-            val chainBottomDp = DesignPreviewGeometryReference.chainBottomDp(
+            val chainBottomDp = DesignPreviewGeometryReference.naturalChainBottomDp(
                 records,
-                initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) +
-                    TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP,
+                initialY = chainInitialYDp(activeTab, fs),
                 fs = fs,
                 densityDpi = profile.densityDpi
             )
@@ -2209,8 +2209,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     /**
      * HOME 탭 콘텐츠. [chainBottomDpOut] 이 주어지면 [Cursor] 진행이 마지막 요소 뒤에 도달하는
-     * 패널-상대 `y`(dp) 를 전달한다 — [nonScrollingTabChainBottomDp] 가 소비하는 부수 출력
-     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체). [rowRecorderOut]
+     * 패널-상대 `y`(dp) 를 전달한다 — `RowRecorderGeometryReferenceTest` 가 emit-side 값으로
+     * 소비하는 부수 출력 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그
+     * 자체). [rowRecorderOut]
      * 이 주어지면 이 [Cursor] 가 적재한 행 레코드 전수([RowRecorder])를 전달한다 — 동일한
      * [Cursor] 진행의 또 다른 부수 출력 채널(값 SSoT 는 여전히 이 함수의 [Cursor] 진행 그
      * 자체, 재계산 없음). 테스트가 [DesignPreviewGeometryReference] 를 실 emit 진행과
@@ -2250,9 +2251,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 6색 중 어느 것과도 일치하지 않아 선택 없음 상태가 실기기와 정확히 대응한다.
      *
      * [chainBottomDpOut] 이 주어지면 이 변형의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
-     * 패널-상대 `y`(dp) 를 전달한다 — [nonScrollingTabChainBottomDp] 가 소비하는 부수 출력
-     * 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체). [rowRecorderOut]
-     * 은 [homeTabContent] 와 동형의 행 레코드 채널이다.
+     * 패널-상대 `y`(dp) 를 전달한다 — `RowRecorderGeometryReferenceTest` 가 emit-side 값으로
+     * 소비하는 부수 출력 채널이다(별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그
+     * 자체). [rowRecorderOut] 은 [homeTabContent] 와 동형의 행 레코드 채널이다.
      */
     internal fun drawTabContent(
         penConfig: PenConfig = PenConfig.default(),
@@ -2348,8 +2349,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      *
      * [chainBottomDpOut] 이 주어지면 이 탭 콘텐츠의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
      * 패널-상대 `y`(dp) 를 전달한다(탭 `spacing` 만큼 시각적 하단보다 큰 값 —
-     * [nonScrollingTabChainBottomDp] KDoc 참조) — 부수 출력 채널이다(별도 재계산 없음, 값
-     * SSoT 는 이 함수의 [Cursor] 진행 그 자체). INSERT 는 실코드 `verticalScroll` 보유로
+     * `RowRecorderGeometryReferenceTest` 가 emit-side 값으로 소비하는 부수 출력 채널이다,
+     * 별도 재계산 없음). INSERT 는 실코드 `verticalScroll` 보유로
      * badge 세로 예산 부기 대상이 아니지만, 채널 자체는 HOME/DRAW 와 대칭으로 유지한다.
      * [rowRecorderOut] 은 [homeTabContent] 와 동형의 행 레코드 채널이다.
      */

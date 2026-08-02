@@ -671,16 +671,18 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 손계산 유도가 아니라 실행 결과 자체가 SSoT 다 — 조합별 예산 초과 여부는 fs·밀도·변형에
          * 따라 갈린다. `textFieldGrid()` 의 label/field 2행 분해(그리드 행당 field top +25.376dp,
          * 체인 종단 +50.752dp)로 LAYOUT 사용자 정의 여백 변형의 chainBottom 이 자라 예산 초과
-         * 조합이 4개 늘고(146 → 150) 검사 요소 수는 6266 → 6202 로 줄었다.
+         * 조합이 4개 늘고(146 → 150) 검사 요소 수는 6266 → 6202 로 줄었다. [EDITOR_PANEL_HEIGHT_DP_TABLE]
+         * 가 의도 상태 파생값(`logicalHeightDp − appBarBandDp`)으로 이동해 밀도별 예산이 줄면서
+         * 면제 조합이 다시 14개 늘고(150 → 164) 검사 요소 수는 6202 → 5701 로 줄었다.
          */
-        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6202
+        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 5701
 
         /**
          * 축② 조합 단위 면제([exemptCombos]) 정확 총량 pin — `chainBottom` 이 패널 예산을 넘어
          * 요소 검사에서 통째로 빠지는 조합 수다. 하한(`isAtLeast(1)`)만 두면 면제가 늘어나는
          * 방향(= 검사 커버리지가 줄어드는 방향)이 무음 통과하므로 정확 등호로 고정한다.
          */
-        const val EXPECTED_AXIS2_EXEMPT_COMBO_COUNT = 150
+        const val EXPECTED_AXIS2_EXEMPT_COMBO_COUNT = 164
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9

@@ -35,9 +35,12 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * switchRow 텍스트 결합 높이가 자랐고, 자연 라인박스 모델과 다중 줄 가산항의 밀도별 정확
      * ceil 이 그 위에 더해져 chainBottom 이 전반적으로 상승했다 — 상승분은 fs 에 의존하므로
      * 단일 상수로 요약되지 않는다(예: fs=1.0 구간은 minH 클램프 이동분이 지배하고, fs=2.0 은
-     * subtitle 한 줄 추가분이 지배한다). 경계에 있던 조합들이 차례로 예산을 넘어 현재 값이 됐다.
+     * subtitle 한 줄 추가분이 지배한다). 경계에 있던 조합들이 차례로 예산을 넘어 34 가 됐다.
+     * [EDITOR_PANEL_HEIGHT_DP_TABLE] 가 의도 상태 파생값으로 이동해 밀도별 예산이 줄면서(예:
+     * 280dpi 992.0 → 961.714, 420dpi 640.0 → 609.905dp) `chainBottomDp` 는 그대로인데 예산만
+     * 낮아진 경계 조합들이 추가로 넘어가 42 가 됐다.
      */
-    private val EXPECTED_OVERFLOW_COMBOS = 34
+    private val EXPECTED_OVERFLOW_COMBOS = 42
 
     private val assetManager by lazy {
         ApplicationProvider.getApplicationContext<android.content.Context>().assets
@@ -101,6 +104,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     // 배율: 240=(1232.0−94.0)×1.5=1707.00 · 280=(1056.0−94.286)×1.75=1682.9995→1683.00 ·
     // 320=(924.0−94.0)×2.0=1660.00 · 360=(821.0−272/9)×2.25=1635.25(정확) ·
     // 420=(704.0−94.095)×2.625=1601.000625→1601.00.
+    //
+    // panelHeightPx 계급 — 2급 성격(실기기 앵커 아님): 이 열의 dp 기준값(logicalHeightDp −
+    // 상태바+AppBar 밴드)은 생산측(EDITOR_PANEL_HEIGHT_DP_TABLE, GeometryEngineTestSupport.kt)
+    // 과 동일 산식을 공유하므로, 이 축은 정합 대조가 아니라 정의 일치 확인이다. 실기기 대조는
+    // V-M1″ 가 별도로 전담한다.
     private val DENSITY_KEYSTONE_TABLE = listOf(
         DensityKeystone(240, "2959.50px", "1848.00px", "2959.50px", "2599.50px", "141.00px", "1707.00px"),
         DensityKeystone(280, "2959.25px", "1848.00px", "2959.25px", "2539.25px", "165.00px", "1683.00px"),
@@ -230,25 +238,25 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * fs 8(=160조합) 전수를, 각 변형의 공개 `*TabContent(rowRecorderOut=...)` API 로 행 레코드를
      * 직접 재획득해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를 호출하지 않는다).
      * **공유 산식 의존의 정직한 명시**: 체인 재계산은 emit 경로와 동일한
-     * [DesignPreviewGeometryReference.chainBottomDp]/[DesignPreviewGeometryReference.tabBandHeightDp]
+     * [DesignPreviewGeometryReference.naturalChainBottomDp]/[DesignPreviewGeometryReference.tabBandHeightDp]
      * 를 소비하므로 그 산식 자체의 결함에는 공동 실패한다 — 이 테스트의 독립 하중은 예산 표
      * 손 pin([EDITOR_PANEL_HEIGHT_DP_TABLE])·대표 스팟 chainBottom 리터럴 pin(아래)·폐쇄 조합
      * ↔ emit 0건 상호 정합 대조에 있다. 콘텐츠 진입 y 는 badge emit 경로와 동일하게 탭 밴드
      * fs 성장 + 실 `TabRow` 하단 구분선 두께(F-1, 1.0)를 반영한다(`tabBandHeightDp(tabRecords,
      * fs) + 1.0 + 16` — 기하 엔진 `y = bandH + TAB_ROW_DIVIDER_HEIGHT_DP + pad` 와 단일 모델.
      * `tabs.layout` 이 fs=1.0 에서도 3줄로 접혀 밴드 항은 fs=1.0 을 포함한 모든 fs 에서 실측
-     * 밴드 높이를 반영한다 — 더 이상 고정 64dp 전제가 아니다). [DesignPreviewGeometryReference.chainBottomDp]
-     * 는 행별 레이아웃 슬롯([DesignPreviewGeometryReference.rowLayoutHeightDp], F-2)으로
-     * 누적하므로 outlinedButton/segmented 행의 48dp 터치 타깃 하한도 함께 반영된다.
+     * 밴드 높이를 반영한다 — 더 이상 고정 64dp 전제가 아니다). [DesignPreviewGeometryReference.naturalChainBottomDp]
+     * 는 [DesignPreviewGeometryReference.chainBottomDp](행별 레이아웃 슬롯,
+     * [DesignPreviewGeometryReference.rowLayoutHeightDp], F-2 를 반영해 outlinedButton/segmented
+     * 행의 48dp 터치 타깃 하한까지 누적)에서 마지막 행 뒤 간격만 뺀 값이다 — 실 콘텐츠 종단(badge
+     * 산출 기준)이지, 예산 판정을 위한 보수적 여유 포함 종단이 아니다.
      *
-     * **실측 결과**: 탭 밴드가 이제 lc 최대 6줄(`tabs.layout` fs=2.0)까지 자라 모든 toolbarPanel
-     * 변형의 콘텐츠 진입 y가 고성장 fs 구간에서 크게 상승한다 — DRAW 기본은 420dpi·fs=2.0
-     * 에서 chainBottom 이 1055.57dp 로 최소 예산(640dp)을 크게 초과한다(정확한 성분 분해는
-     * emit 실행 결과 자체가 SSoT — 산식 재유도 아님. DRAW 탭은 outlinedButton 이 없고 유일한
-     * segmented(pentype)가 이미 56dp≥48dp 라 F-2 기여는 0 — 상승분은 F-1 구분선 +1.0 뿐이다).
-     * 폐쇄 조합 수는 26 건으로 늘었고, badge span 도 그 수만큼 emit 된다(폐쇄 조합 수 = emit
-     * span 수 상호 정합) — 이 전환의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의
-     * 관측 대상이다.
+     * **실측 결과**: 탭 밴드가 lc 최대 6줄(`tabs.layout` fs=2.0)까지 자라 모든 toolbarPanel
+     * 변형의 콘텐츠 진입 y가 고성장 fs 구간에서 크게 상승한다 — DRAW 기본은 420dpi·fs=2.0 에서
+     * (자연) chainBottom 이 1148.359dp 로 최소 예산(609.905dp)을 크게 초과한다(정확한 성분
+     * 분해는 emit 실행 결과 자체가 SSoT — 산식 재유도 아님). 폐쇄 조합 수는 42 건이고, badge
+     * span 도 그 수만큼 emit 된다(폐쇄 조합 수 = emit span 수 상호 정합) — 이 전환의 브라우저
+     * 표시 확인은 별도 실기기/브라우저 재열람 절차의 관측 대상이다.
      */
     @Test
     fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측이 emit 건수와 정합한다`() {
@@ -299,7 +307,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
                     checkedCombos++
                     val initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + 1.0 + 16.0
                     val chainBottomDp =
-                        DesignPreviewGeometryReference.chainBottomDp(records, initialY, fs, profile.densityDpi)
+                        DesignPreviewGeometryReference.naturalChainBottomDp(records, initialY, fs, profile.densityDpi)
                     if (label == "DRAW_DEFAULT" && profile.densityDpi == 420 && fs == 2.0) {
                         drawDefaultChainBottomAtFs200 = chainBottomDp
                     }
@@ -315,7 +323,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         // 성장점). 성분 분해가 아니라 emit 실행 결과 자체가 SSoT 이며(산식 재유도 아님), 행
         // 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로 의식적 재확인을 강제한다.
         assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1164.359)
+            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1148.359)
 
         // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
         // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립

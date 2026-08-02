@@ -132,15 +132,23 @@ internal object CssTypescaleLineHeightParser {
 }
 
 /**
- * 밀도별 Editor 패널 세로 예산(dp) — DS2 keystone 표의 `panelHeightPx ÷ 배율` 과 동일 원장의
- * hand-pinned 리터럴. DS5b(`DesignPreviewDensitySetGateTest`)와 EN-3 축②
- * (`DesignPreviewGeometryEngineTextRoleCoverageGateTest`)가 공유하는 단일 정의다 — 판정 기준
- * 값의 이원 보유는 한쪽만 갱신되는 drift 를 만들므로 여기 한 곳에서만 유지한다(생성기 private
- * 상수를 재유도하지 않는 독립 판정 기준 지위는 그대로다).
+ * 밀도별 Editor 패널 세로 예산(dp) — 의도 상태 파생값 `logicalHeightDp(d) − appBarBandDp(d)`
+ * (DS2 keystone 표의 `panelHeightPx ÷ 배율` 과 동일 원장). DS5b(`DesignPreviewDensitySetGateTest`)와
+ * EN-3 축②(`DesignPreviewGeometryEngineTextRoleCoverageGateTest`)가 공유하는 단일 정의다 —
+ * 판정 기준 값의 이원 보유는 한쪽만 갱신되는 drift 를 만들므로 여기 한 곳에서만 유지한다.
+ *
+ * **계급 — 2급 성격(실기기 앵커 아님)**: 이 표는 생산측([DesignPreviewChromeMockupGenerator]
+ * `EDITOR_PANEL_HEIGHT_DP` — 전고 − 상태바+AppBar 밴드)과 **동일 산식을 공유**하므로, 이 값을
+ * 소비하는 판정 축(DS5b·EN-3 축②)은 "정합 대조"가 아니라 "정의 일치 확인"이다("생성기 private
+ * 상수를 재유도하지 않는 독립 판정 기준 지위"는 파생 전환과 함께 소멸했다). 실기기 실측(280dpi
+ * 931.43dp/420dpi 579.81dp)은 앱 결함(inset 이중 계상)을 포함하므로 이 표와 다르며, 그 차를
+ * 정당성 판정에 쓰지 않는다 — 실기기 대조는 별도 축(V-M1″)이 전담한다.
  */
-internal val EDITOR_PANEL_HEIGHT_DP_TABLE = mapOf(
-    240 to 1168.0, 280 to 992.0, 320 to 860.0, 360 to 757.0, 420 to 640.0
-)
+internal val EDITOR_PANEL_HEIGHT_DP_TABLE: Map<Int, Double> =
+    DesignPreviewProfile.DISPLAY_PROFILES.associate { profile ->
+        profile.densityDpi to
+            (profile.logicalHeightDp - DesignPreviewGeometryReference.appBarBandDp(profile.densityDpi))
+    }
 
 @Serializable
 internal data class JsRowText(val r: String, val l: String? = null)

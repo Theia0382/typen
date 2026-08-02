@@ -489,8 +489,10 @@ object DesignPreviewGeometryReference {
      * 각 행마다 좌→우 fold `(y + rowChainAdvanceDp(fs)) + gapAfterDp` 를 순차 적용한다 —
      * `Cursor.advance` 가 공유하는 `advanceY` 헬퍼(`(y + height) + gap`)와 결합 순서가
      * 정확히 동일하다(부동소수점 덧셈은 결합 법칙이 성립하지 않으므로 순서 일치가 리터럴
-     * 일치의 전제다). 마지막 행 뒤에도 간격을 더해 보수적(더 큰) 종단을 낸다
-     * ([DesignPreviewChromeMockupGenerator.nonScrollingTabChainBottomDp] KDoc 과 동일 계약).
+     * 일치의 전제다). 마지막 행 뒤에도 간격을 더해 보수적(더 큰) 종단을 낸다(`RowRecorderGeometryReferenceTest`
+     * 가 `chainBottomDpOut` emit-side 값과의 parity 로 이 계약을 봉인한다). badge 세로 예산
+     * 부기는 이 보수적 종단이 아니라 [naturalChainBottomDp] 를 쓴다 — 두 함수의 차이(마지막
+     * 행 뒤 간격 유무)가 badge 산출 기준이다.
      *
      * @param initialY 컨테이너 진입 시점 y(dp) — 탭 콘텐츠라면 탭 밴드 높이 + 패널 패딩
      */
@@ -501,6 +503,32 @@ object DesignPreviewGeometryReference {
         densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
     ): Double =
         rows.fold(initialY) { y, row -> y + rowChainAdvanceDp(row, fs, densityDpi) + row.gapAfterDp }
+
+    /**
+     * [rows] 를 [fs] 시점 **모델 자연 체인 하단**(dp, 컨테이너 상대) — [chainBottomDp] 의
+     * 보수적 트레일링 관례(마지막 행 뒤에도 간격을 더하는)에서 그 마지막 간격만 제외한
+     * 값이다. `centeredBlockTotalHeightDp` 와 "마지막 행 뒤 간격 미포함" 계약을 공유하지만,
+     * 그 함수와 달리 [initialY] 를 받아 탭 밴드 하단 등 임의 원점에서 시작하는 체인에
+     * 재사용된다.
+     *
+     * badge 세로 예산 부기([DesignPreviewChromeMockupGenerator.badgeTextFor]·
+     * [DesignPreviewChromeMockupGenerator.badgeFsSpansFor])의 산출 기준이다 — [chainBottomDp]
+     * 의 보수적 여유(마지막 행 뒤 간격)를 badge 산출에 그대로 반영하면 실 콘텐츠 종단보다
+     * 한 행 간격만큼 더 낮은 지점을 "체인 하단"으로 보고해, badge 가 표시하는 세로 예산
+     * 초과분이 실기기 실측 "모델 자연 체인 하단"보다 그 간격만큼 커지는 모델 내부 오차를
+     * 만든다.
+     *
+     * @throws NoSuchElementException [rows] 가 비어 있을 때(빈 체인은 자연 종단이 정의되지 않는다)
+     */
+    fun naturalChainBottomDp(
+        rows: List<RowRecord>,
+        initialY: Double,
+        fs: Double,
+        densityDpi: Int = DesignPreviewProfile.BASE.densityDpi
+    ): Double {
+        val lastRow = rows.lastOrNull() ?: error("naturalChainBottomDp — 빈 rows 는 자연 종단이 정의되지 않는다")
+        return chainBottomDp(rows, initialY, fs, densityDpi) - lastRow.gapAfterDp
+    }
 
     /**
      * **탭 밴드 전용** — 같은 y 를 공유하는 탭 행 [rows](탭 4개, 전 행 `kind == "tab"`)가
