@@ -2095,54 +2095,66 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         }
 
         /**
-         * `OutlinedTextField` 4개를 2×2 그리드로 배치한다 (LAYOUT 사용자 정의 여백 필드).
+         * `OutlinedTextField` 4개를 2×2 그리드로 배치한다 (LAYOUT 사용자 정의 여백 필드) —
+         * 그리드 행마다 **label 행 + field 행 2행**으로 분해한다.
          *
-         * 셀 자체([TEXTFIELD_HEIGHT_DP] 56dp)는 값+단위("mm")를 하나의 텍스트 노드로 근사
-         * 표시하고(C4 — 신축 배치 없이 고정 leaf 박스 내부 콘텐츠 단일 표시), floating label
-         * ("상단" 등)은 패널-직속 형제 `chrome-sublabel` div 로 셀 상단 경계 위(top −8dp,
-         * left +12dp)에 별도 emit 한다 — 박스 자식으로 음수 top 을 주면 CT-3(containment)를
-         * 위반하므로 형제 배치가 구조 제약이다.
+         * floating label("상단" 등)이 field 셀 상단 경계보다 위(M3 아웃라인 라벨 관용)에
+         * 그려져야 하는데, 박스 자식으로 음수 top 을 주면 CT-3(containment)를 위반하므로
+         * 형제 배치가 구조 제약이다 — 이 제약을 dy 오프셋(fs 성장 시 위치가 어긋나는 형태)이
+         * 아니라 **행 구조**로 만족시킨다: label 행(`RowTextSlot("body-small")`, 높이 = 그
+         * 자연 라인박스, `gapAfterDp = 8.0`)이 먼저 그 자리를 실제로 소비하고, field 행
+         * (`TEXTFIELD_HEIGHT_DP` 56dp 클램프, 값+단위("mm")를 하나의 텍스트 노드로 근사
+         * 표시 — C4)이 그 바로 아래에서 시작한다. label 하단 ≡ field 상단 −8dp 가 이 행
+         * 순서 자체로 fs 전 구간 구조적으로 성립하므로, 두 행 모두 요소 dy 는 0(행-상대
+         * top 자체가 위치를 표현) 이다.
          */
         fun textFieldGrid(sb: StringBuilder, fields: List<Pair<String, String>>) {
             val cols = 2
             val gap = 8.0
+            val labelGap = 8.0
             val cellWidth = (CONTENT_WIDTH_DP - (cols - 1) * gap) / cols
             val cellHeight = TEXTFIELD_HEIGHT_DP
             val floatingLabelHeight = DesignPreviewGeometryReference.naturalLineBoxDp(
                 "body-small",
                 DesignPreviewProfile.BASE_FONT_SCALE
             )
-            // floating label 의 행-상대 수직 오프셋 — emit 문자열과 요소 등록(dyDp)이 이 지역
-            // 변수 하나를 공유한다(재유도 금지, SSoT: emit 이 단일 원천).
-            val floatingLabelDy = -8.0
-            fields.forEachIndexed { index, (label, value) ->
-                val row = index / cols
-                val col = index % cols
-                val cellX = CONTENT_LEFT_DP + col * (cellWidth + gap)
-                val cellY = y + row * (cellHeight + gap)
-                sb.appendLine(
-                    "<div class=\"chrome-sublabel\" style=\"left:${(cellX + 12.0).px()}; " +
-                        "top:${(cellY + floatingLabelDy).px()}; width:${(cellWidth - 24.0).px()}; " +
-                        "height:${floatingLabelHeight.px()};\">$label</div>"
-                )
-                sb.appendLine(
-                    "<div class=\"chrome-textfield\" style=\"left:${cellX.px()}; top:${cellY.px()}; " +
-                        "width:${cellWidth.px()}; height:${cellHeight.px()};\">$value mm</div>"
-                )
-            }
             val gridRowCount = (fields.size + cols - 1) / cols
             for (rowIndex in 0 until gridRowCount) {
-                val gapAfter = if (rowIndex == gridRowCount - 1) spacing else gap
-                // 한 그리드 행의 emit 순서는 항상 (필드0 label, 필드0 textfield, 필드1 label,
-                // 필드1 textfield, ...) — 위 forEachIndexed 가 인덱스 순으로(row-major) 도는
-                // 것과 정확히 같은 순서이므로, 여기서 다시 구성해도 등록 서수가 실 DOM 순서와
-                // 어긋나지 않는다.
                 val fieldsInRow = minOf(cols, fields.size - rowIndex * cols)
-                // 셀 값(bodyLarge, `.chrome-textfield`)이 행 높이를 지배한다(SUM 결합의 유일한
-                // 슬롯) — floating label(bodySmall, `.chrome-sublabel`)은 셀보다 훨씬 작아
-                // 행 높이 산식에 참여시키면(SUM/MAX 무엇이든) 셀 성장분에 항상 종속돼 자기 role
-                // 성장을 반영하지 못한다. 그래서 floating label 은 [RowRecord.texts] 밖에 두고
-                // [ElementHeightMode.Text] 로 독립 추종시킨다(TEXT(role) 도입 근거).
+                val labelRowTop = y
+                for (col in 0 until fieldsInRow) {
+                    val (label, _) = fields[rowIndex * cols + col]
+                    val cellX = CONTENT_LEFT_DP + col * (cellWidth + gap)
+                    sb.appendLine(
+                        "<div class=\"chrome-sublabel\" style=\"left:${(cellX + 12.0).px()}; " +
+                            "top:${labelRowTop.px()}; width:${(cellWidth - 24.0).px()}; " +
+                            "height:${floatingLabelHeight.px()};\">$label</div>"
+                    )
+                }
+                // label 행 — 자연 라인박스(body-small)가 그 자체로 minH(분해-유래 등호, "label"/
+                // "valueRow" 행과 동형). 열이 나란한 label 들은 [TextSlotCombine.MAX] 로
+                // 결합한다(같은 y 를 공유, valueRow 동형) — 동일 role 이라 실값은 늘 하나다.
+                recorder.record(
+                    kind = "textFieldGridLabelRow",
+                    growthClass = RowGrowthClass.B,
+                    gapAfterDp = labelGap,
+                    texts = List(fieldsInRow) { RowTextSlot("body-small") },
+                    combine = TextSlotCombine.MAX,
+                    minH = floatingLabelHeight,
+                    elementSpecs = List(fieldsInRow) { 0.0 to ElementHeightMode.Text("body-small") }
+                )
+                y = advanceY(y, floatingLabelHeight, labelGap)
+
+                val fieldRowTop = y
+                for (col in 0 until fieldsInRow) {
+                    val (_, value) = fields[rowIndex * cols + col]
+                    val cellX = CONTENT_LEFT_DP + col * (cellWidth + gap)
+                    sb.appendLine(
+                        "<div class=\"chrome-textfield\" style=\"left:${cellX.px()}; top:${fieldRowTop.px()}; " +
+                            "width:${cellWidth.px()}; height:${cellHeight.px()};\">$value mm</div>"
+                    )
+                }
+                val gapAfter = if (rowIndex == gridRowCount - 1) spacing else gap
                 recorder.record(
                     kind = "textFieldGridRow",
                     growthClass = RowGrowthClass.B,
@@ -2150,9 +2162,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     texts = listOf(RowTextSlot("body-large")),
                     minH = cellHeight,
                     vPad = TEXTFIELD_V_PAD_DP,
-                    elementSpecs = (0 until fieldsInRow).flatMap {
-                        listOf(floatingLabelDy to ElementHeightMode.Text("body-small"), 0.0 to ElementHeightMode.Row)
-                    }
+                    elementSpecs = (0 until fieldsInRow).map { 0.0 to ElementHeightMode.Row }
                 )
                 y = advanceY(y, cellHeight, gapAfter)
             }

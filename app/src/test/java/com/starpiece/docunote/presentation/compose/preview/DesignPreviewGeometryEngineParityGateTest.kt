@@ -310,13 +310,15 @@ class DesignPreviewGeometryEngineParityGateTest {
         }
 
         // 정확 총량 pin — 스코프 부분 붕괴(변형 누락·행 누락)도 GREEN 으로 남지 않게 한다.
-        // 5220 = 전 비교 행(centeredBlock 3행 x 5밀도 + toolbarPanel 콘텐츠 행 전수 x 5밀도) x fs 9,
+        // 5310 = 전 비교 행(centeredBlock 3행 x 5밀도 + toolbarPanel 콘텐츠 행 전수 x 5밀도) x fs 9,
         // 405 = toolbarPanel 45섹션 x fs 9. `shapeGrid()` 가 그리드 전체를 단일 성장 행으로
         // 통합해(행별 별도 레코드 폐기 — F-4 세로 census 반영) INSERT×3 변형 × 5밀도 = 15
         // 섹션에서 각 1개씩 shapeGridRow 레코드가 사라져 콘텐츠 행 전수가 15 만큼 줄었다
-        // (5355 → 5220 = 이전 값 − 15×9).
+        // (5355 → 5220 = 이전 값 − 15×9). `textFieldGrid()` 가 그리드 행당 단일 레코드에서
+        // label 행 + field 행 2레코드로 분해되며, LAYOUT 사용자 정의 여백 변형(1개) × 2그리드
+        // 행 × 5밀도 = 10 콘텐츠 행이 늘어 5220 → 5310(+10×9)이 됐다.
         assertWithMessage("검사된 행 수가 정확 총량 pin 과 다르다 — 스코프 붕괴 또는 행 구성 변화")
-            .that(comparedRows).isEqualTo(5220)
+            .that(comparedRows).isEqualTo(5310)
         assertWithMessage("검사된 탭 밴드 수가 정확 총량 pin(45x9) 과 다르다")
             .that(comparedBands).isEqualTo(405)
         // kids 축 정확 총량 pin — 11행/34셀(census 실측) x 5밀도 x fs 9 = 495행/1530셀.

@@ -189,7 +189,8 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * 조인다.
      *
      * **분해-유래(등호, minH 가 combined+vPad 그 자체에서 자기참조로 파생)**: label(자연
-     * 라인박스 17.376+0)·valueRow(max(17.376,17.376)+0)·libraryEmptyTitle(자연 라인박스
+     * 라인박스 17.376+0)·valueRow(max(17.376,17.376)+0)·textFieldGridLabelRow(자연 라인박스
+     * 17.376+0, `MAX` 결합 — 동일 role 열 병렬)·libraryEmptyTitle(자연 라인박스
      * 34.752+0)·libraryEmptySubtitle(자연 라인박스 20.272+0)·segmented pentype 인스턴스
      * (labelLarge 2줄 40.272+16=56.272 — `segmented()` 가 `heightOverride` 를 그 결합값
      * 자체로 산출).
@@ -220,6 +221,7 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
             "dropdown" to RowContract(32.0, 56.0, MinHRelation.CLAMP_DOMINATED),
             "shapeGridRow" to RowContract(38.0, 54.0, MinHRelation.CLAMP_DOMINATED),
             "textFieldGridRow" to RowContract(32.0, 56.0, MinHRelation.CLAMP_DOMINATED),
+            "textFieldGridLabelRow" to RowContract(0.0, 17.376, MinHRelation.EXACT),
             "libraryEmptyTitle" to RowContract(0.0, 34.752, MinHRelation.EXACT),
             "libraryEmptySubtitle" to RowContract(0.0, 20.272, MinHRelation.EXACT),
             "outlinedButton" to RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)

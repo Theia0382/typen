@@ -11,8 +11,8 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
  * 채취) — 임의의 프로파일이면 충분하다.
  *
  * 수집 범위는 **kind 표면 폐쇄** 기준이다 — 탭 밴드 + 4탭 콘텐츠 전 kind 가 최소 1회씩
- * 나타나는 변형 집합(HOME 기본 / DRAW 기본 / LAYOUT 기본·사용자 정의 여백(textFieldGridRow
- * 유일 출현 변형) / INSERT 기본·이미지 선택) + libraryEmptyState. GEO 의 나머지 변형(DRAW
+ * 나타나는 변형 집합(HOME 기본 / DRAW 기본 / LAYOUT 기본·사용자 정의 여백(textFieldGridRow·
+ * textFieldGridLabelRow 유일 출현 변형) / INSERT 기본·이미지 선택) + libraryEmptyState. GEO 의 나머지 변형(DRAW
  * 형광펜/지우개, INSERT 단색 채우기)은 기수집 kind 의 인스턴스 수만 바꿀 뿐 새 kind 를
  * 추가하지 않아 제외한다 — 신규 kind 가 미수집 변형에만 나타나면 kind 완전성 가드
  * (미등재 kind 즉시 RED)가 아니라 이 KDoc 의 선정 기준을 함께 재검토해야 한다.

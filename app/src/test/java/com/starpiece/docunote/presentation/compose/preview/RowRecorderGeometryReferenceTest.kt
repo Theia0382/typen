@@ -407,6 +407,7 @@ class RowRecorderGeometryReferenceTest {
         "label" to true,
         "valueRow" to true,
         "textFieldGridRow" to true,
+        "textFieldGridLabelRow" to true,
         "shapeGridRow" to true,
         "outlinedButton" to true,
         "dropdown" to true,
@@ -452,8 +453,10 @@ class RowRecorderGeometryReferenceTest {
          * 옮겨 적은 값. `shapeGrid()` 가 그리드 전체를 단일 성장 행으로 통합해(행별 별도
          * 레코드 폐기 — F-4 세로 census 반영) census 컨테이너 INSERT×2 변형에서 각 1개씩
          * 2개의 shapeGridRow 레코드가 사라져 41 → 39 로 축소됐다(요소 수 자체는 12 로 무변 —
-         * 레코드 수만 반씩 줄었다).
+         * 레코드 수만 반씩 줄었다). `textFieldGrid()` 가 그리드 행당 단일 레코드(label+field
+         * 혼재)에서 label 행 + field 행 2레코드로 분해되며 39 → 41 로 증가했다(census 컨테이너
+         * LAYOUT 사용자 정의 여백 변형의 2그리드 행 × 신설 `textFieldGridLabelRow` 레코드 2개).
          */
-        const val EXPECTED_B_COUNT = 39
+        const val EXPECTED_B_COUNT = 41
     }
 }

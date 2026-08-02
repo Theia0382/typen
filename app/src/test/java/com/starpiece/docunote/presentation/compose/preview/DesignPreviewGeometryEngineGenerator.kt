@@ -67,8 +67,8 @@ internal object DesignPreviewGeometryEngineGenerator {
      * `DesignPreviewGeometryEngineBaseEquivalenceGateTest`(EN-6)가 소비하는 fs=1.0 실 DOM 값
      * zip 축소 노출로 남아 있다 — 단 **탭 밴드만은 예외**로, `applyToolbarSection` 이 여전히
      * `section.tabs[t].addr` 로 밴드 높이를 재기입한다(탭 요소의 els[0].o 와 addr 는 같은
-     * 서수라 값 층 이중성은 없다). 다중 요소 행(valueRow/textFieldGridRow/shapeGridRow)은
-     * 단일/이중 필드로 표현 불가라 애초에 이 집합에 들지 않는다.
+     * 서수라 값 층 이중성은 없다). 다중 요소 행(valueRow/textFieldGridRow/textFieldGridLabelRow/
+     * shapeGridRow)은 단일/이중 필드로 표현 불가라 애초에 이 집합에 들지 않는다.
      */
     internal val ADDRESSED_KINDS = setOf(
         "switchRow", "outlinedButton", "dropdown", "segmented", "tab",

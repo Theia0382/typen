@@ -49,7 +49,9 @@ class DesignPreviewGeometryEngineManifestGateTest {
     private val ADDR_EXPOSED_GROWING_KINDS = setOf("switchRow", "outlinedButton", "dropdown", "segmented")
 
     /** addr 미노출(등록만 보유) 성장 행 kind — 손 pin(위와 동일 근거). */
-    private val REGISTER_ONLY_GROWING_KINDS = setOf("label", "valueRow", "textFieldGridRow", "shapeGridRow")
+    private val REGISTER_ONLY_GROWING_KINDS = setOf(
+        "label", "valueRow", "textFieldGridRow", "textFieldGridLabelRow", "shapeGridRow"
+    )
 
     /** [section] 의 tabs+rows 를 문서 순서(탭 → 콘텐츠 행)로 순회하며 주소 서수 전수를 모은다. */
     private fun addressedOrdinals(section: JsSection): List<Int> {

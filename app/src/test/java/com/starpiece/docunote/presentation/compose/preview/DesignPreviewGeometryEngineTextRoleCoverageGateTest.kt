@@ -83,8 +83,9 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
         "valueRow" to mapOf(0 to "label", 1 to "sublabel"),
         "libraryEmptyTitle" to mapOf(0 to "value"),
         "libraryEmptySubtitle" to mapOf(0 to "sublabel")
-        // "shapeGridRow"/"textFieldGridRow" 는 요소 수가 가변(항목 수·필드 수)이라 고정 인덱스
-        // 표로 표현할 수 없다 — elementClassesFor 가 행마다 동적으로 유도한다.
+        // "shapeGridRow"/"textFieldGridRow"/"textFieldGridLabelRow" 는 요소 수가 가변(항목
+        // 수·필드 수)이라 고정 인덱스 표로 표현할 수 없다 — elementClassesFor 가 행마다
+        // 동적으로 유도한다.
     )
 
     /**
@@ -95,9 +96,13 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
     private fun shapeGridElementClasses(row: RowRecord): Map<Int, String> =
         row.elements.indices.associateWith { "shape-btn" }
 
-    /** `textFieldGridRow` 는 필드 수(1~2)만큼 (floating label, textfield) 쌍이 반복된다 — 짝수=label, 홀수=cell. */
+    /** `textFieldGridRow`(field 행)는 필드 수(1~2)만큼 `chrome-textfield` 요소를 보유한다(고정 인덱스 표 불가, 전 요소 동일 class). */
     private fun textFieldGridElementClasses(row: RowRecord): Map<Int, String> =
-        row.elements.indices.associateWith { if (it % 2 == 0) "sublabel" else "textfield" }
+        row.elements.indices.associateWith { "textfield" }
+
+    /** `textFieldGridLabelRow`(label 행)는 필드 수(1~2)만큼 `chrome-sublabel` 요소를 보유한다(고정 인덱스 표 불가, 전 요소 동일 class). */
+    private fun textFieldGridLabelElementClasses(row: RowRecord): Map<Int, String> =
+        row.elements.indices.associateWith { "sublabel" }
 
     /**
      * 22종 font-size class 요소를 하나도 emit 하지 않는 kind 전수 — [elementClassesFor] 가
@@ -128,6 +133,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
     private fun elementClassesFor(row: RowRecord): Map<Int, String> = when (row.kind) {
         "shapeGridRow" -> shapeGridElementClasses(row)
         "textFieldGridRow" -> textFieldGridElementClasses(row)
+        "textFieldGridLabelRow" -> textFieldGridLabelElementClasses(row)
         in KIND_ELEMENT_CLASSES -> KIND_ELEMENT_CLASSES.getValue(row.kind)
         in NO_COVERED_ELEMENT_KINDS -> emptyMap()
         // 패널-직속 요소 0건(segmented 자신은 22종 밖) — 중첩 축은 nestedCoverageViolation 이
@@ -637,7 +643,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * [checkedElements] 정확 총량 pin — census 범위([allChromeCensusRecords] 수집 컨테이너
          * 8종) 축소를 봉인한다. 성격은 실행 결과 pin(emit 실행 결과의 그대로의 기록)이며,
          * census 구성이 바뀌면 의식적 재확인 대상이다. kind 별 구성(census 실측 합산):
-         * label 25 + shapeGridRow 12 + textFieldGridRow 8 + valueRow 6 + dropdown 5 +
+         * label 25 + shapeGridRow 12 + textFieldGridRow 4 + textFieldGridLabelRow 4 + valueRow 6 + dropdown 5 +
          * outlinedButton 5 + switchRow 4(제목/설명 × 2행) + tab 4 + libraryEmptyTitle/Subtitle
          * 2 = 71(패널-직속) + segmented 중첩 셀 20(draw 4 + layout 2 + layoutCustom 2 +
          * insertDefault 6 + insertImage 6) = 91.
@@ -663,16 +669,18 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 고정한다.
          *
          * 손계산 유도가 아니라 실행 결과 자체가 SSoT 다 — 조합별 예산 초과 여부는 fs·밀도·변형에
-         * 따라 갈린다.
+         * 따라 갈린다. `textFieldGrid()` 의 label/field 2행 분해(그리드 행당 field top +25.376dp,
+         * 체인 종단 +50.752dp)로 LAYOUT 사용자 정의 여백 변형의 chainBottom 이 자라 예산 초과
+         * 조합이 4개 늘고(146 → 150) 검사 요소 수는 6266 → 6202 로 줄었다.
          */
-        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6266
+        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6202
 
         /**
          * 축② 조합 단위 면제([exemptCombos]) 정확 총량 pin — `chainBottom` 이 패널 예산을 넘어
          * 요소 검사에서 통째로 빠지는 조합 수다. 하한(`isAtLeast(1)`)만 두면 면제가 늘어나는
          * 방향(= 검사 커버리지가 줄어드는 방향)이 무음 통과하므로 정확 등호로 고정한다.
          */
-        const val EXPECTED_AXIS2_EXEMPT_COMBO_COUNT = 146
+        const val EXPECTED_AXIS2_EXEMPT_COMBO_COUNT = 150
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9
