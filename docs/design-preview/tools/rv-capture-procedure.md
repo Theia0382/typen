@@ -81,10 +81,10 @@ copy(__DN_RV__.summaryJson)    // 요약본 (확인 셀 verbatim 수치 포함)
 
 | 키 | 기대값 |
 |---|---|
-| `keys.indexHtmlSha256` | `be4ab4ef4851a0793f8b3cf7eac70b98d4467f3ef278e3786f49ff87a1ac03e9` (1,383,887 bytes) |
-| `keys.geometryEngineSha256` | `8fe9a8484cb5fe7a6d7868ec4aee42fe34e94148c21d9955b60a2e87dd62fc26` |
+| `keys.indexHtmlSha256` | `3d0132734b1a9b0b9db1fb08f61039dc46ecb130678e807f0c24f18cc5a42630` (1,399,414 bytes) |
+| `keys.geometryEngineSha256` | `51463c8f40f7a0634bfda3e4173358f331ec7bbc3b73f1f291c25ca39ed22068` |
 | `keys.viewerScriptSha256` | `122e80b82284b992da5971944770866e232f3951674911eaa929d2001c246f9d` |
-| `keys.styleSha256` | `d11a2bc4d78ac987202ba13bf21aaeece2c086ceef9c7de8db1236aed0135a42` |
+| `keys.styleSha256` | `fc4b2c05c1df94002e5c0bb06b01281050c18d18fc517af8b8f7715ab13cd261` |
 | `keys.stageCount` / `chromeStageCount` | `122` / `120` |
 
 `file://` 로 열면 브라우저가 자기 문서 재요청(fetch)을 막으므로 **`indexHtmlSha256` 이 `null` 로 나오는 것이 정상**이다. 이 경우 나머지 세 블록 해시(기하 엔진 · 뷰어 스크립트 · 스타일)가 산출물 동일성의 판별 수단이며, 세 값 모두 위 표와 일치하면 원장은 현행 게시본 기준으로 유효하다. 세 블록의 텍스트는 파일 원문과 바이트 동일하다.
@@ -247,6 +247,8 @@ rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
 **자기참조 차단 절대값 pin**: `autoSkipped` 의 조합별 절대 계수는 현행 원장 실측 **12**(OVERLAYS 다이얼로그 `height:auto` 12요소 — 잉크를 수용하는 설계이므로 위반이 원리적으로 발생하지 않는다)다. `staticGrowthSkipped` 는 이번 정정으로 신설된 계수라 아직 실측 원장이 없다 — **다음 실 채록에서 최초 확정하고 그 값을 이 표에 pin**한다. 이후 재채록에서 두 값 중 하나라도 이동하면 판정 우주 자체가 옮겨간 신호(예: static/auto 스테이지·요소 구성 변경)이므로 원인을 먼저 규명한다.
 
 **검증 키 불일치 시 원장 전체 무효**. `keys.geometryEngineSha256` / `viewerScriptSha256` / `styleSha256` 세 값이 위 "2. 채록 검증 키" 절의 표와 다르면 재게시 후 재채록한다.
+
+**세대 스코프**: 위 무효 판정은 **동일 산출물 세대 안에서만** 적용한다. 이전 세대에 채록된 원장의 검증 키는 그 세대의 산출물 SHA(당시 표 값)를 기준으로 유효하며, 산출물이 정정을 거쳐 새 세대로 넘어가는 것은 이전 원장의 무효화가 아니라 baseline 지위로의 이관이다 — 새로 채록하는 원장만 위 표(현행 게시본 기준)와 대조한다.
 
 ### 3.6 채록 범위와 미충족 잔여 (명시)
 
