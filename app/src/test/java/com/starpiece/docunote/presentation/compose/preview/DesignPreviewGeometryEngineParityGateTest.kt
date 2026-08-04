@@ -351,9 +351,10 @@ class DesignPreviewGeometryEngineParityGateTest {
      *
      * # 계급 — fs≠1.0 은 3급 transport 한정
      *
-     * 이 축은 Kotlin 참조([elementDyDp])와 JS 엔진(`computedEl.top`)을 대조한다 — 두 생산자가
-     * 텍스트 top([EN-1 compute 산출...] 위 테스트)과 동일한 종류의 **이식 동등성**만 증명한다.
-     * 양쪽이 같은 오류를 공유하면(예: [elementDyDp] 자체가 실기기와 다른 오프셋을 산출해도
+     * 이 축은 Kotlin 참조([DesignPreviewGeometryReference.elementDyDp])와 JS 엔진
+     * (`computedEl.top`)을 대조한다 — 두 생산자가 위 EN-1 텍스트 top 축과 동일한 종류의
+     * **이식 동등성**만 증명한다.
+     * 양쪽이 같은 오류를 공유하면(예: [DesignPreviewGeometryReference.elementDyDp] 자체가 실기기와 다른 오프셋을 산출해도
      * 엔진 이식이 그 오식을 충실히 복제했다면) 이 축은 GREEN 이다 — 모델이 실기기와 맞는지는
      * 1급 실측 축의 몫이다.
      *
@@ -368,10 +369,10 @@ class DesignPreviewGeometryEngineParityGateTest {
      *
      * # 스코프 — 대표 스테이지 하나 x fs 9토큰
      *
-     * INSERT_DEFAULT@280dpi 하나로 한정한다(비용 대비) — 이 변형은 swatchRow/iconButtonRow(
-     * 일반 `dyDp` 오프셋)와 shapeGridRow([RowElement.gridRowIndex] > 0 인 격자 셀, `elementDyDp`
-     * 의 격자 오프셋 분기)를 모두 보유해, 한 스테이지 안에서 [elementDyDp] 의 두 분기(일반/격자)
-     * 를 함께 대조한다.
+     * INSERT_DEFAULT@280dpi 하나로 한정한다(비용 대비) — 이 변형은 swatchRow/slider/valueRow/
+     * segmented/outlinedButton(일반 `dyDp` 오프셋)과 shapeGridRow([RowElement.gridRowIndex] > 0
+     * 인 격자 셀, 격자 오프셋 분기)를 모두 보유해, 한 스테이지 안에서
+     * [DesignPreviewGeometryReference.elementDyDp] 의 두 분기(일반/격자)를 함께 대조한다.
      */
     @Test
     fun `EN-1 요소 top 대조 — 대표 스테이지에서 fs 9토큰 전건이 Kotlin 참조 elementDyDp 와 double 동등이다(fs neq 1_0, 3급 transport)`() {

@@ -102,7 +102,7 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
      *
      * 밀도별 px 공간에서 정확히 ceil 이 성립하는 이 형태는 사용자 추인을 거친 확정 형태다 —
      * 이 클래스가 보유한 14셀 전건 실측 대조와 아래 반올림 계층 회귀 가드가 형태의 정당성을
-     * 실측으로 뒷받침한다. 결정 원장은 Planning 문서의 사후 추인 기록 절에 있다.
+     * 실측으로 뒷받침한다. 결정 원장은 Iteration 10 Planning 문서의 사후 추인 기록 절에 있다.
      */
     @Test
     fun `다중 줄 법칙 - ceil(fontSize 변환값 x M3 선언 비율) 이 switch0 switch4 subtitle 실측 증분과 7x2 = 14셀 전건 일치한다`() {
@@ -153,7 +153,7 @@ class DesignPreviewLineBoxDeviceMeasurementGateTest {
      * 3셀·1px 불일치로 잡는다).
      *
      * 이 회귀 가드는 밀도별 px 공간 정확 ceil 형태의 사용자 추인을 뒷받침하는 두 번째 실측
-     * 축이다 — 결정 원장은 Planning 문서의 사후 추인 기록 절에 있다.
+     * 축이다 — 결정 원장은 Iteration 10 Planning 문서의 사후 추인 기록 절에 있다.
      */
     @Test
     fun `다중 줄 법칙 - round 아닌 ceil 을 쓰면 잔차가 소멸한다 - 반올림 계층 회귀 가드`() {

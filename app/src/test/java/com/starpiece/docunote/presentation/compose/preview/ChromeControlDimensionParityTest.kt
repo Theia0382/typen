@@ -1095,9 +1095,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
     }
 
     /**
-     * CV13 — LIBRARY 카드 이름 타이포 var() 참조 pin(guard-first) — bodyMedium 14(구형
-     * 12px/700). `.chrome-card-meta` 기본값(override 없는 콜사이트가 카드 이름 유일)을 스코프로
-     * 한다 — 파일 크기·수정일 행은 각자 인라인 11px override 를 보유해 무영향이다.
+     * CV13 — LIBRARY 카드 이름 타이포 var() 참조 pin(guard-first) — bodyMedium 14.
+     * `.chrome-card-meta` 기본값(override 없는 콜사이트가 카드 이름 유일)을 스코프로 한다 —
+     * 파일 크기·수정일 행은 각자 body-small typescale var 를 인라인으로 참조해 무영향이다.
      */
     @Test
     fun CV13_libraryCardNameReferencesBodyMediumVar() {

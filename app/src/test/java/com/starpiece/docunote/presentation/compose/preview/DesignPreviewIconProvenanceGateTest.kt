@@ -21,8 +21,10 @@ import java.io.File
  *   손전사로 되돌아가는 회귀만 감시하면 된다 — 버전 문자열 결속(구 축③)은 대조할 리터럴 자체가
  *   없어져 더 이상 성립하지 않는 축이라 제거했다.
  *
- * 우주는 손목록이 아니라 생성기 소스에서 구조적으로 유도한다 — `ICON_D_*` 상수 전수를 정규식
- * 으로 뽑고, 개수 하한 pin 으로 추출 무음 실패(vacuous green)를 막는다.
+ * 우주는 손목록이 아니라 생성기 소스에서 구조적으로 유도한다 — 선언 우변이
+ * `Icons.*.serializeToSvgPathData()` 호출인 `val` 전수를 정규식으로 뽑고(이름은 조건에
+ * 들어가지 않는다 — [CONST_DECL]), 개수 정확 등호 pin([EXPECTED_ICON_CONSTANT_COUNT])으로
+ * 추출 무음 실패(vacuous green)와 우주 증감 양방향을 모두 RED 로 만든다.
  */
 class DesignPreviewIconProvenanceGateTest {
 

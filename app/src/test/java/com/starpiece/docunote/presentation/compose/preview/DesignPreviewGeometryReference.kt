@@ -139,20 +139,32 @@ object DesignPreviewGeometryReference {
     }
 
     /**
-     * [role] 의 단일 줄 텍스트 슬롯 높이 dp — [naturalLineBoxDp]`(role, fs)` 그대로다. GEO
-     * emit·CSS emit·Kotlin 참조의 직접 소비처(생성기 `LABEL_HEIGHT_DP`·floating label 높이·
-     * Library 빈 상태 title/subtitle·card-meta 이름/크기·수정일 행)가 [naturalLineBoxDp] 를
-     * 각자 호출하는 대신 이 함수 하나를 경유해, "단일 줄 텍스트 슬롯 높이"가 소비처에 따라
-     * 다른 정의로 갈리지 않도록 하는 단일 깔때기다.
+     * [role] 의 단일 줄 텍스트 슬롯 높이 dp — [naturalLineBoxDp]`(role, fs)` 그대로다. 생성기
+     * 쪽 직접 소비처 4지점(`LABEL_HEIGHT_DP`·floating label 높이·Library 빈 상태
+     * title/subtitle·card-meta 이름/크기·수정일 행)이 [naturalLineBoxDp] 를 각자 호출하는 대신
+     * 이 함수 하나를 경유해, 그 범위 안에서 "단일 줄 텍스트 슬롯 높이" 정의가 소비처에 따라
+     * 갈리지 않게 하는 깔때기다.
+     *
+     * 깔때기의 범위는 생성기 소비처까지다 — GEO emit(기하 엔진 생성기의 typescale 항)·CSS
+     * emit(HTML 생성기의 line-height 항)·행 모델의 단일 줄 항([textSlotHeightDp] 의 줄 수 1
+     * 분기)은 [naturalLineBoxDp] 를 직접 호출한다. 값이 동일해 산출은 갈리지 않지만, 구조상
+     * 이 함수를 경유하지는 않는다.
+     *
+     * # 오라클 계급
+     *
+     * 이 함수 자신은 1급 실측 앵커의 대조 대상이 **아니다** — [DesignPreviewLineBoxDeviceAnchorGateTest]
+     * 가 읽는 것은 커밋 산출물의 GEO typescale 이고, 그 emit 경로는 [naturalLineBoxDp] 다.
+     * 따라서 이 함수 본체만 다른 산식으로 되돌리면 앵커 게이트는 GREEN 을 유지하고, 산출물
+     * 재생성 시의 byte round-trip(2급 자기 대조)만이 그 변경을 검출한다.
      *
      * # 자연 라인박스 단독 채택 근거
      *
      * `round(ascenderRatio x F) + round(descenderRatio x F)`(`F` = fontSize 의 sp→px 변환,
      * 소스는 hhea 파싱값) 형태의 자연 라인박스는 대표 sp 5종 x fs 9토큰 45셀 전건에서 px 공간
-     * 실기기 실측과 정확히 일치한다(단일 줄 축 45/45 확정). 이 함수가 대조받는
-     * [DesignPreviewLineBoxDeviceAnchorGateTest] 의 1급 실측 앵커 46점(대표 역할 5종 x
-     * fs 9토큰 + 교차 밀도 1점, 무면제 대조)도 같은 자연 라인박스와 근사 상한(밀도당
-     * `1 / scalePxPerDp`) 이내로 **전건(46/46) 일치**한다.
+     * 실기기 실측과 정확히 일치한다(단일 줄 축 45/45 확정). 같은 산식이 emit 되는 GEO
+     * typescale 을 대조하는 [DesignPreviewLineBoxDeviceAnchorGateTest] 의 1급 실측 앵커
+     * 46점(대표 역할 5종 x fs 9토큰 + 교차 밀도 1점, 무면제 대조)도 같은 자연 라인박스와
+     * 근사 상한(밀도당 `1 / scalePxPerDp`) 이내로 **전건(46/46) 일치**한다.
      *
      * 반면 "단일 줄 높이 = `max(자연 라인박스, `[additiveLineHeightDp]`)`" 형태의 규칙은 같은
      * 46점 앵커 대조에서 **11점이 근사 상한을 벗어난다** — 대표 역할 body-large(sp16) 는 9개
@@ -177,15 +189,12 @@ object DesignPreviewGeometryReference {
      * `Text` 배치와 어떻게 다른지는 실기기·런타임 계측 없이 정적 분석만으로 확정할 수 없어,
      * 원인 미규명 상태로 둔다 — 이 잔차를 근거로 자연 라인박스 규칙을 되돌리지 않는다.
      *
-     * [densityDpi] 는 반환값에 영향하지 않는다(자연 라인박스는 밀도 불변) — [additiveLineHeightDp]
-     * 등 밀도 의존 단일 줄 함수와 시그니처 형태를 맞춰, 소비처가 함수 사이를 오갈 때 호출
-     * 형태가 바뀌지 않도록 보존한다.
+     * 자연 라인박스는 밀도 불변이라 이 함수에는 밀도 인자가 없다 — [additiveLineHeightDp] 처럼
+     * 밀도에 의존하는 단일 줄 함수와 시그니처를 맞추려고 쓰이지 않는 인자를 두면, 소비처마다
+     * 서로 다른 밀도를 넘기면서도 아무 차이가 없는 상태가 만들어져 그 인자가 언젠가 살아날 때
+     * 조용히 갈린다.
      */
-    fun singleLineBoxDp(role: String, fs: Double, densityDpi: Int): Double {
-        // densityDpi 는 자연 라인박스의 밀도 불변성을 소비처에 드러내기 위한 파라미터 보존이다
-        // (KDoc "densityDpi 는 반환값에 영향하지 않는다" 참고) — 값 자체는 쓰지 않는다.
-        return naturalLineBoxDp(role, fs)
-    }
+    fun singleLineBoxDp(role: String, fs: Double): Double = naturalLineBoxDp(role, fs)
 
     /**
      * [slot] 이 [fs] 에서 차지하는 줄 수 — [RowTextSlot.lcRef] 가 있으면
@@ -266,8 +275,9 @@ object DesignPreviewGeometryReference {
     /**
      * [row] 가 [Cursor][DesignPreviewChromeMockupGenerator.Cursor] 진행·chainBottom 누적에서
      * 실제로 예약하는 세로 슬롯(dp) — `max(row.layoutFloorDp, `[rowHeightDp]`(row, fs))`.
-     * [RowRecord.layoutFloorDp] 가 0.0(기본값, `outlinedButton`/`segmented` 외 전 행)이면 항상
-     * [rowHeightDp] 와 같다 — 그 값들에서는 이 함수와 [rowHeightDp] 가 항등이다.
+     * [RowRecord.layoutFloorDp] 가 0.0(기본값 — 접근성 터치 타깃 레이아웃 하한을 부여받지 않은
+     * 전 행)이면 항상 [rowHeightDp] 와 같다 — 그 행들에서는 이 함수와 [rowHeightDp] 가 항등이다.
+     * 갈리는 행의 식별 기준은 kind 목록이 아니라 이 술어(`layoutFloorDp > 0`) 자신이다.
      *
      * 가시 박스([rowHeightDp])와 레이아웃 슬롯(이 함수)이 갈리는 행은, 그 차이의 절반만큼
      * 가시 박스가 슬롯 안에서 아래로 밀려 중앙 정렬된다(엔진 JS `computeRowElements` 의
@@ -414,8 +424,11 @@ object DesignPreviewGeometryReference {
      * `FlowRow` 의 폭 기반 wrap 이 fs≥1.3 에서 라벨 폭 성장으로 조기 발동해 3행이 된다 — 이
      * 표가 그 행 수 진실을 담아 [shapeGridChainHeightDp] 의 세로 체인 성장에 반영한다.
      * fs=1.0 값(2)은 `shapeGrid()` 의 구조적 DOM 행 수(`items.size`/`itemsPerRow` 산출)와
-     * 항상 일치해야 하고, 어긋나면 chainBottom parity 게이트
-     * (`RowRecorderGeometryReferenceTest`)가 fail-loud 로 검출한다.
+     * 항상 일치해야 한다 — 이 불변식의 문면 SSoT 는 이 KDoc 이고, 다른 지점의 서술은 여기에
+     * 종속된다. 어긋남의 1차 검출은 chainBottom parity 게이트(`RowRecorderGeometryReferenceTest`)
+     * 가 참조 체인과 emit 진행의 불일치로 fail-loud 하게 수행하며,
+     * [ChromeFontScaleHarnessJsonZipGateTest] 의 산출물 DOM 행 수 pin 은 같은 등가성을 산출물
+     * 면에서 한 번 더 보는 이중화다(증분 검출력은 0 에 수렴한다 — 새 사각을 여는 축이 아니다).
      */
     val SHAPE_GRID_ROW_COUNT: Map<Int, Int> = mapOf(
         80 to 2, 90 to 2, 100 to 2, 108 to 2, 115 to 2, 130 to 3, 150 to 3, 170 to 3, 200 to 3
@@ -434,7 +447,7 @@ object DesignPreviewGeometryReference {
      * 전체가 행 수 census 를 반영해 자란다)으로 전환된 지점이다.
      *
      * @throws IllegalArgumentException [row] 가 `shapeGridRow` 가 아닐 때
-     * @throws NoSuchElementException [fs] 가 [SHAPE_GRID_ROW_COUNT] 에 없을 때(fail-loud)
+     * @throws IllegalStateException [fs] 가 [SHAPE_GRID_ROW_COUNT] 에 없을 때(fail-loud)
      */
     fun shapeGridChainHeightDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double {
         require(row.kind == "shapeGridRow") {
@@ -485,8 +498,8 @@ object DesignPreviewGeometryReference {
      * [rowLayoutHeightDp]/[rowHeightDp] 그대로다 — 체인 진행 폭만 그리드 행 수 성장을 반영한다.
      *
      * 그리드 전체 행 높이를 체인 진행에만 반영하고 셀 rh/centerOff 는 단일 셀 크기로 유지하는
-     * 이 분리 표현은 사용자 추인을 거친 확정 표현이다(세 표현안의 체인 산출값은 대수 동일,
-     * 판단축은 표현 SSoT 위치였다) — 결정 원장은 Planning 문서의 사후 추인 기록 절에 있다.
+     * 이 분리 표현은 사용자 추인을 거친 확정 표현이다 — 결정 원장은 Iteration 10 Planning
+     * 문서의 사후 추인 기록 절에 있다(심의 이력은 그 원장 소관이다).
      */
     fun rowChainAdvanceDp(row: RowRecord, fs: Double, densityDpi: Int = DesignPreviewProfile.BASE.densityDpi): Double =
         if (row.kind == "shapeGridRow") {
@@ -531,7 +544,7 @@ object DesignPreviewGeometryReference {
      * 초과분이 실기기 실측 "모델 자연 체인 하단"보다 그 간격만큼 커지는 모델 내부 오차를
      * 만든다.
      *
-     * @throws NoSuchElementException [rows] 가 비어 있을 때(빈 체인은 자연 종단이 정의되지 않는다)
+     * @throws IllegalStateException [rows] 가 비어 있을 때(빈 체인은 자연 종단이 정의되지 않는다)
      */
     fun naturalChainBottomDp(
         rows: List<RowRecord>,
@@ -637,7 +650,7 @@ object DesignPreviewGeometryReference {
      * 원자 전환)과 검증([centerY] 을 경유하는 2급 등가성 가드) 양측이 이 함수 하나로만 밴드
      * 값을 읽는다 — 복제 재신설 금지.
      *
-     * @throws NoSuchElementException [densityDpi] 가 [STATUS_BAR_INSET_DP] 에 없을 때(fail-loud)
+     * @throws IllegalStateException [densityDpi] 가 [STATUS_BAR_INSET_DP] 에 없을 때(fail-loud)
      */
     fun appBarBandDp(densityDpi: Int): Double {
         val insetDp = STATUS_BAR_INSET_DP[densityDpi]
@@ -649,8 +662,7 @@ object DesignPreviewGeometryReference {
      * [densityDpi]·[logicalHeightDp] 시점 centered block(Library 빈 상태) 센터링 기준
      * y(dp) — `centerY(d) = (`[appBarBandDp]`(d) + logicalHeightDp) / 2`. 콘텐츠가 프레임
      * 전체가 아니라 AppBar 밴드 **아래** 가시 영역([appBarBandDp]~`logicalHeightDp`) 안에서
-     * 센터링되도록 기준점을 그 구간의 중점으로 옮긴다(밴드 신설 전에는 프레임 전체 절반
-     * (`logicalHeightDp/2`)을 오기준으로 썼다).
+     * 센터링되도록 기준점을 그 구간의 중점으로 둔다 — 프레임 전체의 절반이 아니다.
      *
      * 생산(엔진 생성기 centeredBlock 섹션·생성기 `libraryEmptyState`)과 검증이 이 함수 하나로만
      * 값을 읽는다 — 복제 재신설을 막는다.

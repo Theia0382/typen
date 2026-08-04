@@ -77,6 +77,10 @@ internal fun classInstancesSectionModeStatic(
     val instances = Regex("""class="[^"]*\bchrome-$className\b[^"]*"""").findAll(html).toList()
     if (instances.isEmpty()) return false
     val sections = bridge.sections
+    // 사상 전제(Light/Dark 인접 쌍 — 스테이지 = 섹션 x 2) 자체를 먼저 확인한다. 이 전제가
+    // 깨지면(Light 단독 스테이지 도입 등) 인스턴스가 엉뚱한 섹션에 사상되고, 그 섹션이 우연히
+    // static 이면 무음 통과가 된다.
+    if (sections.isEmpty() || stageSpans.size != sections.size * 2) return false
     return instances.all { instance ->
         val stageIndex = stageSpans.indexOfFirst { instance.range.first in it.range }
         if (stageIndex < 0) return@all false
@@ -85,12 +89,18 @@ internal fun classInstancesSectionModeStatic(
 }
 
 /**
- * [classInstancesSectionModeStatic] 을 커밋본 산출물 기준 실 엔진 블록(기본 [bridge] 컨텍스트)
- * 으로 즉시 평가하는 편의 오버로드 — 면제 검증([MachineVerifiedExemption.verify], `(String) ->
- * Boolean`)이 매 호출마다 별도 컨텍스트를 열 필요 없이 그대로 조합할 수 있게 한다.
+ * [classInstancesSectionModeStatic] 을 인자 [html] 하나만으로 평가하는 편의 오버로드 — 면제
+ * 검증([MachineVerifiedExemption.verify], `(String) -> Boolean`)이 `withEngine` 블록을 직접
+ * 열지 않고 조합할 수 있게 한다(Rhino 컨텍스트는 호출 1회당 1개 개설).
+ *
+ * 엔진 블록도 인자 [html] 에서 뽑는다 — 기본 인자(디스크의 커밋본)로 열면 마크업 축은 인자
+ * [html], GEO 축은 커밋본이 되어 세대가 다른 두 산출물을 대조하면서도 GREEN 이 될 수 있다
+ * (emit-emit 축의 성립 조건인 "동일 emit 세대"가 구조로 보장되지 않는다).
  */
 internal fun classInstancesSectionModeStatic(html: String, className: String): Boolean =
-    RhinoGeometryEngineBridge.withEngine { bridge -> classInstancesSectionModeStatic(html, className, bridge) }
+    RhinoGeometryEngineBridge.withEngine(GeometryEngineBlockExtractor.extractEngineBlock(html)) { bridge ->
+        classInstancesSectionModeStatic(html, className, bridge)
+    }
 
 /**
  * [html] 안에서 `chrome-$className` 단일-class(`class="chrome-$className"`, modifier 토큰 없음)

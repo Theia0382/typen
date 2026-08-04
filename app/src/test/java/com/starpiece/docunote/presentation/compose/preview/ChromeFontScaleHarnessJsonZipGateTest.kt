@@ -265,10 +265,12 @@ class ChromeFontScaleHarnessJsonZipGateTest {
      * 3→2 붕괴 포함) — 두 원천이 갈리면 tolerance 0 등호가 즉시 RED 다. **이 등호가 닫지
      * 못하는 사각**: JSON 과 표가 **함께** 같은 값으로 오염되는 경우(전사 patch 가 양쪽에
      * 같은 오탈을 넣는 시나리오) — 이 경우 두 원천이 서로 일치해 이 zip 은 GREEN 인 채로
-     * 남는다. 그 잔여 사각은 두 원천 밖의 제3 원천이 필요하고, fs=1.0 은 아래
-     * `커밋 index.html 의 shapeGrid emit 행 수` 테스트가 그 제3 원천으로 닫는다(fs≠1.0 은
-     * CSS 층 전환이라 DOM 행 수 자체가 자라지 않아 이 접근이 적용되지 않는다 — 그 구간의
-     * 동시 오염 사각은 열려 있다).
+     * 남는다. 그 시나리오의 fs=1.0 성분은 두 원천 밖에서 이미 닫혀 있다 — 참조 체인이
+     * `SHAPE_GRID_ROW_COUNT[100]` 을 소비하고 emit 진행은 구조값으로만 정해지므로 표가 함께
+     * 오염되면 chainBottom parity 게이트가 즉시 RED 다. 아래
+     * `커밋 index.html 의 shapeGrid emit 행 수` 테스트는 같은 등가성을 산출물 면에서 한 번
+     * 더 보는 이중화이며(증분 검출력 0 에 수렴), fs≠1.0 은 CSS 층 전환이라 DOM 행 수 자체가
+     * 자라지 않아 이 접근이 적용되지 않는다 — 그 구간의 동시 오염 사각은 열려 있다.
      */
     @Test
     fun `JSON gridRowCount 9셀이 SHAPE_GRID_ROW_COUNT 표와 tolerance 0 으로 zip 일치한다`() {
@@ -362,7 +364,10 @@ class ChromeFontScaleHarnessJsonZipGateTest {
         val stages = allByClass(chromeRoot, "stage")
         val variantIndex = DesignPreviewChromeMockupGenerator.ChromeStageVariant.entries
             .indexOf(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT)
-        val lightStageIndex = variantIndex * 2 // densityIndex=0(대표 밀도 1개) x 12변형 + variantIndex, x2(Light/Dark)
+        // 밀도 5세트 x 변형 12 x Light/Dark 순으로 emit 되므로 첫 밀도 세트(densityIndex=0,
+        // 240dpi)의 Light 스테이지를 고른다 — 구조적 DOM 행 수는 밀도 불변이라 어느 밀도를
+        // 고르든 같다.
+        val lightStageIndex = variantIndex * 2
         val toolbar = allByClass(stages[lightStageIndex], "chrome-toolbar").single()
         return allByClass(toolbar, "chrome-shape-btn").map { it.styleTop }
     }
@@ -373,8 +378,9 @@ class ChromeFontScaleHarnessJsonZipGateTest {
      * `SHAPE_GRID_ITEMS`)와 `itemsPerRow` 로만 DOM 행 수를 정하는 구조값이라(census·JSON·표
      * 어느 쪽도 참조하지 않는다), 커밋 `index.html` 에서 그 구조값을 직접 읽으면 JSON·표
      * 양쪽과 완전히 독립인 제3 원천이 된다 — [DesignPreviewGeometryReference.SHAPE_GRID_ROW_COUNT]
-     * KDoc 이 이미 "fs=1.0 값은 구조적 DOM 행 수와 항상 일치해야 한다"고 규정한 불변식의
-     * 기계화다.
+     * KDoc 이 규정한 불변식(문면 SSoT)의 산출물면 이중화다. 참조 체인 쪽 검출은 chainBottom
+     * parity 게이트가 이미 수행하므로 이 pin 의 증분 검출력은 0 에 수렴한다 — 새 사각을 여는
+     * 축이 아니라 산출물 면에서 같은 등가성을 한 번 더 보는 축이다.
      *
      * fs≠1.0 은 CSS 층 전환이라(구조적 DOM 행 재배치 없음) 이 접근이 적용되지 않는다 — 그
      * 구간의 동시 오염 사각은 열려 있다(계약 공시 대상, 세션 표적 계측으로만 해소).

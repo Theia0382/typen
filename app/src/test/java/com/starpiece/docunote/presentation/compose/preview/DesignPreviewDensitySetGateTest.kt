@@ -28,17 +28,16 @@ import org.robolectric.annotation.Config
 class DesignPreviewDensitySetGateTest : BaseTest() {
 
     /**
-     * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 실행 결과 그대로 옮겨 적은 값(탭 밴드
-     * 실기기 재확정 곡선 반영 후 재실측). 손계산 유도가 아니라 실행 결과 자체가 SSoT다(160조합
-     * 중 chainBottom 이 밀도별 예산을 넘는 조합 수). `draw.switch0.subtitle` census 정정(merged-tree
-     * 결함 해소 후 재채취, fs=1.0 에서도 2줄)으로 DRAW 3변형(기본/형광펜/지우개)의 Section 0
-     * switchRow 텍스트 결합 높이가 자랐고, 자연 라인박스 모델과 다중 줄 가산항의 밀도별 정확
-     * ceil 이 그 위에 더해져 chainBottom 이 전반적으로 상승했다 — 상승분은 fs 에 의존하므로
-     * 단일 상수로 요약되지 않는다(예: fs=1.0 구간은 minH 클램프 이동분이 지배하고, fs=2.0 은
-     * subtitle 한 줄 추가분이 지배한다). 경계에 있던 조합들이 차례로 예산을 넘어 34 가 됐다.
-     * [EDITOR_PANEL_HEIGHT_DP_TABLE] 가 의도 상태 파생값으로 이동해 밀도별 예산이 줄면서(예:
-     * 280dpi 992.0 → 961.714, 420dpi 640.0 → 609.905dp) `chainBottomDp` 는 그대로인데 예산만
-     * 낮아진 경계 조합들이 추가로 넘어가 42 가 됐다.
+     * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 160조합 중 자연 체인 하단이 밀도별
+     * 세로 예산을 넘는 조합 수의 실행 실측이다. 손계산 유도가 아니라 실행 결과 자체가 SSoT 이며,
+     * 판정 체인([DesignPreviewGeometryReference.naturalChainBottomDp] — 마지막 행 뒤 간격 제외)
+     * 과 예산 표([EDITOR_PANEL_HEIGHT_DP_TABLE] — 논리 높이에서 상태바+AppBar 밴드를 뺀 의도
+     * 상태 파생값) 두 입력의 현재 정의 아래에서 관측된 값이다. 어느 한쪽(행 구성·census·예산
+     * 정의·종단 정의)이 움직이면 이 pin 이 RED 로 의식적 재확인을 강제한다.
+     *
+     * 두 입력이 서로를 상쇄하지 않는다는 점은 실측으로 확인한다 — 판정 체인이 마지막 행 간격을
+     * 덜어내면서도 초과 조합이 줄지 않은 것은 "초과분이 마지막 행 간격 이하"인 조합이 0건이기
+     * 때문이다(신 최소 초과분 7·9·10·11dp 대 대응 구 값 23·25·26·27dp).
      */
     private val EXPECTED_OVERFLOW_COMBOS = 42
 
@@ -102,13 +101,14 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     // 320=(30.0+64.0)×2.0=188.00 · 360=(272/9+64.0)×2.25=212.00(정확) ·
     // 420=(30.095+64.0)×2.625=246.999375→247.00. panelHeightPx = (logicalHeightDp − 위 dp) ×
     // 배율: 240=(1232.0−94.0)×1.5=1707.00 · 280=(1056.0−94.286)×1.75=1682.9995→1683.00 ·
-    // 320=(924.0−94.0)×2.0=1660.00 · 360=(821.0−272/9)×2.25=1635.25(정확) ·
+    // 320=(924.0−94.0)×2.0=1660.00 · 360=(821.0−(272/9+64.0))×2.25=1635.25(정확) ·
     // 420=(704.0−94.095)×2.625=1601.000625→1601.00.
     //
     // panelHeightPx 계급 — 2급 성격(실기기 앵커 아님): 이 열의 dp 기준값(logicalHeightDp −
-    // 상태바+AppBar 밴드)은 생산측(EDITOR_PANEL_HEIGHT_DP_TABLE, GeometryEngineTestSupport.kt)
-    // 과 동일 산식을 공유하므로, 이 축은 정합 대조가 아니라 정의 일치 확인이다. 실기기 대조는
-    // V-M1″ 가 별도로 전담한다.
+    // 상태바+AppBar 밴드)은 생산측(DesignPreviewChromeMockupGenerator.EDITOR_PANEL_HEIGHT_DP)
+    // 과 동일 산식을 공유하는 판정측 표(EDITOR_PANEL_HEIGHT_DP_TABLE, GeometryEngineTestSupport.kt)
+    // 를 그대로 따르므로, 이 축은 정합 대조가 아니라 정의 일치 확인이다. 실기기 대조는
+    // 실기기 캡처 세션이 별도로 전담한다.
     private val DENSITY_KEYSTONE_TABLE = listOf(
         DensityKeystone(240, "2959.50px", "1848.00px", "2959.50px", "2599.50px", "141.00px", "1707.00px"),
         DensityKeystone(280, "2959.25px", "1848.00px", "2959.25px", "2539.25px", "165.00px", "1683.00px"),
@@ -247,8 +247,9 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * `tabs.layout` 이 fs=1.0 에서도 3줄로 접혀 밴드 항은 fs=1.0 을 포함한 모든 fs 에서 실측
      * 밴드 높이를 반영한다 — 더 이상 고정 64dp 전제가 아니다). [DesignPreviewGeometryReference.naturalChainBottomDp]
      * 는 [DesignPreviewGeometryReference.chainBottomDp](행별 레이아웃 슬롯,
-     * [DesignPreviewGeometryReference.rowLayoutHeightDp], F-2 를 반영해 outlinedButton/segmented
-     * 행의 48dp 터치 타깃 하한까지 누적)에서 마지막 행 뒤 간격만 뺀 값이다 — 실 콘텐츠 종단(badge
+     * [DesignPreviewGeometryReference.rowLayoutHeightDp], F-2 를 반영해 접근성 터치 타깃
+     * 레이아웃 하한을 갖는 행(`layoutFloorDp > 0`)의 48dp 하한까지 누적)에서 마지막 행 뒤
+     * 간격만 뺀 값이다 — 실 콘텐츠 종단(badge
      * 산출 기준)이지, 예산 판정을 위한 보수적 여유 포함 종단이 아니다.
      *
      * **실측 결과**: 탭 밴드가 lc 최대 6줄(`tabs.layout` fs=2.0)까지 자라 모든 toolbarPanel

@@ -19,6 +19,10 @@ import org.junit.Test
  * 같은 구현을 공유해야 실 판정이 약해질 때 자기검증이 GREEN 을 유지하는 구멍이 생기지 않는다
  * (역할 축 [DesignPreviewFs1MoveLedgerGateTest] 와 동형 구조).
  *
+ * 자기 정합 축의 한계 — 원장의 값이 `inset(d)` 를 그대로 옮겨 적은 것이고 `appBarBandDp` 의
+ * 정의가 `inset(d) + APPBAR_HEIGHT_DP` 이므로, 이 대조는 산식상 항등이다. 실 검출 대상은
+ * 원장 손전사 오타·정체에 한정되며 밴드 산식 자체의 오류는 이 축이 잡지 못한다.
+ *
  * 계급: 자기 정합 축은 3급 transport(값 적재·정체 봉인)이고, 상태바 인셋 값 자체의 정당성은
  * [DesignPreviewGeometryReference.STATUS_BAR_INSET_DP] KDoc 이 명시하는 실기기 실측(280/420dpi)
  * ·정수 px 외삽 규약(240/320/360dpi)이 담당한다. 커밋 산출물 축은 원장과 배포 산출물을

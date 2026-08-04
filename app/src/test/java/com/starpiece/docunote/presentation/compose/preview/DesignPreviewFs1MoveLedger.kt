@@ -76,10 +76,12 @@ internal val EXPECTED_FS1_FRAME_ORIGIN_MOVE_DP: Map<Int, Double> = mapOf(
  * - `"textFieldGridRow"` = 25.376 — LAYOUT 사용자 정의 여백 그리드의 field 행이, 같은 그리드
  *   행의 `textFieldGridLabelRow`(label 행, 자연 라인박스 17.376dp) + 그 `gapAfterDp`(8.0)
  *   만큼 아래로 이동한 폭이다. label 행이 삽입되기 전 field 행의 top 은 정확히 지금 label
- *   행이 emit 하는 top 과 같았다(label 행 삽입이 그 자리를 대체하고 field 행을 그만큼
- *   밀어냈을 뿐 다른 상류 이동은 없다) — 그래서 대조 원천은 **같은 커밋 산출물 안에서** label
- *   행 top 과 field 행 top 의 차 그 자체다(별도 역사적 pre 스냅샷이 필요 없는 자기 완결
- *   pre/post 쌍).
+ *   행이 emit 하는 top 과 같았다 — 확정 원천은 그 pre/post 실 리터럴이다(240dpi 배율 1.5
+ *   기준: 개편 전 field 행 top 656.98px → 개편 후 label 행 top 656.98px / field 행 top
+ *   695.05px, 차 38.07px = 25.376dp × 1.5). 게이트가 실제로 대조하는 것은 **같은 커밋
+ *   산출물 안의** label 행 top 과 field 행 top 의 차이며(그 확정 원천의 검증 형태), slider
+ *   축처럼 서로 다른 두 커밋 산출물을 잇는 진성 pre/post 쌍은 아니다 — 두 축의 근거 형태가
+ *   다르다.
  */
 internal val EXPECTED_FS1_KIND_MOVE_DP: Map<String, Double> = mapOf(
     "slider" to 4.0,

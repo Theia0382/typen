@@ -60,7 +60,10 @@ internal object RvCaptureSnippetSource {
 
     /**
      * [source] 를 Rhino 파싱 전용으로 정규화한다(async/await 제거, for-of → 빈 순회 for 로
-     * 치환, 전 `const`/`let` → `var` 일괄 치환 — 위 KDoc 3항의 Rhino 블록 스코프 파서 제약 회피).
+     * 치환, 파일 전문의 `const`/`let` 토큰 일괄 → `var` 치환 — 위 3항의 Rhino 블록 스코프
+     * 파서 제약 회피). 마지막 치환은 선언 한정이 아니라 문자열 리터럴·주석 안의 같은 토큰까지
+     * 함께 바꾼다 — 이 정규화의 산출은 파싱 표면 확인 전용이라 그 치환도 무해하다(정규화
+     * 소스를 판정 값의 원천으로 쓰지 않는다).
      */
     fun normalizedForRhinoParse(source: String = rawText()): String {
         var out = ASYNC_FUNCTION.replace(source, "function")

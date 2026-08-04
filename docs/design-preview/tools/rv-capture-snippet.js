@@ -397,8 +397,8 @@ const KNOWN_STATIC_STAGE_BADGE_PREFIXES = ['Library 화면', '다이얼로그 ·
     for (const el of fitEls) {
       // 가로 동결 계약 하 nowrap 미러 넘침 informational 관측(판정 불참) — 세로 성장 모델과
       // 달리 가로는 기준점 리터럴로 동결돼 있어 nowrap CSS 가 만드는 가로 잘림은 판정 축이
-      // 아니라 계약이 공시한 대가다. nowrap CSS 를 쓰는 요소가 아직 없는 현재는 0 이 정상이고,
-      // 향후 nowrap 미러가 추가되는 요소부터 이 계수가 그 잘림을 관측 보고한다.
+      // 아니라 계약이 공시한 대가다. 관측 대상은 현 산출물의 nowrap 미러 4종(card-meta /
+      // textfield / dropdown / shape-btn)이며, 계수 > 0 은 위반이 아니라 그 공시된 대가다.
       if (getComputedStyle(el).whiteSpace === 'nowrap' && el.scrollWidth > el.clientWidth + EPS) {
         nowrapHClipCount++;
       }

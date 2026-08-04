@@ -32,8 +32,8 @@ import org.junit.Test
  * # centeredBlock 직속 자식 구성 pin
  *
  * `stagePair` 의 badge, `statusBar`, `libraryAppBar` 래퍼(셋 다 recorder 미등록)가 등록 3행
- * (icon/title/subtitle) 앞에, `chrome-fab` 이 뒤에 온다 — 생성기의 서수 오프셋 상수(3, D123=B
- * 상태바 밴드 신설로 2→3)가 근거하는 실 DOM 구성 `[badge, statusbar, appbar, icon, title, sub,
+ * (icon/title/subtitle) 앞에, `chrome-fab` 이 뒤에 온다 — 생성기의 서수 오프셋 상수
+ * (3 = badge + statusbar + appbar)가 근거하는 실 DOM 구성 `[badge, statusbar, appbar, icon, title, sub,
  * fab]` 을 여기서 직접 pin 해, "래퍼 N개 투과 == 래퍼 N슬롯" 우연 일치 논증(EN-6 KDoc)을 기계
  * 단언으로 대체한다.
  */

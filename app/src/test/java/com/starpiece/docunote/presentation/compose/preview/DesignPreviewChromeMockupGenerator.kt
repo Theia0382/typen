@@ -148,6 +148,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 포함) 체인을 그대로 쓰면 실 콘텐츠 종단보다 한 행 간격만큼 낮은 지점을 하단으로 보고해
      * badge 초과분을 그만큼 과대 공시한다(모델 내부 오차 — 실기기 실측 대조는 별도 검증
      * 절차의 "모델 자연 체인 하단"이 전담).
+     *
+     * # 오라클 계급
+     *
+     * 기준 폰트 스케일(1.0)도 그 밖의 폰트 스케일과 동일하게 **참조 모델 재유도** 경로다 —
+     * 행 레코드 + 체인 진입 y + 자연 체인 하단으로 값을 다시 만든다(emit 측 [Cursor] 진행을
+     * 직접 읽지 않는다). emit 측과의 정합은 `RowRecorderGeometryReferenceTest` 의 chainBottom
+     * parity 가 간접 담보한다. [DesignPreviewGeometryReference.naturalChainBottomDp] 자신은
+     * 생산·판정 양측이 같은 함수를 소비하므로 독립 오라클이 없다.
      */
     private fun badgeTextFor(variant: ChromeStageVariant): String {
         val base = "${variant.badge} — ${profile.densityDpi}dpi"
@@ -252,6 +260,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `LibraryScreen.kt:430-436` 세 콜사이트가 동일 값(12dp)이라 단일 상수로 통합한다.
          */
         private const val LIBRARY_GRID_GAP_DP = 12.0
+
+        /**
+         * Library 카드 썸네일 하단 ↔ 이름 행 사이의 상단 패딩 — 카드 메타 예약분 산식과 이름 행
+         * `top` emit 이 공유하는 단일 상수다(두 곳에 리터럴로 두면 한쪽만 바뀌어도 예약분과 실제
+         * 행 배치가 조용히 어긋난다).
+         */
+        private const val CARD_META_TOP_PAD_DP = 6.0
+
+        /**
+         * Library 카드 이름 행 ↔ 크기·수정일 행 사이의 행간 — [CARD_META_TOP_PAD_DP] 와 동일한
+         * 이유로 예약분 산식과 크기·수정일 행 `top` emit 이 공유한다.
+         */
+        private const val CARD_META_ROW_GAP_DP = 2.0
 
         /**
          * M3 small TopAppBar ContainerHeight 실측 미러 — Editor 밴드 + LIBRARY 계열 공유. SSoT 는
@@ -592,8 +613,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         private val LABEL_HEIGHT_DP = DesignPreviewGeometryReference.singleLineBoxDp(
             "label-medium",
-            DesignPreviewProfile.BASE_FONT_SCALE,
-            DesignPreviewProfile.BASE.densityDpi
+            DesignPreviewProfile.BASE_FONT_SCALE
         )
 
         /**
@@ -1866,8 +1886,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             var x = CONTENT_LEFT_DP
             // fs=1.0 고정 DOM 행 수 — 실 항목 수·itemsPerRow 로만 결정되는 구조값이다(census
             // 의존 없음). SHAPE_GRID_ROW_COUNT[fs=1.0 토큰] 은 이 값과 항상 일치해야 하고,
-            // 어긋나면 chainBottom parity 게이트(RowRecorderGeometryReferenceTest)가 fail-loud
-            // 로 잡는다(별도 자기 대조 불요 — 그 게이트가 이미 이 등가성을 실증한다).
+            // 어긋남의 1차 검출은 chainBottom parity 게이트(RowRecorderGeometryReferenceTest)가
+            // fail-loud 로 수행한다. 산출물 면의 DOM 행 수 pin(ChromeFontScaleHarnessJsonZipGateTest)
+            // 이 같은 등가성을 한 번 더 본다.
             val gridRowCount = (items.size + itemsPerRow - 1) / itemsPerRow
             val gridHeightAtBaseDp = gridRowCount * SHAPE_GRID_CELL_HEIGHT_DP +
                 (gridRowCount - 1) * SHAPE_GRID_GAP_DP
@@ -2004,8 +2025,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 정적으로 emit 한다). 단일 줄이면 빈 문자열(CSS class 기본값 — 자연 라인박스 — 그대로).
          *
          * 배선 범위 = switchRow title/subtitle 4역할 인스턴스로 축소 확정(추인, 원 확장
-         * 근거는 stale — 미배선 잔여는 계약에 공시) — 결정 원장은 Planning 문서의 사후
-         * 추인 기록 절에 있다.
+         * 근거는 stale — 미배선 잔여는 계약에 공시) — 결정 원장은 Iteration 10 Planning
+         * 문서의 사후 추인 기록 절에 있다. 이 축소 확정이 직전 Iteration 마무리 기록에서
+         * blocking 으로 남았던 미배선 잔여 항목의 해소 근거다.
          */
         private fun multiLineInlineLineHeightStyle(role: String, lcRef: String?): String {
             if (lcRef == null) return ""
@@ -2171,9 +2193,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 아니라 **행 구조**로 만족시킨다: label 행(`RowTextSlot("body-small")`, 높이 = 그
          * 자연 라인박스, `gapAfterDp = 8.0`)이 먼저 그 자리를 실제로 소비하고, field 행
          * (`TEXTFIELD_HEIGHT_DP` 56dp 클램프, 값+단위("mm")를 하나의 텍스트 노드로 근사
-         * 표시 — C4)이 그 바로 아래에서 시작한다. label 하단 ≡ field 상단 −8dp 가 이 행
-         * 순서 자체로 fs 전 구간 구조적으로 성립하므로, 두 행 모두 요소 dy 는 0(행-상대
-         * top 자체가 위치를 표현) 이다.
+         * 표시 — C4)이 그 바로 아래에서 시작한다. 두 행 모두 요소 dy 는 0 이다(행-상대 top
+         * 자체가 위치를 표현).
+         *
+         * 앵커 `label 하단 ≡ field 상단 − 8dp` 의 정확 성립 구간은 폰트 스케일 1.0 이상이다 —
+         * label 행에는 fs 불변 클램프 하한(`minH`)이 걸려 있고 label 요소 자신은 폰트 스케일을
+         * 따라 줄어들므로, 1.0 미만 구간에서는 그 클램프 잔차(하한 × (1 − fs))만큼 label 박스
+         * 하단이 앵커보다 위에 남는다. 행 순서가 만드는 구조적 보장은 "label 이 field 위 자리를
+         * 실제로 소비한다"는 것까지이고, 등호 자체는 그 구간에서만 정확하다.
          */
         fun textFieldGrid(sb: StringBuilder, fields: List<Pair<String, String>>) {
             val cols = 2
@@ -2183,8 +2210,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val cellHeight = TEXTFIELD_HEIGHT_DP
             val floatingLabelHeight = DesignPreviewGeometryReference.singleLineBoxDp(
                 "body-small",
-                DesignPreviewProfile.BASE_FONT_SCALE,
-                profile.densityDpi
+                DesignPreviewProfile.BASE_FONT_SCALE
             )
             val gridRowCount = (fields.size + cols - 1) / cols
             for (rowIndex in 0 until gridRowCount) {
@@ -2380,7 +2406,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * [chainBottomDpOut] 이 주어지면 이 탭 콘텐츠의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
      * 패널-상대 `y`(dp) 를 전달한다(탭 `spacing` 만큼 시각적 하단보다 큰 값 —
      * `RowRecorderGeometryReferenceTest` 가 emit-side 값으로 소비하는 부수 출력 채널이다,
-     * 별도 재계산 없음). INSERT 는 실코드 `verticalScroll` 보유로
+     * 별도 재계산 없음, 값 SSoT 는 이 함수의 [Cursor] 진행 그 자체). INSERT 는 실코드 `verticalScroll` 보유로
      * badge 세로 예산 부기 대상이 아니지만, 채널 자체는 HOME/DRAW 와 대칭으로 유지한다.
      * [rowRecorderOut] 은 [homeTabContent] 와 동형의 행 레코드 채널이다.
      */
@@ -2594,25 +2620,29 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 17.376dp)은 직접 [naturalLineBoxDp] 를 호출하던 이전 형태와 정확히 같다).
         val nameBoxDp = DesignPreviewGeometryReference.singleLineBoxDp(
             "body-medium",
-            DesignPreviewProfile.BASE_FONT_SCALE,
-            profile.densityDpi
+            DesignPreviewProfile.BASE_FONT_SCALE
         )
         val sizeBoxDp = DesignPreviewGeometryReference.singleLineBoxDp(
             "body-small",
-            DesignPreviewProfile.BASE_FONT_SCALE,
-            profile.densityDpi
+            DesignPreviewProfile.BASE_FONT_SCALE
         )
 
-        // 썸네일 높이 — 메타 예약분(상단 패딩 6.0 + 이름 행 + 행간 2.0 + 크기·수정일 행)을
-        // 파생값으로 정의하고, 나머지 잔여(`bottomResidueDp`)만 실측 상수로 남긴다. 잔여는 실 앱
-        // 썸네일 `weight(1f)`(`LibraryItemCard.kt:205-217`)가 남기는 여백의 스냅샷이라 이 상수
-        // 자체를 모델이 파생하지 않는다(3급 — 향후 폰트·역할 변경 시 재측정 필요, 나머지 4항은
-        // 자동 추종). 이 잔여는 정의상 구 `thumbHeight = cardHeight × 0.72` 스냅샷의 잔차를
-        // 이름만 바꿔 승계하므로, `thumbHeight` 값 자체는 이 전환 전후로 바뀌지 않는다.
-        val metaReservedTopDp = 6.0 + nameBoxDp + 2.0 + sizeBoxDp
+        // 카드 내부 행 체인 — 메타 예약분(상단 패딩 + 이름 행 + 행간 + 크기·수정일 행)과 아래
+        // emit 3곳의 행 top 이 같은 두 상수(CARD_META_TOP_PAD_DP·CARD_META_ROW_GAP_DP)에서
+        // 조립된다. 예약분 산식과 emit 산식을 각자 리터럴로 적으면 한쪽만 바뀔 때 예약분과 실제
+        // 행 배치가 조용히 어긋난다.
+        //
+        // 계급·한계 — `bottomResidueDp` 는 `metaReservedTopDp` 를 그대로 되빼는 보상항이라
+        // `metaReservedDp` 가 `cardHeight × 0.28` 로 항등 상쇄되고, 결과적으로 `thumbHeight` 는
+        // `cardHeight × 0.72` 스냅샷 그대로다. 즉 이 배선은 **명명 정리**이며, 이름 행·크기 행의
+        // 높이가 바뀌어도 `thumbHeight` 는 그만큼 따라 움직이지 않는다(실 앱 썸네일
+        // `weight(1f)`(`LibraryItemCard.kt:205-217`)의 미러가 값 수준에서는 아직 성립하지 않는다).
+        val metaReservedTopDp = CARD_META_TOP_PAD_DP + nameBoxDp + CARD_META_ROW_GAP_DP + sizeBoxDp
         val bottomResidueDp = cardHeight * 0.28 - metaReservedTopDp
         val metaReservedDp = metaReservedTopDp + bottomResidueDp
         val thumbHeight = cardHeight - metaReservedDp
+        val nameRowTopDp = thumbHeight + CARD_META_TOP_PAD_DP
+        val sizeRowTopDp = nameRowTopDp + nameBoxDp + CARD_META_ROW_GAP_DP
         // 카드 목록의 콘텐츠 원점 — 상태바+AppBar 밴드 하단(밀도별, D123=B).
         val top = DesignPreviewGeometryReference.appBarBandDp(profile.densityDpi) + LIBRARY_GRID_GAP_DP
         for ((index, item) in items.withIndex()) {
@@ -2626,15 +2656,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "height:${thumbHeight.px()};\"></div>"
             )
             appendLine(
-                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0).px()}; " +
+                "<div class=\"chrome-card-meta\" style=\"top:${nameRowTopDp.px()}; " +
                     "height:${nameBoxDp.px()};\">${item.name}</div>"
             )
             // 파일 크기(좌)와 수정일(우)은 space-between 유동이 아니라 정렬 방향이 다른
             // 두 절대 배치 행으로 emit 한다(C4). font-size 는 실 `LibraryItemCard.kt:333,340`
             // `MaterialTheme.typography.bodySmall` var 참조로 승격했다(D60 — 손근사 11px 제거).
-            // 행간 2.0dp 유지 — top = 이름 행 top(thumbH+6.0) + 이름 행 높이(nameBoxDp) + 2.0.
+            // top = 이름 행 top + 이름 행 높이 + 행간(CARD_META_ROW_GAP_DP).
             appendLine(
-                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0 + nameBoxDp + 2.0).px()}; " +
+                "<div class=\"chrome-card-meta\" style=\"top:${sizeRowTopDp.px()}; " +
                     "height:${sizeBoxDp.px()}; color: var(--md-sys-color-on-surface-variant); " +
                     "font-size: var(--md-sys-typescale-body-small-size); " +
                     "line-height: var(--md-sys-typescale-body-small-line-height); " +
@@ -2642,7 +2672,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     "letter-spacing: var(--md-sys-typescale-body-small-tracking);\">${item.size}</div>"
             )
             appendLine(
-                "<div class=\"chrome-card-meta\" style=\"top:${(thumbHeight + 6.0 + nameBoxDp + 2.0).px()}; " +
+                "<div class=\"chrome-card-meta\" style=\"top:${sizeRowTopDp.px()}; " +
                     "height:${sizeBoxDp.px()}; color: var(--md-sys-color-on-surface-variant); " +
                     "font-size: var(--md-sys-typescale-body-small-size); " +
                     "line-height: var(--md-sys-typescale-body-small-line-height); " +
@@ -2698,14 +2728,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val iconTitleGapDp = 16.0
             val titleHeightDp = DesignPreviewGeometryReference.singleLineBoxDp(
                 "headline-small",
-                DesignPreviewProfile.BASE_FONT_SCALE,
-                profile.densityDpi
+                DesignPreviewProfile.BASE_FONT_SCALE
             )
             val titleSubtitleGapDp = 8.0
             val subtitleHeightDp = DesignPreviewGeometryReference.singleLineBoxDp(
                 "body-medium",
-                DesignPreviewProfile.BASE_FONT_SCALE,
-                profile.densityDpi
+                DesignPreviewProfile.BASE_FONT_SCALE
             )
             val totalBlockHeightDp = iconSizeDp + iconTitleGapDp + titleHeightDp +
                 titleSubtitleGapDp + subtitleHeightDp
@@ -2785,6 +2813,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * 1060dp)과 하단(도형 메뉴 하단 594dp)이 지원 매트릭스 최협 프레임(420dpi — 논리 폭
      * 1127dp·여백 40dp, 세로 704dp) 안에 들어감을 손계산으로 확인했고, 전량 클립 결함은
      * CT-3 기점 상한 검사가 봉인한다.
+     *
+     * 이 스테이지는 컴포넌트 카탈로그라 상태바·AppBar 를 emit 하지 않는다 — 따라서 상태바+AppBar
+     * 밴드 개념이 부적용이고, 콘텐츠 원점은 스크림 상단 여백 하나만 두는 `startY = 60.0` 을
+     * 유지한다(밴드만큼 내려가지 않아 세로 여유가 최대인 배치). 위 손계산 세로 예산도 이
+     * 원점을 전제로 한다.
      */
     private fun dialogsAndOverlays(): String = buildString {
         val dialogWidth = 420.0

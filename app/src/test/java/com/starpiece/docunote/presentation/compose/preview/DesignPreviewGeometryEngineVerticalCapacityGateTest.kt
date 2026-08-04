@@ -217,14 +217,9 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
 
             // 정확 총량 pin — 3960 = (성장 행 395 + toolbarPanel 밴드 45) x fs 9. 성장 행
             // 395 의 산출물 기반 독립 유도: GEO 의 g:true 행 총수 575 − 탭 행 180(45섹션 × 4,
-            // 탭은 밴드 축으로 별도 계상) = 395. label/valueRow/textFieldGridRow/shapeGridRow
-            // 의 성장 행 편입으로 155 → 400 이 된 구성이었으나, `shapeGrid()` 가 그리드
-            // 전체를 단일 성장 행으로 통합해(행별 별도 레코드 폐기 — F-4 세로 census 반영)
-            // INSERT×3 변형 × 5밀도 = 15 섹션에서 각 1개씩 shapeGridRow 레코드가 사라져
-            // 580 → 565, 400 → 385 로 축소됐다. `textFieldGrid()` 가 그리드 행당 단일
-            // 레코드에서 label 행 + field 행 2레코드로 분해되며, LAYOUT 사용자 정의 여백
-            // 변형(1개) × 2그리드 행 × 5밀도 = 10 성장 행이 늘어 565 → 575, 385 → 395 가
-            // 됐다. 스코프가 부분 붕괴(행·섹션 누락)해도 GREEN 으로 남지 않게 한다.
+            // 탭은 밴드 축으로 별도 계상) = 395. 행 구성(어떤 kind 가 성장 행으로 편입되는지,
+            // 그리드가 몇 개의 레코드로 분해되는지)이 바뀌면 이 pin 이 RED 로 의식적 재확인을
+            // 강제한다. 스코프가 부분 붕괴(행·섹션 누락)해도 GREEN 으로 남지 않게 한다.
             assertWithMessage("검사된 성장 행(밴드 포함) 수가 정확 총량 pin(3960) 과 다르다")
                 .that(checkedGrowingRows).isEqualTo(3960)
         }

@@ -280,9 +280,9 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
      * 자식에 개별 [NestedCell] 주소를 부여해 fs-파라메트릭 높이 재기입 대상이기 때문이다.
      */
     private val EXEMPT_CLASSES: Map<String, MachineVerifiedExemption> = mapOf(
-        // (i) static 스코프 — DesignPreviewChromeMockupGenerator.kt:1966-1978(card-meta, LIBRARY
-        // 카드 메타 emit, CSS :752), :2090-2158(dialog-title/text/field/textbutton/menu-item/
-        // snackbar, OVERLAYS `dialogsAndOverlays()`)
+        // (i) static 스코프 — 생성기의 LIBRARY 카드 메타 emit(card-meta)과 OVERLAYS
+        // `dialogsAndOverlays()` emit(dialog-title/text/field/textbutton/menu-item/snackbar).
+        // 행 번호 인용은 두지 않는다(삽입·이동에 취약해 무음으로 dangling 이 된다).
         "card-meta" to MachineVerifiedExemption(
             reason = "LIBRARY 카드 메타 — GEO static 스코프(D59), 엔진 검증 스코프 밖(C2 세로 잔여 갭)"
         ) { html ->
@@ -726,11 +726,9 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 고정한다.
          *
          * 손계산 유도가 아니라 실행 결과 자체가 SSoT 다 — 조합별 예산 초과 여부는 fs·밀도·변형에
-         * 따라 갈린다. `textFieldGrid()` 의 label/field 2행 분해(그리드 행당 field top +25.376dp,
-         * 체인 종단 +50.752dp)로 LAYOUT 사용자 정의 여백 변형의 chainBottom 이 자라 예산 초과
-         * 조합이 4개 늘고(146 → 150) 검사 요소 수는 6266 → 6202 로 줄었다. [EDITOR_PANEL_HEIGHT_DP_TABLE]
-         * 가 의도 상태 파생값(`logicalHeightDp − appBarBandDp`)으로 이동해 밀도별 예산이 줄면서
-         * 면제 조합이 다시 14개 늘고(150 → 164) 검사 요소 수는 6202 → 5701 로 줄었다.
+         * 따라 갈린다. 이 pin 은 현 행 구성과 현 예산 정의([EDITOR_PANEL_HEIGHT_DP_TABLE] —
+         * 논리 높이에서 상태바+AppBar 밴드를 뺀 의도 상태 파생값) 아래에서의 실측 총량이며,
+         * 행 구성·예산 정의 중 어느 쪽이 움직여도 RED 로 의식적 재확인을 강제한다.
          */
         const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 5701
 

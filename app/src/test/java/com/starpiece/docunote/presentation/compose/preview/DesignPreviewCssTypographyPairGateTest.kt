@@ -186,7 +186,10 @@ class DesignPreviewCssTypographyPairGateTest {
      */
     @Test
     fun `축A nowrap 미러 총량 — 예외 4종 x 5밀도 = 20 규칙이 white-space nowrap 를 보유한다`() {
-        val nowrapRules = universe.filter { it.className in NOWRAP_MIRROR_CLASSES && it.body.contains("white-space: nowrap") }
+        // 우주 전체를 body 로 거른다 — class 스코프를 먼저 씌우면 등재되지 않은 다른 class 가
+        // nowrap 을 획득하는 누수 방향을 원리적으로 검출하지 못한다(짝을 이루는 overflow-wrap
+        // 축과 동일한 대칭 형태).
+        val nowrapRules = universe.filter { it.body.contains("white-space: nowrap") }
         assertWithMessage("white-space: nowrap 보유 규칙 수가 nowrap 미러 4종 x 5밀도(20) 와 다르다")
             .that(nowrapRules).hasSize(20)
         val nowrapClasses = nowrapRules.map { it.className }.toSet()
@@ -205,8 +208,10 @@ class DesignPreviewCssTypographyPairGateTest {
         assertWithMessage("사전조건 — card-meta 규칙은 정상 상태에서 위반이 없어야 한다").that(ruleViolation(normal)).isNull()
 
         val corrupted = normal.copy(body = normal.body.replace("white-space: nowrap; ", ""))
+        // 검출 주체까지 특정한다 — non-null 만 보면 nowrap 이 아닌 다른 분기(짝 결손 등)가
+        // 잡아도 통과하는 약한 오라클이 된다.
         assertWithMessage("white-space: nowrap 제거 위장 주입에도 ruleViolation 이 위반을 검출하지 못했다(자기검증 실패)")
-            .that(ruleViolation(corrupted)).isNotNull()
+            .that(ruleViolation(corrupted)).contains("white-space: nowrap 를 보유하지 않는다")
     }
 
     @Test

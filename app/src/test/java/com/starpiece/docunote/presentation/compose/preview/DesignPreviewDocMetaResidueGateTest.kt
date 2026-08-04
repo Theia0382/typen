@@ -27,7 +27,10 @@ import java.io.File
  * 이다. 채록 원장 JSON(`dn-rv-ledger-*.json`)은 SHA 로 봉인된 편집 불가 증거 데이터라, 그
  * 안에 남는 결정 인용·이슈 좌표는 "그 순간의 채록을 식별하는 데이터"이지 코드 주석의 dangling
  * 참조가 아니다. [SCAN_ROOTS] 의 확장자 집합이 애초 `json` 을 포함하지 않으므로 이 성격
- * 판단이 무음으로 무너지지 않는다(실측: 원장 파일의 `§` 히트는 0건 — 애초 스캔 우주 밖).
+ * 판단이 무음으로 무너지지 않는다. 이 제외는 "어차피 히트가 없다" 는 편의 판단이 아니라
+ * 실효 판단이다 — 원장 파일에는 채록 시점을 식별하는 결정 인용이 실제로 들어 있어(현
+ * 저장소 실측: `D\d+=` 계열 1건, `§` 계열 0건), 확장자 집합에 `json` 을 넣으면 봉인된
+ * 증거 데이터가 그대로 RED 를 유발한다. 따라서 확장자 집합에 `json` 을 추가하지 않는다.
  *
  * **vacuity 방지**: 스캔 우주가 조용히 비어버리면(경로 오타·디렉터리 이동) 히트 0 은 무의미
  * 하므로, 스캔한 파일 수의 하한을 함께 pin 한다.
@@ -130,6 +133,31 @@ class DesignPreviewDocMetaResidueGateTest {
         val residue = residueIn(forged, "forged.kt", TEST_ROOT_PATTERNS)
 
         assertThat(residue).isEmpty()
+    }
+
+    /**
+     * root → 패턴 사상 자체를 결속한다 — 위 두 위장 주입은 패턴 리스트를 직접 인자로 넘겨
+     * **패턴의 검출력**만 실증하므로, [SCAN_ROOTS] 항목의 `patterns` 인자가 서로 뒤바뀌어도
+     * (docs root 에 test root 패턴이 매달려도) 잔재 0건·파일 수 pin·위장 주입 전건이 그대로
+     * GREEN 이다. 그 무음 역전을 이 단언이 닫는다 — 비대칭 사상이 실제 배선에 존재함을 본다.
+     */
+    @Test
+    fun `SCAN_ROOTS 의 root 별 패턴 사상이 비대칭 배선 그대로다`() {
+        val docsRoot = SCAN_ROOTS.single { it.path == "docs/design-preview" }
+        val testRoots = SCAN_ROOTS.filter { it.path.startsWith("app/src/") }
+
+        assertWithMessage("docs root 에 결정 인용 패턴이 매달려 있지 않다 — 배포 산출물 자기완결 축이 소실됐다")
+            .that(docsRoot.patterns).contains(DECISION_CITATION_PATTERN)
+        assertWithMessage("test root 우주가 비었다 — 사상 결속이 vacuous 하다")
+            .that(testRoots).hasSize(2)
+        for (root in testRoots) {
+            assertWithMessage("test root '${root.path}' 에 결정 인용 패턴이 매달렸다 — provenance 보유가 부당 RED 가 된다")
+                .that(root.patterns).doesNotContain(DECISION_CITATION_PATTERN)
+        }
+        for (root in SCAN_ROOTS) {
+            assertWithMessage("root '${root.path}' 에 절 좌표 패턴이 전건 매달려 있지 않다")
+                .that(root.patterns).containsAtLeastElementsIn(SECTION_COORDINATE_PATTERNS)
+        }
     }
 
     private fun relativePath(file: File): String =
