@@ -199,10 +199,12 @@ enum class ColorSpaceHint { SRGB }
 
 ### 3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip
 
-`renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 어떤 clip 의 영향도 받지 않습니다 — 그림자(§4.1 참조, page 밖으로 그려지는 4px 여유) 와 테두리가 clip 에 잘리지 않도록 하는 신설 규정입니다.
+`renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 어떤 clip 의 영향도 받지 않습니다 — 그림자(§4.1 참조, page 밖으로 그려지는 4px 여유) 와 테두리가 clip 에 잘리지 않습니다.
 
 ```
-fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: RenderMediaContext)
+// 매체 무관 합성 본문 — PageRenderer.render (§11.2) 가 소유한다
+fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: RenderMediaContext,
+               skipElementIds: Set<ElementId> = emptySet())
     // 1. Background 합성 — 두 clip 블록보다 선행 (그림자·테두리가 clip 밖까지 그려짐)
     backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
@@ -238,10 +240,12 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
     canvas.save()
     canvas.clipRect(pageBoundsClip)
     try
-        renderOverlays(canvas, page.overlays, mediaContext)  // §4.3 — zOrder ascending
+        renderOverlays(canvas, page.overlays, mediaContext, skipElementIds)  // §4.3 — zOrder ascending
     finally
         canvas.restore()
 ```
+
+`skipElementIds` 는 기본값 `emptySet()` 이며, 기본값에서는 모든 overlay 를 합성합니다 — 파이프라인 진입점 `renderPage` / `renderDocument` (§11.1) 는 이 인자를 노출하지 않고 기본값으로 위임하므로 PDF / Thumbnail 매체는 항상 전량 합성입니다. Screen 매체의 `renderViewport` 만, 조작 중 element 를 Editor 가 ephemeral 소스로 직접 그리는 동안 committed 본체의 이중 렌더를 막기 위해 전달합니다.
 
 `PageSize.toRectEMU()` 는 Domain Model 의 `PageSize` (`PageSettings.pageSize`) 가 제공하는 페이지 전체 extent `(0, 0, widthEmu, heightEmu)` 이며 orientation 을 반영하지 않은 **non-swap** 원본입니다 — `PageSize` 자체가 orientation 필드를 갖지 않으므로 non-swap 이 타입 구조로 자명합니다. 이 extent 는 배경(§4.1)의 orientation 반영 extent(`PageSurfaceGeometry.orientedPageSize`)와 Landscape 문서에서 일치하지 않습니다 — 배경은 방향 반영이고 element clip 은 Portrait-기준 원본이라, Landscape 용지 우측 영역은 element clip 밖(잘림 잔존)이고 용지 하단 바깥(배경 밖) 영역은 element clip 안(그려질 수 있음)입니다. 이 불일치의 해소는 본 명세 범위 밖입니다 — orientation swap 규약 통일은 별도 이슈 영역입니다.
 
@@ -349,12 +353,14 @@ LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × cont
 
 ### 4.3 Overlays (zOrder ascending)
 
-Page 의 overlays 를 zOrder ascending 으로 정렬한 후 순회하며 각 element type 에 맞는 sub-renderer 를 호출합니다. §3.3 이 규정하는 element 블록(page bounds clip) 안에서 호출되며, 텍스트용 margin(contentArea) 은 overlay 에 적용되지 않습니다 — 이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시됩니다. element 블록은 overlays 가 빈 리스트여도 무조건 열립니다(page 종류 무관 균일 계약).
+Page 의 overlays 를 zOrder ascending 으로 정렬한 후 순회하며 각 element type 에 맞는 sub-renderer 를 호출합니다. §3.3 이 규정하는 element 블록(page bounds clip) 안에서 호출되며, 텍스트용 margin(contentArea) 은 overlay 에 적용되지 않습니다 — 이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시됩니다. element 블록은 overlays 가 빈 리스트여도 무조건 열립니다(page 종류 무관 균일 계약). `skipElementIds` 에 담긴 element 는 dirtyRect 판정보다 먼저 skip 합니다 (Screen 매체의 이중 렌더 방지 — §11.1).
 
 ```
-fun renderOverlays(canvas, overlays, mediaContext)
+fun renderOverlays(canvas, overlays, mediaContext, skipElementIds = emptySet())
     val sortedOverlays = overlays.sortedBy { it.zOrder }
     for (element in sortedOverlays)
+        if element.id in skipElementIds
+            continue
         if mediaContext.dirtyRect != null
             && !element.bounds.intersects(mediaContext.dirtyRect)
             continue
@@ -1135,12 +1141,18 @@ interface RenderingPipeline {
      *
      * 입력 좌표는 content px 공간이며, content px → screen px zoom/pan 변환은 Renderer 외부의
      * Compose graphicsLayer 가 합성한다 (§6.1 / §8.6) — 본 함수는 zoom/pan 을 모른다.
+     *
+     * skipElementIds 는 Screen 매체 전용이다. 조작 중인 element 를 Editor 가 ephemeral 소스로
+     * 직접 그리는 동안 committed document 의 동일 element 를 이중 렌더하지 않기 위한 인자이며,
+     * renderPage / renderDocument (PDF / Thumbnail) 경로는 미전달(default emptySet)로 매체
+     * 무관성을 보존한다.
      */
     fun renderViewport(
         canvas: Canvas,
         document: Document,
         viewportPages: List<PageViewport>,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId> = emptySet()
     )
 
     /** Paint pool / Typeface cache / Bitmap cache 전체 무효화. DPI / 폰트 변경 시 호출. */
@@ -1157,12 +1169,15 @@ interface PageRenderer {
     /**
      * 한 Page 의 합성 (Background → TextFlow → overlays) 을 실행한다.
      * RenderingPipeline.renderPage 가 본 인터페이스로 위임.
+     *
+     * skipElementIds 는 overlays 합성에서 제외할 element 집합이다 (기본값 emptySet — §4.3).
      */
     fun render(
         canvas: Canvas,
         document: Document,
         page: Page,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId> = emptySet()
     )
 }
 ```
@@ -1503,25 +1518,9 @@ fun export(document: Document, outputStream: OutputStream) {
 
 ### 12.3 Library Thumbnail (CanvasThumbnailGenerator)
 
-Library 모듈의 `CanvasThumbnailGenerator` 가 첫 PermanentPage 를 Bitmap-backed Canvas 에 그립니다.
+Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canvas 에 그립니다. 매체 정책과 호출 알고리즘(고정 `THUMBNAIL_DPI` 72f, `PageSurfaceGeometry` 기반 orientation 반영 contain-fit, `renderViewport` 진입점)의 정의는 §6.3 이 소유합니다 — 본 절은 호출 층위의 책임 경계만 기술합니다.
 
-```kotlin
-// CanvasThumbnailGenerator 측 호출 (참고용)
-fun generate(document: Document, sizePx: IntSize): Bitmap? {
-    val firstPage = document.pages.firstOrNull() as? PermanentPage ?: return null
-    val bitmap = Bitmap.createBitmap(sizePx.width, sizePx.height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val derivedDpi = (sizePx.width.toFloat() * 914400f) /
-                     firstPage.pageSettings.pageSize.widthEmu.toFloat()
-    val mediaContext = RenderMediaContext(
-        target = RenderTarget.Thumbnail,
-        dpi = derivedDpi)
-    renderingPipeline.renderPage(canvas, document, firstPage, mediaContext)
-    return bitmap
-}
-```
-
-생성된 Bitmap 은 Library 모듈이 메모리 LRU + 디스크 cacheDir (WEBP_LOSSY q=85) 에 저장합니다. Renderer 는 Bitmap 을 반환만 하며, 캐시 운용은 Library 모듈 영역.
+생성된 Bitmap 은 Library 모듈이 메모리 LRU + 디스크 cacheDir (WEBP_LOSSY q=85) 에 저장합니다. Renderer 는 Bitmap 을 반환만 하며, 캐시 운용은 Library 모듈 영역. 표면-정합 fit 변환도 Renderer 밖(호출자 층위)이므로 `renderPage` / `renderViewport` 본문은 출력 표면 치수를 모릅니다.
 
 ---
 
