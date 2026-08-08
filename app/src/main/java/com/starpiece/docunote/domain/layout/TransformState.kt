@@ -124,12 +124,29 @@ data class TransformState(
          *
          * Domain Layer pure — Float 인자만 수용 (Compose / Android Framework 의존 0).
          *
+         * # 구현 — [PageSurfaceGeometry] 위임
+         *
+         * 무-clamp scale 산식 자체는 [PageSurfaceGeometry.computeContainPlacement] 가
+         * 단일 정의(SSoT)하며, 본 함수는 그 결과에 [DEFAULT_SCALE] 상한 + [MIN_SCALE]..
+         * [MAX_SCALE] clamp 를 씌우는 층이다 — Editor 뷰포트 상호작용(과확대/과소축소 방지)
+         * 의미론은 이 clamp 층에만 있고, 다른 매체(썸네일 등) 는 clamp 없이 동일 산식을
+         * 직접 소비한다.
+         *
+         * # 전제조건 강화
+         *
+         * [PageSurfaceGeometry.computeContainPlacement] 의 `require` 가 전파되어, 네 인자
+         * 중 하나라도 0 이하면 [IllegalArgumentException] 을 던진다 (이전에는 무검증 —
+         * 0 은 나눗셈 결과 Infinity 로 흘러가 clamp 로 [MIN_SCALE] 에 수렴했었다). 프로덕션
+         * 유일 호출부([com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.computeInitialTransform])
+         * 는 이미 0 이하 인자를 선가드하므로 영향이 없다.
+         *
          * @param viewportWidthPx viewport 가로 pixel (> 0).
          * @param viewportHeightPx viewport 세로 pixel (> 0).
          * @param contentWidthPx cumulative content 가로 pixel (> 0).
          * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (> 0). cumulative 아님.
          * @param marginFactor 가로·세로 공통 여백 비율 (기본 [MARGIN_FACTOR]).
          * @return [MIN_SCALE]..[MAX_SCALE] 범위로 clamp 된 fit-whole scale.
+         * @throws IllegalArgumentException 네 인자 중 하나라도 0 이하면.
          */
         fun computeFitScale(
             viewportWidthPx: Float,
@@ -138,9 +155,13 @@ data class TransformState(
             pageHeightPx: Float,
             marginFactor: Float = MARGIN_FACTOR
         ): Float {
-            val widthFit = (viewportWidthPx * marginFactor) / contentWidthPx
-            val heightFit = (viewportHeightPx * marginFactor) / pageHeightPx
-            val raw = minOf(widthFit, heightFit)
+            val raw = PageSurfaceGeometry.computeContainPlacement(
+                surfaceWidthPx = viewportWidthPx,
+                surfaceHeightPx = viewportHeightPx,
+                pageWidthPx = contentWidthPx,
+                pageHeightPx = pageHeightPx,
+                marginFactor = marginFactor
+            ).scale
             return minOf(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
         }
     }
