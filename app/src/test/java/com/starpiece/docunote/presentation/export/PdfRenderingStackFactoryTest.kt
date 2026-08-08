@@ -43,11 +43,16 @@ import org.robolectric.annotation.Config
  *
  * # ThumbnailRenderingStackFactoryTest 와의 차이
  *
- * - DPI=72f (PDF 표준) 사용 — `widthPx/heightPx` 대신 `pageWidthPt/pageHeightPt`
- * - screenDensity=virtualScreenDensity (SSoT) — derive 값
+ * D1=B 재구성 이후 두 factory 모두 `targetDPI = 72f` 를 쓰고 `create(document)` 로
+ * 동일 시그니처다 — DPI 값 자체는 더 이상 구분점이 아니다. 실질 차이는 산출 표면과
+ * companion 상수 소유뿐이다: 본 테스트는 `PdfRenderingStackFactory.PDF_DPI`(PDF 페이지
+ * point 좌표계), [ThumbnailRenderingStackFactoryTest] 는
+ * `ThumbnailRenderingStackFactory.THUMBNAIL_DPI`(비트맵 pixel 좌표계)를 각각 독립
+ * companion 상수로 검증한다 (Library → Export 횡단 의존 금지, 두 상수는 값만 같고
+ * SSoT 는 별개).
  *
  * @see PdfRenderingStackFactory
- * @see com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGeneratorTest
+ * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactoryTest
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])

@@ -59,10 +59,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # clipBounds 정책 — canvas.clipRect 적용
  *
- * [RenderMediaContext.clipBounds] 가 non-null 이면 `canvas.clipRect` 로 적용한다.
- * dirtyRect culling 이 EMU 단위 교차 검사로 논리적 culling 을 수행하지만, `clipRect` 는
- * Android Canvas 하드웨어 clipping 을 추가 적용하여 sub-renderer 가 contentArea 바깥
- * 에 accidentally 그리는 것을 방지한다 (defense-in-depth).
+ * `canvas.clipRect` 는 [LayoutEngine.computeContentArea] 로 산출한 contentArea 하나만
+ * 적용한다 — [RenderMediaContext.clipBounds] 는 본 클래스가 읽지 않는다(다른 필드로서
+ * 파이프라인을 통해 전달만 될 뿐 clip 산출에 관여하지 않는다). dirtyRect culling 이
+ * EMU 단위 교차 검사로 논리적 culling 을 수행하는 것과 별개로, contentArea `clipRect`
+ * 는 Android Canvas 하드웨어 clipping 을 추가 적용하여 sub-renderer 가 margin 바깥에
+ * accidentally 그리는 것을 방지한다 (defense-in-depth).
  *
  * EMU → pixel 변환에는 [toMediaRect] private 헬퍼를 사용한다. 스칼라 변환 패턴
  * (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android [android.graphics.Paint] API 의
@@ -125,8 +127,8 @@ class DefaultPageRenderer(
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
         // 2. contentArea clipRect 적용 — margin 바깥 렌더링 방지 (defense-in-depth).
-        // clipBounds 가 non-null 이면 clipBounds 와 contentArea 의 교집합을 적용하고,
-        // null 이면 contentArea 만 적용하여 margin 영역 침범을 하드웨어 수준에서 차단한다.
+        // mediaContext.clipBounds 는 여기서 읽지 않는다 — contentArea 단독 clip 만 적용해
+        // margin 영역 침범을 하드웨어 수준에서 차단한다.
         val contentArea = layoutEngine.computeContentArea(page.pageSettings)
         val dpi = mediaContext.dpi
         val contentAreaPixel = toMediaRect(contentArea, dpi)

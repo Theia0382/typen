@@ -122,8 +122,9 @@ object CoordinateSystem {
      * # 정책 (단일 변경점)
      *
      * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
-     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 +
-     *   화면 / 썸네일 / PDF Export 시각 결과 (단, PDF 는 `PDF_DPI = 72f` 별도).
+     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + 화면 렌더링 시각 결과.
+     *   PDF Export / Library 썸네일은 본 const 를 파생하지 않는다 — 각자 매체 팩토리의
+     *   `targetDPI`(둘 다 72f, 값만 같고 독립 companion 상수) 별도 소유.
      *
      * **단위**: dpi (dots per inch)
      *

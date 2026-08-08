@@ -57,14 +57,16 @@ import java.io.File
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
  *
- * # 검증 시나리오 (TG-1 ~ TG-6)
+ * # 검증 시나리오 (TG-1, TG-3, TG-5, TG-6 — 파일 생성/헤더 스모크)
  *
  * - **TG-1**: 빈 Document → outputFile 생성 (file.exists() && length > 0)
- * - **TG-2**: 일반 Document → 생성 성공
  * - **TG-3**: 출력 디렉토리 자동 생성 (부모 폴더 부재 → mkdirs)
- * - **TG-4**: WEBP 형식 (헤더 매직 넘버 검증)
  * - **TG-5**: 잘못된 경로 (read-only 디렉토리) → false 반환
  * - **TG-6**: 의존성 검증 — width/height/quality 잘못된 값 → IllegalArgumentException
+ *
+ * (초판의 TG-2 "일반 Document → 생성 성공" / TG-4 "WEBP 헤더 매직 넘버 검증"은 별도
+ * 테스트 메서드로 존재하지 않는다 — 전자는 recording-canvas 계열 α/β 가, 후자는
+ * `LocalLibraryRepositoryTest` 의 RIFF magic prefix 단언이 각각 흡수해 대체한다.)
  *
  * # 검증 시나리오 — 계열 α (page-local 스냅샷, recording-canvas oracle)
  *

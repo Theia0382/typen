@@ -66,26 +66,36 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * 본 팩토리는 PDF 경로의 모든 DPI 를 **단일 변수 `targetDPI = PDF_DPI = 72f`** 에서 파생합니다.
  *
- * - [PaintPool] / [TextRendererImpl] / [LayoutEngineImpl] / [HandwritingRenderer] /
- *   [ShapeRendererImpl] / [ImageRendererImpl] → `targetDPI` 직접 주입 (생성자 인자)
- * - [PositionCalculatorImpl] → `screenDensity = targetDPI / DEFAULT_DENSITY_DPI` 로 등식 역산 주입
- *   → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합
- * - [BackgroundRendererImpl] / [DefaultPageRenderer] / [RenderingPipelineImpl] → DPI 자체
- *   미보유. 호출 시점에 [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi]
- *   를 통해 매체별 DPI 가 흡수됩니다 (Renderer spec v0.1 §3.2 / §11.4).
+ * 실코드 기준 3 계층으로 나뉜다:
+ *
+ * - **1 계층 — `targetDPI` 직접 주입 (5 곳)**: [PaintPool] / [AndroidTextMeasurement] /
+ *   [HandwritingRenderer] / [ShapeRendererImpl] / [ImageRendererImpl] (생성자 인자). 부가로
+ *   [PositionCalculatorImpl] 은 `screenDensity = targetDPI / DEFAULT_DENSITY_DPI` 등식 역산
+ *   주입 → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합
+ * - **2 계층 — 간접 (PaintPool 경유)**: [TextRendererImpl] — `TextRendererImpl(paintPool)`
+ *   로 DPI 를 직접 받지 않는다
+ * - **3 계층 — DPI 미보유**: [BackgroundRendererImpl] / [DefaultPageRenderer] /
+ *   [RenderingPipelineImpl] + [LayoutEngineImpl](`textMeasurement`/`lineBreaker` 경유,
+ *   DPI 인자 없음). 호출 시점에
+ *   [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 를 통해
+ *   매체별 DPI 가 흡수됩니다 (Renderer spec v0.1 §3.2 / §11.4).
  *
  * **컴포넌트는 DPI 를 자체 계산/하드코딩하지 않습니다.** 향후 PDF Print, 고해상도 export 등의
  * 매체가 추가되면 `targetDPI` 단일 변수만 변경하면 됩니다.
  *
  * # ThumbnailRenderingStackFactory 와의 차이
  *
+ * 두 팩토리는 `targetDPI = 72f` 파생 SSoT 정책·`create(document)` 시그니처·조립 순서까지
+ * 동형이다 (D1=B 재구성 — [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
+ * 의 "재구성 대응표" 참조). 실질적인 차이는 산출 표면과 좌표 단위뿐이다:
+ *
  * | 항목 | Thumbnail | PDF |
  * |---|---|---|
- * | DPI | 화면 densityDpi (320 등) | 72f (PDF 표준) |
- * | viewport | 비트맵 전체 (widthPx × heightPx) | 페이지 전체 (pageWidthPt × pageHeightPt) |
+ * | targetDPI | `THUMBNAIL_DPI` = 72f (companion 독립 소유) | `PDF_DPI` = 72f (companion 독립 소유) |
+ * | 산출 표면 | Bitmap (400×560 px 고정, fit 은 호출자 [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 소유) | PDF 페이지 (pageWidthPt × pageHeightPt, [PdfExporterImpl] 소유) |
  * | 출력 | Bitmap → WEBP_LOSSY | PDF text/path operator |
  * | 좌표 단위 | pixel | point |
- * | screenDensity | displayMetrics.density (자연 등식) | targetDPI / DEFAULT_DENSITY_DPI (역산 derive) |
+ * | screenDensity | `DpiConstants.dpiToDensity(targetDPI)` (역산 derive) | `DpiConstants.dpiToDensity(targetDPI)` (동일 헬퍼) |
  *
  * # FontResolver
  *
