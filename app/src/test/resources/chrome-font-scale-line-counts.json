@@ -1,0 +1,61 @@
+{
+  "fixtureWidthDp": 240.0,
+  "fsTokens": [80, 90, 100, 108, 115, 130, 150, 170, 200],
+  "rowIds": ["tabs.insert", "tabs.layout", "tabs.home", "tabs.draw", "draw.switch0.title", "draw.switch0.subtitle", "draw.switch4.title", "draw.switch4.subtitle", "draw.pentype.pen", "draw.pentype.pressurePen", "draw.pentype.highlighter", "draw.pentype.eraser", "insert.shapeLineDash.solid", "insert.shapeLineDash.dash", "insert.shapeLineDash.dot", "insert.pageBreakButton", "insert.imageInsertButton", "insert.imageBorderDash.solid", "insert.imageBorderDash.dash", "insert.cropToggleButton"],
+  "captureAssignment": {
+    "androidTestRowIds": ["tabs.home", "tabs.draw", "draw.switch0.title", "draw.switch0.subtitle", "draw.switch4.title", "draw.switch4.subtitle", "draw.pentype.pen", "draw.pentype.pressurePen", "draw.pentype.highlighter", "draw.pentype.eraser", "insert.shapeLineDash.solid", "insert.shapeLineDash.dash", "insert.shapeLineDash.dot", "insert.pageBreakButton", "insert.imageInsertButton", "insert.imageBorderDash.solid", "insert.imageBorderDash.dash", "insert.cropToggleButton"],
+    "manualCaptureRowIds": ["layout.orientation.portrait", "layout.orientation.landscape", "insert.shapeFillType.none", "insert.shapeFillType.solid", "insert.shapeLineDash.dashDot", "insert.imageBorderToggle.none", "insert.imageBorderToggle.exists", "insert.imageBorderDash.dot", "insert.imageBorderDash.dashDot"],
+    "alreadyConfirmedRowIds": ["tabs.insert", "tabs.layout"],
+    "manualCaptureRequiredCombo": "fs 9 tokens(80/90/100/108/115/130/150/170/200) x baseline density(280dpi, C7 anchor) - adb settings put system font_scale + wm density"
+  },
+  "positiveControl": {
+    "rt1": {"80": 1, "90": 1, "100": 1, "108": 1, "115": 1, "130": 1, "150": 2, "170": 2, "200": 2},
+    "group1": {"80": 1, "90": 1, "100": 1, "108": 1, "115": 1, "130": 1, "150": 2, "170": 2, "200": 2},
+    "group2": {"80": 1, "90": 1, "100": 1, "108": 1, "115": 1, "130": 1, "150": 2, "170": 2, "200": 2},
+    "group3": {"80": 1, "90": 1, "100": 1, "108": 1, "115": 1, "130": 1, "150": 2, "170": 2, "200": 2}
+  },
+  "witness": {
+    "lineCountAxis": {
+      "tabs.insert": [2, 2, 2, 2, 3, 3, 3, 4, 5],
+      "tabs.layout": [2, 2, 3, 3, 3, 3, 4, 5, 6]
+    },
+    "continuousAxisSpValuesDp": {
+      "11.0": [8.8, 9.9, 11.0, 11.880001, 12.65, 14.3, 16.5, 18.7, 22.0],
+      "14.0": [11.2, 12.599999, 14.0, 15.280001, 16.4, 18.8, 22.0, 23.6, 26.0],
+      "16.0": [12.8, 14.4, 16.0, 17.12, 18.099998, 20.2, 23.0, 25.0, 28.0],
+      "22.0": [17.6, 19.8, 22.0, 22.800001, 23.5, 25.0, 27.0, 30.2, 35.0]
+    }
+  },
+  "body": {
+    "tabs.insert": [2, 2, 2, 2, 3, 3, 3, 4, 5],
+    "tabs.layout": [2, 2, 3, 3, 3, 3, 4, 5, 6],
+    "tabs.home": [2, 2, 2, 2, 2, 2, 4, 4, 4],
+    "tabs.draw": [2, 2, 2, 2, 2, 2, 3, 4, 4],
+    "draw.switch0.title": [1, 1, 1, 1, 1, 1, 1, 2, 2],
+    "draw.switch0.subtitle": [1, 1, 2, 2, 2, 2, 2, 3, 3],
+    "draw.switch4.title": [1, 1, 1, 1, 1, 2, 2, 2, 2],
+    "draw.switch4.subtitle": [1, 1, 2, 2, 2, 2, 2, 2, 3],
+    "draw.pentype.pen": [1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "draw.pentype.pressurePen": [2, 2, 2, 2, 3, 3, 3, 3, 3],
+    "draw.pentype.highlighter": [2, 2, 2, 2, 3, 3, 3, 3, 3],
+    "draw.pentype.eraser": [2, 2, 2, 2, 3, 3, 3, 3, 3],
+    "insert.shapeLineDash.solid": [1, 1, 1, 1, 1, 1, 2, 2, 2],
+    "insert.shapeLineDash.dash": [1, 1, 1, 1, 1, 1, 2, 2, 2],
+    "insert.shapeLineDash.dot": [1, 1, 1, 1, 1, 1, 2, 2, 2],
+    "insert.pageBreakButton": [1, 1, 1, 1, 1, 1, 1, 2, 2],
+    "insert.imageInsertButton": [1, 1, 1, 1, 1, 1, 2, 2, 2],
+    "insert.imageBorderDash.solid": [1, 1, 1, 1, 1, 1, 2, 2, 2],
+    "insert.imageBorderDash.dash": [1, 1, 1, 1, 1, 1, 2, 2, 2],
+    "insert.cropToggleButton": [1, 1, 1, 1, 1, 1, 1, 1, 1]
+  },
+  "boxHeightPx": {
+    "sp11": [22, 25, 28, 30, 32, 36, 41, 47, 56],
+    "sp12": [24, 27, 30, 33, 35, 40, 46, 51, 61],
+    "sp14": [29, 32, 35, 39, 41, 47, 56, 60, 66],
+    "sp16": [32, 36, 40, 44, 46, 51, 59, 64, 71],
+    "sp24": [49, 55, 61, 62, 64, 67, 71, 79, 91],
+    "draw.switch0.subtitle": [24, 27, 58, 64, 68, 77, 88, 147, 173],
+    "draw.switch4.subtitle": [24, 27, 58, 64, 68, 77, 88, 99, 173]
+  },
+  "gridRowCount": [2, 2, 2, 2, 2, 3, 3, 3, 3]
+}
