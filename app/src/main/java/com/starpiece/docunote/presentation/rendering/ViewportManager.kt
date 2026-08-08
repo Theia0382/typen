@@ -9,7 +9,6 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import kotlin.math.max
 import kotlin.math.min
@@ -45,8 +44,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     // ==============================
 
     /**
-     * 가시 영역 안 [Page][com.starpiece.docunote.domain.document.model.Page] 들을 page-local
-     * clip rect 와 함께 산출한다.
+     * 가시 영역 안 [Page][com.starpiece.docunote.domain.document.model.Page] 들을 산출한다.
      *
      * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며 cumulative top Y
      * (페이지 간 vertical advance) 를 누적한다. 각 Page 의 높이는
@@ -55,9 +53,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * cumulative content range 의 교차를 계산하여:
      *
      * 1. **viewport 외 page** -> 결과 list 미포함 (page-level culling).
-     * 2. **viewport 안 page** -> [PageViewport] 생성 — page-local clip rect ([RectEMU]) 는
-     *    viewport 교차 page 영역을 page-local origin (page 좌상단 = (0, 0)) 으로 평행 이동하여
-     *    EMU 좌표계로 환산한다.
+     * 2. **viewport 안 page** -> [PageViewport] 생성 (page + pageTopContentPx).
      *
      * viewport content range (center-pivot 정합): viewport 중앙 screen pivot
      * `Py = viewportSize.height / 2` 기준 forward `screenY = (c − offsetY)·scale + Py·(1 − scale)`
@@ -73,8 +69,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 표준 range. center-pivot fit 진입 (offsetY 양수 + scale < 1) 에서도 화면에 보이는 첫 페이지
      * 상단을 정확히 포함한다.
      *
-     * X 축 정책: 본 v0.x 구현에서 page-local clip 의 left = 0, right = page width (EMU). culling
-     * 은 Y 축만 적용하므로 X 축 pivot 보정은 불필요 (page-local clip 이 page 폭 전체를 cover).
+     * X 축 정책: culling 판정은 Y 축 밴드 교차만 사용한다 — page 는 X 축 전체 폭에서 균일하게
+     * 존재하므로 X 축 pivot 보정은 culling 에 불필요하다.
      *
      * @param document 렌더링 대상 [Document].
      * @param scrollOffsetY viewport 의 content space top Y (pixel). 호출자는
@@ -104,7 +100,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         //   forward `screenY = (c − offsetY)·scale + Py·(1 − scale)` 의 inverse 와 동일 모델로,
         //   화면 edge 에 대응하는 content Y 를 산출한다 (pivot 항 = Py·(1 − scale)/scale).
         //   scale = 1.0 시 pivot 항 0 → `[offsetY, offsetY + viewportH]` 표준 range.
-        //   X 축은 culling 대상 아님 (page-local clip left = 0, right = page width — 무해).
+        //   본 inverse 는 TransformState.screenToContent 와 항등 — 산식 층위 회귀 가드는
+        //   TransformStateTest(:707-755)·TransformStateRoundTripPropertyTest 가 도메인 층에서 봉인한다.
+        //   X 축은 culling 대상 아님 (Y 축 밴드 교차만 판정).
         //   Py = ViewportPivot.center(viewportSize).y (단일 SSoT).
         val pivotY = ViewportPivot.center(viewportSize).y
         val pivotShiftContent = pivotY * (1f - clampedScale) / clampedScale
@@ -123,7 +121,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
         for (page in document.pages) {
             val pageHeightEmu = page.pageSettings.pageSize.heightEmu
-            val pageWidthEmu = page.pageSettings.pageSize.widthEmu
             val pageHeightPixel = emuLongToPixel(pageHeightEmu, dpi)
             val pageTop = cumulativeTop
             val pageBottom = cumulativeTop + pageHeightPixel
@@ -132,23 +129,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             val intersectionBottomPixel = min(viewportBottomContent, pageBottom)
 
             if (intersectionTopPixel < intersectionBottomPixel) {
-                val localTopPixel = intersectionTopPixel - pageTop
-                val localBottomPixel = intersectionBottomPixel - pageTop
-
-                val localTopEmu = CoordinateSystem.pixelToEMU(localTopPixel, dpi)
-                val localBottomEmu = CoordinateSystem.pixelToEMU(localBottomPixel, dpi)
-
-                val pageLocalClip = RectEMU(
-                    left = 0L,
-                    top = localTopEmu,
-                    right = pageWidthEmu,
-                    bottom = localBottomEmu
-                )
-
                 result.add(
                     PageViewport(
                         page = page,
-                        pageLocalClip = pageLocalClip,
                         pageTopContentPx = pageTop
                     )
                 )

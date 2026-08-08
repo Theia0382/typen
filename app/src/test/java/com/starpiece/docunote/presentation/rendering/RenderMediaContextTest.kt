@@ -14,12 +14,11 @@ class RenderMediaContextTest {
 
     /**
      * RenderMediaContext default 값 검증.
-     * - clipBounds = null
      * - dirtyRect = null
      * - reservedColor = ColorSpaceHint.SRGB
      */
     @Test
-    fun `default values - clipBounds null, dirtyRect null, reservedColor SRGB`() {
+    fun `default values - dirtyRect null, reservedColor SRGB`() {
         val context = RenderMediaContext(
             target = RenderTarget.Screen,
             dpi = 320f
@@ -27,7 +26,6 @@ class RenderMediaContextTest {
 
         assertThat(context.target).isEqualTo(RenderTarget.Screen)
         assertThat(context.dpi).isEqualTo(320f)
-        assertThat(context.clipBounds).isNull()
         assertThat(context.dirtyRect).isNull()
         assertThat(context.reservedColor).isEqualTo(ColorSpaceHint.SRGB)
     }
@@ -42,14 +40,12 @@ class RenderMediaContextTest {
         val a = RenderMediaContext(
             target = RenderTarget.Pdf,
             dpi = 72f,
-            clipBounds = rect,
             dirtyRect = rect,
             reservedColor = ColorSpaceHint.SRGB
         )
         val b = RenderMediaContext(
             target = RenderTarget.Pdf,
             dpi = 72f,
-            clipBounds = rect,
             dirtyRect = rect,
             reservedColor = ColorSpaceHint.SRGB
         )
@@ -72,7 +68,6 @@ class RenderMediaContextTest {
 
         assertThat(copy.target).isEqualTo(RenderTarget.Thumbnail)
         assertThat(copy.dpi).isEqualTo(96f)
-        assertThat(copy.clipBounds).isNull()
         assertThat(copy.dirtyRect).isNull()
         assertThat(copy.reservedColor).isEqualTo(ColorSpaceHint.SRGB)
     }

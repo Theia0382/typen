@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 interface ViewportCalculator {
 
     /**
-     * 가시 영역 안 Page 들을 page-local clip rect 와 함께 산출한다.
+     * 가시 영역 안 Page 들을 각 page 의 cumulative content space page top Y 와 함께 산출한다.
      *
      * @param document 렌더링 대상 [Document].
      * @param scrollOffsetY viewport 의 content space top Y (pixel).

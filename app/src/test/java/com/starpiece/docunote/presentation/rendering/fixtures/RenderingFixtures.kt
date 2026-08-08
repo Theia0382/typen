@@ -73,20 +73,18 @@ object RenderingFixtures {
     // ============================================================
 
     /**
-     * 기본 [RenderMediaContext] (Screen / 320 dpi / dirtyRect null / clipBounds null).
+     * 기본 [RenderMediaContext] (Screen / 320 dpi / dirtyRect null).
      * 통합 테스트의 시각 결과 검증과 무관한 매체 파라미터의 단일 default.
      */
     fun makeMediaContext(
         target: RenderTarget = RenderTarget.Screen,
         dpi: Float = 320f,
         dirtyRect: RectEMU? = null,
-        clipBounds: RectEMU? = null,
         reservedColor: ColorSpaceHint = ColorSpaceHint.SRGB
     ): RenderMediaContext = RenderMediaContext(
         target = target,
         dpi = dpi,
         dirtyRect = dirtyRect,
-        clipBounds = clipBounds,
         reservedColor = reservedColor
     )
 

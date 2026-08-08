@@ -87,7 +87,6 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        clipBounds = null,
         reservedColor = ColorSpaceHint.SRGB
     )
 

@@ -947,7 +947,6 @@ class DefaultPageRendererTest : BaseTest() {
     ): RenderMediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
         dpi = dpi,
-        clipBounds = null,
         dirtyRect = dirtyRect,
         reservedColor = ColorSpaceHint.SRGB
     )

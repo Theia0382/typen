@@ -35,7 +35,6 @@ import java.io.OutputStream
  * - `dpi = 72f` — PDF 표준 (1 point = 1/72 inch)
  * - `colorSpaceHint = `[ColorSpaceHint.SRGB]
  * - `dirtyRect = null` — PDF Export 는 전체 페이지 출력
- * - `clipBounds = null` — DefaultPageRenderer 가 dirtyRect culling 으로 흡수
  *
  * # 격리 보장
  *
@@ -144,8 +143,7 @@ class PdfExporterImpl(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,
                     reservedColor = ColorSpaceHint.SRGB,
-                    dirtyRect = null,
-                    clipBounds = null
+                    dirtyRect = null
                 )
 
                 // 매 페이지 [PdfDocument.startPage] 를 호출하여 새 [Canvas] 반환.
