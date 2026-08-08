@@ -108,9 +108,11 @@ class LocalLibraryRepositoryTest : BaseTest() {
   * 썸네일 생성 코루틴의 결정화된 디스패처 — 이 클래스 인스턴스(JUnit4: 테스트 메서드당 1개)
   * 전용 [kotlinx.coroutines.test.TestCoroutineScheduler] 를 소유한다.
   *
-  * 주입 대상은 썸네일 생성을 실제로 launch 하는 인스턴스뿐이다 — [repository](주 인스턴스)와
-  * 순서 검증용 `orderingRepo` 2곳. 재시작 시뮬레이션용 `newRepo` 계열은 인덱스 로드·자가
-  * 복구만 관측하고 썸네일을 launch 하지 않으므로 주입하지 않는다.
+  * 주입 대상은 썸네일 생성을 실제로 launch 하는 인스턴스다 — [repository](주 인스턴스),
+  * 순서 검증용 `orderingRepo`, purge 격리 검증용 LLR-PURGE-1~3 의 `newRepo` 3곳(각자
+  * 전용 [ThumbnailCache]·격리 디렉터리를 쓰되 결정화를 위해 동일 [testDispatcher] 공유)
+  * 총 5곳이다. 재시작·인덱스 자가 복구만 관측하고 썸네일을 launch 하지 않는 그 외
+  * `newRepo` 계열(예: LLR-IDX-1)은 주입하지 않는다.
   *
   * 진짜 동시성(real thread race)을 검증하는 테스트(T25 `raceRepo` / LLR-S3-1a
   * `serializingRepo` / LLR-ET-4 `delayedRepo` / LLR-ET-6 `burstRepo` /
@@ -127,9 +129,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
   * 가짜 ThumbnailGenerator 가 생성을 시도한 출력 파일 목록.
   *
-  * 이 리스트에 기록하는 인스턴스는 [repository] / `orderingRepo` 뿐이고 둘 다
-  * [testDispatcher] 단일 스케줄러 위에서 생성을 실행하므로 현재 실질 race 는 없다.
-  * 다만 실 스레드 인스턴스가 추가될 때를 대비해 방어적으로 동기화 리스트를 쓴다.
+  * [thumbnailGenerator] 를 공유하는 모든 repository 인스턴스([repository] / `orderingRepo` /
+  * LLR-PURGE-4 `newRepo` 등)가 이 리스트에 기록한다. 대부분은 [testDispatcher] 단일
+  * 스케줄러 위에서 실행되지만 LLR-PURGE-4 처럼 실 스레드(`Dispatchers.Default`)로
+  * 생성하는 인스턴스도 있어 동기화 리스트(`synchronizedList`)로 방어한다.
   */
  private val generatedThumbnailFiles: MutableList<File> =
  java.util.Collections.synchronizedList(mutableListOf())
@@ -1199,6 +1202,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  @Test
  fun LLR_IDX_1_loadsOldSchemaIndexWithoutThumbnailUpdatedAt() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "LLR-IDX-1 구 스키마")
+ repository.awaitThumbnailIdle()
 
  // thumbnailUpdatedAt 키 자체가 없는 구 스키마 인덱스로 직접 덮어쓴다.
  val oldSchemaJson = """

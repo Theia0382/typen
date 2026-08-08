@@ -248,7 +248,8 @@ class LocalFileManager(
  *
  * # internal 가시성
  *
- * [SafFileBridge] 가 동일 패키지 내에서 atomic write 정책을 위임받기 위한 internal API.
+ * [SafFileBridge] 가 동일 패키지 내에서 tmp 디렉터리를 재사용하기 위한 internal API —
+ * 목적지 교체(원자화) 정책은 위임 대상이 아니다.
  * 외부 모듈에서는 직접 사용 금지 — atomic write 봉인 메커니즘의 일부.
  */
  internal fun tmpDir(): File {

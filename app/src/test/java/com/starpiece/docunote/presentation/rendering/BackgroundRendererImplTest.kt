@@ -96,7 +96,8 @@ class BackgroundRendererImplTest : BaseTest() {
     /**
      * BRI-3: Landscape orientation — width ↔ height 교환.
      *
-     * 본 테스트는 Landscape 분기가 정상 실행됨 (예외 발생 안 함) 만 검증.
+     * 독립 리터럴(`3741.7323f` / `2645.6693f`)로 Landscape 용지 rect 를 단언하고,
+     * 동일 페이지를 Portrait 로도 렌더해 두 결과가 서로 swap 관계임을 교차 검증한다.
      */
     @Test
     fun bri3_landscapeOrientation_widthHeightSwapped() {

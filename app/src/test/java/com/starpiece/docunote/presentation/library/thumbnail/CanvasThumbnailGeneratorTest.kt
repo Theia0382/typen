@@ -639,7 +639,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 산출하므로([LayoutEngineImpl.computeContentArea] — orientation 미반영) CTG-DPI-1 과
      * 동일한 portrait 리터럴로 **있는 그대로** 남는다. 이 landscape 문서에서 clip 이
      * 배경(oriented, swap 됨)과 정합하지 않는 이 상태는 전 파이프라인 orientation 정합이라는
-     * 별도 범위의 잔여 과제이며, 본 가드는 기대값을 위장하지 않고 현재 상태를 그대로 스냅샷한다.
+     * 별도 이슈 `DOCUNOTE-223` 이 다루는 잔여 과제이며, 본 가드는 기대값을 위장하지 않고
+     * 현재 상태를 그대로 스냅샷한다.
      *
      * # pre-fix RED
      *
