@@ -244,7 +244,7 @@ rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
 | 360 | 2.25 | 0.444dp |
 | 420 | 2.625 | 0.381dp |
 
-**자기참조 차단 절대값 pin**: `autoSkipped` 의 조합별 절대 계수는 현행 원장 실측 **12**(OVERLAYS 다이얼로그 `height:auto` 12요소 — 잉크를 수용하는 설계이므로 위반이 원리적으로 발생하지 않는다)다. `staticGrowthSkipped` 의 조합별 절대값은 기준 조합(폰트 스케일 1.0)이 **0**, 그 외 전 폰트 스케일 조합이 **18**(Library 화면 14 + 다이얼로그·Snackbar·선택 메뉴 4)이다. 재채록에서 두 값 중 하나라도 이동하면 판정 우주 자체가 옮겨간 신호(예: static/auto 스테이지·요소 구성 변경)이므로 원인을 먼저 규명한다.
+**자기참조 차단 절대값 pin**: `autoSkipped` 의 조합별 절대 계수는 현행 원장 실측 **34**(OVERLAYS 다이얼로그 `height:auto` 12요소 + 비-static 스테이지 11개 각 `height:auto` 2요소 — 잉크를 수용하는 설계이므로 위반이 원리적으로 발생하지 않는다)다. `staticGrowthSkipped` 의 조합별 절대값은 기준 조합(폰트 스케일 1.0)이 **0**, 그 외 전 폰트 스케일 조합이 **18**(Library 화면 14 + 다이얼로그·Snackbar·선택 메뉴 4)이다. 재채록에서 두 값 중 하나라도 이동하면 판정 우주 자체가 옮겨간 신호(예: static/auto 스테이지·요소 구성 변경)이므로 원인을 먼저 규명한다.
 
 > **판정 규약의 SSoT**: 위 GREEN 총괄 정의·임계 단위·밀도별 환산표·자기참조 차단 pin 은 `preview-contract.md` 의 RV 판정 공시 절을 단일 원천으로 하고, 여기서는 채록 세션 수행에 필요한 만큼만 재기술한다 — 두 문서가 갈리면 계약 쪽이 참이다.
 
