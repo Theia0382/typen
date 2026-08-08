@@ -965,6 +965,210 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(indexText).contains("thumbnails/${item.id}.webp")
  }
 
+ // ================================================================
+ // 썸네일 생성 경로 재구성 (LLR-S1-1 / LLR-S2-1 / LLR-S3-1 / LLR-IDX-1)
+ // ================================================================
+
+ /**
+ * LLR-S1-1 (S1 요인 1·2): 재생성(두 번째 썸네일 생성) 완료 시
+ * - 메모리 캐시가 itemId 기준으로 무효화되고 ([ThumbnailCache.remove])
+ * - [LibraryItem.thumbnailUpdatedAt] 이 재생성 시각으로 갱신된다.
+ *
+ * [LocalLibraryRepository.awaitThumbnailIdle] (본 Stage 신설)로 생성 완료를 정확히
+ * 대기한다 — [awaitThumbnailGenerationCount] 는 generate() 호출 **진입** 시점만 관측하므로
+ * (완료가 아님) 그 뒤 캐시 무효화·인덱스 갱신 mutex 블록 실행 전에 assertion 이 실행되는
+ * race 가 있다 (최초 RED 관측 시 `awaitThumbnailGenerationCount` + 실 대기 조합으로 확인,
+ * 본 신설 API 로 결정화).
+ */
+ @Test
+ fun LLR_S1_1_regeneration_invalidatesCacheAndBumpsThumbnailUpdatedAt() = runTest {
+ val item = repository.createDocument(displayName = "LLR-S1-1")
+ repository.awaitThumbnailIdle()
+
+ // 첫 생성 이후 캐시에 비트맵을 채워둔다 — 재생성이 이를 무효화해야 한다.
+ val fakeBitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+ thumbnailCache.put(item.id, fakeBitmap)
+ assertThat(thumbnailCache.get(item.id)).isNotNull()
+
+ val beforeUpdatedAt = repository.get(item.id)!!.thumbnailUpdatedAt
+
+ // 재생성 트리거 (saveDocument → launchThumbnailGeneration 2회차)
+ repository.saveDocument(item.id, Document.createEmpty())
+ repository.awaitThumbnailIdle()
+
+ assertThat(thumbnailCache.get(item.id)).isNull()
+ val afterUpdatedAt = repository.get(item.id)!!.thumbnailUpdatedAt
+ assertThat(afterUpdatedAt).isNotNull()
+ assertThat(afterUpdatedAt).isNotEqualTo(beforeUpdatedAt)
+ }
+
+ /**
+ * LLR-S2-1 (S2): 재생성 완료 후 [LibraryItem.modifiedAt] 이 재생성 이전 값과 동일하다
+ * (보존). 썸네일 갱신은 문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다.
+ *
+ * [LocalLibraryRepository.awaitThumbnailIdle] (본 Stage 신설)로 생성 완료를 정확히
+ * 대기한다. 최초 RED 관측 시에는 이 API 가 없어 `awaitThumbnailGenerationCount` +
+ * `Dispatchers.IO` 로 전환한 실 `Thread.sleep` 조합으로 확인했다 — `runTest` 의 가상
+ * 시계 위에서 `kotlinx.coroutines.delay` 는 즉시 소진되어 실제 밀리초 경계를 보장하지
+ * 못하기 때문이다(현행 `maxOf(current.modifiedAt, System.currentTimeMillis())` 버그는
+ * 두 생성이 같은 밀리초에 들어가면 false-green 이 난다).
+ */
+ @Test
+ fun LLR_S2_1_regeneration_preservesModifiedAt() = runTest {
+ val item = repository.createDocument(displayName = "LLR-S2-1")
+ repository.awaitThumbnailIdle()
+ val beforeModifiedAt = repository.get(item.id)!!.modifiedAt
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ repository.saveDocument(item.id, Document.createEmpty())
+ repository.awaitThumbnailIdle()
+
+ val afterModifiedAt = repository.get(item.id)!!.modifiedAt
+ assertThat(afterModifiedAt).isEqualTo(beforeModifiedAt)
+ }
+
+ /**
+ * LLR-S3-1a (S3 — 레포 측): 동일 id 에 대한 save 연타가 per-id 직렬화(순차 완주)로
+ * 처리되어 동시에 두 생성이 같은 tmp 파일을 건드리지 않고, 각 호출이 최종적으로
+ * 유효한 최종 파일을 남긴다. 진행 중 생성이 겹치면 즉시 실패시키는 감지용
+ * generator 로 위반을 관측한다.
+ */
+ @Test
+ fun LLR_S3_1a_rapidSaveSerializesPerIdGeneration() = runTest {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val concurrentViolation = java.util.concurrent.atomic.AtomicBoolean(false)
+ val inFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+ val generationCount = java.util.concurrent.atomic.AtomicInteger(0)
+ val serializingGenerator = object : ThumbnailGenerator {
+ override suspend fun generate(document: Document, outputFile: File): Boolean {
+ if (!inFlight.compareAndSet(false, true)) {
+ concurrentViolation.set(true)
+ }
+ try {
+ kotlinx.coroutines.delay(30)
+ outputFile.parentFile?.mkdirs()
+ outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
+ generationCount.incrementAndGet()
+ return true
+ } finally {
+ inFlight.set(false)
+ }
+ }
+ }
+ val serializingRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = applicationScope,
+ thumbnailGenerator = serializingGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ val item = serializingRepo.createDocument(displayName = "LLR-S3-1a 연타")
+ // 첫 생성(createDocument 트리거)이 진행 중인 채로 연타 — chain 의 prev?.join() 이
+ // per-id 순차 완주를 보장해야 한다.
+ serializingRepo.saveDocument(item.id, Document.createEmpty())
+ serializingRepo.saveDocument(item.id, Document.createEmpty())
+
+ serializingRepo.awaitThumbnailIdle()
+
+ assertThat(concurrentViolation.get()).isFalse()
+ assertThat(generationCount.get()).isEqualTo(3) // createDocument + save 2회 = 순차 완주 3회
+
+ val thumbFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(thumbFile.exists()).isTrue()
+ assertThat(thumbFile.name).doesNotContain(".tmp")
+ val tmpFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp.tmp")
+ assertThat(tmpFile.exists()).isFalse()
+ }
+
+ /**
+ * LLR-S3-1b (R4 — CHM 재진입 회귀 가드): 이미 취소된 [CoroutineScope] 에서
+ * [LocalLibraryRepository.createDocument] 를 호출해도 (내부적으로
+ * `launchThumbnailGeneration` 이 즉시 취소 완료 Job 을 반환) 예외 없이 정상 반환된다.
+ *
+ * 완료 핸들러를 `ConcurrentHashMap.compute` 매핑 함수 **안**에서 등록하면, 이미 취소된
+ * scope 의 `launch` 가 즉시 완료 Job 을 반환할 때 핸들러가 그 자리에서 동기 실행되어
+ * `compute` 진행 중 같은 key 를 `remove` 하게 되고 — `ConcurrentHashMap` 은 이를
+ * recursive update 로 간주해 `IllegalStateException` 을 던진다. 등록이 `compute` 밖이면
+ * 발생하지 않는다.
+ */
+ @Test
+ fun LLR_S3_1b_cancelledScopeLaunchDoesNotThrow() = runTest {
+ val cancelledScope = CoroutineScope(SupervisorJob())
+ cancelledScope.cancel()
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val cancelledRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = cancelledScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ val item = cancelledRepo.createDocument(displayName = "LLR-S3-1b 취소 scope")
+
+ assertThat(item.id).isNotEmpty()
+ }
+
+ /**
+ * LLR-IDX-1 (R8): [LibraryItem.thumbnailUpdatedAt] 필드가 없는 구 스키마 인덱스도
+ * loose 호환(`ignoreUnknownKeys` + default null)으로 정상 로드된다 —
+ * [LibraryIndexFile.CURRENT_SCHEMA_VERSION] 변경 없이 forward-compat 이 성립함을 고정.
+ */
+ @Test
+ fun LLR_IDX_1_loadsOldSchemaIndexWithoutThumbnailUpdatedAt() = runTest {
+ val item = repository.createDocument(displayName = "LLR-IDX-1 구 스키마")
+
+ // thumbnailUpdatedAt 키 자체가 없는 구 스키마 인덱스로 직접 덮어쓴다.
+ val oldSchemaJson = """
+ {
+ "schemaVersion": 1,
+ "items": [
+ {
+ "id": "${item.id}",
+ "displayName": "${item.displayName}",
+ "sourceUri": "${item.sourceUri.replace("\\", "\\\\")}",
+ "createdAt": ${item.createdAt},
+ "modifiedAt": ${item.modifiedAt}
+ }
+ ],
+ "modifiedAt": "2026-01-01T00:00:00Z"
+ }
+ """.trimIndent()
+ indexFilePath().writeText(oldSchemaJson, Charsets.UTF_8)
+
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ val restored = newRepo.get(item.id)
+ assertThat(restored).isNotNull()
+ assertThat(restored!!.id).isEqualTo(item.id)
+ assertThat(restored.thumbnailUpdatedAt).isNull()
+ assertThat(LibraryIndexFile.CURRENT_SCHEMA_VERSION).isEqualTo(1)
+ }
+
  /** [order] 리스트에 [marker] 가 나타날 때까지 polling-await (최대 5초). */
  private suspend fun awaitOrderContains(order: List<String>, marker: String) {
  var attempts = 0
