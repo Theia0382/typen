@@ -389,12 +389,6 @@ class LibraryEmptyStateScenarioTest : BaseTest() {
             mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
                 .also { every { it.get(any()) } returns null }
         }
-        val thumbnailGenerator = remember {
-            mockk<com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator>(relaxed = true)
-        }
-        val documentRepository = remember {
-            mockk<com.starpiece.docunote.domain.document.repository.DocumentRepository>(relaxed = true)
-        }
 
         // Production [LibraryScreen] L134~136 의 정렬 패턴 동일 적용
         val sortedItems = items.sortedByDescending { it.modifiedAt }
@@ -409,8 +403,7 @@ class LibraryEmptyStateScenarioTest : BaseTest() {
             onPdfExport = {},
             onDelete = {},
             thumbnailCache = thumbnailCache,
-            thumbnailGenerator = thumbnailGenerator,
-            documentRepository = documentRepository,
+            onEnsureThumbnail = { null },
         )
     }
 

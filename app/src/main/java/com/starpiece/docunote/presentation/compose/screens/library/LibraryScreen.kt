@@ -32,10 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.DeleteConfirmDialog
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.RenameDialog
 import com.starpiece.docunote.presentation.export.PdfFormat
@@ -131,12 +129,10 @@ fun LibraryScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    // DI 4종 — Koin GlobalContext (EditorScreenHost 와 동일 패턴)
+    // DI 2종 — Koin GlobalContext (EditorScreenHost 와 동일 패턴)
     val koin = remember { GlobalContext.get() }
     val libraryRepository: LibraryRepository = remember { koin.get() }
     val thumbnailCache: ThumbnailCache = remember { koin.get() }
-    val thumbnailGenerator: ThumbnailGenerator = remember { koin.get() }
-    val documentRepository: DocumentRepository = remember { koin.get() }
 
     // observeAll() Flow → State (lifecycle-aware)
     val items by libraryRepository.observeAll()
@@ -304,8 +300,7 @@ fun LibraryScreen(
         },
         onDelete = { item -> deleteTarget = item },
         thumbnailCache = thumbnailCache,
-        thumbnailGenerator = thumbnailGenerator,
-        documentRepository = documentRepository,
+        onEnsureThumbnail = { id -> libraryRepository.ensureThumbnail(id) },
         modifier = modifier,
     )
 
@@ -391,8 +386,8 @@ fun LibraryScreen(
  * @param onPdfExport 카드 메뉴 "PDF로 내보내기" 콜백 — 인자: 대상 [LibraryItem]
  * @param onDelete 카드 메뉴 "삭제" 콜백 — 인자: 대상 [LibraryItem]
  * @param thumbnailCache [LibraryItemCard] 에 전달
- * @param thumbnailGenerator [LibraryItemCard] 에 전달
- * @param documentRepository [LibraryItemCard] 에 전달
+ * @param onEnsureThumbnail [LibraryItemCard] 에 전달 — `id` → 썸네일 절대 경로(또는 `null`) 콜백.
+ *   [LibraryScreen] 이 [LibraryRepository.ensureThumbnail] 을 닫아 넘긴다
  * @param modifier Compose Modifier
  */
 @Composable
@@ -406,8 +401,7 @@ internal fun LibraryScreenContent(
     onPdfExport: (LibraryItem) -> Unit,
     onDelete: (LibraryItem) -> Unit,
     thumbnailCache: ThumbnailCache,
-    thumbnailGenerator: ThumbnailGenerator,
-    documentRepository: DocumentRepository,
+    onEnsureThumbnail: suspend (String) -> String?,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -442,8 +436,7 @@ internal fun LibraryScreenContent(
                     LibraryItemCard(
                         item = item,
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                         onClick = { onOpenEditor(item.id) },
                         onRename = { onRename(item) },
                         onExport = { onExport(item) },

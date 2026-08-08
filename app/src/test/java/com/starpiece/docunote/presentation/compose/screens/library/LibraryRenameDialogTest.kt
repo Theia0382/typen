@@ -334,12 +334,6 @@ class LibraryRenameDialogTest : BaseTest() {
             mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
                 .also { every { it.get(any()) } returns null }
         }
-        val thumbnailGenerator = remember {
-            mockk<com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator>(relaxed = true)
-        }
-        val documentRepository = remember {
-            mockk<com.starpiece.docunote.domain.document.repository.DocumentRepository>(relaxed = true)
-        }
 
         LibraryScreenContent(
             items = items,
@@ -351,8 +345,7 @@ class LibraryRenameDialogTest : BaseTest() {
             onPdfExport = {},
             onDelete = {},
             thumbnailCache = thumbnailCache,
-            thumbnailGenerator = thumbnailGenerator,
-            documentRepository = documentRepository,
+            onEnsureThumbnail = { null },
         )
 
         renameTarget?.let { target ->

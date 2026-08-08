@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.screens.library
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,22 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.model.LibraryItem
-import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.util.formatFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private const val TAG = "LibraryItemCard"
 
 /**
  * Library 항목 카드.
@@ -61,7 +54,7 @@ private const val TAG = "LibraryItemCard"
  * # 책임
  *
  * - 단일 [LibraryItem] 을 5:7 비율 카드로 표시 (썸네일 + displayName + fileSize + modifiedAt)
- * - 썸네일 3단 폴백 흐름 수행 (메모리 LRU → 디스크 캐시 → lazy 생성)
+ * - 썸네일 2단 폴백 흐름 수행 (메모리 LRU → [onEnsureThumbnail] 위임)
  * - 카드 클릭 시 [onClick] 콜백 호출 — Editor 진입은 호출자(LibraryScreen)가 라우팅
  * - 우하단 ⋮ IconButton + [DropdownMenu] 로 항목별 액션 (이름 변경 / 내보내기 / 삭제) 노출
  *
@@ -71,7 +64,7 @@ private const val TAG = "LibraryItemCard"
  * Card(aspectRatio 5:7, clickable = onClick)
  *   └─ Column
  *        ├─ Box (weight 1f, surfaceVariant 배경)         // 썸네일 영역
- *        │   └─ Image(asImageBitmap, ContentScale.Crop) | placeholder Box
+ *        │   └─ Image(asImageBitmap, ContentScale.Fit) | placeholder Box
  *        └─ Column(padding horizontal 8dp, vertical 4dp)  // 메타 영역 (2줄)
  *             ├─ Row: Text(displayName, weight=1f) + IconButton(MoreVert) + DropdownMenu
  *             └─ Row: Text(formatFileSize, 좌) + Spacer(weight=1f) + Text(formatModifiedAt, 우)
@@ -99,30 +92,36 @@ private const val TAG = "LibraryItemCard"
  *
  * Material 3 표준 48dp 사용 — 안전한 touch target 보장.
  *
- * # 썸네일 3단 폴백
+ * # 썸네일 2단 폴백
  *
  * 1. **메모리 LRU hit**: [produceState] `initialValue = thumbnailCache.get(item.id)` —
  *    동기 lookup, 메인 스레드 안전. hit 시 즉시 표시 + 후속 작업 skip.
- * 2. **디스크 캐시 hit**: `cacheDir/library/{thumbnailUri}` 경로의 WEBP 파일을
- *    [BitmapFactory.decodeFile] 로 디코드 ([Dispatchers.IO]). 성공 시 LRU 갱신 + 표시.
- * 3. **lazy 생성**: [DocumentRepository.loadDocument] → [ThumbnailGenerator.generate] →
- *    [BitmapFactory.decodeFile]. 실패 시 placeholder 유지 (예외 비전파).
+ * 2. **[onEnsureThumbnail] 위임**: 카드는 디스크 경로도, 문서 로더도, 생성기도 직접 알지 못한다.
+ *    `id` 를 콜백에 넘기면 [com.starpiece.docunote.domain.library.repository.LibraryRepository
+ *    .ensureThumbnail] (디스크 캐시 hit fast-path + 부재 시 생성, 단일-flight 직렬화) 이 절대
+ *    경로 또는 `null` 을 반환한다. 경로가 있으면 [BitmapFactory.decodeFile] 로 디코드
+ *    ([Dispatchers.IO]). `null` 또는 디코드 실패 시 placeholder 유지 (예외 비전파는 콜백
+ *    구현체의 책임).
  *
  * # 중요 규약 (SSoT 보존)
  *
- * - lazy 생성 성공 시 [thumbnailCache] 만 갱신. [LibraryItem.thumbnailUri] 인덱스는 mutate 하지 않음.
+ * - 디코드 성공 시 [thumbnailCache] 만 갱신. [LibraryItem.thumbnailUri] 인덱스는 mutate 하지 않음.
  * - [BitmapFactory.decodeFile] 는 항상 [Dispatchers.IO] 에서 실행.
  * - 실패 시 `value = null` 유지 → 무한 루프 방지.
+ * - 디스크 경로 지식·문서 로드·생성기 호출은 전부 [onEnsureThumbnail] 뒤로 회수되어, 카드가
+ *   두 번째 writer 가 되지 않는다 (단일 writer = Repository).
  *
  * # `produceState` key 구성
  *
- * `key1 = item.id, key2 = item.thumbnailUri` — 인덱스가 갱신되어 `thumbnailUri` 가
- * 변경되면 자동 재실행하여 디스크 hit 흐름으로 회복된다.
+ * `key1 = item.id, key2 = item.thumbnailUpdatedAt` — 재생성이 완료되어 `thumbnailUpdatedAt` 이
+ * 갱신되면 자동 재실행하여 최신 썸네일을 다시 확보한다. (기존 `thumbnailUri` 는 [LibraryRepository
+ * .ensureThumbnail] 이 경로 자체를 반환하므로 재실행 트리거로 더 이상 쓰이지 않는다.)
  *
  * @param item 표시 대상 라이브러리 항목
  * @param thumbnailCache 메모리 LRU 캐시 (DI by LibraryScreen)
- * @param thumbnailGenerator 썸네일 생성기 (lazy fallback 용, DI by LibraryScreen)
- * @param documentRepository 문서 로더 (lazy fallback 용, DI by LibraryScreen)
+ * @param onEnsureThumbnail `id` → 썸네일 절대 경로(또는 `null`) 콜백. LibraryScreen 이
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail] 을
+ *   닫아 전달한다 (S3 단일 writer — 카드는 Repository 표면을 직접 쥐지 않는다)
  * @param onClick 카드 클릭 콜백 — LibraryScreen 이 Editor 진입으로 라우팅
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
@@ -139,8 +138,7 @@ private const val TAG = "LibraryItemCard"
 fun LibraryItemCard(
     item: LibraryItem,
     thumbnailCache: ThumbnailCache,
-    thumbnailGenerator: ThumbnailGenerator,
-    documentRepository: DocumentRepository,
+    onEnsureThumbnail: suspend (String) -> String?,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
@@ -148,58 +146,27 @@ fun LibraryItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
 
-    // 썸네일 3단 폴백 (메모리 LRU → 디스크 캐시 → lazy 생성)
+    // 썸네일 2단 폴백 (메모리 LRU → onEnsureThumbnail 위임)
     val bitmap: Bitmap? by produceState<Bitmap?>(
         initialValue = thumbnailCache.get(item.id),
         key1 = item.id,
-        key2 = item.thumbnailUri,
+        key2 = item.thumbnailUpdatedAt,
     ) {
         // Step 1: 메모리 LRU hit — 이미 initialValue 로 반영됨
         if (value != null) return@produceState
 
-        // Step 2: 디스크 캐시 (cacheDir/library/{thumbnailUri})
-        val rel = item.thumbnailUri
-        if (rel != null) {
-            val diskFile = File(File(context.cacheDir, "library"), rel)
-            if (diskFile.exists()) {
-                val decoded = withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeFile(diskFile.absolutePath)
-                }
-                if (decoded != null) {
-                    thumbnailCache.put(item.id, decoded)
-                    value = decoded
-                    return@produceState
-                }
-            }
+        // Step 2: Repository 단일 writer 위임 — 경로 지식·문서 로드·생성기 호출 전부 회수
+        val path = onEnsureThumbnail(item.id)
+        val decoded = path?.let {
+            withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) }
         }
-
-        // Step 3: lazy fallback — UI 캐시만 갱신 (인덱스 SSoT 보존)
-        val outFile = File(
-            File(context.cacheDir, "library"),
-            "thumbnails/${item.id}.webp",
-        )
-        try {
-            val doc = withContext(Dispatchers.IO) {
-                documentRepository.loadDocument(item.sourceUri)
-            }
-            if (thumbnailGenerator.generate(doc, outFile)) {
-                val decoded = withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeFile(outFile.absolutePath)
-                }
-                if (decoded != null) {
-                    thumbnailCache.put(item.id, decoded)
-                    value = decoded
-                }
-                // decode 실패 시 placeholder 유지 (무한 루프 방지)
-            }
-            // generate 실패 시 placeholder 유지 (boolean false 흡수)
-        } catch (t: Throwable) {
-            // loadDocument 실패 / 기타 예외 — placeholder 유지, 비전파
-            Log.w(TAG, "lazy thumbnail failed: ${item.id}", t)
+        if (decoded != null) {
+            thumbnailCache.put(item.id, decoded)
+            value = decoded
         }
+        // path == null 또는 decode 실패 시 placeholder 유지 (무한 루프 방지)
     }
 
     Card(
@@ -222,7 +189,7 @@ fun LibraryItemCard(
                         bitmap = current.asImageBitmap(),
                         contentDescription = item.displayName,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                     )
                 }
                 // current == null → 빈 surfaceVariant Box 가 placeholder 역할

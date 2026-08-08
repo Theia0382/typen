@@ -296,12 +296,6 @@ class LibraryDeleteDialogTest : BaseTest() {
             mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
                 .also { every { it.get(any()) } returns null }
         }
-        val thumbnailGenerator = remember {
-            mockk<com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator>(relaxed = true)
-        }
-        val documentRepository = remember {
-            mockk<com.starpiece.docunote.domain.document.repository.DocumentRepository>(relaxed = true)
-        }
 
         // LibraryScreen 의 sortedItems (modifiedAt 내림차순) 와 동일
         val sortedItems = items.sortedByDescending { it.modifiedAt }
@@ -316,8 +310,7 @@ class LibraryDeleteDialogTest : BaseTest() {
             onPdfExport = {},
             onDelete = { item -> deleteTarget = item },
             thumbnailCache = thumbnailCache,
-            thumbnailGenerator = thumbnailGenerator,
-            documentRepository = documentRepository,
+            onEnsureThumbnail = { null },
         )
 
         deleteTarget?.let { target ->

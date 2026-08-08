@@ -7,9 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.model.LibraryItem
-import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreenContent
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import io.mockk.every
@@ -58,8 +56,8 @@ import io.mockk.mockk
  *
  * # 의존성 (mockk relaxed)
  *
- * - [ThumbnailCache] / [ThumbnailGenerator] / [DocumentRepository] 는 모두 `mockk(relaxed = true)`
- *   기본값. 메모리 cache lookup 은 항상 null (placeholder 렌더). 호출자가 필요 시 override 가능.
+ * - [ThumbnailCache] 는 `mockk(relaxed = true)` 기본값. 메모리 cache lookup 은 항상 null
+ *   (placeholder 렌더). `onEnsureThumbnail` 콜백은 기본값 `{ null }` — 호출자가 필요 시 override 가능.
  */
 object LibraryScreenTestSetup {
 
@@ -71,16 +69,14 @@ object LibraryScreenTestSetup {
      * @param items LibraryScreenContent 의 items 파라미터
      * @param callbacks 콜백 모음. 미지정 콜백은 no-op 기본값.
      * @param thumbnailCache 미지정 시 `mockk(relaxed = true)` (메모리 미스 강제)
-     * @param thumbnailGenerator 미지정 시 `mockk(relaxed = true)`
-     * @param documentRepository 미지정 시 `mockk(relaxed = true)`
+     * @param onEnsureThumbnail 미지정 시 항상 `null` 반환 (Repository 를 거치지 않는다)
      */
     fun setupLibraryScreen(
         rule: ComposeContentTestRule,
         items: List<LibraryItem>,
         callbacks: LibraryScreenCallbacks = LibraryScreenCallbacks(),
         thumbnailCache: ThumbnailCache = defaultThumbnailCache(),
-        thumbnailGenerator: ThumbnailGenerator = mockk(relaxed = true),
-        documentRepository: DocumentRepository = mockk(relaxed = true),
+        onEnsureThumbnail: suspend (String) -> String? = { null },
     ) {
         rule.setContent {
             DocunoteTheme {
@@ -95,8 +91,7 @@ object LibraryScreenTestSetup {
                         onPdfExport = callbacks.onPdfExport,
                         onDelete = callbacks.onDelete,
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                     )
                 }
             }
