@@ -77,12 +77,17 @@ import java.io.File
  * [renderToCanvas] internal seam 을 mockk `relaxed` [Canvas] 로 구동해 draw 호출 인자를
  * 스냅샷한다. mock Canvas 는 `translate`/`scale` 를 기록만 하고 이후 draw 인자를 변환하지
  * 않으므로(선례 `ImageRendererImplBorderTest`), 기록되는 좌표는 항상 page-local px 다 —
- * 아래는 A4(595.2756×841.8898px @72dpi) + 40mm margin contentArea
- * clipRect(113.3858,113.3858,481.8898,728.5039) 리터럴 기준이다.
+ * 아래는 A4(595.2756×841.8898px @72dpi) **2블록 clip 모델** 기준이다: 텍스트 블록은
+ * contentArea(40mm margin) `clipRect(113.3858,113.3858,481.8898,728.5039)`, element
+ * 블록(손글씨·도형·이미지)은 page bounds `clipRect(0,0,595.2756,841.8898)` — 페이지당
+ * `clipRect` 가 [텍스트, element] 순서로 정확히 2회 기록된다.
  *
- * - **CTG-DPI-1**: 배경 `drawRect` 기록 [1](흰 용지) + `clipRect` 가 72dpi page-local 리터럴과 일치
- * - **CTG-MOD-1**: 텍스트·손글씨·도형·이미지 4 modality 를 담은 문서 → 각 서브렌더러의
- *   draw 호출이 발생하고 좌표가 contentArea clip 리터럴 안에 있음
+ * - **CTG-DPI-1**: 배경 `drawRect` 기록 [1](흰 용지) + `clipRect` 2회가 [텍스트=contentArea,
+ *   element=page bounds] 72dpi page-local 리터럴과 순서대로 일치
+ * - **CTG-MOD-1**: 텍스트·손글씨·도형·이미지 4 modality 를 담은 문서(element 는 여백 존
+ *   fixture) → 각 서브렌더러의 draw 호출이 발생하고, 텍스트 좌표는 contentArea 리터럴 안 /
+ *   손글씨·도형·이미지 좌표는 page bounds 리터럴 안(dispatch 층위 가드 — clip 자체의 강제는
+ *   CTG-DPI-1·CTG-VIS-1 담당)
  * - **CTG-CROP-1**: crop 적용 이미지 → `drawBitmap` 의 src Rect(crop 사상, 실 PNG 픽셀 치수
  *   기준 수기 산출 리터럴) + dst 좌표(72dpi 리터럴) 스냅샷
  * - **CTG-ORDER-1**: 표면-정합 변환이 `translate` → `scale` 순서로 정확히 1세트만 적용
@@ -225,7 +230,14 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     // CTG-DPI-1 (2블록 clip 모델 재봉인) 은 파일 하단 "CTG-DPI-1 / CTG-FIT-3 재봉인 /
     // CTG-VIS-1" 절에 있다.
 
-    /** id 로 텍스트·손글씨·도형·이미지 overlay 를 모두 담은 첫 페이지 문서를 만든다. */
+    /**
+     * id 로 텍스트·손글씨·도형·이미지 overlay 를 모두 담은 첫 페이지 문서를 만든다.
+     *
+     * 손글씨·도형·이미지 bounds 는 contentArea 밖(여백 존, `x,y ∈ 200_000..1_200_000` EMU)
+     * 에 배치한다 — 여백 element 가 page bounds 블록에서 실제로 dispatch·draw 되는 신 계약을
+     * fixture 로 명문화한다(2블록 clip 모델 전이면 이 fixture 는 잘려서 draw 되지 않았다).
+     * 텍스트는 layoutEngine 이 contentArea 안에 자동 배치하므로 별도 좌표 지정이 없다.
+     */
     private fun fourModalityDocument(imageReferenceKey: String): Document {
         val paragraph = Paragraph(
             id = ParagraphId.generate(),
@@ -234,32 +246,32 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         )
         val stroke = StrokeElement(
             id = ElementId("stroke-ctg-mod-1"),
-            bounds = RectEMU(left = 3_000_000, top = 3_000_000, right = 3_500_000, bottom = 3_500_000),
+            bounds = RectEMU(left = 203_200, top = 203_200, right = 406_400, bottom = 406_400),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 3_000_000, y = 3_000_000, pressure = 1f, timestamp = 0L),
-                StrokePoint(x = 3_500_000, y = 3_500_000, pressure = 1f, timestamp = 1L)
+                StrokePoint(x = 203_200, y = 203_200, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = 406_400, y = 406_400, pressure = 1f, timestamp = 1L)
             )
         )
         val shape = ShapeElement(
             id = ElementId("shape-ctg-mod-1"),
-            bounds = RectEMU(left = 4_000_000, top = 4_000_000, right = 4_500_000, bottom = 4_500_000),
+            bounds = RectEMU(left = 508_000, top = 508_000, right = 711_200, bottom = 711_200),
             zOrder = 1,
             shapeType = ShapeType.LINE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(4_000_000, 4_000_000),
-                    PointEMU(4_500_000, 4_500_000)
+                    PointEMU(508_000, 508_000),
+                    PointEMU(711_200, 711_200)
                 )
             ),
             style = ShapeStyle.DEFAULT
         )
         val image = ImageElement(
             id = ElementId("image-ctg-mod-1"),
-            bounds = RectEMU(left = 2_000_000, top = 6_000_000, right = 2_500_000, bottom = 6_500_000),
+            bounds = RectEMU(left = 812_800, top = 812_800, right = 1_016_000, bottom = 1_016_000),
             zOrder = 2,
             referenceKey = imageReferenceKey,
             mimeType = "image/png"
@@ -301,15 +313,14 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
 
     /**
      * CTG-MOD-1: 텍스트·손글씨·도형·이미지 4 modality — 각 서브렌더러의 실제 draw 호출이
-     * 발생하고 그 좌표가 contentArea clip 리터럴 안임을 단언한다.
-     *
-     * # pre-fix RED
-     *
-     * 재구성 이전(160dpi) 에서는 본 fixture 의 EMU 좌표가 72dpi 대비 약 2.22배 큰 px 로
-     * 기록되어 72dpi 전용 [contentAreaClip] 리터럴 밖으로 벗어나 실패한다.
+     * 발생함을 단언하는 dispatch 층위 가드다. 텍스트 좌표는 contentArea 리터럴 안, 손글씨·
+     * 도형·이미지(여백 존 fixture) 좌표는 page bounds 리터럴 안임을 각각 개별 귀속으로
+     * 확인한다 — clip 이 실제로 적용되는지(extent·순서)는 관측하지 않으며, 그 강제는
+     * `CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals`(clipRect 순서·extent)와
+     * `CTG_VIS_1_marginElement_visibleInRealPixels`(픽셀)가 담당한다.
      */
     @Test
-    fun CTG_MOD_1_fourModalities_drawWithinContentAreaClip() {
+    fun CTG_MOD_1_fourModalities_dispatchWithinExpectedClips() {
         val referenceKey = "media/img-ctg-mod-1.png"
         val factory = stackFactoryWithResolver(fixedImageResolver(realPngBytes(width = 40, height = 40)))
         val document = fourModalityDocument(referenceKey)
@@ -341,25 +352,28 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = factory, dispatcher = Dispatchers.Unconfined)
         generatorUnderTest.renderToCanvas(canvas, document, stack)
 
-        fun assertWithinClip(rect: RectF, label: String) {
-            // label 을 실패 메시지에 실어 4 modality 중 어느 것이 clip 을 벗어났는지 구분한다.
-            assertWithMessage("%s left", label).that(rect.left).isAtLeast(contentAreaClip.left)
-            assertWithMessage("%s top", label).that(rect.top).isAtLeast(contentAreaClip.top)
-            assertWithMessage("%s right", label).that(rect.right).isAtMost(contentAreaClip.right)
-            assertWithMessage("%s bottom", label).that(rect.bottom).isAtMost(contentAreaClip.bottom)
+        fun assertWithinClip(rect: RectF, label: String, clip: RectF) {
+            // label 을 실패 메시지에 실어 어느 modality 가 clip 을 벗어났는지 구분한다.
+            assertWithMessage("%s left", label).that(rect.left).isAtLeast(clip.left)
+            assertWithMessage("%s top", label).that(rect.top).isAtLeast(clip.top)
+            assertWithMessage("%s right", label).that(rect.right).isAtMost(clip.right)
+            assertWithMessage("%s bottom", label).that(rect.bottom).isAtMost(clip.bottom)
         }
 
-        // 텍스트 — drawText 최소 1회, 좌표가 clip 안.
+        // 텍스트 — drawText 최소 1회, 좌표가 contentArea 리터럴 안(배치 불변 계약, AC2 보조).
         assertThat(textCalls).isNotEmpty()
-        textCalls.forEach { assertWithinClip(it, "text") }
+        textCalls.forEach { assertWithinClip(it, "text", contentAreaClip) }
 
-        // 손글씨 + 도형 — drawPath 2회(stroke, shape), 각 Path bounds 가 clip 안.
+        // 손글씨·도형 — drawPath 2회(zOrder ascending: stroke 먼저, shape 다음). 두 fixture
+        // 는 기하가 다르므로(§여백 존, fourModalityDocument) 합산 "path" label 로 묶지 않고
+        // 각각 자신의 기하에 귀속되는 개별 단언으로 분리한다.
         assertThat(pathBoundsList).hasSize(2)
-        pathBoundsList.forEach { assertWithinClip(it, "path") }
+        assertWithinClip(pathBoundsList[0], "stroke", pageBoundsClip)
+        assertWithinClip(pathBoundsList[1], "shape", pageBoundsClip)
 
-        // 이미지 — drawBitmap 1회, dst 가 clip 안.
+        // 이미지 — drawBitmap 1회, dst 가 page bounds 리터럴 안(여백 존 fixture).
         assertThat(bitmapDstRects).hasSize(1)
-        assertWithinClip(bitmapDstRects[0], "image")
+        assertWithinClip(bitmapDstRects[0], "image", pageBoundsClip)
     }
 
     /**
