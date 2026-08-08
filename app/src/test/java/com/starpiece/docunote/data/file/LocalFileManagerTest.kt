@@ -51,6 +51,12 @@ class LocalFileManagerTest : BaseTest() {
  private lateinit var realFileManager: LocalFileManager
  private lateinit var workDir: File
 
+ /**
+ * `filesDir` 하위 격리 작업 디렉터리 — 생산 경로의 이동 쌍(tmp = `cacheDir/dnote-tmp`,
+ * target = `filesDir/library`)을 그대로 재현해야 하는 가드가 사용한다.
+ */
+ private lateinit var filesWorkDir: File
+
  @Before
  fun setup() {
  // DocunoteApplication.onCreate가 자동 startKoin을 호출 → 본 테스트는 DI 미사용이므로 즉시 정리
@@ -68,6 +74,11 @@ class LocalFileManagerTest : BaseTest() {
  mkdirs()
  }
 
+ // 생산 이동 쌍(tmp=cacheDir → target=filesDir) 재현용 격리 디렉터리
+ filesWorkDir = File(realContext.filesDir, "test-work-${System.nanoTime()}").apply {
+ mkdirs()
+ }
+
  // 이전 테스트의 dnote-tmp 잔존 파일 정리
  File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
  }
@@ -75,6 +86,7 @@ class LocalFileManagerTest : BaseTest() {
  @After
  fun tearDown() {
  workDir.deleteRecursively()
+ if (::filesWorkDir.isInitialized) filesWorkDir.deleteRecursively()
  File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
  }
 
@@ -302,6 +314,8 @@ class LocalFileManagerTest : BaseTest() {
  *
  * 대용량(4MB) payload + 무-sleep busy read 루프로 창 포착 확률을 높이고, 관측 횟수
  * 하한(> 0)을 단언해 '한 번도 읽지 못한 실행' 이 조용히 통과하지 않게 한다.
+ * target 은 `filesDir` 하위에 두어 생산 이동 쌍(tmp = `cacheDir`, target = `filesDir`)을
+ * 그대로 재현한다.
  *
  * # 미가드 분기
  *
@@ -311,7 +325,8 @@ class LocalFileManagerTest : BaseTest() {
  */
  @Test
  fun writeAtomic_path_concurrentReads_neverObserveEmptyOrPartialContent() = runTest {
- val target = File(workDir, "concurrent.bin")
+ // target 을 filesDir 하위에 두어 생산 이동 쌍(cacheDir tmp → filesDir target)을 재현한다.
+ val target = File(filesWorkDir, "concurrent.bin")
  val oldPayload = ByteArray(256 * 1024) { 0x11 }
  target.writeBytes(oldPayload)
 
