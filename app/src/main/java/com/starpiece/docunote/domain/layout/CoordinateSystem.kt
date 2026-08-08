@@ -122,8 +122,11 @@ object CoordinateSystem {
      * # 정책 (단일 변경점)
      *
      * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
-     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 +
-     *   화면 / 썸네일 / PDF Export 시각 결과 (단, PDF 는 `PDF_DPI = 72f` 별도).
+     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + 화면 렌더링 시각 결과.
+     *   PDF Export / Library 썸네일의 `targetDPI`(둘 다 72f, 값만 같고 독립 companion 상수)는
+     *   본 const 에서 파생되지 않는다. 두 매체가 주입하는 screenDensity 는
+     *   [DpiConstants.dpiToDensity] 를 거치므로 본 const 를 쓰지만, `getDPI() = density × 160`
+     *   등식에서 상쇄되어 시각 결과는 본 const 값과 무관하다.
      *
      * **단위**: dpi (dots per inch)
      *

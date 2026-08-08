@@ -21,6 +21,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -190,6 +191,9 @@ class LibraryImportRoundTripTest : BaseTest() {
  @After
  fun cleanup() {
  try {
+ // setup() 이 중간에 실패하면 lateinit 미초기화라 cancel 이 던진다 —
+ // try 밖에 두면 원 실패 원인이 가려지므로 안쪽에 둔다.
+ if (::applicationScope.isInitialized) applicationScope.cancel()
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  File(context.filesDir, "library").deleteRecursively()
  File(context.cacheDir, "library").deleteRecursively()
@@ -404,6 +408,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  val list = newRepository.observeAll().first()
  assertThat(list).hasSize(1)
  assertThat(list.first().id).isEqualTo(originalItem.id)
+ newScope.cancel()
  }
 
  // ════════════════════════════════════════════════════════════════

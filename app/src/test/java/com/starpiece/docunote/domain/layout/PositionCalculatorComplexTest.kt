@@ -35,7 +35,6 @@ class PositionCalculatorComplexTest : BaseTest() {
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
-        calculator.setScreenSize(2560f, 1600f)
     }
 
     // ========================================================================

@@ -59,15 +59,23 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # clipBounds 정책 — canvas.clipRect 적용
  *
- * [RenderMediaContext.clipBounds] 가 non-null 이면 `canvas.clipRect` 로 적용한다.
- * dirtyRect culling 이 EMU 단위 교차 검사로 논리적 culling 을 수행하지만, `clipRect` 는
- * Android Canvas 하드웨어 clipping 을 추가 적용하여 sub-renderer 가 contentArea 바깥
- * 에 accidentally 그리는 것을 방지한다 (defense-in-depth).
+ * `canvas.clipRect` 는 [LayoutEngine.computeContentArea] 로 산출한 contentArea 하나만
+ * 적용한다 — [RenderMediaContext.clipBounds] 는 본 클래스가 읽지 않는다(다른 필드로서
+ * 파이프라인을 통해 전달만 될 뿐 clip 산출에 관여하지 않는다). dirtyRect culling 이
+ * EMU 단위 교차 검사로 논리적 culling 을 수행하는 것과 별개로, contentArea `clipRect`
+ * 는 Android Canvas 하드웨어 clipping 을 추가 적용하여 sub-renderer 가 margin 바깥에
+ * accidentally 그리는 것을 방지한다 (defense-in-depth).
  *
  * EMU → pixel 변환에는 [toMediaRect] private 헬퍼를 사용한다. 스칼라 변환 패턴
  * (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android [android.graphics.Paint] API 의
  * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, `canvas.scale` 로 EMU
  * 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과 충돌한다.
+ *
+ * 이 거부는 본 클래스가 EMU→px 변환 **자체**를 `canvas.scale` 로 수행하지 않는다는
+ * 것이지, 호출자가 이미 px 로 그려진 페이지 표면을 다른 표면에 맞춰 넣기 위해 추가하는
+ * 변환(예: 썸네일 생성기의 표면-정합 `translate`/`scale`, Editor 의 viewport pan/zoom)
+ * 까지 금지하는 것은 아니다 — 그런 호출자 층위 변환이 적용된 뒤에도 본 클래스는 여전히
+ * `toMediaRect` 스칼라 변환만으로 그린다(내부 산식 자체는 불변).
  *
  * # orphan EphemeralPage 처리 (selective catch)
  *
@@ -119,8 +127,8 @@ class DefaultPageRenderer(
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
         // 2. contentArea clipRect 적용 — margin 바깥 렌더링 방지 (defense-in-depth).
-        // clipBounds 가 non-null 이면 clipBounds 와 contentArea 의 교집합을 적용하고,
-        // null 이면 contentArea 만 적용하여 margin 영역 침범을 하드웨어 수준에서 차단한다.
+        // mediaContext.clipBounds 는 여기서 읽지 않는다 — contentArea 단독 clip 만 적용해
+        // margin 영역 침범을 하드웨어 수준에서 차단한다.
         val contentArea = layoutEngine.computeContentArea(page.pageSettings)
         val dpi = mediaContext.dpi
         val contentAreaPixel = toMediaRect(contentArea, dpi)

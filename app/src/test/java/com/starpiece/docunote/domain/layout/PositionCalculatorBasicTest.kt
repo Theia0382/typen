@@ -37,7 +37,6 @@ class PositionCalculatorBasicTest : BaseTest() {
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
-        calculator.setScreenSize(2560f, 1600f)
     }
 
     // ========================================================================
@@ -75,7 +74,6 @@ class PositionCalculatorBasicTest : BaseTest() {
         document = createDocumentWithMultipleParagraphs(3)
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
-        calculator.setScreenSize(2560f, 1600f)
 
         val viewportState = ViewportState(
             viewport = RectPx(0f, 0f, 2560f, 1600f),

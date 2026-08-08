@@ -16,8 +16,7 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * 본 클래스는 두 개의 책임 영역을 가집니다:
  *
  * 1. **좌표 변환**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
- *    DPI / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
- *    이 영역은 entity 의존이 0 입니다.
+ *    DPI 기반 좌표계 변환 책임만 담당합니다. 이 영역은 entity 의존이 0 입니다.
  *
  * 2. **Hit Test 위임**: [hitTest] 의 본문은 [LayoutEngine.hitTestText] 에 위임하고,
  *    결과를 화면 좌표 / [HitTestResult] 로 변환만 수행합니다.
@@ -27,7 +26,6 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * | 메서드 | 동작 | 책임 |
  * |--------|------|------|
  * | [getDPI] | DPI 등식 SSoT | 좌표 변환 |
- * | [setScreenSize] | UI Module 화면 크기 주입 | viewport / 좌표 변환 |
  * | [documentToScreenPixel] | EMU → pixel 단순 변환 | 좌표 변환 |
  * | [getParagraphScreenPosition] | RectEMU 의 left/top → screen pixel | 좌표 변환 |
  * | [documentToScreenRect] | 4-corner pixel 변환 | 좌표 변환 |
@@ -54,7 +52,9 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * 만 의존합니다.
  *
  * @property document 대상 [Document] (immutable copy-on-write)
- * @property screenDensity 디바이스 화면 density (dp scale, 일반적으로 1.0 ~ 4.0 범위)
+ * @property screenDensity 매체 density (dp scale). 화면 경로는 디바이스 density(대략 1.0 ~ 4.0)
+ *                         를 그대로 쓰고, PDF·썸네일 매체 팩토리는 `targetDPI` 역산 density
+ *                         (72dpi → 0.45f) 를 주입해 `getDPI() == targetDPI` 를 성립시킵니다.
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
  * @property layoutEngine [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
@@ -70,21 +70,6 @@ class PositionCalculatorImpl(
     private val logger: Logger,
     private val layoutEngine: LayoutEngine? = null
 ) : PositionCalculator {
-
-    /**
-     * UI Module 이 [setScreenSize] 로 실제 디바이스 화면 크기를 주입하기 전까지 사용되는 fallback.
-     * 표준 태블릿 가로 해상도 (2560 × 1600 px).
-     */
-    private var screenWidth: Float = DEFAULT_SCREEN_WIDTH_PX
-    private var screenHeight: Float = DEFAULT_SCREEN_HEIGHT_PX
-
-    /**
-     * 화면 크기 설정 — UI Module 이 실제 디바이스 화면 크기를 주입.
-     */
-    fun setScreenSize(width: Float, height: Float) {
-        this.screenWidth = width
-        this.screenHeight = height
-    }
 
     // ========================================================================
     // 좌표 변환 책임 (보존)
@@ -318,20 +303,4 @@ class PositionCalculatorImpl(
         return null
     }
 
-    companion object {
-        // ─────────────────────────────────────────────────────────────────────
-        // 화면 크기 fallback SSoT
-        //
-        // PositionCalculatorImpl 의 [screenWidth] / [screenHeight] 는 UI Module 이
-        // [setScreenSize] 로 실제 디바이스 화면 크기를 주입하기 전까지 사용되는
-        // 안전 기본값이다. 본 const 는 그 fallback 의 SSoT 위치이며, 표준 태블릿
-        // 가로 해상도 (2560 × 1600 px) 를 표현한다.
-        // ─────────────────────────────────────────────────────────────────────
-
-        /** Fallback 화면 너비 (px) — 표준 태블릿 가로 해상도 (2560 px). */
-        const val DEFAULT_SCREEN_WIDTH_PX: Float = 2560f
-
-        /** Fallback 화면 높이 (px) — 표준 태블릿 세로 해상도 (1600 px). */
-        const val DEFAULT_SCREEN_HEIGHT_PX: Float = 1600f
-    }
 }

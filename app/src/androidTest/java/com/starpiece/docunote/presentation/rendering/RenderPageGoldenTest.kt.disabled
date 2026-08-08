@@ -110,7 +110,6 @@ class RenderPageGoldenTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
-            context = context,
             logger = NoOpLogger,
             fontResolver = fontResolver,
             // 이미지는 placeholder fallback 으로 검증 — EMPTY resolver 주입.

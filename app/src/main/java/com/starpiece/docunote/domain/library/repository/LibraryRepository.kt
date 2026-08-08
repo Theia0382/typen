@@ -231,4 +231,29 @@ interface LibraryRepository {
      * @return 성공 시 `true`, 실패 시 `false`
      */
     suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean
+
+    /**
+     * 문서의 썸네일 파일을 보장한다 — 유효 파일이 있으면 그 절대 경로를, 없으면 생성 후 경로를
+     * 반환한다. 생성 실패(문서 로드 실패 / 렌더 실패) 시 `null`. 진행 중인 백그라운드 생성이
+     * 있으면 그 완료를 기다린 뒤 판정한다 (단일-flight — 동일 항목에 대한 중복 렌더를 만들지
+     * 않는다).
+     *
+     * # 경로 규약 ([LibraryItem.thumbnailUri] 와 다름 — 의도적)
+     *
+     * 본 반환값은 **절대 경로**다. 인덱스 필드 [LibraryItem.thumbnailUri] 는 `cacheDir/library/`
+     * 기준 **상대 경로** 정책이며, 두 규약은 소비 방식이 다르다 — 인덱스는 캐시 루트 이동에
+     * 견디기 위해 상대 경로를 쓰고, 본 API 는 호출자가 곧바로 `BitmapFactory.decodeFile` 에
+     * 넘기는 1회성 소비라 절대 경로를 쓴다. 호출자는 반환된 경로를 저장하지 않는다.
+     *
+     * # stream 이 아니라 경로를 반환하는 근거
+     *
+     * 본 인터페이스는 Import/Export 를 [java.io.InputStream]/[java.io.OutputStream] 으로만
+     * 받아 플랫폼 결합을 밖으로 미는 정책을 KDoc SSoT 로 선언한다. 썸네일은 그 예외로 경로를
+     * 반환한다 — 소비처가 `BitmapFactory.decodeFile`(파일 경로 API)이며, stream 반환은 디코드
+     * 전 전량 메모리 적재를 강제해 LRU 캐시 정책과 충돌한다.
+     *
+     * @param itemId 대상 항목 ID
+     * @return 유효한 썸네일 파일의 절대 경로, 또는 생성 불가 시 `null`
+     */
+    suspend fun ensureThumbnail(itemId: String): String?
 }

@@ -26,8 +26,8 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * # 사용 예
  *
  * ```kotlin
- * val factory = PdfRenderingStackFactory(context, logger, fontResolver)
- * val stack = factory.create(document, pageWidthPt = 595, pageHeightPt = 842)
+ * val factory = PdfRenderingStackFactory(logger, fontResolver)
+ * val stack = factory.create(document)
  * stack.layoutEngine.calculateLayout(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현.
  * stack.pipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)
@@ -35,7 +35,8 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
- * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (screenSize 설정 완료)
+ * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (`getDPI() ==`
+ *   [PdfRenderingStackFactory.PDF_DPI])
  *
  * @see PdfRenderingStackFactory
  * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStack

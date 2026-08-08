@@ -33,7 +33,7 @@ import kotlin.math.abs
  * ```
  *
  * @property paintPool Paint 객체 풀
- * @property dpi 화면 DPI (Paint 측정값 → EMU 변환에 사용)
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). Paint 측정값 → EMU 변환에 사용
  * @see ITextMeasurement
  * @see PaintPool
  */

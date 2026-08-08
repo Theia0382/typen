@@ -31,6 +31,10 @@ import kotlinx.serialization.Serializable
  *   `null` = 미측정 (구 인덱스 schemaVersion 1 호환 — `default = null` 로 forward-compat 보장).
  *   Library UI 카드의 메타 영역 표시용. 음수일 수 없습니다 (`require(fileSize >= 0L)`).
  *   갱신 시점: createDocument / saveDocument / rename / importFromStream / 자가 복구 (orphan 흡수).
+ * @property thumbnailUpdatedAt 썸네일 (재)생성 완료 시각 (epochMillis).
+ *   `null` = 썸네일 미생성 (구 인덱스 호환 — `default = null` 로 forward-compat 보장, schemaVersion
+ *   불변). [modifiedAt] 과 분리된 축이다 — 썸네일 갱신은 문서 편집이 아니므로 [modifiedAt] 정렬
+ *   의미론에 영향을 주지 않으며, 카드 표시 계층이 이 필드 변화만으로 캐시 재조회를 트리거한다.
  *
  * @see com.starpiece.docunote.domain.library.repository.LibraryRepository
  */
@@ -44,6 +48,7 @@ data class LibraryItem(
     val thumbnailUri: String? = null,
     val previewText: String? = null,
     val fileSize: Long? = null,
+    val thumbnailUpdatedAt: Long? = null,
 ) {
     init {
         require(id.isNotBlank()) { "LibraryItem.id must not be blank" }
@@ -55,6 +60,11 @@ data class LibraryItem(
         }
         if (fileSize != null) {
             require(fileSize >= 0L) { "LibraryItem.fileSize must be non-negative: $fileSize" }
+        }
+        if (thumbnailUpdatedAt != null) {
+            require(thumbnailUpdatedAt >= 0L) {
+                "LibraryItem.thumbnailUpdatedAt must be non-negative: $thumbnailUpdatedAt"
+            }
         }
     }
 }

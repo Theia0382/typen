@@ -23,7 +23,14 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * 호출자 (ViewModel / [com.starpiece.docunote.domain.export.PdfExporter] /
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator]) 는
  * 본 클래스를 동일하게 호출하며, DPI / 색상 공간 / target context 차이는 mediaContext 가
- * 강제한다. 캔버스 좌표 변환 트릭 사용 안 함 (Renderer spec v0.1 §3.2).
+ * 강제한다. 캔버스 좌표 변환 트릭 사용 안 함 (Renderer spec v0.1 §3.2) — 이는 본 클래스
+ * **내부**에서 EMU→px 변환을 `canvas.scale` 로 대체하지 않는다는 뜻이다(변환은 항상
+ * [DefaultPageRenderer] 의 스칼라 산식으로 수행). 호출자가 좌표 계약(위 "좌표 계약" 절 —
+ * 좌표계 정렬은 호출자 책임)에 따라 페이지 원점을 옮기거나(위 `renderViewport` 의 page
+ * advance translate) 표면 전체를 맞춰 넣는(예: [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator.renderToCanvas]
+ * 의 표면-정합 `translate`/`scale`, Editor 의 viewport `graphicsLayer`) **호출자 층위**의
+ * canvas 변환은 이 금지의 대상이 아니다 — 파이프라인은 그 변환이 이미 적용된 [Canvas] 를
+ * 그대로 소비할 뿐이다.
  *
  * # Page sealed match — [PageRenderer] 책임
  *

@@ -54,7 +54,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * - Paint 풀링으로 GC 압력 제거
  * - WeakReference로 메모리 압박 시 GC 회수 허용
  *
- * @property dpi 화면 DPI (EMU -> Pixel 변환용)
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU -> Pixel 변환용
  *
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  * @see com.starpiece.docunote.presentation.rendering.RenderingPipeline

@@ -127,22 +127,25 @@ interface RenderingPipeline {
      * 로부터 산출한 가시 [PageViewport] list 다 — 본 interface 는 가시성 산출을 책임지지
      * 않는다.
      *
-     * 각 [PageViewport] 는 [Page] 와 그 [Page] 의 page-local viewport clip rect 를 결합하여,
-     * sub-renderer 가 가시 element 에 한해 culling 할 수 있는 정밀도를 부여한다.
+     * 각 [PageViewport] 는 [Page] 와 그 [Page] 의 page-local viewport clip rect 를 결합한다.
      *
      * # 좌표 계약
      *
      * 호출자는 [canvas] 에 multi-page 격자 변환 (페이지 간 vertical advance) 을 미리 적용해
      * 두어야 한다. 본 메서드는 가시 [PageViewport] 별로 [renderPage] 와 동일한 page-local
-     * 합성 순서를 적용한다 — [PageViewport.pageLocalClip] 은 [RenderMediaContext.clipBounds]
-     * 로 변환되어 sub-renderer 가 자기 bounds ∩ clip 만 그린다.
+     * 합성 순서를 적용한다 — [PageViewport.pageLocalClip] 은 page 별 [RenderMediaContext]
+     * 의 [RenderMediaContext.clipBounds] 로 override 되어 전달되지만, 현재 [PageRenderer]
+     * 표준 구현([DefaultPageRenderer])은 이 필드를 읽지 않고 contentArea 단독 clip 만
+     * 적용한다 — pageLocalClip 자체는 필드 threading 만 되어 있을 뿐 clip 산출에 관여하지
+     * 않는다(dirtyRect culling 과는 무관한 별개 필드).
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 multi-page 격자 변환 적용 상태.
      * @param document 렌더링 대상 [Document].
      * @param viewportPages 가시 영역 안 [PageViewport] 리스트 (`Document.pages` 의 부분 집합 +
      *   각 page-local clip rect 결합).
      * @param mediaContext 매체별 DPI / 색상 공간 / target context. [PageViewport.pageLocalClip]
-     *   은 본 mediaContext 의 [RenderMediaContext.clipBounds] 로 page 별 override 된다.
+     *   은 본 mediaContext 의 [RenderMediaContext.clipBounds] 로 page 별 override 되어 전달만
+     *   된다(위 clipBounds 정책 참조).
      * @param skipElementIds committed overlays 중 본 set 에 포함된 [ElementId] 는 합성에서
      *   skip 한다. 조작 중인 element 의 본체를 Editor 가 ephemeral 소스로 직접 그리는 동안
      *   committed document 의 동일 element 를 이중 렌더하지 않기 위한 Screen 매체 전용 인자다.

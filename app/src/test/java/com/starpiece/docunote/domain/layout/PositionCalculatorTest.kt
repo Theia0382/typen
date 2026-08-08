@@ -49,7 +49,6 @@ class PositionCalculatorTest : BaseTest() {
             logger = mockk(relaxed = true),
             layoutEngine = stubEngine
         )
-        calculator.setScreenSize(1920f, 1200f)
 
         // Given: 기본 Viewport 상태
         viewportState = ViewportState(

@@ -2,6 +2,7 @@ package com.starpiece.docunote.data.library
 
 import android.util.Log
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.moveReplacingAtomically
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
@@ -16,7 +17,10 @@ import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -30,11 +34,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * [LibraryRepository] 의 로컬 영속화 구현
@@ -95,9 +101,9 @@ import java.util.UUID
  *
  * | 호출 위치 | 트리거 | 갱신 항목 |
  * |---------|--------|----------|
- * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri 갱신 |
+ * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri / thumbnailUpdatedAt 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
- * | Editor 흐름 ([saveDocument], `AutoSaveEffect` 의 save 콜백) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
+ * | Editor 흐름 ([saveDocument], `AutoSaveEffect` 의 save 콜백) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUri / thumbnailUpdatedAt / fileSize 갱신 (modifiedAt 은 보존) |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
  * Library 의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
@@ -109,6 +115,8 @@ import java.util.UUID
  * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 정리
  * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
  * (cacheDir 시스템 정리 대비)
+ * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
+ * 갱신하지 않는다 (S2) — 썸네일 재생성은 문서 편집이 아니다
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
@@ -134,6 +142,11 @@ import java.util.UUID
  * `displayName == null` 인 [createDocument] 호출 시 위임.
  * @property pdfExporter Document → PDF 변환기. [exportToPdfStream] 가 .dnote
  * deserialize 후 본 인스턴스에 위임합니다. Mutex 미진입 (격리된 RenderingPipeline 사용).
+ * @property thumbnailDispatcher 썸네일 생성 코루틴([launchThumbnailGeneration]) 및
+ * [ensureThumbnail] 의 썸네일 파일 존재 확인 I/O 디스패처.
+ * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
+ * 기본값에 의존해 무변경으로 유지됩니다.
+ * 테스트가 `StandardTestDispatcher` 등을 주입해 launch 순서를 결정화할 수 있습니다.
  */
 class LocalLibraryRepository(
  private val fileManager: LocalFileManager,
@@ -146,6 +159,7 @@ class LocalLibraryRepository(
  private val cacheDir: File,
  private val defaultFileNameGenerator: DefaultFileNameGenerator,
  private val pdfExporter: PdfExporter,
+ private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : LibraryRepository {
 
  companion object {
@@ -159,10 +173,38 @@ class LocalLibraryRepository(
 
  /** 썸네일 파일 확장자 (WEBP_LOSSY) */
  private const val THUMBNAIL_EXTENSION: String = ".webp"
+
+ /** 원자 교체 전 스테이징 tmp 파일 접미사 (`{id}.webp.tmp`) */
+ private const val THUMBNAIL_TMP_SUFFIX: String = ".tmp"
+
+ /**
+ * 썸네일 **렌더 규약** 버전 — 같은 문서를 그려도 결과 픽셀이 달라지는 변경(예: DPI·fit
+ * 산식 변경)이 있을 때마다 +1 한다. 마커 파일 부재는 이 축 도입 이전 세대(=1)로 간주해
+ * 1회 purge 를 유발한다.
+ *
+ * [LibraryIndexFile.CURRENT_SCHEMA_VERSION] (인덱스 필드 스키마 축)과는 무관한 별도
+ * 축이다 — 이름이 "schema" 를 쓰지 않는 이유이기도 하다.
+ */
+ private const val THUMBNAIL_RENDER_CONTRACT_VERSION = 2
+
+ /**
+ * 렌더 규약 버전 마커 파일명. [thumbnailDir] 하위에 위치한다
+ * (`cacheDir/library/thumbnails/.render-contract`) — purge 대상과 동거시켜 시스템
+ * 캐시 정리로 소실되어도 필요 이상의 위치 오염이 없다.
+ */
+ private const val THUMBNAIL_RENDER_CONTRACT_MARKER = ".render-contract"
  }
 
  private val mutex = Mutex()
  private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
+
+ /**
+ * itemId → 진행 중(또는 예정) 썸네일 생성 [Job]. per-id 단일-flight 직렬화의 SSoT.
+ *
+ * [launchThumbnailGeneration] 이 등록·chain 하고, 완료 시 스스로 제거한다.
+ * [awaitThumbnailIdle] 이 전체 관측에 사용한다.
+ */
+ private val thumbnailJobs = ConcurrentHashMap<String, Job>()
 
  /**
  * 첫 로드 완료 여부. mutex.withLock 내에서만 read/write.
@@ -352,8 +394,9 @@ class LocalLibraryRepository(
  * 3. `documentRepository.saveDocument(document, item.sourceUri)` 로 본문 .dnote write
  *    (suspend, 동기 await). atomic write + SHA-256 + 검증은
  *    `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로 재구현 없이 위임 (SSoT).
- * 4. [launchThumbnailGeneration] 으로 썸네일 재생성 + 인덱스 (thumbnailUri / fileSize /
- *    modifiedAt) 갱신.
+ * 4. [launchThumbnailGeneration] 으로 썸네일 재생성 + 인덱스 (thumbnailUri /
+ *    thumbnailUpdatedAt / fileSize) 갱신. `modifiedAt` 은 보존한다 (S2) — 썸네일 갱신은
+ *    문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다.
  *
  * # body write 의 mutex 배치
  *
@@ -386,9 +429,77 @@ class LocalLibraryRepository(
  // 동기 await 되어 본문 영속화가 (4) 보다 선행 완료됨을 보장.
  documentRepository.saveDocument(document, item.sourceUri)
 
- // (4) 썸네일 재생성 + 인덱스 (thumbnailUri / fileSize / modifiedAt) 갱신.
+ // (4) 썸네일 재생성 + 인덱스 (thumbnailUri / thumbnailUpdatedAt / fileSize) 갱신.
+ // modifiedAt 은 보존 (S2).
  // 본문 write(await) 완료 후에만 호출 - 본문 영속화 선행 불변식.
  launchThumbnailGeneration(itemId, document)
+ }
+
+ /**
+ * [com.starpiece.docunote.presentation.compose.screens.library.LibraryItemCard] 등 표시
+ * 계층이 소비하는 단일-flight 썸네일 보장 API — S3(제2 writer) 구조 해소의 축.
+ *
+ * # 동작
+ *
+ * 1. [thumbnailJobs] 에 [itemId] 진행 중 Job 이 있으면 합류한다 (완료까지 대기) — 이미
+ *    진행 중인 생성이 있으면 그 결과를 그대로 쓴다.
+ * 2. [thumbnailFileFor] 파일이 이미 존재하면 그 절대 경로를 즉시 반환한다 (fast path —
+ *    렌더 0회). 최종 파일은 [performThumbnailGeneration] 의 원자 교체로만
+ *    생기고 구세대 파일은 [purgeStaleThumbnailsIfNeeded] 가 이미 소거했으므로, 이 시점의
+ *    `exists()` 는 '완결된 현세대 WEBP' 와 동치다.
+ * 3. 부재 시 [documentRepository] 로 문서를 로드하고, 로드(suspend 지점) 사이에 다른
+ *    진입자가 끝냈을 수 있으므로 1·2 를 한 번 더 반복한 뒤, 여전히 부재면
+ *    [launchThumbnailGeneration] 을 거쳐 생성을 완주하고(registry 경유이므로 이 경로도
+ *    per-id 직렬화 안이다) 파일을 재확인한다.
+ *
+ * 동시 진입 2건이 모두 '부재' 로 판정하는 좁은 경합창은 registry chain 이 흡수한다 — 렌더가
+ * 순차 2회가 될 수는 있으나 tmp 경로·최종 교체는 여전히 per-id 직렬화 안이다.
+ *
+ * 문서 로드 실패 또는 렌더 실패 시 `null` 을 반환한다. 취소([CancellationException])는
+ * 삼키지 않고 그대로 전파한다.
+ *
+ * # 데드락 방지 규칙
+ *
+ * 본 함수는 `mutex.withLock` 을 잡지 않은 최상위에서만 [thumbnailJobs] 의 Job 을 join 한다 —
+ * [launchThumbnailGeneration] 이 반환하는 Job 은 내부에서 `mutex.withLock` 을 잡으므로, mutex
+ * 내부에서 join 하면 자기 자신을 기다리는 데드락이 될 수 있다.
+ */
+ override suspend fun ensureThumbnail(itemId: String): String? {
+ ensureLoaded()
+
+ // 1. 진행 중 Job 이 있으면 합류 — 완료 후에는 fast path 가 파일을 찾을 수 있다.
+ thumbnailJobs[itemId]?.join()
+
+ val finalFile = thumbnailFileFor(itemId)
+
+ // 2. fast path — 유효 파일이 이미 있으면 렌더 0회.
+ if (withContext(thumbnailDispatcher) { finalFile.exists() }) {
+ return finalFile.absolutePath
+ }
+
+ // 3. 부재 — 문서 로드 후 registry 경유 생성 (per-id 직렬화 안).
+ val item = _items.value.firstOrNull { it.id == itemId } ?: return null
+ val document = try {
+ documentRepository.loadDocument(item.sourceUri)
+ } catch (e: CancellationException) {
+ // 취소는 협조적으로 전파한다 — 카드가 화면 밖으로 나가 produceState 코루틴이 취소된
+ // 경우 이를 삼키면 호출자가 '생성 실패' 로 오인하고 취소 전파가 끊긴다.
+ throw e
+ } catch (e: Exception) {
+ Log.w(TAG, "ensureThumbnail: failed to load document for id=$itemId", e)
+ return null
+ }
+
+ // 4. 문서 로드는 suspend 지점이다 — 그 사이 다른 진입자가 생성을 등록·완주했을 수 있으므로
+ // launch 직전에 한 번 더 합류하고 파일을 재확인한다 (동시 진입 시 중복 렌더 축소).
+ thumbnailJobs[itemId]?.join()
+ if (withContext(thumbnailDispatcher) { finalFile.exists() }) {
+ return finalFile.absolutePath
+ }
+
+ launchThumbnailGeneration(itemId, document).join()
+
+ return if (withContext(thumbnailDispatcher) { finalFile.exists() }) finalFile.absolutePath else null
  }
 
  // ------------------------------------------------------------
@@ -396,14 +507,42 @@ class LocalLibraryRepository(
  // ------------------------------------------------------------
 
  /**
- * 썸네일 백그라운드 생성 작업을 [applicationScope] 에 launch
+ * 썸네일 백그라운드 생성 작업을 [applicationScope] 에 launch 하고, [itemId] 기준
+ * per-id 직렬화([thumbnailJobs] registry)에 chain 한다.
  *
- * 즉시 반환 — 실제 생성 + 인덱스 갱신은 [Dispatchers.Default] 에서 비동기 수행.
+ * 즉시 반환하지 않고 [Job] 을 반환한다 — [awaitThumbnailIdle] / (도메인 `ensureThumbnail`,
+ * 별도 Stage) 가 이 Job 에 합류할 수 있다. 반환된 Job 자체는 fire-and-forget 호출자
+ * ([createDocument] / [saveDocument] / [importFromStream]) 입장에서는 이전과 동일하게
+ * launch-only 로 취급된다 (join 하지 않음).
+ *
+ * # per-id 순차 완주 (latest-wins 아님)
+ *
+ * 동일 [itemId] 에 대해 연달아 호출되면, 새 Job 은 이전 Job 의 완료([prev.join])를
+ * 기다린 뒤에야 자신의 생성을 시작한다 — blocking 렌더·파일 I/O 는 협조적 취소가 걸리지
+ * 않아 이전 Job 을 취소하면 반쯤 죽은 writer 를 남길 수 있으므로, 순차 완주가 더 단순하고
+ * 안전하다 (마지막 실행이 최신 [document] 스냅샷을 그린다).
+ *
+ * # `CoroutineStart.LAZY` + 완료 핸들러 등록 순서 (R4 — CHM 재진입 회피)
+ *
+ * `thumbnailJobs.compute` 의 mapping function **안**에서는 새 [Job] 을 생성해 교체하는
+ * 것만 한다 (LAZY 라 아직 시작되지 않는다 — 자기 맵 수정 0). `invokeOnCompletion` 등록과
+ * `job.start()` 는 반드시 `compute` **밖**에서 순서대로 수행한다. 이미 취소된 [applicationScope]
+ * 위에서는 `launch` 가 (LAZY 여부와 무관하게) 즉시 취소 완료된 [Job] 을 반환할 수 있는데,
+ * 그 상태에서 `invokeOnCompletion` 을 `compute` 안에서 등록하면 핸들러가 그 자리에서
+ * 동기 실행되어 `compute` 진행 중 같은 key 를 `remove` 하게 되고, `ConcurrentHashMap` 은
+ * 이를 recursive update 로 간주해 `IllegalStateException` 을 던진다. 등록을 `compute` 밖으로
+ * 옮기면 핸들러가 동기 실행되더라도 더 이상 `compute` 호출 스택 안이 아니므로 안전하다.
+ *
+ * # 데드락 방지 규칙
+ *
+ * [thumbnailJobs] 에 등록된 [Job] 을 join 하는 코드(본 함수를 포함해 [awaitThumbnailIdle]
+ * 등)는 반드시 `mutex.withLock` **밖**에서만 호출해야 한다. 본 함수 자체는 launch 만 하고
+ * join 하지 않으므로 [createDocument] 처럼 mutex 내부에서 호출되어도 안전하다.
  *
  * # Race 처리
  *
- * 생성 도중 항목이 [delete] 된 경우:
- * - mutex.withLock 진입 후 항목 부재 확인 → 생성된 썸네일 파일 즉시 정리 (orphan 방지)
+ * 생성 도중 항목이 [delete] 된 경우: mutex.withLock 진입 후 항목 부재 확인 → 생성된
+ * 최종 썸네일 파일 즉시 정리 (orphan 방지, [performThumbnailGeneration] 내부).
  *
  * # 호출 위치
  *
@@ -412,18 +551,96 @@ class LocalLibraryRepository(
  *
  * @param itemId 대상 항목 ID
  * @param document 썸네일 소스 [Document]
+ * @return 생성 작업을 감싼 [Job] (등록·chain 완료, 이미 기동됨)
  */
- private fun launchThumbnailGeneration(itemId: String, document: Document) {
- applicationScope.launch(Dispatchers.Default) {
- val relativePath = "$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION"
- val absoluteFile = thumbnailFileFor(itemId)
+ private fun launchThumbnailGeneration(itemId: String, document: Document): Job {
+ lateinit var job: Job
+ // compute 안에서는 LAZY Job 생성·교체만 한다 (자기 맵 수정 0).
+ thumbnailJobs.compute(itemId) { _, prev ->
+ applicationScope.launch(thumbnailDispatcher, start = CoroutineStart.LAZY) {
+ prev?.join()
+ performThumbnailGeneration(itemId, document)
+ }.also { job = it }
+ }
+ job.invokeOnCompletion { thumbnailJobs.remove(itemId, job) } // 해제 등록 — compute 밖
+ job.start() // 결선 완료 후 기동
+ return job
+ }
 
- val ok = thumbnailGenerator.generate(document, absoluteFile)
+ /**
+ * 등록된 전체 썸네일 생성 [Job] 의 완료를 기다린다 (테스트·검증용 관측 API).
+ *
+ * 도메인 인터페이스에 올리지 않는다 — 생산 소비자가 없고(테스트만 구체 타입
+ * [LocalLibraryRepository] 를 직접 보유), 도메인 `ensureThumbnail` (별도 Stage) 은
+ * 생산 소비자가 있어 도메인에 올라간다는 점과 대비된다.
+ *
+ * # 데드락 방지 규칙
+ *
+ * `mutex.withLock` **밖**에서만 호출해야 한다 — [launchThumbnailGeneration] 이 chain
+ * 하는 Job 은 내부에서 `mutex.withLock` 을 잡으므로, 본 함수를 mutex 내부에서 호출하면
+ * 자기 자신을 기다리는 데드락이 될 수 있다.
+ *
+ * 스냅샷 시점의 등록 Job 목록만 join 한다 — join 도중 새로 등록되는 Job 은 대상이 아니다
+ * (호출자가 필요 시 재호출).
+ */
+ suspend fun awaitThumbnailIdle() {
+ thumbnailJobs.values.toList().forEach { it.join() }
+ }
+
+ /**
+ * 썸네일 1건을 실제로 생성한다 — [launchThumbnailGeneration] 이 chain 하는 본문.
+ *
+ * # 원자 교체 (S3 잔여 — webp tmp→rename)
+ *
+ * per-id 직렬화 덕에 id 당 tmp 파일 1개로 충분하다. [ThumbnailGenerator] (Presentation)
+ * 에는 tmp 파일을 넘겨 렌더+인코딩만 위임하고 ([ThumbnailGenerator] 계약 무변경), 성공 시
+ * 본 함수(Data)가 [moveReplacingAtomically] 로 최종 경로를 원자 교체한다 — 렌더러가 파일
+ * 수명·교체 정책을 갖지 않는 것이 SRP 정합이고, 교체 절차 자체는 [LocalFileManager] 의
+ * `writeAtomic` 과 같은 단일 정의를 공유한다(DRY). tmp 와 최종 파일이 동일 디렉터리라
+ * 항상 동일 파일시스템 내 rename 이다. 교체가 실패하면 예외를 흡수하고 썸네일을 갱신하지
+ * 않는다 — 본 코루틴은 [applicationScope] 에서 실행되므로 예외가 탈출하면 앱 크래시가 된다.
+ *
+ * # S1 — 재생성 staleness 무효화
+ *
+ * (1) [thumbnailCache] 메모리 LRU 를 [itemId] 기준으로 무효화한다 — 재생성된 최신
+ * 비트맵을 다음 조회가 강제로 디코드하게 한다. (2) [LibraryItem.thumbnailUpdatedAt] 을
+ * 생성 완료 시각으로 갱신한다 — 카드 표시 계층이 (경로가 같아도) 이 필드 변화만으로
+ * 재조회를 트리거할 수 있다.
+ *
+ * # S2 — modifiedAt 보존
+ *
+ * [LibraryItem.modifiedAt] 은 건드리지 않는다 — 썸네일 갱신은 문서 편집이 아니므로
+ * 그리드 정렬 키(`modifiedAt` 내림차순)를 밀어올리지 않는다.
+ */
+ private suspend fun performThumbnailGeneration(itemId: String, document: Document) {
+ val relativePath = "$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION"
+ val finalFile = thumbnailFileFor(itemId)
+ val tmpFile = thumbnailTmpFileFor(itemId)
+
+ val ok = thumbnailGenerator.generate(document, tmpFile)
  if (!ok) {
  // 실패 시 thumbnailUri null 유지 (lazy fallback)
- Log.w(TAG, "Thumbnail generation returned false for itemId=$itemId")
- return@launch
+ if (tmpFile.exists() && !tmpFile.delete()) {
+ Log.w(TAG, "Failed to delete leftover thumbnail tmp file: ${tmpFile.absolutePath}")
  }
+ Log.w(TAG, "Thumbnail generation returned false for itemId=$itemId")
+ return
+ }
+
+ try {
+ moveReplacingAtomically(tmpFile, finalFile)
+ } catch (e: IOException) {
+ // 교체 실패는 흡수한다 — 본 코루틴은 applicationScope(CoroutineExceptionHandler 미보유)
+ // 에서 실행되므로 예외가 탈출하면 앱 크래시가 된다. 썸네일 미갱신 = 기존 lazy fallback 계약.
+ Log.e(TAG, "Failed to replace thumbnail file for itemId=$itemId", e)
+ if (tmpFile.exists() && !tmpFile.delete()) {
+ Log.w(TAG, "Failed to delete leftover thumbnail tmp file: ${tmpFile.absolutePath}")
+ }
+ return
+ }
+
+ // S1 요인 (1) — 메모리 LRU 무효화 (재생성 경로에도 적용, 기존에는 delete 경로만 호출)
+ thumbnailCache.remove(itemId)
 
  // 인덱스 갱신 (mutex 직렬화)
  mutex.withLock {
@@ -431,16 +648,17 @@ class LocalLibraryRepository(
  if (current == null) {
  // 생성 도중 delete 됨 → orphan 파일 정리
  Log.i(TAG, "Item $itemId removed during thumbnail generation; cleaning up orphan file")
- if (absoluteFile.exists() && !absoluteFile.delete()) {
- Log.w(TAG, "Failed to delete orphan thumbnail file: ${absoluteFile.absolutePath}")
+ if (finalFile.exists() && !finalFile.delete()) {
+ Log.w(TAG, "Failed to delete orphan thumbnail file: ${finalFile.absolutePath}")
  }
  return@withLock
  }
  // 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
  // 수정된 경우 — 예: 저장 후 saveDocument 경로 — 동기화).
+ // modifiedAt 은 보존한다 (S2) — 썸네일 갱신은 문서 편집이 아니다.
  val updated = current.copy(
  thumbnailUri = relativePath,
- modifiedAt = maxOf(current.modifiedAt, System.currentTimeMillis()),
+ thumbnailUpdatedAt = System.currentTimeMillis(), // S1 요인 (2)
  fileSize = File(current.sourceUri).safeLength(),
  )
  _items.update { list -> list.map { if (it.id == itemId) updated else it } }
@@ -452,7 +670,14 @@ class LocalLibraryRepository(
  Log.d(TAG, "Thumbnail registered: itemId=$itemId path=$relativePath")
  }
  }
- }
+
+ /**
+ * 썸네일 디스크 캐시 디렉터리 ([File]) — `cacheDir/library/thumbnails`.
+ *
+ * [thumbnailFileFor] / [thumbnailTmpFileFor] / [purgeStaleThumbnailsIfNeeded] 가 공유하는
+ * 단일 경로 SSoT.
+ */
+ private fun thumbnailDir(): File = File(cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR")
 
  /**
  * 주어진 [itemId] 에 해당하는 디스크 썸네일 파일 ([File]) 을 반환한다
@@ -460,7 +685,76 @@ class LocalLibraryRepository(
  * 경로: `cacheDir/library/thumbnails/{itemId}.webp`
  */
  private fun thumbnailFileFor(itemId: String): File =
- File(cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION")
+ File(thumbnailDir(), "$itemId$THUMBNAIL_EXTENSION")
+
+ /**
+ * [itemId] 의 원자 교체 전 스테이징 tmp 파일 ([File]).
+ *
+ * 경로: `cacheDir/library/thumbnails/{itemId}.webp.tmp` — [thumbnailFileFor] 와 동일
+ * 디렉터리이므로 [performThumbnailGeneration] 의 원자 교체가 항상 동일 파일시스템
+ * 내 rename 이 된다. per-id 직렬화([launchThumbnailGeneration] chain) 덕에 동일 id 의
+ * 두 생성이 동시에 같은 tmp 경로를 건드리지 않는다.
+ */
+ private fun thumbnailTmpFileFor(itemId: String): File =
+ File(thumbnailDir(), "$itemId$THUMBNAIL_EXTENSION$THUMBNAIL_TMP_SUFFIX")
+
+ /**
+ * 썸네일 렌더 규약이 바뀐 뒤 남아있는 구세대 비트맵을 1회 소거한다 (D6).
+ *
+ * # 판정
+ *
+ * [thumbnailDir] 하위 마커 파일([THUMBNAIL_RENDER_CONTRACT_MARKER])의 내용이 현재
+ * [THUMBNAIL_RENDER_CONTRACT_VERSION] 과 일치하면 아무 것도 하지 않는다. 마커가 없거나
+ * (구세대 또는 최초 실행) 값이 다르면(향후 규약 변경) 디렉터리 전체를 지우고 메모리
+ * LRU 도 함께 비운 뒤 새 마커를 기록한다.
+ *
+ * # 멱등성 · 실패 흡수
+ *
+ * 마커 기록까지 실패 없이 끝나야 다음 호출이 no-op 이 된다 — 기록이 실패하면(디스크
+ * 오류 등) 다음 기동에서 동일 판정으로 재시도되며, `deleteRecursively` + `mkdirs` 는
+ * 몇 번을 반복해도 최종 상태가 같은 순수 정리 동작이라 재시도 자체가 안전하다. 이 재시도
+ * 계약이 성립하려면 실패가 호출자로 전파되면 안 된다 — 전파되면 [performLoadAndReconcile]
+ * 전체가 중단되어 라이브러리 로드 자체가 불능이 되므로, 본 함수는 모든 예외를 로그 후
+ * 흡수한다 ([LibraryIndexStore.load] 의 방어 규약과 동형).
+ *
+ * # 스레드
+ *
+ * 디렉터리 재귀 삭제 · 마커 I/O 는 [Dispatchers.IO] 에서 수행한다 — mutation 선행 진입
+ * (`LibraryScreen` 의 `rememberCoroutineScope()` = Main) 에서도 호출되므로 호출자
+ * 디스패처에서 블로킹 I/O 를 수행하면 Main 을 막는다.
+ *
+ * # 호출 지점 (R6 · R12)
+ *
+ * 반드시 [performLoadAndReconcile] 의 **첫 문장**으로 호출한다 — `initJob` 선행이든
+ * mutation([ensureLoadedInternal] 경유) 선행이든, 두 진입 경로의 유일한 합류점이
+ * [performLoadAndReconcile] 이기 때문에 이 위치만이 다음 두 가지를 어떤 진입 순서에서도
+ * 보장한다: (1) purge 가 `_items` 의 첫 emit 보다 먼저 끝난다 — 그렇지 않으면 이미
+ * 화면에 뜬 카드가 [com.starpiece.docunote.domain.library.model.LibraryItem.thumbnailUpdatedAt]
+ * 불변으로 인해 재조회를 트리거하지 못한다. (2) purge 가 모든
+ * [launchThumbnailGeneration] launch 보다 먼저 끝난다 — 모든 mutation 이 본문 선두에서
+ * `ensureLoadedInternal`/`ensureLoaded` 를 거친 뒤에야 생성을 launch 하므로, purge 와
+ * 진행 중 생성 사이의 경합이 구조적으로 소멸한다.
+ */
+ private suspend fun purgeStaleThumbnailsIfNeeded() = withContext(Dispatchers.IO) {
+ try {
+ val dir = thumbnailDir()
+ val marker = File(dir, THUMBNAIL_RENDER_CONTRACT_MARKER)
+ if (marker.isFile &&
+ marker.readText().trim() == THUMBNAIL_RENDER_CONTRACT_VERSION.toString()
+ ) {
+ return@withContext
+ }
+ dir.deleteRecursively()
+ thumbnailCache.clear()
+ dir.mkdirs()
+ marker.writeText(THUMBNAIL_RENDER_CONTRACT_VERSION.toString())
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ // 흡수 — 마커 미기록 상태로 남아 다음 기동에서 동일 판정으로 재시도된다.
+ Log.w(TAG, "Failed to purge stale thumbnails; will retry on next load", e)
+ }
+ }
 
  /**
  * [initJob] 완료를 보장합니다 (mutex 외부 진입 메서드용).
@@ -495,12 +789,20 @@ class LocalLibraryRepository(
  }
 
  /**
- * 인덱스 로드 + 자가 복구 + reconcile + 변경 시 저장.
+ * 썸네일 purge + 인덱스 로드 + 자가 복구 + reconcile + 변경 시 저장.
  *
  * mutex.withLock 내부에서만 호출해야 합니다 (호출자 책임).
  * idempotent — 여러 번 호출되어도 동일 상태 수렴.
+ *
+ * # 첫 문장 — [purgeStaleThumbnailsIfNeeded] (D6)
+ *
+ * `indexStore.load()` 및 `_items.value` 갱신보다 앞서 호출한다 — [initJob] 과
+ * [ensureLoadedInternal] 양쪽의 유일한 로드 경로가 본 함수이므로, 이 위치가
+ * "purge → 첫 emit → 생성 launch" 순서를 진입 경로와 무관하게 보장하는 단일 지점이다
+ * (근거는 [purgeStaleThumbnailsIfNeeded] KDoc 참조).
  */
  private suspend fun performLoadAndReconcile() {
+ purgeStaleThumbnailsIfNeeded()
  val loaded = indexStore.load() ?: indexStore.rebuildFromScan()
  val reconciled = reconcileWithFileSystem(loaded)
  _items.value = reconciled.items
