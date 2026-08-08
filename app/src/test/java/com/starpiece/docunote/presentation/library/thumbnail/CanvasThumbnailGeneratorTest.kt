@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.document.model.Orientation
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSize
@@ -52,6 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -109,6 +111,7 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CanvasThumbnailGeneratorTest : BaseTest() {
 
     private lateinit var stackFactory: ThumbnailRenderingStackFactory
@@ -219,54 +222,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     /** 72dpi A4 + 40mm margin 의 page-local contentArea clip 리터럴 (부록 A). */
     private val contentAreaClip = RectF(113.3858f, 113.3858f, 481.8898f, 728.5039f)
 
-    /**
-     * CTG-DPI-1: 배경 `drawRect` 기록 [1](흰 용지, offset 없음) + `clipRect` 가 72dpi
-     * page-local 리터럴과 일치한다.
-     *
-     * # pre-fix RED
-     *
-     * 재구성 이전 팩토리는 Robolectric density 1.0 → 160dpi 를 반환해 흰 용지가
-     * (0,0,1322.8346,1870.8661), clipRect 가 (251.9685,251.9685,1070.8661,1618.8976) 로
-     * 기록되어 본 72dpi 리터럴 단언이 실패했다.
-     */
-    @Test
-    fun CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals() {
-        val document = Document.createEmpty() // A4 Portrait + 40mm margin (PageSettings.DEFAULT)
-        val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
-
-        val backgroundRects = mutableListOf<RectF>()
-        val clipRects = mutableListOf<RectF>()
-        val canvas = mockk<Canvas>(relaxed = true)
-        every {
-            canvas.drawRect(any<Float>(), any<Float>(), any<Float>(), any<Float>(), any<Paint>())
-        } answers {
-            backgroundRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
-        }
-        every { canvas.clipRect(any<RectF>()) } answers {
-            clipRects += RectF(firstArg<RectF>())
-            true
-        }
-
-        // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
-        fitGenerator.renderToCanvas(canvas, document, stack)
-
-        // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
-        // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
-        assertThat(whitePaper.left).isWithin(0.01f).of(0f)
-        assertThat(whitePaper.top).isWithin(0.01f).of(0f)
-        assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
-        assertThat(whitePaper.bottom).isWithin(0.01f).of(841.8898f)
-
-        assertThat(clipRects).hasSize(1)
-        val clip = clipRects[0]
-        assertThat(clip.left).isWithin(0.01f).of(contentAreaClip.left)
-        assertThat(clip.top).isWithin(0.01f).of(contentAreaClip.top)
-        assertThat(clip.right).isWithin(0.01f).of(contentAreaClip.right)
-        assertThat(clip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
-    }
+    // CTG-DPI-1 (2블록 clip 모델 재봉인) 은 파일 하단 "CTG-DPI-1 / CTG-FIT-3 재봉인 /
+    // CTG-VIS-1" 절에 있다.
 
     /** id 로 텍스트·손글씨·도형·이미지 overlay 를 모두 담은 첫 페이지 문서를 만든다. */
     private fun fourModalityDocument(imageReferenceKey: String): Document {
@@ -635,16 +592,20 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * `scale(0.475122f, 0.475122f)` + `translate(0f, 138.5859f)` + 배경 `drawRect` 기록 [1]
      * == `(0,0,841.8898,595.2756)`(swap 반영).
      *
-     * contentArea `clipRect` 는 현행 파이프라인이 portrait 기준 [PageSettings.pageSize] 로만
-     * 산출하므로([LayoutEngineImpl.computeContentArea] — orientation 미반영) CTG-DPI-1 과
-     * 동일한 portrait 리터럴로 **있는 그대로** 남는다. 이 landscape 문서에서 clip 이
-     * 배경(oriented, swap 됨)과 정합하지 않는 이 상태는 전 파이프라인 orientation 정합이라는
-     * 별도 이슈 `DOCUNOTE-223` 이 다루는 잔여 과제이며, 본 가드는 기대값을 위장하지 않고
-     * 현재 상태를 그대로 스냅샷한다.
+     * 텍스트 블록 `clipRect`(contentArea) 는 현행 파이프라인이 portrait 기준
+     * [PageSettings.pageSize] 로만 산출하므로([LayoutEngineImpl.computeContentArea] —
+     * orientation 미반영) CTG-DPI-1 과 동일한 portrait 리터럴로 **있는 그대로** 남는다.
+     * element 블록 `clipRect`(page bounds) 도 [PageSize.toRectEMU] 가 orientation 을
+     * 모르는 non-swap 산식이라 **의도적으로** portrait 흰 용지 크기(0,0,595.2756,841.8898)
+     * 다 — 배경(oriented, swap 됨)과 두 clip 모두 정합하지 않는 이 상태는 전 파이프라인
+     * orientation 정합이라는 별도 이슈 `DOCUNOTE-223` 이 다루는 잔여 과제이며, 본 가드는
+     * 기대값을 위장하지 않고 현재 상태를 그대로 스냅샷한다(non-swap 고정 — oriented 로
+     * 위장 금지).
      *
      * # pre-fix RED
      *
-     * `scale`/`translate` 호출 자체 부재(β 항).
+     * `scale`/`translate` 호출 자체 부재(β 항) + clipRect 는 216 이전 1 회뿐이라 `hasSize(2)`
+     * 도 별도로 RED 다.
      */
     @Test
     fun CTG_FIT_3_landscapeA4_orientedScaleAndTranslateMatchLiterals() {
@@ -702,13 +663,19 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
         assertThat(whitePaper.bottom).isWithin(0.01f).of(595.2756f)
 
-        // contentArea clip — portrait 기준(orientation 미반영 현행 상태 스냅샷).
-        assertThat(clipRects).hasSize(1)
-        val clip = clipRects[0]
-        assertThat(clip.left).isWithin(0.01f).of(contentAreaClip.left)
-        assertThat(clip.top).isWithin(0.01f).of(contentAreaClip.top)
-        assertThat(clip.right).isWithin(0.01f).of(contentAreaClip.right)
-        assertThat(clip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+        // 2블록 clip — [0] 텍스트(contentArea, portrait 기준·orientation 미반영 현행 스냅샷) /
+        // [1] element(page bounds, non-swap — oriented 배경과 의도적 불일치, DOCUNOTE-223 잔여).
+        assertThat(clipRects).hasSize(2)
+        val textClip = clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(contentAreaClip.left)
+        assertThat(textClip.top).isWithin(0.01f).of(contentAreaClip.top)
+        assertThat(textClip.right).isWithin(0.01f).of(contentAreaClip.right)
+        assertThat(textClip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+        val elementClip = clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(pageBoundsClip.left)
+        assertThat(elementClip.top).isWithin(0.01f).of(pageBoundsClip.top)
+        assertThat(elementClip.right).isWithin(0.01f).of(pageBoundsClip.right)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(pageBoundsClip.bottom)
     }
 
     /**
@@ -732,5 +699,117 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(recorded.scaleY).isNotNull()
         val bitmapHeightPx = recorded.scaleY!! * 841.8898f
         assertThat(bitmapHeightPx).isWithin(0.01f).of(560.0f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CTG-DPI-1 / CTG-FIT-3 재봉인 (element clip = page bounds) / CTG-VIS-1 — 216
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** page-bounds clip 리터럴 (Portrait A4, 72dpi, non-swap) — [1] = element 블록 clip. */
+    private val pageBoundsClip = RectF(0f, 0f, 595.2756f, 841.8898f)
+
+    /**
+     * CTG-DPI-1: 2블록 clip 모델 재봉인 — `clipRect` 가 [1] contentArea(텍스트 블록) 다음
+     * [2] page bounds(element 블록) 순으로 정확히 2회 기록된다.
+     *
+     * # pre-fix RED
+     *
+     * 216 이전 코드는 clipRect 를 contentArea 1 회만 호출하므로 `hasSize(2)` 가 실패한다.
+     */
+    @Test
+    fun CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals() {
+        val document = Document.createEmpty() // A4 Portrait + 40mm margin (PageSettings.DEFAULT)
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val backgroundRects = mutableListOf<RectF>()
+        val clipRects = mutableListOf<RectF>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every {
+            canvas.drawRect(any<Float>(), any<Float>(), any<Float>(), any<Float>(), any<Paint>())
+        } answers {
+            backgroundRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+        }
+        every { canvas.clipRect(any<RectF>()) } answers {
+            clipRects += RectF(firstArg<RectF>())
+            true
+        }
+
+        // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
+        fitGenerator.renderToCanvas(canvas, document, stack)
+
+        // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
+        // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
+        assertThat(backgroundRects).hasSize(3)
+        val whitePaper = backgroundRects[1]
+        assertThat(whitePaper.left).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.top).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
+        assertThat(whitePaper.bottom).isWithin(0.01f).of(841.8898f)
+
+        // 2블록 clip — [0] 텍스트(contentArea) / [1] element(page bounds, D1=A non-swap).
+        assertThat(clipRects).hasSize(2)
+        val textClip = clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(contentAreaClip.left)
+        assertThat(textClip.top).isWithin(0.01f).of(contentAreaClip.top)
+        assertThat(textClip.right).isWithin(0.01f).of(contentAreaClip.right)
+        assertThat(textClip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+        val elementClip = clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(pageBoundsClip.left)
+        assertThat(elementClip.top).isWithin(0.01f).of(pageBoundsClip.top)
+        assertThat(elementClip.right).isWithin(0.01f).of(pageBoundsClip.right)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(pageBoundsClip.bottom)
+    }
+
+    /**
+     * CTG-VIS-1: 여백 존을 관통하는 element 가 real Bitmap 픽셀 상 실제로 보인다
+     * (AC1 픽셀 가시성 — P9/P14, real `Canvas(bitmap)` 주입).
+     *
+     * fixture: contentArea 밖(여백) `(300_000, 300_000)`~`(1_200_000, 1_200_000)` EMU 를
+     * 덮는 채워진 RECTANGLE(SOLID fill). 표본 px 는 그 EMU 사각형의 중심을 72dpi 로 환산한
+     * page-local 좌표를, CTG-FIT-1 이 봉인한 400×560 표면 리터럴(`scale=0.665170f`,
+     * `translate=(2.0202f, 0f)`) 로 표면 px 로 환산해 산출한다 — production 산식 재호출 아님.
+     *
+     * # pre-fix RED
+     *
+     * 현행 contentArea 단독 clip 이 여백 사각형을 실제로 잘라 표본 픽셀이 흰 용지 색으로
+     * 남는다(RED). page-bounds 블록 도입 후 채움 색이 관측된다(GREEN).
+     */
+    @Test
+    fun CTG_VIS_1_marginElement_visibleInRealPixels() {
+        val marginRect = ShapeElement(
+            id = ElementId("shape-ctg-vis-1"),
+            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(300_000, 300_000), PointEMU(1_200_000, 1_200_000))
+            ),
+            style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(marginRect),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // 채워진 사각형의 중심(EMU 750_000, 750_000) → 72dpi page-local px → CTG-FIT-1 표면 px.
+        val samplePageLocalXPx = CoordinateSystem.emuToPixel(750_000L, 72f)
+        val samplePageLocalYPx = CoordinateSystem.emuToPixel(750_000L, 72f)
+        val sampleSurfaceX = (samplePageLocalXPx * 0.665170f + 2.0202f).toInt()
+        val sampleSurfaceY = (samplePageLocalYPx * 0.665170f).toInt()
+
+        fitGenerator.renderToCanvas(canvas, document, stack)
+
+        val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
+        bitmap.recycle()
+
+        assertThat(samplePixel).isNotEqualTo(Color.WHITE)
     }
 }
