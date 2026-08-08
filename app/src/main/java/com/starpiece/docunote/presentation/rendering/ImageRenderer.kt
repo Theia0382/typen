@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 /**
  * 이미지 sub-renderer interface.
  *
- * # 책임 (Renderer spec v0.1 §11.3)
+ * # 책임 (Renderer spec v0.11 §11.3)
  *
  * Page-First Domain Model 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. .dnote 의 `media/` 첨부 자원 (PNG / JPEG 등) 을 [Canvas] 에 그리는 책임을
@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  *
  * # 도메인 명명 — `ImageRenderer`
  *
- * 약식 식별자 사용 금지. Renderer spec v0.1 §11.3 의 도메인 명명 강제.
+ * 약식 식별자 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
  *
  * # 패키지 분리 주의 (DRY 정책)
  *

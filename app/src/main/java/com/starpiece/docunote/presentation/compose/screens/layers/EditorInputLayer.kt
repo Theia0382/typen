@@ -2120,8 +2120,11 @@ internal fun executeElementDrag(
  * 항상 현 owner page 안에 머물러 ephemeral 렌더 레이어의 owner pageTop 주입과 정합한다.
  *
  * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
- * 않는다 — oversized resize element 는 owner page-local geometry 로 남아 committed clip 되는 기존
- * 동작을 유지한다.
+ * 않는다 — oversized resize element 는 owner page-local geometry 로 남아, owner page 경계에서
+ * committed clip 된다(element clip 기준은 텍스트용 contentArea 가 아니라 owner page bounds 다).
+ * 조작 중(ephemeral) 레이어는 clip 을 적용하지 않는 계약이라 드래그 중에는 page 밖 부분까지
+ * 가시이고, commit 시 page 경계에서 절단되는 시각 전환이 나타난다 — 조작 중 전체 가시를 배치
+ * 미리보기 affordance 로 유지하는 의도된 계약이다.
  *
  * 판정 소스는 element 의 **현 실제(가시) 중심**이다 — [ElementTransformController.move] 는 base
  * geometry ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제

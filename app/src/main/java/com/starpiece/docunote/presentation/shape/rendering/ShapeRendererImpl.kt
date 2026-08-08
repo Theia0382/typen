@@ -66,7 +66,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     /**
      * [ShapeRenderer] interface method.
      *
-     * # 책임 (Renderer spec v0.1 §11.3)
+     * # 책임 (Renderer spec v0.11 §11.3)
      *
      * Page-First Domain Model 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
@@ -78,7 +78,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * arrow head 합성) 에 위임 호출한다. ShapeElement 의 inline 필드
      * (shapeType / geometry / style / transform) 를 그대로 사용한다.
      *
-     * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
+     * # mediaContext 흡수 (Renderer spec v0.11 §3.2 / §11.4)
      *
      * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.

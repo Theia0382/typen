@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 /**
  * 텍스트 sub-renderer interface.
  *
- * # 책임 (Renderer spec v0.1 §11.3)
+ * # 책임 (Renderer spec v0.11 §11.3)
  *
  * Page-First Domain Model 의 [Paragraph] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 책임은 다음과 같이 좁게 한정된다:
@@ -27,7 +27,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * - Page 격자 (배경 / 그림자 / 테두리) — [BackgroundRenderer] 책임
  * - 손글씨 / 도형 / 이미지 — [StrokeRenderer] / [ShapeRenderer] / [ImageRenderer] 책임
  *
- * # 좌표 계약 (Renderer spec v0.1 §11.3)
+ * # 좌표 계약 (Renderer spec v0.11 §11.3)
  *
  * - 모든 좌표는 **page-local EMU** 기준이다. 호출자 (RenderingPipeline) 가 상위 multi-page
  *   변환을 담당한다.
@@ -38,7 +38,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * # 도메인 명명 — `TextRenderer`
  *
- * 약식 식별자 (`TR`, `Renderer`) 사용 금지. Renderer spec v0.1 §11.3 의 도메인 명명 강제.
+ * 약식 식별자 (`TR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
  *
  * @see StrokeRenderer
  * @see ShapeRenderer

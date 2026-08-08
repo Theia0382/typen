@@ -520,9 +520,10 @@ class PdfExporterInstrumentedTest {
      *
      * # 의의 (D5)
      *
-     * 1 페이지 문서는 `renderPage` 의 translate(0, -0) + clipRect 가 적용되어도 첫 페이지
-     * 콘텐츠 (절대 좌표 0..pageHeightPx) 가 캔버스 0..pageHeightPx 영역과 정확히 일치하므로
-     * 회귀 발생 가능성 0. 본 테스트는 "fix 가 1 페이지 문서를 깨뜨리지 않았음" 의 회귀 0 검증.
+     * 1 페이지 문서는 `renderPage` 의 translate(0, -0) + 텍스트 블록 contentArea clip(순차
+     * 2블록 중 첫 블록)이 적용되어도 첫 페이지 콘텐츠 (절대 좌표 0..pageHeightPx) 가 캔버스
+     * 0..pageHeightPx 영역과 정확히 일치하므로 회귀 발생 가능성 0. 본 테스트는 "fix 가 1 페이지
+     * 문서를 깨뜨리지 않았음" 의 회귀 0 검증.
      */
     @Test
     fun peiPage2_singlePageDocument_rendersCorrectlyAfterFix() = runBlocking {

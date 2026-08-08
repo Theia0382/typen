@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * 매체 차이는 본 데이터 클래스로만 표현 — 캔버스 좌표 변환 트릭 사용 안 함.
  *
- * Renderer spec v0.1 §3.2 / §11.4 정합.
+ * Renderer spec v0.11 §3.2 / §11.4 정합.
  *
  * @property target 매체 종류 (Screen / Pdf / Thumbnail)
  * @property dpi 매체의 dot-per-inch. EMU → 매체 단위 변환의 유일한 스칼라.
