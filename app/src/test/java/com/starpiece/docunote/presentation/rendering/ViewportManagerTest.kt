@@ -78,7 +78,8 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
 
     /**
-     * getPageViewports: 1 페이지 단순 viewport (전체 가시).
+     * getPageViewports: 1 페이지 단순 viewport (전체 가시) — 멤버십과 `pageTopContentPx`
+     * 를 함께 봉인한다 (단일 page 는 누적 top 이 0f).
      */
     @Test
     fun `getPageViewports returns single page when fully visible`() {
@@ -100,7 +101,9 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * getPageViewports: 다중 page 가시 (2 페이지 모두 viewport 교차).
+     * getPageViewports: 다중 page 가시 (2 페이지 모두 viewport 교차) — 멤버십·순서와
+     * `pageTopContentPx` 누적 산출(2번째 page top == 첫 page 높이 리터럴)을 함께 봉인한다.
+     * 기대값은 A4 세로 높이 리터럴(10,692,000 EMU → px)이며 누적 산출점을 재유도하지 않는다.
      */
     @Test
     fun `getPageViewports returns multiple pages when viewport spans pages`() {
@@ -121,8 +124,7 @@ class ViewportManagerTest : BaseTest() {
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
         assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
-        val secondPageTopDiff = kotlin.math.abs(viewportPages[1].pageTopContentPx - firstPageHeightPx)
-        assertThat(secondPageTopDiff).isLessThan(1f)
+        assertThat(viewportPages[1].pageTopContentPx).isEqualTo(firstPageHeightPx)
     }
 
     /**
@@ -144,50 +146,6 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(1)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
-    }
-
-    /**
-     * getPageViewports: pageTopContentPx 필드 산출 정확성 봉인.
-     */
-    @Test
-    fun `getPageViewports populates pageTopContentPx as cumulative top`() {
-        val document = buildTwoPagePortraitA4Document()
-        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
-        val scrollOffsetY = firstPageHeightPx - 100f
-        val viewportSize = IntSize(width = 1000, height = 800)
-
-        val viewportPages = viewportManager.getPageViewports(
-            document = document,
-            scrollOffsetY = scrollOffsetY,
-            transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
-
-        assertThat(viewportPages).hasSize(2)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
-        val secondPageTopDiff = kotlin.math.abs(viewportPages[1].pageTopContentPx - firstPageHeightPx)
-        assertThat(secondPageTopDiff).isLessThan(1f)
-    }
-
-    /**
-     * 단일 page 의 pageTopContentPx = 0f 봉인.
-     */
-    @Test
-    fun `getPageViewports single page has pageTopContentPx zero`() {
-        val document = buildSinglePagePortraitA4Document()
-        val viewportSize = IntSize(width = 1000, height = 800)
-
-        val viewportPages = viewportManager.getPageViewports(
-            document = document,
-            scrollOffsetY = 0f,
-            transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
-
-        assertThat(viewportPages).hasSize(1)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
     }
 
     /**
@@ -295,10 +253,18 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
 
     /**
-     * T11 (culling pivot fix) — center-pivot 보정폭이 page 경계를 넘는 2-page fit-entry 에서
-     * page 멤버십을 봉인한다. OLD origin-0 culling(viewportTopContent = scrollOffsetY) 은
-     * page 2 단독을 산출하지만, center-pivot 정합 culling 은 top edge content Y 를
-     * scrollOffsetY − Py(1−s)/s 로 당겨 page 1 도 교차한다 — 멤버십 (1건 vs 2건) 이 discriminator.
+     * T11-culling (culling pivot fix) — center-pivot 보정폭이 page 경계를 넘는 2-page
+     * fit-entry 에서 page 멤버십을 봉인한다. OLD origin-0 culling(viewportTopContent =
+     * scrollOffsetY) 은 page 2 단독을 산출하지만, center-pivot 정합 culling 은 top edge
+     * content Y 를 scrollOffsetY − Py(1−s)/s 로 당겨 page 1 도 교차한다 — 멤버십 (1건 vs 2건)
+     * 이 discriminator 다.
+     *
+     * # discriminator 여유 (scrollOffsetY = H + 300f)
+     *
+     * 보정폭 400px 에 대해 여유를 300px 로 좁혀, pivot 항의 **계수** 오류까지 잡는다:
+     * `/scale` 누락 변이는 보정폭이 200px 로 줄어 top = H+100 > H → page 1 배제(RED),
+     * 보정 전무(OLD) 는 top = H+300 → 배제(RED), 정상 모델만 top = H−100 < H → 2건(GREEN).
+     * 여유가 100px 이면 `/scale` 누락 변이(top = H−100)가 GREEN 으로 생존한다.
      */
     @Test
     fun `getPageViewports centerPivotFitEntry includes page above scroll origin`() {
@@ -306,11 +272,12 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 1000, height = 800)          // Py = 400
         val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
         val scale = 0.5f                                                 // pivotShift = 400·(1−0.5)/0.5 = 400px
-        val scrollOffsetY = firstPageHeightPx + 100f                     // OLD top = H+100 > H → page 1 배제 조건
+        val scrollOffsetY = firstPageHeightPx + 300f                     // OLD top = H+300 > H → page 1 배제 조건
 
-        // fixture 전제 확인 (oracle 아님): OLD 모델은 page 1 을 배제하고 NEW 모델은 포함하는 구간.
+        // fixture 전제 확인 (oracle 아님): OLD·계수 오류 모델은 page 1 을 배제하고 정상 모델만 포함하는 구간.
         assertThat(scrollOffsetY).isGreaterThan(firstPageHeightPx)       // OLD: page 1 비교차
-        assertThat(400f * (1f - scale) / scale).isGreaterThan(100f)      // NEW: top = H−300 < H → page 1 교차
+        assertThat(400f * (1f - scale) / scale).isGreaterThan(300f)      // NEW: top = H−100 < H → page 1 교차
+        assertThat(400f * (1f - scale)).isLessThan(300f)                 // `/scale` 누락 변이: top = H+100 > H → 비교차
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
@@ -937,7 +904,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * T11 — computeInitialTransform 이 zoom 을 fit-whole center 로 덮으므로 가드가 필요함을
+     * T11-initialTransform — computeInitialTransform 이 zoom 을 fit-whole center 로 덮으므로 가드가 필요함을
      * 봉인한다 (가드 필요성 = 프로덕션 사실). 사용자 zoom (scale 2.0) 상태에서
      * computeInitialTransform 을 호출하면 fit-whole scale + 양축 중앙으로 덮어쓴다 — 따라서
      * EditorCanvas 의 가드 (userHasTransformed) 가 호출 자체를 막아야 한다.

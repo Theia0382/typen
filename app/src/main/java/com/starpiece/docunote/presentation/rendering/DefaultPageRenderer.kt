@@ -64,7 +64,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * 1. **텍스트 블록** — [LayoutEngine.computeContentArea] 로 산출한 contentArea 로 clip 한
  *    뒤 TextFlow 를 그리고 restore 한다. margin 영역 침범 방지 (defense-in-depth).
- * 2. **element 블록** — [PageSize.toRectEMU] 로 산출한 page 전체 extent 로 clip 한 뒤
+ * 2. **element 블록** — [PageSettings.pageSize] 의 `toRectEMU()` 가 주는 page 전체 extent 로 clip 한 뒤
  *    overlays 를 그리고 restore 한다. 텍스트용 margin 은 overlay 에 적용되지 않는다 —
  *    이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시된다.
  *

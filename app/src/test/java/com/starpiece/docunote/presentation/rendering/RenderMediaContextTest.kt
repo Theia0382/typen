@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * RenderMediaContext / RenderTarget / ColorSpaceHint / RenderingException 단위 테스트.
  *
- * Renderer spec v0.1 §3.2 / §11.4 / §11.5 / §11.6 / §11.7 정합 검증.
+ * Renderer spec v0.11 §3.2 / §11.4 / §11.5 / §11.6 / §11.7 정합 검증.
  *
  */
 class RenderMediaContextTest {

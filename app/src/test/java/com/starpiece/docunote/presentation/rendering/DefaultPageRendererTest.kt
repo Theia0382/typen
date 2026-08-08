@@ -347,9 +347,8 @@ class DefaultPageRendererTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * 216 이전 코드는 단일 `canvas.save()`(:136) 뒤 orphan 경로가 try 없이 throw 로
-     * 이탈해 `canvas.restore()`(:177) 가 실행되지 않는다 — `restore` verify(exactly=1) 가
-     * 0 회로 실패한다.
+     * 216 이전 코드는 단일 `canvas.save()` 뒤 orphan 경로가 try 없이 throw 로 이탈해
+     * `canvas.restore()` 가 실행되지 않았다 — `restore` verify(exactly=1) 가 0 회로 실패한다.
      */
     @Test
     fun dpr5_ephemeralPage_orphan_throwsRenderingException() {
@@ -452,11 +451,20 @@ class DefaultPageRendererTest : BaseTest() {
         assertThat(textIndex).isLessThan(restoreAfterFirstClip)
     }
 
-    /** 순서 성질 ③ — overlay dispatch 가 둘째 clip 이후(element 의 블록 2 소속, AC1). */
+    /**
+     * 순서 성질 ③ — overlay dispatch 가 둘째 clip 과 그 뒤 첫 restore **사이**(element 의
+     * 블록 2 소속, AC1).
+     *
+     * 상한(restore)이 없으면 element 블록을 열자마자 닫고 clip 밖에서 overlay 를 그리는
+     * 구현(= element 실효 무clip, page 경계 상한 소멸)이 extent·`hasSize(2)`·성질 ①②④ 를
+     * 모두 통과한다 — 성질 ②(텍스트) 가 상·하한을 다 두는 것과 대칭을 맞춘다.
+     */
     private fun assertOverlayWithinSecondBlock(events: List<String>, overlayEvent: String) {
         val secondClip = clipIndices(events)[1]
+        val restoreAfterSecondClip = restoreIndices(events).first { it > secondClip }
         val overlayIndex = events.indexOf(overlayEvent)
         assertThat(overlayIndex).isGreaterThan(secondClip)
+        assertThat(overlayIndex).isLessThan(restoreAfterSecondClip)
     }
 
     /**

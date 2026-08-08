@@ -134,9 +134,9 @@ interface RenderingPipeline {
      *
      * 호출자는 [canvas] 에 multi-page 격자 변환 (페이지 간 vertical advance) 을 미리 적용해
      * 두어야 한다. 본 메서드는 가시 [PageViewport] 별로 [renderPage] 와 동일한 page-local
-     * 합성 순서를 적용한다 — clip 정책은 [PageRenderer] 표준 구현([DefaultPageRenderer])이
-     * page 자신의 layout (텍스트 = contentArea, element = page bounds) 으로부터 산출하며,
-     * [RenderMediaContext] 는 이에 관여하지 않는다.
+     * 합성 순서를 적용한다 — clip 산출은 [PageRenderer] 표준 구현([DefaultPageRenderer])이
+     * page 자신의 layout 으로부터 수행하며(clip 모델 정의는 [DefaultPageRenderer] 의 clip
+     * 정책 절이 SSoT), [RenderMediaContext] 는 이에 관여하지 않는다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 multi-page 격자 변환 적용 상태.
      * @param document 렌더링 대상 [Document].
