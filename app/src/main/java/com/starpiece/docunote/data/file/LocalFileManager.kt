@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.file
 
 import android.content.Context
+import android.util.Log
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
@@ -12,6 +13,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,17 +30,19 @@ import java.util.UUID
  * # Hybrid SafFileBridge
  *
  * Path-only Stream API 만 제공합니다. Uri 처리 책임은 [SafFileBridge] 가 위임받아
- * 처리하며, atomic 정책 봉인은 보존됩니다.
+ * 처리하며, atomic 정책 봉인은 보존됩니다. 단, 아래 "path 목적지 원자화" 절이 설명하듯
+ * 두 클래스의 atomic 정책은 **더 이상 동일하지 않습니다** — path 모드는 목적지 원자
+ * 교체를 제공하지만 uri 모드는 ContentResolver 스트림 제약으로 제공하지 않습니다.
  *
  * Atomic 정책 봉인 메커니즘:
  * - tmp 디렉토리 / 신규 tmp 파일 발급은 [newTmpFile] / [tmpDir] (internal 가시성)
- * - [SafFileBridge] 가 동일 패키지 internal API 를 활용하여 SAF Uri 흐름에서도 동일 atomic
- * 정책을 적용 → SSoT 보존
+ * - [SafFileBridge] 가 동일 패키지 internal API 를 활용하여 SAF Uri 흐름에서도 tmp
+ * 스테이징 절차를 재사용 — 단 목적지 교체 단계는 [SafFileBridge] 고유 정책을 따릅니다
  *
  * # MVP 기능
  * - 앱 전용 내부 저장소 사용
  * - 기본 디렉터리: `/data/data/[package]/files/library/`
- * - Atomic Write (cache tmp + 복사 패턴)
+ * - Atomic Write (cache tmp + 목적지 원자 교체)
  * - Stream 기반 I/O (ByteArray 메모리 적재 회피)
  * - 자동 디렉터리 생성
  * - 저장 공간 확인
@@ -50,11 +56,19 @@ import java.util.UUID
  *
  * 별도 마이그레이션 코드는 두지 않습니다 (기존 사용자 데이터 없음).
  *
- * # Atomic Write 알고리즘
+ * # Atomic Write 알고리즘 — path 목적지 원자화
  *
  * 1. `context.cacheDir/dnote-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
- * 2. tmp 파일을 사용자 path로 복사
- * 3. 정상 시 tmp 파일 즉시 삭제, 실패 시 tmp 파일 보존
+ * 2. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
+ * (동일 디렉터리 내 rename — `ATOMIC_MOVE` 미지원 파일시스템에서는
+ * `REPLACE_EXISTING` 단독 move 로 폴백)
+ * 3. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
+ * 실패(writer 예외 / 디스크 부족 / move 실패) 시에는 tmp 를 삭제하지 않고 보존
+ *
+ * rename 은 목적지에 대해 원자적입니다 — 읽기 측(reader)은 어느 시점에도 빈 파일이나
+ * 부분적으로 쓰인 파일을 보지 않습니다(구 값 전체 또는 신 값 전체만 관측). 이전의
+ * "tmp 를 목적지로 복사" 방식은 목적지 `FileOutputStream` 오픈 시점에 즉시 truncate 가
+ * 일어나 복사 도중 reader 가 빈/부분 내용을 볼 수 있는 창(window)이 있었습니다.
  *
  * # 추가
  * - Storage Access Framework 추가 통합
@@ -70,6 +84,10 @@ import java.util.UUID
 class LocalFileManager(
  private val context: Context
 ) : FileManager {
+
+ private companion object {
+ private const val TAG = "LocalFileManager"
+ }
 
  /**
  * 기본 저장 디렉터리
@@ -103,7 +121,7 @@ class LocalFileManager(
  }
 
  val tmp = newTmpFile()
- var copied = false
+ var moved = false
  try {
  // 1) tmp에 writer 결과 작성 (자동 close)
  FileOutputStream(tmp).use { os ->
@@ -112,6 +130,8 @@ class LocalFileManager(
  }
 
  // 2) 디스크 풀 사전 체크 (path는 usableSpace 사용 가능)
+ // rename 은 동일 볼륨 내 이동이라 추가 공간이 원리상 불요하나, 공개
+ // InsufficientStorageException 계약과 기존 가드를 보존하는 방어적 체크로 유지한다.
  val available = targetFile.parentFile?.usableSpace ?: 0L
  val tmpSize = tmp.length()
  if (available < tmpSize) {
@@ -122,31 +142,52 @@ class LocalFileManager(
  )
  }
 
- // 3) tmp → 사용자 path 복사
+ // 3) tmp → 사용자 path 목적지 원자 교체 (rename). 성공 시 tmp 는 목적지로
+ // 옮겨져 그 자리에 남지 않으므로 별도 삭제가 불필요하다.
  try {
- FileInputStream(tmp).use { input ->
- FileOutputStream(targetFile).use { out ->
- input.copyTo(out)
- out.flush()
- }
- }
+ moveAtomically(tmp, targetFile)
  } catch (e: InsufficientStorageException) {
  throw e
  } catch (e: java.io.IOException) {
  throw IOException(
- "Failed to copy temporary file to target: $path. " +
+ "Failed to move temporary file to target: $path. " +
  "Temporary file preserved at: ${tmp.absolutePath}",
  e
  )
  }
 
- copied = true
+ moved = true
  } finally {
- // 정상 시 즉시 삭제, 실패 시 보존
- if (copied) {
- tmp.delete()
+ // moved 는 실패 계약의 판정 축이다: true 면 move 가 tmp 를 target 으로
+ // 소비(rename)해 tmp 는 이미 그 자리에 없다 — 정리할 것이 없다.
+ // false 면 writer 예외 / 디스크 부족 / move 실패 중 하나이고, tmp 는
+ // 어떤 경우에도 삭제하지 않는다 (복구 경로 제공 — 공개 실패 계약).
+ if (!moved) {
+ Log.d(TAG, "writeAtomic failed, tmp preserved for recovery: ${tmp.absolutePath}")
  }
  }
+ }
+ }
+
+ /**
+ * tmp 파일을 target 위치로 원자 교체(rename)한다.
+ *
+ * `ATOMIC_MOVE` 를 우선 시도하고, 파일시스템이 이를 지원하지 않으면
+ * (`AtomicMoveNotSupportedException`) `REPLACE_EXISTING` 단독 move 로 폴백한다.
+ * tmp(cacheDir)와 target(filesDir)은 Android·Robolectric 양쪽에서 동일 파일시스템
+ * 위에 있으므로 정상 경로에서는 `ATOMIC_MOVE` 가 성립한다 — 폴백은 방어적 안전망이다.
+ */
+ private fun moveAtomically(tmp: File, target: File) {
+ try {
+ Files.move(
+ tmp.toPath(),
+ target.toPath(),
+ StandardCopyOption.REPLACE_EXISTING,
+ StandardCopyOption.ATOMIC_MOVE
+ )
+ } catch (e: AtomicMoveNotSupportedException) {
+ Log.w(TAG, "ATOMIC_MOVE unsupported for ${tmp.absolutePath} -> ${target.absolutePath}, falling back to non-atomic move", e)
+ Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
  }
  }
 
