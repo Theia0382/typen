@@ -50,9 +50,12 @@ class FakeThumbnailGenerator(
 ) : ThumbnailGenerator {
 
     /**
-     * 본 fake 가 [generate] 호출을 받은 outputFile 목록 (호출 순서 보존).
+     * 본 fake 가 [generate] 를 **완료**(파일 쓰기 성공)한 outputFile 목록 (완료 순서 보존).
      *
-     * 테스트는 이 목록을 검증하여 "특정 itemId 에 대해 썸네일 생성이 시도되었는가" 를 확인할 수 있다.
+     * 진입 시점이 아니라 완료 시점에 기록한다 — 진입 시점 기록은 "호출이 시작됨" 만 보장하고
+     * "파일이 실제로 준비됨" 을 보장하지 않아, 이 목록을 폴링 배리어로 쓰는 소비자에게
+     * 조기 만족(파일 쓰기 완료 전 관측)을 재생산시킬 수 있다. 테스트는 이 목록을 검증하여
+     * "특정 itemId 에 대해 썸네일 생성이 완료되었는가" 를 확인할 수 있다.
      */
     private val _invocations: MutableList<File> = mutableListOf()
     val invocations: List<File> get() = _invocations.toList()
@@ -65,11 +68,11 @@ class FakeThumbnailGenerator(
     private val webpMagic: ByteArray = byteArrayOf(0x52, 0x49, 0x46, 0x46) // R I F F
 
     override suspend fun generate(document: Document, outputFile: File): Boolean {
-        _invocations.add(outputFile)
         if (!shouldSucceed) return false
 
         outputFile.parentFile?.mkdirs()
         outputFile.writeBytes(webpMagic)
+        _invocations.add(outputFile)
         return true
     }
 

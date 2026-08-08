@@ -22,6 +22,7 @@ import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -177,6 +178,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
 
  @After
  fun cleanup() {
+ applicationScope.cancel()
  try {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  File(context.filesDir, "library").deleteRecursively()
@@ -239,6 +241,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo("Untitled")
+ newScope.cancel()
  }
 
  // ────────────────────────────────────────────────────────────────
@@ -275,6 +278,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo(item.displayName)
+ newScope.cancel()
  }
 
  // ────────────────────────────────────────────────────────────────
@@ -327,6 +331,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo("새 이름")
+ newScope.cancel()
  }
 
  // ────────────────────────────────────────────────────────────────

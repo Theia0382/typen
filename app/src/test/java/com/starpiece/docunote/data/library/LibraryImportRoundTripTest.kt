@@ -21,6 +21,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -189,6 +190,7 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  @After
  fun cleanup() {
+ applicationScope.cancel()
  try {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  File(context.filesDir, "library").deleteRecursively()
@@ -404,6 +406,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  val list = newRepository.observeAll().first()
  assertThat(list).hasSize(1)
  assertThat(list.first().id).isEqualTo(originalItem.id)
+ newScope.cancel()
  }
 
  // ════════════════════════════════════════════════════════════════

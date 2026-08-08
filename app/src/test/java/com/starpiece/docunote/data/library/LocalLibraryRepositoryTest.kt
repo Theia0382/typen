@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -100,6 +101,22 @@ class LocalLibraryRepositoryTest : BaseTest() {
  private lateinit var defaultFileNameGenerator: DefaultFileNameGenerator
  private lateinit var pdfExporter: PdfExporter
  private lateinit var repository: LocalLibraryRepository
+
+ /**
+  * 썸네일 생성 코루틴의 결정화된 디스패처 — 이 클래스 인스턴스(JUnit4: 테스트 메서드당 1개)
+  * 전용 [kotlinx.coroutines.test.TestCoroutineScheduler] 를 소유한다.
+  *
+  * [repository](주 인스턴스) 와 순차 재시작 시뮬레이션(`newRepo`) 생성에 주입해 그 launch 순서를
+  * `runTest(testDispatcher)` 의 스케줄러 위로 결정화한다 — 진짜 동시성(real thread race)을
+  * 검증하는 테스트(T25 `raceRepo` / LLR-S3-1a `serializingRepo` / LLR-ET-4 `delayedRepo`)는
+  * 의도적으로 기본값(`Dispatchers.Default`, 실 스레드)을 유지해 주입하지 않는다.
+  *
+  * 결정성의 1차 근거는 여전히 [LocalLibraryRepository.awaitThumbnailIdle] 의 실완료 join 이다 —
+  * `applicationScope` 자체가 `Dispatchers.IO` 이고 하위 계층([LibraryIndexStore.save] 등)에
+  * 하드코딩된 `withContext(Dispatchers.IO)` 가 잔존해 가상 시간이 전체 경로를 지배하지 않기
+  * 때문이다. 본 디스패처 주입은 launch 시작 시점의 스레드·순서만 결정화한다.
+  */
+ private val testDispatcher = StandardTestDispatcher()
 
  /** 가짜 ThumbnailGenerator 가 생성을 시도한 itemId 목록 (T21~T25 검증) */
  private val generatedThumbnailFiles = mutableListOf<File>()
@@ -207,6 +224,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ thumbnailDispatcher = testDispatcher,
  )
  }
 
@@ -257,7 +275,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T1: createDocument → 파일 생성 + observeAll Flow에 항목 추가 */
  @Test
- fun createDocument_createsFileAndAddsToFlow() = runTest {
+ fun createDocument_createsFileAndAddsToFlow() = runTest(testDispatcher) {
  val item = repository.createDocument()
 
  assertThat(item.id).isNotEmpty()
@@ -285,7 +303,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T2: observeAll Flow emit 검증 */
  @Test
- fun observeAll_emitsCurrentValueImmediately() = runTest {
+ fun observeAll_emitsCurrentValueImmediately() = runTest(testDispatcher) {
  val emptyList = repository.observeAll().first()
  assertThat(emptyList).isEmpty()
 
@@ -297,7 +315,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T3: get(id) → 정확한 LibraryItem 반환 */
  @Test
- fun get_returnsCorrectItem() = runTest {
+ fun get_returnsCorrectItem() = runTest(testDispatcher) {
  val created = repository.createDocument(displayName = "테스트 문서")
 
  val retrieved = repository.get(created.id)
@@ -311,7 +329,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T4: get(잘못된 id) → null 반환 */
  @Test
- fun get_returnsNullForUnknownId() = runTest {
+ fun get_returnsNullForUnknownId() = runTest(testDispatcher) {
  repository.createDocument()
 
  val retrieved = repository.get("non-existent-uuid")
@@ -321,7 +339,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T5: delete(id) → 파일 삭제 + 인덱스 갱신 */
  @Test
- fun delete_removesFileAndItem() = runTest {
+ fun delete_removesFileAndItem() = runTest(testDispatcher) {
  val item = repository.createDocument()
  assertThat(File(item.sourceUri).exists()).isTrue()
 
@@ -335,7 +353,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T11: delete(존재하지 않는 id) → false */
  @Test
- fun delete_returnsFalseForUnknownId() = runTest {
+ fun delete_returnsFalseForUnknownId() = runTest(testDispatcher) {
  val item = repository.createDocument()
 
  val result = repository.delete("non-existent-uuid")
@@ -347,7 +365,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T12: delete(이미 파일이 삭제된 경우) → true (멱등성) */
  @Test
- fun delete_returnsTrueWhenFileAlreadyDeleted() = runTest {
+ fun delete_returnsTrueWhenFileAlreadyDeleted() = runTest(testDispatcher) {
  val item = repository.createDocument()
 
  File(item.sourceUri).delete()
@@ -361,7 +379,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T6: rename(id) → displayName + modifiedAt 갱신, sourceUri 불변 */
  @Test
- fun rename_updatesDisplayNameAndModifiedAt() = runTest {
+ fun rename_updatesDisplayNameAndModifiedAt() = runTest(testDispatcher) {
  val original = repository.createDocument(displayName = "원본")
  val originalSourceUri = original.sourceUri
  val originalCreatedAt = original.createdAt
@@ -380,7 +398,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T9: rename(존재하지 않는 id) → false */
  @Test
- fun rename_returnsFalseForUnknownId() = runTest {
+ fun rename_returnsFalseForUnknownId() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "원본")
 
  val result = repository.rename("non-existent-uuid", "새 이름")
@@ -397,7 +415,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * Thread.sleep(1100) 회피 코드 제거 (테스트 속도 개선).
  */
  @Test
- fun createDelete_multipleDocuments_maintainsConsistency() = runTest {
+ fun createDelete_multipleDocuments_maintainsConsistency() = runTest(testDispatcher) {
  val item1 = repository.createDocument(displayName = "문서 1")
  val item2 = repository.createDocument(displayName = "문서 2")
  val item3 = repository.createDocument(displayName = "문서 3")
@@ -423,7 +441,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T10: createDocument에서 .dnote 직렬화 실패 → 인덱스에 추가되지 않음 */
  @Test
- fun createDocument_whenSaveFails_doesNotAddToIndex() = runTest {
+ fun createDocument_whenSaveFails_doesNotAddToIndex() = runTest(testDispatcher) {
  // baseDir 을 readonly 로 만들어 writeAtomic 실패 유도 — Robolectric 환경에서는 어렵다.
  // 대신 documentRepository.createDocument 가 throw 하도록 변경.
  coEvery { documentRepository.createDocument() } throws
@@ -446,7 +464,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T13: createDocument 후 디스크 인덱스 파일 존재 + 항목 포함 */
  @Test
- fun T13_createDocument_persistsToIndexFile() = runTest {
+ fun T13_createDocument_persistsToIndexFile() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T13 문서")
 
  // 인덱스 파일이 디스크에 존재
@@ -463,7 +481,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * T14: 앱 재시작 시뮬레이션 (Repository 재생성) → 이전 항목 복원.
  */
  @Test
- fun T14_restartRestoresItems() = runTest {
+ fun T14_restartRestoresItems() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T14 문서")
  val originalId = item.id
 
@@ -487,6 +505,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo("T14 문서")
  assertThat(restored.id).isEqualTo(originalId)
+ newScope.cancel()
  }
 
  /**
@@ -496,7 +515,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * displayName 까지 복원되어야 함
  */
  @Test
- fun T15_corruptedIndex_recoversFromDnoteScan() = runTest {
+ fun T15_corruptedIndex_recoversFromDnoteScan() = runTest(testDispatcher) {
  // Given: 정상 createDocument → 인덱스 + .dnote 모두 존재
  val item = repository.createDocument(displayName = "T15 복구 대상")
  assertThat(File(item.sourceUri).exists()).isTrue()
@@ -525,11 +544,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(restored).isNotNull()
  assertThat(restored!!.id).isEqualTo(item.id)
  assertThat(restored.displayName).isEqualTo("T15 복구 대상")
+ newScope.cancel()
  }
 
  /** T16: Missing 파일 자동 제거 (인덱스 O, 디스크 X) */
  @Test
- fun T16_missingFile_removedFromIndex() = runTest {
+ fun T16_missingFile_removedFromIndex() = runTest(testDispatcher) {
  // Given: createDocument 후 .dnote 파일을 외부에서 삭제 (인덱스에는 남음)
  val item = repository.createDocument(displayName = "T16 사라진 파일")
  File(item.sourceUri).delete()
@@ -554,13 +574,14 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNull()
  assertThat(newRepo.observeAll().first()).isEmpty()
+ newScope.cancel()
  }
 
  /**
  * T17: Orphan 파일 자동 추가 (디스크 O, 인덱스 X).
  */
  @Test
- fun T17_orphanFile_absorbedIntoIndex() = runTest {
+ fun T17_orphanFile_absorbedIntoIndex() = runTest(testDispatcher) {
  // Given: 인덱스 외부에서 .dnote 파일을 직접 작성 (orphan)
  val orphanId = "550e8400-e29b-41d4-a716-446655440777"
  val orphanFileName = fileManager.generateLibraryFileName(orphanId)
@@ -592,11 +613,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo("T17 Orphan")
  assertThat(restored.sourceUri).isEqualTo(orphanFile.absolutePath)
+ newScope.cancel()
  }
 
  /** T18: displayName 복구 (manifest) — T15/T17 에 통합 검증되어 있으나 명시적으로 분리 */
  @Test
- fun T18_displayNamePersistedInManifest() = runTest {
+ fun T18_displayNamePersistedInManifest() = runTest(testDispatcher) {
  // Given
  val item = repository.createDocument(displayName = "T18 manifest displayName")
 
@@ -626,13 +648,14 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val items = newRepo.observeAll().first()
  assertThat(items).hasSize(1)
  assertThat(items[0].displayName).isEqualTo("T18 manifest displayName")
+ newScope.cancel()
  }
 
  /**
  * T19: rename 시 manifest + 인덱스 동시 갱신.
  */
  @Test
- fun T19_renameUpdatesManifestAndIndex() = runTest {
+ fun T19_renameUpdatesManifestAndIndex() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T19 원본")
 
  repository.rename(item.id, "T19 변경됨")
@@ -660,6 +683,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo("T19 변경됨")
+ newScope.cancel()
  }
 
  // ================================================================
@@ -668,11 +692,11 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T21: createDocument 후 백그라운드 썸네일 생성 → eventually thumbnailUri 갱신 */
  @Test
- fun T21_createDocument_eventuallySetsThumbnailUri() = runTest {
+ fun T21_createDocument_eventuallySetsThumbnailUri() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T21 썸네일")
 
- // 백그라운드 launch 완료 대기 (applicationScope = Dispatchers.IO)
- awaitThumbnailRegistered(item.id)
+ // 백그라운드 생성 Job 완료 대기 — polling 이 아니라 실완료 join.
+ repository.awaitThumbnailIdle()
 
  val updated = repository.get(item.id)
  assertThat(updated).isNotNull()
@@ -684,16 +708,22 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(thumbFile.exists()).isTrue()
  }
 
- /** T22: saveDocument → thumbnailUri 갱신 + 인덱스 영속화 (썸네일/인덱스 갱신 흐름 보존) */
+ /**
+  * T22: saveDocument → thumbnailUri 갱신 + 인덱스 영속화 (썸네일/인덱스 갱신 흐름 보존).
+  *
+  * create → [LocalLibraryRepository.awaitThumbnailIdle] → save → 재차 idle 대기 →
+  * 조회/인덱스 실내용 단언. `awaitThumbnailIdle` 이 join 하는 Job 완료는 `indexStore.save`
+  * 완료를 포함하므로(같은 mutex 블록 안에서 순차 수행) 배리어-검증 간극이 없다.
+  */
  @Test
- fun T22_saveDocument_updatesIndex() = runTest {
+ fun T22_saveDocument_updatesIndex() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T22 저장")
- awaitThumbnailRegistered(item.id)
+ repository.awaitThumbnailIdle()
 
  // 새 Document 로 다시 저장 (본문 write + 썸네일 갱신 시뮬레이션)
  val newDoc = Document.createEmpty()
  repository.saveDocument(item.id, newDoc)
- awaitThumbnailGenerationCount(2) // createDocument + saveDocument
+ repository.awaitThumbnailIdle()
 
  val updated = repository.get(item.id)
  assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
@@ -705,9 +735,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T23: delete 시 썸네일 파일 + 메모리 캐시 정리 */
  @Test
- fun T23_delete_cleansThumbnailFileAndCache() = runTest {
+ fun T23_delete_cleansThumbnailFileAndCache() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T23 삭제")
- awaitThumbnailRegistered(item.id)
+ repository.awaitThumbnailIdle()
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val thumbFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
@@ -727,12 +757,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T24: 생성 실패 시 thumbnailUri null 유지 (lazy fallback) */
  @Test
- fun T24_generationFailure_keepsThumbnailUriNull() = runTest {
+ fun T24_generationFailure_keepsThumbnailUriNull() = runTest(testDispatcher) {
  thumbnailGenerateResult = false // fake 가 false 반환
 
  val item = repository.createDocument(displayName = "T24 실패")
- // 백그라운드 launch 완료 대기 (실패 시에도 generatedThumbnailFiles 에는 추가됨)
- awaitThumbnailGenerationCount(1)
+ // 백그라운드 생성 Job 완료 대기 (실패 반환이어도 Job 자체는 정상 완료됨)
+ repository.awaitThumbnailIdle()
 
  val stored = repository.get(item.id)
  assertThat(stored).isNotNull()
@@ -741,7 +771,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T25: 생성 도중 delete race → orphan 썸네일 파일 정리 */
  @Test
- fun T25_deleteRaceCleansOrphanThumbnail() = runTest {
+ fun T25_deleteRaceCleansOrphanThumbnail() = runTest(testDispatcher) {
  // 느린 생성 시뮬레이션을 위해 직접 generator 교체
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val orphanFiles = mutableListOf<File>()
@@ -828,9 +858,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 에 정확한 인자로 위임함을 고정. 본문 write 호출이 빠지면 RED.
  */
  @Test
- fun S5_1_saveDocument_delegatesBodyWrite() = runTest {
+ fun S5_1_saveDocument_delegatesBodyWrite() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "S5-1 위임")
- awaitThumbnailRegistered(item.id)
+ repository.awaitThumbnailIdle()
 
  val newDoc = documentWithText("s5-1-doc", "S5-1 본문")
  repository.saveDocument(item.id, newDoc)
@@ -847,7 +877,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 본문 영속화 선행 불변식 — 순서가 뒤집히면 RED.
  */
  @Test
- fun S5_2_saveDocument_bodyWriteBeforeThumbnail() = runTest {
+ fun S5_2_saveDocument_bodyWriteBeforeThumbnail() = runTest(testDispatcher) {
  // 호출 순서 기록 — 본문 write 위임 / 썸네일 생성 양쪽을 동일 리스트에 캡처.
  // 별도 generator 를 주입한 전용 repo 로 순서를 관찰한다.
  val order = mutableListOf<String>()
@@ -871,11 +901,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ thumbnailDispatcher = testDispatcher,
  )
 
  val item = orderingRepo.createDocument(displayName = "S5-2 순서")
- // createDocument 의 썸네일 생성 완료 대기 후 순서 기록 리셋
- awaitOrderContains(order, "thumbnail")
+ // createDocument 의 썸네일 생성 완료(실완료 join) 대기 후 순서 기록 리셋
+ orderingRepo.awaitThumbnailIdle()
  order.clear()
 
  // 본문 write 위임을 순서 리스트에 기록 (sourceUri 직렬화 유지)
@@ -888,8 +919,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  orderingRepo.saveDocument(item.id, documentWithText("s5-2-doc", "S5-2 본문"))
 
- // 썸네일 생성 완료까지 대기 (fire-and-forget idle barrier — polling-await)
- awaitOrderContains(order, "thumbnail")
+ // 썸네일 생성 완료까지 대기 (실완료 join idle barrier)
+ orderingRepo.awaitThumbnailIdle()
 
  // 본문 write 가 썸네일 생성보다 선행 (R5 불변식)
  val firstBodyWrite = order.indexOf("body-write")
@@ -903,10 +934,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * S5-3 (AC4-a no-op): 존재하지 않는 itemId 로 `saveDocument` 시 본문 write 미수행 (no-op).
  */
  @Test
- fun S5_3_saveDocument_unknownItemIsNoOp() = runTest {
+ fun S5_3_saveDocument_unknownItemIsNoOp() = runTest(testDispatcher) {
  // createDocument 로 1개 항목 + sourceUri write 1회 발생
  val item = repository.createDocument(displayName = "S5-3 noop")
- awaitThumbnailRegistered(item.id)
+ repository.awaitThumbnailIdle()
  val genCountBefore = generatedThumbnailFiles.size
 
  repository.saveDocument("non-existent-uuid", documentWithText("s5-3-doc", "무시"))
@@ -922,9 +953,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 편집 내용이 복원됨. 본문 write 는 동기(await) 이므로 idle barrier 불요.
  */
  @Test
- fun S5_4_saveDocument_persistsBodyRoundTrip() = runTest {
+ fun S5_4_saveDocument_persistsBodyRoundTrip() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "S5-4 라운드트립")
- awaitThumbnailRegistered(item.id)
+ repository.awaitThumbnailIdle()
 
  val edited = documentWithText("s5-4-doc", "편집된 본문 내용")
  repository.saveDocument(item.id, edited)
@@ -940,18 +971,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * S5-5 (AC3): `saveDocument` 의 본문 write 가 기존 썸네일 / 인덱스 갱신 흐름을 깨지 않음.
- * fire-and-forget `launchThumbnailGeneration` 완료를 idle barrier(polling-await)로 명시 대기.
+ * fire-and-forget `launchThumbnailGeneration` 완료를 실완료 join idle barrier 로 명시 대기.
  */
  @Test
- fun S5_5_saveDocument_thumbnailAndIndexRegressionZero() = runTest {
+ fun S5_5_saveDocument_thumbnailAndIndexRegressionZero() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "S5-5 회귀0")
- awaitThumbnailRegistered(item.id)
- val genCountBefore = generatedThumbnailFiles.size
+ repository.awaitThumbnailIdle()
 
  repository.saveDocument(item.id, documentWithText("s5-5-doc", "S5-5 본문"))
 
- // 썸네일 재생성 launch 완료 대기 (createDocument + saveDocument = +1)
- awaitThumbnailGenerationCount(genCountBefore + 1)
+ // 썸네일 재생성 launch 완료 대기 (createDocument + saveDocument 순차 join)
+ repository.awaitThumbnailIdle()
 
  // thumbnailUri 인덱스 갱신 보존
  val updated = repository.get(item.id)
@@ -974,14 +1004,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * - 메모리 캐시가 itemId 기준으로 무효화되고 ([ThumbnailCache.remove])
  * - [LibraryItem.thumbnailUpdatedAt] 이 재생성 시각으로 갱신된다.
  *
- * [LocalLibraryRepository.awaitThumbnailIdle] (본 Stage 신설)로 생성 완료를 정확히
- * 대기한다 — [awaitThumbnailGenerationCount] 는 generate() 호출 **진입** 시점만 관측하므로
- * (완료가 아님) 그 뒤 캐시 무효화·인덱스 갱신 mutex 블록 실행 전에 assertion 이 실행되는
- * race 가 있다 (최초 RED 관측 시 `awaitThumbnailGenerationCount` + 실 대기 조합으로 확인,
- * 본 신설 API 로 결정화).
+ * [LocalLibraryRepository.awaitThumbnailIdle] 로 생성 완료를 정확히 대기한다 — generate()
+ * 호출 **진입** 시점만 관측하는 폴링(완료가 아님) 은 그 뒤 캐시 무효화·인덱스 갱신 mutex
+ * 블록 실행 전에 assertion 이 실행되는 race 가 있어 결정성이 실완료 join API 로 확립된다.
  */
  @Test
- fun LLR_S1_1_regeneration_invalidatesCacheAndBumpsThumbnailUpdatedAt() = runTest {
+ fun LLR_S1_1_regeneration_invalidatesCacheAndBumpsThumbnailUpdatedAt() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "LLR-S1-1")
  repository.awaitThumbnailIdle()
 
@@ -1006,15 +1034,14 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * LLR-S2-1 (S2): 재생성 완료 후 [LibraryItem.modifiedAt] 이 재생성 이전 값과 동일하다
  * (보존). 썸네일 갱신은 문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다.
  *
- * [LocalLibraryRepository.awaitThumbnailIdle] (본 Stage 신설)로 생성 완료를 정확히
- * 대기한다. 최초 RED 관측 시에는 이 API 가 없어 `awaitThumbnailGenerationCount` +
- * `Dispatchers.IO` 로 전환한 실 `Thread.sleep` 조합으로 확인했다 — `runTest` 의 가상
- * 시계 위에서 `kotlinx.coroutines.delay` 는 즉시 소진되어 실제 밀리초 경계를 보장하지
- * 못하기 때문이다(현행 `maxOf(current.modifiedAt, System.currentTimeMillis())` 버그는
- * 두 생성이 같은 밀리초에 들어가면 false-green 이 난다).
+ * [LocalLibraryRepository.awaitThumbnailIdle] 로 생성 완료를 정확히 대기한다 —
+ * `Dispatchers.IO` 로 전환한 실 `Thread.sleep` 을 두 생성 사이에 끼워 넣는다.
+ * `runTest` 의 가상 시계 위에서 `kotlinx.coroutines.delay` 는 즉시 소진되어 실제 밀리초
+ * 경계를 보장하지 못하기 때문이다(현행 `maxOf(current.modifiedAt, System.currentTimeMillis())`
+ * 버그는 두 생성이 같은 밀리초에 들어가면 false-green 이 난다).
  */
  @Test
- fun LLR_S2_1_regeneration_preservesModifiedAt() = runTest {
+ fun LLR_S2_1_regeneration_preservesModifiedAt() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "LLR-S2-1")
  repository.awaitThumbnailIdle()
  val beforeModifiedAt = repository.get(item.id)!!.modifiedAt
@@ -1034,7 +1061,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * generator 로 위반을 관측한다.
  */
  @Test
- fun LLR_S3_1a_rapidSaveSerializesPerIdGeneration() = runTest {
+ fun LLR_S3_1a_rapidSaveSerializesPerIdGeneration() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val concurrentViolation = java.util.concurrent.atomic.AtomicBoolean(false)
  val inFlight = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1098,7 +1125,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 발생하지 않는다.
  */
  @Test
- fun LLR_S3_1b_cancelledScopeLaunchDoesNotThrow() = runTest {
+ fun LLR_S3_1b_cancelledScopeLaunchDoesNotThrow() = runTest(testDispatcher) {
  val cancelledScope = CoroutineScope(SupervisorJob())
  cancelledScope.cancel()
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -1126,7 +1153,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * [LibraryIndexFile.CURRENT_SCHEMA_VERSION] 변경 없이 forward-compat 이 성립함을 고정.
  */
  @Test
- fun LLR_IDX_1_loadsOldSchemaIndexWithoutThumbnailUpdatedAt() = runTest {
+ fun LLR_IDX_1_loadsOldSchemaIndexWithoutThumbnailUpdatedAt() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "LLR-IDX-1 구 스키마")
 
  // thumbnailUpdatedAt 키 자체가 없는 구 스키마 인덱스로 직접 덮어쓴다.
@@ -1167,6 +1194,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(restored!!.id).isEqualTo(item.id)
  assertThat(restored.thumbnailUpdatedAt).isNull()
  assertThat(LibraryIndexFile.CURRENT_SCHEMA_VERSION).isEqualTo(1)
+ newScope.cancel()
  }
 
  // ================================================================
@@ -1178,7 +1206,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * (fast path — 렌더 0회).
  */
  @Test
- fun LLR_ET_1_ensureThumbnail_fastPathWhenFileExists_noRegeneration() = runTest {
+ fun LLR_ET_1_ensureThumbnail_fastPathWhenFileExists_noRegeneration() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val item = repository.createDocument(displayName = "LLR-ET-1 fast-path")
  repository.awaitThumbnailIdle()
@@ -1197,7 +1225,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * LLR-ET-2: 썸네일 파일이 부재하면 문서를 로드해 생성한 뒤 그 절대 경로를 반환한다.
  */
  @Test
- fun LLR_ET_2_ensureThumbnail_generatesWhenFileAbsent_returnsPath() = runTest {
+ fun LLR_ET_2_ensureThumbnail_generatesWhenFileAbsent_returnsPath() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val item = repository.createDocument(displayName = "LLR-ET-2 부재")
  repository.awaitThumbnailIdle()
@@ -1218,7 +1246,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * LLR-ET-3: 문서 로드가 실패하면 `null` 을 반환하고, 생성 시도(렌더러 호출) 자체를 하지 않는다.
  */
  @Test
- fun LLR_ET_3_ensureThumbnail_documentLoadFailure_returnsNull() = runTest {
+ fun LLR_ET_3_ensureThumbnail_documentLoadFailure_returnsNull() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val item = repository.createDocument(displayName = "LLR-ET-3 로드 실패")
  repository.awaitThumbnailIdle()
@@ -1240,7 +1268,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 중복 트리거하지 않는다 — 전체 생성 호출 횟수가 정확히 1회로 유지된다.
  */
  @Test
- fun LLR_ET_4_ensureThumbnail_joinsInProgressJob_singleGeneration() = runTest {
+ fun LLR_ET_4_ensureThumbnail_joinsInProgressJob_singleGeneration() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val generationCount = java.util.concurrent.atomic.AtomicInteger(0)
  val delayedGenerator = object : ThumbnailGenerator {
@@ -1277,52 +1305,13 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(generationCount.get()).isEqualTo(1)
  }
 
- /** [order] 리스트에 [marker] 가 나타날 때까지 polling-await (최대 5초). */
- private suspend fun awaitOrderContains(order: List<String>, marker: String) {
- var attempts = 0
- while (attempts < 100) {
- if (order.contains(marker)) return
- kotlinx.coroutines.delay(50)
- attempts++
- }
- throw AssertionError("Order marker '$marker' not observed within 5s: $order")
- }
-
- /**
- * 백그라운드 썸네일 생성 완료 + 인덱스 갱신 대기 헬퍼.
- *
- * applicationScope 가 Dispatchers.IO 라 runTest 의 가상 시간과 격리되어 있으므로
- * 실제 polling 으로 대기한다. 최대 5초.
- */
- private suspend fun awaitThumbnailRegistered(itemId: String) {
- var attempts = 0
- while (attempts < 100) {
- val updated = repository.get(itemId)
- if (updated?.thumbnailUri != null) return
- kotlinx.coroutines.delay(50)
- attempts++
- }
- throw AssertionError("Thumbnail not registered for $itemId within 5s")
- }
-
- /** 가짜 generator 의 generate 호출 횟수가 [count] 에 도달할 때까지 대기 */
- private suspend fun awaitThumbnailGenerationCount(count: Int) {
- var attempts = 0
- while (attempts < 100) {
- if (generatedThumbnailFiles.size >= count) return
- kotlinx.coroutines.delay(50)
- attempts++
- }
- throw AssertionError("Generator call count ${generatedThumbnailFiles.size} did not reach $count within 5s")
- }
-
  /**
  * T20: 동시성 (Mutex) — 여러 createDocument 병렬.
  *
  * Mutex 직렬화로 인덱스가 손상되지 않고 모든 항목이 정상 보존되어야 함.
  */
  @Test
- fun T20_concurrentCreateDocuments_allPersisted() = runTest {
+ fun T20_concurrentCreateDocuments_allPersisted() = runTest(testDispatcher) {
  // 5개 동시 생성
  val items = (1..5).map {
  repository.createDocument(displayName = "T20 문서 $it")
@@ -1369,7 +1358,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 호출자가 InputStream 직접 보유 (file.inputStream() use 블록).
  */
  @Test
- fun T26_importFromStream_success() = runTest {
+ fun T26_importFromStream_success() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("T26 외부 문서")
  assertThat(externalFile.exists()).isTrue()
  val externalSize = externalFile.length()
@@ -1404,7 +1393,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * null 시 manifest.displayName 폴백.
  */
  @Test
- fun T26b_importFromStream_displayNamePriority() = runTest {
+ fun T26b_importFromStream_displayNamePriority() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("manifest 이름")
 
  // 호출자 displayName 명시 → manifest 무시하고 호출자 값 사용
@@ -1416,7 +1405,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T27: importFromStream 의 D3 (새 UUID) — 동일 파일 두 번 import 시 별개 항목 */
  @Test
- fun T27_importFromStream_alwaysNewUuid() = runTest {
+ fun T27_importFromStream_alwaysNewUuid() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("T27 중복 import")
 
  val first = externalFile.inputStream().use { input ->
@@ -1437,7 +1426,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T28: importFromStream 손상 .dnote → IllegalArgumentException, 인덱스 무변경 */
  @Test
- fun T28_importFromStream_corruptedDnote_throws() = runTest {
+ fun T28_importFromStream_corruptedDnote_throws() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val corruptDir = File(context.cacheDir, "external-corrupt").apply { mkdirs() }
  val corruptFile = File(corruptDir, "corrupt-${System.nanoTime()}.dnote")
@@ -1465,7 +1454,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 호출자가 OutputStream 직접 보유 (java.io.ByteArrayOutputStream / FileOutputStream use 블록).
  */
  @Test
- fun T29_exportToStream_success() = runTest {
+ fun T29_exportToStream_success() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T29 export")
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val destDir = File(context.cacheDir, "export-dest").apply { mkdirs() }
@@ -1491,7 +1480,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * ByteArrayOutputStream 으로 메모리 내에서 결과 byte 와 source 의 동일성 비교.
  */
  @Test
- fun T29b_exportToStream_byteEqual() = runTest {
+ fun T29b_exportToStream_byteEqual() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T29b byte-equal")
  val sourceBytes = File(item.sourceUri).readBytes()
 
@@ -1506,7 +1495,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T30: exportToStream 항목 부재 → false, 예외 미발생 */
  @Test
- fun T30_exportToStream_unknownId_returnsFalse() = runTest {
+ fun T30_exportToStream_unknownId_returnsFalse() = runTest(testDispatcher) {
  val baos = java.io.ByteArrayOutputStream()
 
  val result = baos.use { output ->
@@ -1520,7 +1509,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T31: createDocument 가 DefaultFileNameGenerator 위임 — generateDefault 호출 검증 */
  @Test
- fun T31_createDocument_delegatesToDefaultFileNameGenerator() = runTest {
+ fun T31_createDocument_delegatesToDefaultFileNameGenerator() = runTest(testDispatcher) {
  // 첫 호출: 빈 컬렉션 → "새 문서"
  val first = repository.createDocument()
  assertThat(first.displayName).isEqualTo("새 문서")
@@ -1532,7 +1521,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T32: createDocument 의 fileSize 측정 */
  @Test
- fun T32_createDocument_setsFileSize() = runTest {
+ fun T32_createDocument_setsFileSize() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T32 fileSize")
 
  assertThat(item.fileSize).isNotNull()
@@ -1542,7 +1531,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T33: rename 의 fileSize 갱신 — 재측정된 값 (manifest 변경으로 약간 다를 수 있음) */
  @Test
- fun T33_rename_updatesFileSize() = runTest {
+ fun T33_rename_updatesFileSize() = runTest(testDispatcher) {
  val original = repository.createDocument(displayName = "T33 short")
  val originalSize = original.fileSize
  assertThat(originalSize).isNotNull()
@@ -1558,7 +1547,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /** T34: parseManifestFromDnote 의 fileSize 자가 복구 — orphan 흡수 시 file.length() */
  @Test
- fun T34_orphan_absorbsFileSize() = runTest {
+ fun T34_orphan_absorbsFileSize() = runTest(testDispatcher) {
  // Given: 인덱스 외부에서 .dnote 파일을 직접 작성 (orphan)
  val orphanId = "550e8400-e29b-41d4-a716-446655440334"
  val orphanFileName = fileManager.generateLibraryFileName(orphanId)
@@ -1590,11 +1579,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(restored).isNotNull()
  assertThat(restored!!.fileSize).isNotNull()
  assertThat(restored.fileSize).isEqualTo(expectedSize)
+ newScope.cancel()
  }
 
  /** T35: 구 인덱스 (fileSize 부재) 호환 — schemaVersion 1 + fileSize 필드 부재 → null */
  @Test
- fun T35_legacyIndex_fileSizeNullCompat() = runTest {
+ fun T35_legacyIndex_fileSizeNullCompat() = runTest(testDispatcher) {
  // Given: createDocument → 정상 인덱스 작성됨
  val item = repository.createDocument(displayName = "T35 legacy")
 
@@ -1645,11 +1635,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val afterRename = newRepo.get(item.id)
  assertThat(afterRename!!.fileSize).isNotNull()
  assertThat(afterRename.fileSize!!).isGreaterThan(0L)
+ newScope.cancel()
  }
 
  /** T36: importFromStream 의 fileSize 측정 + 새 UUID 디스크 파일 검증 */
  @Test
- fun T36_importFromStream_setsFileSize() = runTest {
+ fun T36_importFromStream_setsFileSize() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("T36 fileSize import")
  val externalSize = externalFile.length()
 
@@ -1677,7 +1668,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * : exportToPdfUri → exportToPdfStream 시그니처 변경.
  */
  @Test
- fun LR1_exportToPdfStream_unknownId_returnsFalse() = runTest {
+ fun LR1_exportToPdfStream_unknownId_returnsFalse() = runTest(testDispatcher) {
  val baos = java.io.ByteArrayOutputStream()
 
  val result = baos.use { output ->
@@ -1705,7 +1696,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * Repository 는 위임받은 stream 을 그대로 PdfExporter 에 전달 (1:1 패턴).
  */
  @Test
- fun LR2_exportToPdfStream_success_delegatesToPdfExporter() = runTest {
+ fun LR2_exportToPdfStream_success_delegatesToPdfExporter() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "LR2 PDF export")
  val baos = java.io.ByteArrayOutputStream()
 
@@ -1734,7 +1725,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * - 검증 2: 인덱스 무변경
  */
  @Test
- fun LR3_exportToPdfStream_pdfExporterFailure_returnsFalse() = runTest {
+ fun LR3_exportToPdfStream_pdfExporterFailure_returnsFalse() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "LR3 PDF fail")
 
  // PdfExporter 실패 시뮬레이션
