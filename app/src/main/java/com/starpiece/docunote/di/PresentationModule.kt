@@ -8,7 +8,6 @@ import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
-import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 /**
@@ -40,7 +39,6 @@ import org.koin.dsl.module
  * ↑ bind
  * PdfExporterImpl (Presentation, single)
  * └── PdfRenderingStackFactory (Presentation, single)
- * ├── Context (androidContext)
  * ├── Logger (DomainModule)
  * └── FontResolver (ViewModelModule, single)
  * ```
@@ -63,7 +61,6 @@ val presentationModule = module {
  * 상태 오염을 방지합니다
  *
  * 의존성:
- * - androidContext: PositionCalculator 의존성
  * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
  * - ImageByteSourceResolver: ImageRendererImpl
@@ -71,7 +68,6 @@ val presentationModule = module {
  */
  single<PdfRenderingStackFactory> {
  PdfRenderingStackFactory(
- context = androidContext(),
  logger = get<Logger>(),
  fontResolver = get(), // PaintPool 의존성
  byteSourceResolver = get<ImageByteSourceResolver>(), // MediaBytesStore singleton
@@ -123,7 +119,6 @@ val presentationModule = module {
  * 등 Android UI primitive 의존이 본 Layer 정합. PdfRenderingStackFactory 와 동일한 패턴입니다.
  *
  * 의존성:
- * - androidContext: DPI / density 조회용
  * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
  * - ImageByteSourceResolver: ImageRendererImpl
@@ -131,7 +126,6 @@ val presentationModule = module {
  */
  single<ThumbnailRenderingStackFactory> {
  ThumbnailRenderingStackFactory(
- context = androidContext(),
  logger = get<Logger>(),
  fontResolver = get(), // PaintPool 의존성
  byteSourceResolver = get<ImageByteSourceResolver>(), // MediaBytesStore singleton

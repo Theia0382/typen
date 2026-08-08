@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
-import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
@@ -84,15 +83,12 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * # 사용 예
  *
  * ```kotlin
- * val factory = ThumbnailRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
+ * val factory = ThumbnailRenderingStackFactory(logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document)
  * stack.layoutEngine.calculateLayout(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, 표면-정합 변환은 호출자(CanvasThumbnailGenerator) 책임.
  * ```
  *
- * @property context Application [Context] — 현재 본 클래스에서 사용하는 지점이 없다
- *   (조립에 필요한 값은 전부 `targetDPI` 에서 파생). [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory]
- *   와 시그니처 대칭을 위해 보존된 파라미터다.
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  * @property byteSourceResolver [ImageByteSourceResolver] —
@@ -105,7 +101,6 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
  */
 class ThumbnailRenderingStackFactory(
-    private val context: Context,
     private val logger: Logger,
     private val fontResolver: FontResolver,
     private val byteSourceResolver: ImageByteSourceResolver,

@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.export
 
-import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
@@ -114,7 +113,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * # 사용 예
  *
  * ```kotlin
- * val factory = PdfRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
+ * val factory = PdfRenderingStackFactory(logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document)
  * stack.layoutEngine.calculateLayout(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
@@ -125,9 +124,6 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * `DEFAULT_DENSITY_DPI = 160f` 등 density 상수는 [DpiConstants.DEFAULT_DENSITY_DPI] /
  * [DpiConstants.dpiToDensity] SSoT 를 사용합니다.
  *
- * @property context Application [Context] — 현재 본 클래스에서 사용하는 지점이 없다.
- *   [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
- *   와 시그니처 대칭을 위해 보존된 파라미터다.
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  * @property byteSourceResolver [ImageByteSourceResolver] —
@@ -140,7 +136,6 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
  */
 class PdfRenderingStackFactory(
-    private val context: Context,
     private val logger: Logger,
     private val fontResolver: FontResolver,
     private val byteSourceResolver: ImageByteSourceResolver,

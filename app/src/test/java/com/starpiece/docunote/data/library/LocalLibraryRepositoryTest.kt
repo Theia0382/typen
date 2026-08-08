@@ -113,8 +113,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
   * 복구만 관측하고 썸네일을 launch 하지 않으므로 주입하지 않는다.
   *
   * 진짜 동시성(real thread race)을 검증하는 테스트(T25 `raceRepo` / LLR-S3-1a
-  * `serializingRepo` / LLR-ET-4 `delayedRepo` / LLR-PURGE-4 `newRepo`)도 의도적으로
-  * 기본값(`Dispatchers.Default`, 실 스레드)을 유지해 주입하지 않는다.
+  * `serializingRepo` / LLR-ET-4 `delayedRepo` / LLR-ET-6 `burstRepo` /
+  * LLR-PURGE-4 `newRepo`)도 의도적으로 기본값(`Dispatchers.Default`, 실 스레드)을
+  * 유지해 주입하지 않는다.
   *
   * 결정성의 1차 근거는 여전히 [LocalLibraryRepository.awaitThumbnailIdle] 의 실완료 join 이다 —
   * `applicationScope` 자체가 `Dispatchers.IO` 이고 하위 계층([LibraryIndexStore.save] 등)에
