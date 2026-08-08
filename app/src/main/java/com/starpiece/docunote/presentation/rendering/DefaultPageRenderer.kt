@@ -69,6 +69,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, `canvas.scale` 로 EMU
  * 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과 충돌한다.
  *
+ * 이 거부는 본 클래스가 EMU→px 변환 **자체**를 `canvas.scale` 로 수행하지 않는다는
+ * 것이지, 호출자가 이미 px 로 그려진 페이지 표면을 다른 표면에 맞춰 넣기 위해 추가하는
+ * 변환(예: 썸네일 생성기의 표면-정합 `translate`/`scale`, Editor 의 viewport pan/zoom)
+ * 까지 금지하는 것은 아니다 — 그런 호출자 층위 변환이 적용된 뒤에도 본 클래스는 여전히
+ * `toMediaRect` 스칼라 변환만으로 그린다(내부 산식 자체는 불변).
+ *
  * # orphan EphemeralPage 처리 (selective catch)
  *
  * [EphemeralPage] 의 부모 [PermanentPage] 가 [findParentPermanentPage] 로 lookup 되지

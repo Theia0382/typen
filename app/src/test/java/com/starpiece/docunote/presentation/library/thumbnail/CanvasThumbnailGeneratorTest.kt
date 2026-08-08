@@ -32,6 +32,9 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.document.model.Orientation
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -77,6 +80,21 @@ import java.io.File
  * - **CTG-CROP-1**: crop 적용 이미지 → `drawBitmap` 의 src Rect(crop 사상, 실 PNG 픽셀 치수
  *   기준 수기 산출 리터럴) + dst 좌표(72dpi 리터럴) 스냅샷
  *
+ * # 검증 시나리오 — 계열 β (표면 정합, fit 민감, recording-canvas oracle)
+ *
+ * mock Canvas 는 `scale`/`translate` 호출을 기록만 하고 이후 draw 인자를 변환하지 않으므로
+ * (계열 α 와 동일 전제), 계열 β 는 **기록된 `scale`/`translate` 인자 자체**만을 독립 리터럴과
+ * 대조한다 (부록 A 재계산 확정값, 400×560 구동 치수 고정).
+ *
+ * - **CTG-FIT-1**: A4 세로 → `scale(0.665170f, 0.665170f)` + `translate(2.0202f, 0f)`
+ * - **CTG-FIT-2**: A5 → `scale(0.940741f, 0.940741f)` + `translate(2.6667f, 0f)` (상한 1.0 인접,
+ *   무-clamp 확인)
+ * - **CTG-FIT-3**: Landscape A4 → oriented extent 기준 `scale(0.475122f, 0.475122f)` +
+ *   `translate(0f, 138.5859f)`. contentArea clip 은 portrait 기준으로 남는 현행 파이프라인
+ *   상태를 있는 그대로 스냅샷한다(기대값 위장 금지)
+ * - **CTG-EQ**: P1 등식 — 기록된 `scale` 인자 × 독립 리터럴 페이지 높이 == 비트맵 높이 리터럴
+ *   (리터럴×리터럴 금지, production 함수 재호출 금지)
+ *
  * # Robolectric 제약
  *
  * Robolectric 환경에서 Canvas/Bitmap 동작은 실 디바이스와 차이가 있을 수 있다.
@@ -90,6 +108,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
 
     private lateinit var stackFactory: ThumbnailRenderingStackFactory
     private lateinit var generator: CanvasThumbnailGenerator
+    private lateinit var fitGenerator: CanvasThumbnailGenerator
     private lateinit var tempDir: File
 
     @Before
@@ -113,6 +132,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             webpQuality = 85,
             dispatcher = Dispatchers.Unconfined,
         )
+        // 계열 β (CTG-FIT/CTG-EQ) 는 실 결선 구동 치수 400×560 고정(§2.14 4항) — 부록 A 리터럴 전제.
+        fitGenerator = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
         tempDir = File(context.cacheDir, "test-thumbnails").apply { mkdirs() }
     }
 
@@ -447,5 +468,222 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(dst.top).isWithin(0.01f).of(200f)
         assertThat(dst.right).isWithin(0.01f).of(300f)
         assertThat(dst.bottom).isWithin(0.01f).of(350f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CTG-FIT-1~3 / CTG-EQ — 계열 β (표면 정합, fit 민감, recording-canvas)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** overlay/paragraph 없이 [pageSettings] 만 다른 최소 문서 — fit 계산 관측 전용. */
+    private fun minimalDocument(pageSettings: PageSettings): Document {
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    /** [renderToCanvas] 가 기록한 `scale`/`translate` 인자 — 미호출이면 null (pre-fix RED 관측용). */
+    private data class RecordedTransform(
+        val scaleX: Float?,
+        val scaleY: Float?,
+        val dx: Float?,
+        val dy: Float?
+    )
+
+    /**
+     * [document]/[stack] 을 [fitGenerator] 로 구동해 기록된 `scale`/`translate` 인자를
+     * 반환한다.
+     *
+     * # 첫 호출만 기록
+     *
+     * `renderViewport`(파이프라인) 은 page advance 목적으로 자신의 `canvas.translate(0f,
+     * pageTopContentPx)` 를 한 번 더 호출한다(썸네일은 `pageTopContentPx = 0f` 라 항등).
+     * 표면-정합 변환은 그 이전, 즉 **첫 `translate`/`scale` 호출**이므로 이후 호출은 무시한다.
+     */
+    private fun recordTransform(document: Document, stack: ThumbnailRenderingStack): RecordedTransform {
+        var scaleX: Float? = null
+        var scaleY: Float? = null
+        var dx: Float? = null
+        var dy: Float? = null
+        val canvas = mockk<Canvas>(relaxed = true)
+        every { canvas.scale(any<Float>(), any<Float>()) } answers {
+            if (scaleX == null) {
+                scaleX = firstArg()
+                scaleY = secondArg()
+            }
+        }
+        every { canvas.translate(any<Float>(), any<Float>()) } answers {
+            if (dx == null) {
+                dx = firstArg()
+                dy = secondArg()
+            }
+        }
+        fitGenerator.renderToCanvas(canvas, document, stack)
+        return RecordedTransform(scaleX, scaleY, dx, dy)
+    }
+
+    /**
+     * CTG-FIT-1: A4 세로 → `scale(0.665170f, 0.665170f)` + `translate(2.0202f, 0f)`
+     * (부록 A — 세로 binding, 400×560 표면 기준).
+     *
+     * # pre-fix RED
+     *
+     * fit 적용 이전 `renderToCanvas` 는 `canvas.scale`/`canvas.translate` 를 전혀 호출하지
+     * 않는다 — 호출 자체의 부재로 결정적 RED 가 성립한다(계열 β 는 계열 α 와 달리 DPI 값과
+     * 무관하게 RED). 계열 α 의 page-local 좌표 스냅샷([CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals]
+     * 등)은 fit 도입 후에도 여전히 page-local px 를 관측하므로 GREEN 을 유지한다 — 회귀 가드로
+     * 계속 동작한다.
+     */
+    @Test
+    fun CTG_FIT_1_a4Portrait_scaleAndTranslateMatchLiterals() {
+        val document = Document.createEmpty() // A4 Portrait + 40mm margin
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.scaleX).isNotNull()
+        assertThat(recorded.scaleY).isNotNull()
+        assertThat(recorded.scaleX!!).isWithin(1e-5f).of(0.665170f)
+        assertThat(recorded.scaleY!!).isWithin(1e-5f).of(0.665170f)
+        assertThat(recorded.dx).isNotNull()
+        assertThat(recorded.dy).isNotNull()
+        assertThat(recorded.dx!!).isWithin(0.01f).of(2.0202f)
+        assertThat(recorded.dy!!).isWithin(0.01f).of(0f)
+    }
+
+    /**
+     * CTG-FIT-2: A5 → `scale(0.940741f, 0.940741f)` + `translate(2.6667f, 0f)` (부록 A —
+     * 상한 1.0 인접 케이스, 무-clamp 확인 — clamp 가 있었다면 결과가 다르지 않겠지만 clamp
+     * 상수 자체가 인자로 노출되지 않는다는 사실을 A4/A5 두 케이스로 교차 확인한다).
+     *
+     * # pre-fix RED
+     *
+     * CTG-FIT-1 과 동일 — `scale`/`translate` 호출 자체 부재.
+     */
+    @Test
+    fun CTG_FIT_2_a5Portrait_scaleAndTranslateMatchLiterals() {
+        val document = minimalDocument(
+            PageSettings(pageSize = PageSize.A5, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Portrait)
+        )
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.scaleX).isNotNull()
+        assertThat(recorded.scaleY).isNotNull()
+        assertThat(recorded.scaleX!!).isWithin(1e-5f).of(0.940741f)
+        assertThat(recorded.scaleY!!).isWithin(1e-5f).of(0.940741f)
+        assertThat(recorded.dx).isNotNull()
+        assertThat(recorded.dy).isNotNull()
+        assertThat(recorded.dx!!).isWithin(0.01f).of(2.6667f)
+        assertThat(recorded.dy!!).isWithin(0.01f).of(0f)
+    }
+
+    /**
+     * CTG-FIT-3: Landscape A4 → oriented extent(841.8898×595.2756px) 기준
+     * `scale(0.475122f, 0.475122f)` + `translate(0f, 138.5859f)` + 배경 `drawRect` 기록 [1]
+     * == `(0,0,841.8898,595.2756)`(swap 반영).
+     *
+     * contentArea `clipRect` 는 현행 파이프라인이 portrait 기준 [PageSettings.pageSize] 로만
+     * 산출하므로([LayoutEngineImpl.computeContentArea] — orientation 미반영) CTG-DPI-1 과
+     * 동일한 portrait 리터럴로 **있는 그대로** 남는다. 이 landscape 문서에서 clip 이
+     * 배경(oriented, swap 됨)과 정합하지 않는 이 상태는 전 파이프라인 orientation 정합이라는
+     * 별도 범위의 잔여 과제이며, 본 가드는 기대값을 위장하지 않고 현재 상태를 그대로 스냅샷한다.
+     *
+     * # pre-fix RED
+     *
+     * `scale`/`translate` 호출 자체 부재(β 항).
+     */
+    @Test
+    fun CTG_FIT_3_landscapeA4_orientedScaleAndTranslateMatchLiterals() {
+        val document = minimalDocument(
+            PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Landscape)
+        )
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val backgroundRects = mutableListOf<RectF>()
+        val clipRects = mutableListOf<RectF>()
+        var scaleX: Float? = null
+        var scaleY: Float? = null
+        var dx: Float? = null
+        var dy: Float? = null
+        val canvas = mockk<Canvas>(relaxed = true)
+        every {
+            canvas.drawRect(any<Float>(), any<Float>(), any<Float>(), any<Float>(), any<Paint>())
+        } answers {
+            backgroundRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+        }
+        every { canvas.clipRect(any<RectF>()) } answers {
+            clipRects += RectF(firstArg<RectF>())
+            true
+        }
+        // 첫 호출만 기록 — 파이프라인 자신의 page advance translate(0f, 0f) 는 무시(recordTransform KDoc 참조).
+        every { canvas.scale(any<Float>(), any<Float>()) } answers {
+            if (scaleX == null) {
+                scaleX = firstArg()
+                scaleY = secondArg()
+            }
+        }
+        every { canvas.translate(any<Float>(), any<Float>()) } answers {
+            if (dx == null) {
+                dx = firstArg()
+                dy = secondArg()
+            }
+        }
+
+        fitGenerator.renderToCanvas(canvas, document, stack)
+
+        assertThat(scaleX).isNotNull()
+        assertThat(scaleY).isNotNull()
+        assertThat(scaleX!!).isWithin(1e-5f).of(0.475122f)
+        assertThat(scaleY!!).isWithin(1e-5f).of(0.475122f)
+        assertThat(dx).isNotNull()
+        assertThat(dy).isNotNull()
+        assertThat(dx!!).isWithin(0.01f).of(0f)
+        assertThat(dy!!).isWithin(0.01f).of(138.5859f)
+
+        assertThat(backgroundRects).hasSize(3)
+        val whitePaper = backgroundRects[1]
+        assertThat(whitePaper.left).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.top).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
+        assertThat(whitePaper.bottom).isWithin(0.01f).of(595.2756f)
+
+        // contentArea clip — portrait 기준(orientation 미반영 현행 상태 스냅샷).
+        assertThat(clipRects).hasSize(1)
+        val clip = clipRects[0]
+        assertThat(clip.left).isWithin(0.01f).of(contentAreaClip.left)
+        assertThat(clip.top).isWithin(0.01f).of(contentAreaClip.top)
+        assertThat(clip.right).isWithin(0.01f).of(contentAreaClip.right)
+        assertThat(clip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+    }
+
+    /**
+     * CTG-EQ: P1 등식 가드 — **기록된 `scale` 인자**(production 산출) × 독립 리터럴 페이지
+     * 높이 `841.8898f` == 비트맵 높이 독립 리터럴 `560.0f` (±0.01). 리터럴×리터럴 항등식이
+     * 아니라 좌변이 실제로 recording-canvas 가 관측한 production 값이라는 점이 핵심이다.
+     * 72f DPI 파생 증명 자체는 TRSF-DPI-1 소유 — 본 가드는 세로 binding 등식만 확인한다.
+     *
+     * # pre-fix RED
+     *
+     * `scale` 이 기록되지 않아(null) 등식 비교 자체가 성립하지 않는다.
+     */
+    @Test
+    fun CTG_EQ_recordedScale_timesLiteralPageHeight_matchesBitmapHeightLiteral() {
+        val document = Document.createEmpty() // A4 Portrait — 세로 binding 케이스
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.scaleY).isNotNull()
+        val bitmapHeightPx = recorded.scaleY!! * 841.8898f
+        assertThat(bitmapHeightPx).isWithin(0.01f).of(560.0f)
     }
 }
