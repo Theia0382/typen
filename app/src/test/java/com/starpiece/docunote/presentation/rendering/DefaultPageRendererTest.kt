@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -401,12 +403,35 @@ class DefaultPageRendererTest : BaseTest() {
         val clipRects = mutableListOf<RectF>()
     }
 
+    /**
+     * [canvas] 의 `clipRect` 오버로드 전체([RectF] / 4-Float / [Rect]) 와 `clipPath` 를
+     * 관측한다 — production 이 오버로드를 바꿔도(현재는 `clipRect(RectF)` 단 1곳,
+     * [DefaultPageRenderer.withClip]) 순서 4성질 오라클이 그 clip 을 놓치지 않도록
+     * 오버로드 우회 회귀를 차단한다. 4-Float/[Rect]/`clipPath` 로 들어온 clip 은 인자
+     * 형태만 다를 뿐 같은 clip 이벤트이므로 [clipRects] extent 리스트에도 함께 쌓인다.
+     */
     private fun attachClipEventLog(canvas: Canvas): ClipEventLog {
         val log = ClipEventLog()
         every { canvas.save() } answers { log.events += "save"; 0 }
         every { canvas.restore() } answers { log.events += "restore" }
         every { canvas.clipRect(any<RectF>()) } answers {
             log.clipRects += RectF(firstArg<RectF>())
+            log.events += "clip"
+            true
+        }
+        every {
+            canvas.clipRect(any<Float>(), any<Float>(), any<Float>(), any<Float>())
+        } answers {
+            log.clipRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+            log.events += "clip"
+            true
+        }
+        every { canvas.clipRect(any<Rect>()) } answers {
+            log.clipRects += RectF(firstArg<Rect>())
+            log.events += "clip"
+            true
+        }
+        every { canvas.clipPath(any<Path>()) } answers {
             log.events += "clip"
             true
         }
@@ -570,6 +595,10 @@ class DefaultPageRendererTest : BaseTest() {
      * DPR-CLIP-3: EphemeralPage 는 overlays 가 항상 빈 리스트(I-EP1) 여도 element 블록이
      * 무조건 열린다 (P7 — 계약 균일성, fixture 종속 없는 강한 순서 oracle 성립 조건).
      *
+     * EphemeralPage 는 Editor 가 실제로 렌더하는 page 종류다 — element clip extent 리터럴을
+     * DPR-CLIP-1 과 동일하게 여기서도 봉인해, EphemeralPage 경로 자체의 extent 회귀를
+     * `hasSize(2)` 만으로 놓치지 않게 한다.
+     *
      * # pre-fix RED
      *
      * `hasSize(2)` 가 216 이전 1 회로 실패한다.
@@ -600,6 +629,11 @@ class DefaultPageRendererTest : BaseTest() {
         pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
 
         assertThat(log.clipRects).hasSize(2)
+        val elementClip = log.clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(0f)
+        assertThat(elementClip.top).isWithin(0.01f).of(0f)
+        assertThat(elementClip.right).isWithin(0.01f).of(595.2756f)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(841.8898f)
         assertNonNestedClipBlocks(log.events)
         assertBackgroundBeforeFirstClip(log.events)
     }

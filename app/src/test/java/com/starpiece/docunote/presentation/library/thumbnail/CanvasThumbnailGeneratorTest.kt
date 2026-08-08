@@ -96,6 +96,8 @@ import java.io.File
  * - **CTG-VIS-1**: 여백 존 element 가 real `Canvas(Bitmap)` 산출 픽셀에서 실제로 보인다
  *   (채움 표본 = 채움 색 / 빈 contentArea 대조 표본 = 흰 용지). 유일하게 실 Skia 클리핑
  *   결과를 직접 판정하는 가드이며, 클래스 단위 `@GraphicsMode(NATIVE)` 가 그 전제다
+ * - **CTG-VIS-2**: page 경계를 넘는 element 의 초과분이 contain-fit 좌우 여백 밴드에서
+ *   실제로 잘려 보이지 않는다(AC1 — page 경계 상한 방향의 픽셀 증거, CTG-VIS-1 과 대칭)
  *
  * # 검증 시나리오 — 계열 β (표면 정합, fit 민감, recording-canvas oracle)
  *
@@ -108,7 +110,9 @@ import java.io.File
  *   무-clamp 확인)
  * - **CTG-FIT-3**: Landscape A4 → oriented extent 기준 `scale(0.475122f, 0.475122f)` +
  *   `translate(0f, 138.5859f)`. contentArea clip 은 portrait 기준으로 남는 현행 파이프라인
- *   상태를 있는 그대로 스냅샷한다(기대값 위장 금지)
+ *   상태를 있는 그대로 스냅샷한다(기대값 위장 금지). element(page bounds) clip 블록도
+ *   배경(oriented) 과 무관하게 non-swap `(0,0,595.2756,841.8898)` 로 고정 스냅샷되며
+ *   (K3), 이 블록 리터럴은 oriented 로 위장하지 않는다
  * - **CTG-EQ**: P1 등식 — 기록된 `scale` 인자 × 독립 리터럴 페이지 높이 == 비트맵 높이 리터럴
  *   (리터럴×리터럴 금지, production 함수 재호출 금지)
  *
@@ -883,5 +887,70 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
 
         assertWithMessage("여백 element 채움 표본").that(samplePixel).isEqualTo(Color.RED)
         assertWithMessage("빈 contentArea 대조 표본").that(blankPixel).isEqualTo(Color.WHITE)
+    }
+
+    /**
+     * CTG-VIS-2: page 경계를 넘는 element 의 초과분이 real Bitmap 픽셀에서 실제로 잘려
+     * 보이지 않는다 (AC1 — page 경계 **상한** 방향의 픽셀 증거, CTG-VIS-1 의 대칭 케이스).
+     *
+     * fixture: page-local `(-78.74, 472.44)`~`(511.81, 669.29)`px 채움 RECTANGLE — page
+     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다. 우측 경계
+     * 밖(`x > 595.2756`)은 [BackgroundRendererImpl] 의 그림자(`(4,4)` ~
+     * `(pageWidth+4, pageHeight+4)`, `SHADOW_OFFSET_PX = 4f`)가 무clip 으로 먼저 깔려
+     * 있어(P2/R11) 표본이 항상 회색이 되므로, 그림자가 닿지 않는 좌측(`x < 4`)을 택했다.
+     *
+     * # 표본 좌표 산출 (독립 리터럴 — production 산식 미호출)
+     *
+     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안이자 그림자 범위
+     * `x ≥ 4` 밖) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
+     * 0f)`)로 환산하면 표면 `x ≈ 0px` — 400px 폭 안에 남는 극히 좁은 contain-fit **좌측
+     * 여백 밴드**(약 2.02px, [CanvasThumbnailGenerator.renderToCanvas] 의
+     * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
+     * 임의로 고른 값이다.
+     *
+     * # 검출력 (본 가드는 216 수정 이후 추가된 보강 가드라 pre-fix RED 대상이 아니다)
+     *
+     * element 블록 clip 하한(`page bounds` 좌측 경계)이 소멸하는 변이 — [DefaultPageRenderer]
+     * 의 element 블록 clip 을 page bounds 대신 무제한(예: 캔버스 전체)으로 여는 변이 —
+     * 에서 표본 픽셀이 [Color.RED] 로 RED 전환됨을 관측해 검출력을 확인했다(변이 미커밋,
+     * 관측 기록은 Implementation Worklog).
+     */
+    @Test
+    fun CTG_VIS_2_elementExceedingPageBounds_clippedInRealPixels() {
+        val edgeCrossingRect = ShapeElement(
+            id = ElementId("shape-ctg-vis-2"),
+            bounds = RectEMU(left = -1_000_000, top = 6_000_000, right = 6_500_000, bottom = 8_500_000),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(-1_000_000, 6_000_000), PointEMU(6_500_000, 8_500_000))
+            ),
+            style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(edgeCrossingRect),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // page 좌측 경계(x=0)를 막 벗어난 page-local 표본 → CTG-FIT-1 표면 리터럴로 환산한
+        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드, 그림자 미도달 구간)이다.
+        val marginBandPageLocalX = -3f
+        val marginBandPageLocalY = 550f
+        val bandSurfaceX = (marginBandPageLocalX * 0.665170f + 2.0202f).toInt()
+        val bandSurfaceY = (marginBandPageLocalY * 0.665170f).toInt()
+
+        fitGenerator.renderToCanvas(canvas, document, stack)
+
+        val bandPixel = bitmap.getPixel(bandSurfaceX, bandSurfaceY)
+        bitmap.recycle()
+
+        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.WHITE)
     }
 }
