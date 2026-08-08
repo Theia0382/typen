@@ -10,13 +10,8 @@ import java.io.File
  * # 책임
  *
  * - 비트맵 렌더링 없이 가짜 WEBP 헤더 (RIFF magic prefix) 만 기록하여 디스크 캐시 검증을 가능하게 한다.
- * - [generate] 의 결과 (성공/실패) 와 호출 이력을 테스트가 검증할 수 있도록 노출한다.
- *
- * # 기존 코드 인용
- *
- * 본 fake 는 [com.starpiece.docunote.data.library.LocalLibraryRepositoryTest] 의 `setup()` 내부
- * anonymous object 패턴 (Lines 154~165) 을 단일 재사용 가능한 클래스로 추출한 것이다 (DRY 적용,
- * Planning §3.3.3 의 "신규 helper 카탈로그" 참조).
+ * - [generate] 의 결과 (성공/실패) 를 테스트가 제어하고, **완료된**(파일 기록에 성공한) 호출
+ *   이력을 노출한다 — `shouldSucceed = false` 인 실패 호출은 이력에 기록되지 않는다.
  *
  * # 사용 패턴
  *
@@ -77,7 +72,7 @@ class FakeThumbnailGenerator(
     }
 
     /**
-     * 호출 이력을 초기화한다 (cleanup 시 호출 권장).
+     * 완료 호출 이력을 초기화하고 [shouldSucceed] 를 기본값으로 되돌린다 (cleanup 시 호출 권장).
      */
     fun reset() {
         _invocations.clear()

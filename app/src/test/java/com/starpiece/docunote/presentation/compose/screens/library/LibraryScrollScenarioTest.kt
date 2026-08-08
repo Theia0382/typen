@@ -56,7 +56,7 @@ import org.robolectric.annotation.Config
  *
  * - **Repository**: [InMemoryLibraryRepositoryFake] ([MutableStateFlow]) 일관 재사용,
  *   본 Stage 의 책임에 맞게 `simulateAddItem` (단일 emit) + `simulateClear` (전체 비움) 메서드만 추가.
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`.
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`.
  *
  * # Cleanup (D7)
  *

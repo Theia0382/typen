@@ -114,8 +114,14 @@ import java.util.Locale
  * # `produceState` key 구성
  *
  * `key1 = item.id, key2 = item.thumbnailUpdatedAt` — 재생성이 완료되어 `thumbnailUpdatedAt` 이
- * 갱신되면 자동 재실행하여 최신 썸네일을 다시 확보한다. (기존 `thumbnailUri` 는 [LibraryRepository
+ * 갱신되면 producer 가 자동 재실행된다. (기존 `thumbnailUri` 는 [LibraryRepository
  * .ensureThumbnail] 이 경로 자체를 반환하므로 재실행 트리거로 더 이상 쓰이지 않는다.)
+ *
+ * `produceState` 의 `value` 는 key 가 바뀌어도 보존되므로(내부 `remember` 에 key 가 없다),
+ * producer 는 재실행될 때마다 메모리 LRU 를 **다시 읽어** 현재 세대 값으로 맞춘다. 캐시가
+ * miss 면(재생성 시 Repository 가 무효화했다는 뜻) `value = null` 로 구세대 비트맵을 먼저
+ * 걷어낸 뒤 [onEnsureThumbnail] 로 최신 썸네일을 확보한다 — 이 두 절차가 없으면 갱신된
+ * 썸네일이 있어도 화면에는 구 비트맵이 그대로 남는다.
  *
  * @param item 표시 대상 라이브러리 항목
  * @param thumbnailCache 메모리 LRU 캐시 (DI by LibraryScreen)
@@ -154,8 +160,18 @@ fun LibraryItemCard(
         key1 = item.id,
         key2 = item.thumbnailUpdatedAt,
     ) {
-        // Step 1: 메모리 LRU hit — 이미 initialValue 로 반영됨
-        if (value != null) return@produceState
+        // Step 1: 메모리 LRU 재조회. `produceState` 의 value 는 key 가 바뀌어도 보존되므로
+        // (내부적으로 key 없는 remember), key 변경 시 initialValue 는 다시 반영되지 않는다.
+        // 따라서 세대가 바뀔 때마다 현재 세대의 캐시 상태를 producer 안에서 직접 읽는다.
+        val cached = thumbnailCache.get(item.id)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+
+        // 캐시 miss — 이전 세대(재생성 전 비트맵 / 재사용된 다른 항목)의 값이 남아 있으면
+        // 즉시 걷어낸다. 남겨두면 stale 썸네일이 그대로 표시된다.
+        value = null
 
         // Step 2: Repository 단일 writer 위임 — 경로 지식·문서 로드·생성기 호출 전부 회수
         val path = onEnsureThumbnail(item.id)

@@ -7,6 +7,10 @@ import com.starpiece.docunote.domain.document.model.PageSize
 /**
  * 페이지 표면 기하 SSoT — orientation-aware extent 와 표면 contain 배치 산식의 단일 정의 위치.
  *
+ * 현 적용 범위는 배경 렌더와 Library 썸네일 fit 이다. Editor 의 `ViewportManager` 와 PDF 표면은
+ * orientation 을 swap 하지 않는(non-swap) extent 규약을 유지하며, 전 파이프라인 extent 정합은
+ * 별도 이슈 `DOCUNOTE-223` 이 다룬다.
+ *
  * # 책임
  *
  * 본 object 는 두 순수 함수를 제공한다:
@@ -29,8 +33,8 @@ import com.starpiece.docunote.domain.document.model.PageSize
  *
  * [computeContainPlacement] 의 인자·반환값은 모두 **표면(surface) px** 좌표계다 — 페이지를
  * 그릴 대상(예: 썸네일 비트맵, PDF 페이지)의 좌상단을 원점으로 하는 pixel 단위이며, Editor
- * viewport 의 content 좌표계(스크롤·pan 이 반영되는 [TransformState.offsetX]/[offsetY])와는
- * 다른 좌표계다. 반환된 [ContainPlacement.offsetXpx]/[offsetYpx] 는 표면 원점 기준 페이지
+ * viewport 의 content 좌표계(스크롤·pan 이 반영되는 [TransformState.offsetX]/[TransformState.offsetY])와는
+ * 다른 좌표계다. 반환된 [ContainPlacement.offsetXpx]/[ContainPlacement.offsetYpx] 는 표면 원점 기준 페이지
  * 좌상단의 절대 위치이며, 호출자가 `canvas.translate(offsetXpx, offsetYpx)` 로 그대로 적용할
  * 수 있는 형태다.
  *

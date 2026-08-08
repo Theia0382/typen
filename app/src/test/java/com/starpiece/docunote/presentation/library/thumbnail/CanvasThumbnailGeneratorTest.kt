@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
@@ -57,16 +58,17 @@ import java.io.File
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
  *
- * # 검증 시나리오 (TG-1, TG-3, TG-5, TG-6 — 파일 생성/헤더 스모크)
+ * # 검증 시나리오 (TG-1, TG-3, TG-5, TG-6 — 파일 생성 스모크)
  *
  * - **TG-1**: 빈 Document → outputFile 생성 (file.exists() && length > 0)
  * - **TG-3**: 출력 디렉토리 자동 생성 (부모 폴더 부재 → mkdirs)
  * - **TG-5**: 잘못된 경로 (read-only 디렉토리) → false 반환
  * - **TG-6**: 의존성 검증 — width/height/quality 잘못된 값 → IllegalArgumentException
  *
- * (초판의 TG-2 "일반 Document → 생성 성공" / TG-4 "WEBP 헤더 매직 넘버 검증"은 별도
- * 테스트 메서드로 존재하지 않는다 — 전자는 recording-canvas 계열 α/β 가, 후자는
- * `LocalLibraryRepositoryTest` 의 RIFF magic prefix 단언이 각각 흡수해 대체한다.)
+ * TG-2 "일반 Document → 생성 성공" 에 해당하는 관측은 recording-canvas 계열 α/β 가 대체한다.
+ * WEBP 헤더(매직 넘버) 자체를 단언하는 가드는 **현재 없다** — TG-1 은 `exists() && length > 0`
+ * 스모크까지만 본다. (`LocalLibraryRepositoryTest` 의 RIFF 바이트는 fake generator 가 기록하는
+ * fixture 이지 본 생성기 산출물이 아니다.)
  *
  * # 검증 시나리오 — 계열 α (page-local 스냅샷, recording-canvas oracle)
  *
@@ -81,6 +83,7 @@ import java.io.File
  *   draw 호출이 발생하고 좌표가 contentArea clip 리터럴 안에 있음
  * - **CTG-CROP-1**: crop 적용 이미지 → `drawBitmap` 의 src Rect(crop 사상, 실 PNG 픽셀 치수
  *   기준 수기 산출 리터럴) + dst 좌표(72dpi 리터럴) 스냅샷
+ * - **CTG-ORDER-1**: 표면-정합 변환이 `translate` → `scale` 순서로 정확히 1세트만 적용
  *
  * # 검증 시나리오 — 계열 β (표면 정합, fit 민감, recording-canvas oracle)
  *
@@ -100,7 +103,7 @@ import java.io.File
  * # Robolectric 제약
  *
  * Robolectric 환경에서 Canvas/Bitmap 동작은 실 디바이스와 차이가 있을 수 있다.
- * TG 계열은 파일 생성 + 기본 헤더 검증에 초점을 맞추고, 픽셀 정확도는 검증하지 않는다.
+ * TG 계열은 파일 생성 스모크에 초점을 맞추고, 인코딩 헤더·픽셀 정확도는 검증하지 않는다.
  * CTG 계열은 recording-canvas 로 draw 호출 인자(간접 oracle)를 검증한다 — 실 픽셀 최종
  * 판정은 실기기 검증이 1차 근거다.
  */
@@ -246,7 +249,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             true
         }
 
-        generator.renderToCanvas(canvas, document, stack)
+        // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
+        fitGenerator.renderToCanvas(canvas, document, stack)
 
         // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
         // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
@@ -383,10 +387,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         generatorUnderTest.renderToCanvas(canvas, document, stack)
 
         fun assertWithinClip(rect: RectF, label: String) {
-            assertThat(rect.left).isAtLeast(contentAreaClip.left)
-            assertThat(rect.top).isAtLeast(contentAreaClip.top)
-            assertThat(rect.right).isAtMost(contentAreaClip.right)
-            assertThat(rect.bottom).isAtMost(contentAreaClip.bottom)
+            // label 을 실패 메시지에 실어 4 modality 중 어느 것이 clip 을 벗어났는지 구분한다.
+            assertWithMessage("%s left", label).that(rect.left).isAtLeast(contentAreaClip.left)
+            assertWithMessage("%s top", label).that(rect.top).isAtLeast(contentAreaClip.top)
+            assertWithMessage("%s right", label).that(rect.right).isAtMost(contentAreaClip.right)
+            assertWithMessage("%s bottom", label).that(rect.bottom).isAtMost(contentAreaClip.bottom)
         }
 
         // 텍스트 — drawText 최소 1회, 좌표가 clip 안.
@@ -487,12 +492,22 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
     }
 
-    /** [renderToCanvas] 가 기록한 `scale`/`translate` 인자 — 미호출이면 null (pre-fix RED 관측용). */
+    /**
+     * [renderToCanvas] 가 기록한 `scale`/`translate` 호출.
+     *
+     * [scaleX]/[scaleY]/[dx]/[dy] 는 **첫** 호출 인자이며 미호출이면 null (pre-fix RED 관측용).
+     * [callSequence]/[scaleCalls]/[translateCalls] 는 전량 기록으로, 합성 순서와 호출 횟수를
+     * 단언하기 위한 것이다 — mock Canvas 는 변환을 합성하지 않으므로 인자 대조만으로는
+     * 순서 역전·중복 적용이 드러나지 않는다.
+     */
     private data class RecordedTransform(
         val scaleX: Float?,
         val scaleY: Float?,
         val dx: Float?,
-        val dy: Float?
+        val dy: Float?,
+        val callSequence: List<String>,
+        val scaleCalls: List<Pair<Float, Float>>,
+        val translateCalls: List<Pair<Float, Float>>
     )
 
     /**
@@ -506,25 +521,56 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 표면-정합 변환은 그 이전, 즉 **첫 `translate`/`scale` 호출**이므로 이후 호출은 무시한다.
      */
     private fun recordTransform(document: Document, stack: ThumbnailRenderingStack): RecordedTransform {
-        var scaleX: Float? = null
-        var scaleY: Float? = null
-        var dx: Float? = null
-        var dy: Float? = null
+        val callSequence = mutableListOf<String>()
+        val scaleCalls = mutableListOf<Pair<Float, Float>>()
+        val translateCalls = mutableListOf<Pair<Float, Float>>()
         val canvas = mockk<Canvas>(relaxed = true)
         every { canvas.scale(any<Float>(), any<Float>()) } answers {
-            if (scaleX == null) {
-                scaleX = firstArg()
-                scaleY = secondArg()
-            }
+            callSequence += "scale"
+            scaleCalls += firstArg<Float>() to secondArg<Float>()
         }
         every { canvas.translate(any<Float>(), any<Float>()) } answers {
-            if (dx == null) {
-                dx = firstArg()
-                dy = secondArg()
-            }
+            callSequence += "translate"
+            translateCalls += firstArg<Float>() to secondArg<Float>()
         }
         fitGenerator.renderToCanvas(canvas, document, stack)
-        return RecordedTransform(scaleX, scaleY, dx, dy)
+        return RecordedTransform(
+            scaleX = scaleCalls.firstOrNull()?.first,
+            scaleY = scaleCalls.firstOrNull()?.second,
+            dx = translateCalls.firstOrNull()?.first,
+            dy = translateCalls.firstOrNull()?.second,
+            callSequence = callSequence,
+            scaleCalls = scaleCalls,
+            translateCalls = translateCalls
+        )
+    }
+
+    /**
+     * CTG-ORDER-1 (계열 β 보강): 표면-정합 변환은 `translate` → `scale` **순서**로 정확히
+     * 1세트만 적용된다.
+     *
+     * mock Canvas 는 변환을 합성하지 않고 인자만 기록하므로, 구현이 `scale` 을 먼저 호출해도
+     * CTG-FIT-1~3 이 기록하는 인자값은 동일해 전부 GREEN 을 유지한다 — 실제 사상은 offset 이
+     * scale 배 되어 어긋나는데도 그렇다. 그 false-green 창을 순서·횟수로 봉인한다.
+     */
+    @Test
+    fun CTG_ORDER_1_surfaceTransformIsTranslateThenScaleExactlyOnce() {
+        val document = Document.createEmpty()
+        val stack = stackFactory.create(document)
+        stack.layoutEngine.calculateLayout(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.callSequence.take(2)).containsExactly("translate", "scale").inOrder()
+
+        // 파이프라인 자신은 scale 을 호출하지 않으므로 정확히 1회 — 중복 적용을 잡는다.
+        assertThat(recorded.scaleCalls).hasSize(1)
+
+        // 첫 translate 외의 나머지는 파이프라인의 page-advance 항등 translate 뿐이다.
+        recorded.translateCalls.drop(1).forEach { (tx, ty) ->
+            assertThat(tx).isWithin(0.01f).of(0f)
+            assertThat(ty).isWithin(0.01f).of(0f)
+        }
     }
 
     /**

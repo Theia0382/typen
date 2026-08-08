@@ -52,7 +52,7 @@ import org.robolectric.annotation.Config
  *
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `simulateCreateDocument(item)` 으로 FAB 클릭 → Repository.createDocument 성공 흐름을 시뮬레이션
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
  *
  * # Cleanup (D7)
  *

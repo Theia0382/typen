@@ -13,9 +13,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,15 +57,15 @@ import java.util.UUID
  *
  * 1. `context.cacheDir/dnote-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
  * 2. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
- * (동일 디렉터리 내 rename — `ATOMIC_MOVE` 미지원 파일시스템에서는
+ * (동일 파일시스템 내 rename — tmp 는 `cacheDir`, target 은 `filesDir` 로 디렉터리는
+ * 다르지만 같은 앱 데이터 파티션이다. `ATOMIC_MOVE` 미지원 파일시스템에서는
  * `REPLACE_EXISTING` 단독 move 로 폴백)
  * 3. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
  * 실패(writer 예외 / 디스크 부족 / move 실패) 시에는 tmp 를 삭제하지 않고 보존
  *
  * rename 은 목적지에 대해 원자적입니다 — 읽기 측(reader)은 어느 시점에도 빈 파일이나
- * 부분적으로 쓰인 파일을 보지 않습니다(구 값 전체 또는 신 값 전체만 관측). 이전의
- * "tmp 를 목적지로 복사" 방식은 목적지 `FileOutputStream` 오픈 시점에 즉시 truncate 가
- * 일어나 복사 도중 reader 가 빈/부분 내용을 볼 수 있는 창(window)이 있었습니다.
+ * 부분적으로 쓰인 파일을 보지 않습니다(구 값 전체 또는 신 값 전체만 관측). 단, 이 단언은
+ * `ATOMIC_MOVE` 가 성립하는 정상 경로 기준이며 폴백 경로는 보장 대상이 아닙니다.
  *
  * # 추가
  * - Storage Access Framework 추가 통합
@@ -176,20 +173,10 @@ class LocalFileManager(
  * (`AtomicMoveNotSupportedException`) `REPLACE_EXISTING` 단독 move 로 폴백한다.
  * tmp(cacheDir)와 target(filesDir)은 Android·Robolectric 양쪽에서 동일 파일시스템
  * 위에 있으므로 정상 경로에서는 `ATOMIC_MOVE` 가 성립한다 — 폴백은 방어적 안전망이다.
+ *
+ * 교체 절차 자체는 [moveReplacingAtomically] 단일 정의에 위임한다 (Data 계층 SSoT).
  */
- private fun moveAtomically(tmp: File, target: File) {
- try {
- Files.move(
- tmp.toPath(),
- target.toPath(),
- StandardCopyOption.REPLACE_EXISTING,
- StandardCopyOption.ATOMIC_MOVE
- )
- } catch (e: AtomicMoveNotSupportedException) {
- Log.w(TAG, "ATOMIC_MOVE unsupported for ${tmp.absolutePath} -> ${target.absolutePath}, falling back to non-atomic move", e)
- Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
- }
- }
+ private fun moveAtomically(tmp: File, target: File) = moveReplacingAtomically(tmp, target)
 
  override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T {
  return withContext(Dispatchers.IO) {
@@ -279,7 +266,8 @@ class LocalFileManager(
  *
  * # internal 가시성
  *
- * [SafFileBridge] 가 atomic 정책을 위임받기 위한 internal API.
+ * [SafFileBridge] 가 tmp 스테이징 절차(tmp 디렉터리·파일 발급)를 재사용하기 위한
+ * internal API — 목적지 교체 정책은 위임 대상이 아닙니다.
  *
  * 호출 흐름:
  * 1. [SafFileBridge.writeAtomic] 호출

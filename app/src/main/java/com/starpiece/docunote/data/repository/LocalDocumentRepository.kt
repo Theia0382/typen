@@ -160,7 +160,7 @@ class LocalDocumentRepository(
  * 2. FileManager.writeAtomic으로 Stream 직접 직렬화 + Atomic Write (ByteArray 적재 없음)
  *
  * Atomic Write 정책:
- * - cache tmp 파일에 직렬화 후 사용자 path로 복사
+ * - cache tmp 파일에 직렬화한 뒤 `Files.move` 로 목적지를 원자 교체 (rename)
  * - 직렬화 도중 실패 시 사용자 파일 미변경 (사용자 데이터 보호)
  *
  * # 검증

@@ -78,12 +78,12 @@ class CanvasThumbnailGenerator(
             // 2. 레이아웃 계산 (페이지 분할 등) — Layout 캐시 사전 계산.
             stack.layoutEngine.calculateLayout(document)
 
-            // 3. 비트맵 + 캔버스 준비 + 4. 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
+            // 3. 비트맵 + 캔버스 준비 + 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             renderToCanvas(canvas, document, stack)
 
-            // 6. 출력 디렉토리 자동 생성 + WEBP 압축 저장
+            // 4. 출력 디렉토리 자동 생성 + WEBP 압축 저장
             outputFile.parentFile?.mkdirs()
             FileOutputStream(outputFile).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, webpQuality, out)
@@ -107,11 +107,13 @@ class CanvasThumbnailGenerator(
      *
      * # 표면-정합 변환 (fit)
      *
-     * 파이프라인([RenderingPipelineImpl])은 page-local px 만 그리므로, [width]×[height]
+     * 파이프라인([com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl])은
+     * page-local px 만 그리므로, [width]×[height]
      * 표면에 페이지를 맞춰 넣는 책임은 호출자인 본 seam 이 진다. [PageSurfaceGeometry] 두
      * 함수만으로 산출한다 — 생성기 자신은 EMU→px·fit·중앙 정렬 산술을 갖지 않는다:
      *
-     * 1. [PageSurfaceGeometry.orientedPageSize] — [PageSettings.orientation] 이 반영된
+     * 1. [PageSurfaceGeometry.orientedPageSize] —
+     *    [com.starpiece.docunote.domain.document.model.PageSettings.orientation] 이 반영된
      *    페이지 extent(EMU). Landscape 문서는 width·height 가 swap 된 값이 쓰인다.
      * 2. [CoordinateSystem.emuToPixel] — 위 extent 를 [stack] 의 DPI 로 px 환산.
      * 3. [PageSurfaceGeometry.computeContainPlacement] — `marginFactor = 1f`(edge-to-edge)
@@ -120,11 +122,11 @@ class CanvasThumbnailGenerator(
      *    적용한 뒤 파이프라인을 호출 — 이 두 호출로 이후 모든 page-local draw 가 표면 좌표로
      *    사상된다. `save`/`restore` 로 변환을 격리해 호출자 Canvas 상태를 보존한다.
      *
-     * contentArea(텍스트 줄바꿈 폭 등)는 [orientedPageSize] 를 소비하지 않고 여전히
-     * [PageSettings.pageSize] 원본(Portrait 기준)으로 산출된다 — Landscape 문서에서는
-     * 배경(oriented)과 contentArea(비-oriented)가 서로 다른 extent 를 쓰는 상태가 남는다.
-     * 본 seam 은 이 불일치를 해소하지 않는다(범위 밖 — 전 파이프라인 orientation 정합은
-     * 후속 이슈가 다룬다).
+     * contentArea(텍스트 줄바꿈 폭 등)는 [PageSurfaceGeometry.orientedPageSize] 를 소비하지
+     * 않고 여전히 [com.starpiece.docunote.domain.document.model.PageSettings.pageSize]
+     * 원본(Portrait 기준)으로 산출된다 — Landscape 문서에서는 배경(oriented)과
+     * contentArea(비-oriented)가 서로 다른 extent 를 쓰는 상태가 남는다. 본 seam 은 이
+     * 불일치를 해소하지 않는다 — 전 파이프라인 orientation 정합은 `DOCUNOTE-223` 이 다룬다.
      *
      * # seam 역할
      *

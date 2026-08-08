@@ -55,7 +55,7 @@ import org.robolectric.annotation.Config
  *
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   외부 트리거 (`simulateImportSuccess` / `simulateImportFailure`) 로 Repository 결과 시뮬레이션
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
  *
  * # Cleanup (D7)
  *

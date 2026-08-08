@@ -52,7 +52,9 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * 만 의존합니다.
  *
  * @property document 대상 [Document] (immutable copy-on-write)
- * @property screenDensity 디바이스 화면 density (dp scale, 일반적으로 1.0 ~ 4.0 범위)
+ * @property screenDensity 매체 density (dp scale). 화면 경로는 디바이스 density(대략 1.0 ~ 4.0)
+ *                         를 그대로 쓰고, PDF·썸네일 매체 팩토리는 `targetDPI` 역산 density
+ *                         (72dpi → 0.45f) 를 주입해 `getDPI() == targetDPI` 를 성립시킵니다.
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
  * @property layoutEngine [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이

@@ -46,30 +46,30 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * # DPI SSoT 정책
  *
  * 본 팩토리는 썸네일 경로의 모든 DPI 를 **단일 변수 `targetDPI = THUMBNAIL_DPI = 72f`** 에서
- * 파생합니다 — 출력 비트맵(400×560 등) 의 실제 표면 px 는 이 DPI 와 무관하게 [width]/[height]
- * 로 고정되고, `72f` 는 EMU → page-local px 변환의 DPI 스칼라일 뿐입니다 (표면-정합 fit 은
- * [CanvasThumbnailGenerator] 가 소비, 본 팩토리는 관여하지 않는다 — [PdfRenderingStackFactory]
+ * 파생합니다 — 출력 비트맵의 실제 표면 px 는 이 DPI 와 무관하게 [CanvasThumbnailGenerator]
+ * 의 출력 치수(기본 400×560) 로 고정되고, `72f` 는 EMU → page-local px 변환의 DPI 스칼라일 뿐입니다 (표면-정합 fit 은
+ * [CanvasThumbnailGenerator] 가 소비, 본 팩토리는 관여하지 않는다 — [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory]
  * 와 동형: 표면 정합은 팩토리 밖 호출자 소유).
  *
- * - [PaintPool] / [TextRendererImpl] / [AndroidTextMeasurement] (경유) / [HandwritingRenderer] /
+ * - 1계층 — [PaintPool] / [AndroidTextMeasurement] / [HandwritingRenderer] /
  *   [ShapeRendererImpl] / [ImageRendererImpl] → `targetDPI` 직접 주입 (생성자 인자)
+ * - 2계층 — [TextRendererImpl] → DPI 를 직접 받지 않고 [PaintPool] 경유로 간접 반영
  * - [PositionCalculatorImpl] → `screenDensity = DpiConstants.dpiToDensity(targetDPI)` 로
  *   등식 역산 주입 → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합
- * - [BackgroundRendererImpl] / [DefaultPageRenderer] / [RenderingPipelineImpl] → DPI 자체
+ * - 3계층 — [BackgroundRendererImpl] / [DefaultPageRenderer] / [RenderingPipelineImpl] → DPI 자체
  *   미보유. 호출 시점에 [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi]
  *   를 통해 매체별 DPI 가 흡수됩니다.
  *
- * `THUMBNAIL_DPI = 72f` 는 본 팩토리 companion 의 단일 소유이며 [PdfRenderingStackFactory.PDF_DPI]
+ * `THUMBNAIL_DPI = 72f` 는 본 팩토리 companion 의 단일 소유이며 [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI]
  * 를 import/재사용하지 않는다 — Library → Export 횡단 의존을 막는다. 두 매체의 72 는 각각
  * [com.starpiece.docunote.domain.layout.CoordinateValidator.MIN_DPI] 하한에서 독립 도출된
  * 값이며 공유 SSoT 가 아니다.
  *
- * # ThumbnailRenderingStackFactory 재구성 대응표 — [PdfRenderingStackFactory] 와 동형
+ * # PDF 팩토리와의 동형성
  *
- * 조립 순서 18단계 중 12단계는 [PdfRenderingStackFactory] 와 문자 단위 동일하다. 실코드 기준
- * 3계층 분류(1계층 = targetDPI 직접 주입 5곳, 2계층 = PaintPool 경유 간접([TextRendererImpl]),
- * 3계층 = DPI 미보유([BackgroundRendererImpl]/[DefaultPageRenderer]/[RenderingPipelineImpl]/
- * [LayoutEngineImpl])는 [PdfRenderingStackFactory] 의 "DPI SSoT 정책" 절과 동일하다.
+ * 조립 순서 18단계 중 12단계는 [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory] 와 문자 단위 동일하다. 위 3계층 분류
+ * (1계층 = targetDPI 직접 주입 5곳, 2계층 = PaintPool 경유 간접, 3계층 = DPI 미보유) 역시
+ * 두 팩토리가 동형이며, 다른 것은 `targetDPI` 상수의 소유자뿐이다.
  *
  * # 격리 보장
  *
@@ -90,7 +90,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, 표면-정합 변환은 호출자(CanvasThumbnailGenerator) 책임.
  * ```
  *
- * @property context Application [Context] (향후 확장 대비 보유 — [PdfRenderingStackFactory] 와 동형)
+ * @property context Application [Context] — 현재 본 클래스에서 사용하는 지점이 없다
+ *   (조립에 필요한 값은 전부 `targetDPI` 에서 파생). [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory]
+ *   와 시그니처 대칭을 위해 보존된 파라미터다.
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  * @property byteSourceResolver [ImageByteSourceResolver] —
@@ -100,7 +102,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * @see ThumbnailRenderingStack
  * @see CanvasThumbnailGenerator
- * @see PdfRenderingStackFactory
+ * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
  */
 class ThumbnailRenderingStackFactory(
     private val context: Context,
@@ -114,7 +116,7 @@ class ThumbnailRenderingStackFactory(
          * 썸네일 표준 DPI = 72f.
          *
          * [com.starpiece.docunote.domain.layout.CoordinateValidator.MIN_DPI] 경계값에서
-         * 독립 도출된 썸네일 매체 고유 상수다 — [PdfRenderingStackFactory.PDF_DPI] 와 값은
+         * 독립 도출된 썸네일 매체 고유 상수다 — [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI] 와 값은
          * 같지만 서로 다른 SSoT 이며, 본 팩토리는 그 상수를 import/재사용하지 않는다
          * (Library → Export 횡단 의존 금지).
          */

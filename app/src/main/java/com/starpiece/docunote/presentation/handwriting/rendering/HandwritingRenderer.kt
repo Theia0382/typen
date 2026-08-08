@@ -49,7 +49,7 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
  * - Paint 풀 (per-PenType reusable [Paint]) GC 압력 0
  * - [reusablePath] in-place reset 활용으로 Path 인스턴스 생성 0
  *
- * @property dpi 화면 DPI (EMU → Pixel 변환용).
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU → Pixel 변환용.
  *
  * @see StrokeElement
  * @see StrokeRenderer

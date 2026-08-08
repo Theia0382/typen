@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
  * - 편집 핸들 렌더링 ([HandlePosition] 기반)
  *
  * @property imageBitmapCache Bitmap 캐시 (생성자 주입)
- * @property dpi 화면 DPI (EMU -> Pixel 변환용)
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU -> Pixel 변환용
  *
  * @see ImageElement
  * @see ImageBitmapCache

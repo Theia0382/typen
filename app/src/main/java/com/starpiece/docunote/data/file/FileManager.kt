@@ -39,6 +39,10 @@ import java.io.OutputStream
  * 목적지가 rename 으로 원자 교체되므로, 읽기 측(reader)은 어느 시점에도 빈 파일이나
  * 부분적으로 쓰인 파일을 보지 않습니다 — 구 값 전체 또는 신 값 전체만 관측됩니다.
  *
+ * 위 원자성·tmp 보존 단언은 `ATOMIC_MOVE` 가 성립하는 정상 경로 기준입니다. 미지원
+ * 파일시스템 폴백(`REPLACE_EXISTING` 단독 move)은 JDK 규약상 copy+delete 로 강등될 수
+ * 있어 그 경로에서는 원자성도 tmp 보존도 보장되지 않습니다 — 방어적 안전망일 뿐입니다.
+ *
  * 이 정책은 인터페이스 계약에 봉인되어 호출자가 우회할 수 없습니다.
  *
  * # SAF Uri 흐름과의 정책 차이 (더 이상 동일하지 않음)
@@ -88,8 +92,8 @@ interface FileManager {
  * @param path 저장 경로 (절대 경로)
  * @param writer OutputStream에 데이터를 작성하는 콜백.
  * 콜백 종료 시 OutputStream은 자동으로 close됩니다 (호출자는 close 불필요).
- * @throws InsufficientStorageException tmp 작성 또는 복사 단계에서 디스크 부족
- * @throws IOException 파일 쓰기 실패. 복사 단계 실패 시 메시지에 tmp 파일 경로 포함.
+ * @throws InsufficientStorageException tmp 작성 또는 이동(move) 단계에서 디스크 부족
+ * @throws IOException 파일 쓰기 실패. 이동(move) 단계 실패 시 메시지에 tmp 파일 경로 포함.
  *
  * 예시:
  * ```kotlin

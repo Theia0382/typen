@@ -300,7 +300,14 @@ class LocalFileManagerTest : BaseTest() {
  * 반복 관측으로 보강하는 회귀 가드다. 결정적 1차 근거는 배리어 재설계
  * (`awaitThumbnailIdle` 류) 쪽이며, 본 가드는 그 보조다.
  *
- * 대용량(4MB) payload + 무-sleep busy read 루프로 창 포착 확률을 높인다.
+ * 대용량(4MB) payload + 무-sleep busy read 루프로 창 포착 확률을 높이고, 관측 횟수
+ * 하한(> 0)을 단언해 '한 번도 읽지 못한 실행' 이 조용히 통과하지 않게 한다.
+ *
+ * # 미가드 분기
+ *
+ * `ATOMIC_MOVE` 미지원 폴백(`REPLACE_EXISTING` 단독 move)은 본 가드가 태우지 않는다 —
+ * Robolectric 임시 파일시스템이 `ATOMIC_MOVE` 를 지원해 항상 정상 경로만 실행된다.
+ * 그 분기는 원자성·tmp 보존 계약의 보장 대상도 아니다(방어적 안전망).
  */
  @Test
  fun writeAtomic_path_concurrentReads_neverObserveEmptyOrPartialContent() = runTest {
@@ -312,7 +319,7 @@ class LocalFileManagerTest : BaseTest() {
 
  val stop = AtomicBoolean(false)
  val violations = CopyOnWriteArrayList<String>()
- var observationCount = 0
+ val observations = java.util.concurrent.atomic.AtomicInteger(0)
 
  val reader = Thread {
  while (!stop.get()) {
@@ -323,7 +330,7 @@ class LocalFileManagerTest : BaseTest() {
  null
  }
  if (bytes != null) {
- observationCount++
+ observations.incrementAndGet()
  val isOld = bytes.size == oldPayload.size && bytes.all { it == 0x11.toByte() }
  val isNew = bytes.size == newPayload.size && bytes.all { it == 0x22.toByte() }
  if (!isOld && !isNew) {
@@ -344,6 +351,9 @@ class LocalFileManagerTest : BaseTest() {
  reader.join(10_000)
  }
 
+ // 관측 하한 — reader 가 단 한 번도 파일을 읽지 못했다면 violations 가 비어 있는 것은
+ // '위반이 없었다' 가 아니라 '아무것도 보지 못했다' 이므로 통과시키면 안 된다.
+ assertThat(observations.get()).isGreaterThan(0)
  assertThat(violations).isEmpty()
  assertThat(target.readBytes()).isEqualTo(newPayload)
  }

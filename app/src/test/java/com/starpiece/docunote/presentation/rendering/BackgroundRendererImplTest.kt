@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import io.mockk.mockk
 import io.mockk.verify
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,8 +24,8 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
  * | **BRI-1** | Plain background — 그림자 / 용지 / 테두리 3 회 drawRect 호출 (UDQ-2 = A) | mockk verify |
- * | **BRI-2** | Portrait orientation — pageSize.widthEmu / heightEmu 정의 그대로 사용 | drawRect rect 인자 |
- * | **BRI-3** | Landscape orientation — width ↔ height 교환 | drawRect rect 인자 |
+ * | **BRI-2** | Portrait orientation — pageSize.widthEmu / heightEmu 정의 그대로 사용 | 용지 drawRect 인자 리터럴 |
+ * | **BRI-3** | Landscape orientation — width ↔ height 교환 | 용지 drawRect 인자 리터럴 + Portrait 대비 swap |
  * | **BRI-4** | SSoT const 회귀 차단 — SHADOW_OFFSET / BORDER_STROKE / 색상 hex | companion 값 |
  *
  * # 격리 / 검증 전략
@@ -76,17 +77,20 @@ class BackgroundRendererImplTest : BaseTest() {
             orientation = Orientation.Portrait
         )
 
-        // 실제 호출 — drawRect 가 page width / height 를 정상 산출하는지 (예외 발생 안 함) 만
-        // 검증한다 (정확 pixel 값은 dpi 의존이며 다른 테스트 영역에서 검증).
         renderer.render(
             canvas = canvas,
             pageSettings = portraitSettings,
             mediaContext = makeMediaContext()
         )
 
-        verify(exactly = 3) {
-            canvas.drawRect(any<Float>(), any(), any(), any(), any<Paint>())
-        }
+        // 용지 rect (2번째 drawRect) 는 (0, 0, pageW, pageH).
+        // A4 = 7,560,000 x 10,692,000 EMU, dpi = 320 → 914400 EMU/inch 기준
+        // 7560000/914400*320 = 2645.6693 / 10692000/914400*320 = 3741.7323
+        val paper = capturePaperRect(canvas)
+        assertEquals(0f, paper[0], 0.01f)
+        assertEquals(0f, paper[1], 0.01f)
+        assertEquals(2645.6693f, paper[2], 0.01f)
+        assertEquals(3741.7323f, paper[3], 0.01f)
     }
 
     /**
@@ -96,7 +100,7 @@ class BackgroundRendererImplTest : BaseTest() {
      */
     @Test
     fun bri3_landscapeOrientation_widthHeightSwapped() {
-        val canvas = mockk<Canvas>(relaxed = true)
+        val landscapeCanvas = mockk<Canvas>(relaxed = true)
         val renderer = BackgroundRendererImpl()
         val landscapeSettings = PageSettings(
             pageSize = PageSize.A4,
@@ -105,14 +109,56 @@ class BackgroundRendererImplTest : BaseTest() {
         )
 
         renderer.render(
-            canvas = canvas,
+            canvas = landscapeCanvas,
             pageSettings = landscapeSettings,
             mediaContext = makeMediaContext()
         )
 
+        // Landscape 용지 rect 는 Portrait 의 width / height 가 교환된 값이어야 한다.
+        // 7560000/914400*320 = 2645.6693 (세로) / 10692000/914400*320 = 3741.7323 (가로)
+        val landscapePaper = capturePaperRect(landscapeCanvas)
+        assertEquals(0f, landscapePaper[0], 0.01f)
+        assertEquals(0f, landscapePaper[1], 0.01f)
+        assertEquals(3741.7323f, landscapePaper[2], 0.01f)
+        assertEquals(2645.6693f, landscapePaper[3], 0.01f)
+
+        // swap 관계 자체도 고정한다 — orientedPageSize 가 Portrait 를 반환하도록 퇴행하면
+        // 두 렌더 결과가 같아져 아래 단언이 RED 가 된다.
+        val portraitCanvas = mockk<Canvas>(relaxed = true)
+        renderer.render(
+            canvas = portraitCanvas,
+            pageSettings = PageSettings(
+                pageSize = PageSize.A4,
+                margins = PageMargins.DEFAULT_40MM,
+                orientation = Orientation.Portrait
+            ),
+            mediaContext = makeMediaContext()
+        )
+        val portraitPaper = capturePaperRect(portraitCanvas)
+        assertEquals(portraitPaper[3], landscapePaper[2], 0.01f)
+        assertEquals(portraitPaper[2], landscapePaper[3], 0.01f)
+    }
+
+    /**
+     * 3 회 `drawRect` 중 2번째(흰색 용지) 호출의 `(left, top, right, bottom)` 를 반환한다.
+     *
+     * 1번째는 그림자(offset 적용), 3번째는 테두리(용지와 동일 rect)다.
+     */
+    private fun capturePaperRect(canvas: Canvas): FloatArray {
+        val lefts = mutableListOf<Float>()
+        val tops = mutableListOf<Float>()
+        val rights = mutableListOf<Float>()
+        val bottoms = mutableListOf<Float>()
         verify(exactly = 3) {
-            canvas.drawRect(any<Float>(), any(), any(), any(), any<Paint>())
+            canvas.drawRect(
+                capture(lefts),
+                capture(tops),
+                capture(rights),
+                capture(bottoms),
+                any<Paint>()
+            )
         }
+        return floatArrayOf(lefts[1], tops[1], rights[1], bottoms[1])
     }
 
     /**

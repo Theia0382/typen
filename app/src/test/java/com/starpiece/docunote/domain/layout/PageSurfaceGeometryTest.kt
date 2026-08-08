@@ -104,7 +104,7 @@ class PageSurfaceGeometryTest : BaseTest() {
     @Test
     fun `PSG-6a computeContainPlacement applies non-default marginFactor`() {
         // marginFactor=0.92 는 (surface * 0.92 / page) 로 각 항에 곱해져 scale 이 비례 축소된다.
-        // widthFit=(400*0.92)/595.2756=0.618421..., heightFit=(560*0.92)/841.8898=0.611957...
+        // widthFit=(400*0.92)/595.2756=0.618203..., heightFit=(560*0.92)/841.8898=0.611957...
         val placement = PageSurfaceGeometry.computeContainPlacement(
             surfaceWidthPx = 400f,
             surfaceHeightPx = 560f,

@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `delete(itemId)` 호출 시 항목 제거 + emit. 멱등성 정책 ([LocalLibraryRepository.delete])
  *   동일 — 이미 없으면 false 반환.
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`.
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`.
  *
  * # Cleanup (D7)
  *

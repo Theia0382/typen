@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.compose.screens.library
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -45,7 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * | **LIC-12** | fileSize null | "*KB"/"*MB"/"*B" 패턴 텍스트 부재 |
  * | **LIC-PDF1** | "PDF로 내보내기" 메뉴 항목 표시 | DropdownMenu 노출 시 텍스트 가시 |
  * | **LIC-PDF2** | "PDF로 내보내기" 클릭 | onPdfExport 1회, 다른 콜백 0회 |
- * | **LIC-13** | 동일 `item.id` 에서 `thumbnailUpdatedAt` 만 변경 (recomposition) | `onEnsureThumbnail` 재호출 (재-decode 관측, S1 요인 2) |
+ * | **LIC-13** | 표시 중 비트맵 + `thumbnailUpdatedAt` 변경 | 재확보 + **재-decode** 로 표시 비트맵 교체 (S1 요인 2) |
+ * | **LIC-14** | 캐시 miss + `onEnsureThumbnail` null | placeholder 유지, 호출 1회 (재시도 루프 없음) |
  *
  * LIC-2/3 (Bitmap shadow) 기존 정책 유지.
  *
@@ -142,9 +143,9 @@ class LibraryItemCardTest : BaseTest() {
 
     /**
      * LIC-4: 캐시 miss + `onEnsureThumbnail` 이 `null` 반환 → 썸네일 미렌더 + displayName
-     * 표시 + 5종 콜백 0회 (2단 폴백 기준 — 3단 폴백의 `loadDocument` 예외 시나리오는 이제
+     * 표시 + 5종 콜백 0회. 문서 로드 실패 등 생성 실패 시나리오는
      * [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail]
-     * 구현체 책임이라 카드 레벨에서 재현하지 않는다).
+     * 구현체 책임이라 카드 레벨에서 재현하지 않는다.
      */
     @Test
     fun LIC4_ensureThumbnailNullKeepsPlaceholder() {
@@ -196,20 +197,37 @@ class LibraryItemCardTest : BaseTest() {
     }
 
     /**
-     * LIC-13: 동일 `item.id` 에서 `thumbnailUpdatedAt` 만 변경되는 recomposition →
-     * `produceState` 의 `key2` 교체로 `onEnsureThumbnail` 이 재호출되어야 한다 (S1 요인 (2) —
-     * 재생성 완료 후 카드가 최신 썸네일을 다시 확보하는 흐름의 표면 관측).
+     * LIC-13: 표시 중인 비트맵이 **있는** 상태에서 `thumbnailUpdatedAt` 만 바뀌면
+     * (= 재생성 완료), 카드는 `onEnsureThumbnail` 을 다시 호출할 뿐 아니라 새 경로를
+     * **다시 디코드해 표시 비트맵을 교체**해야 한다 (S1 요인 (2)).
      *
-     * `LLR-S1-1` 은 Repository 측 `thumbnailUpdatedAt` 갱신만 보므로, 그 갱신이 실제로
-     * [produceState] 재실행을 유발하는지는 이 카드 레벨 테스트가 미커버 표면을 채운다.
+     * `produceState` 의 `value` 는 key 가 바뀌어도 보존되므로, producer 가 "이미 값이 있으면
+     * 즉시 반환" 하는 형태면 재실행이 무의미해지고 구세대 썸네일이 화면에 그대로 남는다 —
+     * 표시 비트맵이 있는 이 시나리오가 그 결함이 드러나는 유일한 경로다. `onEnsureThumbnail`
+     * 이 항상 `null` 을 돌려주는 구성은 이 사각을 덮지 못하므로 유효 경로를 반환시킨다.
+     *
+     * 메모리 LRU 는 항상 miss 로 고정한다 — 재생성 시 Repository 가 캐시를 무효화한
+     * 상태(S1 요인 (1))를 모사한다.
      */
     @Test
-    fun LIC13_thumbnailUpdatedAtChangeReinvokesOnEnsureThumbnail() {
+    fun LIC13_thumbnailUpdatedAtChangeRefetchesAndReplacesBitmap() {
         every { thumbnailCache.get(sampleItem.id) } returns null
+        // 디코드는 Dispatchers.IO 에서 일어나 Compose idling 밖이다 — 다른 스레드에서
+        // 기록되므로 동기화 리스트를 쓰고, 관측은 waitUntil 로 대기한다.
+        val decodedAndCached: MutableList<Bitmap> =
+            java.util.Collections.synchronizedList(mutableListOf())
+        every { thumbnailCache.put(any(), capture(decodedAndCached)) } returns Unit
+
+        val firstPath = writeThumbnailFile("lic13-first.png")
+        val secondPath = writeThumbnailFile("lic13-second.png")
+
         val ensureCallCount = AtomicInteger(0)
+        val requestedPaths: MutableList<String> =
+            java.util.Collections.synchronizedList(mutableListOf())
         val onEnsureThumbnail: suspend (String) -> String? = {
-            ensureCallCount.incrementAndGet()
-            null
+            val path = if (ensureCallCount.incrementAndGet() == 1) firstPath else secondPath
+            requestedPaths.add(path)
+            path
         }
 
         val itemState = mutableStateOf(sampleItem.copy(thumbnailUpdatedAt = null))
@@ -230,15 +248,111 @@ class LibraryItemCardTest : BaseTest() {
             }
         }
 
-        composeTestRule.waitForIdle()
-        val countAfterFirstComposition = ensureCallCount.get()
-        assertThat(countAfterFirstComposition).isAtLeast(1)
+        // 1세대: 확보 → 디코드 → 표시
+        awaitDecodes(decodedAndCached, expected = 1)
+        assertThat(ensureCallCount.get()).isEqualTo(1)
+        assertThat(decodedAndCached).hasSize(1)
+        composeTestRule
+            .onAllNodesWithContentDescription(sampleItem.displayName)
+            .assertCountEquals(1)
 
-        // thumbnailUpdatedAt 만 변경 — item.id 동일
+        // thumbnailUpdatedAt 만 변경 — item.id 동일 (재생성 완료 모사)
         itemState.value = itemState.value.copy(thumbnailUpdatedAt = 1_700_000_002_000L)
-        composeTestRule.waitForIdle()
 
-        assertThat(ensureCallCount.get()).isGreaterThan(countAfterFirstComposition)
+        // 2세대: 재확보에 그치지 않고 재디코드까지 일어나야 한다.
+        // (구현이 기존 value 를 보고 조기 반환하면 2세대 디코드가 영영 오지 않아 RED)
+        awaitDecodes(decodedAndCached, expected = 2)
+        assertThat(ensureCallCount.get()).isEqualTo(2)
+        assertThat(requestedPaths).containsExactly(firstPath, secondPath).inOrder()
+        assertThat(decodedAndCached).hasSize(2)
+        assertThat(decodedAndCached[1]).isNotSameInstanceAs(decodedAndCached[0])
+        composeTestRule
+            .onAllNodesWithContentDescription(sampleItem.displayName)
+            .assertCountEquals(1)
+    }
+
+    /**
+     * LIC-14: 캐시 miss + `onEnsureThumbnail` 이 `null` 을 반환하면 placeholder 를 유지하고
+     * 재시도 루프에 빠지지 않는다 (호출 정확히 1회).
+     */
+    @Test
+    fun LIC14_ensureThumbnailNullDoesNotLoop() {
+        every { thumbnailCache.get(sampleItem.id) } returns null
+        val ensureCallCount = AtomicInteger(0)
+        val onEnsureThumbnail: suspend (String) -> String? = {
+            ensureCallCount.incrementAndGet()
+            null
+        }
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = sampleItem,
+                    thumbnailCache = thumbnailCache,
+                    onEnsureThumbnail = onEnsureThumbnail,
+                    onClick = {},
+                    onRename = {},
+                    onExport = {},
+                    onPdfExport = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        awaitUntil { ensureCallCount.get() >= 1 }
+
+        assertThat(ensureCallCount.get()).isEqualTo(1)
+        composeTestRule
+            .onAllNodesWithContentDescription(sampleItem.displayName)
+            .assertCountEquals(0)
+    }
+
+    /** [awaitUntil] 로 누적 디코드 횟수가 [expected] 에 도달할 때까지 대기한다. */
+    private fun awaitDecodes(decoded: List<Bitmap>, expected: Int) {
+        awaitUntil { decoded.size >= expected }
+    }
+
+    /**
+     * [condition] 이 성립할 때까지 Compose idle 펌프 + 실시간 폴링을 반복한다.
+     *
+     * 썸네일 확보·디코드는 `withContext(Dispatchers.IO)` 로 Compose idling 밖에서 완료되므로
+     * `waitForIdle` 1회만으로는 완료가 보장되지 않는다(부하에 따라 조기 반환). 반대로
+     * `waitUntil` 만으로는 IO 완료 후의 continuation 을 재개시킬 looper 펌프가 없다. 두 가지를
+     * 함께 반복해야 결정적으로 관측된다.
+     */
+    private fun awaitUntil(timeoutMs: Long = DECODE_TIMEOUT_MS, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            composeTestRule.waitForIdle()
+            if (condition()) return
+            Thread.sleep(POLL_INTERVAL_MS)
+        }
+        composeTestRule.waitForIdle()
+        if (!condition()) {
+            throw AssertionError("조건이 ${timeoutMs}ms 안에 성립하지 않았습니다")
+        }
+    }
+
+    private companion object {
+        /** 확보·디코드 완료 대기 상한. */
+        const val DECODE_TIMEOUT_MS = 5_000L
+
+        /** 폴링 간격 — IO 스레드에 실제 진행 시간을 준다. */
+        const val POLL_INTERVAL_MS = 10L
+    }
+
+    /**
+     * 디코드 가능한 임시 썸네일 파일을 만들어 절대 경로를 반환한다 —
+     * `onEnsureThumbnail` 이 돌려주는 유효 경로를 모사한다.
+     */
+    private fun writeThumbnailFile(name: String): String {
+        val dir = File(System.getProperty("java.io.tmpdir"), "lic13-thumbs").apply { mkdirs() }
+        val file = File(dir, name)
+        file.outputStream().use { out ->
+            Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+                .compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        return file.absolutePath
     }
 
     /**

@@ -92,7 +92,10 @@ class ThumbnailRenderingStackFactoryTest : BaseTest() {
         assertThat(positionCalcImpl).isNotNull()
         val positionCalcDpi = positionCalcImpl!!.getDPI()
 
-        assertThat(positionCalcDpi).isEqualTo(ThumbnailRenderingStackFactory.THUMBNAIL_DPI)
+        // 독립 리터럴 고정 — 상수만 대조하면 THUMBNAIL_DPI 를 96f 로 바꿔도 GREEN 을 유지한다.
+        assertThat(positionCalcDpi).isEqualTo(72f)
+        // 보조: 상수와 스택 산출이 서로 어긋나지 않는지도 함께 고정.
+        assertThat(ThumbnailRenderingStackFactory.THUMBNAIL_DPI).isEqualTo(positionCalcDpi)
     }
 
     /**

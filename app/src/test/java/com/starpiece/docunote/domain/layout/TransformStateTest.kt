@@ -472,6 +472,44 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
+    fun `computeFitScale rejects non-positive arguments`() {
+        // TS-EQ — PageSurfaceGeometry 위임으로 전파된 강화된 전제조건을 computeFitScale
+        // 표면에서 직접 관측한다. 위임을 되돌리거나 require 를 걷어내면 이 가드가 RED 가 된다.
+        assertThrows(IllegalArgumentException::class.java) {
+            TransformState.computeFitScale(
+                viewportWidthPx = 0f,
+                viewportHeightPx = 1494f,
+                contentWidthPx = 2314.96f,
+                pageHeightPx = 3274.02f
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TransformState.computeFitScale(
+                viewportWidthPx = 2330f,
+                viewportHeightPx = 0f,
+                contentWidthPx = 2314.96f,
+                pageHeightPx = 3274.02f
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TransformState.computeFitScale(
+                viewportWidthPx = 2330f,
+                viewportHeightPx = 1494f,
+                contentWidthPx = 0f,
+                pageHeightPx = 3274.02f
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TransformState.computeFitScale(
+                viewportWidthPx = 2330f,
+                viewportHeightPx = 1494f,
+                contentWidthPx = 2314.96f,
+                pageHeightPx = -1f
+            )
+        }
+    }
+
+    @Test
     fun `computeFitScale uses MARGIN_FACTOR default`() {
         // T4 — marginFactor 생략 시 MARGIN_FACTOR(0.92) 적용 (default 와 명시값 동치).
         val withDefault = TransformState.computeFitScale(

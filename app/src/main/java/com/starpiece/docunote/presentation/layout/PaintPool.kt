@@ -43,7 +43,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * 모든 Typeface 로딩을 [FontResolver] 통해 일원화 (앱 내장 폰트 + fallback chain).
  * Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (fake italic).
  *
- * @property dpi 화면 DPI 값
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f)
  * @property fontResolver 폰트 해석기 (앱 내장 폰트 + fallback chain)
  * @property maxPoolSize Paint 풀 크기 (기본 10)
  * @property maxTypefaceCache Typeface 캐시 크기 (기본 20)

@@ -16,7 +16,7 @@ import java.io.OutputStream
  * # 책임
  *
  * - Android Uri (SAF 결과) 를 [FileManager] 의 atomic write/read 정책 흐름에 통합
- * - [LocalFileManager] 의 tmp 디렉토리 / atomic 의미 봉인을 위임받아 보존
+ * - [LocalFileManager] 의 tmp 디렉토리 발급 절차를 재사용 (목적지 원자 교체 정책은 재사용 대상 아님)
  *
  * # 책임 분리 (Hybrid 패턴)
  *

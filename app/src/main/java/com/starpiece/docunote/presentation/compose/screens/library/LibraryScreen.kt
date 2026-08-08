@@ -134,6 +134,11 @@ fun LibraryScreen(
     val libraryRepository: LibraryRepository = remember { koin.get() }
     val thumbnailCache: ThumbnailCache = remember { koin.get() }
 
+    // 카드가 소비하는 썸네일 확보 콜백 — 그리드 전 카드로 전파되므로 인스턴스를 고정한다
+    // (미고정 시 LibraryScreen 재구성마다 새 람다가 내려가 카드 전량이 재구성된다).
+    val onEnsureThumbnail: suspend (String) -> String? =
+        remember(libraryRepository) { libraryRepository::ensureThumbnail }
+
     // observeAll() Flow → State (lifecycle-aware)
     val items by libraryRepository.observeAll()
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -300,7 +305,7 @@ fun LibraryScreen(
         },
         onDelete = { item -> deleteTarget = item },
         thumbnailCache = thumbnailCache,
-        onEnsureThumbnail = { id -> libraryRepository.ensureThumbnail(id) },
+        onEnsureThumbnail = onEnsureThumbnail,
         modifier = modifier,
     )
 

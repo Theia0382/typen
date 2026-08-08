@@ -58,7 +58,7 @@ import org.robolectric.annotation.Config
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `rename(itemId, newName)` 호출 시 항목 displayName 갱신 + emit. 실 [LocalLibraryRepository] 와
  *   동일한 mutex 직렬화 의미를 보존한다.
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
  *   (LibraryScreenTest 패턴 동일).
  *
  * # Cleanup (D7)

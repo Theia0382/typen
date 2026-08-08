@@ -125,7 +125,9 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * `DEFAULT_DENSITY_DPI = 160f` 등 density 상수는 [DpiConstants.DEFAULT_DENSITY_DPI] /
  * [DpiConstants.dpiToDensity] SSoT 를 사용합니다.
  *
- * @property context Application [Context] (PositionCalculator 의존성)
+ * @property context Application [Context] — 현재 본 클래스에서 사용하는 지점이 없다.
+ *   [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
+ *   와 시그니처 대칭을 위해 보존된 파라미터다.
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  * @property byteSourceResolver [ImageByteSourceResolver] —
@@ -163,7 +165,6 @@ class PdfRenderingStackFactory(
      * @param document 출력 대상 문서 ([PositionCalculatorImpl] 가 hold)
      * @return 격리된 PDF 렌더링 스택
      */
-    @Suppress("UNUSED_PARAMETER") // context 는 향후 imageRenderer 등 확장에 대비하여 보유
     fun create(document: Document): PdfRenderingStack {
         // === SSoT: PDF 경로의 모든 DPI 는 본 변수에서 파생 ===
         val targetDPI: Float = PDF_DPI                                       // 72f — 진실의 단일 공급원
