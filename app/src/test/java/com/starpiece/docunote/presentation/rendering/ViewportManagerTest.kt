@@ -95,8 +95,8 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(viewportPages).hasSize(1)
-        assertThat(viewportPages[0].pageLocalClip).isNotNull()
-        assertThat(viewportPages[0].pageLocalClip!!.top).isEqualTo(0)
+        assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
+        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
     }
 
     /**
@@ -118,8 +118,11 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(viewportPages).hasSize(2)
-        assertThat(viewportPages[0].pageLocalClip!!.top).isGreaterThan(0)
-        assertThat(viewportPages[1].pageLocalClip!!.top).isEqualTo(0)
+        assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
+        assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
+        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
+        val secondPageTopDiff = kotlin.math.abs(viewportPages[1].pageTopContentPx - firstPageHeightPx)
+        assertThat(secondPageTopDiff).isLessThan(1f)
     }
 
     /**
@@ -141,34 +144,6 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(1)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
-    }
-
-    /**
-     * getPageViewports: page-local clip RectEMU 의 좌표계가 page-local origin 임을 봉인.
-     */
-    @Test
-    fun `getPageViewports produces page-local clip in page-local coordinates`() {
-        val document = buildSinglePagePortraitA4Document()
-        val viewportSize = IntSize(width = 1000, height = 800)
-        val scrollOffsetY = 0f
-        val expectedBottomEmu = CoordinateSystem.pixelToEMU(800f, CoordinateSystem.DEFAULT_DPI)
-        val expectedRightEmu = 7_560_000 // A4 widthEmu
-
-        val viewportPages = viewportManager.getPageViewports(
-            document = document,
-            scrollOffsetY = scrollOffsetY,
-            transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
-
-        assertThat(viewportPages).hasSize(1)
-        val clip = viewportPages[0].pageLocalClip!!
-        assertThat(clip.left).isEqualTo(0)
-        assertThat(clip.top).isEqualTo(0)
-        assertThat(clip.right).isEqualTo(expectedRightEmu)
-        val bottomDiff = kotlin.math.abs(clip.bottom - expectedBottomEmu)
-        assertThat(bottomDiff).isAtMost(2)
     }
 
     /**
@@ -320,51 +295,37 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
 
     /**
-     * T11 (culling pivot fix) — center-pivot fit 진입 (offsetY 양수 + scale < 1) 에서
-     * 첫 페이지 상단이 culling 으로 clip 되지 않음을 봉인 (`pageLocalClip.top == 0`).
-     *
-     * 진입 시 fit-whole 은 첫 페이지를 viewport 정중앙에 배치하므로 `offsetY > 0` (첫 페이지가
-     * viewport 보다 높을 때) 이다. OLD origin-0 culling (`viewportTopContent = offsetY`) 은
-     * 첫 페이지 상단 content [0, offsetY] 를 clip 하여 화면에 보이는 영역을 렌더에서 잘라냈다
-     * (top clip 결함). center-pivot 정합 culling 은 화면 top edge 의 content Y
-     * (`offsetY − Py·(1−scale)/scale`) 를 사용하므로 진입 시 이 값이 ≤ 0 → 첫 페이지 top (= 0)
-     * 이 clip rect 에 포함된다.
+     * T11 (culling pivot fix) — center-pivot 보정폭이 page 경계를 넘는 2-page fit-entry 에서
+     * page 멤버십을 봉인한다. OLD origin-0 culling(viewportTopContent = scrollOffsetY) 은
+     * page 2 단독을 산출하지만, center-pivot 정합 culling 은 top edge content Y 를
+     * scrollOffsetY − Py(1−s)/s 로 당겨 page 1 도 교차한다 — 멤버십 (1건 vs 2건) 이 discriminator.
      */
     @Test
-    fun `getPageViewports centerPivotFitEntry does not clip first page top`() {
-        val document = buildSinglePagePortraitA4Document()
-        val viewportSize = IntSize(width = 1000, height = 800)
+    fun `getPageViewports centerPivotFitEntry includes page above scroll origin`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)          // Py = 400
         val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val scale = 0.5f                                                 // pivotShift = 400·(1−0.5)/0.5 = 400px
+        val scrollOffsetY = firstPageHeightPx + 100f                     // OLD top = H+100 > H → page 1 배제 조건
 
-        // center-pivot fit 진입 — 첫 페이지를 viewport 정중앙에 배치 (scale < 1, offsetY 양수).
-        val marginFactor = 0.92f
-        val fitScale = (viewportSize.height.toFloat() * marginFactor) / firstPageHeightPx
-        val offsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
-        val entryTransform = TransformState(scale = fitScale, offsetX = 0f, offsetY = offsetY)
-
-        // fit 진입 전제 확인 (scale < 1, offsetY 양수 — OLD 모델이 clip 하던 조건).
-        assertThat(fitScale).isLessThan(1.0f)
-        assertThat(offsetY).isGreaterThan(0f)
+        // fixture 전제 확인 (oracle 아님): OLD 모델은 page 1 을 배제하고 NEW 모델은 포함하는 구간.
+        assertThat(scrollOffsetY).isGreaterThan(firstPageHeightPx)       // OLD: page 1 비교차
+        assertThat(400f * (1f - scale) / scale).isGreaterThan(100f)      // NEW: top = H−300 < H → page 1 교차
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            scrollOffsetY = offsetY,
-            transformState = entryTransform,
+            scrollOffsetY = scrollOffsetY,
+            transformState = TransformState(scale = scale, offsetX = 0f, offsetY = scrollOffsetY),
             viewportSize = viewportSize,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(viewportPages).hasSize(1)
-        // FIX 검증 — 첫 페이지 상단이 clip 되지 않음 (pivot 정합 culling).
-        assertThat(viewportPages[0].pageLocalClip!!.top).isEqualTo(0)
-
-        // negative oracle — OLD origin-0 culling (top = offsetY) 이었다면 화면 top edge content Y
-        //   가 양수라 첫 페이지 상단을 잘라냈을 것 (clip.top > 0). pivot 보정이 이를 ≤ 0 으로 이동.
-        val py = viewportSize.height.toFloat() / 2f
-        val pivotShiftContent = py * (1f - fitScale) / fitScale
-        val newTopContent = offsetY - pivotShiftContent
-        assertThat(offsetY).isGreaterThan(0f)        // OLD top edge content Y (clip 발생 조건)
-        assertThat(newTopContent).isLessThan(0f)     // NEW top edge content Y (clip 해소)
+        // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageTopContentPx.
+        assertThat(viewportPages).hasSize(2)
+        assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
+        assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
+        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
+        assertThat(viewportPages[1].pageTopContentPx).isEqualTo(firstPageHeightPx)
     }
 
     // ==============================
