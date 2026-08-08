@@ -173,6 +173,23 @@ class LocalLibraryRepository(
 
  /** 원자 교체 전 스테이징 tmp 파일 접미사 (`{id}.webp.tmp`) */
  private const val THUMBNAIL_TMP_SUFFIX: String = ".tmp"
+
+ /**
+ * 썸네일 **렌더 규약** 버전 — 같은 문서를 그려도 결과 픽셀이 달라지는 변경(예: DPI·fit
+ * 산식 변경)이 있을 때마다 +1 한다. 마커 파일 부재는 이 축 도입 이전 세대(=1)로 간주해
+ * 1회 purge 를 유발한다.
+ *
+ * [LibraryIndexFile.CURRENT_SCHEMA_VERSION] (인덱스 필드 스키마 축)과는 무관한 별도
+ * 축이다 — 이름이 "schema" 를 쓰지 않는 이유이기도 하다.
+ */
+ private const val THUMBNAIL_RENDER_CONTRACT_VERSION = 2
+
+ /**
+ * 렌더 규약 버전 마커 파일명. [thumbnailDir] 하위에 위치한다
+ * (`cacheDir/library/thumbnails/.render-contract`) — purge 대상과 동거시켜 시스템
+ * 캐시 정리로 소실되어도 필요 이상의 위치 오염이 없다.
+ */
+ private const val THUMBNAIL_RENDER_CONTRACT_MARKER = ".render-contract"
  }
 
  private val mutex = Mutex()
@@ -630,12 +647,20 @@ class LocalLibraryRepository(
  }
 
  /**
+ * 썸네일 디스크 캐시 디렉터리 ([File]) — `cacheDir/library/thumbnails`.
+ *
+ * [thumbnailFileFor] / [thumbnailTmpFileFor] / [purgeStaleThumbnailsIfNeeded] 가 공유하는
+ * 단일 경로 SSoT.
+ */
+ private fun thumbnailDir(): File = File(cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR")
+
+ /**
  * 주어진 [itemId] 에 해당하는 디스크 썸네일 파일 ([File]) 을 반환한다
  *
  * 경로: `cacheDir/library/thumbnails/{itemId}.webp`
  */
  private fun thumbnailFileFor(itemId: String): File =
- File(cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION")
+ File(thumbnailDir(), "$itemId$THUMBNAIL_EXTENSION")
 
  /**
  * [itemId] 의 원자 교체 전 스테이징 tmp 파일 ([File]).
@@ -646,7 +671,49 @@ class LocalLibraryRepository(
  * 두 생성이 동시에 같은 tmp 경로를 건드리지 않는다.
  */
  private fun thumbnailTmpFileFor(itemId: String): File =
- File(cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION$THUMBNAIL_TMP_SUFFIX")
+ File(thumbnailDir(), "$itemId$THUMBNAIL_EXTENSION$THUMBNAIL_TMP_SUFFIX")
+
+ /**
+ * 썸네일 렌더 규약이 바뀐 뒤 남아있는 구세대 비트맵을 1회 소거한다 (D6).
+ *
+ * # 판정
+ *
+ * [thumbnailDir] 하위 마커 파일([THUMBNAIL_RENDER_CONTRACT_MARKER])의 내용이 현재
+ * [THUMBNAIL_RENDER_CONTRACT_VERSION] 과 일치하면 아무 것도 하지 않는다. 마커가 없거나
+ * (구세대 또는 최초 실행) 값이 다르면(향후 규약 변경) 디렉터리 전체를 지우고 메모리
+ * LRU 도 함께 비운 뒤 새 마커를 기록한다.
+ *
+ * # 멱등성
+ *
+ * 마커 기록까지 실패 없이 끝나야 다음 호출이 no-op 이 된다 — 기록이 실패하면(디스크
+ * 오류 등) 다음 기동에서 동일 판정으로 재시도되며, `deleteRecursively` + `mkdirs` 는
+ * 몇 번을 반복해도 최종 상태가 같은 순수 정리 동작이라 재시도 자체가 안전하다.
+ *
+ * # 호출 지점 (R6 · R12)
+ *
+ * 반드시 [performLoadAndReconcile] 의 **첫 문장**으로 호출한다 — `initJob` 선행이든
+ * mutation([ensureLoadedInternal] 경유) 선행이든, 두 진입 경로의 유일한 합류점이
+ * [performLoadAndReconcile] 이기 때문에 이 위치만이 다음 두 가지를 어떤 진입 순서에서도
+ * 보장한다: (1) purge 가 `_items` 의 첫 emit 보다 먼저 끝난다 — 그렇지 않으면 이미
+ * 화면에 뜬 카드가 [com.starpiece.docunote.domain.library.model.LibraryItem.thumbnailUpdatedAt]
+ * 불변으로 인해 재조회를 트리거하지 못한다. (2) purge 가 모든
+ * [launchThumbnailGeneration] launch 보다 먼저 끝난다 — 모든 mutation 이 본문 선두에서
+ * `ensureLoadedInternal`/`ensureLoaded` 를 거친 뒤에야 생성을 launch 하므로, purge 와
+ * 진행 중 생성 사이의 경합이 구조적으로 소멸한다.
+ */
+ private fun purgeStaleThumbnailsIfNeeded() {
+ val dir = thumbnailDir()
+ val marker = File(dir, THUMBNAIL_RENDER_CONTRACT_MARKER)
+ if (marker.exists() &&
+ marker.readText().trim() == THUMBNAIL_RENDER_CONTRACT_VERSION.toString()
+ ) {
+ return
+ }
+ dir.deleteRecursively()
+ thumbnailCache.clear()
+ dir.mkdirs()
+ marker.writeText(THUMBNAIL_RENDER_CONTRACT_VERSION.toString())
+ }
 
  /**
  * [initJob] 완료를 보장합니다 (mutex 외부 진입 메서드용).
@@ -681,12 +748,20 @@ class LocalLibraryRepository(
  }
 
  /**
- * 인덱스 로드 + 자가 복구 + reconcile + 변경 시 저장.
+ * 썸네일 purge + 인덱스 로드 + 자가 복구 + reconcile + 변경 시 저장.
  *
  * mutex.withLock 내부에서만 호출해야 합니다 (호출자 책임).
  * idempotent — 여러 번 호출되어도 동일 상태 수렴.
+ *
+ * # 첫 문장 — [purgeStaleThumbnailsIfNeeded] (D6)
+ *
+ * `indexStore.load()` 및 `_items.value` 갱신보다 앞서 호출한다 — [initJob] 과
+ * [ensureLoadedInternal] 양쪽의 유일한 로드 경로가 본 함수이므로, 이 위치가
+ * "purge → 첫 emit → 생성 launch" 순서를 진입 경로와 무관하게 보장하는 단일 지점이다
+ * (근거는 [purgeStaleThumbnailsIfNeeded] KDoc 참조).
  */
  private suspend fun performLoadAndReconcile() {
+ purgeStaleThumbnailsIfNeeded()
  val loaded = indexStore.load() ?: indexStore.rebuildFromScan()
  val reconciled = reconcileWithFileSystem(loaded)
  _items.value = reconciled.items

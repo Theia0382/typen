@@ -1305,6 +1305,182 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(generationCount.get()).isEqualTo(1)
  }
 
+ // ================================================================
+ // D6 — 1회 purge (LLR-PURGE-1~4)
+ //
+ // 각 테스트는 shared `repository`(setup() 에서 이미 백그라운드 initJob 이 진행 중)와
+ // 격리하기 위해, `context.cacheDir` 대신 테스트 전용 하위 디렉터리를 cacheDir 로 주입한
+ // 별도 Repository 인스턴스를 사용한다 — repository 자신의 initJob 도 (Stage 8 이후)
+ // 동일 purge 로직을 수행하므로, 같은 cacheDir 를 공유하면 두 purge 호출이 경합해
+ // 테스트가 세팅한 파일을 의도하지 않은 시점에 지워 버릴 수 있다.
+ // ================================================================
+
+ private fun isolatedThumbnailCacheDir(context: android.content.Context): File =
+ File(context.cacheDir, "purge-test-${java.util.UUID.randomUUID()}")
+
+ /**
+ * LLR-PURGE-1: 마커 파일이 없으면(fit-scale 도입 이전 구세대로 간주) 최초 로드 시
+ * 썸네일 디스크 캐시 전체가 purge 되고 메모리 LRU 도 clear 되며, 마커가 현재 렌더
+ * 규약 버전으로 새로 기록된다.
+ */
+ @Test
+ fun LLR_PURGE_1_noMarker_purgesDiskAndMemoryAndWritesMarker() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val isolatedCacheDir = isolatedThumbnailCacheDir(context)
+ val thumbDir = File(isolatedCacheDir, "library/thumbnails")
+ thumbDir.mkdirs()
+ val staleFile = File(thumbDir, "stale-item.webp")
+ staleFile.writeBytes(byteArrayOf(1, 2, 3))
+ val staleBitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+ thumbnailCache.put("stale-item", staleBitmap)
+
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = isolatedCacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ // get() 은 initJob 완료(= performLoadAndReconcile 완료, 곧 purge 완료)를 join 으로 보장한다.
+ newRepo.get("무관한-id")
+
+ assertThat(staleFile.exists()).isFalse()
+ assertThat(thumbnailCache.get("stale-item")).isNull()
+ val marker = File(thumbDir, ".render-contract")
+ assertThat(marker.exists()).isTrue()
+ assertThat(marker.readText().trim()).isEqualTo("2")
+ newScope.cancel()
+ }
+
+ /**
+ * LLR-PURGE-2: 마커가 현재 렌더 규약 버전과 일치하면 purge 하지 않는다 — 기존
+ * 디스크 썸네일 파일이 그대로 보존된다.
+ */
+ @Test
+ fun LLR_PURGE_2_matchingMarker_doesNotPurgeExistingFiles() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val isolatedCacheDir = isolatedThumbnailCacheDir(context)
+ val thumbDir = File(isolatedCacheDir, "library/thumbnails")
+ thumbDir.mkdirs()
+ val preservedFile = File(thumbDir, "preserved-item.webp")
+ preservedFile.writeBytes(byteArrayOf(4, 5, 6))
+ File(thumbDir, ".render-contract").writeText("2")
+
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = isolatedCacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ newRepo.get("무관한-id")
+
+ assertThat(preservedFile.exists()).isTrue()
+ assertThat(preservedFile.readBytes()).isEqualTo(byteArrayOf(4, 5, 6))
+ newScope.cancel()
+ }
+
+ /**
+ * LLR-PURGE-3: 마커가 존재하지만 값이 현재 렌더 규약 버전과 다르면(향후 규약 변경
+ * 시나리오) 다시 purge 하고 마커를 현재 버전으로 재기록한다.
+ */
+ @Test
+ fun LLR_PURGE_3_mismatchedMarker_rePurgesAndRewritesMarker() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val isolatedCacheDir = isolatedThumbnailCacheDir(context)
+ val thumbDir = File(isolatedCacheDir, "library/thumbnails")
+ thumbDir.mkdirs()
+ val staleFile = File(thumbDir, "stale-item.webp")
+ staleFile.writeBytes(byteArrayOf(7, 8, 9))
+ File(thumbDir, ".render-contract").writeText("1")
+
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = isolatedCacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ newRepo.get("무관한-id")
+
+ assertThat(staleFile.exists()).isFalse()
+ val marker = File(thumbDir, ".render-contract")
+ assertThat(marker.exists()).isTrue()
+ assertThat(marker.readText().trim()).isEqualTo("2")
+ newScope.cancel()
+ }
+
+ /**
+ * LLR-PURGE-4 (시나리오 B): mutation([createDocument])이 `initJob` 보다 먼저 mutex 를
+ * 잡는 진입 순서에서도, purge 는 그 mutation 이 만든 항목의 `_items` 반영과 썸네일
+ * 생성 launch 보다 먼저 끝난다.
+ *
+ * `newRepo` 생성 직후 (백그라운드 `initJob` 이 `Dispatchers.IO` 실 스레드로 디스패치될
+ * 기회를 얻기 전) 같은 테스트 코루틴에서 곧바로 [LocalLibraryRepository.createDocument]
+ * 를 호출해, mutation 이 `ensureLoadedInternal` 을 통해 직접 `performLoadAndReconcile`
+ * (= purge) 을 수행하는 경로를 유도한다. purge 가 이 시점 이후로 밀렸다면(예: 구현이
+ * `initJob` 자체에 결선되어 mutation 경로를 타지 않는 회귀) 새로 생성된 항목의 썸네일까지
+ * purge 가 삼켜 버리거나(순서 역전) 무관한 stale 파일이 끝내 지워지지 않는다.
+ */
+ @Test
+ fun LLR_PURGE_4_scenarioB_mutationFirst_purgesBeforeItemEmitAndGeneration() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val isolatedCacheDir = isolatedThumbnailCacheDir(context)
+ val thumbDir = File(isolatedCacheDir, "library/thumbnails")
+ thumbDir.mkdirs()
+ val staleFile = File(thumbDir, "stale-item.webp")
+ staleFile.writeBytes(byteArrayOf(1, 2, 3))
+
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = isolatedCacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ // newRepo 구성 직후 (initJob 이 아직 백그라운드 스레드에 디스패치되기 전) 동일
+ // 테스트 코루틴에서 즉시 mutation 호출 — 시나리오 B (mutation 이 먼저 mutex 를 잡는 경로).
+ val item = newRepo.createDocument(displayName = "LLR-PURGE-4 시나리오 B")
+ newRepo.awaitThumbnailIdle()
+
+ assertThat(staleFile.exists()).isFalse()
+ val marker = File(thumbDir, ".render-contract")
+ assertThat(marker.exists()).isTrue()
+ assertThat(marker.readText().trim()).isEqualTo("2")
+ // purge 가 새 항목의 생성보다 뒤에 실행됐다면 아래 파일도 함께 지워졌을 것이다.
+ val newItemThumb = File(thumbDir, "${item.id}.webp")
+ assertThat(newItemThumb.exists()).isTrue()
+ newScope.cancel()
+ }
+
  /**
  * T20: 동시성 (Mutex) — 여러 createDocument 병렬.
  *
