@@ -1169,6 +1169,114 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(LibraryIndexFile.CURRENT_SCHEMA_VERSION).isEqualTo(1)
  }
 
+ // ================================================================
+ // ensureThumbnail — 단일-flight 썸네일 보장 API (LLR-ET-1~4)
+ // ================================================================
+
+ /**
+ * LLR-ET-1: 썸네일 파일이 이미 존재하면 절대 경로를 즉시 반환하고 렌더를 트리거하지 않는다
+ * (fast path — 렌더 0회).
+ */
+ @Test
+ fun LLR_ET_1_ensureThumbnail_fastPathWhenFileExists_noRegeneration() = runTest {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-1 fast-path")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.exists()).isTrue()
+ val baselineCount = generatedThumbnailFiles.size
+
+ val path = repository.ensureThumbnail(item.id)
+
+ assertThat(path).isEqualTo(finalFile.absolutePath)
+ assertThat(generatedThumbnailFiles.size).isEqualTo(baselineCount)
+ }
+
+ /**
+ * LLR-ET-2: 썸네일 파일이 부재하면 문서를 로드해 생성한 뒤 그 절대 경로를 반환한다.
+ */
+ @Test
+ fun LLR_ET_2_ensureThumbnail_generatesWhenFileAbsent_returnsPath() = runTest {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-2 부재")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ assertThat(finalFile.exists()).isFalse()
+ val baselineCount = generatedThumbnailFiles.size
+
+ val path = repository.ensureThumbnail(item.id)
+
+ assertThat(path).isEqualTo(finalFile.absolutePath)
+ assertThat(finalFile.exists()).isTrue()
+ assertThat(generatedThumbnailFiles.size).isEqualTo(baselineCount + 1)
+ }
+
+ /**
+ * LLR-ET-3: 문서 로드가 실패하면 `null` 을 반환하고, 생성 시도(렌더러 호출) 자체를 하지 않는다.
+ */
+ @Test
+ fun LLR_ET_3_ensureThumbnail_documentLoadFailure_returnsNull() = runTest {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-3 로드 실패")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ coEvery { documentRepository.loadDocument(any()) } throws
+ FileNotFoundException("simulated load failure for ensureThumbnail")
+ val baselineCount = generatedThumbnailFiles.size
+
+ val path = repository.ensureThumbnail(item.id)
+
+ assertThat(path).isNull()
+ assertThat(generatedThumbnailFiles.size).isEqualTo(baselineCount)
+ }
+
+ /**
+ * LLR-ET-4: [itemId] 에 진행 중인 백그라운드 생성 Job 이 있으면 그 완료에 합류하고, 새 생성을
+ * 중복 트리거하지 않는다 — 전체 생성 호출 횟수가 정확히 1회로 유지된다.
+ */
+ @Test
+ fun LLR_ET_4_ensureThumbnail_joinsInProgressJob_singleGeneration() = runTest {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val generationCount = java.util.concurrent.atomic.AtomicInteger(0)
+ val delayedGenerator = object : ThumbnailGenerator {
+ override suspend fun generate(document: Document, outputFile: File): Boolean {
+ generationCount.incrementAndGet()
+ kotlinx.coroutines.delay(50)
+ outputFile.parentFile?.mkdirs()
+ outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
+ return true
+ }
+ }
+ val delayedRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = applicationScope,
+ thumbnailGenerator = delayedGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ // createDocument 는 launchThumbnailGeneration 을 fire-and-forget 으로 launch 만 하고
+ // 반환하므로, 이 시점에는 generate() 가 delay(50) 안에서 진행 중일 가능성이 높다 —
+ // ensureThumbnail 이 그 진행 중 Job 에 합류해야 한다.
+ val item = delayedRepo.createDocument(displayName = "LLR-ET-4 진행중 합류")
+
+ val path = delayedRepo.ensureThumbnail(item.id)
+
+ assertThat(path).isNotNull()
+ assertThat(File(path!!).exists()).isTrue()
+ assertThat(generationCount.get()).isEqualTo(1)
+ }
+
  /** [order] 리스트에 [marker] 가 나타날 때까지 polling-await (최대 5초). */
  private suspend fun awaitOrderContains(order: List<String>, marker: String) {
  var attempts = 0

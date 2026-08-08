@@ -413,6 +413,54 @@ class LocalLibraryRepository(
  launchThumbnailGeneration(itemId, document)
  }
 
+ /**
+ * [com.starpiece.docunote.presentation.compose.screens.library.LibraryItemCard] 등 표시
+ * 계층이 소비하는 단일-flight 썸네일 보장 API — S3(제2 writer) 구조 해소의 축.
+ *
+ * # 동작
+ *
+ * 1. [thumbnailJobs] 에 [itemId] 진행 중 Job 이 있으면 합류한다 (완료까지 대기) — 이미
+ *    진행 중인 생성이 있으면 그 결과로 충분하므로 중복 렌더를 만들지 않는다.
+ * 2. [thumbnailFileFor] 파일이 이미 존재하면 그 절대 경로를 즉시 반환한다 (fast path —
+ *    렌더 0회).
+ * 3. 부재 시 [documentRepository] 로 문서를 로드하고 [launchThumbnailGeneration] 을 거쳐
+ *    생성을 완주한 뒤(registry 경유이므로 이 경로도 per-id 직렬화 안이다) 파일을 재확인한다.
+ *
+ * 문서 로드 실패 시 `null` 을 반환하며 생성을 시도하지 않는다.
+ *
+ * # 데드락 방지 규칙
+ *
+ * 본 함수는 `mutex.withLock` 을 잡지 않은 최상위에서만 [thumbnailJobs] 의 Job 을 join 한다 —
+ * [launchThumbnailGeneration] 이 반환하는 Job 은 내부에서 `mutex.withLock` 을 잡으므로, mutex
+ * 내부에서 join 하면 자기 자신을 기다리는 데드락이 될 수 있다.
+ */
+ override suspend fun ensureThumbnail(itemId: String): String? {
+ ensureLoaded()
+
+ // 1. 진행 중 Job 이 있으면 합류 — 완료 후에는 fast path 가 파일을 찾을 수 있다.
+ thumbnailJobs[itemId]?.join()
+
+ val finalFile = thumbnailFileFor(itemId)
+
+ // 2. fast path — 유효 파일이 이미 있으면 렌더 0회.
+ if (withContext(thumbnailDispatcher) { finalFile.exists() }) {
+ return finalFile.absolutePath
+ }
+
+ // 3. 부재 — 문서 로드 후 registry 경유 생성 (per-id 직렬화 안).
+ val item = _items.value.firstOrNull { it.id == itemId } ?: return null
+ val document = try {
+ documentRepository.loadDocument(item.sourceUri)
+ } catch (e: Exception) {
+ Log.w(TAG, "ensureThumbnail: failed to load document for id=$itemId", e)
+ return null
+ }
+
+ launchThumbnailGeneration(itemId, document).join()
+
+ return if (withContext(thumbnailDispatcher) { finalFile.exists() }) finalFile.absolutePath else null
+ }
+
  // ------------------------------------------------------------
  // 내부 헬퍼
  // ------------------------------------------------------------
