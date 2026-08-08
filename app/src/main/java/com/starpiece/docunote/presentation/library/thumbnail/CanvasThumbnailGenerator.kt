@@ -71,41 +71,15 @@ class CanvasThumbnailGenerator(
         var bitmap: Bitmap? = null
         try {
             // 1. 격리된 렌더링 스택 생성
-            val stack = stackFactory.create(document, width, height)
+            val stack = stackFactory.create(document)
 
             // 2. 레이아웃 계산 (페이지 분할 등) — Layout 캐시 사전 계산.
             stack.layoutEngine.calculateLayout(document)
 
-            // 3. 비트맵 + 캔버스 준비 (배경 흰색)
+            // 3. 비트맵 + 캔버스 준비 + 4. 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE) }
-
-            // 4. 첫 페이지만 렌더링
-            //    [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
-            //    각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).
-            //    canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.
-            val firstPage: Page? = document.pages.firstOrNull()
-            if (firstPage != null) {
-                val mediaContext = RenderMediaContext(
-                    target = RenderTarget.Thumbnail,
-                    dpi = stack.positionCalculator.getDPI(),
-                    reservedColor = ColorSpaceHint.SRGB,
-                    dirtyRect = null,
-                    clipBounds = null
-                )
-                stack.pipeline.renderViewport(
-                    canvas = canvas,
-                    document = document,
-                    viewportPages = listOf(
-                        PageViewport(
-                            page = firstPage,
-                            pageLocalClip = null,
-                            pageTopContentPx = 0f
-                        )
-                    ),
-                    mediaContext = mediaContext
-                )
-            }
+            val canvas = Canvas(bitmap)
+            renderToCanvas(canvas, document, stack)
 
             // 6. 출력 디렉토리 자동 생성 + WEBP 압축 저장
             outputFile.parentFile?.mkdirs()
@@ -122,6 +96,51 @@ class CanvasThumbnailGenerator(
         } finally {
             // 메모리 누수 방지 — Bitmap 즉시 회수
             bitmap?.recycle()
+        }
+    }
+
+    /**
+     * 표면 초기화 + 첫 페이지 렌더링 — 격리 스택([stack])으로 [document] 의 첫 페이지를
+     * [canvas] 에 그린다.
+     *
+     * # seam 역할
+     *
+     * mockk `relaxed` [Canvas] 로 구동해 draw 호출 인자(배경 `drawRect` / `clipRect` /
+     * 콘텐츠 draw 좌표 / `scale`·`translate`)를 스냅샷하는 단위 테스트의 주입 지점이다.
+     * mock Canvas 는 변환을 합성하지 않으므로(기록만) 기록되는 좌표는 page-local px 그대로다.
+     *
+     * @param canvas 렌더링 대상. `generate` 는 [Bitmap] 위 실 [Canvas] 를 넘기고, 테스트는
+     *   mock [Canvas] 를 넘긴다.
+     * @param document 렌더링 대상 문서 — 첫 페이지([Document.pages] 의 첫 원소)만 그린다.
+     * @param stack [ThumbnailRenderingStackFactory.create] 가 생성한 격리 스택.
+     */
+    internal fun renderToCanvas(canvas: Canvas, document: Document, stack: ThumbnailRenderingStack) {
+        canvas.drawColor(Color.WHITE)
+
+        // [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
+        // 각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).
+        // canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.
+        val firstPage: Page? = document.pages.firstOrNull()
+        if (firstPage != null) {
+            val mediaContext = RenderMediaContext(
+                target = RenderTarget.Thumbnail,
+                dpi = stack.positionCalculator.getDPI(),
+                reservedColor = ColorSpaceHint.SRGB,
+                dirtyRect = null,
+                clipBounds = null
+            )
+            stack.pipeline.renderViewport(
+                canvas = canvas,
+                document = document,
+                viewportPages = listOf(
+                    PageViewport(
+                        page = firstPage,
+                        pageLocalClip = null,
+                        pageTopContentPx = 0f
+                    )
+                ),
+                mediaContext = mediaContext
+            )
         }
     }
 

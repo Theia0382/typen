@@ -134,11 +134,7 @@ class PdfExporterImpl(
                 val pageHeightPt = PdfFormat.emuToPoint(pageSettings.pageSize.heightEmu.toInt())
 
                 // 2. 격리된 PDF 렌더링 스택 생성 (DPI=72f, FontResolver 자동 주입)
-                val stack = pdfRenderingStackFactory.create(
-                    document = document,
-                    pageWidthPt = pageWidthPt,
-                    pageHeightPt = pageHeightPt,
-                )
+                val stack = pdfRenderingStackFactory.create(document = document)
 
                 // 3. Layout 캐시 사전 계산 (Tier 1 paragraph line layout 등).
                 stack.layoutEngine.calculateLayout(document)

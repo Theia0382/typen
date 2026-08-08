@@ -95,7 +95,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * # 격리 컴포넌트 (호출마다 신규 인스턴스)
  *
  * - [PaintPool], [TextRendererImpl], [AndroidTextMeasurement], [AndroidLineBreaker]
- * - [LayoutEngineImpl], [PositionCalculatorImpl] (screenSize = pageWidthPt × pageHeightPt)
+ * - [LayoutEngineImpl], [PositionCalculatorImpl]
  * - [HandwritingRenderer], [ShapeRendererImpl], [ImageRendererImpl], [BackgroundRendererImpl]
  * - [DefaultPageRenderer], [RenderingPipelineImpl]
  *
@@ -105,7 +105,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * ```kotlin
  * val factory = PdfRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
- * val stack = factory.create(document, pageWidthPt = 595, pageHeightPt = 842)
+ * val stack = factory.create(document)
  * stack.layoutEngine.calculateLayout(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
  * ```
@@ -151,16 +151,10 @@ class PdfRenderingStackFactory(
      * 공유 없음.
      *
      * @param document 출력 대상 문서 ([PositionCalculatorImpl] 가 hold)
-     * @param pageWidthPt PDF 페이지 너비 (point)
-     * @param pageHeightPt PDF 페이지 높이 (point)
      * @return 격리된 PDF 렌더링 스택
      */
     @Suppress("UNUSED_PARAMETER") // context 는 향후 imageRenderer 등 확장에 대비하여 보유
-    fun create(
-        document: Document,
-        pageWidthPt: Int,
-        pageHeightPt: Int,
-    ): PdfRenderingStack {
+    fun create(document: Document): PdfRenderingStack {
         // === SSoT: PDF 경로의 모든 DPI 는 본 변수에서 파생 ===
         val targetDPI: Float = PDF_DPI                                       // 72f — 진실의 단일 공급원
         val virtualScreenDensity: Float = DpiConstants.dpiToDensity(targetDPI)  // 0.45f (= 72 / 160)
@@ -181,9 +175,7 @@ class PdfRenderingStackFactory(
             textMeasurement = textMeasurement,
             logger = logger,
             layoutEngine = layoutEngine,
-        ).apply {
-            setScreenSize(pageWidthPt.toFloat(), pageHeightPt.toFloat())
-        }
+        )
 
         // 5 sub-renderer 인스턴스 (interface 정합)
         // byteSourceResolver 인자를 명시 주입한다 (DI MediaBytesStore singleton).

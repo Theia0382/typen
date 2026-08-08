@@ -82,14 +82,12 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      */
     @Test
     fun PRSF1_createReturnsIsolatedInstancesPerCall() {
-        // Given: A4 페이지 크기 (point) — 595 × 842
+        // Given: 빈 문서
         val document = Document.createEmpty()
-        val pageWidthPt = 595
-        val pageHeightPt = 842
 
         // When: factory.create() 두 번 호출
-        val stack1 = factory.create(document, pageWidthPt, pageHeightPt)
-        val stack2 = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack1 = factory.create(document)
+        val stack2 = factory.create(document)
 
         // Then: 모든 컴포넌트가 다른 인스턴스 (격리 보장)
         assertThat(stack1.pipeline).isNotSameInstanceAs(stack2.pipeline)
@@ -108,13 +106,11 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      */
     @Test
     fun PRSF2_createInjectsFontResolverIntoPaintPool() {
-        // Given: 빈 문서 + A5 페이지 크기 (point) — 419 × 595 (ISO 216)
+        // Given: 빈 문서
         val document = Document.createEmpty()
-        val pageWidthPt = 419
-        val pageHeightPt = 595
 
         // When: factory.create() 호출
-        val stack = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack = factory.create(document)
 
         // Then: PdfRenderingStack 정상 생성 (FontResolver 주입 실패 시 ctor 단계에서 NPE)
         assertThat(stack.pipeline).isNotNull()
@@ -153,13 +149,11 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      */
     @Test
     fun PRSF_DPI_1_ssotConsistency_positionCalculatorDpiEqualsPdfDpi() {
-        // Given: A4 페이지 크기 (point) — SSoT 검증 대상
+        // Given: 빈 문서 — SSoT 검증 대상
         val document = Document.createEmpty()
-        val pageWidthPt = 595
-        val pageHeightPt = 841
 
         // When: factory.create() 호출 → PdfRenderingStack 생성
-        val stack = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack = factory.create(document)
 
         // Then: PositionCalculator.getDPI() == PDF_DPI (fix — 이전 160f)
         val positionCalcImpl = stack.positionCalculator as? PositionCalculatorImpl
@@ -186,13 +180,11 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      */
     @Test
     fun PRSF_DPI_2_virtualScreenDensityDerive_isNotHardcodedAndSatisfiesEquation() {
-        // Given: A4 페이지 크기
+        // Given: 빈 문서
         val document = Document.createEmpty()
-        val pageWidthPt = 595
-        val pageHeightPt = 841
 
         // When: factory.create() 호출
-        val stack = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack = factory.create(document)
         val positionCalcImpl = stack.positionCalculator as? PositionCalculatorImpl
         assertThat(positionCalcImpl).isNotNull()
         val screenDensity = positionCalcImpl!!.screenDensity
