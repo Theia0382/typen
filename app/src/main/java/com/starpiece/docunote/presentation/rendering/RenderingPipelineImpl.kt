@@ -10,12 +10,12 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 /**
  * [RenderingPipeline] 의 표준 구현체.
  *
- * # 책임 (Renderer spec v0.1 §11.1)
+ * # 책임 (Renderer spec v0.11 §11.1)
  *
  * 본 클래스는 [RenderingPipeline] 의 4 메서드 ([renderPage] / [renderDocument] /
  * [renderViewport] / [invalidateAllCaches]) 를 구현하는 표준 진입점이다. 한 [Page] 의
  * 합성 (Background → TextFlow → overlays) 은 본 클래스가 직접 수행하지 않고
- * [PageRenderer] 로 위임한다 — 책임 분리 (Renderer spec v0.1 §11.1 / §11.2).
+ * [PageRenderer] 로 위임한다 — 책임 분리 (Renderer spec v0.11 §11.1 / §11.2).
  *
  * # 매체 무관 단일 진입점
  *
@@ -23,7 +23,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * 호출자 (ViewModel / [com.starpiece.docunote.domain.export.PdfExporter] /
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator]) 는
  * 본 클래스를 동일하게 호출하며, DPI / 색상 공간 / target context 차이는 mediaContext 가
- * 강제한다. 캔버스 좌표 변환 트릭 사용 안 함 (Renderer spec v0.1 §3.2) — 이는 본 클래스
+ * 강제한다. 캔버스 좌표 변환 트릭 사용 안 함 (Renderer spec v0.11 §3.2) — 이는 본 클래스
  * **내부**에서 EMU→px 변환을 `canvas.scale` 로 대체하지 않는다는 뜻이다(변환은 항상
  * [DefaultPageRenderer] 의 스칼라 산식으로 수행). 호출자가 좌표 계약(위 "좌표 계약" 절 —
  * 좌표계 정렬은 호출자 책임)에 따라 페이지 원점을 옮기거나(위 `renderViewport` 의 page
@@ -36,7 +36,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * `PermanentPage` / `EphemeralPage` sealed match 후 각 분기의 합성 정책은 [PageRenderer]
  * 가 담당한다. 본 클래스는 Page 의 종류를 직접 알지 않고 단순 위임만 수행한다 (책임 분리
- * — Renderer spec v0.1 §11.2).
+ * — Renderer spec v0.11 §11.2).
  *
  * # 좌표 계약
  *
@@ -100,10 +100,6 @@ class RenderingPipelineImpl(
         mediaContext: RenderMediaContext,
         skipElementIds: Set<ElementId>
     ) {
-        // 각 PageViewport.pageLocalClip 을 RenderMediaContext.clipBounds 로 page 별
-        // override — sub-renderer 가 자기 bounds 교차만 그리도록 위임.
-        // pageLocalClip = null 이면 mediaContext 원본 clipBounds 가 그대로 보존된다.
-        //
         // 각 page 별로 Canvas.save / Canvas.translate / Canvas.restore 사용 — multi-page
         // vertical advance 의 SSoT 위임 (PageViewport.pageTopContentPx). page A 의 translate
         // 가 page B 에 누적되지 않도록 save / restore 로 transform 격리한다.
@@ -113,8 +109,7 @@ class RenderingPipelineImpl(
         viewportPages.forEach { viewport ->
             canvas.save()
             canvas.translate(0f, viewport.pageTopContentPx)
-            val pageMediaContext = mediaContext.copy(clipBounds = viewport.pageLocalClip)
-            pageRenderer.render(canvas, document, viewport.page, pageMediaContext, skipElementIds)
+            pageRenderer.render(canvas, document, viewport.page, mediaContext, skipElementIds)
             canvas.restore()
         }
     }

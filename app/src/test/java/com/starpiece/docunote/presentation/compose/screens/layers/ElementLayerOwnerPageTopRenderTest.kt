@@ -219,7 +219,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val doc = ownerOnPage2Doc()
         // P2 viewport 의 pageTopContentPx 를 독립 리터럴로 공급(rpi7 패턴).
         val viewportPages = listOf(
-            PageViewport(page = doc.pages[1], pageLocalClip = null, pageTopContentPx = ownerP2TopPx)
+            PageViewport(page = doc.pages[1], pageTopContentPx = ownerP2TopPx)
         )
 
         pipeline.renderViewport(canvas, doc, viewportPages, mediaContext)

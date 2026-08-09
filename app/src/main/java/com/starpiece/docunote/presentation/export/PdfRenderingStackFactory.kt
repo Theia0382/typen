@@ -77,7 +77,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *   [RenderingPipelineImpl] + [LayoutEngineImpl](`textMeasurement`/`lineBreaker` 경유,
  *   DPI 인자 없음). 호출 시점에
  *   [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 를 통해
- *   매체별 DPI 가 흡수됩니다 (Renderer spec v0.1 §3.2 / §11.4).
+ *   매체별 DPI 가 흡수됩니다 (Renderer spec v0.11 §3.2 / §11.4).
  *
  * **컴포넌트는 DPI 를 자체 계산/하드코딩하지 않습니다.** 향후 PDF Print, 고해상도 export 등의
  * 매체가 추가되면 `targetDPI` 단일 변수만 변경하면 됩니다.

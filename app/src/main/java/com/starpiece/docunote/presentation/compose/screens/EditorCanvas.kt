@@ -127,7 +127,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * 4. **가시 page 산출** ([ViewportCalculator.getPageViewports]) — scroll state +
  *    [TransformState] + viewport pixel size 인자 → 가시 [PageViewport] list 산출 →
- *    [RenderingPipeline.renderViewport] 위임 (page-level culling + page-local clip).
+ *    [RenderingPipeline.renderViewport] 위임 (page-level culling).
  *
  * 5. **cumulative content size 산출** ([ViewportCalculator.computeCumulativeContentHeightPx] +
  *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box

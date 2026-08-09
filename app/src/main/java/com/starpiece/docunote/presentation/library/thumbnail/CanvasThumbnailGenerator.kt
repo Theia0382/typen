@@ -153,8 +153,7 @@ class CanvasThumbnailGenerator(
                 target = RenderTarget.Thumbnail,
                 dpi = dpi,
                 reservedColor = ColorSpaceHint.SRGB,
-                dirtyRect = null,
-                clipBounds = null
+                dirtyRect = null
             )
 
             val oriented = PageSurfaceGeometry.orientedPageSize(firstPage.pageSettings)
@@ -178,7 +177,6 @@ class CanvasThumbnailGenerator(
                     viewportPages = listOf(
                         PageViewport(
                             page = firstPage,
-                            pageLocalClip = null,
                             pageTopContentPx = 0f
                         )
                     ),

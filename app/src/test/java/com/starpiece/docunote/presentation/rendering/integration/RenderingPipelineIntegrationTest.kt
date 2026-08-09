@@ -457,12 +457,11 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
 
         // 가시 페이지 = page index 1, 3 (총 2 개).
-        // pageLocalClip = null 단순 path.
-        // pageTopContentPx 신규 필드 — 본 통합 테스트에서는
-        // 0f 고정 (page-by-page translate 의 본문 검증은 RenderingPipelineImplTest 가 담당).
+        // pageTopContentPx 는 본 통합 테스트에서 0f 고정
+        // (page-by-page translate 의 본문 검증은 RenderingPipelineImplTest 가 담당).
         val visiblePages = listOf(
-            PageViewport(page = document.pages[1], pageLocalClip = null, pageTopContentPx = 0f),
-            PageViewport(page = document.pages[3], pageLocalClip = null, pageTopContentPx = 0f)
+            PageViewport(page = document.pages[1], pageTopContentPx = 0f),
+            PageViewport(page = document.pages[3], pageTopContentPx = 0f)
         )
         pipeline.renderViewport(
             canvas = canvas,

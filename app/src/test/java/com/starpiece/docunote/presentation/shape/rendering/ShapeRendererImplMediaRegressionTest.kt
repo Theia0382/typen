@@ -61,7 +61,6 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         target = target,
         dpi = dpi,
         dirtyRect = null,
-        clipBounds = null,
         reservedColor = ColorSpaceHint.SRGB
     )
 

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -111,6 +112,15 @@ data class PageSize(
     val widthEmu: Long,
     val heightEmu: Long
 ) {
+    /**
+     * 페이지 전체 extent 를 page-local [RectEMU] 로 반환한다 — `(0, 0, widthEmu, heightEmu)`.
+     *
+     * Portrait-기준 원본(non-swap) 이다. [PageSize] 는 orientation 을 알지 못하므로 방향
+     * 반영 extent 는 본 메서드의 관할이 아니다 — orientation-aware extent 는
+     * [com.starpiece.docunote.domain.layout.PageSurfaceGeometry] 가 소유한다.
+     */
+    fun toRectEMU(): RectEMU = RectEMU(left = 0L, top = 0L, right = widthEmu, bottom = heightEmu)
+
     companion object {
         /**
          * A4 (210 × 297 mm) — ISO 216 국제 표준, 기본값.

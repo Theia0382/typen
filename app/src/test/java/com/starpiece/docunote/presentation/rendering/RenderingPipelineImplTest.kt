@@ -128,17 +128,16 @@ class RenderingPipelineImplTest : BaseTest() {
      * 
      *
      * 시그니처 격상: `viewportPages: List<Page>` → `viewportPages: List<PageViewport>`.
-     * 본 테스트는 `pageLocalClip = null` 단순 path 만 검증한다 — non-null clip 시
-     * mediaContext.copy(clipBounds = ...) 정합 검증은 RPI-3c 가 담당한다.
+     * renderViewport 는 각 [PageViewport] 의 [PageViewport.page] 를 그대로 [mediaContext]
+     * 와 함께 위임한다 — mediaContext 는 page 별로 변형되지 않는다.
      */
     @Test
     fun rpi3_renderViewport_onlyDispatchesViewportPages() {
         val document = buildTwoPagePermanentDocument()
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
-        // pageLocalClip = null → mediaContext.copy(clipBounds = null) 적용 → 원본 mediaContext 와 동등.
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageLocalClip = null, pageTopContentPx = 0f)
+            PageViewport(page = document.pages[1], pageTopContentPx = 0f)
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -165,8 +164,8 @@ class RenderingPipelineImplTest : BaseTest() {
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageLocalClip = null, pageTopContentPx = 0f),
-            PageViewport(page = document.pages[0], pageLocalClip = null, pageTopContentPx = 1872f)
+            PageViewport(page = document.pages[1], pageTopContentPx = 0f),
+            PageViewport(page = document.pages[0], pageTopContentPx = 1872f)
         )  // 역순 가시
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -174,43 +173,6 @@ class RenderingPipelineImplTest : BaseTest() {
         verifyOrder {
             pageRenderer.render(canvas, document, document.pages[1], mediaContext)
             pageRenderer.render(canvas, document, document.pages[0], mediaContext)
-        }
-    }
-
-    /**
-     * RPI-3c: `renderViewport` 의 [PageViewport.pageLocalClip] non-null 시 page 별
-     * `mediaContext.copy(clipBounds = pageLocalClip)` 으로 [PageRenderer.render] 위임.
-     *
-     * 
-     *
-     * page-local clip 을 통한 culling 정밀도 위임 정합 — sub-renderer 가 자기 bounds ∩
-     * clipBounds 만 그리도록 [RenderMediaContext.clipBounds] 가 page 별 override 됨을 검증.
-     */
-    @Test
-    fun rpi3c_renderViewport_pageLocalClipPropagatesToMediaContext() {
-        val document = buildTwoPagePermanentDocument()
-        val baseMediaContext = makeMediaContext()  // clipBounds = null
-        val canvas = mockk<Canvas>(relaxed = true)
-        val pageLocalClip = com.starpiece.docunote.domain.layout.model.RectEMU(
-            left = 100_000,
-            top = 200_000,
-            right = 1_000_000,
-            bottom = 2_000_000
-        )
-        val viewportPages = listOf(
-            PageViewport(page = document.pages[0], pageLocalClip = pageLocalClip, pageTopContentPx = 0f)
-        )
-
-        pipeline.renderViewport(canvas, document, viewportPages, baseMediaContext)
-
-        // mediaContext.copy(clipBounds = pageLocalClip) 가 PageRenderer.render 로 전달됨.
-        verify(exactly = 1) {
-            pageRenderer.render(
-                canvas,
-                document,
-                document.pages[0],
-                baseMediaContext.copy(clipBounds = pageLocalClip)
-            )
         }
     }
 
@@ -290,12 +252,10 @@ class RenderingPipelineImplTest : BaseTest() {
         val viewportPages = listOf(
             PageViewport(
                 page = document.pages[0],
-                pageLocalClip = null,
                 pageTopContentPx = 0f
             ),
             PageViewport(
                 page = document.pages[1],
-                pageLocalClip = null,
                 pageTopContentPx = 1872f
             )
         )
@@ -333,7 +293,7 @@ class RenderingPipelineImplTest : BaseTest() {
             com.starpiece.docunote.domain.document.model.ElementId("ephemeral-1")
         )
         val viewportPages = listOf(
-            PageViewport(page = document.pages[0], pageLocalClip = null, pageTopContentPx = 0f)
+            PageViewport(page = document.pages[0], pageTopContentPx = 0f)
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipIds)

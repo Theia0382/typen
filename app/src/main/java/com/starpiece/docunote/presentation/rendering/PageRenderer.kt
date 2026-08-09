@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.document.model.Page
 /**
  * Page 합성 위임 interface.
  *
- * # 책임 (Renderer spec v0.1 §11.2)
+ * # 책임 (Renderer spec v0.11 §11.2)
  *
  * [RenderingPipeline.renderPage] 의 **내부 위임 interface** 다. [RenderingPipeline] 구현체가
  * 한 [Page] 의 합성 (Background → TextFlow → overlays) 을 sub-renderer 들에게 위임할 때 본
@@ -18,7 +18,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * - 한 [Page] 의 합성 단일 위임 — Background → TextFlow → overlays (zOrder ascending)
  * - `PermanentPage` / `EphemeralPage` sealed match 후 각 분기의 합성 정책 적용
- * - Sub-renderer 호출 순서 결정론 (Renderer spec v0.1 §11.2)
+ * - Sub-renderer 호출 순서 결정론 (Renderer spec v0.11 §11.2)
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
@@ -28,7 +28,7 @@ import com.starpiece.docunote.domain.document.model.Page
  * - Sub-renderer 의 paragraph / element 렌더링 — [TextRenderer] / [StrokeRenderer] /
  *   [ShapeRenderer] / [ImageRenderer] / [BackgroundRenderer] 책임
  *
- * # 합성 순서 (결정론, Renderer spec v0.1 §11.2)
+ * # 합성 순서 (결정론, Renderer spec v0.11 §11.2)
  *
  * 1. **Background** — [BackgroundRenderer] 호출 (페이지 배경 / 그림자 / 테두리)
  * 2. **TextFlow** — [TextRenderer] 호출 (paragraph 시퀀스, page-local viewport 안만)
@@ -43,7 +43,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * # 도메인 명명 — `PageRenderer`
  *
- * 약식 식별자 (`PR`, `Renderer`) 사용 금지. Renderer spec v0.1 §11.2 의 도메인 명명 강제.
+ * 약식 식별자 (`PR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.2 의 도메인 명명 강제.
  *
  * @see RenderingPipeline
  * @see RenderMediaContext

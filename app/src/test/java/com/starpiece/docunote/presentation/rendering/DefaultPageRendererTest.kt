@@ -1,6 +1,9 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
@@ -337,6 +340,17 @@ class DefaultPageRendererTest : BaseTest() {
      *
      * Document.pages 에 포함되지 않은 [EphemeralPage] 인스턴스를 [render] 에 직접 전달하여
      * [findParentPermanentPage] 의 null 반환을 강제한다 (UDQ-3 = C selective catch 정책).
+     *
+     * # save/restore 균형 (P8)
+     *
+     * throw 는 텍스트 블록(`withClip`) 안에서 발생한다 — `withClip` 의 `finally` 가 텍스트
+     * 블록의 `restore` 를 보장하고 예외가 전파되며, element 블록은 열리지 않는다. 즉
+     * `canvas.save()` 와 `canvas.restore()` 는 정확히 1 회씩만 호출된다.
+     *
+     * # pre-fix RED
+     *
+     * 216 이전 코드는 단일 `canvas.save()` 뒤 orphan 경로가 try 없이 throw 로 이탈해
+     * `canvas.restore()` 가 실행되지 않았다 — `restore` verify(exactly=1) 가 0 회로 실패한다.
      */
     @Test
     fun dpr5_ephemeralPage_orphan_throwsRenderingException() {
@@ -368,6 +382,260 @@ class DefaultPageRendererTest : BaseTest() {
         }
         assertThat(exception.message).contains("Orphan EphemeralPage")
         assertThat(exception.message).contains(orphanEphemeralPage.id.raw)
+
+        verify(exactly = 1) { canvas.save() }
+        verify(exactly = 1) { canvas.restore() }
+    }
+
+    // ==================== DPR-CLIP-1/2/3 — 2블록 clip 모델 (216) ====================
+
+    /**
+     * clipRect·save·restore·배경·sub-renderer dispatch 를 시간순으로 기록하는 단일 이벤트
+     * 로그를 [canvas] + 5 sub-renderer 협력자에 배선한다 (P13).
+     *
+     * clipRect **인자만** 담는 리스트로는 순차 2블록과 중첩 clip 이 구분되지 않는다 — 중첩
+     * 구현도 인자 리스트·`hasSize(2)`·save/restore **호출 수**가 전부 동일하게 나온다. 순서
+     * 자체를 [events] 에 시간순으로 남겨야 두 블록 사이 restore 1회(C1 비중첩 실증) 를
+     * 검증할 수 있다.
+     */
+    private class ClipEventLog {
+        val events = mutableListOf<String>()
+        val clipRects = mutableListOf<RectF>()
+    }
+
+    /**
+     * [canvas] 의 `clipRect` 오버로드 전체([RectF] / 4-Float / [Rect]) 와 `clipPath` 를
+     * 관측한다 — production 이 오버로드를 바꿔도(현재는 `clipRect(RectF)` 단 1곳,
+     * [DefaultPageRenderer.withClip]) 순서 4성질 오라클이 그 clip 을 놓치지 않도록
+     * 오버로드 우회 회귀를 차단한다. 4-Float/[Rect]/`clipPath` 로 들어온 clip 은 인자
+     * 형태만 다를 뿐 같은 clip 이벤트이므로 [clipRects] extent 리스트에도 함께 쌓인다.
+     */
+    private fun attachClipEventLog(canvas: Canvas): ClipEventLog {
+        val log = ClipEventLog()
+        every { canvas.save() } answers { log.events += "save"; 0 }
+        every { canvas.restore() } answers { log.events += "restore" }
+        every { canvas.clipRect(any<RectF>()) } answers {
+            log.clipRects += RectF(firstArg<RectF>())
+            log.events += "clip"
+            true
+        }
+        every {
+            canvas.clipRect(any<Float>(), any<Float>(), any<Float>(), any<Float>())
+        } answers {
+            log.clipRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+            log.events += "clip"
+            true
+        }
+        every { canvas.clipRect(any<Rect>()) } answers {
+            log.clipRects += RectF(firstArg<Rect>())
+            log.events += "clip"
+            true
+        }
+        every { canvas.clipPath(any<Path>()) } answers {
+            log.events += "clip"
+            true
+        }
+        every { backgroundRenderer.render(any(), any(), any()) } answers { log.events += "bg" }
+        every {
+            textRenderer.renderParagraph(any(), any(), any(), any(), any())
+        } answers { log.events += "text" }
+        every { strokeRenderer.render(any(), any<StrokeElement>(), any()) } answers { log.events += "stroke" }
+        every { shapeRenderer.render(any(), any<ShapeElement>(), any()) } answers { log.events += "shape" }
+        every { imageRenderer.render(any(), any<ImageElement>(), any()) } answers { log.events += "image" }
+        return log
+    }
+
+    private fun clipIndices(events: List<String>): List<Int> =
+        events.withIndex().filter { it.value == "clip" }.map { it.index }
+
+    private fun restoreIndices(events: List<String>): List<Int> =
+        events.withIndex().filter { it.value == "restore" }.map { it.index }
+
+    /** 순서 성질 ① — 두 clip 사이에 restore 가 정확히 1 회(비중첩, C1 실증). */
+    private fun assertNonNestedClipBlocks(events: List<String>) {
+        val clips = clipIndices(events)
+        assertThat(clips).hasSize(2)
+        val restoresBetween = restoreIndices(events).count { it in (clips[0] + 1) until clips[1] }
+        assertThat(restoresBetween).isEqualTo(1)
+    }
+
+    /** 순서 성질 ④ — Background 가 첫 clip 보다 앞 (P2/R11). */
+    private fun assertBackgroundBeforeFirstClip(events: List<String>) {
+        val firstClip = clipIndices(events).first()
+        val bgIndex = events.indexOf("bg")
+        assertThat(bgIndex).isAtLeast(0)
+        assertThat(bgIndex).isLessThan(firstClip)
+    }
+
+    /** 순서 성질 ② — text 가 첫 clip 과 그 뒤 첫 restore 사이(텍스트의 블록 1 소속, AC2). */
+    private fun assertTextWithinFirstBlock(events: List<String>) {
+        val firstClip = clipIndices(events)[0]
+        val restoreAfterFirstClip = restoreIndices(events).first { it > firstClip }
+        val textIndex = events.indexOf("text")
+        assertThat(textIndex).isGreaterThan(firstClip)
+        assertThat(textIndex).isLessThan(restoreAfterFirstClip)
+    }
+
+    /**
+     * 순서 성질 ③ — overlay dispatch 가 둘째 clip 과 그 뒤 첫 restore **사이**(element 의
+     * 블록 2 소속, AC1).
+     *
+     * 상한(restore)이 없으면 element 블록을 열자마자 닫고 clip 밖에서 overlay 를 그리는
+     * 구현(= element 실효 무clip, page 경계 상한 소멸)이 extent·`hasSize(2)`·성질 ①②④ 를
+     * 모두 통과한다 — 성질 ②(텍스트) 가 상·하한을 다 두는 것과 대칭을 맞춘다.
+     */
+    private fun assertOverlayWithinSecondBlock(events: List<String>, overlayEvent: String) {
+        val secondClip = clipIndices(events)[1]
+        val restoreAfterSecondClip = restoreIndices(events).first { it > secondClip }
+        val overlayIndex = events.indexOf(overlayEvent)
+        assertThat(overlayIndex).isGreaterThan(secondClip)
+        assertThat(overlayIndex).isLessThan(restoreAfterSecondClip)
+    }
+
+    /**
+     * DPR-CLIP-1: PermanentPage 의 clip 은 텍스트(contentArea) → element(page bounds) 순
+     * 정확히 2블록이다 — extent 리터럴 + 순서 4성질(P13) 을 모두 단언한다.
+     *
+     * # pre-fix RED
+     *
+     * 216 이전 코드는 clipRect 를 contentArea 1 회만 호출한다 — `hasSize(2)` 가 실패하고
+     * 순서 성질 ①③ 도 둘째 clip 부재로 성립하지 않는다.
+     */
+    @Test
+    fun dprClip1_permanentPage_twoBlockClipSequence_matchesLiteralsAndOrder() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val strokeElement = makeStrokeElement(id = "stroke-clip-1", zOrder = 0)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(strokeElement),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        // dpi=72f 명시 — CTG(CanvasThumbnailGeneratorTest) 와 동일 좌표계로 리터럴 상호 대조.
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        // (a) extent — [0] 텍스트(contentArea) / [1] element(page bounds, A4 non-swap).
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.top).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.right).isWithin(0.01f).of(481.8898f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(728.5039f)
+        val elementClip = log.clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(0f)
+        assertThat(elementClip.top).isWithin(0.01f).of(0f)
+        assertThat(elementClip.right).isWithin(0.01f).of(595.2756f)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(841.8898f)
+
+        // (b) 순서 4성질 (P13)
+        assertNonNestedClipBlocks(log.events)
+        assertBackgroundBeforeFirstClip(log.events)
+        assertTextWithinFirstBlock(log.events)
+        assertOverlayWithinSecondBlock(log.events, "stroke")
+    }
+
+    /**
+     * DPR-CLIP-2: 경계를 가로지르는 paragraph (`endCharInPara > 0` EphemeralPage 슬라이스,
+     * dpr4b 와 동일 fixture) 에서도 텍스트는 여전히 블록 1(contentArea) 안에서 그려진다
+     * (AC2 — 텍스트 비회귀).
+     *
+     * # pre-fix RED
+     *
+     * `hasSize(2)` 가 216 이전 1 회로 실패한다.
+     */
+    @Test
+    fun dprClip2_boundaryCrossingParagraph_textStaysWithinBlockOne() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val ephemeralPageId = PageId.generate()
+        val paragraphIds = List(3) { ParagraphId.generate() }
+        val parentParagraphs = paragraphIds.map { makeParagraph(it, "para") }
+        val parentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = parentParagraphs),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            // viewport: paragraph 0 부터 paragraph 1 일부 (endCharInPara > 0 — 경계 가로지름)
+            flowRange = FlowRange(
+                startParaIndex = 0,
+                startCharInPara = 0,
+                endParaIndex = 1,
+                endCharInPara = 2
+            )
+        )
+        val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
+        paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
+
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.top).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.right).isWithin(0.01f).of(481.8898f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(728.5039f)
+
+        assertTextWithinFirstBlock(log.events)
+    }
+
+    /**
+     * DPR-CLIP-3: EphemeralPage 는 overlays 가 항상 빈 리스트(I-EP1) 여도 element 블록이
+     * 무조건 열린다 (P7 — 계약 균일성, fixture 종속 없는 강한 순서 oracle 성립 조건).
+     *
+     * EphemeralPage 는 Editor 가 실제로 렌더하는 page 종류다 — element clip extent 리터럴을
+     * DPR-CLIP-1 과 동일하게 여기서도 봉인해, EphemeralPage 경로 자체의 extent 회귀를
+     * `hasSize(2)` 만으로 놓치지 않게 한다.
+     *
+     * # pre-fix RED
+     *
+     * `hasSize(2)` 가 216 이전 1 회로 실패한다.
+     */
+    @Test
+    fun dprClip3_ephemeralPage_elementBlockOpensUnconditionally() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val ephemeralPageId = PageId.generate()
+        val paragraphId = ParagraphId.generate()
+        val parentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "p"))),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),  // I-EP1
+            flowRange = FlowRange(0, 0, 1, 0)
+        )
+        val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
+
+        assertThat(log.clipRects).hasSize(2)
+        val elementClip = log.clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(0f)
+        assertThat(elementClip.top).isWithin(0.01f).of(0f)
+        assertThat(elementClip.right).isWithin(0.01f).of(595.2756f)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(841.8898f)
+        assertNonNestedClipBlocks(log.events)
+        assertBackgroundBeforeFirstClip(log.events)
     }
 
     /**
@@ -716,11 +984,11 @@ class DefaultPageRendererTest : BaseTest() {
     // ==================== Test fixtures ====================
 
     private fun makeMediaContext(
-        dirtyRect: RectEMU? = null
+        dirtyRect: RectEMU? = null,
+        dpi: Float = 320f
     ): RenderMediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
-        dpi = 320f,
-        clipBounds = null,
+        dpi = dpi,
         dirtyRect = dirtyRect,
         reservedColor = ColorSpaceHint.SRGB
     )

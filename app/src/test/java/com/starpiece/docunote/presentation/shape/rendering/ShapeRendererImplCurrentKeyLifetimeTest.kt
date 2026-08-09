@@ -41,7 +41,6 @@ class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        clipBounds = null,
         reservedColor = ColorSpaceHint.SRGB
     )
 

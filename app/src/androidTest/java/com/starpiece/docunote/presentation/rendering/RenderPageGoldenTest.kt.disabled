@@ -304,7 +304,6 @@ class RenderPageGoldenTest {
         val mediaContext = RenderMediaContext(
             target = RenderTarget.Pdf,
             dpi = PdfRenderingStackFactory.PDF_DPI,
-            clipBounds = null,
             dirtyRect = null,
             reservedColor = ColorSpaceHint.SRGB,
         )

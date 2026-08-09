@@ -20,7 +20,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * [PageRenderer] 의 표준 구현 — Renderer spec v0.1 §3.3 / §11.2 정합.
+ * [PageRenderer] 의 표준 구현 — Renderer spec v0.11 §3.3 / §11.2 정합.
  *
  * # 책임
  *
@@ -29,7 +29,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 적용하며, sub-renderer 5 종 ([TextRenderer] / [StrokeRenderer] / [ShapeRenderer] /
  * [ImageRenderer] / [BackgroundRenderer]) 은 constructor injection 으로 주입된다.
  *
- * # 합성 순서 (결정론, Renderer spec v0.1 §3.3 / §11.2)
+ * # 합성 순서 (결정론, Renderer spec v0.11 §3.3 / §11.2)
  *
  * 1. **Background** — [BackgroundRenderer.render] 호출 (Plain 흰색 fallback).
  * 2. **TextFlow** — Page 종류별 분기:
@@ -57,14 +57,20 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * dirtyRect 가 null 이면 culling 없이 모든 paragraph / overlay 를 그린다.
  *
- * # clipBounds 정책 — canvas.clipRect 적용
+ * # clip 정책 — 순차 2블록
  *
- * `canvas.clipRect` 는 [LayoutEngine.computeContentArea] 로 산출한 contentArea 하나만
- * 적용한다 — [RenderMediaContext.clipBounds] 는 본 클래스가 읽지 않는다(다른 필드로서
- * 파이프라인을 통해 전달만 될 뿐 clip 산출에 관여하지 않는다). dirtyRect culling 이
- * EMU 단위 교차 검사로 논리적 culling 을 수행하는 것과 별개로, contentArea `clipRect`
- * 는 Android Canvas 하드웨어 clipping 을 추가 적용하여 sub-renderer 가 margin 바깥에
- * accidentally 그리는 것을 방지한다 (defense-in-depth).
+ * `canvas.clipRect` 는 텍스트와 element(overlay) 를 **서로 다른 범위**로 순차 clip 한다 —
+ * 중첩이 아니라 완전히 벗은 뒤 재-clip 하는 2블록이다:
+ *
+ * 1. **텍스트 블록** — [LayoutEngine.computeContentArea] 로 산출한 contentArea 로 clip 한
+ *    뒤 TextFlow 를 그리고 restore 한다. margin 영역 침범 방지 (defense-in-depth).
+ * 2. **element 블록** — [PageSettings.pageSize] 의 `toRectEMU()` 가 주는 page 전체 extent 로 clip 한 뒤
+ *    overlays 를 그리고 restore 한다. 텍스트용 margin 은 overlay 에 적용되지 않는다 —
+ *    이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시된다.
+ *
+ * 두 블록은 항상 완전히 분리된 save/clip/restore 쌍이다 (교집합 유지 목적의 중첩 clip
+ * 없음) — element 의 실효 clip 이 항상 page bounds 이도록 보장한다. `withClip` private
+ * 헬퍼가 이 쌍을 담당하며 try/finally 로 예외 경로에서도 restore 를 보장한다.
  *
  * EMU → pixel 변환에는 [toMediaRect] private 헬퍼를 사용한다. 스칼라 변환 패턴
  * (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android [android.graphics.Paint] API 의
@@ -86,7 +92,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 도메인 명명 — `DefaultPageRenderer`
  *
- * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec v0.1 §11.2 의 도메인 명명 강제.
+ * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.2 의 도메인 명명 강제.
  *
  * @property layoutEngine [LayoutEngine] 의존성. [LayoutEngine.computeContentArea] /
  *                        [LayoutEngine.getLineLayout] 만 사용한다.
@@ -123,58 +129,75 @@ class DefaultPageRenderer(
         skipElementIds: Set<ElementId>
     ) {
         // 1. Background 합성 (Plain 흰색 fallback)
-        // Background 는 페이지 전체 영역을 커버하므로 clipRect 이전에 그린다.
+        // Background 는 페이지 전체 영역(그림자 포함, page 밖으로 확장)을 커버하므로
+        // 어떤 clip 보다도 먼저 그린다.
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
-        // 2. contentArea clipRect 적용 — margin 바깥 렌더링 방지 (defense-in-depth).
-        // mediaContext.clipBounds 는 여기서 읽지 않는다 — contentArea 단독 clip 만 적용해
-        // margin 영역 침범을 하드웨어 수준에서 차단한다.
-        val contentArea = layoutEngine.computeContentArea(page.pageSettings)
         val dpi = mediaContext.dpi
-        val contentAreaPixel = toMediaRect(contentArea, dpi)
+        val contentAreaPixel = toMediaRect(layoutEngine.computeContentArea(page.pageSettings), dpi)
+        val pageBoundsPixel = toMediaRect(page.pageSettings.pageSize.toRectEMU(), dpi)
 
-        canvas.save()
-        canvas.clipRect(contentAreaPixel)
-
-        // 3. TextFlow 합성 — Page 종류별 sealed match
-        when (page) {
-            is PermanentPage -> {
-                renderTextFlow(
-                    canvas = canvas,
-                    document = document,
-                    paragraphs = page.flow.paragraphs,
-                    pageSettings = page.pageSettings,
-                    mediaContext = mediaContext
-                )
-            }
-            is EphemeralPage -> {
-                val parent = document.findParentPermanentPage(page.id)
-                    ?: throw RenderingException(
-                        "Orphan EphemeralPage ${page.id.raw} — " +
-                            "no parent PermanentPage found in Document ${document.id.raw}. " +
-                            "Domain invariant I-D3 violated."
+        // 2. 텍스트 블록 — contentArea clip (margin 바깥 렌더링 방지, defense-in-depth).
+        withClip(canvas, contentAreaPixel) {
+            when (page) {
+                is PermanentPage -> {
+                    renderTextFlow(
+                        canvas = canvas,
+                        document = document,
+                        paragraphs = page.flow.paragraphs,
+                        pageSettings = page.pageSettings,
+                        mediaContext = mediaContext
                     )
-                val viewportParagraphs = sliceViewportParagraphs(
-                    parentParagraphs = parent.flow.paragraphs,
-                    flowRange = page.flowRange
-                )
-                renderTextFlow(
-                    canvas = canvas,
-                    document = document,
-                    paragraphs = viewportParagraphs,
-                    pageSettings = page.pageSettings,
-                    mediaContext = mediaContext
-                )
+                }
+                is EphemeralPage -> {
+                    val parent = document.findParentPermanentPage(page.id)
+                        ?: throw RenderingException(
+                            "Orphan EphemeralPage ${page.id.raw} — " +
+                                "no parent PermanentPage found in Document ${document.id.raw}. " +
+                                "Domain invariant I-D3 violated."
+                        )
+                    val viewportParagraphs = sliceViewportParagraphs(
+                        parentParagraphs = parent.flow.paragraphs,
+                        flowRange = page.flowRange
+                    )
+                    renderTextFlow(
+                        canvas = canvas,
+                        document = document,
+                        paragraphs = viewportParagraphs,
+                        pageSettings = page.pageSettings,
+                        mediaContext = mediaContext
+                    )
+                }
             }
         }
 
-        // 4. Overlays 합성 (zOrder ascending — Kotlin stable sort 안정 tiebreaker = list 순서)
-        // EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로 본 단계는 자연 skip.
-        // skipElementIds 에 포함된 element 는 Editor 가 ephemeral 소스로 직접 그리는 중이므로
-        // 이중 렌더 방지를 위해 합성에서 제외한다 (Screen 매체 전용, default emptySet).
-        renderOverlays(canvas, page.overlays, mediaContext, skipElementIds)
+        // 3. element 블록 — page-bounds clip (무조건 실행, overlays 0 이어도 계약 균일).
+        // 텍스트 블록을 완전히 벗은(restore) 뒤 재-clip 하는 것이지 중첩이 아니다 — element 의
+        // 실효 clip 이 항상 page bounds 하나이도록 보장한다 (zOrder ascending — Kotlin stable
+        // sort 안정 tiebreaker = list 순서). EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로
+        // sub-renderer 호출은 자연 skip 되지만 clip 계약 자체는 균일하다. skipElementIds 에
+        // 포함된 element 는 Editor 가 ephemeral 소스로 직접 그리는 중이므로 이중 렌더 방지를
+        // 위해 합성에서 제외한다 (Screen 매체 전용, default emptySet).
+        withClip(canvas, pageBoundsPixel) {
+            renderOverlays(canvas, page.overlays, mediaContext, skipElementIds)
+        }
+    }
 
-        canvas.restore()
+    /**
+     * `canvas.save()` → `canvas.clipRect(clip)` → [block] → `canvas.restore()` 쌍을
+     * 예외 안전하게 실행한다.
+     *
+     * [block] 안에서 예외가 발생해도 `finally` 가 restore 를 보장한다 — save 스택 불균형을
+     * 원천 차단한다 (orphan EphemeralPage 의 [RenderingException] 전파 경로 포함).
+     */
+    private inline fun withClip(canvas: Canvas, clip: RectF, block: () -> Unit) {
+        canvas.save()
+        canvas.clipRect(clip)
+        try {
+            block()
+        } finally {
+            canvas.restore()
+        }
     }
 
     /**
@@ -305,7 +328,7 @@ class DefaultPageRenderer(
      * # zOrder 정렬 안정 tiebreaker
      *
      * Kotlin 의 [sortedBy] 는 stable sort 이므로 같은 zOrder 의 element 들은 입력 list
-     * 순서를 그대로 보존한다 (Renderer spec v0.1 §11.2 의 안정 tiebreaker 정합).
+     * 순서를 그대로 보존한다 (Renderer spec v0.11 §11.2 의 안정 tiebreaker 정합).
      *
      * # dirtyRect culling
      *

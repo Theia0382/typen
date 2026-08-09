@@ -80,7 +80,6 @@ class ImageRendererImplBorderTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = screenDpi,
         dirtyRect = null,
-        clipBounds = null,
         reservedColor = ColorSpaceHint.SRGB
     )
 

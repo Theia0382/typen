@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.StrokeElement
 /**
  * 손글씨 sub-renderer interface.
  *
- * # 책임 (Renderer spec v0.1 §11.3)
+ * # 책임 (Renderer spec v0.11 §11.3)
  *
  * Page-First Domain Model 의 [StrokeElement] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 결정론적 Brush 정책 (Catmull-Rom Spline 보간 + variable-width outline path +
@@ -31,7 +31,7 @@ import com.starpiece.docunote.domain.document.model.StrokeElement
  *
  * # 도메인 명명 — `StrokeRenderer`
  *
- * 약식 식별자 사용 금지. Renderer spec v0.1 §11.3 의 도메인 명명 강제.
+ * 약식 식별자 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
  *
  * @see TextRenderer
  * @see ShapeRenderer

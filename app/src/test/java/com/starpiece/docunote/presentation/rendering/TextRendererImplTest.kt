@@ -218,7 +218,6 @@ class TextRendererImplTest : BaseTest() {
     private fun makeMediaContext(): RenderMediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
         dpi = 320f,
-        clipBounds = null,
         dirtyRect = null,
         reservedColor = ColorSpaceHint.SRGB
     )
