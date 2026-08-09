@@ -2114,7 +2114,7 @@ docunote/
 |------|------|------|
 | **HLD 0.11** | `/Docs/HLD/docunote-hld-0.11.md` | 전체 시스템 아키텍처 |
 | **프로젝트 기획서** | `/Docs/note-app-spec.md` | 제품 기획 및 요구사항 |
-| **LLD 작성 순서 보고서** | `/Worklogs/20251007-171634-LLD작성순서추천보고서.md` | Strategy A/B/C 비교 |
+| **LLD 작성 순서 보고서** | `/Worklogs/Archive/20251007-171634-LLD작성순서추천보고서.md` | Strategy A/B/C 비교 |
 | **텍스트 편집 LLD 0.5** | `/Docs/LLD/텍스트 편집 모듈/docunote-lld-text 0.5.md` | 텍스트 모듈 상세 설계 참고 |
 
 ### 12.3 연락처 및 커뮤니케이션

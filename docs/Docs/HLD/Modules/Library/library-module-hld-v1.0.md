@@ -692,8 +692,8 @@ graph TB
 
 | 문서 | 링크 |
 |------|------|
-| HLD 현황 조사 | [/Worklogs/202604/28/072632-DOCUNOTE-131-design-architect-HLD현황조사](/Worklogs/202604/28/072632-DOCUNOTE-131-design-architect-HLD현황조사) |
-| Library 에픽 작업 분해 | [/Worklogs/202604/27/232652-DOCUNOTE-131-design-architect-Library에픽조사](/Worklogs/202604/27/232652-DOCUNOTE-131-design-architect-Library에픽조사) |
+| HLD 현황 조사 | [/Worklogs/Archive/202604/28/072632-DOCUNOTE-131-design-architect-HLD현황조사](/Worklogs/Archive/202604/28/072632-DOCUNOTE-131-design-architect-HLD현황조사) |
+| Library 에픽 작업 분해 | [/Worklogs/Archive/202604/27/232652-DOCUNOTE-131-design-architect-Library에픽조사](/Worklogs/Archive/202604/27/232652-DOCUNOTE-131-design-architect-Library에픽조사) |
 
 ### 11.4 외부 참조
 

@@ -2184,7 +2184,7 @@ private fun renderComposingText(...) {
 ### 11.4 Phase 1.5+ 관련 문서
 
 **아키텍처 원칙 문서**:
-- `/workspaces/Docunote/Worklogs/20251013/20251013-180115-design-architect-방안B-vs-방안C-CleanArchitecture비교.md`
+- `/workspaces/Docunote/Worklogs/Archive/20251013/20251013-180115-design-architect-방안B-vs-방안C-CleanArchitecture비교.md`
   - Paint 생성 책임 분리 원칙
   - Clean Architecture 원칙 (SRP, OCP, DIP)
   - 방안 B vs 방안 C 비교 분석

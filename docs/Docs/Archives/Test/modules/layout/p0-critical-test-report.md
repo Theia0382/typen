@@ -671,9 +671,9 @@ Layout Module의 P0 Critical 테스트 구현은 **매우 성공적**이었습�
 
 ### 10.1 관련 문서
 
-- **워크로그**: `/workspaces/Docunote/Worklogs/202510/14/20251014-221033-docunote-android-developer-Layout모듈-P0테스트-최종검증완료.md`
-- **이전 보고서**: `/workspaces/Docunote/Worklogs/202510/14/20251014-130419-docunote-android-developer-Layout모듈-P0테스트-구현완료.md`
-- **테스트 갭 분석**: `/workspaces/Docunote/Worklogs/202510/14/20251014-204226-design-architect-Layout모듈-테스트갭분석.md`
+- **워크로그**: `/workspaces/Docunote/Worklogs/Archive/202510/14/20251014-221033-docunote-android-developer-Layout모듈-P0테스트-최종검증완료.md`
+- **이전 보고서**: `/workspaces/Docunote/Worklogs/Archive/202510/14/20251014-130419-docunote-android-developer-Layout모듈-P0테스트-구현완료.md`
+- **테스트 갭 분석**: `/workspaces/Docunote/Worklogs/Archive/202510/14/20251014-204226-design-architect-Layout모듈-테스트갭분석.md`
 - **프로젝트 가이드**: `/workspaces/Docunote/CLAUDE.md`
 
 ### 10.2 테스트 파일 위치

@@ -891,10 +891,10 @@ EditorViewModel 테스트 구현은 단순한 테스트 작성을 넘어, **Docu
 ### 11.1 내부 문서
 
 **테스트 갭 분석 보고서**:
-- `/workspaces/Docunote/Worklogs/202510/14/20251014-204226-design-architect-UI모듈-테스트갭분석.md`
+- `/workspaces/Docunote/Worklogs/Archive/202510/14/20251014-204226-design-architect-UI모듈-테스트갭분석.md`
 
 **구현 워크로그**:
-- `/workspaces/Docunote/Worklogs/202510/14/20251014-215923-docunote-android-developer-UI모듈-P0테스트-구현완료.md`
+- `/workspaces/Docunote/Worklogs/Archive/202510/14/20251014-215923-docunote-android-developer-UI모듈-P0테스트-구현완료.md`
 
 **구현 파일**:
 - EditorViewModelTest: `/workspaces/Docunote/app/src/test/java/com/starpiece/docunote/presentation/ui/EditorViewModelTest.kt`

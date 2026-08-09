@@ -1349,9 +1349,9 @@ Shape Module 추가를 위한 확장 포인트가 이미 준비되어 있습니�
 - Material Design 3 Guidelines
 
 ### Investigation Worklog
-- [DOCUNOTE-21 Investigation](/Worklogs/202603/05/103353-DOCUNOTE-21-design-architect-도형모듈-Investigation)
-- [DOCUNOTE-21 추가 Investigation (DOCUNOTE-110 반영)](/Worklogs/202603/12/093828-DOCUNOTE-21-design-architect-Shape-Module-추가Investigation)
-- [DOCUNOTE-21 좌표 관련 클래스 전수 조사 (PointEMU 배치 근거)](/Worklogs/202603/12/104736-DOCUNOTE-21-design-architect-좌표관련클래스전수조사)
+- [DOCUNOTE-21 Investigation](/Worklogs/Archive/202603/05/103353-DOCUNOTE-21-design-architect-도형모듈-Investigation)
+- [DOCUNOTE-21 추가 Investigation (DOCUNOTE-110 반영)](/Worklogs/Archive/202603/12/093828-DOCUNOTE-21-design-architect-Shape-Module-추가Investigation)
+- [DOCUNOTE-21 좌표 관련 클래스 전수 조사 (PointEMU 배치 근거)](/Worklogs/Archive/202603/12/104736-DOCUNOTE-21-design-architect-좌표관련클래스전수조사)
 
 ### 관련 Jira 이슈
 - [DOCUNOTE-21](https://starpiecenet.atlassian.net/browse/DOCUNOTE-21): 도형 모듈 구현

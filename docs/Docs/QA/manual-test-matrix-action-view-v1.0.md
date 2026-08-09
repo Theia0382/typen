@@ -6,7 +6,7 @@
 | Issue | [DOCUNOTE-139](https://starpiecenet.atlassian.net/browse/DOCUNOTE-139) [Library] ACTION_VIEW 외부 진입 처리 + vendor MIME 실기 검증 |
 | Version | 1.0 |
 | Author | android-developer (Stage 3) |
-| Planning | [/Worklogs/202604/29/083746-DOCUNOTE-139-design-architect-ActionViewPlanning](/Worklogs/202604/29/083746-DOCUNOTE-139-design-architect-ActionViewPlanning) §7.3, §8 |
+| Planning | [/Worklogs/Archive/202604/29/083746-DOCUNOTE-139-design-architect-ActionViewPlanning](/Worklogs/Archive/202604/29/083746-DOCUNOTE-139-design-architect-ActionViewPlanning) §7.3, §8 |
 | 적용 시점 | Pre-release QA (Phase D 통합 시) |
 | 대상 빌드 | DOCUNOTE-139 Stage 1+2+3 통합 후 debug APK |
 
@@ -303,10 +303,10 @@
 
 ### 9.1 Wiki
 
-- [DOCUNOTE-139 Investigation](/Worklogs/202604/29/075927-DOCUNOTE-139-design-architect-ActionViewInvestigation) — D6 결정 근거
-- [DOCUNOTE-139 Planning](/Worklogs/202604/29/083746-DOCUNOTE-139-design-architect-ActionViewPlanning) — §7.3 Manual Test Matrix 권장 구조
-- [DOCUNOTE-139 Stage 1](/Worklogs/202604/29/085605-DOCUNOTE-139-android-developer-Stage1-ManifestMainActivity) — Manifest + MainActivity 인프라
-- [DOCUNOTE-139 Stage 2](/Worklogs/202604/29/090308-DOCUNOTE-139-android-developer-Stage2-AppNavHost결선) — AppNavHost LaunchedEffect 결선
+- [DOCUNOTE-139 Investigation](/Worklogs/Archive/202604/29/075927-DOCUNOTE-139-design-architect-ActionViewInvestigation) — D6 결정 근거
+- [DOCUNOTE-139 Planning](/Worklogs/Archive/202604/29/083746-DOCUNOTE-139-design-architect-ActionViewPlanning) — §7.3 Manual Test Matrix 권장 구조
+- [DOCUNOTE-139 Stage 1](/Worklogs/Archive/202604/29/085605-DOCUNOTE-139-android-developer-Stage1-ManifestMainActivity) — Manifest + MainActivity 인프라
+- [DOCUNOTE-139 Stage 2](/Worklogs/Archive/202604/29/090308-DOCUNOTE-139-android-developer-Stage2-AppNavHost결선) — AppNavHost LaunchedEffect 결선
 - [Library Module HLD v1.0](/Docs/HLD/Modules/Library/library-module-hld-v1.0) — §6.3 .dnote VIEW Intent 처리
 - [.dnote format spec v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1) — vendor MIME 정의
 

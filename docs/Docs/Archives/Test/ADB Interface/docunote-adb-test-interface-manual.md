@@ -1689,7 +1689,7 @@ echo "Test completed!"
 
 #### 문서
 - `/Docs/docunote-adb-test-interface-manual.md` (본 문서)
-- `/Worklogs/20251012/20251012-125554-docunote-android-developer-ADB테스트인터페이스구현.md`
+- `/Worklogs/Archive/20251012/20251012-125554-docunote-android-developer-ADB테스트인터페이스구현.md`
 
 ---
 

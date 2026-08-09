@@ -1440,7 +1440,7 @@ Image Module 추가를 위한 확장 포인트가 이미 준비되어 있습니�
 - Material Design 3 Guidelines
 
 ### Investigation Worklog
-- [DOCUNOTE-22 Investigation](/Worklogs/202603/31/102304-DOCUNOTE-22-design-architect-이미지모듈구현조사보고서)
+- [DOCUNOTE-22 Investigation](/Worklogs/Archive/202603/31/102304-DOCUNOTE-22-design-architect-이미지모듈구현조사보고서)
 
 ### 관련 Jira 이슈
 - [DOCUNOTE-22](https://starpiecenet.atlassian.net/browse/DOCUNOTE-22): 이미지 모듈 구현

@@ -1265,7 +1265,7 @@ const val DEFAULT_FONT_SIZE_PT = 14.0f              // 기본 폰트 크기
 
 | 문서 | 설명 |
 |------|------|
-| [Investigation Worklog](/Worklogs/202512/22/190021-DOCUNOTE-101-investigator-레이아웃모듈조사) | 코드베이스 분석 및 솔루션 도출 |
+| [Investigation Worklog](/Worklogs/Archive/202512/22/190021-DOCUNOTE-101-investigator-레이아웃모듈조사) | 코드베이스 분석 및 솔루션 도출 |
 
 ### 11.4 외부 참조
 

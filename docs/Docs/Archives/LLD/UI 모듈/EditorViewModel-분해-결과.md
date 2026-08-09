@@ -1173,16 +1173,16 @@ EditorViewModel (~800 lines, ~15 functions)
 
 - **HLD**: [docunote-hld-0.12](/Docs/HLD/docunote-hld-0.12)
 - **UI 모듈 LLD**: [docunote-lld-ui-v0.7-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.7-MVP)
-- **구현 계획서**: [DOCUNOTE-64 구현계획서](/Worklogs/20251028/112410-DOCUNOTE-64-design-architect-구현계획서)
+- **구현 계획서**: [DOCUNOTE-64 구현계획서](/Worklogs/Archive/20251028/112410-DOCUNOTE-64-design-architect-구현계획서)
 - **Phase 2 계획**: [Phase2 개발계획 v1.0](/Docs/Plan/Phase2/Phase2-개발계획-v1.0)
 
 ### 8.2 Stage별 Worklog
 
-- **Stage 1**: [DocumentManager 분리](/Worklogs/20251028/113022-DOCUNOTE-64-docunote-android-developer-Stage1-DocumentManager-분리-완료)
-- **Stage 2**: [CursorViewModel 분리](/Worklogs/20251028/123000-DOCUNOTE-64-docunote-android-developer-Stage2-CursorViewModel-분리-완료)
-- **Stage 3**: [TextInputViewModel 분리](/Worklogs/20251028/133034-DOCUNOTE-64-docunote-android-developer-Stage3-TextInputViewModel-분리-완료)
-- **Stage 4**: [FormattingViewModel 분리](/Worklogs/20251028/142758-DOCUNOTE-64-docunote-android-developer-Stage4-FormattingViewModel-분리-완료)
-- **Stage 5**: [ParagraphViewModel 분리](/Worklogs/20251028/160108-DOCUNOTE-64-docunote-android-developer-Stage5-ParagraphViewModel-분리-완료)
+- **Stage 1**: [DocumentManager 분리](/Worklogs/Archive/20251028/113022-DOCUNOTE-64-docunote-android-developer-Stage1-DocumentManager-분리-완료)
+- **Stage 2**: [CursorViewModel 분리](/Worklogs/Archive/20251028/123000-DOCUNOTE-64-docunote-android-developer-Stage2-CursorViewModel-분리-완료)
+- **Stage 3**: [TextInputViewModel 분리](/Worklogs/Archive/20251028/133034-DOCUNOTE-64-docunote-android-developer-Stage3-TextInputViewModel-분리-완료)
+- **Stage 4**: [FormattingViewModel 분리](/Worklogs/Archive/20251028/142758-DOCUNOTE-64-docunote-android-developer-Stage4-FormattingViewModel-분리-완료)
+- **Stage 5**: [ParagraphViewModel 분리](/Worklogs/Archive/20251028/160108-DOCUNOTE-64-docunote-android-developer-Stage5-ParagraphViewModel-분리-완료)
 
 ### 8.3 커밋 이력
 
