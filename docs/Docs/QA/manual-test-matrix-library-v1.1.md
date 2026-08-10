@@ -469,7 +469,7 @@ v1.0 (17 시나리오 풀세트) 는 향후 **QA 팀 확보 또는 외부 베타
 - [DOCUNOTE-141 Stage 10 (Manual Test Matrix v1.0 작성)](/Worklogs/Archive/202604/30/191723-DOCUNOTE-141-design-architect-Stage10-ManualTestMatrix)
 - [DOCUNOTE-141 Verification 통합 1차](/Worklogs/Archive/202604/30/193245-DOCUNOTE-141-design-architect-Verification통합1차)
 - [Manual Test Matrix ACTION_VIEW v1.0](/Docs/QA/manual-test-matrix-action-view-v1.0) — 본 매트릭스의 형식 차용
-- [Library Module HLD v1.0](/Docs/HLD/Modules/Library/library-module-hld-v1.0) — Library 모듈 책임 / 인터페이스
+- [Library Module HLD v1.0](/Docs/Archives/HLD/Modules/Library/library-module-hld-v1.0) — Library 모듈 책임 / 인터페이스 (동결 사료 — 현행 규범 아님)
 - [.dnote format spec v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1) — vendor MIME 정의
 
 ### 10.2 자동화 테스트 (cross-link)

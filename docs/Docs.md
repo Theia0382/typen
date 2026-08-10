@@ -1,61 +1,89 @@
-# 📚 설계 문서
+# Docs — 문서 인덱스
 
-Docunote 프로젝트의 모든 설계 문서가 여기에 있습니다.
+Docunote 의 현행 설계·정의 문서 전량이 여기서 도달 가능하다. 문서는 3층 위계와 결정 원장으로 구성되며, 각 층은 소유하는 지식이 다르다. 같은 지식을 두 층이 함께 적지 않는다.
 
-## 📑 문서 카테고리
+## 1. 문서 위계
 
-### [HLD (High-Level Design)](/Docs/HLD)
-시스템 전체 아키텍처 설계 문서
-- 11개 버전 (v0.1 ~ v0.12)
-- 최신: [v0.12](/Docs/HLD/docunote-hld-0.12)
-
-### [LLD (Low-Level Design)](/Docs/LLD)
-모듈별 상세 설계 문서
-- [UI 모듈](/Docs/LLD/UI%20모듈) - 7개 버전
-- [레이아웃 모듈](/Docs/LLD/레이아웃%20모듈) - 4개 버전
-- [렌더링 모듈](/Docs/LLD/렌더링%20모듈) - 5개 버전
-- [문서 관리 모듈](/Docs/LLD/문서%20관리%20모듈) - 2개 버전
-- [손글씨 모듈](/Docs/LLD/손글씨%20모듈) - 2개 버전
-- [텍스트 편집 모듈](/Docs/LLD/텍스트%20편집%20모듈) - 2개 버전
-
-### [프로젝트 계획](/Docs/Plan)
-MVP 로드맵 및 단계별 개발 계획
-- [MVP 로드맵](/Docs/Plan/Loadmap) - 6개 버전
-- [Phase 2 계획](/Docs/Plan/Phase2) - v1.0
-
-### [테스트 문서](/Docs/Test)
-테스트 전략, 계획 및 보고서
-- [테스트 전략](/Docs/Test/strategy)
-- [모듈별 테스트](/Docs/Test/modules)
-- [ADB Interface](/Docs/Test/ADB%20Interface)
-
-### [설계 보고서](/Docs/설계보고서)
-특정 이슈 및 기술적 문제에 대한 상세 분석
-- 안드로이드 입력 시스템 검토
-- 커서 이동 기능 구현 계획
-
-### [애플리케이션 기획](/Docs/note-app-spec)
-프로젝트 전체 기획서
-
----
-
-## 📋 문서 작성 규칙
-
-### 버전 관리 원칙
-- **각 버전은 새로운 파일로 생성**
-- 기존 버전 파일은 절대 수정하지 않음
-- 버전 번호는 파일명에 포함
-
-### 명명 규칙
-```
-docunote-{문서타입}-{모듈명}-v{버전}.md
+```mermaid
+flowchart TB
+    OV["1층 — Overview<br/>시스템 조망 · 모듈 지도 · 횡단 규약"]
+    SP["2층 — 모듈 Spec (도메인당 1파일)<br/>이 모듈이 무엇을 보장하는가"]
+    CD["3층 — 코드 최근접 (KDoc · 테스트 · 코드)<br/>클래스 구조 · 알고리즘 · 실 시그니처"]
+    AD["ADR 원장<br/>왜 그렇게 결정했는가"]
+    OV -->|상세 위임| SP
+    SP -->|상세 위임| CD
+    AD -.근거.-> OV
+    AD -.근거.-> SP
 ```
 
-**예시**:
-- `docunote-hld-0.12.md`
-- `docunote-lld-ui-v0.7-MVP.md`
-- `MVP-로드맵-v0.6.md`
+| 층 | 소유 지식 | 소유하지 않는 것 | 위치 |
+|---|---|---|---|
+| 1층 Overview | 품질 목표·제약, 시스템 컨텍스트, 모듈 경계와 의존 방향, 횡단 규약(좌표·SSoT·결정론성·keystone), 횡단 용어 | 클래스·알고리즘·API 시그니처 | [Overview](/Docs/Overview) |
+| 2층 Spec | 모듈의 공개 인터페이스 계약, 불변식·핵심 규칙, 모듈 내 알고리즘 규정, 모듈 용어 | 타 모듈의 책임 분배(1층 소관), 결정의 이유(원장 소관) | [Specs 인덱스](/Docs/Specs) |
+| 3층 코드 최근접 | 클래스 구조, 알고리즘 상세, 실제 시그니처, 테스트가 고정한 동작 | — (여기가 정본이다) | 코드 저장소의 KDoc·테스트 |
+| ADR 원장 | 결정의 맥락·대안·채택 근거·귀결 | 현재 무엇이 보장되는가(2층 소관) | [Decisions 인덱스](/Docs/Decisions) |
 
----
+**3층 규약**: 클래스 구조·알고리즘 상세·API 실 시그니처의 정본은 KDoc·테스트·코드이며, 이들은 본 문서 체계의 3층으로서 1급 산출물이다. 1·2층 문서는 3층이 소유한 지식을 중복 기재하지 않는다. KDoc 은 현재 상태만 반영한다(이력은 git log·Worklog).
 
-[← 홈으로 돌아가기](/Home)
+**버전 관리**: 설계·정의 문서는 전 위계에서 무버전 단일 파일이다. 개정은 파일을 직접 고치고, 이력은 git 이 소유한다. 파일명에 버전을 붙이지 않으며, 문서 간 상호 참조는 언제나 현행 파일을 가리킨다. 불변 원칙은 기록 유형(Worklog·ADR)에만 적용된다 — 근거는 [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제)·[ADR-0017](/Docs/Decisions/ADR-0017-신설문서군버전계보미도입).
+
+**작성 규약**: [Spec 템플릿](/Docs/Specs/spec-template) · [ADR 템플릿](/Docs/Decisions/adr-template)
+
+**절 등급 표기**: 신 템플릿을 적용한 Spec 은 절마다 `[계약]`(코드와의 일치가 실측 검증됨 — 구현 근거로 인용 가능) / `[목표 설계]`(설계 의도 — 구현 근거로 인용 금지) / `[위임]`(정본이 다른 문서에 있음)을 표기한다. `§0 표기 규약` 절이 없는 문서는 아직 이 표기가 도입되지 않은 것이며, 문서 단위로 "전면 미검증" 취급한다 ([Specs 인덱스](/Docs/Specs)의 Status 열 참조).
+
+## 2. 문서 갱신 트리거 (파생본)
+
+문서 갱신은 소비가 아니라 **변경 영향**이 결정한다. 코드·설계 변경이 아래 표의 트리거에 해당하면, 해당 문서 갱신은 그 이슈의 산출물에 포함된다 (별도 문서 이슈로 이연하지 않는다).
+
+> 이 표의 집행 SSoT 는 워크플로 문서(`.claude/workflow.md`)이며 본 표는 그 파생본이다. 두 표가 어긋나면 워크플로 문서가 우선한다. Wiki 열람자는 워크플로 문서에 접근할 수 없으므로 여기에 전문을 싣는다.
+
+| 트리거 (변경 유형) | 갱신 대상 |
+|---|---|
+| 모듈 공개 인터페이스(제공 API) 변경 | 해당 모듈 Spec 의 Inbound 절 + 의존측 모듈 Spec 의 Outbound 절 |
+| 모듈 신설·폐지·의존 방향 변경 | Overview §4 모듈 지도 + 본 인덱스 현행 문서 표 + `_Sidebar` |
+| 횡단 규약(EMU·좌표 공간·DPI SSoT·결정론성) 변경 | Overview §5 + 소유 Spec 의 해당 절 |
+| keystone 계약 변경 | Overview §5 + 소유 Spec + ADR (역전이면 supersede) |
+| 도메인 용어 신설·rename | 해당 Spec 의 모듈 용어 표 + (횡단 용어면) Overview §5 용어 표 |
+| 불변식·핵심 규칙 변경 | 해당 Spec 의 핵심 규칙 절 (ID 재사용 금지 — 새 ID 부여) |
+| 사용자 확정 결정 (ADR 선별 기준 충족) | ADR 신설 + [Decisions 인덱스](/Docs/Decisions) 행 + 관련 모듈 Spec 의 "관련 ADR" 절 |
+| 결정 역전 | 새 ADR + 구 ADR 의 상태·대체 행 Superseded 표기 + 인덱스 행 |
+| Spec 개정 | 해당 Spec 파일 직접 개정 + Status 가 바뀌면 [Specs 인덱스](/Docs/Specs) 행 |
+| QA 매트릭스 발행·개정 | [QA 인덱스](/Docs/QA) 행 |
+| 문서 파일 이동·개명·폐기 | [Archives 인덱스](/Docs/Archives) 등재 + 문서 게이트 실행으로 링크·등재 잔존 검증 |
+| 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](/Docs/Specs/spec-template)·[ADR 템플릿](/Docs/Decisions/adr-template) + 문서 게이트(`Docs/docs_gate.py`)의 검사 규칙 + **본 표(파생본)** |
+
+표에 **없는** 변경(클래스 내부 구조·알고리즘 상세·비공개 시그니처)은 문서 갱신 의무가 없다 — 3층(KDoc·테스트)이 코드와 함께 갱신된다. 이 비대칭이 유지비용 절감의 본체다.
+
+## 3. 현행 문서 전량
+
+| 문서 | 층 | 역할 |
+|---|---|---|
+| [Overview](/Docs/Overview) | 1층 | 품질 목표·시스템 컨텍스트·모듈 지도·횡단 개념 |
+| [Specs 인덱스](/Docs/Specs) | 2층 인덱스 | 도메인별 현행 Spec 과 Status, Spec 없는 모듈 목록 |
+| [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) | 2층 | `.dnote` 컨테이너와 `document.json` schema, 다형 직렬화 정책 |
+| [domain-model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | 2층 | 문서 모델의 정적 구조 — 클래스·시그니처·불변식·책임 분배 |
+| [editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 나누기/합치기·IME·Undo/Redo·명령 dispatch |
+| [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
+| [image Spec](/Docs/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·미디어 저장·변형/crop·렌더 |
+| [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
+| [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
+| [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
+| [Decisions 인덱스](/Docs/Decisions) | 원장 | 아키텍처 결정 원장 (ADR 개별 문서는 이 인덱스가 등재) |
+| [QA 인덱스](/Docs/QA) | How-to | 수동 테스트 매트릭스 목록과 커버리지 공백 |
+| [Library 통합 매트릭스](/Docs/QA/manual-test-matrix-library-v1.1) | How-to | Library 화면·문서 CRUD·Import/Export·썸네일 수동 검증 |
+| [ACTION_VIEW 매트릭스](/Docs/QA/manual-test-matrix-action-view-v1.0) | How-to | 외부 앱에서 `.dnote` 열기·vendor MIME·백 스택 수동 검증 |
+| [Guidelines 인덱스](/Docs/Guidelines) | How-to | 개발 가이드 목록 |
+| [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | How-to | 레이어별 예외 타입·Fail-Fast·계약 문서화 관용구 |
+| [Archives 인덱스](/Docs/Archives) | 사료 | 동결 사료군 안내 |
+
+**이 표에 없는 현행 문서** (의도적 비등재 — 각각 소유 인덱스가 등재한다):
+
+| 대상 | 등재처 |
+|---|---|
+| 진입점 3종 (`Home` · `_Sidebar` · 본 문서) | 위계상 진입점 자신이라 표의 대상이 아니다 |
+| 템플릿 2종 ([Spec 템플릿](/Docs/Specs/spec-template) · [ADR 템플릿](/Docs/Decisions/adr-template)) | §1 작성 규약 |
+| ADR 개별 문서 | [Decisions 인덱스](/Docs/Decisions) |
+
+## 4. Archives
+
+[Archives](/Docs/Archives) 는 동결 사료다. **현행 규범이 아니며 인용을 금지한다.** 폐기된 HLD 20파일과 구버전 Spec 45파일, 무효 판정된 가이드·계획·QA 매트릭스가 그 아래에 보존되어 있다. 사료가 규범과 섞이지 않도록 물리적으로 격리한 것이며, 그 안의 "최신" 표기는 전부 무효다.
