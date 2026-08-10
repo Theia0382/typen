@@ -1,0 +1,301 @@
+# Docunote Overview
+
+Docunote 시스템 전체의 조망 문서다. 제품 목표·시스템 경계·모듈 지도·횡단 규약을 한 곳에 모으고, 그 아래 상세는 모듈 Spec 과 코드에 위임한다. 문서 위계에서의 자리와 갱신 규율은 §7 이 스스로 선언한다.
+
+본문은 모듈명과 문서 링크까지만 내려간다 — 클래스 구조·알고리즘·API 시그니처는 여기서 서술하지 않는다. 코드에 직접 대응하는 것은 **§4 모듈 표의 코드 패키지 경로 열**과 **§5 표의 코드 대응 열** 둘뿐이며, 이 둘은 문서 게이트의 기계 검사 대상이다.
+
+경로 표기: §4 의 코드 패키지 경로는 소스 루트 `app/src/main/java/com/starpiece/docunote/` 아래의 **패키지 디렉토리**이고, §5 의 코드 대응은 코드 저장소 루트 기준 **파일 경로 + 심볼**(`{경로.kt:심볼}`)이다.
+
+---
+
+## 1. 소개와 목표
+
+### 1.1 제품 정체성
+
+Docunote 는 정형화된 텍스트 편집과 자유로운 손글씨를 하나의 문서에서 결합하는 Android 태블릿 노트 앱이다. 문서는 텍스트 흐름(페이지에 분배되는 단락·런)과 그 위의 오버레이(손글씨 스트로크·도형·이미지)를 함께 담으며, 두 레이어는 독립적으로 편집되지만 하나의 파일(`.dnote`)로 저장되고 하나의 파이프라인으로 렌더된다. 텍스트 앱의 구조와 손글씨 앱의 자유도를 동시에 요구하는 사용 맥락(강의 노트, 아이디어 스케치, 회의 메모)이 대상이다.
+
+### 1.2 품질 목표
+
+| 목표 | 수치·기준 | 근거 ADR |
+|---|---|---|
+| 멀티 디바이스 시각 일관성 | 같은 문서는 기기·매체(화면 / PDF / 썸네일)와 무관하게 동일한 시각 결과 | [ADR-0005](/Docs/Decisions/ADR-0005-자체벡터브러시엔진채택), [ADR-0007](/Docs/Decisions/ADR-0007-앱내장폰트채택) |
+| 렌더 성능 | 120Hz (프레임 예산 8.3ms) — **목표치이며 종단 측정 체계는 아직 없다** | — |
+| 메모리 | 200MB 미만 — 위와 같이 목표치 | — |
+| 오프라인 데이터 무결성 | 네트워크 의존 0(권한 선언 0건), 저장은 원자적 쓰기 + 체크섬 | [ADR-0004](/Docs/Decisions/ADR-0004-dnote자체포맷채택), [ADR-0006](/Docs/Decisions/ADR-0006-SAF앱전용내부저장소) |
+| 좌표 재현성 | 정수 EMU 단일 단위 — 부동소수 누적 오차 없음 | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택), [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) |
+| 구조 유지보수성 | 레이어 의존 단방향 + 횡단 계약 2건(§5.4)의 단일 권위 유지 | [ADR-0001](/Docs/Decisions/ADR-0001-클린아키텍처MVVM채택), [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) |
+
+성능 두 항목은 설계가 지향하는 목표이지 실측 결과가 아니다. 이 문서는 측정되지 않은 값을 달성으로 적지 않는다.
+
+### 1.3 제약
+
+| 제약 | 내용 |
+|---|---|
+| 플랫폼 | Android 12(API 31) 이상, target / compile SDK 36 |
+| 폼팩터 | 태블릿 전용(10인치 이상), 가로 방향 고정(`screenOrientation="landscape"`) |
+| 입력 | 스타일러스 펜 + 하드웨어 키보드 전제 |
+| 네트워크 | 없음 — 매니페스트에 권한 선언이 하나도 없다 |
+| 배포 | 단일 APK · 단일 프로세스 · 로컬 전용 (컨테이너·서버 구성 없음) |
+| 자산 | 앱 내장 폰트 6종(약 25MB, SIL OFL 1.1) |
+
+---
+
+## 2. 시스템 컨텍스트
+
+```mermaid
+flowchart LR
+    U["사용자<br/>스타일러스·하드웨어 키보드"]
+    EXT["타 앱<br/>ACTION_VIEW 로 .dnote 전달"]
+    APK["Docunote<br/>단일 APK · 단일 프로세스"]
+    SAF["Android SAF<br/>사용자 지정 위치 선택"]
+    PDFV["PDF 뷰어·인쇄"]
+    subgraph STORE["앱 전용 저장 경계"]
+        LIB[("filesDir/library<br/>.dnote 원본 + 인덱스")]
+        CACHE[("cacheDir<br/>썸네일 캐시")]
+    end
+    U --> APK
+    EXT --> APK
+    APK --> U
+    APK --> SAF
+    SAF --> APK
+    APK --> PDFV
+    APK --> LIB
+    LIB --> APK
+    APK --> CACHE
+    CACHE --> APK
+```
+
+### 2.1 외부 이웃
+
+| 이웃 | 교환 데이터 | 방향 |
+|---|---|---|
+| 사용자 | 펜 입력(필압 포함) · 키 입력 · 터치 제스처 / 화면 렌더 결과 | 양방향 |
+| Android SAF | `.dnote` Import(읽기), `.dnote` · PDF Export(쓰기) | 양방향 |
+| 타 앱 (ACTION_VIEW) | `.dnote` URI — vendor MIME `application/vnd.docunote.document+zip` + 확장자 폴백 | 인바운드 |
+| PDF 뷰어·인쇄 앱 | Export 된 PDF 파일 | 아웃바운드 |
+| 앱 전용 내부 저장소 (`filesDir/library`) | `.dnote` 원본 + 라이브러리 인덱스. 외부 앱·파일 매니저에 노출되지 않는다 | 양방향 |
+| 캐시 (`cacheDir`) | 썸네일 비트맵 — 소실돼도 재생성 가능한 파생 데이터 | 양방향 |
+| 네트워크 | 없음 | — |
+
+저장 경계는 단일 프로세스 앱이라 별도의 컨테이너 층을 이루지 않으므로 여기 시스템 컨텍스트에 흡수해 그린다. 외부 세계와 앱 데이터가 만나는 지점은 SAF 와 ACTION_VIEW 두 곳뿐이며, 그 밖의 경로로는 앱이 관리하는 문서에 도달할 수 없다.
+
+---
+
+## 3. 해결 전략
+
+| 품질 목표 | 전략 | 근거 ADR |
+|---|---|---|
+| 시각 일관성 | 시스템 폰트를 쓰지 않고 폰트를 앱에 내장한다 (OEM 별 폰트 차이 제거) | [ADR-0007](/Docs/Decisions/ADR-0007-앱내장폰트채택) |
+| 시각 일관성 | 손글씨를 플랫폼 잉크 API 가 아니라 결정론적 벡터 브러시로 생성한다 (같은 입력 → 같은 path) | [ADR-0005](/Docs/Decisions/ADR-0005-자체벡터브러시엔진채택) |
+| 시각 일관성 | 화면 · PDF · 썸네일이 같은 렌더 파이프라인을 매체별 스택으로 재사용하고, 매체 차이는 DPI 스칼라 하나로 국한한다 (§5.2) | — |
+| 데이터 무결성 | 문서 구조를 표현할 수 있는 자체 ZIP 컨테이너(`.dnote`)를 쓰고, 알 수 없는 키를 무시하는 Loose 호환으로 스키마를 진화시킨다 | [ADR-0004](/Docs/Decisions/ADR-0004-dnote자체포맷채택), [ADR-0003](/Docs/Decisions/ADR-0003-KotlinxSerialization채택) |
+| 데이터 무결성 | 쓰기는 임시 파일 → 최종 위치 이동의 원자적 절차 + 체크섬으로 부분 기록을 배제한다 | [ADR-0006](/Docs/Decisions/ADR-0006-SAF앱전용내부저장소) |
+| 좌표 재현성 | 전 모듈이 정수 EMU 하나만 쓰고, 변환 상수와 위치 계산을 단일 권위에 모은다 (§5.2) | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) |
+| 좌표 재현성 | element 기하는 소유 페이지 기준 page-local 절대 EMU 로 저장한다 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) |
+| 렌더 성능 | 가시 viewport 만 렌더하고, 줄 레이아웃 · 페이지 경계 · Paint / Typeface 를 캐시·풀링한다 (§5.5) | — |
+| 유지보수성 | 레이어 의존을 단방향으로 두고 도메인에 Android 의존을 두지 않는다 | [ADR-0001](/Docs/Decisions/ADR-0001-클린아키텍처MVVM채택) |
+| 유지보수성 | 뷰포트 변환과 편집 명령을 각각 단일 권위로 고정한다 (keystone 계약 2건, §5.4) | [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) |
+| 유지보수성 | 제스처를 판정 · 라우팅 · 실행 3단으로 분리해 판정부를 순수하게 유지한다 | [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) |
+| 개발 생산성 | UI 는 Compose 전면 채택, 의존 배선은 Koin | [ADR-0002](/Docs/Decisions/ADR-0002-JetpackCompose전면전환), [ADR-0008](/Docs/Decisions/ADR-0008-KoinDI채택) |
+
+---
+
+## 4. 모듈 지도
+
+```mermaid
+flowchart TB
+    subgraph PRES["Presentation"]
+        UI["UI 조립<br/>화면 조립·내비게이션·IME"]
+        GE["제스처 엔진<br/>포인터 입력의 순수 판정"]
+        RP["렌더 파이프라인<br/>z-order 합성·viewport 렌더"]
+        EX["Export<br/>PDF 출력"]
+    end
+    subgraph APPL["Application"]
+        APP["명령 dispatch·화면 상태<br/>편집 명령의 단일 관문"]
+    end
+    subgraph DOM["Domain"]
+        ED["Editor<br/>편집 동작·커서/선택"]
+        LY["Layout<br/>좌표·페이지 계산 SSoT"]
+        DM["Document Model<br/>문서 구조·불변식 소유"]
+        HW["Handwriting<br/>결정론적 브러시"]
+        SH["Shape<br/>도형 모델·스타일"]
+        IM["Image<br/>이미지 element·crop"]
+        LB["Library<br/>다중 문서 관리·썸네일"]
+    end
+    subgraph DAT["Data"]
+        DS["저장·직렬화<br/>.dnote 컨테이너·파일 I/O"]
+    end
+    BASE["DI·로깅 기반<br/>모듈 배선·로깅 추상"]
+    UI --> APP
+    UI --> GE
+    UI --> RP
+    UI --> ED
+    UI --> LY
+    UI --> DM
+    UI --> HW
+    UI --> SH
+    UI --> LB
+    GE --> LY
+    APP --> DM
+    APP --> LY
+    APP --> ED
+    APP --> IM
+    APP --> SH
+    RP --> DM
+    RP --> LY
+    RP --> SH
+    EX --> RP
+    EX --> LY
+    LB --> RP
+    LB --> LY
+    LB --> DM
+    LB --> DS
+    ED --> DM
+    ED --> LY
+    LY --> DM
+    DM --> LY
+    SH --> LY
+    SH --> DM
+    SH --> RP
+    IM --> LY
+    IM --> RP
+    DS --> DM
+```
+
+### 4.1 지도를 읽는 법
+
+- **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
+- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 26쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
+- **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
+- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 좌표 값 타입(`RectEMU` · `ElementTransform`)을 쓰고, Layout 이 문서 구조를 읽는다.
+- **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
+- 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
+
+### 4.2 모듈 표
+
+책임 분배의 정본은 이 표다. 모듈 Spec 은 타 모듈의 책임을 서술하지 않고 자기 모듈의 의존만 표현한다.
+
+| 모듈 | 책임 요약 | 코드 패키지 경로 | 문서 |
+|---|---|---|---|
+| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | 문서 없음 |
+| 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input` | 문서 없음 |
+| 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
+| Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | 문서 없음 |
+| 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어 | `application/viewmodel`, `application/viewstate` | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) (dispatch · ViewModel 통합 범위) |
+| Editor | 텍스트 편집 동작, 커서 · 선택 영역, 격상 트리거 판정, Undo / Redo 대상 명령 처리 | `domain/editor` | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
+| Layout | 좌표 변환 · 페이지 분배 · hit test 계산의 SSoT, 그리고 그 Android 구현(텍스트 측정 · 줄바꿈 · Paint / Typeface 자원) | `domain/layout`, `presentation/layout` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) |
+| Document Model | 문서 구조(Document → Page → 텍스트 흐름 → 오버레이)와 불변식 · 검증의 소유 | `domain/document`, `domain/model`, `domain/exception` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| Handwriting | 스트로크 모델 · 브러시 종류 · 필압 처리 · 결정론적 path 생성과 렌더 | `domain/handwriting`, `presentation/handwriting` | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) |
+| Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) |
+| Image | 이미지 element 모델 · crop · 테두리 · 비트맵 캐시 · 미디어 바이트 저장 | `domain/image`, `presentation/image`, `data/image` | [Image Spec](/Docs/Specs/image/docunote-image-spec) |
+| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 | `domain/library`, `data/library`, `presentation/library` | 문서 없음 |
+| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, SAF 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) (wire 형식 한정 — 구현은 문서 없음) |
+| DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common`, `presentation/logging` | 문서 없음 |
+
+"문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 해당 모듈의 현재 유일한 정본은 코드와 KDoc 이며, Spec 신설은 [Specs 인덱스](/Docs/Specs)가 관리하는 후속 대상이다.
+
+---
+
+## 5. 횡단 개념
+
+### 5.1 좌표 체계
+
+전 모듈은 **정수 EMU** 하나를 좌표 단위로 쓴다 (ISO/IEC 29500). 기준 상수는 1 inch = 914,400 · 1 cm = 360,000 · 1 mm = 36,000 · 1 pt = 12,700 EMU 이며, 이 값들과 EMU ↔ 픽셀 / 포인트 변환의 유일 권위는 §5.2 표가 지정한다. 매체(화면 · PDF · 썸네일)의 차이는 변환에 들어가는 DPI 스칼라 하나로만 나타난다.
+
+문서 좌표는 여러 공간을 거친다(페이지 로컬 ↔ 콘텐츠 전역 ↔ 화면 픽셀). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
+
+**element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
+
+**알려진 공백**: TextBlock-local EMU ↔ page-local EMU 변환의 권위는 현재 미지정이다 — Renderer Spec §1.5 · §8.5 의 5단계 체인 표에 이 공간의 행이 없고 변환은 산문에만 있다. 체인 표 자신이 선언한 "각 인접 변환의 권위는 단 하나" 와 모순이며 개정 대기 상태다.
+
+### 5.2 SSoT 지정
+
+| 값 · 규약 | 유일 권위 | 코드 대응 |
+|---|---|---|
+| EMU 변환 상수 (inch / cm / mm / pt) | `CoordinateSystem` | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| density ↔ DPI 등식 (× 160) | `DpiConstants` | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
+| 위치 계산 (문서 좌표 산출 · hit test) | `PositionCalculator` | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` |
+| PDF 렌더 DPI (72) | `PdfRenderingStackFactory.PDF_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` |
+| 썸네일 렌더 DPI (72) | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:THUMBNAIL_DPI` |
+| EMU → PDF point 변환 | `PdfFormat.emuToPoint` (EMU 상수는 `CoordinateSystem` 위임) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` |
+| 뷰포트 정변환 (zoom · pan) | `TransformState` | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
+| 편집 명령 진입점 | `EditorViewModel.dispatch` | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
+| element 기하 공간 | `PageElement.bounds` (owner page-local 절대 EMU) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:bounds` |
+| 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
+| `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
+| 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
+
+**우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다. (예: 썸네일 DPI 는 Renderer Spec 안에서 서술이 갈린다 — 코드는 고정 상수 하나를 권위로 둔다.)
+
+### 5.3 결정론성
+
+같은 입력은 어느 기기에서도 같은 시각 결과를 내야 한다. 이를 위해 텍스트는 **앱 내장 폰트**만 쓰고(시스템 폰트 미사용), 손글씨는 **결정론적 벡터 브러시**가 입력점에서 path 를 생성한다(플랫폼 잉크 API 미사용). 두 축이 함께 성립해야 PDF Export 와 썸네일이 화면과 같은 그림이 된다 — 어느 한쪽이 기기 의존이면 결정론은 무너진다.
+
+### 5.4 keystone 계약 2건
+
+두 계약은 모듈을 가로지르며, 위반이 조용한 시각 · 상태 붕괴로 나타나므로 단일 권위를 문서와 테스트가 함께 강제한다.
+
+- **가역 Viewport 변환** — 뷰포트 정변환의 유일 권위는 `TransformState` 이고, 렌더 합성 · 입력 좌표 해석 · 컬링은 모두 이 권위를 소비한다. 역변환은 정변환의 역이어야 하며 가역성은 단위 테스트가 강제한다. → [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택)(pivot 정책)
+- **명령 dispatch SSoT** — 모든 편집 · 변형 · 스타일 변경은 명령으로 표현되어 `EditorViewModel.dispatch` 단일 관문을 통과한다. 제스처 엔진은 판정만 하고 실행은 Application 이 명령으로 수행한다. 이 관문을 우회하면 Undo / 스냅숏 / 자동 저장 통합이 손실된다. → [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT), [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속)
+
+### 5.5 캐싱과 원자적 쓰기
+
+| 항목 | 위치 |
+|---|---|
+| 줄 레이아웃 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt:LineLayoutCache` |
+| 페이지 경계 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` |
+| Paint 풀 · Typeface LRU | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` |
+| 이미지 비트맵 캐시 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| 썸네일 캐시 (메모리 + 디스크) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
+| 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt` |
+
+캐시는 전부 파생 데이터다 — 비워도 정확성이 달라지지 않아야 하며, 달라진다면 그것은 캐시가 아니라 숨은 상태다.
+
+### 5.6 컨텍스트 횡단 용어
+
+두 개 이상 모듈에서 쓰이고 정의가 하나인 용어만 여기 둔다. 모듈 안에서만 쓰이는 용어의 본가는 각 모듈 Spec 의 용어 절이다.
+
+| 용어 | 정의 | 코드 대응 |
+|---|---|---|
+| EMU | 전 모듈 공통 정수 좌표 단위 (1 inch = 914,400) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| page-local 좌표 | 소유 페이지의 좌상단을 원점으로 하는 절대 EMU 좌표 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| owner page | element 가 귀속된 페이지 — 기하의 원점을 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| PageElement | 페이지 오버레이 요소의 공통 타입 (스트로크 · 도형 · 이미지) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| PermanentPage | 사용자가 만든 페이지 — 문서 구조에 영속한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` |
+| EphemeralPage | 넘침으로 자동 생성되는 페이지 — 레이아웃 결과로만 존재한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage` |
+| 뷰포트 변환 | 문서 좌표 ↔ 화면 좌표의 zoom · pan 변환 (가역, §5.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
+| 결정론적 브러시 | 같은 입력점 · 같은 설정이면 항상 같은 path 를 내는 스트로크 생성 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt:DeterministicBrush` |
+| SSoT | 어떤 값 · 규약의 정의가 존재하는 유일한 위치 (§5.2) | — |
+
+---
+
+## 6. 아키텍처 결정
+
+**결정의 이유는 이 문서가 소유하지 않는다.** 왜 그렇게 정했는지, 어떤 대안이 있었는지, 무엇이 뒤집혔는지는 ADR 원장이 소유하며, 이 문서는 결정의 **결과**만 서술하고 근거는 링크한다.
+
+→ **[ADR 인덱스 (Decisions)](/Docs/Decisions)**
+
+원장은 append-only 다. 결정이 뒤집히면 기존 ADR 을 고치지 않고 새 ADR 을 등재한 뒤 구 ADR 의 상태를 `Superseded by` 로 표시한다. 따라서 원장을 시간순으로 읽으면 현재 구조뿐 아니라 **왜 다른 구조가 아니게 되었는지**도 따라갈 수 있다.
+
+---
+
+## 7. 문서 체계에서의 자리와 갱신 규율
+
+### 7.1 3층 위계
+
+| 층 | 문서 | 소유 지식 |
+|---|---|---|
+| 1층 | 본 Overview | 시스템 조망 — 목표 · 경계 · 모듈 지도 · 횡단 규약 |
+| 2층 | [모듈 Spec](/Docs/Specs) | 모듈이 무엇을 보장하는가 — 공개 인터페이스 · 규칙 · 불변식 |
+| 3층 | KDoc · 테스트 · 코드 | 클래스 구조 · 알고리즘 상세 · API 실 시그니처 |
+| 원장 | [ADR](/Docs/Decisions) | 결정과 그 이유 (append-only) |
+
+**3층은 이 체계의 1급 산출물이다.** 클래스 구조 · 알고리즘 상세 · API 실 시그니처의 정본은 KDoc · 테스트 · 코드이며, 1 · 2층 문서는 3층이 소유한 지식을 중복 기재하지 않는다. KDoc 은 현재 상태만 반영한다 — 이력은 git log 와 Worklog 가 갖는다.
+
+문서군의 이력 관리도 같은 원리를 따른다. 설계 · 정의 문서는 버전 파일 계보를 두지 않고 무버전 단일 파일 + git 이력으로 관리하며, 불변 원칙은 기록 유형(Worklog · ADR)에만 적용된다. 과거 세대 문서는 [Archives](/Docs/Archives) 로 옮겨 동결 보존한다 — 사료이지 현행 규범이 아니다.
+
+### 7.2 본 문서의 갱신 트리거
+
+> 본 문서는 다음 변경에만 갱신된다: 모듈 신설 · 폐지 · 의존 방향 변경(§4), 횡단 규약 · SSoT 지정 · keystone 계약 변경(§5), 품질 목표 · 제약 변경(§1 · §3). 클래스 · 알고리즘 · API 시그니처 변경은 본 문서의 갱신 사유가 아니다 — 그 지식은 2층 Spec 과 3층 코드가 소유한다.
+
+이 비대칭이 유지 비용을 낮추는 본체다. 변경이 없으면 갱신 의무도 없고, 있으면 그 이슈 안에서 함께 갱신된다.
