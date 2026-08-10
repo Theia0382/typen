@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -251,6 +252,7 @@ private fun PageSizeDropdown(
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
+                .testTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
         )
 
         ExposedDropdownMenu(
@@ -269,7 +271,8 @@ private fun PageSizeDropdown(
                         onPresetSelected(preset)
                         expanded = false
                     },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    modifier = Modifier.testTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + preset.name)
                 )
             }
         }
@@ -302,6 +305,7 @@ private fun MarginPresetDropdown(
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
+                .testTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
         )
 
         ExposedDropdownMenu(
@@ -329,7 +333,8 @@ private fun MarginPresetDropdown(
                         onPresetSelected(preset)
                         expanded = false
                     },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    modifier = Modifier.testTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + preset.name)
                 )
             }
         }
@@ -486,4 +491,38 @@ fun LayoutTabDarkPreview() {
             onPageSettingsChanged = {}
         )
     }
+}
+
+/**
+ * [LayoutTab] 내부 드롭다운 노드의 테스트 가시성 태그 — 테스트가 실제 렌더 노드를 식별하기
+ * 위한 식별자다. 프로덕션 동작·레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform
+ * .testTag] 는 semantics 메타데이터만 부여).
+ *
+ * 두 프리셋("사용자 정의")이 앵커 표시값·드롭다운 항목 라벨에서 동시에 겹치므로(용지·여백
+ * 두 드롭다운 + 앵커 EditableText 3중 중복), 텍스트 단독 식별은 노드 오귀속 위험이 있다 —
+ * 본 태그가 유일 신뢰 가능한 식별 수단이다.
+ */
+object LayoutTabTestTags {
+    /**
+     * 용지 크기 드롭다운 앵커([OutlinedTextField]) — 열거·앵커 표시값(파생 CUSTOM 문서에서도
+     * "사용자 정의" 유지) 단언의 유일 식별 지점.
+     */
+    const val PAGE_SIZE_ANCHOR: String = "layout_tab_page_size_anchor"
+
+    /** 여백 프리셋 드롭다운 앵커 — 앵커 표시값(EditableText) 단언의 유일 식별 지점. */
+    const val MARGIN_PRESET_ANCHOR: String = "layout_tab_margin_preset_anchor"
+
+    /**
+     * 용지 크기 드롭다운 메뉴 항목 접두 — 실 태그는
+     * `"$PAGE_SIZE_ITEM_PREFIX${preset.name}"` (예: `"layout_tab_page_size_item_A4"`).
+     * CUSTOM 열거 부재(absence)·양성 컨트롤(A4/A5 존재) 단언에 쓰인다.
+     */
+    const val PAGE_SIZE_ITEM_PREFIX: String = "layout_tab_page_size_item_"
+
+    /**
+     * 여백 프리셋 드롭다운 메뉴 항목 접두 — 실 태그는
+     * `"$MARGIN_PRESET_ITEM_PREFIX${preset.name}"` (예: `"layout_tab_margin_preset_item_CUSTOM"`).
+     * CUSTOM 항목 클릭 단언에 쓰인다.
+     */
+    const val MARGIN_PRESET_ITEM_PREFIX: String = "layout_tab_margin_preset_item_"
 }
