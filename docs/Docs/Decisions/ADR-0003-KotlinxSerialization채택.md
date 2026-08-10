@@ -15,6 +15,8 @@
 - 2025-10-07 문서관리 모듈 LLD 초판은 §7 을 통째로 "Gson over kotlinx.serialization" 이라는 제목으로 두고 **Gson 을 명시 채택**했다(`:303-308`). 근거는 "성숙도 및 안정성 — Gson 은 오래되고 검증된 라이브러리"였다.
 - 2025-10-14 LLD v0.2 가 "Gson → Kotlinx Serialization 으로 변경"을 기록한다(`:55`, `:108` Kotlinx Serialization 채택, `:201` 선택 이유).
 
+**역전은 설계 문서 수준이며 구현이 Gson 으로 간 적은 없다** — LLD v0.2 는 "Gson 은 v0.1 설계 문서에만 언급되었고 실제로는 미사용"이라고 기록한다(`:203`).
+
 현행 문서만 보면 Gson 이 한때 정식 채택안이었다는 사실이 드러나지 않는다.
 
 ## Decision Drivers
@@ -42,5 +44,5 @@
 ## 근거 기록
 
 - Worklog(초판, Gson 채택): [/Worklogs/Archive/202510/07/183613-design-architect-문서관리모듈LLD작성](/Worklogs/Archive/202510/07/183613-design-architect-문서관리모듈LLD작성) `:303-308`
-- Worklog(역전, Kotlinx 전환): [/Worklogs/Archive/202510/14/093422-Claude-문서관리모듈-LLD-v0.2-작성](/Worklogs/Archive/202510/14/093422-Claude-문서관리모듈-LLD-v0.2-작성) `:55`, `:108`, `:201`
+- Worklog(역전, Kotlinx 전환): [/Worklogs/Archive/202510/14/093422-Claude-문서관리모듈-LLD-v0.2-작성](/Worklogs/Archive/202510/14/093422-Claude-문서관리모듈-LLD-v0.2-작성) `:55`, `:108`, `:201`, `:203`(Gson 코드 미반영 기록)
 - `.claude/tech-stack.md` Decision Log #2 (워크스페이스 저장소)

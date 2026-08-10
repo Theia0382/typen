@@ -9,7 +9,7 @@
 | Status | Stable |
 | Editor | android-developer (Claude) |
 | Scope | Domain Model 정적 구조 (클래스 / 시그니처 / invariant / 책임 분배) |
-| Related Specs | [.dnote v2.7](/Docs/Specs/dnote/dnote-format-spec-v2.7) |
+| Related Specs | [.dnote v2.7](/Docs/Specs/dnote/dnote-format-spec) |
 
 ---
 
@@ -380,7 +380,7 @@ class ShapeElement(
 | `style` | `ShapeStyle` | 선 스타일 (`LineStyle` — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle) + 채우기 스타일 (`FillStyle`). 기본값: `ShapeStyle.DEFAULT` |
 | `transform` | `ElementTransform` | 보조 affine 변환 (Scale → Rotate → Translate). 기본값: `ElementTransform.IDENTITY` |
 
-`ShapeType` / `ShapeGeometry` / `ShapeStyle` / `LineStyle` / `FillStyle` 는 `domain/shape/model` 패키지에 정의되며, wire 형상은 [dnote v2.7 §6.6.3](/Docs/Specs/dnote/dnote-format-spec-v2.7) 을 따릅니다.
+`ShapeType` / `ShapeGeometry` / `ShapeStyle` / `LineStyle` / `FillStyle` 는 `domain/shape/model` 패키지에 정의되며, wire 형상은 [dnote v2.7 §6.6.3](/Docs/Specs/dnote/dnote-format-spec) 을 따릅니다.
 
 #### 3.9.3 ImageElement
 
@@ -431,7 +431,7 @@ data class ImageCrop(
 - `crop` 은 소스 이미지 crop 영역의 **예약 필드** 입니다 — 모델 / wire 자리만 정의되며 렌더링 · 편집 · 검증은 미적용. 좌표는 정규화 분율 (0.0 ~ 1.0, 전체 이미지 = `(0, 0, 1, 1)`) 로 소스 픽셀 해상도와 무관합니다. 의미 계약 (적용 시점 기준): `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
 - `ImageStyle` 은 불변 패턴이며 `withBorder` / `withBorderColor` / `withBorderWidth` / `withBorderDash` builder 로 복사본을 생성합니다 (color / width / dash builder 는 테두리 없음 상태에서 기본 `LineStyle` 로 활성 후 적용).
 
-`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.7 §7](/Docs/Specs/dnote/dnote-format-spec-v2.7)). wire 형상 (`style` 키 항상 기록 + `border` / `crop` 부재의 명시적 `null` 직렬화) 은 [dnote v2.7 §6.6.4](/Docs/Specs/dnote/dnote-format-spec-v2.7) 를 따릅니다.
+`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.7 §7](/Docs/Specs/dnote/dnote-format-spec)). wire 형상 (`style` 키 항상 기록 + `border` / `crop` 부재의 명시적 `null` 직렬화) 은 [dnote v2.7 §6.6.4](/Docs/Specs/dnote/dnote-format-spec) 를 따릅니다.
 
 ### 3.10 PageSettings
 
@@ -1058,7 +1058,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 ### 8.2 관련 명세
 
-- [`.dnote` File Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec-v2.7) — `referenceKey` 형식, media 파트 명명 규칙
+- [`.dnote` File Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec) — `referenceKey` 형식, media 파트 명명 규칙
 
 ---
 

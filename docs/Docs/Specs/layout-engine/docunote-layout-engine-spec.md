@@ -50,7 +50,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | **B. 자동 생성 (Auto-Creation)** | PermanentPage boundary 초과 시 EphemeralPage 연쇄 생성 |
 | **C. 자동 소멸 (Auto-Disposal)** | EphemeralPage 의 `flowRange` 가 빈 범위로 수렴 시 자동 제거 |
 | **D. Reflow** | TextFlow.paragraphs 변경 시 PermanentPage 와 자식 EphemeralPage 들의 layout / `flowRange` 갱신 |
-| **E. 격상 (Promotion) atomicity** | EphemeralPage → PermanentPage 6-step transaction 실행 |
+| **E. 격상 (Promotion) atomicity** | EphemeralPage → PermanentPage 격상을 staged Document commit-or-throw 로 실행 (§7.2) |
 | **F. 페이지 나누기 (Split) atomicity** | PermanentPage 를 두 PermanentPage 로 분할하는 atomic transaction |
 | **G. 페이지 합치기 (Merge) atomicity** | 인접 두 PermanentPage 를 하나로 결합하는 atomic transaction |
 | **H. Hit Test** | (PageId, PointEMU) → (paragraph, run, charOffset) 또는 (PageElement) 매핑 |
@@ -531,6 +531,8 @@ Editor 가 다음 변경 발생 시 LayoutEngine 에 reflow 요청:
 
 ### 6.2 알고리즘 (paragraph 추가 / 삭제 / 수정) [목표 설계]
 
+본 절의 `reflowPermanentPage` / `reflowDocument` / `autoDisposeEmptyEphemerals` / `refreshBoundaryMetricCache` 는 절차를 설명하기 위한 추상 표기이며 코드에 같은 이름의 심볼은 없습니다 — 실제 진입점은 §13.5 의 `applyTextFlowChange` 입니다.
+
 **의사코드**:
 
 ```
@@ -684,7 +686,14 @@ fun promote(
 |---|---|
 | `oldParaIndex < E.flowRange.startParaIndex` (추출 영역 앞) | 그대로 |
 | `endCharInPara > 0` 이고 자식 start 가 격상 대상의 end 와 일치 | split 로 잔존한 우측 조각의 시작 위치 (그 조각의 인덱스, char offset 0) |
-| `oldParaIndex >= tailStartIndex` (추출 영역 뒤) | 추출된 paragraph 수만큼 좌측 평행 이동 |
+| `oldParaIndex >= tailStartIndex` (추출 영역 뒤) | `newIdx = oldParaIndex - tailStartIndex + startParaIndex + numSplitsRetained` |
+
+표의 기호 정의 (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:mapFollowingPositionToNewParent` 지역 값):
+
+- `numSplitsRetained` — split 로 **부모에 잔존한** 조각 수. 단일 paragraph 안 char range 격상이면 `2` (좌·우 조각), 아니면 start 측 split 여부 + end 측 split 여부의 합 (0~2).
+- `tailStartIndex` — 추출 영역 뒤가 시작되는 원래 인덱스. 단일 paragraph split 이면 `startParaIndex + 1`, `endCharInPara > 0` 이면 `endParaIndex + 1`, 그 외에는 `endParaIndex`.
+
+이동 방향은 잔존 조각 수에 좌우됩니다 — 경계 정렬 격상에서는 추출된 paragraph 수만큼 **좌측**으로 밀리지만, 단일 paragraph 를 좌·우 두 조각으로 쪼개는 격상에서는 부모 paragraph 수가 순증 +1 이므로 `newIdx = oldParaIndex + 1` 로 **우측**으로 밀립니다. "항상 좌측 이동" 으로 읽으면 이 경우 인덱스가 어긋납니다.
 
 **preceding 자식 flowRange 재정렬은 생략할 수 없습니다** — Step 1 의 split 으로 paragraph 인스턴스가 바뀐 영역에서는 격상 대상 직전 자식의 `endParaIndex` / `endCharInPara` 가 새 부모 paragraphs 기준으로 어긋납니다. `recalibrateChildFlowRange` (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:recalibrateChildFlowRange`) 가 end 측만 정규화하며 (자식의 `endCharInPara` 가 새 paragraph 의 텍스트 길이와 같으면 `(endParaIndex + 1, 0)` 으로 승격, 작으면 보존, 크면 보존한 채 Step 6 검증에 위임), start 측은 보존합니다.
 
@@ -1298,8 +1307,10 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | run.format 변경 | O (해당 paragraph) | O (해당 RunId) | O (PermanentPage + 자식) |
 | pageSettings 변경 | O (해당 PermanentPage 의 모든 paragraph) | - | O (해당 PageId + 자식) |
 | flowRange 변경 (EphemeralPage) | - | - | O (해당 EphemeralPage) |
-| 격상 (Promotion) | O (이동된 paragraph 의 cache key 변경) | - | O (P + E' + E' 의 자식) |
+| 격상 (Promotion) | O (이동된 paragraph 의 cache key 변경) | - | O (P + promoted + promoted 의 자식) |
 | ITextMeasurement 변경 | O (전체) | O (전체) | O (전체) |
+
+**§12.2 열은 위임처의 캐시 거동입니다** — §12.2 대로 Run baseline 캐시는 LayoutEngine 이 보유하지 않고 `ITextMeasurement` 구현이 소유하므로, 이 열의 `O` 는 LayoutEngine 이 수행하는 무효화 액션이 아니라 위임처에서 무효화되어야 하는 범위를 뜻합니다.
 
 캐시 무효화는 보수적으로 적용합니다. 잘못된 stale 사용은 시각적 결함 / hit test 오작동의 직접 원인이 됩니다.
 
@@ -1334,7 +1345,7 @@ interface LayoutEngine {
     /**
      * 격상 (Promotion) atomic transaction.
      * EphemeralPage E 의 overlays 에 비텍스트 PageElement 추가 시 Editor 가 호출.
-     * 6-step (§7.2) 을 atomic 으로 실행 — E.flowRange 가 paragraph 경계로 정렬되지 않은 char range 인 경우
+     * §7.2 의 staged 빌드 + 검증 + cascading reflow 를 commit-or-throw 로 실행 — E.flowRange 가 paragraph 경계로 정렬되지 않은 char range 인 경우
      * Step 1 에서 char range 단위 paragraph split (paragraph A → A1 + A2, 새 ParagraphId 발급) 을 함께 수행.
      * 후속 cascading reflow 까지 수행한 Document 반환.
      */

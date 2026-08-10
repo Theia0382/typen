@@ -809,6 +809,6 @@ class EditorDependencies(
 |------|------|
 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) | ShapeElement / PageElement sealed 계층, I-PE1 / I-SE1 invariant |
 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec-v0.7) | ShapeRenderer interface, DefaultPageRenderer 통합, RenderMediaContext |
-| [Editor Spec](/Docs/Specs/editor) | EditorCommand.AddOverlay / RemoveOverlay, EditorEngine 4-step atomic |
+| [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay, EditorEngine 4-step atomic |
 | [Layout Engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3) | translatedY (Split/Merge), CoordinateSystem, PointEMU / RectEMU |
-| [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec-v0.1) | 동일 PageElement 패턴 (StrokeElement), HandwritingViewModel copy-on-write 패턴 |
+| [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 동일 PageElement 패턴 (StrokeElement), HandwritingViewModel copy-on-write 패턴 |

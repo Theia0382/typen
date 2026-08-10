@@ -6,38 +6,43 @@
 
 ## 도메인별 현행 Spec
 
-| 도메인 | 현행 문서 | Status |
+Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로 밝힌 발행 상태이고, 등급 표기는 절 단위로 코드와의 일치 여부를 밝혔는지다. 인용 자격을 정하는 것은 뒤쪽이다.
+
+| 도메인 | 현행 문서 | Status | 등급 표기 |
+|---|---|---|---|
+| dnote | [.dnote 파일 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | Stable | 미도입 |
+| domain-model | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | Stable | 미도입 |
+| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | 미도입 |
+| handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 미표기 | 미도입 |
+| image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | 미표기 | 미도입 |
+| layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 79개 전건 표기) |
+| renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft | §0 만 보유 (절 마커 0건) |
+| shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 미표기 | 미도입 |
+
+### 두 열의 뜻
+
+| 열 | 값 | 뜻 |
 |---|---|---|
-| dnote | [.dnote 파일 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | Stable |
-| domain-model | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | Stable |
-| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft |
-| handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 미표기(legacy) |
-| image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | 미표기(legacy) |
-| layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable |
-| renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft |
-| shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 미표기(legacy) |
+| Status | `Stable` | 문서가 자신을 안정 규범으로 밝힘 |
+| Status | `Draft` | 문서가 자신을 개정 진행 중으로 밝힘 |
+| Status | `미표기` | 문서에 Status 메타 행이 없음 |
+| 등급 표기 | `도입` | `§0 표기 규약` + 절 등급 마커를 갖춤. `[계약]` 절을 구현 근거로 인용할 수 있다 |
+| 등급 표기 | `§0 만 보유` | 규약 절만 있고 절 마커가 없음 — 인용 자격은 `미도입` 과 같다 |
+| 등급 표기 | `미도입` | 절 단위 검증 이력이 없음. **문서 전체를 "전면 미검증" 으로 취급한다** |
 
-### Status 의 뜻
-
-| 값 | 뜻 |
-|---|---|
-| `Stable` | 안정 규범. 절 등급 표기를 갖춘 문서에서는 `[계약]` 절을 구현 근거로 인용할 수 있다 |
-| `Draft` | 개정 진행 중. 인용 전 해당 절의 등급 표기를 확인한다 |
-| `미표기(legacy)` | 절 등급 표기(§0 표기 규약)가 아직 도입되지 않은 문서 — 문서 단위로 "전면 미검증" 취급하며, 개정 대기 상태다 |
-
-`미표기(legacy)` 는 **`[계약]` 등급으로 인용할 자격이 없다**는 뜻이며, 코드 KDoc 이 이미 담고 있는 Spec 조항 인용을 무효화하지 않는다 — 그 인용들은 참고 등급으로 유효하다.
+**Status 가 `Stable` 이어도 등급 표기가 `미도입` 이면 `[계약]` 등급으로 인용할 자격이 없다.** 현재 그 자격을 갖춘 문서는 layout-engine 하나뿐이며, 나머지 7종은 2층 확산 대기 상태다. 이는 코드 KDoc 이 이미 담고 있는 Spec 조항 인용을 무효화하지는 않는다 — 그 인용들은 참고 등급으로 유효하다.
 
 각 도메인의 파일은 위 표의 하나뿐이다. 이전 버전 파일은 [Archives/Specs](/Docs/Archives/Specs) 에 동결 보존되어 있으며, 사료일 뿐 현행 규범이 아니다. 과거 개정 내역이 필요하면 사료가 아니라 현행 파일의 git 이력을 본다.
 
 ## Spec 이 없는 코드 모듈
 
-아래 모듈은 현재 어떤 Spec 도 규정하지 않는다. 공백은 지도에 있어야 발견되므로 명시한다 — Spec 신설은 2층 확산 대상이다.
+아래 모듈은 현재 어떤 Spec 도 규정하지 않는다. 공백은 지도에 있어야 발견되므로 명시한다 — Spec 신설은 2층 확산 대상이다. 모듈 구획과 코드 패키지의 정본은 [Overview](/Docs/Overview) §4.2 모듈 표이며, 이 표는 그 표의 "문서 없음" 행을 그대로 옮긴 것이다.
 
 | 모듈 | 코드 패키지 |
 |---|---|
-| 제스처 엔진 | `presentation/gesture` |
-| UI 조립 (화면 조립 순서·내비게이션) | `presentation/compose` |
+| UI 조립 (화면 조립 · 내비게이션 · 진입점 · IME 연동) | `presentation/compose`, `presentation/view`, `presentation/util` |
+| 제스처 엔진 | `presentation/gesture`, `presentation/input` |
 | Export (PDF) | `domain/export`, `presentation/export` |
-| Library (다중 문서 관리) | `domain/library`, `data/library` |
-| Navigation | `presentation/compose/navigation` |
-| 직렬화 구현 (wire 형식은 dnote Spec 소관) | `data/serializer` |
+| Library (다중 문서 관리) | `domain/library`, `data/library`, `presentation/library` |
+| 저장·직렬화 구현 (wire 형식만 dnote Spec 소관) | `data/serializer`, `data/file`, `data/repository` |
+| DI·로깅 기반 | `di`, `domain/common`, `presentation/logging` |

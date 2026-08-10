@@ -260,7 +260,7 @@ data class ImageCrop(
 
 | 프로퍼티 | 타입 | 설명 |
 |---------|------|------|
-| `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `domain/shape/model` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([shape spec](/Docs/Specs/shape/docunote-shape-spec-v0.2) 참조) |
+| `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `domain/shape/model` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([shape spec](/Docs/Specs/shape/docunote-shape-spec) 참조) |
 | `crop` | `ImageCrop?` | 소스 이미지 crop 영역 (**예약 필드** — 모델/wire 자리만 정의, 렌더링 · 편집 UI · 검증 미적용). `null` = crop 없음 (기본) |
 
 **with* builder 계약**: `withBorderColor` / `withBorderWidth` / `withBorderDash` 는 테두리 없음 (`border == null`) 상태에서 기본 `LineStyle` 로 활성 후 해당 속성을 적용합니다. `withBorder(null)` 이 테두리 해제입니다.
@@ -886,9 +886,9 @@ graph LR
 
 | Spec | 관련 영역 |
 |------|----------|
-| [Domain Model Spec v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (section 3.9.3 / section 5.8) |
-| [.dnote Format Spec v2.7](/Docs/Specs/dnote/dnote-format-spec-v2.7) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (section 6.6.4) |
-| [LayoutEngine Spec v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) | Split/Merge 시 overlay translatedY 사용 (section 8.3 / section 9.3) |
+| [Domain Model Spec v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (section 3.9.3 / section 5.8) |
+| [.dnote Format Spec v2.7](/Docs/Specs/dnote/dnote-format-spec) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (section 6.6.4) |
+| [LayoutEngine Spec v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Split/Merge 시 overlay translatedY 사용 (section 8.3 / section 9.3) |
 | [Renderer Spec v0.10](/Docs/Specs/renderer/docunote-renderer-spec-v0.10) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸 |
-| [Shape Spec v0.2](/Docs/Specs/shape/docunote-shape-spec-v0.2) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용) |
+| [Shape Spec v0.2](/Docs/Specs/shape/docunote-shape-spec) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용) |
 | [Editor Spec v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) | Image 선택 중 insert 탭 스타일 라우팅 (section 11.5) |

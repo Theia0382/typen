@@ -23,7 +23,7 @@ Docunote 는 정형화된 텍스트 편집과 자유로운 손글씨를 하나�
 | 메모리 | 200MB 미만 — 위와 같이 목표치 | — |
 | 오프라인 데이터 무결성 | 네트워크 의존 0(권한 선언 0건), 저장은 원자적 쓰기 + 체크섬 | [ADR-0004](/Docs/Decisions/ADR-0004-dnote자체포맷채택), [ADR-0006](/Docs/Decisions/ADR-0006-SAF앱전용내부저장소) |
 | 좌표 재현성 | 정수 EMU 단일 단위 — 부동소수 누적 오차 없음 | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택), [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) |
-| 구조 유지보수성 | 레이어 의존 단방향 + 횡단 계약 2건(§5.4)의 단일 권위 유지 | [ADR-0001](/Docs/Decisions/ADR-0001-클린아키텍처MVVM채택), [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) |
+| 구조 유지보수성 | 레이어 의존 단방향 + keystone 계약 2건(§5.4)의 단일 권위 유지 | [ADR-0001](/Docs/Decisions/ADR-0001-클린아키텍처MVVM채택), [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) |
 
 성능 두 항목은 설계가 지향하는 목표이지 실측 결과가 아니다. 이 문서는 측정되지 않은 값을 달성으로 적지 않는다.
 
@@ -167,7 +167,7 @@ flowchart TB
 - **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
 - **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 26쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
-- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 좌표 값 타입(`RectEMU` · `ElementTransform`)을 쓰고, Layout 이 문서 구조를 읽는다.
+- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (해당 타입의 정본은 §5.6 용어 표의 앵커).
 - **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
@@ -189,7 +189,7 @@ flowchart TB
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) |
 | Image | 이미지 element 모델 · crop · 테두리 · 비트맵 캐시 · 미디어 바이트 저장 | `domain/image`, `presentation/image`, `data/image` | [Image Spec](/Docs/Specs/image/docunote-image-spec) |
 | Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 | `domain/library`, `data/library`, `presentation/library` | 문서 없음 |
-| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, SAF 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) (wire 형식 한정 — 구현은 문서 없음) |
+| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, SAF 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 문서 없음 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common`, `presentation/logging` | 문서 없음 |
 
 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 해당 모듈의 현재 유일한 정본은 코드와 KDoc 이며, Spec 신설은 [Specs 인덱스](/Docs/Specs)가 관리하는 후속 대상이다.
@@ -202,7 +202,7 @@ flowchart TB
 
 전 모듈은 **정수 EMU** 하나를 좌표 단위로 쓴다 (ISO/IEC 29500). 기준 상수는 1 inch = 914,400 · 1 cm = 360,000 · 1 mm = 36,000 · 1 pt = 12,700 EMU 이며, 이 값들과 EMU ↔ 픽셀 / 포인트 변환의 유일 권위는 §5.2 표가 지정한다. 매체(화면 · PDF · 썸네일)의 차이는 변환에 들어가는 DPI 스칼라 하나로만 나타난다.
 
-문서 좌표는 여러 공간을 거친다(페이지 로컬 ↔ 콘텐츠 전역 ↔ 화면 픽셀). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
+문서 좌표는 여러 공간을 거친다(Domain EMU ↔ page-local EMU ↔ content px ↔ screen px). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
 
 **element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
 
@@ -240,14 +240,14 @@ flowchart TB
 
 ### 5.5 캐싱과 원자적 쓰기
 
-| 항목 | 위치 |
+| 항목 | 코드 대응 |
 |---|---|
 | 줄 레이아웃 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt:LineLayoutCache` |
 | 페이지 경계 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` |
 | Paint 풀 · Typeface LRU | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` |
 | 이미지 비트맵 캐시 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | 썸네일 캐시 (메모리 + 디스크) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
-| 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt` |
+| 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
 
 캐시는 전부 파생 데이터다 — 비워도 정확성이 달라지지 않아야 하며, 달라진다면 그것은 캐시가 아니라 숨은 상태다.
 
@@ -265,6 +265,7 @@ flowchart TB
 | EphemeralPage | 넘침으로 자동 생성되는 페이지 — 레이아웃 결과로만 존재한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage` |
 | 뷰포트 변환 | 문서 좌표 ↔ 화면 좌표의 zoom · pan 변환 (가역, §5.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
 | 결정론적 브러시 | 같은 입력점 · 같은 설정이면 항상 같은 path 를 내는 스트로크 생성 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt:DeterministicBrush` |
+| keystone 계약 | 모듈을 가로지르며 위반이 조용한 붕괴로 나타나 단일 권위를 문서와 테스트가 함께 강제하는 계약 (§5.4) | — |
 | SSoT | 어떤 값 · 규약의 정의가 존재하는 유일한 위치 (§5.2) | — |
 
 ---

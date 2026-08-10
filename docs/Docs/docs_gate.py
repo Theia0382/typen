@@ -38,9 +38,10 @@ legacy 면제와 baseline
 --------------------------------------------------------------
   * G3 의 강제 검사력은 **문서가 심볼 기반 앵커(`경로.kt:심볼`)를 채택한 만큼만** 생긴다.
     심볼을 산문에만 적은 문서는 (c) PascalCase warning 으로만 걸리고, camelCase 메서드명
-    (`reflowPermanentPage` 류)은 걸리지 않는다. 실측: 개정 전 layout-engine Spec 을 대상으로
-    돌리면 PascalCase 4건만 warning 으로 잡히고 부재 transaction API 는 잡히지 않는다.
-    같은 부재 심볼이 앵커로 적혀 있으면 error 로 잡힌다 (`--self-test` 픽스처가 증명).
+    (`reflowPermanentPage` 류)은 걸리지 않는다. 실측: 개정 전 layout-engine Spec 은
+    `§0` 미보유 legacy 라 G3 검출이 아예 0건이고, `§0`·`[계약]` 을 합성 주입해 error
+    판정 경로로 태워도 검출은 PascalCase warning 4건뿐이며 부재 transaction API 는
+    잡히지 않는다. 같은 부재 심볼이 앵커로 적혀 있으면 error 로 잡힌다 (`--self-test` 픽스처가 증명).
     즉 검출력은 Spec 개정(앵커 도입 + `[계약]` 승격)과 함께 자란다.
   * 문서 사이의 **의미 모순**(같은 사실을 두 문서가 다르게 서술)은 어떤 게이트도 잡지 못한다.
   * 검사 범위는 Wiki `Docs/**` 다. 워크스페이스 저장소(`.claude/*.md`)는 사각이다.
@@ -146,6 +147,13 @@ class Violation:
     @property
     def ident(self):
         return (self.gate, self.file, self.key)
+
+    @property
+    def baseline_ident(self):
+        # 동결 식별자에는 sev 를 포함한다 — legacy 문서가 개정되어 §0·등급을 갖추면
+        # 같은 위반이 warning 에서 error 로 승격되는데(2층 확산에서 실제로 일어나는
+        # 경로다), sev 가 빠지면 그 승격이 KNOWN 으로 흡수되어 게이트에 보이지 않는다.
+        return (self.gate, self.file, self.key, self.sev)
 
     def render(self):
         where = "%s:%s" % (self.file, self.line) if self.line else self.file
@@ -510,9 +518,12 @@ def gate_g3(ctx):
         rng = ov.section_range("4")
         listed = set()
         if rng:
+            # 노드 수집 조건은 위반 판정 분기(위 "패키지 경로 열")와 같아야 한다.
+            # 조건을 넓히면 §4 산문의 소문자 단어 코드스팬(`domain` 등)이 노드로 들어오고,
+            # 아래 상위 패키지 면제와 맞물려 해당 계열 전체의 미등재 검출이 사라진다.
             for (lineno, grade, span) in doc_code_spans(ov):
-                # 1단계 패키지(`di`)와 2단계 패키지(`domain/layout`) 모두 지도 노드로 인정한다
-                if rng[0] <= lineno <= rng[1] and PACKAGE_PATH_RE.match(span):
+                if rng[0] <= lineno <= rng[1] and PACKAGE_PATH_RE.match(span) \
+                        and ("/" in span or ov.lines[lineno - 1].lstrip().startswith("|")):
                     listed.add(span)
         for d in sorted(ctx.code_package_dirs()):
             if d in listed:
@@ -658,16 +669,16 @@ def write_baseline(path, results, wiki_root, code_root, revision):
         if vs is None:
             continue
         counts[gate] = len(vs)
-        idents[gate] = len({v.ident for v in vs})
+        idents[gate] = len({v.baseline_ident for v in vs})
         for v in vs:
-            items.append([v.gate, v.file, v.key])
+            items.append([v.gate, v.file, v.key, v.sev])
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S %z"),
         "wiki_head": run_git(wiki_root, ["rev-parse", "HEAD"]) or "",
         "code_revision": revision,
         "note": ("최초 실행 시점의 잔여 위반 동결. 게이트는 이 목록에 없는 신규 error "
                  "위반만 FAIL 로 판정한다. 항목 해소는 2층 확산 백로그 소관. "
-                 "동결 단위는 (게이트, 파일, 안정 식별자) 이며 라인 번호를 쓰지 않는다 — "
+                 "동결 단위는 (게이트, 파일, 안정 식별자, 심각도) 이며 라인 번호를 쓰지 않는다 — "
                  "문서를 고칠 때마다 baseline 이 통째로 무효가 되는 것을 막기 위함이고, "
                  "대신 같은 식별자의 출현 횟수 증가는 신규로 잡히지 않는다."),
         "counts": counts,
@@ -722,8 +733,8 @@ def report(ctx, results, baseline, revision, verbose_limit):
         if vs is None:
             print("[%s] %-16s SKIP  (--code-root 미지정)" % (gate, GATE_TITLES[gate]))
             continue
-        new = [v for v in vs if baseline is None or v.ident not in baseline]
-        known = [v for v in vs if baseline is not None and v.ident in baseline]
+        new = [v for v in vs if baseline is None or v.baseline_ident not in baseline]
+        known = [v for v in vs if baseline is not None and v.baseline_ident in baseline]
         ne = [v for v in new if v.sev == "error"]
         nw = [v for v in new if v.sev == "warning"]
         new_errors += len(ne)
