@@ -1,23 +1,23 @@
 {
- "generated_at": "2026-08-10 19:20:29 +0900",
- "wiki_head": "168a3aa449f2adf2d4807f22ba4ebc4ace093989",
+ "generated_at": "2026-08-10 20:17:59 +0900",
+ "wiki_head": "0435375ea9e011614237d632d3a6dc8e12735ec3",
  "code_revision": "refactor/DOCUNOTE-161-ui-rebuild @ 0eb9e6e9e69a99bf67c7c79f502212be30f6585a",
  "note": "최초 실행 시점의 잔여 위반 동결. 게이트는 이 목록에 없는 신규 error 위반만 FAIL 로 판정한다. 항목 해소는 2층 확산 백로그 소관. 동결 단위는 (게이트, 파일, 안정 식별자, 심각도) 이며 라인 번호를 쓰지 않는다 — 문서를 고칠 때마다 baseline 이 통째로 무효가 되는 것을 막기 위함이고, 대신 같은 식별자의 출현 횟수 증가는 신규로 잡히지 않는다.",
  "counts": {
   "G1": 13,
   "G2": 0,
-  "G3": 9,
+  "G3": 1,
   "G4": 0,
-  "G5": 19,
+  "G5": 13,
   "G6": 82,
   "G7": 0
  },
  "identity_counts": {
   "G1": 6,
   "G2": 0,
-  "G3": 9,
+  "G3": 1,
   "G4": 0,
-  "G5": 11,
+  "G5": 6,
   "G6": 82,
   "G7": 0
  },
@@ -60,86 +60,8 @@
   ],
   [
    "G3",
-   "Docs/QA/manual-test-matrix-action-view-v1.0.md",
-   "path:app/build/outputs/apk/debug/app-debug.apk",
-   "warning"
-  ],
-  [
-   "G3",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "path:app/build/outputs/apk/debug/app-debug.apk",
-   "warning"
-  ],
-  [
-   "G3",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "path:app/src/test/java/com/starpiece/docunote/data/library/LibraryImportIntegrationTest.kt",
-   "warning"
-  ],
-  [
-   "G3",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryDeleteIntegrationTest.kt",
-   "warning"
-  ],
-  [
-   "G3",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryFabTest.kt",
-   "warning"
-  ],
-  [
-   "G3",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryImportTier2Test.kt",
-   "warning"
-  ],
-  [
-   "G3",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryRenameIntegrationTest.kt",
-   "warning"
-  ],
-  [
-   "G3",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScrollPerfTest.kt",
-   "warning"
-  ],
-  [
-   "G3",
    "Docs/Specs/layout-engine/docunote-layout-engine-spec.md",
    "pascal:NotImplementedError",
-   "warning"
-  ],
-  [
-   "G5",
-   "Docs/QA/manual-test-matrix-action-view-v1.0.md",
-   "/Docs/Archives/HLD/Modules/Library/library-module-hld-v1.0",
-   "warning"
-  ],
-  [
-   "G5",
-   "Docs/QA/manual-test-matrix-action-view-v1.0.md",
-   "/Docs/Archives/Specs/dnote/dnote-format-spec-v1.1",
-   "warning"
-  ],
-  [
-   "G5",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "/Docs/Archives/HLD/Modules/Library/library-module-hld-v1.0",
-   "warning"
-  ],
-  [
-   "G5",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "/Docs/Archives/QA/manual-test-matrix-library-v1.0",
-   "warning"
-  ],
-  [
-   "G5",
-   "Docs/QA/manual-test-matrix-library-v1.1.md",
-   "/Docs/Archives/Specs/dnote/dnote-format-spec-v1.1",
    "warning"
   ],
   [
