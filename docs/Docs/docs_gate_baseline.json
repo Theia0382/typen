@@ -1,0 +1,726 @@
+{
+ "generated_at": "2026-08-10 18:28:31 +0900",
+ "wiki_head": "fd6471e31404b57c147a2ffedf5d5241466f2c0c",
+ "code_revision": "refactor/DOCUNOTE-161-ui-rebuild @ 0eb9e6e9e69a99bf67c7c79f502212be30f6585a",
+ "note": "최초 실행 시점의 잔여 위반 동결. 게이트는 이 목록에 없는 신규 error 위반만 FAIL 로 판정한다. 항목 해소는 2층 확산 백로그 소관. 동결 단위는 (게이트, 파일, 안정 식별자) 이며 라인 번호를 쓰지 않는다 — 문서를 고칠 때마다 baseline 이 통째로 무효가 되는 것을 막기 위함이고, 대신 같은 식별자의 출현 횟수 증가는 신규로 잡히지 않는다.",
+ "counts": {
+  "G1": 92,
+  "G2": 0,
+  "G3": 9,
+  "G4": 0,
+  "G5": 93,
+  "G6": 82,
+  "G7": 0
+ },
+ "identity_counts": {
+  "G1": 24,
+  "G2": 0,
+  "G3": 9,
+  "G4": 0,
+  "G5": 25,
+  "G6": 82,
+  "G7": 0
+ },
+ "violations": [
+  [
+   "G1",
+   "Docs/QA/manual-test-matrix-action-view-v1.0.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v1.1"
+  ],
+  [
+   "G1",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "/Docs/QA/manual-test-matrix-library-v1.0"
+  ],
+  [
+   "G1",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v1.1"
+  ],
+  [
+   "G1",
+   "Docs/Specs/dnote/dnote-format-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G1",
+   "Docs/Specs/domain-model/docunote-domain-model-spec.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v2.7"
+  ],
+  [
+   "G1",
+   "Docs/Specs/editor/docunote-editor-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G1",
+   "Docs/Specs/editor/docunote-editor-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4"
+  ],
+  [
+   "G1",
+   "Docs/Specs/editor/docunote-editor-spec.md",
+   "/Docs/Specs/renderer/docunote-renderer-spec-v0.11"
+  ],
+  [
+   "G1",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v2.7"
+  ],
+  [
+   "G1",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G1",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/editor/docunote-editor-spec-v0.13"
+  ],
+  [
+   "G1",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4"
+  ],
+  [
+   "G1",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/renderer/docunote-renderer-spec-v0.10"
+  ],
+  [
+   "G1",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/shape/docunote-shape-spec-v0.2"
+  ],
+  [
+   "G1",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v2.7"
+  ],
+  [
+   "G1",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G1",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/editor/docunote-editor-spec-v0.13"
+  ],
+  [
+   "G1",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/editor/docunote-editor-spec-v0.15"
+  ],
+  [
+   "G1",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4"
+  ],
+  [
+   "G1",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2"
+  ],
+  [
+   "G1",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/editor"
+  ],
+  [
+   "G1",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/handwriting/docunote-handwriting-spec-v0.1"
+  ],
+  [
+   "G1",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3"
+  ],
+  [
+   "G1",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/renderer/docunote-renderer-spec-v0.7"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-action-view-v1.0.md",
+   "path:app/build/outputs/apk/debug/app-debug.apk"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "path:app/build/outputs/apk/debug/app-debug.apk"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "path:app/src/test/java/com/starpiece/docunote/data/library/LibraryImportIntegrationTest.kt"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryDeleteIntegrationTest.kt"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryFabTest.kt"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryImportTier2Test.kt"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryRenameIntegrationTest.kt"
+  ],
+  [
+   "G3",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "path:app/src/test/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScrollPerfTest.kt"
+  ],
+  [
+   "G3",
+   "Docs/Specs/layout-engine/docunote-layout-engine-spec.md",
+   "pascal:NotImplementedError"
+  ],
+  [
+   "G5",
+   "Docs/QA/manual-test-matrix-action-view-v1.0.md",
+   "/Docs/Archives/HLD/Modules/Library/library-module-hld-v1.0"
+  ],
+  [
+   "G5",
+   "Docs/QA/manual-test-matrix-action-view-v1.0.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v1.1"
+  ],
+  [
+   "G5",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "/Docs/Archives/HLD/Modules/Library/library-module-hld-v1.0"
+  ],
+  [
+   "G5",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "/Docs/QA/manual-test-matrix-library-v1.0"
+  ],
+  [
+   "G5",
+   "Docs/QA/manual-test-matrix-library-v1.1.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v1.1"
+  ],
+  [
+   "G5",
+   "Docs/Specs/dnote/dnote-format-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G5",
+   "Docs/Specs/domain-model/docunote-domain-model-spec.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v2.7"
+  ],
+  [
+   "G5",
+   "Docs/Specs/editor/docunote-editor-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G5",
+   "Docs/Specs/editor/docunote-editor-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4"
+  ],
+  [
+   "G5",
+   "Docs/Specs/editor/docunote-editor-spec.md",
+   "/Docs/Specs/renderer/docunote-renderer-spec-v0.11"
+  ],
+  [
+   "G5",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v2.7"
+  ],
+  [
+   "G5",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G5",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/editor/docunote-editor-spec-v0.13"
+  ],
+  [
+   "G5",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4"
+  ],
+  [
+   "G5",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/renderer/docunote-renderer-spec-v0.10"
+  ],
+  [
+   "G5",
+   "Docs/Specs/image/docunote-image-spec.md",
+   "/Docs/Specs/shape/docunote-shape-spec-v0.2"
+  ],
+  [
+   "G5",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/dnote/dnote-format-spec-v2.7"
+  ],
+  [
+   "G5",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8"
+  ],
+  [
+   "G5",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/editor/docunote-editor-spec-v0.13"
+  ],
+  [
+   "G5",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/editor/docunote-editor-spec-v0.15"
+  ],
+  [
+   "G5",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4"
+  ],
+  [
+   "G5",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2"
+  ],
+  [
+   "G5",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/handwriting/docunote-handwriting-spec-v0.1"
+  ],
+  [
+   "G5",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3"
+  ],
+  [
+   "G5",
+   "Docs/Specs/shape/docunote-shape-spec.md",
+   "/Docs/Specs/renderer/docunote-renderer-spec-v0.7"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:1. Overview"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:1.1 목적"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:1.2 책임 범위"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:1.3 핵심 설계 원칙"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:1.4 관련 명세"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:1.5 좌표계 / 단위 (좌표 공간 5단계 체인)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:10. 성능 목표"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:10.1 Frame time / Memory / PDF / Thumbnail 목표"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:10.2 최적화 기법"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11. 인터페이스 (Kotlin 시그니처)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.1 RenderingPipeline interface"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.2 PageRenderer interface (내부)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.3 Sub-Renderer interfaces"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.4 RenderMediaContext data class"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.5 RenderTarget enum"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.6 RenderingException"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.7 보조 데이터 타입"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.8 PageViewport (data class)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.9 ViewportCalculator / InputCoordinateResolver interface (ISP 분리)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.9.1 ViewportCalculator (4 메서드)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.9.2 InputCoordinateResolver (1 메서드)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.9.3 PageLocalHit (data class)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:11.9.4 ViewportManagerImpl (구현체)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:12. 외부 컴포넌트 협력"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:12.1 ViewModel / Compose"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:12.2 PDF Export (PdfRenderingStack)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:12.3 Library Thumbnail (CanvasThumbnailGenerator)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:13. 책임 분배 (모델 / LayoutEngine / Editor / Renderer)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:14. 본 명세의 범위"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:15. 참고"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:15.1 관련 코드 위치"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:15.2 관련 명세"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:2. 의존 인터페이스"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:2.1 Domain Model 입력"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:2.2 LayoutEngine 결과 (Layout cache)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:2.3 Android Canvas / Paint / Path"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:3. `renderPage` 단일 entry point"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:3.1 시그니처"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:3.2 `RenderMediaContext` (매체별 파라미터)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:3.4 viewport 합성 (renderViewport)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:4. 합성 순서 (Composition Order)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:4.1 Background"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:4.2 TextFlow"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:4.2.1 PermanentPage 의 자기 흐름 전체"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:4.2.2 EphemeralPage 의 flowRange viewport"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:4.2.3 paragraph 의 line / segment 그리기"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:4.3 Overlays (zOrder ascending)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:5. Sub-Renderer"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:5.1 TextRenderer"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:5.2 StrokeRenderer (DeterministicBrush)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:5.3 ShapeRenderer"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:5.4 ImageRenderer"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:5.5 BackgroundRenderer"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:5.6 공유 Paint 구성 유틸 (LinePaintConfigurator)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:6. 매체별 처리"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:6.1 Screen Rendering"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:6.1.1 Compose 레이어 합성 모델"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:6.1.1.1 center-pivot 합성 모델"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:6.2 PDF Export"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:6.3 Thumbnail Rendering"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:7. PDF Export 시각 동등성"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:7.1 동등성 보장 메커니즘"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:7.2 자동 시각 동등성 검증 (Open Issue)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8. 좌표 변환 (EMU ↔ pixel / point, content ↔ screen)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.1 변환 공식 (EMU ↔ 매체 단위)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.2 DPI SSoT (매체별 정의 위치)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.3 변환 함수 시그니처"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.4 Sub-renderer 스칼라 변환 계약 (page-local EMU ↔ content px)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.5 좌표 공간 정의 체인"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.5.1 정변환 / 역변환의 비대칭 합성"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.5.2 layout-engine-spec 과의 경계"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.6 가역 Viewport 변환 계약 (content px ↔ screen px)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.6.1 가역 변환 쌍 (공유 pivot center-pivot)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.6.2 불변식"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.6.3 입력 역변환과의 일관성"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:8.6.4 editor-spec §5.5 와의 직교 분담"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:9. 캐싱 정책"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:9.1 Paint Pool"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:9.2 Typeface LRU 캐시"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:9.3 Bitmap 캐시 (Image)"
+  ],
+  [
+   "G6",
+   "Docs/Specs/renderer/docunote-renderer-spec.md",
+   "heading:9.4 Baseline 캐시 (LayoutEngine 위임)"
+  ]
+ ]
+}
