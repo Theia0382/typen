@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 
 /**
  * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1(AC1)·G2(AC1 괄호)·G3(AC2)·
- * T4(탭 전환 상태 생존).
+ * G4(D3-(i) clamp UI 경유)·T4(탭 전환 상태 생존).
  *
  * # G1 v2 — 여백 "사용자 정의" 선택 (AC1)
  *
@@ -52,12 +52,19 @@ import org.robolectric.annotation.Config
  * 이 산출하는 값이 이미 commit 된 현재값과 완전히 동일하므로(값 무변동) 하네스에 결선한
  * 값-무변동 guard(P1 과 동형)가 추가 dispatch 를 차단한다.
  *
- * # G3 — 용지 크기 열거에서 CUSTOM 은 여전히 노출된다 (AC2 — 방어 도입 전)
+ * # G3 — 용지 크기 열거에서 CUSTOM 은 숨겨지고 앵커 표시는 유지된다 (AC2·P7)
  *
- * 용지 크기 열거 필터는 별도 도입 대상이라 본 파일의 G3 두 테스트는 이 시점 기준
- * RED 로 남는다 — CUSTOM 항목 absence 오라클이 CUSTOM 항목의 실재로 실패한다(§2.7.3-1
- * RED 유효성 규칙에 부합하는 결함 재현 실패). 양성 컨트롤(A4/A5 존재)과 비프리셋 용지
- * 문서의 앵커 표시("사용자 정의")는 이미 성립한다.
+ * 용지 크기 드롭다운 열거는 CUSTOM 을 필터링한다(선택형 입력 UI 부재 — 죽은 항목).
+ * absence 오라클(CUSTOM 항목 부재) + 양성 컨트롤(A4/A5 존재, matcher 도달성 고정) + 비프리셋
+ * 용지 문서의 앵커 표시("사용자 정의") 유지·열거 부재 동시 성립(P7 — 열거 필터 1줄이
+ * 앵커 표시까지 건드리지 않았음을 같은 테스트가 고정한다)을 단언한다.
+ *
+ * # G4 — clamp 결선의 UI 경유 가드 (D3-(i))
+ *
+ * A5 용지(148 × 210mm) + 명시 CUSTOM 하네스에서 좌측 100mm 를 먼저 commit 하면(기본
+ * 40mm 우측 대비 합 140mm < 148mm 로 무보정 통과) 이어서 우측 100mm 를 commit 할 때
+ * 편집 면(우측) clamp 가 `148mm - 100mm - 1EMU = 1,727,999 EMU` 로 절사한다 — 예외 없이
+ * 최종 emit 의 `margins.right` 가 이 리터럴과 일치함을 단언한다.
  *
  * # T4 — 탭 전환 상태 생존
  *
@@ -295,6 +302,47 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertDoesNotExist()
+    }
+
+    // ===== G4 — D3-(i) clamp UI 경유 =====
+
+    @Test
+    fun `G4 right margin commit lands on clamp literal after left margin commit overflows A5 width`() {
+        val emitted = mutableListOf<PageSettings>()
+        val seed = PageSettings(
+            pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5, 148 x 210mm
+        )
+        hostLayoutTab(seed, seedPreset = MarginPreset.CUSTOM) { emitted += it }
+
+        // 전제 — 명시 CUSTOM 상태로 mm 필드가 이미 노출돼 있다.
+        composeRule.onNodeWithText("좌측").assertExists()
+
+        // 좌 100mm commit — 기본 40mm 우측(1,440,000) 대비 합 140mm < 148mm 로 무보정 통과.
+        composeRule.onNodeWithText("좌측").performTextReplacement("100")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("우측").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "좌 100mm commit 은 무보정 통과해야 한다(합 140mm < 148mm) — " +
+                "실제 margins=${emitted.lastOrNull()?.margins}"
+        )
+            .that(emitted.last().margins.left)
+            .isEqualTo(3_600_000L)
+
+        // 우 100mm commit — 좌 100mm(3,600,000)과 합이 200mm >= 148mm 로 위반, 편집 면
+        // (우측)이 5,328,000-3,600,000-1=1,727,999 로 절사된다(D3-(i)).
+        composeRule.onNodeWithText("우측").performTextReplacement("100")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "우 100mm commit 후 최종 emit margins.right 가 clamp 리터럴 1,727,999 와 " +
+                "일치해야 한다(예외 없이, D3-(i)) — 실제 margins=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.right)
+            .isEqualTo(1_727_999L)
     }
 
     // ===== T4 — 탭 전환 상태 생존 =====

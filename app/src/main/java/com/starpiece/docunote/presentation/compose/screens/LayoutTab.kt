@@ -35,6 +35,7 @@ import com.starpiece.docunote.domain.document.model.Orientation
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -183,13 +184,20 @@ fun LayoutTab(
             MarginInputFields(
                 currentPageSettings = currentPageSettings,
                 onMarginsChanged = { leftEmu, topEmu, rightEmu, bottomEmu ->
+                    // D3 공통 헬퍼 — 편집 면 clamp(ⓐ, MarginInputFields 내부)를 거친 값이라도
+                    // copy 직전 여기서 다시 4면 전체를 clampMarginsToPageSize 로 통과시킨다
+                    // (잔여 그물, 이미 clamp 된 값에는 항등). 이 관문이 PageSettings.copy 로
+                    // margins 를 바꾸는 3지점 중 (i) 의 최종 방어선이다.
                     onPageSettingsChanged(
                         currentPageSettings.copy(
-                            margins = PageMargins(
-                                left = leftEmu,
-                                top = topEmu,
-                                right = rightEmu,
-                                bottom = bottomEmu
+                            margins = clampMarginsToPageSize(
+                                margins = PageMargins(
+                                    left = leftEmu,
+                                    top = topEmu,
+                                    right = rightEmu,
+                                    bottom = bottomEmu
+                                ),
+                                pageSize = currentPageSettings.pageSize
                             )
                         )
                     )
@@ -235,14 +243,22 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
  *
  * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항등 반환한다(현재 size 보존). 호출부가
  * CUSTOM 을 잘못 전달해도 값이 무변동으로 흡수되는 방어선이다.
+ *
+ * D3 — 새 치수가 현재 `margins` 보다 작아 I-P2 를 위반할 수 있으므로, `margins` 를
+ * [clampMarginsToPageSize] 로 새 치수 대비 일괄 coerce 한 뒤 단일 `copy` 로 반영한다(새
+ * `pageSize` 확정 → margins coerce → copy 1회 — 중간에 I-P2 위반 상태의 [PageSettings] 를
+ * 만들지 않는다). `internal` — 결선 자체를 테스트가 직접 호출로 검증한다(가시성이
+ * `private` 이면 호출부를 지워도 가드가 계속 GREEN 으로 남는다).
  */
-private fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
+internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
     if (preset == PageSizePreset.CUSTOM) return this
+    val newPageSize = PageSize(
+        widthEmu = preset.widthEMU.toLong(),
+        heightEmu = preset.heightEMU.toLong()
+    )
     return copy(
-        pageSize = PageSize(
-            widthEmu = preset.widthEMU.toLong(),
-            heightEmu = preset.heightEMU.toLong()
-        )
+        pageSize = newPageSize,
+        margins = clampMarginsToPageSize(margins, newPageSize)
     )
 }
 
@@ -253,17 +269,21 @@ private fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
  * 직접 입력 받음). [LayoutTab] 의 여백 드롭다운 콜백은 CUSTOM 선택을 명시 상태 갱신으로만
  * 처리하고 본 함수를 호출하지 않으므로, 정상 경로에서 이 분기는 도달하지 않는다 — 호출부의
  * 오결선을 값 무변동으로 흡수하는 방어선이다.
+ *
+ * D3 — 프리셋 4면이 현재 `pageSize` 대비 I-P2 를 위반할 수 있으므로(예: 비프리셋 협소
+ * 용지에 NORMAL 프리셋 적용), 조립한 4면을 [clampMarginsToPageSize] 로 현재 치수 대비
+ * coerce 한 뒤 단일 `copy` 로 반영한다. `internal` — 결선 검증 근거는 [applyPagePreset] 와
+ * 동일.
  */
-private fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
+internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
     if (preset == MarginPreset.CUSTOM) return this
-    return copy(
-        margins = PageMargins(
-            left = preset.leftEMU.toLong(),
-            top = preset.topEMU.toLong(),
-            right = preset.rightEMU.toLong(),
-            bottom = preset.bottomEMU.toLong()
-        )
+    val newMargins = PageMargins(
+        left = preset.leftEMU.toLong(),
+        top = preset.topEMU.toLong(),
+        right = preset.rightEMU.toLong(),
+        bottom = preset.bottomEMU.toLong()
     )
+    return copy(margins = clampMarginsToPageSize(newMargins, pageSize))
 }
 
 // ===== 하위 Composable =====
@@ -301,7 +321,12 @@ private fun PageSizeDropdown(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            PageSizePreset.entries.forEach { preset ->
+            // P2/P7: 용지 열거는 CUSTOM 숨김 (선택형 입력 UI 부재 — 죽은 항목). 단 파생 CUSTOM
+            // 문서의 앵커는 displayName("사용자 정의") 표시를 유지한다(위 OutlinedTextField
+            // value, 무변경) — 실 크기를 어떤 프리셋으로도 오표시하지 않는 정보 정직 우선.
+            // 여백 드롭다운([MarginPresetDropdown])은 CUSTOM 을 열거 유지 — 두 드롭다운의
+            // 의도적 비대칭(용지 CUSTOM 은 입력 UI 부재, 여백 CUSTOM 은 mm 필드로 입력 가능).
+            PageSizePreset.entries.filter { it != PageSizePreset.CUSTOM }.forEach { preset ->
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -383,12 +408,20 @@ private fun MarginPresetDropdown(
     }
 }
 
+/**
+ * 여백 사용자 정의 입력 필드 4종 (상단/하단/좌측/우측).
+ *
+ * @param onMarginsChanged 4면 mm 커밋 값을 EMU 로 상향하는 콜백. 전달값은 이미 편집 면
+ *   clamp([clampSingleMarginEmu], ⓐ)를 거친 값이며, 호출부(copy 직전)의 공통 헬퍼
+ *   ([clampMarginsToPageSize])가 최종 관문이다 — 본 콜백은 두 단계 사이의 중간 계약이다.
+ */
 @Composable
 private fun MarginInputFields(
     currentPageSettings: PageSettings,
     onMarginsChanged: (leftEmu: Long, topEmu: Long, rightEmu: Long, bottomEmu: Long) -> Unit
 ) {
     val margins = currentPageSettings.margins
+    val pageSize = currentPageSettings.pageSize
 
     var topText by remember(margins.top) {
         mutableStateOf(formatMm(emuToMm(margins.top)))
@@ -415,7 +448,12 @@ private fun MarginInputFields(
                 value = topText,
                 onValueChange = { topText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(topText, margins.top)
+                    // ⓐ 편집 면(상단)만 clamp — 반대 면(하단)은 건드리지 않는다(min-intervention).
+                    val emu = clampSingleMarginEmu(
+                        valueEmu = parseMmToEmu(topText, margins.top),
+                        oppositeEmu = margins.bottom,
+                        pageDimensionEmu = pageSize.heightEmu
+                    )
                     onMarginsChanged(margins.left, emu, margins.right, margins.bottom)
                 },
                 modifier = Modifier.weight(1f)
@@ -425,7 +463,11 @@ private fun MarginInputFields(
                 value = bottomText,
                 onValueChange = { bottomText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(bottomText, margins.bottom)
+                    val emu = clampSingleMarginEmu(
+                        valueEmu = parseMmToEmu(bottomText, margins.bottom),
+                        oppositeEmu = margins.top,
+                        pageDimensionEmu = pageSize.heightEmu
+                    )
                     onMarginsChanged(margins.left, margins.top, margins.right, emu)
                 },
                 modifier = Modifier.weight(1f)
@@ -440,7 +482,11 @@ private fun MarginInputFields(
                 value = leftText,
                 onValueChange = { leftText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(leftText, margins.left)
+                    val emu = clampSingleMarginEmu(
+                        valueEmu = parseMmToEmu(leftText, margins.left),
+                        oppositeEmu = margins.right,
+                        pageDimensionEmu = pageSize.widthEmu
+                    )
                     onMarginsChanged(emu, margins.top, margins.right, margins.bottom)
                 },
                 modifier = Modifier.weight(1f)
@@ -450,7 +496,11 @@ private fun MarginInputFields(
                 value = rightText,
                 onValueChange = { rightText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(rightText, margins.right)
+                    val emu = clampSingleMarginEmu(
+                        valueEmu = parseMmToEmu(rightText, margins.right),
+                        oppositeEmu = margins.left,
+                        pageDimensionEmu = pageSize.widthEmu
+                    )
                     onMarginsChanged(margins.left, margins.top, emu, margins.bottom)
                 },
                 modifier = Modifier.weight(1f)
@@ -486,11 +536,19 @@ private fun MarginTextField(
     )
 }
 
-// ===== 유틸리티 — EMU ↔ mm 변환 (ISO/IEC 29500: 1 mm = 36,000 EMU) =====
+// ===== 유틸리티 — EMU ↔ mm 변환 + D3 clamp (PageSettings.copy 방어) =====
 
-private const val EMU_PER_MM_LONG: Long = 36_000L
+/**
+ * [CoordinateSystem.EMU_PER_MM] 위임 — Long 산술 편의 폭 승격. 사설 재정의 아님 (SSoT 준수).
+ */
+private val EMU_PER_MM_LONG: Long = CoordinateSystem.EMU_PER_MM.toLong()
 private const val MIN_MARGIN_EMU: Long = 0L
-private const val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
+
+/**
+ * mm 필드 입력 상한 (100mm). [EMU_PER_MM_LONG] 이 컴파일 타임 상수가 아니게 되어(P4 위임)
+ * 본 선언도 `const` 를 유지할 수 없다 — 초기화식이 비-const 표현이면 `const val` 요건이 깨진다.
+ */
+private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
 
 private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat()
 
@@ -509,6 +567,55 @@ private fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
     if (mm < 0f) return fallbackEmu
     val emu = mmToEmu(mm)
     return emu.coerceIn(MIN_MARGIN_EMU, MAX_MARGIN_EMU)
+}
+
+/**
+ * (i) 단일 면 편집용 보조 clamp — I-P2(합 < 치수, strict less) 를 편집 면의 상한으로 환산.
+ *
+ * 반환 = `valueEmu.coerceIn(0, min(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - 1))`.
+ * 상한 존재 증명: 호출 시점의 [PageSettings] 는 이미 I-P2 를 만족하므로
+ * `oppositeEmu < pageDimensionEmu` 이고, 따라서 `pageDimensionEmu - oppositeEmu - 1 >= 0`
+ * 이 항상 성립한다.
+ *
+ * 방어의 최종 책임자는 [clampMarginsToPageSize] 다 — 본 함수는 "편집한 면만 조정된다" 는
+ * UX 상의 놀람 최소화 목적으로 그 상류(mm commit 지점)에만 얹힌다.
+ *
+ * @param valueEmu 편집 중인 면의 커밋 후보값 (EMU)
+ * @param oppositeEmu 같은 축 반대 면의 현재값 (EMU)
+ * @param pageDimensionEmu 같은 축의 Portrait 정준 치수 (EMU — 폭이면 [PageSize.widthEmu],
+ *   높이면 [PageSize.heightEmu])
+ */
+internal fun clampSingleMarginEmu(valueEmu: Long, oppositeEmu: Long, pageDimensionEmu: Long): Long {
+    val upperBound = minOf(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - 1)
+    return valueEmu.coerceIn(MIN_MARGIN_EMU, upperBound)
+}
+
+/**
+ * 공통 헬퍼 — 4면 일괄 clamp. [PageSettings.copy] 로 `margins` 를 바꾸는 모든 지점이 본
+ * 함수를 마지막 관문으로 경유한다 (D3 — I-P2 크래시 방어).
+ *
+ * 축별로 합이 치수 이상일 때만 그 축 양면을 `(치수 - 1) / 2` 로 cap 한다. 비위반 축은
+ * 항등(min-intervention) — 위반이 없는 조합에 대해 기존 유효 입력을 절사하지 않는다. cap
+ * 후 합은 `치수 - 1 < 치수` 이므로 I-P2 충족이 산식만으로 증명된다. 이미 clamp 된 값에
+ * 대해서는 항등이므로, 상류에 [clampSingleMarginEmu] 같은 다른 방어가 있어도 무해하다.
+ *
+ * clamp 는 Portrait 정준 치수([PageSize.widthEmu] / [PageSize.heightEmu]) 대비다 — I-P2
+ * 자체가 orientation 을 모른다.
+ */
+internal fun clampMarginsToPageSize(margins: PageMargins, pageSize: PageSize): PageMargins {
+    val (clampedLeft, clampedRight) = if (margins.left + margins.right >= pageSize.widthEmu) {
+        val cap = (pageSize.widthEmu - 1) / 2
+        cap to cap
+    } else {
+        margins.left to margins.right
+    }
+    val (clampedTop, clampedBottom) = if (margins.top + margins.bottom >= pageSize.heightEmu) {
+        val cap = (pageSize.heightEmu - 1) / 2
+        cap to cap
+    } else {
+        margins.top to margins.bottom
+    }
+    return PageMargins(left = clampedLeft, top = clampedTop, right = clampedRight, bottom = clampedBottom)
 }
 
 // ===== Previews =====
