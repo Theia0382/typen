@@ -13,7 +13,7 @@
 | editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec-v0.15) | Draft |
 | handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec-v0.1) | 미표기(legacy) |
 | image | [Image Spec](/Docs/Specs/image/docunote-image-spec-v0.2) | 미표기(legacy) |
-| layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) | Stable |
+| layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable |
 | renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec-v0.11) | Draft |
 | shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec-v0.2) | 미표기(legacy) |
 

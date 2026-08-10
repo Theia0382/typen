@@ -1,33 +1,46 @@
-# Docunote LayoutEngine Specification v0.4
+# Docunote LayoutEngine Spec
 
 ## 메타데이터
 
 | 항목 | 내용 |
 |------|------|
-| Version | 0.4 |
-| Date | 2026-05-27 |
+| Date | 2026-08-10 |
 | Status | Stable |
-| Editor | android-developer (Claude) |
 | Scope | LayoutEngine 동적 알고리즘 (Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / 페이지 나누기·합치기 / Hit Test / 캐싱) |
-| Related Specs | [Domain Model v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) |
+| Bounded Context | 문서 흐름을 페이지에 분배하고 EMU 좌표를 산출하는 경계 (`domain/layout`) |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) |
 
 ---
 
-## 1. Overview
+## 0. 표기 규약
 
-### 1.1 목적
+- 본 문서의 의사코드·타입 표기는 추상 표기이며, 실제 Kotlin 시그니처·문법을 전제하지 않는다. 실 시그니처의 정본은 각 절의 코드 대응 앵커가 가리키는 코드다.
+- 모든 절 제목에는 등급을 표기한다. 무표기 절은 금지된다.
+  - **[계약]** — 코드와의 일치가 실측 검증된 규범. 코드 대응 앵커 필수. 문서-코드 게이트의 강제 검사 대상이며, 구현·재구현의 근거로 인용할 수 있다.
+  - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
+  - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
+- 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "LayoutEngine Spec §N" 이 성립하기 위한 전제)
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. `I-LE1` (§4.4) 은 LayoutEngine 자체 invariant 이며 본 문서 안에서 유일하다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.3 Outbound 로만 표현한다.
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
-Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세는 [Domain Model v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) 의 정적 구조 위에서 LayoutEngine 이 책임지는 동작 — Layout 계산, EphemeralPage 자동 생성·소멸, Reflow, 격상 (Promotion) atomicity, Hit Test, 캐싱 정책 — 을 다룹니다.
+---
+
+## 1. Overview [계약]
+
+### 1.1 목적 [계약]
+
+Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조 위에서 LayoutEngine 이 책임지는 동작 — Layout 계산, EphemeralPage 자동 생성·소멸, Reflow, 격상 (Promotion) atomicity, 페이지 나누기·합치기, Hit Test, 캐싱 정책 — 을 다룹니다.
 
 본 명세는 LayoutEngine 의 알고리즘과 인터페이스 시그니처에 한정합니다. 다음은 별도 명세 영역입니다 (§15 참조).
 
-- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6)
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - Editor 호출 패턴 (격상 트리거 detection 시점, cursor / selection 보존 호출 흐름)
 - RenderingPipeline 합성 알고리즘
 - `.dnote` 직렬화 형식
 - 테스트 전략
 
-### 1.2 책임 범위
+### 1.2 책임 범위 [계약]
 
 LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작을 책임집니다.
 
@@ -45,19 +58,19 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | **J. PermanentPage 사이의 흐름 격리** | 한 PermanentPage 의 reflow 가 다른 PermanentPage 의 layout 호출 안 함 |
 | **K. 캐싱** | Paragraph.bounds / Run baseline / Page boundary metric 캐시 + 무효화 |
 
-### 1.3 핵심 설계 원칙
+### 1.3 핵심 설계 원칙 [계약]
 
-- **Domain Layer 순수성**: LayoutEngine 인터페이스 + 구현체 모두 Domain Layer 위치. `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 `RectEMU` / `PointEMU` 만 사용.
-- **텍스트 측정 추상화**: 텍스트 폭 / 높이 / line-break 위치 측정은 `ITextMeasurement` 인터페이스로 위임. Presentation Layer 가 Android Paint 기반으로 구현.
-- **EMU 단위**: 모든 좌표 / 기하 / 측정 값은 EMU. 변환 상수 SSoT 는 `domain/layout/CoordinateSystem`.
-- **PermanentPage 별 격리**: 한 PermanentPage 의 reflow 는 자기 흐름과 자식 EphemeralPage 들로만 cascading. 다른 PermanentPage 에 영향 0.
-- **연쇄 (cascading) 알고리즘**: 자동 생성 / 자동 소멸 / reflow 모두 boundary 수렴 시까지 자기 자식 chain 안에서 반복.
-- **격상 atomicity**: 6-step 격상은 단일 트랜잭션. 부분 적용 시 invariant 위반 → 실패 처리.
-- **인스턴스 교체 (immutable replace)**: 모델 객체는 immutable 로 가정. LayoutEngine 의 mutation 결과는 새 인스턴스로 표현되어 Document 의 새 인스턴스로 교체.
+- **Domain Layer 위치**: `LayoutEngine` 인터페이스와 `LayoutEngineImpl` 구현체 모두 Domain Layer 에 있으며 `android.*` / `androidx.*` 에 의존하지 않습니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl`.
+- **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `ITextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 Domain Layer 에 정의되지만 **구현체는 Presentation Layer** 에 있습니다 (`AndroidTextMeasurement` / `AndroidLineBreaker`) — 줄 분할 알고리즘 자체가 Domain Layer 안에서 실행된다는 뜻이 아닙니다 (§13.3 / §13.4).
+- **EMU 단위**: 모든 좌표 / 기하 / 측정 값은 EMU 입니다. 변환 상수의 SSoT 는 `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`.
+- **PermanentPage 별 격리**: 한 PermanentPage 의 reflow 는 자기 흐름과 자식 EphemeralPage 들로만 cascading 합니다. 다른 PermanentPage 에 영향 0.
+- **연쇄 (cascading) 알고리즘**: 자동 생성 / 자동 소멸 / reflow 모두 boundary 수렴 시까지 자기 자식 chain 안에서 반복합니다.
+- **atomicity 는 staged Document 로 구현**: 격상 / 페이지 나누기 / 페이지 합치기는 함수 local 의 staged `Document` 를 빌드한 뒤 검증을 통과할 때만 반환합니다. 별도의 transaction 추상 (`beginTransaction` / `commit` / `rollback`) 은 존재하지 않으며, 실패 시 입력 `Document` 가 그대로 보존되는 것이 부분 적용 차단의 기제입니다 (§7.2).
+- **인스턴스 교체 (immutable replace)**: 모델 객체는 immutable 이며, LayoutEngine 의 mutation 결과는 새 `Document` 인스턴스로 반환됩니다.
 
-### 1.4 좌표계 / 단위
+### 1.4 좌표계 / 단위 [계약]
 
-[Domain Model v0.6 §1.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) 와 일치합니다.
+좌표 타입과 원점 정의의 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이며, 본 절은 LayoutEngine 이 사용하는 부분을 요약합니다.
 
 | 항목 | 단위 | 비고 |
 |------|------|------|
@@ -72,9 +85,9 @@ LayoutEngine 자체는 EMU 만 다룹니다. 픽셀 변환 (DPI 적용) 은 Rend
 
 ---
 
-## 2. 의존 인터페이스
+## 2. 의존 인터페이스 [계약]
 
-### 2.1 ITextMeasurement (텍스트 측정 abstraction)
+### 2.1 ITextMeasurement (텍스트 측정 abstraction) [계약]
 
 LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `ITextMeasurement` 인터페이스로 위임합니다. Presentation Layer 가 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용.
 
@@ -102,9 +115,9 @@ interface ITextMeasurement {
 
 LayoutEngine 은 `ITextMeasurement` 만 의존합니다. Android Paint / Typeface 등은 직접 참조하지 않습니다.
 
-### 2.2 Domain Model 입력
+### 2.2 Domain Model 입력 [계약]
 
-LayoutEngine 은 [Domain Model v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) 의 다음 클래스를 입력으로 받습니다.
+LayoutEngine 은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 다음 클래스를 입력으로 받습니다.
 
 - `Document` — 최상위 입력
 - `Page` (sealed: `PermanentPage` / `EphemeralPage`)
@@ -117,13 +130,25 @@ LayoutEngine 은 [Domain Model v0.6](/Docs/Specs/domain-model/docunote-domain-mo
 - `Paragraph.runs: List<Run>`
 - `Run.format: TextFormat`
 
-LayoutEngine 의 **출력**은 새 `Document` 인스턴스 (Page 추가 / 제거 / 격상 / 페이지 나누기 / 페이지 합치기 결과) + `LayoutResult` 캐시 (Paragraph.bounds / Run baseline / Page boundary metric, §12) 입니다.
+LayoutEngine 의 **출력**은 새 `Document` 인스턴스입니다 (Page 추가 / 제거 / 격상 / 페이지 나누기 / 페이지 합치기 결과). line layout 과 page boundary metric 은 별도의 결과 객체로 반환되지 않고 LayoutEngine 내부 캐시에 보관되며 (§12), query API (§13.5) 로 조회합니다 — `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt:LineLayoutCache` / `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache`.
+
+### 2.3 Outbound — 의존하는 타 모듈 API [계약]
+
+| 의존 API | 소유 | 코드 대응 |
+|---|---|---|
+| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `FlowRange` / `Paragraph` / `Run` / `PageSettings` / `PageElement` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
+| `Document.findParentPermanentPage(pageId)` — 자식 EphemeralPage 의 부모 검색 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt:findParentPermanentPage` |
+| `DocumentValidator.validate(document)` — staged Document 의 모델 invariant 통합 검증 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
+| `ITextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | Presentation Layer 구현체 — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
+| `ILineBreaker` 구현 (줄 분할) | Presentation Layer 구현체 — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker` |
+
+LayoutEngine 이 제공하는 API (Inbound) 는 §13.5 입니다.
 
 ---
 
-## 3. Layout 계산 (TextFlow → Page Layout)
+## 3. Layout 계산 (TextFlow → Page Layout) [계약]
 
-### 3.1 contentArea 산출
+### 3.1 contentArea 산출 [계약]
 
 각 PermanentPage `P` 의 텍스트 콘텐츠가 들어갈 `contentArea` 는 `pageSettings` 로부터 다음과 같이 산출합니다.
 
@@ -137,77 +162,98 @@ contentArea.bottom  = pageSettings.pageSize.heightEmu - pageSettings.margins.bot
 
 EphemeralPage `E` 의 contentArea 는 `E.pageSettings` 가 부모 PermanentPage 의 사본 (I-EP2) 이므로 동일 산출 공식을 사용합니다. EphemeralPage 의 contentArea 는 부모 흐름의 viewport 가 차지하는 boundary 이며 (§4 참조), 자기 흐름은 보유하지 않습니다.
 
-### 3.2 Paragraph layout 알고리즘
+### 3.2 Paragraph layout 알고리즘 [계약]
 
 `P.flow.paragraphs` 의 각 paragraph 를 contentArea 안에 순차 배치합니다.
 
-#### 3.2.1 Line break
+#### 3.2.1 Line break [계약]
 
-paragraph 의 `runs: List<Run>` 를 왼쪽 → 오른쪽으로 순회하며 contentArea.width 를 초과하지 않는 line 단위로 분할합니다.
+paragraph 의 `runs: List<Run>` 를 왼쪽 → 오른쪽으로 순회하며 contentArea.width 를 초과하지 않는 line 단위로 분할합니다. 산출 주체는 `ILineBreaker` 구현체이며, 아래 의사코드는 현행 구현 (`AndroidLineBreaker`) 의 동작입니다.
 
 **의사코드**:
 
 ```
 fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphLineLayout
-    val lines = mutableListOf<LineInfo>()
-    var currentSegments = mutableListOf<LineSegment>()
-    var currentLineWidthEmu = 0L
-    var firstLineIndent = paragraph.format.firstLineIndent
+    // 방어 1 — contentWidth 하한 (MIN_CONTENT_WIDTH_EMU = 1)
+    val safeWidth   = max(contentWidthEmu, MIN_CONTENT_WIDTH_EMU)
+    // 방어 2 — lineSpacing 하한 (MIN_LINE_SPACING = 0.5)
+    val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
 
+    // 빈 paragraph (runs 없음 또는 모든 run.text 가 빈 문자열) → 빈 line 1개 layout 반환
+    if paragraph.runs.isEmpty() or paragraph.runs.all { it.text.isEmpty() }
+        return createEmptyParagraphLayout(paragraph, lineSpacing)
+
+    var available = safeWidth - paragraph.format.firstLineIndent   // 첫 줄만 indent 차감
+    var currentLineWidth = 0L
     for (run in paragraph.runs)
-        var pos = 0
-        while pos < run.text.length
-            val effectiveMaxWidth = contentWidthEmu - currentLineWidthEmu
-                                    - (if currentSegments.isEmpty()) firstLineIndent else 0
-            val takenChars = textMeasurement.breakText(
-                run.format, run.text, pos, run.text.length, effectiveMaxWidth)
+        if run.text.isEmpty() continue                              // 빈 run skip
+        var offset = 0
+        while offset < run.text.length
+            var remaining = available - currentLineWidth
+            // 방어 3 — 남은 폭 소진 시 선제 flush (breakText 를 remaining <= 0 으로 호출하지 않음)
+            if remaining <= 0
+                finishLine(); available = safeWidth; currentLineWidth = 0; remaining = available
 
-            if takenChars == 0 and currentSegments.isNotEmpty()
-                // 현재 line 에 더 들어갈 공간 없음 → flush
-                lines.add(buildLineInfo(currentSegments, lines.size))
-                currentSegments.clear()
-                currentLineWidthEmu = 0
-                firstLineIndent = 0  // 첫 줄 이후 indent 0
-                continue  // 같은 pos 다시 시도
+            var charCount = textMeasurement.breakText(
+                run.format, run.text, offset, run.text.length, remaining)
 
-            val segWidthEmu = textMeasurement.measureTextWidth(
-                run.format, run.text, pos, pos + takenChars)
-            currentSegments.add(LineSegment(run, pos, pos + takenChars, segWidthEmu))
-            currentLineWidthEmu += segWidthEmu
-            pos += takenChars
+            if charCount == 0
+                if 현재 line 의 segments 가 비어 있음
+                    charCount = 1        // 강제 1문자 — 무한 루프 방지 (첫 문자도 안 들어가는 폭)
+                else
+                    finishLine(); available = safeWidth; currentLineWidth = 0
+                    continue             // 같은 offset 을 새 줄에서 재시도
 
-            if takenChars < run.text.length - pos + takenChars
-                // run 도중 line break → 현 line flush
-                lines.add(buildLineInfo(currentSegments, lines.size))
-                currentSegments.clear()
-                currentLineWidthEmu = 0
-                firstLineIndent = 0
+            val segWidth = textMeasurement.measureTextWidth(run.format, run.text, offset, offset + charCount)
+            현재 line 에 LineSegment(run, offset, offset + charCount, segWidth) 추가
+            currentLineWidth += segWidth
+            offset += charCount
 
-    if currentSegments.isNotEmpty()
-        lines.add(buildLineInfo(currentSegments, lines.size))
+    // 남은 segment 가 있거나 line 이 하나도 없으면 마지막 줄 마무리
+    if 현재 line 의 segments 가 비어 있지 않음 or lines.isEmpty()
+        finishLine()
 
-    val totalHeight = lines.sumOf { it.lineHeight }
-    return ParagraphLineLayout(paragraph.id, lines, totalHeight)
+    return ParagraphLineLayout(paragraph.id.raw, lines, lines.sumOf { it.lineHeight })
 ```
 
-`buildLineInfo` 는 segment 들의 max(`getTextHeight(format)`) 에 `paragraph.format.lineSpacing` 배수를 적용해 `lineHeight` 산출, max(`getBaselineOffset(format)`) 으로 `baselineOffset` 산출, segment 폭 합계로 `width` 산출, 마지막 segment 의 누적 char offset 으로 `endCharOffset` 산출.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:calculateLineLayout`.
 
-`LineInfo` 의 시그니처는 다음과 같습니다.
+**방어 3종은 알고리즘의 일부입니다** — contentWidth 하한 / lineSpacing 하한 / `remaining <= 0` 선제 flush 와 `charCount == 0` 분기가 없으면 폭이 0 이하이거나 첫 문자조차 들어가지 않는 경우 `while` 루프가 진행하지 않아 무한 루프가 됩니다. 반대로 "run 도중 강제 flush" 분기는 존재하지 않습니다 — `breakText` 가 남은 폭에 들어가는 만큼만 반환하므로, 줄 넘김은 다음 iteration 의 선제 flush 또는 `charCount == 0` 분기가 처리합니다.
+
+`finishLine` 은 line 을 확정합니다 (`app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:finishLine`).
+
+| 필드 | 산출 |
+|---|---|
+| `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산) |
+| `baselineOffset` | `max(getBaselineOffset(format))`. 0 이면 기본 높이 × `LayoutConstants.BASELINE_OFFSET_RATIO` |
+| `width` | segment 폭 합계 (`segments.sumOf { it.widthEMU }`) |
+| `endCharOffset` | 직전 line 의 `endCharOffset` + 이 line 의 segment 문자 수 합 (paragraph 안 누적 offset, exclusive) |
+
+`LineInfo` / `LineSegment` 의 시그니처는 다음과 같습니다.
 
 ```kotlin
 data class LineInfo(
     val lineIndex: Int,
     val segments: List<LineSegment>,
-    val widthEmu: Long,
-    val lineHeight: Long,
-    val baselineOffset: Long,
-    val endCharOffset: Int   // line 의 마지막 char 의 paragraph 안 절대 offset (boundary 검출 §3.4 에서 사용)
+    val lineHeight: Long,        // lineSpacing 적용 후 (EMU)
+    val baselineOffset: Long,    // line top 기준 (EMU)
+    val width: Long,             // 이 줄의 실제 텍스트 폭 (EMU)
+    val endCharOffset: Int       // paragraph 안 절대 char offset (exclusive) — boundary 검출 §3.4 에서 사용
+)
+
+data class LineSegment(
+    val run: Run,
+    val startOffset: Int,        // Run.text 안 시작 offset (inclusive)
+    val endOffset: Int,          // Run.text 안 끝 offset (exclusive)
+    val widthEMU: Long
 )
 ```
 
-빈 paragraph (`runs.isEmpty() || runs.all { it.text.isEmpty() }`) 는 단일 line 으로 표현되며, lineHeight 는 paragraph.format 의 default font 의 텍스트 높이 + lineSpacing 으로 산출합니다.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo` / `:LineSegment`. `ParagraphLineLayout.paragraphId` 는 `ParagraphId` 가 아니라 그 raw 문자열입니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout`).
 
-#### 3.2.2 Alignment / lineSpacing / indent 적용
+빈 paragraph 는 `TextFormat()` 기본 서식으로 측정한 높이의 빈 line 1개로 표현되며, `width = 0` / `endCharOffset = 0` 입니다 (`app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:createEmptyParagraphLayout`).
+
+#### 3.2.2 Alignment / lineSpacing / indent 적용 [목표 설계]
 
 - **alignment**: line 의 `width` 와 contentArea.width 의 차이를 기준으로 line 의 시작 X 를 산출합니다.
   - `LEFT`: `x = 0`
@@ -218,13 +264,13 @@ data class LineInfo(
 - **firstLineIndent**: 첫 line 의 시작 X 에 `paragraph.format.firstLineIndent` 만큼 우측 이동.
 - **paragraph spacing**: `paragraph.format.spaceBefore` 와 `spaceAfter` (EMU) 를 paragraph.bounds 의 top / bottom 에 가산.
 
-#### 3.2.3 Run baseline / glyph bounds 계산
+#### 3.2.3 Run baseline / glyph bounds 계산 [목표 설계]
 
 각 line 의 baseline = line.top + line.baselineOffset (TextBlock-local EMU). Run 의 glyph bounds 는 segment 단위로 (line.x + segment 누적 width, line.top, segWidthEmu, lineHeight) 형태로 캐시합니다 (§12.2).
 
 cursor 좌표 query 시 (§10) baseline 은 caret rendering 의 anchor 점이 됩니다.
 
-### 3.3 Paragraph.bounds 산출 (TextBlock-local EMU)
+### 3.3 Paragraph.bounds 산출 (TextBlock-local EMU) [목표 설계]
 
 paragraph 의 bounds 는 모든 line 을 포함하는 직사각형으로 산출합니다.
 
@@ -237,7 +283,7 @@ bounds.bottom = paragraphTopOffsetEmu + paragraph.format.spaceBefore + lineLayou
 
 `paragraphTopOffsetEmu` 는 PermanentPage 의 첫 paragraph 부터 누적 합산한 값이며, contentArea.top 에 의존하지 않는 TextBlock-local 좌표입니다 (Page-local 좌표는 `contentArea.top + bounds.top` 으로 산출).
 
-### 3.4 boundary 초과 검출
+### 3.4 boundary 초과 검출 [계약]
 
 PermanentPage `P` 의 contentArea.height 안에 들어가는 영역의 끝 char-level 위치를 `(lastFitParaIndex, lastFitCharInPara)` 라 합니다. boundary 검출은 **줄 단위 분할 (line break boundary)** 로 수행됩니다 — 한 paragraph 가 단일 페이지 안에 들어가지 않을 때 paragraph 안의 줄 분할 위치 char offset 까지를 fit 영역으로 산출합니다.
 
@@ -260,7 +306,9 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
 
         // paragraph 일부 또는 전체가 boundary 초과
         // 줄 단위 분할 (line break boundary) — 들어가는 line 의 마지막 까지를 fit 영역으로
-        val availableHeight = contentArea.height - accumulatedHeight - paragraph.format.spaceBefore
+        // 주의: 잔여 높이에서 spaceBefore 를 다시 빼지 않습니다. spaceBefore / spaceAfter 는
+        //       위의 paraHeightTotal 비교에만 쓰이고, 줄 단위 fit 판정은 line.lineHeight 만 누적합니다.
+        val availableHeight = contentArea.height - accumulatedHeight
         if availableHeight <= 0
             // paragraph 자체가 시작도 못 함 — 통째로 다음 자식으로
             return Pair(i, 0)
@@ -292,17 +340,19 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
 
 `(lastFitParaIndex, lastFitCharInPara) < (P.flow.paragraphs.size, 0)` (사전적 비교) 이면 boundary 초과 — §4 의 자동 생성 트리거.
 
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRange` (실 시그니처는 `(page, contentArea)` 2인자이며 contentArea 를 호출 측에서 주입합니다). 산출 결과는 §12.3 의 boundary metric 캐시에 저장됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
+
 ---
 
-## 4. EphemeralPage 자동 생성 (Auto-Creation)
+## 4. EphemeralPage 자동 생성 (Auto-Creation) [목표 설계]
 
-### 4.1 트리거 조건
+### 4.1 트리거 조건 [목표 설계]
 
 PermanentPage `P` 의 `flow.paragraphs` 가 contentArea.height 를 초과하면 (`computeFitRange(P) < P.flow.paragraphs.size`) 자동 생성 알고리즘 발동.
 
 발동 시점: §6 의 Reflow 안에서 호출됩니다. 직접 호출 진입점은 `LayoutEngine.applyTextFlowChange()` (§13.1).
 
-### 4.2 알고리즘 (단계별)
+### 4.2 알고리즘 (단계별) [목표 설계]
 
 자동 생성 알고리즘은 char-level FlowRange 를 인자로 다룹니다 — `FlowRange(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 의 4 필드 모두를 분배 산출에 사용합니다. 빈 paragraph (Run 0 개) 의 char range 는 `(i, 0) → (i+1, 0)` 으로 표현됩니다 (paragraph 자체의 boundary 는 paragraph 인덱스 +1, char offset 0).
 
@@ -388,13 +438,13 @@ fun autoCreateForPermanentPage(
 
 `computeFitRangeForViewport(paragraphs, startPara, startChar, endPara, endChar, contentArea)` 는 §3.4 의 줄 단위 분할 공식을 char-level viewport 범위에 한정 적용하여 `(endPara, endChar)` 의 char-level 결과를 반환합니다.
 
-### 4.3 cascading 생성 (boundary 초과 해소까지)
+### 4.3 cascading 생성 (boundary 초과 해소까지) [목표 설계]
 
 §4.2 의 while 루프가 cascading 을 자연 표현합니다. 각 iteration 에서 자식 EphemeralPage 의 contentArea 안에 들어가지 않는 char range 가 있으면 다음 자식 EphemeralPage 로 이동, 그 자식도 초과하면 그 다음 자식 — 모든 char range 가 분배될 때까지 자식 chain 이 확장됩니다.
 
 cascading 은 PermanentPage `P` 의 자식 chain 안에서만 발생합니다. 다른 PermanentPage 에 영향 0 (I-FP5 강제, §6.4).
 
-### 4.4 Invariant 보장
+### 4.4 Invariant 보장 [목표 설계]
 
 자동 생성 알고리즘 종료 후 다음 invariant 가 모두 성립합니다.
 
@@ -412,15 +462,15 @@ cascading 은 PermanentPage `P` 의 자식 chain 안에서만 발생합니다. �
 
 ---
 
-## 5. EphemeralPage 자동 소멸 (Auto-Disposal)
+## 5. EphemeralPage 자동 소멸 (Auto-Disposal) [목표 설계]
 
-### 5.1 트리거 조건
+### 5.1 트리거 조건 [목표 설계]
 
 EphemeralPage `E` 의 `flowRange` 가 빈 char range (`(startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)`, 사전적 동등) 가 되면 자동 제거 트리거 발동 (D10).
 
 발동 시점: §6 의 Reflow 안에서 텍스트가 줄어들어 자식들의 flowRange 가 부모 / 이전 자식들로 흡수된 결과 마지막 자식들이 빈 char range 로 수렴할 때.
 
-### 5.2 알고리즘 (단계별)
+### 5.2 알고리즘 (단계별) [목표 설계]
 
 **의사코드**:
 
@@ -449,11 +499,11 @@ fun autoDisposeEmptyEphemerals(
 
 자동 소멸은 **trailing empty 만 제거**하지 않고, **모든 위치의 빈 char range EphemeralPage 를 제거**합니다 (I-PP4 의 gap 없음 invariant 와 결합되어, 빈 자식이 중간에 존재하는 상태는 reflow 중간 단계에서만 발생할 수 있는 일시적 상태이며, autoDispose 호출 시점에는 이미 자식들의 flowRange 가 인접 상태로 수렴되어 있어야 함).
 
-### 5.3 cascading 소멸
+### 5.3 cascading 소멸 [목표 설계]
 
 §4.2 의 자동 생성 알고리즘 안에서 잉여 자식 (분배할 paragraph 가 더 이상 없는 자식) 을 명시적으로 제거하는 단계가 cascading 소멸의 일부입니다. §5.2 는 그 후 cleanup 단계로, reflow 진행 중 빈 범위로 수렴한 자식이 §4.2 의 잉여 정리 단계에서 누락되지 않도록 하는 안전망입니다.
 
-### 5.4 Invariant 보장
+### 5.4 Invariant 보장 [목표 설계]
 
 자동 소멸 종료 후 다음 invariant 가 성립합니다.
 
@@ -466,9 +516,9 @@ fun autoDisposeEmptyEphemerals(
 
 ---
 
-## 6. Reflow
+## 6. Reflow [목표 설계]
 
-### 6.1 입력 (TextFlow 변경 이벤트)
+### 6.1 입력 (TextFlow 변경 이벤트) [목표 설계]
 
 Editor 가 다음 변경 발생 시 LayoutEngine 에 reflow 요청:
 
@@ -479,7 +529,7 @@ Editor 가 다음 변경 발생 시 LayoutEngine 에 reflow 요청:
 | **Paragraph 수정** | paragraph 의 `runs` / `format` 변경 (텍스트 입력 / 서식 변경) |
 | **PageSettings 변경** | `P.pageSettings` 변경 (페이지 크기 / 여백 변경) |
 
-### 6.2 알고리즘 (paragraph 추가 / 삭제 / 수정)
+### 6.2 알고리즘 (paragraph 추가 / 삭제 / 수정) [목표 설계]
 
 **의사코드**:
 
@@ -514,11 +564,11 @@ fun reflowPermanentPage(
 
 **Step 4** 는 §12.3 의 boundary metric 캐시를 갱신합니다.
 
-### 6.3 Cascading reflow (PermanentPage + 자식 Ephemeral 들)
+### 6.3 Cascading reflow (PermanentPage + 자식 Ephemeral 들) [목표 설계]
 
 §4.2 의 while 루프가 자식 chain 을 순회하면서 `(remainingStartPara, remainingStartChar)` 의 사전적 단조 증가로 char range 분배를 자연 cascading 합니다. 텍스트 추가 시 마지막 자식이 boundary 초과하면 새 자식 생성, 텍스트 삭제 시 앞쪽 자식이 char range 흡수하면 뒤쪽 자식의 flowRange 축소 → cascading 소멸.
 
-### 6.4 PermanentPage 사이의 흐름 격리
+### 6.4 PermanentPage 사이의 흐름 격리 [목표 설계]
 
 PermanentPage `P1` 의 reflow 는 `P1` 의 자기 흐름과 자식 EphemeralPage 들로만 cascading 합니다. 다른 PermanentPage `P2` 의 layout 호출 0 (I-FP5 강제).
 
@@ -541,149 +591,155 @@ fun reflowDocument(
 
 ---
 
-## 7. 격상 (Promotion)
+## 7. 격상 (Promotion) [계약]
 
-### 7.1 트리거 (Editor 호출)
+### 7.1 트리거 (Editor 호출) [계약]
 
-EphemeralPage `E` 의 `overlays` 에 비텍스트 PageElement (`StrokeElement` / `ShapeElement` / `ImageElement` / `TextBoxElement` / `MathFormulaElement`) 가 추가되려는 시점에 Editor 가 `LayoutEngine.promote(documentId, E.id, newOverlay)` 호출.
+EphemeralPage `E` 의 표시 영역에 비텍스트 PageElement (`StrokeElement` / `ShapeElement` / `ImageElement` — `PageElement` sealed interface 의 전체 구현) 가 추가되려는 시점에 Editor 가 `LayoutEngine.promote(document, E.id, newOverlay)` 를 호출합니다.
 
-LayoutEngine 은 격상을 atomic transaction 으로 실행합니다. 격상 전 `E.overlays.isEmpty()` (I-EP1) 이며, 격상 후 새 PermanentPage `E'` 의 `overlays` 에 `newOverlay` 가 포함됩니다.
+격상 전 `E.overlays.isEmpty()` (I-EP1) 이며, 격상 후 새 PermanentPage 의 `overlays` 에 `newOverlay` 가 포함됩니다.
 
-### 7.2 atomic 알고리즘 (6-step)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote`, `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement`.
 
-[Domain Model v0.6 §4.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) 의 6-step 모델 의미를 다음과 같이 atomic 으로 실행합니다. `E.flowRange` 가 paragraph 경계로 정렬되지 않은 char range (paragraph 한 페이지 초과 케이스) 인 경우 Step 1 에서 paragraph split 이 함께 수행되며, split 결과 paragraph 에는 새 ParagraphId 가 발급됩니다 (I-D7 유일성 만족).
+### 7.2 atomic 알고리즘 (staged Document commit-or-throw) [계약]
+
+격상은 **함수 local 의 staged `Document` 를 빌드하고 검증을 통과할 때만 반환**하는 방식으로 atomicity 를 달성합니다. `beginTransaction` / `preview` / `commit` / `rollback` / `committedSnapshot` 같은 transaction 추상은 존재하지 않습니다 — staged 빌드가 함수 local 이므로 실패 시 입력 `Document` 는 그대로 보존되고 별도의 rollback 액션이 필요 없습니다.
+
+`E.flowRange` 가 paragraph 경계로 정렬되지 않은 char range (paragraph 한 페이지 초과 케이스) 인 경우 Step 1 에서 paragraph split 이 함께 수행되며, split 결과 paragraph 에는 새 ParagraphId 가 발급됩니다 (I-D7 유일성 만족).
 
 **의사코드**:
 
 ```
 fun promote(
-    document: Document, ephemeralId: PageId, newOverlay: PageElement
+    document: Document, ephemeralPageId: PageId, newOverlay: PageElement
 ): Document  // throws PromotionFailureException
-    //  Pre-condition 검증
-    val E = document.getPage(ephemeralId) as? EphemeralPage
-        ?: throw PromotionFailureException("Page $ephemeralId is not EphemeralPage")
-    require(E.overlays.isEmpty()) { "I-EP1 violation pre-promotion" }
-    val P = document.findParentPermanentPage(ephemeralId)
-        ?: throw PromotionFailureException("Orphan EphemeralPage $ephemeralId")
+    //  Pre-condition 검증 (위반 시 PromotionFailureException)
+    val E = document.pages.firstOrNull { it.id == ephemeralPageId } as? EphemeralPage ?: throw ...
+    require(E.overlays.isEmpty())                                   // I-EP1 사전 검증
+    val P = document.findParentPermanentPage(ephemeralPageId) ?: throw ...   // orphan 차단
+    val eIndexInP = P.ephemeralPageIds.indexOf(E.id)
+    require(eIndexInP >= 0)                                          // 내부 정합 방어 검증
 
-    val transaction = document.beginTransaction()
-    try
+    val staged: Document = try
         // Step 1: char range 추출 + paragraph split
-        // E.flowRange 의 char-level 범위가 가리키는 paragraph 부분을 추출.
-        // paragraph A 의 일부 char range 가 추출 영역에 포함되면, A 를 두 paragraph 로 split:
-        //   - 앞 부분 A1 (P 잔존, 새 ParagraphId 발급)
-        //   - 뒤 부분 A2 (E' 로 이동, 새 ParagraphId 발급)
-        // 두 split 이 동일 paragraph 에 발생하면 (paragraph 중간의 한 char range 추출) paragraph 가 세 부분으로 split:
-        //   - 앞 (P 잔존, 새 Id) + 가운데 (E' 로 이동, 새 Id) + 뒤 (P 잔존, 새 Id)
-        // flowRange 가 paragraph 경계로 자연 정렬된 정상 케이스 (startCharInPara == 0, endCharInPara == 0) 에서는 split 생략.
-        val (extractedParas, paragraphsForP, splitParaIndexEndInP) =
+        val (extractedParagraphs, paragraphsForP, splitInfo) =
             extractCharRangeWithParagraphSplit(P.flow.paragraphs, E.flowRange)
-        // extractedParas: E' 의 flow 에 들어갈 paragraph list
-        // paragraphsForP: P 가 잔존시킬 paragraph list (split 의 앞/뒤 부분 포함)
-        // splitParaIndexEndInP: paragraph split 결과 P 가 잔존시키는 paragraph 의 끝 인덱스 (exclusive)
+        //   splitInfo: ParagraphSplitInfo(originalParagraphIds, splitMappings)
+        //   경계 정렬 케이스에서는 ParagraphSplitInfo.empty()
 
-        // Step 2: 자식 식별 + flowRange 평행 이동 변환
-        // E.flowRange.startParaIndex 의 paragraph index 차이를 평행 이동량으로 사용.
-        // 자식의 char offset 부분 (startCharInPara / endCharInPara) 은 paragraph 인스턴스 자체가
-        // 보존되는 한 그대로 유지됨 — 자식들이 E 다음 위치의 paragraph 들을 가리키므로 split 영향 없음.
-        val eIndexInP = P.ephemeralPageIds.indexOf(E.id)
-        val followingChildIds = P.ephemeralPageIds.subList(
-            eIndexInP + 1, P.ephemeralPageIds.size).toList()
-        val deltaParaIndex = E.flowRange.startParaIndex
-        val translatedChildren = followingChildIds.map { childId ->
-            val child = document.getPage(childId) as EphemeralPage
-            val newRange = FlowRange(
-                startParaIndex   = child.flowRange.startParaIndex - deltaParaIndex,
-                startCharInPara  = child.flowRange.startCharInPara,
-                endParaIndex     = child.flowRange.endParaIndex   - deltaParaIndex,
-                endCharInPara    = child.flowRange.endCharInPara)
-            childId to newRange
+        // Step 2: following 자식 처리 — P 에 잔존 (promoted 로 이동하지 않음)
+        val followingChildren = P.ephemeralPageIds
+            .subList(eIndexInP + 1, P.ephemeralPageIds.size)
+            .map { childId -> document.pages.first { it.id == childId } as EphemeralPage }
+        val (parentRetainedFollowing, promotedChildren) =
+            partitionFollowingChildrenForPromotion(
+                followingChildren, E.flowRange, paragraphsForP, splitInfo)
+        //   현행 경로: parentRetainedFollowing = 전량, promotedChildren = 빈 list.
+        //   각 자식의 flowRange 는 새 P.paragraphs 인덱스 기준으로 재매핑
+        //   (mapFollowingPositionToNewParent).
+
+        // Step 3: 새 PermanentPage 생성 (PageId 승계 — I-FP3)
+        val promoted = PermanentPage(
+            id = E.id,
+            pageSettings = E.pageSettings.copy(),          // deep copy (I-FP4 snapshot)
+            overlays = E.overlays + newOverlay,            // I-EP1 정합 (빈 list + new)
+            flow = TextFlow(extractedParagraphs),
+            ephemeralPageIds = promotedChildren.map { it.id })
+
+        // Step 4: 부모 P 갱신 + preceding 자식 flowRange 재정렬
+        val precedingChildIds = P.ephemeralPageIds.subList(0, eIndexInP)
+        val recalibratedPreceding = precedingChildIds.map { childId ->
+            val child = document.pages.first { it.id == childId } as EphemeralPage
+            child 의 사본(flowRange = recalibrateChildFlowRange(
+                child.flowRange, paragraphsForP, splitInfo))
         }
-
-        // Step 3: 새 PermanentPage E' 생성
-        val ePrime = PermanentPage(
-            id = E.id,                                   // I-FP3 PageId 승계
-            pageSettings = E.pageSettings,               // I-FP4 snapshot
-            flow = TextFlow(extractedParas),
-            ephemeralPageIds = followingChildIds,
-            overlays = E.overlays + newOverlay)          // 격상 트리거 element 포함
-
-        // Step 4: 자식 이동 (E' 의 자식으로 flowRange 갱신)
-        for ((childId, newRange) in translatedChildren)
-            val child = document.getPage(childId) as EphemeralPage
-            transaction.replacePage(childId, child.copy(flowRange = newRange))
-
-        // Step 5: 부모 P 갱신
-        // paragraph split 결과 P.flow.paragraphs 가 split 된 paragraph 의 첫 부분만 보유 (paragraphsForP).
-        // E 와 그 이후 자식 EphemeralPage 들 제거.
-        val updatedP = P.copy(
+        val updatedP = PermanentPage(
+            id = P.id,
+            pageSettings = P.pageSettings,                  // 변경 없음 — 인스턴스 보존
+            overlays = P.overlays,                          // 변경 없음 — 인스턴스 보존
             flow = TextFlow(paragraphsForP),
-            ephemeralPageIds = P.ephemeralPageIds.subList(0, eIndexInP).toList())
-        transaction.replacePage(P.id, updatedP)
+            ephemeralPageIds = precedingChildIds + parentRetainedFollowing.map { it.id })
 
-        // Step 6: Document 갱신 (E 인스턴스 → E' 인스턴스 교체)
-        transaction.replacePage(E.id, ePrime)
-
-        // Pre-commit invariant 검증
-        val staged = transaction.preview()
-        validatePromotionInvariants(staged, ePrime, updatedP, translatedChildren)
-
-        transaction.commit()
+        // Step 5: staged Document.pages 재구성 (I-D4 — 부모 직후 자식 연속 배치)
+        //   [ … updatedP, recalibratedPreceding…, parentRetainedFollowing…,
+        //         promoted, promotedChildren…, … ]
+        //   원래 E / preceding / following 위치는 skip 하고 위 순서로 일괄 삽입.
+        Document(document.id, stagedPages, document.metadata)
     catch (e: Exception)
-        transaction.rollback()
-        throw PromotionFailureException("Atomic promotion failed", e)
+        throw PromotionFailureException("Promotion failed at staged build: …", cause = e)
+        //   staged 는 함수 local — 입력 document 는 무변경
 
-    // Step 7 (post-promotion): cascading reflow (E' 가 새 PermanentPage 로서 자기 boundary 검증)
-    val committedDocument = transaction.committedSnapshot()
-    return reflowPermanentPage(committedDocument, committedDocument.getPage(E.id) as PermanentPage)
+    // Step 6: staged Document 검증 (실패 시 PromotionFailureException)
+    validatePromotionInvariants(staged, promotedPageId = E.id, parentPageId = P.id)
+
+    // Step 7: cascading reflow — promoted 만 대상
+    return applyTextFlowChange(staged, changedPermanentPageIds = setOf(E.id))
 ```
 
-`extractCharRangeWithParagraphSplit(paragraphs, flowRange)` 는 paragraph split 헬퍼로, 다음 결과를 반환합니다.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote`.
 
-- **정상 케이스** (`startCharInPara == 0`, `endCharInPara == 0`): split 생략. `extractedParas = paragraphs.subList(startParaIndex, endParaIndex)`, `paragraphsForP = paragraphs.subList(0, startParaIndex) + paragraphs.subList(endParaIndex, paragraphs.size)`.
-- **paragraph 한 페이지 초과 케이스**: 시작 / 끝 paragraph 의 split 수행. split 결과 paragraph 에는 새 ParagraphId (`ParagraphId.generate()`) 가 발급되며, `runs` 는 char offset 기준으로 분할됩니다 (Run 자체도 char offset 기준 split — 새 RunId 발급으로 I-D8 유지).
+**following 자식이 부모에 잔존하는 이유** — 격상 대상 직후 자식들이 cover 하던 영역은 격상 후에도 **부모의 잔여 paragraph** 영역입니다. 이 자식들을 promoted 로 옮기면 부모의 잔여 paragraph 를 어떤 자식도 cover 하지 못해 자식 flowRange 합집합이 부모 흐름과 어긋납니다 (I-PP3 위반). 따라서 자식은 부모에 남고 flowRange 만 새 부모 paragraphs 인덱스 기준으로 재매핑됩니다. 재매핑 규칙 (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:mapFollowingPositionToNewParent`):
 
-**6-step 의미 매핑**:
+| 원래 위치 | 새 위치 |
+|---|---|
+| `oldParaIndex < E.flowRange.startParaIndex` (추출 영역 앞) | 그대로 |
+| `endCharInPara > 0` 이고 자식 start 가 격상 대상의 end 와 일치 | split 로 잔존한 우측 조각의 시작 위치 (그 조각의 인덱스, char offset 0) |
+| `oldParaIndex >= tailStartIndex` (추출 영역 뒤) | 추출된 paragraph 수만큼 좌측 평행 이동 |
 
-| Step | 모델 의미 ([Domain Model v0.6 §4.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6)) | 본 알고리즘 |
-|------|---------|------------|
-| 1. char range 추출 + paragraph split | `E.flowRange` 의 char-level 범위가 가리키는 paragraph 의 부분을 추출, 필요 시 paragraph split (새 ParagraphId 발급) | Step 1 |
-| 2. 자식 식별 + flowRange 평행 이동 | `E` 다음 자식들의 flowRange paragraph 인덱스를 `E.flowRange.startParaIndex` 만큼 차감 (char offset 부분은 그대로 유지) | Step 2 |
-| 3. 새 PermanentPage `E'` 생성 (PageId 승계) | `id = E.id`, `flow = TextFlow(추출 paragraphs)`, `pageSettings = E.pageSettings` 사본 | Step 3 |
-| 4. 자식 이동 | translated child 들을 `E'` 의 `ephemeralPageIds` 로 이동 + flowRange 갱신 | Step 4 (replace) |
-| 5. 부모 `P` 갱신 | paragraph split 결과 P 가 보유해야 할 paragraph 들 (split 의 앞 부분 + 추출 영역 이전 paragraph 들) 만 잔존, `E` 와 그 이후 자식 제거 | Step 5 |
-| 6. Document 갱신 | `Document.pages` 에서 `E` 인스턴스 → `E'` 인스턴스 교체 | Step 6 |
+**preceding 자식 flowRange 재정렬은 생략할 수 없습니다** — Step 1 의 split 으로 paragraph 인스턴스가 바뀐 영역에서는 격상 대상 직전 자식의 `endParaIndex` / `endCharInPara` 가 새 부모 paragraphs 기준으로 어긋납니다. `recalibrateChildFlowRange` (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:recalibrateChildFlowRange`) 가 end 측만 정규화하며 (자식의 `endCharInPara` 가 새 paragraph 의 텍스트 길이와 같으면 `(endParaIndex + 1, 0)` 으로 승격, 작으면 보존, 크면 보존한 채 Step 6 검증에 위임), start 측은 보존합니다.
 
-### 7.3 격상 후 cascading reflow
+**단계별 코드 대응** (모두 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt` 안 심볼):
 
-Step 7 (post-promotion) 에서 `reflowPermanentPage(committedDocument, E')` 를 호출합니다. `E'` 가 새 PermanentPage 로서 자기 contentArea 와 paragraph 들을 검증하며, 필요 시 새 자식 EphemeralPage 를 생성합니다 (§4). 이 cascading 은 `E'` 의 자식 chain 안에서만 발생하며, `P` 또는 다른 PermanentPage 에 영향 0.
+| Step | 내용 | 심볼 |
+|------|------|------|
+| 1 | char range 추출 + paragraph split | `extractCharRangeWithParagraphSplit` (셋째 반환 슬롯 = `ParagraphSplitInfo`) |
+| 2 | following 자식 잔존 판정 + flowRange 재매핑 | `partitionFollowingChildrenForPromotion` → `mapFollowingPositionToNewParent` |
+| 3 | 새 PermanentPage 생성 (PageId 승계) | `promote` 본문 |
+| 4 | 부모 갱신 + preceding 자식 재정렬 | `recalibrateChildFlowRange` |
+| 5 | staged `Document.pages` 재구성 | `promote` 본문 |
+| 6 | staged 검증 | `validatePromotionInvariants` |
+| 7 | cascading reflow | `applyTextFlowChange` |
 
-### 7.4 실패 / 부분 적용 처리
+`extractCharRangeWithParagraphSplit(paragraphs, flowRange)` 는 `Triple(extractedParagraphs, paragraphsForP, splitInfo)` 를 반환합니다.
 
-격상은 atomic transaction 입니다. Step 1 ~ 6 중 어느 단계라도 invariant 위반 또는 예외 발생 시 `transaction.rollback()` 으로 모든 stage 변경이 폐기되고 `PromotionFailureException` 이 throw 됩니다.
+- **경계 정렬 케이스** (`startCharInPara == 0`, `endCharInPara == 0`): split 생략. `extractedParagraphs = paragraphs.subList(startParaIndex, endParaIndex)`, `paragraphsForP = paragraphs.subList(0, startParaIndex) + paragraphs.subList(endParaIndex, paragraphs.size)`, `splitInfo = ParagraphSplitInfo.empty()`.
+- **paragraph 한 페이지 초과 케이스**: 시작 / 끝 paragraph 를 split 합니다. split 결과 paragraph 에는 새 ParagraphId 가 발급되고 `runs` 도 char offset 기준으로 분할되며 (새 RunId 발급으로 I-D8 유지), 원본 ParagraphId → 분할 결과 ParagraphId 매핑이 `splitInfo.splitMappings` 에 기록됩니다. surrogate pair 한가운데의 분할 위치는 한 칸 후퇴 보정됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:adjustForSurrogatePair`).
 
-**검증 항목** (Step 6 후 commit 전):
+### 7.3 격상 후 cascading reflow [계약]
 
-| 검증 | 실패 조건 |
+Step 7 은 `applyTextFlowChange(staged, setOf(E.id))` 를 호출합니다. PageId 가 승계되므로 (I-FP3) 이 인자는 새 PermanentPage 자신을 가리킵니다. 새 PermanentPage 가 자기 contentArea 와 paragraph 들을 검증하며, 필요 시 새 자식 EphemeralPage 를 생성합니다 (§4).
+
+부모 `P` 는 reflow 대상에 포함되지 않습니다 — 격상으로 paragraph 수가 줄어들기만 하므로 자기 fit 영역 초과가 새로 발생하지 않습니다. cascading 은 새 PermanentPage 의 자식 chain 안에서만 발생하며 다른 PermanentPage 에 영향 0 입니다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote` (Step 7), `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:applyTextFlowChange`.
+
+### 7.4 실패 / 부분 적용 처리 [계약]
+
+격상은 commit-or-throw 입니다. Step 1 ~ 5 의 staged 빌드 또는 Step 6 의 검증에서 예외가 발생하면 `PromotionFailureException` 이 throw 되고, 호출자는 staged Document 를 받지 못합니다. staged 는 함수 local 이므로 입력 `Document` 인스턴스는 무변경 상태로 남습니다 (rollback 액션 불요).
+
+**PromotionFailureException throw 조건**:
+
+| 지점 | 조건 |
+|------|------|
+| Pre-condition | 대상 PageId 가 Document 안에 없음 / EphemeralPage 가 아님 / `overlays` 가 비어 있지 않음 (I-EP1 사전 위반) / 부모 PermanentPage 검색 실패 (orphan) |
+| staged 빌드 | 모델 entity 의 init invariant 위반 (`DomainInvariantViolation`) 또는 내부 정합 위반 — cause 첨부 |
+| staged 검증 | 아래 검증 항목 위반 — cause 첨부 |
+
+**검증 항목** (Step 6, `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:validatePromotionInvariants`):
+
+| 검증 | 수행 주체 |
 |------|----------|
-| I-FP1 (paragraph 인스턴스 분리) | 추출된 paragraph 가 `updatedP.flow.paragraphs` 에 잔존 (객체 동일성 / IdentityHashMap) |
-| I-TF4 (paragraph 단일 owner) | 동일 paragraph 인스턴스가 두 TextFlow 의 paragraphs 에 동시 등장 |
-| I-D7 (Document ParagraphId 유일) | paragraph split 결과 발급된 새 ParagraphId 가 Document 안 기존 ParagraphId 와 충돌 |
-| I-D8 (Document RunId 유일) | run split 결과 발급된 새 RunId 가 Document 안 기존 RunId 와 충돌 |
-| I-FP3 (PageId 승계) | `ePrime.id != E.id` |
-| I-PP4 (자식 flowRange char-level 정렬) | translated child 들의 flowRange 가 char-level 인접 결합 미달성 또는 음수 인덱스 |
-| I-EP4 (char range 부모 흐름 안 유효) | translated child 의 `(endParaIndex, endCharInPara)` 가 `extractedParas` 의 char range 범위 초과 |
-| I-D4 (sequence 일치) | `Document.pages` 안 자식 위치가 `E'.ephemeralPageIds` 순서와 어긋남 |
+| 모델 관계 invariant 전체 (I-D2 / I-D3 / I-D4 / I-D6 / I-D7 / I-D8 / I-PP2 / I-PP3 / I-PP4 / I-EP2 등) | `DocumentValidator.validate(staged)` 단일 위임 (`app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate`) |
+| I-FP3 (PageId 승계) | 자체 검증 — staged 안 `promotedPageId` 위치의 페이지가 존재하며 `PermanentPage` 인가 |
+| 자식 chain 절단 | 자체 검증 — `parentPageId` 의 `ephemeralPageIds` 가 더 이상 `promotedPageId` 를 포함하지 않는가 |
 
-위반 시 `validatePromotionInvariants` 가 예외를 throw 하여 catch → rollback.
-
-`PromotionFailureException` 의 처리 정책 (Editor 가 사용자에게 표시 / 재시도 등) 은 Editor spec 영역.
+`PromotionFailureException` 의 사용자 표면화 정책 (표시 / 재시도) 은 Editor 영역입니다.
 
 ---
 
-## 8. 페이지 나누기 (Page Split)
+## 8. 페이지 나누기 (Page Split) [목표 설계]
 
-### 8.1 트리거 (Editor 호출)
+### 8.1 트리거 (Editor 호출) [목표 설계]
 
 사용자가 명시 액션 (메뉴 / 단축키 / 툴바 버튼) 으로 페이지 나누기를 호출하면 Editor 가 `LayoutEngine.split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` 를 호출합니다.
 
@@ -696,15 +752,17 @@ Step 7 (post-promotion) 에서 `reflowPermanentPage(committedDocument, E')` 를 
 | `splitOriginPageId` | cursor 가 위치한 페이지의 PageId (P 자체 또는 P 의 자식 EphemeralPage). overlay 분배의 분할선 Y 좌표 산출 anchor |
 | `cursorCharOffset` | cursor 의 charOffset. 분할선 Y 산출에 사용 |
 
-LayoutEngine 은 분할을 atomic transaction 으로 실행합니다. 분할 후 P 와 새 PermanentPage P' 가 각각 자기 흐름 / 자식 EphemeralPage chain / overlay 를 보유하며, [Domain Model invariant I-FP5](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) (PermanentPage 사이의 흐름 격리) 가 만족됩니다.
+LayoutEngine 은 분할을 atomic transaction 으로 실행합니다. 분할 후 P 와 새 PermanentPage P' 가 각각 자기 흐름 / 자식 EphemeralPage chain / overlay 를 보유하며, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 invariant I-FP5 (PermanentPage 사이의 흐름 격리) 가 만족됩니다.
 
-### 8.2 사전 조건 / paragraph 경계 정렬
+### 8.2 사전 조건 / paragraph 경계 정렬 [목표 설계]
 
 분할은 **paragraph 경계에서만** 실행됩니다. 즉 `splitParaIndex` 위치에서 P.flow.paragraphs 가 두 부분으로 정확히 나뉩니다. 분할 위치가 paragraph 중간 (charOffset 이 paragraph 끝도 아니고 시작도 아닌) 인 경우, Editor 가 `LayoutEngine.split` 호출 전에 paragraph 자체를 두 paragraph 로 split (새 ParagraphId 발급) 하여 분할 인덱스가 paragraph 경계에 정렬되도록 보장합니다 (Editor §8.4.1). LayoutEngine 은 호출 시점에 이미 paragraph 경계에서의 분할을 가정합니다.
 
 이 paragraph 경계 정렬 정책은 분할 알고리즘을 단순화하는 핵심 invariant 입니다 — 자식 EphemeralPage 의 `flowRange` 가 char-level 정의를 가지더라도 (I-EP3, I-EP4), paragraph 경계 분할은 자식 EphemeralPage 의 char range 도 paragraph 경계로 자연 정렬되도록 합니다 (자식의 flowRange 가 분할 paragraph 의 char 중간을 가로지르지 않음).
 
-### 8.3 atomic 알고리즘
+### 8.3 atomic 알고리즘 [목표 설계]
+
+본 절 (§8.3 ~ §8.7) 의 `transaction.*` 표기는 추상 표기입니다 — `beginTransaction` / `preview` / `commit` / `rollback` / `committedSnapshot` 이라는 API 는 코드에 존재하지 않으며, 실제 atomicity 기제는 §7.2 의 staged Document commit-or-throw 입니다. 아래 의사코드는 단계 구성의 설계 의도만 나타내며 구현 근거로 인용해서는 안 됩니다.
 
 **의사코드**:
 
@@ -821,7 +879,7 @@ fun split(
 
 `P.lastChildOrSelfId()` 는 P 가 자식 EphemeralPage 가 있으면 마지막 자식의 PageId, 없으면 P.id 를 반환 — `Document.pages` 안에서 P' 가 삽입될 anchor 를 결정합니다.
 
-### 8.4 분할선 Y 좌표 산출
+### 8.4 분할선 Y 좌표 산출 [목표 설계]
 
 분할선 Y 는 cursor 가 표시되는 페이지 (`splitOriginPageId`) 의 Page-local 좌표계 안에서 cursor 의 Y 위치입니다. 본 좌표는 §10.1 의 `resolveCaretPosition` 알고리즘으로 산출 가능하지만, 페이지 나누기 전용 query `queryCursorPageLocalPosition` 으로 wrap 하여 Editor 가 호출합니다.
 
@@ -840,7 +898,7 @@ fun queryCursorPageLocalPosition(
 
 분할선 Y 는 `caret.rect.y` 를 사용합니다 — line 의 top 을 분할선으로 삼아 cursor 가 위치한 line 이 P' 로 이동하도록 합니다. cursor 자체는 P' 의 첫 paragraph 의 charOffset 0 으로 이동되므로 (Editor §8.4.3), cursor 의 line 자체는 P' 안 첫 line 으로 사상되어 시각적 일관성 유지.
 
-### 8.5 overlay 분배 정책
+### 8.5 overlay 분배 정책 [목표 설계]
 
 §8.3 Step 4 의 overlay 분배는 다음 정책을 따릅니다.
 
@@ -853,7 +911,7 @@ fun queryCursorPageLocalPosition(
 
 분할선 교차 케이스의 정밀 옵션 (예: 큰 도형 / 손글씨 stroke 의 사용자 선택) 은 향후 보강 영역입니다. 본 spec 은 center.y 기반 기본 정책만 정의합니다.
 
-### 8.6 cascading reflow
+### 8.6 cascading reflow [목표 설계]
 
 §8.3 Step 8 에서 `reflowPermanentPage(P_new)` 와 `reflowPermanentPage(P')` 를 차례로 호출합니다.
 
@@ -862,7 +920,7 @@ fun queryCursorPageLocalPosition(
 
 이 cascading 은 P_new 와 P' 의 자식 chain 안에서만 발생하며, 다른 PermanentPage 에 영향 0 (§6.4 의 PermanentPage 사이의 흐름 격리).
 
-### 8.7 atomicity / 실패 처리
+### 8.7 atomicity / 실패 처리 [목표 설계]
 
 페이지 나누기는 atomic transaction 입니다. Step 1 ~ 7 중 어느 단계라도 invariant 위반 또는 예외 발생 시 `transaction.rollback()` 으로 모든 stage 변경이 폐기되고 `SplitFailureException` 이 throw 됩니다.
 
@@ -884,9 +942,9 @@ fun queryCursorPageLocalPosition(
 
 ---
 
-## 9. 페이지 합치기 (Page Merge)
+## 9. 페이지 합치기 (Page Merge) [계약]
 
-### 9.1 트리거 (Editor 호출)
+### 9.1 트리거 (Editor 호출) [계약]
 
 사용자가 명시 액션 (페이지 사이 "합치기" 버튼) 으로 페이지 합치기를 호출하면 Editor 가 `LayoutEngine.merge(document, anchorPermanentPageId, mergedPermanentPageId)` 를 호출합니다.
 
@@ -899,162 +957,153 @@ fun queryCursorPageLocalPosition(
 
 LayoutEngine 은 합치기를 atomic transaction 으로 실행합니다. 합치기 후 anchor 의 흐름이 `anchor.flow ++ merged.flow` 로 결합되며, merged 인스턴스는 `Document.pages` 에서 제거됩니다.
 
-### 9.2 사전 조건
+### 9.2 사전 조건 [계약]
 
 | 조건 | 검증 |
 |------|------|
+| anchor, merged 모두 Document 안에 존재 | `Document.pages` 검색 실패 시 `MergeFailureException` |
 | anchor, merged 모두 PermanentPage | `is PermanentPage` 검증 |
-| anchor 와 merged 가 인접 | `Document.pages` 안에서 anchor 의 자식 chain 직후에 merged 가 위치 (즉 anchor 다음 페이지 = anchor 의 첫 자식 EphemeralPage 또는 anchor 자식이 없으면 merged 자체) |
-| merged 가 anchor 의 자식이 아님 | merged 는 PermanentPage 이므로 자명 만족 |
+| anchor 와 merged 가 서로 다른 페이지 | `anchorPermanentPageId != mergedPermanentPageId` |
+| anchor 와 merged 가 인접 | `Document.pages` 안에서 anchor 의 자식 EphemeralPage chain 직후에 merged 가 위치 (자식이 없으면 anchor 직후) |
 
-조건 위반 시 `MergeFailureException` throw.
+조건 위반 시 `MergeFailureException` 을 throw 합니다. 인접성 판정은 anchor 위치부터 EphemeralPage 를 건너뛴 다음 페이지가 merged 인지 확인하는 O(pages) 검사입니다.
 
-### 9.3 atomic 알고리즘
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge` (pre-condition 구간), `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:isAdjacent`.
+
+### 9.3 atomic 알고리즘 [계약]
+
+합치기도 격상과 같은 staged Document commit-or-throw 패턴입니다 (§7.2). transaction 추상은 존재하지 않습니다.
 
 **의사코드**:
 
 ```
 fun merge(
-    document: Document,
-    anchorPermanentPageId: PageId,
-    mergedPermanentPageId: PageId
+    document: Document, anchorPermanentPageId: PageId, mergedPermanentPageId: PageId
 ): Document  // throws MergeFailureException
-    //  Pre-condition 검증
-    val anchorPermanentPage = document.getPage(anchorPermanentPageId) as? PermanentPage
-        ?: throw MergeFailureException("Page $anchorPermanentPageId is not PermanentPage")
-    val mergedPermanentPage = document.getPage(mergedPermanentPageId) as? PermanentPage
-        ?: throw MergeFailureException("Page $mergedPermanentPageId is not PermanentPage")
-    require(isAdjacent(document, anchorPermanentPage, mergedPermanentPage)) {
-        "Pages $anchorPermanentPageId and $mergedPermanentPageId are not adjacent" }
+    //  Pre-condition 검증 (§9.2)
+    val anchor = document.pages.firstOrNull { it.id == anchorPermanentPageId } as? PermanentPage ?: throw ...
+    val merged = document.pages.firstOrNull { it.id == mergedPermanentPageId } as? PermanentPage ?: throw ...
+    require(anchor.id != merged.id)
+    require(isAdjacent(document, anchor, merged))
 
-    val transaction = document.beginTransaction()
-    try
-        // Step 1: overlay 평행 이동 거리 산출
-        // merged 의 overlays 가 합쳐진 anchor 좌표계 안에서 위치해야 하는 Y 거리 산출
-        // = anchor.contentArea 의 가시 높이 + anchor 의 자식 EphemeralPage 들의 누적 contentArea 높이
-        // 즉 anchor 의 paragraphs 가 차지하는 전체 vertical extent (anchor 자체 + 자식 chain)
-        val deltaY: Long = computeCumulativeContentHeight(document, anchorPermanentPage)
-        // computeCumulativeContentHeight 는 anchor.contentArea.top +
-        //    sum(anchor.flow.paragraphs.height) + sum(자식 EphemeralPage 의 contentArea.top + 자식의 paragraph 높이)
-        // 단순화: cascading reflow 후 boundary 안에 정확히 분배되므로,
-        //   합쳐진 paragraph sequence 의 마지막 paragraph 가 차지하는 Y 위치가 곧 deltaY
-        // 정확한 산출은 LayoutEngine 의 cumulative height query 가 수행 (§9.4)
+    val staged: Document = try
+        // Step 1: overlay 평행 이동 거리 산출 (§9.4)
+        val deltaY: Long = computeCumulativeContentHeight(document, anchor)
 
         // Step 2: paragraph 결합
-        val mergedParagraphs = anchorPermanentPage.flow.paragraphs + mergedPermanentPage.flow.paragraphs
+        val mergedParagraphs = anchor.flow.paragraphs + merged.flow.paragraphs
 
-        // Step 3: ephemeralPageIds 결합 (merged 의 자식들이 anchor 자식 chain 끝에 append)
-        val mergedEphemeralPageIds = anchorPermanentPage.ephemeralPageIds + mergedPermanentPage.ephemeralPageIds
+        // Step 3: 자식 chain 결합 (순서 보존)
+        val mergedEphemeralPageIds = anchor.ephemeralPageIds + merged.ephemeralPageIds
 
-        // Step 4: overlays 결합 (merged 의 overlays 를 anchor 좌표계로 평행 이동)
-        val translatedMergedOverlays = mergedPermanentPage.overlays.map { it.translatedY(deltaY) }
-        val combinedOverlays = anchorPermanentPage.overlays + translatedMergedOverlays
+        // Step 4: overlay 결합 (merged 의 overlay 를 anchor 좌표계로 평행 이동)
+        val combinedOverlays = anchor.overlays + merged.overlays.map { it.translatedY(deltaY) }
 
-        // Step 5: 새 anchor 인스턴스 (merged 의 PageSettings 는 무시 — anchor.pageSettings 우선, §9.5)
-        val combinedAnchor = anchorPermanentPage.copy(
+        // Step 5: combined anchor 인스턴스 (PageId 보존, anchor.pageSettings 우선 — §9.5)
+        val combinedAnchor = PermanentPage(
+            id = anchor.id,
+            pageSettings = anchor.pageSettings,
+            overlays = combinedOverlays,
             flow = TextFlow(mergedParagraphs),
-            ephemeralPageIds = mergedEphemeralPageIds,
-            overlays = combinedOverlays)
-        transaction.replacePage(anchorPermanentPage.id, combinedAnchor)
+            ephemeralPageIds = mergedEphemeralPageIds)
 
-        // Step 6: merged 인스턴스 제거
-        // merged 의 자식 EphemeralPage 들은 Document.pages 안에서 그대로 잔존하지만,
-        //   이제 combined anchor 의 자식 chain 의 일부로 sequence 위치는 merged 가 있던 자리에 그대로 (I-D4 만족)
-        transaction.removePage(mergedPermanentPage.id)
-
-        // Pre-commit invariant 검증
-        val staged = transaction.preview()
-        validateMergeInvariants(staged, combinedAnchor)
-
-        transaction.commit()
+        // Step 6: staged Document.pages 재구성
+        //   - anchor 위치 → combinedAnchor
+        //   - merged 인스턴스 제거 (위치 skip)
+        //   - merged 의 자식 EphemeralPage 는 자리를 지키되 두 가지를 교체:
+        //       (a) pageSettings = anchor.pageSettings 사본 (I-EP2 정합)
+        //       (b) flowRange 의 paragraph 인덱스를 anchor.flow.paragraphs.size 만큼 우측 평행 이동
+        //           (combinedAnchor.paragraphs = anchor.paragraphs + merged.paragraphs 이므로,
+        //            평행 이동해야 anchor 자식의 end 와 merged 자식의 start 가 맞물린다 — I-PP4)
+        Document(document.id, stagedPages, document.metadata)
     catch (e: Exception)
-        transaction.rollback()
-        throw MergeFailureException("Atomic merge failed", e)
+        throw MergeFailureException("Merge failed at staged build: …", cause = e)
 
-    // Step 7 (post-merge): cascading reflow on combined anchor
-    // anchor 의 paragraph 가 늘어났으므로 자식 EphemeralPage 들의 boundary 검증 / 추가 자식 생성 필요 가능
-    val committed = transaction.committedSnapshot()
-    return reflowPermanentPage(committed, committed.getPage(anchorPermanentPage.id) as PermanentPage)
+    // Step 7 ~ 8: staged 검증 (실패 시 MergeFailureException)
+    validateMergeInvariants(staged, combinedAnchorId = anchor.id, removedMergedId = merged.id)
+
+    // Step 9: cascading reflow — combinedAnchor 만 대상
+    return applyTextFlowChange(staged, changedPermanentPageIds = setOf(anchor.id))
 ```
 
-`mergedPermanentPage.overlays.map { it.translatedY(deltaY) }` 는 merged 좌표계에서 anchor 좌표계로의 평행 이동입니다 — merged 의 overlay 가 merged 의 (0, 0) 기준이었다면 anchor 좌표계에서는 (0, deltaY) 부근에 위치합니다.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge`.
 
-`removePage(mergedPermanentPage.id)` 는 merged 인스턴스만 제거하며, merged 의 자식 EphemeralPage 들은 Document.pages 에 그대로 잔존합니다 — 이들은 이미 Step 3 에서 combinedAnchor.ephemeralPageIds 에 등록되었으므로 combinedAnchor 의 자식 chain 의 일부로 자연 합류합니다.
+`PageElement.translatedY(deltaY)` 는 element 의 기하를 Y 방향으로 평행 이동한 새 인스턴스를 반환합니다 (`app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedY`) — element 종류별 좌표 표현 (Stroke 의 점 sequence / Image 의 bounds 등) 차이는 각 구현이 흡수하고, LayoutEngine 은 인터페이스만 호출합니다.
 
-### 9.4 cumulative content height query
+merged 의 자식 EphemeralPage pageSettings 교체는 staged 검증 (I-EP2) 통과를 위한 것이며, 이어지는 cascading reflow 가 자식 chain 자체를 anchor 기준으로 재산출하므로 최종 결과에서도 자식은 anchor 의 pageSettings 사본을 갖습니다.
 
-§9.3 Step 1 의 `deltaY` 산출은 다음 공식을 사용합니다:
+### 9.4 cumulative content height query [계약]
+
+§9.3 Step 1 의 `deltaY` 는 **페이지 단위 누적**으로 산출합니다 — merged 의 `(0, 0)` 이 anchor 좌표계에서 갖는 Y 위치는 anchor 페이지의 끝 + anchor 의 자식 EphemeralPage 들의 페이지 높이 합입니다.
 
 ```
-fun computeCumulativeContentHeight(
-    document: Document, P: PermanentPage
-): Long
-    //  anchor 자체의 contentArea 안 paragraph 분배 결과 마지막 paragraph 의 bottom Y
-    val pBoundary = boundaryMetricCache.getOrCompute(P.id)
-    val lastParaInPBottom: Long = pBoundary.lastFitParagraphBottomEmu
-    // 즉 P 의 contentArea 안에 fit 되는 마지막 paragraph 의 contentArea-relative bottom
+fun computeCumulativeContentHeight(document: Document, anchor: PermanentPage): Long
+    if anchor.flow.paragraphs.isEmpty()
+        return 0                                   // merged 의 (0,0) == anchor 의 (0,0)
 
-    //  + 자식 EphemeralPage 들의 누적 contentArea 높이 (각 자식의 contentArea.height)
-    var sum = lastParaInPBottom + (P.pageSettings.pageSize.heightEmu - pBoundary.contentAreaBottom)
-    // 위 식은 P 의 contentArea 끝부터 P 의 페이지 끝까지의 여백 + 다음 페이지 시작점 보정 단순화
-    for (childId in P.ephemeralPageIds)
-        val child = document.getPage(childId) as EphemeralPage
-        val childContentArea = computeContentArea(child.pageSettings)
-        sum += childContentArea.height
-    return sum
+    var deltaY = anchor.pageSettings.pageSize.heightEmu       // anchor 페이지 전체 높이
+    for (childId in anchor.ephemeralPageIds)
+        val child = document.pages.firstOrNull { it.id == childId } as? EphemeralPage
+            ?: throw IllegalStateException(...)     // 호출자 merge 가 MergeFailureException 으로 변환
+        deltaY += child.pageSettings.pageSize.heightEmu       // 자식도 페이지 전체 높이
+    return deltaY
 ```
 
-본 단순화 공식은 페이지 합치기 직전 시점에 anchor 의 boundary metric 캐시 (§12.3) 가 최신 상태임을 가정합니다. cascading reflow 직후 (각 사용자 액션 종료 시점) 이 가정이 만족되므로, 합치기 호출 시점의 deltaY 는 정확합니다.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeCumulativeContentHeight`.
 
-### 9.5 PageSettings 충돌 정책
+산출의 기준은 `contentArea` 가 아니라 **`pageSize.heightEmu` (페이지 전체 높이)** 입니다 — 페이지가 끝나는 지점이 곧 다음 페이지의 `(0, 0)` 이므로, margin 값과 무관하게 페이지 높이 합이 좌표계 이동량입니다. 자식 EphemeralPage 의 `pageSize` 는 부모 사본이므로 (I-EP2) 실질적으로 `anchor.pageSize.heightEmu × (1 + 자식 수)` 와 같습니다.
+
+본 산출은 §12.3 의 boundary metric 캐시에 의존하지 않습니다 — 필요한 값이 `pageSettings.pageSize` 뿐이라 캐시 hit / miss 와 무관합니다.
+
+### 9.5 PageSettings 충돌 정책 [계약]
 
 anchor 와 merged 의 PageSettings 가 다를 경우 **anchor 의 PageSettings 가 우선**되며 merged 의 PageSettings 는 합치기 결과에서 유실됩니다. 이는 사용자 의도가 "anchor 에 merged 의 흐름을 합친다" 이므로, 합쳐진 페이지가 anchor 의 시각 정체성을 유지하는 것이 자연스러운 해석입니다.
 
-PageSettings 차이로 인해 merged 의 paragraph 가 anchor 의 contentArea 안에 다른 방식으로 분배될 수 있습니다 (예: anchor 가 A4, merged 가 A5 였다면 합쳐진 anchor 의 A4 contentArea 에 모든 paragraph 가 다시 분배). cascading reflow (§9.3 Step 7) 가 이 재분배를 자동 처리합니다.
+PageSettings 차이로 인해 merged 의 paragraph 가 anchor 의 contentArea 안에 다른 방식으로 분배될 수 있습니다 (예: anchor 가 A4, merged 가 A5 였다면 합쳐진 anchor 의 A4 contentArea 에 모든 paragraph 가 다시 분배). merged 의 자식 EphemeralPage 는 staged 단계에서 anchor 의 pageSettings 사본으로 교체되고 (§9.3 Step 6), 이어지는 cascading reflow (§9.3 Step 9) 가 재분배를 완료합니다.
 
-### 9.6 cascading reflow
+### 9.6 cascading reflow [계약]
 
-§9.3 Step 7 에서 `reflowPermanentPage(combinedAnchor)` 를 호출합니다. anchor 의 paragraph 가 늘어났으므로:
+§9.3 Step 9 에서 `applyTextFlowChange(staged, setOf(anchor.id))` 를 호출합니다. combined anchor 의 paragraph 가 늘어났으므로:
 
-- anchor 자체의 contentArea 안에 fit 되지 않는 paragraph 는 자식 EphemeralPage 로 이동 (§4 자동 생성).
-- 기존 merged 의 자식 EphemeralPage 들은 combinedAnchor 의 자식 chain 의 일부로서 boundary 검증을 받음. 일부 자식이 합쳐진 분배에서 빈 범위로 수렴하면 §5 자동 소멸.
-- 필요 시 새 자식 EphemeralPage 가 추가 생성될 수 있음.
+- combined anchor 자체의 contentArea 안에 fit 되지 않는 char range 는 자식 EphemeralPage 로 분배됩니다 (§4 자동 생성).
+- anchor 측 / merged 측 자식 중 빈 char range 로 수렴한 것은 제거됩니다 (§5 자동 소멸).
+- 필요 시 새 자식 EphemeralPage 가 추가 생성됩니다.
 
-이 cascading 은 combinedAnchor 의 자식 chain 안에서만 발생하며, 다른 PermanentPage 에 영향 0.
+reflow 대상은 combined anchor 하나뿐이며, cascading 은 그 자식 chain 안에서만 발생합니다 (I-FP5 — 다른 PermanentPage 영향 0).
 
-### 9.7 atomicity / 실패 처리
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge` (Step 9), `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:applyTextFlowChange`.
 
-페이지 합치기는 atomic transaction 입니다. Step 1 ~ 6 중 어느 단계라도 invariant 위반 또는 예외 발생 시 `transaction.rollback()` 으로 모든 stage 변경이 폐기되고 `MergeFailureException` 이 throw 됩니다.
+### 9.7 atomicity / 실패 처리 [계약]
 
-**검증 항목** (Step 6 후 commit 전):
+합치기는 commit-or-throw 입니다. Step 1 ~ 6 의 staged 빌드 또는 Step 7 ~ 8 의 검증에서 예외가 발생하면 `MergeFailureException` 이 throw 되고 입력 `Document` 는 무변경으로 남습니다.
 
-| 검증 | 실패 조건 |
+**검증 항목** (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:validateMergeInvariants`):
+
+| 검증 | 수행 주체 |
 |------|----------|
-| I-D2 (`pages.first()` PermanentPage) | anchor 가 그대로 PermanentPage 잔존, merged 만 제거 |
-| I-D3 (모든 EphemeralPage 1 개의 부모) | merged 의 자식들이 combinedAnchor 의 자식으로 정확히 합류 |
-| I-D4 (`Document.pages` 순서 = `ephemeralPageIds` 순서) | combinedAnchor 직후 anchor 의 자식 chain + merged 의 자식 chain (순서 보존) |
-| I-PP3 / I-PP4 (자식 viewport coverage / 정렬) | combinedAnchor.flow.paragraphs 가 combinedAnchor 자체 + 자식 chain 의 viewport 들과 정확 일치, 자식 flowRange 정렬 |
-| I-FP5 (PermanentPage 흐름 격리) | 다른 PermanentPage 들과의 격리는 그대로 보존 (combinedAnchor 안에서만 paragraph 결합) |
+| 모델 관계 invariant 전체 (I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 등) | `DocumentValidator.validate(staged)` 단일 위임 |
+| combined anchor 존재 | 자체 검증 — staged 안 `combinedAnchorId` 위치의 페이지가 존재하며 `PermanentPage` 인가 |
+| merged 인스턴스 제거 | 자체 검증 — staged 안에 `removedMergedId` 가 남아 있지 않은가 |
 
-위반 시 `validateMergeInvariants` 가 예외를 throw 하여 catch → rollback.
+`MergeFailureException` 의 사용자 표면화 정책은 Editor 영역입니다.
 
-`MergeFailureException` 의 처리 정책은 Editor spec 영역.
-
-### 9.8 보조 데이터 타입
+### 9.8 보조 데이터 타입 [계약]
 
 ```kotlin
-/** 페이지 나누기 실패 시 throw. atomic transaction 의 모든 stage 변경이 폐기됨. */
+/** 페이지 나누기 실패 시 throw. staged Document 가 폐기되고 입력 Document 는 무변경. */
 class SplitFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
-/** 페이지 합치기 실패 시 throw. atomic transaction 의 모든 stage 변경이 폐기됨. */
+/** 페이지 합치기 실패 시 throw. staged Document 가 폐기되고 입력 Document 는 무변경. */
 class MergeFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 ```
 
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/exception/LayoutEngineExceptions.kt:SplitFailureException` / `:MergeFailureException` (격상의 `PromotionFailureException` 도 같은 파일).
+
 ---
 
-## 10. cursor / selection 위치 보존
+## 10. cursor / selection 위치 보존 [목표 설계]
 
-### 10.1 paragraph 위치 query (Editor → LayoutEngine)
+### 10.1 paragraph 위치 query (Editor → LayoutEngine) [목표 설계]
 
 LayoutEngine 은 (paragraphId, charOffset) → (PageId, RectEMU) 매핑을 expose 합니다. Editor 는 cursor 위치 변경 시 또는 reflow 직후 이 query 로 caret 의 실 화면 좌표를 갱신합니다.
 
@@ -1095,7 +1144,7 @@ fun resolveCaretPosition(
 
 `locateOffsetInLineLayout` 은 `ParagraphLineLayout.findLineIndexForOffset(charOffset)` 으로 line 인덱스 산출 후, line 안의 segment 들을 순회하면서 segment 의 누적 폭 + segment 안의 부분 폭 (`textMeasurement.measureTextWidth(format, text, segStart, charOffsetInSeg)`) 으로 X 좌표 산출.
 
-### 10.2 reflow 시 cursor 의 (paragraphId, charOffset) 보존 정책
+### 10.2 reflow 시 cursor 의 (paragraphId, charOffset) 보존 정책 [목표 설계]
 
 cursor 의 식별은 (paragraphId, charOffset) 으로 표현되며, paragraph 가 다른 EphemeralPage 로 이동하거나 부모 PermanentPage 와 자식 EphemeralPage 사이를 이동해도 (paragraphId, charOffset) 자체는 불변입니다 (paragraphId 는 ParagraphId 기반 — Reflow 가 paragraph 인스턴스 식별을 변경하지 않음).
 
@@ -1105,9 +1154,9 @@ selection 영역은 (startParagraphId, startCharOffset, endParagraphId, endCharO
 
 ---
 
-## 11. Hit Test
+## 11. Hit Test [목표 설계]
 
-### 11.1 (PageId, PointEMU) → (paragraph, run, charOffset)
+### 11.1 (PageId, PointEMU) → (paragraph, run, charOffset) [목표 설계]
 
 사용자 펜 / 터치 좌표가 텍스트 영역에 hit 했을 때 LayoutEngine 이 paragraph / run / char offset 매핑을 반환합니다.
 
@@ -1164,7 +1213,7 @@ fun hitTestText(
 
 `hitTestInLineLayout` 은 line 의 baselineOffset 을 기준으로 Y hit line 산출 후 line.segments 를 순회하면서 segment 의 누적 폭 안에 X 가 들어가는 segment 식별, 그 segment 안에서 `textMeasurement.breakText(...)` 로 charOffset 산출.
 
-### 11.2 (PageId, PointEMU) → PageElement (overlays, zOrder 역순)
+### 11.2 (PageId, PointEMU) → PageElement (overlays, zOrder 역순) [목표 설계]
 
 사용자 좌표가 자유 배치 element (`overlays`) 에 hit 했는지 검사합니다.
 
@@ -1188,7 +1237,7 @@ LayoutEngine 의 hit test 는 element 의 단순 bounds 검사만 수행합니�
 
 EphemeralPage 의 overlays 는 항상 emptyList (I-EP1) 이므로 EphemeralPage 의 hit test 는 항상 null 반환.
 
-### 11.3 통합 hit test 우선순위
+### 11.3 통합 hit test 우선순위 [목표 설계]
 
 Editor 의 일반적인 호출 패턴 (참고용):
 
@@ -1199,9 +1248,9 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 ---
 
-## 12. 캐싱 정책
+## 12. 캐싱 정책 [목표 설계]
 
-### 12.1 Paragraph.bounds / lineLayout 캐시
+### 12.1 Paragraph.bounds / lineLayout 캐시 [목표 설계]
 
 **키**: `ParagraphId` × `contentWidthEmu` (paragraph format / runs 변경 시 contentWidthEmu 가 같아도 무효화 필요 → 키에 paragraph 의 immutable hash 포함 권장).
 
@@ -1216,7 +1265,7 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | `pageSettings` 변경 (margins / pageSize) → contentWidthEmu 변경 | 해당 PermanentPage 의 모든 paragraph 캐시 |
 | `ITextMeasurement` 구현 변경 (DPI / 폰트 변경) | 전체 캐시 |
 
-### 12.2 Run baseline 캐시
+### 12.2 Run baseline 캐시 [목표 설계]
 
 **책임 위임**: Run baseline / 텍스트 높이 캐시는 LayoutEngine 자체가 보유하지 않습니다. `ITextMeasurement` 구현체 (Presentation Layer 의 `AndroidTextMeasurement`) 가 PaintPool / FontMetrics 단위로 자체 캐시를 관리하며, LayoutEngine 은 매 호출마다 `ITextMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 을 그대로 위임 호출합니다 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
 
@@ -1226,11 +1275,11 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 **무효화 트리거**: `ITextMeasurement` 구현체 자체의 정책 — 폰트 / DPI 변경 시. LayoutEngine 측은 별도 무효화 액션 불필요.
 
-### 12.3 Page boundary metric 캐시
+### 12.3 Page boundary metric 캐시 [목표 설계]
 
 **키**: `PageId`.
 
-**값**: `contentArea: RectEMU`, `computeFitRange` 결과 인덱스, paragraph 누적 Y 오프셋 list.
+**값**: `PageBoundaryMetric(pageId, contentArea, lastFitParaIndex, lastFitCharInPara, paragraphTopOffsets)` — §3.4 `computeFitRange` 의 char-level 결과 2종과 paragraph 누적 Y 오프셋 list 를 함께 보관합니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
 
 **무효화 트리거**:
 
@@ -1240,7 +1289,7 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | `flow.paragraphs` 변경 (PermanentPage) | 해당 PermanentPage + 모든 자식 EphemeralPage |
 | `flowRange` 변경 (EphemeralPage) | 해당 EphemeralPage |
 
-### 12.4 무효화 트리거 정리
+### 12.4 무효화 트리거 정리 [목표 설계]
 
 | 변경 | §12.1 | §12.2 | §12.3 |
 |------|:-----:|:-----:|:-----:|
@@ -1256,9 +1305,9 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 ---
 
-## 13. 인터페이스 (Kotlin 시그니처)
+## 13. 인터페이스 (Kotlin 시그니처) [계약]
 
-### 13.1 LayoutEngine interface
+### 13.1 LayoutEngine interface [계약]
 
 LayoutEngine 의 public API. Editor / Renderer 가 호출하는 진입점.
 
@@ -1391,8 +1440,33 @@ interface LayoutEngine {
 
     /** 캐시 전체 무효화. ITextMeasurement 구현 변경 / 폰트 변경 시 호출. */
     fun invalidateAllCaches()
+
+    // ===== legacy 호환 wrapper (전부 Deprecated) =====
+    // 내부 상태 `lastLayoutDocument` 에 의존하는 stateful API. 신규 호출자는 위의 Document 인자
+    // 시그니처를 사용한다.
+
+    /** @deprecated `layoutDocument(document)` 사용. 결과 Document 를 내부 상태에 저장. */
+    fun calculateLayout(document: Document)
+
+    /** @deprecated `document.pages` 직접 사용. */
+    fun getPages(): List<Page>
+
+    /** @deprecated paragraph bounds 산출은 PositionCalculator 담당. */
+    fun getParagraphBounds(paragraphId: ParagraphId): RectEMU?
+
+    /** @deprecated `document.pages` 합산 사용. */
+    fun getDocumentHeight(): Long
+
+    /** @deprecated `getLineLayout(document, paragraphId, contentWidthEmu)` 사용. */
+    fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout?
 }
 ```
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine`.
+
+**default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test 의 8 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, Document 를 반환하는 mutation (`promote` / `split` / `merge`) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다.
+
+**legacy wrapper 5종**은 `lastLayoutDocument` 내부 상태에 의존하므로 §1.3 의 "인스턴스 교체 (immutable replace)" 원칙과 성격이 다릅니다. `calculateLayout` 미호출 상태에서는 `getPages()` 가 빈 list, 나머지가 `null` / `0` 을 반환합니다. 신규 코드는 사용하지 않습니다.
 
 **보조 데이터 타입**:
 
@@ -1429,7 +1503,7 @@ data class TextHitResult(
 )
 ```
 
-### 13.2 LayoutEngineImpl (Domain Layer 위치)
+### 13.2 LayoutEngineImpl (Domain Layer 위치) [계약]
 
 LayoutEngine 의 표준 구현체. Domain Layer 에 위치하며, `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다.
 
@@ -1460,9 +1534,13 @@ data class LayoutCacheConfig(
 }
 ```
 
-### 13.3 ITextMeasurement interface (Presentation Layer 구현)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl`, `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LayoutCacheConfig.kt:LayoutCacheConfig`. Tier 1 / Tier 3 캐시 구현은 `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt:LineLayoutCache` / `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` 입니다.
 
-§2.1 의 시그니처와 동일. Domain Layer 에 정의, Presentation Layer 가 `AndroidTextMeasurement` 로 구현.
+### 13.3 ITextMeasurement interface (Presentation Layer 구현) [계약]
+
+§2.1 의 시그니처와 동일합니다. 인터페이스는 Domain Layer 에, 구현체는 Presentation Layer 에 있습니다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement`, `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`.
 
 ```kotlin
 interface ITextMeasurement {
@@ -1474,15 +1552,15 @@ interface ITextMeasurement {
 }
 ```
 
-### 13.4 ILineBreaker interface
+### 13.4 ILineBreaker interface [계약]
 
-paragraph 단위 line break 책임. LayoutEngineImpl 이 위임 호출.
+paragraph 단위 line break 책임. `LayoutEngineImpl` 이 Tier 1 캐시 miss 시 위임 호출합니다 (§12.1).
 
 ```kotlin
 interface ILineBreaker {
     /**
      * paragraph 의 line break 계산.
-     * @return ParagraphLineLayout (각 line 의 segments / lineHeight / baselineOffset / width)
+     * @return ParagraphLineLayout (각 line 의 segments / lineHeight / baselineOffset / width / endCharOffset)
      */
     fun calculateLineLayout(
         paragraph: Paragraph,
@@ -1491,41 +1569,47 @@ interface ILineBreaker {
 }
 ```
 
-기본 구현 `DefaultLineBreaker` 는 `ITextMeasurement.breakText` 만 사용해 Domain Layer 안에서 line break 산출. Presentation Layer 가 별도 line break 정책 (예: hyphenation, word-wrap 정책 차이) 을 적용할 경우 다른 구현체로 교체 가능.
+인터페이스는 Domain Layer 에 있으나 **유일한 production 구현체는 Presentation Layer 의 `AndroidLineBreaker`** 입니다 (알고리즘 §3.2.1). Domain Layer 안의 기본 구현체는 존재하지 않으며, Domain 단위 테스트는 mock 구현체를 주입합니다. hyphenation·word-wrap 정책의 다양화는 다른 `ILineBreaker` 구현체 주입으로 처리합니다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt:ILineBreaker`, `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker`.
+
+### 13.5 Inbound — 제공하는 API [계약]
+
+§13.1 의 public API 를 계약 요약으로 정리합니다. 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` 안 심볼입니다.
+
+| API | 계약 요약 | 코드 대응 |
+|---|---|---|
+| `layoutDocument(document)` | 문서 전체 layout + 자동 생성·소멸 결과 Document 반환 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` |
+| `applyTextFlowChange(document, changedPermanentPageIds, invalidatedParagraphIds)` | 지정 PermanentPage 만 reflow (자기 자식 chain 한정 cascading) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` |
+| `promote(document, ephemeralPageId, newOverlay)` | 격상 commit-or-throw (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` |
+| `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 commit-or-throw (§8.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` |
+| `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 인접 두 PermanentPage 결합 commit-or-throw (§9.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` |
+| `queryCursorPageLocalPosition(document, pageId, paragraphId, charOffset)` | 분할선 산출용 cursor Page-local 좌표 (§8.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:queryCursorPageLocalPosition` |
+| `resolveCaretPosition(document, paragraphId, charOffset)` | caret 의 (PageId, RectEMU, baseline) 산출 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
+| `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
+| `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
+| `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
+| `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
+| `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
+| `invalidateAllCaches()` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:invalidateAllCaches` |
+
+legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds` / `getDocumentHeight` / `getLineLayout(paragraphId)`) 은 §13.1 의 설명을 따릅니다 — 신규 호출자는 사용하지 않습니다.
 
 ---
 
-## 14. 책임 분배 (모델 / LayoutEngine / Editor / Renderer)
+## 14. 책임 분배 [위임]
 
-본 명세는 LayoutEngine 의 동적 알고리즘만 다룹니다. 모델 / Editor / Renderer 의 책임 경계는 다음과 같습니다.
+모듈 사이의 책임 분배는 본 문서가 정의하지 않습니다. 정본은 [Overview](/Docs/Overview) 의 모듈 지도입니다.
 
-| 책임 | 모델 | LayoutEngine | Editor | Renderer |
-|------|:----:|:------------:|:------:|:--------:|
-| 정적 클래스 구조 / invariant | O | - | - | - |
-| layout 계산 (line break / baseline / bounds) | - | O | - | - |
-| EphemeralPage 자동 생성 / 소멸 | - | O | - | - |
-| Reflow (paragraph 변경 시 cascading) | - | O | - | - |
-| 격상 (Promotion) atomic transaction | - | O | - | - |
-| 페이지 나누기 (Split) atomic transaction | - | O | - | - |
-| 페이지 합치기 (Merge) atomic transaction | - | O | - | - |
-| 격상 트리거 detection (overlays 추가 시점 감지) | - | - | O | - |
-| 페이지 나누기 / 합치기 사용자 액션 dispatch (paragraph 경계 정렬 포함) | - | - | O | - |
-| cursor / selection 상태 보유 | - | - | O | - |
-| cursor / selection 의 좌표 query | - | O (API 제공) | O (호출) | - |
-| Hit test 1차 매핑 (좌표 → paragraph / overlay) | - | O | - | - |
-| Hit test 2차 (element 안 정밀 hit) | - | - | - | (각 element 모듈) |
-| EMU → pixel 변환 (DPI 적용) | - | - | - | O |
-| paragraph + overlays 화면 합성 (zOrder) | - | - | - | O |
-| ITextMeasurement 플랫폼 구현 | - | - | - | O (Presentation Layer) |
-| `.dnote` 직렬화 / 역직렬화 | - | - | - | (Data Layer / Serializer) |
+본 문서는 자기 모듈이 **의존하는** API 를 §2.3 Outbound 로, **제공하는** API 를 §13.5 Inbound 로만 표현합니다.
 
 ---
 
-## 15. 본 명세의 범위
+## 15. 본 명세의 범위 [위임]
 
 본 문서는 **LayoutEngine 의 동적 알고리즘과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6)
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **Editor 호출 패턴 명세**: 격상 트리거 detection 시점 / 인스턴스 교체 프로토콜 / cursor 상태 보유 / Backspace 영향 범위 강제
 - **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성 / EMU → pixel 변환
 - **`.dnote` schema 직렬화 형식 명세**: sealed class discriminator / 식별자 raw 값 형식 / forward compatibility
@@ -1536,24 +1620,59 @@ interface ILineBreaker {
 
 ---
 
-## 16. 참고
+## 16. 참고 [위임]
 
-### 16.1 관련 코드 위치
+### 16.1 관련 코드 위치 [계약]
 
-| 모듈 | 절대 경로 |
-|------|-----------|
-| LayoutEngine 인터페이스 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` |
-| LayoutEngineImpl 구현체 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt` |
-| ITextMeasurement | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt` |
-| ILineBreaker | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt` |
-| 좌표 변환 SSoT | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
-| ParagraphLineLayout 모델 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt` |
+| 목적 | 경로 |
+|------|------|
+| LayoutEngine 인터페이스 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` |
+| LayoutEngineImpl 구현체 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt` |
+| ITextMeasurement 인터페이스 | `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt` |
+| ILineBreaker 인터페이스 | `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt` |
+| 좌표 변환 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
+| ParagraphLineLayout / LineInfo / LineSegment | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt` |
+| PageBoundaryMetric (Tier 3 캐시 값) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt` |
+| Tier 1 lineLayout 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt` |
+| Tier 3 boundary metric 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt` |
+| 캐시 설정 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LayoutCacheConfig.kt` |
+| 실패 예외 3종 | `app/src/main/java/com/starpiece/docunote/domain/layout/exception/LayoutEngineExceptions.kt` |
+| ITextMeasurement 구현 (Presentation) | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt` |
+| ILineBreaker 구현 (Presentation) | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt` |
+| staged Document 검증 위임 대상 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt` |
 
-본 명세의 인터페이스 시그니처는 Page-First 도메인 모델 도입 시점의 목표 설계입니다.
+### 16.2 관련 명세 [위임]
 
-### 16.2 관련 명세
+- [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 의 정적 구조와 invariant
 
-- [Domain Model Specification v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
+---
+
+## 17. 모듈 용어 [계약]
+
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|------|------|------|
+| fit 영역 | PermanentPage 의 contentArea 안에 들어가는 흐름의 끝 위치 `(lastFitParaIndex, lastFitCharInPara)`. 그 다음 char 부터 자식 EphemeralPage 로 넘어간다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRange` |
+| boundary 초과 | fit 영역의 끝이 `(paragraphs.size, 0)` 에 미치지 못하는 상태 — 자동 생성 트리거 (§4.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage` |
+| viewport | EphemeralPage 가 부모 흐름의 일부를 표시하는 창. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` 로 부모 흐름의 char range 만 가리킨다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage` |
+| cascading (연쇄) | 자동 생성 / 소멸 / reflow 가 한 PermanentPage 의 자식 chain 안에서 boundary 수렴까지 반복되는 것. 다른 PermanentPage 로 전파되지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:applyTextFlowChange` |
+| 격상 (Promotion) | EphemeralPage 가 PermanentPage 로 전환되는 것. PageId 는 승계된다 (§7) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote` |
+| staged Document | atomic 연산이 함수 local 에 빌드하는 후보 `Document`. 검증을 통과할 때만 반환되며, 실패 시 입력 Document 가 그대로 남는다 (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote` |
+| lineLayout | 한 paragraph 의 줄 분할 결과 (`lines` + `totalHeight`) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout` |
+| segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 `(run, startOffset, endOffset, widthEMU)` 로 표현한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineSegment` |
+| boundary metric | PageId 별 캐시 값 — contentArea + fit 영역 + paragraph 누적 Y 오프셋 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric` |
+| TextBlock-local EMU | contentArea 좌상단을 원점으로 하는 EMU 좌표. `Paragraph.bounds` / Run baseline 캐시가 쓰는 공간이며, Page-local 좌표는 `contentArea.top + bounds.top` 으로 얻는다 (§1.4 / §3.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt` |
+
+컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
+
+---
+
+## 18. 관련 ADR [위임]
+
+| ADR | 제목 | 본 문서와의 관계 |
+|---|---|---|
+| [ADR-0001](/Docs/Decisions/ADR-0001-클린아키텍처MVVM채택) | 클린 아키텍처 + MVVM 채택 | §1.3 의 Domain Layer 위치와 측정·줄바꿈 추상화 (인터페이스는 Domain, 구현은 Presentation) 의 근거 |
+| [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | §1.4 의 EMU 단위 규정과 변환 상수 SSoT 지정의 근거 |
+| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §8.5 overlay 분배와 §9.3 overlay 평행 이동이 전제하는 좌표 기준 |
 
 ---
 
