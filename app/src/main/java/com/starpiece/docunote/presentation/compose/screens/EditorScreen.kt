@@ -138,7 +138,7 @@ private val InputModeSaver = Saver<InputMode, String>(
  *
  * # 위치 — Presentation Layer
  *
- * 본 Saver 는 Presentation Layer ([com.starpiece.docunote.presentation.compose.screens.EditorScreen]
+ * 본 Saver 는 Presentation Layer ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]
  * 의 file-private val) 에 위치한다. Domain Layer 의 [PenConfig] 가 Compose Saveable runtime 에
  * 의존하지 않도록 분리 (Clean Architecture 정합 — Domain Layer 는 Android Framework 비의존).
  * Presentation Layer 의 [InputModeSaver] 와 동일 sibling pattern.

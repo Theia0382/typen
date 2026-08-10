@@ -132,7 +132,7 @@ class DesignPreviewChromeMockupGeneratorTest {
             chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT)
         // InsertTab.kt:207(페이지 나누기 뒤) · :230(갤러리 버튼 뒤) 대응.
         assertThat(Regex("chrome-divider").findAll(insertDefault).count()).isEqualTo(2)
-        // LayoutTab.kt:91(용지 드롭다운 뒤) · :128(방향 세그먼트 뒤) 대응.
+        // LayoutTab.kt:115(용지 드롭다운 뒤) · :152(방향 세그먼트 뒤) 대응.
         assertThat(Regex("chrome-divider").findAll(layoutDefault).count()).isEqualTo(2)
         assertThat(html).doesNotContain("chrome-icon-btn--active")
     }

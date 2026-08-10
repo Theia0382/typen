@@ -532,7 +532,7 @@ class DesignPreviewCssTypographyPairGateTest {
         /**
          * 실 앱이 `maxLines=1`/`singleLine=true`/hug-content 로 애초에 줄바꿈을 만들지 않는 4종
          * (card-meta — `LibraryItemCard.kt:242-244`·`:331-344` / textfield·dropdown —
-         * `LayoutTab.kt:242-246`·`:293-297`·`:423-432` / shape-btn — `InsertTab.kt:722-742`).
+         * `LayoutTab.kt:305-309`·`:363-367`·`:520-529` / shape-btn — `InsertTab.kt:722-742`).
          * `overflow-wrap: anywhere` 는 좁은 폭에서 브라우저 자연 줄바꿈을 실제로 일으켜 이
          * 1줄 전제와 어긋났으므로, 이 4종은 `overflow-wrap: anywhere` 요구 대신
          * `white-space: nowrap` 요구로 **대체**된다([varBranchViolation] nowrap 분기,

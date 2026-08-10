@@ -31,27 +31,25 @@ import kotlinx.serialization.Serializable
  * - **LETTER**: 8.5 × 11 inch = 7,772,400 × 10,058,400 EMU
  * - **LEGAL**: 8.5 × 14 inch = 7,772,400 × 12,801,600 EMU
  *
- * # 호환성 정책 (기존 .dnote)
+ * # 비영속 정책 (v2 는 preset 을 저장하지 않는다)
  *
- * `.dnote` 직렬화 형식은 [com.starpiece.docunote.domain.document.model.PageSettings] 의
- * `pageWidth`, `pageHeight` (Int EMU) 와 `preset` (enum SerialName) 을 모두 저장합니다.
+ * `.dnote` 직렬화 형식(v2)은 [com.starpiece.docunote.domain.document.model.PageSettings] 의
+ * `pageSize.widthEmu` / `pageSize.heightEmu` (Long EMU) 만 저장합니다. 본 enum 을 가리키는
+ * `preset` 필드는 `PageSettings` 시그니처에 존재하지 않습니다 — preset 선택은 문서에 영속되지
+ * 않고, Presentation 이 로드 시점마다 [fromDimensions] 로 현재 크기와 일치하는 라벨을
+ * 다시 판정합니다 (재로드하면 파생 판정으로 되돌아감).
  *
- * **시나리오**: 저장된 `preset.widthEMU` 와 다른 EMU 로 만들어진 .dnote 가 로딩되는 경우
- * 1. 직렬화된 `pageWidth`, `pageHeight` (Int EMU) 는 그대로 복원됨
- * 2. 직렬화된 `preset` enum 은 enum 값 그대로 복원됨 (SerialName 매칭)
- * 3. `pageWidth` 와 `preset.widthEMU` 가 불일치하는 상태가 발생할 수 있음
- * 4. 이 불일치는 `preset` 필드를 SSoT 로 신뢰하는 코드와 `pageWidth/pageHeight` 를
- *    SSoT 로 신뢰하는 코드에서 다른 결과를 낼 수 있음 (pageWidth/Height 를 SSoT 로 권장)
+ * `@Serializable`/`@SerialName` 애노테이션(entry 별 부착 상태 — 아래 참조)은 v1 잔재로
+ * 남아 있으나, 이를 참조하는 직렬화 필드가 0 건이라 실질 wire 계약은 성립하지 않습니다
+ * (`data/`·`application/` grep 실측 — 애노테이션 자체의 제거는 본 문서 정정과 별개 정리 대상).
  *
- * **권장 방어 패턴** (호출자 책임):
- * - 페이지 크기 계산 시 `PageSettings.pageWidth/pageHeight` 를 우선 사용
- * - `PageSettings.preset` 은 UI 표시 라벨 / preset 변경 감지 용도로 한정
- * - 또는 [fromDimensions] 로 EMU 기반 preset 자동 감지 → 매칭되지 않는 EMU 는 [CUSTOM] 으로 fallback
+ * 저장된 `pageSize` 가 어떤 프리셋의 EMU 와도 일치하지 않으면 [fromDimensions] 는
+ * [CUSTOM] 으로 fallback 합니다.
  *
  * **시각적 영향**:
  * - 신규 .dnote: 정확한 ISO/ANSI 값으로 저장 → 정상
- * - 기존 .dnote (LETTER/LEGAL/B5 사용): `pageWidth/pageHeight` 가 SSoT 인 경우 페이지 크기 동일 보존
- *   (단, [fromDimensions] 호출 시 [CUSTOM] 반환 — 시각 결과는 동일)
+ * - 기존 .dnote (LETTER/LEGAL/B5 사용): `pageSize.widthEmu/heightEmu` 가 항상 그대로 보존되므로
+ *   페이지 크기 자체는 동일 (단, [fromDimensions] 가 [CUSTOM] 을 반환하면 표시 라벨만 바뀜)
  * - 사용자가 명시적으로 LETTER/LEGAL/B5 preset 재선택 시 정확한 ISO/ANSI 값이 적용됨
  *
  * # 향후 작업

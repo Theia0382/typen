@@ -29,7 +29,7 @@ object CoordinateSystem {
     //
     // 호출처:
     // - PageSizePreset.kt — 표준 용지 EMU 산출 (KDoc 산출 공식)
-    // - PageSettings.companion (TextFormat.kt) — EMU_PER_MM 위임
+    // - mm 단위 표시 변환 — Presentation LayoutTab.kt 가 파일 범위 private val 로 위임 참조
     // - ImageEngineImpl.kt — EMU_PER_INCH 위임
     // - ViewportState.dummy() — EMU_PER_INCH 산출 KDoc
     // - AndroidTextMeasurement(dpi) — pixel→EMU 변환 시 DPI 사용
@@ -57,8 +57,7 @@ object CoordinateSystem {
     /**
      * 1 mm = 36,000 EMU = [EMU_PER_CM] / 10
      *
-     * [com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM]
-     * 가 자체 보유하던 magic 36_000 을 EMU SSoT 로 통합한 const.
+     * PageSettings 가 한때 자체 보유하던 magic 36,000 을 본 EMU SSoT 로 통합한 const다.
      *
      * Kotlin `const val` 의 컴파일 타임 산술 평가 정책상 `EMU_PER_CM / 10` 표현이
      * 다른 `const val Int` 정의에 사용 가능하며, 본 const 는 그 산출값을 명시한다.
@@ -71,13 +70,12 @@ object CoordinateSystem {
      *
      * # 호출처
      *
-     * - [com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM] —
-     *   본 const 위임
+     * Presentation LayoutTab 이 mm 표시 변환에 본 const 를 위임 참조한다 (파일 범위
+     * private val).
      *
      * **단위**: EMU/mm
      *
      * @see EMU_PER_CM
-     * @see com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM
      */
     const val EMU_PER_MM: Int = EMU_PER_CM / 10
 

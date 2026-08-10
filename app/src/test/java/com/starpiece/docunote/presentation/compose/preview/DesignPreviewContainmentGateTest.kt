@@ -172,7 +172,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
          * 탭 마커 토큰 — 생성기가 emit 하는 `<section class="stage...">` 마커 클래스 중 이
          * 두 토큰(`stage--tab-insert`/`stage--tab-layout`)을 가진 스테이지만 대상이다.
          * INSERT/LAYOUT 탭은 실 앱 소스에 `verticalScroll` 이 있어(`InsertTab.kt:184` ·
-         * `LayoutTab.kt:72`) 실기기에서는 콘텐츠가 패널 예산을 넘으면 스크롤되고 잘리지
+         * `LayoutTab.kt:96`) 실기기에서는 콘텐츠가 패널 예산을 넘으면 스크롤되고 잘리지
          * 않는다 — 이 정적 목업은 스크롤을 재현하지 않아 flat 레이아웃이 예산을 넘는 것이
          * 정상이므로, 그 하위 박스에 한해 검사를 면제한다(수평·기점 하한 검사는 전 탭·전
          * 프로파일 유지). HOME/DRAW 탭은 실 소스에 스크롤이 없어 5밀도 전건 검사 대상으로
