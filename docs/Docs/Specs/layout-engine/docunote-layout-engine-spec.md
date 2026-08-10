@@ -1684,6 +1684,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0001](/Docs/Decisions/ADR-0001-클린아키텍처MVVM채택) | 클린 아키텍처 + MVVM 채택 | §1.3 의 Domain Layer 위치와 측정·줄바꿈 추상화 (인터페이스는 Domain, 구현은 Presentation) 의 근거 |
 | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | §1.4 의 EMU 단위 규정과 변환 상수 SSoT 지정의 근거 |
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §8.5 overlay 분배와 §9.3 overlay 평행 이동이 전제하는 좌표 기준 |
+| [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | `PageSizePreset`/`MarginPreset` 이 페이지 크기·여백의 **표시 라벨 파생**만 담당하고 도메인 `PageSettings` 에 preset 필드를 두지 않는 근거 — 프리셋 선택 의도는 Presentation 이 보유한다 |
 
 ---
 

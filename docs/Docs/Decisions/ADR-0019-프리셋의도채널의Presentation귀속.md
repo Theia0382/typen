@@ -12,7 +12,7 @@
 
 `PageSizePreset`/`MarginPreset` 은 페이지 크기·여백의 표시 라벨을 파생하는 Presentation 전용 enum 이다. `PageSettings`(v2 Page-First 도메인 모델)는 `pageSize`/`margins`/`orientation` 3 필드만 가지며 두 enum 을 가리키는 `preset` 필드를 두지 않는다 — 사용자가 고른 프리셋 "의도"는 문서에 영속되지 않고, Presentation 이 현재 크기/여백 값으로부터 매번 다시 판정(`fromDimensions`/`fromMargins`)한다.
 
-이 설계가 명시적으로 결정된 시점은 `DOCUNOTE-203` Iteration 10 이다. 당시 LAYOUT 탭 프리뷰 채널 검증 중 "CUSTOM 프리셋에 도달할 수 없다"는 결함(I10-29)이 발견됐고, 원인은 정확히 이 설계의 귀결이었다 — Presentation 이 파생값만 표시하고 명시 상태를 갖지 않아, 사용자가 "사용자 정의"를 골라도 다음 재구성에서 파생 판정이 그 선택을 즉시 덮어썼다. `DOCUNOTE-203` 은 수정 **방향**(D138=A)만 확정하고 실 코드 변경은 후속 이슈로 미뤘으며, `DOCUNOTE-219` 가 그 후속 이슈로서 Presentation `rememberSaveable` 명시 preset 상태를 실제로 구현했다.
+이 설계가 명시적으로 결정된 시점은 `DOCUNOTE-203` Iteration 10 이다 (결정 원문 D138 — [Iteration10 원장 30항목 원인규명 Investigation](/Worklogs/Archive/202608/02/013450-DOCUNOTE-203-architect-Iteration10-원장30항목원인규명-Investigation) §5.6). 당시 LAYOUT 탭 프리뷰 채널 검증 중 "CUSTOM 프리셋에 도달할 수 없다"는 결함(I10-29 — 같은 Worklog §5.6)이 발견됐고, 원인은 정확히 이 설계의 귀결이었다 — Presentation 이 파생값만 표시하고 명시 상태를 갖지 않아, 사용자가 "사용자 정의"를 골라도 다음 재구성에서 파생 판정이 그 선택을 즉시 덮어썼다(근본 원인 실측: [DOCUNOTE-219 Investigation](/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Investigation-01-LayoutTab사용자정의프리셋도달불가조사) §4.3). `DOCUNOTE-203` 은 수정 **방향**(D138=A)만 확정하고 실 코드 변경은 후속 이슈로 미뤘으며([Iteration10 오라클정정모델폐쇄설계 Planning](/Worklogs/Archive/202608/02/161453-DOCUNOTE-203-architect-Iteration10-오라클정정모델폐쇄설계-Planning) D138 행), `DOCUNOTE-219` 가 그 후속 이슈로서 Presentation `rememberSaveable` 명시 preset 상태를 실제로 구현했다 (commit `7f05ff1d`).
 
 ## Decision Drivers
 
@@ -35,7 +35,7 @@
 - (+) `PageSettings` v2 최소 시그니처 규약과 `.dnote` 스키마가 무변경으로 유지된다
 - (+) 도메인 순수성 유지 — preset 은 UI 표시 문제이지 문서 데이터가 아니다
 - (−) **수용된 비용**: preset 선택은 `.dnote` 왕복을 넘지 못한다(저장 필드가 없으므로). 문서를 저장했다 다시 열면 명시 선택은 사라지고 파생 판정으로 되돌아간다 — 이 한계는 대안 B/C 기각과 함께 의도적으로 받아들인 것이며, 재로드 후 복원 요구는 이 결정과 정면으로 모순된다
-- (−) Presentation 이 명시 상태를 갖지 않으면(구현 누락) 정확히 `DOCUNOTE-219` 버그가 재발한다 — 이 결정을 모르는 채 관련 코드를 수정하면 같은 결함을 다시 만들 위험이 있다. 완화책: 관련 KDoc(`PageSizePreset`/`MarginPreset`)에 비영속 정책을 명문화(`DOCUNOTE-219` Stage 4)하고, 회귀 테스트(`LayoutTabPresetDropdownTest`)로 UI 상호작용 경로를 고정했다
+- (−) Presentation 이 명시 상태를 갖지 않으면(구현 누락) 정확히 `DOCUNOTE-219` 버그가 재발한다 — 이 결정을 모르는 채 관련 코드를 수정하면 같은 결함을 다시 만들 위험이 있다. 완화책: 관련 KDoc(`PageSizePreset`/`MarginPreset`)에 비영속 정책을 명문화(commit `5e60def8`)하고, 회귀 테스트(`LayoutTabPresetDropdownTest`)로 UI 상호작용 경로를 고정했다(commit `1caaeab4` 최초 작성 → `7f05ff1d`·`9ce8a2b1` 확장)
 
 ## 근거 기록
 
