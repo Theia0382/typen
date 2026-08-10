@@ -34,6 +34,10 @@ import org.robolectric.annotation.Config
  * 없어 값 채널 콜백(`onPageSettingsChanged`)은 발화하지 않는다 — 클릭이 실제로 핸들러를
  * 구동했는지는 상태 갱신 콜백으로 판정한다.
  *
+ * **측정 이력**: 최초 실측은 드롭다운 콜백의 상태/값 결선 분리 이전 코드에서 수행했고, 분리
+ * 이후 CUSTOM 축의 오라클을 `onMarginPresetSelected` 발화 확인으로 교정했다 — 매체 판정의
+ * 결론(`ExposedDropdownMenuBox` 3단이 이 환경에서 재현된다)은 두 시점 모두 동일하다.
+ *
  * [dropdownAxisPositiveControlSelectingNonCustomItemAppliesPresetValue] 는 CUSTOM 이 아닌
  * 일반 프리셋("좁게") 선택이 실제 값 변환을 동반한 콜백을 발화하는지 확인하는 통제 실험이다
  * — CUSTOM 단독 테스트만으로는 "클릭이 아무 결과나 만들면 통과"하는 공허 통과 가능성을
@@ -67,17 +71,23 @@ import org.robolectric.annotation.Config
  * **판정: ① 실 조작 경로 확정** — 축 1·축 2 모두 폴백 없이 1급 매체(`performClick` /
  * `performTextReplacement` + 실 포커스 이동)로 GREEN 이다(축 2 는 mount 잡음을 baseline
  * 보정으로 격리한 뒤 GREEN). [LayoutTabPresetDropdownTest] 는 본 pre-probe 와 동일한 매체
- * (텍스트 식별 대신 [LayoutTabTestTags] 태그 식별로 전환)로 G1·G2·G3 를 작성하며, G2 는 이
- * mount 잡음을 baseline 보정으로 동일하게 흡수한다.
+ * (텍스트 식별 대신 [LayoutTabTestTags] 태그 식별로 전환)로 회귀 가드를 작성한다.
+ *
+ * 다만 mount 잡음의 처리 방식은 가드마다 다르다 — 회귀 가드의 G2 는 카운트 오라클을 쓰지
+ * 않고 **최종 emit 값 단언**으로 잡음을 우회하며(마지막 S-L 단언만 직전 카운트 대비 증분을
+ * 본다), "CUSTOM 이 값 채널을 발화하지 않는다" 는 사실은 필드가 mount 되지 않는 관측 전용
+ * 배선(G1-b)으로 격리해 잰다.
  *
  * # 테스트 환경
  *
  * `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
  * qualifiers = "w1280dp-h800dp-land")` — 형제 규약(`InsertTabSliderCommitTest.kt:62-67`) 동형.
  * [LayoutTab] 을 240dp 툴바 폭으로 단독 호스팅한다(호스팅 선례
- * `InsertTabSliderCommitTest.kt:104-110`). 노드 식별은 태그 신설(Step 1.3) 이전이므로 아직
- * 텍스트 매칭(`onNodeWithText` — `SemanticsProperties.Text`·`EditableText` 겸용, 형제 선례
- * `RenameDialogTest.kt`)을 쓴다.
+ * `InsertTabSliderCommitTest.kt:104-110`). 노드 식별은 **의도적으로** 텍스트 매칭
+ * (`onNodeWithText` — `SemanticsProperties.Text`·`EditableText` 겸용, 형제 선례
+ * `RenameDialogTest.kt`)을 쓴다 — 본 파일의 목적은 매체(Popup 컴포즈·클릭 전달·포커스 커밋)
+ * 자체를 태그 도입 여부와 무관하게 실증하는 것이다. 태그 오라클 기반 회귀 가드는
+ * [LayoutTabPresetDropdownTest] 가 담당한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")

@@ -341,7 +341,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     // PSP-4: 보정 전 EMU 호환성
     //
     // 시나리오:  보정 전에 만들어진 .dnote 가 보정 후 코드에서 로딩되는 경우
-    // - PageSettings.pageWidth/pageHeight 는 Int 그대로 복원됨 (시각 영향 없음)
+    // - PageSettings.pageSize(widthEmu/heightEmu, Long) 는 그대로 복원됨 (시각 영향 없음)
     // - fromDimensions() 호출 시 보정 전 EMU 는 CUSTOM 으로 fallback
     // ─────────────────────────────────────────────────────────────────────────
 

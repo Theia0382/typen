@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
@@ -31,16 +32,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1(AC1)·G2(AC1 괄호)·G3(AC2)·
- * G4(D3-(i) clamp UI 경유)·T4(탭 전환 상태 생존).
+ * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1·G1-b(AC1)·G2(AC1 괄호)·G3(AC2)·
+ * G4·G5-a·G5-b(D3 clamp 결선 UI 경유)·T4(탭 전환 상태 생존).
  *
- * # G1 v2 — 여백 "사용자 정의" 선택 (AC1)
+ * # G1 / G1-b — 여백 "사용자 정의" 선택 (AC1)
  *
- * 신규 파라미터(`selectedMarginPreset`/`onMarginPresetSelected`)를 실 화면 결선과 동형으로
- * 하네스에 결선한 상태에서, 앵커 클릭 → CUSTOM 항목 클릭 → mm 필드 4종 노출 + 앵커
- * "사용자 정의" 표시를 단언한다. CUSTOM 은 값 공간에 대응점이 없어 `onPageSettingsChanged`
- * 가 발화하지 않는다 — 상태 갱신(`onMarginPresetSelected`)만으로 게이트가 열림을
- * 추가 단언한다(dispatch 경로 미진입).
+ * G1 은 신규 파라미터(`selectedMarginPreset`/`onMarginPresetSelected`)를 실 화면 결선과
+ * 동형으로 결선한 하네스에서 앵커 클릭 → CUSTOM 항목 클릭 → mm 필드 4종 노출 + 앵커
+ * "사용자 정의" 표시 + 문서 값 무변동을 단언한다.
+ *
+ * G1-b 는 "CUSTOM 이 값 채널 콜백 자체를 발화하지 않는다"(드롭다운 콜백의 상태/값 결선
+ * 분리)를 따로 격리해 잰다 — 명시 상태를 되돌리지 않는 관측 전용 배선을 쓰는 이유는 필드
+ * mount 시의 `onFocusChanged` 잡음(4회 무변경 commit)과 CUSTOM 의 항등 반환이 겹쳐 통상
+ * 하네스에서는 이 사실이 관측 불가능하기 때문이다.
  *
  * # G2 — CUSTOM sticky + "보통" 재선택으로만 이탈 (AC1 괄호, S-L)
  *
@@ -59,12 +63,16 @@ import org.robolectric.annotation.Config
  * 용지 문서의 앵커 표시("사용자 정의") 유지·열거 부재 동시 성립(P7 — 열거 필터 1줄이
  * 앵커 표시까지 건드리지 않았음을 같은 테스트가 고정한다)을 단언한다.
  *
- * # G4 — clamp 결선의 UI 경유 가드 (D3-(i))
+ * # G4 / G5-a / G5-b — clamp 결선의 UI 경유 가드 (D3 (i)(ii)(iii))
  *
- * A5 용지(148 × 210mm) + 명시 CUSTOM 하네스에서 좌측 100mm 를 먼저 commit 하면(기본
- * 40mm 우측 대비 합 140mm < 148mm 로 무보정 통과) 이어서 우측 100mm 를 commit 할 때
- * 편집 면(우측) clamp 가 `148mm - 100mm - 1EMU = 1,727,999 EMU` 로 절사한다 — 예외 없이
- * 최종 emit 의 `margins.right` 가 이 리터럴과 일치함을 단언한다.
+ * G4 는 (i) mm 직접 commit 경로다. A5 용지(148 × 210mm) + 명시 CUSTOM 하네스에서 좌측
+ * 100mm 를 먼저 commit 하면(기본 40mm 우측 대비 합 140mm < 148mm 로 무보정 통과) 이어서
+ * 우측 100mm 를 commit 할 때 편집 면(우측) clamp 가 `148mm - 100mm - 1EMU = 1,727,999 EMU`
+ * 로 절사한다 — 예외 없이 최종 emit 의 `margins.right` 가 이 리터럴과 일치함을 단언한다.
+ *
+ * G5-a/G5-b 는 (ii) 용지 프리셋 / (iii) 여백 프리셋 적용의 **호출부** 를 메뉴 항목 실클릭으로
+ * 고정한다. 함수 내부의 clamp 호출은 `LayoutTabMarginClampTest`(T5)가 직접 단언하지만,
+ * 호출부를 인라인 `copy` 로 되돌리는 회귀는 T5 로 검출되지 않는다.
  *
  * # T4 — 탭 전환 상태 생존
  *
@@ -78,6 +86,14 @@ import org.robolectric.annotation.Config
  * 드롭다운 앵커·메뉴 항목은 [LayoutTabTestTags] 상수로만 식별한다 — 앵커 표시값·항목
  * 라벨에서 "사용자 정의" 가 3중으로 중복되어 텍스트 단독 식별은 노드 오귀속 위험이 있다.
  * mm 필드 4종은 예외로 라벨 텍스트("상단"/"하단"/"좌측"/"우측", [LayoutTab] 내 유일)를 쓴다.
+ *
+ * # 조작 규약 — `performScrollTo`
+ *
+ * [LayoutTab] 본문 노드(앵커 2종·mm 필드 4종)는 조작 전 `performScrollTo()` 로 뷰포트에
+ * 들여놓는다 — 형제 규약과 동형이며, 명시 CUSTOM 상태에서 mm 필드 4개가 상시 노출돼 콘텐츠
+ * 높이가 늘어나는 이 화면에서 특히 필요하다. **드롭다운 메뉴 항목은 예외** 다: 항목은
+ * `Popup` 안에 컴포즈되어 [LayoutTab] 의 `verticalScroll` 조상 밖에 있으므로
+ * `performScrollTo()` 가 성립하지 않는다. 탭 라벨("HOME"/"LAYOUT") 도 같은 이유로 제외한다.
  *
  * # 테스트 환경
  *
@@ -97,21 +113,32 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * 내부에서 `remember` 로 소유**해 [LayoutTab] 의 파라미터가 매 커밋마다 실제로
      * 재구독·재구성되도록 한다 — 외부에서 값만 캡처해 넘기면(구독 없는 plain 파라미터) 콜백이
      * 발화해도 컴포저블이 갱신을 관측하지 못해 다단계 순차 commit(G2)이 매번 최초 seed
-     * 스냅샷을 기준으로 재계산되는 "last write wins" 결함을 낳는다(디버그 스파이크로 격리
-     * 확인 — 하네스 결함이며 프로덕션 결함이 아니다).
+     * 스냅샷을 기준으로 재계산되는 "last write wins" 로 앞선 커밋이 유실된다.
      *
-     * `onPageSettingsChanged` 결선은 실 화면 결선과 동형으로 값-무변동 guard 를 포함한다
-     * ([newSettings] 이 현재 `settings` 와 구조적으로 같으면 state 갱신도 [onDispatched]
-     * 통지도 생략한다) — 이 하네스의 [onDispatched] 가 실 화면의 dispatch 발화 여부와
-     * 동등하게 관측된다.
+     * 이 유실은 **액션 사이 recomposition flush 부재라는 측정 조건 문제**로 격리 확인됐다
+     * (디버그 스파이크). 프로덕션의 `onCommit` 클로저도 컴포지션 스코프의 `margins` 를
+     * 캡처하는 동형 구조이므로 "실 사용에서는 절대 일어나지 않는다" 고 단정하지 않는다 —
+     * 사람의 입력 속도(필드 간 포커스 이동마다 프레임이 넘어간다)에서 재현되는지는 이
+     * 하네스가 판정할 수 있는 범위 밖이며 미확인이다.
+     *
+     * `onPageSettingsChanged` 결선은 실 화면 결선과 동형으로 값-무변동 guard 를 포함한다 —
+     * 다만 그 guard 는 **실 화면 P1 guard(EditorScreen)의 replica** 이지 프로덕션 코드가
+     * 아니다. 따라서 두 관측 채널을 분리해 노출한다:
+     * - [onRawInvoked] — guard **이전**, `onPageSettingsChanged` 콜백이 호출된 사실 자체.
+     *   "CUSTOM 이 dispatch 경로에 진입하지 않는다"(G1)는 [LayoutTab] 의 결선 분리를 재는
+     *   유일한 채널이다(guard 뒤에서 세면 CUSTOM 의 항등 반환에 가려 pre-fix 코드에서도
+     *   0 이 나온다 — false-green).
+     * - [onDispatched] — guard 를 통과해 값이 실제로 바뀐 발화. 실 화면에서 명령이
+     *   dispatch 되는 조건과 동등하다.
      *
      * @param seedPreset 명시 여백 프리셋 초기 상태. `null` 은 의도 미주입(파생 판정만).
-     * @param onDispatched 값이 실제로 바뀌어 guard 를 통과한 `onPageSettingsChanged` 발화마다
-     *   전달받는 캡처 콜백(assert 용) — 값 무변동 호출은 이 콜백에 도달하지 않는다.
+     * @param onRawInvoked guard 이전의 원시 콜백 호출마다 전달받는 캡처 콜백(assert 용).
+     * @param onDispatched 값이 실제로 바뀌어 guard 를 통과한 발화마다 전달받는 캡처 콜백.
      */
     private fun hostLayoutTab(
         seed: PageSettings,
         seedPreset: MarginPreset? = null,
+        onRawInvoked: (PageSettings) -> Unit = {},
         onDispatched: (PageSettings) -> Unit = {}
     ) {
         composeRule.setContent {
@@ -121,6 +148,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                 LayoutTab(
                     currentPageSettings = settings,
                     onPageSettingsChanged = { newSettings ->
+                        onRawInvoked(newSettings)
                         if (newSettings != settings) {
                             settings = newSettings
                             onDispatched(newSettings)
@@ -143,11 +171,13 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     // ===== G1 — AC1 =====
 
     @Test
-    fun `G1 v2 selecting CUSTOM margin preset reveals mm fields, updates anchor, and dispatches nothing`() {
+    fun `G1 v2 selecting CUSTOM margin preset reveals mm fields and updates anchor`() {
         var dispatchCount = 0
         hostLayoutTab(PageSettings(), onDispatched = { dispatchCount++ })
 
-        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performClick()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "CUSTOM").performClick()
         composeRule.waitForIdle()
@@ -166,12 +196,54 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .that(anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR))
             .isEqualTo("사용자 정의")
 
+        // CUSTOM 선택은 문서 값을 바꾸지 않는다. 이 단언의 검출 범위는 "값 변경 없음" 까지다
+        // — "값 채널 콜백 자체가 발화하지 않는다"(결선 분리)는 mount 잡음에 가려 이 하네스에서
+        // 측정할 수 없으므로 [G1b] 가 격리해 잰다.
         assertWithMessage(
-            "CUSTOM 은 값 공간에 대응점이 없어 onPageSettingsChanged 가 발화하지 않아야 " +
-                "한다(dispatch 경로 미진입) — 실제 발화 횟수=$dispatchCount"
+            "CUSTOM 선택이 문서 값을 변경했다(값 공간에 대응점이 없어 무변동이어야 한다) — " +
+                "실제 dispatch 횟수=$dispatchCount"
         )
             .that(dispatchCount)
             .isEqualTo(0)
+    }
+
+    /**
+     * G1-b — CUSTOM 선택이 **값 채널 콜백 자체를 발화하지 않는다**(드롭다운 콜백의 결선 분리).
+     *
+     * 명시 상태를 되돌리지 않는 관측 전용 배선이다 — `selectedMarginPreset` 이 계속 `null`
+     * 이라 CUSTOM 을 눌러도 mm 필드가 mount 되지 않고, 따라서 `MarginInputFields` mount 시의
+     * `onFocusChanged` 잡음(필드 4개가 즉시 무변경 commit 을 1회씩 발화 — pre-probe 실측)이
+     * 섞이지 않는다. 이 격리가 없으면 수정 전 코드
+     * (`onPageSettingsChanged(applyMarginPreset(CUSTOM))`)의 발화가 CUSTOM 의 항등 반환 때문에
+     * 값-무변동 guard 뒤에서 사라져, guard 통과 카운트로는 pre/post 를 구분할 수 없다.
+     */
+    @Test
+    fun `G1b CUSTOM selection does not invoke the value channel callback at all`() {
+        val rawInvocations = mutableListOf<PageSettings>()
+        composeRule.setContent {
+            DocunoteTheme {
+                LayoutTab(
+                    currentPageSettings = PageSettings(),
+                    onPageSettingsChanged = { rawInvocations += it },
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "CUSTOM 항목 선택이 값 채널(onPageSettingsChanged)을 발화했다 — 드롭다운 콜백이 " +
+                "상태 갱신과 값 dispatch 를 분리하지 않았다 — 실제 발화=$rawInvocations"
+        )
+            .that(rawInvocations)
+            .isEmpty()
     }
 
     // ===== G2 — AC1 괄호 =====
@@ -187,31 +259,31 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         hostLayoutTab(seed, seedPreset = seedPreset) { emitted += it }
 
         // 전제 — 720,000 EMU 는 어느 프리셋에도 매칭되지 않아 CUSTOM 파생, 필드 이미 노출
-        composeRule.onNodeWithText("상단").assertExists()
+        composeRule.onNodeWithText("상단").performScrollTo().assertExists()
 
         // 4면 순차 commit — 각 필드 교체 후 다음 필드 클릭으로 포커스 이탈(=commit).
         // 각 단일 액션 직후 waitForIdle 로 recomposition 을 완전히 flush 한다 —
         // replace/click 을 waitForIdle 없이 묶으면 onCommit 클로저가 이전 커밋 반영 전
-        // margins 스냅샷을 캡처해 "last write wins" 로 앞선 커밋이 유실된다(디버그 스파이크로
-        // 격리 확인, 프로덕션 결함이 아니라 액션 사이 flush 부재였다).
-        composeRule.onNodeWithText("상단").performTextReplacement("40")
+        // margins 스냅샷을 캡처해 "last write wins" 로 앞선 커밋이 유실된다(측정 조건 문제 —
+        // 하네스 KDoc 참조).
+        composeRule.onNodeWithText("상단").performScrollTo().performTextReplacement("40")
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("하단").performClick()
+        composeRule.onNodeWithText("하단").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("하단").performTextReplacement("40")
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("좌측").performClick()
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("좌측").performTextReplacement("40")
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("우측").performClick()
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("우측").performTextReplacement("40")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performClick()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // ① commit 실발생 증명 (vacuous 방지) — 최종 margins 가 NORMAL 동치 독립 리터럴
@@ -222,12 +294,12 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .that(emitted.last().margins)
             .isEqualTo(PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L))
 
-        // ② mm 라벨 4종 유지 — AC1 괄호(2차 결함): CUSTOM 선택이 sticky 하지 않아
-        // 파생값이 NORMAL 로 반전하는 순간 필드가 컴포지션을 이탈한다
+        // ② mm 라벨 4종 유지 — 명시 CUSTOM 이 파생 반전(NORMAL)을 이기는 sticky 계약을
+        // 고정한다. sticky 가 깨지면 편집 중이던 필드가 컴포지션을 이탈한다(AC1 괄호).
         listOf("상단", "하단", "좌측", "우측").forEach { label ->
             composeRule.onNodeWithText(label).assertExists(
                 "4면이 NORMAL 프리셋 동치값이 되자 \"$label\" mm 필드가 사라졌다 — CUSTOM " +
-                    "선택이 sticky 하지 않다(AC1 괄호 2차 결함 재현)"
+                    "선택이 sticky 하지 않다(AC1 괄호)"
             )
         }
 
@@ -241,10 +313,15 @@ class LayoutTabPresetDropdownTest : BaseTest() {
 
         // ④ (S-L) CUSTOM 이탈의 유일 조작 — "보통" 을 명시 선택하면 필드가 사라지고
         // 앵커가 "보통" 으로 전환된다. 이 시점의 margins 는 이미 NORMAL 리터럴과 동일하므로
-        // (①에서 확인) applyMarginPreset(NORMAL) 의 산출값도 현재값과 완전히 같다 — 값
-        // 무변동 guard 가 추가 dispatch 를 막는다.
+        // (①에서 확인) applyMarginPreset(NORMAL) 의 산출값도 현재값과 완전히 같다.
+        // **이 단언이 실제로 고정하는 사실은 그 항등성이다** — 여기서 dispatch 를 막는 guard 는
+        // 하네스가 보유한 replica 이며, 프로덕션 P1 guard(EditorScreen 의 결선)는 이 테스트
+        // 경로에 존재하지 않는다. 프로덕션 guard 자체의 동작 확인은 자동 가드 밖이며
+        // AC4 실기기 체크리스트 (h)(i) 가 유일 증거다.
         val dispatchCountBeforeExit = emitted.size
-        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performClick()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "NORMAL").performClick()
         composeRule.waitForIdle()
@@ -261,9 +338,10 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .isEqualTo("보통")
 
         assertWithMessage(
-            "\"보통\" 재선택이 산출하는 margins 가 이미 commit 된 현재값과 같은데도 추가 " +
-                "onPageSettingsChanged 발화가 관측됐다(값-무변동 guard 미작동) — " +
-                "발화 전=$dispatchCountBeforeExit, 발화 후=${emitted.size}"
+            "applyMarginPreset(NORMAL) 이 이미 NORMAL 동치인 현재값에 대해 항등이 아니다 — " +
+                "값이 실제로 바뀌어 추가 dispatch 가 관측됐다(실 화면에서는 이 항등성이 P1 " +
+                "guard 의 차단 조건이다) — 발화 전=$dispatchCountBeforeExit, " +
+                "발화 후=${emitted.size}"
         )
             .that(emitted.size)
             .isEqualTo(dispatchCountBeforeExit)
@@ -275,15 +353,19 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     fun `G3 assertion 1-2 CUSTOM absent from page size enumeration, A4-A5 present`() {
         hostLayoutTab(PageSettings()) {}
 
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performClick()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
+
+        // ② 양성 컨트롤을 먼저 둔다 — absence 오라클(①)이 먼저 실패하면 도달성 증명이
+        // 실행되지 않은 채 남는다. 순서를 뒤집어 두면 어떤 실패 시점에서도 "메뉴가 열렸고
+        // 접두 매처가 실제 노드에 도달한다" 가 항상 먼저 확정된다.
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").assertExists()
 
         // ① absence — CUSTOM 항목 부재 (AC2)
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertDoesNotExist()
-
-        // ② 양성 컨트롤 — matcher 도달 가능성 고정
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").assertExists()
     }
 
     @Test
@@ -298,9 +380,13 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
             .isEqualTo("사용자 정의")
 
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performClick()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
+        // 양성 컨트롤 선행 — 위 G3 ①②와 같은 이유(매처 도달성을 absence 앞에서 확정).
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertDoesNotExist()
     }
 
@@ -315,12 +401,12 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         hostLayoutTab(seed, seedPreset = MarginPreset.CUSTOM) { emitted += it }
 
         // 전제 — 명시 CUSTOM 상태로 mm 필드가 이미 노출돼 있다.
-        composeRule.onNodeWithText("좌측").assertExists()
+        composeRule.onNodeWithText("좌측").performScrollTo().assertExists()
 
         // 좌 100mm commit — 기본 40mm 우측(1,440,000) 대비 합 140mm < 148mm 로 무보정 통과.
         composeRule.onNodeWithText("좌측").performTextReplacement("100")
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("우측").performClick()
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
@@ -334,7 +420,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         // (우측)이 5,328,000-3,600,000-1=1,727,999 로 절사된다(D3-(i)).
         composeRule.onNodeWithText("우측").performTextReplacement("100")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performClick()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
@@ -343,6 +429,94 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         )
             .that(emitted.last().margins.right)
             .isEqualTo(1_727_999L)
+    }
+
+    // ===== G5 — D3-(ii)(iii) 프리셋 적용 호출부의 UI 경유 가드 =====
+
+    /**
+     * G5-a — 용지 프리셋 **메뉴 항목을 실제로 클릭**해 `applyPagePreset` 호출부(D3-(ii))를
+     * 고정한다.
+     *
+     * T5 는 `applyPagePreset` **함수 내부**가 clamp 를 호출하는지만 본다 — 호출부를 인라인
+     * `copy(pageSize = …)` 로 되돌려도 T5 는 전량 GREEN 이고 축소 용지 선택 시 I-P2 크래시가
+     * 재발한다. 이 가드가 그 구멍을 닫는다: A4 + 사방 75mm(2,700,000 EMU) 문서에서 A5 를
+     * 고르면 폭 축만 위반(5,400,000 >= 5,328,000)해 좌/우가 독립 리터럴 2,663,999 로 cap 되고
+     * 상/하는 항등이며, 어떤 예외도 발생하지 않아야 한다.
+     */
+    @Test
+    fun `G5a selecting A5 page size clamps overflowing margins through the wired call site`() {
+        val emitted = mutableListOf<PageSettings>()
+        val seed = PageSettings(
+            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4
+            margins = PageMargins(
+                left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L
+            ) // 사방 75mm
+        )
+        hostLayoutTab(seed) { emitted += it }
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "A5 선택 후 최종 emit 의 pageSize 가 A5 리터럴(5,328,000 x 7,560,000)이 아니다 — " +
+                "실제=${emitted.lastOrNull()?.pageSize}"
+        )
+            .that(emitted.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
+
+        assertWithMessage(
+            "A5 로 좁아지면서 폭 축만 위반한 여백이 (5,328,000-1)/2=2,663,999 로 cap 되지 " +
+                "않았다(용지 프리셋 호출부가 clamp 를 경유하지 않는다 — D3-(ii)) — " +
+                "실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins)
+            .isEqualTo(
+                PageMargins(
+                    left = 2_663_999L, top = 2_700_000L, right = 2_663_999L, bottom = 2_700_000L
+                )
+            )
+    }
+
+    /**
+     * G5-b — 여백 프리셋 **메뉴 항목을 실제로 클릭**해 `applyMarginPreset` 호출부(D3-(iii))를
+     * 고정한다.
+     *
+     * 폭 76mm(2,736,000 EMU) 비프리셋 용지에서 "보통"(NORMAL, 사방 1,440,000)을 고르면 폭 축이
+     * 위반(2,880,000 >= 2,736,000)하므로 좌/우가 독립 리터럴 1,367,999 로 cap 되고 상/하는
+     * 프리셋 값 그대로여야 한다 — 예외 없이. G2 ④ 는 값이 이미 동일한 상황이라 호출부가
+     * 통째로 사라져도 구분하지 못하므로, 값이 실제로 바뀌는 이 시나리오가 따로 필요하다.
+     */
+    @Test
+    fun `G5b selecting NORMAL margin preset clamps against a narrow page through the wired call site`() {
+        val emitted = mutableListOf<PageSettings>()
+        val seed = PageSettings(
+            pageSize = PageSize(widthEmu = 2_736_000L, heightEmu = 7_200_000L), // 76 x 200mm
+            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+        )
+        hostLayoutTab(seed) { emitted += it }
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "NORMAL").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "협소 용지(폭 2,736,000)에 NORMAL 프리셋을 적용할 때 폭 축이 " +
+                "(2,736,000-1)/2=1,367,999 로 cap 되지 않았다(여백 프리셋 호출부가 clamp 를 " +
+                "경유하지 않는다 — D3-(iii)) — 실제=${emitted.lastOrNull()?.margins}"
+        )
+            .that(emitted.last().margins)
+            .isEqualTo(
+                PageMargins(
+                    left = 1_367_999L, top = 1_440_000L, right = 1_367_999L, bottom = 1_440_000L
+                )
+            )
     }
 
     // ===== T4 — 탭 전환 상태 생존 =====
@@ -388,7 +562,9 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.onNodeWithText("LAYOUT").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performClick()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "CUSTOM").performClick()
         composeRule.waitForIdle()

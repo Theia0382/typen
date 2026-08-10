@@ -33,9 +33,11 @@ import kotlinx.serialization.Serializable
  *
  * # 비영속 정책 (v2 는 preset 을 저장하지 않는다)
  *
- * `.dnote` 직렬화 형식(v2)은 [com.starpiece.docunote.domain.document.model.PageSettings] 의
- * `pageSize.widthEmu` / `pageSize.heightEmu` (Long EMU) 만 저장합니다. 본 enum 을 가리키는
- * `preset` 필드는 `PageSettings` 시그니처에 존재하지 않습니다 — preset 선택은 문서에 영속되지
+ * `.dnote` 직렬화 형식(v2)은 **페이지 크기에 관해서는**
+ * [com.starpiece.docunote.domain.document.model.PageSettings] 의 `pageSize.widthEmu` /
+ * `pageSize.heightEmu` (Long EMU) 만 저장하며, 본 enum 을 가리키는 `preset` 필드는
+ * `PageSettings` 시그니처에 존재하지 않습니다 (`margins` / `orientation` 은 별개 필드로
+ * 정상 영속됩니다 — 이 절의 비영속 주장은 preset 한정입니다). preset 선택은 문서에 영속되지
  * 않고, Presentation 이 로드 시점마다 [fromDimensions] 로 현재 크기와 일치하는 라벨을
  * 다시 판정합니다 (재로드하면 파생 판정으로 되돌아감).
  *
@@ -131,8 +133,8 @@ enum class PageSizePreset(
          * # 호환성 노트
          * 어떤 preset 의 EMU 와도 일치하지 않는 .dnote 는 [CUSTOM] 으로 fallback 됩니다.
          *
-         * 시각 결과 동일성: 호출자가 [com.starpiece.docunote.domain.document.model.PageSettings.pageWidth] /
-         * `pageHeight` 를 SSoT 로 사용하면 페이지 크기는 보존됨.
+         * 시각 결과 동일성: 저장된 페이지 크기 값 자체는 그대로 복원되므로 페이지 크기는
+         * 동일하고, 본 함수가 [CUSTOM] 을 반환하면 표시 라벨만 "사용자 정의" 가 됩니다.
          *
          * @param width 페이지 너비 (EMU)
          * @param height 페이지 높이 (EMU)

@@ -188,8 +188,9 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  * 상태 타입은 [MarginPreset]? 다 (nullable). 미인식 문자열(향후 entry rename 등)에서
  * `restore` 는 null 을 반환하며, [rememberSaveable] 은 그 null 을 그대로 감싼 non-null
  * `MutableState<MarginPreset?>` 를 돌려준다 — init 람다가 재실행되는 것이 아니다. 복원된
- * null 은 "명시 의도 없음 → 여백 설정으로부터의 파생 판정만 사용" 이라는 [LayoutTab] 의
- * 기존 null 의미론과 정확히 같은 값이므로, 별도 폴백 규약 없이 안전하게 강등된다.
+ * null 은 "명시 의도 없음 → 여백 설정으로부터의 파생 판정만 사용" 이라는
+ * [com.starpiece.docunote.presentation.compose.toolbar.LayoutTab] 의 기존 null 의미론과
+ * 정확히 같은 값이므로, 별도 폴백 규약 없이 안전하게 강등된다.
  *
  * [InputModeSaver] / [PenConfigSaver] 와 동일 sibling pattern (Presentation Layer
  * file-private 배치 — Domain Layer 가 Compose Saveable runtime 에 의존하지 않는다).

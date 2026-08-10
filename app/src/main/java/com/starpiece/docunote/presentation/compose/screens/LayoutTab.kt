@@ -60,7 +60,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * # 여백 프리셋 명시 상태 (의도 채널)
  *
  * [selectedMarginPreset] 은 사용자가 여백 드롭다운에서 마지막으로 고른 프리셋을 나타내는
- * 명시 의도 채널이다. `null` 은 "명시 의도 미주입 → [currentPageSettings.margins] 로부터
+ * 명시 의도 채널이다. `null` 은 "명시 의도 미주입 → [PageSettings.margins] 로부터
  * 파생 판정만 사용" 을 뜻하며, 이 기본값 의미론은 `@Preview` 와 상태 미주입 호출부가
  * 요구하는 동작(파생 판정)과 정확히 일치한다.
  *
@@ -75,7 +75,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentPageSettings 현재 페이지 설정 ([PageSettings])
  * @param onPageSettingsChanged 페이지 설정 변경 콜백
  * @param selectedMarginPreset 사용자가 마지막으로 선택한 여백 프리셋 (명시 의도 채널).
- *   `null` 은 명시 의도 미주입 — [currentPageSettings.margins] 로부터의 파생 판정만 쓴다.
+ *   `null` 은 명시 의도 미주입 — [PageSettings.margins] 로부터의 파생 판정만 쓴다.
  * @param onMarginPresetSelected 여백 드롭다운에서 프리셋을 선택했을 때 상향되는 이벤트.
  *   [MarginPreset.CUSTOM] 선택을 포함해 모든 선택에서 발화하며, 값 변경(
  *   [onPageSettingsChanged])과 독립적으로 상태만 알린다.
@@ -242,7 +242,10 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
  * [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
  *
  * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항등 반환한다(현재 size 보존). 호출부가
- * CUSTOM 을 잘못 전달해도 값이 무변동으로 흡수되는 방어선이다.
+ * CUSTOM 을 잘못 전달해도 값이 무변동으로 흡수되는 방어선이다 — **이 early-return 은 제거
+ * 불가다**: [PageSizePreset.CUSTOM] 의 `widthEMU`/`heightEMU` 는 0 더미값이라, 분기를 지우면
+ * `PageSize(0, 0)` 로 copy 하면서 [PageSettings] init 이 I-P2(여백 합 < 치수, strict less)를
+ * 위반해 즉시 throw 한다(clamp 를 거쳐도 4면이 0 이 되어 `0 < 0` 이 거짓이므로 마찬가지다).
  *
  * D3 — 새 치수가 현재 `margins` 보다 작아 I-P2 를 위반할 수 있으므로, `margins` 를
  * [clampMarginsToPageSize] 로 새 치수 대비 일괄 coerce 한 뒤 단일 `copy` 로 반영한다(새
@@ -573,9 +576,12 @@ private fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
  * (i) 단일 면 편집용 보조 clamp — I-P2(합 < 치수, strict less) 를 편집 면의 상한으로 환산.
  *
  * 반환 = `valueEmu.coerceIn(0, min(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - 1))`.
- * 상한 존재 증명: 호출 시점의 [PageSettings] 는 이미 I-P2 를 만족하므로
+ * 정상 경로에서 상한은 항상 비음수다 — 호출 시점의 [PageSettings] 는 이미 I-P2 를 만족하므로
  * `oppositeEmu < pageDimensionEmu` 이고, 따라서 `pageDimensionEmu - oppositeEmu - 1 >= 0`
- * 이 항상 성립한다.
+ * 이 성립한다. 다만 본 함수는 `internal` 이라 모듈 안 어디서든 계약 밖 인자로 호출될 수 있고
+ * [PageMargins]/[PageSize] 는 init 검증이 없으므로, 상한을 하한 미만으로 떨어뜨리지 않도록
+ * `coerceAtLeast(MIN_MARGIN_EMU)` 로 total 화한다 — 방어층 자신이
+ * `coerceIn(empty range)` 로 크래시하는 경로를 남기지 않는다(계약 밖 입력은 0 으로 수렴).
  *
  * 방어의 최종 책임자는 [clampMarginsToPageSize] 다 — 본 함수는 "편집한 면만 조정된다" 는
  * UX 상의 놀람 최소화 목적으로 그 상류(mm commit 지점)에만 얹힌다.
@@ -587,6 +593,7 @@ private fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
  */
 internal fun clampSingleMarginEmu(valueEmu: Long, oppositeEmu: Long, pageDimensionEmu: Long): Long {
     val upperBound = minOf(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - 1)
+        .coerceAtLeast(MIN_MARGIN_EMU)
     return valueEmu.coerceIn(MIN_MARGIN_EMU, upperBound)
 }
 
@@ -596,8 +603,10 @@ internal fun clampSingleMarginEmu(valueEmu: Long, oppositeEmu: Long, pageDimensi
  *
  * 축별로 합이 치수 이상일 때만 그 축 양면을 `(치수 - 1) / 2` 로 cap 한다. 비위반 축은
  * 항등(min-intervention) — 위반이 없는 조합에 대해 기존 유효 입력을 절사하지 않는다. cap
- * 후 합은 `치수 - 1 < 치수` 이므로 I-P2 충족이 산식만으로 증명된다. 이미 clamp 된 값에
- * 대해서는 항등이므로, 상류에 [clampSingleMarginEmu] 같은 다른 방어가 있어도 무해하다.
+ * 후 합은 `2 * floor((치수 - 1) / 2) <= 치수 - 1 < 치수` 이므로(Long 나눗셈은 floor 라
+ * `치수 - 1` 이 홀수면 합이 `치수 - 2` 가 된다 — 등식이 아니라 부등식이다) I-P2 충족이
+ * 산식만으로 증명된다. 이미 clamp 된 값에 대해서는 항등이므로, 상류에
+ * [clampSingleMarginEmu] 같은 다른 방어가 있어도 무해하다.
  *
  * clamp 는 Portrait 정준 치수([PageSize.widthEmu] / [PageSize.heightEmu]) 대비다 — I-P2
  * 자체가 orientation 을 모른다.
