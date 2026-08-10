@@ -25,7 +25,7 @@ flowchart TB
 
 **3층 규약**: 클래스 구조·알고리즘 상세·API 실 시그니처의 정본은 KDoc·테스트·코드이며, 이들은 본 문서 체계의 3층으로서 1급 산출물이다. 1·2층 문서는 3층이 소유한 지식을 중복 기재하지 않는다. KDoc 은 현재 상태만 반영한다(이력은 git log·Worklog).
 
-**버전 관리**: 설계·정의 문서(Overview · 모듈 Spec · ADR · 인덱스 · 가이드)는 전 위계에서 무버전 단일 파일이다. QA 매트릭스는 특정 릴리스 시점의 실행 기록에 가까워 아직 버전 파일명을 유지하며, 무버전 전환은 2층 확산 백로그가 다룬다. 개정은 파일을 직접 고치고, 이력은 git 이 소유한다. 파일명에 버전을 붙이지 않으며, 문서 간 상호 참조는 언제나 현행 파일을 가리킨다. 불변 원칙은 기록 유형(Worklog·ADR)에만 적용된다 — 근거는 [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제)·[ADR-0017](/Docs/Decisions/ADR-0017-신설문서군버전계보미도입).
+**버전 관리**: 현행 문서는 전 위계에서 무버전 단일 파일이다. 개정은 파일을 직접 고치고, 이력은 git 이 소유한다. 파일명에 버전을 붙이지 않으며, 문서 간 상호 참조는 언제나 현행 파일을 가리킨다. 불변 원칙은 기록 유형(Worklog·ADR)에만 적용된다 — 근거는 [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제)·[ADR-0017](/Docs/Decisions/ADR-0017-신설문서군버전계보미도입).
 
 **작성 규약**: [Spec 템플릿](/Docs/Specs/spec-template) · [ADR 템플릿](/Docs/Decisions/adr-template)
 
@@ -69,9 +69,7 @@ flowchart TB
 | [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
 | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
 | [Decisions 인덱스](/Docs/Decisions) | 원장 | 아키텍처 결정 원장 (ADR 개별 문서는 이 인덱스가 등재) |
-| [QA 인덱스](/Docs/QA) | How-to | 수동 테스트 매트릭스 목록과 커버리지 공백 |
-| [Library 통합 매트릭스](/Docs/QA/manual-test-matrix-library-v1.1) | How-to | Library 화면·문서 CRUD·Import/Export·썸네일 수동 검증 |
-| [ACTION_VIEW 매트릭스](/Docs/QA/manual-test-matrix-action-view-v1.0) | How-to | 외부 앱에서 `.dnote` 열기·vendor MIME·백 스택 수동 검증 |
+| [QA 인덱스](/Docs/QA) | How-to | 수동 검증 문서 인덱스 — 현행 문서 없음, 향후 테스트 전략 문서의 수신처 |
 | [Guidelines 인덱스](/Docs/Guidelines) | How-to | 개발 가이드 목록 |
 | [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | How-to | 레이어별 예외 타입·Fail-Fast·계약 문서화 관용구 |
 | [Archives 인덱스](/Docs/Archives) | 사료 | 동결 사료군 안내 |
@@ -86,4 +84,4 @@ flowchart TB
 
 ## 4. Archives
 
-[Archives](/Docs/Archives) 는 동결 사료다. **현행 규범이 아니며 인용을 금지한다.** 폐기된 HLD 20파일과 구버전 Spec 45파일, 무효 판정된 가이드·계획·QA 매트릭스가 그 아래에 보존되어 있다. 사료가 규범과 섞이지 않도록 물리적으로 격리한 것이며, 그 안의 "최신" 표기는 전부 무효다.
+[Archives](/Docs/Archives) 는 동결 사료다. **현행 규범이 아니며 인용을 금지한다.** 폐기된 HLD 20파일과 구버전 Spec 45파일, 무효 판정된 가이드·계획, 현행성을 잃은 QA 매트릭스 3파일이 그 아래에 보존되어 있다. 사료가 규범과 섞이지 않도록 물리적으로 격리한 것이며, 그 안의 "최신" 표기와 규범 서술은 전부 무효다.

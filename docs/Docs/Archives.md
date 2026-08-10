@@ -16,7 +16,7 @@
 | Plan | 로드맵·단계별 개발 계획 | [Archives/Plan](/Docs/Archives/Plan) · [Compose-Migration](/Docs/Archives/Plan/Compose-Migration) |
 | Test | 테스트 설계·계획 (구세대) | [Archives/Test](/Docs/Archives/Test) |
 | Guidelines (무효) | [좌표-검증-가이드](/Docs/Archives/Guidelines/좌표-검증-가이드) · [Compose-Preview-가이드라인](/Docs/Archives/Guidelines/Compose-Preview-가이드라인) | — |
-| QA (승계됨) | [manual-test-matrix-library-v1.0](/Docs/Archives/QA/manual-test-matrix-library-v1.0) | — |
+| QA (수동 테스트 매트릭스) | [library-v1.0](/Docs/Archives/QA/manual-test-matrix-library-v1.0) · [library-v1.1](/Docs/Archives/QA/manual-test-matrix-library-v1.1) · [action-view-v1.0](/Docs/Archives/QA/manual-test-matrix-action-view-v1.0) | — |
 | 설계보고서 | 특정 이슈의 상세 분석 | [Archives/설계보고서](/Docs/Archives/설계보고서) |
 | 초기 앱 구상 문서 | 프로젝트 최초 기획서 | [note-app-spec](/Docs/Archives/note-app-spec) |
 
@@ -32,6 +32,9 @@
 | Compose Preview 가이드라인 | 1 | `Docs/Guidelines/` | 규정한 관용구가 현행 코드에 하나도 남아 있지 않다 |
 | Jetpack Compose 마이그레이션 계획서 | 1 | `Docs/Plan/` | 마이그레이션 종료로 계획의 수명이 끝났다 (`Docs/Plan/` 디렉토리 소멸) |
 | Library 수동 테스트 매트릭스 v1.0 | 1 | `Docs/QA/` | 후속 매트릭스가 명시적으로 승계했다 |
+| 수동 테스트 매트릭스 (현행이던 2종) | 2 | `Docs/QA/` | 특정 릴리스 시점의 화면 구성과 실행 절차를 그대로 고정한 기록이라 현행성을 잃었다. 현행 QA 문서는 없으며, [QA 인덱스](/Docs/QA)가 향후 테스트 전략 문서의 수신처로 존치한다 (`Docs/QA/` 디렉토리 소멸) |
+
+이동한 문서 중에는 이미 파기된 규범을 현행 정책으로 인용하는 것이 있다 — 수동 테스트 매트릭스 2종의 "기존 버전 파일 편집 금지" 인용이 그렇고, 그 조항은 [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제)으로 파기됐다. 사료는 동결이라 그 문안을 고쳐 쓰지 않는다. 인용 금지 경고와 물리적 격리가 그 역할을 대신한다.
 
 ## 하위 인덱스의 "최신" 표기는 무효다
 
