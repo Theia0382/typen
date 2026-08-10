@@ -30,6 +30,7 @@
 | [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제) | 설계 문서의 무버전 단일 파일 + git 이력 체제 | Accepted | 2026-08-09 | 문서 체계 | 대안 3 + 워크스페이스 규약 파기 (전 위계 횡단) |
 | [ADR-0017](/Docs/Decisions/ADR-0017-신설문서군버전계보미도입) | 신설 문서군에 버전 계보를 도입하지 않음 | Accepted | 2026-08-09 | 문서 체계 | 대안 2 + 신설 문서군 전체의 관리 방식 규정 |
 | [ADR-0018](/Docs/Decisions/ADR-0018-결정근거의소유자는ADR) | 결정 근거의 소유자는 ADR (Spec 은 링크 절만) | Accepted | 2026-08-09 | 문서 체계 | 대안 3 + 2층 템플릿 필수 절 구성을 좌우 |
+| [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | Accepted | 2026-08-02 | Layout, Text Editor, UI | 소급 — 실질 대안 3개 + 되돌리기 비쌈(v2 최소 시그니처·.dnote 스키마) + 역전 오판이 실제 버그(DOCUNOTE-219)로 발현 |
 
 ## 번호 부여에 관한 기록
 

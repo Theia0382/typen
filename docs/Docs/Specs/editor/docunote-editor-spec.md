@@ -2234,6 +2234,12 @@ data class CursorPolicy(
 - [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement / 식별자 / invariant
 - [LayoutEngine Specification v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — LayoutEngine 인터페이스 / Layout 계산 / 자동 EphemeralPage 생성·소멸 / Reflow / Promotion atomic transaction / Hit Test / 캐싱
 
+## 17. 관련 ADR
+
+| ADR | 제목 | 본 문서와의 관계 |
+|---|---|---|
+| [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | §8.6 `ApplyPageSettings` 가 다루는 `PageSettings` 에 preset 필드가 없는 이유 — 페이지 크기/여백 프리셋 선택은 Presentation 상태로만 존재하고 도메인 명령에는 파생된 `pageSize`/`margins` 값만 실린다 |
+
 ---
 
 **문서 종료**
