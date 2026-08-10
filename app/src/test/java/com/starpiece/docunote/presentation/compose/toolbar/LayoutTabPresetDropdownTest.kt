@@ -16,10 +16,14 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,57 +31,52 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1(AC1)·G2(AC1 괄호)·G3(AC2) 초판.
+ * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1(AC1)·G2(AC1 괄호)·G3(AC2)·
+ * T4(탭 전환 상태 생존).
  *
- * # G1 — 여백 "사용자 정의" 선택 도달 불가 (AC1)
+ * # G1 v2 — 여백 "사용자 정의" 선택 (AC1)
  *
- * 구 시그니처(`currentPageSettings`/`onPageSettingsChanged` echo 만) 하네스로 앵커 클릭 →
- * CUSTOM 항목 클릭 → mm 필드 4종 노출 + 앵커 "사용자 정의" 표시를 단언한다. **pre-fix
- * RED 실측**: 현행 `applyMarginPreset(CUSTOM)` 이 `currentPageSettings` 를 무변경 반환하므로
- * (`LayoutTab.kt` early-return), CUSTOM 클릭이 echo 상태를 전혀 바꾸지 못하고
- * `currentMarginPreset` 파생값이 그대로 NORMAL 로 남는다 — mm 필드가 노출되지 않고 앵커도
- * "보통" 그대로다(AC1 결함 그 자체의 직접 재현).
+ * 신규 파라미터(`selectedMarginPreset`/`onMarginPresetSelected`)를 실 화면 결선과 동형으로
+ * 하네스에 결선한 상태에서, 앵커 클릭 → CUSTOM 항목 클릭 → mm 필드 4종 노출 + 앵커
+ * "사용자 정의" 표시를 단언한다. CUSTOM 은 값 공간에 대응점이 없어 `onPageSettingsChanged`
+ * 가 발화하지 않는다 — 상태 갱신(`onMarginPresetSelected`)만으로 게이트가 열림을
+ * 추가 단언한다(dispatch 경로 미진입).
  *
- * # G2 — CUSTOM 4면이 프리셋 동치가 되면 sticky 하지 않고 즉시 이탈 (AC1 괄호, 2차 결함)
+ * # G2 — CUSTOM sticky + "보통" 재선택으로만 이탈 (AC1 괄호, S-L)
  *
- * 비프리셋 여백(720,000 EMU 사방, CUSTOM 파생) seed 로 mm 필드가 이미 노출된 상태에서
- * 4면을 순차로 40mm(NORMAL 동치)로 commit한다. **pre-fix RED 실측**: commit 자체(①)는
- * 정상 발생하지만, 4면이 전부 NORMAL 값과 일치하는 순간 `currentMarginPreset` 파생이
- * NORMAL 로 반전해 `MarginInputFields` 가 컴포지션을 이탈한다(②③ 실패) — "편집 중이던
- * 필드가 사용자 조작 없이 사라진다"는 2차 결함의 직접 재현이다. **성격은 신규 보강**(회귀
- * 복원이 아니라 sticky 요구사항 신설)이나, pre-fix 코드에서도 이 시퀀스로 결함이 실측
- * 재현되므로 RED 는 측정 가능하다(Planning §2.7.2 G2 행).
+ * 비프리셋 여백(720,000 EMU 사방) seed 로, [detectMarginPreset] 파생 결과(CUSTOM)를 명시
+ * 상태 seed 로도 주입한다(실 seed 산식과 동형). mm 필드가 이미 노출된 상태에서 4면을
+ * 순차로 40mm(NORMAL 동치)로 commit해도 ①commit 자체는 발생(vacuous 방지)하되 ②③ 필드·
+ * 앵커는 CUSTOM 유지(명시 상태가 파생 반전을 이긴다 — sticky). 이어서 "보통" 을 명시
+ * 선택하면 ④ 필드가 사라지고 앵커가 "보통" 으로 전환되며, 이때 `applyMarginPreset(NORMAL)`
+ * 이 산출하는 값이 이미 commit 된 현재값과 완전히 동일하므로(값 무변동) 하네스에 결선한
+ * 값-무변동 guard(P1 과 동형)가 추가 dispatch 를 차단한다.
  *
- * # G3 — 용지 크기 열거에 CUSTOM 이 노출된다 (AC2)
+ * # G3 — 용지 크기 열거에서 CUSTOM 은 여전히 노출된다 (AC2 — 방어 도입 전)
  *
- * 현행 `PageSizePreset.entries.forEach` 는 필터가 없어 CUSTOM 항목이 그대로 열거된다.
- * **pre-fix RED 실측**: absence 오라클(①)이 CUSTOM 항목의 실재로 실패한다 — 태그
- * 미부착이었다면 이 absence 오라클이 vacuously PASS 했을 함정을 Step 1.3 의 선행 태그
- * 부착이 차단한다(§2.7.3-1 RED 유효성 규칙). 양성 컨트롤(②, A4/A5 존재)은 pre-fix 에서도
- * GREEN — absence 오라클의 matcher 도달 가능성을 스위트 안에서 고정한다. ③(P7)은 비프리셋
- * 용지 문서에서 앵커 표시("사용자 정의")는 pre-fix 에서도 이미 성립하고, 열거 부재만 결함
- * 재현으로 실패한다.
+ * 용지 크기 열거 필터는 별도 도입 대상이라 본 파일의 G3 두 테스트는 이 시점 기준
+ * RED 로 남는다 — CUSTOM 항목 absence 오라클이 CUSTOM 항목의 실재로 실패한다(§2.7.3-1
+ * RED 유효성 규칙에 부합하는 결함 재현 실패). 양성 컨트롤(A4/A5 존재)과 비프리셋 용지
+ * 문서의 앵커 표시("사용자 정의")는 이미 성립한다.
  *
- * # RED 유효성 판정 (§2.7.3-1)
+ * # T4 — 탭 전환 상태 생존
  *
- * 각 테스트의 실패는 반드시 "결함 재현으로 인한 단언 실패" 여야 하며, 매체 실패(조작
- * 불달)나 양성 컨트롤 실패로 인한 RED 는 무효다. G1/G2 는 mm 라벨·앵커 텍스트 단언이
- * 실패하는 것으로, G3 는 absence 오라클이 CUSTOM 노드의 실재로 실패하는 것으로 각각
- * 결함 재현임을 확인한다 — 로그 채록은 본 파일과 짝인 Implementation Worklog 가 보존한다.
+ * [ToolbarPanel] 전체를 호스팅해(설정·프리셋 state 는 하네스가 보유, [LayoutTab] 은
+ * 컴포지션을 이탈했다 재진입한다) LAYOUT 탭에서 CUSTOM 을 선택한 뒤 HOME → LAYOUT 으로
+ * 왕복해도 명시 상태가 [ToolbarPanel] 이 아니라 이 하네스(실 화면에서는 EditorScreen)
+ * 레벨에 상주하므로 앵커·필드가 그대로 유지됨을 확인한다.
  *
  * # 식별 규약
  *
- * 드롭다운 앵커·메뉴 항목은 [LayoutTabTestTags] 상수로만 식별한다("사용자 정의" 3중
- * 중복 — Investigation §2.8). mm 필드 4종은 예외로 라벨 텍스트("상단"/"하단"/"좌측"/"우측",
- * `LayoutTab` 내 유일)를 쓴다(Planning §2.7.1).
+ * 드롭다운 앵커·메뉴 항목은 [LayoutTabTestTags] 상수로만 식별한다 — 앵커 표시값·항목
+ * 라벨에서 "사용자 정의" 가 3중으로 중복되어 텍스트 단독 식별은 노드 오귀속 위험이 있다.
+ * mm 필드 4종은 예외로 라벨 텍스트("상단"/"하단"/"좌측"/"우측", [LayoutTab] 내 유일)를 쓴다.
  *
  * # 테스트 환경
  *
  * `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
  * qualifiers = "w1280dp-h800dp-land")` — 형제 규약(`InsertTabSliderCommitTest.kt:62-67`) 동형.
- * [LayoutTab] 을 240dp 툴바 폭으로 단독 호스팅한다. 하네스는 구 시그니처(파라미터 2개)만
- * 사용한다 — Stage 2 에서 신규 파라미터(`selectedMarginPreset`/`onMarginPresetSelected`)
- * 결선으로 v2 전환한다.
+ * [LayoutTab]/[ToolbarPanel] 을 240dp 툴바 폭으로 단독 호스팅한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
@@ -87,28 +86,41 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     val composeRule = createComposeRule()
 
     /**
-     * [LayoutTab] 을 240dp 폭으로 호스팅한다. `settings` 상태를 **composable 내부에서
-     * `remember` 로 소유**해 [LayoutTab] 의 `currentPageSettings` 가 매 커밋마다 실제로
+     * [LayoutTab] 을 240dp 폭으로 호스팅한다. `settings`/`preset` 상태를 **composable
+     * 내부에서 `remember` 로 소유**해 [LayoutTab] 의 파라미터가 매 커밋마다 실제로
      * 재구독·재구성되도록 한다 — 외부에서 값만 캡처해 넘기면(구독 없는 plain 파라미터) 콜백이
      * 발화해도 컴포저블이 갱신을 관측하지 못해 다단계 순차 commit(G2)이 매번 최초 seed
      * 스냅샷을 기준으로 재계산되는 "last write wins" 결함을 낳는다(디버그 스파이크로 격리
      * 확인 — 하네스 결함이며 프로덕션 결함이 아니다).
      *
-     * @param onChanged 매 `onPageSettingsChanged` 발화마다 그대로 전달받는 캡처 콜백(assert 용)
+     * `onPageSettingsChanged` 결선은 실 화면 결선과 동형으로 값-무변동 guard 를 포함한다
+     * ([newSettings] 이 현재 `settings` 와 구조적으로 같으면 state 갱신도 [onDispatched]
+     * 통지도 생략한다) — 이 하네스의 [onDispatched] 가 실 화면의 dispatch 발화 여부와
+     * 동등하게 관측된다.
+     *
+     * @param seedPreset 명시 여백 프리셋 초기 상태. `null` 은 의도 미주입(파생 판정만).
+     * @param onDispatched 값이 실제로 바뀌어 guard 를 통과한 `onPageSettingsChanged` 발화마다
+     *   전달받는 캡처 콜백(assert 용) — 값 무변동 호출은 이 콜백에 도달하지 않는다.
      */
     private fun hostLayoutTab(
         seed: PageSettings,
-        onChanged: (PageSettings) -> Unit
+        seedPreset: MarginPreset? = null,
+        onDispatched: (PageSettings) -> Unit = {}
     ) {
         composeRule.setContent {
             var settings by remember { mutableStateOf(seed) }
+            var preset by remember { mutableStateOf(seedPreset) }
             DocunoteTheme {
                 LayoutTab(
                     currentPageSettings = settings,
-                    onPageSettingsChanged = {
-                        settings = it
-                        onChanged(it)
+                    onPageSettingsChanged = { newSettings ->
+                        if (newSettings != settings) {
+                            settings = newSettings
+                            onDispatched(newSettings)
+                        }
                     },
+                    selectedMarginPreset = preset,
+                    onMarginPresetSelected = { preset = it },
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -124,8 +136,9 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     // ===== G1 — AC1 =====
 
     @Test
-    fun `G1 v1 selecting CUSTOM margin preset reveals mm fields and updates anchor`() {
-        hostLayoutTab(PageSettings()) {}
+    fun `G1 v2 selecting CUSTOM margin preset reveals mm fields, updates anchor, and dispatches nothing`() {
+        var dispatchCount = 0
+        hostLayoutTab(PageSettings(), onDispatched = { dispatchCount++ })
 
         composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performClick()
         composeRule.waitForIdle()
@@ -135,27 +148,36 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         listOf("상단", "하단", "좌측", "우측").forEach { label ->
             composeRule.onNodeWithText(label).assertExists(
                 "\"$label\" mm 입력 필드가 노출되지 않았다 — 여백 \"사용자 정의\" 선택이 " +
-                    "반영되지 않았다(AC1 결함 재현)"
+                    "반영되지 않았다(AC1)"
             )
         }
 
         assertWithMessage(
-            "여백 프리셋 앵커 표시값이 \"사용자 정의\" 로 갱신되지 않았다(AC1 결함 재현) — " +
+            "여백 프리셋 앵커 표시값이 \"사용자 정의\" 로 갱신되지 않았다(AC1) — " +
                 "실제 표시값=\"${anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)}\""
         )
             .that(anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR))
             .isEqualTo("사용자 정의")
+
+        assertWithMessage(
+            "CUSTOM 은 값 공간에 대응점이 없어 onPageSettingsChanged 가 발화하지 않아야 " +
+                "한다(dispatch 경로 미진입) — 실제 발화 횟수=$dispatchCount"
+        )
+            .that(dispatchCount)
+            .isEqualTo(0)
     }
 
     // ===== G2 — AC1 괄호 =====
 
     @Test
-    fun `G2 committing 4 fields to NORMAL-equivalent value keeps CUSTOM state (sticky)`() {
+    fun `G2 committing 4 fields to NORMAL-equivalent value keeps CUSTOM state, exits only on explicit NORMAL select`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
             margins = PageMargins(left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L)
         )
-        hostLayoutTab(seed) { emitted += it }
+        // 실 seed 산식과 동형 — 명시 상태를 파생 판정(720,000 EMU 사방 → CUSTOM) 결과로 seed.
+        val seedPreset = detectMarginPreset(seed.margins)
+        hostLayoutTab(seed, seedPreset = seedPreset) { emitted += it }
 
         // 전제 — 720,000 EMU 는 어느 프리셋에도 매칭되지 않아 CUSTOM 파생, 필드 이미 노출
         composeRule.onNodeWithText("상단").assertExists()
@@ -209,6 +231,35 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         )
             .that(anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR))
             .isEqualTo("사용자 정의")
+
+        // ④ (S-L) CUSTOM 이탈의 유일 조작 — "보통" 을 명시 선택하면 필드가 사라지고
+        // 앵커가 "보통" 으로 전환된다. 이 시점의 margins 는 이미 NORMAL 리터럴과 동일하므로
+        // (①에서 확인) applyMarginPreset(NORMAL) 의 산출값도 현재값과 완전히 같다 — 값
+        // 무변동 guard 가 추가 dispatch 를 막는다.
+        val dispatchCountBeforeExit = emitted.size
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "NORMAL").performClick()
+        composeRule.waitForIdle()
+
+        listOf("상단", "하단", "좌측", "우측").forEach { label ->
+            composeRule.onNodeWithText(label).assertDoesNotExist()
+        }
+
+        assertWithMessage(
+            "\"보통\" 명시 선택 후 여백 앵커가 \"보통\" 으로 전환되지 않았다(CUSTOM 이탈 실패) " +
+                "— 실제 표시값=\"${anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR))
+            .isEqualTo("보통")
+
+        assertWithMessage(
+            "\"보통\" 재선택이 산출하는 margins 가 이미 commit 된 현재값과 같은데도 추가 " +
+                "onPageSettingsChanged 발화가 관측됐다(값-무변동 guard 미작동) — " +
+                "발화 전=$dispatchCountBeforeExit, 발화 후=${emitted.size}"
+        )
+            .that(emitted.size)
+            .isEqualTo(dispatchCountBeforeExit)
     }
 
     // ===== G3 — AC2 =====
@@ -244,5 +295,73 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertDoesNotExist()
+    }
+
+    // ===== T4 — 탭 전환 상태 생존 =====
+
+    /**
+     * [ToolbarPanel] 을 필수 인자 구성만으로 호스팅한다(레시피 —
+     * `ToolbarPanelFontScaleProbeTest.kt:113`). `settings`/`preset` state 는 이 하네스가
+     * 소유한다 — [ToolbarPanel] 은 상태를 소유하지 않고 [LayoutTab] 에 파라미터를 그대로
+     * 중계만 하므로, 명시 상태가 [ToolbarPanel]/[LayoutTab] 컴포지션 이탈(다른 탭 선택)과
+     * 무관하게 생존하는지가 이 하네스(실 화면에서는 EditorScreen)레벨 state 에 달렸다.
+     */
+    private fun hostToolbarPanel() {
+        composeRule.setContent {
+            var settings by remember { mutableStateOf(PageSettings()) }
+            var preset by remember { mutableStateOf<MarginPreset?>(null) }
+            DocunoteTheme {
+                ToolbarPanel(
+                    formattingState = FormattingViewState(),
+                    renderingState = ToolbarRenderingState(),
+                    currentInputMode = InputMode.TextInput,
+                    currentPenConfig = PenConfig.default(),
+                    onFormatChanged = {},
+                    onFontSizeChanged = {},
+                    onAlignmentChanged = {},
+                    onColorSelected = {},
+                    onInputModeChanged = {},
+                    onPenConfigChanged = {},
+                    currentPageSettings = settings,
+                    onPageSettingsChanged = { settings = it },
+                    selectedMarginPreset = preset,
+                    onMarginPresetSelected = { preset = it },
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `T4 CUSTOM state survives LAYOUT to HOME to LAYOUT tab round trip`() {
+        hostToolbarPanel()
+
+        composeRule.onNodeWithText("LAYOUT").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("HOME").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("LAYOUT").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "HOME 왕복 후 여백 프리셋 앵커가 \"사용자 정의\" 를 유지하지 못했다(명시 상태가 " +
+                "탭 전환에 생존하지 않는다) — 실제 표시값=" +
+                "\"${anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.MARGIN_PRESET_ANCHOR))
+            .isEqualTo("사용자 정의")
+
+        listOf("상단", "하단", "좌측", "우측").forEach { label ->
+            composeRule.onNodeWithText(label).assertExists(
+                "HOME 왕복 후 \"$label\" mm 입력 필드가 사라졌다(명시 상태 미생존)"
+            )
+        }
     }
 }

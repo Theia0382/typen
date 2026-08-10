@@ -12,6 +12,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
 import org.junit.Test
@@ -26,16 +27,17 @@ import org.robolectric.annotation.Config
  * # 축 1 — ExposedDropdownMenuBox 3단 (여백 프리셋 드롭다운)
  *
  * (i) 앵커(`OutlinedTextField`) `performClick` → (ii) 메뉴 항목 노드 semantics 트리 출현
- * (`assertExists`) → (iii) 항목 `performClick` 이 `onPageSettingsChanged` 을 정확히 1회
- * 발화. **실측: 3단 전부 GREEN** — `ExposedDropdownMenuBox` 는 `LibraryItemCardTest` 의 plain
- * `DropdownMenu` 선례와 마찬가지로 이 환경에서 열림·항목 클릭이 정상 재현된다(R1 이 우려한
- * Popup 미컴포즈·클릭 미전달 어느 쪽도 발생하지 않았다).
+ * (`assertExists`) → (iii) 항목 `performClick` 이 상태 갱신 콜백(`onMarginPresetSelected`)을
+ * 정확히 1회 발화. **실측: 3단 전부 GREEN** — `ExposedDropdownMenuBox` 는 `LibraryItemCardTest`
+ * 의 plain `DropdownMenu` 선례와 마찬가지로 이 환경에서 열림·항목 클릭이 정상 재현된다(R1 이
+ * 우려한 Popup 미컴포즈·클릭 미전달 어느 쪽도 발생하지 않았다). CUSTOM 은 값 공간에 대응점이
+ * 없어 값 채널 콜백(`onPageSettingsChanged`)은 발화하지 않는다 — 클릭이 실제로 핸들러를
+ * 구동했는지는 상태 갱신 콜백으로 판정한다.
  *
- * [dropdownAxisPositiveControlSelectingNonCustomItemAppliesPresetValue] 는 CUSTOM(값 no-op)
- * 이 아닌 일반 프리셋("좁게") 선택이 실제 값 변환을 동반한 콜백을 발화하는지 확인하는
- * 통제 실험이다 — CUSTOM 단독 테스트만으로는 "클릭이 아무 결과나 만들면 통과"하는 공허
- * 통과 가능성을 배제하지 못하므로, 값 변환까지 정확한 별도 시나리오로 오라클 도달 가능성을
- * 고정한다.
+ * [dropdownAxisPositiveControlSelectingNonCustomItemAppliesPresetValue] 는 CUSTOM 이 아닌
+ * 일반 프리셋("좁게") 선택이 실제 값 변환을 동반한 콜백을 발화하는지 확인하는 통제 실험이다
+ * — CUSTOM 단독 테스트만으로는 "클릭이 아무 결과나 만들면 통과"하는 공허 통과 가능성을
+ * 배제하지 못하므로, 값 변환까지 정확한 별도 시나리오로 오라클 도달 가능성을 고정한다.
  *
  * # 축 2 — mm 필드 commit modality
  *
@@ -94,13 +96,15 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
 
     private fun hostLayoutTab(
         settings: PageSettings,
-        onChanged: (PageSettings) -> Unit
+        onChanged: (PageSettings) -> Unit,
+        onPresetSelected: (MarginPreset) -> Unit = {}
     ) {
         composeRule.setContent {
             DocunoteTheme {
                 LayoutTab(
                     currentPageSettings = settings,
                     onPageSettingsChanged = onChanged,
+                    onMarginPresetSelected = onPresetSelected,
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -111,11 +115,20 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
     /**
      * 축 1 (i)(ii)(iii) — 기본 문서(margins=NORMAL, 앵커 텍스트 "보통")에서 앵커 클릭 →
      * "사용자 정의" 항목 노드 출현 → 항목 클릭 → 콜백 정확히 1회.
+     *
+     * CUSTOM 은 값 공간에 대응점이 없어 `onPageSettingsChanged` 는 발화하지 않는다 —
+     * 클릭이 `onClick` 핸들러를 실제로 구동했는지는 상태 갱신 콜백(
+     * `onMarginPresetSelected`)의 발화 횟수로 판정한다.
      */
     @Test
     fun `axis1 anchor click opens menu then item click invokes callback exactly once`() {
         val emitted = mutableListOf<PageSettings>()
-        hostLayoutTab(PageSettings(), onChanged = { emitted += it })
+        val selectedPresets = mutableListOf<MarginPreset>()
+        hostLayoutTab(
+            PageSettings(),
+            onChanged = { emitted += it },
+            onPresetSelected = { selectedPresets += it }
+        )
 
         // (i) 앵커 클릭 — 여백 프리셋 드롭다운 anchor 는 기본값 NORMAL("보통")으로 유일 식별
         composeRule.onNodeWithText("보통").performScrollTo().performClick()
@@ -124,16 +137,20 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
         // (ii) 메뉴 항목 노드 출현 — CUSTOM 항목("사용자 정의")
         composeRule.onNodeWithText("사용자 정의").assertExists()
 
-        // (iii) 항목 클릭 → 콜백 정확히 1회 (CUSTOM 은 현재 구현상 no-op 값이나, 클릭이
-        // onClick 핸들러를 실제로 구동했는지는 발화 횟수로 판정된다)
+        // (iii) 항목 클릭 → 상태 갱신 콜백 정확히 1회, 값 채널 콜백은 0회(CUSTOM 은 값
+        // 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다)
         composeRule.onNodeWithText("사용자 정의").performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "여백 프리셋 드롭다운 CUSTOM 항목 클릭이 onPageSettingsChanged 를 정확히 1회 " +
+            "여백 프리셋 드롭다운 CUSTOM 항목 클릭이 onMarginPresetSelected 를 정확히 1회 " +
                 "발화하지 않았다 — ExposedDropdownMenuBox 항목 클릭이 이 환경에서 " +
                 "onClick 핸들러까지 도달하지 못했을 수 있다"
-        ).that(emitted).hasSize(1)
+        ).that(selectedPresets).containsExactly(MarginPreset.CUSTOM)
+
+        assertWithMessage(
+            "CUSTOM 선택이 값 공간에 대응점이 없는데도 onPageSettingsChanged 가 발화했다"
+        ).that(emitted).isEmpty()
     }
 
     /**

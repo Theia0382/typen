@@ -81,11 +81,13 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
+import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
@@ -178,6 +180,26 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
             alpha = saved[5] as Int
         )
     }
+)
+
+/**
+ * [MarginPreset] Custom Saver — enum 을 name 문자열로 직렬화.
+ *
+ * 상태 타입은 [MarginPreset]? 다 (nullable). 미인식 문자열(향후 entry rename 등)에서
+ * `restore` 는 null 을 반환하며, [rememberSaveable] 은 그 null 을 그대로 감싼 non-null
+ * `MutableState<MarginPreset?>` 를 돌려준다 — init 람다가 재실행되는 것이 아니다. 복원된
+ * null 은 "명시 의도 없음 → 여백 설정으로부터의 파생 판정만 사용" 이라는 [LayoutTab] 의
+ * 기존 null 의미론과 정확히 같은 값이므로, 별도 폴백 규약 없이 안전하게 강등된다.
+ *
+ * [InputModeSaver] / [PenConfigSaver] 와 동일 sibling pattern (Presentation Layer
+ * file-private 배치 — Domain Layer 가 Compose Saveable runtime 에 의존하지 않는다).
+ *
+ * @see InputModeSaver
+ * @see PenConfigSaver
+ */
+private val MarginPresetSaver = Saver<MarginPreset?, String>(
+    save = { it?.name },
+    restore = { saved -> MarginPreset.entries.firstOrNull { it.name == saved } }
 )
 
 /**
@@ -350,6 +372,28 @@ fun EditorScreen(
 
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
+
+    // ============================================================================
+    // selectedMarginPreset state hoist — 여백 프리셋 명시 상태(의도 채널).
+    //
+    // EditorScreen 이 이 state 의 SSoT 다. ToolbarPanel/LayoutTab 은 파라미터 중계만
+    // 하고 상태를 복제하지 않는다. 갱신은 사용자의 여백 드롭다운 선택([onMarginPresetSelected])
+    // 으로만 발생한다 — mm 직접 입력 commit / Undo / 프리셋 값 적용 재구성으로는 갱신하지
+    // 않는다(sticky). 값 채널([currentPageSettings.margins])이 CUSTOM 이 아닌 프리셋으로
+    // 되돌아가도 이 명시 상태는 유지되며, [LayoutTab] 내부의 effective 산식이 CUSTOM 인
+    // 동안만 명시 상태가 파생 판정을 이긴다.
+    //
+    // seed(최초 1회) 는 [editorViewModel] 이 생성자 시점부터 실 document 를 보유하므로
+    // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선) 첫
+    // 컴포지션의 [document] 값이 이미 로드된 실 문서다. rememberSaveable + 명시
+    // Saver([MarginPresetSaver]) 로 process death / configuration change 시에도 복원된다.
+    // ============================================================================
+    var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver) {
+        mutableStateOf<MarginPreset?>(
+            detectMarginPreset(document.firstPermanentPageSettings().margins)
+        )
+    }
+
     val documentVersion by editorViewModel.documentVersion.collectAsState()
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
@@ -1335,29 +1379,48 @@ fun EditorScreen(
                         document.firstPermanentPageSettings()
                     },
                     onPageSettingsChanged = { newPageSettings ->
-                        val targetPageId = document.pages
-                            .firstOrNull { it is PermanentPage }
-                            ?.id
-                        if (targetPageId != null) {
-                            editorViewModel.dispatch(
-                                EditorCommand.ApplyPageSettings(
-                                    pageId = targetPageId,
-                                    pageSettings = newPageSettings
-                                )
-                            )
+                        // 값 무변동 guard — 표시 기준([currentPageSettings] 산출 소스)과
+                        //   동일한 firstPermanentPageSettings() 로 비교한다. 동일 프리셋
+                        //   재선택 / 방향 재클릭 / 무편집 포커스 이탈 commit 등에서 값이
+                        //   실제로 바뀌지 않으면 dispatch 를 생략해 허위 Undo 엔트리와
+                        //   무의미한 재배치를 차단한다. [PageSettings] 는 data class 이므로
+                        //   구조적 equals 로 판정된다.
+                        if (newPageSettings == document.firstPermanentPageSettings()) {
                             if (BuildConfig.DEBUG) {
-                                Log.d(
+                                Log.d("EditorScreen", "ApplyPageSettings skipped: unchanged")
+                            }
+                        } else {
+                            val targetPageId = document.pages
+                                .firstOrNull { it is PermanentPage }
+                                ?.id
+                            if (targetPageId != null) {
+                                editorViewModel.dispatch(
+                                    EditorCommand.ApplyPageSettings(
+                                        pageId = targetPageId,
+                                        pageSettings = newPageSettings
+                                    )
+                                )
+                                if (BuildConfig.DEBUG) {
+                                    Log.d(
+                                        "EditorScreen",
+                                        "ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
+                                    )
+                                }
+                            } else if (BuildConfig.DEBUG) {
+                                Log.w(
                                     "EditorScreen",
-                                    "ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
+                                    "onPageSettingsChanged skipped: no PermanentPage in Document"
                                 )
                             }
-                        } else if (BuildConfig.DEBUG) {
-                            Log.w(
-                                "EditorScreen",
-                                "onPageSettingsChanged skipped: no PermanentPage in Document"
-                            )
                         }
                     },
+
+                    // 여백 프리셋 명시 상태(의도 채널) cascading.
+                    //   selectedMarginPreset hoist state 가 SSoT 다. 드롭다운 선택은
+                    //   상태 갱신만 수행하고(dispatch 와 독립), CUSTOM 을 포함한 모든
+                    //   선택에서 발화한다.
+                    selectedMarginPreset = selectedMarginPreset,
+                    onMarginPresetSelected = { preset -> selectedMarginPreset = preset },
 
                     //   fingerAsPenEnabled / callback cascading.
                     //   ToolbarPanel → DrawTab Section 0 Switch 결선 path. EditorScreen 의

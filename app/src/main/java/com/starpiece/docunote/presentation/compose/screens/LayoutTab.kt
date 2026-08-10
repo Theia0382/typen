@@ -56,8 +56,28 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * 을 표현합니다. 두 enum 은 [PageOrientation.toDomain] / [PageOrientation.fromDomain]
  * 으로 양방향 변환됩니다.
  *
+ * # 여백 프리셋 명시 상태 (의도 채널)
+ *
+ * [selectedMarginPreset] 은 사용자가 여백 드롭다운에서 마지막으로 고른 프리셋을 나타내는
+ * 명시 의도 채널이다. `null` 은 "명시 의도 미주입 → [currentPageSettings.margins] 로부터
+ * 파생 판정만 사용" 을 뜻하며, 이 기본값 의미론은 `@Preview` 와 상태 미주입 호출부가
+ * 요구하는 동작(파생 판정)과 정확히 일치한다.
+ *
+ * 본문에서 산출하는 `effectiveMarginPreset` 는 `if (selectedMarginPreset == CUSTOM)
+ * CUSTOM else detectMarginPreset(margins)` 로 정의된다. 이는 "명시 == CUSTOM ∨ 파생 ==
+ * CUSTOM" 이라는 게이트 조건과 동치다 — `effectiveMarginPreset == CUSTOM` 인 경우는 두
+ * 분기(명시 CUSTOM, 또는 명시가 CUSTOM 이 아니라서 파생값을 그대로 쓰는데 그 파생값이
+ * CUSTOM 인 경우) 뿐이므로 역방향도 성립한다. 앵커 표시값과 사용자 정의 입력 필드
+ * 노출 게이트가 이 단일 값을 공유하므로, 표시와 게이트가 어긋나는 상태(필드는 열렸는데
+ * 앵커는 다른 프리셋명을 표시)가 구조적으로 배제된다.
+ *
  * @param currentPageSettings 현재 페이지 설정 ([PageSettings])
  * @param onPageSettingsChanged 페이지 설정 변경 콜백
+ * @param selectedMarginPreset 사용자가 마지막으로 선택한 여백 프리셋 (명시 의도 채널).
+ *   `null` 은 명시 의도 미주입 — [currentPageSettings.margins] 로부터의 파생 판정만 쓴다.
+ * @param onMarginPresetSelected 여백 드롭다운에서 프리셋을 선택했을 때 상향되는 이벤트.
+ *   [MarginPreset.CUSTOM] 선택을 포함해 모든 선택에서 발화하며, 값 변경(
+ *   [onPageSettingsChanged])과 독립적으로 상태만 알린다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +85,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 fun LayoutTab(
     currentPageSettings: PageSettings,
     onPageSettingsChanged: (PageSettings) -> Unit,
+    selectedMarginPreset: MarginPreset? = null,
+    onMarginPresetSelected: (MarginPreset) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -135,17 +157,29 @@ fun LayoutTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        val currentMarginPreset = detectMarginPreset(currentPageSettings.margins)
+        // 파생 판정(값 채널)과 명시 상태(의도 채널) 를 effective 단일 값으로 합성한다.
+        // CUSTOM 은 값 공간에 대응점이 없는 유일한 프리셋이라, 의도 채널이 값 채널을
+        // 이기는 지점을 CUSTOM 하나로 한정한다 — 그 외 프리셋은 파생값이 그대로 SSoT 다.
+        val detectedMarginPreset = detectMarginPreset(currentPageSettings.margins)
+        val effectiveMarginPreset =
+            if (selectedMarginPreset == MarginPreset.CUSTOM) MarginPreset.CUSTOM
+            else detectedMarginPreset
         MarginPresetDropdown(
-            currentPreset = currentMarginPreset,
+            currentPreset = effectiveMarginPreset,
             onPresetSelected = { preset ->
-                onPageSettingsChanged(currentPageSettings.applyMarginPreset(preset))
+                // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다. CUSTOM 은 값
+                // 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다 — 상태 갱신만으로
+                // effectiveMarginPreset 이 CUSTOM 이 되어 사용자 정의 입력 필드가 열린다.
+                onMarginPresetSelected(preset)
+                if (preset != MarginPreset.CUSTOM) {
+                    onPageSettingsChanged(currentPageSettings.applyMarginPreset(preset))
+                }
             },
             modifier = Modifier.fillMaxWidth()
         )
 
         // ===== Section 4: 사용자 정의 여백 (CUSTOM 선택 시) =====
-        if (currentMarginPreset == MarginPreset.CUSTOM) {
+        if (effectiveMarginPreset == MarginPreset.CUSTOM) {
             MarginInputFields(
                 currentPageSettings = currentPageSettings,
                 onMarginsChanged = { leftEmu, topEmu, rightEmu, bottomEmu ->
@@ -182,8 +216,12 @@ private fun detectPageSizePreset(settings: PageSettings): PageSizePreset {
  * [PageMargins] 를 [MarginPreset] 으로 자동 감지.
  *
  * 일치하지 않으면 [MarginPreset.CUSTOM] 반환.
+ *
+ * `internal` 가시성 — 이 파일의 파생 판정 표시뿐 아니라, Presentation 화면 결선 계층의
+ * 명시 상태 seed 산식도 동일 함수를 경유해야 한다(DRY — EMU 정수를 좁혀 비교하는 산식이
+ * 두 곳에 복제되지 않게 한다).
  */
-private fun detectMarginPreset(margins: PageMargins): MarginPreset {
+internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
     return MarginPreset.fromMargins(
         left = margins.left.toInt(),
         top = margins.top.toInt(),
@@ -195,7 +233,8 @@ private fun detectMarginPreset(margins: PageMargins): MarginPreset {
 /**
  * [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
  *
- * [PageSizePreset.CUSTOM] 은 무시 (현재 size 보존).
+ * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항등 반환한다(현재 size 보존). 호출부가
+ * CUSTOM 을 잘못 전달해도 값이 무변동으로 흡수되는 방어선이다.
  */
 private fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
     if (preset == PageSizePreset.CUSTOM) return this
@@ -210,7 +249,10 @@ private fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
 /**
  * [PageSettings] 에 [MarginPreset] 적용 — 새 [PageMargins] 로 copy.
  *
- * [MarginPreset.CUSTOM] 은 무시 (현재 margins 보존, UI 가 직접 입력 받음).
+ * [MarginPreset.CUSTOM] 은 값 공간에 대응점이 없어 항등 반환한다(현재 margins 보존, UI 가
+ * 직접 입력 받음). [LayoutTab] 의 여백 드롭다운 콜백은 CUSTOM 선택을 명시 상태 갱신으로만
+ * 처리하고 본 함수를 호출하지 않으므로, 정상 경로에서 이 분기는 도달하지 않는다 — 호출부의
+ * 오결선을 값 무변동으로 흡수하는 방어선이다.
  */
 private fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
     if (preset == MarginPreset.CUSTOM) return this
