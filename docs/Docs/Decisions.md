@@ -6,5 +6,33 @@
 
 작성 규약: [ADR 템플릿](/Docs/Decisions/adr-template)
 
-| 번호 | 제목 | 상태 | 결정일 | 모듈 |
-|---|---|---|---|---|
+## 원장
+
+`상태` 열이 `Accepted` 인 행이 현재 유효한 결정 집합이다.
+
+| 번호 | 제목 | 상태 | 결정일 | 모듈 | 등재 사유 |
+|---|---|---|---|---|---|
+| [ADR-0001](/Docs/Decisions/ADR-0001-클린아키텍처MVVM채택) | 클린 아키텍처 + MVVM 채택 | Accepted | 2025-10-07 | 전 모듈 | 소급 — 모듈 횡단 규약 + 되돌리기 최고가 |
+| [ADR-0002](/Docs/Decisions/ADR-0002-JetpackCompose전면전환) | Jetpack Compose 전면 전환 | Accepted | 2025-11-05 | UI, Rendering | 소급 — 대안 명기(Android View 유지) + 되돌리기 비쌈 |
+| [ADR-0003](/Docs/Decisions/ADR-0003-KotlinxSerialization채택) | Kotlinx Serialization 채택 (Gson 폐기) | Accepted | 2025-10-14 | Document Management | 소급 — 역전 이력(Gson 채택 → 7일 뒤 전환) + `.dnote` 호환에 결착 |
+| [ADR-0004](/Docs/Decisions/ADR-0004-dnote자체포맷채택) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted | 2026-04-26 | Document Management, Library, Export | 소급 — 역전 이력(.docx 유지 권고 → 26분 뒤 .dnote) + 되돌리기 최고가 |
+| [ADR-0005](/Docs/Decisions/ADR-0005-자체벡터브러시엔진채택) | 자체 벡터 브러시 엔진 채택 (Ink API 폐기) | Accepted | 2025-11-25 | Handwriting, Rendering | 소급 — 역전 이력(채택 다음 날 폐기 결정) + 시각 일관성 품질 목표 직결 |
+| [ADR-0006](/Docs/Decisions/ADR-0006-SAF앱전용내부저장소) | SAF 기반 외부 I/O + 앱 전용 내부 저장소 | Accepted | 2026-04-29 | Document Management, Library | 소급 — 저장 경계는 되돌리기 비쌈(기존 문서 마이그레이션 유발) |
+| [ADR-0007](/Docs/Decisions/ADR-0007-앱내장폰트채택) | 앱 내장 폰트 + FontFamily enum 채택 | Accepted | 2026-04-29 | Rendering, Export | 소급 — 시각 일관성 품질 목표 직결, APK 약 25MB 비용 확정 |
+| [ADR-0008](/Docs/Decisions/ADR-0008-KoinDI채택) | Koin DI 채택 | Accepted | 2025-11-19 | DI / Logging | 소급 — 대안 명기(Hilt) + 배선 전면 교체 비용 |
+| [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | Accepted | 2025-10-07 | Layout, 전 모듈 | 소급 — 전 모듈 횡단 규약 |
+| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | Accepted | 2026-07-07 | Layout, Element Control, Rendering | 소급 — 2회 역전(대안이 실제 채택됐다 되돌려짐) |
+| [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약) | 가역 Viewport 변환 계약 (keystone ①) | Accepted | 2026-05-31 | Layout, Rendering | 소급 — 모듈 횡단 keystone 계약 |
+| [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | Accepted | 2026-05-31 | Element Control, Text Editor | 소급 — 모듈 횡단 keystone 계약 |
+| [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 (origin=0 봉인 폐기) | Accepted | 2026-06-04 | Layout, Rendering | 소급 — 역전 + 실제 오답 권고 사례 보유(재발 방지 실익 최대) |
+| [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 (3단 분리) | Accepted | 2026-06-01 | Gesture, Element Control | 소급 — 대안 명기(InputMode 도메인화) + 무문서 모듈 결정 선등재 |
+| [ADR-0015](/Docs/Decisions/ADR-0015-3층문서위계채택HLD폐기) | 3층 문서 위계 채택 + HLD 폐기 (2층 명칭 "Spec" 유지) | Accepted | 2026-08-09 | 문서 체계 | 대안 2 + 문서군 전체 재편 (D1 흡수) |
+| [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제) | 설계 문서의 무버전 단일 파일 + git 이력 체제 | Accepted | 2026-08-09 | 문서 체계 | 대안 3 + 워크스페이스 규약 파기 (전 위계 횡단) |
+| [ADR-0017](/Docs/Decisions/ADR-0017-신설문서군버전계보미도입) | 신설 문서군에 버전 계보를 도입하지 않음 | Accepted | 2026-08-09 | 문서 체계 | 대안 2 + 신설 문서군 전체의 관리 방식 규정 |
+| [ADR-0018](/Docs/Decisions/ADR-0018-결정근거의소유자는ADR) | 결정 근거의 소유자는 ADR (Spec 은 링크 절만) | Accepted | 2026-08-09 | 문서 체계 | 대안 3 + 2층 템플릿 필수 절 구성을 좌우 |
+
+## 번호 부여에 관한 기록
+
+`ADR-0001` ~ `ADR-0015` 는 소급 등재분이다. 번호는 원장 신설 시점에 확정된 목록 순서를 따르며(선행 산출물이 ADR 링크를 담을 수 있도록 파일명 슬러그를 미리 고정했다), **결정일의 시간순과 완전히 일치하지 않는다** — 확인 가능한 1차 근거로 결정일을 실측한 결과 일부 항목의 실제 순서가 목록 순서와 달랐다. 번호는 전역 유일·영구 재사용 금지이므로 재부여하지 않는다. 시간순 조회는 결정일 열을 기준으로 한다.
+
+소급분의 결정일은 **확인 가능한 1차 근거의 최초 기록일**이며 결정이 내려진 시각 자체는 아닐 수 있다. 각 ADR 의 "근거 기록" 절이 그 근거를 건별로 명시한다.
