@@ -378,11 +378,12 @@ fun EditorScreen(
     // selectedMarginPreset state hoist — 여백 프리셋 명시 상태(의도 채널).
     //
     // EditorScreen 이 이 state 의 SSoT 다. ToolbarPanel/LayoutTab 은 파라미터 중계만
-    // 하고 상태를 복제하지 않는다. 갱신은 사용자의 여백 드롭다운 선택([onMarginPresetSelected])
-    // 으로만 발생한다 — mm 직접 입력 commit / Undo / 프리셋 값 적용 재구성으로는 갱신하지
-    // 않는다(sticky). 값 채널([currentPageSettings.margins])이 CUSTOM 이 아닌 프리셋으로
-    // 되돌아가도 이 명시 상태는 유지되며, [LayoutTab] 내부의 effective 산식이 CUSTOM 인
-    // 동안만 명시 상태가 파생 판정을 이긴다.
+    // 하고 상태를 복제하지 않는다. 갱신은 사용자의 여백 드롭다운 선택(LayoutTab 의
+    // `onMarginPresetSelected` 파라미터)으로만 발생한다 — mm 직접 입력 commit / Undo /
+    // 프리셋 값 적용 재구성으로는 갱신하지 않는다(sticky). 값 채널(LayoutTab 의
+    // `currentPageSettings.margins`)이 CUSTOM 이 아닌 프리셋으로 되돌아가도 이 명시 상태는
+    // 유지되며, LayoutTab 내부의 effective 산식이 CUSTOM 인 동안만 명시 상태가 파생 판정을
+    // 이긴다.
     //
     // seed(최초 1회) 는 [editorViewModel] 이 생성자 시점부터 실 document 를 보유하므로
     // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선) 첫
@@ -1380,9 +1381,9 @@ fun EditorScreen(
                         document.firstPermanentPageSettings()
                     },
                     onPageSettingsChanged = { newPageSettings ->
-                        // 값 무변동 guard — 표시 기준([currentPageSettings] 산출 소스)과
-                        //   동일한 firstPermanentPageSettings() 로 비교한다. 동일 프리셋
-                        //   재선택 / 방향 재클릭 / 무편집 포커스 이탈 commit 등에서 값이
+                        // 값 무변동 guard — 표시 기준(바로 위 `currentPageSettings` 인자의
+                        //   산출 소스)과 동일한 firstPermanentPageSettings() 로 비교한다.
+                        //   동일 프리셋 재선택 / 방향 재클릭 / 무편집 포커스 이탈 commit 등에서 값이
                         //   실제로 바뀌지 않으면 dispatch 를 생략해 허위 Undo 엔트리와
                         //   무의미한 재배치를 차단한다. [PageSettings] 는 data class 이므로
                         //   구조적 equals 로 판정된다.

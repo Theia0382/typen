@@ -250,8 +250,14 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
  * D3 — 새 치수가 현재 `margins` 보다 작아 I-P2 를 위반할 수 있으므로, `margins` 를
  * [clampMarginsToPageSize] 로 새 치수 대비 일괄 coerce 한 뒤 단일 `copy` 로 반영한다(새
  * `pageSize` 확정 → margins coerce → copy 1회 — 중간에 I-P2 위반 상태의 [PageSettings] 를
- * 만들지 않는다). `internal` — 결선 자체를 테스트가 직접 호출로 검증한다(가시성이
- * `private` 이면 호출부를 지워도 가드가 계속 GREEN 으로 남는다).
+ * 만들지 않는다).
+ *
+ * `internal` 인 이유는 같은 모듈의 단위 테스트(`LayoutTabMarginClampTest` — T5)가 **본 함수를
+ * 직접 호출해** 함수 내부의 clamp 경유를 단언하기 때문이다. 그 직접 호출 오라클이 보는 범위는
+ * 함수 내부까지다 — UI **호출부**(용지 드롭다운 항목 클릭 → 본 확장 함수 호출)의 결선은
+ * `LayoutTabPresetDropdownTest` 의 **G5-a** 만 검출한다(호출부를 인라인 `copy` 로 되돌리는
+ * 변이에서 G5-a 만 RED 로 실증됐다). 두 가드는 검출 대상이 다르므로 어느 한쪽을 중복으로
+ * 보고 제거하면 결선 회귀가 무가드로 남는다.
  */
 internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
     if (preset == PageSizePreset.CUSTOM) return this
@@ -275,8 +281,11 @@ internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings 
  *
  * D3 — 프리셋 4면이 현재 `pageSize` 대비 I-P2 를 위반할 수 있으므로(예: 비프리셋 협소
  * 용지에 NORMAL 프리셋 적용), 조립한 4면을 [clampMarginsToPageSize] 로 현재 치수 대비
- * coerce 한 뒤 단일 `copy` 로 반영한다. `internal` — 결선 검증 근거는 [applyPagePreset] 와
- * 동일.
+ * coerce 한 뒤 단일 `copy` 로 반영한다.
+ *
+ * `internal` 의 이유와 가드 분담은 [applyPagePreset] 와 동형이다 — 함수 내부의 clamp 경유는
+ * `LayoutTabMarginClampTest`(T5)의 직접 호출이, UI **호출부**(여백 드롭다운 항목 클릭 → 본
+ * 확장 함수 호출)의 결선은 `LayoutTabPresetDropdownTest` 의 **G5-b** 가 검출한다.
  */
 internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
     if (preset == MarginPreset.CUSTOM) return this

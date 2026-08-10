@@ -59,9 +59,10 @@ import org.robolectric.annotation.Config
  * # G3 — 용지 크기 열거에서 CUSTOM 은 숨겨지고 앵커 표시는 유지된다 (AC2·P7)
  *
  * 용지 크기 드롭다운 열거는 CUSTOM 을 필터링한다(선택형 입력 UI 부재 — 죽은 항목).
- * absence 오라클(CUSTOM 항목 부재) + 양성 컨트롤(A4/A5 존재, matcher 도달성 고정) + 비프리셋
- * 용지 문서의 앵커 표시("사용자 정의") 유지·열거 부재 동시 성립(P7 — 열거 필터 1줄이
- * 앵커 표시까지 건드리지 않았음을 같은 테스트가 고정한다)을 단언한다.
+ * absence 오라클(CUSTOM 항목 부재) + **열거 완전성**(A4/A5/B5/Letter/Legal 5종 전건을 독립
+ * 리터럴로 단언 — 양성 컨트롤을 겸하며, 필터 술어가 CUSTOM 외까지 걸러내는 회귀를 잡는다)
+ * + 비프리셋 용지 문서의 앵커 표시("사용자 정의") 유지·열거 부재 동시 성립(P7 — 열거 필터
+ * 1줄이 앵커 표시까지 건드리지 않았음을 같은 테스트가 고정한다)을 단언한다.
  *
  * # G4 / G5-a / G5-b — clamp 결선의 UI 경유 가드 (D3 (i)(ii)(iii))
  *
@@ -198,7 +199,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
 
         // CUSTOM 선택은 문서 값을 바꾸지 않는다. 이 단언의 검출 범위는 "값 변경 없음" 까지다
         // — "값 채널 콜백 자체가 발화하지 않는다"(결선 분리)는 mount 잡음에 가려 이 하네스에서
-        // 측정할 수 없으므로 [G1b] 가 격리해 잰다.
+        // 측정할 수 없으므로 G1-b 가 격리해 잰다.
         assertWithMessage(
             "CUSTOM 선택이 문서 값을 변경했다(값 공간에 대응점이 없어 무변동이어야 한다) — " +
                 "실제 dispatch 횟수=$dispatchCount"
@@ -350,7 +351,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     // ===== G3 — AC2 =====
 
     @Test
-    fun `G3 assertion 1-2 CUSTOM absent from page size enumeration, A4-A5 present`() {
+    fun `G3 assertion 1-2 CUSTOM absent from page size enumeration, all five non-CUSTOM presets present`() {
         hostLayoutTab(PageSettings()) {}
 
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
@@ -358,11 +359,19 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .performClick()
         composeRule.waitForIdle()
 
-        // ② 양성 컨트롤을 먼저 둔다 — absence 오라클(①)이 먼저 실패하면 도달성 증명이
+        // ② 양성 컨트롤 겸 **열거 완전성** — absence 오라클(①)이 먼저 실패하면 도달성 증명이
         // 실행되지 않은 채 남는다. 순서를 뒤집어 두면 어떤 실패 시점에서도 "메뉴가 열렸고
         // 접두 매처가 실제 노드에 도달한다" 가 항상 먼저 확정된다.
+        //
+        // 5종 전건을 **독립 리터럴**로 나열한다 — A4/A5 2종만 보면 필터 술어가 CUSTOM 외까지
+        // 걸러내는 회귀(B5/Letter/Legal 소멸)가 전 가드 GREEN 인 채 통과한다. 프로덕션 필터식
+        // (`PageSizePreset.entries.filter { it != CUSTOM }`)을 오라클에서 재유도하면 같은 회귀가
+        // 오라클에도 그대로 반영돼 false-green 이 되므로, entry 이름을 손으로 적는다.
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").assertExists()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "B5").assertExists()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "LETTER").assertExists()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "LEGAL").assertExists()
 
         // ① absence — CUSTOM 항목 부재 (AC2)
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertDoesNotExist()
