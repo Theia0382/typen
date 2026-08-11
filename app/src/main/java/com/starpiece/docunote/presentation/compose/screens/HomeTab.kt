@@ -95,7 +95,7 @@ fun HomeTab(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.padding(16.dp),
+        modifier = modifier.padding(ToolbarDimens.PanelContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 폰트 크기 섹션

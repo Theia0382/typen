@@ -111,7 +111,7 @@ fun DrawTab(
     @Suppress("UNUSED_EXPRESSION")
     currentInputMode
     Column(
-        modifier = modifier.padding(16.dp),
+        modifier = modifier.padding(ToolbarDimens.PanelContentPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // ===== Section 0: 입력 모드 전환 =====
