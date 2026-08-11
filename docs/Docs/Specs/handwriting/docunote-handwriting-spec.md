@@ -175,7 +175,6 @@ enum class PenType {
 | `getDefaultWidth()` | 2.0f pt | 2.0f pt | 10.0f pt | 15.0f pt |
 | `getDefaultMinWidth()` | 1.0f pt | 1.0f pt | 10.0f pt | 15.0f pt |
 | `getDefaultMaxWidth()` | 4.0f pt | 4.0f pt | 10.0f pt | 15.0f pt |
-| `getAlpha()` | 255 | 255 | 128 | 255 |
 | `supportsVariableWidth()` | false | true | false | false |
 | `isEraser()` | false | false | false | true |
 
@@ -189,16 +188,17 @@ data class PenConfig(
     val color: Int = 0xFF000000.toInt(),
     val baseWidth: Float = 2.0f,
     val minWidth: Float = 1.0f,
-    val maxWidth: Float = 4.0f,
-    val alpha: Int = 255
+    val maxWidth: Float = 4.0f
 )
 ```
 
+PenConfig 는 alpha 를 갖지 않는다 — 획 불투명도는 사용자 설정이 아니라 PenType 에서 결정론적으로
+도출되는 렌더 특성이며, 그 SSoT 는 §5.4 의 `DeterministicBrush.getProfile(penType).alpha` 다.
+반투명이 필요한 색(형광펜)은 색상 값 자체의 ARGB alpha 로 표현한다.
+
 **팩토리 메서드**: `default()`, `highlighter(color)`, `pressurePen(color)`, `eraser()` - 모두 PenType SSoT 값 참조.
 
-**유틸리티**: `validate()`, `withColor()`, `withPenType()`, `withWidth()`, `withAlpha()`, `alphaFloat()`.
-
-**`ALPHA_MAX`** = 255f (8-bit ARGB 표준, Domain Layer SSoT).
+**유틸리티**: `validate()`, `withColor()`, `withPenType()`, `withWidth()`.
 
 ### 2.5 BrushProfile
 
