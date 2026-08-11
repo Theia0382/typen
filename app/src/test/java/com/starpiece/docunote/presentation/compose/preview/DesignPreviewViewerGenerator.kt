@@ -257,7 +257,7 @@ object DesignPreviewViewerGenerator {
     /**
      * provisional badge span 한 줄의 emit 형식(internal — [DesignPreviewGeometryEngineProvenanceGateTest]
      * 의 positive-경로 검출력 축이 합성 [n] 값으로 이 함수를 직접 호출해 형식을 검증한다). 실
-     * `ChromeFontScaleLineCounts` 표가 현재 29행 전건 확정이라(N=0) [provisionalBadgeSpansHtml]
+     * `ChromeFontScaleLineCounts` 표가 현재 21행 전건 확정이라(N=0) [provisionalBadgeSpansHtml]
      * 만으로는 N>0 분기가 실행되지 않는다 — 이 함수를 분리해 두면 표 데이터와 무관하게 형식
      * 자체의 회귀를 잡을 수 있다(같은 함수를 생산 경로와 테스트가 공유 — replica 아님).
      */

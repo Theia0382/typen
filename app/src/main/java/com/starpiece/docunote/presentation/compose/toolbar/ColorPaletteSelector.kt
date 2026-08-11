@@ -48,6 +48,14 @@ private val TriggerArrowIconSize = 12.dp
  * **선택 판정**: `swatch == currentColor` 정확 일치. 프리셋 밖 색이 현재값이면 인라인
  * 스와치는 전건 비선택이고 트리거가 그 색을 그대로 표시한다.
  *
+ * **동시 표시 두 표면의 인라인 프리셋은 서로소여야 한다** (계약). 슬롯 노드 태그가
+ * `colorButton-{hex}` 로 색에서 파생되므로, 같은 화면에 뜬 두 표면의 선두 3색이 겹치면 동일
+ * 태그가 2개가 되어 노드 lookup 이 파손된다. 현행 유일성은 구조가 지탱한다 — 탭 4종은
+ * `ToolbarPanel.kt` 의 `when(selectedTabIndex)` 상호배타이고, INSERT 안에서 동시에 뜨는
+ * 선 색상·채우기 색상은 `ShapeColors.LINE_PALETTE`/`FILL_PALETTE` 의 선두 3색이 서로소이며,
+ * 이미지 테두리 색상은 도형 그룹과 상호배타 분기다. 팔레트 집합을 손볼 때 이 조건을 깨지
+ * 않아야 한다.
+ *
  * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
  * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 (목업
  * `Role.RadioButton` 계수 오염 방지). 내부 `expanded` 상태는 팝업 가시성 전용 임시 UI 상태로,
@@ -139,6 +147,9 @@ private fun PaletteTrigger(
             color = currentColor,
             diameter = ToolbarDimens.SwatchVisualDiameter,
             drawOutline = true,
+            // 트리거 시각 원은 표면 단위 의미 태그다 — 현재색이 프리셋 안이면 인라인 스와치의
+            // 시각 원과 색이 겹치므로, 색-파생 태그를 쓰면 중복으로 lookup 이 파손된다.
+            tag = "paletteTriggerVisual-$surfaceTag",
         )
         Box(
             modifier = Modifier

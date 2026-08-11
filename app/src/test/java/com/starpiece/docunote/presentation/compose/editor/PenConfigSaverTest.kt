@@ -1,10 +1,9 @@
-package com.starpiece.docunote.presentation.compose.screens
+package com.starpiece.docunote.presentation.compose.editor
 
 import androidx.compose.runtime.saveable.SaverScope
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.presentation.compose.editor.PenConfigSaver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,7 +12,10 @@ import org.junit.Test
  * [PenConfigSaver] 단위 테스트 (D15=B).
  *
  * [PenConfig] 가 alpha 필드를 잃은 뒤의 5필드 왕복, 구버전(6필드) Bundle 로부터의 안전한 복원,
- * 크기 부족 리스트에 대한 기본값 폴백을 검증한다.
+ * 크기 부족·타입 불일치·범위 초과 ordinal 에 대한 기본값 폴백을 검증한다.
+ *
+ * `restore` 의 폴백 분기는 4갈래(인덱스 결손 / 원소 타입 불일치 / `PenType` ordinal 범위 초과 /
+ * 정상)이며, 형상 변경과 함께 신설된 분기가 미검증으로 남지 않도록 전 갈래를 친다.
  */
 class PenConfigSaverTest : BaseTest() {
 
@@ -93,6 +95,43 @@ class PenConfigSaverTest : BaseTest() {
             "누락된 maxWidth 는 PenConfig.default() 값으로 폴백해야 한다",
             PenConfig.default().maxWidth,
             restored?.maxWidth
+        )
+    }
+
+    @Test
+    fun `restore falls back to full defaults on empty list`() {
+        val restored = PenConfigSaver.restore(emptyList<Any>())
+
+        assertEquals("빈 리스트는 전 필드가 기본값이어야 한다", PenConfig.default(), restored)
+    }
+
+    @Test
+    fun `restore falls back to default penType on out of range ordinal`() {
+        // 구버전이 더 많은 PenType 을 저장한 뒤 enum 이 축소된 시나리오 — 범위 초과 ordinal.
+        val outOfRange = listOf(999, 0xFF123456.toInt(), 2.0f, 1.0f, 4.0f)
+
+        val restored = PenConfigSaver.restore(outOfRange)
+
+        assertEquals(
+            "범위 초과 ordinal 은 PenConfig.default().penType 으로 폴백해야 한다",
+            PenConfig.default().penType,
+            restored?.penType
+        )
+        assertEquals("나머지 필드는 저장값 그대로여야 한다", 0xFF123456.toInt(), restored?.color)
+    }
+
+    @Test
+    fun `restore falls back to default color on type mismatch`() {
+        // Bundle 왕복에서 원소 타입이 어긋난 경우(인덱스 1 이 Int 가 아님).
+        val typeMismatch = listOf(PenType.PEN.ordinal, "not-an-int", 2.0f, 1.0f, 4.0f)
+
+        val restored = PenConfigSaver.restore(typeMismatch)
+
+        assertEquals(PenType.PEN, restored?.penType)
+        assertEquals(
+            "타입 불일치 원소는 PenConfig.default() 값으로 폴백해야 한다",
+            PenConfig.default().color,
+            restored?.color
         )
     }
 }

@@ -12,9 +12,9 @@ import kotlin.math.ceil
  * 이 객체는 **truth 가 아니다** — 결정론 JS 엔진의 산출과 이 참조의 산출을 대조하는
  * engine-parity 렌즈 전용이다(이식 동등성 대조의 Kotlin 측 기준). 실측 진실은 실기기 관측이
  * 쥔다 — 이 참조가 소비하는 [ChromeFontScaleLineCounts] 는 현재 `ROBOLECTRIC` 셀 0건이고,
- * DEVICE 계열 29행 전건이 실기기 원천으로 확정된 상태다(screencap 직접 판독
- * [GeometryCellProvenance.DEVICE_OBSERVED] 11행 + 계측 하니스
- * [GeometryCellProvenance.DEVICE_HARNESS] 18행). 이 참조는 그 값을 그대로 소비하므로, 표가
+ * DEVICE 계열 21행 전건이 실기기 원천으로 확정된 상태다(screencap 직접 판독
+ * [GeometryCellProvenance.DEVICE_OBSERVED] 9행 + 계측 하니스
+ * [GeometryCellProvenance.DEVICE_HARNESS] 12행). 이 참조는 그 값을 그대로 소비하므로, 표가
  * 후속에 정정되면 이 참조의 fs≠1.0 산출도 함께 바뀐다(표가 값 SSoT — 이 참조는 스스로
  * 아무것도 관측하지 않는다).
  *
@@ -311,8 +311,10 @@ object DesignPreviewGeometryReference {
      *
      * Kotlin 참조 [tabBandHeightDp] 는 인덱스 0(`hByLc[0]`)만 소비한다 — [TAB_BAND_GROWTH_DELTA_DP]
      * 가 캡처 절대 높이를 `hByLc[0]` 대비 델타로 역산한 곡선이라 9 fs 토큰 전 구간에서 델타 항이
-     * 이 상수를 상회하기 때문이다(그 지배 관계는 `RowRecorderGeometryReferenceTest` 의 lineCount
-     * 단계 하한 대조가 확인한다). 인덱스 1~5 는 JS 이식본이 안전망 항으로 보유하는 데이터다.
+     * 이 상수를 상회하기 때문이다. 탭 행은 아이콘 전용(D5=A1)이 되어 텍스트 슬롯이 lineCount 참조를
+     * 갖지 않으므로(`RowRecorderGeometryReferenceTest` 의 `tabRow` lcRef 전건 null 가드) 밴드의
+     * lineCount 는 구조적으로 1 에 고정되고, `hByLc[1..5]` 는 이 함수에 도달할 수 없다.
+     * 인덱스 1~5 는 JS 이식본이 안전망 항으로 보유하는 데이터다.
      *
      * 1줄 값은 M3 `Tab` 컨테이너 하한 상수
      * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생한다(SSoT —
@@ -563,9 +565,11 @@ object DesignPreviewGeometryReference {
      * lineCount 단계(1~6줄)별 컨테이너 하한 상수([TAB_BAND_HEIGHT_BY_LINE_COUNT])와 실측 절대
      * 밴드 높이 곡선을 `hByLc[0]` 대비 델타로 옮긴 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 함께
      * `max` 로 취하던 이전 형태는, `Δnode` 곡선이 캡처 절대 높이의 역산값이라 9 fs 토큰 전 구간에서
-     * `max` 의 lineCount 단계 하한 항이 구조적으로 이길 수 없음이 재확인돼(`RowRecorderGeometryReferenceTest`
-     * 의 등가성 검증 — census 재채취로 `tabs.*` lc 곡선이 바뀐 뒤에도 지배 관계 불변) 죽은 항으로
-     * 확정됐다 — 이 함수는 이제 살아있는 항(`Δnode`)만 남긴 단일식이다.
+     * `max` 의 lineCount 단계 하한 항이 구조적으로 이길 수 없음이 재확인돼 죽은 항으로 확정됐다 —
+     * 이 함수는 이제 살아있는 항(`Δnode`)만 남긴 단일식이다. 탭 아이콘화(D5=A1) 이후로는 그
+     * 지배가 값 비교에 앞서 구조로 성립한다 — 탭 텍스트 슬롯이 lineCount 참조를 갖지 않아
+     * (`RowRecorderGeometryReferenceTest` 의 `tabRow` lcRef 전건 null 가드) 밴드 lineCount 가
+     * 1 에 고정되므로 `hByLc` 항은 인덱스 0 밖으로 나갈 수 없다.
      *
      * [TAB_BAND_HEIGHT_BY_LINE_COUNT] 는 인덱스 0(`hByLc[0]`)만 이 함수가 계속 소비한다 — 나머지
      * lineCount 단계 값(인덱스 1~5)은 이 함수 밖(JS 이식 엔진의 `GEO.tabBandByLc` 데이터·EN-7

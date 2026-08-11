@@ -69,7 +69,7 @@ import org.robolectric.annotation.Config
  *   이 상태에 여전히 존재하나 이미 그룹 2 가 측정했으므로 재조회하지 않는다 — 중복 등재
  *   방지, 충돌은 없음 — 별도 테스트/컴포지션이라 그룹 2 와 상호 간섭 없음.)
  *
- * 세 그룹 모두 페이지 나누기/이미지 삽입 버튼·도형 grid 는 잔존한다(`InsertTab.kt:122-129`
+ * 세 그룹 모두 페이지 나누기/이미지 삽입 버튼·도형 grid 는 잔존한다(`InsertTab.kt:123-129`
  * KDoc "직교한 액션") — 그룹 1 만 이 둘을 대표 측정한다(중복 배제).
  *
  * # 테스트 환경
@@ -127,8 +127,8 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
      *   없음), 이 환경의 wrap 계산 능력이 바뀌면 즉시 RED 로 ROBOLECTRIC 전환 검토를 알린다.
      * - `ANALYTIC` 셀 — 계급 A 표에 존재해서는 안 되는 범주라 즉시 실패한다.
      *
-     * 4분기 전부를 열거하며 `else` 로 뭉치지 않는다 — 243셀이 `PROVISIONAL`→`HARNESS` 로
-     * 전사될 때 blanket `else` 였다면 그 243셀이 이 환경 불변식 검사에서 무음 이탈했을
+     * 4분기 전부를 열거하며 `else` 로 뭉치지 않는다 — 과거 patch 당시 243셀(27행×9토큰)이
+     * `PROVISIONAL`→`HARNESS` 로 전사될 때 blanket `else` 였다면 그 전량이 이 환경 불변식 검사에서 무음 이탈했을
      * 것이다(신규 provenance 값이 게이트 분기에 명시 등재되지 않은 채 조용히 통과하는
      * 경로를 구조로 봉쇄).
      */

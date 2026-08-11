@@ -212,9 +212,11 @@ class RowRecorderGeometryReferenceTest {
      *
      * 탭 밴드가 아이콘 전용(D5=A1)으로 전환되며 `tabs.*` census 행이 소멸해, 종전에 함께
      * 단언하던 "lineCount 단계 하한 항이 델타 항을 한 번도 넘지 못한다"는 지배 관계 판정은
-     * 술어 원천(`slot.lcRef`) 자체가 사라져 폐지한다 — `tabBandHeightDp` 는 이제 델타 항
-     * ([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP]) 단독으로 산출되고
-     * lineCount 계급 하한 항을 소비하지 않는다.
+     * 술어 원천(`slot.lcRef`) 자체가 사라져 폐지한다 — `tabBandHeightDp` 는 이제
+     * `hByLc[0]` 앵커 + 델타 항([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])의
+     * 단일식이며, lineCount 에 의존하는 하한 항(인덱스 1~5)은 소비하지 않는다. 탭 텍스트
+     * 슬롯이 `lcRef` 를 갖지 않는다는 사실은 이 파일의 `tabRow` lcRef 전건 null 가드가
+     * 계속 지킨다 — 그래서 밴드 lineCount 는 구조적으로 1 에 고정된다.
      *
      * 밴드 높이는 밀도를 인자로 받지 않아 값 자체가 밀도 불변이므로 대조 축은 9 fs 다 — 밀도를
      * 곱해 45조합으로 세면 서로 다른 9조합을 5회 반복한 결과를 커버리지로 과대 표시하게 된다.

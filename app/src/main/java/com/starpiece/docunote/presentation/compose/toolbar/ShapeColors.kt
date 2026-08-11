@@ -26,11 +26,15 @@ object ShapeColors {
     val LINE_PALETTE = listOf(BLACK, BLUE, RED, GREEN, ORANGE)
 
     /**
-     * 채우기 색상 팔레트
+     * 채우기 색상 팔레트 — 선 색상과 **별도 집합**인 밝은 계열 5색
+     * (흰색 / 연한 파랑 / 연한 빨강 / 연한 초록 / 연한 주황).
      *
-     * 선 색상과 동일한 색상에 밝은 계열 추가를 고려했으나,
-     * 일관성을 위해 동일한 팔레트를 사용합니다.
-     * 채우기 색상은 FillStyle.alpha로 투명도를 별도 조정할 수 있습니다.
+     * 채우기는 선 위에 넓은 면으로 깔리므로 [LINE_PALETTE] 의 진한 색을 그대로 쓰면 도형 내부
+     * 텍스트·아래 콘텐츠 가독성이 무너진다. 두 집합의 선두 3색이 서로소인 것은 우연이 아니라
+     * 계약이다 — 선 색상·채우기 색상 팔레트는 INSERT 패널에 동시 표시되며, 인라인 프리셋이
+     * 겹치면 색-파생 testTag 가 중복돼 노드 lookup 이 파손된다 (ColorPaletteSelector 계약).
+     *
+     * 채우기 투명도는 이 팔레트가 아니라 FillStyle.alpha 가 별도로 조정한다.
      */
     val FILL_PALETTE = listOf(
         0xFFFFFFFF.toInt(),  // 흰색

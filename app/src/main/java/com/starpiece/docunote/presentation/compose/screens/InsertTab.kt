@@ -67,11 +67,12 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * ## UI 섹션:
  * - Section 1: 도형 타입 선택 (FlowRow + ShapeTypeButton, 3x2 그리드)
- * - Section 2: 선 색상 (ColorButton 재사용, 5색)
+ * - Section 2: 선 색상 (ColorPaletteSelector — 인라인 프리셋 3색 + 팝업 트리거,
+ *   LINE_PALETTE 전체 5색은 팝업 그리드)
  * - Section 3: 선 두께 Slider (1~10pt) — drag 중 emit 없이 로컬 표시만 갱신하고
  *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
- * - Section 5: 채우기 (닫힌 도형만: on/off + 색상 팔레트)
+ * - Section 5: 채우기 (닫힌 도형만: on/off + ColorPaletteSelector — FILL_PALETTE)
  *
  * 도형 타입 선택 시 자동으로 ShapeDrawing 모드로 전환됩니다 (별도 모드 Switch 불필요).
  *

@@ -57,8 +57,8 @@ data class LineCountCell(val lineCount: Int, val provenance: GeometryCellProvena
  *
  * # 이 환경의 wrap 재현 한계 — RT-1/RT-3 을 넘어 계급 A 전반으로 확인됨
  *
- * `ToolbarPanelFontScaleProbeTest`(RT-1, fontScale 축 9단계 스윕)와
- * `SwitchRowWrapPreProbeTest`(RT-3 switchRow subtitle, width 축 스윕)가 각각 독립적으로
+ * 텍스트 탭 시절의 탭 라벨 스윕(RT-1, fontScale 축 9단계 — 그 판정 축은 탭 아이콘화 D5=A1 로
+ * 소멸했다)과 `SwitchRowWrapPreProbeTest`(RT-3 switchRow subtitle, width 축 스윕)가 각각 독립적으로
  * "이 Robolectric 환경은 텍스트 폭 제약 기반 자동 wrap 을 계산하지 않는다"는 동일 구조적
  * 한계를 확인했다(둘 다 명시적 개행 문자열에서는 정상적으로 다중 줄을 보고해, 결여된 것이
  * `GetTextLayoutResult` 측정 메커니즘 자체가 아니라 폭 기반 자동 wrap 계산뿐임을 통제 실험으로

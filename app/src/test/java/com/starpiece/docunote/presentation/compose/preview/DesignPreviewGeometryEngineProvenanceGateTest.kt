@@ -6,7 +6,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * EN-9(provenance emit, D86=A) — `GEO.provenance` 데이터 리터럴의 구조 축(29행·9자 코드·코드
+ * EN-9(provenance emit, D86=A) — `GEO.provenance` 데이터 리터럴의 구조 축(21행·9자 코드·코드
  * 도메인·Kotlin 표와의 zip)과, 뷰어 provisional badge(fs 토큰별 미확정 원천 행 수 부기) emit
  * 정합을 검증한다.
  *
@@ -23,10 +23,10 @@ class DesignPreviewGeometryEngineProvenanceGateTest {
     // ===== GEO.provenance 데이터 리터럴 구조 축 =====
 
     @Test
-    fun `EN-9 GEO_provenance 는 29행 x 9자 코드 문자열이고 코드 도메인이 o,h,e,p 로 폐쇄된다`() {
+    fun `EN-9 GEO_provenance 는 21행 x 9자 코드 문자열이고 코드 도메인이 o,h,e,p 로 폐쇄된다`() {
         RhinoGeometryEngineBridge.withEngine { bridge ->
             val provenance = bridge.provenance
-            assertWithMessage("GEO.provenance 행 수가 ROW_COUNT(29) 와 다르다")
+            assertWithMessage("GEO.provenance 행 수가 ROW_COUNT(${ChromeFontScaleLineCounts.ROW_COUNT}) 와 다르다")
                 .that(provenance).hasSize(ChromeFontScaleLineCounts.ROW_COUNT)
 
             for ((rowId, code) in provenance) {
@@ -52,7 +52,7 @@ class DesignPreviewGeometryEngineProvenanceGateTest {
                     .that(provenance[rowId]).isEqualTo(expectedCode)
                 checked++
             }
-            assertWithMessage("zip 대조 행 수가 ROW_COUNT(29) 와 다르다").that(checked)
+            assertWithMessage("zip 대조 행 수가 ROW_COUNT(${ChromeFontScaleLineCounts.ROW_COUNT}) 와 다르다").that(checked)
                 .isEqualTo(ChromeFontScaleLineCounts.ROW_COUNT)
         }
     }
@@ -139,7 +139,7 @@ class DesignPreviewGeometryEngineProvenanceGateTest {
     }
 
     /**
-     * 표 patch 이후 29행 전부가 확정(`DEVICE_OBSERVED`/`DEVICE_HARNESS`) 이라
+     * 표 patch 이후 21행 전부가 확정(`DEVICE_OBSERVED`/`DEVICE_HARNESS`) 이라
      * `DEVICE_PROVISIONAL`/`DEVICE_EXTRAPOLATED` 셀이 0건이다 — 8개(100 제외) fs 토큰 전부에서
      * badge span 자체가 emit 되지 않는다(N=0 이면 span 자체를 emit 하지 않는 규약). 위 전수
      * 테스트가 이미 이 사실을 독립 재계산으로 검증하지만, "패치 후 badge 자동 소멸"이라는 이
@@ -147,7 +147,7 @@ class DesignPreviewGeometryEngineProvenanceGateTest {
      * 표에 추가되면 이 pin 이 의식적 재확인을 강제한다).
      */
     /**
-     * positive-경로 검출력 축 — 실 `ChromeFontScaleLineCounts` 표가 29행 전건 확정(N=0)이라
+     * positive-경로 검출력 축 — 실 `ChromeFontScaleLineCounts` 표가 21행 전건 확정(N=0)이라
      * 위 전수 테스트의 `expectedN>0` 분기가 어느 fs 토큰에서도 실행되지 않는다(vacuous). 이
      * 축은 표 데이터를 건드리지 않고, 생산 경로가 실제로 소비하는 emit 함수
      * ([DesignPreviewViewerGenerator.provisionalBadgeSpanLine]/

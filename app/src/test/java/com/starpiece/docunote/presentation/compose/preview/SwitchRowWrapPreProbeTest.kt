@@ -29,9 +29,11 @@ import org.robolectric.annotation.Config
  *
  * # ① 어절(다어절) wrap 재현성 — 결과: **미재현**
  *
- * [ToolbarPanelFontScaleProbeTest] 의 P2 는 탭 라벨("INSERT"/"LAYOUT" 등 **공백 없는 단일
- * 영단어**)가 fontScale 2.0 까지도 Robolectric 에서 wrap 되지 않음을 실증했다 — 실기기(G5)와
- * 상이하다. 이 파일은 그 결과가 "단일 영단어(grapheme 절단 요구)에 국한된 미재현"인지,
+ * 탭 밴드가 **텍스트 라벨**을 갖던 시절, [ToolbarPanelFontScaleProbeTest] 는 탭 라벨
+ * ("INSERT"/"LAYOUT" 등 **공백 없는 단일 영단어**)가 fontScale 2.0 까지도 Robolectric 에서
+ * wrap 되지 않음을 실증했다 — 실기기(G5)와 상이하다. 그 라벨 축은 탭 아이콘화(D5=A1)로
+ * 판정 대상 자체가 소멸해 지금은 그 파일에 남아 있지 않다(이 문단은 당시 실측의 기록이다).
+ * 이 파일은 그 결과가 "단일 영단어(grapheme 절단 요구)에 국한된 미재현"인지,
  * 아니면 "Robolectric 은 width 기반 자동 wrap 자체를 계산하지 않는다"는 더 넓은 결론인지
  * 공백으로 구분된 다어절 한국어 텍스트(스위치 설명문)로 별도 확인한다.
  *
@@ -73,10 +75,10 @@ import org.robolectric.annotation.Config
  * | 셀 | 재현 여부 | provenance |
  * |---|---|---|
  * | switchRow subtitle 류(다어절, 어절 wrap) | **미재현**(① 실측 — 60dp·20dp 전부 lineCount 고정 1) | **DEVICE** — ROBOLECTRIC 표 편입 불가 |
- * | RT-1(탭 행, 공백 없는 단일 영단어, grapheme 절단) | 미재현(`ToolbarPanelFontScaleProbeTest` P2 — 9단계 전 구간) | **DEVICE** |
+ * | RT-1(탭 행, 공백 없는 단일 영단어, grapheme 절단) | 미재현(당시 탭 라벨 실측 — 9단계 전 구간, 라벨 축은 D5=A1 로 소멸) | **DEVICE** |
  *
  * 두 셀 그룹 모두 DEVICE 원천이다 — 다어절 여부는 재현성을 가르지 못했다(① 결론).
- * [ChromeFontScaleLineCounts] 는 이 결과에 따라 계급 A 전 행(29종)을 DEVICE 원천으로
+ * [ChromeFontScaleLineCounts] 는 이 결과에 따라 계급 A 전 행을 DEVICE 원천으로
  * 등재한다(ROBOLECTRIC 셀 0건 — 그 공집합 유지 자체를 [ChromeFontScaleLineCountProbeTest]
  * 가 매 fontScale 에서 회귀 감지한다).
  *

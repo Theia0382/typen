@@ -211,7 +211,9 @@ import kotlin.math.abs
  * 스크롤 가시 영역 밖이면 0 이하로 측정될 수 있다는 사실이 실기기 재현으로 확인됐다 — [rt1]
  * 은 `ToolbarPanel` 과 [BoxHeightAxisProbe] 가 동거 stacked 호스팅돼 fs 확대 시 뒤이은 sp
  * 슬롯이 밀려날 수 있고, [group1] 의 `DrawTab` 다중 줄 후보 행도 같은 위험을 공유한다. 두
- * 컴포지션 모두 `verticalScroll` 로 감싸고, [boxHeightPxOfText]/[boxHeightPxOfTag] 가
+ * 두 컴포지션의 스크롤 소유자는 비대칭이다 — [rt1] 은 fixture 쪽 `Column` 이 `verticalScroll`
+ * 로 감싸고, [group1] 은 `DrawTab` 이 D7=A 로 보유한 **자체 내부 스크롤**이 그 역할을 한다
+ * (fixture 는 폭만 지정한다). 어느 쪽이든 [boxHeightPxOfText]/[boxHeightPxOfTag] 가
  * `performScrollTo()` → `assertIsDisplayed()` → 측정값 0 이하 배제 순서로 동형 가드한다.
  *
  * # 그리드 행 수 계측 축
@@ -406,7 +408,7 @@ class ChromeFontScaleLineCountHarnessTest {
                             onPenConfigChanged = {},
                             onFingerAsPenEnabledChanged = {},
                             // DrawTab 은 이제 InsertTab.kt/LayoutTab.kt 와 동형으로 자신의 루트
-                            // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:116) —
+                            // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:120) —
                             // fixture 에서 별도 verticalScroll 을 이어붙이던 특례는 소멸했다.
                             modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                         )
@@ -635,9 +637,10 @@ class ChromeFontScaleLineCountHarnessTest {
      * ascent/descent 만 보는 것과 다르다)를 반환한다. 구조 단언은 [lineCountOfText] 와 동형이다.
      *
      * 이 헬퍼가 조회하는 두 행(`draw.switch0.subtitle`/`draw.switch4.subtitle`)은 `group1` 이
-     * 호스팅하는 `DrawTab` 소속이다 — `DrawTab` 은 자신의 내부 스크롤이 없어(`DrawTab.kt` 무변경)
-     * `group1` fixture 가 배타 표시 상태에서
-     * `Modifier.width(...).verticalScroll(rememberScrollState())` 로 감싼다.
+     * 호스팅하는 `DrawTab` 소속이다 — `DrawTab` 은 D7=A 로 자체 내부
+     * `verticalScroll`(`DrawTab.kt:120`)을 보유하므로 `group1` fixture 는 폭만 지정하고
+     * 스크롤 가시화는 그 내부 스크롤과 `performScrollTo()` 가 담당한다(fixture 이중 래핑
+     * 특례는 해소됐다).
      * `size` 는 [SemanticsNode.boundsInRoot] 와 달리 `NodeCoordinator.isAttached` 를 확인하지
      * 않아 일반적으로 표시 여부와 무관하지만, 노드가 스크롤 가시 영역 밖이면 그 스크롤 가능
      * 컴포저블 자신의 배치 처리 경로에 따라 0으로 측정될 수 있다는 사실이 실기기 재현으로

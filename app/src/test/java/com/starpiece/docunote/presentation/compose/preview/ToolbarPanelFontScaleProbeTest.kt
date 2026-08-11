@@ -116,11 +116,30 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
         return tabs.maxOf { it.boundsInRoot.height }
     }
 
+    /**
+     * 아이콘 전용 탭(D5=A1)은 텍스트 라벨을 갖지 않으므로 contentDescription 이 유일한 낭독
+     * 신호다 — 4종 명칭을 `Role.Tab` 실노드 순서대로 단언한다. 밴드 높이 9 pin 은 문자열
+     * 누락·오기를 전혀 감지하지 못하므로 이 축이 없으면 접근성 계약이 무가드로 남는다.
+     */
+    @Test
+    fun F13_iconTabsExposeSpokenNamesInOrder() {
+        hostToolbarPanel()
+
+        val descriptions = composeTestRule.onAllNodes(tabRoleMatcher)
+            .fetchSemanticsNodes()
+            .map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
+
+        assertWithMessage("아이콘 탭의 contentDescription 이 4종 명칭과 순서대로 일치하지 않는다")
+            .that(descriptions)
+            .containsExactly("홈", "그리기", "삽입", "레이아웃")
+            .inOrder()
+    }
+
     private fun probe(fsToken: Int, expectedRowHeightPx: Float) {
         assertFsTokenMatchesActiveFontScale(fsToken)
         hostToolbarPanel()
 
-        assertWithMessage("탭 행 높이 실측이 pin 과 상이하다(P1 전파 회귀 감지)")
+        assertWithMessage("탭 밴드 행 높이 실측이 pin 과 상이하다(아이콘 탭 밴드 성장 회귀 감지)")
             .that(measureTabRowHeightPx())
             .isWithin(0.1f)
             .of(expectedRowHeightPx)
@@ -128,37 +147,37 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
 
     @Config(fontScale = 0.8f)
     @Test
-    fun F12_fontScale080_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 80, expectedRowHeightPx = 48.0f)
+    fun F12_fontScale080_tabBandRowHeightBaseline() = probe(fsToken = 80, expectedRowHeightPx = 48.0f)
 
     @Config(fontScale = 0.9f)
     @Test
-    fun F12_fontScale090_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 90, expectedRowHeightPx = 48.0f)
+    fun F12_fontScale090_tabBandRowHeightBaseline() = probe(fsToken = 90, expectedRowHeightPx = 48.0f)
 
     @Config(fontScale = 1.0f)
     @Test
-    fun F12_fontScale100_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 100, expectedRowHeightPx = 48.0f)
+    fun F12_fontScale100_tabBandRowHeightBaseline() = probe(fsToken = 100, expectedRowHeightPx = 48.0f)
 
     @Config(fontScale = 1.08f)
     @Test
-    fun F12_fontScale108_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 108, expectedRowHeightPx = 48.0f)
+    fun F12_fontScale108_tabBandRowHeightBaseline() = probe(fsToken = 108, expectedRowHeightPx = 48.0f)
 
     @Config(fontScale = 1.15f)
     @Test
-    fun F12_fontScale115_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 115, expectedRowHeightPx = 48.0f)
+    fun F12_fontScale115_tabBandRowHeightBaseline() = probe(fsToken = 115, expectedRowHeightPx = 48.0f)
 
     @Config(fontScale = 1.3f)
     @Test
-    fun F12_fontScale130_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 130, expectedRowHeightPx = 48.0f)
+    fun F12_fontScale130_tabBandRowHeightBaseline() = probe(fsToken = 130, expectedRowHeightPx = 48.0f)
 
     @Config(fontScale = 1.5f)
     @Test
-    fun F12_fontScale150_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 150, expectedRowHeightPx = 50.0f)
+    fun F12_fontScale150_tabBandRowHeightBaseline() = probe(fsToken = 150, expectedRowHeightPx = 50.0f)
 
     @Config(fontScale = 1.7f)
     @Test
-    fun F12_fontScale170_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 170, expectedRowHeightPx = 53.0f)
+    fun F12_fontScale170_tabBandRowHeightBaseline() = probe(fsToken = 170, expectedRowHeightPx = 53.0f)
 
     @Config(fontScale = 2.0f)
     @Test
-    fun F12_fontScale200_tabRowHeightAndLabelWrapBaseline() = probe(fsToken = 200, expectedRowHeightPx = 58.0f)
+    fun F12_fontScale200_tabBandRowHeightBaseline() = probe(fsToken = 200, expectedRowHeightPx = 58.0f)
 }

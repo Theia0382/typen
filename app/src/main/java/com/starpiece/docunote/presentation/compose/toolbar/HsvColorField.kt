@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -137,9 +136,12 @@ private fun SvField(
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
             .testTag("palettePicker-sv")
             .pointerInput(hue) {
-                val fieldWidth = size.width.toFloat()
-                val fieldHeight = size.height.toFloat()
                 awaitEachGesture {
+                    // 노드 크기는 제스처마다 다시 읽는다 — 폰트 스케일·팝업 폭 변화로 면이
+                    // 리사이즈돼도 좌표 사상이 stale 해지지 않게 한다. 0 방어는 s/v 의 NaN
+                    // (Color.hsv 요구 범위 위반) 을 막는다.
+                    val fieldWidth = size.width.toFloat().coerceAtLeast(1f)
+                    val fieldHeight = size.height.toFloat().coerceAtLeast(1f)
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val pointerId = down.id
 

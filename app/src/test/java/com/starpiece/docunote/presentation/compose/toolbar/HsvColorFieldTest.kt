@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -77,12 +79,20 @@ class HsvColorFieldTest : BaseTest() {
         composeRule.waitForIdle()
     }
 
+    /** 커밋된 RGB 를 HSV 3성분으로 되읽는다 — 좌표→색 사상의 값 오라클. */
+    private fun hsvOf(rgb: Int): FloatArray =
+        FloatArray(3).also { AndroidColor.colorToHSV(rgb, it) }
+
     /**
      * SV 면은 드래그 중 로컬 갱신만 하고(emit 0), pointer-up(gesture 종료) 시점에 정확히
      * 1회 commit 한다 — Hue 슬라이더 `onValueChangeFinished` 와 동일 의미론의 수동 구현.
+     *
+     * 횟수만 단언하면 좌표→HSV 사상이 통째로 잘못돼도(항상 base 색 재emit, s/v 축 뒤바뀜)
+     * GREEN 이다. 면의 정중앙에서 손을 떼므로 sat·value 는 각각 0.5 이고(가로=채도,
+     * 세로 반전=명도), hue 는 조작 대상이 아니라 base(RED = 0°) 를 유지해야 한다.
      */
     @Test
-    fun `SV면 드래그 중 emit 0 pointer-up에서 1회 커밋`() {
+    fun `SV면 드래그 중 emit 0 pointer-up에서 중앙 좌표를 1회 커밋`() {
         val emitted = mutableListOf<Int>()
         setHsvField(color = PenColors.RED) { emitted += it }
 
@@ -97,12 +107,24 @@ class HsvColorFieldTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(emitted).hasSize(1)
+        val hsv = hsvOf(emitted[0])
+        assertWithMessage("hue 는 SV 면 조작 대상이 아니다 — base(RED=0°) 유지")
+            .that(hsv[0]).isWithin(1.0f).of(0f)
+        assertWithMessage("sat = 중앙 x / 폭").that(hsv[1]).isWithin(0.03f).of(0.5f)
+        assertWithMessage("value = 1 − 중앙 y / 높이").that(hsv[2]).isWithin(0.03f).of(0.5f)
     }
 
-    /** Hue 슬라이더는 drag 중 emit 0, release 시점에 정확히 1회 commit 한다(P13). */
+    /**
+     * Hue 슬라이더는 drag 중 emit 0, release 시점에 정확히 1회 commit 한다(P13).
+     *
+     * 값 축도 함께 본다 — 중앙(≈180°)에서 오른쪽으로 이동했으므로 hue 는 base(RED=0°)에서
+     * 실제로 이동해 180° 를 넘어야 하고, sat·value 는 조작 대상이 아니라 base(1.0/0.8) 를
+     * 유지해야 한다.
+     */
     @Test
     fun `Hue 슬라이더 드래그 중 emit 0 release에서 1회 커밋`() {
         val emitted = mutableListOf<Int>()
+        val baseHsv = hsvOf(PenColors.RED and 0x00FFFFFF)
         setHsvField(color = PenColors.RED) { emitted += it }
 
         composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
@@ -116,6 +138,10 @@ class HsvColorFieldTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(emitted).hasSize(1)
+        val hsv = hsvOf(emitted[0])
+        assertWithMessage("hue 가 중앙(180°) 우측으로 이동했다").that(hsv[0]).isGreaterThan(180f)
+        assertWithMessage("sat 는 Hue 조작 대상이 아니다").that(hsv[1]).isWithin(0.03f).of(baseHsv[1])
+        assertWithMessage("value 는 Hue 조작 대상이 아니다").that(hsv[2]).isWithin(0.03f).of(baseHsv[2])
     }
 
     /** 유효한 6자리 HEX 입력 후 IME done 은 파싱된 RGB 를 정확히 1회 commit 한다. */

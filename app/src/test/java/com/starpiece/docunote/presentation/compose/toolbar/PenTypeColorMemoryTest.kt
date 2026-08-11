@@ -20,17 +20,33 @@ class PenTypeColorMemoryTest : BaseTest() {
     // default()
     // ========================================
 
+    /**
+     * "초기 기억색이 무엇인가" 는 독립 리터럴로 봉인한다 — 기대값을 production 표현식
+     * (`PenConfig.default().color` 등)으로 재유도하면 양쪽이 함께 움직여 판별력이 0 이다.
+     * 손전사 리터럴이라 factory 기본값이 바뀌면 이 테스트가 그 사실을 알린다.
+     */
     @Test
     fun `default memory matches factory defaults`() {
         val memory = PenTypeColorMemory.default()
 
-        assertEquals("penColor should match PenConfig#default color", PenConfig.default().color, memory.penColor)
+        assertEquals("PEN 초기 기억색은 검정이다", 0xFF000000.toInt(), memory.penColor)
+        assertEquals("PRESSURE_PEN 초기 기억색은 검정이다", 0xFF000000.toInt(), memory.pressurePenColor)
+        assertEquals("HIGHLIGHTER 초기 기억색은 반투명 노랑이다", 0x80FFFF00.toInt(), memory.highlighterColor)
+    }
+
+    /** 위 리터럴이 각 factory 기본값과 실제로 같은 값임을 SSoT 드리프트 축으로 함께 pin 한다. */
+    @Test
+    fun `default memory fields are derived from the pen factories`() {
+        val memory = PenTypeColorMemory.default()
+
+        assertEquals(PenConfig.default().color, memory.penColor)
+        assertEquals(PenConfig.pressurePen().color, memory.pressurePenColor)
+        assertEquals(PenConfig.highlighter().color, memory.highlighterColor)
         assertEquals(
-            "pressurePenColor should match PenConfig#pressurePen default color",
-            PenConfig.pressurePen().color,
-            memory.pressurePenColor
+            "highlighter factory 기본 인자는 HighlighterColors.YELLOW 다",
+            HighlighterColors.YELLOW,
+            PenConfig.highlighter().color
         )
-        assertEquals("highlighterColor should match HighlighterColors.YELLOW", HighlighterColors.YELLOW, memory.highlighterColor)
     }
 
     // ========================================
@@ -116,6 +132,31 @@ class PenTypeColorMemoryTest : BaseTest() {
         val restored = PenTypeColorMemory.Saver.restore(saved!!)
 
         assertEquals("Saver round-trip should preserve state", memory, restored)
+    }
+
+    /**
+     * arity 가 3에서 늘어난 뒤 구버전 Bundle 이 복원되는 앱 업데이트 경계에서, 결손 인덱스는
+     * 예외 대신 [PenTypeColorMemory.default] 값으로 폴백한다 (형제 `PenConfigSaver` 와 동일
+     * 견고성 규약). D12(최근 사용 색)가 확장점을 예고한 상태라 실현 가능한 경로다.
+     */
+    @Test
+    fun `Saver restore falls back to defaults on undersized list`() {
+        val shortList = listOf(0xFF111111.toInt())
+
+        val restored = PenTypeColorMemory.Saver.restore(shortList)
+
+        val default = PenTypeColorMemory.default()
+        assertEquals("저장된 인덱스 0 은 그대로 복원된다", 0xFF111111.toInt(), restored?.penColor)
+        assertEquals("결손 인덱스는 기본값 폴백", default.pressurePenColor, restored?.pressurePenColor)
+        assertEquals("결손 인덱스는 기본값 폴백", default.highlighterColor, restored?.highlighterColor)
+    }
+
+    /** 빈 리스트는 전 필드 기본값으로 수렴한다. */
+    @Test
+    fun `Saver restore falls back to full defaults on empty list`() {
+        val restored = PenTypeColorMemory.Saver.restore(emptyList<Any>())
+
+        assertEquals(PenTypeColorMemory.default(), restored)
     }
 
     // ========================================

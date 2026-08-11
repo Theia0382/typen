@@ -41,11 +41,27 @@ private val SelectionPrimaryRingWidth = 2.5.dp
 private val CheckerboardTileSize = 6.dp
 
 /**
- * ARGB Int → 8자리 대문자 hex 색 태그 (`colorButton-`/`colorSwatchVisual-`/`paletteColor-`
- * 접두의 공통 접미). 예: 검정 → `FF000000`.
+ * ARGB Int → 8자리 대문자 hex 색 태그 ([SwatchTagScheme] 각 접두의 공통 접미).
+ * 예: 검정 → `FF000000`.
  */
 internal fun Int.toColorHexTag(): String =
     toUInt().toString(16).uppercase().padStart(8, '0')
+
+/**
+ * 스와치 태그 체계 — 슬롯 노드 접두와 시각 원 노드 접두를 **한 쌍으로** 묶는다.
+ *
+ * 인라인 프리셋 행과 팝업 그리드는 팝업이 열린 동안 동시 표시되므로 같은 색이 양쪽에 나타난다.
+ * 접두가 갈라지지 않으면 `onNodeWithTag(hex)` 가 "Expected exactly 1 node but found 2" 로
+ * 파손된다. 슬롯 접두만 갈라 두고 시각 원 접두를 공유하면 그 파손이 시각 원 축에서 그대로
+ * 재현되므로, 두 접두를 개별 파라미터가 아니라 이 한 쌍으로 전달해 desync 를 구조로 막는다.
+ */
+internal enum class SwatchTagScheme(val slotPrefix: String, val visualPrefix: String) {
+    /** 인라인 프리셋 행 (표면당 1행). */
+    INLINE("colorButton-", "colorSwatchVisual-"),
+
+    /** 팝업 전체 팔레트 그리드 — 인라인과 동시 표시된다. */
+    POPUP("paletteColor-", "paletteColorVisual-"),
+}
 
 /**
  * 색상 스와치 버튼 — 48dp 터치 슬롯 소유 ([ToolbarDimens.SwatchTouchSlot]).
@@ -54,9 +70,9 @@ internal fun Int.toColorHexTag(): String =
  * [visualDiameter] (기본 [ToolbarDimens.SwatchVisualDiameter] = 36dp).
  *
  * **노드 구조**: 48dp 슬롯 노드 하나에 `selectable`·testTag·contentDescription 이 전부
- * 공존한다. 내부 36dp 시각 원은 별도 testTag(`colorSwatchVisual-{hex}`)를 갖는 비-selectable
- * 자식 노드다 — 시각 지름 전용 앱 테스트 가드의 lookup 앵커이며, `colorButton-` 접두 필터·
- * `Role.RadioButton` 계수 어느 쪽에도 걸리지 않는다.
+ * 공존한다. 내부 36dp 시각 원은 별도 testTag([SwatchTagScheme.visualPrefix] + hex)를 갖는
+ * 비-selectable 자식 노드다 — 시각 지름 전용 앱 테스트 가드의 lookup 앵커이며,
+ * `colorButton-` 접두 필터·`Role.RadioButton` 계수 어느 쪽에도 걸리지 않는다.
  *
  * **시각 규칙**:
  * - 비선택: 시각 원 + 1dp outline (합성 후 luminance ≥ 0.8 이면 `onSurfaceVariant`, 그 외
@@ -71,8 +87,8 @@ internal fun Int.toColorHexTag(): String =
  * @param onClick 클릭 콜백
  * @param modifier 위치·정렬 보조용 — size 전달 금지 (슬롯 치수는 이 컴포넌트의 계약)
  * @param visualDiameter 시각 원 지름
- * @param testTagPrefix 슬롯 노드 testTag 접두 — 인라인 프리셋은 기본값 `colorButton-`,
- *   팝업 그리드는 `paletteColor-` (동시 표시 시 hex 중복 태그 회피)
+ * @param tagScheme 슬롯·시각 원 testTag 접두 쌍 — 인라인 프리셋은 [SwatchTagScheme.INLINE],
+ *   팝업 그리드는 [SwatchTagScheme.POPUP] (동시 표시 시 hex 중복 태그 회피)
  */
 @Composable
 internal fun ColorButton(
@@ -81,7 +97,7 @@ internal fun ColorButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     visualDiameter: Dp = ToolbarDimens.SwatchVisualDiameter,
-    testTagPrefix: String = "colorButton-",
+    tagScheme: SwatchTagScheme = SwatchTagScheme.INLINE,
 ) {
     val colorTag = color.toColorHexTag()
 
@@ -89,7 +105,7 @@ internal fun ColorButton(
         modifier = modifier
             .size(ToolbarDimens.SwatchTouchSlot)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .testTag("$testTagPrefix$colorTag")
+            .testTag("${tagScheme.slotPrefix}$colorTag")
             .semantics { contentDescription = ColorNames.describe(color) },
         contentAlignment = Alignment.Center
     ) {
@@ -111,6 +127,7 @@ internal fun ColorButton(
             color = color,
             diameter = visualDiameter,
             drawOutline = !selected,
+            tag = "${tagScheme.visualPrefix}$colorTag",
         )
         if (selected) {
             Icon(
@@ -124,11 +141,17 @@ internal fun ColorButton(
 }
 
 /**
- * 스와치 시각 원 primitive — [ColorButton] 의 선택 슬롯과 [ColorPaletteSelector] 트리거의
- * 현재색 원이 공유한다. `colorSwatchVisual-{hex}` testTag 를 자체 소유한다 (비-selectable).
+ * 스와치 시각 원 primitive — [ColorButton] 의 선택 슬롯, [ColorPaletteSelector] 트리거의
+ * 현재색 원, 팝업 커스텀 절의 미리보기 칩이 공유한다 (비-selectable).
+ *
+ * testTag 는 **호출자가 소유한다** — 이 primitive 는 자체 태그를 붙이지 않는다. 같은 색이
+ * 인라인·팝업·트리거·미리보기에 동시 노출될 수 있어, 색에서 파생한 단일 태그를 내부에서
+ * 하드코딩하면 중복 태그로 lookup 이 파손되기 때문이다 ([SwatchTagScheme] 참조).
  *
  * @param drawOutline 저대비 식별용 1dp outline 렌더 여부 — [ColorButton] 은 비선택 상태에서만
  *   `true` (선택 상태는 이중 링이 식별을 대신한다), 트리거는 selected 개념이 없어 항상 `true`.
+ * @param tag 이 시각 원 노드의 testTag. `null` 이면 태그를 붙이지 않는다 (호출자가 [modifier]
+ *   로 자기 태그를 이미 얹은 경우 — 1노드 1태그 유지)
  */
 @Composable
 internal fun SwatchVisual(
@@ -136,6 +159,7 @@ internal fun SwatchVisual(
     diameter: Dp,
     drawOutline: Boolean,
     modifier: Modifier = Modifier,
+    tag: String? = null,
 ) {
     val composeColor = Color(color)
     val hasAlpha = ((color ushr 24) and 0xFF) < 0xFF
@@ -157,12 +181,18 @@ internal fun SwatchVisual(
             .then(if (hasAlpha) Modifier.drawBehind { drawCheckerboardTiles() } else Modifier)
             .background(composeColor)
             .border(width = 1.dp, color = outlineColor, shape = CircleShape)
-            .testTag("colorSwatchVisual-${color.toColorHexTag()}")
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
     )
 }
 
-/** White(밝은-배경 worst case, 테마 무관 결정론) 합성 기준 체크 아이콘 tint 판정 (P14-a). */
-private fun swatchCheckTint(color: Int): Color =
+/**
+ * White(밝은-배경 worst case, 테마 무관 결정론) 합성 기준 체크 아이콘 tint 판정 (P14-a).
+ *
+ * 반투명 색을 alpha 무시로 판정하면(= `Color(color).luminance()`) 실제 화면에서 밝게 보이는
+ * 색이 어둡다고 판정돼 흰 체크가 흰 배경에 얹힌다. 합성 후 판정이 그 alpha-blind 오판을 막는다.
+ * `internal` 가시성은 이 순수 판정의 회귀 가드(같은 모듈 test 소스셋)를 위한 것이다.
+ */
+internal fun swatchCheckTint(color: Int): Color =
     if (Color(color).compositeOver(Color.White).luminance() > 0.5f) Color.Black else Color.White
 
 /** 6dp 타일 2색(White / 0xFFCCCCCC) 체커보드 — 반투명 스와치의 실배경 모사 (P14-c). */

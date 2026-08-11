@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
-import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 
@@ -34,21 +33,34 @@ internal data class PenTypeColorMemory(
     }
 
     companion object {
-        /** 각 도구의 초기 기억색 — 해당 factory 기본값과 동일 (사용자 친화 첫 진입). */
+        /**
+         * 각 도구의 초기 기억색 — 해당 factory 기본값과 동일 (사용자 친화 첫 진입).
+         *
+         * 3필드 전부를 factory 에서 파생한다 — 한 필드만 색 상수를 직참조하면 그 factory 의
+         * 기본 인자가 바뀔 때 이 KDoc 이 조용히 거짓이 된다.
+         */
         fun default(): PenTypeColorMemory = PenTypeColorMemory(
             penColor = PenConfig.default().color,
             pressurePenColor = PenConfig.pressurePen().color,
-            highlighterColor = HighlighterColors.YELLOW,
+            highlighterColor = PenConfig.highlighter().color,
         )
 
-        /** 3-Int flat list 직렬화 — Bundle 직렬화 path 를 통한 process death / configuration change 복원. */
+        /**
+         * 3-Int flat list 직렬화 — Bundle 직렬화 path 를 통한 process death / configuration
+         * change 복원.
+         *
+         * 복원은 인덱스별 `getOrNull` + 타입 검사 후 [default] 폴백이다 (형제
+         * `PenConfigSaver` 와 동일 견고성 규약) — arity 가 늘어난 뒤 구버전 Bundle 이 복원되는
+         * 앱 업데이트 경계에서 예외 대신 기본값으로 수렴한다.
+         */
         val Saver: Saver<PenTypeColorMemory, Any> = listSaver(
             save = { listOf(it.penColor, it.pressurePenColor, it.highlighterColor) },
-            restore = {
+            restore = { saved ->
+                val fallback = default()
                 PenTypeColorMemory(
-                    penColor = it[0] as Int,
-                    pressurePenColor = it[1] as Int,
-                    highlighterColor = it[2] as Int,
+                    penColor = saved.getOrNull(0) as? Int ?: fallback.penColor,
+                    pressurePenColor = saved.getOrNull(1) as? Int ?: fallback.pressurePenColor,
+                    highlighterColor = saved.getOrNull(2) as? Int ?: fallback.highlighterColor,
                 )
             }
         )

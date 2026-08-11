@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -18,7 +19,8 @@ import org.robolectric.annotation.Config
 import org.junit.runner.RunWith
 
 /**
- * [DrawTab] 루트가 세로 스크롤 조상을 갖는지 검증하는 앱 구조 테스트 (D7).
+ * [DrawTab] 루트가 세로 스크롤 조상을 갖는지 + 펜 타입 4종의 낭독 명칭이 실노드에 살아
+ * 있는지 검증하는 앱 구조 테스트 (D7 / D4=A).
  *
  * INSERT([InsertTab])·LAYOUT([LayoutTab]) 은 이미 `verticalScroll` 을 가져 좁은 패널 높이에서도
  * 콘텐츠 전량이 스크롤로 도달 가능하나, DRAW 만 없어 HIGHLIGHTER + 두께 조절 + Stylus 토글
@@ -36,8 +38,7 @@ class DrawTabScrollStructureTest : BaseTest() {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun `DrawTab root exposes vertical scroll ancestor semantics`() {
+    private fun setDrawTab() {
         composeRule.setContent {
             DocunoteTheme {
                 DrawTab(
@@ -52,6 +53,11 @@ class DrawTabScrollStructureTest : BaseTest() {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `DrawTab root exposes vertical scroll ancestor semantics`() {
+        setDrawTab()
 
         val scrollAxisNode = composeRule.onNode(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
@@ -62,5 +68,20 @@ class DrawTabScrollStructureTest : BaseTest() {
             SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)
         )
         scrollByNode.assertExists("DrawTab 트리에 ScrollBy 액션을 가진 노드가 없다 — verticalScroll 조상 부재")
+    }
+
+    /**
+     * 펜 타입 Segmented 는 D4=A 로 텍스트 라벨을 잃었다 — 이제 contentDescription 이 유일한
+     * 낭독 신호이므로, 4종 명칭의 실노드 실재를 직접 단언한다(문자열이 누락·오기되어도
+     * 기하 pin 은 전건 GREEN 이라 이 축이 없으면 무검출이다).
+     */
+    @Test
+    fun `pen type segments keep their spoken names after label removal`() {
+        setDrawTab()
+
+        listOf("일반 펜", "압력 펜", "형광펜", "지우개").forEach { name ->
+            composeRule.onNodeWithContentDescription(name)
+                .assertExists("펜 타입 세그먼트의 contentDescription \"$name\" 이 실노드에 없다 — 라벨 삭제 후 낭독 신호 소실")
+        }
     }
 }

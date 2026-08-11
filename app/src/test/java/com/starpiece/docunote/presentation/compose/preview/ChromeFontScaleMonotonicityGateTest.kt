@@ -17,13 +17,13 @@ import org.junit.Test
 class ChromeFontScaleMonotonicityGateTest {
 
     /**
-     * 확정 provenance(screencap 판독 11행 + 하니스 계측 18행 = 29행) 전 행이 9 fs 토큰
+     * 확정 provenance(screencap 판독 9행 + 하니스 계측 12행 = 21행) 전 행이 9 fs 토큰
      * 오름차순에서 비감소인지 확인한다. [GeometryCellProvenance.DEVICE_PROVISIONAL]/
      * [GeometryCellProvenance.DEVICE_EXTRAPOLATED] 셀은 현재 0건이라(census pin
      * 별도 확인) 이 게이트의 우주는 표 전체와 같다.
      */
     @Test
-    fun `확정 provenance 29행 전부가 fs 오름차순에서 lineCount 비감소다`() {
+    fun `확정 provenance 21행 전부가 fs 오름차순에서 lineCount 비감소다`() {
         var checkedRows = 0
         val violations = mutableListOf<String>()
 
@@ -35,7 +35,7 @@ class ChromeFontScaleMonotonicityGateTest {
 
         assertWithMessage("단조성 위반 ${violations.size}건:\n${violations.joinToString("\n")}")
             .that(violations).isEmpty()
-        assertWithMessage("확정 provenance 행 census 가 29(표 전체)와 다르다 — 우주 축소")
+        assertWithMessage("확정 provenance 행 census 가 ROW_COUNT(표 전체)와 다르다 — 우주 축소")
             .that(checkedRows).isEqualTo(ChromeFontScaleLineCounts.ROW_COUNT)
     }
 

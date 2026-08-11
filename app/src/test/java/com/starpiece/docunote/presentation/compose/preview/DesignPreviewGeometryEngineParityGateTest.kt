@@ -33,9 +33,10 @@ import org.junit.Test
  * # 오라클 지위 — engine-parity 렌즈, truth 아님
  *
  * 이 GREEN 은 **이식 동등성**(JS 엔진 ≡ Kotlin 참조)만 보증한다 — truth 로 승격하지 않는다.
- * 입력 lineCounts 는 `tabs.insert`/`tabs.layout` 실기기 관측 2행을 제외하면 전부 DEVICE
- * 잠정값(1)이라, 이 대조의 GREEN 은 fs≠1.0 기하의 실기기 정확성이 아니라 두 구현이 같은
- * 데이터에서 같은 산출을 낸다는 사실만 말한다(기하 진실 anchor 는 실기기 캡처다). 이 게이트의
+ * 입력 lineCounts 는 [ChromeFontScaleLineCounts] 표가 통째로 쥐고 있고(현재 잠정 셀 0건 —
+ * 목시 관측 9행 + 하니스 계측 12행), 이 대조는 그 표를 두 구현에 동일하게 먹인다. 따라서
+ * 이 GREEN 은 fs≠1.0 기하의 실기기 정확성이 아니라 두 구현이 같은 데이터에서 같은 산출을
+ * 낸다는 사실만 말한다(기하 진실 anchor 는 실기기 캡처다). 이 게이트의
  * "엔진 부재→존재" RED 역시 행동-RED(EN-3/EN-3w 의 세로 용량 위반 실관측)의 대체물이 아니다.
  */
 class DesignPreviewGeometryEngineParityGateTest {

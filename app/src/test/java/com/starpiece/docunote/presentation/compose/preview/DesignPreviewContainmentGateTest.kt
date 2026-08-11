@@ -171,8 +171,8 @@ class DesignPreviewContainmentGateTest : BaseTest() {
          * CT-3 세로 상한(overflow·기점 상한) 검사를 면제하는 chrome-toolbar 하위 박스의 소속
          * 탭 마커 토큰 — 생성기가 emit 하는 `<section class="stage...">` 마커 클래스 중 이
          * 세 토큰(`stage--tab-insert`/`stage--tab-layout`/`stage--tab-draw`)을 가진 스테이지만
-         * 대상이다. INSERT/LAYOUT/DRAW 탭은 실 앱 소스에 `verticalScroll` 이 있어(`InsertTab.kt:184` ·
-         * `LayoutTab.kt:72` · `DrawTab.kt:116`, D7=A) 실기기에서는 콘텐츠가 패널 예산을 넘으면
+         * 대상이다. INSERT/LAYOUT/DRAW 탭은 실 앱 소스에 `verticalScroll` 이 있어(`InsertTab.kt:141` ·
+         * `LayoutTab.kt:72` · `DrawTab.kt:120`, D7=A) 실기기에서는 콘텐츠가 패널 예산을 넘으면
          * 스크롤되고 잘리지 않는다 — 이 정적 목업은 스크롤을 재현하지 않아 flat 레이아웃이 예산을
          * 넘는 것이 정상이므로, 그 하위 박스에 한해 검사를 면제한다(수평·기점 하한 검사는 전 탭·전
          * 프로파일 유지). HOME 탭만 실 소스에 스크롤이 없어 5밀도 전건 검사 대상으로 남는다.
@@ -180,10 +180,10 @@ class DesignPreviewContainmentGateTest : BaseTest() {
          * 면제를 밀도 목록으로 인코딩하지 않는 이유 — 밀도 목록은 "스크롤 보유 탭"이라는 근본
          * 술어를 밀도로 간접 재부호화한 대리 표현이라 예산이 움직일 때마다 근본 술어와 독립적으로
          * 표류한다. 현행 실측이 그 표류를 그대로 보여 준다: 280dpi INSERT_SOLID_FILL 의 실
-         * 콘텐츠 종단(`chrome-swatch` 하단 967.492dp = 채우기 스와치 행 top 931.492dp +
-         * swatch 36dp)은 그 밀도의 예산(961.714dp)을 넘는데, 밀도 목록형 면제에는 280 이
-         * 들어 있지 않았다. 탭 정체성을 직접 술어로 삼으면 이 표류가 구조적으로 불가능해진다 —
-         * 술어가 구체적 수치에 의존하지 않기 때문이다.
+         * 콘텐츠 종단(`chrome-swatch` 하단 979.492dp = 채우기 스와치 행 top 943.492dp
+         * (CY8 pin) + swatch 36dp)은 그 밀도의 예산(961.714dp)을 넘는데, 밀도 목록형 면제에는
+         * 280 이 들어 있지 않았다. 탭 정체성을 직접 술어로 삼으면 이 표류가 구조적으로
+         * 불가능해진다 — 술어가 구체적 수치에 의존하지 않기 때문이다.
          */
         private val SCROLLING_TAB_STAGE_MARKERS = setOf(
             "stage--tab-insert", "stage--tab-layout", "stage--tab-draw"

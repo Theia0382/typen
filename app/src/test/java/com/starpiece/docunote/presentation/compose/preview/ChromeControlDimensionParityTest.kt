@@ -41,8 +41,8 @@ import java.io.File
  * 파일명의 "Dimension" 은 컨트롤 충실도 오라클의 총칭이며, 타이포 var() 참조 pin(CV) 도 이
  * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되며,
  * CM1~CM10 + CY1~CY9 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
- * 전건 존재한다. CY5~CY9 는 실 탭의 인터섹션 `Spacer`(`HomeTab.kt:197` ·
- * `InsertTab.kt:261/:277/:400/:434`) 미러를, CM10 은 도형 grid 셀 높이를, CD8 은 실
+ * 전건 존재한다. CY5~CY9 는 실 탭의 인터섹션 `Spacer`(`HomeTab.kt:193` ·
+ * `InsertTab.kt:262/:277/:400/:434`) 미러를, CM10 은 도형 grid 셀 높이를, CD8 은 실
  * `SelectedElementContextMenu` 항목 높이(F-11)를 각각 봉인한다.
  *
  * [ChromeTabMockupParityTest] 가 상태(선택·개수) parity 를 전담하고 [EditorAppBarMockupParityTest]
@@ -71,14 +71,18 @@ import java.io.File
  * | F-2 | DRAW Slider 노드 높이 | 44.0dp | 기본 470dp 높이 창에서는 16dp 로 잘못 코어스됨 — 창 확대 후 실측(CD5) |
  * | F-3 | HOME 폰트 크기 드롭다운 높이 | 68.0dp | `TextFieldDefaults.MinHeight`(56dp) 대비 Robolectric 텍스트 shadow 메트릭 팽창분 포함(CD6) |
  * | F-4 | DRAW Section 4 Switch 노드 bounds | 52.0dp × 32.0dp | `SwitchTokens.TrackWidth/TrackHeight` 그대로 — 터치 타깃 확장 없음(CD7) |
- * | F-5 | DRAW 펜 인라인 4슬롯(프리셋 3색+트리거) Row SpaceEvenly left | [19.0,70.0,122.0,173.0] | 폭은 48.0dp 균일 — SpaceEvenly 손계산(gap 3.2dp 균등)과 실측이 상이해 실측 채택(R1, D8=C 착지)(CD3) |
- * | F-6 | HOME BIUS 4개 아이콘 left(`Arrangement.SpaceEvenly`, P1 착지) | [23.0,74.0,126.0,177.0] | 시각 폭 40dp 균일 슬롯의 SpaceEvenly 실측 — 손계산 균등 간격(9.6dp)과 실측이 상이해 실측 채택(R1, D24=A)(CD4) |
+ * | F-5 | DRAW 펜 인라인 4슬롯(프리셋 3색+트리거) Row SpaceEvenly left | [19.0,70.0,122.0,173.0] | 폭은 48.0dp 균일 — 콘텐츠 여백 16dp + SpaceEvenly gap 3.2dp 손계산 [19.2,70.4,121.6,172.8] 의 정수 px 라운딩(D8=C 착지)(CD3) |
+ * | F-6 | HOME BIUS 4개 아이콘 left(`Arrangement.SpaceEvenly`, P1 착지) | [23.0,74.0,126.0,177.0] | 48dp 터치 슬롯 SpaceEvenly + 40dp 시각의 4dp 인셋 손계산 [23.2,74.4,125.6,176.8] 의 정수 px 라운딩(D24=A)(CD4) |
  * | F-11 | 실 `SelectedElementContextMenu` 메뉴 항목(`TextButton`) 높이 | 52.0dp | Robolectric 텍스트 shadow 메트릭 팽창 포함(F-3 동형) — 실기기 기대값은 48dp(`minimumInteractiveComponentSize` 지배), 목업 상수는 48dp 채택(CD8) |
  *
  * F-1 은 `IconButton` 의 시각 폭이 전 구간 40dp 로 균일함을 보인다(P1 SpaceEvenly 착지
  * 이후에도 불변). F-6 은 BIUS `Row` 배치를 `spacedBy(8.dp)` 에서 `Arrangement.SpaceEvenly`
- * 로 교체한 착지 실측이며, 부동소수 간격의 정수 px 라운딩 탓에 5구간이 균등(9.6dp)하지 않다
- * (D24=A — 손계산 재유도 대신 실측 채택). F-2 는 Planning 의 "44 또는 48" 추정 중 44 로
+ * 로 교체한 착지 실측이다 — 배치 항목은 40dp 시각이 아니라 `minimumInteractiveComponentSize`
+ * 가 부여하는 **48dp 터치 슬롯**이므로 free = 208 − 4×48 = 16dp 가 5구간에 3.2dp 씩 분배되고
+ * (pitch 51.2dp), 40dp 시각은 각 슬롯 안에 4dp 인셋 중앙 배치된다. 그 손계산
+ * [23.2,74.4,125.6,176.8] 과 실측 [23.0,74.0,126.0,177.0] 의 차는 ≤0.4dp — 부동소수 좌표의
+ * 정수 px 라운딩이다(D24=A — pin 값은 실행 결과 손전사이며, 이 문단은 그 값이 어떤 모델에서
+ * 나오는지의 설명이다). F-5 도 같은 산식이며 콘텐츠 여백 16dp 만 더해진다. F-2 는 Planning 의 "44 또는 48" 추정 중 44 로
  * 확정되었다. F-3 은 M3 디자인 토큰(56dp)과
  * 다르지만, Robolectric 텍스트 shadow 메트릭이 실기기와 달라 발생하는 테스트 환경 고유 편차이며
  * 실기기 렌더링과는 무관하다 — 이 축의 목적은 회귀 감지(현재 실 노드 기준선 고정)이지 M3 토큰
@@ -88,8 +92,10 @@ import java.io.File
  * # 허용 오차 규약
  *
  * 실노드 축(CD1~CD4)은 전부 실측치를 정확 일치(±0.02dp)로 pin 한다 — `Arrangement.SpaceEvenly`
- * 의 부동소수 간격이 정수 px 로 라운딩되어 실측 자체가 안정적인 정수/근사값으로 수렴하므로
- * (D24=A), 손계산 기대값과의 괴리를 흡수하는 별도 허용 오차가 불필요하다.
+ * 의 부동소수 간격이 정수 px 로 라운딩되어 실측 자체가 안정적인 정수값으로 수렴하므로
+ * (D24=A), 손계산 기대값과의 ≤0.4dp 괴리를 흡수하는 별도 허용 오차가 불필요하다. 이 pin 들이
+ * 대조하는 상대는 손계산이 아니라 **이전 실행의 실측**이므로 tolerance 를 좁게 잡는 것이
+ * 회귀 검출력에 유리하다.
  *
  * # 테스트 환경
  *
@@ -264,16 +270,16 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 5색 코어스 [48,48,48,40,0] 대상 재정의). `ColorPaletteSelector` 가 `PenColors.ALL`(5색)
      * 중 `presetIndices` 기본값 `[0,1,2]`(검정·파랑·빨강)만 인라인에 노출하고 4번째 슬롯은
      * 트리거(`paletteTrigger-penColor`)다 — CD1(HOME)·CD2(INSERT) 와 동일한 `Arrangement.
-     * SpaceEvenly` n=4 산술(208dp 콘텐츠 폭, 슬롯 48dp×4, gap 5개소 균등)이라 동일 허용
-     * 오차(±1dp, 부동소수 gap 의 정수 px 라운딩) 를 적용한다.
+     * SpaceEvenly` n=4 산술(208dp 콘텐츠 폭, 슬롯 48dp×4, gap 5개소 3.2dp 균등)이라 클래스
+     * KDoc "허용 오차 규약"대로 ±0.02dp 정확 일치를 적용한다.
      */
     @Test
-    fun CD3_drawPenSwatchRowCoarseWidthsMatchSequentialMeasurement() {
+    fun CD3_drawInlinePaletteRowBoundsMatchSpaceEvenlyMeasurement() {
         setDrawTab()
 
         val presetHexes = listOf("FF000000", "FF0066CC", "FFCC0000")
         val expectedWidth = 48.0f
-        // SpaceEvenly 손계산(gap=3.2dp 균등)과 실측이 상이하다 — R1 에 따라 실측을 채택한다.
+        // 콘텐츠 여백 16 + SpaceEvenly gap 3.2dp 손계산 [19.2,70.4,121.6] 의 정수 px 라운딩(D24=A 실측 손전사).
         val expectedLefts = listOf(19.0f, 70.0f, 122.0f)
 
         presetHexes.forEachIndexed { i, hex ->
@@ -534,9 +540,12 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CM2 — DRAW `chrome-swatch`(인라인 프리셋 3색, D8=C) 목업 px pin(guard-first).
      *
-     * `Arrangement.SpaceEvenly` 4슬롯 미러 — HOME(CM1)과 동일 산식·동일 값(스와치 시각 원이
-     * 팔레트 색값과 무관하게 슬롯 기하만으로 결정된다는 사실을 재확증). 5색 팔레트를 `Row`
-     * 순차 측정 코어스(F-5 pre-probe [48,48,48,40,0])로 미러하던 이전 값은 이 pin 이 RED 로
+     * 가로 기하는 HOME(CM1)과 동일 산식·동일 값이다 — 스와치 시각 원이 팔레트 색값과 무관하게
+     * 슬롯 기하만으로 결정된다는 사실의 재확증이라 그 자체로는 CM1 과 구별되는 검출력이 없다.
+     * 그래서 **세로 좌표(top)** 를 이 pin 의 고유 축으로 함께 봉인한다 — DRAW 탭 고유의 세로
+     * 리듬(입력 모드 스위치 → 펜 타입 Segmented → 색상 행)이 무너지면 CM1 은 무풍인데 이 축이
+     * 잡는다. 5색 팔레트를 `Row` 순차 측정 코어스([48,48,48,40,0] — D8=C 착지 이전 세대의
+     * pre-probe 실측이며 현행 F-5 행이 담는 값이 아니다)로 미러하던 이전 값은 이 pin 이 RED 로
      * 봉인한다.
      */
     @Test
@@ -556,6 +565,14 @@ class ChromeControlDimensionParityTest : BaseTest() {
         assertWithMessage("CM2 — 마지막 chrome-swatch left 가 127.6dp(223.30px) 가 아니다")
             .that(lines.last())
             .contains("left:223.30px")
+
+        val tops = lines.map { line ->
+            Regex("""top:([0-9.]+)px""").find(line)?.groupValues?.get(1)
+        }.distinct()
+        assertWithMessage("CM2 — 인라인 프리셋 3색은 같은 행이므로 top 이 하나여야 한다: $tops")
+            .that(tops).hasSize(1)
+        assertWithMessage("CM2 — DRAW 색상 행 top 이 실측 손전사 리터럴과 다르다(DRAW 고유 세로 리듬 회귀)")
+            .that(tops.single()).isEqualTo(DRAW_SWATCH_ROW_TOP_PX)
     }
 
     /**
@@ -565,8 +582,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * `Arrangement.SpaceEvenly` 4슬롯(slotDp=48) 산술 안에 시각 원(40dp)을 센터링 —
      * [spaceEvenlySlotLefts] 첫 슬롯 left 19.2dp + 시각 오프셋 4dp = 23.2dp(40.60px). AppBar
      * 의 `chrome-icon-btn` 4건은 단일 `chrome-appbar` 라인에 중첩되어 있어(`editorAppBar()`
-     * 단일 subtree emit) 이 필터에서 자연히 제외된다. `Row` 순차 측정 코어스(고정 피치
-     * 40+4=44dp) 배치였던 이전 값(20dp, 35.00px)은 이 pin 이 RED 로 봉인한다.
+     * 단일 subtree emit) 이 필터에서 자연히 제외된다. `Row` 순차 측정 코어스로 슬롯 센터링
+     * (pitch 56dp = 슬롯 48 + `spacedBy` 8) 하던 직전 세대의 값(20dp, 35.00px)은 이 pin 이
+     * RED 로 봉인한다.
      */
     @Test
     fun CM6_homeBiusIconButtonPxPinMatchesSlotCenteringHandCalc() {
@@ -754,7 +772,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CM10 — INSERT `chrome-shape-btn`(도형 grid 셀 6개) 높이 목업 px pin(회귀 봉인).
      *
      * 셀 높이 54dp(94.50px) = v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16
-     * (`InsertTab.kt:722-743` 고정 dp 합산). 텍스트 파생인 셀 **폭**과 달리 높이는 고정 dp
+     * (`InsertTab.kt:723-743` 고정 dp 합산). 텍스트 파생인 셀 **폭**과 달리 높이는 고정 dp
      * 합산이라 대상 축 제외(정직한 한계)의 대상이 아니다 — pin 시점에 emit 이 이미 목표값과
      * 일치해 pre-fix RED 가 없는 순수 회귀 봉인 pin 이며, 이후 54dp 에서 이탈하는 회귀만
      * RED 로 잡는다.
@@ -840,7 +858,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CY5 — HOME "텍스트 색상" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(12) 손계산 체인 — "서식" 209.236(CY1 KDoc 근거) →(라벨 17.376+12)
-     * BIUS 슬롯 top 238.612 →(48+12) spacer(`HomeTab.kt:197`) top 298.612 →(8+12) "정렬"
+     * BIUS 슬롯 top 238.612 →(48+12) spacer(`HomeTab.kt:193`) top 298.612 →(8+12) "정렬"
      * 318.612 →(라벨 17.376+12) spacer(`:208`) 348.0 →(8+12) "텍스트 색상" 367.988dp =
      * 643.98px.
      */
@@ -863,7 +881,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 나누기") top 129.236 →(레이아웃 슬롯 48+16, F-2) 구분선 top 193.236 →(1+16) "이미지"
      * 210.236(CY3 KDoc 근거와 동일) →(라벨 17.376+16) 버튼2("갤러리에서 선택") top 243.612
      * →(48+16, F-2) 구분선 top 307.612 →(1+16) "도형 타입" 324.612 →(라벨 17.376+16) grid 1행
-     * top 357.988 →(행 피치 54+8) 2행 top 419.988 →(54+16) spacer(`InsertTab.kt:261`) top
+     * top 357.988 →(행 피치 54+8) 2행 top 419.988 →(54+16) spacer(`InsertTab.kt:262`) top
      * 489.988 →(8+16) "선 색상" 513.988dp = 899.48px.
      */
     @Test
@@ -886,7 +904,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 안에 센터링되고 행 진행은 슬롯 치수를 쓴다) 값 행 top 611.364 →(값 행도 라벨과 같은
      * 자연 라인박스 17.376+16) 슬라이더 top 644.74 →(레이아웃 슬롯 48+16 — slider 도 F-2
      * 슬롯을 쓴다) "선 패턴" 708.74 →(라벨 17.376+16) 세그먼트 top 742.116 →(레이아웃 슬롯
-     * 48+16, F-2) spacer(`InsertTab.kt:400`) top 806.116 →(4+16) "채우기" 826.116dp =
+     * 48+16, F-2) spacer(`InsertTab.kt:401`) top 806.116 →(4+16) "채우기" 826.116dp =
      * 1445.70px.
      */
     @Test
@@ -905,7 +923,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CY8 — INSERT_SOLID_FILL 채우기 스와치 행 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 826.116 →(라벨 17.376+16)
-     * 세그먼트 top 859.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:434`) top
+     * 세그먼트 top 859.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:435`) top
      * 923.492 →(4+16) 채우기 스와치 행 943.492dp = 1651.11px. SOLID 변형의 `chrome-swatch`
      * 는 선 색상 프리셋 3 + 채우기 프리셋 3 = 6건이고(D8=C — 인라인 프리셋 3 + 트리거는
      * `chrome-color-trigger` 별도 class 라 이 계수 밖) 채우기 행은 후반 3건(동일 top)이라
@@ -928,12 +946,12 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CY9 — INSERT_IMAGE_SELECTED "⛶ 자르기" 버튼 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 손계산 체인 — spacer(`InsertTab.kt:261`) 후 "테두리"
+     * Cursor spacedBy(16) 손계산 체인 — spacer(`InsertTab.kt:262`) 후 "테두리"
      * 513.988(CY6 KDoc 근거로 anchor 상향) →(라벨 17.376+16) 세그먼트 top 547.364 →(레이아웃
      * 슬롯 48+16, F-2) "테두리 색상" 611.364 →(라벨 17.376+16) 스와치 행 top 644.74 →(D11=A
      * 인라인 팔레트 행 슬롯 48+16) 값 행 top 708.74 →(값 행도 라벨과 같은 자연 라인박스
      * 17.376+16) 슬라이더 top 742.116 →(레이아웃 슬롯 48+16) "테두리 패턴" 806.116 →(라벨
-     * 17.376+16) 세그먼트 top 839.492 →(48+16, F-2) spacer(`InsertTab.kt:277`) top 903.492
+     * 17.376+16) 세그먼트 top 839.492 →(48+16, F-2) spacer(`InsertTab.kt:278`) top 903.492
      * →(4+16) "⛶ 자르기" 버튼 슬롯 top 923.492, 그 안에서 가시 박스(40dp)가 중앙 정렬되어
      * `(48−40)/2=4.0` 만큼 아래로 밀린 927.492dp = 1623.11px 가 이 버튼 자신의 가시 top 이다
      * (F-2 — 버튼 자기 자신도 outlinedButton 이라 레이아웃 슬롯 대비 중앙 정렬 대상).
@@ -1017,7 +1035,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CV5 — `.chrome-segment` 타이포 var() 참조 pin(guard-first, 기본+패턴 세그먼트 인라인
      * 변형 양쪽).
      *
-     * 기본 labelLarge 14 는 class 선언에서, 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:392`/
+     * 기본 labelLarge 14 는 class 선언에서, 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:393`/
      * `:617` 명시 labelSmall) 한정 labelSmall 은 대표 사용처 인라인에서 참조한다(css class 가 아닌
      * 콜사이트별 인라인 전환 행이라, 대표 사용처 한 라인만 스코프로 삼는다).
      */
@@ -1291,5 +1309,13 @@ class ChromeControlDimensionParityTest : BaseTest() {
         assertWithMessage("LibraryScreen.kt 의 spacedBy(12.dp) 리터럴이 2건(세로·가로 Arrangement)이 아니다 — 그리드 간격 앵커 훼손")
             .that(Regex("""spacedBy\(12\.dp\)""").findAll(libraryScreenSource).count())
             .isEqualTo(2)
+    }
+
+    private companion object {
+        /**
+         * DRAW 인라인 팔레트 행의 목업 top(base 밀도 CSS px) — 실행 결과 손전사(D24=A).
+         * DRAW 탭 고유의 세로 리듬 파생값이라 CM1(HOME)과 값이 다르다.
+         */
+        const val DRAW_SWATCH_ROW_TOP_PX = "646.86"
     }
 }
