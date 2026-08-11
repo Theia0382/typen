@@ -84,8 +84,10 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
+import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
+import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
@@ -120,26 +122,31 @@ private val InputModeSaver = Saver<InputMode, String>(
  * # 책임
  *
  * [rememberSaveable] 으로 hoist 된 [PenConfig] state 가 process death / configuration change
- * (rotation / theme 변경 / locale 변경 등) 시 Bundle 직렬화 path 를 통해 회복되도록 6 필드 직접
+ * (rotation / theme 변경 / locale 변경 등) 시 Bundle 직렬화 path 를 통해 회복되도록 5 필드 직접
  * [listSaver] 로 직렬화한다.
  *
- * # 6 필드 직접 listSaver (KISS)
+ * # 5 필드 직접 listSaver (KISS)
  *
- * [PenConfig] 의 6 필드 ([PenConfig.penType] / [PenConfig.color] / [PenConfig.baseWidth] /
- * [PenConfig.minWidth] / [PenConfig.maxWidth] / [PenConfig.alpha]) 를 list 로 직접 저장한다 —
+ * [PenConfig] 의 5 필드 ([PenConfig.penType] / [PenConfig.color] / [PenConfig.baseWidth] /
+ * [PenConfig.minWidth] / [PenConfig.maxWidth]) 를 list 로 직접 저장한다 —
  * 별도 wrapper / Bundle helper 도입 0 (KISS / YAGNI 정합).
  *
  * **타입 정합**:
  * - [PenType] 은 [Enum.ordinal] 으로 [Int] 직렬화 → [PenType.entries] index 로 복원.
- * - [PenConfig.color] / [PenConfig.alpha] 은 [Int] (color 는 ARGB / alpha 는 0..255).
+ * - [PenConfig.color] 는 [Int] (ARGB).
  * - [PenConfig.baseWidth] / [PenConfig.minWidth] / [PenConfig.maxWidth] 은 [Float] (Points 단위).
+ *
+ * **구버전(6필드) Bundle 호환**: 앱 업데이트 경계에서 구버전이 저장한 6번째 alpha 필드가 섞여
+ * 들어와도 `restore` 는 앞 5개 인덱스만 읽으므로 안전하게 무시된다. 리스트 크기가 부족한 경우
+ * (개별 인덱스 결손)는 예외 대신 [PenConfig.default] 필드값으로 폴백한다.
  *
  * # 위치 — Presentation Layer
  *
  * 본 Saver 는 Presentation Layer ([com.starpiece.docunote.presentation.compose.screens.EditorScreen]
- * 의 file-private val) 에 위치한다. Domain Layer 의 [PenConfig] 가 Compose Saveable runtime 에
+ * 의 internal val) 에 위치한다. Domain Layer 의 [PenConfig] 가 Compose Saveable runtime 에
  * 의존하지 않도록 분리 (Clean Architecture 정합 — Domain Layer 는 Android Framework 비의존).
- * Presentation Layer 의 [InputModeSaver] 와 동일 sibling pattern.
+ * Presentation Layer 의 [InputModeSaver] 와 동일 sibling pattern. `internal` 가시성은
+ * `PenConfigSaverTest` (같은 모듈 test 소스셋)의 직접 접근을 위한 것이다.
  *
  * # 사용 예
  *
@@ -157,25 +164,24 @@ private val InputModeSaver = Saver<InputMode, String>(
  * @see PenType
  * @see InputModeSaver
  */
-private val PenConfigSaver = listSaver<PenConfig, Any>(
+internal val PenConfigSaver = listSaver<PenConfig, Any>(
     save = { config ->
         listOf(
             config.penType.ordinal,
             config.color,
             config.baseWidth,
             config.minWidth,
-            config.maxWidth,
-            config.alpha
+            config.maxWidth
         )
     },
     restore = { saved ->
+        val default = PenConfig.default()
         PenConfig(
-            penType = PenType.entries[saved[0] as Int],
-            color = saved[1] as Int,
-            baseWidth = saved[2] as Float,
-            minWidth = saved[3] as Float,
-            maxWidth = saved[4] as Float,
-            alpha = saved[5] as Int
+            penType = (saved.getOrNull(0) as? Int)?.let { PenType.entries.getOrNull(it) } ?: default.penType,
+            color = saved.getOrNull(1) as? Int ?: default.color,
+            baseWidth = saved.getOrNull(2) as? Float ?: default.baseWidth,
+            minWidth = saved.getOrNull(3) as? Float ?: default.minWidth,
+            maxWidth = saved.getOrNull(4) as? Float ?: default.maxWidth
         )
     }
 )
@@ -337,8 +343,8 @@ fun EditorScreen(
     // → ToolbarPanel ([currentPenConfig] 인자) + EditorCanvas ([penConfig] 인자)
     // → InkInputLayer ([penConfig] 인자) cascading 한다.
     //
-    // file-private [PenConfigSaver] (6 필드 직접 listSaver — penType ordinal / color /
-    // baseWidth / minWidth / maxWidth / alpha) 로 직렬화하여 process death /
+    // internal [PenConfigSaver] (5 필드 직접 listSaver — penType ordinal / color /
+    // baseWidth / minWidth / maxWidth) 로 직렬화하여 process death /
     // configuration change 시 회복한다.
     //
     // ## 초기값 = [PenConfig.default]
@@ -346,6 +352,16 @@ fun EditorScreen(
     // ============================================================================
     var penConfig by rememberSaveable(stateSaver = PenConfigSaver) {
         mutableStateOf(PenConfig.default())
+    }
+
+    // ============================================================================
+    // colorMemory state hoist (D13) — penType(PEN/PRESSURE_PEN/HIGHLIGHTER) 별 마지막
+    // 사용 색 기억. [PenTypeColorMemory.Saver] 로 직렬화하여 penConfig 와 동일하게 process
+    // death / configuration change 시 회복한다. onPenConfigChanged 콜백에서
+    // [resolvePenConfigChange] 를 통해 penConfig 와 함께 갱신된다.
+    // ============================================================================
+    var colorMemory by rememberSaveable(stateSaver = PenTypeColorMemory.Saver) {
+        mutableStateOf(PenTypeColorMemory.default())
     }
 
     // EditorViewModel StateFlow 구독
@@ -1152,13 +1168,16 @@ fun EditorScreen(
                     //   갱신 → DrawTab UI 즉시 반영 + InkInputLayer 의 startLiveStroke /
                     //   endLiveStroke 의 PenConfig 인자에 cascading 한다.
                     onPenConfigChanged = { newConfig ->
-                        penConfig = newConfig
+                        val (resolvedConfig, updatedMemory) =
+                            resolvePenConfigChange(penConfig, newConfig, colorMemory)
+                        penConfig = resolvedConfig
+                        colorMemory = updatedMemory
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
                                 "PenConfig changed: " +
-                                    "penType=${newConfig.penType}, color=${newConfig.color}, " +
-                                    "baseWidth=${newConfig.baseWidth}"
+                                    "penType=${resolvedConfig.penType}, color=${resolvedConfig.color}, " +
+                                    "baseWidth=${resolvedConfig.baseWidth}"
                             )
                         }
                     },

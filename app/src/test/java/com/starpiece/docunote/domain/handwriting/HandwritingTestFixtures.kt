@@ -57,8 +57,7 @@ object HandwritingTestFixtures {
         color = 0xFF000000.toInt(),
         baseWidth = 2.0f,
         minWidth = 1.0f,
-        maxWidth = 3.0f,
-        alpha = 255
+        maxWidth = 3.0f
     )
 
     /**
@@ -69,8 +68,7 @@ object HandwritingTestFixtures {
         color = 0xFF000000.toInt(),
         baseWidth = 2.0f,
         minWidth = 1.0f,
-        maxWidth = 3.0f,
-        alpha = 255
+        maxWidth = 3.0f
     )
 
     /**
@@ -81,8 +79,7 @@ object HandwritingTestFixtures {
         color = 0xFFFFFF00.toInt(),
         baseWidth = 10.0f,
         minWidth = 10.0f,
-        maxWidth = 10.0f,
-        alpha = 128
+        maxWidth = 10.0f
     )
 
     /**
