@@ -17,8 +17,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -878,12 +880,17 @@ fun EditorScreen(
         imeFocusRequester.requestFocus()
     }
 
-    // 자동 재요청 path — transient focus 상실 시 IME 필드가 focus 를 회복한다.
-    LaunchedEffect(imeHasFocus) {
-        if (!imeHasFocus) {
-            imeFocusRequester.requestFocus()
-        }
-    }
+    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. claim 생산자(편집형 필드 배선)는 아직
+    // 결선되지 않아 claims 는 항상 0 이다.
+    val editableFocusClaimState = rememberEditableFocusClaimState()
+
+    // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
+    // 가 단독 소유하고, 본 결선은 원시 입력만 전달한다.
+    ImeFocusReclaimEffect(
+        imeHasFocus = imeHasFocus,
+        editableFocusClaims = editableFocusClaimState.claims,
+        imeFocusRequester = imeFocusRequester,
+    )
 
     // IME keyboard controller.
     //   TapToMoveCursorLayer onTapDispatched callback
@@ -1603,6 +1610,98 @@ private fun Document.firstPermanentPageSettings(): PageSettings =
     pages.firstOrNull { it is PermanentPage }
         ?.let { (it as PermanentPage).pageSettings }
         ?: PageSettings.DEFAULT
+
+// ====================================================================================
+// helper — IME 기본 focus 소유자 재획득(reclaim) 판정 + 편집형 양보(claim) 집계
+// ====================================================================================
+
+/**
+ * 편집형 양보(claim) 카운터 증감 — 순서 무관 net 보존.
+ *
+ * 같은 focus 트랜잭션 안에서 필드 A 의 해제와 필드 B 의 획득이 순서 미보장으로 발화해도
+ * (예: A→false, B→true 또는 그 역순) 최종 settled 값이 보존된다 — composition 은 과도 상태를
+ * 읽지 않고 두 갱신이 모두 적용된 이후의 값만 관측하기 때문이다. 하한 0 은 이중 release 방어
+ * (belt — 정상 경로는 호출부의 `claiming` 플래그 대조로 이미 방지된다).
+ *
+ * @param current 갱신 전 claim 카운터.
+ * @param focused 이 전이가 획득(true)인지 해제(false)인지.
+ * @return 갱신된 claim 카운터 (0 이상).
+ */
+internal fun applyEditableFocusClaimDelta(current: Int, focused: Boolean): Int =
+    (current + if (focused) 1 else -1).coerceAtLeast(0)
+
+/**
+ * IME 기본 focus 소유자(invisible BasicTextField)가 focus 를 재획득(reclaim)해야 하는가.
+ *
+ * [editableFocusClaims] 축은 아직 반영되지 않는다 — 판정은 `!imeHasFocus` 단독이며, 이는
+ * 조건화 이전(무조건 재요청)과 동등한 behavior-preserving 판정이다. 편집형 필드가 양보
+ * claim 을 쥐고 있어도 이 단계에서는 재요청이 억제되지 않는다.
+ *
+ * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
+ * @param editableFocusClaims 편집형 필드의 양보 claim 카운터 (본 판정 단계에서는 결과에 영향을 주지 않는다).
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun shouldReclaimImeFocus(imeHasFocus: Boolean, editableFocusClaims: Int): Boolean =
+    !imeHasFocus
+
+/**
+ * 키를 편집형 보유자(양보 claim 을 쥔 필드)에게 통과시켜야 하는가.
+ *
+ * IME 기본 focus 소유자가 focus 를 쥐면 claim 잔존과 무관하게 false 다 — claim 이 stale 로
+ * 남은 채 IME 필드가 focus 를 되찾은 조합에서 전 키가 invisible BasicTextField 의
+ * InputConnection·내장 KeyMapping 으로 새는 것을 방지한다.
+ *
+ * @param editableFocusClaims 편집형 필드의 양보 claim 카운터.
+ * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
+ */
+internal fun isEditableFieldFocused(editableFocusClaims: Int, imeHasFocus: Boolean): Boolean =
+    editableFocusClaims > 0 && !imeHasFocus
+
+/**
+ * 편집형 양보(claim) 카운터 보유 — production 소유 SSoT.
+ *
+ * write 는 [onClaimChanged] 단 1경로다. Boolean 이 아니라 카운터인 이유는
+ * [applyEditableFocusClaimDelta] 의 문서를 참조 — 필드 간 focus 이동이 순서 미보장으로
+ * 발화해도 settled 값이 보존되기 위함이다.
+ */
+@Stable
+internal class EditableFocusClaimState {
+    var claims: Int by mutableIntStateOf(0)
+        private set
+
+    fun onClaimChanged(focused: Boolean) {
+        claims = applyEditableFocusClaimDelta(claims, focused)
+    }
+}
+
+/** [EditableFocusClaimState] 를 composition 에 hoist 한다. */
+@Composable
+internal fun rememberEditableFocusClaimState(): EditableFocusClaimState =
+    remember { EditableFocusClaimState() }
+
+/**
+ * IME 기본 focus 소유자(invisible BasicTextField)의 조건부 재획득(reclaim) 결선.
+ *
+ * 판정은 [shouldReclaimImeFocus] 가 단독 소유한다 — 본 결선은 원시 입력만 받아 위임하므로
+ * 하네스가 판정식을 대신 공급할 수 없다. 합성된 단일 상태([shouldReclaim])로
+ * [LaunchedEffect] 를 재기동해, 두 원천 상태([imeHasFocus]·[editableFocusClaims])가 같은
+ * 프레임 안에서 함께 바뀌어도 과도 상태에 발화하는 race 를 구조적으로 배제한다.
+ *
+ * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
+ * @param editableFocusClaims 편집형 필드의 양보 claim 카운터.
+ * @param imeFocusRequester IME 기본 focus 소유자 전용 [FocusRequester].
+ */
+@Composable
+internal fun ImeFocusReclaimEffect(
+    imeHasFocus: Boolean,
+    editableFocusClaims: Int,
+    imeFocusRequester: FocusRequester,
+) {
+    val shouldReclaim = shouldReclaimImeFocus(imeHasFocus, editableFocusClaims)
+    LaunchedEffect(shouldReclaim) {
+        if (shouldReclaim) imeFocusRequester.requestFocus()
+    }
+}
 
 // ====================================================================================
 // helper — bare-key 라우팅 판정 (조상 Box.onPreviewKeyEvent SSoT)

@@ -1,10 +1,13 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +28,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
+import com.starpiece.docunote.presentation.compose.editor.rememberEditableFocusClaimState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,6 +93,10 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * FocusRequester 와 FocusManager 를 캡처하여 테스트가 재요청(I-3) / clearFocus(I-1b) 를 구동할
      * 수 있게 한다. `ComposeContentTestRule.setContent` 는 테스트당 1회만 허용되므로 각 @Test 가
      * 본 헬퍼를 1회 호출한다.
+     *
+     * 재획득(reclaim) 결선은 production 심볼 [ImeFocusReclaimEffect]·[rememberEditableFocusClaimState]
+     * 를 그대로 host 한다 — 결선을 손으로 재선언하지 않는다(경쟁 focusable 이 없어 claims 는
+     * 항상 0 으로 유지되고, 그 결과 I-1/I-1b/I-3 의 기대는 이관 전과 동일하다).
      */
     private fun setPostFixFocusRegime(): CapturedFocusHandles {
         lateinit var imeRequester: FocusRequester
@@ -102,10 +111,14 @@ class EditorImeFocusOwnershipTest : BaseTest() {
 
             // first composition focus — IME 필드가 기본 focus 소유자가 된다.
             LaunchedEffect(Unit) { requester.requestFocus() }
-            // transient focus 상실 시 IME 필드가 focus 를 회복한다.
-            LaunchedEffect(imeHasFocus) {
-                if (!imeHasFocus) requester.requestFocus()
-            }
+
+            // 자동 재획득(reclaim) path — production 심볼 host(결선 재선언 0).
+            val claimState = rememberEditableFocusClaimState()
+            ImeFocusReclaimEffect(
+                imeHasFocus = imeHasFocus,
+                editableFocusClaims = claimState.claims,
+                imeFocusRequester = requester,
+            )
 
             Box(
                 modifier = Modifier
@@ -176,6 +189,181 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         composeRule.runOnIdle { handles.imeRequester.requestFocus() }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    // ================================================================================
+    // 경쟁 focusable 동거 하네스 — C-1 / C-1b / C-3 / C-4a
+    // ================================================================================
+
+    private val victimTag = "victim"
+    private val victim2Tag = "victim2"
+    private val nonEditableTag = "nonEditable"
+
+    /**
+     * 경쟁 focusable 동거 트리 — 편집형 victim 2개([OutlinedTextField], claim 을 거는 보유자) +
+     * 비편집 focusable 1개(claim 을 걸지 않는 보유자) + IME 기본 focus 소유자를 sibling 으로
+     * 호스팅한다.
+     *
+     * 재획득 결선은 production [ImeFocusReclaimEffect]·[rememberEditableFocusClaimState] 를
+     * 그대로 host 한다(결선 재선언 0). victim 의 `onFocusChanged` 는 claim SSoT
+     * (`EditableFocusClaimState.onClaimChanged`)를 **직접** 호출한다 — 이 Stage 는 아직
+     * production 4홉 배관(`MarginTextField`→…→`EditorScreen`)을 갖추지 않았으므로, 하네스가
+     * claim 생산자 역할을 대신하되 집계·판정 자체는 production 심볼에 위임한다.
+     *
+     * [shouldReclaimImeFocus] 가 이 Stage 에서 `editableFocusClaims` 축을 무시하므로(KDoc
+     * 명시), victim 이 claim 을 걸어도 재획득이 억제되지 않는다 — [c1_victimFocusClaim_isRetained]
+     * 의 pre-fix RED 근거다.
+     */
+    private fun setCoexistenceFocusRegime(): CoexistenceFocusHandles {
+        lateinit var imeRequester: FocusRequester
+        lateinit var victimRequester: FocusRequester
+        lateinit var victim2Requester: FocusRequester
+        lateinit var nonEditableRequester: FocusRequester
+        composeRule.setContent {
+            val requester = remember { FocusRequester() }
+            imeRequester = requester
+            val victim = remember { FocusRequester() }
+            victimRequester = victim
+            val victim2 = remember { FocusRequester() }
+            victim2Requester = victim2
+            val nonEditable = remember { FocusRequester() }
+            nonEditableRequester = nonEditable
+
+            var imeHasFocus by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { requester.requestFocus() }
+
+            val claimState = rememberEditableFocusClaimState()
+            ImeFocusReclaimEffect(
+                imeHasFocus = imeHasFocus,
+                editableFocusClaims = claimState.claims,
+                imeFocusRequester = requester,
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onPreviewKeyEvent { false }
+            ) {
+                // 편집형 victim — claim SSoT 직결(4홉 배관은 Stage 6 산출물).
+                OutlinedTextField(
+                    value = "",
+                    onValueChange = {},
+                    modifier = Modifier
+                        .focusRequester(victim)
+                        .onFocusChanged { claimState.onClaimChanged(it.isFocused) }
+                        .testTag(victimTag)
+                )
+                OutlinedTextField(
+                    value = "",
+                    onValueChange = {},
+                    modifier = Modifier
+                        .focusRequester(victim2)
+                        .onFocusChanged { claimState.onClaimChanged(it.isFocused) }
+                        .testTag(victim2Tag)
+                )
+
+                // 비편집 focusable — claim 을 걸지 않는다(앵커·IconButton 대역).
+                Box(
+                    modifier = Modifier
+                        .size(1.dp)
+                        .focusRequester(nonEditable)
+                        .focusable(interactionSource = remember { MutableInteractionSource() })
+                        .testTag(nonEditableTag)
+                )
+
+                // 유일 IME 기본 focus 소유자.
+                BasicTextField(
+                    value = TextFieldValue(""),
+                    onValueChange = {},
+                    modifier = Modifier
+                        .size(1.dp)
+                        .alpha(0f)
+                        .focusRequester(requester)
+                        .onFocusChanged { imeHasFocus = it.isFocused }
+                        .testTag(imeTag)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        return CoexistenceFocusHandles(imeRequester, victimRequester, victim2Requester, nonEditableRequester)
+    }
+
+    private data class CoexistenceFocusHandles(
+        val imeRequester: FocusRequester,
+        val victimRequester: FocusRequester,
+        val victim2Requester: FocusRequester,
+        val nonEditableRequester: FocusRequester,
+    )
+
+    /**
+     * C-1 — victim(편집형, claim 보유자)이 focus 를 얻으면 그 focus 를 유지해야 한다(AC-1 본체).
+     *
+     * # pre-fix RED (AC-3 — 전환 주체는 Stage 6 의 production `shouldReclaimImeFocus` 1행)
+     *
+     * 이 Stage 의 [shouldReclaimImeFocus] 는 `editableFocusClaims` 축을 무시하므로
+     * (`!imeHasFocus` 단독), victim 이 focus 를 얻어 IME 필드가 focus 를 잃는 순간 재획득이
+     * 무조건 발화해 IME 필드가 focus 를 되빼앗는다 — victim 은 focus 를 "유지"하지 못하고 RED.
+     * 관측된 실패 메시지 원문은 Stage 5 Implementation Worklog 에 채록한다.
+     */
+    @Test
+    fun c1_victimFocusClaim_isRetained() {
+        val handles = setCoexistenceFocusRegime()
+
+        composeRule.runOnIdle { handles.victimRequester.requestFocus() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(victimTag).assertIsFocused()
+    }
+
+    /**
+     * C-1b — victim A 가 focus 를 얻은 뒤 victim B 로 focus 가 이동하면, 전이 순서와 무관하게
+     * B 가 최종 focus 를 갖는다(claim 카운터 net 보존의 노드 측 확인 — 집계 규칙 자체의 결정론은
+     * [applyEditableFocusClaimDelta] 단위 오라클(C-6a)이 별도로 봉인한다).
+     */
+    @Test
+    fun c1b_focusMovesBetweenVictims_settlesOnLatest() {
+        val handles = setCoexistenceFocusRegime()
+
+        composeRule.runOnIdle { handles.victimRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { handles.victim2Requester.requestFocus() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(victim2Tag).assertIsFocused()
+    }
+
+    /**
+     * C-3 — 비편집(claim 을 걸지 않는) focusable 이 focus 를 얻으면 즉시 회수된다(IME 필드가
+     * focus 를 되찾는다). claim 을 걸지 않는 경로는 이 Stage 의 판정 변경과 무관하게 이미
+     * GREEN 이다 — 순수 협착(narrowing) 증명이며 AC-2(정당 경로 무회귀) 구성적 성립의 근거다.
+     */
+    @Test
+    fun c3_nonEditableFocusable_isImmediatelyReclaimed() {
+        val handles = setCoexistenceFocusRegime()
+
+        composeRule.runOnIdle { handles.nonEditableRequester.requestFocus() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    /**
+     * C-4a — 신 동거 하네스가 host 하는 실 결선에서도 경쟁자가 focus 를 요청하지 않는 한
+     * I-1/I-1b 와 동형의 초기 점유 + idempotent 재요청이 성립한다. 추출이 기존 행위를
+     * 보존했다는 근거는 이 케이스 GREEN + 추출 전후 본문 동일성 diff 다 — 기존 I-1/I-1b/I-3
+     * 자체의 GREEN 은 P22 봉인 보존 요건이지 추출 검증 근거가 아니다.
+     */
+    @Test
+    fun c4a_noCompetitor_preservesInitialOccupationAndRecovery() {
+        val handles = setCoexistenceFocusRegime()
+
+        // 초기 점유 — 아무 경쟁자도 focus 를 요청하지 않으면 IME 필드가 기본 소유자다.
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+
+        // idempotent 재요청.
+        composeRule.runOnIdle { handles.imeRequester.requestFocus() }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
     }
 }
