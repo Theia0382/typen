@@ -72,24 +72,24 @@ import java.io.File
  * | F-3 | HOME 폰트 크기 드롭다운 높이 | 68.0dp | `TextFieldDefaults.MinHeight`(56dp) 대비 Robolectric 텍스트 shadow 메트릭 팽창분 포함(CD6) |
  * | F-4 | DRAW Section 4 Switch 노드 bounds | 52.0dp × 32.0dp | `SwitchTokens.TrackWidth/TrackHeight` 그대로 — 터치 타깃 확장 없음(CD7) |
  * | F-5 | DRAW 펜 인라인 4슬롯(프리셋 3색+트리거) Row SpaceEvenly left | [19.0,70.0,122.0,173.0] | 폭은 48.0dp 균일 — SpaceEvenly 손계산(gap 3.2dp 균등)과 실측이 상이해 실측 채택(R1, D8=C 착지)(CD3) |
- * | F-6 | HOME BIUS 4개 아이콘 left | [20,76,132,184] | 1~3번째는 48dp 슬롯 안에 40dp 시각을 4dp 인셋 중앙 배치, 4번째는 슬롯 자체가 40dp 로 코어스되어 인셋 0(CD4) |
+ * | F-6 | HOME BIUS 4개 아이콘 left(`Arrangement.SpaceEvenly`, P1 착지) | [23.0,74.0,126.0,177.0] | 시각 폭 40dp 균일 슬롯의 SpaceEvenly 실측 — 손계산 균등 간격(9.6dp)과 실측이 상이해 실측 채택(R1, D24=A)(CD4) |
  * | F-11 | 실 `SelectedElementContextMenu` 메뉴 항목(`TextButton`) 높이 | 52.0dp | Robolectric 텍스트 shadow 메트릭 팽창 포함(F-3 동형) — 실기기 기대값은 48dp(`minimumInteractiveComponentSize` 지배), 목업 상수는 48dp 채택(CD8) |
  *
- * F-1/F-6 은 Planning 예측(1~3번째 48dp 폭 가정)과 실측이 상이하다 — 실측치는 `IconButton`
- * 의 시각 폭이 전 구간 40dp 로 균일하고, `Row` 의 순차 배치(1~3번째는 48dp 슬롯+8dp 간격 pitch
- * 56dp, 4번째는 잔여 40dp 로 슬롯 자체가 코어스)만 좌표에 반영됨을 보인다 — Row 는 208dp 폭을
- * 초과하지 않는다(4번째 우측단이 정확히 콘텐츠 우측 경계 224dp 에 닿는다). F-2 는 Planning 의
- * "44 또는 48" 추정 중 44 로 확정되었다. F-3 은 M3 디자인 토큰(56dp)과 다르지만, Robolectric
- * 텍스트 shadow 메트릭이 실기기와 달라 발생하는 테스트 환경 고유 편차이며 실기기 렌더링과는
- * 무관하다 — 이 축의 목적은 회귀 감지(현재 실 노드 기준선 고정)이지 M3 토큰 자체의 증명이
- * 아니다. F-4 는 Planning 의 "48 예상"과 달리 터치 타깃 확장이 이 환경에서 관측되지 않아
- * SwitchTokens 원래 치수(32dp)로 실측된다.
+ * F-1 은 `IconButton` 의 시각 폭이 전 구간 40dp 로 균일함을 보인다(P1 SpaceEvenly 착지
+ * 이후에도 불변). F-6 은 BIUS `Row` 배치를 `spacedBy(8.dp)` 에서 `Arrangement.SpaceEvenly`
+ * 로 교체한 착지 실측이며, 부동소수 간격의 정수 px 라운딩 탓에 5구간이 균등(9.6dp)하지 않다
+ * (D24=A — 손계산 재유도 대신 실측 채택). F-2 는 Planning 의 "44 또는 48" 추정 중 44 로
+ * 확정되었다. F-3 은 M3 디자인 토큰(56dp)과
+ * 다르지만, Robolectric 텍스트 shadow 메트릭이 실기기와 달라 발생하는 테스트 환경 고유 편차이며
+ * 실기기 렌더링과는 무관하다 — 이 축의 목적은 회귀 감지(현재 실 노드 기준선 고정)이지 M3 토큰
+ * 자체의 증명이 아니다. F-4 는 Planning 의 "48 예상"과 달리 터치 타깃 확장이 이 환경에서
+ * 관측되지 않아 SwitchTokens 원래 치수(32dp)로 실측된다.
  *
  * # 허용 오차 규약
  *
- * `Arrangement.SpaceEvenly` 는 부동소수 간격을 정수 px 로 라운딩해 배치한다 — 소수 기대값 축
- * (CD1/CD2 의 x-위치)은 ±1dp 허용 오차를 둔다. 정수 dp 산술 축(CD4 의 spacedBy 코어스)과
- * CD3(실측이 정수로 안정 수렴)은 정확 일치를 요구한다.
+ * 실노드 축(CD1~CD4)은 전부 실측치를 정확 일치(±0.02dp)로 pin 한다 — `Arrangement.SpaceEvenly`
+ * 의 부동소수 간격이 정수 px 로 라운딩되어 실측 자체가 안정적인 정수/근사값으로 수렴하므로
+ * (D24=A), 손계산 기대값과의 괴리를 흡수하는 별도 허용 오차가 불필요하다.
  *
  * # 테스트 환경
  *
@@ -172,64 +172,91 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /** 패널-상대 폭(dp) — `bounds.right - bounds.left` (DpRect 에는 별도 width 프로퍼티 import 불요). */
     private fun DpRect.widthDp(): Float = (right - left).value
 
-    private fun assertSwatchAxis(
-        axisId: String,
-        hexes: List<String>,
-        expectedWidthDp: Float,
-        expectedLeftDp: List<Float>,
-        leftToleranceDp: Float,
-        scrollFirst: Boolean = false
-    ) {
-        hexes.forEachIndexed { i, hex ->
-            var node = composeTestRule.onNodeWithTag("colorButton-$hex")
-            if (scrollFirst) node = node.performScrollTo()
-            val bounds = node.getBoundsInRoot()
-
-            assertWithMessage("$axisId[$i] ($hex) 스와치 폭 불일치")
-                .that(bounds.widthDp())
-                .isWithin(0.02f)
-                .of(expectedWidthDp)
-
-            assertWithMessage("$axisId[$i] ($hex) 패널-상대 left 불일치")
-                .that(bounds.left.value)
-                .isWithin(leftToleranceDp)
-                .of(expectedLeftDp[i])
-        }
-    }
-
     /**
-     * CD1 — HOME 텍스트 색 스와치 4개(Row 0: Black/DarkGray/Gray/LightGray) bounds.
-     * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러.
+     * CD1 — HOME 텍스트 색 인라인 4슬롯(프리셋 3색 + 트리거) `Row` SpaceEvenly 배치 실측
+     * (D11=A 착지, 36dp 그리드→인라인 48dp 슬롯 대상 재정의). `ColorPaletteSelector` 가
+     * `TextColors.palette.flatten()`(12색) 중 `presetIndices=[0,4,8]`(검정·빨강·파랑 — 행별
+     * 대표색이라 무채색 수렴을 피한다)만 인라인에 노출하고 4번째 슬롯은 트리거
+     * (`paletteTrigger-textColor`)다 — CD3(DRAW)와 동일한 `Arrangement.SpaceEvenly` n=4
+     * 산술(208dp 콘텐츠 폭)이라 실측치도 동일하다.
      */
     @Test
     fun CD1_homeTextColorSwatchBoundsMatchSpaceEvenlyHandCalc() {
         setHomeTab()
 
-        assertSwatchAxis(
-            axisId = "CD1",
-            hexes = listOf("FF000000", "FF424242", "FF757575", "FFBDBDBD"),
-            expectedWidthDp = 36.0f,
-            expectedLeftDp = listOf(28.8f, 77.6f, 126.4f, 175.2f),
-            leftToleranceDp = 1.0f
-        )
+        val presetHexes = listOf("FF000000", "FFD32F2F", "FF1976D2")
+        val expectedWidth = 48.0f
+        val expectedLefts = listOf(19.0f, 70.0f, 122.0f)
+
+        presetHexes.forEachIndexed { i, hex ->
+            val bounds = composeTestRule.onNodeWithTag("colorButton-$hex").getBoundsInRoot()
+
+            assertWithMessage("CD1[$i] ($hex) 프리셋 스와치 폭 불일치")
+                .that(bounds.widthDp())
+                .isWithin(0.02f)
+                .of(expectedWidth)
+
+            assertWithMessage("CD1[$i] ($hex) 프리셋 스와치 left 불일치")
+                .that(bounds.left.value)
+                .isWithin(0.02f)
+                .of(expectedLefts[i])
+        }
+
+        val triggerBounds = composeTestRule.onNodeWithTag("paletteTrigger-textColor").getBoundsInRoot()
+
+        assertWithMessage("CD1 트리거 슬롯 폭 불일치")
+            .that(triggerBounds.widthDp())
+            .isWithin(0.02f)
+            .of(expectedWidth)
+
+        assertWithMessage("CD1 트리거 슬롯 left 불일치")
+            .that(triggerBounds.left.value)
+            .isWithin(0.02f)
+            .of(173.0f)
     }
 
     /**
-     * CD2 — INSERT 선 색상 스와치 5개(ShapeColors.LINE_PALETTE) bounds.
-     * `Arrangement.SpaceEvenly` 손계산(n=5, gap=4.666…dp) 미러.
+     * CD2 — INSERT 선 색 인라인 4슬롯(프리셋 3색 + 트리거) `Row` SpaceEvenly 배치 실측
+     * (D11=A 착지, 5색 행→인라인 48dp 슬롯 대상 재정의). `ColorPaletteSelector` 가
+     * `ShapeColors.LINE_PALETTE`(5색) 중 `presetIndices` 기본값 `[0,1,2]`(검정·파랑·빨강)만
+     * 인라인에 노출하고 4번째 슬롯은 트리거(`paletteTrigger-lineColor`)다 — CD1/CD3 와 동일한
+     * `Arrangement.SpaceEvenly` n=4 산술이라 실측치도 동일하다.
      */
     @Test
     fun CD2_insertLineColorSwatchBoundsMatchSpaceEvenlyHandCalc() {
         setInsertTab()
 
-        assertSwatchAxis(
-            axisId = "CD2",
-            hexes = listOf("FF000000", "FF1976D2", "FFD32F2F", "FF388E3C", "FFF57C00"),
-            expectedWidthDp = 36.0f,
-            expectedLeftDp = listOf(20.67f, 61.33f, 102.0f, 142.67f, 183.33f),
-            leftToleranceDp = 1.0f,
-            scrollFirst = true
-        )
+        val presetHexes = listOf("FF000000", "FF1976D2", "FFD32F2F")
+        val expectedWidth = 48.0f
+        val expectedLefts = listOf(19.0f, 70.0f, 122.0f)
+
+        presetHexes.forEachIndexed { i, hex ->
+            val bounds = composeTestRule.onNodeWithTag("colorButton-$hex").performScrollTo().getBoundsInRoot()
+
+            assertWithMessage("CD2[$i] ($hex) 프리셋 스와치 폭 불일치")
+                .that(bounds.widthDp())
+                .isWithin(0.02f)
+                .of(expectedWidth)
+
+            assertWithMessage("CD2[$i] ($hex) 프리셋 스와치 left 불일치")
+                .that(bounds.left.value)
+                .isWithin(0.02f)
+                .of(expectedLefts[i])
+        }
+
+        val triggerBounds = composeTestRule.onNodeWithTag("paletteTrigger-lineColor")
+            .performScrollTo()
+            .getBoundsInRoot()
+
+        assertWithMessage("CD2 트리거 슬롯 폭 불일치")
+            .that(triggerBounds.widthDp())
+            .isWithin(0.02f)
+            .of(expectedWidth)
+
+        assertWithMessage("CD2 트리거 슬롯 left 불일치")
+            .that(triggerBounds.left.value)
+            .isWithin(0.02f)
+            .of(173.0f)
     }
 
     /**
@@ -277,23 +304,20 @@ class ChromeControlDimensionParityTest : BaseTest() {
     }
 
     /**
-     * CD4 — HOME BIUS(Bold/Italic/Underline/Strikethrough) 4개 아이콘 버튼 bounds(F-1/F-6).
+     * CD4 — HOME BIUS(굵게/기울임/밑줄/취소선) 4개 아이콘 버튼 bounds(F-1/F-6, P1 SpaceEvenly
+     * 착지 — 한국어 contentDescription lookup 동반 재봉인).
      *
-     * 실측(contentDescription 매치 노드, 병합 트리 기본값)은 4개 전부 시각 폭 40dp 로 균일하다
-     * — `ColorButton` 처럼 코어스로 폭이 좁아지는 축이 아니다. 대신 `Row` 배치 좌표에서
-     * 코어스가 나타난다: 1~3번째는 48dp 슬롯(`minimumInteractiveComponentSize` 최소 터치
-     * 타깃) 안에 40dp 시각이 4dp 인셋으로 중앙 배치되어 pitch 56dp(슬롯 48 + 간격 8) 로
-     * left [20,76,132]가 되고, 4번째는 잔여 폭이 정확히 40dp(208 − 3×56)만 남아 슬롯 자체가
-     * 40dp 로 코어스되어 인셋 없이 left 184 에 flush 배치된다(우측단 224 = 콘텐츠 우측 경계
-     * 와 정확히 일치 — `Row` 오버플로 없음).
+     * `Arrangement.spacedBy(8.dp)` 고정 피치 배치 → `Arrangement.SpaceEvenly` 로 교체되어
+     * (4번째 코어스 없이 208dp 콘텐츠 폭에 배치) lookup 문자열(영문→한국어)과 left 실측치가
+     * 함께 갱신됐다. 시각 폭(40dp 균일)은 F-1 그대로 불변이다.
      */
     @Test
     fun CD4_homeBiusIconButtonBoundsMatchRowSequentialSlotArithmetic() {
         setHomeTab()
 
-        val labels = listOf("Bold", "Italic", "Underline", "Strikethrough")
+        val labels = listOf("굵게", "기울임", "밑줄", "취소선")
         val expectedWidth = 40.0f
-        val expectedLefts = listOf(20.0f, 76.0f, 132.0f, 184.0f)
+        val expectedLefts = listOf(23.0f, 74.0f, 126.0f, 177.0f)
 
         labels.forEachIndexed { i, label ->
             val bounds = composeTestRule.onNodeWithContentDescription(label).getBoundsInRoot()

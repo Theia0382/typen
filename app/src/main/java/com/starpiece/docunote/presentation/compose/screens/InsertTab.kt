@@ -255,24 +255,14 @@ fun InsertTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Row(
-                // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                ShapeColors.LINE_PALETTE.forEach { color ->
-                    ColorButton(
-                        color = color,
-                        selected = currentShapeStyle.lineStyle.color == color,
-                        onClick = {
-                            onShapeStyleChanged(currentShapeStyle.withLineColor(color))
-                        },
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-            }
+            ColorPaletteSelector(
+                palette = ShapeColors.LINE_PALETTE,
+                currentColor = currentShapeStyle.lineStyle.color,
+                onColorSelected = { color ->
+                    onShapeStyleChanged(currentShapeStyle.withLineColor(color))
+                },
+                surfaceTag = "lineColor",
+            )
 
             // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
             // drag 중에는 emit 0 (thumb/pt 라벨만 로컬 갱신), onValueChangeFinished(pointer-up)
@@ -389,24 +379,14 @@ fun InsertTab(
                 if (currentShapeStyle.fillStyle.type == FillType.SOLID) {
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    Row(
-                        // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        ShapeColors.FILL_PALETTE.forEach { color ->
-                            ColorButton(
-                                color = color,
-                                selected = currentShapeStyle.fillStyle.color == color,
-                                onClick = {
-                                    onShapeStyleChanged(currentShapeStyle.withFillColor(color))
-                                },
-                                modifier = Modifier.size(36.dp)
-                            )
-                        }
-                    }
+                    ColorPaletteSelector(
+                        palette = ShapeColors.FILL_PALETTE,
+                        currentColor = currentShapeStyle.fillStyle.color,
+                        onColorSelected = { color ->
+                            onShapeStyleChanged(currentShapeStyle.withFillColor(color))
+                        },
+                        surfaceTag = "fillColor",
+                    )
                 }
             }
         }
@@ -489,24 +469,14 @@ private fun ImageBorderSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Row(
-            // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            ShapeColors.LINE_PALETTE.forEach { color ->
-                ColorButton(
-                    color = color,
-                    selected = borderLine.color == color,
-                    onClick = {
-                        onImageStyleChanged(selectedImageStyle.withBorderColor(color))
-                    },
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-        }
+        ColorPaletteSelector(
+            palette = ShapeColors.LINE_PALETTE,
+            currentColor = borderLine.color,
+            onColorSelected = { color ->
+                onImageStyleChanged(selectedImageStyle.withBorderColor(color))
+            },
+            surfaceTag = "imageBorderColor",
+        )
 
         // ===== 테두리 두께 Slider — drag-로컬 state, commit-시점 emit =====
         // Shape 선 두께 Slider 와 동형: drag 중 emit 0, onValueChangeFinished 1회 commit.
