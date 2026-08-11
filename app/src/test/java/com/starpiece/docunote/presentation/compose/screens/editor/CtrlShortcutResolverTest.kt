@@ -12,17 +12,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 키보드 Undo/Redo 단축키 판정 단위 테스트.
+ * 키보드 Undo/Redo 단축키 판정 단위 테스트 + 편집형 양보 claim 보유자 focus 중 전 Ctrl 조합
+ * pass-through(D2, UDQ-2=A) 게이트.
  *
  * EditorScreen 의 `onPreviewKeyEvent` Ctrl-guard 가 실제로 호출하는 순수 판정 함수
  * [resolveCtrlShortcut] 와 transform 활성 게이트 [ElementTransformMode.isTransforming] 를 직접
  * 검증한다 (forward replica 가 아니라 production 이 호출하는 단일 판정 함수). `Key.Z`/`Key.Y`
  * 상수는 내부적으로 `android.view.KeyEvent` keycode 를 참조하므로 Robolectric 으로 실행한다.
  *
- * 판정 입력은 `(key, shiftPressed, transformActive, isRepeat)` 이며, Shift/repeat 게이트는
- * Ctrl+Shift+Z 무동작·held key-repeat hold 당 단일 undo 를 순수 함수 SSoT 로 봉인한다.
+ * 판정 입력은 `(key, shiftPressed, transformActive, isRepeat, editableFieldFocused)` 이며,
+ * Shift/repeat 게이트는 Ctrl+Shift+Z 무동작·held key-repeat hold 당 단일 undo 를 순수 함수
+ * SSoT 로 봉인한다.
  *
- * # 검증 시나리오
+ * # 검증 시나리오 — `editableFieldFocused = false` (문서 편집 상태, 기존 오라클 무변경 R6)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
@@ -39,6 +41,13 @@ import org.robolectric.annotation.Config
  * | **CS-11** | held Ctrl+Y (isRepeat=true) | [CtrlShortcutAction.Consume] |
  * | **CS-12** | Ctrl+편집 조합 (Backspace/Delete/방향키/Enter) | [CtrlShortcutAction.Consume] (no-op swallow) |
  * | **CS-13** | else-family 확장 (Ctrl+X/V/C/Home/End/PageUp/PageDown/Tab) | [CtrlShortcutAction.Consume] (no-op swallow) |
+ *
+ * # 검증 시나리오 — `editableFieldFocused = true` (D2, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **CS-14** | Ctrl+Z / Ctrl+Y — `false` 축이면 Undo/Redo 로 귀착하는 조합 | [CtrlShortcutAction.PassThrough] (문서 Undo/Redo 로 귀착하지 않는다) |
+ * | **CS-15** | 그 외 Ctrl 조합(Shift+Z/A/isRepeat) | [CtrlShortcutAction.PassThrough] (다른 게이트보다 우선) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -49,7 +58,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS1_ctrlZ_inactive_isUndo() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Undo)
     }
@@ -59,7 +69,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS2_ctrlY_inactive_isRedo() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Y, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.Y, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Redo)
     }
@@ -69,7 +80,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS3_ctrlZ_active_isConsume() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Z, shiftPressed = false, transformActive = true, isRepeat = false
+                Key.Z, shiftPressed = false, transformActive = true, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
@@ -79,7 +91,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS4_ctrlY_active_isConsume() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Y, shiftPressed = false, transformActive = true, isRepeat = false
+                Key.Y, shiftPressed = false, transformActive = true, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
@@ -89,13 +102,15 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS5_otherCtrlCombo_isConsume() {
         assertThat(
             resolveCtrlShortcut(
-                Key.A, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.A, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
         // transform 활성 여부와 무관하게 no-op swallow.
         assertThat(
             resolveCtrlShortcut(
-                Key.A, shiftPressed = false, transformActive = true, isRepeat = false
+                Key.A, shiftPressed = false, transformActive = true, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
@@ -108,7 +123,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS6_ctrlZ_noShift_isUndo() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Undo)
     }
@@ -133,7 +149,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS8_ctrlShiftZ_isConsume() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Z, shiftPressed = true, transformActive = false, isRepeat = false
+                Key.Z, shiftPressed = true, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
@@ -143,7 +160,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS9_heldCtrlZ_isConsume() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Z, shiftPressed = false, transformActive = false, isRepeat = true
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = true,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
@@ -153,7 +171,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS10_firstCtrlZ_isUndo() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Undo)
     }
@@ -163,7 +182,8 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS11_heldCtrlY_isConsume() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Y, shiftPressed = false, transformActive = false, isRepeat = true
+                Key.Y, shiftPressed = false, transformActive = false, isRepeat = true,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
@@ -182,22 +202,26 @@ class CtrlShortcutResolverTest : BaseTest() {
     fun CS12_ctrlEditCombo_isConsume() {
         assertThat(
             resolveCtrlShortcut(
-                Key.Backspace, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.Backspace, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
         assertThat(
             resolveCtrlShortcut(
-                Key.Delete, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.Delete, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
         assertThat(
             resolveCtrlShortcut(
-                Key.DirectionLeft, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.DirectionLeft, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
         assertThat(
             resolveCtrlShortcut(
-                Key.Enter, shiftPressed = false, transformActive = false, isRepeat = false
+                Key.Enter, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
             )
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
@@ -221,9 +245,59 @@ class CtrlShortcutResolverTest : BaseTest() {
         for (key in keys) {
             assertThat(
                 resolveCtrlShortcut(
-                    key, shiftPressed = false, transformActive = false, isRepeat = false
+                    key, shiftPressed = false, transformActive = false, isRepeat = false,
+                    editableFieldFocused = false,
                 )
             ).isEqualTo(CtrlShortcutAction.Consume)
         }
+    }
+
+    /**
+     * CS-14: `editableFieldFocused = true` 상태의 Ctrl+Z/Ctrl+Y — UDQ-2=A(전 Ctrl 조합
+     * pass-through) 로 문서 Undo/Redo 에 귀착하지 않는다. `false` 축(CS-1/CS-2)이면 Undo/Redo 로
+     * 귀착하는 정확히 같은 입력이 이 축에서는 [CtrlShortcutAction.PassThrough] 로 뒤집힘을 봉인한다
+     * — mm 필드 focus 중 Ctrl+Z/Y 가 필드로 통과하고 문서 Undo 는 focus 복귀 후로 지연된다.
+     */
+    @Test
+    fun CS14_editableFieldFocused_ctrlZY_passThrough() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = true,
+            )
+        ).isEqualTo(CtrlShortcutAction.PassThrough)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Y, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = true,
+            )
+        ).isEqualTo(CtrlShortcutAction.PassThrough)
+    }
+
+    /**
+     * CS-15: `editableFieldFocused = true` 상태의 그 외 Ctrl 조합(Ctrl+Shift+Z / Ctrl+A / held
+     * repeat) — 다른 게이트(shift/transform/repeat)보다 `editableFieldFocused` 가 우선하여 전건
+     * [CtrlShortcutAction.PassThrough] 다.
+     */
+    @Test
+    fun CS15_editableFieldFocused_otherCombos_passThrough() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = true, transformActive = false, isRepeat = false,
+                editableFieldFocused = true,
+            )
+        ).isEqualTo(CtrlShortcutAction.PassThrough)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.A, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = true,
+            )
+        ).isEqualTo(CtrlShortcutAction.PassThrough)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.Z, shiftPressed = false, transformActive = false, isRepeat = true,
+                editableFieldFocused = true,
+            )
+        ).isEqualTo(CtrlShortcutAction.PassThrough)
     }
 }

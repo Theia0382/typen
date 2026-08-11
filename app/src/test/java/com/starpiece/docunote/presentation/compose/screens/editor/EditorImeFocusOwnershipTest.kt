@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -19,16 +20,28 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
+import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
+import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
 import com.starpiece.docunote.presentation.compose.editor.rememberEditableFocusClaimState
 import org.junit.Rule
 import org.junit.Test
@@ -208,6 +221,32 @@ class EditorImeFocusOwnershipTest : BaseTest() {
     private val nonEditableTag = "nonEditable"
 
     /**
+     * [handleEditorPreviewKey](D2) 결선 3 콜백의 호출을 기록하는 spy — C-8/C-9 오라클.
+     *
+     * 부수효과가 전부 콜백 인자로 노출되는 production 소유 순수 함수를 하네스 Box 에 직접
+     * 결선하므로(P31), 이 spy 는 실 노드 그래프 위에서 발화한 부수효과를 그대로 관측한다.
+     */
+    private class PreviewKeyEffects {
+        val commands = mutableListOf<EditorCommand>()
+        var finalizeComposingCalls = 0
+            private set
+        var resetBufferCalls = 0
+            private set
+
+        fun onCommand(command: EditorCommand) {
+            commands.add(command)
+        }
+
+        fun onFinalizeComposing() {
+            finalizeComposingCalls++
+        }
+
+        fun onResetBuffer() {
+            resetBufferCalls++
+        }
+    }
+
+    /**
      * 경쟁 focusable 동거 트리 — 편집형 victim 2개([OutlinedTextField], claim 을 거는 보유자) +
      * 비편집 focusable 1개(claim 을 걸지 않는 보유자) + IME 기본 focus 소유자를 sibling 으로
      * 호스팅한다.
@@ -219,6 +258,13 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * 무관하게 재획득 판정 로직 자체를 검증하는 것이 목적이므로, production 4홉 배관을 통하지
      * 않고 claim SSoT 를 직접 조작한다 — 4홉 배관 자체의 무단선은 2차 통합 하네스
      * (`MarginFocusClaimIntegrationTest`, C-5/C-5b)가 별도로 검증한다.
+     *
+     * 조상 Box 의 `onPreviewKeyEvent` 는 production [handleEditorPreviewKey](D2) 를 그대로
+     * 결선한다(C-8/C-9 — Stage 7 산출물) — `editableFieldFocused` 인자는 매 호출마다
+     * [isEditableFieldFocused](claimState.claims, imeHasFocus) 로 산출되어 production 결선과
+     * 동형이다. victim 은 `"ab"`(커서 말미) 초기값의 실 [TextFieldValue] 상태를 가져 Backspace
+     * pass-through 가 victim 자신의 내장 KeyMapping 으로 실제 편집을 유발함을(C-8) 노드 텍스트로
+     * 직접 관측할 수 있다.
      */
     private fun setCoexistenceFocusRegime(): CoexistenceFocusHandles {
         lateinit var imeRequester: FocusRequester
@@ -226,6 +272,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         lateinit var victim2Requester: FocusRequester
         lateinit var nonEditableRequester: FocusRequester
         lateinit var focusManager: FocusManager
+        val previewKeyEffects = PreviewKeyEffects()
         composeRule.setContent {
             val requester = remember { FocusRequester() }
             imeRequester = requester
@@ -247,15 +294,32 @@ class EditorImeFocusOwnershipTest : BaseTest() {
                 imeFocusRequester = requester,
             )
 
+            var victimValue by remember {
+                mutableStateOf(TextFieldValue("ab", selection = TextRange(2)))
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .onPreviewKeyEvent { false }
+                    .onPreviewKeyEvent { keyEvent: KeyEvent ->
+                        handleEditorPreviewKey(
+                            keyEvent = keyEvent,
+                            editableFieldFocused = isEditableFieldFocused(
+                                claimState.claims,
+                                imeHasFocus,
+                            ),
+                            transformActive = false,
+                            onCommand = previewKeyEffects::onCommand,
+                            onFinalizeComposing = previewKeyEffects::onFinalizeComposing,
+                            onResetBuffer = previewKeyEffects::onResetBuffer,
+                        )
+                    }
             ) {
-                // 편집형 victim — claim SSoT 직결(4홉 배관은 Stage 6 산출물).
+                // 편집형 victim — claim SSoT 직결(4홉 배관은 Stage 6 산출물). 실 TextFieldValue
+                //   상태로 C-8 의 pass-through 편집 반영을 노드 텍스트로 직접 관측한다.
                 OutlinedTextField(
-                    value = "",
-                    onValueChange = {},
+                    value = victimValue,
+                    onValueChange = { victimValue = it },
                     modifier = Modifier
                         .focusRequester(victim)
                         .onFocusChanged { claimState.onClaimChanged(it.isFocused) }
@@ -294,7 +358,8 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         }
         composeRule.waitForIdle()
         return CoexistenceFocusHandles(
-            imeRequester, victimRequester, victim2Requester, nonEditableRequester, focusManager
+            imeRequester, victimRequester, victim2Requester, nonEditableRequester, focusManager,
+            previewKeyEffects,
         )
     }
 
@@ -304,6 +369,18 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         val victim2Requester: FocusRequester,
         val nonEditableRequester: FocusRequester,
         val focusManager: FocusManager,
+        val previewKeyEffects: PreviewKeyEffects,
+    )
+
+    private fun keyDown(keyCode: Int, metaState: Int = 0): KeyEvent = KeyEvent(
+        NativeKeyEvent(
+            /* downTime */ 0L,
+            /* eventTime */ 0L,
+            NativeKeyEvent.ACTION_DOWN,
+            keyCode,
+            /* repeat */ 0,
+            metaState,
+        )
     )
 
     /**
@@ -416,5 +493,84 @@ class EditorImeFocusOwnershipTest : BaseTest() {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(victimTag).assertIsFocused()
         }
+    }
+
+    // ================================================================================
+    // C-8 / C-9 — [handleEditorPreviewKey](D2) 실노드 키 하이재킹 재현 (Stage 7)
+    // ================================================================================
+
+    /**
+     * C-8 — victim(편집형, claim 보유자)이 focus 를 쥔 상태에서 Backspace/DirectionLeft/Ctrl+Z 를
+     * 주입하면 조상 [handleEditorPreviewKey] 결선이 전건 **미소비**(부수효과 0)하고, victim 자신의
+     * 내장 KeyMapping 이 Backspace 를 실제로 처리해 텍스트가 편집된다.
+     *
+     * # pre-fix RED → post-fix GREEN (AC-3, Stage 7)
+     *
+     * D2 도입 전(resolver 가 `editableFieldFocused` 축을 갖지 않던 시점)에는 조상 Box 가 victim
+     * focus 여부와 무관하게 모든 Ctrl 조합과 bare 편집 키를 무조건 소비했으므로, victim focus
+     * 중에도 Ctrl+Z 가 문서 Undo 로 dispatch 되고(누수) Backspace 는 조상이 먼저 소비해 victim 의
+     * 내장 KeyMapping 에 도달하지 못했다(victim 텍스트 불변으로 RED). D2 의 `editableFieldFocused`
+     * 게이트가 두 resolver 의 판정을 뒤집어(전환 주체 = production 두 함수) 이 케이스를 GREEN 으로
+     * 만든다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun c8_victimFocused_previewKeyPassesThroughWithZeroSideEffects() {
+        val handles = setCoexistenceFocusRegime()
+
+        composeRule.runOnIdle { handles.victimRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(victimTag).assertIsFocused()
+
+        // Backspace — victim 자신의 내장 KeyMapping 이 실제로 편집을 유발함을 텍스트로 직접
+        //   관측한다("ab" 커서 말미 → "a").
+        composeRule.onNodeWithTag(victimTag).performKeyPress(keyDown(NativeKeyEvent.KEYCODE_DEL))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(victimTag).assertTextEquals("a")
+
+        // DirectionLeft / Ctrl+Z — 조상이 소비하지 않는 나머지 대표 케이스.
+        composeRule.onNodeWithTag(victimTag)
+            .performKeyPress(keyDown(NativeKeyEvent.KEYCODE_DPAD_LEFT))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(victimTag)
+            .performKeyPress(keyDown(NativeKeyEvent.KEYCODE_Z, metaState = NativeKeyEvent.META_CTRL_ON))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(victimTag).assertIsFocused()
+        assertThat(handles.previewKeyEffects.commands).isEmpty()
+        assertThat(handles.previewKeyEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(handles.previewKeyEffects.resetBufferCalls).isEqualTo(0)
+    }
+
+    /**
+     * C-9 — C-8 대칭. victim 이 focus 를 쥐지 않은(IME 필드가 focus 를 쥔) 상태에서는 같은 키
+     * 3종이 조상 [handleEditorPreviewKey] 결선에 전건 **소비**되어 문서 command dispatch 로
+     * 귀착한다(AC-2 — `false` 축 무회귀).
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun c9_imeFocused_previewKeyIsConsumedWithDocumentDispatch() {
+        val handles = setCoexistenceFocusRegime()
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+
+        composeRule.onNodeWithTag(imeTag).performKeyPress(keyDown(NativeKeyEvent.KEYCODE_DEL))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(imeTag)
+            .performKeyPress(keyDown(NativeKeyEvent.KEYCODE_DPAD_LEFT))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(imeTag)
+            .performKeyPress(keyDown(NativeKeyEvent.KEYCODE_Z, metaState = NativeKeyEvent.META_CTRL_ON))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+        assertThat(handles.previewKeyEffects.commands).containsExactly(
+            EditorCommand.DeleteBackward,
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
+            ),
+            EditorCommand.Undo,
+        ).inOrder()
+        assertThat(handles.previewKeyEffects.finalizeComposingCalls).isEqualTo(3)
+        assertThat(handles.previewKeyEffects.resetBufferCalls).isEqualTo(3)
     }
 }

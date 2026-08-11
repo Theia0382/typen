@@ -95,12 +95,20 @@ class CtrlShortcutRoutingReachabilityTest {
      * Ctrl 판정은 production 이 호출하는 [resolveCtrlShortcut] 를 직접 호출한다. bare 편집 키는
      * when 블록이 문서 커맨드 sentinel 을 [dispatched] 에 기록하고 소비한다. Ctrl+편집 조합·기타
      * Ctrl-letter 는 [CtrlShortcutAction.Consume] → true 로 조상이 소비(no-op swallow)하여 자손 BTF 에
-     * 도달 0 (신규 도메인 편집 커맨드 0, 하위 편집도 유발 0).
+     * 도달 0 (신규 도메인 편집 커맨드 0, 하위 편집도 유발 0). `editableFieldFocused = true`(D2)면
+     * 두 resolver 모두 [CtrlShortcutAction.PassThrough]/[BareKeyRoute.PassThrough] 로 귀착해 전 키가
+     * 소비 없이(consume=false) 통과한다.
      *
      * @param transformActive element transform(MOVING/RESIZING/ROTATING) 활성 여부. 도달성
      *   시나리오는 IDLE(=false)에서 검증한다.
+     * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가(D2 pass-through
+     *   게이트). 도달성 시나리오는 기본 `false`(문서 편집 상태)에서 검증한다.
      */
-    private fun routeKeyEvent(keyEvent: KeyEvent, transformActive: Boolean): Boolean {
+    private fun routeKeyEvent(
+        keyEvent: KeyEvent,
+        transformActive: Boolean,
+        editableFieldFocused: Boolean = false,
+    ): Boolean {
         if (keyEvent.type != KeyEventType.KeyDown) return false
 
         if (keyEvent.isCtrlPressed) {
@@ -110,6 +118,7 @@ class CtrlShortcutRoutingReachabilityTest {
                     shiftPressed = keyEvent.isShiftPressed,
                     transformActive = transformActive,
                     isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
+                    editableFieldFocused = editableFieldFocused,
                 )
             ) {
                 CtrlShortcutAction.Undo -> {
@@ -121,20 +130,23 @@ class CtrlShortcutRoutingReachabilityTest {
                     true
                 }
                 CtrlShortcutAction.Consume -> true
+                CtrlShortcutAction.PassThrough -> false
             }
         }
 
         // bare-key 라우팅은 production 판정 SSoT [resolveBareKeyRoute] 를 직접 호출한다
         //   (Ctrl 판정이 [resolveCtrlShortcut] 를 호출하는 방식과 동형). 반환된 [BareKeyRoute] 의
         //   결정(consume)과 command 매핑을 재사상 없이 그대로 사용한다 — bare-key when replica 제거.
-        //   Handle(command) → command sentinel 기록 + 소비(true); DelegateToIme → 문자 위임
-        //   (consume=false) 로 focus 자손 BasicTextField 의 InputConnection 이 흡수한다.
-        return when (val route = resolveBareKeyRoute(keyEvent.key, keyEvent.utf16CodePoint)) {
+        //   Handle(command) → command sentinel 기록 + 소비(true); PassThrough → 위임(consume=false)
+        //   으로 focus 를 쥔 편집 주체가 흡수한다.
+        return when (
+            val route = resolveBareKeyRoute(keyEvent.key, keyEvent.utf16CodePoint, editableFieldFocused)
+        ) {
             is BareKeyRoute.Handle -> {
                 dispatched.add(sentinelFor(route.command))
                 true
             }
-            BareKeyRoute.DelegateToIme -> false
+            BareKeyRoute.PassThrough -> false
         }
     }
 
@@ -286,7 +298,7 @@ class CtrlShortcutRoutingReachabilityTest {
      *
      * bare-key 라우팅이 production [resolveBareKeyRoute] 로 **재바인딩(replica 제거)** 된 뒤에만 이
      * 문자 pass-through 관측이 자기 else-branch 를 테스트하는 tautology 를 벗어난다 — 문자 키에 대해
-     * [resolveBareKeyRoute] 가 [BareKeyRoute.DelegateToIme] 를 반환함이 production 판정에 직접
+     * [resolveBareKeyRoute] 가 [BareKeyRoute.PassThrough] 를 반환함이 production 판정에 직접
      * 바인딩되어 검증된다. `dispatched` 공집합(조상 미dispatch) + [routeKeyEvent] 직접 반환값
      * false(조상 미소비)를 함께 관측해 pass-through 를 소비와 구별한다.
      */
@@ -301,7 +313,7 @@ class CtrlShortcutRoutingReachabilityTest {
 
         // dispatched.isEmpty() 는 pass-through 와 (문자 dispatch 없는) 소비를 구별하지 못하므로,
         //   routeKeyEvent 가 문자 키에 consume(false) 를 반환함을 직접 관측해 조상 미소비(IME 위임)를
-        //   봉인한다 — DelegateToIme→false. codePoint 는 리터럴로 주입한다(KeyCharacterMap 무의존).
+        //   봉인한다 — PassThrough→false. codePoint 는 리터럴로 주입한다(KeyCharacterMap 무의존).
         val charA = KeyEvent(
             android.view.KeyEvent(
                 /* downTime */ 0L,
@@ -313,5 +325,56 @@ class CtrlShortcutRoutingReachabilityTest {
             )
         )
         assertThat(routeKeyEvent(charA, transformActive = false)).isFalse()
+    }
+
+    /**
+     * IT-3 — `editableFieldFocused = true`(D2, 편집형 양보 claim 보유자 focus 중) 상태에서 Ctrl+Z 는
+     * 문서 Undo dispatch 에 도달하지 않고 소비 없이(consume=false) 통과한다. Regime B(IME 필드 focus)
+     * 자체는 이 축과 독립이므로 재사용하되, 판정 입력만 `editableFieldFocused = true` 로 전환한다 —
+     * UDQ-2=A(전 Ctrl 조합 pass-through) 도달성 회귀-넷.
+     */
+    @Test
+    fun it3_editableFieldFocused_ctrlZ_passesThroughWithoutDispatch() {
+        composeRegimeB()
+
+        dispatched.clear()
+        val ctrlZ = KeyEvent(
+            android.view.KeyEvent(
+                /* downTime */ 0L,
+                /* eventTime */ 0L,
+                android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_Z,
+                /* repeat */ 0,
+                android.view.KeyEvent.META_CTRL_ON,
+            )
+        )
+        assertThat(routeKeyEvent(ctrlZ, transformActive = false, editableFieldFocused = true))
+            .isFalse()
+        assertThat(dispatched).isEmpty()
+    }
+
+    /**
+     * IT-4 — `editableFieldFocused = true` 상태에서 bare 편집 키(Backspace)는 문서 커맨드 dispatch
+     * 없이 소비 없이(consume=false) 통과한다. `false` 축(IT-2)이면 [BareKeyRoute.Handle] 로 귀착해
+     * 소비되는 정확히 같은 키가 이 축에서는 pass-through 로 뒤집힘을 도달성 하니스로 봉인한다.
+     */
+    @Test
+    fun it4_editableFieldFocused_bareBackspace_passesThroughWithoutDispatch() {
+        composeRegimeB()
+
+        dispatched.clear()
+        val bareBackspace = KeyEvent(
+            android.view.KeyEvent(
+                /* downTime */ 0L,
+                /* eventTime */ 0L,
+                android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_DEL,
+                /* repeat */ 0,
+                /* metaState */ 0,
+            )
+        )
+        assertThat(routeKeyEvent(bareBackspace, transformActive = false, editableFieldFocused = true))
+            .isFalse()
+        assertThat(dispatched).isEmpty()
     }
 }

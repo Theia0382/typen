@@ -15,7 +15,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * bare-key(Ctrl 미눌림) 라우팅 판정 SSoT 단위 테스트 — 하드웨어 키보드 한글 IME 우회 회귀 게이트.
+ * bare-key(Ctrl 미눌림) 라우팅 판정 SSoT 단위 테스트 — 하드웨어 키보드 한글 IME 우회 회귀 게이트
+ * + 편집형 양보 claim 보유자 focus 중 전 키 pass-through(D2) 게이트.
  *
  * EditorScreen 의 조상 Box `onPreviewKeyEvent` when-block 이 실제로 호출하는 순수 판정 함수
  * [resolveBareKeyRoute] 를 **직접** 호출한다 (forward replica 가 아니라 production 이 소비하는
@@ -29,25 +30,31 @@ import org.robolectric.annotation.Config
  * 의존하지 않는다 (R4 완화). `Key.*` 상수는 내부적으로 `android.view.KeyEvent` keycode 를
  * 참조하므로 Robolectric 으로 실행한다.
  *
- * # 검증 시나리오
+ * # 검증 시나리오 — `editableFieldFocused = false` (문서 편집 상태, 기존 오라클 무변경 R6)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
- * | **BK-1** | ASCII printable 문자 키 6종 (codePoint 무관, key 기반) | [BareKeyRoute.DelegateToIme] (consume=false, IME 위임) |
+ * | **BK-1** | ASCII printable 문자 키 6종 (codePoint 무관, key 기반) | [BareKeyRoute.PassThrough] (consume=false, focus 자손 위임) |
  * | **BK-2** | Backspace | [BareKeyRoute.Handle] ([EditorCommand.DeleteBackward]) |
  * | **BK-3** | Delete | [BareKeyRoute.Handle] ([EditorCommand.DeleteForward]) |
  * | **BK-4** | Enter / NumPadEnter | [BareKeyRoute.Handle] ([EditorCommand.InsertParagraphBreak]) |
  * | **BK-5** | 방향키 4종 | [BareKeyRoute.Handle] ([EditorCommand.MoveCursor] + 방향/granularity 매핑) |
- * | **BK-6** | Modifier 단독 (utf16CodePoint=0) | [BareKeyRoute.DelegateToIme] |
- * | **BK-7** | pre-composed 한글 codePoint (0x80+, 예 '가'=0xAC00) | [BareKeyRoute.DelegateToIme] |
+ * | **BK-6** | Modifier 단독 (utf16CodePoint=0) | [BareKeyRoute.PassThrough] |
+ * | **BK-7** | pre-composed 한글 codePoint (0x80+, 예 '가'=0xAC00) | [BareKeyRoute.PassThrough] |
  *
- * # pre-fix RED 프로토콜 (관측된 RED 확보)
+ * # 검증 시나리오 — `editableFieldFocused = true` (D2, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **BK-8** | 대표 키 5종(Backspace/Delete/DirectionLeft/Enter/문자) | 전건 [BareKeyRoute.PassThrough] — `false` 축과 동일 매핑 무관하게 항상 위임 |
+ *
+ * # pre-fix RED 프로토콜 (관측된 RED 확보 — `false` 축)
  *
  * 회귀(하드웨어 한글이 조상 Box 에서 raw ASCII 로 소비)의 pre-fix RED 는 else 분기가 ASCII
  * printable codePoint 를 [BareKeyRoute.Handle] 로 소비하던 버그 형상에서 관측된다. 판정 SSoT
  * 추출본의 else 를 버그 형상(`utf16CodePoint in 0x20..0x7E -> Handle`)으로 일시 되돌려 [BK-1] 을
- * 실행하면 "DelegateToIme 기대 vs Handle 관측" RED 가 나온다 (Worklog 에 관측 기록). fix
- * (else → 항상 DelegateToIme) 적용 후 GREEN. [BK-7] 은 버그 형상에서도 (>0x7E) 위임되어 GREEN 이
+ * 실행하면 "PassThrough 기대 vs Handle 관측" RED 가 나온다 (Worklog 에 관측 기록). fix
+ * (else → 항상 PassThrough) 적용 후 GREEN. [BK-7] 은 버그 형상에서도 (>0x7E) 위임되어 GREEN 이
  * 유지되므로, RED 는 정확히 ASCII 경로에서만 발현되어 한글 조합 회귀와 동형이다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -55,11 +62,11 @@ import org.robolectric.annotation.Config
 class BareKeyRouteResolverTest : BaseTest() {
 
     /**
-     * BK-1: ASCII printable 문자 키가 IME 로 위임됨을 봉인한다.
+     * BK-1: ASCII printable 문자 키가 위임됨을 봉인한다.
      *
      * GREEN(fixed) 상태에서 production [resolveBareKeyRoute] 는 `key` 만으로 판정하고 codePoint 로
      * 분기하지 않으므로(라우팅 codePoint 무관), 본 케이스가 실제로 봉인하는 것은 6개 서로 다른
-     * 문자 키(Spacebar/Zero/A/Z/One/Grave)가 모두 else → [BareKeyRoute.DelegateToIme] 로 위임된다는
+     * 문자 키(Spacebar/Zero/A/Z/One/Grave)가 모두 else → [BareKeyRoute.PassThrough] 로 위임된다는
      * 사실이다. 주입하는 codePoint 스프레드(0x20~0x7E)는 GREEN 판정에는 inert 하며, 그 falsifiable
      * 가치는 pre-fix RED 재구성(else → `codePoint in 0x20..0x7E` → Handle)에서 RED 가 ASCII 경로에만
      * 국한됨을 드러내는 데 있다 (한글 조합 회귀와 동형, BK-7 대비).
@@ -76,38 +83,38 @@ class BareKeyRouteResolverTest : BaseTest() {
             Key.Grave to 0x7E,
         )
         for ((key, codePoint) in asciiCases) {
-            assertThat(resolveBareKeyRoute(key, codePoint))
-                .isEqualTo(BareKeyRoute.DelegateToIme)
+            assertThat(resolveBareKeyRoute(key, codePoint, editableFieldFocused = false))
+                .isEqualTo(BareKeyRoute.PassThrough)
         }
     }
 
     /** BK-2: Backspace → Handle(DeleteBackward) (편집키 매핑 SSoT — 오배선 auto-net). */
     @Test
     fun BK2_backspace_handleDeleteBackward() {
-        assertThat(resolveBareKeyRoute(Key.Backspace, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.Backspace, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.DeleteBackward))
     }
 
     /** BK-3: Delete → Handle(DeleteForward). */
     @Test
     fun BK3_delete_handleDeleteForward() {
-        assertThat(resolveBareKeyRoute(Key.Delete, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.Delete, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.DeleteForward))
     }
 
     /** BK-4: Enter / NumPadEnter → Handle(InsertParagraphBreak). */
     @Test
     fun BK4_enter_handleInsertParagraphBreak() {
-        assertThat(resolveBareKeyRoute(Key.Enter, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.Enter, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak))
-        assertThat(resolveBareKeyRoute(Key.NumPadEnter, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.NumPadEnter, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak))
     }
 
     /** BK-5: 방향키 4종 → Handle(MoveCursor) + 방향/granularity 매핑 (좌우=Character, 상하=Line). */
     @Test
     fun BK5_directionKeys_handleMoveCursor() {
-        assertThat(resolveBareKeyRoute(Key.DirectionLeft, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.DirectionLeft, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -115,7 +122,7 @@ class BareKeyRouteResolverTest : BaseTest() {
                     )
                 )
             )
-        assertThat(resolveBareKeyRoute(Key.DirectionRight, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.DirectionRight, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -123,7 +130,7 @@ class BareKeyRouteResolverTest : BaseTest() {
                     )
                 )
             )
-        assertThat(resolveBareKeyRoute(Key.DirectionUp, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.DirectionUp, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -131,7 +138,7 @@ class BareKeyRouteResolverTest : BaseTest() {
                     )
                 )
             )
-        assertThat(resolveBareKeyRoute(Key.DirectionDown, utf16CodePoint = 0))
+        assertThat(resolveBareKeyRoute(Key.DirectionDown, utf16CodePoint = 0, editableFieldFocused = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -141,17 +148,17 @@ class BareKeyRouteResolverTest : BaseTest() {
             )
     }
 
-    /** BK-6: Modifier 단독(utf16CodePoint=0, 문자 아님) → DelegateToIme (편집키 아님, 위임). */
+    /** BK-6: Modifier 단독(utf16CodePoint=0, 문자 아님) → PassThrough (편집키 아님, 위임). */
     @Test
     fun BK6_modifierAlone_delegatesToIme() {
-        assertThat(resolveBareKeyRoute(Key.ShiftLeft, utf16CodePoint = 0))
-            .isEqualTo(BareKeyRoute.DelegateToIme)
-        assertThat(resolveBareKeyRoute(Key.AltLeft, utf16CodePoint = 0))
-            .isEqualTo(BareKeyRoute.DelegateToIme)
+        assertThat(resolveBareKeyRoute(Key.ShiftLeft, utf16CodePoint = 0, editableFieldFocused = false))
+            .isEqualTo(BareKeyRoute.PassThrough)
+        assertThat(resolveBareKeyRoute(Key.AltLeft, utf16CodePoint = 0, editableFieldFocused = false))
+            .isEqualTo(BareKeyRoute.PassThrough)
     }
 
     /**
-     * BK-7: pre-composed 한글 codePoint (0x80+, 예 '가'=0xAC00) 문자 키 → DelegateToIme.
+     * BK-7: pre-composed 한글 codePoint (0x80+, 예 '가'=0xAC00) 문자 키 → PassThrough.
      *
      * 라우팅이 codePoint 값에 의존하지 않고 항상 위임함을 봉인한다 — ASCII 이든 한글이든 문자 키는
      * IME onValueChange path 로 흡수된다. 버그 형상(ASCII 만 Handle)에서도 이 케이스는 위임되므로,
@@ -159,7 +166,28 @@ class BareKeyRouteResolverTest : BaseTest() {
      */
     @Test
     fun BK7_hangulCodePoint_delegatesToIme() {
-        assertThat(resolveBareKeyRoute(Key.A, utf16CodePoint = 0xAC00))
-            .isEqualTo(BareKeyRoute.DelegateToIme)
+        assertThat(resolveBareKeyRoute(Key.A, utf16CodePoint = 0xAC00, editableFieldFocused = false))
+            .isEqualTo(BareKeyRoute.PassThrough)
+    }
+
+    /**
+     * BK-8: `editableFieldFocused = true`(편집형 양보 claim 보유자 focus 중) — 대표 키 5종
+     * (Backspace/Delete/DirectionLeft/Enter/문자)이 매핑과 무관하게 **전건** [BareKeyRoute.PassThrough]
+     * 다. `false` 축에서 [BareKeyRoute.Handle] 로 귀착하던 편집 키(BK-2~BK-5)도 이 축에서는
+     * 전부 위임으로 뒤집힘을 봉인한다 — 전조합이 아니라 대표 케이스로 한정한다(P27).
+     */
+    @Test
+    fun BK8_editableFieldFocused_allRepresentativeKeys_passThrough() {
+        val representativeKeys = listOf(
+            Key.Backspace,
+            Key.Delete,
+            Key.DirectionLeft,
+            Key.Enter,
+            Key.A,
+        )
+        for (key in representativeKeys) {
+            assertThat(resolveBareKeyRoute(key, utf16CodePoint = 0x41, editableFieldFocused = true))
+                .isEqualTo(BareKeyRoute.PassThrough)
+        }
     }
 }
