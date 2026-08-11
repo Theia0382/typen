@@ -4,8 +4,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.handwriting.model.PenConfig
-import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.presentation.compose.theme.DarkColorScheme
 import com.starpiece.docunote.presentation.compose.theme.DocunoteShapes
 import com.starpiece.docunote.presentation.compose.theme.LightColorScheme
@@ -28,18 +26,18 @@ import org.robolectric.annotation.Config
 class DesignPreviewDensitySetGateTest : BaseTest() {
 
     /**
-     * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 160조합 중 자연 체인 하단이 밀도별
-     * 세로 예산을 넘는 조합 수의 실행 실측이다. 손계산 유도가 아니라 실행 결과 자체가 SSoT 이며,
-     * 판정 체인([DesignPreviewGeometryReference.naturalChainBottomDp] — 마지막 행 뒤 간격 제외)
+     * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 40조합(HOME 1 변형 x 밀도 5 x fs 8,
+     * D7=A 로 DRAW 는 badge 대상 집합에서 제외됐다) 중 자연 체인 하단이 밀도별 세로 예산을
+     * 넘는 조합 수의 실행 실측이다. 손계산 유도가 아니라 실행 결과 자체가 SSoT 이며, 판정
+     * 체인([DesignPreviewGeometryReference.naturalChainBottomDp] — 마지막 행 뒤 간격 제외)
      * 과 예산 표([EDITOR_PANEL_HEIGHT_DP_TABLE] — 논리 높이에서 상태바+AppBar 밴드를 뺀 의도
      * 상태 파생값) 두 입력의 현재 정의 아래에서 관측된 값이다. 어느 한쪽(행 구성·census·예산
-     * 정의·종단 정의)이 움직이면 이 pin 이 RED 로 의식적 재확인을 강제한다.
-     *
-     * 두 입력이 서로를 상쇄하지 않는다는 점은 실측으로 확인한다 — 판정 체인이 마지막 행 간격을
-     * 덜어내면서도 초과 조합이 줄지 않은 것은 "초과분이 마지막 행 간격 이하"인 조합이 0건이기
-     * 때문이다(신 최소 초과분 7·9·10·11dp 대 대응 구 값 23·25·26·27dp).
+     * 정의·종단 정의·badge 대상 집합)이 움직이면 이 pin 이 RED 로 의식적 재확인을 강제한다.
      */
-    private val EXPECTED_OVERFLOW_COMBOS = 42
+    private val EXPECTED_OVERFLOW_COMBOS = 2
+
+    /** HOME 기본 × 420dpi × fs=2.0 자연 chainBottom(dp) 실행 결과 pin — 대표 스팟 리터럴. */
+    private val HOME_DEFAULT_FS200_CHAIN_BOTTOM_DP = 709.122
 
     private val assetManager by lazy {
         ApplicationProvider.getApplicationContext<android.content.Context>().assets
@@ -234,9 +232,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     // (GeometryEngineTestSupport.kt) 를 소비한다 — 동일 판정 기준 값의 이원 보유 drift 차단.
 
     /**
-     * (variant, ds, fs≠1.0) 부기 실재 조합의 실측 — HOME/DRAW 4 non-scrolling 변형 × 밀도 5 ×
-     * fs 8(=160조합) 전수를, 각 변형의 공개 `*TabContent(rowRecorderOut=...)` API 로 행 레코드를
-     * 직접 재획득해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를 호출하지 않는다).
+     * (variant, ds, fs≠1.0) 부기 실재 조합의 실측 — HOME 1 non-scrolling 변형(D7=A 로 DRAW 는
+     * `verticalScroll` 착지 후 이 대상 집합에서 제외됐다 — `nonScrollingTabRecords` 와 동일
+     * 축소) × 밀도 5 × fs 8(=40조합) 전수를, 공개 `homeTabContent(rowRecorderOut=...)` API 로
+     * 행 레코드를 직접 재획득해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를
+     * 호출하지 않는다).
      * **공유 산식 의존의 정직한 명시**: 체인 재계산은 emit 경로와 동일한
      * [DesignPreviewGeometryReference.naturalChainBottomDp]/[DesignPreviewGeometryReference.tabBandHeightDp]
      * 를 소비하므로 그 산식 자체의 결함에는 공동 실패한다 — 이 테스트의 독립 하중은 예산 표
@@ -252,15 +252,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * 간격만 뺀 값이다 — 실 콘텐츠 종단(badge
      * 산출 기준)이지, 예산 판정을 위한 보수적 여유 포함 종단이 아니다.
      *
-     * **실측 결과**: 탭 밴드가 lc 최대 6줄(`tabs.layout` fs=2.0)까지 자라 모든 toolbarPanel
-     * 변형의 콘텐츠 진입 y가 고성장 fs 구간에서 크게 상승한다 — DRAW 기본은 420dpi·fs=2.0 에서
-     * (자연) chainBottom 이 1152.359dp 로 최소 예산(609.905dp)을 크게 초과한다(정확한 성분
-     * 분해는 emit 실행 결과 자체가 SSoT — 산식 재유도 아님. slider 행의 레이아웃 슬롯이
-     * 44→48dp 로 자라 그 뒤를 잇는 "스타일러스 펜만 사용" switchRow 부터 체인 종단까지
-     * +4.0dp 씩 밀려 이전 값(1148.359dp)보다 정확히 4.0dp 상승했다). 폐쇄 조합 수는 42 건이고,
-     * badge span 도 그 수만큼 emit 된다(폐쇄 조합 수 = emit span 수 상호 정합 — slider 이후
-     * 구간의 +4.0dp 상승은 이번 조합들의 문턱을 추가로 넘기지 않아 42 건 그대로 유지된다) — 이
-     * 전환의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의 관측 대상이다.
+     * **실측 결과**: D8=C(HOME 12색 상시 그리드 → 인라인 3+트리거 단일 행)로 HOME 콘텐츠
+     * 세로 소비가 크게 줄어(3행→1행), badge 대상이 DRAW 를 잃은 것과 겹쳐 예산 초과 조합
+     * 수는 아래 실측 리터럴로 재확정한다(정확한 성분 분해는 emit 실행 결과 자체가 SSoT —
+     * 산식 재유도 아님). 이 전환의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의
+     * 관측 대상이다.
      */
     @Test
     fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측이 emit 건수와 정합한다`() {
@@ -276,34 +272,19 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
 
         var overflowCombos = 0
         var checkedCombos = 0
-        var drawDefaultChainBottomAtFs200: Double? = null
+        var homeDefaultChainBottomAtFs200: Double? = null
         for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
             val budgetDp = EDITOR_PANEL_HEIGHT_DP_TABLE.getValue(profile.densityDpi)
             val g = DesignPreviewChromeMockupGenerator(profile)
 
             var tabRecords: List<RowRecord> = emptyList()
-            g.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.DRAW, recorderOut = { tabRecords = it.records })
+            g.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { tabRecords = it.records })
 
             var homeRecords: List<RowRecord> = emptyList()
             g.homeTabContent(rowRecorderOut = { homeRecords = it.records })
-            var drawDefaultRecords: List<RowRecord> = emptyList()
-            g.drawTabContent(rowRecorderOut = { drawDefaultRecords = it.records })
-            var drawHighlighterRecords: List<RowRecord> = emptyList()
-            g.drawTabContent(
-                PenConfig().withPenType(PenType.HIGHLIGHTER),
-                rowRecorderOut = { drawHighlighterRecords = it.records }
-            )
-            var drawEraserRecords: List<RowRecord> = emptyList()
-            g.drawTabContent(
-                PenConfig().withPenType(PenType.ERASER),
-                rowRecorderOut = { drawEraserRecords = it.records }
-            )
 
             val recordsByVariant = listOf(
-                "HOME_DEFAULT" to homeRecords,
-                "DRAW_DEFAULT" to drawDefaultRecords,
-                "DRAW_HIGHLIGHTER" to drawHighlighterRecords,
-                "DRAW_ERASER" to drawEraserRecords
+                "HOME_DEFAULT" to homeRecords
             )
             for ((label, records) in recordsByVariant) {
                 for (fs in DesignPreviewProfile.FONT_SCALES) {
@@ -312,8 +293,8 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
                     val initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + 1.0 + 16.0
                     val chainBottomDp =
                         DesignPreviewGeometryReference.naturalChainBottomDp(records, initialY, fs, profile.densityDpi)
-                    if (label == "DRAW_DEFAULT" && profile.densityDpi == 420 && fs == 2.0) {
-                        drawDefaultChainBottomAtFs200 = chainBottomDp
+                    if (label == "HOME_DEFAULT" && profile.densityDpi == 420 && fs == 2.0) {
+                        homeDefaultChainBottomAtFs200 = chainBottomDp
                     }
                     if (chainBottomDp - budgetDp > 0.0) {
                         overflowCombos++
@@ -321,18 +302,17 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
                 }
             }
         }
-        assertWithMessage("실측 조합 수(160 기대)").that(checkedCombos).isEqualTo(160)
+        assertWithMessage("실측 조합 수(40 기대)").that(checkedCombos).isEqualTo(40)
 
-        // 대표 스팟 리터럴 pin — DRAW 기본 × 420dpi × fs=2.0(가장 긴 non-scrolling 체인의 최대
-        // 성장점). 성분 분해가 아니라 emit 실행 결과 자체가 SSoT 이며(산식 재유도 아님), 행
-        // 구성·간격·성장 모델이 바뀌면 이 리터럴이 RED 로 의식적 재확인을 강제한다.
-        assertWithMessage("DRAW 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
-            .that(requireNotNull(drawDefaultChainBottomAtFs200)).isWithin(0.005).of(1152.359)
+        // 대표 스팟 리터럴 pin — HOME 기본 × 420dpi × fs=2.0. 성분 분해가 아니라 emit 실행
+        // 결과 자체가 SSoT 이며(산식 재유도 아님), 행 구성·간격·성장 모델이 바뀌면 이 리터럴이
+        // RED 로 의식적 재확인을 강제한다.
+        assertWithMessage("HOME 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
+            .that(requireNotNull(homeDefaultChainBottomAtFs200)).isWithin(0.005).of(HOME_DEFAULT_FS200_CHAIN_BOTTOM_DP)
 
-        // 탭 밴드가 실기기 재확정 곡선(lc 최대 6줄)을 반영해 fs 고성장 구간에서 크게 자라(모든
-        // toolbarPanel 변형의 콘텐츠 진입 y 상승) 예산 초과 조합 수가 이 값으로 늘었다(독립
-        // 재계산 실측, badgeFsSpansFor 와 별도 경로). 이 수가 커진 것 자체가 실측 결론이지
-        // 결함이 아니다 — emit 된 span 수와의 상호 정합만 확인한다.
+        // D8=C(HOME 인라인 팔레트 착지)·badge 대상 재정의(DRAW 제외, D7=A) 이후 예산 초과 조합
+        // 수가 이 값으로 재확정됐다(독립 재계산 실측, badgeFsSpansFor 와 별도 경로) — 이 값 자체가
+        // 실측 결론이지 결함이 아니다. emit 된 span 수와의 상호 정합만 확인한다.
         assertWithMessage("DS5b 독립 재계산 예산 초과 조합 수가 실측 pin($EXPECTED_OVERFLOW_COMBOS) 과 다르다")
             .that(overflowCombos).isEqualTo(EXPECTED_OVERFLOW_COMBOS)
 

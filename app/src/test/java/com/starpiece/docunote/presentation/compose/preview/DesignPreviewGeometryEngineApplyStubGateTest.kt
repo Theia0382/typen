@@ -478,10 +478,9 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val preFixTop = harness.evalString("$kidExpr.style.top")
             val preFixHeight = harness.evalString("$kidExpr.style.height")
             assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) top 이 기대와 다르다").that(preFixTop).isEqualTo("0.00px")
-            // labelLarge 자연 라인박스 2줄(20.272+16.0=36.272)+vPad16=56.272dp(40dp 클램프를
-            // 넘어서 상향, `segmented()` 가 직접 산출) × s(240dpi=1.5) = 84.408px → formatPx
-            // 2자리 반올림 84.41px — 커밋 인라인은 이미 px 로 스케일된 값이다.
-            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) height 가 기대와 다르다").that(preFixHeight).isEqualTo("84.41px")
+            // D4=A 아이콘화로 라벨이 소멸해 `segmented()` 는 40dp 클램프 하한을 그대로
+            // 산출한다 × s(240dpi=1.5) = 60.0px — 커밋 인라인은 이미 px 로 스케일된 값이다.
+            assertWithMessage("segmented 첫 셀 커밋 리터럴(fs=1.0) height 가 기대와 다르다").that(preFixHeight).isEqualTo("60.00px")
 
             harness.apply(200)
             val grownTop = harness.evalString("$kidExpr.style.top")
@@ -490,8 +489,8 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             assertWithMessage("apply(200) 후 top 이 컨테이너-상대 0(원본) 에서 벗어났다 — 좌표공간 오적용")
                 .that(grownTop).isEqualTo(preFixTop)
             assertWithMessage(
-                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(192.47199999999998)과 다르다"
-            ).that(grownHeight).isEqualTo(192.47199999999998)
+                "segmented 첫 셀(witness3) height 가 apply(200) 후 손전사 고정 compute(200) 기대값(80.472)과 다르다"
+            ).that(grownHeight).isEqualTo(80.472)
 
             harness.apply(100)
             val restoredTop = harness.evalString("$kidExpr.style.top")
@@ -513,12 +512,11 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             val result = json.decodeFromString<VerifyResult>(harness.evalString("__verifyElements(115, true)"))
 
             assertWithMessage("불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
-            // 1305(toolbarPanel 45섹션 rows.n 합) + 180(탭 45섹션 × 4) + 15(centeredBlock
-            // 5섹션 rows.n 합) − 120(switchRow 30 인스턴스 × 4 요소 — 전용 축이 4요소 전담)
-            // = 1380. switchRow 30 인스턴스 산출: DRAW 계열 3변형(기본/형광펜/지우개) × 5밀도
-            // × Section0+Section4 2개 = 30(독립 손계산 총량 pin).
-            assertWithMessage("검사된 요소 수가 정확 총량 pin(1380) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
-                .that(result.checked).isEqualTo(1380)
+            // 정확 총량 pin — 실행 결과 자체가 SSoT(산식 재유도 아님, D24=A). D8=C(인라인
+            // 팔레트 4슬롯 — HOME 3행→1행, DRAW/INSERT 팔레트 행 요소 수 축소)·D5=A1(탭 라벨
+            // 삭제로 탭 밴드 요소 구성 변경) 이후 재측정된 값이다.
+            assertWithMessage("검사된 요소 수가 정확 총량 pin(1305) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
+                .that(result.checked).isEqualTo(1305)
         }
     }
 
@@ -553,12 +551,11 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
             )
 
             assertWithMessage("왕복 복원 후 불일치 목록: ${result.mismatches}").that(result.mismatches).isEmpty()
-            // 1305(toolbarPanel rows.n 합, switchRow 120 포함 — 왕복은 산식 무관 문자열 동일성
-            // 이라 특수 산식 행도 제외하지 않는다) + 180(탭 45섹션 × 4 — 인라인 top 이 없던
-            // 요소의 빈 문자열 복원까지 검증) + 15(centeredBlock) + 170(kids 축, D74=A — 11행/
-            // 34셀 census × 5밀도, light stage 전용이라 Light/Dark 이중 계상 없음) = 1670.
-            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1670) 과 다르다")
-                .that(result.checked).isEqualTo(1670)
+            // 정확 총량 pin — 실행 결과 자체가 SSoT(산식 재유도 아님, D24=A). 왕복은 산식
+            // 무관 문자열 동일성이라 kids 축(D74=A)까지 포함한 전 등록 요소를 검사한다.
+            // D8=C·D5=A1(위 테스트와 동일 근거) 이후 재측정된 값이다.
+            assertWithMessage("왕복 복원 후 검사된 요소 수가 정확 총량 pin(1595) 과 다르다")
+                .that(result.checked).isEqualTo(1595)
         }
     }
 

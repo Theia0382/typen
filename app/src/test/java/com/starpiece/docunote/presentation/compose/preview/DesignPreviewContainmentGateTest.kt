@@ -556,12 +556,15 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         val firstLabel = homeLight.flatten().first { "chrome-label" in it.classes }
         assertWithMessage("HOME Light 첫 chrome-label 실효 x").that(effectiveLeft(firstLabel)).isEqualTo(2567.25)
 
-        // 앵커 2 — 마지막 스와치(기점 순회 emit 경로). `Arrangement.SpaceEvenly` 미러값 —
-        // n=4, gap=(208−144)/5=12.8 → 마지막 left 패널상대 175.2dp → 실효 (1451+175.2)×1.75
-        // (생성기 산식 재유도 아닌 손계산 독립 리터럴).
+        // 앵커 2 — 마지막 스와치(기점 순회 emit 경로). D8=C·D11=A 인라인 팔레트 4슬롯
+        // `Arrangement.SpaceEvenly` 미러값 — n=4, slotDp=48, gap=(208−192)/5=3.2 → 3번째
+        // 프리셋(4번째 슬롯은 `chrome-color-trigger` 별도 class 라 chrome-swatch 밖) 슬롯
+        // left=16+3×3.2+2×48=121.6dp, 시각 오프셋(48−36)/2=6dp → 패널상대 127.6dp → 실효
+        // (1451+127.6)×1.75 (생성기 산식 재유도 아닌 손계산 독립 리터럴). 3행×4색 상시 그리드
+        // (justified 175.2dp)였던 이전 값은 이 pin 이 RED 로 봉인한다.
         val lastSwatch = homeLight.flatten().last { "chrome-swatch" in it.classes }
         assertWithMessage("HOME Light 마지막 chrome-swatch 실효 x").that(effectiveLeft(lastSwatch))
-            .isEqualTo(2845.85)
+            .isEqualTo(2762.55)
 
         // 앵커 3 — LIBRARY appbar 내 icon-btn(단일 appendLine 중첩 subtree + class 오버레이 경로).
         // Library AppBar Import 아이콘 이원 모델(D51=A) — visual left = 1691−4−48+(48−40)/2 =

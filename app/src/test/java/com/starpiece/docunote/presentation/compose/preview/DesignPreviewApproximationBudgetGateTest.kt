@@ -199,7 +199,7 @@ class DesignPreviewApproximationBudgetGateTest {
     fun `V-M1 판정 셀 3점의 최악 행 델타가 관측 리터럴과 정확히 일치한다`() {
         val chain = drawDefaultChain()
         val expected = mapOf(
-            JudgmentCombo(1.15, 280) to 0.31862801906039806,
+            JudgmentCombo(1.15, 280) to 0.3186280190604087,
             JudgmentCombo(2.0, 280) to 0.17142857142857792,
             JudgmentCombo(1.15, 420) to 0.3010282952444925
         )
@@ -235,7 +235,7 @@ class DesignPreviewApproximationBudgetGateTest {
         assertWithMessage("45조합 전수 행 델타 최악값이 관측 리터럴과 다르다(drift)")
             .that(overallWorstRowDelta).isEqualTo(1.1084775695800815)
         assertWithMessage("45조합 전수 체인 종단 델타 최악값이 관측 리터럴과 다르다(drift)")
-            .that(overallWorstTerminusDelta).isEqualTo(5.027188400268528)
+            .that(overallWorstTerminusDelta).isEqualTo(5.027188400268557)
     }
 
     @Test

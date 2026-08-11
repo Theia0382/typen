@@ -426,8 +426,6 @@ class RowRecorderGeometryReferenceTest {
         "spacer" to false,
         // 텍스트-역할 class 미emit kind — 명시 false 등재(미등재 kind 는 아래 테스트가 즉시 RED)
         "swatchRow" to false,
-        "swatchRowCoarse" to false,
-        "swatchGridRow" to false,
         "iconButtonRow" to false, // chrome-icon-btn 은 글리프 리터럴 px(면제 class) — 텍스트 역할 아님
         "slider" to false
     )

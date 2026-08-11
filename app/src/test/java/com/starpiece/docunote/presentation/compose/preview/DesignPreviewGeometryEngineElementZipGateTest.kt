@@ -141,11 +141,12 @@ class DesignPreviewGeometryEngineElementZipGateTest {
                 }
             }
 
-            // 정확 총량 pin — (toolbarPanel 45섹션 rows.n 합 1305 + centeredBlock 5섹션 rows.n
-            // 합 15) × Light/Dark 2 = 2640(탭 4개×45섹션은 인라인 top 미보유 — 밴드 높이는
-            // EN-6 이 대조). 스코프 붕괴(행·요소 누락)가 GREEN 으로 남지 않게 한다.
-            assertWithMessage("검사된 등록 요소 수가 정확 총량 pin(2640) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
-                .that(checkedElements).isEqualTo(2640)
+            // 정확 총량 pin — 실행 결과 자체가 SSoT(산식 재유도 아님, D24=A). 탭 4개×45섹션은
+            // 인라인 top 미보유라 이 대조 밖이다(밴드 높이는 EN-6 이 대조). D8=C(인라인
+            // 팔레트 4슬롯 착지로 등록 요소 수 축소) 이후 재측정된 값 — 스코프 붕괴(행·요소
+            // 누락)가 GREEN 으로 남지 않게 한다.
+            assertWithMessage("검사된 등록 요소 수가 정확 총량 pin(2490) 과 다르다 — 스코프 붕괴 또는 등록 구성 변화")
+                .that(checkedElements).isEqualTo(2490)
         }
     }
 

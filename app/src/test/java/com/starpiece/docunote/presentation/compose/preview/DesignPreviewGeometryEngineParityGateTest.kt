@@ -60,7 +60,7 @@ class DesignPreviewGeometryEngineParityGateTest {
             ChromeStageVariant.HOME_DEFAULT -> g.homeTabContent(rowRecorderOut = { content = it.records })
             ChromeStageVariant.DRAW_DEFAULT -> g.drawTabContent(rowRecorderOut = { content = it.records })
             ChromeStageVariant.DRAW_HIGHLIGHTER -> g.drawTabContent(
-                PenConfig().withPenType(PenType.HIGHLIGHTER),
+                PenConfig.highlighter(),
                 rowRecorderOut = { content = it.records }
             )
             ChromeStageVariant.DRAW_ERASER -> g.drawTabContent(
@@ -288,15 +288,14 @@ class DesignPreviewGeometryEngineParityGateTest {
                                     comparedKidsElements++
 
                                     // 독립 리터럴 앵커 — fs=1.0/240dpi(s=1.5)/DRAW_DEFAULT 펜
-                                    // 타입 세그먼트의 커밋 인라인 height(labelLarge 자연
-                                    // 라인박스 2줄(20.272+16.0=36.272)+vPad16=56.272dp 가
-                                    // 40dp 클램프를 넘어서 상향, `segmented()` 가 직접 산출)
-                                    // 를 산식이 아닌 손전사 리터럴(56.272×1.5=84.408)로 직접
-                                    // 대조한다(항등 오라클의 자기지시 방지).
+                                    // 타입 세그먼트의 커밋 인라인 height(D4=A 아이콘화로 라벨이
+                                    // 소멸해 `segmented()` 는 40dp 클램프 하한을 그대로
+                                    // 산출한다) 를 산식이 아닌 손전사 리터럴(40.0×1.5=60.0)로
+                                    // 직접 대조한다(항등 오라클의 자기지시 방지).
                                     if (fs == 1.0 && densityIndex == 0 && variant == ChromeStageVariant.DRAW_DEFAULT) {
                                         assertWithMessage(
-                                            "$where 행 $rowIndex(${row.kind}) 독립 리터럴 앵커 — fs=1.0 240dpi 셀 height 가 84.408(56.272dp×1.5) 과 다르다"
-                                        ).that(computedEl.kids.first().height).isEqualTo(84.408)
+                                            "$where 행 $rowIndex(${row.kind}) 독립 리터럴 앵커 — fs=1.0 240dpi 셀 height 가 60.0(40.0dp×1.5) 과 다르다"
+                                        ).that(computedEl.kids.first().height).isEqualTo(60.0)
                                         independentKidsAnchorChecked = true
                                     }
                                 }
@@ -317,16 +316,12 @@ class DesignPreviewGeometryEngineParityGateTest {
             }
         }
 
-        // 정확 총량 pin — 스코프 부분 붕괴(변형 누락·행 누락)도 GREEN 으로 남지 않게 한다.
-        // 5310 = 전 비교 행(centeredBlock 3행 x 5밀도 + toolbarPanel 콘텐츠 행 전수 x 5밀도) x fs 9,
-        // 405 = toolbarPanel 45섹션 x fs 9. `shapeGrid()` 가 그리드 전체를 단일 성장 행으로
-        // 통합해(행별 별도 레코드 폐기 — F-4 세로 census 반영) INSERT×3 변형 × 5밀도 = 15
-        // 섹션에서 각 1개씩 shapeGridRow 레코드가 사라져 콘텐츠 행 전수가 15 만큼 줄었다
-        // (5355 → 5220 = 이전 값 − 15×9). `textFieldGrid()` 가 그리드 행당 단일 레코드에서
-        // label 행 + field 행 2레코드로 분해되며, LAYOUT 사용자 정의 여백 변형(1개) × 2그리드
-        // 행 × 5밀도 = 10 콘텐츠 행이 늘어 5220 → 5310(+10×9)이 됐다.
-        assertWithMessage("검사된 행 수가 정확 총량 pin 과 다르다 — 스코프 붕괴 또는 행 구성 변화")
-            .that(comparedRows).isEqualTo(5310)
+        // 정확 총량 pin — 실행 결과 자체가 SSoT(산식 재유도 아님, D24=A). 스코프 부분 붕괴
+        // (변형 누락·행 누락)도 GREEN 으로 남지 않게 한다. 405 = toolbarPanel 45섹션 x fs 9.
+        // D8=C(HOME 12색 상시 3행 그리드 → 인라인 1행)로 HOME 콘텐츠 행 수가 줄어(5밀도 × 2행
+        // 감소 × fs 9) 재측정된 값이다.
+        assertWithMessage("검사된 행 수가 정확 총량 pin(5220) 과 다르다 — 스코프 붕괴 또는 행 구성 변화")
+            .that(comparedRows).isEqualTo(5220)
         assertWithMessage("검사된 탭 밴드 수가 정확 총량 pin(45x9) 과 다르다")
             .that(comparedBands).isEqualTo(405)
         // kids 축 정확 총량 pin — 11행/34셀(census 실측) x 5밀도 x fs 9 = 495행/1530셀.
@@ -476,7 +471,11 @@ class DesignPreviewGeometryEngineParityGateTest {
     }
 
     private companion object {
-        /** INSERT_DEFAULT@280dpi 콘텐츠 행 등록 요소 수 x fs 8토큰(9 − fs=1.0 제외) — census 실측. */
-        const val EXPECTED_ELEMENT_TOP_COMPARISONS = 304
+        /**
+         * INSERT_DEFAULT@280dpi 콘텐츠 행 등록 요소 수(37) x fs 8토큰(9 − fs=1.0 제외) —
+         * census 실측. D8=C(INSERT 선/채우기 팔레트 행이 5색 개별 요소 → 4슬롯(프리셋 3 +
+         * 트리거)으로 축소)로 등록 요소 수가 줄어 재측정됐다.
+         */
+        const val EXPECTED_ELEMENT_TOP_COMPARISONS = 296
     }
 }

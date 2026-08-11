@@ -209,7 +209,7 @@ internal object DesignPreviewGeometryEngineGenerator {
             }
             ChromeStageVariant.DRAW_HIGHLIGHTER -> {
                 var r: List<RowRecord> = emptyList()
-                g.drawTabContent(PenConfig().withPenType(PenType.HIGHLIGHTER), rowRecorderOut = { r = it.records })
+                g.drawTabContent(PenConfig.highlighter(), rowRecorderOut = { r = it.records })
                 tb(DesignPreviewChromeMockupGenerator.ChromeTab.DRAW, r)
             }
             ChromeStageVariant.DRAW_ERASER -> {

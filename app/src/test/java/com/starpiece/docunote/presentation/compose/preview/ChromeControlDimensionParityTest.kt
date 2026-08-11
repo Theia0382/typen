@@ -504,12 +504,13 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .filter { "class=\"$classToken" in it }
 
     /**
-     * CM1 — HOME `chrome-swatch`(텍스트 색 3행×4색) 목업 px pin(guard-first).
+     * CM1 — HOME `chrome-swatch`(인라인 프리셋 3색, D8=C·D10=A) 목업 px pin(guard-first).
      *
-     * `Arrangement.SpaceEvenly` 손계산(n=4, gap=12.8dp) 미러(CD1 손계산과 동형, CSS px pin 대상). 폭은
-     * 12개 스와치(3행×4색) 전부 균일 36dp(63.00px), 마지막 스와치(3번째 행 4번째 열) 패널-상대 left 는
-     * 175.2dp(306.60px)다. justified 배치였던 이전 값(28dp, 49.00px)은 이 pin 이 RED 로
-     * 봉인한다.
+     * `Arrangement.SpaceEvenly` 4슬롯(프리셋 3 + 트리거) 손계산(n=4, slotDp=48, gap=3.2dp) 미러
+     * (CD1 손계산과 동형, CSS px pin 대상 — [spaceEvenlySlotLefts]). 스와치 시각 원 폭은 3건
+     * 전부 균일 36dp(63.00px), 마지막(3번째) 스와치 패널-상대 left 는 127.6dp(223.30px)다.
+     * 트리거(4번째 슬롯)는 `chrome-color-trigger` 별도 class 라 이 계수 밖이다(RadioButton 이 아니라 Button 역할). 3행×4색
+     * 상시 그리드(12건, justified 배치)였던 이전 값은 이 pin 이 RED 로 봉인한다.
      */
     @Test
     fun CM1_homeSwatchPxPinMatchesSpaceEvenlyHandCalc() {
@@ -517,56 +518,55 @@ class ChromeControlDimensionParityTest : BaseTest() {
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.HOME_DEFAULT,
             "chrome-swatch"
         )
-        assertWithMessage("CM1 — HOME chrome-swatch 라인 수(3행×4색=12)가 예상과 다르다")
-            .that(lines).hasSize(12)
+        assertWithMessage("CM1 — HOME chrome-swatch 라인 수(인라인 프리셋 3)가 예상과 다르다")
+            .that(lines).hasSize(3)
 
         for (line in lines) {
             assertWithMessage("CM1 — chrome-swatch 폭이 36dp(63.00px) 가 아니다: $line")
                 .that(line)
                 .contains("width:63.00px")
         }
-        assertWithMessage("CM1 — 마지막 chrome-swatch left 가 175.2dp(306.60px) 가 아니다")
+        assertWithMessage("CM1 — 마지막 chrome-swatch left 가 127.6dp(223.30px) 가 아니다")
             .that(lines.last())
-            .contains("left:306.60px")
+            .contains("left:223.30px")
     }
 
     /**
-     * CM2 — DRAW `chrome-swatch`(펜 5색) 목업 px pin(guard-first).
+     * CM2 — DRAW `chrome-swatch`(인라인 프리셋 3색, D8=C) 목업 px pin(guard-first).
      *
-     * `Row` 순차 측정 코어스 미러(F-5 pre-probe 실측 [48,48,48,40,0] 반영) — 1~3번째 84.00px,
-     * 4번째 70.00px, 5번째 0.00px(0-width 코어스). justified 28dp(49.00px) 균일이었던 이전
-     * 값은 이 pin 이 RED 로 봉인한다.
+     * `Arrangement.SpaceEvenly` 4슬롯 미러 — HOME(CM1)과 동일 산식·동일 값(스와치 시각 원이
+     * 팔레트 색값과 무관하게 슬롯 기하만으로 결정된다는 사실을 재확증). 5색 팔레트를 `Row`
+     * 순차 측정 코어스(F-5 pre-probe [48,48,48,40,0])로 미러하던 이전 값은 이 pin 이 RED 로
+     * 봉인한다.
      */
     @Test
-    fun CM2_drawSwatchPxPinMatchesSequentialCoarseHandCalc() {
+    fun CM2_drawSwatchPxPinMatchesSpaceEvenlyHandCalc() {
         val lines = mockupLinesWithClass(
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT,
             "chrome-swatch"
         )
-        assertWithMessage("CM2 — DRAW chrome-swatch 라인 수(펜 5색)가 예상과 다르다")
-            .that(lines).hasSize(5)
+        assertWithMessage("CM2 — DRAW chrome-swatch 라인 수(인라인 프리셋 3)가 예상과 다르다")
+            .that(lines).hasSize(3)
 
-        for (i in 0..2) {
-            assertWithMessage("CM2[$i] — chrome-swatch 폭이 48dp(84.00px) 가 아니다: ${lines[i]}")
-                .that(lines[i])
-                .contains("width:84.00px")
+        for (line in lines) {
+            assertWithMessage("CM2 — chrome-swatch 폭이 36dp(63.00px) 가 아니다: $line")
+                .that(line)
+                .contains("width:63.00px")
         }
-        assertWithMessage("CM2[3] — 4번째 chrome-swatch 폭이 40dp(70.00px) 코어스가 아니다")
-            .that(lines[3])
-            .contains("width:70.00px")
-        assertWithMessage("CM2[4] — 5번째 chrome-swatch 폭이 0dp(0.00px) 코어스가 아니다")
-            .that(lines[4])
-            .contains("width:0.00px")
+        assertWithMessage("CM2 — 마지막 chrome-swatch left 가 127.6dp(223.30px) 가 아니다")
+            .that(lines.last())
+            .contains("left:223.30px")
     }
 
     /**
      * CM6 — HOME `chrome-icon-btn`(BIUS 4버튼, AppBar 라인 제외 스코프) 목업 px pin
-     * (guard-first, F-1/F-6 pre-probe 실측 반영).
+     * (guard-first, P1 SpaceEvenly 모델 반영).
      *
-     * 슬롯 산술(pitch 56dp = 슬롯 48 + spacedBy 8) 안에 시각 원(40dp)을 센터링 — 첫 버튼
-     * 시각 left 는 20dp(35.00px). AppBar 의 `chrome-icon-btn` 4건은 단일 `chrome-appbar`
-     * 라인에 중첩되어 있어(`editorAppBar()` 단일 subtree emit) 이 필터에서 자연히 제외된다.
-     * 고정 피치(40+4=44dp) 배치였던 이전 값(16dp, 28.00px)은 이 pin 이 RED 로 봉인한다.
+     * `Arrangement.SpaceEvenly` 4슬롯(slotDp=48) 산술 안에 시각 원(40dp)을 센터링 —
+     * [spaceEvenlySlotLefts] 첫 슬롯 left 19.2dp + 시각 오프셋 4dp = 23.2dp(40.60px). AppBar
+     * 의 `chrome-icon-btn` 4건은 단일 `chrome-appbar` 라인에 중첩되어 있어(`editorAppBar()`
+     * 단일 subtree emit) 이 필터에서 자연히 제외된다. `Row` 순차 측정 코어스(고정 피치
+     * 40+4=44dp) 배치였던 이전 값(20dp, 35.00px)은 이 pin 이 RED 로 봉인한다.
      */
     @Test
     fun CM6_homeBiusIconButtonPxPinMatchesSlotCenteringHandCalc() {
@@ -577,9 +577,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
 
         assertWithMessage("CM6 — HOME BIUS chrome-icon-btn 라인 수(4)가 예상과 다르다")
             .that(lines).hasSize(4)
-        assertWithMessage("CM6 — 첫 BIUS 아이콘 시각 left 가 20dp(35.00px) 슬롯 센터링이 아니다")
+        assertWithMessage("CM6 — 첫 BIUS 아이콘 시각 left 가 23.2dp(40.60px) 슬롯 센터링이 아니다")
             .that(lines.first())
-            .contains("left:35.00px")
+            .contains("left:40.60px")
     }
 
     /**
@@ -882,10 +882,12 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CY7 — INSERT "채우기" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 손계산 체인(CY6 에서 이어짐) — "선 색상" 513.988 →(라벨 17.376+16)
-     * 스와치 행 top 547.364 →(36+16) 값 행 top 599.364 →(값 행도 라벨과 같은 자연 라인박스
-     * 17.376+16) 슬라이더 top 632.74 →(레이아웃 슬롯 48+16 — slider 도 F-2 슬롯을 쓴다)
-     * "선 패턴" 696.74 →(라벨 17.376+16) 세그먼트 top 730.116 →(레이아웃 슬롯 48+16, F-2)
-     * spacer(`InsertTab.kt:400`) top 794.116 →(4+16) "채우기" 814.116dp = 1424.70px.
+     * 스와치 행 top 547.364 →(D11=A 인라인 팔레트 행 슬롯 48+16 — 시각 원 36dp 는 슬롯 48dp
+     * 안에 센터링되고 행 진행은 슬롯 치수를 쓴다) 값 행 top 611.364 →(값 행도 라벨과 같은
+     * 자연 라인박스 17.376+16) 슬라이더 top 644.74 →(레이아웃 슬롯 48+16 — slider 도 F-2
+     * 슬롯을 쓴다) "선 패턴" 708.74 →(라벨 17.376+16) 세그먼트 top 742.116 →(레이아웃 슬롯
+     * 48+16, F-2) spacer(`InsertTab.kt:400`) top 806.116 →(4+16) "채우기" 826.116dp =
+     * 1445.70px.
      */
     @Test
     fun CY7_insertFillLabelTopPxPinMatchesSpacedByHandCalc() {
@@ -894,19 +896,20 @@ class ChromeControlDimensionParityTest : BaseTest() {
         )
         val label = insertDefault.lines().single { ">채우기</div>" in it }
 
-        assertWithMessage("CY7 — INSERT \"채우기\" 라벨 top 이 814.116dp(1424.70px) 가 아니다")
+        assertWithMessage("CY7 — INSERT \"채우기\" 라벨 top 이 826.116dp(1445.70px) 가 아니다")
             .that(label)
-            .contains("top:1424.70px")
+            .contains("top:1445.70px")
     }
 
     /**
      * CY8 — INSERT_SOLID_FILL 채우기 스와치 행 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 814.116 →(라벨 17.376+16)
-     * 세그먼트 top 847.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:434`) top
-     * 911.492 →(4+16) 채우기 스와치 행 931.492dp = 1630.11px. SOLID 변형의 `chrome-swatch`
-     * 는 선 색상 5 + 채우기 5 = 10건이고 채우기 행은 후반 5건(동일 top)이라 마지막 라인으로
-     * 검사한다.
+     * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 826.116 →(라벨 17.376+16)
+     * 세그먼트 top 859.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:434`) top
+     * 923.492 →(4+16) 채우기 스와치 행 943.492dp = 1651.11px. SOLID 변형의 `chrome-swatch`
+     * 는 선 색상 프리셋 3 + 채우기 프리셋 3 = 6건이고(D8=C — 인라인 프리셋 3 + 트리거는
+     * `chrome-color-trigger` 별도 class 라 이 계수 밖) 채우기 행은 후반 3건(동일 top)이라
+     * 마지막 라인으로 검사한다.
      */
     @Test
     fun CY8_insertSolidFillSwatchRowTopPxPinMatchesSpacedByHandCalc() {
@@ -914,12 +917,12 @@ class ChromeControlDimensionParityTest : BaseTest() {
             DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_SOLID_FILL,
             "chrome-swatch"
         )
-        assertWithMessage("CY8 — INSERT_SOLID_FILL chrome-swatch 라인 수(선 5 + 채우기 5 = 10)가 예상과 다르다")
-            .that(lines).hasSize(10)
+        assertWithMessage("CY8 — INSERT_SOLID_FILL chrome-swatch 라인 수(선 프리셋 3 + 채우기 프리셋 3 = 6)가 예상과 다르다")
+            .that(lines).hasSize(6)
 
-        assertWithMessage("CY8 — 채우기 스와치 행 top 이 931.492dp(1630.11px) 가 아니다")
+        assertWithMessage("CY8 — 채우기 스와치 행 top 이 943.492dp(1651.11px) 가 아니다")
             .that(lines.last())
-            .contains("top:1630.11px")
+            .contains("top:1651.11px")
     }
 
     /**
@@ -927,13 +930,13 @@ class ChromeControlDimensionParityTest : BaseTest() {
      *
      * Cursor spacedBy(16) 손계산 체인 — spacer(`InsertTab.kt:261`) 후 "테두리"
      * 513.988(CY6 KDoc 근거로 anchor 상향) →(라벨 17.376+16) 세그먼트 top 547.364 →(레이아웃
-     * 슬롯 48+16, F-2) "테두리 색상" 611.364 →(라벨 17.376+16) 스와치 행 top 644.74 →(36+16)
-     * 값 행 top 696.74 →(값 행도 라벨과 같은 자연 라인박스 17.376+16) 슬라이더 top 730.116
-     * →(레이아웃 슬롯 48+16) "테두리 패턴" 794.116 →(라벨 17.376+16) 세그먼트 top
-     * 827.492 →(48+16, F-2) spacer(`InsertTab.kt:277`) top 891.492 →(4+16) "⛶ 자르기" 버튼
-     * 슬롯 top 911.492, 그 안에서 가시 박스(40dp)가 중앙 정렬되어 `(48−40)/2=4.0` 만큼 아래로
-     * 밀린 915.492dp = 1602.11px 가 이 버튼 자신의 가시 top 이다(F-2 — 버튼 자기 자신도
-     * outlinedButton 이라 레이아웃 슬롯 대비 중앙 정렬 대상).
+     * 슬롯 48+16, F-2) "테두리 색상" 611.364 →(라벨 17.376+16) 스와치 행 top 644.74 →(D11=A
+     * 인라인 팔레트 행 슬롯 48+16) 값 행 top 708.74 →(값 행도 라벨과 같은 자연 라인박스
+     * 17.376+16) 슬라이더 top 742.116 →(레이아웃 슬롯 48+16) "테두리 패턴" 806.116 →(라벨
+     * 17.376+16) 세그먼트 top 839.492 →(48+16, F-2) spacer(`InsertTab.kt:277`) top 903.492
+     * →(4+16) "⛶ 자르기" 버튼 슬롯 top 923.492, 그 안에서 가시 박스(40dp)가 중앙 정렬되어
+     * `(48−40)/2=4.0` 만큼 아래로 밀린 927.492dp = 1623.11px 가 이 버튼 자신의 가시 top 이다
+     * (F-2 — 버튼 자기 자신도 outlinedButton 이라 레이아웃 슬롯 대비 중앙 정렬 대상).
      */
     @Test
     fun CY9_insertImageCropButtonTopPxPinMatchesSpacedByHandCalc() {
@@ -948,9 +951,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .that(button)
             .contains(DesignPreviewChromeMockupGenerator.ICON_D_CROP)
 
-        assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 915.492dp(1602.11px) 가 아니다")
+        assertWithMessage("CY9 — INSERT_IMAGE_SELECTED \"⛶ 자르기\" 버튼 top 이 927.492dp(1623.11px) 가 아니다")
             .that(button)
-            .contains("top:1602.11px")
+            .contains("top:1623.11px")
     }
 
     /**

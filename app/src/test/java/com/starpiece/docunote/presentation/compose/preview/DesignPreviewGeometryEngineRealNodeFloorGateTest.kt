@@ -212,13 +212,14 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * **분해-유래(등호, minH 가 combined+vPad 그 자체에서 자기참조로 파생)**: label(자연
      * 라인박스 17.376+0)·valueRow(max(17.376,17.376)+0)·textFieldGridLabelRow(자연 라인박스
      * 17.376+0, `MAX` 결합 — 동일 role 열 병렬)·libraryEmptyTitle(자연 라인박스
-     * 34.752+0)·libraryEmptySubtitle(자연 라인박스 20.272+0)·segmented pentype 인스턴스
-     * (labelLarge 2줄 40.272+16=56.272 — `segmented()` 가 `heightOverride` 를 그 결합값
-     * 자체로 산출).
+     * 34.752+0)·libraryEmptySubtitle(자연 라인박스 20.272+0). segmented pentype 인스턴스는
+     * D4=A 아이콘화(라벨 소멸)로 이 분해-유래 예시에서 빠졌다 — 아래 클램프 토큰 계열로
+     * 재분류됐다.
      * **클램프 토큰(부등식, minH 가 결합값과 무관한 독립 상수라 결합값이 하회)**:
      * dropdown(23.168+32=55.168≤56)·shapeGridRow(15.928+38=53.928≤54)·
      * textFieldGridRow(23.168+32=55.168≤56)·outlinedButton(20.272+16=36.272≤40)·segmented
-     * 그 외 인스턴스(≤40) — M3 최소 치수 토큰이 텍스트+패딩 합보다 커서 클램프가 지배한다.
+     * 전 인스턴스(pentype 포함, ≤40) — M3 최소 치수 토큰이 텍스트+패딩 합보다 커서 클램프가
+     * 지배한다.
      * **텍스트 지배(부등식 반대 방향, minH 가 독립 floor 인데 결합값이 그 floor 를 이미
      * 넘어섬)**: switchRow S0/S4. 이 행의 클램프 하한은 Switch 최소 터치 슬롯(48dp, 콘텐츠
      * 하한)에 그 인스턴스의 수직 패딩을 더한 값이다 — S0(vPad 16) 64.0 / S4(vPad 0) 48.0.
@@ -255,18 +256,11 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
         )
 
         // segmented 의 minH 는 `heightOverride`(결합값 자체 또는 40dp 클램프)라 관측값을 그대로
-        // 기대값으로 되돌리면 항진 명제가 된다 — 인스턴스를 텍스트 역할·항목 수로 식별해 기대
-        // minH 를 독립 리터럴로 손전사한다. pentype(label-large 4항목, fs=1.0 2줄 40.272+16)만
-        // 40dp 클램프를 넘어 EXACT 이고, 나머지 6인스턴스는 40dp 클램프가 지배한다.
-        val segmentedPenTypeMinHDp = 56.272
-        fun segmentedContract(row: RowRecord): RowContract {
-            val isPenType = row.texts.any { it.lcRef?.startsWith("draw.pentype.") == true }
-            return if (isPenType) {
-                RowContract(16.0, segmentedPenTypeMinHDp, MinHRelation.EXACT)
-            } else {
-                RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
-            }
-        }
+        // 기대값으로 되돌리면 항진 명제가 된다. D4=A(펜 타입 라벨 삭제, 아이콘 전용)로 pentype
+        // 인스턴스의 텍스트 슬롯도 lcRef 없는 1줄 전제(계급 B)로 전환돼, 이전에 40dp 클램프를
+        // 넘어 EXACT 이던 pentype 축이 소멸했다(처분 절차 — "클램프 지배로 전이"). 이
+        // 시점부터 segmented 7인스턴스 전건이 40dp 클램프 지배다.
+        fun segmentedContract(): RowContract = RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
 
         var checkedGrowingRows = 0
         var checkedSegmentedExact = 0
@@ -277,7 +271,7 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
                 switchRowContracts[row.vPad]
                     ?: throw AssertionError("switchRow vPad(${row.vPad}) 가 알려진 계약(16.0/0.0) 밖이다")
             } else if (row.kind == "segmented") {
-                segmentedContract(row).also {
+                segmentedContract().also {
                     if (it.relation == MinHRelation.EXACT) checkedSegmentedExact++ else checkedSegmentedClamp++
                 }
             } else {
@@ -313,11 +307,11 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
         }
         assertWithMessage("계약 검사된 성장 행 수가 0 에 가깝다 — census 수집 붕괴")
             .that(checkedGrowingRows).isAtLeast(30)
-        // 두 segmented 관계 유형이 모두 실제로 검사됐는지 — 한쪽이 사라지면 등호 pin 이
-        // 조용히 우주 밖으로 빠진다.
-        assertWithMessage("segmented EXACT(pentype) 인스턴스가 검사되지 않았다")
-            .that(checkedSegmentedExact).isEqualTo(1)
+        // pentype EXACT 축은 D4=A 아이콘화로 소멸했다(클램프 지배로 전이) — segmented 전 인스턴스가
+        // 클램프 지배다. EXACT 0 을 등호로 고정해 축 소실을 조용히 되돌리지 않는지도 감시한다.
+        assertWithMessage("segmented EXACT 인스턴스가 남아있다 — pentype 아이콘화(D4=A) 축 소실 전제가 깨졌다")
+            .that(checkedSegmentedExact).isEqualTo(0)
         assertWithMessage("segmented 클램프 인스턴스가 검사되지 않았다")
-            .that(checkedSegmentedClamp).isEqualTo(6)
+            .that(checkedSegmentedClamp).isEqualTo(7)
     }
 }

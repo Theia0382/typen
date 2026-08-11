@@ -11,9 +11,11 @@ import java.io.File
  * [DomStubTreeParser] 실 순회(축 B) 양쪽에서 독립적으로 세어 대조한다(자기 대조 아님 — 서로
  * 다른 두 코드 경로가 같은 값에 도달하는지 확인하는 parity).
  *
- * 총량 **690** = cmap 부재 14종 글리프 미러 인스턴스 580 건([DesignPreviewSubsetCmapCoverageGateTest]
- * pre-fix RED 관측 그대로) + 전 세그먼트 선택 항목의 Check 아이콘 110 건
- * (`chrome-segment chrome-segment--selected` 총수와 동치 — 별도 축으로 재확인).
+ * 총량 **1050** = 선택 여부와 무관하게 항상 emit 되는 아이콘 미러 인스턴스 940 건(cmap 부재
+ * 14종 글리프 미러 + 탭 밴드 4아이콘, D5=A1 — `Icons.Filled.Home` 등은 선택 상태에 반응하지
+ * 않는 상시 아이콘이다) + 전 세그먼트 선택 항목의 Check/도구 아이콘 110 건(`chrome-segment
+ * chrome-segment--selected` 총수와 동치 — 별도 축으로 재확인. DRAW 펜 타입 세그먼트는 D4=A로
+ * 선택 시에도 Check 대신 도구 아이콘을 보이지만 SVG 1건이라는 사실 자체는 불변이다).
  */
 class DesignPreviewSvgMarkupStructureGateTest {
 
@@ -23,7 +25,7 @@ class DesignPreviewSvgMarkupStructureGateTest {
     }
 
     @Test
-    fun `svg path 총량이 690건이고 두 독립 축이 일치한다`() {
+    fun `svg path 총량이 1050건이고 두 독립 축이 일치한다`() {
         val regexSvgOpen = Regex("""<svg\b""").findAll(indexHtml).count()
         val regexPathOpen = Regex("""<path\b""").findAll(indexHtml).count()
         val regexSvgClose = Regex("""</svg>""").findAll(indexHtml).count()
@@ -45,9 +47,9 @@ class DesignPreviewSvgMarkupStructureGateTest {
     }
 
     @Test
-    fun `chrome-segment--selected 총수가 svg 초과분(690-580=110)과 일치한다`() {
+    fun `chrome-segment--selected 총수가 svg 초과분(1050-940=110)과 일치한다`() {
         val selectedCount = Regex("""chrome-segment chrome-segment--selected""").findAll(indexHtml).count()
-        assertWithMessage("선택 세그먼트 총수(Check 아이콘 인스턴스)가 110 이 아니다")
+        assertWithMessage("선택 세그먼트 총수(Check/도구 아이콘 인스턴스)가 110 이 아니다")
             .that(selectedCount)
             .isEqualTo(EXPECTED_TOTAL - CMAP_ABSENT_GLYPH_INSTANCES)
     }
@@ -88,7 +90,7 @@ class DesignPreviewSvgMarkupStructureGateTest {
     }
 
     companion object {
-        private const val EXPECTED_TOTAL = 690
-        private const val CMAP_ABSENT_GLYPH_INSTANCES = 580
+        private const val EXPECTED_TOTAL = 1050
+        private const val CMAP_ABSENT_GLYPH_INSTANCES = 940
     }
 }
