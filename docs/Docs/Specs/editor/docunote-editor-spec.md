@@ -1344,7 +1344,7 @@ if (isNavigationOrControl) {
 
 ### 9.4 하드웨어 키보드
 
-하드웨어 키보드 (블루투스 키보드 / 키보드 커버) 의 키 이벤트는 `EditorScreen` 의 `onPreviewKeyEvent` modifier 에서 처리됩니다. `onPreviewKeyEvent` 는 Compose 의 descendant-first preview pass 로 `BasicTextField` 보다 먼저 이벤트를 수신합니다.
+하드웨어 키보드 (블루투스 키보드 / 키보드 커버) 의 키 이벤트는 `EditorScreen` 의 `onPreviewKeyEvent` modifier 에서 처리됩니다. `onPreviewKeyEvent` 는 Compose 의 **ancestor-first** preview pass (root 에서 focused node 로 터널링) 로 `BasicTextField` 보다 먼저 이벤트를 수신합니다 — focus 보유 여부와 무관하게 항상 조상이 먼저 받으므로, 이 절의 표는 편집형 필드가 focus 를 쥐지 않은 (문서 편집) 상태를 전제로 합니다. 편집형 필드가 focus 를 쥔 상태의 처리는 §18.4 (focus-aware 키 pass-through) 가 규정합니다.
 
 | 키 | 처리 |
 |----|------|
@@ -2239,6 +2239,68 @@ data class CursorPolicy(
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | §8.6 `ApplyPageSettings` 가 다루는 `PageSettings` 에 preset 필드가 없는 이유 — 페이지 크기/여백 프리셋 선택은 Presentation 상태로만 존재하고 도메인 명령에는 파생된 `pageSize`/`margins` 값만 실린다 |
+| [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — DOCUNOTE-208 이 도입한 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다 |
+
+---
+
+## 18. Focus 계약
+
+Editor 화면은 화면에 보이지 않는 1dp 크기 텍스트 필드(§9.1 invisible `BasicTextField`)를 한글 IME 입력 통로로 삼아 **IME 기본 focus 소유자**로 둔다. 이 절은 그 소유자가 focus 를 잃었다가 되찾는 조건(§18.1)과, 그 조건을 편집형 입력 필드가 규정하는 방식(§18.2), 문서 키 라우팅의 불변식 일반화(§18.3), 키 이벤트 처리와의 결합(§18.4)을 규정한다. 결정 근거는 [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 가 소유하며, 본 절은 계약 서술만 담는다.
+
+### 18.1 IME 기본 focus 소유자와 조건부 재획득 (reclaim)
+
+invisible `BasicTextField` 는 화면 진입 시 최초로 focus 를 점유하고(§9.1), 이후 focus 를 잃으면 조건부로 되찾는다 — 이 되찾음을 **재획득 (reclaim)** 이라 부른다. 재획득은 무조건이 아니라, 편집 화면 안에 **편집형 양보 (claim) 신호**를 올리고 있는 필드가 하나도 없을 때만 발화한다. 판정식은 `shouldReclaimImeFocus(imeHasFocus: Boolean, editableFocusClaims: Int): Boolean = !imeHasFocus && editableFocusClaims == 0` 이며, 이 함수 1개가 재획득 여부의 유일한 정의처다 (§18.5 SSoT 표).
+
+재획득의 조건화 대상은 이 자동 재요청 1경로뿐이다. 다음 두 경로는 조건화 대상이 아니며 무조건 동작을 유지한다.
+
+- 화면 진입 시 최초 점유
+- 캔버스(문서 편집 영역) tap 에 의한 정당한 회수 — 비편집 위젯이 focus 를 쥔 상태에서 사용자가 문서를 다시 편집하려는 명시 의도이므로 즉시 회수한다
+
+재획득이 발화하면 IME 기본 focus 소유자가 focus 를 되찾고, 이후의 키 이벤트는 문서 편집 라우팅(§9.4, §18.4)으로 돌아간다.
+
+### 18.2 편집형 양보 (claim) 신호 계약
+
+**편집형 입력 필드**(사용자가 텍스트를 편집할 수 있는 필드 — 예: LAYOUT 탭의 여백 mm 입력 4개)는 focus 획득·상실 시점마다 **양보(claim) 신호**를 발화해 §18.1 의 재획득을 억제·해제한다.
+
+- **집계**: 양보 상태는 Boolean 이 아니라 정수 카운터(`EditableFocusClaimState.claims`)로 집계한다. 필드 A 에서 B 로 곧장 이동할 때 두 필드의 상실·획득 통지 순서가 보장되지 않으므로, 참/거짓 단일 값으로는 순서에 따라 카운터가 0 으로 떨어져 재획득이 새 필드의 focus 를 도로 빼앗을 수 있다. 증감(`applyEditableFocusClaimDelta`)은 순서 무관 net 보존이다.
+- **write 는 단일 경로**: 카운터에 대한 유일한 쓰기 경로는 `EditableFocusClaimState.onClaimChanged(focused: Boolean)` 이며, 필드 focus 상태의 실제 전이(true↔false)에서만 호출된다 (중복 발화 방지).
+- **배선**: 편집형 필드는 자신의 `onFocusChanged` 에서 전이가 발생할 때만 양보 신호를 콜백으로 올린다. 이 콜백은 필드 → 상위 컴포저블 → … → `EditorScreen` 까지 필요한 만큼 hoist 되며, 중간 계층은 인자를 그대로 전달만 한다(자체 판단 없음).
+- **release 보증**: focus 를 쥔 채로 필드가 컴포지션에서 이탈(예: 다른 툴바 탭으로 전환)하면 `DisposableEffect` 의 `onDispose` 가 양보 신호를 강제 해제한다. 이 보증이 없으면 이탈 후에도 카운터가 남아 재획득이 영구히 억제된다.
+- **적용 대상은 편집형 필드뿐이다**: 드롭다운 앵커·아이콘 버튼처럼 편집 세션을 열지 않는 위젯은 양보 신호를 올리지 않는다 — 이전과 동일하게 focus 를 얻어도 §18.1 의 재획득이 즉시 회수한다.
+- **신설 의무**: 편집 화면에 새 편집형 입력 필드를 추가할 때는 이 양보 신호 배선이 의무다. 배선을 누락한 필드는 §18.1 재획득에 의해 focus 를 즉시 빼앗기는 동일 결함을 재현한다.
+
+### 18.3 R2 불변식의 일반화
+
+문서 키 라우팅(§9.4, §18.4)은 "편집 화면 안에는 항상 누군가 focus 를 쥐고 있다"는 불변식 위에 서 있다 — focus 무보유 구간이 생기면 조상 `onPreviewKeyEvent` 자체가 키를 받을 대상이 없어 라우팅이 통째로 정지한다. §18.1·§18.2 의 조건화는 이 불변식을 폐지하지 않고 다음으로 일반화한다: **"IME 기본 focus 소유자 또는 양보 요청 중인 편집형 필드가 항상 focus 를 쥔다."** 양보 요청이 사라지면(§18.2 release) 자동으로 기본 소유자에게 focus 가 돌아오므로(§18.1), 이 불변식은 구조적으로 재개방되지 않는다(재요청자 간 순환 ping-pong 없음).
+
+### 18.4 focus-aware 키 pass-through
+
+조상 `Modifier.onPreviewKeyEvent`(§9.4) 의 본문은 순수 함수 `handleEditorPreviewKey` 로 위임된다. 이 함수는 편집형 필드의 focus 여부를 `editableFieldFocused: Boolean` 인자로 받으며, 판정은 `isEditableFieldFocused(editableFocusClaims: Int, imeHasFocus: Boolean): Boolean = editableFocusClaims > 0 && !imeHasFocus` 가 산출한다 — §18.1 의 재획득 판정과 **같은 카운터**(`editableFocusClaims`)를 원천으로 공유한다(§18.5 SSoT 표). 이 공유가 없으면 "focus 는 편집형 필드가 쥐었는데 키는 문서로 간다"는 반쪽 상태가 구조적으로 가능해진다.
+
+- **`editableFieldFocused == true`** (편집형 필드가 양보 요청 중): resolver `resolveBareKeyRoute`·`resolveCtrlShortcut` 모두 무조건 `PassThrough` 를 반환한다 — bare 키(문자·Backspace·Delete·방향키 등)와 Ctrl 조합(Ctrl+Z/Y 포함 전 조합) 을 예외 없이 그 필드로 통과시킨다. 이때 `onCommand`(dispatch)·`onFinalizeComposing`(composing 강제 확정)·`onResetBuffer`(입력 버퍼 초기화) 는 **호출 0회** — 문서 쪽 부수효과를 전혀 일으키지 않는다. 필드 편집 중의 Ctrl+Z 를 문서 Undo 로 해석하면 사용자가 보고 있지 않은 문서를 조용히 되돌리는 결과가 되므로, 문서 Undo/Redo 는 focus 가 문서로 돌아온 뒤에만 동작한다.
+- **`editableFieldFocused == false`** (문서 편집 상태): §9.4 표 · §10 이 규정하는 기존 라우팅이 그대로 적용된다(무회귀).
+- **양보 요청이 유실 없이 참인 동안에도 IME 기본 focus 소유자가 실제로 focus 를 쥐고 있으면 pass-through 하지 않는다** — `isEditableFieldFocused` 가 `!imeHasFocus` 를 함께 요구하는 이유다. 이 조합이 없으면 화면에서 아무것도 편집하지 않는데 키 입력이 보이지 않는 IME 통로 필드로 새어 들 수 있다.
+
+### 18.5 SSoT 표
+
+| 지식 | 정의처 | 소비자 |
+|------|--------|--------|
+| 편집형 양보 카운터 (상태) | `EditableFocusClaimState.claims` (write 는 `onClaimChanged` 단 1경로) | §18.1 재획득 판정 · §18.4 pass-through 판정 |
+| 양보 카운터 증감 규칙 | `applyEditableFocusClaimDelta` | `EditableFocusClaimState` |
+| §18.1 재획득 판정 | `shouldReclaimImeFocus` | `ImeFocusReclaimEffect` 결선 |
+| §18.4 pass-through 판정 | `isEditableFieldFocused` | `EditorScreen` 조상 `onPreviewKeyEvent` 결선 |
+| 재획득 결선 semantics | `ImeFocusReclaimEffect` (Composable) | `EditorScreen` |
+| 키 이벤트 결선 semantics | `handleEditorPreviewKey` | `EditorScreen` 조상 `onPreviewKeyEvent` |
+
+### 18.6 모듈 용어
+
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|------|------|------|
+| IME 기본 focus 소유자 | invisible `BasicTextField` — 화면 진입 시 최초 점유하고, §18.1 조건 하에 조건부로 focus 를 되찾는 (reclaim) 대상. "화면 안 유일한 focusable 노드" 를 의미하지 않는다 — 편집형 필드 등 다른 focusable 노드가 공존할 수 있다 | `presentation/compose/screens/EditorScreen.kt` — invisible `BasicTextField` + `imeFocusRequester` |
+| 재획득 (reclaim) | IME 기본 focus 소유자가 focus 상실 후 §18.1 조건 하에 focus 를 자동으로 되찾는 동작. 무조건이 아니라 편집형 양보 신호가 없을 때만 발화한다 | `shouldReclaimImeFocus` / `ImeFocusReclaimEffect` |
+| 편집형 양보 (claim) | 편집형 입력 필드가 focus 를 쥔 동안 §18.1 재획득을 억제하기 위해 올리는 신호. 카운터로 집계되며 필드 이탈 시 release 가 보증된다 | `EditableFocusClaimState` / `applyEditableFocusClaimDelta` / `onFocusClaimChanged` 콜백 체인 |
+
+컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
 ---
 
