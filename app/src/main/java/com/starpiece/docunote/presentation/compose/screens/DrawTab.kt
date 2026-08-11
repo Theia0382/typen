@@ -319,11 +319,15 @@ fun DrawTab(
  * # 고정폭 래핑 — Robolectric idle 수렴
  *
  * 활성/비활성 콘텐츠를 [SegmentedButtonDefaults.IconSize](18dp) 고정폭 [Box] 로 동일하게
- * 감싼다. `SegmentedButtonDefaults.Icon` 내부는 두 콘텐츠 사이를 `AnimatedContent` 크로스페이드로
- * 전환하는데, 라벨을 비운(icon-only) 조합에서 아이콘 실측 폭이 라이브러리 기대 폭과 어긋나면
- * 이 전환의 크기 보간이 Robolectric 유휴 판정에 수렴하지 못해 `AppNotIdleException` 을 던진다
- * (격리 실험 실측 — `activeContent` 명시 여부와 무관하게 재현). 두 콘텐츠를 동일 고정폭으로
- * 맞추면 크기 전이가 항등이 되어 즉시 수렴한다.
+ * 감싼다. 라벨을 비운(icon-only) 조합에서 아이콘 실측 폭이 라이브러리 기대 폭과 어긋나면
+ * Robolectric 유휴 판정이 수렴하지 못해 `AppNotIdleException` 을 던진다(격리 실험 실측 —
+ * `activeContent` 명시 여부와 무관하게 재현하므로 원인은 `SegmentedButtonDefaults.Icon`
+ * 내부가 아니다). material3 1.3.0 바이트코드 실측상 `SegmentedButtonDefaults.Icon` 이
+ * 참조하는 애니메이션 API 는 `Crossfade`(비활성 콘텐츠 지정 시)·`AnimatedVisibility`+`fadeIn`
+ * 뿐이라 크기를 보간하지 않으며, 세그먼트 콘텐츠에서 수렴 대상이 되는 유일한 애니메이터는
+ * `SegmentedButtonContentMeasurePolicy` 가 measure 마다 `animateTo` 로 모는 오프셋
+ * `Animatable<Int, AnimationVector1D>`(아이콘·라벨 배치 x 오프셋)다. 두 콘텐츠를 동일
+ * 고정폭으로 맞추면 이 오프셋이 재계산되지 않아 즉시 수렴한다.
  *
  * # 치수 귀결
  *

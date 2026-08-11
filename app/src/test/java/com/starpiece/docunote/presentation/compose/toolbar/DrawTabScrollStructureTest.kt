@@ -76,12 +76,23 @@ class DrawTabScrollStructureTest : BaseTest() {
      * 낭독 신호이므로, 4종 명칭의 실노드 실재를 직접 단언한다(문자열이 누락·오기되어도
      * 기하 pin 은 전건 GREEN 이라 이 축이 없으면 무검출이다).
      *
-     * `assertIsDisplayed()` 를 겸해, 노드가 semantics 트리에만 존재하고 실제로는 0 크기로
-     * 붕괴되거나 화면 밖으로 밀려나는 조합(`SegmentedButtonDefaults.Icon` 의 크로스페이드
-     * 크기 보간이 activeContent/content 폭 불일치로 수렴하지 못하는 경우 — `DrawTab.kt`
-     * `PenTypeSegmentedIcon` KDoc 참고)을 함께 걸러낸다. `setContent`+`waitForIdle()` 자체가
-     * 그 조합에서 `AppNotIdleException` 으로 먼저 실패하므로, 이 단언은 idle 은 수렴했으나
-     * 레이아웃이 비정상인 더 좁은 잔여 결함까지 잡는 이중 방어다.
+     * # 두 단언의 검출력 등급 (변이 실측으로 구분)
+     *
+     * - `assertExists` — **실증됨**. CD 문자열이 소실·오기되면 즉시 RED.
+     * - `assertIsDisplayed` — **부분 실증**. 병합 트리 매치라 이 단언이 보는 노드는 아이콘이
+     *   아니라 세그먼트 버튼(병합 부모)이다. 세그먼트 행 전체가 붕괴·화면 밖으로 밀리는
+     *   조합은 잡지만, **아이콘 슬롯만 붕괴하는 결함은 잡지 못한다** — 아이콘 슬롯을 0dp 로
+     *   변이시킨 실험에서 이 테스트는 전건 GREEN 이었다(실측).
+     *
+     * 비병합 트리(`useUnmergedTree = true`)로 아이콘 노드를 직접 겨누는 방안은 채택하지
+     * 않았다. 이 하니스에서는 **정상 코드(18dp)에서도** 아이콘 노드가 `size=0x0`,
+     * `boundsInRoot=Rect(0,0,0,0)` 로 보고돼(실측 — 같은 트리의 스와치 `Box(36.dp)` 는
+     * 36×36 로 정상 보고) 상시 RED 가 되기 때문이다. 즉 **아이콘의 실 렌더 여부는 이
+     * 자동 층에 검출력이 없고 실기기 목시가 유일한 근거다.**
+     *
+     * 아이콘 실측 폭 불일치로 인한 유휴 미수렴(`AppNotIdleException`)은 이 단언이 아니라
+     * `setContent`+`waitForIdle()` 이 먼저 잡는다 — `DrawTab.kt` `PenTypeSegmentedIcon`
+     * KDoc 의 고정폭 래핑 근거 참고.
      */
     @Test
     fun `pen type segments keep their spoken names after label removal`() {

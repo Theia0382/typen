@@ -384,17 +384,17 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 자체의 정확성(대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가 javap
         // 바이트코드 실측 리터럴 대조로 검증한다.
 
-        /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 아이콘(`DrawTab.kt:188`). */
+        /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 아이콘(`DrawTab.kt:189`). */
         private val ICON_D_CREATE: String = Icons.Filled.Create.serializeToSvgPathData()
 
-        /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 아이콘(`DrawTab.kt:199`). */
+        /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 아이콘(`DrawTab.kt:201`). */
         private val ICON_D_BRUSH: String = Icons.Filled.Brush.serializeToSvgPathData()
 
-        /** `Icons.Filled.FormatColorFill` — DRAW 펜 타입 세그먼트 "형광펜" 아이콘(`DrawTab.kt:210`). */
+        /** `Icons.Filled.FormatColorFill` — DRAW 펜 타입 세그먼트 "형광펜" 아이콘(`DrawTab.kt:213`). */
         private val ICON_D_FORMAT_COLOR_FILL: String = Icons.Filled.FormatColorFill.serializeToSvgPathData()
 
         /**
-         * `Icons.Filled.Delete` — DRAW 펜 타입 세그먼트 "지우개" 아이콘(`DrawTab.kt:221`) **및**
+         * `Icons.Filled.Delete` — DRAW 펜 타입 세그먼트 "지우개" 아이콘(`DrawTab.kt:225`) **및**
          * 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`) 공용 —
          * 실코드가 동일 아이콘을 재사용하므로 상수도 공유한다.
          */
@@ -421,7 +421,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `Icons.Filled.ArrowDropDown` — 드롭다운 trailing icon. 앱 실코드가 아니라 M3 라이브러리
          * 기본값 실측(`ExposedDropdownMenuDefaults.TrailingIcon`, material3 1.3.0 바이트코드 —
          * `ExposedDropdownMenuDefaults.class` `ArrowDropDownKt.getArrowDropDown` 호출)이다 —
-         * `HomeTab.kt:363`/`LayoutTab.kt:248,299` 가 이 컴포저블 기본값을 그대로 소비한다.
+         * `HomeTab.kt:349`/`LayoutTab.kt:248,299` 가 이 컴포저블 기본값을 그대로 소비한다.
          */
         private val ICON_D_ARROW_DROP_DOWN: String = Icons.Filled.ArrowDropDown.serializeToSvgPathData()
 
@@ -444,7 +444,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `Icons.Filled.Check` — 실코드가 호출하는 `SegmentedButtonDefaults.Icon`(활성 상태)
          * 의 기본 활성 콘텐츠 `SegmentedButtonDefaults.ActiveIcon` 이 그리는 아이콘이다
          * (material3 1.3.0 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck`
-         * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:182` 등 전 세그먼트 공용 — D4=A 로 선택 무관 상시 표시).
+         * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:189` 등 전 세그먼트 공용 — D4=A 로 선택 무관 상시 표시).
          */
         private val ICON_D_CHECK: String = Icons.Filled.Check.serializeToSvgPathData()
 
@@ -547,7 +547,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /**
          * switchRow Section 0(입력 모드) 의 실 `padding(vertical = 8.dp)`(`DrawTab.kt:147`)
          * 수직 성분 — 8dp × 2 = 16. fs=1.0: 텍스트 2줄 36 + 16 = 52(분해-유래, 항등 성립).
-         * Section 4 는 패딩이 없어(`DrawTab.kt:283-287`) 호출부가 `vPad = 0.0` 을 직접 넘긴다
+         * Section 4 는 패딩이 없어(`DrawTab.kt:287-291`) 호출부가 `vPad = 0.0` 을 직접 넘긴다
          * (kind 단위가 아니라 인스턴스 단위로 상이 — switchRow 호출부 손전사).
          */
         private const val SWITCH_ROW_SECTION0_V_PAD_DP = 16.0
@@ -983,7 +983,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(".chrome-segment:first-child { border-left: none; }")
-        // 실 M3 SegmentedButton 은 선택 weight override 가 없다(`DrawTab.kt:182`~`:221` 세그먼트 전건 fontWeight
+        // 실 M3 SegmentedButton 은 선택 weight override 가 없다(`DrawTab.kt:183`~`:227` 세그먼트 전건 fontWeight
         // 미지정 + SegmentedButtonKt 바이트코드 실측) — base 의 label-large weight var 만으로
         // 선택/비선택이 동일 굵기이므로 이 규칙은 배경·색 선언만 남는다(P8).
         appendLine(
@@ -1983,7 +1983,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * CD5 KDoc — Slider 내부 기하는 단일 semantics 노드라 전체 bounds 까지만 오라클 대상).
          *
          * [tickCount] 는 실 `Slider(steps = n)` 의 `n + 2`(양끝 포함) 를 그대로 미러한다 — DRAW
-         * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:277`,
+         * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:281`,
          * `InsertTab.kt:311`/`:516`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
          *
          * 행은 [ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP](48dp) 레이아웃 슬롯을 예약한다 —
@@ -2189,7 +2189,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /**
          * 계급 B(census 비대상) — 좌 labelMedium(`.chrome-label`)·우 bodySmall(`.chrome-sublabel`)
          * 병렬 2박스가 같은 y 를 공유하므로 [TextSlotCombine.MAX] 로 결합한다(행 높이 = 둘 중 큰
-         * 쪽). 두 박스는 실 `DrawTab.kt:288-298` 처럼 독립 `Text` 라 서로의 높이에 종속되지
+         * 쪽). 두 박스는 실 `DrawTab.kt:292-302` 처럼 독립 `Text` 라 서로의 높이에 종속되지
          * 않는다 — [ElementHeightMode.Text] 로 각자 자기 typescale role 을 추종하도록 등록한다
          * (행 높이 [ElementHeightMode.Row] 를 쓰면 짧은 쪽 박스가 긴 쪽 높이까지 부풀어 실
          * 컴포저블과 어긋난다).
@@ -2316,7 +2316,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val html = buildString {
             c.label(this, "폰트 크기")
             c.dropdown(this, "12 pt")
-            c.spacer(4.0) // HomeTab.kt:110 Spacer(Modifier.height(4.dp))
+            c.spacer(4.0) // HomeTab.kt:108 Spacer(Modifier.height(4.dp))
             c.label(this, "서식")
             // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
             // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
@@ -2416,10 +2416,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 }
                 c.swatchRowSpaceEvenly(this, presetHexes, selectedIndex, triggerHex)
                 c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
-                // DrawTab.kt:277 steps=18 → tickCount 20(양끝 포함)
+                // DrawTab.kt:281 steps=18 → tickCount 20(양끝 포함)
                 c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
             }
-            // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:299 Switch 최소 터치
+            // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:303 Switch 최소 터치
             // 슬롯(48dp)이 클램프 하한이나, "터치 입력 무시 (향후 구현 예정)" subtitle 이 fs=1.0
             // 에서도 2줄이라(실기기 재확정 곡선) 제목+설명 자연 라인박스 결합 높이가 그 하한을
             // 넘어선다 — [DesignPreviewChromeMockupGenerator.switchRow] 가 결합 높이를 직접 산출한다.
