@@ -179,11 +179,13 @@ class EditorImeFocusOwnershipTest : BaseTest() {
     }
 
     /**
-     * I-1b: transient focus 상실(`clearFocus()`) 후 자동 재요청 path 가 IME 필드 focus 를 회복한다.
+     * I-1b: transient focus 상실(`clearFocus()`) 후 조건부 재획득(reclaim) path 가 IME 필드
+     * focus 를 회복한다.
      *
-     * `clearFocus()` → `onFocusChanged(false)` → `imeHasFocus=false` → `LaunchedEffect(imeHasFocus)`
-     * 재발화 → `requestFocus()` → 회복. R2(재획득 실패 시 전 키 라우팅 중단) 최심각 위험을 manual
-     * 단독에서 이탈시킨다.
+     * `clearFocus()` → `onFocusChanged(false)` → `imeHasFocus=false` → 편집형 양보 claim 이
+     * 없으므로 [shouldReclaimImeFocus] 가 참 → [ImeFocusReclaimEffect] 재발화 →
+     * `requestFocus()` → 회복. 재획득 실패 시 전 키 라우팅이 통째로 중단되는 최심각 위험을
+     * manual 단독에서 이탈시킨다.
      */
     @Test
     fun i1b_transientFocusLoss_reacquiresFocus() {
@@ -439,15 +441,28 @@ class EditorImeFocusOwnershipTest : BaseTest() {
 
     /**
      * C-4a — 신 동거 하네스가 host 하는 실 결선에서도 경쟁자가 focus 를 요청하지 않는 한
-     * I-1/I-1b 와 동형의 초기 점유 + idempotent 재요청이 성립한다. 추출이 기존 행위를
-     * 보존했다는 근거는 이 케이스 GREEN + 추출 전후 본문 동일성 diff 다 — 기존 I-1/I-1b/I-3
-     * 자체의 GREEN 은 P22 봉인 보존 요건이지 추출 검증 근거가 아니다.
+     * I-1/I-1b 와 동형의 **초기 점유 + 회복 + idempotent 재요청** 3요소가 성립한다.
+     *
+     * 추출이 기존 행위를 보존했다는 근거는 이 케이스 GREEN + 결선 외 무변경 diff + 키 등가
+     * 논증(`!imeHasFocus` 는 `imeHasFocus` 의 전단사이므로 재기동 시점·조건이 동일하다)이다 —
+     * 기존 I-1/I-1b/I-3 자체의 GREEN 은 P22 봉인 보존 요건이지 추출 검증 근거가 아니다.
+     *
+     * **회복 단계가 이 케이스의 검출력 본체다**: 초기 점유는 하네스 자신의
+     * `LaunchedEffect(Unit)` 이, idempotent 는 직접 `requestFocus()` 호출이 각각 만들어 내므로
+     * 두 단계만으로는 [ImeFocusReclaimEffect] 를 통째로 no-op 로 바꿔도 GREEN 이 된다. focus 를
+     * 강제로 비운 뒤(claims = 0 이므로 [shouldReclaimImeFocus] 가 참) 자동 복귀하는지를 재는
+     * 아래 단계가 재획득 결선 자체를 관통하는 유일한 관측점이다.
      */
     @Test
     fun c4a_noCompetitor_preservesInitialOccupationAndRecovery() {
         val handles = setCoexistenceFocusRegime()
 
         // 초기 점유 — 아무 경쟁자도 focus 를 요청하지 않으면 IME 필드가 기본 소유자다.
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+
+        // 회복 — 경쟁자(claim 보유자) 없이 focus 를 비우면 재획득 결선이 자동으로 되찾는다.
+        composeRule.runOnIdle { handles.focusManager.clearFocus(force = true) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
 
         // idempotent 재요청.

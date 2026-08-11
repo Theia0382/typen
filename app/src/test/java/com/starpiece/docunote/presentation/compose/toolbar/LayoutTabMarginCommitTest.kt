@@ -55,15 +55,19 @@ import org.robolectric.annotation.Config
  *
  * 절사 cap 값(A5 폭 기준 2,663,999 EMU — `73.99997mm` → `formatMm` → `"74.0"`)으로 mount 한
  * 필드를 아무 편집 없이 focus→unfocus 만 하면, 표시 포맷 → 재파싱 왕복에서 `2,664,000` 으로
- * +1 EMU 드리프트한다. 오라클은 emit 된 전체 [PageMargins] 값 동일성이다(절대 카운트가
- * 아니라 값 리터럴 비교 — mount 잡음이 섞여도 최종 emit 값 자체가 원본과 달라야만 실패한다).
+ * +1 EMU 드리프트한다. 오라클은 emit 된 전체 [PageMargins] 값 동일성이되, **mount baseline
+ * 증분 규율**을 승계한다 — 필드 4개는 mount 시 `onFocusChanged(false)` 로 무변경 commit 을
+ * 먼저 4회 발화하므로(형제 규약 [LayoutTabPresetDropdownTest] 의 "mount 잡음"), 클릭 시퀀스
+ * 직전 크기를 baseline 으로 잡고 ⓐ 그 이후 증분이 1건 이상 존재함 ⓑ 증분 구간의 emit 값이
+ * 전건 원값과 동일함을 나눠 단언한다. 값 동일성만 재면 blur-commit 경로가 통째로 사라져도
+ * mount 잡음의 동일 값이 남아 GREEN 을 유지한다(vacuity).
  *
  * # 로케일 — 소수부 mm 값의 소수점 표기
  *
  * 기본 로케일을 GERMANY 로 강제한 상태에서 소수부가 있는 mm 값(12.7mm = 457,200 EMU)이
  * 필드에 `"12.7"` (점 소수점)로 렌더돼야 한다. 정수 mm(`formatMm` 의 정수 분기)는 로케일
  * 경로에 도달하지 않으므로 RED 성립 대상이 아니다 — 소수부가 있는 값으로 고정한다.
- * `finally` 로 원래 기본 로케일을 복원해 다른 테스트에 영향을 주지 않는다.
+ * 기본 로케일은 `@Before` 에서 캡처하고 `@After` 에서 복원해 다른 테스트에 영향을 주지 않는다.
  *
  * # 테스트 환경
  *
@@ -90,7 +94,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
         Locale.setDefault(originalLocale)
     }
 
-    /** host 가 [currentPageSettings] 를 되먹이지 않는다 — margins 는 테스트 전 구간 고정. */
+    /** host 가 `currentPageSettings` 를 되먹이지 않는다 — margins 는 테스트 전 구간 고정. */
     private fun hostWithoutFeedback(seed: PageSettings, onEmitted: (PageMargins) -> Unit) {
         composeRule.setContent {
             DocunoteTheme {
@@ -146,11 +150,9 @@ class LayoutTabMarginCommitTest : BaseTest() {
     @Test
     fun `W6-b upstream feed-back after a commit resynchronizes the base for the next commit`() {
         val recorded = mutableListOf<PageMargins>()
-        var settings: PageSettings? = null
         lateinit var injectSettings: (PageSettings) -> Unit
         composeRule.setContent {
             var current by remember { mutableStateOf(PageSettings()) }
-            settings = current
             injectSettings = { current = it }
             DocunoteTheme {
                 LayoutTab(
@@ -201,18 +203,29 @@ class LayoutTabMarginCommitTest : BaseTest() {
         )
         hostWithoutFeedback(seed) { recorded += it }
 
+        // mount 잡음(필드 4개의 무변경 commit) 이후를 기준선으로 잡는다 — 이 baseline 없이
+        //   값 동일성만 재면 blur-commit 경로가 사라져도 mount 잡음이 GREEN 을 유지한다.
+        val mountBaseline = recorded.size
+
         // 무편집 focus → unfocus (텍스트 교체 없음).
         composeRule.onNodeWithText("좌측").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("우측").performScrollTo().performClick()
         composeRule.waitForIdle()
 
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage(
+            "무편집 focus→unfocus 시퀀스가 commit 을 한 건도 발화시키지 않았다 — blur-commit " +
+                "경로 자체가 소실됐다(W1 오라클의 관측 대상 부재)"
+        )
+            .that(afterBlur)
+            .isNotEmpty()
         assertWithMessage(
             "무편집 focus→unfocus 로 유입된 margins 가 원값(cap 리터럴)과 다르다 — 표시 포맷" +
-                "(\"74.0\")→재파싱 왕복에서 ±1 EMU 드리프트가 발생했다(W1) — 실제=${recorded.last()}"
+                "(\"74.0\")→재파싱 왕복에서 ±1 EMU 드리프트가 발생했다(W1) — 실제=$afterBlur"
         )
-            .that(recorded.last())
-            .isEqualTo(capMargins)
+            .that(afterBlur.toSet())
+            .containsExactly(capMargins)
     }
 
     // ===== 로케일 =====
@@ -225,9 +238,12 @@ class LayoutTabMarginCommitTest : BaseTest() {
         )
         hostWithoutFeedback(seed) {}
 
-        composeRule.onNodeWithText("12.7").performScrollTo().assertExists(
+        // assertExists 를 먼저 세운다 — performScrollTo() 가 노드 미해소 시 자체 예외를 먼저
+        //   던져 아래 진단 메시지가 도달 불가가 되기 때문이다(pre-fix RED 출력이 이를 실증).
+        composeRule.onNodeWithText("12.7").assertExists(
             "GERMANY 기본 로케일 하에서 소수부가 있는 mm 값(12.7mm)이 점 소수점(\"12.7\")으로 " +
                 "렌더되지 않았다 — formatMm 이 기본 로케일을 따른다(로케일 미고정, P21)"
         )
+        composeRule.onNodeWithText("12.7").performScrollTo()
     }
 }

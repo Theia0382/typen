@@ -96,7 +96,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *   — [LayoutTab] 파라미터 단순 중계. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
  * @param modifier Modifier
  *
- * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
+ * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen InputMode State 소유자
  * @see DrawTab 손글씨 모드 스위치 UI
  * @see InsertTab 도형 도구 UI
  */

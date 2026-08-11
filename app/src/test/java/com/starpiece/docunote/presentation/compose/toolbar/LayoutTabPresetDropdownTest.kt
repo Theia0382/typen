@@ -117,10 +117,12 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * 스냅샷을 기준으로 재계산되는 "last write wins" 로 앞선 커밋이 유실된다.
      *
      * 이 유실은 **액션 사이 recomposition flush 부재라는 측정 조건 문제**로 격리 확인됐다
-     * (디버그 스파이크). 프로덕션의 `onCommit` 클로저도 컴포지션 스코프의 `margins` 를
-     * 캡처하는 동형 구조이므로 "실 사용에서는 절대 일어나지 않는다" 고 단정하지 않는다 —
-     * 사람의 입력 속도(필드 간 포커스 이동마다 프레임이 넘어간다)에서 재현되는지는 이
-     * 하네스가 판정할 수 있는 범위 밖이며 미확인이다.
+     * (디버그 스파이크). 프로덕션 쪽 동형 위험은 이후 닫혔다 — `MarginInputFields` 의
+     * `onCommit` 클로저는 상위 `margins` 를 직접 캡처하지 않고 로컬 committed snapshot(상류
+     * 변화 keying)을 읽으므로, 비동기 dispatch 왕복 창 안에서도 직전 commit 값이 다음 commit
+     * 의 base 가 된다. 실 사용 재현 여부가 "미확인" 이던 상태는
+     * [LayoutTabMarginCommitTest] 의 W6/W6-b 가드가 결정론적으로 확정·해소했다. 아래 액션별
+     * `waitForIdle` 은 이제 결함 회피가 아니라 **측정 안정성** 목적으로만 유지한다.
      *
      * `onPageSettingsChanged` 결선은 실 화면 결선과 동형으로 값-무변동 guard 를 포함한다 —
      * 다만 그 guard 는 **실 화면 P1 guard(EditorScreen)의 replica** 이지 프로덕션 코드가
@@ -265,10 +267,9 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.onNodeWithText("상단").performScrollTo().assertExists()
 
         // 4면 순차 commit — 각 필드 교체 후 다음 필드 클릭으로 포커스 이탈(=commit).
-        // 각 단일 액션 직후 waitForIdle 로 recomposition 을 완전히 flush 한다 —
-        // replace/click 을 waitForIdle 없이 묶으면 onCommit 클로저가 이전 커밋 반영 전
-        // margins 스냅샷을 캡처해 "last write wins" 로 앞선 커밋이 유실된다(측정 조건 문제 —
-        // 하네스 KDoc 참조).
+        // 각 단일 액션 직후 waitForIdle 로 recomposition 을 완전히 flush 한다 — 하네스 측
+        // 측정 안정성 목적이다. 프로덕션 onCommit 은 committed snapshot 을 읽으므로
+        // "last write wins" 유실 경로 자체는 닫혀 있다(LayoutTabMarginCommitTest W6 가드).
         composeRule.onNodeWithText("상단").performScrollTo().performTextReplacement("40")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("하단").performScrollTo().performClick()

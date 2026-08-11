@@ -85,7 +85,7 @@ import kotlin.math.abs
  *   [onPageSettingsChanged])과 독립적으로 상태만 알린다.
  * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호. 필드가
  *   focus 를 획득/상실(또는 dispose)할 때마다 발화하며, 호출부(EditorScreen)까지 4홉으로
- *   상향돼 IME 기본 focus 소유자의 조건부 재획득 판정([shouldReclaimImeFocus])을 구동한다.
+ *   상향돼 IME 기본 focus 소유자의 조건부 재획득 판정(`shouldReclaimImeFocus`)을 구동한다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -438,12 +438,12 @@ private fun MarginPresetDropdown(
  * ([currentPageSettings]) 로 되돌아오기까지는 비동기 왕복(dispatch → ViewModel →
  * StateFlow → recomposition)이 있다. 그 창 안에서 두 번째 필드가 commit 되면, 상위
  * `margins` 를 직접 캡처하는 계산은 첫 번째 필드의 변경을 아직 보지 못해(stale) 그
- * 변경을 잃는다. [committedMargins] 는 이 창 안에서도 직전 commit 결과를 다음 commit 의
- * 읽기 원천으로 넘겨주는 로컬 스냅샷이다.
+ * 변경을 잃는다. 본문의 `committedMargins` 는 이 창 안에서도 직전 commit 결과를 다음 commit
+ * 의 읽기 원천으로 넘겨주는 로컬 스냅샷이다.
  *
  * 매 recomposition 마다 무조건 상위 값으로 되쓰면(무조건 `SideEffect`) 4면 텍스트 상태
  * 변경(형제 필드 타이핑)만으로도 스냅샷이 stale 상위로 되돌아가 같은 결함이 재발한다 —
- * 그래서 [lastUpstream] 과 대조해 상위가 **실제로 바뀐 순간에만** 재동기화한다("상류 변화
+ * 그래서 `lastUpstream` 과 대조해 상위가 **실제로 바뀐 순간에만** 재동기화한다("상류 변화
  * keying"). 외부 유입(상류 clamp 보정·Undo 등)은 이 재동기화로 스냅샷에 반영된다.
  *
  * @param onMarginsChanged 4면 mm 커밋 값을 EMU 로 상향하는 콜백. 전달값은 이미 편집 면
@@ -631,12 +631,14 @@ private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat(
 private fun mmToEmu(mm: Float): Long = (mm * EMU_PER_MM_LONG.toFloat()).toLong()
 
 /**
- * `internal` — 이 파일의 렌더링 뿐 아니라 단위 테스트가 기본 로케일과 무관한 소수점 표기
- * ([Locale.ROOT] 고정, P21)를 직접 단언한다. 정수 mm(`mm == mm.toInt().toFloat()`)는 로케일
+ * mm 값을 필드 표시 문자열로 포맷한다 — 소수점 표기는 [Locale.ROOT] 로 고정한다(P21).
+ *
+ * 기본 로케일을 따르면 소수 구분자가 로케일별로 갈려(예: GERMANY `"12,7"`) 재파싱이
+ * 실패하고 필드가 fallback 값으로 되돌아간다. 정수 mm(`mm == mm.toInt().toFloat()`)는 로케일
  * 분기(`%.1f`)에 도달하지 않고 정수 표기로 빠지므로 로케일 무관이다 — 로케일 고정의 관측
- * 대상은 소수부가 있는 값뿐이다.
+ * 대상은 소수부가 있는 값뿐이며, 회귀 가드도 그 값(12.7mm)의 렌더 노드로 관측한다.
  */
-internal fun formatMm(mm: Float): String {
+private fun formatMm(mm: Float): String {
     return if (mm == mm.toInt().toFloat()) {
         "${mm.toInt()}"
     } else {

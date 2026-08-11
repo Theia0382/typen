@@ -856,10 +856,12 @@ fun EditorScreen(
     //
     // ## focus 획득/재획득 결선
     // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
-    // - `.onFocusChanged` → `imeHasFocus` state → `LaunchedEffect(imeHasFocus)` — transient
-    //   focus 상실(Dialog dismiss 등) 시 자동 재요청으로 회복한다. 조상 Box onPreviewKeyEvent 는
-    //   항상 focus 를 쥔 자손이 있어야 발화하므로 "항상 focus 유지" 불변식이 키 라우팅의 전제다.
-    //   동일 boolean 재호출은 Compose semantics 상 미실행(key 동일)이라 무한 loop 를 회피한다.
+    // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — transient focus
+    //   상실(focusable Popup·드롭다운 개폐 등) 시 조건부 재획득(reclaim)으로 회복한다. 조상 Box
+    //   onPreviewKeyEvent 는 항상 focus 를 쥔 자손이 있어야 발화하므로, "IME 기본 focus 소유자
+    //   또는 양보(claim) 요청 중인 편집형 필드가 항상 focus 를 쥔다" 가 키 라우팅의 전제다.
+    //   결선은 합성 판정([shouldReclaimImeFocus]) 1개를 key 로 삼으므로 동일 판정 재기동은
+    //   Compose semantics 상 미실행이라 무한 loop 를 회피한다.
     //
     // ## onValueChange
     // onValueChange 는 [imeCoordinator] 로 위임된다 — diff 산출 + EditorCommand dispatch 후
@@ -880,7 +882,7 @@ fun EditorScreen(
     // IME focusRequester — 편집 화면의 IME 기본 focus 소유자.
     val imeFocusRequester = remember { FocusRequester() }
 
-    // IME 필드 focus 상태 — 자동 재요청 트리거 (LaunchedEffect(imeHasFocus) key).
+    // IME 필드 focus 상태 — 조건부 재획득 판정([shouldReclaimImeFocus])의 원천 입력.
     var imeHasFocus by remember { mutableStateOf(false) }
 
     // first composition focus — IME 필드가 기본 focus 소유자가 된다.
@@ -1421,8 +1423,8 @@ fun EditorScreen(
                     .alpha(0f)
                     .focusRequester(imeFocusRequester)
                     // IME 기본 focus 소유자 조건부 재획득 결선.
-                    //   focusState.isFocused → imeHasFocus state 갱신 → LaunchedEffect(imeHasFocus)
-                    //   가 상실 시 자동 재요청 path 를 트리거한다 (boolean key).
+                    //   focusState.isFocused → imeHasFocus state 갱신 → [ImeFocusReclaimEffect] 가
+                    //   [shouldReclaimImeFocus] 판정으로 조건부 재획득 path 를 트리거한다.
                     .onFocusChanged { focusState ->
                         imeHasFocus = focusState.isFocused
                     }

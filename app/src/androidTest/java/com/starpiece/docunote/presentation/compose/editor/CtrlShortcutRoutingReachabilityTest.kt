@@ -90,24 +90,34 @@ class CtrlShortcutRoutingReachabilityTest {
     private val dispatched = mutableListOf<String>()
 
     /**
-     * production `EditorScreen` 의 조상 Box `onPreviewKeyEvent` 인터셉터를 재현한 라우팅 클로저.
+     * 조상 Box `onPreviewKeyEvent` 의 **판정 축만** 재바인딩한 라우팅 클로저.
      *
-     * Ctrl 판정은 production 이 호출하는 [resolveCtrlShortcut] 를 직접 호출한다. bare 편집 키는
-     * when 블록이 문서 커맨드 sentinel 을 [dispatched] 에 기록하고 소비한다. Ctrl+편집 조합·기타
-     * Ctrl-letter 는 [CtrlShortcutAction.Consume] → true 로 조상이 소비(no-op swallow)하여 자손 BTF 에
-     * 도달 0 (신규 도메인 편집 커맨드 0, 하위 편집도 유발 0). `editableFieldFocused = true`(D2)면
-     * 두 resolver 모두 [CtrlShortcutAction.PassThrough]/[BareKeyRoute.PassThrough] 로 귀착해 전 키가
-     * 소비 없이(consume=false) 통과한다.
+     * Ctrl 판정은 production 이 호출하는 [resolveCtrlShortcut] 를, bare 판정은
+     * [resolveBareKeyRoute] 를 각각 직접 호출한다 — 판정 SSoT 는 production 소유이므로 검출력
+     * 저하가 없다. 다만 **결선 수준의 동형성은 주장하지 않는다**: production 결선
+     * (`handleEditorPreviewKey`)이 갖는 composing commit guard 단계와 부수효과 콜백
+     * (`onFinalizeComposing`/`onResetBuffer`)은 이 클로저에 재현돼 있지 않다. 이 파일의 관측
+     * 대상은 "실 노드 그래프에서 조상이 키를 받아 판정에 도달하는가"(도달성)이며, 결선 본문의
+     * 부수효과 계약은 `HandleEditorPreviewKeyTest`(C-6b/C-6c)와 동거 하네스 C-8/C-9 가 봉인한다.
+     *
+     * bare 편집 키는 [BareKeyRoute.Handle] 의 command sentinel 을 [dispatched] 에 기록하고
+     * 소비한다. Ctrl+편집 조합·기타 Ctrl-letter 는 [CtrlShortcutAction.Consume] → true 로 조상이
+     * 소비(no-op swallow)하여 자손 BTF 에 도달 0 (신규 도메인 편집 커맨드 0, 하위 편집도 유발 0).
+     * `editableFieldFocused = true`(D2)면 두 resolver 모두
+     * [CtrlShortcutAction.PassThrough]/[BareKeyRoute.PassThrough] 로 귀착해 전 키가 소비
+     * 없이(consume=false) 통과한다.
      *
      * @param transformActive element transform(MOVING/RESIZING/ROTATING) 활성 여부. 도달성
      *   시나리오는 IDLE(=false)에서 검증한다.
      * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가(D2 pass-through
-     *   게이트). 도달성 시나리오는 기본 `false`(문서 편집 상태)에서 검증한다.
+     *   게이트). **기본값을 두지 않는다**(P27) — 기본값이 있으면 새 케이스가 이 축을 빠뜨려도
+     *   컴파일이 통과해 조용히 구 동작으로 판정되는 false-green 표면이 된다. 문서 편집 상태를
+     *   재는 기존 도달성 시나리오는 전부 `false` 를 명시한다.
      */
     private fun routeKeyEvent(
         keyEvent: KeyEvent,
         transformActive: Boolean,
-        editableFieldFocused: Boolean = false,
+        editableFieldFocused: Boolean,
     ): Boolean {
         if (keyEvent.type != KeyEventType.KeyDown) return false
 
@@ -184,7 +194,7 @@ class CtrlShortcutRoutingReachabilityTest {
                     .fillMaxSize()
                     .testTag("ancestor")
                     .onPreviewKeyEvent { keyEvent ->
-                        routeKeyEvent(keyEvent, transformActive = false)
+                        routeKeyEvent(keyEvent, transformActive = false, editableFieldFocused = false)
                     }
             ) {
                 // Regime B — invisible BasicTextField 자손이 편집 focus 를 쥔다.
@@ -269,7 +279,7 @@ class CtrlShortcutRoutingReachabilityTest {
                 /* metaState */ 0,
             )
         )
-        assertThat(routeKeyEvent(bareBackspace, transformActive = false)).isTrue()
+        assertThat(routeKeyEvent(bareBackspace, transformActive = false, editableFieldFocused = false)).isTrue()
 
         // Ctrl+Backspace — Ctrl+편집 조합은 조상이 no-op swallow(consume=true)하여 문서 커맨드 dispatch 0.
         injectKeys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Backspace) } }
@@ -288,7 +298,7 @@ class CtrlShortcutRoutingReachabilityTest {
                 android.view.KeyEvent.META_CTRL_ON,
             )
         )
-        assertThat(routeKeyEvent(ctrlBackspace, transformActive = false)).isTrue()
+        assertThat(routeKeyEvent(ctrlBackspace, transformActive = false, editableFieldFocused = false)).isTrue()
     }
 
     /**
@@ -324,7 +334,7 @@ class CtrlShortcutRoutingReachabilityTest {
                 /* metaState */ 0,
             )
         )
-        assertThat(routeKeyEvent(charA, transformActive = false)).isFalse()
+        assertThat(routeKeyEvent(charA, transformActive = false, editableFieldFocused = false)).isFalse()
     }
 
     /**

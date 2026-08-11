@@ -18,6 +18,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -128,15 +130,32 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
     private data class FocusHandles(val imeRequester: FocusRequester)
 
     /**
+     * 툴바 탭 노드 매처 — 라벨 텍스트와 `contentDescription` 을 함께 받는다.
+     *
+     * 현행 [ToolbarPanel] 의 탭은 `text = { Text("LAYOUT") }` 이지만 병렬 진행 중인 툴바
+     * overflow 작업이 4개 탭 전부를 아이콘 + `contentDescription` 으로 교체한다. 한쪽 축만
+     * 보는 매처는 그 병합 시점에 노드 미발견으로 죽어 4홉 배관 가드가 통째로 소실되므로,
+     * 두 축을 or 로 묶어 라벨 표현 변경에 불변이게 둔다.
+     */
+    private fun tabNode(label: String, description: String) =
+        composeRule.onNode(hasText(label) or hasContentDescription(description))
+
+    /**
      * C-5 — 실 4홉 claim 배관을 경유해 mm 필드가 focus 를 유지하고(AC-1 본체), 입력이
      * 반영되며, focus 이탈 시 commit 콜백이 발화한다 — 배관 무단선의 증거.
+     *
+     * 입력 반영 축은 emit 된 `margins.left` 를 **독립 리터럴**로 단언한다. 단순
+     * `isNotEmpty()` 는 준-공허하다 — `MarginTextField` 는 값 변경 여부와 무관하게 focus
+     * 이탈마다 commit 을 발화하므로(필드 mount 시점의 무변경 commit 포함), 입력값이 소실되거나
+     * 다른 면이 commit 돼도 통과한다. 입력값은 seed 기본 여백(40mm)과 **다른** 55mm 를 쓴다
+     * (같은 값이면 단언 자체가 공허해진다).
      */
     @Test
     fun c5_marginFieldFocusRetained_throughRealClaimWiring_andCommitFires() {
         val emitted = mutableListOf<PageSettings>()
         hostEditorLikeTree(onMarginsChanged = { emitted += it })
 
-        composeRule.onNodeWithText("LAYOUT").performClick()
+        tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("좌측").performScrollTo().performClick()
@@ -145,7 +164,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         // 실 4홉 claim 배관을 통해 IME 필드로 재요청되지 않고 focus 를 유지한다.
         composeRule.onNodeWithText("좌측").assertIsFocused()
 
-        composeRule.onNodeWithText("좌측").performTextReplacement("40")
+        composeRule.onNodeWithText("좌측").performTextReplacement("55")
         composeRule.waitForIdle()
 
         // focus 이탈(우측 필드 탭) → commit 발화.
@@ -156,6 +175,12 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "실 4홉 claim 배관을 경유한 mm 필드 입력이 onPageSettingsChanged 로 commit 되지 않았다" +
                 " — claim 배선이 침묵 단선됐을 수 있다"
         ).that(emitted).isNotEmpty()
+        assertWithMessage(
+            "commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 입력이 필드에 반영되지" +
+                " 않았거나 다른 면의 commit 만 관측됐다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.left)
+            .isEqualTo(1_980_000L)
     }
 
     /**
@@ -167,7 +192,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
     fun c5b_leavingLayoutTabWhileFieldFocused_releasesClaimAndReclaimsIme() {
         hostEditorLikeTree()
 
-        composeRule.onNodeWithText("LAYOUT").performClick()
+        tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("좌측").performScrollTo().performClick()
@@ -175,7 +200,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         composeRule.onNodeWithText("좌측").assertIsFocused()
 
         // LayoutTab 서브트리 dispose(HOME 탭 전환) — DisposableEffect release 가 claim 을 해제해야 한다.
-        composeRule.onNodeWithText("HOME").performClick()
+        tabNode("HOME", "홈").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
