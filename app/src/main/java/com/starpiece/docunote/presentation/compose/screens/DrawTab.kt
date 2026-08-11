@@ -1,14 +1,17 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Create
@@ -27,6 +30,7 @@ import androidx.compose.runtime.Composable
 import android.util.Log
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -111,7 +115,9 @@ fun DrawTab(
     @Suppress("UNUSED_EXPRESSION")
     currentInputMode
     Column(
-        modifier = modifier.padding(ToolbarDimens.PanelContentPadding),
+        modifier = modifier
+            .padding(ToolbarDimens.PanelContentPadding)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // ===== Section 0: 입력 모드 전환 =====
@@ -171,25 +177,17 @@ fun DrawTab(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // PEN 버튼
+            // PEN 버튼 — 라벨 없이 아이콘 전용 (D4=A). 선택 상태와 무관하게 항상 같은 도구
+            // 아이콘을 표시해 도구 정체가 유지된다 — [PenTypeSegmentIcon] 참고.
             SegmentedButton(
                 selected = currentPenConfig.penType == PenType.PEN,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PEN) {
-                        Icon(
-                            imageVector = Icons.Default.Create,
-                            contentDescription = "일반 펜",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("펜")
-            }
+                icon = { PenTypeSegmentIcon(Icons.Default.Create, "일반 펜") },
+                label = {}
+            )
 
             // PRESSURE_PEN 버튼
             SegmentedButton(
@@ -198,18 +196,9 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PRESSURE_PEN) {
-                        Icon(
-                            imageVector = Icons.Default.Brush,
-                            contentDescription = "압력 펜",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("압력 펜")
-            }
+                icon = { PenTypeSegmentIcon(Icons.Default.Brush, "압력 펜") },
+                label = {}
+            )
 
             // HIGHLIGHTER 버튼
             SegmentedButton(
@@ -218,18 +207,9 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.HIGHLIGHTER) {
-                        Icon(
-                            imageVector = Icons.Default.FormatColorFill,
-                            contentDescription = "형광펜",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("형광펜")
-            }
+                icon = { PenTypeSegmentIcon(Icons.Default.FormatColorFill, "형광펜") },
+                label = {}
+            )
 
             // ERASER 버튼
             SegmentedButton(
@@ -238,18 +218,9 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.ERASER) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "지우개",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("지우개")
-            }
+                icon = { PenTypeSegmentIcon(Icons.Default.Delete, "지우개") },
+                label = {}
+            )
         }
 
         // ===== Section 2: 색상 선택 (지우개 제외) =====
@@ -260,29 +231,22 @@ fun DrawTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // 조건부 팔레트 선택
+            // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트 (D8=C, §2.3.2)
             val colorPalette = when (currentPenConfig.penType) {
                 PenType.HIGHLIGHTER -> HighlighterColors.ALL
                 else -> PenColors.ALL  // PEN, PRESSURE_PEN
             }
+            val customAlpha = if (currentPenConfig.penType == PenType.HIGHLIGHTER) 0x80 else 0xFF
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-            ) {
-                colorPalette.forEach { color ->
-                    ColorButton(
-                        color = color,
-                        selected = currentPenConfig.color == color,
-                        onClick = {
-                            onPenConfigChanged(currentPenConfig.withColor(color))
-                        }
-                    )
-                }
-            }
+            ColorPaletteSelector(
+                palette = colorPalette,
+                currentColor = currentPenConfig.color,
+                onColorSelected = { color ->
+                    onPenConfigChanged(currentPenConfig.withColor(color))
+                },
+                surfaceTag = "penColor",
+                customAlpha = customAlpha,
+            )
         }
 
         // ===== Section 3: 두께 조절 (지우개 제외) =====
@@ -338,6 +302,27 @@ fun DrawTab(
                 enabled = false  // 현재 기능 미구현
             )
         }
+    }
+}
+
+/**
+ * 펜 타입 Segmented 버튼의 아이콘 슬롯 — 선택 여부와 무관하게 항상 같은 도구 아이콘을
+ * 고정폭([SegmentedButtonDefaults.IconSize])으로 그린다.
+ *
+ * `SegmentedButtonDefaults.Icon` 의 `activeContent` 를 명시 배선하는 방식(선택 시 기본
+ * Check 아이콘 대신 도구 아이콘 유지)은 라벨이 비어 있는(icon-only) 조합에서 내부 위치
+ * 오프셋 애니메이션이 아이콘의 실측 폭에 따라 수렴하지 못하는 결함이 실측됐다(고정폭이
+ * 아닌 `Icon` 기본 크기와 라이브러리 내부 기대 폭이 어긋나 매 프레임 재계산이 반복). 이
+ * 헬퍼처럼 아이콘을 라이브러리가 기대하는 고정폭 `Box` 로 감싸면 오프셋이 즉시 수렴한다.
+ * 활성/비활성 콘텐츠가 애초에 동일하므로 `SegmentedButtonDefaults.Icon` 의 crossfade
+ * 애니메이션 자체가 불필요하다 — 선택에 따른 시각 차이(색·굵기)는 `SegmentedButton` 의
+ * `colors`/`selected` 가 이미 담당한다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PenTypeSegmentIcon(icon: ImageVector, contentDescription: String) {
+    Box(modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
     }
 }
 

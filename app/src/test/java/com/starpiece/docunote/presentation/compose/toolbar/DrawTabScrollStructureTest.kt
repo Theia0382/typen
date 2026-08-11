@@ -1,0 +1,66 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.input.InputMode
+import org.junit.Rule
+import org.junit.Test
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.junit.runner.RunWith
+
+/**
+ * [DrawTab] 루트가 세로 스크롤 조상을 갖는지 검증하는 앱 구조 테스트 (D7).
+ *
+ * INSERT([InsertTab])·LAYOUT([LayoutTab]) 은 이미 `verticalScroll` 을 가져 좁은 패널 높이에서도
+ * 콘텐츠 전량이 스크롤로 도달 가능하나, DRAW 만 없어 HIGHLIGHTER + 두께 조절 + Stylus 토글
+ * 조합에서 콘텐츠가 잘리는 overflow 결함이 있다(1차 조사 470dp 관측 지점). `verticalScroll`
+ * 조상이 있으면 그 조상 노드가 `VerticalScrollAxisRange` semantics 와 `ScrollBy` 액션을
+ * 노출한다 — 이 두 semantics 의 존재만으로 "스크롤 가능한 조상이 있다"를 판정한다(스크롤
+ * 자체의 동작은 Compose foundation 이 보증하므로 재검증 대상이 아니다).
+ *
+ * 채널(preview 테스트·게이트) 밖의 **앱 구조 테스트**다 — D150=B 순증 금지 규율과 무관하다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+class DrawTabScrollStructureTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `DrawTab root exposes vertical scroll ancestor semantics`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                DrawTab(
+                    currentInputMode = InputMode.HandwritingInput,
+                    currentPenConfig = PenConfig.highlighter(),
+                    fingerAsPenEnabled = true,
+                    onInputModeChanged = {},
+                    onPenConfigChanged = {},
+                    onFingerAsPenEnabledChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val scrollAxisNode = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        )
+        scrollAxisNode.assertExists("DrawTab 트리에 VerticalScrollAxisRange semantics 를 가진 노드가 없다 — verticalScroll 조상 부재")
+
+        val scrollByNode = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)
+        )
+        scrollByNode.assertExists("DrawTab 트리에 ScrollBy 액션을 가진 노드가 없다 — verticalScroll 조상 부재")
+    }
+}

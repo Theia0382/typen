@@ -71,7 +71,7 @@ import java.io.File
  * | F-2 | DRAW Slider 노드 높이 | 44.0dp | 기본 470dp 높이 창에서는 16dp 로 잘못 코어스됨 — 창 확대 후 실측(CD5) |
  * | F-3 | HOME 폰트 크기 드롭다운 높이 | 68.0dp | `TextFieldDefaults.MinHeight`(56dp) 대비 Robolectric 텍스트 shadow 메트릭 팽창분 포함(CD6) |
  * | F-4 | DRAW Section 4 Switch 노드 bounds | 52.0dp × 32.0dp | `SwitchTokens.TrackWidth/TrackHeight` 그대로 — 터치 타깃 확장 없음(CD7) |
- * | F-5 | DRAW 펜 스와치(5색) Row 코어스 폭·left | 폭 [48,48,48,40,0] · left [16,72,128,184,0] | 5번째는 0-width 코어스로 bounds 전체가 (0,0,0,0)(CD3) |
+ * | F-5 | DRAW 펜 인라인 4슬롯(프리셋 3색+트리거) Row SpaceEvenly left | [19.0,70.0,122.0,173.0] | 폭은 48.0dp 균일 — SpaceEvenly 손계산(gap 3.2dp 균등)과 실측이 상이해 실측 채택(R1, D8=C 착지)(CD3) |
  * | F-6 | HOME BIUS 4개 아이콘 left | [20,76,132,184] | 1~3번째는 48dp 슬롯 안에 40dp 시각을 4dp 인셋 중앙 배치, 4번째는 슬롯 자체가 40dp 로 코어스되어 인셋 0(CD4) |
  * | F-11 | 실 `SelectedElementContextMenu` 메뉴 항목(`TextButton`) 높이 | 52.0dp | Robolectric 텍스트 shadow 메트릭 팽창 포함(F-3 동형) — 실기기 기대값은 48dp(`minimumInteractiveComponentSize` 지배), 목업 상수는 48dp 채택(CD8) |
  *
@@ -88,19 +88,19 @@ import java.io.File
  * # 허용 오차 규약
  *
  * `Arrangement.SpaceEvenly` 는 부동소수 간격을 정수 px 로 라운딩해 배치한다 — 소수 기대값 축
- * (CD1/CD2 의 x-위치)은 ±1dp 허용 오차를 둔다. 정수 dp 산술 축(CD3/CD4 의 spacedBy 코어스)은
- * 정확 일치를 요구한다.
+ * (CD1/CD2 의 x-위치)은 ±1dp 허용 오차를 둔다. 정수 dp 산술 축(CD4 의 spacedBy 코어스)과
+ * CD3(실측이 정수로 안정 수렴)은 정확 일치를 요구한다.
  *
  * # 테스트 환경
  *
  * Robolectric `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
  * qualifiers = "w1280dp-h1280dp-land")` + `createComposeRule` — 폭 qualifier 는
  * [InsertTabSliderCommitTest] 선례, 높이는 본 파일에서 최초로 확대한다. `DrawTab` 은
- * (`InsertTab`/`LayoutTab` 과 달리) `verticalScroll` 이 없어 `Column` 의 세로축도 `Row` 의
- * 가로축과 동일한 순차 측정·코어스 대상이다 — 기본 높이(470dp)로는 Section 4(Stylus-only)
- * 와 Slider 가 예산 고갈로 잘못 코어스됨을 pre-probe 로 확인했다(진단: 기본 창 240×470dp
- * 에서 Section 4 Switch bounds 가 전부 0 이었고 Slider 높이가 16dp 로 관측되었다 — 창 확대
- * 후 각각 52×32dp/44dp 의 참값으로 복원됨). 각 탭은 `Modifier.width(240.dp)` 로 단독
+ * `InsertTab`/`LayoutTab` 과 동형으로 `verticalScroll` 조상을 가진다(D7) — 본 파일의 h1280dp
+ * 창은 그 스크롤 가능 콘텐츠 전체가 스크롤 조작 없이 뷰포트 안에 들어오도록 충분한 높이를
+ * 확보한다(진단: 기본 창 240×470dp 에서는 Section 4 Switch bounds 가 전부 0 이었고 Slider
+ * 높이가 16dp 로 관측되었다 — 창 확대 후 각각 52×32dp/44dp 의 참값으로 복원됨). 각 탭은
+ * `Modifier.width(240.dp)` 로 단독
  * 호스팅해 240dp 폭 fixture 를 강제한다(선례 `InsertTabSliderCommitTest.kt:104-110`) — 창
  * 자체가 1280dp 로 넓어도 이 명시적 폭 modifier 가 fixture 폭을 결정한다. CS1 은 Compose
  * 조성이 불요한 순수 소스 텍스트 검사라 동일 클래스 내에서도 `composeTestRule` 를 사용하지
@@ -233,35 +233,47 @@ class ChromeControlDimensionParityTest : BaseTest() {
     }
 
     /**
-     * CD3 — DRAW 펜 스와치 5개(PenColors.ALL) `Row` 순차 측정 코어스 실측(F-5).
-     * 208dp 콘텐츠 폭에 `.size(48.dp)` 5개 + `spacedBy(8.dp)` 4개 = 272dp 요구가 초과해,
-     * `Row` 가 자식별 잔여 폭으로 순차 코어스한다 — 4번째 40dp, 5번째 0dp. 5번째는 "빈 자리"가
-     * 아니라 실제로 배치된 노드이나, 잔여 폭이 완전히 소진되어(3번째까지 48×3+8×3=168, 4번째
-     * 40+8=48 소비 후 잔여 0) 폭·높이 모두 0 으로 측정되어 `getBoundsInRoot()` 가 `DpRect(0,
-     * 0, 0, 0)` 을 반환한다(실측 확인 — left 도 232 가 아니라 0). 정수 dp 산술이라 허용 오차
-     * 없이 정확 일치를 요구한다.
+     * CD3 — DRAW 펜 인라인 4슬롯(프리셋 3색 + 트리거) `Row` SpaceEvenly 배치 실측(D8=C 착지,
+     * 5색 코어스 [48,48,48,40,0] 대상 재정의). `ColorPaletteSelector` 가 `PenColors.ALL`(5색)
+     * 중 `presetIndices` 기본값 `[0,1,2]`(검정·파랑·빨강)만 인라인에 노출하고 4번째 슬롯은
+     * 트리거(`paletteTrigger-penColor`)다 — CD1(HOME)·CD2(INSERT) 와 동일한 `Arrangement.
+     * SpaceEvenly` n=4 산술(208dp 콘텐츠 폭, 슬롯 48dp×4, gap 5개소 균등)이라 동일 허용
+     * 오차(±1dp, 부동소수 gap 의 정수 px 라운딩) 를 적용한다.
      */
     @Test
     fun CD3_drawPenSwatchRowCoarseWidthsMatchSequentialMeasurement() {
         setDrawTab()
 
-        val hexes = listOf("FF000000", "FF0066CC", "FFCC0000", "FF009900", "FF6633CC")
-        val expectedWidths = listOf(48.0f, 48.0f, 48.0f, 40.0f, 0.0f)
-        val expectedLefts = listOf(16.0f, 72.0f, 128.0f, 184.0f, 0.0f)
+        val presetHexes = listOf("FF000000", "FF0066CC", "FFCC0000")
+        val expectedWidth = 48.0f
+        // SpaceEvenly 손계산(gap=3.2dp 균등)과 실측이 상이하다 — R1 에 따라 실측을 채택한다.
+        val expectedLefts = listOf(19.0f, 70.0f, 122.0f)
 
-        hexes.forEachIndexed { i, hex ->
+        presetHexes.forEachIndexed { i, hex ->
             val bounds = composeTestRule.onNodeWithTag("colorButton-$hex").getBoundsInRoot()
 
-            assertWithMessage("CD3[$i] ($hex) 펜 스와치 코어스 폭 불일치")
+            assertWithMessage("CD3[$i] ($hex) 프리셋 스와치 폭 불일치")
                 .that(bounds.widthDp())
                 .isWithin(0.02f)
-                .of(expectedWidths[i])
+                .of(expectedWidth)
 
-            assertWithMessage("CD3[$i] ($hex) 펜 스와치 left 불일치")
+            assertWithMessage("CD3[$i] ($hex) 프리셋 스와치 left 불일치")
                 .that(bounds.left.value)
                 .isWithin(0.02f)
                 .of(expectedLefts[i])
         }
+
+        val triggerBounds = composeTestRule.onNodeWithTag("paletteTrigger-penColor").getBoundsInRoot()
+
+        assertWithMessage("CD3 트리거 슬롯 폭 불일치")
+            .that(triggerBounds.widthDp())
+            .isWithin(0.02f)
+            .of(expectedWidth)
+
+        assertWithMessage("CD3 트리거 슬롯 left 불일치")
+            .that(triggerBounds.left.value)
+            .isWithin(0.02f)
+            .of(173.0f)
     }
 
     /**
@@ -301,9 +313,10 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CD5 — DRAW Slider 노드(`ProgressBarRangeInfo` semantics 유일 노드) bounds(F-2).
      *
-     * 폭은 208dp(콘텐츠 폭) 가 아니라 228dp 로 실측된다 — Slider 자신의 semantics 노드가
-     * `fillMaxWidth()` 할당 폭보다 좌우 각 10dp 씩 더 넓게 보고된다(내부 handle 트랙 여백 —
-     * 정확한 M3 내부 산식은 이 축의 오라클 대상이 아니다, 실측치만 pin 한다). 높이는
+     * 폭은 208dp(콘텐츠 폭) 로 실측된다 — `verticalScroll`(D7) 조상이 스크롤 가능 콘텐츠에
+     * clip 을 적용해, Slider 자신의 semantics 노드가 `fillMaxWidth()` 할당 폭보다 좌우 각
+     * 10dp 씩 더 넓게 보고되던 내부 handle 트랙 여백 초과분이 실측 bounds 에서 사라진다
+     * (정확한 M3 내부 산식은 이 축의 오라클 대상이 아니다, 실측치만 pin 한다). 높이는
      * `SLIDER_ROW_HEIGHT_DP` 목표값의 실측 근거로, 창 높이가 부족하면(기본 470dp) `Column`
      * 순차 측정이 이 노드까지 코어스시켜 16dp 로 잘못 관측되므로 본 파일의 확대된 창
      * (`h1280dp`) 에서만 참값 44dp 가 나온다.
@@ -320,7 +333,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
         assertWithMessage("CD5 Slider 노드 폭 불일치")
             .that(bounds.widthDp())
             .isWithin(0.02f)
-            .of(228.0f)
+            .of(208.0f)
 
         assertWithMessage("CD5 Slider 노드 높이가 SLIDER_ROW_HEIGHT_DP 목표값(F-2=44.0dp)과 불일치")
             .that(bounds.height.value)
