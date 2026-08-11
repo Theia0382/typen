@@ -33,6 +33,7 @@
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | Accepted | 2026-08-02 | Layout, Text Editor, UI | 소급 — 실질 대안 3개 + 되돌리기 비쌈(v2 최소 시그니처·.dnote 스키마) + 역전 오판이 실제 버그(DOCUNOTE-219)로 발현 |
 | [ADR-0020](/Docs/Decisions/ADR-0020-색상스와치접근성계약) | 색상 스와치의 접근성 계약 (48dp 터치 슬롯 · 슬롯/시각 분리 · 비색 신호 · 이름 노출) | Accepted | 2026-08-10 | UI 조립 (Toolbar) | 실질 대안 3개 + 모듈 횡단 규약(색 표면 전종) + Docs 에 접근성 주제 SSoT 부재 |
 | [ADR-0021](/Docs/Decisions/ADR-0021-색상선택표면하이브리드형식) | 색상 선택 표면의 하이브리드 형식 (인라인 프리셋 + 팝업 전체 팔레트 + 임의 색 허용) | Accepted | 2026-08-10 | UI 조립 (Toolbar) | 실질 대안 3개(형식) + 되돌리기 비쌈(6표면·회귀 가드·미러 자산 동시 이동) + 6개월 뒤 이유를 묻게 될 UX 구조 결정 |
+| [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | Accepted | 2026-08-11 | Text Editor, UI 조립 (Toolbar) | 실질 대안 3개(조건화 / 별도 window 분리 / focus 경계 재편) + 인코딩 축 2개 + 모듈 횡단 규약(focus 소유·키 라우팅 전제) + 선행 소유자 결정(DOCUNOTE-208, 원장 미등재)의 부분 조정 추적성 |
 
 ## 번호 부여에 관한 기록
 
