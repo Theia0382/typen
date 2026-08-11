@@ -74,10 +74,10 @@ import kotlin.math.abs
 
 /**
  * D88=B — `ChromeFontScaleLineCounts` 행의 lineCount(fs) truth 를 실기기 계측으로 채취하는
- * androidTest 하니스. D89=A 에 따라 이 하니스는 전 29행 중 **`ANDROID_TEST_ROW_IDS` 18행**만
- * 측정·기록한다 — `CONFIRMED_ROW_IDS` 2행(`tabs.insert`/`tabs.layout`)은 실기기 screencap
- * 재관측으로 확정됐고(축① 대조 기준으로 이 하니스가 계속 계측한다), `MANUAL_CAPTURE_ROW_IDS`
- * 9행은 실기기 세션에서 사용자 목시 캡처로 별도 확정한다.
+ * androidTest 하니스. D89=A 에 따라 이 하니스는 전 21행 중 **`ANDROID_TEST_ROW_IDS` 12행**만
+ * 측정·기록한다 — `CONFIRMED_ROW_IDS` 는 공집합이다(탭 밴드가 아이콘 전용화(D5=A1)로 census
+ * 밖이 되며 종전 확정 2행 `tabs.insert`/`tabs.layout` 자체가 표에서 삭제됐다),
+ * `MANUAL_CAPTURE_ROW_IDS` 9행은 실기기 세션에서 사용자 목시 캡처로 별도 확정한다.
  *
  * # fs 변이(D88=B) — shell 전역 `settings put system font_scale`, LocalDensity override 폐지
  *
@@ -119,11 +119,13 @@ import kotlin.math.abs
  * # fixture — `Modifier.width(FIXTURE_WIDTH_DP.dp)` 폭 SSoT
  *
  * [ChromeFontScaleLineCountProbeTest] 그룹 1~3(Robolectric)을 이식하고, RT-1 [ToolbarPanel] 실
- * 컴포저블을 신규 호스팅해 HOME/DRAW/INSERT/LAYOUT 4탭 라벨을 계측한다. lineCount 오라클은
- * probe 와 동일한 실 노드 `GetTextLayoutResult.lineCount` 다. 이식은 fixture 컴포저블과 조회
- * 헬퍼에 한정한다 — probe `assertCell` 의 표 값 커플링(특히 `measured == 1` 환경 불변식)은
- * 이식하지 않는다. 이 하니스는 측정값을 **기록만** 한다(표 대조는 하지 않는다 — androidTest
- * 소스셋은 `ChromeFontScaleLineCounts` 를 참조할 수 없다).
+ * 컴포저블을 신규 호스팅한다. RT-1 은 탭 밴드가 아이콘 전용(D5=A1)으로 census 밖(계급 B)이라
+ * 탭 라벨 lineCount 는 더 이상 계측 대상이 아니며, [BoxHeightAxisProbe] 박스 높이 축 채취
+ * 호스팅 역할만 담당한다. lineCount 오라클은 probe 와 동일한 실 노드
+ * `GetTextLayoutResult.lineCount` 다. 이식은 fixture 컴포저블과 조회 헬퍼에 한정한다 — probe
+ * `assertCell` 의 표 값 커플링(특히 `measured == 1` 환경 불변식)은 이식하지 않는다. 이 하니스는
+ * 측정값을 **기록만** 한다(표 대조는 하지 않는다 — androidTest 소스셋은
+ * `ChromeFontScaleLineCounts` 를 참조할 수 없다).
  *
  * ## 폭 SSoT 와 소스셋 경계
  *
@@ -158,49 +160,30 @@ import kotlin.math.abs
  * [assertInTreeWitnessMatchesInjection] 이 fail-loud) 측정으로 넘어간다 — `Activity` 재생성
  * 직후 첫 컴포지션 프레임이 아직 최신 밀도를 완전히 반영하지 못한 경우를 흡수한다.
  *
- * # 교정 게이트 — witness 2축
+ * # 교정 게이트 — witness 축② (축① 폐지)
  *
- * - **축① lineCount** — RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을, 실기기 재관측으로
- *   확인된 fs 9토큰 전건([OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE] — density 280,
- *   Material3 `Tab` 라벨 슬롯 좌우 16dp 패딩으로 60dp 탭의 실효 폭이 28dp 임을 반영, `tabs.insert`
- *   는 fs=1.0→2줄·fs=1.15→3줄, `tabs.layout` 은 fs=1.0/1.15 모두 3줄 — 두 탭의 접힘 수가 서로
- *   달라 탭별 곡선으로 분리)에 대해 정확값으로 대조한다. `ChromeFontScaleLineCounts` 표의
- *   `tabs.insert`/`tabs.layout` 셀과 같은 원천(LAYOUT 탭 라벨 줄수 캡처 세션)이라, 표가 후속에
- *   정정되면 `ChromeFontScaleHarnessSourceDriftGateTest`(test 소스셋)가 두 리터럴 사이 이탈을
- *   즉시 RED 로 잡는다. 그 외 측정 18행은 [isLineCountCurveNonDecreasing] 이 9 fs 토큰 전 구간의
- *   lineCount 곡선이 fs 증가에 따라 비감소(non-decreasing)함을 구조적으로 검증한다 — 정확한
- *   줄바꿈 경계를 모르는 행에서도 Activity 재생성 경합 등으로 곡선이 역행하는 결함을 잡아낸다.
+ * 종전엔 RT-1 fixture 의 `tabs.insert`/`tabs.layout` 계측값을 실기기 재관측 확정 곡선과
+ * 대조하는 축①이 있었다 — 탭 밴드가 아이콘 전용(D5=A1)으로 전환되며 그 두 행 자체가
+ * `ChromeFontScaleLineCounts` 표에서 삭제돼 술어 원천이 소멸했으므로 축①은 폐지한다.
+ * 측정 12행은 [isLineCountCurveNonDecreasing] 이 9 fs 토큰 전 구간의 lineCount 곡선이 fs
+ * 증가에 따라 비감소(non-decreasing)함을 구조적으로 검증한다 — 정확한 줄바꿈 경계를 모르는
+ * 행에서도 Activity 재생성 경합 등으로 곡선이 역행하는 결함을 잡아낸다.
+ *
  * - **축② 연속 수치(선형/비선형 판별)** — [verifyContinuousAxis] 가 대표 sp 4건
  *   ([WITNESS_SAMPLE_SPS]) × 9 fs 토큰 = 36건을, 값 SSoT 와 동일한 2분기 사상
  *   ([expectedSpToDp] — `isNonLinearFontScalingActive` 판정 위임, `DesignPreviewProfile.kt:
  *   83-96` 과 동형 산식)과 tolerance 0.01dp 로 대조한다. 이 축은 `Density(context.
  *   createConfigurationContext(...))` 로 각 fs 값의 **순수 sp→dp 변환 산식**을 검증하는
  *   계산이며 `setContent` 를 호출하지 않는다.
- * - **채택 기준**: 축① 관측 9토큰(tabs.insert/tabs.layout 각) 전건 일치 AND 측정 20행 전건의
- *   곡선 단조 비감소 AND 축② 36/36 전건 일치. 하나라도 불일치 시 채취 중단 — [HarnessResults] 가
- *   실패를 기록하고, [writeJsonResults] 가 완료성 검사에서 이를 감지해 JSON 을 기록하지 않는다
- *   (fail-loud, 부분 산출 금지).
- *
- * ## JSON `witness.lineCountAxis` 는 `body` 의 사본이다(구조 공시)
- *
- * [buildResultJson] 이 emit 하는 `witness.lineCountAxis`(`tabs.insert`/`tabs.layout` 두 행)와
- * `body` 의 같은 두 행은 이 클래스의 같은 [rt1] 실행에서 얻은 **동일 계측값**을 두 JSON 필드에
- * 나눠 기록한 것이다 — 서로 다른 원천이 아니다. 그래서 `ChromeFontScaleHarnessJsonZipGateTest`
- * 가 JSON 내부에서 `witness.lineCountAxis` 를 표와 대조하는 테스트는 "JSON 저작이 자기
- * 일관됐는가"를 확인할 뿐, 이 하니스의 계측 자체가 실제로 옳은지를 독립적으로 담보하지 않는다.
- * 그 독립 축은 이 파일의 [OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE] **소스 리터럴**을
- * `ChromeFontScaleHarnessSourceDriftGateTest`(test 소스셋)가 표와 대조하는 축이다 — 그 리터럴은
- * 실기기 screencap 재관측으로 이 JSON 산출 경로와 완전히 독립적으로 작성됐다.
+ * - **채택 기준**: 측정 12행 전건의 곡선 단조 비감소 AND 축② 36/36 전건 일치. 하나라도
+ *   불일치 시 채취 중단 — [HarnessResults] 가 실패를 기록하고, [writeJsonResults] 가 완료성
+ *   검사에서 이를 감지해 JSON 을 기록하지 않는다(fail-loud, 부분 산출 금지).
  *
  * ## 선행 실행의 구조 강제
  *
  * `@Before`([verifyCalibrationBeforeCollection])가 축②를 매 테스트 실행 전 전량
  * 재검증한다(순수 계산 — [Context] 만 필요, 컴포지션 불요이므로 `setContent` 1회 제약과
- * 무관하다). 축①은 RT-1 fixture 호스팅이 필요해(순수 계산 불가) `@Before` 에서 직접 재계측할
- * 수 없다 — 대신 `@FixMethodOrder(NAME_ASCENDING)` 로 RT-1 테스트(`aRt1_*`)가 그룹
- * 테스트(`bGroup1_*`/`cGroup2_*`/`dGroup3_*`)보다 먼저 실행되도록 강제하고, RT-1 테스트 자신이
- * 계측 직후 축①을 단언해 [HarnessResults] 에 결과를 기록하며, 이후 모든 테스트의 `@Before`
- * 는 그 기록이 실패였으면 즉시 차단한다.
+ * 무관하다).
  *
  * # 조회 헬퍼 구조 단언 — 병합 노드 오검출 차단
  *
@@ -268,19 +251,18 @@ import kotlin.math.abs
  * {
  *   "fixtureWidthDp": 240.0,
  *   "fsTokens": [80, 90, ..., 200],
- *   "rowIds": ["tabs.insert", "tabs.layout", "tabs.home", ...],
+ *   "rowIds": ["draw.switch0.title", "draw.switch0.subtitle", ...],
  *   "captureAssignment": {
- *     "androidTestRowIds": [...18...],
+ *     "androidTestRowIds": [...12...],
  *     "manualCaptureRowIds": [...9...],
- *     "alreadyConfirmedRowIds": ["tabs.insert", "tabs.layout"],
+ *     "alreadyConfirmedRowIds": [],
  *     "manualCaptureRequiredCombo": "..."
  *   },
  *   "positiveControl": { "rt1": {"80": 1, ...}, "group1": {...}, "group2": {...}, "group3": {...} },
  *   "witness": {
- *     "lineCountAxis": { "tabs.insert": [c0..c8], "tabs.layout": [c0..c8] },
  *     "continuousAxisSpValuesDp": { "11.0": [d0..d8], "14.0": [...], "16.0": [...], "22.0": [...] }
  *   },
- *   "body": { "tabs.insert": [v0..v8], ... },
+ *   "body": { "draw.switch0.title": [v0..v8], ... },
  *   "boxHeightPx": {
  *     "sp11": [h0..h8], "sp12": [...], "sp14": [...], "sp16": [...], "sp24": [...],
  *     "draw.switch0.subtitle": [...], "draw.switch4.subtitle": [...]
@@ -289,9 +271,9 @@ import kotlin.math.abs
  * }
  * ```
  *
- * 완료성 검사(측정 대상 20행 — `CONFIRMED_ROW_IDS` 2 + `ANDROID_TEST_ROW_IDS` 18 — × 9토큰 전건
+ * 완료성 검사(측정 대상 12행 — `CONFIRMED_ROW_IDS` 0 + `ANDROID_TEST_ROW_IDS` 12 — × 9토큰 전건
  * + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯 × 9토큰(전 슬롯 양수 포함) +
- * 그리드 행 수 9토큰 + 측정 20행 전건의 곡선 단조 비감소 + `BOX_HEIGHT_SP_SLOT_IDS` 5슬롯
+ * 그리드 행 수 9토큰 + 측정 12행 전건의 곡선 단조 비감소 + `BOX_HEIGHT_SP_SLOT_IDS` 5슬롯
  * 자신의 박스 높이 단조 비감소 + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지 못하면
  * [writeJsonResults] 는 JSON 을 기록하지 않고 즉시 실패한다.
  */
@@ -308,15 +290,10 @@ class ChromeFontScaleLineCountHarnessTest {
     @Before
     fun verifyCalibrationBeforeCollection() {
         verifyContinuousAxis()
-        if (HarnessResults.axis1Attempted) {
-            assertWithMessage(
-                "witness 축① 이 이전 RT-1 계측에서 불일치로 확정됐다 — 데이터 채취를 중단한다" +
-                    "(D88 수용 조건 미충족, R2 처분 대상)"
-            ).that(HarnessResults.axis1Failed).isFalse()
-        }
     }
 
-    // ===== RT-1 — ToolbarPanel 실 컴포저블(4행: tabs.home/draw/insert/layout) =====
+    // ===== RT-1 — ToolbarPanel 실 컴포저블(박스 높이 축 호스팅 — 탭 밴드는 아이콘 전용화로
+    // census 밖(계급 B)이라 이 fixture 는 더 이상 탭 라벨 lineCount 를 계측하지 않는다) =====
 
     private fun rt1(fsToken: Int, fsValue: Double) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -352,37 +329,11 @@ class ChromeFontScaleLineCountHarnessTest {
         }
         waitForInTreeWitnessMatch(witness, fsToken, fsValue)
 
-        val home = lineCountOfText("HOME")
-        val draw = lineCountOfText("DRAW")
-        val insert = lineCountOfText("INSERT")
-        val layout = lineCountOfText("LAYOUT")
-
         HarnessResults.recordBoxHeight("sp11", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP11_TAG))
         HarnessResults.recordBoxHeight("sp12", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP12_TAG))
         HarnessResults.recordBoxHeight("sp14", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP14_TAG))
         HarnessResults.recordBoxHeight("sp16", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP16_TAG))
         HarnessResults.recordBoxHeight("sp24", fsToken, boxHeightPxOfTag(BOX_HEIGHT_SP24_TAG))
-
-        // 측정값을 단언보다 먼저 기록한다 — witness 축① 불일치로 assertWithMessage 가
-        // 던져도 실측값이 HarnessResults 에 이미 남아, 중단된 실행에서도 실측 증거가
-        // 소실되지 않는다.
-        HarnessResults.recordLineCount("tabs.insert", fsToken, insert)
-        HarnessResults.recordLineCount("tabs.layout", fsToken, layout)
-        HarnessResults.recordLineCount("tabs.home", fsToken, home)
-        HarnessResults.recordLineCount("tabs.draw", fsToken, draw)
-
-        val expectedInsert = OBSERVED_INSERT_CURVE[fsToken]
-        val expectedLayout = OBSERVED_LAYOUT_CURVE[fsToken]
-        if (expectedInsert != null && expectedLayout != null) {
-            val axisOk = insert == expectedInsert && layout == expectedLayout
-            HarnessResults.recordAxis1Result(fsToken, axisOk)
-            assertWithMessage(
-                "witness 축① tabs.insert lineCount(fs=$fsToken) 실측($insert) 이 실기기 목시 관측값($expectedInsert) 과 다르다"
-            ).that(insert).isEqualTo(expectedInsert)
-            assertWithMessage(
-                "witness 축① tabs.layout lineCount(fs=$fsToken) 실측($layout) 이 실기기 목시 관측값($expectedLayout) 과 다르다"
-            ).that(layout).isEqualTo(expectedLayout)
-        }
 
         val pc = lineCountOfTag(RT1_POSITIVE_CONTROL_TAG)
         HarnessResults.recordPositiveControl(GROUP_RT1, fsToken, pc)
@@ -416,7 +367,7 @@ class ChromeFontScaleLineCountHarnessTest {
     @Test
     fun aRt1_fs200() = rt1(200, 2.0)
 
-    // ===== 그룹 1 — DrawTab / LayoutTab / InsertTab(기본 상태) 배타 표시, androidTest 대상 13행 =====
+    // ===== 그룹 1 — DrawTab / LayoutTab / InsertTab(기본 상태) 배타 표시, androidTest 대상 9행 =====
     // (Group1Tab 배타 표시 — 세 탭을 동거 stacked 호스팅하지 않고 한 번에 하나만 렌더링해 그
     // 탭이 항상 뷰포트 전체를 단독 사용한다. D89=A — layout.orientation.*·insert.shapeFillType.*·
     // insert.shapeLineDash.dashDot 5행은
@@ -454,12 +405,10 @@ class ChromeFontScaleLineCountHarnessTest {
                             onInputModeChanged = {},
                             onPenConfigChanged = {},
                             onFingerAsPenEnabledChanged = {},
-                            // DrawTab 은 자신의 내부 스크롤이 없다(InsertTab.kt/LayoutTab.kt 와
-                            // 달리) — fixture 에서만 verticalScroll 을 추가한다(DrawTab.kt 자체는
-                            // 무변경, 전달되는 modifier 에 이어붙는 것뿐이다).
-                            modifier = Modifier
-                                .width(FIXTURE_WIDTH_DP.dp)
-                                .verticalScroll(rememberScrollState())
+                            // DrawTab 은 이제 InsertTab.kt/LayoutTab.kt 와 동형으로 자신의 루트
+                            // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:116) —
+                            // fixture 에서 별도 verticalScroll 을 이어붙이던 특례는 소멸했다.
+                            modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                         )
                         Group1Tab.LAYOUT -> LayoutTab(
                             currentPageSettings = PageSettings(),
@@ -489,10 +438,6 @@ class ChromeFontScaleLineCountHarnessTest {
         HarnessResults.recordLineCount("draw.switch0.subtitle", fsToken, lineCountOfText("활성화 시 화면 터치로 손글씨 입력"))
         HarnessResults.recordLineCount("draw.switch4.title", fsToken, lineCountOfText("스타일러스 펜만 사용"))
         HarnessResults.recordLineCount("draw.switch4.subtitle", fsToken, lineCountOfText("터치 입력 무시 (향후 구현 예정)"))
-        HarnessResults.recordLineCount("draw.pentype.pen", fsToken, lineCountOfText("펜"))
-        HarnessResults.recordLineCount("draw.pentype.pressurePen", fsToken, lineCountOfText("압력 펜"))
-        HarnessResults.recordLineCount("draw.pentype.highlighter", fsToken, lineCountOfText("형광펜"))
-        HarnessResults.recordLineCount("draw.pentype.eraser", fsToken, lineCountOfText("지우개"))
         HarnessResults.recordBoxHeight(
             "draw.switch0.subtitle", fsToken, boxHeightPxOfText("활성화 시 화면 터치로 손글씨 입력")
         )
@@ -982,15 +927,14 @@ class ChromeFontScaleLineCountHarnessTest {
         private const val MIN_SHAPE_GRID_ROWS = 2
 
         /**
-         * D89=A — 이 하니스가 실제로 측정·기록하는 18행(rowId) — `ChromeFontScaleLineCounts.table`
-         * 키 집합의 부분집합(손전사, R11). 나머지 9행은 [MANUAL_CAPTURE_ROW_IDS], 2행은
-         * [CONFIRMED_ROW_IDS] 로 분담한다. `ChromeFontScaleHarnessSourceDriftGateTest` 가 세
-         * 목록의 합집합이 표 키 집합 전체를 중복 없이 덮는지 대조한다.
+         * D89=A — 이 하니스가 실제로 측정·기록하는 12행(rowId) — `ChromeFontScaleLineCounts.table`
+         * 키 집합의 부분집합(손전사, R11). 나머지 9행은 [MANUAL_CAPTURE_ROW_IDS] 로 분담한다.
+         * 탭 밴드·DRAW 펜 타입 라벨은 아이콘 전용화(D5=A1·D4=A)로 census 밖(계급 B)이 돼 이
+         * 목록에서 빠졌다. `ChromeFontScaleHarnessSourceDriftGateTest` 가 두 목록의 합집합이
+         * 표 키 집합 전체를 중복 없이 덮는지 대조한다.
          */
         private val ANDROID_TEST_ROW_IDS = listOf(
-            "tabs.home", "tabs.draw",
             "draw.switch0.title", "draw.switch0.subtitle", "draw.switch4.title", "draw.switch4.subtitle",
-            "draw.pentype.pen", "draw.pentype.pressurePen", "draw.pentype.highlighter", "draw.pentype.eraser",
             "insert.shapeLineDash.solid", "insert.shapeLineDash.dash", "insert.shapeLineDash.dot",
             "insert.pageBreakButton", "insert.imageInsertButton",
             "insert.imageBorderDash.solid", "insert.imageBorderDash.dash",
@@ -1017,35 +961,16 @@ class ChromeFontScaleLineCountHarnessTest {
         )
 
         /**
-         * RT-1 확정 2행 — 이미 [GeometryCellProvenance.DEVICE_OBSERVED] 로 사용자 실기기 목시
-         * 관측 확정된 값(`tabs.insert`/`tabs.layout`). 이 하니스는 witness 축① 대조 기준으로
-         * 계속 계측·기록한다(D89 분담과 무관하게 항상 측정 — RT-1 fixture 가 이미 호스팅한다).
+         * 이미 [GeometryCellProvenance.DEVICE_OBSERVED] 로 확정된 행 — 현재는 공집합이다.
+         * 종전엔 `tabs.insert`/`tabs.layout` 2행이 witness 축① 대조 기준으로 RT-1 fixture 가
+         * 계속 계측하는 "이미 확정" 행이었으나, 탭 밴드가 아이콘 전용화(D5=A1)로 census 밖
+         * (계급 B)이 되며 그 두 행 자체가 `ChromeFontScaleLineCounts` 표에서 삭제됐다 — 확정
+         * 대상 자체가 없다. 향후 다른 행이 실기기 재관측만으로 사전 확정되면(androidTest 계측이
+         * 불가능한 행 등) 이 목록에 재유입될 수 있는 자리로 남긴다.
          */
-        private val CONFIRMED_ROW_IDS = listOf(
-            "tabs.insert", "tabs.layout"
-        )
-
-        /**
-         * `tabs.insert` witness 축① 대조 기준 — 실기기 재관측(SM-X910, density 280)으로 확인된
-         * fs 9토큰(80/90/100/108/115/130/150/170/200) 전건을 담는다(`ChromeFontScaleLineCounts`
-         * 표 `tabs.insert` 셀과 동일 원천 — LAYOUT 탭 라벨 줄수 캡처 세션에서 하니스 채취와 교차
-         * 일치 확인). Material3 `Tab` 은 라벨 슬롯에 좌우 16dp 패딩을 무조건 적용해 60dp 탭의
-         * 실효 라벨 폭이 28dp 로 좁아지고, `INSERT` 라벨은 fs=1.0 에서 `INS`/`ERT` 2줄로 wrap
-         * 되며 fs=1.15 에서는 `INS`/`ER`/`T` 3줄로 wrap 된다.
-         */
-        private val OBSERVED_INSERT_CURVE = mapOf(
-            80 to 2, 90 to 2, 100 to 2, 108 to 2, 115 to 3, 130 to 3, 150 to 3, 170 to 4, 200 to 5
-        )
-
-        /**
-         * `tabs.layout` witness 축① 대조 기준 — 실기기 재관측(SM-X910, density 280)으로 확인된
-         * fs 9토큰 전건을 담는다(`ChromeFontScaleLineCounts` 표 `tabs.layout` 셀과 동일 원천).
-         * `LAYOUT` 은 `INSERT` 와 같은 6자지만 글리프 advance 폭 합이 더 커(같은 28dp 실효 폭에서
-         * wrap 압력이 크다) fs=1.0/1.15 모두 `LAY`/`OU`/`T` 3줄로 wrap 된다 — `tabs.insert` 와
-         * 접힘 수가 서로 다르므로 별도 곡선으로 분리한다.
-         */
-        private val OBSERVED_LAYOUT_CURVE = mapOf(
-            80 to 2, 90 to 2, 100 to 3, 108 to 3, 115 to 3, 130 to 3, 150 to 4, 170 to 5, 200 to 6
+        private val CONFIRMED_ROW_IDS: List<String> = listOf(
+            // 공집합 — tabs.insert/tabs.layout 삭제로 확정 대상 자체가 없다. 향후 다른 행이
+            // 실기기 재관측만으로 사전 확정되면 여기 추가한다.
         )
 
         private const val GROUP_RT1 = "rt1"
@@ -1062,8 +987,9 @@ class ChromeFontScaleLineCountHarnessTest {
         private var originalFontScaleRaw: String? = null
 
         /**
-         * 축① 기준 곡선([OBSERVED_INSERT_CURVE]/[OBSERVED_LAYOUT_CURVE])이 성립하는 물리 밀도.
-         * lineCount 는 dp 폭과 글리프 advance 의 함수라 밀도가 다르면 wrap 경계가 달라진다.
+         * `ChromeFontScaleLineCounts` 표의 `DEVICE_OBSERVED`/`DEVICE_HARNESS` 곡선이 관측된
+         * 물리 밀도(SM-X910). lineCount 는 dp 폭과 글리프 advance 의 함수라 밀도가 다르면 wrap
+         * 경계가 달라진다.
          */
         private const val CALIBRATION_DENSITY_DPI = 280
 
@@ -1072,8 +998,8 @@ class ChromeFontScaleLineCountHarnessTest {
          * 셸 `settings get system font_scale` 로 읽어 저장한다. 이 시점 이후에만
          * [FontScaleShellMutationRule] 이 전역 값을 변이한다.
          *
-         * 같은 시점에 실행 기기의 물리 밀도가 축① 기준 곡선의 관측 밀도와 같은지 fail-loud 로
-         * 확인한다 — 다른 밀도에서 돌리면 정상 렌더인데도 축①이 RED 가 되므로, 실패 원인이
+         * 같은 시점에 실행 기기의 물리 밀도가 표 곡선의 관측 밀도와 같은지 fail-loud 로 확인한다
+         * — 다른 밀도에서 돌리면 정상 렌더인데도 곡선 단조성 대조가 RED 가 되므로, 실패 원인이
          * 밀도 차이임을 진단 문면으로 즉시 알린다.
          */
         @JvmStatic
@@ -1082,8 +1008,8 @@ class ChromeFontScaleLineCountHarnessTest {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val densityDpi = instrumentation.targetContext.resources.configuration.densityDpi
             check(densityDpi == CALIBRATION_DENSITY_DPI) {
-                "실행 기기의 물리 밀도(densityDpi=$densityDpi)가 축① 기준 곡선의 관측 밀도" +
-                    "($CALIBRATION_DENSITY_DPI)와 다르다 — 축① 정확값은 그 밀도 전용 관측이라 " +
+                "실행 기기의 물리 밀도(densityDpi=$densityDpi)가 표 곡선의 관측 밀도" +
+                    "($CALIBRATION_DENSITY_DPI)와 다르다 — 정확값은 그 밀도 전용 관측이라 " +
                     "다른 밀도에서는 정상 렌더도 불일치로 판정된다. 기준 곡선을 그 밀도로 " +
                     "재관측하거나 해당 밀도 기기에서 실행할 것."
             }
@@ -1117,16 +1043,15 @@ class ChromeFontScaleLineCountHarnessTest {
 
         /**
          * 계측 완료 후 단일 JSON 을 `getExternalFilesDir(null)` 에 기록한다(`adb pull` 대상).
-         * 완료성 검사(측정 대상 20행 — [CONFIRMED_ROW_IDS] 2 + [ANDROID_TEST_ROW_IDS] 18 —
+         * 완료성 검사(측정 대상 12행 — [CONFIRMED_ROW_IDS] 0 + [ANDROID_TEST_ROW_IDS] 12 —
          * × 9토큰 + positive control 4곡선 × 9토큰 + 축② 9×4 + 박스 높이 7슬롯([BOX_HEIGHT_SP_SLOT_IDS]
          * 5 + [BOX_HEIGHT_MULTILINE_ROW_IDS] 2) × 9토큰(전 슬롯 양수 — `boxHeightAllPositive`,
          * 미배치·미표시 상태에서 0 이 조용히 기록되는 결함 재발 방지) + 그리드 행 수 9토큰 +
-         * 측정 20행 전건의 곡선 단조 비감소 + [BOX_HEIGHT_SP_SLOT_IDS] 5슬롯 자신의 박스 높이
+         * 측정 12행 전건의 곡선 단조 비감소 + [BOX_HEIGHT_SP_SLOT_IDS] 5슬롯 자신의 박스 높이
          * 단조 비감소(`boxHeightSpSlotsNonDecreasing` — 단일 줄 고정 라벨이라 fs 증가에 박스
          * 높이가 줄어들 수 없다는 물리적 불변식, 스크롤 가시 영역 밖에서 0 이 아닌 축소값으로
          * 조용히 기록되는 결함을 잡는다) + 그리드 행 수 곡선 자신의 단조 비감소)를 통과하지
-         * 못하거나 witness 축①의 관측 9토큰(tabs.insert/tabs.layout 각) 중 하나라도 실패로
-         * 기록됐으면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지
+         * 못하면 JSON 을 기록하지 않고 즉시 실패한다(fail-loud — 부분/오염 산출물을 남기지
          * 않는다).
          */
         @JvmStatic
@@ -1143,10 +1068,9 @@ class ChromeFontScaleLineCountHarnessTest {
             }
             val axis2Complete = HarnessResults.continuousAxis.size == FS_TOKENS.size &&
                 HarnessResults.continuousAxis.values.all { it.size == WITNESS_SAMPLE_SPS.size }
-            // 곡선 단조 비감소는 측정 20행 전건에 적용한다 — 이 검사가 겨냥하는 Activity 재생성
-            // 경합(이전 fs 렌더가 섞임)은 tabs 2행뿐 아니라 group1~3 fixture 18행에서도 동일하게
-            // 발생하므로, 우주를 측정 대상 전건으로 두어야 그 fixture 에서만 일어난 경합이
-            // 무음 통과하지 않는다.
+            // 곡선 단조 비감소는 측정 12행 전건에 적용한다 — 이 검사가 겨냥하는 Activity 재생성
+            // 경합(이전 fs 렌더가 섞임)은 group1~3 fixture 어디서든 동일하게 발생하므로, 우주를
+            // 측정 대상 전건으로 두어야 그 fixture 에서만 일어난 경합이 무음 통과하지 않는다.
             val curvesNonDecreasing = measuredRowIds.all { rowId ->
                 val row = HarnessResults.lineCounts[rowId]
                 row != null && isLineCountCurveNonDecreasing(row, FS_TOKENS)
@@ -1183,7 +1107,7 @@ class ChromeFontScaleLineCountHarnessTest {
             check(
                 rowsComplete && controlsComplete && axis2Complete && curvesNonDecreasing &&
                     boxHeightComplete && boxHeightAllPositive && boxHeightSpSlotsNonDecreasing &&
-                    gridRowCountComplete && gridRowCountNonDecreasing && !HarnessResults.axis1Failed
+                    gridRowCountComplete && gridRowCountNonDecreasing
             ) {
                 "하니스 계측이 불완전하거나 교정 축이 실패했다 — JSON 을 기록하지 않는다. " +
                     "rowsComplete=$rowsComplete controlsComplete=$controlsComplete " +
@@ -1192,7 +1116,7 @@ class ChromeFontScaleLineCountHarnessTest {
                     "boxHeightSpSlotsNonDecreasing=$boxHeightSpSlotsNonDecreasing " +
                     "gridRowCountComplete=$gridRowCountComplete " +
                     "gridRowCountNonDecreasing=$gridRowCountNonDecreasing " +
-                    "axis1Failed=${HarnessResults.axis1Failed} axis2Verified=${HarnessResults.axis2Verified}"
+                    "axis2Verified=${HarnessResults.axis2Verified}"
             }
 
             val json = buildResultJson()
@@ -1232,10 +1156,6 @@ class ChromeFontScaleLineCountHarnessTest {
             sb.append("  },\n")
 
             sb.append("  \"witness\": {\n")
-            sb.append("    \"lineCountAxis\": {\n")
-            sb.append("      \"tabs.insert\": [${FS_TOKENS.joinToString(", ") { HarnessResults.lineCounts.getValue("tabs.insert").getValue(it).toString() }}],\n")
-            sb.append("      \"tabs.layout\": [${FS_TOKENS.joinToString(", ") { HarnessResults.lineCounts.getValue("tabs.layout").getValue(it).toString() }}]\n")
-            sb.append("    },\n")
             sb.append("    \"continuousAxisSpValuesDp\": {\n")
             WITNESS_SAMPLE_SPS.forEachIndexed { index, sp ->
                 val values = FS_TOKENS.joinToString(", ") { fsToken ->
@@ -1522,8 +1442,6 @@ private object HarnessResults {
     val boxHeightPx: MutableMap<String, MutableMap<Int, Int>> = mutableMapOf()
     val gridRowCount: MutableMap<Int, Int> = mutableMapOf()
 
-    @Volatile var axis1Attempted: Boolean = false
-    @Volatile var axis1Failed: Boolean = false
     @Volatile var axis2Verified: Boolean = false
 
     fun recordLineCount(rowId: String, fsToken: Int, count: Int) {
@@ -1536,11 +1454,6 @@ private object HarnessResults {
 
     fun recordContinuousAxis(fsToken: Int, sp: Double, measuredDp: Float) {
         continuousAxis.getOrPut(fsToken) { mutableMapOf() }[sp] = measuredDp
-    }
-
-    fun recordAxis1Result(fsToken: Int, ok: Boolean) {
-        axis1Attempted = true
-        if (!ok) axis1Failed = true
     }
 
     fun recordBoxHeight(slotId: String, fsToken: Int, heightPx: Int) {

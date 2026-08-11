@@ -204,13 +204,17 @@ class RowRecorderGeometryReferenceTest {
     }
 
     /**
-     * 탭 밴드 단일식 등가성 pin — `tabBandHeightDp` 의 산출이 lineCount 단계 하한 항을 함께
-     * 취하던 형태의 실행 결과(golden)와 fs 전 구간에서 정확히 같음을 확인하고, `tabs.*` 4행에서
-     * lineCount 단계 하한 항이 델타 항을 한 번도 넘지 못한다는 지배 관계 자체를 직접 단언한다
-     * (문면 주장이 아니라 기계 판정).
+     * 탭 밴드 단일식 등가성 pin — `tabBandHeightDp` 의 산출이 fs 전 구간에서 golden 값과
+     * 정확히 같음을 확인한다.
      *
-     * **golden 값은 하한 항을 포함한 형태의 실행 결과를 그대로 옮긴 독립 리터럴이다** — 현
-     * 산식으로 재유도하면(replica) 이 테스트는 "함수가 자기 자신과 같다"는 vacuous 대조가 된다.
+     * **golden 값은 실행 결과를 그대로 옮긴 독립 리터럴이다** — 현 산식으로 재유도하면
+     * (replica) 이 테스트는 "함수가 자기 자신과 같다"는 vacuous 대조가 된다.
+     *
+     * 탭 밴드가 아이콘 전용(D5=A1)으로 전환되며 `tabs.*` census 행이 소멸해, 종전에 함께
+     * 단언하던 "lineCount 단계 하한 항이 델타 항을 한 번도 넘지 못한다"는 지배 관계 판정은
+     * 술어 원천(`slot.lcRef`) 자체가 사라져 폐지한다 — `tabBandHeightDp` 는 이제 델타 항
+     * ([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP]) 단독으로 산출되고
+     * lineCount 계급 하한 항을 소비하지 않는다.
      *
      * 밴드 높이는 밀도를 인자로 받지 않아 값 자체가 밀도 불변이므로 대조 축은 9 fs 다 — 밀도를
      * 곱해 45조합으로 세면 서로 다른 9조합을 5회 반복한 결과를 커버리지로 과대 표시하게 된다.
@@ -236,33 +240,26 @@ class RowRecorderGeometryReferenceTest {
             val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
             assertWithMessage("fs=$fsToken 에서 tabBandHeightDp 가 golden 값과 다르다")
                 .that(bandHeight).isEqualTo(golden)
-
-            // 지배 관계 직접 판정 — lineCount 단계 하한 항이 델타 항을 넘는 fs 가 하나라도
-            // 생기면 단일식 형태가 더 이상 등가가 아니므로 여기서 먼저 RED 가 된다.
-            val maxLc = records.flatMap { it.texts }.maxOf { slot ->
-                ChromeFontScaleLineCounts.table.getValue(requireNotNull(slot.lcRef)).getValue(fsToken).lineCount
-            }
-            val byLcFloor = DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[maxLc - 1]
-            assertWithMessage(
-                "fs=$fsToken (lc=$maxLc) 에서 lineCount 단계 하한($byLcFloor)이 델타 항 산출($bandHeight)을 넘는다 — " +
-                    "단일식 형태가 더 이상 등가가 아니다"
-            ).that(byLcFloor).isAtMost(bandHeight)
             checked++
         }
         assertWithMessage("대조 fs 수(9)가 다르다").that(checked).isEqualTo(9)
     }
 
+    /**
+     * 탭 4개 레코드 각각이 텍스트 슬롯을 정확히 1개씩 보유하되, 그 `lcRef` 는 전부 `null` 임을
+     * 단언한다 — 탭이 아이콘 전용(D5=A1)으로 전환되며 census 텍스트-랩 성장 대상에서 빠졌다
+     * (계급 B, [ChromeFontScaleLineCounts] 의 `tabs.*` 4행은 이 배선 단절로 표에서 삭제됐다).
+     */
     @Test
-    fun `tabRow 4개 행의 lcRef 가 ChromeFontScaleLineCounts 표 rowId 와 정확히 대응한다`() {
+    fun `tabRow 4개 행은 각각 텍스트 슬롯 1개를 가지되 lcRef 는 전부 null 이다`() {
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.DRAW, recorderOut = { recorder = it })
 
+        assertThat(recorder!!.records).hasSize(4)
+        assertThat(recorder!!.records.map { it.texts.size }).containsExactly(1, 1, 1, 1)
         val lcRefs = recorder!!.records.flatMap { it.texts }.map { it.lcRef }
-        assertThat(lcRefs).containsExactly("tabs.home", "tabs.draw", "tabs.insert", "tabs.layout").inOrder()
-        for (lcRef in lcRefs) {
-            assertWithMessage("$lcRef 가 ChromeFontScaleLineCounts.table 에 없다")
-                .that(ChromeFontScaleLineCounts.table).containsKey(lcRef)
-        }
+        assertWithMessage("탭 4행의 lcRef 가 전부 null 이 아니다 — census 비대상(계급 B) 배선이 깨졌다")
+            .that(lcRefs.all { it == null }).isTrue()
     }
 
     // ===== centeredBlock(Library 빈 상태) =====
@@ -295,13 +292,13 @@ class RowRecorderGeometryReferenceTest {
     // ===== ChromeFontScaleLineCounts 표 대비 wiring 완전성 =====
 
     /**
-     * [ChromeFontScaleLineCounts.table] 의 29개 rowId 전부가 recorder wiring 어딘가에서 실제로
+     * [ChromeFontScaleLineCounts.table] 의 21개 rowId 전부가 recorder wiring 어딘가에서 실제로
      * 나타나는지 대조한다 — 표와 recorder wiring 은 서로 독립적으로 유지되는 별개 산출물이라
      * 이 대조는 진짜 커버리지 오라클이다(recorder 자신의 lcRef 목록을 표로 삼아 자기 자신과
      * 대조하는 tautology 가 아니다).
      */
     @Test
-    fun `ChromeFontScaleLineCounts 표 rowId 29종 전부가 recorder wiring 에 나타난다`() {
+    fun `ChromeFontScaleLineCounts 표 rowId 21종 전부가 recorder wiring 에 나타난다`() {
         val wiredLcRefs = mutableSetOf<String>()
 
         var tabRecorder: RowRecorder? = null
@@ -446,17 +443,18 @@ class RowRecorderGeometryReferenceTest {
     }
 
     private companion object {
-        /** [allChromeCensusRecords] 실행 결과의 계급 A 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
-        const val EXPECTED_A_COUNT = 18
+        /**
+         * [allChromeCensusRecords] 실행 결과의 계급 A 행 수 — 이 스위트 실행 결과를 그대로 옮겨
+         * 적은 값. 탭 밴드 4행(`tabRow` 의 개별 탭 레코드 4개)과 DRAW 펜 타입 세그먼트 1행이
+         * 아이콘 전용 미러(D5=A1·D4=A)로 `lcRef` 를 전부 잃어 계급 B 로 전환되며 18 → 13 으로
+         * 축소됐다.
+         */
+        const val EXPECTED_A_COUNT = 13
         /**
          * [allChromeCensusRecords] 실행 결과의 계급 B 행 수 — 이 스위트 실행 결과를 그대로
-         * 옮겨 적은 값. `shapeGrid()` 가 그리드 전체를 단일 성장 행으로 통합해(행별 별도
-         * 레코드 폐기 — F-4 세로 census 반영) census 컨테이너 INSERT×2 변형에서 각 1개씩
-         * 2개의 shapeGridRow 레코드가 사라져 41 → 39 로 축소됐다(요소 수 자체는 12 로 무변 —
-         * 레코드 수만 반씩 줄었다). `textFieldGrid()` 가 그리드 행당 단일 레코드(label+field
-         * 혼재)에서 label 행 + field 행 2레코드로 분해되며 39 → 41 로 증가했다(census 컨테이너
-         * LAYOUT 사용자 정의 여백 변형의 2그리드 행 × 신설 `textFieldGridLabelRow` 레코드 2개).
+         * 옮겨 적은 값. 위 계급 A → B 전환분 5행이 그대로 이 카운트로 넘어와 41 → 46 으로
+         * 증가했다(요소·레코드 총수는 무변 — 계급 분류만 이동했다).
          */
-        const val EXPECTED_B_COUNT = 41
+        const val EXPECTED_B_COUNT = 46
     }
 }

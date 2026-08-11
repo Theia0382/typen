@@ -170,13 +170,12 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         /**
          * CT-3 세로 상한(overflow·기점 상한) 검사를 면제하는 chrome-toolbar 하위 박스의 소속
          * 탭 마커 토큰 — 생성기가 emit 하는 `<section class="stage...">` 마커 클래스 중 이
-         * 두 토큰(`stage--tab-insert`/`stage--tab-layout`)을 가진 스테이지만 대상이다.
-         * INSERT/LAYOUT 탭은 실 앱 소스에 `verticalScroll` 이 있어(`InsertTab.kt:184` ·
-         * `LayoutTab.kt:72`) 실기기에서는 콘텐츠가 패널 예산을 넘으면 스크롤되고 잘리지
-         * 않는다 — 이 정적 목업은 스크롤을 재현하지 않아 flat 레이아웃이 예산을 넘는 것이
-         * 정상이므로, 그 하위 박스에 한해 검사를 면제한다(수평·기점 하한 검사는 전 탭·전
-         * 프로파일 유지). HOME/DRAW 탭은 실 소스에 스크롤이 없어 5밀도 전건 검사 대상으로
-         * 남는다.
+         * 세 토큰(`stage--tab-insert`/`stage--tab-layout`/`stage--tab-draw`)을 가진 스테이지만
+         * 대상이다. INSERT/LAYOUT/DRAW 탭은 실 앱 소스에 `verticalScroll` 이 있어(`InsertTab.kt:184` ·
+         * `LayoutTab.kt:72` · `DrawTab.kt:116`, D7=A) 실기기에서는 콘텐츠가 패널 예산을 넘으면
+         * 스크롤되고 잘리지 않는다 — 이 정적 목업은 스크롤을 재현하지 않아 flat 레이아웃이 예산을
+         * 넘는 것이 정상이므로, 그 하위 박스에 한해 검사를 면제한다(수평·기점 하한 검사는 전 탭·전
+         * 프로파일 유지). HOME 탭만 실 소스에 스크롤이 없어 5밀도 전건 검사 대상으로 남는다.
          *
          * 면제를 밀도 목록으로 인코딩하지 않는 이유 — 밀도 목록은 "스크롤 보유 탭"이라는 근본
          * 술어를 밀도로 간접 재부호화한 대리 표현이라 예산이 움직일 때마다 근본 술어와 독립적으로
@@ -186,7 +185,9 @@ class DesignPreviewContainmentGateTest : BaseTest() {
          * 들어 있지 않았다. 탭 정체성을 직접 술어로 삼으면 이 표류가 구조적으로 불가능해진다 —
          * 술어가 구체적 수치에 의존하지 않기 때문이다.
          */
-        private val SCROLLING_TAB_STAGE_MARKERS = setOf("stage--tab-insert", "stage--tab-layout")
+        private val SCROLLING_TAB_STAGE_MARKERS = setOf(
+            "stage--tab-insert", "stage--tab-layout", "stage--tab-draw"
+        )
 
         /**
          * 밀도별 프레임 폭(px) — 손계산(반올림 2자리 리터럴). 실제 emit 은 이 값을
@@ -254,7 +255,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
     }
 
     /**
-     * [stage] 가 실 소스에 `verticalScroll` 을 가진 탭(INSERT/LAYOUT)의 chrome 미러인지 —
+     * [stage] 가 실 소스에 `verticalScroll` 을 가진 탭(INSERT/LAYOUT/DRAW)의 chrome 미러인지 —
      * [stageMarkerClasses] 의 해당 인덱스가 [SCROLLING_TAB_STAGE_MARKERS] 토큰을 포함하는지로
      * 판별한다. gallery 스테이지는 chrome 마커 자체가 없어 항상 `false` 다.
      */
@@ -387,7 +388,7 @@ class DesignPreviewContainmentGateTest : BaseTest() {
 
     /**
      * CT-3 세로 상한(overflow) 검사를 면제할 [stage] 의 chrome-toolbar 하위 박스 집합 —
-     * [isScrollingTabStage] 가 `true` 인(INSERT/LAYOUT 탭 미러) chrome 스테이지에서만,
+     * [isScrollingTabStage] 가 `true` 인(INSERT/LAYOUT/DRAW 탭 미러) chrome 스테이지에서만,
      * `.chrome-toolbar` 최상위 박스의 후손(자신 제외)이 대상이다. 기점(top/실효y ≥ 0)·수평
      * 검사는 이 집합과 무관하게 전 탭·전 프로파일 유지된다.
      */
@@ -458,28 +459,29 @@ class DesignPreviewContainmentGateTest : BaseTest() {
     }
 
     @Test
-    fun `CT-3 면제 대상 탭 INSERT,LAYOUT 에서 chrome-toolbar 하위 박스가 실제로 면제된다`() {
+    fun `CT-3 면제 대상 탭 INSERT,LAYOUT,DRAW 에서 chrome-toolbar 하위 박스가 실제로 면제된다`() {
         // 면제 판별 술어(스크롤 보유 탭 마커 토큰)를 손계산 리터럴로 pin 한다 — 대상 집합이
-        // 정확히 이 두 토큰인지, 그리고 그 두 탭의 chrome 스테이지(전 밀도 5종)에서 면제
+        // 정확히 이 세 토큰인지, 그리고 그 세 탭의 chrome 스테이지(전 밀도 5종)에서 면제
         // 대상 박스가 실제로 1건 이상 존재하는지(면제 로직이 공집합으로 조용히 무력화되지
         // 않았는지) 확인한다.
-        assertThat(SCROLLING_TAB_STAGE_MARKERS).containsExactly("stage--tab-insert", "stage--tab-layout")
+        assertThat(SCROLLING_TAB_STAGE_MARKERS)
+            .containsExactly("stage--tab-insert", "stage--tab-layout", "stage--tab-draw")
         for (stage in chromeStages) {
             if (!isScrollingTabStage(stage)) continue
             val toolbarBoxes = stage.rootBoxes.filter { "chrome-toolbar" in it.classes }
-            if (toolbarBoxes.isEmpty()) continue // INSERT/LAYOUT 은 항상 toolbar 를 갖지만 대칭 방어
+            if (toolbarBoxes.isEmpty()) continue // INSERT/LAYOUT/DRAW 는 항상 toolbar 를 갖지만 대칭 방어
             assertWithMessage("${stageLabel(stage)} chrome-toolbar 하위 면제 대상 박스가 비어 있다")
                 .that(toolbarOverflowExemptBoxes(stage)).isNotEmpty()
         }
     }
 
     @Test
-    fun `CT-3 면제 근거인 verticalScroll 이 InsertTab,LayoutTab 실 소스에 존재한다`() {
+    fun `CT-3 면제 근거인 verticalScroll 이 InsertTab,LayoutTab,DrawTab 실 소스에 존재한다`() {
         // 면제가 "실코드 verticalScroll 보유 탭" 술어에 근거하므로, 그 근거 자체를 force-text
-        // 로 대조한다(doc-SSoT) — 판정 예산·조합 재산출이 아니라 InsertTab.kt/LayoutTab.kt
-        // 소스에 실제로 .verticalScroll( 호출이 존재하는지를 확인해, 면제가 죽은 가정(코드
-        // 변경으로 스크롤이 사라져도 조용히 GREEN 유지) 위에 서지 않도록 막는다. 경로는 Gradle
-        // Test 작업 디렉터리(모듈 루트) 기준 상대 경로다(선례
+        // 로 대조한다(doc-SSoT) — 판정 예산·조합 재산출이 아니라 InsertTab.kt/LayoutTab.kt/
+        // DrawTab.kt 소스에 실제로 .verticalScroll( 호출이 존재하는지를 확인해, 면제가 죽은
+        // 가정(코드 변경으로 스크롤이 사라져도 조용히 GREEN 유지) 위에 서지 않도록 막는다.
+        // 경로는 Gradle Test 작업 디렉터리(모듈 루트) 기준 상대 경로다(선례
         // [ChromeControlDimensionParityTest.CS1_editorScreenPanelWidthLiteralsAreUnique]).
         val insertTabSource = File(
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
@@ -492,6 +494,12 @@ class DesignPreviewContainmentGateTest : BaseTest() {
         ).readText()
         assertWithMessage("LayoutTab.kt 에 .verticalScroll( 호출이 없다 — CT-3 면제 근거 훼손")
             .that(layoutTabSource).contains(".verticalScroll(")
+
+        val drawTabSource = File(
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt"
+        ).readText()
+        assertWithMessage("DrawTab.kt 에 .verticalScroll( 호출이 없다 — CT-3 면제 근거 훼손(D7=A)")
+            .that(drawTabSource).contains(".verticalScroll(")
     }
 
     // ===== class 기하 테이블 — CSS drift pin (D24=A) =====

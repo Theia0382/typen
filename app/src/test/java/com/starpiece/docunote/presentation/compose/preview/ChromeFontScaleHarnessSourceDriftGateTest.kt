@@ -50,8 +50,13 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
         return match.groupValues[1].split(",").map { it.trim().toDouble() }
     }
 
+    /**
+     * `listOf(...)` 리터럴 블록을 파싱한다 — 선언 좌변에 명시 타입 애노테이션
+     * (`: List<String>`, 공집합 리터럴의 타입 추론용, `CONFIRMED_ROW_IDS` 선례)이 있어도
+     * 매치한다.
+     */
     private fun extractRowIdListLiteral(source: String, constantName: String): List<String> {
-        val match = Regex("""$constantName\s*=\s*listOf\(([\s\S]*?)\n {8}\)""").find(source)
+        val match = Regex("""$constantName\s*(?::\s*List<String>\s*)?=\s*listOf\(([\s\S]*?)\n {8}\)""").find(source)
             ?: error("하니스 소스에서 $constantName 리터럴 블록을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
         return Regex("\"([^\"]+)\"").findAll(match.groupValues[1]).map { it.groupValues[1] }.toList()
     }
@@ -64,23 +69,6 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
 
     private fun extractConfirmedRowIds(source: String): List<String> =
         extractRowIdListLiteral(source, "CONFIRMED_ROW_IDS")
-
-    /**
-     * `OBSERVED_INSERT_CURVE`/`OBSERVED_LAYOUT_CURVE`(`fsToken to lineCount` 쌍의 `mapOf(...)`
-     * 리터럴)를 파싱해 `Map<Int, Int>` 로 반환한다.
-     */
-    private fun extractObservedCurve(source: String, constantName: String): Map<Int, Int> {
-        val match = Regex("""$constantName\s*=\s*mapOf\(([^)]*)\)""").find(source)
-            ?: error("하니스 소스에서 $constantName 리터럴을 찾지 못했다 — 정규식 또는 선언 형태 이탈")
-        return Regex("""(\d+)\s*to\s*(\d+)""").findAll(match.groupValues[1])
-            .associate { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
-    }
-
-    private fun extractObservedInsertCurve(source: String): Map<Int, Int> =
-        extractObservedCurve(source, "OBSERVED_INSERT_CURVE")
-
-    private fun extractObservedLayoutCurve(source: String): Map<Int, Int> =
-        extractObservedCurve(source, "OBSERVED_LAYOUT_CURVE")
 
     /**
      * `EditorScreen.kt` 의 실 `ToolbarPanel` 호출부 `modifier = Modifier.width(NNN.dp)` 리터럴을
@@ -141,13 +129,14 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
     }
 
     @Test
-    fun `하니스 ANDROID_TEST_ROW_IDS 가 정확히 18행이다`() {
+    fun `하니스 ANDROID_TEST_ROW_IDS 가 정확히 12행이다`() {
         assertWithMessage(
-            "D89=A 는 androidTest 채취 대상을 18행으로 정한다 — 하니스 ANDROID_TEST_ROW_IDS 개수" +
+            "탭 밴드·DRAW 펜 타입 라벨 8행이 아이콘 전용화로 census 밖(계급 B)이 되며 androidTest " +
+                "채취 대상이 18행에서 12행으로 줄었다 — 하니스 ANDROID_TEST_ROW_IDS 개수" +
                 "(${extractAndroidTestRowIds(harnessSource).size}) 가 다르다"
         )
             .that(extractAndroidTestRowIds(harnessSource))
-            .hasSize(18)
+            .hasSize(12)
     }
 
     @Test
@@ -161,13 +150,19 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
     }
 
     @Test
-    fun `하니스 CONFIRMED_ROW_IDS 가 정확히 2행이다`() {
+    fun `하니스 CONFIRMED_ROW_IDS 가 공집합이다`() {
+        // 종전엔 tabs.insert/tabs.layout 2행이 witness 축① 대조 기준으로 RT-1 fixture 가
+        // 계속 계측하는 "이미 확정" 행이었다 — 탭 밴드가 아이콘 전용화(D5=A1)로 census 밖
+        // (계급 B)이 되며 그 두 행 자체가 표에서 삭제됐다. CONFIRMED_ROW_IDS 는 지금은
+        // 항상 공집합이며, 향후 다른 행이 실기기 재관측으로 "이미 확정" 상태에 진입하면
+        // (예: androidTest 계측이 불가능해 별도 사전 확정이 필요한 행) 재유입될 수 있는
+        // 자리로만 남긴다.
         assertWithMessage(
-            "이미 DEVICE_OBSERVED 로 확정된 행은 2행(tabs.insert, tabs.layout)이다 — 하니스" +
-                " CONFIRMED_ROW_IDS 개수(${extractConfirmedRowIds(harnessSource).size}) 가 다르다"
+            "하니스 CONFIRMED_ROW_IDS 가 공집합이 아니다(개수 ${extractConfirmedRowIds(harnessSource).size}) " +
+                "— tabs.insert/tabs.layout 삭제 이후 이미 확정된 행은 없다"
         )
             .that(extractConfirmedRowIds(harnessSource))
-            .hasSize(2)
+            .isEmpty()
     }
 
     @Test
@@ -198,57 +193,6 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
             .isEqualTo(ChromeFontScaleLineCounts.table.keys)
     }
 
-    /**
-     * 하니스 witness 축① 기준 곡선(`OBSERVED_INSERT_CURVE`/`OBSERVED_LAYOUT_CURVE`)이
-     * `ChromeFontScaleLineCounts.table` 의 `tabs.insert`/`tabs.layout` 셀과 tolerance 0 으로
-     * 일치하는지 대조한다. 하니스 소스 리터럴과 표 셀은 서로 다른 소스셋(androidTest/test)에
-     * 독립적으로 손전사돼 있어, 표가 후속에 정정되는데 하니스 리터럴이 그대로 남으면(또는 그
-     * 반대) 두 "실기기 truth" 표기가 무음으로 어긋난다 — 이 축이 그 이탈을 즉시 RED 로 잡는다.
-     * 두 곡선 모두 fs 9토큰(80/90/100/108/115/130/150/170/200) 전건을 담는다 — 전 토큰이 같은
-     * 실기기 캡처 세션에서 탭 라벨 줄수 판독으로 확정됐다(`ChromeFontScaleLineCounts.table`
-     * `tabs.insert`/`tabs.layout` KDoc 참고).
-     */
-    @Test
-    fun `하니스 witness 축① 기준 곡선이 ChromeFontScaleLineCounts 표 셀과 tolerance 0 으로 일치한다`() {
-        val insertCurve = extractObservedInsertCurve(harnessSource)
-        val layoutCurve = extractObservedLayoutCurve(harnessSource)
-        val expectedTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }.toSet()
-        assertWithMessage("OBSERVED_INSERT_CURVE 가 fs 9토큰 전건이 아니다")
-            .that(insertCurve.keys).isEqualTo(expectedTokens)
-        assertWithMessage("OBSERVED_LAYOUT_CURVE 가 fs 9토큰 전건이 아니다")
-            .that(layoutCurve.keys).isEqualTo(expectedTokens)
-
-        val insertTable = ChromeFontScaleLineCounts.table.getValue("tabs.insert")
-        val layoutTable = ChromeFontScaleLineCounts.table.getValue("tabs.layout")
-        for ((fsToken, lineCount) in insertCurve) {
-            assertWithMessage(
-                "하니스 OBSERVED_INSERT_CURVE[$fsToken]($lineCount) 이 표 tabs.insert[$fsToken]" +
-                    "(${insertTable.getValue(fsToken).lineCount}) 과 다르다 — witness 축① 손전사 이탈"
-            ).that(lineCount).isEqualTo(insertTable.getValue(fsToken).lineCount)
-        }
-        for ((fsToken, lineCount) in layoutCurve) {
-            assertWithMessage(
-                "하니스 OBSERVED_LAYOUT_CURVE[$fsToken]($lineCount) 이 표 tabs.layout[$fsToken]" +
-                    "(${layoutTable.getValue(fsToken).lineCount}) 과 다르다 — witness 축① 손전사 이탈"
-            ).that(lineCount).isEqualTo(layoutTable.getValue(fsToken).lineCount)
-        }
-    }
-
-    /**
-     * 자기검증 RED — 위장 주입으로 witness 축① 기준 곡선 대조가 실제 이탈을 검출하는지
-     * 확인한다(vacuous 방지).
-     */
-    @Test
-    fun `자기검증 - OBSERVED_INSERT_CURVE 위조 주입 시 표 대조가 이탈을 검출한다`() {
-                val forged = harnessSource.replaceFirst("100 to 2, 108 to 2", "100 to 9, 108 to 2")
-        val forgedCurve = extractObservedInsertCurve(forged)
-        assertWithMessage("위조 주입이 추출 로직에 반영되지 않았다 — 게이트가 vacuous 하다")
-            .that(forgedCurve).isNotEqualTo(extractObservedInsertCurve(harnessSource))
-        assertWithMessage("위조값이 표 셀과 우연히 일치한다 — 자기검증 무의미")
-            .that(forgedCurve.getValue(100))
-            .isNotEqualTo(ChromeFontScaleLineCounts.table.getValue("tabs.insert").getValue(100).lineCount)
-    }
-
     /** 자기검증 RED — 위장 주입으로 폭 추출 로직이 실제 값 변화를 검출하는지 확인한다(vacuous 방지). */
     @Test
     fun `자기검증 - 폭 리터럴 위조 주입 시 추출값이 실제 원본과 달라진다`() {
@@ -263,15 +207,16 @@ class ChromeFontScaleHarnessSourceDriftGateTest {
 
     /**
      * 자기검증 RED — 위장 주입으로 androidTest 행 ID 집합 대조가 실제 이탈을 검출하는지
-     * 확인한다(vacuous 방지). `"tabs.home"` 단독 리터럴은 파일 상단 KDoc JSON 스키마 예시에도
-     * 등장해 [String.replaceFirst] 가 그 예시를 먼저 위조할 위험이 있다 — `ANDROID_TEST_ROW_IDS`
-     * 선언에만 나타나는 선두열(`"tabs.home", "tabs.draw"`)로 대상을 좁혀 실제 선언을 위조한다.
+     * 확인한다(vacuous 방지). `"draw.switch0.title", "draw.switch0.subtitle"` 단독 조합은
+     * 파일 상단 KDoc JSON 스키마 예시에도 등장해 [String.replaceFirst] 가 그 예시를 먼저
+     * 위조할 위험이 있다 — `ANDROID_TEST_ROW_IDS` 선언에만 나타나는 전체 선두열(4개 항목
+     * 전부)로 대상을 좁혀 실제 선언만 위조한다.
      */
     @Test
     fun `자기검증 - androidTest 행 ID 위조 주입 시 합집합 대조가 이탈을 검출한다`() {
         val forged = harnessSource.replaceFirst(
-            "\"tabs.home\", \"tabs.draw\"",
-            "\"tabs.homeForged\", \"tabs.draw\""
+            "\"draw.switch0.title\", \"draw.switch0.subtitle\", \"draw.switch4.title\", \"draw.switch4.subtitle\",",
+            "\"draw.switch0.titleForged\", \"draw.switch0.subtitle\", \"draw.switch4.title\", \"draw.switch4.subtitle\","
         )
         val forgedUnion = (
             extractAndroidTestRowIds(forged) +

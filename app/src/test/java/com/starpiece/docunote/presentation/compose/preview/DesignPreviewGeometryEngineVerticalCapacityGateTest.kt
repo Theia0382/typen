@@ -151,8 +151,9 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
      * **실 검출 표면의 정직한 한정**: 이 가드는 `row.g == true`(성장 분류) 행만 순회한다 —
      * 성장 행 내부에서는 엔진 산식과 요구값 산식이 구조를 공유하므로, 이 축이 새로 증명하는
      * 것은 산식의 정당성이 아니라 **표 값이 GEO emit 에 정확히 실렸는지**다. 그 표
-     * (`ChromeFontScaleLineCounts`)는 이제 29행 전건이 실기기 원천으로 확정된 상태이고
-     * (screencap 직접 판독 11행 + 계측 하니스 18행), 이 가드는 그 확정 표와 typescale 변환
+     * (`ChromeFontScaleLineCounts`)는 이제 21행 전건이 실기기 원천으로 확정된 상태이고
+     * (screencap 직접 판독 9행 + 계측 하니스 12행 — 탭 밴드·DRAW 펜 타입 라벨 8행은
+     * 아이콘 전용화로 census 밖), 이 가드는 그 확정 표와 typescale 변환
      * (`DesignPreviewProfile.spToPx`)을 GEO emit 과 무관하게 독립 재호출해 대조한다 — 즉
      * 요구값 쪽 입력이 잠정 추정이 아니라 실측 truth 라서, emit 값 손상·표 오기재가 실기기
      * 기준으로 판정된다.
