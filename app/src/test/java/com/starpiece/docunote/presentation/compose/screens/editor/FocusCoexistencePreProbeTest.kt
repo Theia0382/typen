@@ -168,6 +168,7 @@ class FocusCoexistencePreProbeTest : BaseTest() {
                     currentPageSettings = PageSettings(),
                     onPageSettingsChanged = {},
                     onMarginPresetSelected = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

@@ -121,6 +121,7 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
                     onColorSelected = {},
                     onInputModeChanged = {},
                     onPenConfigChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

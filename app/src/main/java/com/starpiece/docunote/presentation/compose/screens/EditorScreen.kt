@@ -880,8 +880,9 @@ fun EditorScreen(
         imeFocusRequester.requestFocus()
     }
 
-    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. claim 생산자(편집형 필드 배선)는 아직
-    // 결선되지 않아 claims 는 항상 0 이다.
+    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 LayoutTab 의 사용자 정의 여백
+    // mm 필드(MarginTextField) — 4홉 콜백(MarginTextField→MarginInputFields→LayoutTab→
+    // ToolbarPanel→EditorScreen)으로 이 상태까지 상향된다(하단 ToolbarPanel 호출부 참조).
     val editableFocusClaimState = rememberEditableFocusClaimState()
 
     // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
@@ -1445,7 +1446,11 @@ fun EditorScreen(
                             )
                         }
                         fingerAsPenEnabled = enabled
-                    }
+                    },
+
+                    // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가
+                    //   4홉으로 상향한 claim 을 SSoT([editableFocusClaimState])에 반영한다.
+                    onFocusClaimChanged = editableFocusClaimState::onClaimChanged
                 )
             }
 
@@ -1633,16 +1638,16 @@ internal fun applyEditableFocusClaimDelta(current: Int, focused: Boolean): Int =
 /**
  * IME 기본 focus 소유자(invisible BasicTextField)가 focus 를 재획득(reclaim)해야 하는가.
  *
- * [editableFocusClaims] 축은 아직 반영되지 않는다 — 판정은 `!imeHasFocus` 단독이며, 이는
- * 조건화 이전(무조건 재요청)과 동등한 behavior-preserving 판정이다. 편집형 필드가 양보
- * claim 을 쥐고 있어도 이 단계에서는 재요청이 억제되지 않는다.
+ * 편집형 필드(양보 claim 보유자)가 focus 를 쥐고 있는 동안은 재요청을 억제한다 —
+ * `editableFocusClaims == 0` 이 아니면 편집형 보유자가 있다는 뜻이므로 재요청하지 않는다.
+ * 비편집 위젯(앵커·IconButton·Tab traversal 등)은 claim 을 걸지 않으므로, 그 경로는 오늘과
+ * 동일하게 즉시 회수된다(순수 협착 — 편집형 외 전 경로 무변경).
  *
  * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
- * @param editableFocusClaims 편집형 필드의 양보 claim 카운터 (본 판정 단계에서는 결과에 영향을 주지 않는다).
+ * @param editableFocusClaims 편집형 필드의 양보 claim 카운터. 0 이 아니면 재요청을 억제한다.
  */
-@Suppress("UNUSED_PARAMETER")
 internal fun shouldReclaimImeFocus(imeHasFocus: Boolean, editableFocusClaims: Int): Boolean =
-    !imeHasFocus
+    !imeHasFocus && editableFocusClaims == 0
 
 /**
  * 키를 편집형 보유자(양보 claim 을 쥔 필드)에게 통과시켜야 하는가.

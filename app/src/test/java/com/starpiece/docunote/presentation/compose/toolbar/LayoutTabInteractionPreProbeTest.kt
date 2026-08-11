@@ -115,6 +115,7 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
                     currentPageSettings = settings,
                     onPageSettingsChanged = onChanged,
                     onMarginPresetSelected = onPresetSelected,
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

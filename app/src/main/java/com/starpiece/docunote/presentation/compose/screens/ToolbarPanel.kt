@@ -92,6 +92,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *   단순 중계. `null` 은 명시 의도 미주입(파생 판정만 사용)
  * @param onMarginPresetSelected 여백 프리셋 선택 콜백 (LAYOUT 탭용) — [LayoutTab] 파라미터
  *   단순 중계
+ * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호 (LAYOUT 탭용)
+ *   — [LayoutTab] 파라미터 단순 중계. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
@@ -126,6 +128,7 @@ fun ToolbarPanel(
     onPageSettingsChanged: (PageSettings) -> Unit = {},
     selectedMarginPreset: MarginPreset? = null,
     onMarginPresetSelected: (MarginPreset) -> Unit = {},
+    onFocusClaimChanged: (Boolean) -> Unit,
     // DrawTab Section 0 Switch — fingerAsPenEnabled cascading
     fingerAsPenEnabled: Boolean = false,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
@@ -217,6 +220,7 @@ fun ToolbarPanel(
                     onPageSettingsChanged = onPageSettingsChanged,
                     selectedMarginPreset = selectedMarginPreset,
                     onMarginPresetSelected = onMarginPresetSelected,
+                    onFocusClaimChanged = onFocusClaimChanged,
                     modifier = Modifier.fillMaxWidth()
                 )
         }
@@ -243,7 +247,8 @@ fun ToolbarPanelPreview() {
             onAlignmentChanged = {},
             onColorSelected = {},
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -267,7 +272,8 @@ fun ToolbarPanelDarkPreview() {
             onAlignmentChanged = {},
             onColorSelected = {},
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

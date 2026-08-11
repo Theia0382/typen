@@ -16,7 +16,7 @@ import org.junit.Test
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
  * | **C-6a** | 두 순열(A-false→B-true / B-true→A-false) net 보존, 이중 release, 음수 하한 | [applyEditableFocusClaimDelta] 결정론 (R3) |
- * | **C-6e** | [shouldReclaimImeFocus] 진리표 4조합 | 이 Stage 에서 `editableFocusClaims` 축이 결과에 영향을 주지 않음이 그대로 드러난다(Stage 5→6 전환의 2차 증거) |
+ * | **C-6e** | [shouldReclaimImeFocus] 진리표 4조합 | `imeHasFocus=false` 이면 `editableFocusClaims` 축이 결과를 가른다(claims=0→true, claims=1→false — Stage 5→6 전환의 2차 증거) |
  */
 class EditableFocusClaimTest : BaseTest() {
 
@@ -80,13 +80,14 @@ class EditableFocusClaimTest : BaseTest() {
     }
 
     /**
-     * IME 필드가 focus 를 잃으면(imeHasFocus=false), 이 Stage 에서는 `editableFocusClaims` 축을
-     * 무시하므로 claims 값과 무관하게 재획득이 발화한다(true) — Stage 6 에서 `claims == 0`
-     * 조건이 더해지면 claims=1 조합만 false 로 반전된다(Stage 5→6 전환의 2차 증거).
+     * IME 필드가 focus 를 잃으면(imeHasFocus=false), `editableFocusClaims` 축이 결과를 가른다 —
+     * claims=0(편집형 보유자 없음)이면 재획득이 발화(true)하고, claims=1(편집형 보유자가
+     * 양보 claim 을 쥠)이면 재요청이 억제된다(false, Stage 5→6 전환의 2차 증거 — Stage 5
+     * 시점에는 이 조합도 true 였다).
      */
     @Test
-    fun c6e_imeLosesFocus_reclaimsRegardlessOfClaims_inThisStage() {
+    fun c6e_imeLosesFocus_reclaimsOnlyWhenNoClaims() {
         assertThat(shouldReclaimImeFocus(imeHasFocus = false, editableFocusClaims = 0)).isTrue()
-        assertThat(shouldReclaimImeFocus(imeHasFocus = false, editableFocusClaims = 1)).isTrue()
+        assertThat(shouldReclaimImeFocus(imeHasFocus = false, editableFocusClaims = 1)).isFalse()
     }
 }

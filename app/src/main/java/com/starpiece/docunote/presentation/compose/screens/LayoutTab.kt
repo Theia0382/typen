@@ -21,6 +21,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,9 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onMarginPresetSelected 여백 드롭다운에서 프리셋을 선택했을 때 상향되는 이벤트.
  *   [MarginPreset.CUSTOM] 선택을 포함해 모든 선택에서 발화하며, 값 변경(
  *   [onPageSettingsChanged])과 독립적으로 상태만 알린다.
+ * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호. 필드가
+ *   focus 를 획득/상실(또는 dispose)할 때마다 발화하며, 호출부(EditorScreen)까지 4홉으로
+ *   상향돼 IME 기본 focus 소유자의 조건부 재획득 판정([shouldReclaimImeFocus])을 구동한다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +92,7 @@ fun LayoutTab(
     onPageSettingsChanged: (PageSettings) -> Unit,
     selectedMarginPreset: MarginPreset? = null,
     onMarginPresetSelected: (MarginPreset) -> Unit = {},
+    onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -201,7 +206,8 @@ fun LayoutTab(
                             )
                         )
                     )
-                }
+                },
+                onFocusClaimChanged = onFocusClaimChanged
             )
         }
     }
@@ -426,11 +432,14 @@ private fun MarginPresetDropdown(
  * @param onMarginsChanged 4면 mm 커밋 값을 EMU 로 상향하는 콜백. 전달값은 이미 편집 면
  *   clamp([clampSingleMarginEmu], ⓐ)를 거친 값이며, 호출부(copy 직전)의 공통 헬퍼
  *   ([clampMarginsToPageSize])가 최종 관문이다 — 본 콜백은 두 단계 사이의 중간 계약이다.
+ * @param onFocusClaimChanged 4면 필드 공유 — 어느 필드든 focus 획득/상실(또는 dispose)마다
+ *   발화하는 편집형 양보(claim) 신호. [LayoutTab] 로 그대로 상향한다.
  */
 @Composable
 private fun MarginInputFields(
     currentPageSettings: PageSettings,
-    onMarginsChanged: (leftEmu: Long, topEmu: Long, rightEmu: Long, bottomEmu: Long) -> Unit
+    onMarginsChanged: (leftEmu: Long, topEmu: Long, rightEmu: Long, bottomEmu: Long) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit
 ) {
     val margins = currentPageSettings.margins
     val pageSize = currentPageSettings.pageSize
@@ -468,6 +477,7 @@ private fun MarginInputFields(
                     )
                     onMarginsChanged(margins.left, emu, margins.right, margins.bottom)
                 },
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
             )
             MarginTextField(
@@ -482,6 +492,7 @@ private fun MarginInputFields(
                     )
                     onMarginsChanged(margins.left, margins.top, margins.right, emu)
                 },
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -501,6 +512,7 @@ private fun MarginInputFields(
                     )
                     onMarginsChanged(emu, margins.top, margins.right, margins.bottom)
                 },
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
             )
             MarginTextField(
@@ -515,20 +527,31 @@ private fun MarginInputFields(
                     )
                     onMarginsChanged(margins.left, margins.top, emu, margins.bottom)
                 },
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
+/**
+ * 여백 mm 편집 필드 — 편집형 양보(claim) 신호의 생산자.
+ *
+ * focus 획득/상실마다 [onFocusClaimChanged] 를 발화해(획득=true/상실=false, 실제 전이에서만
+ * — `claiming` 대조로 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다.
+ * `DisposableEffect` 는 focus 를 쥔 채 필드가 컴포지션에서 이탈(LAYOUT 탭 이탈 등)해도
+ * claim 이 stale 로 남지 않도록 release 를 보증한다.
+ */
 @Composable
 private fun MarginTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
     onCommit: () -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var claiming by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = { newValue ->
@@ -541,11 +564,18 @@ private fun MarginTextField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier.onFocusChanged { focusState ->
+            if (focusState.isFocused != claiming) {
+                claiming = focusState.isFocused
+                onFocusClaimChanged(focusState.isFocused)
+            }
             if (!focusState.isFocused) {
                 onCommit()
             }
         }
     )
+    DisposableEffect(Unit) {
+        onDispose { if (claiming) onFocusClaimChanged(false) }
+    }
 }
 
 // ===== 유틸리티 — EMU ↔ mm 변환 + D3 clamp (PageSettings.copy 방어) =====
@@ -644,7 +674,8 @@ fun LayoutTabDefaultPreview() {
     DocunoteTheme {
         LayoutTab(
             currentPageSettings = PageSettings(),
-            onPageSettingsChanged = {}
+            onPageSettingsChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -655,7 +686,8 @@ fun LayoutTabDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         LayoutTab(
             currentPageSettings = PageSettings(),
-            onPageSettingsChanged = {}
+            onPageSettingsChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

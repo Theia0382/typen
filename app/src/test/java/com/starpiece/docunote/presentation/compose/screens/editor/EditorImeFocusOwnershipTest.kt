@@ -37,42 +37,48 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * IME 필드 durable focus 소유자 계약 Robolectric 노드 테스트 — 하드웨어 키보드 IME 우회 회귀 게이트.
+ * IME 기본 focus 소유자의 조건부 재획득(reclaim) 계약 Robolectric 노드 테스트 — 하드웨어
+ * 키보드 IME 우회 회귀 게이트.
  *
  * EditorScreen 의 편집 focus 배선(축2)을 축소 재현한다 — 공통 조상 `Box.onPreviewKeyEvent` 아래
- * focus 에 참여하지 않는 Row 와, **유일 focusable + durable focus 소유자**인 invisible
- * BasicTextField(`imeFocusRequester`)를 sibling 으로 둔다. 배선은 production 과 동형이다:
- * `LaunchedEffect(Unit)` 가 first composition 에 focus 를 점유하고, `.onFocusChanged` → `imeHasFocus`
- * state → `LaunchedEffect(imeHasFocus)` 가 transient focus 상실 시 자동 재요청한다.
+ * focus 에 참여하지 않는 Row 와, **IME 기본 focus 소유자**인 invisible BasicTextField
+ * (`imeFocusRequester`)를 sibling 으로 둔다. 배선은 production 과 동형이다: `LaunchedEffect(Unit)`
+ * 가 first composition 에 focus 를 점유하고, `.onFocusChanged` → `imeHasFocus` state 와 편집형
+ * 양보(claim) 카운터가 함께 [shouldReclaimImeFocus] 판정을 구동해, transient focus 상실 시
+ * (편집형 양보 claim 이 없는 한) 자동 재요청한다.
  *
- * # 검증 시나리오
+ * # 검증 시나리오 (본 헬퍼 — 경쟁 focusable 부재, claims 항상 0)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
- * | **I-1** | first composition 후 focus 소유자 | IME 필드 `assertIsFocused()` (유일 focusable → 결정론) |
+ * | **I-1** | first composition 후 focus 소유자 | IME 필드 `assertIsFocused()` (경쟁 claim 보유자 부재 → 결정론) |
  * | **I-1b** | `clearFocus()` 로 transient 상실 후 | 자동 재요청 path 가 IME 필드 focus 회복 |
  * | **I-3** | `onTapDispatched` 재요청 경로(`imeFocusRequester.requestFocus()`) 직접 호출 후 | IME 필드 focus 지속 (idempotent) |
  *
+ * 경쟁 편집형 focusable(양보 claim 보유자)이 동거하는 시나리오는 하단 C-1~C-7 이 별도로
+ * 검증한다 — [setCoexistenceFocusRegime] 참조.
+ *
  * # pre-fix RED 프로토콜 (관측된 RED)
  *
- * pre-fix 배선(Row 가 유일 focusable + auto re-request, IME 필드는 tap 시에만 focus 요청)을 미러한
- * 노드에서 [I-1] 의 `assertIsFocused(ime)` 를 실행하면 Row 가 focus 를 쥐고 IME 필드는 focus 가
- * 없어 RED 가 관측된다 (Worklog 기록). 축2(IME 필드 유일 focusable + first-composition 요청) 적용
- * 후 GREEN. UDQ-1=A 로 focusable 노드가 IME 필드 하나뿐이므로 `assertIsFocused()` 는 결정론적이다
- * (Row-vs-IME 재탈취 race 부재).
+ * pre-fix 배선(Row 가 focus 에 참여하고 auto re-request, IME 필드는 tap 시에만 focus 요청)을
+ * 미러한 노드에서 [I-1] 의 `assertIsFocused(ime)` 를 실행하면 Row 가 focus 를 쥐고 IME 필드는
+ * focus 가 없어 RED 가 관측된다 (Worklog 기록). first-composition 요청 적용 후 GREEN. 본
+ * 헬퍼는 경쟁 편집형 claim 보유자를 두지 않으므로 `assertIsFocused()` 는 결정론적이다(재탈취
+ * race 부재) — claim 보유자가 있는 경합 상태는 C-1~C-7 이 별도로 검증한다.
  *
  * # 자동 게이트 범위와 한계
  *
- * 본 테스트는 production `EditorScreen`(imeFocusRequester 유일 focusable + `LaunchedEffect(Unit)`
- * first-composition 요청 + `.onFocusChanged` → imeHasFocus → `LaunchedEffect(imeHasFocus)` 재요청)
- * focus 배선을 손으로 재선언한 **구조 미러**이지 실 `EditorScreen` 노드가 아니다. 따라서 production
- * 이 유일-focusable 불변식을 실제로 인스턴스화하는지(구조 회귀: Row 가 `focusable` 을 재획득해
- * sole-focusable 이 깨지거나 `LaunchedEffect(imeHasFocus)` 재획득 결선이 삭제되는 UDQ-1=A 역행)는
- * 본 미러가 포착하지 못하고, 실기기 manual(M-4) + 자매 [CtrlShortcutRoutingReachabilityTest] 가
- * 이연한 구조 회귀 게이트(device/CI)가 담당한다 — 자매 reachability 테스트의 정직 공개와 대칭이다.
- * 본 미러가 봉인하는 것은 '유일 focusable + first-composition 요청 + 상실 시 재요청' 배선 패턴이
- * durable focus 를 산출한다는 **패턴 유효성**뿐이다. bare-key 판정/command 매핑 회귀 넷은
- * [resolveBareKeyRoute] SSoT 에 바인딩된 U-1(BareKeyRouteResolverTest)이 담당한다.
+ * 본 테스트는 production `EditorScreen`([ImeFocusReclaimEffect]·[rememberEditableFocusClaimState]
+ * host + `LaunchedEffect(Unit)` first-composition 요청 + `.onFocusChanged` → imeHasFocus →
+ * 조건부 재획득) focus 배선을 손으로 재선언한 **구조 미러**이지 실 `EditorScreen` 노드가 아니다.
+ * 재획득 결선·판정 함수 자체는 production 심볼을 그대로 host 하므로 판정 로직의 replica
+ * drift 는 없으나, production `EditorScreen` 트리 자체의 구조 배선(Row 가 실제로 focus 에
+ * 미참여하는지 등)은 본 미러가 포착하지 못하고, 실기기 manual(M-4) + 자매
+ * [CtrlShortcutRoutingReachabilityTest] 가 이연한 구조 회귀 게이트(device/CI)가 담당한다 —
+ * 자매 reachability 테스트의 정직 공개와 대칭이다. 본 미러가 봉인하는 것은 'first-composition
+ * 요청 + 상실 시 조건부 재요청' 배선 패턴이 IME 기본 focus 소유자를 산출한다는 **패턴 유효성**
+ * 뿐이다. bare-key 판정/command 매핑 회귀 넷은 [resolveBareKeyRoute] SSoT 에 바인딩된
+ * U-1(BareKeyRouteResolverTest)이 담당한다.
  *
  * `LaunchedEffect` 재요청의 스케줄/승자 타이밍 충실도, 그리고 실 tap→gesture→onTapDispatched 종단
  * 경로는 Robolectric 이 실 pointer/IMM 을 구동하지 못하므로 manual(M-4)로 잔여한다. 본 노드
@@ -88,7 +94,8 @@ class EditorImeFocusOwnershipTest : BaseTest() {
     private val imeTag = "ime"
 
     /**
-     * 축2 post-fix 배선 미러 — IME 필드가 유일 focusable + durable focus 소유자.
+     * 축2 post-fix 배선 미러 — 경쟁 편집형 claim 보유자가 없는 상태에서 IME 필드가 기본
+     * focus 소유자.
      *
      * FocusRequester 와 FocusManager 를 캡처하여 테스트가 재요청(I-3) / clearFocus(I-1b) 를 구동할
      * 수 있게 한다. `ComposeContentTestRule.setContent` 는 테스트당 1회만 허용되므로 각 @Test 가
@@ -129,7 +136,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
                 // Row — focus 에 참여하지 않는다 (focusRequester / focusable 미보유).
                 Row(modifier = Modifier.fillMaxSize()) {}
 
-                // 유일 focusable + durable focus 소유자.
+                // 경쟁 claim 보유자 부재 상태의 IME 기본 focus 소유자.
                 BasicTextField(
                     value = TextFieldValue(""),
                     onValueChange = {},
@@ -151,7 +158,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         val focusManager: FocusManager,
     )
 
-    /** I-1: first composition 후 IME 필드가 focus 소유자다 (유일 focusable → 결정론). */
+    /** I-1: first composition 후 IME 필드가 focus 소유자다 (경쟁 claim 보유자 부재 → 결정론). */
     @Test
     fun i1_firstComposition_imeFieldIsFocusOwner() {
         setPostFixFocusRegime()
@@ -207,19 +214,18 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      *
      * 재획득 결선은 production [ImeFocusReclaimEffect]·[rememberEditableFocusClaimState] 를
      * 그대로 host 한다(결선 재선언 0). victim 의 `onFocusChanged` 는 claim SSoT
-     * (`EditableFocusClaimState.onClaimChanged`)를 **직접** 호출한다 — 이 Stage 는 아직
-     * production 4홉 배관(`MarginTextField`→…→`EditorScreen`)을 갖추지 않았으므로, 하네스가
-     * claim 생산자 역할을 대신하되 집계·판정 자체는 production 심볼에 위임한다.
-     *
-     * [shouldReclaimImeFocus] 가 이 Stage 에서 `editableFocusClaims` 축을 무시하므로(KDoc
-     * 명시), victim 이 claim 을 걸어도 재획득이 억제되지 않는다 — [c1_victimFocusClaim_isRetained]
-     * 의 pre-fix RED 근거다.
+     * (`EditableFocusClaimState.onClaimChanged`)를 **직접** 호출한다 — 최소 동거 트리(1차
+     * 하네스, P30)는 claim 생산자(`MarginTextField`→…→`EditorScreen` 4홉 배관)의 실 배선과
+     * 무관하게 재획득 판정 로직 자체를 검증하는 것이 목적이므로, production 4홉 배관을 통하지
+     * 않고 claim SSoT 를 직접 조작한다 — 4홉 배관 자체의 무단선은 2차 통합 하네스
+     * (`MarginFocusClaimIntegrationTest`, C-5/C-5b)가 별도로 검증한다.
      */
     private fun setCoexistenceFocusRegime(): CoexistenceFocusHandles {
         lateinit var imeRequester: FocusRequester
         lateinit var victimRequester: FocusRequester
         lateinit var victim2Requester: FocusRequester
         lateinit var nonEditableRequester: FocusRequester
+        lateinit var focusManager: FocusManager
         composeRule.setContent {
             val requester = remember { FocusRequester() }
             imeRequester = requester
@@ -229,6 +235,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
             victim2Requester = victim2
             val nonEditable = remember { FocusRequester() }
             nonEditableRequester = nonEditable
+            focusManager = LocalFocusManager.current
 
             var imeHasFocus by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { requester.requestFocus() }
@@ -286,7 +293,9 @@ class EditorImeFocusOwnershipTest : BaseTest() {
             }
         }
         composeRule.waitForIdle()
-        return CoexistenceFocusHandles(imeRequester, victimRequester, victim2Requester, nonEditableRequester)
+        return CoexistenceFocusHandles(
+            imeRequester, victimRequester, victim2Requester, nonEditableRequester, focusManager
+        )
     }
 
     private data class CoexistenceFocusHandles(
@@ -294,17 +303,20 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         val victimRequester: FocusRequester,
         val victim2Requester: FocusRequester,
         val nonEditableRequester: FocusRequester,
+        val focusManager: FocusManager,
     )
 
     /**
      * C-1 — victim(편집형, claim 보유자)이 focus 를 얻으면 그 focus 를 유지해야 한다(AC-1 본체).
      *
-     * # pre-fix RED (AC-3 — 전환 주체는 Stage 6 의 production `shouldReclaimImeFocus` 1행)
+     * # pre-fix RED → post-fix GREEN (AC-3)
      *
-     * 이 Stage 의 [shouldReclaimImeFocus] 는 `editableFocusClaims` 축을 무시하므로
+     * Stage 5 시점의 [shouldReclaimImeFocus] 는 `editableFocusClaims` 축을 무시했으므로
      * (`!imeHasFocus` 단독), victim 이 focus 를 얻어 IME 필드가 focus 를 잃는 순간 재획득이
-     * 무조건 발화해 IME 필드가 focus 를 되빼앗는다 — victim 은 focus 를 "유지"하지 못하고 RED.
-     * 관측된 실패 메시지 원문은 Stage 5 Implementation Worklog 에 채록한다.
+     * 무조건 발화해 IME 필드가 focus 를 되빼앗았다 — victim 은 focus 를 "유지"하지 못하고 RED
+     * (관측된 실패 메시지 원문은 Stage 5 Implementation Worklog 에 채록). Stage 6 에서
+     * [shouldReclaimImeFocus] 판정식에 `&& editableFocusClaims == 0` 한 항이 더해져(전환
+     * 주체 = production 1행) GREEN 으로 전환됐다.
      */
     @Test
     fun c1_victimFocusClaim_isRetained() {
@@ -365,5 +377,44 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         composeRule.runOnIdle { handles.imeRequester.requestFocus() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    /**
+     * C-2 — victim 이 focus 를 쥔 상태에서 claim 이 해제되면(`clearFocus()` — `onFocusChanged(false)`
+     * → claim -1) IME 필드가 자동으로 focus 를 회수한다. 편집형 양보(claim) 상태에서 IME 기본
+     * 소유자로 자동 복귀함을 봉인한다(R1 — claim 해제 전이에서 재요청이 발화하지 않아 focus
+     * 무보유 상태가 영구화되는 위험의 반증).
+     */
+    @Test
+    fun c2_claimReleaseWhileVictimFocused_recoversImeOwnership() {
+        val handles = setCoexistenceFocusRegime()
+
+        composeRule.runOnIdle { handles.victimRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(victimTag).assertIsFocused()
+
+        composeRule.runOnIdle { handles.focusManager.clearFocus(force = true) }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    /**
+     * C-7 — victim 이 focus 를 얻은 뒤 idle 을 반복해도 재탈취(ping-pong)가 재발하지 않는다
+     * (R2 — 208 steal-back loop 비부활 봉인. §2.1.6 비부활 3논거 — 술어는 자기 결과로
+     * 반전하지 않고, claim 은 재요청과 무관한 사용자 조작으로만 변한다).
+     */
+    @Test
+    fun c7_repeatedIdleAfterVictimFocus_noReclaimPingPong() {
+        val handles = setCoexistenceFocusRegime()
+
+        composeRule.runOnIdle { handles.victimRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(victimTag).assertIsFocused()
+
+        repeat(5) {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(victimTag).assertIsFocused()
+        }
     }
 }

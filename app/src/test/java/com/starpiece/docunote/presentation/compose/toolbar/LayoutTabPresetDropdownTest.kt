@@ -157,6 +157,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     },
                     selectedMarginPreset = preset,
                     onMarginPresetSelected = { preset = it },
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -226,6 +227,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                 LayoutTab(
                     currentPageSettings = PageSettings(),
                     onPageSettingsChanged = { rawInvocations += it },
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -557,6 +559,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     onPageSettingsChanged = { settings = it },
                     selectedMarginPreset = preset,
                     onMarginPresetSelected = { preset = it },
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
