@@ -213,7 +213,7 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  *   (StateFlow<ShapeStyle>) 를 EditorScreen 안에서 직접 [collectAsState] 로 collect 한다 —
  *   [PenConfig] hoist sibling pattern (currentPenConfig hoist + onPenConfigChanged
  *   결선) 과 동일 UDF pattern 을 적용한다. ShapeViewModel = state owner /
- *   EditorScreen = collect site / [ToolbarPanel] = stateless presenter / [InsertTab] = selected
+ *   EditorScreen = collect site / [ToolbarPanel] = stateless presenter / `InsertTab` = selected
  *   비교 site.
  *
  * - **ToolbarPanel default 보존 + 호출 site effective cascading**:
@@ -254,7 +254,7 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  *   상태가 없어 Shape 의 NEXT_DRAW 등가물이 부재 — emit↔deselect race 방어 분기).
  *   패널 표시값 (`panelImageStyle`) 도 같은 [selectedImageElement] collect 값에서
  *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립하며,
- *   `panelImageStyle` 의 non-null 자체가 [InsertTab] 의 Image 테두리 섹션 전환 게이트다.
+ *   `panelImageStyle` 의 non-null 자체가 `InsertTab` 의 Image 테두리 섹션 전환 게이트다.
  *
  * - **이미지 삽입 targetPageId helper**:
  *   [resolveTargetPageIdForOverlay] helper 가 이미지 삽입 위치(cursor.pageId 우선 + 첫
@@ -271,7 +271,7 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  * # IME 결선
  *
  * - **TapToMoveCursorLayer onTapDispatched**:
- *   EditorCanvas 호출 site 의 [onTapDispatched] callback 본문에서 invisible BasicTextField 의
+ *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 invisible BasicTextField 의
  *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
  *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
  *   (imeFocusRequester 는 이미 durable focus 소유자이므로 재요청은 idempotent 이며,
@@ -296,11 +296,11 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  *
  * # callback dispatch + Snackbar + formattingState
  *
- * - ToolbarPanel 의 텍스트 서식 4 callback
- *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
- *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선된다.
- *   손글씨 / 도형 / 이미지 5 callback (onPenConfigChanged / onShapeTypeChanged /
- *   onShapeStyleChanged / onImageStyleChanged / onImageInsertRequested) 도 각각
+ * - [ToolbarPanel] 의 텍스트 서식 4 callback
+ *   (`onFormatChanged` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 와
+ *   페이지 설정 1 callback (`onPageSettingsChanged`) 이 [EditorViewModel.dispatch] 로 결선된다.
+ *   손글씨 / 도형 / 이미지 5 callback (`onPenConfigChanged` / `onShapeTypeChanged` /
+ *   `onShapeStyleChanged` / `onImageStyleChanged` / `onImageInsertRequested`) 도 각각
  *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
  *   선택-element·다음-그리기 분기 hub / 선택-element 라우팅 hub (SELECTED_ELEMENT 위임,
  *   NONE no-op drop) / SAF image picker 로 결선된다.
@@ -357,8 +357,8 @@ fun EditorScreen(
     //
     // EditorScreen 이 [PenConfig] state 의 SSoT 다. DrawTab Section 1 ~ 4 의
     // PenType / 색상 / baseWidth toggle → onPenConfigChanged callback → 본 state 갱신
-    // → ToolbarPanel ([currentPenConfig] 인자) + EditorCanvas ([penConfig] 인자)
-    // → InkInputLayer ([penConfig] 인자) cascading 한다.
+    // → ToolbarPanel (`currentPenConfig` 인자) + EditorCanvas (`penConfig` 인자)
+    // → InkInputLayer (`penConfig` 인자) cascading 한다.
     //
     // file-private [PenConfigSaver] (6 필드 직접 listSaver — penType ordinal / color /
     // baseWidth / minWidth / maxWidth / alpha) 로 직렬화하여 process death /
@@ -450,7 +450,7 @@ fun EditorScreen(
     //   [PenConfig] hoist sibling pattern (currentPenConfig hoist + onPenConfigChanged
     //   결선) — ShapeType / ShapeStyle / 선택 ShapeElement 도 동일 pattern 을 적용한다.
     //   [ShapeViewModel] 이 state owner / EditorScreen 이 collect site (UDF) /
-    //   [ToolbarPanel] 이 stateless presenter / [InsertTab] 이 selected 비교 site 다.
+    //   [ToolbarPanel] 이 stateless presenter / `InsertTab` 이 selected 비교 site 다.
     //   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE`
     //   / `= ShapeStyle.DEFAULT`) 은 보존한다 (KISS + backward compat). 본 EditorScreen 호출
     //   site 는 항상 명시 인자를 cascading 하므로 default fallback 을 사용하지 않는다.
@@ -558,7 +558,7 @@ fun EditorScreen(
     //
     // 두 ViewModel 의 [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]
     // (조작 라이프사이클) + 도메인 `hitTestOverlay` 콜백 + VM 고유 select/deselect hook 을 묶어
-    // [EditorCanvas] → [EditorInputLayer] 의 hit-first element 조작 path 에 cascading 한다.
+    // [EditorCanvas] → `EditorInputLayer` 의 hit-first element 조작 path 에 cascading 한다.
     //
     // ## hit 콜백 wiring (Koin 무변경)
     // [com.starpiece.docunote.di.EditorDependencies.layoutEngine] 의 `hitTestOverlay` 를 현재
@@ -835,7 +835,7 @@ fun EditorScreen(
     //   를 BasicTextField 본문에 적용한다 (하단 Box wrapper 안 BasicTextField 본문 참조).
     //   BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
     //   BasicTextField 가 sibling — Scaffold content lambda 안 Box).
-    //   composing buffer([TextFieldValue])는 [ImeInputCoordinator] 가 단일 소유하며,
+    //   composing buffer(`TextFieldValue`)는 [ImeInputCoordinator] 가 단일 소유하며,
     //   EditorScreen 은 [imeCoordinator] 로 hoist 한다 (별도 ViewModel 미신설).
     //
     // ## imeFocusRequester (유일 focusable + durable focus 소유자)
@@ -1347,9 +1347,9 @@ fun EditorScreen(
                     // ====================================================================
                     // crop 편집 진입/종료 cascading (INSERT 탭 crop 토글).
                     //
-                    //   cropActive 는 선택 Image 의 [ElementTransformMode.isCropping] derive 값이다
-                    //   (imageTransformMode 단일 collect). 토글 off→on 은 [beginImageCrop]
-                    //   (CROPPING 진입, dispatch 0), on→off 는 [commitImageCrop] (single-commit-on-
+                    //   cropActive 는 선택 Image 의 `ElementTransformMode.isCropping` derive 값이다
+                    //   (imageTransformMode 단일 collect). 토글 off→on 은 [ImageViewModel.beginImageCrop]
+                    //   (CROPPING 진입, dispatch 0), on→off 는 [ImageViewModel.commitImageCrop] (single-commit-on-
                     //   exit — 세션 변경분을 단일 ReplaceOverlay 로 커밋). deselect / 타 element
                     //   select 종료는 ImageViewModel 의 select/deselect forward 가 커밋을 선행한다.
                     // ====================================================================
@@ -1516,7 +1516,7 @@ fun EditorScreen(
  * overlay 하여 [SimpleTextFormat] 산출. 이는 collapsed-selection 서식 토글 시 toolbar 가
  * 즉시 반영되도록 보장 (Document mutation 전 transient state).
  *
- * 빈 paragraph (Run 미존재) 에서도 pendingFormat 이 non-null 이면 default [TextFormat] 에
+ * 빈 paragraph (Run 미존재) 에서도 pendingFormat 이 non-null 이면 default `TextFormat` 에
  * patch 를 overlay 하여 toolbar 반영 — 사용자가 빈 paragraph 에서 Bold toggle 후 입력
  * 시작하기 전에도 toolbar Bold 활성 상태를 볼 수 있음.
  *

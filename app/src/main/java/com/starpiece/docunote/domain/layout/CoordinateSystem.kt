@@ -47,7 +47,7 @@ object CoordinateSystem {
     /**
      * 1 cm = 360,000 EMU
      *
-     * 미터법 cm 변환의 SSoT. [EMU_PER_MM] 의 부모 (× 10) 이며, [PageSizePreset] 의
+     * 미터법 cm 변환의 SSoT. [EMU_PER_MM] 의 부모 (× 10) 이며, `PageSizePreset` 의
      * mm 기반 표준 (A4/A5/B5) 산출에도 사용된다 (`mm × EMU_PER_CM / 10`).
      *
      * **단위**: EMU/cm
