@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -568,11 +570,22 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.waitForIdle()
     }
 
+    /**
+     * 툴바 탭 노드 매처 — 라벨 텍스트와 `contentDescription` 을 함께 받는다.
+     *
+     * 현행 [ToolbarPanel] 의 탭은 `text = { Text("LAYOUT") }` 이지만 병렬 진행 중인 툴바
+     * overflow 작업이 4개 탭 전부를 아이콘 + `contentDescription` 으로 교체한다. 한쪽 축만
+     * 보는 매처는 그 병합 시점에 노드 미발견으로 죽어 T4 가드가 통째로 소실되므로, 두 축을
+     * or 로 묶어 라벨 표현 변경에 불변이게 둔다([MarginFocusClaimIntegrationTest] 와 동형).
+     */
+    private fun tabNode(label: String, description: String) =
+        composeRule.onNode(hasText(label) or hasContentDescription(description))
+
     @Test
     fun `T4 CUSTOM state survives LAYOUT to HOME to LAYOUT tab round trip`() {
         hostToolbarPanel()
 
-        composeRule.onNodeWithText("LAYOUT").performClick()
+        tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
@@ -582,9 +595,9 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "CUSTOM").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("HOME").performClick()
+        tabNode("HOME", "홈").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("LAYOUT").performClick()
+        tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(

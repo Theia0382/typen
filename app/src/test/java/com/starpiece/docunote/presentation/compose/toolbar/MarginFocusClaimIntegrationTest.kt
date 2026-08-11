@@ -48,7 +48,8 @@ import org.robolectric.annotation.Config
  * 배관(`MarginTextField`→`MarginInputFields`→`LayoutTab`→`ToolbarPanel`→호출부)으로 실제로
  * production claim state 까지 전달하는지 검증하는 통합 하네스(P30 2차 하네스).
  *
- * [EditorImeFocusOwnershipTest] 의 최소 동거 트리(1차 하네스, C-1~C-7)는 victim 의
+ * `EditorImeFocusOwnershipTest`(`…compose.screens.editor` 패키지) 의 최소 동거 트리
+ * (1차 하네스, C-1~C-7)는 victim 의
  * `onFocusChanged` 가 claim SSoT 를 직접 호출해 재획득 판정 로직 자체를 검증한다 — 4홉 배관
  * 자체가 침묵 단선되는 결함(신설 필드가 claim 배선을 누락하는 등)은 그 하네스가 포착하지
  * 못한다. 본 하네스는 실 [ToolbarPanel]·[LayoutTab] 을 그대로 host 하고
@@ -141,6 +142,43 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         composeRule.onNode(hasText(label) or hasContentDescription(description))
 
     /**
+     * 한 면의 종단 시나리오 — LAYOUT 탭 진입 → [label] 필드 탭 → **focus 유지 단언**(AC-1
+     * 본체) → [inputMm] 입력 → [blurLabel] 필드 탭으로 focus 이탈(commit 발화).
+     *
+     * 네 면이 같은 `MarginTextField` 컴포저블·같은 `onFocusClaimChanged` 콜백을 공유하므로
+     * 시나리오 본문은 면마다 동일하다 — 면별로 갈리는 것은 입력값과 검사할 `margins` 필드뿐이다.
+     * 따라서 본문은 여기 한 곳에 두고 면별 기대값만 호출부가 독립 리터럴로 단언한다.
+     *
+     * @return 호스트가 관측한 `onPageSettingsChanged` emit 순열
+     */
+    private fun focusFieldTypeAndBlur(
+        label: String,
+        blurLabel: String,
+        inputMm: String
+    ): List<PageSettings> {
+        val emitted = mutableListOf<PageSettings>()
+        hostEditorLikeTree(onMarginsChanged = { emitted += it })
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(label).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 실 4홉 claim 배관을 통해 IME 필드로 재요청되지 않고 focus 를 유지한다.
+        composeRule.onNodeWithText(label).assertIsFocused()
+
+        composeRule.onNodeWithText(label).performTextReplacement(inputMm)
+        composeRule.waitForIdle()
+
+        // focus 이탈(반대 면 필드 탭) → commit 발화.
+        composeRule.onNodeWithText(blurLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        return emitted
+    }
+
+    /**
      * C-5 — 실 4홉 claim 배관을 경유해 mm 필드가 focus 를 유지하고(AC-1 본체), 입력이
      * 반영되며, focus 이탈 시 commit 콜백이 발화한다 — 배관 무단선의 증거.
      *
@@ -152,24 +190,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
      */
     @Test
     fun c5_marginFieldFocusRetained_throughRealClaimWiring_andCommitFires() {
-        val emitted = mutableListOf<PageSettings>()
-        hostEditorLikeTree(onMarginsChanged = { emitted += it })
-
-        tabNode("LAYOUT", "레이아웃").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
-        composeRule.waitForIdle()
-
-        // 실 4홉 claim 배관을 통해 IME 필드로 재요청되지 않고 focus 를 유지한다.
-        composeRule.onNodeWithText("좌측").assertIsFocused()
-
-        composeRule.onNodeWithText("좌측").performTextReplacement("55")
-        composeRule.waitForIdle()
-
-        // focus 이탈(우측 필드 탭) → commit 발화.
-        composeRule.onNodeWithText("우측").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        val emitted = focusFieldTypeAndBlur(label = "좌측", blurLabel = "우측", inputMm = "55")
 
         assertWithMessage(
             "실 4홉 claim 배관을 경유한 mm 필드 입력이 onPageSettingsChanged 로 commit 되지 않았다" +
@@ -181,6 +202,53 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         )
             .that(emitted.last().margins.left)
             .isEqualTo(1_980_000L)
+    }
+
+    /**
+     * C-5c — **상단** 면. C-5(좌측)와 동형이며, AC-1 문면("mm 필드 4개")의 나머지 세 면을
+     * 자동 증거로 끌어올린다.
+     *
+     * 네 면의 claim 배선은 단일 컴포저블·단일 콜백이라 구조적 위험은 낮지만, AC 문면 그대로의
+     * 자동 증거가 좌측 1면뿐이면 "네 면 중 하나만 배선됐다" 는 가설을 오라클이 배제하지
+     * 못한다(예: 세로 축 두 면만 다른 Row 에서 콜백을 누락하는 회귀). 입력값은 seed 기본
+     * 여백(40mm)·다른 면들과 모두 다른 값을 써서 면 사이 혼선까지 가른다.
+     */
+    @Test
+    fun c5c_topMarginFieldRetainsFocus_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(label = "상단", blurLabel = "하단", inputMm = "33")
+
+        assertWithMessage(
+            "commit 된 상단 여백이 입력값 33mm(1,188,000 EMU)와 다르다 — 상단 면이 focus 를" +
+                " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.top)
+            .isEqualTo(1_188_000L)
+    }
+
+    /** C-5d — **하단** 면. [c5c_topMarginFieldRetainsFocus_andCommitsItsOwnSide] 와 동형. */
+    @Test
+    fun c5d_bottomMarginFieldRetainsFocus_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(label = "하단", blurLabel = "상단", inputMm = "44")
+
+        assertWithMessage(
+            "commit 된 하단 여백이 입력값 44mm(1,584,000 EMU)와 다르다 — 하단 면이 focus 를" +
+                " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.bottom)
+            .isEqualTo(1_584_000L)
+    }
+
+    /** C-5e — **우측** 면. [c5c_topMarginFieldRetainsFocus_andCommitsItsOwnSide] 와 동형. */
+    @Test
+    fun c5e_rightMarginFieldRetainsFocus_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(label = "우측", blurLabel = "좌측", inputMm = "66")
+
+        assertWithMessage(
+            "commit 된 우측 여백이 입력값 66mm(2,376,000 EMU)와 다르다 — 우측 면이 focus 를" +
+                " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.right)
+            .isEqualTo(2_376_000L)
     }
 
     /**

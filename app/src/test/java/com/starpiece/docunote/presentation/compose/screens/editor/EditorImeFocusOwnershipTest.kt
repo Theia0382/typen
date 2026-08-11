@@ -57,7 +57,7 @@ import org.robolectric.annotation.Config
  * focus 에 참여하지 않는 Row 와, **IME 기본 focus 소유자**인 invisible BasicTextField
  * (`imeFocusRequester`)를 sibling 으로 둔다. 배선은 production 과 동형이다: `LaunchedEffect(Unit)`
  * 가 first composition 에 focus 를 점유하고, `.onFocusChanged` → `imeHasFocus` state 와 편집형
- * 양보(claim) 카운터가 함께 [shouldReclaimImeFocus] 판정을 구동해, transient focus 상실 시
+ * 양보(claim) 카운터가 함께 `shouldReclaimImeFocus` 판정을 구동해, transient focus 상실 시
  * (편집형 양보 claim 이 없는 한) 자동 재요청한다.
  *
  * # 검증 시나리오 (본 헬퍼 — 경쟁 focusable 부재, claims 항상 0)
@@ -74,7 +74,7 @@ import org.robolectric.annotation.Config
  * # pre-fix RED 프로토콜 (관측된 RED)
  *
  * pre-fix 배선(Row 가 focus 에 참여하고 auto re-request, IME 필드는 tap 시에만 focus 요청)을
- * 미러한 노드에서 [I-1] 의 `assertIsFocused(ime)` 를 실행하면 Row 가 focus 를 쥐고 IME 필드는
+ * 미러한 노드에서 I-1 의 `assertIsFocused(ime)` 를 실행하면 Row 가 focus 를 쥐고 IME 필드는
  * focus 가 없어 RED 가 관측된다 (Worklog 기록). first-composition 요청 적용 후 GREEN. 본
  * 헬퍼는 경쟁 편집형 claim 보유자를 두지 않으므로 `assertIsFocused()` 는 결정론적이다(재탈취
  * race 부재) — claim 보유자가 있는 경합 상태는 C-1~C-7 이 별도로 검증한다.
@@ -87,10 +87,10 @@ import org.robolectric.annotation.Config
  * 재획득 결선·판정 함수 자체는 production 심볼을 그대로 host 하므로 판정 로직의 replica
  * drift 는 없으나, production `EditorScreen` 트리 자체의 구조 배선(Row 가 실제로 focus 에
  * 미참여하는지 등)은 본 미러가 포착하지 못하고, 실기기 manual(M-4) + 자매
- * [CtrlShortcutRoutingReachabilityTest] 가 이연한 구조 회귀 게이트(device/CI)가 담당한다 —
+ * `CtrlShortcutRoutingReachabilityTest`(androidTest 소스셋) 가 이연한 구조 회귀 게이트(device/CI)가 담당한다 —
  * 자매 reachability 테스트의 정직 공개와 대칭이다. 본 미러가 봉인하는 것은 'first-composition
  * 요청 + 상실 시 조건부 재요청' 배선 패턴이 IME 기본 focus 소유자를 산출한다는 **패턴 유효성**
- * 뿐이다. bare-key 판정/command 매핑 회귀 넷은 [resolveBareKeyRoute] SSoT 에 바인딩된
+ * 뿐이다. bare-key 판정/command 매핑 회귀 넷은 `resolveBareKeyRoute` SSoT 에 바인딩된
  * U-1(BareKeyRouteResolverTest)이 담당한다.
  *
  * `LaunchedEffect` 재요청의 스케줄/승자 타이밍 충실도, 그리고 실 tap→gesture→onTapDispatched 종단
@@ -183,7 +183,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * focus 를 회복한다.
      *
      * `clearFocus()` → `onFocusChanged(false)` → `imeHasFocus=false` → 편집형 양보 claim 이
-     * 없으므로 [shouldReclaimImeFocus] 가 참 → [ImeFocusReclaimEffect] 재발화 →
+     * 없으므로 `shouldReclaimImeFocus` 가 참 → [ImeFocusReclaimEffect] 재발화 →
      * `requestFocus()` → 회복. 재획득 실패 시 전 키 라우팅이 통째로 중단되는 최심각 위험을
      * manual 단독에서 이탈시킨다.
      */
@@ -390,11 +390,11 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      *
      * # pre-fix RED → post-fix GREEN (AC-3)
      *
-     * Stage 5 시점의 [shouldReclaimImeFocus] 는 `editableFocusClaims` 축을 무시했으므로
+     * Stage 5 시점의 `shouldReclaimImeFocus` 는 `editableFocusClaims` 축을 무시했으므로
      * (`!imeHasFocus` 단독), victim 이 focus 를 얻어 IME 필드가 focus 를 잃는 순간 재획득이
      * 무조건 발화해 IME 필드가 focus 를 되빼앗았다 — victim 은 focus 를 "유지"하지 못하고 RED
      * (관측된 실패 메시지 원문은 Stage 5 Implementation Worklog 에 채록). Stage 6 에서
-     * [shouldReclaimImeFocus] 판정식에 `&& editableFocusClaims == 0` 한 항이 더해져(전환
+     * `shouldReclaimImeFocus` 판정식에 `&& editableFocusClaims == 0` 한 항이 더해져(전환
      * 주체 = production 1행) GREEN 으로 전환됐다.
      */
     @Test
@@ -410,7 +410,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
     /**
      * C-1b — victim A 가 focus 를 얻은 뒤 victim B 로 focus 가 이동하면, 전이 순서와 무관하게
      * B 가 최종 focus 를 갖는다(claim 카운터 net 보존의 노드 측 확인 — 집계 규칙 자체의 결정론은
-     * [applyEditableFocusClaimDelta] 단위 오라클(C-6a)이 별도로 봉인한다).
+     * `applyEditableFocusClaimDelta` 단위 오라클(C-6a)이 별도로 봉인한다).
      */
     @Test
     fun c1b_focusMovesBetweenVictims_settlesOnLatest() {
@@ -450,7 +450,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * **회복 단계가 이 케이스의 검출력 본체다**: 초기 점유는 하네스 자신의
      * `LaunchedEffect(Unit)` 이, idempotent 는 직접 `requestFocus()` 호출이 각각 만들어 내므로
      * 두 단계만으로는 [ImeFocusReclaimEffect] 를 통째로 no-op 로 바꿔도 GREEN 이 된다. focus 를
-     * 강제로 비운 뒤(claims = 0 이므로 [shouldReclaimImeFocus] 가 참) 자동 복귀하는지를 재는
+     * 강제로 비운 뒤(claims = 0 이므로 `shouldReclaimImeFocus` 가 참) 자동 복귀하는지를 재는
      * 아래 단계가 재획득 결선 자체를 관통하는 유일한 관측점이다.
      */
     @Test

@@ -90,15 +90,30 @@ class EditorFocusWiringSourceGateTest {
             )
     }
 
-    /** 4홉 claim 배관의 최상단(ToolbarPanel 호출부)이 claim SSoT 의 write 경로에 결선된다. */
+    /**
+     * 4홉 claim 배관의 최상단(ToolbarPanel 호출부)이 claim SSoT 의 write 경로에 결선된다.
+     *
+     * 단정 대상은 **`ToolbarPanel(` 호출 블록**으로 좁힌다(위 두 케이스와 동형). 파일 전역을
+     * 훑으면 같은 문자열이 주석·KDoc·죽은 호출부 어디에 있어도 통과하므로, 실 호출부의 인자가
+     * no-op 람다로 퇴화해도 GREEN 을 유지하는 공허 경로가 남는다.
+     */
     @Test
     fun toolbarPanelCallSiteIsWiredToTheClaimStateWritePath() {
+        val block = Regex("""ToolbarPanel\(([\s\S]{0,30000}?)\n {16}\)""")
+            .find(editorScreenSource)
+            ?.groupValues?.get(1)
+        assertWithMessage(
+            "EditorScreen 소스에서 ToolbarPanel( 호출 블록을 찾지 못했다 — 툴바 결선이 제거됐거나" +
+                " 호출부 형태(들여쓰기 16칸)가 이탈했다"
+        ).that(block).isNotNull()
+
         assertWithMessage(
             "EditorScreen 의 ToolbarPanel 호출부에서 onFocusClaimChanged 가 claim SSoT 의 write" +
                 " 경로(EditableFocusClaimState.onClaimChanged)에 결선돼 있지 않다 — 4홉 배관의" +
-                " 최상단이 no-op 람다로 퇴화하면 mm 필드가 claim 을 올려도 재획득이 억제되지 않는다"
+                " 최상단이 no-op 람다로 퇴화하면 mm 필드가 claim 을 올려도 재획득이 억제되지" +
+                " 않는다 — 실제 블록=$block"
         )
-            .that(editorScreenSource)
+            .that(block)
             .containsMatch(
                 """onFocusClaimChanged\s*=\s*editableFocusClaimState::onClaimChanged"""
             )
