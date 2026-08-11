@@ -22,6 +22,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,8 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import java.util.Locale
+import kotlin.math.abs
 
 /**
  * LAYOUT 탭 컨텐츠 (용지 크기 / 여백 / 방향 설정).
@@ -429,6 +432,20 @@ private fun MarginPresetDropdown(
 /**
  * 여백 사용자 정의 입력 필드 4종 (상단/하단/좌측/우측).
  *
+ * # commit 계산의 읽기 원천 — 로컬 committed snapshot + 상류 변화 keying
+ *
+ * 4면 commit 은 각각 독립 발화하며(동시 commit 재설계 아님), dispatch 결과가 상위
+ * ([currentPageSettings]) 로 되돌아오기까지는 비동기 왕복(dispatch → ViewModel →
+ * StateFlow → recomposition)이 있다. 그 창 안에서 두 번째 필드가 commit 되면, 상위
+ * `margins` 를 직접 캡처하는 계산은 첫 번째 필드의 변경을 아직 보지 못해(stale) 그
+ * 변경을 잃는다. [committedMargins] 는 이 창 안에서도 직전 commit 결과를 다음 commit 의
+ * 읽기 원천으로 넘겨주는 로컬 스냅샷이다.
+ *
+ * 매 recomposition 마다 무조건 상위 값으로 되쓰면(무조건 `SideEffect`) 4면 텍스트 상태
+ * 변경(형제 필드 타이핑)만으로도 스냅샷이 stale 상위로 되돌아가 같은 결함이 재발한다 —
+ * 그래서 [lastUpstream] 과 대조해 상위가 **실제로 바뀐 순간에만** 재동기화한다("상류 변화
+ * keying"). 외부 유입(상류 clamp 보정·Undo 등)은 이 재동기화로 스냅샷에 반영된다.
+ *
  * @param onMarginsChanged 4면 mm 커밋 값을 EMU 로 상향하는 콜백. 전달값은 이미 편집 면
  *   clamp([clampSingleMarginEmu], ⓐ)를 거친 값이며, 호출부(copy 직전)의 공통 헬퍼
  *   ([clampMarginsToPageSize])가 최종 관문이다 — 본 콜백은 두 단계 사이의 중간 계약이다.
@@ -457,6 +474,15 @@ private fun MarginInputFields(
         mutableStateOf(formatMm(emuToMm(margins.right)))
     }
 
+    val committedMargins = remember { mutableStateOf(margins) }
+    var lastUpstream by remember { mutableStateOf(margins) }
+    SideEffect {
+        if (margins != lastUpstream) {
+            lastUpstream = margins
+            committedMargins.value = margins
+        }
+    }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -470,12 +496,14 @@ private fun MarginInputFields(
                 onValueChange = { topText = it },
                 onCommit = {
                     // ⓐ 편집 면(상단)만 clamp — 반대 면(하단)은 건드리지 않는다(min-intervention).
+                    val base = committedMargins.value
                     val emu = clampSingleMarginEmu(
-                        valueEmu = parseMmToEmu(topText, margins.top),
-                        oppositeEmu = margins.bottom,
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(topText, base.top), base.top),
+                        oppositeEmu = base.bottom,
                         pageDimensionEmu = pageSize.heightEmu
                     )
-                    onMarginsChanged(margins.left, emu, margins.right, margins.bottom)
+                    committedMargins.value = base.copy(top = emu)
+                    onMarginsChanged(base.left, emu, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -485,12 +513,14 @@ private fun MarginInputFields(
                 value = bottomText,
                 onValueChange = { bottomText = it },
                 onCommit = {
+                    val base = committedMargins.value
                     val emu = clampSingleMarginEmu(
-                        valueEmu = parseMmToEmu(bottomText, margins.bottom),
-                        oppositeEmu = margins.top,
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(bottomText, base.bottom), base.bottom),
+                        oppositeEmu = base.top,
                         pageDimensionEmu = pageSize.heightEmu
                     )
-                    onMarginsChanged(margins.left, margins.top, margins.right, emu)
+                    committedMargins.value = base.copy(bottom = emu)
+                    onMarginsChanged(base.left, base.top, base.right, emu)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -505,12 +535,14 @@ private fun MarginInputFields(
                 value = leftText,
                 onValueChange = { leftText = it },
                 onCommit = {
+                    val base = committedMargins.value
                     val emu = clampSingleMarginEmu(
-                        valueEmu = parseMmToEmu(leftText, margins.left),
-                        oppositeEmu = margins.right,
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(leftText, base.left), base.left),
+                        oppositeEmu = base.right,
                         pageDimensionEmu = pageSize.widthEmu
                     )
-                    onMarginsChanged(emu, margins.top, margins.right, margins.bottom)
+                    committedMargins.value = base.copy(left = emu)
+                    onMarginsChanged(emu, base.top, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -520,12 +552,14 @@ private fun MarginInputFields(
                 value = rightText,
                 onValueChange = { rightText = it },
                 onCommit = {
+                    val base = committedMargins.value
                     val emu = clampSingleMarginEmu(
-                        valueEmu = parseMmToEmu(rightText, margins.right),
-                        oppositeEmu = margins.left,
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(rightText, base.right), base.right),
+                        oppositeEmu = base.left,
                         pageDimensionEmu = pageSize.widthEmu
                     )
-                    onMarginsChanged(margins.left, margins.top, emu, margins.bottom)
+                    committedMargins.value = base.copy(right = emu)
+                    onMarginsChanged(base.left, base.top, emu, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -596,11 +630,17 @@ private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat(
 
 private fun mmToEmu(mm: Float): Long = (mm * EMU_PER_MM_LONG.toFloat()).toLong()
 
-private fun formatMm(mm: Float): String {
+/**
+ * `internal` — 이 파일의 렌더링 뿐 아니라 단위 테스트가 기본 로케일과 무관한 소수점 표기
+ * ([Locale.ROOT] 고정, P21)를 직접 단언한다. 정수 mm(`mm == mm.toInt().toFloat()`)는 로케일
+ * 분기(`%.1f`)에 도달하지 않고 정수 표기로 빠지므로 로케일 무관이다 — 로케일 고정의 관측
+ * 대상은 소수부가 있는 값뿐이다.
+ */
+internal fun formatMm(mm: Float): String {
     return if (mm == mm.toInt().toFloat()) {
         "${mm.toInt()}"
     } else {
-        "%.1f".format(mm)
+        "%.1f".format(Locale.ROOT, mm)
     }
 }
 
@@ -610,6 +650,22 @@ private fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
     val emu = mmToEmu(mm)
     return emu.coerceIn(MIN_MARGIN_EMU, MAX_MARGIN_EMU)
 }
+
+/**
+ * mm ↔ EMU 표시 포맷 왕복에서 생기는 ±1 EMU 드리프트를 흡수 — 절사 경계값(예: cap 적용 후
+ * `2,663,999 EMU`)이 `formatMm` → 재파싱을 거치면 반올림으로 1 EMU 달라질 수 있다(예:
+ * `73.99997mm` → `"74.0"` → `2,664,000`). 그 드리프트가 "값이 실제로 달라졌다" 로 오판되면
+ * 무조작 focus 이탈만으로도 허위 dispatch 가 발생한다.
+ *
+ * `0.1mm = 3,600 EMU` 이므로 `±1 EMU` tolerance 는 최소 유효 편집(0.1mm)의 1/3600 — 실 편집을
+ * 삼킬 수 없다.
+ *
+ * @param parsedEmu 표시 텍스트를 재파싱해 얻은 EMU 값
+ * @param currentEmu commit 직전 기준값 (드리프트 판정의 원점)
+ * @return `|parsedEmu - currentEmu| <= 1` 이면 [currentEmu](항등 보존), 아니면 [parsedEmu]
+ */
+internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
+    if (abs(parsedEmu - currentEmu) <= 1L) currentEmu else parsedEmu
 
 /**
  * (i) 단일 면 편집용 보조 clamp — I-P2(합 < 치수, strict less) 를 편집 면의 상한으로 환산.
