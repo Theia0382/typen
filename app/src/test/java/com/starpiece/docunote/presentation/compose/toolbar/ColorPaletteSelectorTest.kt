@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
@@ -257,14 +258,21 @@ class ColorPaletteSelectorTest : BaseTest() {
 
     /**
      * 반투명 색은 **합성 후** 밝기로 판정해야 한다. alpha 를 무시한 판정(`Color(color)
-     * .luminance()`)은 반투명 노랑을 어둡다고 보아 흰 체크를 밝은 실배경 위에 얹는다.
+     * .luminance()`)은 alpha 채널을 버리고 raw RGB 만으로 밝기를 재는데, 이는 실배경 합성
+     * 결과와 값이 갈릴 수 있다.
      *
-     * `0x80FFFF00`(반투명 노랑)이 교정 전 판정에서는 White 가 나오던 판별 케이스이고,
-     * `0xFF000000`(불투명 검정)은 합성이 항등인 대조군이다.
+     * `HighlighterColors.ORANGE`(0x80FF8000, 반투명 주황)가 실 팔레트에서 **유일하게** 두
+     * 판정이 갈리는 색이다(alpha-blind 판정 White → 합성 후 판정 Black) — 이 명제가 회귀
+     * 가드의 실질 판별력을 담당한다. `0x80FFFF00`(반투명 노랑)·`0xFF000000`(불투명 검정)·
+     * `0xFFFFFFFF`(불투명 흰색)은 두 판정이 동일하게 나오는 대조군이다(노랑은 alpha-blind
+     * 판정도 Black — alpha 를 버려도 우연히 같은 결론에 도달하므로 이 세 값만으로는 판정
+     * 로직 교체를 검출하지 못한다).
      */
     @Test
     fun `체크 tint는 White 합성 후 밝기로 판정한다`() {
-        assertWithMessage("반투명 노랑 — 실배경 합성 시 밝다")
+        assertWithMessage("반투명 주황 — alpha-blind 판정(White)과 합성 후 판정(Black)이 갈리는 판별 케이스")
+            .that(swatchCheckTint(HighlighterColors.ORANGE)).isEqualTo(Color.Black)
+        assertWithMessage("반투명 노랑 — 두 판정 모두 Black인 대조군")
             .that(swatchCheckTint(0x80FFFF00.toInt())).isEqualTo(Color.Black)
         assertWithMessage("불투명 검정 — 합성 항등")
             .that(swatchCheckTint(0xFF000000.toInt())).isEqualTo(Color.White)
@@ -328,6 +336,35 @@ class ColorPaletteSelectorTest : BaseTest() {
                 .getBoundsInRoot()
             assertWithMessage("grid[$i] (col ${i % 4}) width").that(bounds.widthDp()).isWithin(0.02f).of(48.0f)
             assertWithMessage("grid[$i] (col ${i % 4}) height").that(bounds.heightDp()).isWithin(0.02f).of(48.0f)
+        }
+    }
+
+    /**
+     * 위 테스트의 팔레트 파라미터 확장(OVERFLOW-4) — `HighlighterColors.ALL`(6색)은 4열
+     * 그리드에서 4+2행으로 랩되며, 두 번째 행은 2개 셀뿐이다. 위 테스트가 `PenColors.ALL`
+     * (5색, 랩 없이 4+1행)만 밟아 "마지막 행이 2개 이하로 짧을 때도 48dp 가 유지되는지"를
+     * 검증하지 못하던 공백을 메운다 — 판정 축(폭·높이 48dp 정확 일치)은 동일하고 팔레트만
+     * 바뀐다.
+     */
+    @Test
+    fun `팝업 그리드 스와치는 형광펜 6색 2행에서도 전건 48dp 슬롯이다`() {
+        setSelector(
+            palette = HighlighterColors.ALL,
+            currentColor = HighlighterColors.YELLOW,
+            surfaceTag = "highlighterColor",
+        )
+
+        composeRule.onNodeWithTag("paletteTrigger-highlighterColor").performClick()
+        composeRule.waitForIdle()
+
+        HighlighterColors.ALL.forEachIndexed { i, color ->
+            val bounds = composeRule
+                .onNodeWithTag("paletteColor-${color.toColorHexTag()}")
+                .getBoundsInRoot()
+            assertWithMessage("grid[$i] (row ${i / 4}, col ${i % 4}) width")
+                .that(bounds.widthDp()).isWithin(0.02f).of(48.0f)
+            assertWithMessage("grid[$i] (row ${i / 4}, col ${i % 4}) height")
+                .that(bounds.heightDp()).isWithin(0.02f).of(48.0f)
         }
     }
 

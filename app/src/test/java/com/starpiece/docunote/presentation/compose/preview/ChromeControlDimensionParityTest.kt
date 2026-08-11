@@ -18,11 +18,13 @@ import androidx.compose.ui.unit.height
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import com.starpiece.docunote.presentation.compose.toolbar.toColorHexTag
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.toolbar.DrawTab
 import com.starpiece.docunote.presentation.compose.toolbar.HomeTab
@@ -42,7 +44,7 @@ import java.io.File
  * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되며,
  * CM1~CM10 + CY1~CY9 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
  * 전건 존재한다. CY5~CY9 는 실 탭의 인터섹션 `Spacer`(`HomeTab.kt:193` ·
- * `InsertTab.kt:262/:277/:400/:434`) 미러를, CM10 은 도형 grid 셀 높이를, CD8 은 실
+ * `InsertTab.kt:218/:347/:381/:234`) 미러를, CM10 은 도형 grid 셀 높이를, CD8 은 실
  * `SelectedElementContextMenu` 항목 높이(F-11)를 각각 봉인한다.
  *
  * [ChromeTabMockupParityTest] 가 상태(선택·개수) parity 를 전담하고 [EditorAppBarMockupParityTest]
@@ -142,12 +144,12 @@ class ChromeControlDimensionParityTest : BaseTest() {
         composeTestRule.waitForIdle()
     }
 
-    private fun setDrawTab() {
+    private fun setDrawTab(penConfig: PenConfig = PenConfig.default()) {
         composeTestRule.setContent {
             DocunoteTheme {
                 DrawTab(
                     currentInputMode = InputMode.HandwritingInput,
-                    currentPenConfig = PenConfig.default(),
+                    currentPenConfig = penConfig,
                     fingerAsPenEnabled = true,
                     onInputModeChanged = {},
                     onPenConfigChanged = {},
@@ -304,6 +306,53 @@ class ChromeControlDimensionParityTest : BaseTest() {
             .of(expectedWidth)
 
         assertWithMessage("CD3 트리거 슬롯 left 불일치")
+            .that(triggerBounds.left.value)
+            .isWithin(0.02f)
+            .of(173.0f)
+    }
+
+    /**
+     * CD3b — `setDrawTab` 의 파라미터 확장(OVERFLOW-4 보강). CD3 은 `PenConfig.default()`
+     * (PEN, `PenColors.ALL` 5색) 경로만 측정해 DRAW 탭이 HIGHLIGHTER 상태일 때의 인라인 4슬롯
+     * 실노드를 밟지 않는 공백이 있었다. `presetIndices` 기본값 `[0,1,2]` 가
+     * `HighlighterColors.ALL`(6색)에서는 노랑·초록·분홍을 선두 노출한다는 점만 CD3 과 다르고,
+     * `Arrangement.SpaceEvenly` n=4 산술(208dp 콘텐츠 폭)은 동일해 실측치도 CD3 과 같다 —
+     * 판정 축 순증이 아니다.
+     */
+    @Test
+    fun CD3b_drawHighlighterInlinePaletteRowBoundsMatchSpaceEvenlyMeasurement() {
+        setDrawTab(PenConfig.highlighter())
+
+        val presetHexes = listOf(
+            HighlighterColors.YELLOW.toColorHexTag(),
+            HighlighterColors.GREEN.toColorHexTag(),
+            HighlighterColors.PINK.toColorHexTag(),
+        )
+        val expectedWidth = 48.0f
+        val expectedLefts = listOf(19.0f, 70.0f, 122.0f)
+
+        presetHexes.forEachIndexed { i, hex ->
+            val bounds = composeTestRule.onNodeWithTag("colorButton-$hex").getBoundsInRoot()
+
+            assertWithMessage("CD3b[$i] ($hex) 프리셋 스와치 폭 불일치")
+                .that(bounds.widthDp())
+                .isWithin(0.02f)
+                .of(expectedWidth)
+
+            assertWithMessage("CD3b[$i] ($hex) 프리셋 스와치 left 불일치")
+                .that(bounds.left.value)
+                .isWithin(0.02f)
+                .of(expectedLefts[i])
+        }
+
+        val triggerBounds = composeTestRule.onNodeWithTag("paletteTrigger-penColor").getBoundsInRoot()
+
+        assertWithMessage("CD3b 트리거 슬롯 폭 불일치")
+            .that(triggerBounds.widthDp())
+            .isWithin(0.02f)
+            .of(expectedWidth)
+
+        assertWithMessage("CD3b 트리거 슬롯 left 불일치")
             .that(triggerBounds.left.value)
             .isWithin(0.02f)
             .of(173.0f)
@@ -772,7 +821,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CM10 — INSERT `chrome-shape-btn`(도형 grid 셀 6개) 높이 목업 px pin(회귀 봉인).
      *
      * 셀 높이 54dp(94.50px) = v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16
-     * (`InsertTab.kt:723-743` 고정 dp 합산). 텍스트 파생인 셀 **폭**과 달리 높이는 고정 dp
+     * (`InsertTab.kt:649-670` 고정 dp 합산 — `ShapeTypeButton` 의 `Column`). 텍스트 파생인 셀 **폭**과 달리 높이는 고정 dp
      * 합산이라 대상 축 제외(정직한 한계)의 대상이 아니다 — pin 시점에 emit 이 이미 목표값과
      * 일치해 pre-fix RED 가 없는 순수 회귀 봉인 pin 이며, 이후 54dp 에서 이탈하는 회귀만
      * RED 로 잡는다.
@@ -881,7 +930,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 나누기") top 129.236 →(레이아웃 슬롯 48+16, F-2) 구분선 top 193.236 →(1+16) "이미지"
      * 210.236(CY3 KDoc 근거와 동일) →(라벨 17.376+16) 버튼2("갤러리에서 선택") top 243.612
      * →(48+16, F-2) 구분선 top 307.612 →(1+16) "도형 타입" 324.612 →(라벨 17.376+16) grid 1행
-     * top 357.988 →(행 피치 54+8) 2행 top 419.988 →(54+16) spacer(`InsertTab.kt:262`) top
+     * top 357.988 →(행 피치 54+8) 2행 top 419.988 →(54+16) spacer(`InsertTab.kt:218`) top
      * 489.988 →(8+16) "선 색상" 513.988dp = 899.48px.
      */
     @Test
@@ -904,7 +953,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * 안에 센터링되고 행 진행은 슬롯 치수를 쓴다) 값 행 top 611.364 →(값 행도 라벨과 같은
      * 자연 라인박스 17.376+16) 슬라이더 top 644.74 →(레이아웃 슬롯 48+16 — slider 도 F-2
      * 슬롯을 쓴다) "선 패턴" 708.74 →(라벨 17.376+16) 세그먼트 top 742.116 →(레이아웃 슬롯
-     * 48+16, F-2) spacer(`InsertTab.kt:401`) top 806.116 →(4+16) "채우기" 826.116dp =
+     * 48+16, F-2) spacer(`InsertTab.kt:347`) top 806.116 →(4+16) "채우기" 826.116dp =
      * 1445.70px.
      */
     @Test
@@ -923,7 +972,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CY8 — INSERT_SOLID_FILL 채우기 스와치 행 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(16) 손계산 체인(CY7 에서 이어짐) — "채우기" 826.116 →(라벨 17.376+16)
-     * 세그먼트 top 859.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:435`) top
+     * 세그먼트 top 859.492 →(레이아웃 슬롯 48+16, F-2) spacer(`InsertTab.kt:381`) top
      * 923.492 →(4+16) 채우기 스와치 행 943.492dp = 1651.11px. SOLID 변형의 `chrome-swatch`
      * 는 선 색상 프리셋 3 + 채우기 프리셋 3 = 6건이고(D8=C — 인라인 프리셋 3 + 트리거는
      * `chrome-color-trigger` 별도 class 라 이 계수 밖) 채우기 행은 후반 3건(동일 top)이라
@@ -946,12 +995,12 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CY9 — INSERT_IMAGE_SELECTED "⛶ 자르기" 버튼 top 세로 리듬 목업 px pin(guard-first).
      *
-     * Cursor spacedBy(16) 손계산 체인 — spacer(`InsertTab.kt:262`) 후 "테두리"
+     * Cursor spacedBy(16) 손계산 체인 — spacer(`InsertTab.kt:218`) 후 "테두리"
      * 513.988(CY6 KDoc 근거로 anchor 상향) →(라벨 17.376+16) 세그먼트 top 547.364 →(레이아웃
      * 슬롯 48+16, F-2) "테두리 색상" 611.364 →(라벨 17.376+16) 스와치 행 top 644.74 →(D11=A
      * 인라인 팔레트 행 슬롯 48+16) 값 행 top 708.74 →(값 행도 라벨과 같은 자연 라인박스
      * 17.376+16) 슬라이더 top 742.116 →(레이아웃 슬롯 48+16) "테두리 패턴" 806.116 →(라벨
-     * 17.376+16) 세그먼트 top 839.492 →(48+16, F-2) spacer(`InsertTab.kt:278`) top 903.492
+     * 17.376+16) 세그먼트 top 839.492 →(48+16, F-2) spacer(`InsertTab.kt:234`) top 903.492
      * →(4+16) "⛶ 자르기" 버튼 슬롯 top 923.492, 그 안에서 가시 박스(40dp)가 중앙 정렬되어
      * `(48−40)/2=4.0` 만큼 아래로 밀린 927.492dp = 1623.11px 가 이 버튼 자신의 가시 top 이다
      * (F-2 — 버튼 자기 자신도 outlinedButton 이라 레이아웃 슬롯 대비 중앙 정렬 대상).
@@ -1035,8 +1084,8 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CV5 — `.chrome-segment` 타이포 var() 참조 pin(guard-first, 기본+패턴 세그먼트 인라인
      * 변형 양쪽).
      *
-     * 기본 labelLarge 14 는 class 선언에서, 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:393`/
-     * `:617` 명시 labelSmall) 한정 labelSmall 은 대표 사용처 인라인에서 참조한다(css class 가 아닌
+     * 기본 labelLarge 14 는 class 선언에서, 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:339`/
+     * `:544` 명시 labelSmall) 한정 labelSmall 은 대표 사용처 인라인에서 참조한다(css class 가 아닌
      * 콜사이트별 인라인 전환 행이라, 대표 사용처 한 라인만 스코프로 삼는다).
      */
     @Test

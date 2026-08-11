@@ -87,7 +87,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     /**
      * 도형 grid 셀 폭의 intrinsic-hug 근사 — h패딩 24dp(양쪽 12dp) + max(아이콘 20dp,
      * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
-     * (`InsertTab.kt:723-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
+     * (`InsertTab.kt:649-670`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
      * 없다 — 이 산식은 근사이며, 셀 폭 축은 oracle 대상에서 제외한다(텍스트 파생 축의
      * x축 연장 — `ChromeControlDimensionParityTest` 의 동일 축 제외 KDoc 참고).
      *
@@ -425,19 +425,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         private val ICON_D_ARROW_DROP_DOWN: String = Icons.Filled.ArrowDropDown.serializeToSvgPathData()
 
-        /** `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼(`InsertTab.kt:200`). */
+        /** `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼(`InsertTab.kt:151`). */
         private val ICON_D_INSERT_PAGE_BREAK: String = Icons.Filled.InsertPageBreak.serializeToSvgPathData()
 
-        /** `Icons.Default.Image` — INSERT "갤러리에서 선택" 버튼(`InsertTab.kt:222`). */
+        /** `Icons.Default.Image` — INSERT "갤러리에서 선택" 버튼(`InsertTab.kt:173`). */
         private val ICON_D_IMAGE: String = Icons.Filled.Image.serializeToSvgPathData()
 
         /**
-         * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:635`) **및** 선택 element
+         * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:561`) **및** 선택 element
          * 컨텍스트 메뉴 "자르기" 항목(`SelectedElementContextMenu.kt:99`) 공용.
          */
         internal val ICON_D_CROP: String = Icons.Filled.Crop.serializeToSvgPathData()
 
-        /** `Icons.Default.CropSquare` — `ShapeType.RECTANGLE` 도형 grid 셀 "사각형"(`InsertTab.kt:655`). */
+        /** `Icons.Default.CropSquare` — `ShapeType.RECTANGLE` 도형 grid 셀 "사각형"(`InsertTab.kt:581`). */
         private val ICON_D_CROP_SQUARE: String = Icons.Filled.CropSquare.serializeToSvgPathData()
 
         /**
@@ -493,10 +493,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `SegmentedButtonKt` `IconSpacing`(material3 1.3.0 바이트코드 실측 — 8dp). */
         private const val SEGMENTED_ICON_SPACING_DP = 8.0
 
-        /** `OutlinedButton` 내부 `Icon(Modifier.size(20.dp))` — `InsertTab.kt:202,223`. */
+        /** `OutlinedButton` 내부 `Icon(Modifier.size(20.dp))` — `InsertTab.kt:158,180`. */
         private const val OUTLINED_BUTTON_ICON_DP = 20.0
 
-        /** `OutlinedButton` 내부 `Spacer(Modifier.width(8.dp))` — `InsertTab.kt:204,225`. */
+        /** `OutlinedButton` 내부 `Spacer(Modifier.width(8.dp))` — `InsertTab.kt:160,182`. */
         private const val OUTLINED_BUTTON_ICON_GAP_DP = 8.0
 
         /**
@@ -699,21 +699,21 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ShapeGridItem(glyph = "T", label = "텍스트")
         )
 
-        /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:723-743`. */
+        /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:649-670`. */
         private const val SHAPE_GRID_CELL_HEIGHT_DP = 54.0
 
         /**
-         * `InsertTab.kt:729-736` 셀 내부 수직 구성 중 텍스트(labelSmall) 를 제외한 성분 —
+         * `InsertTab.kt:649-664` 셀 내부 수직 구성 중 텍스트(labelSmall) 를 제외한 성분 —
          * `padding(vertical = 8.dp)` × 2 + `Icon` 20 + `spacedBy(2.dp)` = 8×2+20+2 = 38.
          * fs=1.0: labelSmall 16 + 38 = 54 = [SHAPE_GRID_CELL_HEIGHT_DP] (분해-유래, 항등 성립).
          */
         private const val SHAPE_GRID_V_PAD_DP = 38.0
 
-        /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:723-743` `Icon` 크기. */
+        /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:659-664` `Icon` 크기. */
         private const val SHAPE_GRID_ICON_DP = 20.0
 
         /**
-         * `FlowRow spacedBy(8)` — `InsertTab.kt:242-242`(가로·세로 공유 gap). 도형 grid 의
+         * `FlowRow spacedBy(8)` — `InsertTab.kt:198-199`(가로·세로 공유 gap). 도형 grid 의
          * 세로 체인 성장 산식([DesignPreviewGeometryReference.shapeGridChainHeightDp])이 행
          * 사이 간격 값으로 이 상수를 공유 소비한다(internal — 참조 파일과 SSoT 공유).
          */
@@ -935,7 +935,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 요구하는 "태그 직후 순 텍스트" 제약을 만족하려면 라벨이 인접 자식 없이 태그 바로
         // 뒤의 텍스트 노드여야 하므로, 아이콘을 뒤에 두고 시각 순서만 CSS 로 뒤집는다).
         // 실 라벨은 hug-content Column 안에 있어 줄바꿈 자체가 발생하지 않는다
-        // (`InsertTab.kt:723-742`) — `white-space: nowrap` 만 적용해 그 전제를 미러한다. 셀
+        // (`InsertTab.kt:649-670`) — `white-space: nowrap` 만 적용해 그 전제를 미러한다. 셀
         // 폭은 fs=1.0 동결을 유지한다(재산출 없음 — 가로 폭·위치는 기준점 폰트 스케일에서
         // 커밋한 리터럴로 동결되며 폰트 스케일 전환에 반응해 재산출되지 않는다는 계약을
         // 따른다). 고 fs 에서 라벨이 셀 폭을 넘는 clip 은 그 동결의 대가이고,
@@ -1630,7 +1630,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * [DesignPreviewGeometryReference] 가 산출한다.
          *
          * [iconPathD] 가 있으면 아이콘(SVG) + 간격 + 라벨을 DOM·시각 모두 실 UI 순서대로
-         * emit 한다(`Icon`→`Spacer`→`Text`, `InsertTab.kt:199-204`/`:220-226` — 세그먼트와
+         * emit 한다(`Icon`→`Spacer`→`Text`, `InsertTab.kt:155-161`/`:177-183` — 세그먼트와
          * 달리 M2 정규식 제약이 없어 row-reverse 우회가 불요하다).
          *
          * 가시 박스 top 은 행의 레이아웃 슬롯([ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP], F-2)
@@ -1713,7 +1713,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 문자열인 항목(DRAW 펜 타입)은 `>` 직후 바로 `<svg` 가 와 이 정규식 자체가 매치하지
          * 않는다 — 실 노드에 라벨 Text 가 없는 상태(D4=A)와 정확히 대응한다.
          *
-         * [small] 은 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:393`/`:617` 명시 labelSmall)
+         * [small] 은 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:339`/`:544` 명시 labelSmall)
          * 한정 — 기본값은 labelLarge(`InsertTab.kt` 선 패턴 세그먼트 등 라벨 보유 세그먼트). 인라인 `font-size`
          * 재정의로 적용한다(신규 modifier class 가 아니다) — `ChromeTabMockupParityTest` M2 의
          * `selectedLabels` 정규식이 `class="chrome-segment chrome-segment--selected"` 정확한
@@ -1883,7 +1883,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * 도형 타입 grid(intrinsic-hug 근사) — 좌측 정렬 + `FlowRow(maxItemsInEachRow = 3, spacedBy(8))`
-         * 줄바꿈을 미러한다(`InsertTab.kt:239-242`). `FlowRow` 는 폭 기반 자동 줄바꿈을 수행하고
+         * 줄바꿈을 미러한다(`InsertTab.kt:196-199`). `FlowRow` 는 폭 기반 자동 줄바꿈을 수행하고
          * `maxItemsInEachRow = 3` 은 그 위에 얹히는 행당 아이템 수 **상한**이다 — 폭이 좁아지면
          * (라벨 폰트가 커지는 고 fontScale 등) 3 미만에서도 먼저 접힌다. 이 목업은 그 폭 기반
          * wrap 자체는 재현하지 않고(고정 `itemsPerRow` 배치를 동결 유지 — 셀 재배치 emit
@@ -1984,7 +1984,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          *
          * [tickCount] 는 실 `Slider(steps = n)` 의 `n + 2`(양끝 포함) 를 그대로 미러한다 — DRAW
          * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:277`,
-         * `InsertTab.kt:365`/`:589`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
+         * `InsertTab.kt:311`/`:516`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
          *
          * 행은 [ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP](48dp) 레이아웃 슬롯을 예약한다 —
          * `outlinedButton`/`segmented` 와 동형(F-2)으로, 가시 콘텐츠(44dp) 는 그 슬롯 안에서
@@ -2483,7 +2483,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         c.divider(this)
         c.label(this, "도형 타입")
         c.shapeGrid(this, SHAPE_GRID_ITEMS, selectedShapeIndex)
-        c.spacer(8.0) // InsertTab.kt:262 — 도형 grid/후속 섹션 사이 무조건부 Spacer(8.dp)
+        c.spacer(8.0) // InsertTab.kt:218 — 도형 grid/후속 섹션 사이 무조건부 Spacer(8.dp)
 
         if (selectedImageStyle != null) {
             c.label(this, "테두리")
@@ -2502,7 +2502,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     ShapeColors.LINE_PALETTE.indexOf(border.color).takeIf { it in borderPresetHexes.indices } ?: -1
                 c.swatchRowSpaceEvenly(this, borderPresetHexes, borderSelectedIndex, border.color.cssHex())
                 c.valueRow(this, "테두리 두께", "${border.width.toInt()}pt")
-                // InsertTab.kt:365 steps=8 → tickCount 10(양끝 포함)
+                // InsertTab.kt:516 steps=8 → tickCount 10(양끝 포함)
                 c.slider(this, fraction = sliderFraction(border.width.toDouble(), 1.0, 10.0), tickCount = 10)
                 c.label(this, "테두리 패턴")
                 c.segmented(
@@ -2513,7 +2513,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     small = true
                 )
             }
-            c.spacer(4.0) // InsertTab.kt:278 — 자르기 토글 앞 무조건부 Spacer(4.dp)
+            c.spacer(4.0) // InsertTab.kt:234 — 자르기 토글 앞 무조건부 Spacer(4.dp)
             c.outlinedButton(this, "자르기", ICON_D_CROP, lcRef = "insert.cropToggleButton")
         } else {
             c.label(this, "선 색상")
@@ -2522,7 +2522,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 ShapeColors.LINE_PALETTE.indexOf(shapeStyle.lineStyle.color).takeIf { it in linePresetHexes.indices } ?: -1
             c.swatchRowSpaceEvenly(this, linePresetHexes, lineSelectedIndex, shapeStyle.lineStyle.color.cssHex())
             c.valueRow(this, "선 두께", "${shapeStyle.lineStyle.width.toInt()}pt")
-            // InsertTab.kt:590 steps=8 → tickCount 10(양끝 포함)
+            // InsertTab.kt:311 steps=8 → tickCount 10(양끝 포함)
             c.slider(this, fraction = sliderFraction(shapeStyle.lineStyle.width.toDouble(), 1.0, 10.0), tickCount = 10)
             c.label(this, "선 패턴")
             c.segmented(
@@ -2532,7 +2532,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 },
                 small = true
             )
-            c.spacer(4.0) // InsertTab.kt:401 — 채우기 섹션 앞 Spacer(4.dp)
+            c.spacer(4.0) // InsertTab.kt:347 — 채우기 섹션 앞 Spacer(4.dp)
             c.label(this, "채우기")
             c.segmented(
                 this,
@@ -2542,7 +2542,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
             )
             if (shapeStyle.fillStyle.type == FillType.SOLID) {
-                c.spacer(4.0) // InsertTab.kt:435 — 채우기 스와치 앞 Spacer(4.dp)
+                c.spacer(4.0) // InsertTab.kt:381 — 채우기 스와치 앞 Spacer(4.dp)
                 val fillPresetHexes = FILL_SWATCH_HEXES.take(3)
                 val fillSelectedIndex =
                     ShapeColors.FILL_PALETTE.indexOf(shapeStyle.fillStyle.color).takeIf { it in fillPresetHexes.indices } ?: -1
