@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,13 @@ class DrawTabScrollStructureTest : BaseTest() {
      * 펜 타입 Segmented 는 D4=A 로 텍스트 라벨을 잃었다 — 이제 contentDescription 이 유일한
      * 낭독 신호이므로, 4종 명칭의 실노드 실재를 직접 단언한다(문자열이 누락·오기되어도
      * 기하 pin 은 전건 GREEN 이라 이 축이 없으면 무검출이다).
+     *
+     * `assertIsDisplayed()` 를 겸해, 노드가 semantics 트리에만 존재하고 실제로는 0 크기로
+     * 붕괴되거나 화면 밖으로 밀려나는 조합(`SegmentedButtonDefaults.Icon` 의 크로스페이드
+     * 크기 보간이 activeContent/content 폭 불일치로 수렴하지 못하는 경우 — `DrawTab.kt`
+     * `PenTypeSegmentedIcon` KDoc 참고)을 함께 걸러낸다. `setContent`+`waitForIdle()` 자체가
+     * 그 조합에서 `AppNotIdleException` 으로 먼저 실패하므로, 이 단언은 idle 은 수렴했으나
+     * 레이아웃이 비정상인 더 좁은 잔여 결함까지 잡는 이중 방어다.
      */
     @Test
     fun `pen type segments keep their spoken names after label removal`() {
@@ -82,6 +90,7 @@ class DrawTabScrollStructureTest : BaseTest() {
         listOf("일반 펜", "압력 펜", "형광펜", "지우개").forEach { name ->
             composeRule.onNodeWithContentDescription(name)
                 .assertExists("펜 타입 세그먼트의 contentDescription \"$name\" 이 실노드에 없다 — 라벨 삭제 후 낭독 신호 소실")
+                .assertIsDisplayed()
         }
     }
 }

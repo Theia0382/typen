@@ -177,48 +177,52 @@ fun DrawTab(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // PEN 버튼 — 라벨 없이 아이콘 전용 (D4=A). 선택 상태와 무관하게 항상 같은 도구
-            // 아이콘을 표시해 도구 정체가 유지된다 — [PenTypeSegmentIcon] 참고.
+            // PEN 버튼 — 라벨 없이 아이콘 전용 (D4=A). activeContent 를 명시 배선해 선택
+            // 상태와 무관하게 항상 같은 도구 아이콘을 표시한다 — [PenTypeSegmentedIcon] 참고.
+            val penSelected = currentPenConfig.penType == PenType.PEN
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.PEN,
+                selected = penSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
-                icon = { PenTypeSegmentIcon(Icons.Default.Create, "일반 펜") },
+                icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜", penSelected) },
                 label = {}
             )
 
             // PRESSURE_PEN 버튼
+            val pressurePenSelected = currentPenConfig.penType == PenType.PRESSURE_PEN
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.PRESSURE_PEN,
+                selected = pressurePenSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
-                icon = { PenTypeSegmentIcon(Icons.Default.Brush, "압력 펜") },
+                icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜", pressurePenSelected) },
                 label = {}
             )
 
             // HIGHLIGHTER 버튼
+            val highlighterSelected = currentPenConfig.penType == PenType.HIGHLIGHTER
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.HIGHLIGHTER,
+                selected = highlighterSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
-                icon = { PenTypeSegmentIcon(Icons.Default.FormatColorFill, "형광펜") },
+                icon = { PenTypeSegmentedIcon(Icons.Default.FormatColorFill, "형광펜", highlighterSelected) },
                 label = {}
             )
 
             // ERASER 버튼
+            val eraserSelected = currentPenConfig.penType == PenType.ERASER
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.ERASER,
+                selected = eraserSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
-                icon = { PenTypeSegmentIcon(Icons.Default.Delete, "지우개") },
+                icon = { PenTypeSegmentedIcon(Icons.Default.Delete, "지우개", eraserSelected) },
                 label = {}
             )
         }
@@ -306,22 +310,20 @@ fun DrawTab(
 }
 
 /**
- * 펜 타입 Segmented 버튼의 아이콘 슬롯 — 선택 여부와 무관하게 항상 같은 도구 아이콘을
- * 고정폭([SegmentedButtonDefaults.IconSize] = 18dp)으로 그린다.
+ * 펜 타입 Segmented 버튼의 아이콘 슬롯 — [SegmentedButtonDefaults.Icon] 의 `activeContent` 를
+ * 명시 배선해, 선택 상태에서도 라이브러리 기본 체크 아이콘이 아니라 도구 아이콘이 그대로
+ * 유지되게 한다(D4=A). 활성/비활성 콘텐츠 모두 같은 도구 아이콘을 그린다 — 선택에 따른
+ * 시각 차이(색·굵기)는 `SegmentedButton` 의 `colors`/`selected` 가 이미 담당하므로 콘텐츠
+ * 자체를 바꿀 필요가 없다.
  *
- * # 라이브러리 우회 근거
+ * # 고정폭 래핑 — Robolectric idle 수렴
  *
- * 라벨을 비운(icon-only) 조합에서 `SegmentedButtonDefaults.Icon` 을 쓰면 내부 위치 오프셋
- * 애니메이션이 수렴하지 못해 Robolectric 이 idle 을 영원히 기다린다. 격리 실험에서 확인된
- * 트리거는 **라벨이 빈 상태에서 아이콘 실측 폭이 라이브러리 기대 폭(`IconSize`)과 어긋나는
- * 것**이며, `activeContent` 를 명시했는지 여부와는 독립이다 — `activeContent` 없이 순수
- * `Icon` 을 직결한 조합도 동일하게 재현됐다. 이 헬퍼처럼 아이콘을 `IconSize` 고정폭 `Box` 로
- * 감싸면 오프셋이 즉시 수렴한다.
- *
- * 활성/비활성 콘텐츠가 애초에 동일하므로 `SegmentedButtonDefaults.Icon` 의 crossfade
- * 애니메이션 자체가 불필요하다 — 선택에 따른 시각 차이(색·굵기)는 `SegmentedButton` 의
- * `colors`/`selected` 가 이미 담당한다. 접근성 계약(도구별 contentDescription)은 이 슬롯이
- * 그대로 보유하므로 라벨 삭제로 낭독 신호가 사라지지 않는다.
+ * 활성/비활성 콘텐츠를 [SegmentedButtonDefaults.IconSize](18dp) 고정폭 [Box] 로 동일하게
+ * 감싼다. `SegmentedButtonDefaults.Icon` 내부는 두 콘텐츠 사이를 `AnimatedContent` 크로스페이드로
+ * 전환하는데, 라벨을 비운(icon-only) 조합에서 아이콘 실측 폭이 라이브러리 기대 폭과 어긋나면
+ * 이 전환의 크기 보간이 Robolectric 유휴 판정에 수렴하지 못해 `AppNotIdleException` 을 던진다
+ * (격리 실험 실측 — `activeContent` 명시 여부와 무관하게 재현). 두 콘텐츠를 동일 고정폭으로
+ * 맞추면 크기 전이가 항등이 되어 즉시 수렴한다.
  *
  * # 치수 귀결
  *
@@ -331,9 +333,17 @@ fun DrawTab(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PenTypeSegmentIcon(icon: ImageVector, contentDescription: String) {
-    Box(modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) {
-        Icon(imageVector = icon, contentDescription = contentDescription)
+private fun PenTypeSegmentedIcon(icon: ImageVector, contentDescription: String, selected: Boolean) {
+    val fixedWidthIcon: @Composable () -> Unit = {
+        Box(modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) {
+            Icon(imageVector = icon, contentDescription = contentDescription)
+        }
+    }
+    SegmentedButtonDefaults.Icon(
+        active = selected,
+        activeContent = fixedWidthIcon
+    ) {
+        fixedWidthIcon()
     }
 }
 

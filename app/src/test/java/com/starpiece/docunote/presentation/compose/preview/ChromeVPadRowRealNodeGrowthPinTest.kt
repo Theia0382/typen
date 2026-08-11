@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
  *   보유를 이미 실증 — 텍스트 자신의 액션이 병합 루트까지 전파됨을 확인했다).
  * - **segmented(펜 타입)** — 4항목 각각 독립 selectable 노드라 병합되지 않는다. D4=A 로 라벨
  *   `Text` 가 소멸해 `onNodeWithText` 식별이 성립하지 않으므로, 아이콘에 이미 실린
- *   `contentDescription`("일반 펜"/"압력 펜"/"형광펜"/"지우개" — `DrawTab.kt` `PenTypeSegmentIcon`)
+ *   `contentDescription`("일반 펜"/"압력 펜"/"형광펜"/"지우개" — `DrawTab.kt` `PenTypeSegmentedIcon`)
  *   으로 개별 매치한다(`onNodeWithText` 와 동일하게 병합 트리에서 그 노드를 포함하는 selectable
  *   병합 루트에 해석된다 — 식별 앵커만 텍스트에서 CD 로 바뀌었을 뿐 병합 방향은 동형이다).
  *   항목 4개 전부의 bounds.height 중 최댓값이 [TextSlotCombine.MAX] 결합과 동형인 행 높이다.
