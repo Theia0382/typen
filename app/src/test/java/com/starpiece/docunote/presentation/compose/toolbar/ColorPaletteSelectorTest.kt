@@ -3,6 +3,9 @@ package com.starpiece.docunote.presentation.compose.toolbar
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
@@ -25,18 +29,21 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [ColorPaletteSelector] 인라인 계약분 (Stage 3) — 팝업 계약(그리드·커스텀 피커)은 Stage 4
- * [ColorPaletteSelectorTest] 확장분이 담당한다.
+ * [ColorPaletteSelector] 인라인 계약분 (Stage 3) + 팝업 계약분(Stage 4 확장 — 그리드·
+ * 프리셋 탭 commit/dismiss). 커스텀 피커(Hue/SV/HEX) 자체 계약은 [HsvColorFieldTest] 가
+ * 별도로 담당한다.
  *
  * 계약 항목: 4슬롯 48dp bounds · `Arrangement.SpaceEvenly` · `presetIndices` 3색 선택
  * (기본 `[0,1,2]`, HOME `[0,4,8]`) · 선택 `==` 판정 · 태그 체계(`colorButton-`/
- * `colorSwatchVisual-`/`paletteTrigger-`) · 시각 원 36dp bounds · CD 이름 · 프리셋 서로소.
+ * `colorSwatchVisual-`/`paletteTrigger-`/`paletteColor-`) · 시각 원 36dp bounds · CD 이름 ·
+ * 프리셋 서로소 · 팝업 open/dismiss · 그리드 노드 수·48dp 슬롯 · 프리셋 탭 commit+dismiss.
  *
- * # guard-first RED (Stage 3 Step1)
+ * # guard-first RED (Stage 3 Step1 / Stage 4 Step1)
  *
  * [ColorPaletteSelector] 가 빈 스텁(아무 노드도 emit 하지 않음)인 시점에 본 스위트를 실행하면
  * `onNodeWithTag(...).assertExists()`/`getBoundsInRoot()` 전건이 노드 부재로 **단언 실패**
- * (RED) 한다 — 컴파일은 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로).
+ * (RED) 한다 — 컴파일은 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로). Stage 4 확장분은
+ * [ColorPalettePopup] 이 빈 스텁인 시점에 동일하게 단언 실패로 RED 를 관측한다.
  *
  * # 테스트 환경
  *
@@ -201,5 +208,79 @@ class ColorPaletteSelectorTest : BaseTest() {
         val fillPreset = ShapeColors.FILL_PALETTE.take(3).toSet()
 
         assertThat(linePreset.intersect(fillPreset)).isEmpty()
+    }
+
+    // ===== Stage 4 — 팝업 계약 =====
+
+    /** `paletteColor-` 접두 노드 전건 매처(그리드 스와치) — 색마다 hex 접미가 달라 exact 태그 매칭이 불가하다. */
+    private fun paletteGridNodesMatcher(): SemanticsMatcher =
+        SemanticsMatcher("testTag starts with paletteColor-") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("paletteColor-") == true
+        }
+
+    /** 트리거 클릭은 팝업을 열어 팔레트 전체 크기만큼의 `paletteColor-` 그리드 노드를 노출한다. */
+    @Test
+    fun `트리거 클릭은 팝업을 열어 그리드 노드를 노출한다`() {
+        setSelector(palette = PenColors.ALL, currentColor = PenColors.BLACK, surfaceTag = "penColor")
+
+        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(PenColors.ALL.size)
+    }
+
+    /** 트리거 재클릭(토글)은 열린 팝업을 닫는다 — `expanded` 내부 상태 왕복. */
+    @Test
+    fun `트리거 재클릭은 팝업을 닫는다`() {
+        setSelector(palette = PenColors.ALL, currentColor = PenColors.BLACK, surfaceTag = "penColor")
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(PenColors.ALL.size)
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
+    }
+
+    /** 팝업 그리드 스와치는 인라인 스와치와 동일하게 48dp 터치 슬롯이다(D11=A 공통). */
+    @Test
+    fun `팝업 그리드 스와치는 48dp 슬롯이다`() {
+        setSelector(palette = PenColors.ALL, currentColor = PenColors.BLACK, surfaceTag = "penColor")
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+
+        val bounds = composeRule
+            .onNodeWithTag("paletteColor-${PenColors.BLACK.toColorHexTag()}")
+            .getBoundsInRoot()
+        assertWithMessage("grid swatch width").that(bounds.widthDp()).isWithin(0.02f).of(48.0f)
+    }
+
+    /**
+     * 그리드 프리셋 탭은 그 색으로 [onColorSelected] 1회 commit 하고 팝업을 닫는다(1탭 커밋 —
+     * P13). 프리셋 밖 색(PURPLE, presetIndices 기본 `[0,1,2]` 밖)으로 검증해 인라인 스와치와의
+     * 혼선 없음을 함께 확인한다.
+     */
+    @Test
+    fun `팝업 그리드 탭은 색을 커밋하고 팝업을 닫는다`() {
+        var committed: Int? = null
+        setSelector(
+            palette = PenColors.ALL,
+            currentColor = PenColors.BLACK,
+            surfaceTag = "penColor",
+            onColorSelected = { committed = it },
+        )
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("paletteColor-${PenColors.PURPLE.toColorHexTag()}").performClick()
+        composeRule.waitForIdle()
+
+        assertThat(committed).isEqualTo(PenColors.PURPLE)
+        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
     }
 }
