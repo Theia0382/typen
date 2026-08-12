@@ -225,7 +225,7 @@ rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
 | RV-4′ | 빈 상태 스테이지의 `rv4.ordered && rv4.titleFits && rv4.subFits && rv4.centersAligned` 가 전 fs 에서 참(`.chrome-empty-icon` 기준 형제 순서 결속으로 산출) |
 | RV-5′ | `rv5.windowOnErrorCount + rv5.consoleErrorCount + rv5.unhandledRejectionCount == 0` **그리고** 전 조합 `engineApplied != false` |
 | RV-6′ | 전 조합 `rv6[*].thumbWithinTrack == true` 이고 `|thumbCenterDy| <= 0.05` |
-| RV-7′ | `badgeSpans` 가 fs=2.0/ds=420 조합에서 4건 (고유 튜플 대조) |
+| RV-7′ | `badgeSpans` 가 전 조합에서 0건(착지로 세로 예산 초과 자체가 소멸 — 회귀 시 이 값이 다시 양수가 된다. 이 축은 양성 emit 사례가 없어 emit 로직 자체의 회귀는 검출하지 못한다) |
 | RV-8′ | 전 조합 **판정 축 위반**(union 초과 `overUnion ≥ 1.0px`) `agg.rv8Violations == 0`, 확인 셀의 `segmenteds[*].uniformHeight == true` 이고 `cells[*].fits == true` (※ `overSum` 항은 판정에서 제외됐다 — union 단독) |
 | RV-9′ | 전 조합 `agg.rv9AllAxesPass == true` (3축: `svgMatchesBox` · `colorMatchesToken` · `parentFits`) |
 | RV-10′ | `rv10.provisionalBadgeDomCount == 0` 이고 `provisionalBadgeVisibleCount == 0` |
@@ -270,7 +270,7 @@ rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
 | **V-1** | 페이지 **로드 시점** 콘솔 오류 | F5 직후 콘솔 상단에 빨간 오류 줄이 있는지 (개수) | 스니펫의 오류 계수는 실행 구간만 덮는다 (RV-5′ 로드 구간 사각) |
 | **V-2** | **도형 격자 가로 배열** | 배율 `100%` · 화면 `Toolbar` · 탭 `INSERT` · 밀도 `280` 에서 글꼴을 `130% → 150% → 170% → 200%` 로 올리며 도형 버튼 줄의 가로 배열이 깨지는지(겹침·잘림·간격 붕괴) | 가로 배열은 동결(무개정) 대상이라 자동 축이 존재하지 않는다 — 이 목시가 유일 판정 수단 |
 | **V-3** | **도형 격자 하단 빈 예약 폭** | 같은 화면 `fs≥130%` 에서 도형 격자 아래에 아무 것도 없는 빈 띠가 보이는지 | 예약 행 수가 실제 DOM emit 행 수보다 많다 — 수치는 "빈 공간"을 위반으로 판정할 근거가 없다 |
-| **V-4** | **초과 badge 문면** | 글꼴 `200%` · 밀도 `420` 에서 각 스테이지 좌상단 배지 뒤에 붙는 "세로 예산 초과 …" 부기 문면이 실제로 읽히는지 (4건) | 존재·계수는 자동이나 "읽히는가"는 목시 |
+| **V-4** | **초과 badge 문면 소멸** | 글꼴 `200%` · 밀도 `420` 에서 각 스테이지 좌상단에 "세로 예산 초과 …" 부기 문면이 보이지 **않는지** (착지로 소멸 — 보이면 회귀) | 0건 소멸 확인은 부재 증명이라 목시 동반이 필요 |
 | **V-5** | **provisional badge** | 밀도 버튼(240/280/320/360/420) 옆에 노란 잠정 표식이 붙어 있는지 (**없어야 정상**) | 0건 소멸 확인은 부재 증명이라 목시 동반이 필요 |
 | **V-6** | **RV-2′ 겹침 재유입 소멸** | 탭 `DRAW` · 밀도 `280` · 글꼴 `170%` 와 `200%` 에서 도구 패널의 행들이 서로 겹쳐 보이는지 | 자동 무겹침 게이트가 현행 모델에서 구조적 항진 — 실 무겹침의 1차 증거는 브라우저 목시 |
 | **V-7** | **RV-9′ 아이콘 잘림·tint** | 화면 `Library` · 밀도 `280` 에서 "문서가 없습니다" 위 문서 아이콘이 잘리지 않고 회색(on-surface-variant)으로 보이는지. `Dark` 로 전환해도 동일한지 | 박스 높이 대조는 잘림이 있어도 GREEN 이던 축(수치 축 무판별) — 잉크 목시가 보조 근거 |
