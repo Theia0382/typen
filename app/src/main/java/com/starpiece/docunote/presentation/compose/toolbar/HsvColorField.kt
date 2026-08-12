@@ -78,7 +78,23 @@ internal fun HsvColorField(
     onColorChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val baseHsv = remember(color) { rgbToHsv(color and 0x00FFFFFF) }
+    // colorToHSV 는 무채색(sat=0 또는 value=0)에 대해 hue 를 정의할 수 없어 임의값(실측 0=RED)을
+    // 반환한다. color 가 바뀔 때마다 baseHsv 를 그 값으로 그대로 재계산하면, SV 면 드래그로
+    // sat/value 를 0 까지 내렸다가 회복하는 것만으로 hue 가 팝업이 열려 있는 채로 RED 로
+    // 점프한다(사용자 명세 — 재오픈 시 hue 초기화는 별개로 수용, 열려 있는 중의 점프는
+    // 수용 불가). lastValidHue 는 이 컴포저블 마운트(팝업 세션) 동안 마지막으로 유효했던
+    // (무채색이 아니었던) hue 를 추적해, 무채색 경유 시에도 그 값을 base 로 유지한다 —
+    // remember 에 key 를 두지 않아 재오픈(재마운트) 시에는 정상적으로 새 초기값으로 재정렬된다.
+    var lastValidHue by remember { mutableStateOf(rgbToHsv(color and 0x00FFFFFF)[0]) }
+    val baseHsv = remember(color) {
+        val hsv = rgbToHsv(color and 0x00FFFFFF)
+        if (hsv[1] == 0f || hsv[2] == 0f) hsv[0] = lastValidHue
+        hsv
+    }
+    if (baseHsv[1] != 0f && baseHsv[2] != 0f) {
+        lastValidHue = baseHsv[0]
+    }
+
     var draggingHue by remember(color) { mutableStateOf<Float?>(null) }
     var draggingSat by remember(color) { mutableStateOf<Float?>(null) }
     var draggingVal by remember(color) { mutableStateOf<Float?>(null) }

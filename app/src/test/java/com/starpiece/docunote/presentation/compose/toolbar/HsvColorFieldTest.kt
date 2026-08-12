@@ -2,6 +2,9 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -142,6 +145,59 @@ class HsvColorFieldTest : BaseTest() {
         assertWithMessage("hue 가 중앙(180°) 우측으로 이동했다").that(hsv[0]).isGreaterThan(180f)
         assertWithMessage("sat 는 Hue 조작 대상이 아니다").that(hsv[1]).isWithin(0.03f).of(baseHsv[1])
         assertWithMessage("value 는 Hue 조작 대상이 아니다").that(hsv[2]).isWithin(0.03f).of(baseHsv[2])
+    }
+
+    /**
+     * 팝업이 열려 있는 동안(재오픈 없이) SV 면 드래그로 채도를 0(무채색)까지 내렸다가 다시
+     * 올려도 hue 는 base 를 유지해야 한다(사용자 명세 — 재오픈 시 hue 초기화는 별개로 수용,
+     * 열려 있는 중의 점프는 수용 불가).
+     *
+     * `color` prop 은 실 호출부([ColorPalettePopup] 의 `pickerRgb`)와 동일하게, 이 컴포저블
+     * 자신의 [onColorChanged] 로 되먹임되는 로컬 state 로 배선한다 — 고정 `color` 로는 두
+     * 번째 제스처가 첫 번째 커밋 결과를 전혀 보지 못해 회귀를 재현할 수 없다.
+     *
+     * `android.graphics.Color.colorToHSV` 는 무채색(sat=0)에 대해 임의 hue(실측 0 = RED)를
+     * 반환한다 — 이 값을 그대로 다음 base 로 삼으면 채도를 회복한 두 번째 커밋의 hue 가
+     * BLUE(≈210°)에서 RED(0°) 로 점프한다.
+     */
+    @Test
+    fun `SV면에서 채도를 0으로 내렸다 올려도 hue가 유지된다`() {
+        var liveColor by mutableStateOf(PenColors.BLUE and 0x00FFFFFF)
+        val baseHue = hsvOf(PenColors.BLUE and 0x00FFFFFF)[0]
+
+        composeRule.setContent {
+            DocunoteTheme {
+                HsvColorField(
+                    color = liveColor,
+                    onColorChanged = { liveColor = it },
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 좌측 끝(x=0)으로 드래그해 sat=0(무채색)을 커밋한다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(center)
+            moveTo(Offset(0f, center.y))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterAchromatic = hsvOf(liveColor)
+        assertWithMessage("sat 0 커밋 직후에도 sat 값 자체는 0 이어야 한다(정상 반영)")
+            .that(afterAchromatic[1]).isWithin(0.03f).of(0f)
+
+        // 우측으로 드래그해 채도를 회복한다 — hue 가 base(BLUE) 를 유지해야 한다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(Offset(0f, center.y))
+            moveTo(Offset(width * 0.9f, center.y))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterRecover = hsvOf(liveColor)
+        assertWithMessage(
+            "채도를 회복한 뒤 hue 가 base(BLUE≈$baseHue°)에서 벗어났다 — 무채색 경유로 hue 상태가 소실됐다"
+        ).that(afterRecover[0]).isWithin(10f).of(baseHue)
     }
 
     /** 유효한 6자리 HEX 입력 후 IME done 은 파싱된 RGB 를 정확히 1회 commit 한다. */
