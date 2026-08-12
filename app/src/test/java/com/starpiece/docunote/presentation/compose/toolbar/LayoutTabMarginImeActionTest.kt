@@ -105,9 +105,11 @@ class LayoutTabMarginImeActionTest : BaseTest() {
     fun keyPress_positiveControl_deleteEditsFieldText() {
         hostWithoutFeedback(PageSettings(margins = seedMargins)) {}
 
-        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.onNodeWithText("좌측").assertExists(
+            "좌측 mm 필드 노드를 찾지 못했다 — MarginPreset.CUSTOM 주입이 mm 필드를 노출하지 않았다"
+        ).performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("좌측").performTextReplacement("12")
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("12")
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("좌측").performKeyPress(keyDown(NativeKeyEvent.KEYCODE_DEL))
@@ -121,8 +123,14 @@ class LayoutTabMarginImeActionTest : BaseTest() {
 
     /**
      * G-a — HW Enter 는 필드를 blur 시키고, blur-commit 경로로 정확히 1건만 commit 된다.
-     * pre-fix 는 RED 2축(focus 유지 + 증분 0) — Enter 가 `ImeAction.Default` 로 귀착해
-     * 완전 no-op 이다.
+     *
+     * # pre-fix RED 의 실측 범위 (과장 방지)
+     *
+     * 결선 부재 상태에서 Enter 는 `ImeAction.Default` 로 귀착해 완전 no-op 이므로 두 오라클
+     * ⓐ blur ⓑ commit 증분 `== 1` 이 모두 성립하지 않는다. 다만 **실측으로 관측된 RED 는
+     * ⓐ 한 축**이다 — 단언 순서상 `assertIsNotFocused()` 에서 먼저 중단돼 증분 단언은
+     * 실행되지 않는다. ⓑ 는 같은 근본 원인(no-op)에서 연역되는 축이지 별도 실측이 아니며,
+     * RED 실측 증거를 인용할 때 두 축을 나란히 세우지 않는다.
      */
     @Test
     fun g_a_hwEnter_blursFieldAndCommitsExactlyOnce() {
@@ -183,7 +191,9 @@ class LayoutTabMarginImeActionTest : BaseTest() {
         val recorded = mutableListOf<PageMargins>()
         hostWithoutFeedback(PageSettings(margins = seedMargins)) { recorded += it }
 
-        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.onNodeWithText("좌측").assertExists(
+            "좌측 mm 필드 노드를 찾지 못했다 — MarginPreset.CUSTOM 주입이 mm 필드를 노출하지 않았다"
+        ).performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("좌측").assertIsFocused()
 
