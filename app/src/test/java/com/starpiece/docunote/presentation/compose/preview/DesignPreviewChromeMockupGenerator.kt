@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Create
@@ -13,7 +14,7 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.FormatColorFill
+import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertPageBreak
@@ -390,14 +391,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 아이콘(`DrawTab.kt:201`). */
         private val ICON_D_BRUSH: String = Icons.Filled.Brush.serializeToSvgPathData()
 
-        /** `Icons.Filled.FormatColorFill` — DRAW 펜 타입 세그먼트 "형광펜" 아이콘(`DrawTab.kt:213`). */
-        private val ICON_D_FORMAT_COLOR_FILL: String = Icons.Filled.FormatColorFill.serializeToSvgPathData()
+        /** `Icons.Filled.Highlight` — DRAW 펜 타입 세그먼트 "형광펜" 아이콘(`DrawTab.kt:214`). */
+        private val ICON_D_HIGHLIGHT: String = Icons.Filled.Highlight.serializeToSvgPathData()
 
-        /**
-         * `Icons.Filled.Delete` — DRAW 펜 타입 세그먼트 "지우개" 아이콘(`DrawTab.kt:225`) **및**
-         * 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`) 공용 —
-         * 실코드가 동일 아이콘을 재사용하므로 상수도 공유한다.
-         */
+        /** `Icons.Filled.Backspace` — DRAW 펜 타입 세그먼트 "지우개" 아이콘(`DrawTab.kt:226`). */
+        private val ICON_D_BACKSPACE: String = Icons.Filled.Backspace.serializeToSvgPathData()
+
+        /** `Icons.Filled.Delete` — 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`). */
         private val ICON_D_DELETE: String = Icons.Filled.Delete.serializeToSvgPathData()
 
         /**
@@ -461,7 +461,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private val ICON_D_TAB_LAYOUT: String = Icons.Filled.AspectRatio.serializeToSvgPathData()
 
         /**
-         * 위 18개 상수가 반사하는 [ImageVector] 전체 — [DesignPreviewIconVectorSerializerTest] 의
+         * 위 19개 상수가 반사하는 [ImageVector] 전체 — [DesignPreviewIconVectorSerializerTest] 의
          * PathNode 타입 커버리지 게이트가 이 목록을 그대로 순회해, 생성기가 실제로 소비하는
          * 아이콘 집합과 검증 대상 집합이 어긋나지 않게 한다(SSoT — 아이콘 추가·교체 시 이
          * 목록도 함께 갱신).
@@ -469,7 +469,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         internal val ALL_MIRRORED_ICON_VECTORS: List<ImageVector> = listOf(
             Icons.Filled.Create,
             Icons.Filled.Brush,
-            Icons.Filled.FormatColorFill,
+            Icons.Filled.Highlight,
+            Icons.Filled.Backspace,
             Icons.Filled.Delete,
             Icons.Outlined.Description,
             Icons.Filled.MoreVert,
@@ -2375,7 +2376,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
             c.spacer(8.0) // DrawTab.kt:168 — Section 0/1 사이 무조건부 Spacer(8.dp)
             c.label(this, "펜 타입")
-            // D4=A — 라벨 없이 도구 아이콘(Create/Brush/FormatColorFill/Delete)만 emit 한다
+            // D4=A — 라벨 없이 도구 아이콘(Create/Brush/Highlight/Backspace)만 emit 한다
             // (alwaysShowIcon — 선택 상태에서도 Check 로 교체되지 않고 도구 정체가 유지된다).
             // lcRef 는 null 이다 — 아이콘 전용은 census 텍스트-랩 성장 대상이 아니다.
             c.segmented(
@@ -2391,10 +2392,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     SegItem(
                         "",
                         penConfig.penType == PenType.HIGHLIGHTER,
-                        ICON_D_FORMAT_COLOR_FILL,
+                        ICON_D_HIGHLIGHT,
                         alwaysShowIcon = true
                     ),
-                    SegItem("", penConfig.penType == PenType.ERASER, ICON_D_DELETE, alwaysShowIcon = true)
+                    SegItem("", penConfig.penType == PenType.ERASER, ICON_D_BACKSPACE, alwaysShowIcon = true)
                 )
             )
             if (penConfig.penType != PenType.ERASER) {

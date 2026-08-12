@@ -217,11 +217,11 @@ class DesignPreviewIconProvenanceGateTest {
         private const val MAIN_SOURCE_ROOT = "app/src/main/java/com/starpiece/docunote/presentation"
 
         /**
-         * 현재 18종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. 이름이
+         * 현재 19종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. 이름이
          * `MIN_` 이 아니라 `EXPECTED_` 인 이유는 실체가 하한이 아니라 **정확 등호 단언**이기
          * 때문이다(하한이면 우주가 늘어도 조용히 통과해 vacuous 해진다).
          */
-        private const val EXPECTED_ICON_CONSTANT_COUNT = 18
+        private const val EXPECTED_ICON_CONSTANT_COUNT = 19
 
         /**
          * 아이콘 상수 우주를 뽑는 구조 술어 — **선언 우변이 `Icons.*.serializeToSvgPathData()`
