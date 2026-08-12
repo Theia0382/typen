@@ -224,15 +224,18 @@ class DesignPreviewIconProvenanceGateTest {
         private const val EXPECTED_ICON_CONSTANT_COUNT = 19
 
         /**
-         * 아이콘 상수 우주를 뽑는 구조 술어 — **선언 우변이 `Icons.*.serializeToSvgPathData()`
+         * 아이콘 상수 우주를 뽑는 구조 술어 — **선언 우변이 `<식>.serializeToSvgPathData()`
          * 호출인 `val` 전수**를 잡는다. 이름은 조건에 들어가지 않는다(`ICON_D_[A-Z_]+` 처럼
          * 특정 접두를 요구하면 그 이름 우주 밖으로 선언된 아이콘 상수가 무음으로 우주에서
          * 새어 나간다 — 우주 정의가 이름 관례가 아니라 "이 값이 실제로 무엇을 산출하는가"라는
-         * 구조 조건이어야 drift 에 안전하다).
+         * 구조 조건이어야 drift 에 안전하다). 좌변 식도 `Icons.Filled.X` 처럼 dotted 일 수도,
+         * `InkHighlighterIcon` 처럼 앱 자체 최상위 [ImageVector] 상수(단일 식별자)일 수도
+         * 있다 — `Icons.` 접두를 조건에 넣으면 material-icons 세트 밖에서 이식한 아이콘이
+         * 우주 밖으로 샌다.
          */
         private val CONST_DECL = Regex(
             """(?:private|internal)\s+val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*=\s*""" +
-                """Icons\.[A-Za-z][A-Za-z0-9.]*\.serializeToSvgPathData\(\)"""
+                """[A-Za-z][A-Za-z0-9_.]*\.serializeToSvgPathData\(\)"""
         )
 
         /**
@@ -251,8 +254,14 @@ class DesignPreviewIconProvenanceGateTest {
             """(?:(?:private|internal|public|protected)\s+)?(?:const\s+)?val\s+""" +
                 """[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*String)?\s*=\s*"\s*[Mm][0-9]"""
         )
-        /** 백틱 안의 점 표기 심볼 — `Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값 컴포저블. */
-        private val SYMBOL_IN_DOC = Regex("""`([A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){1,3})`""")
+        /**
+         * 백틱 안의 심볼 — `Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값
+         * 컴포저블 같은 점 표기, 또는 `InkHighlighterIcon` 같은 앱 자체 최상위 단일 식별자
+         * (점 0개)도 포섭한다 — `{0,3}`(원래 `{1,3}`이었다. 점 표기만 요구하면 앱 자체 아이콘
+         * 상수의 KDoc 공시 심볼이 이 정규식으로 추출되지 않아 "대응 심볼 공시 없음"으로
+         * 오판된다).
+         */
+        private val SYMBOL_IN_DOC = Regex("""`([A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){0,3})`""")
         /** 실코드 지점 표기 — 단일 행(`Foo.kt:12`), 범위(`Foo.kt:12-34`), 복수(`Foo.kt:12,34`) 모두 포섭. */
         private val SITE_IN_DOC = Regex("""`([A-Za-z]+\.kt):[0-9][0-9,\-]*`""")
 

@@ -14,10 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -211,7 +209,7 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
-                icon = { PenTypeSegmentedIcon(Icons.Default.Highlight, "형광펜") },
+                icon = { PenTypeSegmentedIcon(InkHighlighterIcon, "형광펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
 
@@ -223,7 +221,7 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
-                icon = { PenTypeSegmentedIcon(Icons.Default.Backspace, "지우개") },
+                icon = { PenTypeSegmentedIcon(InkEraserIcon, "지우개") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
         }

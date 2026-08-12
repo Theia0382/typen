@@ -34,3 +34,24 @@ http://scripts.sil.org/OFL
 
 The full font license text is bundled with the APK at
 `app/src/main/assets/LICENSE.txt`.
+
+## Bundled Icon License
+
+This application includes two icon glyphs from Google's Material Symbols,
+distributed under the Apache License, Version 2.0:
+
+- **ink_highlighter** (Fill) — ported as a Compose `ImageVector` at
+  `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/MaterialSymbolsIcons.kt`
+  (`InkHighlighterIcon`), used for the DRAW tab pen-type "형광펜" segment.
+- **ink_eraser** (Fill) — ported the same way (`InkEraserIcon`), used for the
+  DRAW tab pen-type "지우개" segment.
+
+Copyright Google. Source: https://fonts.google.com/icons
+
+The icons are not bundled as asset files; their SVG path data is copied
+verbatim into the Kotlin source file above and rebuilt as an `ImageVector`
+(coordinate system converted from the source's 960-unit viewport to a
+24-unit viewport; the path geometry itself is unchanged).
+
+The icons are distributed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0

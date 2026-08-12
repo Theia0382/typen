@@ -6,7 +6,6 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Create
@@ -14,7 +13,6 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertPageBreak
@@ -32,6 +30,8 @@ import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.presentation.compose.toolbar.InkEraserIcon
+import com.starpiece.docunote.presentation.compose.toolbar.InkHighlighterIcon
 import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
 import kotlin.math.ceil
@@ -385,17 +385,27 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 자체의 정확성(대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가 javap
         // 바이트코드 실측 리터럴 대조로 검증한다.
 
-        /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 아이콘(`DrawTab.kt:189`). */
+        /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 아이콘(`DrawTab.kt:188`). */
         private val ICON_D_CREATE: String = Icons.Filled.Create.serializeToSvgPathData()
 
-        /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 아이콘(`DrawTab.kt:201`). */
+        /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 아이콘(`DrawTab.kt:200`). */
         private val ICON_D_BRUSH: String = Icons.Filled.Brush.serializeToSvgPathData()
 
-        /** `Icons.Filled.Highlight` — DRAW 펜 타입 세그먼트 "형광펜" 아이콘(`DrawTab.kt:214`). */
-        private val ICON_D_HIGHLIGHT: String = Icons.Filled.Highlight.serializeToSvgPathData()
+        /**
+         * `InkHighlighterIcon` — Google Material Symbols `ink_highlighter`(Fill) 이식.
+         * DRAW 펜 타입 세그먼트 "형광펜" 아이콘(`DrawTab.kt:212`). `Icons.*` 표준 세트가 아닌
+         * 앱 자체 [ImageVector]([MaterialSymbolsIcons.kt][com.starpiece.docunote.presentation.compose.toolbar])
+         * 라 다른 항목들과 달리 `Icons.` 접두가 없다.
+         */
+        private val ICON_D_HIGHLIGHT: String = InkHighlighterIcon.serializeToSvgPathData()
 
-        /** `Icons.Filled.Backspace` — DRAW 펜 타입 세그먼트 "지우개" 아이콘(`DrawTab.kt:226`). */
-        private val ICON_D_BACKSPACE: String = Icons.Filled.Backspace.serializeToSvgPathData()
+        /**
+         * `InkEraserIcon` — Google Material Symbols `ink_eraser`(Fill) 이식. DRAW 펜 타입
+         * 세그먼트 "지우개" 아이콘(`DrawTab.kt:224`). `Icons.*` 표준 세트가 아닌 앱 자체
+         * [ImageVector]([MaterialSymbolsIcons.kt][com.starpiece.docunote.presentation.compose.toolbar])
+         * 라 다른 항목들과 달리 `Icons.` 접두가 없다.
+         */
+        private val ICON_D_BACKSPACE: String = InkEraserIcon.serializeToSvgPathData()
 
         /** `Icons.Filled.Delete` — 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`). */
         private val ICON_D_DELETE: String = Icons.Filled.Delete.serializeToSvgPathData()
@@ -444,7 +454,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `Icons.Filled.Check` — 실코드가 호출하는 `SegmentedButtonDefaults.Icon`(활성 상태)
          * 의 기본 활성 콘텐츠 `SegmentedButtonDefaults.ActiveIcon` 이 그리는 아이콘이다
          * (material3 1.3.0 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck`
-         * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:189` 등 전 세그먼트 공용 — D4=A 로 선택 무관 상시 표시).
+         * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:188` 등 전 세그먼트 공용 — D4=A 로 선택 무관 상시 표시).
          */
         private val ICON_D_CHECK: String = Icons.Filled.Check.serializeToSvgPathData()
 
@@ -469,8 +479,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         internal val ALL_MIRRORED_ICON_VECTORS: List<ImageVector> = listOf(
             Icons.Filled.Create,
             Icons.Filled.Brush,
-            Icons.Filled.Highlight,
-            Icons.Filled.Backspace,
+            InkHighlighterIcon,
+            InkEraserIcon,
             Icons.Filled.Delete,
             Icons.Outlined.Description,
             Icons.Filled.MoreVert,
@@ -2376,7 +2386,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
             c.spacer(8.0) // DrawTab.kt:168 — Section 0/1 사이 무조건부 Spacer(8.dp)
             c.label(this, "펜 타입")
-            // D4=A — 라벨 없이 도구 아이콘(Create/Brush/Highlight/Backspace)만 emit 한다
+            // D4=A — 라벨 없이 도구 아이콘(Create/Brush/InkHighlighterIcon/InkEraserIcon)만 emit 한다
             // (alwaysShowIcon — 선택 상태에서도 Check 로 교체되지 않고 도구 정체가 유지된다).
             // lcRef 는 null 이다 — 아이콘 전용은 census 텍스트-랩 성장 대상이 아니다.
             c.segmented(

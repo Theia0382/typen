@@ -15,13 +15,13 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
- * [serializeToSvgPathData]/[svgPathDataEquivalent] 의 동작과, 생성기가 실제로 미러하는 14종
+ * [serializeToSvgPathData]/[svgPathDataEquivalent] 의 동작과, 생성기가 실제로 미러하는 19종
  * 아이콘 전체에 대한 그 채택 판정을 검증한다.
  *
  * **D84 spike 판정(GREEN, D84=A)**: `Icons.Outlined.Description`/`Icons.Filled.MoreVert` 를
  * 이 직렬화기로 직렬화한 산출을 각각의 javap 바이트코드 실측 리터럴과 [svgPathDataEquivalent]
  * (정규화 동치, 허용오차 1e-4)로 대조한 결과 **둘 다 성립**한다 — 생성기(`DesignPreviewChromeMockupGenerator`)
- * 의 `ICON_D_*` 상수 14종은 이 직렬화기의 런타임 산출을 그대로 소비하며 path d 문자열 리터럴을
+ * 의 `ICON_D_*` 상수 19종은 이 직렬화기의 런타임 산출을 그대로 소비하며 path d 문자열 리터럴을
  * 두지 않는다([DesignPreviewIconProvenanceGateTest] 가 리터럴 부재를 기계 확인).
  *
  * 이전에 한 차례 Description 대조가 실패한 적이 있었는데, 원인은 직렬화기가 아니라 **대조
@@ -84,12 +84,16 @@ class DesignPreviewIconVectorSerializerTest {
     }
 
     @Test
-    fun `생성기가 미러하는 14종 아이콘의 PathNode 타입 전부가 javap 대조로 검증된 타입에 포함된다`() {
-        // Description/MoreVert(위 두 테스트) 와 Delete/Redo(javap 실측 — 아래 상수) 네 아이콘의
-        // 대조로 확인된 타입 집합. Delete 는 HorizontalTo/VerticalTo(절대) 를, Redo 는
-        // CurveTo(절대) 를 추가로 검증한다(둘 다 Description/MoreVert 표본에는 없던 타입).
+    fun `생성기가 미러하는 19종 아이콘의 PathNode 타입 전부가 검증된 타입에 포함된다`() {
+        // Description/MoreVert(위 두 테스트) 와 Delete/Redo(javap 실측)의 대조로 확인된
+        // 타입 집합. Delete 는 HorizontalTo/VerticalTo(절대) 를, Redo 는 CurveTo(절대) 를
+        // 추가로 검증한다(둘 다 Description/MoreVert 표본에는 없던 타입). RelativeMoveTo·
+        // RelativeQuadTo·RelativeReflectiveQuadTo 는 위 "Quad·RelativeMoveTo" 테스트가 SVG
+        // 명세 grammar 직접 대조로 검증한다(대조할 실 아이콘 javap 리터럴이 없어 이 세 타입만
+        // 방식이 다르다).
         val validatedTypes = setOf(
             PathNode.MoveTo::class.java,
+            PathNode.RelativeMoveTo::class.java,
             PathNode.LineTo::class.java,
             PathNode.RelativeLineTo::class.java,
             PathNode.HorizontalTo::class.java,
@@ -99,6 +103,8 @@ class DesignPreviewIconVectorSerializerTest {
             PathNode.CurveTo::class.java,
             PathNode.RelativeCurveTo::class.java,
             PathNode.RelativeReflectiveCurveTo::class.java,
+            PathNode.RelativeQuadTo::class.java,
+            PathNode.RelativeReflectiveQuadTo::class.java,
             PathNode.Close::class.java,
         )
 
@@ -108,8 +114,8 @@ class DesignPreviewIconVectorSerializerTest {
             .distinct()
 
         assertWithMessage(
-            "javap 리터럴 대조로 검증되지 않은 PathNode 타입 발견: $unvalidated — " +
-                "그 타입을 보유한 아이콘 1종을 추가 javap 실측해 이 테스트의 대조 표에 등재해야 한다",
+            "검증되지 않은 PathNode 타입 발견: $unvalidated — 그 타입을 보유한 실 아이콘을 javap " +
+                "실측하거나(실 아이콘이 없으면 SVG 명세 grammar 직접 대조로) 이 테스트의 대조 표에 등재해야 한다",
         ).that(unvalidated).isEmpty()
     }
 
@@ -137,6 +143,36 @@ class DesignPreviewIconVectorSerializerTest {
 
         val serialized = Icons.AutoMirrored.Filled.Redo.serializeToSvgPathData()
         assertThat(svgPathDataEquivalent(serialized, redoJavapLiteral)).isTrue()
+    }
+
+    /**
+     * `RelativeMoveTo`/`RelativeQuadTo`/`RelativeReflectiveQuadTo` — 이 프로젝트가 소비하는
+     * 어떤 `Icons.*` 아이콘도 이 세 타입을 쓰지 않는다(material-icons-core·extended 전체
+     * AAR 바이트코드 실측 — `grep -rlaE QuadTo` 전건 0건. Google 의 레거시 VectorDrawable
+     * 생성기가 quadratic 곡선을 전부 cubic 으로 승격해 내보내는 것으로 보인다). Material
+     * Symbols 이식([InkHighlighterIcon]/[InkEraserIcon], `ink_highlighter`/`ink_eraser`)이
+     * 이 앱에서 그 타입을 처음 도입해, 대조할 실 아이콘 javap 리터럴이 없다.
+     *
+     * 대신 SVG Path 명세 grammar(`m dx,dy` / `q dx1,dy1 dx2,dy2` / `t dx,dy` / `z`)를 그대로
+     * 손으로 구성한 [PathNode] 값을 [sampleVector] 로 감싸 직렬화하고, 그 결과를 같은 명세로
+     * 손으로 쓴 SVG 문자열과 [svgPathDataEquivalent] 로 대조한다 — 파서를 거치지 않고 값을
+     * 직접 구성하므로, parser·serializer 가 대칭으로 동일하게 틀려 이 대조를 통과할 가능성이
+     * 없다(다른 모든 테스트와 동일한 오라클 기계를 쓰되, 대조 상대만 "실 아이콘 javap 리터럴"
+     * 대신 "명세 손전사"다).
+     */
+    @Test
+    fun `Quad·RelativeMoveTo(Material Symbols 이식이 처음 도입) 직렬화 산출이 SVG 명세 grammar와 동치`() {
+        val nodes = listOf(
+            PathNode.RelativeMoveTo(dx = 5f, dy = 10f),
+            PathNode.RelativeQuadTo(dx1 = 1f, dy1 = 2f, dx2 = 3f, dy2 = 4f),
+            PathNode.RelativeReflectiveQuadTo(dx = 6f, dy = 7f),
+            PathNode.Close,
+        )
+        val vector = sampleVector { addPath(pathData = nodes, fill = SolidColor(Color.Black)) }
+        val specLiteral = "m5,10 q1,2 3,4 t6,7 z"
+
+        val serialized = vector.serializeToSvgPathData()
+        assertThat(svgPathDataEquivalent(serialized, specLiteral)).isTrue()
     }
 
     @Test
