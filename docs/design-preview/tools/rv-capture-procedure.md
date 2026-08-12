@@ -77,14 +77,14 @@ copy(__DN_RV__.summaryJson)    // 요약본 (확인 셀 verbatim 수치 포함)
 
 ## 2. 채록 검증 키 — 돌려받은 원장이 유효한지 판별하는 기준
 
-**SHA 가 산출물과 불일치하면 그 원장은 무효**로 처분한다. 아래 값은 **현행 게시본에서 산출한 대조 기준**이며, 게시본을 재생성할 때마다 그 시점 산출물 실측으로 재산출한다 — 재게시 후 이 표를 아직 갱신하지 않은 중간 상태에서는 이 표를 원장 대조에 쓰지 않는다.
+**SHA 가 산출물과 불일치하면 그 원장은 무효**로 처분한다. 아래 값은 **현행 게시본에서 산출한 대조 기준**이며, 게시본을 재생성할 때마다 그 시점 산출물 실측으로 재산출한다 — 재게시 후 이 표를 아직 갱신하지 않은 중간 상태에서는 이 표를 원장 대조에 쓰지 않는다. 재산출의 근거는 **커밋본 `index.html` 자신의 직접 계산**이다(파일 전체 바이트의 `sha256sum`·`wc -c`, 블록 3종은 `#geometry-engine`·`#viewer-script`·첫 `style` 요소의 텍스트를 그대로 해싱) — 돌려받은 원장이 자기보고한 `keys` 를 그대로 옮겨 적어 갈음하지 않는다. 원장이 스스로를 검증하게 두면 이 표는 대조 기준이 아니라 원장의 사본이 된다.
 
 | 키 | 기대값 |
 |---|---|
-| `keys.indexHtmlSha256` | `3d0132734b1a9b0b9db1fb08f61039dc46ecb130678e807f0c24f18cc5a42630` (1,399,414 bytes) |
-| `keys.geometryEngineSha256` | `51463c8f40f7a0634bfda3e4173358f331ec7bbc3b73f1f291c25ca39ed22068` |
-| `keys.viewerScriptSha256` | `122e80b82284b992da5971944770866e232f3951674911eaa929d2001c246f9d` |
-| `keys.styleSha256` | `fc4b2c05c1df94002e5c0bb06b01281050c18d18fc517af8b8f7715ab13cd261` |
+| `keys.indexHtmlSha256` | `53096cabe931e0a6a915cb507724ca344b82c98ea86e3e54a3b5d3a7920d33f5` (1,556,868 bytes) |
+| `keys.geometryEngineSha256` | `5322cd1b1fe7d7367494cb584dd86e714d7c467f7daa2bb3e056a3aeca3c532c` (165,787 chars) |
+| `keys.viewerScriptSha256` | `122e80b82284b992da5971944770866e232f3951674911eaa929d2001c246f9d` (6,661 chars) |
+| `keys.styleSha256` | `98a682e498e38016f31cbea90910f34303fb5435df44f134e0d9bc575ebef40d` (232,606 chars) |
 | `keys.stageCount` / `chromeStageCount` | `122` / `120` |
 
 `file://` 로 열면 브라우저가 자기 문서 재요청(fetch)을 막으므로 **`indexHtmlSha256` 이 `null` 로 나오는 것이 정상**이다. 이 경우 나머지 세 블록 해시(기하 엔진 · 뷰어 스크립트 · 스타일)가 산출물 동일성의 판별 수단이며, 세 값 모두 위 표와 일치하면 원장은 현행 게시본 기준으로 유효하다. 세 블록의 텍스트는 파일 원문과 바이트 동일하다.
@@ -225,7 +225,7 @@ rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
 | RV-4′ | 빈 상태 스테이지의 `rv4.ordered && rv4.titleFits && rv4.subFits && rv4.centersAligned` 가 전 fs 에서 참(`.chrome-empty-icon` 기준 형제 순서 결속으로 산출) |
 | RV-5′ | `rv5.windowOnErrorCount + rv5.consoleErrorCount + rv5.unhandledRejectionCount == 0` **그리고** 전 조합 `engineApplied != false` |
 | RV-6′ | 전 조합 `rv6[*].thumbWithinTrack == true` 이고 `|thumbCenterDy| <= 0.05` |
-| RV-7′ | `badgeSpans` 가 fs=2.0/ds=420 조합에서 4건 (고유 튜플 대조) |
+| RV-7′ | `badgeSpans` 가 전 조합에서 0건(착지로 세로 예산 초과 자체가 소멸 — 회귀 시 이 값이 다시 양수가 된다. 이 축은 양성 emit 사례가 없어 emit 로직 자체의 회귀는 검출하지 못한다) |
 | RV-8′ | 전 조합 **판정 축 위반**(union 초과 `overUnion ≥ 1.0px`) `agg.rv8Violations == 0`, 확인 셀의 `segmenteds[*].uniformHeight == true` 이고 `cells[*].fits == true` (※ `overSum` 항은 판정에서 제외됐다 — union 단독) |
 | RV-9′ | 전 조합 `agg.rv9AllAxesPass == true` (3축: `svgMatchesBox` · `colorMatchesToken` · `parentFits`) |
 | RV-10′ | `rv10.provisionalBadgeDomCount == 0` 이고 `provisionalBadgeVisibleCount == 0` |
@@ -250,6 +250,8 @@ rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
 
 **검증 키 불일치 시 원장 전체 무효**. `keys.geometryEngineSha256` / `viewerScriptSha256` / `styleSha256` 세 값이 위 "2. 채록 검증 키" 절의 표와 다르면 재게시 후 재채록한다.
 
+**재채록 뒤 문면 현행성 대조 우주**: 새 원장이 유효 판정을 받으면, 그 원장에서 재현되지 않는 수치가 남아 있는지 대조한다. 대조 우주는 `preview-contract.md` 문면 **단독이 아니라**, 그 문면 + 문면이 판정 근거로 인용하는 **채널 게이트 테스트의 KDoc·리터럴**까지다 — 규약 쪽만 훑으면 같은 사실을 다르게 적은 코드 층 서술이 우주 밖으로 새고, 다음 회차의 판정이 그 서술을 근거로 삼는다. 대조 대상은 원장 파생 계수·초과량·분포와, 그 값을 낳는 체인·우주의 구성 서술(행 수·클래스·조합 범위)이다.
+
 **세대 스코프**: 위 무효 판정은 **동일 산출물 세대 안에서만** 적용한다. 이전 세대에 채록된 원장의 검증 키는 그 세대의 산출물 SHA(당시 표 값)를 기준으로 유효하며, 산출물이 정정을 거쳐 새 세대로 넘어가는 것은 이전 원장의 무효화가 아니라 baseline 지위로의 이관이다 — 새로 채록하는 원장만 위 표(현행 게시본 기준)와 대조한다.
 
 ### 3.6 채록 범위와 미충족 잔여 (명시)
@@ -270,7 +272,7 @@ rv8SubPx, rv9FailCombos, combos, staticGrowthSkipped, nowrapHClipCount }` ·
 | **V-1** | 페이지 **로드 시점** 콘솔 오류 | F5 직후 콘솔 상단에 빨간 오류 줄이 있는지 (개수) | 스니펫의 오류 계수는 실행 구간만 덮는다 (RV-5′ 로드 구간 사각) |
 | **V-2** | **도형 격자 가로 배열** | 배율 `100%` · 화면 `Toolbar` · 탭 `INSERT` · 밀도 `280` 에서 글꼴을 `130% → 150% → 170% → 200%` 로 올리며 도형 버튼 줄의 가로 배열이 깨지는지(겹침·잘림·간격 붕괴) | 가로 배열은 동결(무개정) 대상이라 자동 축이 존재하지 않는다 — 이 목시가 유일 판정 수단 |
 | **V-3** | **도형 격자 하단 빈 예약 폭** | 같은 화면 `fs≥130%` 에서 도형 격자 아래에 아무 것도 없는 빈 띠가 보이는지 | 예약 행 수가 실제 DOM emit 행 수보다 많다 — 수치는 "빈 공간"을 위반으로 판정할 근거가 없다 |
-| **V-4** | **초과 badge 문면** | 글꼴 `200%` · 밀도 `420` 에서 각 스테이지 좌상단 배지 뒤에 붙는 "세로 예산 초과 …" 부기 문면이 실제로 읽히는지 (4건) | 존재·계수는 자동이나 "읽히는가"는 목시 |
+| **V-4** | **초과 badge 문면 소멸** | 글꼴 `200%` · 밀도 `420` 에서 각 스테이지 좌상단에 "세로 예산 초과 …" 부기 문면이 보이지 **않는지** (착지로 소멸 — 보이면 회귀) | 0건 소멸 확인은 부재 증명이라 목시 동반이 필요 |
 | **V-5** | **provisional badge** | 밀도 버튼(240/280/320/360/420) 옆에 노란 잠정 표식이 붙어 있는지 (**없어야 정상**) | 0건 소멸 확인은 부재 증명이라 목시 동반이 필요 |
 | **V-6** | **RV-2′ 겹침 재유입 소멸** | 탭 `DRAW` · 밀도 `280` · 글꼴 `170%` 와 `200%` 에서 도구 패널의 행들이 서로 겹쳐 보이는지 | 자동 무겹침 게이트가 현행 모델에서 구조적 항진 — 실 무겹침의 1차 증거는 브라우저 목시 |
 | **V-7** | **RV-9′ 아이콘 잘림·tint** | 화면 `Library` · 밀도 `280` 에서 "문서가 없습니다" 위 문서 아이콘이 잘리지 않고 회색(on-surface-variant)으로 보이는지. `Dark` 로 전환해도 동일한지 | 박스 높이 대조는 잘림이 있어도 GREEN 이던 축(수치 축 무판별) — 잉크 목시가 보조 근거 |

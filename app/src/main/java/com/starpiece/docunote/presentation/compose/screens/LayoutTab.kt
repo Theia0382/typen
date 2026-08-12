@@ -68,7 +68,7 @@ fun LayoutTab(
 ) {
     Column(
         modifier = modifier
-            .padding(16.dp)
+            .padding(ToolbarDimens.PanelContentPadding)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {

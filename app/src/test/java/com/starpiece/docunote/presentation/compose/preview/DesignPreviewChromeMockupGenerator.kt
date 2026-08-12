@@ -3,14 +3,17 @@ package com.starpiece.docunote.presentation.compose.preview
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FormatColorFill
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertPageBreak
 import androidx.compose.material.icons.filled.MoreVert
@@ -27,6 +30,8 @@ import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.presentation.compose.toolbar.InkEraserIcon
+import com.starpiece.docunote.presentation.compose.toolbar.InkHighlighterIcon
 import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
 import kotlin.math.ceil
@@ -83,7 +88,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     /**
      * 도형 grid 셀 폭의 intrinsic-hug 근사 — h패딩 24dp(양쪽 12dp) + max(아이콘 20dp,
      * 라벨 글자수 × 11dp)(labelSmall CJK 정사각 em 근사). 실 셀은 텍스트 폭 파생 intrinsic-hug
-     * (`InsertTab.kt:722-743`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
+     * (`InsertTab.kt:649-670`)라 폰트 메트릭에 의존하는데, 정적 목업은 이를 정확히 재현할 수
      * 없다 — 이 산식은 근사이며, 셀 폭 축은 oracle 대상에서 제외한다(텍스트 파생 축의
      * x축 연장 — `ChromeControlDimensionParityTest` 의 동일 축 제외 KDoc 참고).
      *
@@ -135,13 +140,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     /**
      * [variant] 의 badge 문자열 — 기본 배지에 이 인스턴스가 emit 하는 밀도(dpi)를 병기하고,
-     * 스크롤 없는 탭(HOME/DRAW) 변형에서 **그 변형 자신의** 콘텐츠
+     * 스크롤 없는 탭(HOME) 변형에서 **그 변형 자신의** 콘텐츠
      * [모델 자연 체인 하단][DesignPreviewGeometryReference.naturalChainBottomDp]이 Toolbar
      * 세로 예산([EDITOR_PANEL_HEIGHT_DP])을 초과하는 경우에만 그 초과분을 기계 산출해
-     * 부기한다 — HOME/DRAW 는 실코드에 스크롤이 없어 자체 체인이 예산을 넘으면 실기기에서도
-     * 말단 행이 압착된다(INSERT/LAYOUT 은 실코드 `verticalScroll` 이 있어 이 위험에서
-     * 제외된다). 자체 체인이 예산 내면 부기하지 않는다 — 다른 탭의 최장 체인을 귀속시킨
-     * 초과 부기는 허위 정량이다.
+     * 부기한다 — HOME 은 실코드에 스크롤이 없어 자체 체인이 예산을 넘으면 실기기에서도
+     * 말단 행이 압착된다(DRAW 는 D7=A `verticalScroll` 착지로, INSERT/LAYOUT 은 애초부터
+     * 실코드 `verticalScroll` 이 있어 이 위험에서 제외된다). 자체 체인이 예산 내면 부기하지
+     * 않는다 — 다른 탭의 최장 체인을 귀속시킨 초과 부기는 허위 정량이다.
      *
      * 체인 산출은 [DesignPreviewGeometryReference.naturalChainBottomDp] 를 쓴다 —
      * [DesignPreviewGeometryReference.chainBottomDp] 의 보수적 트레일링(마지막 행 뒤 간격
@@ -160,7 +165,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     private fun badgeTextFor(variant: ChromeStageVariant): String {
         val base = "${variant.badge} — ${profile.densityDpi}dpi"
         val records = nonScrollingTabRecords(variant) ?: return base
-        val activeTab = if (variant == ChromeStageVariant.HOME_DEFAULT) ChromeTab.HOME else ChromeTab.DRAW
+        val activeTab = ChromeTab.HOME
         val fs = DesignPreviewProfile.BASE_FONT_SCALE
         val chainBottomDp = DesignPreviewGeometryReference.naturalChainBottomDp(
             records,
@@ -170,30 +175,25 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         )
         val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
         if (shortfallDp <= 0.0) return base
-        return "$base · 세로 예산 초과(압착) — 하단 ${ceil(shortfallDp).toInt()}dp(HOME/DRAW 는 실코드 무스크롤)"
+        return "$base · 세로 예산 초과(압착) — 하단 ${ceil(shortfallDp).toInt()}dp(HOME 은 실코드 무스크롤)"
     }
 
     /**
-     * 스크롤 없는 탭(HOME/DRAW) 계열 [variant] 가 실제로 emit 하는 탭 콘텐츠 함수를 그대로
+     * 스크롤 없는 탭(HOME) 계열 [variant] 가 실제로 emit 하는 탭 콘텐츠 함수를 그대로
      * 실행해 적재된 행 레코드([RowRecord])를 반환한다 — [badgeTextFor]·[badgeFsSpansFor] 가
      * fs-파라메트릭 chainBottom([DesignPreviewGeometryReference.naturalChainBottomDp])을
      * 재산출하는 공통 입력이다.
      *
-     * `InsertTab`/`LayoutTab` 계열은 실코드에 `verticalScroll` 이 있어 압착 위험의 대상이
-     * 아니므로 `null` 을 반환한다 — 세로 예산 판정은 각 탭 **자신의** 체인으로만 한다(다른
-     * 탭의 최장 체인을 귀속시키면 badge 가 허위 정량을 부기하게 된다).
+     * DRAW 는 D7=A `verticalScroll` 착지로 이 대상 집합에서 제외됐다 — `InsertTab`/
+     * `LayoutTab` 계열과 함께 실코드에 `verticalScroll` 이 있어 압착 위험의 대상이 아니므로
+     * `null` 을 반환한다. 세로 예산 판정은 각 탭 **자신의** 체인으로만 한다(다른 탭의 최장
+     * 체인을 귀속시키면 badge 가 허위 정량을 부기하게 된다).
      */
     private fun nonScrollingTabRecords(variant: ChromeStageVariant): List<RowRecord>? {
         var records: List<RowRecord>? = null
         when (variant) {
             ChromeStageVariant.HOME_DEFAULT ->
                 homeTabContent(rowRecorderOut = { records = it.records })
-            ChromeStageVariant.DRAW_DEFAULT ->
-                drawTabContent(rowRecorderOut = { records = it.records })
-            ChromeStageVariant.DRAW_HIGHLIGHTER ->
-                drawTabContent(PenConfig().withPenType(PenType.HIGHLIGHTER), rowRecorderOut = { records = it.records })
-            ChromeStageVariant.DRAW_ERASER ->
-                drawTabContent(PenConfig().withPenType(PenType.ERASER), rowRecorderOut = { records = it.records })
             else -> {}
         }
         return records
@@ -209,7 +209,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      */
     private fun badgeFsSpansFor(variant: ChromeStageVariant): Map<Int, Double> {
         val records = nonScrollingTabRecords(variant) ?: return emptyMap()
-        val activeTab = if (variant == ChromeStageVariant.HOME_DEFAULT) ChromeTab.HOME else ChromeTab.DRAW
+        val activeTab = ChromeTab.HOME
         val spans = LinkedHashMap<Int, Double>()
         for (fs in DesignPreviewProfile.FONT_SCALES) {
             if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
@@ -345,17 +345,24 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private const val CONTENT_LEFT_DP = PANEL_PADDING_DP
         private const val CONTENT_WIDTH_DP = TOOLBAR_WIDTH_DP - 2 * PANEL_PADDING_DP
 
-        // ===== 스와치 (실 코드 리터럴 출처 — 팔레트별 이원, 단일 상수 교정 불가) =====
+        // ===== 스와치(색상 팔레트 primitive — 슬롯/시각 이원, D11=A 인라인·팝업 공통) =====
 
         /**
-         * HOME 텍스트 색 + INSERT 선/채우기 색 36dp 색상 스와치 한정 — `HomeTab.kt:236` ·
-         * `InsertTab.kt:316`/`:450`/`:550` `Modifier.size(36.dp)`. 도형 타입 grid 셀 치수가
-         * 아니다(그 셀은 독립 치수 — [InsertTab.kt] 도형 grid 참조).
+         * `ColorButton` 이 소유하는 48dp 터치 슬롯 — `ColorButton.kt`
+         * `Box(modifier.size(ToolbarDimens.SwatchTouchSlot))` (호출자는 size 를 지정하지 않는다,
+         * D11=A. 값 48dp 의 실코드 SSoT 는 `ToolbarDimens.SwatchTouchSlot`). 인라인 팔레트 행(HOME/DRAW/INSERT 선·채우기·
+         * 이미지 테두리 6표면 전체)과 HOME BIUS 아이콘 버튼 행이 공유하는 슬롯 치수다
+         * (`ICON_BUTTON_SLOT_DP` 와 값은 같으나 근거가 다른 별개 상수 — 스와치는 `ColorButton`
+         * 소유 계약, 아이콘 버튼은 `LocalMinimumInteractiveComponentSize` 근거).
          */
-        private const val SWATCH_SIZE_TEXT_SHAPE_DP = 36.0
+        private const val SWATCH_SLOT_DP = 48.0
 
-        /** DRAW 스와치 — `ColorButton.kt:64` 기본 `.size(48.dp)`(DrawTab 이 size 를 전달하지 않는 경로). */
-        private const val SWATCH_SIZE_DRAW_DP = 48.0
+        /**
+         * 색상 스와치 시각 원 지름 — `ToolbarDimens.SwatchVisualDiameter`(`ColorButton` 계약 값). 슬롯(48dp)
+         * 안에 `(SWATCH_SLOT_DP − SWATCH_VISUAL_DP) / 2` 오프셋으로 센터링된다. 도형 타입 grid
+         * 셀 치수가 아니다(그 셀은 독립 치수 — [InsertTab.kt] 도형 grid 참조).
+         */
+        private const val SWATCH_VISUAL_DP = 36.0
 
         // ===== 아이콘 버튼 이원(시각 박스를 레이아웃 슬롯 안에 센터링해 emit) =====
 
@@ -371,27 +378,40 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // ===== cmap 부재 심볼·이모지 SVG 아이콘 미러 (path d 원천 = 런타임 ImageVector 반사) =====
         //
         // 아래 `d` 값 전부는 리터럴이 아니라, 각 상수 초기화 시점에 [DesignPreviewIconVectorSerializer]
-        // (`serializeToSvgPathData`)가 실제 material-icons `ImageVector` 트리를 순회해 그 자리에서
-        // 산출한다 — 생성기 소스에는 SVG path d 문자열이 존재하지 않는다(`DesignPreviewIconProvenanceGateTest`
-        // 가 이 부재를 기계 확인). 값은 test 실행 시점의 compose BOM(`app/build.gradle.kts:121`)이
-        // 제공하는 아이콘 정의를 그대로 반영하므로 BOM 이 올라가도 재실측이 필요 없다. 직렬화기
-        // 자체의 정확성(대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가 javap
-        // 바이트코드 실측 리터럴 대조로 검증한다.
+        // (`serializeToSvgPathData`)가 실제 `ImageVector` 트리를 순회해 그 자리에서 산출한다 —
+        // 생성기 소스에는 SVG path d 문자열이 존재하지 않는다(`DesignPreviewIconProvenanceGateTest`
+        // 가 이 부재를 기계 확인). 대부분의 값은 test 실행 시점의 compose BOM
+        // (`app/build.gradle.kts:121`)이 제공하는 material-icons 정의를 그대로 반영하므로 BOM 이
+        // 올라가도 재실측이 필요 없다. 예외는 2종(`InkHighlighterIcon`/`InkEraserIcon`)으로, BOM 이
+        // 아니라 앱 자체 소스(`MaterialSymbolsIcons.kt`)에서 유래한다. 직렬화기 자체의 정확성
+        // (대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가 javap 바이트코드 실측
+        // 리터럴 대조로 검증한다 — 단 PathNode 타입 중 3종(RelativeMoveTo·RelativeQuadTo·
+        // RelativeReflectiveQuadTo)은 대조할 실 아이콘 javap 리터럴이 없어 SVG 명세 grammar
+        // 손전사 대조로 검증한다.
 
-        /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 접두(`DrawTab.kt:184`). */
+        /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 아이콘(`DrawTab.kt:188`). */
         private val ICON_D_CREATE: String = Icons.Filled.Create.serializeToSvgPathData()
 
-        /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 접두(`DrawTab.kt:204`). */
+        /** `Icons.Filled.Brush` — DRAW 펜 타입 세그먼트 "압력 펜" 아이콘(`DrawTab.kt:200`). */
         private val ICON_D_BRUSH: String = Icons.Filled.Brush.serializeToSvgPathData()
 
-        /** `Icons.Filled.FormatColorFill` — DRAW 펜 타입 세그먼트 "형광펜" 접두(`DrawTab.kt:224`). */
-        private val ICON_D_FORMAT_COLOR_FILL: String = Icons.Filled.FormatColorFill.serializeToSvgPathData()
+        /**
+         * `InkHighlighterIcon` — Google Material Symbols `ink_highlighter`(Fill) 이식.
+         * DRAW 펜 타입 세그먼트 "형광펜" 아이콘(`DrawTab.kt:212`). `Icons.*` 표준 세트가 아닌
+         * 앱 자체 [ImageVector]([MaterialSymbolsIcons.kt][com.starpiece.docunote.presentation.compose.toolbar])
+         * 라 다른 항목들과 달리 `Icons.` 접두가 없다.
+         */
+        private val ICON_D_INK_HIGHLIGHTER: String = InkHighlighterIcon.serializeToSvgPathData()
 
         /**
-         * `Icons.Filled.Delete` — DRAW 펜 타입 세그먼트 "지우개" 접두(`DrawTab.kt:244`) **및**
-         * 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`) 공용 —
-         * 실코드가 동일 아이콘을 재사용하므로 상수도 공유한다.
+         * `InkEraserIcon` — Google Material Symbols `ink_eraser`(Fill) 이식. DRAW 펜 타입
+         * 세그먼트 "지우개" 아이콘(`DrawTab.kt:224`). `Icons.*` 표준 세트가 아닌 앱 자체
+         * [ImageVector]([MaterialSymbolsIcons.kt][com.starpiece.docunote.presentation.compose.toolbar])
+         * 라 다른 항목들과 달리 `Icons.` 접두가 없다.
          */
+        private val ICON_D_INK_ERASER: String = InkEraserIcon.serializeToSvgPathData()
+
+        /** `Icons.Filled.Delete` — 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`). */
         private val ICON_D_DELETE: String = Icons.Filled.Delete.serializeToSvgPathData()
 
         /**
@@ -415,35 +435,52 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `Icons.Filled.ArrowDropDown` — 드롭다운 trailing icon. 앱 실코드가 아니라 M3 라이브러리
          * 기본값 실측(`ExposedDropdownMenuDefaults.TrailingIcon`, material3 1.3.0 바이트코드 —
          * `ExposedDropdownMenuDefaults.class` `ArrowDropDownKt.getArrowDropDown` 호출)이다 —
-         * `HomeTab.kt:367`/`LayoutTab.kt:248,299` 가 이 컴포저블 기본값을 그대로 소비한다.
+         * `HomeTab.kt:349`/`LayoutTab.kt:248,299` 가 이 컴포저블 기본값을 그대로 소비한다.
          */
         private val ICON_D_ARROW_DROP_DOWN: String = Icons.Filled.ArrowDropDown.serializeToSvgPathData()
 
-        /** `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼(`InsertTab.kt:199`). */
+        /** `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼(`InsertTab.kt:151`). */
         private val ICON_D_INSERT_PAGE_BREAK: String = Icons.Filled.InsertPageBreak.serializeToSvgPathData()
 
-        /** `Icons.Default.Image` — INSERT "갤러리에서 선택" 버튼(`InsertTab.kt:221`). */
+        /** `Icons.Default.Image` — INSERT "갤러리에서 선택" 버튼(`InsertTab.kt:173`). */
         private val ICON_D_IMAGE: String = Icons.Filled.Image.serializeToSvgPathData()
 
         /**
-         * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:634`) **및** 선택 element
+         * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:561`) **및** 선택 element
          * 컨텍스트 메뉴 "자르기" 항목(`SelectedElementContextMenu.kt:99`) 공용.
          */
         internal val ICON_D_CROP: String = Icons.Filled.Crop.serializeToSvgPathData()
 
-        /** `Icons.Default.CropSquare` — `ShapeType.RECTANGLE` 도형 grid 셀 "사각형"(`InsertTab.kt:654`). */
+        /** `Icons.Default.CropSquare` — `ShapeType.RECTANGLE` 도형 grid 셀 "사각형"(`InsertTab.kt:581`). */
         private val ICON_D_CROP_SQUARE: String = Icons.Filled.CropSquare.serializeToSvgPathData()
 
         /**
-         * `Icons.Filled.Check` — 실코드가 호출하는 `SegmentedButtonDefaults.Icon`(활성 상태)
-         * 의 기본 활성 콘텐츠 `SegmentedButtonDefaults.ActiveIcon` 이 그리는 아이콘이다
-         * (material3 1.3.0 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck`
-         * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:182` 등 전 세그먼트 공용).
+         * `Icons.Filled.Check` — 선택된 SegmentedButton 항목의 접두 아이콘이다. 실코드가 이
+         * 심볼을 직접 쓰는 지점은 없다 — `icon` 인자를 생략한 `SegmentedButton`(`InsertTab.kt:327`
+         * 선 패턴 · `InsertTab.kt:359` 채우기 · `InsertTab.kt:532` 테두리 패턴)이 material3
+         * 기본값(`SegmentedButtonDefaults.Icon` → 활성 콘텐츠 `SegmentedButtonDefaults.ActiveIcon`)
+         * 을 그대로 소비하고, 그 기본값이 이 아이콘을 그린다(material3 1.3.0 바이트코드 —
+         * `SegmentedButtonDefaults.class` `CheckKt.getCheck` 호출).
+         *
+         * DRAW 펜 타입 세그먼트는 여기에 해당하지 않는다 — `icon` 을 명시해 도구 아이콘을 직접
+         * 그리므로(D4=A, `alwaysShowIcon`) 선택돼도 Check 로 교체되지 않는다.
          */
         private val ICON_D_CHECK: String = Icons.Filled.Check.serializeToSvgPathData()
 
+        /** `Icons.Filled.Home` — 탭 밴드 HOME 아이콘(`ToolbarPanel.kt:153`, D5=A1). */
+        private val ICON_D_TAB_HOME: String = Icons.Filled.Home.serializeToSvgPathData()
+
+        /** `Icons.Filled.Draw` — 탭 밴드 DRAW 아이콘(`ToolbarPanel.kt:158`, D5=A1). */
+        private val ICON_D_TAB_DRAW: String = Icons.Filled.Draw.serializeToSvgPathData()
+
+        /** `Icons.Filled.AddBox` — 탭 밴드 INSERT 아이콘(`ToolbarPanel.kt:163`, D5=A1). */
+        private val ICON_D_TAB_INSERT: String = Icons.Filled.AddBox.serializeToSvgPathData()
+
+        /** `Icons.Filled.AspectRatio` — 탭 밴드 LAYOUT 아이콘(`ToolbarPanel.kt:169`, D5=A1). */
+        private val ICON_D_TAB_LAYOUT: String = Icons.Filled.AspectRatio.serializeToSvgPathData()
+
         /**
-         * 위 14개 상수가 반사하는 [ImageVector] 전체 — [DesignPreviewIconVectorSerializerTest] 의
+         * 위 19개 상수가 반사하는 [ImageVector] 전체 — [DesignPreviewIconVectorSerializerTest] 의
          * PathNode 타입 커버리지 게이트가 이 목록을 그대로 순회해, 생성기가 실제로 소비하는
          * 아이콘 집합과 검증 대상 집합이 어긋나지 않게 한다(SSoT — 아이콘 추가·교체 시 이
          * 목록도 함께 갱신).
@@ -451,7 +488,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         internal val ALL_MIRRORED_ICON_VECTORS: List<ImageVector> = listOf(
             Icons.Filled.Create,
             Icons.Filled.Brush,
-            Icons.Filled.FormatColorFill,
+            InkHighlighterIcon,
+            InkEraserIcon,
             Icons.Filled.Delete,
             Icons.Outlined.Description,
             Icons.Filled.MoreVert,
@@ -460,6 +498,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             Icons.Filled.ArrowDropDown,
             Icons.Filled.InsertPageBreak,
             Icons.Filled.Image,
+            Icons.Filled.Home,
+            Icons.Filled.Draw,
+            Icons.Filled.AddBox,
+            Icons.Filled.AspectRatio,
             Icons.Filled.Crop,
             Icons.Filled.CropSquare,
             Icons.Filled.Check,
@@ -471,10 +513,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `SegmentedButtonKt` `IconSpacing`(material3 1.3.0 바이트코드 실측 — 8dp). */
         private const val SEGMENTED_ICON_SPACING_DP = 8.0
 
-        /** `OutlinedButton` 내부 `Icon(Modifier.size(20.dp))` — `InsertTab.kt:201,223`. */
+        /** `OutlinedButton` 내부 `Icon(Modifier.size(20.dp))` — `InsertTab.kt:158,180`. */
         private const val OUTLINED_BUTTON_ICON_DP = 20.0
 
-        /** `OutlinedButton` 내부 `Spacer(Modifier.width(8.dp))` — `InsertTab.kt:203,225`. */
+        /** `OutlinedButton` 내부 `Spacer(Modifier.width(8.dp))` — `InsertTab.kt:160,182`. */
         private const val OUTLINED_BUTTON_ICON_GAP_DP = 8.0
 
         /**
@@ -523,9 +565,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private const val TEXTFIELD_V_PAD_DP = 32.0
 
         /**
-         * switchRow Section 0(입력 모드) 의 실 `padding(vertical = 8.dp)`(`DrawTab.kt:141`)
+         * switchRow Section 0(입력 모드) 의 실 `padding(vertical = 8.dp)`(`DrawTab.kt:146`)
          * 수직 성분 — 8dp × 2 = 16. fs=1.0: 텍스트 2줄 36 + 16 = 52(분해-유래, 항등 성립).
-         * Section 4 는 패딩이 없어(`DrawTab.kt:319-324`) 호출부가 `vPad = 0.0` 을 직접 넘긴다
+         * Section 4 는 패딩이 없어(`DrawTab.kt:286-290`) 호출부가 `vPad = 0.0` 을 직접 넘긴다
          * (kind 단위가 아니라 인스턴스 단위로 상이 — switchRow 호출부 손전사).
          */
         private const val SWITCH_ROW_SECTION0_V_PAD_DP = 16.0
@@ -600,10 +642,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
 
-        /** `DrawTab.kt:115` · `InsertTab.kt:185` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
+        /** `DrawTab.kt:120` · `InsertTab.kt:142` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
         private const val SECTION_SPACING_DP = 16.0
 
-        /** `HomeTab.kt:99` `Column spacedBy(12)`. */
+        /** `HomeTab.kt:93` `Column spacedBy(12)`. */
         private const val SECTION_SPACING_HOME_DP = 12.0
 
         /**
@@ -616,20 +658,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             DesignPreviewProfile.BASE_FONT_SCALE
         )
 
-        /**
-         * `HomeTab.kt:126`/`:224` `spacedBy(8)`(BIUS 행·텍스트 색 grid 행간) ·
-         * `DrawTab.kt:270` `spacedBy(8.dp)`(스와치 gap) — 세 콜사이트가 공유하는 동일 지식(8dp
-         * spacedBy 간격)이라 단일 상수로 통합한다.
-         */
-        private const val SWATCH_ROW_GAP_DP = 8.0
-
         // ===== 콘텐츠 색 팔레트 (실 SSoT 객체 직접 read — 수동 전사 금지) =====
 
         private val PEN_SWATCH_HEXES = PenColors.ALL.map { it.cssHex() }
         private val LINE_SWATCH_HEXES = ShapeColors.LINE_PALETTE.map { it.cssHex() }
         private val FILL_SWATCH_HEXES = ShapeColors.FILL_PALETTE.map { it.cssHex() }
-        private val TEXT_SWATCH_HEX_ROWS = TextColors.palette.map { row -> row.map { it.toArgb().cssHex() } }
+        private val TEXT_SWATCH_HEXES = TextColors.palette.flatten().map { it.toArgb().cssHex() }
         private val HIGHLIGHTER_SWATCH_RGBAS = HighlighterColors.ALL.map { it.cssRgba() }
+
+        /**
+         * HOME 텍스트 색 인라인 프리셋 — `TextColors.palette` flatten 인덱스 `[0,4,8]`(각 행
+         * 대표: 검정·빨강·파랑). 기본 `[0,1,2]`(선두 3색)를 쓰지 않는 이유는 그 경우
+         * 무채색 3단계(검정·진회색·회색)가 되어 인라인 행의 색 대비가 0이 되기 때문이다.
+         */
+        private val TEXT_SWATCH_PRESET_INDICES = listOf(0, 4, 8)
 
         /**
          * SegmentedButton 항목 하나 — 선택 시 Check 아이콘([ICON_D_CHECK]), 비선택
@@ -637,12 +679,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          *
          * @property lcRef 이 항목 라벨의 [ChromeFontScaleLineCounts] 행 인스턴스 주소 — 계급 A
          * 등재 항목만 채운다(비등재 항목은 `null`, [RowRecorder] 가 항상 1줄로 간주).
+         * @property alwaysShowIcon `true` 면 선택 여부와 무관하게 항상 [inactiveIconPathD] 를
+         * 보인다(Check 아이콘으로 교체하지 않는다) — DRAW 펜 타입 세그먼트 전용(D4=A
+         * `activeContent` 명시 배선 — 선택 상태에서도 도구 정체가 유지된다, D4=A).
          */
         private data class SegItem(
             val label: String,
             val selected: Boolean,
             val inactiveIconPathD: String? = null,
-            val lcRef: String? = null
+            val lcRef: String? = null,
+            val alwaysShowIcon: Boolean = false
         )
 
         // ===== 도형 타입 grid (intrinsic-hug 근사) =====
@@ -673,21 +719,21 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ShapeGridItem(glyph = "T", label = "텍스트")
         )
 
-        /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:722-743`. */
+        /** v패딩 8×2 + Icon 20 + spacedBy 2 + labelSmall lineHeight 16 — `InsertTab.kt:649-670`. */
         private const val SHAPE_GRID_CELL_HEIGHT_DP = 54.0
 
         /**
-         * `InsertTab.kt:728-736` 셀 내부 수직 구성 중 텍스트(labelSmall) 를 제외한 성분 —
+         * `InsertTab.kt:649-664` 셀 내부 수직 구성 중 텍스트(labelSmall) 를 제외한 성분 —
          * `padding(vertical = 8.dp)` × 2 + `Icon` 20 + `spacedBy(2.dp)` = 8×2+20+2 = 38.
          * fs=1.0: labelSmall 16 + 38 = 54 = [SHAPE_GRID_CELL_HEIGHT_DP] (분해-유래, 항등 성립).
          */
         private const val SHAPE_GRID_V_PAD_DP = 38.0
 
-        /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:722-743` `Icon` 크기. */
+        /** 아이콘 근사 글리프 font-size 사상(20dp) — `InsertTab.kt:659-664` `Icon` 크기. */
         private const val SHAPE_GRID_ICON_DP = 20.0
 
         /**
-         * `FlowRow spacedBy(8)` — `InsertTab.kt:241-242`(가로·세로 공유 gap). 도형 grid 의
+         * `FlowRow spacedBy(8)` — `InsertTab.kt:198-199`(가로·세로 공유 gap). 도형 grid 의
          * 세로 체인 성장 산식([DesignPreviewGeometryReference.shapeGridChainHeightDp])이 행
          * 사이 간격 값으로 이 상수를 공유 소비한다(internal — 참조 파일과 SSoT 공유).
          */
@@ -776,7 +822,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         ChromeStageVariant.HOME_DEFAULT -> editorShell(ChromeTab.HOME, homeTabContent())
         ChromeStageVariant.DRAW_DEFAULT -> editorShell(ChromeTab.DRAW, drawTabContent())
         ChromeStageVariant.DRAW_HIGHLIGHTER ->
-            editorShell(ChromeTab.DRAW, drawTabContent(PenConfig().withPenType(PenType.HIGHLIGHTER)))
+            editorShell(ChromeTab.DRAW, drawTabContent(PenConfig.highlighter()))
         ChromeStageVariant.DRAW_ERASER ->
             editorShell(ChromeTab.DRAW, drawTabContent(PenConfig().withPenType(PenType.ERASER)))
         ChromeStageVariant.INSERT_DEFAULT -> editorShell(ChromeTab.INSERT, insertTabContent())
@@ -909,7 +955,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // 요구하는 "태그 직후 순 텍스트" 제약을 만족하려면 라벨이 인접 자식 없이 태그 바로
         // 뒤의 텍스트 노드여야 하므로, 아이콘을 뒤에 두고 시각 순서만 CSS 로 뒤집는다).
         // 실 라벨은 hug-content Column 안에 있어 줄바꿈 자체가 발생하지 않는다
-        // (`InsertTab.kt:722-742`) — `white-space: nowrap` 만 적용해 그 전제를 미러한다. 셀
+        // (`InsertTab.kt:649-670`) — `white-space: nowrap` 만 적용해 그 전제를 미러한다. 셀
         // 폭은 fs=1.0 동결을 유지한다(재산출 없음 — 가로 폭·위치는 기준점 폰트 스케일에서
         // 커밋한 리터럴로 동결되며 폰트 스케일 전환에 반응해 재산출되지 않는다는 계약을
         // 따른다). 고 fs 에서 라벨이 셀 폭을 넘는 clip 은 그 동결의 대가이고,
@@ -957,7 +1003,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(".chrome-segment:first-child { border-left: none; }")
-        // 실 M3 SegmentedButton 은 선택 weight override 가 없다(`DrawTab.kt:191/:211` fontWeight
+        // 실 M3 SegmentedButton 은 선택 weight override 가 없다(`DrawTab.kt:182`~`:226` 세그먼트 전건 fontWeight
         // 미지정 + SegmentedButtonKt 바이트코드 실측) — base 의 label-large weight var 만으로
         // 선택/비선택이 동일 굵기이므로 이 규칙은 배경·색 선언만 남는다(P8).
         appendLine(
@@ -971,10 +1017,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "line-height: 1; " +
                 "color: var(--md-sys-color-on-primary); }"
         )
-        // 실 [ColorButton] 선택 시각(`ColorButton.kt:67-72`) 미러 — 3dp primary 테두리(base 의
-        // 1dp outline 을 override) + 중앙 ✓ 글리프(base 의 flex 센터링을 그대로 사용).
+        // 실 [ColorButton] 선택 시각(`ColorButton.kt:112-140`) 의 근사 미러 — 실물은 시각 원을
+        // 감싸는 이중 링(표면색 간극 2dp + primary 외곽 2.5dp, 외경 45dp)이지만, 목업 스와치는
+        // leaf div 1개라는 구조적 상한 때문에 단일 3dp primary 테두리(base 의 1dp outline 을
+        // override)로 근사한다 + 중앙 ✓ 글리프(base 의 flex 센터링을 그대로 사용).
+        // 알려진 근사이며, 링 두께 합(2+2.5=4.5dp)이 아니라 시인성 등가의 3dp 를 택했다.
         appendLine(
             ".chrome-swatch--selected { border: ${3.0.px()} solid var(--md-sys-color-primary); }"
+        )
+        // 팔레트 트리거(4번째 슬롯) — chrome-swatch 와 달리 font-size(글리프)가 없다.
+        // 실 트리거는 Role.Button 이라 selectable 시각(border 3dp 등)을 갖지 않는다.
+        appendLine(
+            ".chrome-color-trigger { position: absolute; box-sizing: border-box; border-radius: 50%; " +
+                "border: ${1.0.px()} solid var(--md-sys-color-outline); }"
         )
         appendLine(
             ".chrome-icon-btn { position: absolute; box-sizing: border-box; border-radius: 50%; " +
@@ -1206,8 +1261,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     // ===== 스테이지 프레임 조립 =====
 
-    internal enum class ChromeTab(val label: String) {
-        HOME("HOME"), DRAW("DRAW"), INSERT("INSERT"), LAYOUT("LAYOUT")
+    /**
+     * 탭 밴드의 4탭 — D5=A1 로 아이콘 전용이 되어 라벨 문자열을 갖지 않는다(emit 은
+     * [iconPathD] 의 벡터 path 를 쓰고, 마커 class 는 `name` 을, 배지 문구는
+     * `ChromeStageVariant.badge` 를 각각 소유한다).
+     */
+    internal enum class ChromeTab {
+        HOME, DRAW, INSERT, LAYOUT
     }
 
     /**
@@ -1345,18 +1405,27 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine("</div>")
     }
 
+    /** [tab] 이 emit 하는 탭 밴드 아이콘([ICON_D_TAB_HOME] 등, D5=A1 아이콘 선정). */
+    private fun ChromeTab.iconPathD(): String = when (this) {
+        ChromeTab.HOME -> ICON_D_TAB_HOME
+        ChromeTab.DRAW -> ICON_D_TAB_DRAW
+        ChromeTab.INSERT -> ICON_D_TAB_INSERT
+        ChromeTab.LAYOUT -> ICON_D_TAB_LAYOUT
+    }
+
     /**
-     * [activeTab] 을 강조한 탭 밴드 4개를 emit 한다. [recorderOut] 이 주어지면 탭 4개의 행
-     * 레코드(각 `"tabs.${tab}"` [ChromeFontScaleLineCounts] 주소, 계급 B — RT-1 이 실기기
-     * 관측으로 뒷받침)를 담은 [RowRecorder] 를 전달한다 — `chainBottomDpOut` 과 동형의 부수
-     * 출력 채널이다. 4개 탭은 같은 y 를 공유하는 병렬 행이라(순차 [Cursor] 진행이 아니다)
-     * [DesignPreviewGeometryReference.tabBandHeightDp] 로 소비한다.
+     * [activeTab] 을 강조한 탭 밴드 4개를 emit 한다 — 라벨 대신 아이콘([iconPathD], D5=A1)을
+     * 담는다. [recorderOut] 이 주어지면 탭 4개의 행 레코드를 담은 [RowRecorder] 를 전달한다 —
+     * `chainBottomDpOut` 과 동형의 부수 출력 채널이다. 4개 탭은 같은 y 를 공유하는 병렬 행이라
+     * (순차 [Cursor] 진행이 아니다) [DesignPreviewGeometryReference.tabBandHeightDp] 로
+     * 소비한다 — 이 산식은 census(텍스트-랩 성장) 가 아니라 실기기 밴드 절대 캡처
+     * ([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])에서 유도되므로 아이콘화로
+     * 텍스트 슬롯이 사라져도 무접촉이다.
      *
      * emit 되는 각 탭 div 의 fs=1.0 `height` 는 [TAB_ROW_HEIGHT_DP] 고정이 아니라
      * [DesignPreviewGeometryReference.tabBandHeightDp] 의 fs=1.0 산출을 그대로 쓴다(등록을
-     * 먼저 마쳐 4탭 lcRef 를 확보한 뒤 계산 — 결정론 기하 엔진 `compute(100)` 이 이 값으로
-     * 수렴해야 EN-4/EN-6 fs=1.0 동등이 성립한다) — `tabs.layout` 이 fs=1.0 에서도 3줄로
-     * 접히므로 이 값은 더 이상 48dp 가 아니다.
+     * 먼저 마쳐 4탭 레코드를 확보한 뒤 계산 — 결정론 기하 엔진 `compute(100)` 이 이 값으로
+     * 수렴해야 EN-4/EN-6 fs=1.0 동등이 성립한다).
      */
     internal fun tabRow(activeTab: ChromeTab, recorderOut: ((RowRecorder) -> Unit)? = null): String {
         val recorder = tabBandRecorder()
@@ -1369,9 +1438,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             ChromeTab.entries.forEachIndexed { index, tab ->
                 val active = tab == activeTab
                 val stateClass = if (active) "chrome-tab--active" else "chrome-tab--inactive"
+                // `.chrome-tab` 은 flex 센터링(align-items/justify-content: center) 이라
+                // 아이콘을 자식으로 두는 것만으로 가로·세로 모두 중앙에 배치된다 — 별도
+                // 좌표 계산 불요.
                 appendLine(
                     "<div class=\"chrome-tab $stateClass\" style=\"left:${(index * tabWidthDp).px()}; " +
-                        "width:${tabWidthDp.px()}; height:${bandHeightAtBase.px()};\">${tab.label}</div>"
+                        "width:${tabWidthDp.px()}; height:${bandHeightAtBase.px()};\">" +
+                        "${svgIcon(tab.iconPathD(), ICON_GLYPH_DP)}</div>"
                 )
             }
         }
@@ -1382,12 +1455,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     /**
      * 4탭(HOME/DRAW/INSERT/LAYOUT) 공용 [RowRecord] 목록을 적재한 [RowRecorder] — [tabRow] 의
      * emit 과, 탭 콘텐츠 [Cursor] 진입 y([tabBandHeightAtBaseDp])가 공유하는 단일 원천이다
-     * (재유도 금지 — 4탭 lcRef 는 항상 동일해 이 recorder 도 항상 동형이다).
+     * (재유도 금지 — 4탭 레코드는 항상 동일해 이 recorder 도 항상 동형이다). 탭이 아이콘 전용
+     * (D5=A1)으로 전환되어 census 텍스트-랩 성장 대상이 아니므로 `lcRef` 는 `null` 이다(계급
+     * B — "텍스트 슬롯은 있되 census 비대상, 항상 1줄 전제"). [ChromeFontScaleLineCounts]
+     * 의 `tabs.*` 4행은 이 배선 단절로 사문화되며, 그 census 재배선(행 삭제·ROW_COUNT 재계산)은
+     * 별도로 처리한다.
      */
     private fun tabBandRecorder(): RowRecorder {
         val recorder = RowRecorder()
-        ChromeTab.entries.forEach { tab ->
-            val texts = listOf(RowTextSlot("title-small", "tabs.${tab.name.lowercase()}"))
+        ChromeTab.entries.forEach { _ ->
+            val texts = listOf(RowTextSlot("title-small"))
             recorder.record(
                 kind = "tab",
                 growthClass = RowGrowthClass.forTexts(texts),
@@ -1401,36 +1478,20 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     /**
      * 탭 콘텐츠 [Cursor] 진입 y 의 밴드 항 — fs=1.0 시점 실 탭 밴드 높이
-     * ([DesignPreviewGeometryReference.tabBandHeightDp]). `tabs.layout` 이 fs=1.0 에서도
-     * 3줄로 접히므로 [TAB_ROW_HEIGHT_DP] 고정값이 아니다 — [tabRow] 가 emit 하는
-     * 탭 div 실 높이와 이 값이 항상 같은 원천([tabBandRecorder])에서 나와야 EN-4/EN-6
-     * fs=1.0 동등이 성립한다.
+     * ([DesignPreviewGeometryReference.tabBandHeightDp]). 아이콘 전용 탭(D5=A1) 세대의
+     * uiautomator 직독값은 fs=1.0 에서 [TAB_ROW_HEIGHT_DP](48.0)와 정확히 일치하지만, 이
+     * 함수는 그 고정값을 직결하지 않고 [tabBandHeightDp] 산출을 그대로 쓴다 — [tabRow] 가
+     * emit 하는 탭 div 실 높이와 이 값이 항상 같은 원천([tabBandRecorder])에서 나와야
+     * EN-4/EN-6 fs=1.0 동등이 성립한다.
      */
     private fun tabBandHeightAtBaseDp(): Double =
         DesignPreviewGeometryReference.tabBandHeightDp(tabBandRecorder().records, DesignPreviewProfile.BASE_FONT_SCALE)
 
     /**
-     * Row 순차 측정 코어스 폭 열 — 자식별 `maxWidth` = 잔여 폭([itemSize] 상한), [gap] 만큼
-     * 순차 소모한다. DRAW 스와치·HOME BIUS 슬롯이 공유하는 실측 코어스 모델의
-     * SSoT다 — F-5/F-6 pre-probe 실측이 이 산술과 정확히 대응함을
-     * `ChromeControlDimensionParityTest` CD3/CD4 가 실증한다.
-     */
-    private fun sequentialCoarseWidths(n: Int, itemSize: Double, gap: Double, totalWidth: Double): List<Double> {
-        var remaining = totalWidth
-        val widths = ArrayList<Double>(n)
-        for (i in 0 until n) {
-            if (i > 0) remaining = (remaining - gap).coerceAtLeast(0.0)
-            val w = minOf(itemSize, remaining)
-            widths += w
-            remaining -= w
-        }
-        return widths
-    }
-
-    /**
-     * 색상 스와치 하나를 emit 한다 — 선택 시 실 [ColorButton] 모델(3dp primary 테두리 + 중앙
-     * ✓ 글리프)을, 비선택 시 1dp outline 을 반영한다(D46/D47 공통 시각 — `ColorButton.kt:67-72`/
-     * `:81-86`). `chrome-swatch--selected` class 는 유지한다(M3/M7 게이트 계수·regex 무변).
+     * 색상 스와치 하나를 emit 한다 — 선택 시 실 [ColorButton] 선택 시각의 단일-테두리 근사
+     * (3dp primary 테두리 + 중앙 ✓ 글리프)를, 비선택 시 1dp outline 을 반영한다(D46/D47 공통
+     * 시각 — `ColorButton.kt:112-140` 선택 분기, `:167-174` 비선택 outline 판정).
+     * `chrome-swatch--selected` class 는 유지한다(M3/M7 게이트 계수·regex 무변).
      */
     private fun emitSwatch(
         sb: StringBuilder,
@@ -1479,10 +1540,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      *
      * 실 chrome 의 `Column(verticalArrangement = spacedBy([spacing]))` 모델을 미러한다 —
      * 모든 인접 자식(Spacer 포함) 사이 간격이 [spacing] 이다. 탭별 [spacing] 은
-     * `HomeTab.kt:99`(12) / `DrawTab.kt:115`·`InsertTab.kt:185`·`LayoutTab.kt:73`(16) 대응.
+     * `HomeTab.kt:93`(12) / `DrawTab.kt:120`·`InsertTab.kt:142`·`LayoutTab.kt:73`(16) 대응.
      *
      * `inner` 로 선언한다 — 바깥 인스턴스의 `.px()`(profile 배율)·`emitSwatch`·
-     * `sequentialCoarseWidths`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.
+     * `spaceEvenlySlotLefts`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.
      */
     private inner class Cursor(
         private val spacing: Double,
@@ -1590,7 +1651,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * [DesignPreviewGeometryReference] 가 산출한다.
          *
          * [iconPathD] 가 있으면 아이콘(SVG) + 간격 + 라벨을 DOM·시각 모두 실 UI 순서대로
-         * emit 한다(`Icon`→`Spacer`→`Text`, `InsertTab.kt:198-204`/`:220-226` — 세그먼트와
+         * emit 한다(`Icon`→`Spacer`→`Text`, `InsertTab.kt:155-161`/`:177-183` — 세그먼트와
          * 달리 M2 정규식 제약이 없어 row-reverse 우회가 불요하다).
          *
          * 가시 박스 top 은 행의 레이아웃 슬롯([ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP], F-2)
@@ -1662,15 +1723,19 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * SegmentedButton 행 — 선택 항목은 Check 아이콘([ICON_D_CHECK]), 비선택
          * 항목은 [SegItem.inactiveIconPathD] 가 있으면 그 아이콘을 슬롯에 emit 한다(DRAW 펜
          * 타입처럼 M3 `icon` 파라미터를 명시하는 세그먼트만 해당 — 실 컴포저블에서 `icon` 을
-         * 명시하지 않는 세그먼트는 비선택 시 아이콘이 없다). **DOM 순서**: 라벨
-         * 텍스트를 먼저, 아이콘 `<svg>` 를 뒤에 emit 하고 `.chrome-segment` 의
-         * `flex-direction: row-reverse` 로 시각 순서만 반전한다 — `ChromeTabMockupParityTest`
-         * M2 의 `selectedLabels` 정규식이 태그 직후 순수 텍스트(`>([^<]+)<`)를 요구하므로,
-         * 아이콘이 라벨보다 먼저 오면 그 캡처가 빈 문자열이 된다(`.chrome-shape-btn`
-         * column-reverse 선례와 동형 구조).
+         * 명시하지 않는 세그먼트는 비선택 시 아이콘이 없다). [SegItem.alwaysShowIcon] 이면
+         * 선택 여부와 무관하게 항상 [SegItem.inactiveIconPathD] 를 보인다(Check 로 교체하지
+         * 않는다 — DRAW 펜 타입, D4=A `activeContent` 명시 배선 미러, 라벨은 빈 문자열이라
+         * 아이콘만 emit 된다). **DOM 순서**: 라벨 텍스트를 먼저, 아이콘 `<svg>` 를 뒤에
+         * emit 하고 `.chrome-segment` 의 `flex-direction: row-reverse` 로 시각 순서만
+         * 반전한다 — `ChromeTabMockupParityTest` M2 의 `selectedLabels` 정규식이 태그 직후
+         * 순수 텍스트(`>([^<]+)<`)를 요구하므로, 아이콘이 라벨보다 먼저 오면 그 캡처가 빈
+         * 문자열이 된다(`.chrome-shape-btn` column-reverse 선례와 동형 구조). 라벨이 빈
+         * 문자열인 항목(DRAW 펜 타입)은 `>` 직후 바로 `<svg` 가 와 이 정규식 자체가 매치하지
+         * 않는다 — 실 노드에 라벨 Text 가 없는 상태(D4=A)와 정확히 대응한다.
          *
-         * [small] 은 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:392`/`:617` 명시 labelSmall)
-         * 한정 — 기본값은 labelLarge(`DrawTab.kt:191` 등 대다수 세그먼트). 인라인 `font-size`
+         * [small] 은 패턴 세그먼트(선/테두리 패턴, `InsertTab.kt:339`/`:544` 명시 labelSmall)
+         * 한정 — 기본값은 labelLarge(`InsertTab.kt` 선 패턴 세그먼트 등 라벨 보유 세그먼트). 인라인 `font-size`
          * 재정의로 적용한다(신규 modifier class 가 아니다) — `ChromeTabMockupParityTest` M2 의
          * `selectedLabels` 정규식이 `class="chrome-segment chrome-segment--selected"` 정확한
          * 2-토큰 값을 요구해, 세 번째 class 토큰을 더하면 선택된 패턴 세그먼트에서 그 정규식이
@@ -1714,7 +1779,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             }
             items.forEachIndexed { index, item ->
                 val cls = if (item.selected) "chrome-segment chrome-segment--selected" else "chrome-segment"
-                val iconPathD = if (item.selected) ICON_D_CHECK else item.inactiveIconPathD
+                val iconPathD = when {
+                    item.alwaysShowIcon -> item.inactiveIconPathD
+                    item.selected -> ICON_D_CHECK
+                    else -> item.inactiveIconPathD
+                }
                 val display = if (iconPathD != null) {
                     "${item.label}${svgIcon(iconPathD, SEGMENTED_ICON_SIZE_DP)}"
                 } else {
@@ -1752,89 +1821,76 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         }
 
         /**
-         * HOME/INSERT 색상 행 — 실 `Arrangement.SpaceEvenly` 를 손계산 산식으로 미러한다
-         * `gap = (CONTENT_WIDTH_DP − n×36) / (n+1)`, `xᵢ = CONTENT_LEFT_DP + (i+1)×gap +
-         * i×36`. 이 산식을 게이트 기대값 재유도에 쓰지 않는다 — 손전사 리터럴만 pin 근거로
-         * 삼는다(R6, `ChromeControlDimensionParityTest` CD1/CD2 KDoc 계보).
+         * `Arrangement.SpaceEvenly` n 슬롯의 슬롯 좌측 x 좌표 열 — `gap = (CONTENT_WIDTH_DP −
+         * n×slotDp) / (n+1)`, `xᵢ = CONTENT_LEFT_DP + (i+1)×gap + i×slotDp`. 인라인 팔레트 행
+         * ([swatchRowSpaceEvenly])과 HOME BIUS 아이콘 버튼 행([iconButtonRow])이 공유하는 단일
+         * 산식 원천이다(P1 — 둘 다 48dp 슬롯 SpaceEvenly 로 동일 기하를 낸다). 이 산식을 게이트
+         * 기대값 재유도에 쓰지 않는다 — 손전사 리터럴만 pin 근거로 삼는다(R6,
+         * `ChromeControlDimensionParityTest` CD1~CD4 KDoc 계보).
          */
-        fun swatchRowSpaceEvenly(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
-            emitSpaceEvenlyRow(sb, colorsHex, selectedIndex)
-            advanceRecording(
-                SWATCH_SIZE_TEXT_SHAPE_DP,
-                kind = "swatchRow",
-                elementSpecs = List(colorsHex.size) { 0.0 to ElementHeightMode.None }
-            )
+        private fun spaceEvenlySlotLefts(n: Int, slotDp: Double): List<Double> {
+            val gap = (CONTENT_WIDTH_DP - n * slotDp) / (n + 1)
+            return (0 until n).map { index -> CONTENT_LEFT_DP + (index + 1) * gap + index * slotDp }
         }
 
         /**
-         * HOME 텍스트 색 3행×4색 grid — 행간은 [SWATCH_ROW_GAP_DP](내부 `Column spacedBy(8)`,
-         * 탭 [spacing] 아님)이고, grid 종료 후에만 탭 [spacing] 이 적용된다.
+         * 인라인 팔레트 행(HOME 텍스트 색·DRAW 펜/형광펜 색·INSERT 선/채우기 색·이미지 테두리
+         * 색 6표면 공통, D8=C·D11=A) — 프리셋 [presetHexes](3색) + 트리거(4번째 슬롯, 현재색
+         * [triggerHex])를 [SWATCH_SLOT_DP] 4슬롯 SpaceEvenly 로 배치한다. 프리셋은 [emitSwatch]
+         * (36dp 시각 원, `SWATCH_VISUAL_DP`)로, 트리거는 [emitColorTrigger]로 emit 한다 — 트리거는
+         * `Role.Button`(실 컴포넌트)이라 `chrome-swatch` 계열과 다른 class 를 쓴다(M6
+         * RadioButton 계수 무오염).
          */
-        fun swatchGrid(sb: StringBuilder, rows: List<List<String>>, selectedRowIndex: Int, selectedColIndex: Int) {
-            rows.forEachIndexed { rowIndex, rowHexes ->
-                emitSpaceEvenlyRow(sb, rowHexes, if (rowIndex == selectedRowIndex) selectedColIndex else -1)
-                val gapAfter = if (rowIndex == rows.lastIndex) spacing else SWATCH_ROW_GAP_DP
-                recorder.record(
-                    kind = "swatchGridRow",
-                    growthClass = RowGrowthClass.D,
-                    gapAfterDp = gapAfter,
-                    fixedHeightDp = SWATCH_SIZE_TEXT_SHAPE_DP,
-                    elementSpecs = List(rowHexes.size) { 0.0 to ElementHeightMode.None }
+        fun swatchRowSpaceEvenly(sb: StringBuilder, presetHexes: List<String>, selectedIndex: Int, triggerHex: String) {
+            val n = presetHexes.size + 1
+            val slotLefts = spaceEvenlySlotLefts(n, SWATCH_SLOT_DP)
+            val visualOffset = (SWATCH_SLOT_DP - SWATCH_VISUAL_DP) / 2.0
+            presetHexes.forEachIndexed { index, hex ->
+                emitSwatch(
+                    sb, slotLefts[index] + visualOffset, y, SWATCH_VISUAL_DP, SWATCH_VISUAL_DP, hex,
+                    index == selectedIndex
                 )
-                y = advanceY(y, SWATCH_SIZE_TEXT_SHAPE_DP, gapAfter)
             }
-        }
-
-        private fun emitSpaceEvenlyRow(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
-            val n = colorsHex.size
-            val gap = (CONTENT_WIDTH_DP - n * SWATCH_SIZE_TEXT_SHAPE_DP) / (n + 1)
-            colorsHex.forEachIndexed { index, hex ->
-                val x = CONTENT_LEFT_DP + (index + 1) * gap + index * SWATCH_SIZE_TEXT_SHAPE_DP
-                emitSwatch(sb, x, y, SWATCH_SIZE_TEXT_SHAPE_DP, SWATCH_SIZE_TEXT_SHAPE_DP, hex, index == selectedIndex)
-            }
-        }
-
-        /**
-         * DRAW 색상 행 — 실 `Row`(`spacedBy(8.dp)`, `.size(48.dp)`) 의 순차 측정 코어스를
-         * 정직 미러한다(F-5 pre-probe 실측 [48,48,48,40,0(,0)] 대응). 0-width 스와치도
-         * div 를 emit 한다 — 실 semantics 트리에는 팔레트 전수 RadioButton 노드가 존재하므로
-         * 생략하면 M6(RadioButton 수) 이 RED 가 된다.
-         */
-        fun swatchRowSpacedByCoarse(sb: StringBuilder, colorsHex: List<String>, selectedIndex: Int) {
-            val widths = sequentialCoarseWidths(colorsHex.size, SWATCH_SIZE_DRAW_DP, SWATCH_ROW_GAP_DP, CONTENT_WIDTH_DP)
-            var x = CONTENT_LEFT_DP
-            colorsHex.forEachIndexed { index, hex ->
-                val w = widths[index]
-                emitSwatch(sb, x, y, w, SWATCH_SIZE_DRAW_DP, hex, index == selectedIndex)
-                x += w + SWATCH_ROW_GAP_DP
-            }
+            emitColorTrigger(sb, slotLefts[presetHexes.size] + visualOffset, y, triggerHex)
             advanceRecording(
-                SWATCH_SIZE_DRAW_DP,
-                kind = "swatchRowCoarse",
-                elementSpecs = List(colorsHex.size) { 0.0 to ElementHeightMode.None }
+                SWATCH_SLOT_DP,
+                kind = "swatchRow",
+                elementSpecs = List(n) { 0.0 to ElementHeightMode.None }
             )
         }
 
         /**
-         * HOME BIUS(Bold/Italic/Underline/Strikethrough) 아이콘 버튼 행 — 이원 치수 모델
-         * (F-1/F-6 pre-probe 실측 반영). 슬롯([ICON_BUTTON_SLOT_DP] + `spacedBy(8)`)을 실 `Row`
-         * 순차 측정 코어스로 배치([sequentialCoarseWidths] 공유 산술)하고, 시각 원
+         * 팔레트 트리거(4번째 슬롯) — 현재색 [SWATCH_VISUAL_DP] 원. 실 팝업 진입점의 우하단
+         * `ArrowDropDown` 12dp 배지는 미러하지 않는다 — 스와치 primitive 가 leaf div 1개라는
+         * 구조적 상한 안의 알려진 근사다. `chrome-color-trigger` class 는 `chrome-swatch` 와
+         * 달리 font-size 를 갖지 않는다(글리프가 없다 — 22종 font-size class 집합 무접촉).
+         */
+        private fun emitColorTrigger(sb: StringBuilder, x: Double, y: Double, hex: String) {
+            sb.appendLine(
+                "<div class=\"chrome-color-trigger\" style=\"left:${x.px()}; top:${y.px()}; " +
+                    "width:${SWATCH_VISUAL_DP.px()}; height:${SWATCH_VISUAL_DP.px()}; background:$hex;\"></div>"
+            )
+        }
+
+        /**
+         * HOME BIUS(Bold/Italic/Underline/Strikethrough) 아이콘 버튼 행 — [SWATCH_SLOT_DP] 와
+         * 값이 같은 [ICON_BUTTON_SLOT_DP] 슬롯을 [spaceEvenlySlotLefts] 로 4슬롯 SpaceEvenly
+         * 배치한다(P1 — OVERFLOW-5 해소, `Row(spacedBy(8.dp))` 순차 코어스 폐기). 시각 원
          * ([ICON_BUTTON_VISUAL_DP])은 각 슬롯 안에 센터링해 emit 한다(슬롯 자체는 emit 하지
          * 않는다 — Editor AppBar 선례와 동일, `editorAppBar` 함수).
          */
         fun iconButtonRow(sb: StringBuilder, glyphs: List<String>) {
-            val slotWidths = sequentialCoarseWidths(glyphs.size, ICON_BUTTON_SLOT_DP, SWATCH_ROW_GAP_DP, CONTENT_WIDTH_DP)
-            var slotX = CONTENT_LEFT_DP
-            val visualTop = y + (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+            val n = glyphs.size
+            val slotLefts = spaceEvenlySlotLefts(n, ICON_BUTTON_SLOT_DP)
+            val visualOffset = (ICON_BUTTON_SLOT_DP - ICON_BUTTON_VISUAL_DP) / 2.0
+            val visualTop = y + visualOffset
             glyphs.forEachIndexed { index, glyph ->
-                val slotWidth = slotWidths[index]
-                val visualLeft = slotX + (slotWidth - ICON_BUTTON_VISUAL_DP) / 2.0
+                val visualLeft = slotLefts[index] + visualOffset
                 sb.appendLine(
                     "<div class=\"chrome-icon-btn\" style=\"left:${visualLeft.px()}; top:${visualTop.px()}; " +
                         "width:${ICON_BUTTON_VISUAL_DP.px()}; height:${ICON_BUTTON_VISUAL_DP.px()}; " +
                         "font-size:${ICON_GLYPH_DP.px()}; line-height: 1;\">$glyph</div>"
                 )
-                slotX += slotWidth + SWATCH_ROW_GAP_DP
             }
             // dy 는 emit 지역변수(visualTop)에서 그대로 유도한다 — 센터링 산식을 여기서
             // 재유도하면 emit 상수 변경 시 등록값만 조용히 낡는다(SSoT: emit 이 단일 원천).
@@ -1848,7 +1904,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * 도형 타입 grid(intrinsic-hug 근사) — 좌측 정렬 + `FlowRow(maxItemsInEachRow = 3, spacedBy(8))`
-         * 줄바꿈을 미러한다(`InsertTab.kt:238-242`). `FlowRow` 는 폭 기반 자동 줄바꿈을 수행하고
+         * 줄바꿈을 미러한다(`InsertTab.kt:196-199`). `FlowRow` 는 폭 기반 자동 줄바꿈을 수행하고
          * `maxItemsInEachRow = 3` 은 그 위에 얹히는 행당 아이템 수 **상한**이다 — 폭이 좁아지면
          * (라벨 폰트가 커지는 고 fontScale 등) 3 미만에서도 먼저 접힌다. 이 목업은 그 폭 기반
          * wrap 자체는 재현하지 않고(고정 `itemsPerRow` 배치를 동결 유지 — 셀 재배치 emit
@@ -1948,8 +2004,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * CD5 KDoc — Slider 내부 기하는 단일 semantics 노드라 전체 bounds 까지만 오라클 대상).
          *
          * [tickCount] 는 실 `Slider(steps = n)` 의 `n + 2`(양끝 포함) 를 그대로 미러한다 — DRAW
-         * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:313`,
-         * `InsertTab.kt:364`/`:589`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
+         * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:280`,
+         * `InsertTab.kt:311`/`:516`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
          *
          * 행은 [ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP](48dp) 레이아웃 슬롯을 예약한다 —
          * `outlinedButton`/`segmented` 와 동형(F-2)으로, 가시 콘텐츠(44dp) 는 그 슬롯 안에서
@@ -2053,7 +2109,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 때마다 호출부 리터럴을 따로 갱신해야 하는 drift 원천을 제거한다).
          *
          * 클램프 하한과 패딩의 결합 순서가 곱셈적으로 중요하다 — 실 `Row` 는 `padding` 을
-         * **콘텐츠 바깥**에 두므로(`DrawTab.kt:141` `.padding(vertical = 8.dp)`), 터치 슬롯 하한은
+         * **콘텐츠 바깥**에 두므로(`DrawTab.kt:146` `.padding(vertical = 8.dp)`), 터치 슬롯 하한은
          * 콘텐츠 높이에만 걸리고 패딩은 그 위에 더해진다. 하한을 결합 높이+패딩 전체에 걸면
          * 텍스트가 하한보다 짧은 저 fontScale 구간에서 행이 실 하한보다 [vPad] 만큼 얕아진다.
          * 그래서 [RowRecord.minH] 로 등록하는 클램프 하한도
@@ -2088,7 +2144,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
             val clampFloor = SWITCH_ROW_MIN_HEIGHT_DP + vPad
             val rowHeight = maxOf(clampFloor, titleHeight + subtitleHeight + vPad)
-            // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:145`),
+            // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:150`),
             // `Arrangement.SpaceBetween` 은 weighted 자식 하나가 잔여 폭을 전부 소비하는 구성에서
             // 분배할 여유 폭이 없어 추가 간격을 만들지 않는다 — track 좌측까지의 폭 전부가 텍스트
             // Column 몫이다. 별도 간격 상수를 빼면 실 레이아웃과 어긋난다.
@@ -2154,7 +2210,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /**
          * 계급 B(census 비대상) — 좌 labelMedium(`.chrome-label`)·우 bodySmall(`.chrome-sublabel`)
          * 병렬 2박스가 같은 y 를 공유하므로 [TextSlotCombine.MAX] 로 결합한다(행 높이 = 둘 중 큰
-         * 쪽). 두 박스는 실 `DrawTab.kt:295-305` 처럼 독립 `Text` 라 서로의 높이에 종속되지
+         * 쪽). 두 박스는 실 `DrawTab.kt:291-301` 처럼 독립 `Text` 라 서로의 높이에 종속되지
          * 않는다 — [ElementHeightMode.Text] 로 각자 자기 typescale role 을 추종하도록 등록한다
          * (행 높이 [ElementHeightMode.Row] 를 쓰면 짧은 쪽 박스가 긴 쪽 높이까지 부풀어 실
          * 컴포저블과 어긋난다).
@@ -2281,17 +2337,24 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val html = buildString {
             c.label(this, "폰트 크기")
             c.dropdown(this, "12 pt")
-            c.spacer(4.0) // HomeTab.kt:114 Spacer(Modifier.height(4.dp))
+            c.spacer(4.0) // HomeTab.kt:108 Spacer(Modifier.height(4.dp))
             c.label(this, "서식")
             // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
             // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
             c.iconButtonRow(this, listOf("B", "I", "U", "S"))
-            c.spacer(8.0) // HomeTab.kt:197 — BIUS 행/정렬 섹션 사이 무조건부 Spacer(8.dp)
+            c.spacer(8.0) // HomeTab.kt:193 — BIUS 행/정렬 섹션 사이 무조건부 Spacer(8.dp)
             c.label(this, "정렬")
-            c.spacer(8.0) // HomeTab.kt:208 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
+            c.spacer(8.0) // HomeTab.kt:204 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
             c.label(this, "텍스트 색상")
-            // TextColors.palette 12색(3x4) 전수 — 첫 행 Black 이 기본 선택(SimpleTextFormat 기본값)
-            c.swatchGrid(this, TEXT_SWATCH_HEX_ROWS, selectedRowIndex = 0, selectedColIndex = 0)
+            // 인라인 프리셋 3(TEXT_SWATCH_PRESET_INDICES) + 트리거(D8=C·D10=A). 기본
+            // SimpleTextFormat 색은 Black(팔레트 인덱스 0 = 프리셋 0번째)이 기본 선택.
+            val textPresetHexes = TEXT_SWATCH_PRESET_INDICES.map { TEXT_SWATCH_HEXES[it] }
+            c.swatchRowSpaceEvenly(
+                this,
+                textPresetHexes,
+                selectedIndex = 0,
+                triggerHex = TEXT_SWATCH_HEXES[0]
+            )
         }
         chainBottomDpOut?.invoke(c.y)
         rowRecorderOut?.invoke(c.recorder)
@@ -2302,9 +2365,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * DRAW 탭 콘텐츠 — [penConfig] 의 펜 타입에 따라 색상·두께 섹션 노출이 갈린다
      * (지우개는 두 섹션 모두 부재 — `DrawTab.kt` Section 2/3 조건 분기 대응).
      *
-     * `withPenType()` 은 색상을 보존하므로(`PenConfig.kt`), 형광펜 전환 변형에서
-     * `PenConfig().withPenType(HIGHLIGHTER)` 의 color 는 BLACK 그대로다 — 형광펜 팔레트
-     * 6색 중 어느 것과도 일치하지 않아 선택 없음 상태가 실기기와 정확히 대응한다.
+     * 형광펜 전환 변형(`ChromeStageVariant.DRAW_HIGHLIGHTER`)은 `PenConfig.highlighter()`
+     * (기본 인자 `HighlighterColors.YELLOW`, D13=C 착지 후 실기기가 도달하는 상태)를 쓴다 —
+     * `PenConfig().withPenType(HIGHLIGHTER)`(색상 보존, BLACK carry-over)는 형광펜 팔레트
+     * 어느 색과도 일치하지 않는 선택-없음 상태를 만들어, 선택이 성립하는 M7 을 검증할 수
+     * 없는 vacuous fixture였다.
      *
      * [chainBottomDpOut] 이 주어지면 이 변형의 [Cursor] 진행이 마지막 요소 뒤에 도달하는
      * 패널-상대 `y`(dp) 를 전달한다 — `RowRecorderGeometryReferenceTest` 가 emit-side 값으로
@@ -2322,32 +2387,34 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // Section 0(입력 모드) 행 — "활성화 시 화면 터치로 손글씨 입력" subtitle 이 fs=1.0 에서도
             // 2줄이라(실기기 재확정 곡선) 제목+설명 자연 라인박스 결합 높이가 `padding(vertical=8.dp)`
             // ×2 = 16 을 더해 48dp 터치 슬롯 클램프를 넘어선다 — [DesignPreviewChromeMockupGenerator.switchRow]
-            // 가 이 결합 높이를 직접 산출한다(호출부 리터럴 손전사 아님, DrawTab.kt:141).
+            // 가 이 결합 높이를 직접 산출한다(호출부 리터럴 손전사 아님, DrawTab.kt:146).
             c.switchRow(
                 this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true,
                 vPad = SWITCH_ROW_SECTION0_V_PAD_DP,
                 titleLcRef = "draw.switch0.title", subtitleLcRef = "draw.switch0.subtitle"
             )
-            c.spacer(8.0) // DrawTab.kt:162 — Section 0/1 사이 무조건부 Spacer(8.dp)
+            c.spacer(8.0) // DrawTab.kt:167 — Section 0/1 사이 무조건부 Spacer(8.dp)
             c.label(this, "펜 타입")
-            // 비선택 세그먼트는 실 타입 아이콘(Create/Brush/FormatColorFill/Delete)의 근사 글리프를 접두한다.
+            // D4=A — 라벨 없이 도구 아이콘(Create/Brush/InkHighlighterIcon/InkEraserIcon)만 emit 한다
+            // (alwaysShowIcon — 선택 상태에서도 Check 로 교체되지 않고 도구 정체가 유지된다).
+            // lcRef 는 null 이다 — 아이콘 전용은 census 텍스트-랩 성장 대상이 아니다.
             c.segmented(
                 this,
                 listOf(
-                    SegItem("펜", penConfig.penType == PenType.PEN, ICON_D_CREATE, lcRef = "draw.pentype.pen"),
+                    SegItem("", penConfig.penType == PenType.PEN, ICON_D_CREATE, alwaysShowIcon = true),
                     SegItem(
-                        "압력 펜",
+                        "",
                         penConfig.penType == PenType.PRESSURE_PEN,
                         ICON_D_BRUSH,
-                        lcRef = "draw.pentype.pressurePen"
+                        alwaysShowIcon = true
                     ),
                     SegItem(
-                        "형광펜",
+                        "",
                         penConfig.penType == PenType.HIGHLIGHTER,
-                        ICON_D_FORMAT_COLOR_FILL,
-                        lcRef = "draw.pentype.highlighter"
+                        ICON_D_INK_HIGHLIGHTER,
+                        alwaysShowIcon = true
                     ),
-                    SegItem("지우개", penConfig.penType == PenType.ERASER, ICON_D_DELETE, lcRef = "draw.pentype.eraser")
+                    SegItem("", penConfig.penType == PenType.ERASER, ICON_D_INK_ERASER, alwaysShowIcon = true)
                 )
             )
             if (penConfig.penType != PenType.ERASER) {
@@ -2358,12 +2425,22 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 } else {
                     PEN_SWATCH_HEXES
                 }
-                c.swatchRowSpacedByCoarse(this, paletteHexes, selectedIndex = paletteColors.indexOf(penConfig.color))
+                // 인라인 프리셋 3(기본 presetIndices [0,1,2]) + 트리거(D8=C). 프리셋
+                // 밖 색이 선택 상태이면(예: 형광펜 검정 carry-over) 인라인 스와치는 전건
+                // 비선택이고 트리거만 현재색을 표시한다.
+                val presetHexes = paletteHexes.take(3)
+                val selectedIndex = paletteColors.indexOf(penConfig.color).takeIf { it in presetHexes.indices } ?: -1
+                val triggerHex = if (penConfig.penType == PenType.HIGHLIGHTER) {
+                    penConfig.color.cssRgba()
+                } else {
+                    penConfig.color.cssHex()
+                }
+                c.swatchRowSpaceEvenly(this, presetHexes, selectedIndex, triggerHex)
                 c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
-                // DrawTab.kt:313 steps=18 → tickCount 20(양끝 포함)
+                // DrawTab.kt:280 steps=18 → tickCount 20(양끝 포함)
                 c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
             }
-            // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:338 Switch 최소 터치
+            // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:302 Switch 최소 터치
             // 슬롯(48dp)이 클램프 하한이나, "터치 입력 무시 (향후 구현 예정)" subtitle 이 fs=1.0
             // 에서도 2줄이라(실기기 재확정 곡선) 제목+설명 자연 라인박스 결합 높이가 그 하한을
             // 넘어선다 — [DesignPreviewChromeMockupGenerator.switchRow] 가 결합 높이를 직접 산출한다.
@@ -2427,7 +2504,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         c.divider(this)
         c.label(this, "도형 타입")
         c.shapeGrid(this, SHAPE_GRID_ITEMS, selectedShapeIndex)
-        c.spacer(8.0) // InsertTab.kt:261 — 도형 grid/후속 섹션 사이 무조건부 Spacer(8.dp)
+        c.spacer(8.0) // InsertTab.kt:218 — 도형 grid/후속 섹션 사이 무조건부 Spacer(8.dp)
 
         if (selectedImageStyle != null) {
             c.label(this, "테두리")
@@ -2441,9 +2518,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             val border = selectedImageStyle.border
             if (border != null) {
                 c.label(this, "테두리 색상")
-                c.swatchRowSpaceEvenly(this, LINE_SWATCH_HEXES, selectedIndex = ShapeColors.LINE_PALETTE.indexOf(border.color))
+                val borderPresetHexes = LINE_SWATCH_HEXES.take(3)
+                val borderSelectedIndex =
+                    ShapeColors.LINE_PALETTE.indexOf(border.color).takeIf { it in borderPresetHexes.indices } ?: -1
+                c.swatchRowSpaceEvenly(this, borderPresetHexes, borderSelectedIndex, border.color.cssHex())
                 c.valueRow(this, "테두리 두께", "${border.width.toInt()}pt")
-                // InsertTab.kt:364 steps=8 → tickCount 10(양끝 포함)
+                // InsertTab.kt:516 steps=8 → tickCount 10(양끝 포함)
                 c.slider(this, fraction = sliderFraction(border.width.toDouble(), 1.0, 10.0), tickCount = 10)
                 c.label(this, "테두리 패턴")
                 c.segmented(
@@ -2454,17 +2534,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     small = true
                 )
             }
-            c.spacer(4.0) // InsertTab.kt:277 — 자르기 토글 앞 무조건부 Spacer(4.dp)
+            c.spacer(4.0) // InsertTab.kt:234 — 자르기 토글 앞 무조건부 Spacer(4.dp)
             c.outlinedButton(this, "자르기", ICON_D_CROP, lcRef = "insert.cropToggleButton")
         } else {
             c.label(this, "선 색상")
-            c.swatchRowSpaceEvenly(
-                this,
-                LINE_SWATCH_HEXES,
-                selectedIndex = ShapeColors.LINE_PALETTE.indexOf(shapeStyle.lineStyle.color)
-            )
+            val linePresetHexes = LINE_SWATCH_HEXES.take(3)
+            val lineSelectedIndex =
+                ShapeColors.LINE_PALETTE.indexOf(shapeStyle.lineStyle.color).takeIf { it in linePresetHexes.indices } ?: -1
+            c.swatchRowSpaceEvenly(this, linePresetHexes, lineSelectedIndex, shapeStyle.lineStyle.color.cssHex())
             c.valueRow(this, "선 두께", "${shapeStyle.lineStyle.width.toInt()}pt")
-            // InsertTab.kt:589 steps=8 → tickCount 10(양끝 포함)
+            // InsertTab.kt:311 steps=8 → tickCount 10(양끝 포함)
             c.slider(this, fraction = sliderFraction(shapeStyle.lineStyle.width.toDouble(), 1.0, 10.0), tickCount = 10)
             c.label(this, "선 패턴")
             c.segmented(
@@ -2474,7 +2553,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 },
                 small = true
             )
-            c.spacer(4.0) // InsertTab.kt:400 — 채우기 섹션 앞 Spacer(4.dp)
+            c.spacer(4.0) // InsertTab.kt:347 — 채우기 섹션 앞 Spacer(4.dp)
             c.label(this, "채우기")
             c.segmented(
                 this,
@@ -2484,12 +2563,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
             )
             if (shapeStyle.fillStyle.type == FillType.SOLID) {
-                c.spacer(4.0) // InsertTab.kt:434 — 채우기 스와치 앞 Spacer(4.dp)
-                c.swatchRowSpaceEvenly(
-                    this,
-                    FILL_SWATCH_HEXES,
-                    selectedIndex = ShapeColors.FILL_PALETTE.indexOf(shapeStyle.fillStyle.color)
-                )
+                c.spacer(4.0) // InsertTab.kt:381 — 채우기 스와치 앞 Spacer(4.dp)
+                val fillPresetHexes = FILL_SWATCH_HEXES.take(3)
+                val fillSelectedIndex =
+                    ShapeColors.FILL_PALETTE.indexOf(shapeStyle.fillStyle.color).takeIf { it in fillPresetHexes.indices } ?: -1
+                c.swatchRowSpaceEvenly(this, fillPresetHexes, fillSelectedIndex, shapeStyle.fillStyle.color.cssHex())
             }
         }
         }

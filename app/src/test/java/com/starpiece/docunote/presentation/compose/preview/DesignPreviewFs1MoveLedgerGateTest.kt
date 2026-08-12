@@ -101,14 +101,17 @@ class DesignPreviewFs1MoveLedgerGateTest {
 
     /**
      * `"slider"` 축 — 대조 원천은 커밋 산출물의 kind 행 인라인 top 리터럴 pre/post 차다(원장
-     * KDoc 근거). pre(936.75px, 280dpi DRAW 기본/형광펜 "스타일러스 펜만 사용" `switchRow` 첫
+     * KDoc 근거). pre(868.27px, 280dpi DRAW 기본/형광펜 "스타일러스 펜만 사용" `switchRow` 첫
      * `chrome-value` top)는 slider 48dp 슬롯 전환 착수 직전 커밋 산출물의 손전사 리터럴이고,
      * post 는 그 값에 원장 이동량(dp)×280dpi 배율(1.75)을 더한 값이 실제로 커밋 산출물에
      * 존재하는지로 판정한다 — DRAW 기본·형광펜 × Light/Dark = 4건 전부에서 일치해야 한다.
+     * 탭 밴드 재캡처(D5=A1, uiautomator 직독)로 상류 오프셋이 −30.86dp(−54.005px, 280dpi)
+     * 이동해 이 pre 값도 함께 재측정됐다(slider 축 자체의 4.0dp 이동량은 무접촉 — 상류
+     * 오프셋만 이동).
      */
     @Test
     fun `kind 축 slider 이동량이 커밋 산출물의 slider 다음 행 pre,post top 차와 일치한다`() {
-        val preTopPx = 936.75
+        val preTopPx = 868.27
         val scalePxPerDp = 1.75 // 280dpi(BASE)
         val expectedPostTopPx = preTopPx + EXPECTED_FS1_KIND_MOVE_DP.getValue("slider") * scalePxPerDp
         val committedHtml = GeometryEngineBlockExtractor.committedHtml()

@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -45,20 +46,26 @@ import org.robolectric.annotation.Config
  *   가장 가까운 병합 루트(= `OutlinedButton` 자신, `Role.Button` 병합)에 해석된다(선례
  *   [ChromeFontScaleLineCountProbeTest] 의 동일 텍스트 매치가 `GetTextLayoutResult` 액션
  *   보유를 이미 실증 — 텍스트 자신의 액션이 병합 루트까지 전파됨을 확인했다).
- * - **segmented(펜 타입)** — 4항목 각각 독립 selectable 노드라 병합되지 않는다. 항목 4개
- *   전부(`onNodeWithText` 로 개별 매치)의 bounds.height 중 최댓값이 [TextSlotCombine.MAX]
- *   결합과 동형인 행 높이다.
+ * - **segmented(펜 타입)** — 4항목 각각 독립 selectable 노드라 병합되지 않는다. D4=A 로 라벨
+ *   `Text` 가 소멸해 `onNodeWithText` 식별이 성립하지 않으므로, 아이콘에 이미 실린
+ *   `contentDescription`("일반 펜"/"압력 펜"/"형광펜"/"지우개" — `DrawTab.kt` `PenTypeSegmentedIcon`)
+ *   으로 개별 매치한다(`onNodeWithText` 와 동일하게 병합 트리에서 그 노드를 포함하는 selectable
+ *   병합 루트에 해석된다 — 식별 앵커만 텍스트에서 CD 로 바뀌었을 뿐 병합 방향은 동형이다).
+ *   항목 4개 전부의 bounds.height 중 최댓값이 [TextSlotCombine.MAX] 결합과 동형인 행 높이다.
  *
- * # 실측 결과 — switchRow Section 0 는 이 harness 에서 완전히 평평하다(9단계 전 구간 86.0dp)
+ * # 실측 결과 — switchRow Section 0·segmented(펜 타입) 는 이 harness 에서 완전히 평평하다
  *
- * outlinedButton/segmented 는 미세하게 성장한다(52.0→51.0→54.0, dropdown 과 동형의 비단조
- * Robolectric 편차). 반면 switchRow Section 0 Row 는 9단계 전 구간에서 **정확히 동일한
- * 86.0dp** 를 보고한다 — 텍스트 미성장이 아니라(Column 내부 bodyMedium/bodySmall 텍스트
- * 자체는 성장한다, dropdown 과 동형), `Switch` 컴포넌트 자신의 보고 높이가 이 Row 컨텍스트에서
- * (CD7 의 Section 4 단독 호스팅과 달리) 텍스트 결합 높이(vPad 포함 최대 ~60dp 대)를 훨씬
- * 상회하는 고정값으로 Row 전체 높이를 지배하기 때문이다. 이는 EN-7 의 검출 표면을 좁히지
- * 않는다 — 하한 부등식은 애초에 "실노드 성장분이 양(+)인 지점"만 유효 검출 지점으로 삼으므로
- * 이 행은 유효 지점 0개로 자연히 제외된다(제외 사유는 실 성장 부재이지 hosting
+ * outlinedButton 은 미세하게 성장한다(52.0→51.0→54.0, dropdown 과 동형의 비단조 Robolectric
+ * 편차). switchRow Section 0 Row 는 9단계 전 구간에서 **정확히 동일한 86.0dp** 를 보고한다 —
+ * 텍스트 미성장이 아니라(Column 내부 bodyMedium/bodySmall 텍스트 자체는 성장한다, dropdown 과
+ * 동형), `Switch` 컴포넌트 자신의 보고 높이가 이 Row 컨텍스트에서(CD7 의 Section 4 단독
+ * 호스팅과 달리) 텍스트 결합 높이(vPad 포함 최대 ~60dp 대)를 훨씬 상회하는 고정값으로 Row
+ * 전체 높이를 지배하기 때문이다. segmented(펜 타입)는 D4=A 아이콘화 이후 9단계 전 구간에서
+ * **정확히 동일한 40.0dp** 를 보고한다 — 라벨 텍스트가 소멸해 결합 높이가 항상 40dp 클램프
+ * 하한 아래에 머물기 때문이다(`DesignPreviewGeometryEngineRealNodeFloorGateTest` 의
+ * pentype 클램프 지배 재분류와 실측으로 정합). 두 행 모두 EN-7 의 검출 표면을
+ * 좁히지 않는다 — 하한 부등식은 애초에 "실노드 성장분이 양(+)인 지점"만 유효 검출 지점으로
+ * 삼으므로 이 행들은 유효 지점 0개로 자연히 제외된다(제외 사유는 실 성장 부재이지 hosting
  * 실패가 아니다 — 이 pin 자체가 그 실측 근거다).
  *
  * # 테스트 환경
@@ -123,8 +130,11 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
     private fun measureTextNodeHeightDp(text: String): Float =
         composeTestRule.onNodeWithText(text).getBoundsInRoot().height.value
 
-    private fun measureMaxTextNodeHeightDp(texts: List<String>): Float =
-        texts.maxOf { measureTextNodeHeightDp(it) }
+    private fun measureContentDescriptionNodeHeightDp(contentDescription: String): Float =
+        composeTestRule.onNodeWithContentDescription(contentDescription).getBoundsInRoot().height.value
+
+    private fun measureMaxContentDescriptionNodeHeightDp(contentDescriptions: List<String>): Float =
+        contentDescriptions.maxOf { measureContentDescriptionNodeHeightDp(it) }
 
     private fun probe(
         fsToken: Int,
@@ -146,7 +156,7 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
             .of(expectedOutlinedButtonDp)
 
         assertWithMessage("segmented(펜 타입) 행 높이(fs=$fsToken)가 실측 회귀 기준선과 다르다")
-            .that(measureMaxTextNodeHeightDp(listOf("펜", "압력 펜", "형광펜", "지우개")))
+            .that(measureMaxContentDescriptionNodeHeightDp(listOf("일반 펜", "압력 펜", "형광펜", "지우개")))
             .isWithin(0.02f)
             .of(expectedSegmentedDp)
     }
@@ -154,45 +164,45 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
     @Config(fontScale = 0.8f)
     @Test
     fun vPadRows_fontScale080_heightsMatchRealNodeBaseline() =
-        probe(80, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 52.0f)
+        probe(80, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 0.9f)
     @Test
     fun vPadRows_fontScale090_heightsMatchRealNodeBaseline() =
-        probe(90, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 52.0f)
+        probe(90, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 1.0f)
     @Test
     fun vPadRows_fontScale100_heightsMatchRealNodeBaseline() =
-        probe(100, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 52.0f)
+        probe(100, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 1.08f)
     @Test
     fun vPadRows_fontScale108_heightsMatchRealNodeBaseline() =
-        probe(108, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 52.0f)
+        probe(108, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 1.15f)
     @Test
     fun vPadRows_fontScale115_heightsMatchRealNodeBaseline() =
-        probe(115, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 52.0f)
+        probe(115, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 1.3f)
     @Test
     fun vPadRows_fontScale130_heightsMatchRealNodeBaseline() =
-        probe(130, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 51.0f, expectedSegmentedDp = 51.0f)
+        probe(130, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 51.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 1.5f)
     @Test
     fun vPadRows_fontScale150_heightsMatchRealNodeBaseline() =
-        probe(150, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 52.0f)
+        probe(150, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 52.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 1.7f)
     @Test
     fun vPadRows_fontScale170_heightsMatchRealNodeBaseline() =
-        probe(170, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 51.0f, expectedSegmentedDp = 51.0f)
+        probe(170, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 51.0f, expectedSegmentedDp = 40.0f)
 
     @Config(fontScale = 2.0f)
     @Test
     fun vPadRows_fontScale200_heightsMatchRealNodeBaseline() =
-        probe(200, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 54.0f, expectedSegmentedDp = 54.0f)
+        probe(200, expectedSwitchSection0Dp = 86.0f, expectedOutlinedButtonDp = 54.0f, expectedSegmentedDp = 40.0f)
 }

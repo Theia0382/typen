@@ -111,7 +111,7 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
      * (미등재 kind 는 즉시 RED).
      */
     private val NO_COVERED_ELEMENT_KINDS = setOf(
-        "divider", "spacer", "swatchRow", "swatchRowCoarse", "swatchGridRow",
+        "divider", "spacer", "swatchRow",
         "iconButtonRow", "slider", "libraryEmptyIcon"
         // segmented 는 여기 없다 — 패널-직속 자식(`chrome-segmented`, font-size 미보유)은 22종
         // 밖이지만, 그 중첩 자식(`chrome-segment`)은 22종에 속하고 D74=A 이후 [NestedCell] 로
@@ -730,14 +730,14 @@ class DesignPreviewGeometryEngineTextRoleCoverageGateTest {
          * 논리 높이에서 상태바+AppBar 밴드를 뺀 의도 상태 파생값) 아래에서의 실측 총량이며,
          * 행 구성·예산 정의 중 어느 쪽이 움직여도 RED 로 의식적 재확인을 강제한다.
          */
-        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 5701
+        const val EXPECTED_AXIS2_CHECKED_ELEMENT_COUNT = 6201
 
         /**
          * 축② 조합 단위 면제([exemptCombos]) 정확 총량 pin — `chainBottom` 이 패널 예산을 넘어
          * 요소 검사에서 통째로 빠지는 조합 수다. 하한(`isAtLeast(1)`)만 두면 면제가 늘어나는
          * 방향(= 검사 커버리지가 줄어드는 방향)이 무음 통과하므로 정확 등호로 고정한다.
          */
-        const val EXPECTED_AXIS2_EXEMPT_COMBO_COUNT = 164
+        const val EXPECTED_AXIS2_EXEMPT_COMBO_COUNT = 129
 
         /** 축② 중첩 셀 항등 검사([checkedKids]) 정확 총량 pin — GEO census 170셀 × fs 9. */
         const val EXPECTED_AXIS2_KID_IDENTITY_COUNT = 170 * 9

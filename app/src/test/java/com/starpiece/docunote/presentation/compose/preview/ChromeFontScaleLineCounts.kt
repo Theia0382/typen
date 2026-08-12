@@ -9,7 +9,7 @@ package com.starpiece.docunote.presentation.compose.preview
  * 계열은 이 환경에서 wrap 이 재현되지 않아(구조적 한계, 아래 [ChromeFontScaleLineCounts] KDoc
  * 참고) 실기기 관측이 유일한 진실 원천인 셀이며, 그 진실 원천 종류로 다시 갈린다 —
  * [DEVICE_OBSERVED] 는 사용자 실기기 목시 관측(screencap 직접 판독 포함)으로 값이 확정된
- * 셀(현재 11행), [DEVICE_HARNESS] 는 androidTest 계측 하니스가 산출한 값(현재 18행),
+ * 셀(현재 9행), [DEVICE_HARNESS] 는 androidTest 계측 하니스가 산출한 값(현재 12행),
  * [DEVICE_EXTRAPOLATED]
  * 는 하니스 캡처 점 사이를 단조 외삽한 값(하니스 폴백 경로 전용, 정상 경로에서는 0건이 목표
  * 상태)이고, [DEVICE_PROVISIONAL] 은 아직 어느 진실 원천으로도 확정되지 않아 보수적 잠정값(1)을
@@ -57,8 +57,8 @@ data class LineCountCell(val lineCount: Int, val provenance: GeometryCellProvena
  *
  * # 이 환경의 wrap 재현 한계 — RT-1/RT-3 을 넘어 계급 A 전반으로 확인됨
  *
- * `ToolbarPanelFontScaleProbeTest`(RT-1, fontScale 축 9단계 스윕)와
- * `SwitchRowWrapPreProbeTest`(RT-3 switchRow subtitle, width 축 스윕)가 각각 독립적으로
+ * 텍스트 탭 시절의 탭 라벨 스윕(RT-1, fontScale 축 9단계 — 그 판정 축은 탭 아이콘화 D5=A1 로
+ * 소멸했다)과 `SwitchRowWrapPreProbeTest`(RT-3 switchRow subtitle, width 축 스윕)가 각각 독립적으로
  * "이 Robolectric 환경은 텍스트 폭 제약 기반 자동 wrap 을 계산하지 않는다"는 동일 구조적
  * 한계를 확인했다(둘 다 명시적 개행 문자열에서는 정상적으로 다중 줄을 보고해, 결여된 것이
  * `GetTextLayoutResult` 측정 메커니즘 자체가 아니라 폭 기반 자동 wrap 계산뿐임을 통제 실험으로
@@ -73,20 +73,17 @@ data class LineCountCell(val lineCount: Int, val provenance: GeometryCellProvena
  *
  * # 현재 확정 상태
  *
- * 29행 전체가 실기기 진실 원천으로 확정됐고, 원천 종류가 셀 단위로 구분돼 있다 —
- * 11행(99셀)은 실기기 screencap 직접 판독([GeometryCellProvenance.DEVICE_OBSERVED] —
- * `tabs.insert`/`tabs.layout` 재관측 2행 + 동일 세션의 수동 캡처 9행), 18행(162셀)은
- * androidTest `ChromeFontScaleLineCountHarnessTest` 계측
+ * 21행 전체가 실기기 진실 원천으로 확정됐고, 원천 종류가 셀 단위로 구분돼 있다 —
+ * 9행(81셀)은 실기기 screencap 직접 판독([GeometryCellProvenance.DEVICE_OBSERVED] — 전량
+ * 수동 캡처), 12행(108셀)은 androidTest `ChromeFontScaleLineCountHarnessTest` 계측
  * ([GeometryCellProvenance.DEVICE_HARNESS]). 이 구분이 있어야 어느 한 원천이 후속에 반증될 때
  * 오염 범위를 기계로 특정할 수 있다. [DEVICE_PROVISIONAL]/[DEVICE_EXTRAPOLATED] 셀은
  * 0건이다([provisionalCells] 가 공집합을 기계 재확인).
  *
- * `tabs.insert`/`tabs.layout` 은 최초 목시 관측(fs≥1.15 에서 2줄)이 실 M3 `Tab` 라벨 슬롯의
- * 좌우 16dp 패딩(실효 폭 60dp−2×16dp=28dp, material3 1.3.0 바이트코드 실측)을 반영하지 못한
- * 목업 60dp 박스 거동의 산물로 판명돼(오귀속), 이 patch 에서 재확정 곡선(`tabs.insert`
- * fs=1.0→2줄·fs=1.15→3줄, `tabs.layout` 은 fs=1.0/1.15 모두 3줄, 두 탭 모두 fs=2.0 에서 5·6줄)
- * 으로 교체됐다 — 이 오귀속 정정은 `DesignPreviewChromeMockupGenerator` 의 `.chrome-tab` 좌우
- * 패딩 반영과 함께 집행됐다(값 SSoT 는 이 표 하나).
+ * 탭 밴드(`tabs.home`/`tabs.draw`/`tabs.insert`/`tabs.layout`)와 DRAW 펜 타입 Segmented
+ * (`draw.pentype.pen`/`draw.pentype.pressurePen`/`draw.pentype.highlighter`/
+ * `draw.pentype.eraser`) 라벨 8행은 탭·펜 타입이 아이콘 전용 표시로 전환되면서 랩 대상 텍스트
+ * 자체가 소멸해 이 표에서 제거됐다 — 남은 21행은 여전히 텍스트 라벨을 갖는 행뿐이다.
  *
  * `draw.switch0.subtitle` 곡선(`1,1,2,2,2,2,2,3,3`)은 `useUnmergedTree` 로 질의하는 계측
  * 하니스(조회 헬퍼 구조 단언 동반)의 실기기 계측치다 — merged tree 질의는 `toggleable` Row 의
@@ -124,7 +121,7 @@ object ChromeFontScaleLineCounts {
 
     /**
      * androidTest 계측 하니스(`app/src/androidTest/.../ChromeFontScaleLineCountHarnessTest.kt`
-     * 의 `ANDROID_TEST_ROW_IDS` 18행)가 산출한 lineCount 곡선 — 9개 fs 토큰
+     * 의 `ANDROID_TEST_ROW_IDS` 12행)가 산출한 lineCount 곡선 — 9개 fs 토큰
      * (80/90/100/108/115/130/150/170/200) 순.
      */
     private fun harnessRow(vararg lineCounts: Int): Map<Int, LineCountCell> =
@@ -139,32 +136,12 @@ object ChromeFontScaleLineCounts {
     private fun manualCaptureRow(vararg lineCounts: Int): Map<Int, LineCountCell> =
         deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, *lineCounts)
 
-    /** RT-1 INSERT — 실기기 재관측 확정 곡선([ChromeFontScaleLineCounts] KDoc — 오귀속 정정). */
-    private fun tabInsertRow(): Map<Int, LineCountCell> =
-        deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 2, 2, 2, 2, 3, 3, 3, 4, 5)
-
-    /** RT-1 LAYOUT — 실기기 재관측 확정 곡선([ChromeFontScaleLineCounts] KDoc — 오귀속 정정). */
-    private fun tabLayoutRow(): Map<Int, LineCountCell> =
-        deviceRow(GeometryCellProvenance.DEVICE_OBSERVED, 2, 2, 3, 3, 3, 3, 4, 5, 6)
-
     val table: Map<String, Map<Int, LineCountCell>> = mapOf(
-        // RT-1 — 탭 행 라벨 (harness 계측 2행 + 실기기 재관측 확정 2행)
-        "tabs.home" to harnessRow(2, 2, 2, 2, 2, 2, 4, 4, 4),
-        "tabs.draw" to harnessRow(2, 2, 2, 2, 2, 2, 3, 4, 4),
-        "tabs.insert" to tabInsertRow(),
-        "tabs.layout" to tabLayoutRow(),
-
         // RT-3 — DrawTab 스위치 행 (Section 0 / Section 4) 제목·설명 — harness 계측
         "draw.switch0.title" to harnessRow(1, 1, 1, 1, 1, 1, 1, 2, 2),
         "draw.switch0.subtitle" to harnessRow(1, 1, 2, 2, 2, 2, 2, 3, 3),
         "draw.switch4.title" to harnessRow(1, 1, 1, 1, 1, 2, 2, 2, 2),
         "draw.switch4.subtitle" to harnessRow(1, 1, 2, 2, 2, 2, 2, 2, 3),
-
-        // RT-4 — DrawTab 펜 타입 Segmented 라벨 — harness 계측
-        "draw.pentype.pen" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
-        "draw.pentype.pressurePen" to harnessRow(2, 2, 2, 2, 3, 3, 3, 3, 3),
-        "draw.pentype.highlighter" to harnessRow(2, 2, 2, 2, 3, 3, 3, 3, 3),
-        "draw.pentype.eraser" to harnessRow(2, 2, 2, 2, 3, 3, 3, 3, 3),
 
         // RT-4 — LayoutTab 용지 방향 Segmented 라벨 — 실기기 수동 screencap 판독
         "layout.orientation.portrait" to manualCaptureRow(1, 1, 1, 1, 1, 1, 1, 1, 1),
@@ -198,8 +175,12 @@ object ChromeFontScaleLineCounts {
         "insert.cropToggleButton" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1)
     )
 
-    /** [table] 이 등재한 행 인스턴스 전수(census — RT-1 4 + RT-3 4 + RT-4 18 + RT-8 3 = 29). */
-    const val ROW_COUNT: Int = 29
+    /**
+     * [table] 이 등재한 행 인스턴스 전수(census — RT-3 4 + RT-4 14 + RT-8 3 = 21). RT-1
+     * 탭 라벨 4행과 RT-4 DRAW 펜 타입 라벨 4행은 아이콘 전용 표시 전환으로 랩 대상 텍스트가
+     * 소멸해 census 밖이다.
+     */
+    const val ROW_COUNT: Int = 21
 
     /**
      * [GeometryCellProvenance.DEVICE_PROVISIONAL] 셀 전수를 (rowId, fontScale 토큰) 쌍으로

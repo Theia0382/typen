@@ -160,10 +160,24 @@ class ChromeTabMockupParityTest : BaseTest() {
             .map { it.groupValues[1].removePrefix("✓ ").replace(Regex("^[^가-힣]+"), "").trim() }
             .toSet()
 
+    /**
+     * `chrome-swatch--selected` 배경 hex 집합 — `#RRGGBB` 리터럴과 `rgba(r, g, b, a)`(형광펜
+     * 팔레트 — alpha 반투명) 양형을 모두 매치하고, rgba 는 `#RRGGBB` 로 정규화해 비교한다.
+     * 실 `colorButton-{ARGB}` testTag 추출(`selectedSwatchHexes`)이 RGB 축만 취하므로(alpha
+     * 절삭) 표면별 alpha 값(customAlpha, P12)은 판별력 손실 없이 이 축 밖이다.
+     */
     private fun String.selectedSwatchBackgrounds(): Set<String> =
-        Regex("""chrome-swatch chrome-swatch--selected"[^>]*background:(#[0-9A-Fa-f]{6})""")
+        Regex("""chrome-swatch chrome-swatch--selected"[^>]*background:(?:(#[0-9A-Fa-f]{6})|rgba\((\d+), (\d+), (\d+), [0-9.]+\))""")
             .findAll(this)
-            .map { it.groupValues[1].uppercase() }
+            .map { match ->
+                val hexLiteral = match.groupValues[1]
+                if (hexLiteral.isNotEmpty()) {
+                    hexLiteral.uppercase()
+                } else {
+                    val (r, g, b) = Triple(match.groupValues[2].toInt(), match.groupValues[3].toInt(), match.groupValues[4].toInt())
+                    "#%02X%02X%02X".format(r, g, b)
+                }
+            }
             .toSet()
 
     private fun verifyParity(variant: DesignPreviewChromeMockupGenerator.ChromeStageVariant) {
@@ -277,7 +291,7 @@ class ChromeTabMockupParityTest : BaseTest() {
         setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_HIGHLIGHTER) {
             DrawTab(
                 currentInputMode = InputMode.HandwritingInput,
-                currentPenConfig = PenConfig().withPenType(PenType.HIGHLIGHTER),
+                currentPenConfig = PenConfig.highlighter(),
                 fingerAsPenEnabled = true,
                 onInputModeChanged = {},
                 onPenConfigChanged = {},

@@ -18,12 +18,16 @@ import org.junit.Test
  *
  * # 커버 범위
  *
- * JSON 은 [HarnessJsonBody.rowIds] 20행(androidTest 계측 18 + 이미 확정 2)만 담는다 —
+ * JSON 은 [HarnessJsonBody.rowIds] 12행(androidTest 계측 12 + 이미 확정 0)만 담는다 —
  * 나머지 9행(`MANUAL_CAPTURE_ROW_IDS`, 실기기 수동 screencap 판독)은 계측 하니스의 산출이
  * 아니라 사람이 화면을 읽어 확정한 값이라 이 JSON 의 대상이 아니다. 그 사각이 무음으로 넓어지지
  * 않도록, 잔여 집합이 정확히 그 9행이고 표 안에서 원천이
  * [GeometryCellProvenance.DEVICE_OBSERVED] 로 구분돼 있음을 이 파일이 함께 pin 한다
  * (곡선 형태 자체는 [ChromeFontScaleMonotonicityGateTest]/probe census pin 이 방어한다).
+ *
+ * 탭 밴드·DRAW 펜 타입 라벨이 아이콘 전용화로 census 밖(계급 B)이 되며 `CONFIRMED_ROW_IDS`
+ * 는 공집합으로 전환됐다 — 이미 확정된 행 자체가 더는 없다는 뜻이며, witness 축①
+ * (`tabs.insert`/`tabs.layout` 확정 곡선 대조) 은 술어 원천이 소멸해 폐지한다.
  *
  * # 헤더 메타 ↔ 상수 결속
  *
@@ -45,7 +49,6 @@ class ChromeFontScaleHarnessJsonZipGateTest {
 
     @Serializable
     private data class Witness(
-        val lineCountAxis: Map<String, List<Int>>,
         val continuousAxisSpValuesDp: Map<String, List<Double>>
     )
 
@@ -104,10 +107,10 @@ class ChromeFontScaleHarnessJsonZipGateTest {
     }
 
     @Test
-    fun `헤더 메타 rowIds 가 정확히 20행(androidTest 18 + 확정 2)이고 captureAssignment 분담이 표 키 집합 전체를 중복 없이 덮는다`() {
+    fun `헤더 메타 rowIds 가 정확히 12행(androidTest 12 + 확정 0)이고 captureAssignment 분담이 표 키 집합 전체를 중복 없이 덮는다`() {
         val parsed = loadHarnessJson()
-        assertWithMessage("JSON rowIds 개수가 20(androidTest 18 + 확정 2) 이 아니다")
-            .that(parsed.rowIds).hasSize(20)
+        assertWithMessage("JSON rowIds 개수가 12(androidTest 12 + 확정 0) 가 아니다")
+            .that(parsed.rowIds).hasSize(12)
         assertWithMessage("JSON rowIds 가 body 키 집합과 다르다 — JSON 자기 정합 이탈")
             .that(parsed.rowIds.toSet())
             .isEqualTo(parsed.body.keys)
@@ -118,7 +121,7 @@ class ChromeFontScaleHarnessJsonZipGateTest {
         assertWithMessage("captureAssignment 세 목록 사이 중복이 있다 — 총합과 합집합 크기가 다르다")
             .that(union.size)
             .isEqualTo(union.toSet().size)
-        assertWithMessage("captureAssignment 합집합이 ChromeFontScaleLineCounts 표 키 집합 전체(29행)를 덮지 못한다")
+        assertWithMessage("captureAssignment 합집합이 ChromeFontScaleLineCounts 표 키 집합 전체(21행)를 덮지 못한다")
             .that(union.toSet())
             .isEqualTo(ChromeFontScaleLineCounts.table.keys)
     }
@@ -142,52 +145,25 @@ class ChromeFontScaleHarnessJsonZipGateTest {
     }
 
     /**
-     * witness 축① 2행(`tabs.insert`/`tabs.layout`) 이 표의 확정 곡선과 정확히 일치한다.
-     *
-     * **이 대조의 독립 검출력에 관한 구조 공시**: `witness.lineCountAxis` 와 `body` 는 하니스
-     * (`ChromeFontScaleLineCountHarnessTest.rt1`)가 같은 계측 실행에서 같은 `insert`/`layout`
-     * lineCount 값을 두 필드에 함께 기록한 것이라 — 즉 이 JSON **안에서는** 서로 다른 원천이
-     * 아니다. 그래서 이 테스트는 "JSON 저작이 내부적으로 자기 일관됐는가"(JSON 필드 간 정합)만
-     * 확인하고, 위 "JSON body ↔ 표" zip 대조가 이미 `tabs.insert`/`tabs.layout` 두 행을 포함해
-     * 덮으므로 그 축과 겹친다. **하니스 측정 자체가 실제로 옳은지(표 전사가 아니라 계측값
-     * 자체의 진실성)를 담보하는 독립 축**은 `ChromeFontScaleHarnessSourceDriftGateTest` 가
-     * 대조하는, 하니스 **소스 텍스트**의 손전사 리터럴(`OBSERVED_INSERT_CURVE`/
-     * `OBSERVED_LAYOUT_CURVE`, 실기기 screencap 재관측으로 확정된 값)이다 — 그 리터럴은 JSON
-     * 산출 경로와 완전히 독립적으로 작성됐다.
-     */
-    @Test
-    fun `witness lineCountAxis 2행이 표의 확정 곡선과 tolerance 0 으로 일치한다`() {
-        val parsed = loadHarnessJson()
-        for (rowId in listOf("tabs.insert", "tabs.layout")) {
-            val expected = DesignPreviewProfile.FONT_SCALES.map { fs ->
-                ChromeFontScaleLineCounts.table.getValue(rowId).getValue(fs.toFontScaleToken()).lineCount
-            }
-            assertWithMessage("witness.lineCountAxis[$rowId] 가 표 확정 곡선과 다르다")
-                .that(parsed.witness.lineCountAxis[rowId])
-                .isEqualTo(expected)
-        }
-    }
-
-    /**
-     * JSON body 20행 × fs 9토큰 = 180셀을 표와 tolerance 0 으로 zip 대조한다(전사 오탈 검출의 핵심 축).
+     * JSON body 12행 × fs 9토큰 = 108셀을 표와 tolerance 0 으로 zip 대조한다(전사 오탈 검출의 핵심 축).
      *
      * 판정 본체는 [zipMismatches] 하나뿐이고, 아래 자기검증 RED 도 같은 함수를 통과한다 —
      * 판정 로직이 망가지면 자기검증도 함께 무너지도록 경로를 단일화했다(replica 오라클 금지).
      */
     @Test
-    fun `JSON body 20행이 표와 셀 단위 tolerance 0 으로 zip 일치한다`() {
+    fun `JSON body 12행이 표와 셀 단위 tolerance 0 으로 zip 일치한다`() {
         val parsed = loadHarnessJson()
         val result = zipMismatches(parsed.body)
         assertWithMessage("JSON↔표 zip 불일치 ${result.mismatches.size}건:\n${result.mismatches.joinToString("\n")}")
             .that(result.mismatches).isEmpty()
-        assertWithMessage("zip 대조 셀 수가 180(20행 x fs 9) 이 아니다").that(result.checked).isEqualTo(180)
+        assertWithMessage("zip 대조 셀 수가 108(12행 x fs 9) 이 아니다").that(result.checked).isEqualTo(108)
     }
 
     /**
      * JSON 이 덮지 못하는 표 행이 정확히 수동 캡처 9행이고, 그 9행 전건이 계측 하니스가 아니라
      * screencap 직접 판독([GeometryCellProvenance.DEVICE_OBSERVED])으로 분류돼 있음을 pin 한다.
      *
-     * 하니스 JSON 은 구조상 20행만 담으므로 나머지 9행은 이 zip 대조 밖이다. 그 사각이 무음으로
+     * 하니스 JSON 은 구조상 12행만 담으므로 나머지 9행(목시 관측 원천)은 이 zip 대조 밖이다. 그 사각이 무음으로
      * 넓어지지 않도록(예: 새 행이 JSON 밖에 추가되는데 아무도 모르는 상태) 잔여 집합을 정확
      * 집합으로 고정하고, 잔여 행의 원천이 표 안에서 기계로 식별되는지 함께 확인한다 — 원천이
      * 하니스와 뭉뚱그려져 있으면 후속 반증 시 오염 범위를 특정할 수 없다.
@@ -217,7 +193,7 @@ class ChromeFontScaleHarnessJsonZipGateTest {
     @Test
     fun `자기검증 - JSON body 값 위조 시 zip 대조가 이탈을 정확히 1건 검출한다`() {
         val parsed = loadHarnessJson()
-        val rowId = "tabs.home"
+        val rowId = "draw.switch0.title"
         val forgedValues = parsed.body.getValue(rowId).toMutableList()
         forgedValues[0] = forgedValues[0] + 1
         val forgedBody = parsed.body.toMutableMap().apply { put(rowId, forgedValues) }
@@ -226,7 +202,7 @@ class ChromeFontScaleHarnessJsonZipGateTest {
         assertWithMessage("위조 주입이 zip 판정에서 검출되지 않았다 — 게이트가 vacuous 하다")
             .that(result.mismatches).hasSize(1)
         assertWithMessage("검출된 불일치가 위조 지점이 아니다").that(result.mismatches.single()).contains(rowId)
-        assertWithMessage("위조본에서도 대조 셀 수는 180 이어야 한다").that(result.checked).isEqualTo(180)
+        assertWithMessage("위조본에서도 대조 셀 수는 108 이어야 한다").that(result.checked).isEqualTo(108)
     }
 
     /**

@@ -10,8 +10,11 @@ import org.junit.Test
 /**
  * 텍스트 라인박스의 연속 근사(D96=B — 밀도 축을 비양자화 연속 산식으로 근사하는 방침)가
  * 실기기 확정 양자화 법칙(D99 판독 — 단일 줄 `round` 두 번, 다중 줄 `ceil` 가산항)에서
- * 얼마나 벌어지는지를 DRAW 대표 체인(라벨 label-medium ×4 · switch title/subtitle ×2 ·
- * valueRow · segmented pentype) 9fs×5ds 45조합에서 병산한다.
+ * 얼마나 벌어지는지를 DRAW 대표 체인(텍스트 보유 행 7개 — 라벨 label-medium ×3 ·
+ * switch title/subtitle ×2 · valueRow · segmented pentype) 9fs×5ds 45조합에서 병산한다.
+ * 이 구성은 손전사가 아니라 [DesignPreviewChromeMockupGenerator.drawTabContent] 가 실제로
+ * 기록하는 행에서 [drawDefaultChain] 이 파생한다 — 생성기의 행 구성이 바뀌면 아래 관측
+ * 리터럴이 함께 이동하므로, 이 서술도 그때 같이 현행화한다.
  *
  * # 병산 입력 — 커밋 CSS 2자리 리터럴
  *
@@ -199,7 +202,7 @@ class DesignPreviewApproximationBudgetGateTest {
     fun `V-M1 판정 셀 3점의 최악 행 델타가 관측 리터럴과 정확히 일치한다`() {
         val chain = drawDefaultChain()
         val expected = mapOf(
-            JudgmentCombo(1.15, 280) to 0.31862801906039806,
+            JudgmentCombo(1.15, 280) to 0.3186280190604087,
             JudgmentCombo(2.0, 280) to 0.17142857142857792,
             JudgmentCombo(1.15, 420) to 0.3010282952444925
         )
@@ -235,7 +238,7 @@ class DesignPreviewApproximationBudgetGateTest {
         assertWithMessage("45조합 전수 행 델타 최악값이 관측 리터럴과 다르다(drift)")
             .that(overallWorstRowDelta).isEqualTo(1.1084775695800815)
         assertWithMessage("45조합 전수 체인 종단 델타 최악값이 관측 리터럴과 다르다(drift)")
-            .that(overallWorstTerminusDelta).isEqualTo(5.027188400268528)
+            .that(overallWorstTerminusDelta).isEqualTo(5.027188400268557)
     }
 
     @Test

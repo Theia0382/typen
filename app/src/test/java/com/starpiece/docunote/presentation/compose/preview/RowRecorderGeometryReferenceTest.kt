@@ -29,15 +29,16 @@ class RowRecorderGeometryReferenceTest {
 
     /**
      * Toolbar 콘텐츠 [Cursor] 의 y 초기값 — 실기기 캡처로 확정된 fs=1.0 탭 밴드 높이
-     * (78.86dp, SM-X910 density 280 픽셀 판독) + 실 `TabRow` 하단 구분선 두께
-     * (`TAB_ROW_DIVIDER_HEIGHT_DP`, 1.0, F-1) + `PANEL_PADDING_DP`(16.0) = 95.86dp.
+     * (48.0dp, SM-X910 density 280, uiautomator `TabRow` 컨테이너 bounds 직독 — 아이콘
+     * 전용 탭(D5=A1) 세대는 fs=1.0 에서 물리 하한과 정확히 일치한다) + 실 `TabRow` 하단
+     * 구분선 두께(`TAB_ROW_DIVIDER_HEIGHT_DP`, 1.0, F-1) + `PANEL_PADDING_DP`(16.0) = 65.0dp.
      *
      * **손전사 독립 리터럴이다** — 생성기 산출을 다시 불러 만들면 이 파일의 chainBottom parity
      * 단언이 "생성기 산출 대 생성기 산출" 자기 대조가 되어 독립 pin 성격을 잃는다. 생성기
      * 파생값과 이 리터럴이 일치하는지는 아래
      * [탭 밴드 파생값이 손전사 진입 y 리터럴과 일치한다] 가 별도 축으로 확인한다.
      */
-    private val TOOLBAR_CONTENT_INITIAL_Y: Double = 95.86
+    private val TOOLBAR_CONTENT_INITIAL_Y: Double = 65.0
 
     private fun assertChainBottomParity(label: String, actualY: Double?, recorder: RowRecorder?) {
         assertWithMessage("$label — chainBottomDpOut 이 호출되지 않았다").that(actualY).isNotNull()
@@ -154,7 +155,7 @@ class RowRecorderGeometryReferenceTest {
         ) + DesignPreviewChromeMockupGenerator.TAB_ROW_DIVIDER_HEIGHT_DP +
             DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
 
-        assertWithMessage("생성기 파생 진입 y 가 손전사 리터럴(95.86dp)과 다르다 — emit 경로 변경 미반영")
+        assertWithMessage("생성기 파생 진입 y 가 손전사 리터럴(65.0dp)과 다르다 — emit 경로 변경 미반영")
             .that(derived).isWithin(0.01).of(TOOLBAR_CONTENT_INITIAL_Y)
     }
 
@@ -178,10 +179,16 @@ class RowRecorderGeometryReferenceTest {
      * 실제로 담는지, `Δ` 표를 소비하지 않는 독립 축으로 확인한다.
      *
      * 밴드 산출값을 `Δ` 표에서 나온 절대 리터럴과 등호로 맞추면 자기지시가 된다 — `Δ(100)` 자체가
-     * "캡처 절대 78.86 − 48.0" 으로 역산된 값이라 `48 + (78.86 − 48) == 78.86` 을 확인하는 꼴이기
+     * "캡처 절대 48.0 − 48.0" 으로 역산된 값이라 `48 + (48.0 − 48) == 48.0` 을 확인하는 꼴이기
      * 때문이다. 그래서 여기서는 표(lineCount)와 typescale(line-height) 두 독립 SSoT 로 하한을
      * 재계산해 부등식으로 단언한다: 가장 많이 접히는 탭이 `lc` 줄이면 밴드는 최소
      * `lc × title-small line-height` 이상이어야 한다.
+     *
+     * **검출력 저하 공시** — 탭이 아이콘 전용(D5=A1)이 되며 밴드 lineCount 가 구조적으로 1 로
+     * 떨어져(텍스트 탭 시절 최대 3줄) 이 하한이 크게 느슨해졌다: 텍스트 요구 높이는 title-small
+     * 라인박스 1줄(약 20dp) 규모인데 밴드 산출은 48.0dp 다(이전 세대는 3줄 약 60dp 대 78.86dp).
+     * 즉 이 축은 이제 "밴드가 한 줄조차 못 담는" 극단 붕괴만 검출하며, 밴드 값의 정밀 판정은
+     * 아래 물리 px 오라클 축과 EN-7 실노드 하한 축이 담당한다.
      */
     @Test
     fun `tabRow 4개 병렬 행의 fs=1_0 밴드 높이가 표·typescale 독립 하한을 담는다`() {
@@ -204,26 +211,40 @@ class RowRecorderGeometryReferenceTest {
     }
 
     /**
-     * 탭 밴드 단일식 등가성 pin — `tabBandHeightDp` 의 산출이 lineCount 단계 하한 항을 함께
-     * 취하던 형태의 실행 결과(golden)와 fs 전 구간에서 정확히 같음을 확인하고, `tabs.*` 4행에서
-     * lineCount 단계 하한 항이 델타 항을 한 번도 넘지 못한다는 지배 관계 자체를 직접 단언한다
-     * (문면 주장이 아니라 기계 판정).
+     * 탭 밴드 단일식 등가성 pin — `tabBandHeightDp` 의 산출이 fs 전 구간에서 golden 값과
+     * 정확히 같음을 확인한다.
      *
-     * **golden 값은 하한 항을 포함한 형태의 실행 결과를 그대로 옮긴 독립 리터럴이다** — 현
-     * 산식으로 재유도하면(replica) 이 테스트는 "함수가 자기 자신과 같다"는 vacuous 대조가 된다.
+     * **golden 오라클은 dp 가 아니라 물리 px 열이다** — uiautomator 가 보고한 `TabRow` 컨테이너
+     * bounds 의 `bottom − top`(정수 px, SM-X910 density 280) 을 손으로 옮긴 값이며,
+     * [DesignPreviewGeometryReference.TAB_BAND_ABSOLUTE_CAPTURE_DP] 의 dp 맵은 이 px 열을
+     * 1.75px/dp 로 환산·반올림한 **파생물**이다. 그 dp 맵을 golden 으로 두면 이 테스트는
+     * `48.0 + round(abs − 48.0, 2) == abs` 라는 산술 항등만 확인하는 replica 로 퇴화한다 —
+     * px 를 오라클로 두면 환산·반올림·`hByLc[0]` 대비 델타 역산·단일식 재조립 전 구간이 판정
+     * 대상으로 남는다. px 열 자체의 진실성은
+     * [DesignPreviewGeometryReferenceCaptureToleranceTest] 가 커밋된 근거 crop 의 세로 크기
+     * (= 밴드 px + 하단 여유 4px)와 대조해 지킨다.
+     *
+     * 탭 밴드가 아이콘 전용(D5=A1)으로 전환되며 `tabs.*` census 행이 소멸해, 종전에 함께
+     * 단언하던 "lineCount 단계 하한 항이 델타 항을 한 번도 넘지 못한다"는 지배 관계 판정은
+     * 술어 원천(`slot.lcRef`) 자체가 사라져 폐지한다 — `tabBandHeightDp` 는 이제
+     * `hByLc[0]` 앵커 + 델타 항([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])의
+     * 단일식이며, lineCount 에 의존하는 하한 항(인덱스 1~5)은 소비하지 않는다. 탭 텍스트
+     * 슬롯이 `lcRef` 를 갖지 않는다는 사실은 이 파일의 `tabRow` lcRef 전건 null 가드가
+     * 계속 지킨다 — 그래서 밴드 lineCount 는 구조적으로 1 에 고정된다.
      *
      * 밴드 높이는 밀도를 인자로 받지 않아 값 자체가 밀도 불변이므로 대조 축은 9 fs 다 — 밀도를
      * 곱해 45조합으로 세면 서로 다른 9조합을 5회 반복한 결과를 커버리지로 과대 표시하게 된다.
      */
     @Test
-    fun `탭 밴드 죽은 항 제거 등가성 - 단순화된 tabBandHeightDp 가 census 정정 후에도 원 산식 golden 값과 9fs x 5밀도 전건 일치한다`() {
+    fun `탭 밴드 단일식 산출이 물리 px 오라클 9토큰의 dp 환산과 전건 일치한다`() {
         // fs 토큰(80~200) 순서 — DesignPreviewProfile.FONT_SCALES 와 동일 순서.
-        // 원 산식(byLc 포함 max) 실행 결과를 census 정정 반영 후 그대로 옮긴 golden 값 — HOME 4탭
-        // 병렬 밴드, `tabBandHeightDp` 단순화 직전 실행으로 채록.
-        val goldenBandHeightDpByFsToken = mapOf(
-            80 to 48.0, 90 to 53.71, 100 to 78.86, 108 to 86.86, 115 to 90.86,
-            130 to 102.86, 150 to 151.43, 170 to 197.14, 200 to 256.57
+        // uiautomator TabRow 컨테이너 bounds 의 (bottom − top) 정수 px 을 그대로 옮긴 손전사
+        // 오라클 — HOME 4탭 병렬 밴드, 아이콘 전용 탭(D5=A1) 세대.
+        val goldenBandPxByFsToken = mapOf(
+            80 to 84, 90 to 84, 100 to 84, 108 to 84, 115 to 84,
+            130 to 84, 150 to 88, 170 to 93, 200 to 102
         )
+        val scalePxPerDp = DesignPreviewProfile.BASE.scalePxPerDp
 
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { recorder = it })
@@ -232,37 +253,34 @@ class RowRecorderGeometryReferenceTest {
         var checked = 0
         for (fs in DesignPreviewProfile.FONT_SCALES) {
             val fsToken = fs.toFontScaleToken()
-            val golden = goldenBandHeightDpByFsToken.getValue(fsToken)
+            // px → dp 환산 후 소수 둘째 자리 반올림(캡처 기재 규약과 동일) — 양쪽 다 2자리
+            // 양자화 값이라 비교 허용오차는 이진 표현 오차 규모(1e-9)면 충분하다.
+            val goldenDp = Math.round(goldenBandPxByFsToken.getValue(fsToken) / scalePxPerDp * 100) / 100.0
             val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
-            assertWithMessage("fs=$fsToken 에서 tabBandHeightDp 가 golden 값과 다르다")
-                .that(bandHeight).isEqualTo(golden)
-
-            // 지배 관계 직접 판정 — lineCount 단계 하한 항이 델타 항을 넘는 fs 가 하나라도
-            // 생기면 단일식 형태가 더 이상 등가가 아니므로 여기서 먼저 RED 가 된다.
-            val maxLc = records.flatMap { it.texts }.maxOf { slot ->
-                ChromeFontScaleLineCounts.table.getValue(requireNotNull(slot.lcRef)).getValue(fsToken).lineCount
-            }
-            val byLcFloor = DesignPreviewGeometryReference.TAB_BAND_HEIGHT_BY_LINE_COUNT[maxLc - 1]
             assertWithMessage(
-                "fs=$fsToken (lc=$maxLc) 에서 lineCount 단계 하한($byLcFloor)이 델타 항 산출($bandHeight)을 넘는다 — " +
-                    "단일식 형태가 더 이상 등가가 아니다"
-            ).that(byLcFloor).isAtMost(bandHeight)
+                "fs=$fsToken 에서 tabBandHeightDp($bandHeight)가 물리 px 오라클" +
+                    "(${goldenBandPxByFsToken.getValue(fsToken)}px → ${goldenDp}dp)과 다르다"
+            ).that(bandHeight).isWithin(1e-9).of(goldenDp)
             checked++
         }
         assertWithMessage("대조 fs 수(9)가 다르다").that(checked).isEqualTo(9)
     }
 
+    /**
+     * 탭 4개 레코드 각각이 텍스트 슬롯을 정확히 1개씩 보유하되, 그 `lcRef` 는 전부 `null` 임을
+     * 단언한다 — 탭이 아이콘 전용(D5=A1)으로 전환되며 census 텍스트-랩 성장 대상에서 빠졌다
+     * (계급 B, [ChromeFontScaleLineCounts] 의 `tabs.*` 4행은 이 배선 단절로 표에서 삭제됐다).
+     */
     @Test
-    fun `tabRow 4개 행의 lcRef 가 ChromeFontScaleLineCounts 표 rowId 와 정확히 대응한다`() {
+    fun `tabRow 4개 행은 각각 텍스트 슬롯 1개를 가지되 lcRef 는 전부 null 이다`() {
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.DRAW, recorderOut = { recorder = it })
 
+        assertThat(recorder!!.records).hasSize(4)
+        assertThat(recorder!!.records.map { it.texts.size }).containsExactly(1, 1, 1, 1)
         val lcRefs = recorder!!.records.flatMap { it.texts }.map { it.lcRef }
-        assertThat(lcRefs).containsExactly("tabs.home", "tabs.draw", "tabs.insert", "tabs.layout").inOrder()
-        for (lcRef in lcRefs) {
-            assertWithMessage("$lcRef 가 ChromeFontScaleLineCounts.table 에 없다")
-                .that(ChromeFontScaleLineCounts.table).containsKey(lcRef)
-        }
+        assertWithMessage("탭 4행의 lcRef 가 전부 null 이 아니다 — census 비대상(계급 B) 배선이 깨졌다")
+            .that(lcRefs.all { it == null }).isTrue()
     }
 
     // ===== centeredBlock(Library 빈 상태) =====
@@ -295,13 +313,13 @@ class RowRecorderGeometryReferenceTest {
     // ===== ChromeFontScaleLineCounts 표 대비 wiring 완전성 =====
 
     /**
-     * [ChromeFontScaleLineCounts.table] 의 29개 rowId 전부가 recorder wiring 어딘가에서 실제로
+     * [ChromeFontScaleLineCounts.table] 의 21개 rowId 전부가 recorder wiring 어딘가에서 실제로
      * 나타나는지 대조한다 — 표와 recorder wiring 은 서로 독립적으로 유지되는 별개 산출물이라
      * 이 대조는 진짜 커버리지 오라클이다(recorder 자신의 lcRef 목록을 표로 삼아 자기 자신과
      * 대조하는 tautology 가 아니다).
      */
     @Test
-    fun `ChromeFontScaleLineCounts 표 rowId 29종 전부가 recorder wiring 에 나타난다`() {
+    fun `ChromeFontScaleLineCounts 표 rowId 21종 전부가 recorder wiring 에 나타난다`() {
         val wiredLcRefs = mutableSetOf<String>()
 
         var tabRecorder: RowRecorder? = null
@@ -426,8 +444,6 @@ class RowRecorderGeometryReferenceTest {
         "spacer" to false,
         // 텍스트-역할 class 미emit kind — 명시 false 등재(미등재 kind 는 아래 테스트가 즉시 RED)
         "swatchRow" to false,
-        "swatchRowCoarse" to false,
-        "swatchGridRow" to false,
         "iconButtonRow" to false, // chrome-icon-btn 은 글리프 리터럴 px(면제 class) — 텍스트 역할 아님
         "slider" to false
     )
@@ -448,17 +464,18 @@ class RowRecorderGeometryReferenceTest {
     }
 
     private companion object {
-        /** [allChromeCensusRecords] 실행 결과의 계급 A 행 수 — 이 스위트 실행 결과를 그대로 옮겨 적은 값. */
-        const val EXPECTED_A_COUNT = 18
+        /**
+         * [allChromeCensusRecords] 실행 결과의 계급 A 행 수 — 이 스위트 실행 결과를 그대로 옮겨
+         * 적은 값. 탭 밴드 4행(`tabRow` 의 개별 탭 레코드 4개)과 DRAW 펜 타입 세그먼트 1행이
+         * 아이콘 전용 미러(D5=A1·D4=A)로 `lcRef` 를 전부 잃어 계급 B 로 전환되며 18 → 13 으로
+         * 축소됐다.
+         */
+        const val EXPECTED_A_COUNT = 13
         /**
          * [allChromeCensusRecords] 실행 결과의 계급 B 행 수 — 이 스위트 실행 결과를 그대로
-         * 옮겨 적은 값. `shapeGrid()` 가 그리드 전체를 단일 성장 행으로 통합해(행별 별도
-         * 레코드 폐기 — F-4 세로 census 반영) census 컨테이너 INSERT×2 변형에서 각 1개씩
-         * 2개의 shapeGridRow 레코드가 사라져 41 → 39 로 축소됐다(요소 수 자체는 12 로 무변 —
-         * 레코드 수만 반씩 줄었다). `textFieldGrid()` 가 그리드 행당 단일 레코드(label+field
-         * 혼재)에서 label 행 + field 행 2레코드로 분해되며 39 → 41 로 증가했다(census 컨테이너
-         * LAYOUT 사용자 정의 여백 변형의 2그리드 행 × 신설 `textFieldGridLabelRow` 레코드 2개).
+         * 옮겨 적은 값. 위 계급 A → B 전환분 5행이 그대로 이 카운트로 넘어와 41 → 46 으로
+         * 증가했다(요소·레코드 총수는 무변 — 계급 분류만 이동했다).
          */
-        const val EXPECTED_B_COUNT = 41
+        const val EXPECTED_B_COUNT = 46
     }
 }

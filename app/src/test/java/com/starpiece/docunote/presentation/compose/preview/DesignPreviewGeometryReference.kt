@@ -12,9 +12,9 @@ import kotlin.math.ceil
  * 이 객체는 **truth 가 아니다** — 결정론 JS 엔진의 산출과 이 참조의 산출을 대조하는
  * engine-parity 렌즈 전용이다(이식 동등성 대조의 Kotlin 측 기준). 실측 진실은 실기기 관측이
  * 쥔다 — 이 참조가 소비하는 [ChromeFontScaleLineCounts] 는 현재 `ROBOLECTRIC` 셀 0건이고,
- * DEVICE 계열 29행 전건이 실기기 원천으로 확정된 상태다(screencap 직접 판독
- * [GeometryCellProvenance.DEVICE_OBSERVED] 11행 + 계측 하니스
- * [GeometryCellProvenance.DEVICE_HARNESS] 18행). 이 참조는 그 값을 그대로 소비하므로, 표가
+ * DEVICE 계열 21행 전건이 실기기 원천으로 확정된 상태다(screencap 직접 판독
+ * [GeometryCellProvenance.DEVICE_OBSERVED] 9행 + 계측 하니스
+ * [GeometryCellProvenance.DEVICE_HARNESS] 12행). 이 참조는 그 값을 그대로 소비하므로, 표가
  * 후속에 정정되면 이 참조의 fs≠1.0 산출도 함께 바뀐다(표가 값 SSoT — 이 참조는 스스로
  * 아무것도 관측하지 않는다).
  *
@@ -291,17 +291,21 @@ object DesignPreviewGeometryReference {
         }
 
     /**
-     * 탭 밴드 캡처 픽셀 판독의 물리적 불확실성(dp) — 판독 경계(색 전이 픽셀)의 안티에일리어싱
-     * 때문에 생기는 ±1 물리 픽셀 오차를, [DesignPreviewProfile.BASE] 배율(280dpi = 1.75px/dp)
-     * 로 dp 환산한 값이다(`1.0 / 1.75 ≈ 0.5714`).
+     * 탭 밴드 재캡처 값의 물리적 불확실성 하한(dp) — [DesignPreviewProfile.BASE] 배율
+     * (280dpi = 1.75px/dp) 1 물리 픽셀을 dp 환산한 값이다(`1.0 / 1.75 ≈ 0.5714`).
      *
-     * [TAB_BAND_HEIGHT_BY_LINE_COUNT]/[TAB_BAND_GROWTH_DELTA_DP] 의 리터럴은 소수점 둘째
-     * 자리까지(예: `78.86`) 표기돼 있지만, 그 표기 정밀도가 곧 측정 정밀도는 아니다 — 실제
-     * 픽셀 판독은 이 상수가 나타내는 규모의 오차를 항상 동반한다(예: fs=0.8 지점의 실측
-     * 47.43dp 가 물리 하한 48.0dp 에 못 미치는 것은 정확히 이 규모의 판독 오차다). 이 상수는
-     * 그 오차 규모를 코드로 명시해, 향후 재캡처 값을 이 필드들과 대조할 때 0.01dp 급 tolerance
-     * 를 쓰지 않도록 한다(`DesignPreviewGeometryReferenceCaptureToleranceTest` 가 이 상수의
-     * 파생·자릿수를 pin 한다).
+     * 텍스트 탭 시절(색 전이 픽셀 스캔 판독)에는 판독 경계의 안티에일리어싱이 이 규모의
+     * 오차를 항상 동반해, fs=0.8 지점이 물리 하한(48.0dp) 미만(47.43dp)으로 읽히고
+     * [TAB_BAND_GROWTH_DELTA_DP] 의 클램프가 실제로 발동했다. 아이콘 탭 전환(D5=A1) 이후
+     * 측정 방법을 **uiautomator `TabRow` 컨테이너 bounds 직독**(시스템이 보고하는 정수 px
+     * 위젯 경계 자체를 읽는다 — 색 전이 픽셀을 스캔하지 않는다)으로 바꾼 뒤로는 9토큰 중
+     * fs 0.8~1.3 의 6토큰이 물리 하한과 **정확히** 일치하는 48.0dp 로, 나머지 fs 1.5/1.7/2.0
+     * 3토큰이 그보다 큰 50.29/53.14/58.29dp 로 관측돼 — 즉 물리 하한 미만으로 읽히는 토큰이
+     * 하나도 없어 — 이 세대의
+     * [TAB_BAND_ABSOLUTE_CAPTURE_DP] 데이터셋에서는 클램프가 발동하지 않는다(클램프 로직
+     * 자체는 방어적으로 유지 — [TAB_BAND_GROWTH_DELTA_DP] 참고). 이 상수는 향후 재캡처
+     * 대조에서 0.01dp 급 tolerance 를 쓰지 않도록 판독 불확실성 규모를 코드로 명시하는
+     * 용도로 존치한다.
      */
     const val TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP: Double = 1.0 / 1.75
 
@@ -309,62 +313,47 @@ object DesignPreviewGeometryReference {
      * 탭 밴드 lineCount(1-base) 별 컨테이너 **안전 하한** 상수(dp) — 인덱스 `lc-1`(1줄 48dp ~
      * 6줄 256dp). [tabBandHeightDp] 의 `hByLc` 항.
      *
-     * Kotlin 참조 [tabBandHeightDp] 는 인덱스 0(`hByLc[0]`)만 소비한다 — [TAB_BAND_GROWTH_DELTA_DP]
-     * 가 캡처 절대 높이를 `hByLc[0]` 대비 델타로 역산한 곡선이라 9 fs 토큰 전 구간에서 델타 항이
-     * 이 상수를 상회하기 때문이다(그 지배 관계는 `RowRecorderGeometryReferenceTest` 의 lineCount
-     * 단계 하한 대조가 확인한다). 인덱스 1~5 는 JS 이식본이 안전망 항으로 보유하는 데이터다.
+     * Kotlin 참조 [tabBandHeightDp] 는 인덱스 0(`hByLc[0]`)만 소비한다 — 근거는 **구조 하나**다.
+     * 탭 행은 아이콘 전용(D5=A1)이 되어 텍스트 슬롯이 lineCount 참조를
+     * 갖지 않으므로(`RowRecorderGeometryReferenceTest` 의 `tabRow` lcRef 전건 null 가드) 밴드의
+     * lineCount 는 구조적으로 1 에 고정되고, `hByLc[1..5]` 는 이 함수에 도달할 수 없다.
+     * 값 크기로는 논증되지 않는다 — 이 세대 데이터셋에서 fs 0.8~1.3 6토큰의 델타 항은 0.0 이라
+     * `bandH == hByLc[0]` 이고 `hByLc[1..5]`(48/78/151/197/256)를 전혀 상회하지 못한다. 델타 항이
+     * lineCount 단계 상수를 값으로 이긴다는 이전 문면은 이 데이터셋에서 거짓이라 폐기했다.
+     * 인덱스 1~5 는 JS 이식본이 안전망 항으로 보유하는 데이터다.
      *
      * 1줄 값은 M3 `Tab` 컨테이너 하한 상수
      * [DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP] 에서 직접 파생한다(SSoT —
      * `PANEL_PADDING_DP` 공유 선례와 동형, 두 곳 독립 리터럴 drift 차단). 이 상수는 현재
      * `tabRow` 의 emit 높이로 직접 쓰이지는 않는다 — emit 은 [tabBandHeightDp] 산출을 쓴다.
      *
-     * 2~6줄(인덱스 1~5) 값은 실기기 캡처(SM-X910, density 280 = 1.75px/dp, LAYOUT 탭
-     * "LAY/OU/T" 계열이 각 lineCount 로 처음 접히는 fs 지점의 밴드 스크린샷 — capture-session/
-     * layout/fs{080,100,150,170,200}-crop.png)에서, 탭 밴드 상단(패널 진입 y)부터 탭 밴드 바로
-     * 아래 전체 폭 구분선까지의 픽셀 거리를 측정해 dp 로 환산한 값을 내림한 것이다(2줄=fs=0.8
-     * 47.43dp→48(=[TAB_ROW_HEIGHT_DP], 실측이 minH 하한 미만으로 나온 것은 픽셀 경계 판독
-     * 오차 — minH 하한으로 clamp), 3줄=fs=1.0 78.86dp→78, 4줄=fs=1.5 151.43dp→151, 5줄=fs=1.7
-     * 197.14dp→197, 6줄=fs=2.0 256.57dp→256). 이 값들은 "그 lineCount 가 처음 성립하는 지점의
-     * 하한"일 뿐이며, 같은 lineCount 구간 안에서 fs 가 더 자랄 때의 연속 성장은 [tabBandHeightDp]
-     * 가 [TAB_BAND_GROWTH_DELTA_DP] 항과 함께 취하는 `max` 가 담당한다(아래 참고).
+     * 2~6줄(인덱스 1~5) 값은 텍스트 탭 시절(라벨 wrap 으로 밴드가 최대 6줄까지 자라던 세대)의
+     * 동결 사료다 — 탭이 아이콘 전용(D5=A1)으로 전환된 뒤로는 밴드 lineCount 가 구조적으로 1
+     * 에 고정돼 이 인덱스들에 [tabBandHeightDp] 가 도달하지 않는다(위 문단). JS 이식 엔진
+     * 쪽 안전망 데이터로만 존치하며, 재캡처하지 않는다.
      *
-     * **기준점(280dpi × fs=1.0)의 실제 탭 밴드 높이는 48dp 가 아니다.** `.chrome-tab` 좌우
-     * 16dp 패딩을 반영하면 `tabs.layout` 이 fs=1.0 에서도 3줄로 접히므로, 기준점 밴드 높이는
-     * 캡처 실측 78.86dp 다(위 근거). 기준점 좌표축 자체는 그대로이고 그 지점의 높이 값만
-     * 실측으로 확정된 상태다.
+     * # 측정 규약 — uiautomator TabRow 컨테이너 bounds 직독
      *
-     * # 측정 규약·재판독 재현
+     * [TAB_BAND_ABSOLUTE_CAPTURE_DP] 의 원천은 SM-X910(density 280 = 1.75px/dp)에서
+     * uiautomator 로 `TabRow` 컨테이너의 `bounds`(top/bottom px)를 fs 토큰 9종 각각에서 직접
+     * 읽어 dp 로 환산한 값이다 — **위젯 경계 자체를 읽는 직독**이며, 색 전이 픽셀을 스캔해
+     * 밴드 상/하단을 추정하던 텍스트 탭 시절(crop 픽셀 판독)과는 방법론이 다르다. 위젯
+     * bounds 는 시스템이 보고하는 정수 px 좌표라 안티에일리어싱 판독 오차가 개입하지 않는다.
      *
-     * 측정 규약은 "밴드 상단 = 탭 행 배경(panel-entry) 시작 px, 밴드 하단 = 탭 행 바로 아래
-     * 전체 폭 구분선 시작 px"다. 이 규약을 `capture-session/layout/fs{080,090,100,108,115,
-     * 130,150,170,200}-crop.png` 9장에 대해 독립 픽셀 스캔(panel 배경색 `rgb(243,248,253)`
-     * 최초 등장 y, 구분선 색 `rgb(224,224,224)` 최초 등장 y 를 각 crop 의 여러 x 열에서
-     * 다수결로 확정)으로 재현한 결과, 9개 fs 토큰 전 구간에서 밴드 상단은 물리 68px 로 불변,
-     * 밴드 하단은 fs 별로 151/162/206/220/227/248/333/413/517px 였다 — dp 환산(÷1.75)하면
-     * 기존 리터럴(47.43/53.71/78.86/86.86/90.86/102.86/151.43/197.14/256.57)과 **정확히
-     * 일치**한다. 즉 측정 박스가 탭 컨테이너 밖(다른 요소)을 포함하는 오귀속은 없다 — 기존
-     * 상수는 이 규약으로 정확히 재유도된다. 재판독 근거 crop 은
+     * 아이콘 탭 전환(D5=A1) 이후 밴드는 9토큰 중 fs 0.8~1.3 의 6토큰에서 물리 하한(48.0dp,
+     * [TAB_ROW_HEIGHT_DP])과 **정확히** 일치하고, fs 1.5 부터 완만히 자란다(1.5=50.29dp,
+     * 1.7=53.14dp, 2.0=58.29dp). 읽은 물리 px(=`bottom − top`)는 fs 토큰 순으로
+     * 84/84/84/84/84/84/88/93/102 이고, 위 dp 는 그 값을 1.75px/dp 로 환산해 소수 둘째 자리로
+     * 반올림한 것이다 — 이 px 열이 캡처의 원 단위이며 근거 crop 의 세로 크기(=밴드 px + 하단
+     * 여유 4px)와 직접 대조된다([DesignPreviewGeometryReferenceCaptureToleranceTest]).
+     * 텍스트 탭 시절에는 라벨(`tabs.layout` 등)이 fs 성장에 따라
+     * 최대 6줄까지 wrap 돼 밴드가 78.86dp(3줄, fs=1.0)~256.57dp(6줄, fs=2.0)까지 자랐지만,
+     * 그 곡선은 이제 [TAB_BAND_ABSOLUTE_CAPTURE_DP] 의 원천이 아니다(uiautomator 직독으로
+     * 교체됨). 아이콘은 텍스트 wrap 을 겪지 않으므로 fs 1.3 까지는 컨테이너가 물리 하한에
+     * 고정되고, fs 1.5 이후의 완만한 성장은 M3 `Tab` 컨테이너 내부의 다른 fs-종속 치수에서
+     * 오는 것으로 관측되나 그 성분은 정적 분석만으로 확정하지 않는다. 재캡처 근거 crop 은
      * `docs/design-preview/evidence/tab-band-fs{080,090,100,108,115,130,150,170,200}.png`
-     * 에 커밋돼 있다(밴드 영역만 축소).
-     *
-     * fs=0.8 지점(47.43dp)이 물리 하한 48.0dp 에 못 미치는 정도(0.57dp)는 정확히
-     * [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP](±1 물리 픽셀)와 같다 — 판독 경계의 안티에일리어싱
-     * 오차로 설명되는 규모이지, 측정 박스 오류의 징후가 아니다.
-     *
-     * # 잔차(밴드 − lc×line-height)는 미분해 상태다
-     *
-     * "밴드 높이 − lc × role line-height" 잔차가 fs=0.8→2.0 구간에서 15.43dp → 52.57dp 로
-     * 커진다(`DesignPreviewProfile.spToPx(20.0, fs, ...)` 로 역산한 role line-height 와 위
-     * 절대 곡선으로 직접 계산 가능). 같은 lineCount 구간 안에서도(예: fs=1.0→1.08, 둘 다 lc=3)
-     * 잔차가 18.86→23.98dp 로 변해, "M3 컨테이너 수직 패딩(dp 고정 상수)" 단독 가설과는 맞지
-     * 않는다 — 두 점만으로 회귀선을 세우면 절편이 음의 dp 로 나오는 등 잔차를 몇 개의 성분으로
-     * 나누는 시도는 현재 데이터로 뒷받침되지 않는다.
-     *
-     * 이 잔차를 고정 패딩과 fs-비례 오버헤드로 분해하는 모델은 **확정되지 않았다** — 관측 절대
-     * 곡선([TAB_BAND_HEIGHT_BY_LINE_COUNT]/[TAB_BAND_GROWTH_DELTA_DP]) 자체가 값 SSoT 이고,
-     * [tabBandHeightDp] 는 그 곡선을 성분 분해 없이 그대로 소비한다. 성분 분해는 잔여 항으로
-     * 남겨 두고, 필요해지면 재캡처와 함께 별도로 검증한다.
+     * 에 커밋돼 있다(uiautomator 판독 시점 캡처의 `TabRow` 영역만 축소).
      */
     val TAB_BAND_HEIGHT_BY_LINE_COUNT: List<Double> =
         listOf(DesignPreviewChromeMockupGenerator.TAB_ROW_HEIGHT_DP, 48.0, 78.0, 151.0, 197.0, 256.0)
@@ -375,13 +364,12 @@ object DesignPreviewGeometryReference {
      * (하한 clamp 만 별도 적용), 재캡처로 이 맵이 갱신되면 델타 맵과 그 값을 소비하는 모든 테스트
      * 리터럴이 함께 따라간다 — 이 맵이 단일 원천이다.
      *
-     * 원천은 실기기 캡처(SM-X910, density 280, capture-session/layout/fs{080..200}
-     * -crop.png 9종 전 구간, 재판독 근거는 [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc 참고) — 탭 밴드
-     * 상단부터 바로 아래 구분선까지의 픽셀 거리를 1.75px/dp 로 환산한 값이다.
+     * 원천은 uiautomator `TabRow` 컨테이너 bounds 직독(SM-X910, density 280, 측정 규약은
+     * [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc 참고) — 아이콘 전용 탭(D5=A1) 세대의 값이다.
      */
     internal val TAB_BAND_ABSOLUTE_CAPTURE_DP: Map<Int, Double> = mapOf(
-        80 to 47.43, 90 to 53.71, 100 to 78.86, 108 to 86.86, 115 to 90.86,
-        130 to 102.86, 150 to 151.43, 170 to 197.14, 200 to 256.57
+        80 to 48.0, 90 to 48.0, 100 to 48.0, 108 to 48.0, 115 to 48.0,
+        130 to 48.0, 150 to 50.29, 170 to 53.14, 200 to 58.29
     )
 
     /**
@@ -390,24 +378,29 @@ object DesignPreviewGeometryReference {
      * 높이와 정확히 같아지도록 파생했다(raw 절대값을 직접 소비하지 않고 델타만 쓴다는
      * delta-정규화 규율은 그대로 유지 — 계산 산식만 이렇게 노출한다).
      *
-     * fs=0.8 지점만 원천(47.43)이 [TAB_ROW_HEIGHT_DP] 하한(48.0) 미만이라(픽셀 경계 판독 오차 —
-     * [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP] 규모, 측정 박스 오류 아님) 델타를 0.0 으로 clamp
-     * 한다 — 실 M3 `Tab` 컨테이너가 48dp 미만으로 줄어들 수는 없으므로 이 하한 clamp 는 모델의
-     * 안전 불변식이다.
+     * uiautomator 직독 세대의 데이터셋(fs 0.8~1.3 은 물리 하한과 정확히 일치)에서는 어떤
+     * 토큰도 `hByLc[0]` 미만으로 관측되지 않아 **클램프가 발동하지 않는다** — fs=0.8 지점이
+     * 물리 하한 미만(47.43dp)으로 읽혀 클램프가 실제로 작동하던 텍스트 탭 시절(색 전이 픽셀
+     * 판독, [TAB_BAND_CAPTURE_PIXEL_TOLERANCE_DP] KDoc 참고)과 다르다. `maxOf(0.0, …)` 클램프
+     * 로직 자체는, 위젯 bounds 직독이라도 향후 재캡처 값이 물리 하한 미만으로 나올 가능성을
+     * 배제하지 않는 방어적 불변식이라 그대로 유지한다.
      *
      * 이 곡선은 lineCount 가 몇 줄이든(같은 lc 구간 안에서도) fs 증가에 따라 계속 자라는 연속
      * 성장을 담아, [tabBandHeightDp] 가 lc 구간 경계 내부에서도 fs 증가에 단조 비감소로 반응하게
      * 한다 — lineCount 단계 상수만으로는(같은 lc 구간에서 상수이므로) 이 연속성이 성립하지
-     * 않는다. 잔차 성분 분해는 미확정 상태다([TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc "잔차" 절).
+     * 않는다.
      *
      * [DesignPreviewGeometryEngineRealNodeFloorGateTest] 의 탭 밴드 EN-7 축이 Robolectric 실노드
      * 성장 곡선을 별도 오라클로 보유하며, 이 실측 곡선이 그 값을 항상 상회함을 대조한다(두 독립
-     * 원천 사이의 실 하한 대조).
+     * 원천 사이의 실 하한 대조). uiautomator 직독 세대에서 두 원천은 세대가 정합해, fs
+     * 1.5/1.7/2.0 세 지점 모두 참조(2.29/5.14/10.29)가 실노드(2.0/5.0/10.0)를 근소하게
+     * 상회하는 팽팽한 하한이다.
      */
     val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> =
         TAB_BAND_ABSOLUTE_CAPTURE_DP.mapValues { (_, absoluteDp) ->
             // 소수 둘째 자리로 반올림한다 — 원천·산출 리터럴 모두 소수 둘째 자리 표기라, 반올림
-            // 없이 그대로 빼면 이진 부동소수 표현 오차(예: 53.71 − 48.0 = 5.710000000000001)가
+            // 없이 그대로 빼면 이진 부동소수 표현 오차(현 데이터셋 예: 50.29 − 48.0 =
+            // 2.289999999999999, 53.14 − 48.0 = 5.140000000000001)가
             // 하위 소비처(GEO.tabBandDeltaDp 직렬화 등)에 그대로 전파돼 커밋 산출물이 표기상
             // 동일한 값인데도 byte 단위로 갈라진다.
             val delta = absoluteDp - TAB_BAND_HEIGHT_BY_LINE_COUNT[0]
@@ -562,10 +555,12 @@ object DesignPreviewGeometryReference {
      *
      * lineCount 단계(1~6줄)별 컨테이너 하한 상수([TAB_BAND_HEIGHT_BY_LINE_COUNT])와 실측 절대
      * 밴드 높이 곡선을 `hByLc[0]` 대비 델타로 옮긴 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 함께
-     * `max` 로 취하던 이전 형태는, `Δnode` 곡선이 캡처 절대 높이의 역산값이라 9 fs 토큰 전 구간에서
-     * `max` 의 lineCount 단계 하한 항이 구조적으로 이길 수 없음이 재확인돼(`RowRecorderGeometryReferenceTest`
-     * 의 등가성 검증 — census 재채취로 `tabs.*` lc 곡선이 바뀐 뒤에도 지배 관계 불변) 죽은 항으로
-     * 확정됐다 — 이 함수는 이제 살아있는 항(`Δnode`)만 남긴 단일식이다.
+     * `max` 로 취하던 이전 형태는 죽은 항으로 확정돼, 이 함수는 살아있는 항(`Δnode`)만 남긴
+     * 단일식이다. 죽었다는 근거는 **구조 하나**다 — 탭 아이콘화(D5=A1) 이후 탭 텍스트 슬롯이
+     * lineCount 참조를 갖지 않아(`RowRecorderGeometryReferenceTest` 의 `tabRow` lcRef 전건 null
+     * 가드) 밴드 lineCount 가 1 에 고정되므로 `hByLc` 항은 인덱스 0 밖으로 나갈 수 없다.
+     * 값 비교로는 성립하지 않는다(`Δnode` 가 lineCount 단계 상수를 항상 상회한다는 논거는 현
+     * 데이터셋에서 거짓 — [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc 참고).
      *
      * [TAB_BAND_HEIGHT_BY_LINE_COUNT] 는 인덱스 0(`hByLc[0]`)만 이 함수가 계속 소비한다 — 나머지
      * lineCount 단계 값(인덱스 1~5)은 이 함수 밖(JS 이식 엔진의 `GEO.tabBandByLc` 데이터·EN-7

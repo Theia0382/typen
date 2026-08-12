@@ -12,8 +12,9 @@ import java.io.File
  *
  * 세 축을 본다:
  * - **축① 심볼 실재** — 각 `ICON_D_*` 상수 KDoc 이 지목하는 `ImageVector` 심볼명이, 같은 KDoc 이
- *   지목하는 실코드 파일에서 실제로 사용되는지 확인한다. 실코드가 다른 아이콘으로 교체되면
- *   목업이 무음으로 stale 이 되는 경로를 닫는다.
+ *   지목하는 실코드 파일의 **코드**에서 실제로 사용되는지 확인한다(주석·KDoc 안의 언급은
+ *   사용이 아니다 — [usesAnySymbol]). 실코드가 다른 아이콘으로 교체되면 목업이 무음으로
+ *   stale 이 되는 경로를 닫는다.
  * - **축② 파일 실재** — 지목된 실코드 파일이 존재하는지 fail-loud 로 확인한다(경로 이동 검출).
  * - **축③ path d 리터럴 부재** — `ICON_D_*` 값은 전부 [DesignPreviewIconVectorSerializer] 의
  *   런타임 산출을 소비하며, 생성기 소스에는 SVG path d 문자열 리터럴이 존재하지 않는다. BOM 이
@@ -189,17 +190,143 @@ class DesignPreviewIconProvenanceGateTest {
     }
 
     /**
-     * 파일 텍스트가 공시 심볼 중 하나라도 쓰는지 판정한다 — 실 테스트와 자기검증이 공유한다.
+     * 자기검증 RED — 주석·KDoc 안의 심볼 언급은 "실코드가 그 아이콘을 쓴다" 로 인정되지 않는다.
+     *
+     * 이 구분이 없던 동안 `ICON_D_CHECK` 가 실코드 지점을 `DrawTab.kt` 로 잘못 공시하고도
+     * 통과했다 — 그 파일 KDoc 이 설명 목적으로 `SegmentedButtonDefaults.Icon` 을 적어뒀기
+     * 때문이다.
+     */
+    @Test
+    fun `자기검증 - 주석 안 심볼 언급은 실코드 사용으로 인정되지 않는다`() {
+        val onlyInComment = """
+            /** 이 파일은 `SegmentedButtonDefaults.Icon` 을 설명만 한다. */
+            fun sample() {
+                // SegmentedButtonDefaults.Icon 경유 여부와 무관하다
+                val unrelated = 1
+            }
+        """.trimIndent()
+
+        assertWithMessage("주석 안 언급이 실코드 사용으로 잘못 인정됐다 — 게이트가 산문에 속는다")
+            .that(usesAnySymbol(onlyInComment, listOf("SegmentedButtonDefaults.Icon"))).isFalse()
+
+        val inCode = "icon = { SegmentedButtonDefaults.Icon(active = selected) }"
+        assertWithMessage("실코드 사용이 인정되지 않았다 — 주석 제거가 코드까지 지웠다")
+            .that(usesAnySymbol(inCode, listOf("SegmentedButtonDefaults.Icon"))).isTrue()
+    }
+
+    /**
+     * 자기검증 RED — 부분문자열 일치는 사용으로 인정되지 않는다. `SegmentedButtonDefaults.Icon`
+     * 이 `SegmentedButtonDefaults.IconSize` 에 걸리던 경로가 위 거짓 공시의 두 번째 통과 사유였다.
+     */
+    @Test
+    fun `자기검증 - 부분문자열 일치는 실코드 사용으로 인정되지 않는다`() {
+        val sizeOnly = "val slot = SegmentedButtonDefaults.IconSize"
+
+        assertWithMessage("부분문자열 일치가 사용으로 잘못 인정됐다 — 식별자 경계 조건이 없다")
+            .that(usesAnySymbol(sizeOnly, listOf("SegmentedButtonDefaults.Icon"))).isFalse()
+    }
+
+    /**
+     * 자기검증 RED — 백틱 친 낱말 하나짜리 산문 강조는 공시 심볼로 추출되지 않는다(복합
+     * PascalCase·점 표기만 인정). 단일 낱말이 인정되면 축① 의 OR 판정이 우연 통과할 수 있다.
+     */
+    @Test
+    fun `자기검증 - 백틱 친 단일 낱말은 공시 심볼로 추출되지 않는다`() {
+        val doc = "/** `Fill` 로 칠한다 — `Crossfade` 없이 `InkEraserIcon` 을 직접 그린다(`Icons.Filled.Check` 아님). */"
+
+        val symbols = SYMBOL_IN_DOC.findAll(doc).map { it.groupValues[1] }.toList()
+
+        assertWithMessage("단일 낱말 산문 강조가 공시 심볼로 잘못 추출됐다: $symbols")
+            .that(symbols).containsExactly("InkEraserIcon", "Icons.Filled.Check")
+    }
+
+    /**
+     * 파일 텍스트가 공시 심볼 중 하나라도 **코드에서** 쓰는지 판정한다 — 실 테스트와 자기검증이
+     * 공유한다.
      *
      * `Icons.Default` 는 Compose Material Icons 에서 `Icons.Filled` 의 별칭이라 두 표기를
      * 동일하게 취급한다(실코드는 `Icons.Default.X`, 목업 KDoc 은 아이콘 세트 이름인
      * `Icons.Filled.X` 를 쓴다). 라이브러리 기본값을 경유하는 아이콘은 그 컴포저블 심볼
      * (예: `ExposedDropdownMenuDefaults.TrailingIcon`)이 공시 심볼로 함께 들어온다.
+     *
+     * # 판정을 구조적으로 좁히는 두 조건
+     *
+     * - **주석 제외** ([stripComments]) — 주석·KDoc 안의 언급은 사용이 아니다. 이 구분이 없던
+     *   동안 `ICON_D_CHECK` 의 거짓 공시(실코드 지점을 `DrawTab.kt` 로 지목)가, 그 파일 KDoc 이
+     *   설명 목적으로 적어둔 심볼 언급만으로 통과했다.
+     * - **식별자 경계** — 부분문자열 일치를 금지한다. 같은 거짓 공시가 `DrawTab.kt` 의 실코드
+     *   `SegmentedButtonDefaults.IconSize` 에 `SegmentedButtonDefaults.Icon` 이 부분문자열로
+     *   걸려 통과하던 경로를 닫는다.
+     *
+     * 두 조건을 함께 적용한 뒤 정정 전 KDoc 으로 이 게이트를 돌리면 `ICON_D_CHECK` 단 한 건이
+     * RED 로 드러난다(정정 전 실측) — 검출력 회복이 확인된 지점이다.
      */
-    private fun usesAnySymbol(text: String, symbols: List<String>): Boolean =
-        symbols.any { symbol ->
-            text.contains(symbol) || text.contains(symbol.replace("Icons.Filled.", "Icons.Default."))
+    private fun usesAnySymbol(text: String, symbols: List<String>): Boolean {
+        val code = stripComments(text)
+        return symbols.any { symbol ->
+            containsSymbol(code, symbol) ||
+                containsSymbol(code, symbol.replace("Icons.Filled.", "Icons.Default."))
         }
+    }
+
+    /** 식별자 경계 일치 — `X.Icon` 이 `X.IconSize` 에, `Ink` 가 `InkEraserIcon` 에 걸리지 않게 한다. */
+    private fun containsSymbol(code: String, symbol: String): Boolean =
+        Regex("""(?<![A-Za-z0-9_.])${Regex.escape(symbol)}(?![A-Za-z0-9_])""").containsMatchIn(code)
+
+    /**
+     * Kotlin 소스에서 주석(행 주석 · 블록 주석/KDoc, 중첩 허용)만 제거한다 — 문자열 리터럴은
+     * 내용을 보존한 채 건너뛴다(리터럴 안의 주석 시작 기호를 주석으로 오인하면 그 행의 실코드가
+     * 통째로 사라져 거짓 RED 가 된다).
+     */
+    private fun stripComments(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        while (i < source.length) {
+            when {
+                source.startsWith("\"\"\"", i) -> {
+                    val found = source.indexOf("\"\"\"", i + 3)
+                    val end = if (found < 0) source.length else found + 3
+                    out.append(source, i, end)
+                    i = end
+                }
+                source[i] == '"' -> {
+                    var j = i + 1
+                    while (j < source.length) {
+                        when {
+                            source[j] == '\\' -> j += 2
+                            source[j] == '"' -> { j++; break }
+                            source[j] == '\n' -> break
+                            else -> j++
+                        }
+                    }
+                    val end = minOf(j, source.length)
+                    out.append(source, i, end)
+                    i = end
+                }
+                source.startsWith("//", i) -> {
+                    val found = source.indexOf('\n', i)
+                    i = if (found < 0) source.length else found
+                }
+                source.startsWith("/*", i) -> {
+                    var depth = 1
+                    var j = i + 2
+                    while (j < source.length && depth > 0) {
+                        when {
+                            source.startsWith("/*", j) -> { depth++; j += 2 }
+                            source.startsWith("*/", j) -> { depth--; j += 2 }
+                            else -> j++
+                        }
+                    }
+                    i = j
+                }
+                else -> {
+                    out.append(source[i])
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
 
     private fun mainSourceFile(fileName: String): File? =
         File(repoRoot, MAIN_SOURCE_ROOT).walkTopDown().firstOrNull { it.isFile && it.name == fileName }
@@ -217,22 +344,25 @@ class DesignPreviewIconProvenanceGateTest {
         private const val MAIN_SOURCE_ROOT = "app/src/main/java/com/starpiece/docunote/presentation"
 
         /**
-         * 현재 14종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. 이름이
+         * 현재 19종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. 이름이
          * `MIN_` 이 아니라 `EXPECTED_` 인 이유는 실체가 하한이 아니라 **정확 등호 단언**이기
          * 때문이다(하한이면 우주가 늘어도 조용히 통과해 vacuous 해진다).
          */
-        private const val EXPECTED_ICON_CONSTANT_COUNT = 14
+        private const val EXPECTED_ICON_CONSTANT_COUNT = 19
 
         /**
-         * 아이콘 상수 우주를 뽑는 구조 술어 — **선언 우변이 `Icons.*.serializeToSvgPathData()`
+         * 아이콘 상수 우주를 뽑는 구조 술어 — **선언 우변이 `<식>.serializeToSvgPathData()`
          * 호출인 `val` 전수**를 잡는다. 이름은 조건에 들어가지 않는다(`ICON_D_[A-Z_]+` 처럼
          * 특정 접두를 요구하면 그 이름 우주 밖으로 선언된 아이콘 상수가 무음으로 우주에서
          * 새어 나간다 — 우주 정의가 이름 관례가 아니라 "이 값이 실제로 무엇을 산출하는가"라는
-         * 구조 조건이어야 drift 에 안전하다).
+         * 구조 조건이어야 drift 에 안전하다). 좌변 식도 `Icons.Filled.X` 처럼 dotted 일 수도,
+         * `InkHighlighterIcon` 처럼 앱 자체 최상위 [ImageVector] 상수(단일 식별자)일 수도
+         * 있다 — `Icons.` 접두를 조건에 넣으면 material-icons 세트 밖에서 이식한 아이콘이
+         * 우주 밖으로 샌다.
          */
         private val CONST_DECL = Regex(
             """(?:private|internal)\s+val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*=\s*""" +
-                """Icons\.[A-Za-z][A-Za-z0-9.]*\.serializeToSvgPathData\(\)"""
+                """[A-Za-z][A-Za-z0-9_.]*\.serializeToSvgPathData\(\)"""
         )
 
         /**
@@ -251,8 +381,22 @@ class DesignPreviewIconProvenanceGateTest {
             """(?:(?:private|internal|public|protected)\s+)?(?:const\s+)?val\s+""" +
                 """[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*String)?\s*=\s*"\s*[Mm][0-9]"""
         )
-        /** 백틱 안의 점 표기 심볼 — `Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값 컴포저블. */
-        private val SYMBOL_IN_DOC = Regex("""`([A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){1,3})`""")
+        /**
+         * 백틱 안의 심볼 — 두 형태만 인정한다:
+         * - **점 표기** (`Icons.Filled.X`/`Icons.AutoMirrored.Filled.X`/라이브러리 기본값
+         *   컴포저블 등) — 점 1~3개
+         * - **복합 PascalCase 단일 식별자** (`InkHighlighterIcon`·`SegmentedButton` 등 앱 자체
+         *   최상위 상수·컴포저블). 점 표기만 요구하면 앱 자체 아이콘 상수의 공시 심볼이
+         *   추출되지 않아 "대응 심볼 공시 없음" 으로 오판된다
+         *
+         * 단일 식별자를 무조건 허용하지는 않는다 — 낱말 하나짜리 산문 강조(`Fill`·`Box`·
+         * `Crossfade` 등)까지 공시 심볼로 인정되면, 축① 이 OR 판정이라 실코드가 다른 아이콘으로
+         * 교체돼도 그 낱말이 대상 파일에 우연히 등장하는 것만으로 통과할 수 있다. 복합
+         * PascalCase(대문자 낱말 2개 이상) 조건이 이 우연을 구조적으로 배제한다.
+         */
+        private val SYMBOL_IN_DOC = Regex(
+            """`((?:[A-Z][A-Za-z]*(?:\.[A-Za-z][A-Za-z]*){1,3})|(?:[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]*)+))`"""
+        )
         /** 실코드 지점 표기 — 단일 행(`Foo.kt:12`), 범위(`Foo.kt:12-34`), 복수(`Foo.kt:12,34`) 모두 포섭. */
         private val SITE_IN_DOC = Regex("""`([A-Za-z]+\.kt):[0-9][0-9,\-]*`""")
 

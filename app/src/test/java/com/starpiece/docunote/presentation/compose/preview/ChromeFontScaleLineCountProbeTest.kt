@@ -35,13 +35,13 @@ import org.robolectric.annotation.Config
  * [ToolbarPanelFontScaleProbeTest](RT-1, fontScale 축)와 [SwitchRowWrapPreProbeTest](RT-3
  * subtitle, width 축)가 각각 독립 축으로 확인한 "이 Robolectric 환경은 텍스트 폭 제약 기반
  * 자동 wrap 을 계산하지 않는다"는 구조적 한계를, 이 클래스는 계급 A 나머지 전 인스턴스
- * (RT-3 4 + RT-4 18 + RT-8 3 —
- * [ChromeFontScaleLineCounts.ROW_COUNT] − RT-1 4행 = 25행)로 fontScale 9단계 전 구간
- * 확장 재확인한다.
+ * (RT-3 4 + RT-4 14 + RT-8 3 = [ChromeFontScaleLineCounts.ROW_COUNT] 21행, 탭 밴드와 DRAW
+ * 펜 타입 Segmented 라벨은 아이콘 전용화로 census 밖)로 fontScale 9단계 전 구간 확장
+ * 재확인한다.
  *
  * **실측 결과: 예외 없음.** 240dp 프로덕션 폭 fixture 에서 fontScale 0.8~2.0 전 구간,
- * 계급 A 전 인스턴스가 `lineCount == 1` 을 고정 보고한다 — 가장 긴 라벨(Segmented "압력
- * 펜" 3자, switchRow 설명문 19자)도 fontScale=2.0 에서 wrap 되지 않는다. 이는
+ * 계급 A 전 인스턴스가 `lineCount == 1` 을 고정 보고한다 — 가장 긴 라벨(switchRow 설명문
+ * 19자)도 fontScale=2.0 에서 wrap 되지 않는다. 이는
  * [ChromeFontScaleLineCounts] 전 셀이 `DEVICE` provenance 인 이유다 — `ROBOLECTRIC`
  * provenance 셀은 계급 A 에 0건이다(이 실측으로 확정).
  *
@@ -59,9 +59,9 @@ import org.robolectric.annotation.Config
  * 내부는 텍스트 충돌이 없는 컴포저블만 한 `Column` 에 동시 호스팅한다:
  *
  * - **그룹 1** ([DrawTab] + [LayoutTab] + [InsertTab] 기본 상태) — 세 컴포저블의 라벨
- *   텍스트 전수가 상호 배타적임을 소스로 확인(펜 타입/스위치 문구 vs 세로·가로 vs 도형
- *   패턴·채우기·버튼 라벨). RT-3 4 + RT-4 pentype 4 + RT-4 orientation 2 + RT-4
- *   shapeLineDash 4 + RT-4 shapeFillType 2 + RT-8 페이지나누기·이미지삽입 2 = 18행.
+ *   텍스트 전수가 상호 배타적임을 소스로 확인(스위치 문구 vs 세로·가로 vs 도형 패턴·채우기·
+ *   버튼 라벨). RT-3 4 + RT-4 orientation 2 + RT-4 shapeLineDash 4 + RT-4 shapeFillType 2 +
+ *   RT-8 페이지나누기·이미지삽입 2 = 14행.
  * - **그룹 2** ([InsertTab] Image 선택·테두리 없음, `ImageStyle(border = null)`) — 테두리
  *   토글("없음"/"있음") + 자르기 버튼. 3행.
  * - **그룹 3** ([InsertTab] Image 선택·테두리 있음, `ImageStyle(border = LineStyle())`) —
@@ -69,7 +69,7 @@ import org.robolectric.annotation.Config
  *   이 상태에 여전히 존재하나 이미 그룹 2 가 측정했으므로 재조회하지 않는다 — 중복 등재
  *   방지, 충돌은 없음 — 별도 테스트/컴포지션이라 그룹 2 와 상호 간섭 없음.)
  *
- * 세 그룹 모두 페이지 나누기/이미지 삽입 버튼·도형 grid 는 잔존한다(`InsertTab.kt:122-129`
+ * 세 그룹 모두 페이지 나누기/이미지 삽입 버튼·도형 grid 는 잔존한다(`InsertTab.kt:79-86`
  * KDoc "직교한 액션") — 그룹 1 만 이 둘을 대표 측정한다(중복 배제).
  *
  * # 테스트 환경
@@ -127,8 +127,8 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
      *   없음), 이 환경의 wrap 계산 능력이 바뀌면 즉시 RED 로 ROBOLECTRIC 전환 검토를 알린다.
      * - `ANALYTIC` 셀 — 계급 A 표에 존재해서는 안 되는 범주라 즉시 실패한다.
      *
-     * 4분기 전부를 열거하며 `else` 로 뭉치지 않는다 — 243셀이 `PROVISIONAL`→`HARNESS` 로
-     * 전사될 때 blanket `else` 였다면 그 243셀이 이 환경 불변식 검사에서 무음 이탈했을
+     * 4분기 전부를 열거하며 `else` 로 뭉치지 않는다 — 과거 patch 당시 243셀(27행×9토큰)이
+     * `PROVISIONAL`→`HARNESS` 로 전사될 때 blanket `else` 였다면 그 전량이 이 환경 불변식 검사에서 무음 이탈했을
      * 것이다(신규 provenance 값이 게이트 분기에 명시 등재되지 않은 채 조용히 통과하는
      * 경로를 구조로 봉쇄).
      */
@@ -179,11 +179,11 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
     }
 
     /**
-     * DEVICE 4분류 세분화의 confirmation census — 29행 전체가 실기기 진실 원천으로 확정됐고
-     * 원천 종류가 셀 단위로 갈린다: 11행(99셀)은 실기기 screencap 직접 판독
-     * ([DEVICE_OBSERVED] — `tabs.insert`/`tabs.layout` 재관측 2행 + 수동 캡처 9행),
-     * 18행(162셀)은 androidTest 계측 하니스 산출([DEVICE_HARNESS]). [DEVICE_PROVISIONAL]/
-     * [DEVICE_EXTRAPOLATED] 는 0건이 이 시점의 실측 결론이다 — 공집합 자체가 결론이라
+     * DEVICE 4분류 세분화의 confirmation census — 21행 전체가 실기기 진실 원천으로 확정됐고
+     * 원천 종류가 셀 단위로 갈린다: 9행(81셀)은 실기기 screencap 직접 판독
+     * ([DEVICE_OBSERVED] — 전량 수동 캡처), 12행(108셀)은 androidTest 계측 하니스 산출
+     * ([DEVICE_HARNESS]). [DEVICE_PROVISIONAL]/[DEVICE_EXTRAPOLATED] 는 0건이 이 시점의
+     * 실측 결론이다 — 공집합 자체가 결론이라
      * `ROBOLECTRIC` 0건 pin([tableCensus_rowCountMatchesAndRobolectricProvenanceIsEmpty])과
      * 동형으로 명시 단언한다. [ChromeFontScaleLineCounts.provisionalCells] 가 잠정 셀을
      * patch 시점마다 자동 재산출하므로, 이 pin 은 향후 신규 행 추가 시 미확정 잔여가 무음으로
@@ -197,26 +197,23 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
         val extrapolatedCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_EXTRAPOLATED }
         val provisionalCount = allCells.count { it.provenance == GeometryCellProvenance.DEVICE_PROVISIONAL }
 
-        assertWithMessage("DEVICE_OBSERVED 셀 수(screencap 직접 판독 11행 x fs 9)")
-            .that(observedCount).isEqualTo(99)
-        assertWithMessage("DEVICE_HARNESS 셀 수(계측 하니스 산출 18행 x fs 9)")
-            .that(harnessCount).isEqualTo(162)
+        assertWithMessage("DEVICE_OBSERVED 셀 수(screencap 직접 판독 9행 x fs 9)")
+            .that(observedCount).isEqualTo(81)
+        assertWithMessage("DEVICE_HARNESS 셀 수(계측 하니스 산출 12행 x fs 9)")
+            .that(harnessCount).isEqualTo(108)
         assertWithMessage("DEVICE_EXTRAPOLATED 셀 수(하니스 정상 경로에서 0건이 목표 상태)")
             .that(extrapolatedCount).isEqualTo(0)
         assertWithMessage("DEVICE_PROVISIONAL 셀 수(표 patch 후 0건이 실측 결론)")
             .that(provisionalCount).isEqualTo(0)
-        assertWithMessage("4분류 총합이 표 전체 셀 수(29행 x fs 9 = 261)와 다르다")
-            .that(observedCount + harnessCount + extrapolatedCount + provisionalCount).isEqualTo(261)
+        assertWithMessage("4분류 총합이 표 전체 셀 수(21행 x fs 9 = 189)와 다르다")
+            .that(observedCount + harnessCount + extrapolatedCount + provisionalCount).isEqualTo(189)
 
         val provisionalCells = ChromeFontScaleLineCounts.provisionalCells()
         assertWithMessage("잠정 셀 기계 열거 결과 수가 provenance 카운트와 다르다")
             .that(provisionalCells).hasSize(provisionalCount)
-        assertWithMessage("tabs.insert/tabs.layout(확정 2행) 이 잠정 셀 열거에 잘못 섞여 있다")
-            .that(provisionalCells.map { it.first }.toSet())
-            .containsNoneOf("tabs.insert", "tabs.layout")
     }
 
-    /** 그룹 1 — [DrawTab] + [LayoutTab] + [InsertTab](기본 상태) 동시 호스팅, 18행. */
+    /** 그룹 1 — [DrawTab] + [LayoutTab] + [InsertTab](기본 상태) 동시 호스팅, 14행. */
     private fun probeGroup1(fsToken: Int) {
         assertFsTokenMatchesActiveFontScale(fsToken)
         composeTestRule.setContent {
@@ -253,10 +250,6 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
         assertCell("draw.switch0.subtitle", fsToken, lineCountOf("활성화 시 화면 터치로 손글씨 입력"))
         assertCell("draw.switch4.title", fsToken, lineCountOf("스타일러스 펜만 사용"))
         assertCell("draw.switch4.subtitle", fsToken, lineCountOf("터치 입력 무시 (향후 구현 예정)"))
-        assertCell("draw.pentype.pen", fsToken, lineCountOf("펜"))
-        assertCell("draw.pentype.pressurePen", fsToken, lineCountOf("압력 펜"))
-        assertCell("draw.pentype.highlighter", fsToken, lineCountOf("형광펜"))
-        assertCell("draw.pentype.eraser", fsToken, lineCountOf("지우개"))
         assertCell("layout.orientation.portrait", fsToken, lineCountOf("세로"))
         assertCell("layout.orientation.landscape", fsToken, lineCountOf("가로"))
         assertCell("insert.pageBreakButton", fsToken, lineCountOf("페이지 나누기"))

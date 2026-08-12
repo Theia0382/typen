@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatBold
@@ -31,16 +28,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.model.FontSizePresets
-import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
-import androidx.compose.ui.graphics.Color
 
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)
@@ -95,7 +89,7 @@ fun HomeTab(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.padding(16.dp),
+        modifier = modifier.padding(ToolbarDimens.PanelContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 폰트 크기 섹션
@@ -120,10 +114,12 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // Bold, Italic, Underline 버튼 — 개별 속성을 직접 사용한다
+        // Bold, Italic, Underline 버튼 — 개별 속성을 직접 사용한다.
+        // 4×슬롯 SpaceEvenly 배치(P1) — OVERFLOW-5 해소 (208dp 콘텐츠 폭 안에 4번째
+        // 코어스 없이 균등 배치).
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             // Bold 버튼
             IconButton(
@@ -134,7 +130,7 @@ fun HomeTab(
             ) {
                 Icon(
                     imageVector = Icons.Default.FormatBold,
-                    contentDescription = "Bold",
+                    contentDescription = "굵게",
                     tint = if (isBold)
                         MaterialTheme.colorScheme.primary
                     else
@@ -151,7 +147,7 @@ fun HomeTab(
             ) {
                 Icon(
                     imageVector = Icons.Default.FormatItalic,
-                    contentDescription = "Italic",
+                    contentDescription = "기울임",
                     tint = if (isItalic)
                         MaterialTheme.colorScheme.primary
                     else
@@ -168,7 +164,7 @@ fun HomeTab(
             ) {
                 Icon(
                     imageVector = Icons.Default.FormatUnderlined,
-                    contentDescription = "Underline",
+                    contentDescription = "밑줄",
                     tint = if (isUnderline)
                         MaterialTheme.colorScheme.primary
                     else
@@ -185,7 +181,7 @@ fun HomeTab(
             ) {
                 Icon(
                     imageVector = Icons.Default.StrikethroughS,
-                    contentDescription = "Strikethrough",
+                    contentDescription = "취소선",
                     tint = if (isStrikethrough)
                         MaterialTheme.colorScheme.primary
                     else
@@ -214,31 +210,17 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // 3x4 Color Grid - Tab Column 전체 너비 활용
-        // 단일-선택 라디오 그룹은 grid 전체이므로 행(Row) 단위가 아닌 Column 에
-        // selectableGroup 을 부여한다 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            TextColors.palette.forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    row.forEach { color ->
-                        ColorButton(
-                            color = color.toArgb(),
-                            selected = color.toArgb() == currentFormat.color,
-                            onClick = { onColorSelected(color.toArgb()) },
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
-            }
-        }
+        // 인라인 프리셋 3색(검정·빨강·파랑, presetIndices=[0,4,8]) + 팝업 트리거 —
+        // 12색 전체 팔레트는 팝업에서 노출된다 (D8=C 하이브리드, D10=A 팔레트 무접촉).
+        // 기본 [0,1,2] 를 쓰면 TextColors 의 행 0(무채색 3단계)이 노출돼 색 대비가
+        // 0 이 되므로, 각 행의 대표색을 뽑는 [0,4,8] 로 그 손실을 막는다 (§2.2.2).
+        ColorPaletteSelector(
+            palette = TextColors.palette.flatten().map { it.toArgb() },
+            currentColor = currentFormat.color,
+            onColorSelected = onColorSelected,
+            surfaceTag = "textColor",
+            presetIndices = listOf(0, 4, 8),
+        )
     }
 }
 

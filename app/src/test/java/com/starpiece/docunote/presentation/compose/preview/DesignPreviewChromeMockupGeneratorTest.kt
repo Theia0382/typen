@@ -69,11 +69,17 @@ class DesignPreviewChromeMockupGeneratorTest {
     }
 
     @Test
-    fun `Toolbar 4탭 배지와 탭 라벨이 모두 존재한다`() {
+    fun `Toolbar 4탭 배지와 탭 아이콘이 모두 존재한다`() {
+        // D5=A1 — 탭 라벨은 아이콘으로 전환됐다(뷰어 배지 문자열은 여전히 텍스트로 "HOME" 등을
+        // 담지만, 탭 자신은 라벨 텍스트가 아니라 아이콘 SVG 만 emit 한다).
         for (tab in listOf("HOME", "DRAW", "INSERT", "LAYOUT")) {
             assertThat(html).contains("Toolbar + $tab 탭")
-            assertThat(html).contains(">$tab</div>")
+            assertThat(html).doesNotContain(">$tab</div>")
         }
+        // 4탭 x 18 스테이지(toolbarPanel 9 변형 x Light/Dark — LIBRARY/LIBRARY_EMPTY/OVERLAYS
+        // 3종은 탭 밴드가 없다) = 72.
+        assertThat(Regex("""class="chrome-tab chrome-tab--\w+"[^>]*><svg""").findAll(html).count())
+            .isEqualTo(72)
     }
 
     @Test
@@ -84,9 +90,14 @@ class DesignPreviewChromeMockupGeneratorTest {
     }
 
     @Test
-    fun `DRAW 탭 펜 타입 4종과 두께 라벨이 존재한다`() {
-        for (label in listOf("펜", "압력 펜", "형광펜", "지우개", "손글씨 입력 모드", "스타일러스 펜만 사용")) {
+    fun `DRAW 탭 펜 타입 세그먼트는 아이콘 전용이고 나머지 라벨은 존재한다`() {
+        // D4=A — 펜 타입 4종 라벨(펜/압력 펜/형광펜/지우개)은 삭제됐다(아이콘 전용, 라벨은
+        // 빈 문자열). 그 외 DRAW 라벨은 무접촉이라 그대로 존재해야 한다.
+        for (label in listOf("손글씨 입력 모드", "스타일러스 펜만 사용")) {
             assertThat(html).contains(label)
+        }
+        for (removedLabel in listOf(">펜<", ">압력 펜<", ">형광펜<", ">지우개<")) {
+            assertThat(html).doesNotContain(removedLabel)
         }
     }
 
@@ -130,7 +141,7 @@ class DesignPreviewChromeMockupGeneratorTest {
             chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT)
         val layoutDefault =
             chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT)
-        // InsertTab.kt:207(페이지 나누기 뒤) · :230(갤러리 버튼 뒤) 대응.
+        // InsertTab.kt:164(페이지 나누기 뒤) · :187(갤러리 버튼 뒤) 대응.
         assertThat(Regex("chrome-divider").findAll(insertDefault).count()).isEqualTo(2)
         // LayoutTab.kt:91(용지 드롭다운 뒤) · :128(방향 세그먼트 뒤) 대응.
         assertThat(Regex("chrome-divider").findAll(layoutDefault).count()).isEqualTo(2)
@@ -255,26 +266,30 @@ class DesignPreviewChromeMockupGeneratorTest {
 
     @Test
     fun `콘텐츠 색 스와치가 실 팔레트 SSoT 값으로 emit 된다`() {
-        // DrawTab 펜 팔레트 = PenColors.ALL, InsertTab 선 팔레트 = ShapeColors.LINE_PALETTE,
-        // HomeTab 텍스트 팔레트 = TextColors.palette 12색 전수 — SSoT 객체에서 직접 read 한
-        // 값이 전부 산출물에 나타나야 한다(하드코딩 복제 drift 차단).
-        val penHexes = PenColors.ALL.map { "#%06X".format(it and 0xFFFFFF) }
-        val lineHexes = ShapeColors.LINE_PALETTE.map { "#%06X".format(it and 0xFFFFFF) }
-        val textHexes = TextColors.all.map { "#%06X".format(it.toArgb() and 0xFFFFFF) }
-        assertThat(textHexes).hasSize(12)
-        for (hex in penHexes + lineHexes + textHexes) {
+        // 인라인 프리셋 3색만 emit 된다(D8=C — 팔레트 전량은 팝업 그리드 소관이고 팝업은
+        // 미러 대상 밖, P16). DrawTab 펜 프리셋 = PenColors.ALL 선두 3, InsertTab 선 프리셋 =
+        // ShapeColors.LINE_PALETTE 선두 3, HomeTab 텍스트 프리셋 = TextColors.palette flatten
+        // 인덱스 [0,4,8](검정·빨강·파랑, D10=A) — SSoT 객체에서 직접 read 한 값이 전부
+        // 산출물에 나타나야 한다(하드코딩 복제 drift 차단).
+        val penPresetHexes = PenColors.ALL.take(3).map { "#%06X".format(it and 0xFFFFFF) }
+        val linePresetHexes = ShapeColors.LINE_PALETTE.take(3).map { "#%06X".format(it and 0xFFFFFF) }
+        val textAll = TextColors.all.map { it.toArgb() }
+        assertThat(textAll).hasSize(12)
+        val textPresetHexes = listOf(0, 4, 8).map { "#%06X".format(textAll[it] and 0xFFFFFF) }
+        for (hex in penPresetHexes + linePresetHexes + textPresetHexes) {
             assertThat(html).contains("background:$hex")
         }
         // 독립 리터럴 스폿체크 — 과거 하드코딩과 값이 다른 역할로 SSoT 소비를 실증한다
-        assertThat(html).contains("background:#0066CC") // PenColors.BLUE
-        assertThat(html).contains("background:#795548") // TextColors.Brown
+        assertThat(html).contains("background:#0066CC") // PenColors.BLUE (프리셋 2번째)
+        assertThat(html).contains("background:#D32F2F") // TextColors.Red (프리셋 인덱스 4)
     }
 
     @Test
-    fun `게이트-P 형광펜 팔레트 6색이 cssRgba SSoT 값으로 emit 되고 독립 리터럴과 일치한다`() {
-        // HighlighterColors.ALL 을 SSoT 에서 직접 read(기존 #%06X 선례와 동형) —
-        // 생성기의 private cssRgba() 를 재구현하지 않고 rgba 산식만 독립 계산한다.
-        for (color in HighlighterColors.ALL) {
+    fun `게이트-P 형광펜 팔레트 인라인 프리셋 3색이 cssRgba SSoT 값으로 emit 되고 독립 리터럴과 일치한다`() {
+        // 인라인 프리셋 3색만 emit 된다(D8=C, 위 테스트와 동형 근거) — HighlighterColors.ALL
+        // 선두 3(YELLOW/GREEN/PINK) 을 SSoT 에서 직접 read(기존 #%06X 선례와 동형). 생성기의
+        // private cssRgba() 를 재구현하지 않고 rgba 산식만 독립 계산한다.
+        for (color in HighlighterColors.ALL.take(3)) {
             val r = (color shr 16) and 0xFF
             val g = (color shr 8) and 0xFF
             val b = color and 0xFF

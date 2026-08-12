@@ -23,9 +23,13 @@ private enum class MinHRelation { CLAMP_DOMINATED, EXACT, TEXT_DOMINATED }
  *
  * 오라클은 이미 커밋된 손전사 리터럴 4계열이다: dropdown
  * ([ChromeFontScaleClassBHeightRegressionPinTest] — 68/68/68/68/68/67/67/70/74), 탭 밴드
- * ([ToolbarPanelFontScaleProbeTest] F12 — 52/54/56/57/58/59/62/64/72), outlinedButton·segmented
+ * ([ToolbarPanelFontScaleProbeTest] F12 — 48/48/48/48/48/48/50/53/58), outlinedButton·segmented
  * ([ChromeVPadRowRealNodeGrowthPinTest] — 52/52/52/52/52/51/52/51/54, 둘 다 동일 곡선). raw
  * 절대값을 직결하지 않고(delta-정규화 규율) fs=1.0 앵커 대비 성장분만 소비한다.
+ *
+ * 탭 밴드 곡선은 아이콘 전용 탭(D5=A1) 실측이다 — fs 0.8~1.3 구간이 M3 `Tab` 컨테이너 하한
+ * (48dp)에 균일하게 걸리고 fs 1.5 부터 완만히 자란다. 따라서 이 축의 유효 지점(실노드 성장분이
+ * 양인 fs)은 1.5/1.7/2.0 세 곳이다.
  *
  * 단언은 **하한 부등식**이다 — 실노드 성장분이 양(+)인 (행, fs) 지점에서만
  * `참조 성장분(fs) ≥ 실노드 성장분(fs)`. 오차 방향성 규율(조기-wrap/과대 할당은
@@ -64,11 +68,17 @@ private enum class MinHRelation { CLAMP_DOMINATED, EXACT, TEXT_DOMINATED }
  * 원인 확정 전까지 **무판정 상태**로 남으며, 계약 문서가 이 스코프 한계를 공시한다.
  *
  * **탭 밴드 축은 이제 두 독립 원천 사이의 실 하한 대조다** — 참조 델타 표
- * ([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])는 실기기 밴드 절대 캡처(LAYOUT
- * 탭 lc 최대 6줄 곡선)에서 유도되고, 이 파일의 `tabBandRealNodeHeightsDp` 는 별개의
- * Robolectric 실노드 곡선(lineCount 가 9단계 전 구간 1로 고정된 환경의 순수 폰트 메트릭
- * 성장분)이다 — 서로 다른 원천이라 이 축의 GREEN 은 "실기기 밴드 성장이 Robolectric 순수
- * 메트릭 성장보다 항상 크다"는 실 검출력을 가진 대조다.
+ * ([DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP])는 실기기 밴드 절대 캡처에서
+ * 유도되고, 이 파일의 `tabBandRealNodeHeightsDp` 는 별개의 Robolectric 실노드 곡선이다 —
+ * 서로 다른 원천이라 이 축의 GREEN 은 "참조 밴드 성장이 Robolectric 실노드 성장보다 항상
+ * 크다"는 실 검출력을 가진 대조다.
+ *
+ * 두 원천의 **세대는 이제 정합한다** — 참조 델타가 아이콘 전용 탭의 uiautomator `TabRow`
+ * bounds 직독으로 재캡처돼, 실노드 곡선(아이콘 전용 탭 Robolectric 실측)과 같은 세대를 본다.
+ * 그래서 하한 부등식은 더 이상 넉넉하지 않고 팽팽하다 — 유효 3지점에서 참조 성장분
+ * (2.29/5.14/10.29)이 실노드 성장분(2.0/5.0/10.0)을 근소하게만 상회한다. 이 세대 관계 서술의
+ * SSoT 는 [DesignPreviewGeometryReference.TAB_BAND_GROWTH_DELTA_DP] KDoc 이며, 이 문단은 그
+ * 서술을 참조만 한다(텍스트 탭 시절 캡처에서 참조가 과대해 부등식이 헐겁던 상태는 사료다).
  *
  * **EN-7 미커버 vPad 목록(실기기 캡처 배정 대상)** — 이 하한 축이 원리적으로 검출하지 못해
  * 실기기 관측(M-b)에 1:1 배정해야 하는 vPad 실증: switchRow Section 0(16)/Section 4(0) —
@@ -81,7 +91,7 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
     // ===== 오라클 — 손전사 리터럴(9단계, fs 토큰 80/90/100/108/115/130/150/170/200 순) =====
 
     private val dropdownRealNodeHeightsDp = listOf(68.0, 68.0, 68.0, 68.0, 68.0, 67.0, 67.0, 70.0, 74.0)
-    private val tabBandRealNodeHeightsDp = listOf(52.0, 54.0, 56.0, 57.0, 58.0, 59.0, 62.0, 64.0, 72.0)
+    private val tabBandRealNodeHeightsDp = listOf(48.0, 48.0, 48.0, 48.0, 48.0, 48.0, 50.0, 53.0, 58.0)
     private val outlinedButtonRealNodeHeightsDp = listOf(52.0, 52.0, 52.0, 52.0, 52.0, 51.0, 52.0, 51.0, 54.0)
     private val segmentedRealNodeHeightsDp = listOf(52.0, 52.0, 52.0, 52.0, 52.0, 51.0, 52.0, 51.0, 54.0)
 
@@ -159,8 +169,9 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
         assertReferenceGrowthAtLeastRealNode("dropdown", dropdownRow(), dropdownRealNodeHeightsDp)
     }
 
+    /** 아이콘 탭 실측상 실노드 성장분이 양인 지점은 fs 1.5/1.7/2.0 세 곳이다. */
     @Test
-    fun `EN-7 탭 밴드 참조 성장분이 실노드 성장분(fs1_08~2_0) 을 하회하지 않는다`() {
+    fun `EN-7 탭 밴드 참조 성장분이 실노드 성장분(fs1_5~2_0) 을 하회하지 않는다`() {
         val tabs = tabRecords()
         val refDeltas = fsTokens.indices.map { i ->
             DesignPreviewGeometryReference.tabBandHeightDp(tabs, DesignPreviewProfile.FONT_SCALES[i]) -
@@ -178,7 +189,8 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
                 ).that(refDeltas[i]).isAtLeast(realDeltas[i])
             }
         }
-        assertThat(checkedPositivePoints).isGreaterThan(0)
+        assertWithMessage("탭 밴드 유효 지점 수 — 아이콘 탭 실측(fs 1.5/1.7/2.0) 3점")
+            .that(checkedPositivePoints).isEqualTo(3)
     }
 
     @Test
@@ -212,13 +224,14 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
      * **분해-유래(등호, minH 가 combined+vPad 그 자체에서 자기참조로 파생)**: label(자연
      * 라인박스 17.376+0)·valueRow(max(17.376,17.376)+0)·textFieldGridLabelRow(자연 라인박스
      * 17.376+0, `MAX` 결합 — 동일 role 열 병렬)·libraryEmptyTitle(자연 라인박스
-     * 34.752+0)·libraryEmptySubtitle(자연 라인박스 20.272+0)·segmented pentype 인스턴스
-     * (labelLarge 2줄 40.272+16=56.272 — `segmented()` 가 `heightOverride` 를 그 결합값
-     * 자체로 산출).
+     * 34.752+0)·libraryEmptySubtitle(자연 라인박스 20.272+0). segmented pentype 인스턴스는
+     * D4=A 아이콘화(라벨 소멸)로 이 분해-유래 예시에서 빠졌다 — 아래 클램프 토큰 계열로
+     * 재분류됐다.
      * **클램프 토큰(부등식, minH 가 결합값과 무관한 독립 상수라 결합값이 하회)**:
      * dropdown(23.168+32=55.168≤56)·shapeGridRow(15.928+38=53.928≤54)·
      * textFieldGridRow(23.168+32=55.168≤56)·outlinedButton(20.272+16=36.272≤40)·segmented
-     * 그 외 인스턴스(≤40) — M3 최소 치수 토큰이 텍스트+패딩 합보다 커서 클램프가 지배한다.
+     * 전 인스턴스(pentype 포함, ≤40) — M3 최소 치수 토큰이 텍스트+패딩 합보다 커서 클램프가
+     * 지배한다.
      * **텍스트 지배(부등식 반대 방향, minH 가 독립 floor 인데 결합값이 그 floor 를 이미
      * 넘어섬)**: switchRow S0/S4. 이 행의 클램프 하한은 Switch 최소 터치 슬롯(48dp, 콘텐츠
      * 하한)에 그 인스턴스의 수직 패딩을 더한 값이다 — S0(vPad 16) 64.0 / S4(vPad 0) 48.0.
@@ -255,18 +268,11 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
         )
 
         // segmented 의 minH 는 `heightOverride`(결합값 자체 또는 40dp 클램프)라 관측값을 그대로
-        // 기대값으로 되돌리면 항진 명제가 된다 — 인스턴스를 텍스트 역할·항목 수로 식별해 기대
-        // minH 를 독립 리터럴로 손전사한다. pentype(label-large 4항목, fs=1.0 2줄 40.272+16)만
-        // 40dp 클램프를 넘어 EXACT 이고, 나머지 6인스턴스는 40dp 클램프가 지배한다.
-        val segmentedPenTypeMinHDp = 56.272
-        fun segmentedContract(row: RowRecord): RowContract {
-            val isPenType = row.texts.any { it.lcRef?.startsWith("draw.pentype.") == true }
-            return if (isPenType) {
-                RowContract(16.0, segmentedPenTypeMinHDp, MinHRelation.EXACT)
-            } else {
-                RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
-            }
-        }
+        // 기대값으로 되돌리면 항진 명제가 된다. D4=A(펜 타입 라벨 삭제, 아이콘 전용)로 pentype
+        // 인스턴스의 텍스트 슬롯도 lcRef 없는 1줄 전제(계급 B)로 전환돼, 이전에 40dp 클램프를
+        // 넘어 EXACT 이던 pentype 축이 소멸했다(처분 절차 — "클램프 지배로 전이"). 이
+        // 시점부터 segmented 7인스턴스 전건이 40dp 클램프 지배다.
+        fun segmentedContract(): RowContract = RowContract(16.0, 40.0, MinHRelation.CLAMP_DOMINATED)
 
         var checkedGrowingRows = 0
         var checkedSegmentedExact = 0
@@ -277,7 +283,7 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
                 switchRowContracts[row.vPad]
                     ?: throw AssertionError("switchRow vPad(${row.vPad}) 가 알려진 계약(16.0/0.0) 밖이다")
             } else if (row.kind == "segmented") {
-                segmentedContract(row).also {
+                segmentedContract().also {
                     if (it.relation == MinHRelation.EXACT) checkedSegmentedExact++ else checkedSegmentedClamp++
                 }
             } else {
@@ -311,13 +317,15 @@ class DesignPreviewGeometryEngineRealNodeFloorGateTest {
             }
             checkedGrowingRows++
         }
-        assertWithMessage("계약 검사된 성장 행 수가 0 에 가깝다 — census 수집 붕괴")
-            .that(checkedGrowingRows).isAtLeast(30)
-        // 두 segmented 관계 유형이 모두 실제로 검사됐는지 — 한쪽이 사라지면 등호 pin 이
-        // 조용히 우주 밖으로 빠진다.
-        assertWithMessage("segmented EXACT(pentype) 인스턴스가 검사되지 않았다")
-            .that(checkedSegmentedExact).isEqualTo(1)
+        // 성장 행 수 정확 pin(실측 손전사, D24=A) — 느슨한 하한은 행이 조용히 줄어도 통과해
+        // "통과만 시키는 하한" 으로 퇴화한다. 표면 구조가 바뀌면 의식적 재봉인을 강제한다.
+        assertWithMessage("계약 검사된 성장 행 수가 실측 pin 과 다르다 — census 수집 붕괴 또는 표면 구조 변경")
+            .that(checkedGrowingRows).isEqualTo(55)
+        // pentype EXACT 축은 D4=A 아이콘화로 소멸했다(클램프 지배로 전이) — segmented 전 인스턴스가
+        // 클램프 지배다. EXACT 0 을 등호로 고정해 축 소실을 조용히 되돌리지 않는지도 감시한다.
+        assertWithMessage("segmented EXACT 인스턴스가 남아있다 — pentype 아이콘화(D4=A) 축 소실 전제가 깨졌다")
+            .that(checkedSegmentedExact).isEqualTo(0)
         assertWithMessage("segmented 클램프 인스턴스가 검사되지 않았다")
-            .that(checkedSegmentedClamp).isEqualTo(6)
+            .that(checkedSegmentedClamp).isEqualTo(7)
     }
 }
