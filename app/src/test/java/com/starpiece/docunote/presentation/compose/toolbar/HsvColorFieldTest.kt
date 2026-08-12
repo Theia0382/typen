@@ -259,6 +259,63 @@ class HsvColorFieldTest : BaseTest() {
         ).that(finalHsv[0]).isWithin(30f).of(252f)
     }
 
+    /**
+     * hue 상태의 수명은 **팝업 세션**이다 — 팝업을 닫으면 이 컴포저블이 컴포지션에서 이탈하고,
+     * 다시 열면 key 없는 `remember` 가 현재 `color` 기준으로 재초기화된다(사용자 명세 3항 —
+     * 재오픈 시 hue 초기화 수용).
+     *
+     * 이 축을 고정해 두는 이유는 "열려 있는 동안 점프 금지"(위 두 테스트)와 짝을 이루기
+     * 때문이다 — hue 상태를 상위로 호이스팅해 팝업 수명을 넘겨 살리는 변경은 이 테스트가
+     * RED 로 잡는다. 반대로 재오픈 초기화만 보고 hue 를 매번 역산으로 되돌리는 변경은 위 두
+     * 테스트가 잡는다.
+     */
+    @Test
+    fun `재오픈하면 hue 가 현재 color 로부터 재초기화된다`() {
+        var liveColor by mutableStateOf(PenColors.BLACK and 0x00FFFFFF)
+        var expanded by mutableStateOf(true)
+
+        composeRule.setContent {
+            DocunoteTheme {
+                if (expanded) {
+                    HsvColorField(
+                        color = liveColor,
+                        onColorChanged = { liveColor = it },
+                        modifier = Modifier.width(208.dp),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 세션 1 — 무채색 상태에서 hue 를 고른다(emit RGB 는 검정이라 hue 는 상태에만 남는다).
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
+            down(center)
+            moveBy(Offset(width * 0.2f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertThat(liveColor and 0x00FFFFFF).isEqualTo(0)
+
+        // 팝업 닫기 → 다시 열기 (컴포지션 이탈·재진입).
+        composeRule.runOnIdle { expanded = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { expanded = true }
+        composeRule.waitForIdle()
+
+        // 세션 2 — 채도·명도만 올린다. 세션 1 의 hue 가 살아있으면 그 hue 가, 규정대로
+        // 재초기화됐으면 검정의 역산 hue(0°)가 드러난다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(topLeft)
+            moveTo(Offset(width * 0.9f, height * 0.1f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "재오픈 후 hue 가 이전 세션 값을 물고 있다 — hue 상태가 팝업 수명을 넘겨 살아있다"
+        ).that(hsvOf(liveColor)[0]).isWithin(1f).of(0f)
+    }
+
     /** 유효한 6자리 HEX 입력 후 IME done 은 파싱된 RGB 를 정확히 1회 commit 한다. */
     @Test
     fun `HEX 6자리 입력 후 done은 파싱된 RGB를 1회 커밋한다`() {

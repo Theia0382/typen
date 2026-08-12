@@ -95,13 +95,17 @@ internal fun HsvColorField(
     // 무채색이면 hueState 를 그대로 둔다(위 1) 및 재오픈 초기화 수용 — remember 에 key 를
     // 두지 않아 재오픈(재마운트) 시에는 정상적으로 새 초기값에서 재정렬된다).
     var hueState by remember { mutableStateOf(rgbToHsv(maskedColor)[0]) }
-    var lastSyncedColor by remember { mutableStateOf(maskedColor) }
-    if (maskedColor != lastSyncedColor) {
-        lastSyncedColor = maskedColor
+    // color prop 변경 시점은 스냅샷 상태 비교가 아니라 remember 의 key 로 잡는다 — "직전
+    // 동기화 색"을 스냅샷 상태로 들고 같은 컴포지션에서 읽고 되쓰면(backwards write) 그 상태를
+    // 읽은 스코프가 무효화돼 외부 색 변경마다 컴포지션 패스가 한 번 더 돈다. remember 의 key
+    // 슬롯은 스냅샷 상태가 아니라 무효화를 유발하지 않는다. hueState 자신은 여기서 write 한 뒤
+    // 아래에서 read 하므로(read-then-write 가 아니다) 추가 패스를 만들지 않는다.
+    remember(maskedColor) {
         val syncedHsv = rgbToHsv(maskedColor)
         if (syncedHsv[1] != 0f && syncedHsv[2] != 0f) {
             hueState = syncedHsv[0]
         }
+        maskedColor
     }
 
     // sat/value 는 Hue 처럼 고립된 입력 위젯이 없다 — SV 면 드래그 한 제스처가 항상 둘을

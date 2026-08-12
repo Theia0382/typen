@@ -43,13 +43,19 @@ private const val InkHighlighterPathData960 =
 private const val InkEraserPathData960 =
     "M690-240h190v80H610l80-80Zm-500 80-85-85q-23-23-23.5-57t22.5-58l440-456q23-24 56.5-24t56.5 23l199 199q23 23 23 57t-23 57L520-160H190Z"
 
-/** `Icons.Filled.Highlight` 를 대체하는 형광펜 도구 아이콘 — [InkHighlighterPathData960] 이식. */
-val InkHighlighterIcon: ImageVector by lazy {
+/**
+ * 형광펜 도구 아이콘 — Material Symbols `ink_highlighter`(Fill) 이식
+ * ([InkHighlighterPathData960]). DRAW 탭 펜 타입 "형광펜" 세그먼트가 소비한다.
+ */
+internal val InkHighlighterIcon: ImageVector by lazy {
     buildInkSymbolIcon(name = "InkHighlighter", pathData960 = InkHighlighterPathData960)
 }
 
-/** `Icons.Filled.Backspace` 를 대체하는 지우개 도구 아이콘 — [InkEraserPathData960] 이식. */
-val InkEraserIcon: ImageVector by lazy {
+/**
+ * 지우개 도구 아이콘 — Material Symbols `ink_eraser`(Fill) 이식 ([InkEraserPathData960]).
+ * DRAW 탭 펜 타입 "지우개" 세그먼트가 소비한다.
+ */
+internal val InkEraserIcon: ImageVector by lazy {
     buildInkSymbolIcon(name = "InkEraser", pathData960 = InkEraserPathData960)
 }
 

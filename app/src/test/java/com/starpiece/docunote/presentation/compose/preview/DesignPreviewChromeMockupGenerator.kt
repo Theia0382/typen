@@ -378,12 +378,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         // ===== cmap 부재 심볼·이모지 SVG 아이콘 미러 (path d 원천 = 런타임 ImageVector 반사) =====
         //
         // 아래 `d` 값 전부는 리터럴이 아니라, 각 상수 초기화 시점에 [DesignPreviewIconVectorSerializer]
-        // (`serializeToSvgPathData`)가 실제 material-icons `ImageVector` 트리를 순회해 그 자리에서
-        // 산출한다 — 생성기 소스에는 SVG path d 문자열이 존재하지 않는다(`DesignPreviewIconProvenanceGateTest`
-        // 가 이 부재를 기계 확인). 값은 test 실행 시점의 compose BOM(`app/build.gradle.kts:121`)이
-        // 제공하는 아이콘 정의를 그대로 반영하므로 BOM 이 올라가도 재실측이 필요 없다. 직렬화기
-        // 자체의 정확성(대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가 javap
-        // 바이트코드 실측 리터럴 대조로 검증한다.
+        // (`serializeToSvgPathData`)가 실제 `ImageVector` 트리를 순회해 그 자리에서 산출한다 —
+        // 생성기 소스에는 SVG path d 문자열이 존재하지 않는다(`DesignPreviewIconProvenanceGateTest`
+        // 가 이 부재를 기계 확인). 대부분의 값은 test 실행 시점의 compose BOM
+        // (`app/build.gradle.kts:121`)이 제공하는 material-icons 정의를 그대로 반영하므로 BOM 이
+        // 올라가도 재실측이 필요 없다. 예외는 2종(`InkHighlighterIcon`/`InkEraserIcon`)으로, BOM 이
+        // 아니라 앱 자체 소스(`MaterialSymbolsIcons.kt`)에서 유래한다. 직렬화기 자체의 정확성
+        // (대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가 javap 바이트코드 실측
+        // 리터럴 대조로 검증한다 — 단 PathNode 타입 중 3종(RelativeMoveTo·RelativeQuadTo·
+        // RelativeReflectiveQuadTo)은 대조할 실 아이콘 javap 리터럴이 없어 SVG 명세 grammar
+        // 손전사 대조로 검증한다.
 
         /** `Icons.Filled.Create` — DRAW 펜 타입 세그먼트 "펜" 아이콘(`DrawTab.kt:188`). */
         private val ICON_D_CREATE: String = Icons.Filled.Create.serializeToSvgPathData()
@@ -397,7 +401,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 앱 자체 [ImageVector]([MaterialSymbolsIcons.kt][com.starpiece.docunote.presentation.compose.toolbar])
          * 라 다른 항목들과 달리 `Icons.` 접두가 없다.
          */
-        private val ICON_D_HIGHLIGHT: String = InkHighlighterIcon.serializeToSvgPathData()
+        private val ICON_D_INK_HIGHLIGHTER: String = InkHighlighterIcon.serializeToSvgPathData()
 
         /**
          * `InkEraserIcon` — Google Material Symbols `ink_eraser`(Fill) 이식. DRAW 펜 타입
@@ -405,7 +409,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * [ImageVector]([MaterialSymbolsIcons.kt][com.starpiece.docunote.presentation.compose.toolbar])
          * 라 다른 항목들과 달리 `Icons.` 접두가 없다.
          */
-        private val ICON_D_BACKSPACE: String = InkEraserIcon.serializeToSvgPathData()
+        private val ICON_D_INK_ERASER: String = InkEraserIcon.serializeToSvgPathData()
 
         /** `Icons.Filled.Delete` — 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`). */
         private val ICON_D_DELETE: String = Icons.Filled.Delete.serializeToSvgPathData()
@@ -451,10 +455,15 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private val ICON_D_CROP_SQUARE: String = Icons.Filled.CropSquare.serializeToSvgPathData()
 
         /**
-         * `Icons.Filled.Check` — 실코드가 호출하는 `SegmentedButtonDefaults.Icon`(활성 상태)
-         * 의 기본 활성 콘텐츠 `SegmentedButtonDefaults.ActiveIcon` 이 그리는 아이콘이다
-         * (material3 1.3.0 바이트코드 — `SegmentedButtonDefaults.class` `CheckKt.getCheck`
-         * 호출). 선택된 SegmentedButton 항목의 접두 아이콘(`DrawTab.kt:188` 등 전 세그먼트 공용 — D4=A 로 선택 무관 상시 표시).
+         * `Icons.Filled.Check` — 선택된 SegmentedButton 항목의 접두 아이콘이다. 실코드가 이
+         * 심볼을 직접 쓰는 지점은 없다 — `icon` 인자를 생략한 `SegmentedButton`(`InsertTab.kt:327`
+         * 선 패턴 · `InsertTab.kt:359` 채우기 · `InsertTab.kt:532` 테두리 패턴)이 material3
+         * 기본값(`SegmentedButtonDefaults.Icon` → 활성 콘텐츠 `SegmentedButtonDefaults.ActiveIcon`)
+         * 을 그대로 소비하고, 그 기본값이 이 아이콘을 그린다(material3 1.3.0 바이트코드 —
+         * `SegmentedButtonDefaults.class` `CheckKt.getCheck` 호출).
+         *
+         * DRAW 펜 타입 세그먼트는 여기에 해당하지 않는다 — `icon` 을 명시해 도구 아이콘을 직접
+         * 그리므로(D4=A, `alwaysShowIcon`) 선택돼도 Check 로 교체되지 않는다.
          */
         private val ICON_D_CHECK: String = Icons.Filled.Check.serializeToSvgPathData()
 
@@ -2402,10 +2411,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     SegItem(
                         "",
                         penConfig.penType == PenType.HIGHLIGHTER,
-                        ICON_D_HIGHLIGHT,
+                        ICON_D_INK_HIGHLIGHTER,
                         alwaysShowIcon = true
                     ),
-                    SegItem("", penConfig.penType == PenType.ERASER, ICON_D_BACKSPACE, alwaysShowIcon = true)
+                    SegItem("", penConfig.penType == PenType.ERASER, ICON_D_INK_ERASER, alwaysShowIcon = true)
                 )
             )
             if (penConfig.penType != PenType.ERASER) {

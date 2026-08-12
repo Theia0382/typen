@@ -55,3 +55,6 @@ verbatim into the Kotlin source file above and rebuilt as an `ImageVector`
 
 The icons are distributed under the Apache License, Version 2.0:
 http://www.apache.org/licenses/LICENSE-2.0
+
+The full license text is bundled with the APK at
+`app/src/main/assets/LICENSE.txt`.

@@ -7,10 +7,13 @@ import androidx.compose.ui.graphics.vector.VectorNode
 import androidx.compose.ui.graphics.vector.VectorPath
 
 /**
- * `DesignPreviewChromeMockupGenerator` 의 `ICON_D_*` 상수 14종은 전부 이 파일의
+ * `DesignPreviewChromeMockupGenerator` 의 `ICON_D_*` 상수 전수는 이 파일의
  * [ImageVector.serializeToSvgPathData] 런타임 산출을 그 자리에서 소비한다 — 생성기 소스에
- * SVG path d 문자열 리터럴을 두지 않는다. 직렬화기 자체의 정확성(대응 SVG 명령 사상)은
- * [DesignPreviewIconVectorSerializerTest] 가 javap 바이트코드 실측 리터럴 대조로 검증한다.
+ * SVG path d 문자열 리터럴을 두지 않는다(개수는 여기 적지 않는다 — 전수 pin 은
+ * `DesignPreviewIconProvenanceGateTest` 의 `EXPECTED_ICON_CONSTANT_COUNT` 가 소유한다).
+ * 직렬화기 자체의 정확성(대응 SVG 명령 사상)은 [DesignPreviewIconVectorSerializerTest] 가
+ * javap 바이트코드 실측 리터럴 대조로 검증한다 — 대조할 실 아이콘 리터럴이 없는 3종
+ * (RelativeMoveTo·RelativeQuadTo·RelativeReflectiveQuadTo)만 SVG 명세 grammar 손전사 대조다.
  *
  * [ImageVector.serializeToSvgPathData] 가 지원 범위를 벗어난 노드·속성(그룹 변환·clip, stroke,
  * 부분 투명·trim)을 만났을 때 던진다 — 무음 근사 대신 즉시 실패해, currentColor 단색 단일

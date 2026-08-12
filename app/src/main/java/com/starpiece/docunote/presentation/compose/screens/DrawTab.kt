@@ -311,9 +311,16 @@ fun DrawTab(
 /**
  * 펜 타입 Segmented 버튼의 아이콘 슬롯 — 선택 상태와 무관하게 항상 같은 도구 아이콘을
  * 그린다. 선택에 따른 시각 차이(색·굵기)는 `SegmentedButton` 의 `colors`/`selected` 가
- * 이미 담당하므로 콘텐츠 자체를 바꿀 필요가 없어, [SegmentedButtonDefaults.Icon](선택
- * 상태에 따라 콘텐츠를 `Crossfade`/`AnimatedVisibility` 로 전환하는 헬퍼)은 거치지 않고
- * 아이콘을 직접 그린다.
+ * 이미 담당하므로 활성/비활성 콘텐츠가 애초에 동일하고, 그래서 그 둘을
+ * `Crossfade`/`AnimatedVisibility` 로 전환해 주는 헬퍼(`SegmentedButtonDefaults.Icon`)를
+ * 거치지 않고 아이콘을 직접 그린다 — 전환할 대상이 없는 전환 헬퍼를 두지 않는다는 선택이지,
+ * 아이콘 미렌더를 피하려는 우회가 아니다(미렌더의 실제 원인은 아래 `label` 슬롯 쪽이며,
+ * 이 헬퍼 경유 여부와 무관하다 — [PenTypeSegmentedLabelHeightKeepAlive] 참고).
+ *
+ * 귀결: 이 탭의 펜 타입 세그먼트는 선택돼도 헬퍼의 기본 활성 콘텐츠(`Icons.Filled.Check`)로
+ * 교체되지 않는다 — 선택 상태에서도 도구 정체가 유지된다(D4=A). Check 글리프를 렌더하는
+ * 지점은 `icon` 인자를 생략해 material3 기본값을 그대로 소비하는 `InsertTab.kt` 의
+ * `SegmentedButton` 들이다.
  *
  * 이 아이콘이 실제로 렌더되려면 형제 `label` 슬롯이 완전히 비어있으면 안 된다 —
  * [PenTypeSegmentedLabelHeightKeepAlive] 의 근본 원인 설명 참고.
@@ -329,8 +336,9 @@ fun DrawTab(
  * # 치수 귀결
  *
  * 이 고정폭 래핑으로 도구 아이콘의 실 렌더 지름은 벡터 intrinsic 24dp 가 아니라 18dp 다.
- * 라벨 삭제 후 아이콘이 유일한 시각 식별자이므로, 이 축소가 실사용 식별에 충분한지는
- * 실기기 2점(fs 1.0/1.15) 판정 대상이다.
+ * 라벨 삭제 후 아이콘이 유일한 시각 식별자인데, 이 축소가 실사용 식별에 충분함은 실기기
+ * 확인으로 확증됐다. 18dp 슬롯을 실제로 채우는지(높이 붕괴 회귀)와 세그먼트 중앙 정렬은
+ * `DrawTabScrollStructureTest` 의 비병합 트리 가드가 기계 감시한다.
  */
 @Composable
 private fun PenTypeSegmentedIcon(icon: ImageVector, contentDescription: String) {
