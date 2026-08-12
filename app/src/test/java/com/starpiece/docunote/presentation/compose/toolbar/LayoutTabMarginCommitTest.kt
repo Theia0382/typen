@@ -299,18 +299,36 @@ class LayoutTabMarginCommitTest : BaseTest() {
     }
 
     /**
-     * R9 — 필드에 상한(100mm)을 초과하는 값을 입력하고 blur 하면, commit 은 clamp 로 100mm 에
-     * 포화하지만 필드 텍스트는 재표시 없이 초과 입력값("500")에 머문다(clamp 포화 시 미보정
-     * 텍스트 잔존). 오라클 3단은 위 빈 칸 케이스와 동형이다.
+     * R9 — **이미 상한(100mm)인 면**에 다시 상한 초과값("500")을 입력하고 blur 하면, commit 은
+     * clamp 로 100mm 에 포화하지만 필드 텍스트는 재표시 없이 초과 입력값("500")에 머문다
+     * (clamp 포화 시 미보정 텍스트 잔존).
+     *
+     * # seed 를 상한값으로 두는 이유 — 하네스가 모사하는 실 결선 조건
+     *
+     * 상한 seed 에서는 commit 의 emit 값이 상류 [PageSettings] 와 **동일**해지고, 그러면 실
+     * 결선의 값 무변동 guard(`EditorScreen` 의 `onPageSettingsChanged`)가 dispatch 를 생략한다
+     * — 상류가 바뀌지 않으니 `MarginInputFields` 의 상류 변화 keying(재키잉)도 일어나지 않아
+     * 잘못된 텍스트가 **지속**된다. 이것이 재표시 불변식이 없을 때 실제로 남는 R9 다.
+     *
+     * seed 가 상한 미만(예: 40mm)이면 emit ≠ 상류라 dispatch 가 성립하고, 상류 왕복이 필드를
+     * 재키잉해 텍스트를 복원해버린다 — 잔존이 왕복 창 동안만 보이는 일시 현상으로 축소되므로
+     * 그 seed 로는 지속 결함을 모사하지 못한다.
+     *
+     * 오라클 3단은 위 빈 칸 케이스와 동형이다.
      */
     @Test
-    fun `field redisplays the clamp-saturated value after blur when input exceeds the max margin`() {
+    fun `field already at the max margin redisplays the clamped value after blur on an over-max re-entry`() {
         val recorded = mutableListOf<PageMargins>()
-        val seed = PageSettings() // A4, 기본 40mm 사방 — 폭 여유가 커서 100mm 상한이 관문이 된다
+        // 좌측을 상한(100mm)으로 seed — commit emit 이 상류와 동일해져 실 결선에서 dispatch 가
+        //   생략되는(=재키잉 부재) 조건을 모사한다. A4 폭 7,560,000 EMU 기준 100+40mm 는 I-P2 충족.
+        val seed = PageSettings(
+            margins = PageMargins(left = 3_600_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
         hostWithoutFeedback(seed) { recorded += it }
         val mountBaseline = recorded.size
 
-        // ⓐ 양성 컨트롤 — 입력이 blur 전에 실제로 "500" 으로 반영됐음을 확정한다.
+        // ⓐ 양성 컨트롤 — 입력이 blur 전에 실제로 "500" 으로 반영됐음을 확정한다(seed 표시값
+        //   "100" 이 그대로 남아있으면 ⓑ 가 부작위로 통과할 수 있다).
         composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("500")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("좌측").assertTextContains("500")
@@ -325,7 +343,8 @@ class LayoutTabMarginCommitTest : BaseTest() {
             hasText("500", substring = true).not()
         ) { "clamp 포화 후에도 필드가 미보정 입력값 \"500\" 을 여전히 표시한다(R9)" }
 
-        // ⓒ 부작용 부재 — 이 blur 로 정확히 1건만 emit 되고, clamp 상한(100mm=3,600,000)에 포화한다.
+        // ⓒ 부작용 부재 — 이 blur 로 정확히 1건만 emit 되고, clamp 상한(100mm=3,600,000)에
+        //   포화하며, 그 emit 은 상류 seed 와 동일하다(=실 결선의 dispatch 생략 조건 성립).
         val afterBlur = recorded.drop(mountBaseline)
         assertWithMessage(
             "초과값 blur 로 정확히 1건이 emit 돼야 하는데 실제=${afterBlur.size}건이었다 — 허위 dispatch 혼입"
@@ -337,5 +356,12 @@ class LayoutTabMarginCommitTest : BaseTest() {
         )
             .that(afterBlur.last().left)
             .isEqualTo(3_600_000L)
+        assertWithMessage(
+            "emit 이 상류 seed 와 달라졌다 — 실 결선의 값 무변동 guard 가 dispatch 를 생략하는 " +
+                "조건(emit == 상류)이 모사되지 않아 이 케이스가 지속 R9 를 대표하지 못한다 — " +
+                "실제=${afterBlur.last()}"
+        )
+            .that(afterBlur.last())
+            .isEqualTo(seed.margins)
     }
 }
