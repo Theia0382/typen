@@ -231,6 +231,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
                     LayoutTab(
                         currentPageSettings = PageSettings(),
                         onPageSettingsChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(240.dp)
                     )
                     InsertTab(

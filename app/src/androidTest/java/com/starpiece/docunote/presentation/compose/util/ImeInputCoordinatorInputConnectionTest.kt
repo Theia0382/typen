@@ -68,7 +68,7 @@ import org.junit.runner.RunWith
  * # 재현 범위와 한계
  *
  * 본 하니스는 [ImeInputCoordinator] 를 실제 `EditorScreen` 배선(Handle 분기 `resetBuffer()` /
- * `handleCtrlShortcut` / `onTapDispatched`)과 독립적으로 구동한다 — `EditorScreen` 이 어떻게
+ * `handleEditorPreviewKey` / `onTapDispatched`)과 독립적으로 구동한다 — `EditorScreen` 이 어떻게
  * coordinator 를 호출하는지(호출 지점·순서)는 본 하니스가 아니라 실기기 manual 이 담당한다(이
  * 경계는 `ImeInputCoordinatorTest` KDoc 과 동형).
  */

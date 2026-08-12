@@ -281,7 +281,8 @@ class ChromeTabMockupParityTest : BaseTest() {
         setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT) {
             LayoutTab(
                 currentPageSettings = PageSettings.DEFAULT,
-                onPageSettingsChanged = {}
+                onPageSettingsChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }
@@ -349,7 +350,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 currentPageSettings = PageSettings.DEFAULT.copy(
                     margins = PageMargins(left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L)
                 ),
-                onPageSettingsChanged = {}
+                onPageSettingsChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }

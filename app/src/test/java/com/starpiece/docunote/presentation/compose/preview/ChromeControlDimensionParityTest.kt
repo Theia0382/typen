@@ -1260,7 +1260,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
 
     /**
      * CV17 — `.chrome-snackbar` 타이포 var() 참조 pin(guard-first) — bodyMedium 14
-     * (구형 13px 손근사). 실 Snackbar 는 표준 M3 `SnackbarHost`(`EditorScreen.kt:884`) 이고
+     * (구형 13px 손근사). 실 Snackbar 는 표준 M3 `SnackbarHost`(`EditorScreen.kt:936`) 이고
      * `SnackbarTokens.SupportingTextFont` = bodyMedium(javap 실측, D60).
      */
     @Test

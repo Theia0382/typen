@@ -435,7 +435,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `Icons.Filled.ArrowDropDown` — 드롭다운 trailing icon. 앱 실코드가 아니라 M3 라이브러리
          * 기본값 실측(`ExposedDropdownMenuDefaults.TrailingIcon`, material3 1.3.0 바이트코드 —
          * `ExposedDropdownMenuDefaults.class` `ArrowDropDownKt.getArrowDropDown` 호출)이다 —
-         * `HomeTab.kt:349`/`LayoutTab.kt:248,299` 가 이 컴포저블 기본값을 그대로 소비한다.
+         * `HomeTab.kt:349`/`LayoutTab.kt:335,393` 가 이 컴포저블 기본값을 그대로 소비한다.
          */
         private val ICON_D_ARROW_DROP_DOWN: String = Icons.Filled.ArrowDropDown.serializeToSvgPathData()
 
@@ -467,16 +467,16 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         private val ICON_D_CHECK: String = Icons.Filled.Check.serializeToSvgPathData()
 
-        /** `Icons.Filled.Home` — 탭 밴드 HOME 아이콘(`ToolbarPanel.kt:153`, D5=A1). */
+        /** `Icons.Filled.Home` — 탭 밴드 HOME 아이콘(`ToolbarPanel.kt:163`, D5=A1). */
         private val ICON_D_TAB_HOME: String = Icons.Filled.Home.serializeToSvgPathData()
 
-        /** `Icons.Filled.Draw` — 탭 밴드 DRAW 아이콘(`ToolbarPanel.kt:158`, D5=A1). */
+        /** `Icons.Filled.Draw` — 탭 밴드 DRAW 아이콘(`ToolbarPanel.kt:168`, D5=A1). */
         private val ICON_D_TAB_DRAW: String = Icons.Filled.Draw.serializeToSvgPathData()
 
-        /** `Icons.Filled.AddBox` — 탭 밴드 INSERT 아이콘(`ToolbarPanel.kt:163`, D5=A1). */
+        /** `Icons.Filled.AddBox` — 탭 밴드 INSERT 아이콘(`ToolbarPanel.kt:173`, D5=A1). */
         private val ICON_D_TAB_INSERT: String = Icons.Filled.AddBox.serializeToSvgPathData()
 
-        /** `Icons.Filled.AspectRatio` — 탭 밴드 LAYOUT 아이콘(`ToolbarPanel.kt:169`, D5=A1). */
+        /** `Icons.Filled.AspectRatio` — 탭 밴드 LAYOUT 아이콘(`ToolbarPanel.kt:179`, D5=A1). */
         private val ICON_D_TAB_LAYOUT: String = Icons.Filled.AspectRatio.serializeToSvgPathData()
 
         /**
@@ -642,7 +642,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
 
-        /** `DrawTab.kt:120` · `InsertTab.kt:142` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
+        /** `DrawTab.kt:120` · `InsertTab.kt:142` · `LayoutTab.kt:108` `Column spacedBy(16)`. */
         private const val SECTION_SPACING_DP = 16.0
 
         /** `HomeTab.kt:93` `Column spacedBy(12)`. */
@@ -1077,8 +1077,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         appendLine(
             ".chrome-switch-thumb--on { background: var(--md-sys-color-on-primary); }"
         )
-        // 실 `OutlinedTextField`/dropdown 은 `singleLine = true`(`LayoutTab.kt:242-246`·
-        // `:293-297`·`:423-432`) — 세로 모델(계급 B, 1줄 전제)은 이미 그 전제를 갖고 있었고,
+        // 실 `OutlinedTextField`/dropdown 은 `singleLine = true`(`LayoutTab.kt:329-333`·
+        // `:387-391`·`:613-622`) — 세로 모델(계급 B, 1줄 전제)은 이미 그 전제를 갖고 있었고,
         // 이 규칙은 그 전제를 브라우저 렌더와 정합시킨다(`overflow-wrap: anywhere` 는 좁은 폭에서
         // 실제로 줄바꿈해 세로 모델과 어긋났다). 가로 넘침은 ellipsis 로 흡수한다 — 셀 폭
         // 재산출은 하지 않는다(가로 동결 계약, `nowrapHClipCount` informational 관측 대상).
@@ -1202,7 +1202,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "padding: ${8.0.px()} ${12.0.px()}; margin-left: ${8.0.px()}; }"
         )
         appendLine(".chrome-textbutton--error { color: var(--md-sys-color-error); }")
-        // 실 Snackbar 는 표준 M3 `SnackbarHost`/`Snackbar`(`EditorScreen.kt:884`) 이고
+        // 실 Snackbar 는 표준 M3 `SnackbarHost`/`Snackbar`(`EditorScreen.kt:936`) 이고
         // `SnackbarTokens.SupportingTextFont` = bodyMedium(javap 실측) — 손근사 13px 을 승격한다
         // (D60).
         appendLine(
@@ -1540,7 +1540,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      *
      * 실 chrome 의 `Column(verticalArrangement = spacedBy([spacing]))` 모델을 미러한다 —
      * 모든 인접 자식(Spacer 포함) 사이 간격이 [spacing] 이다. 탭별 [spacing] 은
-     * `HomeTab.kt:93`(12) / `DrawTab.kt:120`·`InsertTab.kt:142`·`LayoutTab.kt:73`(16) 대응.
+     * `HomeTab.kt:93`(12) / `DrawTab.kt:120`·`InsertTab.kt:142`·`LayoutTab.kt:108`(16) 대응.
      *
      * `inner` 로 선언한다 — 바깥 인스턴스의 `.px()`(profile 배율)·`emitSwatch`·
      * `spaceEvenlySlotLefts`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.

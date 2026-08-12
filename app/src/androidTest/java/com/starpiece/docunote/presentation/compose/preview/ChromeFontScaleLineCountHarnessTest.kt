@@ -321,6 +321,7 @@ class ChromeFontScaleLineCountHarnessTest {
                         onColorSelected = {},
                         onInputModeChanged = {},
                         onPenConfigChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                     )
                     PositiveControlNode(RT1_POSITIVE_CONTROL_TAG)
@@ -415,6 +416,7 @@ class ChromeFontScaleLineCountHarnessTest {
                         Group1Tab.LAYOUT -> LayoutTab(
                             currentPageSettings = PageSettings(),
                             onPageSettingsChanged = {},
+                            onFocusClaimChanged = {},
                             modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                         )
                     }

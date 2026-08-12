@@ -1,0 +1,367 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.layout.model.MarginPreset
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import java.util.Locale
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [LayoutTab] 여백 mm commit 의 P19(W6/W6-b — stale 캡처)·P20(W1 — ±1 EMU 드리프트)·
+ * P21(로케일) 국소 결함 회귀 가드. Stage 내 guard-first — 이 파일은 pre-fix HEAD 에서
+ * W6/W1/로케일 RED 실측을 목적으로 먼저 작성됐고, `MarginInputFields` 의 committed
+ * snapshot(상류 변화 keying) + `resolveCommittedEmu` + `Locale.ROOT` 수정으로 GREEN
+ * 전환된다(Stage Worklog 에 RED 실패 메시지 원문을 채록).
+ *
+ * # W6 — stale 캡처 (무관 recomposition 강제 포함)
+ *
+ * host 가 `currentPageSettings` 를 되먹이지 않는 상태(비동기 dispatch 왕복 창 재현)에서
+ * ⓐ 좌측 필드 commit → ⓑ 우측 필드에 텍스트만 입력(아직 blur 안 함 — `MarginInputFields`
+ * 가 우측 텍스트 상태 변경으로 recomposition 됨을 강제) → ⓒ 우측 필드 commit. 두 번째
+ * commit(우측)의 emit 이 첫 번째 commit(좌측)의 변경을 포함해야 한다. ⓑ 단계가 없으면
+ * "매 recomposition 마다 무조건 상위 값으로 덮어쓰는" 잘못된 설계도 이 가드를 통과해버려
+ * (recomposition 이 애초에 일어나지 않으므로) 실패 모드를 놓친다 — 그래서 ⓑ 를 필수로 둔다.
+ *
+ * # W6-b — 외부 유입 재동기화
+ *
+ * W6 흐름 중간에 host 가 (예: 상류 clamp 보정처럼) 방금 commit 한 값과 다른 margins 를
+ * 명시적으로 되먹인다. 그 이후 commit 의 base 는 로컬 스냅샷이 아니라 그 유입값을
+ * 반영해야 한다 — "상류가 실제로 바뀐 순간에만 재동기화" 규칙이 다음 commit 을 영구히
+ * 옛 로컬 스냅샷에 가두지 않는지 잰다.
+ *
+ * # W1 — ±1 EMU 표시 포맷 왕복 드리프트
+ *
+ * 절사 cap 값(A5 폭 기준 2,663,999 EMU — `73.99997mm` → `formatMm` → `"74.0"`)으로 mount 한
+ * 필드를 아무 편집 없이 focus→unfocus 만 하면, 표시 포맷 → 재파싱 왕복에서 `2,664,000` 으로
+ * +1 EMU 드리프트한다. 오라클은 emit 된 전체 [PageMargins] 값 동일성이되, **mount baseline
+ * 증분 규율**을 승계한다 — 필드 4개는 mount 시 `onFocusChanged(false)` 로 무변경 commit 을
+ * 먼저 4회 발화하므로(형제 규약 [LayoutTabPresetDropdownTest] 의 "mount 잡음"), 클릭 시퀀스
+ * 직전 크기를 baseline 으로 잡고 ⓐ 그 이후 증분이 1건 이상 존재함 ⓑ 증분 구간의 emit 값이
+ * 전건 원값과 동일함을 나눠 단언한다. 값 동일성만 재면 blur-commit 경로가 통째로 사라져도
+ * mount 잡음의 동일 값이 남아 GREEN 을 유지한다(vacuity).
+ *
+ * # 로케일 — 소수부 mm 값의 소수점 표기
+ *
+ * 기본 로케일을 GERMANY 로 강제한 상태에서 소수부가 있는 mm 값(12.7mm = 457,200 EMU)이
+ * 필드에 `"12.7"` (점 소수점)로 렌더돼야 한다. 정수 mm(`formatMm` 의 정수 분기)는 로케일
+ * 경로에 도달하지 않으므로 RED 성립 대상이 아니다 — 소수부가 있는 값으로 고정한다.
+ * 기본 로케일은 `@Before` 에서 캡처하고 `@After` 에서 복원해 다른 테스트에 영향을 주지 않는다.
+ *
+ * # 테스트 환경
+ *
+ * `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
+ * qualifiers = "w1280dp-h800dp-land")` — 형제 규약([LayoutTabPresetDropdownTest]) 동형.
+ * mm 필드 노출을 위해 `selectedMarginPreset = MarginPreset.CUSTOM` 을 명시 주입한다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+class LayoutTabMarginCommitTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var originalLocale: Locale
+
+    @Before
+    fun captureOriginalLocale() {
+        originalLocale = Locale.getDefault()
+    }
+
+    @After
+    fun restoreOriginalLocale() {
+        Locale.setDefault(originalLocale)
+    }
+
+    /** host 가 `currentPageSettings` 를 되먹이지 않는다 — margins 는 테스트 전 구간 고정. */
+    private fun hostWithoutFeedback(seed: PageSettings, onEmitted: (PageMargins) -> Unit) {
+        composeRule.setContent {
+            DocunoteTheme {
+                LayoutTab(
+                    currentPageSettings = seed,
+                    onPageSettingsChanged = { onEmitted(it.margins) },
+                    selectedMarginPreset = MarginPreset.CUSTOM,
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    // ===== W6 =====
+
+    @Test
+    fun `W6 second field commit must include the first field change across a stale-upstream window`() {
+        val recorded = mutableListOf<PageMargins>()
+        val seed = PageSettings(
+            margins = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+
+        // ⓐ 좌측 commit — 40mm → 55mm. 우측 클릭으로 좌측 blur(=commit) + 우측 focus.
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("55")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // ⓑ 우측에 텍스트만 입력(아직 blur 안 함) — MarginInputFields recomposition 강제.
+        composeRule.onNodeWithText("우측").performTextReplacement("66")
+        composeRule.waitForIdle()
+
+        // ⓒ 우측 commit — 상단 클릭으로 우측 blur.
+        composeRule.onNodeWithText("상단").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "두 번째 commit(우측) 의 emit margins 가 첫 번째 commit(좌측=1,980,000)을 " +
+                "포함하지 않았다 — stale margins 캡처로 첫 변경이 소실됐다(W6) — " +
+                "실제=${recorded.last()}"
+        )
+            .that(recorded.last())
+            .isEqualTo(
+                PageMargins(left = 1_980_000L, top = 1_440_000L, right = 2_376_000L, bottom = 1_440_000L)
+            )
+    }
+
+    // ===== W6-b =====
+
+    @Test
+    fun `W6-b upstream feed-back after a commit resynchronizes the base for the next commit`() {
+        val recorded = mutableListOf<PageMargins>()
+        lateinit var injectSettings: (PageSettings) -> Unit
+        composeRule.setContent {
+            var current by remember { mutableStateOf(PageSettings()) }
+            injectSettings = { current = it }
+            DocunoteTheme {
+                LayoutTab(
+                    currentPageSettings = current,
+                    onPageSettingsChanged = { recorded += it.margins },
+                    selectedMarginPreset = MarginPreset.CUSTOM,
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // ⓐ 좌측 commit — 40mm → 55mm (host 는 이 emit 을 자동으로 되먹이지 않는다).
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("55")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 외부 유입 — host 가 방금 commit 한 값과 다른 margins 를 명시적으로 되먹인다
+        // (상류 clamp 보정 등을 흉내).
+        val injected = PageMargins(left = 2_000_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        injectSettings(PageSettings(margins = injected))
+        composeRule.waitForIdle()
+
+        // ⓒ 우측을 무편집 commit — 상단 클릭으로 blur. base 가 유입값과 일치해야 한다.
+        composeRule.onNodeWithText("상단").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "외부 유입 후 다음 commit 의 base 가 유입값(left=2,000,000)과 일치하지 않았다 " +
+                "— 상류 변화 keying 이 다음 commit 을 옛 로컬 스냅샷에 가뒀다 — " +
+                "실제=${recorded.last()}"
+        )
+            .that(recorded.last().left)
+            .isEqualTo(2_000_000L)
+    }
+
+    // ===== W1 =====
+
+    @Test
+    fun `W1 unedited blur of a cap-value margin field must not drift by plus-or-minus one EMU`() {
+        val recorded = mutableListOf<PageMargins>()
+        val capMargins = PageMargins(left = 2_663_999L, top = 1_440_000L, right = 2_663_999L, bottom = 1_440_000L)
+        val seed = PageSettings(
+            pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L), // A5
+            margins = capMargins
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+
+        // mount 잡음(필드 4개의 무변경 commit) 이후를 기준선으로 잡는다 — 이 baseline 없이
+        //   값 동일성만 재면 blur-commit 경로가 사라져도 mount 잡음이 GREEN 을 유지한다.
+        val mountBaseline = recorded.size
+
+        // 무편집 focus → unfocus (텍스트 교체 없음).
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage(
+            "무편집 focus→unfocus 시퀀스가 commit 을 한 건도 발화시키지 않았다 — blur-commit " +
+                "경로 자체가 소실됐다(W1 오라클의 관측 대상 부재)"
+        )
+            .that(afterBlur)
+            .isNotEmpty()
+        assertWithMessage(
+            "무편집 focus→unfocus 로 유입된 margins 가 원값(cap 리터럴)과 다르다 — 표시 포맷" +
+                "(\"74.0\")→재파싱 왕복에서 ±1 EMU 드리프트가 발생했다(W1) — 실제=$afterBlur"
+        )
+            .that(afterBlur.toSet())
+            .containsExactly(capMargins)
+    }
+
+    // ===== 로케일 =====
+
+    @Test
+    fun `locale fixed formatMm renders a fractional mm margin with a dot decimal separator under GERMANY default locale`() {
+        Locale.setDefault(Locale.GERMANY)
+        val seed = PageSettings(
+            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) {}
+
+        // assertExists 를 먼저 세운다 — performScrollTo() 가 노드 미해소 시 자체 예외를 먼저
+        //   던져 아래 진단 메시지가 도달 불가가 되기 때문이다(pre-fix RED 출력이 이를 실증).
+        composeRule.onNodeWithText("12.7").assertExists(
+            "GERMANY 기본 로케일 하에서 소수부가 있는 mm 값(12.7mm)이 점 소수점(\"12.7\")으로 " +
+                "렌더되지 않았다 — formatMm 이 기본 로케일을 따른다(로케일 미고정, P21)"
+        )
+        composeRule.onNodeWithText("12.7").performScrollTo()
+    }
+
+    // ===== 필드 재표시 불변식 (빈 칸 잔존 폐쇄) =====
+
+    /**
+     * 필드를 지운(빈 칸) 뒤 blur 하면, commit 은 파싱 불가로 fallback(원값 무변동)을 emit 하지만
+     * 필드 텍스트 state 는 그대로 빈 칸에 머문다 — "필드는 언제나 commit 확정값을 표시한다"는
+     * 불변식이 아직 없기 때문이다. 오라클 3단: ⓐ 양성 컨트롤(clearance 가 blur 전에 실제로
+     * 빈 칸을 만들었음 — 아니면 이후 단언이 부작위로 통과할 수 있다) ⓑ 본 오라클(blur 후 필드가
+     * 원값 "40" 을 재표시) ⓒ 부작용 부재(추가 dispatch 없이 정확히 1건만 emit, emit 값은
+     * 원값과 동일).
+     */
+    @Test
+    fun `field redisplays the committed value after blur when cleared to empty`() {
+        val recorded = mutableListOf<PageMargins>()
+        val seed = PageSettings(
+            margins = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+        val mountBaseline = recorded.size
+
+        // ⓐ 양성 컨트롤 — clearance 가 blur 전에 실제로 필드를 비웠음을 확정한다.
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextClearance()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").assert(
+            hasText("40", substring = true).not()
+        ) { "clearance 가 실효하지 않아 필드에 \"40\" 이 여전히 남아있다 — 양성 컨트롤 실패" }
+
+        // blur — 우측 클릭으로 좌측 필드가 focus 를 잃는다(commit 트리거).
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // ⓑ 본 오라클 — 빈 칸으로 남지 않고 commit 확정값("40")을 재표시해야 한다.
+        composeRule.onNodeWithText("좌측").assertTextContains("40")
+
+        // ⓒ 부작용 부재 — 이 blur 로 정확히 1건만 emit 되고, 그 값은 원값(fallback)과 같다.
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage(
+            "빈 칸 blur 로 정확히 1건이 emit 돼야 하는데 실제=${afterBlur.size}건이었다 — 허위 dispatch 혼입"
+        )
+            .that(afterBlur)
+            .hasSize(1)
+        assertWithMessage(
+            "빈 칸 commit 은 fallback(원값) 그대로 emit 돼야 하는데 값이 달라졌다 — 실제=${afterBlur.last()}"
+        )
+            .that(afterBlur.last())
+            .isEqualTo(seed.margins)
+    }
+
+    /**
+     * R9 — **이미 상한(100mm)인 면**에 다시 상한 초과값("500")을 입력하고 blur 하면, commit 은
+     * clamp 로 100mm 에 포화하지만 필드 텍스트는 재표시 없이 초과 입력값("500")에 머문다
+     * (clamp 포화 시 미보정 텍스트 잔존).
+     *
+     * # seed 를 상한값으로 두는 이유 — 하네스가 모사하는 실 결선 조건
+     *
+     * 상한 seed 에서는 commit 의 emit 값이 상류 [PageSettings] 와 **동일**해지고, 그러면 실
+     * 결선의 값 무변동 guard(`EditorScreen` 의 `onPageSettingsChanged`)가 dispatch 를 생략한다
+     * — 상류가 바뀌지 않으니 `MarginInputFields` 의 상류 변화 keying(재키잉)도 일어나지 않아
+     * 잘못된 텍스트가 **지속**된다. 이것이 재표시 불변식이 없을 때 실제로 남는 R9 다.
+     *
+     * seed 가 상한 미만(예: 40mm)이면 emit ≠ 상류라 dispatch 가 성립하고, 상류 왕복이 필드를
+     * 재키잉해 텍스트를 복원해버린다 — 잔존이 왕복 창 동안만 보이는 일시 현상으로 축소되므로
+     * 그 seed 로는 지속 결함을 모사하지 못한다.
+     *
+     * 오라클 3단은 위 빈 칸 케이스와 동형이다.
+     */
+    @Test
+    fun `field already at the max margin redisplays the clamped value after blur on an over-max re-entry`() {
+        val recorded = mutableListOf<PageMargins>()
+        // 좌측을 상한(100mm)으로 seed — commit emit 이 상류와 동일해져 실 결선에서 dispatch 가
+        //   생략되는(=재키잉 부재) 조건을 모사한다. A4 폭 7,560,000 EMU 기준 100+40mm 는 I-P2 충족.
+        val seed = PageSettings(
+            margins = PageMargins(left = 3_600_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+        val mountBaseline = recorded.size
+
+        // ⓐ 양성 컨트롤 — 입력이 blur 전에 실제로 "500" 으로 반영됐음을 확정한다(seed 표시값
+        //   "100" 이 그대로 남아있으면 ⓑ 가 부작위로 통과할 수 있다).
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("500")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").assertTextContains("500")
+
+        // blur — 우측 클릭으로 좌측 필드가 focus 를 잃는다(commit 트리거, clamp 포화 발생).
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // ⓑ 본 오라클 — 미보정 "500" 이 아니라 clamp 결과("100")를 재표시해야 한다.
+        composeRule.onNodeWithText("좌측").assertTextContains("100")
+        composeRule.onNodeWithText("좌측").assert(
+            hasText("500", substring = true).not()
+        ) { "clamp 포화 후에도 필드가 미보정 입력값 \"500\" 을 여전히 표시한다(R9)" }
+
+        // ⓒ 부작용 부재 — 이 blur 로 정확히 1건만 emit 되고, clamp 상한(100mm=3,600,000)에
+        //   포화하며, 그 emit 은 상류 seed 와 동일하다(=실 결선의 dispatch 생략 조건 성립).
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage(
+            "초과값 blur 로 정확히 1건이 emit 돼야 하는데 실제=${afterBlur.size}건이었다 — 허위 dispatch 혼입"
+        )
+            .that(afterBlur)
+            .hasSize(1)
+        assertWithMessage(
+            "초과값 commit 이 100mm 상한(3,600,000 EMU)에 포화하지 않았다 — 실제=${afterBlur.last().left}"
+        )
+            .that(afterBlur.last().left)
+            .isEqualTo(3_600_000L)
+        assertWithMessage(
+            "emit 이 상류 seed 와 달라졌다 — 실 결선의 값 무변동 guard 가 dispatch 를 생략하는 " +
+                "조건(emit == 상류)이 모사되지 않아 이 케이스가 지속 R9 를 대표하지 못한다 — " +
+                "실제=${afterBlur.last()}"
+        )
+            .that(afterBlur.last())
+            .isEqualTo(seed.margins)
+    }
+}

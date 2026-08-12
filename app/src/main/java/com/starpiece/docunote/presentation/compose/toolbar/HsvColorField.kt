@@ -218,7 +218,7 @@ private fun SvField(
  *
  * IME done 에서 파싱 성공 시 [onColorChanged] 1회 commit, 실패 시 에러 표시만(재commit 없음).
  * 입력 중 문자는 hex 아님을 즉시 걸러내(0-9/A-F, 6자리 상한) done 시점에는 길이 체크만으로
- * 유효성이 결정된다. `OutlinedTextField` 선례 — `LayoutTab.kt:242,:293,:423` ·
+ * 유효성이 결정된다. `OutlinedTextField` 선례 — `LayoutTab.kt:329,:387,:613` ·
  * `HomeTab.kt:343` · `RenameDialog.kt:64`.
  *
  * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값
