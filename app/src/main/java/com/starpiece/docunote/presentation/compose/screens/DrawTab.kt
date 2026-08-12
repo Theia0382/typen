@@ -177,8 +177,8 @@ fun DrawTab(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // PEN 버튼 — 라벨 없이 아이콘 전용 (D4=A). activeContent 를 명시 배선해 선택
-            // 상태와 무관하게 항상 같은 도구 아이콘을 표시한다 — [PenTypeSegmentedIcon] 참고.
+            // PEN 버튼 — 라벨 없이 아이콘 전용. 선택 상태와 무관하게 항상 같은 도구 아이콘을
+            // 표시한다 — [PenTypeSegmentedIcon] 참고.
             val penSelected = currentPenConfig.penType == PenType.PEN
             SegmentedButton(
                 selected = penSelected,
@@ -186,7 +186,7 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
-                icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜", penSelected) },
+                icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜") },
                 label = {}
             )
 
@@ -198,7 +198,7 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
-                icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜", pressurePenSelected) },
+                icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜") },
                 label = {}
             )
 
@@ -210,7 +210,7 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
-                icon = { PenTypeSegmentedIcon(Icons.Default.FormatColorFill, "형광펜", highlighterSelected) },
+                icon = { PenTypeSegmentedIcon(Icons.Default.FormatColorFill, "형광펜") },
                 label = {}
             )
 
@@ -222,7 +222,7 @@ fun DrawTab(
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
-                icon = { PenTypeSegmentedIcon(Icons.Default.Delete, "지우개", eraserSelected) },
+                icon = { PenTypeSegmentedIcon(Icons.Default.Delete, "지우개") },
                 label = {}
             )
         }
@@ -310,24 +310,23 @@ fun DrawTab(
 }
 
 /**
- * 펜 타입 Segmented 버튼의 아이콘 슬롯 — [SegmentedButtonDefaults.Icon] 의 `activeContent` 를
- * 명시 배선해, 선택 상태에서도 라이브러리 기본 체크 아이콘이 아니라 도구 아이콘이 그대로
- * 유지되게 한다(D4=A). 활성/비활성 콘텐츠 모두 같은 도구 아이콘을 그린다 — 선택에 따른
- * 시각 차이(색·굵기)는 `SegmentedButton` 의 `colors`/`selected` 가 이미 담당하므로 콘텐츠
- * 자체를 바꿀 필요가 없다.
+ * 펜 타입 Segmented 버튼의 아이콘 슬롯 — 선택 상태와 무관하게 항상 같은 도구 아이콘을
+ * 그린다. 선택에 따른 시각 차이(색·굵기)는 `SegmentedButton` 의 `colors`/`selected` 가
+ * 이미 담당하므로 콘텐츠 자체를 바꿀 필요가 없다.
+ *
+ * 아이콘을 [SegmentedButtonDefaults.Icon] (선택 상태에 따라 콘텐츠를 `Crossfade`/
+ * `AnimatedVisibility` 로 전환하는 헬퍼)에 배선하지 않고 직접 그린다. 활성/비활성
+ * 콘텐츠가 항상 동일한 이 조합에서는 그 전환 자체가 불필요할 뿐 아니라, 실기기 실측상
+ * 그 경로로 배선하면 세그먼트 4개 전부의 아이콘 슬롯이 완전히 빈 채로 렌더된다 — 직접
+ * 배선으로 그 실패 경로를 우회한다.
  *
  * # 고정폭 래핑 — Robolectric idle 수렴
  *
- * 활성/비활성 콘텐츠를 [SegmentedButtonDefaults.IconSize](18dp) 고정폭 [Box] 로 동일하게
- * 감싼다. 라벨을 비운(icon-only) 조합에서 아이콘 실측 폭이 라이브러리 기대 폭과 어긋나면
- * Robolectric 유휴 판정이 수렴하지 못해 `AppNotIdleException` 을 던진다(격리 실험 실측 —
- * `activeContent` 명시 여부와 무관하게 재현하므로 원인은 `SegmentedButtonDefaults.Icon`
- * 내부가 아니다). material3 1.3.0 바이트코드 실측상 `SegmentedButtonDefaults.Icon` 이
- * 참조하는 애니메이션 API 는 `Crossfade`(비활성 콘텐츠 지정 시)·`AnimatedVisibility`+`fadeIn`
- * 뿐이라 크기를 보간하지 않으며, 세그먼트 콘텐츠에서 수렴 대상이 되는 유일한 애니메이터는
- * `SegmentedButtonContentMeasurePolicy` 가 measure 마다 `animateTo` 로 모는 오프셋
- * `Animatable<Int, AnimationVector1D>`(아이콘·라벨 배치 x 오프셋)다. 두 콘텐츠를 동일
- * 고정폭으로 맞추면 이 오프셋이 재계산되지 않아 즉시 수렴한다.
+ * [SegmentedButtonDefaults.IconSize](18dp) 고정폭 [Box] 로 감싼다. 라벨을 비운(icon-only)
+ * 조합에서 아이콘 실측 폭이 라이브러리 기대 폭과 어긋나면 `SegmentedButtonContentMeasurePolicy`
+ * 가 measure 마다 `animateTo` 로 모는 아이콘·라벨 배치 x 오프셋 `Animatable<Int,
+ * AnimationVector1D>` 가 수렴하지 못해 Robolectric 유휴 판정이 `AppNotIdleException` 을
+ * 던진다(격리 실험 실측). 고정폭으로 맞추면 이 오프셋이 재계산되지 않아 즉시 수렴한다.
  *
  * # 치수 귀결
  *
@@ -335,19 +334,10 @@ fun DrawTab(
  * 라벨 삭제 후 아이콘이 유일한 시각 식별자이므로, 이 축소가 실사용 식별에 충분한지는
  * 실기기 2점(fs 1.0/1.15) 판정 대상이다.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PenTypeSegmentedIcon(icon: ImageVector, contentDescription: String, selected: Boolean) {
-    val fixedWidthIcon: @Composable () -> Unit = {
-        Box(modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) {
-            Icon(imageVector = icon, contentDescription = contentDescription)
-        }
-    }
-    SegmentedButtonDefaults.Icon(
-        active = selected,
-        activeContent = fixedWidthIcon
-    ) {
-        fixedWidthIcon()
+private fun PenTypeSegmentedIcon(icon: ImageVector, contentDescription: String) {
+    Box(modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
     }
 }
 
