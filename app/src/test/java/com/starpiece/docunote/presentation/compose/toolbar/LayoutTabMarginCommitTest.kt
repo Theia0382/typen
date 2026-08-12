@@ -6,10 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
@@ -245,5 +249,93 @@ class LayoutTabMarginCommitTest : BaseTest() {
                 "렌더되지 않았다 — formatMm 이 기본 로케일을 따른다(로케일 미고정, P21)"
         )
         composeRule.onNodeWithText("12.7").performScrollTo()
+    }
+
+    // ===== 필드 재표시 불변식 (빈 칸 잔존 폐쇄) =====
+
+    /**
+     * 필드를 지운(빈 칸) 뒤 blur 하면, commit 은 파싱 불가로 fallback(원값 무변동)을 emit 하지만
+     * 필드 텍스트 state 는 그대로 빈 칸에 머문다 — "필드는 언제나 commit 확정값을 표시한다"는
+     * 불변식이 아직 없기 때문이다. 오라클 3단: ⓐ 양성 컨트롤(clearance 가 blur 전에 실제로
+     * 빈 칸을 만들었음 — 아니면 이후 단언이 부작위로 통과할 수 있다) ⓑ 본 오라클(blur 후 필드가
+     * 원값 "40" 을 재표시) ⓒ 부작용 부재(추가 dispatch 없이 정확히 1건만 emit, emit 값은
+     * 원값과 동일).
+     */
+    @Test
+    fun `field redisplays the committed value after blur when cleared to empty`() {
+        val recorded = mutableListOf<PageMargins>()
+        val seed = PageSettings(
+            margins = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+        val mountBaseline = recorded.size
+
+        // ⓐ 양성 컨트롤 — clearance 가 blur 전에 실제로 필드를 비웠음을 확정한다.
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextClearance()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").assert(
+            hasText("40", substring = true).not()
+        ) { "clearance 가 실효하지 않아 필드에 \"40\" 이 여전히 남아있다 — 양성 컨트롤 실패" }
+
+        // blur — 우측 클릭으로 좌측 필드가 focus 를 잃는다(commit 트리거).
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // ⓑ 본 오라클 — 빈 칸으로 남지 않고 commit 확정값("40")을 재표시해야 한다.
+        composeRule.onNodeWithText("좌측").assertTextContains("40")
+
+        // ⓒ 부작용 부재 — 이 blur 로 정확히 1건만 emit 되고, 그 값은 원값(fallback)과 같다.
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage(
+            "빈 칸 blur 로 정확히 1건이 emit 돼야 하는데 실제=${afterBlur.size}건이었다 — 허위 dispatch 혼입"
+        )
+            .that(afterBlur)
+            .hasSize(1)
+        assertWithMessage(
+            "빈 칸 commit 은 fallback(원값) 그대로 emit 돼야 하는데 값이 달라졌다 — 실제=${afterBlur.last()}"
+        )
+            .that(afterBlur.last())
+            .isEqualTo(seed.margins)
+    }
+
+    /**
+     * R9 — 필드에 상한(100mm)을 초과하는 값을 입력하고 blur 하면, commit 은 clamp 로 100mm 에
+     * 포화하지만 필드 텍스트는 재표시 없이 초과 입력값("500")에 머문다(clamp 포화 시 미보정
+     * 텍스트 잔존). 오라클 3단은 위 빈 칸 케이스와 동형이다.
+     */
+    @Test
+    fun `field redisplays the clamp-saturated value after blur when input exceeds the max margin`() {
+        val recorded = mutableListOf<PageMargins>()
+        val seed = PageSettings() // A4, 기본 40mm 사방 — 폭 여유가 커서 100mm 상한이 관문이 된다
+        hostWithoutFeedback(seed) { recorded += it }
+        val mountBaseline = recorded.size
+
+        // ⓐ 양성 컨트롤 — 입력이 blur 전에 실제로 "500" 으로 반영됐음을 확정한다.
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("500")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").assertTextContains("500")
+
+        // blur — 우측 클릭으로 좌측 필드가 focus 를 잃는다(commit 트리거, clamp 포화 발생).
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // ⓑ 본 오라클 — 미보정 "500" 이 아니라 clamp 결과("100")를 재표시해야 한다.
+        composeRule.onNodeWithText("좌측").assertTextContains("100")
+        composeRule.onNodeWithText("좌측").assert(
+            hasText("500", substring = true).not()
+        ) { "clamp 포화 후에도 필드가 미보정 입력값 \"500\" 을 여전히 표시한다(R9)" }
+
+        // ⓒ 부작용 부재 — 이 blur 로 정확히 1건만 emit 되고, clamp 상한(100mm=3,600,000)에 포화한다.
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage(
+            "초과값 blur 로 정확히 1건이 emit 돼야 하는데 실제=${afterBlur.size}건이었다 — 허위 dispatch 혼입"
+        )
+            .that(afterBlur)
+            .hasSize(1)
+        assertWithMessage(
+            "초과값 commit 이 100mm 상한(3,600,000 EMU)에 포화하지 않았다 — 실제=${afterBlur.last().left}"
+        )
+            .that(afterBlur.last().left)
+            .isEqualTo(3_600_000L)
     }
 }

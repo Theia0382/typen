@@ -449,6 +449,14 @@ private fun MarginPresetDropdown(
  * 그래서 `lastUpstream` 과 대조해 상위가 **실제로 바뀐 순간에만** 재동기화한다("상류 변화
  * keying"). 외부 유입(상류 clamp 보정·Undo 등)은 이 재동기화로 스냅샷에 반영된다.
  *
+ * # 재표시 불변식 — 필드는 언제나 commit 확정값을 표시한다
+ *
+ * 4면 각각의 `onCommit` 은 clamp 를 거친 확정 EMU 값을 산출한 직후, 해당 면의 텍스트 state
+ * (`topText`/`bottomText`/`leftText`/`rightText`)를 그 확정값의 `formatMm` 표시 문자열로 되쓴다.
+ * 파싱 불가(빈 칸 등)로 값이 fallback(원값 무변동)에 머물든, 상한 초과 입력이 clamp 로
+ * 포화되든, commit 후 필드는 항상 실제 커밋된 값을 보여준다 — 입력 도중의 임시 텍스트가
+ * commit 이후까지 살아남는 경우는 없다.
+ *
  * @param onMarginsChanged 4면 mm 커밋 값을 EMU 로 상향하는 콜백. 전달값은 이미 편집 면
  *   clamp([clampSingleMarginEmu], ⓐ)를 거친 값이며, 호출부(copy 직전)의 공통 헬퍼
  *   ([clampMarginsToPageSize])가 최종 관문이다 — 본 콜백은 두 단계 사이의 중간 계약이다.
@@ -506,6 +514,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.heightEmu
                     )
                     committedMargins.value = base.copy(top = emu)
+                    topText = formatMm(emuToMm(emu))
                     onMarginsChanged(base.left, emu, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
@@ -523,6 +532,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.heightEmu
                     )
                     committedMargins.value = base.copy(bottom = emu)
+                    bottomText = formatMm(emuToMm(emu))
                     onMarginsChanged(base.left, base.top, base.right, emu)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
@@ -545,6 +555,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.widthEmu
                     )
                     committedMargins.value = base.copy(left = emu)
+                    leftText = formatMm(emuToMm(emu))
                     onMarginsChanged(emu, base.top, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
@@ -562,6 +573,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.widthEmu
                     )
                     committedMargins.value = base.copy(right = emu)
+                    rightText = formatMm(emuToMm(emu))
                     onMarginsChanged(base.left, base.top, emu, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
