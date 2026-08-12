@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -335,10 +336,29 @@ fun DrawTab(
  */
 @Composable
 private fun PenTypeSegmentedIcon(icon: ImageVector, contentDescription: String) {
-    Box(modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) {
+    Box(
+        modifier = Modifier
+            .offset(x = SegmentedIconVisualCenteringOffset)
+            .size(SegmentedButtonDefaults.IconSize)
+    ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
     }
 }
+
+/**
+ * `PenTypeSegmentedIcon` 의 좌측 치우침 보정값 — material3 `SegmentedButtonContentMeasurePolicy`
+ * 가 아이콘 슬롯에 예약하는 전체 폭은 `max(IconSize, 실측 아이콘 폭) + IconSpacing(8dp,
+ * 라이브러리 private 상수) + 라벨 폭` 이고, 아이콘 placeable 은 항상 그 예약 폭의 좌측 끝(x=0)에
+ * 배치된다. 라벨 폭이 0(icon-only, [PenTypeSegmentedLabelHeightKeepAlive] 참고)이면 예약 폭은
+ * `IconSize + IconSpacing` 인데 아이콘은 그 좌측 `IconSize` 만 차지하므로, 이 예약 폭 전체가
+ * 세그먼트 안에서 중앙 정렬되는 순간 아이콘의 시각 중심이 `IconSpacing / 2`(4dp) 만큼 좌로
+ * 밀린다. 이 값(4dp = 8dp / 2)을 우측으로 되돌려 시각 중심을 세그먼트 중앙에 맞춘다.
+ *
+ * `Modifier.offset` 은 배치만 이동시키고 이 Box 가 부모(측정 정책)에 보고하는 측정 폭은
+ * 그대로 [SegmentedButtonDefaults.IconSize] 이므로, [PenTypeSegmentedIcon] 의 고정폭 수렴
+ * 불변식(Robolectric idle 수렴 근거)은 이 보정과 무관하게 유지된다.
+ */
+private val SegmentedIconVisualCenteringOffset = 4.dp
 
 /**
  * 펜 타입 Segmented 버튼의 `label` 슬롯 — 텍스트 없이 [SegmentedButtonDefaults.IconSize]
