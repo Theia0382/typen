@@ -408,7 +408,7 @@ class ChromeFontScaleLineCountHarnessTest {
                             onPenConfigChanged = {},
                             onFingerAsPenEnabledChanged = {},
                             // DrawTab 은 이제 InsertTab.kt/LayoutTab.kt 와 동형으로 자신의 루트
-                            // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:120) —
+                            // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:119) —
                             // fixture 에서 별도 verticalScroll 을 이어붙이던 특례는 소멸했다.
                             modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                         )
@@ -638,7 +638,7 @@ class ChromeFontScaleLineCountHarnessTest {
      *
      * 이 헬퍼가 조회하는 두 행(`draw.switch0.subtitle`/`draw.switch4.subtitle`)은 `group1` 이
      * 호스팅하는 `DrawTab` 소속이다 — `DrawTab` 은 D7=A 로 자체 내부
-     * `verticalScroll`(`DrawTab.kt:120`)을 보유하므로 `group1` fixture 는 폭만 지정하고
+     * `verticalScroll`(`DrawTab.kt:119`)을 보유하므로 `group1` fixture 는 폭만 지정하고
      * 스크롤 가시화는 그 내부 스크롤과 `performScrollTo()` 가 담당한다(fixture 이중 래핑
      * 특례는 해소됐다).
      * `size` 는 [SemanticsNode.boundsInRoot] 와 달리 `NodeCoordinator.isAttached` 를 확인하지

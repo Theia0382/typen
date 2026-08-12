@@ -565,9 +565,9 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         private const val TEXTFIELD_V_PAD_DP = 32.0
 
         /**
-         * switchRow Section 0(입력 모드) 의 실 `padding(vertical = 8.dp)`(`DrawTab.kt:147`)
+         * switchRow Section 0(입력 모드) 의 실 `padding(vertical = 8.dp)`(`DrawTab.kt:146`)
          * 수직 성분 — 8dp × 2 = 16. fs=1.0: 텍스트 2줄 36 + 16 = 52(분해-유래, 항등 성립).
-         * Section 4 는 패딩이 없어(`DrawTab.kt:287-291`) 호출부가 `vPad = 0.0` 을 직접 넘긴다
+         * Section 4 는 패딩이 없어(`DrawTab.kt:286-290`) 호출부가 `vPad = 0.0` 을 직접 넘긴다
          * (kind 단위가 아니라 인스턴스 단위로 상이 — switchRow 호출부 손전사).
          */
         private const val SWITCH_ROW_SECTION0_V_PAD_DP = 16.0
@@ -642,7 +642,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         // ===== 수직 모델(실 `Column(spacedBy)` 모델 미러) =====
 
-        /** `DrawTab.kt:121` · `InsertTab.kt:142` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
+        /** `DrawTab.kt:120` · `InsertTab.kt:142` · `LayoutTab.kt:73` `Column spacedBy(16)`. */
         private const val SECTION_SPACING_DP = 16.0
 
         /** `HomeTab.kt:93` `Column spacedBy(12)`. */
@@ -1003,7 +1003,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 "color: var(--md-sys-color-on-surface); }"
         )
         appendLine(".chrome-segment:first-child { border-left: none; }")
-        // 실 M3 SegmentedButton 은 선택 weight override 가 없다(`DrawTab.kt:183`~`:227` 세그먼트 전건 fontWeight
+        // 실 M3 SegmentedButton 은 선택 weight override 가 없다(`DrawTab.kt:182`~`:226` 세그먼트 전건 fontWeight
         // 미지정 + SegmentedButtonKt 바이트코드 실측) — base 의 label-large weight var 만으로
         // 선택/비선택이 동일 굵기이므로 이 규칙은 배경·색 선언만 남는다(P8).
         appendLine(
@@ -1540,7 +1540,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      *
      * 실 chrome 의 `Column(verticalArrangement = spacedBy([spacing]))` 모델을 미러한다 —
      * 모든 인접 자식(Spacer 포함) 사이 간격이 [spacing] 이다. 탭별 [spacing] 은
-     * `HomeTab.kt:93`(12) / `DrawTab.kt:121`·`InsertTab.kt:142`·`LayoutTab.kt:73`(16) 대응.
+     * `HomeTab.kt:93`(12) / `DrawTab.kt:120`·`InsertTab.kt:142`·`LayoutTab.kt:73`(16) 대응.
      *
      * `inner` 로 선언한다 — 바깥 인스턴스의 `.px()`(profile 배율)·`emitSwatch`·
      * `spaceEvenlySlotLefts`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.
@@ -2004,7 +2004,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * CD5 KDoc — Slider 내부 기하는 단일 semantics 노드라 전체 bounds 까지만 오라클 대상).
          *
          * [tickCount] 는 실 `Slider(steps = n)` 의 `n + 2`(양끝 포함) 를 그대로 미러한다 — DRAW
-         * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:281`,
+         * 두께 `steps=18` → 20, INSERT 두께/테두리 두께 `steps=8` → 10(`DrawTab.kt:280`,
          * `InsertTab.kt:311`/`:516`). handle 중심 x = `sliderFraction` SSoT 그대로(기존 산식 불변).
          *
          * 행은 [ACCESSIBILITY_TOUCH_TARGET_LAYOUT_FLOOR_DP](48dp) 레이아웃 슬롯을 예약한다 —
@@ -2109,7 +2109,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 때마다 호출부 리터럴을 따로 갱신해야 하는 drift 원천을 제거한다).
          *
          * 클램프 하한과 패딩의 결합 순서가 곱셈적으로 중요하다 — 실 `Row` 는 `padding` 을
-         * **콘텐츠 바깥**에 두므로(`DrawTab.kt:147` `.padding(vertical = 8.dp)`), 터치 슬롯 하한은
+         * **콘텐츠 바깥**에 두므로(`DrawTab.kt:146` `.padding(vertical = 8.dp)`), 터치 슬롯 하한은
          * 콘텐츠 높이에만 걸리고 패딩은 그 위에 더해진다. 하한을 결합 높이+패딩 전체에 걸면
          * 텍스트가 하한보다 짧은 저 fontScale 구간에서 행이 실 하한보다 [vPad] 만큼 얕아진다.
          * 그래서 [RowRecord.minH] 로 등록하는 클램프 하한도
@@ -2144,7 +2144,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             )
             val clampFloor = SWITCH_ROW_MIN_HEIGHT_DP + vPad
             val rowHeight = maxOf(clampFloor, titleHeight + subtitleHeight + vPad)
-            // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:151`),
+            // 실 `Row` 는 텍스트 `Column` 이 `weight(1f)` 로 잔여 폭 전부를 차지하고(`DrawTab.kt:150`),
             // `Arrangement.SpaceBetween` 은 weighted 자식 하나가 잔여 폭을 전부 소비하는 구성에서
             // 분배할 여유 폭이 없어 추가 간격을 만들지 않는다 — track 좌측까지의 폭 전부가 텍스트
             // Column 몫이다. 별도 간격 상수를 빼면 실 레이아웃과 어긋난다.
@@ -2210,7 +2210,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /**
          * 계급 B(census 비대상) — 좌 labelMedium(`.chrome-label`)·우 bodySmall(`.chrome-sublabel`)
          * 병렬 2박스가 같은 y 를 공유하므로 [TextSlotCombine.MAX] 로 결합한다(행 높이 = 둘 중 큰
-         * 쪽). 두 박스는 실 `DrawTab.kt:292-302` 처럼 독립 `Text` 라 서로의 높이에 종속되지
+         * 쪽). 두 박스는 실 `DrawTab.kt:291-301` 처럼 독립 `Text` 라 서로의 높이에 종속되지
          * 않는다 — [ElementHeightMode.Text] 로 각자 자기 typescale role 을 추종하도록 등록한다
          * (행 높이 [ElementHeightMode.Row] 를 쓰면 짧은 쪽 박스가 긴 쪽 높이까지 부풀어 실
          * 컴포저블과 어긋난다).
@@ -2387,13 +2387,13 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             // Section 0(입력 모드) 행 — "활성화 시 화면 터치로 손글씨 입력" subtitle 이 fs=1.0 에서도
             // 2줄이라(실기기 재확정 곡선) 제목+설명 자연 라인박스 결합 높이가 `padding(vertical=8.dp)`
             // ×2 = 16 을 더해 48dp 터치 슬롯 클램프를 넘어선다 — [DesignPreviewChromeMockupGenerator.switchRow]
-            // 가 이 결합 높이를 직접 산출한다(호출부 리터럴 손전사 아님, DrawTab.kt:147).
+            // 가 이 결합 높이를 직접 산출한다(호출부 리터럴 손전사 아님, DrawTab.kt:146).
             c.switchRow(
                 this, "손글씨 입력 모드", "활성화 시 화면 터치로 손글씨 입력", on = true,
                 vPad = SWITCH_ROW_SECTION0_V_PAD_DP,
                 titleLcRef = "draw.switch0.title", subtitleLcRef = "draw.switch0.subtitle"
             )
-            c.spacer(8.0) // DrawTab.kt:168 — Section 0/1 사이 무조건부 Spacer(8.dp)
+            c.spacer(8.0) // DrawTab.kt:167 — Section 0/1 사이 무조건부 Spacer(8.dp)
             c.label(this, "펜 타입")
             // D4=A — 라벨 없이 도구 아이콘(Create/Brush/InkHighlighterIcon/InkEraserIcon)만 emit 한다
             // (alwaysShowIcon — 선택 상태에서도 Check 로 교체되지 않고 도구 정체가 유지된다).
@@ -2437,10 +2437,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 }
                 c.swatchRowSpaceEvenly(this, presetHexes, selectedIndex, triggerHex)
                 c.valueRow(this, "두께", "${penConfig.baseWidth.toInt()}pt")
-                // DrawTab.kt:281 steps=18 → tickCount 20(양끝 포함)
+                // DrawTab.kt:280 steps=18 → tickCount 20(양끝 포함)
                 c.slider(this, fraction = sliderFraction(penConfig.baseWidth.toDouble(), 1.0, 20.0), tickCount = 20)
             }
-            // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:303 Switch 최소 터치
+            // Section 4(스타일러스) 행 — 패딩 없이(vPad=0) DrawTab.kt:302 Switch 최소 터치
             // 슬롯(48dp)이 클램프 하한이나, "터치 입력 무시 (향후 구현 예정)" subtitle 이 fs=1.0
             // 에서도 2줄이라(실기기 재확정 곡선) 제목+설명 자연 라인박스 결합 높이가 그 하한을
             // 넘어선다 — [DesignPreviewChromeMockupGenerator.switchRow] 가 결합 높이를 직접 산출한다.

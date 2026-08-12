@@ -13,7 +13,7 @@ import org.junit.Test
  * `switchRow()`(`DesignPreviewChromeMockupGenerator.kt`)가 산정하던 텍스트 폭은
  * `CONTENT_WIDTH_DP(208) - SWITCH_TRACK_WIDTH_DP(52) - 8`(148dp)이었다 — 마지막 8dp 는
  * "Switch 행 텍스트 블록과 track 사이 시각 간격 근사"라는 자기-주석이 이미 밝히듯 실
- * `DrawTab.kt:287-308` 코드에는 대응하는 간격이 없다: `Row(Arrangement.SpaceBetween)` 안에
+ * `DrawTab.kt:286-307` 코드에는 대응하는 간격이 없다: `Row(Arrangement.SpaceBetween)` 안에
  * `Column(Modifier.weight(1f))`(텍스트) + `Switch`(고정 폭) 2개 자식뿐이라, weighted 자식
  * 하나가 잔여 폭을 전부 소비해 `Arrangement.SpaceBetween` 이 분배할 여유가 없다 — 텍스트
  * Column 은 `CONTENT_WIDTH_DP - SWITCH_TRACK_WIDTH_DP`(156dp) 전부를 차지한다.
@@ -41,7 +41,7 @@ class DesignPreviewSwitchRowTextWidthGateTest {
         /**
          * DRAW 탭 switchRow 텍스트 Column 의 실 폭(dp) — `TOOLBAR_WIDTH_DP`(240.0) −
          * `PANEL_PADDING_DP`(16.0)×2 − `SwitchTokens.TrackWidth`(52.0, M3 Switch 트랙 폭) =
-         * 156.0. `DrawTab.kt:287-308` 의 `Row(Arrangement.SpaceBetween) { Column(weight(1f)) {
+         * 156.0. `DrawTab.kt:286-307` 의 `Row(Arrangement.SpaceBetween) { Column(weight(1f)) {
          * ... }; Switch(...) }` 구조에서, weighted 자식 하나가 잔여 폭을 전부 소비해
          * `SpaceBetween` 이 분배할 여유 폭이 없으므로 유도된다(별도 간격 토큰 없음).
          */
