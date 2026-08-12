@@ -244,8 +244,10 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * ↔ emit 0건 상호 정합 대조에 있다. 콘텐츠 진입 y 는 badge emit 경로와 동일하게 탭 밴드
      * fs 성장 + 실 `TabRow` 하단 구분선 두께(F-1, 1.0)를 반영한다(`tabBandHeightDp(tabRecords,
      * fs) + 1.0 + 16` — 기하 엔진 `y = bandH + TAB_ROW_DIVIDER_HEIGHT_DP + pad` 와 단일 모델.
-     * `tabs.layout` 이 fs=1.0 에서도 3줄로 접혀 밴드 항은 fs=1.0 을 포함한 모든 fs 에서 실측
-     * 밴드 높이를 반영한다 — 더 이상 고정 64dp 전제가 아니다). [DesignPreviewGeometryReference.naturalChainBottomDp]
+     * 밴드 항은 fs=1.0 을 포함한 모든 fs 에서 실측 밴드 높이를 반영한다 — 어떤 fs 에서도 고정
+     * 상수 전제가 아니다. 탭이 아이콘 전용(D5=A1)이 된 뒤 밴드 lineCount 는 구조적으로 1 이며,
+     * 밴드는 fs 0.8~1.3 에서 물리 하한 48.0dp 에 고정되고 fs 1.5/1.7/2.0 에서 50.29/53.14/58.29dp
+     * 로 자란다). [DesignPreviewGeometryReference.naturalChainBottomDp]
      * 는 [DesignPreviewGeometryReference.chainBottomDp](행별 레이아웃 슬롯,
      * [DesignPreviewGeometryReference.rowLayoutHeightDp], F-2 를 반영해 접근성 터치 타깃
      * 레이아웃 하한을 갖는 행(`layoutFloorDp > 0`)의 48dp 하한까지 누적)에서 마지막 행 뒤
@@ -257,6 +259,13 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * 수는 아래 실측 리터럴로 재확정한다(정확한 성분 분해는 emit 실행 결과 자체가 SSoT —
      * 산식 재유도 아님). 이 전환의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의
      * 관측 대상이다.
+     *
+     * **검출력 저하 공시** — 탭 밴드가 아이콘 전용 세대에서 크게 낮아지며(fs=1.0 기준 78.86dp →
+     * 48.0dp) 예산 초과 조합이 0 건이 됐다. 그래서 아래 "폐쇄 조합 ↔ emit span 수" 상호 정합
+     * 대조는 `0 == 0` 으로 퇴화한다 — **허위 emit**(재계산은 0 인데 산출물에 span 이 있는 경우)은
+     * 여전히 검출하지만, **누락 emit**(재계산이 양인데 span 이 없는 경우)은 양성 조합이 하나도
+     * 없어 원리적으로 검출할 수 없다. badge emit 경로의 양성 대조는 현재 자동 층 전체에서 0 건이며,
+     * 그 공백의 처분(양성 케이스 합성 fixture 도입 여부)은 채널 규약 문안 소관이다.
      */
     @Test
     fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측이 emit 건수와 정합한다`() {
@@ -318,7 +327,7 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
 
         // 산출물은 Light/Dark 를 각각 별도 stage 로 emit 하므로(동일 profile/variant 조합에
         // badge() 가 2회 호출된다) 실 span 수는 논리 폐쇄 조합 수의 2배다.
-        assertWithMessage("폐쇄 조합 수(2) x Light/Dark 2 와 산출물에 emit 된 chrome-badge-fs span 수가 다르다 — emit/실측 불일치")
+        assertWithMessage("폐쇄 조합 수($overflowCombos) x Light/Dark 2 와 산출물에 emit 된 chrome-badge-fs span 수가 다르다 — emit/실측 불일치")
             .that(Regex("""chrome-badge-fs chrome-badge-fs--\d+""").findAll(generatedHtml).count())
             .isEqualTo(overflowCombos * 2)
     }

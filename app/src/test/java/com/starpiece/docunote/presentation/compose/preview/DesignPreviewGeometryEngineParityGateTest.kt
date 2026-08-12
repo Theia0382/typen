@@ -189,7 +189,9 @@ class DesignPreviewGeometryEngineParityGateTest {
                             // 밴드가 fs 성장(RT-1 wrap onset)에 따라 자라면 콘텐츠 진입 y 도 함께
                             // 자란다 — `computeToolbarSection` 의
                             // `y = bandH + TAB_ROW_DIVIDER_HEIGHT_DP + section.pad` 와 동일
-                            // 산식(F-1, 고정 64dp 는 fs=1.0 전제에서만 성립하는 특수 값이다).
+                            // 산식(F-1). 밴드를 고정 상수로 두는 전제는 어떤 fs 에서도 성립하지
+                            // 않는다 — 구 64dp 는 텍스트 탭 세대의 특수 값이었고, 아이콘 전용 탭
+                            // (D5=A1) 세대의 fs=1.0 밴드는 48.0dp 다.
                             var y = refBandDp + TAB_ROW_DIVIDER_HEIGHT_DP + PANEL_PADDING_DP
                             records.contentRecords.forEachIndexed { rowIndex, row ->
                                 val rh = DesignPreviewGeometryReference.rowHeightDp(row, fs, profile.densityDpi)

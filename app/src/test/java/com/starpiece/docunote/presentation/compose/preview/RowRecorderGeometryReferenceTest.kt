@@ -183,6 +183,12 @@ class RowRecorderGeometryReferenceTest {
      * 때문이다. 그래서 여기서는 표(lineCount)와 typescale(line-height) 두 독립 SSoT 로 하한을
      * 재계산해 부등식으로 단언한다: 가장 많이 접히는 탭이 `lc` 줄이면 밴드는 최소
      * `lc × title-small line-height` 이상이어야 한다.
+     *
+     * **검출력 저하 공시** — 탭이 아이콘 전용(D5=A1)이 되며 밴드 lineCount 가 구조적으로 1 로
+     * 떨어져(텍스트 탭 시절 최대 3줄) 이 하한이 크게 느슨해졌다: 텍스트 요구 높이는 title-small
+     * 라인박스 1줄(약 20dp) 규모인데 밴드 산출은 48.0dp 다(이전 세대는 3줄 약 60dp 대 78.86dp).
+     * 즉 이 축은 이제 "밴드가 한 줄조차 못 담는" 극단 붕괴만 검출하며, 밴드 값의 정밀 판정은
+     * 아래 물리 px 오라클 축과 EN-7 실노드 하한 축이 담당한다.
      */
     @Test
     fun `tabRow 4개 병렬 행의 fs=1_0 밴드 높이가 표·typescale 독립 하한을 담는다`() {
@@ -208,8 +214,15 @@ class RowRecorderGeometryReferenceTest {
      * 탭 밴드 단일식 등가성 pin — `tabBandHeightDp` 의 산출이 fs 전 구간에서 golden 값과
      * 정확히 같음을 확인한다.
      *
-     * **golden 값은 실행 결과를 그대로 옮긴 독립 리터럴이다** — 현 산식으로 재유도하면
-     * (replica) 이 테스트는 "함수가 자기 자신과 같다"는 vacuous 대조가 된다.
+     * **golden 오라클은 dp 가 아니라 물리 px 열이다** — uiautomator 가 보고한 `TabRow` 컨테이너
+     * bounds 의 `bottom − top`(정수 px, SM-X910 density 280) 을 손으로 옮긴 값이며,
+     * [DesignPreviewGeometryReference.TAB_BAND_ABSOLUTE_CAPTURE_DP] 의 dp 맵은 이 px 열을
+     * 1.75px/dp 로 환산·반올림한 **파생물**이다. 그 dp 맵을 golden 으로 두면 이 테스트는
+     * `48.0 + round(abs − 48.0, 2) == abs` 라는 산술 항등만 확인하는 replica 로 퇴화한다 —
+     * px 를 오라클로 두면 환산·반올림·`hByLc[0]` 대비 델타 역산·단일식 재조립 전 구간이 판정
+     * 대상으로 남는다. px 열 자체의 진실성은
+     * [DesignPreviewGeometryReferenceCaptureToleranceTest] 가 커밋된 근거 crop 의 세로 크기
+     * (= 밴드 px + 하단 여유 4px)와 대조해 지킨다.
      *
      * 탭 밴드가 아이콘 전용(D5=A1)으로 전환되며 `tabs.*` census 행이 소멸해, 종전에 함께
      * 단언하던 "lineCount 단계 하한 항이 델타 항을 한 번도 넘지 못한다"는 지배 관계 판정은
@@ -223,14 +236,15 @@ class RowRecorderGeometryReferenceTest {
      * 곱해 45조합으로 세면 서로 다른 9조합을 5회 반복한 결과를 커버리지로 과대 표시하게 된다.
      */
     @Test
-    fun `탭 밴드 죽은 항 제거 등가성 - 단순화된 tabBandHeightDp 가 census 정정 후에도 원 산식 golden 값과 9fs x 5밀도 전건 일치한다`() {
+    fun `탭 밴드 단일식 산출이 물리 px 오라클 9토큰의 dp 환산과 전건 일치한다`() {
         // fs 토큰(80~200) 순서 — DesignPreviewProfile.FONT_SCALES 와 동일 순서.
-        // uiautomator TabRow 컨테이너 bounds 직독(아이콘 전용 탭 세대) 실측을 그대로 옮긴
-        // golden 값 — HOME 4탭 병렬 밴드.
-        val goldenBandHeightDpByFsToken = mapOf(
-            80 to 48.0, 90 to 48.0, 100 to 48.0, 108 to 48.0, 115 to 48.0,
-            130 to 48.0, 150 to 50.29, 170 to 53.14, 200 to 58.29
+        // uiautomator TabRow 컨테이너 bounds 의 (bottom − top) 정수 px 을 그대로 옮긴 손전사
+        // 오라클 — HOME 4탭 병렬 밴드, 아이콘 전용 탭(D5=A1) 세대.
+        val goldenBandPxByFsToken = mapOf(
+            80 to 84, 90 to 84, 100 to 84, 108 to 84, 115 to 84,
+            130 to 84, 150 to 88, 170 to 93, 200 to 102
         )
+        val scalePxPerDp = DesignPreviewProfile.BASE.scalePxPerDp
 
         var recorder: RowRecorder? = null
         generator.tabRow(DesignPreviewChromeMockupGenerator.ChromeTab.HOME, recorderOut = { recorder = it })
@@ -239,10 +253,14 @@ class RowRecorderGeometryReferenceTest {
         var checked = 0
         for (fs in DesignPreviewProfile.FONT_SCALES) {
             val fsToken = fs.toFontScaleToken()
-            val golden = goldenBandHeightDpByFsToken.getValue(fsToken)
+            // px → dp 환산 후 소수 둘째 자리 반올림(캡처 기재 규약과 동일) — 양쪽 다 2자리
+            // 양자화 값이라 비교 허용오차는 이진 표현 오차 규모(1e-9)면 충분하다.
+            val goldenDp = Math.round(goldenBandPxByFsToken.getValue(fsToken) / scalePxPerDp * 100) / 100.0
             val bandHeight = DesignPreviewGeometryReference.tabBandHeightDp(records, fs = fs)
-            assertWithMessage("fs=$fsToken 에서 tabBandHeightDp 가 golden 값과 다르다")
-                .that(bandHeight).isEqualTo(golden)
+            assertWithMessage(
+                "fs=$fsToken 에서 tabBandHeightDp($bandHeight)가 물리 px 오라클" +
+                    "(${goldenBandPxByFsToken.getValue(fsToken)}px → ${goldenDp}dp)과 다르다"
+            ).that(bandHeight).isWithin(1e-9).of(goldenDp)
             checked++
         }
         assertWithMessage("대조 fs 수(9)가 다르다").that(checked).isEqualTo(9)

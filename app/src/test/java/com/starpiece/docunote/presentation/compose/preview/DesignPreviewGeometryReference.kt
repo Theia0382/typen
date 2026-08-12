@@ -298,8 +298,10 @@ object DesignPreviewGeometryReference {
      * 오차를 항상 동반해, fs=0.8 지점이 물리 하한(48.0dp) 미만(47.43dp)으로 읽히고
      * [TAB_BAND_GROWTH_DELTA_DP] 의 클램프가 실제로 발동했다. 아이콘 탭 전환(D5=A1) 이후
      * 측정 방법을 **uiautomator `TabRow` 컨테이너 bounds 직독**(시스템이 보고하는 정수 px
-     * 위젯 경계 자체를 읽는다 — 색 전이 픽셀을 스캔하지 않는다)으로 바꾼 뒤로는 fs=0.8~1.3
-     * 구간 9토큰 전부가 물리 하한과 정확히 일치하는 48.0dp 로 관측돼, 이 세대의
+     * 위젯 경계 자체를 읽는다 — 색 전이 픽셀을 스캔하지 않는다)으로 바꾼 뒤로는 9토큰 중
+     * fs 0.8~1.3 의 6토큰이 물리 하한과 **정확히** 일치하는 48.0dp 로, 나머지 fs 1.5/1.7/2.0
+     * 3토큰이 그보다 큰 50.29/53.14/58.29dp 로 관측돼 — 즉 물리 하한 미만으로 읽히는 토큰이
+     * 하나도 없어 — 이 세대의
      * [TAB_BAND_ABSOLUTE_CAPTURE_DP] 데이터셋에서는 클램프가 발동하지 않는다(클램프 로직
      * 자체는 방어적으로 유지 — [TAB_BAND_GROWTH_DELTA_DP] 참고). 이 상수는 향후 재캡처
      * 대조에서 0.01dp 급 tolerance 를 쓰지 않도록 판독 불확실성 규모를 코드로 명시하는
@@ -311,11 +313,13 @@ object DesignPreviewGeometryReference {
      * 탭 밴드 lineCount(1-base) 별 컨테이너 **안전 하한** 상수(dp) — 인덱스 `lc-1`(1줄 48dp ~
      * 6줄 256dp). [tabBandHeightDp] 의 `hByLc` 항.
      *
-     * Kotlin 참조 [tabBandHeightDp] 는 인덱스 0(`hByLc[0]`)만 소비한다 — [TAB_BAND_GROWTH_DELTA_DP]
-     * 가 캡처 절대 높이를 `hByLc[0]` 대비 델타로 역산한 곡선이라 9 fs 토큰 전 구간에서 델타 항이
-     * 이 상수를 상회하기 때문이다. 탭 행은 아이콘 전용(D5=A1)이 되어 텍스트 슬롯이 lineCount 참조를
+     * Kotlin 참조 [tabBandHeightDp] 는 인덱스 0(`hByLc[0]`)만 소비한다 — 근거는 **구조 하나**다.
+     * 탭 행은 아이콘 전용(D5=A1)이 되어 텍스트 슬롯이 lineCount 참조를
      * 갖지 않으므로(`RowRecorderGeometryReferenceTest` 의 `tabRow` lcRef 전건 null 가드) 밴드의
      * lineCount 는 구조적으로 1 에 고정되고, `hByLc[1..5]` 는 이 함수에 도달할 수 없다.
+     * 값 크기로는 논증되지 않는다 — 이 세대 데이터셋에서 fs 0.8~1.3 6토큰의 델타 항은 0.0 이라
+     * `bandH == hByLc[0]` 이고 `hByLc[1..5]`(48/78/151/197/256)를 전혀 상회하지 못한다. 델타 항이
+     * lineCount 단계 상수를 값으로 이긴다는 이전 문면은 이 데이터셋에서 거짓이라 폐기했다.
      * 인덱스 1~5 는 JS 이식본이 안전망 항으로 보유하는 데이터다.
      *
      * 1줄 값은 M3 `Tab` 컨테이너 하한 상수
@@ -336,9 +340,13 @@ object DesignPreviewGeometryReference {
      * 밴드 상/하단을 추정하던 텍스트 탭 시절(crop 픽셀 판독)과는 방법론이 다르다. 위젯
      * bounds 는 시스템이 보고하는 정수 px 좌표라 안티에일리어싱 판독 오차가 개입하지 않는다.
      *
-     * 아이콘 탭 전환(D5=A1) 이후 밴드는 fs 0.8~1.3 구간 9토큰 중 6개에서 물리 하한(48.0dp,
+     * 아이콘 탭 전환(D5=A1) 이후 밴드는 9토큰 중 fs 0.8~1.3 의 6토큰에서 물리 하한(48.0dp,
      * [TAB_ROW_HEIGHT_DP])과 **정확히** 일치하고, fs 1.5 부터 완만히 자란다(1.5=50.29dp,
-     * 1.7=53.14dp, 2.0=58.29dp). 텍스트 탭 시절에는 라벨(`tabs.layout` 등)이 fs 성장에 따라
+     * 1.7=53.14dp, 2.0=58.29dp). 읽은 물리 px(=`bottom − top`)는 fs 토큰 순으로
+     * 84/84/84/84/84/84/88/93/102 이고, 위 dp 는 그 값을 1.75px/dp 로 환산해 소수 둘째 자리로
+     * 반올림한 것이다 — 이 px 열이 캡처의 원 단위이며 근거 crop 의 세로 크기(=밴드 px + 하단
+     * 여유 4px)와 직접 대조된다([DesignPreviewGeometryReferenceCaptureToleranceTest]).
+     * 텍스트 탭 시절에는 라벨(`tabs.layout` 등)이 fs 성장에 따라
      * 최대 6줄까지 wrap 돼 밴드가 78.86dp(3줄, fs=1.0)~256.57dp(6줄, fs=2.0)까지 자랐지만,
      * 그 곡선은 이제 [TAB_BAND_ABSOLUTE_CAPTURE_DP] 의 원천이 아니다(uiautomator 직독으로
      * 교체됨). 아이콘은 텍스트 wrap 을 겪지 않으므로 fs 1.3 까지는 컨테이너가 물리 하한에
@@ -391,7 +399,8 @@ object DesignPreviewGeometryReference {
     val TAB_BAND_GROWTH_DELTA_DP: Map<Int, Double> =
         TAB_BAND_ABSOLUTE_CAPTURE_DP.mapValues { (_, absoluteDp) ->
             // 소수 둘째 자리로 반올림한다 — 원천·산출 리터럴 모두 소수 둘째 자리 표기라, 반올림
-            // 없이 그대로 빼면 이진 부동소수 표현 오차(예: 53.71 − 48.0 = 5.710000000000001)가
+            // 없이 그대로 빼면 이진 부동소수 표현 오차(현 데이터셋 예: 50.29 − 48.0 =
+            // 2.289999999999999, 53.14 − 48.0 = 5.140000000000001)가
             // 하위 소비처(GEO.tabBandDeltaDp 직렬화 등)에 그대로 전파돼 커밋 산출물이 표기상
             // 동일한 값인데도 byte 단위로 갈라진다.
             val delta = absoluteDp - TAB_BAND_HEIGHT_BY_LINE_COUNT[0]
@@ -546,12 +555,12 @@ object DesignPreviewGeometryReference {
      *
      * lineCount 단계(1~6줄)별 컨테이너 하한 상수([TAB_BAND_HEIGHT_BY_LINE_COUNT])와 실측 절대
      * 밴드 높이 곡선을 `hByLc[0]` 대비 델타로 옮긴 성장 하한([TAB_BAND_GROWTH_DELTA_DP])을 함께
-     * `max` 로 취하던 이전 형태는, `Δnode` 곡선이 캡처 절대 높이의 역산값이라 9 fs 토큰 전 구간에서
-     * `max` 의 lineCount 단계 하한 항이 구조적으로 이길 수 없음이 재확인돼 죽은 항으로 확정됐다 —
-     * 이 함수는 이제 살아있는 항(`Δnode`)만 남긴 단일식이다. 탭 아이콘화(D5=A1) 이후로는 그
-     * 지배가 값 비교에 앞서 구조로 성립한다 — 탭 텍스트 슬롯이 lineCount 참조를 갖지 않아
-     * (`RowRecorderGeometryReferenceTest` 의 `tabRow` lcRef 전건 null 가드) 밴드 lineCount 가
-     * 1 에 고정되므로 `hByLc` 항은 인덱스 0 밖으로 나갈 수 없다.
+     * `max` 로 취하던 이전 형태는 죽은 항으로 확정돼, 이 함수는 살아있는 항(`Δnode`)만 남긴
+     * 단일식이다. 죽었다는 근거는 **구조 하나**다 — 탭 아이콘화(D5=A1) 이후 탭 텍스트 슬롯이
+     * lineCount 참조를 갖지 않아(`RowRecorderGeometryReferenceTest` 의 `tabRow` lcRef 전건 null
+     * 가드) 밴드 lineCount 가 1 에 고정되므로 `hByLc` 항은 인덱스 0 밖으로 나갈 수 없다.
+     * 값 비교로는 성립하지 않는다(`Δnode` 가 lineCount 단계 상수를 항상 상회한다는 논거는 현
+     * 데이터셋에서 거짓 — [TAB_BAND_HEIGHT_BY_LINE_COUNT] KDoc 참고).
      *
      * [TAB_BAND_HEIGHT_BY_LINE_COUNT] 는 인덱스 0(`hByLc[0]`)만 이 함수가 계속 소비한다 — 나머지
      * lineCount 단계 값(인덱스 1~5)은 이 함수 밖(JS 이식 엔진의 `GEO.tabBandByLc` 데이터·EN-7
