@@ -187,7 +187,7 @@ fun DrawTab(
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜") },
-                label = {}
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
 
             // PRESSURE_PEN 버튼
@@ -199,7 +199,7 @@ fun DrawTab(
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜") },
-                label = {}
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
 
             // HIGHLIGHTER 버튼
@@ -211,7 +211,7 @@ fun DrawTab(
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.FormatColorFill, "형광펜") },
-                label = {}
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
 
             // ERASER 버튼
@@ -223,7 +223,7 @@ fun DrawTab(
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Delete, "지우개") },
-                label = {}
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
         }
 
@@ -312,13 +312,12 @@ fun DrawTab(
 /**
  * 펜 타입 Segmented 버튼의 아이콘 슬롯 — 선택 상태와 무관하게 항상 같은 도구 아이콘을
  * 그린다. 선택에 따른 시각 차이(색·굵기)는 `SegmentedButton` 의 `colors`/`selected` 가
- * 이미 담당하므로 콘텐츠 자체를 바꿀 필요가 없다.
+ * 이미 담당하므로 콘텐츠 자체를 바꿀 필요가 없어, [SegmentedButtonDefaults.Icon](선택
+ * 상태에 따라 콘텐츠를 `Crossfade`/`AnimatedVisibility` 로 전환하는 헬퍼)은 거치지 않고
+ * 아이콘을 직접 그린다.
  *
- * 아이콘을 [SegmentedButtonDefaults.Icon] (선택 상태에 따라 콘텐츠를 `Crossfade`/
- * `AnimatedVisibility` 로 전환하는 헬퍼)에 배선하지 않고 직접 그린다. 활성/비활성
- * 콘텐츠가 항상 동일한 이 조합에서는 그 전환 자체가 불필요할 뿐 아니라, 실기기 실측상
- * 그 경로로 배선하면 세그먼트 4개 전부의 아이콘 슬롯이 완전히 빈 채로 렌더된다 — 직접
- * 배선으로 그 실패 경로를 우회한다.
+ * 이 아이콘이 실제로 렌더되려면 형제 `label` 슬롯이 완전히 비어있으면 안 된다 —
+ * [PenTypeSegmentedLabelHeightKeepAlive] 의 근본 원인 설명 참고.
  *
  * # 고정폭 래핑 — Robolectric idle 수렴
  *
@@ -339,6 +338,35 @@ private fun PenTypeSegmentedIcon(icon: ImageVector, contentDescription: String) 
     Box(modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) {
         Icon(imageVector = icon, contentDescription = contentDescription)
     }
+}
+
+/**
+ * 펜 타입 Segmented 버튼의 `label` 슬롯 — 텍스트 없이 [SegmentedButtonDefaults.IconSize]
+ * 높이만 예약하는 폭 0 [Spacer] 를 배치한다.
+ *
+ * # 아이콘이 완전히 빈 채로 렌더되는 결함의 근본 원인
+ *
+ * material3 `SegmentedButtonContent` 는 아이콘·라벨 두 슬롯을 자체
+ * `MultiContentMeasurePolicy`(`SegmentedButtonContentMeasurePolicy`)로 배치하는데, 이
+ * 정책이 계산하는 layout 높이는 **라벨 placeable 로만** 결정된다
+ * (`contentPlaceables.fastMaxBy { it.height }?.height ?: 0`) — 아이콘 placeable 은 높이
+ * 계산에 전혀 관여하지 않는다. 이 Layout 자체가 `Modifier.height(IntrinsicSize.Min)` 로
+ * 감싸여 있고, 이 measure policy 는 intrinsic 을 오버라이드하지 않아 기본 fallback(같은
+ * measure 함수를 다시 호출)으로 min intrinsic height 를 구한다 — 라벨이 빈 콘텐츠
+ * (`label = {}`)면 그 값은 항상 0 이다. 이 0 이 `Modifier.height(IntrinsicSize.Min)` 을
+ * 통해 실제 measure 패스의 들어오는 높이 제약 자체를 0 으로 고정시키고, 아이콘·라벨
+ * 두 슬롯이 같은 `constraints` 인자로 measure 되므로 이 0 높이 제약이 아이콘 쪽
+ * `Box(IconSize)` 에도 그대로 적용돼 높이 0 으로 강제 축소된다. 아이콘 슬롯 쪽을 어떻게
+ * 배선하든(`SegmentedButtonDefaults.Icon` 경유 여부와 무관) 라벨을 완전히 비운
+ * icon-only 구성 자체가 원인이다.
+ *
+ * 라벨에 폭 0·높이 [SegmentedButtonDefaults.IconSize] 의 [Spacer] 를 두면 라벨
+ * placeable 이 더 이상 비지 않아 layout 높이가 아이콘 높이만큼 확보되고, 아이콘의
+ * measure 제약도 정상 높이를 받는다. 폭이 0 이라 버튼 전체 폭에는 영향이 없다.
+ */
+@Composable
+private fun PenTypeSegmentedLabelHeightKeepAlive() {
+    Spacer(modifier = Modifier.height(SegmentedButtonDefaults.IconSize))
 }
 
 // ===== Previews =====
