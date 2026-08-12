@@ -53,15 +53,16 @@ class DesignPreviewGeometryEngineVerticalCapacityGateTest {
     /**
      * DRAW 스위치 0(Section 0, "손글씨 입력 모드") 제목 박스의 280dpi 커밋 리터럴 — 고정
      * `class="chrome-value"` div, fs=1.0 titleHeight(bodyMedium 자연 라인박스 20.272dp)×1.75
-     * = 35.48px. top(240.16px)은 Cursor 진입 y 가 실 탭 밴드 fs=1.0 높이 + 실 `TabRow` 하단
-     * 구분선 두께(F-1, 1.0dp)로 정의돼(더 이상 64dp 고정이 아니다) + switchRow 행 높이가
-     * 제목+설명 자연 라인박스 결합(69.648dp)으로 산출돼 나온 값이다
+     * = 35.48px. top(186.16px)은 Cursor 진입 y 가 실 탭 밴드 fs=1.0 높이(48.0dp, uiautomator
+     * `TabRow` 컨테이너 bounds 직독 — 아이콘 전용 탭(D5=A1) 세대는 물리 하한과 정확히 일치)
+     * + 실 `TabRow` 하단 구분선 두께(F-1, 1.0dp)로 정의돼 + switchRow 행 높이가 제목+설명
+     * 자연 라인박스 결합(69.648dp)으로 산출돼 나온 값이다
      * (`DesignPreviewChromeMockupGenerator.switchRow`/`tabBandHeightAtBaseDp` 리터럴 손전사,
      * 생성기 상수 재유도 아님). 단일 줄 슬롯이라 인라인 `line-height` 는 기입되지 않고 빈
      * 문자열(trailing space)이 emit 된다(`multiLineInlineLineHeightStyle`).
      */
     private val switch0TitleBoxAt280 =
-        "<div class=\"chrome-value\" style=\"left:28.00px; top:240.16px; width:273.00px; " +
+        "<div class=\"chrome-value\" style=\"left:28.00px; top:186.16px; width:273.00px; " +
             "height:35.48px; \">손글씨 입력 모드</div>"
 
     /**

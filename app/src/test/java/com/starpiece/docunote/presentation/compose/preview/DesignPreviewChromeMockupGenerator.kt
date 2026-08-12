@@ -1458,10 +1458,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     /**
      * 탭 콘텐츠 [Cursor] 진입 y 의 밴드 항 — fs=1.0 시점 실 탭 밴드 높이
-     * ([DesignPreviewGeometryReference.tabBandHeightDp]). `tabs.layout` 이 fs=1.0 에서도
-     * 3줄로 접히므로 [TAB_ROW_HEIGHT_DP] 고정값이 아니다 — [tabRow] 가 emit 하는
-     * 탭 div 실 높이와 이 값이 항상 같은 원천([tabBandRecorder])에서 나와야 EN-4/EN-6
-     * fs=1.0 동등이 성립한다.
+     * ([DesignPreviewGeometryReference.tabBandHeightDp]). 아이콘 전용 탭(D5=A1) 세대의
+     * uiautomator 직독값은 fs=1.0 에서 [TAB_ROW_HEIGHT_DP](48.0)와 정확히 일치하지만, 이
+     * 함수는 그 고정값을 직결하지 않고 [tabBandHeightDp] 산출을 그대로 쓴다 — [tabRow] 가
+     * emit 하는 탭 div 실 높이와 이 값이 항상 같은 원천([tabBandRecorder])에서 나와야
+     * EN-4/EN-6 fs=1.0 동등이 성립한다.
      */
     private fun tabBandHeightAtBaseDp(): Double =
         DesignPreviewGeometryReference.tabBandHeightDp(tabBandRecorder().records, DesignPreviewProfile.BASE_FONT_SCALE)

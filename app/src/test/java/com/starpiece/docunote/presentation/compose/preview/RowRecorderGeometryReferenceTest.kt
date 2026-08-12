@@ -29,15 +29,16 @@ class RowRecorderGeometryReferenceTest {
 
     /**
      * Toolbar 콘텐츠 [Cursor] 의 y 초기값 — 실기기 캡처로 확정된 fs=1.0 탭 밴드 높이
-     * (78.86dp, SM-X910 density 280 픽셀 판독) + 실 `TabRow` 하단 구분선 두께
-     * (`TAB_ROW_DIVIDER_HEIGHT_DP`, 1.0, F-1) + `PANEL_PADDING_DP`(16.0) = 95.86dp.
+     * (48.0dp, SM-X910 density 280, uiautomator `TabRow` 컨테이너 bounds 직독 — 아이콘
+     * 전용 탭(D5=A1) 세대는 fs=1.0 에서 물리 하한과 정확히 일치한다) + 실 `TabRow` 하단
+     * 구분선 두께(`TAB_ROW_DIVIDER_HEIGHT_DP`, 1.0, F-1) + `PANEL_PADDING_DP`(16.0) = 65.0dp.
      *
      * **손전사 독립 리터럴이다** — 생성기 산출을 다시 불러 만들면 이 파일의 chainBottom parity
      * 단언이 "생성기 산출 대 생성기 산출" 자기 대조가 되어 독립 pin 성격을 잃는다. 생성기
      * 파생값과 이 리터럴이 일치하는지는 아래
      * [탭 밴드 파생값이 손전사 진입 y 리터럴과 일치한다] 가 별도 축으로 확인한다.
      */
-    private val TOOLBAR_CONTENT_INITIAL_Y: Double = 95.86
+    private val TOOLBAR_CONTENT_INITIAL_Y: Double = 65.0
 
     private fun assertChainBottomParity(label: String, actualY: Double?, recorder: RowRecorder?) {
         assertWithMessage("$label — chainBottomDpOut 이 호출되지 않았다").that(actualY).isNotNull()
@@ -154,7 +155,7 @@ class RowRecorderGeometryReferenceTest {
         ) + DesignPreviewChromeMockupGenerator.TAB_ROW_DIVIDER_HEIGHT_DP +
             DesignPreviewChromeMockupGenerator.PANEL_PADDING_DP
 
-        assertWithMessage("생성기 파생 진입 y 가 손전사 리터럴(95.86dp)과 다르다 — emit 경로 변경 미반영")
+        assertWithMessage("생성기 파생 진입 y 가 손전사 리터럴(65.0dp)과 다르다 — emit 경로 변경 미반영")
             .that(derived).isWithin(0.01).of(TOOLBAR_CONTENT_INITIAL_Y)
     }
 
@@ -178,7 +179,7 @@ class RowRecorderGeometryReferenceTest {
      * 실제로 담는지, `Δ` 표를 소비하지 않는 독립 축으로 확인한다.
      *
      * 밴드 산출값을 `Δ` 표에서 나온 절대 리터럴과 등호로 맞추면 자기지시가 된다 — `Δ(100)` 자체가
-     * "캡처 절대 78.86 − 48.0" 으로 역산된 값이라 `48 + (78.86 − 48) == 78.86` 을 확인하는 꼴이기
+     * "캡처 절대 48.0 − 48.0" 으로 역산된 값이라 `48 + (48.0 − 48) == 48.0` 을 확인하는 꼴이기
      * 때문이다. 그래서 여기서는 표(lineCount)와 typescale(line-height) 두 독립 SSoT 로 하한을
      * 재계산해 부등식으로 단언한다: 가장 많이 접히는 탭이 `lc` 줄이면 밴드는 최소
      * `lc × title-small line-height` 이상이어야 한다.
@@ -224,11 +225,11 @@ class RowRecorderGeometryReferenceTest {
     @Test
     fun `탭 밴드 죽은 항 제거 등가성 - 단순화된 tabBandHeightDp 가 census 정정 후에도 원 산식 golden 값과 9fs x 5밀도 전건 일치한다`() {
         // fs 토큰(80~200) 순서 — DesignPreviewProfile.FONT_SCALES 와 동일 순서.
-        // 원 산식(byLc 포함 max) 실행 결과를 census 정정 반영 후 그대로 옮긴 golden 값 — HOME 4탭
-        // 병렬 밴드, `tabBandHeightDp` 단순화 직전 실행으로 채록.
+        // uiautomator TabRow 컨테이너 bounds 직독(아이콘 전용 탭 세대) 실측을 그대로 옮긴
+        // golden 값 — HOME 4탭 병렬 밴드.
         val goldenBandHeightDpByFsToken = mapOf(
-            80 to 48.0, 90 to 53.71, 100 to 78.86, 108 to 86.86, 115 to 90.86,
-            130 to 102.86, 150 to 151.43, 170 to 197.14, 200 to 256.57
+            80 to 48.0, 90 to 48.0, 100 to 48.0, 108 to 48.0, 115 to 48.0,
+            130 to 48.0, 150 to 50.29, 170 to 53.14, 200 to 58.29
         )
 
         var recorder: RowRecorder? = null

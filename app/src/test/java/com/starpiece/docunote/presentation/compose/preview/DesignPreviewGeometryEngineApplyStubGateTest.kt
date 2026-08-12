@@ -397,10 +397,11 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
 
             val originalTop = harness.evalString("$elExpr.style.top")
             val originalHeight = harness.evalString("$elExpr.style.height")
-            // F-1(TabRow 하단 구분선 +1.0dp) + 선행 라벨 행(labelMedium 자연 라인박스
-            // 17.376dp)의 결합 성장이 반영된 새 커밋 top — 133.233dp × 1.5(240dpi) = 199.85px.
+            // 아이콘 전용 탭(D5=A1, uiautomator 직독) fs=1.0 밴드 48.0dp + F-1(TabRow 하단
+            // 구분선 +1.0dp) + 선행 라벨 행(labelMedium 자연 라인박스 17.376dp)의 결합 성장이
+            // 반영된 새 커밋 top — 102.373dp × 1.5(240dpi) = 153.56px.
             // 가시 높이(40dp = 60.00px)는 outlinedButton 자기 자신의 고정 치수라 무변.
-            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("199.85px")
+            assertWithMessage("outlinedButton 커밋 리터럴 top 이 기대와 다르다").that(originalTop).isEqualTo("153.56px")
             assertWithMessage("outlinedButton 커밋 리터럴 height 가 기대와 다르다").that(originalHeight).isEqualTo("60.00px")
 
             harness.apply(115)
@@ -427,17 +428,18 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 ".getElementsByClassName('stage')[8].getElementsByClassName('chrome-toolbar')[0].children[6]"
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
-            // F-1(구분선 +1.0dp) + 선행 라벨·outlinedButton 행의 자연 라인박스 결합 성장이
-            // 반영된 새 커밋 top — 193.233dp × 1.5(240dpi) = 289.85px.
+            // 아이콘 전용 탭 fs=1.0 밴드 48.0dp + F-1(구분선 +1.0dp) + 선행 라벨·outlinedButton
+            // 행의 자연 라인박스 결합 성장이 반영된 새 커밋 top — 162.373dp × 1.5(240dpi) =
+            // 243.56px.
             assertWithMessage("divider 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("289.85px")
+                .that(preFixLiteral).isEqualTo("243.56px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "divider(witness1) top 이 apply(115) 후 고정 compute(115) 관측 스냅샷(311.76360041427614)과 다르다"
-            ).that(observedTop).isEqualTo(311.76360041427614)
+                "divider(witness1) top 이 apply(115) 후 고정 compute(115) 관측 스냅샷(247.47360041427612)과 다르다"
+            ).that(observedTop).isEqualTo(247.47360041427612)
         }
     }
 
@@ -448,17 +450,18 @@ class DesignPreviewGeometryEngineApplyStubGateTest {
                 ".getElementsByClassName('stage')[0].getElementsByClassName('chrome-toolbar')[0].children[7]"
 
             val preFixLiteral = harness.evalString("$elExpr.style.top")
-            // F-1(구분선 +1.0dp) + 선행 라벨 행(labelMedium 자연 라인박스)의 결합 성장이
-            // 반영된 새 커밋 top — 242.613dp × 1.5(240dpi) = 363.92px.
+            // 아이콘 전용 탭 fs=1.0 밴드 48.0dp + F-1(구분선 +1.0dp) + 선행 라벨 행(labelMedium
+            // 자연 라인박스)의 결합 성장이 반영된 새 커밋 top — 211.753dp × 1.5(240dpi) =
+            // 317.63px.
             assertWithMessage("iconButtonRow 첫 아이콘 커밋 리터럴(fs=1.0) top 이 손전사 기록과 다르다")
-                .that(preFixLiteral).isEqualTo("363.92px")
+                .that(preFixLiteral).isEqualTo("317.63px")
 
             harness.apply(115)
             val observedTop = pxToDouble(harness.evalString("$elExpr.style.top"))
 
             assertWithMessage(
-                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(393.0503975143433)과 다르다"
-            ).that(observedTop).isEqualTo(393.0503975143433)
+                "iconButtonRow 첫 아이콘(witness2) top 이 apply(115) 후 손전사 고정 compute(115) 기대값(328.76039751434325)과 다르다"
+            ).that(observedTop).isEqualTo(328.76039751434325)
         }
     }
 

@@ -34,10 +34,10 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * 상태 파생값) 두 입력의 현재 정의 아래에서 관측된 값이다. 어느 한쪽(행 구성·census·예산
      * 정의·종단 정의·badge 대상 집합)이 움직이면 이 pin 이 RED 로 의식적 재확인을 강제한다.
      */
-    private val EXPECTED_OVERFLOW_COMBOS = 2
+    private val EXPECTED_OVERFLOW_COMBOS = 0
 
     /** HOME 기본 × 420dpi × fs=2.0 자연 chainBottom(dp) 실행 결과 pin — 대표 스팟 리터럴. */
-    private val HOME_DEFAULT_FS200_CHAIN_BOTTOM_DP = 709.122
+    private val HOME_DEFAULT_FS200_CHAIN_BOTTOM_DP = 510.842
 
     private val assetManager by lazy {
         ApplicationProvider.getApplicationContext<android.content.Context>().assets
