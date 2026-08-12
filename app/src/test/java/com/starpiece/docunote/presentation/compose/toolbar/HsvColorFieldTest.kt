@@ -200,6 +200,65 @@ class HsvColorFieldTest : BaseTest() {
         ).that(afterRecover[0]).isWithin(10f).of(baseHue)
     }
 
+    /**
+     * 무채색(sat=0·value=0, BLACK) 상태에서 Hue 슬라이더를 조작해도 hue 가 반영·유지돼야
+     * 한다(사용자 명세). Hue 슬라이더 커밋이 emit 하는 RGB 는 value=0 이라 hue 를 표현할 수
+     * 없다(무채색은 hue 정보 자체를 인코딩하지 못한다) — RGB 왕복 역산만으로 hue 상태를
+     * 갱신하면 방금 고른 hue 가 다음 recomposition 에서 소실되고 슬라이더가 이전 위치로
+     * 되돌아간다(사용자 입력이 먹힌다).
+     *
+     * 관찰 오라클: 무채색에서는 emit RGB 자체가 항상 검정이라 hue 선택을 직접 읽을 수 없다
+     * — Hue 를 고른 뒤 SV 면에서 채도·명도를 올리는 두 번째 커밋을 수행해, 그 결과 색의
+     * hue 가 슬라이더에서 고른 값을 반영하는지로 판정한다.
+     */
+    @Test
+    fun `무채색 상태에서 Hue 슬라이더 조작이 hue를 반영하고 유지한다`() {
+        var liveColor by mutableStateOf(PenColors.BLACK and 0x00FFFFFF)
+
+        composeRule.setContent {
+            DocunoteTheme {
+                HsvColorField(
+                    color = liveColor,
+                    onColorChanged = { liveColor = it },
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 무채색 상태에서 Hue 슬라이더를 중앙(180°)에서 우측으로 더 드래그한다 —
+        // 목표 hue ≈ 180° + 0.2×360° = 252°. Slider 는 커스텀 SvField 와 달리 자체
+        // 터치 타깃 처리를 하므로, 검증된 다른 Hue 테스트와 동일하게 `down(center)` 기준
+        // 드래그를 쓴다(`down(topLeft)` 는 Slider 트랙 판정에서 값이 반영되지 않는다).
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
+            down(center)
+            moveBy(Offset(width * 0.2f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "value=0 커밋은 RGB 를 항상 검정으로 만든다(정상 — hue 는 무채색 RGB 에 인코딩되지 않는다)"
+        ).that(liveColor and 0x00FFFFFF).isEqualTo(0)
+
+        // SV 면에서 채도·명도를 모두 올려 방금 고른 hue 가 살아있는지 드러낸다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(topLeft)
+            moveTo(Offset(width * 0.9f, height * 0.1f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        // 허용폭 30°는 Slider 드래그 좌표→값 사상의 근사 오차를 흡수하기 위함이다 — 결함
+        // 재현 시 관측값은 정확히 0°(RED, 초기 무채색의 역산 hue)였으므로, 목표(≈252°)
+        // 부근 30° 이내라는 조건만으로도 "hue 가 반영·유지됐는지"와 "무채색으로 되돌아갔는지"
+        // 를 명확히 가른다(오라클이 우연히 통과할 폭이 아니다 — 0° 는 이 폭 밖이다).
+        val finalHsv = hsvOf(liveColor)
+        assertWithMessage(
+            "무채색 상태에서 고른 Hue(≈252°)가 유지되지 않았다 — 최종 hue=${finalHsv[0]}"
+        ).that(finalHsv[0]).isWithin(30f).of(252f)
+    }
+
     /** 유효한 6자리 HEX 입력 후 IME done 은 파싱된 RGB 를 정확히 1회 commit 한다. */
     @Test
     fun `HEX 6자리 입력 후 done은 파싱된 RGB를 1회 커밋한다`() {

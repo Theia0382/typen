@@ -78,30 +78,44 @@ internal fun HsvColorField(
     onColorChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // colorToHSV 는 무채색(sat=0 또는 value=0)에 대해 hue 를 정의할 수 없어 임의값(실측 0=RED)을
-    // 반환한다. color 가 바뀔 때마다 baseHsv 를 그 값으로 그대로 재계산하면, SV 면 드래그로
-    // sat/value 를 0 까지 내렸다가 회복하는 것만으로 hue 가 팝업이 열려 있는 채로 RED 로
-    // 점프한다(사용자 명세 — 재오픈 시 hue 초기화는 별개로 수용, 열려 있는 중의 점프는
-    // 수용 불가). lastValidHue 는 이 컴포저블 마운트(팝업 세션) 동안 마지막으로 유효했던
-    // (무채색이 아니었던) hue 를 추적해, 무채색 경유 시에도 그 값을 base 로 유지한다 —
-    // remember 에 key 를 두지 않아 재오픈(재마운트) 시에는 정상적으로 새 초기값으로 재정렬된다.
-    var lastValidHue by remember { mutableStateOf(rgbToHsv(color and 0x00FFFFFF)[0]) }
-    val baseHsv = remember(color) {
-        val hsv = rgbToHsv(color and 0x00FFFFFF)
-        if (hsv[1] == 0f || hsv[2] == 0f) hsv[0] = lastValidHue
-        hsv
+    val maskedColor = color and 0x00FFFFFF
+
+    // hue 는 color 에서 매번 역산하는 파생값이 아니라 사용자 입력의 1차 상태(hueState)다.
+    // colorToHSV 는 무채색(sat=0 또는 value=0)에 대해 hue 를 정의할 수 없어 임의값(실측
+    // 0=RED)을 반환한다 — hue 를 매번 역산으로 재계산하면 두 경로에서 사용자 의사에 반해
+    // 점프·소실된다:
+    //   1) SV 면 드래그로 sat/value 를 0 까지 내렸다가 회복 — 역산된 무채색 hue(RED)가
+    //      다음 base 가 돼 팝업이 열린 채로 hue 가 RED 로 점프한다.
+    //   2) sat/value 가 이미 무채색인 상태에서 Hue 슬라이더 자체를 조작 — 그 결과 emit 되는
+    //      RGB 도 여전히 무채색이라(무채색은 hue 를 표현할 수 없다) color 왕복 역산이 방금
+    //      고른 hue 를 그대로 잃고, 슬라이더가 이전 hue 로 되돌아간다(사용자 입력이 먹힌다).
+    // hueState 를 1차 상태로 승격해 SV 면 배경·Hue 슬라이더 위치는 이 상태에서 파생하고,
+    // Hue 슬라이더 자신의 커밋은 (emit RGB 가 무채색이라도) hueState 를 직접 갱신한다 — 위
+    // 2)를 근본적으로 막는다. color prop 변경(외부 프리셋 탭 등) 은 별도로 동기화하되,
+    // 무채색이면 hueState 를 그대로 둔다(위 1) 및 재오픈 초기화 수용 — remember 에 key 를
+    // 두지 않아 재오픈(재마운트) 시에는 정상적으로 새 초기값에서 재정렬된다).
+    var hueState by remember { mutableStateOf(rgbToHsv(maskedColor)[0]) }
+    var lastSyncedColor by remember { mutableStateOf(maskedColor) }
+    if (maskedColor != lastSyncedColor) {
+        lastSyncedColor = maskedColor
+        val syncedHsv = rgbToHsv(maskedColor)
+        if (syncedHsv[1] != 0f && syncedHsv[2] != 0f) {
+            hueState = syncedHsv[0]
+        }
     }
-    if (baseHsv[1] != 0f && baseHsv[2] != 0f) {
-        lastValidHue = baseHsv[0]
-    }
+
+    // sat/value 는 Hue 처럼 고립된 입력 위젯이 없다 — SV 면 드래그 한 제스처가 항상 둘을
+    // 함께 커밋하므로(2D 면), hue 슬라이더류의 "위젯 자체 갱신" 보강이 불필요하다. color
+    // 에서 매번 역산해도 안전하다.
+    val baseSatValue = remember(color) { rgbToHsv(maskedColor) }
 
     var draggingHue by remember(color) { mutableStateOf<Float?>(null) }
     var draggingSat by remember(color) { mutableStateOf<Float?>(null) }
     var draggingVal by remember(color) { mutableStateOf<Float?>(null) }
 
-    val hue = draggingHue ?: baseHsv[0]
-    val sat = draggingSat ?: baseHsv[1]
-    val value = draggingVal ?: baseHsv[2]
+    val hue = draggingHue ?: hueState
+    val sat = draggingSat ?: baseSatValue[1]
+    val value = draggingVal ?: baseSatValue[2]
 
     Column(modifier = modifier) {
         SvField(
@@ -125,6 +139,7 @@ internal fun HsvColorField(
             onValueChange = { draggingHue = it },
             onValueChangeFinished = {
                 val finalHue = draggingHue ?: hue
+                hueState = finalHue
                 onColorChanged(hsvToRgb(finalHue, sat, value))
                 draggingHue = null
             },
