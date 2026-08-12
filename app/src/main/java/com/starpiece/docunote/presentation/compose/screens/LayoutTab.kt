@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
@@ -29,7 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -575,6 +578,14 @@ private fun MarginInputFields(
  * — `claiming` 대조로 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다.
  * `DisposableEffect` 는 focus 를 쥔 채 필드가 컴포지션에서 이탈(LAYOUT 탭 이탈 등)해도
  * claim 이 stale 로 남지 않도록 release 를 보증한다.
+ *
+ * Enter(HW)·소프트 "완료"(`ImeAction.Done`)는 [LocalFocusManager] 의 `clearFocus()` 로
+ * **편집 종료 신호만** 발화한다 — commit 트리거는 `onFocusChanged` 의 blur 단독이며(단일
+ * 진실 공급원), Enter/Done 은 그 blur 를 유발할 뿐 commit 을 직접 호출하지 않는다. 키보드
+ * 가시 거동은 `hide()` 를 병기하지 않고 IME 기본 소유자 회수(claim 해제 → 문서 편집용
+ * IME 세션 전환)에 위임한다. **이 형태는 mm 필드의 blur 단독 commit 이라는 단일 진실
+ * 공급원에 종속된 결선이므로, `onDone` 에서 commit 을 직접 호출하는 다른 필드의 결선을 이
+ * 컴포저블의 선례로 삼지 않는다.**
  */
 @Composable
 private fun MarginTextField(
@@ -586,6 +597,7 @@ private fun MarginTextField(
     modifier: Modifier = Modifier
 ) {
     var claiming by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     OutlinedTextField(
         value = value,
         onValueChange = { newValue ->
@@ -596,7 +608,8 @@ private fun MarginTextField(
         label = { Text(label) },
         suffix = { Text("mm") },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         modifier = modifier.onFocusChanged { focusState ->
             if (focusState.isFocused != claiming) {
                 claiming = focusState.isFocused

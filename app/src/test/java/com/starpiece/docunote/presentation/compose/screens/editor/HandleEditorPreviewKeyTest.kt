@@ -7,6 +7,8 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
+import com.starpiece.docunote.testing.compose.keyDown
+import com.starpiece.docunote.testing.compose.keyUp
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +32,11 @@ import org.robolectric.annotation.Config
  * | **C-6bⓑ** | `editableFieldFocused=false` × navigation 키(Backspace) | `onFinalizeComposing` 1회 + `onCommand` 1회(기존 동작 보존) |
  * | **C-6bⓒ** | `editableFieldFocused=false` × 문자 키 | 미소비(false) + 부수효과 0 |
  * | **C-6c** | `isEditableFieldFocused(claims=1, imeHasFocus=true)` 가 `false` 인 상태의 Ctrl/bare 키 | 소비(true) + 문서 command 발화(R9 — stale claim 누수 차단) |
+ * | **C-6d** | 동일 타건의 Enter `KeyUp`(`ACTION_UP`) | 미소비(false) + 3 콜백 호출 0회 — KeyDown-only 가드가 유일 차단자 |
+ *
+ * C-6d 는 선재 가드(`if (keyEvent.type != KeyEventType.KeyDown) return false`)의 회귀 봉인이라
+ * **guard-first 대상이 아니다** — pre-fix 부터 GREEN 이며, 이 결선(mm 필드 Enter → focus 해제)이
+ * 처음으로 이 축을 load-bearing 으로 만들었을 뿐 자체는 신규 동작이 아니다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -56,17 +63,6 @@ class HandleEditorPreviewKeyTest : BaseTest() {
             onResetBuffer = { resetBufferCalls++ },
         )
     }
-
-    private fun keyDown(keyCode: Int, metaState: Int = 0): KeyEvent = KeyEvent(
-        NativeKeyEvent(
-            /* downTime */ 0L,
-            /* eventTime */ 0L,
-            NativeKeyEvent.ACTION_DOWN,
-            keyCode,
-            /* repeat */ 0,
-            metaState,
-        )
-    )
 
     // ================================================================================
     // C-6b — handleEditorPreviewKey 결선 (P31)
@@ -152,5 +148,28 @@ class HandleEditorPreviewKeyTest : BaseTest() {
             )
         ).isTrue()
         assertThat(ctrlEffects.commands).containsExactly(EditorCommand.Undo)
+    }
+
+    // ================================================================================
+    // C-6d — 동일 타건 KeyUp 이중 사상 부재 (선재 가드 회귀 봉인, guard-first 대상 아님)
+    // ================================================================================
+
+    /**
+     * C-6d — Enter `KeyUp`(`ACTION_UP`)은 KeyDown-only 가드에 의해 즉시 미소비로 반환되고
+     * 3 콜백 어느 것도 호출되지 않는다. `editableFieldFocused = false`(문서 편집 상태)를 써서
+     * `false` 반환의 유일 원인이 편집형 pass-through(C-6bⓐ) 가 아니라 KeyDown-only 가드임을
+     * 가른다.
+     */
+    @Test
+    fun c6d_keyUp_zeroSideEffects() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyUp(NativeKeyEvent.KEYCODE_ENTER),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isFalse()
+        assertThat(effects.commands).isEmpty()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
     }
 }

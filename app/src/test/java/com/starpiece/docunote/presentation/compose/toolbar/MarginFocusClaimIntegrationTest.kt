@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.input.TextFieldValue
@@ -37,6 +39,7 @@ import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
 import com.starpiece.docunote.presentation.compose.editor.rememberEditableFocusClaimState
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -269,6 +272,30 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
 
         // LayoutTab 서브트리 dispose(HOME 탭 전환) — DisposableEffect release 가 claim 을 해제해야 한다.
         tabNode("HOME", "홈").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    /**
+     * C-5f (G-b) — mm 필드 focus 중 HW Enter 를 누르면 필드가 focus 를 잃고, IME 기본 소유자
+     * (invisible `BasicTextField`)가 focus 를 회수한다 — 문서 키 라우팅 복귀의 충분조건
+     * (`isEditableFieldFocused` 의 `claims`/`imeHasFocus` 두 항이 동시에 붕괴, C-5b 오라클
+     * 선례 동형). 조상은 `.onPreviewKeyEvent { false }` 스텁이라 command 축은 관측하지 않는다
+     * — 그 축은 실기기 관측 항목으로 회수한다.
+     */
+    @Test
+    fun c5f_enterOnMarginField_blursAndReclaimsIme() {
+        hostEditorLikeTree()
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").assertIsFocused()
+
+        composeRule.onNodeWithText("좌측").performKeyPress(keyDown(NativeKeyEvent.KEYCODE_ENTER))
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(imeTag).assertIsFocused()

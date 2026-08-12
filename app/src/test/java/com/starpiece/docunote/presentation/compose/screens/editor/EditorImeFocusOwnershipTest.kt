@@ -43,6 +43,7 @@ import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
 import com.starpiece.docunote.presentation.compose.editor.rememberEditableFocusClaimState
+import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -372,17 +373,6 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         val nonEditableRequester: FocusRequester,
         val focusManager: FocusManager,
         val previewKeyEffects: PreviewKeyEffects,
-    )
-
-    private fun keyDown(keyCode: Int, metaState: Int = 0): KeyEvent = KeyEvent(
-        NativeKeyEvent(
-            /* downTime */ 0L,
-            /* eventTime */ 0L,
-            NativeKeyEvent.ACTION_DOWN,
-            keyCode,
-            /* repeat */ 0,
-            metaState,
-        )
     )
 
     /**
