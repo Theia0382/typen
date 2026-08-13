@@ -62,7 +62,7 @@ flowchart TB
 | [Specs 인덱스](/Docs/Specs) | 2층 인덱스 | 도메인별 현행 Spec 과 Status, Spec 없는 모듈 목록 |
 | [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) | 2층 | `.dnote` 컨테이너와 `document.json` schema, 다형 직렬화 정책 |
 | [domain-model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | 2층 | 문서 모델의 정적 구조 — 클래스·시그니처·불변식·책임 분배 |
-| [editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 나누기/합치기·IME·Undo/Redo·명령 dispatch |
+| [editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 나누기/합치기·IME·Undo/Redo·명령 dispatch, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약 |
 | [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
 | [image Spec](/Docs/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·미디어 저장·변형/crop·렌더 |
 | [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |

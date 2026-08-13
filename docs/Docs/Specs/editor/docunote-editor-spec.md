@@ -8,7 +8,7 @@
 | Date | 2026-08-09 |
 | Status | Draft |
 | Editor | android-developer (Claude) |
-| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) |
+| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 |
 | Related Specs | [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Renderer v0.11](/Docs/Specs/renderer/docunote-renderer-spec) |
 
 ---
@@ -17,9 +17,9 @@
 
 ### 1.1 목적
 
-Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, 페이지 나누기 / 합치기 / 설정 변경, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합 — 을 다룹니다.
+Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, 페이지 나누기 / 합치기 / 설정 변경, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약 — 을 다룹니다.
 
-본 명세는 Editor 의 책임 / 호출 프로토콜 / 인터페이스 시그니처에 한정합니다. 다음은 별도 명세 영역입니다 (§15 참조).
+본 명세는 Editor 의 책임 / 호출 프로토콜 / 인터페이스 시그니처에 한정합니다 — 이에 더해, Editor 화면을 구성하는 툴바 탭 패널의 정적 구조 계약(§19)을 포함합니다. 다음은 별도 명세 영역입니다 (§15 참조).
 
 - Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
@@ -2190,7 +2190,7 @@ data class CursorPolicy(
 
 ## 15. 본 명세의 범위
 
-본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
+본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**를 명세합니다(§18 의 focus 계약·§19 의 툴바 탭 패널 정적 구조 계약 포함). 다음은 별도 명세 영역입니다.
 
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 동적 알고리즘**: layout 계산 / 자동 EphemeralPage 생성·소멸 / cascading reflow / 격상 atomicity / hit test / 캐싱 — [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
@@ -2203,6 +2203,7 @@ data class CursorPolicy(
 - **클립보드 / 드래그 앤 드롭** (v0.x 미도입)
 - **페이지 나누기 시 overlay 분할선 교차 케이스 정밀 옵션** (큰 도형 / 손글씨 stroke 의 사용자 선택 — §8.4.2 의 center 기반 기본 정책 외 옵션)
 - **비표준 IME 의 composing preview edge case 처리**
+- **그 외 UI 레이아웃·화면 조립 일반** — 문서 없음(§19 의 탭 패널 계약만 예외)
 
 ---
 
@@ -2303,6 +2304,30 @@ invisible `BasicTextField`(§9.1 이 IME 통로로 규정하는 필드)는 화�
 | 편집형 양보 (claim) | 편집형 입력 필드가 focus 를 쥔 동안 §18.1 재획득을 억제하기 위해 올리는 신호. 카운터로 집계되며 필드 이탈 시 release 가 보증된다 | `EditableFocusClaimState` / `applyEditableFocusClaimDelta` / `onFocusClaimChanged` 콜백 체인 |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
+
+---
+
+## 19. 툴바 탭 패널 스크롤 계약
+
+### 19.1 계약
+
+4탭(HOME/DRAW/INSERT/LAYOUT) 콘텐츠 루트 `Column` 은 `verticalScroll` 조상을 보유한다. 콘텐츠 패딩은 스크롤 뷰포트 **밖** 고정 프레임이다 — modifier 체인 순서가 `padding` → `verticalScroll` 이며, 그 역순(패딩이 스크롤 뷰포트 안)은 계약 위반이다. 신설 탭의 기본값도 이 보유를 따른다.
+
+### 19.2 호스트 책임 분리
+
+호스트 체인(`EditorScreen` → `ToolbarPanel`)은 폭·높이 제약만 전달하고 스크롤을 소유하지 않는다 — 스크롤 소유자는 각 탭 콘텐츠 루트다. 호스트가 스크롤을 중복 소유하면 이중 스크롤 조상 문제(제스처 소비 충돌·측정 예산 이중 계상)가 발생한다.
+
+### 19.3 유한 높이 전제
+
+`verticalScroll` 은 무한 `maxHeight` 측정에서 예외를 던진다 — 탭/패널을 호스팅하는 프리뷰·테스트 fixture 는 유계 높이를 부여해야 한다. 이 항의 집행 가드는 프리뷰 sweep 게이트의 유계 높이 축이다(`ToolbarTabVerticalScrollGateTest.kt`) — 계약만 적고 가드를 두지 않으면 프리뷰 신설 시 누락이 조용히 남아 Studio 렌더에서만 hard-throw 한다.
+
+### 19.4 SSoT
+
+치수 값의 정의처는 `presentation/compose/toolbar/ToolbarDimens.kt` 다 (dp 리터럴 재기재 금지 — DRY). 계약의 정본은 생산 소스 4탭 루트(`presentation/compose/screens/HomeTab.kt` / `DrawTab.kt` / `InsertTab.kt` / `LayoutTab.kt`)이며, "스크롤 보유 탭" 술어의 단일 정의처는 `presentation/compose/toolbar/ToolbarTabScrollContract.kt` (test 소스셋)다. 집행 가드는 구조 semantics 테스트(`HomeTabScrollStructureTest.kt` / `DrawTabScrollStructureTest.kt`)와 소스 sweep 게이트(`ToolbarTabVerticalScrollGateTest.kt`)다.
+
+### 19.5 잔여 공백 공시
+
+루트 `Column` 스크롤 보유의 semantics 실증은 HOME·DRAW 2탭에만 있고, INSERT·LAYOUT 은 소스 텍스트 존재 축(sweep 게이트)에 머문다 — 계약은 4탭 대칭이나 집행 강도는 비대칭이다.
 
 ---
 
