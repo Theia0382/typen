@@ -435,7 +435,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * `Icons.Filled.ArrowDropDown` — 드롭다운 trailing icon. 앱 실코드가 아니라 M3 라이브러리
          * 기본값 실측(`ExposedDropdownMenuDefaults.TrailingIcon`, material3 1.3.0 바이트코드 —
          * `ExposedDropdownMenuDefaults.class` `ArrowDropDownKt.getArrowDropDown` 호출)이다 —
-         * `HomeTab.kt:349`/`LayoutTab.kt:335,393` 가 이 컴포저블 기본값을 그대로 소비한다.
+         * `HomeTab.kt:353`/`LayoutTab.kt:335,393` 가 이 컴포저블 기본값을 그대로 소비한다.
          */
         private val ICON_D_ARROW_DROP_DOWN: String = Icons.Filled.ArrowDropDown.serializeToSvgPathData()
 
@@ -645,7 +645,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         /** `DrawTab.kt:120` · `InsertTab.kt:142` · `LayoutTab.kt:108` `Column spacedBy(16)`. */
         private const val SECTION_SPACING_DP = 16.0
 
-        /** `HomeTab.kt:93` `Column spacedBy(12)`. */
+        /** `HomeTab.kt:97` `Column spacedBy(12)`. */
         private const val SECTION_SPACING_HOME_DP = 12.0
 
         /**
@@ -1540,7 +1540,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      *
      * 실 chrome 의 `Column(verticalArrangement = spacedBy([spacing]))` 모델을 미러한다 —
      * 모든 인접 자식(Spacer 포함) 사이 간격이 [spacing] 이다. 탭별 [spacing] 은
-     * `HomeTab.kt:93`(12) / `DrawTab.kt:120`·`InsertTab.kt:142`·`LayoutTab.kt:108`(16) 대응.
+     * `HomeTab.kt:97`(12) / `DrawTab.kt:120`·`InsertTab.kt:142`·`LayoutTab.kt:108`(16) 대응.
      *
      * `inner` 로 선언한다 — 바깥 인스턴스의 `.px()`(profile 배율)·`emitSwatch`·
      * `spaceEvenlySlotLefts`·`shapeGridCellWidth` 를 outer 참조로 그대로 소비한다.
@@ -2337,14 +2337,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         val html = buildString {
             c.label(this, "폰트 크기")
             c.dropdown(this, "12 pt")
-            c.spacer(4.0) // HomeTab.kt:108 Spacer(Modifier.height(4.dp))
+            c.spacer(4.0) // HomeTab.kt:112 Spacer(Modifier.height(4.dp))
             c.label(this, "서식")
             // 신규 문서 기본 SimpleTextFormat 은 isBold=false — B/I/U/S 4버튼 전부 비활성이다
             // (HomeTab 은 tint 만 변경할 뿐 배경을 바꾸지 않아 비활성 시 시각 강조가 없다).
             c.iconButtonRow(this, listOf("B", "I", "U", "S"))
-            c.spacer(8.0) // HomeTab.kt:193 — BIUS 행/정렬 섹션 사이 무조건부 Spacer(8.dp)
+            c.spacer(8.0) // HomeTab.kt:197 — BIUS 행/정렬 섹션 사이 무조건부 Spacer(8.dp)
             c.label(this, "정렬")
-            c.spacer(8.0) // HomeTab.kt:204 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
+            c.spacer(8.0) // HomeTab.kt:208 — 정렬 버튼 미구현(플레이스홀더만) Spacer(8.dp) 반영
             c.label(this, "텍스트 색상")
             // 인라인 프리셋 3(TEXT_SWATCH_PRESET_INDICES) + 트리거(D8=C·D10=A). 기본
             // SimpleTextFormat 색은 Black(팔레트 인덱스 0 = 프리셋 0번째)이 기본 선택.

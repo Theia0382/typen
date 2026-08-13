@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatBold
@@ -89,7 +91,9 @@ fun HomeTab(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.padding(ToolbarDimens.PanelContentPadding),
+        modifier = modifier
+            .padding(ToolbarDimens.PanelContentPadding)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 폰트 크기 섹션
@@ -227,7 +231,7 @@ fun HomeTab(
 /**
  * HomeTab Preview (기본 상태)
  */
-@Preview(showBackground = true, widthDp = 240)
+@Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabPreview() {
     val format = SimpleTextFormat(isBold = false, isItalic = false, isUnderline = false, isStrikethrough = false)
@@ -250,7 +254,7 @@ fun HomeTabPreview() {
 /**
  * HomeTab Preview (Bold 활성)
  */
-@Preview(showBackground = true, widthDp = 240)
+@Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabBoldPreview() {
     val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = false, isStrikethrough = false)
@@ -273,7 +277,7 @@ fun HomeTabBoldPreview() {
 /**
  * HomeTab Preview (모든 서식 활성)
  */
-@Preview(showBackground = true, widthDp = 240)
+@Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabAllFormatsPreview() {
     val format = SimpleTextFormat(isBold = true, isItalic = true, isUnderline = true, isStrikethrough = true)
@@ -296,7 +300,7 @@ fun HomeTabAllFormatsPreview() {
 /**
  * HomeTab Dark Preview
  */
-@Preview(showBackground = true, widthDp = 240)
+@Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabDarkPreview() {
     val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = true, isStrikethrough = false)
