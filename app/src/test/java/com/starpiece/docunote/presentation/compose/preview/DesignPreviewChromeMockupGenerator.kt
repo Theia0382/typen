@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.presentation.compose.toolbar.InkEraserIcon
 import com.starpiece.docunote.presentation.compose.toolbar.InkHighlighterIcon
+import com.starpiece.docunote.presentation.compose.toolbar.NON_SCROLLING_TAB_SOURCE_FILES
 import com.starpiece.docunote.presentation.compose.toolbar.ShapeColors
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
 import kotlin.math.ceil
@@ -116,7 +117,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     private fun StringBuilder.badge(text: String, fsSpans: Map<Int, Double> = emptyMap()) {
         val spans = fsSpans.entries.joinToString("") { (fsToken, shortfallDp) ->
             "<span class=\"chrome-badge-fs chrome-badge-fs--$fsToken\"> · 세로 예산 초과(압착) — 하단 " +
-                "${ceil(shortfallDp).toInt()}dp(HOME/DRAW 는 실코드 무스크롤)</span>"
+                "${ceil(shortfallDp).toInt()}dp(무스크롤 탭 재도입 시에만 표시)</span>"
         }
         appendLine(
             "<div class=\"chrome-badge\" style=\"top:${8.0.px()};left:${8.0.px()};\">$text$spans</div>"
@@ -140,13 +141,14 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
     /**
      * [variant] 의 badge 문자열 — 기본 배지에 이 인스턴스가 emit 하는 밀도(dpi)를 병기하고,
-     * 스크롤 없는 탭(HOME) 변형에서 **그 변형 자신의** 콘텐츠
+     * [nonScrollingTabRecords] 가 레코드를 반환하는 변형(무스크롤 탭 대상 집합의 원소)에
+     * 한해서만 **그 변형 자신의** 콘텐츠
      * [모델 자연 체인 하단][DesignPreviewGeometryReference.naturalChainBottomDp]이 Toolbar
-     * 세로 예산([EDITOR_PANEL_HEIGHT_DP])을 초과하는 경우에만 그 초과분을 기계 산출해
-     * 부기한다 — HOME 은 실코드에 스크롤이 없어 자체 체인이 예산을 넘으면 실기기에서도
-     * 말단 행이 압착된다(DRAW 는 D7=A `verticalScroll` 착지로, INSERT/LAYOUT 은 애초부터
-     * 실코드 `verticalScroll` 이 있어 이 위험에서 제외된다). 자체 체인이 예산 내면 부기하지
-     * 않는다 — 다른 탭의 최장 체인을 귀속시킨 초과 부기는 허위 정량이다.
+     * 세로 예산([EDITOR_PANEL_HEIGHT_DP])을 초과하는 경우 그 초과분을 기계 산출해 부기한다
+     * — 현재 4탭(HOME/DRAW/INSERT/LAYOUT) 전건이 실코드에 `verticalScroll` 을 보유해 무스크롤
+     * 탭 대상 집합이 공집합이므로 이 부기 경로는 구조적으로 도달하지 않는다(장치는 무스크롤
+     * 탭 재도입 대비로 존치한다). 자체 체인이 예산 내면 부기하지 않는다 — 다른 탭의 최장
+     * 체인을 귀속시킨 초과 부기는 허위 정량이다.
      *
      * 체인 산출은 [DesignPreviewGeometryReference.naturalChainBottomDp] 를 쓴다 —
      * [DesignPreviewGeometryReference.chainBottomDp] 의 보수적 트레일링(마지막 행 뒤 간격
@@ -175,26 +177,44 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         )
         val shortfallDp = chainBottomDp - EDITOR_PANEL_HEIGHT_DP
         if (shortfallDp <= 0.0) return base
-        return "$base · 세로 예산 초과(압착) — 하단 ${ceil(shortfallDp).toInt()}dp(HOME 은 실코드 무스크롤)"
+        return "$base · 세로 예산 초과(압착) — 하단 ${ceil(shortfallDp).toInt()}dp(무스크롤 탭 재도입 시에만 표시)"
     }
 
     /**
-     * 스크롤 없는 탭(HOME) 계열 [variant] 가 실제로 emit 하는 탭 콘텐츠 함수를 그대로
-     * 실행해 적재된 행 레코드([RowRecord])를 반환한다 — [badgeTextFor]·[badgeFsSpansFor] 가
-     * fs-파라메트릭 chainBottom([DesignPreviewGeometryReference.naturalChainBottomDp])을
-     * 재산출하는 공통 입력이다.
+     * 무스크롤 탭([NON_SCROLLING_TAB_SOURCE_FILES] 멤버) 계열 [variant] 가 실제로 emit 하는
+     * 탭 콘텐츠 함수를 그대로 실행해 적재된 행 레코드([RowRecord])를 반환한다 —
+     * [badgeTextFor]·[badgeFsSpansFor] 가 fs-파라메트릭 chainBottom
+     * ([DesignPreviewGeometryReference.naturalChainBottomDp])을 재산출하는 공통 입력이다.
      *
-     * DRAW 는 D7=A `verticalScroll` 착지로 이 대상 집합에서 제외됐다 — `InsertTab`/
-     * `LayoutTab` 계열과 함께 실코드에 `verticalScroll` 이 있어 압착 위험의 대상이 아니므로
-     * `null` 을 반환한다. 세로 예산 판정은 각 탭 **자신의** 체인으로만 한다(다른 탭의 최장
-     * 체인을 귀속시키면 badge 가 허위 정량을 부기하게 된다).
+     * [variant] → 탭 소스 파일명 사상은 else 없는 완전 `when`이다([stageMarkerClasses] 와
+     * 동형 구조 — 변형 추가 시 컴파일 실패로 사상 누락을 강제 검출한다). 탭 소스 파일이 없는
+     * 변형([ChromeStageVariant.LIBRARY]·[ChromeStageVariant.LIBRARY_EMPTY]·
+     * [ChromeStageVariant.OVERLAYS])은 `null` 로 사상해 membership 판정 대상 밖에 둔다.
+     * 사상된 파일명이 [NON_SCROLLING_TAB_SOURCE_FILES] 의 원소가 아니면 레코드를 적재하지
+     * 않고 `null` 을 반환한다 — 현재 이 집합은 공집합이라 어떤 변형도 레코드를 적재하지
+     * 않는다(HOME 적재 분기는 무스크롤 탭 재도입 대비로 존치된 도달 불가 경로다). 세로 예산
+     * 판정은 각 탭 **자신의** 체인으로만 한다(다른 탭의 최장 체인을 귀속시키면 badge 가
+     * 허위 정량을 부기하게 된다).
      */
     private fun nonScrollingTabRecords(variant: ChromeStageVariant): List<RowRecord>? {
+        val tabSourceFile: String? = when (variant) {
+            ChromeStageVariant.HOME_DEFAULT -> "HomeTab.kt"
+            ChromeStageVariant.DRAW_DEFAULT,
+            ChromeStageVariant.DRAW_HIGHLIGHTER,
+            ChromeStageVariant.DRAW_ERASER -> "DrawTab.kt"
+            ChromeStageVariant.INSERT_DEFAULT,
+            ChromeStageVariant.INSERT_SOLID_FILL,
+            ChromeStageVariant.INSERT_IMAGE_SELECTED -> "InsertTab.kt"
+            ChromeStageVariant.LAYOUT_DEFAULT,
+            ChromeStageVariant.LAYOUT_CUSTOM_MARGIN -> "LayoutTab.kt"
+            ChromeStageVariant.LIBRARY,
+            ChromeStageVariant.LIBRARY_EMPTY,
+            ChromeStageVariant.OVERLAYS -> null
+        }
+        if (tabSourceFile == null || tabSourceFile !in NON_SCROLLING_TAB_SOURCE_FILES) return null
         var records: List<RowRecord>? = null
-        when (variant) {
-            ChromeStageVariant.HOME_DEFAULT ->
-                homeTabContent(rowRecorderOut = { records = it.records })
-            else -> {}
+        if (tabSourceFile == "HomeTab.kt") {
+            homeTabContent(rowRecorderOut = { records = it.records })
         }
         return records
     }
