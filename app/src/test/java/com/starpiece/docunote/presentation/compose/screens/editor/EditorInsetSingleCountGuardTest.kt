@@ -215,9 +215,9 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
             .fetchSemanticsNodes()
         assertWithMessage("전제 — ToolbarPanel 탭 노드를 찾지 못했다 (우변 측정 불가)")
             .that(tabNodes).isNotEmpty()
-        // "TabRow 폭 = 패널 폭" 은 위 주석의 서술뿐이었다 — 탭 노드 union 폭을
-        // EditorScreen.kt 의 독립 리터럴(`.width(240.dp)`)과 직접 대조해 단언으로 승격한다.
-        // 어긋나면 우변 프록시 측정(탭 노드 최대 right)이 패널 우변을 대표하지 못한다는 뜻이다.
+        // 우변 프록시 측정의 전제 — 탭 노드 union 폭이 ToolbarPanel 폭(`EditorScreen.kt` 의
+        // ToolbarPanel 열 `.width(240.dp)`)과 같아야 마지막 탭 right 가 패널 우변을 대표한다.
+        // 독립 리터럴과 직접 대조해 그 전제를 단언으로 봉인한다.
         with(composeTestRule.density) {
             val tabRowWidthDp = (
                 tabNodes.maxOf { it.boundsInRoot.right } - tabNodes.minOf { it.boundsInRoot.left }

@@ -38,6 +38,10 @@ import org.robolectric.annotation.Config
  * (40.dp/10.dp/20.dp/30.dp)을 잇는 유일한 전제이므로, qualifiers 의 `mdpi` 가 실제로
  * density 1.0 을 만드는지 이 하네스에 봉인해 둔다. 이 단언이 실패하면 하네스 고장으로
  * 판정하고, 본 주입 단언(RED/FAIL)과 원인을 구분한다.
+ *
+ * 같은 밀도 전제는 [EditorInsetSingleCountGuardTest] 도 자기 안에서 단언한다 — 두 클래스는
+ * 각자의 `@Config` 를 자급하는 관계이고, 이 하네스의 밀도 단언은 주입 경로 자기진단의
+ * 원인 분리 축이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
