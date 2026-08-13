@@ -71,9 +71,11 @@ import java.io.OutputStream
  *
  * 64 는 M3 `TopAppBar` 표준 높이의 독립 리터럴이고, 1280 은 qualifiers 가 정한 root 크기다 —
  * 두 전제(root 1280dp × 1280dp, 밀도 1.0)를 단언으로 봉인해야 기대값 리터럴이 조용히 따라
- * 움직이지 않는다. root 크기는 이 클래스가, 밀도 1.0 은 [WindowInsetsInjectionProbeTest] 가
- * 봉인한다. 4변을 개별 단언으로 끊지 않고 편차를 모아 한 번에 보고하므로, 실패 시 어느 변이
- * 얼마나 어긋났는지가 한 번에 드러난다.
+ * 움직이지 않는다. 두 전제 모두 이 클래스가 자급하고(root 크기·밀도 1.0 단언), 밀도 1.0 은
+ * [WindowInsetsInjectionProbeTest] 도 별도로 봉인한다 — 본가드만 config 가 갈려도 하네스
+ * 고장(프로브 RED)과 무관하게 이 클래스 안에서 즉시 드러난다. TabRow 폭이 패널 폭과 같다는
+ * 우변 측정 전제도 같은 방식으로 단언 봉인한다. 4변을 개별 단언으로 끊지 않고 편차를 모아 한
+ * 번에 보고하므로, 실패 시 어느 변이 얼마나 어긋났는지가 한 번에 드러난다.
  *
  * # pre-fix RED 실측 (재현 절차)
  *
@@ -197,6 +199,13 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         assertWithMessage("전제 — root 높이가 qualifiers 가 정한 ${ROOT_SIZE_DP}dp 가 아니다")
             .that((rootBounds.bottom - rootBounds.top).value.toDouble())
             .isWithin(TOLERANCE_DP).of(ROOT_SIZE_DP)
+        // 밀도 전제는 WindowInsetsInjectionProbeTest 가 별도 클래스에서 봉인하지만, root 크기
+        // 전제(위 두 단언)와 대칭으로 이 클래스 자신도 자급한다 — 본가드 config 만 따로 바뀌어도
+        // (프로브는 GREEN 인 채) px 주입값과 dp 기대 리터럴을 잇는 전제가 이 클래스 안에서 감지된다.
+        assertWithMessage("전제 — 밀도가 1.0 이 아니다(qualifiers=mdpi) — px 주입 리터럴과 dp 기대값을" +
+            " 잇는 유일한 전제이며, 무너지면 4변 오라클 전체가 조용히 어긋난다")
+            .that(composeTestRule.density.density.toDouble())
+            .isWithin(0.0001).of(1.0)
 
         val panelBounds = composeTestRule.onAllNodes(thumbnailPanelMatcher)
             .fetchSemanticsNodes().first().boundsInRoot
@@ -206,6 +215,18 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
             .fetchSemanticsNodes()
         assertWithMessage("전제 — ToolbarPanel 탭 노드를 찾지 못했다 (우변 측정 불가)")
             .that(tabNodes).isNotEmpty()
+        // "TabRow 폭 = 패널 폭" 은 위 주석의 서술뿐이었다 — 탭 노드 union 폭을
+        // EditorScreen.kt 의 독립 리터럴(`.width(240.dp)`)과 직접 대조해 단언으로 승격한다.
+        // 어긋나면 우변 프록시 측정(탭 노드 최대 right)이 패널 우변을 대표하지 못한다는 뜻이다.
+        with(composeTestRule.density) {
+            val tabRowWidthDp = (
+                tabNodes.maxOf { it.boundsInRoot.right } - tabNodes.minOf { it.boundsInRoot.left }
+                ).toDp().value.toDouble()
+            assertWithMessage(
+                "전제 — TabRow 폭(${tabRowWidthDp}dp) 이 ToolbarPanel 폭(${TOOLBAR_PANEL_WIDTH_DP}dp)" +
+                    " 과 다르다 — 우변 프록시 측정(탭 노드 최대 right)이 패널 우변을 대표하지 못한다"
+            ).that(tabRowWidthDp).isWithin(TOLERANCE_DP).of(TOOLBAR_PANEL_WIDTH_DP)
+        }
 
         val deviations = mutableListOf<String>()
         with(composeTestRule.density) {
@@ -239,6 +260,9 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
         /** qualifiers `w1280dp-h1280dp` 가 정한 root 크기 — 기대값 리터럴의 기준면 고정용 전제. */
         private const val ROOT_SIZE_DP = 1280.0
+
+        /** ToolbarPanel 폭 — 독립 리터럴(`EditorScreen.kt` 의 ToolbarPanel 열 `.width(240.dp)`). */
+        private const val TOOLBAR_PANEL_WIDTH_DP = 240.0
 
         /** 레이아웃 정수화 여유 (밀도 1.0 에서 ±1px). 기대값 재유도에 쓰지 않는다. */
         private const val TOLERANCE_DP = 1.0

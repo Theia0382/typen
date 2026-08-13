@@ -25,9 +25,9 @@ import org.robolectric.annotation.Config
  * 같은 테스트 트리의 [EditorInsetSingleCountGuardTest] (실 `EditorScreenHost` 조립 + 인셋 주입
  * 4변 오라클) 가 딛고 선 하네스의 자기진단이다 — 주입 경로와 밀도 전제가 성립하는지만 잰다.
  *
- * 저장소에 `ViewCompat.dispatchApplyWindowInsets` 로 Compose 트리에 인셋을 주입한 선례가
- * 없어, 이 주입 경로가 Robolectric 환경에서 실제로 성립하는지(주입 → 리스너 발화 →
- * `WindowInsetsHolder` 상태 갱신 → Scaffold `paddingValues` 반영)를 여기서 먼저 실증한다.
+ * 이 클래스는 `ViewCompat.dispatchApplyWindowInsets` 로 Compose 트리에 인셋을 주입하는 경로가
+ * Robolectric 환경에서 실제로 성립하는지(주입 → 리스너 발화 → `WindowInsetsHolder` 상태 갱신 →
+ * Scaffold `paddingValues` 반영)를 격리해 실증한다.
  * `Scaffold`(topBar 없음)의 content 람다가 받는 `paddingValues` 4변이 주입 값과 일치하면
  * 본가드가 실 `EditorScreenHost` 조립 위에서 같은 경로에 의존해도 무방하다고 판정한다.
  *

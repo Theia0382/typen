@@ -140,9 +140,9 @@ internal object CssTypescaleLineHeightParser {
  * **계급 — 2급 성격(실기기 앵커 아님)**: 이 표는 생산측([DesignPreviewChromeMockupGenerator]
  * `EDITOR_PANEL_HEIGHT_DP` — 전고 − 상태바+AppBar 밴드)과 **동일 산식을 공유**하므로, 이 값을
  * 소비하는 판정 축(DS5b·EN-3 축②)은 "정합 대조"가 아니라 "정의 일치 확인"이다("생성기 private
- * 상수를 재유도하지 않는 독립 판정 기준 지위"는 파생 전환과 함께 소멸했다). 실기기 실측(280dpi
- * 931.43dp/420dpi 579.81dp)은 앱 결함(inset 이중 계상)을 포함하므로 이 표와 다르며, 그 차를
- * 정당성 판정에 쓰지 않는다 — 실기기 대조는 별도 축(V-M1″)이 전담한다.
+ * 상수를 재유도하지 않는 독립 판정 기준 지위"는 파생 전환과 함께 소멸했다). 인셋 이중 계상이
+ * 해소된 이후의 실기기 실측(280dpi 961.714dp/420dpi 609.905dp — 패널 top 실측치와 bottom 인셋
+ * 0 실측으로 산출)은 이 표와 정확히 일치한다 — 실기기 대조는 별도 축(V-M1″)이 전담한다.
  */
 internal val EDITOR_PANEL_HEIGHT_DP_TABLE: Map<Int, Double> =
     DesignPreviewProfile.DISPLAY_PROFILES.associate { profile ->
