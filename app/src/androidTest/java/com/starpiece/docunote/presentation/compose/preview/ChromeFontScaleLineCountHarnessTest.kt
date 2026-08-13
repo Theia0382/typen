@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -210,11 +211,13 @@ import kotlin.math.abs
  * 노드에서 병행 채취한다. `size` 는 일반적으로 표시 여부와 무관하지만, 조회 노드가 뷰포트
  * 스크롤 가시 영역 밖이면 0 이하로 측정될 수 있다는 사실이 실기기 재현으로 확인됐다 — [rt1]
  * 은 `ToolbarPanel` 과 [BoxHeightAxisProbe] 가 동거 stacked 호스팅돼 fs 확대 시 뒤이은 sp
- * 슬롯이 밀려날 수 있고, [group1] 의 `DrawTab` 다중 줄 후보 행도 같은 위험을 공유한다. 두
- * 두 컴포지션의 스크롤 소유자는 비대칭이다 — [rt1] 은 fixture 쪽 `Column` 이 `verticalScroll`
- * 로 감싸고, [group1] 은 `DrawTab` 이 D7=A 로 보유한 **자체 내부 스크롤**이 그 역할을 한다
- * (fixture 는 폭만 지정한다). 어느 쪽이든 [boxHeightPxOfText]/[boxHeightPxOfTag] 가
- * `performScrollTo()` → `assertIsDisplayed()` → 측정값 0 이하 배제 순서로 동형 가드한다.
+ * 슬롯이 밀려날 수 있고, [group1] 의 `DrawTab` 다중 줄 후보 행도 같은 위험을 공유한다.
+ * [rt1] 은 `ToolbarPanel` 내부 탭 콘텐츠 자신의 스크롤(각 탭 루트 `verticalScroll`)과 외곽
+ * probe 도달성 스크롤(fixture 쪽 `Column`)이 중첩 호스팅되는 구조다 — 후자가 자식에게
+ * 내려보내는 무한 maxHeight 를 흡수하도록 `ToolbarPanel` 은 유계 높이를 받는다. [group1] 은
+ * `DrawTab` 이 D7=A 로 보유한 **자체 내부 스크롤**이 같은 역할을 한다(fixture 는 폭만
+ * 지정한다). 어느 쪽이든 [boxHeightPxOfText]/[boxHeightPxOfTag] 가 `performScrollTo()` →
+ * `assertIsDisplayed()` → 측정값 0 이하 배제 순서로 동형 가드한다.
  *
  * # 그리드 행 수 계측 축
  *
@@ -322,7 +325,7 @@ class ChromeFontScaleLineCountHarnessTest {
                         onInputModeChanged = {},
                         onPenConfigChanged = {},
                         onFocusClaimChanged = {},
-                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
+                        modifier = Modifier.width(FIXTURE_WIDTH_DP.dp).height(FIXTURE_HEIGHT_DP.dp)
                     )
                     PositiveControlNode(RT1_POSITIVE_CONTROL_TAG)
                     BoxHeightAxisProbe()
@@ -411,6 +414,10 @@ class ChromeFontScaleLineCountHarnessTest {
                             // DrawTab 은 이제 InsertTab.kt/LayoutTab.kt 와 동형으로 자신의 루트
                             // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:119) —
                             // fixture 에서 별도 verticalScroll 을 이어붙이던 특례는 소멸했다.
+                            // group1 의 외곽 Column(:394)은 verticalScroll 을 씌우지 않아 무한
+                            // maxHeight 가 전파되지 않으므로 이 modifier 는 폭만 지정한다([rt1]
+                            // 은 외곽 probe 도달성 스크롤이 무한 maxHeight 를 내려보내 유계
+                            // 높이가 별도로 필요하다 — rt1 KDoc 참조).
                             modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                         )
                         Group1Tab.LAYOUT -> LayoutTab(
@@ -640,9 +647,11 @@ class ChromeFontScaleLineCountHarnessTest {
      *
      * 이 헬퍼가 조회하는 두 행(`draw.switch0.subtitle`/`draw.switch4.subtitle`)은 `group1` 이
      * 호스팅하는 `DrawTab` 소속이다 — `DrawTab` 은 D7=A 로 자체 내부
-     * `verticalScroll`(`DrawTab.kt:119`)을 보유하므로 `group1` fixture 는 폭만 지정하고
-     * 스크롤 가시화는 그 내부 스크롤과 `performScrollTo()` 가 담당한다(fixture 이중 래핑
-     * 특례는 해소됐다).
+     * `verticalScroll`(`DrawTab.kt:119`)을 보유하고 `group1` 의 외곽 `Column`(:394)은 별도
+     * `verticalScroll` 을 씌우지 않아 무한 maxHeight 가 전파되지 않으므로 `group1` fixture 는
+     * 폭만 지정한다(`rt1` 은 외곽 probe 도달성 `verticalScroll` 이 있어 `ToolbarPanel` 에
+     * 유계 높이가 별도로 필요하다). 스크롤 가시화는 `DrawTab` 내부 스크롤과
+     * `performScrollTo()` 가 담당한다(fixture 이중 래핑 특례는 해소됐다).
      * `size` 는 [SemanticsNode.boundsInRoot] 와 달리 `NodeCoordinator.isAttached` 를 확인하지
      * 않아 일반적으로 표시 여부와 무관하지만, 노드가 스크롤 가시 영역 밖이면 그 스크롤 가능
      * 컴포저블 자신의 배치 처리 경로에 따라 0으로 측정될 수 있다는 사실이 실기기 재현으로
@@ -900,6 +909,13 @@ class ChromeFontScaleLineCountHarnessTest {
          * 가 이 값을 test 소스셋 상수와 대조한다.
          */
         private const val FIXTURE_WIDTH_DP: Double = 240.0
+
+        /**
+         * fixture 국소 유계 높이 — 실 앱 호스트가 유계 높이를 주는 사실만 재현한다(`EditorScreen`
+         * 은 `.fillMaxHeight()`). **예산 표 미러가 아니며** 어떤 판정 기준값도 아니다. 240dp 폭
+         * 프리뷰 관례값(600)과 동일 리터럴이다.
+         */
+        private const val FIXTURE_HEIGHT_DP: Double = 600.0
 
         /** fs 토큰(×100 정수) — `DesignPreviewProfile.FONT_SCALES` 파생값과 동형(손전사). */
         private val FS_TOKENS = listOf(80, 90, 100, 108, 115, 130, 150, 170, 200)
