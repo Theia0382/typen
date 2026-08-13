@@ -1,0 +1,98 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import android.content.Context
+import android.view.View
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Scaffold
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * `EditorScreenHost`/`EditorScreen` 의 중첩 Scaffold systemBars 인셋 이중 계상 회귀 가드
+ * (`EditorInsetSingleCountGuardTest`, 별도 Stage)의 성립 여부를 결정하는 하네스 자기진단
+ * 스파이크다.
+ *
+ * 저장소에 `ViewCompat.dispatchApplyWindowInsets` 로 Compose 트리에 인셋을 주입한 선례가
+ * 없어, 이 주입 경로가 Robolectric 환경에서 실제로 성립하는지(주입 → 리스너 발화 →
+ * `WindowInsetsHolder` 상태 갱신 → Scaffold `paddingValues` 반영)를 여기서 먼저 실증한다.
+ * `Scaffold`(topBar 없음)의 content 람다가 받는 `paddingValues` 4변이 주입 값과 일치하면
+ * 본가드가 실 `EditorScreenHost` 조립 위에서 같은 경로에 의존해도 무방하다고 판정한다.
+ *
+ * 밀도 전제 단언은 별도 테스트로 둔다 — px 로 주입한 리터럴(40/10/20/30)과 dp 기대값
+ * (40.dp/10.dp/20.dp/30.dp)을 잇는 유일한 전제이므로, qualifiers 의 `mdpi` 가 실제로
+ * density 1.0 을 만드는지 이 하네스에 봉인해 둔다. 이 단언이 실패하면 하네스 고장으로
+ * 판정하고, 본 주입 단언(RED/FAIL)과 원인을 구분한다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+class WindowInsetsInjectionProbeTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    /** 주입 인셋 4변 — statusBars top=40px, navigationBars left=10 / right=20 / bottom=30px. */
+    private fun buildInjectedInsets(): WindowInsetsCompat =
+        WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
+            .build()
+
+    @Test
+    fun `밀도 전제 — mdpi qualifiers 는 density 1_0 을 만든다`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val density = Density(context).density
+
+        assertWithMessage(
+            "qualifiers=mdpi 전제가 성립하지 않는다 — px 주입 리터럴과 dp 기대값을 잇는 " +
+                "유일한 전제가 무너지면 본가드 4변 오라클 전체가 조용히 어긋난다"
+        ).that(density.toDouble()).isWithin(0.0001).of(1.0)
+    }
+
+    @Test
+    fun `주입된 4변 비대칭 systemBars 인셋이 맨 Scaffold paddingValues 에 반영된다`() {
+        lateinit var capturedView: View
+        var latestPadding: PaddingValues = PaddingValues()
+
+        composeTestRule.setContent {
+            capturedView = LocalView.current
+            Scaffold { innerPadding -> latestPadding = innerPadding }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(capturedView, buildInjectedInsets())
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "주입 top(40px) 이 Scaffold paddingValues.calculateTopPadding() 에 반영되지 않았다 " +
+                "— 인셋 주입 경로가 이 하네스에서 성립하지 않는다"
+        ).that(latestPadding.calculateTopPadding()).isEqualTo(40.dp)
+
+        assertWithMessage(
+            "주입 left(10px) 이 Scaffold paddingValues.calculateLeftPadding(Ltr) 에 반영되지 않았다"
+        ).that(latestPadding.calculateLeftPadding(LayoutDirection.Ltr)).isEqualTo(10.dp)
+
+        assertWithMessage(
+            "주입 right(20px) 이 Scaffold paddingValues.calculateRightPadding(Ltr) 에 반영되지 않았다"
+        ).that(latestPadding.calculateRightPadding(LayoutDirection.Ltr)).isEqualTo(20.dp)
+
+        assertWithMessage(
+            "주입 bottom(30px) 이 Scaffold paddingValues.calculateBottomPadding() 에 반영되지 않았다"
+        ).that(latestPadding.calculateBottomPadding()).isEqualTo(30.dp)
+    }
+}
