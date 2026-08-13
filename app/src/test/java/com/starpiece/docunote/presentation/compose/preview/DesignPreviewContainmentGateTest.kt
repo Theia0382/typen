@@ -38,7 +38,10 @@ import org.robolectric.annotation.Config
  * 이 규칙을 탄다. 단 CT-3 의 anchor 검사는 하한(≥ 0)뿐 아니라 **기점 상한**(top ≤ parent 높이,
  * 실효y ≤ 프레임 높이)도 포함한다 — 명시 height 가 없는 박스가 부모/프레임 아래로 통째로
  * 밀려나 전량 클립되는 결함(기점 자체가 밖)은 길이 없이도 판정 가능하므로 생략 대상이 아니다.
- * 명시 치수가 없는 축에서 생략되는 것은 "anchor+길이" 형 상한뿐이다. 이 한계는 in-flow 콘텐츠
+ * 명시 치수가 없는 축에서 생략되는 것은 "anchor+길이" 형 상한뿐이다. 단 `chrome-toolbar` 하위
+ * 박스는 스크롤 보유 탭 면제([SCROLLING_TAB_STAGE_MARKERS] 절 참조)로 세로 상한 축(기점 상한
+ * 포함)에서 제외되며, 현행 산출물에서 `chrome-toolbar` 를 보유하는 스테이지는 탭 4종뿐이라 이
+ * 축의 검사 대상은 그 서브트리에서 공집합이다. 이 한계는 in-flow 콘텐츠
  * ([PreviewHtmlBoxParser] 의 positioned 판별 KDoc)의 자연 연장이다 — 명시 치수가 없는 축은
  * 애초에 이 게이트가 다룰 수치 자체가 없다.
  *
@@ -174,7 +177,10 @@ class DesignPreviewContainmentGateTest : BaseTest() {
          * 탭 마커 토큰 — [SCROLLING_TAB_SOURCE_FILES](정의처, 앱 main 의 스크롤 보유 탭 소스
          * 집합)에서 `"stage--tab-" + 파일명.removeSuffix("Tab.kt").lowercase()` 로 지역
          * 파생한다. 마커 토큰 문자열 자체는 생성기가 emit 하는 채널 어휘라 이 정의처는 보유하지
-         * 않는다 — 이 파생식이 채널 어휘와의 1:1 등식을 구조적으로 보장한다.
+         * 않는다 — 이 파생식은 파일명↔토큰 사상을 한 곳으로 모으는 것까지만 하고, 채널 어휘와의
+         * 실등식은 emit 측 계수 pin([DesignPreviewChromeMockupGeneratorTest] 의 `stage--tab-*`
+         * 스테이지 계수 단언)이 봉인한다 — 생산 정본([DesignPreviewChromeMockupGenerator]
+         * `stageMarkerClasses` 의 손작성 완전 `when`)에서 토큰이 개명되면 그 pin 이 RED 가 된다.
          *
          * 4탭(HOME 포함) 전건이 대상이다 — 4탭 모두 실 앱 소스에 `verticalScroll` 이 있다는
          * 사실은 [ToolbarTabVerticalScrollGateTest](전수 스윕)와 이 파일의 force-text 가드가
@@ -190,12 +196,14 @@ class DesignPreviewContainmentGateTest : BaseTest() {
          * 이중 기록된다.
          *
          * 면제를 밀도 목록으로 인코딩하지 않는 이유 — 밀도 목록은 "스크롤 보유 탭"이라는 근본
-         * 술어를 밀도로 간접 재부호화한 대리 표현이라 예산이 움직일 때마다 근본 술어와 독립적으로
-         * 표류한다. 과거 실측이 그 표류를 그대로 보여 줬다: 280dpi INSERT_SOLID_FILL 의 실
-         * 콘텐츠 종단(`chrome-swatch` 하단 979.492dp = 채우기 스와치 행 top 943.492dp
-         * (CY8 pin) + swatch 36dp)은 그 밀도의 예산(961.714dp)을 넘었는데, 밀도 목록형 면제에는
-         * 280 이 들어 있지 않았다. 탭 정체성을 직접 술어로 삼으면 이 표류가 구조적으로
-         * 불가능해진다 — 술어가 구체적 수치에 의존하지 않기 때문이다.
+         * 술어를 밀도로 간접 재부호화한 대리 표현이라 기하·예산이 움직일 때마다 근본 술어와
+         * 독립적으로 표류한다. 같은 측정점 하나의 이동이 그 표류를 그대로 보여 준다 — 280dpi
+         * INSERT_SOLID_FILL 의 채우기 스와치 행 top 은 탭 밴드 재캡처 이전 기하에서 943.492dp
+         * (`chrome-swatch` 하단 = + swatch 36dp = 979.492dp)여서 그 밀도의 예산(961.714dp)을
+         * 넘었는데 밀도 목록형 면제에는 280 이 들어 있지 않았고, 재캡처 이후 현행 pin
+         * (912.632dp — [ChromeControlDimensionParityTest] CY8)에서는 하단이 948.632dp 로 같은
+         * 예산을 넘지 않는다. 밀도 목록이라면 이 이동마다 목록을 재편집해야 하지만 탭 정체성을
+         * 직접 술어로 삼으면 그럴 필요가 없다 — 술어가 구체적 수치에 의존하지 않기 때문이다.
          */
         private val SCROLLING_TAB_STAGE_MARKERS: Set<String> =
             SCROLLING_TAB_SOURCE_FILES

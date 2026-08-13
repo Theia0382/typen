@@ -312,6 +312,8 @@ class ChromeFontScaleLineCountHarnessTest {
                 // BoxHeightAxisProbe 슬롯이 뷰포트 밖으로 밀릴 수 있다 — verticalScroll 로
                 // 감싸 그 슬롯이 항상 스크롤로 가시 영역에 도달 가능하도록 한다
                 // (boxHeightPxOfTag 가 performScrollTo() 로 실제 가시 영역에 끌어온다).
+                // 그 외곽 스크롤이 내려보내는 무한 maxHeight 때문에 패널 자신은 유계 높이를
+                // 받아야 한다(FIXTURE_HEIGHT_DP — 이 함수 KDoc 참조).
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     ToolbarPanel(
                         formattingState = FormattingViewState(),
@@ -414,7 +416,7 @@ class ChromeFontScaleLineCountHarnessTest {
                             // DrawTab 은 이제 InsertTab.kt/LayoutTab.kt 와 동형으로 자신의 루트
                             // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:119) —
                             // fixture 에서 별도 verticalScroll 을 이어붙이던 특례는 소멸했다.
-                            // group1 의 외곽 Column(:394)은 verticalScroll 을 씌우지 않아 무한
+                            // group1 의 외곽 Column(:399)은 verticalScroll 을 씌우지 않아 무한
                             // maxHeight 가 전파되지 않으므로 이 modifier 는 폭만 지정한다([rt1]
                             // 은 외곽 probe 도달성 스크롤이 무한 maxHeight 를 내려보내 유계
                             // 높이가 별도로 필요하다 — rt1 KDoc 참조).
@@ -647,7 +649,7 @@ class ChromeFontScaleLineCountHarnessTest {
      *
      * 이 헬퍼가 조회하는 두 행(`draw.switch0.subtitle`/`draw.switch4.subtitle`)은 `group1` 이
      * 호스팅하는 `DrawTab` 소속이다 — `DrawTab` 은 D7=A 로 자체 내부
-     * `verticalScroll`(`DrawTab.kt:119`)을 보유하고 `group1` 의 외곽 `Column`(:394)은 별도
+     * `verticalScroll`(`DrawTab.kt:119`)을 보유하고 `group1` 의 외곽 `Column`(:399)은 별도
      * `verticalScroll` 을 씌우지 않아 무한 maxHeight 가 전파되지 않으므로 `group1` fixture 는
      * 폭만 지정한다(`rt1` 은 외곽 probe 도달성 `verticalScroll` 이 있어 `ToolbarPanel` 에
      * 유계 높이가 별도로 필요하다). 스크롤 가시화는 `DrawTab` 내부 스크롤과

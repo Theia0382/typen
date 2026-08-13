@@ -208,10 +208,11 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
      * 5밀도에서 badge 기본 문면이 "`{변형 라벨} — {D}dpi`" 로 **개방** 됨(뒤 문자가 `</div>`
      * 든 fs 부기 `<span>` 이든 무관) pin 한다 — 대상이 비었으므로 어떤 변형도 자체 체인 초과로
      * 세로 예산 부기를 가질 수 없다는 사실의 파생 기대다(`base` 문면이 전 변형 공통임은
-     * `badgeTextFor` 구조가 보증한다). 대표로, HOME(~512dp)/DRAW(~544dp 이하) 자체 콘텐츠
-     * 체인은 최소 Editor 패널 예산(420dpi 609.905dp)보다 작아 어느 밀도에서도 fs=1.0 세로
-     * 예산을 넘지 않는다 — 다른 탭(INSERT ~906dp)의 최장 체인을 이 탭들에 귀속시킨 초과 부기는
-     * 여전히 허위 정량이므로 금지된다. 무스크롤 탭이 재도입되면 공집합 실단언이 먼저 RED 로
+     * `badgeTextFor` 구조가 보증한다). 대표로, HOME/DRAW 자체 콘텐츠 체인은 최소 Editor 패널
+     * 예산(420dpi 609.905dp)보다 작아 어느 밀도에서도 fs=1.0 세로 예산을 넘지 않는다(HOME 은
+     * fs=2.0·420dpi 에서도 [HOME_DEFAULT_FS200_CHAIN_BOTTOM_DP] 로 그 예산 미만이며,
+     * `naturalChainBottomDp` 는 fs 단조 비감소다) — 다른 탭(INSERT 계열)의 최장 체인을 이
+     * 탭들에 귀속시킨 초과 부기는 여전히 허위 정량이므로 금지된다. 무스크롤 탭이 재도입되면 공집합 실단언이 먼저 RED 로
      * 재확인을 강제한다.
      */
     @Test

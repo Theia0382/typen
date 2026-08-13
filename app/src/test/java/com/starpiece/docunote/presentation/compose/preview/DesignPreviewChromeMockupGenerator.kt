@@ -192,7 +192,10 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
      * [ChromeStageVariant.OVERLAYS])은 `null` 로 사상해 membership 판정 대상 밖에 둔다.
      * 사상된 파일명이 [NON_SCROLLING_TAB_SOURCE_FILES] 의 원소가 아니면 레코드를 적재하지
      * 않고 `null` 을 반환한다 — 현재 이 집합은 공집합이라 어떤 변형도 레코드를 적재하지
-     * 않는다(HOME 적재 분기는 무스크롤 탭 재도입 대비로 존치된 도달 불가 경로다). 세로 예산
+     * 않는다(HOME 적재 분기는 무스크롤 탭 재도입 대비로 존치된 도달 불가 경로다). 적재 분기의
+     * 판별 기준은 [variant] 자신이다 — 파일명 리터럴은 위 사상 한 곳에만 두어 사상과 분기가
+     * 각자 리터럴을 보유하며 어긋나는 drift 를 없앤다. 적재기는 HOME 변형 하나만 존재하므로
+     * 다른 탭이 무스크롤로 재도입되면 그 탭의 적재기를 함께 신설해야 한다. 세로 예산
      * 판정은 각 탭 **자신의** 체인으로만 한다(다른 탭의 최장 체인을 귀속시키면 badge 가
      * 허위 정량을 부기하게 된다).
      */
@@ -213,7 +216,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
         }
         if (tabSourceFile == null || tabSourceFile !in NON_SCROLLING_TAB_SOURCE_FILES) return null
         var records: List<RowRecord>? = null
-        if (tabSourceFile == "HomeTab.kt") {
+        if (variant == ChromeStageVariant.HOME_DEFAULT) {
             homeTabContent(rowRecorderOut = { records = it.records })
         }
         return records

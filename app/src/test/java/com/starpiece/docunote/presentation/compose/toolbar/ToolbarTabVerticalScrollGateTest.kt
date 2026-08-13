@@ -9,6 +9,10 @@ import java.io.File
  * 4탭(HOME/DRAW/INSERT/LAYOUT) 소스 전수에 대한 세로 스크롤 대칭 sweep 게이트 — 채널
  * (preview 테스트·게이트) 밖의 앱 구조 테스트다. 채널 순증 금지 규율의 대상이 아니다.
  *
+ * 그 지위의 근거: 이 게이트는 채널 산출물(`index.html`·chrome 미러)의 판정 정밀도를 전혀
+ * 다루지 않고 앱 main 소스의 4탭 대칭만 판정하며, 채널 안에 추가하는 장치가 0 이다(판정
+ * 술어의 정의처·구조 테스트·이 게이트 전건이 채널 밖에 놓인다).
+ *
  * `TOOLBAR_TAB_SOURCE_FILES`(정의처) 를 유일한 우주로 삼아 main 전역을 walk 해 그 우주가
  * 조용히 협소해지지 않도록 pin 하고(우주 폐쇄), 그 우주 전체가 `verticalScroll` 조상을
  * 갖는다는 계약(editor Spec §19)을 소스 텍스트 축에서 force-text 로 검사한다.
@@ -18,13 +22,17 @@ import java.io.File
  */
 class ToolbarTabVerticalScrollGateTest {
 
-    private val mainSourceRoot = File("src/main/java/com/starpiece/docunote/")
+    private val mainSourceRoot = File(TOOLBAR_TAB_SOURCE_ROOT)
 
-    private val toolbarPanelFile = File(
-        "src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt"
-    )
+    private val toolbarPanelFile = File(TOOLBAR_TAB_SOURCE_DIR + "ToolbarPanel.kt")
 
     private val verticalScrollRegex = Regex("""\.verticalScroll\(""")
+
+    /** 행 선두 `@Preview` 애노테이션 — 괄호 유무 무관, 인자군은 캡처 1. 행 선두 고정이 KDoc·
+     *  주석 안의 `@Preview` 언급을 배제하고, 경계 lookahead 가 `@PreviewParameter` 류 동접두
+     *  애노테이션을 배제한다. */
+    private val previewAnnotationRegex =
+        Regex("""(?m)^[ \t]*@Preview(?![A-Za-z0-9_])(?:\(([^)]*)\))?""")
 
     /**
      * 우주 폐쇄 pin — walk 루트는 main 전역이다(`screens/` 만 walk 하면 협소해 폐쇄가 새어
@@ -115,38 +123,89 @@ class ToolbarTabVerticalScrollGateTest {
     }
 
     /**
-     * 프리뷰 유계 높이 축 (Spec §19 항 3 의 집행 가드) — 각 탭 소스 파일에서 `@Preview(...)`
-     * 애노테이션과 그 뒤 함수 본문을 짝지어, 본문이 그 파일의 탭 컴포저블을 호출하는 프리뷰는
-     * `heightDp` 를 보유해야 한다고 단언한다. 탭을 호스팅하지 않는 하위 컴포넌트 프리뷰
-     * (예: `HomeTab.kt` 의 `FontSizeDropdownPreview`)는 파일명 파생 구조상 대상 밖이다 —
+     * 프리뷰 애노테이션 정규식 자기검증 — 프로덕션과 동일 인스턴스로 positive/negative 를
+     * 대조한다. 행 선두 고정과 경계 lookahead 가 무력화되면(주석 언급·동접두 애노테이션을
+     * 다시 매치하기 시작하면) 유계 높이 축이 무관한 블록을 짝지어 오판정한다.
+     */
+    @Test
+    fun `preview annotation regex matches only line-leading preview annotations`() {
+        val argsOf = { source: String ->
+            previewAnnotationRegex.find(source)?.groupValues?.get(1)
+        }
+
+        assertThat(argsOf("@Preview(showBackground = true, widthDp = 240, heightDp = 600)"))
+            .isEqualTo("showBackground = true, widthDp = 240, heightDp = 600")
+        assertThat(argsOf("    @Preview")).isEqualTo("")
+        assertThat(argsOf("\n@Preview(widthDp = 240)\n@Composable\nfun P() {}"))
+            .isEqualTo("widthDp = 240")
+
+        assertThat(previewAnnotationRegex.containsMatchIn(" * 기본값 의미론은 `@Preview` 와 함께"))
+            .isFalse()
+        assertThat(previewAnnotationRegex.containsMatchIn("// @Preview 는 사용하지 않는다"))
+            .isFalse()
+        assertThat(previewAnnotationRegex.containsMatchIn("    @PreviewParameter(Provider::class)"))
+            .isFalse()
+    }
+
+    /**
+     * 프리뷰 유계 높이 축 (editor Spec §19.3 의 집행 가드) — `@Preview` 애노테이션과 그 뒤
+     * 함수 본문을 짝지어, 본문이 그 파일의 호스팅 컴포저블을 호출하는 프리뷰는 `heightDp` 를
+     * 보유해야 한다고 단언한다.
+     *
+     * 검사 우주는 4탭 소스 4파일 + 호스트 `ToolbarPanel.kt` 다 — 호스트 프리뷰는
+     * `ToolbarPanel(` 호출로 4탭 전건을 간접 호스팅하므로 거기서 `heightDp` 가 빠지면 같은
+     * hard-throw 가 되살아난다. 탭/패널을 호스팅하지 않는 하위 컴포넌트 프리뷰(예:
+     * `HomeTab.kt` 의 `FontSizeDropdownPreview`)는 파일명 파생 구조상 대상 밖이다 —
      * denylist 가 아니다.
+     *
+     * 애노테이션 파싱 규약과 잔여 한계(은폐 금지):
+     * - `@Preview` 는 괄호 유무 무관하게 매치한다 — 괄호 없는 형태는 `heightDp` 미보유 위반이다.
+     * - 매치는 **행 선두**(들여쓰기 허용) 고정이다. KDoc·주석이 언급하는 `@Preview` 는 배제되고,
+     *   그 대가로 한 행에 다른 요소 뒤에 붙은 애노테이션은 검사에서 빠진다.
+     * - 연속 `@Preview` 군(stacked)은 한 블록으로 묶어 뒤따르는 같은 함수 본문과 짝짓는다.
+     *   묶지 않으면 앞 애노테이션의 블록이 공백이라 호스팅 판정을 조용히 빠져나간다.
+     * - 애노테이션 인자에 중첩 괄호가 들어오면 인자 추출이 그 지점에서 끊긴다 — 그때 판정은
+     *   위반 쪽으로 기울어 loud RED 가 되므로 조용한 통과로는 퇴화하지 않는다.
      */
     @Test
     fun `every preview hosting a tab composable declares a bounded heightDp`() {
-        val previewAnnotationRegex = Regex("""@Preview\(([^)]*)\)""")
+        val targets: List<Pair<File, String>> =
+            TOOLBAR_TAB_SOURCE_FILES.map { fileName ->
+                File(TOOLBAR_TAB_SOURCE_PATHS.getValue(fileName)) to
+                    "${toolbarTabComposableName(fileName)}("
+            } + (toolbarPanelFile to "${toolbarPanelFile.nameWithoutExtension}(")
 
         val violations = mutableListOf<String>()
-        TOOLBAR_TAB_SOURCE_FILES.forEach { fileName ->
-            val path = TOOLBAR_TAB_SOURCE_PATHS.getValue(fileName)
-            val text = File(path).readText()
-            val composableName = toolbarTabComposableName(fileName)
-            val callMarker = "$composableName("
-
+        targets.forEach { (file, callMarker) ->
+            val text = file.readText()
             val matches = previewAnnotationRegex.findAll(text).toList()
-            matches.forEachIndexed { index, match ->
-                val blockEnd = if (index + 1 < matches.size) matches[index + 1].range.first else text.length
-                val block = text.substring(match.range.last + 1, blockEnd)
-                val hostsTabComposable = block.contains(callMarker)
-                val declaresHeightDp = match.groupValues[1].contains("heightDp")
-                if (hostsTabComposable && !declaresHeightDp) {
-                    violations += "$fileName: \"${match.value}\" 다음 프리뷰가 $composableName 을 호출하지만 heightDp 미보유"
+
+            val annotationGroups = mutableListOf<MutableList<MatchResult>>()
+            matches.forEach { match ->
+                val previous = annotationGroups.lastOrNull()?.last()
+                val contiguous = previous != null &&
+                    text.substring(previous.range.last + 1, match.range.first).isBlank()
+                if (contiguous) annotationGroups.last() += match else annotationGroups += mutableListOf(match)
+            }
+
+            annotationGroups.forEachIndexed { index, group ->
+                val blockEnd = if (index + 1 < annotationGroups.size) {
+                    annotationGroups[index + 1].first().range.first
+                } else {
+                    text.length
+                }
+                val block = text.substring(group.last().range.last + 1, blockEnd)
+                if (!block.contains(callMarker)) return@forEachIndexed
+                group.filterNot { it.groupValues[1].contains("heightDp") }.forEach { match ->
+                    violations += "${file.name}: \"${match.value.trim()}\" 다음 프리뷰가 " +
+                        "$callMarker 을 호출하지만 heightDp 미보유"
                 }
             }
         }
 
         assertWithMessage(
-            "탭 컴포저블을 호스팅하면서 heightDp 를 선언하지 않은 프리뷰: $violations " +
-                "— verticalScroll 은 무한 maxHeight 측정에서 예외를 던진다(editor Spec §19 항 3)"
+            "탭/패널을 호스팅하면서 heightDp 를 선언하지 않은 프리뷰: $violations " +
+                "— verticalScroll 은 무한 maxHeight 측정에서 예외를 던진다(editor Spec §19.3)"
         ).that(violations).isEmpty()
     }
 }

@@ -87,6 +87,10 @@ class HomeTabScrollStructureTest : BaseTest() {
      * 유래값(체인 ~544dp 압착 재현 창)으로 HOME 에 전용할 수 없으므로 이 실측을 근거로 그보다
      * 명확히 낮은 300dp 를 채택한다(초과분 ~170dp — 2dp 여유였던 DRAW 값의 항진 위험을 회피).
      *
+     * ⓞ 활성 `fontScale` 단언 — 메서드 레벨 `@Config(fontScale = 2.0f)` 이 실제로 적용됐는지
+     * 먼저 고정한다. 미적용(fs1.0)이어도 fs1.0 HOME 콘텐츠가 이 유계 뷰포트를 여전히 초과해
+     * ①②③ 이 전건 통과하므로, 이 단언이 없으면 테스트 이름·fixture 산정 근거가 주장하는
+     * fs2.0 이 봉인되지 않은 채 조용히 퇴화한다.
      * ① 스크롤 범위 pre-condition — `VerticalScrollAxisRange.maxValue > 0` 실단언. 스크롤
      * 조상 자체가 없으면 `fetchSemanticsNode()` 가 노드를 찾지 못해 여기서 먼저 실패한다.
      * ② pre-scroll 비표시 단언 — 스크롤 조작 전 말단 노드가 `assertIsNotDisplayed()` 여야
@@ -99,6 +103,11 @@ class HomeTabScrollStructureTest : BaseTest() {
     @Test
     fun `HomeTab scroll reaches the trailing text color palette trigger at fs 2_0`() {
         setHomeTab(modifier = Modifier.width(240.dp).height(FIXTURE_HEIGHT_DP))
+
+        assertWithMessage(
+            "도달성 축의 활성 fontScale 이 ${EXPECTED_FONT_SCALE} 이 아니다 — " +
+                "메서드 레벨 @Config(fontScale) 이 적용되지 않았다"
+        ).that(composeRule.density.fontScale).isEqualTo(EXPECTED_FONT_SCALE)
 
         val scrollAxisNode = composeRule.onNode(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
@@ -121,6 +130,9 @@ class HomeTabScrollStructureTest : BaseTest() {
     private companion object {
         /** 도달성 fixture 높이 — Step 1.2 실측(fs2.0 전고 ≈470dp)보다 명확히 낮은 값. */
         private val FIXTURE_HEIGHT_DP = 300.dp
+
+        /** 도달성 축의 메서드 레벨 `@Config(fontScale)` 과 같은 리터럴 — 활성값 봉인용. */
+        private const val EXPECTED_FONT_SCALE = 2.0f
 
         /** `ToolbarDimens.SwatchTouchSlot` 실측 리터럴(48dp) — `ColorPaletteSelectorTest.kt`
          *  에 동일 값이 이미 pin 돼 있다(산식 재유도가 아니라 실측 리터럴 재사용). */
