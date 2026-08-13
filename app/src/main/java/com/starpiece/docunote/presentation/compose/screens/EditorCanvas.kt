@@ -959,8 +959,11 @@ fun EditorCanvas(
         // / `viewportSize` 는 snapshot state 이므로, zoom / pan 시 anchor 가 자동 재산출된다.
         //
         // ## Popup 은 graphicsLayer 영역 밖 (outer Box 직접 자식)
-        // anchor 가 이미 screen px 로 환산된 절대 좌표이므로 Popup 을 graphicsLayer transform 밖
-        // (outer Box) 에 둔다 — transform 이중 적용 차단 (EditorInputLayer 와 동일 배치 원칙).
+        // anchor 는 viewport-local px([InputCoordinateResolver.pageLocalEmuToScreenPx] 산출값)이며,
+        // window 변환 없이 그대로 Popup 위치로 소비된다 — 이 때문에 원점 오차(세로 = 밴드
+        // [상태바 인셋 + AppBar 64dp], 가로 = 썸네일 패널 120dp)가 존재한다. Popup 은 이 오차와
+        // 무관하게 graphicsLayer transform 밖 (outer Box) 에 둔다 — transform 이중 적용 차단
+        // (EditorInputLayer 와 동일 배치 원칙).
         //
         // 액션 (event up) 은 EditorScreen hub 로 위임한다 — 삭제는 [onSelectedElementDelete],
         // 자르기는 [onSelectedElementCrop] (dispatch 직접 호출 금지). 목록은 활성 신호의 element
