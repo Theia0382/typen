@@ -22,15 +22,17 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * `EditorScreenHost`/`EditorScreen` 의 중첩 Scaffold systemBars 인셋 이중 계상 회귀 가드
- * (`EditorInsetSingleCountGuardTest`, 별도 Stage)의 성립 여부를 결정하는 하네스 자기진단
- * 스파이크다.
+ * 같은 테스트 트리의 [EditorInsetSingleCountGuardTest] (실 `EditorScreenHost` 조립 + 인셋 주입
+ * 4변 오라클) 가 딛고 선 하네스의 자기진단이다 — 주입 경로와 밀도 전제가 성립하는지만 잰다.
  *
  * 저장소에 `ViewCompat.dispatchApplyWindowInsets` 로 Compose 트리에 인셋을 주입한 선례가
  * 없어, 이 주입 경로가 Robolectric 환경에서 실제로 성립하는지(주입 → 리스너 발화 →
  * `WindowInsetsHolder` 상태 갱신 → Scaffold `paddingValues` 반영)를 여기서 먼저 실증한다.
  * `Scaffold`(topBar 없음)의 content 람다가 받는 `paddingValues` 4변이 주입 값과 일치하면
  * 본가드가 실 `EditorScreenHost` 조립 위에서 같은 경로에 의존해도 무방하다고 판정한다.
+ *
+ * 본가드가 RED 일 때 이 프로브를 함께 보면 원인이 갈린다 — 프로브도 RED 면 하네스 고장이고,
+ * 프로브가 GREEN 인데 본가드만 RED 면 앱 회귀다. 그 원인 분리가 존치 이유다.
  *
  * 밀도 전제 단언은 별도 테스트로 둔다 — px 로 주입한 리터럴(40/10/20/30)과 dp 기대값
  * (40.dp/10.dp/20.dp/30.dp)을 잇는 유일한 전제이므로, qualifiers 의 `mdpi` 가 실제로
