@@ -2319,15 +2319,34 @@ invisible `BasicTextField`(§9.1 이 IME 통로로 규정하는 필드)는 화�
 
 ### 19.3 유한 높이 전제
 
-`verticalScroll` 은 무한 `maxHeight` 측정에서 예외를 던진다 — 탭/패널을 호스팅하는 프리뷰·테스트 fixture 는 유계 높이를 부여해야 한다. 이 항의 집행 가드는 프리뷰 sweep 게이트의 유계 높이 축이다(`ToolbarTabVerticalScrollGateTest.kt`) — 계약만 적고 가드를 두지 않으면 프리뷰 신설 시 누락이 조용히 남아 Studio 렌더에서만 hard-throw 한다.
+`verticalScroll` 은 무한 `maxHeight` 측정에서 예외를 던진다 — 탭/패널을 호스팅하는 프리뷰·테스트 fixture 는 유계 높이를 부여해야 한다. 이 항의 집행 가드는 프리뷰 sweep 게이트의 유계 높이 축(`app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarTabVerticalScrollGateTest.kt`)이며, 그 검사 우주는 4탭 소스 파일과 그 호스트 파일 안의 프리뷰다 — 계약만 적고 가드를 두지 않으면 프리뷰 신설 시 누락이 조용히 남아 Studio 렌더에서만 hard-throw 한다. 자동 집행 범위 밖에 남는 몫은 §19.5 가 공시한다.
 
 ### 19.4 SSoT
 
-치수 값의 정의처는 `presentation/compose/toolbar/ToolbarDimens.kt` 다 (dp 리터럴 재기재 금지 — DRY). 계약의 정본은 생산 소스 4탭 루트(`presentation/compose/screens/HomeTab.kt` / `DrawTab.kt` / `InsertTab.kt` / `LayoutTab.kt`)이며, "스크롤 보유 탭" 술어의 단일 정의처는 `presentation/compose/toolbar/ToolbarTabScrollContract.kt` (test 소스셋)다. 집행 가드는 구조 semantics 테스트(`HomeTabScrollStructureTest.kt` / `DrawTabScrollStructureTest.kt`)와 소스 sweep 게이트(`ToolbarTabVerticalScrollGateTest.kt`)다.
+계약의 정본은 생산 소스 4탭 루트이며, 판정 술어와 집행 가드는 test 소스셋에 놓인다 — 테스트 심볼을 계약 정본으로 올리지 않는다.
+
+| 대상 | 소재 |
+|------|------|
+| 치수 값 정의처 (dp 리터럴 재기재 금지 — DRY) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarDimens.kt` |
+| 계약의 정본 — 생산 소스 4탭 루트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt` |
+| "스크롤 보유 탭" 술어의 단일 정의처 (test 소스셋) | `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarTabScrollContract.kt` |
+| 집행 가드 — 루트 귀속 semantics | `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTabScrollStructureTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/DrawTabScrollStructureTest.kt` |
+| 집행 가드 — 소스 sweep (우주 폐쇄 · 전수 스크롤 · 프리뷰 유계 높이) | `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarTabVerticalScrollGateTest.kt` |
 
 ### 19.5 잔여 공백 공시
 
 루트 `Column` 스크롤 보유의 semantics 실증은 HOME·DRAW 2탭에만 있고, INSERT·LAYOUT 은 소스 텍스트 존재 축(sweep 게이트)에 머문다 — 계약은 4탭 대칭이나 집행 강도는 비대칭이다.
+
+§19.3 유계 높이 의무의 자동 집행도 4탭 소스 파일과 그 호스트 파일 안의 프리뷰에 한정된다 — 테스트 fixture 와 다른 파일에서 탭/패널을 호스팅하는 프리뷰는 수동 준수에 의존한다.
+
+### 19.6 모듈 용어
+
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|------|------|------|
+| 스크롤 보유 탭 | §19.1 계약을 만족하는 탭 — 콘텐츠 루트 `Column` 이 `verticalScroll` 조상을 보유한다. 현행 4탭 전건이 이에 해당하고, 신설 탭의 기본값도 이 쪽이다 | §19.4 정의처의 스크롤 보유 탭 소스 집합 |
+| 무스크롤 탭 | 위 계약을 만족하지 않는 탭 — 우주에서 스크롤 보유 탭을 뺀 여집합이며 현재 공집합이다. 콘텐츠가 패널 세로 예산을 넘으면 압착·클립되므로, 이 탭에만 성립하는 판정(세로 예산 초과 부기 등)은 대상이 비어 도달 불가 상태다 | §19.4 정의처의 무스크롤 탭 소스 집합 |
+
+컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
 ---
 
