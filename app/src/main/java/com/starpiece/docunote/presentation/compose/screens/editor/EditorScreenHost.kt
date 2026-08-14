@@ -363,6 +363,10 @@ private sealed interface LoadResult {
  * cause chain 을 훑어 [DomainInvariantViolation] 을 찾으면 그 `invariantId` 를 메시지에
  * 보존한다.
  *
+ * 화면 문구에 싣는 것은 `invariantId` 까지이고 위반 본문 메시지는 생략한다 — 사용자에게
+ * 의미 있는 식별자만 남기려는 의도적 선택이며, 진단에 필요한 전문은 호출 지점의 `Log.e`
+ * 가 stack 과 함께 보존한다.
+ *
  * @param cause [LoadResult.Error.cause]
  * @return 사용자 표시용 실패 사유 문구
  */
