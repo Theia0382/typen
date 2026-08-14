@@ -42,13 +42,13 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 | **F. 외부 Reference 갱신** | Document immutable copy 시 ViewModel state 갱신, PageId / ParagraphId 기반 lookup 으로 외부 참조 안정성 보장 |
 | **G. IME 처리** | Presentation Layer 의 invisible BasicTextField + ImeTextDiff 가 IME 입력을 EditorCommand 로 변환. Editor 는 InsertText / DeleteBackward 등 EditorCommand 만 수신. 하드웨어 키보드 입력은 onPreviewKeyEvent 에서 EditorCommand 로 변환. |
 | **H. Undo / Redo** | Document snapshot 기반 stack 관리, debounce 단위로 buffering, LayoutEngine.layoutDocument 협력 |
-| **I. Auto-save 협력** | 모델 변경 이벤트 발화 (Channel.CONFLATED + debounce 2 초), onPause / onDispose flush — 실제 I/O 는 DocumentRepository 위임 |
+| **I. Auto-save 협력** | `documentVersion` 단조 증가로 dirty 상태를 노출. 트리거 판정 (dirty 비교) · debounce · flush 스케줄은 `AutoSaveController` 소관이고, 실제 I/O 는 `LibraryRepository.saveDocument` 위임 |
 
 ### 1.3 핵심 설계 원칙
 
 - **모델 변경은 LayoutEngine 위임**: Editor 는 사용자 의도를 모델 변경으로 변환한 후 LayoutEngine 의 reflow / promote API 를 호출. line break, EphemeralPage 자동 생성·소멸, cascading reflow 등 알고리즘은 Editor 가 직접 구현하지 않음.
 - **사용자 의도 표현 = EditorCommand sealed interface**: 모든 사용자 액션은 `EditorCommand` 의 변형으로 표현. ViewModel 이 Presentation 입력을 EditorCommand 로 변환하여 Editor 에게 dispatch.
-- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` (§5.5 / §11.1) 로 dispatch 합니다. `setDocument` 의 정당 용처는 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳뿐이며, 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
+- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` (§5.5 / §11.1) 로 dispatch 합니다. Document 직접 치환의 정당 용처는 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳뿐이고 그 진입점은 `installDocument` 이며, 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
 - **PermanentPage 사이의 흐름 격리 강제**: cross-PermanentPage 텍스트 흐름 합치기는 v0.1 미도입 (YAGNI). PermanentPage 의 첫 char 에서 Backspace 는 no-op.
 - **identifier-based reference**: 외부 컴포넌트는 Page / Paragraph 인스턴스를 직접 보유하지 않고 PageId / ParagraphId 만 보유. Document.findPage(PageId) / findParagraph(ParagraphId) 로 매번 lookup. 격상 시 인스턴스 교체에도 외부 참조 무영향.
 - **Domain Layer 순수성**: Editor 인터페이스 + 구현체 모두 Domain Layer 위치. `android.view.KeyEvent` / `android.view.inputmethod.InputMethodManager` 등 플랫폼 타입에 의존하지 않음. IME 통합은 Presentation Layer 의 invisible `BasicTextField` + `ImeTextDiff` helper 가 담당하며, Editor 는 `EditorCommand` (InsertText / DeleteBackward 등) 만 수신.
@@ -226,7 +226,7 @@ interface DocumentRepository {
 }
 ```
 
-DocumentRepository 의 구체적 동작 (Channel.CONFLATED + debounce 2 초, atomic write, SHA-256 체크섬, `.dnote` 직렬화) 은 Document Management Module 영역이며 본 명세 범위 외입니다.
+저장 I/O 의 구체적 동작 (atomic write, SHA-256 체크섬, `.dnote` 직렬화) 은 Document Management Module 영역이며 본 명세 범위 외입니다. 자동 저장의 트리거·스케줄 계약은 §12 가 소유합니다.
 
 ---
 
@@ -947,7 +947,7 @@ class EditorViewModel(
         _document.value = result.document  // 새 인스턴스 → Compose recomposition
         currentCursor = result.cursor
         currentSelection = result.selection
-        // Auto-save trigger — documentVersion 증가가 AutoSaveEffect 를 트리거 (§12)
+        // Auto-save trigger — documentVersion 증가가 dirty 판정을 성립시킨다 (§12)
     }
 }
 ```
@@ -1688,11 +1688,19 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 `EditorViewModel` 이 `StateFlow<Document>` 를 보유하고 EditorCommand dispatch 마다 새 Document 인스턴스로 갱신합니다. 추가로 **`documentVersion: StateFlow<Long>`** 을 별도 `MutableStateFlow<Long>` 으로 보유하여 dispatch 마다 ++ 증가시킵니다. 이는 Document 의 structural equality 가 동일한 (parts copy with same content) 케이스에서도 Compose recomposition / Auto-save 트리거를 강제하기 위한 결정적 신호입니다.
 
+**외부 install 진입점**은 `installDocument(sourceKey, document, cursor, selection): Boolean` 입니다. 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(외장 키보드 연결/해제 등)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
+
 ```kotlin
 class EditorViewModel(
     private val editorEngine: EditorEngine,
-    initialDocument: Document
+    initialDocument: Document,
+    autoSaveDeps: AutoSaveDeps? = null
 ) : ViewModel() {
+
+    // 자동 저장 재료가 주입되지 않으면 구조적 no-op controller — 저장 호출 0 / 상태 항상 Idle
+    // (§12.1). 주입되면 dirty 판정 · debounce · flush 를 이 controller 가 소유한다.
+    val autoSave: AutoSaveController = autoSaveDeps?.let { AutoSaveController(it) }
+        ?: AutoSaveController.noOp()
 
     // 초기 cursor / selection 은 initialDocument 의 첫 PermanentPage 첫 Paragraph 에서 도출 — non-null.
     private val initialCursor: Cursor = run {
@@ -1787,9 +1795,9 @@ class EditorViewModel(
 
 `viewModelScope.launch` 는 코루틴 안에서 EditorEngine 호출을 실행합니다. EditorEngine 의 호출은 일반적으로 동기 (LayoutEngine 호출 포함) 이지만 ViewModel 이 코루틴 컨텍스트에서 dispatch 하면 향후 비동기 reflow 로의 전환 여지를 보존합니다.
 
-**dispatch 는 유일한 mutation 진입점입니다** (§1.3 단일 명령 dispatch 진입점 원칙). `dispatch` 가 EditorEngine.execute 를 통해 Document / Cursor / Selection 을 갱신하고 `documentVersion` 을 증가시키므로, 모든 Undo / Redo / snapshot / Auto-save 통합이 이 단일 path 에서 일관 발생합니다. element 조작 ViewModel (Image / Shape) 은 완성 element 를 산출한 뒤 `dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` (§5.5 / §11.1) 로 교체하며, Document 를 직접 치환하지 않습니다. ViewModel 의 Document 직접 치환 (`setDocument`) 은 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳에서만 허용되고, 사용자 동작 mutation 에서는 사용하지 않습니다. `setDocument` 는 UndoStack / RedoStack 을 변동시키지 않으나 (외부 설정은 사용자 mutation 이 아님) `documentVersion` 은 dispatch 와 동일하게 ++ 증가시킵니다 (신규 Document 인스턴스 신호 — Compose recomposition 트리거). dispatch 를 우회한 직접 치환은 `documentVersion` 증가로 Auto-save 는 트리거하더라도 UndoStack push 가 발생하지 않아 Undo / Redo 통합이 손실됩니다.
+**dispatch 는 유일한 mutation 진입점입니다** (§1.3 단일 명령 dispatch 진입점 원칙). `dispatch` 가 EditorEngine.execute 를 통해 Document / Cursor / Selection 을 갱신하고 `documentVersion` 을 증가시키므로, 모든 Undo / Redo / snapshot / Auto-save 통합이 이 단일 path 에서 일관 발생합니다. element 조작 ViewModel (Image / Shape) 은 완성 element 를 산출한 뒤 `dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` (§5.5 / §11.1) 로 교체하며, Document 를 직접 치환하지 않습니다. ViewModel 의 Document 직접 치환은 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳에서만 허용되고, 사용자 동작 mutation 에서는 사용하지 않습니다. 그 외부 진입점은 `installDocument(sourceKey, document, cursor, selection)` 이며 `setDocument` 는 그 위임 대상입니다 — `installDocument` 는 같은 `sourceKey` 로의 재호출을 no-op 으로 만들어(멱등 가드), Activity 재생성으로 host 가 재구성될 때 생존한 ViewModel 의 미저장 편집분이 디스크 구 상태로 덮어써지는 것을 막고, 설치 성공 시 자동 저장의 dirty 를 초기화합니다. `setDocument` 는 UndoStack / RedoStack 을 변동시키지 않으나 (외부 설정은 사용자 mutation 이 아님) `documentVersion` 은 dispatch 와 동일하게 ++ 증가시킵니다 (신규 Document 인스턴스 신호 — Compose recomposition 트리거). dispatch 를 우회한 직접 치환은 `documentVersion` 증가로 Auto-save 는 트리거하더라도 UndoStack push 가 발생하지 않아 Undo / Redo 통합이 손실됩니다.
 
-`documentVersion` 은 `Document` 의 structural equality 가 Compose recomposition 을 trigger 하지 않을 수 있는 케이스 (예: 동일 parts 의 copy) 대응입니다. `AutoSaveEffect` / RenderingPipeline 등 외부 구독자는 `documentVersion` 의 단조증가를 trigger signal 로 사용할 수 있습니다.
+`documentVersion` 은 `Document` 의 structural equality 가 Compose recomposition 을 trigger 하지 않을 수 있는 케이스 (예: 동일 parts 의 copy) 대응입니다. `AutoSaveController` / RenderingPipeline 등 외부 구독자는 `documentVersion` 의 단조증가를 trigger signal 로 사용할 수 있습니다.
 
 `lastOutcome` 은 dispatch 마다의 outcome (예: 격상 성공 / 실패 / Backspace no-op) 을 Compose UI 가 구독하여 side effect (snackbar / toast 등) 를 제어합니다.
 
@@ -2189,7 +2197,7 @@ data class CursorPolicy(
 | formattingViewState derive (cursor 위치의 현재 서식, §11.4) | - | - | - | O (EditorScreen private function) | - |
 | IME 통합 (invisible BasicTextField + ImeTextDiff → EditorCommand dispatch) | - | - | - | O (Presentation Layer) | O (dispatch) |
 | Undo / Redo stack 관리 | - | - | O | - | - |
-| Auto-save 트리거 (변경 이벤트 발화) | - | - | O (이벤트) | - | O (scheduler) |
+| Auto-save 트리거 판정 · 스케줄 (dirty 비교 + debounce/상한) | - | - | O (`documentVersion` 노출 + `AutoSaveController` 소유) | - | - |
 | Auto-save 실제 I/O | - | - | - | - | (Document Management Module) |
 | EMU → pixel 변환 | - | - | - | O | - |
 | paragraph + overlays 화면 합성 (zOrder) | - | - | - | O | - |
@@ -2237,7 +2245,12 @@ data class CursorPolicy(
 | EditorViewModel | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt` |
 | ShapeViewModel | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt` |
 | ElementTransformController | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` |
-| AutoSaveEffect (Composable 함수) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt` |
+| AutoSaveController (자동 저장 오케스트레이션 SSoT) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt` |
+| AutoSaveDeps (저장 재료 묶음) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt` |
+| SavingState (Idle / Saving / Error) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/autosave/SavingState.kt` |
+| SaveFailureStore (실패 사실 영속 기록 포트) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt` |
+| MarkerFileSaveFailureStore (마커 파일 구현) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt` |
+| AutoSaveEffect (Compose 생명주기 얇은 어댑터) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt` |
 | FormattingViewState | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/viewstate/FormattingViewState.kt` |
 
 ### 16.2 관련 명세
