@@ -21,6 +21,13 @@
 - **좌표 산식**: 변환 산식의 `scale` / `offset` / `dpi` 등은 실수(부동소수) 스칼라이며, EMU 좌표는 정수(Long)입니다. 산식에서 단위(EMU / px / point)는 각 식의 좌우 항목에 맞춰 해석합니다.
 - **섹션 참조**: 같은 문서 안 섹션 참조는 `§N` plain 표기를 사용합니다. 외부 명세 참조만 링크를 사용합니다.
 - **Kotlin 시그니처 블록**: `kotlin` 으로 표기된 블록은 인터페이스 계약(시그니처 + 의미)을 정의합니다. 본문 알고리즘 블록(언어 미표기)은 추상 의사코드입니다.
+- **절 등급 표기**: 절 제목에 붙는 대괄호 표기는 그 절의 인용 자격을 가릅니다.
+  - **[계약]** — 코드와의 일치가 실측 검증된 규범. 코드 대응 앵커를 병기하며, 구현·재구현의 근거로 인용 가능합니다.
+  - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 됩니다.
+  - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않으므로 코드 대응 앵커를 두지 않습니다.
+
+  본 문서는 등급 표기를 **일부 절에만** 도입한 상태입니다 — 표기가 붙은 절만 위 자격을 가지며, **무표기 절은 전면 미검증**으로 취급합니다(인용 금지). 문서 머리의 메타데이터 표와 본 "§0 표기 규약" 절 자신은 표기 예외입니다.
+- **코드 대응 앵커**: 심볼 기반(`{경로.kt:심볼}`)으로 적습니다. 라인 번호는 적지 않습니다.
 
 ---
 
@@ -1527,7 +1534,7 @@ fun EditorCanvas(
 }
 ```
 
-**신설 Inbound 파라미터 3종** (`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약이며, 전부 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제). `pageJumpRequest` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 세로 중앙점을 포함하는 page (§16.2) 가 바뀔 때만 발화합니다. 이 채널이 신설돼도 transform 소유는 불변입니다 — 점프는 EditorCanvas 가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
+**Inbound 파라미터 3종** (`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약이며, 전부 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제). `pageJumpRequest` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 세로 중앙점을 포함하는 page (§16.2) 가 바뀔 때만 발화합니다. 이 채널을 통해서도 transform 소유는 불변입니다 — 점프는 EditorCanvas 가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
 
 **레이어 분리의 효과**:
 
@@ -1666,7 +1673,7 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 
 ## 16. 사이드바 페이지 전환 계약 [계약]
 
-본 절은 사이드바(페이지 썸네일 패널) 등 외부 컴포넌트가 §12.1 신설 Inbound 3종(`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`)으로 EditorCanvas 에 페이지 전환을 요청·통지받는 계약을 규정합니다.
+본 절은 사이드바(페이지 썸네일 패널) 등 외부 컴포넌트가 §12.1 Inbound 파라미터 3종(`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`)으로 EditorCanvas 에 페이지 전환을 요청·통지받는 계약을 규정합니다.
 
 ### 16.1 페이지 점프 산식 (JUMP-Y) [계약]
 
@@ -1678,30 +1685,37 @@ offsetY = pageTopPx + (pageHeightPx - viewportHeightPx) / 2
 
 pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 않습니다 (center-pivot 모델의 귀결, §8.6) — 산식은 **scale 무관**이며, 확대 상태를 포함해 항상 순수 세로 중앙을 산출합니다 (분기 없음. 대상 page 가 viewport 보다 큰 확대 상태에서도 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결입니다). `TransformState.centered` (§11.9.1 `computeInitialTransform` 이 소비하는 양축 중앙 배치)의 세로항은 `pageTopPx = 0f` 특수 케이스로 이 동일 함수에 위임하여 사본을 두지 않습니다 (DRY).
 
+코드 대응: `domain/layout/TransformState.kt:pageVerticalCenterOffsetY` · `presentation/rendering/ViewportCalculator.kt:computePageJumpTransform`
+
 산출 지점은 `ViewportCalculator.computePageJumpTransform` (§11.9.1) 이며, `offsetX` · `scale` 은 호출 시점 `currentTransform` 값을 보존합니다. 최종 결과는 항상 `constrainTransform` (§11.9.1) 을 경유합니다 — **clamp 경유는 불변식**이며, 이 경유로 인해 첫/마지막 page 근접 점프는 clamp 가 top-pin / bottom-pin 으로 원시 목표를 재정렬할 수 있습니다. clamp 경계 자체는 scale 의존이므로, "두 scale 에서 동일 offsetY" 라는 원시 산식의 scale 무관 성질은 **post-clamp 값에는 적용되지 않습니다** — clamp 접촉 케이스(첫/마지막 page, 저배율)의 실제 도착 offsetY 는 scale 별로 달라질 수 있습니다.
 
 ### 16.2 currentPage 파생 [계약]
 
-currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음)가 `pageTopContentPx` 이하인 마지막 가시 page 이며, 중앙점이 첫 가시 page 의 top 보다 위인 퇴화(문서가 viewport 보다 작아 세로 중앙 clamp 수렴 상태)는 첫 가시 page 로 귀속합니다.
+currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 `pageTopContentPx` 가 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음) **이하인 마지막 가시 page** 이며, 중앙점이 첫 가시 page 의 top 보다 위인 퇴화(문서가 viewport 보다 작아 세로 중앙 clamp 수렴 상태)는 첫 가시 page 로 귀속합니다. 가시 page 는 연속이고 중앙점은 viewport 안이므로, 이 판정에 page 높이는 불필요합니다.
+
+코드 대응: `presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 파생값 변화는 `onCurrentPageChanged` (§12.1) 로 page 경계 교차 시에만 상향 발화하며, pan 프레임마다 발화하지 않습니다 (§10.2 성능 목표 보존). §16.1 세로 중앙 배치와의 자기정합으로, 점프 직후 파생 currentPage 는 통상 탭한 대상 page 와 일치합니다 — 단 첫/마지막 page 의 clamp 접촉(top-pin/bottom-pin, §16.1)으로 대상이 세로 중앙에 오지 못하면 파생 currentPage 가 탭한 page 와 달라질 수 있으며, 이는 "실제로 화면에 보이는 page" 를 우선하는 위 정의의 수용된 귀결입니다.
 
 ### 16.3 채널 프로토콜 (요청-소비-clear) [계약]
 
-§12.1 신설 Inbound 3종은 **요청 State 하향 + 처리/해제 콜백 상향** 프로토콜을 따릅니다.
+§12.1 Inbound 파라미터 3종은 **요청 State 하향 + 처리/해제 콜백 상향** 프로토콜을 따릅니다.
 
 1. 요청측(사이드바 등)이 `pageJumpRequest` 를 대상 `PageId` 로 설정합니다.
 2. EditorCanvas 는 `viewportSize` 측정 완료 (`width > 0 && height > 0`) 를 조건으로 요청을 소비합니다 — 미측정 프레임은 **보류이며 clear 하지 않습니다**. 측정이 완료되면 `viewportSize` State 변화가 재발화를 유발하므로 별도 폴링이 불필요합니다.
 3. 소비 시점의 기준 transform 은 조건 분기로 결정됩니다 — 이미 사용자 변형이 있었으면 현재 `TransformState`, 없었으면(초기 배치가 아직 반영되지 않은 첫 프레임) `computeInitialTransform` 결과를 먼저 산출해 기준으로 삼습니다. 이 분기는 초기 가로 중앙 배치가 점프로 소실되지 않도록 하며, 초기 배치가 이미 반영된 뒤에는 동일 값을 재산출하는 멱등 분기입니다.
 4. `computePageJumpTransform` (§16.1) 결과를 EditorCanvas 가 보유한 `TransformState` 에 직접 반영합니다 — transform 소유는 계속 EditorCanvas 이며(§12.1), 이 write 는 pan/pinch 제스처 경로(`onViewportTransform`)를 경유하지 않습니다.
-5. EditorCanvas 는 `onPageJumpHandled` 로 소비를 통지하고, 요청측은 이 통지에서 `pageJumpRequest` 를 `null` 로 되돌립니다 (clear). 동일 대상으로의 재요청(같은 page 재탭 포함)은 `null → PageId` 전이로 재발화합니다.
-6. 대상 `PageId` 가 문서에 없으면(page 삭제 등) `computePageJumpTransform` 은 no-op 으로 `currentTransform` 을 그대로 반환하고, 그래도 `onPageJumpHandled` 는 호출되어 요청은 정상 clear 됩니다 (고착 없음).
+5. 소비 시점에 EditorCanvas 는 초기 배치 재적용 가드를 사용자 변형과 동급으로 set 합니다 — 점프 이후의 pan/zoom 이 초기 중앙 배치로 되돌아가지 않습니다(이 set 이 빠지면 점프 직후 첫 pan 이 진입 배치로 되돌아가는 회귀가 됩니다).
+6. EditorCanvas 는 `onPageJumpHandled` 로 소비를 통지하고, 요청측은 이 통지에서 `pageJumpRequest` 를 `null` 로 되돌립니다 (clear). 동일 대상으로의 재요청(같은 page 재탭 포함)은 `null → PageId` 전이로 재발화합니다.
+7. 대상 `PageId` 가 문서에 없으면(page 삭제 등) `computePageJumpTransform` 은 no-op 으로 `currentTransform` 을 그대로 반환하고, 그래도 `onPageJumpHandled` 는 호출되어 요청은 정상 clear 됩니다 (고착 없음).
+
+코드 대응: `presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ### 16.4 모듈 용어 [계약]
 
 | 용어 | 정의 | 코드 대응 |
 |---|---|---|
-| currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `presentation/compose/screens/EditorCanvas.kt` |
+| currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 세로 중앙에 배치하는 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 | `presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` |
 
 ## 17. 관련 ADR [위임]
