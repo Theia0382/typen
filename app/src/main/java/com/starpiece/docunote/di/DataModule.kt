@@ -16,6 +16,8 @@ import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -319,6 +321,21 @@ val dataModule = module {
  */
  single<DefaultFileNameGenerator> {
  DefaultFileNameGeneratorImpl()
+ }
+
+ // ============================================================
+ // 저장 실패 사실 영속 기록
+ // ============================================================
+
+ /**
+ * SaveFailureStore (Singleton) — 임시 no-op 배선.
+ *
+ * 마커 파일 기반 실 구현(`MarkerFileSaveFailureStore`)이 도입되기 전까지의 배선이다.
+ * 이 기간에도 자동 저장 본문 영속화는 정상 동작하며, 잃는 것은 실패 사실의 세션 밖 영속
+ * 기록뿐이다 — [NoOpSaveFailureStore] 참조.
+ */
+ single<SaveFailureStore> {
+ NoOpSaveFailureStore
  }
 
  /**

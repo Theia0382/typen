@@ -35,7 +35,7 @@ import java.io.File
  * 분담 영역. Robolectric (Tier 2) 가 검증할 수 없는 다음 항목을 자동화한다:
  *
  * - **L1**: ActivityScenario.recreate() 후 Library 카드/항목 일관성
- * - **L2**: AutoSaveEffect onDispose runBlocking flush 의 modifiedAt 갱신 (OQ-1)
+ * - **L2**: AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking flush 의 modifiedAt 갱신 (OQ-1)
  * - **L3**: 다중 문서 alternating 진입/이탈 시 Repository state 일관성
  * - **L4**: ACTION_VIEW import + recreate 후 카드 잔존 검증
  *
@@ -48,7 +48,7 @@ import java.io.File
  * | D5 | Tier 3 = `GlobalContext.get<LibraryRepository>()` (실 Koin 통합) | mock/spy 금지, [helper.getLibraryRepository] 사용 |
  * | D7 | 메서드 단위 cleanup | `@Before clearLibraryDir + cleanup` + `@After helper.cleanupAll` |
  * | D8 | `@LargeTest` 분리 | 클래스 레벨 어노테이션 |
- * | OQ-1 | AutoSaveEffect onDispose runBlocking 적극 자동화 | LIFECYCLE-1-B (rename 기반 mutation 우회) |
+ * | OQ-1 | AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking 적극 자동화 | LIFECYCLE-1-B (rename 기반 mutation 우회) |
  * | OQ-4 | ActionViewLifecycleTest 패턴 | `ActivityScenario.launch<MainActivity>` + `onActivity { activity.recreate() }` |
  * | R7 | createAndroidComposeRule + Koin 충돌 | **회피** — `ActivityScenario` 단독 사용 (createAndroidComposeRule 미도입) |
  *
@@ -59,7 +59,7 @@ import java.io.File
  * `ActivityScenario.launch<MainActivity>` + `GlobalContext.get()` 만 사용한다 — Compose
  * semantics 검증은 본 Stage 비범위 (Tier 2 가 담당).
  *
- * # AutoSaveEffect 자동화 한계 (OQ-1, R3 — Planning §3.7)
+ * # AutoSaveEffect(AutoSaveController 위임) 자동화 한계 (OQ-1, R3 — Planning §3.7)
  *
  * 텍스트 mutation 자동화는 production 의 `findEditorDocumentManager` / `findNavController`
  * helper 부재로 본 Stage 에서 직접 수행하기 어렵다 (Planning §3.2.4 위험). 대신 본 클래스는
@@ -183,12 +183,13 @@ class LibraryLifecycleTest {
      *
      * # OQ-1 자동화 한계 우회 근거
      *
-     * Planning §3.2.4 는 EditorScreenHost 텍스트 mutation 후 popBackStack → AutoSaveEffect
-     * onDispose runBlocking flush 검증을 권고하지만, production 의 NavController/DocumentManager
-     * 접근 helper 가 부재. 따라서 본 케이스는 LibraryRepository 자체의 상태
-     * 영속성 (rename → 인덱스 atomic write) 을 통한 동등 회귀 가드로 대체한다.
+     * Planning §3.2.4 는 EditorScreenHost 텍스트 mutation 후 popBackStack →
+     * AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking flush 검증을
+     * 권고하지만, production 의 NavController/DocumentManager 접근 helper 가 부재. 따라서
+     * 본 케이스는 LibraryRepository 자체의 상태 영속성 (rename → 인덱스 atomic write) 을
+     * 통한 동등 회귀 가드로 대체한다.
      *
-     * 정량적 AutoSaveEffect onDispose 검증은 Manual S-LIB-AUTOSAVE-2 (실 디바이스 + Editor 입력) 로 분담.
+     * 정량적 AutoSaveEffect(AutoSaveController) onDispose 검증은 Manual S-LIB-AUTOSAVE-2 (실 디바이스 + Editor 입력) 로 분담.
      *
      * 검증 포인트:
      * - (a) 초기 modifiedAt 캡처

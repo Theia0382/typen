@@ -2,6 +2,8 @@ package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.starpiece.docunote.application.autosave.AutoSaveController
+import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
@@ -58,10 +60,12 @@ import kotlinx.coroutines.launch
  * 를 갖는지 입니다 — Editor 의 immutable copy-on-write 정책상 mutation 이 발생하면 항상 새
  * 인스턴스가 산출되므로 referential equality 비교만으로 정확히 판정 가능합니다.
  *
- * # AutoSaveEffect 재사용
+ * # AutoSave 연동
  *
- * [AutoSaveEffect] (Compose 의 `LaunchedEffect`) 는 본 [documentVersion] [StateFlow] 를
- * 구독하여 [Channel.CONFLATED] + `debounce(2s)` + onPause / onDispose flush 흐름을 유지합니다.
+ * [documentVersion] 증가는 [AutoSaveController] 의 dirty 판정(`documentVersion > savedVersion`)
+ * 대상입니다. Controller 는 [autoSave] 로 노출되며 자체 debounce(2s) + 최대 대기 상한(10s)
+ * 루프로 저장 시점을 결정합니다. [AutoSaveEffect] 는 Compose 생명주기 이벤트(`ON_PAUSE` /
+ * `onDispose`)를 [autoSave] 로 전달하는 얇은 어댑터입니다.
  *
  * # Application Layer 위치
  *
@@ -109,11 +113,12 @@ import kotlinx.coroutines.launch
  * @see EditorCommand
  * @see EditorResult
  * @see ExecutionOutcome
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §11</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
  */
 class EditorViewModel(
  private val editorEngine: EditorEngine,
- initialDocument: Document = Document.createEmpty()
+ initialDocument: Document = Document.createEmpty(),
+ autoSaveDeps: AutoSaveDeps? = null,
 ) : ViewModel() {
 
  // ========================================
@@ -182,6 +187,36 @@ class EditorViewModel(
  * / [EditorCommand.ExtendSelection] dispatch 에서는 불변 (Document 인스턴스 동일).
  */
  val documentVersion: StateFlow<Long> = _documentVersion.asStateFlow()
+
+ // ========================================
+ // 자동 저장
+ // ========================================
+
+ /**
+ * 자동 저장 오케스트레이션 — [documentVersion] dirty 판정 + debounce + 직렬화 + 상태 생산의
+ * 단일 소유자.
+ *
+ * [autoSaveDeps] 가 `null` 이면 [AutoSaveController.noOp] 로 대체되어 접근 계약이 항상
+ * non-null 로 유지된다(저장 호출 0 / 상태 항상 [com.starpiece.docunote.application.autosave.SavingState.Idle]).
+ * 프로덕션 배선(Koin factory)은 항상 실 [AutoSaveDeps] 를 전달하며, 자동 저장과 무관한
+ * 단위 테스트는 이 인자를 생략해 무해한 no-op 을 얻는다.
+ */
+ val autoSave: AutoSaveController = autoSaveDeps?.let { deps ->
+ AutoSaveController(
+ itemId = deps.itemId,
+ documentVersion = documentVersion,
+ currentDocument = { _document.value },
+ libraryRepository = deps.libraryRepository,
+ saveFailureStore = deps.saveFailureStore,
+ logger = deps.logger,
+ )
+ } ?: AutoSaveController.noOp()
+
+ init {
+ // 루프 수명 = viewModelScope — NavBackStackEntry 취소(onCleared) 시 함께 종료된다.
+ // 잔여 dirty 는 그 시점의 flush 경로(AutoSaveEffect 의 onDispose)가 마지막 기회로 처리한다.
+ autoSave.start(viewModelScope)
+ }
 
  private val _lastOutcome = MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success)
  /**
@@ -402,10 +437,11 @@ class EditorViewModel(
  * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
  * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling.
  *
- * # AutoSave 트리거
+ * # AutoSave 연동
  *
- * [_documentVersion] 증가가 자동으로 AutoSaveEffect 의 `LaunchedEffect` 를 트리거합니다 —
- * 본 ViewModel 안에서 별도 호출은 불필요 (Compose 의 declarative observation).
+ * [_documentVersion] 증가는 [autoSave] 의 dirty 판정(`documentVersion > savedVersion`) 대상입니다
+ * — 본 ViewModel 안에서 별도 저장 호출은 불필요합니다 (controller 의 상태 비교 기반 dirty
+ * 모델이 구독을 대신합니다).
  *
  * @param command 실행할 [EditorCommand].
  */

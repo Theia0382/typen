@@ -103,7 +103,7 @@ import java.util.concurrent.ConcurrentHashMap
  * |---------|--------|----------|
  * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri / thumbnailUpdatedAt 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
- * | Editor 흐름 ([saveDocument], `AutoSaveEffect` 의 save 콜백) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUri / thumbnailUpdatedAt / fileSize 갱신 (modifiedAt 은 보존) |
+ * | Editor 흐름 ([saveDocument], `AutoSaveController` 의 자동 저장 호출) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUri / thumbnailUpdatedAt / fileSize 갱신 (modifiedAt 은 보존) |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
  * Library 의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
@@ -400,11 +400,19 @@ class LocalLibraryRepository(
  *
  * # body write 의 mutex 배치
  *
- * 본문 write 는 mutex 밖에서 수행한다. write 는 atomic (tmp->최종) 이고 `sourceUri` 등
- * 인덱스 키를 변경하지 않으며, 단일 사용자 가정 (Library Module HLD §10.2) 하에 동일 항목
- * 동시 저장이 발생하지 않으므로 인덱스 일관성을 깨지 않는다. 존재 확인 스냅샷 (2단계) 만
- * mutex 로 보호하고, write 후 delete race 는 [launchThumbnailGeneration] 내부 mutex
- * 재확인이 orphan 을 정리한다.
+ * 본문 write 는 본 Repository 의 [mutex] 밖에서 수행한다. write 는 atomic (tmp->최종) 이고
+ * `sourceUri` 등 인덱스 키를 변경하지 않으므로, 존재 확인 스냅샷 (2단계) 만 [mutex] 로
+ * 보호하고 write 후 delete race 는 [launchThumbnailGeneration] 내부 mutex 재확인이 orphan
+ * 을 정리한다.
+ *
+ * 동일 항목의 동시 저장 자체는 본 Repository 가 아니라 **호출자**가 막는다 — 자동 저장
+ * 경로의 호출자([com.starpiece.docunote.application.autosave.AutoSaveController] 의 내부
+ * mutex)가 그 경로 안의 직렬화(debounce 루프 / `ON_PAUSE` flush / `onDispose` flush 3
+ * 진입점)를 보장한다. Library 측 [createDocument] / [rename] 은 본 Repository 자체의 [mutex] 안에서
+ * 수행되므로 자기 자신은 안전하지만, **두 계열(자동 저장 경로 ↔ Library create/rename) 사이의
+ * 직렬화는 보장되지 않는다** — 동일 항목에 대한 자동 저장 write 진행 중 Library 화면에서의
+ * rename write-back 이 겹치는 극소 창은 관찰 항목으로 남아 있다(단일 사용자 가정,
+ * Library Module HLD §10.2).
  *
  * # 본문 영속화 선행 불변식
  *

@@ -61,7 +61,8 @@ private const val TAG = "EditorScreenHost"
  *   (별도 RenderingViewModel 없음).
  * - EditorScreen 의 splitPageAtCursor 는 본 cascading 으로 [EditorViewModel.splitPageAtCursor]
  *   를 호출한다.
- * - [AutoSaveEffect] 는 [EditorViewModel.documentVersion] 을 직접 구독한다.
+ * - [AutoSaveEffect] 는 [EditorViewModel.autoSave] 로 Compose 생명주기 flush 를 위임하는
+ *   얇은 어댑터다 — 트리거 구독/저장은 controller 소관.
  *
  * @param itemId LibraryItem.id (UUID, 항상 유효)
  * @param onNavigateUp NavController.popBackStack 콜백
@@ -165,9 +166,9 @@ private fun EditorContent(
         editorScope.get { parametersOf(document) }
     }
 
-    // 4. EditorViewModel 단일 주입
+    // 4. EditorViewModel 단일 주입 (itemId — AutoSaveController 조립 재료)
     val editorViewModel: EditorViewModel = koinViewModel(
-        parameters = { parametersOf(editorDeps) }
+        parameters = { parametersOf(editorDeps, item.id) }
     )
 
     // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 (load 직후 documentVersion = 0 보장)
@@ -200,11 +201,9 @@ private fun EditorContent(
         }
     }
 
-    // 7. 자동 저장 (EditorViewModel.documentVersion 구독)
+    // 7. 자동 저장 생명주기 flush 어댑터 (트리거/저장은 EditorViewModel.autoSave 소관)
     AutoSaveEffect(
         editorViewModel = editorViewModel,
-        libraryRepository = libraryRepository,
-        item = item,
         applicationScope = applicationScope,
     )
 

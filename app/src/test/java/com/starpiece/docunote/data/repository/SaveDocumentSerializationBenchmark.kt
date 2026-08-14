@@ -48,8 +48,9 @@ import java.io.File
  *
  * Step 4-2 는 `onDispose` flush 의 실제 경계인 [LocalLibraryRepository.saveDocument]
  * (`ensureLoaded` + mutex 존재 확인 스냅샷 → `documentRepository.saveDocument` 본문 write →
- * fire-and-forget 썸네일 launch) 를 `runBlocking(NonCancellable)` 로 호출하여, `performSave` 의
- * 실제 flush 호출 패턴과 동일한 호출 스레드 점유 시간을 측정한다 — ANR 임계(메인 스레드 5초) 대비
+ * fire-and-forget 썸네일 launch) 를 `runBlocking(NonCancellable)` 로 호출하여,
+ * `AutoSaveController.flushNow` 의 실제 flush 호출 패턴과 동일한 호출 스레드 점유 시간을
+ * 측정한다 — ANR 임계(메인 스레드 5초) 대비
  * 여유 확인. 썸네일 생성은 [applicationScope] 의 fire-and-forget launch 이므로 즉시 반환되어
  * 점유 시간에 포함되지 않는다.
  *
@@ -212,8 +213,9 @@ class SaveDocumentSerializationBenchmark {
     /**
      * Step 4-2 — `onDispose` flush 의 실제 경계 [LocalLibraryRepository.saveDocument] 를
      * `runBlocking(NonCancellable)` 로 호출하여 호출 스레드 점유 시간을 측정.
-     * `performSave` 의 실 flush 호출 패턴(ensureLoaded + mutex 존재 확인 + 본문 write +
-     * 썸네일 fire-and-forget launch)을 1:1 재현하며, saveDocument 내부는 Dispatchers.IO 로
+     * `AutoSaveController.flushNow`(saveOnce 경유) 의 실 flush 호출 패턴(ensureLoaded +
+     * mutex 존재 확인 + 본문 write + 썸네일 fire-and-forget launch)을 1:1 재현하며,
+     * saveDocument 내부는 Dispatchers.IO 로
      * 직렬화하나 runBlocking 은 호출 스레드를 블로킹하므로 그 점유가 ANR 임계 대비 여유인지 확인한다.
      * tail(max) 기준 어서션으로 ANR 임계(5초)를 가드한다.
      */
@@ -229,8 +231,8 @@ class SaveDocumentSerializationBenchmark {
             val runs = 5
             val occupancyMs = (0 until runs).map {
                 val start = System.nanoTime()
-                // AutoSaveEffect.onDispose 의 flush 형태와 동일한 호출 패턴
-                // (performSave → libraryRepository.saveDocument(itemId, document)).
+                // AutoSaveEffect(→AutoSaveController.flushNow) 의 onDispose flush 형태와 동일한 호출 패턴
+                // (AutoSaveController.saveOnce → libraryRepository.saveDocument(itemId, document)).
                 runBlocking(NonCancellable) { repo.saveDocument(itemId, document) }
                 (System.nanoTime() - start) / 1_000_000.0
             }

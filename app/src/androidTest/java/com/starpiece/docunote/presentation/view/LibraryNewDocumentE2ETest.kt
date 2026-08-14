@@ -70,12 +70,13 @@ import java.io.File
  *    패턴 재사용 — composeRule 없이 `ActivityScenario.launch<MainActivity>` 로 startDestination
  *    상태만 검증. NavController.navigate 는 호출하지 않아 lifecycle 충돌 회피.
  *
- * # AutoSaveEffect / 텍스트 mutation 자동화 한계 (OQ-1)
+ * # AutoSaveEffect(AutoSaveController 위임) / 텍스트 mutation 자동화 한계 (OQ-1)
  *
  * Editor 진입 후 텍스트 mutation 자동화는 production 의 `findEditorDocumentManager` 부재로
  * 본 Stage 에서 직접 수행 어려움. NEWDOC 흐름의 빈 Document 자연
- * 라이프사이클 + Repository state 영속성만 검증하며, 정량적 AutoSaveEffect onDispose
- * runBlocking flush 검증은 Manual S-LIB-AUTOSAVE-2 분담.
+ * 라이프사이클 + Repository state 영속성만 검증하며, 정량적
+ * AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking flush 검증은
+ * Manual S-LIB-AUTOSAVE-2 분담.
  *
  * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest baseline
  * @see com.starpiece.docunote.presentation.view.ActionViewE2ETest ActivityScenario 패턴
