@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.autosave.SavingState
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
@@ -211,8 +215,20 @@ private fun EditorContent(
     val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
     val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
 
-    // 9. saving 상태 — 현재 false 고정 (향후 저장 상태 결선)
-    val saving = false
+    // 9. 저장 상태 — AutoSaveController.savingState 하향 (AppBar Idle/Saving/Error 표시 SSoT)
+    val savingState by editorViewModel.autoSave.savingState.collectAsStateWithLifecycle()
+
+    // 9-2. 저장 실패 전이 Snackbar — host 전용 독립 채널 (EditorScreen 내부 dispatch outcome
+    //      Snackbar 와 분리, ADR-0012 채널 분리). `→ Error` 전이마다 정확히 1회 표출된다 —
+    //      StateFlow 는 동일 값 재대입을 재방출하지 않으므로(구조적 동등성), 같은 실패
+    //      상태가 지속되는 동안 이 LaunchedEffect 는 재실행되지 않는다(§2.4.4 재표출 금지).
+    val autoSaveSnackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(savingState) {
+        val state = savingState
+        if (state is SavingState.Error) {
+            autoSaveSnackbarHostState.showSnackbar("저장 실패: ${state.message}")
+        }
+    }
 
     // 9-1. Undo/Redo 가용 상태 — host 가 표시 전용으로 collect 후 AppBar 하향.
     //      가용 상태로 분기 로직을 두지 않으며, 트리거는 단일 undo()/redo() dispatch 로만 연결.
@@ -254,7 +270,7 @@ private fun EditorContent(
         topBar = {
             EditorAppBar(
                 displayName = currentDisplayName,
-                saving = saving,
+                savingState = savingState,
                 canUndo = canUndo,
                 canRedo = canRedo,
                 onUndo = { editorViewModel.undo() },
@@ -267,6 +283,7 @@ private fun EditorContent(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(autoSaveSnackbarHostState) },
     ) { padding ->
         EditorScreen(
             // 인셋 소비 신호 게시 — padding 은 공간 축소일 뿐 소비 신호가 아니므로,

@@ -9,12 +9,14 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.application.autosave.SavingState
 
 /**
  * Editor 화면 상단 AppBar.
@@ -34,23 +37,28 @@ import androidx.compose.ui.unit.dp
  * - 현재 문서 [displayName] 표시 (LibraryItem.displayName SSoT)
  * - 뒤로가기 버튼 → [onNavigateUp] (NavController.popBackStack)
  * - Undo / Redo 버튼 → [onUndo] / [onRedo] (가용 여부 [canUndo] / [canRedo] 로 enabled-gated)
- * - 저장 중 spinner 표시 ([saving])
+ * - 저장 상태 표시 ([savingState] — [SavingState.Idle] 무표시 / [SavingState.Saving] spinner /
+ *   [SavingState.Error] 오류 아이콘)
  * - overflow ⋮ → "PDF로 내보내기" 메뉴
  *
  * # 자동 저장 정책
  *
- * 저장 버튼 / dirty asterisk 모두 부재 — 자동 저장 (debounce 2초 + 종료/onPause flush) 가
- * 사용자에게 영속성을 자연스럽게 보장한다. UI 점유 최소.
+ * 저장 버튼 / dirty asterisk 모두 부재 — 자동 저장 (debounce 2초 + 최대 대기 상한 10초 +
+ * 종료/onPause flush) 가 사용자에게 영속성을 자연스럽게 보장한다. UI 점유는
+ * [savingState] 표시 하나로 최소화한다.
  *
  * # 디자인 결정
  *
  * - Material 3 [TopAppBar] (CenterAligned 미사용 — 일반 좌측 정렬)
- * - saving spinner: 24dp `CircularProgressIndicator` 우측 끝, padding-end 12dp
+ * - [SavingState.Saving]: 24dp `CircularProgressIndicator` 우측 끝, padding-end 12dp
+ * - [SavingState.Error]: `Icons.Outlined.ErrorOutline` (동일 위치·크기, `colorScheme.error` 색)
+ *   + contentDescription "저장 실패 — 마지막 변경이 저장되지 않았습니다" (다음 저장 성공 시에만
+ *   자동 해소 — 재시도는 도입하지 않는다)
  * - displayName 한 줄 표시 + ellipsis (긴 이름 화면 깨짐 방지)
  *
  * # overflow 메뉴
  *
- * actions 슬롯에 saving spinner 우측으로 [Icons.Filled.MoreVert] IconButton + [DropdownMenu]
+ * actions 슬롯에 저장 상태 표시 우측으로 [Icons.Filled.MoreVert] IconButton + [DropdownMenu]
  * 추가. 메뉴 항목은 1개 ("PDF로 내보내기", [Icons.Filled.PictureAsPdf]) — 향후
  * 항목 추가 가능성에 대비한 일반화된 overflow 패턴.
  *
@@ -68,13 +76,14 @@ import androidx.compose.ui.unit.dp
  *
  * # Undo / Redo
  *
- * actions 슬롯 좌측(saving spinner 앞)에 Undo / Redo 전용 [IconButton] 2개. 각 버튼은
+ * actions 슬롯 좌측(저장 상태 표시 앞)에 Undo / Redo 전용 [IconButton] 2개. 각 버튼은
  * [canUndo] / [canRedo] 로 `enabled` 가 직접 구동되어, 스택이 비어 있으면 Material 3 의
  * disabled(회색 alpha) 시각 상태로 표시된다. 클릭 시 [onUndo] / [onRedo] 호출 — 호출자
  * ([EditorScreenHost]) 가 단일 Undo / Redo dispatch 경로로 연결한다.
  *
  * @param displayName 현재 문서 이름 ([com.starpiece.docunote.domain.library.model.LibraryItem.displayName])
- * @param saving 저장 중 여부 — true 시 spinner 표시
+ * @param savingState 저장 상태 — [SavingState.Idle] 무표시 / [SavingState.Saving] spinner 표시 /
+ *   [SavingState.Error] 오류 아이콘 표시
  * @param canUndo Undo 가능 여부 — false 시 Undo 버튼 disabled
  * @param canRedo Redo 가능 여부 — false 시 Redo 버튼 disabled
  * @param onUndo Undo 버튼 콜백 — 호출자가 단일 Undo dispatch 로 연결
@@ -88,7 +97,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun EditorAppBar(
     displayName: String,
-    saving: Boolean,
+    savingState: SavingState,
     canUndo: Boolean,
     canRedo: Boolean,
     onUndo: () -> Unit,
@@ -128,13 +137,26 @@ fun EditorAppBar(
                     contentDescription = "다시 실행",
                 )
             }
-            if (saving) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .padding(end = 12.dp)
-                        .size(24.dp),
-                    strokeWidth = 2.dp,
-                )
+            when (savingState) {
+                SavingState.Idle -> Unit
+                SavingState.Saving -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .size(24.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+                is SavingState.Error -> {
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = "저장 실패 — 마지막 변경이 저장되지 않았습니다",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .size(24.dp),
+                    )
+                }
             }
             // overflow ⋮ + DropdownMenu
             Box {

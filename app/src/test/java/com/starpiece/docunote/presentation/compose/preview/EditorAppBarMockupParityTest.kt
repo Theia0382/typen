@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.autosave.SavingState
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorAppBar
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -35,9 +36,9 @@ import org.robolectric.annotation.Config
  *
  * # 상태 조성
  *
- * [EditorAppBar] 는 `saving = false / canUndo = false / canRedo = false` 로 조성한다 —
- * 실기기 신규 문서 진입 시의 default 상태([DefaultFileNameGeneratorImpl.generateDefault] 빈
- * 컬렉션 입력과 동일 조건)이자 목업(`HOME_DEFAULT`) 의 default 상태와 정확히 대응한다.
+ * [EditorAppBar] 는 `savingState = SavingState.Idle / canUndo = false / canRedo = false` 로
+ * 조성한다 — 실기기 신규 문서 진입 시의 default 상태([DefaultFileNameGeneratorImpl.generateDefault]
+ * 빈 컬렉션 입력과 동일 조건)이자 목업(`HOME_DEFAULT`) 의 default 상태와 정확히 대응한다.
  *
  * # 목업 대응물 스코프
  *
@@ -48,13 +49,15 @@ import org.robolectric.annotation.Config
  *
  * # 정직한 한계
  *
- * - **spinner (저장 중 표시)**: [EditorAppBar] 의 `saving = true` 상태는 어떤 실 노드 semantics
- *   축으로도 검증 불가하다 — `CircularProgressIndicator` 자체가 별도 semantics 를 노출하지
- *   않기 때문이다(`EditorAppBarTest.EAB3_savingStateDoesNotBreakLayout` 선례와 동일 한계).
- *   더불어 호출자([com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost])
- *   가 `saving` 을 `false` 로 고정 배선해(저장 상태 결선 이전 상태) 실기기에서도 이 상태에
- *   도달할 수 없다. 목업 역시 spinner 를 표현하지 않으므로(저장 spinner 도달 불가 상태
- *   미러 금지) 이 한계는 실행형 가드 부재와 목업 미표현이 정합적으로 함께 성립한다.
+ * - **spinner (Saving 표시)**: [EditorAppBar] 의 `savingState = SavingState.Saving` 상태는
+ *   어떤 실 노드 semantics 축으로도 검증 불가하다 — `CircularProgressIndicator` 자체가 별도
+ *   semantics 를 노출하지 않기 때문이다(`EditorAppBarTest.EAB3_savingStateDoesNotBreakLayout`
+ *   선례와 동일 한계, 레이아웃 무파손 단언으로 대체). 저장 상태는 이제
+ *   [com.starpiece.docunote.application.autosave.AutoSaveController] 로 실 결선돼 있으나
+ *   (`EditorScreenHost` 가 `savingState` 를 하향), 본 목업은 default 상태(Idle) 만 대응하므로
+ *   Saving spinner 는 목업에도 표현되지 않는다. `SavingState.Error` 는 contentDescription 을
+ *   부여해 실행형 가드가 가능하다 — `EditorAppBarTest.EAB12_errorStateShowsFailureIcon` 이
+ *   전담한다(목업 대응물 없음, 실 노드 단독 축).
  * - contentDescription 문자열·아이콘 자형 자체는 매핑 제외 — 아이콘은 근사 글리프라 문자열
  *   대응이 불가하다(`ChromeTabMockupParityTest` 의 동일 한계 선례).
  *
@@ -100,7 +103,7 @@ class EditorAppBarMockupParityTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = defaultDisplayName,
-                    saving = false,
+                    savingState = SavingState.Idle,
                     canUndo = false,
                     canRedo = false,
                     onUndo = onUndo,
