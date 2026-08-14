@@ -47,14 +47,24 @@ import java.io.OutputStream
  * [saveMutex] 가 자동 저장 경로의 3 진입점 — (i) [start] 의 debounce/상한 루프 (ii) `ON_PAUSE`
  * flush (iii) `onDispose` flush — 를 직렬화한다. 두 flush 경로는 모두 [flushNow] 를 호출한다.
  *
- * # 실패 재진입 경계
+ * # 실패 재진입 경계 — 두 축의 분리
  *
- * `saveOnce` 가 실패하면 그 실패 version 을 [lastFailedVersion] 에 기록한다. [start] 의 루프는
- * `documentVersion > max(savedVersion, lastFailedVersion)` 을 dirty 조건으로 삼으므로,
- * `documentVersion` 이 실패 version 을 넘어서거나 [flushNow] 가 명시 호출되기 전까지는 루프가
- * 재진입(=재시도)하지 않는다 — 영구 실패(디스크 풀 등) 상태에서 debounce 주기(2초)마다 저장·
- * 기록·Snackbar 가 폭주하는 것을 막는다. [flushNow] 는 이 경계를 우회한다(명시 호출은 항상
- * 재시도) — dispose 시점의 마지막 기회이기 때문이다.
+ * 실패는 성질이 다른 두 상태로 기억된다.
+ *
+ * - [lastFailedVersion] (**루프 재진입 경계**): `saveOnce` 실패 시 기록 성패와 무관하게 항상
+ *   그 version 으로 갱신된다. [start] 의 루프는
+ *   `documentVersion > max(savedVersion, lastFailedVersion)` 을 dirty 조건으로 삼으므로,
+ *   `documentVersion` 이 실패 version 을 넘어서거나 [flushNow] 가 명시 호출되기 전까지 루프가
+ *   재진입(=재시도)하지 않는다 — 영구 실패(디스크 풀 등)에서 debounce 주기(2초)마다 저장·
+ *   기록·Snackbar 가 폭주하는 것을 막는 유일한 방벽이라, 마커 기록이 실패했다고 해서 이 방벽을
+ *   비워두면 안 된다.
+ * - [recordedFailureVersion] (**마커 기록 memo**): [SaveFailureStore.record] 가 **성공했을
+ *   때만** 그 version 으로 갱신된다. 기록이 실패한 version 은 미기록으로 남아, 같은 version 의
+ *   후속 [flushNow](dispose 시점의 마지막 기회)가 마커를 다시 쓰려 시도한다 — 기록 실패가
+ *   "이미 기록함" 으로 오인되어 세션 밖 표출을 영구히 잃는 경로를 차단한다.
+ *
+ * [flushNow] 는 [lastFailedVersion] 경계를 우회한다(명시 호출은 항상 재시도) — dispose 시점의
+ * 마지막 기회이기 때문이다.
  *
  * # 시간 산출
  *
@@ -66,12 +76,19 @@ import java.io.OutputStream
  *
  * # 예외 정책
  *
- * [kotlinx.coroutines.CancellationException] 은 rethrow(협조적 취소 관례) 한다. 그 외
- * [Throwable] 은 비전파(흡수)하되 [SavingState.Error] 전이 + [SaveFailureStore.record] 기록 +
- * [Logger.error] 로 관측 가능하게 통지한다 — `runCatching` 전량 흡수 관용구는 쓰지 않는다.
- * [SaveFailureStore.record] 자체가 던지는 경우(디스크 풀 등)도 흡수 대상이다 — 흡수 지점은
- * `recordFailure` 이며, 저장 실패 처리 도중의 기록 실패가 flush 경로로 새어나가 앱을
- * 종료시키는 것을 막는다.
+ * [kotlinx.coroutines.CancellationException] 은 rethrow(협조적 취소 관례) 하되, rethrow 직전
+ * [savingState] 를 저장 시도 **직전 값**으로 되돌린다 — 취소된 시도는 "저장하지 않았다" 이므로
+ * [SavingState.Saving] 이 고착되면 AppBar 가 영구 "저장 중" 을 표시하게 된다(직전 값이
+ * [SavingState.Error] 였다면 그 실패 표면화도 그대로 보존된다). 그 외 [Throwable] 은
+ * 비전파(흡수)하되 [SavingState.Error] 전이 + [SaveFailureStore.record] 기록 + [Logger.error]
+ * 로 관측 가능하게 통지한다 — `runCatching` 전량 흡수 관용구는 쓰지 않는다.
+ *
+ * 실패 처리 **주변부**의 예외도 전부 흡수 대상이다 — [SaveFailureStore.record] 가 던지는 경우는
+ * `recordFailure` 가, 저장 성공 후 [SaveFailureStore.clear] 가 던지는 경우는
+ * `clearFailureRecord` 가 각각 흡수한다. 특히 `clear` 는 저장이 **성공한 뒤**의 정리 단계이므로
+ * 그 실패가 저장 실패로 오인되어서는 안 된다 — 성공 확정([savedVersion] 갱신 +
+ * [SavingState.Idle] 전이) 이후의 독립 블록에 두어, `clear` 실패가 [SavingState.Error] 전이나
+ * 실패 마커 기록을 유발하지 못하게 한다.
  *
  * @property itemId 저장 대상 [LibraryItem.id]
  * @property documentVersion Document 인스턴스 변경 counter (읽기 전용 구독)
@@ -122,7 +139,20 @@ class AutoSaveController(
     }
 
     private val savedVersion = MutableStateFlow(0L)
+
+    /** 루프 재진입 경계 — 실패한 version (기록 성패 무관). KDoc "# 실패 재진입 경계" 참조. */
     private val lastFailedVersion = MutableStateFlow(-1L)
+
+    /**
+     * 마커 기록 memo — [SaveFailureStore.record] 가 **성공한** version.
+     *
+     * [lastFailedVersion] 과 분리된 축이다. 루프 재진입 경계는 폭주 차단이 목적이라 기록 성패와
+     * 무관하게 서야 하지만, "이미 기록했다" 는 사실은 기록이 실제로 성공했을 때만 성립한다.
+     * [MutableStateFlow] 가 아닌 평범한 필드로 두어도 무방하나(구독자 없음) [lastFailedVersion]
+     * 과 형태를 맞춘다 — 두 축이 나란히 읽히는 편이 혼동을 줄인다.
+     */
+    private val recordedFailureVersion = MutableStateFlow(-1L)
+
     private val saveMutex = Mutex()
 
     private val _savingState = MutableStateFlow<SavingState>(SavingState.Idle)
@@ -198,6 +228,10 @@ class AutoSaveController(
      * 캡처는 `version` 을 먼저, `document` 를 그다음에 읽는다 — document 가 version 보다
      * 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문이다. dirty 가 아니면
      * ([documentVersion] <= [savedVersion]) no-op 로 즉시 반환한다.
+     *
+     * 저장 성공의 확정 지점은 [LibraryRepository.saveDocument] 의 정상 복귀 하나뿐이다 —
+     * 그 뒤의 마커 정리([clearFailureRecord])는 성공 확정 **밖**의 독립 블록이라 실패해도
+     * 성공 판정을 뒤집지 않는다 (KDoc "# 예외 정책").
      */
     private suspend fun saveOnce() {
         saveMutex.withLock {
@@ -205,23 +239,61 @@ class AutoSaveController(
             if (version <= savedVersion.value) return@withLock
             val document = currentDocument()
 
+            val stateBeforeSave = _savingState.value
             _savingState.value = SavingState.Saving
-            try {
+            val saved = try {
                 libraryRepository.saveDocument(itemId, document)
-                savedVersion.update { maxOf(it, version) }
-                _savingState.value = SavingState.Idle
-                saveFailureStore.clear(itemId)
+                true
             } catch (e: CancellationException) {
+                // 취소된 시도는 "저장하지 않았다" — Saving 고착을 남기지 않고 직전 상태로 복원.
+                _savingState.value = stateBeforeSave
                 throw e
             } catch (e: Throwable) {
-                val reason = normalizeReason(e)
-                _savingState.value = SavingState.Error(reason)
-                if (lastFailedVersion.value != version) {
-                    lastFailedVersion.value = version
-                    recordFailure(reason)
-                }
-                logger.error(TAG, "auto-save failed: itemId=$itemId", e)
+                handleSaveFailure(version, e)
+                false
             }
+            if (!saved) return@withLock
+
+            savedVersion.update { maxOf(it, version) }
+            _savingState.value = SavingState.Idle
+            clearFailureRecord()
+        }
+    }
+
+    /**
+     * 저장 실패의 상태 전이 + 재진입 경계 + 마커 기록을 수행한다 (전부 비전파).
+     *
+     * [lastFailedVersion] 은 기록 성패와 무관하게 즉시 세운다 — 루프 폭주 차단의 유일한
+     * 방벽이기 때문이다. 반면 [recordedFailureVersion] 은 [recordFailure] 가 성공을 보고했을
+     * 때만 세운다 — 기록에 실패한 version 을 "기록됨" 으로 오인하면 같은 version 의 후속
+     * [flushNow] 가 재기록을 건너뛰어 세션 밖 표출을 영구히 잃는다.
+     */
+    private suspend fun handleSaveFailure(version: Long, e: Throwable) {
+        val reason = normalizeReason(e)
+        _savingState.value = SavingState.Error(reason)
+        lastFailedVersion.value = version
+        if (recordedFailureVersion.value != version && recordFailure(reason)) {
+            recordedFailureVersion.value = version
+        }
+        logger.error(TAG, "auto-save failed: itemId=$itemId", e)
+    }
+
+    /**
+     * 저장 성공 후 실패 마커를 해소한다 — 해소 자체의 실패는 흡수한다.
+     *
+     * 이 호출은 성공 확정([savedVersion] 갱신 + [SavingState.Idle] 전이) **이후**에 놓인다.
+     * `saveOnce` 의 저장 try 블록 안에 있으면 `clear` 의 I/O 실패가 저장 실패로 오인되어
+     * (i) 성공한 저장이 [SavingState.Error] 로 표시되고 (ii) 방금 성공한 저장에 대해 실패
+     * 마커가 기록되는 이중 오류가 발생한다. 마커가 남는 최악은 "다음 진입 시 낡은 실패 사실이
+     * 한 번 더 표출됨" 이며, 저장 성공 자체를 훼손하지 않는다.
+     */
+    private suspend fun clearFailureRecord() {
+        try {
+            saveFailureStore.clear(itemId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error(TAG, "save-failure record clear failed: itemId=$itemId", e)
         }
     }
 
@@ -241,24 +313,29 @@ class AutoSaveController(
     }
 
     /**
-     * 실패 사실 기록을 시도한다 — 기록 자체의 실패는 흡수한다.
+     * 실패 사실 기록을 시도한다 — 기록 자체의 실패는 흡수하고 성패를 반환한다.
      *
      * [SaveFailureStore.record] 구현은 I/O 를 수행하므로 던질 수 있다(마커 파일 구현은
      * atomic write 위임). 저장 실패 처리 도중의 기록 실패가 `saveOnce` 의 catch 를 탈출하면
      * flush 경로(`ON_PAUSE` / `onDispose`)로 전파되어 앱을 종료시킨다 — 저장 실패 비전파
      * 계약(editor Spec §12.3)이 깨지는 지점이므로 여기서 차단한다. 기록을 잃어도 세션 내
      * 표면화([SavingState.Error])는 이미 성립해 있다.
+     *
+     * @return 기록이 실제로 성공했으면 `true` — 호출자([handleSaveFailure])는 이 값으로만
+     *   [recordedFailureVersion] 을 갱신한다
      */
-    private suspend fun recordFailure(reason: String) {
-        try {
+    private suspend fun recordFailure(reason: String): Boolean {
+        return try {
             saveFailureStore.record(
                 itemId,
                 SaveFailureRecord(failedAt = System.currentTimeMillis(), reason = reason),
             )
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             logger.error(TAG, "save-failure record write failed: itemId=$itemId", e)
+            false
         }
     }
 }

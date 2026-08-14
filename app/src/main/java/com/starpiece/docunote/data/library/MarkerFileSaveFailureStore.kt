@@ -71,6 +71,14 @@ class MarkerFileSaveFailureStore(
         }
     }
 
+    /**
+     * 마커를 조회한다 — 협조적 취소를 제외하면 던지지 않는다([SaveFailureStore.get] 예외 계약).
+     *
+     * 손상 payload(비 JSON / 스키마 불일치)·읽기 실패·그 밖의 어떤 실패도 `null`(기록 없음)로
+     * 축약한다. 소비처(`EditorScreenHost` 의 재진입 표출)가 예외 처리 없이 호출하므로, 여기서
+     * 새어나간 예외는 손상된 마커 한 개가 문서 진입 자체를 막는 크래시가 된다. 예외 타입을
+     * 열거하지 않고 [Throwable] 전량을 흡수하는 이유다 — 열거는 곧 누락 목록이 된다.
+     */
     override suspend fun get(itemId: String): SaveFailureRecord? = withContext(Dispatchers.IO) {
         val file = markerFile(itemId)
         if (!file.exists()) return@withContext null
@@ -79,11 +87,10 @@ class MarkerFileSaveFailureStore(
             val text = file.readText(Charsets.UTF_8)
             val payload = json.decodeFromString(SaveFailureMarkerPayload.serializer(), text)
             SaveFailureRecord(failedAt = payload.failedAt, reason = payload.reason)
-        } catch (e: kotlinx.serialization.SerializationException) {
-            Log.w(TAG, "Corrupted save-failure marker, treating as absent: ${file.absolutePath}", e)
-            null
-        } catch (e: java.io.IOException) {
-            Log.w(TAG, "Failed to read save-failure marker: ${file.absolutePath}", e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Unreadable save-failure marker, treating as absent: ${file.absolutePath}", e)
             null
         }
     }

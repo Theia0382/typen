@@ -66,8 +66,10 @@ import kotlinx.coroutines.launch
  *
  * [documentVersion] 증가는 [AutoSaveController] 의 dirty 판정(`documentVersion > savedVersion`)
  * 대상입니다. Controller 는 [autoSave] 로 노출되며 자체 debounce(2s) + 최대 대기 상한(10s)
- * 루프로 저장 시점을 결정합니다. [AutoSaveEffect] 는 Compose 생명주기 이벤트(`ON_PAUSE` /
- * `onDispose`)를 [autoSave] 로 전달하는 얇은 어댑터입니다.
+ * 루프로 저장 시점을 결정합니다. Presentation 계층의 `AutoSaveEffect` 컴포저블이 Compose
+ * 생명주기 이벤트(`ON_PAUSE` / `onDispose`)를 [autoSave] 로 전달하는 얇은 어댑터 역할을 합니다
+ * (KDoc 링크가 아니라 평문으로 적습니다 — Application 계층 문서가 Presentation 심볼을 지목하지
+ * 않기 위함입니다).
  *
  * # Application Layer 위치
  *

@@ -28,6 +28,8 @@ import java.io.File
  * - **T-RT3**: clear → 마커 파일 소거, 이후 get → null
  * - **T-RT4**: clear (마커 없음) → 멱등, 예외 없음
  * - **T-D5A**: record 가 쓴 마커 페이로드는 `failedAt`/`reason` 2 필드만 보유 — 문서 본문 없음
+ * - **T-F2a~c**: 손상·불가독 마커는 예외가 아니라 `null` 로 축약
+ *   ([com.starpiece.docunote.domain.library.repository.SaveFailureStore.get] 예외 계약)
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -123,5 +125,47 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
         assertThat(parsed.keys).containsExactly("failedAt", "reason")
         // 소용량 단일 레코드 — 문서 본문 어떤 형태로도 포함되지 않음을 크기로도 방증.
         assertThat(raw.toByteArray(Charsets.UTF_8).size).isLessThan(200)
+    }
+
+    // ========================================
+    // T-F2 — 손상 마커 폴백 (Editor 진입 크래시 방지선)
+    // ========================================
+
+    /**
+     * T-F2a: 비 JSON payload → `null`.
+     *
+     * 소비처(`EditorScreenHost` 재진입 표출)가 예외 처리 없이 호출하므로, 여기서 던지면 손상된
+     * 마커 하나가 문서 진입 자체를 막는 크래시가 된다.
+     */
+    @Test
+    fun `T-F2a - non-JSON marker payload is treated as absent`() = runTest {
+        val itemId = "item-f2a"
+        markerFile(itemId).apply {
+            parentFile?.mkdirs()
+            writeText("이건 JSON 이 아니다 \u0000\u0001", Charsets.UTF_8)
+        }
+
+        assertThat(store.get(itemId)).isNull()
+    }
+
+    /** T-F2b: JSON 이지만 스키마 불일치(필수 필드 결손) → `null`. */
+    @Test
+    fun `T-F2b - schema-mismatched marker payload is treated as absent`() = runTest {
+        val itemId = "item-f2b"
+        markerFile(itemId).apply {
+            parentFile?.mkdirs()
+            writeText("""{"unexpected":"shape"}""", Charsets.UTF_8)
+        }
+
+        assertThat(store.get(itemId)).isNull()
+    }
+
+    /** T-F2c: 마커 경로가 읽을 수 없는 형태(디렉토리)여도 → `null` (I/O 실패 축약). */
+    @Test
+    fun `T-F2c - unreadable marker path is treated as absent`() = runTest {
+        val itemId = "item-f2c"
+        markerFile(itemId).mkdirs() // 파일이 아니라 디렉토리 — exists() 는 true
+
+        assertThat(store.get(itemId)).isNull()
     }
 }

@@ -36,6 +36,13 @@ interface SaveFailureStore {
      *
      * 기록이 없는 상태에서 호출해도 안전하다 (멱등).
      *
+     * # 예외 계약
+     *
+     * [record] 와 동형이다 — 구현은 I/O 실패로 **던질 수 있고, 호출자가 흡수한다**. 다만
+     * 흡수의 이유가 [record] 와 다르다: `clear` 는 저장이 **성공한 뒤**의 정리 단계이므로,
+     * 그 실패가 저장 성공 판정을 뒤집거나 실패 마커 기록을 유발해서는 안 된다. 호출자는
+     * 성공 확정 이후의 독립 블록에서 이 호출을 감싼다.
+     *
      * @param itemId 대상 항목 ID
      */
     suspend fun clear(itemId: String)
@@ -46,8 +53,16 @@ interface SaveFailureStore {
      * 조회는 기록을 소거하지 않는다 — 해소는 오직 다음 저장 성공 또는 [clear] 명시 호출로만
      * 일어난다.
      *
+     * # 예외 계약
+     *
+     * [record] / [clear] 와 **반대**다 — 구현은 협조적 취소를 제외하면 **던지지 않는다**.
+     * 읽기 실패·손상 payload 는 예외가 아니라 `null`(기록 없음)로 축약한다. 소비처가 Editor
+     * 진입 시점의 표출 경로라 호출자가 예외 처리 없이 호출하며, 여기서 던지면 손상된 마커
+     * 하나가 문서 진입 자체를 막는 크래시로 번지기 때문이다 — 실패 사실을 잃는 쪽이
+     * 문서 접근을 잃는 쪽보다 낫다는 것이 이 비대칭의 근거다.
+     *
      * @param itemId 대상 항목 ID
-     * @return 기록이 있으면 [SaveFailureRecord], 없으면 `null`
+     * @return 기록이 있으면 [SaveFailureRecord], 없거나 읽을 수 없으면 `null`
      */
     suspend fun get(itemId: String): SaveFailureRecord?
 }
