@@ -332,4 +332,27 @@ class LibraryIndexStoreTest : BaseTest() {
  assertThat(rebuilt.items).hasSize(1)
  assertThat(rebuilt.items[0].id).isEqualTo(validId)
  }
+
+ // ============================================================
+ // 추가: rebuildFromScan + 저장 실패 마커 파일 비오염
+ // (com.starpiece.docunote.data.library.MarkerFileSaveFailureStore 의
+ // `{itemId}.dnote.savefail` 이 스캔 대상에서 자연히 제외되는지)
+ // ============================================================
+
+ @Test
+ fun `rebuildFromScan does not pick up save-failure marker files`() = runTest {
+ // Given: 정상 .dnote 1개 + 동일 baseDir 에 저장 실패 마커 파일 1개
+ val validId = "550e8400-e29b-41d4-a716-446655440200"
+ writeDnoteFile(validId, "정상 문서")
+
+ val markerFile = File(baseDir, "$validId.dnote.savefail")
+ markerFile.writeText("""{"failedAt":1,"reason":"disk full"}""", Charsets.UTF_8)
+
+ // When
+ val rebuilt = indexStore.rebuildFromScan()
+
+ // Then: 마커는 무시되고 .dnote 1개만 복구 — 스캔이 오염되지 않는다.
+ assertThat(rebuilt.items).hasSize(1)
+ assertThat(rebuilt.items[0].id).isEqualTo(validId)
+ }
 }

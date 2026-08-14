@@ -35,6 +35,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -402,6 +403,34 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(result).isTrue()
  assertThat(repository.observeAll().first()).isEmpty()
+ }
+
+ /** Stage5: delete(id) → SaveFailureStore.clear(itemId) 훅 호출 (orphan 마커 방지). */
+ @Test
+ fun delete_clearsSaveFailureMarkerViaHook() = runTest(testDispatcher) {
+ val saveFailureStore: SaveFailureStore = mockk(relaxed = true)
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val repoWithStore = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = applicationScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ saveFailureStore = saveFailureStore,
+ thumbnailDispatcher = testDispatcher,
+ )
+
+ val item = repoWithStore.createDocument()
+
+ val result = repoWithStore.delete(item.id)
+
+ assertThat(result).isTrue()
+ coVerify(exactly = 1) { saveFailureStore.clear(item.id) }
  }
 
  /** T6: rename(id) → displayName + modifiedAt 갱신, sourceUri 불변 */

@@ -16,6 +16,8 @@ import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -112,7 +114,8 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * - [saveDocument]: 본문 write 후 [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
  * - `createDocument`: 빈 문서 저장 직후 자체적으로 [launchThumbnailGeneration] 호출 (첫 카드 인상 보장)
- * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 정리
+ * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 + 저장 실패
+ * 마커 정리 ([SaveFailureStore.clear])
  * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
  * (cacheDir 시스템 정리 대비)
  * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
@@ -142,6 +145,10 @@ import java.util.concurrent.ConcurrentHashMap
  * `displayName == null` 인 [createDocument] 호출 시 위임.
  * @property pdfExporter Document → PDF 변환기. [exportToPdfStream] 가 .dnote
  * deserialize 후 본 인스턴스에 위임합니다. Mutex 미진입 (격리된 RenderingPipeline 사용).
+ * @property saveFailureStore 저장 실패 사실 영속 기록 포트. [delete] 가 orphan 마커 방지를 위해
+ * [SaveFailureStore.clear] 를 호출합니다 (기록/해소의 주 경로는
+ * [com.starpiece.docunote.application.autosave.AutoSaveController] — 본 Repository 는 문서
+ * 삭제 시 정리 훅만 담당). 기본값 [NoOpSaveFailureStore] — 기존 호출부 무변경 유지.
  * @property thumbnailDispatcher 썸네일 생성 코루틴([launchThumbnailGeneration]) 및
  * [ensureThumbnail] 의 썸네일 파일 존재 확인 I/O 디스패처.
  * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
@@ -159,6 +166,7 @@ class LocalLibraryRepository(
  private val cacheDir: File,
  private val defaultFileNameGenerator: DefaultFileNameGenerator,
  private val pdfExporter: PdfExporter,
+ private val saveFailureStore: SaveFailureStore = NoOpSaveFailureStore,
  private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : LibraryRepository {
 
@@ -322,6 +330,13 @@ class LocalLibraryRepository(
  Log.w(TAG, "Thumbnail cleanup failed for id=$itemId", e)
  }
  thumbnailCache.remove(itemId)
+
+ // 저장 실패 마커 정리 (orphan 마커 방지) — 문서 자체가 사라지므로 세션 밖 표출 대상도 없다.
+ try {
+ saveFailureStore.clear(itemId)
+ } catch (e: Exception) {
+ Log.w(TAG, "Save-failure marker cleanup failed for id=$itemId", e)
+ }
 
  _items.update { list -> list.filterNot { it.id == itemId } }
  try {

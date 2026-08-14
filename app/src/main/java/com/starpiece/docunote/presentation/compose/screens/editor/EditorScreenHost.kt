@@ -38,6 +38,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
@@ -50,6 +51,9 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val TAG = "EditorScreenHost"
 
@@ -158,6 +162,7 @@ private fun EditorContent(
 
     val koin = remember { GlobalContext.get() }
     val pdfExporter: PdfExporter = remember { koin.get() }
+    val saveFailureStore: SaveFailureStore = remember { koin.get() }
 
     // 2. Koin custom scope 생성
     val scopeId = remember(item.id) { "editor-${item.id}" }
@@ -227,6 +232,19 @@ private fun EditorContent(
         val state = savingState
         if (state is SavingState.Error) {
             autoSaveSnackbarHostState.showSnackbar("저장 실패: ${state.message}")
+        }
+    }
+
+    // 9-3. 세션 밖 표출 — Editor 재진입 시 지난 세션 저장 실패 기록 조회 (UDQ-3=A: Editor
+    //      재진입 한정, Library 카드 표출은 범위 밖). 조회는 기록을 소거하지 않는다 — 해소는
+    //      오직 다음 저장 성공(saveOnce) 또는 문서 삭제 시에만 일어난다. item.id 는 이 composable
+    //      생명주기 동안 불변이므로 LaunchedEffect(item.id) 는 진입 시 정확히 1회 실행된다.
+    LaunchedEffect(item.id) {
+        val failure = saveFailureStore.get(item.id)
+        if (failure != null) {
+            autoSaveSnackbarHostState.showSnackbar(
+                "이전 세션에서 마지막 저장이 실패했습니다 (${formatFailureTimestamp(failure.failedAt)})",
+            )
         }
     }
 
@@ -317,4 +335,10 @@ private sealed interface LoadResult {
     data class Success(val item: LibraryItem, val document: Document) : LoadResult
     data object NotFound : LoadResult
     data class Error(val cause: Throwable) : LoadResult
+}
+
+/** 세션 밖 저장 실패 표출 Snackbar 문구용 시각 포맷 — 상대 시간 등 부가 기능은 미도입(KISS). */
+private fun formatFailureTimestamp(epochMillis: Long): String {
+    val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+    return formatter.format(Date(epochMillis))
 }
