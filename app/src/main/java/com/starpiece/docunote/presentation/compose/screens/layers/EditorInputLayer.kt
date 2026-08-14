@@ -619,7 +619,8 @@ internal fun resolveHit(
  * page 위/아래로 돌출하되 문서 세로 extent 내 / 수평 page-out)으로 돌출한 핸들도 포착한다. 단 문서
  * 최상단 위(content Y<0)로 돌출한 핸들은 세로 extent 밖이라 사상 null 로 fall-through 한다(extent-out
  * 계약). owner pageId 는 [ElementTransformController.ephemeralOwnerPageId](render 와 동일 라이브 SSoT
- * 인스턴스)로 식별하므로 gesture 클로저의 stale document snapshot 에 면역이다. 선택 element 의 owner
+ * 인스턴스)로 식별한다 — 좌표 **사상 대상**([documentProvider])과 **owner 식별원**(controller 라이브
+ * 소스)이 분리돼 있으며, 이 분리는 provider 승격(ADR-0024) 이후에도 유지된다. 선택 element 의 owner
  * page 기준 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp 없음)로 down 을 사상해
  * [ElementTransformController.findHandleAt] 에 넘긴다. `findHandleAt` 이 mode 로 crop / resize /
  * rotation 핸들을 이미 택일하므로 세 핸들 family 를 1지점에서 공통 커버한다.

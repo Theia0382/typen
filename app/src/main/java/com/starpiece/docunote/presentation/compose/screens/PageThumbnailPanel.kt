@@ -55,13 +55,20 @@ fun PageThumbnailPanel(
             items = (1..totalPages).toList(),
             key = { page -> page }  // 아이템별 stable key for 최적화
         ) { pageNumber ->
+            // 선택 판정 단일 값 — 시각 하이라이트(isSelected)와 접근성 공시(selected semantics)가
+            //   같은 표현을 두 번 적으면, 한쪽만 바뀌었을 때 하이라이트가 깨져도 semantics 는 참을
+            //   유지해 그 semantics 를 읽는 가드가 조용히 GREEN 이 된다.
+            val isSelected = pageNumber == currentPage
             ThumbnailItem(
                 pageNumber = pageNumber,
-                isSelected = pageNumber == currentPage,
+                isSelected = isSelected,
                 onClick = { onPageSelected(pageNumber) },
                 modifier = Modifier
                     .testTag(PageThumbnailPanelTestTags.ITEM_PREFIX + pageNumber)
-                    .semantics { selected = (pageNumber == currentPage) }
+                    // 현재 페이지 하이라이트를 외부 관측 가능하게 노출 — 하이라이트 상태의
+                    //   접근성 공시이자, 파생 사슬 가드(currentPage 상향 통지 → 하이라이트)의
+                    //   오라클 성립 조건이다.
+                    .semantics { selected = isSelected }
             )
         }
     }

@@ -49,28 +49,42 @@ import org.robolectric.annotation.Config
  *
  * # pre-fix RED 재현 절차 (DP8)
  *
- * 이 클래스는 **현재(수리 전) HEAD 에서 이미 RED** 다(Stage 1 실측). Stage 2(D1=B,
- * `documentProvider = { currentDocument }` 결선)가 착수되면 GREEN 으로 전환된다. Stage 2 이후
- * 누군가 `EditorCanvas.kt` 의 `documentProvider = { currentDocument }` 결선을 다시 값형
- * `document` 직접 전달로 되돌리면, 이 클래스를 재실행했을 때 동일 RED 가 재현된다 — 구체적으로
- * pan 최종 위치가 [expectedRootYPostFix] 대신 **성장 전(2페이지) 한계**
- * (`viewportTop − (2×PAGE_HEIGHT_PX − viewportHeight)`, 이 Stage 1 실측 root Y = **-520.0**,
- * 기대(성장 후) root Y = **-1420.0**) 로 관측된다.
+ * `EditorCanvas.kt` 의 `documentProvider = { currentDocument }`([androidx.compose.runtime.rememberUpdatedState]
+ * 역참조) 결선을 `documentProvider = { document }`(composable 파라미터 직접 캡처 — §2.2.3 (c)
+ * 금지형)로 되돌리면 이 클래스가 RED 로 재현된다. 되돌릴 지점은 그 한 행이며, 파라미터 타입은
+ * `() -> Document` 그대로다(값형 전달은 승격 이후 컴파일되지 않는다).
  *
- * 원인: `EditorInputLayer` 의 `pointerInput` 4-key(`fingerAsPenEnabled, inputMode, penConfig,
- * elementControllers`) 는 성장으로 변하지 않으므로 `awaitEachGesture` coroutine 은 재시작되지
- * 않는다 — 그 coroutine 이 이미 첫 pan(위 "무엇을 재는가" 참조)으로 SingleTouch 판정·pumpLoop
- * 진입을 1 회 거쳐 **가동된 상태**에서, `document` 가 composition 시점(성장 전) 값으로 클로저에
- * 고정된 채 이후 모든 drag 프레임의 `constrainTransform` 이 그 stale 2페이지 `document` 를 본다.
- * (부팅 직후 첫 gesture 만으로는 이 stale 고정이 관측되지 않았다 — 최초 실측으로 확인, 하단
- * "첫 pan 이 필수인 이유" 참조.)
+ * 실측 RED: pan 최종 위치가 [expectedRootYPostFix] 대신 **성장 전(2페이지) 한계**
+ * (`viewportTop − (2×PAGE_HEIGHT_PX − viewportHeight)`) 에 정확히 멈춘다 — 실측 root Y =
+ * **-520.0**, 손계산 성장 전 한계 = **-520.0**(일치 = "임의 위치 정지" 가 아님), 기대(성장 후)
+ * root Y = **-1420.0**. 재실측 때도 이 두 값(실측 root Y ↔ RED 시 관측되는 성장 전 한계 root Y)
+ * 의 일치를 함께 확인해야 증적이 유효하다 — 실패 메시지가 두 값을 나란히 출력한다.
  *
- * # 첫 pan 이 필수인 이유
+ * # 원인 — pointerInput coroutine 의 지연 기동 + 미재시작 (bytecode 실측)
  *
- * 성장 **전** 준비 pan 없이 곧장 성장 후 pan 만 수행하면 이 가드는 GREEN 이 되어(Stage 1 최초
- * 실측으로 확인 — RED 미재현), 회귀 가드로서 무의미해진다. 실사용 경로(사용자가 이미 pan/타이핑
- * 등으로 상호작용한 세션 도중 문서가 성장)를 재현하려면 stale 클로저를 "가동"시키는 최초
- * gesture 가 선행되어야 한다.
+ * `Modifier.pointerInput(k1..k4)` 의 handler 는 두 단계로 stale 이 된다
+ * (`androidx.compose.ui:ui:1.7.3` 의 `SuspendingPointerInputModifierNodeImpl` 실측):
+ *
+ * 1. **지연 기동** — `onPointerEvent` 는 `pointerInputJob == null` 일 때만 coroutine 을
+ *    `launch(UNDISPATCHED)` 한다. 즉 handler coroutine 은 컴포지션이 아니라 **최초 pointer
+ *    event 시점**에 뜨며, 그때 필드에 들어있는 lambda 인스턴스를 잡는다.
+ * 2. **미재시작** — `update$ui_release` 는 key 4 개가 모두 같으면 `resetPointerInputHandler()`
+ *    를 호출하지 않고 `_pointerInputHandler` 필드만 새 lambda 로 갈아끼운다. 이미 떠 있는
+ *    coroutine 은 **기동 시점의 lambda 본문을 계속 실행**하므로 새 필드 값을 보지 못한다.
+ *
+ * `EditorInputLayer` 의 4-key(`fingerAsPenEnabled, inputMode, penConfig, elementControllers`) 는
+ * 문서 성장으로 변하지 않는다. 따라서 값형 캡처(`{ document }`)면 기동 시점의 성장 전 `document`
+ * 가 클로저에 고정된 채 이후 모든 drag 프레임의 `constrainTransform` 이 그 stale 2페이지 문서를
+ * 본다. provider 가 `rememberUpdatedState` 를 역참조하면(수리형) 클로저는 고정돼도 **읽는 값**
+ * 이 매 invoke 시점 최신이라 이 사슬이 끊긴다.
+ *
+ * # 첫 pan 이 필수인 이유 — 위 1 의 직접 귀결
+ *
+ * 성장 **전** 준비 pan 없이 곧장 성장 후 pan 만 수행하면, 성장 recomposition 이 먼저 일어나
+ * 필드가 이미 성장 후 lambda 로 갱신된 뒤에 최초 pointer event 가 coroutine 을 기동한다 —
+ * 기동 자체가 fresh lambda 를 잡으므로 stale 이 성립하지 않아 pre-fix 에도 GREEN 이 된다(Stage 1
+ * 최초 실측으로 확인). 실사용 경로(사용자가 이미 pan/타이핑으로 상호작용한 세션 도중 문서가
+ * 성장)를 재현하려면 coroutine 을 성장 **전에** 기동시키는 gesture 가 선행되어야 한다.
  *
  * @see PageNavigationGuardHarness
  */

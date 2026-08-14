@@ -358,6 +358,9 @@ data class TransformState(
      * [pageHeightPx] 는 세로 중앙 대상인 **단일 (첫) 페이지** 높이다 (cumulative 아님).
      * 첫 페이지가 viewport 보다 짧으면 offsetY 는 양수가 되어 페이지가 세로 중앙에 온다.
      *
+     * 세로항은 [pageVerticalCenterOffsetY] (`pageTopPx = 0f`) 위임이다 — 단일 (첫) 페이지를
+     * 문서 최상단(`pageTop = 0`) 대상으로 세로 중앙에 두는 특수 케이스와 동형이다 (DP9, DRY).
+     *
      * Domain Layer pure — Float 인자만 수용 (Compose IntSize/Offset 의존 0).
      *
      * @param viewportWidthPx viewport 가로 pixel.
@@ -365,9 +368,6 @@ data class TransformState(
      * @param contentWidthPx cumulative content 가로 pixel.
      * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (세로 중앙 대상).
      * @param scale 적용 scale.
-     * 세로항은 [pageVerticalCenterOffsetY] (`pageTopPx = 0f`) 위임이다 — 단일 (첫) 페이지를
-     * 문서 최상단(`pageTop = 0`) 대상으로 세로 중앙에 두는 특수 케이스와 동형이다 (DP9, DRY).
-     *
      * @return offsetX·offsetY 양축 중앙 + scale 적용한 새 TransformState.
      * @throws IllegalArgumentException scale 이 [MIN_SCALE]..[MAX_SCALE] 범위를 벗어나면
      *   data class init 불변식이 거부한다 (pan/zoom 선례와 동일 계약).

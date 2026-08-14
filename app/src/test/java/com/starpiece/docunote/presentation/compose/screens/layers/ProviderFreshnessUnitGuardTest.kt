@@ -1,0 +1,196 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.presentation.gesture.HitTarget
+import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
+import com.starpiece.docunote.presentation.rendering.PageLocalHit
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.Test
+import java.io.File
+
+/**
+ * DOCUNOTE-228 T4 대체 가드 **(b)** — `documentProvider` 최신성 단위 가드 (AC6/AC3).
+ *
+ * # 왜 별도 가드인가 (§2.9 T4 규율)
+ *
+ * [com.starpiece.docunote.presentation.compose.screens.editor.GrowthPageTapCursorGuardTest] (a) 는
+ * 실 `EditorScreenHost` 조립 위에서 "탭 → 커서 귀속" **사슬 전체**를 재므로, RED 가 나도 원인이
+ * provider staleness 인지 hit-test 좌표·성장 실패인지 단독으로 가려내지 못한다(Stage 1 이 실제로
+ * 그 혼선을 겪었다 — 그 클래스 KDoc "강등 사유" 참조). 본 클래스는 D1=B 의 계약축
+ * (**"provider 는 호출 시점에 평가된다"**) 만 Robolectric 없이 순수 단위로 분리해 봉인한다.
+ *
+ * # 두 leg
+ *
+ * - **leg A (동작)** — 하나의 provider 인스턴스가 호출마다 다른 [Document] 를 돌려주도록 두고
+ *   [resolveHit] 를 두 번 호출한다. 두 번째 호출 결과가 **두 번째 문서**에 귀속돼야 한다.
+ *   resolver 스텁이 "인자로 받은 document" 로부터 답을 만들어내므로, 관측된 `pageId` 가 곧
+ *   *hop 사슬이 leaf 인자 위치에 실제로 넘긴 문서*의 신원이다(§2.2.1). 사슬 어딘가가 문서를
+ *   메모이즈·지역 고정하면 두 번째 호출이 첫 문서 page 로 귀속돼 RED 가 된다.
+ * - **leg B (구조)** — Planning §2.2.5 구조적 오라클을 grep 이 아니라 **실행되는 테스트**로
+ *   고정한다. 값형 파라미터 잔존 0 / 지역 고정 잔존 0 / `EditorCanvas` 결선의 backing source 가
+ *   Compose State 역참조([androidx.compose.runtime.rememberUpdatedState]) 라는 세 축이다.
+ *   leg B 의 세 번째 축은 DP8 재현 절차가 되돌리는 바로 그 한 행을 겨눈다 — 실제로 그 행을
+ *   `documentProvider = { document }` 로 되돌려 RED 를 실측했다(ADR-0024 회귀축).
+ *
+ * # 오라클 독립성
+ *
+ * 검증 대상(`resolveHit` / 소스 텍스트)을 기대값 산출에 재사용하지 않는다 — leg A 의 기대값은
+ * 테스트가 만든 두 [PageId] 리터럴이고, leg B 는 구조적 정규식 family(denylist 아님)다.
+ */
+class ProviderFreshnessUnitGuardTest : BaseTest() {
+
+    // ============================================================
+    // leg A — 호출 시점 평가 (동작)
+    // ============================================================
+
+    @Test
+    fun `resolveHit 은 매 호출마다 provider 를 다시 읽어 최신 document 를 leaf 로 넘긴다`() {
+        val firstDocument = singlePageDocument()
+        val secondDocument = singlePageDocument()
+        assertWithMessage("전제 — 두 fixture 의 page id 가 같으면 이 오라클은 아무것도 구별하지 못한다")
+            .that(firstDocument.pages.first().id)
+            .isNotEqualTo(secondDocument.pages.first().id)
+
+        // 호출마다 다른 문서를 돌려주는 provider 1 개 — "지역 고정" 회귀가 있으면 2 회차가 1 회차
+        //   문서에 묶인다.
+        var handedOut = 0
+        val documentProvider: () -> Document = {
+            handedOut++
+            if (handedOut == 1) firstDocument else secondDocument
+        }
+
+        // resolver 스텁은 **인자로 받은 document** 를 기록하고 그로부터 답을 만든다 — 기록된
+        //   문서의 신원이 곧 사슬이 leaf 인자 위치에 실제로 넘긴 문서다.
+        val handedToLeaf = mutableListOf<PageId>()
+        val resolver = mockk<InputCoordinateResolver>(relaxed = true)
+        every {
+            resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            val handed = firstArg<Document>()
+            handedToLeaf += handed.pages.first().id
+            PageLocalHit(handed.pages.first().id, PointEMU(0, 0))
+        }
+
+        val firstHit = resolveHitAt(documentProvider, resolver)
+        val secondHit = resolveHitAt(documentProvider, resolver)
+
+        assertWithMessage("전제 — provider 가 호출당 1 회 역참조되지 않았다 (역참조 수=$handedOut)")
+            .that(handedOut).isEqualTo(2)
+        assertWithMessage("전제 — resolveHit 이 page hit 경로를 타지 않았다 (스텁 전제 붕괴)")
+            .that(listOf(firstHit, secondHit))
+            .containsExactly(HitTarget.Text, HitTarget.Text)
+
+        assertWithMessage(
+            "DOCUNOTE-228 D1=B — 사슬이 documentProvider 를 호출 시점에 재평가하지 않는다" +
+                "(지역 고정·메모이즈 회귀). leaf 인자 위치에 넘어간 문서가 호출 간 갱신되지 않았다"
+        )
+            .that(handedToLeaf)
+            .containsExactly(firstDocument.pages.first().id, secondDocument.pages.first().id)
+            .inOrder()
+    }
+
+    // ============================================================
+    // leg B — 구조 (Planning §2.2.5 오라클의 실행 가능 고정)
+    // ============================================================
+
+    @Test
+    fun `EditorInputLayer 에 값형 document 파라미터와 provider 지역 고정이 남아있지 않다`() {
+        val source = File(EDITOR_INPUT_LAYER_SOURCE_PATH).readText()
+
+        val valueFormParams = Regex("""^\s*document: Document,?\s*$""", RegexOption.MULTILINE)
+            .findAll(source).map { it.value.trim() }.toList()
+        assertWithMessage(
+            "D1=B 전면 승격 회귀 — EditorInputLayer 에 값형 `document: Document` 파라미터가 " +
+                "되살아났다. 값형이면 pointerInput handler coroutine 이 기동 시점 문서에 고정된다 " +
+                "(잔존=$valueFormParams)"
+        ).that(valueFormParams).isEmpty()
+
+        val localPins = Regex("""va[lr]\s+\w+\s*=\s*documentProvider\(\)""")
+            .findAll(source).map { it.value }.toList()
+        assertWithMessage(
+            "D1=B 회귀 — documentProvider() 를 지역 변수로 고정했다. 지역 고정은 값형 파라미터와 " +
+                "동일한 stale 을 되살린다 — 역참조는 leaf 인자 위치에서만 한다(§2.2.1) (잔존=$localPins)"
+        ).that(localPins).isEmpty()
+
+        // positive — 승격 자체가 살아있는지(전건 삭제로 위 두 단언이 vacuous GREEN 이 되는 것을 차단).
+        val providerParams = Regex("""documentProvider: \(\) -> Document""").findAll(source).count()
+        assertWithMessage(
+            "provider 파라미터가 하나도 없다 — 위 두 '잔존 0' 단언이 vacuous GREEN 이 된다"
+        ).that(providerParams).isAtLeast(1)
+        val leafDerefs = Regex("""documentProvider\(\)""").findAll(source).count()
+        assertWithMessage("leaf 역참조가 하나도 없다 — provider 가 실제로 소비되지 않는다")
+            .that(leafDerefs).isAtLeast(1)
+    }
+
+    @Test
+    fun `EditorCanvas 의 documentProvider 결선 backing source 가 Compose State 역참조다`() {
+        val source = File(EDITOR_CANVAS_SOURCE_PATH).readText()
+
+        val wiring = Regex("""documentProvider\s*=\s*\{\s*(\w+)\s*\}""").find(source)
+        assertWithMessage(
+            "EditorCanvas 에서 documentProvider 결선을 찾지 못했다 — 결선이 제거됐거나 형태가 이탈했다"
+        ).that(wiring).isNotNull()
+
+        val backingSymbol = wiring!!.groupValues[1]
+        assertWithMessage(
+            "ADR-0024 회귀 — documentProvider 의 backing source 가 Compose State 역참조가 아니라 " +
+                "composable 파라미터 `$backingSymbol` 직접 캡처다. 이 형태는 provider 형이어도 " +
+                "pointerInput handler coroutine 이 기동 시점 값에 고정돼 값형 전달과 등가로 stale " +
+                "이 된다(§2.2.3 (c) 금지형 — DP8 재현 절차가 되돌리는 바로 그 지점)"
+        ).that(backingSymbol).isNotEqualTo("document")
+
+        assertWithMessage(
+            "documentProvider 의 backing symbol `$backingSymbol` 이 rememberUpdatedState 로 " +
+                "선언돼 있지 않다 — Compose State 역참조여야 매 invoke 시점 최신 스냅샷을 읽는다"
+        ).that(source).containsMatch("""val\s+$backingSymbol\s+by\s+rememberUpdatedState\(""")
+    }
+
+    // ============================================================
+    // fixtures
+    // ============================================================
+
+    private fun resolveHitAt(
+        documentProvider: () -> Document,
+        resolver: InputCoordinateResolver
+    ): HitTarget = resolveHit(
+        documentProvider = documentProvider,
+        downPosition = PointPx(100f, 100f),
+        elementControllers = null,
+        inputCoordinateResolver = resolver,
+        transformStateProvider = { TransformState.IDENTITY },
+        transformOriginScreenXProvider = { 0f },
+        transformOriginScreenYProvider = { 0f },
+        dpi = 160f
+    )
+
+    /** page id 가 매번 새로운 1-페이지 문서 — 두 fixture 의 신원 차이가 leg A 의 판별축이다. */
+    private fun singlePageDocument(): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = basePage.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = base.id, pages = listOf<Page>(page), metadata = null)
+    }
+
+    private companion object {
+        const val EDITOR_INPUT_LAYER_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt"
+        const val EDITOR_CANVAS_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt"
+    }
+}

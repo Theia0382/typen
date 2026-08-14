@@ -651,22 +651,18 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `pageVerticalCenterOffsetY is scale-invariant by construction (no scale parameter)`() {
+    fun `pageVerticalCenterOffsetY seals the JUMP-Y literal (no scale parameter — UDQ-1=A)`() {
         // scale 인자 자체가 없다 — center-pivot 소거가 시그니처 수준에서 구조적으로 보장된다
-        // (UDQ-1=A, 분기 0).
-        val a = TransformState.pageVerticalCenterOffsetY(
-            pageTopPx = 1870.866f,
-            pageHeightPx = 1870.866f,
-            viewportHeightPx = 1000f
-        )
-        val b = TransformState.pageVerticalCenterOffsetY(
+        // (UDQ-1=A, 분기 0). scale 무관성의 **실증**은 ViewportManagerTest ①(같은 page 를
+        // scale 0.5/2.0 로 점프해 동일 offsetY 리터럴로 수렴)이 담당한다 — 같은 인자로 같은
+        // 순수 함수를 두 번 불러 비교하는 형태는 어떤 구현에서도 참이라 정보를 담지 못한다.
+        val offsetY = TransformState.pageVerticalCenterOffsetY(
             pageTopPx = 1870.866f,
             pageHeightPx = 1870.866f,
             viewportHeightPx = 1000f
         )
 
-        assertEquals(a, b, 0.0f)
-        assertEquals(2306.299f, a, 0.01f)
+        assertEquals(2306.299f, offsetY, 0.01f)
     }
 
     @Test

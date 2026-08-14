@@ -8,8 +8,8 @@ import com.starpiece.docunote.domain.layout.TransformState
 /**
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
  *
- * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 가
- * 주 소비하는 7 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 를 주 소비자로
+ * 하는 7 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
@@ -30,9 +30,10 @@ import com.starpiece.docunote.domain.layout.TransformState
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 본 인터페이스 전 메서드의 주 소비자다. 그런데 [EditorInputLayer]
- * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 도
- * [constrainTransform] 하나만을 목적으로 본 인터페이스에 의존한다 — content-pixel ->
+ * [EditorCanvas] 는 [constrainTransform] 을 제외한 6 메서드를 소비한다. 그 [constrainTransform]
+ * 의 유일한 실 호출자는 [EditorInputLayer]
+ * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 이며, 그 한
+ * 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel ->
  * page-local EMU 변환 ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로
  * [InputCoordinateResolver] 를 사용하지만, transform clamp 자체는 본 인터페이스가 유일한
  * 공급원이기 때문이다. 단일 [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은

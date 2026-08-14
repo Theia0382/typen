@@ -292,8 +292,10 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  *   도달). **편집형 양보(claim) 보유자가 focus 를 쥔 상태([isEditableFieldFocused])면 전 키를
  *   pass-through**한다(dispatch/composing 부수효과 0) — 그 필드 자신의 InputConnection·내장
  *   KeyMapping 이 편집을 처리한다. 그렇지 않으면 현행 문서 편집 라우팅이 적용된다 — bare
- *   방향키/Enter/Backspace/Delete 는 EditorCommand dispatch + consume(true), Ctrl+Z/Y 는
- *   Undo/Redo, 그 외 Ctrl 조합은 no-op swallow(consume), **문자 키는 조상 Box 에서 소비하지
+ *   방향키/Enter/Backspace/Delete 는 EditorCommand dispatch + consume(true), bare Page Up/Down 은
+ *   뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 — D6=A), Ctrl+Z/Y 는
+ *   Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게 EditorCommand 비생성),
+ *   그 외 Ctrl 조합은 no-op swallow(consume), **문자 키는 조상 Box 에서 소비하지
  *   않고(false return) focus 자손 BasicTextField 의 InputConnection 으로 위임**하여 한글 IME
  *   조합/commit 이 onValueChange path 로 흡수된다 — 문자 InsertText 는 IME onValueChange 단일
  *   경로다.
@@ -432,8 +434,7 @@ fun EditorScreen(
     //   pageJumpRequest: 사이드바 탭 또는 키보드 페이지 네비게이션이 설정한 단발 요청. null = 요청
     //     없음. EditorCanvas 가 소비 후 onPageJumpHandled 로 null clear 를 위임한다.
     //   currentPageId: EditorCanvas 내부 단일 지점(뷰포트 세로 중앙점 포함 페이지)에서 파생돼
-    //     onCurrentPageChanged 로 상향 통지되는 값 — DocumentViewState 폐기(D4=A) 이후 currentPage
-    //     SSoT 는 이 state 하나다.
+    //     onCurrentPageChanged 로 상향 통지되는 값 — currentPage 의 SSoT 는 이 state 하나다.
     // ============================================================================
     var pageJumpRequest by remember { mutableStateOf<PageId?>(null) }
     var currentPageId by remember { mutableStateOf<PageId?>(null) }
@@ -1036,7 +1037,9 @@ fun EditorScreen(
             ) {
                 // 좌측: 페이지 썸네일 패널 — currentPage 는 EditorCanvas 파생값(D4=A)을
                 //   currentPageId 상향 통지 → 사상(위 currentPageIndex)을 거쳐 live 로 받는다.
-                //   선택 시 pageJumpRequest 하향 — 인덱스 → PageId 사상은 여기 단일 위치(C13).
+                //   선택 시 pageJumpRequest 하향 — 사이드바 경로의 인덱스 → PageId 사상 지점이다.
+                //   키보드 경로는 navigatePage 가 같은 사상을 수행하며, 두 지점 모두 document 를
+                //   보유한 EditorScreen 안에 있다(C13 — 사상은 document 보유자 단일 레이어 소관).
                 PageThumbnailPanel(
                     modifier = Modifier
                         .width(120.dp)

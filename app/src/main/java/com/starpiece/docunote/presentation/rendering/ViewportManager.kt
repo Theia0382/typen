@@ -395,7 +395,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     ): TransformState {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return currentTransform
         val pageTop = pageTopContentPx(document, targetPageId, dpi) ?: return currentTransform
-        val targetPage = document.pages.first { it.id == targetPageId }
+        // firstOrNull + no-op — 미발견 처분을 pageTopContentPx 의 null 계약과 같은 형태로 맞춘다.
+        //   first{} 였다면 그 계약이 바뀌는 순간 no-op 이 NoSuchElementException 으로 전이된다.
+        val targetPage = document.pages.firstOrNull { it.id == targetPageId } ?: return currentTransform
         val pageHeightPx = emuLongToPixel(targetPage.pageSettings.pageSize.heightEmu, dpi)
         val viewportHeightPx = viewportSize.height.toFloat()
         val target = currentTransform.copy(

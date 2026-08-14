@@ -63,7 +63,10 @@ class EditorFocusWiringSourceGateTest {
     /** 조상 preview 키 결선(D2)이 판정 SSoT 호출을 인자로 넘긴다. */
     @Test
     fun previewKeyWiringComputesEditableFieldFocusedFromTheSsotPredicate() {
-        val block = Regex("""handleEditorPreviewKey\(([\s\S]{0,600}?)\n {20}\)""")
+        // 길이 상한은 "인자 목록보다 넉넉히" 만 만족하면 된다 — 닫는 괄호 들여쓰기 앵커
+        //   (`\n {20}\)`)가 블록 끝을 정확히 잡으므로, 상한을 인자 수에 맞춰 조이면 인자가 하나
+        //   늘 때마다 매칭 실패("결선 제거") 오탐이 난다. 실제 회귀가 아닌 오진단 비용이 크다.
+        val block = Regex("""handleEditorPreviewKey\(([\s\S]{0,4000}?)\n {20}\)""")
             .find(editorScreenSource)
             ?.groupValues?.get(1)
         assertWithMessage(

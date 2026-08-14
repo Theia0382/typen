@@ -30,13 +30,12 @@ import org.robolectric.annotation.Config
  *   바뀌지 않는 시나리오라 D1 stale 축과 무관 — **pre-fix 도 GREEN 이 정상**([PageNavigationGuardHarness]
  *   KDoc "페이지 기하" 산식 그대로 성립).
  * - **leg 1** (AC1) — `PageThumbnailPanelTestTags.ITEM_PREFIX + "2"` 클릭 → D3=B 세로 중앙
- *   점프 (JUMP-Y) 의 post-clamp 위치로 이동해야 한다. **pre-fix RED**: `PageThumbnailPanel`
- *   의 `onPageSelected` 콜백이 현재 `Log.d` 만 하는 no-op 이므로(`EditorScreen.kt` 의 자인 주석
- *   "navigateToPage: 향후 구현 영역") CONTENT_ANCHOR 는 leg 0 위치에서 전혀 움직이지 않는다
- *   (이동 0).
- * - **leg 2** (AC1 "점프 직후 pan 유지") — leg 1 이 GREEN 이 된 이후(Stage 4)에만 의미가
- *   성립한다. leg 1 이 실패하는 동안은 이 코드에 도달하지 않는다(Truth 즉시 throw) — Stage 4
- *   재실측 시 자동으로 함께 검증된다.
+ *   점프 (JUMP-Y) 의 post-clamp 위치로 이동해야 한다. 사이드바 결선을 no-op(선택 콜백이
+ *   `Log.d` 만 하고 요청을 하향시키지 않는 형태)으로 되돌리면 CONTENT_ANCHOR 가 leg 0 위치에서
+ *   전혀 움직이지 않는(이동 0) RED 로 재현된다.
+ * - **leg 2** (AC1 "점프 직후 pan 유지") — 점프 직후 소폭 pan 이 점프 위치를 기준으로 누적되는지
+ *   본다. leg 1 이 실패하면 Truth 가 즉시 throw 해 이 코드에 도달하지 않으므로, leg 2 의 판정은
+ *   leg 1 GREEN 을 전제로 성립한다.
  *
  * # 경계 케이스 범위 — bottom-pin currentPage 수용 (R10)
  *
@@ -51,21 +50,20 @@ import org.robolectric.annotation.Config
  * # 오라클 — 손계산 리터럴 (R8, UDQ-1=A 전제)
  *
  * D3=B 세로 중앙 배치 산식 `offsetY = pageTop + (pageHeight − viewportHeight) / 2` 를 그대로
- * 재구현하지 않고, 이 클래스가 손으로 계산한 [expectedJumpOffsetY] 리터럴 산출 과정을 주석에
- * 남긴다 — `ViewportCalculator.computePageJumpTransform` (Stage 3 신설물, 이 Stage 시점에는
- * 존재하지 않는다) 를 호출하지 않는다.
+ * 재구현하지 않고, 이 클래스가 손으로 계산한 리터럴 산출 과정을 주석에 남긴다 — 검증 대상
+ * 함수(`ViewportCalculator.computePageJumpTransform`)를 호출해 기대값을 만들지 않는다(R8).
  *
  * # pre-fix RED 재현 절차 (DP8)
  *
- * Stage 1 최초 실측(leg 0 root Y = -1420.0(GREEN) → leg 1 root Y = -1420.0(leg 0 과 완전 동일 =
- * 이동 0, FAIL) vs 기대(점프 후) root Y = -678.0)에 이어, **Stage 4 착수 직전 `@Ignore` 해제 전
- * 동일 HEAD(Stage 3 커밋 상태)에서 재실측해 동일 RED 를 재확인했다**(leg 1 실측 root Y =
- * -1420.0 = leg 0 과 완전 동일, 기대 -678.0, `AssertionErrorWithFacts` at
- * `SidebarPageJumpGuardTest.kt:125` — Stage 1 수치와 완전 일치). Stage 4(D2=A 사이드바 채널
- * 결선) 커밋으로 GREEN 전환된다. Stage 4 이후 누군가 `EditorScreen.kt` 의
- * `PageThumbnailPanel(onPageSelected = ...)` 결선을 다시 no-op(`Log.d` 만 호출)으로 되돌리면,
- * 이 클래스 재실행 시 leg 1 의 실측 root Y 가 leg 0 종료 위치(clamp 최하단)에서 전혀 변하지
- * 않는 동일 RED 로 재현된다.
+ * `EditorScreen.kt` 의 `PageThumbnailPanel(onPageSelected = ...)` 결선을 no-op(요청을 하향시키지
+ * 않고 로그만 남기는 형태)으로 되돌리면 이 클래스가 RED 로 재현된다. 되돌릴 지점은 사이드바
+ * 선택 → `pageJumpRequest` 하향 한 곳이다.
+ *
+ * 실측 RED: leg 1 의 root Y 가 leg 0 종료 위치(clamp 최하단)에서 **전혀 변하지 않는다** —
+ * leg 0 root Y = -1420.0(GREEN) 이고 leg 1 실측 root Y = -1420.0(leg 0 과 완전 동일 = 이동 0),
+ * 기대(점프 후) root Y = -678.0. 이 수치는 두 시점(가드 최초 작성 시점, 결선 직전 동일 HEAD)에서
+ * 각각 실측해 완전히 일치했다. 재실측 때도 "leg 1 실측 root Y == leg 0 종료 root Y" 의 일치를
+ * 함께 확인해야 증적이 유효하다 — 실패 메시지가 두 값을 나란히 출력한다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -118,8 +116,8 @@ class SidebarPageJumpGuardTest : BaseTest() {
         val jumpRawOffsetY = pageTopOfPage2 +
             (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
         assertWithMessage(
-            "전제 — JUMP-Y raw($jumpRawOffsetY) 가 clamp 범위 [0, $maxOffsetY] 밖이다 — " +
-                "이 고정 fixture 에서는 §2.3.4 clamp-접촉 케이스가 아니어야 한다"
+            "전제 — JUMP-Y raw($jumpRawOffsetY) 가 clamp 범위 [0, $maxOffsetY] 안이어야 한다 — " +
+                "이 고정 fixture 는 clamp-접촉 케이스가 아니며, 벗어나면 아래 손계산 리터럴이 무효다"
         ).that(jumpRawOffsetY in 0f..maxOffsetY).isTrue()
         val expectedJumpOffsetY = jumpRawOffsetY
         val expectedRootYAfterJump = viewportRect.top - expectedJumpOffsetY
@@ -131,7 +129,8 @@ class SidebarPageJumpGuardTest : BaseTest() {
             .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
         assertWithMessage(
             "DOCUNOTE-228 증상 1 — 사이드바 항목 클릭이 뷰포트를 이동시키지 못한다 " +
-                "(PageThumbnailPanel.onPageSelected 가 no-op 결선). 실측 root Y=${anchorAfterLeg1.y}, " +
+                "(사이드바 선택 → pageJumpRequest 하향 → EditorCanvas 소비 사슬 중 어딘가가 끊겼을 " +
+                "가능성). 실측 root Y=${anchorAfterLeg1.y}, " +
                 "기대(점프 후) root Y=$expectedRootYAfterJump, leg 0 종료 위치 root Y=${anchorAfterLeg0.y}"
         ).that(anchorAfterLeg1.y.toDouble()).isWithin(1.0).of(expectedRootYAfterJump.toDouble())
 

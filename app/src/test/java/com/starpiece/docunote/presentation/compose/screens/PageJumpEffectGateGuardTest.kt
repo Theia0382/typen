@@ -64,12 +64,17 @@ import org.robolectric.annotation.Config
  *     effect 도 동일 게이트로 차단된다).
  * - **stage 1** `(fullW, fullH)` — 측정 완료. 이 stage 에서:
  *   - (b) `onPageJumpHandled` 누적 호출이 정확히 1 이다(점프가 실제로 발화).
- *   - (c) 결과 offsetX 가 **초기 가로 중앙 리터럴과 동일**하다 — base 분기
- *     (`userHasTransformed=false` 이므로 `computeInitialTransform` 이 기준) 가 미적용 center 를
- *     선반영함을, `computePageJumpTransform`(신설물, 이 테스트가 검증하는 대상)을 재호출하지
- *     **않고** `ViewportManagerImpl.computeInitialTransform`(기존 SSoT, 본 Stage 이전부터 존재)의
- *     offsetX 로 독립 산출한 fit-whole 좌/우 마진과 실측 [EditorCanvasTestTags.CONTENT_ANCHOR]
- *     좌/우 edge 를 대조해 확인한다(R8 — 검증 대상 함수 재호출 금지).
+ *   - (c) 점프 결과의 **가로 배치와 scale 이 초기 fit-whole 진입 상태와 일치**한다 — 점프가
+ *     IDENTITY 위가 아니라 초기 배치 위에 얹혔음을 뜻한다. `computePageJumpTransform`(이 테스트가
+ *     검증하는 대상)을 재호출하지 **않고** `ViewportManagerImpl.computeInitialTransform`(기존
+ *     SSoT)의 scale·offsetX 로 독립 산출한 좌/우 edge 를 실측
+ *     [EditorCanvasTestTags.CONTENT_ANCHOR] edge 와 대조한다(R8 — 검증 대상 함수 재호출 금지).
+ *
+ *     **판별 축은 scale 이다** — 이 fixture 는 `contentWidth(≈1322.8px) < visibleWidth(≈2905px)`
+ *     이라 `constrainTransform` 의 X 축이 중앙 수렴 분기를 타므로, offsetX 는 입력과 무관하게
+ *     같은 값으로 강제된다. 따라서 offsetX 단독으로는 base 분기 유무를 구분하지 못하고, 좌/우
+ *     edge 대조가 실제로 거르는 것은 scale(fit-whole ≈0.69 vs IDENTITY 1.0)이다. base 분기 자체를
+ *     offsetX 축으로 가르려면 content 가 가시 폭보다 넓은 fixture 가 따로 필요하다(미도입).
  *
  * @see EditorCanvasStagedMeasurePlacementTest 동일 staged-hosting 기법의 선례
  */
@@ -178,9 +183,11 @@ class PageJumpEffectGateGuardTest : BaseTest() {
         // (b) 측정 완료 후 — 소비 통지 정확히 1 회(점프 발화).
         assertThat(handledCount).isEqualTo(1)
 
-        // (c) 결과 offsetX == 초기 가로 중앙 리터럴 — computePageJumpTransform(검증 대상)을
-        //   재호출하지 않고, 기존 SSoT computeInitialTransform 의 offsetX 로 독립 산출한 fit-whole
-        //   좌/우 마진과 실측 CONTENT_ANCHOR 좌/우 edge 를 대조한다(R8).
+        // (c) 점프 결과의 가로 배치·scale == 초기 fit-whole 진입 상태 — computePageJumpTransform
+        //   (검증 대상)을 재호출하지 않고, 기존 SSoT computeInitialTransform 의 scale·offsetX 로
+        //   독립 산출한 좌/우 edge 와 실측 CONTENT_ANCHOR edge 를 대조한다(R8).
+        //   판별 축은 scale 이다 — 이 fixture 에서 offsetX 는 clamp 중앙 수렴으로 강제된다
+        //   (클래스 KDoc "(c) 판별 축" 참조).
         val initialEntry = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = IntSize(fullW, fullH),

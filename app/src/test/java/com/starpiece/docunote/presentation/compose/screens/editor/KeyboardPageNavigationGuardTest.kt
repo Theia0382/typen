@@ -74,8 +74,8 @@ class KeyboardPageNavigationGuardTest : BaseTest() {
         val jumpRawOffsetY = pageTopOfPage2 +
             (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
         assertWithMessage(
-            "전제 — JUMP-Y raw($jumpRawOffsetY) 가 clamp 범위 [0, $maxOffsetY] 밖이다 — " +
-                "이 고정 fixture 에서는 clamp-접촉 케이스가 아니어야 한다"
+            "전제 — JUMP-Y raw($jumpRawOffsetY) 가 clamp 범위 [0, $maxOffsetY] 안이어야 한다 — " +
+                "이 고정 fixture 는 clamp-접촉 케이스가 아니며, 벗어나면 아래 손계산 리터럴이 무효다"
         ).that(jumpRawOffsetY in 0f..maxOffsetY).isTrue()
         val expectedRootYAfterJump = viewportRect.top - jumpRawOffsetY
 

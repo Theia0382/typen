@@ -32,6 +32,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.compose.KoinContext
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.qualifier.named
@@ -173,9 +175,15 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         startTestKoin()
 
         lateinit var capturedView: View
+        // KoinContext — koin-compose 의 LocalKoinScope 기본값은 JVM-static 캐시라, 같은 worker 에서
+        //   startKoin/stopKoin 을 반복하는 호스트 테스트가 둘 이상이면 닫힌 root scope 를 물려받는다
+        //   (PageNavigationGuardHarness.hostEditor KDoc 참조). 오라클·조립 경계는 불변이다.
+        val koin = GlobalContext.get()
         composeTestRule.setContent {
-            capturedView = LocalView.current
-            EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+            KoinContext(context = koin) {
+                capturedView = LocalView.current
+                EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+            }
         }
         composeTestRule.waitForIdle()
 

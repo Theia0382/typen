@@ -34,11 +34,10 @@ import org.robolectric.annotation.Config
  * 로 split 대상을 **page0**(항상 top-pinned 초기 fit 만으로 화면 안에 들어오는 위치)로 옮겨,
  * pan 을 전혀 거치지 않고 hit-test staleness 만 단독으로 관측한다.
  *
- * **(b) provider 형 `resolveHit`/`dispatchTapAtContentPixel` 단위 가드**는 이 Stage 시점에는
- * 성립 불가능하다 — 그 두 함수가 여전히 값형 `document: Document` 파라미터이며(Stage 2 가
- * `documentProvider: () -> Document` 로 전면 승격하기 전), provider 인자 자체가 코드에 없다.
- * (b) 는 Stage 2 가 provider 시그니처를 도입한 직후 보강 단위 가드로 추가한다(Stage 2 Worklog
- * 후속 처분).
+ * **(b) provider 형 `resolveHit`/`dispatchTapAtContentPixel` 단위 가드**는
+ * [ProviderFreshnessUnitGuardTest] 가 담당한다 — 이 real-node 가드가 재는 "탭 → 커서 귀속"
+ * 사슬 전체와 달리, provider 를 지역 변수로 고정하는 회귀(§2.2.3 (b) 금지형)만 순수 단위로
+ * 분리해 봉인한다.
  *
  * # 무엇을 재는가
  *
@@ -79,11 +78,16 @@ import org.robolectric.annotation.Config
  *
  * # pre-fix RED 재현 절차 (DP8)
  *
- * 이 클래스는 **현재(수리 전) HEAD 에서 이미 RED** 다(Stage 1 실측 — 관측 pageId 가 의도한
- * `P0B` 가 아니라 STALE 문서의 `page1` 로 귀속됨을 실측). Stage 2(D1=B `documentProvider`
- * 결선)가 착수되면 GREEN 으로 전환된다. Stage 2 이후 `EditorCanvas.kt` 의
- * `documentProvider = { currentDocument }` 를 값형 `document` 전달로 되돌리면 이 클래스
- * 재실행 시 동일 RED 가 재현된다(관측 cursor.pageId 가 `staleFallbackPageId` 그대로 유지).
+ * `EditorCanvas.kt` 의 `documentProvider = { currentDocument }`([androidx.compose.runtime.rememberUpdatedState]
+ * 역참조) 결선을 `documentProvider = { document }`(composable 파라미터 직접 캡처 — §2.2.3 (c)
+ * 금지형)로 되돌리면 이 클래스가 RED 로 재현된다. stale 이 성립하는 기전(pointerInput handler
+ * coroutine 의 지연 기동 + key 불변 시 미재시작)은 [DocumentGrowthPanGuardTest] 클래스 KDoc
+ * "원인" 절이 bytecode 실측 근거와 함께 규정한다.
+ *
+ * 실측 RED: 관측 `cursor.pageId` 가 의도한 `P0B` 가 아니라 [staleFallbackPageId](원 page1) 로
+ * 귀속된다 — 이 본문(탭 오프셋 `PAGE_HEIGHT_PX + 5`)으로 직접 재실측해 확인했다. 앞선 `+50`
+ * 오프셋 본문은 `LayoutEngineImpl.hitTestText` 범위 밖 miss 라 수리 후에도 RED 인 false-RED
+ * 였으므로(아래 "오라클" 참조) 증적으로 쓰지 않는다.
  *
  * @see DocumentGrowthPanGuardTest
  * @see PageNavigationGuardHarness

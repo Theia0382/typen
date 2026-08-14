@@ -1158,9 +1158,13 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ②-a 첫 page 점프 == computeInitialTransform offsetY (top-pin 수렴, §2.3.4). 두
-     * production 경로(computeInitialTransform / computePageJumpTransform)를 직접 대조하는
-     * 독립 오라클 — replica 재유도 없음.
+     * ②-a 첫 page 점프 == computeInitialTransform offsetY (§2.3.4). 두 production 경로
+     * (computeInitialTransform / computePageJumpTransform)를 직접 대조하는 독립 오라클 —
+     * replica 재유도 없음.
+     *
+     * **판별력 확보** — currentTransform 의 offsetY 를 결과와 명백히 다른 값(초기 배치 + 3000)
+     * 으로 주어 `return currentTransform` no-op 구현이 통과하지 못하게 한다. 입력을 그대로
+     * 기대값으로 삼으면(초기 배치를 그대로 투입) 점프가 아무 일도 하지 않아도 GREEN 이 된다.
      */
     @Test
     fun `computePageJumpTransform to first page converges to computeInitialTransform top pin`() {
@@ -1173,15 +1177,51 @@ class ViewportManagerTest : BaseTest() {
             viewportSize = viewportSize,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
+        // 결과와 명백히 다른 출발점 — no-op 구현 차단(위 KDoc "판별력 확보").
+        val displacedStart = initial.copy(offsetY = initial.offsetY + 3000f)
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = firstPageId,
-            currentTransform = initial,
+            currentTransform = displacedStart,
             viewportSize = viewportSize,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(kotlin.math.abs(jumped.offsetY - initial.offsetY)).isLessThan(0.01f)
+        // 출발점과 실제로 달라졌는지 — 위 단언이 우연히 성립하는 경우를 배제한다.
+        assertThat(kotlin.math.abs(jumped.offsetY - displacedStart.offsetY)).isGreaterThan(1f)
+    }
+
+    /**
+     * ②-d offsetX 보존 (D3=B "가로 위치 불변", §2.3.3 구현 계약 4항).
+     *
+     * 다른 T6 케이스는 전부 `currentTransform.offsetX = 0f` 라, 구현이 offsetX 를 파괴해도
+     * (예: 0f 로 재구성) 전건 GREEN 이다. 이 케이스는 clamp 의 X 축이 **중앙 수렴 분기를 타지
+     * 않는** regime 을 고른다 — viewport 2000×1000, scale 2.0 → visibleWidth = 2000/2 = 1000 <
+     * contentWidth(1322.83) 이므로 `constrainTransform` 은 `coerceIn(minOffsetX, maxOffsetX)`
+     * 분기로 간다. 손계산: pivotX=1000, minOffsetX = 1000×(1−2)/2 = −500,
+     * maxOffsetX = 1322.83 − (2000 − 1000×(1−2))/2 = −177.17 → 출발 offsetX(−300)는 범위 안이라
+     * 그대로 보존돼야 한다.
+     */
+    @Test
+    fun `computePageJumpTransform preserves offsetX in horizontal pan regime`() {
+        val document = buildThreePagePortraitA4Document()
+        val targetPageId = document.pages[1].id
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val startOffsetX = -300f
+
+        val jumped = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = targetPageId,
+            currentTransform = TransformState(scale = 2.0f, offsetX = startOffsetX, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(jumped.offsetX - startOffsetX)).isLessThan(0.01f)
+        assertThat(jumped.scale).isEqualTo(2.0f)
+        // 전제 — 이 fixture 가 실제로 세로 점프를 수행했다(offsetX 보존만 재는 vacuous 케이스 차단).
+        assertThat(kotlin.math.abs(jumped.offsetY - 2306.299f)).isLessThan(0.01f)
     }
 
     /**

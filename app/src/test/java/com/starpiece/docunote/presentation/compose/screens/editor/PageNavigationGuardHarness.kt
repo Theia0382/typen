@@ -35,6 +35,8 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +46,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.koin.android.ext.koin.androidContext
+import org.koin.compose.KoinContext
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.qualifier.named
@@ -53,9 +57,10 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * DOCUNOTE-228 페이지 네비게이션 가드(T1/T2/T4) 공용 하네스 — 실 [EditorScreenHost] 조립 +
- * N-페이지 fixture + viewport 기하 측정을 한 곳에 모은다(DRY, [EditorInsetSingleCountGuardTest]
- * 조립 경계 동형 재사용).
+ * DOCUNOTE-228 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
+ * viewport 기하 측정을 한 곳에 모은다(DRY). 선례 [EditorInsetSingleCountGuardTest] 와 **동일한
+ * 조립 경계를 별도로 구성**한다 — 코드를 공유하지 않고 같은 형태를 각자 세운다. 선례 가드의
+ * 오라클·조립은 무변경 유지가 규율이라(§2.9 공통 규율 2) 통합 리팩터를 하지 않는다.
  *
  * # 조립 경계
  *
@@ -265,15 +270,35 @@ internal object PageNavigationGuardHarness {
      * 진입 완료)을 대기한다. 테스트가 소유한 [ViewModelStore] 를 [LocalViewModelStoreOwner] 로 주입해
      * `koinViewModel` 이 그 store 에서 resolve 하도록 만든다 — [resolveEditorViewModel] 이 동일 store 에서
      * "그 인스턴스" 를 되찾는 전제(공통 규율 4 — 프로덕션 그래프 우회 금지).
+     *
+     * # 왜 [KoinContext] 로 감싸는가 — JVM-static 기본값 캐시 우회
+     *
+     * `koin-compose` 의 `LocalKoinScope`/`LocalKoinApplication` 은 `compositionLocalOf` 로 선언돼
+     * 있어(실측: `org.koin.compose.KoinApplicationKt.<clinit>` 의 `compositionLocalOf$default` 호출),
+     * 아무도 provide 하지 않으면 Compose 가 그 **기본값 람다를 JVM 당 1 회만 계산해 static
+     * `LazyValueHolder` 에 캐시**한다. 기본값은 `GlobalContext.get()` 의 root scope 이므로, 같은
+     * JVM worker 에서 두 번째 이후로 실행되는 호스트 테스트는 [startTestKoin] 이 [stopKoin] 으로
+     * 이미 닫아버린 첫 Koin 의 `_root_` scope 를 계속 건네받아 `koinViewModel()` 호출 지점에서
+     * `ClosedScopeException` 으로 터진다(테스트 클래스 단독 실행은 JVM 이 매번 새로 떠서 GREEN —
+     * 실행 순서에만 의존하는 위양성의 정체다).
+     *
+     * [KoinContext] 는 `LocalKoinApplication provides koin` + `LocalKoinScope provides
+     * koin.scopeRegistry.rootScope` 를 명시 provide 하므로(실측: 같은 클래스의 `KoinContext` 본문),
+     * 기본값 홀더를 아예 조회하지 않는다 — 매 컴포지션이 **현재 살아있는** Koin 의 root scope 를
+     * 받는다. 프로덕션은 `DocunoteApplication` 이 [startKoin] 을 1 회만 호출하고 stop 하지 않으므로
+     * 이 캐시가 문제되지 않는다(테스트 하네스 고유 문제이며, 프로덕션 조립 경계는 불변이다).
      */
     fun hostEditor(composeTestRule: ComposeContentTestRule): ViewModelStore {
         val store = ViewModelStore()
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = store
         }
+        val koin = GlobalContext.get()
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+            KoinContext(context = koin) {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                }
             }
         }
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -309,6 +334,9 @@ internal object PageNavigationGuardHarness {
      * ToolbarPanel(=viewport 우변) 좌변을 대표한다고 전제한다).
      */
     fun measureViewportRect(composeTestRule: ComposeContentTestRule): Rect {
+        // density=1.0 전제를 여기서 봉인한다 — 모든 가드가 기하 리터럴을 세우기 전에 반드시
+        //   거치는 지점이라, 개별 호출부가 전제 검사를 빠뜨릴 수 없다.
+        assertDensityIsOne(composeTestRule)
         val panelBounds = composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.PANEL)
             .fetchSemanticsNode().boundsInRoot
         val tabNodes = composeTestRule
@@ -322,13 +350,36 @@ internal object PageNavigationGuardHarness {
     }
 
     /**
+     * density=1.0 전제를 봉인한다 — 이 하네스의 모든 손계산 리터럴은 페이지 기하를 px 로 고정한
+     * [pageSettings]([EMU_PER_PX] = 914_400/[DPI]) 위에 서 있고, 그 EMU→px 환산이 성립하려면
+     * 실행 density 가 [DPI] 에 대응하는 1.0 이어야 한다(프로덕션 dpi 는 `ViewModelModule` 이
+     * [com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi] 로 density 에서 산출한다).
+     *
+     * [assertFitScaleIsOne] 은 fit >= 1.0 만 보므로 density 가 바뀌어도 통과할 수 있어 이 전제를
+     * 대체하지 못한다 — `@Config` qualifiers 의 `mdpi` 가 바뀌기만 해도 세 가드의 모든 리터럴이
+     * 조용히 어긋나므로, 그 전에 크게 실패시킨다.
+     */
+    fun assertDensityIsOne(composeTestRule: ComposeContentTestRule) {
+        val density = composeTestRule.density.density
+        assertWithMessage(
+            "전제 — 실행 density 가 1.0 이 아니다(density=$density, 그에 대응하는 dpi=" +
+                "${DpiConstants.densityToDpi(density)}, 하네스 리터럴이 전제하는 dpi=$DPI) — " +
+                "@Config qualifiers 의 mdpi 가 바뀌면 이 하네스의 모든 손계산 리터럴이 무근거가 된다"
+        ).that(DpiConstants.densityToDpi(density)).isEqualTo(DPI)
+    }
+
+    /**
      * fitScale=1.0 전제를 실측 [viewportRect] 로 자급 검증한다 — `PageSurfaceGeometry.computeContainPlacement`
-     * 산식(`widthFit = surfaceW*0.92/pageW`, `heightFit = surfaceH*0.92/pageH`)을 그대로 재현해
-     * 두 축 모두 >= 1.0 인지 확인한다(클래스 KDoc "페이지 기하" 참조). 위반 시 이후 모든 손계산
-     * 리터럴이 조용히 어긋나므로, 그 전에 크게 실패시킨다.
+     * 산식(`widthFit = surfaceW*MARGIN_FACTOR/pageW`, `heightFit = surfaceH*MARGIN_FACTOR/pageH`)을
+     * 그대로 재현해 두 축 모두 >= 1.0 인지 확인한다(클래스 KDoc "페이지 기하" 참조). 위반 시 이후
+     * 모든 손계산 리터럴이 조용히 어긋나므로, 그 전에 크게 실패시킨다.
+     *
+     * 여백 비율은 프로덕션 상수 [TransformState.MARGIN_FACTOR] 를 **참조**한다 — 이 값은 오라클이
+     * 아니라 전제 검사이므로 독립성 요구 대상이 아니며, 사본을 두면 프로덕션 상수가 바뀔 때 전제
+     * 검사만 조용히 어긋난다(리터럴 오라클 값 자체는 각 가드가 손계산으로 유지한다).
      */
     fun assertFitScaleIsOne(viewportRect: Rect, contentWidthPx: Float = PAGE_WIDTH_PX) {
-        val marginFactor = 0.92f
+        val marginFactor = TransformState.MARGIN_FACTOR
         val widthFit = viewportRect.width * marginFactor / contentWidthPx
         val heightFit = viewportRect.height * marginFactor / PAGE_HEIGHT_PX
         assertWithMessage(

@@ -46,19 +46,23 @@ import org.robolectric.annotation.Config
  * "currentPage 상수 고정" 동형 결함(파생이 항상 같은 값에 머물거나, 상향 통지가 발화하지 않거나,
  * 경계 교차마다 중복 발화하는 결함)의 재유입을 3 갈래 오라클로 차단한다.
  *
- * - (a) [Selected semantics 전환 오라클][사이드바 항목의 Selected semantics 가 페이지 경계 교차에 맞춰 전환된다]
- *   — 실 [com.starpiece.docunote.presentation.compose.screens.EditorScreenHost] 조립 위, 3-페이지
- *   정적 문서에서 사이드바 클릭 점프 전/후 `ITEM_PREFIX+N` 노드의 [SemanticsProperties.Selected] 값을
- *   대조한다.
- * - (b) [자동 스크롤 오라클][가시 수용량을 초과하는 페이지로 pan 이 사이드바를 자동 스크롤한다]
- *   — 패널(120dp 폭) 항목 높이(aspectRatio 0.7 → 폭 120dp 기준 약 171dp)로는 root 1280dp 에서
- *   6~7 항목이 동시 가시라, 3-페이지 fixture 로는 스크롤량이 항상 0(vacuous). 12-페이지 fixture 로
- *   분리해 "점프 전 화면 밖(미조립)이던 항목이 점프 후 [assertIsDisplayed]" 를 오라클로 쓴다.
- * - (c) [발화 횟수 오라클][경계 교차 1회당 onCurrentPageChanged 가 정확히 1회 발화한다]
- *   — [EditorScreenHost] 를 거치지 않고 실 프로덕션 [EditorCanvas] 를 단독 호스팅해([PageJumpEffectGateGuardTest]
+ * - **(a) Selected semantics 전환 오라클** — 실 [EditorScreenHost] 조립 위, 3-페이지 정적
+ *   문서에서 `ITEM_PREFIX+N` 노드의 [SemanticsProperties.Selected] 값을 대조한다. 진입 직후
+ *   상태는 폴백(`currentPageId == null` → 인덱스 1)과 구별되지 않으므로 오라클이 아니며,
+ *   판별은 **최하단 pan 후 item3 전환** 과 **클릭 점프 후 item2 전환** 두 지점이 진다 — 둘 다
+ *   폴백 상수로는 성립하지 않는다.
+ * - **(b) 자동 스크롤 오라클** — 패널(120dp 폭) 항목 높이(aspectRatio 0.7 → 폭 120dp 기준 약
+ *   171dp)로는 root 1280dp 에서 6~7 항목이 동시 가시라, 3-페이지 fixture 로는 스크롤량이 항상
+ *   0(vacuous). 12-페이지 fixture 로 분리해 "pan 전 화면 밖(미조립)이던 항목이 pan 후
+ *   [assertIsDisplayed]" 를 오라클로 쓴다.
+ * - **(c) 발화 횟수 오라클** — [EditorScreenHost] 를 거치지 않고 실 프로덕션 [EditorCanvas] 를
+ *   단독 호스팅해([com.starpiece.docunote.presentation.compose.screens.PageJumpEffectGateGuardTest]
  *   동형 기법) `onCurrentPageChanged` 콜백 자체를 직접 관측한다 — `PageThumbnailPanel` 의
- *   `SideEffect` recomposition 카운터가 제거된(Stage 4 §2.4.5) 이후의 대체 관측(R7)이다. 오라클은
- *   수신한 [PageId] 목록의 항등 비교(구조적) 이며, 좌표 리터럴을 다시 계산하지 않는다.
+ *   `SideEffect` recomposition 카운터가 제거된 이후의 대체 관측(R7)이다.
+ *
+ *   **검출 범위는 발화 횟수·순서·중복 없음에 한정된다** — 기대 목록이 요청한 [PageId] 목록과
+ *   같으므로, 이 leg 단독으로는 "뷰포트 파생값 통지" 와 "요청 echo 통지" 를 구별하지 못한다.
+ *   파생 경유 자체의 판별은 pan 을 쓰는 (a)·(b) 가 진다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -79,17 +83,39 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
         PageNavigationGuardHarness.startTestKoin(document)
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
-        // 진입 직후 — top-pinned 초기 배치가 page1 을 뷰포트 세로 중앙점에 포함시킨다
-        //   (EditorCanvas 최초 컴포지션 currentVisiblePageId 파생, §2.4.4). item1 Selected.
-        assertSelected(pageNumber = 1, expected = true, phase = "진입 직후")
-        assertSelected(pageNumber = 2, expected = false, phase = "진입 직후")
+        // 진입 직후 상태는 **폴백과 구별되지 않는다** — EditorScreen 은 currentPageId 가 null
+        //   (미상향)이면 1-based 인덱스를 1 로 폴백하므로, 상향 통지가 전면 파손돼도 item1
+        //   Selected 는 참이다. 따라서 이 시점은 오라클이 아니라 사전 상태 확인일 뿐이다.
+        assertSelected(pageNumber = 1, expected = true, phase = "진입 직후(폴백과 미구별)")
 
+        // 판별 1 — pan 으로 최하단까지 이동. 파생이 실제로 뷰포트를 따라간다면 마지막 page 가
+        //   세로 중앙에 오므로 item3 으로 전환된다. 폴백 상수(1)로는 절대 성립하지 않는다.
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        composeTestRule.onRoot().performTouchInput {
+            swipe(
+                start = Offset(touchX, viewportRect.top + viewportRect.height - 20f),
+                end = Offset(
+                    touchX,
+                    viewportRect.top + viewportRect.height - 20f - (cumulativeHeightPx + viewportRect.height)
+                ),
+                durationMillis = 300
+            )
+        }
+        composeTestRule.waitForIdle()
+        assertSelected(pageNumber = 3, expected = true, phase = "최하단 pan 후")
+        assertSelected(pageNumber = 1, expected = false, phase = "최하단 pan 후")
+
+        // 판별 2 — 사이드바 클릭 점프가 반대 방향으로도 파생을 옮긴다.
         composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + "2").performClick()
         composeTestRule.waitForIdle()
 
-        // 점프 후 — page2 가 세로 중앙 → item2 로 전환, item1 은 해제(§2.3.4 D3=B 자기정합).
+        // 점프 후 — page2 가 세로 중앙 → item2 로 전환, 나머지는 해제(§2.3.4 D3=B 자기정합).
         assertSelected(pageNumber = 1, expected = false, phase = "점프 후")
         assertSelected(pageNumber = 2, expected = true, phase = "점프 후")
+        assertSelected(pageNumber = 3, expected = false, phase = "점프 후")
     }
 
     private fun assertSelected(pageNumber: Int, expected: Boolean, phase: String) {
@@ -221,7 +247,9 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
         assertWithMessage("page2 점프 후 발화 목록 불일치")
             .that(recordedPages).containsExactly(pageIds[0], pageIds[1]).inOrder()
 
-        // 경계 교차 2 — page4(bottom-pin clamp 경유)로 점프. 정확히 1 회 추가 발화.
+        // 경계 교차 2 — 마지막 page 로 점프. 정확히 1 회 추가 발화.
+        //   (이 fixture 가 bottom-pin clamp 를 실제로 타는지는 이 leg 가 확인하지 않는다 —
+        //    clamp 리터럴 봉인은 ViewportManagerTest T6 ②-b 소관이다.)
         pageJumpRequest = pageIds[3]
         composeTestRule.waitForIdle()
         assertWithMessage("page4 점프 후 발화 목록 불일치")
