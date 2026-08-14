@@ -98,15 +98,15 @@ import java.util.zip.ZipInputStream
  * @see DocumentMetadata
  */
 /**
- * — fixture 가 Domain Invariant (I-PP3 char-level fully-cover,
+ * — fixture 가 Domain Invariant (I-PP3 char-level cover,
  * I-PP4 sort/gap, I-EP4 char-level 부모 paragraphs 안 유효) 와 정합. UDQ-17 = β (자식 2 개
  * 분배 + 시나리오 의미 보존) 적용.
  *
  * - 시나리오 1 / 3 / 6 / Metadata 2종 / 5종 Identifier nested: 자식 0 → I-PP3 자연 만족
  * (cover 만족 — `validatePP3` 안 자식 0 path)
- * - 시나리오 2: 자식 1 → 자식 2 분배 (eph-s2-A: P0, eph-s2-1: P1+P2 — fully-cover [(0,0), (3,0)))
- * - 시나리오 4: perm1 자식 1 → 자식 2 분배 (eph-s4-A: pA, eph-s4-B: pB — fully-cover [(0,0), (2,0)))
- * - 시나리오 5: 자식 2 fully-cover (paragraph 0 char-level [0,5) + [(0,5), (2,0)) — 이미 정합)
+ * - 시나리오 2: 자식 1 → 자식 2 분배 (eph-s2-A: P0, eph-s2-1: P1+P2 — cover [(0,0), (3,0)))
+ * - 시나리오 4: perm1 자식 1 → 자식 2 분배 (eph-s4-A: pA, eph-s4-B: pB — cover [(0,0), (2,0)))
+ * - 시나리오 5: 자식 2 cover (paragraph 0 char-level [0,5) + [(0,5), (2,0)) — 이미 정합)
  */
 class DnoteV2RoundtripTest {
 
@@ -155,7 +155,7 @@ class DnoteV2RoundtripTest {
  // 자식 EphemeralPage 2 개:
  // - eph-s2-A: flowRange [(0,0), (1,0)) → P0 만 (cover {P0})
  // - eph-s2-1: flowRange [(1,0), (3,0)) → P1 + P2 (cover {P1, P2})
- // I-PP3 ✓ (firstStart=(0,0), lastEnd=(3,0)=parent.size)
+ // I-PP3 ✓ (lastEnd=(3,0)=parent.size — 부모 표시 구간 ∪ 자식 union 이 flow 전체를 cover)
  // I-PP4 ✓ (eph-s2-A.end == eph-s2-1.start)
  // I-EP4 ✓ (모든 char range 가 부모 paragraphs 안 유효)
  // I-D4 ✓ (자식 EphemeralPage 들이 부모 PermanentPage 다음 — pages 시퀀스 정합)
@@ -321,7 +321,7 @@ class DnoteV2RoundtripTest {
  fun `시나리오 4 - 다중 PermanentPage (흐름 분리) 가 ZIP round-trip 후 페이지 시퀀스 보존된다`() {
  // Given (UDQ-17=β — 자식 2 분배 / Plan §3.5.3):
  // PermanentPage 2 개 (각각 자기 흐름 owner)
- // - perm1: paragraphs=[pA, pB] (size=2), 자식 2 (eph-s4-A: pA, eph-s4-B: pB) — fully-cover
+ // - perm1: paragraphs=[pA, pB] (size=2), 자식 2 (eph-s4-A: pA, eph-s4-B: pB) — cover
  // - perm2: paragraphs=[p2A] (size=1), 자식 0 → I-PP3 cover 자연 만족
  // I-D4 ✓ (perm1 의 자식들이 perm1 다음 + perm2 가 그 뒤)
  val perm1 = PermanentPage(

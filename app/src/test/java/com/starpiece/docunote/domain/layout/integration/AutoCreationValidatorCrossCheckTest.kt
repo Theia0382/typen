@@ -118,6 +118,10 @@ class AutoCreationValidatorCrossCheckTest {
         val overflowed = engine.layoutDocument(doc)
         val editorEngine = EditorEngineImpl(layoutEngine = engine)
         val parent = overflowed.pages.first { it.id == pageId } as PermanentPage
+        // 비공허 사전 단언 — 픽스처의 fit 산식이 바뀌어 자식 chain 이 형성되지 않으면 이 가드는
+        // "자식 0개 문서에 overlay 추가"를 검증하는 공허 가드로 조용히 전락한다. 경로 (a)/(b) 와
+        // 동일한 전제 단언을 여기서도 건다.
+        assertThat(parent.ephemeralPageIds).isNotEmpty()
         val cursor = Cursor(
             pageId = pageId,
             paragraphId = parent.flow.paragraphs.first().id,

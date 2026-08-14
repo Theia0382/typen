@@ -354,5 +354,7 @@ class LibraryIndexStoreTest : BaseTest() {
  // Then: 마커는 무시되고 .dnote 1개만 복구 — 스캔이 오염되지 않는다.
  assertThat(rebuilt.items).hasSize(1)
  assertThat(rebuilt.items[0].id).isEqualTo(validId)
+ // 그리고 인덱스 재구성이 마커를 소거하지도 않는다 (세션 밖 표출 대상 보존).
+ assertThat(markerFile.exists()).isTrue()
  }
 }

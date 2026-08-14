@@ -136,9 +136,17 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     @Test
     fun `first Auto-Creation child renders exactly the fit-boundary paragraph slice P5 through P8`() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val (parent, firstChild, _) = overflowedParentAndChildren()
+        val (parent, firstChild, secondChild) = overflowedParentAndChildren()
         parent.flow.paragraphs.forEach { stubLineLayout(it) }
-        val document = Document(id = DocumentId.generate(), pages = listOf(parent, firstChild), metadata = null)
+        // 전 페이지를 담는다 — parent.ephemeralPageIds 가 2 개인데 자식 1 개만 실으면 문서가
+        // 도메인 불변식(I-PP2 자식 인스턴스 대응 / I-D3)을 위반한 상태가 되어, "실 Auto-Creation
+        // 산출물" 이라는 본 가드의 전제가 조립 단계에서 약해진다. 슬라이스는 parent.flow 와
+        // 대상 page 의 flowRange 에만 의존하므로 렌더 대상만 바꿔 단언은 그대로 성립한다.
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, firstChild, secondChild),
+            metadata = null
+        )
 
         pageRenderer.render(canvas, document, firstChild, makeMediaContext())
 
@@ -161,9 +169,13 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     @Test
     fun `second Auto-Creation child renders exactly the fit-boundary paragraph slice P9 through P10`() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val (parent, _, secondChild) = overflowedParentAndChildren()
+        val (parent, firstChild, secondChild) = overflowedParentAndChildren()
         parent.flow.paragraphs.forEach { stubLineLayout(it) }
-        val document = Document(id = DocumentId.generate(), pages = listOf(parent, secondChild), metadata = null)
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, firstChild, secondChild),
+            metadata = null
+        )
 
         pageRenderer.render(canvas, document, secondChild, makeMediaContext())
 

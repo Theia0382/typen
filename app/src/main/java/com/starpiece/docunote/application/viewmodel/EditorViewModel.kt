@@ -36,7 +36,9 @@ import kotlinx.coroutines.launch
  * # 단일 ViewModel
  *
  * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
- * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화한다.
+ * [dispatch] / [installDocument] / [setDocument] / [undo] / [redo] / [StateFlow] 로
+ * 일원화한다. 외부 문서 install 진입점은 [installDocument] (멱등 가드) 이며
+ * [setDocument] 는 그 위임 대상이다.
  *
  * # 8 [StateFlow]
  *
@@ -225,6 +227,8 @@ class EditorViewModel(
  * 생존하는 본 ViewModel 을 그대로 두고 composition 만 재구성한다. 재구성된 host 가 디스크를
  * 다시 읽어 같은 sourceKey 로 [installDocument] 를 재호출하면, 세션 중 미저장 편집분이 디스크
  * 구 상태로 덮어써지는 유실 경로가 된다 — 본 필드는 그 재호출을 no-op 으로 만든다.
+ *
+ * 호출자는 host 의 `DisposableEffect` (Compose main thread) 뿐이므로 동기화를 두지 않는다.
  */
  private var installedSourceKey: String? = null
 
@@ -502,6 +506,9 @@ class EditorViewModel(
  /**
  * [Document] 외부 설정 — `.dnote` load / 새 문서 생성 / 다른 문서로 전환 시.
  *
+ * 외부 install 은 [installDocument] 를 사용한다 (멱등 가드 우회 금지) — 본 함수는 그 위임
+ * 대상이다.
+ *
  * UndoStack / RedoStack 변동 0 (외부 설정은 사용자 mutation 이 아님). [_documentVersion] 은
  * 1 증가하여 Compose recomposition 을 트리거합니다 ([Document] 인스턴스가 새로움).
  * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다.
@@ -529,13 +536,20 @@ class EditorViewModel(
  * 디스크에서 다시 읽은 구 상태로 덮어쓰지 않기 위해서다 (Activity 재생성 되감기 차단).
  * 상이한 [sourceKey] (다른 문서로의 전환) 는 정상 설치된다.
  *
+ * **결속 불변식**: [sourceKey] 는 본 ViewModel 이 결속된
+ * [com.starpiece.docunote.application.autosave.AutoSaveDeps] 의 `itemId` 와 동일해야 한다
+ * (ViewModel 은 NavBackStackEntry 당 1 문서에 결속되고, 자동 저장 대상 itemId 는 그 생성
+ * 시점에 고정된다). 상이 sourceKey 설치는 그 결속이 함께 성립하는 경우에 한정된다 — 현행
+ * 배선(라우트 itemId = NavBackStackEntry = ViewModel = `LibraryItem.id`)에서는 결속이 깨진
+ * 상이 sourceKey 설치가 도달 불가하므로 별도 코드 가드를 두지 않는다.
+ *
  * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`).
  * @param document 설치할 [Document] 인스턴스.
  * @param cursor 설치 직후 [Cursor].
  * @param selection 설치 직후 [Selection].
  * @return 설치를 실제로 수행했으면 `true`, 이미 같은 [sourceKey] 로 설치돼 no-op 이었으면
- *   `false` — 호출자는 반환값과 무관하게 [document] (VM 의 현재 문서 [StateFlow]) 를
- *   기준으로 후속 처리해야 한다.
+ *   `false` — 호출자는 반환값과 무관하게 [EditorViewModel.document] (VM 의 현재 문서
+ *   [StateFlow]) 를 기준으로 후속 처리해야 한다.
  */
  fun installDocument(sourceKey: String, document: Document, cursor: Cursor, selection: Selection): Boolean {
  if (installedSourceKey == sourceKey) return false

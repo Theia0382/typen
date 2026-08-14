@@ -33,7 +33,7 @@ import java.io.File
  * `AutoSaveControllerTest` T5(iii)/(v) 는 in-memory fake [com.starpiece.docunote.domain.library.repository.SaveFailureStore]
  * 로 "record 호출 여부" / "폭주 없음" 을 검증했다 — 본 클래스는 같은 성질을 **실제 마커
  * 파일 I/O** 경로(디스크 write/read)로 재확인한다. `fileManager` 를 [spyk] 로 감싸
- * `writeAtomic` 호출 횟수를 실측하여 "동일 실패 상태 재write 금지"(§2.4.4/§2.5)를
+ * `writeAtomic` 호출 횟수를 실측하여 "동일 실패 상태 재write 금지"를
  * fake 의 in-memory 카운터가 아니라 실 파일 I/O 호출 횟수로 증명한다.
  *
  * # 가상시간 결정론 경계
@@ -47,6 +47,12 @@ import java.io.File
  * `runTest` 의 실 `runBlocking` 이 완료까지 그대로 대기하므로 결정론적이다. 루프 자체의
  * 재진입 억제(lastFailedVersion, T5-v)를 보려면 `start(this)` 가 불가피하므로, 그 테스트는
  * `coVerify` 호출-횟수 단언으로 한정하고 실 파일 상태는 검사하지 않는다.
+ *
+ * # 실 구현이 여는 경로
+ *
+ * 실 구현은 fake 와 달리 (i) `record` 가 I/O 실패로 **던질 수 있고** (ii) `reason` 을 그대로
+ * 디스크에 싣는다. 두 성질이 각각 "기록 실패 흡수"(저장 실패 비전파 계약)와 "원인 한 줄 정규화"
+ * 가드의 대상이다 — fake 로는 관측되지 않는 축이라 본 클래스가 담당한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -80,9 +86,9 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
             encodeDefaults = true
         }
         saveFailureStore = MarkerFileSaveFailureStore(
-            context = context,
             fileManager = fileManager,
             json = json,
+            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
         )
         libraryRepository = mockk(relaxed = true)
         documentVersion = MutableStateFlow(0L)
@@ -177,5 +183,56 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
 
         assertThat(markerFile().exists()).isFalse()
         assertThat(saveFailureStore.get(itemId)).isNull()
+    }
+
+    // ========================================
+    // 기록 자체의 실패 — 비전파 계약
+    // ========================================
+
+    @Test
+    fun `marker write failure is absorbed - flushNow returns normally and Error state persists`() = runTest {
+        // 실 구현의 record 는 writeAtomic 을 위임하므로 디스크 풀 등에서 던질 수 있다.
+        // 그 예외가 saveOnce 의 catch 를 탈출하면 flush 경로(ON_PAUSE / onDispose)로 전파되어
+        // 앱을 종료시킨다 — 저장 실패 비전파 계약(editor Spec §12.3)이 깨지는 지점이다.
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery {
+            fileManager.writeAtomic(match { it.endsWith("$itemId.dnote.savefail") }, any())
+        } throws java.io.IOException("marker write failed")
+        documentVersion.value = 1L
+
+        // (i) 예외가 호출자로 전파되지 않는다 — 이 줄에서 throw 되면 테스트가 실패한다.
+        controller.flushNow()
+
+        // (ii) 기록은 잃었지만 세션 내 표면화는 성립한다.
+        assertThat(markerFile().exists()).isFalse()
+        assertThat(controller.savingState.value).isEqualTo(SavingState.Error("disk full"))
+
+        // (iii) 후속 mutation 이 정상 진행된다 (컨트롤러가 죽지 않았다).
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns Unit
+        documentVersion.value = 2L
+        controller.flushNow()
+
+        assertThat(controller.savingState.value).isEqualTo(SavingState.Idle)
+    }
+
+    // ========================================
+    // 원인 정규화 — 마커는 한 줄·상한 길이만 담는다
+    // ========================================
+
+    @Test
+    fun `multiline and overlong failure reason is normalized to a single bounded line`() = runTest {
+        val longTail = "x".repeat(5_000)
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws
+            RuntimeException("first line of failure\nsecond line $longTail")
+        documentVersion.value = 1L
+
+        controller.flushNow()
+
+        val recorded = saveFailureStore.get(itemId)
+        assertThat(recorded).isNotNull()
+        assertThat(recorded!!.reason).isEqualTo("first line of failure")
+        assertThat(recorded.reason).doesNotContain("\n")
+        // 마커 파일 자체도 "소용량 단일 write" 예산 안에 머문다.
+        assertThat(markerFile().length()).isLessThan(1_000L)
     }
 }

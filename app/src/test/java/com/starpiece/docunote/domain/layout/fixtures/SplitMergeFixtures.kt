@@ -206,7 +206,7 @@ internal object SplitMergeFixtures {
      * - paragraphs : 4 개 ["P0", "P1", "P2", "P3"]
      * - splitParaIndex = 2
      * - 자식 2 : `targetChild` (0, 0, 2, 0) + `coverChild` (2, 0, 4, 0)
-     * - I-PP3 fully-cover ✓ (자식 2 가 (0,0)~(4,0) 합집합)
+     * - I-PP3 cover ✓ (자식 2 가 (0,0)~(4,0) 합집합)
      * - distribute 결과: targetChild end=2<=splitParaIndex=2 → original 잔존,
      *   coverChild start=2>=splitParaIndex=2 → new 이동
      *
@@ -271,7 +271,7 @@ internal object SplitMergeFixtures {
      * (startParaIndex >= splitParaIndex, flowRange paragraph index 평행 이동).
      *
      * invariant I-PP3 정합으로 자식 2 개 분배:
-     * - `coverChild` : I-PP3 fully-cover 보강용 stub. flowRange = (0, 0, 2, 0). split 후
+     * - `coverChild` : I-PP3 cover 보강용 stub. flowRange = (0, 0, 2, 0). split 후
      *   coverChild end=2<=splitParaIndex=2 → original 잔존.
      * - `targetChild` : 본 시나리오의 검증 대상. flowRange = (2, 0, 4, 0). split 후
      *   newPermanentPage 이동 + flowRange (0, 0, 2, 0) 평행 이동.
@@ -341,7 +341,7 @@ internal object SplitMergeFixtures {
      * - paragraphs 6 개 ["P0" ~ "P5"], splitParaIndex = 2 (2 + 4 분배)
      * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanentPage 잔존 영역 (I-PP3 cover)
      * - targetChild : flowRange = (2, 0, 6, 0) — newPermanentPage 이동 영역
-     * - I-PP3 fully-cover: (0,0)~(6,0) = parent paragraphs 전체. I-PP4 adjacency: (2,0)==(2,0).
+     * - I-PP3 cover: (0,0)~(6,0) = parent paragraphs 전체. I-PP4 adjacency: (2,0)==(2,0).
      *
      * # Split cursor 정합
      *
@@ -418,10 +418,10 @@ internal object SplitMergeFixtures {
      * Split fixture #4 — 자식 EphemeralPage 분배 (일부 originalPermanentPage 잔존 + 일부
      * newPermanentPage 이동).
      *
-     * invariant I-PP3 ((0,0)~(4,0) fully-cover) + I-PP4 (인접 자식 gap/overlap 0) 정합:
+     * invariant I-PP3 ((0,0)~(4,0) cover) + I-PP4 (인접 자식 gap/overlap 0) 정합:
      * - childOriginal : flowRange = (0, 0, 2, 0) — end=2<=splitParaIndex=2 → original 잔존
      * - childNew : flowRange = (2, 0, 4, 0) — start=2>=splitParaIndex=2 → new 이동
-     * - 자식 2 fully-cover: (0,0) → (4,0), I-PP4 adjacency ((2,0) == (2,0)) ✓
+     * - 자식 2 cover: (0,0) → (4,0), I-PP4 adjacency ((2,0) == (2,0)) ✓
      *
      * # Split 결과 예상
      *

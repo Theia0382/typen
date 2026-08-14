@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * [MarkerFileSaveFailureStore] 단위 테스트 — 마커 파일 왕복 + D5-A 경계(문서 본문 0 바이트).
+ * [MarkerFileSaveFailureStore] 단위 테스트 — 마커 파일 왕복 + 페이로드 경계(문서 본문 0 바이트).
  *
  * # 시나리오
  *
@@ -53,9 +53,9 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
             encodeDefaults = true
         }
         store = MarkerFileSaveFailureStore(
-            context = context,
             fileManager = fileManager,
             json = json,
+            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
         )
     }
 

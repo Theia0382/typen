@@ -488,9 +488,10 @@ class DocumentValidatorTest {
             ephemeralPageIds = listOf(childId)
         )
         // 첫(유일) 자식 start = (5, 0) — parent.paragraphs.size(3) 를 초과한 유효 구간
-        // [(0,0), (size,0)] 밖 입력. I-PP3 은 이 경계를 더 이상 직접 검사하지 않지만 (:463
-        // coverStartOk 제거), I-EP4(범위) 가 대신 검출한다 — §2.2.1 함의 증명이 조용히 깨지지
-        // 않음을 고정하는 케이스 (I-EP3/I-EP4/I-PP4 중 하나로 반드시 검출).
+        // [(0,0), (size,0)] 밖 입력. I-PP3 은 합집합 모델(ADR-0023)이라 첫 자식 start 를 직접
+        // 검사하지 않는다 — 그 유효 구간은 I-EP3(사전순) + I-EP4(범위) + I-PP4(인접 연속) +
+        // I-PP3(last end) 의 결합이 함의한다. 본 케이스는 그 함의가 조용히 깨지지 않음을
+        // 고정한다 (셋 중 하나로 반드시 검출되며, 여기서는 I-EP4 가 잡는다).
         val child = newEphemeralPage(
             id = childId,
             pageSettings = pageSettings,

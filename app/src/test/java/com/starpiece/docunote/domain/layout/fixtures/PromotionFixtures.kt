@@ -140,7 +140,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case A 경계 정렬 (paragraph split 0).
      *
-     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Para2", "Para3"], ephemeralPageIds
      *   = [precedingChild, targetEphemeralPage]
@@ -204,7 +204,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B start side split (paragraph 가운데에서 시작).
      *
-     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Hello"]
      * - precedingChild : flowRange = (0, 0, 1, 2) — Para0 + Hello 의 char 0~2 ("He") cover
@@ -260,7 +260,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B end side split (paragraph 가운데에서 종료).
      *
-     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Hello"]
      * - precedingChild : flowRange = (0, 0, 1, 0) — Para0 cover
@@ -325,7 +325,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B 양 side split (paragraph 가운데 추출).
      *
-     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Hello", "Para1", "World"]
      * - precedingChild : flowRange = (0, 0, 0, 2) — "Hello" 의 char 0~2 ("He") cover
@@ -390,7 +390,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — multi-paragraph (10 paragraphs) char-level slicing 검증용.
      *
-     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
      *
      * - parent PermanentPage : 10 개 paragraph ("Para0" ~ "Para9")
      * - precedingChild : flowRange = (0, 0, 3, 2) — Para0~Para2 + Para3 의 char 0~2 ("Pa") cover

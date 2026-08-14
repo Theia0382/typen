@@ -128,7 +128,7 @@ class AutoSaveControllerTest {
         coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
         assertTrue(controller.savingState.value is SavingState.Error)
 
-        // D7-A 잔존 창 재현 — 새 mutation 없이 명시 flushNow (onDispose 의 마지막 기회)
+        // 재시도 미도입 방침의 잔존 창 재현 — 새 mutation 없이 명시 flushNow (onDispose 의 마지막 기회)
         controller.flushNow()
 
         coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }

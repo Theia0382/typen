@@ -20,6 +20,12 @@ interface SaveFailureStore {
      * 동일 실패가 지속되는 동안 반복 호출하지 않는 것(재write 방지)은 호출자 책임이다 —
      * 이 인터페이스 자체는 멱등성이나 빈도 제약을 강제하지 않는다.
      *
+     * # 예외 계약
+     *
+     * 구현은 I/O 실패(디스크 풀 등)로 **던질 수 있다** — 호출자가 흡수한다. 이 포트는 저장
+     * 실패를 "관측 가능하게" 만드는 보조 경로이므로, 기록 실패가 호출자의 주 흐름(저장 실패
+     * 비전파 계약)을 깨뜨려서는 안 된다.
+     *
      * @param itemId 저장 대상 항목 ID
      * @param record 실패 시각 + 원인 1줄
      */
@@ -50,6 +56,8 @@ interface SaveFailureStore {
  * 저장 실패 사실의 최소 기록.
  *
  * @property failedAt 실패 시각 (epoch millis)
- * @property reason 실패 원인 한 줄 (message 우선, 없으면 예외 클래스명)
+ * @property reason 실패 원인 한 줄 (message 우선, 없으면 예외 클래스명). 개행 없는 단일 행에
+ *   길이 상한이 적용된 형태여야 한다 — 정규화 책임은 생산자에게 있다
+ *   ([com.starpiece.docunote.application.autosave.AutoSaveController] 의 `normalizeReason`).
  */
 data class SaveFailureRecord(val failedAt: Long, val reason: String)

@@ -12,7 +12,7 @@ import org.junit.Test
  * `DeserializationException(cause = DomainInvariantViolation)` 으로 wrap 한다
  * (`LocalDocumentRepository.loadDocument`). 이 cause chain 에서 `invariantId` 를 복원해
  * 화면 문구에 보존하는지를 [formatLoadFailureReason] 단독으로 검증한다 — Compose 계층
- * 없이도 F9 의 진단성 상쇄 처분(§2.6.2)이 성립함을 확인하는 순수 함수 가드다.
+ * 없이도 로드 실패 진단성(invariantId 표출)이 성립함을 확인하는 순수 함수 가드다.
  */
 class EditorScreenHostLoadFailureMessageTest {
 
@@ -20,7 +20,7 @@ class EditorScreenHostLoadFailureMessageTest {
     @Test
     fun formatLoadFailureReason_wrappedDomainInvariantViolation_preservesInvariantId() {
         val violation = DomainInvariantViolation(
-            message = "Invariant I-PP3 violation: first child start must be within last end",
+            message = "Invariant I-PP3 violation: last EphemeralPage.flowRange does not reach end of parent flow",
             invariantId = "I-PP3",
         )
         val wrapped = DeserializationException("Failed to deserialize document: /path/doc.dnote", violation)

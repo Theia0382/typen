@@ -124,7 +124,9 @@ class EditorAppBarTest : BaseTest() {
      *
      * Robolectric semantics 트리에서 `CircularProgressIndicator` 자체는 별도
      * contentDescription 이 없어 직접 검증이 어렵다. 본 테스트는 Saving 상태에서도
-     * AppBar 의 다른 요소가 정상 노출되는지 (회귀 보호, 레이아웃 무파손) 검증한다.
+     * AppBar 의 다른 요소가 정상 노출되는지 (회귀 보호, 레이아웃 무파손) 검증하고,
+     * 오류 아이콘이 나타나지 않음을 함께 단언한다 — 이로써 3-상태 전 축(Idle/Saving/Error)
+     * 에서 오류 아이콘의 가시/부재가 결정된 상태로 고정된다.
      */
     @Test
     fun EAB3_savingStateDoesNotBreakLayout() {
@@ -148,6 +150,7 @@ class EditorAppBarTest : BaseTest() {
         composeTestRule.onNodeWithText("저장 중 문서").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("뒤로가기").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("더보기").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다").assertDoesNotExist()
     }
 
     /**
@@ -364,7 +367,8 @@ class EditorAppBarTest : BaseTest() {
      * EAB-11: savingState=Idle → 저장 실패 contentDescription 노드 부재.
      *
      * 3-상태 표시 가드의 무표시 축 — [SavingState.Idle] 은 spinner / 오류 아이콘 어느 쪽도
-     * 렌더하지 않는다.
+     * 렌더하지 않는다. 부정 단언 단독은 "AppBar 가 아예 조립되지 않은" 상태도 통과시키므로,
+     * AppBar 가 실제로 렌더된 상태에서의 부재임을 양성 앵커로 함께 고정한다.
      */
     @Test
     fun EAB11_idleStateShowsNoFailureIcon() {
@@ -384,6 +388,10 @@ class EditorAppBarTest : BaseTest() {
         }
 
         composeTestRule.waitForIdle()
+
+        // 양성 앵커 — AppBar 가 실제로 렌더된 상태임을 먼저 고정한다.
+        composeTestRule.onNodeWithText("테스트 문서").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("더보기").assertIsDisplayed()
 
         composeTestRule
             .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다")

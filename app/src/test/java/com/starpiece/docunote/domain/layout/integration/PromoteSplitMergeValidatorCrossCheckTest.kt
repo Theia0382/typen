@@ -33,8 +33,9 @@ import org.junit.Test
  *
  * # merge 사후조건 오라벨 (I-LE2) 은 본 영역 외
  *
- * merge staged 사후조건 3건의 `invariantId == "I-LE2"` 단언 가드는 [LayoutEngineImplMergeTest]
- * (선행 Stage) 에 이미 신설됐다 — 본 클래스는 정상 merge 경로의 validator 통과만 다룬다.
+ * `validateMergeInvariants` 의 자체 검증 3건 가운데 combinedAnchor 부재 1건을 `invariantId ==
+ * "I-LE2"` 로 단언하는 가드는 [LayoutEngineImplMergeTest] 가 보유한다 — 본 클래스는 정상 merge
+ * 경로의 validator 통과만 다룬다.
  */
 class PromoteSplitMergeValidatorCrossCheckTest {
 

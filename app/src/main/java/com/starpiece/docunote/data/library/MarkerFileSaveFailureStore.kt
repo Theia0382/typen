@@ -1,6 +1,5 @@
 package com.starpiece.docunote.data.library
 
-import android.content.Context
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
@@ -15,7 +14,7 @@ import java.io.File
  * [SaveFailureStore] 의 마커 파일 기반 구현 (확정 방침 P4).
  *
  * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON 파일에 실패 시각 + 원인 한 줄만
- * 기록한다 — 문서 본문은 어떤 형태로도 담지 않는다(D5-A 경계). 실패 스냅샷 보존(검증 우회
+ * 기록한다 — 문서 본문은 어떤 형태로도 담지 않는다. 실패 스냅샷 보존(검증 우회
  * 직렬화·복구 UX)은 이 스토어의 책임 밖이다.
  *
  * # 스캔 비오염
@@ -31,14 +30,18 @@ import java.io.File
  * [get] / [clear] 는 소형 단일 파일의 읽기/삭제라 원자성 요구가 없어 직접 [File] API 를 쓴다 —
  * `LibraryIndexStore.load()` 가 같은 이유로 읽기에 raw File 을 쓰는 선례와 동형이다.
  *
- * @property context `filesDir` 접근용 Application Context
  * @property fileManager atomic write 위임 대상([FileManager.writeAtomic])
  * @property json 마커 페이로드 직렬화용 Json
+ * @property baseDirProvider 라이브러리 .dnote 디렉토리 제공자 — 마커가 본문과 같은 디렉토리에
+ *   놓인다는 위 "스캔 비오염" 논거의 전제라, 경로 SSoT
+ *   ([com.starpiece.docunote.data.file.LocalFileManager.getDefaultDirectory])를 상수 복제
+ *   대신 주입으로 공유한다
+ *   ([com.starpiece.docunote.data.library.index.LibraryIndexStore] 와 동형)
  */
 class MarkerFileSaveFailureStore(
-    private val context: Context,
     private val fileManager: FileManager,
     private val json: Json,
+    private val baseDirProvider: () -> File,
 ) : SaveFailureStore {
 
     private companion object {
@@ -46,13 +49,10 @@ class MarkerFileSaveFailureStore(
 
         /** 마커 파일 접미사 — `.dnote` 로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
         private const val MARKER_SUFFIX = ".dnote.savefail"
-
-        /** 마커 파일 디렉토리 이름 — .dnote 본문과 동일 디렉토리(`filesDir/library`). */
-        private const val LIBRARY_DIR_NAME = "library"
     }
 
     private fun markerFile(itemId: String): File =
-        File(File(context.filesDir, LIBRARY_DIR_NAME), "$itemId$MARKER_SUFFIX")
+        File(baseDirProvider(), "$itemId$MARKER_SUFFIX")
 
     override suspend fun record(itemId: String, record: SaveFailureRecord) {
         val payload = json.encodeToString(
@@ -92,7 +92,7 @@ class MarkerFileSaveFailureStore(
 /**
  * [MarkerFileSaveFailureStore] 마커 파일의 wire 페이로드 — [SaveFailureRecord] 의 직렬화 형태.
  *
- * 필드 2종만 보유한다(D5-A 경계) — 문서 본문·스냅샷은 어떤 형태로도 포함하지 않는다.
+ * 필드 2종만 보유한다 — 문서 본문·스냅샷은 어떤 형태로도 포함하지 않는다.
  */
 @Serializable
 private data class SaveFailureMarkerPayload(val failedAt: Long, val reason: String)

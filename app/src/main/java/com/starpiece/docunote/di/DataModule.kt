@@ -352,9 +352,9 @@ val dataModule = module {
  */
  single<SaveFailureStore> {
  MarkerFileSaveFailureStore(
- context = androidContext(),
  fileManager = get(),
  json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
  )
  }
 

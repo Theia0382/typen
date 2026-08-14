@@ -334,6 +334,8 @@ class LocalLibraryRepository(
  // 저장 실패 마커 정리 (orphan 마커 방지) — 문서 자체가 사라지므로 세션 밖 표출 대상도 없다.
  try {
  saveFailureStore.clear(itemId)
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  Log.w(TAG, "Save-failure marker cleanup failed for id=$itemId", e)
  }
@@ -426,8 +428,8 @@ class LocalLibraryRepository(
  * 진입점)를 보장한다. Library 측 [createDocument] / [rename] 은 본 Repository 자체의 [mutex] 안에서
  * 수행되므로 자기 자신은 안전하지만, **두 계열(자동 저장 경로 ↔ Library create/rename) 사이의
  * 직렬화는 보장되지 않는다** — 동일 항목에 대한 자동 저장 write 진행 중 Library 화면에서의
- * rename write-back 이 겹치는 극소 창은 관찰 항목으로 남아 있다(단일 사용자 가정,
- * Library Module HLD §10.2).
+ * rename write-back 이 겹치는 극소 창은 관찰 항목으로 남아 있다 — 동시 편집자가 없다는
+ * 단일 사용자 가정 위에서 허용된 잔여 창이다.
  *
  * # 본문 영속화 선행 불변식
  *

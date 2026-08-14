@@ -39,7 +39,7 @@ import org.junit.Test
  * 만 수행한다. 본격 시나리오 매트릭스 (Merge 6 시나리오 + 통합 5 시나리오 + Pre-condition 검증
  * 등) 는 **** 영역 (`LayoutEngineMergeTest.kt` + `SplitMergeFixtures.kt` — Planning §3.4.3).
  *
- * # 검증 매트릭스 ( 자체 검증 — 9 케이스)
+ * # 검증 매트릭스 ( 자체 검증 — 11 케이스)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -51,7 +51,9 @@ import org.junit.Test
  * | 6 | Pre-condition: anchor 미발견 → MergeFailureException | exception throw + cause exception 확인 |
  * | 7 | Pre-condition: 비인접 → MergeFailureException | 사이에 다른 PermanentPage 가 있으면 throw |
  * | 8 | atomic 보장 — 실패 시 외부 Document 영향 0 | catch 후 외부 Document 인스턴스 보존 |
- * | 9 | merge staged 사후조건 오라벨 (`validateMergeInvariants`) | `invariantId == "I-LE2"` (Document 관계 invariant I-PP3 과 별개 namespace) |
+ * | 9 | Pre-condition: anchor / merged 가 동일 PageId | exception throw |
+ * | 10 | Pre-condition: anchor 가 EphemeralPage | exception throw ("is not PermanentPage") |
+ * | 11 | merge staged 사후조건 오라벨 (`validateMergeInvariants`) | 3 건 중 combinedAnchor 부재 1 건이 `invariantId == "I-LE2"` (Document 관계 invariant I-PP3 과 별개 namespace) |
  *
  * # 본 영역 외 ( 영역)
  *
@@ -465,8 +467,9 @@ class LayoutEngineImplMergeTest {
     // =============================================================
 
     /**
-     * `validateMergeInvariants` (merge staged 트랜잭션 사후조건 3건) 이
-     * `invariantId = "I-LE2"` 로 보고함을 검증합니다.
+     * `validateMergeInvariants` 의 자체 검증 3건(combinedAnchor 존재 / PermanentPage 타입 /
+     * merged 제거) 가운데 **combinedAnchor 부재 1건**이 `invariantId = "I-LE2"` 로 보고함을
+     * 검증합니다 (나머지 2건은 미가드).
      *
      * 정상 [merge] 호출로는 도달하지 않는 방어적 자체 검증입니다 (staged 빌드가 항상
      * combinedAnchorId 를 포함하고 merged.id 를 제외하도록 구성) — private helper 를

@@ -116,7 +116,7 @@ class LayoutEngineImplPromoteTest {
     /**
      * fixture: 부모 PermanentPage 1 개 + 자식 EphemeralPage 2 개 (Case A 경계 정렬).
      *
-     * I-PP3/I-PP4 fully-cover 구성:
+     * I-PP3/I-PP4 cover 구성:
      *
      * - paragraphs: ["P0", "P1", "P2", "P3"]
      * - precedingChild flowRange: (0, 0, 2, 0) — P0, P1 cover (I-PP3 cover 보강)

@@ -405,7 +405,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(repository.observeAll().first()).isEmpty()
  }
 
- /** Stage5: delete(id) → SaveFailureStore.clear(itemId) 훅 호출 (orphan 마커 방지). */
+ /** delete(id) → SaveFailureStore.clear(itemId) 훅 호출 (orphan 마커 방지). */
  @Test
  fun delete_clearsSaveFailureMarkerViaHook() = runTest(testDispatcher) {
  val saveFailureStore: SaveFailureStore = mockk(relaxed = true)
@@ -431,6 +431,49 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(result).isTrue()
  coVerify(exactly = 1) { saveFailureStore.clear(item.id) }
+ }
+
+ /**
+ * 자가 복구(reconcileWithFileSystem) 가 저장 실패 마커를 orphan 문서로 흡수하지 않는다.
+ *
+ * `filesDir/library` 를 listFiles 로 훑는 경로는 LibraryIndexStore.rebuildFromScan 과
+ * LocalLibraryRepository.reconcileWithFileSystem 두 곳이다. 마커 파일명이 `.dnote` 로
+ * 끝나지 않는다는 성질이 두 경로 모두에서 필터되는지를 각각 고정한다 — 후자의 필터가
+ * 느슨해지면 마커가 LibraryItem 으로 흡수돼 라이브러리 목록을 오염시킨다.
+ */
+ @Test
+ fun reconcile_doesNotAbsorbSaveFailureMarkerAsOrphanItem() = runTest(testDispatcher) {
+ val seeded = repository.createDocument(displayName = "정상 문서")
+ // 배경 썸네일 Job 의 indexStore.save 를 소진시킨 뒤 마커를 놓는다 (T15 선례와 동일).
+ repository.awaitThumbnailIdle()
+
+ val baseDir = File(fileManager.getDefaultDirectory())
+ val markerFile = File(baseDir, "${seeded.id}.dnote.savefail")
+ markerFile.writeText("""{"failedAt":1,"reason":"disk full"}""", Charsets.UTF_8)
+
+ // 새 repository 인스턴스로 재시작 시뮬레이션 → 로드가 reconcileWithFileSystem 을 경유한다.
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val reloaded = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ // get() 이 ensureLoaded 를 join 하므로 로드(=reconcile) 완료가 보장된다.
+ assertThat(reloaded.get(seeded.id)).isNotNull()
+ val items = reloaded.observeAll().first()
+
+ assertThat(items.map { it.id }).containsExactly(seeded.id)
+ assertThat(items.none { it.sourceUri.endsWith(".savefail") }).isTrue()
+ assertThat(markerFile.exists()).isTrue()
+ newScope.cancel()
  }
 
  /** T6: rename(id) → displayName + modifiedAt 갱신, sourceUri 불변 */

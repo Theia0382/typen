@@ -71,6 +71,11 @@ private const val TAG = "EditorScreenHost"
  *   를 호출한다.
  * - [AutoSaveEffect] 는 [EditorViewModel.autoSave] 로 Compose 생명주기 flush 를 위임하는
  *   얇은 어댑터다 — 트리거 구독/저장은 controller 소관.
+ * - [EditorViewModel.autoSave] 의 `savingState` 를 collect 해 [EditorAppBar] 로 하향하고,
+ *   `→ Error` 전이를 host 전용 [androidx.compose.material3.SnackbarHost] 로 표출한다
+ *   (EditorScreen 내부의 dispatch 결과 Snackbar 와 분리된 채널).
+ * - Editor 재진입 시 [com.starpiece.docunote.domain.library.repository.SaveFailureStore] 를
+ *   조회해 지난 세션의 저장 실패 사실을 같은 채널로 표출한다 (세션 밖 관측).
  *
  * @param itemId LibraryItem.id (UUID, 항상 유효)
  * @param onNavigateUp NavController.popBackStack 콜백
@@ -224,13 +229,18 @@ private fun EditorContent(
     val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
     val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
 
-    // 9. 저장 상태 — AutoSaveController.savingState 하향 (AppBar Idle/Saving/Error 표시 SSoT)
+    // 9-1. 저장 상태 — AutoSaveController.savingState 하향 (AppBar Idle/Saving/Error 표시 SSoT)
     val savingState by editorViewModel.autoSave.savingState.collectAsStateWithLifecycle()
 
-    // 9-2. 저장 실패 전이 Snackbar — host 전용 독립 채널 (EditorScreen 내부 dispatch outcome
-    //      Snackbar 와 분리, ADR-0012 채널 분리). `→ Error` 전이마다 정확히 1회 표출된다 —
-    //      StateFlow 는 동일 값 재대입을 재방출하지 않으므로(구조적 동등성), 같은 실패
-    //      상태가 지속되는 동안 이 LaunchedEffect 는 재실행되지 않는다(§2.4.4 재표출 금지).
+    // 9-2. 저장 실패 전이 Snackbar — host 전용 독립 채널. EditorScreen 내부의 dispatch 결과
+    //      Snackbar (EditorViewModel.lastOutcome) 와 분리한다 — 명령 dispatch 관문(ADR-0012)의
+    //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다.
+    //
+    //      표출 빈도: 이 LaunchedEffect 는 composition 수명 안에서 `→ Error` 전이당 1회 실행된다.
+    //      동일 실패가 지속돼도 재표출되지 않는 이유는 AutoSaveController 의 재진입 경계
+    //      (lastFailedVersion — 같은 version 의 재시도를 루프가 건너뛴다) 가 재대입 자체를
+    //      막기 때문이다. Activity 재생성으로 composition 이 새로 서면 같은 Error 상태로
+    //      한 번 더 표출될 수 있다 (설계상 허용 — 실패 사실은 계속 관측 대상이다).
     val autoSaveSnackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(savingState) {
         val state = savingState
@@ -239,10 +249,11 @@ private fun EditorContent(
         }
     }
 
-    // 9-3. 세션 밖 표출 — Editor 재진입 시 지난 세션 저장 실패 기록 조회 (UDQ-3=A: Editor
-    //      재진입 한정, Library 카드 표출은 범위 밖). 조회는 기록을 소거하지 않는다 — 해소는
-    //      오직 다음 저장 성공(saveOnce) 또는 문서 삭제 시에만 일어난다. item.id 는 이 composable
-    //      생명주기 동안 불변이므로 LaunchedEffect(item.id) 는 진입 시 정확히 1회 실행된다.
+    // 9-3. 세션 밖 표출 — Editor 재진입 시 지난 세션 저장 실패 기록 조회. 표출 범위는 Editor
+    //      재진입 한정이며 Library 카드 표출은 범위 밖이다. 조회는 기록을 소거하지 않는다 —
+    //      해소는 오직 다음 저장 성공(saveOnce) 또는 문서 삭제 시에만 일어난다. composition
+    //      진입마다 1회 실행되므로 Activity 재생성 시에는 다시 표출된다(설계상 허용 — 저장
+    //      성공 없이 재진입만 반복하면 계속 표출되는 것이 의도된 계약이다).
     LaunchedEffect(item.id) {
         val failure = saveFailureStore.get(item.id)
         if (failure != null) {
@@ -252,7 +263,7 @@ private fun EditorContent(
         }
     }
 
-    // 9-1. Undo/Redo 가용 상태 — host 가 표시 전용으로 collect 후 AppBar 하향.
+    // 9-4. Undo/Redo 가용 상태 — host 가 표시 전용으로 collect 후 AppBar 하향.
     //      가용 상태로 분기 로직을 두지 않으며, 트리거는 단일 undo()/redo() dispatch 로만 연결.
     val canUndo by editorViewModel.canUndo.collectAsStateWithLifecycle()
     val canRedo by editorViewModel.canRedo.collectAsStateWithLifecycle()

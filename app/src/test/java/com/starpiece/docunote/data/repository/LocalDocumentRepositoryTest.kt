@@ -41,7 +41,7 @@ class LocalDocumentRepositoryTest {
     @Test
     fun loadDocument_invariantViolation_wrapsAsDeserializationExceptionPreservingCause() = runTest {
         val violation = DomainInvariantViolation(
-            message = "Invariant I-PP3 violation: first child start must be within last end",
+            message = "Invariant I-PP3 violation: last EphemeralPage.flowRange does not reach end of parent flow",
             invariantId = "I-PP3",
         )
         coEvery { fileManager.fileExists("/path/bad.dnote") } returns true

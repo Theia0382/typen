@@ -69,6 +69,9 @@ import java.io.OutputStream
  * [kotlinx.coroutines.CancellationException] 은 rethrow(협조적 취소 관례) 한다. 그 외
  * [Throwable] 은 비전파(흡수)하되 [SavingState.Error] 전이 + [SaveFailureStore.record] 기록 +
  * [Logger.error] 로 관측 가능하게 통지한다 — `runCatching` 전량 흡수 관용구는 쓰지 않는다.
+ * [SaveFailureStore.record] 자체가 던지는 경우(디스크 풀 등)도 흡수 대상이다 — 흡수 지점은
+ * `recordFailure` 이며, 저장 실패 처리 도중의 기록 실패가 flush 경로로 새어나가 앱을
+ * 종료시키는 것을 막는다.
  *
  * @property itemId 저장 대상 [LibraryItem.id]
  * @property documentVersion Document 인스턴스 변경 counter (읽기 전용 구독)
@@ -93,6 +96,9 @@ class AutoSaveController(
 
         /** 연속 입력 중에도 저장을 강제하는 최대 대기 상한 — dirty 시작 후 이 시간이 지나면 저장. */
         const val MAX_WAIT_MS = 10_000L
+
+        /** 실패 원인 문자열 상한 — 마커의 "소용량 단일 write" 예산과 한 줄 표출을 강제한다. */
+        const val MAX_REASON_LENGTH = 200
 
         /**
          * 저장 재료가 없을 때([com.starpiece.docunote.application.autosave.AutoSaveDeps] 가
@@ -208,17 +214,51 @@ class AutoSaveController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                val reason = e.message ?: e::class.simpleName ?: "save failed"
+                val reason = normalizeReason(e)
                 _savingState.value = SavingState.Error(reason)
                 if (lastFailedVersion.value != version) {
                     lastFailedVersion.value = version
-                    saveFailureStore.record(
-                        itemId,
-                        SaveFailureRecord(failedAt = System.currentTimeMillis(), reason = reason),
-                    )
+                    recordFailure(reason)
                 }
                 logger.error(TAG, "auto-save failed: itemId=$itemId", e)
             }
+        }
+    }
+
+    /**
+     * 저장 실패 원인을 "한 줄" 로 정규화한다 — [SaveFailureRecord.reason] 과
+     * [SavingState.Error.message] 가 공유하는 생산 지점(SSoT)이다.
+     *
+     * 예외 message 는 다중 행이거나(직렬화 오류의 인용 fragment 등) 수 KB 에 이를 수 있는데,
+     * 두 소비처가 모두 "한 줄" 을 전제한다 — 마커는 소용량 단일 write 예산을,
+     * [SavingState.Error] 는 Snackbar 한 줄 표출을 전제한다. 첫 줄만 취하고
+     * [MAX_REASON_LENGTH] 로 절단해 두 전제를 생산 시점에 강제한다.
+     */
+    private fun normalizeReason(e: Throwable): String {
+        val raw = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "save failed"
+        return raw.lineSequence().first().trim().take(MAX_REASON_LENGTH)
+            .ifBlank { e::class.simpleName ?: "save failed" }
+    }
+
+    /**
+     * 실패 사실 기록을 시도한다 — 기록 자체의 실패는 흡수한다.
+     *
+     * [SaveFailureStore.record] 구현은 I/O 를 수행하므로 던질 수 있다(마커 파일 구현은
+     * atomic write 위임). 저장 실패 처리 도중의 기록 실패가 `saveOnce` 의 catch 를 탈출하면
+     * flush 경로(`ON_PAUSE` / `onDispose`)로 전파되어 앱을 종료시킨다 — 저장 실패 비전파
+     * 계약(editor Spec §12.3)이 깨지는 지점이므로 여기서 차단한다. 기록을 잃어도 세션 내
+     * 표면화([SavingState.Error])는 이미 성립해 있다.
+     */
+    private suspend fun recordFailure(reason: String) {
+        try {
+            saveFailureStore.record(
+                itemId,
+                SaveFailureRecord(failedAt = System.currentTimeMillis(), reason = reason),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error(TAG, "save-failure record write failed: itemId=$itemId", e)
         }
     }
 }
