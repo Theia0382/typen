@@ -1393,7 +1393,7 @@ interface ViewportCalculator {
     /**
      * 대상 page 를 viewport 세로 중앙에 배치하는 TransformState 산출 (얇은 위임 —
      * TransformState.pageVerticalCenterOffsetY 로 offsetY 산출 후 constrainTransform 으로 clamp,
-     * §16.1). offsetX·scale 은 currentTransform 값을 보존한다 (D3=B). viewportSize 퇴화 또는
+     * §16.1). offsetX·scale 은 currentTransform 값을 보존한다. viewportSize 퇴화 또는
      * targetPageId 미발견은 currentTransform 그대로 반환한다 (no-op).
      *
      * @param document 대상 Document.
