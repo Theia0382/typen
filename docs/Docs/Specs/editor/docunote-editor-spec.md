@@ -1359,10 +1359,12 @@ if (!editableFieldFocused && keyEvent.key in navigationOrControlKeys) {
 | Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
 | Ctrl+A | selection = 현재 PermanentPage 의 흐름 전체 (cross-PermanentPage 확장 안 함, §6.3) |
+| Page Up / Page Down | 뷰포트 페이지 전환 — 이전/다음 page 로 이동 ([renderer Spec §16](/Docs/Specs/renderer/docunote-renderer-spec) 동일 배치 정책). **`EditorCommand` 를 생성하지 않는다** — 문서 모델은 불변이며 뷰포트만 이동한다. 연속 hold/연타 시 대상이 순차 전진한다(§18.4) |
+| Ctrl+Home / Ctrl+End | 뷰포트 페이지 전환 — 첫/마지막 page 로 이동 (동일 배치 정책, 동일 command 비생성). bare Home/End (Ctrl 없음)는 이 표의 범위 밖 — 아래 "비-ASCII / 미 처리 Key" 로 낙하한다 |
 | Modifier 단독 (Shift / Ctrl / Alt / Meta) | `false` return → `BasicTextField` 위임 |
-| 비-ASCII / 미 처리 Key | `false` return → `BasicTextField` 위임 |
+| 비-ASCII / 미 처리 Key (bare Home/End 포함) | `false` return → `BasicTextField` 위임 |
 
-한글 입력은 시스템 IME 가 capture 하여 `BasicTextField` 의 `onValueChange` path (§9.2) 로 전달합니다. `onPreviewKeyEvent` 에서 `true` return 한 키는 `BasicTextField` 의 `InputConnection` 에 도달하지 않습니다 (중복 dispatch 회피). 한글 IME composing / commit 등은 `BasicTextField` 의 `onValueChange` path 가 흡수합니다.
+한글 입력은 시스템 IME 가 capture 하여 `BasicTextField` 의 `onValueChange` path (§9.2) 로 전달합니다. `onPreviewKeyEvent` 에서 `true` return 한 키는 `BasicTextField` 의 `InputConnection` 에 도달하지 않습니다 (중복 dispatch 회피). 한글 IME composing / commit 등은 `BasicTextField` 의 `onValueChange` path 가 흡수합니다. Page Up/Down·Ctrl+Home/End 는 `true` 를 반환하되 `EditorCommand` dispatch 를 수반하지 않는다는 점에서, 이 표의 다른 처리 키(모두 dispatch 를 수반)와 구분됩니다 — §18.4 가 그 인자 계약을 규정합니다.
 
 ### 9.5 IME 활성화 (tap → IME)
 
@@ -2264,6 +2266,7 @@ data class CursorPolicy(
 |---|---|---|
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | §8.6 `ApplyPageSettings` 가 다루는 `PageSettings` 에 preset 필드가 없는 이유 — 페이지 크기/여백 프리셋 선택은 Presentation 상태로만 존재하고 도메인 명령에는 파생된 `pageSize`/`margins` 값만 실린다 |
 | [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — 기존 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다 |
+| [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §9.4/§18.4 가 규정하는 페이지 전환(Page Up/Down·Ctrl+Home/End)이 `EditorCommand` dispatch 경로(§4의 명령 dispatch SSoT)를 우회하지 않고 뷰포트 전용으로 남는다는 관계(D6=A)의 근거 — provider 승격은 판정에 쓰이는 `Document` 의 신선도 규약일 뿐, 편집 명령 생성이나 그 단일 창구를 변경하지 않는다 |
 
 ---
 
@@ -2302,6 +2305,8 @@ invisible `BasicTextField`(§9.1 이 IME 통로로 규정하는 필드)는 화�
 
 조상 `Modifier.onPreviewKeyEvent`(§9.4) 의 본문은 순수 함수 `handleEditorPreviewKey` 로 위임된다. 이 함수는 편집형 필드의 focus 여부를 `editableFieldFocused: Boolean` 인자로 받으며, 판정은 `isEditableFieldFocused(editableFocusClaims: Int, imeHasFocus: Boolean): Boolean = editableFocusClaims > 0 && !imeHasFocus` 가 산출한다. 이 인자는 키 이벤트가 도달한 **그 시점에** 판정 함수를 호출해 얻는다(composition 시점에 미리 계산해 붙잡아 두지 않는다) — 키 처리는 항상 최신 focus·양보 상태를 본다 — §18.1 의 재획득 판정과 **같은 카운터**(`editableFocusClaims`)를 원천으로 공유한다(§18.5 SSoT 표). 이 공유가 없으면 "focus 는 편집형 필드가 쥐었는데 키는 문서로 간다"는 반쪽 상태가 구조적으로 가능해진다.
 
+**`onPageNavigate: (PageNavRequest) -> Unit` 인자** (기본값 없는 필수 인자): §9.4 의 Page Up/Down·Ctrl+Home/End 라우팅 결과를 전달받는 콜백이다. 다른 처리 인자(`onCommand`/`onFinalizeComposing`/`onResetBuffer`)와 달리 no-op 기본값을 두지 않는다 — 기본값을 두면 호출부가 배선을 누락해도 컴파일이 통과해 결선이 조용히 끊기는데, 그 침묵이 바로 이 이슈가 다루는 결함(사이드바 페이지 전환 결선 3개월 미결선)과 동형이기 때문이다. `editableFieldFocused == false` 상태에서 `resolveBareKeyRoute`/`resolveCtrlShortcut` 이 페이지 전환으로 판정하면 `onPageNavigate` 만 호출되고, `onCommand`·`onFinalizeComposing`·`onResetBuffer` 는 호출되지 않는다 — 페이지 전환은 뷰포트 전용이며 문서 모델·composing 상태를 건드리지 않기 때문이다.
+
 - **`editableFieldFocused == true`** (편집형 필드가 양보 요청 중): resolver `resolveBareKeyRoute`·`resolveCtrlShortcut` 모두 무조건 `PassThrough` 를 반환한다 — bare 키(문자·Backspace·Delete·방향키 등)와 Ctrl 조합(Ctrl+Z/Y 포함 전 조합) 을 예외 없이 그 필드로 통과시킨다. 이때 `onCommand`(dispatch)·`onFinalizeComposing`(composing 강제 확정)·`onResetBuffer`(입력 버퍼 초기화) 는 **호출 0회** — 문서 쪽 부수효과를 전혀 일으키지 않는다. 필드 편집 중의 Ctrl+Z 를 문서 Undo 로 해석하면 사용자가 보고 있지 않은 문서를 조용히 되돌리는 결과가 되므로, 문서 Undo/Redo 는 focus 가 문서로 돌아온 뒤에만 동작한다.
 - **`editableFieldFocused == false`** (문서 편집 상태): §9.4 표 · §10 이 규정하는 기존 라우팅이 그대로 적용된다(무회귀).
 - **양보 요청이 유실 없이 참인 동안에도 IME 기본 focus 소유자가 실제로 focus 를 쥐고 있으면 pass-through 하지 않는다** — `isEditableFieldFocused` 가 `!imeHasFocus` 를 함께 요구하는 이유다. 이 조합이 없으면 화면에서 아무것도 편집하지 않는데 키 입력이 보이지 않는 IME 통로 필드로 새어 들 수 있다.
@@ -2315,7 +2320,7 @@ invisible `BasicTextField`(§9.1 이 IME 통로로 규정하는 필드)는 화�
 | §18.1 재획득 판정 | `shouldReclaimImeFocus` | `ImeFocusReclaimEffect` 결선 |
 | §18.4 pass-through 판정 | `isEditableFieldFocused` | `EditorScreen` 조상 `onPreviewKeyEvent` 결선 |
 | 재획득 결선 semantics | `ImeFocusReclaimEffect` (Composable) | `EditorScreen` |
-| 키 이벤트 결선 semantics | `handleEditorPreviewKey` | `EditorScreen` 조상 `onPreviewKeyEvent` |
+| 키 이벤트 결선 semantics (`onPageNavigate` 페이지 전환 콜백 포함) | `handleEditorPreviewKey` | `EditorScreen` 조상 `onPreviewKeyEvent` |
 
 ### 18.6 모듈 용어
 

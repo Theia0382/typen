@@ -1286,20 +1286,20 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 ### 11.9 ViewportCalculator / InputCoordinateResolver interface (ISP 분리)
 
-화면 측 viewport 산출과 입력 좌표 변환은 **소비자 책임 기준**으로 두 interface 로 분리됩니다 (ISP — Interface Segregation Principle). 단일 구현체 `ViewportManagerImpl` 이 두 interface 를 모두 구현합니다.
+화면 측 viewport 산출과 입력 좌표 변환은 **소비자 주 책임 기준**으로 두 interface 로 분리됩니다 (ISP — Interface Segregation Principle). 단일 구현체 `ViewportManagerImpl` 이 두 interface 를 모두 구현합니다.
 
-**ISP 분리 근거 — 소비자 매트릭스**:
+**ISP 분리 근거 — 소비자 매트릭스 (실측)**:
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출 + transform clamp) | O | - |
-| EditorInputLayer (터치 좌표 변환) | - | O |
+| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 — 주 책임) | O (주) | O (부 — `pageTopContentPx`, ephemeral 렌더 레이어 owner page top 주입) |
+| EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주) |
 
-EditorCanvas 는 viewport 산출 / content size / transform clamp 만 사용하며, 터치 좌표 변환은 사용하지 않습니다. EditorInputLayer 는 터치 좌표 변환만 사용하며, viewport 산출 / content size 는 사용하지 않습니다. 소비자가 자신의 책임에 해당하는 interface 에만 의존합니다.
+두 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (7 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 ephemeral page 렌더 레이어의 owner page top 주입에 `InputCoordinateResolver.pageTopContentPx` 를 사용합니다. 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
-#### 11.9.1 ViewportCalculator (4 메서드)
+#### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 의존하는 viewport 산출 + transform clamp (`constrainTransform`) + cumulative content size 산출 interface. transform clamp 의 호출자는 EditorCanvas Composable 이며 (zoom/pan 제스처 매 step 직후 호출), 별도 ViewModel 이 transform 을 보유하지 않습니다 (§12.1).
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프 배치 transform 산출 + transform clamp (`constrainTransform`) interface (7 메서드). `constrainTransform` 의 **직접 호출자는 EditorInputLayer** 입니다 (pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후). EditorCanvas 는 `constrainTransform` 을 직접 호출하지 않고 `computeInitialTransform` / `computePageJumpTransform` 을 통해 **간접 경유**합니다 — 페이지 점프 경로는 EditorCanvas 의 `LaunchedEffect(pageJumpRequest, viewportSize)` 안에서 `computePageJumpTransform` 호출로 clamp 를 적용합니다 (§12.1, §16). 별도 ViewModel 이 transform 을 보유하지 않습니다.
 
 ```kotlin
 interface ViewportCalculator {
@@ -1312,29 +1312,35 @@ interface ViewportCalculator {
      * @param scrollOffsetY viewport 의 content space top Y (pixel). 호출자는 transformState.offsetY 전달.
      * @param transformState 현재 transform 상태.
      * @param viewportSize viewport 의 pixel 크기 — 0 이면 빈 list 반환.
+     * @param dpi 매체 dpi (page dimension pixel 환산 + culling 정합 source).
      * @return 가시 영역 안 PageViewport list.
      */
     fun getPageViewports(
         document: Document,
         scrollOffsetY: Float,
         transformState: TransformState,
-        viewportSize: IntSize
+        viewportSize: IntSize,
+        dpi: Float
     ): List<PageViewport>
 
     /**
      * Document / viewportSize / transform 변경 시 transform 의 한계 (zoom 최소·최대 / pan 한계) 적용.
      * 화면 측 transform 은 본 메서드의 결과만 신뢰한다 (clamp 단일 진실 공급원).
      * offset clamp 는 content space (§8.5) 에서 작동하며, 가역 변환 (§8.6) 과 동일 content 공간 위에 있다.
+     * 직접 호출자는 EditorInputLayer (pan/pinch cascade) 이며, EditorCanvas 는
+     * computeInitialTransform / computePageJumpTransform 을 통해 간접 경유한다.
      *
      * @param document 렌더링 대상 Document.
      * @param transformState clamp 대상 TransformState.
-     * @param viewportSize viewport 의 pixel 크기.
+     * @param viewportSize viewport 의 pixel 크기 — 0 이면 transformState 그대로 반환.
+     * @param dpi 매체 dpi.
      * @return clamp 후의 TransformState.
      */
     fun constrainTransform(
         document: Document,
         transformState: TransformState,
-        viewportSize: IntSize
+        viewportSize: IntSize,
+        dpi: Float
     ): TransformState
 
     /**
@@ -1356,6 +1362,54 @@ interface ViewportCalculator {
      * @return cumulative content width (px). 빈 pages 는 0f.
      */
     fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float
+
+    /**
+     * Document 의 첫 (단일) Page height (px). fit-whole 초기 scale + 세로 중앙 offset 의 대상
+     * 높이이며, cumulative 전체 높이(computeCumulativeContentHeightPx)와 의미상 구분되는 1급
+     * 개념이다 (fit/center 는 첫 page 높이를, pan/padding/culling 은 cumulative 높이를 사용).
+     *
+     * @param document 산출 대상 Document.
+     * @param dpi 매체 dpi.
+     * @return 첫 페이지 height (px). 빈 pages 는 0f.
+     */
+    fun computeFirstPageContentHeightPx(document: Document, dpi: Float): Float
+
+    /**
+     * 가로 + 세로 양축 중앙 정렬 초기 배치 TransformState 산출 (얇은 위임 — TransformState.centered
+     * 로 배치 후 constrainTransform 으로 clamp). viewportSize width/height <= 0 이거나
+     * contentWidthPx <= 0 이면 TransformState.IDENTITY 반환.
+     *
+     * @param document 초기 배치 대상 Document.
+     * @param viewportSize viewport 의 pixel 크기.
+     * @param dpi 매체 dpi.
+     * @return 양축 중앙 적용 + clamp 통과한 TransformState.
+     */
+    fun computeInitialTransform(
+        document: Document,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
+
+    /**
+     * 대상 page 를 viewport 세로 중앙에 배치하는 TransformState 산출 (얇은 위임 —
+     * TransformState.pageVerticalCenterOffsetY 로 offsetY 산출 후 constrainTransform 으로 clamp,
+     * §16.1). offsetX·scale 은 currentTransform 값을 보존한다 (D3=B). viewportSize 퇴화 또는
+     * targetPageId 미발견은 currentTransform 그대로 반환한다 (no-op).
+     *
+     * @param document 대상 Document.
+     * @param targetPageId 점프 대상 PageId.
+     * @param currentTransform 점프 전 TransformState (offsetX·scale 보존 대상).
+     * @param viewportSize viewport pixel 크기 — 0 이면 currentTransform 그대로 반환.
+     * @param dpi 매체 dpi.
+     * @return 대상 page 세로 중앙 배치 + clamp 통과한 TransformState.
+     */
+    fun computePageJumpTransform(
+        document: Document,
+        targetPageId: PageId,
+        currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
 }
 ```
 
@@ -1428,7 +1482,7 @@ data class PageLocalHit(
 
 ```kotlin
 class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
-    // ViewportCalculator 4 메서드 + InputCoordinateResolver 1 메서드 구현
+    // ViewportCalculator 7 메서드 + InputCoordinateResolver 1 메서드 구현
 }
 ```
 
@@ -1449,6 +1503,9 @@ fun EditorCanvas(
     viewportCalculator: ViewportCalculator,
     renderingPipeline: RenderingPipeline,
     modifier: Modifier = Modifier,
+    pageJumpRequest: PageId? = null,           // 하향 — 페이지 전환 단발 요청 (null = 요청 없음, §16.3)
+    onPageJumpHandled: () -> Unit = {},        // 상향 — 요청 소비 통지
+    onCurrentPageChanged: (PageId) -> Unit = {}, // 상향 — 파생 currentPage 변화 통지 (§16.2)
 ) {
     // TransformState 는 Composable 이 보유하는 UI-only state (State Hoisting, §12.1).
     var transform by remember { mutableStateOf(TransformState.IDENTITY) }
@@ -1461,6 +1518,7 @@ fun EditorCanvas(
         scrollOffsetY = transform.offsetY,
         transformState = transform,
         viewportSize = viewportSize,
+        dpi = dpi,
     )
 
     // outer Box (viewport, gesture) → inner Box (graphicsLayer) → content Canvas + sub-Box.
@@ -1468,6 +1526,8 @@ fun EditorCanvas(
     // TransformOrigin = (originFractionX, originFractionY) center-pivot (INV-D). 합성 구조 상세는 §6.1.1.
 }
 ```
+
+**신설 Inbound 파라미터 3종** (`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약이며, 전부 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제). `pageJumpRequest` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 세로 중앙점을 포함하는 page (§16.2) 가 바뀔 때만 발화합니다. 이 채널이 신설돼도 transform 소유는 불변입니다 — 점프는 EditorCanvas 가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
 
 **레이어 분리의 효과**:
 
@@ -1601,6 +1661,54 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 - [LayoutEngine Specification v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의
 - [Editor Specification v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) — 사용자 입력 → 모델 변경 / 격상 트리거 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§5.5, 본 명세 §8.6.4 와 직교 분담)
 - [.dnote Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec) — ZIP container / manifest.json / document.json / media/
+
+---
+
+## 16. 사이드바 페이지 전환 계약 [계약]
+
+본 절은 사이드바(페이지 썸네일 패널) 등 외부 컴포넌트가 §12.1 신설 Inbound 3종(`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`)으로 EditorCanvas 에 페이지 전환을 요청·통지받는 계약을 규정합니다.
+
+### 16.1 페이지 점프 산식 (JUMP-Y) [계약]
+
+대상 page 를 viewport 세로 중앙에 배치하는 offsetY 산식의 SSoT 는 domain 계층의 `TransformState.pageVerticalCenterOffsetY` 입니다.
+
+```
+offsetY = pageTopPx + (pageHeightPx - viewportHeightPx) / 2
+```
+
+pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 않습니다 (center-pivot 모델의 귀결, §8.6) — 산식은 **scale 무관**이며, 확대 상태를 포함해 항상 순수 세로 중앙을 산출합니다 (분기 없음. 대상 page 가 viewport 보다 큰 확대 상태에서도 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결입니다). `TransformState.centered` (§11.9.1 `computeInitialTransform` 이 소비하는 양축 중앙 배치)의 세로항은 `pageTopPx = 0f` 특수 케이스로 이 동일 함수에 위임하여 사본을 두지 않습니다 (DRY).
+
+산출 지점은 `ViewportCalculator.computePageJumpTransform` (§11.9.1) 이며, `offsetX` · `scale` 은 호출 시점 `currentTransform` 값을 보존합니다. 최종 결과는 항상 `constrainTransform` (§11.9.1) 을 경유합니다 — **clamp 경유는 불변식**이며, 이 경유로 인해 첫/마지막 page 근접 점프는 clamp 가 top-pin / bottom-pin 으로 원시 목표를 재정렬할 수 있습니다. clamp 경계 자체는 scale 의존이므로, "두 scale 에서 동일 offsetY" 라는 원시 산식의 scale 무관 성질은 **post-clamp 값에는 적용되지 않습니다** — clamp 접촉 케이스(첫/마지막 page, 저배율)의 실제 도착 offsetY 는 scale 별로 달라질 수 있습니다.
+
+### 16.2 currentPage 파생 [계약]
+
+currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음)가 `pageTopContentPx` 이하인 마지막 가시 page 이며, 중앙점이 첫 가시 page 의 top 보다 위인 퇴화(문서가 viewport 보다 작아 세로 중앙 clamp 수렴 상태)는 첫 가시 page 로 귀속합니다.
+
+파생값 변화는 `onCurrentPageChanged` (§12.1) 로 page 경계 교차 시에만 상향 발화하며, pan 프레임마다 발화하지 않습니다 (§10.2 성능 목표 보존). §16.1 세로 중앙 배치와의 자기정합으로, 점프 직후 파생 currentPage 는 통상 탭한 대상 page 와 일치합니다 — 단 첫/마지막 page 의 clamp 접촉(top-pin/bottom-pin, §16.1)으로 대상이 세로 중앙에 오지 못하면 파생 currentPage 가 탭한 page 와 달라질 수 있으며, 이는 "실제로 화면에 보이는 page" 를 우선하는 위 정의의 수용된 귀결입니다.
+
+### 16.3 채널 프로토콜 (요청-소비-clear) [계약]
+
+§12.1 신설 Inbound 3종은 **요청 State 하향 + 처리/해제 콜백 상향** 프로토콜을 따릅니다.
+
+1. 요청측(사이드바 등)이 `pageJumpRequest` 를 대상 `PageId` 로 설정합니다.
+2. EditorCanvas 는 `viewportSize` 측정 완료 (`width > 0 && height > 0`) 를 조건으로 요청을 소비합니다 — 미측정 프레임은 **보류이며 clear 하지 않습니다**. 측정이 완료되면 `viewportSize` State 변화가 재발화를 유발하므로 별도 폴링이 불필요합니다.
+3. 소비 시점의 기준 transform 은 조건 분기로 결정됩니다 — 이미 사용자 변형이 있었으면 현재 `TransformState`, 없었으면(초기 배치가 아직 반영되지 않은 첫 프레임) `computeInitialTransform` 결과를 먼저 산출해 기준으로 삼습니다. 이 분기는 초기 가로 중앙 배치가 점프로 소실되지 않도록 하며, 초기 배치가 이미 반영된 뒤에는 동일 값을 재산출하는 멱등 분기입니다.
+4. `computePageJumpTransform` (§16.1) 결과를 EditorCanvas 가 보유한 `TransformState` 에 직접 반영합니다 — transform 소유는 계속 EditorCanvas 이며(§12.1), 이 write 는 pan/pinch 제스처 경로(`onViewportTransform`)를 경유하지 않습니다.
+5. EditorCanvas 는 `onPageJumpHandled` 로 소비를 통지하고, 요청측은 이 통지에서 `pageJumpRequest` 를 `null` 로 되돌립니다 (clear). 동일 대상으로의 재요청(같은 page 재탭 포함)은 `null → PageId` 전이로 재발화합니다.
+6. 대상 `PageId` 가 문서에 없으면(page 삭제 등) `computePageJumpTransform` 은 no-op 으로 `currentTransform` 을 그대로 반환하고, 그래도 `onPageJumpHandled` 는 호출되어 요청은 정상 clear 됩니다 (고착 없음).
+
+### 16.4 모듈 용어 [계약]
+
+| 용어 | 정의 | 코드 대응 |
+|---|---|---|
+| currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `presentation/compose/screens/EditorCanvas.kt` |
+| 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 세로 중앙에 배치하는 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 | `presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` |
+
+## 17. 관련 ADR [위임]
+
+| ADR | 제목 | 본 문서와의 관계 |
+|---|---|---|
+| [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §11.9 소비자 매트릭스가 기술하는 EditorInputLayer → ViewportCalculator / InputCoordinateResolver 호출이 매 호출마다 최신 `Document` 인스턴스를 인자로 받는 신선도 규약의 근거 — 값 전달이 아닌 provider 역참조를 계층 전체에 강제한 결정이며, 렌더/입력 계층의 인터페이스 시그니처 자체(`document: Document` 값 파라미터)는 이 결정으로 변경되지 않는다 |
 
 ---
 
