@@ -117,7 +117,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * @see LayoutCacheConfig
  * @see LineLayoutCache
  * @see PageBoundaryCache
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec</a>
  */
 class LayoutEngineImpl(
     private val textMeasurement: ITextMeasurement,
@@ -1735,7 +1735,8 @@ class LayoutEngineImpl(
             //   경우 (Case B start side / both side split), 격상 대상 직전 자식들 (precedingChildren)
             //   의 flowRange 가 새 parent.paragraphs 인덱스 / 길이 기준으로 정합 안 되는 경우가 발생한다.
             //   `recalibrateChildFlowRange` helper 가 splitInfo 기반으로 endParaIndex + endCharInPara
-            //   를 자동 재계산하여 새 parent 의 I-PP3 strict (lastEnd 정합) 를 보장한다.
+            //   를 자동 재계산하여 경계 정규형을 유지한다 — I-PP4 가 인접 자식의 end/start 를
+            //   tuple 동등 비교하므로 형제간 정규형 불일치는 합집합 모델에서도 I-PP4 를 깬다.
             val precedingChildIdsList = parentPermanent.ephemeralPageIds
                 .subList(0, ephemeralIndexInParent)
                 .toList()
@@ -1944,7 +1945,7 @@ class LayoutEngineImpl(
 
         return when {
             // endCharInPara 가 새 paragraph 끝과 일치 → paragraph 경계 정렬로 정규화
-            // (lastEnd = (endParaIndex + 1, 0) — I-PP3 strict 정합)
+            // (lastEnd = (endParaIndex + 1, 0) — I-PP4 인접 tuple 동등 비교를 위한 경계 정규형 유지)
             endCharInPara == newParagraphLength -> FlowRange(
                 startParaIndex = originalFlowRange.startParaIndex,
                 startCharInPara = originalFlowRange.startCharInPara,
@@ -1966,8 +1967,9 @@ class LayoutEngineImpl(
      *
      * 본 helper 의 algorithm 은 `parentPermanent.ephemeralPageIds` 안 ephemeralPageId 직후의 자식들
      * (followingChildren) 을 전체 promotedPermanent 로 이동 + 단순 좌측 평행 이동 (delta =
-     * ephemeralFlowRange.startParaIndex) 했다. 그러나 도메인 invariant (I-PP3/I-PP4 strict) 안
-     * followingChildren 의 flowRange 는 **parent 의 잔여 paragraphs 영역** (= [endParaIndex, end)
+     * ephemeralFlowRange.startParaIndex) 했다. 그러나 도메인 invariant (I-PP3 마지막 자식 end
+     * 검사 + I-PP4 인접 연속) 안 followingChildren 의 flowRange 는 **parent 의 잔여 paragraphs
+     * 영역** (= [endParaIndex, end)
      * + Case B endSideRightSplit) 을 cover 한다 — 즉, 격상 후에도 cover 대상이 parent 안에 잔존.
      *
      * 따라서 current path = followingChildren 가 parent 안 잔존 + 새 `updatedParent.paragraphs`
@@ -2000,10 +2002,10 @@ class LayoutEngineImpl(
      *
      * # invariant 보장 (Step 6 [validatePromotionInvariants] 통과)
      *
-     * - **I-PP3 strict** (자식 union ⊆ parent.size cover): followingChildren 의 신규 flowRange 가
+     * - **I-PP3** (마지막 자식 end 검사): followingChildren 의 신규 flowRange 가
      *   `updatedParent.paragraphs.size` 까지 정확히 cover 함을 보장 (precedingChild + ephemeral 이
      *   추출되었으므로 followingChild 가 잔여 영역 cover).
-     * - **I-PP4 strict** (인접 결합): followingChildren 간 인접 결합 + precedingChild 와 의 인접
+     * - **I-PP4** (인접 결합): followingChildren 간 인접 결합 + precedingChild 와 의 인접
      *   결합 보장 (좌측 평행 이동만 적용 — 인접 결합은 보존됨).
      *
      * @param followingChildren parent.ephemeralPageIds 안 ephemeralIndexInParent + 1 이후 자식들

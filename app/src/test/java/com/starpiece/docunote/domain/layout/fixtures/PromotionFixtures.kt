@@ -465,11 +465,12 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — 자식 chain 평행 이동 (followingChildren flowRange 보정 검증용).
      *
-     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3 마지막 자식 end 검사 + I-PP4 인접 연속)
      *
      * - parent PermanentPage : paragraphs = ["P0" ~ "P5"]
      * - parent.ephemeralPageIds : [precedingChild, child0Id (격상 대상), child1Id, child2Id]
-     * - precedingChild flowRange : (0, 0, 1, 0) — P0 cover (I-PP3 첫 자식)
+     * - precedingChild flowRange : (0, 0, 1, 0) — P0 cover (첫 자식 start=(0,0), 합집합 모델에서
+     *   독립 검사 대상은 아니나 이 fixture 값 자체는 여전히 유효 구간 안)
      * - child0 flowRange : (1, 0, 3, 0) → P1, P2 추출 → deltaParaIndex = 1 (격상 후
      *   promotedPermanent 안 paraIndex 0 부터 시작)
      * - child1 flowRange : (3, 0, 5, 0) → 격상 후 promotedPermanent 안 (2, 0, 4, 0)
