@@ -459,6 +459,7 @@ cascading 은 PermanentPage `P` 의 자식 chain 안에서만 발생합니다. �
 | **I-EP3** (`(start) <= (end)` 사전적) | `(remainingStartPara, remainingStartChar) <= (childEndPara, childEndChar)` 로 산출 |
 | **I-EP4** (char range 가 부모 흐름 안 유효) | `(childEndPara, childEndChar) <= (remainingEndPara, remainingEndChar) <= (P.flow.paragraphs.size, 0)` 로 보장 |
 | **I-LE1** (자식 chain flowRange 단조 증가) | while 루프 안에서 `(childEndPara, childEndChar) >= (remainingStartPara, remainingStartChar)` 사전적 비교 검증, 위반 시 `DomainInvariantViolation("...", "I-LE1")` throw — cascading 무한 루프 방지 (LayoutEngine 자체 invariant) |
+| **I-PP3** (부모 표시 ∪ 자식 = 전체 cover) | 첫 자식 start = `pBoundaryEnd`(부모 fit 경계, §4.2), 이후 자식은 인접 연속, 마지막 자식 end = `(P.flow.paragraphs.size, 0)` — 분배 루프가 남은 char range 를 전량 소진할 때까지 종료하지 않음. 모델 차원 검증은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.3 이 소유하며, 첫 자식 start 와 부모 fit 경계의 접합 정확성은 이 알고리즘이 런타임으로 보장한다 |
 
 ---
 
@@ -1088,11 +1089,14 @@ reflow 대상은 combined anchor 하나뿐이며, cascading 은 그 자식 chain
 
 **검증 항목** (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:validateMergeInvariants`):
 
-| 검증 | 수행 주체 |
-|------|----------|
-| 모델 관계 invariant 전체 (I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 등) | `DocumentValidator.validate(staged)` 단일 위임 |
-| combined anchor 존재 | 자체 검증 — staged 안 `combinedAnchorId` 위치의 페이지가 존재하며 `PermanentPage` 인가 |
-| merged 인스턴스 제거 | 자체 검증 — staged 안에 `removedMergedId` 가 남아 있지 않은가 |
+| 검증 | 수행 주체 | invariantId |
+|------|----------|-------------|
+| 모델 관계 invariant 전체 (I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 등) | `DocumentValidator.validate(staged)` 단일 위임 | 위반 항목 고유 ID |
+| combined anchor 존재 (staged 안 `combinedAnchorId` 위치의 페이지가 존재) | 자체 검증 | **I-LE2** |
+| combined anchor 타입 (그 페이지가 `PermanentPage`) | 자체 검증 | **I-LE2** |
+| merged 인스턴스 제거 (staged 안에 `removedMergedId` 가 남아 있지 않음) | 자체 검증 | **I-LE2** |
+
+위 3건의 자체 검증은 merge staged 트랜잭션의 사후조건이며 cover 불변식(I-PP3)과 무관하다 — Document 관계 invariant 가 아니라 LayoutEngine 자체 invariant (I-LE1 과 같은 네임스페이스) 이므로 공통 ID `I-LE2` 를 쓴다.
 
 `MergeFailureException` 의 사용자 표면화 정책은 Editor 영역입니다.
 
@@ -1672,6 +1676,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 `(run, startOffset, endOffset, widthEMU)` 로 표현한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineSegment` |
 | boundary metric | PageId 별 캐시 값 — contentArea + fit 영역 + paragraph 누적 Y 오프셋 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric` |
 | TextBlock-local EMU | contentArea 좌상단을 원점으로 하는 EMU 좌표. `Paragraph.bounds` / Run baseline 캐시가 쓰는 공간이며, Page-local 좌표는 `contentArea.top + bounds.top` 으로 얻는다 (§1.4 / §3.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt` |
+| I-LE2 | merge staged 트랜잭션 자체 사후조건(combined anchor 존재 + `PermanentPage` 타입 + merged 인스턴스 제거) 위반의 공통 ID — Document 관계 invariant(`DocumentValidator` 소유)가 아니라 LayoutEngine 자체 invariant (§9.7) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:validateMergeInvariants` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
@@ -1685,6 +1690,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | §1.4 의 EMU 단위 규정과 변환 상수 SSoT 지정의 근거 |
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §8.5 overlay 분배와 §9.3 overlay 평행 이동이 전제하는 좌표 기준 |
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | `PageSizePreset`/`MarginPreset` 이 페이지 크기·여백의 **표시 라벨 파생**만 담당하고 도메인 `PageSettings` 에 preset 필드를 두지 않는 근거 — 프리셋 선택 의도는 Presentation 이 보유한다 |
+| [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §4.4 I-PP3 행이 "첫 자식 start = 부모 fit 경계" 를 전제로 하는 근거 — fit 경계 자체를 도메인 모델 필드로 승격하지 않고 이 알고리즘의 런타임 보장으로 남긴 결정 |
 
 ---
 

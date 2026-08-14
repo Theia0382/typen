@@ -1932,76 +1932,85 @@ val panelImageStyle = selectedImageElement?.style                          // nu
 
 ## 12. Auto-save 협력
 
-### 12.1 AutoSaveEffect (Composable 함수 기반)
+### 12.1 AutoSaveController (Application Layer 소유)
 
-Auto-save 는 ViewModel 이 직접 관리하지 않고, **EditorScreen 의 Composition 안에서 `@Composable fun AutoSaveEffect(...)` 가 담당합니다**. 이 Composable 함수가 `EditorViewModel.documentVersion` StateFlow 를 구독하여 Channel.CONFLATED + debounce 2 초로 변경 burst 를 흡수한 뒤 `LibraryRepository.notifyDocumentSaved()` 를 호출합니다.
+Auto-save 오케스트레이션(트리거 구독 / debounce / flush / 직렬화 호출 / 상태 생산)은 Composable 이 아니라 **`EditorViewModel.autoSave` (`AutoSaveController`, Application Layer)** 가 단일 소유합니다. 트리거는 이벤트 스트림이 아니라 **상태 비교**입니다 — `EditorViewModel.documentVersion` 은 mutation 마다 증가하는 단조 counter 이고, controller 는 "디스크에 반영된 마지막 version" 인 `savedVersion` 을 보유해 `documentVersion > savedVersion` 을 dirty 판정으로 삼습니다. 이벤트를 채널에 실어 나르지 않으므로 소비자 취소·초기값 가정 같은 채널 특유의 유실 경로가 구조적으로 없습니다.
+
+```kotlin
+class AutoSaveController(
+    private val itemId: String,
+    private val documentVersion: StateFlow<Long>,
+    private val currentDocument: () -> Document,
+    private val libraryRepository: LibraryRepository,
+    private val saveFailureStore: SaveFailureStore,
+    private val logger: Logger,
+) {
+    val savingState: StateFlow<SavingState>
+
+    fun markInstalled()                       // savedVersion = documentVersion (로드 직후 dirty 초기화)
+    fun start(scope: CoroutineScope): Job      // debounce + 최대 대기 상한 루프 시작
+    suspend fun flushNow()                     // 생명주기 flush — dirty 면 즉시 저장, 아니면 no-op
+}
+```
+
+**debounce + 최대 대기 상한(단일 루프)**: dirty 진입 후 (a) 마지막 mutation 후 2 초 무변경 또는 (b) dirty 진입 후 10 초 경과(연속 입력 중에도 저장 강제) 중 먼저 성립하는 시점에 저장합니다. 두 상수(`DEBOUNCE_MS = 2_000L`, `MAX_WAIT_MS = 10_000L`)는 `AutoSaveController` companion 이 SSoT 이며, 판정은 전부 `delay`/`withTimeoutOrNull` 기반이라 벽시계를 참조하지 않습니다.
+
+**저장 직렬화**: `saveMutex` 가 자동 저장 경로의 3 진입점 — 위 루프의 저장, `ON_PAUSE` flush, `onDispose` flush — 를 직렬화합니다. 스냅샷은 `version` 을 먼저, `document` 를 그다음 캡처합니다(document 가 version 보다 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문).
+
+**실패 재진입 경계**: `saveOnce` 가 실패하면 그 실패 version 을 `lastFailedVersion` 에 기록하고, `documentVersion` 이 그 version 을 넘어서거나 `flushNow()` 가 명시 호출되기 전까지 루프는 재진입(재시도)하지 않습니다 — dirty 조건이 `documentVersion > max(savedVersion, lastFailedVersion)` 이기 때문입니다. 이 경계가 영구 실패(디스크 풀 등) 상태에서 저장·기록·Snackbar 가 2 초 주기로 폭주하는 것을 구조적으로 막습니다. `flushNow()` 는 이 경계를 우회합니다 — dispose 시점은 마지막 기회이므로 항상 재시도합니다.
+
+**ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다(기존 생성자 직접 호출부는 무변경). 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id) })` 로 조립합니다.
+
+### 12.2 AutoSaveEffect — Compose 생명주기 얇은 어댑터
+
+`@Composable fun AutoSaveEffect(editorViewModel, applicationScope)` 는 트리거/debounce/직렬화/상태 생산을 전혀 소유하지 않습니다 — Compose 생명주기 이벤트(`ON_PAUSE` / `onDispose`)를 `EditorViewModel.autoSave.flushNow()` 호출로 옮기는 어댑터일 뿐입니다.
 
 ```kotlin
 @Composable
 fun AutoSaveEffect(
     editorViewModel: EditorViewModel,
-    libraryRepository: LibraryRepository,
-    item: LibraryItem,
-    applicationScope: CoroutineScope
+    applicationScope: CoroutineScope,
 ) {
-    val saveTrigger = remember(item.id) { Channel<Unit>(Channel.CONFLATED) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Producer: documentVersion → trigger
-    LaunchedEffect(editorViewModel, item.id) {
-        editorViewModel.documentVersion
-            .drop(1)   // 초기 0L 무시 (load 직후 자동 저장 회피)
-            .collect { saveTrigger.trySend(Unit) }
-    }
-
-    // Consumer: trigger.debounce → save
-    LaunchedEffect(libraryRepository, item.id) {
-        saveTrigger.consumeAsFlow()
-            .debounce(2_000)   // 2 초
-            .collect {
-                libraryRepository.notifyDocumentSaved(item.id, editorViewModel.document.value)
-            }
-    }
-    ...
-}
-```
-
-**동작 원리**:
-
-1. **mutation 감지**: `EditorViewModel.documentVersion` StateFlow 구독. `.drop(1)` 로 초기값 무시. 새 값마다 `Channel.CONFLATED` 에 trigger 전송 (다중 trigger 합산).
-2. **debounce 저장**: trigger Flow `.debounce(2_000)` → `libraryRepository.notifyDocumentSaved()` 호출.
-3. **즉시 flush**:
-   - `ON_PAUSE`: `applicationScope.launch(NonCancellable)` 으로 즉시 save.
-   - `onDispose` (popBackStack / 화면 전환): `runBlocking(NonCancellable)` 으로 즉시 save.
-
-### 12.2 onPause / onDispose flush
-
-Activity onPause (`LifecycleEventObserver` 의 `ON_PAUSE` 감지) 또는 Compose `onDispose` (EditorScreen 이탈) 시점에 즉시 flush 합니다. flush 는 `AutoSaveEffect` 의 `DisposableEffect` 블록에서 처리되며, EditorViewModel 의 `onCleared()` 에서 별도 flush 를 수행하지 않습니다 (Composable lifecycle 에 위임).
-
-```kotlin
-// onPause — applicationScope 에서 NonCancellable save
-DisposableEffect(lifecycleOwner, item.id) {
-    val observer = LifecycleEventObserver { _, event ->
-        if (event == Lifecycle.Event.ON_PAUSE) {
-            applicationScope.launch(NonCancellable) {
-                libraryRepository.notifyDocumentSaved(item.id, editorViewModel.document.value)
+    // ON_PAUSE — applicationScope 에서 NonCancellable flush
+    DisposableEffect(lifecycleOwner, editorViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                applicationScope.launch(NonCancellable) { editorViewModel.autoSave.flushNow() }
             }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-}
 
-// onDispose — runBlocking 즉시 save
-DisposableEffect(item.id) {
-    onDispose {
-        runBlocking(NonCancellable) {
-            libraryRepository.notifyDocumentSaved(item.id, editorViewModel.document.value)
+    // onDispose (popBackStack / 화면 전환) — runBlocking 즉시 flush
+    DisposableEffect(editorViewModel) {
+        onDispose {
+            runBlocking(NonCancellable) { editorViewModel.autoSave.flushNow() }
         }
     }
 }
 ```
 
-flush 의 구체적 atomic write / SHA-256 체크섬은 DocumentRepository (LibraryRepository 하위) 의 책임이며 본 명세 범위 외입니다.
+두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
+
+### 12.3 저장 실패 처리 계약
+
+자동 저장 실패는 **비전파**입니다 — `AutoSaveController.saveOnce` 는 `CancellationException` 만 rethrow 하고, 그 외 예외는 흡수한 뒤 다음 세 가지로 통지합니다. 예외를 흡수만 하고 아무 통지도 하지 않는 `runCatching` 전량 흡수 관용구는 쓰지 않습니다.
+
+1. **`SavingState.Error(message)` 전이** — `EditorAppBar` 가 `savingState` 를 구독해 저장 아이콘을 표시합니다(`Idle` 무표시 / `Saving` spinner / `Error` 오류 아이콘). Error 는 **다음 저장 성공 시에만** `Idle` 로 자동 해소되며, 그 전까지 지속 표시됩니다.
+2. **`SaveFailureStore.record(itemId, SaveFailureRecord(failedAt, reason))` 호출** — 실패 **사실**(시각 + 원인 한 줄)을 세션 경계를 넘어 영속 기록합니다. 문서 본문 스냅샷은 담지 않습니다. 같은 실패 version 이 지속되는 동안은 재기록하지 않습니다(§12.1 실패 재진입 경계와 동일 축 — 기록 write 폭주 방지).
+3. **`Logger.error` 진단 로그** — 원인 예외 전체를 로그 표면에 남깁니다.
+
+**해소**: 다음 `saveOnce` 성공 시 `SaveFailureStore.clear(itemId)` 를 호출합니다. 문서 삭제 시에도(`LibraryRepository.delete`) clear 훅이 발동해 orphan 기록을 정리합니다.
+
+**표출**:
+
+- **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar) + `→ Error` 전이 시 Snackbar 1 회("저장 실패: {message}"). 같은 실패 상태에서 재표출하지 않습니다(StateFlow 동일값 재대입 무방출 성질 — 별도 억제 상태를 두지 않습니다).
+- **세션 밖** — Editor 재진입 시(`LoadResult.Success` 후 1 회) `SaveFailureStore.get(item.id)` 조회 → 기록이 있으면 "이전 세션에서 마지막 저장이 실패했습니다" Snackbar. 조회는 기록을 소거하지 않습니다 — 해소는 오직 다음 저장 성공 또는 `clear` 명시 호출로만 일어납니다.
+
+**flush 경로 NonCancellable**: `ON_PAUSE`/`onDispose` flush(§12.2)는 `NonCancellable` 컨텍스트에서 실행됩니다 — 화면이 사라지는 마지막 기회이므로 취소되어 유실로 이어지면 안 됩니다. 이 경로의 실패도 위 세 통지를 동일하게 거칩니다.
 
 ---
 

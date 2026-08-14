@@ -963,7 +963,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 |----|-----------|
 | **I-PP1** | `flow` 항상 존재 (빈 흐름이라도 보유, nullable 아님) |
 | **I-PP2** | `ephemeralPageIds` 의 모든 PageId 는 `Document.pages` 안 EphemeralPage 인스턴스에 대응 |
-| **I-PP3** | 자기 `flow.paragraphs` 와 자식 EphemeralPage 들의 `flowRange` 가 가리키는 char range 들이 정확히 합쳐져, PermanentPage 가 보여주는 텍스트 + 자식 viewport 들을 모두 cover |
+| **I-PP3** | 자기 `flow.paragraphs` 중 부모가 직접 표시하는 선두 구간과 자식 EphemeralPage 들의 `flowRange` 가 합쳐져 `[(0,0), (paragraphs.size, 0))` 전체를 cover. 자식이 존재하면 (a) 자식 chain 은 사전순 연속 (I-PP4), (b) 마지막 자식의 `(endParaIndex, endCharInPara) == (paragraphs.size, 0)`, (c) 첫 자식의 start 는 부모가 직접 표시하는 구간의 끝(fit 경계) — fit 경계는 측정 산출물로 모델에 저장되지 않으므로 (c) 의 접합 정확성은 LayoutEngine 이 보장하며([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §4.4), 모델 차원 검증은 (a)(b) 와 기존 불변식(I-EP3/I-EP4)의 결합으로 첫 자식 start 의 유효 구간만 강제한다 |
 | **I-PP4** | 자식 EphemeralPage 들의 `flowRange` 는 char-level 순서대로 정렬, 겹침 없음, gap 없음 — 인접 EphemeralPage 의 `(endParaIndex, endCharInPara)` == 다음 EphemeralPage 의 `(startParaIndex, startCharInPara)` |
 
 ### 5.4 EphemeralPage 전용
@@ -1059,6 +1059,14 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 ### 8.2 관련 명세
 
 - [`.dnote` File Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec) — `referenceKey` 형식, media 파트 명명 규칙
+
+---
+
+## 9. 관련 ADR
+
+| ADR | 제목 | 본 문서와의 관계 |
+|---|---|---|
+| [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §5.3 I-PP3 이 "첫 자식 start == (0,0) 강제" 가 아니라 합집합 모델(부모 표시 구간 + 자식 union = 전체 cover)로 정의되는 근거 |
 
 ---
 

@@ -141,6 +141,7 @@ flowchart TB
     APP --> ED
     APP --> IM
     APP --> SH
+    APP --> LB
     RP --> DM
     RP --> LY
     RP --> SH
@@ -165,7 +166,7 @@ flowchart TB
 ### 4.1 지도를 읽는 법
 
 - **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
-- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 26쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
+- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 26쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다. (`application/autosave` 신설로 새로 임계를 넘은 쌍 — APP → LB: `AutoSaveController`/`AutoSaveDeps` 가 `LibraryRepository`/`SaveFailureStore`/`LibraryItem` 을 import, 7건.)
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
 - **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (해당 타입의 정본은 §5.6 용어 표의 앵커).
 - **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
@@ -181,7 +182,7 @@ flowchart TB
 | 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input` | 문서 없음 |
 | 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
 | Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | 문서 없음 |
-| 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어 | `application/viewmodel`, `application/viewstate` | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) (dispatch · ViewModel 통합 범위) |
+| 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어, 자동 저장 오케스트레이션(dirty 판정 · debounce · 직렬화 · 실패 표면화) | `application/viewmodel`, `application/viewstate`, `application/autosave` | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) (dispatch · ViewModel 통합 범위, §12 auto-save 협력) |
 | Editor | 텍스트 편집 동작, 커서 · 선택 영역, 격상 트리거 판정, Undo / Redo 대상 명령 처리 | `domain/editor` | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
 | Layout | 좌표 변환 · 페이지 분배 · hit test 계산의 SSoT, 그리고 그 Android 구현(텍스트 측정 · 줄바꿈 · Paint / Typeface 자원) | `domain/layout`, `presentation/layout` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) |
 | Document Model | 문서 구조(Document → Page → 텍스트 흐름 → 오버레이)와 불변식 · 검증의 소유 | `domain/document`, `domain/model`, `domain/exception` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) |
