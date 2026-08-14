@@ -3391,8 +3391,9 @@ class LayoutEngineImpl(
      * 5 항목 중:
      * - **5 항목** (I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 / I-FP5) → [DocumentValidator.validate]
      *   단일 위임. DocumentValidator 가 모든 관계 invariant 통합 검증.
-     * - **2 항목 (Merge-specific)** — 본 helper 자체 검증:
-     *   1. combinedAnchor 가 staged Document 안에 PermanentPage 로 존재 (I-PP3 / I-PP1)
+     * - **2 항목 (Merge-specific)** — 본 helper 자체 검증 (`invariantId = "I-LE2"` — merge
+     *   staged 트랜잭션 사후조건, Document 관계 invariant 인 I-PP3 과 별개 namespace):
+     *   1. combinedAnchor 가 staged Document 안에 PermanentPage 로 존재
      *   2. mergedPermanentPage 가 staged Document 에서 제거됨 (Merge atomic 결과 명시)
      *
      * # 검증 항목
@@ -3431,14 +3432,14 @@ class LayoutEngineImpl(
             ?: throw DomainInvariantViolation(
                 message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
                     "not found in staged Document.pages",
-                invariantId = "I-PP3"
+                invariantId = "I-LE2"
             )
         if (combinedAnchor !is PermanentPage) {
             throw DomainInvariantViolation(
                 message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
                     "is not PermanentPage in staged Document " +
                     "(actual type=${combinedAnchor::class.simpleName})",
-                invariantId = "I-PP3"
+                invariantId = "I-LE2"
             )
         }
 
@@ -3447,7 +3448,7 @@ class LayoutEngineImpl(
             throw DomainInvariantViolation(
                 message = "Merge invariant violation: merged id=${removedMergedId.raw} " +
                     "still exists in staged Document.pages (Step 6 removal not applied)",
-                invariantId = "I-PP3"
+                invariantId = "I-LE2"
             )
         }
     }

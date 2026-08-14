@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -38,7 +39,7 @@ import org.junit.Test
  * 만 수행한다. 본격 시나리오 매트릭스 (Merge 6 시나리오 + 통합 5 시나리오 + Pre-condition 검증
  * 등) 는 **** 영역 (`LayoutEngineMergeTest.kt` + `SplitMergeFixtures.kt` — Planning §3.4.3).
  *
- * # 검증 매트릭스 ( 자체 검증 — 8 케이스)
+ * # 검증 매트릭스 ( 자체 검증 — 9 케이스)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -50,6 +51,7 @@ import org.junit.Test
  * | 6 | Pre-condition: anchor 미발견 → MergeFailureException | exception throw + cause exception 확인 |
  * | 7 | Pre-condition: 비인접 → MergeFailureException | 사이에 다른 PermanentPage 가 있으면 throw |
  * | 8 | atomic 보장 — 실패 시 외부 Document 영향 0 | catch 후 외부 Document 인스턴스 보존 |
+ * | 9 | merge staged 사후조건 오라벨 (`validateMergeInvariants`) | `invariantId == "I-LE2"` (Document 관계 invariant I-PP3 과 별개 namespace) |
  *
  * # 본 영역 외 ( 영역)
  *
@@ -456,5 +458,42 @@ class LayoutEngineImplMergeTest {
             )
         }
         assertThat(exception.message).contains("is not PermanentPage")
+    }
+
+    // =============================================================
+    // Test 11 — merge staged 사후조건 오라벨 (invariantId == "I-LE2")
+    // =============================================================
+
+    /**
+     * `validateMergeInvariants` (merge staged 트랜잭션 사후조건 3건) 이
+     * `invariantId = "I-LE2"` 로 보고함을 검증합니다.
+     *
+     * 정상 [merge] 호출로는 도달하지 않는 방어적 자체 검증입니다 (staged 빌드가 항상
+     * combinedAnchorId 를 포함하고 merged.id 를 제외하도록 구성) — private helper 를
+     * reflection 으로 직접 구동해 조건을 유도합니다 ([DocumentValidatorTest] 의 I-TF4
+     * reflection 선례와 동일 기법). 이 계약을 단언하는 가드는 본 케이스가 신설되기 전까지
+     * 0 건이었습니다.
+     */
+    @Test
+    fun `validateMergeInvariants reports I-LE2 when combinedAnchor missing from staged Document`() {
+        val engine = newEngine()
+        val stagedDocument = Document(id = DocumentId.generate(), pages = emptyList(), metadata = null)
+        val missingAnchorId = PageId.generate()
+        val removedMergedId = PageId.generate()
+
+        // PageId 는 @JvmInline value class — JVM erasure 는 파라미터를 String 으로 평탄화하고
+        // 메서드명에 hash suffix 를 덧붙인다 (name mangling). suffix 는 컴파일러 구현 세부라
+        // 하드코딩하지 않고 이름 prefix 로 declaredMethods 를 검색한다.
+        val method = LayoutEngineImpl::class.java.declaredMethods
+            .single { it.name.startsWith("validateMergeInvariants") }
+        method.isAccessible = true
+
+        val invocationException = assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
+            method.invoke(engine, stagedDocument, missingAnchorId.raw, removedMergedId.raw)
+        }
+
+        val cause = invocationException.cause
+        assertThat(cause).isInstanceOf(DomainInvariantViolation::class.java)
+        assertThat((cause as DomainInvariantViolation).invariantId).isEqualTo("I-LE2")
     }
 }
