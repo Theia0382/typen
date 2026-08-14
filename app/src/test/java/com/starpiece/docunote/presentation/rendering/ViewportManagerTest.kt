@@ -1190,6 +1190,12 @@ class ViewportManagerTest : BaseTest() {
      * pageTop(idx2)=3741.732, pageHeightPx=1870.866, viewportH=3000 → raw = 3741.732 +
      * (1870.866−3000)/2 = 3177.165. scale=1.0(pivot 항 0): maxOffsetY = cumulative(5612.598) −
      * viewportH(3000) = 2612.598 < raw → bottom-pin 으로 clamp.
+     *
+     * 이 offsetY 가 소비 측(EditorCanvas 의 currentPage 파생, §2.4.4)에서 뷰포트 세로 중앙점을
+     * 산출하는 데 쓰이면, 그 중앙점이 대상 page 밖(이전 page)에 걸릴 수 있어 파생 currentPage 가
+     * 탭한 page 와 달라질 수 있다 — 결함이 아니라 D4=A 의미상 "실제로 보이는 페이지" 가 정본이라는
+     * 수용된 설계 귀결이다(R10, Planning §2.3.4). 이 클래스는 offsetY 리터럴만 봉인하고, 그 수용
+     * 문면은 `SidebarPageJumpGuardTest`(T2) 의 클래스 KDoc 이 함께 진다.
      */
     @Test
     fun `computePageJumpTransform to last page clamps to bottom pin maxOffsetY`() {

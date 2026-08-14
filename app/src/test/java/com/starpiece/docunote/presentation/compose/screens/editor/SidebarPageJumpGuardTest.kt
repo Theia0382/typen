@@ -38,6 +38,16 @@ import org.robolectric.annotation.Config
  *   성립한다. leg 1 이 실패하는 동안은 이 코드에 도달하지 않는다(Truth 즉시 throw) — Stage 4
  *   재실측 시 자동으로 함께 검증된다.
  *
+ * # 경계 케이스 범위 — bottom-pin currentPage 수용 (R10)
+ *
+ * leg 1 의 대상(`ITEM_PREFIX+2`, 3-페이지 fixture 의 중간 page)은 §2.3.4 clamp-접촉 케이스가
+ * **아니다** — "전제" 단언이 그 조건 자체를 스스로 확인한다. clamp 가 대상 페이지를 세로 중앙에
+ * 놓지 못하는 bottom-pin(마지막 page 점프가 viewport 하한에 걸리는 경우)에서는 파생 currentPage 가
+ * 탭한 페이지와 달라질 수 있다 — 이는 결함이 아니라 D4=A 의미상 "실제로 보이는 페이지" 가 정본이라는
+ * **수용된 설계 귀결**이다(R10, Planning §2.3.4). 그 clamp 리터럴 자체의 봉인은
+ * `ViewportManagerTest`(T6) 의 `computePageJumpTransform to last page clamps to bottom pin maxOffsetY`
+ * 가 순수 단위로 담당하며, 본 클래스는 그 경계를 반복하지 않는다.
+ *
  * # 오라클 — 손계산 리터럴 (R8, UDQ-1=A 전제)
  *
  * D3=B 세로 중앙 배치 산식 `offsetY = pageTop + (pageHeight − viewportHeight) / 2` 를 그대로
