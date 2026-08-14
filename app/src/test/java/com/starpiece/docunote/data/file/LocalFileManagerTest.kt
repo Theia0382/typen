@@ -112,9 +112,9 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(remaining).isEmpty()
  }
 
- /** T2: writer 콜백 예외 — target 미생성, tmp 보존 */
+ /** T2: writer 콜백 예외 — target 미생성, tmp best-effort 삭제 (F11 — 보존 계약 폐기) */
  @Test
- fun writeAtomic_path_writerThrows_preservesTmpAndDoesNotCreateTarget() = runTest {
+ fun writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget() = runTest {
  val target = File(workDir, "doc.dnote")
  val expectedMessage = "simulated writer failure"
 
@@ -135,7 +135,7 @@ class LocalFileManagerTest : BaseTest() {
 
  val tmpDir = File(realContext.cacheDir, "dnote-tmp")
  val remaining = tmpDir.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
- assertThat(remaining).hasSize(1)
+ assertThat(remaining).isEmpty()
  }
 
  /** T3: parent 디렉토리 자동 생성 */
@@ -321,7 +321,7 @@ class LocalFileManagerTest : BaseTest() {
  *
  * `ATOMIC_MOVE` 미지원 폴백(`REPLACE_EXISTING` 단독 move)은 본 가드가 태우지 않는다 —
  * Robolectric 임시 파일시스템이 `ATOMIC_MOVE` 를 지원해 항상 정상 경로만 실행된다.
- * 그 분기는 원자성·tmp 보존 계약의 보장 대상도 아니다(방어적 안전망).
+ * 그 분기는 원자성 보장 대상이 아니다(방어적 안전망).
  */
  @Test
  fun writeAtomic_path_concurrentReads_neverObserveEmptyOrPartialContent() = runTest {

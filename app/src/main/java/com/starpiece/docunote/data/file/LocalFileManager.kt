@@ -61,7 +61,9 @@ import java.util.UUID
  * 다르지만 같은 앱 데이터 파티션이다. `ATOMIC_MOVE` 미지원 파일시스템에서는
  * `REPLACE_EXISTING` 단독 move 로 폴백)
  * 3. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
- * 실패(writer 예외 / 디스크 부족 / move 실패) 시에는 tmp 를 삭제하지 않고 보존
+ * 실패(writer 예외 / 디스크 부족 / move 실패) 시에는 tmp 를 best-effort 로 삭제
+ * (삭제 실패는 로그만 남기고 전파하지 않음 — 소비자 0건 + purge 루틴 부재로 사문화된
+ * "복구용 보존" 계약을 폐기하고, 실패마다 누적되는 tmp 파일을 정리한다)
  *
  * rename 은 목적지에 대해 원자적입니다 — 읽기 측(reader)은 어느 시점에도 빈 파일이나
  * 부분적으로 쓰인 파일을 보지 않습니다(구 값 전체 또는 신 값 전체만 관측). 단, 이 단언은
@@ -134,8 +136,7 @@ class LocalFileManager(
  if (available < tmpSize) {
  throw InsufficientStorageException(
  "Not enough storage space. Required: ${formatBytes(tmpSize)}, " +
- "Available: ${formatBytes(available)}. " +
- "Temporary file preserved at: ${tmp.absolutePath}"
+ "Available: ${formatBytes(available)}."
  )
  }
 
@@ -147,8 +148,7 @@ class LocalFileManager(
  throw e
  } catch (e: java.io.IOException) {
  throw IOException(
- "Failed to move temporary file to target: $path. " +
- "Temporary file preserved at: ${tmp.absolutePath}",
+ "Failed to move temporary file to target: $path.",
  e
  )
  }
@@ -157,10 +157,12 @@ class LocalFileManager(
  } finally {
  // moved 는 실패 계약의 판정 축이다: true 면 move 가 tmp 를 target 으로
  // 소비(rename)해 tmp 는 이미 그 자리에 없다 — 정리할 것이 없다.
- // false 면 writer 예외 / 디스크 부족 / move 실패 중 하나이고, tmp 는
- // 어떤 경우에도 삭제하지 않는다 (복구 경로 제공 — 공개 실패 계약).
+ // false 면 writer 예외 / 디스크 부족 / move 실패 중 하나이고, 소비자 0건 +
+ // purge 루틴 부재로 사문화된 "복구용 보존" 계약을 폐기하고 tmp 를
+ // best-effort 로 삭제한다 (삭제 실패는 로그만 — 새 throw 를 만들지 않는다).
  if (!moved) {
- Log.d(TAG, "writeAtomic failed, tmp preserved for recovery: ${tmp.absolutePath}")
+ val deleted = tmp.delete()
+ Log.d(TAG, "writeAtomic failed, tmp cleanup best-effort (deleted=$deleted): ${tmp.absolutePath}")
  }
  }
  }

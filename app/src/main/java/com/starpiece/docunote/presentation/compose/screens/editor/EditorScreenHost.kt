@@ -28,11 +28,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.autosave.SavingState
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.data.file.FileManager
-import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.export.PdfExporter
@@ -88,13 +88,15 @@ fun EditorScreenHost(
 
     val koin = remember { GlobalContext.get() }
     val libraryRepository: LibraryRepository = remember { koin.get() }
-    val fileManager: FileManager = remember { koin.get() }
-    val documentSerializer: DocumentSerializer = remember { koin.get() }
+    val documentRepository: DocumentRepository = remember { koin.get() }
     val applicationScope: CoroutineScope = remember {
         koin.get(named("applicationScope"))
     }
 
-    // 1. itemId → LoadResult
+    // 1. itemId → LoadResult — domain 포트(DocumentRepository)만을 경유하는 단일 로드 경로.
+    //    Presentation 계층이 FileManager/DocumentSerializer 를 직접 조립하지 않음으로써
+    //    레이어 방향(Presentation → Domain)을 지키고, LocalDocumentRepository.loadDocument
+    //    와 로드 로직이 두 곳에 중복되지 않게 한다.
     val loadState = produceState<LoadResult>(
         initialValue = LoadResult.Loading,
         key1 = itemId,
@@ -105,9 +107,7 @@ fun EditorScreenHost(
                 if (item == null) {
                     return@runCatching LoadResult.NotFound
                 }
-                val document = fileManager.readStream(item.sourceUri) { input ->
-                    documentSerializer.deserialize(input)
-                }
+                val document = documentRepository.loadDocument(item.sourceUri)
                 LoadResult.Success(item, document)
             }.getOrElse { e ->
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
@@ -130,7 +130,7 @@ fun EditorScreenHost(
         }
         is LoadResult.Error -> {
             LoadFailedDialog(
-                reason = "문서 열기 실패: ${state.cause.message ?: state.cause::class.simpleName}",
+                reason = formatLoadFailureReason(state.cause),
                 onDismiss = onNavigateUp,
             )
         }
@@ -339,6 +339,31 @@ private sealed interface LoadResult {
     data class Success(val item: LibraryItem, val document: Document) : LoadResult
     data object NotFound : LoadResult
     data class Error(val cause: Throwable) : LoadResult
+}
+
+/**
+ * 로드 실패 원인을 사용자 표시용 문구로 변환한다.
+ *
+ * `DocumentRepository.loadDocument` 경유 로드는 domain 검증 실패를
+ * `DeserializationException` 으로 wrap 한다 (`LocalDocumentRepository.loadDocument` —
+ * 직렬화기 내부 검증이 먼저 실패해 [DomainInvariantViolation] 을 던지고, 이를 감싼 마지막
+ * catch 가 `DeserializationException("Failed to deserialize document: …", cause)` 로
+ * 재포장한다). 그대로 노출하면 `invariantId` 가 표면에서 사라져 진단성이 후퇴하므로,
+ * cause chain 을 훑어 [DomainInvariantViolation] 을 찾으면 그 `invariantId` 를 메시지에
+ * 보존한다.
+ *
+ * @param cause [LoadResult.Error.cause]
+ * @return 사용자 표시용 실패 사유 문구
+ */
+internal fun formatLoadFailureReason(cause: Throwable): String {
+    val invariantViolation = generateSequence(cause) { it.cause }
+        .filterIsInstance<DomainInvariantViolation>()
+        .firstOrNull()
+    return if (invariantViolation != null) {
+        "문서 검증 실패 (${invariantViolation.invariantId})"
+    } else {
+        "문서 열기 실패: ${cause.message ?: cause::class.simpleName}"
+    }
 }
 
 /** 세션 밖 저장 실패 표출 Snackbar 문구용 시각 포맷 — 상대 시간 등 부가 기능은 미도입(KISS). */
