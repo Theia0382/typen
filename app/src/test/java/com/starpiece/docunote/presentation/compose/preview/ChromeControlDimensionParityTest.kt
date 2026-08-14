@@ -43,7 +43,7 @@ import java.io.File
  * 파일명의 "Dimension" 은 컨트롤 충실도 오라클의 총칭이며, 타이포 var() 참조 pin(CV) 도 이
  * 동일 파일이 담는다. CM/CY/CV 축은 각 교정 대상 컨트롤이 확정되는 시점에 함께 pin 되며,
  * CM1~CM10 + CY1~CY9 + CV1~CV14(다이얼로그·메뉴·Library 분 CV9~CV14 포함) 가
- * 전건 존재한다. CY5~CY9 는 실 탭의 인터섹션 `Spacer`(`HomeTab.kt:193` ·
+ * 전건 존재한다. CY5~CY9 는 실 탭의 인터섹션 `Spacer`(`HomeTab.kt:197` ·
  * `InsertTab.kt:218/:347/:381/:234`) 미러를, CM10 은 도형 grid 셀 높이를, CD8 은 실
  * `SelectedElementContextMenu` 항목 높이(F-11)를 각각 봉인한다.
  *
@@ -86,9 +86,9 @@ import java.io.File
  * 정수 px 라운딩이다(D24=A — pin 값은 실행 결과 손전사이며, 이 문단은 그 값이 어떤 모델에서
  * 나오는지의 설명이다). F-5 도 같은 산식이며 콘텐츠 여백 16dp 만 더해진다. F-2 는 Planning 의 "44 또는 48" 추정 중 44 로
  * 확정되었다. F-3 은 M3 디자인 토큰(56dp)과
- * 다르지만, Robolectric 텍스트 shadow 메트릭이 실기기와 달라 발생하는 테스트 환경 고유 편차이며
- * 실기기 렌더링과는 무관하다 — 이 축의 목적은 회귀 감지(현재 실 노드 기준선 고정)이지 M3 토큰
- * 자체의 증명이 아니다. F-4 는 Planning 의 "48 예상"과 달리 터치 타깃 확장이 이 환경에서
+ * 다르지만, Robolectric 텍스트 shadow 메트릭이 실기기와 달라 발생하는 테스트 환경 고유 편차로
+ * 관측된다 — 실기기 기대값은 이 축에서 확인하지 않는다(회귀 감지 전용 — 현재 실 노드 기준선
+ * 고정). M3 토큰 자체의 증명은 이 축의 대상이 아니다. F-4 는 Planning 의 "48 예상"과 달리 터치 타깃 확장이 이 환경에서
  * 관측되지 않아 SwitchTokens 원래 치수(32dp)로 실측된다.
  *
  * # 허용 오차 규약
@@ -392,9 +392,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
     /**
      * CD5 — DRAW Slider 노드(`ProgressBarRangeInfo` semantics 유일 노드) bounds(F-2).
      *
-     * 폭은 208dp(콘텐츠 폭) 로 실측된다 — `verticalScroll`(D7) 조상이 스크롤 가능 콘텐츠에
-     * clip 을 적용해, Slider 자신의 semantics 노드가 `fillMaxWidth()` 할당 폭보다 좌우 각
-     * 10dp 씩 더 넓게 보고되던 내부 handle 트랙 여백 초과분이 실측 bounds 에서 사라진다
+     * 폭은 208dp(콘텐츠 폭) 로 실측된다 — Slider 자신의 semantics 노드가 `fillMaxWidth()`
+     * 할당 폭보다 좌우 각 10dp 씩 더 넓게 보고되던 내부 handle 트랙 여백 초과분이 실측
+     * bounds 에서 사라지는 기전은 미규명이다 — 이 축의 판정 근거는 실측 208dp pin 뿐이다
      * (정확한 M3 내부 산식은 이 축의 오라클 대상이 아니다, 실측치만 pin 한다). 높이는
      * `SLIDER_ROW_HEIGHT_DP` 목표값의 실측 근거로, 창 높이가 부족하면(기본 470dp) `Column`
      * 순차 측정이 이 노드까지 코어스시켜 16dp 로 잘못 관측되므로 본 파일의 확대된 창
@@ -908,7 +908,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
      * CY5 — HOME "텍스트 색상" 라벨 top 세로 리듬 목업 px pin(guard-first).
      *
      * Cursor spacedBy(12) 손계산 체인 — "서식" 178.376(CY1 KDoc 근거) →(라벨 17.376+12)
-     * BIUS 슬롯 top 207.752 →(48+12) spacer(`HomeTab.kt:193`) top 267.752 →(8+12) "정렬"
+     * BIUS 슬롯 top 207.752 →(48+12) spacer(`HomeTab.kt:197`) top 267.752 →(8+12) "정렬"
      * 287.752 →(라벨 17.376+12) spacer(`:208`) 317.128 →(8+12) "텍스트 색상" 337.128dp =
      * 589.97px.
      */

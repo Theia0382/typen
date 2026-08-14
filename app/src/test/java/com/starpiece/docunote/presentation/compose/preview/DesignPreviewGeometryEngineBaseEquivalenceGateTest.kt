@@ -16,7 +16,7 @@ import org.junit.Test
  * `DesignPreviewDensitySetGateTest` DS1 122 pin 과 동일 총량) 전수를 순회한다.
  *
  * **양자화 이유**: 커밋 인라인 리터럴 자체가 `formatPx` 2자리 반올림 값이라(`DesignPreviewFormat.kt:13`,
- * `DesignPreviewChromeMockupGenerator.kt:1764`), switchRow textTop 처럼 `/2` 나눗셈이 낀 산식은
+ * `DesignPreviewChromeMockupGenerator.kt:1787`), switchRow textTop 처럼 `/2` 나눗셈이 낀 산식은
  * fs=1.0 에서도 2자리를 초과하는 소수(예: 280dpi 반정수 dp × 1.75 → `x.875`)를 낼 수 있어
  * full-precision tolerance-0 대조는 반올림 artifact **false-RED** 를 낸다. 양자화는
  * tolerance 완화가 아니라 emit 포맷의 정확한 재현이다 — `compute()` 경로 자체는 여전히 raw

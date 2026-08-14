@@ -23,7 +23,7 @@ import org.junit.Test
  *
  * **`compute(100)` 은 formatPx(2자리 반올림) 로 양자화한 뒤 문자열로 대조한다** — 커밋 인라인
  * 리터럴 자체가 `formatPx` 반올림 값이라(`DesignPreviewFormat.kt:13`,
- * `DesignPreviewChromeMockupGenerator.kt:1764`), switchRow textTop 처럼 `/2` 나눗셈이 낀 산식은
+ * `DesignPreviewChromeMockupGenerator.kt:1787`), switchRow textTop 처럼 `/2` 나눗셈이 낀 산식은
  * fs=1.0 에서도 2자리를 초과하는 잔여 소수(예: 280dpi 반정수 dp × 1.75 → `x.875`)를 낼 수 있어
  * full-precision tolerance-0 대조는 반올림 artifact false-RED 를 낸다(EN-6 과 동일 근거).
  *

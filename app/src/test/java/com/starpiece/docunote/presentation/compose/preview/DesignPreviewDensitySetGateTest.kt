@@ -9,6 +9,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteShapes
 import com.starpiece.docunote.presentation.compose.theme.LightColorScheme
 import com.starpiece.docunote.presentation.compose.theme.buildDocunoteSansFontFamily
 import com.starpiece.docunote.presentation.compose.theme.buildDocunoteTypography
+import com.starpiece.docunote.presentation.compose.toolbar.NON_SCROLLING_TAB_SOURCE_FILES
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,13 +27,14 @@ import org.robolectric.annotation.Config
 class DesignPreviewDensitySetGateTest : BaseTest() {
 
     /**
-     * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 40조합(HOME 1 변형 x 밀도 5 x fs 8,
-     * D7=A 로 DRAW 는 badge 대상 집합에서 제외됐다) 중 자연 체인 하단이 밀도별 세로 예산을
-     * 넘는 조합 수의 실행 실측이다. 손계산 유도가 아니라 실행 결과 자체가 SSoT 이며, 판정
-     * 체인([DesignPreviewGeometryReference.naturalChainBottomDp] — 마지막 행 뒤 간격 제외)
-     * 과 예산 표([EDITOR_PANEL_HEIGHT_DP_TABLE] — 논리 높이에서 상태바+AppBar 밴드를 뺀 의도
+     * DS5b 독립 재계산 예산 초과 조합 수 정확 총량 pin — 40조합(무스크롤 탭 대상 집합이
+     * 공집합이라 HOME 1 대표를 목업 체인 산술의 체인 회귀 표본으로 삼는다 x 밀도 5 x fs 8)
+     * 중 자연 체인 하단이 밀도별 세로 예산을 넘는 조합 수의 실행 실측이다. 손계산 유도가
+     * 아니라 실행 결과 자체가 SSoT 이며, 판정 체인
+     * ([DesignPreviewGeometryReference.naturalChainBottomDp] — 마지막 행 뒤 간격 제외)과
+     * 예산 표([EDITOR_PANEL_HEIGHT_DP_TABLE] — 논리 높이에서 상태바+AppBar 밴드를 뺀 의도
      * 상태 파생값) 두 입력의 현재 정의 아래에서 관측된 값이다. 어느 한쪽(행 구성·census·예산
-     * 정의·종단 정의·badge 대상 집합)이 움직이면 이 pin 이 RED 로 의식적 재확인을 강제한다.
+     * 정의·종단 정의)이 움직이면 이 pin 이 RED 로 의식적 재확인을 강제한다.
      */
     private val EXPECTED_OVERFLOW_COMBOS = 0
 
@@ -196,31 +198,33 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         }
     }
 
-    // ===== DS5: HOME/DRAW badge 정직성 — fs=1.0 세로 예산 부기는 자체 체인 초과 시에만 =====
+    // ===== DS5: 툴바 탭 badge 정직성 — fs=1.0 세로 예산 부기는 자체 체인 초과 시에만 =====
 
     /**
-     * HOME/DRAW 계열 badge 의 fs=1.0 기본 문면이 전 밀도에서 "`{변형 라벨} — {D}dpi`" 로
-     * **개방** 되는지(뒤 문자가 `</div>` 든 fs 부기 `<span>` 이든 무관) pin 한다(D72=A 경로
-     * (b) 도입에 따른 재정의 — 이전에는 `</div>` 로 정확히 닫혔으나, 이제는 fs 부기가 실재하는
-     * (variant, ds, fs≠1.0) 조합에 한해 그 뒤로 `<span class="chrome-badge-fs...">` 가
-     * 이어붙는다). fs=1.0 기본 문면 자체(부기 없는 상태)는 HOME(~512dp)/DRAW(~544dp 이하) 자체
-     * 콘텐츠 체인이 최소 Editor 패널 예산(420dpi 640dp)보다 작아 어느 밀도에서도 fs=1.0 세로
-     * 예산을 넘지 않는다는 사실은 그대로 유지된다 — 다른 탭(INSERT ~906dp)의 최장 체인을 이
-     * 탭들에 귀속시킨 초과 부기는 여전히 허위 정량이므로 금지된다.
+     * badge 세로 예산 초과 부기의 대상 탭 집합은 [NON_SCROLLING_TAB_SOURCE_FILES] 다 — 현재
+     * 4탭(HOME/DRAW/INSERT/LAYOUT) 전건이 실코드 `verticalScroll` 을 보유해 이 집합은
+     * 공집합이다(정의처, `presentation.compose.toolbar` test 소스셋). 이 test 는 그 공집합을
+     * 먼저 실단언하고, 그 정리로서 전 [DesignPreviewChromeMockupGenerator.ChromeStageVariant] x
+     * 5밀도에서 badge 기본 문면이 "`{변형 라벨} — {D}dpi`" 로 **개방** 됨(뒤 문자가 `</div>`
+     * 든 fs 부기 `<span>` 이든 무관) pin 한다 — 대상이 비었으므로 어떤 변형도 자체 체인 초과로
+     * 세로 예산 부기를 가질 수 없다는 사실의 파생 기대다(`base` 문면이 전 변형 공통임은
+     * `badgeTextFor` 구조가 보증한다). 대표로, HOME/DRAW 자체 콘텐츠 체인은 최소 Editor 패널
+     * 예산(420dpi 609.905dp)보다 작아 어느 밀도에서도 fs=1.0 세로 예산을 넘지 않는다(HOME 은
+     * fs=2.0·420dpi 에서도 [HOME_DEFAULT_FS200_CHAIN_BOTTOM_DP] 로 그 예산 미만이며,
+     * `naturalChainBottomDp` 는 fs 단조 비감소다) — 다른 탭(INSERT 계열)의 최장 체인을 이
+     * 탭들에 귀속시킨 초과 부기는 여전히 허위 정량이므로 금지된다. 무스크롤 탭이 재도입되면 공집합 실단언이 먼저 RED 로
+     * 재확인을 강제한다.
      */
     @Test
-    fun `DS5 HOME,DRAW 계열 badge 기본 문면은 전 밀도에서 밀도 병기 직후 개방형으로 emit 된다`() {
-        val nonScrollingBadges = listOf(
-            "Toolbar + HOME 탭",
-            "Toolbar + DRAW 탭",
-            "Toolbar + DRAW 탭 — 형광펜",
-            "Toolbar + DRAW 탭 — 지우개"
-        )
+    fun `DS5 무스크롤 탭 대상 집합이 공집합이고 전 변형 badge 기본 문면이 밀도 병기 직후 개방형으로 emit 된다`() {
+        assertWithMessage("무스크롤 탭 대상 집합이 공집합이 아니다 — badge 정직성 전제가 깨졌다")
+            .that(NON_SCROLLING_TAB_SOURCE_FILES).isEmpty()
+
         for (profile in DesignPreviewProfile.DISPLAY_PROFILES) {
-            for (badge in nonScrollingBadges) {
-                val expected = ">$badge — ${profile.densityDpi}dpi"
+            for (variant in DesignPreviewChromeMockupGenerator.ChromeStageVariant.entries) {
+                val expected = ">${variant.badge} — ${profile.densityDpi}dpi"
                 assertWithMessage(
-                    "DS5 — \"$badge\"(${profile.densityDpi}dpi) badge 기본 문면이 밀도 병기로 개방되지 않는다"
+                    "DS5 — \"${variant.badge}\"(${profile.densityDpi}dpi) badge 기본 문면이 밀도 병기로 개방되지 않는다"
                 ).that(generatedHtml).contains(expected)
             }
         }
@@ -232,43 +236,45 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
     // (GeometryEngineTestSupport.kt) 를 소비한다 — 동일 판정 기준 값의 이원 보유 drift 차단.
 
     /**
-     * (variant, ds, fs≠1.0) 부기 실재 조합의 실측 — HOME 1 non-scrolling 변형(D7=A 로 DRAW 는
-     * `verticalScroll` 착지 후 이 대상 집합에서 제외됐다 — `nonScrollingTabRecords` 와 동일
-     * 축소) × 밀도 5 × fs 8(=40조합) 전수를, 공개 `homeTabContent(rowRecorderOut=...)` API 로
-     * 행 레코드를 직접 재획득해 세로 예산 초과 여부를 판정한다(private `badgeFsSpansFor` 를
-     * 호출하지 않는다).
+     * (variant, ds, fs≠1.0) 부기 실재 조합의 실측 — 무스크롤 탭 대상 집합
+     * ([NON_SCROLLING_TAB_SOURCE_FILES]) 이 공집합이므로 이 실측은 badge 대상 판정이 아니라
+     * 목업 체인 산술의 **체인 회귀 표본** 이다. HOME 1 대표 × 밀도 5 × fs 8(=40조합) 전수를,
+     * 공개 `homeTabContent(rowRecorderOut=...)` API 로 행 레코드를 직접 재획득해 세로 예산
+     * 초과 여부를 판정한다(`nonScrollingTabRecords` 를 경유하지 않으므로 memberless 화와
+     * 무관하게 독립 재계산이다 — private `badgeFsSpansFor` 도 호출하지 않는다).
      * **공유 산식 의존의 정직한 명시**: 체인 재계산은 emit 경로와 동일한
      * [DesignPreviewGeometryReference.naturalChainBottomDp]/[DesignPreviewGeometryReference.tabBandHeightDp]
      * 를 소비하므로 그 산식 자체의 결함에는 공동 실패한다 — 이 테스트의 독립 하중은 예산 표
      * 손 pin([EDITOR_PANEL_HEIGHT_DP_TABLE])·대표 스팟 chainBottom 리터럴 pin(아래)·폐쇄 조합
      * ↔ emit 0건 상호 정합 대조에 있다. 콘텐츠 진입 y 는 badge emit 경로와 동일하게 탭 밴드
-     * fs 성장 + 실 `TabRow` 하단 구분선 두께(F-1, 1.0)를 반영한다(`tabBandHeightDp(tabRecords,
-     * fs) + 1.0 + 16` — 기하 엔진 `y = bandH + TAB_ROW_DIVIDER_HEIGHT_DP + pad` 와 단일 모델.
+     * fs 성장 + 실 `TabRow` 하단 구분선 두께(1.0)를 반영한다(`tabBandHeightDp(tabRecords, fs)
+     * + 1.0 + 16` — 기하 엔진 `y = bandH + TAB_ROW_DIVIDER_HEIGHT_DP + pad` 와 단일 모델.
      * 밴드 항은 fs=1.0 을 포함한 모든 fs 에서 실측 밴드 높이를 반영한다 — 어떤 fs 에서도 고정
-     * 상수 전제가 아니다. 탭이 아이콘 전용(D5=A1)이 된 뒤 밴드 lineCount 는 구조적으로 1 이며,
-     * 밴드는 fs 0.8~1.3 에서 물리 하한 48.0dp 에 고정되고 fs 1.5/1.7/2.0 에서 50.29/53.14/58.29dp
-     * 로 자란다). [DesignPreviewGeometryReference.naturalChainBottomDp]
+     * 상수 전제가 아니다). [DesignPreviewGeometryReference.naturalChainBottomDp]
      * 는 [DesignPreviewGeometryReference.chainBottomDp](행별 레이아웃 슬롯,
-     * [DesignPreviewGeometryReference.rowLayoutHeightDp], F-2 를 반영해 접근성 터치 타깃
-     * 레이아웃 하한을 갖는 행(`layoutFloorDp > 0`)의 48dp 하한까지 누적)에서 마지막 행 뒤
-     * 간격만 뺀 값이다 — 실 콘텐츠 종단(badge
-     * 산출 기준)이지, 예산 판정을 위한 보수적 여유 포함 종단이 아니다.
+     * [DesignPreviewGeometryReference.rowLayoutHeightDp] 를 반영해 접근성 터치 타깃 레이아웃
+     * 하한을 갖는 행(`layoutFloorDp > 0`)의 48dp 하한까지 누적)에서 마지막 행 뒤 간격만 뺀
+     * 값이다 — 실 콘텐츠 종단(badge 산출 기준)이지, 예산 판정을 위한 보수적 여유 포함 종단이
+     * 아니다.
      *
-     * **실측 결과**: D8=C(HOME 12색 상시 그리드 → 인라인 3+트리거 단일 행)로 HOME 콘텐츠
-     * 세로 소비가 크게 줄어(3행→1행), badge 대상이 DRAW 를 잃은 것과 겹쳐 예산 초과 조합
-     * 수는 아래 실측 리터럴로 재확정한다(정확한 성분 분해는 emit 실행 결과 자체가 SSoT —
-     * 산식 재유도 아님). 이 전환의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의
+     * **실측 결과**: HOME 콘텐츠 세로 소비는 인라인 3+트리거 단일 행으로 작아, 예산 초과
+     * 조합 수는 아래 실측 리터럴로 확정한다(정확한 성분 분해는 emit 실행 결과 자체가 SSoT —
+     * 산식 재유도 아님). 이 값의 브라우저 표시 확인은 별도 실기기/브라우저 재열람 절차의
      * 관측 대상이다.
      *
-     * **검출력 저하 공시** — 탭 밴드가 아이콘 전용 세대에서 크게 낮아지며(fs=1.0 기준 78.86dp →
-     * 48.0dp) 예산 초과 조합이 0 건이 됐다. 그래서 아래 "폐쇄 조합 ↔ emit span 수" 상호 정합
-     * 대조는 `0 == 0` 으로 퇴화한다 — **허위 emit**(재계산은 0 인데 산출물에 span 이 있는 경우)은
-     * 여전히 검출하지만, **누락 emit**(재계산이 양인데 span 이 없는 경우)은 양성 조합이 하나도
-     * 없어 원리적으로 검출할 수 없다. badge emit 경로의 양성 대조는 현재 자동 층 전체에서 0 건이며,
-     * 그 공백의 처분(양성 케이스 합성 fixture 도입 여부)은 채널 규약 문안 소관이다.
+     * **검출력 저하 공시** — 무스크롤 탭 대상 집합이 공집합이라 예산 초과 조합이 구조적으로
+     * 0 건이다. 그래서 아래 "폐쇄 조합 ↔ emit span 수" 상호 정합 대조는 `0 == 0` 으로
+     * 퇴화한다 — **허위 emit**(재계산은 0 인데 산출물에 span 이 있는 경우)은 여전히
+     * 검출하지만, **누락 emit**(재계산이 양인데 span 이 없는 경우)은 양성 조합이 하나도
+     * 없어 원리적으로 검출할 수 없다. badge emit 경로의 양성 대조는 현재 자동 층 전체에서
+     * 0 건이며, 그 공백의 처분(양성 케이스 합성 fixture 도입 여부)은 채널 규약 문안 소관이다.
      */
     @Test
     fun `DS5b badge fs 표시 규칙 8건이 폐쇄되고 폐쇄 조합 실측이 emit 건수와 정합한다`() {
+        // 술어 파생부 — 무스크롤 탭 대상 집합이 공집합임을 실단언한다(DS5 와 공유하는 전제).
+        assertWithMessage("무스크롤 탭 대상 집합이 공집합이 아니다 — badge 정직성 전제가 깨졌다")
+            .that(NON_SCROLLING_TAB_SOURCE_FILES).isEmpty()
+
         val fsTokens = DesignPreviewProfile.FONT_SCALES.map { it.toFontScaleToken() }
             .filter { it != DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken() }
         assertThat(fsTokens).hasSize(8)
@@ -279,6 +285,8 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         }
         assertThat(generatedHtml).contains(".chrome-badge-fs { display: none; }")
 
+        // 체인 회귀부 — HOME 을 목업 체인 산술의 회귀 표본으로 삼아 40조합(밀도 5 x fs 8)을
+        // 독립 재계산한다. `nonScrollingTabRecords` 를 경유하지 않으므로 memberless 화와 무관하다.
         var overflowCombos = 0
         var checkedCombos = 0
         var homeDefaultChainBottomAtFs200: Double? = null
@@ -292,22 +300,21 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
             var homeRecords: List<RowRecord> = emptyList()
             g.homeTabContent(rowRecorderOut = { homeRecords = it.records })
 
-            val recordsByVariant = listOf(
-                "HOME_DEFAULT" to homeRecords
-            )
-            for ((label, records) in recordsByVariant) {
-                for (fs in DesignPreviewProfile.FONT_SCALES) {
-                    if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
-                    checkedCombos++
-                    val initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + 1.0 + 16.0
-                    val chainBottomDp =
-                        DesignPreviewGeometryReference.naturalChainBottomDp(records, initialY, fs, profile.densityDpi)
-                    if (label == "HOME_DEFAULT" && profile.densityDpi == 420 && fs == 2.0) {
-                        homeDefaultChainBottomAtFs200 = chainBottomDp
-                    }
-                    if (chainBottomDp - budgetDp > 0.0) {
-                        overflowCombos++
-                    }
+            for (fs in DesignPreviewProfile.FONT_SCALES) {
+                if (fs == DesignPreviewProfile.BASE_FONT_SCALE) continue
+                checkedCombos++
+                val initialY = DesignPreviewGeometryReference.tabBandHeightDp(tabRecords, fs) + 1.0 + 16.0
+                val chainBottomDp = DesignPreviewGeometryReference.naturalChainBottomDp(
+                    homeRecords,
+                    initialY,
+                    fs,
+                    profile.densityDpi
+                )
+                if (profile.densityDpi == 420 && fs == 2.0) {
+                    homeDefaultChainBottomAtFs200 = chainBottomDp
+                }
+                if (chainBottomDp - budgetDp > 0.0) {
+                    overflowCombos++
                 }
             }
         }
@@ -319,14 +326,15 @@ class DesignPreviewDensitySetGateTest : BaseTest() {
         assertWithMessage("HOME 기본 fs=2.0 chainBottom(dp) 이 고정 리터럴 pin 과 다르다")
             .that(requireNotNull(homeDefaultChainBottomAtFs200)).isWithin(0.005).of(HOME_DEFAULT_FS200_CHAIN_BOTTOM_DP)
 
-        // D8=C(HOME 인라인 팔레트 착지)·badge 대상 재정의(DRAW 제외, D7=A) 이후 예산 초과 조합
-        // 수가 이 값으로 재확정됐다(독립 재계산 실측, badgeFsSpansFor 와 별도 경로) — 이 값 자체가
-        // 실측 결론이지 결함이 아니다. emit 된 span 수와의 상호 정합만 확인한다.
+        // 무스크롤 탭 대상 집합이 공집합이므로 예산 초과 조합 수는 구조적으로 0 이다 — 이 값은
+        // 그 파생 기대의 실측 확인이며(독립 재계산 실측, badgeFsSpansFor 와 별도 경로), 결함이
+        // 아니다. emit 된 span 수와의 상호 정합만 확인한다.
         assertWithMessage("DS5b 독립 재계산 예산 초과 조합 수가 실측 pin($EXPECTED_OVERFLOW_COMBOS) 과 다르다")
             .that(overflowCombos).isEqualTo(EXPECTED_OVERFLOW_COMBOS)
 
         // 산출물은 Light/Dark 를 각각 별도 stage 로 emit 하므로(동일 profile/variant 조합에
-        // badge() 가 2회 호출된다) 실 span 수는 논리 폐쇄 조합 수의 2배다.
+        // badge() 가 2회 호출된다) 실 span 수는 논리 폐쇄 조합 수의 2배다 — 대상 공집합에서는
+        // 0 이 그 파생값이다(HTML span 0 실단언).
         assertWithMessage("폐쇄 조합 수($overflowCombos) x Light/Dark 2 와 산출물에 emit 된 chrome-badge-fs span 수가 다르다 — emit/실측 불일치")
             .that(Regex("""chrome-badge-fs chrome-badge-fs--\d+""").findAll(generatedHtml).count())
             .isEqualTo(overflowCombos * 2)
