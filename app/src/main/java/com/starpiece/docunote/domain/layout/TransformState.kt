@@ -163,6 +163,37 @@ data class TransformState(
             ).scale
             return minOf(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
         }
+
+        /**
+         * 대상 페이지를 viewport 세로 중앙에 배치하는 offsetY 산출 (순수 함수).
+         *
+         * center-pivot (`Py = viewportHeightPx/2`) forward 모델
+         * `screen = (c − offset)·scale + Py·(1 − scale)` 에서 대상 페이지 중심
+         * (`pageTopPx + pageHeightPx/2`) 이 화면 세로 중앙 (`Py`) 에 오도록 풀면 `Py·(1−scale)`
+         * 항이 양변에서 소거되어 scale 이 결과에 영향을 주지 않는다:
+         * ```
+         * offsetY = pageTopPx + (pageHeightPx − viewportHeightPx) / 2
+         * ```
+         * 이 소거는 **pivot 이 목표점(화면 세로 중앙)과 일치하는 center-pivot 정책의 귀결**이다 —
+         * pivot 정책이 바뀌면 (예: top-pivot) 본 산식도 함께 바뀐다.
+         *
+         * [pageTopPx] = 0f 이면 [centered] 의 세로항과 완전 동형이다 — 본 함수는 그 표현의
+         * pageTop 평행이동 일반화이며, [centered] 는 본 함수에 위임한다 (DRY / SSoT).
+         *
+         * Domain Layer pure — Float 스칼라만 수용 (Compose / Android Framework 의존 0).
+         *
+         * @param pageTopPx 대상 페이지의 cumulative content space top Y (pixel, page-first 누적).
+         * @param pageHeightPx 대상 페이지 height (pixel).
+         * @param viewportHeightPx viewport 세로 pixel.
+         * @return 대상 페이지를 viewport 세로 중앙에 두는 offsetY (scale 무관).
+         *
+         * @see centered
+         */
+        fun pageVerticalCenterOffsetY(
+            pageTopPx: Float,
+            pageHeightPx: Float,
+            viewportHeightPx: Float
+        ): Float = pageTopPx + (pageHeightPx - viewportHeightPx) / 2f
     }
 
     init {
@@ -334,9 +365,14 @@ data class TransformState(
      * @param contentWidthPx cumulative content 가로 pixel.
      * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (세로 중앙 대상).
      * @param scale 적용 scale.
+     * 세로항은 [pageVerticalCenterOffsetY] (`pageTopPx = 0f`) 위임이다 — 단일 (첫) 페이지를
+     * 문서 최상단(`pageTop = 0`) 대상으로 세로 중앙에 두는 특수 케이스와 동형이다 (DP9, DRY).
+     *
      * @return offsetX·offsetY 양축 중앙 + scale 적용한 새 TransformState.
      * @throws IllegalArgumentException scale 이 [MIN_SCALE]..[MAX_SCALE] 범위를 벗어나면
      *   data class init 불변식이 거부한다 (pan/zoom 선례와 동일 계약).
+     *
+     * @see pageVerticalCenterOffsetY
      */
     fun centered(
         viewportWidthPx: Float,
@@ -346,7 +382,11 @@ data class TransformState(
         scale: Float = DEFAULT_SCALE
     ): TransformState {
         val centeredOffsetX = (contentWidthPx - viewportWidthPx) / 2f
-        val centeredOffsetY = (pageHeightPx - viewportHeightPx) / 2f
+        val centeredOffsetY = pageVerticalCenterOffsetY(
+            pageTopPx = 0f,
+            pageHeightPx = pageHeightPx,
+            viewportHeightPx = viewportHeightPx
+        )
         return copy(scale = scale, offsetX = centeredOffsetX, offsetY = centeredOffsetY)
     }
 

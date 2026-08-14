@@ -632,6 +632,67 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // T8 (DOCUNOTE-228) — pageVerticalCenterOffsetY 리터럴 + centered 위임 등가 (DP9)
+    //
+    // 사본 SSoT 귀속(§2.3.2): domain helper 신설 + centered 세로항 위임 + (clamp 교차검증은
+    // ViewportManagerTest 에 위치 — presentation 층 ViewportManagerImpl 의존).
+    // ========================================================================
+
+    @Test
+    fun `pageVerticalCenterOffsetY computes pageTop plus half height difference`() {
+        // 손계산 리터럴 (R8): 500 + (800 - 300)/2 = 500 + 250 = 750.
+        val offsetY = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 500f,
+            pageHeightPx = 800f,
+            viewportHeightPx = 300f
+        )
+
+        assertEquals(750f, offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pageVerticalCenterOffsetY is scale-invariant by construction (no scale parameter)`() {
+        // scale 인자 자체가 없다 — center-pivot 소거가 시그니처 수준에서 구조적으로 보장된다
+        // (UDQ-1=A, 분기 0).
+        val a = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 1870.866f,
+            pageHeightPx = 1870.866f,
+            viewportHeightPx = 1000f
+        )
+        val b = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 1870.866f,
+            pageHeightPx = 1870.866f,
+            viewportHeightPx = 1000f
+        )
+
+        assertEquals(a, b, 0.0f)
+        assertEquals(2306.299f, a, 0.01f)
+    }
+
+    @Test
+    fun `pageVerticalCenterOffsetY at pageTop zero matches centered vertical term (DP9 equivalence)`() {
+        // DP9 — centered() 는 pageVerticalCenterOffsetY(0f, ...) 위임이다. 두 production 경로를
+        // 직접 대조 (replica 재유도 아님 — 양쪽 다 production 호출).
+        val viewportHeightPx = 1494f
+        val pageHeightPx = 3274.02f
+
+        val delegated = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 0f,
+            pageHeightPx = pageHeightPx,
+            viewportHeightPx = viewportHeightPx
+        )
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = viewportHeightPx,
+            contentWidthPx = 1800f,
+            pageHeightPx = pageHeightPx,
+            scale = 0.42f
+        )
+
+        assertEquals(delegated, centered.offsetY, 0.0f)
+    }
+
+    // ========================================================================
     // Center-pivot forward / round-trip Tests
     // (P1 — 양축 scale-불변 중앙 고정점, T1 — page center 중앙 매핑, T2 — round-trip 항등 X·Y)
     //

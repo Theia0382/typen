@@ -1114,6 +1114,229 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // T6 (DOCUNOTE-228) — computePageJumpTransform 계약 (§2.3.3 5항)
+    //
+    // ① scale 무관 (middle page) ② clamp 접촉 3 갈래(top-pin 동치 / bottom-pin 리터럴 /
+    // degenerate band 폴백) ③ 미발견 PageId no-op ④ viewportSize 퇴화 no-op ⑤ UDQ-1=A
+    // (확대 상태에서도 순수 세로 중앙, 분기 0). 리터럴은 T5 fixture(3페이지 A4, cumulative
+    // 5612.598px @ dpi160)를 재사용한다.
+    // ==============================
+
+    /**
+     * ① scale 무관 — 중간 page(idx1) 점프 offsetY 가 scale 0.5/2.0 양쪽에서 동일 리터럴로 수렴.
+     *
+     * pageTop(idx1)=1870.866, pageHeightPx=1870.866, viewportH=1000 → raw = 1870.866 +
+     * (1870.866−1000)/2 = 2306.299. scale 0.5: minOffsetY=500, maxOffsetY=4112.598. scale 2.0:
+     * minOffsetY=−250, maxOffsetY=4862.598. 양쪽 다 raw 가 clamp 범위 안이라 그대로 통과한다.
+     */
+    @Test
+    fun `computePageJumpTransform yields scale invariant vertical center for middle page`() {
+        val document = buildThreePagePortraitA4Document()
+        val targetPageId = document.pages[1].id
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val expectedOffsetY = 2306.299f
+
+        val resultHalfScale = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = targetPageId,
+            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val resultDoubleScale = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = targetPageId,
+            currentTransform = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(resultHalfScale.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultDoubleScale.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(resultHalfScale.scale).isEqualTo(0.5f)
+        assertThat(resultDoubleScale.scale).isEqualTo(2.0f)
+    }
+
+    /**
+     * ②-a 첫 page 점프 == computeInitialTransform offsetY (top-pin 수렴, §2.3.4). 두
+     * production 경로(computeInitialTransform / computePageJumpTransform)를 직접 대조하는
+     * 독립 오라클 — replica 재유도 없음.
+     */
+    @Test
+    fun `computePageJumpTransform to first page converges to computeInitialTransform top pin`() {
+        val document = buildThreePagePortraitA4Document()
+        val firstPageId = document.pages[0].id
+        val viewportSize = IntSize(width = 2000, height = 1200)
+
+        val initial = viewportManager.computeInitialTransform(
+            document = document,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val jumped = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = firstPageId,
+            currentTransform = initial,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(jumped.offsetY - initial.offsetY)).isLessThan(0.01f)
+    }
+
+    /**
+     * ②-b 마지막 page 점프 → bottom-pin (손계산 리터럴, R8).
+     *
+     * pageTop(idx2)=3741.732, pageHeightPx=1870.866, viewportH=3000 → raw = 3741.732 +
+     * (1870.866−3000)/2 = 3177.165. scale=1.0(pivot 항 0): maxOffsetY = cumulative(5612.598) −
+     * viewportH(3000) = 2612.598 < raw → bottom-pin 으로 clamp.
+     */
+    @Test
+    fun `computePageJumpTransform to last page clamps to bottom pin maxOffsetY`() {
+        val document = buildThreePagePortraitA4Document()
+        val lastPageId = document.pages[2].id
+        val viewportSize = IntSize(width = 2000, height = 3000)
+        val expectedOffsetY = 2612.598f
+
+        val jumped = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = lastPageId,
+            currentTransform = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(jumped.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(jumped.scale).isEqualTo(1.0f)
+    }
+
+    /**
+     * ②-c 저배율 중간 page 점프 → degenerate band(§2.3.4) 폴백. target page 와 무관하게
+     * [constrainTransform] 자체의 세로 중앙 안전 수렴값(첫 page 기준)으로 떨어진다 — clamp SSoT
+     * 경유(C1/C6)의 그대로 상속 계약이다. 리터럴은 `constrainTransform converges to vertical
+     * center at degenerate band threepage`(T5, 동일 fixture·viewport·scale)의 기지값을 재사용
+     * (독립 오라클).
+     */
+    @Test
+    fun `computePageJumpTransform under degenerate band converges to clamp vertical center fallback`() {
+        val document = buildThreePagePortraitA4Document()
+        val middlePageId = document.pages[1].id
+        val viewportSize = IntSize(width = 2000, height = 2000)
+        val expectedOffsetY = -64.567f
+
+        val jumped = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = middlePageId,
+            currentTransform = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(jumped.offsetY - expectedOffsetY)).isLessThan(0.01f)
+    }
+
+    /**
+     * ③ 미발견 PageId → currentTransform 그대로 반환 (no-op).
+     */
+    @Test
+    fun `computePageJumpTransform returns currentTransform unchanged for unknown pageId`() {
+        val document = buildThreePagePortraitA4Document()
+        val unknownPageId = PageId.generate()
+        val currentTransform = TransformState(scale = 1.5f, offsetX = 20f, offsetY = 30f)
+
+        val result = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = unknownPageId,
+            currentTransform = currentTransform,
+            viewportSize = IntSize(width = 2000, height = 1200),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(result).isEqualTo(currentTransform)
+    }
+
+    /**
+     * ④ viewportSize 퇴화(width 또는 height <= 0) → currentTransform 그대로 반환 (no-op,
+     * [constrainTransform] no-op 계약과 대칭).
+     */
+    @Test
+    fun `computePageJumpTransform returns currentTransform unchanged for degenerate viewport size`() {
+        val document = buildThreePagePortraitA4Document()
+        val targetPageId = document.pages[0].id
+        val currentTransform = TransformState(scale = 1.2f, offsetX = 5f, offsetY = 6f)
+
+        val resultZeroWidth = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = targetPageId,
+            currentTransform = currentTransform,
+            viewportSize = IntSize(width = 0, height = 1200),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val resultZeroHeight = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = targetPageId,
+            currentTransform = currentTransform,
+            viewportSize = IntSize(width = 2000, height = 0),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(resultZeroWidth).isEqualTo(currentTransform)
+        assertThat(resultZeroHeight).isEqualTo(currentTransform)
+    }
+
+    /**
+     * ⑤ UDQ-1=A — 대상 page 가 viewport 세로 가시 범위보다 커도(확대 상태 유사 — pageHeightPx
+     * 1870.866 >> viewportH 200) 항상 순수 세로 중앙(top 정렬 하이브리드 분기 없음). 손계산
+     * 리터럴: pageTop(1870.866) + (1870.866−200)/2 = 2706.299.
+     */
+    @Test
+    fun `computePageJumpTransform stays purely vertical centered when target page exceeds viewport height`() {
+        val document = buildThreePagePortraitA4Document()
+        val targetPageId = document.pages[1].id
+        val viewportSize = IntSize(width = 2000, height = 200)
+        val expectedOffsetY = 2706.299f
+
+        val jumped = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = targetPageId,
+            currentTransform = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(jumped.offsetY - expectedOffsetY)).isLessThan(0.01f)
+    }
+
+    /**
+     * T8 교차검증 — [TransformState.pageVerticalCenterOffsetY] (pageTop=0) 와
+     * [constrainTransform] 의 중앙 수렴 regime 산출값이 동치임을 봉인 (DP9, §2.3.2). clamp 본문
+     * (`ViewportManager.kt:299`) 은 그대로 두고(C6), 두 production 경로를 직접 대조한다.
+     */
+    @Test
+    fun `pageVerticalCenterOffsetY at pageTop zero matches constrainTransform vertical center convergence`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 2500)
+        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val expected = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 0f,
+            pageHeightPx = firstPageHeightPx,
+            viewportHeightPx = viewportSize.height.toFloat()
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetY - expected)).isLessThan(0.01f)
+    }
+
+    // ==============================
     // contentPixelToPageLocalEMU hit-test (T10 — 양축 정합, R1)
     //
     // viewport 중앙 screen pivot forward 모델

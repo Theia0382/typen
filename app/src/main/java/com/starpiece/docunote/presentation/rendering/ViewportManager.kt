@@ -374,6 +374,40 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         return constrainTransform(document, centered, viewportSize, dpi)
     }
 
+    /**
+     * 대상 page 를 viewport 세로 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
+     *
+     * pageTop = [pageTopContentPx] ([targetPageId] 앞 누적 높이, [cumulativeTopPxBefore] SSoT
+     * 재사용 -- 신규 누적 loop 없음), pageHeightPx = [targetPageId] 의
+     * `pageSettings.pageSize.heightEmu` 를 [emuLongToPixel] 환산한 값이다. 두 값을
+     * [TransformState.pageVerticalCenterOffsetY] 에 전달해 offsetY 를 얻고, [currentTransform]
+     * 의 offsetX·scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
+     * ([computeInitialTransform] 의 "도메인 산식 위임 + constrainTransform 정합" 과 동형).
+     *
+     * @see ViewportCalculator.computePageJumpTransform
+     */
+    override fun computePageJumpTransform(
+        document: Document,
+        targetPageId: PageId,
+        currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return currentTransform
+        val pageTop = pageTopContentPx(document, targetPageId, dpi) ?: return currentTransform
+        val targetPage = document.pages.first { it.id == targetPageId }
+        val pageHeightPx = emuLongToPixel(targetPage.pageSettings.pageSize.heightEmu, dpi)
+        val viewportHeightPx = viewportSize.height.toFloat()
+        val target = currentTransform.copy(
+            offsetY = TransformState.pageVerticalCenterOffsetY(
+                pageTopPx = pageTop,
+                pageHeightPx = pageHeightPx,
+                viewportHeightPx = viewportHeightPx
+            )
+        )
+        return constrainTransform(document, target, viewportSize, dpi)
+    }
+
     // ==============================
     // Content-pixel -> Page-local EMU 변환
     // ==============================
