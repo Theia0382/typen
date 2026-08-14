@@ -1969,6 +1969,8 @@ class AutoSaveController(
 
 **실패 재진입 경계**: `saveOnce` 가 실패하면 그 실패 version 을 `lastFailedVersion` 에 기록하고, `documentVersion` 이 그 version 을 넘어서거나 `flushNow()` 가 명시 호출되기 전까지 루프는 재진입(재시도)하지 않습니다 — dirty 조건이 `documentVersion > max(savedVersion, lastFailedVersion)` 이기 때문입니다. 이 경계가 영구 실패(디스크 풀 등) 상태에서 저장·기록·Snackbar 가 2 초 주기로 폭주하는 것을 구조적으로 막습니다. `flushNow()` 는 이 경계를 우회합니다 — dispose 시점은 마지막 기회이므로 항상 재시도합니다.
 
+**두 축의 분리 (재진입 경계 ↔ 기록 memo)**: 실패는 성질이 다른 두 상태로 기억됩니다. `lastFailedVersion` 은 위 루프 재진입 경계이며 **기록 성패와 무관하게** 항상 갱신됩니다(폭주 차단의 유일한 방벽이므로 비워둘 수 없습니다). `recordedFailureVersion` 은 `SaveFailureStore.record` 가 **성공한** version 만 기억하는 기록 memo 이며, 기록 자체가 실패한 version 은 미기록으로 남아 같은 version 의 후속 `flushNow()` 가 재기록을 시도합니다. 두 축을 하나로 합치면 기록 실패가 "처리됨" 으로 소진되어 세션 밖 표출을 영구히 잃습니다.
+
 **ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다(기존 생성자 직접 호출부는 무변경). 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id) })` 로 조립합니다.
 
 ### 12.2 AutoSaveEffect — Compose 생명주기 얇은 어댑터
@@ -2007,18 +2009,20 @@ fun AutoSaveEffect(
 
 ### 12.3 저장 실패 처리 계약
 
-자동 저장 실패는 **비전파**입니다 — `AutoSaveController.saveOnce` 는 `CancellationException` 만 rethrow 하고, 그 외 예외는 흡수한 뒤 다음 세 가지로 통지합니다. 예외를 흡수만 하고 아무 통지도 하지 않는 `runCatching` 전량 흡수 관용구는 쓰지 않습니다.
+자동 저장 실패는 **비전파**입니다 — `AutoSaveController.saveOnce` 는 `CancellationException` 만 rethrow 하고, 그 외 예외는 흡수한 뒤 다음 세 가지로 통지합니다. 예외를 흡수만 하고 아무 통지도 하지 않는 `runCatching` 전량 흡수 관용구는 쓰지 않습니다. `CancellationException` 을 rethrow 할 때는 `savingState` 를 저장 시도 **직전 값**으로 되돌립니다 — 취소된 시도는 저장이 아니므로 `Saving` 이 고착되면 AppBar 가 영구 "저장 중" 을 표시하게 되고, 직전이 `Error` 였다면 그 실패 표면화가 취소로 지워져서도 안 되기 때문입니다.
+
+통지 **자체**의 실패도 흡수 대상입니다 — 기록 write I/O 실패(디스크 풀 등)가 `saveOnce` 의 흡수 분기를 탈출하면 flush 경로(`ON_PAUSE` / `onDispose`)로 전파되어 비전파 계약이 그 자리에서 깨집니다.
 
 1. **`SavingState.Error(message)` 전이** — `EditorAppBar` 가 `savingState` 를 구독해 저장 아이콘을 표시합니다(`Idle` 무표시 / `Saving` spinner / `Error` 오류 아이콘). Error 는 **다음 저장 성공 시에만** `Idle` 로 자동 해소되며, 그 전까지 지속 표시됩니다.
-2. **`SaveFailureStore.record(itemId, SaveFailureRecord(failedAt, reason))` 호출** — 실패 **사실**(시각 + 원인 한 줄)을 세션 경계를 넘어 영속 기록합니다. 문서 본문 스냅샷은 담지 않습니다. 같은 실패 version 이 지속되는 동안은 재기록하지 않습니다(§12.1 실패 재진입 경계와 동일 축 — 기록 write 폭주 방지).
+2. **`SaveFailureStore.record(itemId, SaveFailureRecord(failedAt, reason))` 호출** — 실패 **사실**(시각 + 원인 한 줄)을 세션 경계를 넘어 영속 기록합니다. 문서 본문 스냅샷은 담지 않습니다. 재기록 금지의 축은 "기록에 **성공한** version"(§12.1 `recordedFailureVersion`)이며, 기록 write 폭주는 이 축이 막습니다. 기록 자체가 실패한 version 은 미기록으로 남아 같은 version 의 후속 `flushNow()` 가 재기록을 시도합니다 — 루프 폭주는 §12.1 의 재진입 경계가 별도로 차단하므로 이 재시도가 폭주로 번지지 않습니다.
 3. **`Logger.error` 진단 로그** — 원인 예외 전체를 로그 표면에 남깁니다.
 
-**해소**: 다음 `saveOnce` 성공 시 `SaveFailureStore.clear(itemId)` 를 호출합니다. 문서 삭제 시에도(`LibraryRepository.delete`) clear 훅이 발동해 orphan 기록을 정리합니다.
+**해소**: 다음 `saveOnce` 성공 시 `SaveFailureStore.clear(itemId)` 를 호출합니다. 이 호출은 저장 성공 확정(`savedVersion` 갱신 + `SavingState.Idle` 전이) **이후**의 독립 단계이며, 해소 실패는 흡수합니다 — 정리 단계의 I/O 실패가 성공한 저장을 실패로 뒤집거나(상태 `Error` 전이) 방금 성공한 저장에 대해 실패 마커를 남겨서는 안 되기 때문입니다. 마커가 남는 최악은 "다음 진입 시 낡은 실패 사실이 한 번 더 표출됨" 이며 저장 성공 자체를 훼손하지 않습니다. 문서 삭제 시에도(`LibraryRepository.delete`) clear 훅이 발동해 orphan 기록을 정리합니다.
 
 **표출**:
 
 - **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar) + `→ Error` 전이 시 Snackbar 1 회("저장 실패: {message}"). 같은 실패 상태에서 재표출하지 않습니다(StateFlow 동일값 재대입 무방출 성질 — 별도 억제 상태를 두지 않습니다).
-- **세션 밖** — Editor 재진입 시(`LoadResult.Success` 후 1 회) `SaveFailureStore.get(item.id)` 조회 → 기록이 있으면 "이전 세션에서 마지막 저장이 실패했습니다" Snackbar. 조회는 기록을 소거하지 않습니다 — 해소는 오직 다음 저장 성공 또는 `clear` 명시 호출로만 일어납니다.
+- **세션 밖** — Editor 재진입 시(`LoadResult.Success` 후 1 회) `SaveFailureStore.get(item.id)` 조회 → 기록이 있으면 "이전 세션에서 마지막 저장이 실패했습니다" Snackbar. 조회는 기록을 소거하지 않습니다 — 해소는 오직 다음 저장 성공 또는 `clear` 명시 호출로만 일어납니다. `get` 은 `record` / `clear` 와 반대로 협조적 취소를 제외하면 **던지지 않습니다** — 손상 payload·읽기 실패는 예외가 아니라 `null`(기록 없음)로 축약합니다. 호출자가 예외 처리 없이 조회하는 진입 경로이므로, 마커 하나의 손상이 문서 진입 자체를 막는 크래시가 되어서는 안 됩니다(실패 사실을 잃는 쪽이 문서 접근을 잃는 쪽보다 낫다는 비대칭).
 
 **flush 경로 NonCancellable**: `ON_PAUSE`/`onDispose` flush(§12.2)는 `NonCancellable` 컨텍스트에서 실행됩니다 — 화면이 사라지는 마지막 기회이므로 취소되어 유실로 이어지면 안 됩니다. 이 경로의 실패도 위 세 통지를 동일하게 거칩니다.
 
