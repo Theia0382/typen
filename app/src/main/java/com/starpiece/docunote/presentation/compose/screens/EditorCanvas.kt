@@ -913,7 +913,7 @@ fun EditorCanvas(
 
         if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
             EditorInputLayer(
-                document = document,
+                documentProvider = { currentDocument },
                 inputMode = inputMode,
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 penConfig = penConfig,

@@ -190,12 +190,12 @@ class CropGestureRoutingTest : BaseTest() {
             assertThat(resolved).isNotNull()
             assertThat(resolved!!.pageId).isEqualTo(pageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
-            executeElementGrab(hit, set, session, document, viewportManager, dpi)
+            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
         }
 
         fun drag(document: Document, pos: PointPx) {
             executeElementDrag(
-                document = document,
+                documentProvider = { document },
                 pos = pos,
                 session = session,
                 inputCoordinateResolver = viewportManager,

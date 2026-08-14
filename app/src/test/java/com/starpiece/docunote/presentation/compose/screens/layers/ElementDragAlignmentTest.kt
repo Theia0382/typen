@@ -406,7 +406,7 @@ class ElementDragAlignmentTest : BaseTest() {
             assertThat(resolved).isNotNull()
             assertThat(resolved!!.pageId).isEqualTo(pageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
-            executeElementGrab(hit, set, session, document, viewportManager, dpi)
+            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
         }
 
         /**
@@ -436,12 +436,12 @@ class ElementDragAlignmentTest : BaseTest() {
             // ownerPageId 를 통과하지 않고 RED (sibling grab 의 band-identity 봉인과 대칭).
             assertThat(shapeSpy.ephemeralOwnerPageId.value).isEqualTo(ownerPageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
-            executeElementGrab(hit, set, session, document, viewportManager, dpi)
+            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
         }
 
         fun drag(document: Document, pos: PointPx) {
             executeElementDrag(
-                document = document,
+                documentProvider = { document },
                 pos = pos,
                 session = session,
                 inputCoordinateResolver = viewportManager,

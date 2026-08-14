@@ -10,7 +10,6 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.Selection
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,8 +69,13 @@ import org.robolectric.annotation.Config
  *
  * # 오라클 — 손계산 리터럴 (R8)
  *
- * 탭 content 좌표(`PAGE_HEIGHT_PX + 50`)와 clamp 무관(top-pinned, offsetY=0 그대로) 리터럴만
- * 사용한다 — production 함수를 호출해 기대값을 산출하지 않는다.
+ * 탭 content 좌표(`PAGE_HEIGHT_PX + 5`)와 clamp 무관(top-pinned, offsetY=0 그대로) 리터럴만
+ * 사용한다 — production 함수를 호출해 기대값을 산출하지 않는다. Y offset 은 P0B 의 실제 텍스트
+ * 라인 높이 안(`+5`)으로 좁혀야 한다 — `LayoutEngineImpl.hitTestText` 는 contentArea 안이라도
+ * 모든 paragraph 라인 아래(예: 최초 시도한 `+50`, 11pt 기본 폰트 첫 줄 높이를 초과)면 null 을
+ * 반환해(라인 아래 클램프 없음) `resolveCursorAtPoint` 가 null → `MoveCursor` 가 NoOp 이 되어
+ * cursor 가 안 바뀐 채 유지된다 — 이 경로도 최종 cursor.pageId 가 `staleFallbackPageId` 로 남는
+ * false-RED(문서 최신성과 무관한 텍스트 hit-test 범위 밖 miss)를 낳으므로 Stage 2 에서 정정했다.
  *
  * # pre-fix RED 재현 절차 (DP8)
  *
@@ -79,7 +83,7 @@ import org.robolectric.annotation.Config
  * `P0B` 가 아니라 STALE 문서의 `page1` 로 귀속됨을 실측). Stage 2(D1=B `documentProvider`
  * 결선)가 착수되면 GREEN 으로 전환된다. Stage 2 이후 `EditorCanvas.kt` 의
  * `documentProvider = { currentDocument }` 를 값형 `document` 전달로 되돌리면 이 클래스
- * 재실행 시 동일 RED 가 재현된다.
+ * 재실행 시 동일 RED 가 재현된다(관측 cursor.pageId 가 `staleFallbackPageId` 그대로 유지).
  *
  * @see DocumentGrowthPanGuardTest
  * @see PageNavigationGuardHarness
@@ -91,7 +95,6 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    @Ignore("DOCUNOTE-228 pre-fix RED — Stage 2 활성화 (D1=B documentProvider 결선)")
     @Test
     fun `성장 후 새 페이지(page0 split) 탭이 그 페이지에 커서를 배치한다`() {
         val fixture = PageNavigationGuardHarness.buildFrontSplitGrowableDocument()
@@ -143,8 +146,9 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
         ).that(editorViewModel.cursor.value.pageId).isEqualTo(staleFallbackPageId)
 
         // 탭 지점 — P0B 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`) 안, pan 없이(offsetY=0 유지)
-        //   화면에 이미 보이는 지점. content_y = PAGE_HEIGHT_PX + 50.
-        val tapContentY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + 50f
+        //   화면에 이미 보이는 지점. content_y = PAGE_HEIGHT_PX + 5 — P0B 첫 줄 텍스트 높이 안
+        //   (클래스 KDoc "오라클" 참조 — 라인 아래는 hitTestText 가 null 을 반환해 NoOp 이 된다).
+        val tapContentY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + 5f
         assertWithMessage(
             "전제 — 탭 지점(content_y=$tapContentY) 이 viewport 안(top-pinned, offsetY=0)에 없다 " +
                 "(viewportHeight=${viewportRect.height})"

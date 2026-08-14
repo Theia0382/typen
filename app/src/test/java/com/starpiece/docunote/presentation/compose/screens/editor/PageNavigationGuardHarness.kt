@@ -40,6 +40,7 @@ import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanelT
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.koin.android.ext.koin.androidContext
@@ -210,8 +211,29 @@ internal object PageNavigationGuardHarness {
         override fun deserialize(input: InputStream): Document = document
     }
 
-    /** 실 Koin 그래프를 [document] 를 반환하는 fixture 로 기동한다(테스트 `@Before` 대체 진입점). */
+    /**
+     * 직전 [startTestKoin] 호출이 남긴 `applicationScope` — 다음 호출 시작 시점에 취소해
+     * coroutine 라이프사이클을 테스트 경계에 맞춘다(아래 "테스트 간 coroutine 위생" 참조).
+     */
+    private var previousApplicationScope: CoroutineScope? = null
+
+    /**
+     * 실 Koin 그래프를 [document] 를 반환하는 fixture 로 기동한다(테스트 `@Before` 대체 진입점).
+     *
+     * # 테스트 간 coroutine 위생
+     *
+     * [stopKoin] 은 DI 컨테이너만 닫고, `single<CoroutineScope>` 이 반환한 순수 [CoroutineScope]
+     * 객체(그 `SupervisorJob` 산하 실행 중 coroutine)는 자동으로 취소되지 않는다.
+     * [previousApplicationScope] 를 다음 호출 시작 시점에 명시 취소해 이 누수를 막는다 — 단,
+     * 이 클래스군을 back-to-back 으로 실행할 때 실측되는 `org.koin.core.error.ClosedScopeException`
+     * 순서 의존 결함의 **근본 원인은 아니다**(교차 검증: applicationScope 취소만으로는 해소되지
+     * 않음을 확인). 그 결함은 `koinViewModel()`(Koin AndroidX Compose ViewModel 통합)의 내부
+     * 캐싱과 반복적 `GlobalContext` stop/start 조합에서 기인하는 것으로 보이며, 별도 후속
+     * 조사가 필요하다(원장 Worklog 에 조사 기록). 이 취소는 별개의 정당한 coroutine 위생
+     * 개선으로 유지한다.
+     */
     fun startTestKoin(document: Document) {
+        previousApplicationScope?.cancel()
         try {
             stopKoin()
         } catch (e: Exception) {
@@ -229,7 +251,7 @@ internal object PageNavigationGuardHarness {
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer(document) }
             single<CoroutineScope>(named("applicationScope")) {
-                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { previousApplicationScope = it }
             }
         }
         startKoin {

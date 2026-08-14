@@ -130,8 +130,16 @@ private const val TAG = "EditorInputLayer"
  * transformOriginScreen pivot lambda cascading 으로 매 호출 fresh read 한다([pointerInput] key 미포함 —
  * key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다). [transformStateProvider] /
  * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
+ * [documentProvider] 도 동일한 이유로 key 에 포함하지 않는다 — 대신 leaf 호출식(각 하위 함수의
+ * `documentProvider()` invoke 위치)마다 fresh read 해 최신 [Document] 를 반영한다([pumpLoop] 등
+ * long-running 펌프에 값으로 스냅샷을 넘기지 않는다).
  *
- * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda(target page 결정 + cumulative content
+ *   좌표 변환의 source). backing 은 Compose State/StateFlow 역참조여야 한다(단순 `{ document }`
+ *   lambda 래핑은 최초 composition 값을 캡처해 stale 재생산 — 금지). 호출측은 이 lambda 참조를 하위
+ *   함수(hop)로 그대로 전달하고, 실제 역참조(`documentProvider()` 호출)는 leaf 인자 위치에서만
+ *   수행한다 — 함수 본문에서 지역 변수로 고정해 재사용하지 않는다(지역 고정은 값을 그 프레임에
+ *   동결해 drag 전체에서 최신 [Document] 를 반영하지 못하게 한다).
  * @param inputMode 현재 [InputMode]. [InputMode.ShapeDrawing] 모드는 어댑터 pre-gate 가 [runShapePath]
  *   로 분기하고, 그 외 모드의 Touch & !fingerAsPenEnabled 입력만 엔진 펌프에 도달한다.
  * @param fingerAsPenEnabled 손가락을 펜으로 사용하는 설정. `true` 면 Touch 도 손글씨 pre-gate 로 분기.
@@ -185,7 +193,7 @@ private const val TAG = "EditorInputLayer"
  */
 @Composable
 fun EditorInputLayer(
-    document: Document,
+    documentProvider: () -> Document,
     inputMode: InputMode,
     fingerAsPenEnabled: Boolean,
     penConfig: PenConfig,
@@ -227,7 +235,7 @@ fun EditorInputLayer(
                         firstDown.consume()
                         runShapePath(
                             firstDown = firstDown,
-                            document = document,
+                            documentProvider = documentProvider,
                             shapeViewModel = shapeViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
@@ -247,7 +255,7 @@ fun EditorInputLayer(
                         firstDown.consume()
                         runStrokePath(
                             firstDown = firstDown,
-                            document = document,
+                            documentProvider = documentProvider,
                             penConfig = penConfig,
                             handwritingViewModel = handwritingViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
@@ -282,7 +290,7 @@ fun EditorInputLayer(
                                 hitTarget = HitTarget.Empty,
                                 touchSlop = touchSlop
                             ),
-                            document = document,
+                            documentProvider = documentProvider,
                             elementControllers = elementControllers,
                             editorViewModel = editorViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
@@ -302,7 +310,7 @@ fun EditorInputLayer(
                     // ── (3) down 시점 1회 baking — GestureContext 구성 (select 부작용 0) ──────
                     val downPos = firstDown.position.toPointPx()
                     val hitTarget = resolveHit(
-                        document = document,
+                        documentProvider = documentProvider,
                         downPosition = downPos,
                         elementControllers = elementControllers,
                         inputCoordinateResolver = inputCoordinateResolver,
@@ -339,7 +347,7 @@ fun EditorInputLayer(
                         actions = downTransition.actions,
                         change = firstDown,
                         ctx = ctx,
-                        document = document,
+                        documentProvider = documentProvider,
                         elementControllers = elementControllers,
                         editorViewModel = editorViewModel,
                         inputCoordinateResolver = inputCoordinateResolver,
@@ -375,7 +383,7 @@ fun EditorInputLayer(
                                 initial = current,
                                 engine = engine,
                                 ctx = ctx,
-                                document = document,
+                                documentProvider = documentProvider,
                                 elementControllers = elementControllers,
                                 editorViewModel = editorViewModel,
                                 inputCoordinateResolver = inputCoordinateResolver,
@@ -403,7 +411,7 @@ fun EditorInputLayer(
                                 actions = timeoutTransition.actions,
                                 change = firstDown,
                                 ctx = ctx,
-                                document = document,
+                                documentProvider = documentProvider,
                                 elementControllers = elementControllers,
                                 editorViewModel = editorViewModel,
                                 inputCoordinateResolver = inputCoordinateResolver,
@@ -431,7 +439,7 @@ fun EditorInputLayer(
                             initial = state,
                             engine = engine,
                             ctx = ctx,
-                            document = document,
+                            documentProvider = documentProvider,
                             elementControllers = elementControllers,
                             editorViewModel = editorViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
@@ -510,7 +518,7 @@ internal class ElementManipulationSession {
  * @return down 시점 [HitTarget].
  */
 internal fun resolveHit(
-    document: Document,
+    documentProvider: () -> Document,
     downPosition: PointPx,
     elementControllers: ElementControllerSet?,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -534,7 +542,7 @@ internal fun resolveHit(
             .coerceAtLeast(HandlePosition.DEFAULT_HANDLE_RADIUS)
         resolveSelfHandle(
             controller = elementControllers.shapeController,
-            document = document,
+            documentProvider = documentProvider,
             downPosition = downPosition,
             inputCoordinateResolver = inputCoordinateResolver,
             handleRadius = handleRadius,
@@ -545,7 +553,7 @@ internal fun resolveHit(
         )?.let { return it }
         resolveSelfHandle(
             controller = elementControllers.imageController,
-            document = document,
+            documentProvider = documentProvider,
             downPosition = downPosition,
             inputCoordinateResolver = inputCoordinateResolver,
             handleRadius = handleRadius,
@@ -559,7 +567,7 @@ internal fun resolveHit(
     // 2. firstHit — page-local(band-search + page clamp + band-null). 핸들은 위에서 처리됐으므로
     //    이하 body/first-select 전용. page hit 자체가 miss(null) 면 배치할 대상이 없어 Empty.
     val firstHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
-        document = document,
+        document = documentProvider(),
         contentX = downPosition.x,
         contentY = downPosition.y,
         dpi = dpi,
@@ -627,7 +635,9 @@ internal fun resolveHit(
  * 정상 fall-through 하게 한다(body / 빈영역 / text tap 을 삼키지 않음).
  *
  * @param controller 핸들 grab 대상 controller (shape 또는 image). [selectedId] / [ephemeralOwnerPageId](라이브 owner 식별) / [findHandleAt] SSoT.
- * @param document owner-page-local 좌표 사상 대상(owner 식별은 controller 라이브 소스가 담당).
+ * @param documentProvider owner-page-local 좌표 사상 대상을 제공하는 lambda(owner 식별은 controller
+ *   라이브 소스가 담당). 호출 시점 평가 — leaf 인자 위치([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ *   호출식)에서만 `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param downPosition down content-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
  * @param handleRadius zoom 보정된 핸들 판정 반경(EMU).
@@ -635,7 +645,7 @@ internal fun resolveHit(
  */
 private fun resolveSelfHandle(
     controller: ElementTransformController<*>,
-    document: Document,
+    documentProvider: () -> Document,
     downPosition: PointPx,
     inputCoordinateResolver: InputCoordinateResolver,
     handleRadius: Int,
@@ -647,7 +657,7 @@ private fun resolveSelfHandle(
     val selectedId = controller.selectedId.value ?: return null
     val ownerPageId = controller.ephemeralOwnerPageId.value ?: return null
     val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
-        document = document,
+        document = documentProvider(),
         contentX = downPosition.x,
         contentY = downPosition.y,
         ownerPageId = ownerPageId,
@@ -741,7 +751,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     initial: GestureState,
     engine: GestureEngine,
     ctx: GestureContext,
-    document: Document,
+    documentProvider: () -> Document,
     elementControllers: ElementControllerSet?,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -777,7 +787,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             actions = transition.actions,
             change = change,
             ctx = ctx,
-            document = document,
+            documentProvider = documentProvider,
             elementControllers = elementControllers,
             editorViewModel = editorViewModel,
             inputCoordinateResolver = inputCoordinateResolver,
@@ -861,7 +871,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
- * @param document 현재 [Document].
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
+ *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source — penType=ERASER
  *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
@@ -884,7 +895,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
-    document: Document,
+    documentProvider: () -> Document,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -906,7 +917,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
     //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
     val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
-        document = document,
+        document = documentProvider(),
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
         dpi = dpi,
@@ -937,7 +948,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         runEraserPath(
             firstDown = firstDown,
             firstHit = firstHit,
-            document = document,
+            documentProvider = documentProvider,
             penConfig = penConfig,
             handwritingViewModel = handwritingViewModel,
             inputCoordinateResolver = inputCoordinateResolver,
@@ -1011,7 +1022,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
             //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
-                document = document,
+                document = documentProvider(),
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
@@ -1069,7 +1080,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   consume 처리).
  * @param firstHit 첫 down 시점의 [PageLocalHit] (caller 가 산출).
- * @param document 현재 [Document].
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
+ *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param penConfig 현재 [PenConfig] (penType=ERASER 가정 — caller 가 분기 보장).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
  *   cancelLiveStroke dispatch 진입점.
@@ -1096,7 +1108,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
 private suspend fun AwaitPointerEventScope.runEraserPath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     firstHit: PageLocalHit,
-    document: Document,
+    documentProvider: () -> Document,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -1173,7 +1185,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
             //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
-                document = document,
+                document = documentProvider(),
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
@@ -1227,7 +1239,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득).
  * @param touchSlop drag detection threshold (caller 의 viewConfiguration.touchSlop).
- * @param document 현재 [Document].
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
+ *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
@@ -1247,7 +1260,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 private suspend fun AwaitPointerEventScope.runTapPath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
     touchSlop: Float,
-    document: Document,
+    documentProvider: () -> Document,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
@@ -1297,7 +1310,7 @@ private suspend fun AwaitPointerEventScope.runTapPath(
             // up — drag 미발생 시점에 tap dispatch (cursor placement).
             if (!hasMoved) {
                 dispatchTapAtContentPixel(
-                    document = document,
+                    documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
@@ -1320,7 +1333,8 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
  * TapToMoveCursorLayer.dispatchTapAtContentPixel 가 흡수한다.
  *
- * @param document 현재 [Document].
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
+ *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
@@ -1346,7 +1360,7 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
  */
 private fun dispatchTapAtContentPixel(
-    document: Document,
+    documentProvider: () -> Document,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
@@ -1358,7 +1372,7 @@ private fun dispatchTapAtContentPixel(
     onTapDispatched: () -> Unit
 ) {
     val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
-        document = document,
+        document = documentProvider(),
         contentX = contentX,
         contentY = contentY,
         dpi = dpi,
@@ -1447,7 +1461,8 @@ private fun dispatchTapAtContentPixel(
  *
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
- * @param document 현재 [Document].
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
+ *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
  *   cancelDrawing dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
@@ -1474,7 +1489,7 @@ private fun dispatchTapAtContentPixel(
  */
 private suspend fun AwaitPointerEventScope.runShapePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
-    document: Document,
+    documentProvider: () -> Document,
     shapeViewModel: ShapeViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
@@ -1496,7 +1511,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
     //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
     val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
-        document = document,
+        document = documentProvider(),
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
         dpi = dpi,
@@ -1569,7 +1584,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
             //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
-                document = document,
+                document = documentProvider(),
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
@@ -1625,7 +1640,7 @@ private fun executeActions(
     actions: List<GestureAction>,
     change: PointerInputChange,
     ctx: GestureContext,
-    document: Document,
+    documentProvider: () -> Document,
     elementControllers: ElementControllerSet?,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -1649,7 +1664,7 @@ private fun executeActions(
                         action.hit,
                         elementControllers,
                         session,
-                        document,
+                        documentProvider,
                         inputCoordinateResolver,
                         dpi
                     )
@@ -1659,7 +1674,7 @@ private fun executeActions(
 
             is GestureAction.ElementDragTo -> {
                 executeElementDrag(
-                    document = document,
+                    documentProvider = documentProvider,
                     pos = action.pos,
                     session = session,
                     inputCoordinateResolver = inputCoordinateResolver,
@@ -1689,7 +1704,7 @@ private fun executeActions(
                         action.hit,
                         elementControllers,
                         session,
-                        document,
+                        documentProvider,
                         inputCoordinateResolver,
                         dpi
                     )
@@ -1712,7 +1727,7 @@ private fun executeActions(
                 // page 밖 Empty 는 자연히 커서이동 생략(해제만 수행).
                 elementControllers?.deselectAll()
                 dispatchTapAtContentPixel(
-                    document = document,
+                    documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
@@ -1729,7 +1744,7 @@ private fun executeActions(
             // ── Text ────────────────────────────────────────────────────────────────
             is GestureAction.TextTap -> {
                 dispatchTapAtContentPixel(
-                    document = document,
+                    documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
@@ -1753,7 +1768,7 @@ private fun executeActions(
                     action = action,
                     change = change,
                     event = event,
-                    document = document,
+                    documentProvider = documentProvider,
                     transformStateProvider = transformStateProvider,
                     onViewportTransform = onViewportTransform,
                     viewportCalculator = viewportCalculator,
@@ -1812,7 +1827,7 @@ private fun executeActions(
 internal fun viewportCascade(
     base: TransformState,
     action: GestureAction.ViewportTransform,
-    document: Document,
+    documentProvider: () -> Document,
     viewportSize: IntSize,
     viewportCalculator: ViewportCalculator,
     dpi: Float
@@ -1832,7 +1847,7 @@ internal fun viewportCascade(
         scale = zoomed.scale
     )
     return viewportCalculator.constrainTransform(
-        document = document,
+        document = documentProvider(),
         transformState = panned,
         viewportSize = viewportSize,
         dpi = dpi
@@ -1856,7 +1871,7 @@ private fun executeViewportTransform(
     action: GestureAction.ViewportTransform,
     change: PointerInputChange,
     event: PointerEvent?,
-    document: Document,
+    documentProvider: () -> Document,
     transformStateProvider: () -> TransformState,
     onViewportTransform: (TransformState) -> Unit,
     viewportCalculator: ViewportCalculator?,
@@ -1882,7 +1897,7 @@ private fun executeViewportTransform(
     val constrained = viewportCascade(
         base = transformStateProvider(),
         action = action,
-        document = document,
+        documentProvider = documentProvider,
         viewportSize = viewportSize,
         viewportCalculator = viewportCalculator,
         dpi = dpi
@@ -1916,7 +1931,7 @@ internal fun executeElementGrab(
     hit: HitTarget.Element,
     elementControllers: ElementControllerSet,
     session: ElementManipulationSession,
-    document: Document,
+    documentProvider: () -> Document,
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ) {
@@ -1935,7 +1950,7 @@ internal fun executeElementGrab(
     // grab POINT (grabBase.pageId page-local 실좌표) → content-global : grabBase.pageId 기준 seed.
     // 핸들 grab 은 owner-local, body grab 은 band-local — 어느 경로든 grabBase.pageId 로 통일 사상.
     val grabGlobal = inputCoordinateResolver.pageLocalToContentGlobalEMU(
-        document = document,
+        document = documentProvider(),
         pageId = grabBase.pageId,
         localPoint = grabBase.point,
         dpi = dpi
@@ -1949,7 +1964,7 @@ internal fun executeElementGrab(
     val rawRotationCenter = controller.rotationCenter()
     session.rotationCenter = rawRotationCenter?.let {
         inputCoordinateResolver.pageLocalToContentGlobalEMU(
-            document = document,
+            document = documentProvider(),
             pageId = grabBase.pageId,
             localPoint = it,
             dpi = dpi
@@ -2029,7 +2044,7 @@ internal fun executeElementContextMenu(
  * 변환 결과가 null(viewport 밖)이면 산식을 적용하지 않고 조기 종료한다(문서 외부 조기 종료).
  */
 internal fun executeElementDrag(
-    document: Document,
+    documentProvider: () -> Document,
     pos: PointPx,
     session: ElementManipulationSession,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -2043,7 +2058,7 @@ internal fun executeElementDrag(
     val grabHit = session.grabHit ?: return
 
     val curHit = inputCoordinateResolver.contentPixelToContentGlobalEMU(
-        document = document,
+        document = documentProvider(),
         contentX = pos.x,
         contentY = pos.y,
         dpi = dpi,
@@ -2101,7 +2116,7 @@ internal fun executeElementDrag(
             controller.move(frameDeltaX, frameDeltaY)
             session.previousHit = curHit
             // cross-page 동적 재귀속 (move 분기 한정) — move 직후 · 렌더 전 원자 평가.
-            reattributeOwnerIfCrossedBand(controller, document, inputCoordinateResolver, dpi)
+            reattributeOwnerIfCrossedBand(controller, documentProvider, inputCoordinateResolver, dpi)
         }
     }
 }
@@ -2141,12 +2156,12 @@ internal fun executeElementDrag(
  */
 private fun reattributeOwnerIfCrossedBand(
     controller: ElementTransformController<*>,
-    document: Document,
+    documentProvider: () -> Document,
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ) {
     val oldOwner = controller.ephemeralOwnerPageId.value ?: return
-    val oldTopPx = inputCoordinateResolver.pageTopContentPx(document, oldOwner, dpi) ?: return
+    val oldTopPx = inputCoordinateResolver.pageTopContentPx(documentProvider(), oldOwner, dpi) ?: return
 
     // element 의 **현 실제(가시) 중심**(owner page-local) → content-global content pixel (owner
     // pageTop 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
@@ -2162,7 +2177,7 @@ private fun reattributeOwnerIfCrossedBand(
     // content-global center 가 속한 band 재판정 — IDENTITY transform 이라 content pixel 이 곧
     // content-global. band 는 세로 Y 누적으로만 결정되므로(:457) X 는 band 선택에 무영향.
     val newBand = inputCoordinateResolver.contentPixelToPageLocalEMU(
-        document = document,
+        document = documentProvider(),
         contentX = centerContentPxX,
         contentY = centerContentPxY,
         dpi = dpi,
@@ -2175,7 +2190,7 @@ private fun reattributeOwnerIfCrossedBand(
 
     // Δtop = old/new owner pageTop 차분(px)을 EMU 로 — transform.offset 에 누적해 effective 위치를
     // 새 owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 pageTop 차분과 상쇄).
-    val newTopPx = inputCoordinateResolver.pageTopContentPx(document, newBand, dpi) ?: return
+    val newTopPx = inputCoordinateResolver.pageTopContentPx(documentProvider(), newBand, dpi) ?: return
     val deltaYEmu = CoordinateSystem.pixelToEMU(oldTopPx - newTopPx, dpi)
     controller.rebaseOwner(newBand, deltaYEmu)
 }

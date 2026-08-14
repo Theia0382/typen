@@ -11,7 +11,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,7 +81,6 @@ class DocumentGrowthPanGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    @Ignore("DOCUNOTE-228 pre-fix RED — Stage 2 활성화 (D1=B documentProvider 결선)")
     @Test
     fun `문서 성장 후 pan 이 성장 후 새 한계까지 도달한다`() {
         val fixture = PageNavigationGuardHarness.buildGrowableDocument()

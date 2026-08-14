@@ -135,7 +135,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     }
 
     private fun resolve(controllers: ElementControllerSet?): HitTarget = resolveHit(
-        document = documentFlow.value,
+        documentProvider = { documentFlow.value },
         downPosition = PointPx(100f, 100f),
         elementControllers = controllers,
         inputCoordinateResolver = resolver,
