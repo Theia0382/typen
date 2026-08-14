@@ -463,7 +463,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * Page-local EMU anchor -> screen-space pixel [Offset] (forward).
+     * Page-local EMU anchor -> viewport-local pixel [Offset] (forward — 공간 정의는
+     * [InputCoordinateResolver] 계약 KDoc "좌표 공간 용어" 참조).
      *
      * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다. 단계 대응:
      * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)

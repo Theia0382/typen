@@ -29,7 +29,17 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *    pixel scalar) 를 산출한다. owner≠band element 의 ephemeral 렌더 레이어(owner pageTop 주입)와
  *    입력 레이어 (cross-page 재귀속 band 판정) 가 함께 소비한다.
  *
- * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 screen pixel 로 되돌리는 forward 역이다.
+ * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 viewport-local pixel 로 되돌리는 forward
+ * 역이다.
+ *
+ * # 좌표 공간 용어 — 본 계약의 "screen"
+ *
+ * 본 interface 와 구현부가 `screen`/`screen space`/`ScreenPx` 로 부르는 공간은 **window 절대
+ * 좌표가 아니라 viewport-local pixel**(캔버스 outer Box 국소 좌표)이다 — inverse 가 받는 pointer
+ * event 좌표와 forward 가 내는 anchor 가 같은 이 공간에 속한다. window 좌표와는 밴드(상태바 인셋
+ * + AppBar) 및 좌측 패널 폭만큼 원점이 어긋나므로, 산출값을 window 기준으로 소비하는 쪽
+ * (예: Popup anchor) 은 그 오차를 인지해야 한다. `screen` 명명은 역사적 잔재이며 이 정의가
+ * 우선한다.
  *
  * # ISP 분리 근거
  *
@@ -234,10 +244,10 @@ interface InputCoordinateResolver {
     fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float?
 
     /**
-     * Page-local EMU anchor 를 screen-space pixel [Offset] 으로 변환한다 (forward).
+     * Page-local EMU anchor 를 viewport-local pixel [Offset] 으로 변환한다 (forward).
      *
      * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다 — context menu 등 page-local EMU
-     * anchor 를 보유한 신호를 screen 위치 (Popup anchor) 로 변환하는 단일 진입점이다.
+     * anchor 를 보유한 신호를 viewport-local 위치 (Popup anchor) 로 변환하는 단일 진입점이다.
      *
      * # 변환 단계 ([contentPixelToPageLocalEMU] 역순)
      *
@@ -269,7 +279,7 @@ interface InputCoordinateResolver {
      *   (Px = viewportWidth / 2). inverse 와 동일 값 공유.
      * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
      *   (Py = viewportHeight / 2). inverse 와 동일 값 공유.
-     * @return screen-space pixel [Offset], 또는 null (owner page 미발견 / pages empty).
+     * @return viewport-local pixel [Offset], 또는 null (owner page 미발견 / pages empty).
      *
      * @see contentPixelToPageLocalEMU
      * @see TransformState.contentToScreen

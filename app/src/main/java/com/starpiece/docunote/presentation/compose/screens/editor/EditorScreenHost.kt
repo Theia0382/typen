@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -269,7 +270,22 @@ private fun EditorContent(
         },
     ) { padding ->
         EditorScreen(
-            modifier = Modifier.padding(padding),
+            // 인셋 소비 신호 게시 — padding 은 공간 축소일 뿐 소비 신호가 아니므로,
+            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. EditorScreen 내부
+            //   Scaffold(topBar/bottomBar/FAB 없음)는 이 신호를 onConsumedWindowInsetsChanged
+            //   로 수신해 자신의 contentWindowInsets(systemBars)를 exclude 하는 자기보정을
+            //   수행한다 — 이 결선이 없으면 내부 Scaffold 가 topBar 부재로 systemBars 원값을
+            //   그대로 재계상해 4변 인셋이 이중 계상된다 (DOCUNOTE-221).
+            //   성립 근거는 material3 1.3.0 / foundation-layout 1.7.3 (BOM 2024.09.03) 구현이며,
+            //   BOM 상향으로 이 자기보정 거동이 바뀌면 EditorInsetSingleCountGuardTest 가
+            //   콘텐츠 원점 4변 실측으로 감지한다 (소스 텍스트가 아니라 기하를 잰다).
+            //   전제: EditorScreen 은 받은 modifier 를 내부 Scaffold 에 그대로 싣는다 — 소비
+            //   신고 노드가 내부 Scaffold 의 onConsumedWindowInsetsChanged 콜백보다 상류에
+            //   있어야 자기보정이 성립한다. EditorScreen 이 향후 이 modifier 를 내부 Box 등
+            //   하류로 옮기면 소비 신호가 밀려 조용히 회귀할 수 있다.
+            modifier = Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding),
             editorViewModel = editorViewModel,
             editorDependencies = editorDeps,
             onCutAction = { activity?.handleCutFromHost(editorViewModel) },

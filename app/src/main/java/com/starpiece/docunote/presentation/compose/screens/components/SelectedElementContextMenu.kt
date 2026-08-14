@@ -34,11 +34,11 @@ import kotlin.math.roundToInt
  * 상태를 보유하지 않으며 (state hoisting) anchor 위치와 callback 만 외부에서 주입받는다 —
  * 표시 여부 / 신호 SSoT 는 호출부 (controller) 가 관리한다.
  *
- * anchor 좌표 변환 (page-local EMU -> screen px) 은 호출부가 수행하며, 본 Composable 은 이미
- * screen-space pixel 로 환산된 [anchorScreenPx] 만 받아 Popup 위치로 사용한다 (메뉴 내부 수동
- * 좌표 산식 0).
+ * anchor 좌표 변환 (page-local EMU -> viewport-local px) 은 호출부가 수행하며, 본 Composable 은
+ * 이미 viewport-local pixel 로 환산된 [anchorScreenPx] 만 받아 Popup 위치로 사용한다 (메뉴 내부
+ * 수동 좌표 산식 0).
  *
- * @param anchorScreenPx 메뉴를 띄울 screen-space pixel anchor (long-press 지점 forward 변환 결과).
+ * @param anchorScreenPx 메뉴를 띄울 viewport-local px anchor (캔버스 outer Box 국소 좌표).
  * @param actions 노출할 액션 목록. 도형은 [SelectedElementMenuAction.Delete] 단일 항목, 이미지는
  *   [SelectedElementMenuAction.Crop] + [SelectedElementMenuAction.Delete] 를 호출부가 구성한다.
  * @param onAction 액션 항목 tap 시 호출 (선택된 [SelectedElementMenuAction] 전달). Composable 은
@@ -130,8 +130,10 @@ private fun DeleteMenuItem(onClick: () -> Unit) {
 /**
  * [anchorScreenPx] 를 Popup 좌상단 기준점으로 사용하는 [PopupPositionProvider].
  *
- * anchor 는 호출부가 이미 forward 변환한 window 기준 절대 screen-px 이므로 [anchorBounds] 를
- * 사용하지 않고 그대로 Popup 위치로 환산한다 (메뉴 내부 수동 좌표 산식 회피).
+ * anchor 는 호출부가 산출한 viewport-local px([anchorScreenPx])를 변환 없이 window 좌표로 그대로
+ * 소비한다 — [anchorBounds] 는 사용하지 않는다. 이 때문에 원점 오차(세로 = 밴드 [상태바 인셋 +
+ * AppBar 64dp], 가로 = start systemBars 인셋 + 썸네일 패널 폭)가 존재한다 (좌표 산식 자체는 본
+ * Composable 범위 밖).
  */
 private class AnchorPositionProvider(
     private val anchorScreenPx: Offset

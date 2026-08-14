@@ -246,7 +246,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   nullable + default null — null 시 [ImageLayer] 진입 0.
  * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
  *   menu 통합 신호 (page-local EMU anchor). non-null 시 [SelectedElementContextMenu] Popup 을
- *   screen-space 로 표시한다. null 시 메뉴 미표시.
+ *   viewport-local px 위치에 표시한다. null 시 메뉴 미표시.
  * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
  *   element type 에 따라 구성한다 (이미지 = 자르기 + 삭제, 도형 = 삭제).
  * @param onSelectedElementDelete context menu 삭제 액션 hub callback. EditorScreen 의 삭제
@@ -947,11 +947,11 @@ fun EditorCanvas(
         }
 
         // ============================================================================
-        // 선택 element context menu (N2 Popup) — screen-space 표시.
+        // 선택 element context menu (N2 Popup) — viewport-local px 표시.
         //
         // EditorScreen 이 single-collect 한 [selectedElementContextMenuRequest] (page-local EMU
-        // anchor) 를 [InputCoordinateResolver.pageLocalEmuToScreenPx] forward 로 screen px 로
-        // 변환해 [SelectedElementContextMenu] Popup anchor 로 공급한다 (메뉴 내부 수동 좌표 산식 0).
+        // anchor) 를 [InputCoordinateResolver.pageLocalEmuToScreenPx] forward 로 viewport-local px
+        // 로 변환해 [SelectedElementContextMenu] Popup anchor 로 공급한다 (메뉴 내부 수동 좌표 산식 0).
         //
         // ## pivot 공유 (round-trip 정합)
         // forward 변환의 transformOrigin pivot 은 EditorInputLayer 의 inverse 가 소비하는 값과
@@ -959,8 +959,12 @@ fun EditorCanvas(
         // / `viewportSize` 는 snapshot state 이므로, zoom / pan 시 anchor 가 자동 재산출된다.
         //
         // ## Popup 은 graphicsLayer 영역 밖 (outer Box 직접 자식)
-        // anchor 가 이미 screen px 로 환산된 절대 좌표이므로 Popup 을 graphicsLayer transform 밖
-        // (outer Box) 에 둔다 — transform 이중 적용 차단 (EditorInputLayer 와 동일 배치 원칙).
+        // anchor 는 viewport-local px([InputCoordinateResolver.pageLocalEmuToScreenPx] 산출값)이며,
+        // window 변환 없이 그대로 Popup 위치로 소비된다 — 이 때문에 원점 오차(세로 = 밴드
+        // [상태바 인셋 + AppBar 64dp], 가로 = start systemBars 인셋 + 썸네일 패널 폭
+        // [EditorScreen 의 PageThumbnailPanel])가 존재한다. Popup 은 이 오차와
+        // 무관하게 graphicsLayer transform 밖 (outer Box) 에 둔다 — transform 이중 적용 차단
+        // (EditorInputLayer 와 동일 배치 원칙).
         //
         // 액션 (event up) 은 EditorScreen hub 로 위임한다 — 삭제는 [onSelectedElementDelete],
         // 자르기는 [onSelectedElementCrop] (dispatch 직접 호출 금지). 목록은 활성 신호의 element
