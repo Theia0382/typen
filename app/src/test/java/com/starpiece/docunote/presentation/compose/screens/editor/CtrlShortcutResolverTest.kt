@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * | **CS-10** | 첫 Ctrl+Z (isRepeat=false) | [CtrlShortcutAction.Undo] (첫 누름 미차단) |
  * | **CS-11** | held Ctrl+Y (isRepeat=true) | [CtrlShortcutAction.Consume] |
  * | **CS-12** | Ctrl+편집 조합 (Backspace/Delete/방향키/Enter) | [CtrlShortcutAction.Consume] (no-op swallow) |
- * | **CS-13** | else-family 확장 (Ctrl+X/V/C/Home/End/PageUp/PageDown/Tab) | [CtrlShortcutAction.Consume] (no-op swallow) |
+ * | **CS-13** | else-family 확장 (Ctrl+X/V/C/PageUp/PageDown/Tab) | [CtrlShortcutAction.Consume] (no-op swallow) |
  *
  * # 검증 시나리오 — `editableFieldFocused = true` (D2, 신설)
  *
@@ -48,6 +48,17 @@ import org.robolectric.annotation.Config
  * |---|---|---|
  * | **CS-14** | Ctrl+Z / Ctrl+Y — `false` 축이면 Undo/Redo 로 귀착하는 조합 | [CtrlShortcutAction.PassThrough] (문서 Undo/Redo 로 귀착하지 않는다) |
  * | **CS-15** | 그 외 Ctrl 조합(Shift+Z/A/isRepeat) | [CtrlShortcutAction.PassThrough] (다른 게이트보다 우선) |
+ *
+ * # 검증 시나리오 — Ctrl+Home/End 페이지 전환 (AC5, D6=A, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **CS-16** | Ctrl+Home (게이트 비활성) | [CtrlShortcutAction.JumpFirstPage] |
+ * | **CS-17** | Ctrl+End (게이트 비활성) | [CtrlShortcutAction.JumpLastPage] |
+ * | **CS-18** | Ctrl+Shift+Home/End | [CtrlShortcutAction.Consume] (무동작 소비, Z/Y 와 동일 보수 정책) |
+ * | **CS-19** | Ctrl+Home/End (transform 활성) | [CtrlShortcutAction.Consume] |
+ * | **CS-20** | held Ctrl+Home/End (isRepeat=true) | [CtrlShortcutAction.Consume] (First/Last 는 멱등이라 hold 반복 무의미) |
+ * | **CS-21** | `editableFieldFocused = true` 의 Ctrl+Home/End | [CtrlShortcutAction.PassThrough] |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -227,18 +238,19 @@ class CtrlShortcutResolverTest : BaseTest() {
     }
 
     /**
-     * CS-13: else-family 확장 — Ctrl+X/V/C(clipboard) / Home/End / PageUp/PageDown / Tab → Consume.
+     * CS-13: else-family 확장 — Ctrl+X/V/C(clipboard) / PageUp/PageDown / Tab → Consume.
      *
-     * I3-D1=B(else 전면 swallow)로 Z/Y 를 제외한 **모든** Ctrl 조합이 no-op swallow 로 귀착한다.
-     * 특히 Ctrl+X/V(잠재 텍스트 변이)와 Ctrl+C(clipboard), 그리고 Ctrl+Home/End/PageUp/PageDown/Tab
+     * I3-D1=B(else 전면 swallow)로 Z/Y/Home/End 를 제외한 **모든** Ctrl 조합이 no-op swallow 로
+     * 귀착한다. 특히 Ctrl+X/V(잠재 텍스트 변이)와 Ctrl+C(clipboard), 그리고 Ctrl+PageUp/PageDown/Tab
      * (커서 이동 변이)까지 판정 SSoT 가 Consume 을 반환함을 봉인한다 — resolver 가 결코 pass-through
-     * 를 반환하지 않아 하위 BasicTextField 편집이 유발되지 않는다는 필요조건을 확장 커버.
+     * 를 반환하지 않아 하위 BasicTextField 편집이 유발되지 않는다는 필요조건을 확장 커버. Ctrl+Home/End
+     * 는 AC5(D6=A) 로 JumpFirstPage/JumpLastPage 에 귀착하므로 이 else-family 목록에서 제외됐다
+     * (CS-16~CS-20 이 별도로 검증).
      */
     @Test
     fun CS13_elseFamilyExpanded_isConsume() {
         val keys = listOf(
             Key.X, Key.V, Key.C,
-            Key.MoveHome, Key.MoveEnd,
             Key.PageUp, Key.PageDown,
             Key.Tab,
         )
@@ -296,6 +308,105 @@ class CtrlShortcutResolverTest : BaseTest() {
         assertThat(
             resolveCtrlShortcut(
                 Key.Z, shiftPressed = false, transformActive = false, isRepeat = true,
+                editableFieldFocused = true,
+            )
+        ).isEqualTo(CtrlShortcutAction.PassThrough)
+    }
+
+    /** CS-16: Ctrl+Home (게이트 비활성) → JumpFirstPage (AC5, D6=A). */
+    @Test
+    fun CS16_ctrlHome_inactive_isJumpFirstPage() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveHome, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.JumpFirstPage)
+    }
+
+    /** CS-17: Ctrl+End (게이트 비활성) → JumpLastPage. */
+    @Test
+    fun CS17_ctrlEnd_inactive_isJumpLastPage() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveEnd, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.JumpLastPage)
+    }
+
+    /**
+     * CS-18: Ctrl+Shift+Home/End → Consume (무동작 소비) — Z/Y 와 동일 보수 정책. Ctrl+Shift+Home/End
+     * 는 선택 확장 관례이나 미지원이므로 무동작 소비한다.
+     */
+    @Test
+    fun CS18_ctrlShiftHomeEnd_isConsume() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveHome, shiftPressed = true, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveEnd, shiftPressed = true, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+    }
+
+    /** CS-19: Ctrl+Home/End (transform 활성) → Consume — drag 좌표 정합 보호. */
+    @Test
+    fun CS19_ctrlHomeEnd_transformActive_isConsume() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveHome, shiftPressed = false, transformActive = true, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveEnd, shiftPressed = false, transformActive = true, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+    }
+
+    /**
+     * CS-20: held Ctrl+Home/End (isRepeat=true) → Consume — First/Last 는 멱등이라 hold 반복이
+     * 무의미하다(Prev/Next 의 R18 과 대비되는 비대칭).
+     */
+    @Test
+    fun CS20_heldCtrlHomeEnd_isConsume() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveHome, shiftPressed = false, transformActive = false, isRepeat = true,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveEnd, shiftPressed = false, transformActive = false, isRepeat = true,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Consume)
+    }
+
+    /**
+     * CS-21: `editableFieldFocused = true` 의 Ctrl+Home/End — `false` 축이면 JumpFirstPage/
+     * JumpLastPage 로 귀착하는 정확히 같은 입력이 이 축에서는 PassThrough 로 뒤집힘을 봉인한다.
+     */
+    @Test
+    fun CS21_editableFieldFocused_ctrlHomeEnd_passThrough() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveHome, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = true,
+            )
+        ).isEqualTo(CtrlShortcutAction.PassThrough)
+        assertThat(
+            resolveCtrlShortcut(
+                Key.MoveEnd, shiftPressed = false, transformActive = false, isRepeat = false,
                 editableFieldFocused = true,
             )
         ).isEqualTo(CtrlShortcutAction.PassThrough)

@@ -139,6 +139,17 @@ class CtrlShortcutRoutingReachabilityTest {
                     dispatched.add("Redo")
                     true
                 }
+                // Ctrl+Home/End — 뷰포트 전용 페이지 전환(AC5, D6=A, command 비생성). 이 도달성
+                //   하니스는 판정 도달만 재고, 결선 본문의 onPageNavigate 부수효과는 재현하지
+                //   않는다(KDoc "재현 범위와 한계" — HandleEditorPreviewKeyTest·C-10b 가 봉인).
+                CtrlShortcutAction.JumpFirstPage -> {
+                    dispatched.add("JumpFirstPage")
+                    true
+                }
+                CtrlShortcutAction.JumpLastPage -> {
+                    dispatched.add("JumpLastPage")
+                    true
+                }
                 CtrlShortcutAction.Consume -> true
                 CtrlShortcutAction.PassThrough -> false
             }
@@ -154,6 +165,12 @@ class CtrlShortcutRoutingReachabilityTest {
         ) {
             is BareKeyRoute.Handle -> {
                 dispatched.add(sentinelFor(route.command))
+                true
+            }
+            // Page Up/Down — 뷰포트 전용 페이지 전환(AC5, D6=A). 위 Ctrl 분기와 동형으로 sentinel
+            //   기록 + 소비(true)만 재현한다.
+            is BareKeyRoute.PageNavigate -> {
+                dispatched.add("PageNavigate.${route.request}")
                 true
             }
             BareKeyRoute.PassThrough -> false

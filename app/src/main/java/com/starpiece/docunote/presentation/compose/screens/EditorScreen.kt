@@ -453,6 +453,34 @@ fun EditorScreen(
         if (idx >= 0) idx + 1 else 1
     }
 
+    // 키보드 페이지 네비게이션(AC5, D5=A) — [PageNavRequest] → pageJumpRequest 하향. 사이드바와
+    //   동일 채널(D2 채널 재사용)이라 배치 정책(D3=B)·clamp 는 완전 공용이다.
+    //
+    //   pending-aware 기준 인덱스 — in-flight [pageJumpRequest] 가 있으면 그 대상에서 다음을
+    //   산출한다. currentPageIndex 는 [EditorCanvas 파생 → 상향 통지 → 이 state 재구성] 왕복 후에야
+    //   갱신되므로, 왕복 전 도착한 두 번째 키 이벤트가 같은 대상을 재계산해 페이지 전진이 조용히
+    //   정지하는 경로(§2.4.1 "동일값 재설정 = no-op")가 열린다(bare PageUp/PageDown 은 연속 전진이
+    //   의도라 isRepeat 게이트를 두지 않는다 — R18). in-flight PageId 를 기준 삼으면 왕복 지연과
+    //   무관하게 대상이 순차 전진한다.
+    //
+    //   소실 방어: in-flight PageId 가 문서에서 사라졌으면(indexOfFirst = −1) currentPageIndex
+    //   기준으로 자연 폴백한다.
+    fun navigatePage(request: PageNavRequest) {
+        val pages = document.pages
+        if (pages.isEmpty()) return
+        val baseIdx = pageJumpRequest
+            ?.let { req -> pages.indexOfFirst { it.id == req } }
+            ?.takeIf { it >= 0 }
+            ?: (currentPageIndex - 1).coerceIn(0, pages.lastIndex)
+        val targetIdx = when (request) {
+            PageNavRequest.PREVIOUS_PAGE -> (baseIdx - 1).coerceAtLeast(0)
+            PageNavRequest.NEXT_PAGE -> (baseIdx + 1).coerceAtMost(pages.lastIndex)
+            PageNavRequest.FIRST_PAGE -> 0
+            PageNavRequest.LAST_PAGE -> pages.lastIndex
+        }
+        pageJumpRequest = pages[targetIdx].id
+    }
+
     // HandwritingViewModel 주입.
     //   ViewModelModule 에 등록된 viewModel { (editorViewModel) -> HandwritingViewModel(...) }
     //   factory 를 koinViewModel + parametersOf(editorViewModel) 로 호출. EditorViewModel
@@ -995,6 +1023,7 @@ fun EditorScreen(
                         onCommand = editorViewModel::dispatch,
                         onFinalizeComposing = imeCoordinator::finalizeComposingIfActive,
                         onResetBuffer = imeCoordinator::resetBuffer,
+                        onPageNavigate = ::navigatePage,
                     )
                 }
         ) {
@@ -1706,12 +1735,15 @@ internal fun ImeFocusReclaimEffect(
  *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 IME 기본 focus 소유자 대신
  * focus 를 쥔 상태 — [isEditableFieldFocused]) **전 키를 pass-through**한다: [onCommand] /
- * [onFinalizeComposing] / [onResetBuffer] 어느 콜백도 호출되지 않고(부수효과 0) `false` 를
- * 반환해 focus 를 쥔 편집형 필드 자신의 InputConnection·내장 KeyMapping 이 편집을 처리하게
- * 한다. false 면 현행 문서 편집 라우팅을 그대로 수행한다 — composing commit guard(navigation/
- * control 키 입력 시 composing 강제 commit) → Ctrl 조합([resolveCtrlShortcut] — Ctrl+Z/Y 는
- * Undo/Redo, 그 외는 no-op swallow) → bare-key 라우팅([resolveBareKeyRoute] — 방향키/
- * Backspace/Delete/Enter 는 dispatch+consume, 문자 키는 focus 자손 BasicTextField 로 위임).
+ * [onFinalizeComposing] / [onResetBuffer] / [onPageNavigate] 어느 콜백도 호출되지 않고(부수효과
+ * 0) `false` 를 반환해 focus 를 쥔 편집형 필드 자신의 InputConnection·내장 KeyMapping 이 편집을
+ * 처리하게 한다. false 면 현행 문서 편집 라우팅을 그대로 수행한다 — composing commit guard
+ * (navigation/control 키 입력 시 composing 강제 commit) → Ctrl 조합([resolveCtrlShortcut] —
+ * Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 페이지 전환, 그 외는 no-op swallow) → bare-key 라우팅
+ * ([resolveBareKeyRoute] — 방향키/Backspace/Delete/Enter 는 dispatch+consume, Page Up/Down 은
+ * 페이지 전환, 문자 키는 focus 자손 BasicTextField 로 위임). 페이지 전환은 뷰포트 전용 조작이라
+ * (D6=A) [onPageNavigate] 발화 시 [onFinalizeComposing]/[onResetBuffer] 는 호출하지 않는다(문서
+ * 불변 조작 — composing guard 대상 집합 [navigationOrControlKeys] 에도 포함하지 않는다).
  *
  * @param keyEvent 조상 Box 가 수신한 원시 [KeyEvent].
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가.
@@ -1719,6 +1751,8 @@ internal fun ImeFocusReclaimEffect(
  * @param onCommand [EditorCommand] dispatch 콜백.
  * @param onFinalizeComposing composing buffer 강제 commit 콜백.
  * @param onResetBuffer composing buffer reset 콜백.
+ * @param onPageNavigate 뷰포트 전용 페이지 전환 콜백(Page Up/Down·Ctrl+Home/End) — command 를
+ *   생성하지 않는다(D6=A). 기본값 없는 필수 인자다 — no-op 기본값은 결선 누락을 침묵시킨다.
  * @return 이 결선이 키를 소비했는가 (`true` = consume, `false` = pass-through).
  */
 internal fun handleEditorPreviewKey(
@@ -1728,6 +1762,7 @@ internal fun handleEditorPreviewKey(
     onCommand: (EditorCommand) -> Unit,
     onFinalizeComposing: () -> Unit,
     onResetBuffer: () -> Unit,
+    onPageNavigate: (PageNavRequest) -> Unit,
 ): Boolean {
     if (keyEvent.type != KeyEventType.KeyDown) return false
 
@@ -1762,7 +1797,18 @@ internal fun handleEditorPreviewKey(
                 onResetBuffer()
                 true
             }
-            // Undo/Redo 로 귀착하지 않는 문서 편집 상태의 모든 Ctrl 조합 — 소비만(no-op swallow).
+            // Ctrl+Home/End — 뷰포트 전용 페이지 전환(D6=A, command 비생성). onFinalizeComposing/
+            //   onResetBuffer 미호출(문서 불변 조작).
+            CtrlShortcutAction.JumpFirstPage -> {
+                onPageNavigate(PageNavRequest.FIRST_PAGE)
+                true
+            }
+            CtrlShortcutAction.JumpLastPage -> {
+                onPageNavigate(PageNavRequest.LAST_PAGE)
+                true
+            }
+            // Undo/Redo/JumpFirstPage/JumpLastPage 로 귀착하지 않는 문서 편집 상태의 모든 Ctrl
+            //   조합 — 소비만(no-op swallow).
             CtrlShortcutAction.Consume -> true
             // 편집형 양보 claim 보유자가 focus 를 쥔 상태 — 부수효과 0 으로 pass-through.
             CtrlShortcutAction.PassThrough -> false
@@ -1779,6 +1825,12 @@ internal fun handleEditorPreviewKey(
             onResetBuffer()
             true
         }
+        // Page Up/Down — 뷰포트 전용 페이지 전환(D6=A, command 비생성). onResetBuffer 미호출
+        //   (문서 불변 조작).
+        is BareKeyRoute.PageNavigate -> {
+            onPageNavigate(route.request)
+            true
+        }
         // 문자 키(편집형 미focus) 또는 편집형 양보 claim 보유자 focus 중 전 키 — 조상 Box 미소비.
         //   focus 를 쥔 자손의 InputConnection/내장 KeyMapping 으로 위임된다.
         BareKeyRoute.PassThrough -> false
@@ -1788,6 +1840,14 @@ internal fun handleEditorPreviewKey(
 // ====================================================================================
 // helper — bare-key 라우팅 판정 (조상 Box.onPreviewKeyEvent SSoT)
 // ====================================================================================
+
+/**
+ * 뷰포트 전용 페이지 전환 요청(AC5, D6=A) — [EditorCommand] 를 생성하지 않는다(ADR-0012
+ * 비관여). [BareKeyRoute.PageNavigate] / [CtrlShortcutAction.JumpFirstPage] /
+ * [CtrlShortcutAction.JumpLastPage] 가 산출해 EditorScreen 의 `navigatePage` 결선(D2 채널
+ * 재사용)으로 소비된다. 사이드바 점프와 배치 정책(D3=B)·clamp 를 완전 공용한다.
+ */
+internal enum class PageNavRequest { PREVIOUS_PAGE, NEXT_PAGE, FIRST_PAGE, LAST_PAGE }
 
 /**
  * bare-key(Ctrl 미눌림) 라우팅 판정 결과.
@@ -1804,6 +1864,13 @@ internal sealed interface BareKeyRoute {
     data class Handle(val command: EditorCommand) : BareKeyRoute
 
     /**
+     * bare Page Up/Down — 뷰포트 전용 페이지 전환(D6=A) [request] 를 소비(consume=true)한다.
+     * command 를 생성하지 않으며(ADR-0012 비관여), focus 자손 BasicTextField 의 InputConnection
+     * 도달 0.
+     */
+    data class PageNavigate(val request: PageNavRequest) : BareKeyRoute
+
+    /**
      * **소비하지 않는다**(consume=false) — 위임처는 현재 focus 를 쥔 편집 주체다. 문서 편집
      * 상태(편집형 미focus)의 문자 키는 focus 자손 invisible BasicTextField 의 InputConnection
      * 으로 위임되어 한글 IME 조합/commit 및 라틴/숫자/기호 입력이 onValueChange path 로
@@ -1818,10 +1885,20 @@ internal sealed interface BareKeyRoute {
  *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 focus 를 쥔 상태) **전 키**를
  * [BareKeyRoute.PassThrough] 한다. false 면(문서 편집 상태) 방향키/Backspace/Delete/Enter 는
- * [BareKeyRoute.Handle], 그 외 모든 키(문자 포함)는 [BareKeyRoute.PassThrough] 다 — 문자 키는
- * codePoint 값과 무관하게 항상 위임한다(ASCII 라틴/숫자/기호도 IME onValueChange(`commitText`)
- * path 로, 한글은 composing path 로 흡수된다). 이로써 하드웨어 키보드 한글 조합이 조상 Box 에서
- * raw ASCII 로 가로채이는 회귀가 원천 제거된다.
+ * [BareKeyRoute.Handle], Page Up/Down 은 [BareKeyRoute.PageNavigate](AC5, D6=A — 뷰포트 전용
+ * 페이지 전환, command 비생성), 그 외 모든 키(문자 포함)는 [BareKeyRoute.PassThrough] 다 — 문자
+ * 키는 codePoint 값과 무관하게 항상 위임한다(ASCII 라틴/숫자/기호도 IME onValueChange
+ * (`commitText`) path 로, 한글은 composing path 로 흡수된다). 이로써 하드웨어 키보드 한글 조합이
+ * 조상 Box 에서 raw ASCII 로 가로채이는 회귀가 원천 제거된다.
+ *
+ * bare `Home`/`End` 는 이 함수의 범위 밖이다 — 전통 의미가 줄 시작/끝 커서 이동(커서 명령
+ * 소관)이라 D5 확정 문면(Page Up/Down·**Ctrl**+Home/End) 밖이며, else 분기로 [BareKeyRoute.PassThrough]
+ * 된다. 페이지 전환 방향의 Home/End 는 [resolveCtrlShortcut] 의 Ctrl 조합에서만 성립한다.
+ *
+ * bare PageUp/PageDown 에는 `isRepeat` 게이트를 두지 않는다(Ctrl+Home/End 와의 비대칭 —
+ * 의도적) — First/Last 는 멱등이라 hold 반복이 무의미하지만, Prev/Next 는 연속 전진이 사용자
+ * 의도 그 자체다(R18). 연타·hold 시 통지 왕복 지연 문제는 소비 측(EditorScreen `navigatePage`)의
+ * pending-aware 기준 인덱스가 닫는다.
  *
  * @param key 입력된 키 (Ctrl 미눌림 상태에서만 호출됨 — Ctrl 조합은 상위 Ctrl-guard 가 전담).
  * @param utf16CodePoint [androidx.compose.ui.input.key.KeyEvent.utf16CodePoint] 의 Int 값.
@@ -1865,6 +1942,8 @@ internal fun resolveBareKeyRoute(
         Key.Backspace -> BareKeyRoute.Handle(EditorCommand.DeleteBackward)
         Key.Delete -> BareKeyRoute.Handle(EditorCommand.DeleteForward)
         Key.Enter, Key.NumPadEnter -> BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak)
+        Key.PageUp -> BareKeyRoute.PageNavigate(PageNavRequest.PREVIOUS_PAGE)
+        Key.PageDown -> BareKeyRoute.PageNavigate(PageNavRequest.NEXT_PAGE)
         else -> BareKeyRoute.PassThrough
     }
 }
@@ -1899,12 +1978,18 @@ internal enum class CtrlShortcutAction {
     /** Ctrl+Y — Redo dispatch 후 소비. */
     Redo,
 
+    /** Ctrl+Home — 뷰포트 전용 첫 페이지 전환(D6=A, command 비생성) 후 소비. */
+    JumpFirstPage,
+
+    /** Ctrl+End — 뷰포트 전용 마지막 페이지 전환(D6=A, command 비생성) 후 소비. */
+    JumpLastPage,
+
     /**
-     * 문서 편집 상태에서 Undo/Redo 로 귀착하지 않는 **모든** Ctrl 조합 — 소비만 하고 dispatch 0
-     * (no-op swallow).
+     * 문서 편집 상태에서 Undo/Redo/JumpFirstPage/JumpLastPage 로 귀착하지 않는 **모든** Ctrl
+     * 조합 — 소비만 하고 dispatch 0(no-op swallow).
      *
      * transform 활성 / Ctrl+Shift+Z / held repeat 뿐 아니라, 그 외 비단축키 Ctrl 조합
-     * (Ctrl+편집 Backspace/Delete/방향키/Home/End 등 + Ctrl+A/C/V/X)의 no-op swallow 를 포함한다.
+     * (Ctrl+편집 Backspace/Delete/방향키 등 + Ctrl+A/C/V/X)의 no-op swallow 를 포함한다.
      * 소비(true)로 focus 자손 BasicTextField 의 InputConnection 도달을 차단하여 진짜 no-op 을 보장한다.
      */
     Consume,
@@ -1918,30 +2003,33 @@ internal enum class CtrlShortcutAction {
 }
 
 /**
- * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩).
+ * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩) / Ctrl+Home =
+ * 첫 페이지 전환 / Ctrl+End = 마지막 페이지 전환(AC5, D6=A — 뷰포트 전용, command 비생성).
  *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 focus 를 쥔 상태) **모든** Ctrl
  * 조합을 [CtrlShortcutAction.PassThrough] 한다(다른 게이트보다 우선). false(문서 편집 상태)
- * 인 한 이 함수는 결코 pass-through 를 반환하지 않으며, 다음 세 게이트는 Undo/Redo 대신
- * [CtrlShortcutAction.Consume] 을 반환하여 단축키를 소비만 하고 dispatch 하지 않는다. 소비(true)
- * 는 focus 를 쥔 invisible BasicTextField 의 내장 undo/redo KeyMapping 이 유령 버퍼로 새는 것을
- * 함께 차단한다.
+ * 인 한 이 함수는 결코 pass-through 를 반환하지 않으며, 다음 세 게이트는 Undo/Redo/
+ * JumpFirstPage/JumpLastPage 대신 [CtrlShortcutAction.Consume] 을 반환하여 단축키를 소비만
+ * 하고 dispatch 하지 않는다. 소비(true) 는 focus 를 쥔 invisible BasicTextField 의 내장
+ * undo/redo KeyMapping 이 유령 버퍼로 새는 것을 함께 차단한다.
  *
  * - **transform 활성**: element transform(MOVING/RESIZING/ROTATING) drag 중 document 를 교체하면
  *   release 시 stale ephemeral 이 잘못 커밋될 수 있으므로 소비만 한다.
- * - **Ctrl+Shift+Z (shiftPressed)**: Redo 단축키는 Ctrl+Y 단일 바인딩이므로 Ctrl+Shift+Z 는
- *   Undo/Redo 어느 쪽으로도 귀착시키지 않고 무동작 소비한다.
- * - **held repeat (isRepeat)**: key-repeat 로 반복 도달하는 KeyDown 은 hold 당 단일 undo/redo 를
- *   위해 첫 누름(repeatCount==0) 이후를 소비만 한다.
+ * - **Ctrl+Shift+Z/Home/End (shiftPressed)**: Redo 단축키는 Ctrl+Y 단일 바인딩이므로 Ctrl+Shift+Z
+ *   는 Undo/Redo 어느 쪽으로도 귀착시키지 않고 무동작 소비한다. Ctrl+Shift+Home/End 도 선택 확장
+ *   관례이나 미지원이라 동형으로 무동작 소비한다.
+ * - **held repeat (isRepeat)**: key-repeat 로 반복 도달하는 KeyDown 은 hold 당 단일 undo/redo/
+ *   페이지 전환을 위해 첫 누름(repeatCount==0) 이후를 소비만 한다 — First/Last 는 멱등이라 hold
+ *   반복이 무의미하다.
  *
- * Z/Y 가 아닌 **모든** Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키/Home/End 등 + Ctrl+A/C/V/X)은
+ * Z/Y/Home/End 가 아닌 **모든** Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키 등 + Ctrl+A/C/V/X)은
  * 문서 편집 상태에서 [CtrlShortcutAction.Consume] 로 no-op swallow 한다 — `editableFieldFocused =
  * false` 인 한 이 함수는 결코 미처리(pass-through)를 반환하지 않으므로, 소비하는 조상 Box 아래
  * focus 자손 BasicTextField 로 Ctrl 조합이 새어 하위 편집을 유발하지 않는다. Ctrl 누수 방지
  * 계약은 문서 편집 상태로 한정된다.
  *
  * @param key 입력된 키 (Ctrl 이 눌린 상태에서만 호출됨).
- * @param shiftPressed Shift modifier 동시 눌림 여부 (Ctrl+Shift+Z 무동작 게이트 입력).
+ * @param shiftPressed Shift modifier 동시 눌림 여부 (Ctrl+Shift+Z/Home/End 무동작 게이트 입력).
  * @param transformActive element 조작 drag 진행 중 여부.
  * @param isRepeat key-repeat 로 반복 발화된 KeyDown 여부 (repeatCount>0).
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가 — 참이면 전 Ctrl
@@ -1968,7 +2056,22 @@ internal fun resolveCtrlShortcut(
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.Redo
         }
-        // Z/Y 를 제외한 모든 Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키/Home/End 등 + Ctrl+A/C/V/X)은
+        // Ctrl+Home/End — 뷰포트 전용 첫/마지막 페이지 전환(AC5, D6=A). Z/Y 와 동일 보수 정책:
+        //   Shift/transform/repeat 게이트는 Consume(무동작 소비), First/Last 는 hold 반복이
+        //   무의미하므로 isRepeat 도 Consume 한다.
+        Key.MoveHome -> when {
+            shiftPressed -> CtrlShortcutAction.Consume
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.JumpFirstPage
+        }
+        Key.MoveEnd -> when {
+            shiftPressed -> CtrlShortcutAction.Consume
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.JumpLastPage
+        }
+        // Z/Y/Home/End 를 제외한 모든 Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키 등 + Ctrl+A/C/V/X)은
         // no-op swallow — 조상 Box 가 소비하여 focus 자손 BasicTextField 에 도달 0 → 진짜 no-op.
         else -> CtrlShortcutAction.Consume
     }

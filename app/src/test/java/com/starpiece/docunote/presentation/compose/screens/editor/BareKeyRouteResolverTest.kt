@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.presentation.compose.editor.BareKeyRoute
+import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
 import com.starpiece.docunote.presentation.compose.editor.resolveBareKeyRoute
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,12 +42,16 @@ import org.robolectric.annotation.Config
  * | **BK-5** | 방향키 4종 | [BareKeyRoute.Handle] ([EditorCommand.MoveCursor] + 방향/granularity 매핑) |
  * | **BK-6** | Modifier 단독 (utf16CodePoint=0) | [BareKeyRoute.PassThrough] |
  * | **BK-7** | pre-composed 한글 codePoint (0x80+, 예 '가'=0xAC00) | [BareKeyRoute.PassThrough] |
+ * | **BK-9** | Page Up | [BareKeyRoute.PageNavigate]([PageNavRequest.PREVIOUS_PAGE]) (AC5, D6=A) |
+ * | **BK-10** | Page Down | [BareKeyRoute.PageNavigate]([PageNavRequest.NEXT_PAGE]) (AC5, D6=A) |
+ * | **BK-11** | bare Home / End (범위 외) | [BareKeyRoute.PassThrough] — 전통 커서 이동 의미가 D5 확정 문면 밖 |
  *
  * # 검증 시나리오 — `editableFieldFocused = true` (D2, 신설)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
  * | **BK-8** | 대표 키 5종(Backspace/Delete/DirectionLeft/Enter/문자) | 전건 [BareKeyRoute.PassThrough] — `false` 축과 동일 매핑 무관하게 항상 위임 |
+ * | **BK-12** | Page Down (`editableFieldFocused = true`) | [BareKeyRoute.PassThrough] — 다른 축과 동일하게 편집형 focus 가 우선 |
  *
  * # pre-fix RED 프로토콜 (관측된 RED 확보 — `false` 축)
  *
@@ -189,5 +194,39 @@ class BareKeyRouteResolverTest : BaseTest() {
             assertThat(resolveBareKeyRoute(key, utf16CodePoint = 0x41, editableFieldFocused = true))
                 .isEqualTo(BareKeyRoute.PassThrough)
         }
+    }
+
+    /** BK-9: Page Up → PageNavigate(PREVIOUS_PAGE) (AC5, D6=A — 뷰포트 전용, command 비생성). */
+    @Test
+    fun BK9_pageUp_pageNavigatePreviousPage() {
+        assertThat(resolveBareKeyRoute(Key.PageUp, utf16CodePoint = 0, editableFieldFocused = false))
+            .isEqualTo(BareKeyRoute.PageNavigate(PageNavRequest.PREVIOUS_PAGE))
+    }
+
+    /** BK-10: Page Down → PageNavigate(NEXT_PAGE). */
+    @Test
+    fun BK10_pageDown_pageNavigateNextPage() {
+        assertThat(resolveBareKeyRoute(Key.PageDown, utf16CodePoint = 0, editableFieldFocused = false))
+            .isEqualTo(BareKeyRoute.PageNavigate(PageNavRequest.NEXT_PAGE))
+    }
+
+    /**
+     * BK-11: bare Home/End 는 범위 외 — 전통 의미(줄 시작/끝 커서 이동)가 D5 확정 문면(Page
+     * Up/Down·**Ctrl**+Home/End) 밖이라 else 분기로 위임된다. 페이지 전환 방향의 Home/End 는
+     * `resolveCtrlShortcut` 의 Ctrl 조합에서만 성립한다.
+     */
+    @Test
+    fun BK11_bareHomeEnd_outOfScope_passThrough() {
+        assertThat(resolveBareKeyRoute(Key.MoveHome, utf16CodePoint = 0, editableFieldFocused = false))
+            .isEqualTo(BareKeyRoute.PassThrough)
+        assertThat(resolveBareKeyRoute(Key.MoveEnd, utf16CodePoint = 0, editableFieldFocused = false))
+            .isEqualTo(BareKeyRoute.PassThrough)
+    }
+
+    /** BK-12: `editableFieldFocused = true` 의 Page Down — 다른 축과 동형으로 PassThrough. */
+    @Test
+    fun BK12_editableFieldFocused_pageDown_passThrough() {
+        assertThat(resolveBareKeyRoute(Key.PageDown, utf16CodePoint = 0, editableFieldFocused = true))
+            .isEqualTo(BareKeyRoute.PassThrough)
     }
 }
