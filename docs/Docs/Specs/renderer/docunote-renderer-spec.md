@@ -1645,7 +1645,7 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 |------|-----------|
 | RenderingPipeline 인터페이스 / 구현 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt` |
 | PageViewport (data class — `page` / `pageTopContentPx` 필드) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt` |
-| ViewportCalculator 인터페이스 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx`) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt` |
+| ViewportCalculator 인터페이스 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform`) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt` |
 | InputCoordinateResolver 인터페이스 (`contentPixelToPageLocalEMU`) + PageLocalHit | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt` |
 | ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver 구현체) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt` |
 | TextRenderer | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt` |
