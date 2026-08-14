@@ -218,6 +218,16 @@ class EditorViewModel(
  autoSave.start(viewModelScope)
  }
 
+ /**
+ * 최근 [installDocument] 로 설치된 sourceKey — Activity 재생성 되감기 차단 가드.
+ *
+ * Activity 재생성(외장 키보드 연결/해제 등)은 NavBackStackEntry ViewModelStore 에서
+ * 생존하는 본 ViewModel 을 그대로 두고 composition 만 재구성한다. 재구성된 host 가 디스크를
+ * 다시 읽어 같은 sourceKey 로 [installDocument] 를 재호출하면, 세션 중 미저장 편집분이 디스크
+ * 구 상태로 덮어써지는 유실 경로가 된다 — 본 필드는 그 재호출을 no-op 으로 만든다.
+ */
+ private var installedSourceKey: String? = null
+
  private val _lastOutcome = MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success)
  /**
  * 직전 dispatch 의 [ExecutionOutcome] — 사용자 피드백 / 토스트 / 로깅.
@@ -509,6 +519,31 @@ class EditorViewModel(
  _pendingFormat.value = null
  // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
  sampleUndoAvailability()
+ }
+
+ /**
+ * 외부 문서 install — 같은 [sourceKey] 로의 재호출은 no-op.
+ *
+ * Activity 재생성으로 composition 이 재구성되어도, 이미 설치된 것과 동일한 [sourceKey] 로의
+ * 재호출은 [setDocument] 를 건너뛴다 — 생존한 본 ViewModel 이 보유한 세션 중 미저장 편집분을
+ * 디스크에서 다시 읽은 구 상태로 덮어쓰지 않기 위해서다 (Activity 재생성 되감기 차단).
+ * 상이한 [sourceKey] (다른 문서로의 전환) 는 정상 설치된다.
+ *
+ * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`).
+ * @param document 설치할 [Document] 인스턴스.
+ * @param cursor 설치 직후 [Cursor].
+ * @param selection 설치 직후 [Selection].
+ * @return 설치를 실제로 수행했으면 `true`, 이미 같은 [sourceKey] 로 설치돼 no-op 이었으면
+ *   `false` — 호출자는 반환값과 무관하게 [document] (VM 의 현재 문서 [StateFlow]) 를
+ *   기준으로 후속 처리해야 한다.
+ */
+ fun installDocument(sourceKey: String, document: Document, cursor: Cursor, selection: Selection): Boolean {
+ if (installedSourceKey == sourceKey) return false
+ installedSourceKey = sourceKey
+ setDocument(document, cursor, selection)
+ // 로드본 = 저장된 상태로 dirty 초기화 — 로드 직후의 불필요한 재저장을 근본에서 차단한다.
+ autoSave.markInstalled()
+ return true
  }
 
  // ========================================

@@ -180,7 +180,11 @@ private fun EditorContent(
         parameters = { parametersOf(editorDeps, item.id) }
     )
 
-    // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 (load 직후 documentVersion = 0 보장)
+    // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 — installDocument 의 멱등 가드가
+    //    Activity 재생성으로 인한 재호출(같은 item.id)을 no-op 으로 흡수한다(F6). 반환값과
+    //    무관하게 후속 calculateLayout 은 VM 의 현재 문서를 기준으로 한다 — no-op 인 경우
+    //    (재생성) 신규 scope 의 layoutEngine 이 디스크 구 문서가 아니라 VM 이 보유한 신 문서로
+    //    초기 레이아웃을 잡도록 하기 위해서다.
     DisposableEffect(editorViewModel, document) {
         val firstPage = document.pages.first()
         val firstPermanentPage =
@@ -193,8 +197,8 @@ private fun EditorContent(
             charOffset = 0
         )
         val initialSelection = Selection.collapsed(initialCursor)
-        editorViewModel.setDocument(document, initialCursor, initialSelection)
-        editorDeps.layoutEngine.calculateLayout(document)
+        editorViewModel.installDocument(item.id, document, initialCursor, initialSelection)
+        editorDeps.layoutEngine.calculateLayout(editorViewModel.document.value)
         onDispose { /* no-op */ }
     }
 
