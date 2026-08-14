@@ -255,6 +255,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   hub 로 위임 (이미지 crop 편집 진입 보조 경로).
  * @param onSelectedElementDismiss context menu 비-삭제 닫기 (외부 tap 등) hub callback.
  *   EditorScreen 의 닫기 hub 로 위임.
+ * @param pageJumpRequest 사이드바 등 외부에서 하향하는 페이지 전환 단발 요청 (null = 요청 없음).
+ *   non-null 시 대상 페이지를 viewport 세로 중앙에 배치([ViewportCalculator.computePageJumpTransform])
+ *   하고 [onPageJumpHandled] 로 소비를 통지한다 — transform 소유는 본 Composable 이 계속 보유한다
+ *   (요청 State 하향 + 처리 콜백 상향 프로토콜, [selectedElementContextMenuRequest] 와 동형).
+ * @param onPageJumpHandled [pageJumpRequest] 소비 완료 통지 callback. 호출자가 요청 state 를
+ *   null 로 clear 하는 데 사용한다. default `{}`.
+ * @param onCurrentPageChanged 뷰포트 세로 중앙점을 포함하는 페이지가 바뀔 때만 발화하는 상향
+ *   통지 callback (파생값 변화 기반 — pan 프레임마다 발화하지 않는다). default `{}`.
  * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
  *   null 시 [ShapeLayer] 진입 0.
  * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
@@ -301,6 +309,9 @@ fun EditorCanvas(
     onSelectedElementDelete: () -> Unit = {},
     onSelectedElementCrop: () -> Unit = {},
     onSelectedElementDismiss: () -> Unit = {},
+    pageJumpRequest: PageId? = null,
+    onPageJumpHandled: () -> Unit = {},
+    onCurrentPageChanged: (PageId) -> Unit = {},
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
     modifier: Modifier = Modifier
@@ -498,6 +509,71 @@ fun EditorCanvas(
             viewportSize = viewportSize,
             dpi = dpi
         )
+    }
+
+    // currentPage 파생 — D4=A: 뷰포트 세로 중앙점을 포함하는 페이지 (viewportPages 기반).
+    //   파생 위치는 이 지점 단일 (다른 곳의 재유도는 SSoT 이중화이므로 금지). 중앙점의 content Y
+    //   산출은 domain 역변환 (TransformState.screenToContent) 을 재사용한다 — 산식을 손으로
+    //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
+    //   scale 무관이나, 이 값 자체를 재유도하지 않고 순수 inverse 호출로 얻는다.
+    //   포함 판정에 페이지 높이가 불필요한 이유: 가시 페이지는 연속이고 중앙점은 viewport 안이므로
+    //   포함 페이지 = "pageTopContentPx ≤ centerY 인 마지막 가시 페이지" 로 닫힌다. 중앙점이 첫
+    //   가시 페이지 top 보다 위인 퇴화(짧은 문서 세로 중앙 수렴 상태)는 `?: first()` 로 첫 가시
+    //   페이지 귀속.
+    val currentVisiblePageId: PageId? = remember(viewportPages, transformState, viewportSize) {
+        if (viewportPages.isEmpty()) null
+        else {
+            val pivot = ViewportPivot.center(viewportSize)
+            val (_, centerContentY) = transformState.screenToContent(
+                screenX = pivot.x,
+                screenY = pivot.y,
+                transformOriginX = pivot.x,
+                transformOriginY = pivot.y
+            )
+            (viewportPages.lastOrNull { it.pageTopContentPx <= centerContentY }
+                ?: viewportPages.first()).page.id
+        }
+    }
+    // 변화 기반 상향 통지 — 페이지 경계 교차 시에만 발화 (keyed LaunchedEffect). pan 프레임마다
+    //   EditorScreen (3단 레이아웃 조상) 재구성을 유발하지 않는다 (120Hz 목표 보존).
+    LaunchedEffect(currentVisiblePageId) {
+        currentVisiblePageId?.let(onCurrentPageChanged)
+    }
+
+    // 사이드바 → 뷰포트 하향 요청 소비 — 페이지 점프 (D2=A 단발 요청 이벤트, D3=B 세로 중앙 배치).
+    //   요청 State 하향 + 처리 콜백 상향 프로토콜 (selectedElementContextMenuRequest 동형).
+    //   측정 게이트: viewportSize 가 아직 0(width 또는 height)이면 보류한다(clear 하지 않음) —
+    //   CenterTriggerDecision.shouldCenter 와 동일 측정 조건(width>0 && height>0)을 공유한다.
+    //   viewportSize 는 State 이므로 측정 완료 시 key 재발화로 자동 재시도한다 — snapshotFlow
+    //   불요(본 effect 는 key 재시작형이라 stale 이 원천 불가).
+    //   R4/R5 base 분기: userHasTransformed 가 아직 false(초기 가로 중앙 center 미적용)면
+    //   computeInitialTransform 을 기준 transform 으로 먼저 산출해 점프 offsetY 만 덮어쓴다 —
+    //   center write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(D5=A 로 첫 렌더 직후 키
+    //   입력이 가능해져 발생 확률이 상향됨) 초기 가로 중앙 정렬이 소실되지 않는다. center 적용
+    //   후에도 이 분기는 동일 초기값을 재산출해 무해(멱등).
+    LaunchedEffect(pageJumpRequest, viewportSize) {
+        val request = pageJumpRequest ?: return@LaunchedEffect
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
+        val base = if (userHasTransformed) {
+            transformState
+        } else {
+            currentViewportCalculator.computeInitialTransform(
+                document = currentDocument,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+        }
+        transformState = currentViewportCalculator.computePageJumpTransform(
+            document = currentDocument,
+            targetPageId = request,
+            currentTransform = base,
+            viewportSize = viewportSize,
+            dpi = currentDpi
+        )
+        // 방침 6 — 사용자 변형과 동급 (C12). center write 는 콜백(onViewportTransform) 미경유
+        //   직접 set 이므로 self-trip 이 없다 — 점프는 gesture 경로가 아니다.
+        userHasTransformed = true
+        onPageJumpHandled()
     }
 
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged).

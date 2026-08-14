@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanelTestTags
+import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

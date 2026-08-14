@@ -10,8 +10,7 @@ import androidx.compose.ui.test.swipe
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
-import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanelTestTags
-import org.junit.Ignore
+import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,10 +47,12 @@ import org.robolectric.annotation.Config
  *
  * # pre-fix RED 재현 절차 (DP8)
  *
- * 이 클래스는 **현재(수리 전) HEAD 에서 이미 RED** 다(Stage 1 실측 — leg 0 실측 root Y =
- * **-1420.0**(GREEN, 기대와 일치) → leg 1 실측 root Y = **-1420.0**(leg 0 과 완전 동일 = 이동
- * 0, FAIL) vs 기대(점프 후) root Y = **-678.0**). Stage 4(D2=A 사이드바 채널 결선)가 착수되면
- * GREEN 으로 전환된다. Stage 4 이후 누군가 `EditorScreen.kt` 의
+ * Stage 1 최초 실측(leg 0 root Y = -1420.0(GREEN) → leg 1 root Y = -1420.0(leg 0 과 완전 동일 =
+ * 이동 0, FAIL) vs 기대(점프 후) root Y = -678.0)에 이어, **Stage 4 착수 직전 `@Ignore` 해제 전
+ * 동일 HEAD(Stage 3 커밋 상태)에서 재실측해 동일 RED 를 재확인했다**(leg 1 실측 root Y =
+ * -1420.0 = leg 0 과 완전 동일, 기대 -678.0, `AssertionErrorWithFacts` at
+ * `SidebarPageJumpGuardTest.kt:125` — Stage 1 수치와 완전 일치). Stage 4(D2=A 사이드바 채널
+ * 결선) 커밋으로 GREEN 전환된다. Stage 4 이후 누군가 `EditorScreen.kt` 의
  * `PageThumbnailPanel(onPageSelected = ...)` 결선을 다시 no-op(`Log.d` 만 호출)으로 되돌리면,
  * 이 클래스 재실행 시 leg 1 의 실측 root Y 가 leg 0 종료 위치(clamp 최하단)에서 전혀 변하지
  * 않는 동일 RED 로 재현된다.
@@ -65,7 +66,6 @@ class SidebarPageJumpGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    @Ignore("DOCUNOTE-228 pre-fix RED — Stage 4 활성화 (D2=A 사이드바 채널 결선)")
     @Test
     fun `사이드바 클릭이 점프하고 직후 pan 이 위치를 유지한다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 3)

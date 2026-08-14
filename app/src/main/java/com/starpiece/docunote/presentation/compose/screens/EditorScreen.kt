@@ -86,7 +86,7 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
-import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
+import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
@@ -423,6 +423,35 @@ fun EditorScreen(
     val documentVersion by editorViewModel.documentVersion.collectAsState()
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
+
+    // ============================================================================
+    // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) — 요청 State 하향 + handled/currentPage 콜백 상향.
+    //   transform 소유는 EditorCanvas 가 계속 보유 (renderer Spec §12.1 계약 유지) — 여기 두 state
+    //   는 "요청됨" / "현재 보이는 페이지" 만 들고, transform 자체를 계산·저장하지 않는다.
+    //
+    //   pageJumpRequest: 사이드바 탭 또는 키보드 페이지 네비게이션이 설정한 단발 요청. null = 요청
+    //     없음. EditorCanvas 가 소비 후 onPageJumpHandled 로 null clear 를 위임한다.
+    //   currentPageId: EditorCanvas 내부 단일 지점(뷰포트 세로 중앙점 포함 페이지)에서 파생돼
+    //     onCurrentPageChanged 로 상향 통지되는 값 — DocumentViewState 폐기(D4=A) 이후 currentPage
+    //     SSoT 는 이 state 하나다.
+    // ============================================================================
+    var pageJumpRequest by remember { mutableStateOf<PageId?>(null) }
+    var currentPageId by remember { mutableStateOf<PageId?>(null) }
+
+    // 문서 전환 시 채널 리셋 (방어) — 이전 문서의 요청/현재페이지가 새 문서로 새어들지 않는다.
+    LaunchedEffect(document.id) {
+        pageJumpRequest = null
+        currentPageId = null
+    }
+
+    // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치. EphemeralPage 포함 평탄 인덱스는
+    //   문서 성장으로 재배열될 수 있으나, 채널 어휘 자체는 PageId 로 고정돼 있어(§2.4.1) 이 사상은
+    //   패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다. currentPageId 미상향(최초 진입) 또는
+    //   문서에서 사라진 경우 1페이지로 폴백.
+    val currentPageIndex = remember(document, currentPageId) {
+        val idx = currentPageId?.let { id -> document.pages.indexOfFirst { it.id == id } } ?: -1
+        if (idx >= 0) idx + 1 else 1
+    }
 
     // HandwritingViewModel 주입.
     //   ViewModelModule 에 등록된 viewModel { (editorViewModel) -> HandwritingViewModel(...) }
@@ -976,24 +1005,17 @@ fun EditorScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                // 좌측: 페이지 썸네일 패널 (navigateToPage 결선은 현재 미구현)
+                // 좌측: 페이지 썸네일 패널 — currentPage 는 EditorCanvas 파생값(D4=A)을
+                //   currentPageId 상향 통지 → 사상(위 currentPageIndex)을 거쳐 live 로 받는다.
+                //   선택 시 pageJumpRequest 하향 — 인덱스 → PageId 사상은 여기 단일 위치(C13).
                 PageThumbnailPanel(
                     modifier = Modifier
                         .width(120.dp)
                         .fillMaxHeight(),
-                    documentState = remember(document, documentVersion) {
-                        com.starpiece.docunote.application.viewstate.DocumentViewState(
-                            currentPage = 1,
-                            totalPages = document.pages.size.coerceAtLeast(1)
-                        )
-                    },
-                    onPageSelected = { _ ->
-                        if (BuildConfig.DEBUG) {
-                            Log.d(
-                                "EditorScreen",
-                                "navigateToPage: 향후 구현 영역"
-                            )
-                        }
+                    currentPage = currentPageIndex,
+                    totalPages = document.pages.size.coerceAtLeast(1),
+                    onPageSelected = { pageNumber ->
+                        document.pages.getOrNull(pageNumber - 1)?.id?.let { pageJumpRequest = it }
                     }
                 )
 
@@ -1097,6 +1119,12 @@ fun EditorScreen(
                     onSelectedElementDelete = onSelectedElementDelete,
                     onSelectedElementCrop = onSelectedElementCrop,
                     onSelectedElementDismiss = onSelectedElementDismiss,
+                    // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) 결선 — 위 pageJumpRequest/currentPageId
+                    //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
+                    //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
+                    pageJumpRequest = pageJumpRequest,
+                    onPageJumpHandled = { pageJumpRequest = null },
+                    onCurrentPageChanged = { currentPageId = it },
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
                     modifier = Modifier
