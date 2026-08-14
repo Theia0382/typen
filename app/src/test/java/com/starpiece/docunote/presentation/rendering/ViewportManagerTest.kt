@@ -600,6 +600,114 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // T5 (DOCUNOTE-228) — 3+페이지 clamp 산식 봉인 보강.
+    //
+    // 기존 2페이지 fixture (buildTwoPagePortraitA4Document) 커버리지 공백 해소 — 3페이지에서도
+    // maxOffsetY 산식이 scale 0.5/1.0/2.0 전 구간에서 동일하게 성립하고, degeneracy band(§2.3.4)
+    // 도 2페이지와 동형으로 안전 수렴함을 봉인한다. **pre-fix GREEN 이 정상** — 산식 자체는
+    // 정상이고(Investigation 방침 8), 이 절은 stale document 가드가 아니라 산식 커버리지 보강이다.
+    // ==============================
+
+    /**
+     * T5-Y-threepage-scale-half — 3페이지 A4, scale=0.5 에서 maxOffsetY 손계산 리터럴 봉인.
+     *
+     * cumulative(3×A4, dpi 160) = 5612.598 px. viewport 2000×1000, Py=500.
+     * maxOffsetY = cumulative − (viewportH − Py·(1−scale))/scale
+     *            = 5612.598 − (1000 − 500·0.5)/0.5 = 5612.598 − 1500 = 4112.598.
+     */
+    @Test
+    fun `constrainTransform maxOffsetY threepage scale half`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
+            document,
+            CoordinateSystem.DEFAULT_DPI
+        )
+        val expectedMaxOffsetY = 4112.598f
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(cumulativeHeightPx - 5612.598f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+    }
+
+    /**
+     * T5-Y-threepage-scale-one — 3페이지 A4, scale=1.0(pivot 항 소거) 에서 maxOffsetY 손계산
+     * 리터럴 봉인.
+     *
+     * maxOffsetY = cumulative − viewportH = 5612.598 − 1000 = 4612.598 (pivot 항 0).
+     */
+    @Test
+    fun `constrainTransform maxOffsetY threepage scale one`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val expectedMaxOffsetY = 4612.598f
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+    }
+
+    /**
+     * T5-Y-threepage-scale-two — 3페이지 A4, scale=2.0(확대) 에서 maxOffsetY 손계산 리터럴 봉인.
+     *
+     * Py=500. maxOffsetY = cumulative − (viewportH − Py·(1−scale))/scale
+     *                    = 5612.598 − (1000 − 500·(−1))/2 = 5612.598 − 750 = 4862.598.
+     */
+    @Test
+    fun `constrainTransform maxOffsetY threepage scale two`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val expectedMaxOffsetY = 4862.598f
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+    }
+
+    /**
+     * T5-Y-threepage-degeneracy — 3페이지 A4, degeneracy band(`viewportH ≤ cumulative <
+     * viewportH/scale`) 경계에서 세로 중앙 안전 수렴을 봉인(2페이지 `constrainTransform converges
+     * to vertical center at min scale degenerate band multipage` 와 동형, 3페이지로 커버리지
+     * 확장).
+     *
+     * viewport 2000×2000(Py=1000), scale=0.25: minOffsetY = Py·(1−scale)/scale = 3000,
+     * maxOffsetY = cumulative − (viewportH − Py·0.75)/scale = 5612.598 − (2000−750)/0.25 =
+     * 5612.598 − 5000 = 612.598 → minOffsetY(3000) > maxOffsetY(612.598) = degenerate.
+     * 세로 중앙 수렴값 = (firstPageHeightPx − viewportH)/2 = (1870.866 − 2000)/2 = −64.567.
+     */
+    @Test
+    fun `constrainTransform converges to vertical center at degenerate band threepage`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 2000)
+        val expectedCenterY = -64.567f
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetY - expectedCenterY)).isLessThan(0.01f)
+    }
+
+    // ==============================
     // computeCumulativeContentHeightPx Tests
     // ==============================
 
@@ -1189,6 +1297,41 @@ class ViewportManagerTest : BaseTest() {
         return Document(
             id = DocumentId.generate(),
             pages = listOf(buildPage(), buildPage()),
+            metadata = null
+        )
+    }
+
+    /**
+     * A4 portrait 3 PermanentPage Document 빌드 helper — T5(DOCUNOTE-228) 3+페이지 clamp 커버리지
+     * 보강 전용([buildTwoPagePortraitA4Document] 동형, 페이지 수만 3).
+     */
+    private fun buildThreePagePortraitA4Document(): Document {
+        fun buildPage(): PermanentPage {
+            val run = Run(
+                id = RunId.generate(),
+                text = "",
+                format = SimpleTextFormat().toTextFormat()
+            )
+            val paragraph = Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(run)
+            )
+            val flow = TextFlow(paragraphs = listOf(paragraph))
+            return PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(
+                    pageSize = PageSize.A4,
+                    margins = PageMargins.DEFAULT_40MM
+                ),
+                overlays = emptyList(),
+                flow = flow,
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(
+            id = DocumentId.generate(),
+            pages = listOf(buildPage(), buildPage(), buildPage()),
             metadata = null
         )
     }

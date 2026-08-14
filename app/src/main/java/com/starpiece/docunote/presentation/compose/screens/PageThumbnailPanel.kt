@@ -12,6 +12,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.application.viewstate.DocumentViewState
@@ -65,7 +68,7 @@ fun PageThumbnailPanel(
     // LazyColumn with key() for optimized item recomposition
     LazyColumn(
         state = listState,
-        modifier = modifier
+        modifier = modifier.testTag(PageThumbnailPanelTestTags.PANEL)
     ) {
         itemsIndexed(
             items = (1..documentState.totalPages).toList(),
@@ -74,10 +77,27 @@ fun PageThumbnailPanel(
             ThumbnailItem(
                 pageNumber = pageNumber,
                 isSelected = pageNumber == documentState.currentPage,
-                onClick = { onPageSelected(pageNumber) }
+                onClick = { onPageSelected(pageNumber) },
+                modifier = Modifier
+                    .testTag(PageThumbnailPanelTestTags.ITEM_PREFIX + pageNumber)
+                    .semantics { selected = (pageNumber == documentState.currentPage) }
             )
         }
     }
+}
+
+/**
+ * [PageThumbnailPanel] / [ThumbnailItem] 실노드 식별을 위한 테스트 전용 태그.
+ *
+ * 프로덕션 동작·레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag] 는
+ * semantics 메타데이터만 부여).
+ */
+object PageThumbnailPanelTestTags {
+    /** 패널 [LazyColumn] 자체의 태그. */
+    const val PANEL: String = "page_thumbnail_panel"
+
+    /** 개별 항목 태그 접두 — `ITEM_PREFIX + pageNumber` (1-based). */
+    const val ITEM_PREFIX: String = "page_thumbnail_item_"
 }
 
 // Preview - Single Page

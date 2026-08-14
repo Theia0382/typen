@@ -1,0 +1,318 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.di.dataModule
+import com.starpiece.docunote.di.domainModule
+import com.starpiece.docunote.di.presentationModule
+import com.starpiece.docunote.di.viewModelModule
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanelTestTags
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.core.qualifier.named
+import org.koin.dsl.module
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * DOCUNOTE-228 페이지 네비게이션 가드(T1/T2/T4) 공용 하네스 — 실 [EditorScreenHost] 조립 +
+ * N-페이지 fixture + viewport 기하 측정을 한 곳에 모은다(DRY, [EditorInsetSingleCountGuardTest]
+ * 조립 경계 동형 재사용).
+ *
+ * # 조립 경계
+ *
+ * 실 `dataModule`/`domainModule`/`presentationModule`/`viewModelModule` 을 그대로 싣고,
+ * 호스트가 `GlobalContext` 에서 직접 resolve 하는 경계 심볼만 fake 로 대체한다
+ * ([LibraryRepository] / [FileManager] / [DocumentSerializer] / `applicationScope`).
+ * `EditorDependencies`·[EditorViewModel] 등 editor 내부 그래프는 전부 실물이다.
+ *
+ * # 페이지 기하 — scale=1.0 고정 전제
+ *
+ * 각 페이지는 width=[PAGE_WIDTH_PX](400px)/height=[PAGE_HEIGHT_PX](900px, dpi=[DPI] 기준)로
+ * 고정한다. `TransformState.computeFitScale` 은 `min(raw, DEFAULT_SCALE=1.0)` 상한을 씌우므로,
+ * 실측 viewport 가 두 축 모두에서 `pageExtentPx <= 0.92 * viewportExtentPx` (MARGIN_FACTOR)
+ * 를 만족하기만 하면 fitScale 은 항상 정확히 1.0 이다 — 각 테스트가 [assertFitScaleIsOne] 으로
+ * 그 전제를 스스로 검증(단언)한다. scale=1.0 이면 center-pivot 보정항 `P·(1−scale)/scale` 이
+ * 0 이 되어, [ViewportManager.constrainTransform] 의 pan 경계 산식이
+ * `[0, cumulativeContentHeightPx − viewportHeightPx]` 로 단순화된다 — 이 단순화가 본 하네스가
+ * 제공하는 모든 손계산 리터럴 산식의 공통 전제다(R8 — 프로덕션 clamp/jump 함수를 호출해
+ * 기대값을 산출하지 않는다).
+ *
+ * # viewport 기하 측정
+ *
+ * [measureViewportRect] 는 [EditorInsetSingleCountGuardTest] 와 동일하게 형제 노드
+ * bounds(패널 [PageThumbnailPanelTestTags.PANEL] 태그 + ToolbarPanel 의 `Role.Tab` 노드)로
+ * viewport rect 를 실측한다 — TopAppBar 높이·WindowInsets 기본값 등 환경 상수를 가정하지 않는다.
+ */
+internal object PageNavigationGuardHarness {
+
+    const val ITEM_ID: String = "00000000-0000-4000-8000-000000000228"
+
+    /** mdpi(density=1.0) 기준 dpi — [com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi]. */
+    const val DPI: Float = 160f
+
+    /** 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem] 환산과 동형. */
+    private const val EMU_PER_PX: Long = 5_715L
+
+    const val PAGE_WIDTH_PX: Float = 400f
+    const val PAGE_HEIGHT_PX: Float = 900f
+
+    private val pageSettings = PageSettings(
+        pageSize = PageSize(
+            widthEmu = PAGE_WIDTH_PX.toLong() * EMU_PER_PX,
+            heightEmu = PAGE_HEIGHT_PX.toLong() * EMU_PER_PX
+        ),
+        margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+    )
+
+    private val emptyDocPage = Document.createEmpty().pages.first() as PermanentPage
+    private val baseParagraphFormat = emptyDocPage.flow.paragraphs.first().format
+    private val baseRunFormat = emptyDocPage.flow.paragraphs.first().runs.first().format
+
+    private fun paragraph(text: String): Paragraph = Paragraph(
+        id = ParagraphId.generate(),
+        format = baseParagraphFormat,
+        runs = listOf(Run(id = RunId.generate(), text = text, format = baseRunFormat))
+    )
+
+    private fun page(vararg paragraphs: Paragraph): PermanentPage = PermanentPage(
+        id = PageId.generate(),
+        pageSettings = pageSettings,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs.toList()),
+        ephemeralPageIds = emptyList()
+    )
+
+    /** N 개 단일-단락 [PermanentPage] 로 구성된 정적 N-페이지 문서 — 성장 불필요 시나리오(T2). */
+    fun buildStaticDocument(pageCount: Int): Document {
+        val pages = (1..pageCount).map { page(paragraph("page$it")) }
+        return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+    }
+
+    /**
+     * 2-페이지 문서 + 성장 [Cursor] — [com.starpiece.docunote.domain.editor.EditorCommand.SplitPageAtCursor]
+     * 1 회 dispatch 로 3-페이지로 성장한다(R17 fallback B — 텍스트 측정 비의존, pointerInput 4-key 불변).
+     *
+     * page1 은 2 개 단락(`P1A`/`P1B`)을 가지며 [growthCursor] 를 `P1A` 끝(paragraph 경계, `charOffset
+     * == paragraphLength`)에 둔다 — `executeSplitPageAtCursor` 의 "paragraph 끝" 분기가
+     * `splitParaIndex = cursorParaIndexInAnchor + 1 = 1` 을 산출해 anchor(page1, [P1A,P1B])를
+     * `[P1A]`(page1 id 승계) / `[P1B]`(신규 PermanentPage) 로 split 한다 — I-FP3 에 따라 신규
+     * PermanentPage 도 anchor 의 [pageSettings] 를 그대로 승계하므로 3 페이지 모두 동일 기하다.
+     */
+    fun buildGrowableDocument(): GrowableFixture {
+        val page0 = page(paragraph("page0"))
+        val p1a = paragraph("P1A")
+        val p1b = paragraph("P1B")
+        val page1 = page(p1a, p1b)
+        val document = Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+        val growthCursor = Cursor(pageId = page1.id, paragraphId = p1a.id, charOffset = p1a.textLength())
+        return GrowableFixture(document, growthCursor)
+    }
+
+    data class GrowableFixture(val document: Document, val growthCursor: Cursor)
+
+    /**
+     * [buildGrowableDocument] 와 동형이나 **split 대상이 page0(항상 viewport 최상단, pan 불필요)**
+     * 이다 — T4(성장 페이지 탭 → 커서) 가 [buildGrowableDocument] 를 그대로 쓰면, 신규 page 가
+     * page1 자리(뒤쪽)에 생겨 pan 으로만 도달 가능해 T1(pan 도달 범위)의 stale clamp 증상과
+     * 뒤섞인다(§2.9 T4 규율 — "T1 오라클이 AC6 오라클을 대표하지 않는다"). page0 을 split 대상으로
+     * 두면 신규 page(`P0B`) 의 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)가 초기
+     * fit(top-pinned, offsetY=0) 만으로 이미 화면 안에 들어와 — pan 을 전혀 거치지 않고 hit-test
+     * staleness 만 단독으로 관측할 수 있다.
+     *
+     * page1(`plainPage`) 은 성장과 무관한 고정 anchor — growth 이후 cursor 를 그 페이지로
+     * 명시 리셋해([Cursor] 재구성), split 이 자동으로 부여하는 cursor(§8.4 step5, `P0B` 로 자동
+     * 이동)와 탭이 실제로 부여하는 cursor 를 구별한다(vacuous 매치 차단 — Stage 1 실측으로
+     * 확인한 함정).
+     */
+    fun buildFrontSplitGrowableDocument(): FrontSplitGrowableFixture {
+        val p0a = paragraph("P0A")
+        val p0b = paragraph("P0B")
+        val page0 = page(p0a, p0b)
+        val plainPage = page(paragraph("page1"))
+        val document = Document(id = DocumentId.generate(), pages = listOf(page0, plainPage), metadata = null)
+        val growthCursor = Cursor(pageId = page0.id, paragraphId = p0a.id, charOffset = p0a.textLength())
+        val resetCursor = Cursor(pageId = plainPage.id, paragraphId = plainPage.flow.paragraphs.first().id, charOffset = 0)
+        return FrontSplitGrowableFixture(document, growthCursor, resetCursor)
+    }
+
+    data class FrontSplitGrowableFixture(
+        val document: Document,
+        val growthCursor: Cursor,
+        val resetCursor: Cursor
+    )
+
+    // ============================================================
+    // Koin 조립 — EditorInsetSingleCountGuardTest 동형 (조립 경계 상단 KDoc 참조)
+    // ============================================================
+
+    private class FakeLibraryRepository(private val item: LibraryItem) : LibraryRepository {
+        override fun observeAll(): Flow<List<LibraryItem>> = flowOf(listOf(item))
+        override suspend fun get(itemId: String): LibraryItem? = item
+        override suspend fun createDocument(displayName: String?): LibraryItem = item
+        override suspend fun delete(itemId: String): Boolean = true
+        override suspend fun rename(itemId: String, newName: String): Boolean = true
+        override suspend fun saveDocument(itemId: String, document: Document) = Unit
+        override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
+        override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
+        override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
+        override suspend fun ensureThumbnail(itemId: String): String? = null
+    }
+
+    private class FakeFileManager : FileManager {
+        override suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit) = Unit
+        override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T =
+            reader(ByteArrayInputStream(ByteArray(0)))
+        override suspend fun deleteFile(path: String) = Unit
+        override suspend fun fileExists(path: String): Boolean = true
+    }
+
+    /** JSON decode 0회 — 항상 [document] 를 그대로 반환한다([EditorInsetSingleCountGuardTest] 동형 사유). */
+    private class FakeDocumentSerializer(private val document: Document) : DocumentSerializer {
+        override fun serialize(document: Document, output: OutputStream) = Unit
+        override fun deserialize(input: InputStream): Document = document
+    }
+
+    /** 실 Koin 그래프를 [document] 를 반환하는 fixture 로 기동한다(테스트 `@Before` 대체 진입점). */
+    fun startTestKoin(document: Document) {
+        try {
+            stopKoin()
+        } catch (e: Exception) {
+            // DocunoteApplication.onCreate 자동 startKoin 이 아직 없는 경우 — 무시.
+        }
+        val item = LibraryItem(
+            id = ITEM_ID,
+            displayName = "page-nav-guard",
+            sourceUri = "/dev/null/page-nav-guard.dnote",
+            createdAt = 0L,
+            modifiedAt = 0L,
+        )
+        val edgeModule = module {
+            single<LibraryRepository> { FakeLibraryRepository(item) }
+            single<FileManager> { FakeFileManager() }
+            single<DocumentSerializer> { FakeDocumentSerializer(document) }
+            single<CoroutineScope>(named("applicationScope")) {
+                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            }
+        }
+        startKoin {
+            androidContext(ApplicationProvider.getApplicationContext())
+            modules(dataModule, domainModule, presentationModule, viewModelModule, edgeModule)
+        }
+    }
+
+    /**
+     * 실 [EditorScreenHost] 를 호스팅하고 [PageThumbnailPanelTestTags.PANEL] 노드 등장(=실 EditorScreen
+     * 진입 완료)을 대기한다. 테스트가 소유한 [ViewModelStore] 를 [LocalViewModelStoreOwner] 로 주입해
+     * `koinViewModel` 이 그 store 에서 resolve 하도록 만든다 — [resolveEditorViewModel] 이 동일 store 에서
+     * "그 인스턴스" 를 되찾는 전제(공통 규율 4 — 프로덕션 그래프 우회 금지).
+     */
+    fun hostEditor(composeTestRule: ComposeContentTestRule): ViewModelStore {
+        val store = ViewModelStore()
+        val owner = object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag(PageThumbnailPanelTestTags.PANEL)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitForIdle()
+        return store
+    }
+
+    /**
+     * [hostEditor] 가 준 [store] 안에서 [EditorScreenHost] 가 `koinViewModel` 로 생성한 그 [EditorViewModel]
+     * 인스턴스를 되찾는다(새 ViewModel 직접 생성 금지 — 공통 규율 4). [store] 는 `EditorScreen` 이
+     * hoist 하는 [ShapeViewModel][com.starpiece.docunote.application.viewmodel.ShapeViewModel] /
+     * [ImageViewModel][com.starpiece.docunote.application.viewmodel.ImageViewModel] /
+     * [HandwritingViewModel][com.starpiece.docunote.application.viewmodel.HandwritingViewModel] 도
+     * 동일 store 에서 resolve 하므로(같은 [LocalViewModelStoreOwner]), key 개수가 아니라 타입으로
+     * 골라낸다.
+     */
+    fun resolveEditorViewModel(store: ViewModelStore): EditorViewModel {
+        val editorViewModel = store.keys()
+            .mapNotNull { key -> store.get(key) as? EditorViewModel }
+            .singleOrNull()
+        return editorViewModel
+            ?: error("ViewModelStore 안 EditorViewModel 을 정확히 1개 찾지 못했다 (keys=${store.keys()})")
+    }
+
+    /**
+     * viewport rect(root space, px) — [PageThumbnailPanelTestTags.PANEL] bounds(좌·상·하변) +
+     * ToolbarPanel `Role.Tab` 노드 최소 left(우변)로 실측한다. TopAppBar 높이·WindowInsets
+     * 기본값 등 환경 상수를 하드코딩하지 않는다([EditorInsetSingleCountGuardTest] 우변 측정 기법
+     * 재사용 — 그 클래스의 "TabRow 폭 == ToolbarPanel 폭" 전제와 대칭으로, 여기서는 TabRow 좌변이
+     * ToolbarPanel(=viewport 우변) 좌변을 대표한다고 전제한다).
+     */
+    fun measureViewportRect(composeTestRule: ComposeContentTestRule): Rect {
+        val panelBounds = composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.PANEL)
+            .fetchSemanticsNode().boundsInRoot
+        val tabNodes = composeTestRule
+            .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .fetchSemanticsNodes()
+        assertWithMessage("전제 — ToolbarPanel 탭 노드를 찾지 못했다 (viewport 우변 측정 불가)")
+            .that(tabNodes).isNotEmpty()
+        val viewportLeft = panelBounds.right
+        val viewportRight = tabNodes.minOf { it.boundsInRoot.left }
+        return Rect(left = viewportLeft, top = panelBounds.top, right = viewportRight, bottom = panelBounds.bottom)
+    }
+
+    /**
+     * fitScale=1.0 전제를 실측 [viewportRect] 로 자급 검증한다 — `PageSurfaceGeometry.computeContainPlacement`
+     * 산식(`widthFit = surfaceW*0.92/pageW`, `heightFit = surfaceH*0.92/pageH`)을 그대로 재현해
+     * 두 축 모두 >= 1.0 인지 확인한다(클래스 KDoc "페이지 기하" 참조). 위반 시 이후 모든 손계산
+     * 리터럴이 조용히 어긋나므로, 그 전에 크게 실패시킨다.
+     */
+    fun assertFitScaleIsOne(viewportRect: Rect, contentWidthPx: Float = PAGE_WIDTH_PX) {
+        val marginFactor = 0.92f
+        val widthFit = viewportRect.width * marginFactor / contentWidthPx
+        val heightFit = viewportRect.height * marginFactor / PAGE_HEIGHT_PX
+        assertWithMessage(
+            "전제 — fitScale=1.0 이 아니다(widthFit=$widthFit, heightFit=$heightFit, " +
+                "viewport=${viewportRect.width}x${viewportRect.height}) — 하네스 페이지 기하가 " +
+                "실측 viewport 대비 너무 크다"
+        ).that(widthFit >= 1.0f && heightFit >= 1.0f).isTrue()
+    }
+}
