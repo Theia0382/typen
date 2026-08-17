@@ -85,6 +85,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
@@ -445,13 +446,28 @@ fun EditorScreen(
         currentPageId = null
     }
 
-    // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치. EphemeralPage 포함 평탄 인덱스는
-    //   문서 성장으로 재배열될 수 있으나, 채널 어휘 자체는 PageId 로 고정돼 있어(§2.4.1) 이 사상은
-    //   패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다. currentPageId 미상향(최초 진입) 또는
-    //   문서에서 사라진 경우 1페이지로 폴백.
+    // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치(프로덕션 호출자 1곳, R7). EphemeralPage
+    //   포함 평탄 인덱스는 문서 성장으로 재배열될 수 있으나, 채널 어휘 자체는 PageId 로 고정돼
+    //   있어(§2.4.1) 이 사상은 패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다.
+    //
+    //   판정·보유 갱신은 CurrentPageIndexMapping.kt 로 추출돼 있다(renderer Spec §16.5):
+    //   - currentPageId 미상향(최초 진입) → 1 (정당 초기값)
+    //   - 문서에서 발견 → 평탄 인덱스 + 1
+    //   - 미발견(정당 소실 — 삭제·병합) → 직전 유효 인덱스 유지(1..페이지 수 clamp). 이 보유 값은
+    //     "표시 캐시" 일 뿐이다 — currentPage 의 채널 권위는 여전히 위 currentPageId state 하나이며
+    //     (`:436-437` KDoc), 다음 상향 통지가 자연 정정한다.
+    //
+    //   캐시 인스턴스는 remember(document.id) 로 컴포지션과 동기 리셋된다 — 문서 전환 첫 컴포지션에서
+    //   구 currentPageId 가 새 문서에 미발견이어도 lastValidIndex 가 아직 0(미보유)이라 "미상향 → 1"
+    //   정당 초기값으로 떨어진다(§2.3.2 ⓑ). 위 LaunchedEffect(document.id) 의 currentPageId = null
+    //   리셋은 채널 위생으로 별도 유지한다.
+    //
+    //   navigatePage 의 기준점 폴백(아래)도 이 값을 그대로 쓰므로, 소실 직후 키보드 페이지
+    //   네비게이션은 1페이지가 아니라 직전 위치 근방에서 전진·후진을 재개한다 — 결함이 아니라
+    //   D2=B 정책이 사상을 경유해 자연 전파된 귀결이다.
+    val currentPageIndexCache = remember(document.id) { CurrentPageIndexCache() }
     val currentPageIndex = remember(document, currentPageId) {
-        val idx = currentPageId?.let { id -> document.pages.indexOfFirst { it.id == id } } ?: -1
-        if (idx >= 0) idx + 1 else 1
+        currentPageIndexCache.resolve(document.pages, currentPageId)
     }
 
     // 키보드 페이지 네비게이션(AC5, D5=A) — [PageNavRequest] → pageJumpRequest 하향. 사이드바와
