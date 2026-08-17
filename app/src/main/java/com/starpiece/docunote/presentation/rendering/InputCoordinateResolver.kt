@@ -36,10 +36,10 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * 본 interface 와 구현부가 `screen`/`screen space`/`ScreenPx` 로 부르는 공간은 **window 절대
  * 좌표가 아니라 viewport-local pixel**(캔버스 outer Box 국소 좌표)이다 — inverse 가 받는 pointer
- * event 좌표와 forward 가 내는 anchor 가 같은 이 공간에 속한다. window 좌표와는 밴드(상태바 인셋
- * + AppBar) 및 좌측 패널 폭만큼 원점이 어긋나므로, 산출값을 window 기준으로 소비하는 쪽
- * (예: Popup anchor) 은 그 오차를 인지해야 한다. `screen` 명명은 역사적 잔재이며 이 정의가
- * 우선한다.
+ * event 좌표와 forward 가 내는 anchor 가 같은 이 공간에 속한다. window 좌표는 밴드(상태바 인셋
+ * + AppBar) 및 좌측 패널 폭만큼 원점 기준이 다르다 — window 기준이 필요한 소비 지점(선택 element
+ * context menu 의 Popup)에서는 그 provider 가 `anchorBounds.topLeft` 를 가산해 window 로
+ * 재기준한다. `screen` 명명은 역사적 잔재이며 이 정의가 우선한다.
  *
  * # ISP 분리 근거
  *
@@ -265,10 +265,12 @@ interface InputCoordinateResolver {
      * [com.starpiece.docunote.presentation.layout.ViewportPivot.center]) 을 공유해야 forward∘inverse
      * round-trip 이 성립한다. 호출부는 inverse call site 와 동일 provider 를 주입한다.
      *
-     * # clamp 미적용
+     * # clamp 미적용 — 정의역은 owner page 좌표계 (page 경계 내부로 제한되지 않음)
      *
-     * anchor 는 이미 page 내부 좌표이므로 forward 에서 page bound clamp 를 적용하지 않는다
-     * ([contentPixelToPageLocalEMU] 의 inverse clamp 와 비대칭 — anchor 정의역은 page 내부).
+     * forward 는 page bound clamp 를 적용하지 않는다 ([contentPixelToPageLocalEMU] 의 inverse
+     * clamp 와 비대칭). 회전 핸들 오프셋·회전 적용 결과처럼 owner page bounds 밖(음수 / page
+     * 폭·높이 초과)의 anchor 도 절단 없이 그대로 허용한다 — 정의역은 owner page 좌표계이며 page
+     * 경계 내부로 제한되지 않는다.
      *
      * @param document owner page lookup 대상 [Document].
      * @param elementId anchor 소유 element 의 [ElementId] (owner pageId lookup 용).

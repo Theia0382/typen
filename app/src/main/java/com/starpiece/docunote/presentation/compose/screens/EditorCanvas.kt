@@ -50,6 +50,8 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
@@ -57,6 +59,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -245,8 +248,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자.
  *   nullable + default null — null 시 [ImageLayer] 진입 0.
  * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
- *   menu 통합 신호 (page-local EMU anchor). non-null 시 [SelectedElementContextMenu] Popup 을
- *   viewport-local px 위치에 표시한다. null 시 메뉴 미표시.
+ *   menu 통합 신호 (대상 element id 만 전달 — 기하 무포함). non-null + id 가 선택 element SSoT
+ *   (`selectedShapeElement`/`selectedImageElement`) 와 대조 일치 시 그 element 의 bounds + transform
+ *   에서 anchor 를 산출해 [SelectedElementContextMenu] Popup 을 표시한다. null 이거나 id 불일치(stale)
+ *   시 메뉴 미표시.
  * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
  *   element type 에 따라 구성한다 (이미지 = 자르기 + 삭제, 도형 = 삭제).
  * @param onSelectedElementDelete context menu 삭제 액션 hub callback. EditorScreen 의 삭제
@@ -582,6 +587,7 @@ fun EditorCanvas(
     //   수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
     Box(
         modifier = modifier
+            .testTag(EditorCanvasTestTags.VIEWPORT_BOX)
             .onSizeChanged { newSize ->
                 viewportSize = newSize
             }
@@ -1023,24 +1029,43 @@ fun EditorCanvas(
         }
 
         // ============================================================================
-        // 선택 element context menu (N2 Popup) — viewport-local px 표시.
+        // 선택 element context menu (N2 Popup) — window 좌표로 정변환해 상단 중앙 배치.
         //
-        // EditorScreen 이 single-collect 한 [selectedElementContextMenuRequest] (page-local EMU
-        // anchor) 를 [InputCoordinateResolver.pageLocalEmuToScreenPx] forward 로 viewport-local px
-        // 로 변환해 [SelectedElementContextMenu] Popup anchor 로 공급한다 (메뉴 내부 수동 좌표 산식 0).
+        // [selectedElementContextMenuRequest] (대상 element id 만 전달 — 기하 무포함) 를 선택
+        // element SSoT([selectedShapeElement]/[selectedImageElement])와 타입 보존 id 대조해 그
+        // element 의 `(bounds, transform)` 을 얻고, [selectedElementMenuAnchors] (상·하 anchor 산출,
+        // page-local EMU) → forward 2회([InputCoordinateResolver.pageLocalEmuToScreenPx],
+        // EMU → viewport-local px) → [SelectedElementContextMenu] 의 provider(viewport-local px →
+        // window px 재기준 + 사다리 배치) 순으로 Popup 위치를 산출한다 (anchor 정의 = 헬퍼 /
+        // 좌표 산출 = 이 블록 / 재기준·배치 분기 = provider — 이 블록 안의 수동 좌표 산식은 0).
+        //
+        // ## 기하 대조 (id 불일치 → 미표시)
+        // 신호는 elementId 만 실어 select emit 과 별개 StateFlow 이므로 1프레임 불일치가 가능하다
+        // (다음 recomposition 에 자연 회복 — 방어적 게이트). `takeIf { it.id == request.elementId }`
+        // 로 대조하고, 두 상태 모두 불일치(geo == null)면 Popup 을 그리지 않는다. transform 은 자식
+        // 고유 필드([ShapeElement]/[ImageElement] 각각 선언, 공통 [PageElement] 에는 없음)라
+        // 두 상태를 `PageElement?` 로 병합한 뒤 `.transform` 을 읽는 형태는 쓸 수 없다 — 타입 보존
+        // 분기로 각 SSoT 를 개별 대조한다.
         //
         // ## pivot 공유 (round-trip 정합)
         // forward 변환의 transformOrigin pivot 은 EditorInputLayer 의 inverse 가 소비하는 값과
         // 동일하게 [ViewportPivot.center] 를 공유한다 (forward/inverse 동일 SSoT). `transformState`
-        // / `viewportSize` 는 snapshot state 이므로, zoom / pan 시 anchor 가 자동 재산출된다.
+        // / `viewportSize` 는 snapshot state 이므로 zoom / pan 시 anchor 가 자동 재산출된다 — 선택
+        // element 의 기하 변화(이동·회전 commit)도 [selectedShapeElement]/[selectedImageElement]
+        // 재합성으로 동일하게 추종한다.
         //
         // ## Popup 은 graphicsLayer 영역 밖 (outer Box 직접 자식)
-        // anchor 는 viewport-local px([InputCoordinateResolver.pageLocalEmuToScreenPx] 산출값)이며,
-        // window 변환 없이 그대로 Popup 위치로 소비된다 — 이 때문에 원점 오차(세로 = 밴드
-        // [상태바 인셋 + AppBar 64dp], 가로 = start systemBars 인셋 + 썸네일 패널 폭
-        // [EditorScreen 의 PageThumbnailPanel])가 존재한다. Popup 은 이 오차와
-        // 무관하게 graphicsLayer transform 밖 (outer Box) 에 둔다 — transform 이중 적용 차단
-        // (EditorInputLayer 와 동일 배치 원칙).
+        // forward 산출값은 viewport-local px(S3) 다 — [SelectedElementContextMenu] 의 provider 가
+        // Popup 을 emit 한 outer Box 의 `anchorBounds`(window 내 위치 + 크기)로 재기준한다. 이
+        // `anchorBounds` 는 원점(오프셋) 뿐 아니라 배치 clamp 영역(가로: 썸네일 패널
+        // + start 인셋 / 우측 ToolbarPanel, 세로: AppBar + 상태바 인셋)도 함께 지는 이중 하중이다.
+        // Popup 을 graphicsLayer transform 밖(outer Box)에 두는 이유는 이 재기준과 무관하게 transform
+        // 이중 적용을 차단하기 위함이다 (EditorInputLayer 와 동일 배치 원칙).
+        //
+        // ## owner 전제
+        // forward 는 committed owner 기준 단일 경로(`document.findOwnerPageId`)이며, 이 메뉴는
+        // element 가 idle(비-transform) 상태에서만 표출되므로 ephemeral owner override 상태와 값이
+        // 어긋나지 않는다.
         //
         // 액션 (event up) 은 EditorScreen hub 로 위임한다 — 삭제는 [onSelectedElementDelete],
         // 자르기는 [onSelectedElementCrop] (dispatch 직접 호출 금지). 목록은 활성 신호의 element
@@ -1048,28 +1073,47 @@ fun EditorCanvas(
         // dismiss 는 Popup onDismissRequest -> EditorScreen 의
         // [onSelectedElementDismiss] hub 로 합류한다 (back / 선택 해제 트리거는 EditorScreen 에 결선).
         // ============================================================================
-        if (selectedElementContextMenuRequest != null) {
-            val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
-                document = document,
-                elementId = selectedElementContextMenuRequest.elementId,
-                anchor = selectedElementContextMenuRequest.anchor,
-                dpi = dpi,
-                transformStateProvider = { transformState },
-                transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-            )
-            if (anchorScreenPx != null) {
-                SelectedElementContextMenu(
-                    anchorScreenPx = anchorScreenPx,
-                    actions = selectedElementMenuActions,
-                    onAction = { action ->
-                        when (action) {
-                            SelectedElementMenuAction.Crop -> onSelectedElementCrop()
-                            SelectedElementMenuAction.Delete -> onSelectedElementDelete()
-                        }
-                    },
-                    onDismiss = { onSelectedElementDismiss() }
+        val contextMenuRequest = selectedElementContextMenuRequest
+        if (contextMenuRequest != null) {
+            val geo: Pair<RectEMU, ElementTransform>? =
+                selectedShapeElement?.takeIf { it.id == contextMenuRequest.elementId }
+                    ?.let { it.bounds to it.transform }
+                    ?: selectedImageElement?.takeIf { it.id == contextMenuRequest.elementId }
+                        ?.let { it.bounds to it.transform }
+            if (geo != null) {
+                val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(geo.first, geo.second)
+                val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+                    document = document,
+                    elementId = contextMenuRequest.elementId,
+                    anchor = anchorEmu,
+                    dpi = dpi,
+                    transformStateProvider = { transformState },
+                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
                 )
+                val anchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+                    document = document,
+                    elementId = contextMenuRequest.elementId,
+                    anchor = anchorBottomEmu,
+                    dpi = dpi,
+                    transformStateProvider = { transformState },
+                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+                )
+                if (anchorScreenPx != null && anchorBottomScreenPx != null) {
+                    SelectedElementContextMenu(
+                        anchorScreenPx = anchorScreenPx,
+                        anchorBottomScreenPx = anchorBottomScreenPx,
+                        actions = selectedElementMenuActions,
+                        onAction = { action ->
+                            when (action) {
+                                SelectedElementMenuAction.Crop -> onSelectedElementCrop()
+                                SelectedElementMenuAction.Delete -> onSelectedElementDelete()
+                            }
+                        },
+                        onDismiss = { onSelectedElementDismiss() }
+                    )
+                }
             }
         }
     }
@@ -1234,4 +1278,12 @@ object EditorCanvasTestTags {
      * 검증의 단일 측정 지점으로 분리 부착한다.
      */
     const val FIRST_PAGE_ANCHOR: String = "editor_canvas_first_page_anchor"
+
+    /**
+     * outer Box(viewport) 태그 — 캔버스 rect(viewport pixel 영역) 측정 전용. 이 Box 는 선택
+     * element context menu [androidx.compose.ui.window.Popup] 을 emit 한 직접 부모이며, 그
+     * `boundsInRoot` 가 곧 [com.starpiece.docunote.presentation.compose.screens.components.AnchorPositionProvider]
+     * 가 소비하는 `anchorBounds`(window 원점 재기준 + clamp/flip 판정 영역)의 실측 대응면이다.
+     */
+    const val VIEWPORT_BOX: String = "editor_canvas_viewport_box"
 }

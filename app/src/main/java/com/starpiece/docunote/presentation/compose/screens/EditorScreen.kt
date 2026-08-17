@@ -703,9 +703,10 @@ fun EditorScreen(
     // 도형 / 이미지 두 VM 의 [com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest]
     // StateFlow 를 EditorScreen 에서 단 1회 collect 한다. cross-type 단일 선택 불변 (양 신호 중
     // 최대 1개만 non-null) 에 의해 `shapeRequest ?: imageRequest` 병합이 무모호하다. 병합값
-    // [activeContextMenuRequest] 와 삭제 hub callback 은 [EditorCanvas] 로 하향 전달되며
-    // (state down / event up), EditorCanvas 는 신호를 재-collect 하지 않고 anchor 변환 + Popup
-    // 표시만 담당한다 (신호 SSoT 는 controller, UI 중복 보관 금지).
+    // [activeContextMenuRequest] 는 대상 element id 만 싣는다 — 삭제 hub callback 과 함께
+    // [EditorCanvas] 로 하향 전달되며 (state down / event up), EditorCanvas 는 신호를 재-collect
+    // 하지 않고 선택 element SSoT 와의 기하 대조 + anchor 산출 + Popup 표시를 담당한다 (신호 SSoT 는
+    // controller, UI 중복 보관 금지).
     // ============================================================================
     val shapeContextMenuRequest by shapeViewModel.contextMenuRequest.collectAsState()
     val imageContextMenuRequest by imageViewModel.contextMenuRequest.collectAsState()
@@ -739,10 +740,10 @@ fun EditorScreen(
     // ============================================================================
     // context menu 액션 목록 + 자르기 진입 hub (이미지 전용 보조 진입 경로).
     //
-    // 자르기 항목의 노출 판정은 anchor([activeContextMenuRequest]) · 삭제 라우팅
+    // 자르기 항목의 노출 판정은 활성 신호([activeContextMenuRequest]) · 삭제 라우팅
     // ([onSelectedElementDelete])과 **동일한** 활성 element type SSoT
     // ([resolveSelectedElementDeleteTarget], shape-first tie-break)에서 파생한다 — 활성 type 지식이
-    // 한 곳에만 존재해, tie-break 변경 시 제공 액션이 anchor / 삭제 라우팅과 desync 되지 않는다.
+    // 한 곳에만 존재해, tie-break 변경 시 제공 액션이 활성 신호 / 삭제 라우팅과 desync 되지 않는다.
     // 자르기는 IMAGE 일 때만 포함 (crop 은 이미지 전용, 도형 미노출). 자르기 tap 은
     // [ImageViewModel.beginImageCrop] (CROPPING 진입) + 양 VM dismiss 로 합류한다. 진입 대상
     // 이미지는 long-press 가 이미 선택했으므로 (executeElementContextMenu 의 first-select)
@@ -792,7 +793,7 @@ fun EditorScreen(
     // ============================================================================
     // 닫기 트리거 T4 — 선택 해제 시 신호 소거.
     //
-    // context menu 신호는 선택된 element 의 anchor 를 가리키므로, 그 element 의 선택이 풀리면
+    // context menu 신호는 선택된 element 를 가리키므로, 그 element 의 선택이 풀리면
     // (selectedShapeId / selectedImageId 가 null 로 전이) 신호는 dangling 이 된다. 선택 id 를
     // effect key 로 삼는다 — LaunchedEffect 는 key 의 모든 변경(non-null -> non-null 재선택 포함)
     // 에서 재실행되며, 내부 `if (== null)` 가드가 실제 소거를 null 전이에서만 작동시킨다(멱등 —
