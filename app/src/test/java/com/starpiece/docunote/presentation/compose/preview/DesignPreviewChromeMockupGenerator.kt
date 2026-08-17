@@ -434,7 +434,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         private val ICON_D_INK_ERASER: String = InkEraserIcon.serializeToSvgPathData()
 
-        /** `Icons.Filled.Delete` — 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:118`). */
+        /** `Icons.Filled.Delete` — 선택 element 컨텍스트 메뉴 "삭제" 항목(`SelectedElementContextMenu.kt:125`). */
         private val ICON_D_DELETE: String = Icons.Filled.Delete.serializeToSvgPathData()
 
         /**
@@ -470,7 +470,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * `Icons.Filled.Crop` — INSERT "자르기" 토글 버튼(`InsertTab.kt:561`) **및** 선택 element
-         * 컨텍스트 메뉴 "자르기" 항목(`SelectedElementContextMenu.kt:99`) 공용.
+         * 컨텍스트 메뉴 "자르기" 항목(`SelectedElementContextMenu.kt:106`) 공용.
          */
         internal val ICON_D_CROP: String = Icons.Filled.Crop.serializeToSvgPathData()
 
@@ -544,11 +544,11 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
 
         /**
          * 선택 element 컨텍스트 메뉴 `Icon`(크기 미지정 — Compose 기본 24dp,
-         * `SelectedElementContextMenu.kt:98,117`).
+         * `SelectedElementContextMenu.kt:105,124`).
          */
         private const val MENU_ITEM_ICON_DP = 24.0
 
-        /** 선택 element 컨텍스트 메뉴 `Text(Modifier.padding(start = 8.dp))` — `:106,126`. */
+        /** 선택 element 컨텍스트 메뉴 `Text(Modifier.padding(start = 8.dp))` — `:113,132`. */
         private const val MENU_ITEM_ICON_GAP_DP = 8.0
 
         // ===== 컨트롤 유형별 높이(M3 토큰 1:1, 동일 토큰 값만 상수 공유) =====
