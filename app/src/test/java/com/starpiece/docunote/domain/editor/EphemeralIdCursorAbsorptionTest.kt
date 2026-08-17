@@ -14,7 +14,7 @@ import org.junit.Test
  * 오버플로 자식 [EphemeralPage] id 안정화가 [Cursor.pageId] dangling 참조를 자동 해소하는지
  * 확인하는 흡수 검증 가드 — 순수 JVM 도메인 결정론.
  *
- * [Cursor.pageId] 는 화면 매핑용 보조 식별자일 뿐 [EditorEngineImpl.executeInsertText] 는
+ * [Cursor.pageId] 는 화면 매핑용 보조 식별자일 뿐 `EditorEngineImpl` 의 InsertText 실행 경로는
  * `charOffset` 전진 외에 갱신하지 않는다(`EditorEngineImpl.kt:620`). 자식 id 가 매 reflow 마다
  * 전량 재발급되면 이 보조 식별자는 reflow 직후 문서 어디에도 존재하지 않는 참조(dangling)가
  * 되고, 이미지 삽입 대상 해석 등 [Cursor.pageId] 를 조회하는 호출자가 조용히 폴백한다.
@@ -49,7 +49,9 @@ class EphemeralIdCursorAbsorptionTest {
         assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개")
             .that(parent.ephemeralPageIds).hasSize(2)
 
-        // 커서가 마지막 자식(pool 말미가 아닌 chain 안쪽 — 감소 조건 밖)을 가리킨 상태를 각인한다.
+        // 커서가 말미 자식(= pool 말미)을 가리킨 상태를 각인한다 — 이 leg 는 chain 길이 불변
+        //   조건(아래 전제 단언)이라 pool 말미도 소멸하지 않는다. chain 이 줄어드는 reflow 에서
+        //   pool 말미 id 가 소멸하는 축은 흡수 범위 밖이다(잔존 기록 대상).
         val lastChildId = parent.ephemeralPageIds.last()
         val lastChild = overflowed.pages.first { it.id == lastChildId } as EphemeralPage
         val targetParagraph = parent.flow.paragraphs[lastChild.flowRange.startParaIndex]
@@ -67,9 +69,14 @@ class EphemeralIdCursorAbsorptionTest {
             .that(resultParent.ephemeralPageIds).hasSize(2)
 
         assertWithMessage(
-            "cursor.pageId(=대상 자식 id)는 executeInsertText 이후에도 문서 전체에서 발견돼야 " +
-                "한다(dangling 소멸) — pre-fix 는 reflow 마다 자식 id 를 전량 재발급해 이 id 가 " +
-                "결과 문서 어디에도 남지 않는다"
-        ).that(result.document.pages.map { it.id }).contains(result.cursor.pageId)
+            "전제 — InsertText 실행 경로는 cursor.pageId 를 갱신하지 않는다(charOffset 전진만). " +
+                "이 전제가 깨지면 아래 단언의 대상이 '각인한 자식 id' 가 아니게 되어 가드가 " +
+                "무력화되므로 먼저 실패시킨다"
+        ).that(result.cursor.pageId).isEqualTo(lastChildId)
+
+        assertWithMessage(
+            "각인한 자식 id 는 InsertText 이후에도 문서 전체에서 발견돼야 한다(dangling 소멸) — " +
+                "reflow 마다 자식 id 를 전량 재발급하면 이 id 가 결과 문서 어디에도 남지 않는다"
+        ).that(result.document.pages.map { it.id }).contains(lastChildId)
     }
 }

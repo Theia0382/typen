@@ -25,8 +25,8 @@ import java.io.File
  *
  * [com.starpiece.docunote.presentation.compose.screens.editor.GrowthPageTapCursorGuardTest] (a) 는
  * 실 `EditorScreenHost` 조립 위에서 "탭 → 커서 귀속" **사슬 전체**를 재므로, RED 가 나도 원인이
- * provider staleness 인지 hit-test 좌표·성장 실패인지 단독으로 가려내지 못한다(Stage 1 이 실제로
- * 그 혼선을 겪었다 — 그 클래스 KDoc "강등 사유" 참조). 본 클래스는 D1=B 의 계약축
+ * provider staleness 인지 hit-test 좌표·성장 실패인지 단독으로 가려내지 못한다(그 클래스 KDoc
+ * "강등 사유" 참조). 본 클래스는 D1=B 의 계약축
  * (**"provider 는 호출 시점에 평가된다"**) 만 Robolectric 없이 순수 단위로 분리해 봉인한다.
  *
  * # 두 leg
@@ -109,8 +109,14 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     fun `EditorInputLayer 에 값형 document 파라미터와 provider 지역 고정이 남아있지 않다`() {
         val source = File(EDITOR_INPUT_LAYER_SOURCE_PATH).readText()
 
-        val valueFormParams = Regex("""^\s*\w+: Document,?\s*$""", RegexOption.MULTILINE)
-            .findAll(source).map { it.value.trim() }.toList()
+        // 값형 파라미터 family — 심볼명 비결속에 더해 nullable(`Document?`) · 기본값 동반
+        //   (`= …`) · 어노테이션 선행 형태를 함께 포괄한다. 이 셋은 전부 동일한 stale 회귀인데
+        //   형태만 다르므로, denylist 가 아니라 "선언 줄이 값형 Document 로 끝난다" 는 구조를
+        //   겨눈다. `documentProvider: () -> Document` 는 `:` 직후가 `(` 라 검출되지 않는다.
+        val valueFormParams = Regex(
+            """^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*\w+[ \t]*:[ \t]*Document\??[ \t]*(?:=[^\n]*?)?,?[ \t]*$""",
+            RegexOption.MULTILINE
+        ).findAll(source).map { it.value.trim() }.toList()
         assertWithMessage(
             "D1=B 전면 승격 회귀 — EditorInputLayer 에 값형 `<symbol>: Document` 파라미터가 " +
                 "되살아났다(심볼명은 결속하지 않는다 — `document` 가 아닌 다른 이름으로 되살아나도 " +
@@ -118,12 +124,17 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
                 "고정된다 (잔존=$valueFormParams)"
         ).that(valueFormParams).isEmpty()
 
-        // documentProvider() 를 지역 변수에 고정하는 형태 전부 — 직접 대입뿐 아니라
-        //   `documentProvider().pages` 류 파생·체이닝형(멤버 접근·메서드 호출 연쇄)도 동일하게
-        //   지역 고정이다. denylist 가 아닌 구조적 정규식 family — "documentProvider() 호출
-        //   결과(그 파생 포함)를 지역 변수에 담는다" 는 형태 자체를 겨눈다.
-        val localPins = Regex("""va[lr]\s+\w+\s*=\s*documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*""")
-            .findAll(source).map { it.value }.toList()
+        // documentProvider() 를 지역 변수에 고정하는 형태 전부 — 직접 대입뿐 아니라 타입 표기
+        //   동반(`val d: Document = …`) · wrapper 경유(`remember { … }` / `derivedStateOf { … }`)
+        //   · 구조분해 선언(`val (a, b) = …`) · `documentProvider().pages` 류 파생·체이닝형이
+        //   모두 동일한 지역 고정이다. denylist 가 아닌 구조적 정규식 family — "지역 선언의
+        //   초기식이 documentProvider() 호출(그 파생 포함)이다" 는 형태 자체를 겨눈다.
+        //   합법형(`someLeaf(documentProvider())` 처럼 leaf 인자 위치 역참조, 명명 인자
+        //   `document = documentProvider()`)은 초기식 시작 앵커 때문에 검출되지 않는다.
+        val localPins = Regex(
+            """va[lr]\s+(?:\([^)]*\)|\w+)(?:\s*:\s*[\w<>?., ]+)?\s*=\s*""" +
+                """(?:\w+\s*\{\s*)?documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*"""
+        ).findAll(source).map { it.value }.toList()
         assertWithMessage(
             "D1=B 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 지역 변수로 고정했다. " +
                 "지역 고정은 값형 파라미터와 동일한 stale 을 되살린다 — 역참조는 leaf 인자 " +

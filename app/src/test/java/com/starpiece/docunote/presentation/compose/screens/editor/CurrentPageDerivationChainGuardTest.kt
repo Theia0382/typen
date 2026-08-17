@@ -145,8 +145,10 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
      * cumulative − v/2. page3(탭 대상) 범위는 `[1800, 2000)`, page2 범위는 `[900, 1800)` —
      * 중앙점이 page3 범위 안에 남으려면 v/2 ≤ 200 이어야 하는데,
      * [PageNavigationGuardHarness.assertFitScaleIsOne] 전제가 이미 v ≥ 900/0.92 ≈ 978 을
-     * 강제하므로(위 fitScale 단언) v/2 ≥ 489 > 200 이 항상 성립해 중앙점은 반드시 page2 범위
-     * 안에 남는다 — 아래 전제 단언이 이 산식을 실측으로 재확인한다.
+     * 강제하므로(위 fitScale 단언) v/2 ≥ 489 > 200 이 항상 성립해 중앙점은 page3 범위를 벗어난다.
+     * 반대쪽 경계(중앙점 ≥ page2 top = 900 ⟺ v/2 ≤ 1100)까지 함께 고정해야 기대 인덱스 2 가
+     * 전제만으로 닫힌다 — 아래 전제 단언 3종(항목 수 · 하한 · 상한)이 이 산식을 실측으로
+     * 재확인한다.
      */
     @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
     @Test
@@ -163,6 +165,14 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
 
+        // 손계산 리터럴(cumulative)이 선 기하 전제를 실측에 결속한다 — 패널 항목이 3개를 넘으면
+        //   (예: reflow 가 EphemeralPage 를 끼워 넣으면) cumulative 리터럴이 조용히 표류한다.
+        assertWithMessage("전제 — 패널 항목이 정확히 3개여야 아래 cumulative 리터럴이 실 기하와 일치한다")
+            .that(
+                composeTestRule.onAllNodesWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + "4")
+                    .fetchSemanticsNodes()
+            ).isEmpty()
+
         val cumulativeHeightPx = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + shortLastPageHeightPx
         assertWithMessage(
             "전제 — cumulative($cumulativeHeightPx) 가 viewport(${viewportRect.height}) 보다 " +
@@ -172,6 +182,16 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
             "전제 — v/2(${viewportRect.height / 2f}) 가 짧은 마지막 페이지 높이($shortLastPageHeightPx) " +
                 "를 넘어야 bottom-pin 중앙점이 page3 범위 밖(page2 안)으로 밀려난다"
         ).that(viewportRect.height / 2f > shortLastPageHeightPx).isTrue()
+        // 상한 — 중앙점(cumulative − v/2) 이 page2 top(=900) 아래로 내려가지 않아야 기대 인덱스
+        //   2 가 전제 사슬만으로 닫힌다. v 가 이보다 크면 중앙점이 page1 로 밀려 RED 가 나는데,
+        //   이 단언이 없으면 실패 메시지가 원인을 지목하지 못한다.
+        assertWithMessage(
+            "전제 — v/2(${viewportRect.height / 2f}) 가 page2 범위 두께 + 짧은 마지막 페이지 " +
+                "(${PageNavigationGuardHarness.PAGE_HEIGHT_PX + shortLastPageHeightPx}) 이하여야 " +
+                "bottom-pin 중앙점이 page2 범위 안에 머문다"
+        ).that(
+            viewportRect.height / 2f <= PageNavigationGuardHarness.PAGE_HEIGHT_PX + shortLastPageHeightPx
+        ).isTrue()
 
         composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + "3").performClick()
         composeTestRule.waitForIdle()

@@ -9,7 +9,9 @@ import com.starpiece.docunote.domain.document.model.PageId
  * - `currentPageId == null` (미상향, 최초 진입) → 1 (정당 초기값)
  * - 문서에서 발견 → 평탄 인덱스 + 1
  * - 미발견 (정당 소실 — 삭제·병합) → 직전 유효 인덱스 유지 (1..`pages.size` 로 clamp).
- *   보유 값은 표시 캐시일 뿐 채널 권위는 `currentPageId` 단일이다 — 다음 상향 통지가 자연 정정한다.
+ *   단 보유 값이 없는 상태(문서 전환 직후 / 최초 진입)나 `pages` 가 빈 퇴화 문서에서는 미상향과
+ *   같이 1 이다. 보유 값은 표시 캐시일 뿐 채널 권위는 `currentPageId` 단일이다 — 다음 상향 통지가
+ *   자연 정정한다.
  *
  * @param lastValidIndex 직전에 이 함수가 반환한 값 (0 = 미보유 — 문서 전환 직후 / 최초 진입).
  */

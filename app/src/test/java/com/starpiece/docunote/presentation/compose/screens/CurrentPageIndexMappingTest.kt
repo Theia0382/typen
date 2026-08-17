@@ -85,6 +85,9 @@ class CurrentPageIndexMappingTest {
 
         val missing = PageId.generate()
         val first = cache.resolve(pages, missing)
+        // 절대 기대값 고정 — 상대 비교만 두면 미발견 분기가 항상 상수 1 을 돌려주는 회귀에서도
+        //   두 호출이 같아 GREEN 이 된다.
+        assertEquals(2, first)
         val second = cache.resolve(pages, missing)
         assertEquals(first, second)
     }

@@ -26,11 +26,12 @@ import org.robolectric.annotation.Config
  * 전체가 아니라 content 폭으로 제한됨을 [DocumentGrowthPanGuardTest] 가 확인했다).
  *
  * **(a) 설계가 pan-block 오라클과 뒤섞이지 않도록 split 대상을 page0 로 둔다** — 신규 page 를
- * 문서 뒤쪽에 두고 pan 으로 도달하는 배치는 성장 후 pan 이 [DocumentGrowthPanGuardTest] 와
- * 동일하게 stale 2페이지 clamp 에 묶여 신규 page 근처에 전혀 도달하지 못한다(재현 root
- * Y=-520.0, T1 과 완전 동일) — 이 상태에서는 tap 좌표가 신규 page 범위 밖(옛 page 범위 안)에만
- * 닿아, 그 결과는 hit-test staleness 가 아니라 T1 의 pan-block 증상을 그대로 반복 관측하는
- * 것에 불과하다(§2.9 T4 규율이 명시적으로 금지하는 "T1 대표"). [PageNavigationGuardHarness.buildFrontSplitGrowableDocument]
+ * 문서 뒤쪽에 두고 pan 으로 도달하는 배치는, 아래 "pre-fix RED 재현 절차(DP8)" 로 provider
+ * 결선을 되돌린 상태에서 성장 후 pan 이 [DocumentGrowthPanGuardTest] 와 동일하게 stale 2페이지
+ * clamp 에 묶여 신규 page 근처에 전혀 도달하지 못한다(그 regime 에서 재현 root Y=-520.0, T1 과
+ * 완전 동일) — 그 상태에서는 tap 좌표가 신규 page 범위 밖(옛 page 범위 안)에만 닿아, 그 결과는
+ * hit-test staleness 가 아니라 T1 의 pan-block 증상을 그대로 반복 관측하는 것에 불과하다
+ * (§2.9 T4 규율이 명시적으로 금지하는 "T1 대표"). [PageNavigationGuardHarness.buildFrontSplitGrowableDocument]
  * 로 split 대상을 **page0**(항상 top-pinned 초기 fit 만으로 화면 안에 들어오는 위치)로 옮겨,
  * pan 을 전혀 거치지 않고 hit-test staleness 만 단독으로 관측한다.
  *

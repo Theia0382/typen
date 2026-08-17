@@ -355,10 +355,10 @@ internal object SplitMergeFixtures {
      * - smallPageSettings 환경: newPermanentPage 에 4 paragraphs, 2 line/page fit → 2 paragraph
      *   overflow → cascading reflow (autoCreate) 가 EphemeralPage chain 자동 생성 →
      *   newPermanentPage.ephemeralPageIds.isNotEmpty()
-     * - autoCreate 는 인자 페이지의 기존 자식 chain id 를 순번 재사용하지만, newPermanentPage 는
-     *   split 로 갓 생성된 페이지라 기존 자식 chain 이 없다 (재사용 pool 이 비어있음) — 따라서
-     *   여기서는 전량 새 PageId 로 발급되고, 실제 child ID 는 fixture-static ID 와 다름 →
-     *   테스트 본문에서 동적으로 조회하여 검증
+     * - split Step 3/6 의 자식 분배가 targetChild 를 new 측에 배분하므로 newPermanentPage 의
+     *   재사용 pool = [targetChildId] 다 — autoCreate 는 인자 페이지의 기존 자식 chain id 를
+     *   순번 재사용하므로 new 측 첫 자식 id 는 targetChild id 를 그대로 재사용한다 (chain 이
+     *   늘면 증가분만 신규 발급). 소비 테스트는 child ID 를 본문에서 동적으로 조회해 검증한다
      *
      * # 사용 site
      *

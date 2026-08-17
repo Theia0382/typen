@@ -1,6 +1,8 @@
 package com.starpiece.docunote.data.serializer.dnote
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -35,22 +37,32 @@ class EphemeralIdSerializationRoundTripTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    @Test
-    fun `T-P4 - reflow 후 연속 저장본 2개의 ephemeral PageId 는 직렬화 round-trip 을 거쳐도 동일하다`() {
-        val engine = newEngine()
+    /** 10 paragraphs / 4-fit — 오버플로 자식 chain 이 결정론으로 형성되는 1-페이지 문서. */
+    private fun overflowingDocument(): Pair<Document, PageId> {
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
         val page = LayoutEngineV2Fixtures.permanentPage(
             pageSettings = settings,
             paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
         )
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        return LayoutEngineV2Fixtures.document(pages = listOf(page)) to page.id
+    }
+
+    private fun roundTrip(document: Document): Document {
+        val out = ByteArrayOutputStream()
+        serializer.serialize(document, out)
+        return serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+    }
+
+    @Test
+    fun `T-P4 - reflow 후 연속 저장본 2개의 ephemeral PageId 는 직렬화 round-trip 을 거쳐도 동일하다`() {
+        val engine = newEngine()
+        val (doc, pageId) = overflowingDocument()
+        val page = doc.pages.first { it.id == pageId }
 
         // 1차 reflow + 저장 + 로드.
         val reflowed1 = engine.applyTextFlowChange(doc, setOf(page.id), emptySet())
         val savedParent1 = reflowed1.pages.first { it.id == page.id } as PermanentPage
-        val out1 = ByteArrayOutputStream()
-        serializer.serialize(reflowed1, out1)
-        val restored1 = serializer.deserialize(ByteArrayInputStream(out1.toByteArray()))
+        val restored1 = roundTrip(reflowed1)
         val restoredParent1 = restored1.pages.first { it.id == page.id } as PermanentPage
 
         assertWithMessage("직렬화 round-trip — 저장 전후 자식 id 리스트가 보존돼야 한다")
@@ -61,24 +73,37 @@ class EphemeralIdSerializationRoundTripTest {
         val reflowedParent2 = reflowed2.pages.first { it.id == page.id } as PermanentPage
         assertWithMessage("전제 — 2차 reflow 도 자식 chain 길이가 불변이어야 한다(흡수 조건)")
             .that(reflowedParent2.ephemeralPageIds).hasSize(savedParent1.ephemeralPageIds.size)
-        val out2 = ByteArrayOutputStream()
-        serializer.serialize(reflowed2, out2)
-        val restored2 = serializer.deserialize(ByteArrayInputStream(out2.toByteArray()))
+        val restored2 = roundTrip(reflowed2)
         val restoredParent2 = restored2.pages.first { it.id == page.id } as PermanentPage
 
         assertWithMessage(
             "연속 저장본 2개 — 로드 후 재reflow 를 거쳐도 자식 ephemeral PageId 가 동일해야 한다"
         ).that(restoredParent2.ephemeralPageIds).isEqualTo(restoredParent1.ephemeralPageIds)
+    }
 
-        // 로드 직후 legacy 경로(calculateLayout) 확인 — layoutDocument 직접 호출과 동일 결과.
+    /**
+     * legacy 진입점 확인은 독립 leg 로 둔다 — 같은 @Test 안 후행 단언으로 두면 앞 단언이 먼저
+     * 실패할 때 이 경로가 아예 실행되지 않아 독립 RED/GREEN 관측이 불가능하다 (R3).
+     */
+    @Test
+    fun `T-P4b - 로드 직후 legacy calculateLayout 경로도 로드된 문서의 자식 id 를 재사용한다`() {
+        val engine = newEngine()
+        val (doc, pageId) = overflowingDocument()
+
+        val reflowed = engine.applyTextFlowChange(doc, setOf(pageId), emptySet())
+        val restored = roundTrip(reflowed)
+        val restoredParent = restored.pages.first { it.id == pageId } as PermanentPage
+        assertWithMessage("전제 — 로드된 문서가 자식 chain 을 보유해야 본 leg 이 공허하지 않다")
+            .that(restoredParent.ephemeralPageIds).isNotEmpty()
+
         @Suppress("DEPRECATION")
-        engine.calculateLayout(restored1)
+        engine.calculateLayout(restored)
         @Suppress("DEPRECATION")
-        val legacyParent = engine.getPages().first { it.id == page.id } as PermanentPage
+        val legacyParent = engine.getPages().first { it.id == pageId } as PermanentPage
 
         assertWithMessage(
             "로드 직후 legacy calculateLayout 경로도 동일 layoutDocument 를 경유하므로 로드된 " +
                 "문서의 기존 자식 id 를 그대로 재사용해야 한다(id 갈림 없음)"
-        ).that(legacyParent.ephemeralPageIds).isEqualTo(restoredParent1.ephemeralPageIds)
+        ).that(legacyParent.ephemeralPageIds).isEqualTo(restoredParent.ephemeralPageIds)
     }
 }

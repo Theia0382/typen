@@ -615,7 +615,8 @@ class LayoutEngineImpl(
      *
      * - 새 PermanentPage 인스턴스 (id / pageSettings / overlays / flow 보존, ephemeralPageIds 갱신)
      * - 새 EphemeralPage 인스턴스들 (id 는 인자 [page] 의 기존 자식 chain 순번을 재사용하고,
-     *   chain 증가분만 새 PageId 발급 — reflow 간 id 안정성, Domain Model spec §4.3)
+     *   chain 증가분만 새 PageId 발급 — reflow 간 id 안정성, layout-engine spec §4.2 /
+     *   Domain Model spec §4.3)
      * - 새 Document 인스턴스 (id / metadata 보존, pages 갱신)
      *
      * # invariant 보장 (요약 — spec §4.4)
@@ -667,9 +668,10 @@ class LayoutEngineImpl(
         val newEphemeralPages = mutableListOf<EphemeralPage>()
         val newEphemeralIds = mutableListOf<PageId>()
 
-        // id 순번 재사용 (reflow 간 안정성 — Domain Model spec §4.3, ADR-0025): 새 chain 의
-        // i 번째 자식 id 는 인자 [page] 의 기존 자식 chain(page.ephemeralPageIds) i 번째 id 를
-        // 그대로 쓴다. pool 을 넘어서는 증가분만 [PageId.generate] 로 신규 발급한다. pool 순서는
+        // id 순번 재사용 (reflow 간 안정성 — layout-engine spec §4.2 / Domain Model spec §4.3,
+        // ADR-0025): 새 chain 의 i 번째 자식 id 는 인자 [page] 의 기존 자식
+        // chain(page.ephemeralPageIds) i 번째 id 를 그대로 쓴다. pool 을 넘어서는 증가분만
+        // [PageId.generate] 로 신규 발급한다. pool 순서는
         // page.ephemeralPageIds 선언 순서(= Document.pages 안 등장 순서, I-D4) 이므로 같은 입력
         // → 같은 id 배열 (결정론). chain 감소 시 pool 말미 잉여 id 는 [replacePermanentPage] 의
         // skipEnd 전량 교체로 문서에서 소멸하며 이후 reflow 의 pool 에 재등장하지 않는다 — 부활 없음.

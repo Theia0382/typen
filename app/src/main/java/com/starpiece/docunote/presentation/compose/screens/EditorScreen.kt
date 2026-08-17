@@ -453,9 +453,9 @@ fun EditorScreen(
     //   판정·보유 갱신은 CurrentPageIndexMapping.kt 로 추출돼 있다(renderer Spec §16.5):
     //   - currentPageId 미상향(최초 진입) → 1 (정당 초기값)
     //   - 문서에서 발견 → 평탄 인덱스 + 1
-    //   - 미발견(정당 소실 — 삭제·병합) → 직전 유효 인덱스 유지(1..페이지 수 clamp). 이 보유 값은
-    //     "표시 캐시" 일 뿐이다 — currentPage 의 채널 권위는 여전히 위 currentPageId state 하나이며
-    //     (`:436-437` KDoc), 다음 상향 통지가 자연 정정한다.
+    //   - 미발견(정당 소실 — 삭제·병합) → 직전 유효 인덱스 유지(1..페이지 수 clamp, 보유 값이 없는
+    //     최초·문서 전환 직후에는 1). 이 보유 값은 "표시 캐시" 일 뿐이다 — currentPage 의 채널 권위는
+    //     여전히 위 currentPageId state 선언의 주석대로 그 state 하나이며, 다음 상향 통지가 자연 정정한다.
     //
     //   캐시 인스턴스는 remember(document.id) 로 컴포지션과 동기 리셋된다 — 문서 전환 첫 컴포지션에서
     //   구 currentPageId 가 새 문서에 미발견이어도 lastValidIndex 가 아직 0(미보유)이라 "미상향 → 1"
