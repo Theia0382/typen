@@ -1,20 +1,15 @@
-package com.starpiece.docunote.presentation.compose.thumbnail
+package com.starpiece.docunote.presentation.compose.screens
 
-import android.util.Log
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.application.viewstate.DocumentViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
@@ -25,39 +20,28 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 페이지 선택 및 네비게이션
  * - 현재 페이지 하이라이트
  *
- * # Recomposition 최적화
- * - LazyColumn의 key 파라미터로 아이템별 recomposition 제어 (이미 적용됨)
- * - SideEffect로 recomposition 횟수 추적
- * - 페이지 선택 시에만 선택된 아이템과 이전 선택 아이템만 recomposition
+ * `currentPage` 는 호출자가 파생한 값(현재는 뷰포트 세로 중앙점을 포함하는 페이지)을 그대로
+ * 받는 live 값이다 — 본 Composable 은 파생 로직을 갖지 않는다 (SSoT 는 호출자 단일 지점).
  *
- * **성능 검증 목표**:
- * - 탭 전환 시: PageThumbnailPanel recomposition 없음
- * - 페이지 선택 시: 2개 아이템만 recomposition (선택/해제)
- *
- * @param documentState 문서 상태 (페이지 수, 현재 페이지)
- * @param onPageSelected 페이지 선택 콜백
+ * @param currentPage 현재 선택/하이라이트할 페이지 번호 (1-based).
+ * @param totalPages 전체 페이지 수.
+ * @param onPageSelected 페이지 선택 콜백 (1-based 페이지 번호).
  * @param modifier Modifier
  */
 @Composable
 fun PageThumbnailPanel(
-    documentState: DocumentViewState,
+    currentPage: Int,
+    totalPages: Int,
     onPageSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Recomposition 추적
-    val recompositionCount = remember { mutableIntStateOf(0) }
-    SideEffect {
-        recompositionCount.intValue++
-        Log.d("Compose_PageThumbnailPanel", "Recomposition count: ${recompositionCount.intValue}")
-    }
-
     // LazyListState로 프로그래밍적 스크롤 지원
     val listState = rememberLazyListState()
 
     // currentPage 변경 시 해당 썸네일로 자동 스크롤
-    LaunchedEffect(documentState.currentPage) {
-        val targetIndex = documentState.currentPage - 1  // 1-based → 0-based
-        if (targetIndex in 0 until documentState.totalPages) {
+    LaunchedEffect(currentPage) {
+        val targetIndex = currentPage - 1  // 1-based → 0-based
+        if (targetIndex in 0 until totalPages) {
             listState.animateScrollToItem(targetIndex)
         }
     }
@@ -65,19 +49,43 @@ fun PageThumbnailPanel(
     // LazyColumn with key() for optimized item recomposition
     LazyColumn(
         state = listState,
-        modifier = modifier
+        modifier = modifier.testTag(PageThumbnailPanelTestTags.PANEL)
     ) {
-        itemsIndexed(
-            items = (1..documentState.totalPages).toList(),
-            key = { _, page -> page }  // 아이템별 stable key for 최적화
-        ) { index, pageNumber ->
+        items(
+            items = (1..totalPages).toList(),
+            key = { page -> page }  // 아이템별 stable key for 최적화
+        ) { pageNumber ->
+            // 선택 판정 단일 값 — 시각 하이라이트(isSelected)와 접근성 공시(selected semantics)가
+            //   같은 표현을 두 번 적으면, 한쪽만 바뀌었을 때 하이라이트가 깨져도 semantics 는 참을
+            //   유지해 그 semantics 를 읽는 가드가 조용히 GREEN 이 된다.
+            val isSelected = pageNumber == currentPage
             ThumbnailItem(
                 pageNumber = pageNumber,
-                isSelected = pageNumber == documentState.currentPage,
-                onClick = { onPageSelected(pageNumber) }
+                isSelected = isSelected,
+                onClick = { onPageSelected(pageNumber) },
+                modifier = Modifier
+                    .testTag(PageThumbnailPanelTestTags.ITEM_PREFIX + pageNumber)
+                    // 현재 페이지 하이라이트를 외부 관측 가능하게 노출 — 하이라이트 상태의
+                    //   접근성 공시이자, 파생 사슬 가드(currentPage 상향 통지 → 하이라이트)의
+                    //   오라클 성립 조건이다.
+                    .semantics { selected = isSelected }
             )
         }
     }
+}
+
+/**
+ * [PageThumbnailPanel] / [ThumbnailItem] 실노드 식별을 위한 테스트 전용 태그.
+ *
+ * 프로덕션 동작·레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag] 는
+ * semantics 메타데이터만 부여).
+ */
+object PageThumbnailPanelTestTags {
+    /** 패널 [LazyColumn] 자체의 태그. */
+    const val PANEL: String = "page_thumbnail_panel"
+
+    /** 개별 항목 태그 접두 — `ITEM_PREFIX + pageNumber` (1-based). */
+    const val ITEM_PREFIX: String = "page_thumbnail_item_"
 }
 
 // Preview - Single Page
@@ -86,7 +94,8 @@ fun PageThumbnailPanel(
 fun PageThumbnailPanelSinglePreview() {
     DocunoteTheme {
         PageThumbnailPanel(
-            documentState = DocumentViewState(currentPage = 1, totalPages = 1),
+            currentPage = 1,
+            totalPages = 1,
             onPageSelected = {}
         )
     }
@@ -98,7 +107,8 @@ fun PageThumbnailPanelSinglePreview() {
 fun PageThumbnailPanelMultiplePreview() {
     DocunoteTheme {
         PageThumbnailPanel(
-            documentState = DocumentViewState(currentPage = 2, totalPages = 5),
+            currentPage = 2,
+            totalPages = 5,
             onPageSelected = {}
         )
     }
@@ -110,7 +120,8 @@ fun PageThumbnailPanelMultiplePreview() {
 fun PageThumbnailPanelManyPreview() {
     DocunoteTheme {
         PageThumbnailPanel(
-            documentState = DocumentViewState(currentPage = 7, totalPages = 15),
+            currentPage = 7,
+            totalPages = 15,
             onPageSelected = {}
         )
     }

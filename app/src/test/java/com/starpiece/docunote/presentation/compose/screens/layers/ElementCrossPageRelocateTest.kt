@@ -343,7 +343,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
 
         fun resolveDown(document: Document, downPx: PointPx): HitTarget =
             resolveHit(
-                document = document,
+                documentProvider = { document },
                 downPosition = downPx,
                 elementControllers = set,
                 inputCoordinateResolver = viewportManager,
@@ -354,11 +354,11 @@ class ElementCrossPageRelocateTest : BaseTest() {
             )
 
         fun grab(hit: HitTarget.Element, document: Document) =
-            executeElementGrab(hit, set, session, document, viewportManager, dpi)
+            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
 
         fun drag(document: Document, pos: PointPx) =
             executeElementDrag(
-                document = document,
+                documentProvider = { document },
                 pos = pos,
                 session = session,
                 inputCoordinateResolver = viewportManager,

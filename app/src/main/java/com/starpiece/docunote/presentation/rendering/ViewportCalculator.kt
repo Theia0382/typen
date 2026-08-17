@@ -2,13 +2,14 @@ package com.starpiece.docunote.presentation.rendering
 
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.TransformState
 
 /**
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
  *
- * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 가
- * 의존하는 4 메서드만 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 를 주 소비자로
+ * 하는 7 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
@@ -20,14 +21,24 @@ import com.starpiece.docunote.domain.layout.TransformState
  *    height 누적.
  * 4. **cumulative content width 산출** ([computeCumulativeContentWidthPx]) -- 모든 page
  *    max width 산출.
+ * 5. **첫 page height 산출** ([computeFirstPageContentHeightPx]) -- fit/center 대상인 단일
+ *    (첫) page height.
+ * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 양축 중앙
+ *    배치 + clamp 를 합성한 얇은 위임.
+ * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
+ *    세로 중앙에 배치하는 transform + clamp 를 합성한 얇은 위임.
  *
- * # ISP 분리 근거
+ * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 본 4 메서드만 사용하며, content-pixel -> page-local EMU 변환
- * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 [EditorInputLayer]
- * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 가 사용.
- * 단일 [ViewportManagerImpl] 이 두 interface 를 구현하되, 소비자는 자신의 책임에 해당하는
- * interface 에만 의존한다 (ISP).
+ * [EditorCanvas] 는 [constrainTransform] 을 제외한 6 메서드를 소비한다. 그 [constrainTransform]
+ * 의 유일한 실 호출자는 [EditorInputLayer]
+ * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 이며, 그 한
+ * 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel ->
+ * page-local EMU 변환 ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로
+ * [InputCoordinateResolver] 를 사용하지만, transform clamp 자체는 본 인터페이스가 유일한
+ * 공급원이기 때문이다. 단일 [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은
+ * 추가 인터페이스 분할 없이 수용한다 (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake
+ * 3중화 비용이 ISP 순도보다 크다).
  *
  * @see ViewportManagerImpl
  * @see InputCoordinateResolver
@@ -127,6 +138,44 @@ interface ViewportCalculator {
      */
     fun computeInitialTransform(
         document: Document,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
+
+    /**
+     * 대상 page 를 viewport 세로 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
+     *
+     * offsetY = [TransformState.pageVerticalCenterOffsetY] ([targetPageId] 앞 누적 높이,
+     * [targetPageId] page height, viewport height) — scale 이 forward 모델 양변에서 약분되어
+     * 결과에 영향을 주지 않는다 (center-pivot 의 귀결, 확대 상태에서도 항상 순수 세로 중앙 —
+     * 페이지가 viewport 보다 크면 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결이며 분기
+     * 조건은 없다). [currentTransform] 의 offsetX·scale 은 보존한다 (가로 위치 불변 + scale
+     * 보존, D3=B).
+     *
+     * [viewportSize] 의 width 또는 height <= 0 이면 [currentTransform] 을 그대로 반환한다
+     * ([constrainTransform] no-op 계약과 대칭). [targetPageId] 가 [document] 에 없으면
+     * [currentTransform] 을 그대로 반환한다 (미발견 no-op).
+     *
+     * 최종 결과는 [constrainTransform] 을 경유한다 — 첫/마지막 page 근접 점프는 clamp 로 top-pin
+     * / bottom-pin 될 수 있고, degenerate band (viewport 가 cumulative 보다 훨씬 큰 극단 축소)
+     * 에서는 clamp 자체의 세로 중앙 안전 수렴값(첫 page 기준)으로 떨어질 수 있다 — 이는 target
+     * page 와 무관한 [constrainTransform] 고유 거동이며 본 메서드가 그 계약을 그대로 상속한다.
+     *
+     * @param document 대상 [Document].
+     * @param targetPageId 점프 대상 [PageId].
+     * @param currentTransform 점프 전 [TransformState] (offsetX·scale 보존 대상).
+     * @param viewportSize viewport pixel 크기 -- 0 이면 [currentTransform] 을 그대로 반환.
+     * @param dpi 매체 dpi.
+     * @return 대상 page 세로 중앙 배치 + clamp 통과한 [TransformState]. (targetPageId 미발견 /
+     *   viewportSize 퇴화 시 [currentTransform] 그대로.)
+     *
+     * @see TransformState.pageVerticalCenterOffsetY
+     * @see constrainTransform
+     */
+    fun computePageJumpTransform(
+        document: Document,
+        targetPageId: PageId,
+        currentTransform: TransformState,
         viewportSize: IntSize,
         dpi: Float
     ): TransformState

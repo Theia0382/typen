@@ -231,7 +231,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         // 와 무관하게 non-null.
         val rawCenter = requireNotNull(imageCtl.rotationCenter())
 
-        executeElementGrab(hit, controllerSet(), session, staleDoc(), resolver, dpi)
+        executeElementGrab(hit, controllerSet(), session, { staleDoc() }, resolver, dpi)
 
         // pre-fix: `:1948` D0.findOwnerPageId(elementId)=null → session.rotationCenter=null(회전 no-op).
         assertNotNull(
@@ -258,7 +258,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         )
         val rawCenter = requireNotNull(shapeCtl.rotationCenter())
 
-        executeElementGrab(hit, controllerSet(), session, staleDoc(), resolver, dpi)
+        executeElementGrab(hit, controllerSet(), session, { staleDoc() }, resolver, dpi)
 
         assertNotNull(
             "stale document 하 rotation center 승격은 non-null 이어야 한다 (회전 모션 복원)",
@@ -281,7 +281,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
 
     /** stale document(D0 — element 부재)를 [resolveHit] 에 명시 주입. documentFlow 는 live D1 유지. */
     private fun resolveStale(down: PointPx, controllers: ElementControllerSet): HitTarget = resolveHit(
-        document = staleDoc(),
+        documentProvider = { staleDoc() },
         downPosition = down,
         elementControllers = controllers,
         inputCoordinateResolver = resolver,

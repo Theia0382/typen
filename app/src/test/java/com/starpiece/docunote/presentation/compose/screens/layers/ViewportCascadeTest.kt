@@ -55,7 +55,7 @@ class ViewportCascadeTest {
         val result = viewportCascade(
             base = base,
             action = action(factor = 1f, panX = 30f, panY = 50f),
-            document = document,
+            documentProvider = { document },
             viewportSize = IntSize.Zero, // constrain no-op
             viewportCalculator = realCalculator,
             dpi = CoordinateSystem.DEFAULT_DPI
@@ -74,7 +74,7 @@ class ViewportCascadeTest {
         val result = viewportCascade(
             base = base,
             action = action(factor = 1f, panX = 40f, panY = 20f),
-            document = document,
+            documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
             dpi = CoordinateSystem.DEFAULT_DPI
@@ -93,7 +93,7 @@ class ViewportCascadeTest {
         val result = viewportCascade(
             base = base,
             action = action(centroidX = 100f, centroidY = 100f, factor = 2f, panX = 0f, panY = 0f),
-            document = document,
+            documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
             dpi = CoordinateSystem.DEFAULT_DPI
@@ -116,7 +116,7 @@ class ViewportCascadeTest {
         val result = viewportCascade(
             base = base,
             action = action(centroidX = 50f, centroidY = 60f, factor = 1.5f, panX = 10f, panY = 20f),
-            document = document,
+            documentProvider = { document },
             viewportSize = IntSize(800, 600),
             viewportCalculator = mockCalculator,
             dpi = CoordinateSystem.DEFAULT_DPI
@@ -177,7 +177,7 @@ class ViewportCascadeTest {
         val result = viewportCascade(
             base = base,
             action = action(centroidX = centroidScreenX, centroidY = centroidScreenY, factor = 0.5f),
-            document = document,
+            documentProvider = { document },
             viewportSize = viewport,
             viewportCalculator = passthroughCalculator,
             dpi = CoordinateSystem.DEFAULT_DPI
@@ -222,7 +222,7 @@ class ViewportCascadeTest {
         val result = viewportCascade(
             base = base,
             action = action(factor = 1f, panX = 0f, panY = 0f),
-            document = document,
+            documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
             dpi = CoordinateSystem.DEFAULT_DPI

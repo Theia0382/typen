@@ -335,7 +335,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         )
 
     private fun resolve(down: PointPx, controllers: ElementControllerSet): HitTarget = resolveHit(
-        document = documentFlow.value,
+        documentProvider = { documentFlow.value },
         downPosition = down,
         elementControllers = controllers,
         inputCoordinateResolver = resolver,

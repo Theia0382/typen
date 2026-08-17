@@ -187,7 +187,7 @@ class ElementCreationAttributionTest : BaseTest() {
             // 부모 Box 를 px 고정 → 내부 fillMaxSize 노드가 정확히 그 px 를 채운다(density 무관).
             Box(Modifier.size(wDp, hDp)) {
                 EditorInputLayer(
-                    document = document,
+                    documentProvider = { document },
                     inputMode = inputMode,
                     fingerAsPenEnabled = true,
                     penConfig = penConfig,

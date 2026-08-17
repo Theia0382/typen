@@ -40,6 +40,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
+import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
 import com.starpiece.docunote.presentation.compose.editor.rememberEditableFocusClaimState
@@ -247,6 +248,12 @@ class EditorImeFocusOwnershipTest : BaseTest() {
         fun onResetBuffer() {
             resetBufferCalls++
         }
+
+        val pageNavigateRequests = mutableListOf<PageNavRequest>()
+
+        fun onPageNavigate(request: PageNavRequest) {
+            pageNavigateRequests.add(request)
+        }
     }
 
     /**
@@ -315,6 +322,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
                             onCommand = previewKeyEffects::onCommand,
                             onFinalizeComposing = previewKeyEffects::onFinalizeComposing,
                             onResetBuffer = previewKeyEffects::onResetBuffer,
+                            onPageNavigate = previewKeyEffects::onPageNavigate,
                         )
                     }
             ) {

@@ -252,7 +252,10 @@ class LayoutEngineImpl(
      *
      * # 전체 재계산 패턴
      *
-     * 본 메서드는 *전체 재계산* 패턴 — 모든 PermanentPage 의 자식 chain 을 폐기 후 새로 생성한다.
+     * 본 메서드는 *전체 재계산* 패턴 — 모든 PermanentPage 의 자식 chain 인스턴스를 폐기 후 새로
+     * 생성한다. id 값은 [autoCreateForPermanentPage] 가 각 PermanentPage 의 기존 자식 chain
+     * 순번을 재사용하므로 (reflow 간 id 안정성), 본 메서드를 반복 호출해도 chain 이 불변이면
+     * 자식 id 배열도 불변이다.
      * Reflow ([applyTextFlowChange]) 가 incremental 갱신 (변경된 PermanentPage 만 cascading) 을
      * 담당하며, helper [autoCreateForPermanentPage] / [autoDisposeForPermanentPage] 를 재사용한다.
      *
@@ -260,7 +263,8 @@ class LayoutEngineImpl(
      * @return Auto-Creation / Auto-Disposal 후 갱신된 [Document] (immutable copy-on-write)
      */
     override fun layoutDocument(document: Document): Document {
-        // *전체 재계산* 패턴: 모든 PermanentPage 의 자식 chain 을 폐기 후 새로 생성.
+        // *전체 재계산* 패턴: 모든 PermanentPage 의 자식 chain 인스턴스를 폐기 후 새로 생성
+        // (id 는 autoCreateForPermanentPage 가 순번 재사용 — 변경 없는 chain 은 id 도 불변).
         // pages 의 순회는 PermanentPage 만 대상으로 — 기존 EphemeralPage 들은 자식 chain 재계산
         // 결과로 자연스럽게 교체됨.
         var current = document
@@ -610,7 +614,9 @@ class LayoutEngineImpl(
      * # immutable copy-on-write
      *
      * - 새 PermanentPage 인스턴스 (id / pageSettings / overlays / flow 보존, ephemeralPageIds 갱신)
-     * - 새 EphemeralPage 인스턴스들 (각각 새 PageId)
+     * - 새 EphemeralPage 인스턴스들 (id 는 인자 [page] 의 기존 자식 chain 순번을 재사용하고,
+     *   chain 증가분만 새 PageId 발급 — reflow 간 id 안정성, layout-engine spec §4.2 /
+     *   Domain Model spec §4.3)
      * - 새 Document 인스턴스 (id / metadata 보존, pages 갱신)
      *
      * # invariant 보장 (요약 — spec §4.4)
@@ -643,7 +649,8 @@ class LayoutEngineImpl(
 
         // 사전적 비교: pBoundaryEnd == flowEnd → P 자체로 모든 paragraph cover, 자식 chain 0
         if (lastFitParaIndex == flowEndPara && lastFitCharInPara == flowEndChar) {
-            // 기존 자식 chain 이 있으면 폐기 (전체 재계산 패턴).
+            // 기존 자식 chain 이 있으면 폐기 (전체 재계산 패턴) — 신규 자식 chain 길이 0 이라
+            // 재사용 pool 자체가 없다. 기존 자식 id 전량 소멸 (replacePermanentPage skipEnd).
             if (page.ephemeralPageIds.isEmpty()) {
                 return document
             }
@@ -660,6 +667,16 @@ class LayoutEngineImpl(
         var remainingStartChar = lastFitCharInPara
         val newEphemeralPages = mutableListOf<EphemeralPage>()
         val newEphemeralIds = mutableListOf<PageId>()
+
+        // id 순번 재사용 (reflow 간 안정성 — layout-engine spec §4.2 / Domain Model spec §4.3,
+        // ADR-0025): 새 chain 의 i 번째 자식 id 는 인자 [page] 의 기존 자식
+        // chain(page.ephemeralPageIds) i 번째 id 를 그대로 쓴다. pool 을 넘어서는 증가분만
+        // [PageId.generate] 로 신규 발급한다. pool 순서는
+        // page.ephemeralPageIds 선언 순서(= Document.pages 안 등장 순서, I-D4) 이므로 같은 입력
+        // → 같은 id 배열 (결정론). chain 감소 시 pool 말미 잉여 id 는 [replacePermanentPage] 의
+        // skipEnd 전량 교체로 문서에서 소멸하며 이후 reflow 의 pool 에 재등장하지 않는다 — 부활 없음.
+        val reusePool: List<PageId> = page.ephemeralPageIds
+        var reuseCursor = 0
 
         while (compareTuple(remainingStartPara, remainingStartChar, flowEndPara, flowEndChar) < 0) {
             // EphemeralPage 의 contentArea 는 부모 PermanentPage 의 pageSettings 사본 (I-EP2)
@@ -690,7 +707,8 @@ class LayoutEngineImpl(
                 )
             }
 
-            val newId = PageId.generate()
+            val newId = if (reuseCursor < reusePool.size) reusePool[reuseCursor] else PageId.generate()
+            reuseCursor++
             val newE = EphemeralPage(
                 id = newId,
                 pageSettings = page.pageSettings.copy(),  // I-EP2 — 부모 사본
@@ -827,7 +845,9 @@ class LayoutEngineImpl(
     /**
      * Document.pages 갱신 — `oldPageId` 위치의 PermanentPage 를 [newPermanentPage] 로 교체하고
      * 직후에 [newEphemeralChildren] 삽입. 기존 자식 EphemeralPage 들 (oldPageId 의 다음 위치
-     * 부터 다른 PermanentPage 직전까지) 은 모두 제거 (전체 재계산 패턴).
+     * 부터 다른 PermanentPage 직전까지) 은 모두 제거 (전체 재계산 패턴 — **인스턴스**는 매번
+     * 새로 생성한다. **id 값**은 호출자([autoCreateForPermanentPage])가 pool 순번 재사용으로
+     * 넘긴 값이 그대로 실리므로, pool 을 넘는 잉여 구 id 만 본 교체로 소멸한다).
      *
      * # 보장
      *
