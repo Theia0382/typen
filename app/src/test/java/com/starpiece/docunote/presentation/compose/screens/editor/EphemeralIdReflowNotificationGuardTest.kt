@@ -153,33 +153,25 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     }
 
     /**
-     * 착수 Step — 오버플로 문서 구성 → EditorCanvas 단독 호스팅 → 자식 중앙 이동 → 전제①②
-     * 단언 → 기록 클리어. 이 반환 이후가 각 leg 의 "대표 명령 1회 구동 + 발화 0 확인" 구간이다.
+     * [EditorCanvas] 단독 호스팅 조립 — Koin·`PageNavigationGuardHarness` 무경유(DP-5). 문서 /
+     * 점프 요청 provider 와 통지 콜백을 인자로 받아, 이 조립 형태를 재사용하는 모든 leg(축 2
+     * 통지 가드 + 점프 소비 경합 가드)가 동일한 [ViewportManagerImpl] / [NoOpRenderingPipeline] /
+     * [PositionCalculator] mock 구성을 공유하게 한다(중복 배선 방지).
      */
-    private fun setUpCenteredOnChild(): Scenario {
-        val domainEngine = newDomainEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine)
-
-        val initialDocument = buildOverflowDocument(domainEngine)
-        val parentId = initialDocument.pages.filterIsInstance<PermanentPage>().first().id
-        val parentInitial = initialDocument.pages.first { it.id == parentId } as PermanentPage
-
-        // ---- 착수 Step 전제 단언 ① — fixture 문서에 오버플로 자식이 존재한다 ----
-        assertWithMessage("전제① — 오버플로 자식 미형성(fixture 기하 조정 필요)")
-            .that(parentInitial.ephemeralPageIds).isNotEmpty()
-
+    private fun hostEditorCanvas(
+        documentProvider: () -> Document,
+        pageJumpRequestProvider: () -> PageId?,
+        onPageJumpHandled: () -> Unit,
+        onCurrentPageChanged: (PageId) -> Unit
+    ) {
         val viewportManager = ViewportManagerImpl()
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
-        val recordedPages = mutableListOf<PageId>()
-        val documentState = mutableStateOf(initialDocument)
-        val pageJumpRequest = mutableStateOf<PageId?>(null)
-
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = 500.dp, height = 250.dp)) {
                 EditorCanvas(
-                    document = documentState.value,
+                    document = documentProvider(),
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculator = viewportManager,
@@ -194,12 +186,40 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
                     elementControllers = null,
                     shapeRenderer = null,
                     imageRenderer = null,
-                    pageJumpRequest = pageJumpRequest.value,
-                    onPageJumpHandled = { pageJumpRequest.value = null },
-                    onCurrentPageChanged = { recordedPages.add(it) }
+                    pageJumpRequest = pageJumpRequestProvider(),
+                    onPageJumpHandled = onPageJumpHandled,
+                    onCurrentPageChanged = onCurrentPageChanged
                 )
             }
         }
+    }
+
+    /**
+     * 착수 Step — 오버플로 문서 구성 → [hostEditorCanvas] → 자식 중앙 이동 → 전제①②
+     * 단언 → 기록 클리어. 이 반환 이후가 각 leg 의 "대표 명령 1회 구동 + 발화 0 확인" 구간이다.
+     */
+    private fun setUpCenteredOnChild(): Scenario {
+        val domainEngine = newDomainEngine()
+        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine)
+
+        val initialDocument = buildOverflowDocument(domainEngine)
+        val parentId = initialDocument.pages.filterIsInstance<PermanentPage>().first().id
+        val parentInitial = initialDocument.pages.first { it.id == parentId } as PermanentPage
+
+        // ---- 착수 Step 전제 단언 ① — fixture 문서에 오버플로 자식이 존재한다 ----
+        assertWithMessage("전제① — 오버플로 자식 미형성(fixture 기하 조정 필요)")
+            .that(parentInitial.ephemeralPageIds).isNotEmpty()
+
+        val recordedPages = mutableListOf<PageId>()
+        val documentState = mutableStateOf(initialDocument)
+        val pageJumpRequest = mutableStateOf<PageId?>(null)
+
+        hostEditorCanvas(
+            documentProvider = { documentState.value },
+            pageJumpRequestProvider = { pageJumpRequest.value },
+            onPageJumpHandled = { pageJumpRequest.value = null },
+            onCurrentPageChanged = { recordedPages.add(it) }
+        )
         composeTestRule.waitForIdle()
 
         // ---- 중앙 이동 + 전제 단언 ② — 자식을 뷰포트 중앙에 올린다 ----
@@ -296,8 +316,79 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(s.recordedPages).isEmpty()
     }
 
+    // ============================================================================
+    // T-P1 — pageJumpRequest 소비 전 페이지 불변 reflow 경합에서도 점프가 성립해야 한다
+    // ============================================================================
+
+    /**
+     * 사이드바 탭으로 자식 [PageId] 점프를 요청한 직후, 그 요청이 아직 소비(경합)되기 전에
+     * 키 입력으로 reflow 가 끼어드는 경합을 재현한다.
+     *
+     * [hostEditorCanvas] 를 [setUpCenteredOnChild] 와 동일한 조립으로 재사용하되, 이 leg 는
+     * 사전 중앙 이동을 하지 않는다 — 대신 `pageJumpRequest` 를 설정한 **같은 프레임**에 reflow
+     * 결과를 `documentState` 에 대입해, 요청이 아직 소비되지 않은 채로 문서가 먼저 갱신되는
+     * 경합을 만든다.
+     *
+     * pre-fix(자식 id 전량 재발급): reflow 후 문서에 요청 대상 id 가 더 이상 존재하지 않아
+     * [com.starpiece.docunote.presentation.rendering.ViewportManager.computePageJumpTransform]
+     * 의 `pageTopContentPx` 조회가 미발견으로 no-op 되어(`ViewportManager.kt:397`) 점프가
+     * 조용히 소실된다. 자식 chain 길이가 불변인 reflow 아래 순번 재사용이 적용되면 요청 대상
+     * id 가 reflow 후에도 존속해 점프가 정상 성립한다.
+     */
+    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Test
+    fun `T-P1 - 점프 요청 소비 전 페이지 불변 reflow 가 끼어들어도 점프가 성립해야 한다`() {
+        val domainEngine = newDomainEngine()
+        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine)
+
+        val initialDocument = buildOverflowDocument(domainEngine)
+        val parent = initialDocument.pages.filterIsInstance<PermanentPage>().first()
+        assertWithMessage("전제 — 오버플로 자식 형성").that(parent.ephemeralPageIds).isNotEmpty()
+        val targetChildId = parent.ephemeralPageIds.last()
+
+        val recordedPages = mutableListOf<PageId>()
+        val documentState = mutableStateOf(initialDocument)
+        val pageJumpRequest = mutableStateOf<PageId?>(null)
+
+        hostEditorCanvas(
+            documentProvider = { documentState.value },
+            pageJumpRequestProvider = { pageJumpRequest.value },
+            onPageJumpHandled = { pageJumpRequest.value = null },
+            onCurrentPageChanged = { recordedPages.add(it) }
+        )
+        composeTestRule.waitForIdle()
+        recordedPages.clear()
+
+        val cursor = Cursor(
+            pageId = parent.id,
+            paragraphId = parent.flow.paragraphs.first().id,
+            charOffset = 0
+        )
+        val reflowResult = editorEngine.execute(
+            document = initialDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.InsertText(text = "X")
+        )
+        val reflowedParent = reflowResult.document.pages.first { it.id == parent.id } as PermanentPage
+        assertWithMessage("전제 — InsertText 는 chain 길이를 바꾸지 않아야 한다(페이지 불변 reflow 대표)")
+            .that(reflowedParent.ephemeralPageIds).hasSize(parent.ephemeralPageIds.size)
+
+        // 경합 재현 — 점프 요청과 reflow 결과 대입을 같은 프레임(다음 waitForIdle 이전)에 겹친다.
+        pageJumpRequest.value = targetChildId
+        documentState.value = reflowResult.document
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "점프 요청 소비 전 페이지 불변 reflow 가 끼어들어도 대상 자식으로 점프가 성립해야 " +
+                "한다(순번 재사용) — pre-fix 는 reflow 가 대상 id 를 재발급해 점프 조회가 미발견 " +
+                "no-op 이 되어 점프가 조용히 소실된다"
+        ).that(recordedPages.lastOrNull()).isEqualTo(targetChildId)
+    }
+
     // 구조 확인 — EditorScreen.kt 의 `onCurrentPageChanged = { currentPageId = it }` 배선
     // (`EditorScreen.kt:1159`) 실존 확인은 소스 문면 직접 열람으로 수행한다(§2.4 축 2 —
-    // 이 조립에는 EditorScreen 이 없어 단위 가드로 표현할 대상이 아니다). 확인 결과는 Stage 8
-    // Worklog 에 file:line 근거로 기록한다 — 여기 vacuous placeholder 테스트를 두지 않는다.
+    // 이 조립에는 EditorScreen 이 없어 단위 가드로 표현할 대상이 아니다). 확인 결과는 가드
+    // 설치 근거 Worklog 에 file:line 근거로 기록한다 — 여기 vacuous placeholder 테스트를
+    // 두지 않는다.
 }
