@@ -425,6 +425,8 @@ fun autoCreateForPermanentPage(
 
 `computeFitRangeForViewport(paragraphs, startPara, startChar, endPara, endChar, contentArea)` 는 §3.4 의 줄 단위 분할 공식을 char-level viewport 범위에 한정 적용하여 `(endPara, endChar)` 의 char-level 결과를 반환합니다.
 
+본 절의 `replaceChain` 은 절차를 설명하기 위한 추상 표기이며 코드에 같은 이름의 심볼은 없습니다 — 구현 대응은 `LayoutEngineImpl` 의 `replacePermanentPage`(자식 chain skipEnd 일괄 교체)와 `newPermanentPageWithChildren` 조합입니다.
+
 `replaceChain(document, P, newChildren)` 은 `P` 의 위치를 찾아 `P` 직후의 기존 EphemeralPage 들(다음 PermanentPage 직전까지)을 전량 제거하고 `newChildren` 으로 **일괄 교체**합니다 — 개별 자식을 `insertPageAfter` / `removePage` 로 점진 갱신하지 않습니다. `newChildren` 의 각 원소가 pool 에서 재사용한 id 를 가지면 그 id 는 문서 안에서 값이 이어지고, pool 을 넘어서는(구 chain 이 더 길었던 경우의) 잉여 구 id 만 이 일괄 교체로 소멸합니다.
 
 ### 4.3 cascading 생성 (boundary 초과 해소까지) [목표 설계]
@@ -491,7 +493,7 @@ fun autoDisposeEmptyEphemerals(
 
 ### 5.3 cascading 소멸 [목표 설계]
 
-§4.2 의 자동 생성 알고리즘 안에서 잉여 자식 (분배할 paragraph 가 더 이상 없는 자식) 을 명시적으로 제거하는 단계가 cascading 소멸의 일부입니다. §5.2 는 그 후 cleanup 단계로, reflow 진행 중 빈 범위로 수렴한 자식이 §4.2 의 잉여 정리 단계에서 누락되지 않도록 하는 안전망입니다.
+§4.2 의 자동 생성은 새 자식 chain 을 **일괄 교체**하므로, 분배할 paragraph 가 더 이상 없는 잉여 자식(재사용 pool 을 넘어서던 구 chain 말미)은 별도의 제거 단계 없이 그 교체로 소멸합니다 — 이것이 cascading 소멸의 일부입니다. §5.2 는 그 후 cleanup 단계로, reflow 진행 중 빈 범위로 수렴한 자식(일괄 교체로는 사라지지 않고 chain 안에 남는 자식)을 제거하는 안전망입니다.
 
 ### 5.4 Invariant 보장 [목표 설계]
 
@@ -556,7 +558,7 @@ fun reflowPermanentPage(
 
 **Step 4** 는 §12.3 의 boundary metric 캐시를 갱신합니다.
 
-**Step 2 · Step 3 순서의 진입 경로별 비대칭**: 위 의사코드는 create(Step 2) → dispose(Step 3) 순서로 표기되어 있으며, 이는 §13.4 의 전체 재계산 진입점(`layoutDocument`)이 실제로 따르는 순서와 일치합니다. 반면 §13.5 의 증분 진입점 `applyTextFlowChange` 는 반대로 **dispose-first → create-after** 순서를 취합니다 — 직전 편집(paragraph 삭제·텍스트 흡수)으로 기존 자식의 `flowRange` 가 빈 범위로 수렴할 수 있어, 먼저 정리한 뒤 깨끗한 `P.ephemeralPageIds` 위에서 새 chain 을 산출하기 위해서입니다. 두 진입 경로의 이 순서 차이는 §4.2 의 id pool 재사용 규칙(폐기 예정 id 도 pool 에 있으면 재사용을 허용)이 자기모순 없이 성립하는 근거입니다 — 어느 순서든 재사용 pool 은 create 호출 시점의 `P.ephemeralPageIds` 이므로, dispose 가 먼저 온 경로(`applyTextFlowChange`)는 이미 정리된 뒤의 chain 이 pool 이 되고, create 가 먼저 온 경로(`layoutDocument`)는 아직 제거되지 않은 chain(폐기 예정 id 포함)이 pool 이 됩니다 — 두 경우 모두 같은 입력에 대해 같은 id 배열을 결정론적으로 산출합니다.
+**Step 2 · Step 3 순서의 진입 경로별 비대칭**: 위 의사코드는 create(Step 2) → dispose(Step 3) 순서로 표기되어 있으며, 이는 §13.5 의 전체 재계산 진입점(`layoutDocument`)이 실제로 따르는 순서와 일치합니다. 반면 §13.5 의 증분 진입점 `applyTextFlowChange` 는 반대로 **dispose-first → create-after** 순서를 취합니다 — 직전 편집(paragraph 삭제·텍스트 흡수)으로 기존 자식의 `flowRange` 가 빈 범위로 수렴할 수 있어, 먼저 정리한 뒤 깨끗한 `P.ephemeralPageIds` 위에서 새 chain 을 산출하기 위해서입니다. 두 진입 경로의 이 순서 차이는 §4.2 의 id pool 재사용 규칙(폐기 예정 id 도 pool 에 있으면 재사용을 허용)이 자기모순 없이 성립하는 근거입니다 — 어느 순서든 재사용 pool 은 create 호출 시점의 `P.ephemeralPageIds` 이므로, dispose 가 먼저 온 경로(`applyTextFlowChange`)는 이미 정리된 뒤의 chain 이 pool 이 되고, create 가 먼저 온 경로(`layoutDocument`)는 아직 제거되지 않은 chain(폐기 예정 id 포함)이 pool 이 됩니다 — 두 경우 모두 같은 입력에 대해 같은 id 배열을 결정론적으로 산출합니다.
 
 ### 6.3 Cascading reflow (PermanentPage + 자식 Ephemeral 들) [목표 설계]
 
