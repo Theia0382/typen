@@ -76,7 +76,26 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * 직독) 단독**으로 확정한다 — 경로 A 는 이 하네스에서 신뢰 불가능한 상수 (0,0) 이므로 층1 가드의
  * 측정 수단으로 채택하지 않는다. 상세 판정 근거는 Stage 1 Worklog 참조.
  *
+ * # Stage 4 이후 — plumbing 판정 축소 (원점 재기준 도입에 따른 리터럴 갱신)
+ *
+ * 아래 유일 남은 `@Test` 는 `SelectedElementContextMenu` 를 무-크기 부모(padding 만, 실측
+ * content 없음) 아래 직접 호출한다. Stage 4 가 `AnchorPositionProvider` 에 `anchorBounds` 원점
+ * 소비를 도입한 뒤로는, 이 무-크기 부모의 `anchorBounds` 가 폭·높이 0 인 퇴화 rect 로 측정되어
+ * (클래스 KDoc 의 관찰과 별개로, `AnchorPositionProvider` 의 clamp 산식이 `coerceIn(min, min)`
+ * 로 좌표를 그 min(=padding 원점) 에 붕괴시킨다 — L1-c/층2 케이스 10 이 봉인하는 바로 그 붕괴)
+ * anchor 값 변화가 최종 window 좌표에 **그대로 반영되지 않는다**. 이는 plumbing 결함이 아니라
+ * (경로 B 여전히 프레임워크 window 배치를 정확히 반영한다) 이 하네스가 만드는 **퇴화 anchorBounds
+ * 의 산술적 귀결**이다 — anchor 값 자체의 정확한 반영은 층1(`SelectedElementContextMenuOriginGuardTest`,
+ * 비-퇴화 `VIEWPORT_BOX` 크기)과 층2(`AnchorPositionProviderPlacementGuardTest`)가 전담한다.
+ *
+ * 따라서 아래 단언은 raw-echo 리터럴 비교를 제거하고, 이 파일의 진짜 임무(R6 — Compose BOM 상향
+ * 시 경로 A/B 의 plumbing 규약 자체가 깨지는지 감지)로 좁힌다: 경로 A 는 상시 (0,0) 불변(신뢰
+ * 불가 상수), 경로 B 는 anchor 변화에 **반응**(정확한 목적지 값이 아니라 "변화가 전파되는가"만
+ * 확인 — 정확한 값 오라클은 층1/층2 가 담당), 두 측정 간 결정론(동일 입력 → 동일 출력) 유지.
+ *
  * @see SelectedElementContextMenuSeamAndTransformProbeTest 프로브 2 — 실호스트 seam·non-identity·P2 판별
+ * @see SelectedElementContextMenuOriginGuardTest Stage 4 층1 확정 가드 — anchor 값의 정확한 window 좌표 반영(비-퇴화 하네스)
+ * @see AnchorPositionProviderPlacementGuardTest 층2 확정 가드 — provider 순수 분기·clamp 정책 리터럴 오라클
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -157,10 +176,6 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
         val a2 = pathA()
         val b2 = pathB()
 
-        // 독립 리터럴 — pre-fix provider 는 anchorScreenPx 를 반올림 echo 하므로, 주입한 원시 좌표
-        // 자체가 기대값이다 (산식 재계산이 아니라 테스트가 직접 주입한 상수).
-        val expectedAfterDelta = Offset(37f + DELTA_X, 29f + DELTA_Y)
-
         // 판정 (i) — anchor 변경에도 두 경로 모두 popup 좌표가 불변이면 실패.
         val pathAUnchanged = hypot((a2.x - a1.x).toDouble(), (a2.y - a1.y).toDouble()) < TOLERANCE_PX
         val pathBUnchanged = hypot((b2.x - b1.x).toDouble(), (b2.y - b1.y).toDouble()) < TOLERANCE_PX
@@ -169,30 +184,21 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
                 " (a1=$a1, a2=$a2, b1=$b1, b2=$b2) — plumbing 전면 불성립"
         ).that(pathAUnchanged && pathBUnchanged).isFalse()
 
-        // 판정 (iv) — 경로 A·B 가 상호 불일치하고, 어느 쪽도 독립 리터럴(주입 anchorScreenPx echo)과
-        // 일치하지 않으면 실패. 실측: 경로 A 는 이 하네스에서 popup 창 배치를 전혀 반영하지 않는다
-        // (Robolectric 이 SemanticsNode.positionOnScreen 을 sub-window 실제 배치로 합성하지 않는
-        // 구조적 한계로 실측됨 — 항상 (0,0)). 경로 B(WindowManager.LayoutParams 직독)는 독립
-        // 리터럴과 정확히 일치하므로(아래 개별 단언), (iv) 는 "확정 경로 존재"로 성립하지 않는다.
-        val pathsMismatch = hypot((a2.x - b2.x).toDouble(), (a2.y - b2.y).toDouble()) >= TOLERANCE_PX
-        val aMatchesLiteral =
-            hypot((a2.x - expectedAfterDelta.x).toDouble(), (a2.y - expectedAfterDelta.y).toDouble()) < TOLERANCE_PX
-        val bMatchesLiteral = hypot(
-            (b2.x - expectedAfterDelta.x).toDouble(),
-            (b2.y - expectedAfterDelta.y).toDouble()
-        ) < TOLERANCE_PX
+        // 판정 (iv)' — Stage 4 이후 축소판 (클래스 KDoc "Stage 4 이후" 절 참조). raw-echo 리터럴
+        // 비교는 Stage 4 의 anchorBounds 원점 소비 도입으로 무효화됐다(이 무-크기 부모 하네스는
+        // 퇴화 anchorBounds 를 만들어 정확한 목적지 값이 산술적으로 불안정하다). 이 파일이 유지할
+        // plumbing 축은 둘로 좁힌다: 경로 A 는 여전히 popup 창 배치를 전혀 반영하지 않고((0,0)
+        // 불변), 경로 B 는 여전히 반응한다(위 판정 (i) 가 이미 확인) — 정확한 목적지 값의 오라클은
+        // [SelectedElementContextMenuOriginGuardTest]/[AnchorPositionProviderPlacementGuardTest] 로
+        // 이관한다.
         assertWithMessage(
-            "판정 (iv) FAIL — 경로 A(${a2.x}, ${a2.y})·경로 B(${b2.x}, ${b2.y}) 가 상호 불일치하고," +
-                " 독립 리터럴 기대값 $expectedAfterDelta 과도 어느 쪽도 일치하지 않는다"
-        ).that(pathsMismatch && !aMatchesLiteral && !bMatchesLiteral).isFalse()
-        assertWithMessage(
-            "확정 경로(Path B) 가 독립 리터럴 $expectedAfterDelta 과 불일치한다 (실측 $b2)" +
-                " — Path B 마저 신뢰 불가하면 층1 실노드 가드 substrate 가 없다"
-        ).that(bMatchesLiteral).isTrue()
+            "경로 A 가 (0,0) 이 아니다 — 이 하네스에서 경로 A 가 갑자기 신뢰 가능해졌다는 신호이므로" +
+                " R6(BOM 상향 시 plumbing 규약 변화 감지) 재검토가 필요하다 (a1=$a1, a2=$a2)"
+        ).that(hypot(a1.x.toDouble(), a1.y.toDouble()) < TOLERANCE_PX &&
+            hypot(a2.x.toDouble(), a2.y.toDouble()) < TOLERANCE_PX).isTrue()
 
         // 판정 (v) — 동일 입력 재측정 결정론 (비결정 배제). 경로 A 는 항상 (0,0) 을 반환하므로 이
-        // 단언에서는 "재측정 시 동일 상수" 라는 약한 의미로만 성립한다 (경로 A 자체의 신뢰성은
-        // 판정 (iv) 가 별도로 처리한다).
+        // 단언에서는 "재측정 시 동일 상수" 라는 약한 의미로만 성립한다.
         val a2Repeat = pathA()
         val b2Repeat = pathB()
         assertWithMessage("판정 (v) FAIL — 경로 A 가 동일 입력에서 비결정이다 (a2=$a2, 재측정=$a2Repeat)")
@@ -200,84 +206,6 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
             .isLessThan(TOLERANCE_PX)
         assertWithMessage("판정 (v) FAIL — 경로 B 가 동일 입력에서 비결정이다 (b2=$b2, 재측정=$b2Repeat)")
             .that(b2Repeat).isEqualTo(b2)
-    }
-
-    // ==========================================================================================
-    // Stage 1.3-a — 층1 L1-a Δ-추종 가드 초안 (pre-fix RED 채록, 프로덕션 무접촉)
-    // ==========================================================================================
-
-    /**
-     * Stage 1.3-a — Planning §4.7.1 L1-a(Δ-추종) 의 초안. `anchorScreenPx` 는 두 시나리오에서
-     * **동일**하게 두고, popup 의 부모(오프셋 Box) padding 만 (+20dp, −20dp) 변주한다(인셋 가드
-     * 선례의 "합 보존" 설계와 동형 — 캔버스 rect 원점만 이동시키는 시나리오).
-     *
-     * # pre-fix RED (본 채록의 목적)
-     *
-     * pre-fix [AnchorPositionProvider] 는 `anchorBounds`(부모 위치가 반영되는 프레임워크 측정값)
-     * 를 전혀 소비하지 않으므로, 부모 padding 을 바꿔도 popup 의 window 좌표(경로 B — 프로브 1
-     * 확정 경로)는 **불변**이다. 이 불변 자체가 원점 오차 결함의 실측 증거이며, Stage 4 의 확정
-     * L1-a 가드는 동일 산식에서 **Δ 정확 추종**(post-fix GREEN)으로 반전되어야 한다.
-     *
-     * 이 클래스는 초안이다 — 확정판(테스트 tag·하네스 config 인셋 가드 선례 승계)은 Stage 4 가
-     * 작성한다. 여기서는 pre-fix 상태의 Δ=(0,0) 관측만 채록한다.
-     */
-    @Test
-    fun `Stage1_3-a 층1 L1-a 초안 — 부모 padding 변주에도 popup window 좌표가 불변이다 (pre-fix RED)`() {
-        var paddingStart by mutableStateOf(130.dp)
-        var paddingTop by mutableStateOf(104.dp)
-        val fixedAnchor = Offset(37f, 29f)
-
-        composeTestRule.setContent {
-            DocunoteTheme {
-                Box(Modifier.testTag(ROOT_MARKER_TAG)) {
-                    Box(Modifier.padding(start = paddingStart, top = paddingTop)) {
-                        SelectedElementContextMenu(
-                            anchorScreenPx = fixedAnchor,
-                            actions = listOf(SelectedElementMenuAction.Delete),
-                            onAction = {},
-                            onDismiss = {},
-                            modifier = Modifier.testTag(POPUP_SURFACE_TAG)
-                        )
-                    }
-                }
-            }
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
-        composeTestRule.waitForIdle()
-
-        fun pathBOnly(): IntOffset {
-            val shadowWm = Shadows.shadowOf(composeTestRule.activity.windowManager) as ShadowWindowManagerImpl
-            val popupView = shadowWm.views.first { it.javaClass.simpleName == POPUP_LAYOUT_CLASS_NAME }
-            val params = popupView.layoutParams as WindowManager.LayoutParams
-            return IntOffset(params.x, params.y)
-        }
-
-        val scenario1 = pathBOnly()
-
-        // 시나리오 2 — 부모 padding 만 변주(+20dp start, −20dp top). anchorScreenPx 는 불변.
-        paddingStart = 150.dp
-        paddingTop = 84.dp
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
-        composeTestRule.waitForIdle()
-
-        val scenario2 = pathBOnly()
-
-        val deltaX = scenario2.x - scenario1.x
-        val deltaY = scenario2.y - scenario1.y
-        println(
-            "STAGE1_3A_RED_RECORD scenario1=$scenario1 scenario2=$scenario2 " +
-                "actualDelta=($deltaX, $deltaY) expectedDeltaIfFixed=(20, -20)"
-        )
-
-        // pre-fix RED 채록 — 결함 상태의 실제 거동(Δ=(0,0))을 GREEN 으로 고정한다. Stage 4 확정
-        // 가드는 이 부호를 반전해 "Δ 정확 추종"을 GREEN 조건으로 삼는다.
-        assertWithMessage(
-            "Stage 1.3-a RED 재현 실패 — 부모 padding 변주에 popup 좌표가 반응했다" +
-                " (Δ=($deltaX, $deltaY)) — pre-fix 결함이 이미 없어졌거나 하네스가 달라졌다는" +
-                " 신호이므로 이 Stage 의 pre-fix 전제를 재검토해야 한다"
-        ).that(IntOffset(deltaX, deltaY)).isEqualTo(IntOffset(0, 0))
     }
 
     private companion object {

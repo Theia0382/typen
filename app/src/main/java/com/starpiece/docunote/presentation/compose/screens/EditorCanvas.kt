@@ -511,6 +511,7 @@ fun EditorCanvas(
     //   수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
     Box(
         modifier = modifier
+            .testTag(EditorCanvasTestTags.VIEWPORT_BOX)
             .onSizeChanged { newSize ->
                 viewportSize = newSize
             }
@@ -1200,4 +1201,12 @@ object EditorCanvasTestTags {
      * 검증의 단일 측정 지점으로 분리 부착한다.
      */
     const val FIRST_PAGE_ANCHOR: String = "editor_canvas_first_page_anchor"
+
+    /**
+     * outer Box(viewport) 태그 — 캔버스 rect(viewport pixel 영역) 측정 전용. 이 Box 는 선택
+     * element context menu [androidx.compose.ui.window.Popup] 을 emit 한 직접 부모이며, 그
+     * `boundsInRoot` 가 곧 [com.starpiece.docunote.presentation.compose.screens.components.AnchorPositionProvider]
+     * 가 소비하는 `anchorBounds`(window 원점 재기준 + clamp/flip 판정 영역)의 실측 대응면이다.
+     */
+    const val VIEWPORT_BOX: String = "editor_canvas_viewport_box"
 }
