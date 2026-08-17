@@ -570,8 +570,9 @@ internal fun resolveHit(
 
     if (elementControllers != null) {
         // 3. self-body — 이미 선택된 element 의 재-grab 한정 page-agnostic body 판정.
-        //    handle 과 동일 소스(selectedElement 라이브 geometry)로 page-keyed resolve 의
-        //    owner≠band miss 에 면역. grabBase 는 firstHit.toGrabBase()(band pageId + band-local)
+        //    handle 과 동일 소스(selectedElement 라이브 geometry)로 page-keyed resolve 를 건너뛴다
+        //    (page-keyed lookup 미수행 — 단 owner≠band 비교 자체의 건전성 보증은 아니다.
+        //    resolveSelfBody KDoc 참조). grabBase 는 firstHit.toGrabBase()(band pageId + band-local)
         //    로 body grab 의 clean 쌍 — grab seed 좌표계 정합의 전제. page-keyed resolve 보다 우선.
         val selfHit = resolveSelfBody(
             elementControllers.shapeController,
@@ -664,10 +665,25 @@ private fun resolveSelfHandle(
  * 선택 element 재-grab 의 page-agnostic body self-hit 산출 — 부작용 0 ([HitTarget] 만 산출).
  *
  * [resolveHit] 의 step3(page-local 변환 뒤·step4 page-keyed body resolve 앞)에서 호출되어, 이미 선택된
- * element 의 본체 down 을 page-keyed [ElementControllerSet.resolve] 의 owner≠band miss 에 면역인
- * 경로로 인식한다. handle 판정([ElementTransformController.findHandleAt])과 동일하게 선택 element
- * 의 라이브 geometry([ElementTransformController.containsBody])만으로 판정하므로 element 의 owner
- * pageId 를 일절 참조하지 않는다.
+ * element 의 본체 down 을 page-keyed [ElementControllerSet.resolve] 경로로 보내지 않고 별도로
+ * 판정한다. handle 판정([ElementTransformController.findHandleAt])과 동일하게 선택 element 의 라이브
+ * geometry([ElementTransformController.containsBody])만으로 판정하므로 element 의 owner pageId 를
+ * 일절 참조하지 않는다 — 즉 **page-keyed lookup 은 수행하지 않는다**.
+ *
+ * 다만 이것이 **owner≠band 판정 자체가 건전함을 뜻하지는 않는다** — 아래에서 넘기는 [firstHit]
+ * 의 `point` 는 hit 이 발생한 band(page) 기준 page-local 좌표이고, [containsBody] 가 대조하는
+ * element bounds 는 owner page 기준 page-local 좌표이므로, band 와 owner 가 다른 page 면 두
+ * 좌표는 같은 원점을 공유하지 않는다. **발화 조건**: element 의 세로 extent(bounds 높이)가 page
+ * 높이 이상이어서 down 이 owner 아닌 인접 page band 에서 발생하는 경우. **귀결**: band 원점과
+ * owner 원점이 page 높이 1개분만큼 어긋난 채로 [containsBody] 판정이 이뤄져, 실제 body 위치를
+ * page 높이 단위로 이동한 위치 기준으로 판정하는 2차 Y 오차가 발생한다(false negative/positive
+ * 가능).
+ *
+ * 선택 element context menu 의 Popup anchor 는 이제 element bounds(owner-local 절대 EMU)에서
+ * 직접 산출되어 이 함수를 경유하지 않으므로, 이 오차의 소비처는 이 self-hit 판정 1곳으로
+ * 축소되었다. 단 ephemeral owner override 가 활성인 순간(회전·이동 drag 중 cross-page 재귀속이
+ * 아직 commit 되지 않은 구간)에는 controller 가 참조하는 element 의 owner 가 committed owner
+ * 기준이라, 그 좁은 구간에서는 page 높이 단위 편차가 여전히 남을 수 있다.
  *
  * cross-type 단일 선택 불변(전역에서 shape·image 중 최대 1개만 선택)으로 [containsBody] true 후보
  * controller 는 최대 1개다. 따라서 shape→image 판정 순서는 결과에 영향이 없으며(동시 후보 0),

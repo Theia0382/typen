@@ -238,8 +238,22 @@ class ElementTransformController<E : PageElement>(
      * [findHandleAt] 와 동일 소스([selectedElement] 의 value 라이브 geometry) + 동일 역변환
      * ([rebuilder.inverseTransformPoint]) 을 공유합니다 — handle 은 핸들 좌표 거리 판정,
      * body 는 [RectEMU.contains] 내부 판정으로만 갈립니다(DRY, 단일 page-agnostic 소스).
-     * pageId 를 일절 참조하지 않으므로 page-keyed hit test 의 owner≠band miss 에 면역입니다
-     * (handle 동형).
+     *
+     * pageId 를 일절 참조하지 않아 **page-keyed lookup 은 수행하지 않습니다**(handle 동형).
+     * 다만 이것이 **owner≠band 판정 자체의 건전성을 보장하지는 않습니다** — 호출부가 넘기는
+     * [point] 는 hit 이 발생한 band(page) 기준 page-local 좌표일 수 있는 반면 [element].bounds
+     * 는 element 의 owner page 기준 page-local 좌표이므로, band 와 owner 가 다른 page 면 두
+     * 좌표는 같은 원점을 공유하지 않습니다. **발화 조건**: element 의 세로 extent(bounds 높이)가
+     * page 높이 이상이어서, hit 이 owner 아닌 인접 page band 에서 발생하는 경우. **귀결**: band
+     * 원점과 owner 원점이 page 높이 1개분만큼 어긋난 채로 [contains] 판정이 이뤄져, 실제 body
+     * 위치를 page 높이 단위로 이동한 위치 기준으로 판정하는 2차 Y 오차가 발생합니다(false
+     * negative/positive 가능).
+     *
+     * 선택 element context menu 의 Popup anchor 는 이제 element bounds(owner-local 절대 EMU)에서
+     * 직접 산출되어 이 함수를 경유하지 않으므로, 이 오차의 소비처는 이 body-hit 판정 1곳으로
+     * 축소되었습니다. 단 ephemeral owner override 가 활성인 순간(회전·이동 drag 중 cross-page
+     * 재귀속이 아직 commit 되지 않은 구간)에는 이 함수가 참조하는 element 의 owner 가 committed
+     * owner 기준이라, 그 좁은 구간에서는 page 높이 단위 편차가 여전히 남을 수 있습니다.
      *
      * 선택 element 가 없으면 false — 미선택 element 의 첫 body-tap 선택은 본 경로 미적용
      * (입력 레이어의 pageId-keyed resolve 경유). handle 과 달리 radius 가 불필요합니다(bounds

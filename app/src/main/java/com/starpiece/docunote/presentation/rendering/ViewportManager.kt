@@ -463,16 +463,19 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * Page-local EMU anchor -> viewport-local pixel [Offset] (forward — 공간 정의는
-     * [InputCoordinateResolver] 계약 KDoc "좌표 공간 용어" 참조).
+     * Page-local EMU anchor -> viewport-local pixel [Offset] (forward — 공간 정의·정의역
+     * 계약은 [InputCoordinateResolver.pageLocalEmuToScreenPx] KDoc "좌표 공간 용어"·"clamp
+     * 미적용" 절 참조).
      *
      * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다. 단계 대응:
      * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)
      * - cumulativeTop 차감 ↔ 가산
      * - `pixelToEMU` ↔ [CoordinateSystem.emuToPixel]
      *
-     * anchor 는 이미 page 내부 좌표이므로 inverse 의 page bound clamp 와 달리 forward 는
-     * clamp 하지 않는다. pivot 은 inverse 와 동일 provider 값을 공유한다 (round-trip 전제).
+     * forward 는 clamp 없는 순수 아핀이다 — inverse 의 page bound clamp 와 달리, page 밖
+     * anchor(owner page bounds 초과)도 절단 없이 그대로 변환한다. 정의역이 page 내부로
+     * 제한되지 않기 때문이며(page 내부 좌표이기 때문이 아니다), clamp 미적용 자체는
+     * 그대로 유지한다. pivot 은 inverse 와 동일 provider 값을 공유한다 (round-trip 전제).
      *
      * @see InputCoordinateResolver.pageLocalEmuToScreenPx
      */
