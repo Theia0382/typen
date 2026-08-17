@@ -133,6 +133,34 @@ internal object PageNavigationGuardHarness {
     }
 
     /**
+     * [pageSettings] 와 동일 폭·margin 이나 높이만 [heightPx] 로 바꾼 [PageSettings] — 이종 높이
+     * fixture 전용(방침-8, R10). 균일 높이 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
+     */
+    private fun pageSettingsWithHeight(heightPx: Float): PageSettings = pageSettings.copy(
+        pageSize = pageSettings.pageSize.copy(heightEmu = heightPx.toLong() * EMU_PER_PX)
+    )
+
+    private fun pageWithHeight(heightPx: Float, vararg paragraphs: Paragraph): PermanentPage = PermanentPage(
+        id = PageId.generate(),
+        pageSettings = pageSettingsWithHeight(heightPx),
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs.toList()),
+        ephemeralPageIds = emptyList()
+    )
+
+    /**
+     * N 개 단일-단락 [PermanentPage] 로 구성된 정적 문서 — 각 페이지 높이를 [pageHeightsPx] 로
+     * 개별 지정한다(px, [DPI] 기준 EMU 환산, 폭은 [PAGE_WIDTH_PX] 공통 고정). 이종 높이 fixture
+     * 전용(방침-8) — 균일 높이 시나리오는 [buildStaticDocument] 를 그대로 쓴다(무수정).
+     */
+    fun buildDocumentWithPageHeights(vararg pageHeightsPx: Float): Document {
+        val pages = pageHeightsPx.mapIndexed { index, heightPx ->
+            pageWithHeight(heightPx, paragraph("page${index + 1}"))
+        }
+        return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+    }
+
+    /**
      * 2-페이지 문서 + 성장 [Cursor] — [com.starpiece.docunote.domain.editor.EditorCommand.SplitPageAtCursor]
      * 1 회 dispatch 로 3-페이지로 성장한다(R17 fallback B — 텍스트 측정 비의존, pointerInput 4-key 불변).
      *
@@ -165,8 +193,7 @@ internal object PageNavigationGuardHarness {
      *
      * page1(`plainPage`) 은 성장과 무관한 고정 anchor — growth 이후 cursor 를 그 페이지로
      * 명시 리셋해([Cursor] 재구성), split 이 자동으로 부여하는 cursor(§8.4 step5, `P0B` 로 자동
-     * 이동)와 탭이 실제로 부여하는 cursor 를 구별한다(vacuous 매치 차단 — Stage 1 실측으로
-     * 확인한 함정).
+     * 이동)와 탭이 실제로 부여하는 cursor 를 구별한다(vacuous 매치 차단).
      */
     fun buildFrontSplitGrowableDocument(): FrontSplitGrowableFixture {
         val p0a = paragraph("P0A")

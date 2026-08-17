@@ -34,8 +34,10 @@ import java.io.File
  * - **leg A (동작)** — 하나의 provider 인스턴스가 호출마다 다른 [Document] 를 돌려주도록 두고
  *   [resolveHit] 를 두 번 호출한다. 두 번째 호출 결과가 **두 번째 문서**에 귀속돼야 한다.
  *   resolver 스텁이 "인자로 받은 document" 로부터 답을 만들어내므로, 관측된 `pageId` 가 곧
- *   *hop 사슬이 leaf 인자 위치에 실제로 넘긴 문서*의 신원이다(§2.2.1). 사슬 어딘가가 문서를
- *   메모이즈·지역 고정하면 두 번째 호출이 첫 문서 page 로 귀속돼 RED 가 된다.
+ *   *hop 사슬이 leaf 인자 위치에 실제로 넘긴 문서*의 신원이다(§2.2.1). 검출 범위는 **호출 간
+ *   캐시(메모이즈) 회귀**로 한정된다 — `resolveHit` 호출 자체를 캐싱해 두 번째 호출이 첫 문서
+ *   page 로 귀속되면 RED 가 된다. `resolveHit` 내부 단일 호출 안에서만 벌어지는 지역 고정
+ *   (§2.2.3 (b))은 leg A 로는 가려지지 않는다 — 그 판별은 leg B 소관이다.
  * - **leg B (구조)** — Planning §2.2.5 구조적 오라클을 grep 이 아니라 **실행되는 테스트**로
  *   고정한다. 값형 파라미터 잔존 0 / 지역 고정 잔존 0 / `EditorCanvas` 결선의 backing source 가
  *   Compose State 역참조([androidx.compose.runtime.rememberUpdatedState]) 라는 세 축이다.
@@ -107,19 +109,25 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     fun `EditorInputLayer 에 값형 document 파라미터와 provider 지역 고정이 남아있지 않다`() {
         val source = File(EDITOR_INPUT_LAYER_SOURCE_PATH).readText()
 
-        val valueFormParams = Regex("""^\s*document: Document,?\s*$""", RegexOption.MULTILINE)
+        val valueFormParams = Regex("""^\s*\w+: Document,?\s*$""", RegexOption.MULTILINE)
             .findAll(source).map { it.value.trim() }.toList()
         assertWithMessage(
-            "D1=B 전면 승격 회귀 — EditorInputLayer 에 값형 `document: Document` 파라미터가 " +
-                "되살아났다. 값형이면 pointerInput handler coroutine 이 기동 시점 문서에 고정된다 " +
-                "(잔존=$valueFormParams)"
+            "D1=B 전면 승격 회귀 — EditorInputLayer 에 값형 `<symbol>: Document` 파라미터가 " +
+                "되살아났다(심볼명은 결속하지 않는다 — `document` 가 아닌 다른 이름으로 되살아나도 " +
+                "동일 회귀다). 값형이면 pointerInput handler coroutine 이 기동 시점 문서에 " +
+                "고정된다 (잔존=$valueFormParams)"
         ).that(valueFormParams).isEmpty()
 
-        val localPins = Regex("""va[lr]\s+\w+\s*=\s*documentProvider\(\)""")
+        // documentProvider() 를 지역 변수에 고정하는 형태 전부 — 직접 대입뿐 아니라
+        //   `documentProvider().pages` 류 파생·체이닝형(멤버 접근·메서드 호출 연쇄)도 동일하게
+        //   지역 고정이다. denylist 가 아닌 구조적 정규식 family — "documentProvider() 호출
+        //   결과(그 파생 포함)를 지역 변수에 담는다" 는 형태 자체를 겨눈다.
+        val localPins = Regex("""va[lr]\s+\w+\s*=\s*documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*""")
             .findAll(source).map { it.value }.toList()
         assertWithMessage(
-            "D1=B 회귀 — documentProvider() 를 지역 변수로 고정했다. 지역 고정은 값형 파라미터와 " +
-                "동일한 stale 을 되살린다 — 역참조는 leaf 인자 위치에서만 한다(§2.2.1) (잔존=$localPins)"
+            "D1=B 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 지역 변수로 고정했다. " +
+                "지역 고정은 값형 파라미터와 동일한 stale 을 되살린다 — 역참조는 leaf 인자 " +
+                "위치에서만 한다(§2.2.1) (잔존=$localPins)"
         ).that(localPins).isEmpty()
 
         // positive — 승격 자체가 살아있는지(전건 삭제로 위 두 단언이 vacuous GREEN 이 되는 것을 차단).
@@ -136,23 +144,29 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     fun `EditorCanvas 의 documentProvider 결선 backing source 가 Compose State 역참조다`() {
         val source = File(EDITOR_CANVAS_SOURCE_PATH).readText()
 
-        val wiring = Regex("""documentProvider\s*=\s*\{\s*(\w+)\s*\}""").find(source)
+        // find (단수) 는 첫 결선 하나만 보고 나머지 결선이 회귀해도 놓친다 — findAll (전수) 로
+        //   소스 내 모든 `documentProvider = { ... }` 결선을 판별한다.
+        val wirings = Regex("""documentProvider\s*=\s*\{\s*(\w+)\s*\}""").findAll(source).toList()
         assertWithMessage(
             "EditorCanvas 에서 documentProvider 결선을 찾지 못했다 — 결선이 제거됐거나 형태가 이탈했다"
-        ).that(wiring).isNotNull()
+        ).that(wirings).isNotEmpty()
 
-        val backingSymbol = wiring!!.groupValues[1]
-        assertWithMessage(
-            "ADR-0024 회귀 — documentProvider 의 backing source 가 Compose State 역참조가 아니라 " +
-                "composable 파라미터 `$backingSymbol` 직접 캡처다. 이 형태는 provider 형이어도 " +
-                "pointerInput handler coroutine 이 기동 시점 값에 고정돼 값형 전달과 등가로 stale " +
-                "이 된다(§2.2.3 (c) 금지형 — DP8 재현 절차가 되돌리는 바로 그 지점)"
-        ).that(backingSymbol).isNotEqualTo("document")
+        wirings.forEachIndexed { index, wiring ->
+            val backingSymbol = wiring.groupValues[1]
+            assertWithMessage(
+                "ADR-0024 회귀 — documentProvider 결선 #$index 의 backing source 가 Compose State " +
+                    "역참조가 아니라 composable 파라미터 `$backingSymbol` 직접 캡처다. 이 형태는 " +
+                    "provider 형이어도 pointerInput handler coroutine 이 기동 시점 값에 고정돼 값형 " +
+                    "전달과 등가로 stale 이 된다(§2.2.3 (c) 금지형 — DP8 재현 절차가 되돌리는 바로 " +
+                    "그 지점)"
+            ).that(backingSymbol).isNotEqualTo("document")
 
-        assertWithMessage(
-            "documentProvider 의 backing symbol `$backingSymbol` 이 rememberUpdatedState 로 " +
-                "선언돼 있지 않다 — Compose State 역참조여야 매 invoke 시점 최신 스냅샷을 읽는다"
-        ).that(source).containsMatch("""val\s+$backingSymbol\s+by\s+rememberUpdatedState\(""")
+            assertWithMessage(
+                "documentProvider 결선 #$index 의 backing symbol `$backingSymbol` 이 " +
+                    "rememberUpdatedState 로 선언돼 있지 않다 — Compose State 역참조여야 매 invoke " +
+                    "시점 최신 스냅샷을 읽는다"
+            ).that(source).containsMatch("""val\s+$backingSymbol\s+by\s+rememberUpdatedState\(""")
+        }
     }
 
     // ============================================================

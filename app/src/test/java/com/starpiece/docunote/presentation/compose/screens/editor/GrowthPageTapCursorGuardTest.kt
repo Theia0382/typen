@@ -23,14 +23,14 @@ import org.robolectric.annotation.Config
  *
  * `pinch-out`(scale 축소) 주입 대신 **필수 대체 가드 (a)** 를 세운다 — Robolectric 에서 pinch
  * 이벤트 합성은 1-finger pan 보다 더 불확실하다(1-finger pan 조차 hit-test 영역이 outer viewport
- * 전체가 아니라 content 폭으로 제한됨을 [DocumentGrowthPanGuardTest] Stage 1 실측으로 확인했다).
+ * 전체가 아니라 content 폭으로 제한됨을 [DocumentGrowthPanGuardTest] 가 확인했다).
  *
- * **(a) 설계가 pan-block 오라클과 뒤섞이지 않도록 split 대상을 page0 로 둔다** — 최초 시도(신규
- * page 를 문서 뒤쪽에 두고 pan 으로 도달) 는 Stage 1 실측 결과 **성장 후 pan 이 [DocumentGrowthPanGuardTest]
- * 와 동일하게 stale 2페이지 clamp 에 묶여 신규 page 근처에 전혀 도달하지 못했다**(재현 root
+ * **(a) 설계가 pan-block 오라클과 뒤섞이지 않도록 split 대상을 page0 로 둔다** — 신규 page 를
+ * 문서 뒤쪽에 두고 pan 으로 도달하는 배치는 성장 후 pan 이 [DocumentGrowthPanGuardTest] 와
+ * 동일하게 stale 2페이지 clamp 에 묶여 신규 page 근처에 전혀 도달하지 못한다(재현 root
  * Y=-520.0, T1 과 완전 동일) — 이 상태에서는 tap 좌표가 신규 page 범위 밖(옛 page 범위 안)에만
  * 닿아, 그 결과는 hit-test staleness 가 아니라 T1 의 pan-block 증상을 그대로 반복 관측하는
- * 것에 불과했다(§2.9 T4 규율이 명시적으로 금지하는 "T1 대표"). [PageNavigationGuardHarness.buildFrontSplitGrowableDocument]
+ * 것에 불과하다(§2.9 T4 규율이 명시적으로 금지하는 "T1 대표"). [PageNavigationGuardHarness.buildFrontSplitGrowableDocument]
  * 로 split 대상을 **page0**(항상 top-pinned 초기 fit 만으로 화면 안에 들어오는 위치)로 옮겨,
  * pan 을 전혀 거치지 않고 hit-test staleness 만 단독으로 관측한다.
  *
@@ -56,13 +56,12 @@ import org.robolectric.annotation.Config
  * (band-search 는 순차 누적이라 y=950 이 STALE page1 의 실제 위치 `[900,1800)` 와 겹친다). 즉
  * "P0B 가 아니라 옛 page1" 로 잘못 귀속되는 결함이다.
  *
- * # 커서 vacuous 매치 차단 (Stage 1 실측으로 발견한 함정)
+ * # 커서 vacuous 매치 차단
  *
  * [EditorCommand.SplitPageAtCursor] 자체가(Editor spec §8.4.1 step 5) 성장 직후 cursor 를 신규
  * PermanentPage(`P0B`)로 **자동 이동**시킨다. 이 자동 이동을 그대로 두면, 탭이 아무 dispatch 도
  * 하지 못해도(hit=null 등) cursor.pageId 가 우연히 `P0B` 와 같아 보여 **탭이 성공한 것처럼
- * 오판**하는 vacuous 오라클이 된다(Stage 1 최초 시도에서 실제로 이 함정에 빠져 거짓 GREEN 을
- * 얻었다). 이 클래스는 성장 직후 cursor 를 `page1`(성장과 무관한 고정
+ * 오판**하는 vacuous 오라클이 된다. 이 클래스는 성장 직후 cursor 를 `page1`(성장과 무관한 고정
  * anchor)로 명시 리셋한 뒤 탭하여, 최종 `cursor.pageId` 가 오직 탭의 dispatch 결과로만 결정되게
  * 한다.
  *
@@ -71,10 +70,11 @@ import org.robolectric.annotation.Config
  * 탭 content 좌표(`PAGE_HEIGHT_PX + 5`)와 clamp 무관(top-pinned, offsetY=0 그대로) 리터럴만
  * 사용한다 — production 함수를 호출해 기대값을 산출하지 않는다. Y offset 은 P0B 의 실제 텍스트
  * 라인 높이 안(`+5`)으로 좁혀야 한다 — `LayoutEngineImpl.hitTestText` 는 contentArea 안이라도
- * 모든 paragraph 라인 아래(예: 최초 시도한 `+50`, 11pt 기본 폰트 첫 줄 높이를 초과)면 null 을
+ * 모든 paragraph 라인 아래(예: `+50`, 11pt 기본 폰트 첫 줄 높이를 초과)면 null 을
  * 반환해(라인 아래 클램프 없음) `resolveCursorAtPoint` 가 null → `MoveCursor` 가 NoOp 이 되어
  * cursor 가 안 바뀐 채 유지된다 — 이 경로도 최종 cursor.pageId 가 `staleFallbackPageId` 로 남는
- * false-RED(문서 최신성과 무관한 텍스트 hit-test 범위 밖 miss)를 낳으므로 Stage 2 에서 정정했다.
+ * false-RED(문서 최신성과 무관한 텍스트 hit-test 범위 밖 miss)를 낳는다. 이 클래스는 그래서
+ * `+50` 이 아니라 라인 높이 안의 `+5` 오프셋을 쓴다.
  *
  * # pre-fix RED 재현 절차 (DP8)
  *

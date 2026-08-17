@@ -118,6 +118,76 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
         assertSelected(pageNumber = 3, expected = false, phase = "점프 후")
     }
 
+    // ============================================================
+    // (d) — bottom-pin × 파생 currentPage 조합 (방침-8, R10)
+    // ============================================================
+
+    /**
+     * bottom-pin(마지막 page 점프가 viewport 하한에 걸리는 경우) 에서 파생 currentPage 가 탭한
+     * 페이지와 달라지는 경계를 (a) 의 [assertSelected] 오라클로 봉인한다. clamp 자체의 offsetY
+     * 리터럴은 [com.starpiece.docunote.presentation.rendering.ViewportManagerTest] 의
+     * `computePageJumpTransform to last page clamps to bottom pin maxOffsetY` 가 이미 순수
+     * 단위로 진다(무수정 재사용) — 이 leg 는 그 clamp 결과가 사이드바 하이라이트까지 실제로
+     * 전파돼 "탭한 page 가 아니라 뷰포트 중앙에 실제로 걸린 page 가 강조된다" 는 D4=A 의미상
+     * 수용된 설계 귀결(Planning §2.3.4, `SidebarPageJumpGuardTest` 클래스 KDoc "경계 케이스
+     * 범위" 참조)이 조용히 깨지지 않는지를 본다.
+     *
+     * # 기하 — 이종 높이([PageNavigationGuardHarness.buildDocumentWithPageHeights])
+     *
+     * page1/page2 는 표준 높이([PageNavigationGuardHarness.PAGE_HEIGHT_PX], 900), page3(탭
+     * 대상, 마지막)만 [shortLastPageHeightPx](200)로 짧다 — cumulative = 2000. 가장 큰 페이지가
+     * 여전히 표준 900 이므로 [PageNavigationGuardHarness.assertFitScaleIsOne] 를 무수정으로
+     * 재사용해도 fitScale=1.0 전제가 그대로 성립한다.
+     *
+     * # 손계산 (R8, `viewportRect.height` 는 실측값 v — 프로덕션 clamp/jump 함수 미호출)
+     *
+     * bottom-pin 후 offsetY = maxOffsetY = cumulative − v, 그 중앙점 = maxOffsetY + v/2 =
+     * cumulative − v/2. page3(탭 대상) 범위는 `[1800, 2000)`, page2 범위는 `[900, 1800)` —
+     * 중앙점이 page3 범위 안에 남으려면 v/2 ≤ 200 이어야 하는데,
+     * [PageNavigationGuardHarness.assertFitScaleIsOne] 전제가 이미 v ≥ 900/0.92 ≈ 978 을
+     * 강제하므로(위 fitScale 단언) v/2 ≥ 489 > 200 이 항상 성립해 중앙점은 반드시 page2 범위
+     * 안에 남는다 — 아래 전제 단언이 이 산식을 실측으로 재확인한다.
+     */
+    @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+    @Test
+    fun `bottom-pin 점프에서 파생 currentPage 는 탭한 마지막 페이지가 아니라 실제로 중앙에 걸린 페이지로 강조된다`() {
+        val shortLastPageHeightPx = 200f
+        val document = PageNavigationGuardHarness.buildDocumentWithPageHeights(
+            PageNavigationGuardHarness.PAGE_HEIGHT_PX,
+            PageNavigationGuardHarness.PAGE_HEIGHT_PX,
+            shortLastPageHeightPx
+        )
+        PageNavigationGuardHarness.startTestKoin(document)
+        PageNavigationGuardHarness.hostEditor(composeTestRule)
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val cumulativeHeightPx = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + shortLastPageHeightPx
+        assertWithMessage(
+            "전제 — cumulative($cumulativeHeightPx) 가 viewport(${viewportRect.height}) 보다 " +
+                "커야 pan clamp(bottom-pin) regime 이 성립한다"
+        ).that(cumulativeHeightPx > viewportRect.height).isTrue()
+        assertWithMessage(
+            "전제 — v/2(${viewportRect.height / 2f}) 가 짧은 마지막 페이지 높이($shortLastPageHeightPx) " +
+                "를 넘어야 bottom-pin 중앙점이 page3 범위 밖(page2 안)으로 밀려난다"
+        ).that(viewportRect.height / 2f > shortLastPageHeightPx).isTrue()
+
+        composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + "3").performClick()
+        composeTestRule.waitForIdle()
+
+        assertSelected(
+            pageNumber = 2,
+            expected = true,
+            phase = "bottom-pin 점프 후(page3 탭, 파생은 중앙에 걸린 page2)"
+        )
+        assertSelected(
+            pageNumber = 3,
+            expected = false,
+            phase = "bottom-pin 점프 후(page3 탭, 파생은 중앙에 걸린 page2)"
+        )
+    }
+
     private fun assertSelected(pageNumber: Int, expected: Boolean, phase: String) {
         val node = composeTestRule
             .onNodeWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + pageNumber.toString())
