@@ -246,25 +246,32 @@ class LayoutEngineImplEphemeralIdStabilityTest {
                 .isEqualTo(splitCase.expectedNewChildIds.first())
         }
 
-        // --- 병합(merge) — anchor 자식 1개(자체 오버플로 유래) + merged 무자식, 결합 후 오버플로 ---
+        // --- 병합(merge) — anchor 무자식(자체 fit) + merged 자식 1개(자체 오버플로 유래),
+        //     결합 후 오버플로. anchor 측에 pre-existing child 를 두면 merge 의 staged
+        //     validation(cascading reflow *이전* DocumentValidator.validate, `:3450`)이 I-PP3
+        //     위반으로 거부한다 — anchor 자신의 child 는 merge Step 6 의 flowRange 평행 이동
+        //     대상이 아니라서(대상은 merged 의 child 뿐, `:3199`) anchor local end 가 combined
+        //     paragraphs 크기까지 못 미치기 때문이다. pre-existing child 를 merged 측에 둬야
+        //     Step 6 이 그 flowRange 를 combined 좌표계 말미까지 평행 이동시켜 staged I-PP3 가
+        //     성립한다 — 이는 fixture 제약이지 D3=A 대상 성질이 아니다.
         run {
             val mergeSettings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 100_000L) // 2-line/page
-            val anchorChildId = PageId.generate()
-            val anchorChild = LayoutEngineV2Fixtures.ephemeralPage(
-                id = anchorChildId,
+            val anchor = LayoutEngineV2Fixtures.permanentPage(
+                pageSettings = mergeSettings,
+                paragraphs = paragraphs("A1", "A2")
+            )
+            val mergedChildId = PageId.generate()
+            val mergedChild = LayoutEngineV2Fixtures.ephemeralPage(
+                id = mergedChildId,
                 pageSettings = mergeSettings,
                 flowRange = FlowRange(startParaIndex = 2, startCharInPara = 0, endParaIndex = 4, endCharInPara = 0)
             )
-            val anchor = LayoutEngineV2Fixtures.permanentPage(
-                pageSettings = mergeSettings,
-                paragraphs = paragraphs("A1", "A2", "A3", "A4"),
-                ephemeralPageIds = listOf(anchorChildId)
-            )
             val merged = LayoutEngineV2Fixtures.permanentPage(
                 pageSettings = mergeSettings,
-                paragraphs = paragraphs("M1", "M2")
+                paragraphs = paragraphs("M1", "M2", "M3", "M4"),
+                ephemeralPageIds = listOf(mergedChildId)
             )
-            val mergeDoc = LayoutEngineV2Fixtures.document(pages = listOf(anchor, anchorChild, merged))
+            val mergeDoc = LayoutEngineV2Fixtures.document(pages = listOf(anchor, merged, mergedChild))
 
             val engine = newEngine()
             val mergeResult = engine.merge(mergeDoc, anchor.id, merged.id)
@@ -273,11 +280,12 @@ class LayoutEngineImplEphemeralIdStabilityTest {
             assertWithMessage("전제 — 결합 6 paragraphs/2-fit → 자식 2개(chain 증가 포함)")
                 .that(combinedAnchor.ephemeralPageIds).hasSize(2)
             assertWithMessage(
-                "merge 말미 cascading reflow — 잔존 자식(index0)은 merge 전 anchor 의 " +
-                    "pre-existing 자식 id 를 재사용해야 한다 (D3=A)"
-            ).that(combinedAnchor.ephemeralPageIds[0]).isEqualTo(anchorChildId)
+                "merge 말미 cascading reflow — 잔존 자식(index0)은 merge 전 merged 의 " +
+                    "pre-existing 자식 id 를 재사용해야 한다 (D3=A — merge Step 6 이 그 flowRange 를 " +
+                    "combined 좌표계로 평행 이동시켜 pool 에 실어 나른다)"
+            ).that(combinedAnchor.ephemeralPageIds[0]).isEqualTo(mergedChildId)
             assertWithMessage("chain 증가분(index1)은 신규 발급 — pre-merge id 와 겹치지 않아야 한다")
-                .that(combinedAnchor.ephemeralPageIds[1]).isNotEqualTo(anchorChildId)
+                .that(combinedAnchor.ephemeralPageIds[1]).isNotEqualTo(mergedChildId)
 
             DocumentValidator.validate(mergeResult)
         }
