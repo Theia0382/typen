@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -79,12 +80,15 @@ import kotlinx.coroutines.Dispatchers
 /**
  * DOCUNOTE-248 Stage 4 — 층1 실노드 원점·영역 가드 확정판 + P2("Popup = outer Box 직계") 봉인.
  *
- * Stage 1 의 프로브 2종(seam·plumbing·non-identity·P2 판별)이 모두 성공으로 판정했고
- * (프로브 1 확정 측정 경로 = `WindowManager.LayoutParams` 직독 — 경로 B 단독, seam 확정 = S-b
- * `EditorCanvas` 직접 emit), P2 판별도 성립(`graphicsLayer` 조상 존재 시 anchorBounds 가 합성됨을
- * 실측)했으므로, 이 클래스가 폴백 사다리의 2단(합성 부모 실노드 가드 — 실제 `EditorScreenHost` 전체
- * 조립이 아니라, 인셋 가드 선례의 캔버스 rect(`(130, 104)`~`(1020, 1250)dp`)를 부모 offset 으로
- * 등가 재현한 하네스 위에서 [EditorCanvas] 를 S-b 로 구동)을 확정 가드로 구현한다.
+ * Stage 1 프로브 판정은 이렇게 갈렸다: 프로브 1(plumbing)은 **성공**(확정 측정 경로 =
+ * `WindowManager.LayoutParams` 직독 — 경로 B 단독, 경로 A 는 이 환경에서 상시 `(0,0)` 이라 채택
+ * 불가), 프로브 2 는 **S-a(프로덕션 long-press 실노드 경로) 미실시 · S-b(`EditorCanvas` 직접
+ * emit) 성립** 이고 non-identity·`graphicsLayer` 합성 판별도 성립했다(조상 `graphicsLayer` 의
+ * translation 이 Popup 의 `anchorBounds` 에 합성됨을 실측). 즉 seam 은 S-b 확정이므로 이 클래스는
+ * 폴백 사다리 **2단 처방(합성 부모 실노드 가드)** 을 승계한다 — 실제 `EditorScreenHost` 전체 조립이
+ * 아니라, 인셋 가드 선례의 캔버스 rect(`(130, 104)`~`(1020, 1250)dp`)를 부모 offset 으로 등가
+ * 재현한 하네스 위에서 [EditorCanvas] 를 S-b 로 구동한다. 프로덕션 long-press 경로 자체의 실노드
+ * 검증은 이 하네스가 담당하지 않으며 AC4 실기기 세션(①③)이 판별면이다.
  *
  * # 하네스 — 인셋 가드 선례의 캔버스 rect 를 부모 offset 으로 등가 구성
  *
@@ -120,15 +124,32 @@ import kotlinx.coroutines.Dispatchers
  * `AnchorPositionProviderPlacementGuardTest` 의 층2 케이스 2·3·7 이 전담하고, 이 클래스는
  * 세로에 대해 원점 Δ(L1-a)만 잰다.
  *
- * # pre-fix RED — Stage 1.3-a 초안에서 인계
+ * # RED 재현 절차와 관측값 (실측 — 각 형식이 무엇을 판별하는가)
  *
- * L1-a 의 pre-fix RED 는 이 클래스가 새로 재현하지 않는다 — Stage 1.3-a
- * (`SelectedElementContextMenuPopupPlumbingProbeTest`, 구 시그니처 `SelectedElementContextMenu`
- * 직접 호출) 가 이미 pre-fix 코드에서 `Δ=(0, 0)` RED 를 채록했다(actual=(0,0), expected-if-fixed=
- * (20,−20), Stage 1 Worklog 채록). 그 draft 는 자신의 KDoc 에 "확정판은 Stage 4 가 작성한다" 를
- * 명시했으므로, 본 Stage 는 신규 시그니처(`EditorCanvas` 전체 결선, S-b seam)로 오라클을 그대로
- * 유지한 채 **GREEN 확정판**을 작성하고, draft 는 그 임무를 마쳐 제거한다(같은 파일의 다른 테스트가
- * 여전히 이 확정판 도입으로 인한 결선 변화를 반영하도록 별도로 갱신된다 — 해당 파일 KDoc 참조).
+ * 세 형식은 서로 다른 결함을 판별한다. 아래 두 되돌림을 실제로 실행해 관측한 값이며
+ * (`EditorInsetSingleCountGuardTest` 의 되돌림 선례 형식), 이 대응이 각 형식의 존재 이유다.
+ *
+ * **(가) 원점 항 되돌림** — `AnchorPositionProvider.calculatePosition` 의
+ * `val origin = anchorBounds.topLeft` 를 `IntOffset.Zero` 로 1행 되돌림:
+ *
+ * - **L1-a** FAIL — `실측 Δ=(0, 0), 기대 Δ=(20, −20)`. **원점 항의 유일한 판별면이다.**
+ * - L1-b / L1-c 는 GREEN 을 유지한다 — 두 형식의 anchor 는 캔버스 far-outside 라 clamp 가 발화하고,
+ *   clamp 결과는 `R` 만으로 결정되어 원점 가산 유무에 무감하다. 즉 L1-b/L1-c 가 재는 것은 원점이
+ *   아니라 **경계(`R` 자체)** 다.
+ *
+ * **(나) P2 위반 되돌림** — Popup 호출을 layer 를 가진 별도 부모 안으로 옮김
+ * (`Box(Modifier.fillMaxSize().graphicsLayer(translationX = 100f)) { SelectedElementContextMenu(...) }`
+ * 로 감싸기 — Popup 이 `GRAPHICS_LAYER_BOX` 안으로 이동하는 것과 동형의, `anchorBounds` 가 outer
+ * Box 의 rect 가 아니게 되는 변경):
+ *
+ * - **L1-b** FAIL — `실측 x=230, 기대 130`(원점이 `+100` 이동한 rect 로 clamp).
+ * - **L1-c / P2** FAIL — `실측 right=1120 (x=1061, width=59), 기대 1020`.
+ * - L1-a 는 GREEN 을 유지한다 — 최외곽 조상에 가한 순수 병진은 그 아래 어떤 아핀을 거쳐도 그대로
+ *   Δ 로 전파되므로 Δ 형식은 P2 를 판별하지 못한다. **P2 의 판별면은 L1-b/L1-c 의 절대 변이다.**
+ *
+ * pre-fix 시점의 초안 관측(원점 재기준 도입 이전 코드, 구 시그니처 `SelectedElementContextMenu`
+ * 직접 호출 하네스)도 같은 값이었다 — `actual Δ=(0, 0)`, `expected-if-fixed (20, −20)`. 위 되돌림
+ * (가)는 그 관측을 이 확정 하네스에서 그대로 재현한다(초안은 임무를 마쳐 제거됐다).
  *
  * # 절대 리터럴의 사후 조정 규율
  *
@@ -137,8 +158,8 @@ import kotlinx.coroutines.Dispatchers
  * 않는다(replica 전락 차단 — Planning §4.7.1 사후 조정 규율).
  *
  * @see EditorInsetSingleCountGuardTest 캔버스 rect 4 변의 실값 봉인 (본 클래스가 상수로 인용)
- * @see SelectedElementContextMenuPopupPlumbingProbeTest Stage 1 프로브 1 — 측정 경로(B) 확정 근거
- * @see SelectedElementContextMenuSeamAndTransformProbeTest Stage 1 프로브 2 — seam·non-identity·P2 판별 근거
+ * @see SelectedElementContextMenuPopupPlumbingProbeTest 측정 경로(B) 단독 채택의 근거 — plumbing 규약 가드
+ * @see SelectedElementContextMenuSeamAndTransformProbeTest seam(S-b)·non-identity·layer 합성 전제의 봉인
  * @see AnchorPositionProviderPlacementGuardTest 층2 — provider 순수 분기 가드(사다리·clamp 정책 전량)
  */
 @RunWith(RobolectricTestRunner::class)
@@ -366,19 +387,104 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
             .that(popup.x).isEqualTo(130)
     }
 
+    /**
+     * L1-c 절대 우변 + §4.7.4 **P2 봉인** 겸용.
+     *
+     * # 왜 이 한 테스트가 P2 봉인인가 (판별력 근거)
+     *
+     * P2 는 "Popup 이 outer Box(`VIEWPORT_BOX`) 의 직계이며 `graphicsLayer` 영역 밖" 이라는 전제다.
+     * 이 전제의 판별면은 **`anchorBounds` 의 절대 위치·크기**다 — Popup 의 부모 프레임이 바뀌면
+     * provider 가 받는 `anchorBounds` 가 캔버스 rect 가 아니게 되어 H-우 clamp 경계(`R.right`)가
+     * 캔버스 우변(1020)에서 벗어난다. 클래스 KDoc 의 되돌림 **(나)** 에서 실측 RED 를 확인했다
+     * (`right=1120`).
+     *
+     * "부모 origin 을 Δ 만큼 옮기면 popup 도 Δ 만큼 움직인다" 는 형식(L1-a)은 P2 판별에 쓸 수 없다 —
+     * 최외곽 조상에 가한 순수 병진은 그 아래 어떤 아핀 변환을 거쳐도 그대로 Δ 로 전파되므로
+     * (`T_Δ ∘ M` 의 상은 `M(p) + Δ`) Popup 이 layer 안에 있어도 동일하게 GREEN 이다(되돌림 (나)에서
+     * L1-a GREEN 유지를 실측). 그래서 P2 는 Δ 형식이 아니라 이 절대 변 단언으로 봉인한다.
+     *
+     * # 구성 3항
+     *
+     * 1. **non-identity 전제** — 진입 fit transform 이 identity 가 아님을 **이 하네스 안에서 자급
+     *    측정**한다(프로브 2 의 실측은 그 하네스 config 국소값이라 전제로 승계하지 않는다). identity
+     *    상태에서는 layer 안/밖이 좌표상 구별되지 않아 P2 판별 자체가 성립하지 않는다.
+     * 2. **반사실 분리** — 두 후보 부모(`VIEWPORT_BOX` / `GRAPHICS_LAYER_BOX`)가 provider 에게 서로
+     *    다른 `anchorBounds` 를 준다는 사실을 단언한다(크기·원점 양쪽). 두 값이 같으면 3 의 오라클이
+     *    두 부모를 구별하지 못하는 vacuous 가드가 되므로, 이 단언이 오라클의 **판별 가능성 자체**를
+     *    봉인한다. 비교면은 semantics bounds 가 아니라 `layoutInfo.coordinates` 다 —
+     *    `GRAPHICS_LAYER_BOX` 의 semantics bounds 는 부모에 clip 되어 캔버스 rect 와 같게 보이지만
+     *    (실측 `boundsInRoot` 양쪽 `(130, 104)~(1020, 1250)`), 그 coordinates 는 padded 크기와
+     *    layer 병진을 담아 실제로 다르다(실측: 크기 `3174x2999` vs `890x1146`, root 원점
+     *    `(-724.3, -550.8)` vs `(130, 104)`).
+     * 3. **절대 우변** — far-outside 우측 anchor 로 H-우 clamp 를 발화시켜 popup 우변이 캔버스 우변
+     *    절대 리터럴(1020)과 일치함을 단언한다. 우변은 `R.left + R.width` 둘 다에 의존하므로 원점
+     *    항과 영역(size) 항을 동시에 판별한다.
+     *
+     * # 우변 측정 대상
+     *
+     * `popup.x + W` 의 `W` 는 popup **컨테이너**(Popup 창의 layout root — provider 가 소비하는
+     * `popupContentSize` 와 동일 노드) 폭이다. 병합된 항목 노드(“삭제” TextButton) 폭이 아니므로
+     * 항목 수·`Surface` padding 구성에 무관하다.
+     */
     @Test
-    fun `L1-c 절대 우변 — 우측 가장자리 element 의 popup 우변이 캔버스 우변과 일치한다`() {
+    fun `L1-c 절대 우변 및 P2 봉인 — popup 우변이 캔버스 우변과 일치한다 (non-identity)`() {
         val shape = pointShape(centerXEmu = FAR_RIGHT_CENTER_EMU, centerYEmu = PAGE_HEIGHT_EMU / 2)
         val document = customPageDocument(shape)
         hostOnce(document, shapeId = shape.id, requestElementId = shape.id)
 
+        // 1. non-identity 전제 — 이 하네스 자급 측정.
+        val firstPageNode = composeTestRule.onNodeWithTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR)
+            .fetchSemanticsNode()
+        val localW = firstPageNode.size.width.toFloat()
+        val localH = firstPageNode.size.height.toFloat()
+        val rootTL = firstPageNode.layoutInfo.coordinates.localToRoot(Offset.Zero)
+        val rootBR = firstPageNode.layoutInfo.coordinates.localToRoot(Offset(localW, localH))
+        val scale = if (localW != 0f) (rootBR.x - rootTL.x) / localW else Float.NaN
+        val contentAnchorRoot = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
+        val graphicsLayerBoxNode = composeTestRule.onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
+            .fetchSemanticsNode()
+        val graphicsLayerBoxRoot = graphicsLayerBoxNode.layoutInfo.coordinates.localToRoot(Offset.Zero)
+        val translationTerm = hypot(
+            (contentAnchorRoot.x - graphicsLayerBoxRoot.x).toDouble(),
+            (contentAnchorRoot.y - graphicsLayerBoxRoot.y).toDouble()
+        )
+        val isIdentity = abs(scale - 1f) < 0.001f && translationTerm < 0.5
+        assertWithMessage(
+            "P2 봉인 전제 실패 — 진입 transform 이 identity 다(scale=$scale, 병진=$translationTerm)." +
+                " P2 판별은 non-identity 상태를 요구한다"
+        ).that(isIdentity).isFalse()
+
+        // 2. 반사실 분리 — 두 후보 부모가 provider 에게 서로 다른 anchorBounds 를 준다.
+        //    anchorBounds 는 부모 layout coordinates 의 window 위치 + 그 코디네이터의 크기에서
+        //    나오므로, 비교 대상은 semantics 노드의 (clip 된) bounds 가 아니라 `layoutInfo.
+        //    coordinates` 다 — GRAPHICS_LAYER_BOX 의 semantics bounds 는 부모에 clip 되어
+        //    VIEWPORT_BOX 와 같게 보이지만, 그 coordinates 는 padded 크기·layer 병진을 담는다.
+        val viewportCoords = composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX)
+            .fetchSemanticsNode().layoutInfo.coordinates
+        val layerCoords = graphicsLayerBoxNode.layoutInfo.coordinates
+        assertWithMessage(
+            "반사실 분리 실패 — GRAPHICS_LAYER_BOX 의 coordinates 크기(${layerCoords.size})가" +
+                " VIEWPORT_BOX 의 것(${viewportCoords.size})과 같다. 두 후보 부모가 같은 anchorBounds" +
+                " 를 주므로 아래 절대 우변 단언은 P2 를 판별하지 못한다(vacuous)"
+        ).that(layerCoords.size).isNotEqualTo(viewportCoords.size)
+        val candidateOriginGap = hypot(
+            (layerCoords.localToRoot(Offset.Zero).x - viewportCoords.localToRoot(Offset.Zero).x).toDouble(),
+            (layerCoords.localToRoot(Offset.Zero).y - viewportCoords.localToRoot(Offset.Zero).y).toDouble()
+        )
+        assertWithMessage(
+            "반사실 분리 실패 — 두 후보 부모의 window 원점이 사실상 같다(차이=$candidateOriginGap)." +
+                " 원점 항에서도 P2 를 판별하지 못한다"
+        ).that(candidateOriginGap).isGreaterThan(TOLERANCE_PX)
+
+        // 3. 절대 우변 — H-우 clamp = VIEWPORT_BOX.right.
         val popup = popupWindowOffset()
         assertWithMessage("L1-c — popup 이 렌더되지 않았다").that(popup).isNotNull()
-        val width = popupContentWidthPx()
+        val width = popupContentSizePx().width
         val right = popup!!.x + width
         assertWithMessage(
-            "L1-c 우변 불일치 — 실측 right=$right (x=${popup.x}, width=$width), 기대 1020" +
-                " (H-우 clamp = VIEWPORT_BOX.right, far-edge 측정이라 popup 폭 무관)"
+            "L1-c 우변 불일치 — 실측 right=$right (x=${popup.x}, popup 컨테이너 width=$width)," +
+                " 기대 1020 (H-우 clamp = VIEWPORT_BOX.right — 원점 항과 영역 항을 동시에 판별한다)"
         ).that(right).isEqualTo(1020)
     }
 
@@ -397,122 +503,6 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         assertWithMessage("id 불일치인데도 popup 이 렌더됐다 (미스매치 게이트 미작동)").that(popup).isNull()
     }
 
-    // ==========================================================================================
-    // P2 봉인 — non-identity 상태에서 popup 좌표가 graphicsLayer 변환의 영향을 받지 않는다
-    // ==========================================================================================
-
-    /**
-     * §4.7.4 P2 봉인 분기 — Stage 1 프로브 판정(프로브 1 성공 ∧ 프로브 2 non-identity+합성 확인
-     * 성립)에 따라 실노드 가드로 봉인한다.
-     *
-     * 1. non-identity 확인 — [SelectedElementContextMenuSeamAndTransformProbeTest] 절차 3 과
-     *    동일 측정(FIRST_PAGE_ANCHOR local/root span 비 = scale, CONTENT_ANCHOR/GRAPHICS_LAYER_BOX
-     *    localToRoot 차 = 병진)으로 이 하네스의 진입 transform 이 identity 가 아님을 재확인한다
-     *    (커스텀 페이지가 `fitScale ≈ 0.819 < 1` 을 강제하므로 항상 non-identity).
-     * 2. popup 이 graphicsLayer 의 영향을 받지 않음 — VIEWPORT_BOX(=Popup 의 실제 부모) origin
-     *    만 변주했을 때 popup window 좌표가 정확히 그 Δ 만큼만 추종함을 확인한다. Popup 이
-     *    graphicsLayer 안으로 이동했다면 graphicsLayer 자신의 scale/translation 이 추가로
-     *    개입해 Δ 가 (20, −20) 에서 벗어난다(비-등가 변환이므로 정확한 상쇄가 불가능하다).
-     */
-    @Test
-    fun `P2 봉인 — non-identity 상태에서 popup 좌표가 graphicsLayer 변환의 영향을 받지 않는다`() {
-        val shape = pointShape(centerXEmu = PAGE_WIDTH_EMU / 2, centerYEmu = PAGE_HEIGHT_EMU / 2)
-        val document = customPageDocument(shape)
-
-        var offsetStart by mutableStateOf(BASE_START_DP)
-        var offsetTop by mutableStateOf(BASE_TOP_DP)
-
-        val editorViewModel: EditorViewModel = mockk(relaxed = true)
-        val documentFlow = MutableStateFlow(document)
-        every { editorViewModel.document } returns documentFlow.asStateFlow()
-        every { editorViewModel.documentVersion } returns MutableStateFlow(0L).asStateFlow()
-        val shapeEngine: ShapeEngine = mockk(relaxed = true)
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-        val shapeViewModel: ShapeViewModel
-        try {
-            shapeViewModel = ShapeViewModel(shapeEngine = shapeEngine, editorViewModel = editorViewModel)
-            shapeViewModel.selectShape(shape.id)
-        } finally {
-            Dispatchers.resetMain()
-        }
-        val request = ContextMenuRequest(elementId = shape.id)
-        val viewportManager = ViewportManagerImpl()
-        val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
-        composeTestRule.setContent {
-            Box(
-                Modifier
-                    .offset(x = offsetStart, y = offsetTop)
-                    .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = editorViewModel,
-                    layoutEngine = null,
-                    shapeViewModel = shapeViewModel,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    selectedElementContextMenuRequest = request,
-                    shapeRenderer = null,
-                    imageRenderer = null,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
-        composeTestRule.waitForIdle()
-
-        // 1. non-identity 확인.
-        val firstPageNode = composeTestRule.onNodeWithTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR)
-            .fetchSemanticsNode()
-        val localW = firstPageNode.size.width.toFloat()
-        val localH = firstPageNode.size.height.toFloat()
-        val rootTL = firstPageNode.layoutInfo.coordinates.localToRoot(Offset.Zero)
-        val rootBR = firstPageNode.layoutInfo.coordinates.localToRoot(Offset(localW, localH))
-        val scale = if (localW != 0f) (rootBR.x - rootTL.x) / localW else Float.NaN
-        val contentAnchorRoot = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
-            .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
-        val graphicsLayerBoxRoot = composeTestRule.onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
-            .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
-        val translationTerm = hypot(
-            (contentAnchorRoot.x - graphicsLayerBoxRoot.x).toDouble(),
-            (contentAnchorRoot.y - graphicsLayerBoxRoot.y).toDouble()
-        )
-        val isIdentity = abs(scale - 1f) < 0.001f && translationTerm < 0.5
-        assertWithMessage(
-            "P2 봉인 전제 실패 — 진입 transform 이 identity 다(scale=$scale, 병진=$translationTerm)." +
-                " P2 판별은 non-identity 상태를 요구한다"
-        ).that(isIdentity).isFalse()
-
-        // 2. VIEWPORT_BOX(Popup 의 실제 부모) origin 변주 — graphicsLayer 영향 없이 Δ 만 추종해야 한다.
-        val popup1 = popupWindowOffset()
-        assertWithMessage("P2 — 시나리오1 popup 이 렌더되지 않았다").that(popup1).isNotNull()
-
-        offsetStart = SCEN2_START_DP
-        offsetTop = SCEN2_TOP_DP
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
-        composeTestRule.waitForIdle()
-
-        val popup2 = popupWindowOffset()
-        assertWithMessage("P2 — 시나리오2 popup 이 렌더되지 않았다").that(popup2).isNotNull()
-
-        val deltaX = popup2!!.x - popup1!!.x
-        val deltaY = popup2.y - popup1.y
-        assertWithMessage(
-            "P2 위반 의심 — 실측 Δ=($deltaX, $deltaY), 기대 Δ=(20, -20). graphicsLayer 안으로" +
-                " Popup 이 이동했다면 scale/translation 이 추가 개입해 이 Δ 가 어긋난다"
-        ).that(IntOffset(deltaX, deltaY)).isEqualTo(IntOffset(20, -20))
-    }
 
     // ==========================================================================================
     // Helpers — 하네스 조립
@@ -586,14 +576,21 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
 
     private fun popupWindowOffset(): IntOffset? {
         val shadowWm = Shadows.shadowOf(composeTestRule.activity.windowManager) as ShadowWindowManagerImpl
-        val view = shadowWm.views.firstOrNull { it.javaClass.simpleName == "PopupLayout" } ?: return null
+        val view = shadowWm.views.firstOrNull { it.javaClass.simpleName == POPUP_LAYOUT_VIEW_SIMPLE_NAME }
+            ?: return null
         val params = view.layoutParams as? WindowManager.LayoutParams ?: return null
         return IntOffset(params.x, params.y)
     }
 
-    private fun popupContentWidthPx(): Int {
+    /**
+     * Popup **컨테이너**(Popup 창의 layout root) 크기 — provider 가 소비하는 `popupContentSize` 와
+     * 동일 노드다. 항목 노드("삭제" TextButton)에서 시작해 그 root coordinates 로 올라가므로,
+     * 항목 수·`Surface` padding 구성에 무관하다.
+     */
+    private fun popupContentSizePx(): IntSize {
         val label = composeTestRule.activity.getString(R.string.menu_delete)
-        return composeTestRule.onNodeWithText(label).fetchSemanticsNode().size.width
+        val node = composeTestRule.onNodeWithText(label).fetchSemanticsNode()
+        return node.layoutInfo.coordinates.findRootCoordinates().size
     }
 
     // ==========================================================================================

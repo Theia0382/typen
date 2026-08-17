@@ -22,6 +22,25 @@ import org.junit.Test
  * `layoutDirection` 은 provider 가 소비하지 않으므로(의도적 미사용 — [AnchorPositionProvider]
  * KDoc 참조) 임의값을 넘긴다.
  *
+ * # pre-fix RED — prior-HEAD 재현 절차와 관측값 (자기완결 채록)
+ *
+ * 이 가드가 실제로 결함을 본다는 사실은 두 단계로 관측됐다.
+ *
+ * 1. **prior-HEAD 관측 (Stage 1.3-b)** — 원점 재기준 도입 전 코드에서 `AnchorPositionProvider` 의
+ *    가시성을 `private` → `internal` 로 **1행만** 임시 완화해 `calculatePosition` 을 직접 호출하고,
+ *    아래 케이스 6a/6b(anchor 는 동일, `anchorBounds.topLeft` 만 `(130, 104)` vs `(160, 84)` 로
+ *    상이)를 실행했다. 반환은 두 케이스 모두 `IntOffset(370, 500)`(= 주입한 `anchorScreenPx` 를
+ *    그대로 echo) 으로 **불변**이었다 — 기대값 `(400, 484)` / `(430, 464)` 양쪽에 대해 FAIL. 관측
+ *    직후 1행을 원복해 production 을 prior-HEAD 와 동일 상태로 되돌렸다.
+ * 2. **스켈레톤 대비 RED (Stage 2.1b — 위 관측의 보강)** — 현행 산식(anchor echo) + `internal`
+ *    완화 + `anchorBottomScreenPx` 파라미터 추가만 적용한 스켈레톤에 아래 케이스 1~10(6a·6b 분리로
+ *    `@Test` 11 건)을 실행해 전건 assertion 실패를 관측했다(actual = 주입 `anchorScreenPx` 를
+ *    그대로 반올림한 값). 이후 배치 정책 구현으로 11/11 GREEN 전환.
+ *
+ * 이 가드를 다시 RED 로 되돌려 보려면 `AnchorPositionProvider.calculatePosition` 의
+ * `val origin = anchorBounds.topLeft` 를 `IntOffset.Zero` 로 1행 되돌리면 된다 — 되돌림 상태에서
+ * **11/11 전건 FAIL** 을 실측했다(clamp 로 한 축이 우연히 일치하는 케이스도 다른 축에서 어긋난다).
+ *
  * 케이스 8·9 는 현행 anchor 정책(UDQ-1=B — 회전 AABB 상단/하단 중앙 ∓ 오프셋)에서는 프로덕션
  * 헬퍼가 만들어 내지 않는 입력이다(그 정책에서는 상·하 anchor 의 x 가 항상 같고 y 는 항상
  * 정렬돼 있다). 이 두 케이스는 헬퍼 정책이 아니라 **provider 자체가 선언한 계약**(분기별 x 짝

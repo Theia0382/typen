@@ -30,16 +30,17 @@ import kotlin.math.roundToInt
 /**
  * 선택 element (도형 / 이미지) 위에 떠오르는 floating context menu.
  *
- * [androidx.compose.ui.window.Popup] 기반의 floating 메뉴로, 단일 액션 (삭제) 항목을 노출한다.
- * 상태를 보유하지 않으며 (state hoisting) anchor 위치와 callback 만 외부에서 주입받는다 —
- * 표시 여부 / 신호 SSoT 는 호출부 (controller) 가 관리한다.
+ * [androidx.compose.ui.window.Popup] 기반의 floating 메뉴로, `actions` 로 주입된 항목을 수직
+ * 스택으로 노출한다 (도형은 삭제 1개, 이미지는 자르기 + 삭제 2개를 호출부가 구성한다).
+ * 상태를 보유하지 않으며 (state hoisting) anchor 위치 · 항목 목록 · callback 만 외부에서
+ * 주입받는다 — 표시 여부 / 신호 SSoT 는 호출부 (controller) 가 관리한다.
  *
  * "상단 중앙 배치"는 세 지점이 분할 소유하는 SSoT 의 합성 결과다 (배치 정책 전체를 provider
  * 단독 소유로 서술하지 않는다 — 세로 gap 은 1 이 소유한다):
  * 1. **anchor 정의** (상·하 base 점 + zoom 비례 세로 gap, page-local EMU) — 선택 element
  *    기하(bounds + transform)에서 anchor 쌍을 산출하는 presentation 헬퍼
  * 2. **좌표 산출** (page-local EMU → viewport-local px, forward 2 회) — 호출부(EditorCanvas)
- * 3. **재기준 + 배치 분기** (원점 가산 · 사다리 3분기 · 가로 중앙 정렬 · 양변 clamp) —
+ * 3. **재기준 + 배치 분기** (원점 가산 · y 정규화 · 사다리 3분기 · 가로 중앙 정렬 · 양변 clamp) —
  *    [AnchorPositionProvider] (아래)
  *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
@@ -158,6 +159,15 @@ private fun DeleteMenuItem(onClick: () -> Unit) {
  * 가로는 채택된 분기의 anchor x 를 중심으로 정렬한 뒤 `R` 안으로 양변 clamp 한다
  * (`x = (anchorX - W / 2).coerceIn(R.left, max(R.left, R.right - W))`) — 분기별로 x 짝이 다른
  * 이유는 회전한 element 에서 상·하 anchor 의 x 가 달라질 수 있기 때문이다.
+ *
+ * # 세로 clamp 의 비대칭 (자기완결 근거)
+ *
+ * 1 의 적합 술어는 상한(`y >= R.top`)만 검사하고 하한(`y + H <= R.bottom`)은 검사하지 않는다 —
+ * `aUp` 이 `R` 아래쪽 밖에 있는 입력에서는 1 이 그대로 채택되어 메뉴가 `R.bottom` 아래로 놓일 수
+ * 있다. 위쪽 이탈만 clamp 대상인 이 비대칭은 의도된 단순화다: 메뉴는 long-press 시점에 화면에서
+ * 보이는 element 에만 열리므로 `aUp` 이 캔버스 아래쪽 밖인 상태는 메뉴 표출 중 pan/zoom 으로만
+ * 도달하는 좁은 구간이고, 그 구간의 배치는 다음 프레임의 재배치로 자연 회복된다. 양방향 대칭이
+ * 필요해지면 1 의 술어에 하한 항을 더하고 3 의 `coerceIn` 이 그 결과를 흡수한다.
  *
  * # 의도적 미사용 (자기완결 근거)
  *

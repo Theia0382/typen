@@ -679,11 +679,11 @@ private fun resolveSelfHandle(
  * page 높이 단위로 이동한 위치 기준으로 판정하는 2차 Y 오차가 발생한다(false negative/positive
  * 가능).
  *
- * 선택 element context menu 의 Popup anchor 는 이제 element bounds(owner-local 절대 EMU)에서
- * 직접 산출되어 이 함수를 경유하지 않으므로, 이 오차의 소비처는 이 self-hit 판정 1곳으로
- * 축소되었다. 단 ephemeral owner override 가 활성인 순간(회전·이동 drag 중 cross-page 재귀속이
- * 아직 commit 되지 않은 구간)에는 controller 가 참조하는 element 의 owner 가 committed owner
- * 기준이라, 그 좁은 구간에서는 page 높이 단위 편차가 여전히 남을 수 있다.
+ * 선택 element context menu 의 Popup anchor 는 element bounds(owner-local 절대 EMU)에서 직접
+ * 산출되어 이 함수를 경유하지 않는다 — 따라서 이 오차의 소비처는 이 self-hit 판정 1곳이다. 단
+ * ephemeral owner override 가 활성인 순간(회전·이동 drag 중 cross-page 재귀속이 아직 commit 되지
+ * 않은 구간)에는 controller 가 참조하는 element 의 owner 가 committed owner 기준이라, 그 좁은
+ * 구간에서는 page 높이 단위 편차가 여전히 남을 수 있다.
  *
  * cross-type 단일 선택 불변(전역에서 shape·image 중 최대 1개만 선택)으로 [containsBody] true 후보
  * controller 는 최대 1개다. 따라서 shape→image 판정 순서는 결과에 영향이 없으며(동시 후보 0),

@@ -960,7 +960,8 @@ fun EditorCanvas(
         // element 의 `(bounds, transform)` 을 얻고, [selectedElementMenuAnchors] (상·하 anchor 산출,
         // page-local EMU) → forward 2회([InputCoordinateResolver.pageLocalEmuToScreenPx],
         // EMU → viewport-local px) → [SelectedElementContextMenu] 의 provider(viewport-local px →
-        // window px 재기준 + 사다리 배치) 순으로 Popup 위치를 산출한다 (메뉴 내부 수동 좌표 산식 0).
+        // window px 재기준 + 사다리 배치) 순으로 Popup 위치를 산출한다 (anchor 정의 = 헬퍼 /
+        // 좌표 산출 = 이 블록 / 재기준·배치 분기 = provider — 이 블록 안의 수동 좌표 산식은 0).
         //
         // ## 기하 대조 (id 불일치 → 미표시)
         // 신호는 elementId 만 실어 select emit 과 별개 StateFlow 이므로 1프레임 불일치가 가능하다

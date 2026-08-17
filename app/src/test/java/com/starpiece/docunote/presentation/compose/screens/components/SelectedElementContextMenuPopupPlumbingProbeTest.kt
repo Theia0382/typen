@@ -3,7 +3,8 @@ package com.starpiece.docunote.presentation.compose.screens.components
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,75 +29,67 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /**
- * DOCUNOTE-248 Stage 1 프로브 1 — Robolectric 환경에서 [SelectedElementContextMenu] 의 Popup
- * sub-window 배치가 실제로 관측 가능한지(plumbing 성립 여부)를 판정한다.
+ * Popup sub-window 배치가 이 하네스(Robolectric)에서 관측 가능한지를 봉인하는 plumbing 가드
+ * (DOCUNOTE-248 Stage 1 프로브 1 승계판).
  *
- * # 무엇을 재는가
+ * # 무엇을 재는가 — 두 측정 경로의 규약
  *
- * pre-fix [AnchorPositionProvider] 는 `anchorScreenPx` 를 window 변환 없이 그대로 반환한다.
- * 이 프로브는 그 반환값이 실제로 (1) semantics 트리 경로([androidx.compose.ui.semantics.SemanticsNode.positionOnScreen],
- * 경로 A) 와 (2) 프레임워크 window 배치 경로([android.view.WindowManager.LayoutParams], 경로 B
+ * [SelectedElementContextMenu] 를 기지 offset·기지 크기의 부모 아래 직접 emit 하고, provider 가
+ * 내는 배치가 (1) semantics 트리 경로([androidx.compose.ui.semantics.SemanticsNode.positionOnScreen],
+ * **경로 A**) 와 (2) 프레임워크 window 배치 경로([android.view.WindowManager.LayoutParams], **경로 B**
  * — [org.robolectric.shadows.ShadowWindowManagerImpl.getViews] 로 `PopupLayout` view 를 식별해
- * `layoutParams` 를 직독) 양쪽에서 **일관되게 관측되는지**를 확인한다. 두 경로 중 하나라도 성립하지
- * 않으면 이후 Stage 4 의 층1 실노드 가드가 이 하네스 위에서 무의미(vacuous)해지므로, Stage 1 에서
- * 미리 성립 여부를 가른다.
+ * `layoutParams` 를 직독) 에서 각각 어떻게 나타나는지를 잰다.
  *
- * # plumbing 재고 수단 — 부모 오프셋이 아니라 anchorScreenPx 변주로 잰다
+ * **실측 규약 (이 환경의 고정 사실)**: 경로 A 는 popup sub-window 의 실제 배치를 전혀 반영하지 않고
+ * 상시 `(0, 0)` 을 반환한다 — Robolectric 의 View shadow 가 `WindowManager.addView` 로 등록된
+ * sub-window 의 창 오프셋(LayoutParams x/y)을 View 트리의 "screen 위치" 합성에 반영하지 않기
+ * 때문이다(진짜 compositor 가 없어 각 window 의 root view 가 자신만의 로컬 `(0,0)` 을 screen origin
+ * 으로 취급). 경로 B 는 provider 반환값을 창 params 로 정확히 반영한다. 따라서 좌표를 재는 모든
+ * 상위 가드(층1)의 측정 경로는 **경로 B 단독**이다.
  *
- * pre-fix provider 는 `anchorBounds` 를 전혀 소비하지 않으므로, Popup 의 부모(오프셋 Box)를
- * 움직여도 popup 좌표는 원리상 불변이다 — 이를 GREEN 판정 기준으로 쓰면 이 프로브가 "plumbing
- * 이 성립하는가"가 아니라 "결함이 있는가"를 재는 것이 되어 자기 목적을 잃는다(Planning §4.7.2
- * 절차 5). 따라서 이 프로브는 `anchorScreenPx` 자체를 2회 변주해, provider 반환값 변화가 실제
- * 창 좌표에 반영되는지로 plumbing 을 잰다. 부모 오프셋 무추종 사실은 이 프로브가 아니라 Stage
- * 1.3-a(층1 L1-a Δ-추종 가드 pre-fix RED 채록)가 담당한다.
+ * 이 파일이 유지하는 임무는 그 규약 자체의 감시다(R6 — Compose BOM 상향 시 plumbing 규약이 조용히
+ * 바뀌는 것을 감지): 경로 A 는 여전히 `(0,0)` 불변인가, 경로 B 는 여전히 anchor 변화에 반응하는가,
+ * 두 측정이 결정론적인가. **정확한 목적지 값의 오라클은 이 파일이 갖지 않는다** — 층1
+ * ([SelectedElementContextMenuOriginGuardTest], 실 [EditorCanvas] 결선)과 층2
+ * ([AnchorPositionProviderPlacementGuardTest], provider 직접 호출 리터럴)가 전담한다.
+ *
+ * # 왜 anchor 변주로 재는가 (부모 offset 변주가 아니라)
+ *
+ * 부모 offset 변주는 "provider 가 원점 항을 소비하는가" 를 재는 오라클이지 "plumbing 이 성립하는가"
+ * 를 재는 오라클이 아니다 — 원점 소비를 재는 것은 층1 의 L1-a(Δ-추종)가 담당한다. 이 파일은
+ * `anchorScreenPx` 자체를 2회 변주해, provider 반환값의 변화가 실제 창 좌표에 전파되는지만 잰다.
+ *
+ * # 부모는 비-퇴화 크기다 (양축 반응 확보)
+ *
+ * 부모 Box 에 크기를 주어 `anchorBounds` 가 폭·높이 0 인 퇴화 rect 가 되지 않게 한다. 퇴화 rect
+ * 에서는 provider 의 clamp 가 `coerceIn(min, min)` 이 되어 x 가 항상 `R.left` 로 붕괴하고, 반응이
+ * 세로 분기 전이 하나에만 걸려 popup 메트릭 편차(실기기 48dp vs Robolectric 52dp 계열)로 AC 와
+ * 무관하게 흔들릴 수 있다. 부모 offset·크기는 인셋 가드 선례의 캔버스 rect
+ * (`(130, 104)`~`(1020, 1250)dp`)를 **등가 구성**한 값이며, 밴드·패널 폭의 실값 봉인은
+ * [EditorInsetSingleCountGuardTest] 에 위임한다(이 파일은 그 좌표를 상수로만 소비한다).
  *
  * # 프로덕션 접촉 0
  *
- * 이 파일은 pre-fix production 코드를 어떤 방식으로도 수정하지 않는다 — [SelectedElementContextMenu]
- * 의 기존 public 시그니처(`anchorScreenPx: Offset`, `modifier: Modifier = Modifier`)만 소비한다.
+ * 이 파일은 production 코드를 어떤 방식으로도 수정하지 않는다 — [SelectedElementContextMenu] 의
+ * 공개 시그니처만 소비한다.
  *
  * # 측정 의미 경계
  *
- * 경로 B 는 "창 픽셀이 화면 그 자리에 있다"가 아니라 "프레임워크가 provider 반환값을 창
- * LayoutParams 로 채택했다"를 잰다 — 실배치(screen 합성 결과)는 AC4 실기기 소관이다.
+ * 경로 B 는 "창 픽셀이 화면 그 자리에 있다" 가 아니라 "프레임워크가 provider 반환값을 창
+ * LayoutParams 로 채택했다" 를 잰다 — 실배치(screen 합성 결과)는 AC4 실기기 소관이다.
  *
- * # 실측 결론 — 경로 A 는 이 하네스에서 구조적으로 무의미하다 (확정 경로 = 경로 B 단독)
- *
- * anchorScreenPx 를 (37, 29) → (88, 102) 로 변주해 실측한 결과, **경로 B(WindowManager.LayoutParams
- * 직독)는 두 값 모두 독립 리터럴과 정확히 일치**하지만(37/29 → 88/102), **경로 A(SemanticsNode.positionOnScreen)는
- * 두 경우 모두 (0, 0) 을 반환**해 popup sub-window 의 실제 배치를 전혀 반영하지 않는다. Robolectric
- * 의 View 계층 shadow 가 `WindowManager.addView` 로 등록된 sub-window 의 창 오프셋(LayoutParams
- * x/y)을 View 트리의 "screen 위치" 합성에 반영하지 않는 구조적 한계로 판단된다(진짜 compositor 가
- * 없어 각 window 의 root view 가 자신만의 로컬 (0,0) 을 screen origin 으로 착각).
- *
- * 이 결과는 Planning §4.7.3 프로브 1 실패 판정의 어느 항목도 발화시키지 않는다 — (i)은 "양 경로
- * 모두 불변"을 요구하는데 경로 B 가 변경을 반영했고, (iv)는 "상호 불일치 **그리고** 어느 쪽도
- * 독립 리터럴과 불일치"를 요구하는데 경로 B 가 독립 리터럴과 일치한다. 따라서 **프로브 1 은
- * 성공으로 판정**하되, Stage 4 층1 실노드 가드의 측정 경로는 **경로 B(WindowManager.LayoutParams
- * 직독) 단독**으로 확정한다 — 경로 A 는 이 하네스에서 신뢰 불가능한 상수 (0,0) 이므로 층1 가드의
- * 측정 수단으로 채택하지 않는다. 상세 판정 근거는 Stage 1 Worklog 참조.
- *
- * # Stage 4 이후 — plumbing 판정 축소 (원점 재기준 도입에 따른 리터럴 갱신)
- *
- * 아래 유일 남은 `@Test` 는 `SelectedElementContextMenu` 를 무-크기 부모(padding 만, 실측
- * content 없음) 아래 직접 호출한다. Stage 4 가 `AnchorPositionProvider` 에 `anchorBounds` 원점
- * 소비를 도입한 뒤로는, 이 무-크기 부모의 `anchorBounds` 가 폭·높이 0 인 퇴화 rect 로 측정되어
- * (클래스 KDoc 의 관찰과 별개로, `AnchorPositionProvider` 의 clamp 산식이 `coerceIn(min, min)`
- * 로 좌표를 그 min(=padding 원점) 에 붕괴시킨다 — L1-c/층2 케이스 10 이 봉인하는 바로 그 붕괴)
- * anchor 값 변화가 최종 window 좌표에 **그대로 반영되지 않는다**. 이는 plumbing 결함이 아니라
- * (경로 B 여전히 프레임워크 window 배치를 정확히 반영한다) 이 하네스가 만드는 **퇴화 anchorBounds
- * 의 산술적 귀결**이다 — anchor 값 자체의 정확한 반영은 층1(`SelectedElementContextMenuOriginGuardTest`,
- * 비-퇴화 `VIEWPORT_BOX` 크기)과 층2(`AnchorPositionProviderPlacementGuardTest`)가 전담한다.
- *
- * 따라서 아래 단언은 raw-echo 리터럴 비교를 제거하고, 이 파일의 진짜 임무(R6 — Compose BOM 상향
- * 시 경로 A/B 의 plumbing 규약 자체가 깨지는지 감지)로 좁힌다: 경로 A 는 상시 (0,0) 불변(신뢰
- * 불가 상수), 경로 B 는 anchor 변화에 **반응**(정확한 목적지 값이 아니라 "변화가 전파되는가"만
- * 확인 — 정확한 값 오라클은 층1/층2 가 담당), 두 측정 간 결정론(동일 입력 → 동일 출력) 유지.
- *
- * @see SelectedElementContextMenuSeamAndTransformProbeTest 프로브 2 — 실호스트 seam·non-identity·P2 판별
- * @see SelectedElementContextMenuOriginGuardTest Stage 4 층1 확정 가드 — anchor 값의 정확한 window 좌표 반영(비-퇴화 하네스)
+ * @see SelectedElementContextMenuSeamAndTransformProbeTest 프로브 2 — seam·non-identity·P2 판별
+ * @see SelectedElementContextMenuOriginGuardTest 층1 확정 가드 — anchor 값의 정확한 window 좌표 반영
  * @see AnchorPositionProviderPlacementGuardTest 층2 확정 가드 — provider 순수 분기·clamp 정책 리터럴 오라클
  */
+/**
+ * Compose Popup 이 `WindowManager` 에 등록하는 sub-window view 의 클래스 단순명 — 이 패키지의
+ * popup 가드들이 `ShadowWindowManagerImpl.views` 에서 popup 창을 식별하는 단일 기준이다
+ * (`androidx.compose.ui.window.PopupLayout` 은 라이브러리 internal 이라 타입으로 참조할 수 없다).
+ * Compose BOM 상향으로 이 이름이 바뀌면 popup 을 찾지 못해 관련 가드가 일제히 RED 가 된다.
+ */
+internal const val POPUP_LAYOUT_VIEW_SIMPLE_NAME = "PopupLayout"
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
 class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
@@ -105,15 +98,20 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun `pre-fix provider 반환값 변주가 popup sub-window 배치(경로 A·B)에 반영된다`() {
+    fun `plumbing 규약 — 경로 A 는 (0,0) 불변이고 경로 B 는 anchor 변주에 반응한다`() {
         var anchor by mutableStateOf(Offset(37f, 29f))
 
         composeTestRule.setContent {
             DocunoteTheme {
-                // 트리 최외곽 — 메인 root 의 화면 원점 전제(단계 4) 측정용 마커.
+                // 트리 최외곽 — 메인 root 의 화면 원점 전제 측정용 마커.
                 Box(Modifier.testTag(ROOT_MARKER_TAG)) {
-                    // 기지 오프셋 부모 — Planning §4.7.2 절차 2 (130dp/104dp, 인셋 가드 선례 원점).
-                    Box(Modifier.padding(start = 130.dp, top = 104.dp)) {
+                    // 기지 offset·크기 부모 — 인셋 가드 선례 캔버스 rect 의 등가 구성
+                    //   (원점 130dp/104dp, 크기 890x1146dp). 비-퇴화 anchorBounds 확보용.
+                    Box(
+                        Modifier
+                            .offset(x = PARENT_START_DP, y = PARENT_TOP_DP)
+                            .requiredSize(width = PARENT_WIDTH_DP, height = PARENT_HEIGHT_DP)
+                    ) {
                         SelectedElementContextMenu(
                             anchorScreenPx = anchor,
                             actions = listOf(SelectedElementMenuAction.Delete),
@@ -129,7 +127,7 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
         composeTestRule.waitForIdle()
 
-        // 전제 (절차 4) — 메인 root 는 화면 (0,0) 에 있다. 이 전제가 무너지면 이하 좌표 산술의
+        // 전제 — 메인 root 는 화면 (0,0) 에 있다. 이 전제가 무너지면 이하 좌표 산술의
         // 기준면 자체가 흔들린다.
         val rootPos = composeTestRule.onNodeWithTag(ROOT_MARKER_TAG)
             .fetchSemanticsNode().positionOnScreen
@@ -150,14 +148,14 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
                     " (${shadowWm.javaClass})"
             ).that(shadowWm).isInstanceOf(ShadowWindowManagerImpl::class.java)
             val views = (shadowWm as ShadowWindowManagerImpl).views
-            val popupView = views.firstOrNull { it.javaClass.simpleName == POPUP_LAYOUT_CLASS_NAME }
+            val popupView = views.firstOrNull { it.javaClass.simpleName == POPUP_LAYOUT_VIEW_SIMPLE_NAME }
             assertWithMessage(
-                "경로 B 판정 (ii) — ${POPUP_LAYOUT_CLASS_NAME} view 를 windowManager.views 에서" +
+                "경로 B 판정 (ii) — ${POPUP_LAYOUT_VIEW_SIMPLE_NAME} view 를 windowManager.views 에서" +
                     " 찾지 못했다 (등록된 view = ${views.map { it.javaClass.simpleName }})"
             ).that(popupView).isNotNull()
             val layoutParams = popupView!!.layoutParams
             assertWithMessage(
-                "경로 B 판정 (iii) — ${POPUP_LAYOUT_CLASS_NAME}.layoutParams 가" +
+                "경로 B 판정 (iii) — ${POPUP_LAYOUT_VIEW_SIMPLE_NAME}.layoutParams 가" +
                     " WindowManager.LayoutParams 로 캐스팅되지 않는다 (실 타입 = ${layoutParams.javaClass})"
             ).that(layoutParams).isInstanceOf(WindowManager.LayoutParams::class.java)
             val wmParams = layoutParams as WindowManager.LayoutParams
@@ -167,7 +165,7 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
         val a1 = pathA()
         val b1 = pathB()
 
-        // anchorScreenPx 변주 — provider 반환값 변화가 창 좌표에 반영되는지 재고(절차 5-a).
+        // anchorScreenPx 변주 — provider 반환값 변화가 창 좌표에 전파되는지 잰다.
         anchor = Offset(anchor.x + DELTA_X, anchor.y + DELTA_Y)
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
@@ -184,13 +182,9 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
                 " (a1=$a1, a2=$a2, b1=$b1, b2=$b2) — plumbing 전면 불성립"
         ).that(pathAUnchanged && pathBUnchanged).isFalse()
 
-        // 판정 (iv)' — Stage 4 이후 축소판 (클래스 KDoc "Stage 4 이후" 절 참조). raw-echo 리터럴
-        // 비교는 Stage 4 의 anchorBounds 원점 소비 도입으로 무효화됐다(이 무-크기 부모 하네스는
-        // 퇴화 anchorBounds 를 만들어 정확한 목적지 값이 산술적으로 불안정하다). 이 파일이 유지할
-        // plumbing 축은 둘로 좁힌다: 경로 A 는 여전히 popup 창 배치를 전혀 반영하지 않고((0,0)
-        // 불변), 경로 B 는 여전히 반응한다(위 판정 (i) 가 이미 확인) — 정확한 목적지 값의 오라클은
-        // [SelectedElementContextMenuOriginGuardTest]/[AnchorPositionProviderPlacementGuardTest] 로
-        // 이관한다.
+        // 경로 A 규약 — popup 창 배치를 전혀 반영하지 않고 (0,0) 불변이다 (클래스 KDoc "실측 규약").
+        //   이 단언이 깨지는 것은 경로 A 가 갑자기 신뢰 가능해졌다는 뜻이므로 결함이 아니라 규약
+        //   변화 신호이며, 층1 측정 경로 선택(경로 B 단독)을 재검토해야 한다.
         assertWithMessage(
             "경로 A 가 (0,0) 이 아니다 — 이 하네스에서 경로 A 가 갑자기 신뢰 가능해졌다는 신호이므로" +
                 " R6(BOM 상향 시 plumbing 규약 변화 감지) 재검토가 필요하다 (a1=$a1, a2=$a2)"
@@ -211,7 +205,13 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
     private companion object {
         private const val ROOT_MARKER_TAG = "PROBE1_ROOT_MARKER"
         private const val POPUP_SURFACE_TAG = "PROBE1_POPUP_SURFACE"
-        private const val POPUP_LAYOUT_CLASS_NAME = "PopupLayout"
+
+        /** 인셋 가드 선례 캔버스 rect 의 등가 구성 — 원점 (130, 104)dp, 크기 890x1146dp. */
+        private val PARENT_START_DP = 130.dp
+        private val PARENT_TOP_DP = 104.dp
+        private val PARENT_WIDTH_DP = 890.dp
+        private val PARENT_HEIGHT_DP = 1146.dp
+
         private const val DELTA_X = 51f
         private const val DELTA_Y = 73f
 
