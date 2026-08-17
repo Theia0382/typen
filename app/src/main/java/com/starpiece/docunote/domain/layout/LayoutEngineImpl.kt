@@ -38,7 +38,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임 영역
  *
- * spec v0.3 §3 ~ §6 + §12 의 알고리즘을 entity 위에서 직접 구현한다:
+ * LayoutEngine Spec §3 ~ §6 + §12 의 알고리즘을 entity 위에서 직접 구현한다:
  *   - **A**: Layout 계산 (TextFlow → Page Layout — §3)
  *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4)
  *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5)
@@ -51,7 +51,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임 A — Layout 계산
  *
- * LayoutEngine spec v0.3 §3 의 Layout 계산 알고리즘을 구현한다:
+ * LayoutEngine Spec §3 의 Layout 계산 알고리즘을 구현한다:
  *   - [computeContentArea] — pageSettings → contentArea (margins 적용)
  *   - [getLineLayout] — Tier 1 (lineLayout) 캐시 hit / miss + ILineBreaker 위임
  *   - [computeFitRange] — char-level boundary 검출 (spec §3.4)
@@ -59,7 +59,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임 B / C — Auto-Creation / Auto-Disposal
  *
- * LayoutEngine spec v0.3 §4 (Auto-Creation) + §5 (Auto-Disposal) 의 알고리즘을 char-level
+ * LayoutEngine Spec §4 (Auto-Creation) + §5 (Auto-Disposal) 의 알고리즘을 char-level
  * FlowRange 단위로 구현한다:
  *   - [layoutDocument] — Auto-Creation / Auto-Disposal 통합 + 새 Document 반환 (immutable
  *     copy-on-write 패턴)
@@ -71,7 +71,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임 D / J — Reflow / 흐름 격리
  *
- * LayoutEngine spec v0.3 §6 (Reflow) + §6.4 (PermanentPage 흐름 격리 — I-FP5) 의 알고리즘을
+ * LayoutEngine Spec §6 (Reflow) + §6.4 (PermanentPage 흐름 격리 — I-FP5) 의 알고리즘을
  * char-level FlowRange 단위로 구현한다:
  *   - [applyTextFlowChange] — spec §6.2 Reflow 4-step orchestration (책임 D)
  *     + spec §6.4 I-FP5 흐름 격리 (책임 J) — `changedPermanentPageIds` 안 PermanentPage 만
@@ -81,7 +81,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임 K — 3-tier LRU 캐시
  *
- * LayoutEngine spec v0.3 §12 (캐싱 정책) + §13.2 (LayoutCacheConfig) 의 3-tier LRU 캐시를
+ * LayoutEngine Spec §12 (캐싱 정책) + §13.2 (LayoutCacheConfig) 의 3-tier LRU 캐시를
  * 구현한다:
  *   - **Tier 1** (Paragraph lineLayout) — [LineLayoutCache] (capacity = `cacheConfig.maxLineLayoutEntries`,
  *     spec default 2,000). 키: `(ParagraphId, contentWidthEmu, contentHash)`.
@@ -108,7 +108,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * @property textMeasurement 텍스트 폭/높이 측정 interface
  * @property lineBreaker 줄 바꿈 계산 interface
- * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: spec v0.3 §13.2 — Tier 1
+ * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1
  *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500).
  *
  * @see LayoutEngine
@@ -117,7 +117,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * @see LayoutCacheConfig
  * @see LineLayoutCache
  * @see PageBoundaryCache
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec</a>
  */
 class LayoutEngineImpl(
     private val textMeasurement: ITextMeasurement,
@@ -128,7 +128,7 @@ class LayoutEngineImpl(
     // ===== 3-tier LRU 캐시 (책임 K) =====
 
     /**
-     * Tier 1 (Paragraph lineLayout) LRU 캐시 — spec v0.3 §12.1 / §13.2.
+     * Tier 1 (Paragraph lineLayout) LRU 캐시 — LayoutEngine Spec §12.1 / §13.2.
      *
      * 키: `(ParagraphId, contentWidthEmu, contentHash)` ([LineLayoutCache.Key]).
      * 값: [ParagraphLineLayout].
@@ -153,7 +153,7 @@ class LayoutEngineImpl(
     )
 
     /**
-     * Tier 3 (Page boundary metric) LRU 캐시 — spec v0.3 §12.3 / §13.2.
+     * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine Spec §12.3 / §13.2.
      *
      * 키: [PageId].
      * 값: [PageBoundaryMetric] (contentArea + lastFitParaIndex/CharInPara + paragraphTopOffsets).
@@ -175,7 +175,7 @@ class LayoutEngineImpl(
     // ===== Tier 2 (Run baseline) — 본 클래스 자체 캐시 보유 X =====
 
     /**
-     * **Tier 2 (Run baseline) 위임 명시** — spec v0.3 §12.2 정합.
+     * **Tier 2 (Run baseline) 위임 명시** — LayoutEngine Spec §12.2 정합.
      *
      * Run baseline / 텍스트 높이 캐시는 **LayoutEngine 자체가 보유하지 않습니다**.
      * [textMeasurement] 구현체 (Presentation Layer 의 `AndroidTextMeasurement` /
@@ -199,15 +199,15 @@ class LayoutEngineImpl(
     // ===== 책임 A (Layout 계산 + boundary 검출 char-level) =====
 
     /**
-     * spec v0.3 §3.1 — `contentArea` 산출.
+     * LayoutEngine Spec §3.1 — `contentArea` 산출.
      *
      * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환.
      *
      * # Long → Int narrowing 정책
      *
      * [com.starpiece.docunote.domain.document.model.PageSize] / [com.starpiece.docunote.domain.document.model.PageMargins]
-     * 의 EMU 값은 Domain Model spec v0.2 §3.10 정합으로 [Long]. [RectEMU] 는 좌표 [Int].
-     * spec v0.2 §3.10 의 Long 도입 사유 (Custom A0+ 등 매우 큰 페이지 표현 여유) 는 일반 Page
+     * 의 EMU 값은 Domain Model Spec §3.10 정합으로 [Long]. [RectEMU] 는 좌표 [Int].
+     * Domain Model Spec §3.10 의 Long 도입 사유 (Custom A0+ 등 매우 큰 페이지 표현 여유) 는 일반 Page
      * 범위 (A4 = 7,560,000 EMU, A0 = 30,243,000 EMU 미만) 에서는
      * `Int.MAX_VALUE` (2,147,483,647) 안에 안정적으로 들어가므로 narrowing 안전하다.
      * 매우 큰 페이지 (Custom 비표준) 는 현재 [RectEMU] 의 Int 좌표 범위로 한정된다.
@@ -225,7 +225,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §3 + §4 + §5 — 문서 전체 layout 계산 + Auto-Creation + Auto-Disposal.
+     * LayoutEngine Spec §3 + §4 + §5 — 문서 전체 layout 계산 + Auto-Creation + Auto-Disposal.
      *
      * 자식 EphemeralPage chain 을 적극 갱신한 새 [Document] 를 immutable copy-on-write 로 반환한다.
      *
@@ -286,7 +286,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §3.2 + §12.1 — paragraph 의 line layout 조회 (캐시 hit / miss 분기).
+     * LayoutEngine Spec §3.2 + §12.1 — paragraph 의 line layout 조회 (캐시 hit / miss 분기).
      *
      * Tier 1 (lineLayout) 캐시 hit 시 캐시 결과 반환, miss 시 [lineBreaker] 위임 + 캐시 store.
      *
@@ -317,7 +317,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §12.4 — Tier 1 + Tier 3 캐시 전체 evict.
+     * LayoutEngine Spec §12.4 — Tier 1 + Tier 3 캐시 전체 evict.
      *
      * # 호출 시점
      *
@@ -363,7 +363,7 @@ class LayoutEngineImpl(
 
         // paragraph 별 line layout 산출 + Tier 1 캐시 store
         // 동시에 paragraph 별 totalHeight + spaceBefore + spaceAfter 누적 합산
-        // spec v0.3 §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter
+        // LayoutEngine Spec §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter
         val paragraphTopOffsets = mutableListOf<Long>()
         var accumulatedY = 0L
         for (paragraph in paragraphs) {
@@ -391,7 +391,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §3.4 — char-level boundary 검출.
+     * LayoutEngine Spec §3.4 — char-level boundary 검출.
      *
      * PermanentPage `P` 의 contentArea.height 안에 들어가는 char-level 위치
      * `(lastFitParaIndex, lastFitCharInPara)` 를 산출. 줄 단위 분할 (line break boundary) 로
@@ -406,7 +406,7 @@ class LayoutEngineImpl(
      *
      * # spaceBefore / spaceAfter 처리
      *
-     * spec v0.3 §3.3: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
+     * LayoutEngine Spec §3.3: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
      * ParagraphFormat.spaceBefore / spaceAfter 필드를 실제 참조하여 paraHeightTotal 산출.
      *
      * @param page PermanentPage
@@ -566,7 +566,7 @@ class LayoutEngineImpl(
     // ===== helper — 책임 B (Auto-Creation) =====
 
     /**
-     * spec v0.3 §4.2 — PermanentPage `P` 의 boundary 초과분을 자식 EphemeralPage chain 으로
+     * LayoutEngine Spec §4.2 — PermanentPage `P` 의 boundary 초과분을 자식 EphemeralPage chain 으로
      * 자동 생성 (char range 단위, cascading + I-LE1 단조 증가 검증).
      *
      * # 알고리즘 (의사코드 → 본 구현)
@@ -722,7 +722,7 @@ class LayoutEngineImpl(
     // ===== helper — 책임 C (Auto-Disposal) =====
 
     /**
-     * spec v0.3 §5.2 — PermanentPage `P` 의 자식 EphemeralPage 들 중 빈 char range
+     * LayoutEngine Spec §5.2 — PermanentPage `P` 의 자식 EphemeralPage 들 중 빈 char range
      * (`(start) == (end)` 사전적 동등) 자동 제거 (빈 char range 트리거).
      *
      * # 알고리즘 (의사코드 → 본 구현)
@@ -883,7 +883,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §4.2 — viewport 한정 fit 검출.
+     * LayoutEngine Spec §4.2 — viewport 한정 fit 검출.
      *
      * [computeFitRange] 가 PermanentPage 전체 paragraphs 에 대해 fit 영역을 검출하는 반면,
      * 본 helper 는 **시작점 `(startPara, startChar)` 부터** 단일 EphemeralPage viewport
@@ -1044,7 +1044,7 @@ class LayoutEngineImpl(
     // ===== 책임 D (Reflow) + 책임 J (PermanentPage 흐름 격리 I-FP5) =====
 
     /**
-     * spec v0.3 §6.2 Reflow 4-step + §6.4 PermanentPage 흐름 격리 (I-FP5).
+     * LayoutEngine Spec §6.2 Reflow 4-step + §6.4 PermanentPage 흐름 격리 (I-FP5).
      *
      * # 알고리즘 (4-step orchestration)
      *
@@ -1220,7 +1220,7 @@ class LayoutEngineImpl(
     // ===== paragraph split helper (E 격상 6-step 의 Step 1) =====
 
     /**
-     * spec v0.3 §7.2 Step 1 — `flowRange` 가 가리키는 char range 를 `paragraphs` 에서
+     * LayoutEngine Spec §7.2 Step 1 — `flowRange` 가 가리키는 char range 를 `paragraphs` 에서
      * 추출하면서 (필요 시) paragraph 를 split.
      *
      * # 책임
@@ -1567,7 +1567,7 @@ class LayoutEngineImpl(
     // ===== promote 6-step atomic transaction (책임 E) =====
 
     /**
-     * spec v0.3 §7.2 — EphemeralPage 를 PermanentPage 로 격상하는
+     * LayoutEngine Spec §7.2 — EphemeralPage 를 PermanentPage 로 격상하는
      * **6-step atomic transaction**.
      *
      * # 책임
@@ -1575,7 +1575,7 @@ class LayoutEngineImpl(
      * 사용자 액션 (예: EphemeralPage 영역에 손글씨 추가, 도형 삽입, 이미지 삽입) 으로 식별되는
      * `ephemeralPageId` 의 EphemeralPage 를 PermanentPage 로 격상한다. 격상 트리거가 된 새
      * overlay element ([newOverlay]) 는 격상 후 새 PermanentPage 의 `overlays` 에 포함된다.
-     * **PageId 는 그대로 승계** 된다 (I-FP3, spec v0.2 §5) — 외부 참조 (커서 / 선택 / Overlay
+     * **PageId 는 그대로 승계** 된다 (I-FP3, Domain Model Spec §5) — 외부 참조 (커서 / 선택 / Overlay
      * 캐시 등) 의 PageId 기반 안정성 보장.
      *
      * # 6-step atomic transaction (staged Document commit-or-throw)
@@ -1735,7 +1735,8 @@ class LayoutEngineImpl(
             //   경우 (Case B start side / both side split), 격상 대상 직전 자식들 (precedingChildren)
             //   의 flowRange 가 새 parent.paragraphs 인덱스 / 길이 기준으로 정합 안 되는 경우가 발생한다.
             //   `recalibrateChildFlowRange` helper 가 splitInfo 기반으로 endParaIndex + endCharInPara
-            //   를 자동 재계산하여 새 parent 의 I-PP3 strict (lastEnd 정합) 를 보장한다.
+            //   를 자동 재계산하여 경계 정규형을 유지한다 — I-PP4 가 인접 자식의 end/start 를
+            //   tuple 동등 비교하므로 형제간 정규형 불일치는 합집합 모델에서도 I-PP4 를 깬다.
             val precedingChildIdsList = parentPermanent.ephemeralPageIds
                 .subList(0, ephemeralIndexInParent)
                 .toList()
@@ -1944,7 +1945,7 @@ class LayoutEngineImpl(
 
         return when {
             // endCharInPara 가 새 paragraph 끝과 일치 → paragraph 경계 정렬로 정규화
-            // (lastEnd = (endParaIndex + 1, 0) — I-PP3 strict 정합)
+            // (lastEnd = (endParaIndex + 1, 0) — I-PP4 인접 tuple 동등 비교를 위한 경계 정규형 유지)
             endCharInPara == newParagraphLength -> FlowRange(
                 startParaIndex = originalFlowRange.startParaIndex,
                 startCharInPara = originalFlowRange.startCharInPara,
@@ -1966,8 +1967,9 @@ class LayoutEngineImpl(
      *
      * 본 helper 의 algorithm 은 `parentPermanent.ephemeralPageIds` 안 ephemeralPageId 직후의 자식들
      * (followingChildren) 을 전체 promotedPermanent 로 이동 + 단순 좌측 평행 이동 (delta =
-     * ephemeralFlowRange.startParaIndex) 했다. 그러나 도메인 invariant (I-PP3/I-PP4 strict) 안
-     * followingChildren 의 flowRange 는 **parent 의 잔여 paragraphs 영역** (= [endParaIndex, end)
+     * ephemeralFlowRange.startParaIndex) 했다. 그러나 도메인 invariant (I-PP3 마지막 자식 end
+     * 검사 + I-PP4 인접 연속) 안 followingChildren 의 flowRange 는 **parent 의 잔여 paragraphs
+     * 영역** (= [endParaIndex, end)
      * + Case B endSideRightSplit) 을 cover 한다 — 즉, 격상 후에도 cover 대상이 parent 안에 잔존.
      *
      * 따라서 current path = followingChildren 가 parent 안 잔존 + 새 `updatedParent.paragraphs`
@@ -2000,10 +2002,10 @@ class LayoutEngineImpl(
      *
      * # invariant 보장 (Step 6 [validatePromotionInvariants] 통과)
      *
-     * - **I-PP3 strict** (자식 union ⊆ parent.size cover): followingChildren 의 신규 flowRange 가
+     * - **I-PP3** (마지막 자식 end 검사): followingChildren 의 신규 flowRange 가
      *   `updatedParent.paragraphs.size` 까지 정확히 cover 함을 보장 (precedingChild + ephemeral 이
      *   추출되었으므로 followingChild 가 잔여 영역 cover).
-     * - **I-PP4 strict** (인접 결합): followingChildren 간 인접 결합 + precedingChild 와 의 인접
+     * - **I-PP4** (인접 결합): followingChildren 간 인접 결합 + precedingChild 와 의 인접
      *   결합 보장 (좌측 평행 이동만 적용 — 인접 결합은 보존됨).
      *
      * @param followingChildren parent.ephemeralPageIds 안 ephemeralIndexInParent + 1 이후 자식들
@@ -2126,14 +2128,14 @@ class LayoutEngineImpl(
             }
 
             // Defensive: oldParaIndex in extraction zone but not at endSideRightSplit boundary —
-            // followingChild shouldn't reference extracted paragraphs under I-PP4 strict.
+            // followingChild shouldn't reference extracted paragraphs under I-PP4 (인접 연속).
             // staged validation 에 위임 (보존).
             else -> Pair(oldParaIndex, oldCharInPara)
         }
     }
 
     /**
-     * spec v0.3 §7.4 — 격상 atomic transaction 의 staged Document 검증.
+     * LayoutEngine Spec §7.4 — 격상 atomic transaction 의 staged Document 검증.
      *
      * # 책임
      *
@@ -2217,7 +2219,7 @@ class LayoutEngineImpl(
     // ===== Split atomic 7-step (책임 F — spec §8) =====
 
     /**
-     * spec v0.3 §8.3 — PermanentPage 를 두 PermanentPage 로 나누는
+     * LayoutEngine Spec §8.3 — PermanentPage 를 두 PermanentPage 로 나누는
      * **7-step atomic transaction**.
      *
      * # 책임 (책임 F)
@@ -2961,7 +2963,7 @@ class LayoutEngineImpl(
     // ===== Merge atomic 6-step (책임 G — spec §9) =====
 
     /**
-     * spec v0.3 §9.3 — 인접한 두 PermanentPage 를 한 PermanentPage 로 합치는
+     * LayoutEngine Spec §9.3 — 인접한 두 PermanentPage 를 한 PermanentPage 로 합치는
      * **6-step atomic transaction**.
      *
      * # 책임 (책임 G)
@@ -3387,21 +3389,24 @@ class LayoutEngineImpl(
      *
      * # 책임
      *
-     * Merge 6-step 의 Step 7 ~ 8 영역 — staged Document 의 invariant 검증. spec §9.7 의 검증 표
-     * 5 항목 중:
-     * - **5 항목** (I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 / I-FP5) → [DocumentValidator.validate]
-     *   단일 위임. DocumentValidator 가 모든 관계 invariant 통합 검증.
-     * - **2 항목 (Merge-specific)** — 본 helper 자체 검증:
-     *   1. combinedAnchor 가 staged Document 안에 PermanentPage 로 존재 (I-PP3 / I-PP1)
-     *   2. mergedPermanentPage 가 staged Document 에서 제거됨 (Merge atomic 결과 명시)
+     * Merge 6-step 의 Step 7 ~ 8 영역 — staged Document 의 invariant 검증. spec §9.7 의 검증
+     * 표는 4 행이며 그 분담은:
+     * - **1 행** (Document 관계 invariant — I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 / I-FP5)
+     *   → [DocumentValidator.validate] 단일 위임. DocumentValidator 가 통합 검증한다.
+     * - **3 건 (Merge-specific)** — 본 helper 자체 검증 (`invariantId = "I-LE2"` — merge
+     *   staged 트랜잭션 사후조건, Document 관계 invariant 인 I-PP3 과 별개 namespace):
+     *   1. combinedAnchor 가 staged Document 안에 존재
+     *   2. combinedAnchor 가 PermanentPage 타입
+     *   3. mergedPermanentPage 가 staged Document 에서 제거됨 (Merge atomic 결과 명시)
      *
      * # 검증 항목
      *
      * 1. **DocumentValidator.validate(stagedDocument)** — 모든 관계 invariant 통합 검증.
      *    자식 pageSettings 교체 (merged 자식) 후 호출 — I-EP2 자연 통과.
      * 2. **combinedAnchor 존재 검증** — [combinedAnchorId] (= anchor.id) 가 staged Document
-     *    안에 PermanentPage 인스턴스로 존재 (Step 5 ~ 6 의 atomic 빌드 결과 검증).
-     * 3. **merged 인스턴스 제거 검증** — [removedMergedId] 가 staged Document.pages 에서 제거됨
+     *    안에 존재 (Step 5 ~ 6 의 atomic 빌드 결과 검증).
+     * 3. **combinedAnchor 타입 검증** — 그 인스턴스가 PermanentPage.
+     * 4. **merged 인스턴스 제거 검증** — [removedMergedId] 가 staged Document.pages 에서 제거됨
      *    (Step 6 의 merged 인스턴스 skip 정상 적용 검증).
      *
      * # throw
@@ -3431,14 +3436,14 @@ class LayoutEngineImpl(
             ?: throw DomainInvariantViolation(
                 message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
                     "not found in staged Document.pages",
-                invariantId = "I-PP3"
+                invariantId = "I-LE2"
             )
         if (combinedAnchor !is PermanentPage) {
             throw DomainInvariantViolation(
                 message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
                     "is not PermanentPage in staged Document " +
                     "(actual type=${combinedAnchor::class.simpleName})",
-                invariantId = "I-PP3"
+                invariantId = "I-LE2"
             )
         }
 
@@ -3447,7 +3452,7 @@ class LayoutEngineImpl(
             throw DomainInvariantViolation(
                 message = "Merge invariant violation: merged id=${removedMergedId.raw} " +
                     "still exists in staged Document.pages (Step 6 removal not applied)",
-                invariantId = "I-PP3"
+                invariantId = "I-LE2"
             )
         }
     }
@@ -3455,7 +3460,7 @@ class LayoutEngineImpl(
     // ===== Hit Test (책임 H — spec §11) =====
 
     /**
-     * spec v0.3 §11.1 — 텍스트 hit test (Page-local PointEMU →
+     * LayoutEngine Spec §11.1 — 텍스트 hit test (Page-local PointEMU →
      * `(paragraphId, paragraphIndex, lineIndex, segmentIndex, charOffset)` 5-tuple).
      *
      * # 책임 (char 단위 정밀도)
@@ -3585,7 +3590,7 @@ class LayoutEngineImpl(
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
             val fmt = paragraph.format
 
-            // spec v0.3 §3.3: spaceBefore 는 paragraph 텍스트 영역 이전에 가산
+            // LayoutEngine Spec §3.3: spaceBefore 는 paragraph 텍스트 영역 이전에 가산
             accumulatedY += fmt.spaceBefore
 
             // 첫 / 마지막 paragraph 의 char range 부분만 viewport — line index range 결정
@@ -3640,7 +3645,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §11.2 — overlay (PageElement) hit test
+     * LayoutEngine Spec §11.2 — overlay (PageElement) hit test
      * (Page-local PointEMU → 가장 위 element).
      *
      * # 책임 (zOrder 역순 + 첫 hit)
@@ -3928,7 +3933,7 @@ class LayoutEngineImpl(
     // =============================================================
 
     /**
-     * spec v0.3 §10.1 — `(paragraphId, charOffset)` → caret rectangle 산출.
+     * LayoutEngine Spec §10.1 — `(paragraphId, charOffset)` → caret rectangle 산출.
      *
      * # 책임 (책임 I)
      *
@@ -4068,7 +4073,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §10.1 — cursor 의 displayPage Page-local 좌표 query.
+     * LayoutEngine Spec §10.1 — cursor 의 displayPage Page-local 좌표 query.
      *
      * # 책임
      *
@@ -4107,7 +4112,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §10.2 — selection (anchor + focus) → displayPage 별 selection rectangle list 산출.
+     * LayoutEngine Spec §10.2 — selection (anchor + focus) → displayPage 별 selection rectangle list 산출.
      *
      * # 책임 (책임 I)
      *
@@ -4673,7 +4678,7 @@ class LayoutEngineImpl(
                         intermediateParagraph,
                         contentWidthEmu
                     )
-                    // spec v0.3 §3.3: spaceBefore + lineHeight + spaceAfter
+                    // LayoutEngine Spec §3.3: spaceBefore + lineHeight + spaceAfter
                     accumulatedY += intermediateFmt.spaceBefore
                     if (idx == firstParaIndexInViewport && firstParaStartCharInViewport > 0) {
                         // 첫 paragraph 의 viewport 안 부분만 height 누적

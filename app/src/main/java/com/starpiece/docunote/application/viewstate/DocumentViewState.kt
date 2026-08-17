@@ -1,5 +1,7 @@
 package com.starpiece.docunote.application.viewstate
 
+import com.starpiece.docunote.application.autosave.SavingState
+
 /**
  * 문서 전체 상태
  *
@@ -18,12 +20,3 @@ data class DocumentViewState(
     val documentModified: Boolean = false,
     val savingState: SavingState = SavingState.Idle
 )
-
-/**
- * 문서 저장 상태
- */
-sealed class SavingState {
-    object Idle : SavingState()
-    object Saving : SavingState()
-    data class Error(val message: String) : SavingState()
-}

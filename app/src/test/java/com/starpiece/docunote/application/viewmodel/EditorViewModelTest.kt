@@ -1,10 +1,14 @@
 package com.starpiece.docunote.application.viewmodel
 
+import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -25,6 +29,7 @@ import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -37,9 +42,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -392,6 +399,101 @@ class EditorViewModelTest {
  // documentVersion 증가 (priorOutcome dispatch 에서는 Document 동일 → 0, setDocument 에서 1)
  assertEquals(1L, viewModel.documentVersion.value)
  assertEquals(ExecutionOutcome.Success, viewModel.lastOutcome.value)
+ }
+
+ // ========================================
+ // T9 — installDocument 멱등 install 가드 (F6, Activity 재생성 되감기 차단)
+ // ========================================
+
+ @Test
+ fun `T9 installDocument — 동일 sourceKey 재호출은 no-op — 문서·documentVersion 무변경`() = runTest {
+ val diskDocument = Document.createEmpty()
+ val diskCursor = run {
+ val firstPage = diskDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstPage.id, firstParagraph.id, 0)
+ }
+ val diskSelection = Selection.collapsed(diskCursor)
+
+ // 최초 install — 정상 수행.
+ val installed = viewModel.installDocument("source-A", diskDocument, diskCursor, diskSelection)
+ assertTrue(installed)
+ assertSame(diskDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // 세션 중 사용자 편집 — VM 이 디스크와 갈라진다.
+ val editedDocument = Document.createEmpty()
+ every { editorEngine.execute(any(), any(), any(), any()) } returns
+ EditorResult(editedDocument, diskCursor, diskSelection, ExecutionOutcome.Success)
+ viewModel.dispatch(EditorCommand.InsertText("x"))
+ assertSame(editedDocument, viewModel.document.value)
+ assertEquals(2L, viewModel.documentVersion.value)
+
+ // Activity 재생성 재로드 재현 — 같은 sourceKey 로 디스크 구 상태(installDocument 최초 인자와
+ // 동일 diskDocument)를 재주입해도 no-op 이어야 한다 (구 상태 덮어쓰기 차단).
+ val reinstalled = viewModel.installDocument("source-A", diskDocument, diskCursor, diskSelection)
+
+ assertFalse(reinstalled)
+ assertSame("no-op 은 편집된 문서를 보존해야 한다", editedDocument, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 2L, viewModel.documentVersion.value)
+ }
+
+ @Test
+ fun `T9 installDocument — 상이 sourceKey 는 정상 설치됨`() = runTest {
+ val docA = Document.createEmpty()
+ val cursorA = run {
+ val firstPage = docA.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstPage.id, firstParagraph.id, 0)
+ }
+ val selectionA = Selection.collapsed(cursorA)
+ assertTrue(viewModel.installDocument("source-A", docA, cursorA, selectionA))
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ val docB = Document.createEmpty()
+ val cursorB = run {
+ val firstPage = docB.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstPage.id, firstParagraph.id, 0)
+ }
+ val selectionB = Selection.collapsed(cursorB)
+ val installedB = viewModel.installDocument("source-B", docB, cursorB, selectionB)
+
+ assertTrue("다른 문서(sourceKey 상이)는 멱등 가드에 걸리지 않고 정상 설치돼야 한다", installedB)
+ assertSame(docB, viewModel.document.value)
+ assertEquals(2L, viewModel.documentVersion.value)
+ }
+
+ @Test
+ fun `T9 installDocument — markInstalled 후 dirty=false — 로드 직후 불필요 저장 0`() = runTest {
+ val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+ val vmWithAutoSave = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = "item-with-autosave",
+ libraryRepository = libraryRepository,
+ saveFailureStore = NoOpSaveFailureStore,
+ logger = NoOpLogger,
+ ),
+ )
+
+ val loadedDocument = Document.createEmpty()
+ val loadedCursor = run {
+ val firstPage = loadedDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstPage.id, firstParagraph.id, 0)
+ }
+ val loadedSelection = Selection.collapsed(loadedCursor)
+
+ vmWithAutoSave.installDocument("item-with-autosave", loadedDocument, loadedCursor, loadedSelection)
+
+ // markInstalled 가 savedVersion 을 documentVersion 과 동기화했다면 dirty=false 이므로
+ // flushNow (즉시 저장 시도)조차 saveDocument 를 호출하지 않아야 한다 — F10 이 겨냥한
+ // "로드 직후 불필요 저장" 이 근본에서 발생하지 않음을 직접 검증한다.
+ vmWithAutoSave.autoSave.flushNow()
+
+ coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
  }
 
  // ========================================

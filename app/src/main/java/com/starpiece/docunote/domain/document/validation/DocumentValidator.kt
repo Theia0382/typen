@@ -50,7 +50,9 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  * 7. I-EP2 — EphemeralPage.pageSettings = 부모 PermanentPage.pageSettings (값 동등)
  * 8. I-EP4 — EphemeralPage.flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4)
  * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4)
- * 10. I-PP3 — PermanentPage.flow.paragraphs 와 자식 EphemeralPage flowRange 가 합쳐 모두 cover
+ * 10. I-PP3 — PermanentPage 가 직접 표시하는 선두 구간 ∪ 자식 EphemeralPage flowRange 가
+ *     parent flow 전체를 cover (마지막 자식 end 검사 — 첫 자식 start 유효 구간은 I-EP3/I-EP4/I-PP4
+ *     결합이 함의하므로 별도 검사 없음, 상세는 [validatePermanentPageRelations] KDoc)
  * 11. I-D3 — 모든 EphemeralPage 가 정확히 1 PermanentPage 의 ephemeralPageIds 에 등록
  * 12. I-D4 — Document.pages 안 EphemeralPage 등장 순서 = 부모 PermanentPage.ephemeralPageIds 순서
  * 13. I-TF1 — 각 TextFlow 인스턴스가 정확히 1 PermanentPage 만 owned (instance identity)
@@ -80,7 +82,7 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  *
  * @see Document
  * @see DomainInvariantViolation
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §5</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §5</a>
  */
 object DocumentValidator {
 
@@ -283,7 +285,10 @@ object DocumentValidator {
      * 3. I-EP2 (자식 pageSettings = 부모 pageSettings)
      * 4. I-EP4 (자식 flowRange 의 char range 가 부모 paragraphs 안 유효 — char-level)
      * 5. I-PP4 (자식 flowRange 가 char-level 순서대로, gap / 겹침 없음)
-     * 6. I-PP3 (자식 flowRange 합집합이 [(0,0), (paragraphs.size, 0)) 와 일치)
+     * 6. I-PP3 (부모 직접 표시 구간 ∪ 자식 flowRange 합집합이 `[(0,0), (paragraphs.size, 0))`
+     *    전체를 cover — 마지막 자식 end 검사로 확인. 첫 자식 start 는 부모 자신의 fit 경계에서
+     *    시작하며, 그 유효 구간은 I-EP3(사전순) + I-EP4(범위) + I-PP4(인접 연속) + 본 검사(last
+     *    end) 의 결합이 함의하므로 별도 검사를 두지 않는다)
      */
     private fun validatePermanentPageRelations(document: Document) {
         // PageId → EphemeralPage 인스턴스 색인
@@ -455,21 +460,24 @@ object DocumentValidator {
                 }
             }
 
-            // I-PP3: 자식 flowRange 들의 합집합이 [(0, 0), (parentParagraphsSize, 0)) 를 정확히 cover
-            // 자식 0 개 → flow.paragraphs 전체가 PermanentPage 본체에서 처리됨 (cover 만족)
-            // 자식 1 개 이상 → 첫 자식 (start=0, startCharInPara=0), 마지막 자식 (end=parentParagraphsSize, endCharInPara=0)
+            // I-PP3: 부모 표시 범위 ∪ 자식 flowRange 합집합 = parent flow [(0,0), (size,0)) cover.
+            // - 자식 0 개 → flow.paragraphs 전체가 PermanentPage 본체에서 처리됨 (cover 만족)
+            // - 자식 1 개 이상 → 마지막 자식 end == (parentParagraphsSize, 0) 만 검사한다.
+            //   첫 자식 start 는 부모 자신의 표시 경계(fit 경계 — 측정 산출물, 모델 비저장)에서
+            //   시작하며, 그 접합의 정확성은 LayoutEngine 소관 (Auto-Creation 런타임 보장 + 통합
+            //   가드). 첫 자식 start 의 유효 구간 [(0,0), (size,0)] 은 I-EP3(사전순) + I-EP4(범위)
+            //   + I-PP4(인접 연속) + 본 검사(last end) 의 결합이 함의하므로 별도 검사를 두지
+            //   않는다 — 위반 시 실제로 위반된 원인 불변식 (I-EP3/I-EP4/I-PP4) 의 ID 로 보고되는
+            //   것이 정확한 진단이다.
             if (children.isNotEmpty()) {
-                val firstRange = children.first().flowRange
                 val lastRange = children.last().flowRange
-                val coverStartOk = firstRange.startParaIndex == 0 && firstRange.startCharInPara == 0
                 val coverEndOk = lastRange.endParaIndex == parentParagraphsSize &&
                     lastRange.endCharInPara == 0
-                if (!coverStartOk || !coverEndOk) {
+                if (!coverEndOk) {
                     throw DomainInvariantViolation(
                         message = "Invariant I-PP3 violation: " +
-                            "EphemeralPage flowRanges do not fully cover parent flow at char-level " +
+                            "last EphemeralPage.flowRange does not reach end of parent flow " +
                             "(parent=${page.id.raw}, parent.paragraphs.size=$parentParagraphsSize, " +
-                            "firstStart=(${firstRange.startParaIndex}, ${firstRange.startCharInPara}), " +
                             "lastEnd=(${lastRange.endParaIndex}, ${lastRange.endCharInPara}))",
                         invariantId = "I-PP3"
                     )

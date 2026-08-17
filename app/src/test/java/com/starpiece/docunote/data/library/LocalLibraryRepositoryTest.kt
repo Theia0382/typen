@@ -12,6 +12,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -23,11 +24,18 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -395,6 +403,77 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(result).isTrue()
  assertThat(repository.observeAll().first()).isEmpty()
+ }
+
+ /** delete(id) → SaveFailureStore.clear(itemId) 훅 호출 (orphan 마커 방지). */
+ @Test
+ fun delete_clearsSaveFailureMarkerViaHook() = runTest(testDispatcher) {
+ val saveFailureStore: SaveFailureStore = mockk(relaxed = true)
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val repoWithStore = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = applicationScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ saveFailureStore = saveFailureStore,
+ thumbnailDispatcher = testDispatcher,
+ )
+
+ val item = repoWithStore.createDocument()
+
+ val result = repoWithStore.delete(item.id)
+
+ assertThat(result).isTrue()
+ coVerify(exactly = 1) { saveFailureStore.clear(item.id) }
+ }
+
+ /**
+ * 자가 복구(reconcileWithFileSystem) 가 저장 실패 마커를 orphan 문서로 흡수하지 않는다.
+ *
+ * `filesDir/library` 를 listFiles 로 훑는 경로는 LibraryIndexStore.rebuildFromScan 과
+ * LocalLibraryRepository.reconcileWithFileSystem 두 곳이다. 마커 파일명이 `.dnote` 로
+ * 끝나지 않는다는 성질이 두 경로 모두에서 필터되는지를 각각 고정한다 — 후자의 필터가
+ * 느슨해지면 마커가 LibraryItem 으로 흡수돼 라이브러리 목록을 오염시킨다.
+ */
+ @Test
+ fun reconcile_doesNotAbsorbSaveFailureMarkerAsOrphanItem() = runTest(testDispatcher) {
+ val seeded = repository.createDocument(displayName = "정상 문서")
+ // 배경 썸네일 Job 의 indexStore.save 를 소진시킨 뒤 마커를 놓는다 (T15 선례와 동일).
+ repository.awaitThumbnailIdle()
+
+ val baseDir = File(fileManager.getDefaultDirectory())
+ val markerFile = File(baseDir, "${seeded.id}.dnote.savefail")
+ markerFile.writeText("""{"failedAt":1,"reason":"disk full"}""", Charsets.UTF_8)
+
+ // 새 repository 인스턴스로 재시작 시뮬레이션 → 로드가 reconcileWithFileSystem 을 경유한다.
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val reloaded = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ dnoteSerializer = dnoteSerializer,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ // get() 이 ensureLoaded 를 join 하므로 로드(=reconcile) 완료가 보장된다.
+ assertThat(reloaded.get(seeded.id)).isNotNull()
+ val items = reloaded.observeAll().first()
+
+ assertThat(items.map { it.id }).containsExactly(seeded.id)
+ assertThat(items.none { it.sourceUri.endsWith(".savefail") }).isTrue()
+ assertThat(markerFile.exists()).isTrue()
+ newScope.cancel()
  }
 
  /** T6: rename(id) → displayName + modifiedAt 갱신, sourceUri 불변 */
@@ -1000,6 +1079,49 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val restoredText = (restored.pages.first() as PermanentPage)
  .flow.paragraphs.first().runs.first().text
  assertThat(restoredText).isEqualTo("편집된 본문 내용")
+ }
+
+ /**
+ * T3 (AC3 — 재발 방지 통합 가드): 자식 EphemeralPage 가 존재하는 실 Auto-Creation 산출
+ * 문서(`LayoutEngineImpl.layoutDocument` 구동)의 저장 → 재로드(직렬화/역직렬화) 왕복이
+ * 자식 chain 구조(ephemeralPageIds 순서 + 각 flowRange)를 보존하고, 왕복 결과가 여전히
+ * [DocumentValidator.validate] 를 통과함. S5-4 (자식 0 개 픽스처) 가 남긴 자식 chain
+ * round-trip 공백을 해소한다.
+ */
+ @Test
+ fun T3_saveDocument_roundTripsAutoCreationChildChain() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "T3 오버플로 라운드트립")
+ repository.awaitThumbnailIdle()
+
+ val engine = LayoutEngineImpl(
+ textMeasurement = MockTextMeasurement(),
+ lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
+ cacheConfig = LayoutCacheConfig.default()
+ )
+ val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
+ val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "오버플로문단$it") }
+ val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = paragraphs)
+ val overflowDoc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+ val overflowed = engine.layoutDocument(overflowDoc)
+ val parent = overflowed.pages.first { it.id == page.id } as PermanentPage
+ // 실물 오버플로 산출 사전 확인 — 자식 chain 미형성이면 본 가드가 공허해진다.
+ assertThat(parent.ephemeralPageIds).isNotEmpty()
+
+ repository.saveDocument(item.id, overflowed)
+
+ // 디스크 .dnote 를 실제 deserialize → 자식 chain 구조 왕복 일치
+ val restored = File(item.sourceUri).inputStream().use { input ->
+ dnoteSerializer.deserialize(input)
+ }
+ val restoredParent = restored.pages.first { it.id == page.id } as PermanentPage
+ assertThat(restoredParent.ephemeralPageIds).isEqualTo(parent.ephemeralPageIds)
+ val originalChildren = overflowed.pages.filterIsInstance<EphemeralPage>()
+ val restoredChildren = restored.pages.filterIsInstance<EphemeralPage>()
+ assertThat(restoredChildren.map { it.id to it.flowRange })
+ .isEqualTo(originalChildren.map { it.id to it.flowRange })
+
+ // 왕복 결과가 여전히 합집합 모델 검증 (I-PP3 등) 을 통과.
+ DocumentValidator.validate(restored)
  }
 
  /**

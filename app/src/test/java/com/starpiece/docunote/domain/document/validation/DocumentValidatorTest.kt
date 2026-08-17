@@ -441,11 +441,14 @@ class DocumentValidatorTest {
     }
 
     // ============================================================
-    // I-PP3 — 자식 flowRange 합집합이 [0, paragraphs.size) cover
+    // I-PP3 — 부모 직접 표시 구간 ∪ 자식 flowRange 합집합이 [(0,0), (paragraphs.size, 0)) 전체를
+    // cover (합집합 모델 — 첫 자식 start 는 부모의 fit 경계에서 시작, 마지막 자식 end 검사로
+    // cover 를 확인한다. Auto-Creation 산출물의 첫 자식 start 는 (0,0) 이 아닌 것이 정상이다 —
+    // ADR-0023)
     // ============================================================
 
     @Test
-    fun `I-PP3 violation when first child does not start at 0`() {
+    fun `permanent page with single child starting at fit boundary (non-zero) passes`() {
         val parentId = PageId.generate()
         val childId = PageId.generate()
         val pageSettings = PageSettings.DEFAULT
@@ -456,7 +459,9 @@ class DocumentValidatorTest {
             paragraphCount = 5,
             ephemeralPageIds = listOf(childId)
         )
-        // 첫 자식 start = 1 (≠ 0)
+        // 첫(유일) 자식 start = (1, 0) — 부모가 paragraph 0 를 직접 표시하고, 자식이 그 fit
+        // 경계(paragraph 1)에서 시작해 마지막 paragraph 까지 이어받는 정상 오버플로 형태.
+        // 합집합 모델에서는 이 형태가 위반이 아니다 (strict 모델에서만 위반이었다 — ADR-0023).
         val child = newEphemeralPage(
             id = childId,
             pageSettings = pageSettings,
@@ -467,10 +472,40 @@ class DocumentValidatorTest {
             id = DocumentId.generate(),
             pages = listOf(parent, child)
         )
+        DocumentValidator.validate(document)
+    }
+
+    @Test
+    fun `I-PP3 union model — first child start outside valid range is detected via I-EP4 (implication fixed)`() {
+        val parentId = PageId.generate()
+        val childId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+
+        val parent = newPermanentPage(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphCount = 3,
+            ephemeralPageIds = listOf(childId)
+        )
+        // 첫(유일) 자식 start = (5, 0) — parent.paragraphs.size(3) 를 초과한 유효 구간
+        // [(0,0), (size,0)] 밖 입력. I-PP3 은 합집합 모델(ADR-0023)이라 첫 자식 start 를 직접
+        // 검사하지 않는다 — 그 유효 구간은 I-EP3(사전순) + I-EP4(범위) + I-PP4(인접 연속) +
+        // I-PP3(last end) 의 결합이 함의한다. 본 케이스는 그 함의가 조용히 깨지지 않음을
+        // 고정한다 (셋 중 하나로 반드시 검출되며, 여기서는 I-EP4 가 잡는다).
+        val child = newEphemeralPage(
+            id = childId,
+            pageSettings = pageSettings,
+            startParaIndex = 5,
+            endParaIndex = 5
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, child)
+        )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
             DocumentValidator.validate(document)
         }
-        assertThat(ex.invariantId).isEqualTo("I-PP3")
+        assertThat(ex.invariantId).isEqualTo("I-EP4")
     }
 
     @Test

@@ -116,7 +116,7 @@ class LayoutEngineImplPromoteTest {
     /**
      * fixture: 부모 PermanentPage 1 개 + 자식 EphemeralPage 2 개 (Case A 경계 정렬).
      *
-     * I-PP3/I-PP4 fully-cover 구성:
+     * I-PP3/I-PP4 cover 구성:
      *
      * - paragraphs: ["P0", "P1", "P2", "P3"]
      * - precedingChild flowRange: (0, 0, 2, 0) — P0, P1 cover (I-PP3 cover 보강)
@@ -520,9 +520,10 @@ class LayoutEngineImplPromoteTest {
     fun `Parent PermanentPage ephemeralPageIds retains preceding and following children after promotion`() {
         val engine = newEngine()
         //    —  A-1 정합 (=α):
-        //   도메인 I-PP3 strict cover 정합 — followingChild 의 flowRange 가 parent.paragraphs.size
-        //   까지 정확히 cover 해야 함. 이전 fixture 의 followingChild (2,0,3,0) 은 P3 영역 cover 안 됨
-        //   → I-PP3 위반. current path = followingChild (2,0,4,0) — P2, P3 cover.
+        //   도메인 I-PP3 (마지막 자식 end 검사) 정합 — followingChild 의 flowRange 가
+        //   parent.paragraphs.size 까지 정확히 cover 해야 함. 이전 fixture 의 followingChild
+        //   (2,0,3,0) 은 P3 영역 cover 안 됨 → I-PP3 위반. current path = followingChild
+        //   (2,0,4,0) — P2, P3 cover.
         //
         //   격상 후:
         //   - promotedPermanent.flow.paragraphs = [P1] (size 1, Case A)
@@ -543,7 +544,8 @@ class LayoutEngineImplPromoteTest {
             flow = TextFlow(parentParagraphs),
             ephemeralPageIds = listOf(precedingChildId, targetChildId, followingChildId)
         )
-        // I-PP3/I-PP4 strict cover 정합 — 자식 union 이 parent.paragraphs.size(=4) 까지 정확 cover
+        // I-PP3 (마지막 자식 end 검사) + I-PP4 (인접 연속) 정합 — 마지막 자식 end 가
+        // parent.paragraphs.size(=4) 까지 정확히 도달
         val precedingChild = EphemeralPage(
             id = precedingChildId,
             pageSettings = largePageSettings(),

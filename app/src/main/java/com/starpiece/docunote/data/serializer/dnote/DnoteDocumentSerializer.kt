@@ -290,8 +290,13 @@ class DnoteDocumentSerializer(
  * 위반 시 [DomainInvariantViolation] 이 *그대로* 호출자에게 전파됩니다 — 본
  * 메서드는 wrap 하지 않습니다. 호출자 (예:
  * [com.starpiece.docunote.data.repository.LocalDocumentRepository.loadDocument])
- * 가 `InvalidDocumentException` 등 application-level 예외로 wrap 할 책임을
- * 갖습니다 (정책 일치).
+ * 가 application-level 예외로 wrap 할 책임을 갖습니다 (정책 일치).
+ *
+ * 이 "wrap 하지 않음" 계약은 Editor 로드 실패 진단성의 전제다 —
+ * [com.starpiece.docunote.data.repository.LocalDocumentRepository.loadDocument] 가
+ * 이 예외를 cause 로 보존한 채 `DeserializationException` 으로 재포장하고, Editor
+ * 화면이 그 cause chain 에서 `invariantId` 를 복원해 표출한다. 여기서 위반을 cause
+ * 없이 재포장하면 화면 진단성이 조용히 후퇴한다.
  *
  * **forward compat — sealed unknown 자식 strict-fail:** sealed
  * [com.starpiece.docunote.domain.document.model.Page] / sealed

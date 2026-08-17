@@ -2,6 +2,8 @@ package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.starpiece.docunote.application.autosave.AutoSaveController
+import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
@@ -34,7 +36,9 @@ import kotlinx.coroutines.launch
  * # 단일 ViewModel
  *
  * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
- * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화한다.
+ * [dispatch] / [installDocument] / [setDocument] / [undo] / [redo] / [StateFlow] 로
+ * 일원화한다. 외부 문서 install 진입점은 [installDocument] (멱등 가드) 이며
+ * [setDocument] 는 그 위임 대상이다.
  *
  * # 8 [StateFlow]
  *
@@ -58,10 +62,14 @@ import kotlinx.coroutines.launch
  * 를 갖는지 입니다 — Editor 의 immutable copy-on-write 정책상 mutation 이 발생하면 항상 새
  * 인스턴스가 산출되므로 referential equality 비교만으로 정확히 판정 가능합니다.
  *
- * # AutoSaveEffect 재사용
+ * # AutoSave 연동
  *
- * [AutoSaveEffect] (Compose 의 `LaunchedEffect`) 는 본 [documentVersion] [StateFlow] 를
- * 구독하여 [Channel.CONFLATED] + `debounce(2s)` + onPause / onDispose flush 흐름을 유지합니다.
+ * [documentVersion] 증가는 [AutoSaveController] 의 dirty 판정(`documentVersion > savedVersion`)
+ * 대상입니다. Controller 는 [autoSave] 로 노출되며 자체 debounce(2s) + 최대 대기 상한(10s)
+ * 루프로 저장 시점을 결정합니다. Presentation 계층의 `AutoSaveEffect` 컴포저블이 Compose
+ * 생명주기 이벤트(`ON_PAUSE` / `onDispose`)를 [autoSave] 로 전달하는 얇은 어댑터 역할을 합니다
+ * (KDoc 링크가 아니라 평문으로 적습니다 — Application 계층 문서가 Presentation 심볼을 지목하지
+ * 않기 위함입니다).
  *
  * # Application Layer 위치
  *
@@ -109,11 +117,12 @@ import kotlinx.coroutines.launch
  * @see EditorCommand
  * @see EditorResult
  * @see ExecutionOutcome
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §11</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
  */
 class EditorViewModel(
  private val editorEngine: EditorEngine,
- initialDocument: Document = Document.createEmpty()
+ initialDocument: Document = Document.createEmpty(),
+ autoSaveDeps: AutoSaveDeps? = null,
 ) : ViewModel() {
 
  // ========================================
@@ -182,6 +191,48 @@ class EditorViewModel(
  * / [EditorCommand.ExtendSelection] dispatch 에서는 불변 (Document 인스턴스 동일).
  */
  val documentVersion: StateFlow<Long> = _documentVersion.asStateFlow()
+
+ // ========================================
+ // 자동 저장
+ // ========================================
+
+ /**
+ * 자동 저장 오케스트레이션 — [documentVersion] dirty 판정 + debounce + 직렬화 + 상태 생산의
+ * 단일 소유자.
+ *
+ * [autoSaveDeps] 가 `null` 이면 [AutoSaveController.noOp] 로 대체되어 접근 계약이 항상
+ * non-null 로 유지된다(저장 호출 0 / 상태 항상 [com.starpiece.docunote.application.autosave.SavingState.Idle]).
+ * 프로덕션 배선(Koin factory)은 항상 실 [AutoSaveDeps] 를 전달하며, 자동 저장과 무관한
+ * 단위 테스트는 이 인자를 생략해 무해한 no-op 을 얻는다.
+ */
+ val autoSave: AutoSaveController = autoSaveDeps?.let { deps ->
+ AutoSaveController(
+ itemId = deps.itemId,
+ documentVersion = documentVersion,
+ currentDocument = { _document.value },
+ libraryRepository = deps.libraryRepository,
+ saveFailureStore = deps.saveFailureStore,
+ logger = deps.logger,
+ )
+ } ?: AutoSaveController.noOp()
+
+ init {
+ // 루프 수명 = viewModelScope — NavBackStackEntry 취소(onCleared) 시 함께 종료된다.
+ // 잔여 dirty 는 그 시점의 flush 경로(AutoSaveEffect 의 onDispose)가 마지막 기회로 처리한다.
+ autoSave.start(viewModelScope)
+ }
+
+ /**
+ * 최근 [installDocument] 로 설치된 sourceKey — Activity 재생성 되감기 차단 가드.
+ *
+ * Activity 재생성(외장 키보드 연결/해제 등)은 NavBackStackEntry ViewModelStore 에서
+ * 생존하는 본 ViewModel 을 그대로 두고 composition 만 재구성한다. 재구성된 host 가 디스크를
+ * 다시 읽어 같은 sourceKey 로 [installDocument] 를 재호출하면, 세션 중 미저장 편집분이 디스크
+ * 구 상태로 덮어써지는 유실 경로가 된다 — 본 필드는 그 재호출을 no-op 으로 만든다.
+ *
+ * 호출자는 host 의 `DisposableEffect` (Compose main thread) 뿐이므로 동기화를 두지 않는다.
+ */
+ private var installedSourceKey: String? = null
 
  private val _lastOutcome = MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success)
  /**
@@ -402,10 +453,11 @@ class EditorViewModel(
  * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
  * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling.
  *
- * # AutoSave 트리거
+ * # AutoSave 연동
  *
- * [_documentVersion] 증가가 자동으로 AutoSaveEffect 의 `LaunchedEffect` 를 트리거합니다 —
- * 본 ViewModel 안에서 별도 호출은 불필요 (Compose 의 declarative observation).
+ * [_documentVersion] 증가는 [autoSave] 의 dirty 판정(`documentVersion > savedVersion`) 대상입니다
+ * — 본 ViewModel 안에서 별도 저장 호출은 불필요합니다 (controller 의 상태 비교 기반 dirty
+ * 모델이 구독을 대신합니다).
  *
  * @param command 실행할 [EditorCommand].
  */
@@ -456,6 +508,9 @@ class EditorViewModel(
  /**
  * [Document] 외부 설정 — `.dnote` load / 새 문서 생성 / 다른 문서로 전환 시.
  *
+ * 외부 install 은 [installDocument] 를 사용한다 (멱등 가드 우회 금지) — 본 함수는 그 위임
+ * 대상이다.
+ *
  * UndoStack / RedoStack 변동 0 (외부 설정은 사용자 mutation 이 아님). [_documentVersion] 은
  * 1 증가하여 Compose recomposition 을 트리거합니다 ([Document] 인스턴스가 새로움).
  * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다.
@@ -473,6 +528,38 @@ class EditorViewModel(
  _pendingFormat.value = null
  // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
  sampleUndoAvailability()
+ }
+
+ /**
+ * 외부 문서 install — 같은 [sourceKey] 로의 재호출은 no-op.
+ *
+ * Activity 재생성으로 composition 이 재구성되어도, 이미 설치된 것과 동일한 [sourceKey] 로의
+ * 재호출은 [setDocument] 를 건너뛴다 — 생존한 본 ViewModel 이 보유한 세션 중 미저장 편집분을
+ * 디스크에서 다시 읽은 구 상태로 덮어쓰지 않기 위해서다 (Activity 재생성 되감기 차단).
+ * 상이한 [sourceKey] (다른 문서로의 전환) 는 정상 설치된다.
+ *
+ * **결속 불변식**: [sourceKey] 는 본 ViewModel 이 결속된
+ * [com.starpiece.docunote.application.autosave.AutoSaveDeps] 의 `itemId` 와 동일해야 한다
+ * (ViewModel 은 NavBackStackEntry 당 1 문서에 결속되고, 자동 저장 대상 itemId 는 그 생성
+ * 시점에 고정된다). 상이 sourceKey 설치는 그 결속이 함께 성립하는 경우에 한정된다 — 현행
+ * 배선(라우트 itemId = NavBackStackEntry = ViewModel = `LibraryItem.id`)에서는 결속이 깨진
+ * 상이 sourceKey 설치가 도달 불가하므로 별도 코드 가드를 두지 않는다.
+ *
+ * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`).
+ * @param document 설치할 [Document] 인스턴스.
+ * @param cursor 설치 직후 [Cursor].
+ * @param selection 설치 직후 [Selection].
+ * @return 설치를 실제로 수행했으면 `true`, 이미 같은 [sourceKey] 로 설치돼 no-op 이었으면
+ *   `false` — 호출자는 반환값과 무관하게 [EditorViewModel.document] (VM 의 현재 문서
+ *   [StateFlow]) 를 기준으로 후속 처리해야 한다.
+ */
+ fun installDocument(sourceKey: String, document: Document, cursor: Cursor, selection: Selection): Boolean {
+ if (installedSourceKey == sourceKey) return false
+ installedSourceKey = sourceKey
+ setDocument(document, cursor, selection)
+ // 로드본 = 저장된 상태로 dirty 초기화 — 로드 직후의 불필요한 재저장을 근본에서 차단한다.
+ autoSave.markInstalled()
+ return true
  }
 
  // ========================================

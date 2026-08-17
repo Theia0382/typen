@@ -5,6 +5,7 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
+import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
@@ -16,6 +17,8 @@ import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -220,6 +223,21 @@ val dataModule = module {
  }
 
  /**
+ * 저장 실패 마커 파일 전용 Json.
+ *
+ * `ignoreUnknownKeys = true`: 마커 페이로드 스키마 진화 대비 forward compat.
+ * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
+ * wire payload)라 prettyPrint 는 불필요.
+ */
+ single<Json>(named("saveFailureJson")) {
+ Json {
+ prettyPrint = false
+ ignoreUnknownKeys = true
+ encodeDefaults = true
+ }
+ }
+
+ /**
  * applicationScope (Singleton).
  *
  * SupervisorJob + Dispatchers.IO. [LocalLibraryRepository] init 비동기 로드용.
@@ -321,6 +339,25 @@ val dataModule = module {
  DefaultFileNameGeneratorImpl()
  }
 
+ // ============================================================
+ // 저장 실패 사실 영속 기록
+ // ============================================================
+
+ /**
+ * SaveFailureStore (Singleton) — 마커 파일 기반 실 구현.
+ *
+ * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON — [MarkerFileSaveFailureStore] 참조.
+ * [com.starpiece.docunote.application.autosave.AutoSaveController.noOp] 구성(자동 저장 재료
+ * 미주입 단위 테스트 등)은 이 singleton 을 거치지 않고 [NoOpSaveFailureStore] 를 직접 사용한다.
+ */
+ single<SaveFailureStore> {
+ MarkerFileSaveFailureStore(
+ fileManager = get(),
+ json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ )
+ }
+
  /**
  * LibraryRepository (Singleton).
  *
@@ -341,6 +378,7 @@ val dataModule = module {
  cacheDir = get(named("appCacheDir")),
  defaultFileNameGenerator = get(),
  pdfExporter = get(), // PresentationModule 에서 등록
+ saveFailureStore = get(),
  )
  }
 }

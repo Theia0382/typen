@@ -33,15 +33,15 @@ import java.io.OutputStream
  * 2) `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
  * (rename — 지원되지 않는 파일시스템에서는 `REPLACE_EXISTING` 단독 move 로 폴백)
  * 3) move 가 성공하면 tmp 는 목적지로 옮겨져 남지 않는다. 실패(writer 예외 / 디스크
- * 부족 / move 실패) 시 tmp 파일 보존 (복구 경로 제공), target 은 어느 시점에도
- * 변경되지 않는다
+ * 부족 / move 실패) 시 tmp 파일을 best-effort 로 삭제하고(삭제 실패는 로그만), target 은
+ * 어느 시점에도 변경되지 않는다
  *
  * 목적지가 rename 으로 원자 교체되므로, 읽기 측(reader)은 어느 시점에도 빈 파일이나
  * 부분적으로 쓰인 파일을 보지 않습니다 — 구 값 전체 또는 신 값 전체만 관측됩니다.
  *
- * 위 원자성·tmp 보존 단언은 `ATOMIC_MOVE` 가 성립하는 정상 경로 기준입니다. 미지원
- * 파일시스템 폴백(`REPLACE_EXISTING` 단독 move)은 JDK 규약상 copy+delete 로 강등될 수
- * 있어 그 경로에서는 원자성도 tmp 보존도 보장되지 않습니다 — 방어적 안전망일 뿐입니다.
+ * 위 원자성 단언은 `ATOMIC_MOVE` 가 성립하는 정상 경로 기준입니다. 미지원 파일시스템
+ * 폴백(`REPLACE_EXISTING` 단독 move)은 JDK 규약상 copy+delete 로 강등될 수 있어 그
+ * 경로에서는 원자성이 보장되지 않습니다 — 방어적 안전망일 뿐입니다.
  *
  * 이 정책은 인터페이스 계약에 봉인되어 호출자가 우회할 수 없습니다.
  *
@@ -85,15 +85,18 @@ interface FileManager {
  *
  * # 실패 시 동작
  *
- * - writer 콜백 예외 → tmp 파일 보존, target 미변경
- * - 디스크 부족 (tmp 작성 또는 이동 단계) → tmp 보존, target 미변경
- * - 이동(move) 실패 → tmp 보존, target 미변경 (재시도 / 수동 복구 가능)
+ * - writer 콜백 예외 → tmp 파일 best-effort 삭제, target 미변경
+ * - 디스크 부족 (tmp 작성 또는 이동 단계) → tmp best-effort 삭제, target 미변경
+ * - 이동(move) 실패 → tmp best-effort 삭제, target 미변경
+ *
+ * tmp 삭제는 best-effort 다 — 삭제 자체가 실패해도 로그만 남기고 전파하지 않는다
+ * (실패 경로에 새 throw 를 만들지 않는다).
  *
  * @param path 저장 경로 (절대 경로)
  * @param writer OutputStream에 데이터를 작성하는 콜백.
  * 콜백 종료 시 OutputStream은 자동으로 close됩니다 (호출자는 close 불필요).
  * @throws InsufficientStorageException tmp 작성 또는 이동(move) 단계에서 디스크 부족
- * @throws IOException 파일 쓰기 실패. 이동(move) 단계 실패 시 메시지에 tmp 파일 경로 포함.
+ * @throws IOException 파일 쓰기 실패
  *
  * 예시:
  * ```kotlin
