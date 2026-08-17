@@ -291,11 +291,7 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
             Dispatchers.resetMain()
         }
 
-        val anchorEmu = PointEMU(shape.bounds.centerX, shape.bounds.top)
-        val request = ContextMenuRequest(
-            elementId = shape.id,
-            anchor = anchorEmu
-        )
+        val request = ContextMenuRequest(elementId = shape.id)
 
         val viewportManager = ViewportManagerImpl()
         val pipeline = NoOpRenderingPipeline()

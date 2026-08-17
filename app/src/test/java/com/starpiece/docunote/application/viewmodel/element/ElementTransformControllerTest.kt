@@ -687,58 +687,56 @@ class ElementTransformControllerTest : BaseTest() {
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
 
-        controller.requestContextMenu(shape.id, PointEMU(500, 500))
-        assertEquals(ContextMenuRequest(shape.id, PointEMU(500, 500)), controller.contextMenuRequest.value)
+        controller.requestContextMenu(shape.id)
+        assertEquals(ContextMenuRequest(shape.id), controller.contextMenuRequest.value)
 
         controller.dismissContextMenu()
         assertNull(controller.contextMenuRequest.value)
     }
 
     @Test
-    fun `재-emit 핸드셰이크 — dismiss(null) 선행 시 동일 (id,anchor) 재요청이 재-emit`() = runTest {
+    fun `재-emit 핸드셰이크 — dismiss(null) 선행 시 동일 id 재요청이 재-emit`() = runTest {
         val shape = shapeElementAt(0, 0, 1000, 1000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
-        val anchor = PointEMU(500, 500)
 
         controller.contextMenuRequest.test {
             // 초기값 (StateFlow 는 현재값 즉시 방출).
             assertNull(awaitItem())
 
             // 1차 요청 → emit.
-            controller.requestContextMenu(shape.id, anchor)
-            assertEquals(ContextMenuRequest(shape.id, anchor), awaitItem())
+            controller.requestContextMenu(shape.id)
+            assertEquals(ContextMenuRequest(shape.id), awaitItem())
 
             // dismiss → null 전이.
             controller.dismissContextMenu()
             assertNull(awaitItem())
 
-            // 동일 (id, anchor) 재요청 → dismiss(null) 가 선행했으므로 null -> value 전이가 발생,
+            // 동일 id 재요청 → dismiss(null) 가 선행했으므로 null -> value 전이가 발생,
             // StateFlow equality-distinct 를 통과해 재-emit 이 보장된다 (핸드셰이크 성립).
-            controller.requestContextMenu(shape.id, anchor)
-            assertEquals(ContextMenuRequest(shape.id, anchor), awaitItem())
+            controller.requestContextMenu(shape.id)
+            assertEquals(ContextMenuRequest(shape.id), awaitItem())
 
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `재-emit 핸드셰이크 (대조) — dismiss 누락 시 동일 (id,anchor) 재요청은 재-emit 없음`() = runTest {
+    fun `재-emit 핸드셰이크 (대조) — dismiss 누락 시 동일 id 재요청은 재-emit 없음`() = runTest {
         val shape = shapeElementAt(0, 0, 1000, 1000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
-        val anchor = PointEMU(500, 500)
 
         controller.contextMenuRequest.test {
             assertNull(awaitItem())
 
             // 1차 요청 → emit.
-            controller.requestContextMenu(shape.id, anchor)
-            assertEquals(ContextMenuRequest(shape.id, anchor), awaitItem())
+            controller.requestContextMenu(shape.id)
+            assertEquals(ContextMenuRequest(shape.id), awaitItem())
 
-            // dismiss 없이 동일 (id, anchor) 재요청 → data class 동치라 StateFlow equality-distinct
-            // 에 의해 동일 값으로 판정, 재-emit 이 발화하지 않는다 (대조군).
-            controller.requestContextMenu(shape.id, anchor)
+            // dismiss 없이 동일 id 재요청 → data class 동치라 StateFlow equality-distinct 에 의해
+            // 동일 값으로 판정, 재-emit 이 발화하지 않는다 (대조군).
+            controller.requestContextMenu(shape.id)
             expectNoEvents()
 
             cancelAndIgnoreRemainingEvents()

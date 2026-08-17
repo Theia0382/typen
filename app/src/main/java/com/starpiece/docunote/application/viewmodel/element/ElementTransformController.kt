@@ -617,10 +617,9 @@ class ElementTransformController<E : PageElement>(
      * context menu 요청 — longpress 검출 시 입력 레이어가 호출.
      *
      * @param elementId 메뉴 대상 element.
-     * @param anchor 메뉴 anchor 위치 (Page-local EMU).
      */
-    fun requestContextMenu(elementId: ElementId, anchor: PointEMU) {
-        _contextMenuRequest.value = ContextMenuRequest(elementId, anchor)
+    fun requestContextMenu(elementId: ElementId) {
+        _contextMenuRequest.value = ContextMenuRequest(elementId)
     }
 
     /** context menu 요청 해제 (E4 가 소비 완료 후 호출). */

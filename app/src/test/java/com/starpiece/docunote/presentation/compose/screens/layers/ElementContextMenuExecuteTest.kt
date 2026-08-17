@@ -117,11 +117,10 @@ class ElementContextMenuExecuteTest : BaseTest() {
         assertEquals(shape.id, sc.selectedId.value)
         // cross-type deselect 1회: 사전 선택된 image 선택이 실제로 해제됨 (active assertion).
         assertNull(ic.selectedId.value)
-        // requestContextMenu 발화 — anchor 는 grab base 의 page-local EMU.
+        // requestContextMenu 발화 — 신호는 대상 element id 만 싣는다.
         val request = sc.contextMenuRequest.value
         assertNotNull(request)
         assertEquals(shape.id, request!!.elementId)
-        assertEquals(PointEMU(500, 500), request.anchor)
     }
 
     // ---------- (ii) self re-grab(body) → select 0회 + 발화 ----------

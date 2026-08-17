@@ -1995,14 +1995,16 @@ internal fun resolveGrabController(
  * down 시점 baked [HitTarget.Element.elementId] 를 직접 사용해 선택 순서 의존을 제거한다 — 미선택
  * element 의 long-press 에도 contextmenu 가 발화한다. controller 식별과 select 부작용 동형성은
  * [resolveGrabController] 에 위임한다 — handle / self re-grab 은 직접 매핑(select 0회), 미선택 body
- * 첫 long-press 만 first-select(select 1회). anchor 는 grab base 의 page-local EMU 다.
+ * 첫 long-press 만 first-select(select 1회). 신호는 대상 element id 만 전달하며, 메뉴 배치 기하는
+ * 소비측이 선택 element SSoT 의 bounds + transform 에서 산출한다(`hit.grabBase` 는 select 발화의
+ * 좌표 근거로만 쓰이고 메뉴 anchor 로는 쓰이지 않는다).
  */
 internal fun executeElementContextMenu(
     hit: HitTarget.Element,
     elementControllers: ElementControllerSet
 ) {
     resolveGrabController(hit, elementControllers)
-        ?.requestContextMenu(hit.elementId, hit.grabBase.point)
+        ?.requestContextMenu(hit.elementId)
     if (BuildConfig.DEBUG) {
         Log.d(TAG, "ElementContextMenu: ${hit.elementId.raw}")
     }

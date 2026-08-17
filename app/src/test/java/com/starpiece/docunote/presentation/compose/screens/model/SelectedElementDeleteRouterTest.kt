@@ -5,7 +5,6 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.domain.document.model.ElementId
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
@@ -30,7 +29,7 @@ import org.junit.Test
 class SelectedElementDeleteRouterTest : BaseTest() {
 
     private fun request(id: String): ContextMenuRequest =
-        ContextMenuRequest(elementId = ElementId(id), anchor = PointEMU(100L, 200L))
+        ContextMenuRequest(elementId = ElementId(id))
 
     // ==================== (1) 순수 helper 라우팅 판정 ====================
 
