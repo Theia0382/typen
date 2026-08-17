@@ -226,6 +226,7 @@ flowchart TB
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
 | `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
+| EphemeralPage 식별자 수명 (reflow 간 안정성) | `LayoutEngineImpl.autoCreateForPermanentPage` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage` |
 
 **우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다. (예: 썸네일 DPI 는 Renderer Spec 안에서 서술이 갈린다 — 코드는 고정 상수 하나를 권위로 둔다.)
 

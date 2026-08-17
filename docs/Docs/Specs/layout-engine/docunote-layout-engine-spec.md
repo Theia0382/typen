@@ -356,6 +356,8 @@ PermanentPage `P` 의 `flow.paragraphs` 가 contentArea.height 를 초과하면 
 
 자동 생성 알고리즘은 char-level FlowRange 를 인자로 다룹니다 — `FlowRange(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 의 4 필드 모두를 분배 산출에 사용합니다. 빈 paragraph (Run 0 개) 의 char range 는 `(i, 0) → (i+1, 0)` 으로 표현됩니다 (paragraph 자체의 boundary 는 paragraph 인덱스 +1, char offset 0).
 
+코드 대응: `domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage`
+
 **의사코드**:
 
 ```
@@ -368,75 +370,62 @@ fun autoCreateForPermanentPage(
     val flowEnd      = Pair(P.flow.paragraphs.size, 0)
 
     if pBoundaryEnd == flowEnd
-        return document  // boundary 만족, 자식 Ephemeral 변동도 없음 (§5 별도 처리)
+        if P.ephemeralPageIds.isEmpty()
+            return document  // boundary 만족 + 자식 chain 도 원래 없음 — 변동 없음
+        // boundary 는 만족하지만 기존 자식 chain 이 있음 — 전체 재계산 패턴으로 전량 폐기
+        return replaceChain(document, P, newChildren = emptyList())
 
-    // 1. 자식 chain 처리: 부모 P 의 char range [pBoundaryEnd, flowEnd) 를 자식 Ephemeral 들에 분배
+    // 1. id 재사용 pool = P 의 기존 자식 chain (순번, 결정론). 자식 **인스턴스**는 매 호출마다
+    //    새로 만든다 — pool 은 id **값**에만 적용된다.
+    val reusePool = P.ephemeralPageIds
+    var reuseCursor = 0
+
+    // 2. 부모 P 의 char range [pBoundaryEnd, flowEnd) 를 자식 Ephemeral 들에 분배
     var (remainingStartPara, remainingStartChar) = pBoundaryEnd
     val (remainingEndPara, remainingEndChar)     = flowEnd
-    val childIds = P.ephemeralPageIds.toMutableList()
-    val updatedDocument = document.toBuilder()
+    val newChildren = mutableListOf<EphemeralPage>()
 
-    var i = 0
     while Pair(remainingStartPara, remainingStartChar) < Pair(remainingEndPara, remainingEndChar)
-        val child: EphemeralPage = if i < childIds.size
-            updatedDocument.getPage(childIds[i]) as EphemeralPage
-        else
-            // 새 EphemeralPage 생성
-            val newId = PageId.generate()
-            val newE = EphemeralPage(
-                id = newId,
-                pageSettings = P.pageSettings,         // 부모 사본 (I-EP2)
-                overlays = emptyList(),                 // I-EP1
-                flowRange = FlowRange(
-                    startParaIndex   = remainingStartPara,
-                    startCharInPara  = remainingStartChar,
-                    endParaIndex     = remainingStartPara,
-                    endCharInPara    = remainingStartChar)  // placeholder (빈 범위)
-            )
-            childIds.add(newId)
-            updatedDocument.insertPageAfter(P.id, newE, atIndex = i)
-            newE
-
         // 자식 boundary 안에 들어가는 char range 산출 (§3.4 동일 공식을 viewport 범위에 한정 적용)
-        val childContentArea = computeContentArea(child.pageSettings)
+        val childContentArea = computeContentArea(P.pageSettings)
         val (childEndPara, childEndChar) = computeFitRangeForViewport(
             P.flow.paragraphs,
             remainingStartPara, remainingStartChar,
             remainingEndPara,   remainingEndChar,
             childContentArea)
 
-        val newFlowRange = FlowRange(
-            startParaIndex   = remainingStartPara,
-            startCharInPara  = remainingStartChar,
-            endParaIndex     = childEndPara,
-            endCharInPara    = childEndChar)
-        if child.flowRange != newFlowRange
-            updatedDocument.replacePage(child.id, child.copy(flowRange = newFlowRange))
-
-        // I-LE1 단조 증가 검증: 다음 자식의 flowRange.start 가 이전 단계 자식의 flowRange.end 보다
-        // 사전적으로 작아지면 무한 루프 — invariant 위반으로 즉시 throw.
-        if Pair(childEndPara, childEndChar) < Pair(remainingStartPara, remainingStartChar)
+        // I-LE1 단조 증가 검증: 다음 자식의 flowRange.end 가 이번 단계 시작보다 사전적으로
+        // 엄격히 전진하지 못하면(작아지거나 같으면) 무한 루프 — invariant 위반으로 즉시 throw.
+        if Pair(childEndPara, childEndChar) <= Pair(remainingStartPara, remainingStartChar)
             throw DomainInvariantViolation(
                 "EphemeralPage cascading flowRange not monotonic: " +
                 "($remainingStartPara, $remainingStartChar) → ($childEndPara, $childEndChar)",
                 "I-LE1")
 
+        // 새 EphemeralPage 인스턴스 (항상 신규 생성). id 값만 pool 에 남은 순번이 있으면
+        // 재사용하고, 없으면(chain 증가분) 새로 발급한다.
+        val childId = if reuseCursor < reusePool.size then reusePool[reuseCursor] else PageId.generate()
+        reuseCursor += 1
+        newChildren.add(EphemeralPage(
+            id = childId,
+            pageSettings = P.pageSettings,          // 부모 사본 (I-EP2)
+            overlays = emptyList(),                  // I-EP1
+            flowRange = FlowRange(
+                startParaIndex   = remainingStartPara,
+                startCharInPara  = remainingStartChar,
+                endParaIndex     = childEndPara,
+                endCharInPara    = childEndChar)))
+
         remainingStartPara = childEndPara
         remainingStartChar = childEndChar
-        i += 1
 
-    // 2. 잉여 자식 Ephemeral 제거 (§5 자동 소멸 호출)
-    while i < childIds.size
-        val orphanId = childIds.removeAt(i)
-        updatedDocument.removePage(orphanId)
-
-    // 3. P 의 ephemeralPageIds 갱신
-    updatedDocument.replacePage(P.id, P.copy(ephemeralPageIds = childIds))
-
-    return updatedDocument.build()
+    // 3. P 의 ephemeralPageIds 갱신 + Document.pages 갱신 — 전체 재계산(일괄 교체)
+    return replaceChain(document, P, newChildren)
 ```
 
 `computeFitRangeForViewport(paragraphs, startPara, startChar, endPara, endChar, contentArea)` 는 §3.4 의 줄 단위 분할 공식을 char-level viewport 범위에 한정 적용하여 `(endPara, endChar)` 의 char-level 결과를 반환합니다.
+
+`replaceChain(document, P, newChildren)` 은 `P` 의 위치를 찾아 `P` 직후의 기존 EphemeralPage 들(다음 PermanentPage 직전까지)을 전량 제거하고 `newChildren` 으로 **일괄 교체**합니다 — 개별 자식을 `insertPageAfter` / `removePage` 로 점진 갱신하지 않습니다. `newChildren` 의 각 원소가 pool 에서 재사용한 id 를 가지면 그 id 는 문서 안에서 값이 이어지고, pool 을 넘어서는(구 chain 이 더 길었던 경우의) 잉여 구 id 만 이 일괄 교체로 소멸합니다.
 
 ### 4.3 cascading 생성 (boundary 초과 해소까지) [목표 설계]
 
@@ -450,15 +439,15 @@ cascading 은 PermanentPage `P` 의 자식 chain 안에서만 발생합니다. �
 
 | Invariant | 보장 방식 |
 |-----------|----------|
-| **I-D2** (`pages.first()` PermanentPage) | `insertPageAfter(P.id, ...)` 만 사용. PermanentPage 앞에 EphemeralPage 삽입 안 함 |
-| **I-D3** (orphan 금지) | 새 EphemeralPage 는 즉시 `P.ephemeralPageIds` 에 추가 |
-| **I-D4** (sequence 일치) | `insertPageAfter(P.id, atIndex = i)` 가 자식 sequence 인덱스와 `Document.pages` 위치를 같이 갱신 |
+| **I-D2** (`pages.first()` PermanentPage) | `replaceChain` 이 `P` 자신의 위치는 그대로 두고 그 **직후**에만 자식들을 일괄 교체. PermanentPage 앞에 EphemeralPage 삽입 안 함 |
+| **I-D3** (orphan 금지) | 새 EphemeralPage 들은 `replaceChain` 이 자식 교체와 `P.ephemeralPageIds` 갱신을 같은 호출 안에서 함께 수행 |
+| **I-D4** (sequence 일치) | `replaceChain` 이 `newChildren` 리스트 순서 그대로 `P` 직후에 일괄 삽입하므로 `Document.pages` 안 등장 순서 = `newChildren` 순서 = 갱신된 `P.ephemeralPageIds` 순서 |
 | **I-PP4** (자식 flowRange 정렬, 겹침/gap 없음) | `(remainingStartPara, remainingStartChar)` → `(childEndPara, childEndChar)` 의 사전적 단조 증가 + `newFlowRange` 의 인접 결합 (인접 자식의 `(endParaIndex, endCharInPara)` == 다음 자식의 `(startParaIndex, startCharInPara)`) |
 | **I-EP1** (EphemeralPage overlays empty) | 새 EphemeralPage 는 `overlays = emptyList()` 로 생성 |
 | **I-EP2** (pageSettings 부모 사본) | `pageSettings = P.pageSettings` 로 생성 |
 | **I-EP3** (`(start) <= (end)` 사전적) | `(remainingStartPara, remainingStartChar) <= (childEndPara, childEndChar)` 로 산출 |
 | **I-EP4** (char range 가 부모 흐름 안 유효) | `(childEndPara, childEndChar) <= (remainingEndPara, remainingEndChar) <= (P.flow.paragraphs.size, 0)` 로 보장 |
-| **I-LE1** (자식 chain flowRange 단조 증가) | while 루프 안에서 `(childEndPara, childEndChar) >= (remainingStartPara, remainingStartChar)` 사전적 비교 검증, 위반 시 `DomainInvariantViolation("...", "I-LE1")` throw — cascading 무한 루프 방지 (LayoutEngine 자체 invariant) |
+| **I-LE1** (자식 chain flowRange 단조 증가) | while 루프 안에서 `(childEndPara, childEndChar) > (remainingStartPara, remainingStartChar)` 사전적 엄격 비교 검증(동등도 위반) — 위반 시 `DomainInvariantViolation("...", "I-LE1")` throw — cascading 무한 루프 방지 (LayoutEngine 자체 invariant) |
 | **I-PP3** (부모 표시 ∪ 자식 = 전체 cover) | 첫 자식 start = `pBoundaryEnd`(부모 fit 경계, §4.2), 이후 자식은 인접 연속, 마지막 자식 end = `(P.flow.paragraphs.size, 0)` — 분배 루프가 남은 char range 를 전량 소진할 때까지 종료하지 않음. 모델 차원 검증은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.3 이 소유하며, 첫 자식 start 와 부모 fit 경계의 접합 정확성은 이 알고리즘이 런타임으로 보장한다 |
 
 ---
@@ -567,6 +556,8 @@ fun reflowPermanentPage(
 
 **Step 4** 는 §12.3 의 boundary metric 캐시를 갱신합니다.
 
+**Step 2 · Step 3 순서의 진입 경로별 비대칭**: 위 의사코드는 create(Step 2) → dispose(Step 3) 순서로 표기되어 있으며, 이는 §13.4 의 전체 재계산 진입점(`layoutDocument`)이 실제로 따르는 순서와 일치합니다. 반면 §13.5 의 증분 진입점 `applyTextFlowChange` 는 반대로 **dispose-first → create-after** 순서를 취합니다 — 직전 편집(paragraph 삭제·텍스트 흡수)으로 기존 자식의 `flowRange` 가 빈 범위로 수렴할 수 있어, 먼저 정리한 뒤 깨끗한 `P.ephemeralPageIds` 위에서 새 chain 을 산출하기 위해서입니다. 두 진입 경로의 이 순서 차이는 §4.2 의 id pool 재사용 규칙(폐기 예정 id 도 pool 에 있으면 재사용을 허용)이 자기모순 없이 성립하는 근거입니다 — 어느 순서든 재사용 pool 은 create 호출 시점의 `P.ephemeralPageIds` 이므로, dispose 가 먼저 온 경로(`applyTextFlowChange`)는 이미 정리된 뒤의 chain 이 pool 이 되고, create 가 먼저 온 경로(`layoutDocument`)는 아직 제거되지 않은 chain(폐기 예정 id 포함)이 pool 이 됩니다 — 두 경우 모두 같은 입력에 대해 같은 id 배열을 결정론적으로 산출합니다.
+
 ### 6.3 Cascading reflow (PermanentPage + 자식 Ephemeral 들) [목표 설계]
 
 §4.2 의 while 루프가 자식 chain 을 순회하면서 `(remainingStartPara, remainingStartChar)` 의 사전적 단조 증가로 char range 분배를 자연 cascading 합니다. 텍스트 추가 시 마지막 자식이 boundary 초과하면 새 자식 생성, 텍스트 삭제 시 앞쪽 자식이 char range 흡수하면 뒤쪽 자식의 flowRange 축소 → cascading 소멸.
@@ -590,7 +581,7 @@ fun reflowDocument(
     return updated
 ```
 
-`reflowPermanentPage` 는 호출된 `P` 의 자기 흐름과 자식 chain 만 처리합니다. 다른 PermanentPage 의 페이지 상수 (`Document.pages` 안에서의 절대 위치) 는 변동되지 않습니다 (§4.2 의 `insertPageAfter(P.id, ...)` 가 `P` 직후 영역 안에서만 동작).
+`reflowPermanentPage` 는 호출된 `P` 의 자기 흐름과 자식 chain 만 처리합니다. 다른 PermanentPage 의 페이지 상수 (`Document.pages` 안에서의 절대 위치) 는 변동되지 않습니다 (§4.2 의 `replaceChain(document, P, ...)` 가 `P` 직후 영역 안에서만 동작).
 
 ---
 
@@ -1691,6 +1682,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §8.5 overlay 분배와 §9.3 overlay 평행 이동이 전제하는 좌표 기준 |
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | `PageSizePreset`/`MarginPreset` 이 페이지 크기·여백의 **표시 라벨 파생**만 담당하고 도메인 `PageSettings` 에 preset 필드를 두지 않는 근거 — 프리셋 선택 의도는 Presentation 이 보유한다 |
 | [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §4.4 I-PP3 행이 "첫 자식 start = 부모 fit 경계" 를 전제로 하는 근거 — fit 경계 자체를 도메인 모델 필드로 승격하지 않고 이 알고리즘의 런타임 보장으로 남긴 결정 |
+| [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.2 의 id pool 재사용 규칙(자식 인스턴스는 매번 신규 생성하되 id 값은 `P.ephemeralPageIds` 순번을 재사용)의 근거 — 축소는 pool 말미 id 소멸, 증가분만 신규 발급 |
 
 ---
 

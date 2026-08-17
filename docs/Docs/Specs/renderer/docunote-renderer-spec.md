@@ -1718,11 +1718,25 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 세로 중앙에 배치하는 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 | `presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` |
 
+### 16.5 텍스트 입력 중 계약 보충과 식별자 소실 표시 정책 [계약]
+
+**입력 중에도 §16.2 정의를 그대로 따른다**: currentPage 는 텍스트 입력·서식 변경 등 편집 명령 진행 중에도 §16.2(뷰포트 세로 중앙점을 포함하는 page)의 정의를 그대로 따릅니다. 입력 위치나 커서 위치는 파생의 입력이 아닙니다 — 편집 명령이 reflow 를 유발해 가시 page 구성이 바뀔 때만 파생값이 재평가됩니다. 커서 위치를 뷰포트 중앙으로 따라가도록 스크롤하는 동작은 본 계약의 범위 밖입니다.
+
+**식별자 미해소 시 표시 정책**: `currentPageId` 가 문서 안 어느 page 도 가리키지 못하는 두 상황을 구분합니다.
+
+- **미상향** (`currentPageId == null`, 최초 진입): 1페이지로 취급합니다 (정당 초기값).
+- **미발견** (`currentPageId` 가 non-null 이나 문서 안에 없음 — 정당 소실. 페이지 삭제·병합 등): 직전에 유효했던 인덱스를 그대로 유지합니다 (`1..페이지 수` 로 clamp). 이 보유 값은 **표시 캐시**일 뿐이며, currentPage 의 채널 권위는 여전히 `currentPageId` 단일 값입니다 — 다음 상향 통지가 도착하면 자연 정정됩니다.
+
+문서를 전환하면 보유 값도 함께 리셋됩니다. 키보드 페이지 네비게이션의 기준 인덱스도 이 정책을 승계합니다 — 식별자 소실 직후의 전진/후진은 1페이지가 아니라 직전 위치 근방에서 재개됩니다.
+
+코드 대응: `presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` · `presentation/compose/screens/EditorScreen.kt:EditorScreen`
+
 ## 17. 관련 ADR [위임]
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §11.9 소비자 매트릭스가 기술하는 EditorInputLayer → ViewportCalculator / InputCoordinateResolver 호출이 매 호출마다 최신 `Document` 인스턴스를 인자로 받는 신선도 규약의 근거 — 값 전달이 아닌 provider 역참조를 계층 전체에 강제한 결정이며, 렌더/입력 계층의 인터페이스 시그니처 자체(`document: Document` 값 파라미터)는 이 결정으로 변경되지 않는다 |
+| [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §16.2 "경계 교차 시에만 발화" 가 텍스트 입력 중에도 실보장되는 도메인 측 근거 — 오버플로 자식 `PageId` 가 reflow 를 가로질러 안정되어 있어야 §16.2 파생값(currentPage)이 편집 무관하게 불변을 유지하고, 그 위에서 §16.5 의 소실 표시 정책이 "정당 소실"만을 다루게 된다 |
 
 ---
 

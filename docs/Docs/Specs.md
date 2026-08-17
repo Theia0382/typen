@@ -16,7 +16,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 미표기 | 미도입 |
 | image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | 미표기 | 미도입 |
 | layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 79개 전건 표기) |
-| renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft | 부분 도입 (절 7개 표기 — §11.9.1·§16·§16.1~16.4·§17) |
+| renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft | 부분 도입 (절 8개 표기 — §11.9.1·§16·§16.1~16.5·§17) |
 | shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 미표기 | 미도입 |
 
 ### 두 열의 뜻

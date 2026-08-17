@@ -908,7 +908,7 @@ EphemeralPage `E` 의 `overlays` 에 비텍스트 PageElement (StrokeElement / S
 
 PermanentPage `P` 의 `flow.paragraphs` 가 `P` 의 boundary (페이지 콘텐츠 영역) 를 초과하면, LayoutEngine 이 EphemeralPage 를 자동 생성합니다. 새 EphemeralPage `E` 는:
 
-- 새 `PageId` 발급
+- `id` — `P` 의 기존 자식 chain(`P.ephemeralPageIds`) 을 순번대로 재사용하며, chain 증가분만 새 `PageId` 를 발급합니다 (감소분의 id 는 문서에서 소멸하고 재등장하지 않습니다)
 - `pageSettings = P.pageSettings` 사본
 - `overlays = emptyList()`
 - `flowRange = ` 초과 영역의 char-level 범위 `(startParaIndex, startCharInPara, endParaIndex, endCharInPara)`
@@ -1067,6 +1067,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §5.3 I-PP3 이 "첫 자식 start == (0,0) 강제" 가 아니라 합집합 모델(부모 표시 구간 + 자식 union = 전체 cover)로 정의되는 근거 |
+| [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.3 의 EphemeralPage `id` 발급 규칙(신규 발급 → chain 순번 재사용)의 근거 |
 
 ---
 
