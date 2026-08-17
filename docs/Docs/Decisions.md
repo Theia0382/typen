@@ -36,6 +36,7 @@
 | [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | Accepted | 2026-08-11 | Text Editor, UI 조립 (Toolbar) | 실질 대안 3개(조건화 / 별도 window 분리 / focus 경계 재편) + 인코딩 축 2개 + 모듈 횡단 규약(focus 소유·키 라우팅 전제) + 선행 소유자 결정(DOCUNOTE-208, 원장 미등재)의 부분 조정 추적성 |
 | [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 (I-PP3) | Accepted | 2026-08-14 | Document Model, Layout, 저장·직렬화 | 실질 대안 3개(검증기 정합화 / 표시 경계 모델 승격 / 자동 생성 개조) + 모듈 횡단 규약(5개 게이트가 공유하는 cover 모델) + 되돌리기 비쌈(wire·렌더 파이프라인 파급) + 오구현이 실제 데이터 유실로 발현 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | Accepted | 2026-08-14 | Gesture, Rendering, Layout, UI 조립 (Editor) | 실질 대안 3개(소비점 한정 유지 / 제스처 단위 스냅샷 / 전면 provider 승격) + 모듈 횡단 규약(제스처 계층 전체의 신선도 계약 + backing source 필수 조건) + 선행 미채택 판단(DOCUNOTE-213, 좌표 사상 한정)의 전제가 실증 결함으로 무너져 확대 재결정 |
+| [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | Accepted | 2026-08-17 | Layout, Document Model, Rendering, UI 조립 (Editor) | 실질 대안 2개(도메인 안정화 / presentation 복합 키 흡수) + 모듈 횡단 규약(사이드바 채널·커서·점프 요청이 공유하는 식별자 어휘의 수명) + 되돌리기 비쌈(`.dnote` 저장본에 식별자 계열이 고착) + 폐기 예정 식별자 재사용 허용은 6개월 뒤 이유를 묻게 될 규정 |
 
 ## 번호 부여에 관한 기록
 
