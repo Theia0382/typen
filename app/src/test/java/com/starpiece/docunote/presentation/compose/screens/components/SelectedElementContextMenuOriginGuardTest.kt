@@ -412,7 +412,8 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
      *    다른 `anchorBounds` 를 준다는 사실을 단언한다(크기·원점 양쪽). 두 값이 같으면 3 의 오라클이
      *    두 부모를 구별하지 못하는 vacuous 가드가 되므로, 이 단언이 오라클의 **판별 가능성 자체**를
      *    봉인한다. 비교면은 semantics bounds 가 아니라 `layoutInfo.coordinates` 다 —
-     *    `GRAPHICS_LAYER_BOX` 의 semantics bounds 는 부모에 clip 되어 캔버스 rect 와 같게 보이지만
+     *    `GRAPHICS_LAYER_BOX` 의 semantics bounds 는 (clip 무관) semantics 코디네이터가 wrapContentSize
+     *    바깥이라 보고 크기가 부모 constraints 로 coerce 되어 캔버스 rect 와 같게 보이지만
      *    (실측 `boundsInRoot` 양쪽 `(130, 104)~(1020, 1250)`), 그 coordinates 는 padded 크기와
      *    layer 병진을 담아 실제로 다르다(실측: 크기 `3174x2999` vs `890x1146`, root 원점
      *    `(-724.3, -550.8)` vs `(130, 104)`).
@@ -458,7 +459,8 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         // 2. 반사실 분리 — 두 후보 부모가 provider 에게 서로 다른 anchorBounds 를 준다.
         //    anchorBounds 는 부모 layout coordinates 의 window 위치 + 그 코디네이터의 크기에서
         //    나오므로, 비교 대상은 semantics 노드의 (clip 된) bounds 가 아니라 `layoutInfo.
-        //    coordinates` 다 — GRAPHICS_LAYER_BOX 의 semantics bounds 는 부모에 clip 되어
+        //    coordinates` 다 — GRAPHICS_LAYER_BOX 의 semantics bounds 는 (clip 무관) semantics
+        //    코디네이터가 wrapContentSize 바깥이라 보고 크기가 부모 constraints 로 coerce 되어
         //    VIEWPORT_BOX 와 같게 보이지만, 그 coordinates 는 padded 크기·layer 병진을 담는다.
         val viewportCoords = composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX)
             .fetchSemanticsNode().layoutInfo.coordinates
