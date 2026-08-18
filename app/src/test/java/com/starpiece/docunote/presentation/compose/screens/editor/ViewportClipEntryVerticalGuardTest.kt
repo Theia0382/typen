@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
  * # 목적 — 결선 판별이 아니라 실 조립 정합 감시
  *
  * 이 클래스는 outer Box 의 clip 결선 유무를 판별하지 않는다. 세로 축 결선 판별의 재현 절차와
- * 자동 증거는 직접 호스팅(clipping 조상 0) 위에서 도는 [ViewportClipFitFloorVerticalGuardTest]
+ * 자동 증거는 직접 호스팅(clipping 조상 0) 위에서 도는 `ViewportClipFitFloorVerticalGuardTest`
  * KDoc 이 단독 소유한다. 이 클래스가 `EditorScreenHost` 전체 조립 위에서 감시하는 것은
  * **과도 절단**(이탈하지 않은 변까지 잘리는 회귀)과 **clip 면 드리프트**(호출자 padding 삽입 등
  * 으로 clip 면 자체가 옮겨가는 회귀)다.
@@ -61,6 +61,11 @@ import org.robolectric.annotation.Config
  * root LayoutNode 자신은 clip 하지 않는다(`isClipping=false`, 실측). 두 조상 clip 면의 하변이
  * 모두 1280 인 것은 우연이다 — 담지 변은 내부 Surface 의 clip 면이지 root 경계가 아니다.
  *
+ * 위 clip 면 수치는 이 클래스의 `@Config` 측정 환경(`w1280dp-h1280dp-land-mdpi`, sdk 33,
+ * density 1.0) 기준이다 — bottom inset 이 있는 호스트에서는 두 clip 면의 하변이 갈린다. 축을
+ * 가르는 구조(내부 Surface 가 세로를 선점한다)는 그대로이나 수치는 환경 산물이므로, qualifier
+ * 를 바꾸면 clip 면부터 재실측한다.
+ *
  * # 한정 사실 — 판별력 0 의 구조 (정본)
  *
  * 레이아웃 오라클의 판별력은 조상 clip 면이 측정 축에서 viewport 와 겹치지 않는 호스트에 한한다.
@@ -69,7 +74,7 @@ import org.robolectric.annotation.Config
  * 바뀌지 않는다 — 이 클래스가 그 구조의 실증 사례다. ADR-0026 귀결(레이아웃 계층 오라클이
  * 판별력을 갖는다)의 해당 항은 이 사실에 비추어 호스트 조건부다.
  *
- * # 재현 절차 — 이 클래스가 아니라 [ViewportClipFitFloorVerticalGuardTest] 가 소유한다
+ * # 재현 절차 — 이 클래스가 아니라 `ViewportClipFitFloorVerticalGuardTest` 가 소유한다
  *
  * **명명 규약**: `ViewportClipFitFloor*`(가로·세로 쌍, 직접 호스팅) = 결선 판별 /
  * `ViewportClipEntry*`(본 클래스, full-assembly) = 실 조립 정합 감시. 두 접두어 모두 진입 상태
@@ -100,9 +105,10 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
      * clip 면 드리프트다.
      *
      * 이 fixture 에서는 그와 **별개로** 하변이 담지 변이 될 수 없다 — `w1280dp-h1280dp` qualifier
-     * 아래 실측 `viewportRect.bottom` 이 root 하변(1280)과 정확히 일치해, 하변의 절단이 viewport
-     * clip 때문인지 창 경계 때문인지 구조적으로 구분되지 않는다. qualifier 나 화면 구성을 바꾸면
-     * 이 판별 지위가 달라지므로 그때 재평가한다.
+     * 아래 실측 `viewportRect.bottom` 이 내부 Surface clip 면 하변(1280)과 정확히 일치해, 하변의
+     * 절단이 viewport clip 때문인지 그 조상 clip 면 때문인지 구조적으로 구분되지 않는다(창 경계는
+     * 경쟁 원인이 아니다 — root LayoutNode 는 clip 하지 않아 layout bounds 를 자르지 못한다).
+     * qualifier 나 화면 구성을 바꾸면 이 판별 지위가 달라지므로 그때 재평가한다.
      */
     @Test
     fun `진입 상태 — 하변이 viewport 를 벗어나고 교집합 등식이 성립해야 한다`() {

@@ -55,14 +55,15 @@ import org.robolectric.annotation.Config
  * # 역할 분계 — 세로 축은 2가드 체제다 (명명 규약)
  *
  * `ViewportClipFitFloor*`(본 클래스, 직접 호스팅) = **결선 판별** / `ViewportClipEntry*`
- * ([ViewportClipEntryVerticalGuardTest], full-assembly) = **실 조립 정합 감시**(과도 절단·clip 면
+ * (`ViewportClipEntryVerticalGuardTest`, full-assembly) = **실 조립 정합 감시**(과도 절단·clip 면
  * 드리프트 검출). 두 접두어는 진입 상태 어휘(fit-floor 로 바닥 고정 / 실 조립에 그대로 진입)일 뿐
  * 역할 어휘가 아니다 — 클래스명만으로 역할이 갈리지 않으므로 이 규약을 두 가드 KDoc 에 병기한다.
  * `ViewportClipEntryVerticalGuardTest` 는 `EditorScreenHost` 전체 조립에서 outer Box 위쪽 조상
- * (내부 Scaffold Surface)이 결선과 무관하게 세로를 선점해 결선 판별력이 0 이다(그 클래스의 "세로
- * 축의 실측 한계" 절이 실증 사례를 소유한다 — 판별력의 한정 사실 자체의 정본이며, 본 클래스는
- * 클래스명 지목으로만 참조한다). 직접 호스팅(clipping 조상 0 실측)인 본 클래스만 결선 제거 시
- * 상·하 담지 변이 실제로 반전되어 세로 축 결선의 1차 자동 증거가 된다.
+ * (내부 Scaffold Surface)이 결선과 무관하게 세로를 선점해 결선 판별력이 0 이다 — 판별력의 한정
+ * 사실(어떤 호스트에서 레이아웃 오라클이 판별력을 갖는가)은 그 클래스 KDoc 이 정본이며 실증
+ * 사례도 그쪽이 소유한다. 본 클래스는 클래스명 지목으로만 참조하고 그 문면을 복제하지 않는다.
+ * 직접 호스팅(clipping 조상 0 실측)인 본 클래스만 결선 제거 시 상·하 담지 변이 실제로 반전되어
+ * 세로 축 결선의 1차 자동 증거가 된다.
  * **ADR-0026 귀결(캔버스 콘텐츠의 viewport 경계 클리핑 소유) :54 "레이아웃 계층 오라클이 판별력을
  * 갖는다" 는 무조건 서술이 아니다 — 해당 항은 조상 clip 면이 측정 축에서 viewport 와 겹치지 않는
  * 호스트에 한한다(호스트 조건부). 본 클래스가 그 조건을 만족하는 호스트다.**
@@ -238,8 +239,8 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
     /**
      * 상수 전제 6항 — fixture 치수와 프로덕션 상수([TransformState.MIN_SCALE]·
      * [TransformState.MARGIN_FACTOR])의 산술이라 fixture 파일을 편집하지 않는 한 런타임 거동이
-     * 무너져도 RED 가 되지 않는다(fixture 편집 봉인용, §2.1.9 판정표의 "전제 선파손" 판별자는
-     * 아니다 — 판별자는 측정 전제 (g)~(l)).
+     * 무너져도 RED 가 되지 않는다 — fixture 편집 봉인용이며 "전제 선파손"(fixture 도달·측정 경로
+     * 붕괴)의 판별자가 아니다. 판별자는 테스트 본문의 측정 전제 (g)~(l) 이다.
      */
     private fun assertPremises(document: Document) {
         // (a) 밀도 전제 — 유일한 측정 기반 항.
@@ -333,7 +334,7 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         val clipped = clippedBoundsInRoot(contentAnchor)
         val viewportRect = literalViewportRect
 
-        // (g) fit-floor 진입 자가 봉인 — §2.1.4 ①.
+        // (g) fit-floor 진입 자가 봉인 — 3단 오라클의 ① 전제 단계.
         assertWithMessage(
             "전제 — unclipped rect 가 손계산 리터럴과 다르다(fit-floor 자가 봉인 붕괴). " +
                 "실측=$unclipped, 기대=${literalUnclippedRect()}"
