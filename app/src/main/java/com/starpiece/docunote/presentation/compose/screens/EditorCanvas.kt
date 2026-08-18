@@ -740,6 +740,10 @@ fun EditorCanvas(
             // [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가
             // transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 보존
             // (PDF Export / Thumbnail 호환성 보존).
+            //
+            // 이 Canvas 는 draw 무효화 격리 layer 를 보유한다(drawInvalidationIsolation() —
+            // transform-neutral, 정변환 인자 0). 오버레이·caret 의 draw 무효화가 이 Canvas 의
+            // display list 재기록을 유발하지 않는다.
             // ============================================================================
             Canvas(
                 modifier = Modifier

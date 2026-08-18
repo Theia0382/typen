@@ -74,6 +74,16 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * - bidi text caret 방향 표시 (LTR / RTL caret bias)
  * - composing text caret style (한글 IME)
  *
+ * # draw 무효화 격리 계약
+ *
+ * caret [Canvas] 는
+ * [com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation] 을 chain 최내측
+ * (implicit `drawBehind` 직전)에 부여받는다 — blink 토글의 draw 무효화가 이 layer 안에서 정지하고
+ * sibling Layer(sub-Box 의 다른 자식) 나 안 Canvas([EditorCanvas] main 렌더 Canvas) 로 전파되지
+ * 않는다. 격리 layer 는 `Modifier.graphicsLayer()`(무인자, 전 필드 identity)만 쓰며, 본 Layer
+ * 시그니처에 transform 인자가 없다는 구조적 사실과 정합해 좌표 변환을 수행하지 않는다 — caret 은
+ * 공유 transform layer(EditorCanvas 의 graphicsLayer, zoom + pan) **안쪽**에 그대로 유지된다.
+ *
  * # 도메인 명명 — `CursorLayer`
  *
  * 약식 식별자 (`CL`, `CursorL`) 사용 금지. 단일 cursor StateFlow +
