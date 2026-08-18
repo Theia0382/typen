@@ -741,7 +741,9 @@ fun EditorCanvas(
             // (PDF Export / Thumbnail 호환성 보존).
             // ============================================================================
             Canvas(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(EditorCanvasTestTags.CONTENT_CANVAS)
             ) {
                 drawIntoCanvas { canvas ->
                     val nativeCanvas = canvas.nativeCanvas
@@ -1260,6 +1262,13 @@ object EditorCanvasTestTags {
      * 여부(중앙 vs 좌상단)를 결정적으로 측정하는 단일 지점.
      */
     const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
+
+    /**
+     * main 렌더 Canvas 태그 — text / handwriting / shape / image 본문(`renderViewport`)을 그리는
+     * 노드. 오버레이·caret 의 draw 무효화가 이 노드의 display list 재기록을 유발하지 않음을
+     * 단언하는 구조 가드의 단일 대상 노드다.
+     */
+    const val CONTENT_CANVAS: String = "editor_canvas_content_canvas"
 
     /**
      * graphicsLayer 가 적용된 inner Box 태그 — `requiredSize(paddedW, paddedH)` 로 padded 강제

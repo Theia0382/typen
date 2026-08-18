@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -163,7 +164,11 @@ fun CursorLayer(
     //   caretVisible 은 draw 람다 안에서만 read — 무효화가 draw-only 로 국한된다(composition
     //   재실행 유발 0). strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
     //   color = Color.Black (theme 무관 단순 본문 — MaterialTheme.colorScheme.onSurface 등으로 격상 예정).
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(CursorLayerTestTags.CARET_CANVAS)
+    ) {
         if (!caretVisible) return@Canvas
         drawLine(
             color = Color.Black,
@@ -172,4 +177,20 @@ fun CursorLayer(
             strokeWidth = 2f
         )
     }
+}
+
+/**
+ * [CursorLayer] 내부 노드의 테스트 가시성 태그 — 테스트가 실제 렌더 노드를 단언하기 위한
+ * 식별자다. 프로덕션 동작/레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag]
+ * 는 semantics 메타데이터만 부여).
+ *
+ * 태그 소유자를 modifier 소유자(본 파일)와 일치시킨다 (SRP) — [EditorCanvasTestTags] 확장은
+ * 채택하지 않는다.
+ */
+object CursorLayerTestTags {
+    /**
+     * caret 표시 [Canvas] 태그 — blink 토글의 draw 무효화가 이 노드에서 격리됨을 단언하는
+     * 구조 가드의 단일 대상 노드다.
+     */
+    const val CARET_CANVAS: String = "cursor_layer_caret_canvas"
 }
