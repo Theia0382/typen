@@ -6,7 +6,7 @@
 
 | 가이드 | 다루는 것 | 적용 범위 |
 |---|---|---|
-| [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | Fail-Fast 원칙, 레이어별 예외 타입, `require`/`check` 관용구, `@throws` 계약 문서화, 안티패턴 | Domain / Data / Presentation 전 레이어 |
+| [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | Fail-Fast 원칙, 레이어별 예외 타입, `require`/`check` 관용구, `@throws` 계약 문서화, 로깅 규약(hot-path 로깅 금지), 안티패턴 | Domain / Data / Presentation 전 레이어 |
 
 ## 폐기된 가이드
 

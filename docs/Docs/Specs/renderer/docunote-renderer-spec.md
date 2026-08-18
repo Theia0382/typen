@@ -607,8 +607,8 @@ object LinePaintConfigurator {
 |--------|------|--------|
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
-| **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합 | content px (zoom 무관) |
-| **content-anchored sub-Box** | Cursor / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합 | content px (zoom 무관) |
+| **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
+| **content-anchored sub-Box** | Cursor / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합. Cursor Layer 는 자체 `drawInvalidationIsolation()` 를 보유합니다 (blink draw 무효화가 공유 layer 로 전파되지 않습니다) | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
@@ -650,8 +650,9 @@ Box(
                 transformOrigin = TransformOrigin(gfx.originFractionX, gfx.originFractionY)  // §8.6 INV-D — center-pivot (Px,Py)/padded
             )
     ) {
-        // content Canvas — content px 공간 (zoom 무관). nativeCanvas.translate(visibleW, visibleH) 후 content origin 정합
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // content Canvas — content px 공간 (zoom 무관). nativeCanvas.translate(visibleW, visibleH) 후 content origin 정합.
+        //   drawInvalidationIsolation() 이 draw 무효화 격리 layer 를 부여 (transform-neutral, 정변환 인자 0)
+        Canvas(modifier = Modifier.fillMaxSize().drawInvalidationIsolation()) {
             drawIntoCanvas { canvas ->
                 val nativeCanvas = canvas.nativeCanvas
                 val saveCount = nativeCanvas.save()
@@ -668,13 +669,16 @@ Box(
         // content-anchored sub-Box (Cursor / InkPreview / handle Layer) — content origin 정합
         Box(modifier = Modifier.offset(visibleW.toDp(), visibleH.toDp())
                                .size(cumulativeContentWidthPx.toDp(), cumulativeContentHeightPx.toDp())) {
-            // 자식 Layer
+            // 자식 Layer — Cursor Layer 는 자체 drawInvalidationIsolation() 을 보유해
+            //   blink draw 무효화가 이 sub-Box 를 공유하는 다른 자식 Layer 로 전파되지 않는다
         }
     }
 }
 ```
 
 위 의사코드의 `graphicsLayerSpec(...)` 는 §8.6 INV-B 가 요구하는 "graphicsLayer 인자를 `TransformState` 가 도출" 계약을 표현합니다 — `scale` / `translationX` / `translationY` / `paddedWidth` / `paddedHeight` / `originScreenX(Y)` / `originFractionX(Y)` 가 모두 `TransformState` 한 곳에서 산출됩니다. EditorCanvas 는 산식을 재구현하지 않습니다. graphicsLayer 인자 산출은 `TransformState` 의 메서드 (`graphicsLayerSpec`) 가 전담하여 (기존 클래스 확장, INV-F 준수) 분산 산출을 단일 산출점으로 수렴시키며, 그 산출 함수는 Float 스칼라만 반환합니다 (Android `TransformOrigin` / `Offset` 미반환 — Domain 순수성, §8.6.2 INV-B). Compose `TransformOrigin` wrapping (`originFractionX/Y` → `TransformOrigin`) 과 `IntSize` → Float unwrap 은 presentation 호출부 (EditorCanvas) 에 잔류합니다. center-pivot 산출 식의 형식 정의는 §8.6 입니다.
+
+무효화 격리용 transform-neutral (기하 identity) compositing layer (`drawInvalidationIsolation()`) 는 INV-B (정변환 산출 권위)·INV-F (converter 금지선) 의 규제 대상이 아닙니다 — 이 layer 는 어떤 정변환 인자도 인코딩하지 않으며 좌표 변환을 수행하지 않습니다.
 
 ##### 6.1.1.1 center-pivot 합성 모델
 
@@ -1101,6 +1105,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 | **Bitmap cache** | §9.3 — 이미지 디코딩 비용 최소화 |
 | **LayoutEngine baseline cache** | §9.4 — line break / baseline 재계산 회피 |
 | **EphemeralPage 좌표 직접 산출** | LayoutEngine 의 paragraph cache 를 그대로 EphemeralPage contentArea 의 (0, 0) 부터 누적 — 매체별 변환 트릭 0 |
+| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas / Cursor Layer 에 compositing 전용 layer 를 부여해 caret·오버레이 draw 무효화가 다른 layer 로 전파되지 않음. graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
 
 본 명세는 최적화 기법의 적용 위치만 명시합니다. 구체 구현 (Compose `GraphicsLayer` / Bitmap reuse 등) 은 별도 영역.
 
