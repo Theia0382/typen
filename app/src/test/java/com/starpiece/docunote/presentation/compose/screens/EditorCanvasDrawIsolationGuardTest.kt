@@ -42,11 +42,15 @@ import org.robolectric.annotation.Config
  * main 렌더 [androidx.compose.foundation.Canvas]([EditorCanvasTestTags.CONTENT_CANVAS])가 draw
  * 무효화 격리 원소를 실노드로 보유함을 봉인하는 광역 측 구조 가드(AC4).
  *
- * # 판별자 — [CursorLayerIsolationGuardTest] 와 동형
+ * # 판별자 — caret 측 반전 가드와 같은 `modifier` 축, 다른 판별 방식
  *
  * `ModifierInfo.extra != null` 은 비판별(plain 노드도 보고)이므로 채택하지 않는다.
  * `getModifierInfo().map { it.modifier }.contains(Modifier.graphicsLayer())` (원소 값 동치)를
- * 판별자로 쓴다 — 판별자 채택 근거는 [CursorLayerIsolationGuardTest] KDoc 참조.
+ * 판별자로 쓴다 — 본 가드는 **양성** 단언(원소가 있다)이므로 값 동치가 "원소 존재 ∧ 전 인자
+ * identity" 를 한 번에 봉인하는 강점이 된다(정변환 인자 봉인의 소유자는 본 가드다). caret 측은
+ * 음성 단언(원소가 없다)이라 값 동치로는 비-identity 부여가 통과해 판별이 헐거워지므로 원소
+ * **타입** 축을 쓴다 — `extra` 비판별 실측 근거와 판별자 채택 근거는
+ * [CursorLayerIsolationAbsenceGuardTest] KDoc 참조.
  *
  * # 봉인 범위 — 구조 한정(R11)
  *
@@ -61,10 +65,10 @@ import org.robolectric.annotation.Config
  *
  * # 재현 절차 (판별력 유효성 확인)
  *
- * [CursorLayerIsolationGuardTest] 와 동일 절차다 — [EditorCanvas] main 렌더 Canvas 의
- * `drawInvalidationIsolation()` 호출 **1행만** 제거 → 본 가드 재실행 → FAIL (fixture 자가
- * 단언은 PASS 를 유지한 채 판별 단언만 `expected to be true` 로 실패해야 한다). 이때
- * `git diff -- app/src/main` 이 그 1행 외의 변경을 보이면 채록은 무효다.
+ * [EditorCanvas] main 렌더 Canvas 의 `drawInvalidationIsolation()` 호출 **1행만** 제거 → 본
+ * 가드 재실행 → FAIL (fixture 자가 단언은 PASS 를 유지한 채 판별 단언만 `expected to be true`
+ * 로 실패해야 한다). 이때 `git diff -- app/src/main` 이 그 1행 외의 변경을 보이면 채록은
+ * 무효다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])

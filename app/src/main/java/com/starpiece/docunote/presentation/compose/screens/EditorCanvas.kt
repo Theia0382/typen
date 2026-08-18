@@ -743,7 +743,9 @@ fun EditorCanvas(
             //
             // 이 Canvas 는 draw 무효화 격리 layer 를 보유한다(drawInvalidationIsolation() —
             // transform-neutral, 정변환 인자 0). 오버레이·caret 의 draw 무효화가 이 Canvas 의
-            // display list 재기록을 유발하지 않는다.
+            // display list 재기록을 유발하지 않는다 — caret 의 무효화는 공유 transform layer
+            // (inner Box graphicsLayer) 로 버블해 그 layer 를 재기록시키지만, 이 Canvas 는 자체
+            // 격리로 그 재기록에 동반되지 않는다.
             // ============================================================================
             Canvas(
                 modifier = Modifier

@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * draw 무효화 전파를 절단하는 compositing layer 를 부여한다 — 한 노드의 draw-only 재기록(예:
- * caret blink 토글, 오버레이 조작 중 상태 갱신)이 그 layer 안에서 정지하고 다른 layer 로
+ * main 렌더 Canvas 안 오버레이 조작 중 상태 갱신)이 그 layer 안에서 정지하고 다른 layer 로
  * 전파되지 않는다.
  *
  * # 계약 — compositing 전용, 기하 identity
@@ -29,8 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
  * # offscreen 버퍼 경고
  *
  * `alpha < 1` 은 [androidx.compose.ui.graphics.CompositingStrategy.Auto] 경로에서 layer bounds
- * 규모(소비처의 배치 크기 — caret 은 sub-Box cumulative content, 광역은 inner Box padded)의
- * offscreen 버퍼를 요청해 GL 최대 텍스처 초과 실패로 이어질 수 있다. 소비처는 alpha 를 항상
- * 1(고정)로 유지해야 이 경로를 피한다.
+ * 규모(소비처의 배치 크기 — main 렌더 Canvas 는 inner Box padded)의 offscreen 버퍼를 요청해 GL
+ * 최대 텍스처 초과 실패로 이어질 수 있다. 소비처는 alpha 를 항상 1(고정)로 유지해야 이 경로를
+ * 피한다.
  */
 fun Modifier.drawInvalidationIsolation(): Modifier = this.graphicsLayer()

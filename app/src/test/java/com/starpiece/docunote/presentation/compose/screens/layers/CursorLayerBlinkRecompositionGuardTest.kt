@@ -89,7 +89,7 @@ import org.robolectric.annotation.Config
  *
  * CursorLayer 를 (full-mount 가 아닌) 직접 호스팅한다 — 형제 Layer 의 recomposition 이
  * 계측점을 오염시키지 않도록 격리한다. `layoutEngine` 은 `mockk(relaxed = true)` +
- * `resolveCaretPosition` 만 스텁하는 조립 수단을 쓴다([CursorLayerIsolationGuardTest] 와
+ * `resolveCaretPosition` 만 스텁하는 조립 수단을 쓴다([CursorLayerIsolationAbsenceGuardTest] 와
  * 동일 수단 — 조립 방식 분열 금지). 토글 실발생 대조 노드는 파일 로컬 private composable
  * (`BlinkIdiomReplica`)로 분리해 자체 restart group 을 갖게 한다 — 그 노드의 상태 read 가
  * 루트 restart group 을 재구성시켜 계측점을 오염시킬 여지를 구조적으로 없앤다.

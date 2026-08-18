@@ -121,8 +121,8 @@ fun ShapeLayer(
 
     // [DOCUNOTE-244 임시 계측기] AC5 보조 — canvas 서브트리 recomposition 동반 여부를 실기기에서
     //   교차 확인하기 위한 가시성 상태 출력(SideEffect 라 recomposition 시에만 발화). Guidelines
-    //   에러처리가이드 §6.3② 의 제거 계획 명시로 한시 존치하며, 실기기 Pass 2 판독 종료 직후
-    //   Pass 3 fix-up 커밋에서 제거한다(Planning §2.6.2 / R8 — 잔존 import 포함).
+    //   에러처리가이드 §6.3② 의 제거 계획 명시로 한시 존치하며, 격리 철회 후 실기기 유휴 발화율
+    //   재계측 종료 직후 제거한다(잔존 import 포함).
     SideEffect {
         if (BuildConfig.DEBUG) {
             Log.d(

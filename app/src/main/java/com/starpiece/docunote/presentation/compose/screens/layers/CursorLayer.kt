@@ -16,7 +16,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import kotlinx.coroutines.delay
 
@@ -86,13 +85,13 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *
  * # draw 무효화 격리 계약
  *
- * caret [Canvas] 는
- * [com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation] 을 chain 최내측
- * (implicit `drawBehind` 직전)에 부여받는다 — blink 토글의 draw 무효화가 이 layer 안에서 정지하고
- * sibling Layer(sub-Box 의 다른 자식) 나 안 Canvas([EditorCanvas] main 렌더 Canvas) 로 전파되지
- * 않는다. 격리 layer 는 `Modifier.graphicsLayer()`(무인자, 전 필드 identity)만 쓰며, 본 Layer
- * 시그니처에 transform 인자가 없다는 구조적 사실과 정합해 좌표 변환을 수행하지 않는다 — caret 은
- * 공유 transform layer(EditorCanvas 의 graphicsLayer, zoom + pan) **안쪽**에 그대로 유지된다.
+ * caret [Canvas] 는 자체 draw 무효화 격리 layer 를 보유하지 않는다 — blink 토글의 draw 무효화는
+ * 공유 transform layer([EditorCanvas] inner Box 의 `graphicsLayer`, zoom + pan)로 버블하며,
+ * 이산 토글 관용구(반주기당 1회, 초당 2회)로 무효화 빈도가 한정된다. 이 버블이 곧 caret 표시의
+ * 재기록 경로다 — caret Canvas 에 격리 layer 를 부여하면 표시 내용이 마지막 record 로 latch 되어
+ * viewport 전이(가시 영역 이탈 후 복귀) 후 미표시 계열 회귀가 발생하므로 격리를 재부여하지
+ * 않는다. 본문(main 렌더 Canvas) 의 재기록 차단은 그 Canvas 자신의 격리 layer
+ * ([com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation]) 소관이다.
  *
  * # 도메인 명명 — `CursorLayer`
  *
@@ -189,7 +188,6 @@ fun CursorLayer(
         modifier = modifier
             .fillMaxSize()
             .testTag(CursorLayerTestTags.CARET_CANVAS)
-            .drawInvalidationIsolation()
     ) {
         if (!caretVisible) return@Canvas
         drawLine(
@@ -211,8 +209,8 @@ fun CursorLayer(
  */
 object CursorLayerTestTags {
     /**
-     * caret 표시 [Canvas] 태그 — blink 토글의 draw 무효화가 이 노드에서 격리됨을 단언하는
-     * 구조 가드의 단일 대상 노드다.
+     * caret 표시 [Canvas] 태그 — draw 무효화 격리 원소의 부재를 단언하는 구조 가드와
+     * blink·viewport 전이 가드가 공유 소비하는 노드 식별자다.
      */
     const val CARET_CANVAS: String = "cursor_layer_caret_canvas"
 }

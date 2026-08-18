@@ -309,8 +309,8 @@ class PaintPool(
 
         // [DOCUNOTE-244 임시 계측기] AC1/AC4 실기기 발화율(configurePaint 호출/s) 계측용 —
         //   Guidelines 에러처리가이드 §6.3① 이 금지하는 hot-path 로깅이며 §6.3② 의 제거 계획
-        //   명시로 한시 존치한다. 실기기 Pass 2 판독 종료 직후 Pass 3 fix-up 커밋에서 제거한다
-        //   (Planning §2.6.2 / R8 — 잔존 import 포함).
+        //   명시로 한시 존치한다. 격리 철회 후 실기기 유휴 발화율 재계측 종료 직후 제거한다
+        //   (잔존 import 포함).
         if (BuildConfig.DEBUG) {
             Log.d("PaintPool", """
                 ===== configurePaint 호출 =====
