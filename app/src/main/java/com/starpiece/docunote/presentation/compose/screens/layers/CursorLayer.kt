@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import kotlinx.coroutines.delay
 
@@ -168,6 +169,7 @@ fun CursorLayer(
         modifier = modifier
             .fillMaxSize()
             .testTag(CursorLayerTestTags.CARET_CANVAS)
+            .drawInvalidationIsolation()
     ) {
         if (!caretVisible) return@Canvas
         drawLine(

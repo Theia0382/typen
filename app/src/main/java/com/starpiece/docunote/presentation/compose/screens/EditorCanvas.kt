@@ -60,6 +60,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLay
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
+import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -744,6 +745,7 @@ fun EditorCanvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(EditorCanvasTestTags.CONTENT_CANVAS)
+                    .drawInvalidationIsolation()
             ) {
                 drawIntoCanvas { canvas ->
                     val nativeCanvas = canvas.nativeCanvas
