@@ -608,7 +608,7 @@ object LinePaintConfigurator {
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
 | **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
-| **content-anchored sub-Box** | Cursor / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합. Cursor Layer 는 자체 `drawInvalidationIsolation()` 를 보유합니다 (blink draw 무효화가 공유 layer 로 전파되지 않습니다) | content px (zoom 무관) |
+| **content-anchored sub-Box** | Cursor / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합. Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
@@ -669,10 +669,10 @@ Box(
         // content-anchored sub-Box (Cursor / InkPreview / handle Layer) — content origin 정합
         Box(modifier = Modifier.offset(visibleW.toDp(), visibleH.toDp())
                                .size(cumulativeContentWidthPx.toDp(), cumulativeContentHeightPx.toDp())) {
-            // 자식 Layer — Cursor Layer 는 자체 drawInvalidationIsolation() 을 보유해 blink draw
-            //   무효화가 최근접 조상 layer (inner Box graphicsLayer) 까지 버블하지 않는다.
-            //   sub-Box 의 다른 자식 Layer 도, 같은 조상 layer 를 공유하는 content Canvas 도
-            //   재기록되지 않는다
+            // 자식 Layer (Cursor 등) 의 draw 무효화는 최근접 조상 layer (inner Box graphicsLayer)
+            //   까지 버블한다 — blink 은 이산 토글이라 반주기당 1회(초당 2회)로 한정된다.
+            //   content Canvas 는 자체 drawInvalidationIsolation() 격리 layer 를 보유해
+            //   이 버블로는 재기록되지 않는다
         }
     }
 }
@@ -682,7 +682,7 @@ Box(
 
 무효화 격리용 transform-neutral (기하 identity) compositing layer (`drawInvalidationIsolation()`) 는 INV-B (정변환 산출 권위)·INV-F (converter 금지선)·ADR-0011 (가역 Viewport 변환 계약) 의 규제 대상이 아닙니다 — 이 layer 는 어떤 정변환 인자도 인코딩하지 않으며 좌표 변환을 수행하지 않습니다. 정변환 권위는 inner Box 의 `graphicsLayer` 단일점에 그대로 남습니다.
 
-코드 대응: `presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `presentation/compose/screens/layers/CursorLayer.kt:CursorLayer`
+코드 대응: `presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ##### 6.1.1.1 center-pivot 합성 모델
 
@@ -1109,7 +1109,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 | **Bitmap cache** | §9.3 — 이미지 디코딩 비용 최소화 |
 | **LayoutEngine baseline cache** | §9.4 — line break / baseline 재계산 회피 |
 | **EphemeralPage 좌표 직접 산출** | LayoutEngine 의 paragraph cache 를 그대로 EphemeralPage contentArea 의 (0, 0) 부터 누적 — 매체별 변환 트릭 0 |
-| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas / Cursor Layer 에 compositing 전용 layer 를 부여해 caret·오버레이 draw 무효화가 다른 layer 로 전파되지 않음. graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
+| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 content Canvas 의 재기록으로는 이어지지 않음. graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
 
 본 명세는 최적화 기법의 적용 위치만 명시합니다. 구체 구현 (Compose `GraphicsLayer` / Bitmap reuse 등) 은 별도 영역.
 
@@ -1759,6 +1759,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §16.2 "경계 교차 시에만 발화" 가 텍스트 입력 중에도 실보장되는 도메인 측 근거 — 오버플로 자식 `PageId` 가 reflow 를 가로질러 안정되어 있어야 §16.2 파생값(currentPage)이 편집 무관하게 불변을 유지하고, 그 위에서 §16.5 의 소실 표시 정책이 "정당 소실"만을 다루게 된다 |
 | [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | §3.4·§6.1 의 "renderViewport 는 viewport clip 을 분배하지 않는다" 계약이 왜 유지되는지의 근거 — viewport 경계 clip 의 소유자는 Editor 합성층(§6.1.1 의 outer Box)이고, Renderer 가 거는 clip 은 §3.3 의 page-local 순차 2블록에 한정된다. 두 clip 은 좌표 공간과 소유 계층이 달라 직교하며, §3.3 이 그 2블록 기준으로 기술하는 배경 렌더 순서는 합성층 clip 과 무관하게 그대로 유지된다 |
 | [ADR-0027](/Docs/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | §6.1.1 의 content-anchored sub-Box 가 호스팅하는 Cursor Layer 의 점멸이 왜 프레임률 draw 무효화를 만들지 않는지의 근거 — caret 가시성은 연속 알파 보간이 아니라 반주기(500ms) 이산 토글로 구동되고 그 상태의 유일한 read 가 draw 람다 안이므로, 점멸이 만드는 무효화는 초당 2회로 한정되고 유휴 중 프레임 콜백을 소비하지 않는다. §10.2 의 graphicsLayer 합성 항이 노리는 "Canvas 본문 재그리기 회피" 가 유휴 상태에서도 성립하기 위한 원천 측 조건이며, §6.1.1 의 레이어 구조·좌표계 규정과 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 (가시성 상태는 정변환 인자가 아니다) |
+| [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | §6.1.1 의 content-anchored sub-Box 행·의사코드 주석과 §10.2 무효화 격리 layer 행이 왜 Cursor Layer 를 격리 소비처로 열거하지 않는지의 근거 — 무효화 격리는 소비측(content Canvas) 단독에 배치하고, 저빈도 무효화 원인측(caret blink)에는 격리를 부여하지 않은 채 ADR-0027 의 이산 토글로만 빈도를 절감한다. Cursor Layer 의 draw 무효화는 inner Box 공유 layer 로 버블하되 초당 2회로 한정되며, 그 버블이 content Canvas 의 재기록으로 이어지지 않는 것은 격리 layer 가 여전히 content Canvas 에 있기 때문이다 — ADR-0027 의 이산 토글 결정 자체와 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 |
 
 ---
 
