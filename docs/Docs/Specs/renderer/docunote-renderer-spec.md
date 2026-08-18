@@ -715,7 +715,7 @@ originFractionY     = originScreenY / paddedHeight
 |------|------|
 | target | `RenderTarget.Pdf` |
 | dpi | PDF 표준 (1pt = 1/72 inch, 12,700 EMU = 1 PDF point). EMU → point 변환은 `point = emu / 12700` |
-| clip | §3.3 의 순차 2블록 — element clip extent(page bounds)가 PDF 페이지 boundary(PageSettings.pageSize)와 자연 일치, PDF 전용 clip 없음 |
+| clip | §3.3 의 순차 2블록 — 전 매체 공통. element clip extent(page bounds)가 PDF 페이지 boundary(PageSettings.pageSize)와 자연 일치, Renderer 가 분배하는 PDF 전용 clip 없음 (합성층 viewport clip 도 경유하지 않는다 — PdfDocument 페이지 Canvas 직결) |
 | dirtyRect | null (전체 페이지 그리기) |
 | API | `android.graphics.pdf.PdfDocument` |
 
@@ -759,7 +759,7 @@ fun exportToPdf(document: Document, outputStream: OutputStream)
 | target | `RenderTarget.Thumbnail` |
 | 대상 페이지 | 첫 Page (`Document.pages.first()`) |
 | dpi | 고정 72f (`THUMBNAIL_DPI`) — page-local EMU → page-local px 변환의 스칼라. 표면(400×560)에 맞추는 fit 은 별도 layer(호출자 층위 translate/scale)가 담당 |
-| clip | §3.3 의 순차 2블록 — Thumbnail 전용 clip 없음 |
+| clip | §3.3 의 순차 2블록 — 전 매체 공통. Renderer 가 분배하는 Thumbnail 전용 clip 없음 (합성층 viewport clip 도 경유하지 않는다 — Bitmap Canvas 직결) |
 | dirtyRect | null (전체 그리기) |
 | 목표 시간 | < 100ms |
 | 출력 | Bitmap → WEBP_LOSSY q=85 → 디스크 cacheDir |
