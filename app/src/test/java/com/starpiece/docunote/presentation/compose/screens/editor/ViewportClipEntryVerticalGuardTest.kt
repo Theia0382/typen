@@ -54,6 +54,15 @@ import org.robolectric.annotation.Config
  * 판별의 1차 증거를 담당한다. 이 클래스는 결선 후에도 값이 바뀌지 않는 회귀 가드로 남는다
  * (등식이 유지되는지 감시).
  *
+ * # 재현 절차 — 이 클래스에는 적용되지 않는다
+ *
+ * 결선 가드의 표준 재현 절차("outer Box 의 `clipToBounds()` 1행 제거 → 재실행 → 실측 FAIL,
+ * `git diff -- app/src/main` 이 그 1행만")는 이 클래스에서 **성립하지 않는다** — 위 실측 한계대로
+ * 그 1행을 제거해도 두 테스트는 GREEN 을 유지한다(조상 clip 이 이미 세로를 제한한다). 결선 판별의
+ * 재현 절차는 가로 축 가드(`ViewportClipFitFloorHorizontalGuardTest`)의 KDoc 이 소유한다. 이
+ * 클래스가 검출하는 회귀는 결선 제거가 아니라 **과도 절단**(이탈하지 않은 변까지 잘림)과 clip 면
+ * 드리프트(호출자 padding 삽입 등)다.
+ *
  * @see PageNavigationGuardHarness
  */
 @RunWith(RobolectricTestRunner::class)
@@ -70,6 +79,11 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
      *
      * 클래스 KDoc "세로 축의 실측 한계" 참조 — outer Box 결선과 무관한 조상 clip 이 이미
      * 하변을 viewportRect 하변으로 제한해, 이 테스트는 결선 전에도 등식이 성립한다(회귀 감시용).
+     *
+     * 이 fixture 에서는 그와 **별개로** 하변이 담지 변이 될 수 없다 — `w1280dp-h1280dp` qualifier
+     * 아래 실측 `viewportRect.bottom` 이 root 하변(1280)과 정확히 일치해, 하변의 절단이 viewport
+     * clip 때문인지 창 경계 때문인지 구조적으로 구분되지 않는다. qualifier 나 화면 구성을 바꾸면
+     * 이 판별 지위가 달라지므로 그때 재평가한다.
      */
     @Test
     fun `진입 상태 — 하변이 viewport 를 벗어나고 교집합 등식이 성립해야 한다`() {
@@ -94,6 +108,7 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
             "전제 — 진입 상태의 하변이 viewport 를 벗어나지 못했다(fixture 결함 — 누적 높이 부족). " +
                 "실측 unclippedBottom=${unclipped.bottom}, viewportRect.bottom=${viewportRect.bottom}"
         ).that(unclipped.bottom.toDouble()).isGreaterThan(viewportRect.bottom.toDouble() + MIN_OVERFLOW_PX)
+        assertClippedAreaIsPositive(clipped)
 
         assertClipIntersectionEquation(
             label = "진입 상태(하변)",
@@ -132,6 +147,7 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
                 " 회귀 가드의 전제 붕괴). 실측 unclippedTop=${unclipped.top}, " +
                 "viewportRect.top=${viewportRect.top}"
         ).that(unclipped.top.toDouble()).isLessThan(viewportRect.top.toDouble() - MIN_OVERFLOW_PX)
+        assertClippedAreaIsPositive(clipped)
 
         assertClipIntersectionEquation(
             label = "pageJump 상태(상변)",
@@ -164,6 +180,19 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
 
         /** 이탈 전제 판별의 최소 초과량(px) — float 노이즈와 실제 이탈을 구분하는 여유. */
         private const val MIN_OVERFLOW_PX = 5.0
+
+        /**
+         * 전제 — clipped 면적이 0 보다 크다. `localBoundingBoxOf` 가 노드 미부착 등으로
+         * [Rect.Zero] 를 조기 반환하면 교집합 등식도 함께 RED 로 떨어지는데(fail-safe 방향),
+         * 그 RED 가 "clip 미결선" 인지 "측정 경로 붕괴" 인지 구분되지 않는다. 전제를 판별 등식과
+         * 분리해 두 실패 모드를 육안으로 가른다.
+         */
+        private fun assertClippedAreaIsPositive(clipped: Rect) {
+            assertWithMessage(
+                "전제 붕괴(측정 경로) — clipped 면적이 0 이다(localBoundingBoxOf 조기 반환 의심). " +
+                    "clipped=$clipped"
+            ).that(clipped.width > 0f && clipped.height > 0f).isTrue()
+        }
 
         private fun rectsWithinTolerance(a: Rect, b: Rect, tolerance: Double): Boolean {
             return kotlin.math.abs(a.left - b.left) <= tolerance &&

@@ -84,6 +84,15 @@ import org.robolectric.annotation.Config
  * 가드가 봉인하는 이탈 상태는 fit-floor(scale=[TransformState.MIN_SCALE]) 진입 상태뿐이다 —
  * 확대(pinch, scale>1) 후 가로 pan 으로 만들어지는 이탈은 2-finger 제스처를 구동할 수 없는
  * Robolectric 환경 밖의 관측 대상이다.
+ *
+ * # 재현 절차 (A·B 공통)
+ *
+ * `EditorCanvas` outer Box 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
+ * 모두 FAIL 해야 한다. 실측 FAIL 형태: A 는 담지 변만 어긋난다(`clipped.left = -175`(기대 130) /
+ * `clipped.right = 1325`(기대 1020), top=427·bottom=927 은 편차 0 — 음성 대조 유지), B 는
+ * `contains(Modifier.clipToBounds()) == false`. `git diff -- app/src/main` 이 그 1행(+import+KDoc)
+ * 만 보여야 유효한 채록이다 — 다른 변까지 어긋나거나 전제 단언이 먼저 깨지면 clip 결선이 아니라
+ * fixture 도달·측정 경로가 무너진 것이므로 유효 RED 로 계상하지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -244,6 +253,10 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
             "전제(음성 대조) — 하변이 이미 viewport 밖이다. unclippedBottom=${unclipped.bottom}, " +
                 "viewportRect.bottom=${viewportRect.bottom}"
         ).that(unclipped.bottom.toDouble()).isAtMost(viewportRect.bottom.toDouble())
+        assertWithMessage(
+            "전제 붕괴(측정 경로) — clipped 면적이 0 이다(localBoundingBoxOf 조기 반환 의심). " +
+                "clipped=$clipped"
+        ).that(clipped.width > 0f && clipped.height > 0f).isTrue()
 
         assertClipIntersectionEquation(clipped = clipped, unclipped = unclipped, viewportRect = viewportRect)
     }
@@ -252,6 +265,21 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
      * B — [EditorCanvasTestTags.VIEWPORT_BOX] modifier 체인의 `Modifier.clipToBounds()` 값 동치
      * 결선 단언. 호출자 modifier(`fillMaxSize`)가 clip 이 없으므로, 이 단언이 GREEN 이려면
      * [EditorCanvas] 내부 결선만으로 성립해야 한다.
+     *
+     * # 무엇을 봉인하는가 — 표기 형태가 아니라 값과 소유 노드
+     *
+     * 이 단언이 봉인하는 명제는 "VIEWPORT_BOX 노드의 modifier 체인에 `clip = true` + 나머지 전부
+     * 기본값인 `GraphicsLayerElement` 원소가 잔존한다" 이다. `clipToBounds()` 는
+     * `graphicsLayer(clip = true)` 의 별칭이고(Compose UI 1.7.3 바이트코드 실측: `ClipKt` 가
+     * `GraphicsLayerModifierKt.graphicsLayer` 를 clip 만 비-기본값으로 호출), `GraphicsLayerElement`
+     * 의 `equals` 는 필드별 값 비교다 — 따라서 결선을 `graphicsLayer(clip = true)` 나
+     * `clip(RectangleShape)` 로 바꿔 써도 값이 같아 이 단언은 **GREEN 을 유지한다**(표기 형태는
+     * 봉인 대상이 아니다). 반면 clip 을 inner `graphicsLayer` 호출에 접어 넣는 재작성은 소유 노드와
+     * 파라미터 조합이 모두 달라 RED 가 된다 — inner graphicsLayer 인자 삽입 금지 조건의 실효
+     * 근거는 이쪽이다.
+     *
+     * 위 별칭 관계와 `equals` 값 비교는 **Compose UI 1.7.3 전제**다. BOM 상향 시 이 단언의 의미가
+     * 유지되는지 재확인한다.
      */
     @Test
     fun `B — VIEWPORT_BOX modifier 체인에 clipToBounds 가 결선돼 있어야 한다`() {
@@ -276,6 +304,14 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
 
         /** 커스텀 페이지 — 가로 binding axis 를 강제해 fit-floor(scale=MIN_SCALE) 진입을 조성한다. */
         private const val PAGE_WIDTH_PX = 6000f
+
+        /**
+         * fixture 불변식 — `PAGE_HEIGHT_PX * MIN_SCALE < CANVAS_HEIGHT_DP` (2000·0.25 = 500 <
+         * 1146) 를 반드시 유지한다. 위반하면 상·하변까지 viewport 를 벗어나 **음성 대조가 조용히
+         * 소멸**하고("차이 변 = left·right 뿐" 판별이 무너진다), 이 클래스의 손계산 리터럴도 전부
+         * 무근거가 된다. 높이를 키우는 편집은 이 부등식을 먼저 확인한다(런타임 봉인은
+         * [assertPremises] 의 fixture 불변식 단언).
+         */
         private const val PAGE_HEIGHT_PX = 2000f
 
         /** dpi=160(mdpi, density=1.0) 기준 1px = 914_400/160 EMU. */

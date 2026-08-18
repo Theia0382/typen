@@ -594,11 +594,20 @@ fun EditorCanvas(
         modifier = modifier
             // viewport clip 면 — 캔버스 콘텐츠는 자기 viewport rect 를 넘지 않는다. viewport
             //   clip 의 소유자는 이 Editor 합성층(outer Box)이며, Renderer 는 viewport clip 을
-            //   분배하지 않는다. 형태 고정: 이 결선은 값 동치(GraphicsLayerElement equals)로
-            //   회귀 가드가 봉인한다 — graphicsLayer(clip = true) 인라인으로 재작성하면 가드가
-            //   RED 로 전환된다(의도된 성질). 기제: layout 무부작용(constraints 통과·identity
-            //   transform) + 하드웨어 RenderNode rect clip(offscreen 버퍼 아님) + hit-test 동시
-            //   게이트 — Compose UI 1.7.3 바이트코드 실측 전제, BOM 상향 시 재확인.
+            //   분배하지 않는다.
+            //   회귀 가드가 봉인하는 것은 표기 형태가 아니라 **값과 소유 노드**다 — VIEWPORT_BOX
+            //   노드의 modifier 체인에 `clip = true` + 나머지 전부 기본값인 GraphicsLayerElement
+            //   원소가 잔존하는지를 값 동치(equals — 필드별 비교)로 단언한다. `clipToBounds()` 는
+            //   `graphicsLayer(clip = true)` 의 별칭이므로(1.7.3 바이트코드 실측: ClipKt →
+            //   GraphicsLayerModifierKt.graphicsLayer, clip 만 비-기본값) 그 둘 사이의 재작성은
+            //   값이 같아 가드가 GREEN 을 유지한다. 반면 아래 inner graphicsLayer 에 `clip = true`
+            //   를 접어 넣는 재작성은 소유 노드와 파라미터 조합이 모두 달라 가드가 RED 다 —
+            //   금지 조건(inner graphicsLayer 인자 삽입 금지)의 실효 근거는 이쪽이다.
+            //   기제: layout 무부작용(constraints 통과·identity transform) + 하드웨어 RenderNode
+            //   rect clip(offscreen 버퍼 아님) + 자식 hit-test 동시 게이트 + 자기 clip 은 자기
+            //   bounds 에 무영향(`rectInParent` 의 자기 교집합 = 항등 — clipped/unclipped 분기는
+            //   자손 노드에서만 관측된다). 네 기제와 equals 동치 모두 Compose UI 1.7.3 바이트코드
+            //   실측 전제이며, BOM 상향 시 전량 재확인한다.
             .clipToBounds()
             .testTag(EditorCanvasTestTags.VIEWPORT_BOX)
             .onSizeChanged { newSize ->
@@ -1299,9 +1308,10 @@ object EditorCanvasTestTags {
      * 가 소비하는 `anchorBounds`(window 원점 재기준 + clamp/flip 판정 영역)의 실측 대응면이다.
      *
      * 이 Box 는 viewport clip 면의 소유 노드다(`.clipToBounds()`) — 단 자기 clip 은 자기 bounds 에
-     * 무영향이다(자기 크기와의 교집합 = 항등). clipped/unclipped 분기는 이 노드 자신이 아니라
-     * 자손 노드([CONTENT_ANCHOR] 등)에서만 관측된다. 248 가드의 `getUnclippedBoundsInRoot` 선택
-     * 근거는 본 clip 결선과 무관하며 그대로 유효하다.
+     * 무영향이다(자기 크기와의 교집합 = 항등, Compose UI 1.7.3 `rectInParent` 실측 전제 — BOM
+     * 상향 시 재확인). clipped/unclipped 분기는 이 노드 자신이 아니라 자손 노드([CONTENT_ANCHOR]
+     * 등)에서만 관측된다. `SelectedElementContextMenuOriginGuardTest` 의
+     * `getUnclippedBoundsInRoot` 선택 근거는 본 clip 결선과 무관하다.
      */
     const val VIEWPORT_BOX: String = "editor_canvas_viewport_box"
 }

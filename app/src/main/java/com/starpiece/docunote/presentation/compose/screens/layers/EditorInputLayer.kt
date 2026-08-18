@@ -929,7 +929,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     }
 
     // first hit — content-pixel → page-local EMU 변환.
-    //   outer Box pointerInput 좌표 = screen space (zoomed) → InputCoordinateResolver.contentPixelToPageLocalEMU
+    //   outer pointerInput Layer(이 EditorInputLayer — outer Box 직접 자식) 좌표 = screen space (zoomed)
+    //   → InputCoordinateResolver.contentPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
     //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
     //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
@@ -1523,7 +1524,8 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     }
 
     // 1. first hit — content-pixel → page-local EMU 변환.
-    //   outer Box pointerInput 좌표 = screen space (zoomed) → InputCoordinateResolver.contentPixelToPageLocalEMU
+    //   outer pointerInput Layer(이 EditorInputLayer — outer Box 직접 자식) 좌표 = screen space (zoomed)
+    //   → InputCoordinateResolver.contentPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
     //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
     //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).

@@ -130,7 +130,8 @@ class DefaultPageRenderer(
     ) {
         // 1. Background 합성 (Plain 흰색 fallback)
         // Background 는 페이지 전체 영역(그림자 포함, page 밖으로 확장)을 커버하므로
-        // 어떤 clip 보다도 먼저 그린다.
+        // Renderer 가 분배하는 어떤 clip 블록보다도 먼저 그린다 (합성층 viewport clip 은 별개 —
+        // 소유자는 Editor 합성층이며 Renderer 는 분배하지 않는다).
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
         val dpi = mediaContext.dpi
