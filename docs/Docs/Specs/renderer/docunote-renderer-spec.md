@@ -9,7 +9,7 @@
 | Status | Draft |
 | Editor | android-developer (Claude) |
 | Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트 contentArea / element page bounds) / page-by-page translate) |
-| Related Specs | [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor v0.15](/Docs/Specs/editor/docunote-editor-spec) |
+| Related Specs | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
 
 ---
 
@@ -206,7 +206,7 @@ enum class ColorSpaceHint { SRGB }
 
 ### 3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip
 
-`renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 **Renderer 가 분배하는 두 clip 블록**의 영향을 받지 않습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) — 그림자(§4.1 참조, page 밖으로 그려지는 4px 여유) 와 테두리가 이 두 clip 블록에 잘리지 않습니다.
+`renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 **Renderer 가 분배하는 두 clip 블록**의 영향을 받지 않습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) — 그림자와 테두리(§4.1 — page bounds 밖까지 확장되는 배경 합성 요소)가 이 두 clip 블록에 잘리지 않습니다.
 
 ```
 // 매체 무관 합성 본문 — PageRenderer.render (§11.2) 가 소유한다
@@ -295,6 +295,10 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 | `Dotted` | 점 격자 |
 
 배경은 항상 Page 의 (0, 0) ~ (pageSize.width, pageSize.height) 전체에 그립니다 (margins 무시 — 배경은 페이지 끝까지). `dirtyRect` 가 있는 경우 배경 ∩ dirtyRect 만 그립니다.
+
+배경 합성에는 용지 면 외에 **그림자와 테두리**가 포함됩니다. 그림자는 용지 면을 우·하로 일정 offset 만큼 밀어 채우므로 **page bounds 를 그 offset 만큼 넘어서 그려지고**, 테두리는 page 가장자리에 stroke 로 얹힙니다. offset·stroke 두께·색상 값은 코드가 단일 SSoT 이며 본 명세는 값을 중복 기재하지 않습니다. 이 "page 밖 확장" 이 §3.3 에서 Background 를 두 clip 블록보다 먼저 그리는 이유입니다.
+
+코드 대응: `presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`
 
 ### 4.2 TextFlow
 
@@ -636,7 +640,7 @@ Box(
     Box(
         modifier = Modifier
             .wrapContentSize(align = Alignment.TopStart, unbounded = true)  // 부모 outer Box 의 좁은
-            //   constraints 가 padded 를 하향 coerce 하지 않도록 override (실 코드 정합)
+            //   constraints 가 padded 를 하향 coerce 하지 않도록 override
             .requiredSize(gfx.paddedWidth.toDp(), gfx.paddedHeight.toDp())
             .graphicsLayer(
                 scaleX = gfx.scale,
@@ -1146,7 +1150,8 @@ interface RenderingPipeline {
      * RenderingPipeline 은 page 별 canvas.save() / canvas.translate(0f, pageTopContentPx) /
      * canvas.restore() 로 page 좌표계를 분리한 후 PageRenderer 로 위임한다. clip 은 §3.3 의 순차
      * 2블록(텍스트 contentArea / element page bounds)이 매체 무관 공통 적용되며 viewport 별로
-     * 분배되지 않는다. Canvas content 좌표계 안 page top 산출은 호출자
+     * 분배되지 않는다 (viewport 경계 clip 의 소유자는 Editor 합성층이다 — §3.4·§6.1.1).
+     * Canvas content 좌표계 안 page top 산출은 호출자
      * (ViewModel / Compose / ViewportCalculator) 책임, page-by-page translate 본문은 Renderer 책임.
      *
      * 입력 좌표는 content px 공간이며, content px → screen px zoom/pan 변환은 Renderer 외부의
