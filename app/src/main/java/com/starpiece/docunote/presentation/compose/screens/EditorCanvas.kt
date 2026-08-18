@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -587,6 +588,14 @@ fun EditorCanvas(
     //   수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
     Box(
         modifier = modifier
+            // viewport clip 면 — 캔버스 콘텐츠는 자기 viewport rect 를 넘지 않는다. viewport
+            //   clip 의 소유자는 이 Editor 합성층(outer Box)이며, Renderer 는 viewport clip 을
+            //   분배하지 않는다. 형태 고정: 이 결선은 값 동치(GraphicsLayerElement equals)로
+            //   회귀 가드가 봉인한다 — graphicsLayer(clip = true) 인라인으로 재작성하면 가드가
+            //   RED 로 전환된다(의도된 성질). 기제: layout 무부작용(constraints 통과·identity
+            //   transform) + 하드웨어 RenderNode rect clip(offscreen 버퍼 아님) + hit-test 동시
+            //   게이트 — Compose UI 1.7.3 바이트코드 실측 전제, BOM 상향 시 재확인.
+            .clipToBounds()
             .testTag(EditorCanvasTestTags.VIEWPORT_BOX)
             .onSizeChanged { newSize ->
                 viewportSize = newSize
