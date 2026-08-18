@@ -180,16 +180,6 @@ internal fun drawShapeLayerContent(
                 style = liveShapeState.style
             )
         }
-
-        if (BuildConfig.DEBUG) {
-            Log.v(
-                "ShapeLayer",
-                "Rendered liveShape: ${liveShapeState.shapeType} " +
-                        "(start=${liveShapeState.start}, end=${liveShapeState.end}, " +
-                        "transform: scale=${transformState.scale}, " +
-                        "offset=${transformState.offsetX},${transformState.offsetY})"
-            )
-        }
     }
 
     // 2. 선택된 도형의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
@@ -221,15 +211,6 @@ internal fun drawShapeLayerContent(
             }
             shapeRenderer.renderHandles(canvas, selectedShapeElement)
             canvas.restore()
-        }
-
-        if (BuildConfig.DEBUG) {
-            Log.v(
-                "ShapeLayer",
-                "Rendered handles for: ${selectedShapeElement.id} " +
-                        "(type=${selectedShapeElement.shapeType}, " +
-                        "ephemeralBody=$shapeEphemeralActive, pageTop=$ownerPageTopContentPx)"
-            )
         }
     }
 }

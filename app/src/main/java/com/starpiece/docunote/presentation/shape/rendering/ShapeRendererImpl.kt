@@ -3,9 +3,7 @@ package com.starpiece.docunote.presentation.shape.rendering
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.util.Log
 import android.util.LruCache
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -99,8 +97,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
 
 
     companion object {
-        private const val TAG = "ShapeRendererImpl"
-
         /**
          * Path 캐시 최대 크기
          *
@@ -270,7 +266,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      */
     fun renderShapeElement(canvas: Canvas, element: ShapeElement) {
         if (!element.geometry.validate(element.shapeType)) {
-            Log.w(TAG, "renderShapeElement: invalid geometry for ${element.shapeType}, id=${element.id}")
             return
         }
 
@@ -300,10 +295,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             if (element.shapeType == ShapeType.ARROW) {
                 renderArrowHead(canvas, element)
             }
-        }
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderShapeElement: type=${element.shapeType}, id=${element.id}")
         }
     }
 
@@ -506,7 +497,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             else -> element.geometry.normalizedVertices()
         }
         if (verts.size < 2) {
-            Log.w(TAG, "createPathForElement: insufficient vertices for ${element.shapeType}")
             return Path()
         }
         return createPathForType(element.shapeType, verts[0], verts[1])
@@ -576,7 +566,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      */
     private fun createPolygonPath(vertices: List<PointEMU>): Path {
         if (vertices.size < 3) {
-            Log.w(TAG, "createPolygonPath: need at least 3 vertices, got ${vertices.size}")
             return Path()
         }
 

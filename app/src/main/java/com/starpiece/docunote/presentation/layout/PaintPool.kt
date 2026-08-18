@@ -114,17 +114,6 @@ class PaintPool(
         override fun sizeOf(key: TypefaceKey, value: Typeface): Int {
             return 1  // 각 항목을 1로 계산
         }
-
-        override fun entryRemoved(
-            evicted: Boolean,
-            key: TypefaceKey,
-            oldValue: Typeface,
-            newValue: Typeface?
-        ) {
-            if (evicted) {
-                android.util.Log.d(TAG, "Typeface cache: Evicted $key")
-            }
-        }
     }
 
     /**
@@ -144,17 +133,6 @@ class PaintPool(
     private val fontMetricCache = object : LruCache<FontMetricKey, CachedFontMetrics>(maxFontMetricCache) {
         override fun sizeOf(key: FontMetricKey, value: CachedFontMetrics): Int {
             return 1  // 각 항목을 1로 계산
-        }
-
-        override fun entryRemoved(
-            evicted: Boolean,
-            key: FontMetricKey,
-            oldValue: CachedFontMetrics,
-            newValue: CachedFontMetrics?
-        ) {
-            if (evicted) {
-                android.util.Log.d(TAG, "FontMetric cache: Evicted $key")
-            }
         }
     }
 
@@ -300,8 +278,6 @@ class PaintPool(
         // 캐시에 저장
         typefaceCache.put(key, typeface)
 
-        android.util.Log.d(TAG, "Typeface created via FontResolver and cached: $key")
-
         return typeface
     }
 
@@ -421,10 +397,6 @@ class PaintPool(
         val cachedMetrics = CachedFontMetrics.from(metrics)
         fontMetricCache.put(key, cachedMetrics)
 
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "FontMetric created and cached: $key")
-        }
-
         return metrics
     }
 
@@ -467,37 +439,6 @@ class PaintPool(
     }
 
     /**
-     * 통계 로깅
-     *
-     * 현재 PaintPool 통계를 로그로 출력합니다.
-     * 성능 모니터링 및 디버깅용.
-     *
-     * 출력 내용:
-     * - Paint 풀 크기 및 획득 횟수
-     * - Typeface 캐시 크기 및 히트율
-     * - FontMetric 캐시 크기 및 히트율
-     * - 캐시 히트/미스 횟수
-     */
-    fun logStatistics() {
-        val stats = getStatistics()
-        android.util.Log.d(TAG, """
-            === PaintPool Statistics ===
-            Paint Pool: ${stats.poolSize} objects, ${stats.acquireCount} acquisitions
-            Typeface Cache: ${stats.cacheSize}/${stats.maxCacheSize} entries
-            Typeface Cache Hit Rate: ${(stats.cacheHitRate * 100).toInt()}%
-            Typeface Cache Hits: ${stats.typefaceCacheHits}
-            Typeface Cache Misses: ${stats.typefaceCacheMisses}
-            Typeface Created: ${stats.typefaceCreationCount}
-            FontMetric Cache: ${stats.fontMetricCacheSize}/${stats.maxFontMetricCacheSize} entries
-            FontMetric Cache Hit Rate: ${(stats.fontMetricCacheHitRate * 100).toInt()}%
-            FontMetric Cache Hits: ${stats.fontMetricCacheHits}
-            FontMetric Cache Misses: ${stats.fontMetricCacheMisses}
-            FontMetric Created: ${stats.fontMetricCacheCreations}
-            ===========================
-        """.trimIndent())
-    }
-
-    /**
      * 캐시 초기화
      *
      * Typeface 캐시와 FontMetric 캐시를 모두 제거합니다.
@@ -506,7 +447,6 @@ class PaintPool(
     fun clearCache() {
         typefaceCache.evictAll()
         fontMetricCache.evictAll()
-        android.util.Log.d(TAG, "Typeface and FontMetric cache cleared")
     }
 
     /**
@@ -524,7 +464,6 @@ class PaintPool(
         fontMetricCacheHits = 0
         fontMetricCacheMisses = 0
         fontMetricCacheCreations = 0
-        android.util.Log.d(TAG, "PaintPool cleaned up")
     }
 }
 

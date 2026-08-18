@@ -196,14 +196,5 @@ internal fun drawImageLayerContent(
             }
             canvas.restore()
         }
-
-        if (BuildConfig.DEBUG) {
-            Log.v(
-                "ImageLayer",
-                "Rendered handles for: ${selectedImageElement.id} " +
-                        "(bounds=${selectedImageElement.bounds}, " +
-                        "ephemeralBody=$imageEphemeralActive, pageTop=$ownerPageTopContentPx)"
-            )
-        }
     }
 }
