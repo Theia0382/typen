@@ -1,16 +1,13 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -19,6 +16,12 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.PageViewport
+import kotlinx.coroutines.delay
+
+/**
+ * caret blink 의 반주기(ms) — 1000ms 주기(플랫폼 표준 하드 점멸)의 절반.
+ */
+private const val CARET_BLINK_HALF_PERIOD_MS = 500L
 
 /**
  * Caret (text cursor) Layer Composable.
@@ -26,8 +29,9 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * # 책임 (caret 표시)
  *
  * [com.starpiece.docunote.presentation.input.InputMode.TextInput] 활성 시
- * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
- * sibling, [TapToMoveCursorLayer] 와 sibling) 에 placement 되어 다음을 책임진다:
+ * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 content-anchored
+ * sub-Box(`EditorCanvasTestTags.CONTENT_ANCHOR`) 안 자식(다른 시각 Layer 와 sibling)으로
+ * placement 되어 다음을 책임진다:
  *
  * 1. **caret 위치 산출** ([LayoutEngine.resolveCaretPosition]) — default body fallback `null`
  *    정책 + LayoutEngineImpl override 본문. 입력 [cursor] 의 paragraphId / charOffset 을
@@ -35,10 +39,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *    (display PageId + Page-local EMU rect + baseline) 으로 매핑.
  * 2. **page-local EMU → content space pixel 변환** — [PageViewport.pageTopContentPx] 누적 +
  *    [PositionCalculator.documentToScreenRect] 위임.
- *    본 Layer 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안
- *    자식 (Canvas / 다른 Layer 와 sibling) 으로 placement 되어 layout-local = content space 가
- *    정합한다 (graphicsLayer 합성은 안 Canvas 에만 적용되므로 본 Layer 의 native 좌표는
- *    unzoomed content space).
+ *    본 Layer 는 sub-Box 의 자식으로 placement 되어 layout-local = content space 가 정합한다.
  *
  *    좌표 변환은 [PositionCalculator.documentToScreenRect] 에 위임한다 (SSoT 단일화). caret 의
  *    left/top/bottom 변환은 `documentToScreenRect(caretRect)` 단일 호출로 산출한다 ([RectPx]
@@ -49,14 +50,14 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *    본 변환의 SSoT 다. 안 Canvas 의 page-by-page translate 와 동일 누적 정책으로 caret 의
  *    Y 좌표가 정확한 page 의 위치에 그려진다.
  *
- *    **graphicsLayer 정책** — 본 Layer 는 안 Canvas 와 sibling 으로 EditorCanvas Box 안에 직접
- *    placement 되며, [androidx.compose.ui.graphics.graphicsLayer] 는 안 Canvas 에만 적용된다.
- *    따라서 본 Layer 의 좌표 영역은 unzoomed 다 — visual zoom 합성이 본 Layer 까지 확장되면
- *    graphicsLayer / 좌표 변환 path 가 추가될 예정이다.
+ *    **graphicsLayer 정책** — sub-Box 는 EditorCanvas 의 graphicsLayer(zoom + pan) 가 적용된 inner
+ *    Box 의 자식이다 (안 Canvas 와 sibling). 본 Layer 는 그 sub-Box 의 자식이므로 zoom 합성 영역
+ *    **안**에 위치한다 — pinch zoom / pan 시 caret 도 page 를 따라간다(graphicsLayer transform
+ *    이 이미 적용된 좌표계).
  *
  * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 1px wide vertical line 표시.
- *    blink 애니메이션은 [rememberInfiniteTransition] + [animateFloat] alpha (500ms cycle,
- *    단순 alpha 0 ↔ 1 toggle).
+ *    blink 는 [LaunchedEffect] + `delay` 루프의 이산 토글이다(1000ms 주기 = 500ms 반주기, 플랫폼
+ *    표준 하드 점멸 — solid ↔ 미표시 boolean toggle, alpha 보간 없음).
  * 4. **invalid state 시 표시 0** (null fallback) — 다음 케이스에서 caret
  *    표시 0 (return early):
  *    - [resolveCaretPosition] null 반환 (paragraph 미발견 / displayPage 식별 실패 /
@@ -66,7 +67,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *
  * # KISS 정책
  *
- * 본 Layer 는 **단순 1px vertical line + alpha blink** 에 한정된다. 다음은 현재 미지원이다:
+ * 본 Layer 는 **단순 1px vertical line + 이산 blink 토글** 에 한정된다. 다음은 현재 미지원이다:
  * - 빈 paragraph 시각적 피드백 (paragraph height 가 line height 보다 작은 경우 fallback rect)
  * - bidi text caret 방향 표시 (LTR / RTL caret bias)
  * - composing text caret style (한글 IME)
@@ -96,7 +97,6 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
- * @see TapToMoveCursorLayer
  * @see LayoutEngine.resolveCaretPosition
  * @see PositionCalculator.documentToScreenRect
  * @see com.starpiece.docunote.domain.layout.model.CaretPosition
@@ -147,25 +147,26 @@ fun CursorLayer(
     val caretTopPx = screenRect.top + pageViewport.pageTopContentPx
     val caretBottomPx = screenRect.bottom + pageViewport.pageTopContentPx
 
-    // Step 4 — blink 애니메이션 (KISS 정합 — 단순 alpha 0 ↔ 1, 500ms cycle).
-    //   rememberInfiniteTransition 의 alpha 0..1 oscillation. Reverse 로 1 → 0 → 1 자연 toggle.
-    val infiniteTransition = rememberInfiniteTransition(label = "CursorLayer.blink")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "CursorLayer.alpha"
-    )
+    // Step 4 — blink 구동 (이산 토글 — 플랫폼 표준 하드 점멸, 1000ms 주기 = 500ms 반주기).
+    //   cursor 변경(타이핑·이동) 시 LaunchedEffect 취소·재기동이 곧 "즉시 solid 후 재점멸" 리셋이다.
+    //   delay 루프는 vsync 프레임 콜백을 소비하지 않는다 — 유휴 프레임 콜백 0.
+    var caretVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(cursor) {
+        caretVisible = true
+        while (true) {
+            delay(CARET_BLINK_HALF_PERIOD_MS)
+            caretVisible = !caretVisible
+        }
+    }
 
     // Step 5 — Compose Canvas + drawLine 으로 1px vertical caret 표시.
-    //   strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
+    //   caretVisible 은 draw 람다 안에서만 read — 무효화가 draw-only 로 국한된다(composition
+    //   재실행 유발 0). strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
     //   color = Color.Black (theme 무관 단순 본문 — MaterialTheme.colorScheme.onSurface 등으로 격상 예정).
     Canvas(modifier = modifier.fillMaxSize()) {
+        if (!caretVisible) return@Canvas
         drawLine(
-            color = Color.Black.copy(alpha = alpha),
+            color = Color.Black,
             start = Offset(caretLeftPx, caretTopPx),
             end = Offset(caretLeftPx, caretBottomPx),
             strokeWidth = 2f
