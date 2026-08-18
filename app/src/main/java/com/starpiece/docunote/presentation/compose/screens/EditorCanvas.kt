@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -83,8 +84,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
  *
- * 1. **outer Box (viewport) — viewport pixel size SSoT.** 외곽 [Box] 는 `.onSizeChanged` 로
- *    viewport pixel size 를 측정한다. pan / zoom gesture 흡수는 outer Box 가 보유하지 않는다 —
+ * 1. **outer Box (viewport) — viewport pixel size SSoT + viewport clip 면.** 외곽 [Box] 는
+ *    `.onSizeChanged` 로 viewport pixel size 를 측정하고, `.clipToBounds()` 로 viewport clip 면을
+ *    소유한다 — 캔버스 콘텐츠는 이 viewport rect 를 넘어 렌더되지 않는다. pan / zoom gesture 흡수는
+ *    outer Box 가 보유하지 않는다 —
  *    viewport 변형은 단일 [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch
  *    zoom + pan)으로 수집해 `onViewportTransform` 콜백으로 본 Composable 의 [TransformState] 를
  *    갱신한다. page scroll 은 [TransformState] (zoom + pan) 단독 SSoT — `verticalScroll` 등 경쟁
@@ -142,8 +145,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    결과를 `onViewportTransform` 콜백으로 받아 본 Composable 의 [TransformState] 를 갱신하고
  *    동시에 사용자 조작 가드(`userHasTransformed = true`)를 set 한다(gesture write 단일 합류점 —
  *    이후 split-view 재measure 시 center 재적용 차단). constrainTransform invariant: scale clamp
- *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
- *    (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
+ *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + 축별 pan boundary clamp — 단일 구간이 아니라 축마다
+ *    2-regime 분기다: X 축은 `contentWidthPx < visibleWidthPx` 이면 중앙 고정, 아니면 forward
+ *    모델 역유도 pan 범위로 clamp. Y 축은 `cumulativeContentHeightPx < viewportHeightPx` (scale
+ *    무관 판정)이면 첫 페이지 세로 중앙 고정, 아니면 동형 pan 범위로 clamp. 상세 산식은
+ *    [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *
  * 7. **InputMode 별 시각 Layer 분기 + always-on placement.** sub-Box 안 시각 Layer:
  *
@@ -172,9 +178,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * [TransformState.IDENTITY] (zoom = 1.0 / offset = 0) 가 초기값. scale invariant
  * ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0) 는 [TransformState.init]
- * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망. pan boundary clamp =
- * `[-visibleSize, max(-visibleSize, contentSize)]` (visibleSize = [TransformState.visibleSize] =
- * viewportSize / scale).
+ * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망. pan boundary clamp 은 축별 2-regime
+ * 분기다 (visibleSize = [TransformState.visibleSize] = viewportSize / scale) — 상세는 위 6항 참조.
  *
  * # Acceptance Criteria — gesture 처리 표
  *
@@ -194,7 +199,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * | 영역 | 좌표 의미 |
  * |------|----------|
- * | outer Box | viewport pixel size (screen space) |
+ * | outer Box | viewport pixel size (screen space) + viewport clip 면 |
  * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
  * | inner Box graphicsLayer translation | `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — content origin (= padded 안 (visibleW, visibleH)) 이 viewport (0, 0) 정합 (offsetX/Y = 0 시점) |
  * | 안 Canvas drawIntoCanvas | nativeCanvas.translate(visibleW, visibleH) 적용 후 drawing origin = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합 |
@@ -403,7 +408,7 @@ fun EditorCanvas(
     // TransformState — zoom/pan 흡수 SSoT. [TransformState.IDENTITY] 초기. awaitEachGesture
     //   body 의 1-finger Touch panning + 2-finger pinch zoom + pan 의 매 step 직후
     //   viewportCalculator.constrainTransform 로 invariant (scale clamp [MIN_SCALE, MAX_SCALE] +
-    //   pan boundary clamp `[-visibleSize, max(-visibleSize, contentSize)]`) 보장.
+    //   축별 2-regime pan boundary clamp — 상세는 클래스 KDoc 6항 참조) 보장.
     var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
@@ -581,12 +586,29 @@ fun EditorCanvas(
         onPageJumpHandled()
     }
 
-    // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged).
-    //   pan / zoom gesture 흡수는 outer Box 가 더 이상 보유하지 않는다 — viewport 변형은 단일
-    //   [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch zoom + pan)으로
-    //   수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
+    // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면
+    //   (.clipToBounds()). pan / zoom gesture 흡수는 outer Box 가 보유하지 않는다 — viewport
+    //   변형은 단일 [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch zoom +
+    //   pan)으로 수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
     Box(
         modifier = modifier
+            // viewport clip 면 — 캔버스 콘텐츠는 자기 viewport rect 를 넘지 않는다. viewport
+            //   clip 의 소유자는 이 Editor 합성층(outer Box)이며, Renderer 는 viewport clip 을
+            //   분배하지 않는다.
+            //   회귀 가드가 봉인하는 것은 표기 형태가 아니라 **값과 소유 노드**다 — VIEWPORT_BOX
+            //   노드의 modifier 체인에 `clip = true` + 나머지 전부 기본값인 GraphicsLayerElement
+            //   원소가 잔존하는지를 값 동치(equals — 필드별 비교)로 단언한다. `clipToBounds()` 는
+            //   `graphicsLayer(clip = true)` 의 별칭이므로(1.7.3 바이트코드 실측: ClipKt →
+            //   GraphicsLayerModifierKt.graphicsLayer, clip 만 비-기본값) 그 둘 사이의 재작성은
+            //   값이 같아 가드가 GREEN 을 유지한다. 반면 아래 inner graphicsLayer 에 `clip = true`
+            //   를 접어 넣는 재작성은 소유 노드와 파라미터 조합이 모두 달라 가드가 RED 다 —
+            //   금지 조건(inner graphicsLayer 인자 삽입 금지)의 실효 근거는 이쪽이다.
+            //   기제: layout 무부작용(constraints 통과·identity transform) + 하드웨어 RenderNode
+            //   rect clip(offscreen 버퍼 아님) + 자식 hit-test 동시 게이트 + 자기 clip 은 자기
+            //   bounds 에 무영향(`rectInParent` 의 자기 교집합 = 항등 — clipped/unclipped 분기는
+            //   자손 노드에서만 관측된다). 네 기제와 equals 동치 모두 Compose UI 1.7.3 바이트코드
+            //   실측 전제이며, BOM 상향 시 전량 재확인한다.
+            .clipToBounds()
             .testTag(EditorCanvasTestTags.VIEWPORT_BOX)
             .onSizeChanged { newSize ->
                 viewportSize = newSize
@@ -1284,6 +1306,12 @@ object EditorCanvasTestTags {
      * element context menu [androidx.compose.ui.window.Popup] 을 emit 한 직접 부모이며, 그
      * `boundsInRoot` 가 곧 [com.starpiece.docunote.presentation.compose.screens.components.AnchorPositionProvider]
      * 가 소비하는 `anchorBounds`(window 원점 재기준 + clamp/flip 판정 영역)의 실측 대응면이다.
+     *
+     * 이 Box 는 viewport clip 면의 소유 노드다(`.clipToBounds()`) — 단 자기 clip 은 자기 bounds 에
+     * 무영향이다(자기 크기와의 교집합 = 항등, Compose UI 1.7.3 `rectInParent` 실측 전제 — BOM
+     * 상향 시 재확인). clipped/unclipped 분기는 이 노드 자신이 아니라 자손 노드([CONTENT_ANCHOR]
+     * 등)에서만 관측된다. `SelectedElementContextMenuOriginGuardTest` 의
+     * `getUnclippedBoundsInRoot` 선택 근거는 본 clip 결선과 무관하다.
      */
     const val VIEWPORT_BOX: String = "editor_canvas_viewport_box"
 }
