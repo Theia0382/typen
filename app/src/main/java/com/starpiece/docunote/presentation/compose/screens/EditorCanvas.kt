@@ -587,9 +587,9 @@ fun EditorCanvas(
     }
 
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면
-    //   (.clipToBounds()). pan / zoom gesture 흡수는 outer Box 가 더 이상 보유하지 않는다 — viewport 변형은 단일
-    //   [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch zoom + pan)으로
-    //   수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
+    //   (.clipToBounds()). pan / zoom gesture 흡수는 outer Box 가 보유하지 않는다 — viewport
+    //   변형은 단일 [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch zoom +
+    //   pan)으로 수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
     Box(
         modifier = modifier
             // viewport clip 면 — 캔버스 콘텐츠는 자기 viewport rect 를 넘지 않는다. viewport
