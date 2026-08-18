@@ -41,7 +41,7 @@ Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Do
 
 - Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
-- Editor 사용자 입력 → 모델 변경 — [Editor v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13)
+- Editor 사용자 입력 → 모델 변경 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
 - `.dnote` 직렬화 형식
 - Library 모듈 (Index / Thumbnail 캐시 자체)
 - PdfExporter 구현 / SAF 통합 (Renderer 와의 협력만 명시, §12.2)
@@ -80,7 +80,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 
 - [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의. `CoordinateSystem` (EMU 상수·스칼라 변환), `TransformState` (zoom/pan 가역 변환) 의 Domain Layer 위치
 - [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미. page-local EMU / TextBlock-local EMU 좌표 공간 정의 (변환은 호출자 위임)
-- [Editor v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
+- [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
 
 ### 1.5 좌표계 / 단위 (좌표 공간 5단계 체인)
 
@@ -206,13 +206,14 @@ enum class ColorSpaceHint { SRGB }
 
 ### 3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip
 
-`renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 어떤 clip 의 영향도 받지 않습니다 — 그림자(§4.1 참조, page 밖으로 그려지는 4px 여유) 와 테두리가 clip 에 잘리지 않습니다.
+`renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 **Renderer 가 분배하는 두 clip 블록**의 영향을 받지 않습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) — 그림자(§4.1 참조, page 밖으로 그려지는 4px 여유) 와 테두리가 이 두 clip 블록에 잘리지 않습니다.
 
 ```
 // 매체 무관 합성 본문 — PageRenderer.render (§11.2) 가 소유한다
 fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: RenderMediaContext,
                skipElementIds: Set<ElementId> = emptySet())
-    // 1. Background 합성 — 두 clip 블록보다 선행 (그림자·테두리가 clip 밖까지 그려짐)
+    // 1. Background 합성 — 두 clip 블록보다 선행 (그림자·테두리가 Renderer 의 두 clip 블록 밖까지
+    //    그려짐 — viewport clip 은 별개, 소유자는 Editor 합성층)
     backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
     val contentAreaClip = toMediaRect(layoutEngine.computeContentArea(page.pageSettings), mediaContext)
@@ -262,7 +263,7 @@ EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixe
 
 ### 3.4 viewport 합성 (renderViewport)
 
-`renderViewport` 는 가시 영역 안 Page 만 그리는 Screen 매체 최적화 진입점입니다. 입력은 `List<PageViewport>` (§11.8) — 각 항목이 Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합합니다. RenderingPipeline 은 page 별 `canvas.save()` / `canvas.translate(0f, pageTopContentPx)` / `canvas.restore()` 로 page 좌표계를 분리한 후 PageRenderer 로 위임합니다 (좌표 변환 책임의 분배 — Canvas content 좌표계 안 page top 산출은 호출자 / ViewportCalculator 책임, page-by-page translate 본문은 Renderer 책임). clip 은 §3.3 이 규정하는 순차 2블록(텍스트 contentArea / element page bounds) 이 매체 무관 공통으로 적용되며, `renderViewport` 는 별도 viewport clip 을 분배하지 않습니다.
+`renderViewport` 는 가시 영역 안 Page 만 그리는 Screen 매체 최적화 진입점입니다. 입력은 `List<PageViewport>` (§11.8) — 각 항목이 Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합합니다. RenderingPipeline 은 page 별 `canvas.save()` / `canvas.translate(0f, pageTopContentPx)` / `canvas.restore()` 로 page 좌표계를 분리한 후 PageRenderer 로 위임합니다 (좌표 변환 책임의 분배 — Canvas content 좌표계 안 page top 산출은 호출자 / ViewportCalculator 책임, page-by-page translate 본문은 Renderer 책임). clip 은 §3.3 이 규정하는 순차 2블록(텍스트 contentArea / element page bounds) 이 매체 무관 공통으로 적용되며, `renderViewport` 는 viewport clip 을 분배하지 않습니다 (viewport clip 의 소유자는 Editor 합성층 — outer Box `clipToBounds()`, §6.1.1).
 
 ```
 fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageViewport>, mediaContext: RenderMediaContext)
@@ -386,7 +387,7 @@ fun renderPageElement(canvas: Canvas, element: PageElement, mediaContext: Render
 - 같은 zOrder 의 안정 tiebreaker: list 순서 (Kotlin `sortedBy` 가 stable sort)
 - EphemeralPage 의 overlays 는 항상 emptyList (Domain Model 의 I-EP1) 이므로 EphemeralPage 의 overlay 합성 결과는 항상 empty
 
-overlay element 의 `bounds` 는 page-local EMU 좌표입니다. element 좌표 자체(이동 offset / 리사이즈 / 회전 / Shape geometry 정점)는 Presentation·Application Layer 가 산출하여 완성된 element 로 Editor 에 전달하며, Editor (Domain Layer) 는 element 좌표를 해석하지 않습니다 ([Editor v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) §5.5). Renderer 는 그 완성 element 의 page-local EMU 좌표를 §8.5 체인을 따라 매체 px / screen px 로 변환·합성합니다 (§8.6 과의 직교 분담은 §8.6 말미 참조).
+overlay element 의 `bounds` 는 page-local EMU 좌표입니다. element 좌표 자체(이동 offset / 리사이즈 / 회전 / Shape geometry 정점)는 Presentation·Application Layer 가 산출하여 완성된 element 로 Editor 에 전달하며, Editor (Domain Layer) 는 element 좌표를 해석하지 않습니다 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §5.5). Renderer 는 그 완성 element 의 page-local EMU 좌표를 §8.5 체인을 따라 매체 px / screen px 로 변환·합성합니다 (§8.6 과의 직교 분담은 §8.6 말미 참조).
 
 ---
 
@@ -588,7 +589,7 @@ object LinePaintConfigurator {
 |------|------|
 | target | `RenderTarget.Screen` |
 | dpi | 디바이스 density (xhdpi / xxhdpi / xxxhdpi 등) |
-| clip | §3.3 의 순차 2블록(텍스트 contentArea / element page bounds) — 전 매체 공통, Screen 전용 clip 없음 |
+| clip | §3.3 의 순차 2블록(텍스트 contentArea / element page bounds) — 전 매체 공통, Renderer 가 분배하는 Screen 전용 clip 없음 (viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) |
 | dirtyRect | 변경 영역 — Compose recomposition / Editor mutation 결과 |
 | 목표 frame time | < 8.3ms (120Hz) |
 
@@ -600,7 +601,7 @@ object LinePaintConfigurator {
 
 | 레이어 | 책임 | 좌표계 |
 |--------|------|--------|
-| **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), pointer gesture 흡수 (`pointerInput` modifier — body 의 `awaitEachGesture` 로 1-finger pan / 2-finger pinch zoom+pan). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
+| **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
 | **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합 | content px (zoom 무관) |
 | **content-anchored sub-Box** | Cursor / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합 | content px (zoom 무관) |
@@ -615,11 +616,11 @@ val viewportPages: List<PageViewport> = viewportCalculator.getPageViewports(
     viewportSize = viewportSize
 )
 
-// outer Box (viewport) — screen space, gesture 흡수 + viewport size 측정
+// outer Box (viewport) — screen space, viewport clip + viewport size 측정
 Box(
     modifier = modifier
+        .clipToBounds()  // viewport clip 면 — 콘텐츠는 viewport rect 를 넘지 않는다
         .onSizeChanged { viewportSize = it }
-        .pointerInput(Unit) { awaitEachGesture { /* 1-finger pan / 2-finger pinch zoom+pan → TransformState 갱신 */ } }
 ) {
     // graphicsLayer 인자는 TransformState 가 도출 (§8.6 INV-B) — EditorCanvas 가 산식 재구현하지 않음.
     // visibleW/H = viewport / scale 보조량은 visibleSize 단일 산출점을 경유한다 (§8.6 INV-C).
@@ -634,6 +635,8 @@ Box(
     // inner Box (graphicsLayer) — content px → screen px 변환 GPU 합성
     Box(
         modifier = Modifier
+            .wrapContentSize(align = Alignment.TopStart, unbounded = true)  // 부모 outer Box 의 좁은
+            //   constraints 가 padded 를 하향 coerce 하지 않도록 override (실 코드 정합)
             .requiredSize(gfx.paddedWidth.toDp(), gfx.paddedHeight.toDp())
             .graphicsLayer(
                 scaleX = gfx.scale,
@@ -975,7 +978,7 @@ screen → content → screen
 
 #### 8.6.4 editor-spec §5.5 와의 직교 분담
 
-[Editor v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) §5.5 는 "element 좌표 산술 (이동 offset / 리사이즈 종횡비 / 회전 역보정 / Shape geometry 정점 / style 교체) 은 Presentation·Application Layer 책임이며, Editor (Domain Layer) 는 element 좌표를 해석하지 않는다" 를 규정한다. 본 명세 §8.4 / §8.5 / §8.6 은 "그 완성된 element 의 page-local EMU 좌표를 누가 (Presentation) 어떻게 (`CoordinateSystem` / `TransformState`) 매체 px / screen px 로 변환·합성하나" 를 규정한다. 두 계약은 **직교 분담** 이다 (모순 0):
+[Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §5.5 는 "element 좌표 산술 (이동 offset / 리사이즈 종횡비 / 회전 역보정 / Shape geometry 정점 / style 교체) 은 Presentation·Application Layer 책임이며, Editor (Domain Layer) 는 element 좌표를 해석하지 않는다" 를 규정한다. 본 명세 §8.4 / §8.5 / §8.6 은 "그 완성된 element 의 page-local EMU 좌표를 누가 (Presentation) 어떻게 (`CoordinateSystem` / `TransformState`) 매체 px / screen px 로 변환·합성하나" 를 규정한다. 두 계약은 **직교 분담** 이다 (모순 0):
 
 - editor-spec §5.5 = **"Domain 은 좌표를 해석하지 않는다"** (Editor 는 완성 EMU element 를 id 매칭 swap).
 - renderer-spec §8.x = **"그 EMU 좌표를 Presentation 이 5 공간 체인 (§8.5) 으로 변환·합성한다"**.
@@ -1528,7 +1531,7 @@ fun EditorCanvas(
         dpi = dpi,
     )
 
-    // outer Box (viewport, gesture) → inner Box (graphicsLayer) → content Canvas + sub-Box.
+    // outer Box (viewport size 측정 + viewport clip) → inner Box (graphicsLayer) → content Canvas + sub-Box.
     // graphicsLayer 인자는 TransformState.graphicsLayerSpec 가 도출 (§8.6 INV-B),
     // TransformOrigin = (originFractionX, originFractionY) center-pivot (INV-D). 합성 구조 상세는 §6.1.1.
 }
@@ -1540,7 +1543,7 @@ fun EditorCanvas(
 
 | 레이어 | 책임 | 좌표계 |
 |--------|------|--------|
-| **outer Box (viewport)** | gesture (1-finger pan / 2-finger pinch zoom+pan) / viewport size 측정 | screen px (viewport 좌표) |
+| **outer Box (viewport)** | viewport size 측정 / viewport clip (`clipToBounds()`) | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | content px → screen px zoom/pan 변환 GPU 합성 (TransformState 도출 인자, §8.6) | content px → screen px |
 | **content Canvas** | Document content 출력. RenderingPipeline 이 page 별 `canvas.translate(0f, pageTopContentPx)` 로 좌표계 분리 | content px (zoom 무관 — §8.5) |
 
@@ -1627,7 +1630,7 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 동적 알고리즘**: Layout / Reflow / Promotion atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의 (좌표 변환은 본 명세 §8.4 / §8.6 에 위임) — [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
-- **Editor 사용자 입력 처리**: 격상 트리거 detection / Backspace 영향 범위 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§8.6.4 와 직교 분담) — [Editor v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13)
+- **Editor 사용자 입력 처리**: 격상 트리거 detection / Backspace 영향 범위 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§8.6.4 와 직교 분담) — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
 - **UI Layer 조립 통합 뷰**: EditorCanvas 가 ViewportCalculator + RenderingPipeline + graphicsLayer + EditorInputLayer 를 어떤 순서로 조립·배치하는지의 통합 뷰 — UI Layer HLD. 좌표·변환 계약 본문 (§8.5 / §8.6) 은 본 명세 영역이며, HLD 는 이를 재정의하지 않고 참조한다.
 - **`.dnote` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.dnote v2.7](/Docs/Specs/dnote/dnote-format-spec)
 - **Library 모듈**: Index / Thumbnail cache 운용 / Document CRUD (Renderer 와의 협력만 §12.3 에 명시)
@@ -1666,7 +1669,7 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 
 - [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant. `CoordinateSystem` / `TransformState` Domain Layer 위치
 - [LayoutEngine Specification v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의
-- [Editor Specification v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) — 사용자 입력 → 모델 변경 / 격상 트리거 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§5.5, 본 명세 §8.6.4 와 직교 분담)
+- [Editor Specification](/Docs/Specs/editor/docunote-editor-spec) — 사용자 입력 → 모델 변경 / 격상 트리거 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§5.5, 본 명세 §8.6.4 와 직교 분담)
 - [.dnote Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec) — ZIP container / manifest.json / document.json / media/
 
 ---
