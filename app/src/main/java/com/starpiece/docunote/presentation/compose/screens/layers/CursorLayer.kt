@@ -57,9 +57,19 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *    **안**에 위치한다 — pinch zoom / pan 시 caret 도 page 를 따라간다(graphicsLayer transform
  *    이 이미 적용된 좌표계).
  *
- * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 1px wide vertical line 표시.
+ * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 2px wide vertical line 표시
+ *    (`strokeWidth = 2f` — Material 3 caret thickness 정합).
  *    blink 는 [LaunchedEffect] + `delay` 루프의 이산 토글이다(1000ms 주기 = 500ms 반주기, 플랫폼
  *    표준 하드 점멸 — solid ↔ 미표시 boolean toggle, alpha 보간 없음).
+ *
+ *    **blink 구동자 수명** — 구동자([LaunchedEffect])는 위 4 의 두 early-return **뒤** 슬롯에
+ *    배치된다. 즉 caret 이 비가시인 상태(resolveCaretPosition null / viewport 밖 page)에서는
+ *    구동자가 아예 생성되지 않고, 이미 구동 중이던 caret 이 viewport 를 벗어나면 해당 슬롯이
+ *    composition 에서 이탈하며 코루틴이 자동 취소된다 — 슬롯 배치 위치가 곧 구동자 수명 규약이다.
+ *
+ *    **테스트 거동** — 가상시간을 전진시키지 않는 테스트(호스팅 후 `waitForIdle` 만 수행)에서는
+ *    `delay` 가 재개되지 않아 caret 이 초기값 `true`(solid)로 동결된다. 이 전제(가상시간 전진 시
+ *    delay 루프가 결정론적으로 구동됨)는 `BlinkIdiomVirtualTimeProbeTest` 가 상시 가드한다.
  * 4. **invalid state 시 표시 0** (null fallback) — 다음 케이스에서 caret
  *    표시 0 (return early):
  *    - [resolveCaretPosition] null 반환 (paragraph 미발견 / displayPage 식별 실패 /
@@ -69,7 +79,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *
  * # KISS 정책
  *
- * 본 Layer 는 **단순 1px vertical line + 이산 blink 토글** 에 한정된다. 다음은 현재 미지원이다:
+ * 본 Layer 는 **단순 2px vertical line + 이산 blink 토글** 에 한정된다. 다음은 현재 미지원이다:
  * - 빈 paragraph 시각적 피드백 (paragraph height 가 line height 보다 작은 경우 fallback rect)
  * - bidi text caret 방향 표시 (LTR / RTL caret bias)
  * - composing text caret style (한글 IME)
@@ -171,7 +181,7 @@ fun CursorLayer(
         }
     }
 
-    // Step 5 — Compose Canvas + drawLine 으로 1px vertical caret 표시.
+    // Step 5 — Compose Canvas + drawLine 으로 2px vertical caret 표시.
     //   caretVisible 은 draw 람다 안에서만 read — 무효화가 draw-only 로 국한된다(composition
     //   재실행 유발 0). strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
     //   color = Color.Black (theme 무관 단순 본문 — MaterialTheme.colorScheme.onSurface 등으로 격상 예정).

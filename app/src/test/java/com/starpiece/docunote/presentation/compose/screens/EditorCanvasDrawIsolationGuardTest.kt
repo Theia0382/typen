@@ -58,6 +58,13 @@ import org.robolectric.annotation.Config
  * [EditorCanvasRealHostingPlacementTest] 조립 양식(파일 로컬 재조립, private 헬퍼 추출 금지)을
  * 재사용한다. `cursor`/`layoutEngine` 은 기본 null 로 두어 caret 을 자연 회피한다 — main
  * 렌더 Canvas 는 InputMode 분기와 무관하게 항상 배치되므로 이 fixture 최소 구성으로 충분하다.
+ *
+ * # 재현 절차 (판별력 유효성 확인)
+ *
+ * [CursorLayerIsolationGuardTest] 와 동일 절차다 — [EditorCanvas] main 렌더 Canvas 의
+ * `drawInvalidationIsolation()` 호출 **1행만** 제거 → 본 가드 재실행 → FAIL (fixture 자가
+ * 단언은 PASS 를 유지한 채 판별 단언만 `expected to be true` 로 실패해야 한다). 이때
+ * `git diff -- app/src/main` 이 그 1행 외의 변경을 보이면 채록은 무효다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])

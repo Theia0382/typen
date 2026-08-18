@@ -50,6 +50,14 @@ import org.robolectric.annotation.Config
  * early-return(caretPosition null / page culling)을 통과해 caret Canvas 가 실제 배치되는 것이
  * fixture 자가 단언([androidx.compose.ui.test.assertExists])의 대상이다.
  *
+ * # 재현 절차 (판별력 유효성 확인)
+ *
+ * 본 가드가 실제로 격리 원소를 보고 있는지 의심되면 다음으로 확인한다:
+ * [CursorLayer] 의 `drawInvalidationIsolation()` 호출 **1행만** 제거 → 본 가드 재실행 → FAIL
+ * (fixture 자가 단언은 PASS 를 유지한 채 판별 단언만 `expected to be true` 로 실패해야 한다).
+ * 이때 `git diff -- app/src/main` 이 그 1행 외의 변경을 보이면 채록은 무효다 — 다른 변경이
+ * 섞인 RED 는 격리 부재를 증명하지 않는다.
+ *
  * # Compose UI 버전 전제
  *
  * 본 가드의 판별자(`getModifierInfo` 도달성 + `extra` 비판별 실측)는 Compose UI 1.7.3
