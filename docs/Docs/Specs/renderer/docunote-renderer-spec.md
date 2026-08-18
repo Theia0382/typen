@@ -669,8 +669,10 @@ Box(
         // content-anchored sub-Box (Cursor / InkPreview / handle Layer) — content origin 정합
         Box(modifier = Modifier.offset(visibleW.toDp(), visibleH.toDp())
                                .size(cumulativeContentWidthPx.toDp(), cumulativeContentHeightPx.toDp())) {
-            // 자식 Layer — Cursor Layer 는 자체 drawInvalidationIsolation() 을 보유해
-            //   blink draw 무효화가 이 sub-Box 를 공유하는 다른 자식 Layer 로 전파되지 않는다
+            // 자식 Layer — Cursor Layer 는 자체 drawInvalidationIsolation() 을 보유해 blink draw
+            //   무효화가 최근접 조상 layer (inner Box graphicsLayer) 까지 버블하지 않는다.
+            //   sub-Box 의 다른 자식 Layer 도, 같은 조상 layer 를 공유하는 content Canvas 도
+            //   재기록되지 않는다
         }
     }
 }
@@ -678,7 +680,9 @@ Box(
 
 위 의사코드의 `graphicsLayerSpec(...)` 는 §8.6 INV-B 가 요구하는 "graphicsLayer 인자를 `TransformState` 가 도출" 계약을 표현합니다 — `scale` / `translationX` / `translationY` / `paddedWidth` / `paddedHeight` / `originScreenX(Y)` / `originFractionX(Y)` 가 모두 `TransformState` 한 곳에서 산출됩니다. EditorCanvas 는 산식을 재구현하지 않습니다. graphicsLayer 인자 산출은 `TransformState` 의 메서드 (`graphicsLayerSpec`) 가 전담하여 (기존 클래스 확장, INV-F 준수) 분산 산출을 단일 산출점으로 수렴시키며, 그 산출 함수는 Float 스칼라만 반환합니다 (Android `TransformOrigin` / `Offset` 미반환 — Domain 순수성, §8.6.2 INV-B). Compose `TransformOrigin` wrapping (`originFractionX/Y` → `TransformOrigin`) 과 `IntSize` → Float unwrap 은 presentation 호출부 (EditorCanvas) 에 잔류합니다. center-pivot 산출 식의 형식 정의는 §8.6 입니다.
 
-무효화 격리용 transform-neutral (기하 identity) compositing layer (`drawInvalidationIsolation()`) 는 INV-B (정변환 산출 권위)·INV-F (converter 금지선) 의 규제 대상이 아닙니다 — 이 layer 는 어떤 정변환 인자도 인코딩하지 않으며 좌표 변환을 수행하지 않습니다.
+무효화 격리용 transform-neutral (기하 identity) compositing layer (`drawInvalidationIsolation()`) 는 INV-B (정변환 산출 권위)·INV-F (converter 금지선)·ADR-0011 (가역 Viewport 변환 계약) 의 규제 대상이 아닙니다 — 이 layer 는 어떤 정변환 인자도 인코딩하지 않으며 좌표 변환을 수행하지 않습니다. 정변환 권위는 inner Box 의 `graphicsLayer` 단일점에 그대로 남습니다.
+
+코드 대응: `presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `presentation/compose/screens/layers/CursorLayer.kt:CursorLayer`
 
 ##### 6.1.1.1 center-pivot 합성 모델
 
@@ -1555,7 +1559,9 @@ fun EditorCanvas(
 |--------|------|--------|
 | **outer Box (viewport)** | viewport size 측정 / viewport clip (`clipToBounds()`) | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | content px → screen px zoom/pan 변환 GPU 합성 (TransformState 도출 인자, §8.6) | content px → screen px |
-| **content Canvas** | Document content 출력. RenderingPipeline 이 page 별 `canvas.translate(0f, pageTopContentPx)` 로 좌표계 분리 | content px (zoom 무관 — §8.5) |
+| **content Canvas** | Document content 출력. RenderingPipeline 이 page 별 `canvas.translate(0f, pageTopContentPx)` 로 좌표계 분리. draw 무효화 격리 layer 보유 (§6.1.1) | content px (zoom 무관 — §8.5) |
+
+위 표는 §6.1.1 레이어 표의 축약 파생입니다 — 레이어 책임의 정본은 §6.1.1 이며, 레이어 구성이 바뀌면 두 표를 함께 갱신합니다.
 
 `viewportCalculator.getPageViewports` 는 ViewportCalculator 영역 — Renderer 는 `List<PageViewport>` 를 입력으로 받기만 합니다. 각 PageViewport 의 `pageTopContentPx` 산출 (Canvas content 좌표계 안 page top Y 누적) 은 외부 책임입니다.
 
