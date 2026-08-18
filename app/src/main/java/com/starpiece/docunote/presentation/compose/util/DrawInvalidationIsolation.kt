@@ -4,9 +4,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 
 /**
- * draw 무효화 전파를 절단하는 compositing layer 를 부여한다 — 한 노드의 draw-only 재기록(예:
- * main 렌더 Canvas 안 오버레이 조작 중 상태 갱신)이 그 layer 안에서 정지하고 다른 layer 로
- * 전파되지 않는다.
+ * draw 무효화 전파를 절단하는 compositing layer 를 부여한다 — 이 layer 를 보유한 노드의 draw-only
+ * 재기록은 layer 안에서 정지해 조상 layer 로 전파되지 않고, 역으로 형제 노드(오버레이 Layer /
+ * caret)의 draw 무효화가 공유 transform layer 를 재기록시킬 때도 이 노드는 그 재기록에 동반되지
+ * 않는다. 현 소비처는 EditorCanvas 의 main 렌더 Canvas 단독이다.
  *
  * # 계약 — compositing 전용, 기하 identity
  *
@@ -17,8 +18,8 @@ import androidx.compose.ui.graphics.graphicsLayer
  * `getModifierInfo().contains(Modifier.graphicsLayer())`)가 소비처(main 렌더 Canvas)의 전 인자
  * identity 를 상시 봉인하고, caret 노드에 격리 원소가 부여되지 않음은 타입 판별 가드
  * (`CursorLayerIsolationAbsenceGuardTest`,
- * `getModifierInfo().none { it.modifier.javaClass.simpleName == "GraphicsLayerElement" }`)가
- * 봉인한다.
+ * `getModifierInfo().none { it.modifier.javaClass.simpleName.endsWith("GraphicsLayerElement") }`
+ * — 파라미터 overload·block overload 를 모두 덮는 접미사 family 판별)가 봉인한다.
  *
  * # INV-F(converter 금지선) / ADR-0011 비저촉
  *

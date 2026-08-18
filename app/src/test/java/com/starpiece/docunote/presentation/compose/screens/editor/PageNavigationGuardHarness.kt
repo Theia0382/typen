@@ -383,8 +383,8 @@ internal object PageNavigationGuardHarness {
      * [com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi] 로 density 에서 산출한다).
      *
      * [assertFitScaleIsOne] 은 fit >= 1.0 만 보므로 density 가 바뀌어도 통과할 수 있어 이 전제를
-     * 대체하지 못한다 — `@Config` qualifiers 의 `mdpi` 가 바뀌기만 해도 세 가드의 모든 리터럴이
-     * 조용히 어긋나므로, 그 전에 크게 실패시킨다.
+     * 대체하지 못한다 — `@Config` qualifiers 의 `mdpi` 가 바뀌기만 해도 이 하네스를 소비하는 각
+     * 가드의 모든 리터럴이 조용히 어긋나므로, 그 전에 크게 실패시킨다.
      */
     fun assertDensityIsOne(composeTestRule: ComposeContentTestRule) {
         val density = composeTestRule.density.density
