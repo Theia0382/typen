@@ -13,9 +13,12 @@ import androidx.compose.ui.graphics.graphicsLayer
  * 이 layer 는 draw 무효화 전파 절단 **전용**이다(compositing 전용, 기하 identity). **어떤 속성도
  * 넣지 말 것** — `scaleX`/`scaleY`/`translationX`/`translationY`/`transformOrigin` 등 정변환
  * 인자를 하나라도 넣으면 renderer Spec §8.6.2 INV-B(정변환 산출 권위 단일점)를 위반한다. 무인자
- * 파라미터 overload(전 필드 identity 기본값)만 쓴다 — 값 동치 가드
- * (`CursorLayerIsolationGuardTest` / `EditorCanvasDrawIsolationGuardTest`,
- * `getModifierInfo().contains(Modifier.graphicsLayer())`)가 이 전 인자 identity 를 상시 봉인한다.
+ * 파라미터 overload(전 필드 identity 기본값)만 쓴다 — 값 동치 가드(`EditorCanvasDrawIsolationGuardTest`,
+ * `getModifierInfo().contains(Modifier.graphicsLayer())`)가 소비처(main 렌더 Canvas)의 전 인자
+ * identity 를 상시 봉인하고, caret 노드에 격리 원소가 부여되지 않음은 타입 판별 가드
+ * (`CursorLayerIsolationAbsenceGuardTest`,
+ * `getModifierInfo().none { it.modifier.javaClass.simpleName == "GraphicsLayerElement" }`)가
+ * 봉인한다.
  *
  * # INV-F(converter 금지선) / ADR-0011 비저촉
  *
