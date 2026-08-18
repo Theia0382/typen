@@ -38,6 +38,7 @@
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | Accepted | 2026-08-14 | Gesture, Rendering, Layout, UI 조립 (Editor) | 실질 대안 3개(소비점 한정 유지 / 제스처 단위 스냅샷 / 전면 provider 승격) + 모듈 횡단 규약(제스처 계층 전체의 신선도 계약 + backing source 필수 조건) + 선행 미채택 판단(DOCUNOTE-213, 좌표 사상 한정)의 전제가 실증 결함으로 무너져 확대 재결정 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | Accepted | 2026-08-17 | Layout, Document Model, Rendering, UI 조립 (Editor) | 실질 대안 2개(도메인 안정화 / presentation 복합 키 흡수) + 모듈 횡단 규약(사이드바 채널·커서·점프 요청이 공유하는 식별자 어휘의 수명) + 되돌리기 비쌈(`.dnote` 저장본에 식별자 계열이 고착) + 폐기 예정 식별자 재사용 허용은 6개월 뒤 이유를 묻게 될 규정 |
 | [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 (캔버스 콘텐츠는 viewport rect 를 넘지 않는다) | Accepted | 2026-08-18 | Rendering, UI 조립 (Editor), Layout, Gesture | 실질 대안 3개(Editor 합성층 소유 / Renderer 층 분배 / 호출부 주입) + 모듈 횡단 규약(렌더 경계·팝업 clamp 경계·viewport 크기 SSoT 가 공유하는 rect + hit-test 게이트 파급) + 6개월 뒤 이유를 묻게 될 결정("자연 clip" 오인 전제로 동일 지식이 이미 한 번 소실된 전례) |
+| [ADR-0027](/Docs/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | Accepted | 2026-08-18 | Rendering, UI 조립 (Editor) | 실질 대안 4개 + UX 정책(플랫폼 표준 점멸 회귀) + 유휴 성능 계약과 결착 — 6개월 뒤 이유를 묻게 될 결정 |
 
 ## 번호 부여에 관한 기록
 
