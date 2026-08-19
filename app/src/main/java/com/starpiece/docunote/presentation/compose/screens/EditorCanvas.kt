@@ -378,20 +378,23 @@ fun EditorCanvas(
     // ephemeral 렌더 레이어(ShapeLayer/ImageLayer)에 하향할 owner page pageTop(content pixel).
     //   effective owner = ephemeralOwnerPageId(재귀속 override) ?: findOwnerPageId(committed owner).
     //   owner page 가 viewport 밖이어도 전체 document 누적 기반 pageTopContentPx 로 항상 해결된다.
-    //   owner 미해결(선택 없음/미발견) 시 0f — 첫 page(pageTop=0) 와 동일 동작(기존 비회귀).
-    val shapeOwnerPageTopContentPx = remember(
+    //   (a) ownerId == null(선택 없음/미발견) 이면 값 미사용 — Float? 이지만 무해.
+    //   (b) ownerId != null 인데 pageTopContentPx 가 null(owner page 부재) 이면 그 자체를 null 로
+    //       전달한다 — `?: 0f` 로 접지 않는다(P12: 1페이지 밴드 오위치 재생산 통로 폐쇄). 소비
+    //       레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다(P3 와 동일 규율).
+    val shapeOwnerPageTopContentPx: Float? = remember(
         selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = shapeEphemeralOwnerPageId
             ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) } ?: 0f
+        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
     }
-    val imageOwnerPageTopContentPx = remember(
+    val imageOwnerPageTopContentPx: Float? = remember(
         selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = imageEphemeralOwnerPageId
             ?: selectedImageElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) } ?: 0f
+        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
     }
 
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
@@ -948,11 +951,27 @@ fun EditorCanvas(
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
                 val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
+                // liveShape 프리뷰의 owner pageTop — LiveShapeState.ownerPageId(그리기 시작 시점
+                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT, P4). remember key 가
+                //   ownerPageId(stroke 중 불변)라 드래그 프레임마다 재해석하지 않는다(120Hz 예산
+                //   무접촉). null(owner 미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임
+                //   진입하지 않는다(P3 — 0f 대입 경로 자체가 없다).
+                val liveShapeOwnerPageTop: Float? = remember(
+                    liveShapeState?.ownerPageId, document, dpi
+                ) {
+                    liveShapeState?.ownerPageId?.let {
+                        inputCoordinateResolver.pageTopContentPx(document, it, dpi)
+                    }
+                }
                 // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
                 //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
                 //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ShapeLayer(
                     liveShapeState = liveShapeState,
+                    // P3: null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — 0f 대입 경로
+                    //   자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식 동기화"
+                    //   규율에 맡기지 않는다).
+                    liveShapeOwnerPageTopContentPx = liveShapeOwnerPageTop,
                     selectedShapeElement = selectedShapeElement,
                     shapeEphemeralActive = shapeEphemeralActive,
                     ownerPageTopContentPx = shapeOwnerPageTopContentPx,

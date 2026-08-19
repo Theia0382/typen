@@ -41,15 +41,20 @@ enum class ShapeDrawingMode {
  * 실시간 도형 프리뷰 상태 — ShapeLayer Composable 에 전달되는 State Hoisting payload.
  *
  * @property shapeType 그리기 중인 도형 타입
- * @property start 시작점 (EMU, Touch Down 위치)
- * @property end 현재 끝점 (EMU, 최신 Touch Move 위치)
+ * @property start 시작점 (EMU, 그리기 시작한 owner page 의 page-local 절대 좌표)
+ * @property end 현재 끝점 (EMU, 최신 Touch Move 위치 — 동일 owner page-local 좌표계)
  * @property style 적용할 도형 스타일
+ * @property ownerPageId 도형을 그리기 시작한 owner page(그린 밴드) — [ShapeViewModel.startDrawing]
+ *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner pageTop 해석과 종료
+ *   커밋([ShapeViewModel.commitShape] 의 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
+ *   target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
  */
 data class LiveShapeState(
     val shapeType: ShapeType,
     val start: PointEMU,
     val end: PointEMU,
-    val style: ShapeStyle
+    val style: ShapeStyle,
+    val ownerPageId: PageId
 )
 
 /**
@@ -189,17 +194,21 @@ class ShapeViewModel(
 
     /**
      * 도형 그리기 시작 (Touch Down). 상태 전이: IDLE → DRAWING.
+     *
+     * @param ownerPageId 그리기를 시작한 owner page(그린 밴드) — first-hit band 를 [LiveShapeState.ownerPageId]
+     *   로 1회 각인한다(owner=band 각인). [commitShape] 은 이 각인값만을 dispatch target 으로 소비한다.
      */
-    fun startDrawing(startEMU: PointEMU) {
+    fun startDrawing(ownerPageId: PageId, startEMU: PointEMU) {
         _drawingMode.value = ShapeDrawingMode.DRAWING
         _liveShapeState.value = LiveShapeState(
             shapeType = _selectedShapeType.value,
             start = startEMU,
             end = startEMU,
-            style = _currentStyle.value
+            style = _currentStyle.value,
+            ownerPageId = ownerPageId
         )
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "startDrawing at $startEMU, type=${_selectedShapeType.value}")
+            Log.d(TAG, "startDrawing at $startEMU, owner=${ownerPageId.raw}, type=${_selectedShapeType.value}")
         }
     }
 
@@ -216,10 +225,11 @@ class ShapeViewModel(
      *
      * 상태 전이: DRAWING → IDLE.
      *
-     * @param targetPageId 도형이 추가될 [Page.id]. 호출자 (UI) 가 입력 좌표 기반으로 사전
-     *                     식별하여 전달합니다.
+     * dispatch target 은 [LiveShapeState.ownerPageId](그리기 시작 시점 각인값)만을 소비한다 —
+     * 호출자가 별도 pageId 를 전달하지 않으므로, 각인된 상태와 어긋나는 제3의 owner 표면이
+     * 타입 수준에서 성립하지 않는다.
      */
-    fun commitShape(targetPageId: PageId) {
+    fun commitShape() {
         viewModelScope.launch {
             try {
                 val live = _liveShapeState.value ?: return@launch
@@ -242,12 +252,12 @@ class ShapeViewModel(
                 )
 
                 // EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.
-                editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+                editorViewModel.dispatch(EditorCommand.AddOverlay(live.ownerPageId, element))
 
                 if (BuildConfig.DEBUG) {
                     Log.d(
                         TAG,
-                        "commitShape: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
+                        "commitShape: dispatched AddOverlay(pageId=${live.ownerPageId.raw}, " +
                             "elementId=${element.id.raw}, shapeType=${element.shapeType})"
                     )
                 }

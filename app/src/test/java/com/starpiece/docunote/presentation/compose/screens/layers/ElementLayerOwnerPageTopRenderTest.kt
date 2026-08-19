@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -102,6 +103,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = null,
+            liveShapeOwnerPageTopContentPx = null,
             selectedShapeElement = shape,
             shapeEphemeralActive = true,
             ownerPageTopContentPx = ownerP2TopPx,
@@ -131,6 +133,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = null,
+            liveShapeOwnerPageTopContentPx = null,
             selectedShapeElement = shape,
             shapeEphemeralActive = false,
             ownerPageTopContentPx = ownerP2TopPx,
@@ -148,6 +151,104 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         // 본체는 그리지 않는다(선택 순간엔 핸들만).
         verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
         assertCapturedPageTop(canvas)
+    }
+
+    // ==================== ShapeLayer liveShape 프리뷰 (D5-(iii) — 도형 축) ====================
+
+    /**
+     * liveShape 프리뷰 블록(pre-fix RED 축) — 선택 도형 owner 항([ownerPageTopContentPx])이 아닌
+     * 별도 항([liveShapeOwnerPageTopContentPx])으로 owner pageTop translate 를 주입한다. 기존
+     * 파일의 전 구동은 `liveShapeState = null` 이라(`:104`·`:133`) liveShape 블록이 이 가드
+     * 이전엔 실측되지 않은 사각지대였다.
+     */
+    @Test
+    fun shapeLayer_liveShapePreview_appliesOwnerPageTopTranslate() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val liveState = liveShapeAt(PageId.generate())
+
+        drawShapeLayerContent(
+            canvas = canvas,
+            liveShapeState = liveState,
+            liveShapeOwnerPageTopContentPx = ownerP2TopPx,
+            selectedShapeElement = null,
+            shapeEphemeralActive = false,
+            ownerPageTopContentPx = null,
+            mediaContext = mediaContext,
+            shapeRenderer = shapeRenderer,
+            transformState = TransformState.IDENTITY
+        )
+
+        verifyOrder {
+            canvas.save()
+            canvas.translate(0f, ownerP2TopPx)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            canvas.restore()
+        }
+    }
+
+    /**
+     * 두 pageTop 항의 판별 가드(P4) — liveShape 와 선택 도형이 **동시** 비-null 이고 서로
+     * **다른** pageTop 리터럴을 받을 때, 각 블록이 자기 항의 값으로만 translate 함을 분리
+     * 단언한다. 두 인자에 같은 값을 넣는 형태는 liveShape 블록이 실수로 선택-도형 항을
+     * 참조해도 GREEN 이 되어 P4 가 겨냥한 결함(두 인자 혼동)을 판별하지 못한다.
+     */
+    @Test
+    fun shapeLayer_liveShapeAndSelected_useTheirOwnPageTopTerms() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val liveState = liveShapeAt(PageId.generate())
+        val selected = shapeAt(0, 0, 1000, 1000)
+        val selectedTopPx = 0f
+
+        drawShapeLayerContent(
+            canvas = canvas,
+            liveShapeState = liveState,
+            liveShapeOwnerPageTopContentPx = ownerP2TopPx,
+            selectedShapeElement = selected,
+            shapeEphemeralActive = false,
+            ownerPageTopContentPx = selectedTopPx,
+            mediaContext = mediaContext,
+            shapeRenderer = shapeRenderer,
+            transformState = TransformState.IDENTITY
+        )
+
+        // liveShape 블록은 liveShapeOwnerPageTopContentPx(ownerP2TopPx)만 소비.
+        verifyOrder {
+            canvas.translate(0f, ownerP2TopPx)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+        }
+        // 선택 블록은 ownerPageTopContentPx(selectedTopPx)만 소비 — liveShape 항과 값이 달라
+        //   블록 혼동 시 이 순서가 성립하지 않는다.
+        verifyOrder {
+            canvas.translate(0f, selectedTopPx)
+            shapeRenderer.renderHandles(canvas, selected)
+        }
+    }
+
+    /**
+     * P3 skip 정합 회귀 가드 — liveShapeState 는 non-null 이나 owner pageTop 이 미해결(null)
+     * 이면 liveShape 프리뷰 블록이 그 프레임 그려지지 않는다(`0f` fallback 부활 차단).
+     */
+    @Test
+    fun shapeLayer_liveShapeOwnerPageTopNull_skipsPreview() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val liveState = liveShapeAt(PageId.generate())
+
+        drawShapeLayerContent(
+            canvas = canvas,
+            liveShapeState = liveState,
+            liveShapeOwnerPageTopContentPx = null,
+            selectedShapeElement = null,
+            shapeEphemeralActive = false,
+            ownerPageTopContentPx = null,
+            mediaContext = mediaContext,
+            shapeRenderer = shapeRenderer,
+            transformState = TransformState.IDENTITY
+        )
+
+        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
     }
 
     // ==================== ImageLayer ephemeral 렌더 ====================
@@ -268,6 +369,16 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
+        )
+
+    /** 지정 owner page 로 각인된 [LiveShapeState] fixture (RECTANGLE, 임의 좌표). */
+    private fun liveShapeAt(ownerPageId: PageId): LiveShapeState =
+        LiveShapeState(
+            shapeType = ShapeType.RECTANGLE,
+            start = PointEMU(0L, 0L),
+            end = PointEMU(1000L, 1000L),
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = ownerPageId
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =

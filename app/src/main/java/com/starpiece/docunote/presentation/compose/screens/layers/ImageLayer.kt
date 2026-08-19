@@ -73,7 +73,8 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   pageTop translate)와 동일 좌표계로 정합한다. EditorCanvas 가 `ephemeralOwnerPageId ?:
  *   findOwnerPageId` 로 산출한 effective owner 의
  *   [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver.pageTopContentPx]
- *   를 하향 전달한다.
+ *   를 하향 전달한다. **null(owner 미해결)이면 그 프레임 선택 영역 블록이 그려지지 않는다**
+ *   (`0f` fallback 금지 — 1페이지 밴드 오위치 재생산 차단, [ShapeLayer] 의 동일 규율과 정합).
  * @param mediaContext 렌더 매체 컨텍스트(EditorCanvas 의 remember(dpi) SSoT 하향 전달).
  *   ephemeral-body 의 [ImageRenderer.render] 호출에 사용합니다.
  * @param imageRenderer 이미지 렌더러 (EditorDependencies에서 주입).
@@ -95,7 +96,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 fun ImageLayer(
     selectedImageElement: ImageElement?,
     imageEphemeralActive: Boolean,
-    ownerPageTopContentPx: Float,
+    ownerPageTopContentPx: Float?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
@@ -134,12 +135,14 @@ fun ImageLayer(
  * translate 블록 안이므로 함께 정합한다. [transformState] = IDENTITY 바인딩이라
  * [CanvasTransformHelper.withViewportTransform] 는 save/restore 없이 block 만 실행하므로, translate
  * 격리는 블록 내부 [android.graphics.Canvas.save]/[android.graphics.Canvas.restore] 로 보장한다.
+ * [ownerPageTopContentPx] 가 null(owner 미해결)이면 블록 자체가 진입하지 않는다(`0f` fallback
+ * 금지 — 1페이지 밴드 오위치 재생산 차단).
  */
 internal fun drawImageLayerContent(
     canvas: android.graphics.Canvas,
     selectedImageElement: ImageElement?,
     imageEphemeralActive: Boolean,
-    ownerPageTopContentPx: Float,
+    ownerPageTopContentPx: Float?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState,
@@ -150,7 +153,9 @@ internal fun drawImageLayerContent(
     // 핸들 좌표는 HandlePosition.boundsHandlePositions()에서 EMU로 제공되므로,
     // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
     // Canvas Transform으로 Content -> Screen 변환합니다.
-    if (selectedImageElement != null) {
+    // 진입 조건은 selectedImageElement 와 pageTop 이 모두 non-null 일 때만 — pageTop 미해결(null)
+    // 시 블록 자체가 진입하지 않는다(P12 — owner 미해결 프레임의 1페이지 밴드 오위치 재생산 차단).
+    if (selectedImageElement != null && ownerPageTopContentPx != null) {
         // CanvasTransformHelper 공유 확장 함수 사용. transformState = IDENTITY 바인딩
         // → isIdentity short-circuit no-op. center-pivot 항 (pivotScreen = 0f) 은
         // IDENTITY 경로 미실행 (이중 적용 차단).

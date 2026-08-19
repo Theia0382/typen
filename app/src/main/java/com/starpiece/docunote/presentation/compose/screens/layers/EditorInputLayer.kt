@@ -1444,7 +1444,9 @@ private fun dispatchTapAtContentPixel(
  *
  * [ShapeViewModel.commitShape] 본문은 최소 도형 크기 검증 ([ShapeViewModel] 의 `MIN_SHAPE_SIZE_EMU`
  * — 91440 EMU ≈ 1mm) + [EditorCommand.AddOverlay] dispatch 를 자체 수행 — 본 helper 는 별도
- * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT).
+ * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT). dispatch target 은
+ * [ShapeViewModel.startDrawing] 이 각인한 [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId]
+ * 만을 소비하며, 본 helper 는 [ShapeViewModel.commitShape] 에 별도 pageId 를 전달하지 않는다.
  *
  * # 본문
  *
@@ -1452,9 +1454,11 @@ private fun dispatchTapAtContentPixel(
  *    (cumulative content 영역 밖 — 도형 그리기 시작 0).
  * 2. **targetPageId 결정** — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
  *    owner (owner=band 각인).
- * 3. **startDrawing** — first hit 의 page-local [com.starpiece.docunote.domain.layout.model.PointEMU]
- *    로 [ShapeViewModel.startDrawing] dispatch — [ShapeViewModel.liveShapeState] StateFlow 활성화
- *    (SSoT — ShapeLayer 의 collectAsState 결선 자연 시각화).
+ * 3. **startDrawing** — firstHit.pageId(owner=band) + first hit 의 page-local
+ *    [com.starpiece.docunote.domain.layout.model.PointEMU] 로 [ShapeViewModel.startDrawing] dispatch
+ *    — owner 를 [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId] 로 1회
+ *    각인하고 [ShapeViewModel.liveShapeState] StateFlow 를 활성화한다(SSoT — ShapeLayer 의
+ *    collectAsState 결선 자연 시각화).
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료 (consume 0, outer Box
  *      의 multi-touch only path 에 위임).
@@ -1462,8 +1466,9 @@ private fun dispatchTapAtContentPixel(
  *      dispatch (page-local PointEMU). hit == null (cumulative content 영역 밖) 인 경우 frame
  *      skip — 사용자가 viewport 밖으로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개 (도형
  *      end 좌표는 마지막 hit 좌표 보존).
- *    - **up** → [ShapeViewModel.commitShape] dispatch (targetPageId 인자) + change.consume() +
- *      return. ShapeViewModel 본문이 최소 도형 크기 검증 + AddOverlay dispatch 자체 수행.
+ *    - **up** → [ShapeViewModel.commitShape] dispatch (인자 없음 — target 은 각인된
+ *      ownerPageId 만을 소비) + change.consume() + return. ShapeViewModel 본문이 최소 도형 크기
+ *      검증 + AddOverlay dispatch 자체 수행.
  *
  * # firstDown.consume() — caller 책임
  *
@@ -1550,12 +1555,15 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     }
 
     // 2. targetPageId 결정 — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
-    //    owner (owner=band 각인, runStrokePath 와 sibling 정합).
+    //    owner (owner=band 각인, runStrokePath 와 sibling 정합). 로그 표시용 지역 변수로만
+    //    남는다 — dispatch target 은 ShapeViewModel.startDrawing 이 LiveShapeState.ownerPageId 로
+    //    각인한 값만을 commitShape 이 소비한다(인자 이중화 제거).
     val targetPageId = firstHit.pageId
 
-    // 3. startDrawing — first hit 의 page-local PointEMU 로 ShapeViewModel.liveShapeState 활성화.
-    //    PointEMU 는 firstHit.point 직접 활용 (PageLocalHit.point: PointEMU 정합).
-    shapeViewModel.startDrawing(firstHit.point)
+    // 3. startDrawing — firstHit.pageId 를 owner 로 각인 + first hit 의 page-local PointEMU 로
+    //    ShapeViewModel.liveShapeState 활성화. PointEMU 는 firstHit.point 직접 활용
+    //    (PageLocalHit.point: PointEMU 정합).
+    shapeViewModel.startDrawing(firstHit.pageId, firstHit.point)
 
     if (BuildConfig.DEBUG) {
         Log.d(
@@ -1584,9 +1592,9 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         val change = event.changes.first()
 
         if (change.changedToUp()) {
-            // up — commitShape (ShapeViewModel 본문이 최소 도형 크기 검증 + AddOverlay dispatch
-            //   자체 수행 — 본 helper 는 dispatch path 부재).
-            shapeViewModel.commitShape(targetPageId)
+            // up — commitShape (ShapeViewModel 본문이 최소 도형 크기 검증 + owner 각인값 기준
+            //   AddOverlay dispatch 자체 수행 — 본 helper 는 dispatch path 부재, 인자 전달 0).
+            shapeViewModel.commitShape()
             if (BuildConfig.DEBUG) {
                 Log.d(
                     TAG,

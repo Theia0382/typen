@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.document.model.Document
@@ -40,6 +41,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -223,14 +225,70 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         )
     }
 
+    // ==================== liveShape 배선 (D4 — 원천 관측 + skip 정합) ====================
+
+    /**
+     * liveShape 프리뷰의 owner pageTop 산출점([EditorCanvas] 의 liveShape remember-블록)이
+     * [LiveShapeState.ownerPageId](그리기 시작 시점 각인값)로 resolver 를 호출함을 봉인한다 —
+     * 선택 도형 owner 항([shapeOwnerPageTopContentPx])과 별도 산출점(P4)임을 배선 차원에서
+     * 교차 확인한다(선택 element 는 없음 — liveShape 단독 경로).
+     */
+    @Test
+    fun editorCanvas_injectsLiveShapeOwnerPageTop_forOwnerOnNonFirstPage() {
+        val document = twoPageDocNoOverlays()
+        val liveShapeOwner = document.pages[1].id
+        val liveState = liveShapeAt(liveShapeOwner)
+
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
+            every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
+            every { selectedShapeElement } returns MutableStateFlow(null)
+            every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
+            every { liveShapeState } returns MutableStateFlow(liveState)
+        }
+
+        hostShapeLayer(document, recording, shapeViewModel)
+
+        assertResolverOwnerCall(recording, expectedOwnerId = liveShapeOwner, expectedTopPx = ownerP1TopPx)
+    }
+
+    /**
+     * P3 skip 정합(배선 축) — [LiveShapeState.ownerPageId] 가 document 에 없는 page(resolver 가
+     * null 을 반환)를 가리키면, EditorCanvas 의 liveShape remember-블록이 산출하는 pageTop 이
+     * null 로 전파되어 [ShapeLayer] 의 liveShape 프리뷰 블록이 그려지지 않는다 — [ShapeRenderer.renderLiveShape]
+     * 호출 0 을 봉인한다(`0f` fallback 부활의 배선 축 회귀 가드).
+     */
+    @Test
+    fun editorCanvas_liveShapeOwnerPageTopNull_skipsLiveShapePreview() {
+        val document = twoPageDocNoOverlays()
+        val unknownOwner = PageId.generate() // document 에 없는 page — resolver 가 null 반환.
+        val liveState = liveShapeAt(unknownOwner)
+
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
+            every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
+            every { selectedShapeElement } returns MutableStateFlow(null)
+            every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
+            every { liveShapeState } returns MutableStateFlow(liveState)
+        }
+
+        val shapeRenderer = hostShapeLayer(document, recording, shapeViewModel)
+
+        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
+    }
+
     // ==================== 공통 호스팅 / 단언 ====================
 
-    /** 실 EditorCanvas 를 비-null shapeViewModel + renderer 로 호스팅해 remember-블록을 구동한다. */
+    /**
+     * 실 EditorCanvas 를 비-null shapeViewModel + renderer 로 호스팅해 remember-블록을 구동한다.
+     * [shapeRenderer] 를 반환해, liveShape skip 가드처럼 호출부가 그 mock 을 verify 할 수 있게 한다.
+     */
     private fun hostShapeLayer(
         document: Document,
         recording: RecordingInputCoordinateResolver,
-        shapeViewModel: ShapeViewModel
-    ) {
+        shapeViewModel: ShapeViewModel,
+        shapeRenderer: ShapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+    ): ShapeRenderer {
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -247,7 +305,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     inputCoordinateResolver = recording,
                     positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     shapeViewModel = shapeViewModel,
-                    shapeRenderer = mockk<ShapeRenderer>(relaxed = true),
+                    shapeRenderer = shapeRenderer,
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }
@@ -256,6 +314,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        return shapeRenderer
     }
 
     /** 실 EditorCanvas 를 비-null imageViewModel + renderer 로 호스팅해 remember-블록을 구동한다. */
@@ -376,6 +435,23 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val page1 = page(PageId.generate(), PageSize.A5, emptyList())
         return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
     }
+
+    /** overlay 없는 A4(P0)·A5(P1) 2-page 문서 — liveShape 배선 가드용(선택 element 무관). */
+    private fun twoPageDocNoOverlays(): Document {
+        val page0 = page(PageId.generate(), PageSize.A4, emptyList())
+        val page1 = page(PageId.generate(), PageSize.A5, emptyList())
+        return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+    }
+
+    /** 지정 owner page 로 각인된 [LiveShapeState] fixture (RECTANGLE, 임의 좌표). */
+    private fun liveShapeAt(ownerPageId: PageId): LiveShapeState =
+        LiveShapeState(
+            shapeType = ShapeType.RECTANGLE,
+            start = PointEMU(0L, 0L),
+            end = PointEMU(1000L, 1000L),
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = ownerPageId
+        )
 
     private fun page(pageId: PageId, size: PageSize, overlays: List<PageElement>): PermanentPage {
         val base = Document.createEmpty().pages.first() as PermanentPage
