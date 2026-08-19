@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EraserCursorState
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.application.viewmodel.LiveStrokeState
 import com.starpiece.docunote.domain.document.model.Document
@@ -21,9 +22,11 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -37,6 +40,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -288,6 +292,52 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas.translate(0f, ownerP2TopPx)
             canvas.drawPath(reusablePath, reusablePaint)
             canvas.restore()
+        }
+    }
+
+    /**
+     * ERASER 커서 draw 본체([drawEraserCursorContent], D5-(iii) 손글씨 축의 ERASER 세부항,
+     * §2.5.1) — owner pageTop 가산 + 히트 반경 그대로 소비를 한 단언 안에서 동시 검사한다.
+     *
+     * **기대값 규율**: 반경 기대값은 [CoordinateSystem.emuToPixel] 단일 변환 리터럴을 허용한다 —
+     * 금지 대상은 누적 loop 재유도·프로덕션 산출점 재호출이지 단일 변환이 아니다([ownerP2TopPx] 와
+     * 동형).
+     * **dpi 단일 권위 확인**: [positionCalculator] 의 `getDPI()` 가 이 테스트의 [dpi] 필드와 같은
+     * 값을 반환하도록 stub 해, 중심 y 와 반경이 같은 dpi 기준으로 동시 성립함을 이 한 캡처
+     * 안에서 검사한다 — 서로 다른 dpi 권위였다면 이 값들이 우연히 일치할 근거가 없다.
+     */
+    @Test
+    fun inkPreview_eraserCursor_drawsAtOwnerPageTopWithHitRadius() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val positionCalculator = mockk<PositionCalculator>()
+        val reusablePaint = android.graphics.Paint()
+        val cursor = EraserCursorState(
+            ownerPageId = PageId.generate(),
+            center = PointEMU(500_000L, 300_000L),
+            radiusEmu = 101_600L
+        )
+        val centerPx = PointPx(x = 123.4f, y = 56.7f)
+        every {
+            positionCalculator.documentToScreenPixel(cursor.center.x, cursor.center.y)
+        } returns centerPx
+        every { positionCalculator.getDPI() } returns dpi
+        val expectedRadiusPx = CoordinateSystem.emuToPixel(cursor.radiusEmu, dpi)
+
+        drawEraserCursorContent(
+            canvas = canvas,
+            eraserCursor = cursor,
+            ownerPageTopContentPx = ownerP2TopPx,
+            positionCalculator = positionCalculator,
+            reusablePaint = reusablePaint
+        )
+
+        verify {
+            canvas.drawCircle(
+                centerPx.x,
+                centerPx.y + ownerP2TopPx,
+                expectedRadiusPx,
+                reusablePaint
+            )
         }
     }
 

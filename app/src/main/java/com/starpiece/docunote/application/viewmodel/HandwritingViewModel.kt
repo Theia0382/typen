@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,6 +85,26 @@ data class LiveStrokeState(
     val points: List<StrokePoint>
 )
 
+/**
+ * ERASER drag 진행 중 시각 커서 — owner 귀속과 **실제 히트 반경(EMU)** 을 원자 결합해 운반한다.
+ *
+ * [radiusEmu] 는 [HandwritingViewModel.eraseStrokeElementsAt] 에 그대로 전달되는 바로 그 값이다 —
+ * 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치하도록 보장한다(SSoT,
+ * 산식 이중화 0). [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
+ * band 를 벗어난 프레임에서는 이 상태가 갱신되지 않고 [HandwritingViewModel.clearEraserCursor]
+ * 로 숨겨진다 (owner page-local 절대 EMU 계약 준수 — 다른 page 의 page-local 좌표를 이 owner 의
+ * pageTop 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
+ *
+ * @property ownerPageId ERASER drag 를 시작한 owner page(그린 밴드).
+ * @property center 지우개 중심(owner page-local EMU).
+ * @property radiusEmu 실제 히트 반경(EMU) — 시각 원의 반경으로도 그대로 소비된다.
+ */
+data class EraserCursorState(
+    val ownerPageId: PageId,
+    val center: PointEMU,
+    val radiusEmu: Long
+)
+
 class HandwritingViewModel(
     private val editorViewModel: EditorViewModel
 ) : ViewModel() {
@@ -101,6 +122,18 @@ class HandwritingViewModel(
      */
     private val _liveStroke = MutableStateFlow<LiveStrokeState?>(null)
     val liveStroke: StateFlow<LiveStrokeState?> = _liveStroke.asStateFlow()
+
+    /**
+     * ERASER drag 진행 중 시각 커서 (Compose State<[EraserCursorState]?>).
+     *
+     * [liveStroke] 와 수명이 독립이다 — ERASER 는 stroke 상태를 쓰지 않는 별도 조작이므로 두
+     * 상태가 병행한다. `null` 은 진행 중 ERASER drag 없음(또는 drag 가 owner band 를 이탈한
+     * 프레임)을 뜻한다. UI
+     * ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]) 가
+     * collectAsStateWithLifecycle() 로 구독하여 커서를 매 프레임 리렌더링한다.
+     */
+    private val _eraserCursor = MutableStateFlow<EraserCursorState?>(null)
+    val eraserCursor: StateFlow<EraserCursorState?> = _eraserCursor.asStateFlow()
 
     /**
      * Document 의 모든 [StrokeElement] 집계 (UI 렌더링 source).
@@ -206,6 +239,36 @@ class HandwritingViewModel(
         _liveStroke.value = null
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cancelLiveStroke")
+        }
+    }
+
+    /**
+     * ERASER 시각 커서 갱신 — UI ERASER drag (first frame / drag frame) 진입점.
+     *
+     * caller([EditorInputLayer])는 [eraseStrokeElementsAt] 호출 직후 **같은 인자**로 본 메서드를
+     * 호출해 시각 커서가 실제 지우기 호출과 좌표·페이지·반경까지 완전 동치가 되도록 한다(SSoT —
+     * [EraserCursorState] KDoc 참조). drag 가 owner band 를 벗어난 프레임(다른 page 를 hit)에서는
+     * caller 가 본 메서드 대신 [clearEraserCursor] 를 호출한다.
+     *
+     * @param ownerPageId ERASER drag 를 시작한 owner page(그린 밴드) — drag 내내 고정값.
+     * @param center 지우개 중심(owner page-local EMU).
+     * @param radiusEmu 실제 히트 반경(EMU) — [eraseStrokeElementsAt] 에 전달되는 바로 그 값.
+     */
+    fun updateEraserCursor(ownerPageId: PageId, center: PointEMU, radiusEmu: Long) {
+        _eraserCursor.value = EraserCursorState(ownerPageId = ownerPageId, center = center, radiusEmu = radiusEmu)
+    }
+
+    /**
+     * ERASER 시각 커서 숨김 — UI ERASER drag 종료(touch up) / 2-finger 진입 / owner band 이탈
+     * 프레임 진입점.
+     *
+     * band 이탈 프레임에서 직전 유효 위치를 보존하지 않고 즉시 숨기는 이유: 정지한 잔상이 "실제
+     * 지워지는 대상이 있는 위치" 라는 커서의 시각=히트 정합 주장을 오히려 훼손하기 때문이다.
+     */
+    fun clearEraserCursor() {
+        _eraserCursor.value = null
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "clearEraserCursor")
         }
     }
 
