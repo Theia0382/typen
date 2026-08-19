@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -41,6 +42,12 @@ private const val ISOLATION_PRESENT_PROBE_TAG = "isolation_present_probe_canvas"
 private const val ISOLATION_BLOCK_PROBE_TAG = "isolation_block_probe_canvas"
 
 /**
+ * [caret_isolation_absence_discriminator_detects_clip_layer] 가 호스팅하는 대조 노드의 태그
+ * (클리핑 부여 경로 — `Modifier.clipToBounds()`).
+ */
+private const val ISOLATION_CLIP_PROBE_TAG = "isolation_clip_probe_canvas"
+
+/**
  * [CursorLayer] 의 caret [androidx.compose.foundation.Canvas] 가 draw 무효화 격리 원소를
  * **보유하지 않음**을 봉인하는 caret 측 구조 가드(AC4 재정식) — 원인측(caret) 무격리 원칙의
  * caret leg.
@@ -75,6 +82,25 @@ private const val ISOLATION_BLOCK_PROBE_TAG = "isolation_block_probe_canvas"
  * 이름 판별은 나머지 경로로 latch 가능 표면이 조용히 복원돼도 GREEN 을 유지하므로, 열거
  * denylist 가 아니라 구조적 family 를 쓴다.
  *
+ * # caret 노드의 금지는 목적 불문 — 클리핑 layer 도 포함
+ *
+ * `Modifier.clipToBounds()` 는 `graphicsLayer(clip = true)` 이므로 파라미터 overload 와 같은
+ * `GraphicsLayerElement` 를 만들고, 따라서 family 판별식에 그대로 검출된다
+ * (`caret_isolation_absence_discriminator_detects_clip_layer` 가 양성으로 실증). **이 검출을
+ * caret 노드에 대해 완화하지 않는다** — 회귀의 표면이었던 것은 layer 의 *목적*(격리)이 아니라
+ * 노드가 자신의 layer 를 **보유한다는 사실**이고(ADR-0028), 클리핑 목적의 layer 도 caret 자신의
+ * 재기록을 그 layer 안에서 멈추는 동일 표면이다. 목적은 modifier chain 관측으로 판별되지 않으므로
+ * 목적별 예외를 두면 판별이 헐거워질 뿐이다.
+ *
+ * 판별력 확인 절차 — 그 프로브에서 `.clipToBounds()` 한 줄을 제거하면 같은 레그가 RED 여야 한다
+ * (검출 원소 0). 이 실측을 거쳤으므로 레그의 GREEN 은 클리핑 부여가 만든 원소에 귀속된다.
+ *
+ * 반면 caret 의 **조상**은 사정이 다르다 — 조상 layer 는 caret 의 무효화가 버블해 재기록되는
+ * 수신면이고, inner Box(공유 transform)와 outer viewport Box(경계 클리핑, ADR-0026)는 layer 를
+ * 정당하게 소유하는 자리다. 조상 체인의 봉인 경계와 그 근거는
+ * [com.starpiece.docunote.presentation.compose.screens.editor.CaretViewportTransitionRemountGuardTest]
+ * KDoc 이 소유한다.
+ *
  * 판별식과 부재 단언의 **정의처는 하나**다
  * ([com.starpiece.docunote.testing.compose.isDrawInvalidationIsolationElement] /
  * [com.starpiece.docunote.testing.compose.assertNoDrawInvalidationIsolation]) — 소비 가드가 각자
@@ -86,10 +112,11 @@ private const val ISOLATION_BLOCK_PROBE_TAG = "isolation_block_probe_canvas"
  *
  * 음성 단언(원소 없음)은 판별자가 사망해도(Compose 상향, 원소 클래스 개명 등) 항상 GREEN 을
  * 유지하는 vacuous 위험을 구조적으로 갖는다. 같은 파일의 별도 테스트
- * `caret_isolation_absence_discriminator_detects_when_present`(파라미터 overload) 와
- * `caret_isolation_absence_discriminator_detects_block_overload`(block overload) 가 같은
- * 판별식을 격리 원소를 실제로 부여한 독립 노드에 적용해 **검출**을 확인함으로써, 이 실행에서
- * 판별자가 — family 가 덮는 두 부여 경로 각각에 대해 — 살아있음을 양성으로 증명한다. 이 파일
+ * `caret_isolation_absence_discriminator_detects_when_present`(파라미터 overload) ·
+ * `caret_isolation_absence_discriminator_detects_block_overload`(block overload) ·
+ * `caret_isolation_absence_discriminator_detects_clip_layer`(클리핑 부여 경로) 가 같은
+ * 판별식을 layer 를 실제로 부여한 독립 노드에 적용해 **검출**을 확인함으로써, 이 실행에서
+ * 판별자가 — family 가 덮는 세 부여 경로 각각에 대해 — 살아있음을 양성으로 증명한다. 이 파일
  * 밖(광역 가드)의 GREEN 에 판별자 생존을 암묵 의존하지 않는다.
  *
  * 같은 취지로 반전 판별 단언 자체도 **필터 이전** `getModifierInfo()` 목록의 `isNotEmpty()` 를
@@ -205,6 +232,28 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
         composeTestRule.assertDrawInvalidationIsolationDetected(
             tag = ISOLATION_BLOCK_PROBE_TAG,
             subjectDescription = "대조 프로브 Canvas(block overload)"
+        )
+    }
+
+    @Test
+    fun caret_isolation_absence_discriminator_detects_clip_layer() {
+        composeTestRule.setContent {
+            Canvas(
+                modifier = Modifier
+                    .size(1.dp)
+                    .testTag(ISOLATION_CLIP_PROBE_TAG)
+                    // clipToBounds = graphicsLayer(clip = true) — 격리 목적이 아니라 클리핑 목적의
+                    //   부여지만 같은 GraphicsLayerElement 를 만든다. caret 노드에 대해서는 이
+                    //   경로도 금지이므로(목적 불문 family 전체 — KDoc), 판별식이 이를 검출함을
+                    //   양성으로 고정한다. 조상 Box 가 이 layer 를 정당 보유하는 것과는 별개다.
+                    .clipToBounds()
+            ) { /* no-op — 판별자 검출 여부만 확인, draw 본체 불요 */ }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.assertDrawInvalidationIsolationDetected(
+            tag = ISOLATION_CLIP_PROBE_TAG,
+            subjectDescription = "대조 프로브 Canvas(클리핑 부여 경로)"
         )
     }
 }

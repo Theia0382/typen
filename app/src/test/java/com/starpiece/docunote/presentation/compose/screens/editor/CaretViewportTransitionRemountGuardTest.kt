@@ -93,18 +93,40 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * 흘리지 않는 회귀) 격리 부재 단언은 여전히 GREEN 인 채 봉인 범위만 조용히 caller chain 밖으로
  * 축소되는데, 이 표식 단언이 그 축소를 RED 로 표면화한다.
  *
- * caret 의 구조적 조상 Box 에도 격리 원소 부재를 함께 단언한다 —
- * [EditorCanvasTestTags.CONTENT_ANCHOR](caret 을 포함한 **오버레이** 시각 Layer 의 부모.
- * 본문 렌더 Canvas([EditorCanvasTestTags.CONTENT_CANVAS])는 이 Box 의 자식이 아니라 sibling 이며,
- * 격리를 보유하는 주체는 그 sibling 쪽이다 — 소비처 단독 배치)와
- * [EditorCanvasTestTags.VIEWPORT_BOX](outer viewport Box) 둘이다. 두 Box 모두 자신의 modifier
- * chain 에 격리 원소가 없다.
+ * caret 의 구조적 조상 중 **layer 를 설계상 보유하지 않는** Box 에도 격리 원소 부재를 함께
+ * 단언한다 — [EditorCanvasTestTags.CONTENT_ANCHOR](caret 을 포함한 **오버레이** 시각 Layer 의
+ * 부모. 본문 렌더 Canvas([EditorCanvasTestTags.CONTENT_CANVAS])는 이 Box 의 자식이 아니라
+ * sibling 이며, 격리를 보유하는 주체는 그 sibling 쪽이다 — 소비처 단독 배치) 한 곳이다.
  *
- * 두 조상 **사이**의 inner Box(zoom·pan 공유 transform 을 적용)만 대상에서 제외한다 — 그 Box 의
- * `graphicsLayer(...)` 는 정변환 인자만 담는 별개 소비이며, family 판별식은 무효화 격리 원소와
- * 이를 구분하지 못해 항상 오검출(false positive)을 낸다. 그 Box 의 정변환 인자 정합은 별도
- * 규약(값 동치 판별)이 전담한다. 즉 caret 의 조상 체인 중 **격리 부여 지점이 될 수 있는 곳은
- * 전부** 단언 대상이고, 제외된 단 한 곳은 판별식이 원리적으로 답할 수 없는 지점이다.
+ * # 봉인 경계는 CONTENT_ANCHOR 까지 — 그 위의 조상은 layer 보유가 설계다
+ *
+ * CONTENT_ANCHOR 보다 위의 조상 두 곳은 layer 를 **정당하게 소유하는 자리**다.
+ *
+ * - inner Box([EditorCanvasTestTags.GRAPHICS_LAYER_BOX]) — zoom·pan 공유 transform 의 소유
+ *   지점. `graphicsLayer(scaleX, translationX, transformOrigin, ...)` 로 인코딩하며, family
+ *   판별식은 정변환 인자 소비와 무효화 격리를 구분하지 못해 이 layer 를 항상 오검출한다(그 Box 의
+ *   정변환 인자 정합은 값 동치 판별의 별도 규약이 전담한다).
+ * - outer Box([EditorCanvasTestTags.VIEWPORT_BOX]) — viewport 경계 클리핑의 소유 지점
+ *   (ADR-0026 — 클리핑은 Editor 합성층이 소유한다). 클리핑은 `clipToBounds()` =
+ *   `graphicsLayer(clip = true)` 로 구현되므로 family 판별식이 이를 격리 원소와 **동일하게**
+ *   검출한다(그 검출 사실 자체는
+ *   [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerIsolationAbsenceGuardTest]
+ *   의 clip 프로브 레그가 양성으로 증명한다).
+ *
+ * 그래서 이 두 조상에 "격리 원소 부재" 를 단언하는 것은 유지 가능한 불변식이 아니다 — 검출되는
+ * 원소가 회귀의 표면이 아니라 설계가 요구한 layer 이기 때문이다. 조상 layer 는 latch 표면이
+ * 아니라 **재기록 수신면**이다: caret 의 draw 무효화는 가장 가까운 조상 layer 로 버블해 그 layer
+ * 를 재기록시킨다(설계 문면 — `EditorCanvas.kt` 안 Canvas 블록 주석, renderer Spec §17 ADR-0028
+ * 행). 노드 자신의 재기록이 자신의 layer 안에서 멈추는 지점, 즉 **caret 노드 자신**이 latch 가
+ * 문제되는 곳이며, 그래서 caret 노드와 (layer 를 설계상 보유하지 않는) CONTENT_ANCHOR 두 곳만
+ * family 전체 금지로 봉인한다.
+ *
+ * VIEWPORT_BOX 에 부재 단언을 두면 클리핑 layer(전 필드 identity 에 `clip` 만 true 인
+ * `GraphicsLayerElement`)를 격리 재부여로 오검출한다 — 단언이 잡는 것이 회귀가 아니라 설계이므로
+ * 유지 가능한 불변식이 아니고, 그래서 이 레그의 대상이 아니다. 대신 **판별식은 완화하지
+ * 않는다** — caret 노드와 CONTENT_ANCHOR 의 금지는 목적(격리 / 클리핑 / 그림자)을 불문한 family
+ * 전체 금지 그대로다. 경계를 조상 노드 선택으로 긋고 판별식을 목적별로 헐겁게 만들지 않는 것이
+ * 이 설계의 요지다 — 목적은 modifier chain 관측으로 판별되지 않는다.
  *
  * # 판별식은 파일 로컬 복제가 아니다 (SSoT) + 자가 생존 대조 레그
  *
@@ -165,18 +187,12 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
         // 조상 체인 봉인 — caret 을 포함한 오버레이 시각 Layer 의 부모 Box 에 격리 원소가 없어야
         //   caret 이 상위에서 우회 latch 되지 않는다(본문 렌더 Canvas 는 이 Box 의 자식이 아니라
-        //   sibling — 격리 보유 주체는 그쪽이다).
+        //   sibling — 격리 보유 주체는 그쪽이다). 봉인 경계는 이 Box 까지다 — 그 위의 inner
+        //   Box(공유 transform)와 outer VIEWPORT_BOX(viewport 클리핑, ADR-0026)는 설계상 자신의
+        //   layer 를 보유하므로 부재 단언의 대상이 아니다(KDoc "봉인 경계" 절).
         composeTestRule.assertNoDrawInvalidationIsolation(
             tag = EditorCanvasTestTags.CONTENT_ANCHOR,
             subjectDescription = "caret 조상 Box(CONTENT_ANCHOR)"
-        )
-
-        // 조상 체인 잔여 봉인 — outer viewport Box. CONTENT_ANCHOR 와 이 Box 사이의 inner
-        //   Box(공유 transform)만 판별식 원리상 제외되므로, 이로써 caret 조상 체인 중 격리 부여
-        //   지점이 될 수 있는 곳은 전부 단언 대상이 된다.
-        composeTestRule.assertNoDrawInvalidationIsolation(
-            tag = EditorCanvasTestTags.VIEWPORT_BOX,
-            subjectDescription = "caret 조상 Box(outer VIEWPORT_BOX)"
         )
     }
 
