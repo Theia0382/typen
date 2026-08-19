@@ -1,6 +1,9 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ModifierInfo
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +12,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import org.junit.Rule
 import org.junit.Test
@@ -17,7 +21,35 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-244 O1 — full-mount viewport 전이 후 caret 노드 재등장 예방 가드.
+ * 격리 원소 판별식 — modifier 원소의 클래스 단순 이름이 `GraphicsLayerElement` 로 끝나는지
+ * (파라미터 overload / block overload / `shadow()` 를 함께 덮는 접미사 family 판별. 판별자 채택
+ * 근거는 [com.starpiece.docunote.presentation.compose.screens.layers
+ * .CursorLayerIsolationAbsenceGuardTest] KDoc 이 소유한다).
+ */
+private fun ModifierInfo.isIsolationElement(): Boolean =
+    modifier.javaClass.simpleName.endsWith("GraphicsLayerElement")
+
+/**
+ * 태그가 가리키는 노드의 modifier chain 에 draw 무효화 격리 원소가 없음을 단언한다. 필터 이전
+ * 목록의 `isNotEmpty()` 를 먼저 확인해 관측 창 자체가 비어 vacuous 통과가 되는 경로를 차단한다.
+ */
+private fun ComposeContentTestRule.assertNoIsolationElement(tag: String, subjectDescription: String) {
+    val node: SemanticsNodeInteraction = onNodeWithTag(tag)
+    val modifierInfoList = node.fetchSemanticsNode().layoutInfo.getModifierInfo()
+    assertWithMessage(
+        "$subjectDescription 의 getModifierInfo() 관측 창이 비어 있다 — 판별 대상 자체가 없어 " +
+            "격리 부재 단언이 무의미한 vacuous 관측이 된다"
+    ).that(modifierInfoList).isNotEmpty()
+    val detected = modifierInfoList.filter { it.isIsolationElement() }
+    assertWithMessage(
+        "$subjectDescription 가 draw 무효화 격리 원소를 보유한다 — 격리 재부여는 viewport 전이 후 " +
+            "caret 미표시 계열 회귀를 되살린다(검출된 원소: " +
+            "${detected.map { it.modifier.javaClass.simpleName }})"
+    ).that(detected).isEmpty()
+}
+
+/**
+ * full-mount viewport 전이 후 caret 노드 재등장 예방 가드.
  *
  * # 예방 라벨 — 이번 회귀의 pre-fix RED 로 계상하지 않는다
  *
@@ -56,10 +88,27 @@ import org.robolectric.annotation.Config
  * full-mount(실 `LayoutEngine` + 실 Koin 그래프)에서 caret 노드가 emit 되는 관측은 저장소 어디에도
  * 없었다(caret 은 이전까지 `mockk<LayoutEngine>` 직접 호스팅으로만 조립됐다). 실
  * `resolveCaretPosition` 이 null 을 반환하면 [com.starpiece.docunote.presentation.compose.screens
- * .layers.CursorLayer] 의 early-return 으로 노드 자체가 없어 O1 구축이 불성립한다 — 이 레그를
- * 전이 단언과 분리해, 조립 실패가 전이 단언 설계와 뒤섞이지 않게 한다. **실패 시 단언을 약화해
- * GREEN 을 만들지 않는다** — 실패하면 이 Stage 를 NEEDS_WORK 로 표면화하고 caret 조립 성립 조건을
- * 별도 확인한다.
+ * .layers.CursorLayer] 의 early-return 으로 노드 자체가 없어 이 레그의 조립 자체가 불성립한다 —
+ * 이 레그를 전이 단언과 분리해, 조립 실패가 전이 단언 설계와 뒤섞이지 않게 한다. **실패 시 단언을
+ * 약화해 GREEN 을 만들지 않는다** — 실패하면 그대로 실패로 표면화하고 caret 조립 성립 조건을 별도
+ * 확인한다.
+ *
+ * # caller-side modifier · 조상 체인 봉인 — 반전 가드와의 관측 창 차이
+ *
+ * [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerIsolationAbsenceGuardTest]
+ * 는 [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer] 를 직접 호스팅하므로
+ * 그 노드가 관측하는 modifier chain 은 호출측이 전달하는 기본 `Modifier` 다 —
+ * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 가 실제로 주입하는
+ * `Modifier.fillMaxSize().zIndex(3f)` 체인은 그 가드의 관측 창 밖이다. ⓪ 레그는
+ * full-mount 라 그 프로덕션 modifier 를 그대로 통과하므로, 여기서 caret 노드에 격리 원소 부재를
+ * 함께 단언해 caller-side 주입 구간까지 봉인 범위를 닫는다.
+ *
+ * caret 의 구조적 조상인 [EditorCanvasTestTags.CONTENT_ANCHOR] Box 에도 격리 원소 부재를 함께
+ * 단언한다 — 이 Box 는 caret Canvas 를 포함한 시각 Layer 전부의 부모이며 자신의 modifier chain 은
+ * `testTag` / `offset` / `size` 뿐이다. 이보다 상위 조상(zoom·pan 공유 transform 을 적용하는 inner
+ * Box)은 대상에서 제외한다 — 그 Box 의 `graphicsLayer(...)` 는 정변환 인자만 담는 별개 소비이며,
+ * family 판별식은 무효화 격리 원소와 이를 구분하지 못해 항상 오검출(false positive)을 낸다. 그
+ * Box 의 정변환 인자 정합은 별도 규약(값 동치 판별)이 전담한다.
  *
  * # 판별력 확인 절차 (기존 두 격리 가드와 동일 규약)
  *
@@ -84,6 +133,21 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
+
+        // caller-side 봉인 — EditorCanvas 가 실제로 주입하는 modifier chain
+        //   (Modifier.fillMaxSize().zIndex(3f)) 을 그대로 통과하는 full-mount 노드에서 격리
+        //   원소 부재를 재확인한다.
+        composeTestRule.assertNoIsolationElement(
+            tag = CursorLayerTestTags.CARET_CANVAS,
+            subjectDescription = "caret Canvas(프로덕션 호출측 modifier chain)"
+        )
+
+        // 조상 체인 봉인 — caret 을 포함한 시각 Layer 전부의 부모 Box 에도 격리 원소가 없어야
+        //   caret 이 상위에서 우회 latch 되지 않는다.
+        composeTestRule.assertNoIsolationElement(
+            tag = EditorCanvasTestTags.CONTENT_ANCHOR,
+            subjectDescription = "caret 조상 Box(CONTENT_ANCHOR)"
+        )
     }
 
     @Test

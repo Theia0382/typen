@@ -96,6 +96,11 @@ private fun ModifierInfo.isIsolationElement(): Boolean =
  * 판별자가 — family 가 덮는 두 부여 경로 각각에 대해 — 살아있음을 양성으로 증명한다. 이 파일
  * 밖(광역 가드)의 GREEN 에 판별자 생존을 암묵 의존하지 않는다.
  *
+ * 같은 취지로 반전 판별 단언 자체도 **필터 이전** `getModifierInfo()` 목록의 `isNotEmpty()` 를
+ * 먼저 확인한다 — 관측 창(caret 노드가 실제로 보유한 modifier 원소 전체)이 비어 있으면 그 위에서
+ * 무엇을 필터링하든 결과는 항상 빈 리스트이므로, 필터 후 `isEmpty()` 단언만으로는 "격리 원소가
+ * 없다"와 "관측 자체가 안 됐다"를 구분하지 못한다.
+ *
  * # fixture — CursorLayer 직접 호스팅
  *
  * [CursorLayerBlinkRecompositionGuardTest] 와 동일한 조립 수단을 쓴다 — `layoutEngine` 은
@@ -157,13 +162,19 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
         // fixture 자가 단언 — 두 early-return 을 통과해 caret Canvas 가 실제 배치됐다.
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 
-        // 반전 판별 단언 — 격리 원소(원소 타입 family 축)가 하나도 없다.
-        val isolationElements = composeTestRule
+        // 반전 판별 단언 — 격리 원소(원소 타입 family 축)가 하나도 없다. 필터 이전 목록의
+        //   isNotEmpty() 를 먼저 확인해 getModifierInfo() 관측 창 자체가 비어 반전 단언이
+        //   무의미하게 통과하는 경로(window-empty vacuity)를 차단한다.
+        val modifierInfoList = composeTestRule
             .onNodeWithTag(CursorLayerTestTags.CARET_CANVAS)
             .fetchSemanticsNode()
             .layoutInfo
             .getModifierInfo()
-            .filter { it.isIsolationElement() }
+        assertWithMessage(
+            "getModifierInfo() 관측 창이 비어 있다 — 판별 대상 자체가 없어 반전 단언이 무의미한 " +
+                "vacuous 관측이 된다"
+        ).that(modifierInfoList).isNotEmpty()
+        val isolationElements = modifierInfoList.filter { it.isIsolationElement() }
         assertWithMessage(
             "caret Canvas 가 draw 무효화 격리 원소를 보유한다 — 격리 재부여는 viewport 전이 후 " +
                 "caret 미표시 계열 회귀를 되살린다(검출된 원소: " +

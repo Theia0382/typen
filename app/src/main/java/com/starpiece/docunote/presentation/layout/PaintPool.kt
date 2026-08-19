@@ -2,9 +2,7 @@ package com.starpiece.docunote.presentation.layout
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.util.Log
 import android.util.LruCache
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -306,26 +304,6 @@ class PaintPool(
         val fontSizeInPoints = format.getFontSizeInPoints()
         // dpi 필드 직접 사용 (getDPI() 호출 불필요)
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
-
-        // [DOCUNOTE-244 임시 계측기] AC1/AC4 실기기 발화율(configurePaint 호출/s) 계측용 —
-        //   Guidelines 에러처리가이드 §6.3① 이 금지하는 hot-path 로깅이며 §6.3② 의 제거 계획
-        //   명시로 한시 존치한다. 격리 철회 후 실기기 유휴 발화율 재계측 종료 직후 제거한다
-        //   (잔존 import 포함).
-        if (BuildConfig.DEBUG) {
-            Log.d("PaintPool", """
-                ===== configurePaint 호출 =====
-                format.fontSize: ${format.fontSize}
-                fontSizeInPoints: $fontSizeInPoints
-                dpi: $dpi
-                CoordinateSystem.POINTS_PER_INCH: ${CoordinateSystem.POINTS_PER_INCH}
-                paint.textSize (설정 후): ${paint.textSize}
-                format.color: ${format.color}
-                format.bold: ${format.bold}
-                format.italic: ${format.italic}
-                format.underline: ${format.underline}
-                ========================================
-            """.trimIndent())
-        }
 
         // 색상 설정
         paint.color = format.color

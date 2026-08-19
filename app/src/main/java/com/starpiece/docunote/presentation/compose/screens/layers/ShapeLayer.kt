@@ -1,14 +1,11 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
@@ -115,20 +112,6 @@ fun ShapeLayer(
                 mediaContext = mediaContext,
                 shapeRenderer = shapeRenderer,
                 transformState = transformState
-            )
-        }
-    }
-
-    // [DOCUNOTE-244 임시 계측기] AC5 보조 — canvas 서브트리 recomposition 동반 여부를 실기기에서
-    //   교차 확인하기 위한 가시성 상태 출력(SideEffect 라 recomposition 시에만 발화). Guidelines
-    //   에러처리가이드 §6.3② 의 제거 계획 명시로 한시 존치하며, 격리 철회 후 실기기 유휴 발화율
-    //   재계측 종료 직후 제거한다(잔존 import 포함).
-    SideEffect {
-        if (BuildConfig.DEBUG) {
-            Log.d(
-                "ShapeLayer",
-                "ShapeLayer visible (liveShape=${liveShapeState != null}, " +
-                        "selected=${selectedShapeElement != null})"
             )
         }
     }
