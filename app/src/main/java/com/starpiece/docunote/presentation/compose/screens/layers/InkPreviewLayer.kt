@@ -6,26 +6,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
-import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.application.viewmodel.LiveStrokeState
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
-import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.presentation.rendering.PageViewport
+import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 
 /**
  * 손글씨 live preview 시각화 Layer Composable.
- *
- * penConfig 는 caller 가 명시적으로 전달하며 default 값을 두지 않는다. ERASER 시각화를
- * 포함하고, segment drawLine for-loop 대신 [BrushPathBuilder] + drawIntoCanvas →
- * nativeCanvas.drawPath 경로로 stroke 를 렌더한다.
  *
  * # 책임
  *
@@ -34,42 +27,38 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * sibling, [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 와
  * sibling) 에 placement 되어 다음을 책임진다:
  *
- * 1. **liveStrokePoints StateFlow 구독** ([HandwritingViewModel.liveStrokePoints]) — Compose
- *    [collectAsStateWithLifecycle] 로 사용자 펜 입력 중 누적되는
- *    [com.starpiece.docunote.domain.handwriting.model.StrokePoint] List 를 매 emission frame
- *    리렌더링 source 로 활용.
- * 2. **page-local EMU → content space pixel 변환** —
+ * 1. **[HandwritingViewModel.liveStroke] StateFlow 구독** — [collectAsStateWithLifecycle] 로
+ *    진행 중 stroke 의 owner page(그린 밴드) + point list 원자 결합 상태([LiveStrokeState])를
+ *    매 emission frame 리렌더링 source 로 활용.
+ * 2. **owner pageTop 해석(레이어 내부, P6)** — [LiveStrokeState.ownerPageId] 를
+ *    [InputCoordinateResolver.pageTopContentPx] 로 content pixel 세로 원점으로 해석한다.
+ *    `remember(activeOwnerId, document, dpi)` 의 key 가 stroke 중 불변이라 point 갱신마다
+ *    재해석하지 않는다(120Hz 예산 무접촉). 해석이 미결(owner page 가 document 에 없음, `null`)
+ *    이면 **그 프레임 프리뷰를 skip** 한다 — 타입 강제(`?: return`, 0f fallback 경로 자체가
+ *    없다). 산출원은
+ *    [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 다른 owner pageTop
+ *    항(선택 도형/이미지)과 동일한 [InputCoordinateResolver.pageTopContentPx] — SSoT 는 하나다.
+ * 3. **page-local EMU → content space pixel 변환** —
  *    [BrushPathBuilder.buildPath] 의 [StrokePathGenerator] 활용 path 가 page-local EMU →
  *    page-local pixel 변환을 담당 ([com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel]
- *    SSoT — PEN/PRESSURE_PEN/HIGHLIGHTER 분기). ERASER 분기는
- *    [PositionCalculator.documentToScreenPixel] 위임.
- *    본 Layer 는 page Y offset 만 [PageViewport.pageTopContentPx] 로 적용 (nativeCanvas.translate).
- * 3. **PenType 분기 시각화**:
+ *    SSoT). 본 Layer 는 owner pageTop 만 [android.graphics.Canvas.translate] 로 적용.
+ * 4. **PenType 분기 시각화** ([drawInkPreviewContent] 위임):
  *    - **PEN / HIGHLIGHTER** → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간) +
  *      [android.graphics.Paint.Style.STROKE] + [android.graphics.Paint.Cap.ROUND] +
  *      [android.graphics.Paint.Join.ROUND].
  *    - **PRESSURE_PEN** → [StrokePathGenerator.generateOutlinePath] (variable-width outline path —
  *      필압 반영) + [android.graphics.Paint.Style.FILL] (path 안 width 인코딩).
- *    - **ERASER** → drawCircle cursor (`baseWidth / 2f * density` 반지름 +
- *      [EraserCursorDefaults] SSoT 활용).
  *
- * # stroke path 렌더 본문
+ * ERASER 시각 커서는 [HandwritingViewModel.liveStroke] 를 갱신하지 않으므로 (mutation 0 정합,
+ * [EditorInputLayer] 참조) 본 Layer 진입 가드에서 자연히 표시 0 — ERASER 시각화 처분은 별도
+ * 축(도달 불가 상태 정합).
  *
- * segment 별 `drawLine` for-loop + 고정 width + Butt cap 대신 다음 path 를 사용한다:
+ * # 실 draw 본체 추출 — [drawInkPreviewContent]
  *
- * 1. [BrushPathBuilder.buildLiveStrokeElement] — `liveStrokePoints` + [PenConfig] → 임시
- *    [com.starpiece.docunote.domain.document.model.StrokeElement] 산출 (매 frame 신규 산출, KISS).
- * 2. [BrushPathBuilder.buildPath] — [StrokePathGenerator] (Catmull-Rom 보간 / variable-width
- *    outline) 활용 — [reusablePath] in-place reset + reconfigure (GC 압력 최소화).
- * 3. [BrushPathBuilder.configureLivePaint] —
- *    Paint pool ([reusablePaint]) in-place reset + reconfigure ([android.graphics.Paint.Style]
- *    + cap/join + strokeWidth + alpha).
- * 4. drawIntoCanvas → composeCanvas.[nativeCanvas].[android.graphics.Canvas.drawPath] —
- *    [android.graphics.Path] / [android.graphics.Paint] 직접 활용 (Compose Path / Paint 변환
- *    비용 0).
- *
- * 본 path 는 [com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer.render]
- * (영구 stroke) 와 동일 helper 를 활용하므로 영구 ↔ 실시간 시각 동등성이 자동 보장된다.
+ * @Composable 안 Compose `Canvas` DSL plumbing 과 순수 draw 로직을 분리한다(SRP) —
+ * [ShapeLayer] 의 `drawShapeLayerContent` 와 동형. 렌더 정합 가드가 이 순수 함수를 recording
+ * [android.graphics.Canvas] 로 직접 구동해 owner pageTop 주입을 검증한다(replica 아닌 실 draw
+ * 경로).
  *
  * # SRP 분리
  *
@@ -80,215 +69,165 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * - **EditorInputLayer** (InkInputLayer + TapToMoveCursorLayer 통합):
  *   pointer event 추적 + [HandwritingViewModel.startLiveStroke] / continueLiveStroke /
  *   endLiveStroke / cancelLiveStroke dispatch.
- * - **InkPreviewLayer (본 Composable)**: [HandwritingViewModel.liveStrokePoints] 구독 +
- *   [BrushPathBuilder] 활용 path / paint 산출 + drawIntoCanvas → nativeCanvas.drawPath.
+ * - **InkPreviewLayer (본 Composable)**: [HandwritingViewModel.liveStroke] 구독 +
+ *   owner pageTop 해석 + [BrushPathBuilder] 활용 path / paint 산출 + drawIntoCanvas →
+ *   nativeCanvas.drawPath.
  *
  * 두 Layer 는 EditorCanvas 의 Box 안 sibling 으로 placement 되며, [HandwritingViewModel] 의
- * 단일 [HandwritingViewModel.liveStrokePoints] StateFlow 가 두 Layer 간 데이터 흐름의 SSoT 다
+ * 단일 [HandwritingViewModel.liveStroke] StateFlow 가 두 Layer 간 데이터 흐름의 SSoT 다
  * (EditorInputLayer 가 mutate, InkPreviewLayer 가 collect — Compose unidirectional data flow 정합).
  *
  * # 좌표 변환 path
  *
  * | 좌표 | 변환 path | SSoT |
  * |------|-----------|------|
- * | page-local EMU ([com.starpiece.docunote.domain.handwriting.model.StrokePoint]) | [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 안 [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] (PEN/HIGHLIGHTER/PRESSURE_PEN 분기) / [PositionCalculator.documentToScreenPixel] (ERASER 분기) | [com.starpiece.docunote.domain.layout.CoordinateSystem] SSoT (간접 — PositionCalculator 위임 path 단일화) |
- * | page-local pixel ([android.graphics.Path] 안) | nativeCanvas.translate(0f, [PageViewport.pageTopContentPx]) | [PageViewport.pageTopContentPx] SSoT |
- * | content space pixel ([android.graphics.Canvas.drawPath] 적용) | 결과 좌표 = pageTopContentPx + page-local pixel | [PageViewport.pageTopContentPx] SSoT |
+ * | page-local EMU ([com.starpiece.docunote.domain.handwriting.model.StrokePoint]) | [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 안 [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] | [com.starpiece.docunote.domain.layout.CoordinateSystem] SSoT |
+ * | page-local pixel ([android.graphics.Path] 안) | nativeCanvas.translate(0f, ownerPageTopContentPx) | [InputCoordinateResolver.pageTopContentPx] SSoT |
+ * | content space pixel ([android.graphics.Canvas.drawPath] 적용) | 결과 좌표 = ownerPageTopContentPx + page-local pixel | [InputCoordinateResolver.pageTopContentPx] SSoT |
  *
- * # 시각화 정책
- *
- * | 측면 | 정책 | SSoT |
- * |------|------|------|
- * | path (PEN / HIGHLIGHTER) | [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간 — 부드러운 곡선) | DeterministicBrush SSoT |
- * | path (PRESSURE_PEN) | [StrokePathGenerator.generateOutlinePath] (variable-width outline path — 필압 반영) | DeterministicBrush SSoT |
- * | path (ERASER) | drawCircle cursor (last point) | configureLivePaint |
- * | Paint Style (PEN / HIGHLIGHTER) | [android.graphics.Paint.Style.STROKE] | configureLivePaint |
- * | Paint Style (PRESSURE_PEN) | [android.graphics.Paint.Style.FILL] (path 안 width 인코딩) | configureLivePaint |
- * | strokeCap / strokeJoin (PEN / HIGHLIGHTER) | [android.graphics.Paint.Cap.ROUND] / [android.graphics.Paint.Join.ROUND] | configureLivePaint |
- * | strokeWidth (PEN / HIGHLIGHTER) | [com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush.calculateWidth]`(profile, baseWidth, pressure=0f)` → [com.starpiece.docunote.domain.layout.CoordinateSystem.pointToPixel] | configureLivePaint |
- * | radius (ERASER) | `penConfig.baseWidth / 2f * density` | EraserCursorDefaults SSoT |
- * | color (PEN / PRESSURE_PEN / HIGHLIGHTER) | [PenConfig.color] | configureLivePaint |
- * | alpha (PEN / PRESSURE_PEN / HIGHLIGHTER) | `profile.alpha` (DeterministicBrush SSoT) | configureLivePaint |
- * | color (ERASER) | [EraserCursorDefaults.COLOR] + [EraserCursorDefaults.ALPHA] | EraserCursorDefaults SSoT (DRY) |
- * | outline (ERASER) | [Stroke] (`width = EraserCursorDefaults.OUTLINE_STROKE_WIDTH_PX`) | EraserCursorDefaults SSoT (DRY) |
- * | density source | [LocalDensity.current.density] (Compose 표준) | LocalDensity SSoT |
- * | culling | [PageViewport] 기반 (targetPageId 의 viewport 안 page 식별) | viewport 외 stroke 는 표시 0 |
- *
- * # 도메인 명명 — `InkPreviewLayer`
- *
- * 약식 식별자 (`IPL`, `PreviewLayer`) 사용 금지. sibling
- * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (입력) 와
- * [com.starpiece.docunote.presentation.rendering.StrokeRenderer] (영구 stroke 렌더링 — Page
- * overlays 의 [com.starpiece.docunote.domain.document.model.StrokeElement] 를 안 Canvas 에서
- * 그림) 와 책임 명확히 분리:
- *
- * - **EditorInputLayer**: 손글씨 *입력* (pointer event 추적).
- * - **InkPreviewLayer (본 Composable)**: 손글씨 *진행 중 시각화* (live stroke preview).
- * - **StrokeRenderer / HandwritingRenderer**: 손글씨 *영구 stroke 렌더링* (Page.overlays 의
- *   StrokeElement 를 안 Canvas 에서 그림).
- *
- * # 진입 가드 (defensive)
+ * # 진입 가드 (defensive — 타입 강제, P3)
  *
  * 본 Layer 는 다음 케이스에서 표시 0 (return early):
- * 1. [HandwritingViewModel.liveStrokePoints] 가 빈 List (사용자 입력 없음).
- * 2. [targetPageId] 가 null (cursor.pageId 미해결 — InkInputLayer 의 silent failure 와 sibling).
- * 3. [pageViewports] 안에 [targetPageId] 와 일치하는 [PageViewport] 미존재 (stroke 가 viewport
- *    외 page 에 누적 — page culling 정합).
+ * 1. [HandwritingViewModel.liveStroke] 가 `null` (진행 중 stroke 없음).
+ * 2. [InputCoordinateResolver.pageTopContentPx] 가 `null`(owner page 가 document 에 없음 — 병적
+ *    일시 상태) 을 반환 — `0f` fallback 을 두지 않는다. 프리뷰는 매 프레임 재평가되므로 skip 은
+ *    자기 회복적이다.
  *
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
- *   의 명시 인자). 본 Layer 는 [HandwritingViewModel.liveStrokePoints]
- *   StateFlow 만 collect (mutation 0).
- * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportCalculator.getPageViewports]
- *   결과). [targetPageId] 와 매칭되는 [PageViewport] 의 [PageViewport.pageTopContentPx] 가
- *   page-local pixel → content space pixel 변환의 Y offset SSoT.
- * @param targetPageId stroke 가 누적되는 page 의 [PageId] (사용자 보통 cursor.pageId 와 일치).
- *   InkInputLayer 의 endLiveStroke 의 targetPageId 와 의미적 sibling — 양쪽이 동일 page 를
- *   가리키도록 EditorCanvas 호출 site 가 cursor.pageId 를 cascading.
+ *   의 명시 인자). 본 Layer 는 [HandwritingViewModel.liveStroke] StateFlow 만 collect (mutation 0).
+ * @param document owner pageTop 해석 대상 [Document] — [InputCoordinateResolver.pageTopContentPx]
+ *   호출의 재료.
+ * @param inputCoordinateResolver owner pageTop 해석 SSoT.
+ *   [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 선택 도형/이미지 owner
+ *   항과 동일 산출원.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 —
+ *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). [StrokePathGenerator] 의 dpi 인자
+ *   SSoT 정합.
  * @param penConfig 현재 [PenConfig] — default 를 두지 않으며 caller 가 명시적으로 전달한다
  *   ([BrushPathBuilder.buildLiveStrokeElement] / [BrushPathBuilder.configureLivePaint] 의 인자
- *   SSoT). 본 Layer 는 [PenConfig.penType] 으로 시각화 분기 (PEN / PRESSURE_PEN / HIGHLIGHTER →
- *   [BrushPathBuilder] 활용 + nativeCanvas.drawPath, ERASER → drawCircle cursor) + [PenConfig.color]
- *   / [PenConfig.baseWidth] 활용. EditorCanvas 의
- *   `penConfig` rememberSaveable hoist chain 에서 cascading 된다 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
- *   의 InkPreviewLayer 호출 site). default ([PenConfig.default]) 가 폐기되어 caller 는 반드시
- *   penConfig 를 명시 cascading 해야 한다 — sibling [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
- *   의 penConfig 시그니처 정책과 정합 (caller 명시 강제 → 시그니처 의도
- *   명확화 + 잠재 fallback 회귀 방지).
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 —
- *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading (RenderMediaContext.dpi 와 SSoT
- *   정합). [StrokePathGenerator] 의 dpi 인자 SSoT 정합 + ERASER cursor
- *   radius 산출 정합 (`baseWidth / 2f * density` 등식 보존 — 정합).
- * @param positionCalculator [PositionCalculator] 인스턴스. ERASER 분기의 last point page-local
- *   EMU 를 content space pixel 로 변환할 때 `documentToScreenPixel(lastPoint.x, lastPoint.y)`
- *   위임의 SSoT 다. EditorCanvas 가 [com.starpiece.docunote.di.EditorDependencies.positionCalculator]
- *   를 caller 로 cascading 한다. PEN/PRESSURE_PEN/HIGHLIGHTER 분기는 [StrokePathGenerator] 가
- *   변환을 담당하므로 본 인자는 ERASER 분기 전용으로 활용한다.
+ *   SSoT).
+ * @param positionCalculator [PositionCalculator] 인스턴스 — 본 Stage 시각화 본문에서는 미사용
+ *   (ERASER 시각 커서 중심 변환용으로 시그니처만 보존).
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
- * @see HandwritingViewModel.liveStrokePoints
+ * @see HandwritingViewModel.liveStroke
  * @see BrushPathBuilder
  * @see StrokePathGenerator
  * @see com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
- * @see EraserCursorDefaults
- * @see PageViewport
  * @see com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
  */
 @Composable
 fun InkPreviewLayer(
     handwritingViewModel: HandwritingViewModel,
-    pageViewports: List<PageViewport>,
-    targetPageId: PageId?,
+    document: Document,
+    inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float,
     penConfig: PenConfig,
     positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
-    // Step 1 — liveStrokePoints StateFlow 구독 (Compose collectAsStateWithLifecycle —
-    //   Activity stop 시 자동 unsubscribe, 메모리 누수 방지).
-    val liveStrokePoints by handwritingViewModel.liveStrokePoints.collectAsStateWithLifecycle()
+    // Step 1 — liveStroke StateFlow 구독 (Compose collectAsStateWithLifecycle —
+    //   Activity stop 시 자동 unsubscribe, 메모리 누수 방지). 레이어 내부 구독 — per-point 갱신이
+    //   EditorCanvas 재구성을 유발하지 않는다(120Hz 예산 방어, P6).
+    val liveStroke by handwritingViewModel.liveStroke.collectAsStateWithLifecycle()
 
-    // Step 2 — defensive guards (KISS 정합 — early return).
-    //   2-1. liveStrokePoints 빈 List (사용자 입력 없음 / endLiveStroke 직후 reset).
-    if (liveStrokePoints.isEmpty()) return
-    //   2-2. targetPageId null (cursor.pageId 미해결 — InkInputLayer 의 silent failure sibling).
-    if (targetPageId == null) return
-    //   2-3. pageViewports 안에 targetPageId 매칭 PageViewport 미존재 (stroke 가 viewport 외 page).
-    val pageViewport = pageViewports.firstOrNull { it.page.id == targetPageId } ?: return
+    // Step 2 — defensive guards (타입 강제 — P3).
+    //   2-1. liveStroke null (진행 중 stroke 없음 / endLiveStroke 직후 reset).
+    val activeOwnerId = liveStroke?.ownerPageId ?: return
+    //   2-2. owner pageTop 미해결(null) — 0f fallback 없이 skip. remember key 가 stroke 중
+    //        불변(ownerPageId)이라 point 갱신마다 재해석하지 않는다.
+    val ownerPageTopContentPx = remember(activeOwnerId, document, dpi) {
+        inputCoordinateResolver.pageTopContentPx(document, activeOwnerId, dpi)
+    } ?: return
 
-    // Step 3 — Compose density.
-    //    `baseWidth / 2f * density` 등식으로 ERASER cursor 반지름을 산출한다.
-    val density = LocalDensity.current.density
-
-    // Step 4 — reusable Path / Paint / StrokePathGenerator 인스턴스.
+    // Step 3 — reusable Path / Paint / StrokePathGenerator 인스턴스.
     //   매 frame 신규 산출 + GC 압력 최소화 — `remember` 로 Composable 수명 동안 보존.
-    //
-    //   - reusablePath: BrushPathBuilder.buildPath 의 reusePath 인자 (in-place reset + reconfigure).
-    //      onHandwritingMove 의 `reusablePath.reset()` 와 동일 패턴.
-    //   - reusablePaint: BrushPathBuilder.configureLivePaint 의 paint 인자 (in-place reset + reconfigure).
-    //   - strokePathGenerator: dpi 의존 — `remember(dpi)` 로 dpi 변동 시 신규 산출 (Editor 매체에서
-    //     dpi 변동 0 이지만 향후 multi-window resize 등 대응).
     val reusablePath = remember { android.graphics.Path() }
     val reusablePaint = remember { android.graphics.Paint().apply { isAntiAlias = true } }
     val strokePathGenerator = remember(dpi) { StrokePathGenerator(dpi) }
 
-    // Step 5 — Compose Canvas + PenType 분기 시각화.
+    // Step 4 — Compose Canvas → 실 draw 본체([drawInkPreviewContent]) 위임.
     Canvas(modifier = modifier.fillMaxSize()) {
-        val pageTopContentPx = pageViewport.pageTopContentPx
-
-        when (penConfig.penType) {
-            PenType.ERASER -> {
-                // ERASER cursor 시각화.
-                //   사용자 stylus / finger 의 마지막 position 만 drawCircle 로 표시.
-                //   radius = baseWidth / 2f * density.
-                //
-                //   본 ERASER 분기는 Path 산출 0 (drawCircle cursor).
-                //
-                //     positionCalculator.documentToScreenPixel(lastPoint.x, lastPoint.y) 위임 —
-                //     SSoT 단일화 + DIP 강화. 내부적으로 PositionCalculatorImpl 가
-                //     CoordinateSystem.emuToPixel 을 호출한다.
-                //     pageTopContentPx 누적은 호출자 (본 Layer) 의 책임이다.
-                val lastPoint = liveStrokePoints.last()
-                // StrokePoint.x/y (Long EMU) → documentToScreenPixel(Long, Long) 직접 정합 —
-                // narrow conversion 0.
-                val pointPx = positionCalculator.documentToScreenPixel(lastPoint.x, lastPoint.y)
-                val cursorPx = Offset(
-                    x = pointPx.x,
-                    y = pointPx.y + pageTopContentPx
-                )
-                val eraserRadiusPx = penConfig.baseWidth / 2f * density
-                drawCircle(
-                    color = EraserCursorDefaults.COLOR.copy(alpha = EraserCursorDefaults.ALPHA),
-                    radius = eraserRadiusPx,
-                    center = cursorPx,
-                    style = Stroke(width = EraserCursorDefaults.OUTLINE_STROKE_WIDTH_PX)
-                )
-            }
-
-            PenType.PEN, PenType.PRESSURE_PEN, PenType.HIGHLIGHTER -> {
-                // segment 별 drawLine for-loop + 고정 width + Butt cap 대신
-                //   [BrushPathBuilder] path 를 사용한다:
-                //
-                //   Step 5-1. 임시 StrokeElement 산출 (매 frame 신규).
-                val liveStrokeElement = BrushPathBuilder.buildLiveStrokeElement(
-                    points = liveStrokePoints,
-                    penType = penConfig.penType,
-                    color = penConfig.color,
-                    baseWidth = penConfig.baseWidth
-                )
-
-                //   Step 5-2. Path 산출 (helper 활용 — DRY).
-                //     - PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)
-                //     - PRESSURE_PEN → generateOutlinePath (variable-width outline)
-                val path = BrushPathBuilder.buildPath(
-                    strokeElement = liveStrokeElement,
-                    strokePathGenerator = strokePathGenerator,
-                    reusePath = reusablePath
-                ) ?: return@Canvas  // ERASER 케이스는 위에서 분기 처리, 본 분기 도달 0.
-
-                //   Step 5-3. Paint 설정 (helper 활용 — configureLivePaint, ROUND/ROUND).
-                val drawPathRequired = BrushPathBuilder.configureLivePaint(
-                    paint = reusablePaint,
+        drawIntoCanvas { composeCanvas ->
+            liveStroke?.let { stroke ->
+                drawInkPreviewContent(
+                    canvas = composeCanvas.nativeCanvas,
+                    liveStroke = stroke,
+                    ownerPageTopContentPx = ownerPageTopContentPx,
                     penConfig = penConfig,
+                    strokePathGenerator = strokePathGenerator,
+                    reusablePath = reusablePath,
+                    reusablePaint = reusablePaint,
                     dpi = dpi
                 )
-                if (!drawPathRequired) return@Canvas  // ERASER 케이스, 본 분기 도달 0.
-
-                //   Step 5-4. drawIntoCanvas → composeCanvas.nativeCanvas.drawPath.
-                //     - drawIntoCanvas 의 lambda 안 composeCanvas.nativeCanvas 로 android.graphics.Canvas
-                //       획득 → drawPath(android.graphics.Path, android.graphics.Paint) 직접 호출.
-                //     - page Y offset (pageTopContentPx) 은 nativeCanvas.translate 로 적용 —
-                //       page-local pixel → content space pixel 변환.
-                //     - 단일 Path drawPath — segment 분리 0 (for-loop drawLine 폐기).
-                drawIntoCanvas { composeCanvas ->
-                    val nativeCanvas = composeCanvas.nativeCanvas
-                    nativeCanvas.save()
-                    nativeCanvas.translate(0f, pageTopContentPx)
-                    nativeCanvas.drawPath(path, reusablePaint)
-                    nativeCanvas.restore()
-                }
             }
         }
     }
+}
+
+/**
+ * [InkPreviewLayer] 의 실 draw 본체 — PEN / PRESSURE_PEN / HIGHLIGHTER 진행 중 stroke 를
+ * owner pageTop 주입으로 그린다. 렌더 정합 가드가 recording [android.graphics.Canvas] 로 직접
+ * 구동한다(replica 아님).
+ *
+ * [BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint] 는 ERASER 에 대해 각각
+ * `null` / `false` 를 반환하는 defensive 가드를 이미 보유한다 — [liveStroke] 는
+ * [HandwritingViewModel.startLiveStroke] 로만 생성되고 ERASER path 는 그 API 를 호출하지 않으므로
+ * (mutation 0 정합) 본 함수는 실질적으로 PEN 계열 penType 으로만 호출된다.
+ *
+ * @param canvas draw 대상 native [android.graphics.Canvas].
+ * @param liveStroke 진행 중 stroke 상태(owner + point list).
+ * @param ownerPageTopContentPx [liveStroke] 의 owner page pageTop(content pixel) — 호출자
+ *   ([InkPreviewLayer]) 가 owner 미해결 시 이 함수 자체를 호출하지 않는다(P3 — 0f 대입 경로 없음).
+ * @param penConfig 시각화 분기 SSoT.
+ * @param strokePathGenerator Path 산출기.
+ * @param reusablePath in-place reset + reconfigure 되는 재사용 [android.graphics.Path].
+ * @param reusablePaint in-place reset + reconfigure 되는 재사용 [android.graphics.Paint].
+ * @param dpi content pixel ↔ EMU 변환 dpi.
+ */
+internal fun drawInkPreviewContent(
+    canvas: android.graphics.Canvas,
+    liveStroke: LiveStrokeState,
+    ownerPageTopContentPx: Float,
+    penConfig: PenConfig,
+    strokePathGenerator: StrokePathGenerator,
+    reusablePath: android.graphics.Path,
+    reusablePaint: android.graphics.Paint,
+    dpi: Float
+) {
+    // Step 1 — 임시 StrokeElement 산출 (매 frame 신규).
+    val liveStrokeElement = BrushPathBuilder.buildLiveStrokeElement(
+        points = liveStroke.points,
+        penType = penConfig.penType,
+        color = penConfig.color,
+        baseWidth = penConfig.baseWidth
+    )
+
+    // Step 2 — Path 산출 (helper 활용 — DRY).
+    //   - PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)
+    //   - PRESSURE_PEN → generateOutlinePath (variable-width outline)
+    //   - ERASER → null (본 함수 도달 0 — mutation 0 정합, KDoc 참조).
+    val path = BrushPathBuilder.buildPath(
+        strokeElement = liveStrokeElement,
+        strokePathGenerator = strokePathGenerator,
+        reusePath = reusablePath
+    ) ?: return
+
+    // Step 3 — Paint 설정 (helper 활용 — configureLivePaint, ROUND/ROUND).
+    val drawPathRequired = BrushPathBuilder.configureLivePaint(
+        paint = reusablePaint,
+        penConfig = penConfig,
+        dpi = dpi
+    )
+    if (!drawPathRequired) return
+
+    // Step 4 — owner pageTop 주입 + drawPath.
+    //   page Y offset (ownerPageTopContentPx) 은 canvas.translate 로 적용 — page-local pixel →
+    //   content space pixel 변환. 단일 Path drawPath — segment 분리 0.
+    canvas.save()
+    canvas.translate(0f, ownerPageTopContentPx)
+    canvas.drawPath(path, reusablePaint)
+    canvas.restore()
 }

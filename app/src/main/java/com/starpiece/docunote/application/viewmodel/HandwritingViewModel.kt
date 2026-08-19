@@ -28,8 +28,8 @@ import kotlin.math.sqrt
  *
  * - 손글씨 [StrokeElement] 산출 + [EditorViewModel] 위임 (Page.overlays 추가는
  *   [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic transaction 트리거 가능).
- * - 실시간 stroke point 누적 ([liveStrokePoints]) — Compose
- *   State<List<StrokePoint>> 기반 immutable 누적.
+ * - 진행 중 stroke 의 owner page(그린 밴드) + point 원자 결합 상태 누적 ([liveStroke],
+ *   [LiveStrokeState]) — Compose State<LiveStrokeState?> 기반 immutable 누적.
  * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
  * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
@@ -49,10 +49,13 @@ import kotlin.math.sqrt
  *
  * # Compose live preview
  *
- * 사용자 펜 입력 중 [liveStrokePoints] 에 immutable List<StrokePoint> 가 누적됩니다.
- * endStroke 시점에 누적된 List 가 즉시 새 [StrokeElement] 로 packing 되어
- * [EditorCommand.AddOverlay] 로 dispatch 되며, [liveStrokePoints] 는 reset 됩니다 —
- * Builder 패턴 회피 + Compose State 친화적 흐름.
+ * 사용자 펜 입력 중 [liveStroke] 에 owner page(그린 밴드)와 point list 가 [LiveStrokeState] 로
+ * 원자 결합되어 누적됩니다. owner 는 [startLiveStroke] 시점의 first-hit band 로 1회 각인되며,
+ * 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+ * 의 owner pageTop 해석과 종료 커밋([endLiveStroke] 의 [EditorCommand.AddOverlay] target)이
+ * 모두 이 단일 상태를 소비합니다(owner=band 각인 SSoT). endStroke 시점에 누적된 point list 가
+ * 즉시 새 [StrokeElement] 로 packing 되어 [EditorCommand.AddOverlay] 로 dispatch 되며,
+ * [liveStroke] 는 `null` 로 reset 됩니다 — Builder 패턴 회피 + Compose State 친화적 흐름.
  *
  * # 지우개 알고리즘 보존
  *
@@ -65,21 +68,39 @@ import kotlin.math.sqrt
  * @see EditorCommand.AddOverlay
  * @see EditorViewModel
  */
+/**
+ * 진행 중 stroke 상태 — owner 귀속(그린 밴드)과 점 목록의 원자 결합 payload.
+ *
+ * [ownerPageId] 는 [HandwritingViewModel.startLiveStroke] 시점의 first-hit band(펜이 닿은 page)로
+ * 1회 각인되며, 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+ * 의 owner pageTop 해석과 종료 커밋([HandwritingViewModel.endLiveStroke] 의
+ * [EditorCommand.AddOverlay] target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
+ *
+ * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
+ * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list.
+ */
+data class LiveStrokeState(
+    val ownerPageId: PageId,
+    val points: List<StrokePoint>
+)
+
 class HandwritingViewModel(
     private val editorViewModel: EditorViewModel
 ) : ViewModel() {
 
     /**
-     * 실시간 stroke point 누적 (Compose State<List<StrokePoint>>).
+     * 진행 중 stroke 상태 (Compose State<LiveStrokeState?>).
      *
-     * 사용자 펜 입력 중 누적되는 immutable [StrokePoint] List. UI (InkLayer / EditorCanvas)
-     * 가 collectAsState() 로 구독하여 live preview path 를 매 프레임 리렌더링합니다.
+     * 사용자 펜 입력 중 [LiveStrokeState] 로 owner page 와 point list 가 원자 결합되어
+     * 누적됩니다 — `null` 은 진행 중 stroke 없음을 뜻합니다. UI
+     * ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]) 가
+     * collectAsStateWithLifecycle() 로 구독하여 live preview 를 매 프레임 리렌더링합니다.
      *
-     * endStroke 시점에 본 List 가 새 [StrokeElement] 로 packing 되어 [EditorCommand.AddOverlay]
-     * dispatch 후 즉시 reset 됩니다 (Builder 패턴 회피).
+     * endStroke 시점에 [LiveStrokeState.points] 가 새 [StrokeElement] 로 packing 되어
+     * [EditorCommand.AddOverlay] dispatch 후 상태가 즉시 `null` 로 reset 됩니다 (Builder 패턴 회피).
      */
-    private val _liveStrokePoints = MutableStateFlow<List<StrokePoint>>(emptyList())
-    val liveStrokePoints: StateFlow<List<StrokePoint>> = _liveStrokePoints.asStateFlow()
+    private val _liveStroke = MutableStateFlow<LiveStrokeState?>(null)
+    val liveStroke: StateFlow<LiveStrokeState?> = _liveStroke.asStateFlow()
 
     /**
      * Document 의 모든 [StrokeElement] 집계 (UI 렌더링 source).
@@ -98,25 +119,34 @@ class HandwritingViewModel(
     /**
      * 진행 중 stroke 시작 — UI 펜 입력 (touch down) 진입점.
      *
+     * @param ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드) — first-hit band 를
+     *   [LiveStrokeState.ownerPageId] 로 1회 각인한다(owner=band 각인). [endLiveStroke] 는 이
+     *   각인값만을 dispatch target 으로 소비한다.
      * @param point page-local EMU 좌표 + 필압 정보가 담긴 [StrokePoint].
      */
-    fun startLiveStroke(point: StrokePoint) {
-        _liveStrokePoints.value = listOf(point)
+    fun startLiveStroke(ownerPageId: PageId, point: StrokePoint) {
+        _liveStroke.value = LiveStrokeState(ownerPageId = ownerPageId, points = listOf(point))
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "startLiveStroke at (${point.x}, ${point.y}) pressure=${point.pressure}")
+            Log.d(
+                TAG,
+                "startLiveStroke at (${point.x}, ${point.y}) pressure=${point.pressure}, " +
+                    "owner=${ownerPageId.raw}"
+            )
         }
     }
 
     /**
      * 진행 중 stroke 점 추가 — UI 펜 입력 (touch move) 진입점.
      *
-     * Compose State immutable 누적 패턴 — 새 List 인스턴스로 갱신.
+     * Compose State immutable 누적 패턴 — 새 [LiveStrokeState] 인스턴스로 갱신(owner 는 보존).
+     * 상태가 `null`(진행 중 stroke 없음)이면 no-op — [startLiveStroke] 없는 point 축적을
+     * 구조적으로 불가능화한다.
      *
      * @param point 추가할 [StrokePoint].
      */
     fun continueLiveStroke(point: StrokePoint) {
-        _liveStrokePoints.value = _liveStrokePoints.value + point
+        _liveStroke.value = _liveStroke.value?.let { it.copy(points = it.points + point) }
     }
 
     /**
@@ -124,30 +154,29 @@ class HandwritingViewModel(
      *
      * # live preview 종료
      *
-     * 누적된 [_liveStrokePoints] 의 immutable List 를 사용해 [StrokeElement] 를 산출하고,
-     * [EditorCommand.AddOverlay] 를 [editorViewModel.dispatch] 로 위임합니다. EphemeralPage
-     * 가 대상이면 LayoutEngine 의 격상 atomic transaction (I-FP3 PageId 승계) 이 자동
-     * 트리거됩니다. dispatch 직후 [_liveStrokePoints] 가 reset 됩니다.
+     * 누적된 [_liveStroke] 의 [LiveStrokeState.points] 로 [StrokeElement] 를 산출하고,
+     * [EditorCommand.AddOverlay] 를 [LiveStrokeState.ownerPageId](그리기 시작 시점 각인값) target
+     * 으로 [editorViewModel.dispatch] 위임합니다. EphemeralPage 가 대상이면 LayoutEngine 의
+     * 격상 atomic transaction (I-FP3 PageId 승계) 이 자동 트리거됩니다. dispatch 직후 [_liveStroke]
+     * 가 `null` 로 reset 됩니다. 호출자가 별도 pageId 를 전달하지 않으므로 각인된 상태와 어긋나는
+     * 제3의 owner 표면이 타입 수준에서 성립하지 않습니다.
      *
-     * @param targetPageId stroke 가 추가될 [Page.id]. 호출자 (UI) 가 사용자 입력 좌표
-     *                     를 기반으로 Page를 사전 식별하여 전달합니다 (보통 cursor.pageId 또는
-     *                     첫 PermanentPage).
      * @param penType 펜 종류 (StrokeElement.penType 으로 사용).
      * @param color 펜 색상 (ARGB Int).
      * @param baseWidth 펜 기본 굵기 (Points 단위).
      * @return 산출된 [StrokeElement] (caller 가 logging / 추가 후처리에 사용 가능).
-     *         최소 point 수 (2) 미만이면 null 반환 + dispatch 안 함.
+     *         진행 중 stroke 가 없거나 최소 point 수 (2) 미만이면 null 반환 + dispatch 안 함.
      */
     fun endLiveStroke(
-        targetPageId: PageId,
         penType: PenType,
         color: Int,
         baseWidth: Float
     ): StrokeElement? {
-        val points = _liveStrokePoints.value
+        val state = _liveStroke.value ?: return null
+        val points = state.points
         if (points.size < MIN_VALID_POINT_COUNT) {
             // 무효 stroke (탭 / 매우 짧은 stroke) — 폐기.
-            _liveStrokePoints.value = emptyList()
+            _liveStroke.value = null
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "endLiveStroke: discarded (point count=${points.size})")
             }
@@ -155,15 +184,15 @@ class HandwritingViewModel(
         }
 
         val element = buildStrokeElement(points, penType, color, baseWidth)
-        editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+        editorViewModel.dispatch(EditorCommand.AddOverlay(state.ownerPageId, element))
 
         // Reset live preview state.
-        _liveStrokePoints.value = emptyList()
+        _liveStroke.value = null
 
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "endLiveStroke: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
+                "endLiveStroke: dispatched AddOverlay(pageId=${state.ownerPageId.raw}, " +
                     "elementId=${element.id.raw}, points=${element.points.size})"
             )
         }
@@ -174,27 +203,9 @@ class HandwritingViewModel(
      * 진행 중 stroke 취소 — UI 펜 입력 (touch cancel) 진입점.
      */
     fun cancelLiveStroke() {
-        _liveStrokePoints.value = emptyList()
+        _liveStroke.value = null
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cancelLiveStroke")
-        }
-    }
-
-    /**
-     * [StrokeElement] 직접 추가 — 외부에서 사전 산출된 element 를 dispatch 합니다 (테스트 용).
-     *
-     * @param targetPageId [Page.id].
-     * @param element 추가할 [StrokeElement].
-     */
-    fun addStrokeElement(targetPageId: PageId, element: StrokeElement) {
-        editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
-
-        if (BuildConfig.DEBUG) {
-            Log.d(
-                TAG,
-                "addStrokeElement: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
-                    "elementId=${element.id.raw})"
-            )
         }
     }
 

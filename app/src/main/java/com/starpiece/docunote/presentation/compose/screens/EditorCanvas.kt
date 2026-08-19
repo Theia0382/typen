@@ -226,20 +226,22 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   ([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
  *   [InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
- * @param positionCalculator [PositionCalculator] 인스턴스
- *   정합 신규 인자). [CursorLayer] 의 caret EMU → content space pixel 변환 + [InkPreviewLayer]
- *   ERASER 분기의 last point EMU → content space pixel 변환 위임의 SSoT.
+ * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
+ *   content space pixel 변환 위임의 SSoT — [InkPreviewLayer] 에도 인자로 cascading 되나 본
+ *   Stage 시각화 본문에서는 미사용(ERASER 시각 커서 중심 변환용으로 시그니처만 보존).
  *   [com.starpiece.docunote.di.EditorDependencies.positionCalculator] 가 caller (EditorScreen)
  *   를 통해 cascading.
  * @param layoutEngine [LayoutEngine] 인스턴스. TextInput branch 의 [CursorLayer] 가
  *   [LayoutEngine.resolveCaretPosition] 호출에 사용. nullable — null 시 [CursorLayer] 진입 0
  *   (defensive guard).
  * @param handwritingViewModel 손글씨 입력 + live preview SSoT
- *   ([HandwritingViewModel.liveStrokePoints] StateFlow). nullable — null 시 [InkPreviewLayer]
+ *   ([HandwritingViewModel.liveStroke] StateFlow). nullable — null 시 [InkPreviewLayer]
  *   진입 0 + [EditorInputLayer] 의 stylus dispatch path 진입 0.
- * @param cursor 현재 [com.starpiece.docunote.domain.editor.Cursor]. [InkPreviewLayer] +
- *   [EditorInputLayer] 의 stroke commit targetPageId 결정 source. nullable — null 시 두 Layer
- *   진입 0.
+ * @param cursor 현재 [com.starpiece.docunote.domain.editor.Cursor]. [CursorLayer] 의 caret 표시
+ *   + [EditorInputLayer] 호스팅 게이트 source (owner 결정에는 무관 — stroke owner 는
+ *   [HandwritingViewModel.liveStroke] 의 first-hit band 각인이 단일 SSoT). nullable — null 시
+ *   [CursorLayer] + [EditorInputLayer] 진입 0. [InkPreviewLayer] 는 `handwritingViewModel` 만으로
+ *   게이트되어 cursor 와 무관하게 진입한다.
  * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel].
  *   [EditorInputLayer] 의 dispatch 인자. nullable — null 시 [EditorInputLayer] 진입 0.
  * @param onTapDispatched tap 후 IME 활성화 callback (호출자가 invisible BasicTextField 의
@@ -859,7 +861,7 @@ fun EditorCanvas(
             //
             // [InkPreviewLayer] (Z=2) / [ShapeLayer] (Z=2.5) / [ImageLayer] (Z=2.7) 는 InputMode
             // 결합 분기 외 always-on placement (sub-Box sibling) — StateFlow non-null 시점에
-            // 자연 시각화 (HandwritingViewModel.liveStrokePoints / ShapeViewModel.liveShapeState
+            // 자연 시각화 (HandwritingViewModel.liveStroke / ShapeViewModel.liveShapeState
             // / ImageViewModel.selectedImageElement SSoT).
             when (inputMode) {
                 is InputMode.TextInput -> {
@@ -905,27 +907,27 @@ fun EditorCanvas(
             // [InkPreviewLayer] (Z=2) always-on placement — sub-Box sibling.
             //
             // 책임: live stroke preview 시각화 (SRP). InputMode 결합 분기 부재 — stylus 입력 =
-            // "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStrokePoints] StateFlow collect →
-            // PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER → drawLine, ERASER → drawCircle).
+            // "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStroke] StateFlow collect →
+            // owner(그린 밴드) pageTop 해석([InputCoordinateResolver.pageTopContentPx], 레이어
+            // 내부 — P6) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER).
             //
-            // 시각 무영향 보장 — `liveStrokePoints.isEmpty()` early return → 사용자 입력 0 시점에
-            // 시각 영향 0. graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page
-            // 따라감.
+            // 시각 무영향 보장 — liveStroke null / owner pageTop 미해결 early return → 사용자 입력
+            // 0 시점 또는 owner 미해결 병적 일시 상태에서 시각 영향 0(P3, 0f fallback 없음).
+            // graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page 따라감.
             //
-            // defensive guard — handwritingViewModel / cursor 모두 non-null 시 진입.
+            // defensive guard — handwritingViewModel non-null 시 진입. owner 는 캐럿(cursor)이
+            // 아니라 liveStroke.ownerPageId(그린 밴드 각인값)로 결정되므로 cursor 는 게이트 조건이
+            // 아니다(캐럿≠밴드 상태에서도 정상 표시 — 증상 2 해소).
             // ============================================================================
-            if (handwritingViewModel != null && cursor != null) {
+            if (handwritingViewModel != null) {
                 InkPreviewLayer(
                     handwritingViewModel = handwritingViewModel,
-                    pageViewports = viewportPages,
-                    targetPageId = cursor.pageId,
+                    document = document,
+                    inputCoordinateResolver = inputCoordinateResolver,
                     dpi = dpi,
                     penConfig = penConfig,
-                    // InkPreviewLayer 의 ERASER 분기
-                    //   last point EMU → content space pixel 변환을 PositionCalculator 위임
-                    //   (기존 CoordinateSystem.emuToPixel 직접 호출 폐기). PEN / PRESSURE_PEN /
-                    //   HIGHLIGHTER 분기의 [StrokePathGenerator] 활용은 별도 영역
-                    //   로 보존.
+                    // ERASER 시각 커서 중심 변환용으로 시그니처만 보존 — 본 Stage 시각화 본문에서는
+                    //   미사용.
                     positionCalculator = positionCalculator,
                     modifier = Modifier
                         .fillMaxSize()

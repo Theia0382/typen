@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
+import com.starpiece.docunote.application.viewmodel.LiveStrokeState
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -16,6 +17,9 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -31,6 +35,7 @@ import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.mockk
 import io.mockk.slot
@@ -251,6 +256,41 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
     }
 
+    // ==================== InkPreviewLayer 프리뷰 (D5-(iii) — 손글씨 축) ====================
+
+    /**
+     * PEN 계열 draw 본체([drawInkPreviewContent]) — owner pageTop translate 를 실 draw 경로로
+     * 봉인한다. reusablePath/reusablePaint 는 [BrushPathBuilder.buildPath] /
+     * [BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는 그 인스턴스이므로,
+     * `canvas.drawPath` 캡처가 동일 참조로 호출됨을 함께 확인한다.
+     */
+    @Test
+    fun inkPreview_penFamily_appliesOwnerPageTopTranslate() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val liveStroke = liveStrokeAt(PageId.generate())
+        val reusablePath = android.graphics.Path()
+        val reusablePaint = android.graphics.Paint()
+        val strokePathGenerator = StrokePathGenerator(dpi)
+
+        drawInkPreviewContent(
+            canvas = canvas,
+            liveStroke = liveStroke,
+            ownerPageTopContentPx = ownerP2TopPx,
+            penConfig = PenConfig(penType = PenType.PEN),
+            strokePathGenerator = strokePathGenerator,
+            reusablePath = reusablePath,
+            reusablePaint = reusablePaint,
+            dpi = dpi
+        )
+
+        verifyOrder {
+            canvas.save()
+            canvas.translate(0f, ownerP2TopPx)
+            canvas.drawPath(reusablePath, reusablePaint)
+            canvas.restore()
+        }
+    }
+
     // ==================== ImageLayer ephemeral 렌더 ====================
 
     @Test
@@ -379,6 +419,16 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             end = PointEMU(1000L, 1000L),
             style = ShapeStyle.DEFAULT,
             ownerPageId = ownerPageId
+        )
+
+    /** 지정 owner page 로 각인된 [LiveStrokeState] fixture (>= 2 point). */
+    private fun liveStrokeAt(ownerPageId: PageId): LiveStrokeState =
+        LiveStrokeState(
+            ownerPageId = ownerPageId,
+            points = listOf(
+                StrokePoint(x = 0L, y = 0L, pressure = 1.0f),
+                StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f)
+            )
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =

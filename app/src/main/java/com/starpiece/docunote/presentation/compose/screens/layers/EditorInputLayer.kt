@@ -839,14 +839,14 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
  *
  * 1. **first hit** — inputCoordinateResolver.contentPixelToPageLocalEMU 위임. hit miss 시 gesture 종료.
- * 2. **startLiveStroke** — first hit 의 page-local EMU + pressure 로 [HandwritingViewModel.startLiveStroke]
- *    dispatch.
+ * 2. **startLiveStroke** — firstHit.pageId(그린 band) 를 owner 로 각인 + first hit 의 page-local
+ *    EMU + pressure 로 [HandwritingViewModel.startLiveStroke] dispatch (owner=band 각인).
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
  *      outer Box 의 multi-touch only path 위임).
  *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure).
- *    - **up** → firstHit.pageId(그린 band) 를 targetPageId 로 [HandwritingViewModel.endLiveStroke]
- *      dispatch (penConfig.penType / color / baseWidth 인자) + change.consume().
+ *    - **up** → [HandwritingViewModel.endLiveStroke] dispatch (penConfig.penType / color /
+ *      baseWidth 인자 — target page 는 startLiveStroke 각인값만을 소비) + change.consume().
  *
  * # ERASER 분기
  *
@@ -869,11 +869,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * baseWidth 는 typography point 단위 (PenConfig) — `* 2f` 는 라인 지우개 hit-test
  * radius 정의.
  *
- * **liveStrokePoints 갱신 0**: ERASER path 는 [HandwritingViewModel.startLiveStroke] /
+ * **liveStroke 갱신 0**: ERASER path 는 [HandwritingViewModel.startLiveStroke] /
  * [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를 호출하지
- * 않으므로 [HandwritingViewModel.liveStrokePoints] state 는 ERASER stroke 동안 빈 list 보존.
- * [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer] 의 ERASER cursor
- * 시각화 분기 (정합) 가 cursor preview 만 표시.
+ * 않으므로 [HandwritingViewModel.liveStroke] state 는 ERASER stroke 동안 `null` 보존(진행 중
+ * stroke 없음).
  *
  * **정합** — eraseStrokeElementsAt 의 좌표 인자는 page-local EMU (firstHit.point.x /
  * firstHit.point.y / hit.point.x / hit.point.y) — content pixel 사용 0. eraserRadius 도 EMU
@@ -960,7 +959,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     //
     // ERASER path 는 startLiveStroke / continueLiveStroke / endLiveStroke / AddOverlay
     // dispatch 0 (mutation 0 정합) — 매 frame eraseStrokeElementsAt 호출 + up 시점
-    // cancelLiveStroke 만 수행. liveStrokePoints state 는 빈 list 보존.
+    // cancelLiveStroke 만 수행. liveStroke state 는 `null` 보존(진행 중 stroke 없음).
     // ============================================================================
     if (penConfig.penType == PenType.ERASER) {
         runEraserPath(
@@ -979,9 +978,12 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     }
 
     // PEN / PRESSURE_PEN / HIGHLIGHTER path.
-    // PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 — narrow conversion 0.
+    // owner=band 각인 — stroke 를 그린 page(firstHit.pageId)가 곧 owner (geometry 를 표현한 band 와
+    //   owner 일치). PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 —
+    //   narrow conversion 0.
     handwritingViewModel.startLiveStroke(
-        StrokePoint(
+        ownerPageId = firstHit.pageId,
+        point = StrokePoint(
             x = firstHit.point.x,
             y = firstHit.point.y,
             pressure = firstDown.pressure.coerceIn(0.0f, 1.0f)
@@ -1015,11 +1017,10 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         val change = event.changes.first()
 
         if (change.changedToUp()) {
-            // up — endLiveStroke. owner=band 각인 — stroke 를 그린 page(firstHit.pageId)가 곧
-            //   owner (geometry 를 표현한 band 와 owner 일치).
-            val targetPageId = firstHit.pageId
+            // up — endLiveStroke. target page 는 startLiveStroke 각인값(owner)만을 소비한다 —
+            //   호출자가 별도 pageId 를 전달하지 않으므로 각인된 상태와 어긋나는 제3의 owner 표면이
+            //   타입 수준에서 성립하지 않는다.
             handwritingViewModel.endLiveStroke(
-                targetPageId = targetPageId,
                 penType = penConfig.penType,
                 color = penConfig.color,
                 baseWidth = penConfig.baseWidth
@@ -1027,7 +1028,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             if (BuildConfig.DEBUG) {
                 Log.d(
                     TAG,
-                    "runStrokePath endLiveStroke: targetPageId=${targetPageId.raw}, " +
+                    "runStrokePath endLiveStroke: ownerPageId=${firstHit.pageId.raw}, " +
                         "penType=${penConfig.penType}"
                 )
             }
@@ -1074,10 +1075,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  * 라인 지우개 (per-frame `eraseStrokeElementsAt` 호출) 를 결선한다. ERASER path 는
  * [HandwritingViewModel.startLiveStroke] / [HandwritingViewModel.continueLiveStroke] /
  * [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 를 수행하지 않는다
- * (mutation 0 정합) — Document 에 ERASER stroke 가 추가되지 않으며, [HandwritingViewModel.liveStrokePoints]
- * state 도 빈 list 로 보존된다. [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
- * 의 ERASER cursor 시각화 분기 (정합) 가 별도 SSoT 으로 cursor preview 를
- * 표시한다.
+ * (mutation 0 정합) — Document 에 ERASER stroke 가 추가되지 않으며, [HandwritingViewModel.liveStroke]
+ * state 도 `null`(진행 중 stroke 없음)로 보존된다.
  *
  * # 본문
  *
@@ -1169,7 +1168,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
         val pressedCount = event.changes.count { it.pressed }
 
         // 2-finger 진입 → cancelLiveStroke + gesture 종료 (consume 0 → outer Box pinch zoom +
-        //   pan 위임). ERASER path 는 liveStrokePoints 갱신 0 이나 cancelLiveStroke 호출은
+        //   pan 위임). ERASER path 는 liveStroke 갱신 0 이나 cancelLiveStroke 호출은
         //   defensive guard 정합 (PEN path 의 cancelLiveStroke 호출 패턴 보존 — InkPreviewLayer
         //   상태 reset 안전성).
         if (pressedCount >= 2) {

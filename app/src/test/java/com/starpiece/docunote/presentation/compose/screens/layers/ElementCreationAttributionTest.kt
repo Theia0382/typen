@@ -146,8 +146,15 @@ class ElementCreationAttributionTest : BaseTest() {
             editorViewModel = editorVm
         )
 
-        // endLiveStroke 은 그린 band(page1) targetPageId 로 정확히 1회 호출된다 (owner=band).
-        verify(exactly = 1) { hwVm.endLiveStroke(expectedBand, any(), any(), any()) }
+        // startLiveStroke 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). P2
+        //   (인자 제거) 이후 관측 지점이 커밋(endLiveStroke)에서 시작(startLiveStroke)으로
+        //   이동했다 — 판별 대상은 동일(실 EditorInputLayer pointer pump 가 owner 를 그린 밴드로
+        //   판정하는가): 잘못된 소스(cursor page0) 각인 시 startLiveStroke(page0, …) 로 관측돼
+        //   이 검증이 no-match RED.
+        verify(exactly = 1) { hwVm.startLiveStroke(expectedBand, any()) }
+        // endLiveStroke 은 인자 없이 정확히 1회 호출된다 — dispatch target 은 각인된 상태에서만
+        //   읽힌다.
+        verify(exactly = 1) { hwVm.endLiveStroke(any(), any(), any()) }
     }
 
     @Test
