@@ -77,6 +77,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
@@ -895,30 +896,7 @@ fun EditorScreen(
     // lastOutcome Snackbar host.
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(lastOutcome) {
-        when (val outcome = lastOutcome) {
-            is ExecutionOutcome.PromotionFailed -> {
-                snackbarHostState.showSnackbar(
-                    "서식 적용 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-                )
-            }
-            is ExecutionOutcome.SplitFailed -> {
-                snackbarHostState.showSnackbar(
-                    "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-                )
-            }
-            is ExecutionOutcome.MergeFailed -> {
-                snackbarHostState.showSnackbar(
-                    "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-                )
-            }
-            // — 나머지 outcome 은 silent (Success / OverlayAdded / BackspaceNoOp
-            // / SelectionClamped / NoOp 은 사용자 알림 불필요).
-            ExecutionOutcome.Success,
-            is ExecutionOutcome.OverlayAdded,
-            is ExecutionOutcome.BackspaceNoOp,
-            is ExecutionOutcome.SelectionClamped,
-            is ExecutionOutcome.NoOp -> Unit
-        }
+        editorOutcomeMessage(lastOutcome)?.let { snackbarHostState.showSnackbar(it) }
     }
 
     // 키보드 입력 캡처 focus 소유자는 invisible BasicTextField(imeFocusRequester)로 통합되어 있다
@@ -1577,6 +1555,29 @@ fun EditorScreen(
  * @param pendingFormat collapsed-selection 서식 토글의 transient patch. null 이면 overlay 없음.
  * @return cursor 위치의 서식이 반영된 [FormattingViewState].
  */
+/**
+ * [ExecutionOutcome] → 사용자 알림 문구. null 이면 알림 불필요(성공/무해 outcome).
+ *
+ * Snackbar 표시 문구 산출의 SSoT — [EditorScreen] 의 `lastOutcome` LaunchedEffect 가 소비한다.
+ * 순수 함수로 분리되어 Compose 호스팅 없이 문구 산출 자체를 단위 테스트로 봉인할 수 있다.
+ */
+internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (outcome) {
+    is ExecutionOutcome.PromotionFailed ->
+        "페이지 격상 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.SplitFailed ->
+        "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.MergeFailed ->
+        "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.OverlayAdded -> when (val added = outcome.result) {
+        is OverlayAddResult.PromotionFailed ->
+            "손글씨/도형 추가 실패: ${added.cause.message ?: added.cause::class.simpleName}"
+        OverlayAddResult.AddedToPermanent,
+        is OverlayAddResult.PromotedAndAdded -> null
+    }
+    ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
+    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp, null -> null
+}
+
 private fun deriveFormattingViewState(
     document: Document,
     cursor: Cursor,

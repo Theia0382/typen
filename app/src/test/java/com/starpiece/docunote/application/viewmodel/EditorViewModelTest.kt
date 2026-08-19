@@ -1,7 +1,9 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
@@ -23,9 +25,11 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
+import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
@@ -1316,6 +1320,92 @@ class EditorViewModelTest {
  fun `S2-4 초기 canUndo canRedo — false`() = runTest {
  assertEquals(false, viewModel.canUndo.value)
  assertEquals(false, viewModel.canRedo.value)
+ }
+
+ // ========================================
+ // AC5 — 격상 실패 로깅 축 (D2)
+ // ========================================
+
+ /**
+ * invariant 원인 격상 실패 — [logger] 채록 메시지에 invariantId ("I-PP4") 가 포함된다.
+ *
+ * false-green 차단: 두 예외의 message 는 invariantId 토큰(`I-` 로 시작하는 ID)을 포함하지
+ * 않는 리터럴로 고정한다 — `invariantIdOrNull` 추출 경로가 파손돼도 message 재사용으로
+ * 우연히 통과하지 않도록 한다.
+ */
+ @Test
+ fun `AC5 로깅 — invariant 원인 격상 실패시 invariantId 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val violation = DomainInvariantViolation(
+ message = "staged validation rejected the promoted page",
+ invariantId = "I-PP4"
+ )
+ val wrapper = PromotionFailureException(
+ message = "promotion aborted at stage 6",
+ cause = violation
+ )
+ val outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.PromotionFailed(wrapper))
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = outcome
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) { loggerMock.error(any(), match { "I-PP4" in it }, wrapper) }
+ assertEquals(outcome, vm.lastOutcome.value)
+ }
+
+ /**
+ * 비-invariant 원인 격상 실패 (staged build 등) — [logger] 채록 메시지는 `"non-invariant"`
+ * 를 담고, invariantId 토큰은 부재한다.
+ *
+ * 부재 단언이 `invariantIdOrNull` 추출 경로의 판별력을 마저 봉인한다 — 추출이 실수로
+ * message 문자열 그대로를 반환해도(파손) 이 단언이 잡아낸다.
+ */
+ @Test
+ fun `AC5 로깅 — 비invariant 원인 격상 실패시 non-invariant 채록 및 invariantId 부재`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val wrapper = PromotionFailureException(
+ message = "promotion aborted at staged build",
+ cause = null
+ )
+ val outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.PromotionFailed(wrapper))
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = outcome
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.error(
+ any(),
+ match { "non-invariant" in it && !Regex("I-[A-Za-z0-9]+").containsMatchIn(it) },
+ wrapper
+ )
+ }
+ assertEquals(outcome, vm.lastOutcome.value)
  }
 
  // ========================================

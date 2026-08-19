@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
@@ -14,8 +16,10 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.layout.exception.invariantIdOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -123,7 +127,12 @@ class EditorViewModel(
  private val editorEngine: EditorEngine,
  initialDocument: Document = Document.createEmpty(),
  autoSaveDeps: AutoSaveDeps? = null,
+ private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
+
+ companion object {
+ private const val TAG = "EditorViewModel"
+ }
 
  // ========================================
  // 초기 cursor / selection 계산
@@ -779,7 +788,26 @@ class EditorViewModel(
  _cursor.value = result.cursor
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
+ logPromotionFailureIfAny(result.outcome)
  // 모든 mutation / Undo / Redo / RollbackToSnapshot dispatch 결과의 UndoStack 변동을 반영.
  sampleUndoAvailability()
+ }
+
+ /**
+ * [ExecutionOutcome.OverlayAdded] 안의 [OverlayAddResult.PromotionFailed] 를 관측성 채록.
+ *
+ * 모든 dispatch 결과가 정확 1회 통과하는 [applyResult] 착지점에서 호출되어 무손실 채록을
+ * 보장한다. invariant 위반이 원인인 경우 [invariantIdOrNull] 로 invariant ID 를 함께 남겨
+ * 실기기 재현 시 logcat 판별을 돕는다.
+ */
+ private fun logPromotionFailureIfAny(outcome: ExecutionOutcome) {
+ val failed = (outcome as? ExecutionOutcome.OverlayAdded)?.result
+ as? OverlayAddResult.PromotionFailed ?: return
+ logger.error(
+ TAG,
+ "AddOverlay promotion failed: invariantId=${failed.cause.invariantIdOrNull ?: "non-invariant"}, " +
+ "message=${failed.cause.message}",
+ failed.cause
+ )
  }
 }
