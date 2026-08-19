@@ -145,18 +145,17 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
     /**
      * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 10 paragraph → 자식
-     * EphemeralPage chain 이 형성된 실 엔진 산출물.
+     * EphemeralPage chain 이 형성된 실 엔진 산출물 — [LayoutEngineV2Fixtures.overflowDocument]
+     * 의 미분산 산출물을 실 [LayoutEngineImpl.layoutDocument] 로 분산시킨다.
      */
     private fun overflowDocument(): Pair<Document, PageId> {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         )
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
-        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = paragraphs)
-        val laidOut = engine.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(page)))
-        return laidOut to page.id
+        val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laidOut = engine.layoutDocument(doc)
+        return laidOut to pageId
     }
 
     @Test

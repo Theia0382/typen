@@ -150,6 +150,28 @@ internal object LayoutEngineV2Fixtures {
         pageSize = PageSize.A4,
         margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
     )
+
+    /**
+     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 10 paragraph 문서 —
+     * 실 [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 `layoutDocument` 구동 시
+     * 자식 [EphemeralPage] 2 개 (첫 자식 flowRange=[4,8), 둘째 자식 flowRange=[8,10)) 를
+     * 형성하는 Auto-Creation 오버플로 fixture.
+     *
+     * `PromoteSplitMergeValidatorCrossCheckTest` / `AutoCreationValidatorCrossCheckTest` /
+     * `AutoSaveOverflowPersistenceIntegrationTest` 3 곳의 동일 파라미터 private 복제를
+     * 대체하는 단일 진실 공급원이다 (4번째 복제 생성 방지).
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
+     *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
+     *         `LayoutEngineImpl.layoutDocument` 등으로 구동해야 관측된다.
+     */
+    fun overflowDocument(): Pair<Document, PageId> {
+        val settings = smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..10).map { paragraph(text = "P$it") }
+        val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
+        val doc = document(pages = listOf(page))
+        return doc to page.id
+    }
 }
 
 // =============================================================
