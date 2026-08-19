@@ -61,6 +61,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLay
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
+import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -761,9 +762,18 @@ fun EditorCanvas(
             // [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가
             // transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 보존
             // (PDF Export / Thumbnail 호환성 보존).
+            //
+            // 이 Canvas 는 draw 무효화 격리 layer 를 보유한다(drawInvalidationIsolation() —
+            // transform-neutral, 정변환 인자 0). 오버레이·caret 의 draw 무효화가 이 Canvas 의
+            // display list 재기록을 유발하지 않는다 — caret 의 무효화는 공유 transform layer
+            // (inner Box graphicsLayer) 로 버블해 그 layer 를 재기록시키지만, 이 Canvas 는 자체
+            // 격리로 그 재기록에 동반되지 않는다.
             // ============================================================================
             Canvas(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(EditorCanvasTestTags.CONTENT_CANVAS)
+                    .drawInvalidationIsolation()
             ) {
                 drawIntoCanvas { canvas ->
                     val nativeCanvas = canvas.nativeCanvas
@@ -1282,6 +1292,13 @@ object EditorCanvasTestTags {
      * 여부(중앙 vs 좌상단)를 결정적으로 측정하는 단일 지점.
      */
     const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
+
+    /**
+     * main 렌더 Canvas 태그 — text / handwriting / shape / image 본문(`renderViewport`)을 그리는
+     * 노드. 오버레이·caret 의 draw 무효화가 이 노드의 display list 재기록을 유발하지 않음을
+     * 단언하는 구조 가드의 단일 대상 노드다.
+     */
+    const val CONTENT_CANVAS: String = "editor_canvas_content_canvas"
 
     /**
      * graphicsLayer 가 적용된 inner Box 태그 — `requiredSize(paddedW, paddedH)` 로 padded 강제

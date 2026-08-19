@@ -1,14 +1,11 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
@@ -118,17 +115,6 @@ fun ShapeLayer(
             )
         }
     }
-
-    // 디버그 로그: ShapeLayer 가시성 상태 (SideEffect로 recomposition 시 출력)
-    SideEffect {
-        if (BuildConfig.DEBUG) {
-            Log.d(
-                "ShapeLayer",
-                "ShapeLayer visible (liveShape=${liveShapeState != null}, " +
-                        "selected=${selectedShapeElement != null})"
-            )
-        }
-    }
 }
 
 /**
@@ -180,16 +166,6 @@ internal fun drawShapeLayerContent(
                 style = liveShapeState.style
             )
         }
-
-        if (BuildConfig.DEBUG) {
-            Log.v(
-                "ShapeLayer",
-                "Rendered liveShape: ${liveShapeState.shapeType} " +
-                        "(start=${liveShapeState.start}, end=${liveShapeState.end}, " +
-                        "transform: scale=${transformState.scale}, " +
-                        "offset=${transformState.offsetX},${transformState.offsetY})"
-            )
-        }
     }
 
     // 2. 선택된 도형의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
@@ -221,15 +197,6 @@ internal fun drawShapeLayerContent(
             }
             shapeRenderer.renderHandles(canvas, selectedShapeElement)
             canvas.restore()
-        }
-
-        if (BuildConfig.DEBUG) {
-            Log.v(
-                "ShapeLayer",
-                "Rendered handles for: ${selectedShapeElement.id} " +
-                        "(type=${selectedShapeElement.shapeType}, " +
-                        "ephemeralBody=$shapeEphemeralActive, pageTop=$ownerPageTopContentPx)"
-            )
         }
     }
 }

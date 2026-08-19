@@ -6,8 +6,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.util.Log
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
@@ -104,8 +102,6 @@ class ImageRendererImpl(
 
 
     companion object {
-        private const val TAG = "ImageRendererImpl"
-
         // ─────────────────────────────────────────────────────────────────────
         // 이미지 placeholder 시각 SSoT
         //
@@ -401,14 +397,6 @@ class ImageRendererImpl(
                 renderPlaceholder(canvas, dstRect)
             }
         }
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderImageElement: id=${element.id.raw}, " +
-                "bounds=(${element.bounds.left},${element.bounds.top}," +
-                "${element.bounds.right},${element.bounds.bottom}), " +
-                "referenceKey=${element.referenceKey}, " +
-                "bitmap=${bitmap?.let { "${it.width}x${it.height}" } ?: "null (placeholder)"}")
-        }
     }
 
     // ========== 공개 API: 편집 핸들 렌더링 ==========
@@ -524,14 +512,6 @@ class ImageRendererImpl(
             canvas.drawRect(cLeft, cTop, cRight, cBottom, cropOutlinePaint)
             // crop 조정 핸들 (Word 식 코너/변 마커).
             drawCropHandles(canvas, element.bounds)
-        }
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderCropPreview: id=${element.id.raw}, " +
-                "frame=(${frame.left},${frame.top},${frame.right},${frame.bottom}), " +
-                "cropWindow=(${element.bounds.left},${element.bounds.top}," +
-                "${element.bounds.right},${element.bounds.bottom}), " +
-                "bitmap=${bitmap?.let { "${it.width}x${it.height}" } ?: "null"}")
         }
     }
 

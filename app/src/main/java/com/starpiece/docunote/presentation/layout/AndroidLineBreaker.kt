@@ -1,7 +1,5 @@
 package com.starpiece.docunote.presentation.layout
 
-import android.util.Log
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -54,8 +52,6 @@ class AndroidLineBreaker(
 ) : ILineBreaker {
 
     companion object {
-        private const val TAG = "AndroidLineBreaker"
-
         /**
          * lineSpacing 최소값
          *
@@ -217,20 +213,6 @@ class AndroidLineBreaker(
         // totalHeight 계산
         val totalHeight = lines.sumOf { it.lineHeight }
 
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, """
-                ===== calculateLineLayout 완료 =====
-                paragraphId: ${paragraph.id}
-                runs: ${runs.size}
-                contentWidthEmu: $safeContentWidthEmu
-                lineSpacing: $lineSpacing
-                firstLineIndentEmu: $firstLineIndentEmu
-                lineCount: ${lines.size}
-                totalHeight: $totalHeight EMU
-                ===================================
-            """.trimIndent())
-        }
-
         return ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = lines.toList(),
@@ -298,21 +280,6 @@ class AndroidLineBreaker(
         )
         lines.add(line)
 
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, """
-                ===== finishLine =====
-                lineIndex: $lineIndex
-                segmentCount: ${segments.size}
-                maxHeight: $maxHeight EMU
-                maxBaselineOffset: $maxBaselineOffset EMU
-                rawLineHeightEmu: $rawLineHeightEmu
-                lineHeightEmu (lineSpacing=$lineSpacing): $lineHeightEmu
-                baselineOffsetEmu: $baselineOffsetEmu
-                lineWidthEmu: $lineWidthEmu
-                ======================
-            """.trimIndent())
-        }
-
         // 상태 초기화
         segments.clear()
     }
@@ -356,17 +323,6 @@ class AndroidLineBreaker(
             width = 0L,
             endCharOffset = 0
         )
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, """
-                ===== createEmptyParagraphLayout =====
-                paragraphId: ${paragraph.id}
-                rawHeightEmu: $safeRawHeightEmu
-                lineHeightEmu (lineSpacing=$lineSpacing): $lineHeightEmu
-                baselineOffsetEmu: $safeBaselineEmu
-                ======================================
-            """.trimIndent())
-        }
 
         return ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
