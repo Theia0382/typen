@@ -678,14 +678,14 @@ fun ShapeLayer(
 
 | 대상 | 조건 | 호출 메서드 |
 |------|------|------------|
-| 실시간 프리뷰 | `liveShapeState != null` | `shapeRenderer.renderLiveShape()` |
-| 편집 핸들 | `selectedShapeElement != null` | `shapeRenderer.renderHandles()` |
+| 실시간 프리뷰 | `liveShapeState != null` **&&** `liveShapeOwnerPageTopContentPx != null` | `shapeRenderer.renderLiveShape()` |
+| 편집 핸들 | `selectedShapeElement != null` **&&** `ownerPageTopContentPx != null` | `shapeRenderer.renderHandles()` |
 
 **렌더링하지 않는 대상**: 완성된 도형 (RenderingPipeline -> DefaultPageRenderer 경로에서 처리).
 
 **Canvas Transform**: `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 사용. Content EMU -> Screen Pixel 좌표 변환.
 
-**Compose 최적화**: liveShapeState / selectedShapeElement가 null이면 Canvas 그리기 연산 스킵.
+**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState` / `selectedShapeElement`)가 null 이거나 자기 owner pageTop 항이 null 이면 그리기 연산을 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, owner 미해결을 `0f` 로 대체하는 경로는 존재하지 않는다.
 
 **패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + TransformState + Box + fillMaxSize).
 

@@ -60,9 +60,9 @@ graph TB
         HandwritingRenderer["handwriting/rendering/HandwritingRenderer.kt<br/>영구 stroke 렌더러"]
         StrokeRenderer["rendering/StrokeRenderer.kt<br/>sub-renderer interface"]
         StrokePathGenerator["rendering/StrokePathGenerator.kt<br/>Path 생성기"]
-        BrushPathBuilder["compose/layers/BrushPathBuilder.kt<br/>Path/Paint 산출 SSoT"]
-        InkPreviewLayer["compose/layers/InkPreviewLayer.kt<br/>실시간 preview"]
-        EraserCursorDefaults["compose/layers/EraserCursorDefaults.kt<br/>ERASER 커서 상수"]
+        BrushPathBuilder["compose/screens/layers/BrushPathBuilder.kt<br/>Path/Paint 산출 SSoT"]
+        InkPreviewLayer["compose/screens/layers/InkPreviewLayer.kt<br/>실시간 preview + ERASER 커서"]
+        EraserCursorDefaults["compose/screens/layers/EraserCursorDefaults.kt<br/>ERASER 커서 스타일 상수"]
     end
 
     Domain --> Application
@@ -75,7 +75,7 @@ graph TB
 ```mermaid
 flowchart TD
     UserInput["사용자 입력"] --> InputLayer["EditorInputLayer<br/>pointer event 추적"]
-    InputLayer -->|startLiveStroke(ownerPageId, point) / continueLiveStroke / endLiveStroke| VM["HandwritingViewModel<br/>(Application Layer)"]
+    InputLayer -->|"startLiveStroke(ownerPageId, point) / continueLiveStroke / endLiveStroke"| VM["HandwritingViewModel<br/>(Application Layer)"]
 
     VM -->|liveStroke StateFlow| Preview["InkPreviewLayer<br/>(실시간 preview)"]
     Preview --> BPB1["BrushPathBuilder → StrokePathGenerator"]
@@ -328,6 +328,7 @@ effectiveWidth = 10.0 * 1.0 * 3.0 = 30.0 pt
 | Document commit | `EditorCommand.AddOverlay` dispatch (EditorViewModel 위임) |
 | 전체 StrokeElement 집계 | `allStrokeElements: StateFlow<List<StrokeElement>>` |
 | 지우개 처리 | 선분-원 교차 감지 기반 StrokeElement 삭제 |
+| ERASER 시각 커서 상태 | `eraserCursor: StateFlow<EraserCursorState?>` (owner page + 중심 + **실제 히트 반경** 원자 결합) — `liveStroke` 와 수명 독립 |
 
 ### 4.2 의존성
 
@@ -374,6 +375,25 @@ fun endLiveStroke(
 - 최소 유효 point 개수: **2** (`MIN_VALID_POINT_COUNT`)
 - 2 미만이면 null 반환 + dispatch 안 함 (탭/매우 짧은 stroke 폐기)
 - 산출된 StrokeElement는 `EditorCommand.AddOverlay(ownerPageId, element)`로 dispatch
+
+**EraserCursorState (병행 상태)**: ERASER drag 진행 중 시각 커서. `liveStroke` 와 **수명이 독립**이다 — ERASER path 는 `liveStroke` 를 갱신하지 않는 별도 조작이므로 두 상태가 병행하며, 프리뷰 레이어는 각 항을 독립 구독·독립 skip 한다.
+
+```kotlin
+data class EraserCursorState(
+    val ownerPageId: PageId,
+    val center: PointEMU,   // owner page-local 절대 EMU
+    val radiusEmu: Long     // eraseStrokeElementsAt 에 전달되는 바로 그 값
+)
+```
+
+```
+updateEraserCursor(ownerPageId, center, radiusEmu) → _eraserCursor = EraserCursorState(...)
+clearEraserCursor()                                → _eraserCursor = null
+```
+
+- `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0).
+- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다. drag 가 그 band 를 벗어난 프레임에서는 상태를 갱신하지 않고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 pageTop 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. (지우기 대상 page 고정은 별개 정책으로 변경되지 않는다.)
+- clear 는 drag 종료(up) / 2-finger 진입 / band 이탈 프레임에서 일어나며, gesture coroutine 이 중도 취소되는 경로에서도 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단).
 
 ### 4.4 allStrokeElements 집계
 
@@ -621,13 +641,15 @@ fun InkPreviewLayer(
 
 ### 5.6 EraserCursorDefaults
 
-ERASER cursor 시각 정책 SSoT.
+ERASER cursor **스타일** 정책 SSoT.
 
 | 상수 | 값 | 설명 |
 |------|----|------|
 | `COLOR` | `Color.Gray` | 커서 색상 |
 | `ALPHA` | `0.5f` | 커서 투명도 |
 | `OUTLINE_STROKE_WIDTH_PX` | `2f` | 커서 외곽선 굵기 |
+
+커서의 **반경은 이 상수군이 소유하지 않는다** — 반경은 `EraserCursorState.radiusEmu`(= `eraseStrokeElementsAt` 에 넘어가는 실제 히트 반경)를 `CoordinateSystem.emuToPixel` 로 환산한 값이다. 스타일과 크기의 소유를 분리해 두어야 "커서 원 = 실제 지워지는 범위" 정합이 스타일 상수 변경과 무관하게 유지된다.
 
 ### 5.7 영구-실시간 시각 동등성 보장
 
@@ -688,7 +710,8 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 | 변환 path | 주체 | 비고 |
 |-----------|------|------|
 | StrokePoint EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
-| StrokePoint EMU → Content pixel (ERASER cursor) | PositionCalculator.documentToScreenPixel | 내부적으로 CoordinateSystem.emuToPixel 호출 |
+| 커서 중심 EMU → Content pixel (ERASER cursor) | PositionCalculator.documentToScreenPixel + owner `pageTopContentPx` 가산 | 내부적으로 CoordinateSystem.emuToPixel 호출 |
+| 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with `PositionCalculator.getDPI` | 중심과 **같은 dpi 권위**를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
 | baseWidth Points → pixel (선 굵기) | BrushPathBuilder.configureLivePaint | CoordinateSystem.pointToPixel SSoT 활용 |
 | 사용자 pixel 입력 → Page-local EMU | EditorInputLayer (호출자) | CoordinateSystem.pixelToEMU 활용 |
 

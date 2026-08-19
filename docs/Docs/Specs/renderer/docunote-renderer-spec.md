@@ -1326,11 +1326,11 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 — 주 책임) | O (주) | O (부 — `pageTopContentPx`, 진행 중 프리뷰 owner pageTop 주입[손글씨 live stroke / ERASER 커서 / 도형 liveShape 3종] + 선택 도형/이미지 ephemeral 렌더 레이어 owner page top 주입) |
+| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 — 주 책임) | O (주) | O (부 — `pageTopContentPx`, 도형 liveShape 프리뷰 owner pageTop 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner page top 주입) |
 | EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주) |
-| InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (부 — `pageTopContentPx`, `EditorCanvas` 가 해석해 전달) |
+| InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (주 — `pageTopContentPx` 직접 호출, 레이어 내부 해석) |
 
-두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (7 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 진행 중 프리뷰 레이어(InkPreviewLayer / ShapeLayer liveShape)와 선택 도형/이미지 ephemeral 렌더 레이어의 owner page top 주입에 `InputCoordinateResolver.pageTopContentPx` 를 사용합니다. 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
+두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (7 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 도형 liveShape 프리뷰와 선택 도형/이미지 ephemeral 렌더 레이어의 owner page top 주입에 `InputCoordinateResolver.pageTopContentPx` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner pageTop 을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageTopContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
 코드 대응: `presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
 
@@ -1783,9 +1783,9 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 ### 18.1 프리뷰 렌더 좌표 계약 [계약]
 
-진행 중(커밋 전) 프리뷰 2종(손글씨 live stroke / 도형 liveShape)의 geometry 는 **owner page-local 절대 EMU** — element 저장 공간(ADR-0010)과 동일하다.
+진행 중(커밋 전) 프리뷰 2종(손글씨 live stroke / 도형 liveShape)과 ERASER 시각 커서의 geometry 는 **owner page-local 절대 EMU** — element 저장 공간(ADR-0010)과 동일하다.
 
-프리뷰 draw 는 owner pageTop(content px)을 별도 주입받아 가산한다 — 산출원은 `InputCoordinateResolver.kt:pageTopContentPx` (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지).
+프리뷰 draw 는 owner pageTop(content px)을 별도 주입받아 가산한다 — 산출원은 `InputCoordinateResolver.kt:pageTopContentPx` 하나다 (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지). 그 산출원을 **누가 호출하는가**는 레이어별로 다르다 — 도형 liveShape 은 `EditorCanvas` 가 해석해 인자로 하향하고, 손글씨/ERASER 커서는 `InkPreviewLayer` 가 resolver 를 직접 주입받아 레이어 안에서 해석한다 (§11.9 소비자 매트릭스). 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
 
 owner pageTop 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **0f fallback 금지** (오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
@@ -1793,7 +1793,7 @@ caret 은 cursor 소속이므로 본 계약 비적용이다 (`CursorLayer` 는 c
 
 ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT.
 
-앵커: `InkPreviewLayer.kt:drawInkPreviewContent`, `ShapeLayer.kt:drawShapeLayerContent`.
+코드 대응: `presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent`, `presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent`, `presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`, `presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
 
 ### 18.2 owner 각인 규범 [위임]
 

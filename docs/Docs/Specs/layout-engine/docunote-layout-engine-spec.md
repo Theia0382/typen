@@ -1482,6 +1482,13 @@ interface LayoutEngine {
 /** 격상 실패 시 throw. atomic transaction 의 모든 stage 변경이 폐기됨. */
 class PromotionFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
+/**
+ * 격상 실패의 원인이 도메인 불변식 위반일 때 그 invariant ID (예: "I-PP4") 를 돌려주는 진단 보조.
+ * cause 가 DomainInvariantViolation 이 아니면 null — 상위 레이어가 "불변식 위반인가 / 그 외인가" 를
+ * 문자열 파싱 없이 가를 수 있게 하는 추출 SSoT 다.
+ */
+val PromotionFailureException.invariantIdOrNull: String?
+
 /** 페이지 나누기 실패 시 throw. atomic transaction 의 모든 stage 변경이 폐기됨. */
 class SplitFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 

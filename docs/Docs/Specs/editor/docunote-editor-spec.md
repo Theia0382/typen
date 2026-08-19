@@ -2129,7 +2129,8 @@ sealed interface ExecutionOutcome {
 | Outcome | Snackbar |
 |---------|---------|
 | `Success` | silent (사용자 피드백 0) |
-| `OverlayAdded(_)` | silent (격상 성공 / PermanentPage 단순 추가 모두 사용자 입력 흐름 안에서 자명) |
+| `OverlayAdded(AddedToPermanent)` / `OverlayAdded(PromotedAndAdded)` | silent (PermanentPage 단순 추가 / 격상 성공 모두 사용자 입력 흐름 안에서 자명) |
+| `OverlayAdded(PromotionFailed(cause))` | 표시 (격상 실패 안내 — 손글씨 / 도형 추가가 실패했음을 알린다) |
 | `PromotionFailed(cause)` | 표시 (격상 실패 안내) |
 | `SplitFailed(cause)` | 표시 (분할 실패 안내) |
 | `MergeFailed(cause)` | 표시 (합치기 실패 안내) |
@@ -2139,7 +2140,7 @@ sealed interface ExecutionOutcome {
 
 RemoveOverlay / ReplaceOverlay 의 정상 path 는 `Success` (silent), 비적용 path 는 `NoOp(reason)` (silent) 로 위 매트릭스에 자연 포함됩니다 — element 조작 / 제거는 사용자 입력 흐름 안에서 자명하므로 별도 Snackbar 가 없습니다.
 
-이 매트릭스는 Domain Layer 의 outcome 정의 변경 없이 Presentation Layer 의 정책만으로 적용됩니다.
+이 매트릭스는 Domain Layer 의 outcome 정의 변경 없이 Presentation Layer 의 정책만으로 적용됩니다. `OverlayAdded` 를 실패 arm 과 성공 arm 으로 가르는 근거는 [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) 입니다 — 사용자 조작이 아무 결과도 남기지 않은 실패는 무음일 수 없다는 정책이며, 같은 결정이 Application Layer 의 invariantId 로그 채록을 함께 규정합니다.
 
 ### 13.2 EditorCommand sealed interface
 

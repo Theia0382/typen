@@ -697,18 +697,22 @@ class ImageBitmapCache {
 
 ### 5.4 ImageLayer (Composable)
 
-**패키지**: `com.starpiece.docunote.presentation.compose.editor.layers`
+**패키지**: `com.starpiece.docunote.presentation.compose.screens.layers`
 
 **Z-Index**: 2.7f (ShapeLayer Z=2.5 위, CursorLayer Z=3 아래).
 
-**책임 (SRP)**: 선택된 이미지의 편집 핸들 렌더링만 담당. 완성된 이미지 렌더링은 RenderingPipeline 경로에서 처리.
+**책임 (SRP)**: 선택된 이미지의 선택 영역 테두리 + 편집 핸들(및 조작 중 본체 / crop 편집 프리뷰) 렌더링을 담당. 완성된 이미지 렌더링은 RenderingPipeline 경로에서 처리.
 
 ```kotlin
 @Composable
 fun ImageLayer(
     selectedImageElement: ImageElement?,
+    imageEphemeralActive: Boolean,
+    ownerPageTopContentPx: Float?,
+    mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
+    cropPreviewActive: Boolean = false,
     modifier: Modifier = Modifier
 )
 ```
@@ -718,18 +722,25 @@ fun ImageLayer(
 | 파라미터 | 설명 |
 |---------|------|
 | `selectedImageElement` | 선택된 이미지 (null이면 렌더링 스킵) |
+| `imageEphemeralActive` | 조작 중(release-commit 반영 전) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
+| `ownerPageTopContentPx` | 선택 이미지 owner page 의 pageTop(content pixel). `Float?` — `null`(owner 미해결)이면 블록 자체가 진입하지 않는다 |
+| `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
 | `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
-| `transformState` | 줌/패닝 변환 상태 (Content -> Screen 변환) |
+| `transformState` | 줌/패닝 변환 상태 (Content -> Screen 변환). IDENTITY 바인딩 |
+| `cropPreviewActive` | crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰(full source + dim + crop 창 outline + crop 핸들)를 그린다 |
 
 **렌더링 흐름**:
 
-1. `selectedImageElement != null` 일 때만 Canvas 렌더링 실행
+1. `selectedImageElement != null` **&&** `ownerPageTopContentPx != null` 일 때만 Canvas 렌더링 실행
 2. `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 적용
-3. `imageRenderer.renderHandles(canvas, selectedImageElement)` 호출
+3. `canvas.translate(0f, ownerPageTopContentPx)` 로 owner pageTop 주입 (블록 내부 save/restore 로 격리)
+4. `imageRenderer.renderHandles(...)` (및 게이팅에 따라 본체 / crop 프리뷰) 호출
+
+**owner pageTop 미해결 정책**: `ownerPageTopContentPx` 가 `null` 이면 그 프레임의 블록 자체가 진입하지 않는다 — **`0f` fallback 을 두지 않는다**. `0f` 로 대체하면 owner 가 첫 page 인 것처럼 그려져 "1페이지 밴드 오위치" 가 조용히 재생산되므로, 미해결을 nullable 타입으로 표현해 진입 조건을 컴파일 시점에 강제한다 (ShapeLayer 와 동형).
 
 **Compose 최적화**:
 
-- `selectedImageElement == null` 시 Canvas 그리기 연산 스킵
+- 진입 조건 미충족 시 Canvas 그리기 연산 스킵
 - Paint 풀링 (ImageRendererImpl 내부)
 - 파라미터 변경 시에만 recomposition
 

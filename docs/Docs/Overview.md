@@ -208,7 +208,7 @@ flowchart TB
 
 **element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
 
-조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰의 geometry 는 owner page-local 절대 EMU 이고, owner pageTop 은 렌더 시점에 별도 주입된다 (정본: Renderer Spec §18).
+조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰와 ERASER 시각 커서의 geometry 는 owner page-local 절대 EMU 이고, owner pageTop 은 렌더 시점에 §5.2 가 지정한 산출원에서 별도 주입된다 (정본: Renderer Spec §18).
 
 **알려진 공백**: TextBlock-local EMU ↔ page-local EMU 변환의 권위는 현재 미지정이다 — Renderer Spec §1.5 · §8.5 의 5단계 체인 표에 이 공간의 행이 없고 변환은 산문에만 있다. 체인 표 자신이 선언한 "각 인접 변환의 권위는 단 하나" 와 모순이며 개정 대기 상태다.
 
@@ -225,6 +225,7 @@ flowchart TB
 | 뷰포트 정변환 (zoom · pan) | `TransformState` | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
 | 편집 명령 진입점 | `EditorViewModel.dispatch` | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | element 기하 공간 | `PageElement.bounds` (owner page-local 절대 EMU) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:bounds` |
+| 진행 중 프리뷰 owner pageTop 산출 | `InputCoordinateResolver.pageTopContentPx` (가시 한정 `PageViewport` 조회 금지) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
 | `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
