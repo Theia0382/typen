@@ -40,6 +40,7 @@
 | [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 (캔버스 콘텐츠는 viewport rect 를 넘지 않는다) | Accepted | 2026-08-18 | Rendering, UI 조립 (Editor), Layout, Gesture | 실질 대안 3개(Editor 합성층 소유 / Renderer 층 분배 / 호출부 주입) + 모듈 횡단 규약(렌더 경계·팝업 clamp 경계·viewport 크기 SSoT 가 공유하는 rect + hit-test 게이트 파급) + 6개월 뒤 이유를 묻게 될 결정("자연 clip" 오인 전제로 동일 지식이 이미 한 번 소실된 전례) |
 | [ADR-0027](/Docs/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | Accepted | 2026-08-18 | Rendering, UI 조립 (Editor) | 실질 대안 4개 + UX 정책(플랫폼 표준 점멸 회귀) + 유휴 성능 계약과 결착 — 6개월 뒤 이유를 묻게 될 결정 |
 | [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | Accepted | 2026-08-18 | Rendering, UI 조립 (Editor) | 실질 대안 3개(격리 철회 / 무효화 간선 신설 / 항상 마운트) + 모듈 횡단 규약(격리 layer 배치 원칙 자체 — 이후 저빈도 토글 표면 전반에 적용) + 되돌리기 비쌈(재부여가 곧 표시 고착 회귀의 재도입) + "왜 caret 만 격리가 없는가" 는 6개월 뒤 반드시 다시 제기될 질문 |
+| [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | Accepted | 2026-08-19 | Text Editor, UI 조립 (Editor), Layout | 실질 대안 3개(표면화+채록 / 채록만 / 재시도 제공) + 모듈 횡단 규약(Layout 이 Editor 로 위임한 실패 표면화 정책의 최초 정의 — 이후 실패 outcome 전반의 표시·채록 기준) + "왜 재시도가 없는가 / 왜 무음이 아닌가" 는 6개월 뒤 다시 제기될 질문 |
 
 ## 번호 부여에 관한 기록
 
