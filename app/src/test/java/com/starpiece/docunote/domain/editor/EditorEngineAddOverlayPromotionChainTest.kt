@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
@@ -52,9 +53,15 @@ class EditorEngineAddOverlayPromotionChainTest {
         val firstChildId = parentBefore.ephemeralPageIds[0]
         val secondChildId = parentBefore.ephemeralPageIds[1]
 
+        // cursor 는 대상 자식 페이지에 정합시킨다 — pageId 는 첫 자식, paragraphId 는 그 자식이
+        //   표시하는 flowRange 의 시작 paragraph. 현행 AddOverlay 경로는 cursor 를 무변동 통과시켜
+        //   오라클에 영향이 없으나, 훗날 cursor relocate 가 도입되면 비현실 입력(부모 구간의
+        //   paragraph 를 자식 pageId 와 조합)으로 조용히 통과할 여지가 남는다
+        //   (EditorEngineImplPromotionTriggerTest 선례 승계).
+        val firstChild = overflowed.pages.first { it.id == firstChildId } as EphemeralPage
         val cursor = Cursor(
             pageId = firstChildId,
-            paragraphId = parentBefore.flow.paragraphs.first().id,
+            paragraphId = parentBefore.flow.paragraphs[firstChild.flowRange.startParaIndex].id,
             charOffset = 0
         )
         val selection = Selection.collapsed(cursor)
@@ -85,8 +92,11 @@ class EditorEngineAddOverlayPromotionChainTest {
 
         // 단언 4 — 격상 후 부모 잔존 자식 >= 1: 둘째 자식이 그대로 남아 있어야 한다
         // (2 페이지 시나리오로의 무음 퇴화 차단 — D5 확정 문면의 명시 단언).
+        // 격상된 첫 자식은 부모 자식 목록에서 이탈해야 한다 — 검증기(단언 5)가 간접 보증하던
+        // 속성을 명시 오라클로 승격한다.
         val parentAfter = result.document.pages.first { it.id == pageId } as PermanentPage
         assertThat(parentAfter.ephemeralPageIds).contains(secondChildId)
+        assertThat(parentAfter.ephemeralPageIds).doesNotContain(firstChildId)
 
         // 단언 5 — 결과 Document 는 DocumentValidator 를 통과한다.
         DocumentValidator.validate(result.document)

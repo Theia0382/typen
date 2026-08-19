@@ -99,7 +99,7 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
 
         shapeViewModel.commitShape()
 
-        verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.AddOverlay>()) }
+        verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
         assertEquals(ownerPageId, captured.captured.pageId)
         assertEquals(builtElement, captured.captured.element)
     }
@@ -141,7 +141,7 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
     fun `startDrawing 없이 commitShape 호출 시 dispatch 0`() = runTest {
         shapeViewModel.commitShape()
 
-        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.AddOverlay>()) }
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
     }
 
     // ========================================

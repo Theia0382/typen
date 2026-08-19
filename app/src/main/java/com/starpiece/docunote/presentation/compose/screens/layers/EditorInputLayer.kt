@@ -974,18 +974,28 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     // 는 `null` 보존(진행 중 stroke 없음), eraserCursor state 는 시각 피드백을 위해 갱신된다.
     // ============================================================================
     if (penConfig.penType == PenType.ERASER) {
-        runEraserPath(
-            firstDown = firstDown,
-            firstHit = firstHit,
-            documentProvider = documentProvider,
-            penConfig = penConfig,
-            handwritingViewModel = handwritingViewModel,
-            inputCoordinateResolver = inputCoordinateResolver,
-            transformStateProvider = transformStateProvider,
-            transformOriginScreenXProvider = transformOriginScreenXProvider,
-            transformOriginScreenYProvider = transformOriginScreenYProvider,
-            dpi = dpi
-        )
+        // 취소 안전 clear — `pointerInput` key(fingerAsPenEnabled / inputMode / penConfig /
+        //   elementControllers) 가 drag 중 바뀌면 awaitEachGesture coroutine 이 self-cancel 되며
+        //   본문의 up / 2-finger / 밴드 이탈 clear 지점에 도달하지 못한다. [InkPreviewLayer] 는
+        //   always-on placement 라 그 상태가 그대로 계속 그려지므로(커서 원 잔상), 정상 종료·취소
+        //   무관하게 finally 로 커서를 내린다. clearEraserCursor 는 StateFlow 대입뿐이라 취소된
+        //   coroutine 안에서도 안전하며, 정상 경로의 중복 호출도 무해하다(idempotent).
+        try {
+            runEraserPath(
+                firstDown = firstDown,
+                firstHit = firstHit,
+                documentProvider = documentProvider,
+                penConfig = penConfig,
+                handwritingViewModel = handwritingViewModel,
+                inputCoordinateResolver = inputCoordinateResolver,
+                transformStateProvider = transformStateProvider,
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider,
+                dpi = dpi
+            )
+        } finally {
+            handwritingViewModel.clearEraserCursor()
+        }
         return
     }
 
@@ -1502,8 +1512,10 @@ private fun dispatchTapAtContentPixel(
  *
  * 1. **first hit** — [InputCoordinateResolver.contentPixelToPageLocalEMU] 위임. hit miss 시 gesture 종료
  *    (cumulative content 영역 밖 — 도형 그리기 시작 0).
- * 2. **targetPageId 결정** — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
- *    owner (owner=band 각인).
+ * 2. **owner=band 각인** — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
+ *    owner 이며, [ShapeViewModel.startDrawing] 이 이 값을
+ *    [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId] 로 1회 각인한다
+ *    (본 helper 에 dispatch target 지역 변수 없음 — 인자 이중화 제거).
  * 3. **startDrawing** — firstHit.pageId(owner=band) + first hit 의 page-local
  *    [com.starpiece.docunote.domain.layout.model.PointEMU] 로 [ShapeViewModel.startDrawing] dispatch
  *    — owner 를 [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId] 로 1회
@@ -1604,11 +1616,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         return
     }
 
-    // 2. targetPageId 결정 — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
-    //    owner (owner=band 각인, runStrokePath 와 sibling 정합). 로그 표시용 지역 변수로만
-    //    남는다 — dispatch target 은 ShapeViewModel.startDrawing 이 LiveShapeState.ownerPageId 로
-    //    각인한 값만을 commitShape 이 소비한다(인자 이중화 제거).
-    val targetPageId = firstHit.pageId
+    // 2. owner=band 각인 — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
+    //    owner (runStrokePath 와 sibling 정합). dispatch target 은 ShapeViewModel.startDrawing 이
+    //    LiveShapeState.ownerPageId 로 각인한 값뿐이며 commitShape 이 그것만 소비한다 — 본 helper
+    //    에 별도 target 지역 변수를 두지 않는다(인자 이중화 제거).
 
     // 3. startDrawing — firstHit.pageId 를 owner 로 각인 + first hit 의 page-local PointEMU 로
     //    ShapeViewModel.liveShapeState 활성화. PointEMU 는 firstHit.point 직접 활용
@@ -1618,7 +1629,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     if (BuildConfig.DEBUG) {
         Log.d(
             TAG,
-            "runShapePath startDrawing: targetPageId=${targetPageId.raw}, " +
+            "runShapePath startDrawing: ownerPageId=${firstHit.pageId.raw}, " +
                 "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
         )
     }
@@ -1648,7 +1659,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             if (BuildConfig.DEBUG) {
                 Log.d(
                     TAG,
-                    "runShapePath commitShape: targetPageId=${targetPageId.raw}"
+                    "runShapePath commitShape: ownerPageId=${firstHit.pageId.raw}"
                 )
             }
             change.consume()

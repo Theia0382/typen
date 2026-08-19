@@ -174,9 +174,110 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
     }
 
     /**
+     * cursor 게이트 회귀 가드(증상 2 해소의 배선 축) — [EditorCanvas] 의 [InkPreviewLayer] 진입
+     * 조건은 `handwritingViewModel != null` 단독이며 `cursor` 는 조건이 아니다. 캐럿이 아예 없는
+     * 상태(`cursor = null`)에서도 진행 중 stroke 의 owner 로 resolver 가 호출됨을 봉인한다.
+     *
+     * 다른 wiring 가드는 cursor 를 non-null 로 호스팅하므로, 누군가 게이트를
+     * `handwritingViewModel != null && cursor != null` 로 되돌려도 그쪽은 GREEN 을 유지한다 —
+     * 이 케이스만이 그 회귀를 잡는다. `cursor = null` 이면 `EditorInputLayer` 자체가 placement
+     * 되지 않으므로(같은 파일 EditorCanvas 의 별도 게이트) pointer 주입이 아니라
+     * [HandwritingViewModel.startLiveStroke] 직접 구동으로 각인한다.
+     */
+    @Test
+    fun editorCanvas_wiresInkPreviewOwnerPageTop_whenCursorIsNull() {
+        val document = twoA5PageDoc()
+        val page1Id = document.pages[1].id
+
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
+        every { editorViewModel.documentVersion } returns MutableStateFlow(0L).asStateFlow()
+        val handwritingViewModel = HandwritingViewModel(editorViewModel)
+
+        val delegate = ViewportManagerImpl()
+        val recording = RecordingInputCoordinateResolver(delegate)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { viewportWidthPx.toDp() },
+                    height = with(density) { viewportHeightPx.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.HandwritingInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = delegate,
+                    inputCoordinateResolver = recording,
+                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
+                    handwritingViewModel = handwritingViewModel,
+                    cursor = null,
+                    editorViewModel = editorViewModel,
+                    fingerAsPenEnabled = true,
+                    penConfig = PenConfig(penType = PenType.PEN),
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { viewportWidthPx.toDp() },
+                        height = with(density) { viewportHeightPx.toDp() }
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        handwritingViewModel.startLiveStroke(page1Id, StrokePoint(x = 0L, y = 0L, pressure = 1.0f))
+        handwritingViewModel.continueLiveStroke(StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f))
+        composeTestRule.waitForIdle()
+
+        assertThat(recording.pageTopCalls.any { it.pageId == page1Id }).isTrue()
+    }
+
+    /**
+     * [inkPreview_ownerPageTopNull_skipsPreview] 의 양성 대조 — 동일 하네스에서 resolver 가
+     * non-null 을 돌려주면 같은 tag 의 Canvas 노드가 **존재**한다. 이 대조가 없으면 skip 가드의
+     * 노드 부재 단언이 "어떤 조건에서도 Canvas 를 구성하지 않는" 회귀(modifier 미전달·tag 미적용)
+     * 아래서도 통과하는 vacuous 오라클이 된다.
+     */
+    @Test
+    fun inkPreview_ownerPageTopResolved_composesPreviewCanvas() {
+        val document = Document.createEmpty()
+        val ownerId = document.pages.first().id
+
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
+        val handwritingViewModel = HandwritingViewModel(editorViewModel)
+
+        val resolver = mockk<InputCoordinateResolver>(relaxed = true)
+        every { resolver.pageTopContentPx(any(), any(), any()) } returns 0f
+
+        val tag = "ink_preview_canvas"
+        composeTestRule.setContent {
+            InkPreviewLayer(
+                handwritingViewModel = handwritingViewModel,
+                document = document,
+                inputCoordinateResolver = resolver,
+                dpi = dpi,
+                penConfig = PenConfig(penType = PenType.PEN),
+                positionCalculator = mockk<PositionCalculator>(relaxed = true),
+                modifier = Modifier.testTag(tag)
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        handwritingViewModel.startLiveStroke(ownerId, StrokePoint(x = 0L, y = 0L, pressure = 1.0f))
+        handwritingViewModel.continueLiveStroke(StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f))
+        composeTestRule.waitForIdle()
+
+        verify { resolver.pageTopContentPx(document, ownerId, dpi) }
+        composeTestRule.onNodeWithTag(tag).assertExists()
+    }
+
+    /**
      * P3 skip 정합(배선 축) — [InputCoordinateResolver.pageTopContentPx] 가 `null`(owner page 가
      * document 에 없는 병적 일시 상태)을 반환하면 [InkPreviewLayer] 는 draw Canvas 노드 자체를
-     * 구성하지 않는다 — `0f` fallback 부활의 배선 축 회귀 가드.
+     * 구성하지 않는다 — `0f` fallback 부활의 배선 축 회귀 가드. 판별력은 위 양성 대조
+     * ([inkPreview_ownerPageTopResolved_composesPreviewCanvas])가 세운다.
      */
     @Test
     fun inkPreview_ownerPageTopNull_skipsPreview() {

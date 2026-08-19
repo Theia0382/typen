@@ -157,7 +157,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | zIndex | Layer | 책임 | 진입 조건 |
  *    |:------:|-------|------|----------|
  *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | text + handwriting + shape + image 본문 | 항상 |
- *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) | always-on (handwritingViewModel + cursor non-null) |
+ *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
  *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null |
@@ -227,16 +227,18 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
  *   [InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
  * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
- *   content space pixel 변환 위임의 SSoT — [InkPreviewLayer] 에도 인자로 cascading 되나 본
- *   Stage 시각화 본문에서는 미사용(ERASER 시각 커서 중심 변환용으로 시그니처만 보존).
+ *   content space pixel 변환 위임의 SSoT 이자, [InkPreviewLayer] 의 ERASER 시각 커서 중심 변환
+ *   ([PositionCalculator.documentToScreenPixel]) + 그 커서 반경의 dpi 권위
+ *   ([PositionCalculator.getDPI]) SSoT — 두 Layer 모두 실사용한다.
  *   [com.starpiece.docunote.di.EditorDependencies.positionCalculator] 가 caller (EditorScreen)
  *   를 통해 cascading.
  * @param layoutEngine [LayoutEngine] 인스턴스. TextInput branch 의 [CursorLayer] 가
  *   [LayoutEngine.resolveCaretPosition] 호출에 사용. nullable — null 시 [CursorLayer] 진입 0
  *   (defensive guard).
  * @param handwritingViewModel 손글씨 입력 + live preview SSoT
- *   ([HandwritingViewModel.liveStroke] StateFlow). nullable — null 시 [InkPreviewLayer]
- *   진입 0 + [EditorInputLayer] 의 stylus dispatch path 진입 0.
+ *   ([HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor] StateFlow).
+ *   nullable — null 시 [InkPreviewLayer] 진입 0 + [EditorInputLayer] 의 stylus dispatch path
+ *   진입 0.
  * @param cursor 현재 [com.starpiece.docunote.domain.editor.Cursor]. [CursorLayer] 의 caret 표시
  *   + [EditorInputLayer] 호스팅 게이트 source (owner 결정에는 무관 — stroke owner 는
  *   [HandwritingViewModel.liveStroke] 의 first-hit band 각인이 단일 SSoT). nullable — null 시
@@ -906,12 +908,14 @@ fun EditorCanvas(
             // ============================================================================
             // [InkPreviewLayer] (Z=2) always-on placement — sub-Box sibling.
             //
-            // 책임: live stroke preview 시각화 (SRP). InputMode 결합 분기 부재 — stylus 입력 =
-            // "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStroke] StateFlow collect →
-            // owner(그린 밴드) pageTop 해석([InputCoordinateResolver.pageTopContentPx], 레이어
-            // 내부 — P6) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER).
+            // 책임: live stroke preview + ERASER 시각 커서 시각화 (SRP). InputMode 결합 분기 부재
+            // — stylus 입력 = "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStroke] /
+            // [HandwritingViewModel.eraserCursor] StateFlow 를 각각 collect →
+            // owner(그린 밴드) pageTop 을 항별로 해석([InputCoordinateResolver.pageTopContentPx],
+            // 레이어 내부 — P6) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER) +
+            // ERASER 커서 원(실제 히트 반경 소비).
             //
-            // 시각 무영향 보장 — liveStroke null / owner pageTop 미해결 early return → 사용자 입력
+            // 시각 무영향 보장 — 두 상태 null / owner pageTop 미해결 시 그 항만 skip → 사용자 입력
             // 0 시점 또는 owner 미해결 병적 일시 상태에서 시각 영향 0(P3, 0f fallback 없음).
             // graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page 따라감.
             //
@@ -926,8 +930,9 @@ fun EditorCanvas(
                     inputCoordinateResolver = inputCoordinateResolver,
                     dpi = dpi,
                     penConfig = penConfig,
-                    // ERASER 시각 커서 중심 변환용으로 시그니처만 보존 — 본 Stage 시각화 본문에서는
-                    //   미사용.
+                    // ERASER 시각 커서 중심 변환([PositionCalculator.documentToScreenPixel]) +
+                    //   그 커서 반경의 dpi 권위([PositionCalculator.getDPI]) — 중심·반경이 한
+                    //   권위를 소비해야 "커서 원 = 실제 지워지는 범위" 가 성립한다.
                     positionCalculator = positionCalculator,
                     modifier = Modifier
                         .fillMaxSize()

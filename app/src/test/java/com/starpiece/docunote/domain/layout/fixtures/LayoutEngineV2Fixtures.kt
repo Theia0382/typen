@@ -157,9 +157,13 @@ internal object LayoutEngineV2Fixtures {
      * 자식 [EphemeralPage] 2 개 (첫 자식 flowRange=[4,8), 둘째 자식 flowRange=[8,10)) 를
      * 형성하는 Auto-Creation 오버플로 fixture.
      *
+     * 이 구성(`smallPageSettings(heightEmu = 200_000L)` + `"P1".."P10"` + 단일
+     * [com.starpiece.docunote.domain.document.model.PermanentPage])의 단일 진실 공급원이다 —
      * `PromoteSplitMergeValidatorCrossCheckTest` / `AutoCreationValidatorCrossCheckTest` /
-     * `AutoSaveOverflowPersistenceIntegrationTest` 3 곳의 동일 파라미터 private 복제를
-     * 대체하는 단일 진실 공급원이다 (4번째 복제 생성 방지).
+     * `AutoSaveOverflowPersistenceIntegrationTest` / `EditorEngineAddOverlayPromotionChainTest` /
+     * `DefaultPageRendererAutoCreationParityTest` / `EphemeralIdSerializationRoundTripTest` /
+     * `EphemeralIdCursorAbsorptionTest` / `LayoutEngineImplAutoCreationTest` 가 모두 이 함수를
+     * 경유한다 (복제 재생성 방지).
      *
      * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
      *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가

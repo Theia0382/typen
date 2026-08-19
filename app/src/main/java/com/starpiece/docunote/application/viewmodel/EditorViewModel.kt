@@ -116,6 +116,8 @@ import kotlinx.coroutines.launch
  * ```
  *
  * @property editorEngine [EditorCommand] 실행 위임 대상 (Domain Layer 의 [EditorEngine] 인터페이스).
+ * @property logger 격상 실패 등 무음 처리되던 실패 outcome 의 관측성 채록 대상 (invariantId +
+ *   message). 기본값 [NoOpLogger] — 관측성과 무관한 단위 테스트는 주입을 생략할 수 있다.
  *
  * @see EditorEngine
  * @see EditorCommand

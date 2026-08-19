@@ -47,11 +47,7 @@ class PromoteSplitMergeValidatorCrossCheckTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    /**
-     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 10 paragraph → 자식
-     * EphemeralPage 2 개 (첫 자식 flowRange=[4,8), 둘째 자식 flowRange=[8,10)) —
-     * `AutoCreationValidatorCrossCheckTest.overflowDocument` 와 동일 파라미터.
-     */
+    /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */
     private fun overflowDocument(): Pair<Document, PageId> = LayoutEngineV2Fixtures.overflowDocument()
 
     // ============================================================

@@ -37,15 +37,10 @@ class EphemeralIdCursorAbsorptionTest {
         val engine = newEngine()
         val editorEngine = EditorEngineImpl(layoutEngine = engine)
 
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
-        )
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
 
-        val overflowed = engine.applyTextFlowChange(doc, setOf(page.id), emptySet())
-        val parent = overflowed.pages.first { it.id == page.id } as PermanentPage
+        val overflowed = engine.applyTextFlowChange(doc, setOf(pageId), emptySet())
+        val parent = overflowed.pages.first { it.id == pageId } as PermanentPage
         assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개")
             .that(parent.ephemeralPageIds).hasSize(2)
 
@@ -64,7 +59,7 @@ class EphemeralIdCursorAbsorptionTest {
             command = EditorCommand.InsertText(text = "X")
         )
 
-        val resultParent = result.document.pages.first { it.id == page.id } as PermanentPage
+        val resultParent = result.document.pages.first { it.id == pageId } as PermanentPage
         assertWithMessage("전제 — InsertText 는 chain 길이를 바꾸지 않아야 한다(흡수 조건)")
             .that(resultParent.ephemeralPageIds).hasSize(2)
 

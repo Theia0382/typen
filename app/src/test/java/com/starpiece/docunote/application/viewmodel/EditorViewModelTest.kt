@@ -1408,6 +1408,36 @@ class EditorViewModelTest {
  assertEquals(outcome, vm.lastOutcome.value)
  }
 
+ /**
+ * 격상 **성공** outcome — 채록 0. 과잉 로깅 회귀(조기 return 판별 파손으로 모든 outcome 을
+ * 채록하는 상태)를 봉인한다. 위 두 케이스만으로는 "실패에 채록한다" 만 보장되고 "실패에만
+ * 채록한다" 는 보장되지 않는다.
+ */
+ @Test
+ fun `AC5 로깅 — 격상 성공 outcome 은 채록 0`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent)
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = outcome
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 0) { loggerMock.error(any(), any(), any()) }
+ assertEquals(outcome, vm.lastOutcome.value)
+ }
+
  // ========================================
  // Fixture helpers
  // ========================================

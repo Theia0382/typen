@@ -21,14 +21,14 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 
 /**
- * 손글씨 live preview 시각화 Layer Composable.
+ * 손글씨 live preview + ERASER 시각 커서 시각화 Layer Composable.
  *
  * # 책임
  *
- * [com.starpiece.docunote.presentation.input.InputMode.HandwritingInput] 활성 시
  * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
  * sibling, [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 와
- * sibling) 에 placement 되어 다음을 책임진다:
+ * sibling) 에 **always-on** placement 되어(InputMode 결합 분기 없음 — stylus 입력 = "항상
+ * 손글씨" 의미 정합) 다음을 책임진다:
  *
  * 1. **[HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor] StateFlow 구독** —
  *    [collectAsStateWithLifecycle] 로 진행 중 stroke 의 owner page(그린 밴드) + point list 원자
@@ -61,10 +61,11 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *    [com.starpiece.docunote.application.viewmodel.EraserCursorState.radiusEmu](실제 히트 반경)
  *    를 그대로 환산한다 — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치한다(SSoT).
  *
- * # 실 draw 본체 추출 — [drawInkPreviewContent]
+ * # 실 draw 본체 추출 — [drawInkPreviewContent] / [drawEraserCursorContent]
  *
  * @Composable 안 Compose `Canvas` DSL plumbing 과 순수 draw 로직을 분리한다(SRP) —
- * [ShapeLayer] 의 `drawShapeLayerContent` 와 동형. 렌더 정합 가드가 이 순수 함수를 recording
+ * [ShapeLayer] 의 `drawShapeLayerContent` 와 동형. 두 항이 각자 순수 함수를 갖는다
+ * (stroke 본문 / ERASER 커서). 렌더 정합 가드가 이 순수 함수들을 recording
  * [android.graphics.Canvas] 로 직접 구동해 owner pageTop 주입을 검증한다(replica 아닌 실 draw
  * 경로).
  *
@@ -295,13 +296,22 @@ internal fun drawInkPreviewContent(
  * 실제 지워지는 범위가 동일 값으로 성립하게 한다(SSoT — 산식 이중화 0). 렌더 정합 가드가 recording
  * [android.graphics.Canvas] 로 직접 구동한다(replica 아님).
  *
- * # dpi 단일 권위
+ * # dpi 권위
  *
- * 중심은 [PositionCalculator.documentToScreenPixel] 로 산출한 content-space pixel 에 owner
- * pageTop 을 가산하고, 반경은 [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel]
- * 로 [positionCalculator] 의 [PositionCalculator.getDPI] 로 산출한다 — 중심·반경이 서로 다른 dpi
- * 권위를 쓰면 "커서 원 = 실제 지워지는 범위" 라는 취지가 조용히 깨지므로, [InkPreviewLayer] 의
- * `dpi` 레이어 파라미터가 아니라 이 한 dpi 권위만 소비한다.
+ * **원 자체(중심 오프셋 + 반경)** 는 [positionCalculator] 한 권위만 소비한다 — 중심은
+ * [PositionCalculator.documentToScreenPixel] 로 산출한 content-space pixel 이고, 반경은
+ * [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] 에 그 인스턴스의
+ * [PositionCalculator.getDPI] 를 넣어 산출한다([InkPreviewLayer] 의 `dpi` 레이어 파라미터가
+ * 아니다). 중심·반경이 서로 다른 dpi 권위를 쓰면 "커서 원 = 실제 지워지는 범위" 라는 취지가
+ * 조용히 깨지기 때문이다.
+ *
+ * 최종 y 에 가산되는 [ownerPageTopContentPx] 는 그와 별개로 호출자
+ * ([InkPreviewLayer] → [InputCoordinateResolver.pageTopContentPx])가 레이어 `dpi` 파라미터로
+ * 산출한 값이다. 두 권위는 구성상 일치한다 — 레이어 `dpi` 는
+ * `DpiConstants.densityToDpi(LocalDensity.current.density)` 이고
+ * [PositionCalculator.getDPI] 는 같은 함수에 `resources.displayMetrics.density` 를 넣은 값이라
+ * 같은 화면 density 에서 유래한다. 즉 원의 형태는 단일 권위로 봉인되고, 세로 원점만 프리뷰
+ * 공통 산출원(방침 1)을 따른다.
  *
  * @param canvas draw 대상 native [android.graphics.Canvas].
  * @param eraserCursor 진행 중 ERASER drag 의 owner + 중심(page-local EMU) + 히트 반경(EMU).

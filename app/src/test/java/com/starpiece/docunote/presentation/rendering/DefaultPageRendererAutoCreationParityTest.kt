@@ -119,13 +119,10 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default()
         )
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
-        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = paragraphs)
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
 
         val result = engine.layoutDocument(doc)
-        val parent = result.pages.first { it.id == page.id } as PermanentPage
+        val parent = result.pages.first { it.id == pageId } as PermanentPage
         // 실물 오버플로 산출 사전 확인 — 자식 2 개 미형성이면 본 가드가 공허해진다.
         assertThat(parent.ephemeralPageIds).hasSize(2)
         val firstChild = result.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage

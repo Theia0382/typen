@@ -23,6 +23,42 @@ import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
+ * 진행 중 stroke 상태 — owner 귀속(그린 밴드)과 점 목록의 원자 결합 payload.
+ *
+ * [ownerPageId] 는 [HandwritingViewModel.startLiveStroke] 시점의 first-hit band(펜이 닿은 page)로
+ * 1회 각인되며, 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+ * 의 owner pageTop 해석과 종료 커밋([HandwritingViewModel.endLiveStroke] 의
+ * [EditorCommand.AddOverlay] target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
+ *
+ * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
+ * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list.
+ */
+data class LiveStrokeState(
+    val ownerPageId: PageId,
+    val points: List<StrokePoint>
+)
+
+/**
+ * ERASER drag 진행 중 시각 커서 — owner 귀속과 **실제 히트 반경(EMU)** 을 원자 결합해 운반한다.
+ *
+ * [radiusEmu] 는 [HandwritingViewModel.eraseStrokeElementsAt] 에 그대로 전달되는 바로 그 값이다 —
+ * 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치하도록 보장한다(SSoT,
+ * 산식 이중화 0). [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
+ * band 를 벗어난 프레임에서는 이 상태가 갱신되지 않고 [HandwritingViewModel.clearEraserCursor]
+ * 로 숨겨진다 (owner page-local 절대 EMU 계약 준수 — 다른 page 의 page-local 좌표를 이 owner 의
+ * pageTop 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
+ *
+ * @property ownerPageId ERASER drag 를 시작한 owner page(그린 밴드).
+ * @property center 지우개 중심(owner page-local EMU).
+ * @property radiusEmu 실제 히트 반경(EMU) — 시각 원의 반경으로도 그대로 소비된다.
+ */
+data class EraserCursorState(
+    val ownerPageId: PageId,
+    val center: PointEMU,
+    val radiusEmu: Long
+)
+
+/**
  * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model.
  *
  * # 책임
@@ -30,7 +66,7 @@ import kotlin.math.sqrt
  * - 손글씨 [StrokeElement] 산출 + [EditorViewModel] 위임 (Page.overlays 추가는
  *   [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic transaction 트리거 가능).
  * - 진행 중 stroke 의 owner page(그린 밴드) + point 원자 결합 상태 누적 ([liveStroke],
- *   [LiveStrokeState]) — Compose State<LiveStrokeState?> 기반 immutable 누적.
+ *   [LiveStrokeState]) — `StateFlow<LiveStrokeState?>` 기반 immutable 누적.
  * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
  * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
@@ -69,48 +105,12 @@ import kotlin.math.sqrt
  * @see EditorCommand.AddOverlay
  * @see EditorViewModel
  */
-/**
- * 진행 중 stroke 상태 — owner 귀속(그린 밴드)과 점 목록의 원자 결합 payload.
- *
- * [ownerPageId] 는 [HandwritingViewModel.startLiveStroke] 시점의 first-hit band(펜이 닿은 page)로
- * 1회 각인되며, 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
- * 의 owner pageTop 해석과 종료 커밋([HandwritingViewModel.endLiveStroke] 의
- * [EditorCommand.AddOverlay] target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
- *
- * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
- * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list.
- */
-data class LiveStrokeState(
-    val ownerPageId: PageId,
-    val points: List<StrokePoint>
-)
-
-/**
- * ERASER drag 진행 중 시각 커서 — owner 귀속과 **실제 히트 반경(EMU)** 을 원자 결합해 운반한다.
- *
- * [radiusEmu] 는 [HandwritingViewModel.eraseStrokeElementsAt] 에 그대로 전달되는 바로 그 값이다 —
- * 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치하도록 보장한다(SSoT,
- * 산식 이중화 0). [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
- * band 를 벗어난 프레임에서는 이 상태가 갱신되지 않고 [HandwritingViewModel.clearEraserCursor]
- * 로 숨겨진다 (owner page-local 절대 EMU 계약 준수 — 다른 page 의 page-local 좌표를 이 owner 의
- * pageTop 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
- *
- * @property ownerPageId ERASER drag 를 시작한 owner page(그린 밴드).
- * @property center 지우개 중심(owner page-local EMU).
- * @property radiusEmu 실제 히트 반경(EMU) — 시각 원의 반경으로도 그대로 소비된다.
- */
-data class EraserCursorState(
-    val ownerPageId: PageId,
-    val center: PointEMU,
-    val radiusEmu: Long
-)
-
 class HandwritingViewModel(
     private val editorViewModel: EditorViewModel
 ) : ViewModel() {
 
     /**
-     * 진행 중 stroke 상태 (Compose State<LiveStrokeState?>).
+     * 진행 중 stroke 상태 (`StateFlow<`[LiveStrokeState]`?>`).
      *
      * 사용자 펜 입력 중 [LiveStrokeState] 로 owner page 와 point list 가 원자 결합되어
      * 누적됩니다 — `null` 은 진행 중 stroke 없음을 뜻합니다. UI
@@ -124,7 +124,7 @@ class HandwritingViewModel(
     val liveStroke: StateFlow<LiveStrokeState?> = _liveStroke.asStateFlow()
 
     /**
-     * ERASER drag 진행 중 시각 커서 (Compose State<[EraserCursorState]?>).
+     * ERASER drag 진행 중 시각 커서 (`StateFlow<`[EraserCursorState]`?>`).
      *
      * [liveStroke] 와 수명이 독립이다 — ERASER 는 stroke 상태를 쓰지 않는 별도 조작이므로 두
      * 상태가 병행한다. `null` 은 진행 중 ERASER drag 없음(또는 drag 가 owner band 를 이탈한

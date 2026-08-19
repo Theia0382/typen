@@ -60,10 +60,7 @@ class AutoCreationValidatorCrossCheckTest {
         cacheConfig = cacheConfig
     )
 
-    /**
-     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 10 paragraph → 자식
-     * EphemeralPage 2 개, 첫 자식 start=(4,0) (fit 경계 — 0 이 아님).
-     */
+    /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */
     private fun overflowDocument(): Pair<Document, PageId> = LayoutEngineV2Fixtures.overflowDocument()
 
     // ============================================================

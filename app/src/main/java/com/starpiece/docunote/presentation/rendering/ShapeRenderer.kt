@@ -58,10 +58,16 @@ interface ShapeRenderer {
      * Compose ShapeLayer 에서 호출되며, 캐시를 사용하지 않는다 (실시간 변경).
      * 프리뷰 시 채우기 투명도가 50% 감소한다.
      *
-     * @param canvas Android Canvas (nativeCanvas)
+     * 호출 계약은 [render] 와 동형이다 — 호출자는 본 메서드 호출 전 [canvas] 를 **그리기를 시작한
+     * owner page** 의 page-local 좌표계로 정렬해 두어야 한다(`translate(0f, ownerPageTop)`).
+     * [start] / [end] 는 그 owner page-local 절대 EMU 이며, owner 는
+     * [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId] 가 각인한 값이다.
+     *
+     * @param canvas Android Canvas (nativeCanvas). 호출자가 owner page 의 page-local 좌표계로
+     *   정렬해야 한다.
      * @param type 도형 타입
-     * @param start 시작점 (EMU)
-     * @param end 현재 끝점 (EMU)
+     * @param start 시작점 (owner page-local 절대 EMU)
+     * @param end 현재 끝점 (owner page-local 절대 EMU)
      * @param style 도형 스타일
      */
     fun renderLiveShape(

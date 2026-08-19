@@ -78,6 +78,18 @@ import org.robolectric.annotation.Config
  *   선택, 핸들만) — 증상 B 의 온셋이 조작 개시가 아니라 선택 순간이며 핸들이 게이트 밖 상시 렌더됨을
  *   겨냥한다.
  *
+ * # 관측 범위 (선택 element 축 + 진행 중 프리뷰 축)
+ *
+ * 위 F1(선택 element) 축에 더해, **진행 중 프리뷰 2종**의 draw 본체도 같은 오라클 규율로 이 파일이
+ * 봉인한다:
+ *
+ * - **도형 liveShape** — [drawShapeLayerContent] 의 liveShape 블록이 **자기 항**
+ *   (`liveShapeOwnerPageTopContentPx`)으로 translate 하는가(선택 도형 항과 서로 다른 리터럴로
+ *   고정해 두 항 혼동을 판별) + 그 항이 `null` 이면 `renderLiveShape` 호출 0(P3 skip 회귀).
+ * - **손글씨 / ERASER** — [drawInkPreviewContent] 의 PEN 계열 translate,
+ *   [drawEraserCursorContent] 의 커서 중심 owner pageTop 가산 + 반경의 단일 변환 리터럴 정합
+ *   (시각=히트 동일 값 소비).
+ *
  * # sub-Box placement (별도 확인)
  *
  * ephemeral 레이어가 놓이는 content-anchored sub-Box 의 화면 배치 정합(localToRoot)은

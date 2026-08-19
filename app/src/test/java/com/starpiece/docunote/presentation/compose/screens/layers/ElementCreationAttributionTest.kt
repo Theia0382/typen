@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -24,8 +25,10 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Rule
@@ -47,6 +50,10 @@ import org.robolectric.annotation.Config
  *   시점으로 이동했다 — startDrawing 이 받는 `ownerPageId`.
  * - **손글씨**([HandwritingViewModel.endLiveStroke]) — endLiveStroke 의 `targetPageId`.
  * - **eraser**([HandwritingViewModel.eraseStrokeElementsAt]) — eraseStrokeElementsAt 의 `pageId`.
+ * - **eraser 시각 커서**([HandwritingViewModel.updateEraserCursor]) — 지우기 호출과 **같은 인자**
+ *   (pageId / center / radius)로 각인되는가 + up 프레임의
+ *   [HandwritingViewModel.clearEraserCursor]. 시각=히트 동일 값 소비(UDQ-1=A)가 코드 인접성이
+ *   아니라 관측으로 봉인된다.
  *
  * # oracle 원칙 (독립 리터럴 + 판별 속성)
  *
@@ -177,6 +184,67 @@ class ElementCreationAttributionTest : BaseTest() {
         // eraseStrokeElementsAt 은 그린 band(page1) pageId 로 (첫 프레임 포함) 호출된다.
         //   pre-fix 는 cursor page(page0) 로 호출되어 이 검증이 no-match RED.
         verify(atLeast = 1) { hwVm.eraseStrokeElementsAt(expectedBand, any(), any(), any()) }
+    }
+
+    /**
+     * UDQ-1=A 의 핵심 주장(**시각=히트 동일 값 소비**)을 각인 사슬에서 봉인한다 — draw 본체
+     * ([drawEraserCursorContent]) 가 받은 값을 옳게 그리는가는 별개 축이며, 여기서는 그 값이
+     * `eraseStrokeElementsAt` 에 넘어간 값과 **같은 인자**로 각인되는지를 실 pointer pump 로
+     * 관측한다. 산식 이중화 0 이라는 주장이 코드 인접성이라는 사람 규율에만 의존하지 않게 한다.
+     *
+     * 아울러 drag 종료(up) 프레임의 [HandwritingViewModel.clearEraserCursor] 호출을 함께 단언해,
+     * 커서가 gesture 종료 후에도 남는 잔상 회귀를 차단한다.
+     */
+    @Test
+    fun `eraser cursor is stamped with the very arguments passed to erase and cleared on up`() {
+        val document = twoA5PageDoc()
+        val expectedBand = document.pages[1].id
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        // PageId 는 value class 라 mockk capture 가 underlying String 으로 언박싱한다(실측) —
+        //   owner 동일성은 mockk 자체 matcher(verify)로 관측하고, capture 는 값이 데이터 클래스인
+        //   좌표·반경 축에만 쓴다.
+        val eraseX = mutableListOf<Long>()
+        val eraseY = mutableListOf<Long>()
+        val eraseR = mutableListOf<Long>()
+        every {
+            hwVm.eraseStrokeElementsAt(any(), capture(eraseX), capture(eraseY), capture(eraseR))
+        } returns Unit
+
+        val cursorCenters = mutableListOf<PointEMU>()
+        val cursorRadii = mutableListOf<Long>()
+        every {
+            hwVm.updateEraserCursor(any(), capture(cursorCenters), capture(cursorRadii))
+        } returns Unit
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.HandwritingInput,
+            penConfig = PenConfig(penType = PenType.ERASER),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm
+        )
+
+        // owner 축 — **전 호출**이 그린 band(page1) 로 일어난다. 회수 일치(exactly = 캡처 수)로
+        //   "일부만 band" 를 배제한다(mockk 의 neq 는 value class 인자에서 언박싱 비대칭으로
+        //   오작동하므로 쓰지 않는다 — 실측).
+        assertThat(cursorCenters).isNotEmpty()
+        assertThat(cursorCenters).hasSize(eraseX.size)
+        verify(exactly = eraseX.size) { hwVm.eraseStrokeElementsAt(expectedBand, any(), any(), any()) }
+        verify(exactly = cursorCenters.size) { hwVm.updateEraserCursor(expectedBand, any(), any()) }
+
+        // 좌표·반경 축 — 두 호출이 같은 프레임마다 짝지어 일어나고 인자가 완전 동치.
+        //   본 하네스의 주입(down→move→up)은 밴드를 이탈하지 않으므로 1:1 이다.
+        cursorCenters.indices.forEach { i ->
+            assertThat(cursorCenters[i].x).isEqualTo(eraseX[i])
+            assertThat(cursorCenters[i].y).isEqualTo(eraseY[i])
+            assertThat(cursorRadii[i]).isEqualTo(eraseR[i])
+        }
+        // up 프레임에서 커서가 내려간다(잔상 차단).
+        verify(atLeast = 1) { hwVm.clearEraserCursor() }
     }
 
     /**

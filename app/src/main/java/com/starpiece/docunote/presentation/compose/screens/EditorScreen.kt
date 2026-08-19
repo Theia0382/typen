@@ -1555,29 +1555,6 @@ fun EditorScreen(
  * @param pendingFormat collapsed-selection 서식 토글의 transient patch. null 이면 overlay 없음.
  * @return cursor 위치의 서식이 반영된 [FormattingViewState].
  */
-/**
- * [ExecutionOutcome] → 사용자 알림 문구. null 이면 알림 불필요(성공/무해 outcome).
- *
- * Snackbar 표시 문구 산출의 SSoT — [EditorScreen] 의 `lastOutcome` LaunchedEffect 가 소비한다.
- * 순수 함수로 분리되어 Compose 호스팅 없이 문구 산출 자체를 단위 테스트로 봉인할 수 있다.
- */
-internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (outcome) {
-    is ExecutionOutcome.PromotionFailed ->
-        "페이지 격상 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-    is ExecutionOutcome.SplitFailed ->
-        "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-    is ExecutionOutcome.MergeFailed ->
-        "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-    is ExecutionOutcome.OverlayAdded -> when (val added = outcome.result) {
-        is OverlayAddResult.PromotionFailed ->
-            "손글씨/도형 추가 실패: ${added.cause.message ?: added.cause::class.simpleName}"
-        OverlayAddResult.AddedToPermanent,
-        is OverlayAddResult.PromotedAndAdded -> null
-    }
-    ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
-    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp, null -> null
-}
-
 private fun deriveFormattingViewState(
     document: Document,
     cursor: Cursor,
@@ -1622,6 +1599,40 @@ private fun deriveFormattingViewState(
         currentFormat = SimpleTextFormat.fromTextFormat(effectiveFormat),
         currentAlignment = alignment
     )
+}
+
+// ====================================================================================
+// helper — outcome 알림 문구 산출
+// ====================================================================================
+
+/**
+ * [ExecutionOutcome] → 사용자 알림 문구.
+ *
+ * Snackbar 표시 문구 산출의 SSoT — [EditorScreen] 의 `lastOutcome` LaunchedEffect 가 소비한다.
+ * 순수 함수로 분리되어 Compose 호스팅 없이 문구 산출 자체를 단위 테스트로 봉인할 수 있다.
+ *
+ * `when` 이 sealed 계층 전 arm 을 열거하므로, 새 [ExecutionOutcome] 멤버가 추가되면 컴파일이
+ * 여기서 멈춘다 — "무음으로 새는 실패 outcome" 이 구조적으로 성립하지 않는다.
+ *
+ * @param outcome 최근 착지한 [ExecutionOutcome]. `null` 은 착지 이력 없음(초기 상태).
+ * @return 사용자에게 보일 알림 문구. `null` 이면 알림 불필요 — 성공/무해 outcome 이거나
+ *   `outcome` 자체가 `null` 인 경우다(무음).
+ */
+internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (outcome) {
+    is ExecutionOutcome.PromotionFailed ->
+        "페이지 격상 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.SplitFailed ->
+        "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.MergeFailed ->
+        "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.OverlayAdded -> when (val added = outcome.result) {
+        is OverlayAddResult.PromotionFailed ->
+            "손글씨/도형 추가 실패: ${added.cause.message ?: added.cause::class.simpleName}"
+        OverlayAddResult.AddedToPermanent,
+        is OverlayAddResult.PromotedAndAdded -> null
+    }
+    ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
+    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp, null -> null
 }
 
 /**
