@@ -82,7 +82,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미. page-local EMU / TextBlock-local EMU 좌표 공간 정의 (변환은 호출자 위임)
 - [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
 
-### 1.5 좌표계 / 단위 (좌표 공간 5단계 체인)
+### 1.5 좌표계 / 단위 (좌표 공간 5단계 체인) [계약]
 
 Renderer 의 좌표는 5 단계 공간 체인으로 정의됩니다. 인접 공간 사이의 각 변환은 단 하나의 권위(SSoT)를 가지며, 어떤 모듈도 인접 변환을 손으로 재구현하지 않습니다. 체인의 형식 정의는 §8.5, 가역 Viewport 변환 계약은 §8.6 입니다.
 
@@ -102,6 +102,8 @@ Renderer 의 좌표는 5 단계 공간 체인으로 정의됩니다. 인접 공�
 | 변환 상수 SSoT | `domain/layout/CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
 
 Renderer 자체는 매체별 DPI 만 보유합니다. EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
+
+코드 대응: `domain/layout/CoordinateSystem.kt:CoordinateSystem` · `domain/layout/TransformState.kt:TransformState`
 
 ---
 
@@ -261,7 +263,7 @@ EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixe
 
 `Document.findParentPermanentPage(pageId: PageId): PermanentPage?` 는 Domain Model 의 helper API 입니다. EphemeralPage 의 부모 lookup 은 Document.pages sequence 를 거꾸로 순회하며 가장 가까운 PermanentPage 를 반환합니다.
 
-### 3.4 viewport 합성 (renderViewport)
+### 3.4 viewport 합성 (renderViewport) [계약]
 
 `renderViewport` 는 가시 영역 안 Page 만 그리는 Screen 매체 최적화 진입점입니다. 입력은 `List<PageViewport>` (§11.8) — 각 항목이 Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합합니다. RenderingPipeline 은 page 별 `canvas.save()` / `canvas.translate(0f, pageTopContentPx)` / `canvas.restore()` 로 page 좌표계를 분리한 후 PageRenderer 로 위임합니다 (좌표 변환 책임의 분배 — Canvas content 좌표계 안 page top 산출은 호출자 / ViewportCalculator 책임, page-by-page translate 본문은 Renderer 책임). clip 은 §3.3 이 규정하는 순차 2블록(텍스트 contentArea / element page bounds) 이 매체 무관 공통으로 적용되며, `renderViewport` 는 viewport clip 을 분배하지 않습니다 (viewport clip 의 소유자는 Editor 합성층 — outer Box `clipToBounds()`, §6.1.1).
 
@@ -278,6 +280,8 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 `PageViewport.pageTopContentPx` 는 Canvas content 좌표계 (px, dpi 기준, zoom 무관 — §8.5 의 content px 공간) 안 page top Y 이며, page 마다 누적된 content 높이가 그대로 translate Y 로 적용됩니다 — Canvas content 안에서 page 들이 세로로 누적 배치됩니다.
 
 `renderViewport` 가 입력받는 좌표는 모두 content px 공간이며, content px ↔ screen px 의 zoom/pan 변환은 Renderer 외부의 Compose graphicsLayer 가 합성합니다 (§6.1 / §8.6). 즉 `renderViewport` 본문은 zoom/pan 을 모릅니다 (§8.5 의 2단계 분리 — page-local 그리기는 Renderer, viewport 합성은 graphicsLayer).
+
+코드 대응: `presentation/rendering/RenderingPipelineImpl.kt:renderViewport`
 
 ---
 
@@ -894,7 +898,7 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 
 매체별 분기 (`Screen/Thumbnail` vs `Pdf`) 는 `dpi` 값 차이로 자연 흡수된다. PDF 매체에서 `dpi = 72f` 를 전달하면 Screen 공식 (`emu * dpi / EMU_PER_INCH`) 이 PDF 공식 (`emu / EMU_PER_PT`) 과 동일한 결과를 산출한다 (`72 / 914400 = 1 / 12700`).
 
-### 8.5 좌표 공간 정의 체인
+### 8.5 좌표 공간 정의 체인 [계약]
 
 좌표 변환은 §1.5 의 5 공간 체인으로 정의되며, 각 인접 변환의 권위(SSoT)는 단 하나다. 어떤 모듈도 인접 변환을 손으로 재구현하지 않는다 (INV-A).
 
@@ -905,7 +909,9 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 | content px ↔ screen px | `TransformState` (§8.6) | `contentToScreen` | `screenToContent` | **Screen 만** |
 | screen px ↔ Compose Offset | Compose framework | graphicsLayer | pointerInput | Screen 만 |
 
-#### 8.5.1 정변환 / 역변환의 비대칭 합성
+코드 대응: `domain/layout/CoordinateSystem.kt:CoordinateSystem` · `domain/layout/TransformState.kt:TransformState`
+
+#### 8.5.1 정변환 / 역변환의 비대칭 합성 [계약]
 
 좌표 변환은 정변환과 역변환의 **합성 방식이 다르다** — 정변환은 2단계 분리, 역변환은 단일 함수 합성이다.
 
@@ -916,7 +922,11 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 
 이 비대칭은 의도적이다 — 정변환 2단계는 GPU 합성으로 120Hz 성능을 확보하고 (page-local 그리기와 zoom/pan 합성을 직교 분리), 역변환 단일 함수는 입력 좌표 매핑의 단일 진입점 (SSoT) 을 보장한다. 두 방향이 같은 `TransformState` 인스턴스의 정/역을 사용하므로 round-trip 가역성 (§8.6 INV-E) 이 성립한다.
 
-#### 8.5.2 layout-engine-spec 과의 경계
+조작 중(커밋 전) ephemeral/프리뷰 렌더는 committed 의 per-page translate 를 타지 않고 **owner pageTop 을 별도 주입**받아 같은 content px 공간에 도달한다 (§18).
+
+코드 대응: `presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU`
+
+#### 8.5.2 layout-engine-spec 과의 경계 [위임]
 
 page-local EMU / TextBlock-local EMU 좌표 공간의 정의는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 영역이며, 본 명세는 이를 1차 참조한다. LayoutEngine 은 EMU 도메인 layout 알고리즘 (line break / reflow / promotion / hit test / caret query) 만 다루며 좌표 변환 (EMU ↔ pixel, content ↔ screen) 을 의도적으로 호출자 (Renderer / Presentation) 에게 위임한다. 본 명세 §8.4 / §8.6 이 그 위임된 변환 계약의 단일 SSoT 다 (두 spec 간 중복 정의 0).
 
@@ -1308,7 +1318,7 @@ data class PageViewport(
 
 PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌표 변환 / page 별 cumulative Y 산출은 외부, Renderer 는 결과 위임.
 
-### 11.9 ViewportCalculator / InputCoordinateResolver interface (ISP 분리)
+### 11.9 ViewportCalculator / InputCoordinateResolver interface (ISP 분리) [계약]
 
 화면 측 viewport 산출과 입력 좌표 변환은 **소비자 주 책임 기준**으로 두 interface 로 분리됩니다 (ISP — Interface Segregation Principle). 단일 구현체 `ViewportManagerImpl` 이 두 interface 를 모두 구현합니다.
 
@@ -1316,10 +1326,13 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 — 주 책임) | O (주) | O (부 — `pageTopContentPx`, ephemeral 렌더 레이어 owner page top 주입) |
+| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 — 주 책임) | O (주) | O (부 — `pageTopContentPx`, 진행 중 프리뷰 owner pageTop 주입[손글씨 live stroke / ERASER 커서 / 도형 liveShape 3종] + 선택 도형/이미지 ephemeral 렌더 레이어 owner page top 주입) |
 | EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주) |
+| InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (부 — `pageTopContentPx`, `EditorCanvas` 가 해석해 전달) |
 
-두 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (7 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 ephemeral page 렌더 레이어의 owner page top 주입에 `InputCoordinateResolver.pageTopContentPx` 를 사용합니다. 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
+두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (7 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 진행 중 프리뷰 레이어(InkPreviewLayer / ShapeLayer liveShape)와 선택 도형/이미지 ephemeral 렌더 레이어의 owner page top 주입에 `InputCoordinateResolver.pageTopContentPx` 를 사용합니다. 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
+
+코드 대응: `presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
 
 #### 11.9.1 ViewportCalculator [계약]
 
@@ -1755,11 +1768,36 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
+| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §18 이 규정하는 진행 중 프리뷰 렌더의 owner pageTop 별도 주입 계약의 규범 원천 — element geometry 를 owner page-local 절대 EMU 로 유지하는 이 결정의 Consequences 가 "committed 렌더는 owner pageTop 을 가산하고, 조작 중 ephemeral 렌더는 owner pageTop 을 별도로 주입받아야 한다"는 비대칭을 명시했고, §18.1 은 그 비대칭의 렌더 측 계약을 규정한다 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §11.9 소비자 매트릭스가 기술하는 EditorInputLayer → ViewportCalculator / InputCoordinateResolver 호출이 매 호출마다 최신 `Document` 인스턴스를 인자로 받는 신선도 규약의 근거 — 값 전달이 아닌 provider 역참조를 계층 전체에 강제한 결정이며, 렌더/입력 계층의 인터페이스 시그니처 자체(`document: Document` 값 파라미터)는 이 결정으로 변경되지 않는다 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §16.2 "경계 교차 시에만 발화" 가 텍스트 입력 중에도 실보장되는 도메인 측 근거 — 오버플로 자식 `PageId` 가 reflow 를 가로질러 안정되어 있어야 §16.2 파생값(currentPage)이 편집 무관하게 불변을 유지하고, 그 위에서 §16.5 의 소실 표시 정책이 "정당 소실"만을 다루게 된다 |
 | [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | §3.4·§6.1 의 "renderViewport 는 viewport clip 을 분배하지 않는다" 계약이 왜 유지되는지의 근거 — viewport 경계 clip 의 소유자는 Editor 합성층(§6.1.1 의 outer Box)이고, Renderer 가 거는 clip 은 §3.3 의 page-local 순차 2블록에 한정된다. 두 clip 은 좌표 공간과 소유 계층이 달라 직교하며, §3.3 이 그 2블록 기준으로 기술하는 배경 렌더 순서는 합성층 clip 과 무관하게 그대로 유지된다 |
 | [ADR-0027](/Docs/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | §6.1.1 의 content-anchored sub-Box 가 호스팅하는 Cursor Layer 의 점멸이 왜 프레임률 draw 무효화를 만들지 않는지의 근거 — caret 가시성은 연속 알파 보간이 아니라 반주기(500ms) 이산 토글로 구동되고 그 상태의 유일한 read 가 draw 람다 안이므로, 점멸이 만드는 무효화는 초당 2회로 한정되고 유휴 중 프레임 콜백을 소비하지 않는다. §10.2 의 graphicsLayer 합성 항이 노리는 "Canvas 본문 재그리기 회피" 가 유휴 상태에서도 성립하기 위한 원천 측 조건이며, §6.1.1 의 레이어 구조·좌표계 규정과 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 (가시성 상태는 정변환 인자가 아니다) |
 | [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | §6.1.1 의 content-anchored sub-Box 행·의사코드 주석과 §10.2 무효화 격리 layer 행이 왜 Cursor Layer 를 격리 소비처로 열거하지 않는지의 근거 — 무효화 격리는 소비측(content Canvas) 단독에 배치하고, 저빈도 무효화 원인측(caret blink)에는 격리를 부여하지 않은 채 ADR-0027 의 이산 토글로만 빈도를 절감한다. Cursor Layer 의 draw 무효화는 inner Box 공유 layer 로 버블하되 초당 2회로 한정되며, 그 버블이 content Canvas 의 재기록으로 이어지지 않는 것은 격리 layer 가 여전히 content Canvas 에 있기 때문이다 — ADR-0027 의 이산 토글 결정 자체와 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 |
+
+---
+
+## 18. 진행 중 프리뷰 렌더의 owner 귀속과 pageTop 주입 [계약]
+
+본 절은 두 항으로 분리한다 — 렌더 계약만 renderer 가 소유하고, Application 상태의 수명 규범은 소유 Spec 으로 위임한다. 근거: renderer Spec 자신이 §8.6.4·§13 에서 "element 좌표 산술은 Presentation·Application 책임, 본 명세는 완성 좌표의 변환·합성만" 이라는 직교 분담을 규정하므로, owner 각인 수명까지 renderer 가 단독 소유하면 이후 ViewModel 계약 변경의 갱신 트리거가 renderer Spec 으로만 향한다.
+
+### 18.1 프리뷰 렌더 좌표 계약 [계약]
+
+진행 중(커밋 전) 프리뷰 2종(손글씨 live stroke / 도형 liveShape)의 geometry 는 **owner page-local 절대 EMU** — element 저장 공간(ADR-0010)과 동일하다.
+
+프리뷰 draw 는 owner pageTop(content px)을 별도 주입받아 가산한다 — 산출원은 `InputCoordinateResolver.kt:pageTopContentPx` (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지).
+
+owner pageTop 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **0f fallback 금지** (오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
+
+caret 은 cursor 소속이므로 본 계약 비적용이다 (`CursorLayer` 는 cursor.pageId 기준이 정당하다).
+
+ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT.
+
+앵커: `InkPreviewLayer.kt:drawInkPreviewContent`, `ShapeLayer.kt:drawShapeLayerContent`.
+
+### 18.2 owner 각인 규범 [위임]
+
+owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진행 중 재산출되지 않는다(120Hz 계약). 그 상태의 형태·수명 정본은 [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec)(`LiveStrokeState`)과 [shape Spec](/Docs/Specs/shape/docunote-shape-spec)(`LiveShapeState`)이 소유한다 — 본 명세는 그 각인 값을 **소비**하는 렌더 측 계약만 규정한다.
 
 ---
 

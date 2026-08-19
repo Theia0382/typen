@@ -2271,6 +2271,7 @@ data class CursorPolicy(
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | §8.6 `ApplyPageSettings` 가 다루는 `PageSettings` 에 preset 필드가 없는 이유 — 페이지 크기/여백 프리셋 선택은 Presentation 상태로만 존재하고 도메인 명령에는 파생된 `pageSize`/`margins` 값만 실린다 |
 | [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — 기존 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §9.4/§18.4 가 규정하는 페이지 전환(Page Up/Down·Ctrl+Home/End)이 `EditorCommand` dispatch 경로(§4의 명령 dispatch SSoT)를 우회하지 않고 뷰포트 전용으로 남는다는 관계의 근거 — provider 승격은 판정에 쓰이는 `Document` 의 신선도 규약일 뿐, 편집 명령 생성이나 그 단일 창구를 변경하지 않는다 |
+| [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | 오버플로 자식 EphemeralPage 를 PermanentPage 로 격상하는 atomic 트랜잭션이 실패했을 때, 그 실패를 Editor 가 어떻게 표면화하는지의 결정 근거 — outcome 이 착지하는 단일 지점(`EditorViewModel.applyResult`)에서 근본 invariant ID 를 로그로 채록하고, Presentation 은 그 실패 하위 결과를 Snackbar 로 표시한다. 재시도 축은 도입하지 않는다 |
 
 ---
 

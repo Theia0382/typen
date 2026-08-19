@@ -75,9 +75,9 @@ graph TB
 ```mermaid
 flowchart TD
     UserInput["사용자 입력"] --> InputLayer["EditorInputLayer<br/>pointer event 추적"]
-    InputLayer -->|startLiveStroke / continueLiveStroke / endLiveStroke| VM["HandwritingViewModel<br/>(Application Layer)"]
+    InputLayer -->|startLiveStroke(ownerPageId, point) / continueLiveStroke / endLiveStroke| VM["HandwritingViewModel<br/>(Application Layer)"]
 
-    VM -->|liveStrokePoints StateFlow| Preview["InkPreviewLayer<br/>(실시간 preview)"]
+    VM -->|liveStroke StateFlow| Preview["InkPreviewLayer<br/>(실시간 preview)"]
     Preview --> BPB1["BrushPathBuilder → StrokePathGenerator"]
     BPB1 --> Draw1["Canvas.drawPath<br/>(Compose Canvas)"]
 
@@ -323,7 +323,7 @@ effectiveWidth = 10.0 * 1.0 * 3.0 = 30.0 pt
 
 | 책임 | 설명 |
 |------|------|
-| 실시간 stroke point 누적 | `liveStrokePoints: StateFlow<List<StrokePoint>>` |
+| 실시간 stroke point 누적 | `liveStroke: StateFlow<LiveStrokeState?>` (owner page + point list 원자 결합) |
 | StrokeElement 산출 | `StrokeElement.create()` factory 위임 |
 | Document commit | `EditorCommand.AddOverlay` dispatch (EditorViewModel 위임) |
 | 전체 StrokeElement 집계 | `allStrokeElements: StateFlow<List<StrokeElement>>` |
@@ -342,27 +342,38 @@ class HandwritingViewModel(
 
 ### 4.3 Live Stroke 생명주기
 
+**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태.
+
+```kotlin
+data class LiveStrokeState(
+    val ownerPageId: PageId,
+    val points: List<StrokePoint>
+)
 ```
-startLiveStroke(point)   → _liveStrokePoints = [point]
-continueLiveStroke(point) → _liveStrokePoints += point (immutable 누적)
-endLiveStroke(...)        → StrokeElement.create() + AddOverlay dispatch + reset
-cancelLiveStroke()        → _liveStrokePoints = emptyList()
+
 ```
+startLiveStroke(ownerPageId, point) → _liveStroke = LiveStrokeState(ownerPageId, [point])
+continueLiveStroke(point)           → _liveStroke = _liveStroke?.copy(points = points + point) (start 없으면 no-op)
+endLiveStroke(...)                  → StrokeElement.create() + AddOverlay dispatch + reset(_liveStroke = null)
+cancelLiveStroke()                  → _liveStroke = null
+```
+
+`continueLiveStroke` 는 `_liveStroke` 가 `null`(진행 중 stroke 없음)이면 no-op 이다 — `startLiveStroke` 없는 point 축적이 구조적으로 불가능하다.
 
 **endLiveStroke 시그니처**:
 
 ```kotlin
 fun endLiveStroke(
-    targetPageId: PageId,
     penType: PenType,
     color: Int,
     baseWidth: Float
 ): StrokeElement?
 ```
 
+- dispatch target 은 `LiveStrokeState.ownerPageId`(그리기 시작 시점 각인값) 하나만 소비한다 — 호출자가 별도 `targetPageId` 를 전달하지 않으므로 각인된 상태와 어긋나는 제3의 owner 표면이 타입 수준에서 성립하지 않는다.
 - 최소 유효 point 개수: **2** (`MIN_VALID_POINT_COUNT`)
 - 2 미만이면 null 반환 + dispatch 안 함 (탭/매우 짧은 stroke 폐기)
-- 산출된 StrokeElement는 `EditorCommand.AddOverlay(targetPageId, element)`로 dispatch
+- 산출된 StrokeElement는 `EditorCommand.AddOverlay(ownerPageId, element)`로 dispatch
 
 ### 4.4 allStrokeElements 집계
 
@@ -573,8 +584,8 @@ Compose `@Composable` 함수로, 사용자 펜 입력 중 실시간 stroke previ
 @Composable
 fun InkPreviewLayer(
     handwritingViewModel: HandwritingViewModel,
-    pageViewports: List<PageViewport>,
-    targetPageId: PageId?,
+    document: Document,
+    inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float,
     penConfig: PenConfig,
     positionCalculator: PositionCalculator,
@@ -584,19 +595,21 @@ fun InkPreviewLayer(
 
 **동작 흐름**:
 
-1. `liveStrokePoints` StateFlow 구독 (`collectAsStateWithLifecycle`)
-2. 진입 가드 (빈 리스트, null pageId, viewport 외 page)
-3. PenType 분기 시각화:
+1. `liveStroke` / `eraserCursor` StateFlow 독립 구독 (`collectAsStateWithLifecycle`) — 두 상태는 수명이 독립이다(ERASER 는 `liveStroke` 를 갱신하지 않는다).
+2. 레이어 내부에서 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageTopContentPx(document, ownerPageId, dpi)` 로 독립 해석한다(진행 중 프리뷰 owner pageTop 해석 — 가시 한정 `PageViewport` 조회가 아니다).
+3. 진입 가드: 각 상태가 `null` 이거나 owner pageTop 해석이 `null`(owner page 가 document 에 없음)이면 그 항만 그 프레임 skip 한다 — `0f` fallback 을 두지 않는다(타입 강제). 두 항이 모두 skip 조건이면 `Canvas` 노드 자체를 구성하지 않는다.
+4. PenType 분기 시각화:
    - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `BrushPathBuilder.buildLiveStrokeElement` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `nativeCanvas.drawPath`
-   - **ERASER**: `positionCalculator.documentToScreenPixel` → `drawCircle` (EraserCursorDefaults SSoT)
+   - **ERASER 커서**: `positionCalculator.documentToScreenPixel` + owner pageTop 가산으로 중심을, `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` 로 실제 히트 반경을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치)
 
 **좌표 변환 경로**:
 
 | 좌표 | 변환 경로 | SSoT |
 |------|-----------|------|
 | Page-local EMU → Page-local pixel | StrokePathGenerator 안 `CoordinateSystem.emuToPixel` | CoordinateSystem |
-| Page-local pixel → Content space pixel | `nativeCanvas.translate(0f, pageTopContentPx)` | PageViewport |
-| ERASER last point EMU → Content space pixel | `positionCalculator.documentToScreenPixel` + `pageTopContentPx` | PositionCalculator |
+| Page-local pixel → Content space pixel | `nativeCanvas.translate(0f, ownerPageTopContentPx)` | `InputCoordinateResolver.pageTopContentPx` |
+| ERASER 커서 중심(EMU) → Content space pixel | `positionCalculator.documentToScreenPixel` + owner `pageTopContentPx` 가산 | PositionCalculator + `InputCoordinateResolver.pageTopContentPx` |
+| ERASER 커서 반경(EMU) → pixel | `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` | CoordinateSystem, dpi 는 PositionCalculator 단일 권위 |
 
 **GC 최적화**:
 

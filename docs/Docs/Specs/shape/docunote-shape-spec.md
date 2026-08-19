@@ -70,7 +70,7 @@ graph TB
     subgraph Presentation["Presentation Layer"]
         ShapeRendererInterface["rendering/ShapeRenderer.kt<br/>sub-renderer 인터페이스"]
         ShapeRendererImplClass["shape/rendering/ShapeRendererImpl.kt<br/>Canvas 기반 구현"]
-        ShapeLayerComposable["compose/editor/layers/ShapeLayer.kt<br/>Compose 레이어"]
+        ShapeLayerComposable["compose/screens/layers/ShapeLayer.kt<br/>Compose 레이어"]
         HandleRendererUtil["rendering/util/HandleRenderer.kt<br/>핸들 렌더 유틸"]
         CanvasTransformHelperUtil["rendering/util/CanvasTransformHelper.kt<br/>Canvas Transform 유틸"]
     end
@@ -116,7 +116,7 @@ sequenceDiagram
     Note over User, ShapeLayer: 도형 그리기 흐름
 
     User->>InputLayer: Touch Down (드래그 시작)
-    InputLayer->>ShapeVM: startDrawing(startEMU)
+    InputLayer->>ShapeVM: startDrawing(ownerPageId, startEMU)
     ShapeVM->>ShapeVM: mode = DRAWING, liveShapeState 생성
 
     loop Touch Move
@@ -128,7 +128,7 @@ sequenceDiagram
     end
 
     User->>InputLayer: Touch Up (드래그 종료)
-    InputLayer->>ShapeVM: commitShape(targetPageId)
+    InputLayer->>ShapeVM: commitShape()
     ShapeVM->>Engine: buildShape(type, start, end, style)
     Engine->>Engine: geometry = type.createGeometry(start, end)
     Engine->>Engine: bounds = geometry.calculateBounds().ensurePositive()
@@ -513,25 +513,26 @@ stateDiagram-v2
 
 ### 4.4 도형 그리기 (Drawing)
 
-**LiveShapeState**:
+**LiveShapeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 를 포함해 도형 그리기 진행 중 상태 전체를 원자 결합한다.
 
 ```kotlin
 data class LiveShapeState(
     val shapeType: ShapeType,
     val start: PointEMU,
     val end: PointEMU,
-    val style: ShapeStyle
+    val style: ShapeStyle,
+    val ownerPageId: PageId
 )
 ```
 
 **흐름**:
 
-1. **`startDrawing(startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU)
-2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거)
-3. **`commitShape(targetPageId)`**:
+1. **`startDrawing(ownerPageId, startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU, `ownerPageId` 1회 각인)
+2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거, `ownerPageId` 는 보존)
+3. **`commitShape()`**:
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
    - `shapeEngine.buildShape()` 호출
-   - `editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))` 실행
+   - `editorViewModel.dispatch(EditorCommand.AddOverlay(live.ownerPageId, element))` 실행 — dispatch target 은 `LiveShapeState.ownerPageId`(그리기 시작 시점 각인값) 하나만 소비한다(호출자가 별도 pageId 를 전달하지 않는다)
    - mode = IDLE, liveShapeState = null
 
 **cancelDrawing()**: liveShapeState = null, mode = IDLE (예외 발생 시 안전 복귀).
@@ -652,18 +653,24 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 
 ### 5.3 ShapeLayer Composable
 
-**파일**: `presentation/compose/editor/layers/ShapeLayer.kt`
+**파일**: `presentation/compose/screens/layers/ShapeLayer.kt`
 
 ```kotlin
 @Composable
 fun ShapeLayer(
     liveShapeState: LiveShapeState?,
+    liveShapeOwnerPageTopContentPx: Float?,
     selectedShapeElement: ShapeElement?,
+    shapeEphemeralActive: Boolean,
+    ownerPageTopContentPx: Float?,
+    mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
     modifier: Modifier = Modifier
 )
 ```
+
+`liveShapeOwnerPageTopContentPx` 는 `liveShapeState.ownerPageId` 의 owner pageTop(content pixel) 이고, `ownerPageTopContentPx` 는 선택 도형 owner page 의 pageTop 이다 — 두 owner 는 서로 다를 수 있어(선택 도형을 유지한 채 다른 band 에 새 도형을 그리는 경우) 항을 분리한다. 둘 다 `Float?` 이며 `null`(owner 미해결) 이면 그 항이 속한 블록만 그 프레임 그려지지 않는다(`0f` fallback 금지). `shapeEphemeralActive` 는 조작 중(release-commit 반영 전) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
 
 **Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, CursorLayer(Z=3) 아래.
 
