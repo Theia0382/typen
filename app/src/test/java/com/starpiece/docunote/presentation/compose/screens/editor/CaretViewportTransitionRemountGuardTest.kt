@@ -1,19 +1,24 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.ModifierInfo
-import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
+import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
+import com.starpiece.docunote.testing.compose.assertDrawInvalidationIsolationDetected
+import com.starpiece.docunote.testing.compose.assertNoDrawInvalidationIsolation
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,32 +26,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 격리 원소 판별식 — modifier 원소의 클래스 단순 이름이 `GraphicsLayerElement` 로 끝나는지
- * (파라미터 overload / block overload / `shadow()` 를 함께 덮는 접미사 family 판별. 판별자 채택
- * 근거는 [com.starpiece.docunote.presentation.compose.screens.layers
- * .CursorLayerIsolationAbsenceGuardTest] KDoc 이 소유한다).
+ * 본 파일의 판별자 자가 생존 대조 레그가 호스팅하는 대조 노드의 태그 — 격리 원소를 실제로 부여한
+ * 프로브다(프로덕션 노드가 아니다).
  */
-private fun ModifierInfo.isIsolationElement(): Boolean =
-    modifier.javaClass.simpleName.endsWith("GraphicsLayerElement")
-
-/**
- * 태그가 가리키는 노드의 modifier chain 에 draw 무효화 격리 원소가 없음을 단언한다. 필터 이전
- * 목록의 `isNotEmpty()` 를 먼저 확인해 관측 창 자체가 비어 vacuous 통과가 되는 경로를 차단한다.
- */
-private fun ComposeContentTestRule.assertNoIsolationElement(tag: String, subjectDescription: String) {
-    val node: SemanticsNodeInteraction = onNodeWithTag(tag)
-    val modifierInfoList = node.fetchSemanticsNode().layoutInfo.getModifierInfo()
-    assertWithMessage(
-        "$subjectDescription 의 getModifierInfo() 관측 창이 비어 있다 — 판별 대상 자체가 없어 " +
-            "격리 부재 단언이 무의미한 vacuous 관측이 된다"
-    ).that(modifierInfoList).isNotEmpty()
-    val detected = modifierInfoList.filter { it.isIsolationElement() }
-    assertWithMessage(
-        "$subjectDescription 가 draw 무효화 격리 원소를 보유한다 — 격리 재부여는 viewport 전이 후 " +
-            "caret 미표시 계열 회귀를 되살린다(검출된 원소: " +
-            "${detected.map { it.modifier.javaClass.simpleName }})"
-    ).that(detected).isEmpty()
-}
+private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas"
 
 /**
  * full-mount viewport 전이 후 caret 노드 재등장 예방 가드.
@@ -103,12 +86,38 @@ private fun ComposeContentTestRule.assertNoIsolationElement(tag: String, subject
  * full-mount 라 그 프로덕션 modifier 를 그대로 통과하므로, 여기서 caret 노드에 격리 원소 부재를
  * 함께 단언해 caller-side 주입 구간까지 봉인 범위를 닫는다.
  *
- * caret 의 구조적 조상인 [EditorCanvasTestTags.CONTENT_ANCHOR] Box 에도 격리 원소 부재를 함께
- * 단언한다 — 이 Box 는 caret Canvas 를 포함한 시각 Layer 전부의 부모이며 자신의 modifier chain 은
- * `testTag` / `offset` / `size` 뿐이다. 이보다 상위 조상(zoom·pan 공유 transform 을 적용하는 inner
- * Box)은 대상에서 제외한다 — 그 Box 의 `graphicsLayer(...)` 는 정변환 인자만 담는 별개 소비이며,
- * family 판별식은 무효화 격리 원소와 이를 구분하지 못해 항상 오검출(false positive)을 낸다. 그
- * Box 의 정변환 인자 정합은 별도 규약(값 동치 판별)이 전담한다.
+ * 이때 "호출측 chain 을 실제로 보고 있다"는 사실 자체를 양성으로 단언한다 — 호출측만이 붙이는
+ * 표식 원소(`zIndex(3f)` 유래. `fillMaxSize()` 는 [com.starpiece.docunote.presentation.compose
+ * .screens.layers.CursorLayer] 자신도 붙이므로 호출측 고유 표식이 아니다)가 관측 창에 실려 있어야
+ * 한다. 호출측 modifier 전달이 끊기면(caller 가 인자를 빼거나 피호출부가 파라미터 `modifier` 를
+ * 흘리지 않는 회귀) 격리 부재 단언은 여전히 GREEN 인 채 봉인 범위만 조용히 caller chain 밖으로
+ * 축소되는데, 이 표식 단언이 그 축소를 RED 로 표면화한다.
+ *
+ * caret 의 구조적 조상 Box 에도 격리 원소 부재를 함께 단언한다 —
+ * [EditorCanvasTestTags.CONTENT_ANCHOR](caret 을 포함한 **오버레이** 시각 Layer 의 부모.
+ * 본문 렌더 Canvas([EditorCanvasTestTags.CONTENT_CANVAS])는 이 Box 의 자식이 아니라 sibling 이며,
+ * 격리를 보유하는 주체는 그 sibling 쪽이다 — 소비처 단독 배치)와
+ * [EditorCanvasTestTags.VIEWPORT_BOX](outer viewport Box) 둘이다. 두 Box 모두 자신의 modifier
+ * chain 에 격리 원소가 없다.
+ *
+ * 두 조상 **사이**의 inner Box(zoom·pan 공유 transform 을 적용)만 대상에서 제외한다 — 그 Box 의
+ * `graphicsLayer(...)` 는 정변환 인자만 담는 별개 소비이며, family 판별식은 무효화 격리 원소와
+ * 이를 구분하지 못해 항상 오검출(false positive)을 낸다. 그 Box 의 정변환 인자 정합은 별도
+ * 규약(값 동치 판별)이 전담한다. 즉 caret 의 조상 체인 중 **격리 부여 지점이 될 수 있는 곳은
+ * 전부** 단언 대상이고, 제외된 단 한 곳은 판별식이 원리적으로 답할 수 없는 지점이다.
+ *
+ * # 판별식은 파일 로컬 복제가 아니다 (SSoT) + 자가 생존 대조 레그
+ *
+ * 격리 판별식과 부재 단언은
+ * [com.starpiece.docunote.testing.compose.isDrawInvalidationIsolationElement] /
+ * [com.starpiece.docunote.testing.compose.assertNoDrawInvalidationIsolation] 단일 정의처를 쓴다 —
+ * 파일 로컬 복제는 정본만 갱신되는 순간 여기의 **음성** 단언을 조용히 항상-GREEN 으로 만든다
+ * (음성 단언은 판별자가 죽어도 실패하지 않아 표류가 자기 신고되지 않는다).
+ *
+ * 정의처를 공유해도 판별자 사망(Compose 상향에 따른 원소 클래스 개명)은 두 소비 가드를 동시에
+ * 무력화하므로, 본 파일도 **같은 실행 안**에 양성 대조 레그를 하나 보유한다 — 격리를 실제로
+ * 부여한 프로브 노드에서 같은 판별식이 검출함을 확인한다. 다른 파일(반전 가드)의 GREEN 에 판별자
+ * 생존을 암묵 의존하면, 그 파일이 실행되지 않는 부분 실행에서 증명이 통째로 사라진다.
  *
  * # 판별력 확인 절차 (기존 두 격리 가드와 동일 규약)
  *
@@ -134,19 +143,60 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 
+        // caller chain 관측 실증 — 호출측(EditorCanvas)만이 붙이는 표식 원소(zIndex(3f) 유래)가
+        //   관측 창에 실려 있어야 아래 격리 부재 단언이 "프로덕션 호출측 chain 을 본" 것이 된다.
+        //   fillMaxSize 는 CursorLayer 자신도 붙이므로 표식으로 쓰지 않는다.
+        val caretModifierNames = composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS)
+            .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            .map { it.modifier.javaClass.simpleName }
+        assertWithMessage(
+            "caret 노드의 관측 창에 호출측 표식 원소(zIndex)가 없다 — 호출측 modifier 전달이 " +
+                "끊겨 아래 격리 부재 단언의 봉인 범위가 caller chain 밖으로 축소됐다" +
+                "(관측 원소: $caretModifierNames)"
+        ).that(caretModifierNames.any { it.endsWith("ZIndexElement") }).isTrue()
+
         // caller-side 봉인 — EditorCanvas 가 실제로 주입하는 modifier chain
         //   (Modifier.fillMaxSize().zIndex(3f)) 을 그대로 통과하는 full-mount 노드에서 격리
         //   원소 부재를 재확인한다.
-        composeTestRule.assertNoIsolationElement(
+        composeTestRule.assertNoDrawInvalidationIsolation(
             tag = CursorLayerTestTags.CARET_CANVAS,
             subjectDescription = "caret Canvas(프로덕션 호출측 modifier chain)"
         )
 
-        // 조상 체인 봉인 — caret 을 포함한 시각 Layer 전부의 부모 Box 에도 격리 원소가 없어야
-        //   caret 이 상위에서 우회 latch 되지 않는다.
-        composeTestRule.assertNoIsolationElement(
+        // 조상 체인 봉인 — caret 을 포함한 오버레이 시각 Layer 의 부모 Box 에 격리 원소가 없어야
+        //   caret 이 상위에서 우회 latch 되지 않는다(본문 렌더 Canvas 는 이 Box 의 자식이 아니라
+        //   sibling — 격리 보유 주체는 그쪽이다).
+        composeTestRule.assertNoDrawInvalidationIsolation(
             tag = EditorCanvasTestTags.CONTENT_ANCHOR,
             subjectDescription = "caret 조상 Box(CONTENT_ANCHOR)"
+        )
+
+        // 조상 체인 잔여 봉인 — outer viewport Box. CONTENT_ANCHOR 와 이 Box 사이의 inner
+        //   Box(공유 transform)만 판별식 원리상 제외되므로, 이로써 caret 조상 체인 중 격리 부여
+        //   지점이 될 수 있는 곳은 전부 단언 대상이 된다.
+        composeTestRule.assertNoDrawInvalidationIsolation(
+            tag = EditorCanvasTestTags.VIEWPORT_BOX,
+            subjectDescription = "caret 조상 Box(outer VIEWPORT_BOX)"
+        )
+    }
+
+    @Test
+    fun `판별자 자가 생존 대조 — 격리를 부여한 프로브에서 검출된다`() {
+        // 음성 단언(격리 원소 없음)은 판별자가 죽어도 항상 GREEN 이므로, 같은 실행 안에서 판별자
+        //   생존을 양성으로 증명한다. 프로덕션 조립(full-mount)이 필요 없는 순수 판별자 레그다.
+        composeTestRule.setContent {
+            Canvas(
+                modifier = Modifier
+                    .size(1.dp)
+                    .testTag(ISOLATION_PROBE_TAG)
+                    .drawInvalidationIsolation()
+            ) { /* no-op — 판별자 검출 여부만 확인, draw 본체 불요 */ }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.assertDrawInvalidationIsolationDetected(
+            tag = ISOLATION_PROBE_TAG,
+            subjectDescription = "대조 프로브 Canvas"
         )
     }
 

@@ -4,13 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ModifierInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import com.google.common.truth.Truth.assertThat
-import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -21,6 +18,8 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.rendering.PageViewport
+import com.starpiece.docunote.testing.compose.assertDrawInvalidationIsolationDetected
+import com.starpiece.docunote.testing.compose.assertNoDrawInvalidationIsolation
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Rule
@@ -42,17 +41,6 @@ private const val ISOLATION_PRESENT_PROBE_TAG = "isolation_present_probe_canvas"
 private const val ISOLATION_BLOCK_PROBE_TAG = "isolation_block_probe_canvas"
 
 /**
- * 격리 원소 판별식 — modifier 원소의 클래스 단순 이름이 `GraphicsLayerElement` 로 끝나는지.
- *
- * 접미사 family 판별이라 Compose UI 가 compositing layer 를 만드는 원소 타입 전부를 덮는다
- * (`GraphicsLayerElement` = 파라미터 overload, `BlockGraphicsLayerElement` =
- * `graphicsLayer { }` block overload, `ShadowGraphicsLayerElement` = `shadow()`). 이름을 하나씩
- * 열거하는 denylist 는 열거에서 빠진 부여 경로로 조용히 새므로 채택하지 않는다.
- */
-private fun ModifierInfo.isIsolationElement(): Boolean =
-    modifier.javaClass.simpleName.endsWith("GraphicsLayerElement")
-
-/**
  * [CursorLayer] 의 caret [androidx.compose.foundation.Canvas] 가 draw 무효화 격리 원소를
  * **보유하지 않음**을 봉인하는 caret 측 구조 가드(AC4 재정식) — 원인측(caret) 무격리 원칙의
  * caret leg.
@@ -71,7 +59,8 @@ private fun ModifierInfo.isIsolationElement(): Boolean =
  * 보고하므로(coordinator 가 layer 를 광범위 보유) 이 판별은 pre-fix 에도 GREEN 이 되는 vacuous
  * 오라클이다(실측 근거).
  *
- * 판별식([isIsolationElement])은 `layoutInfo.getModifierInfo()` 의 원소 클래스 단순 이름
+ * 판별식([com.starpiece.docunote.testing.compose.isDrawInvalidationIsolationElement])은
+ * `layoutInfo.getModifierInfo()` 의 원소 클래스 단순 이름
  * (`javaClass.simpleName`) 이 `GraphicsLayerElement` 로 **끝나는** 것이 하나도 없음을 단언한다.
  * 값 동치(`contains(Modifier.graphicsLayer())`) 가 아니라 **원소 타입**을 판별 축으로 쓰는 이유는
  * 음성(존재하지 않음) 방향 판별에서 값 동치가 헐거워지기 때문이다 — `graphicsLayer()`(전 필드
@@ -85,6 +74,13 @@ private fun ModifierInfo.isIsolationElement(): Boolean =
  * `Modifier.shadow()` 는 `ShadowGraphicsLayerElement` 를 만든다(Compose UI 1.7.3 실측). 단일
  * 이름 판별은 나머지 경로로 latch 가능 표면이 조용히 복원돼도 GREEN 을 유지하므로, 열거
  * denylist 가 아니라 구조적 family 를 쓴다.
+ *
+ * 판별식과 부재 단언의 **정의처는 하나**다
+ * ([com.starpiece.docunote.testing.compose.isDrawInvalidationIsolationElement] /
+ * [com.starpiece.docunote.testing.compose.assertNoDrawInvalidationIsolation]) — 소비 가드가 각자
+ * 파일 로컬로 복제하면 정본만 갱신되는 순간 복제본 쪽 음성 단언이 조용히 항상-GREEN 이 된다.
+ * 위 채택 근거(실측 경위·음성 방향 논거)의 소유자는 본 KDoc 이고, 그 근거대로 구현된 식의
+ * 소유자가 공용 유틸이다.
  *
  * # 판별자 자가 생존 대조 레그 — 음성 단언의 구조적 약점 해소
  *
@@ -162,24 +158,13 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
         // fixture 자가 단언 — 두 early-return 을 통과해 caret Canvas 가 실제 배치됐다.
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 
-        // 반전 판별 단언 — 격리 원소(원소 타입 family 축)가 하나도 없다. 필터 이전 목록의
-        //   isNotEmpty() 를 먼저 확인해 getModifierInfo() 관측 창 자체가 비어 반전 단언이
+        // 반전 판별 단언 — 격리 원소(원소 타입 family 축)가 하나도 없다. 공용 단언은 필터 이전
+        //   목록의 isNotEmpty() 를 먼저 확인해 getModifierInfo() 관측 창 자체가 비어 반전 단언이
         //   무의미하게 통과하는 경로(window-empty vacuity)를 차단한다.
-        val modifierInfoList = composeTestRule
-            .onNodeWithTag(CursorLayerTestTags.CARET_CANVAS)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-        assertWithMessage(
-            "getModifierInfo() 관측 창이 비어 있다 — 판별 대상 자체가 없어 반전 단언이 무의미한 " +
-                "vacuous 관측이 된다"
-        ).that(modifierInfoList).isNotEmpty()
-        val isolationElements = modifierInfoList.filter { it.isIsolationElement() }
-        assertWithMessage(
-            "caret Canvas 가 draw 무효화 격리 원소를 보유한다 — 격리 재부여는 viewport 전이 후 " +
-                "caret 미표시 계열 회귀를 되살린다(검출된 원소: " +
-                "${isolationElements.map { it.modifier.javaClass.simpleName }})"
-        ).that(isolationElements).isEmpty()
+        composeTestRule.assertNoDrawInvalidationIsolation(
+            tag = CursorLayerTestTags.CARET_CANVAS,
+            subjectDescription = "caret Canvas"
+        )
     }
 
     @Test
@@ -196,13 +181,10 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
 
         // 판별자 자가 생존 대조 (파라미터 overload) — 격리 원소를 실제로 부여한 노드에서는 같은
         //   판별식이 검출한다.
-        val detectsIsolationElement = composeTestRule
-            .onNodeWithTag(ISOLATION_PRESENT_PROBE_TAG)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-            .any { it.isIsolationElement() }
-        assertThat(detectsIsolationElement).isTrue()
+        composeTestRule.assertDrawInvalidationIsolationDetected(
+            tag = ISOLATION_PRESENT_PROBE_TAG,
+            subjectDescription = "대조 프로브 Canvas(파라미터 overload)"
+        )
     }
 
     @Test
@@ -220,12 +202,9 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        val detectsBlockOverload = composeTestRule
-            .onNodeWithTag(ISOLATION_BLOCK_PROBE_TAG)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-            .any { it.isIsolationElement() }
-        assertThat(detectsBlockOverload).isTrue()
+        composeTestRule.assertDrawInvalidationIsolationDetected(
+            tag = ISOLATION_BLOCK_PROBE_TAG,
+            subjectDescription = "대조 프로브 Canvas(block overload)"
+        )
     }
 }
