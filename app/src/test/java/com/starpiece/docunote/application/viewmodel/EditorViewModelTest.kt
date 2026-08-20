@@ -4,7 +4,9 @@ import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import com.starpiece.docunote.createPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -1435,6 +1437,138 @@ class EditorViewModelTest {
  vm.dispatch(command)
 
  verify(exactly = 0) { loggerMock.error(any(), any(), any()) }
+ assertEquals(outcome, vm.lastOutcome.value)
+ }
+
+ // ========================================
+ // D3 — 격상 성공 로깅 축 (Planning §2.4)
+ // ========================================
+
+ /**
+ * 격상 성공 ([OverlayAddResult.PromotedAndAdded]) — [logger] 채록 메시지에 promotedPageId /
+ * slotBefore / slotAfter 3 필드가 모두 담긴다.
+ *
+ * false-green 차단: [previousDocument] 와 [resultDocument] 의 pages 순서를 서로 다르게
+ * 구성해 slotBefore != slotAfter 가 되도록 한다 — 두 값이 같으면 리터럴 단언이 무판별이
+ * 된다. slotBefore = 2 ([previousDocument] 안 pagePromoted 인덱스), slotAfter = 1
+ * ([resultDocument] 안 인덱스) 를 리터럴로 고정한다.
+ */
+ @Test
+ fun `D3 로깅 — 격상 성공시 promotedPageId slotBefore slotAfter 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val pageParent = createPermanentPage("Parent")
+ val pagePromoted = createPermanentPage("Promoted")
+ val pageOther = createPermanentPage("Other")
+ val previousDocument = Document(
+ id = DocumentId.generate(),
+ pages = listOf(pageParent, pageOther, pagePromoted)
+ )
+ val resultDocument = Document(
+ id = DocumentId.generate(),
+ pages = listOf(pageParent, pagePromoted, pageOther)
+ )
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = previousDocument,
+ logger = loggerMock
+ )
+ val resultCursor = Cursor(
+ pageId = pagePromoted.id,
+ paragraphId = pagePromoted.flow.paragraphs.first().id,
+ charOffset = 0
+ )
+ val resultSelection = Selection.collapsed(resultCursor)
+ val outcome = ExecutionOutcome.OverlayAdded(
+ OverlayAddResult.PromotedAndAdded(pagePromoted.id)
+ )
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = resultDocument,
+ cursor = resultCursor,
+ selection = resultSelection,
+ outcome = outcome
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.info(
+ any(),
+ match {
+ "promotedPageId=${pagePromoted.id}" in it &&
+ "slotBefore=2" in it &&
+ "slotAfter=1" in it
+ }
+ )
+ }
+ assertEquals(outcome, vm.lastOutcome.value)
+ }
+
+ /**
+ * 격상 미발생 ([OverlayAddResult.AddedToPermanent]) — 성공 채록 문면 미발화.
+ *
+ * [logPromotionSuccessIfAny] 가 outcome 종류 판별 없이 항상 발화하는 회귀를 막는다.
+ */
+ @Test
+ fun `D3 로깅 — AddedToPermanent 는 성공 채록 무발화`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent)
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = outcome
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 0) { loggerMock.info(any(), any()) }
+ assertEquals(outcome, vm.lastOutcome.value)
+ }
+
+ /**
+ * 격상 실패 ([OverlayAddResult.PromotionFailed]) — 성공 채록 문면 발화 0.
+ *
+ * [logPromotionFailureIfAny] 의 대칭 축: 실패 outcome 에서 성공 문면이 새는 회귀 (조기
+ * return 판별 파손으로 모든 outcome 을 성공 채록하는 상태) 를 봉인한다. 위 두 케이스만으로는
+ * "성공 시에 채록한다" 만 보장되고 "성공 시에만 채록한다" 는 보장되지 않는다.
+ */
+ @Test
+ fun `D3 로깅 — PromotionFailed 는 성공 채록 무발화`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val wrapper = PromotionFailureException(
+ message = "promotion aborted at stage 6",
+ cause = null
+ )
+ val outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.PromotionFailed(wrapper))
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = outcome
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 0) { loggerMock.info(any(), any()) }
  assertEquals(outcome, vm.lastOutcome.value)
  }
 

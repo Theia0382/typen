@@ -858,13 +858,21 @@ fun EditorScreen(
         uri?.let { contentUri ->
             val targetPageId = resolveTargetPageIdForOverlay(document, cursor)
             if (targetPageId != null) {
-                imageViewModel.insertImage(contentUri, targetPageId) {
+                imageViewModel.insertImage(contentUri, targetPageId) { success ->
                     if (BuildConfig.DEBUG) {
-                        Log.d(
-                            "EditorScreen",
-                            "Image inserted: " +
-                                "uri=$contentUri, targetPageId=${targetPageId.raw}"
-                        )
+                        if (success) {
+                            Log.d(
+                                "EditorScreen",
+                                "Image inserted: " +
+                                    "uri=$contentUri, targetPageId=${targetPageId.raw}"
+                            )
+                        } else {
+                            Log.d(
+                                "EditorScreen",
+                                "Image insert failed: " +
+                                    "uri=$contentUri, targetPageId=${targetPageId.raw}"
+                            )
+                        }
                     }
                 }
             } else {

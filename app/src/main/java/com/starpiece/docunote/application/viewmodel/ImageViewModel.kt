@@ -185,9 +185,11 @@ class ImageViewModel(
      *
      * @param contentUri SAF 에서 반환된 Content URI.
      * @param targetPageId 이미지가 추가될 [Page.id].
-     * @param onComplete 삽입 완료 / 실패 시 호출되는 콜백.
+     * @param onComplete 삽입 완료 시 호출되는 콜백 — 성공 여부([Boolean])를 전달한다. 호출자는
+     *   이 값으로 성공 / 실패 문면을 분기해야 한다 (실패 시 "Image inserted" 로그를 남기지
+     *   않기 위함).
      */
-    fun insertImage(contentUri: Uri, targetPageId: PageId, onComplete: () -> Unit = {}) {
+    fun insertImage(contentUri: Uri, targetPageId: PageId, onComplete: (success: Boolean) -> Unit = {}) {
         if (_insertMode.value != ImageInsertMode.IDLE) {
             Log.w(TAG, "insertImage() ignored: insertMode=${_insertMode.value}")
             return
@@ -196,6 +198,7 @@ class ImageViewModel(
         _insertMode.value = ImageInsertMode.INSERTING
 
         viewModelScope.launch {
+            var success = false
             try {
                 // SAF Content URI 안 byte 를 IO thread 에서 read + metadata 추출. raw byte 는
                 // imageByteSink 로 등록하여 후속 .dnote 저장 시점에 ZIP `media/` entry 로 영속화
@@ -222,6 +225,7 @@ class ImageViewModel(
                     )
 
                     editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+                    success = true
 
                     if (BuildConfig.DEBUG) {
                         Log.d(
@@ -239,7 +243,7 @@ class ImageViewModel(
                 Log.e(TAG, "Image insertion failed", e)
             } finally {
                 _insertMode.value = ImageInsertMode.IDLE
-                onComplete()
+                onComplete(success)
             }
         }
     }

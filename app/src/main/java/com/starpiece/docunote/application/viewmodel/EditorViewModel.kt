@@ -782,6 +782,7 @@ class EditorViewModel(
  * 직접 관리됩니다.
  */
  private fun applyResult(result: EditorResult) {
+ val previousDocument = _document.value
  // Document 인스턴스 변경 시만 documentVersion ++
  if (result.document !== _document.value) {
  _document.value = result.document
@@ -791,6 +792,7 @@ class EditorViewModel(
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
  logPromotionFailureIfAny(result.outcome)
+ logPromotionSuccessIfAny(result.outcome, previousDocument, result.document)
  // 모든 mutation / Undo / Redo / RollbackToSnapshot dispatch 결과의 UndoStack 변동을 반영.
  sampleUndoAvailability()
  }
@@ -810,6 +812,32 @@ class EditorViewModel(
  "AddOverlay promotion failed: invariantId=${failed.cause.invariantIdOrNull ?: "non-invariant"}, " +
  "message=${failed.cause.message}",
  failed.cause
+ )
+ }
+
+ /**
+ * 격상 **성공** ([OverlayAddResult.PromotedAndAdded]) 관측성 채록.
+ *
+ * [logPromotionFailureIfAny] 와 대칭인 성공 축 채록으로, [applyResult] 착지점에서 모든
+ * dispatch 결과가 정확 1회 통과하며 무손실 채록을 보장한다. 격상 전/후 시각 슬롯 인덱스를
+ * 함께 남겨 실기기 재현 시 페이지 재배치 여부를 logcat 만으로 판별할 수 있게 한다.
+ *
+ * @param previousDocument 격상 직전 [Document] — [applyResult] 진입 시점 캡처 (덮어쓰기 전).
+ * @param resultDocument [EditorResult.document] — 격상 직후 [Document].
+ */
+ private fun logPromotionSuccessIfAny(
+ outcome: ExecutionOutcome,
+ previousDocument: Document,
+ resultDocument: Document
+ ) {
+ val promotedPageId = ((outcome as? ExecutionOutcome.OverlayAdded)?.result
+ as? OverlayAddResult.PromotedAndAdded)?.promotedPageId ?: return
+ val slotBefore = previousDocument.pages.indexOfFirst { it.id == promotedPageId }
+ val slotAfter = resultDocument.pages.indexOfFirst { it.id == promotedPageId }
+ logger.info(
+ TAG,
+ "AddOverlay promotion succeeded: promotedPageId=$promotedPageId, " +
+ "slotBefore=$slotBefore, slotAfter=$slotAfter"
  )
  }
 }
