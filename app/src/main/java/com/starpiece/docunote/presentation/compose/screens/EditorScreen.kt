@@ -2141,7 +2141,7 @@ internal fun resolveCtrlShortcut(
  * @param cursor 현재 [Cursor].
  * @return 이미지 삽입 targetPageId. 결정 불가 시 `null`.
  */
-private fun resolveTargetPageIdForOverlay(
+internal fun resolveTargetPageIdForOverlay(
     document: Document,
     cursor: Cursor
 ): PageId? {

@@ -1,0 +1,175 @@
+package com.starpiece.docunote.presentation.rendering
+
+import android.graphics.Canvas
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import io.mockk.clearMocks
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 격상(promote) 산출 [Document] 를 `Document.pages` 시각 순서로 실제 [DefaultPageRenderer] 로
+ * 렌더한 결과가 [머리]→[가운데]→[꼬리] 본문 읽기 순서를 보존하는지 검증하는 가드 (AC-2-1 렌더 축).
+ *
+ * # 보장 범위 한정
+ *
+ * 본 가드는 "렌더 호출 시퀀스(밴드별 paragraph 텍스트) + 밴드 선두 문단의 단조 증가" 만
+ * 보장한다. clip 이후 실제 화면 가시 순서(스크롤·viewport culling 이후 무엇이 눈에 보이는가)
+ * 는 이 가드의 보장 범위 밖이며, 그 축은 실기기 관측이 담당한다.
+ *
+ * # 오라클 규율 — replica 금지
+ *
+ * 기대 밴드는 [LayoutEngineV2Fixtures.overflowDocument] 의 고정 파라미터(4 fit/page,
+ * height 200,000 EMU / lineHeight 50,000 EMU, 10 paragraph)로부터 사전에 알려진 독립
+ * 리터럴이다 ([DefaultPageRendererAutoCreationParityTest] 동일 파라미터 선례 승계) — 프로덕션의
+ * flowRange 산식이나 [DefaultPageRenderer] 의 private 슬라이스 산식을 테스트 내에서 재유도하지
+ * 않는다.
+ *
+ * @see DefaultPageRenderer
+ * @see DefaultPageRendererAutoCreationParityTest
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class PromotedDocumentReadingOrderParityTest : BaseTest() {
+
+    private lateinit var layoutEngine: LayoutEngine
+    private lateinit var textRenderer: TextRenderer
+    private lateinit var pageRenderer: DefaultPageRenderer
+
+    /** paragraphId.raw -> ParagraphLineLayout 매핑 registry (MockK inline value class 우회). */
+    private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
+
+    private val contentArea = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L)
+
+    @Before
+    fun setUp() {
+        layoutEngine = mockk(relaxed = true)
+        textRenderer = mockk(relaxed = true)
+        val strokeRenderer: StrokeRenderer = mockk(relaxed = true)
+        val shapeRenderer: ShapeRenderer = mockk(relaxed = true)
+        val imageRenderer: ImageRenderer = mockk(relaxed = true)
+        val backgroundRenderer: BackgroundRenderer = mockk(relaxed = true)
+        pageRenderer = DefaultPageRenderer(
+            layoutEngine = layoutEngine,
+            textRenderer = textRenderer,
+            strokeRenderer = strokeRenderer,
+            shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
+            backgroundRenderer = backgroundRenderer
+        )
+
+        every { layoutEngine.computeContentArea(any()) } returns contentArea
+        lineLayoutRegistry.clear()
+        every { layoutEngine.getLineLayout(any(), any(), any()) } answers {
+            val invokedParagraphIdRaw = secondArg<String>()
+            lineLayoutRegistry[invokedParagraphIdRaw]
+        }
+    }
+
+    private fun stubLineLayout(paragraph: Paragraph, totalHeight: Long = 10_000L) {
+        val singleLine = LineInfo(
+            lineIndex = 0,
+            segments = emptyList(),
+            lineHeight = totalHeight,
+            baselineOffset = (totalHeight * 0.8).toLong(),
+            width = 0L,
+            endCharOffset = 0
+        )
+        lineLayoutRegistry[paragraph.id.raw] = ParagraphLineLayout(
+            paragraphId = paragraph.id.raw,
+            lines = listOf(singleLine),
+            totalHeight = totalHeight
+        )
+    }
+
+    private fun makeMediaContext(): RenderMediaContext = RenderMediaContext(
+        target = RenderTarget.Screen,
+        dpi = 320f,
+        dirtyRect = null,
+        reservedColor = ColorSpaceHint.SRGB
+    )
+
+    /**
+     * [LayoutEngineV2Fixtures.overflowDocument] 를 실 [LayoutEngineImpl] 로 분산시킨 뒤 첫
+     * 자식(후행 형제 1 개 보유)을 격상한 문서 — `LayoutEngineImplPromoteSlotPreservationTest`
+     * leg A 시나리오 승계.
+     */
+    private fun promotedDocument(): Document {
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val overflowed = engine.layoutDocument(doc)
+        val parentBefore = overflowed.pages.first { it.id == pageId } as PermanentPage
+        // 실물 오버플로 산출 사전 확인 — 자식 2 개 미형성이면 본 가드가 공허해진다.
+        assertThat(parentBefore.ephemeralPageIds).hasSize(2)
+        val firstChildId = parentBefore.ephemeralPageIds[0]
+        return engine.promote(
+            document = overflowed,
+            ephemeralPageId = firstChildId,
+            newOverlay = PromotionFixtures.newStrokeOverlay()
+        )
+    }
+
+    @Test
+    fun `promoted document renders parent, promoted, and following child in original reading order with monotonically increasing leading paragraphs`() {
+        val document = promotedDocument()
+        val canvas = mockk<Canvas>(relaxed = true)
+        val mediaContext = makeMediaContext()
+        document.pages.filterIsInstance<PermanentPage>().forEach { permanent ->
+            permanent.flow.paragraphs.forEach { stubLineLayout(it) }
+        }
+
+        // document.pages 를 시각 순서 그대로 순회 렌더 — 페이지별로 recorded call 을 비워
+        // 밴드를 분리한다 (전체 렌더 호출 시퀀스는 이 순회 자체가 이미 인코딩한다).
+        val renderedBands = mutableListOf<List<String>>()
+        for (page in document.pages) {
+            clearMocks(textRenderer, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
+            pageRenderer.render(canvas, document, page, mediaContext)
+            val captured = mutableListOf<Paragraph>()
+            verify {
+                textRenderer.renderParagraph(
+                    canvas = canvas,
+                    paragraph = capture(captured),
+                    lineLayout = any(),
+                    paragraphTopPageLocal = any(),
+                    mediaContext = any()
+                )
+            }
+            renderedBands += captured.map { it.runs.first().text }
+        }
+
+        // 밴드별 paragraph 텍스트 리터럴 시퀀스 — 부모(머리) → promoted(가운데, 꼬리까지 흡수) →
+        // 후행 자식(promoted 로 동반 이관, 꼬리 슬라이스) 순서.
+        assertThat(renderedBands).containsExactly(
+            listOf("P1", "P2", "P3", "P4"),
+            listOf("P5", "P6", "P7", "P8", "P9", "P10"),
+            listOf("P9", "P10")
+        ).inOrder()
+
+        // 밴드 선두 문단 단조 증가 — clip 과 무관하게 읽기 순서를 인코딩하는 실질 근거
+        // (시퀀스 단언만으로는 "가시 순서" 주장을 초과하므로 이 항이 AC-2-1 판정의 핵심).
+        assertThat(renderedBands.map { it.first() }).containsExactly("P1", "P5", "P9").inOrder()
+    }
+}
