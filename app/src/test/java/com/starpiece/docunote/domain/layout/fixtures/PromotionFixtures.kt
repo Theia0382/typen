@@ -156,6 +156,10 @@ internal object PromotionFixtures {
      * - 부모 PermanentPage.ephemeralPageIds = [precedingChild (flowRange 그대로 (0,0,2,0))]
      * - I-FP3: PageId 승계 (ephemeralPage.id == promotedPermanent.id)
      * - 격상 후 parent.size=2, precedingChild.end=2 == parent.size ✓ I-EP4 정합
+     *
+     * 격상 대상의 flowRange 가 이미 부모 flow 끝에서 종료(`endParaIndex == parent.flow.paragraphs.size`)
+     * 하고 후행 자식이 없으므로, 격상 추출 범위를 `[E.start, flow 끝)` 으로 넓히는 확장 산식은 이
+     * fixture 에서 원래 범위와 동일해 결과에 영향이 없다 — 위 예상은 확장 산식 도입 전후 불변이다.
      */
     fun caseABoundaryAligned(): PromotionScenario {
         val parentParagraphs = listOf(
@@ -214,6 +218,10 @@ internal object PromotionFixtures {
      *
      * - promotedPermanent.flow.paragraphs = [새 ParagraphId 의 "llo" paragraph]
      * - 부모 PermanentPage.flow.paragraphs = ["Para0" 인스턴스, 새 ParagraphId 의 "He" paragraph]
+     *
+     * 격상 대상의 flowRange 가 이미 부모 flow 끝에서 종료하고 후행 자식이 없으므로, 격상 추출
+     * 범위를 `[E.start, flow 끝)` 으로 넓히는 확장 산식은 이 fixture 에서 원래 범위와 동일해
+     * 결과에 영향이 없다 — 위 예상은 확장 산식 도입 전후 불변이다.
      */
     fun caseBStartSideSplit(): PromotionScenario {
         val parentParagraphs = listOf(
@@ -258,71 +266,6 @@ internal object PromotionFixtures {
     }
 
     /**
-     * Promotion fixture — Case B end side split (paragraph 가운데에서 종료).
-     *
-     * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
-     *
-     * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Hello"]
-     * - precedingChild : flowRange = (0, 0, 1, 0) — Para0 cover
-     * - 자식 EphemeralPage (target) : flowRange = (1, 0, 2, 3) → "Para1" + "Hel"
-     * - followingChild : flowRange = (2, 3, 3, 0) — "Hello" 의 char 3~5 ("lo") cover, I-PP3 종료
-     *
-     * # 격상 결과 (예상)
-     *
-     * - promotedPermanent.flow.paragraphs = ["Para1" 인스턴스, 새 ParagraphId 의 "Hel" paragraph]
-     * - 부모 PermanentPage.flow.paragraphs = ["Para0" 인스턴스, 새 ParagraphId 의 "lo" paragraph]
-     */
-    fun caseBEndSideSplit(): PromotionScenario {
-        val parentParagraphs = listOf(
-            paragraphOf("Para0"),
-            paragraphOf("Para1"),
-            paragraphOf("Hello")
-        )
-        val precedingChildId = PageId.generate()
-        val ephemeralPageId = PageId.generate()
-        val followingChildId = PageId.generate()
-        val parentPermanent = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(precedingChildId, ephemeralPageId, followingChildId)
-        )
-        val precedingChild = EphemeralPage(
-            id = precedingChildId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 1, 0)
-        )
-        val ephemeralPage = EphemeralPage(
-            id = ephemeralPageId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(
-                startParaIndex = 1, startCharInPara = 0,
-                endParaIndex = 2, endCharInPara = 3
-            )
-        )
-        val followingChild = EphemeralPage(
-            id = followingChildId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(2, 3, 3, 0)
-        )
-        val document = Document(
-            id = DocumentId.generate(),
-            pages = listOf(parentPermanent, precedingChild, ephemeralPage, followingChild),
-            metadata = null
-        )
-        return PromotionScenario(
-            document = document,
-            parentPermanent = parentPermanent,
-            ephemeralPage = ephemeralPage,
-            extractedParagraphs = listOf(parentParagraphs[1])  // P1 만 인스턴스 그대로
-        )
-    }
-
-    /**
      * Promotion fixture — Case B 양 side split (paragraph 가운데 추출).
      *
      * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
@@ -334,8 +277,18 @@ internal object PromotionFixtures {
      *
      * # 격상 결과 (예상)
      *
-     * - promotedPermanent.flow.paragraphs = [새 "llo", "Para1" 인스턴스, 새 "Wor"]
-     * - 부모 PermanentPage.flow.paragraphs = [새 "He", 새 "ld"]
+     * 격상 대상 뒤에 후행 자식이 있으므로, 추출 범위를 `[E.start, flow 끝)` 으로 넓히는 확장
+     * 산식이 이 fixture 를 실질적으로 바꾼다 — 대상 end 경계(char 3)에서 더 이상 분할하지 않고
+     * "World" paragraph 전체를 통째로 흡수한다:
+     *
+     * - promotedPermanent.flow.paragraphs = [새 "llo", "Para1" 인스턴스, "World" 인스턴스 그대로
+     *   (구 산식은 부분 분할 "Wor" 였다 — 이제 end 경계 분할이 없다)]
+     * - promotedPermanent.ephemeralPageIds = [] — 본 fixture 는 [largePageSettings] 를 쓰므로
+     *   promoted 의 넓힌 flow(3 paragraph)가 자체 fit 영역을 넘지 않아 후행 자식은 별도 페이지로
+     *   재유도되지 않는다(자연 병합 — 콘텐츠는 이미 promoted.flow 가 직접 보유)
+     * - 부모 PermanentPage.flow.paragraphs = [새 "He"] 단독 (꼬리 "ld" 잔존 paragraph 는 소멸 —
+     *   후행 자식이 흡수하던 그 문자열은 이제 promoted.flow 의 "World" 안에 있다)
+     * - 부모 PermanentPage.ephemeralPageIds = [precedingChild] 단독
      */
     fun caseBBothSidesSplit(): PromotionScenario {
         val parentParagraphs = listOf(
@@ -387,99 +340,31 @@ internal object PromotionFixtures {
         )
     }
 
-    /**
-     * Promotion fixture — multi-paragraph (10 paragraphs) char-level slicing 검증용.
-     *
-     * #   정정 (=β — I-PP3/I-PP4 cover + adjacency)
-     *
-     * - parent PermanentPage : 10 개 paragraph ("Para0" ~ "Para9")
-     * - precedingChild : flowRange = (0, 0, 3, 2) — Para0~Para2 + Para3 의 char 0~2 ("Pa") cover
-     * - 자식 EphemeralPage (target) : flowRange = (3, 2, 7, 3) → Para3 의 char 2 부터 ~ Para7 의
-     *   char 3 까지
-     * - followingChild : flowRange = (7, 3, 10, 0) — Para7 의 char 3~5 ("a7") + Para8~Para9 cover
-     *
-     * # 활용
-     *
-     * 격상 후 cursor query / selection bounds 의 paragraphIndex 보정 검증 — char-level
-     * slicing 이 paragraph 단위 boundary 를 정확히 처리하는지 확인.
-     *
-     * # 격상 결과 (예상)
-     *
-     * - promotedPermanent.flow.paragraphs : 5 개 paragraph
-     *   - [0] = 새 "ra3" (start side split, "Para3" 의 char 2 부터)
-     *   - [1] = "Para4" 인스턴스
-     *   - [2] = "Para5" 인스턴스
-     *   - [3] = "Para6" 인스턴스
-     *   - [4] = 새 "Par" (end side split, "Para7" 의 char 0~3)
-     * - 부모 PermanentPage.flow.paragraphs : 7 개
-     *   - [0~3] = "Para0" ~ "Para3" (subset — start side 는 새 "Pa" — char 0~2)
-     *   - 정확한 분포는 implementation 영역
-     */
-    fun multiParagraphCharLevelSlice(): PromotionScenario {
-        val parentParagraphs = (0..9).map { paragraphOf("Para$it") }
-        val precedingChildId = PageId.generate()
-        val ephemeralPageId = PageId.generate()
-        val followingChildId = PageId.generate()
-        val parentPermanent = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(precedingChildId, ephemeralPageId, followingChildId)
-        )
-        val precedingChild = EphemeralPage(
-            id = precedingChildId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 3, 2)
-        )
-        val ephemeralPage = EphemeralPage(
-            id = ephemeralPageId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(
-                startParaIndex = 3, startCharInPara = 2,
-                endParaIndex = 7, endCharInPara = 3
-            )
-        )
-        val followingChild = EphemeralPage(
-            id = followingChildId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(7, 3, 10, 0)
-        )
-        val document = Document(
-            id = DocumentId.generate(),
-            pages = listOf(parentPermanent, precedingChild, ephemeralPage, followingChild),
-            metadata = null
-        )
-        return PromotionScenario(
-            document = document,
-            parentPermanent = parentPermanent,
-            ephemeralPage = ephemeralPage,
-            // 가운데 paragraph (Para4~Para6) 만 인스턴스 그대로 — 끝 paragraph 는 split 으로 새 ParagraphId
-            extractedParagraphs = parentParagraphs.subList(4, 7)
-        )
-    }
 
     /**
-     * Promotion fixture — 자식 chain 평행 이동 (followingChildren flowRange 보정 검증용).
+     * Promotion fixture — 자식 chain 동반 이관(followingChildren 귀속 검증용).
      *
-     * #   정정 (=β — I-PP3 마지막 자식 end 검사 + I-PP4 인접 연속)
+     * # 구성 (=β — I-PP3 마지막 자식 end 검사 + I-PP4 인접 연속)
      *
      * - parent PermanentPage : paragraphs = ["P0" ~ "P5"]
      * - parent.ephemeralPageIds : [precedingChild, child0Id (격상 대상), child1Id, child2Id]
-     * - precedingChild flowRange : (0, 0, 1, 0) — P0 cover (첫 자식 start=(0,0), 합집합 모델에서
-     *   독립 검사 대상은 아니나 이 fixture 값 자체는 여전히 유효 구간 안)
-     * - child0 flowRange : (1, 0, 3, 0) → P1, P2 추출 → deltaParaIndex = 1 (격상 후
-     *   promotedPermanent 안 paraIndex 0 부터 시작)
-     * - child1 flowRange : (3, 0, 5, 0) → 격상 후 promotedPermanent 안 (2, 0, 4, 0)
-     * - child2 flowRange : (5, 0, 6, 0) → 격상 후 promotedPermanent 안 (4, 0, 5, 0)
+     * - precedingChild flowRange : (0, 0, 1, 0) — P0 cover
+     * - child0(격상 대상) flowRange : (1, 0, 3, 0) — P1, P2 cover
+     * - child1 flowRange : (3, 0, 5, 0) — P3, P4 cover
+     * - child2 flowRange : (5, 0, 6, 0) — P5 cover
      *
      * # 격상 결과 (예상)
      *
-     * - promotedPermanent.ephemeralPageIds = [child1Id, child2Id]
-     * - 평행 이동 검증 : translatedChild1.flowRange = (2, 0, 4, 0), translatedChild2.flowRange = (4, 0, 5, 0)
+     * 격상 대상 뒤에 후행 자식(child1 / child2)이 있으므로, 추출 범위를 `[E.start, flow 끝)`
+     * 으로 넓히는 확장 산식이 실질적으로 작동한다 — promotedPermanent.flow 는 P1~P5 전량(경계
+     * 정렬이라 split 없이 5 개 인스턴스 그대로)을 흡수한다:
+     *
+     * - promotedPermanent.flow.paragraphs = ["P1".."P5"] 인스턴스 그대로 (5 개)
+     * - promotedPermanent.ephemeralPageIds = [] — 본 fixture 는 [largePageSettings] 를 쓰므로
+     *   넓힌 flow(5 paragraph)가 자체 fit 영역을 넘지 않아 child1 / child2 는 별도 페이지로
+     *   재유도되지 않는다(자연 병합 — 콘텐츠는 이미 promoted.flow 가 직접 보유)
+     * - 부모 PermanentPage.flow.paragraphs = ["P0"] 단독
+     * - 부모 PermanentPage.ephemeralPageIds = [precedingChild] 단독
      */
     fun followingChildrenChain(): PromotionScenario {
         val parentParagraphs = (0..5).map { paragraphOf("P$it") }

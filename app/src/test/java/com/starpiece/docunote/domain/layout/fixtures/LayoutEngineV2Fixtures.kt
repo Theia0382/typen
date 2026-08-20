@@ -163,7 +163,9 @@ internal object LayoutEngineV2Fixtures {
      * `AutoSaveOverflowPersistenceIntegrationTest` / `EditorEngineAddOverlayPromotionChainTest` /
      * `DefaultPageRendererAutoCreationParityTest` / `EphemeralIdSerializationRoundTripTest` /
      * `EphemeralIdCursorAbsorptionTest` / `LayoutEngineImplAutoCreationTest` /
-     * `LayoutEngineImplEphemeralIdStabilityTest`(leg a·b·c·f-3) 가 모두 이 함수를 경유한다
+     * `LayoutEngineImplEphemeralIdStabilityTest`(leg a·b·c·f-3) /
+     * `PromotedPageRenderReachabilityTest` / `LayoutEngineImplPromoteSlotPreservationTest`
+     * (leg A·B) / `EditorEngineAddOverlayImagePromotionSlotTest` 가 모두 이 함수를 경유한다
      * (복제 재생성 방지). 같은 파일의 leg d(15 paragraph) / leg e(6 paragraph + 명시 빈 range
      * 자식)는 구성이 달라 본 함수 소관이 아니다.
      *
@@ -174,6 +176,28 @@ internal object LayoutEngineV2Fixtures {
     fun overflowDocument(): Pair<Document, PageId> {
         val settings = smallPageSettings(heightEmu = 200_000L)
         val paragraphs = (1..10).map { paragraph(text = "P$it") }
+        val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
+        val doc = document(pages = listOf(page))
+        return doc to page.id
+    }
+
+    /**
+     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 6 paragraph 문서 — 실
+     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 `layoutDocument` 구동 시
+     * 자식 [EphemeralPage] 정확히 1 개(flowRange=[4,6))를 형성하는 Auto-Creation 오버플로
+     * fixture.
+     *
+     * [overflowDocument] 와 같은 `smallPageSettings(heightEmu = 200_000L)` 을 쓰되 paragraph
+     * 수만 6 개로 줄여, 선행·후행 형제가 모두 없는 단일 자식 격상 시나리오(변위 0 대조군)를
+     * 구성한다 — `LayoutEngineImplPromoteSlotPreservationTest`(leg C) 전용 소비자.
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
+     *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
+     *         `LayoutEngineImpl.layoutDocument` 등으로 구동해야 관측된다.
+     */
+    fun overflowDocumentSingleChild(): Pair<Document, PageId> {
+        val settings = smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..6).map { paragraph(text = "P$it") }
         val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
         val doc = document(pages = listOf(page))
         return doc to page.id
