@@ -220,7 +220,9 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val liveState = liveShapeAt(PageId.generate())
         val selected = shapeAt(0, 0, 1000, 1000)
-        val selectedTopPx = 0f
+        // 비-0 리터럴 — 퇴화값 `0f` 였다면 "선택 블록이 0f 를 하드코딩" 하는 퇴화 방향이 GREEN 으로
+        //   통과한다. liveShape 항([ownerP2TopPx]) 과도 명백히 다른 값이라 두 항 혼동도 함께 판별한다.
+        val selectedTopPx = 37.5f
 
         drawShapeLayerContent(
             canvas = canvas,

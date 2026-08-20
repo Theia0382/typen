@@ -73,20 +73,15 @@ class LayoutEngineImplEphemeralIdStabilityTest {
     @Test
     fun `leg a — applyTextFlowChange twice on unchanged parent yields identical child id list`() {
         val engine = newEngine()
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = paragraphs(*(1..10).map { "P$it" }.toTypedArray())
-        )
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
 
-        val result1 = engine.applyTextFlowChange(doc, setOf(page.id), emptySet())
-        val parent1 = result1.pages.first { it.id == page.id } as PermanentPage
+        val result1 = engine.applyTextFlowChange(doc, setOf(pageId), emptySet())
+        val parent1 = result1.pages.first { it.id == pageId } as PermanentPage
         assertWithMessage("전제 — 오버플로 자식이 형성돼야 본 가드가 공허하지 않다")
             .that(parent1.ephemeralPageIds).isNotEmpty()
 
-        val result2 = engine.applyTextFlowChange(result1, setOf(page.id), emptySet())
-        val parent2 = result2.pages.first { it.id == page.id } as PermanentPage
+        val result2 = engine.applyTextFlowChange(result1, setOf(pageId), emptySet())
+        val parent2 = result2.pages.first { it.id == pageId } as PermanentPage
 
         assertWithMessage(
             "동일 부모에 변경 없이 2회 reflow — 자식 chain id 리스트가 안정돼야 한다 (D3=A)"
@@ -100,20 +95,15 @@ class LayoutEngineImplEphemeralIdStabilityTest {
     @Test
     fun `leg b — layoutDocument twice on unchanged document yields identical child id list`() {
         val engine = newEngine()
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = paragraphs(*(1..10).map { "P$it" }.toTypedArray())
-        )
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
 
         val result1 = engine.layoutDocument(doc)
-        val parent1 = result1.pages.first { it.id == page.id } as PermanentPage
+        val parent1 = result1.pages.first { it.id == pageId } as PermanentPage
         assertWithMessage("전제 — 오버플로 자식이 형성돼야 본 가드가 공허하지 않다")
             .that(parent1.ephemeralPageIds).isNotEmpty()
 
         val result2 = engine.layoutDocument(result1)
-        val parent2 = result2.pages.first { it.id == page.id } as PermanentPage
+        val parent2 = result2.pages.first { it.id == pageId } as PermanentPage
 
         assertWithMessage(
             "layoutDocument 2회(Undo/Redo 대표 경로) — 자식 chain id 리스트가 안정돼야 한다 (D3=A)"
@@ -127,21 +117,16 @@ class LayoutEngineImplEphemeralIdStabilityTest {
     @Test
     fun `leg c — chain 증가 시 앞 k개 id 보존 + 증가분만 신규 전역 유일`() {
         val engine = newEngine()
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val basePage = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = paragraphs(*(1..10).map { "P$it" }.toTypedArray())
-        )
-        val baseDoc = LayoutEngineV2Fixtures.document(pages = listOf(basePage))
-        val baseResult = engine.applyTextFlowChange(baseDoc, setOf(basePage.id), emptySet())
-        val baseParent = baseResult.pages.first { it.id == basePage.id } as PermanentPage
+        val (baseDoc, basePageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val baseResult = engine.applyTextFlowChange(baseDoc, setOf(basePageId), emptySet())
+        val baseParent = baseResult.pages.first { it.id == basePageId } as PermanentPage
         val ids0 = baseParent.ephemeralPageIds
         assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개").that(ids0).hasSize(2)
 
         val grownParagraphs = paragraphs(*(1..15).map { "P$it" }.toTypedArray())
         val grownDoc = replaceParentFlow(baseResult, baseParent, grownParagraphs)
-        val grownResult = engine.applyTextFlowChange(grownDoc, setOf(basePage.id), emptySet())
-        val grownParent = grownResult.pages.first { it.id == basePage.id } as PermanentPage
+        val grownResult = engine.applyTextFlowChange(grownDoc, setOf(basePageId), emptySet())
+        val grownParent = grownResult.pages.first { it.id == basePageId } as PermanentPage
         val ids1 = grownParent.ephemeralPageIds
         assertWithMessage("전제 — 15 paragraphs/4-fit → 자식 3개(chain 증가)").that(ids1).hasSize(3)
 
@@ -313,14 +298,9 @@ class LayoutEngineImplEphemeralIdStabilityTest {
     @Test
     fun `leg f-3 — promote 는 부모를 reflow 하지 않아 잔존 형제 id 가 보존된다`() {
         val engine = newEngine()
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = paragraphs(*(1..10).map { "P$it" }.toTypedArray())
-        )
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
-        val overflowed = engine.applyTextFlowChange(doc, setOf(page.id), emptySet())
-        val parent = overflowed.pages.first { it.id == page.id } as PermanentPage
+        val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val overflowed = engine.applyTextFlowChange(doc, setOf(pageId), emptySet())
+        val parent = overflowed.pages.first { it.id == pageId } as PermanentPage
         assertWithMessage("전제 — 자식 2개(promote 대상 + 잔존 형제)")
             .that(parent.ephemeralPageIds).hasSize(2)
         val (targetChildId, siblingChildId) = parent.ephemeralPageIds
@@ -330,7 +310,7 @@ class LayoutEngineImplEphemeralIdStabilityTest {
             ephemeralPageId = targetChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
         )
-        val updatedParent = promoted.pages.first { it.id == page.id } as PermanentPage
+        val updatedParent = promoted.pages.first { it.id == pageId } as PermanentPage
 
         assertWithMessage(
             "격상 대상은 부모 chain 에서 절단되고, 잔존 형제 id 는 보존돼야 한다"

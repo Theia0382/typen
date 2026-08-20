@@ -162,8 +162,10 @@ internal object LayoutEngineV2Fixtures {
      * `PromoteSplitMergeValidatorCrossCheckTest` / `AutoCreationValidatorCrossCheckTest` /
      * `AutoSaveOverflowPersistenceIntegrationTest` / `EditorEngineAddOverlayPromotionChainTest` /
      * `DefaultPageRendererAutoCreationParityTest` / `EphemeralIdSerializationRoundTripTest` /
-     * `EphemeralIdCursorAbsorptionTest` / `LayoutEngineImplAutoCreationTest` 가 모두 이 함수를
-     * 경유한다 (복제 재생성 방지).
+     * `EphemeralIdCursorAbsorptionTest` / `LayoutEngineImplAutoCreationTest` /
+     * `LayoutEngineImplEphemeralIdStabilityTest`(leg a·b·c·f-3) 가 모두 이 함수를 경유한다
+     * (복제 재생성 방지). 같은 파일의 leg d(15 paragraph) / leg e(6 paragraph + 명시 빈 range
+     * 자식)는 구성이 달라 본 함수 소관이 아니다.
      *
      * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
      *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
