@@ -3101,16 +3101,57 @@ class LayoutEngineImpl(
             //     평행 이동. merged 의 자식은 원래 `merged.flow.paragraphs` 인덱스 기준이지만
             //     combinedAnchor 의 paragraphs 는 `anchor.paragraphs + merged.paragraphs` 이므로
             //     `startParaIndex / endParaIndex` 를 `anchor.flow.paragraphs.size` 만큼 평행
-            //     이동해야 anchorChild.end == mergedChild.start (I-PP4 adjacency) 정합. 평행
-            //     이동 후 cascading reflow 가 자연 흡수.
+            //     이동한다. 평행 이동만으로는 anchor 가 자식을 보유한 경우 gap 이 남는다 —
+            //     anchor 자신의 자식 chain 은 이동하지 않으므로 그 마지막 자식의
+            //     `flowRange.end` 는 여전히 anchor 단독 flow 끝을 가리키고, 그 뒤 구간
+            //     (merged 가 직접 표시하던 구간)을 아무 자식도 cover 하지 않는다.
+            //     anchor 측 end 를 아래에서 확장하는 별도 arm 이 이 gap 을 메워
+            //     anchorLastChild.end == mergedFirstChild.start (또는 결합 flow 끝, merged
+            //     무자식 시) 의 I-PP4/I-PP3 adjacency 를 만족시킨다. 평행 이동 + end 확장
+            //     후 cascading reflow 가 자연 흡수.
             val mergedChildIdSet: Set<PageId> = mergedPermanentPage.ephemeralPageIds.toSet()
             val anchorPageSettings = anchorPermanentPage.pageSettings
             val anchorParagraphsSize: Int = anchorPermanentPage.flow.paragraphs.size
+
+            // anchor 마지막 자식의 flowRange.end 확장 대상 (있으면) 선계산.
+            //   - merged 자식 보유 시: merged 첫 자식의 원본 flowRange.start 를 anchor 좌표계로
+            //     평행 이동한 값 — 위 arm 이 만드는 translatedFlowRange.start 와 동일 tuple 이라
+            //     확장된 end 가 정확히 그 자식의 start 와 맞물린다 (I-PP4 adjacency).
+            //   - merged 무자식 시: 결합 flow 끝 (anchorParagraphsSize + merged.paragraphs.size, 0)
+            //     — I-PP3 (마지막 자식 end == parent paragraphs 크기) 형태.
+            val anchorLastChildId: PageId? = anchorPermanentPage.ephemeralPageIds.lastOrNull()
+            val mergedFirstChildId: PageId? = mergedPermanentPage.ephemeralPageIds.firstOrNull()
+            val extendedEnd: Pair<Int, Int> = if (mergedFirstChildId != null) {
+                val mergedFirstChild =
+                    document.pages.first { it.id == mergedFirstChildId } as EphemeralPage
+                Pair(
+                    mergedFirstChild.flowRange.startParaIndex + anchorParagraphsSize,
+                    mergedFirstChild.flowRange.startCharInPara
+                )
+            } else {
+                Pair(anchorParagraphsSize + mergedPermanentPage.flow.paragraphs.size, 0)
+            }
+
             val stagedPages: List<Page> = buildList(document.pages.size) {
                 for (page in document.pages) {
                     when {
                         page.id == anchorPermanentPage.id -> add(combinedAnchor)
                         page.id == mergedPermanentPage.id -> Unit                  // merged 인스턴스 제거
+                        page.id == anchorLastChildId && page is EphemeralPage -> {
+                            // anchor 자신의 마지막 자식 — end 를 merged 흡수분까지 확장한다
+                            // (merged 자식 arm 과 id 집합이 서로소이므로 arm 순서 무관).
+                            add(
+                                EphemeralPage(
+                                    id = page.id,
+                                    pageSettings = page.pageSettings.copy(),
+                                    overlays = page.overlays,
+                                    flowRange = page.flowRange.copy(
+                                        endParaIndex = extendedEnd.first,
+                                        endCharInPara = extendedEnd.second
+                                    )
+                                )
+                            )
+                        }
                         page.id in mergedChildIdSet && page is EphemeralPage -> {
                             // merged 자식의 pageSettings 교체.
                             // flowRange 를 combinedAnchor 좌표계로 평행 이동 (spec §9.5 정합).
