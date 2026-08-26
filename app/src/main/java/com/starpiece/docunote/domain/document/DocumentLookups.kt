@@ -238,10 +238,14 @@ fun Document.canDeletePage(): Boolean = pages.size > 1
  * - [EphemeralPage] — 정의상 owner flow 의 비어있지 않은 표시 슬라이스이고, 그 삭제는 owner
  *   flow 의 해당 범위를 영구 파괴하므로 **항상 false**(파괴될 콘텐츠 있음).
  * - [PermanentPage] — `overlays` 가 비어있고 모든 paragraph 의 텍스트 길이 합이 0이면 true.
- *   자식 [EphemeralPage] 를 보유한 [PermanentPage] 는 Auto-Creation 불변식(첫 자식
- *   `flowRange.start` 가 항상 `(0,0)` 초과)상 자기 fit 구간이 비어있지 않으므로, 이 정의가
+ *   자식 [EphemeralPage] 를 보유한 [PermanentPage] 는 통상 Auto-Creation 불변식(첫 자식
+ *   `flowRange.start` 가 `(0,0)` 초과)상 자기 fit 구간이 비어있지 않으므로, 이 정의가
  *   "무자식 빈 페이지만 무마찰 즉시 삭제" 와 자연히 일치한다 — 자식 보유 여부를 별도 검사하지
- *   않는다.
+ *   않는다. 이 전제는 **퇴화 구성**(`contentArea.height` 가 첫 line 의 `lineHeight` 보다 작은
+ *   미지원 구성 — layout-engine Spec §3.4 "알려진 한계 — 퇴화 구성") 에서는 성립하지 않는다:
+ *   그 구성에서는 부모가 한 줄도 표시하지 못해 첫 자식 `flowRange.start` 가 `(0, 0)` 이 된다.
+ *   본 함수의 판정 규칙 자체는 이 예외와 무관하게 텍스트 길이만으로 그대로 적용된다 — 퇴화
+ *   구성의 자식 보유 [PermanentPage] 도 텍스트가 비어 있으면 true 를 반환할 수 있다.
  * - [pageId] 가 Document 에 없으면 **false** — 파괴 연산 UX 안전망의 보수적 기본값이다.
  *
  * @param pageId 판정 대상 페이지 (커서의 **표시 페이지** — `DeletePage` 의 대상 해상과 동일
