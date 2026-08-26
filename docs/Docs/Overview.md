@@ -212,6 +212,8 @@ flowchart TB
 
 **알려진 공백**: TextBlock-local EMU ↔ page-local EMU 변환의 권위는 현재 미지정이다 — Renderer Spec §1.5 · §8.5 의 5단계 체인 표에 이 공간의 행이 없고 변환은 산문에만 있다. 체인 표 자신이 선언한 "각 인접 변환의 권위는 단 하나" 와 모순이며 개정 대기 상태다.
 
+**커서 위치의 권위는 `Cursor.paragraphId`(+`charOffset`) 하나다** — `Cursor.pageId` 는 화면 매핑용 파생·비권위 보조 식별자이며, 문서 mutation(reflow · 편집 · Undo 복원)을 가로질러 유효성이 보장되지 않는다. 페이지 정체가 필요한 소비자는 pageId 를 fail-loud 로 직접 조회하지 않고 **소비 시점에 paragraphId 로 재해석**한다 — 소유 페이지는 `Document.findOwningPermanentPage`, 표시 페이지는 §5.2 가 지정한 `LayoutEngine.resolveCaretPosition` 이 각각의 산출 권위다. 계약의 정본은 [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) 이며 여기서 중복 정의하지 않는다.
+
 ### 5.2 SSoT 지정
 
 | 값 · 규약 | 유일 권위 | 코드 대응 |
@@ -231,6 +233,7 @@ flowchart TB
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
 | EphemeralPage 식별자 수명 (reflow 간 안정성) | `LayoutEngineImpl.autoCreateForPermanentPage` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage` |
 | 시각 페이지 순서 (화면 · PDF · 썸네일 · 페이지 번호) | `Document.pages` 리스트 인덱스 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` |
+| cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · `Cursor.pageId` 소비 시점 재해석. 문서 좌표 산출 · hit test 는 위 `PositionCalculator` 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 
 **우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다. (예: 썸네일 DPI 는 Renderer Spec 안에서 서술이 갈린다 — 코드는 고정 상수 하나를 권위로 둔다.)
 

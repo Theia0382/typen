@@ -42,6 +42,7 @@
 | [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | Accepted | 2026-08-18 | Rendering, UI 조립 (Editor) | 실질 대안 3개(격리 철회 / 무효화 간선 신설 / 항상 마운트) + 모듈 횡단 규약(격리 layer 배치 원칙 자체 — 이후 저빈도 토글 표면 전반에 적용) + 되돌리기 비쌈(재부여가 곧 표시 고착 회귀의 재도입) + "왜 caret 만 격리가 없는가" 는 6개월 뒤 반드시 다시 제기될 질문 |
 | [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | Accepted | 2026-08-19 | Text Editor, UI 조립 (Editor), Layout | 실질 대안 3개(표면화+채록 / 채록만 / 재시도 제공) + 모듈 횡단 규약(Layout 이 Editor 로 위임한 실패 표면화 정책의 최초 정의 — 이후 실패 outcome 전반의 표시·채록 기준) + "왜 재시도가 없는가 / 왜 무음이 아닌가" 는 6개월 뒤 다시 제기될 질문 |
 | [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | Accepted | 2026-08-20 | Layout, Document Model, Text Editor, Rendering | 실질 대안 3개(동반 이관 / 배치 불변식 재정의 / 표시 순서 분리) + 모듈 횡단 규약(시각 페이지 순서의 유일 권위를 화면·PDF·썸네일·페이지 번호가 공유하며, 격상이 그 순서를 보존한다는 계약) + 되돌리기 비쌈(Spec·불변식 서술·가드 동반 이동) + 종전 배치가 Spec 에 계약으로 명문화돼 있던 만큼 "왜 뒤집었는가" 는 6개월 뒤 반드시 다시 제기될 질문 |
+| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | Accepted | 2026-08-26 | Text Editor, Layout, UI 조립 (Editor) | 실질 대안 3개(소비 시점 재해석 / fail-soft 강등만 / 원천 전량 재배치) + 모듈 횡단 규약(editor·layout·application 을 가로지르는 식별자 권위/파생 구분과 소비자 작성 규칙) + FATAL 크래시의 근본 구조라 "왜 pageId 를 믿지 않는가" 는 6개월 뒤 반드시 다시 제기될 질문 |
 
 ## 번호 부여에 관한 기록
 
