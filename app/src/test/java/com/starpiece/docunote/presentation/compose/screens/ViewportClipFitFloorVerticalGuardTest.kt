@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -38,6 +36,13 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.testing.compose.CLIP_EQUATION_TOLERANCE_PX
+import com.starpiece.docunote.testing.compose.assertClipIntersectionEquation
+import com.starpiece.docunote.testing.compose.assertClippedAreaIsPositive
+import com.starpiece.docunote.testing.compose.assertViewportBoxMatchesRect
+import com.starpiece.docunote.testing.compose.clippedBoundsInRoot
+import com.starpiece.docunote.testing.compose.rectsWithinTolerance
+import com.starpiece.docunote.testing.compose.unclippedBoundsInRoot
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
@@ -124,15 +129,12 @@ import org.robolectric.annotation.Config
  * reflection 이나 `SemanticsNode.boundsInRoot` 는 쓰지 않는다(가로 가드와 동일 근거 — 별도
  * coordinator 를 경유해 이 조립에서 신뢰할 수 없는 값을 낸다).
  *
- * # 헬퍼 사본 의도 (DRY 의 의도적 예외)
+ * # 공용 정의처
  *
- * 측정 헬퍼(`unclippedBoundsInRoot`/`clippedBoundsInRoot`/`rectsWithinTolerance`/
- * `assertClipIntersectionEquation`)와 [NoOpRenderingPipeline] 은 가로 가드·기존 세로 가드 각각의
- * `private companion object` 멤버라 파일 밖에서 참조할 수 없고, "기존 가드 2종 무접촉 보존"
- * 제약상 공용 추출도 이 이슈에서는 강행하지 않는다 — 본 클래스가 **세 번째 사본**을 자기
- * companion 에 둔다. 오라클 자체([assertClipIntersectionEquation])까지 포함한 3중 사본이 조용히
- * 갈라지는 것은 이 프로젝트가 반복해서 겪은 false-green 유형이므로, 공용 추출은 세 파일을 동시에
- * 여는 별도 이슈 소관으로 표면화한다(기술 부채).
+ * 측정 헬퍼·등식 오라클·전제 단언은 `com.starpiece.docunote.testing.compose` 패키지의
+ * `ViewportClipGuardAssertions.kt` 가 단일 정의처로 소유한다(가로 가드·본 클래스·
+ * `ViewportClipEntryVerticalGuardTest` 3가드 공용). 이 클래스는 그 심볼을 참조만 하고 로컬
+ * 사본을 두지 않는다.
  *
  * # 관측 범위 — 레이아웃 대리 관측
  *
@@ -304,13 +306,12 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         ).that(document.pages.size).isEqualTo(1)
 
         // (f) viewport rect 정합 — 측정 기반 항.
-        val viewportBoxBounds = unclippedBoundsInRoot(
-            composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX).fetchSemanticsNode()
+        assertViewportBoxMatchesRect(
+            composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX).fetchSemanticsNode(),
+            literalViewportRect,
+            "호스트 리터럴 캔버스 rect",
+            CLIP_EQUATION_TOLERANCE_PX
         )
-        assertWithMessage(
-            "전제 — VIEWPORT_BOX 실측 rect 가 호스트 리터럴 캔버스 rect 와 다르다. " +
-                "VIEWPORT_BOX=$viewportBoxBounds, 리터럴=$literalViewportRect"
-        ).that(rectsWithinTolerance(viewportBoxBounds, literalViewportRect, TOLERANCE_PX)).isTrue()
     }
 
     /**
@@ -338,7 +339,7 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         assertWithMessage(
             "전제 — unclipped rect 가 손계산 리터럴과 다르다(fit-floor 자가 봉인 붕괴). " +
                 "실측=$unclipped, 기대=${literalUnclippedRect()}"
-        ).that(rectsWithinTolerance(unclipped, literalUnclippedRect(), TOLERANCE_PX)).isTrue()
+        ).that(rectsWithinTolerance(unclipped, literalUnclippedRect(), CLIP_EQUATION_TOLERANCE_PX)).isTrue()
 
         // (h) 상변 이탈 실측.
         assertWithMessage(
@@ -365,19 +366,22 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         ).that(unclipped.right.toDouble()).isAtMost(viewportRect.right.toDouble())
 
         // (l) clipped 면적 > 0 — 측정 경로 붕괴 검출.
-        assertWithMessage(
-            "전제 붕괴(측정 경로) — clipped 면적이 0 이다(localBoundingBoxOf 조기 반환 의심). " +
-                "clipped=$clipped"
-        ).that(clipped.width > 0f && clipped.height > 0f).isTrue()
+        assertClippedAreaIsPositive(clipped)
 
         // ② 오라클 — 판별 등식(실측 unclipped 기반, 프로덕션 함수 미호출).
-        assertClipIntersectionEquation(clipped = clipped, unclipped = unclipped, viewportRect = viewportRect)
+        assertClipIntersectionEquation(
+            label = "fit-floor 진입 상태(상하변)",
+            clipped = clipped,
+            unclipped = unclipped,
+            viewportRect = viewportRect,
+            tolerancePx = CLIP_EQUATION_TOLERANCE_PX
+        )
 
         // ③ 귀결값 대조 — ①∧② 의 산술 귀결이 손계산 리터럴과 맞는지 확인.
         assertWithMessage(
             "귀결값 — clipped rect 가 손계산 CLIPPED_EXPECTED 리터럴과 다르다. " +
                 "실측=$clipped, 기대=${literalClippedRect()}"
-        ).that(rectsWithinTolerance(clipped, literalClippedRect(), TOLERANCE_PX)).isTrue()
+        ).that(rectsWithinTolerance(clipped, literalClippedRect(), CLIP_EQUATION_TOLERANCE_PX)).isTrue()
     }
 
     private companion object {
@@ -408,7 +412,6 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         private const val PAGE_WIDTH_EMU = PAGE_WIDTH_PX.toLong() * EMU_PER_PX
         private const val PAGE_HEIGHT_EMU = PAGE_HEIGHT_PX.toLong() * EMU_PER_PX
 
-        private const val TOLERANCE_PX = 1.5
         private const val MIN_OVERFLOW_PX = 5.0
 
         /**
@@ -428,67 +431,5 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
 
         /** 귀결값 리터럴 — `literalUnclippedRect() ∩ VIEWPORT_RECT((130,104)-(1020,1250))`. */
         private fun literalClippedRect(): Rect = Rect(left = 325f, top = 104f, right = 825f, bottom = 1250f)
-
-        private fun rectsWithinTolerance(a: Rect, b: Rect, tolerance: Double): Boolean {
-            return kotlin.math.abs(a.left - b.left) <= tolerance &&
-                kotlin.math.abs(a.top - b.top) <= tolerance &&
-                kotlin.math.abs(a.right - b.right) <= tolerance &&
-                kotlin.math.abs(a.bottom - b.bottom) <= tolerance
-        }
-
-        /**
-         * [node] 를 clip 을 걷어내고 잰 root 좌표 bounding box — 노드의 `layoutInfo.coordinates`
-         * 를 root 좌표계로 변형만 적용하고(clipBounds=false) 조상 clip 교집합은 적용하지 않는다.
-         * 조상에 scale(fit-floor)이 있으므로 `positionInRoot` + 원시 local size 조합은 오차를 낸다 —
-         * size 는 scale 을 반영하지 않는 raw 값이기 때문이다.
-         */
-        private fun unclippedBoundsInRoot(node: SemanticsNode): Rect {
-            val coordinates = node.layoutInfo.coordinates
-            return coordinates.findRootCoordinates().localBoundingBoxOf(coordinates, clipBounds = false)
-        }
-
-        /**
-         * [node] 의 조상 clip 을 반영해 교집합된 root 좌표 bounding box — [unclippedBoundsInRoot]
-         * 와 **같은** `layoutInfo.coordinates` 인스턴스에서 `clipBounds=true` 로 뜬다.
-         * `SemanticsNode.boundsInRoot` 는 쓰지 않는다 — 그 프로퍼티는 `findCoordinatorToGetBounds()`
-         * 가 고르는 별도 coordinator 를 경유해, 이 조립에서 unclipped 대비 캔버스 rect
-         * 크기만큼 원점이 어긋난 값을 낸다(실측 확인 — 최외곽/최내곽 coordinator 좌표계 불일치).
-         */
-        private fun clippedBoundsInRoot(node: SemanticsNode): Rect {
-            val coordinates = node.layoutInfo.coordinates
-            return coordinates.findRootCoordinates().localBoundingBoxOf(coordinates, clipBounds = true)
-        }
-
-        /**
-         * 교집합 등식 `clipped == unclipped ∩ viewportRect` 을 4변으로 전개해 편차를 모아 한 번에
-         * 보고한다. 기대값은 **실측** unclipped 로 세우므로(리터럴이 아니다) 이 단언은 clip 결선
-         * 유무에만 감응한다 — fixture 도달 붕괴는 (g) 전제가, 산술 귀결 이탈은 ③ 귀결값 대조가
-         * 담당한다.
-         */
-        private fun assertClipIntersectionEquation(clipped: Rect, unclipped: Rect, viewportRect: Rect) {
-            val expected = Rect(
-                left = maxOf(unclipped.left, viewportRect.left),
-                top = maxOf(unclipped.top, viewportRect.top),
-                right = minOf(unclipped.right, viewportRect.right),
-                bottom = minOf(unclipped.bottom, viewportRect.bottom)
-            )
-            val deviations = mutableListOf<String>()
-            fun check(edge: String, actual: Float, expectedValue: Float) {
-                if (kotlin.math.abs(actual - expectedValue) > TOLERANCE_PX) {
-                    deviations += "$edge: 실측 clipped=$actual / 기대(unclipped∩viewport)=$expectedValue"
-                }
-            }
-            check("left", clipped.left, expected.left)
-            check("top", clipped.top, expected.top)
-            check("right", clipped.right, expected.right)
-            check("bottom", clipped.bottom, expected.bottom)
-
-            assertWithMessage(
-                "fit-floor 진입 상태(상하변) — clipped bounds 가 unclipped ∩ viewportRect 와 다르다" +
-                    "(viewport clip 이 결선되지 않았거나 잘못된 rect 를 자른다). unclipped=$unclipped, " +
-                    "viewportRect=$viewportRect, 기대 clipped=$expected, 어긋난 변:\n" +
-                    deviations.joinToString("\n")
-            ).that(deviations).isEmpty()
-        }
     }
 }
