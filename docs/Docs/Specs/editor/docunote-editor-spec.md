@@ -99,7 +99,6 @@ Editor 는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-
 | `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 페이지 합치기 (§8.5) — 인접 두 PermanentPage 결합 |
 | `resolveCaretPosition(document, paragraphId, charOffset)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor) |
 | `resolveSelectionBounds(document, ...)` | selection 영역 화면 좌표 조회 (selection rendering) |
-| `queryCursorPageLocalPosition(document, pageId, paragraphId, charOffset)` | cursor 의 Page-local Y 좌표 조회 (페이지 나누기 Step 1 게이트 — 캐럿 표시 페이지 검증 + `splitLineY` 산출) |
 | `hitTestText(document, pageId, pointPageLocal)` | 사용자 좌표 → (paragraphId, charOffset) 매핑 (탭 / 클릭으로 cursor 이동) |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | 사용자 좌표 → overlay element 매핑 (element 선택) |
 | `layoutDocument(document)` | Undo / Redo 적용 후 전체 재계산 |
@@ -1167,11 +1166,7 @@ fun splitPageAtCursor(
 | 새 `P'` (PermanentPage) | `id = PageId.generate()`, `flow = TextFlow([splitParaIndex .. end])`, `pageSettings = P.pageSettings` 사본, `overlays = ` 분할선 아래 overlay (Y 좌표 평행 이동), `ephemeralPageIds = ` (cascading reflow 결과) |
 | `Document.pages` | `P` 의 마지막 자식 다음 위치에 `P'` 삽입 (P' 자기 자식 ephemeral 들도 sequence 포함) |
 
-**overlay 재배치 정책** (분할선 = cursor 의 화면 Y 좌표, Page-local EMU):
-
-- `bounds.bottom <= 분할선 Y` → P 에 잔존 (좌표 변경 없음)
-- `bounds.top >= 분할선 Y` → P' 로 이동 (Y 좌표 평행 이동: `bounds.y -= 분할선 Y`)
-- 분할선과 교차 → `bounds.center.y` 기준 (center 가 분할선 위면 P 잔존, 아래면 P' 이동) — 이는 기본 정책으로, 정밀 케이스 (예: 큰 도형 / 손글씨 stroke) 의 사용자 선택 옵션은 향후 보강 영역입니다.
+**overlay 재배치 정책**: 분배 분할선의 정의·좌표 공간과 이관 overlay 의 평행 이동량은 [LayoutEngine §8.4 · §8.5](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 가 소유합니다 — Editor 는 그 정책을 재기술하지 않습니다. Editor 가 지는 유일한 관련 의무는 위 §8.4.1 의 **경계 분할 정규형 인코딩**(anchor-origin 문단 끝만 `charOffset = 0` 으로 재인코딩)이며, 이 인코딩이 LayoutEngine 의 국면 판별 입력이 됩니다.
 
 분할 알고리즘 자체는 LayoutEngine 의 책임입니다. 본 spec 의 §8.4.1 의사코드는 Editor 가 LayoutEngine.split 을 호출하는 흐름만 정의하며, 좌표 분배 / 자식 재인덱싱 / cascading reflow 등의 구체 알고리즘은 [LayoutEngine §8](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 에 위임합니다.
 

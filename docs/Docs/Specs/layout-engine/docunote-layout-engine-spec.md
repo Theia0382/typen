@@ -896,7 +896,13 @@ fun split(
             overlays = overlaysForPP)
         transaction.insertPageAfter(updatedP.lastChildOrSelfId(), pPrime)
 
-        // Step 7: 자식 EphemeralPage 인스턴스 갱신 (P 자식들은 유지, P' 자식들은 평행 이동된 flowRange 로 replace)
+        // Step 7: 자식 EphemeralPage 인스턴스 갱신
+        //   - P 측 자식 중 Step 3 ③ 이 절단 재정규화한 자식은 그 재정규화 인스턴스로 replace
+        //     (교체를 빠뜨리면 staged Document 가 절단 전 인스턴스를 그대로 들고 있어 I-EP4 가
+        //      발화한다 — validator 는 Document.pages 의 실인스턴스를 색인한다)
+        //   - P' 측 자식은 평행 이동된 flowRange 인스턴스로 replace
+        for (child in childrenForP)
+            transaction.replacePage(child.id, child)
         for (child in childrenForPP)
             transaction.replacePage(child.id, child)
         // Document.pages 안에서 P' 의 자식 EphemeralPage 들은 P' 직후 위치로 재배치 (I-D4)
@@ -931,7 +937,7 @@ LayoutEngine 은 분할선을 두 단계로 다룹니다(ADR-0033) — (1) Step 
 
 **Step 1 게이트 — `splitLineY` (측정 프레임: 정렬 전 레이아웃)**:
 
-`splitLineY` 는 cursor 가 표시되는 페이지 (`splitOriginPageId`) 의 Page-local 좌표계 안에서 cursor 의 Y 위치입니다. 본 좌표는 §10.1 의 `resolveCaretPosition` 알고리즘으로 산출 가능하지만, 페이지 나누기 전용 query `queryCursorPageLocalPosition` 으로 wrap 하여 Editor 가 호출합니다.
+`splitLineY` 는 cursor 가 표시되는 페이지 (`splitOriginPageId`) 의 Page-local 좌표계 안에서 cursor 의 Y 위치입니다. 본 좌표는 §10.1 의 `resolveCaretPosition` 알고리즘으로 산출 가능하지만, 페이지 나누기 전용 query `queryCursorPageLocalPosition` 으로 wrap 하여 **`split` 의 Step 1 이 내부 호출**합니다 (Editor 는 이 query 를 직접 호출하지 않습니다 — Editor 의 위임 표면은 `split` 하나입니다).
 
 ```
 fun queryCursorPageLocalPosition(
