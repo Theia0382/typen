@@ -54,26 +54,15 @@ class SplitPageMidParagraphOverflowGuardTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    /** anchor([parentPageId]) 의 `overlays` 만 [overlays] 로 갈아끼운 새 [Document]. */
+    /**
+     * anchor([parentPageId]) 의 `overlays` 만 [overlays] 로 갈아끼운 새 [Document] —
+     * [LayoutEngineV2Fixtures.withOverlays] 위임 (조립 중복 해소).
+     */
     private fun withAnchorOverlays(
         document: Document,
         parentPageId: PageId,
         overlays: List<PageElement>
-    ): Document {
-        val anchor = document.pages.first { it.id == parentPageId } as PermanentPage
-        val anchorWithOverlays = PermanentPage(
-            id = anchor.id,
-            pageSettings = anchor.pageSettings,
-            overlays = overlays,
-            flow = anchor.flow,
-            ephemeralPageIds = anchor.ephemeralPageIds
-        )
-        return Document(
-            id = document.id,
-            pages = document.pages.map { if (it.id == parentPageId) anchorWithOverlays else it },
-            metadata = document.metadata
-        )
-    }
+    ): Document = LayoutEngineV2Fixtures.withOverlays(document, parentPageId, overlays)
 
     // =================================================================================
     // G3-a — mid-paragraph 정렬 + 오버플로 자식 보유 anchor 위 분할 (재정합 축)

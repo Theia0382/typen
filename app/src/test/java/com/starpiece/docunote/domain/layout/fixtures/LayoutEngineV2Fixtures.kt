@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -268,6 +269,45 @@ internal object LayoutEngineV2Fixtures {
         val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
         val doc = document(pages = listOf(page))
         return doc to page.id
+    }
+
+    /**
+     * [document] 안 [pageId] 의 [PermanentPage] 를 [overlays] 로 재구성한 사본 반환 — 그 외
+     * 무변경.
+     *
+     * 매칭은 [PageId] 기준이다 — 같은 id 를 가진 [PermanentPage] 가 [document] 안에 없거나
+     * 대상이 [PermanentPage] 가 아니면 조용한 무변동 대신 즉시 실패한다(fixture 오조립
+     * fail-loud). overlay 는 [PermanentPage] 만 보유하므로([EphemeralPage] 는 I-EP1 로 항상
+     * 빈 list) 본 helper 의 대상도 [PermanentPage] 로 한정한다.
+     *
+     * @param document [pageId] 를 가진 [PermanentPage] 를 포함하는 원본 Document
+     * @param pageId overlays 를 교체할 대상 [PermanentPage] 의 [PageId]
+     * @param overlays 교체할 새 overlay 목록
+     * @return [pageId] 자리의 페이지만 overlays 교체된 새 [Document] (나머지 페이지는 인스턴스 보존)
+     */
+    fun withOverlays(
+        document: Document,
+        pageId: PageId,
+        overlays: List<PageElement>
+    ): Document {
+        val target = document.pages.firstOrNull { it.id == pageId }
+            ?: error("withOverlays: page ${pageId.raw} not found in document ${document.id.raw}")
+        require(target is PermanentPage) {
+            "withOverlays: page ${pageId.raw} is not a PermanentPage " +
+                "(actual=${target::class.simpleName})"
+        }
+        val updated = PermanentPage(
+            id = target.id,
+            pageSettings = target.pageSettings,
+            overlays = overlays,
+            flow = target.flow,
+            ephemeralPageIds = target.ephemeralPageIds
+        )
+        return Document(
+            id = document.id,
+            pages = document.pages.map { if (it.id == pageId) updated else it },
+            metadata = document.metadata
+        )
     }
 }
 
