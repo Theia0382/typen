@@ -6,12 +6,19 @@ import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
+import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParagraph
+import com.starpiece.docunote.domain.document.findPreviousPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
@@ -21,8 +28,12 @@ import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -353,6 +364,104 @@ class EditorViewModel(
  }
 
  // ========================================
+ // 페이지 관리 파생 상태 (D1/D2 — 병합·삭제 버튼 enabled + 삭제 확인 다이얼로그 게이팅)
+ // ========================================
+
+ /**
+ * [canMergeWithPreviousPage] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다
+ * (중복 없는 단일 SSoT).
+ *
+ * 커서 소유 [PermanentPage] (owner — [findOwningPermanentPage] 경유 정규화, 커서가
+ * [EphemeralPage] 밴드에 있어도 owner 기준) 바로 앞에 [findPreviousPermanentPage] 로
+ * 조회되는 병합 anchor 후보가 있으면 true.
+ */
+ private fun computeCanMergeWithPreviousPage(doc: Document, cur: Cursor): Boolean {
+ val merged = doc.findOwningPermanentPage(cur.paragraphId)?.first ?: return false
+ return doc.findPreviousPermanentPage(merged.id) != null
+ }
+
+ /**
+ * 페이지 병합 버튼 enabled — 커서 소유 [PermanentPage] (owner) 앞에 병합 대상(anchor)
+ * [PermanentPage] 가 존재하는지.
+ *
+ * 대상 해상은 [findOwningPermanentPage] 경유 owner 정규화다 — 커서가 [EphemeralPage]
+ * 밴드에 있어도 owner 기준으로 판정한다 (editor Spec §8.5). [canDeleteCurrentPage] 와
+ * 달리 커서 위치에도 의존하는 파생값이므로 [document] 뿐 아니라 [cursor] 도 입력이다.
+ *
+ * @see mergeWithPreviousPage
+ */
+ val canMergeWithPreviousPage: StateFlow<Boolean> =
+ combine(document, cursor, ::computeCanMergeWithPreviousPage)
+ .stateIn(
+ viewModelScope,
+ SharingStarted.Eagerly,
+ computeCanMergeWithPreviousPage(initialDocument, initialCursor)
+ )
+
+ /**
+ * 페이지 삭제 버튼 enabled — [com.starpiece.docunote.domain.document.canDeletePage]
+ * (도메인 단일 정의, D1(d)) 위임.
+ *
+ * 술어 리터럴(`pages.size > 1`)을 본 ViewModel 에 복제하지 않는다 — 정의는 도메인
+ * `canDeletePage()` 단일 소유, 집행은 `EditorEngineImpl.executeDeletePage` 의 도메인
+ * NoOp 가드, 표시는 본 [StateFlow] 의 3자 관계다 (이중 방어는 유지, 정의는 단일).
+ *
+ * @see deleteCurrentPage
+ */
+ val canDeleteCurrentPage: StateFlow<Boolean> =
+ document.map { it.canDeletePage() }
+ .stateIn(viewModelScope, SharingStarted.Eagerly, initialDocument.canDeletePage())
+
+ /**
+ * [isCurrentPageContentEmpty] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를
+ * 공유한다.
+ *
+ * 커서의 실제 표시 페이지([EditorEngine.queryCaretScreenPosition] 의
+ * `CaretPosition.pageId` — `EditorCommand.DeletePage` 의 대상 해상과 동일 권위,
+ * ADR-0031 / editor Spec §8.7)가 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)를
+ * 보유하는지 판정한다.
+ *
+ * - [EphemeralPage] 는 정의상 owner flow 의 비어있지 않은 표시 슬라이스이므로 항상
+ * 콘텐츠가 있는 것으로(false) 판정한다.
+ * - [PermanentPage] 는 `overlays` 가 비어있고 모든 paragraph 의 [textLength] 합이
+ * 0이면 비어있음(true)으로 판정한다. 자식 [EphemeralPage] 를 보유한 [PermanentPage]
+ * 는 Auto-Creation 불변식(첫 자식 `flowRange.start` 가 항상 `(0,0)` 초과)상 자기
+ * fit 구간이 항상 비어있지 않으므로, 이 정의가 "무자식 케이스만 무마찰 즉시 삭제"
+ * (UDQ-2 대상 타입별 판정 귀결)와 자연히 일치한다 — 자식 보유 여부를 별도로
+ * 검사하지 않는다.
+ * - 표시 페이지 해상 자체가 실패하면(orphan 등 이상 경로) 콘텐츠가 있는 것으로(false)
+ * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이다.
+ */
+ private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor): Boolean {
+ val displayPageId = editorEngine.queryCaretScreenPosition(doc, cur)?.pageId ?: return false
+ return when (val displayPage = doc.findPage(displayPageId)) {
+ is EphemeralPage -> false
+ is PermanentPage -> displayPage.overlays.isEmpty() &&
+ displayPage.flow.paragraphs.all { it.textLength() == 0 }
+ null -> false
+ }
+ }
+
+ /**
+ * 커서의 표시 페이지에 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는지 —
+ * 페이지 삭제 확인 다이얼로그 게이팅 상태 (UDQ-2=C 조건부 확인).
+ *
+ * true 면 "빈 페이지" 로 판정되어 확인 다이얼로그 없이 [deleteCurrentPage] 를 즉시
+ * 호출할 수 있고, false 면 파괴될 콘텐츠가 있어 확인 다이얼로그를 거쳐야 한다. 다이얼로그
+ * 표시 여부 분기 자체는 Presentation(EditorScreen) 책임이다 — 본 [StateFlow] 는 Boolean
+ * 판정만 소유하고, presentation 은 Document 구조에 직접 접근하지 않는다.
+ *
+ * @see deleteCurrentPage
+ */
+ val isCurrentPageContentEmpty: StateFlow<Boolean> =
+ combine(document, cursor, ::computeIsCurrentPageContentEmpty)
+ .stateIn(
+ viewModelScope,
+ SharingStarted.Eagerly,
+ computeIsCurrentPageContentEmpty(initialDocument, initialCursor)
+ )
+
+ // ========================================
  // Composing 감지 — IME composing group 연동
  // ========================================
 
@@ -663,6 +772,71 @@ class EditorViewModel(
  mergedPermanentPageId = mergedPermanentPageId
  )
  )
+ }
+
+ /**
+ * 이전 페이지와 합치기 헬퍼 — 무인자, D2=A1. INSERT 탭 "페이지 병합" 버튼의 dispatch 진입점.
+ *
+ * # 대상 해상 (VM 소유 — merge 만의 비대칭)
+ *
+ * merged = 커서 소유 [PermanentPage] ([findOwningPermanentPage] 경유 owner 정규화 — 커서가
+ * [EphemeralPage] 밴드에 있어도 owner 기준, editor Spec §8.5). anchor = merged 바로 앞
+ * [findPreviousPermanentPage]. 어느 한쪽도 못 찾으면(첫 PermanentPage 등) 아무 것도 하지
+ * 않는다 — 이 경우 [canMergeWithPreviousPage] 가 이미 false 이므로 버튼이 비활성화돼 있다
+ * (UI 가 1차 방어, 본 조기 return 이 2차 방어).
+ *
+ * # 명령 조립은 위임 (SSoT)
+ *
+ * 해상된 두 [PageId] 로 기존 [mergeAdjacentPages] (2-arg, `MergeAdjacentPages` 조립·KDoc
+ * 계약의 단일 소유자)를 호출한다 — 본 헬퍼가 `dispatch` 를 직접 호출하지 않는다. 명령
+ * 조립 지식이 두 함수로 갈리는 것을 막는다.
+ *
+ * @see canMergeWithPreviousPage
+ * @see mergeAdjacentPages
+ */
+ fun mergeWithPreviousPage() {
+ val doc = document.value
+ val merged = doc.findOwningPermanentPage(cursor.value.paragraphId)?.first ?: return
+ val anchor = doc.findPreviousPermanentPage(merged.id) ?: return
+ mergeAdjacentPages(anchor.id, merged.id)
+ }
+
+ /**
+ * 페이지 삭제 헬퍼 — 무인자, [EditorCommand.DeletePage] dispatch 와 동치. INSERT 탭 "페이지
+ * 삭제" 버튼의 dispatch 진입점.
+ *
+ * # 대상 해상은 엔진 소유 (merge 와의 비대칭)
+ *
+ * 본 헬퍼는 대상을 해상하지 않는다 — 커서의 실제 표시 페이지 산출과 D1 (a)~(d) 의미론
+ * 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다 (editor Spec §8.7). 무인자
+ * dispatch 는 실행 시점 재해상을 보장해 stale 대상으로 인한 무음 오삭제 창을 원천 차단한다.
+ *
+ * # 확인 다이얼로그 게이팅과의 관계
+ *
+ * 파괴될 콘텐츠 유무([isCurrentPageContentEmpty])에 따른 확인 다이얼로그 게이팅은 호출자
+ * (Presentation) 책임이다 — 본 함수는 항상 무조건 삭제를 dispatch 하는 트리거이며, 다이얼로그
+ * 확인 콜백과 "빈 페이지 즉시 삭제" 분기 양쪽에서 재사용된다.
+ *
+ * @see canDeleteCurrentPage
+ * @see isCurrentPageContentEmpty
+ */
+ fun deleteCurrentPage() {
+ dispatch(EditorCommand.DeletePage)
+ }
+
+ /**
+ * 새 페이지 삽입 헬퍼 — 무인자. INSERT 탭 "새 페이지 삽입" 버튼의 dispatch 진입점 (D4=B).
+ *
+ * # 대상 해상
+ *
+ * 커서 소유 [PermanentPage] ([findOwningPermanentPage] 경유 owner 정규화)를
+ * [EditorCommand.InsertNewPageAfter] 의 anchor 로 dispatch 한다 — 도메인이 그 자식
+ * [EphemeralPage] chain 뒤에 삽입하도록 자동 정규화하므로, 본 헬퍼는 owner 조회 외
+ * 별도 대상 해상 부담이 없다. owner 를 못 찾으면(이상 경로) 아무 것도 하지 않는다.
+ */
+ fun insertNewPageAfterCurrentPage() {
+ val owner = document.value.findOwningPermanentPage(cursor.value.paragraphId)?.first ?: return
+ dispatch(EditorCommand.InsertNewPageAfter(owner.id))
  }
 
  // ========================================

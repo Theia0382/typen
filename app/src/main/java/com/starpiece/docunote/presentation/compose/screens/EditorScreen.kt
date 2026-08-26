@@ -89,6 +89,7 @@ import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
+import com.starpiece.docunote.presentation.compose.screens.editor.DeletePageConfirmDialog
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
@@ -427,6 +428,21 @@ fun EditorScreen(
     val documentVersion by editorViewModel.documentVersion.collectAsState()
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
+
+    // ============================================================================
+    // 페이지 관리 파생 상태 (D1/D2) — INSERT 탭 병합·삭제 버튼 enabled + 삭제 확인
+    //   다이얼로그 게이팅. EditorViewModel 이 SSoT — 본 화면은 collect + 표시 여부 분기만
+    //   수행한다 (Document 구조 직접 접근 0).
+    // ============================================================================
+    val canMergeWithPreviousPage by editorViewModel.canMergeWithPreviousPage.collectAsState()
+    val canDeleteCurrentPage by editorViewModel.canDeleteCurrentPage.collectAsState()
+    val isCurrentPageContentEmpty by editorViewModel.isCurrentPageContentEmpty.collectAsState()
+
+    // 페이지 삭제 확인 다이얼로그 표시 상태 (UDQ-2=C 조건부 확인) — "페이지 삭제" 버튼 tap
+    //   시점에 isCurrentPageContentEmpty 가 false(파괴될 콘텐츠 있음)이면 true 로 세팅돼
+    //   DeletePageConfirmDialog 가 표시된다. true(빈 페이지)면 다이얼로그를 거치지 않고
+    //   즉시 삭제한다.
+    var showDeletePageConfirm by remember { mutableStateOf(false) }
 
     // ============================================================================
     // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) — 요청 State 하향 + handled/currentPage 콜백 상향.
@@ -1405,6 +1421,43 @@ fun EditorScreen(
                         }
                     },
 
+                    // 새 페이지 삽입 (D4=B) — 대상 해상 부담 없음, 항상 활성.
+                    onPageInsertRequested = {
+                        editorViewModel.insertNewPageAfterCurrentPage()
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "insertNewPageAfterCurrentPage dispatched")
+                        }
+                    },
+
+                    // 페이지 병합 (D2=A1 — 이전 페이지와 합치기). 대상 해상은 owner 정규화
+                    //   (findOwningPermanentPage 경유) — VM 헬퍼가 소유한다.
+                    onPageMergeRequested = {
+                        editorViewModel.mergeWithPreviousPage()
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "mergeWithPreviousPage dispatched")
+                        }
+                    },
+
+                    // 페이지 삭제 (D1=B — 파괴적 삭제) + UDQ-2=C 조건부 확인 게이팅.
+                    //   isCurrentPageContentEmpty(VM 파생) 가 true 면(빈 페이지) 다이얼로그 없이
+                    //   즉시 dispatch, false 면(파괴될 콘텐츠 있음) 확인 다이얼로그를 연다 —
+                    //   실제 dispatch 는 다이얼로그의 onConfirm 이 수행한다(아래 DeletePageConfirmDialog).
+                    onPageDeleteRequested = {
+                        if (isCurrentPageContentEmpty) {
+                            editorViewModel.deleteCurrentPage()
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "deleteCurrentPage dispatched (empty page, no confirm)"
+                                )
+                            }
+                        } else {
+                            showDeletePageConfirm = true
+                        }
+                    },
+                    canMergeWithPreviousPage = canMergeWithPreviousPage,
+                    canDeleteCurrentPage = canDeleteCurrentPage,
+
                     // PageSettings 변경 dispatch 결선.
                     // PermanentPage 만 허용하며, 첫 PermanentPage 에 적용한다.
                     currentPageSettings = remember(document) {
@@ -1473,6 +1526,24 @@ fun EditorScreen(
                     // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가
                     //   4홉으로 상향한 claim 을 SSoT([editableFocusClaimState])에 반영한다.
                     onFocusClaimChanged = editableFocusClaimState::onClaimChanged
+                )
+            }
+
+            // 페이지 삭제 확인 다이얼로그 (UDQ-2=C) — showDeletePageConfirm 이 true 인 동안만
+            //   표시된다. 확인 시 deleteCurrentPage() dispatch + 닫기, 취소/외부 클릭 시 닫기만.
+            if (showDeletePageConfirm) {
+                DeletePageConfirmDialog(
+                    onConfirm = {
+                        editorViewModel.deleteCurrentPage()
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "deleteCurrentPage dispatched (confirmed via dialog)"
+                            )
+                        }
+                        showDeletePageConfirm = false
+                    },
+                    onDismiss = { showDeletePageConfirm = false }
                 )
             }
 

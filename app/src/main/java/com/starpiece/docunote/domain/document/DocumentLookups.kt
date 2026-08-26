@@ -164,6 +164,40 @@ fun Document.findOwnerPageId(elementId: ElementId): PageId? =
     pages.firstOrNull { page -> page.overlays.any { it.id == elementId } }?.id
 
 /**
+ * [pageId] 앞에 위치한 가장 가까운 [PermanentPage] 를 조회한다.
+ *
+ * # 용도
+ *
+ * "이전 페이지와 합치기" (`EditorCommand.MergeAdjacentPages` 의 anchor 해상, editor Spec
+ * §8.5) 의 앞쪽 대상 조회 SSoT. `EditorViewModel.mergeWithPreviousPage` 가 [pageId] 로
+ * [findOwningPermanentPage] 의 owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를
+ * 구한다.
+ *
+ * # 알고리즘
+ *
+ * [Document.pages] 순서에서 [pageId] 의 index 를 찾고, 그 앞 구간([0, index)) 을
+ * [PermanentPage] 로 필터링한 마지막 원소를 반환한다 — [Document.pages] 순서가 문서 안
+ * 페이지의 논리적 앞뒤 순서 그 자체이므로(Page-First v2 모델), 별도 좌표 계산 없이 리스트
+ * 순회만으로 조회된다.
+ *
+ * # 이중 방어
+ *
+ * 본 함수는 "제안" 지점이다 — 실제 병합 실행은 `LayoutEngine.merge` 의 `isAdjacent`
+ * pre-condition 이 인접성을 재검증하는 집행 지점으로 남는다. `Document.pages` 사이에
+ * [EphemeralPage] 가 끼어 있어도(정상 상태) 반환값은 항상 인접 PermanentPage 다 — 두
+ * PermanentPage 사이에 다른 PermanentPage 가 있을 수 없기 때문이다.
+ *
+ * @param pageId 병합 대상(merged) [PermanentPage] 의 [PageId].
+ * @return [pageId] 바로 앞의 [PermanentPage] (anchor 후보), 없으면 `null` ([pageId] 가
+ *   Document 의 첫 [PermanentPage] 이거나 Document 안에 없는 경우).
+ */
+fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage? {
+    val index = pages.indexOfFirst { it.id == pageId }
+    if (index <= 0) return null
+    return pages.subList(0, index).filterIsInstance<PermanentPage>().lastOrNull()
+}
+
+/**
  * `EditorCommand.DeletePage` 로 삭제 가능한 상태인지 검사한다.
  *
  * # 술어 정의의 소유자

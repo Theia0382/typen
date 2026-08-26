@@ -8,9 +8,18 @@ import com.starpiece.docunote.createPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -95,6 +104,10 @@ class EditorViewModelTest {
  // (EditorViewModelUndoAvailabilityTest) 소관 — 본 stub 은 정적 false 기본값일 뿐이다.
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
+ // isCurrentPageContentEmpty(D1/D2 파생 상태) 초기화가 VM 생성 시점에 동기 호출 —
+ // relaxed=false mock 에 기본 stub 을 둔다. queryCaretScreenPosition 결과가 필요한
+ // 개별 테스트(T23)는 이 stub 을 override 한다.
+ every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
  initialDocument = Document.createEmpty()
 
  val firstPage = initialDocument.pages.first() as PermanentPage
@@ -1570,6 +1583,197 @@ class EditorViewModelTest {
 
  verify(exactly = 0) { loggerMock.info(any(), any()) }
  assertEquals(outcome, vm.lastOutcome.value)
+ }
+
+ // ========================================
+ // 페이지 관리 헬퍼 (Stage 7 — D1/D2, T23)
+ // ========================================
+
+ /**
+ * [EditorViewModel.mergeWithPreviousPage] — 커서가 [EphemeralPage] 밴드에 있어도 그
+ * owner [PermanentPage] 기준으로 anchor/merged 를 해상하고, 기존 2-arg
+ * [EditorViewModel.mergeAdjacentPages]([EditorCommand.MergeAdjacentPages] 조립의 단일
+ * 소유자)로 위임함을 검증한다 (§2.4.2 비대칭 — 삭제와 달리 병합은 VM 이 대상을 해상).
+ */
+ @Test
+ fun `mergeWithPreviousPage — EphemeralPage 밴드 커서도 owner PermanentPage 기준 anchor해상 후 기존 2-arg 헬퍼로 dispatch`() =
+ runTest {
+ val ephemeralId = PageId.generate()
+ val pageA = buildPermanentPage("Anchor")
+ val pageB = buildPermanentPage("Owner-fit", "Owner-band", ephemeralPageIds = listOf(ephemeralId))
+ val bandParagraphId = pageB.flow.paragraphs[1].id
+ val ephemeralPage = EphemeralPage(
+ id = ephemeralId,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flowRange = FlowRange(
+ startParaIndex = 1,
+ startCharInPara = 0,
+ endParaIndex = 2,
+ endCharInPara = 0
+ )
+ )
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(pageA, pageB, ephemeralPage),
+ metadata = null
+ )
+ val cursorInBand = Cursor(pageId = ephemeralId, paragraphId = bandParagraphId, charOffset = 0)
+ val vm = EditorViewModel(editorEngine = editorEngine, initialDocument = doc)
+ vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
+
+ // 병합 enabled 파생 상태도 owner 기준으로 true — 커서가 밴드에 있어도 무영향.
+ assertTrue(
+ "커서가 EphemeralPage 밴드에 있어도 owner 앞에 anchor 후보가 있으면 병합 가능",
+ vm.canMergeWithPreviousPage.value
+ )
+
+ every {
+ editorEngine.execute(
+ any(),
+ any(),
+ any(),
+ EditorCommand.MergeAdjacentPages(
+ anchorPermanentPageId = pageA.id,
+ mergedPermanentPageId = pageB.id
+ )
+ )
+ } returns EditorResult(
+ document = doc,
+ cursor = cursorInBand,
+ selection = Selection.collapsed(cursorInBand),
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.mergeWithPreviousPage()
+
+ verify(exactly = 1) {
+ editorEngine.execute(
+ any(),
+ any(),
+ any(),
+ EditorCommand.MergeAdjacentPages(
+ anchorPermanentPageId = pageA.id,
+ mergedPermanentPageId = pageB.id
+ )
+ )
+ }
+ }
+
+ /**
+ * [EditorViewModel.mergeWithPreviousPage] — 커서가 문서의 첫 [PermanentPage] 안이면
+ * [findPreviousPermanentPage] 가 `null` 을 반환해 dispatch 자체가 발생하지 않는다
+ * (UI 의 [EditorViewModel.canMergeWithPreviousPage] 비활성이 1차 방어, 본 조기 return 이
+ * 2차 방어).
+ */
+ @Test
+ fun `mergeWithPreviousPage — 첫 PermanentPage 안 커서는 anchor 없어 dispatch 없이 종료`() = runTest {
+ assertFalse(
+ "첫 페이지에는 병합 대상 anchor 가 없다",
+ viewModel.canMergeWithPreviousPage.value
+ )
+
+ viewModel.mergeWithPreviousPage()
+
+ verify(exactly = 0) { editorEngine.execute(any(), any(), any(), any()) }
+ }
+
+ /**
+ * [EditorViewModel.canDeleteCurrentPage] — [Document.canDeletePage] (도메인 단일 정의) 로
+ * 위임된 판정이 document 변화에 따라 천이함을 검증한다. 술어 리터럴을 VM 에 재복제하지
+ * 않는다는 §2.1.2/§2.4.3 SSoT 계약의 관측 가능한 귀결이다.
+ */
+ @Test
+ fun `canDeleteCurrentPage — document 의 page 수 변화에 따라 canDeletePage 위임 결과로 천이`() = runTest {
+ assertFalse(
+ "단일 page 문서(Document.createEmpty())는 삭제 불가",
+ viewModel.canDeleteCurrentPage.value
+ )
+
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B")
+ val multiPageDoc = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+ val newCursor = Cursor(
+ pageId = pageA.id,
+ paragraphId = pageA.flow.paragraphs.first().id,
+ charOffset = 0
+ )
+ viewModel.setDocument(multiPageDoc, newCursor, Selection.collapsed(newCursor))
+
+ assertTrue(
+ "2개 page 문서는 Document.canDeletePage() 가 true 를 위임",
+ viewModel.canDeleteCurrentPage.value
+ )
+ }
+
+ /**
+ * [EditorViewModel.deleteCurrentPage] — [EditorCommand.DeletePage] 를 직접 [dispatch] 하는
+ * 것과 동치임을 검증한다 (P3 — 대상 해상은 엔진 소유, VM 헬퍼는 무인자 dispatch 트리거일 뿐).
+ */
+ @Test
+ fun `deleteCurrentPage — EditorCommand DeletePage dispatch 와 동치`() = runTest {
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.deleteCurrentPage()
+
+ verify(exactly = 1) {
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ }
+ }
+
+ /**
+ * [EditorViewModel.insertNewPageAfterCurrentPage] — 커서 소유 [PermanentPage] 를 anchor 로
+ * [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을 검증한다 (D4=B).
+ */
+ @Test
+ fun `insertNewPageAfterCurrentPage — 커서 소유 PermanentPage 를 anchor 로 InsertNewPageAfter dispatch 와 동치`() =
+ runTest {
+ val ownerId = (initialDocument.pages.first() as PermanentPage).id
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.InsertNewPageAfter(ownerId))
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.insertNewPageAfterCurrentPage()
+
+ verify(exactly = 1) {
+ editorEngine.execute(any(), any(), any(), EditorCommand.InsertNewPageAfter(ownerId))
+ }
+ }
+
+ /**
+ * 단일 Paragraph 시퀀스(각 [text] 가 1 개 Run 인 Paragraph)를 보유한 [PermanentPage] fixture.
+ * [ephemeralPageIds] 를 명시할 수 있어 owner-자식 관계를 갖는 페이지 구성에 재사용된다.
+ */
+ private fun buildPermanentPage(
+ vararg texts: String,
+ ephemeralPageIds: List<PageId> = emptyList()
+ ): PermanentPage {
+ val paragraphs = texts.map { text ->
+ Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+ )
+ }
+ return PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = paragraphs),
+ ephemeralPageIds = ephemeralPageIds
+ )
  }
 
  // ========================================
