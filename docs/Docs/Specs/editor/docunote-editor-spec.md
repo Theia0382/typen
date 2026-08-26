@@ -670,27 +670,36 @@ EphemeralPage `E` 의 `overlays` 에 비텍스트 `PageElement` (`StrokeElement`
 
 ```
 fun addOverlay(
-    document: Document, pageId: PageId, newOverlay: PageElement
+    document: Document, cursor: Cursor, pageId: PageId, newOverlay: PageElement
 ): Pair<Document, OverlayAddResult>
-    val page = document.findPage(pageId) ?: error("Page not found")
+    //  pageId 는 element 가 그려진 band 의 ownerPageId 또는 삽입 시점 커서에서 유래한
+    //   파생 식별자다. 선행 명령의 mutation 으로 그 페이지가 소멸했으면 dangling 이며,
+    //   crash 대신 폴백 사다리로 귀속을 보존한다 (ADR-0031).
+    val page = document.findPage(pageId)                        // ① 유효하면 원형 사용
+        ?: document.findOwningPermanentPage(cursor.paragraphId)  // ② 커서 소유 PermanentPage
+        ?: document.pages.filterIsInstance<PermanentPage>().firstOrNull()  // ③ 첫 PermanentPage
+        ?: return document to NoOp("add-overlay-target-unresolvable")      //  ④ PermanentPage 전무
+    //  ②·③ 이 발동하면 stale pageId 와 폴백 대상 PageId 를 Logger 로 관측한다
+    //   (폴백 발동은 항상 이례 상태이므로 무음으로 흡수하지 않는다).
 
     when page
         is PermanentPage ->
             //   PermanentPage 는 단순 overlay 추가 (격상 없음)
             val updatedOverlays = page.overlays + newOverlay
             val updatedPage = page.copy(overlays = updatedOverlays)
-            val updatedDocument = document.replacePage(pageId, updatedPage)
+            //  귀속 대상은 폴백 결과 page 자신이다 (원 pageId 가 아니다)
+            val updatedDocument = document.replacePage(page.id, updatedPage)
             //  LayoutEngine reflow 불필요 (overlays 는 흐름과 무관)
             return updatedDocument to OverlayAddResult.AddedToPermanent
 
         is EphemeralPage ->
             //  격상 트리거 발동 — LayoutEngine.promote 호출 (atomic)
             val promoted: Document = try
-                layoutEngine.promote(document, pageId, newOverlay)
+                layoutEngine.promote(document, page.id, newOverlay)
             catch (e: PromotionFailureException)
                 return document to OverlayAddResult.PromotionFailed(e)
 
-            return promoted to OverlayAddResult.PromotedAndAdded(promotedPageId = pageId)
+            return promoted to OverlayAddResult.PromotedAndAdded(promotedPageId = page.id)
 ```
 
 ```kotlin
@@ -972,10 +981,15 @@ class EditorViewModel(
 fun insertNewPageAfter(
     document: Document, anchorPageId: PageId
 ): Pair<Document, Cursor>
-    val anchorPage = document.requirePage(anchorPageId)
+    //  anchorPageId 는 명령 인자로 흘러든 파생 식별자다 — 문서에서 소멸했을 수 있으므로
+    //   fail-loud 조회 대신 단일 조회 + 무음 강등으로 처리한다 (ADR-0031).
+    //   anchor 의 owner PermanentPage 를 곧바로 산출한다 (anchorPageId 가 PermanentPage 면
+    //   자기 자신, EphemeralPage 면 그 부모).
+    val anchorOwner: PermanentPage = document.findParentPermanentPage(anchorPageId)
+        ?: return NoOp("insert-new-page-anchor-unresolvable")
 
-    //  새 페이지의 PageSettings 결정 — anchorPage 의 PageSettings 사본 (또는 디폴트)
-    val newPageSettings = anchorPage.pageSettings
+    //  새 페이지의 PageSettings 결정 — anchorOwner 의 PageSettings 사본 (또는 디폴트)
+    val newPageSettings = anchorOwner.pageSettings
 
     //  새 PermanentPage 생성 (빈 흐름)
     val firstParagraph = Paragraph(
@@ -989,11 +1003,9 @@ fun insertNewPageAfter(
         ephemeralPageIds = emptyList(),
         overlays = emptyList())
 
-    //  Document.pages 에서 anchorPage 의 자식 chain 직후 위치에 삽입
-    //   (anchorPage 가 PermanentPage 면 자기 자식 EphemeralPage 들 다음,
-    //   anchorPage 가 EphemeralPage 면 부모 PermanentPage 의 모든 자식 다음)
-    val anchorOwner = if anchorPage is PermanentPage anchorPage
-                      else document.findParentPermanentPage(anchorPageId)!!
+    //  Document.pages 에서 anchorOwner 의 자식 chain 직후 위치에 삽입
+    //   (anchorPageId 가 PermanentPage 면 자기 자식 EphemeralPage 들 다음,
+    //   anchorPageId 가 EphemeralPage 면 부모 PermanentPage 의 모든 자식 다음)
     val insertIndex = computeInsertIndexAfter(document, anchorOwner)
     val updatedDocument = document.insertPageAt(insertIndex, newPermanent)
 
@@ -1049,19 +1061,25 @@ fun insertNewPageAfter(
 fun splitPageAtCursor(
     document: Document, cursor: Cursor
 ): Pair<Document, Cursor>
-    //  1. cursor 가 속한 PermanentPage P 식별
-    //   cursor.pageId 가 EphemeralPage 인 경우 부모 PermanentPage 로 resolve
-    val cursorPage = document.requirePage(cursor.pageId)
-    val P: PermanentPage = when cursorPage
-        is PermanentPage -> cursorPage
-        is EphemeralPage -> document.findParentPermanentPage(cursorPage.id)!!
+    //  0. 진입 재해석 — cursor.paragraphId(SSoT) 로부터 두 값을 각각 권위 산출한다.
+    //   cursor.pageId 는 본 알고리즘 전체에서 소비하지 않는다 (ADR-0031): 문서 mutation 을
+    //   가로질러 유효성이 보장되지 않는 파생 식별자이기 때문이다.
+    //     - anchor P  = paragraph 를 소유한 PermanentPage (소유권 권위)
+    //     - splitOrigin = 그 caret 이 실제로 표시되는 페이지 (표시 권위)
+    //   paragraphId 자체가 문서에 없으면 crash 가 아니라 SplitFailed 로 강등한다.
+    val (P: PermanentPage, cursorParaIndexInP: Int) =
+        document.findOwningPermanentPage(cursor.paragraphId)
+            ?: return SplitFailed("Split failed at entry: paragraphId not found (stale cursor)")
+    //  query 가 null 이면 anchor 자신으로 폴백한다 — anchor 는 splitOrigin 자격
+    //   (PermanentPage 자신)을 구조적으로 충족하므로 항상 유효한 값이다.
+    var splitOriginPageId =
+        layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)?.pageId
+            ?: P.id
 
-    //  2. paragraph 경계 정렬 (charOffset 이 paragraph 끝이 아니면 paragraph split 선행)
-    val paragraph = document.findParagraph(cursor.paragraphId)!!
+    //  1. paragraph 경계 정렬 (charOffset 이 paragraph 끝이 아니면 paragraph split 선행)
+    val paragraph = P.flow.paragraphs[cursorParaIndexInP]
     val paragraphLength = lengthOfParagraph(paragraph)
     val splitParaIndex: Int
-    val cursorParaIndexInP = P.flow.paragraphs.indexOfFirst { it.id == cursor.paragraphId }
-    require(cursorParaIndexInP >= 0)
 
     if cursor.charOffset == paragraphLength
         // paragraph 끝 — 분할은 cursor 의 paragraph 다음 paragraph 부터
@@ -1078,8 +1096,30 @@ fun splitPageAtCursor(
             .insertParagraphAfter(P.id, leftPart.id, rightPart)
         splitParaIndex = cursorParaIndexInP + 1
 
+        //  1-a. 자식 flowRange 재정합 — 정렬은 P.flow.paragraphs 를 1개 늘리는 반면
+        //   ephemeralPageIds 는 원형 승계하므로, 오버플로 자식을 보유한 P 에서는 늘어난
+        //   flow 와 승계된 flowRange 가 어긋나 3 의 staged validation(I-PP3) 을 위반한다.
+        //   이 분기에서는 항상 재정합한다 (자식이 없으면 no-op 에 준한다).
+        document = layoutEngine.applyTextFlowChange(document, setOf(P.id))
+
+        //  1-b. splitOrigin 재산출 — 재정합은 문단↔페이지 대응을 바꿀 수 있으므로 재정합
+        //   후 문서 위에서 다시 산출한다. 기준 위치는 정렬 후 caret 의 실제 표시 위치인
+        //   **leftPart 말미** 다. rightPart 를 기준으로 잡으면 splitOrigin 이 자식
+        //   EphemeralPage 가 되어 3 이 산출하는 분할선 Y 의 좌표계가 P 의 overlay 좌표계와
+        //   어긋나고(P 의 overlay 가 전량 P' 로 오이관), 함께 넘기는 cursor.charOffset 이
+        //   rightPart 길이를 넘을 수 있다.
+        splitOriginPageId =
+            layoutEngine.resolveCaretPosition(document, leftPart.id, cursor.charOffset)?.pageId
+                ?: P.id
+
+    //  2. trivial split 차단 — splitParaIndex 가 정렬 후 P 의 flow 양 끝이면 분할 무의미 → NoOp
+    //   (1-a 재정합은 자식 flowRange 만 재산출하고 P.flow.paragraphs 수는 바꾸지 않는다)
+    if splitParaIndex <= 0 || splitParaIndex >= P.flow.paragraphs.size
+        return NoOp("trivial-split-at-anchor-boundary")
+
     //  3. LayoutEngine.split 위임 (overlay 분배 / 자식 Ephemeral 분배 / 새 PermanentPage 생성 / cascading reflow)
-    val newDocument = layoutEngine.split(document, P.id, splitParaIndex, cursor.pageId, cursor.charOffset)
+    //   SplitFailureException catch 시 입력 그대로 SplitFailed 반환 (atomic 보수적 보장).
+    val newDocument = layoutEngine.split(document, P.id, splitParaIndex, splitOriginPageId, cursor.charOffset)
 
     //  4. cursor 이동 — 새 P' 의 첫 paragraph 의 charOffset 0
     val pPrime = findSplitTargetPermanent(newDocument, P.id, splitParaIndex)
@@ -2273,7 +2313,7 @@ data class CursorPolicy(
 | [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — 기존 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §9.4/§18.4 가 규정하는 페이지 전환(Page Up/Down·Ctrl+Home/End)이 `EditorCommand` dispatch 경로(§4의 명령 dispatch SSoT)를 우회하지 않고 뷰포트 전용으로 남는다는 관계의 근거 — provider 승격은 판정에 쓰이는 `Document` 의 신선도 규약일 뿐, 편집 명령 생성이나 그 단일 창구를 변경하지 않는다 |
 | [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | 오버플로 자식 EphemeralPage 를 PermanentPage 로 격상하는 atomic 트랜잭션이 실패했을 때, 그 실패를 Editor 가 어떻게 표면화하는지의 결정 근거 — outcome 이 착지하는 단일 지점(`EditorViewModel.applyResult`)에서 근본 invariant ID 를 로그로 채록하고, Presentation 은 그 실패 하위 결과를 Snackbar 로 표시한다. 재시도 축은 도입하지 않는다 |
-| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | §6.1/§6.2 가 다루는 reflow·격상 후 cursor.pageId 재매핑과 §8.4 페이지 나누기 진입 검증의 소비 정책 근거 — cursor.pageId 는 파생 보조 식별자이며, 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유한다 |
+| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | §6.1/§6.2 가 다루는 reflow·격상 후 cursor.pageId 재매핑, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증의 소비 정책 근거 — cursor.pageId 와 명령 인자 PageId 는 파생 보조 식별자이며, 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다 |
 
 ---
 
