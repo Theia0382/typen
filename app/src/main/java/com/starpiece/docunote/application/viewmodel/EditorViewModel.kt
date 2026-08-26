@@ -6,6 +6,7 @@ import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
@@ -19,7 +20,6 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
-import com.starpiece.docunote.domain.layout.exception.invariantIdOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

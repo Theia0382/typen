@@ -133,4 +133,19 @@ sealed interface ExecutionOutcome {
      * @property cause 실패 원인 [MergeFailureException].
      */
     data class MergeFailed(val cause: MergeFailureException) : ExecutionOutcome
+
+    /**
+     * 페이지 삭제 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
+     *
+     * Editor spec v0.3 §8.7 / §13.1. [EditorCommand.DeletePage] dispatch 결과 첫 자식 격상
+     * ((b) 경로) 또는 삭제 후 invariant 검증이 실패한 경우 ViewModel 에 보고하기 위한
+     * outcome 입니다. Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는
+     * [cause] 의 메시지를 토대로 삭제 실패 안내를 표시할 수 있습니다.
+     *
+     * 정책 거부(마지막 page / 대상 해상 불가)는 본 outcome 이 아니라 [NoOp] 으로 표현됩니다
+     * (UI 비활성이 1차 방어이므로 무알림 — Editor spec v0.3 §8.7).
+     *
+     * @property cause 실패 원인 [DeletePageFailureException].
+     */
+    data class DeletePageFailed(val cause: DeletePageFailureException) : ExecutionOutcome
 }

@@ -236,6 +236,45 @@ class DocumentLookupsTest {
         assertThat(result).isNull()
     }
 
+    // === canDeletePage (T19 경계) ===
+
+    /**
+     * 유일 남은 PermanentPage 가 자식 EphemeralPage 도 0 개면 `pages.size == 1` — D1(d) 삭제
+     * 차단 대상.
+     */
+    @Test
+    fun `canDeletePage - 무자식 PermanentPage 1 개뿐이면 false`() {
+        val loneDocument = Document(
+            id = DocumentId("doc-lone"),
+            pages = listOf(secondPermanentPage),
+            metadata = null
+        )
+
+        assertThat(loneDocument.canDeletePage()).isFalse()
+    }
+
+    /**
+     * PermanentPage 가 1 개뿐이어도 자식 EphemeralPage 를 보유하면 `pages.size > 1` — 삭제
+     * 가능 (첫 자식이 격상 승계하므로 PermanentPage 개수가 아니라 `pages.size` 전체로
+     * 판정해야 함을 봉인).
+     */
+    @Test
+    fun `canDeletePage - PermanentPage 1 개 + 자식 EphemeralPage 1 개 보유면 true`() {
+        val soleParentWithChildDocument = Document(
+            id = DocumentId("doc-sole-parent-with-child"),
+            pages = listOf(firstPermanentPage, ephemeralChildPage),
+            metadata = null
+        )
+
+        assertThat(soleParentWithChildDocument.canDeletePage()).isTrue()
+    }
+
+    /** PermanentPage 가 2 개 이상이면 자식 유무와 무관하게 true (일반 다중 page 시나리오). */
+    @Test
+    fun `canDeletePage - PermanentPage 2 개 이상이면 true`() {
+        assertThat(document.canDeletePage()).isTrue()
+    }
+
     // === findOwnerPageId ===
 
     @Test

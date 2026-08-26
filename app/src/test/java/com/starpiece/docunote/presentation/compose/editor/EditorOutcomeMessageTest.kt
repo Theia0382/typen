@@ -1,8 +1,10 @@
 package com.starpiece.docunote.presentation.compose.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.editor.DeletePageFailureException
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.OverlayAddResult
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
@@ -76,6 +78,20 @@ class EditorOutcomeMessageTest {
 
         assertThat(message).isNotNull()
         assertThat(message!!).startsWith("페이지 합치기 실패")
+    }
+
+    @Test
+    fun `DeletePageFailed — 페이지 삭제 실패 문구`() {
+        val cause = DeletePageFailureException(
+            message = "DeletePage failed validation: Invariant I-D7 violation",
+            cause = DomainInvariantViolation(message = "duplicate ParagraphId", invariantId = "I-D7")
+        )
+        val outcome = ExecutionOutcome.DeletePageFailed(cause)
+
+        val message = editorOutcomeMessage(outcome)
+
+        assertThat(message).isNotNull()
+        assertThat(message!!).startsWith("페이지 삭제 실패")
     }
 
     @Test

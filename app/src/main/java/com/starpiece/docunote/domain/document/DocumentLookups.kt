@@ -162,3 +162,28 @@ fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPa
  */
 fun Document.findOwnerPageId(elementId: ElementId): PageId? =
     pages.firstOrNull { page -> page.overlays.any { it.id == elementId } }?.id
+
+/**
+ * `EditorCommand.DeletePage` 로 삭제 가능한 상태인지 검사한다.
+ *
+ * # 술어 정의의 소유자
+ *
+ * 삭제 시 Document 가 완전히 비게 되는 것(D1(d) — 마지막 남은 page 삭제 차단)의 술어 정의는
+ * 본 함수가 단일 소유한다. `EditorEngineImpl.executeDeletePage` 의 도메인 NoOp 가드와
+ * `EditorViewModel` 의 버튼 enabled 파생 [kotlinx.coroutines.flow.StateFlow] 가 모두 본 함수를
+ * 호출한다 — `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않는다 (이중 방어는 유지하되
+ * 정의는 단일).
+ *
+ * # 등가성
+ *
+ * `pages.size > 1` 이 성립하지 않는(즉 `pages.size <= 1`) 경우는 정확히 "Document 가 정확히
+ * 1 개의 [PermanentPage] 만 보유하고 자식 [EphemeralPage] 가 0 개"인 상태와 같다 — 자식이
+ * 하나라도 있으면 그 자식도 [Document.pages] 의 원소이므로 `pages.size >= 2` 가 된다. 따라서
+ * 삭제 가능 여부는 [PermanentPage] 개수가 아니라 `pages.size` 전체로 판정해야 한다 (자식 보유
+ * 상태의 유일 PermanentPage 는 삭제 가능 — 첫 자식이 격상 승계하므로).
+ *
+ * @return `pages.size > 1` 이면 true (삭제 가능), 아니면 false (문서의 유일 남은 page — 삭제
+ *         시 Document 가 완전히 비게 되어 차단, I-D1 이 빈 `pages` 자체는 허용하지만 사용자
+ *         액션으로의 도달은 본 함수가 차단).
+ */
+fun Document.canDeletePage(): Boolean = pages.size > 1

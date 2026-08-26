@@ -339,6 +339,34 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
+     * 페이지 삭제 — 커서가 위치한 표시 페이지를 파괴적으로 삭제.
+     *
+     * Editor spec v0.3 §8.7. 무인자 command — 대상은 dispatch 시점의 `cursor` 로부터
+     * `LayoutEngine.resolveCaretPosition` 이 산출하는 **표시 페이지**로 확정된다
+     * ([findOwningPermanentPage] 로의 owner 정규화 폴백은 없음). 대상 타입에 따라 거동이
+     * 갈린다:
+     *
+     * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
+     *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을
+     *   [LayoutEngine.promote] 로 격상시켜 승계한 뒤 (자식이 없어진) 원 페이지를 제거한다
+     *   (자식 동반 소멸이 아니라 자식 승계).
+     * - 대상이 무자식 [com.starpiece.docunote.domain.document.model.PermanentPage] 이면 그
+     *   페이지만 단순 제거한다.
+     * - 대상이 [com.starpiece.docunote.domain.document.model.EphemeralPage] 이면, promotion
+     *   없이 그 페이지가 표시하던 owner flow 의 범위를 삭제하고 표준 reflow 로 나머지 체인을
+     *   재접합한다 — 그 범위의 텍스트는 영구 삭제된다 (Undo 로만 복원).
+     * - Document 의 유일 남은 page 를 대상으로 하면 [ExecutionOutcome.NoOp] (삭제 시 Document
+     *   가 완전히 비게 되므로 차단 — [com.starpiece.docunote.domain.document.canDeletePage]
+     *   단일 정의).
+     *
+     * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.DeletePageFailed]
+     * (Document / cursor / selection 무변동).
+     *
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §8.7</a>
+     */
+    data object DeletePage : EditorCommand
+
+    /**
      * Undo — UndoStack 의 직전 snapshot 으로 rollback.
      *
      * 현재 [DocumentSnapshot] 을 RedoStack 에 push 하고, UndoStack 의 직전 snapshot 으로 모델 /

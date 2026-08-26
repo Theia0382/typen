@@ -1633,6 +1633,8 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
         "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
     is ExecutionOutcome.MergeFailed ->
         "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.DeletePageFailed ->
+        "페이지 삭제 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
     is ExecutionOutcome.OverlayAdded -> when (val added = outcome.result) {
         is OverlayAddResult.PromotionFailed ->
             "손글씨/도형 추가 실패: ${added.cause.message ?: added.cause::class.simpleName}"
