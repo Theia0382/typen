@@ -32,10 +32,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLaye
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
-import com.starpiece.docunote.presentation.rendering.PageViewport
-import com.starpiece.docunote.presentation.rendering.RenderMediaContext
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -331,33 +329,6 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
             pageTopCalls.add(PageTopCall(pageId, result))
             return result
         }
-    }
-
-    /** 페이지 본문 draw 를 하지 않는 no-op [RenderingPipeline] — 본 봉인은 배선 값 관측이라 draw 불요. */
-    private class NoOpRenderingPipeline : RenderingPipeline {
-        override fun renderPage(
-            canvas: android.graphics.Canvas,
-            document: Document,
-            page: Page,
-            mediaContext: RenderMediaContext
-        ) { /* no-op */ }
-
-        override fun renderDocument(
-            document: Document,
-            mediaContext: RenderMediaContext,
-            onPageBegin: (page: Page, pageIndex: Int) -> android.graphics.Canvas,
-            onPageEnd: (page: Page, pageIndex: Int) -> Unit
-        ) { /* no-op */ }
-
-        override fun renderViewport(
-            canvas: android.graphics.Canvas,
-            document: Document,
-            viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext,
-            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
-        ) { /* no-op */ }
-
-        override fun invalidateAllCaches() { /* no-op */ }
     }
 
     private fun twoA5PageDoc(): Document {

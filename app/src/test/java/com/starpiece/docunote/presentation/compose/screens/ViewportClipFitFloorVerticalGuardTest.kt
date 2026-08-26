@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens
 
-import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +14,6 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
-import com.starpiece.docunote.domain.document.model.ElementId
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -32,10 +29,8 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.rendering.PageViewport
-import com.starpiece.docunote.presentation.rendering.RenderMediaContext
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
 import com.starpiece.docunote.testing.compose.CLIP_EQUATION_TOLERANCE_PX
 import com.starpiece.docunote.testing.compose.assertClipIntersectionEquation
 import com.starpiece.docunote.testing.compose.assertClippedAreaIsPositive
@@ -148,32 +143,6 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
-
-    private class NoOpRenderingPipeline : RenderingPipeline {
-        override fun renderPage(
-            canvas: Canvas,
-            document: Document,
-            page: Page,
-            mediaContext: RenderMediaContext
-        ) { /* no-op */ }
-
-        override fun renderDocument(
-            document: Document,
-            mediaContext: RenderMediaContext,
-            onPageBegin: (page: Page, pageIndex: Int) -> Canvas,
-            onPageEnd: (page: Page, pageIndex: Int) -> Unit
-        ) { /* no-op */ }
-
-        override fun renderViewport(
-            canvas: Canvas,
-            document: Document,
-            viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext,
-            skipElementIds: Set<ElementId>
-        ) { /* no-op */ }
-
-        override fun invalidateAllCaches() { /* no-op */ }
-    }
 
     /** @return 조립에 쓴 [Document] — [assertPremises] 의 (e)③ 단일 페이지 단언이 이를 소비한다. */
     private fun hostFixture(): Document {

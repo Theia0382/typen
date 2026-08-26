@@ -52,6 +52,11 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
  * 따릅니다 — UDQ-4 = A 결정 정합.
  *
+ * 순수 no-op 대역은 이 파일 소관이 아닙니다 — 동거 파일
+ * [com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline] 이
+ * 전 test 소스셋 공용(`compose/screens` 계열 가드 포함)으로 소유합니다. 본 파일은
+ * spy(호출 카운트·결과 override)가 필요한 integration 시나리오 전용 fixture 만 담습니다.
+ *
  * # 정책
  *
  * - **`Mock*` prefix**: spy 카운트 + 사용자 정의 결과 override 를 명시.
