@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
@@ -42,26 +41,6 @@ class LayoutEngineImplEphemeralIdStabilityTest {
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default()
     )
-
-    /** [document] 안 [parent] 를 찾아 flow.paragraphs 만 [newParagraphs] 로 교체한 새 Document. */
-    private fun replaceParentFlow(
-        document: Document,
-        parent: PermanentPage,
-        newParagraphs: List<Paragraph>
-    ): Document {
-        val updatedParent = PermanentPage(
-            id = parent.id,
-            pageSettings = parent.pageSettings,
-            overlays = parent.overlays,
-            flow = com.starpiece.docunote.domain.document.model.TextFlow(newParagraphs),
-            ephemeralPageIds = parent.ephemeralPageIds
-        )
-        return Document(
-            id = document.id,
-            pages = document.pages.map { if (it.id == parent.id) updatedParent else it },
-            metadata = document.metadata
-        )
-    }
 
     private fun paragraphs(vararg texts: String): List<Paragraph> =
         texts.map { LayoutEngineV2Fixtures.paragraph(text = it) }
@@ -124,7 +103,7 @@ class LayoutEngineImplEphemeralIdStabilityTest {
         assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개").that(ids0).hasSize(2)
 
         val grownParagraphs = paragraphs(*(1..15).map { "P$it" }.toTypedArray())
-        val grownDoc = replaceParentFlow(baseResult, baseParent, grownParagraphs)
+        val grownDoc = LayoutEngineV2Fixtures.replaceParentFlow(baseResult, baseParent, grownParagraphs)
         val grownResult = engine.applyTextFlowChange(grownDoc, setOf(basePageId), emptySet())
         val grownParent = grownResult.pages.first { it.id == basePageId } as PermanentPage
         val ids1 = grownParent.ephemeralPageIds
@@ -145,19 +124,16 @@ class LayoutEngineImplEphemeralIdStabilityTest {
     @Test
     fun `leg d — chain 감소 시 앞 k'개 id 보존 + 잉여 id 는 문서 전체에서 부재`() {
         val engine = newEngine()
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val bigParagraphs = paragraphs(*(1..15).map { "P$it" }.toTypedArray())
-        val basePage = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = bigParagraphs)
-        val baseDoc = LayoutEngineV2Fixtures.document(pages = listOf(basePage))
-        val baseResult = engine.applyTextFlowChange(baseDoc, setOf(basePage.id), emptySet())
-        val baseParent = baseResult.pages.first { it.id == basePage.id } as PermanentPage
+        val (baseDoc, basePageId) = LayoutEngineV2Fixtures.overflowDocument15()
+        val baseResult = engine.applyTextFlowChange(baseDoc, setOf(basePageId), emptySet())
+        val baseParent = baseResult.pages.first { it.id == basePageId } as PermanentPage
         val ids0 = baseParent.ephemeralPageIds
         assertWithMessage("전제 — 15 paragraphs/4-fit → 자식 3개").that(ids0).hasSize(3)
 
-        val shrunkParagraphs = bigParagraphs.take(10)
-        val shrunkDoc = replaceParentFlow(baseResult, baseParent, shrunkParagraphs)
-        val shrunkResult = engine.applyTextFlowChange(shrunkDoc, setOf(basePage.id), emptySet())
-        val shrunkParent = shrunkResult.pages.first { it.id == basePage.id } as PermanentPage
+        val shrunkParagraphs = baseParent.flow.paragraphs.take(10)
+        val shrunkDoc = LayoutEngineV2Fixtures.replaceParentFlow(baseResult, baseParent, shrunkParagraphs)
+        val shrunkResult = engine.applyTextFlowChange(shrunkDoc, setOf(basePageId), emptySet())
+        val shrunkParent = shrunkResult.pages.first { it.id == basePageId } as PermanentPage
         val ids1 = shrunkParent.ephemeralPageIds
         assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개(chain 감소)").that(ids1).hasSize(2)
 

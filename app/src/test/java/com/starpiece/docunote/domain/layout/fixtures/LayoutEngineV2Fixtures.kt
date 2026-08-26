@@ -167,8 +167,8 @@ internal object LayoutEngineV2Fixtures {
      * `PromotedPageRenderReachabilityTest` / `LayoutEngineImplPromoteSlotPreservationTest`
      * (leg A·B) / `EditorEngineAddOverlayImagePromotionSlotTest` /
      * `PromotedDocumentReadingOrderParityTest` / `PromotedPageTopContentPxGuardTest` 가 모두 이
-     * 함수를 경유한다 (복제 재생성 방지). 같은 파일의 leg d(15 paragraph) / leg e(6 paragraph +
-     * 명시 빈 range 자식)는 구성이 달라 본 함수 소관이 아니다.
+     * 함수를 경유한다 (복제 재생성 방지). 같은 파일의 leg d(15 paragraph)는 [overflowDocument15]
+     * 소관, leg e(6 paragraph + 명시 빈 range 자식)는 별도 구성이라 본 함수 소관이 아니다.
      *
      * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
      *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
@@ -180,6 +180,59 @@ internal object LayoutEngineV2Fixtures {
         val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
         val doc = document(pages = listOf(page))
         return doc to page.id
+    }
+
+    /**
+     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 15 paragraph 문서 — 실
+     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 `applyTextFlowChange` 구동 시
+     * 자식 [EphemeralPage] 3 개(flowRange=[4,8)·[8,12)·[12,15)) 를 형성하는 Auto-Creation
+     * 오버플로 fixture.
+     *
+     * [overflowDocument] 와 같은 `smallPageSettings(heightEmu = 200_000L)` 을 쓰되 paragraph
+     * 수만 15 개로 늘려, chain 3개 형성 국면(chain 감소 가드의 기준선 — 15→10 축소로 chain
+     * 3→2)을 구성한다 — `LayoutEngineImplEphemeralIdStabilityTest`(leg d) 전용 소비자.
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
+     *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
+     *         `LayoutEngineImpl.applyTextFlowChange` 등으로 구동해야 관측된다.
+     */
+    fun overflowDocument15(): Pair<Document, PageId> {
+        val settings = smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..15).map { paragraph(text = "P$it") }
+        val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
+        val doc = document(pages = listOf(page))
+        return doc to page.id
+    }
+
+    /**
+     * [document] 안 [parent] 를 찾아 flow.paragraphs 만 [newParagraphs] 로 교체한 새
+     * [Document].
+     *
+     * [PermanentPage] 의 나머지 필드([PermanentPage.pageSettings] · [PermanentPage.overlays] ·
+     * [PermanentPage.ephemeralPageIds])는 원형 보존한다 — reflow 재구동 전 flow 만 갈아끼워
+     * chain 증가/감소를 유도하는 시나리오 전용 helper.
+     *
+     * @param document [parent] 를 포함하는 원본 Document
+     * @param parent flow 를 교체할 대상 PermanentPage (해당 인스턴스가 [document] 안에 존재해야 함)
+     * @param newParagraphs 교체할 새 paragraph 목록
+     */
+    fun replaceParentFlow(
+        document: Document,
+        parent: PermanentPage,
+        newParagraphs: List<Paragraph>
+    ): Document {
+        val updatedParent = PermanentPage(
+            id = parent.id,
+            pageSettings = parent.pageSettings,
+            overlays = parent.overlays,
+            flow = TextFlow(newParagraphs),
+            ephemeralPageIds = parent.ephemeralPageIds
+        )
+        return Document(
+            id = document.id,
+            pages = document.pages.map { if (it.id == parent.id) updatedParent else it },
+            metadata = document.metadata
+        )
     }
 
     /**
