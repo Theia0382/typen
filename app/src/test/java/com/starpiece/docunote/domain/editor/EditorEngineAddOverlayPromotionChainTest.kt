@@ -99,8 +99,8 @@ class EditorEngineAddOverlayPromotionChainTest {
         val promotedAfter = result.document.pages.first { it.id == firstChildId } as PermanentPage
         assertThat(promotedAfter.ephemeralPageIds).containsExactly(secondChildId)
 
-        // 단언 4-1 — 격상 완료: promoted 가 원 시각 슬롯을 유지한다 (슬롯 인덱스 리터럴 대조 —
-        // 격상 전 첫 자식의 인덱스와 격상 후 promoted 의 인덱스가 동일).
+        // 단언 4-1 — 격상 완료: promoted 가 원 시각 슬롯을 유지한다 (격상 전/후 pages 에서
+        // 같은 id 의 indexOfFirst 를 상대 비교 — 슬롯 변위가 0).
         assertThat(result.document.pages.indexOfFirst { it.id == firstChildId })
             .isEqualTo(overflowed.pages.indexOfFirst { it.id == firstChildId })
 
