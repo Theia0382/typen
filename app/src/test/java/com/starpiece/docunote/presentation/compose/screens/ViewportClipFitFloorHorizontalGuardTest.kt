@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -35,11 +36,14 @@ import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipel
 import com.starpiece.docunote.testing.compose.CLIP_EQUATION_TOLERANCE_PX
 import com.starpiece.docunote.testing.compose.assertClipIntersectionEquation
 import com.starpiece.docunote.testing.compose.assertClippedAreaIsPositive
+import com.starpiece.docunote.testing.compose.assertNoClipOwningAncestors
 import com.starpiece.docunote.testing.compose.assertViewportBoxMatchesRect
 import com.starpiece.docunote.testing.compose.clippedBoundsInRoot
+import com.starpiece.docunote.testing.compose.collectAncestorClipObservations
 import com.starpiece.docunote.testing.compose.rectsWithinTolerance
 import com.starpiece.docunote.testing.compose.unclippedBoundsInRoot
 import io.mockk.mockk
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -269,7 +273,62 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
         ).that(modifierInfo.contains(Modifier.clipToBounds())).isTrue()
     }
 
+    /**
+     * D5=B — 조상 clip 봉인(세로 가드와 동일 판별식·명제)을 가로 가드에도 부착한다. 한계 비용은
+     * 공용 헬퍼 호출 1건이다(판정불능 대조 레그는 공용 분기의 생존 증명이라 세로 가드가 단독
+     * 소유한다 — DRY).
+     *
+     * # 반경 고지 — 이 봉인이 무엇을 덮지 않는가
+     *
+     * 조상 한정이다. VIEWPORT_BOX **자신의** clip 은 이 봉인이 아니라 위 B 단언(값 동치)이
+     * 소유한다. caller 주입 clip 은 조상이 아니라 VIEWPORT_BOX 자기 체인이라 반경 밖이다. 그 밖의
+     * 관측 사각(람다형 `graphicsLayer` 는 판정불능 FAIL 로 처분, `placeWithLayer` 는 원리상 관측
+     * 불가)은 [com.starpiece.docunote.testing.compose.AncestorClipObservation] 을 소유하는
+     * `AncestorClipSealAssertions.kt` KDoc 이 일반 논거를 소유한다.
+     */
+    @Test
+    fun `조상 clip 봉인 — 상시 단언`() {
+        hostFixture()
+        val node = composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX).fetchSemanticsNode()
+        assertNoClipOwningAncestors("VIEWPORT_BOX", node)
+    }
+
+    /**
+     * 조상 clip 봉인 판별자의 양성 대조 — 최소 조립(clip 을 실제로 부여한 조상 1개 + 자손 프로브)
+     * 에서 (i) [collectAncestorClipObservations] 가 그 조상을 정확히 1건 clip 표명으로 검출하고
+     * (판별자 생존), (ii) [assertNoClipOwningAncestors] 가 **실제로 FAIL 하며** 그 메시지가 조상
+     * 체인을 열거함(단언 본체 생존)을 함께 확인한다. 두 단언을 한 실행에 두는 이유 —
+     * `AncestorClipSealAssertions.kt` KDoc 이 소유(요지: 이 봉인은 순회·판정불능 분기·메시지
+     * 조립을 자체 보유해 얇은 wrapper 인 인접 선례와 다르다. 단언 본체가 throw 하지 않게 되면
+     * 상시 단언이 영구 GREEN 이 되는 false-green 유형을 collector 검출만으로는 못 잡는다).
+     */
+    @Test
+    fun `조상 clip 봉인 판별자 양성 대조`() {
+        composeTestRule.setContent {
+            Box(Modifier.clipToBounds()) {
+                Box(Modifier.testTag(ANCESTOR_CLIP_SEAL_POSITIVE_PROBE_TAG))
+            }
+        }
+        composeTestRule.waitForIdle()
+        val node = composeTestRule.onNodeWithTag(ANCESTOR_CLIP_SEAL_POSITIVE_PROBE_TAG).fetchSemanticsNode()
+
+        val observations = collectAncestorClipObservations(node)
+        assertWithMessage(
+            "판별자가 최소 조립의 주입 조상(clipToBounds)을 검출하지 못했다 — clip 표명 조상이" +
+                " 정확히 1건이어야 한다. 관측=$observations"
+        ).that(observations.count { it.clipOwningElements.isNotEmpty() }).isEqualTo(1)
+
+        val failure = assertThrows(AssertionError::class.java) {
+            assertNoClipOwningAncestors("PROBE", node)
+        }
+        assertWithMessage(
+            "단언 본체가 FAIL 했지만 조상 체인 열거(depth=)가 메시지에 없다. message=${failure.message}"
+        ).that(failure.message.orEmpty()).contains("depth=")
+    }
+
     private companion object {
+        private const val ANCESTOR_CLIP_SEAL_POSITIVE_PROBE_TAG = "ancestorClipSealPositiveProbeH"
+
         /** 인셋 가드 선례가 봉인한 캔버스 rect 원점 — 좌 130dp(10 인셋+120 패널) / 상 104dp(40 인셋+64 AppBar). */
         private val BASE_START_DP = 130.dp
         private val BASE_TOP_DP = 104.dp
