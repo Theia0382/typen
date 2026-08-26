@@ -426,6 +426,155 @@ class LayoutEngineImplHitTestIntegrationTest {
         assertThat(resultOrphan).isNull()  // findParentPermanentPage null — Throwable 미발생.
     }
 
+    // =============================================================
+    // T9 — 빈 PermanentPage 라인 아래 Y 탭 → non-null hit + 커서 배치 (DOCUNOTE-256, R11)
+    // =============================================================
+
+    /**
+     * DOCUNOTE-256 T9 (guard-first Step 3-1) — 빈 PermanentPage(단일 빈 paragraph)의
+     * contentArea 안, 그 유일한 line 아래(paragraph 순회가 자연 종료되는 지점)를 탭하면,
+     * 수리 전 `hitTestText` 는 paragraph 순회 종료 후 `return null` 로 귀결된다(증상 2 —
+     * DOCUNOTE-256 Investigation §5.2). 이는 "쓸 수도 지울 수도 없는 빈 페이지" 증상의
+     * hit-test 층 근본 원인이다.
+     *
+     * hit position: `standardPageSettings()` 의 contentArea(= (1,000,000,1,000,000) ~
+     * (7,000,000,11,000,000)) 안, `MockSingleLineBreaker` 의 lineHeight(50,000 EMU)를 훨씬
+     * 초과하는 Y(contentArea.top + 500,000)로 탭한다 — 빈 paragraph 의 유일한 line 아래.
+     *
+     * Stage 3 Step 3-2 (loop 캡처 + clamp arm, §2.3)가 적용되면 마지막 표시 line 으로
+     * Y 가 clamp 되어 non-null 로 전환된다 (UDQ-1=B — contentArea 전역 적용).
+     */
+    @Test
+    fun `T9 - production hitTestText below the only line of an empty PermanentPage returns non-null after clamp`() {
+        val engine = newProductionEngine()
+        val emptyParagraph = paragraphWith("")
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = standardPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(emptyParagraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // contentArea.top = 1,000,000. 빈 paragraph 의 유일한 line height = 50,000 EMU
+        // (MockSingleLineBreaker) — yInContent = 500,000 은 그 아래(순회가 자연 종료되는 지점).
+        val hitBelowLine = PointEMU(x = 2_000_000, y = 1_500_000)
+        val result = engine.hitTestText(document, page.id, hitBelowLine)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphId).isEqualTo(emptyParagraph.id)
+        assertThat(result.paragraphIndex).isEqualTo(0)
+        assertThat(result.charOffset).isEqualTo(0)
+    }
+
+    // =============================================================
+    // T10 — metamorphic: 텍스트 보유 단락 아래 탭 ≡ 마지막 표시 line 동일 X 직접 탭
+    // (DOCUNOTE-256, UDQ-1=B — contentArea 전역)
+    // =============================================================
+
+    /**
+     * DOCUNOTE-256 T10 — clamp 의 정직성을 forward 산식 재유도 없이 독립 오라클로 검증한다.
+     * 텍스트를 보유한 paragraph 의 유일한 line 아래를 탭한 결과가, 그 line(= 마지막 표시
+     * line)을 동일 X 로 직접 탭한 결과와 **정확히 동일**해야 한다 — clamp 가 새 offset
+     * 의미론을 도입하지 않고 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상
+     * 동치라는 §2.3 의 주장을 두 production 호출의 상호 비교로 검증한다(값을 손계산하지
+     * 않음 — metamorphic oracle).
+     */
+    @Test
+    fun `T10 - production hitTestText below a text-bearing paragraph matches direct tap on last displayed line (metamorphic)`() {
+        val engine = newProductionEngine()
+        val paragraph = paragraphWith("Hello")
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = standardPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // contentArea.left = 1,000,000. xInContent = 2,000 — "Hello" segment(5,000 EMU) 안.
+        val pageLocalX = 1_002_000L
+        // 직접 탭 — 유일한 line 안(yInContent = 25,000 < lineHeight 50,000).
+        val directTapOnLastLine = PointEMU(x = pageLocalX, y = 1_025_000)
+        // clamp 대상 탭 — 그 line 아래(yInContent = 500,000, 순회가 자연 종료되는 지점).
+        val tapBelowLine = PointEMU(x = pageLocalX, y = 1_500_000)
+
+        val directResult = engine.hitTestText(document, page.id, directTapOnLastLine)
+        val clampedResult = engine.hitTestText(document, page.id, tapBelowLine)
+
+        assertThat(directResult).isNotNull()
+        assertThat(clampedResult).isEqualTo(directResult)
+    }
+
+    // =============================================================
+    // T11 — EphemeralPage 밴드 아래 탭 → 마지막 가시 line 착지 (동일 밴드 내, DOCUNOTE-256 R12)
+    // =============================================================
+
+    /**
+     * DOCUNOTE-256 T11 — EphemeralPage 슬라이스(부모 flow 의 부분 구간)의 표시 영역 아래를
+     * 탭했을 때, clamp 결과가 그 슬라이스 **안**(마지막 가시 paragraph)에 머물고 슬라이스
+     * 밖(다음 페이지가 표시할 부모 flow 의 뒤쪽 paragraph)으로 새지 않는지 검증한다(R12 —
+     * EphemeralPage clamp 상한 위반 방지). 순회 loop 의 캡처가 슬라이스 범위 안에서만
+     * 갱신되므로 구조적으로 상한되지만, 그 구조를 실측으로 봉인한다.
+     *
+     * fixture: 부모 paragraphs = [P0, P1, P2, P3, P4]. EphemeralPage flowRange = (2,0)~(4,0)
+     * → 슬라이스 = [P2, P3] (P4 는 슬라이스 밖 — 다음 페이지 몫). 탭 Y 는 P2+P3 의 총
+     * line height(50,000×2=100,000)를 훨씬 초과한다.
+     */
+    @Test
+    fun `T11 - production hitTestText tap below EphemeralPage band lands on last visible line within same band`() {
+        val engine = newProductionEngine()
+        val parentParagraphs = listOf(
+            paragraphWith("P0"),
+            paragraphWith("P1"),
+            paragraphWith("P2"),
+            paragraphWith("P3"),
+            paragraphWith("P4")
+        )
+        val ephemeralPageId = PageId.generate()
+        val parentPermanent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = zeroMarginPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(parentParagraphs),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = zeroMarginPageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 2, startCharInPara = 0,
+                endParaIndex = 4, endCharInPara = 0
+            )
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parentPermanent, ephemeralPage),
+            metadata = null
+        )
+
+        // 밴드(P2,P3) 표시 영역 아래 — 순회가 자연 종료되는 지점.
+        val hitBelowBand = PointEMU(x = 1_000, y = 500_000)
+        val result = engine.hitTestText(document, ephemeralPageId, hitBelowBand)
+
+        assertThat(result).isNotNull()
+        // 밴드의 마지막 paragraph(P3, parent 안 index 3)에 착지 — 밴드 밖(P4, index 4)으로 안 샌다.
+        assertThat(result!!.paragraphIndex).isEqualTo(3)
+        assertThat(result.paragraphId).isEqualTo(parentParagraphs[3].id)
+        assertThat(result.paragraphId).isNotEqualTo(parentParagraphs[4].id)
+    }
+
     /**
      * 통합 테스트 영역 helper — interface default body fallback 검증을 위한 minimal LayoutEngine
      * 추상 클래스. 본   영역 외 메서드는 simple no-op 또는 `error` (production 에서

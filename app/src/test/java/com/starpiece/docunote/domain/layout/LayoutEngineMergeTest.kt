@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MergeTestCase
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures
+import com.starpiece.docunote.domain.layout.fixtures.assertChainCoverContinuous
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -134,12 +135,16 @@ class LayoutEngineMergeTest {
         val resultDocument = runMerge(testCase)
         val combinedAnchor = extractCombinedAnchor(resultDocument, testCase)
 
-        // merge 동작:
-        //   - mergedChild.flowRange 를 anchor 좌표계로 평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
-        //   - largePageSettings 환경 — cascading reflow 의 Auto-Disposal 가 자식 chain 을
-        //     해제 (모든 paragraph 가 anchor.contentArea 안 fit) → combinedAnchor.
-        //     ephemeralPageIds 가 emptyList() 로 수렴
-        assertThat(combinedAnchor.ephemeralPageIds).isEmpty()
+        // non-vacuity 선행 단언 — smallPageSettings 환경에서 결합 paragraphs(5) 가 anchor 자체
+        // fit 영역(2)을 초과하므로 자식 chain 이 반드시 생존한다 (largePageSettings 시절의
+        // Auto-Disposal 전면 해제로 수렴하는 공허한 케이스가 아님).
+        assertThat(combinedAnchor.ephemeralPageIds).isNotEmpty()
+
+        // anchor 측 자식 id + merged 측 자식 id 가 cascading reflow 후에도 순서대로 재사용된다
+        // (ADR-0025 id pool 재사용 — anchor.ephemeralPageIds + merged.ephemeralPageIds 순서로
+        // 소진되고, 결합 flow 의 overflow 분량이 그 pool 크기와 정확히 일치해 신규 id 발급 0).
+        assertThat(combinedAnchor.ephemeralPageIds)
+            .containsExactlyElementsIn(testCase.expectedCombinedEphemeralPageIds).inOrder()
     }
 
     // =============================================================
@@ -284,19 +289,29 @@ class LayoutEngineMergeTest {
     }
 
     // =============================================================
-    // Reinforcement #3 — child chain 순서 보존 (anchor.ids + merged.ids)
+    // Reinforcement #3 — anchor 측 id 선두 보존 + chain cover 연속 (I-PP4 / I-PP3)
     // =============================================================
 
+    /**
+     * `Happy 2` 와 같은 fixture 를 쓰되 **다른 명제**를 검증한다 — Happy 2 는 "결합 chain 의 id
+     * 집합·순서"(ADR-0025 pool 재사용)를, 본 테스트는 "anchor 측 id 가 chain **선두** 위치에
+     * 보존"(228 U2) 과 "chain 이 결합 flow 를 틈 없이 cover"(I-PP4 인접 / I-PP3 종단)를 본다.
+     * 두 테스트가 동일 단언을 반복하면 이름이 주장하는 구분이 코드에 남지 않는다.
+     */
     @Test
-    fun `Reinforcement 3 - child chain order preserved (anchor children + merged children)`() {
+    fun `Reinforcement 3 - anchor child id stays at chain head and chain cover is continuous`() {
         val testCase = SplitMergeFixtures.mergeWithChildrenChain()
         val resultDocument = runMerge(testCase)
         val combinedAnchor = extractCombinedAnchor(resultDocument, testCase)
 
-        // merge 동작:
-        //   - mergedChild.flowRange 를 anchor 좌표계로 평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
-        //   - largePageSettings 환경 — cascading reflow 의 Auto-Disposal 가 자식
-        //     chain 을 해제 → combinedAnchor.ephemeralPageIds 가 emptyList() 로 수렴
-        assertThat(combinedAnchor.ephemeralPageIds).isEmpty()
+        // non-vacuity 선행 단언 — chain 이 실제로 생존해야 아래 명제가 공허하지 않다.
+        assertThat(combinedAnchor.ephemeralPageIds).isNotEmpty()
+
+        // anchor 측 자식 id 가 chain 선두에 그대로 보존된다 (228 U2 — Step 6 수리로 도달 가능).
+        assertThat(combinedAnchor.ephemeralPageIds.first())
+            .isEqualTo(testCase.expectedCombinedEphemeralPageIds.first())
+
+        // chain cover 연속 — 구조 명제(공유 helper 단일 정의).
+        assertChainCoverContinuous(resultDocument, combinedAnchor)
     }
 }

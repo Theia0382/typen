@@ -1594,7 +1594,9 @@ class LayoutEngineImpl(
      *
      * 사용자 액션 (예: EphemeralPage 영역에 손글씨 추가, 도형 삽입, 이미지 삽입) 으로 식별되는
      * `ephemeralPageId` 의 EphemeralPage 를 PermanentPage 로 격상한다. 격상 트리거가 된 새
-     * overlay element ([newOverlay]) 는 격상 후 새 PermanentPage 의 `overlays` 에 포함된다.
+     * overlay element ([newOverlay]) 가 있으면 격상 후 새 PermanentPage 의 `overlays` 에
+     * 포함된다 — [newOverlay] 는 선택 인자로, null 이면 overlay 없이 순수 구조 격상만 수행한다
+     * (예: PermanentPage 삭제 시 EphemeralPage 자식을 승계시키는 경로).
      * **PageId 는 그대로 승계** 된다 (I-FP3, Domain Model Spec §5) — 외부 참조 (커서 / 선택 / Overlay
      * 캐시 등) 의 PageId 기반 안정성 보장.
      *
@@ -1611,9 +1613,10 @@ class LayoutEngineImpl(
      *    이관한다 ([translateFollowingChildrenToPromoted] 호출 — 격상 대상의 `startParaIndex`
      *    만큼 좌측 평행 이동 + 같은 문단에서 시작할 때의 char 원점 보정).
      * 3. **Step 3** — 새 PermanentPage `promotedPermanent` 생성 (PageId 승계 — I-FP3 /
-     *    PageSettings deep copy / overlays = `ephemeralPage.overlays + newOverlay` —
+     *    PageSettings deep copy / overlays = `ephemeralPage.overlays + listOfNotNull(newOverlay)` —
      *    EphemeralPage 의 overlays 는 I-EP1 에 의해 항상 빈 list 이지만, 일관성을 위해
-     *    `+ newOverlay` 패턴 채택).
+     *    `+` 패턴 채택. [newOverlay] 가 null 이면 `listOfNotNull` 이 빈 list 를 산출해
+     *    promoted PermanentPage 의 overlays 도 빈 채로 남는다).
      * 4. **Step 4** — 부모 PermanentPage 갱신 (`updatedParentPermanent`) — `flow.paragraphs`
      *    는 `paragraphsForUpdatedPermanent` 로 교체, `ephemeralPageIds` 는 격상 대상 직전까지의
      *    자식들만 보유 (자식 chain 절단 — followingChildren 은 `promotedPermanent` 로 이동).
@@ -1656,8 +1659,9 @@ class LayoutEngineImpl(
      *
      * @param document 격상 대상 EphemeralPage 가 속한 Document.
      * @param ephemeralPageId 격상 대상 EphemeralPage 의 PageId.
-     * @param newOverlay 격상 트리거가 된 새 overlay element. 격상 후 새 PermanentPage 의
-     *                   `overlays` 에 포함된다.
+     * @param newOverlay 격상 트리거가 된 새 overlay element. non-null 이면 격상 후 새
+     *                   PermanentPage 의 `overlays` 에 포함된다. null 이면 overlay 없이 순수
+     *                   구조 격상만 수행 — promoted PermanentPage 의 overlays 는 빈 채로 남는다.
      * @return 격상 + cascading reflow 후의 새 Document (immutable copy-on-write).
      * @throws PromotionFailureException atomic transaction 실패 시 (Pre-condition / staged build /
      *                                   검증 위반 — cause exception 첨부).
@@ -1666,7 +1670,7 @@ class LayoutEngineImpl(
     override fun promote(
         document: Document,
         ephemeralPageId: PageId,
-        newOverlay: PageElement
+        newOverlay: PageElement?
     ): Document {
         // === Pre-condition 검증 (PromotionFailureException throw) ===
         val ephemeralPage = document.pages.firstOrNull { it.id == ephemeralPageId }
@@ -1753,7 +1757,7 @@ class LayoutEngineImpl(
             val promotedPermanent = PermanentPage(
                 id = ephemeralPage.id,                                        // I-FP3 PageId 승계
                 pageSettings = ephemeralPage.pageSettings.copy(),             // deep copy
-                overlays = ephemeralPage.overlays + newOverlay,               // I-EP1 정합 (빈 list + new)
+                overlays = ephemeralPage.overlays + listOfNotNull(newOverlay), // I-EP1 정합 (빈 list + new)
                 flow = TextFlow(extractedParagraphs),
                 ephemeralPageIds = promotedChildren.map { it.id }             // 후행 형제 동반 이관 (seed)
             )
@@ -3096,29 +3100,76 @@ class LayoutEngineImpl(
             //     anchor.pageSettings 사본으로 교체. 이 교체로 staged validation (I-EP2) 통과
             //     보장. cascading reflow 의 Auto-Creation 이 자식 chain 자체를 재산출하므로
             //     본 교체는 일시적 — 최종 결과는 anchor.pageSettings 사본 자식 chain.
-            //   - **flowRange 평행 이동 (spec §9.5)**:
+            //   - **flowRange 평행 이동 (spec §9.3 Step 6)**:
             //     merged 의 자식 EphemeralPage 들의 `flowRange` 를 combinedAnchor 좌표계로
             //     평행 이동. merged 의 자식은 원래 `merged.flow.paragraphs` 인덱스 기준이지만
             //     combinedAnchor 의 paragraphs 는 `anchor.paragraphs + merged.paragraphs` 이므로
             //     `startParaIndex / endParaIndex` 를 `anchor.flow.paragraphs.size` 만큼 평행
-            //     이동해야 anchorChild.end == mergedChild.start (I-PP4 adjacency) 정합. 평행
-            //     이동 후 cascading reflow 가 자연 흡수.
+            //     이동한다. 평행 이동만으로는 anchor 가 자식을 보유한 경우 gap 이 남는다 —
+            //     anchor 자신의 자식 chain 은 이동하지 않으므로 그 마지막 자식의
+            //     `flowRange.end` 는 여전히 anchor 단독 flow 끝을 가리키고, 그 뒤 구간
+            //     (merged 가 직접 표시하던 구간)을 아무 자식도 cover 하지 않는다.
+            //     anchor 측 end 를 아래에서 확장하는 별도 arm 이 이 gap 을 메워
+            //     anchorLastChild.end == mergedFirstChild.start (또는 결합 flow 끝, merged
+            //     무자식 시) 의 I-PP4/I-PP3 adjacency 를 만족시킨다. 평행 이동 + end 확장
+            //     후 cascading reflow 가 자연 흡수.
             val mergedChildIdSet: Set<PageId> = mergedPermanentPage.ephemeralPageIds.toSet()
             val anchorPageSettings = anchorPermanentPage.pageSettings
             val anchorParagraphsSize: Int = anchorPermanentPage.flow.paragraphs.size
+
+            // merged 좌표계 paragraph 인덱스 → combinedAnchor 좌표계 평행 이동 (단일 정의).
+            // 아래 merged 자식 arm 의 translatedFlowRange 와 anchor 자식 end 확장(extendedEnd)이
+            // **정확히 같은 tuple** 을 산출해야 I-PP4 adjacency 가 성립하므로, 산식을 두 벌로
+            // 복제하지 않고 이 지역 함수 하나만 호출한다.
+            fun translateParaIndex(mergedParaIndex: Int): Int = mergedParaIndex + anchorParagraphsSize
+
+            // anchor 마지막 자식의 flowRange.end 확장 대상 (있으면) 선계산.
+            //   - merged 자식 보유 시: merged 첫 자식의 원본 flowRange.start 를 anchor 좌표계로
+            //     평행 이동한 값 — 아래 merged 자식 arm 이 만드는 translatedFlowRange.start 와
+            //     동일 tuple 이라 확장된 end 가 정확히 그 자식의 start 와 맞물린다 (I-PP4).
+            //   - merged 무자식 시: 결합 flow 끝 (anchorParagraphsSize + merged.paragraphs.size, 0)
+            //     — I-PP3 (마지막 자식 end == parent paragraphs 크기) 형태.
+            val anchorLastChildId: PageId? = anchorPermanentPage.ephemeralPageIds.lastOrNull()
+            val mergedFirstChildId: PageId? = mergedPermanentPage.ephemeralPageIds.firstOrNull()
+            val extendedEnd: Pair<Int, Int> = if (mergedFirstChildId != null) {
+                val mergedFirstChild =
+                    document.pages.first { it.id == mergedFirstChildId } as EphemeralPage
+                Pair(
+                    translateParaIndex(mergedFirstChild.flowRange.startParaIndex),
+                    mergedFirstChild.flowRange.startCharInPara
+                )
+            } else {
+                Pair(translateParaIndex(mergedPermanentPage.flow.paragraphs.size), 0)
+            }
+
             val stagedPages: List<Page> = buildList(document.pages.size) {
                 for (page in document.pages) {
                     when {
                         page.id == anchorPermanentPage.id -> add(combinedAnchor)
                         page.id == mergedPermanentPage.id -> Unit                  // merged 인스턴스 제거
+                        page.id == anchorLastChildId && page is EphemeralPage -> {
+                            // anchor 자신의 마지막 자식 — end 를 merged 흡수분까지 확장한다
+                            // (merged 자식 arm 과 id 집합이 서로소이므로 arm 순서 무관).
+                            add(
+                                EphemeralPage(
+                                    id = page.id,
+                                    pageSettings = page.pageSettings.copy(),
+                                    overlays = page.overlays,
+                                    flowRange = page.flowRange.copy(
+                                        endParaIndex = extendedEnd.first,
+                                        endCharInPara = extendedEnd.second
+                                    )
+                                )
+                            )
+                        }
                         page.id in mergedChildIdSet && page is EphemeralPage -> {
-                            // merged 자식의 pageSettings 교체.
-                            // flowRange 를 combinedAnchor 좌표계로 평행 이동 (spec §9.5 정합).
+                            // merged 자식의 pageSettings 교체 (spec §9.5 — anchor 설정 승계).
+                            // flowRange 를 combinedAnchor 좌표계로 평행 이동 (spec §9.3 Step 6).
                             val originalFlowRange = page.flowRange
                             val translatedFlowRange = FlowRange(
-                                startParaIndex = originalFlowRange.startParaIndex + anchorParagraphsSize,
+                                startParaIndex = translateParaIndex(originalFlowRange.startParaIndex),
                                 startCharInPara = originalFlowRange.startCharInPara,
-                                endParaIndex = originalFlowRange.endParaIndex + anchorParagraphsSize,
+                                endParaIndex = translateParaIndex(originalFlowRange.endParaIndex),
                                 endCharInPara = originalFlowRange.endCharInPara
                             )
                             add(
@@ -3409,10 +3460,31 @@ class LayoutEngineImpl(
      * 2. contentArea 산출 + bounds 검사 (out-of-bounds → null)
      * 3. PermanentPage / EphemeralPage 분기 → HitTestSlice 결정
      *    (paragraphs 슬라이스 + paraIndexBase + startCharInFirstPara + endCharInLastPara)
-     * 4. paragraphs 순회 + 누적 Y 합산 + Y hit 검출 (paragraph-level)
+     * 4. paragraphs 순회 + 누적 Y 합산 + Y hit 검출 (paragraph-level, 순회하며 마지막
+     *    paragraph 의 line/paragraph 정보를 캡처)
      * 5. hit 한 paragraph 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출)
-     * 6. TextHitResult 반환. paragraph 어디에도 hit 없음 → null
+     * 6. TextHitResult 반환. paragraph 어디에도 hit 없음 → 순회에서 캡처한 마지막 표시
+     *    line 으로 Y 를 clamp 해 hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조).
+     *    슬라이스가 비어 캡처 자체가 없으면 null — contentArea 높이가 첫 line 높이보다 작아
+     *    [computeFitRange] 가 `(0, 0)` 을 반환한 경우(availableHeight <= 0 또는 첫 line 미fit)
+     *    가 이에 해당한다. I-P2 는 contentArea 높이 > 0 만 보장하고 "첫 line 높이 이상"은
+     *    보장하지 않으므로(마진 mm 직접 편집 + 대형 폰트 조합) 도달 가능한 경로다.
      * ```
+     *
+     * # 라인 아래 clamp (DOCUNOTE-256 — contentArea 전역 적용)
+     *
+     * contentArea 안이지만 어떤 paragraph line 에도 hit 하지 못한 경우(순회가 자연
+     * 종료된 경우), X 는 그대로 두고 Y 만 슬라이스의 **마지막 표시 line** 으로 clamp 하여
+     * hit 을 성립시킨다 — 일반 워드프로세서 관례(문서 하단 여백 클릭 = 마지막 줄 끝
+     * 커서)와 일치한다. 순회 loop 가 마지막 iteration 의 `lineLayout` / `paragraph` /
+     * `paraIndexBase + indexInSlice` / `lineRangeStart` / `lineRangeEnd` /
+     * `paragraphPartialHeight` 를 loop 밖 변수로 캡처해두고, clamp 시
+     * `yInParagraph = paragraphPartialHeight - 1` (그 paragraph 의 viewport 부분 마지막
+     * Y) 로 [hitTestInLineLayout] 을 재호출한다. 캡처된 `lineRangeStart`/`lineRangeEnd` 가
+     * EphemeralPage 슬라이스의 가시 범위를 이미 상한하므로, clamp 결과는 "마지막 가시
+     * line 을 같은 X 로 직접 탭한 결과"와 정의상 동일하다 — 새 offset 의미론을 도입하지
+     * 않는다. margin 안 hit(contentArea 밖)은 bounds 검사(2단계)에서 이미 null 로
+     * 걸러지므로 이 clamp 의 영향을 받지 않는다(margin 무반응 정책 불변).
      *
      * # PermanentPage / EphemeralPage 분기 (spec §11.1 의사코드)
      *
@@ -3450,8 +3522,12 @@ class LayoutEngineImpl(
      * @param document hit test 대상 Document
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
      * @param pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)` 기준)
-     * @return hit 한 텍스트 위치의 [TextHitResult] 또는 null (Page 미발견 / contentArea 밖 /
-     *         paragraph 어디에도 hit 없음 / EphemeralPage orphan 케이스)
+     * @return hit 한 텍스트 위치의 [TextHitResult]. contentArea 밖(margin 등) / Page 미발견 /
+     *         EphemeralPage orphan 케이스는 null. contentArea 안이지만 어떤 paragraph line 에도
+     *         hit 하지 못한 경우는 마지막 표시 line 으로 clamp 되어 non-null 반환("라인 아래
+     *         clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가 없는 경우(contentArea 높이가
+     *         첫 line 높이보다 작아 [computeFitRange] 가 `(0, 0)` 을 반환한 경우)만 예외적으로
+     *         null.
      */
     override fun hitTestText(
         document: Document,
@@ -3519,6 +3595,14 @@ class LayoutEngineImpl(
         // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
         var accumulatedY = 0L
+        // 라인 아래 clamp(§ KDoc "라인 아래 clamp") 를 위한 loop 밖 캡처 — 순회가 hit 없이
+        // 자연 종료되면 마지막 iteration 의 이 값들로 마지막 표시 line 을 재구성한다.
+        var capturedLineLayout: ParagraphLineLayout? = null
+        var capturedParagraph: Paragraph? = null
+        var capturedParagraphIndex = 0
+        var capturedLineRangeStart = 0
+        var capturedLineRangeEnd = 0
+        var capturedParagraphPartialHeight = 0L
         for ((indexInSlice, paragraph) in slice.paragraphs.withIndex()) {
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
             val fmt = paragraph.format
@@ -3570,10 +3654,37 @@ class LayoutEngineImpl(
                     lineRangeEnd = lineRangeEnd
                 )
             }
+            // 이 paragraph 는 hit 없음 — 라인 아래 clamp 를 위해 캡처 갱신(마지막 iteration
+            // 의 값이 최종 캡처로 남는다).
+            capturedLineLayout = lineLayout
+            capturedParagraph = paragraph
+            capturedParagraphIndex = slice.paraIndexBase + indexInSlice
+            capturedLineRangeStart = lineRangeStart
+            capturedLineRangeEnd = lineRangeEnd
+            capturedParagraphPartialHeight = paragraphPartialHeight
             accumulatedY += paragraphPartialHeight + fmt.spaceAfter
         }
 
-        // contentArea 안이지만 paragraph 어디에도 hit 없음
+        // contentArea 안이지만 paragraph 어디에도 hit 없음 — 마지막 표시 line 으로 Y 를
+        // clamp 해 hit 을 성립시킨다(UDQ-1=B, contentArea 전역 적용 — KDoc "라인 아래 clamp").
+        // X 는 그대로(xInContent) 두고 Y 만 그 paragraph 의 viewport 부분 마지막 지점으로
+        // clamp — 일반 워드프로세서 관례(문서 하단 클릭 = 마지막 줄 끝 커서).
+        val finalLineLayout = capturedLineLayout
+        val finalParagraph = capturedParagraph
+        if (finalLineLayout != null && finalParagraph != null) {
+            return hitTestInLineLayout(
+                lineLayout = finalLineLayout,
+                xInContent = xInContent,
+                yInParagraph = (capturedParagraphPartialHeight - 1).coerceAtLeast(0),
+                paragraph = finalParagraph,
+                paragraphIndex = capturedParagraphIndex,
+                lineRangeStart = capturedLineRangeStart,
+                lineRangeEnd = capturedLineRangeEnd
+            )
+        }
+        // 캡처 자체가 없음 — 슬라이스가 비어 clamp 대상 line 이 존재하지 않는 경우.
+        // computeFitRange 가 (0, 0) 을 반환하면(availableHeight <= 0 / 첫 line 미fit) 이 경로에
+        // 도달한다 — I-P2 는 contentArea 높이 > 0 만 보장하므로 원리적 불가가 아니다.
         return null
     }
 

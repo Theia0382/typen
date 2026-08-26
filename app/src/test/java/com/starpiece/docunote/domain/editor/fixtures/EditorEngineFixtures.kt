@@ -729,11 +729,11 @@ internal class StubLayoutEngine : LayoutEngine {
      * `promote` 한 번의 호출 정보 — 영역 (AC2 검증).
      *
      * @property ephemeralPageId 호출 시점의 ephemeralPageId 인자.
-     * @property newOverlay 호출 시점의 newOverlay 인자.
+     * @property newOverlay 호출 시점의 newOverlay 인자 (null 이면 overlay 없는 순수 구조 격상).
      */
     data class PromoteCall(
         val ephemeralPageId: PageId,
-        val newOverlay: PageElement
+        val newOverlay: PageElement?
     )
 
     /**
@@ -847,8 +847,9 @@ internal class StubLayoutEngine : LayoutEngine {
      * 1. 호출 정보를 [promoteCalls] 에 기록 (spy 카운트 / 인자 검증용).
      * 2. [shouldFailPromotion] 이 true 면 [PromotionFailureException] throw 시뮬레이션.
      * 3. happy path: Document 안에서 [ephemeralPageId] 의 [EphemeralPage] 를 찾아 같은 PageId
-     *    를 가진 [PermanentPage] 로 교체 + [newOverlay] 추가 후 새 Document 반환.
-     *    부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 에서도 해당 PageId 제거.
+     *    를 가진 [PermanentPage] 로 교체 + [newOverlay] non-null 시 그 overlay 추가 후 새
+     *    Document 반환. 부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 에서도 해당
+     *    PageId 제거.
      *
      * # 단순화 정책
      *
@@ -860,7 +861,7 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun promote(
         document: Document,
         ephemeralPageId: PageId,
-        newOverlay: PageElement
+        newOverlay: PageElement?
     ): Document {
         promoteCalls.add(PromoteCall(ephemeralPageId, newOverlay))
 
@@ -900,7 +901,7 @@ internal class StubLayoutEngine : LayoutEngine {
         val promotedPermanentPage = PermanentPage(
             id = ephemeralPageId,
             pageSettings = targetEphemeralPage.pageSettings,
-            overlays = listOf(newOverlay),
+            overlays = listOfNotNull(newOverlay),
             flow = TextFlow(paragraphs = emptyList()),
             ephemeralPageIds = emptyList()
         )

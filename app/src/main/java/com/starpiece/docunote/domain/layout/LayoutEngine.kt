@@ -122,7 +122,10 @@ interface LayoutEngine {
      * @param document 입력 문서
      * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set
      * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
-     *                                (default: empty — 전체 PermanentPage 의 모든 paragraph 무효화)
+     *                                (default: empty — 무효화 없음. [LayoutEngineImpl] 은 이
+     *                                set 이 비어있으면 Tier 1 evict 를 0 회 수행하므로, 내용이
+     *                                바뀐 paragraph 를 호출자가 명시해야 그 paragraph 의 stale
+     *                                [ParagraphLineLayout] 이 캐시에서 제거된다)
      * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
      */
     fun applyTextFlowChange(
@@ -182,7 +185,12 @@ interface LayoutEngine {
     //
     // 2. **fallback policy** (null-or-error 정책):
     //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
-    //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null).
+    //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null — `hitTestText` production
+    //      override 는 정상 경로에서 contentArea 안이면 라인 아래 clamp 로 non-null 을
+    //      반환하므로, 그 override 의 null 은 contentArea 밖(margin) / Page 미발견 /
+    //      EphemeralPage orphan / 빈 슬라이스(contentArea 높이 < 첫 line 높이)에 한정된다.
+    //      default body 는 언제나 null 이다. 상세는 [LayoutEngineImpl.hitTestText]
+    //      KDoc "라인 아래 clamp" 참조).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
     //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
     //    - **non-null Document return → `error()` throw** : `promote` / `split` / `merge` (mutation
@@ -199,6 +207,10 @@ interface LayoutEngine {
      * 보유하며, 본 default body 는 위 정책 #2 의 mutation operation 에 해당하므로 silent
      * no-op 회피를 위해 `error` throw.
      *
+     * `newOverlay` 는 선택 인자다 — overlay element 를 트리거로 한 격상(손글씨/도형/이미지
+     * 삽입)뿐 아니라, overlay 없이 순수 구조 조작으로 격상만을 요구하는 호출(예: PermanentPage
+     * 삭제 시 EphemeralPage 자식을 승계시키는 경로)도 같은 atomic transaction 으로 처리한다.
+     *
      * @throws PromotionFailureException atomic transaction 실패 시 (override 본문 정합).
      * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
      */
@@ -206,7 +218,7 @@ interface LayoutEngine {
     fun promote(
         document: Document,
         ephemeralPageId: PageId,
-        newOverlay: PageElement
+        newOverlay: PageElement?
     ): Document = error(
         "LayoutEngine.promote default body invoked — LayoutEngineImpl override required " +
             "(mutation no-op 회피)."
@@ -326,12 +338,16 @@ interface LayoutEngine {
      * # override 정합
      *
      * - [LayoutEngineImpl.hitTestText] : production 본문 (PermanentPage / EphemeralPage 분기 +
-     *   contentArea bounds 검사 + paragraph 순회 + line / segment / charOffset 산출).
+     *   contentArea bounds 검사 + paragraph 순회 + line / segment / charOffset 산출 + contentArea
+     *   안 miss 시 마지막 표시 line 으로의 Y clamp — 상세는 그 KDoc "라인 아래 clamp" 참조).
      * - [com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement] / [com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker]
      *   기반 Domain 단위 테스트 (`LayoutEngineImplHitTestTest.kt`) 가 본문 정합 검증.
      *
      * @return hit 한 텍스트 위치의 [TextHitResult], 또는 null (default body / Page 미발견 /
-     *         contentArea 밖 / paragraph 어디에도 hit 없음 / EphemeralPage orphan).
+     *         contentArea 밖 / EphemeralPage orphan / 빈 슬라이스 — contentArea 높이가 첫 line
+     *         높이보다 작은 경우). contentArea 안이고 표시 line 이 하나라도 있으면, production
+     *         override 는 어떤 paragraph line 에도 hit 하지 못해도 마지막 표시 line 으로 clamp 해
+     *         non-null 을 반환한다.
      */
     fun hitTestText(
         document: Document,

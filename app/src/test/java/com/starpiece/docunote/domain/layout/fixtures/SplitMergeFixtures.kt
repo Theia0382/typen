@@ -72,8 +72,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * | Merge happy | 6 | mergeGeneral / mergeWithChildrenChain / mergeWithOverlay / mergeWithDifferentPageSettings / mergePreservesAnchorPageId / mergeRemovesMergedInstance |
  * | Merge failure | 4 | mergeAnchorNotFound / mergeNonAdjacent / mergeSamePageId / mergeAnchorIsEphemeral |
  * | 통합 ( 영역 한정) | 5 | splitThenMergeRoundTrip / mergeAutoCreationCascading / mergeAutoDisposalCascading / splitWithChildrenSplitWithOverlay / splitFromChildEphemeralFlowRange |
+ * | Merge Step 6 anchor 자식 chain 경계 | 2 | mergeAnchorChildrenMergedNoChildren / mergeAnchorNoChildrenMergedHasChildren |
  *
- * **총 28 시나리오** —  / 2 자체 검증 (Split 20 + Merge 10) 과 중복 회피 (본 fixture 는
+ * **총 30 시나리오** —  / 2 자체 검증 (Split 20 + Merge 10) 과 중복 회피 (본 fixture 는
  * SplitMergeFixtures 활용 + 통합 시나리오 위주,  / 2 자체 검증과 분리).
  */
 internal object SplitMergeFixtures {
@@ -1012,49 +1013,61 @@ internal object SplitMergeFixtures {
     /**
      * Merge fixture #2 — 자식 EphemeralPage chain 결합 (anchor 자식 + merged 자식, 순서 보존).
      *
-     * - anchorPermanentPage : paragraphs = ["A0", "A1"], ephemeralPageIds = [anchorChild]
-     * - anchorChild : flowRange = (0, 0, 2, 0) — anchor 의 paragraphs 전체 cover (I-PP3 정합)
-     * - mergedPermanentPage : paragraphs = ["M0"], ephemeralPageIds = [mergedChild]
-     * - mergedChild : flowRange = (0, 0, 1, 0) — merged 의 paragraphs 전체 cover
+     * - anchorPermanentPage : paragraphs = ["A0", "A1", "A2"], ephemeralPageIds = [anchorChild]
+     * - anchorChild : flowRange = (1, 0, 3, 0) — 첫 자식 start=(1,0) > (0,0) (anchor 자신이 A0 를
+     *   직접 표시하고 anchorChild 가 A1~A2 를 이어받는 형태). 이 fixture 가 보장하는 것은
+     *   **"첫 자식 start > (0,0)" 이라는 구조 조건 + 병합 후 chain 생존 조건** 두 가지이며,
+     *   `smallPageSettings()` (2 line/page) 의 fit 산술과 정확히 정합하는 Auto-Creation 산출물
+     *   (그 경우 첫 자식 start 는 (2,0) 이어야 한다) 은 아니다 — staged 검증과 Step 6 gap 재현은
+     *   fit 산술에 의존하지 않으므로 이 shape 로 충분하다
+     * - mergedPermanentPage : paragraphs = ["M0", "M1"], ephemeralPageIds = [mergedChild]
+     * - mergedChild : flowRange = (1, 0, 2, 0) — 마찬가지로 merged 자신이 M0 를 직접 표시
+     * - pageSettings 전량 smallPageSettings() (2 line/page) — 병합 후 결합 paragraphs (5개) 가
+     *   anchor 자체 fit 영역을 초과해 cascading reflow 가 자식 chain 을 반드시 재생성한다
+     *   (largePageSettings 였던 이전 형태는 Auto-Disposal 이 chain 을 전량 해제해 사후 단언이
+     *   빈 컬렉션 위에서 공허하게 통과했다)
      *
      * Document.pages = [anchor, anchorChild, merged, mergedChild] (인접 — 자식 chain 정렬)
      *
      * # Merge 결과 예상
      *
      * - combinedAnchor.ephemeralPageIds = [anchorChild, mergedChild] (cascading reflow 전 staged
-     *   결과). cascading reflow 후의 최종 chain 은 Auto-Creation/Disposal 결과 — 본 테스트는
-     *   `expectedCombinedEphemeralPageIds` 의 superset 검증 (안정성).
+     *   결과). anchor 자체가 결합 flow 의 첫 2 paragraph(A0,A1) 만 직접 수용하고 나머지
+     *   3 paragraph(A2,M0,M1) 가 정확히 2 개 자식 페이지로 재분배되므로, id 재사용 pool
+     *   (anchor.ephemeralPageIds + merged.ephemeralPageIds) 이 정확히 소진되어 cascading reflow
+     *   후 최종 chain 도 동일하게 [anchorChild, mergedChild] 로 수렴한다 (신규 id 발급 0).
      */
     fun mergeWithChildrenChain(): MergeTestCase {
-        val anchorParagraphs = (0..1).map { paragraphOf("A$it") }
-        val mergedParagraphs = listOf(paragraphOf("M0"))
+        val anchorParagraphs = (0..2).map { paragraphOf("A$it") }
+        val mergedParagraphs = (0..1).map { paragraphOf("M$it") }
         val anchorChildId = PageId.generate()
         val mergedChildId = PageId.generate()
+        val pageSettings = smallPageSettings()
         val anchorPermanentPage = PermanentPage(
             id = PageId.generate(),
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
             flow = TextFlow(anchorParagraphs),
             ephemeralPageIds = listOf(anchorChildId)
         )
         val anchorChild = EphemeralPage(
             id = anchorChildId,
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 2, 0)
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 3, endCharInPara = 0)
         )
         val mergedPermanentPage = PermanentPage(
             id = PageId.generate(),
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
             flow = TextFlow(mergedParagraphs),
             ephemeralPageIds = listOf(mergedChildId)
         )
         val mergedChild = EphemeralPage(
             id = mergedChildId,
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 1, 0)
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
         )
         val document = Document(
             id = DocumentId.generate(),
@@ -1065,14 +1078,15 @@ internal object SplitMergeFixtures {
         val expectedDeltaY = anchorPermanentPage.pageSettings.pageSize.heightEmu +
             anchorChild.pageSettings.pageSize.heightEmu
         return MergeTestCase(
-            description = "mergeWithChildrenChain — anchor 자식 1 + merged 자식 1 결합 (순서 보존)",
+            description = "mergeWithChildrenChain — anchor 자식 1(첫 자식 start>(0,0)) + merged 자식 " +
+                "1(첫 자식 start>(0,0)) 결합, smallPageSettings (병합 후 자식 chain 생존)",
             document = document,
             anchorPermanentPageId = anchorPermanentPage.id,
             mergedPermanentPageId = mergedPermanentPage.id,
             expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
             expectedCombinedEphemeralPageIds = listOf(anchorChildId, mergedChildId),
             expectedDeltaY = expectedDeltaY,
-            expectedCombinedPageSettings = anchorPermanentPage.pageSettings,
+            expectedCombinedPageSettings = pageSettings,
             expectedCombinedOverlayIds = emptyList(),
             expectedMergedOverlayDeltaY = expectedDeltaY
         )
@@ -1610,6 +1624,131 @@ internal object SplitMergeFixtures {
      * 평행 이동 검증 영역 통합.
      */
     fun splitFromChildEphemeralFlowRange(): SplitTestCase = splitFromChildEphemeralWithSharedParagraphs()
+
+    // =============================================================
+    // SECTION F — Merge Step 6 anchor 자식 chain 경계 fixture (anchor 마지막 자식의 flowRange
+    // 가 결합 후 결합 flow 끝까지 확장돼야 하는 두 경우 + 확장이 불필요한 대조군).
+    // =============================================================
+
+    /**
+     * Merge 경우 B — anchor 자식 보유 ∧ merged 무자식.
+     *
+     * - anchorPermanentPage : paragraphs = ["A0", "A1", "A2"], ephemeralPageIds = [anchorChild]
+     * - anchorChild : flowRange = (1, 0, 3, 0) — 첫 자식 start=(1,0) > (0,0)
+     * - mergedPermanentPage : paragraphs = ["M0", "M1"], ephemeralPageIds = [] (자식 없음)
+     * - pageSettings 전량 smallPageSettings() (자식 chain 생존)
+     *
+     * anchor 마지막(유일) 자식의 flowRange.end 가 anchor 자신의 paragraphs.size(=3) 에서
+     * 멈춰 있으면, 결합 후 parentParagraphsSize(=5) 에 못 미쳐 last-child cover 검사를 위반한다
+     * (merged 의 paragraphs 전체가 어떤 자식에도 속하지 않는 gap 이 되므로).
+     */
+    fun mergeAnchorChildrenMergedNoChildren(): MergeTestCase {
+        val anchorParagraphs = (0..2).map { paragraphOf("A$it") }
+        val mergedParagraphs = (0..1).map { paragraphOf("M$it") }
+        val anchorChildId = PageId.generate()
+        val pageSettings = smallPageSettings()
+        val anchorPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(anchorParagraphs),
+            ephemeralPageIds = listOf(anchorChildId)
+        )
+        val anchorChild = EphemeralPage(
+            id = anchorChildId,
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 3, endCharInPara = 0)
+        )
+        val mergedPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(mergedParagraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(anchorPermanentPage, anchorChild, mergedPermanentPage),
+            metadata = null
+        )
+        val expectedDeltaY = pageSettings.pageSize.heightEmu + anchorChild.pageSettings.pageSize.heightEmu
+        return MergeTestCase(
+            description = "mergeAnchorChildrenMergedNoChildren — anchor 자식 1(첫 자식 start>(0,0)) " +
+                "+ merged 자식 0, smallPageSettings (자식 chain 생존)",
+            document = document,
+            anchorPermanentPageId = anchorPermanentPage.id,
+            mergedPermanentPageId = mergedPermanentPage.id,
+            expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
+            // 사후 chain 의 **선두 prefix** 만 담는다 — smallPageSettings 아래 결합 flow(5 단락)
+            // 가 anchor fit(2 line) 을 넘어 Auto-Creation 이 pool 초과분 신규 id 1 개를 더 붙이므로
+            // 사후 chain 은 2 원소다. 이 필드를 containsExactly 오라클로 쓰지 말 것.
+            expectedCombinedEphemeralPageIds = listOf(anchorChildId),
+            expectedDeltaY = expectedDeltaY,
+            expectedCombinedPageSettings = pageSettings,
+            expectedCombinedOverlayIds = emptyList(),
+            expectedMergedOverlayDeltaY = expectedDeltaY
+        )
+    }
+
+    /**
+     * Merge 대조군 — anchor 무자식 ∧ merged 자식 보유.
+     *
+     * - anchorPermanentPage : paragraphs = ["A0", "A1"], ephemeralPageIds = [] (자식 없음)
+     * - mergedPermanentPage : paragraphs = ["M0", "M1"], ephemeralPageIds = [mergedChild]
+     * - mergedChild : flowRange = (1, 0, 2, 0) — 첫 자식 start=(1,0) > (0,0)
+     * - pageSettings 전량 largePageSettings() — anchor 에 자식이 없으므로 Step 6 의 anchor
+     *   마지막 자식 end 확장 arm 이 애초에 개입하지 않는 대조군이다. merged 측 자식만 존재하고
+     *   그 자식은 Step 6 의 기존 arm(자식 pageSettings 교체 + flowRange 평행 이동)으로 이미
+     *   정상 처리되므로, 이 경우는 anchor 측 수리와 무관하게 이미 staged validation 을 통과한다.
+     */
+    fun mergeAnchorNoChildrenMergedHasChildren(): MergeTestCase {
+        val anchorParagraphs = (0..1).map { paragraphOf("A$it") }
+        val mergedParagraphs = (0..1).map { paragraphOf("M$it") }
+        val mergedChildId = PageId.generate()
+        val pageSettings = largePageSettings()
+        val anchorPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(anchorParagraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val mergedPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(mergedParagraphs),
+            ephemeralPageIds = listOf(mergedChildId)
+        )
+        val mergedChild = EphemeralPage(
+            id = mergedChildId,
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(anchorPermanentPage, mergedPermanentPage, mergedChild),
+            metadata = null
+        )
+        return MergeTestCase(
+            description = "mergeAnchorNoChildrenMergedHasChildren — anchor 자식 0 + merged 자식 " +
+                "1(첫 자식 start>(0,0)), largePageSettings (병합 후 흡수 — Auto-Disposal 안전 동작)",
+            document = document,
+            anchorPermanentPageId = anchorPermanentPage.id,
+            mergedPermanentPageId = mergedPermanentPage.id,
+            expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
+            // staged 단계의 평행 이동 대상 id — largePageSettings 라 Step 9 cascading reflow 의
+            // Auto-Disposal 이 이 자식을 해제하므로 **사후 chain 은 빈 리스트**다 (대조군 가드가
+            // 그 빈 상태를 직접 단언한다). 이 필드를 사후 chain 기대값으로 소비하지 말 것.
+            expectedCombinedEphemeralPageIds = emptyList(),
+            expectedDeltaY = pageSettings.pageSize.heightEmu,
+            expectedCombinedPageSettings = pageSettings,
+            expectedCombinedOverlayIds = emptyList(),
+            expectedMergedOverlayDeltaY = pageSettings.pageSize.heightEmu
+        )
+    }
 }
 
 /**

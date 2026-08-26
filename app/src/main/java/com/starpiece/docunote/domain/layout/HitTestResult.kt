@@ -61,6 +61,17 @@ sealed interface HitTestResult {
     /**
      * Page contentArea 안이지만 어떤 paragraph 에도 hit 안 함 (예: paragraph 들 사이 빈 영역).
      *
+     * `PositionCalculatorImpl.hitTest` 가 [LayoutEngine.hitTestText] 의 **모든** null 반환을 이
+     * 값으로 사상하므로, 위 첫 줄의 정의문("contentArea 안")보다 실제 사상 범위가 넓다 —
+     * production override 를 쓰더라도 contentArea 밖(margin) / EphemeralPage orphan / 빈
+     * 슬라이스(contentArea 높이 < 첫 line 높이)가 전부 이 값으로 귀결되고, `LayoutEngine`
+     * default body(override 누락)도 마찬가지다.
+     *
+     * 반면 [LayoutEngineImpl.hitTestText] 는 contentArea 안이고 표시 line 이 하나라도 있으면
+     * 마지막 표시 line 으로 Y clamp 를 수행하므로(DOCUNOTE-256 — 라인 아래 clamp), 첫 줄이
+     * 정의하는 "paragraph 사이 빈 영역" 자체로는 이 값에 도달하지 않는다.
+     * `PositionCalculatorImpl` 은 production 호출자가 없어 런타임 영향은 없다 (KDoc 정합 목적).
+     *
      * @property pageId hit 한 Page 의 식별자
      */
     data class NoParagraphFound(

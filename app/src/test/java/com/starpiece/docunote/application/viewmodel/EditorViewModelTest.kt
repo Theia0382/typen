@@ -8,22 +8,35 @@ import com.starpiece.docunote.createPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.DeletePageFailureException
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -95,6 +108,10 @@ class EditorViewModelTest {
  // (EditorViewModelUndoAvailabilityTest) 소관 — 본 stub 은 정적 false 기본값일 뿐이다.
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
+ // isCurrentPageContentEmpty(D1/D2 파생 상태) 초기화가 VM 생성 시점에 동기 호출 —
+ // relaxed=false mock 에 기본 stub 을 둔다. queryCaretScreenPosition 결과가 필요한
+ // 개별 테스트(T23)는 이 stub 을 override 한다.
+ every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
  initialDocument = Document.createEmpty()
 
  val firstPage = initialDocument.pages.first() as PermanentPage
@@ -1570,6 +1587,524 @@ class EditorViewModelTest {
 
  verify(exactly = 0) { loggerMock.info(any(), any()) }
  assertEquals(outcome, vm.lastOutcome.value)
+ }
+
+ // ========================================
+ // T24 — 구조 명령 실패/전이 로깅 축 (Stage 8, D5=B)
+ // ========================================
+
+ /**
+ * [logStructuralFailureIfAny] — [ExecutionOutcome.MergeFailed] / [ExecutionOutcome.SplitFailed] /
+ * [ExecutionOutcome.DeletePageFailed] 3종 모두 invariantId 를 포함한 error 채록을 남긴다.
+ *
+ * [logPromotionFailureIfAny] 가 이미 다루는 [OverlayAddResult.PromotionFailed] 와는 별개
+ * 착지점([applyResult] 안 다른 함수)이므로 3종 모두 명시 실측한다 — 하나만 검증하면 나머지
+ * 두 arm 이 when 에서 빠지는 회귀를 놓친다.
+ */
+ @Test
+ fun `T24 로깅 — MergeFailed SplitFailed DeletePageFailed 3종 모두 invariantId 포함 error 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+
+ val mergeCause = MergeFailureException(
+ message = "merge aborted at stage 6",
+ cause = DomainInvariantViolation("merge staged validation rejected", "I-PP3")
+ )
+ val mergeCommand = EditorCommand.MergeAdjacentPages(PageId.generate(), PageId.generate())
+ every {
+ editorEngine.execute(any(), any(), any(), mergeCommand)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.MergeFailed(mergeCause)
+ )
+ vm.dispatch(mergeCommand)
+ verify(exactly = 1) { loggerMock.error(any(), match { "I-PP3" in it }, mergeCause) }
+
+ val splitCause = SplitFailureException(
+ message = "split aborted at boundary check",
+ cause = DomainInvariantViolation("split staged validation rejected", "I-PP4")
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.SplitPageAtCursor)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.SplitFailed(splitCause)
+ )
+ vm.dispatch(EditorCommand.SplitPageAtCursor)
+ verify(exactly = 1) { loggerMock.error(any(), match { "I-PP4" in it }, splitCause) }
+
+ val deleteCause = DeletePageFailureException(
+ message = "delete aborted — promotion failed",
+ cause = DomainInvariantViolation("delete staged validation rejected", "I-D7")
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.DeletePageFailed(deleteCause)
+ )
+ vm.dispatch(EditorCommand.DeletePage)
+ verify(exactly = 1) { loggerMock.error(any(), match { "I-D7" in it }, deleteCause) }
+ }
+
+ /**
+ * [logPageCountChangeIfAny] — permanent/ephemeral 분해 카운트가 변하면 info 채록에 before/after
+ * 총수 + 분해 카운트가 모두 담긴다.
+ */
+ @Test
+ fun `T24 로깅 — 페이지 구조(permanent ephemeral) 변화시 분해 카운트 info 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B")
+ val previousDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+ val resultDocument = Document(id = DocumentId.generate(), pages = listOf(pageA), metadata = null)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = previousDocument,
+ logger = loggerMock
+ )
+ val resultCursor = Cursor(pageA.id, pageA.flow.paragraphs.first().id, 0)
+ val command = EditorCommand.DeletePage
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = resultDocument,
+ cursor = resultCursor,
+ selection = Selection.collapsed(resultCursor),
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.info(
+ any(),
+ match {
+ "total 2 -> 1" in it && "permanent 2 -> 1" in it && "ephemeral 0 -> 0" in it
+ }
+ )
+ }
+ }
+
+ /**
+ * [logPageCountChangeIfAny] — permanent/ephemeral 분해 카운트가 둘 다 무변화면 채록 0.
+ *
+ * "변화 시 채록한다" 만으로는 "무변화면 채록 안 한다" 가 보장되지 않으므로(과잉 로깅 회귀)
+ * 별도 대칭 가드를 둔다.
+ */
+ @Test
+ fun `T24 로깅 — 페이지 구조 무변화시 미채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B")
+ val previousDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+ // 같은 permanent/ephemeral 구성(순서만 다름) — reorder 는 페이지 구성 변화가 아니다.
+ val resultDocument = Document(id = DocumentId.generate(), pages = listOf(pageB, pageA), metadata = null)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = previousDocument,
+ logger = loggerMock
+ )
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = resultDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 0) { loggerMock.info(any(), match { "Page structure changed" in it }) }
+ }
+
+ /**
+ * P8 튜플 조건 봉인 — 포화 anchor 병합처럼 PermanentPage −1 ∧ EphemeralPage +1 로 **총수가
+ * 불변**인 경계에서도 채록이 발화한다. 총수 비교 조건이었다면 이 경계에서 무채록이 되어
+ * R5 완화·M1 판정 근거가 무근거가 된다 — 그 회귀를 직접 봉인한다.
+ */
+ @Test
+ fun `T24 로깅 — Permanent -1 Ephemeral +1 총수 불변 케이스도 발화 (P8 튜플 조건)`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val ephemeralId = PageId.generate()
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B0", "B1", ephemeralPageIds = listOf(ephemeralId))
+ val previousDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+
+ val ephemeralPage = EphemeralPage(
+ id = ephemeralId,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+ )
+ val resultDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, ephemeralPage), metadata = null)
+
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = previousDocument,
+ logger = loggerMock
+ )
+ val resultCursor = Cursor(pageA.id, pageA.flow.paragraphs.first().id, 0)
+ val command = EditorCommand.MergeAdjacentPages(pageA.id, pageB.id)
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = resultDocument,
+ cursor = resultCursor,
+ selection = Selection.collapsed(resultCursor),
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.info(
+ any(),
+ match {
+ "total 2 -> 2" in it && "permanent 2 -> 1" in it && "ephemeral 0 -> 1" in it
+ }
+ )
+ }
+ }
+
+ // ========================================
+ // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록 (UDQ-3=A)
+ // ========================================
+
+ /**
+ * [logMoveCursorCoordinateUnresolvableIfAny] — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과
+ * 정확히 일치하는 [ExecutionOutcome.NoOp] 는 info 채록된다.
+ */
+ @Test
+ fun `T25 로깅 — MoveCursor Coordinate unresolvable NoOp 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val command = EditorCommand.MoveCursor(
+ target = CursorTarget.Coordinate(pageId = initialCursor.pageId, pointPageLocal = PointEMU(0L, 0L))
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.info(any(), match { "MoveCursor(Coordinate) unresolvable" in it })
+ }
+ }
+
+ /**
+ * 판별력 가드 — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 다른 reason 의 NoOp(방향키
+ * 미지원 조합 / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다. 이 가드가 없으면 "NoOp 이면
+ * 무조건 채록" 으로 조기 판별이 무너져도 위 양성 테스트만으로는 드러나지 않는다 — UDQ-3=A 가
+ * "Coordinate 한 갈래만" 으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
+ */
+ @Test
+ fun `T25 로깅 — MoveCursor Direction 미지원 등 다른 reason NoOp 은 미채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val otherReasons = listOf(
+ // production 리터럴 참조 — 하드코딩하면 Direction 갈래 문자열이 바뀌었을 때 이 음성
+ // 가드가 조용히 GREEN 을 유지해 판별력을 잃는다.
+ MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON,
+ "UndoStack empty",
+ "InsertText with empty text"
+ )
+
+ otherReasons.forEach { reason ->
+ val command = EditorCommand.MoveCursor(
+ target = CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line)
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp(reason)
+ )
+ vm.dispatch(command)
+ }
+
+ verify(exactly = 0) { loggerMock.info(any(), match { "MoveCursor(Coordinate) unresolvable" in it }) }
+ }
+
+ // ========================================
+ // 페이지 관리 헬퍼 (Stage 7 — D1/D2, T23)
+ // ========================================
+
+ /**
+ * [EditorViewModel.mergeWithPreviousPage] — 커서가 [EphemeralPage] 밴드에 있어도 그
+ * owner [PermanentPage] 기준으로 anchor/merged 를 해상하고, 기존 2-arg
+ * [EditorViewModel.mergeAdjacentPages]([EditorCommand.MergeAdjacentPages] 조립의 단일
+ * 소유자)로 위임함을 검증한다 (§2.4.2 비대칭 — 삭제와 달리 병합은 VM 이 대상을 해상).
+ */
+ @Test
+ fun `mergeWithPreviousPage — EphemeralPage 밴드 커서도 owner PermanentPage 기준 anchor해상 후 기존 2-arg 헬퍼로 dispatch`() =
+ runTest {
+ val ephemeralId = PageId.generate()
+ val pageA = buildPermanentPage("Anchor")
+ val pageB = buildPermanentPage("Owner-fit", "Owner-band", ephemeralPageIds = listOf(ephemeralId))
+ val bandParagraphId = pageB.flow.paragraphs[1].id
+ val ephemeralPage = EphemeralPage(
+ id = ephemeralId,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flowRange = FlowRange(
+ startParaIndex = 1,
+ startCharInPara = 0,
+ endParaIndex = 2,
+ endCharInPara = 0
+ )
+ )
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(pageA, pageB, ephemeralPage),
+ metadata = null
+ )
+ val cursorInBand = Cursor(pageId = ephemeralId, paragraphId = bandParagraphId, charOffset = 0)
+ val vm = EditorViewModel(editorEngine = editorEngine, initialDocument = doc)
+ vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
+
+ // 병합 enabled 파생 상태도 owner 기준으로 true — 커서가 밴드에 있어도 무영향.
+ assertTrue(
+ "커서가 EphemeralPage 밴드에 있어도 owner 앞에 anchor 후보가 있으면 병합 가능",
+ vm.canMergeWithPreviousPage.value
+ )
+
+ every {
+ editorEngine.execute(
+ any(),
+ any(),
+ any(),
+ EditorCommand.MergeAdjacentPages(
+ anchorPermanentPageId = pageA.id,
+ mergedPermanentPageId = pageB.id
+ )
+ )
+ } returns EditorResult(
+ document = doc,
+ cursor = cursorInBand,
+ selection = Selection.collapsed(cursorInBand),
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.mergeWithPreviousPage()
+
+ verify(exactly = 1) {
+ editorEngine.execute(
+ any(),
+ any(),
+ any(),
+ EditorCommand.MergeAdjacentPages(
+ anchorPermanentPageId = pageA.id,
+ mergedPermanentPageId = pageB.id
+ )
+ )
+ }
+ }
+
+ /**
+ * [EditorViewModel.mergeWithPreviousPage] — 커서가 문서의 첫 [PermanentPage] 안이면
+ * [findPreviousPermanentPage] 가 `null` 을 반환해 dispatch 자체가 발생하지 않는다
+ * (UI 의 [EditorViewModel.canMergeWithPreviousPage] 비활성이 1차 방어, 본 조기 return 이
+ * 2차 방어).
+ */
+ @Test
+ fun `mergeWithPreviousPage — 첫 PermanentPage 안 커서는 anchor 없어 dispatch 없이 종료`() = runTest {
+ assertFalse(
+ "첫 페이지에는 병합 대상 anchor 가 없다",
+ viewModel.canMergeWithPreviousPage.value
+ )
+
+ viewModel.mergeWithPreviousPage()
+
+ verify(exactly = 0) { editorEngine.execute(any(), any(), any(), any()) }
+ }
+
+ /**
+ * [EditorViewModel.canDeleteCurrentPage] — [Document.canDeletePage] (도메인 단일 정의) 로
+ * 위임된 판정이 document 변화에 따라 천이함을 검증한다. 술어 리터럴을 VM 에 재복제하지
+ * 않는다는 §2.1.2/§2.4.3 SSoT 계약의 관측 가능한 귀결이다.
+ */
+ @Test
+ fun `canDeleteCurrentPage — document 의 page 수 변화에 따라 canDeletePage 위임 결과로 천이`() = runTest {
+ assertFalse(
+ "단일 page 문서(Document.createEmpty())는 삭제 불가",
+ viewModel.canDeleteCurrentPage.value
+ )
+
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B")
+ val multiPageDoc = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+ val newCursor = Cursor(
+ pageId = pageA.id,
+ paragraphId = pageA.flow.paragraphs.first().id,
+ charOffset = 0
+ )
+ viewModel.setDocument(multiPageDoc, newCursor, Selection.collapsed(newCursor))
+
+ assertTrue(
+ "2개 page 문서는 Document.canDeletePage() 가 true 를 위임",
+ viewModel.canDeleteCurrentPage.value
+ )
+ }
+
+ /**
+ * [EditorViewModel.isCurrentPageContentEmpty] — UDQ-2=C 확인 다이얼로그 게이팅 상태.
+ *
+ * VM 의 몫은 **표시 페이지 해상**([EditorEngine.queryCaretScreenPosition])과 도메인 술어
+ * [com.starpiece.docunote.domain.document.isPageContentEmpty] 위임뿐이므로, 본 가드는 그
+ * 배선(해상 성공 → 도메인 판정 반영 / 해상 실패 → 보수적 false)을 봉인한다. 판정 규칙
+ * 자체의 갈래(빈 PermanentPage / overlay 보유 / EphemeralPage / 미존재)는
+ * `DocumentLookupsTest` 의 `isPageContentEmpty` 가드가 도메인 쪽에서 전수 봉인한다.
+ */
+ @Test
+ fun `isCurrentPageContentEmpty — 표시 페이지 해상 결과에 도메인 술어를 위임한다`() = runTest {
+ // 해상 실패(setUp 의 기본 stub — null) → 보수적 false.
+ assertFalse(
+ "표시 페이지 해상 실패 시 파괴 연산 안전망 기본값은 false",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+
+ val emptyPage = buildPermanentPage("")
+ val textPage = buildPermanentPage("hello")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(emptyPage, textPage),
+ metadata = null
+ )
+ val emptyPageCursor = Cursor(
+ pageId = emptyPage.id,
+ paragraphId = emptyPage.flow.paragraphs.first().id,
+ charOffset = 0
+ )
+
+ // 표시 페이지 = 빈 PermanentPage → true (다이얼로그 없이 즉시 삭제).
+ every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(emptyPage.id)
+ viewModel.setDocument(doc, emptyPageCursor, Selection.collapsed(emptyPageCursor))
+ assertTrue(
+ "빈 PermanentPage 가 표시 페이지면 파괴될 콘텐츠가 없다",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+
+ // 표시 페이지 = 텍스트 보유 PermanentPage → false (확인 다이얼로그 경유).
+ val textPageCursor = Cursor(
+ pageId = textPage.id,
+ paragraphId = textPage.flow.paragraphs.first().id,
+ charOffset = 0
+ )
+ every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(textPage.id)
+ viewModel.setDocument(doc, textPageCursor, Selection.collapsed(textPageCursor))
+ assertFalse(
+ "텍스트를 보유한 표시 페이지는 확인 다이얼로그 대상",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+ }
+
+ /**
+ * [EditorViewModel.deleteCurrentPage] — [EditorCommand.DeletePage] 를 직접 [dispatch] 하는
+ * 것과 동치임을 검증한다 (P3 — 대상 해상은 엔진 소유, VM 헬퍼는 무인자 dispatch 트리거일 뿐).
+ */
+ @Test
+ fun `deleteCurrentPage — EditorCommand DeletePage dispatch 와 동치`() = runTest {
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.deleteCurrentPage()
+
+ verify(exactly = 1) {
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ }
+ }
+
+ /**
+ * [EditorViewModel.insertNewPageAfterCurrentPage] — 커서 소유 [PermanentPage] 를 anchor 로
+ * [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을 검증한다 (D4=B).
+ */
+ @Test
+ fun `insertNewPageAfterCurrentPage — 커서 소유 PermanentPage 를 anchor 로 InsertNewPageAfter dispatch 와 동치`() =
+ runTest {
+ val ownerId = (initialDocument.pages.first() as PermanentPage).id
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.InsertNewPageAfter(ownerId))
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.insertNewPageAfterCurrentPage()
+
+ verify(exactly = 1) {
+ editorEngine.execute(any(), any(), any(), EditorCommand.InsertNewPageAfter(ownerId))
+ }
+ }
+
+ /**
+ * 단일 Paragraph 시퀀스(각 [text] 가 1 개 Run 인 Paragraph)를 보유한 [PermanentPage] fixture.
+ * [ephemeralPageIds] 를 명시할 수 있어 owner-자식 관계를 갖는 페이지 구성에 재사용된다.
+ */
+ /**
+ * [EditorEngine.queryCaretScreenPosition] stub 용 최소 [CaretPosition] — 판정에 쓰이는 것은
+ * [CaretPosition.pageId] 뿐이라 rect / baseline 은 임의 유효값이다.
+ */
+ private fun caretPositionOn(pageId: PageId): CaretPosition = CaretPosition(
+ pageId = pageId,
+ rect = RectEMU(0L, 0L, 100L, 100L),
+ baselineOffsetEmu = 80L
+ )
+
+ private fun buildPermanentPage(
+ vararg texts: String,
+ ephemeralPageIds: List<PageId> = emptyList()
+ ): PermanentPage {
+ val paragraphs = texts.map { text ->
+ Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+ )
+ }
+ return PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = paragraphs),
+ ephemeralPageIds = ephemeralPageIds
+ )
  }
 
  // ========================================

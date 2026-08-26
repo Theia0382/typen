@@ -101,7 +101,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 19 commands`() {
+    fun `sealed interface exhaustive when covers all 20 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
@@ -120,6 +120,7 @@ class EditorCommandTest {
             is EditorCommand.InsertNewPageAfter -> "InsertNewPageAfter"
             is EditorCommand.SplitPageAtCursor -> "SplitPageAtCursor"
             is EditorCommand.MergeAdjacentPages -> "MergeAdjacentPages"
+            is EditorCommand.DeletePage -> "DeletePage"
             is EditorCommand.Undo -> "Undo"
             is EditorCommand.Redo -> "Redo"
             is EditorCommand.ApplyPageSettings -> "ApplyPageSettings"
@@ -186,7 +187,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `ExecutionOutcome sealed interface exhaustive when covers all 8 variants`() {
+    fun `ExecutionOutcome sealed interface exhaustive when covers all 9 variants`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleOutcome: ExecutionOutcome = ExecutionOutcome.SplitFailed(
             SplitFailureException("sample")
@@ -200,6 +201,7 @@ class EditorCommandTest {
             is ExecutionOutcome.NoOp -> "NoOp"
             is ExecutionOutcome.SplitFailed -> "SplitFailed"
             is ExecutionOutcome.MergeFailed -> "MergeFailed"
+            is ExecutionOutcome.DeletePageFailed -> "DeletePageFailed"
         }
         assertEquals("SplitFailed", branchName)
     }

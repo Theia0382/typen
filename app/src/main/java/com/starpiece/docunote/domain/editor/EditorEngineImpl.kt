@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.canDeletePage
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParagraph
@@ -8,6 +10,7 @@ import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -20,6 +23,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
@@ -27,6 +31,29 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
+
+/**
+ * [EditorCommand.MoveCursor]`(CursorTarget.Coordinate(..))` 의 target 이 `LayoutEngine.hitTestText`
+ * 로 매핑되지 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
+ *
+ * [CursorTarget.Direction] 의 미지원 조합(Up/Down 등)도 같은 `executeMoveCursor` 경로에서
+ * `NoOp` 로 귀결되지만, 그 갈래는 방향키 조작마다 반복 발생할 수 있어
+ * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 이라는 다른 문자열을 쓴다 — 관측 계층
+ * (`EditorViewModel.applyResult`)이 Coordinate 갈래만 골라 채록하려면 두 갈래의 reason 이
+ * 달라야 하기 때문이다. 두 레이어(domain/application)가 각자 리터럴을 복제하지 않도록 이
+ * 상수를 단일 정의(SSoT)로 공유한다.
+ */
+const val MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON = "MoveCursor Coordinate target unresolvable"
+
+/**
+ * [EditorCommand.MoveCursor] 의 Coordinate 이외 갈래([CursorTarget.Direction] 등)에서 target 이
+ * 매핑되지 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
+ *
+ * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 대칭으로 두어, 관측 계층의 갈래 판별 가드가
+ * production 리터럴을 복제하지 않고 이 상수를 참조하게 한다 (한쪽만 상수화하면 그 짝의 가드가
+ * 하드코딩 리터럴에 결합돼 production 변경을 조용히 놓친다).
+ */
+const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvable"
 
 /**
  * Editor v0.3 spec §4 ~ §10 알고리즘의 표준 구현체.
@@ -135,7 +162,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * @see EditorEngine
  * @see UndoStack
  * @see CursorPolicy
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §4</a>
  */
 class EditorEngineImpl(
     private val layoutEngine: LayoutEngine,
@@ -220,6 +247,9 @@ class EditorEngineImpl(
                     anchorPermanentPageId = command.anchorPermanentPageId,
                     mergedPermanentPageId = command.mergedPermanentPageId
                 )
+
+            EditorCommand.DeletePage ->
+                executeDeletePage(document, cursor, selection)
 
             is EditorCommand.RollbackToSnapshot ->
                 executeRollbackToSnapshot(command.snapshot)
@@ -379,6 +409,8 @@ class EditorEngineImpl(
      *   - [ExecutionOutcome.PromotionFailed] — Document 무변동.
      *   - [ExecutionOutcome.SplitFailed] — Split atomic transaction 실패, Document 무변동.
      *   - [ExecutionOutcome.MergeFailed] — Merge atomic transaction 실패, Document 무변동.
+     *   - [ExecutionOutcome.DeletePageFailed] — DeletePage atomic transaction 실패, Document
+     *     무변동.
      *
      * @param command dispatch 된 [EditorCommand].
      * @param outcome [execute] 결과의 [ExecutionOutcome].
@@ -408,7 +440,8 @@ class EditorEngineImpl(
             is ExecutionOutcome.SelectionClamped,
             is ExecutionOutcome.PromotionFailed,
             is ExecutionOutcome.SplitFailed,
-            is ExecutionOutcome.MergeFailed -> false
+            is ExecutionOutcome.MergeFailed,
+            is ExecutionOutcome.DeletePageFailed -> false
         }
     }
 
@@ -446,6 +479,7 @@ class EditorEngineImpl(
         is EditorCommand.InsertNewPageAfter -> false
         EditorCommand.SplitPageAtCursor -> false
         is EditorCommand.MergeAdjacentPages -> false
+        EditorCommand.DeletePage -> false
 
         // push 대상 아님 — shouldRecordUndo 에서 걸러지므로 도달하지 않음. 방어적 false.
         EditorCommand.Undo -> false
@@ -2708,6 +2742,444 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
+    // §8.7 — DeletePage (커서의 표시 페이지를 파괴적으로 삭제 — D1(a)~(d))
+    // =================================================================================
+
+    /**
+     * spec §8.7 — 커서의 표시 페이지를 파괴적으로 삭제.
+     *
+     * # 대상 해상 (owner 폴백 없음)
+     *
+     * 대상은 [cursor] 의 **표시 페이지**다 — [LayoutEngine.resolveCaretPosition] 이 산출하는
+     * [CaretPosition.pageId] 를 그대로 따른다. [findOwningPermanentPage] 로의 owner 정규화
+     * 폴백은 없다 — 커서가 EphemeralPage 밴드 안에 있으면 그 EphemeralPage 자체가 대상이며
+     * owner PermanentPage 로 대체되지 않는다 (owner 로 대체하면 파괴 범위가 무음으로 확대된다).
+     * [LayoutEngine.resolveCaretPosition] 이 null 이면 (paragraph 가 모델에서 제거된 경우 등)
+     * [ExecutionOutcome.NoOp] 로 즉시 종료한다.
+     *
+     * fit 경계 offset (= owner 의 첫 자식 EphemeralPage 의 `flowRange.start` 와 동일 tuple) 에
+     * 커서가 있는 경우도 별도 정규화 없이 [LayoutEngine.resolveCaretPosition] 의 산출을 그대로
+     * 따른다 — 경계는 후행 (자식) 페이지로 자연 해상된다 (`LayoutEngineImpl` 의 paragraph
+     * 위치 판정이 경계 charOffset 자체는 owner fit 에 포함하지 않으므로 — 캐럿이 그려지는
+     * 곳이 삭제되는 곳이다).
+     *
+     * # 마지막 페이지 가드 (D1(d))
+     *
+     * [Document.canDeletePage] 가 false 면 (Document 의 유일 남은 page 가 대상) 삭제를 진행하지
+     * 않고 [ExecutionOutcome.NoOp] 로 종료한다 — 술어 정의는 [Document.canDeletePage] 단일
+     * 소유다 (버튼 enabled 파생 상태도 동일 함수를 호출 — 이중 방어 + 단일 정의).
+     *
+     * # 대상 타입 분기
+     *
+     * - [PermanentPage] → [executeDeletePagePermanent] ((b) 자식 승계 / 무자식 단순 제거).
+     * - [EphemeralPage] → (c) promotion 없는 owner flow 범위 삭제.
+     *
+     * # atomic 보장
+     *
+     * 전량 local 조립 — 도중 [PromotionFailureException] / [DomainInvariantViolation] **또는 그
+     * 밖의 어떤 예외**가 발생해도 [DeletePageFailureException] 으로 감싸
+     * [ExecutionOutcome.DeletePageFailed] 로 보고하고 Document / cursor / selection 은 입력
+     * 그대로 보존한다. 파괴 명령의 내부 불변식 파손(방어적 `error(...)` / `check(...)`)이
+     * catch 를 벗어나면 `dispatch` 코루틴에서 크래시로 착지해 실패 표면화(Snackbar)·관측성
+     * 채록이 함께 우회되므로, 세 갈래를 모두 outcome 으로 착지시킨다. 원인 예외는 cause 사슬에
+     * 보존되어 `Throwable.invariantIdOrNull`
+     * ([com.starpiece.docunote.domain.document.exception]) 이 근본 invariant ID 를 추출한다.
+     */
+    private fun executeDeletePage(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult {
+        val caretPosition = layoutEngine.resolveCaretPosition(
+            document = document,
+            paragraphId = cursor.paragraphId,
+            charOffset = cursor.charOffset
+        ) ?: return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
+        )
+
+        if (!document.canDeletePage()) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("DeletePage last-page-guard (D1(d))")
+            )
+        }
+
+        val displayPage = document.findPage(caretPosition.pageId)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
+            )
+
+        return try {
+            when (displayPage) {
+                is PermanentPage -> executeDeletePagePermanent(document, displayPage)
+                is EphemeralPage ->
+                    executeDeletePageEphemeral(document, cursor, selection, displayPage)
+            }
+        } catch (e: PromotionFailureException) {
+            EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.DeletePageFailed(
+                    DeletePageFailureException(
+                        message = "DeletePage failed during child promotion: ${e.message}",
+                        cause = e
+                    )
+                )
+            )
+        } catch (e: DomainInvariantViolation) {
+            EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.DeletePageFailed(
+                    DeletePageFailureException(
+                        message = "DeletePage failed validation: ${e.message}",
+                        cause = e
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            // 방어적 fail-loud(내부 불변식 파손 — error(...) / check(...))도 outcome 으로
+            // 착지시킨다. 여기서 새면 dispatch 코루틴 크래시가 되어 Snackbar 표면화와 실패
+            // 채록(ADR-0029 단일 착지점)이 함께 우회된다.
+            EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.DeletePageFailed(
+                    DeletePageFailureException(
+                        message = "DeletePage failed: ${e.message}",
+                        cause = e
+                    )
+                )
+            )
+        }
+    }
+
+    /**
+     * spec §8.7 (b)/(무자식) — 대상이 [PermanentPage] 인 경우의 삭제 본문.
+     *
+     * [target] 이 자식 [EphemeralPage] 를 보유하면 첫 자식을 [LayoutEngine.promote] 로
+     * 격상시켜 승계한 뒤 (자식 승계 — D1(b)) 그 결과 자식 0 이 된 [target] 을 제거한다.
+     * [LayoutEngine.promote] 는 격상 대상 자식 이후의 후행 형제 전량도 함께 이관하므로
+     * (`[E.start, flow 끝)` 추출), [target] 이 자식을 몇 개 보유했든 첫 자식 1 회 격상 호출로
+     * 자식 0 상태에 도달한다. 무자식 [target] 이면 격상 없이 곧바로 제거한다.
+     *
+     * # 삭제 후 reflow 불요 논증
+     *
+     * [LayoutEngine.promote] 의 마지막 step 이 부모·promoted 축을 이미 cascading reflow 했고,
+     * 무자식 페이지 제거는 생존 페이지의 흐름을 변경하지 않는다 (I-FP5 흐름 격리) — 제거
+     * 이후 별도 `applyTextFlowChange` 호출이 불필요하다.
+     *
+     * @throws PromotionFailureException [LayoutEngine.promote] atomic transaction 실패 시.
+     * @throws DomainInvariantViolation 삭제 후 [DocumentValidator.validate] 위반 시.
+     */
+    private fun executeDeletePagePermanent(
+        document: Document,
+        target: PermanentPage
+    ): EditorResult {
+        val documentAfterPromotion = if (target.ephemeralPageIds.isNotEmpty()) {
+            layoutEngine.promote(
+                document = document,
+                ephemeralPageId = target.ephemeralPageIds.first(),
+                newOverlay = null
+            )
+        } else {
+            document
+        }
+
+        // target 재취득 — (b) 경로라면 promote 가 자식 0 + 자기 fit 단락만 남긴 상태.
+        val refreshedTarget = documentAfterPromotion.findPage(target.id) as? PermanentPage
+            ?: error(
+                "DeletePage: target ${target.id.raw} missing or retyped after promote " +
+                    "(editor Spec §8.7)"
+            )
+
+        // 제거 전 슬롯 인덱스 기록 — 커서 정책(resolveDeletePagePermanentCursor)이 이 인덱스를
+        // 소비한다.
+        val slotIndex = documentAfterPromotion.pages.indexOfFirst { it.id == refreshedTarget.id }
+        check(slotIndex >= 0) {
+            "DeletePage: target ${refreshedTarget.id.raw} not found in Document.pages before removal"
+        }
+
+        // target 제거 — 자식 0 이므로 단일 원소 제거로 I-D4 무영향.
+        val prunedDocument = Document(
+            id = documentAfterPromotion.id,
+            pages = documentAfterPromotion.pages.filterNot { it.id == refreshedTarget.id },
+            metadata = documentAfterPromotion.metadata
+        )
+
+        DocumentValidator.validate(prunedDocument)
+
+        val newCursor = resolveDeletePagePermanentCursor(prunedDocument, slotIndex)
+        return EditorResult(
+            document = prunedDocument,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [executeDeletePagePermanent] 삭제 후 커서 배치 — "파괴된 콘텐츠 직후 지점" 단일 규칙.
+     *
+     * [slotIndex] (제거된 target 이 제거 전 페이지 목록 안에서 차지하던 위치) 가 제거 후
+     * [prunedDocument] 의 page 개수 이상이면 target 이 마지막 page 였다는 뜻 — 문서 끝으로
+     * 이동 ([resolveDocumentEndCursor]). 아니면 그 슬롯을 승계한 페이지 ((b) 경로라면 promoted
+     * 페이지, 무자식 경로라면 다음 형제) 의 첫 paragraph offset 0 으로 이동한다 ([InsertNewPageAfter]
+     * / [SplitPageAtCursor] 전례와 동형 — Insert 시 새 페이지 첫 paragraph offset 0 관례).
+     *
+     * @throws IllegalStateException 승계 페이지를 찾을 수 없거나 그 페이지에 paragraph 가 없는
+     *         경우 — Page-First invariant (I-D2 / I-D4, [LayoutEngine.promote] 후행 조건) 상
+     *         도달 불가한 방어적 fail-loud.
+     */
+    private fun resolveDeletePagePermanentCursor(
+        prunedDocument: Document,
+        slotIndex: Int
+    ): Cursor {
+        if (slotIndex >= prunedDocument.pages.size) {
+            return resolveDocumentEndCursor(prunedDocument)
+                ?: error("DeletePage: document end unresolvable after removing last page")
+        }
+        val succeedingPage = prunedDocument.pages[slotIndex]
+        val succeedingPermanentPage = when (succeedingPage) {
+            is PermanentPage -> succeedingPage
+            is EphemeralPage -> prunedDocument.findParentPermanentPage(succeedingPage.id)
+                ?: error(
+                    "DeletePage: succeeding EphemeralPage ${succeedingPage.id.raw} is orphan " +
+                        "after removal (editor Spec §8.7)"
+                )
+        }
+        val firstParagraph = succeedingPermanentPage.flow.paragraphs.firstOrNull()
+            ?: error(
+                "DeletePage: succeeding PermanentPage ${succeedingPermanentPage.id.raw} has no " +
+                    "paragraphs (editor Spec §8.7)"
+            )
+        return Cursor(
+            pageId = succeedingPermanentPage.id,
+            paragraphId = firstParagraph.id,
+            charOffset = 0
+        )
+    }
+
+    // =================================================================================
+    // §8.7 (c) — DeletePage EphemeralPage 분기 (promotion 없는 owner flow 범위 삭제)
+    // =================================================================================
+
+    /**
+     * spec §8.7 (c) — 대상이 [EphemeralPage] 인 경우의 삭제 본문.
+     *
+     * D1(c) 의 "promotion 없이"는 최종 상태에 신규 [PermanentPage] 를 만들지 않는다는 결과
+     * 모델 규정이다. [target] 은 자체 paragraph 를 보유하지 않는 owner [PermanentPage] flow
+     * 의 파생 표시 슬라이스([EphemeralPage.flowRange] 기반)이므로, "삭제"의 실현은 owner
+     * flow 에서 해당 표시 범위의 콘텐츠를 삭제하고([deleteFlowCharRange]) 체인 재계산을 표준
+     * reflow([LayoutEngine.applyTextFlowChange] — Auto-Disposal + Auto-Creation)에 위임하는
+     * 것이다. [target] 을 [Document.pages] 에서 직접 제거하는 실현은 하지 않는다 — autoCreate
+     * 가 즉시 재생성하고 I-PP3/I-PP4 cover 가 깨진다.
+     *
+     * # 결과 flow 비지 않음 논증
+     *
+     * 자식 보유 페이지의 첫 자식 start 는 항상 `(0,0)` 초과(Auto-Creation 전제)이므로
+     * `target.flowRange` 의 start ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이
+     * 항상 잔존하고, [deleteFlowCharRange] 의 결과 paragraph 리스트가 비지 않는다 —
+     * 선행 break 소비 경로(그 helper 의 동명 절)에서도 소비 대상이 fit 선두 구간 안의
+     * paragraph 이므로 그 paragraph 자신이 잔존한다.
+     *
+     * # orphan fail-safe
+     *
+     * [Document.findParentPermanentPage] 가 null 이면 (I-D3 위반 — 유효한 Document 에서는
+     * 도달 불가한 방어적 분기) [ExecutionOutcome.NoOp] 으로 즉시 종료한다. reason 문자열은
+     * [executeDeletePage] 의 표시 페이지 해상 실패와 **구분되는 고유 문자열**이다 — 계측
+     * (ADR-0029 착지점)이 갈래를 판별할 수 있어야 한다.
+     *
+     * @throws DomainInvariantViolation 삭제 후 [DocumentValidator.validate] 위반 시.
+     */
+    private fun executeDeletePageEphemeral(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        target: EphemeralPage
+    ): EditorResult {
+        val owner = document.findParentPermanentPage(target.id)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("DeletePage owner unresolvable (orphan EphemeralPage)")
+            )
+
+        val deletion = deleteFlowCharRange(owner.flow.paragraphs, target.flowRange)
+
+        val updatedOwner = PermanentPage(
+            id = owner.id,
+            pageSettings = owner.pageSettings,
+            overlays = owner.overlays,
+            flow = TextFlow(paragraphs = deletion.newParagraphs),
+            ephemeralPageIds = owner.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, owner.id, updatedOwner)
+
+        val reflowedDocument = layoutEngine.applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(owner.id),
+            invalidatedParagraphIds = deletion.invalidatedParagraphIds
+        )
+
+        DocumentValidator.validate(reflowedDocument)
+
+        val joinPageId = layoutEngine.resolveCaretPosition(
+            document = reflowedDocument,
+            paragraphId = deletion.joinPoint.paragraphId,
+            charOffset = deletion.joinPoint.charOffset
+        )?.pageId
+            ?: error(
+                "DeletePage: join point ${deletion.joinPoint.paragraphId.raw}@" +
+                    "${deletion.joinPoint.charOffset} unresolvable after EphemeralPage " +
+                    "${target.id.raw} deletion (editor Spec §8.7)"
+            )
+        val newCursor = Cursor(
+            pageId = joinPageId,
+            paragraphId = deletion.joinPoint.paragraphId,
+            charOffset = deletion.joinPoint.charOffset
+        )
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [deleteFlowCharRange] 결과 — 삭제 후 paragraph 리스트 / 접합점 / Tier-1 캐시 무효화 대상.
+     *
+     * @property newParagraphs 삭제·접합 완료된 paragraph 리스트 (owner flow 전체 교체용).
+     * @property joinPoint 삭제 접합 지점 — [executeDeletePageEphemeral] 이 커서 착지에 사용한다.
+     * @property invalidatedParagraphIds runs 가 바뀐 단락 id 집합 — [LayoutEngine.applyTextFlowChange]
+     *   에 그대로 전달해야 Tier-1 `lineLayout` 캐시가 무효화된다. 생략(빈 집합)하면 옛
+     *   `LineLayout` 이 그대로 반환되어 autoCreate 의 fit 산출·렌더가 삭제 전 줄 구성을
+     *   사용하게 된다.
+     */
+    private data class DeleteFlowRangeResult(
+        val newParagraphs: List<Paragraph>,
+        val joinPoint: JoinPoint,
+        val invalidatedParagraphIds: Set<ParagraphId>
+    )
+
+    /**
+     * [deleteFlowCharRange] 접합 지점 — 삭제 후 커서가 착지할 paragraph / charOffset.
+     */
+    private data class JoinPoint(val paragraphId: ParagraphId, val charOffset: Int)
+
+    /**
+     * [paragraphs] 안에서 [range] (char-level `[start, end)`) 에 해당하는 콘텐츠를 삭제하고,
+     * 삭제 범위 앞뒤로 남은 잔여를 단일 paragraph 로 접합한다.
+     *
+     * # 조립
+     *
+     * [splitParagraphAtCharOffset] 을 시작 paragraph(`range.startParaIndex`)에
+     * `range.startCharInPara` 로, 끝 paragraph(`range.endParaIndex`)에 `range.endCharInPara`
+     * 로 각 1회 적용해 head 잔여(좌측 보존)와 tail 잔여(우측 보존)를 추출하고, 중간 paragraph
+     * 전량을 드롭한 뒤 head 잔여와 tail 잔여를 [mergeParagraphContent] 로 접합한다. 접합
+     * paragraph 의 id / format 은 head 의 값을 승계한다 (신규 run 수술 0 — 기성 helper
+     * 재사용, [splitParagraphAtCharOffset] 이 이미 leftPart 에서 원본 id 를 보존한다).
+     *
+     * # 경계 케이스 (spec §2.1.4 / 가드 T18)
+     *
+     * 1. `startCharInPara > 0 ∧ endCharInPara > 0` — 양측 mid-paragraph split.
+     * 2. `startCharInPara == 0` — head 잔여가 빈 runs (시작 paragraph 전체가 삭제 범위에 포함).
+     * 3. `endCharInPara == 0 ∧ endParaIndex < paragraphs.size` — 끝 경계 paragraph 전체가
+     *    tail 로 접합.
+     * 4. `endParaIndex == paragraphs.size` (flow 끝) — 접합 상대 없음, head 잔여만 남는다.
+     *
+     * `startParaIndex == endParaIndex` (단일 paragraph 안에서만 삭제 — 그 paragraph 가 단일
+     * 페이지에 fit 하지 못해 char range 로 slice 된 경우) 도 별도 분기 없이 위 조립으로
+     * 자연히 처리된다 — 두 split 이 동일 원본 paragraph 위에서 각각 독립 수행되기 때문이다.
+     *
+     * # 선행 paragraph break 소비 (케이스 4 ∧ `startCharInPara == 0`)
+     *
+     * 삭제 범위가 paragraph 경계에서 시작하면 그 경계 앞의 break 는 범위 밖이고, 범위 안의
+     * break 는 뒤쪽 경계에서 소비된다 — 케이스 1~3 은 뒤쪽 break 가 실재하므로 paragraph 수가
+     * 실제로 줄어든다. 그러나 케이스 4 는 flow 끝이라 소비할 뒤쪽 break 가 없어, 순수 문자열
+     * 의미론대로 처리하면 **빈 runs 의 잔여 paragraph 하나가 flow 말미에 남는다**. 빈
+     * paragraph 는 `LineBreaker` 가 높이 있는 빈 줄 1개로 처리하므로 (`AndroidLineBreaker`
+     * 의 빈 Paragraph 처리), 삭제 전 정확히 포화 상태였던 owner 는 그 빈 줄 때문에 다시
+     * 넘치고 Auto-Creation 이 [EphemeralPage] 를 즉시 재생성한다 — 페이지 수가 줄지 않고,
+     * 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 **영구히 지울 수 없는 페이지**가 된다
+     * (본 이슈가 수리하는 원 증상의 재생산).
+     *
+     * 따라서 이 조합에 한해 삭제 시작점을 선행 paragraph 의 끝으로 정규화해 **선행 break 를
+     * 대신 소비**한다 — `startParaIndex > 0` 일 때만 적용하며 (0 이면 flow 전체 삭제가 되어
+     * 결과 flow 가 비므로 방어적으로 기존 처리를 유지한다. 자식 보유 페이지의 첫 자식 start 는
+     * 항상 `(0,0)` 초과라 유효 Document 에서는 도달하지 않는다), 이때 head 잔여는 선행
+     * paragraph 자신(내용 무변경, id 보존)이고 접합점은 그 끝 offset 이다.
+     *
+     * # 캐시 무효화
+     *
+     * 삭제 효과는 항상 접합 paragraph(head 의 id 승계) 한 곳으로 수렴한다 — 그 앞의
+     * paragraph 들은 무변경, 그 뒤(중간 + 끝 경계 paragraph)는 리스트에서 완전히 제거되므로
+     * 무효화 대상이 아니다. 따라서 [DeleteFlowRangeResult.invalidatedParagraphIds] 는 항상
+     * 접합 paragraph id 단일 원소 집합이다 (선행 break 소비 경로에서는 그 paragraph 의 runs 가
+     * 실제로는 무변경이라 무효화가 무해한 보수적 evict 다).
+     *
+     * @param paragraphs owner [PermanentPage.flow] 의 paragraph 리스트.
+     * @param range 삭제 대상 char-level 범위 ([EphemeralPage.flowRange] 좌표계 — owner
+     *   paragraph 인덱스 기준).
+     * @return [DeleteFlowRangeResult].
+     */
+    private fun deleteFlowCharRange(
+        paragraphs: List<Paragraph>,
+        range: FlowRange
+    ): DeleteFlowRangeResult {
+        val atFlowEnd = range.endParaIndex == paragraphs.size
+        val consumePrecedingBreak =
+            atFlowEnd && range.startCharInPara == 0 && range.startParaIndex > 0
+
+        val startParaIndex =
+            if (consumePrecedingBreak) range.startParaIndex - 1 else range.startParaIndex
+        val startCharInPara =
+            if (consumePrecedingBreak) {
+                paragraphs[startParaIndex].runs.sumOf { it.text.length }
+            } else {
+                range.startCharInPara
+            }
+
+        val startParagraph = paragraphs[startParaIndex]
+        val (headRemainder, _) = splitParagraphAtCharOffset(startParagraph, startCharInPara)
+
+        val joined: Paragraph
+        val newParagraphs: List<Paragraph>
+        if (atFlowEnd) {
+            // 케이스 4 — flow 끝. 접합 상대 없음, 중간~끝 paragraph 전량 드롭.
+            joined = headRemainder
+            newParagraphs = paragraphs.subList(0, startParaIndex) + joined
+        } else {
+            val endParagraph = paragraphs[range.endParaIndex]
+            val (_, tailRemainder) = splitParagraphAtCharOffset(endParagraph, range.endCharInPara)
+            joined = mergeParagraphContent(headRemainder, tailRemainder)
+            newParagraphs = paragraphs.subList(0, startParaIndex) +
+                joined +
+                paragraphs.subList(range.endParaIndex + 1, paragraphs.size)
+        }
+
+        return DeleteFlowRangeResult(
+            newParagraphs = newParagraphs,
+            joinPoint = JoinPoint(paragraphId = joined.id, charOffset = startCharInPara),
+            invalidatedParagraphIds = setOf(joined.id)
+        )
+    }
+
+    // =================================================================================
     // helper — Document / PermanentPage / Paragraph 의 immutable copy-on-write.
     // =================================================================================
 
@@ -2853,6 +3325,11 @@ class EditorEngineImpl(
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
      * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
      * [ExecutionOutcome.NoOp] 반환.
+     *
+     * `NoOp.reason` 은 갈래별로 구분된다 — [CursorTarget.Coordinate] 는
+     * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON], 그 외 갈래([CursorTarget.Direction] 의
+     * 미지원 조합 등)는 [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]. 관측 계층이 저빈도 Coordinate
+     * 갈래만 채록하고 방향키 반복 조작의 고빈도 NoOp 은 배제할 수 있게 하기 위한 구분이다.
      */
     private fun executeMoveCursor(
         document: Document,
@@ -2863,7 +3340,13 @@ class EditorEngineImpl(
             document = document,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            outcome = ExecutionOutcome.NoOp("MoveCursor target unresolvable")
+            outcome = ExecutionOutcome.NoOp(
+                if (target is CursorTarget.Coordinate) {
+                    MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+                } else {
+                    MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
+                }
+            )
         )
         return EditorResult(
             document = document,
