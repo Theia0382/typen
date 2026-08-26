@@ -43,10 +43,16 @@ val PromotionFailureException.invariantIdOrNull: String?
 /**
  * 페이지 나누기 (Split) 실패 예외 — LayoutEngine spec v0.3 §8.3 의 atomic transaction 위반 시 throw.
  *
+ * 발생원은 둘이다 — (1) `com.starpiece.docunote.domain.layout.LayoutEngine.split` atomic
+ * transaction 자체의 위반, (2) Editor 진입부의 재해석 최종 국면(`cursor.paragraphId` 가
+ * Document 안에 없는 경우, ADR-0031) — 후자는 그 호출 전에
+ * `com.starpiece.docunote.domain.editor.EditorEngineImpl` 이 직접 생성한다.
+ *
  * 발생 조건 예시:
  * - splitParaIndex 가 PermanentPage.flow.paragraphs 범위 밖
  * - splitOriginPageId 가 PermanentPage 의 자식 EphemeralPage chain 에 없음
  * - cursorCharOffset 이 splitParaIndex paragraph 의 길이 초과
+ * - Editor 진입 재해석 실패 — cursor.paragraphId 가 문서에 부재 (stale cursor, ADR-0031)
  *
  * @param message 실패 사유
  * @param cause 원인 예외 (선택)

@@ -4,6 +4,8 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
+import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -183,10 +185,11 @@ class EditorEngineImplSplitPageTest {
     // =================================================================================
 
     /**
-     * cursor.pageId 가 EphemeralPage 인 경우, executeSplitPageAtCursor 는 부모 PermanentPage
-     * 로 자동 resolve 하여 LayoutEngine.split 의 permanentPageId 인자가 부모 PermanentPage 의
-     * PageId 가 되어야 한다 (D4 = C 정합). splitOriginPageId 는 원본 cursor.pageId
-     * (EphemeralPage 의 PageId) 가 그대로 전달.
+     * cursor.pageId 가 EphemeralPage 인 경우, executeSplitPageAtCursor 는 anchor(paragraph 소유
+     * PermanentPage)를 `Document.findOwningPermanentPage` 로 재해석하여 LayoutEngine.split 의
+     * permanentPageId 인자가 부모 PermanentPage 의 PageId 가 되어야 한다. splitOriginPageId 는
+     * `resolveCaretPosition` 권위 산출값이어야 한다 — 본 leg 는 stub 이 그 산출값을 자식
+     * EphemeralPage 로 각인해 "권위 재해석이 자식 페이지를 지목한다" 는 의도를 검증한다.
      */
     @Test
     fun `splitPageAtCursor with EphemeralPage cursor should resolve to parent PermanentPage`() {
@@ -200,6 +203,12 @@ class EditorEngineImplSplitPageTest {
             charOffset = 0
         )
         val selection = Selection.collapsed(cursor)
+        // resolveCaretPosition 권위 산출 — 실제 표시 페이지는 자식 EphemeralPage 라는 각인.
+        stubLayoutEngine.stubCaretPosition = CaretPosition(
+            pageId = scenario.ephemeralPageId,
+            rect = RectEMU(left = 0L, top = 0L, right = 1_000L, bottom = 1_000L),
+            baselineOffsetEmu = 800L
+        )
 
         val result = engine.execute(
             document = scenario.document,
@@ -211,9 +220,9 @@ class EditorEngineImplSplitPageTest {
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals(1, stubLayoutEngine.splitCalls.size)
         val splitCall = stubLayoutEngine.splitCalls.single()
-        // permanentPageId 는 부모 PermanentPage (D4 = C 정합).
+        // permanentPageId 는 부모 PermanentPage — paragraph 소유권 재해석 (D1=B 정합).
         assertEquals(scenario.parentPermanentPageId, splitCall.permanentPageId)
-        // splitOriginPageId 는 원본 cursor.pageId (EphemeralPage 의 PageId) 그대로 전달.
+        // splitOriginPageId 는 resolveCaretPosition 권위 산출값(자식 EphemeralPage) 이어야 한다.
         assertEquals(scenario.ephemeralPageId, splitCall.splitOriginPageId)
         // splitParaIndex == 1 (paragraph index 그대로 — paragraph 시작 cursor).
         assertEquals(1, splitCall.splitParaIndex)
@@ -424,5 +433,55 @@ class EditorEngineImplSplitPageTest {
         )
         assertEquals(result.cursor, result.selection.anchor)
         assertEquals(result.cursor, result.selection.focus)
+    }
+
+    // =================================================================================
+    // S-10 — stub 축 판별: splitOriginPageId 는 resolveCaretPosition 권위 산출값이어야
+    //        하며 cursor.pageId 를 그대로 전달해서는 안 된다.
+    // =================================================================================
+
+    /**
+     * cursor.pageId 는 parent PermanentPage 를 가리키지만, [StubLayoutEngine.stubCaretPosition]
+     * 은 그 paragraph 의 실제 표시 페이지가 자식 EphemeralPage 임을 다른 리터럴로 각인한다.
+     * `LayoutEngine.split` 의 splitOriginPageId 인자는 그 권위 산출값(자식 EphemeralPage id)
+     * 이어야 하며, cursor.pageId(parent) 를 그대로 전달해서는 안 된다.
+     */
+    @Test
+    fun `splitPageAtCursor S-10 splitOriginPageId must come from resolveCaretPosition authority not cursor pageId`() {
+        val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
+        // cursor.pageId 는 parent PermanentPage — 실제 표시 페이지(자식)와 다른 리터럴이어야
+        //   판별력이 성립한다.
+        val cursor = Cursor(
+            pageId = scenario.parentPermanentPageId,
+            paragraphId = scenario.paragraphIds[1],
+            charOffset = 0
+        )
+        val selection = Selection.collapsed(cursor)
+        // 권위 산출 — 실제 표시 페이지는 자식 EphemeralPage 라는 시뮬레이션.
+        stubLayoutEngine.stubCaretPosition = CaretPosition(
+            pageId = scenario.ephemeralPageId,
+            rect = RectEMU(left = 0L, top = 0L, right = 1_000L, bottom = 1_000L),
+            baselineOffsetEmu = 800L
+        )
+
+        engine.execute(
+            document = scenario.document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.SplitPageAtCursor
+        )
+
+        assertEquals(1, stubLayoutEngine.splitCalls.size)
+        val splitCall = stubLayoutEngine.splitCalls.single()
+        assertEquals(
+            "permanentPageId 는 paragraph 소유 PermanentPage(anchor) 여야 한다",
+            scenario.parentPermanentPageId, splitCall.permanentPageId
+        )
+        assertEquals(
+            "splitOriginPageId 는 resolveCaretPosition 권위 산출값(자식 EphemeralPage) 이어야 " +
+                "한다 — cursor.pageId(parent) 를 그대로 신뢰하지 않는다",
+            scenario.ephemeralPageId, splitCall.splitOriginPageId
+        )
+        assertNotEquals(scenario.parentPermanentPageId, splitCall.splitOriginPageId)
     }
 }
