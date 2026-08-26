@@ -53,6 +53,8 @@ import org.junit.Assert.assertThrows
  * | 13 | atomic 보장 — 실패 시 외부 Document 영향 0 | catch 후 원래 Document 인스턴스 보존 |
  * | 14 | staged Document 의 DocumentValidator 검증 통과 | promote 산출 Document 가 전 불변식 통과 |
  * | 15 | cascading reflow 호출 범위 | promotedPermanent 에 대해서만 재유도 (UDQ-3) |
+ * | 16 | `newOverlay = null` 격상 (overlay 선택화) | promoted.overlays 빈 / I-FP3 id 승계 /
+ *      부모 chain 절단 / precedingChild flowRange 재정렬 |
  *
  * # 본 영역 외
  *
@@ -779,5 +781,74 @@ class LayoutEngineImplPromoteTest {
         assertThat(resultDocument.pages.filter { it.id == ephemeralId }).hasSize(1)
         // ephemeralId 위치는 PermanentPage 로 변환됨 (I-FP3)
         assertThat(resultDocument.pages.first { it.id == ephemeralId }).isInstanceOf(PermanentPage::class.java)
+    }
+
+    // =============================================================
+    // Test 16 — newOverlay = null (overlay 선택화, DOCUNOTE-256 D1(b) 재사용 형태)
+    // =============================================================
+
+    /**
+     * `newOverlay` nullable 화 이후 null 인자로 호출한 격상 — overlay 트리거 없이 순수 구조
+     * 격상만 요구하는 호출(DeletePage 의 자식 승계 경로가 재사용할 형태)을 단위 검증한다.
+     * Case B start side split fixture 를 재사용해 precedingChild flowRange 재정렬까지 함께
+     * 검증한다 (split 이 없는 Case A 는 재정렬 로직 자체가 진입하지 않으므로 부적합).
+     */
+    @Test
+    fun `Promotion with null newOverlay leaves promoted overlays empty and recalibrates preceding child`() {
+        val engine = newEngine()
+        // paragraphs: ["P0", "Hello"] — precedingChild (0,0,1,2) cover "P0" + "He"
+        // ephemeralFlowRange: (1, 2) ~ (2, 0) → "llo" 추출 (격상 대상)
+        val parentParagraphs = listOf(
+            paragraphWith("P0"),
+            paragraphWith("Hello")
+        )
+        val precedingChildId = PageId.generate()
+        val ephemeralId = PageId.generate()
+        val parent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(parentParagraphs),
+            ephemeralPageIds = listOf(precedingChildId, ephemeralId)
+        )
+        val precedingChild = EphemeralPage(
+            id = precedingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 1, 2)
+        )
+        val ephemeral = EphemeralPage(
+            id = ephemeralId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 1, startCharInPara = 2,
+                endParaIndex = 2, endCharInPara = 0
+            )
+        )
+        val originalDocument = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, precedingChild, ephemeral),
+            metadata = null
+        )
+
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay = null)
+
+        // promoted.overlays 빈 — newOverlay 부재가 그대로 반영됨 (listOfNotNull(null) == emptyList).
+        val promotedPermanent = resultDocument.pages.first { it.id == ephemeralId } as PermanentPage
+        assertThat(promotedPermanent.overlays).isEmpty()
+
+        // I-FP3 — PageId 승계 (인스턴스는 PermanentPage 로 전환).
+        assertThat(promotedPermanent.id).isEqualTo(ephemeralId)
+
+        // 부모 chain 절단 — 격상 대상은 더 이상 부모의 ephemeralPageIds 에 없다.
+        val updatedParent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
+        assertThat(updatedParent.ephemeralPageIds).doesNotContain(ephemeralId)
+        assertThat(updatedParent.ephemeralPageIds).containsExactly(precedingChildId)
+
+        // precedingChild flowRange 재정렬 — split 으로 새 "He" paragraph(길이 2) 가 endCharInPara(2)
+        // 와 정확히 일치하므로 경계 정렬 정규화 (1,2) → (2,0) 이 일어난다 (recalibrateChildFlowRange).
+        val recalibratedPrecedingChild = resultDocument.pages.first { it.id == precedingChildId } as EphemeralPage
+        assertThat(recalibratedPrecedingChild.flowRange).isEqualTo(FlowRange(0, 0, 2, 0))
     }
 }

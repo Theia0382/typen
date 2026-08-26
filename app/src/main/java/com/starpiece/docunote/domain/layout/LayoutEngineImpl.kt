@@ -1594,7 +1594,9 @@ class LayoutEngineImpl(
      *
      * 사용자 액션 (예: EphemeralPage 영역에 손글씨 추가, 도형 삽입, 이미지 삽입) 으로 식별되는
      * `ephemeralPageId` 의 EphemeralPage 를 PermanentPage 로 격상한다. 격상 트리거가 된 새
-     * overlay element ([newOverlay]) 는 격상 후 새 PermanentPage 의 `overlays` 에 포함된다.
+     * overlay element ([newOverlay]) 가 있으면 격상 후 새 PermanentPage 의 `overlays` 에
+     * 포함된다 — [newOverlay] 는 선택 인자로, null 이면 overlay 없이 순수 구조 격상만 수행한다
+     * (예: PermanentPage 삭제 시 EphemeralPage 자식을 승계시키는 경로).
      * **PageId 는 그대로 승계** 된다 (I-FP3, Domain Model Spec §5) — 외부 참조 (커서 / 선택 / Overlay
      * 캐시 등) 의 PageId 기반 안정성 보장.
      *
@@ -1611,9 +1613,10 @@ class LayoutEngineImpl(
      *    이관한다 ([translateFollowingChildrenToPromoted] 호출 — 격상 대상의 `startParaIndex`
      *    만큼 좌측 평행 이동 + 같은 문단에서 시작할 때의 char 원점 보정).
      * 3. **Step 3** — 새 PermanentPage `promotedPermanent` 생성 (PageId 승계 — I-FP3 /
-     *    PageSettings deep copy / overlays = `ephemeralPage.overlays + newOverlay` —
+     *    PageSettings deep copy / overlays = `ephemeralPage.overlays + listOfNotNull(newOverlay)` —
      *    EphemeralPage 의 overlays 는 I-EP1 에 의해 항상 빈 list 이지만, 일관성을 위해
-     *    `+ newOverlay` 패턴 채택).
+     *    `+` 패턴 채택. [newOverlay] 가 null 이면 `listOfNotNull` 이 빈 list 를 산출해
+     *    promoted PermanentPage 의 overlays 도 빈 채로 남는다).
      * 4. **Step 4** — 부모 PermanentPage 갱신 (`updatedParentPermanent`) — `flow.paragraphs`
      *    는 `paragraphsForUpdatedPermanent` 로 교체, `ephemeralPageIds` 는 격상 대상 직전까지의
      *    자식들만 보유 (자식 chain 절단 — followingChildren 은 `promotedPermanent` 로 이동).
@@ -1656,8 +1659,9 @@ class LayoutEngineImpl(
      *
      * @param document 격상 대상 EphemeralPage 가 속한 Document.
      * @param ephemeralPageId 격상 대상 EphemeralPage 의 PageId.
-     * @param newOverlay 격상 트리거가 된 새 overlay element. 격상 후 새 PermanentPage 의
-     *                   `overlays` 에 포함된다.
+     * @param newOverlay 격상 트리거가 된 새 overlay element. non-null 이면 격상 후 새
+     *                   PermanentPage 의 `overlays` 에 포함된다. null 이면 overlay 없이 순수
+     *                   구조 격상만 수행 — promoted PermanentPage 의 overlays 는 빈 채로 남는다.
      * @return 격상 + cascading reflow 후의 새 Document (immutable copy-on-write).
      * @throws PromotionFailureException atomic transaction 실패 시 (Pre-condition / staged build /
      *                                   검증 위반 — cause exception 첨부).
@@ -1666,7 +1670,7 @@ class LayoutEngineImpl(
     override fun promote(
         document: Document,
         ephemeralPageId: PageId,
-        newOverlay: PageElement
+        newOverlay: PageElement?
     ): Document {
         // === Pre-condition 검증 (PromotionFailureException throw) ===
         val ephemeralPage = document.pages.firstOrNull { it.id == ephemeralPageId }
@@ -1753,7 +1757,7 @@ class LayoutEngineImpl(
             val promotedPermanent = PermanentPage(
                 id = ephemeralPage.id,                                        // I-FP3 PageId 승계
                 pageSettings = ephemeralPage.pageSettings.copy(),             // deep copy
-                overlays = ephemeralPage.overlays + newOverlay,               // I-EP1 정합 (빈 list + new)
+                overlays = ephemeralPage.overlays + listOfNotNull(newOverlay), // I-EP1 정합 (빈 list + new)
                 flow = TextFlow(extractedParagraphs),
                 ephemeralPageIds = promotedChildren.map { it.id }             // 후행 형제 동반 이관 (seed)
             )

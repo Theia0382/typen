@@ -205,6 +205,10 @@ interface LayoutEngine {
      * 보유하며, 본 default body 는 위 정책 #2 의 mutation operation 에 해당하므로 silent
      * no-op 회피를 위해 `error` throw.
      *
+     * `newOverlay` 는 선택 인자다 — overlay element 를 트리거로 한 격상(손글씨/도형/이미지
+     * 삽입)뿐 아니라, overlay 없이 순수 구조 조작으로 격상만을 요구하는 호출(예: PermanentPage
+     * 삭제 시 EphemeralPage 자식을 승계시키는 경로)도 같은 atomic transaction 으로 처리한다.
+     *
      * @throws PromotionFailureException atomic transaction 실패 시 (override 본문 정합).
      * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
      */
@@ -212,7 +216,7 @@ interface LayoutEngine {
     fun promote(
         document: Document,
         ephemeralPageId: PageId,
-        newOverlay: PageElement
+        newOverlay: PageElement?
     ): Document = error(
         "LayoutEngine.promote default body invoked — LayoutEngineImpl override required " +
             "(mutation no-op 회피)."
