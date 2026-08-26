@@ -122,7 +122,10 @@ interface LayoutEngine {
      * @param document 입력 문서
      * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set
      * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
-     *                                (default: empty — 전체 PermanentPage 의 모든 paragraph 무효화)
+     *                                (default: empty — 무효화 없음. [LayoutEngineImpl] 은 이
+     *                                set 이 비어있으면 Tier 1 evict 를 0 회 수행하므로, 내용이
+     *                                바뀐 paragraph 를 호출자가 명시해야 그 paragraph 의 stale
+     *                                [ParagraphLineLayout] 이 캐시에서 제거된다)
      * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
      */
     fun applyTextFlowChange(
@@ -182,7 +185,10 @@ interface LayoutEngine {
     //
     // 2. **fallback policy** (null-or-error 정책):
     //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
-    //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null).
+    //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null — `hitTestText` production
+    //      override 는 contentArea 안이면 라인 아래 clamp 로 non-null 을 반환하므로, 이 null
+    //      은 default body 및 contentArea 밖에 한정된다. 상세는 [LayoutEngineImpl.hitTestText]
+    //      KDoc "라인 아래 clamp" 참조).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
     //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
     //    - **non-null Document return → `error()` throw** : `promote` / `split` / `merge` (mutation
@@ -326,12 +332,15 @@ interface LayoutEngine {
      * # override 정합
      *
      * - [LayoutEngineImpl.hitTestText] : production 본문 (PermanentPage / EphemeralPage 분기 +
-     *   contentArea bounds 검사 + paragraph 순회 + line / segment / charOffset 산출).
+     *   contentArea bounds 검사 + paragraph 순회 + line / segment / charOffset 산출 + contentArea
+     *   안 miss 시 마지막 표시 line 으로의 Y clamp — 상세는 그 KDoc "라인 아래 clamp" 참조).
      * - [com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement] / [com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker]
      *   기반 Domain 단위 테스트 (`LayoutEngineImplHitTestTest.kt`) 가 본문 정합 검증.
      *
      * @return hit 한 텍스트 위치의 [TextHitResult], 또는 null (default body / Page 미발견 /
-     *         contentArea 밖 / paragraph 어디에도 hit 없음 / EphemeralPage orphan).
+     *         contentArea 밖 / EphemeralPage orphan). contentArea 안이지만 어떤 paragraph line
+     *         에도 hit 하지 못한 경우, production override 는 마지막 표시 line 으로 clamp 해
+     *         non-null 을 반환한다 — null 이 아니다.
      */
     fun hitTestText(
         document: Document,

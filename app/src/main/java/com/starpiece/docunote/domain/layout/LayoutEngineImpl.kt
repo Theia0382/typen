@@ -3450,10 +3450,28 @@ class LayoutEngineImpl(
      * 2. contentArea 산출 + bounds 검사 (out-of-bounds → null)
      * 3. PermanentPage / EphemeralPage 분기 → HitTestSlice 결정
      *    (paragraphs 슬라이스 + paraIndexBase + startCharInFirstPara + endCharInLastPara)
-     * 4. paragraphs 순회 + 누적 Y 합산 + Y hit 검출 (paragraph-level)
+     * 4. paragraphs 순회 + 누적 Y 합산 + Y hit 검출 (paragraph-level, 순회하며 마지막
+     *    paragraph 의 line/paragraph 정보를 캡처)
      * 5. hit 한 paragraph 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출)
-     * 6. TextHitResult 반환. paragraph 어디에도 hit 없음 → null
+     * 6. TextHitResult 반환. paragraph 어디에도 hit 없음 → 순회에서 캡처한 마지막 표시
+     *    line 으로 Y 를 clamp 해 hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조).
+     *    슬라이스가 비어 캡처 자체가 없으면(현행 생성 경로상 불가) null.
      * ```
+     *
+     * # 라인 아래 clamp (DOCUNOTE-256 — contentArea 전역 적용)
+     *
+     * contentArea 안이지만 어떤 paragraph line 에도 hit 하지 못한 경우(순회가 자연
+     * 종료된 경우), X 는 그대로 두고 Y 만 슬라이스의 **마지막 표시 line** 으로 clamp 하여
+     * hit 을 성립시킨다 — 일반 워드프로세서 관례(문서 하단 여백 클릭 = 마지막 줄 끝
+     * 커서)와 일치한다. 순회 loop 가 마지막 iteration 의 `lineLayout` / `paragraph` /
+     * `paraIndexBase + indexInSlice` / `lineRangeStart` / `lineRangeEnd` /
+     * `paragraphPartialHeight` 를 loop 밖 변수로 캡처해두고, clamp 시
+     * `yInParagraph = paragraphPartialHeight - 1` (그 paragraph 의 viewport 부분 마지막
+     * Y) 로 [hitTestInLineLayout] 을 재호출한다. 캡처된 `lineRangeStart`/`lineRangeEnd` 가
+     * EphemeralPage 슬라이스의 가시 범위를 이미 상한하므로, clamp 결과는 "마지막 가시
+     * line 을 같은 X 로 직접 탭한 결과"와 정의상 동일하다 — 새 offset 의미론을 도입하지
+     * 않는다. margin 안 hit(contentArea 밖)은 bounds 검사(2단계)에서 이미 null 로
+     * 걸러지므로 이 clamp 의 영향을 받지 않는다(margin 무반응 정책 불변).
      *
      * # PermanentPage / EphemeralPage 분기 (spec §11.1 의사코드)
      *
@@ -3491,8 +3509,11 @@ class LayoutEngineImpl(
      * @param document hit test 대상 Document
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
      * @param pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)` 기준)
-     * @return hit 한 텍스트 위치의 [TextHitResult] 또는 null (Page 미발견 / contentArea 밖 /
-     *         paragraph 어디에도 hit 없음 / EphemeralPage orphan 케이스)
+     * @return hit 한 텍스트 위치의 [TextHitResult]. contentArea 밖(margin 등) / Page 미발견 /
+     *         EphemeralPage orphan 케이스는 null. contentArea 안이지만 어떤 paragraph line 에도
+     *         hit 하지 못한 경우는 마지막 표시 line 으로 clamp 되어 non-null 반환("라인 아래
+     *         clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가 없는 경우(현행 생성 경로상
+     *         불가)만 예외적으로 null.
      */
     override fun hitTestText(
         document: Document,
@@ -3560,6 +3581,14 @@ class LayoutEngineImpl(
         // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
         var accumulatedY = 0L
+        // 라인 아래 clamp(§ KDoc "라인 아래 clamp") 를 위한 loop 밖 캡처 — 순회가 hit 없이
+        // 자연 종료되면 마지막 iteration 의 이 값들로 마지막 표시 line 을 재구성한다.
+        var capturedLineLayout: ParagraphLineLayout? = null
+        var capturedParagraph: Paragraph? = null
+        var capturedParagraphIndex = 0
+        var capturedLineRangeStart = 0
+        var capturedLineRangeEnd = 0
+        var capturedParagraphPartialHeight = 0L
         for ((indexInSlice, paragraph) in slice.paragraphs.withIndex()) {
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
             val fmt = paragraph.format
@@ -3611,10 +3640,35 @@ class LayoutEngineImpl(
                     lineRangeEnd = lineRangeEnd
                 )
             }
+            // 이 paragraph 는 hit 없음 — 라인 아래 clamp 를 위해 캡처 갱신(마지막 iteration
+            // 의 값이 최종 캡처로 남는다).
+            capturedLineLayout = lineLayout
+            capturedParagraph = paragraph
+            capturedParagraphIndex = slice.paraIndexBase + indexInSlice
+            capturedLineRangeStart = lineRangeStart
+            capturedLineRangeEnd = lineRangeEnd
+            capturedParagraphPartialHeight = paragraphPartialHeight
             accumulatedY += paragraphPartialHeight + fmt.spaceAfter
         }
 
-        // contentArea 안이지만 paragraph 어디에도 hit 없음
+        // contentArea 안이지만 paragraph 어디에도 hit 없음 — 마지막 표시 line 으로 Y 를
+        // clamp 해 hit 을 성립시킨다(UDQ-1=B, contentArea 전역 적용 — KDoc "라인 아래 clamp").
+        // X 는 그대로(xInContent) 두고 Y 만 그 paragraph 의 viewport 부분 마지막 지점으로
+        // clamp — 일반 워드프로세서 관례(문서 하단 클릭 = 마지막 줄 끝 커서).
+        val finalLineLayout = capturedLineLayout
+        val finalParagraph = capturedParagraph
+        if (finalLineLayout != null && finalParagraph != null) {
+            return hitTestInLineLayout(
+                lineLayout = finalLineLayout,
+                xInContent = xInContent,
+                yInParagraph = (capturedParagraphPartialHeight - 1).coerceAtLeast(0),
+                paragraph = finalParagraph,
+                paragraphIndex = capturedParagraphIndex,
+                lineRangeStart = capturedLineRangeStart,
+                lineRangeEnd = capturedLineRangeEnd
+            )
+        }
+        // 캡처 자체가 없음 — 슬라이스가 비어있는 경우(현행 생성 경로상 도달 불가, 방어).
         return null
     }
 
