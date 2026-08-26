@@ -27,9 +27,10 @@ import org.junit.Test
  *
  * `[LayoutEngineV2Fixtures.overflowDocument]` 를 [LayoutEngineImpl.layoutDocument] 로
  * 분산시킨 뒤 첫 자식 [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 대상으로
- * [EditorCommand.AddOverlay] 를 dispatch 한다. 격상 후에도 부모 [PermanentPage.ephemeralPageIds]
- * 에 둘째 자식이 잔존함을 명시 단언해, "2 페이지 시나리오로의 무음 퇴화"(격상 성공처럼 보이지만
- * 실은 자식이 1 개뿐인 fixture 로 우연히 통과하는 상태)를 차단한다.
+ * [EditorCommand.AddOverlay] 를 dispatch 한다. 격상은 격상 대상 이후 형제(둘째 자식)를 promoted
+ * 로 동반 이관한다 — 둘째 자식이 id 안정으로 promoted 의 자식이 됨을 명시 단언해, "2 페이지
+ * 시나리오로의 무음 퇴화"(격상 성공처럼 보이지만 실은 자식이 1 개뿐인 fixture 로 우연히 통과하는
+ * 상태)를 차단한다.
  */
 class EditorEngineAddOverlayPromotionChainTest {
 
@@ -90,13 +91,18 @@ class EditorEngineAddOverlayPromotionChainTest {
         assertThat(promotedPage).isInstanceOf(PermanentPage::class.java)
         assertThat((promotedPage as PermanentPage).overlays.map { it.id }).contains(newOverlay.id)
 
-        // 단언 4 — 격상 후 부모 잔존 자식 >= 1: 둘째 자식이 그대로 남아 있어야 한다
-        // (2 페이지 시나리오로의 무음 퇴화 차단 — D5 확정 문면의 명시 단언).
-        // 격상된 첫 자식은 부모 자식 목록에서 이탈해야 한다 — 검증기(단언 5)가 간접 보증하던
-        // 속성을 명시 오라클로 승격한다.
+        // 단언 4 — 둘째 자식은 promoted 로 동반 이관되어 id 안정으로 생존한다 (2 페이지
+        // 시나리오로의 무음 퇴화 차단 — 이관 자식 ≥ 1 + id 승계를 한 단언으로 봉인). 부모는
+        // 자식을 모두 잃는다 — 격상 대상과 후행 형제 모두 promoted 로 이관되기 때문이다.
         val parentAfter = result.document.pages.first { it.id == pageId } as PermanentPage
-        assertThat(parentAfter.ephemeralPageIds).contains(secondChildId)
-        assertThat(parentAfter.ephemeralPageIds).doesNotContain(firstChildId)
+        assertThat(parentAfter.ephemeralPageIds).isEmpty()
+        val promotedAfter = result.document.pages.first { it.id == firstChildId } as PermanentPage
+        assertThat(promotedAfter.ephemeralPageIds).containsExactly(secondChildId)
+
+        // 단언 4-1 — 격상 완료: promoted 가 원 시각 슬롯을 유지한다 (슬롯 인덱스 리터럴 대조 —
+        // 격상 전 첫 자식의 인덱스와 격상 후 promoted 의 인덱스가 동일).
+        assertThat(result.document.pages.indexOfFirst { it.id == firstChildId })
+            .isEqualTo(overflowed.pages.indexOfFirst { it.id == firstChildId })
 
         // 단언 5 — 결과 Document 는 DocumentValidator 를 통과한다.
         DocumentValidator.validate(result.document)
