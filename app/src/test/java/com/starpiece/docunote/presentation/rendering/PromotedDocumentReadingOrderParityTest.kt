@@ -132,17 +132,18 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
         )
     }
 
-    @Test
-    fun `promoted document renders parent, promoted, and following child in original reading order with monotonically increasing leading paragraphs`() {
-        val document = promotedDocument()
+    /**
+     * `Document.pages` 를 시각 순서 그대로 순회 렌더하고, 페이지별 밴드의 paragraph 텍스트
+     * 시퀀스를 반환한다. 페이지마다 recorded call 을 비워 밴드를 분리한다 (전체 렌더 호출
+     * 시퀀스는 이 순회 자체가 이미 인코딩한다).
+     */
+    private fun renderBands(document: Document): List<List<String>> {
         val canvas = mockk<Canvas>(relaxed = true)
         val mediaContext = makeMediaContext()
         document.pages.filterIsInstance<PermanentPage>().forEach { permanent ->
             permanent.flow.paragraphs.forEach { stubLineLayout(it) }
         }
 
-        // document.pages 를 시각 순서 그대로 순회 렌더 — 페이지별로 recorded call 을 비워
-        // 밴드를 분리한다 (전체 렌더 호출 시퀀스는 이 순회 자체가 이미 인코딩한다).
         val renderedBands = mutableListOf<List<String>>()
         for (page in document.pages) {
             clearMocks(textRenderer, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
@@ -159,17 +160,29 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
             }
             renderedBands += captured.map { it.runs.first().text }
         }
+        return renderedBands
+    }
 
+    @Test
+    fun `promoted document renders parent, promoted, and following child in original reading order`() {
         // 밴드별 paragraph 텍스트 리터럴 시퀀스 — 부모(머리) → promoted(가운데, 꼬리까지 흡수) →
         // 후행 자식(promoted 로 동반 이관, 꼬리 슬라이스) 순서.
-        assertThat(renderedBands).containsExactly(
+        assertThat(renderBands(promotedDocument())).containsExactly(
             listOf("P1", "P2", "P3", "P4"),
             listOf("P5", "P6", "P7", "P8", "P9", "P10"),
             listOf("P9", "P10")
         ).inOrder()
+    }
 
-        // 밴드 선두 문단 단조 증가 — clip 과 무관하게 읽기 순서를 인코딩하는 실질 근거
-        // (시퀀스 단언만으로는 "가시 순서" 주장을 초과하므로 이 항이 AC-2-1 판정의 핵심).
-        assertThat(renderedBands.map { it.first() }).containsExactly("P1", "P5", "P9").inOrder()
+    /**
+     * 밴드 선두 문단 단조 증가 — clip 과 무관하게 읽기 순서를 인코딩하는 실질 근거이며 AC-2-1
+     * 판정의 핵심 항이다. 시퀀스 단언과 **별도 `@Test`** 로 둔다 — 한 메서드 안에 두면 앞선
+     * 시퀀스 단언의 실패로 short-circuit 되어 이 항의 판별력이 독립적으로 실측되지 않는다.
+     */
+    @Test
+    fun `rendered band leading paragraphs increase monotonically across the promoted document`() {
+        assertThat(renderBands(promotedDocument()).map { it.first() })
+            .containsExactly("P1", "P5", "P9")
+            .inOrder()
     }
 }

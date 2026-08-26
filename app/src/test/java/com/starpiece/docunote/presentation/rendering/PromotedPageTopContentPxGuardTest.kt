@@ -25,13 +25,12 @@ import org.junit.Test
  *
  * # 오라클 규율 — 누적 산식 재유도 금지
  *
- * 기대값은 [LayoutEngineV2Fixtures.overflowDocument] 의 고정 파라미터
- * (`smallPageSettings(heightEmu = 200_000L)`, 균일 pageSettings — I-EP2 부모 사본)로부터
- * "promoted 앞에 놓인 page 수 × page height" 를 [CoordinateSystem.emuToPixel] 단일 primitive
- * 호출로 산출한 상수다. [ViewportManagerImpl.pageTopContentPx] 가 내부에서 위임하는 private
- * 누적 loop(`cumulativeTopPxBefore`)는 파생 소비자이므로 테스트 안에서 그 loop 를 재구현하지
- * 않는다 — 여기서는 promoted 페이지 앞에 놓인 page 가 정확히 1 개(parent)라는 리터럴
- * 사실만으로 단일 곱셈을 구성한다.
+ * 기대값은 프로덕션 코드를 한 줄도 재호출하지 않는 **리터럴 상수** 다 — [LayoutEngineV2Fixtures.overflowDocument]
+ * 의 고정 파라미터(`smallPageSettings(heightEmu = 200_000L)`, 균일 pageSettings — I-EP2 부모
+ * 사본)와 "promoted 앞에 놓인 page 가 정확히 1 개(parent)" 라는 슬롯 보존 사실로부터 손으로
+ * 계산한 값(200,000 EMU ÷ 914,400 × 160 dpi = 34.995625 px)이다. 프로덕션이 쓰는 변환
+ * primitive([CoordinateSystem.emuToPixel])도, [ViewportManagerImpl.pageTopContentPx] 가 내부에서
+ * 위임하는 private 누적 loop(`cumulativeTopPxBefore`)도 테스트 안에서 재구현·재호출하지 않는다.
  */
 class PromotedPageTopContentPxGuardTest {
 
@@ -61,7 +60,9 @@ class PromotedPageTopContentPxGuardTest {
 
         // 리터럴 근거 — promoted(firstChildId) 는 원 시각 슬롯(인덱스 1)을 보존해야 하므로
         // 앞선 page 는 parent 하나뿐이다 (parent height 200,000 EMU, I-EP2 균일 pageSettings).
-        val expected = CoordinateSystem.emuToPixel(200_000L, dpi)
+        // 기대값은 프로덕션이 쓰는 변환 primitive 를 재호출하지 않고 리터럴로 고정한다 —
+        // 200,000 EMU ÷ 914,400 EMU/inch × 160 dpi = 34.995625 px (EMU↔px 변환 축까지 독립).
+        val expected = 34.995625f
         assertThat(actual).isNotNull()
         assertThat(actual!!).isEqualTo(expected)
     }

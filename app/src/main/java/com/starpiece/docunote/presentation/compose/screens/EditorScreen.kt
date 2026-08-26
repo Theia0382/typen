@@ -2137,6 +2137,9 @@ internal fun resolveCtrlShortcut(
  *
  * 도형·손글씨·eraser 는 그린 band(firstHit.pageId) 로 owner 를 각인하므로 본 helper 를 쓰지 않는다.
  *
+ * Compose 호스팅 없이 이 3분기 결정 정책 자체를 단위 테스트로 봉인하기 위해 `internal` 이다
+ * (`EditorScreenResolveTargetPageIdTest` — 같은 파일 선례 [editorOutcomeMessage] 승계).
+ *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
  * @return 이미지 삽입 targetPageId. 결정 불가 시 `null`.

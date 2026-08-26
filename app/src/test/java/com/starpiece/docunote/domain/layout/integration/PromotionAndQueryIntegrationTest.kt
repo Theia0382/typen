@@ -267,9 +267,18 @@ class PromotionAndQueryIntegrationTest {
             assertThat(promotedDocument.pages.none { it.id == childId }).isTrue()
         }
 
-        // 부모는 precedingChild 만 잔존한다.
+        // 콘텐츠 축 — 형제 소멸이 곧 콘텐츠 유실이 아님을 봉인한다. 소멸한 형제가 덮던 본문
+        // (P3~P5) 은 promoted.flow 가 직접 보유해야 한다 (DocumentValidator 는 cover 불변식만
+        // 검사하므로 문단 유실을 잡지 못한다 — 이 리터럴 단언이 유일한 오라클이다).
+        assertThat(promotedPermanent.flow.paragraphs.map { it.runs.first().text })
+            .containsExactly("P1", "P2", "P3", "P4", "P5")
+            .inOrder()
+
+        // 부모는 머리 문단(P0)과 precedingChild 만 잔존한다.
         val updatedParent = promotedDocument.pages.first { it.id == parentPermanentId } as PermanentPage
         assertThat(updatedParent.ephemeralPageIds).containsExactly(precedingChildId)
+        assertThat(updatedParent.flow.paragraphs.map { it.runs.first().text })
+            .containsExactly("P0")
 
         DocumentValidator.validate(promotedDocument)
     }

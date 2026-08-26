@@ -40,21 +40,26 @@ import org.junit.Assert.assertThrows
  * |---|---------|----------|
  * | 1 | Case A 경계 정렬 격상 (paragraph split 0) | promote 성공 + I-FP3 PageId 승계 + extracted paragraph 인스턴스 그대로 |
  * | 2 | Case B start side split 격상 | promote 성공 + 새 ParagraphId + 부모 PermanentPage 의 paragraph 잔여 |
- * | 3 | Case B end side split 격상 | promote 성공 + 새 ParagraphId + 부모 PermanentPage 의 paragraph 잔여 |
- * | 4 | Case B 양 side split 격상 | promote 성공 + 양쪽 새 ParagraphId |
- * | 5 | 자식 chain 평행 이동 (followingChildren flowRange 보정) | startParaIndex / endParaIndex 가 deltaParaIndex 만큼 좌측 이동 |
+ * | 3 | 격상은 E 의 원 end 경계에서 split 을 일으키지 않는다 (음성 계약) | 원 end 문단이 인스턴스 그대로 promoted 에 잔존 + 부모에 꼬리 조각 무생성 |
+ * | 4 | Case B 는 시작 경계만 분할된다 (음성 계약) | 시작 경계 새 ParagraphId 1 개 + end 경계 무분할 |
+ * | 5 | 중간 자식 격상 — 원 시각 슬롯 보존 + 후행 형제 자연 병합 | pages 리터럴 배열 + promoted 인덱스 불변 + promoted.flow 가 꼬리 문단 전량 보유 |
  * | 6 | I-FP3 PageId 승계 검증 | promotedPermanent.id == ephemeralPage.id |
- * | 7 | 부모 PermanentPage ephemeralPageIds 절단 | followingChildIds 만 promotedPermanent 로 이동, 그 이전 자식들은 부모에 잔존 |
+ * | 7 | 부모 PermanentPage 는 격상 대상 이후 형제를 전량 잃는다 (동반 이관, 소유자 축) | 부모 ephemeralPageIds = preceding 단독 + 후행 형제는 promoted 에 흡수 |
  * | 8 | newOverlay 가 promoted PermanentPage 의 overlays 에 포함 | promotedPermanent.overlays 에 newOverlay 존재 |
  * | 9 | PageSettings deep copy (D9) | promotedPermanent.pageSettings 가 ephemeralPage.pageSettings 와 equal |
  * | 10 | Pre-condition 위반 — ephemeralPageId 가 Document 안에 없음 | PromotionFailureException throw |
  * | 11 | Pre-condition 위반 — ephemeralPageId 가 PermanentPage | PromotionFailureException throw |
  * | 12 | Pre-condition 위반 — orphan EphemeralPage (부모 없음) | PromotionFailureException throw |
  * | 13 | atomic 보장 — 실패 시 외부 Document 영향 0 | catch 후 원래 Document 인스턴스 보존 |
+ * | 14 | staged Document 의 DocumentValidator 검증 통과 | promote 산출 Document 가 전 불변식 통과 |
+ * | 15 | cascading reflow 호출 범위 | promotedPermanent 에 대해서만 재유도 (UDQ-3) |
  *
  * # 본 영역 외
  *
  * - paragraph split helper 자체 검증 — `LayoutEngineImplParagraphSplitTest`
+ * - Step 2 자식 번역 산식(평행 이동 + char 원점 보정) 자체 검증 —
+ *   `LayoutEngineImplPromotedChildTranslationTest` (internal helper 직접 호출)
+ * - 실물 오버플로 문서에서의 슬롯 보존·자식 생존 분기 — `LayoutEngineImplPromoteSlotPreservationTest`
  * - cascading reflow 의 자식 EphemeralPage 자동 생성 —  (`PromotionAndQueryIntegrationTest`)
  * - Hit Test / cursor query 통합
  *

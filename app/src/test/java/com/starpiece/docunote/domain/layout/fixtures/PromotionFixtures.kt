@@ -29,9 +29,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * # 책임 ( 정합)
  *
  * - 격상 (Promotion) 통합 테스트 (`PromotionAndQueryIntegrationTest`) 전용 fixture.
- * - 다양한 PermanentPage + EphemeralPage + 자식 chain 시나리오 (Case A 경계 정렬, Case B
- *   start side split, Case B end side split, Case B 양 side split, multi-paragraph
- *   char-level slicing, FlowRange 위 paragraph split 시나리오).
+ * - 다양한 PermanentPage + EphemeralPage + 자식 chain 시나리오 — [caseABoundaryAligned] (Case A
+ *   경계 정렬) / [caseBStartSideSplit] (Case B start side split) / [caseBBothSidesSplit] (Case B
+ *   양 side split) / [followingChildrenChain] (자식 chain 동반 이관) 4 종.
  * -  의 [LayoutEngineV2Fixtures] 와 분리 (SRP) — `LayoutEngineV2Fixtures` 는
  *   Auto-Creation / Auto-Disposal / Reflow 영역, `PromotionFixtures` 는 Promotion 영역.
  *
@@ -158,8 +158,8 @@ internal object PromotionFixtures {
      * - 격상 후 parent.size=2, precedingChild.end=2 == parent.size ✓ I-EP4 정합
      *
      * 격상 대상의 flowRange 가 이미 부모 flow 끝에서 종료(`endParaIndex == parent.flow.paragraphs.size`)
-     * 하고 후행 자식이 없으므로, 격상 추출 범위를 `[E.start, flow 끝)` 으로 넓히는 확장 산식은 이
-     * fixture 에서 원래 범위와 동일해 결과에 영향이 없다 — 위 예상은 확장 산식 도입 전후 불변이다.
+     * 하고 후행 자식이 없으므로, promote 의 추출 범위 `[E.start, flow 끝)` 은 이 fixture 에서
+     * 격상 대상의 flowRange 와 정확히 같다 — 동반 이관 대상이 0 인 대조군 fixture 다.
      */
     fun caseABoundaryAligned(): PromotionScenario {
         val parentParagraphs = listOf(
@@ -219,9 +219,9 @@ internal object PromotionFixtures {
      * - promotedPermanent.flow.paragraphs = [새 ParagraphId 의 "llo" paragraph]
      * - 부모 PermanentPage.flow.paragraphs = ["Para0" 인스턴스, 새 ParagraphId 의 "He" paragraph]
      *
-     * 격상 대상의 flowRange 가 이미 부모 flow 끝에서 종료하고 후행 자식이 없으므로, 격상 추출
-     * 범위를 `[E.start, flow 끝)` 으로 넓히는 확장 산식은 이 fixture 에서 원래 범위와 동일해
-     * 결과에 영향이 없다 — 위 예상은 확장 산식 도입 전후 불변이다.
+     * 격상 대상의 flowRange 가 이미 부모 flow 끝에서 종료하고 후행 자식이 없으므로, promote 의
+     * 추출 범위 `[E.start, flow 끝)` 은 이 fixture 에서 격상 대상의 flowRange 와 정확히 같다 —
+     * 동반 이관 대상이 0 인 대조군 fixture 다.
      */
     fun caseBStartSideSplit(): PromotionScenario {
         val parentParagraphs = listOf(
@@ -277,12 +277,11 @@ internal object PromotionFixtures {
      *
      * # 격상 결과 (예상)
      *
-     * 격상 대상 뒤에 후행 자식이 있으므로, 추출 범위를 `[E.start, flow 끝)` 으로 넓히는 확장
-     * 산식이 이 fixture 를 실질적으로 바꾼다 — 대상 end 경계(char 3)에서 더 이상 분할하지 않고
-     * "World" paragraph 전체를 통째로 흡수한다:
+     * 격상 대상 뒤에 후행 자식이 있어 추출 범위 `[E.start, flow 끝)` 이 실질적으로 작동한다 —
+     * 대상 end 경계(char 3)에서는 분할하지 않고 "World" paragraph 전체를 통째로 흡수한다:
      *
      * - promotedPermanent.flow.paragraphs = [새 "llo", "Para1" 인스턴스, "World" 인스턴스 그대로
-     *   (구 산식은 부분 분할 "Wor" 였다 — 이제 end 경계 분할이 없다)]
+     *   (시작 경계만 분할 — end 경계 분할 없음)]
      * - promotedPermanent.ephemeralPageIds = [] — 본 fixture 는 [largePageSettings] 를 쓰므로
      *   promoted 의 넓힌 flow(3 paragraph)가 자체 fit 영역을 넘지 않아 후행 자식은 별도 페이지로
      *   재유도되지 않는다(자연 병합 — 콘텐츠는 이미 promoted.flow 가 직접 보유)
@@ -336,10 +335,11 @@ internal object PromotionFixtures {
             document = document,
             parentPermanent = parentPermanent,
             ephemeralPage = ephemeralPage,
-            extractedParagraphs = listOf(parentParagraphs[1])  // 가운데 P1 만 인스턴스 그대로
+            // 추출 범위 확장으로 end 경계 분할이 사라졌다 — "Para1" 에 더해 "World" 도 인스턴스
+            // 그대로 promoted 로 넘어간다 (시작 경계의 "llo" 만 새 ParagraphId).
+            extractedParagraphs = parentParagraphs.subList(1, 3)
         )
     }
-
 
     /**
      * Promotion fixture — 자식 chain 동반 이관(followingChildren 귀속 검증용).
@@ -412,7 +412,9 @@ internal object PromotionFixtures {
             document = document,
             parentPermanent = parentPermanent,
             ephemeralPage = targetEphemeralPage,
-            extractedParagraphs = parentParagraphs.subList(1, 3)
+            // 추출 범위 `[E.start, flow 끝)` — 경계 정렬이라 split 없이 P1~P5 5 개가 인스턴스
+            // 그대로 promoted 로 넘어간다 (KDoc "격상 결과" 와 동일 값).
+            extractedParagraphs = parentParagraphs.subList(1, 6)
         )
     }
 }
@@ -428,8 +430,10 @@ internal object PromotionFixtures {
  * @property parentPermanent 부모 PermanentPage (격상 대상 EphemeralPage 의 부모).
  * @property ephemeralPage 격상 대상 EphemeralPage (PageId 가 격상 후 promotedPermanent.id 와 동일 — I-FP3).
  * @property extractedParagraphs 격상 결과 promotedPermanent 에 인스턴스 그대로 보존되는 paragraph
- *                               들 (split 영역의 새 ParagraphId paragraph 는 포함 안 함). Case B
- *                               양쪽 split 일 때 가운데 paragraph 만 보유.
+ *                               들 (split 영역의 새 ParagraphId paragraph 는 포함 안 함). promote 는
+ *                               추출 범위를 `[E.start, parent.flow 끝)` 으로 넓히므로 시작 경계만
+ *                               분할된다 — Case B 라도 격상 대상 이후의 문단은 끝까지 인스턴스
+ *                               그대로 보존된다.
  */
 internal data class PromotionScenario(
     val document: Document,

@@ -24,8 +24,10 @@ import org.junit.Test
  * 1. **cursor-first**: [Cursor.pageId] 가 [com.starpiece.docunote.domain.document.model.Document.pages]
  *    안에 존재하면 그 page 종류(EphemeralPage 포함)와 무관하게 무필터 반환 — 격상 직행 정책의
  *    명시 봉인(255 기전의 정상 진입 조건).
- * 2. **fallback**: cursor.pageId 가 dangling 이면 첫 PermanentPage 로 fallback.
- * 3. **null**: PermanentPage 가 문서에 전혀 없으면 `null`.
+ * 2. **fallback**: cursor.pageId 가 dangling 이면 첫 PermanentPage 로 fallback — 선두에 놓인
+ *    EphemeralPage 는 건너뛴다 (술어의 타입 필터를 실제로 가르는 배치로 봉인).
+ * 3. **null**: PermanentPage 가 문서에 전혀 없으면 `null` — EphemeralPage 만 있는 문서와 빈
+ *    문서를 각각 leg 로 둔다.
  */
 class EditorScreenResolveTargetPageIdTest {
 
@@ -52,24 +54,62 @@ class EditorScreenResolveTargetPageIdTest {
     }
 
     @Test
-    fun `dangling cursor pageId falls back to the first PermanentPage`() {
-        val parent = LayoutEngineV2Fixtures.permanentPage(
+    fun `dangling cursor pageId falls back to the first PermanentPage, skipping EphemeralPages`() {
+        // 합성 배치 — pages[0] 이 EphemeralPage 다. 실 문서라면 I-D4(부모 직후 자식 연속 배치)로
+        // 나올 수 없는 순서지만, fallback 술어가 `firstOrNull { it is PermanentPage }` 인지 단순
+        // `firstOrNull()` 인지를 가르는 유일한 형태이므로 의도적으로 손조립한다
+        // ([com.starpiece.docunote.domain.document.model.Document] 는 pages 에 require 가 없다).
+        val permanentA = LayoutEngineV2Fixtures.permanentPage(
             paragraphs = listOf(LayoutEngineV2Fixtures.paragraph(text = "Hello"))
         )
-        val document = LayoutEngineV2Fixtures.document(pages = listOf(parent))
+        val permanentB = LayoutEngineV2Fixtures.permanentPage(
+            paragraphs = listOf(LayoutEngineV2Fixtures.paragraph(text = "World"))
+        )
+        val leadingEphemeral = LayoutEngineV2Fixtures.ephemeralPage(
+            id = PageId.generate(),
+            flowRange = FlowRange(0, 0, 1, 0)
+        )
+        val document = LayoutEngineV2Fixtures.document(
+            pages = listOf(leadingEphemeral, permanentA, permanentB)
+        )
         val cursor = Cursor(
             pageId = PageId.generate(),
-            paragraphId = parent.flow.paragraphs[0].id,
+            paragraphId = permanentA.flow.paragraphs[0].id,
             charOffset = 0
         )
 
         val resolved = resolveTargetPageIdForOverlay(document, cursor)
 
-        assertThat(resolved).isEqualTo(parent.id)
+        assertThat(resolved).isEqualTo(permanentA.id)
+        // 타입 필터 봉인 — 선두 EphemeralPage 는 선택되지 않는다.
+        assertThat(resolved).isNotEqualTo(leadingEphemeral.id)
+        // "첫" PermanentPage 봉인 — 뒤쪽 PermanentPage 가 아니다.
+        assertThat(resolved).isNotEqualTo(permanentB.id)
     }
 
     @Test
-    fun `no PermanentPage in the document resolves to null`() {
+    fun `document made only of EphemeralPages resolves to null`() {
+        val document = LayoutEngineV2Fixtures.document(
+            pages = listOf(
+                LayoutEngineV2Fixtures.ephemeralPage(
+                    id = PageId.generate(),
+                    flowRange = FlowRange(0, 0, 1, 0)
+                )
+            )
+        )
+        val cursor = Cursor(
+            pageId = PageId.generate(),
+            paragraphId = ParagraphId.generate(),
+            charOffset = 0
+        )
+
+        val resolved = resolveTargetPageIdForOverlay(document, cursor)
+
+        assertThat(resolved).isNull()
+    }
+
+    @Test
+    fun `empty document resolves to null`() {
         val document = LayoutEngineV2Fixtures.document(pages = emptyList())
         val cursor = Cursor(
             pageId = PageId.generate(),

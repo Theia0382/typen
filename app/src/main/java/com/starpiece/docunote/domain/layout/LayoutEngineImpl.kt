@@ -1602,10 +1602,14 @@ class LayoutEngineImpl(
      *
      * 1. **Step 1** — 격상 대상 EphemeralPage `ephemeralPage` 의 부모 PermanentPage
      *    `parentPermanent` 를 검색 + char range 추출 + (필요 시) paragraph split
-     *    ([extractCharRangeWithParagraphSplit] 호출).
+     *    ([extractCharRangeWithParagraphSplit] 호출). 추출 범위는 `ephemeralPage.flowRange` 가
+     *    아니라 `[E.start, parent.flow 끝)` 으로 넓힌다 (`endParaIndex = parent.flow.paragraphs.size`,
+     *    `endCharInPara = 0`) — 격상 대상 이후의 본문 꼬리까지 promoted 가 통째로 흡수한다.
+     *    귀결로 격상 대상의 원 end 경계에서는 paragraph split 이 발생하지 않는다 (시작 경계만 분할).
      * 2. **Step 2** — `parentPermanent.ephemeralPageIds` 안 `ephemeralPageId` 직후의 자식
-     *    EphemeralPage 들 (followingChildren) 의 `flowRange` 를 평행 이동 (격상 대상의
-     *    `startParaIndex` 만큼 좌측 이동, char offset 보존).
+     *    EphemeralPage 들 (followingChildren) 전량을 promoted 기준 `flowRange` 로 번역해 동반
+     *    이관한다 ([translateFollowingChildrenToPromoted] 호출 — 격상 대상의 `startParaIndex`
+     *    만큼 좌측 평행 이동 + 같은 문단에서 시작할 때의 char 원점 보정).
      * 3. **Step 3** — 새 PermanentPage `promotedPermanent` 생성 (PageId 승계 — I-FP3 /
      *    PageSettings deep copy / overlays = `ephemeralPage.overlays + newOverlay` —
      *    EphemeralPage 의 overlays 는 I-EP1 에 의해 항상 빈 list 이지만, 일관성을 위해
@@ -1614,8 +1618,9 @@ class LayoutEngineImpl(
      *    는 `paragraphsForUpdatedPermanent` 로 교체, `ephemeralPageIds` 는 격상 대상 직전까지의
      *    자식들만 보유 (자식 chain 절단 — followingChildren 은 `promotedPermanent` 로 이동).
      * 5. **Step 5** — staged Document 빌드 — `document.pages` 안에서 부모 PermanentPage 위치를
-     *    `updatedParentPermanent` 로 교체, EphemeralPage 위치를 `promotedPermanent` 로 교체 +
-     *    그 직후에 평행 이동된 followingChildren 삽입, 원래 followingChildren 위치는 skip.
+     *    `updatedParentPermanent` + 그 직후 precedingChildren 으로 교체, EphemeralPage 위치를
+     *    `promotedPermanent` + 그 직후 동반 이관된 followingChildren 으로 교체, 원래
+     *    precedingChildren / followingChildren 위치는 skip. 격상 페이지는 원 시각 슬롯을 유지한다.
      * 6. **Step 6** — staged Document 검증 ([validatePromotionInvariants]):
      *    [DocumentValidator.validate] 단일 위임 + I-FP3 (PageId 승계) 자체 검증.
      * 7. **Step 7 (cascading reflow)** — `applyTextFlowChange(staged,
@@ -1810,8 +1815,9 @@ class LayoutEngineImpl(
             //   대상이 있던 슬롯에 놓이므로 원 시각 슬롯이 보존되고, 그 직후에 동반 이관된
             //   promotedChildren 이 연속 배치된다.
             //
-            //   원래 ephemeralPage / 원래 followingChild / 원래 precedingChild 위치는 모두 skip 하고
-            //   updatedParent 위치 직후에 재구성된 순서로 일괄 삽입.
+            //   원래 ephemeralPage / 원래 precedingChild / 원래 followingChild 위치는 모두 skip
+            //   하고, precedingChildren 은 updatedParent 위치 직후에, 동반 이관된
+            //   promotedChildren 은 promoted 위치 직후에 각각 재구성된 순서로 일괄 삽입한다.
             val promotedChildIdSet: Set<PageId> = promotedChildren.map { it.id }.toSet()
             val precedingChildIdSet: Set<PageId> = precedingChildIdsList.toSet()
             val stagedPages: List<Page> = buildList(document.pages.size + 1) {
