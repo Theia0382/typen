@@ -593,7 +593,9 @@ fun reflowDocument(
 
 EphemeralPage `E` 의 표시 영역에 비텍스트 PageElement (`StrokeElement` / `ShapeElement` / `ImageElement` — `PageElement` sealed interface 의 전체 구현) 가 추가되려는 시점에 Editor 가 `LayoutEngine.promote(document, E.id, newOverlay)` 를 호출합니다.
 
-격상 전 `E.overlays.isEmpty()` (I-EP1) 이며, 격상 후 새 PermanentPage 의 `overlays` 에 `newOverlay` 가 포함됩니다.
+`newOverlay` 는 **선택 인자** (`PageElement?`) 입니다 — overlay 추가가 트리거가 되는 위 시나리오뿐 아니라, overlay 없이 순수 구조 조작으로 EphemeralPage 를 PermanentPage 로 격상만 시키는 호출도 같은 atomic transaction 으로 처리합니다 (예: 자식을 보유한 PermanentPage 를 삭제할 때 첫 EphemeralPage 자식을 승계 격상시키는 경로 — [editor Spec §8.7](/Docs/Specs/editor/docunote-editor-spec)). 격상의 트리거는 overlay 추가만이 아니라 "구조 격상 필요" 라는 더 일반적인 사건입니다.
+
+격상 전 `E.overlays.isEmpty()` (I-EP1) 이며, 격상 후 새 PermanentPage 의 `overlays` 에는 `newOverlay` 가 non-null 이면 포함되고 null 이면 빈 상태로 남습니다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote`, `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement`.
 
@@ -607,7 +609,7 @@ EphemeralPage `E` 의 표시 영역에 비텍스트 PageElement (`StrokeElement`
 
 ```
 fun promote(
-    document: Document, ephemeralPageId: PageId, newOverlay: PageElement
+    document: Document, ephemeralPageId: PageId, newOverlay: PageElement?
 ): Document  // throws PromotionFailureException
     //  Pre-condition 검증 (위반 시 PromotionFailureException)
     val E = document.pages.firstOrNull { it.id == ephemeralPageId } as? EphemeralPage ?: throw ...
@@ -645,7 +647,7 @@ fun promote(
         val promoted = PermanentPage(
             id = E.id,
             pageSettings = E.pageSettings.copy(),          // deep copy (I-FP4 snapshot)
-            overlays = E.overlays + newOverlay,            // I-EP1 정합 (빈 list + new)
+            overlays = E.overlays + listOfNotNull(newOverlay),  // I-EP1 정합 (빈 list + new, null 이면 순수 구조 격상)
             flow = TextFlow(extractedParagraphs),
             ephemeralPageIds = promotedChildren.map { it.id })   // seed — 최종 권위는 Step 7 (§7.3)
 
@@ -953,7 +955,7 @@ fun queryCursorPageLocalPosition(
 
 ### 9.1 트리거 (Editor 호출) [계약]
 
-사용자가 명시 액션 (페이지 사이 "합치기" 버튼) 으로 페이지 합치기를 호출하면 Editor 가 `LayoutEngine.merge(document, anchorPermanentPageId, mergedPermanentPageId)` 를 호출합니다.
+사용자가 명시 액션 (INSERT 탭의 "페이지 병합" 버튼) 으로 페이지 합치기를 호출하면 Editor 가 `LayoutEngine.merge(document, anchorPermanentPageId, mergedPermanentPageId)` 를 호출합니다. 병합 의미론·불변식은 무변경입니다 — 바뀐 것은 트리거 UI 표면(버튼 배치)뿐이며, `merge` 의 atomic 알고리즘·사전 조건·cascading reflow 계약은 §9.2 ~ §9.7 그대로 유지됩니다.
 
 **입력 파라미터**:
 
@@ -1017,11 +1019,18 @@ fun merge(
         // Step 6: staged Document.pages 재구성
         //   - anchor 위치 → combinedAnchor
         //   - merged 인스턴스 제거 (위치 skip)
+        //   - anchor 자신의 마지막 자식 EphemeralPage (있으면) 는 flowRange.end 를 확장한다:
+        //       merged 가 자식을 보유하면 그 첫 자식의 원본 flowRange.start 를 anchor 좌표계로
+        //       평행 이동한 tuple 로, merged 가 무자식이면 결합 flow 끝 (I-PP3 형태) 으로.
+        //       평행 이동(아래 (b))만으로는 anchor 가 이미 자식을 보유한 경우 gap 이 남는다 —
+        //       anchor 자신의 자식 chain 은 이동 대상이 아니므로 그 마지막 자식의 end 는
+        //       여전히 anchor 단독 flow 끝을 가리키고, 그 뒤 (merged 가 직접 표시하던 구간)
+        //       를 아무 자식도 cover 하지 못한다. 이 end 확장이 그 gap 을 메워 I-PP3/I-PP4
+        //       adjacency 를 만족시킨다.
         //   - merged 의 자식 EphemeralPage 는 자리를 지키되 두 가지를 교체:
         //       (a) pageSettings = anchor.pageSettings 사본 (I-EP2 정합)
         //       (b) flowRange 의 paragraph 인덱스를 anchor.flow.paragraphs.size 만큼 우측 평행 이동
-        //           (combinedAnchor.paragraphs = anchor.paragraphs + merged.paragraphs 이므로,
-        //            평행 이동해야 anchor 자식의 end 와 merged 자식의 start 가 맞물린다 — I-PP4)
+        //           (combinedAnchor.paragraphs = anchor.paragraphs + merged.paragraphs 이므로)
         Document(document.id, stagedPages, document.metadata)
     catch (e: Exception)
         throw MergeFailureException("Merge failed at staged build: …", cause = e)
@@ -1038,6 +1047,8 @@ fun merge(
 `PageElement.translatedY(deltaY)` 는 element 의 기하를 Y 방향으로 평행 이동한 새 인스턴스를 반환합니다 (`app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedY`) — element 종류별 좌표 표현 (Stroke 의 점 sequence / Image 의 bounds 등) 차이는 각 구현이 흡수하고, LayoutEngine 은 인터페이스만 호출합니다.
 
 merged 의 자식 EphemeralPage pageSettings 교체는 staged 검증 (I-EP2) 통과를 위한 것이며, 이어지는 cascading reflow 가 자식 chain 자체를 anchor 기준으로 재산출하므로 최종 결과에서도 자식은 anchor 의 pageSettings 사본을 갖습니다.
+
+**anchor 마지막 자식 end 확장이 실제 adjacency 정합 수단입니다** — merged 자식의 `flowRange` 평행 이동만으로는 anchor 가 이미 자식을 보유한 경우 그 마지막 자식의 `flowRange.end` 가 여전히 anchor 단독 flow 끝을 가리켜, merged 가 직접 표시하던 구간(merged 의 fit 선두)을 아무 자식도 cover 하지 못하는 gap 이 남습니다. "평행 이동만으로 anchor 자식의 end 와 merged 자식의 start 가 맞물린다"는 것은 merged 첫 자식의 원본 `flowRange.start` 가 `(0, 0)` 일 때만 참인 서술입니다 — 일반적으로는 참이 아닙니다. Step 6 이 anchor 의 마지막 자식 `flowRange.end` 를 (merged 자식 보유 시) merged 첫 자식의 평행 이동된 start, (merged 무자식 시) 결합 flow 끝으로 확장하는 별도 arm 을 두는 이유가 이 gap 을 메우기 위함입니다. staged flowRange 는 Step 9 cascading reflow 가 전량 재계산하는 검증 통과용 중간값이므로, 이 확장은 I-PP3/I-PP4 최소 정합 산출일 뿐 최종 chain 의 권위가 아닙니다 (§7.2 의 staged 번역값과 동일한 성격 — [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) 이 규정하는 cover 합집합 모델의 이행분).
 
 ### 9.4 cumulative content height query [계약]
 
@@ -1200,6 +1211,12 @@ fun hitTestText(
         y = pointPageLocal.y - contentArea.top)
 
     var accumulatedY = 0L
+    //  loop 지역 변수를 loop 밖으로도 캡처 — 순회가 hit 없이 끝나면 마지막 paragraph 의
+    //  캡처를 clamp arm 이 재사용한다 (아래).
+    var lastLineLayout: LineLayout? = null
+    var lastParagraph: Paragraph? = null
+    var lastParaIndexBase = 0
+    var lastParaHeight = 0L
     for ((i, paragraph) in paragraphs.withIndex())
         val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
         val paraHeight = paragraph.format.spaceBefore +
@@ -1217,11 +1234,30 @@ fun hitTestText(
                 segmentIndex = segIdx,
                 charOffset = charOffset)
         accumulatedY += paraHeight
+        lastLineLayout = lineLayout; lastParagraph = paragraph
+        lastParaIndexBase = paraIndexBase + i; lastParaHeight = paraHeight
 
-    return null  // contentArea 안이지만 paragraph 영역 밖
+    //  라인 아래 clamp — X 는 보존한 채 마지막 표시 line 으로 Y 만 상한한다 (일반
+    //  워드프로세서 관례). contentArea 안(위 bounds 검사 통과 후)에서만 도달하므로 margin
+    //  탭 null 정책은 그대로 유지된다. 캡처가 있으면(paragraphs 가 빈 경우가 아니면 — 현행
+    //  생성 경로상 캡처 부재는 발생하지 않는다) hitTestInLineLayout 을 마지막 line 의 끝
+    //  (paraHeight - 1) 으로 재호출해 non-null 을 반환한다.
+    if lastLineLayout != null
+        val (lineIdx, segIdx, charOffset) = hitTestInLineLayout(
+            lastLineLayout, pointInContent.x, lastParaHeight - 1, lastParagraph)
+        return TextHitResult(
+            paragraphId = lastParagraph.id,
+            paragraphIndex = lastParaIndexBase,
+            lineIndex = lineIdx,
+            segmentIndex = segIdx,
+            charOffset = charOffset)
+
+    return null  // 캡처 부재(paragraphs 빈 슬라이스) 방어 — contentArea 안이지만 hit 불가
 ```
 
-`hitTestInLineLayout` 은 line 의 baselineOffset 을 기준으로 Y hit line 산출 후 line.segments 를 순회하면서 segment 의 누적 폭 안에 X 가 들어가는 segment 식별, 그 segment 안에서 `textMeasurement.breakText(...)` 로 charOffset 산출.
+`hitTestInLineLayout` 은 line 의 baselineOffset 을 기준으로 Y hit line 산출 후 line.segments 를 순회하면서 segment 의 누적 폭 안에 X 가 들어가는 segment 식별, 그 segment 안에서 `textMeasurement.breakText(...)` 로 charOffset 산출. non-null 반환이므로 clamp arm 의 재호출도 non-null 을 낳습니다.
+
+**clamp 의 적용 범위와 margin 정책**: clamp 는 `contentArea.contains` 검사를 통과한 이후에만 도달합니다 — margin 영역 탭은 그 검사에서 이미 걸러지므로 null 을 반환하는 기존 정책이 그대로 유지됩니다. 즉 clamp 는 **contentArea 전역**에 적용되며(빈 페이지의 유일 line 아래 포함, 텍스트 보유 paragraph 뒤 하단 여백 포함), margin(contentArea 밖)에는 적용되지 않습니다. `EphemeralPage` 의 clamp 결과도 그 슬라이스의 가시 line 범위 안으로 자연히 상한됩니다 — `paragraphs`/`paraIndexBase` 가 이미 슬라이스 경계이므로, clamp 는 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상 동일한 결과를 내며 새 offset 의미론을 도입하지 않습니다.
 
 ### 11.2 (PageId, PointEMU) → PageElement (overlays, zOrder 역순) [목표 설계]
 
@@ -1345,7 +1381,10 @@ interface LayoutEngine {
 
     /**
      * 격상 (Promotion) atomic transaction.
-     * EphemeralPage E 의 overlays 에 비텍스트 PageElement 추가 시 Editor 가 호출.
+     * EphemeralPage E 의 overlays 에 비텍스트 PageElement 추가 시, 또는 overlay 없이 순수 구조
+     * 격상만 필요한 시점(예: 자식 보유 PermanentPage 삭제 시 첫 자식 승계 — editor Spec §8.7)에
+     * Editor 가 호출. `newOverlay` 는 선택 인자 — non-null 이면 격상 후 overlays 에 포함,
+     * null 이면 overlays 는 빈 채로 순수 구조 격상만 수행.
      * §7.2 의 staged 빌드 + 검증 + cascading reflow 를 commit-or-throw 로 실행 — E.flowRange 가 paragraph 경계로 정렬되지 않은 char range 인 경우
      * Step 1 에서 char range 단위 paragraph split (paragraph A → A1 + A2, 새 ParagraphId 발급) 을 함께 수행.
      * 후속 cascading reflow 까지 수행한 Document 반환.
@@ -1354,7 +1393,7 @@ interface LayoutEngine {
     fun promote(
         document: Document,
         ephemeralPageId: PageId,
-        newOverlay: PageElement
+        newOverlay: PageElement?
     ): Document
 
     /**
@@ -1419,6 +1458,8 @@ interface LayoutEngine {
 
     /**
      * 텍스트 hit test. Page-local 좌표 → (paragraphId, lineIndex, charOffset).
+     * contentArea 안이면 마지막 표시 line 아래로 Y 를 clamp 해 non-null 을 반환한다
+     * (§11.1 라인 아래 clamp). null 은 contentArea 밖(margin)에 한정된다.
      */
     fun hitTestText(
         document: Document,
@@ -1600,13 +1641,13 @@ interface ILineBreaker {
 |---|---|---|
 | `layoutDocument(document)` | 문서 전체 layout + 자동 생성·소멸 결과 Document 반환 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` |
 | `applyTextFlowChange(document, changedPermanentPageIds, invalidatedParagraphIds)` | 지정 PermanentPage 만 reflow (자기 자식 chain 한정 cascading) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` |
-| `promote(document, ephemeralPageId, newOverlay)` | 격상 commit-or-throw (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` |
+| `promote(document, ephemeralPageId, newOverlay)` | 격상 commit-or-throw, `newOverlay` 는 선택 인자(null 이면 overlay 없는 순수 구조 격상) (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` |
 | `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 commit-or-throw (§8.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` |
 | `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 인접 두 PermanentPage 결합 commit-or-throw (§9.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` |
 | `queryCursorPageLocalPosition(document, pageId, paragraphId, charOffset)` | 분할선 산출용 cursor Page-local 좌표 (§8.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:queryCursorPageLocalPosition` |
 | `resolveCaretPosition(document, paragraphId, charOffset)` | caret 의 (PageId, RectEMU, baseline) 산출 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
-| `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
+| `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — contentArea 안은 라인 아래 clamp 로 non-null, margin 은 null (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
@@ -1694,9 +1735,10 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | §1.4 의 EMU 단위 규정과 변환 상수 SSoT 지정의 근거 |
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §8.5 overlay 분배와 §9.3 overlay 평행 이동이 전제하는 좌표 기준 |
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | `PageSizePreset`/`MarginPreset` 이 페이지 크기·여백의 **표시 라벨 파생**만 담당하고 도메인 `PageSettings` 에 preset 필드를 두지 않는 근거 — 프리셋 선택 의도는 Presentation 이 보유한다 |
-| [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §4.4 I-PP3 행이 "첫 자식 start = 부모 fit 경계" 를 전제로 하는 근거 — fit 경계 자체를 도메인 모델 필드로 승격하지 않고 이 알고리즘의 런타임 보장으로 남긴 결정 |
+| [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §4.4 I-PP3 행이 "첫 자식 start = 부모 fit 경계" 를 전제로 하는 근거 — fit 경계 자체를 도메인 모델 필드로 승격하지 않고 이 알고리즘의 런타임 보장으로 남긴 결정. §9.3 Step 6 의 anchor 마지막 자식 end 확장 arm(병합 후 I-PP3/I-PP4 adjacency 정합)도 이 합집합 모델의 이행분 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.2 의 id pool 재사용 규칙(자식 인스턴스는 매번 신규 생성하되 id 값은 `P.ephemeralPageIds` 순번을 재사용)의 근거 — 축소는 pool 말미 id 소멸, 증가분만 신규 발급 |
 | [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | §7.2·§7.3 의 동반 이관 모델(추출 범위 확장 + following 자식 promoted 이관 + Step 7 재유도 권위)과 §7.2 표의 "동반 이관과 슬롯 보존" 서술의 근거 |
+| [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §7.1/§7.2 의 `promote` `newOverlay` 선택 인자화(overlay 없는 순수 구조 격상 허용)가 지원하는 상위 결정 — 자식 보유 PermanentPage 삭제 시 첫 EphemeralPage 자식을 격상 승계시키는 editor Spec §8.7 (b) 경로의 기반 |
 
 ---
 

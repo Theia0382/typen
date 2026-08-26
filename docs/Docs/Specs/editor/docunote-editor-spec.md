@@ -94,7 +94,7 @@ Editor 는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-
 | API | 호출 시점 |
 |-----|----------|
 | `applyTextFlowChange(document, changedPermanentPageIds, invalidatedParagraphIds)` | Insert / Delete / Format 등 paragraph 변경 후 |
-| `promote(document, ephemeralPageId, newOverlay)` | EphemeralPage 에 비텍스트 overlay 추가 시점 |
+| `promote(document, ephemeralPageId, newOverlay)` | EphemeralPage 에 비텍스트 overlay 추가 시점 (`newOverlay` non-null). 자식 보유 PermanentPage 삭제(§8.7 (b))에서 첫 자식을 승계 격상시킬 때도 호출 — 이때는 `newOverlay = null` (overlay 없는 순수 구조 격상) |
 | `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 (§8.4) — cursor 위치에서 PermanentPage 분할 |
 | `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 페이지 합치기 (§8.5) — 인접 두 PermanentPage 결합 |
 | `resolveCaretPosition(document, paragraphId, charOffset)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor) |
@@ -1170,7 +1170,11 @@ selection 이 활성 상태였다면 분할 후 selection 은 해제됩니다 (c
 
 사용자 의도: 인접한 두 PermanentPage 의 텍스트 흐름을 하나로 결합.
 
-트리거: 명시 사용자 액션 (페이지 사이 "합치기" 버튼). Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
+트리거: 명시 사용자 액션 (INSERT 탭 "페이지 병합" 버튼 — 기존 "페이지 나누기" 버튼 아래). Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
+
+**대상 해상 = owner 정규화**: 병합의 대상은 커서가 속한 **owner PermanentPage** 다 (`Document.findOwningPermanentPage(cursor.paragraphId)` 로 해상 — 커서가 그 owner 의 EphemeralPage 밴드 안에 있어도 owner 기준). 이는 병합이 "PermanentPage 와 PermanentPage 를 합친다"는 명령 자체의 정의(§8.5.1 의 `anchorPermanentPageId`/`mergedPermanentPageId` 는 항상 PermanentPage)의 직접 귀결이며, ephemeral 밴드 사이의 병합은 무의미(자동 flow)합니다.
+
+**삭제(§8.7)와의 대상 해상 비대칭**: 같은 INSERT 섹션에 나란히 놓인 "페이지 삭제" 버튼은 병합과 달리 owner 로 정규화하지 않고 **커서의 실제 표시 페이지**(EphemeralPage 밴드 포함)를 대상으로 삼습니다(§8.7). 커서가 어떤 PermanentPage 의 ephemeral 밴드에 있을 때, 두 버튼은 서로 다른 페이지를 가리킵니다 — 병합은 그 owner PermanentPage(따라서 밴드가 비어 있어도 무관), 삭제는 그 밴드 자신입니다. 이 비대칭은 D1 (b)/(c) 가 대상 타입(PermanentPage/EphemeralPage)별로 서로 다른 파괴 거동을 규정하기 때문에 삭제가 표시 페이지를 그대로 따라야 하는 반면, 병합은 애초에 PermanentPage 끼리만 정의되는 명령이라 owner 정규화가 자연스럽다는 데서 비롯됩니다.
 
 #### 8.5.1 알고리즘
 
@@ -1300,6 +1304,77 @@ PageSettings 의 contentArea (페이지 크기 / 마진) 변화는 paragraph 의
 EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으로, 직접 변경 불가 입니다. EphemeralPage.id 가 `ApplyPageSettings.pageId` 로 입력될 경우 Editor 는 모델 변경 없이 `ExecutionOutcome.NoOp(reason)` 을 반환합니다.
 
 호출자 (ViewModel / UI) 가 EphemeralPage 표시 중 페이지 설정 액션을 받았을 때는 그 EphemeralPage 의 부모 PermanentPage 를 식별 (`Document.findParentPermanentPage(ephemeralPageId)`) 한 후 `ApplyPageSettings(parentPermanentPage.id, newSettings)` 로 dispatch 할 책임이 있습니다.
+
+### 8.7 페이지 삭제 (Page Delete)
+
+사용자 의도: "커서가 위치한 페이지를 지운다" — **파괴적** 명령입니다. 병합(§8.5)이 두 페이지의 흐름을 하나로 합치는 것과 달리, 삭제는 대상 페이지가 표시하던 콘텐츠 일부 또는 전부를 영구히 제거합니다 ([ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론)).
+
+트리거: 명시 사용자 액션 (INSERT 탭 "페이지 삭제" 버튼). `EditorCommand.DeletePage` 는 **무인자**입니다 — Backspace 는 이 명령을 트리거하지 않습니다 (§4.2.2 의 PermanentPage 첫 char Backspace no-op 정책 그대로 — 승격된 PermanentPage 는 Backspace 만으로 삭제되지 않는다는 것이 설계 의도입니다).
+
+#### 8.7.1 대상 해상 (owner 폴백 없음)
+
+대상은 **커서의 실제 표시 페이지**입니다 — `LayoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)` 이 산출하는 `CaretPosition.pageId` 를 그대로 따릅니다. `cursor.pageId` 는 선행 명령의 mutation 으로 stale 할 수 있으므로 직접 사용하지 않습니다 ([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) §Decision Outcome 3 — 표시 페이지의 산출 권위는 `resolveCaretPosition`).
+
+`Document.findOwningPermanentPage` 로의 **owner 정규화 폴백은 없습니다**. 커서가 EphemeralPage 밴드 안에 있으면 그 EphemeralPage 자체가 삭제 대상이며, owner PermanentPage 로 대체되지 않습니다 — owner 로 대체하면 "표시 페이지가 무엇인가"라는 질문에 "owner 가 무엇인가"의 답을 대입하는 것이 되어, 파괴 대상이 (c) 의 밴드 범위에서 (b) 의 owner fit 전량 + 첫 자식 격상으로 무음 확대됩니다. `resolveCaretPosition` 이 null 이면 (해상 불가) `ExecutionOutcome.NoOp("DeletePage target unresolvable")` 로 즉시 종료합니다 — 파괴 연산은 대상이 불확실하면 실행하지 않습니다.
+
+**fit 경계 offset 규약**: 커서가 owner 의 fit 경계 offset(= 첫 자식 EphemeralPage 의 `flowRange.start` 와 동일 tuple)에 있으면, 그 경계 tuple 은 **후행(자식) 페이지로 해상**되고 삭제 대상도 그 자식 페이지입니다 — `resolveCaretPosition` 의 산출을 그대로 따르며 별도 정규화를 하지 않습니다(캐럿이 그려지는 곳이 삭제되는 곳).
+
+**§8.5 와의 대상 해상 비대칭**: 병합은 owner 정규화, 삭제는 표시 페이지 — 자세한 근거는 §8.5 "삭제(§8.7)와의 대상 해상 비대칭" 참조.
+
+#### 8.7.2 마지막 페이지 가드 (D1(d))
+
+`Document.canDeletePage()` (= `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard (D1(d))")` 로 종료합니다. 이 술어의 정의는 `DocumentLookups.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
+
+#### 8.7.3 경로 1 — 대상이 PermanentPage (D1(b) + 무자식 케이스)
+
+대상이 자식 EphemeralPage 를 보유하면 (D1(b)):
+
+1. 첫 자식을 `LayoutEngine.promote(document, firstChildId, newOverlay = null)` 로 격상시켜 승계합니다. `promote` 는 격상 대상 자식 이후의 후행 형제 전량도 함께 이관하므로(`[E.start, flow 끝)` 추출 — [LayoutEngine §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec)), 대상이 자식을 몇 개 보유했든 첫 자식 1 회 격상 호출로 대상은 자식 0 상태에 도달합니다.
+2. 자식 0 이 된 대상 PermanentPage 를 `Document.pages` 에서 단일 원소 제거합니다 (I-D4 무영향 — 자식이 없으므로 부모 직후 자식 연속 배치 불변식과 무관).
+3. `DocumentValidator.validate` 로 즉시 검증합니다.
+
+대상이 무자식 PermanentPage 이면 격상 없이 곧바로 2번부터 진행합니다.
+
+**삭제 후 reflow 불요**: `promote` 의 마지막 step 이 부모·승계 페이지 축을 이미 cascading reflow 했고, 무자식 페이지 제거는 생존 페이지의 흐름을 변경하지 않습니다(I-FP5 흐름 격리) — 별도 reflow 호출이 불필요합니다.
+
+**사용자 심상 정합**: 첫 자식 격상 후 대상에 남는 것은 대상이 화면에 표시하던 fit 분량뿐입니다 — 소멸하는 텍스트가 "그 페이지에 보이던 것"과 정확히 일치합니다. 자식 체인의 콘텐츠·overlays 처분 문제는 원천 부재입니다 — EphemeralPage 는 overlays 를 가질 수 없습니다(I-EP1).
+
+**첫 PermanentPage 삭제**: 승계 페이지가 대상이 있던 슬롯(부모 직후)에 놓이므로, 대상 제거 후 승계 페이지가 첫 페이지가 되어 I-D2(`pages.first()` 는 PermanentPage)가 자연 보존됩니다 — 병합(§8.5)만으로는 불가능했던 "첫 PermanentPage 제거" 가 이 경로로 가능해집니다.
+
+#### 8.7.4 경로 2 — 대상이 EphemeralPage (D1(c): promotion 없는 삭제)
+
+D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만들지 않는다**는 결과 모델입니다. EphemeralPage 는 자체 paragraph 를 갖지 않는 owner PermanentPage flow 의 파생 표시 슬라이스이므로, "삭제"의 실현은 owner flow 에서 그 표시 범위의 콘텐츠를 삭제하고 체인 재계산을 표준 reflow(`LayoutEngine.applyTextFlowChange`)에 위임하는 것입니다.
+
+1. `owner = Document.findParentPermanentPage(target.id)` (orphan 이면 `NoOp` fail-safe).
+2. `owner.flow.paragraphs` 에서 `target.flowRange` 범위의 콘텐츠를 삭제하고 범위 앞뒤 잔여를 하나의 paragraph 로 접합합니다 (`ParagraphId`/format 은 앞쪽(head) 잔여가 승계 — 접합 규칙은 Backspace/DeleteForward 가 이미 쓰는 기성 규칙과 동일).
+3. 접합 결과로 owner flow 를 교체하고 `layoutEngine.applyTextFlowChange(owner.id 를 포함해 changedPermanentPageIds, invalidatedParagraphIds = {접합 paragraph id})` 를 호출합니다 — Insert/Delete 와 동형의 표준 mutation 경로이며, 이 표준 경로의 Auto-Disposal + Auto-Creation 이 "아래 페이지들을 기존 체인에 잇는다"는 결과를 자연히 산출합니다(수작업 잇기 없음). `invalidatedParagraphIds` 를 명시 전달해야 접합 paragraph 의 Tier-1 line layout 캐시가 무효화됩니다 — 생략하면 옛 캐시가 그대로 반환되어 자동 생성이 삭제 전 줄 구성으로 착지합니다.
+4. `DocumentValidator.validate` 로 검증합니다.
+
+**그 범위의 텍스트는 영구 삭제됩니다** (Undo 로만 복원 가능) — `target.flowRange` 가 표시하던 콘텐츠는 owner flow 자체에서 제거되므로, EphemeralPage 를 pages 목록에서 빼는 것과 달리 되돌릴 방법이 명령 자체에는 없습니다.
+
+**결과 flow 비지 않음**: 자식 보유 페이지의 첫 자식 start 는 항상 `(0,0)` 초과이므로(Auto-Creation 전제), `target.flowRange.start` ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이 항상 잔존합니다.
+
+#### 8.7.5 커서 정책
+
+| 경로 | 커서 착지 |
+|---|---|
+| (b) 자식 승계 삭제 | 슬롯을 승계한 페이지(격상된 PermanentPage)의 첫 paragraph, offset 0 |
+| (b) 무자식 삭제 | 대상이 있던 슬롯의 다음 페이지의 첫 paragraph, offset 0. 대상이 마지막 페이지였으면 문서 끝 |
+| (c) EphemeralPage 삭제 | 삭제 접합점 — 접합된 paragraph 의 `flowRange.startCharInPara` 위치 |
+
+모든 경로에서 selection 은 `Selection.collapsed(newCursor)` 로 축소됩니다.
+
+#### 8.7.6 실패·outcome·Undo
+
+| 상황 | Outcome | Snackbar | Undo |
+|---|---|---|---|
+| 성공 (모든 경로) | `Success` | 무음 | 자동 push (구조 변경 계열 — 타이핑 직후 명령과 group commit 되지 않는 별도 entry) |
+| 정책 거부 (마지막 페이지 / 대상 해상 불가) | `NoOp(reason)` | 무음 (버튼 비활성이 1차 방어) | push 안 함 |
+| 예외 실패 (`promote` 실패 / validator 위반) | `DeletePageFailed(cause: DeletePageFailureException)` | "페이지 삭제 실패: …" | push 안 함 |
+
+**atomic 보장**: 전량 local 조립이며, 예외를 catch 해 `DeletePageFailureException` 으로 감싼 뒤 `EditorResult(원본 document, 원본 cursor, 원본 selection, DeletePageFailed(...))` 를 반환합니다 — 외부 상태는 무변동입니다(병합/분할의 atomic 계약과 동일 강도). 원인 예외(`promote` 의 `PromotionFailureException` / validator 의 `DomainInvariantViolation`)는 cause 사슬에 보존되어 근본 invariant ID 추출에 쓰입니다.
+
+**Undo 복원**: Undo 는 `DocumentSnapshot`(document/cursor/selection 전량) 복원이므로 파괴적 삭제의 역연산 설계가 불필요합니다 — 삭제된 페이지의 overlays 도 snapshot 안에서 함께 복원됩니다.
 
 ---
 
@@ -1688,6 +1763,17 @@ sealed interface EditorCommand {
         val anchorPermanentPageId: PageId,
         val mergedPermanentPageId: PageId
     ) : EditorCommand
+
+    /**
+     * 페이지 삭제 — 커서의 표시 페이지를 파괴적으로 삭제 (§8.7).
+     *
+     * 무인자 — 대상은 dispatch 시점 cursor 로부터 `LayoutEngine.resolveCaretPosition` 이
+     * 산출하는 표시 페이지로 확정된다 (owner 정규화 폴백 없음). 대상 타입(PermanentPage
+     * 자식 보유 / 무자식 / EphemeralPage)에 따라 거동이 갈리고 (D1 (b)/(c)), Document 의
+     * 유일 남은 page 를 대상으로 하면 `NoOp` (D1(d) — `Document.canDeletePage()` 단일
+     * 정의). 실패 시 outcome 은 `DeletePageFailed`.
+     */
+    data object DeletePage : EditorCommand
 
     /**
      * 페이지 설정 변경 — 명시 PermanentPage 의 PageSettings 갱신 (§8.6).
@@ -2174,6 +2260,7 @@ sealed interface ExecutionOutcome {
 | `PromotionFailed(cause)` | 표시 (격상 실패 안내) |
 | `SplitFailed(cause)` | 표시 (분할 실패 안내) |
 | `MergeFailed(cause)` | 표시 (합치기 실패 안내) |
+| `DeletePageFailed(cause)` | 표시 ("페이지 삭제 실패: …" — §8.7.6) |
 | `BackspaceNoOp(reason)` | silent (informational — 사용자가 Backspace 가 멈춘 것을 즉각 인지) |
 | `SelectionClamped(reason)` | silent (informational) |
 | `NoOp(reason)` | silent (informational) |
@@ -2313,7 +2400,8 @@ data class CursorPolicy(
 | [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — 기존 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §9.4/§18.4 가 규정하는 페이지 전환(Page Up/Down·Ctrl+Home/End)이 `EditorCommand` dispatch 경로(§4의 명령 dispatch SSoT)를 우회하지 않고 뷰포트 전용으로 남는다는 관계의 근거 — provider 승격은 판정에 쓰이는 `Document` 의 신선도 규약일 뿐, 편집 명령 생성이나 그 단일 창구를 변경하지 않는다 |
 | [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | 오버플로 자식 EphemeralPage 를 PermanentPage 로 격상하는 atomic 트랜잭션이 실패했을 때, 그 실패를 Editor 가 어떻게 표면화하는지의 결정 근거 — outcome 이 착지하는 단일 지점(`EditorViewModel.applyResult`)에서 근본 invariant ID 를 로그로 채록하고, Presentation 은 그 실패 하위 결과를 Snackbar 로 표시한다. 재시도 축은 도입하지 않는다 |
-| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | §6.1/§6.2 가 다루는 reflow·격상 후 cursor.pageId 재매핑, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증의 소비 정책 근거 — cursor.pageId 와 명령 인자 PageId 는 파생 보조 식별자이며, 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다 |
+| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | §6.1/§6.2 가 다루는 reflow·격상 후 cursor.pageId 재매핑, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증의 소비 정책 근거 — cursor.pageId 와 명령 인자 PageId 는 파생 보조 식별자이며, 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. §8.7.1 의 DeletePage 대상 해상(`resolveCaretPosition` 의 `CaretPosition.pageId` = 표시 페이지, owner 정규화 폴백 없음)은 이 계약의 "소비 시점 재해석" 산출 권위 분리(§Decision Outcome 3)를 그대로 적용한 것 — 새 재해석 규칙이 아니다 |
+| [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과, 병합(§8.5)과의 역할 분담(삭제=파괴·자식 승계·마지막 페이지 보호 / 병합=이전 페이지 흡수)을 규정한다 |
 
 ---
 
