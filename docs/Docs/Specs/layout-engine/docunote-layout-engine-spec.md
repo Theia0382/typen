@@ -621,7 +621,7 @@ fun promote(
         //   넓혀, 격상 대상 이후 형제(following)가 덮던 꼬리까지 함께 추출한다. split(페이지
         //   나누기)의 "꼬리 + 그 꼬리를 덮던 자식 동반 이관" 모델(§8.3 Step 3)을 promote 에도
         //   승계한 형태다. 넓힌 범위는 endCharInPara = 0 을 강제하므로 원래 E 의 end 경계에서는
-        //   split 이 일어나지 않는다 (end-side split 소멸 — §7.2 아래 서술).
+        //   split 이 일어나지 않는다 (end-side split 소멸 — 아래 추출 계약 참조).
         val widenedFlowRange = FlowRange(E.flowRange.startParaIndex, E.flowRange.startCharInPara,
             P.flow.paragraphs.size, 0)
         val (extractedParagraphs, paragraphsForP, splitInfo) =
@@ -704,13 +704,15 @@ fun promote(
 `extractCharRangeWithParagraphSplit(paragraphs, flowRange)` 는 `Triple(extractedParagraphs, paragraphsForP, splitInfo)` 를 반환합니다.
 
 - **경계 정렬 케이스** (`startCharInPara == 0`, `endCharInPara == 0`): split 생략. `extractedParagraphs = paragraphs.subList(startParaIndex, endParaIndex)`, `paragraphsForP = paragraphs.subList(0, startParaIndex) + paragraphs.subList(endParaIndex, paragraphs.size)`, `splitInfo = ParagraphSplitInfo.empty()`.
-- **paragraph 한 페이지 초과 케이스**: 시작 / 끝 paragraph 를 split 합니다. split 결과 paragraph 에는 새 ParagraphId 가 발급되고 `runs` 도 char offset 기준으로 분할되며 (새 RunId 발급으로 I-D8 유지), 원본 ParagraphId → 분할 결과 ParagraphId 매핑이 `splitInfo.splitMappings` 에 기록됩니다. surrogate pair 한가운데의 분할 위치는 한 칸 후퇴 보정됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:adjustForSurrogatePair`).
+- **경계 비정렬 케이스**: 경계가 paragraph 가운데인 쪽을 split 합니다. split 결과 paragraph 에는 새 ParagraphId 가 발급되고 `runs` 도 char offset 기준으로 분할되며 (새 RunId 발급으로 I-D8 유지), 원본 ParagraphId → 분할 결과 ParagraphId 매핑이 `splitInfo.splitMappings` 에 기록됩니다. surrogate pair 한가운데의 분할 위치는 한 칸 후퇴 보정됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:adjustForSurrogatePair`).
+
+promote 경로에서는 넓힌 범위가 `endCharInPara = 0` 을 강제하므로 **끝 경계 split 이 발생하지 않습니다** — 분할은 언제나 시작 경계 한쪽뿐입니다. 격상이 원래 끝 경계에서 문단을 자르지 않으므로 격상 전후로 끝 문단의 표시량이 달라지지 않습니다 ([ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약)). helper 자체의 양쪽 split 분기는 promote 가 아닌 직접 호출 경로에서만 도달하며, 그 축은 `LayoutEngineImplParagraphSplitTest` 가 봉인합니다.
 
 ### 7.3 격상 후 cascading reflow [계약]
 
 Step 7 은 `applyTextFlowChange(staged, setOf(E.id))` 를 호출합니다. PageId 가 승계되므로 (I-FP3) 이 인자는 새 PermanentPage(promoted) 자신을 가리킵니다. `promoted` 는 Step 2 가 동반 이관한 following 자식들을 `ephemeralPageIds` seed 로 이미 보유한 채 reflow 됩니다 — §4 의 Auto-Creation 은 이 seed 를 순번 재사용 pool 로 삼아 자식 chain 을 **처음부터 재유도**합니다: `flowRange` 는 fit 계산으로 새로 산출되고, 재유도 chain 이 seed 개수 이하이면 id 는 [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성)의 pool 순번 승계로 안정되며, 최종 반영은 기존 자식 chain 을 재유도 결과로 **전량 교체**합니다.
 
-**자연 병합**: `promoted.flow` 가 자기 fit 영역에 전부 들어가면(전량 fit) 재유도 chain 이 비고, 동반 이관된 seed 자식은 문서에서 소멸합니다. 콘텐츠는 `promoted.flow` 가 전량 보유하므로 데이터 유실이 아니라, "오버플로가 실제로 사라졌으면 자식이 불필요하다" 는 모델 정합 귀결입니다 — §7.2 의 staged 번역값은 이 재유도가 확정하는 최종 chain 의 **최소 정합 seed** 일 뿐 최종값이 아닙니다. 이 이분기(생존 / 자연 병합)를 산문이 아니라 리터럴 값으로 봉인하는 가드는 `LayoutEngineImplPromotedChildTranslationTest` / `LayoutEngineImplPromoteTest` 가 소유합니다.
+**자연 병합**: `promoted.flow` 가 자기 fit 영역에 전부 들어가면(전량 fit) 재유도 chain 이 비고, 동반 이관된 seed 자식은 문서에서 소멸합니다. 콘텐츠는 `promoted.flow` 가 전량 보유하므로 데이터 유실이 아니라, "오버플로가 실제로 사라졌으면 자식이 불필요하다" 는 모델 정합 귀결입니다 — §7.2 의 staged 번역값은 이 재유도가 확정하는 최종 chain 의 **최소 정합 seed** 일 뿐 최종값이 아닙니다. 이 이분기를 산문이 아니라 리터럴 값으로 봉인하는 가드는 분기별로 소유자가 다릅니다 — **생존 분기**는 `LayoutEngineImplPromoteSlotPreservationTest`(실 오버플로 문서에서 `promoted.ephemeralPageIds` 와 이관 자식의 재유도 `flowRange` 를 리터럴 대조) 와 `EditorEngineAddOverlayPromotionChainTest` 가, **자연 병합 분기**는 `LayoutEngineImplPromoteTest` 와 `PromotionAndQueryIntegrationTest`(`ephemeralPageIds` 가 비고 형제가 소멸하되 콘텐츠는 `promoted.flow` 에 전량 잔존) 가 소유합니다. §7.2 의 staged 번역 산식 자체는 재유도 이분기와 다른 축이며 `LayoutEngineImplPromotedChildTranslationTest` 가 helper 직접 호출로 봉인합니다.
 
 부모 `P` 는 reflow 대상에 포함되지 않습니다 — 격상으로 paragraph 수가 줄어들기만 하므로 자기 fit 영역 초과가 새로 발생하지 않습니다. §5 의 Auto-Disposal 도 발동하지 않습니다 — 부모 자식 chain(`precedingChildIds` 단독)은 Step 4 가 직접 산출하며 reflow 대상이 아니므로, 부모가 자식 0 개로 전이해도(전량 following 이관 시) Auto-Disposal 트리거를 거치지 않고 I-PP3 을 자명 통과합니다. cascading 은 `promoted` 의 자식 chain 안에서만 발생하며 다른 PermanentPage 에 영향 0 입니다.
 
