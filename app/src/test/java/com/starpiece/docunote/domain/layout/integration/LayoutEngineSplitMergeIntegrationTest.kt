@@ -448,17 +448,23 @@ class LayoutEngineSplitMergeIntegrationTest {
             .first { it.id == anchorPermanentPageId } as PermanentPage
         assertThat(combinedAnchor.id).isEqualTo(anchorPermanentPageId)
 
-        // combinedAnchor.flow.paragraphs = anchor 2 + merged 1 = 3 paragraphs (인스턴스 보존)
+        // combinedAnchor.flow.paragraphs = anchor 3 + merged 2 = 5 paragraphs (인스턴스 보존)
         assertThat(combinedAnchor.flow.paragraphs.map { it.id })
             .containsExactlyElementsIn(testCase.expectedCombinedParagraphs).inOrder()
 
         // merged 인스턴스 제거
         assertThat(mergeResultDocument.pages.any { it.id == mergedPermanentPageId }).isFalse()
 
+        // non-vacuity 선행 단언 — smallPageSettings 환경(2 line/page)에서 결합 paragraphs(5) 가
+        // anchor 자체 fit 영역(2) 을 초과하므로 자식 EphemeralPage 가 반드시 생존한다. 자식이
+        // 전량 해제되는 largePageSettings 형태였다면 아래 루프가 0회 순회해 무단언으로 통과했을
+        // 것이다.
+        val ephemeralPages = mergeResultDocument.pages.filterIsInstance<EphemeralPage>()
+        assertThat(ephemeralPages).isNotEmpty()
+
         // 결과 Document 안 EphemeralPage 들이 모두 anchor.pageSettings 사본 보유 ( surgical
         // fix → cascading reflow 안전 통과). EphemeralPage 가 잔존하는 경우, 그 pageSettings 가
         // anchor.pageSettings 와 일치 (pageSize / margins).
-        val ephemeralPages = mergeResultDocument.pages.filterIsInstance<EphemeralPage>()
         for (ephemeralPage in ephemeralPages) {
             assertThat(ephemeralPage.pageSettings.pageSize)
                 .isEqualTo(testCase.expectedCombinedPageSettings.pageSize)
