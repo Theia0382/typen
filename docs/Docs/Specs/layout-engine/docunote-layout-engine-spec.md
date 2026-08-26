@@ -1739,6 +1739,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.2 의 id pool 재사용 규칙(자식 인스턴스는 매번 신규 생성하되 id 값은 `P.ephemeralPageIds` 순번을 재사용)의 근거 — 축소는 pool 말미 id 소멸, 증가분만 신규 발급 |
 | [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | §7.2·§7.3 의 동반 이관 모델(추출 범위 확장 + following 자식 promoted 이관 + Step 7 재유도 권위)과 §7.2 표의 "동반 이관과 슬롯 보존" 서술의 근거 |
 | [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §7.1/§7.2 의 `promote` `newOverlay` 선택 인자화(overlay 없는 순수 구조 격상 허용)가 지원하는 상위 결정 — 자식 보유 PermanentPage 삭제 시 첫 EphemeralPage 자식을 격상 승계시키는 editor Spec §8.7 (b) 경로의 기반 |
+| [ADR-0033](/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §8.1 의 `splitOriginPageId`·`cursorCharOffset` 의미 계약(경계 분할 정규형 인코딩), §8.4 의 분할선 정의와 측정 프레임, §8.5 의 분배 정책이 국면별로 갈리는 근거 — 분배 분할선은 언제나 anchor PermanentPage 의 page-local 좌표계에서 재고(경계 분할은 이관 문단 블록의 top), 커서가 자식 EphemeralPage 에 표시되는 국면은 분배 판정 자체를 생략한다 |
 
 ---
 
