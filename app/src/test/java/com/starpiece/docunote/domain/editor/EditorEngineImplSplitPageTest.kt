@@ -22,13 +22,15 @@ import org.junit.Test
  * - **S-1** paragraph 끝 cursor (`charOffset == paragraphLength`) → splitParaIndex = paraIndex + 1.
  * - **S-2** paragraph 시작 cursor (`charOffset == 0`) → splitParaIndex = paraIndex.
  * - **S-3** paragraph 중간 cursor → splitParagraphAtCharOffset 선행 + splitParaIndex 보정.
- * - **S-4** EphemeralPage cursor → 부모 PermanentPage resolve (D4 = C).
+ * - **S-4** EphemeralPage cursor → anchor(paragraph 소유 PermanentPage) 재해석 (D1=B / ADR-0031).
  * - **S-5** Trivial head split (paraIndex 0 + charOffset 0) → NoOp outcome.
  * - **S-6** Trivial tail split (paraIndex == size - 1 + charOffset == length) → NoOp outcome.
  * - **S-7** LayoutEngine.split 호출 인자 검증 (5-tuple 정확성 — AC1).
  * - **S-8** SplitFailureException catch → SplitFailed outcome + Document / cursor / selection 무변동
 
  * - **S-9** 분할 후 cursor → newPermanentPage 첫 paragraph charOffset 0 + selection 해제 (D2 = A).
+ * - **S-10** splitOriginPageId 는 `resolveCaretPosition` 권위 산출값 — `cursor.pageId` 를 그대로
+ *   전달하지 않는다 (stub 축 판별 leg, ADR-0031).
  *
  * # 테스트 가정
  *
@@ -181,7 +183,7 @@ class EditorEngineImplSplitPageTest {
     }
 
     // =================================================================================
-    // S-4 — EphemeralPage cursor → 부모 PermanentPage resolve (D4 = C)
+    // S-4 — EphemeralPage cursor → anchor(paragraph 소유 PermanentPage) 재해석 (D1=B / ADR-0031)
     // =================================================================================
 
     /**
@@ -331,8 +333,10 @@ class EditorEngineImplSplitPageTest {
         assertEquals(anchorPageId, splitCall.permanentPageId)
         // 2. splitParaIndex — paragraph 끝 cursor 이므로 cursorParaIndexInAnchor + 1.
         assertEquals(2, splitCall.splitParaIndex)
-        // 3. splitOriginPageId — cursor.pageId 그대로 (PermanentPage 인 경우 anchor 와 동일).
-        assertEquals(cursor.pageId, splitCall.splitOriginPageId)
+        // 3. splitOriginPageId — resolveCaretPosition 권위 산출값 (stub 의 stubCaretPosition
+        //    기본값이 null 이므로 방침 ⓒ 폴백 = anchor.id, ADR-0031). cursor.pageId 를
+        //    passthrough 하는 계약이 아니다 — 판별은 S-10 이 담당한다.
+        assertEquals(anchorPageId, splitCall.splitOriginPageId)
         // 4. cursorCharOffset — cursor.charOffset 그대로.
         assertEquals(cursor.charOffset, splitCall.cursorCharOffset)
         // 5. document — 정렬된 alignedDocument (paragraph 끝이므로 입력 그대로 통과).

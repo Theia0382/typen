@@ -35,8 +35,12 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  *
  * # 본 fixture 영역 외
  *
- * -  외 fixture (TestUtils / DnoteFixtureFactory) —  산출 영역
- * - Hit Test / 격상 / Split / Merge fixture —  / 154 영역
+ * - 직렬화 / 파일 I/O fixture (TestUtils / DnoteFixtureFactory) — Data Layer 소관
+ * - Editor 명령 동작 fixture (Hit Test / 격상 / Split / Merge 시나리오 조립) —
+ *   `com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures` 소관
+ *
+ * 단, **오버플로 문서 구성** fixture 는 층 무관하게 본 객체가 소유한다 — Editor 축 테스트도
+ * [overflowDocument] 계열을 본 객체에서 가져다 쓴다 (복제 재생성 방지).
  *
  * # Domain Layer 순수성
  *
@@ -190,7 +194,8 @@ internal object LayoutEngineV2Fixtures {
      *
      * [overflowDocument] 와 같은 `smallPageSettings(heightEmu = 200_000L)` 을 쓰되 paragraph
      * 수만 15 개로 늘려, chain 3개 형성 국면(chain 감소 가드의 기준선 — 15→10 축소로 chain
-     * 3→2)을 구성한다 — `LayoutEngineImplEphemeralIdStabilityTest`(leg d) 전용 소비자.
+     * 3→2)을 구성한다 — `LayoutEngineImplEphemeralIdStabilityTest`(leg d) 와
+     * `SplitPageStaleCursorGuardTest`(G1 계열 a~e · G2) 가 이 함수를 경유한다.
      *
      * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
      *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
@@ -212,15 +217,23 @@ internal object LayoutEngineV2Fixtures {
      * [PermanentPage.ephemeralPageIds])는 원형 보존한다 — reflow 재구동 전 flow 만 갈아끼워
      * chain 증가/감소를 유도하는 시나리오 전용 helper.
      *
-     * @param document [parent] 를 포함하는 원본 Document
-     * @param parent flow 를 교체할 대상 PermanentPage (해당 인스턴스가 [document] 안에 존재해야 함)
+     * 매칭은 인스턴스가 아니라 [PermanentPage.id] 기준이다 — 같은 id 를 가진 페이지가
+     * [document] 안에 없으면 조용한 무변동 대신 즉시 실패한다(fixture 오조립 fail-loud).
+     *
+     * @param document [parent] 와 같은 [PermanentPage.id] 를 가진 페이지를 포함하는 원본 Document
+     * @param parent flow 를 교체할 대상 PermanentPage (그 [PermanentPage.id] 를 가진 페이지가
+     *        [document] 안에 존재해야 함)
      * @param newParagraphs 교체할 새 paragraph 목록
+     * @return [parent] 자리의 페이지만 교체된 새 [Document] (나머지 페이지는 인스턴스 보존)
      */
     fun replaceParentFlow(
         document: Document,
         parent: PermanentPage,
         newParagraphs: List<Paragraph>
     ): Document {
+        require(document.pages.any { it.id == parent.id }) {
+            "replaceParentFlow: parent ${parent.id.raw} not found in document ${document.id.raw}"
+        }
         val updatedParent = PermanentPage(
             id = parent.id,
             pageSettings = parent.pageSettings,

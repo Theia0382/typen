@@ -143,6 +143,11 @@ class SplitPageStaleCursorGuardTest {
             .that(result.cursor.paragraphId).isEqualTo(p9Id)
         assertWithMessage("결과 cursor 의 charOffset 은 0 이어야 한다")
             .that(result.cursor.charOffset).isEqualTo(0)
+        // 회귀 안전망 — AC1 증거로는 계상하지 않는다(진입 재해석은 cursor.pageId 를 소비하지
+        // 않으므로 이 단언이 통과해도 재해석 적용의 증거가 되지 못한다). 결과 커서가 문서에
+        // 없는 페이지를 가리키는 회귀만 막는다.
+        assertWithMessage("결과 cursor.pageId 는 결과 문서 안에 존재해야 한다(회귀 안전망)")
+            .that(result.document.pages.map { it.id }).contains(result.cursor.pageId)
 
         DocumentValidator.validate(result.document)
     }
@@ -181,6 +186,10 @@ class SplitPageStaleCursorGuardTest {
             .that(result.cursor).isSameInstanceAs(cursor)
         assertWithMessage("selection 은 입력과 동일 인스턴스여야 한다")
             .that(result.selection).isSameInstanceAs(selection)
+        assertWithMessage(
+            "SplitFailed 강등 경로는 undo 스택을 오염시키지 않아야 한다 — 이 leg 는 전용 " +
+                "EditorEngineImpl 인스턴스를 쓰므로 canUndo 는 push 0 을 뜻한다"
+        ).that(editorEngine.canUndo).isFalse()
     }
 
     // =================================================================================
@@ -218,6 +227,10 @@ class SplitPageStaleCursorGuardTest {
             .that(result.cursor).isSameInstanceAs(cursor)
         assertWithMessage("selection 은 입력과 동일 인스턴스여야 한다")
             .that(result.selection).isSameInstanceAs(selection)
+        assertWithMessage(
+            "진입 최종 국면 강등도 undo 스택을 오염시키지 않아야 한다 — 이 leg 는 전용 " +
+                "EditorEngineImpl 인스턴스를 쓰므로 canUndo 는 push 0 을 뜻한다"
+        ).that(editorEngine.canUndo).isFalse()
     }
 
     // =================================================================================

@@ -1675,7 +1675,7 @@ class EditorEngineImpl(
             ?: document.pages.filterIsInstance<PermanentPage>().firstOrNull()
         if (fallback != null) {
             logger.warning(
-                "EditorEngineImpl",
+                TAG,
                 "AddOverlay target ${staleId.raw} dangling — fallback to " +
                     "${fallback.id.raw} (byCursor=${byCursor != null})"
             )
@@ -2394,12 +2394,15 @@ class EditorEngineImpl(
      *      rightPart 는 새 [ParagraphId.generate] + [com.starpiece.docunote.domain.document.model.ParagraphFormat]
      *      보존). 결과 paragraphs 의 cursor 위치 paragraph 는 leftPart 로 교체되고
      *      rightPart 가 그 다음 위치에 삽입됨. `splitParaIndex = cursorParaIndexInAnchor + 1`
-     *      (rightPart 의 위치). anchor 가 오버플로 자식([PermanentPage.ephemeralPageIds])을
-     *      보유하면 flow.paragraphs 가 1개 늘어나는 반면 자식 flowRange 는 그대로이므로,
-     *      [LayoutEngine.applyTextFlowChange] 로 자식 flowRange 를 즉시 재정합한다
-     *      (`ADR-0023` I-PP3 정합 — 재정합 없이는 Step 3 staged validation 위반). splitOrigin
-     *      은 재정합이 자식 chain 길이를 바꿀 수 있어 rightPart(charOffset 0) 기준으로
-     *      재정합 후 문서 위에서 재산출한다 (splitOrigin 폴백 정책은 Step 0 과 동일).
+     *      (rightPart 의 위치). 정렬은 anchor 의 flow.paragraphs 를 1개 늘리는 반면 자식
+     *      flowRange 는 원형 승계하므로, 이 분기에서는 **항상**
+     *      [LayoutEngine.applyTextFlowChange] 로 자식 flowRange 를 재정합한다 (`ADR-0023`
+     *      I-PP3 정합 — anchor 가 오버플로 자식([PermanentPage.ephemeralPageIds])을 보유한
+     *      경우 재정합 없이는 Step 3 staged validation 위반. 자식이 없으면 재정합은 no-op 에
+     *      준한다). 재정합은 문단↔페이지 대응을 바꿀 수 있으므로 splitOrigin 도 이 분기에서는
+     *      항상 재정합 후 문서 위에서 재산출한다 — 재산출 기준 위치는 정렬 후 캐럿의 실제
+     *      표시 위치인 **leftPart 말미** `(leftPart.id, cursor.charOffset)` 이다 (폴백 정책은
+     *      Step 0 과 동일).
      *
      * 2. **trivial split 차단** — `splitParaIndex <= 0` (head split — 분할 결과
      *    전반부가 빈 PermanentPage) 또는 `splitParaIndex >= anchor.flow.paragraphs.size`
@@ -2410,7 +2413,9 @@ class EditorEngineImpl(
      * 3. **LayoutEngine.split 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
      *    splitParaIndex, splitOriginPageId, cursorCharOffset)` 5-tuple 인자로 호출.
      *    splitOriginPageId 는 paragraph 경계(끝/시작) 정렬이면 Step 0 재해석의 권위
-     *    산출값을, mid-paragraph 정렬(재정합 동반)이면 Step 1 의 재산출값을 쓴다.
+     *    산출값을, mid-paragraph 정렬(재정합 동반)이면 Step 1 의 재산출값(leftPart 말미
+     *    기준)을 쓴다 — 함께 넘기는 `cursorCharOffset` 이 leftPart 안 offset 이므로 두 인자는
+     *    같은 문단을 가리켜야 한다.
      *    [SplitFailureException] catch 시 [ExecutionOutcome.SplitFailed] 으로 입력 그대로
      *    반환 (atomic 보수적 보장) — 자식 EphemeralPage 의 flowRange 를 `splitParaIndex` 가
      *    straddle 하는 경우가 이 경로의 대표 사례다 (기성 Editor↔LayoutEngine 경계 정렬
@@ -2470,8 +2475,8 @@ class EditorEngineImpl(
         val splitParaIndex: Int
         val alignedDocument: Document
         val anchorAfterAlignment: PermanentPage
-        // splitOrigin — Step 0 재해석 값이 기본이며, mid-paragraph 정렬-재정합(아래)이 chain
-        // 을 바꾼 경우에만 재산출한다 (§2.6).
+        // splitOrigin — paragraph 경계(끝/시작) 정렬이면 Step 0 재해석 값을 그대로 쓰고,
+        // mid-paragraph 정렬 분기에서는 재정합 후 문서 위에서 항상 재산출한다 (아래 §2.6).
         var splitOriginPageId = resolution.splitOriginPageId
         when {
             cursor.charOffset == paragraphLength -> {
@@ -2513,22 +2518,44 @@ class EditorEngineImpl(
                     changedPermanentPageIds = setOf(anchorPermanent.id)
                 )
                 alignedDocument = reconsolidated
+                // 재정합 후 anchor 재조회 — [LayoutEngine.applyTextFlowChange] 계약상 자식
+                // EphemeralPage chain 만 생성/소멸하고 PermanentPage 는 보존되므로 조회는
+                // 성공한다. 그럼에도 fail-loud 조회(`first {}` / `as`)를 쓰지 않는 것은
+                // ADR-0031 의 소비자 작성 규칙이다 — 조회 실패는 정렬 전 인스턴스로 안전하게
+                // 흡수한다(그 경우 flow.paragraphs 수가 같아 Step 2 판정도 동일하다).
                 anchorAfterAlignment = reconsolidated.pages
-                    .first { it.id == anchorPermanent.id } as PermanentPage
+                    .firstOrNull { it.id == anchorPermanent.id } as? PermanentPage
+                    ?: updatedAnchor
 
-                // 재정합 reflow 는 자식 chain 길이를 바꿀 수 있어 Step 0 에서 산출한
-                // splitOrigin(정렬 전 문서 기준)을 무효화할 수 있으므로, 정렬로 커서 위치가
-                // 대응하는 rightPart(신규 발급 ParagraphId, charOffset 0) 기준으로 재정합 후
-                // 문서 위에서 재산출한다(방침 ⓒ 폴백 동일 적용).
+                // splitOrigin 재산출 — 재정합 reflow 는 자식 chain 길이·문단↔페이지 대응을
+                // 바꿀 수 있어 Step 0 산출값(정렬 전 문서 기준)을 무효화할 수 있으므로 재정합
+                // 후 문서 위에서 다시 산출한다(방침 ⓒ 폴백 동일 적용).
+                //
+                // 재산출 인자는 `(leftPart.id, cursor.charOffset)` — rightPart 가 아니다.
+                // 정렬 후 캐럿의 실제 표시 위치는 leftPart 말미이며(leftPart 는 원본
+                // ParagraphId 를 승계하고 길이가 정확히 cursor.charOffset 이다), 다음 세 축이
+                // 모두 이 선택으로만 정합한다:
+                //   - splitLineY 는 splitOriginPageId 의 page-local 좌표로 산출되는데
+                //     (LayoutEngineImpl Step 1), Step 4 가 그 값으로 분배하는 overlay 는
+                //     anchor PermanentPage 자기 좌표계 값이다. rightPart 기준이면 splitOrigin
+                //     이 자식 EphemeralPage 가 되어 두 좌표계가 어긋나고, anchor 의 overlay
+                //     전량이 분할선 아래로 오판정돼 새 P' 로 튄다.
+                //   - LayoutEngine 의 `paragraphIdAtSplitCursor` 는 분할선 직전 문단
+                //     (`splitParaIndex - 1` = leftPart)을 캐럿 문단으로 가정한다.
+                //   - Step 3 이 함께 넘기는 `cursorCharOffset` 은 `cursor.charOffset` 이며
+                //     이는 leftPart 안에서만 유효한 offset 이다(rightPart 길이를 넘을 수 있다).
                 splitOriginPageId = layoutEngine.resolveCaretPosition(
                     document = reconsolidated,
-                    paragraphId = rightPart.id,
-                    charOffset = 0
+                    paragraphId = leftPart.id,
+                    charOffset = cursor.charOffset
                 )?.pageId ?: anchorPermanent.id
             }
         }
 
         // Step 2 — Trivial split 차단 (head / tail trivial split 무의미).
+        // 판정 대상은 정렬 후 anchor 다. mid-paragraph 재정합은 자식 flowRange 만 재산출하고
+        // anchor 의 flow.paragraphs 수는 바꾸지 않으므로([LayoutEngine.applyTextFlowChange]
+        // 계약), 이는 재판정이 아니라 정렬 결과에 대한 단일 판정이다.
         if (splitParaIndex <= 0 || splitParaIndex >= anchorAfterAlignment.flow.paragraphs.size) {
             return EditorResult(
                 document = document,
@@ -3445,4 +3472,9 @@ class EditorEngineImpl(
      * [UndoStack.canRedo] 로 위임 — Redo 스택 비어 있지 않으면 true.
      */
     override val canRedo: Boolean get() = undoStack.canRedo
+
+    private companion object {
+        /** [logger] 관측 태그 — 클래스 단순명(선례: `EditorViewModel.TAG`). */
+        private const val TAG = "EditorEngineImpl"
+    }
 }

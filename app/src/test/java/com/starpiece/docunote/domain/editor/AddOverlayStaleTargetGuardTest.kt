@@ -27,11 +27,16 @@ import org.junit.Test
  * # leg 구성
  *
  * - **leg A**: dangling targetPageId + 유효 cursor.paragraphId → cursor 소유 PermanentPage
- *   귀속(사다리 ①) + warning 1 회.
+ *   귀속(사다리 ①) + warning 1 회 + 관측 tag.
+ * - **leg A2**: 사다리 ① 의 산출원 판별 — `cursor.pageId` 와 `cursor.paragraphId` 의 소유
+ *   페이지를 **서로 다른 리터럴**로 갈라, 귀속이 `paragraphId`(ADR-0031 SSoT) 를 따르고
+ *   `pageId` 를 따르지 않음을 고정한다.
  * - **leg B**: dangling targetPageId + 무효 paragraphId → 첫 PermanentPage 귀속(사다리 ②) +
  *   warning 1 회.
  * - **leg C**: 유효 EphemeralPage targetPageId → 격상 직행(사다리 미경유 — warning 0 회).
- * - **leg D**: PermanentPage 전무 문서 → NoOp + document 무변동 + warning 0 회.
+ * - **leg D**: PermanentPage 전무 문서(EphemeralPage 1장) → NoOp + document 무변동 + warning 0 회.
+ * - **leg D2**: `pages` 자체가 빈 문서 → 동일 NoOp 계약 (삭제된 presentation
+ *   `resolveTargetPageIdForOverlay` 의 "empty document resolves to null" 계약 승계).
  *
  * @see EditorEngineImpl.executeAddOverlay
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
@@ -71,8 +76,51 @@ class AddOverlayStaleTargetGuardTest {
         // D3=A 관측 필수 — stale id 와 폴백 대상 id 가 함께 채록된다.
         assertEquals(1, logger.warnings.size)
         val warning = logger.warnings.single()
+        assertEquals("EditorEngineImpl", warning.tag)
         assertTrue(warning.message.contains(staleId.raw))
         assertTrue(warning.message.contains(page2Id.raw))
+        assertTrue("byCursor fallback must be recorded as true", warning.message.contains("byCursor=true"))
+    }
+
+    @Test
+    fun `leg A2 - fallback ladder rung 1 resolves by cursor paragraphId not by cursor pageId`() {
+        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
+        val page1Id = builder.permanentPageIds[0]
+        val page2Id = builder.permanentPageIds[1]
+        // 판별 각인 — pageId 는 page1(유효하지만 문단 소유자가 아님), paragraphId 는 page2 소유.
+        //   사다리 ① 이 pageId 를 읽으면 page1 에, paragraphId 를 읽으면 page2 에 귀속된다.
+        val cursor = Cursor(pageId = page1Id, paragraphId = builder.paragraphIds[1], charOffset = 0)
+        val selection = Selection.collapsed(cursor)
+        val staleId = PageId.generate()
+        val newOverlay = EditorEngineFixtures.newStrokeOverlay()
+        val logger = RecordingLogger()
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.AddOverlay(pageId = staleId, element = newOverlay)
+        )
+
+        assertTrue(result.outcome is ExecutionOutcome.OverlayAdded)
+        val page2After = result.document.pages.first { it.id == page2Id } as PermanentPage
+        assertTrue(
+            "element must be added to the paragraphId-owning page2 (ADR-0031 SSoT), " +
+                "not to the page named by cursor.pageId",
+            page2After.overlays.contains(newOverlay)
+        )
+        val page1After = result.document.pages.first { it.id == page1Id } as PermanentPage
+        assertTrue(
+            "page1 (cursor.pageId) must stay untouched — pageId is not authoritative",
+            page1After.overlays.isEmpty()
+        )
+
+        val warning = logger.warnings.single()
+        assertTrue(
+            "warning must record the paragraphId-owning page as the fallback target",
+            warning.message.contains(page2Id.raw)
+        )
         assertTrue("byCursor fallback must be recorded as true", warning.message.contains("byCursor=true"))
     }
 
@@ -175,6 +223,37 @@ class AddOverlayStaleTargetGuardTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(pageId = staleId, element = newOverlay)
+        )
+
+        assertTrue(result.outcome is ExecutionOutcome.NoOp)
+        assertSame("document must be the same instance (no mutation)", document, result.document)
+        assertSame(cursor, result.cursor)
+        assertSame(selection, result.selection)
+        assertEquals(0, logger.warnings.size)
+    }
+
+    @Test
+    fun `leg D2 - document with no pages at all NoOps without mutating document, cursor or selection`() {
+        // 삭제된 presentation resolveTargetPageIdForOverlay 의 "empty document resolves to
+        //   null" 계약 승계 — Document 는 init 검증이 없어 pages 가 빈 상태로 구성 가능하다.
+        val document = Document(id = DocumentId.generate(), pages = emptyList(), metadata = null)
+        val cursor = Cursor(
+            pageId = PageId.generate(),
+            paragraphId = ParagraphId.generate(),
+            charOffset = 0
+        )
+        val selection = Selection.collapsed(cursor)
+        val logger = RecordingLogger()
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.AddOverlay(
+                pageId = PageId.generate(),
+                element = EditorEngineFixtures.newStrokeOverlay()
+            )
         )
 
         assertTrue(result.outcome is ExecutionOutcome.NoOp)

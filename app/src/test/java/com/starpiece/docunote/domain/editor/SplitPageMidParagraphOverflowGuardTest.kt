@@ -1,13 +1,18 @@
 package com.starpiece.docunote.domain.editor
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
+import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
@@ -23,6 +28,23 @@ import org.junit.Test
  * 커서는 straddle 거부(자식 페이지 내부 caret 의 페이지 나누기)와 이 축을 분리하기 위해
  * 부모 가시 구간의 마지막 문단에 둔다 — 자식 chain 을 straddle 하지 않으면서 mid-paragraph
  * 정렬만 강제한다.
+ *
+ * # leg 구성
+ *
+ * - **G3-a** : 재정합 축 — 정렬로 어긋난 자식 `flowRange` 가 재정합돼 분할이 성공하고 결과
+ *   문서가 I-PP3 를 만족한다.
+ * - **G3-b** : splitOrigin 재산출 축(overlay 판별) — 분할선 Y 는 anchor 자기 좌표계로 산출돼야
+ *   한다. 재산출 기준을 rightPart(자식 페이지 표시)로 잡으면 분할선 Y 가 자식 page-local
+ *   좌표(≈ contentArea.top)로 산출돼 anchor 의 overlay 전량이 새 P' 로 오이관된다.
+ * - **G3-c** : 동일 축의 일반 국면 — 긴 문단을 뒤쪽(charOffset > 길이/2)에서 쪼갠다. leftPart
+ *   기준이 아니면 `cursorCharOffset` 이 rightPart 길이를 넘어 분할선 Y 가 조용히 어긋난다.
+ *
+ * # 좌표 리터럴의 근거
+ *
+ * `smallPageSettings(heightEmu = 200_000L)` + margin 0 + [MockSingleLineBreaker] (문단당 1줄,
+ * 높이 50,000 EMU) 조합에서 anchor 가시 구간의 문단 4개는 page-local Y = 0 / 50,000 /
+ * 100,000 / 150,000 에 놓인다. 커서가 4번째 문단(index 3)에 있으므로 정합한 분할선 Y 는
+ * **150,000** 이다.
  */
 class SplitPageMidParagraphOverflowGuardTest {
 
@@ -32,8 +54,29 @@ class SplitPageMidParagraphOverflowGuardTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
+    /** anchor([parentPageId]) 의 `overlays` 만 [overlays] 로 갈아끼운 새 [Document]. */
+    private fun withAnchorOverlays(
+        document: Document,
+        parentPageId: PageId,
+        overlays: List<PageElement>
+    ): Document {
+        val anchor = document.pages.first { it.id == parentPageId } as PermanentPage
+        val anchorWithOverlays = PermanentPage(
+            id = anchor.id,
+            pageSettings = anchor.pageSettings,
+            overlays = overlays,
+            flow = anchor.flow,
+            ephemeralPageIds = anchor.ephemeralPageIds
+        )
+        return Document(
+            id = document.id,
+            pages = document.pages.map { if (it.id == parentPageId) anchorWithOverlays else it },
+            metadata = document.metadata
+        )
+    }
+
     // =================================================================================
-    // G3 — mid-paragraph 정렬 + 오버플로 자식 보유 anchor 위 분할
+    // G3-a — mid-paragraph 정렬 + 오버플로 자식 보유 anchor 위 분할 (재정합 축)
     // =================================================================================
 
     @Test
@@ -82,6 +125,157 @@ class SplitPageMidParagraphOverflowGuardTest {
             .that(newFirstParagraph.runs.joinToString("") { it.text }).isEqualTo("4")
         assertWithMessage("rightPart 는 원본 P4 와 다른 신규 ParagraphId 를 가져야 한다(I-D7)")
             .that(newFirstParagraph.id).isNotEqualTo(p4.id)
+
+        DocumentValidator.validate(result.document)
+    }
+
+    // =================================================================================
+    // G3-b — splitOrigin 재산출 축: 분할선 Y 는 anchor 자기 좌표계로 산출돼야 한다
+    // =================================================================================
+
+    /**
+     * mid-paragraph 분할의 `splitOriginPageId` 재산출 기준을 overlay 분배 결과로 판별한다.
+     *
+     * `LayoutEngine.split` 은 분할선 Y 를 `splitOriginPageId` 의 page-local 좌표로 산출한 뒤,
+     * 그 값으로 **anchor PermanentPage 자기 좌표계** 의 overlay 를 분배한다. 따라서 두 좌표계가
+     * 일치해야 하며, 정렬 후 캐럿의 실제 표시 위치인 leftPart(= anchor) 가 재산출 기준이어야
+     * 한다. 재산출을 rightPart(charOffset 0) 기준으로 잡으면 splitOrigin 이 자식
+     * EphemeralPage 가 되어 분할선 Y ≈ 0(자식 상단)이 산출되고, anchor 의 overlay 가 위치와
+     * 무관하게 전량 새 P' 로 이관된다.
+     *
+     * 리터럴: 분할선 Y = 150,000 (4번째 문단 상단). 위 overlay 는 anchor 잔존, 아래 overlay 는
+     * 새 P' 로 `translatedY(-150,000)` 이관.
+     */
+    @Test
+    fun `G3-b split line Y must be computed in the anchor page-local space not the child page`() {
+        val layoutEngine = newLayoutEngine()
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+
+        val (baseDoc, parentPageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val overflowed = layoutEngine.applyTextFlowChange(baseDoc, setOf(parentPageId), emptySet())
+
+        // above — 분할선(150,000) 위: 첫 줄 밴드. below — 분할선 아래: 4번째 줄 밴드 내부.
+        val above = EditorEngineFixtures.newStrokeOverlay(
+            bounds = RectEMU(left = 0L, top = 10_000L, right = 10_000L, bottom = 40_000L)
+        )
+        val below = EditorEngineFixtures.newStrokeOverlay(
+            bounds = RectEMU(left = 0L, top = 160_000L, right = 10_000L, bottom = 190_000L)
+        )
+        val documentWithOverlays =
+            withAnchorOverlays(overflowed, parentPageId, listOf(above, below))
+
+        val parent = documentWithOverlays.pages.first { it.id == parentPageId } as PermanentPage
+        assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개").that(parent.ephemeralPageIds).hasSize(2)
+        val p4 = parent.flow.paragraphs[3]
+        assertWithMessage("전제 — 4번째 문단 텍스트는 \"P4\" 여야 한다")
+            .that(p4.runs.joinToString("") { it.text }).isEqualTo("P4")
+
+        val cursor = Cursor(pageId = parentPageId, paragraphId = p4.id, charOffset = 1)
+        val selection = Selection.collapsed(cursor)
+
+        val result = editorEngine.execute(
+            document = documentWithOverlays,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.SplitPageAtCursor
+        )
+
+        assertWithMessage("outcome 은 Success 여야 한다 (was: ${result.outcome})")
+            .that(result.outcome).isEqualTo(ExecutionOutcome.Success)
+
+        val permanentPages = result.document.pages.filterIsInstance<PermanentPage>()
+        val anchorAfter = permanentPages.first { it.id == parentPageId }
+        val newPermanent = permanentPages.first { it.id != parentPageId }
+
+        assertWithMessage(
+            "분할선(150,000) 위 overlay 는 anchor 에 잔존해야 한다 — 자식 page-local 기준으로 " +
+                "분할선이 산출되면(≈0) 이 overlay 가 새 P' 로 오이관된다"
+        ).that(anchorAfter.overlays.map { it.id }).containsExactly(above.id)
+        assertWithMessage("잔존 overlay 의 bounds 는 무변동이어야 한다")
+            .that(anchorAfter.overlays.single().bounds.top).isEqualTo(10_000L)
+
+        assertWithMessage("분할선 아래 overlay 는 새 P' 로 이관돼야 한다")
+            .that(newPermanent.overlays.map { it.id }).containsExactly(below.id)
+        assertWithMessage(
+            "이관 overlay 는 분할선 만큼 평행 이동해야 한다 — 160,000 - 150,000 = 10,000. " +
+                "이 리터럴이 분할선 Y == 150,000(anchor 자기 좌표계)을 고정한다"
+        ).that(newPermanent.overlays.single().bounds.top).isEqualTo(10_000L)
+
+        DocumentValidator.validate(result.document)
+    }
+
+    // =================================================================================
+    // G3-c — 긴 문단을 뒤쪽에서 쪼개는 일반 국면 (charOffset > 문단길이 / 2)
+    // =================================================================================
+
+    /**
+     * G3-a 의 `"P4"`(길이 2) + `charOffset 1` 은 leftPart / rightPart 가 모두 길이 1 이라
+     * `cursorCharOffset` 이 어느 쪽에 적용돼도 유효한 우연이다. 이 leg 는 길이 10 문단을
+     * `charOffset 8` 에서 쪼개 그 우연을 제거한다 — rightPart 는 길이 2 이므로 재산출 기준이
+     * rightPart 면 `cursorCharOffset = 8` 이 rightPart 범위를 넘어 분할선 Y 가 조용히
+     * 어긋난다(말단 clamp). leftPart 기준이면 8 == leftPart 길이로 정확히 말미를 가리킨다.
+     */
+    @Test
+    fun `G3-c long paragraph split past the midpoint keeps the split line at the anchor line band`() {
+        val layoutEngine = newLayoutEngine()
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+
+        val (baseDoc, parentPageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val basePage = baseDoc.pages.first { it.id == parentPageId } as PermanentPage
+        // index 3 문단만 길이 10 으로 교체 — 나머지는 원형(1줄/문단) 유지.
+        val longParagraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJ")
+        val replacedParagraphs = basePage.flow.paragraphs.toMutableList()
+            .apply { set(3, longParagraph) }
+            .toList()
+        val longDoc = LayoutEngineV2Fixtures.replaceParentFlow(baseDoc, basePage, replacedParagraphs)
+        val overflowed = layoutEngine.applyTextFlowChange(longDoc, setOf(parentPageId), emptySet())
+
+        val above = EditorEngineFixtures.newStrokeOverlay(
+            bounds = RectEMU(left = 0L, top = 10_000L, right = 10_000L, bottom = 40_000L)
+        )
+        val below = EditorEngineFixtures.newStrokeOverlay(
+            bounds = RectEMU(left = 0L, top = 160_000L, right = 10_000L, bottom = 190_000L)
+        )
+        val documentWithOverlays =
+            withAnchorOverlays(overflowed, parentPageId, listOf(above, below))
+
+        val parent = documentWithOverlays.pages.first { it.id == parentPageId } as PermanentPage
+        assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개").that(parent.ephemeralPageIds).hasSize(2)
+        val target = parent.flow.paragraphs[3]
+        assertWithMessage("전제 — 4번째 문단은 길이 10 이어야 한다")
+            .that(target.runs.joinToString("") { it.text }).isEqualTo("ABCDEFGHIJ")
+
+        // charOffset 8 — 문단 중간이되 뒤쪽(8 > 10/2). leftPart 길이 8, rightPart 길이 2.
+        val cursor = Cursor(pageId = parentPageId, paragraphId = target.id, charOffset = 8)
+        val selection = Selection.collapsed(cursor)
+
+        val result = editorEngine.execute(
+            document = documentWithOverlays,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.SplitPageAtCursor
+        )
+
+        assertWithMessage("outcome 은 Success 여야 한다 (was: ${result.outcome})")
+            .that(result.outcome).isEqualTo(ExecutionOutcome.Success)
+
+        val permanentPages = result.document.pages.filterIsInstance<PermanentPage>()
+        val anchorAfter = permanentPages.first { it.id == parentPageId }
+        val newPermanent = permanentPages.first { it.id != parentPageId }
+
+        assertWithMessage("anchor 말미 문단은 leftPart(\"ABCDEFGH\")여야 한다")
+            .that(anchorAfter.flow.paragraphs.last().runs.joinToString("") { it.text })
+            .isEqualTo("ABCDEFGH")
+        assertWithMessage("새 P' 의 첫 문단은 rightPart(\"IJ\")여야 한다")
+            .that(newPermanent.flow.paragraphs.first().runs.joinToString("") { it.text })
+            .isEqualTo("IJ")
+
+        assertWithMessage("분할선(150,000) 위 overlay 는 anchor 에 잔존해야 한다")
+            .that(anchorAfter.overlays.map { it.id }).containsExactly(above.id)
+        assertWithMessage(
+            "이관 overlay 의 평행 이동량이 분할선 Y == 150,000 임을 고정한다 — rightPart 기준 " +
+                "재산출이면 이 값이 달라진다"
+        ).that(newPermanent.overlays.single().bounds.top).isEqualTo(10_000L)
 
         DocumentValidator.validate(result.document)
     }
