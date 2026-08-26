@@ -99,7 +99,7 @@ Editor 는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-
 | `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 페이지 합치기 (§8.5) — 인접 두 PermanentPage 결합 |
 | `resolveCaretPosition(document, paragraphId, charOffset)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor) |
 | `resolveSelectionBounds(document, ...)` | selection 영역 화면 좌표 조회 (selection rendering) |
-| `queryCursorPageLocalPosition(document, cursor)` | cursor 의 Page-local Y 좌표 조회 (페이지 나누기 분할선 산출) |
+| `queryCursorPageLocalPosition(document, pageId, paragraphId, charOffset)` | cursor 의 Page-local Y 좌표 조회 (페이지 나누기 Step 1 게이트 — 캐럿 표시 페이지 검증 + `splitLineY` 산출) |
 | `hitTestText(document, pageId, pointPageLocal)` | 사용자 좌표 → (paragraphId, charOffset) 매핑 (탭 / 클릭으로 cursor 이동) |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | 사용자 좌표 → overlay element 매핑 (element 선택) |
 | `layoutDocument(document)` | Undo / Redo 적용 후 전체 재계산 |
@@ -1088,7 +1088,9 @@ fun splitPageAtCursor(
         layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)?.pageId
             ?: P.id
 
-    //  1. paragraph 경계 정렬 (charOffset 이 paragraph 끝이 아니면 paragraph split 선행)
+    //  1. paragraph 경계 정렬 (charOffset 이 paragraph 끝이 아니면 paragraph split 선행).
+    //   이 정렬 의무는 **분할 위치** 한정이다 — 자식 EphemeralPage flowRange 의 char-level
+    //   경계는 이 정렬로 다루지 않으며, LayoutEngine 이 §8.3 Step 3 에서 흡수한다(§8.2).
     val paragraph = P.flow.paragraphs[cursorParaIndexInP]
     val paragraphLength = lengthOfParagraph(paragraph)
     val splitParaIndex: Int
@@ -1115,10 +1117,13 @@ fun splitPageAtCursor(
         document = layoutEngine.applyTextFlowChange(document, setOf(P.id))
 
         //  1-b. splitOrigin 재산출 — 재정합은 문단↔페이지 대응을 바꿀 수 있으므로 재정합
-        //   후 문서 위에서 다시 산출한다. 기준 위치는 정렬 후 caret 의 실제 표시 위치인
-        //   **leftPart 말미** 다. rightPart 를 기준으로 잡으면 splitOrigin 이 자식
-        //   EphemeralPage 가 되어 3 이 산출하는 분할선 Y 의 좌표계가 P 의 overlay 좌표계와
-        //   어긋나고(P 의 overlay 가 전량 P' 로 오이관), 함께 넘기는 cursor.charOffset 이
+        //   후 문서 위에서 다시 산출한다. 재산출 인자는 leftPart 다(rightPart 가 아니다) —
+        //   정렬 후 caret 의 실제 표시 위치가 leftPart 말미이며, 다음 세 축이 이 선택으로만
+        //   정합한다: splitOriginPageId 는 LayoutEngine.split Step 4 의 국면 판별(자식-origin
+        //   분배 생략 / anchor-origin 경계 정규형 / mid) 입력이다(ADR-0033) — rightPart 기준이면
+        //   실제로는 anchor-origin(leftPart 표시) 분할이 자식-origin 국면으로 오판되어 overlay
+        //   분배 판정 자체가 생략된다; LayoutEngine 의 캐럿 문단 게이트는 분할선 직전 문단
+        //   (leftPart)을 가정한다; 함께 넘기는 charOffset 은 leftPart 안에서만 유효하고
         //   rightPart 길이를 넘을 수 있다.
         splitOriginPageId =
             layoutEngine.resolveCaretPosition(document, leftPart.id, cursor.charOffset)?.pageId
@@ -1129,9 +1134,19 @@ fun splitPageAtCursor(
     if splitParaIndex <= 0 || splitParaIndex >= P.flow.paragraphs.size
         return NoOp("trivial-split-at-anchor-boundary")
 
+    //  2-a. 경계 분할 정규형 인코딩(ADR-0033) — anchor-origin 문단 끝 분기만 charOffset 을
+    //   0 으로 재인코딩해 LayoutEngine.split 에 전달한다. 자식-origin 문단 끝은 재인코딩하지
+    //   않는다 — 무조건 재인코딩하면 자식이 분할 경계를 걸치는 문단(straddle)에서 LayoutEngine
+    //   Step 1 게이트가 (문단, 0) 을 부모로 해석해 SplitFailed 로 잘못 강등된다.
+    val engineCharOffset: Int =
+        if cursor.charOffset == paragraphLength && splitOriginPageId == P.id
+            0
+        else
+            cursor.charOffset
+
     //  3. LayoutEngine.split 위임 (overlay 분배 / 자식 Ephemeral 분배 / 새 PermanentPage 생성 / cascading reflow)
     //   SplitFailureException catch 시 입력 그대로 SplitFailed 반환 (atomic 보수적 보장).
-    val newDocument = layoutEngine.split(document, P.id, splitParaIndex, splitOriginPageId, cursor.charOffset)
+    val newDocument = layoutEngine.split(document, P.id, splitParaIndex, splitOriginPageId, engineCharOffset)
 
     //  4. cursor 이동 — 새 P' 의 첫 paragraph 의 charOffset 0
     val pPrime = findSplitTargetPermanent(newDocument, P.id, splitParaIndex)

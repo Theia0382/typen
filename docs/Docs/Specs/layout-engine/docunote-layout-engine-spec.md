@@ -771,8 +771,8 @@ Step 7 은 `applyTextFlowChange(staged, setOf(E.id))` 를 호출합니다. PageI
 |---------|------|
 | `permanentPageId` | 분할 대상 PermanentPage `P` 의 PageId. cursor 가 EphemeralPage 에 있었더라도 Editor 는 부모 PermanentPage 로 resolve 후 호출 |
 | `splitParaIndex` | 분할 위치의 paragraph 인덱스 (P.flow.paragraphs 안 0-based). `[0 .. splitParaIndex - 1]` 이 P 에 잔존, `[splitParaIndex .. end]` 가 새 P' 로 이동 |
-| `splitOriginPageId` | cursor 가 위치한 페이지의 PageId (P 자체 또는 P 의 자식 EphemeralPage). overlay 분배의 분할선 Y 좌표 산출 anchor |
-| `cursorCharOffset` | cursor 의 charOffset. 분할선 Y 산출에 사용 |
+| `splitOriginPageId` | cursor 가 위치한 페이지의 PageId (P 자체 또는 P 의 자식 EphemeralPage). Step 1 게이트(캐럿 표시 페이지 검증)의 대상이자 overlay 분배 국면(자식-origin / anchor-origin) 판별 축 — **overlay 분배의 분할선 Y 좌표 산출 anchor 는 아니다**: 자식-origin 은 분배 자체가 생략되고, anchor-origin 경계 분할은 P 자기 `paragraphTopOffsets` 를 기준으로 산출된다(§8.4, ADR-0033) |
+| `cursorCharOffset` | cursor 의 charOffset. **경계 분할 정규형**: 값 0 은 anchor-origin 경계 분할(문단 시작 또는 끝)을, 그 외(> 0)는 anchor-origin mid 분할을 뜻한다 — Step 1 게이트의 line top 산출과 mid 국면의 분배 분할선 산출에 쓰인다(§8.4). `splitOriginPageId` 가 자식 EphemeralPage 일 때는 이 정규형이 적용되지 않고 실 caret offset 이 그대로 전달된다 |
 
 LayoutEngine 은 분할을 atomic transaction 으로 실행합니다. 분할 후 P 와 새 PermanentPage P' 가 각각 자기 흐름 / 자식 EphemeralPage chain / overlay 를 보유하며, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 invariant I-FP5 (PermanentPage 사이의 흐름 격리) 가 만족됩니다.
 
@@ -780,7 +780,7 @@ LayoutEngine 은 분할을 atomic transaction 으로 실행합니다. 분할 후
 
 분할은 **paragraph 경계에서만** 실행됩니다. 즉 `splitParaIndex` 위치에서 P.flow.paragraphs 가 두 부분으로 정확히 나뉩니다. 분할 위치가 paragraph 중간 (charOffset 이 paragraph 끝도 아니고 시작도 아닌) 인 경우, Editor 가 `LayoutEngine.split` 호출 전에 paragraph 자체를 두 paragraph 로 split (새 ParagraphId 발급) 하여 분할 인덱스가 paragraph 경계에 정렬되도록 보장합니다 (Editor §8.4.1). LayoutEngine 은 호출 시점에 이미 paragraph 경계에서의 분할을 가정합니다.
 
-이 paragraph 경계 정렬 정책은 분할 알고리즘을 단순화하는 핵심 invariant 입니다 — 자식 EphemeralPage 의 `flowRange` 가 char-level 정의를 가지더라도 (I-EP3, I-EP4), paragraph 경계 분할은 자식 EphemeralPage 의 char range 도 paragraph 경계로 자연 정렬되도록 합니다 (자식의 flowRange 가 분할 paragraph 의 char 중간을 가로지르지 않음).
+이 paragraph 경계 정렬 정책이 보장하는 것은 **분할 위치** 자체가 paragraph 경계라는 사실뿐입니다 — 자식 EphemeralPage 의 `flowRange` 는 char-level 정의를 가지므로(I-EP3, I-EP4), 그 경계가 분할 paragraph 의 char 중간을 가로지르는 국면은 이 정렬로 배제되지 않습니다. 실제로 한 문단이 여러 페이지에 걸쳐 자식 EphemeralPage 가 그 문단 **내부 char range 만** 덮는 국면은 흔합니다. LayoutEngine 은 이 어긋남을 §8.3 Step 3 의 char-level 사전식 4분기로 흡수합니다 — 분할 경계를 char-level 로 걸치는 자식은 이관 문단의 head chars 커버리지를 포기하도록 end 를 경계로 절단 재정규화하고(③), paragraph 경계 자체를 (문단 중간에서 시작해 다른 문단에서 끝나는 형태로) 걸치는 자식만 정렬 위반으로 거부합니다(④).
 
 ### 8.3 atomic 알고리즘 [목표 설계]
 
@@ -806,57 +806,79 @@ fun split(
 
     val transaction = document.beginTransaction()
     try
-        // Step 1: 분할선 Y 좌표 산출 (Page-local EMU, splitOriginPageId 좌표계)
+        // Step 1: 게이트 통과 확인 + splitLineY 산출 (splitOriginPageId 자신의 Page-local 좌표계
+        // 안 cursor 의 line top Y). 측정 프레임: 이 값은 정렬 *전*(문단 경계 정렬 이전) 레이아웃
+        // 기준이다 — null 이면 SplitFailureException. splitLineY 를 그대로 overlay 분배에 쓰는
+        // 것은 mid 국면뿐이다 — 자식-origin(분배 생략)과 anchor-origin 경계(P 자기
+        // paragraphTopOffsets 기준 별도 산식)는 Step 4 가 따로 산출한다 (§8.4, §8.5, ADR-0033).
         val splitLineY: Long = computeCursorPageLocalY(
             document, splitOriginPageId, cursorParagraphIndex(document, splitOriginPageId, P, splitParaIndex),
             cursorCharOffset)
-        // 분할선 Y 는 cursor 가 표시되는 페이지 (P 또는 P 의 자식 EphemeralPage) 의 Page-local 좌표계 안 값.
-        // 다음 Step 의 overlay 분배 비교 시 같은 페이지의 overlay 만 비교 (overlay 도 그 페이지의 Page-local 좌표).
 
         // Step 2: paragraph 분할
         val paragraphsForP   = P.flow.paragraphs.subList(0, splitParaIndex).toList()
         val paragraphsForPP  = P.flow.paragraphs.subList(splitParaIndex, P.flow.paragraphs.size).toList()
 
-        // Step 3: 자식 EphemeralPage 분배 (paragraph 경계 기준 — paragraph 중간 분할 없음, I-EP3 자연 만족)
+        // Step 3: 자식 EphemeralPage 분배 — 분할 경계 (splitParaIndex, 0) 과의 char-level
+        // 사전식 비교, ①→②→③→④ 순서가 규범 (§8.2 — Editor 의 사전 정렬은 분할 *위치* 만
+        // paragraph 경계로 맞추며, 자식 flowRange 의 char-level 경계까지 정렬시키지 않는다)
         val childrenForP   = mutableListOf<EphemeralPage>()
         val childrenForPP  = mutableListOf<EphemeralPage>()
         for (childId in P.ephemeralPageIds)
             val child = document.getPage(childId) as EphemeralPage
-            // child.flowRange 가 paragraphs[0..splitParaIndex] 또는 paragraphs[splitParaIndex..end] 중 어디에 속하는지 판정.
-            // paragraph 경계 정렬 (§8.2) 가정: child 의 flowRange 가 splitParaIndex 를 char-level 로 가로지르지 않음.
-            if child.flowRange.endParaIndex <= splitParaIndex
-                // 전반부 — P 에 잔존 (flowRange 그대로)
+            if child.flowRange.endParaIndex < splitParaIndex ||
+               (child.flowRange.endParaIndex == splitParaIndex && child.flowRange.endCharInPara == 0)
+                // ① 전체가 P 측 — end <= (splitParaIndex, 0). P 에 잔존 (flowRange 그대로)
                 childrenForP.add(child)
             elif child.flowRange.startParaIndex >= splitParaIndex
-                // 후반부 — P' 로 이동 (flowRange paragraph index 평행 이동: index -= splitParaIndex, char offset 유지)
+                // ② 전체가 P' 측 — start >= (splitParaIndex, 0). P' 로 이동 (flowRange paragraph
+                // index 평행 이동: index -= splitParaIndex, char offset 유지). 자식 전체가 이관
+                // 문단 내부인 국면(startParaIndex == endParaIndex == splitParaIndex)도 여기로 온다.
                 val translated = child.copy(flowRange = FlowRange(
                     startParaIndex   = child.flowRange.startParaIndex - splitParaIndex,
                     startCharInPara  = child.flowRange.startCharInPara,
                     endParaIndex     = child.flowRange.endParaIndex   - splitParaIndex,
                     endCharInPara    = child.flowRange.endCharInPara))
                 childrenForPP.add(translated)
+            elif child.flowRange.endParaIndex == splitParaIndex
+                // ③ 경계 절단 재정규화 — 자식이 분할 경계를 char-level 로 걸침(이 지점 도달 시
+                // endCharInPara > 0 함의). 이관 문단의 head chars 는 P' 가 직접 표시하므로 그
+                // 커버리지를 포기하고, end 를 (splitParaIndex, 0) 으로 절단한 새 인스턴스로
+                // P 측에 잔존시킨다 — cascading reflow(Step 8)가 실 레이아웃에 재정합한다.
+                childrenForP.add(child.copy(flowRange = child.flowRange.copy(endCharInPara = 0)))
             else
-                // 분할 인덱스가 child 의 flowRange 안 — paragraph 경계 정렬 (§8.2) 가정 위반
+                // ④ paragraph 경계 정렬 위반 (startParaIndex < splitParaIndex < endParaIndex)
                 throw SplitFailureException(
                     "Child EphemeralPage $childId straddles split boundary (boundary alignment violated)")
 
-        // Step 4: overlay 분배 (분할선 Y 기준)
-        // P 와 P' 의 overlays 모두 splitOriginPageId 의 좌표계가 아니라 각 페이지 자기 좌표계
-        // 본 단순화에서는 P 의 overlays 를 분할선 Y 와 비교하여 P / P' 로 분배
-        // (P' 의 overlays 는 새 페이지로 이동하므로 Y 좌표 평행 이동 필요)
+        // Step 4: overlay 분배 — 국면별 분배 분할선 (ADR-0033). 분배 대상(P.overlays)은 언제나
+        // P 의 Page-local 좌표계이므로, 분배 분할선도 P 의 Page-local 좌표계이거나(경계/mid),
+        // 분배 자체가 없다(자식-origin). 상세 산식·표는 §8.4·§8.5
         val overlaysForP   = mutableListOf<PageElement>()
         val overlaysForPP  = mutableListOf<PageElement>()
-        for (overlay in P.overlays)
-            val centerY = overlay.bounds.top + overlay.bounds.height / 2
-            when
-                overlay.bounds.bottom <= splitLineY ->
-                    overlaysForP.add(overlay)        // 분할선 위 — P 잔존
-                overlay.bounds.top >= splitLineY ->
-                    overlaysForPP.add(overlay.translatedY(-splitLineY))  // 분할선 아래 — P' 이동
-                centerY < splitLineY ->
-                    overlaysForP.add(overlay)        // 교차 + center 위 — P 잔존 (기본 정책)
-                else ->
-                    overlaysForPP.add(overlay.translatedY(-splitLineY))  // 교차 + center 아래 — P' 이동
+        if splitOriginPageId 가 P 의 자식 EphemeralPage
+            // 자식-origin — 분배 생략, 전량 P 잔존 (I-EP1 + anchor 가시 밴드 불변, D2=A)
+            overlaysForP.addAll(P.overlays)
+        else
+            val boundaryLineY: Long =
+                if cursorCharOffset == 0
+                    // anchor-origin 경계 분할(정규형) — 분할선 = 이관되는 첫 문단 블록의 top
+                    P.contentArea.top + P.paragraphTopOffsets[splitParaIndex]
+                else
+                    // anchor-origin mid — 분할선 = Step 1 의 splitLineY 그대로
+                    splitLineY
+            for (overlay in P.overlays)
+                val centerY = overlay.bounds.top + overlay.bounds.height / 2
+                val deltaY = -(boundaryLineY - P.contentArea.top)
+                when
+                    overlay.bounds.bottom <= boundaryLineY ->
+                        overlaysForP.add(overlay)              // 분할선 위 — P 잔존
+                    overlay.bounds.top >= boundaryLineY ->
+                        overlaysForPP.add(overlay.translatedY(deltaY))  // 분할선 아래 — P' 이동
+                    centerY < boundaryLineY ->
+                        overlaysForP.add(overlay)              // 교차 + center 위 — P 잔존 (기본 정책)
+                    else ->
+                        overlaysForPP.add(overlay.translatedY(deltaY))  // 교차 + center 아래 — P' 이동
 
         // Step 5: 갱신된 P (전반부)
         val updatedP = P.copy(
@@ -901,11 +923,15 @@ fun split(
 
 `P.lastChildOrSelfId()` 는 P 가 자식 EphemeralPage 가 있으면 마지막 자식의 PageId, 없으면 P.id 를 반환 — `Document.pages` 안에서 P' 가 삽입될 anchor 를 결정합니다.
 
-**§7.2 와의 대칭**: Step 3 의 "후반부(P') 로 이동하는 자식을 평행 이동시켜 동반 이관" 하는 모델은 격상(promote) §7.2 Step 2 가 승계한 선례입니다 — 두 알고리즘 모두 "경계 저편으로 넘어가는 콘텐츠는 그 콘텐츠를 cover 하던 자식과 함께 이관한다" 는 동일 원칙을 따릅니다. split 은 항상 paragraph 경계에서 절단되므로(§8.2) 순수 평행 이동(`- splitParaIndex`, char offset 보존)만으로 충분하지만, promote 는 char range 중간 절단(Case B)을 다루므로 §7.2 의 번역 산식이 char 원점 보정 항을 추가로 갖는다는 점이 유일한 차이입니다.
+**§7.2 와의 대칭**: Step 3 의 "후반부(P') 로 이동하는 자식을 평행 이동시켜 동반 이관" 하는 모델은 격상(promote) §7.2 Step 2 가 승계한 선례입니다 — 두 알고리즘 모두 "경계 저편으로 넘어가는 콘텐츠는 그 콘텐츠를 cover 하던 자식과 함께 이관한다" 는 동일 원칙을 따릅니다. split 은 문단을 통째로 두 PermanentPage 중 하나로 이관할 뿐 문단을 쪼개지 않으므로(char-level 로 경계를 걸치는 자식은 ③ 의 end 절단 재정규화로 처리 — 재정규화도 paragraph index 원점 자체는 그대로입니다), 이동하는 자식은 순수 평행 이동(`- splitParaIndex`, char offset 보존)만으로 충분합니다. promote 는 char range 중간 절단(Case B)을 다루므로 §7.2 의 번역 산식이 char 원점 보정 항을 추가로 갖는다는 점이 유일한 차이입니다.
 
 ### 8.4 분할선 Y 좌표 산출 [목표 설계]
 
-분할선 Y 는 cursor 가 표시되는 페이지 (`splitOriginPageId`) 의 Page-local 좌표계 안에서 cursor 의 Y 위치입니다. 본 좌표는 §10.1 의 `resolveCaretPosition` 알고리즘으로 산출 가능하지만, 페이지 나누기 전용 query `queryCursorPageLocalPosition` 으로 wrap 하여 Editor 가 호출합니다.
+LayoutEngine 은 분할선을 두 단계로 다룹니다(ADR-0033) — (1) Step 1 게이트가 캐럿 표시 페이지를 검증하며 부수적으로 `splitLineY` 를 산출하고, (2) Step 4 가 국면별로 실제 **분배 분할선**을 별도 산출합니다. 두 값은 anchor-origin mid 국면에서만 같습니다.
+
+**Step 1 게이트 — `splitLineY` (측정 프레임: 정렬 전 레이아웃)**:
+
+`splitLineY` 는 cursor 가 표시되는 페이지 (`splitOriginPageId`) 의 Page-local 좌표계 안에서 cursor 의 Y 위치입니다. 본 좌표는 §10.1 의 `resolveCaretPosition` 알고리즘으로 산출 가능하지만, 페이지 나누기 전용 query `queryCursorPageLocalPosition` 으로 wrap 하여 Editor 가 호출합니다.
 
 ```
 fun queryCursorPageLocalPosition(
@@ -920,18 +946,33 @@ fun queryCursorPageLocalPosition(
     return PointEMU(caret.rect.x, caret.rect.y)
 ```
 
-분할선 Y 는 `caret.rect.y` 를 사용합니다 — line 의 top 을 분할선으로 삼아 cursor 가 위치한 line 이 P' 로 이동하도록 합니다. cursor 자체는 P' 의 첫 paragraph 의 charOffset 0 으로 이동되므로 (Editor §8.4.3), cursor 의 line 자체는 P' 안 첫 line 으로 사상되어 시각적 일관성 유지.
+`splitLineY` 는 `caret.rect.y` — cursor 가 위치한 line 의 top 입니다. 이 값은 **항상 정렬(문단 경계 정렬) 이전 레이아웃 기준**입니다 — 정렬 후 문서 위에서 같은 paragraph 를 재질의하면 rightPart 의 top(= line 높이만큼 큰 값)이 나와 값이 달라집니다. `caret.pageId` 가 요청한 `pageId` 와 다르면(즉 `require` 위반이면) null 이 반환되고, LayoutEngine 은 이를 `SplitFailureException` 으로 강등합니다.
+
+**Step 4 분배 분할선 (국면별)**:
+
+| 국면 | 판별 | 분배 분할선 |
+|---|---|---|
+| 자식-origin | `splitOriginPageId` 가 P 의 자식 EphemeralPage | 없음 — 분배 자체를 생략, 전량 P 잔존 |
+| anchor-origin 경계 분할 | `cursorCharOffset == 0` (경계 분할 정규형) | `P.contentArea.top + P.paragraphTopOffsets[splitParaIndex]` — 이관되는 첫 문단 블록의 top(그 문단 자신의 `spaceBefore` 앞) |
+| anchor-origin mid | `cursorCharOffset > 0` | Step 1 의 `splitLineY` 그대로 |
+
+anchor-origin 경계 분할의 분배 분할선은 `splitLineY`(Step 1) 를 그대로 쓰지 않고 위 산식을 씁니다 — 문단 끝 국면에서 정렬 후 문서 위의 `splitLineY` 를 그대로 쓰면 rightPart 의 top 이 되어 mid 국면과 엔진 수신 시점의 서명(paragraph index, charOffset)이 동형이 되기 때문입니다. **경계 분할 정규형**(`cursorCharOffset == 0`)은 이 동형 문제를 Editor 측 인코딩으로 해소하는 장치입니다 — Editor 는 anchor-origin 문단 끝 분기에서만 `cursorCharOffset` 을 0 으로 재인코딩해 전달합니다(Editor §8.4.1). 자식-origin 문단 끝은 이 재인코딩을 적용하지 않습니다 — 적용하면 Step 1 게이트가 부모/자식에 걸친 문단의 첫 char 를 질의하게 되어 자식 표시 국면이 우아한 실패로 잘못 강등될 수 있습니다.
+
+cursor 자체는 세 국면 모두 P' 의 첫 paragraph 의 charOffset 0 으로 이동되므로 (Editor §8.4.3), cursor 의 line 자체는 P' 안 첫 line 으로 사상되어 시각적 일관성이 유지됩니다.
 
 ### 8.5 overlay 분배 정책 [목표 설계]
 
-§8.3 Step 4 의 overlay 분배는 다음 정책을 따릅니다.
+§8.3 Step 4 의 overlay 분배는 §8.4 가 산출한 **분배 분할선**(국면에 따라 다름)을 기준으로 다음 정책을 따릅니다. `분배 분할선` 아래 각 행은 자식-origin 을 제외한 두 국면(경계/mid) 모두에 동일하게 적용됩니다 — 국면에 따라 달라지는 것은 분할선 값(§8.4)뿐이며 판정 정책 자체는 하나입니다.
 
-| 위치 관계 | 분배 |
-|----------|------|
-| `bounds.bottom <= splitLineY` | P 에 잔존 (좌표 변경 없음) |
-| `bounds.top >= splitLineY` | P' 로 이동 (Y 좌표 평행 이동: `bounds.top -= splitLineY`) |
-| 분할선과 교차 + `bounds.center.y < splitLineY` | P 에 잔존 (기본 정책) |
-| 분할선과 교차 + `bounds.center.y >= splitLineY` | P' 로 이동 (Y 좌표 평행 이동) |
+| 적용 조건 | 위치 관계 | 분배 |
+|----------|----------|------|
+| 자식-origin (`splitOriginPageId` 가 P 의 자식 EphemeralPage) | — (분배 판정 자체를 생략) | 전량 P 에 잔존 (좌표 변경 없음) |
+| 경계 / mid (§8.4 분배 분할선 기준) | `bounds.bottom <= 분배 분할선` | P 에 잔존 (좌표 변경 없음) |
+| 경계 / mid | `bounds.top >= 분배 분할선` | P' 로 이동 (Y 좌표 평행 이동: `bounds.top -= (분배 분할선 - P.contentArea.top)`) |
+| 경계 / mid | 분할선과 교차 + `bounds.center.y < 분배 분할선` | P 에 잔존 (기본 정책) |
+| 경계 / mid | 분할선과 교차 + `bounds.center.y >= 분배 분할선` | P' 로 이동 (Y 좌표 평행 이동) |
+
+이동량의 `- P.contentArea.top` 보정은 P' 의 이관 콘텐츠가 P' 자신의 `contentArea.top` 에서 다시 시작하기 때문입니다 — 이 보정이 없으면 이관된 overlay 가 `P.contentArea.top` 만큼(프로덕션 기본 여백에서는 40mm 만큼) 원래보다 위로 밀립니다.
 
 분할선 교차 케이스의 정밀 옵션 (예: 큰 도형 / 손글씨 stroke 의 사용자 선택) 은 향후 보강 영역입니다. 본 spec 은 center.y 기반 기본 정책만 정의합니다.
 
