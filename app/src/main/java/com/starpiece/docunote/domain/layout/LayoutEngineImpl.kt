@@ -2211,8 +2211,9 @@ class LayoutEngineImpl(
      *      - **anchor-origin mid** (`cursorCharOffset > 0`) → 분할선 = Step 1 의 `splitLineY`.
      *    판정은 `bounds.center.y` 기준 — `bounds.bottom <= 분할선` → originalPermanentPage 잔존
      *    (좌표 변경 0), `bounds.top >= 분할선` → newPermanentPage 이동
-     *    (`translatedY(-(분할선 - contentArea.top))` — UDQ-1=A, P′ 의 이관 콘텐츠는 P′ 자신의
-     *    contentArea.top 에서 다시 시작하므로), 분할선 교차 → `centerY < 분할선` → 잔존, 그 외 이동.
+     *    (`translatedY(-(분할선 - contentArea.top))` — 이관 원점 보정, spec §8.5. P′ 의 이관
+     *    콘텐츠는 P′ 자신의 contentArea.top 에서 다시 시작하므로), 분할선 교차 →
+     *    `centerY < 분할선` → 잔존, 그 외 이동.
      * 5. **Step 5** — `originalPermanentPage` (전반부) 명시 생성자 (PageId 보존, paragraphs/자식/overlays 갱신).
      * 6. **Step 6** — `newPermanentPage` (후반부) 명시 생성자 (새 PageId 발급, PageSettings deep copy).
      * 7. **Step 7** — Document.pages 갱신 (originalPermanentPage 위치 다음에 newPermanentPage + 잔존
@@ -2271,7 +2272,10 @@ class LayoutEngineImpl(
      * @param permanentPageId 분할 대상 PermanentPage 의 PageId
      * @param splitParaIndex 분할 위치 paragraph 인덱스 (P.flow.paragraphs 안 0-based, valid 범위 [1, paragraphs.size - 1])
      * @param splitOriginPageId cursor 가 위치한 페이지 (P 자체 또는 P 의 자식 EphemeralPage)
-     * @param cursorCharOffset cursor 의 paragraph 안 char offset (분할선 Y 산출용)
+     * @param cursorCharOffset cursor 의 paragraph 안 char offset. Step 1 게이트의 질의 인자이면서
+     *        동시에 Step 4 의 국면 판별자다 — **경계 분할 정규형**: 값 0 은 "경계 분할" 을 뜻하는
+     *        프로토콜이며 (anchor-origin 문단 끝을 Editor 가 0 으로 재인코딩해 호출한다),
+     *        1 이상은 문단 중간 분할이다 (ADR-0033, [LayoutEngine.split] KDoc 정본)
      * @return atomic 성공 후 cascading reflow 까지 적용된 새 Document (immutable copy-on-write)
      * @throws SplitFailureException Pre-condition 위반 / staged build 실패 / staged validation 실패 시
      */
@@ -2359,7 +2363,8 @@ class LayoutEngineImpl(
                     "cursorCharOffset=$cursorCharOffset)"
             )
 
-            // Step 2: paragraph 분할 (paragraph 경계 정렬 가정)
+            // Step 2: paragraph 분할 — 분할 *위치* 의 paragraph 경계 정렬 전제 (Editor 사전 정렬).
+            // 이 전제는 분할 위치에만 적용되며 자식 chain 의 char-level 경계에는 미치지 않는다.
             val paragraphsForOriginal: List<Paragraph> = originalPermanentPage.flow.paragraphs
                 .subList(0, splitParaIndex)
                 .toList()
@@ -2367,7 +2372,8 @@ class LayoutEngineImpl(
                 .subList(splitParaIndex, totalParagraphs)
                 .toList()
 
-            // Step 3: 자식 EphemeralPage 분배 (paragraph 경계 위반 시 throw)
+            // Step 3: 자식 EphemeralPage 분배 — char-level 사전식 4분기
+            // (① 잔존 / ② 이동 / ③ 경계 절단 재정규화 / ④ 거부(throw))
             val childDistribution = distributeChildrenForSplit(
                 document = document,
                 originalChildIds = originalPermanentPage.ephemeralPageIds,
@@ -2388,7 +2394,7 @@ class LayoutEngineImpl(
                     // overlay 는 그 밴드 위에만 존재 — 분배 판정 없이 전량 잔존 (이동 0).
                     Pair(originalPermanentPage.overlays, emptyList())
                 cursorCharOffset == 0 -> {
-                    // anchor-origin 경계 분할 (D3=A, 정규형 인코딩 = 방침 ⓚ):
+                    // anchor-origin 경계 분할 (ADR-0033 — 경계 분할 정규형 인코딩):
                     // 분할선 = 이관되는 첫 문단 블록의 top (그 문단 자신의 spaceBefore 앞),
                     // anchor page-local.
                     val boundaryMetric = ensurePageBoundaryMetric(originalPermanentPage)
@@ -2585,7 +2591,7 @@ class LayoutEngineImpl(
      * Editor 가 splitParaIndex 결정 시 사전 처리한다 (paragraph 경계 정렬 가정).
      * LayoutEngine 본 helper 는 paragraph 경계 정렬 후의 단순 inverse 만 수행한다.
      *
-     * # 역할 축소 — 게이트 전용 (Iter02 D3=A)
+     * # 역할 축소 — 게이트 전용 (ADR-0033)
      *
      * 본 helper 의 반환값은 [queryCursorPageLocalPosition] 호출의 **입력 식별**(캐럿 문단 근사)
      * 으로만 쓰인다 — anchor-origin 경계 분할과 mid 분할의 실제 **분배 분할선**은 `split`
@@ -2840,9 +2846,12 @@ class LayoutEngineImpl(
      * newPermanentPage 측 overlay 는 [com.starpiece.docunote.domain.document.model.PageElement.translatedY]
      * (`-(splitLineY - contentAreaTop)`) 호출 — sealed 자식 3 종 (Stroke / Shape / Image) 이 각자
      * 좌표 표현을 일관 평행 이동한다. `contentAreaTop` 보정은 P′ 의 이관 콘텐츠가 P′ 자신의
-     * contentArea.top 에서 다시 시작하기 때문이다(UDQ-1=A, ADR-0033) — 이 보정이 없으면
-     * `originalPermanentPage.contentArea.top` 만큼 이관 콘텐츠가 위로 밀린다. 본 helper 는
-     * 인터페이스 호출만 수행한다 (DIP 정합).
+     * contentArea.top 에서 다시 시작하기 때문이다 — 이 보정이 없으면
+     * `originalPermanentPage.contentArea.top` 만큼 이관 콘텐츠가 위로 밀린다. overlay geometry 가
+     * owner page-local 절대 EMU 라는 규약(ADR-0010)이 **이관 후에도** 성립하려면 원점을 P′ 의
+     * contentArea.top 으로 옮겨야 한다는 귀결이며, 이 이동량 축의 규범 소유처는 **spec §8.5** 다
+     * (ADR-0033 은 분배 분할선과 그 좌표 공간만 규정하고 이동량 축은 명시적으로 규정하지 않는다).
+     * 본 helper 는 인터페이스 호출만 수행한다 (DIP 정합).
      *
      * # 분할선 교차 정밀도
      *
@@ -2854,7 +2863,7 @@ class LayoutEngineImpl(
      *   산출한다: 경계 분할은 `contentArea.top + paragraphTopOffsets[splitParaIndex]`, mid 는
      *   Step 1 의 캐럿 line top. 자식-origin 국면은 본 helper 를 호출하지 않는다)
      * @param contentAreaTop originalPermanentPage 의 contentArea.top (Page-local EMU) — 이관
-     *        overlay 의 평행 이동 원점 보정에 사용 (UDQ-1=A, ADR-0033)
+     *        overlay 의 평행 이동 원점 보정에 사용 (spec §8.5)
      * @return Pair(overlaysForOriginal, overlaysForNew)
      */
     private fun distributeOverlaysForSplit(
@@ -2877,7 +2886,7 @@ class LayoutEngineImpl(
             } else {
                 // newPermanentPage 측 — Y 좌표 평행 이동. P′ 의 이관 콘텐츠는 P′ 자신의
                 // contentArea.top 에서 다시 시작하므로, 이동량은 splitLineY 자체가 아니라
-                // splitLineY 에서 contentAreaTop 을 제한 값이다 (UDQ-1=A, ADR-0033).
+                // splitLineY 에서 contentAreaTop 을 제한 값이다 (spec §8.5).
                 overlaysForNew.add(overlay.translatedY(-(splitLineY - contentAreaTop)))
             }
         }

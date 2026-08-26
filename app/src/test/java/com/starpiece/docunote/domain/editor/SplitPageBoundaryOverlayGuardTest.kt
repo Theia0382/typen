@@ -532,7 +532,9 @@ class SplitPageBoundaryOverlayGuardTest {
 
     /**
      * `distributeOverlaysForSplit` 의 이관 overlay 평행 이동량은 `splitLineY` 를 그대로 빼는
-     * 대신 `contentArea.top` 원점 보정을 거쳐야 한다(UDQ-1=A, ADR-0033) — P′ 의 이관 콘텐츠는
+     * 대신 `contentArea.top` 원점 보정을 거쳐야 한다(UDQ-1=A — 규범 소유처는 layout-engine
+     * Spec §8.5 이며, ADR-0033 은 분배 분할선·좌표 공간만 규정하고 이동량 축은 규정하지 않는다)
+     * — P′ 의 이관 콘텐츠는
      * P′ 자신의 `contentArea.top` 에서 다시 시작하기 때문이다. 나머지 leg 는 전부 margins 0
      * 이라 이 축을 원리적으로 관측하지 못하므로, 이 leg 만 `margins.top = 30,000` fixture 를
      * 쓴다.

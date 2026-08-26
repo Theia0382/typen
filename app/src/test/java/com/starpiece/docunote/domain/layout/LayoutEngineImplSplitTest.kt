@@ -42,7 +42,7 @@ import org.junit.Test
  * | 2 | originalPermanentPage PageId 보존 | originalPermanentPage.id == permanentPageId (분할 후) |
  * | 3 | newPermanentPage 신규 PageId 발급 (I-D6) | newPermanentPage.id != permanentPageId |
  * | 4 | paragraph 분배 (forOriginal / forNew) | 두 PermanentPage 의 flow.paragraphs 가 splitParaIndex 기준 분리 |
- * | 5 | 자식 EphemeralPage 분배 (forOriginal 잔존) | endParaIndex <= splitParaIndex 자식이 originalPermanentPage 에 잔존 |
+ * | 5 | 자식 EphemeralPage 분배 (forOriginal 잔존 — 4분기 ①) | `endParaIndex < splitParaIndex` 또는 (`== splitParaIndex` 이고 `endCharInPara == 0`) 인 자식이 originalPermanentPage 에 잔존 |
  * | 6 | 자식 EphemeralPage 분배 (forNew 이동 + flowRange 평행 이동) | startParaIndex >= splitParaIndex 자식이 newPermanentPage 로 이동 + flowRange 평행 이동 |
  * | 7 | overlay 분배 (bounds.bottom <= splitLineY → original 잔존) | 분할선 위 overlay 가 originalPermanentPage.overlays |
  * | 8 | overlay 분배 (bounds.top >= splitLineY → new 이동 + translatedY) | 분할선 아래 overlay 가 newPermanentPage.overlays + bounds.top 변경 |

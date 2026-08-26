@@ -68,6 +68,12 @@ class SplitPageChildFlowRangeGuardTest {
      * §2.4 설계로 명시 허용된 DRY 결손. 미커밋 leg 파일과의 교차 리팩토링이 더 큰 위험) —
      * `smallPageSettings()`(100,000 x 200,000, margins 0) + 3 문단 "P0"·"P1"·"P2"(각 길이 2,
      * `spaceBefore` 없음 — overlay 축과 무관하므로 B-5 의 P2 spaceBefore 조건은 재현하지 않음).
+     *
+     * spaceBefore 를 생략한 귀결로, pre-fix 국면에서 관측되는 걸침 자식의 end 는 B-5 실측값
+     * `endCharInPara = 1` 이 아니라 **`endCharInPara = 2`** 다 — P2 가 문단 전 간격만큼 밀리지
+     * 않아 자식이 P2 를 전량 덮기 때문이다. 두 값 모두 "char-level 걸침(`endCharInPara > 0`)"
+     * 이라는 국면 조건을 만족하며, 본 leg 의 판별 축(outcome 전이·자식 id 연속성)은 그 차이에
+     * 불변이다. 위 전제 단언이 리터럴 대신 `isGreaterThan(0)` 인 이유이기도 하다.
      */
     @Test
     fun `RN-1 child-origin split at a straddling paragraph end renormalizes the residual child and preserves its id`() {
@@ -130,6 +136,15 @@ class SplitPageChildFlowRangeGuardTest {
             "drop-child 판별 — 재정규화 자식의 id 는 분할 전 걸침 자식의 id 와 등치여야 한다 " +
                 "(폐기 후 재생성 오수리라면 pool 재사용 위치가 어긋나 새 id 가 나온다)"
         ).that(anchorAfter.ephemeralPageIds.first()).isEqualTo(childIdBeforeSplit)
+        // 회귀 채록(판별 축 아님 — 클래스 KDoc "판별력의 한계선" 참조): 분할 후 잔존 자식의
+        // flowRange 는 Step 9 cascading reflow 가 잔존 문단 [P0, P1] 위에서 재도출한 값이다.
+        // P0 이 3 line(150,000)을 채우고 P1 의 첫 line(50,000)까지 fit(=200,000)이므로, 자식은
+        // P1 의 두 번째 char 부터 시작해 잔존 문단 수(2)의 end marker 로 닫힌다.
+        val residualChildAfter = result.document.pages
+            .first { it.id == anchorAfter.ephemeralPageIds.first() } as EphemeralPage
+        assertWithMessage("잔존 자식의 재도출 flowRange 채록 — reflow 재도출 정합")
+            .that(residualChildAfter.flowRange)
+            .isEqualTo(FlowRange(1, 1, 2, 0))
         assertWithMessage("anchor 의 문단은 P0·P1 만 남아야 한다")
             .that(anchorAfter.flow.paragraphs.map { it.runs.joinToString("") { r -> r.text } })
             .containsExactly("P0", "P1")

@@ -21,7 +21,8 @@ import org.junit.Test
  * 본 테스트는 [SplitMergeFixtures] ( —  산출) 의 fixture 를 활용하여 Split atomic
  * transaction 의 본격 시나리오 매트릭스를 검증한다.  자체 검증
  * ([LayoutEngineImplSplitTest], 20 케이스) 와의 중복 회피 — 본 Stage 는 fixture-driven 통합
- * 시나리오 + 추가 검증 (paragraph ID 순서 보존 / Case B / 통합 시나리오 fixture 활용).
+ * 시나리오 + 추가 검증 (paragraph ID 순서 보존 / 자식 보유 국면(`splitOriginPageId` = parent)
+ * 의 flowRange 평행 이동 / 통합 시나리오 fixture 활용).
  *
  * # 검증 매트릭스 ( 영역 — fixture-driven 9 happy + 4 failure + 보강 4 = 17 케이스)
  *
@@ -84,8 +85,10 @@ class LayoutEngineSplitTest {
     /**
      * LayoutEngineImpl 인스턴스 생성 — single line breaker + 단순 text measurement.
      *
-     * MockSingleLineBreaker 의 lineHeight = 50,000 EMU — splitLineY 가 paragraph 1 끝 (= 50,000)
-     * 으로 산출됨. SplitMergeFixtures 의 모든 overlay bounds 는 본 splitLineY 를 기준으로 fixture 설계.
+     * MockSingleLineBreaker 의 lineHeight = 50,000 EMU. 본 클래스의 fixture 는 경계 분할
+     * (`cursorCharOffset = 0`) 이므로 **분배 분할선은 이관되는 첫 문단 블록의 top**
+     * (`contentArea.top + paragraphTopOffsets[splitParaIndex]` = 100,000 EMU) 이다 (ADR-0033).
+     * SplitMergeFixtures 의 모든 overlay bounds 는 이 분배 분할선을 기준으로 fixture 설계.
      */
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
@@ -329,7 +332,8 @@ class LayoutEngineSplitTest {
     }
 
     // =============================================================
-    // Integration Fixture #1 ~ #2 — child + overlay 동시 분배 / Case B 평행 이동
+    // Integration Fixture #1 ~ #2 — child + overlay 동시 분배 /
+    // parent-origin 자식 flowRange 평행 이동
     // =============================================================
 
     @Test

@@ -1536,8 +1536,9 @@ internal object SplitMergeFixtures {
             expectedOriginalOverlayIds = listOf(aboveOverlay.id),
             expectedNewOverlayIds = listOf(belowOverlay.id),
             expectedNewOverlayDeltaY = -100_000,
-            expectedNewOverlayBaseTop = 110_000L,
-            expectedNewOverlayBaseBottom = 130_000L
+            // 이동 전 base 는 fixture 안에서도 2중 기재하지 않는다 — belowOverlay 의 bounds 파생.
+            expectedNewOverlayBaseTop = belowOverlay.bounds.top,
+            expectedNewOverlayBaseBottom = belowOverlay.bounds.bottom
         )
     }
 

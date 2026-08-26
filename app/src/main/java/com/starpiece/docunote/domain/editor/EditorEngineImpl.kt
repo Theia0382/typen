@@ -99,7 +99,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * cursor 가 owner PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태에서 Backspace 는
  * [BackspaceImpact.NoOp] 으로 결정되며 Document 무변동 + [ExecutionOutcome.BackspaceNoOp]
  * 으로 ViewModel 에 보고. cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만
- * 허용 (Editor Spec §4.2.5).
+ * 허용 (Editor Spec §4.2.3).
  *
  * # AC4 — identifier-based lookup
  *
@@ -1487,11 +1487,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // Editor Spec §11.1 / §4.x ApplyPageSettings
+    // Editor Spec §8.6 ApplyPageSettings
     // =================================================================================
 
     /**
-     * Editor Spec §11.1 — [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
+     * Editor Spec §8.6 — [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
      * reflow.
      *
      * # 알고리즘
@@ -2569,10 +2569,11 @@ class EditorEngineImpl(
         }
 
         // Step 3 — LayoutEngine.split atomic transaction 호출.
-        // 경계 분할 정규형 인코딩(방침 ⓚ, ADR-0033) — anchor-origin 문단 끝 분기만
+        // 경계 분할 정규형 인코딩(ADR-0033) — anchor-origin 문단 끝 분기만
         // cursorCharOffset=0 으로 재인코딩해 전달한다. 자식-origin 문단 끝은 재인코딩하지
         // 않는다 — straddling 문단(자식이 분할 경계를 걸치는 국면)에서 무조건 재인코딩하면
-        // Step 1 게이트가 (문단, 0) 을 부모로 해석해 SplitFailed 로 회귀한다(Iter01 D1=B 역전).
+        // Step 1 게이트가 (문단, 0) 을 부모로 해석해 SplitFailed 로 회귀한다(ADR-0031 커서 재해석
+        // 계약의 역전에 해당).
         val engineCursorCharOffset: Int =
             if (cursor.charOffset == paragraphLength && splitOriginPageId == anchorPermanent.id) {
                 0
