@@ -77,6 +77,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
@@ -857,13 +858,21 @@ fun EditorScreen(
         uri?.let { contentUri ->
             val targetPageId = resolveTargetPageIdForOverlay(document, cursor)
             if (targetPageId != null) {
-                imageViewModel.insertImage(contentUri, targetPageId) {
+                imageViewModel.insertImage(contentUri, targetPageId) { success ->
                     if (BuildConfig.DEBUG) {
-                        Log.d(
-                            "EditorScreen",
-                            "Image inserted: " +
-                                "uri=$contentUri, targetPageId=${targetPageId.raw}"
-                        )
+                        if (success) {
+                            Log.d(
+                                "EditorScreen",
+                                "Image inserted: " +
+                                    "uri=$contentUri, targetPageId=${targetPageId.raw}"
+                            )
+                        } else {
+                            Log.d(
+                                "EditorScreen",
+                                "Image insert failed: " +
+                                    "uri=$contentUri, targetPageId=${targetPageId.raw}"
+                            )
+                        }
                     }
                 }
             } else {
@@ -895,30 +904,7 @@ fun EditorScreen(
     // lastOutcome Snackbar host.
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(lastOutcome) {
-        when (val outcome = lastOutcome) {
-            is ExecutionOutcome.PromotionFailed -> {
-                snackbarHostState.showSnackbar(
-                    "서식 적용 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-                )
-            }
-            is ExecutionOutcome.SplitFailed -> {
-                snackbarHostState.showSnackbar(
-                    "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-                )
-            }
-            is ExecutionOutcome.MergeFailed -> {
-                snackbarHostState.showSnackbar(
-                    "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-                )
-            }
-            // — 나머지 outcome 은 silent (Success / OverlayAdded / BackspaceNoOp
-            // / SelectionClamped / NoOp 은 사용자 알림 불필요).
-            ExecutionOutcome.Success,
-            is ExecutionOutcome.OverlayAdded,
-            is ExecutionOutcome.BackspaceNoOp,
-            is ExecutionOutcome.SelectionClamped,
-            is ExecutionOutcome.NoOp -> Unit
-        }
+        editorOutcomeMessage(lastOutcome)?.let { snackbarHostState.showSnackbar(it) }
     }
 
     // 키보드 입력 캡처 focus 소유자는 invisible BasicTextField(imeFocusRequester)로 통합되어 있다
@@ -1623,6 +1609,40 @@ private fun deriveFormattingViewState(
     )
 }
 
+// ====================================================================================
+// helper — outcome 알림 문구 산출
+// ====================================================================================
+
+/**
+ * [ExecutionOutcome] → 사용자 알림 문구.
+ *
+ * Snackbar 표시 문구 산출의 SSoT — [EditorScreen] 의 `lastOutcome` LaunchedEffect 가 소비한다.
+ * 순수 함수로 분리되어 Compose 호스팅 없이 문구 산출 자체를 단위 테스트로 봉인할 수 있다.
+ *
+ * `when` 이 sealed 계층 전 arm 을 열거하므로, 새 [ExecutionOutcome] 멤버가 추가되면 컴파일이
+ * 여기서 멈춘다 — "무음으로 새는 실패 outcome" 이 구조적으로 성립하지 않는다.
+ *
+ * @param outcome 최근 착지한 [ExecutionOutcome]. `null` 은 착지 이력 없음(초기 상태).
+ * @return 사용자에게 보일 알림 문구. `null` 이면 알림 불필요 — 성공/무해 outcome 이거나
+ *   `outcome` 자체가 `null` 인 경우다(무음).
+ */
+internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (outcome) {
+    is ExecutionOutcome.PromotionFailed ->
+        "페이지 격상 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.SplitFailed ->
+        "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.MergeFailed ->
+        "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.OverlayAdded -> when (val added = outcome.result) {
+        is OverlayAddResult.PromotionFailed ->
+            "손글씨/도형 추가 실패: ${added.cause.message ?: added.cause::class.simpleName}"
+        OverlayAddResult.AddedToPermanent,
+        is OverlayAddResult.PromotedAndAdded -> null
+    }
+    ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
+    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp, null -> null
+}
+
 /**
  * [SimpleTextFormat] → [TextFormatPatch] 변환.
  *
@@ -2117,11 +2137,14 @@ internal fun resolveCtrlShortcut(
  *
  * 도형·손글씨·eraser 는 그린 band(firstHit.pageId) 로 owner 를 각인하므로 본 helper 를 쓰지 않는다.
  *
+ * Compose 호스팅 없이 이 3분기 결정 정책 자체를 단위 테스트로 봉인하기 위해 `internal` 이다
+ * (`EditorScreenResolveTargetPageIdTest` — 같은 파일 선례 [editorOutcomeMessage] 승계).
+ *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
  * @return 이미지 삽입 targetPageId. 결정 불가 시 `null`.
  */
-private fun resolveTargetPageIdForOverlay(
+internal fun resolveTargetPageIdForOverlay(
     document: Document,
     cursor: Cursor
 ): PageId? {

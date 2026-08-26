@@ -37,15 +37,9 @@ class EphemeralIdSerializationRoundTripTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    /** 10 paragraphs / 4-fit — 오버플로 자식 chain 이 결정론으로 형성되는 1-페이지 문서. */
-    private fun overflowingDocument(): Pair<Document, PageId> {
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
-        )
-        return LayoutEngineV2Fixtures.document(pages = listOf(page)) to page.id
-    }
+    /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */
+    private fun overflowingDocument(): Pair<Document, PageId> =
+        LayoutEngineV2Fixtures.overflowDocument()
 
     private fun roundTrip(document: Document): Document {
         val out = ByteArrayOutputStream()

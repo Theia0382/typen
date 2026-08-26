@@ -90,8 +90,8 @@ import org.robolectric.annotation.Config
  * - no-op [RenderingPipeline] — 페이지 본문 draw 경로는 가로/세로 위치에 무관 (X/Y agnostic)
  *   하므로, 실제 glyph draw 없이도 배치 토폴로지 (graphicsLayer scale/translation/pivot) 는 100%
  *   실 프로덕션 코드로 구동된다. 따라서 본 테스트의 페이지 위치 단언은 충실하다.
- * - relaxed mock [PositionCalculator] — cursor/layoutEngine 이 null 이라 CursorLayer /
- *   InkPreviewLayer 진입 0 → 호출되지 않음(구조 인자로만 전달).
+ * - relaxed mock [PositionCalculator] — cursor/layoutEngine 이 null 이라 CursorLayer 진입 0,
+ *   handwritingViewModel 이 null 이라 InkPreviewLayer 진입 0 → 호출되지 않음(구조 인자로만 전달).
  *
  * # 측정 기준점 (CONTENT_ANCHOR = 첫 페이지 content origin)
  *

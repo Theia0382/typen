@@ -552,7 +552,8 @@ val viewModelModule = module {
  libraryRepository = get<LibraryRepository>(),
  saveFailureStore = get<SaveFailureStore>(),
  logger = get<Logger>(),
- )
+ ),
+ logger = get<Logger>(),
  )
  }
 

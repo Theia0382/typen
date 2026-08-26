@@ -60,17 +60,8 @@ class AutoCreationValidatorCrossCheckTest {
         cacheConfig = cacheConfig
     )
 
-    /**
-     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 10 paragraph → 자식
-     * EphemeralPage 2 개, 첫 자식 start=(4,0) (fit 경계 — 0 이 아님).
-     */
-    private fun overflowDocument(): Pair<Document, PageId> {
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
-        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = paragraphs)
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
-        return doc to page.id
-    }
+    /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */
+    private fun overflowDocument(): Pair<Document, PageId> = LayoutEngineV2Fixtures.overflowDocument()
 
     // ============================================================
     // 경로 (a) — applyTextFlowChange

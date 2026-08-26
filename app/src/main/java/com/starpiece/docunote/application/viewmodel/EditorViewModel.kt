@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
@@ -14,8 +16,10 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.layout.exception.invariantIdOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -112,6 +116,9 @@ import kotlinx.coroutines.launch
  * ```
  *
  * @property editorEngine [EditorCommand] 실행 위임 대상 (Domain Layer 의 [EditorEngine] 인터페이스).
+ * @property logger 격상 outcome 의 관측성 채록 대상 — 실패는 invariantId + message 로, 성공은
+ *   promotedPageId + 격상 전/후 시각 슬롯 (`Document.pages` 인덱스) 으로 채록한다. 기본값
+ *   [NoOpLogger] — 관측성과 무관한 단위 테스트는 주입을 생략할 수 있다.
  *
  * @see EditorEngine
  * @see EditorCommand
@@ -123,7 +130,12 @@ class EditorViewModel(
  private val editorEngine: EditorEngine,
  initialDocument: Document = Document.createEmpty(),
  autoSaveDeps: AutoSaveDeps? = null,
+ private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
+
+ companion object {
+ private const val TAG = "EditorViewModel"
+ }
 
  // ========================================
  // 초기 cursor / selection 계산
@@ -771,6 +783,7 @@ class EditorViewModel(
  * 직접 관리됩니다.
  */
  private fun applyResult(result: EditorResult) {
+ val previousDocument = _document.value
  // Document 인스턴스 변경 시만 documentVersion ++
  if (result.document !== _document.value) {
  _document.value = result.document
@@ -779,7 +792,53 @@ class EditorViewModel(
  _cursor.value = result.cursor
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
+ logPromotionFailureIfAny(result.outcome)
+ logPromotionSuccessIfAny(result.outcome, previousDocument, result.document)
  // 모든 mutation / Undo / Redo / RollbackToSnapshot dispatch 결과의 UndoStack 변동을 반영.
  sampleUndoAvailability()
+ }
+
+ /**
+ * [ExecutionOutcome.OverlayAdded] 안의 [OverlayAddResult.PromotionFailed] 를 관측성 채록.
+ *
+ * 모든 dispatch 결과가 정확 1회 통과하는 [applyResult] 착지점에서 호출되어 무손실 채록을
+ * 보장한다. invariant 위반이 원인인 경우 [invariantIdOrNull] 로 invariant ID 를 함께 남겨
+ * 실기기 재현 시 logcat 판별을 돕는다.
+ */
+ private fun logPromotionFailureIfAny(outcome: ExecutionOutcome) {
+ val failed = (outcome as? ExecutionOutcome.OverlayAdded)?.result
+ as? OverlayAddResult.PromotionFailed ?: return
+ logger.error(
+ TAG,
+ "AddOverlay promotion failed: invariantId=${failed.cause.invariantIdOrNull ?: "non-invariant"}, " +
+ "message=${failed.cause.message}",
+ failed.cause
+ )
+ }
+
+ /**
+ * 격상 **성공** ([OverlayAddResult.PromotedAndAdded]) 관측성 채록.
+ *
+ * [logPromotionFailureIfAny] 와 대칭인 성공 축 채록으로, [applyResult] 착지점에서 모든
+ * dispatch 결과가 정확 1회 통과하며 무손실 채록을 보장한다. 격상 전/후 시각 슬롯 인덱스를
+ * 함께 남겨 실기기 재현 시 페이지 재배치 여부를 logcat 만으로 판별할 수 있게 한다.
+ *
+ * @param previousDocument 격상 직전 [Document] — [applyResult] 진입 시점 캡처 (덮어쓰기 전).
+ * @param resultDocument [EditorResult.document] — 격상 직후 [Document].
+ */
+ private fun logPromotionSuccessIfAny(
+ outcome: ExecutionOutcome,
+ previousDocument: Document,
+ resultDocument: Document
+ ) {
+ val promotedPageId = ((outcome as? ExecutionOutcome.OverlayAdded)?.result
+ as? OverlayAddResult.PromotedAndAdded)?.promotedPageId ?: return
+ val slotBefore = previousDocument.pages.indexOfFirst { it.id == promotedPageId }
+ val slotAfter = resultDocument.pages.indexOfFirst { it.id == promotedPageId }
+ logger.info(
+ TAG,
+ "AddOverlay promotion succeeded: promotedPageId=$promotedPageId, " +
+ "slotBefore=$slotBefore, slotAfter=$slotAfter"
+ )
  }
 }

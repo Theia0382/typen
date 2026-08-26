@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -91,6 +92,7 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
                     ownerPageTopContentPx = 0f,
@@ -123,13 +125,15 @@ class ShapeLayerTest {
             shapeType = ShapeType.RECTANGLE,
             start = PointEMU(100000, 100000),
             end = PointEMU(400000, 400000),
-            style = ShapeStyle.DEFAULT
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = PageId.generate()
         )
 
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
+                    liveShapeOwnerPageTopContentPx = 0f,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
                     ownerPageTopContentPx = 0f,
@@ -168,6 +172,7 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = selectedShape,
                     shapeEphemeralActive = false,
                     ownerPageTopContentPx = 0f,
@@ -201,7 +206,8 @@ class ShapeLayerTest {
             shapeType = ShapeType.ELLIPSE,
             start = PointEMU(100000, 100000),
             end = PointEMU(300000, 300000),
-            style = ShapeStyle.DEFAULT
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = PageId.generate()
         )
 
         val selectedShape = makeShapeElement(
@@ -214,6 +220,7 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
+                    liveShapeOwnerPageTopContentPx = 0f,
                     selectedShapeElement = selectedShape,
                     shapeEphemeralActive = false,
                     ownerPageTopContentPx = 0f,
@@ -247,7 +254,8 @@ class ShapeLayerTest {
             shapeType = ShapeType.LINE,
             start = PointEMU(100000, 100000),
             end = PointEMU(500000, 500000),
-            style = ShapeStyle.DEFAULT
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = PageId.generate()
         )
 
         val transformState = TransformState(
@@ -260,6 +268,7 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
+                    liveShapeOwnerPageTopContentPx = 0f,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
                     ownerPageTopContentPx = 0f,
@@ -297,8 +306,10 @@ class ShapeLayerTest {
                             shapeType = type,
                             start = PointEMU(100000, 100000),
                             end = PointEMU(400000, 400000),
-                            style = ShapeStyle.DEFAULT
+                            style = ShapeStyle.DEFAULT,
+                            ownerPageId = PageId.generate()
                         ),
+                        liveShapeOwnerPageTopContentPx = 0f,
                         selectedShapeElement = null,
                         shapeEphemeralActive = false,
                         ownerPageTopContentPx = 0f,
@@ -338,6 +349,7 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = lineShape,
                     shapeEphemeralActive = false,
                     ownerPageTopContentPx = 0f,
@@ -490,6 +502,7 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = selected.value,
                     shapeEphemeralActive = true,
                     ownerPageTopContentPx = 0f,
@@ -548,6 +561,7 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = selected.value,
                     shapeEphemeralActive = true,
                     ownerPageTopContentPx = 0f,

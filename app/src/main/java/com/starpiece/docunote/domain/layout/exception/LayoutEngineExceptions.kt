@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.layout.exception
 
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+
 /**
  * LayoutEngine 현재 atomic transaction 실패 예외 계층.
  *
@@ -30,6 +32,13 @@ class PromotionFailureException(
     message: String,
     cause: Throwable? = null
 ) : RuntimeException(message, cause)
+
+/**
+ * 격상 실패의 근본 invariant ID — cause 가 [DomainInvariantViolation] 일 때만 non-null.
+ * (staged build 등 비-invariant 원인 실패는 null — 소비자가 fallback 문면을 붙인다.)
+ */
+val PromotionFailureException.invariantIdOrNull: String?
+    get() = (cause as? DomainInvariantViolation)?.invariantId
 
 /**
  * 페이지 나누기 (Split) 실패 예외 — LayoutEngine spec v0.3 §8.3 의 atomic transaction 위반 시 throw.

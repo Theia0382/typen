@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.document.model.Document
@@ -223,14 +224,88 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         )
     }
 
+    // ==================== liveShape 배선 (D4 — 원천 관측 + skip 정합) ====================
+
+    /**
+     * liveShape 프리뷰의 owner pageTop 산출점([EditorCanvas] 의 liveShape remember-블록)이
+     * [LiveShapeState.ownerPageId](그리기 시작 시점 각인값)로 resolver 를 호출함을 봉인한다 —
+     * 선택 도형 owner 항([shapeOwnerPageTopContentPx])과 별도 산출점(P4)임을 배선 차원에서
+     * 교차 확인한다(선택 element 는 없음 — liveShape 단독 경로).
+     *
+     * 관측면은 **배선(원천) 축**이다 — 이 Robolectric 호스팅에서는 Compose draw 단계가 구동되지
+     * 않아 [ShapeRenderer] 호출이 한 번도 일어나지 않음을 실측 확인했다(양성 대조 시도 결과
+     * `renderLiveShape … was not called`). 따라서 renderer 호출 유무를 이 파일의 오라클로 삼지
+     * 않는다 — 하류 draw 축(translate 주입·skip)은 순수 draw 함수를 직접 구동하는
+     * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
+     * 가 담당한다(seam 분할).
+     */
+    @Test
+    fun editorCanvas_injectsLiveShapeOwnerPageTop_forOwnerOnNonFirstPage() {
+        val document = twoPageDocNoOverlays()
+        val liveShapeOwner = document.pages[1].id
+        val liveState = liveShapeAt(liveShapeOwner)
+
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
+            every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
+            every { selectedShapeElement } returns MutableStateFlow(null)
+            every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
+            every { liveShapeState } returns MutableStateFlow(liveState)
+        }
+
+        hostShapeLayer(document, recording, shapeViewModel)
+
+        assertResolverOwnerCall(recording, expectedOwnerId = liveShapeOwner, expectedTopPx = ownerP1TopPx)
+    }
+
+    /**
+     * P3 skip 정합(배선 축) — [LiveShapeState.ownerPageId] 가 document 에 없는 page 를 가리키면
+     * EditorCanvas 의 liveShape remember-블록이 산출하는 pageTop 이 **`null` 로 전파**되어
+     * [ShapeLayer] 의 liveShape 진입 조건(`pageTop != null`)이 성립하지 않는다.
+     *
+     * 오라클은 그 **null 전파 자체**다 — resolver 가 그 owner 로 호출됐고(해석은 시도됨) 반환이
+     * `null` 임을 캡처로 단언한다. `renderLiveShape` 호출 0 을 오라클로 쓰지 않는 이유는 위
+     * 양성 케이스 KDoc 과 같다(이 하네스는 draw 단계를 구동하지 않아 `exactly = 0` 이 항진이다 —
+     * vacuous 오라클 차단). 진입 조건이 실제로 skip 되는지는
+     * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
+     * 의 `shapeLayer_liveShapeOwnerPageTopNull_skipsPreview` 가 실 draw 함수 구동으로 봉인한다.
+     */
+    @Test
+    fun editorCanvas_liveShapeOwnerPageTopNull_propagatesNullToLayer() {
+        val document = twoPageDocNoOverlays()
+        val unknownOwner = PageId.generate() // document 에 없는 page — resolver 가 null 반환.
+        val liveState = liveShapeAt(unknownOwner)
+
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
+            every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
+            every { selectedShapeElement } returns MutableStateFlow(null)
+            every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
+            every { liveShapeState } returns MutableStateFlow(liveState)
+        }
+
+        hostShapeLayer(document, recording, shapeViewModel)
+
+        val ownerCall = recording.pageTopCalls.firstOrNull { it.pageId == unknownOwner }
+        assertThat(ownerCall).isNotNull()
+        assertThat(ownerCall!!.result).isNull()
+    }
+
     // ==================== 공통 호스팅 / 단언 ====================
 
-    /** 실 EditorCanvas 를 비-null shapeViewModel + renderer 로 호스팅해 remember-블록을 구동한다. */
+    /**
+     * 실 EditorCanvas 를 비-null shapeViewModel + renderer 로 호스팅해 remember-블록을 구동한다.
+     *
+     * 본 파일의 오라클은 [RecordingInputCoordinateResolver] 캡처(배선 원천)이며 renderer 는
+     * EditorCanvas 진입 조건을 만족시키는 구조 인자다 — 이 하네스는 Compose draw 단계를 구동하지
+     * 않으므로 renderer 호출 유무를 관측면으로 쓰지 않는다(실측 근거는 liveShape 케이스 KDoc).
+     */
     private fun hostShapeLayer(
         document: Document,
         recording: RecordingInputCoordinateResolver,
-        shapeViewModel: ShapeViewModel
-    ) {
+        shapeViewModel: ShapeViewModel,
+        shapeRenderer: ShapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+    ): ShapeRenderer {
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -247,7 +322,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     inputCoordinateResolver = recording,
                     positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     shapeViewModel = shapeViewModel,
-                    shapeRenderer = mockk<ShapeRenderer>(relaxed = true),
+                    shapeRenderer = shapeRenderer,
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }
@@ -256,6 +331,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        return shapeRenderer
     }
 
     /** 실 EditorCanvas 를 비-null imageViewModel + renderer 로 호스팅해 remember-블록을 구동한다. */
@@ -376,6 +452,23 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val page1 = page(PageId.generate(), PageSize.A5, emptyList())
         return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
     }
+
+    /** overlay 없는 A4(P0)·A5(P1) 2-page 문서 — liveShape 배선 가드용(선택 element 무관). */
+    private fun twoPageDocNoOverlays(): Document {
+        val page0 = page(PageId.generate(), PageSize.A4, emptyList())
+        val page1 = page(PageId.generate(), PageSize.A5, emptyList())
+        return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+    }
+
+    /** 지정 owner page 로 각인된 [LiveShapeState] fixture (RECTANGLE, 임의 좌표). */
+    private fun liveShapeAt(ownerPageId: PageId): LiveShapeState =
+        LiveShapeState(
+            shapeType = ShapeType.RECTANGLE,
+            start = PointEMU(0L, 0L),
+            end = PointEMU(1000L, 1000L),
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = ownerPageId
+        )
 
     private fun page(pageId: PageId, size: PageSize, overlays: List<PageElement>): PermanentPage {
         val base = Document.createEmpty().pages.first() as PermanentPage

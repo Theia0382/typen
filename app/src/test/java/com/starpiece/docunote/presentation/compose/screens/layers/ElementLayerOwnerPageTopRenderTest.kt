@@ -3,6 +3,9 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EraserCursorState
+import com.starpiece.docunote.application.viewmodel.LiveShapeState
+import com.starpiece.docunote.application.viewmodel.LiveStrokeState
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -15,10 +18,15 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -30,7 +38,9 @@ import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -68,6 +78,18 @@ import org.robolectric.annotation.Config
  *   선택, 핸들만) — 증상 B 의 온셋이 조작 개시가 아니라 선택 순간이며 핸들이 게이트 밖 상시 렌더됨을
  *   겨냥한다.
  *
+ * # 관측 범위 (선택 element 축 + 진행 중 프리뷰 축)
+ *
+ * 위 F1(선택 element) 축에 더해, **진행 중 프리뷰 2종**의 draw 본체도 같은 오라클 규율로 이 파일이
+ * 봉인한다:
+ *
+ * - **도형 liveShape** — [drawShapeLayerContent] 의 liveShape 블록이 **자기 항**
+ *   (`liveShapeOwnerPageTopContentPx`)으로 translate 하는가(선택 도형 항과 서로 다른 리터럴로
+ *   고정해 두 항 혼동을 판별) + 그 항이 `null` 이면 `renderLiveShape` 호출 0(P3 skip 회귀).
+ * - **손글씨 / ERASER** — [drawInkPreviewContent] 의 PEN 계열 translate,
+ *   [drawEraserCursorContent] 의 커서 중심 owner pageTop 가산 + 반경의 단일 변환 리터럴 정합
+ *   (시각=히트 동일 값 소비).
+ *
  * # sub-Box placement (별도 확인)
  *
  * ephemeral 레이어가 놓이는 content-anchored sub-Box 의 화면 배치 정합(localToRoot)은
@@ -102,6 +124,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = null,
+            liveShapeOwnerPageTopContentPx = null,
             selectedShapeElement = shape,
             shapeEphemeralActive = true,
             ownerPageTopContentPx = ownerP2TopPx,
@@ -131,6 +154,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = null,
+            liveShapeOwnerPageTopContentPx = null,
             selectedShapeElement = shape,
             shapeEphemeralActive = false,
             ownerPageTopContentPx = ownerP2TopPx,
@@ -148,6 +172,187 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         // 본체는 그리지 않는다(선택 순간엔 핸들만).
         verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
         assertCapturedPageTop(canvas)
+    }
+
+    // ==================== ShapeLayer liveShape 프리뷰 (D5-(iii) — 도형 축) ====================
+
+    /**
+     * liveShape 프리뷰 블록(pre-fix RED 축) — 선택 도형 owner 항([ownerPageTopContentPx])이 아닌
+     * 별도 항([liveShapeOwnerPageTopContentPx])으로 owner pageTop translate 를 주입한다. 기존
+     * 파일의 전 구동은 `liveShapeState = null` 이라(`:104`·`:133`) liveShape 블록이 이 가드
+     * 이전엔 실측되지 않은 사각지대였다.
+     */
+    @Test
+    fun shapeLayer_liveShapePreview_appliesOwnerPageTopTranslate() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val liveState = liveShapeAt(PageId.generate())
+
+        drawShapeLayerContent(
+            canvas = canvas,
+            liveShapeState = liveState,
+            liveShapeOwnerPageTopContentPx = ownerP2TopPx,
+            selectedShapeElement = null,
+            shapeEphemeralActive = false,
+            ownerPageTopContentPx = null,
+            mediaContext = mediaContext,
+            shapeRenderer = shapeRenderer,
+            transformState = TransformState.IDENTITY
+        )
+
+        verifyOrder {
+            canvas.save()
+            canvas.translate(0f, ownerP2TopPx)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            canvas.restore()
+        }
+    }
+
+    /**
+     * 두 pageTop 항의 판별 가드(P4) — liveShape 와 선택 도형이 **동시** 비-null 이고 서로
+     * **다른** pageTop 리터럴을 받을 때, 각 블록이 자기 항의 값으로만 translate 함을 분리
+     * 단언한다. 두 인자에 같은 값을 넣는 형태는 liveShape 블록이 실수로 선택-도형 항을
+     * 참조해도 GREEN 이 되어 P4 가 겨냥한 결함(두 인자 혼동)을 판별하지 못한다.
+     */
+    @Test
+    fun shapeLayer_liveShapeAndSelected_useTheirOwnPageTopTerms() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val liveState = liveShapeAt(PageId.generate())
+        val selected = shapeAt(0, 0, 1000, 1000)
+        // 비-0 리터럴 — 퇴화값 `0f` 였다면 "선택 블록이 0f 를 하드코딩" 하는 퇴화 방향이 GREEN 으로
+        //   통과한다. liveShape 항([ownerP2TopPx]) 과도 명백히 다른 값이라 두 항 혼동도 함께 판별한다.
+        val selectedTopPx = 37.5f
+
+        drawShapeLayerContent(
+            canvas = canvas,
+            liveShapeState = liveState,
+            liveShapeOwnerPageTopContentPx = ownerP2TopPx,
+            selectedShapeElement = selected,
+            shapeEphemeralActive = false,
+            ownerPageTopContentPx = selectedTopPx,
+            mediaContext = mediaContext,
+            shapeRenderer = shapeRenderer,
+            transformState = TransformState.IDENTITY
+        )
+
+        // liveShape 블록은 liveShapeOwnerPageTopContentPx(ownerP2TopPx)만 소비.
+        verifyOrder {
+            canvas.translate(0f, ownerP2TopPx)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+        }
+        // 선택 블록은 ownerPageTopContentPx(selectedTopPx)만 소비 — liveShape 항과 값이 달라
+        //   블록 혼동 시 이 순서가 성립하지 않는다.
+        verifyOrder {
+            canvas.translate(0f, selectedTopPx)
+            shapeRenderer.renderHandles(canvas, selected)
+        }
+    }
+
+    /**
+     * P3 skip 정합 회귀 가드 — liveShapeState 는 non-null 이나 owner pageTop 이 미해결(null)
+     * 이면 liveShape 프리뷰 블록이 그 프레임 그려지지 않는다(`0f` fallback 부활 차단).
+     */
+    @Test
+    fun shapeLayer_liveShapeOwnerPageTopNull_skipsPreview() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val liveState = liveShapeAt(PageId.generate())
+
+        drawShapeLayerContent(
+            canvas = canvas,
+            liveShapeState = liveState,
+            liveShapeOwnerPageTopContentPx = null,
+            selectedShapeElement = null,
+            shapeEphemeralActive = false,
+            ownerPageTopContentPx = null,
+            mediaContext = mediaContext,
+            shapeRenderer = shapeRenderer,
+            transformState = TransformState.IDENTITY
+        )
+
+        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
+    }
+
+    // ==================== InkPreviewLayer 프리뷰 (D5-(iii) — 손글씨 축) ====================
+
+    /**
+     * PEN 계열 draw 본체([drawInkPreviewContent]) — owner pageTop translate 를 실 draw 경로로
+     * 봉인한다. reusablePath/reusablePaint 는 [BrushPathBuilder.buildPath] /
+     * [BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는 그 인스턴스이므로,
+     * `canvas.drawPath` 캡처가 동일 참조로 호출됨을 함께 확인한다.
+     */
+    @Test
+    fun inkPreview_penFamily_appliesOwnerPageTopTranslate() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val liveStroke = liveStrokeAt(PageId.generate())
+        val reusablePath = android.graphics.Path()
+        val reusablePaint = android.graphics.Paint()
+        val strokePathGenerator = StrokePathGenerator(dpi)
+
+        drawInkPreviewContent(
+            canvas = canvas,
+            liveStroke = liveStroke,
+            ownerPageTopContentPx = ownerP2TopPx,
+            penConfig = PenConfig(penType = PenType.PEN),
+            strokePathGenerator = strokePathGenerator,
+            reusablePath = reusablePath,
+            reusablePaint = reusablePaint,
+            dpi = dpi
+        )
+
+        verifyOrder {
+            canvas.save()
+            canvas.translate(0f, ownerP2TopPx)
+            canvas.drawPath(reusablePath, reusablePaint)
+            canvas.restore()
+        }
+    }
+
+    /**
+     * ERASER 커서 draw 본체([drawEraserCursorContent], D5-(iii) 손글씨 축의 ERASER 세부항,
+     * §2.5.1) — owner pageTop 가산 + 히트 반경 그대로 소비를 한 단언 안에서 동시 검사한다.
+     *
+     * **기대값 규율**: 반경 기대값은 [CoordinateSystem.emuToPixel] 단일 변환 리터럴을 허용한다 —
+     * 금지 대상은 누적 loop 재유도·프로덕션 산출점 재호출이지 단일 변환이 아니다([ownerP2TopPx] 와
+     * 동형).
+     * **dpi 단일 권위 확인**: [positionCalculator] 의 `getDPI()` 가 이 테스트의 [dpi] 필드와 같은
+     * 값을 반환하도록 stub 해, 중심 y 와 반경이 같은 dpi 기준으로 동시 성립함을 이 한 캡처
+     * 안에서 검사한다 — 서로 다른 dpi 권위였다면 이 값들이 우연히 일치할 근거가 없다.
+     */
+    @Test
+    fun inkPreview_eraserCursor_drawsAtOwnerPageTopWithHitRadius() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val positionCalculator = mockk<PositionCalculator>()
+        val reusablePaint = android.graphics.Paint()
+        val cursor = EraserCursorState(
+            ownerPageId = PageId.generate(),
+            center = PointEMU(500_000L, 300_000L),
+            radiusEmu = 101_600L
+        )
+        val centerPx = PointPx(x = 123.4f, y = 56.7f)
+        every {
+            positionCalculator.documentToScreenPixel(cursor.center.x, cursor.center.y)
+        } returns centerPx
+        every { positionCalculator.getDPI() } returns dpi
+        val expectedRadiusPx = CoordinateSystem.emuToPixel(cursor.radiusEmu, dpi)
+
+        drawEraserCursorContent(
+            canvas = canvas,
+            eraserCursor = cursor,
+            ownerPageTopContentPx = ownerP2TopPx,
+            positionCalculator = positionCalculator,
+            reusablePaint = reusablePaint
+        )
+
+        verify {
+            canvas.drawCircle(
+                centerPx.x,
+                centerPx.y + ownerP2TopPx,
+                expectedRadiusPx,
+                reusablePaint
+            )
+        }
     }
 
     // ==================== ImageLayer ephemeral 렌더 ====================
@@ -268,6 +473,26 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
+        )
+
+    /** 지정 owner page 로 각인된 [LiveShapeState] fixture (RECTANGLE, 임의 좌표). */
+    private fun liveShapeAt(ownerPageId: PageId): LiveShapeState =
+        LiveShapeState(
+            shapeType = ShapeType.RECTANGLE,
+            start = PointEMU(0L, 0L),
+            end = PointEMU(1000L, 1000L),
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = ownerPageId
+        )
+
+    /** 지정 owner page 로 각인된 [LiveStrokeState] fixture (>= 2 point). */
+    private fun liveStrokeAt(ownerPageId: PageId): LiveStrokeState =
+        LiveStrokeState(
+            ownerPageId = ownerPageId,
+            points = listOf(
+                StrokePoint(x = 0L, y = 0L, pressure = 1.0f),
+                StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f)
+            )
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =

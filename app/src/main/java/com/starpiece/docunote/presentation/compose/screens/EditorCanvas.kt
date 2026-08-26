@@ -157,7 +157,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | zIndex | Layer | 책임 | 진입 조건 |
  *    |:------:|-------|------|----------|
  *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | text + handwriting + shape + image 본문 | 항상 |
- *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) | always-on (handwritingViewModel + cursor non-null) |
+ *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
  *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null |
@@ -226,20 +226,24 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   ([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
  *   [InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
- * @param positionCalculator [PositionCalculator] 인스턴스
- *   정합 신규 인자). [CursorLayer] 의 caret EMU → content space pixel 변환 + [InkPreviewLayer]
- *   ERASER 분기의 last point EMU → content space pixel 변환 위임의 SSoT.
+ * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
+ *   content space pixel 변환 위임의 SSoT 이자, [InkPreviewLayer] 의 ERASER 시각 커서 중심 변환
+ *   ([PositionCalculator.documentToScreenPixel]) + 그 커서 반경의 dpi 권위
+ *   ([PositionCalculator.getDPI]) SSoT — 두 Layer 모두 실사용한다.
  *   [com.starpiece.docunote.di.EditorDependencies.positionCalculator] 가 caller (EditorScreen)
  *   를 통해 cascading.
  * @param layoutEngine [LayoutEngine] 인스턴스. TextInput branch 의 [CursorLayer] 가
  *   [LayoutEngine.resolveCaretPosition] 호출에 사용. nullable — null 시 [CursorLayer] 진입 0
  *   (defensive guard).
  * @param handwritingViewModel 손글씨 입력 + live preview SSoT
- *   ([HandwritingViewModel.liveStrokePoints] StateFlow). nullable — null 시 [InkPreviewLayer]
- *   진입 0 + [EditorInputLayer] 의 stylus dispatch path 진입 0.
- * @param cursor 현재 [com.starpiece.docunote.domain.editor.Cursor]. [InkPreviewLayer] +
- *   [EditorInputLayer] 의 stroke commit targetPageId 결정 source. nullable — null 시 두 Layer
+ *   ([HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor] StateFlow).
+ *   nullable — null 시 [InkPreviewLayer] 진입 0 + [EditorInputLayer] 의 stylus dispatch path
  *   진입 0.
+ * @param cursor 현재 [com.starpiece.docunote.domain.editor.Cursor]. [CursorLayer] 의 caret 표시
+ *   + [EditorInputLayer] 호스팅 게이트 source (owner 결정에는 무관 — stroke owner 는
+ *   [HandwritingViewModel.liveStroke] 의 first-hit band 각인이 단일 SSoT). nullable — null 시
+ *   [CursorLayer] + [EditorInputLayer] 진입 0. [InkPreviewLayer] 는 `handwritingViewModel` 만으로
+ *   게이트되어 cursor 와 무관하게 진입한다.
  * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel].
  *   [EditorInputLayer] 의 dispatch 인자. nullable — null 시 [EditorInputLayer] 진입 0.
  * @param onTapDispatched tap 후 IME 활성화 callback (호출자가 invisible BasicTextField 의
@@ -378,20 +382,25 @@ fun EditorCanvas(
     // ephemeral 렌더 레이어(ShapeLayer/ImageLayer)에 하향할 owner page pageTop(content pixel).
     //   effective owner = ephemeralOwnerPageId(재귀속 override) ?: findOwnerPageId(committed owner).
     //   owner page 가 viewport 밖이어도 전체 document 누적 기반 pageTopContentPx 로 항상 해결된다.
-    //   owner 미해결(선택 없음/미발견) 시 0f — 첫 page(pageTop=0) 와 동일 동작(기존 비회귀).
-    val shapeOwnerPageTopContentPx = remember(
+    //   (a) ownerId == null 은 두 하위 경우다 — ① 선택 없음: 그릴 대상 자체가 없어 값이 소비되지
+    //       않는다. ② 선택은 있으나 findOwnerPageId 미발견: 이 null 은 (b) 와 마찬가지로 소비
+    //       레이어의 블록 미진입(draw 억제)으로 **실제 소비된다** — 값 미사용이 아니다.
+    //   (b) ownerId != null 인데 pageTopContentPx 가 null(owner page 부재) 이면 그 자체를 null 로
+    //       전달한다 — `?: 0f` 로 접지 않는다(P12: 1페이지 밴드 오위치 재생산 통로 폐쇄). 소비
+    //       레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다(P3 와 동일 규율).
+    val shapeOwnerPageTopContentPx: Float? = remember(
         selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = shapeEphemeralOwnerPageId
             ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) } ?: 0f
+        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
     }
-    val imageOwnerPageTopContentPx = remember(
+    val imageOwnerPageTopContentPx: Float? = remember(
         selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = imageEphemeralOwnerPageId
             ?: selectedImageElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) } ?: 0f
+        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
     }
 
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
@@ -856,7 +865,7 @@ fun EditorCanvas(
             //
             // [InkPreviewLayer] (Z=2) / [ShapeLayer] (Z=2.5) / [ImageLayer] (Z=2.7) 는 InputMode
             // 결합 분기 외 always-on placement (sub-Box sibling) — StateFlow non-null 시점에
-            // 자연 시각화 (HandwritingViewModel.liveStrokePoints / ShapeViewModel.liveShapeState
+            // 자연 시각화 (HandwritingViewModel.liveStroke / ShapeViewModel.liveShapeState
             // / ImageViewModel.selectedImageElement SSoT).
             when (inputMode) {
                 is InputMode.TextInput -> {
@@ -901,28 +910,31 @@ fun EditorCanvas(
             // ============================================================================
             // [InkPreviewLayer] (Z=2) always-on placement — sub-Box sibling.
             //
-            // 책임: live stroke preview 시각화 (SRP). InputMode 결합 분기 부재 — stylus 입력 =
-            // "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStrokePoints] StateFlow collect →
-            // PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER → drawLine, ERASER → drawCircle).
+            // 책임: live stroke preview + ERASER 시각 커서 시각화 (SRP). InputMode 결합 분기 부재
+            // — stylus 입력 = "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStroke] /
+            // [HandwritingViewModel.eraserCursor] StateFlow 를 각각 collect →
+            // owner(그린 밴드) pageTop 을 항별로 해석([InputCoordinateResolver.pageTopContentPx],
+            // 레이어 내부 — P6) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER) +
+            // ERASER 커서 원(실제 히트 반경 소비).
             //
-            // 시각 무영향 보장 — `liveStrokePoints.isEmpty()` early return → 사용자 입력 0 시점에
-            // 시각 영향 0. graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page
-            // 따라감.
+            // 시각 무영향 보장 — 두 상태 null / owner pageTop 미해결 시 그 항만 skip → 사용자 입력
+            // 0 시점 또는 owner 미해결 병적 일시 상태에서 시각 영향 0(P3, 0f fallback 없음).
+            // graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page 따라감.
             //
-            // defensive guard — handwritingViewModel / cursor 모두 non-null 시 진입.
+            // defensive guard — handwritingViewModel non-null 시 진입. owner 는 캐럿(cursor)이
+            // 아니라 liveStroke.ownerPageId(그린 밴드 각인값)로 결정되므로 cursor 는 게이트 조건이
+            // 아니다(캐럿≠밴드 상태에서도 정상 표시 — 증상 2 해소).
             // ============================================================================
-            if (handwritingViewModel != null && cursor != null) {
+            if (handwritingViewModel != null) {
                 InkPreviewLayer(
                     handwritingViewModel = handwritingViewModel,
-                    pageViewports = viewportPages,
-                    targetPageId = cursor.pageId,
+                    document = document,
+                    inputCoordinateResolver = inputCoordinateResolver,
                     dpi = dpi,
                     penConfig = penConfig,
-                    // InkPreviewLayer 의 ERASER 분기
-                    //   last point EMU → content space pixel 변환을 PositionCalculator 위임
-                    //   (기존 CoordinateSystem.emuToPixel 직접 호출 폐기). PEN / PRESSURE_PEN /
-                    //   HIGHLIGHTER 분기의 [StrokePathGenerator] 활용은 별도 영역
-                    //   로 보존.
+                    // ERASER 시각 커서 중심 변환([PositionCalculator.documentToScreenPixel]) +
+                    //   그 커서 반경의 dpi 권위([PositionCalculator.getDPI]) — 중심·반경이 한
+                    //   권위를 소비해야 "커서 원 = 실제 지워지는 범위" 가 성립한다.
                     positionCalculator = positionCalculator,
                     modifier = Modifier
                         .fillMaxSize()
@@ -948,11 +960,27 @@ fun EditorCanvas(
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
                 val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
+                // liveShape 프리뷰의 owner pageTop — LiveShapeState.ownerPageId(그리기 시작 시점
+                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT, P4). remember key 가
+                //   ownerPageId(stroke 중 불변)라 드래그 프레임마다 재해석하지 않는다(120Hz 예산
+                //   무접촉). null(owner 미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임
+                //   진입하지 않는다(P3 — 0f 대입 경로 자체가 없다).
+                val liveShapeOwnerPageTop: Float? = remember(
+                    liveShapeState?.ownerPageId, document, dpi
+                ) {
+                    liveShapeState?.ownerPageId?.let {
+                        inputCoordinateResolver.pageTopContentPx(document, it, dpi)
+                    }
+                }
                 // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
                 //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
                 //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ShapeLayer(
                     liveShapeState = liveShapeState,
+                    // P3: null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — 0f 대입 경로
+                    //   자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식 동기화"
+                    //   규율에 맡기지 않는다).
+                    liveShapeOwnerPageTopContentPx = liveShapeOwnerPageTop,
                     selectedShapeElement = selectedShapeElement,
                     shapeEphemeralActive = shapeEphemeralActive,
                     ownerPageTopContentPx = shapeOwnerPageTopContentPx,
