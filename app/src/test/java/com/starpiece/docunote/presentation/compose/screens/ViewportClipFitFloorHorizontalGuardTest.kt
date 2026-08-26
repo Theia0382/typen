@@ -89,14 +89,20 @@ import org.robolectric.annotation.Config
  * 확대(pinch, scale>1) 후 가로 pan 으로 만들어지는 이탈은 2-finger 제스처를 구동할 수 없는
  * Robolectric 환경 밖의 관측 대상이다.
  *
- * # 재현 절차 (A·B 공통)
+ * # 재현 절차 (A·B 공통 — 공용 추출·봉인 부착 완료 후 새 스택 앵커로 재실측)
  *
- * `EditorCanvas` outer Box 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
- * 모두 FAIL 해야 한다. 실측 FAIL 형태: A 는 담지 변만 어긋난다(`clipped.left = -175`(기대 130) /
- * `clipped.right = 1325`(기대 1020), top=427·bottom=927 은 편차 0 — 음성 대조 유지), B 는
- * `contains(Modifier.clipToBounds()) == false`. `git diff -- app/src/main` 이 그 1행(+import+KDoc)
- * 만 보여야 유효한 채록이다 — 다른 변까지 어긋나거나 전제 단언이 먼저 깨지면 clip 결선이 아니라
- * fixture 도달·측정 경로가 무너진 것이므로 유효 RED 로 계상하지 않는다.
+ * `main:EditorCanvas.kt:621` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
+ * 모두 FAIL 해야 한다. 실측 FAIL 형태: A 는 담지 변만 어긋난다(`clipped.left = -175.0`(기대
+ * 130.0) / `clipped.right = 1325.0`(기대 1020.0), top·bottom 은 어긋난 변 목록에 없음 — 음성
+ * 대조 유지) — 실패 스택 앵커는 오라클 공용 정의처 `ViewportClipGuardAssertionsKt`
+ * `.assertClipIntersectionEquation`(`ViewportClipGuardAssertions.kt:122`, `isEmpty()` 단언)로
+ * 옮겨졌다(오라클 이동 전 채록의 로컬 앵커는 무효 — 이 채록이 정정 기록처다). B 는
+ * `contains(Modifier.clipToBounds()) == false`이고 이 단언은 이동하지 않아 스택 앵커가 여전히
+ * 본 클래스 `:273`이다. `git diff -- app/src/main` 이 그 1행 삭제만 보여야 유효한 채록이다(같은
+ * 실행 실측 — import·인접 주석은 무변경이었다). 다른 변까지 어긋나거나 전제 단언이 먼저 깨지면
+ * clip 결선이 아니라 fixture 도달·측정 경로가 무너진 것이므로 유효 RED 로 계상하지 않는다. 같은
+ * 실행에서 조상 clip 봉인 상시 단언·양성 대조(본 클래스 2건)도 GREEN 을 유지해야 한다 — 봉인은
+ * 결선 명제가 아니다(P6 분리, [assertNoClipOwningAncestors] 참조).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")

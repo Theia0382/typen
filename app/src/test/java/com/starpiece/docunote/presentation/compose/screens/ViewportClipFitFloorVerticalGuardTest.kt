@@ -74,14 +74,18 @@ import org.robolectric.annotation.Config
  * 갖는다" 는 무조건 서술이 아니다 — 해당 항은 조상 clip 면이 측정 축에서 viewport 와 겹치지 않는
  * 호스트에 한한다(호스트 조건부). 본 클래스가 그 조건을 만족하는 호스트다.**
  *
- * # 세로 재현 절차 (본 클래스가 단독 소유)
+ * # 세로 재현 절차 (본 클래스가 단독 소유 — 공용 추출·봉인 부착 완료 후 새 스택 앵커로 재실측)
  *
- * `EditorCanvas` outer Box 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 판별 등식이
- * FAIL 해야 한다. 유효 RED 시그니처: 상변 −73(기대 104)·하변 1427(기대 1250), 편차 ±177 대칭 —
- * 담지 변(top/bottom)에만 나타난다. 좌·우변 편차는 0(325 / 825, 가로 가드 RED 의 정확한 거울상).
+ * `main:EditorCanvas.kt:621` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 판별 등식이
+ * FAIL 해야 한다. 유효 RED 시그니처: 상변 −73.0(기대 104.0)·하변 1427.0(기대 1250.0), 편차 ±177
+ * 대칭 — 담지 변(top/bottom)에만 나타난다(어긋난 변 목록에 left/right 없음). 좌·우변 편차는
+ * 0(325.0 / 825.0, 가로 가드 RED 의 정확한 거울상). 실패 스택 앵커는 오라클 공용 정의처
+ * `ViewportClipGuardAssertionsKt.assertClipIntersectionEquation`(`ViewportClipGuardAssertions.kt:122`,
+ * `isEmpty()` 단언)로 옮겨졌다(오라클 이동 전 채록의 로컬 앵커는 무효 — 이 채록이 정정 기록처다).
  * 측정 전제 (g)~(l) 은 전량 GREEN 이어야 한다 — "fixture 도달은 정상, clip 결선만 소실"이 성립
- * 하는 조건이다. 가로 가드 파일은 이 절차와 무관해 무접촉이다(그쪽 재현 절차는 자기 클래스 기준
- * 으로 여전히 정확하다).
+ * 하는 조건이다. 같은 실행에서 조상 clip 봉인 3건(상시 단언·양성 대조·판정불능 대조)도 GREEN 을
+ * 유지해야 한다 — 봉인은 결선 명제가 아니다(P6 분리, [assertNoClipOwningAncestors] 참조). 가로
+ * 가드 파일은 이 절차와 무관해 무접촉이다(그쪽 재현 절차는 자기 클래스 기준으로 여전히 정확하다).
  *
  * # 유도 주석 — tall fixture 독립 손계산 (가로 가드 KDoc 복사 금지)
  *
