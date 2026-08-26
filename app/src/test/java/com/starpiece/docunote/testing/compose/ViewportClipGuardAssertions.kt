@@ -38,14 +38,21 @@ import com.google.common.truth.Truth.assertWithMessage
  * 있다 — 소비 가드 각각의 조립에서 실측으로 신뢰할 수 없는 값(원점 어긋남 또는 조기 `Rect.Zero`
  * 반환)을 냈다. 이 파일의 측정 헬퍼는 항상 같은 `layoutInfo.coordinates` 인스턴스에서
  * `clipBounds` 인자만 달리해 두 면을 떠, coordinator 선택 불일치를 원천 차단한다. 또한 조상에
- * scale(fit-floor)이 있으면 `positionInRoot` + 원시 local size 조합은 scale 이 반영되지 않은
- * raw size 때문에 오차가 난다 — `localBoundingBoxOf` 는 완전한 좌표 변형을 거쳐 이 오차가 없다.
+ * 좌표 변형이 걸린 조립에서는 `positionInRoot` + 원시 local size 조합이 그 변형을 놓쳐 오차가
+ * 난다 — `localBoundingBoxOf` 는 완전한 좌표 변형을 거쳐 이 오차가 없다(어떤 변형이 걸리는
+ * 조립인지는 소비 가드 각자의 고유 사정이며 그 서술은 해당 가드가 소유한다).
  *
  * # Compose UI 버전 전제
  *
  * `localBoundingBoxOf(clipBounds=…)` 가 이 파일이 기대하는 값(조상 clip 교집합/미교집합 rect)을
  * 낸다는 결합은 Compose UI 1.7.3(Compose BOM 2024.09.03) 기준 실측이다. BOM 상향 시 이 결합이
- * 유지되는지 재확인한다 — 재확인의 방아쇠는 각 소비 가드가 같은 실행 안에 두는 양성 대조 레그다.
+ * 유지되는지 재확인한다 — 재확인의 방아쇠는 두 가지다: 소비 가드가 KDoc 에 두는 결선 제거 재현
+ * 절차([com.starpiece.docunote.presentation.compose.screens.ViewportClipFitFloorHorizontalGuardTest]
+ * 의 "재현 절차" 절,
+ * [com.starpiece.docunote.presentation.compose.screens.ViewportClipFitFloorVerticalGuardTest] 의
+ * "세로 재현 절차" 절)와, 담지 변의 실제 절단값을 요구하는 교집합 등식 단언
+ * ([assertClipIntersectionEquation]) 자체다 — 이 결합이 깨지면 두 면 중 하나가 어긋나 등식이
+ * 즉시 RED 가 된다. (이 파일의 심볼에는 별도의 양성 대조 레그가 없다.)
  *
  * # 별칭 상수 [CLIP_EQUATION_TOLERANCE_PX] 의 용도 반경
  *
@@ -87,6 +94,10 @@ fun clippedBoundsInRoot(node: SemanticsNode): Rect {
  * 보고한다. 기대값은 호출부가 넘긴 [unclipped]·[viewportRect] 로 세우므로, 그 둘이 실측값이면
  * 이 오라클은 clip 결선 유무에만 감응하고, 손계산 리터럴이면 산술 귀결 대조로 쓰인다(호출부 선택).
  *
+ * 이 한 형식이 부족 절단(clip 이 아예 걸리지 않음)·과도 절단(엉뚱한 축까지 잘림)·clip 면
+ * 드리프트(자르긴 하는데 기준 rect 가 어긋남)를 모두 검출한다 — 세 이탈 모두 4변 중 어느
+ * 하나에서 등식을 깨뜨리기 때문이다.
+ *
  * @param label 실패 메시지 선두에 붙는 호출부 식별 서술(예: "fit-floor 진입 상태(좌우변)").
  * @param tolerancePx [CLIP_EQUATION_TOLERANCE_PX] 등 호출부가 명시 전달하는 허용오차(px).
  */
@@ -124,8 +135,9 @@ fun assertClipIntersectionEquation(
 
 /**
  * 전제 — clipped 면적이 0 보다 크다. `localBoundingBoxOf` 가 노드 미부착 등으로 [Rect.Zero] 를
- * 조기 반환하면 교집합 등식도 함께 실패로 떨어지는데, 그 실패가 "clip 미결선" 인지 "측정 경로
- * 붕괴" 인지 구분되지 않는다. 전제를 판별 등식과 분리해 두 실패 모드를 육안으로 가른다.
+ * 조기 반환하면 교집합 등식도 함께 RED 로 떨어지는데(fail-safe 방향), 그 실패가 "clip 미결선"
+ * 인지 "측정 경로 붕괴" 인지 구분되지 않는다. 전제를 판별 등식과 분리해 두 실패 모드를 육안으로
+ * 가른다.
  */
 fun assertClippedAreaIsPositive(clipped: Rect) {
     assertWithMessage(

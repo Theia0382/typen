@@ -17,8 +17,8 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * [RenderingPipeline] 의 4개 메서드를 전부 override 하며 본문은 비워 둔다 — 페이지 본문을
  * 실제로 그리지 않아도 되는 가드(구조·좌표·격리 검증)가 소비 대상이다.
  *
- * spy(호출 카운트·결과 override)가 필요하면 본 클래스가 아니라
- * [com.starpiece.docunote.presentation.rendering.integration.RenderingFixtures.MockRenderingPipeline]
+ * spy(호출 카운트·결과 override)가 필요하면 본 클래스가 아니라 동거 파일의
+ * [RenderingFixtures.MockRenderingPipeline]
  * 을 쓴다 — 배치 규약: 프로덕션 인터페이스의 test 대역은 그 프로덕션 패키지를 미러링한
  * `fixtures` 에 두고, 가드 판별 오라클·단언 헬퍼는 `testing.compose` 에 둔다.
  */

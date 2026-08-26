@@ -80,8 +80,9 @@ import org.robolectric.annotation.Config
  * FAIL 해야 한다. 유효 RED 시그니처: 상변 −73.0(기대 104.0)·하변 1427.0(기대 1250.0), 편차 ±177
  * 대칭 — 담지 변(top/bottom)에만 나타난다(어긋난 변 목록에 left/right 없음). 좌·우변 편차는
  * 0(325.0 / 825.0, 가로 가드 RED 의 정확한 거울상). 실패 스택 앵커는 오라클 공용 정의처
- * `ViewportClipGuardAssertionsKt.assertClipIntersectionEquation`(`ViewportClipGuardAssertions.kt:122`,
- * `isEmpty()` 단언)로 옮겨졌다(오라클 이동 전 채록의 로컬 앵커는 무효 — 이 채록이 정정 기록처다).
+ * `ViewportClipGuardAssertionsKt.assertClipIntersectionEquation`(`ViewportClipGuardAssertions.kt` 의
+ * 그 함수 말미 `isEmpty()` 단언)로 옮겨졌다(오라클 이동 전 채록의 로컬 앵커는 무효 — 이 채록이
+ * 정정 기록처다).
  * 측정 전제 (g)~(l) 은 전량 GREEN 이어야 한다 — "fixture 도달은 정상, clip 결선만 소실"이 성립
  * 하는 조건이다. 같은 실행에서 조상 clip 봉인 3건(상시 단언·양성 대조·판정불능 대조)도 GREEN 을
  * 유지해야 한다 — 봉인은 결선 명제가 아니다(P6 분리, [assertNoClipOwningAncestors] 참조). 가로
@@ -310,6 +311,9 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
 
         val contentAnchor = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
             .fetchSemanticsNode()
+        // fit-floor 조립 고유 — scale 이 1 이 아니므로 `positionInRoot` + 원시 local size 조합은
+        // 조상 scale 이 누락돼 오차가 난다. 두 측정 헬퍼는 `localBoundingBoxOf` 의 완전한 좌표
+        // 변형을 거쳐 그 오차가 없다(공용 정의처는 이 논거를 조립 무관 일반형으로만 소유한다).
         val unclipped = unclippedBoundsInRoot(contentAnchor)
         val clipped = clippedBoundsInRoot(contentAnchor)
         val viewportRect = literalViewportRect
@@ -348,6 +352,8 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         assertClippedAreaIsPositive(clipped)
 
         // ② 오라클 — 판별 등식(실측 unclipped 기반, 프로덕션 함수 미호출).
+        // 실패 분해: fixture 도달 붕괴는 (g) 전제가, 산술 귀결 이탈은 ③ 귀결값 대조가 담당한다 —
+        // 이 등식 자체는 clip 결선 유무에만 감응한다.
         assertClipIntersectionEquation(
             label = "fit-floor 진입 상태(상하변)",
             clipped = clipped,
@@ -364,19 +370,18 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
     }
 
     /**
-     * D3=A·D4=A — 조상 clip 봉인의 상시 단언(본 클래스가 본안 소유, 가로 가드는 D5=B 로 동형
-     * 부착). 첫 실행이 §7-4 잔존(직접 호스팅 조상 체인의 실제 구성)을 확인한다 — 기대값 0 은 소스
-     * 근거(`setContent` 경로가 컴포저블 래퍼 없이 하네스 Box → root 로 전달한다는 실측)를 가지므로
-     * vacuous 관측이 아니다.
+     * 조상 clip 봉인의 상시 단언(본 클래스가 본안 소유, 가로 가드는 동형 부착). 이 단언이 직접
+     * 호스팅 조상 체인의 실제 구성을 실행마다 드러낸다 — 기대값 0 은 소스 근거(`setContent`
+     * 경로가 컴포저블 래퍼 없이 하네스 Box → root 로 전달한다는 실측)를 가지므로 vacuous 관측이
+     * 아니며, 조상 0(관측 창 공허) 자체는 [assertNoClipOwningAncestors] 가 별도로 차단한다.
      *
      * # 반경 고지 — 이 봉인이 무엇을 덮지 않는가
      *
      * 조상 한정이다. VIEWPORT_BOX **자신의** clip 은 이 봉인이 아니라 가로 가드의 B 단언(값
      * 동치)이 소유한다 — 세로 가드 단독으로는 미봉인. caller 주입 clip 은 조상이 아니라
      * VIEWPORT_BOX 자기 체인이라 반경 밖이다. 그 밖의 관측 사각(람다형 `graphicsLayer` 는 판정불능
-     * FAIL 로 처분, `placeWithLayer` 는 원리상 관측 불가)은
-     * [com.starpiece.docunote.testing.compose.AncestorClipObservation] 을 소유하는
-     * `AncestorClipSealAssertions.kt` KDoc 이 일반 논거를 소유한다.
+     * FAIL 로 처분, `placeWithLayer` 는 원리상 관측 불가)의 일반 논거는
+     * [com.starpiece.docunote.testing.compose.assertNoClipOwningAncestors] KDoc 이 소유한다.
      */
     @Test
     fun `조상 clip 봉인 — 상시 단언`() {
@@ -389,10 +394,9 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
      * 조상 clip 봉인 판별자의 양성 대조 — 최소 조립(clip 을 실제로 부여한 조상 1개 + 자손 프로브)
      * 에서 (i) [collectAncestorClipObservations] 가 그 조상을 정확히 1건 clip 표명으로 검출하고
      * (판별자 생존), (ii) [assertNoClipOwningAncestors] 가 **실제로 FAIL 하며** 그 메시지가 조상
-     * 체인을 열거함(단언 본체 생존)을 함께 확인한다. 채택 사유는
-     * `AncestorClipSealAssertions.kt` KDoc 소유(요지: 이 봉인은 순회·판정불능 분기·메시지 조립을
-     * 자체 보유해 얇은 wrapper 인 인접 선례와 다르다 — collector 검출만으로는 단언 본체가 조용히
-     * throw 를 멈추는 false-green 을 못 잡는다).
+     * 체인(`depth=`)과 위반 조상의 clip 표명 원소(`clip표명=`)를 함께 열거함(단언 본체·메시지
+     * 조립 생존)을 확인한다. 채택 사유는 [assertNoClipOwningAncestors] KDoc 의 "양성 대조 레그가
+     * 필요한 이유" 절이 소유한다.
      */
     @Test
     fun `조상 clip 봉인 판별자 양성 대조`() {
@@ -416,16 +420,22 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         assertWithMessage(
             "단언 본체가 FAIL 했지만 조상 체인 열거(depth=)가 메시지에 없다. message=${failure.message}"
         ).that(failure.message.orEmpty()).contains("depth=")
+        assertWithMessage(
+            "단언 본체가 FAIL 했지만 위반 조상의 clip 표명 원소 열거(clip표명=)가 메시지에 없다 —" +
+                " 체인 열거에서 '어느 원소가 clip 을 표명했는가' 가 빠지면 진단력이 사라진다." +
+                " message=${failure.message}"
+        ).that(failure.message.orEmpty()).contains("clip표명=")
     }
 
     /**
      * 조상 clip 봉인 판정불능 대조 — 세로 가드 단독 소유(공용 분기의 생존 증명이라 파일마다 반복할
-     * 필요가 없다, DRY — D5=B 근거). 최소 조립(람다형 `Modifier.graphicsLayer { clip = true }` 조상
+     * 필요가 없다, DRY). 최소 조립(람다형 `Modifier.graphicsLayer { clip = true }` 조상
      * 1개 + 자손 프로브)에서 (i) [collectAncestorClipObservations] 가 그 조상을 `indeterminate`
-     * 로 분류하고(§3.4.4 — `BlockGraphicsLayerElement` 는 clip 값이 관측 불가라 판정불능 처리),
-     * (ii) [assertNoClipOwningAncestors] 가 처분 안내 문구("판정 불능")를 담아 **보수적으로 FAIL**
-     * 함을 확인한다. 이 레그가 없으면 pre-flight 발견(`inspectableProperties` 가 clip 을 안 싣는다는
-     * 바이트코드 추론)의 유일한 실행 실측이 사라진다.
+     * 로 분류하고(`BlockGraphicsLayerElement` 는 clip 값이 관측 불가라 판정불능 처리 —
+     * [assertNoClipOwningAncestors] KDoc 의 사각 열거 (i)), (ii) 그 단언이 처분 안내
+     * 문구("판정 불능")와 판정불능 원소 열거(`판정불능=`)를 담아 **보수적으로 FAIL** 함을
+     * 확인한다. 이 레그가 없으면 `inspectableProperties` 가 clip 을 싣지 않는다는 바이트코드
+     * 실측의 유일한 실행 확인이 사라진다.
      */
     @Test
     fun `조상 clip 봉인 판정불능 대조`() {
@@ -450,6 +460,10 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         assertWithMessage(
             "판정불능 FAIL 이 처분 안내 문구를 담지 않는다. message=${failure.message}"
         ).that(failure.message.orEmpty()).contains("판정 불능")
+        assertWithMessage(
+            "판정불능 FAIL 이 체인 열거에 판정불능 원소(판정불능=)를 싣지 않는다 — 어느 조상이" +
+                " 판정불능인지 지목되지 않으면 처분 안내가 무의미하다. message=${failure.message}"
+        ).that(failure.message.orEmpty()).contains("판정불능=")
     }
 
     private companion object {

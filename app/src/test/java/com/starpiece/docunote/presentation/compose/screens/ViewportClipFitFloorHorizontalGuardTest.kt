@@ -95,10 +95,12 @@ import org.robolectric.annotation.Config
  * 모두 FAIL 해야 한다. 실측 FAIL 형태: A 는 담지 변만 어긋난다(`clipped.left = -175.0`(기대
  * 130.0) / `clipped.right = 1325.0`(기대 1020.0), top·bottom 은 어긋난 변 목록에 없음 — 음성
  * 대조 유지) — 실패 스택 앵커는 오라클 공용 정의처 `ViewportClipGuardAssertionsKt`
- * `.assertClipIntersectionEquation`(`ViewportClipGuardAssertions.kt:122`, `isEmpty()` 단언)로
+ * `.assertClipIntersectionEquation`(`ViewportClipGuardAssertions.kt` 의 그 함수 말미 `isEmpty()` 단언)로
  * 옮겨졌다(오라클 이동 전 채록의 로컬 앵커는 무효 — 이 채록이 정정 기록처다). B 는
  * `contains(Modifier.clipToBounds()) == false`이고 이 단언은 이동하지 않아 스택 앵커가 여전히
- * 본 클래스 `:273`이다. `git diff -- app/src/main` 이 그 1행 삭제만 보여야 유효한 채록이다(같은
+ * 본 클래스의 B 단언 본체(`modifierInfo.contains(Modifier.clipToBounds())` 를 넘기는 `isTrue()`
+ * 행)다 — 이 파일의 KDoc 편집마다 밀려나는 행 번호 대신 선언으로 지목한다.
+ * `git diff -- app/src/main` 이 그 1행 삭제만 보여야 유효한 채록이다(같은
  * 실행 실측 — import·인접 주석은 무변경이었다). 다른 변까지 어긋나거나 전제 단언이 먼저 깨지면
  * clip 결선이 아니라 fixture 도달·측정 경로가 무너진 것이므로 유효 RED 로 계상하지 않는다. 같은
  * 실행에서 조상 clip 봉인 상시 단언·양성 대조(본 클래스 2건)도 GREEN 을 유지해야 한다 — 봉인은
@@ -280,7 +282,7 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
     }
 
     /**
-     * D5=B — 조상 clip 봉인(세로 가드와 동일 판별식·명제)을 가로 가드에도 부착한다. 한계 비용은
+     * 조상 clip 봉인(세로 가드와 동일 판별식·명제)을 가로 가드에도 대칭 부착한다. 한계 비용은
      * 공용 헬퍼 호출 1건이다(판정불능 대조 레그는 공용 분기의 생존 증명이라 세로 가드가 단독
      * 소유한다 — DRY).
      *
@@ -289,8 +291,8 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
      * 조상 한정이다. VIEWPORT_BOX **자신의** clip 은 이 봉인이 아니라 위 B 단언(값 동치)이
      * 소유한다. caller 주입 clip 은 조상이 아니라 VIEWPORT_BOX 자기 체인이라 반경 밖이다. 그 밖의
      * 관측 사각(람다형 `graphicsLayer` 는 판정불능 FAIL 로 처분, `placeWithLayer` 는 원리상 관측
-     * 불가)은 [com.starpiece.docunote.testing.compose.AncestorClipObservation] 을 소유하는
-     * `AncestorClipSealAssertions.kt` KDoc 이 일반 논거를 소유한다.
+     * 불가)의 일반 논거는 [com.starpiece.docunote.testing.compose.assertNoClipOwningAncestors]
+     * KDoc 이 소유한다.
      */
     @Test
     fun `조상 clip 봉인 — 상시 단언`() {
@@ -303,10 +305,9 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
      * 조상 clip 봉인 판별자의 양성 대조 — 최소 조립(clip 을 실제로 부여한 조상 1개 + 자손 프로브)
      * 에서 (i) [collectAncestorClipObservations] 가 그 조상을 정확히 1건 clip 표명으로 검출하고
      * (판별자 생존), (ii) [assertNoClipOwningAncestors] 가 **실제로 FAIL 하며** 그 메시지가 조상
-     * 체인을 열거함(단언 본체 생존)을 함께 확인한다. 두 단언을 한 실행에 두는 이유 —
-     * `AncestorClipSealAssertions.kt` KDoc 이 소유(요지: 이 봉인은 순회·판정불능 분기·메시지
-     * 조립을 자체 보유해 얇은 wrapper 인 인접 선례와 다르다. 단언 본체가 throw 하지 않게 되면
-     * 상시 단언이 영구 GREEN 이 되는 false-green 유형을 collector 검출만으로는 못 잡는다).
+     * 체인(`depth=`)과 위반 조상의 clip 표명 원소(`clip표명=`)를 함께 열거함(단언 본체·메시지
+     * 조립 생존)을 확인한다. 두 단언을 한 실행에 두는 이유는 [assertNoClipOwningAncestors] KDoc 의
+     * "양성 대조 레그가 필요한 이유" 절이 소유한다.
      */
     @Test
     fun `조상 clip 봉인 판별자 양성 대조`() {
@@ -330,6 +331,11 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
         assertWithMessage(
             "단언 본체가 FAIL 했지만 조상 체인 열거(depth=)가 메시지에 없다. message=${failure.message}"
         ).that(failure.message.orEmpty()).contains("depth=")
+        assertWithMessage(
+            "단언 본체가 FAIL 했지만 위반 조상의 clip 표명 원소 열거(clip표명=)가 메시지에 없다 —" +
+                " 체인 열거에서 '어느 원소가 clip 을 표명했는가' 가 빠지면 진단력이 사라진다." +
+                " message=${failure.message}"
+        ).that(failure.message.orEmpty()).contains("clip표명=")
     }
 
     private companion object {

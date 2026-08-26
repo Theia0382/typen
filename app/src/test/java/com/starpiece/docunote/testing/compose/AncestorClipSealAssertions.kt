@@ -16,67 +16,16 @@ private const val GRAPHICS_LAYER_INSPECTOR_NAME = "graphicsLayer"
 private const val CLIP_TRUE_TOSTRING_FALLBACK = ", clip=true"
 
 /**
- * 세로·가로 fit-floor 결선 판별 가드([ViewportClipFitFloorVerticalGuardTest]·
- * [ViewportClipFitFloorHorizontalGuardTest])가 공유하는 **조상 clip 봉인**의 단일 정의처.
+ * 조상 1노드의 clip 관측 결과 — [assertNoClipOwningAncestors] 실패 메시지가 열거하는 조상 체인의
+ * 단위다. 위반 노드만이 아니라 관측된 조상 **전부**가 이 타입으로 수집되므로, 위반이 하나도 없는
+ * 관측 기록(두 목록이 모두 비어 있는 원소)도 정상적인 값이다.
  *
- * # 무엇을 봉인하는가
- *
- * "VIEWPORT_BOX 의 상위 조상 LayoutNode 에, modifier 원소로 표명된 clip 을 소유한 노드가 0 이고,
- * clip 표명 여부를 판정할 수 없는 원소를 가진 노드도 0 이다." 이 명제는 VIEWPORT_BOX **자신의**
- * clip 존재(결선 명제)를 다루지 않는다 — 그것은 각 소비 가드의 B형 값 동치 단언(가로 가드
- * `VIEWPORT_BOX modifier 체인에 clipToBounds 가 결선돼 있어야 한다`)이 소유한다. caller 주입 clip
- * 도 조상이 아니라 VIEWPORT_BOX 자기 체인이라 이 봉인의 반경 밖이다(같은 B형 단언이 그 노드의
- * 결선을 소유).
- *
- * "조상이 clip 하지 않는다" 가 아니라 "**표명된** clip 소유 0" 으로 축소 진술하는 이유는 아래
- * 사각 열거의 (i)·(ii) 다 — 관측면이 보증할 수 없는 것을 과잉 진술하지 않는다.
- *
- * # 판별 축 반전 사유 — 값 축이되 값 참까지 요구
- *
- * 인접 선례 [isDrawInvalidationIsolationElement] 는 음성 격리 단언이라 값 동치를 배격하고 타입
- * 접미사 family 를 쓴다. 이 봉인은 실패 모드 방향이 그 반대다 — **과검출은 시끄러운 RED(무해)이고
- * 미검출은 조용한 GREEN(치명)** 이므로, 넓게 잡는 값 축(`clip` 프로퍼티가 `== true`인 원소, 또는
- * `InspectableValue` 미구현 원소의 폴백 `", clip=true"`)이 정당하다. 다만 값 축이되 **값이 참인
- * 것까지 요구**한다 — `GraphicsLayerElement.toString()` 은 `", clip=" + clip값` 형태로 clip 값을
- * 그대로 인쇄하므로(예: `", clip=false"`), 부분 문자열 `", clip="` 만으로 판별하면 `clip = false` 인
- * 무해한 조상(알파·회전만 부여한 파라미터형 `graphicsLayer(...)`)까지 clip 표명으로 오판해 봉인이
- * 잘못 FAIL 한다. 판별식 문면은 이 파일 전역에서 `", clip=true"` 로 통일한다.
- *
- * # 판별식 포함 관계
- *
- * 세 판별식이 같은 원소군(GraphicsLayerElement 계열)을 다르게 분류하며 `testing.compose` 한
- * 패키지 안에 공존한다 — 표류를 막기 위해 관계를 명기한다.
- * 가로 가드 B형 값 동치(`contains(Modifier.clipToBounds())` — **결선 명제**에 정확) ⊂ 본 파일의
- * 봉인 clip family(`name == "clip" && value == true` — **전제 명제**에 정확) ⊂
- * [isDrawInvalidationIsolationElement] 의 `GraphicsLayerElement` 타입 family(**격리 명제**에
- * 정확). 세 판별식 중 하나를 다른 명제에 쓰면 그 명제에 대해 과소·과잉 판별이 된다.
- *
- * # 사각 열거 — 관측 가능한 불확정은 FAIL, 관측 불가능한 사각은 KDoc
- *
- * (i) **람다형 `Modifier.graphicsLayer { clip = true }`** — `BlockGraphicsLayerElement` 를
- * 만드는데, 그 `inspectableProperties` 는 이름 "graphicsLayer" + 프로퍼티 "block" 하나만 실어
- * clip 값이 관측면에서 불가시다(1.7.3 바이트코드 실측 — 파라미터형 `GraphicsLayerElement` 는
- * "clip" 프로퍼티를 싣지만 block 형은 싣지 않는다). 이 형태는 정확히 그 조용한 clip 을 만들 수
- * 있는 **관측 가능한 신호**이므로 [collectAncestorClipObservations] 는 이를 `indeterminate` 로
- * 분류하고 [assertNoClipOwningAncestors] 는 **보수적으로 FAIL** 한다(처분 안내 문구 동반). false-RED
- * 실질 비용은 0 이다 — VIEWPORT_BOX 의 조상은 가드 하네스 자신이 통제하는 Box + root 뿐이라, 조상에
- * 람다형 `graphicsLayer` 가 들어오는 유일한 경로는 가드 하네스 편집 자체이고, 그때의 RED 는 소음이
- * 아니라 정보다.
- * (ii) **`placeWithLayer { clip = true }`**(부모 Layout 의 배치 경로) — modifier 원소가 아예
- * 아니라 `getModifierInfo()` 로 원리상 관측 불가하다. 이 사각은 KDoc 명기로만 처분한다.
- * (iii) **caller 주입 clip** — 조상이 아니라 VIEWPORT_BOX 자기 체인이라 이 봉인(조상 한정, D4=A)의
- * 반경 밖이다. 그 노드의 결선은 각 소비 가드의 B형 단언이 소유한다.
- *
- * # Compose UI 버전 전제 — 이 파일의 관측면 결합만
- *
- * 이 절은 이 파일의 관측면 결합만 소유한다(일반 버전 전제의 재서술이 아니다). `getModifierInfo()`
- * 조상 순회의 일반 도달성 전제는 [isDrawInvalidationIsolationElement] 가 있는
- * `DrawInvalidationIsolationAssertions.kt` 의 "Compose UI 버전 전제" 절이 이미 소유하므로 여기서
- * 재서술하지 않는다. 이 파일이 새로 결합하는 것은 `InspectableValue.inspectableElements` 가 clip
- * 프로퍼티를 싣는 형태(이름 "clip", 값 `Boolean`)와 `GraphicsLayerElement.toString()` 이 `", clip="`
- * + boolean 을 잇는 형식뿐이다 — 둘 다 Compose UI 1.7.3(Compose BOM 2024.09.03) 기준 바이트코드
- * 실측이다. BOM 상향 시 이 결합이 유지되는지 재확인한다 — 재확인의 방아쇠는 각 소비 가드가 같은
- * 실행 안에 두는 양성 대조 레그다.
+ * @property depth 대상 노드로부터의 조상 거리 — 직계 부모가 0 이고 root 방향으로 1씩 증가한다.
+ * @property nodeDescription 실패 메시지에 싣는 노드 서술(depth·semanticsId·modifier 원소 이름 목록).
+ * @property clipOwningElements 그 노드에서 clip 을 표명한 것으로 판별된 원소들의 서술. 비어 있지
+ *   않으면 봉인 위반이다.
+ * @property indeterminateElements clip 표명 여부를 판정할 수 없는 원소들의 서술(람다형
+ *   `graphicsLayer` 계열). 비어 있지 않으면 보수적으로 봉인 위반으로 처분한다.
  */
 data class AncestorClipObservation(
     val depth: Int,
@@ -86,10 +35,10 @@ data class AncestorClipObservation(
 )
 
 /**
- * [node] 를 제외한 상위 조상([LayoutInfo.parentInfo] 체인, D4=A — 조상 한정) 을 root 방향으로
- * 순회하며 노드별 clip 표명·판정불능 원소를 수집한다. 반환값은 root 까지 관측된 **조상 전체**의
- * 관측 기록이다(위반이 있는 노드만 걸러내지 않는다) — [assertNoClipOwningAncestors] 의 실패
- * 메시지가 조상 체인 전체를 depth 순으로 열거하려면 이 함수가 그 전체 구성을 쥐고 있어야 한다.
+ * [node] 를 제외한 상위 조상([LayoutInfo.parentInfo] 체인 — 조상 한정)을 root 방향으로 순회하며
+ * 노드별 clip 표명·판정불능 원소를 수집한다. 반환값은 root 까지 관측된 **조상 전체**의 관측
+ * 기록이다(위반이 있는 노드만 걸러내지 않는다) — [assertNoClipOwningAncestors] 의 실패 메시지가
+ * 조상 체인 전체를 depth 순으로 열거하려면 이 함수가 그 전체 구성을 쥐고 있어야 한다.
  *
  * 이 함수가 판별식의 **단일 정의처**다 — 봉인 단언([assertNoClipOwningAncestors])과 양성·판정불능
  * 대조 레그가 같은 이 함수를 소비한다(판별자 SSoT). 소비 가드가 각자 파일 로컬로 판별식을
@@ -97,8 +46,8 @@ data class AncestorClipObservation(
  * 반복된 false-green 유형이 재발한다.
  *
  * `getModifierInfo()` 가 `emptyList()` 를 반환하는 경우(그 노드의 `NodeChain.current == null`)는
- * "그 노드에 modifier 원소가 없다" = "clip 표명 없다" 로 결론이 [collectAncestorClipObservations]
- * 의 결론과 동일하다 — 조용한 false-negative 위험이 없다.
+ * "그 노드에 modifier 원소가 없다" = "clip 표명 없다" 로 결론이 같다 — 조용한 false-negative
+ * 위험이 없다.
  *
  * @throws IllegalStateException 순회 중 만난 조상이 `isAttached == false` 인 경우(coordinator
  *   없는 노드에서 `getModifierInfo()` 를 호출하면 실제로 `IllegalArgumentException` 이 던져지는
@@ -140,16 +89,91 @@ fun collectAncestorClipObservations(node: SemanticsNode): List<AncestorClipObser
 }
 
 /**
- * [nodeLabel] 이 가리키는 [node] 의 상위 조상에 clip 을 표명한 원소를 가진 노드가 하나도 없고,
- * clip 표명 여부를 판정할 수 없는 원소를 가진 노드도 하나도 없음을 단언한다
- * ([collectAncestorClipObservations] 의 명제 — 조상 한정, 사각 열거는 이 파일 KDoc 참조).
+ * 세로·가로 fit-floor 결선 판별 가드가 공유하는 **조상 clip 봉인**의 단언 본체이자, 그 봉인
+ * 설계의 소유처다.
+ *
+ * # 무엇을 봉인하는가
+ *
+ * "[nodeLabel] 이 가리키는 [node] 의 상위 조상 LayoutNode 에, modifier 원소로 표명된 clip 을
+ * 소유한 노드가 0 이고, clip 표명 여부를 판정할 수 없는 원소를 가진 노드도 0 이다." 이 명제는
+ * 대상 노드 **자신의** clip 존재(결선 명제)를 다루지 않는다 — 그것은 각 소비 가드의 B형 값 동치
+ * 단언(가로 가드 `VIEWPORT_BOX modifier 체인에 clipToBounds 가 결선돼 있어야 한다`)이 소유한다.
+ * caller 주입 clip 도 조상이 아니라 대상 노드의 자기 체인이라 이 봉인의 반경 밖이다(같은 B형
+ * 단언이 그 노드의 결선을 소유).
+ *
+ * "조상이 clip 하지 않는다" 가 아니라 "**표명된** clip 소유 0" 으로 축소 진술하는 이유는 아래
+ * 사각 열거의 (i)·(ii) 다 — 관측면이 보증할 수 없는 것을 과잉 진술하지 않는다.
  *
  * 실패 시 관측된 조상 체인 **전체**를 depth 순으로 열거한다(위반 노드만이 아니다) — 첫 실패가
  * 어느 조상·어느 원소인지 즉시 지목하는 진단력과 함께, 직접 호스팅 조립의 조상 구성 실상을 항상
- * 드러낸다.
+ * 드러낸다. 관측 창 자체가 비어 있으면(조상 0) 위반 목록도 항상 비어 음성 단언이 공허하게
+ * 통과하므로, 위반 검사에 앞서 관측 창의 비-공허를 먼저 단언한다(window-empty vacuity 차단 —
+ * 인접 선례 [assertNoDrawInvalidationIsolation] 과 같은 형태).
+ *
+ * # 판별 축 반전 사유 — 값 축이되 값 참까지 요구
+ *
+ * 인접 선례 [isDrawInvalidationIsolationElement] 는 음성 격리 단언이라 값 동치를 배격하고 타입
+ * 접미사 family 를 쓴다. 이 봉인은 실패 모드 방향이 그 반대다 — **과검출은 시끄러운 RED(무해)이고
+ * 미검출은 조용한 GREEN(치명)** 이므로, 넓게 잡는 값 축(`clip` 프로퍼티가 `== true`인 원소, 또는
+ * `InspectableValue` 미구현 원소의 폴백 `", clip=true"`)이 정당하다. 다만 값 축이되 **값이 참인
+ * 것까지 요구**한다 — `GraphicsLayerElement.toString()` 은 `", clip=" + clip값` 형태로 clip 값을
+ * 그대로 인쇄하므로(예: `", clip=false"`), 부분 문자열 `", clip="` 만으로 판별하면 `clip = false` 인
+ * 무해한 조상(알파·회전만 부여한 파라미터형 `graphicsLayer(...)`)까지 clip 표명으로 오판해 봉인이
+ * 잘못 FAIL 한다. 판별식 문면은 이 파일 전역에서 `", clip=true"` 로 통일한다.
+ *
+ * # 판별식 포함 관계
+ *
+ * 세 판별식이 같은 원소군(GraphicsLayerElement 계열)을 다르게 분류하며 `testing.compose` 한
+ * 패키지 안에 공존한다 — 표류를 막기 위해 관계를 명기한다.
+ * 가로 가드 B형 값 동치(`contains(Modifier.clipToBounds())` — **결선 명제**에 정확) ⊂ 본 파일의
+ * 봉인 clip family(`name == "clip" && value == true` — **전제 명제**에 정확) ⊂
+ * [isDrawInvalidationIsolationElement] 의 `GraphicsLayerElement` 타입 family(**격리 명제**에
+ * 정확). 세 판별식 중 하나를 다른 명제에 쓰면 그 명제에 대해 과소·과잉 판별이 된다.
+ *
+ * # 사각 열거 — 관측 가능한 불확정은 FAIL, 관측 불가능한 사각은 KDoc
+ *
+ * (i) **람다형 `Modifier.graphicsLayer { clip = true }`** — `BlockGraphicsLayerElement` 를
+ * 만드는데, 그 `inspectableProperties` 는 이름 "graphicsLayer" + 프로퍼티 "block" 하나만 실어
+ * clip 값이 관측면에서 불가시다(1.7.3 바이트코드 실측 — 파라미터형 `GraphicsLayerElement` 는
+ * "clip" 프로퍼티를 싣지만 block 형은 싣지 않는다). 이 형태는 정확히 그 조용한 clip 을 만들 수
+ * 있는 **관측 가능한 신호**이므로 [collectAncestorClipObservations] 는 이를 `indeterminate` 로
+ * 분류하고 이 단언은 **보수적으로 FAIL** 한다(처분 안내 문구 동반). false-RED 실질 비용은 0 이다 —
+ * 대상 노드의 조상은 가드 하네스 자신이 통제하는 Box + root 뿐이라, 조상에 람다형 `graphicsLayer`
+ * 가 들어오는 유일한 경로는 가드 하네스 편집 자체이고, 그때의 RED 는 소음이 아니라 정보다.
+ * (ii) **`placeWithLayer { clip = true }`**(부모 Layout 의 배치 경로) — modifier 원소가 아예
+ * 아니라 `getModifierInfo()` 로 원리상 관측 불가하다. 이 사각은 KDoc 명기로만 처분한다.
+ * (iii) **caller 주입 clip** — 조상이 아니라 대상 노드의 자기 체인이라 이 봉인(조상 한정)의
+ * 반경 밖이다. 그 노드의 결선은 각 소비 가드의 B형 단언이 소유한다.
+ *
+ * # 양성 대조 레그가 필요한 이유 (소비 가드가 지목하는 채택 사유)
+ *
+ * 이 봉인은 순회·판정불능 분기·실패 메시지 조립을 자체 보유하므로, 얇은 wrapper 인 인접 선례
+ * ([assertNoDrawInvalidationIsolation])와 달리 **단언 본체 자신이 조용히 죽을 수 있다** — 조건
+ * 반전이나 잘못된 필드 검사로 이 함수가 더는 throw 하지 않게 되면 상시 단언은 영구 GREEN 이 된다.
+ * [collectAncestorClipObservations] 의 검출만 확인하는 대조로는 그 유형을 잡지 못하므로, 소비
+ * 가드의 양성 대조 레그는 **판별자 검출과 단언 본체의 실제 FAIL·체인 열거를 같은 실행 안에서
+ * 함께** 확인한다. 판정불능 분기도 스스로 세운 안전망이라 실행되는 시나리오가 없으면 조용히
+ * 죽으므로, 세로 가드가 그 분기의 대조 레그를 단독 소유한다(공용 분기의 생존 증명이라 파일마다
+ * 반복하지 않는다).
+ *
+ * # Compose UI 버전 전제 — 이 파일의 관측면 결합만
+ *
+ * 이 절은 이 파일의 관측면 결합만 소유한다(일반 버전 전제의 재서술이 아니다). `getModifierInfo()`
+ * 조상 순회의 일반 도달성 전제는 [isDrawInvalidationIsolationElement] 가 있는
+ * `DrawInvalidationIsolationAssertions.kt` 의 "Compose UI 버전 전제" 절이 이미 소유하므로 여기서
+ * 재서술하지 않는다. 이 파일이 새로 결합하는 것은 `InspectableValue.inspectableElements` 가 clip
+ * 프로퍼티를 싣는 형태(이름 "clip", 값 `Boolean`)와 `GraphicsLayerElement.toString()` 이 `", clip="`
+ * + boolean 을 잇는 형식뿐이다 — 둘 다 Compose UI 1.7.3(Compose BOM 2024.09.03) 기준 바이트코드
+ * 실측이다. BOM 상향 시 이 결합이 유지되는지 재확인한다 — 재확인의 방아쇠는 각 소비 가드가 같은
+ * 실행 안에 두는 양성·판정불능 대조 레그다.
  */
 fun assertNoClipOwningAncestors(nodeLabel: String, node: SemanticsNode) {
     val observations = collectAncestorClipObservations(node)
+    assertWithMessage(
+        "$nodeLabel 의 조상 관측 창이 비어 있다(조상 0) — 위반 목록도 항상 비어 봉인 단언이" +
+            " 공허하게 통과한다. 대상 노드가 root 로 바뀌었거나 태그가 다른 노드를 가리킬 수 있다."
+    ).that(observations).isNotEmpty()
+
     val violating = observations.filter {
         it.clipOwningElements.isNotEmpty() || it.indeterminateElements.isNotEmpty()
     }
@@ -164,13 +188,17 @@ fun assertNoClipOwningAncestors(nodeLabel: String, node: SemanticsNode) {
             }
         }
     }
-    val disposition = if (violating.any { it.indeterminateElements.isNotEmpty() }) {
-        "판정 불능 — 람다형 graphicsLayer 조상 발견, clip 표명 불가시. 조상 체인 검토 후 처분하라"
-    } else {
-        "clip 을 표명한 조상이 발견됐다 — $nodeLabel 콘텐츠가 이 조상의 clip 면으로 선절단될 수 있다"
+    val dispositions = buildList {
+        if (violating.any { it.clipOwningElements.isNotEmpty() }) {
+            add("clip 을 표명한 조상이 발견됐다 — $nodeLabel 콘텐츠가 이 조상의 clip 면으로 선절단될 수 있다")
+        }
+        if (violating.any { it.indeterminateElements.isNotEmpty() }) {
+            add("판정 불능 — 람다형 graphicsLayer 조상 발견, clip 표명 불가시. 조상 체인 검토 후 처분하라")
+        }
     }
     assertWithMessage(
-        "$nodeLabel 의 조상 clip 봉인이 깨졌다 — $disposition\n조상 체인(depth 순, root 방향):\n$chain"
+        "$nodeLabel 의 조상 clip 봉인이 깨졌다 — ${dispositions.joinToString(" / ")}" +
+            "\n조상 체인(depth 순, root 방향):\n$chain"
     ).that(violating).isEmpty()
 }
 
@@ -183,7 +211,8 @@ private data class ClipElementDescriptor(
 )
 
 /**
- * 원소 판별식 — §3.4.4 표를 그대로 구현한다.
+ * 원소 판별식 — [assertNoClipOwningAncestors] KDoc 의 "판별 축 반전 사유"·"사각 열거" 절을 그대로
+ * 구현한다.
  * 1. `InspectableValue.inspectableElements` 에 `name == "clip" && value == true` 가 있으면
  *    clip family 전원(파라미터형 `graphicsLayer(clip=true)`·`clipToBounds()`·`clip(shape)`)이
  *    걸린다 — [CLIP_OWNING].
