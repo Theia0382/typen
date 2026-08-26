@@ -1,7 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 /**
- * 페이지 삭제 (`EditorCommand.DeletePage`) 실패 예외 — Editor spec v0.3 §8.7 의 atomic
+ * 페이지 삭제 (`EditorCommand.DeletePage`) 실패 예외 — editor Spec §8.7 의 atomic
  * transaction 위반 시 throw.
  *
  * `MergeFailureException` / `SplitFailureException`

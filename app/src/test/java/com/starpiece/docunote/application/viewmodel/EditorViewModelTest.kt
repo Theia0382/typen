@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -35,6 +36,7 @@ import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -1827,7 +1829,9 @@ class EditorViewModelTest {
  logger = loggerMock
  )
  val otherReasons = listOf(
- "MoveCursor target unresolvable",
+ // production 리터럴 참조 — 하드코딩하면 Direction 갈래 문자열이 바뀌었을 때 이 음성
+ // 가드가 조용히 GREEN 을 유지해 판별력을 잃는다.
+ MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON,
  "UndoStack empty",
  "InsertText with empty text"
  )
@@ -1972,6 +1976,58 @@ class EditorViewModelTest {
  }
 
  /**
+ * [EditorViewModel.isCurrentPageContentEmpty] — UDQ-2=C 확인 다이얼로그 게이팅 상태.
+ *
+ * VM 의 몫은 **표시 페이지 해상**([EditorEngine.queryCaretScreenPosition])과 도메인 술어
+ * [com.starpiece.docunote.domain.document.isPageContentEmpty] 위임뿐이므로, 본 가드는 그
+ * 배선(해상 성공 → 도메인 판정 반영 / 해상 실패 → 보수적 false)을 봉인한다. 판정 규칙
+ * 자체의 갈래(빈 PermanentPage / overlay 보유 / EphemeralPage / 미존재)는
+ * `DocumentLookupsTest` 의 `isPageContentEmpty` 가드가 도메인 쪽에서 전수 봉인한다.
+ */
+ @Test
+ fun `isCurrentPageContentEmpty — 표시 페이지 해상 결과에 도메인 술어를 위임한다`() = runTest {
+ // 해상 실패(setUp 의 기본 stub — null) → 보수적 false.
+ assertFalse(
+ "표시 페이지 해상 실패 시 파괴 연산 안전망 기본값은 false",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+
+ val emptyPage = buildPermanentPage("")
+ val textPage = buildPermanentPage("hello")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(emptyPage, textPage),
+ metadata = null
+ )
+ val emptyPageCursor = Cursor(
+ pageId = emptyPage.id,
+ paragraphId = emptyPage.flow.paragraphs.first().id,
+ charOffset = 0
+ )
+
+ // 표시 페이지 = 빈 PermanentPage → true (다이얼로그 없이 즉시 삭제).
+ every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(emptyPage.id)
+ viewModel.setDocument(doc, emptyPageCursor, Selection.collapsed(emptyPageCursor))
+ assertTrue(
+ "빈 PermanentPage 가 표시 페이지면 파괴될 콘텐츠가 없다",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+
+ // 표시 페이지 = 텍스트 보유 PermanentPage → false (확인 다이얼로그 경유).
+ val textPageCursor = Cursor(
+ pageId = textPage.id,
+ paragraphId = textPage.flow.paragraphs.first().id,
+ charOffset = 0
+ )
+ every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(textPage.id)
+ viewModel.setDocument(doc, textPageCursor, Selection.collapsed(textPageCursor))
+ assertFalse(
+ "텍스트를 보유한 표시 페이지는 확인 다이얼로그 대상",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+ }
+
+ /**
  * [EditorViewModel.deleteCurrentPage] — [EditorCommand.DeletePage] 를 직접 [dispatch] 하는
  * 것과 동치임을 검증한다 (P3 — 대상 해상은 엔진 소유, VM 헬퍼는 무인자 dispatch 트리거일 뿐).
  */
@@ -2021,6 +2077,16 @@ class EditorViewModelTest {
  * 단일 Paragraph 시퀀스(각 [text] 가 1 개 Run 인 Paragraph)를 보유한 [PermanentPage] fixture.
  * [ephemeralPageIds] 를 명시할 수 있어 owner-자식 관계를 갖는 페이지 구성에 재사용된다.
  */
+ /**
+ * [EditorEngine.queryCaretScreenPosition] stub 용 최소 [CaretPosition] — 판정에 쓰이는 것은
+ * [CaretPosition.pageId] 뿐이라 rect / baseline 은 임의 유효값이다.
+ */
+ private fun caretPositionOn(pageId: PageId): CaretPosition = CaretPosition(
+ pageId = pageId,
+ rect = RectEMU(0L, 0L, 100L, 100L),
+ baselineOffsetEmu = 80L
+ )
+
  private fun buildPermanentPage(
  vararg texts: String,
  ephemeralPageIds: List<PageId> = emptyList()

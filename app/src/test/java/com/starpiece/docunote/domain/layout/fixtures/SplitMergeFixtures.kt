@@ -1014,10 +1014,12 @@ internal object SplitMergeFixtures {
      * Merge fixture #2 — 자식 EphemeralPage chain 결합 (anchor 자식 + merged 자식, 순서 보존).
      *
      * - anchorPermanentPage : paragraphs = ["A0", "A1", "A2"], ephemeralPageIds = [anchorChild]
-     * - anchorChild : flowRange = (1, 0, 3, 0) — 첫 자식 start=(1,0) > (0,0) (anchor 자신은 A0 를
-     *   직접 표시하고 anchorChild 가 A1~A2 를 이어받는 현실적 Auto-Creation 형태 — 첫 자식이
-     *   부모의 표시 경계 (0,0) 에서 시작하는 것은 부모 자신이 아무 것도 직접 표시하지 않는
-     *   비현실 형태다)
+     * - anchorChild : flowRange = (1, 0, 3, 0) — 첫 자식 start=(1,0) > (0,0) (anchor 자신이 A0 를
+     *   직접 표시하고 anchorChild 가 A1~A2 를 이어받는 형태). 이 fixture 가 보장하는 것은
+     *   **"첫 자식 start > (0,0)" 이라는 구조 조건 + 병합 후 chain 생존 조건** 두 가지이며,
+     *   `smallPageSettings()` (2 line/page) 의 fit 산술과 정확히 정합하는 Auto-Creation 산출물
+     *   (그 경우 첫 자식 start 는 (2,0) 이어야 한다) 은 아니다 — staged 검증과 Step 6 gap 재현은
+     *   fit 산술에 의존하지 않으므로 이 shape 로 충분하다
      * - mergedPermanentPage : paragraphs = ["M0", "M1"], ephemeralPageIds = [mergedChild]
      * - mergedChild : flowRange = (1, 0, 2, 0) — 마찬가지로 merged 자신이 M0 를 직접 표시
      * - pageSettings 전량 smallPageSettings() (2 line/page) — 병합 후 결합 paragraphs (5개) 가
@@ -1678,6 +1680,9 @@ internal object SplitMergeFixtures {
             anchorPermanentPageId = anchorPermanentPage.id,
             mergedPermanentPageId = mergedPermanentPage.id,
             expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
+            // 사후 chain 의 **선두 prefix** 만 담는다 — smallPageSettings 아래 결합 flow(5 단락)
+            // 가 anchor fit(2 line) 을 넘어 Auto-Creation 이 pool 초과분 신규 id 1 개를 더 붙이므로
+            // 사후 chain 은 2 원소다. 이 필드를 containsExactly 오라클로 쓰지 말 것.
             expectedCombinedEphemeralPageIds = listOf(anchorChildId),
             expectedDeltaY = expectedDeltaY,
             expectedCombinedPageSettings = pageSettings,
@@ -1734,7 +1739,10 @@ internal object SplitMergeFixtures {
             anchorPermanentPageId = anchorPermanentPage.id,
             mergedPermanentPageId = mergedPermanentPage.id,
             expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
-            expectedCombinedEphemeralPageIds = listOf(mergedChildId),
+            // staged 단계의 평행 이동 대상 id — largePageSettings 라 Step 9 cascading reflow 의
+            // Auto-Disposal 이 이 자식을 해제하므로 **사후 chain 은 빈 리스트**다 (대조군 가드가
+            // 그 빈 상태를 직접 단언한다). 이 필드를 사후 chain 기대값으로 소비하지 말 것.
+            expectedCombinedEphemeralPageIds = emptyList(),
             expectedDeltaY = pageSettings.pageSize.heightEmu,
             expectedCombinedPageSettings = pageSettings,
             expectedCombinedOverlayIds = emptyList(),

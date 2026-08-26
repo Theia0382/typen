@@ -275,6 +275,76 @@ class DocumentLookupsTest {
         assertThat(document.canDeletePage()).isTrue()
     }
 
+    // === isPageContentEmpty (UDQ-2=C 확인 다이얼로그 게이팅 술어) ===
+
+    /** 텍스트도 overlay 도 없는 PermanentPage — 파괴될 콘텐츠 0, 무마찰 즉시 삭제 대상. */
+    @Test
+    fun `isPageContentEmpty - 텍스트와 overlay 가 모두 없는 PermanentPage 는 true`() {
+        val emptyPage = PermanentPage(
+            id = PageId("page-empty"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(
+                        id = ParagraphId("para-empty"),
+                        format = ParagraphFormat(),
+                        runs = listOf(Run(id = RunId("run-empty"), text = "", format = TextFormat()))
+                    )
+                )
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val doc = Document(
+            id = DocumentId("doc-empty-page"),
+            pages = listOf(emptyPage, secondPermanentPage),
+            metadata = null
+        )
+
+        assertThat(doc.isPageContentEmpty(emptyPage.id)).isTrue()
+    }
+
+    /** 텍스트를 보유한 PermanentPage — 삭제 시 파괴될 콘텐츠가 있으므로 false. */
+    @Test
+    fun `isPageContentEmpty - 텍스트를 보유한 PermanentPage 는 false`() {
+        assertThat(document.isPageContentEmpty(firstPermanentPage.id)).isFalse()
+    }
+
+    /**
+     * 텍스트가 비어도 overlay 를 보유하면 false — overlay 는 삭제로 함께 파괴되는 콘텐츠다
+     * (판정이 텍스트 축만 보면 손글씨·도형만 있는 페이지가 무경고로 사라진다).
+     */
+    @Test
+    fun `isPageContentEmpty - 텍스트가 비어도 overlay 를 보유하면 false`() {
+        val overlayOnlyPage = permanentPageWithOverlays(
+            PageId("page-overlay-only"),
+            listOf(shapeElementAt(ElementId("element-overlay-only"), 0, 0, 100, 100))
+        )
+        val doc = Document(
+            id = DocumentId("doc-overlay-only"),
+            pages = listOf(overlayOnlyPage, secondPermanentPage),
+            metadata = null
+        )
+
+        assertThat(doc.isPageContentEmpty(overlayOnlyPage.id)).isFalse()
+    }
+
+    /**
+     * EphemeralPage 는 정의상 owner flow 의 비어있지 않은 표시 슬라이스이고 그 삭제가 owner
+     * flow 를 영구 파괴하므로 항상 false — UDQ-2=C 의 "EphemeralPage 삭제는 정의상 항상
+     * 다이얼로그" 규정.
+     */
+    @Test
+    fun `isPageContentEmpty - EphemeralPage 는 항상 false`() {
+        assertThat(document.isPageContentEmpty(ephemeralPageId)).isFalse()
+    }
+
+    /** 미존재 PageId — 파괴 연산 UX 안전망의 보수적 기본값(false). */
+    @Test
+    fun `isPageContentEmpty - 미존재 PageId 는 보수적으로 false`() {
+        assertThat(document.isPageContentEmpty(PageId("page-absent"))).isFalse()
+    }
+
     // === findOwnerPageId ===
 
     @Test

@@ -186,8 +186,10 @@ interface LayoutEngine {
     // 2. **fallback policy** (null-or-error 정책):
     //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
     //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null — `hitTestText` production
-    //      override 는 contentArea 안이면 라인 아래 clamp 로 non-null 을 반환하므로, 이 null
-    //      은 default body 및 contentArea 밖에 한정된다. 상세는 [LayoutEngineImpl.hitTestText]
+    //      override 는 정상 경로에서 contentArea 안이면 라인 아래 clamp 로 non-null 을
+    //      반환하므로, 그 override 의 null 은 contentArea 밖(margin) / Page 미발견 /
+    //      EphemeralPage orphan / 빈 슬라이스(contentArea 높이 < 첫 line 높이)에 한정된다.
+    //      default body 는 언제나 null 이다. 상세는 [LayoutEngineImpl.hitTestText]
     //      KDoc "라인 아래 clamp" 참조).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
     //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
@@ -342,9 +344,10 @@ interface LayoutEngine {
      *   기반 Domain 단위 테스트 (`LayoutEngineImplHitTestTest.kt`) 가 본문 정합 검증.
      *
      * @return hit 한 텍스트 위치의 [TextHitResult], 또는 null (default body / Page 미발견 /
-     *         contentArea 밖 / EphemeralPage orphan). contentArea 안이지만 어떤 paragraph line
-     *         에도 hit 하지 못한 경우, production override 는 마지막 표시 line 으로 clamp 해
-     *         non-null 을 반환한다 — null 이 아니다.
+     *         contentArea 밖 / EphemeralPage orphan / 빈 슬라이스 — contentArea 높이가 첫 line
+     *         높이보다 작은 경우). contentArea 안이고 표시 line 이 하나라도 있으면, production
+     *         override 는 어떤 paragraph line 에도 hit 하지 못해도 마지막 표시 line 으로 clamp 해
+     *         non-null 을 반환한다.
      */
     fun hitTestText(
         document: Document,

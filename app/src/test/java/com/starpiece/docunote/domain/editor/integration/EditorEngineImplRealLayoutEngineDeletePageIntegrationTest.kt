@@ -2,7 +2,9 @@ package com.starpiece.docunote.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -15,6 +17,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
 import org.junit.Before
 import org.junit.Test
 
@@ -115,6 +118,148 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(result.cursor.paragraphId).isEqualTo(survivor.flow.paragraphs.first().id)
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection.isCollapsed).isTrue()
+    }
+
+    /**
+     * (b) 경로의 **다자식** 케이스 + overlays 파괴/복원 + R3(생존 페이지 질의 정상) 봉인.
+     *
+     * `executeDeletePagePermanent` KDoc 은 "[target] 이 자식을 몇 개 보유했든 첫 자식 1 회 격상
+     * 호출로 자식 0 상태에 도달한다"([LayoutEngine.promote] 가 후행 형제 전량을 함께 이관)를
+     * 하중 있는 계약으로 선언하는데, T16 fixture 는 자식이 정확히 1 개라 그 계약을 측정하지
+     * 못한다. 본 가드는 자식 2 개 fixture 로 그 계약을 직접 태운다.
+     *
+     * 함께 봉인하는 축:
+     * - **overlays 파괴**: 부모가 보유한 overlay 는 부모와 함께 소멸한다 (삭제 전 존재 →
+     *   삭제 후 어느 생존 page 의 overlays 에도 없음, non-vacuity 선행 단언 포함).
+     * - **overlays 복원**: `Undo` 는 [com.starpiece.docunote.domain.editor.DocumentSnapshot]
+     *   전량 복원이므로 그 overlay 가 원 page 로 되돌아온다 (M8 실기기 항목의 자동 대응축).
+     * - **R3**: 삭제 직후 생존 페이지에 대한 `resolveCaretPosition` 질의가 삭제 **후** 기준으로
+     *   정상 산출된다 (제거된 페이지의 stale 레이아웃 캐시가 질의를 오염시키지 않는다).
+     */
+    @Test
+    fun `T16 확장 - 다자식 PermanentPage 삭제는 1회 격상으로 자식0에 도달하고 overlays 를 파괴한다`() {
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
+        val overlay = PromotionFixtures.newStrokeOverlay()
+        val parentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = settings,
+            overlays = listOf(overlay),
+            flow = TextFlow(paragraphs = paragraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val parentId = parentPage.id
+        val materializedDocument =
+            layoutEngine.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(parentPage)))
+        val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
+
+        // non-vacuity 선행 단언 — 자식 2 개 ∧ overlay 실재.
+        assertThat(parent.ephemeralPageIds).hasSize(2)
+        assertThat(parent.overlays.map { it.id }).containsExactly(overlay.id)
+        val firstChildId = parent.ephemeralPageIds.first()
+        val secondChildId = parent.ephemeralPageIds[1]
+
+        val cursor = Cursor(
+            pageId = parentId,
+            paragraphId = parent.flow.paragraphs.first().id,
+            charOffset = 0
+        )
+        val result = editorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        // 1 회 격상으로 자식 0 도달 — 부모 제거 후 promoted 1 개 + 그 자식 chain 만 남는다.
+        assertThat(result.document.pages.any { it.id == parentId }).isFalse()
+        val promoted = result.document.pages.filterIsInstance<PermanentPage>().single()
+        assertThat(promoted.id).isEqualTo(firstChildId) // I-FP3 승계.
+        // 후행 형제(2 번째 자식)는 소멸하지 않고 promoted 아래로 이관된다 (id pool 재사용).
+        assertThat(result.document.pages.map { it.id }).contains(secondChildId)
+        // 부모 fit 분량(P1~P4)만 소멸.
+        assertThat(promoted.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("P5", "P6", "P7", "P8", "P9", "P10")
+            .inOrder()
+
+        // overlays 파괴 — 어느 생존 page 도 그 ElementId 를 보유하지 않는다.
+        assertThat(result.document.pages.flatMap { page -> page.overlays.map { it.id } })
+            .doesNotContain(overlay.id)
+
+        // R3 — 생존 페이지 질의가 삭제 후 기준으로 정상 산출.
+        val survivingCaret = layoutEngine.resolveCaretPosition(
+            document = result.document,
+            paragraphId = promoted.flow.paragraphs.first().id,
+            charOffset = 0
+        )
+        assertThat(survivingCaret).isNotNull()
+        assertThat(survivingCaret!!.pageId).isEqualTo(promoted.id)
+
+        // overlays 복원 — Undo 는 snapshot 전량 복원.
+        val afterUndo = editorEngine.execute(
+            document = result.document,
+            cursor = result.cursor,
+            selection = result.selection,
+            command = EditorCommand.Undo
+        )
+        assertThat(afterUndo.outcome).isEqualTo(ExecutionOutcome.Success)
+        val restoredParent = afterUndo.document.pages.first { it.id == parentId } as PermanentPage
+        assertThat(restoredParent.overlays.map { it.id }).containsExactly(overlay.id)
+        assertThat(restoredParent.overlays.single().bounds).isEqualTo(overlay.bounds)
+    }
+
+    /**
+     * `isBufferable = false` 봉인 — 타이핑 직후 `DeletePage` → `Undo` 1 회가 **삭제만** 되돌리고
+     * 직전 타이핑은 유지한다 (구조 변경 명령은 타이핑 group 에 흡수되지 않는 별도 entry).
+     *
+     * `EditorEngineImpl.isBufferable` 의 `EditorCommand.DeletePage -> false` arm 은 sealed
+     * exhaustive when 이라 **누락**은 컴파일러가 잡지만 **잘못된 값(`true`)** 은 잡지 못하고,
+     * `isBufferable` 은 테스트 스위트 어디서도 직접 참조되지 않는다 — 값 자체를 행동으로
+     * 봉인하는 유일한 가드가 본 테스트다.
+     */
+    @Test
+    fun `타이핑 직후 DeletePage 의 Undo 1회는 삭제만 되돌리고 직전 타이핑은 유지한다`() {
+        val (rawDocument, parentId) = LayoutEngineV2Fixtures.overflowDocumentSingleChild()
+        val materializedDocument = layoutEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
+        val firstParagraph = parent.flow.paragraphs.first()
+
+        val cursor = Cursor(pageId = parentId, paragraphId = firstParagraph.id, charOffset = 2)
+        val afterTyping = editorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.InsertText("X")
+        )
+        assertThat(afterTyping.outcome).isEqualTo(ExecutionOutcome.Success)
+        val typedText = { doc: com.starpiece.docunote.domain.document.model.Document ->
+            (doc.pages.first { it.id == parentId } as PermanentPage)
+                .flow.paragraphs.first().runs.joinToString("") { it.text }
+        }
+        // non-vacuity 선행 단언 — 타이핑이 실제로 반영됐다.
+        assertThat(typedText(afterTyping.document)).isEqualTo("P1X")
+
+        val afterDelete = editorEngine.execute(
+            document = afterTyping.document,
+            cursor = afterTyping.cursor,
+            selection = afterTyping.selection,
+            command = EditorCommand.DeletePage
+        )
+        assertThat(afterDelete.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(afterDelete.document.pages.any { it.id == parentId }).isFalse()
+
+        val afterUndo = editorEngine.execute(
+            document = afterDelete.document,
+            cursor = afterDelete.cursor,
+            selection = afterDelete.selection,
+            command = EditorCommand.Undo
+        )
+
+        assertThat(afterUndo.outcome).isEqualTo(ExecutionOutcome.Success)
+        // 삭제만 되돌아왔다 — 페이지 복원 ∧ 직전 타이핑("X") 유지.
+        assertThat(afterUndo.document.pages.any { it.id == parentId }).isTrue()
+        assertThat(typedText(afterUndo.document)).isEqualTo("P1X")
     }
 
     // =================================================================================
@@ -246,6 +391,15 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(result.document.pages.any { it.id == parentId }).isTrue()
         // Permanent 수 불변(1) — (c) 는 promotion 없음(D1(c)), 신규 PermanentPage 0.
         assertThat(result.document.pages.filterIsInstance<PermanentPage>()).hasSize(1)
+        // AC2(a) — 밴드가 실제로 사라진다. 이 fixture 는 sc==0 ∧ 케이스④(flow 끝) 조합이라
+        // 선행 break 를 소비하지 않으면 빈 잔여 paragraph 가 owner 를 다시 포화시켜
+        // EphemeralPage 가 즉시 재생성되고 페이지 수가 그대로 남는다 — 즉 본 이슈의 원 증상
+        // ("삭제해도 페이지가 줄지 않음")이 삭제 경로에서 재현된다. 이 단언이 그 재발 봉인이다.
+        assertThat(materializedDocument.pages).hasSize(2)
+        assertThat(result.document.pages).hasSize(1)
+        assertThat(
+            result.document.pages.filterIsInstance<PermanentPage>().single().ephemeralPageIds
+        ).isEmpty()
         // owner 가 표시하던 P5/P6 콘텐츠는 소멸 — 생존 owner 의 paragraph 들 중 "P5"/"P6" 텍스트
         // 는 더 이상 존재하지 않는다(P1~P4 만 남거나, autoCreate 가 재구성한 빈 접합 paragraph).
         val survivingOwner = result.document.pages.first { it.id == parentId } as PermanentPage
@@ -502,9 +656,84 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(survivor.runs.joinToString("") { it.text })
             .isEqualTo(originalText.substring(0, 40))
 
+        // 페이지 수는 이 fixture 의 오라클이 아니다 — MockMultiLineBreaker 는 텍스트 길이와
+        // 무관하게 항상 linesPerParagraph(5) 개 line 을 만들므로 삭제로 텍스트가 줄어도 줄 수가
+        // 그대로다. 관측값을 리터럴로 고정해 그 사실을 코드에 남긴다 (침묵하면 "페이지 수가
+        // 안 줄어드는 것이 정상" 으로 오독될 수 있다). 페이지 수 귀결의 오라클은 줄 수가
+        // 텍스트에 반응하는 MockSingleLineBreaker 기반 가드들이 소유한다.
+        assertThat(materializedDocument.pages).hasSize(3)
+        assertThat(result.document.pages).hasSize(3)
+
         // T22(해당분) — 접합점 커서: 원본 paragraph id, charOffset = sc(40).
         assertThat(result.cursor.paragraphId).isEqualTo(paragraph.id)
         assertThat(result.cursor.charOffset).isEqualTo(40)
         assertThat(result.selection.isCollapsed).isTrue()
+    }
+
+    /**
+     * 케이스 ④ ∧ `startCharInPara == 0` (paragraph 경계에서 시작해 flow 끝까지) —
+     * `deleteFlowCharRange` 의 **선행 paragraph break 소비** 경로 회귀 가드.
+     *
+     * 이 조합은 소비할 후행 break 가 없어, 순수 문자열 의미론대로 처리하면 빈 runs 잔여
+     * paragraph 하나가 owner flow 말미에 남는다. 빈 paragraph 는 `LineBreaker` 가 높이 있는
+     * 빈 줄 1 개로 처리하므로, 삭제 직전 정확히 포화 상태였던 owner 가 그 빈 줄 때문에 다시
+     * 넘치고 Auto-Creation 이 [EphemeralPage] 를 즉시 재생성한다 — **페이지 수가 줄지 않고,
+     * 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 영구히 지울 수 없는 페이지**가 된다
+     * (DOCUNOTE-256 이 수리하는 원 증상의 재생산).
+     *
+     * 본 가드는 (1) 삭제 1 회로 밴드가 사라지고 (2) owner 가 삭제 전 fit 분량(P1~P4)을 그대로
+     * 보유하며 (3) 접합점 커서가 P4 끝에 착지하고 (4) 그 상태에서 `canDeletePage()` 가 false 가
+     * 되어(유일 page) 재삭제 자체가 NoOp 으로 차단됨을 봉인한다 — (4) 는 "반복 삭제 무한
+     * 무변화" 증상이 구조적으로 불가능해졌음을 확인하는 축이다.
+     */
+    @Test
+    fun `케이스4 이면서 sc0 인 마지막 밴드 삭제는 선행 break 를 소비해 페이지를 실제로 없앤다`() {
+        val (rawDocument, parentId) = LayoutEngineV2Fixtures.overflowDocumentSingleChild()
+        val materializedDocument = layoutEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
+        val childId = parent.ephemeralPageIds.single()
+        val child = materializedDocument.pages.first { it.id == childId } as EphemeralPage
+
+        // non-vacuity 선행 단언 — 대상 조합(sc==0 ∧ endParaIndex == paragraphs.size) 도달 확인.
+        assertThat(child.flowRange.startCharInPara).isEqualTo(0)
+        assertThat(child.flowRange.endParaIndex).isEqualTo(parent.flow.paragraphs.size)
+        assertThat(materializedDocument.pages).hasSize(2)
+
+        val boundaryParagraph = parent.flow.paragraphs[child.flowRange.startParaIndex]
+        val cursor = Cursor(pageId = childId, paragraphId = boundaryParagraph.id, charOffset = 0)
+        val result = editorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        // (1) 밴드 소멸 — 페이지 수 2 → 1.
+        assertThat(result.document.pages).hasSize(1)
+        val survivingOwner = result.document.pages.single() as PermanentPage
+        assertThat(survivingOwner.id).isEqualTo(parentId)
+        assertThat(survivingOwner.ephemeralPageIds).isEmpty()
+
+        // (2) owner 는 삭제 전 fit 분량(P1~P4)을 그대로 보유 — 빈 잔여 paragraph 없음.
+        assertThat(survivingOwner.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("P1", "P2", "P3", "P4")
+            .inOrder()
+
+        // (3) 접합점 커서 — 선행 paragraph(P4) 끝.
+        val precedingParagraph = parent.flow.paragraphs[child.flowRange.startParaIndex - 1]
+        assertThat(result.cursor.paragraphId).isEqualTo(precedingParagraph.id)
+        assertThat(result.cursor.charOffset).isEqualTo(2) // "P4".length
+        assertThat(result.selection.isCollapsed).isTrue()
+
+        // (4) 재삭제 차단 — 유일 page 가 되어 D1(d) 가드가 NoOp 으로 막는다.
+        val secondResult = editorEngine.execute(
+            document = result.document,
+            cursor = result.cursor,
+            selection = result.selection,
+            command = EditorCommand.DeletePage
+        )
+        assertThat(secondResult.outcome).isInstanceOf(ExecutionOutcome.NoOp::class.java)
+        assertThat(secondResult.document).isSameInstanceAs(result.document)
     }
 }

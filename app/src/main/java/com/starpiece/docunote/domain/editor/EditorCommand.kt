@@ -341,14 +341,14 @@ sealed interface EditorCommand {
     /**
      * 페이지 삭제 — 커서가 위치한 표시 페이지를 파괴적으로 삭제.
      *
-     * Editor spec v0.3 §8.7. 무인자 command — 대상은 dispatch 시점의 `cursor` 로부터
+     * editor Spec §8.7. 무인자 command — 대상은 dispatch 시점의 `cursor` 로부터
      * `LayoutEngine.resolveCaretPosition` 이 산출하는 **표시 페이지**로 확정된다
-     * ([findOwningPermanentPage] 로의 owner 정규화 폴백은 없음). 대상 타입에 따라 거동이
+     * ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은 없음). 대상 타입에 따라 거동이
      * 갈린다:
      *
      * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
      *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을
-     *   [LayoutEngine.promote] 로 격상시켜 승계한 뒤 (자식이 없어진) 원 페이지를 제거한다
+     *   [com.starpiece.docunote.domain.layout.LayoutEngine.promote] 로 격상시켜 승계한 뒤 (자식이 없어진) 원 페이지를 제거한다
      *   (자식 동반 소멸이 아니라 자식 승계).
      * - 대상이 무자식 [com.starpiece.docunote.domain.document.model.PermanentPage] 이면 그
      *   페이지만 단순 제거한다.
@@ -362,7 +362,7 @@ sealed interface EditorCommand {
      * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.DeletePageFailed]
      * (Document / cursor / selection 무변동).
      *
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §8.7</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
      */
     data object DeletePage : EditorCommand
 

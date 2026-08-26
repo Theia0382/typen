@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -8,6 +9,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MergeTestCase
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures
+import com.starpiece.docunote.domain.layout.fixtures.assertChainCoverContinuous
 import org.junit.Test
 
 /**
@@ -40,7 +42,7 @@ class LayoutEngineMergeAnchorChildGapGuardTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    private fun runMerge(testCase: MergeTestCase): com.starpiece.docunote.domain.document.model.Document {
+    private fun runMerge(testCase: MergeTestCase): Document {
         val engine = newEngine()
         return engine.merge(
             document = testCase.document,
@@ -50,32 +52,10 @@ class LayoutEngineMergeAnchorChildGapGuardTest {
     }
 
     private fun extractCombinedAnchor(
-        resultDocument: com.starpiece.docunote.domain.document.model.Document,
+        resultDocument: Document,
         testCase: MergeTestCase
     ): PermanentPage =
         resultDocument.pages.first { it.id == testCase.anchorPermanentPageId } as PermanentPage
-
-    /**
-     * 결과 자식 chain 이 서로 char-level 로 인접(I-PP4)하고, 마지막 자식의 end 가 결합 flow
-     * 끝까지 도달(I-PP3)하는지 리터럴로 검증하는 공통 helper.
-     */
-    private fun assertChainCoverContinuous(
-        resultDocument: com.starpiece.docunote.domain.document.model.Document,
-        combinedAnchor: PermanentPage
-    ) {
-        val children = combinedAnchor.ephemeralPageIds.map { id ->
-            resultDocument.pages.first { it.id == id } as EphemeralPage
-        }
-        for (i in 1 until children.size) {
-            val prevEnd = children[i - 1].flowRange
-            val currStart = children[i].flowRange
-            assertThat(prevEnd.endParaIndex).isEqualTo(currStart.startParaIndex)
-            assertThat(prevEnd.endCharInPara).isEqualTo(currStart.startCharInPara)
-        }
-        val lastChild = children.last()
-        assertThat(lastChild.flowRange.endParaIndex).isEqualTo(combinedAnchor.flow.paragraphs.size)
-        assertThat(lastChild.flowRange.endCharInPara).isEqualTo(0)
-    }
 
     // =============================================================
     // 경우 A — anchor 자식 보유 ∧ merged 자식 보유
@@ -160,8 +140,11 @@ class LayoutEngineMergeAnchorChildGapGuardTest {
         val afterPermanentCount = resultDocument.pages.filterIsInstance<PermanentPage>().size
         val afterEphemeralCount = resultDocument.pages.filterIsInstance<EphemeralPage>().size
 
-        // 관측값을 리터럴로 고정한다 (회귀 봉인). anchor(2 paragraphs, 자체 fit 영역을 정확히
-        // 채움 — 포화) + merged(2 paragraphs, 자식 0) 흡수는 merged 인스턴스 제거
+        // 관측값을 리터럴로 고정한다 (회귀 봉인). "포화" 의 fit 산술 근거:
+        // smallPageSettings() 는 contentArea 높이 100,000 EMU 이고 MockSingleLineBreaker 의
+        // lineHeight 는 50,000 EMU 이므로 페이지당 2 line = (1 단락 1 line 이므로) 2 단락이
+        // fit 한다 — anchor 의 2 단락이 그 fit 을 정확히 채운 상태(자식 0)가 포화다.
+        // anchor(2 paragraphs, 포화) + merged(2 paragraphs, 자식 0) 흡수는 merged 인스턴스 제거
         // (PermanentPage −1) 와 동시에, 흡수분이 anchor 의 자체 fit 영역을 넘는 만큼 자식
         // EphemeralPage 신규 생성(EphemeralPage +1) 을 유발한다. 총 페이지 수(Permanent+Ephemeral)
         // 는 병합 전후 net 불변이므로, 총수만 비교하는 구조 전이 판정 조건은 이 경계에서

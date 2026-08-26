@@ -9,16 +9,15 @@ import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
-import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findPreviousPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
@@ -417,30 +416,20 @@ class EditorViewModel(
  * [isCurrentPageContentEmpty] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를
  * 공유한다.
  *
- * 커서의 실제 표시 페이지([EditorEngine.queryCaretScreenPosition] 의
- * `CaretPosition.pageId` — `EditorCommand.DeletePage` 의 대상 해상과 동일 권위,
- * ADR-0031 / editor Spec §8.7)가 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)를
- * 보유하는지 판정한다.
+ * 본 ViewModel 의 몫은 **표시 페이지 해상**뿐이다 —
+ * [EditorEngine.queryCaretScreenPosition] 의 `CaretPosition.pageId`
+ * (`EditorCommand.DeletePage` 의 대상 해상과 동일 권위, ADR-0031 / editor Spec §8.7)로
+ * 표시 페이지를 얻고, "파괴될 콘텐츠가 있는가" 라는 술어 자체는 도메인 단일 정의
+ * [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다 (판정 규칙은 그
+ * KDoc 이 소유 — `canDeletePage()` 위임과 동형).
  *
- * - [EphemeralPage] 는 정의상 owner flow 의 비어있지 않은 표시 슬라이스이므로 항상
- * 콘텐츠가 있는 것으로(false) 판정한다.
- * - [PermanentPage] 는 `overlays` 가 비어있고 모든 paragraph 의 [textLength] 합이
- * 0이면 비어있음(true)으로 판정한다. 자식 [EphemeralPage] 를 보유한 [PermanentPage]
- * 는 Auto-Creation 불변식(첫 자식 `flowRange.start` 가 항상 `(0,0)` 초과)상 자기
- * fit 구간이 항상 비어있지 않으므로, 이 정의가 "무자식 케이스만 무마찰 즉시 삭제"
- * (UDQ-2 대상 타입별 판정 귀결)와 자연히 일치한다 — 자식 보유 여부를 별도로
- * 검사하지 않는다.
- * - 표시 페이지 해상 자체가 실패하면(orphan 등 이상 경로) 콘텐츠가 있는 것으로(false)
- * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이다.
+ * 표시 페이지 해상 자체가 실패하면(orphan 등 이상 경로) 콘텐츠가 있는 것으로(false)
+ * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이며, 도메인 술어가 미존재 pageId 에
+ * 대해 false 를 반환하는 것과 같은 방향이다.
  */
  private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor): Boolean {
  val displayPageId = editorEngine.queryCaretScreenPosition(doc, cur)?.pageId ?: return false
- return when (val displayPage = doc.findPage(displayPageId)) {
- is EphemeralPage -> false
- is PermanentPage -> displayPage.overlays.isEmpty() &&
- displayPage.flow.paragraphs.all { it.textLength() == 0 }
- null -> false
- }
+ return doc.isPageContentEmpty(displayPageId)
  }
 
  /**

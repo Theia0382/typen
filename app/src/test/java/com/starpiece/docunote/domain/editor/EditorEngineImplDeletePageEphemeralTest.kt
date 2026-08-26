@@ -2,8 +2,16 @@ package com.starpiece.docunote.domain.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import com.starpiece.docunote.domain.editor.fixtures.EphemeralPageScenario
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -32,7 +40,7 @@ import org.junit.Test
  * 영역이다.
  *
  * @see EditorEngineImpl
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §8.7</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
  */
 class EditorEngineImplDeletePageEphemeralTest {
 
@@ -56,11 +64,20 @@ class EditorEngineImplDeletePageEphemeralTest {
     // R15 — invalidatedParagraphIds 명시 전달
     // =================================================================================
 
+    /**
+     * 대상 밴드는 **중간** 자식(`endParaIndex < paragraphs.size`)이다 — 마지막 자식(flow 끝)을
+     * 쓰면 `deleteFlowCharRange` 의 선행 break 소비 경로가 owner paragraph 수를 줄이는데,
+     * [StubLayoutEngine] 의 `applyTextFlowChange` 는 입력 Document 를 그대로 반환(reflow 0)해
+     * 자식의 stale `flowRange` 가 남고 `DocumentValidator` 가 I-EP4 로 거부한다. 그 경로의
+     * 실제 산출 정합은 Auto-Disposal 을 수행하는 실엔진 통합 가드 소관이며, 본 테스트의 검증
+     * 대상은 어디까지나 호출 인자(R15)다.
+     */
     @Test
     fun `EphemeralPage 삭제는 applyTextFlowChange 에 접합 paragraph id 를 invalidatedParagraphIds 로 명시 전달한다`() {
-        // parent = ["Hello", "World"], 자식 EphemeralPage flowRange = (1,0,2,0) — "World" 전체.
+        // parent = ["Hello", "World", "Bye"], 자식 EphemeralPage flowRange = (1,0,2,0) — "World" 전체.
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val worldParagraphId = scenario.paragraphIds[1]
+        val document = withTrailingParagraph(scenario)
         val cursor = Cursor(
             pageId = scenario.ephemeralPageId,
             paragraphId = worldParagraphId,
@@ -70,7 +87,7 @@ class EditorEngineImplDeletePageEphemeralTest {
         stubLayoutEngine.stubCaretPosition = caretAt(scenario.ephemeralPageId)
 
         val result = engine.execute(
-            document = scenario.document,
+            document = document,
             cursor = cursor,
             selection = selection,
             command = EditorCommand.DeletePage
@@ -86,18 +103,49 @@ class EditorEngineImplDeletePageEphemeralTest {
         assertThat(call.invalidatedParagraphIds).isNotEmpty()
         assertThat(call.invalidatedParagraphIds).containsExactly(worldParagraphId)
 
-        // owner flow — "Hello" 는 무변동, "World" 자리는 head 잔여(빈 runs, id 승계)로 교체.
+        // owner flow — "Hello" 는 무변동, "World" 자리는 head 잔여(빈 runs, id 승계)에 tail
+        // ("Bye" 전체)이 접합된 단일 paragraph 로 교체된다.
         val owner = result.document.pages.first { it.id == scenario.parentPermanentPageId }
             as PermanentPage
         assertThat(owner.flow.paragraphs.map { it.id })
             .containsExactly(scenario.paragraphIds[0], worldParagraphId)
             .inOrder()
-        assertThat(owner.flow.paragraphs[1].runs).isEmpty()
+        assertThat(owner.flow.paragraphs[1].runs.joinToString("") { it.text }).isEqualTo("Bye")
 
         // 접합점 커서.
         assertThat(result.cursor.paragraphId).isEqualTo(worldParagraphId)
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection.isCollapsed).isTrue()
+    }
+
+    /**
+     * [EditorEngineFixtures.ephemeralPageScenarioDocument] 의 owner 뒤에 "Bye" paragraph 를 하나
+     * 덧붙여 대상 밴드를 **중간** 자식으로 만든다 (자식 `flowRange` 는 그대로 (1,0,2,0) —
+     * `endParaIndex(2) < paragraphs.size(3)`).
+     */
+    private fun withTrailingParagraph(
+        scenario: EphemeralPageScenario
+    ): Document {
+        val owner = scenario.document.pages
+            .first { it.id == scenario.parentPermanentPageId } as PermanentPage
+        val extendedOwner = PermanentPage(
+            id = owner.id,
+            pageSettings = owner.pageSettings,
+            overlays = owner.overlays,
+            flow = TextFlow(
+                paragraphs = owner.flow.paragraphs + Paragraph(
+                    id = ParagraphId.generate(),
+                    format = ParagraphFormat(),
+                    runs = listOf(Run(id = RunId.generate(), text = "Bye", format = TextFormat()))
+                )
+            ),
+            ephemeralPageIds = owner.ephemeralPageIds
+        )
+        return Document(
+            id = scenario.document.id,
+            pages = scenario.document.pages.map { if (it.id == owner.id) extendedOwner else it },
+            metadata = scenario.document.metadata
+        )
     }
 
     // =================================================================================

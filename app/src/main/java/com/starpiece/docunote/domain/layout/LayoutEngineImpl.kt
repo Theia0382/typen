@@ -3100,7 +3100,7 @@ class LayoutEngineImpl(
             //     anchor.pageSettings 사본으로 교체. 이 교체로 staged validation (I-EP2) 통과
             //     보장. cascading reflow 의 Auto-Creation 이 자식 chain 자체를 재산출하므로
             //     본 교체는 일시적 — 최종 결과는 anchor.pageSettings 사본 자식 chain.
-            //   - **flowRange 평행 이동 (spec §9.5)**:
+            //   - **flowRange 평행 이동 (spec §9.3 Step 6)**:
             //     merged 의 자식 EphemeralPage 들의 `flowRange` 를 combinedAnchor 좌표계로
             //     평행 이동. merged 의 자식은 원래 `merged.flow.paragraphs` 인덱스 기준이지만
             //     combinedAnchor 의 paragraphs 는 `anchor.paragraphs + merged.paragraphs` 이므로
@@ -3117,10 +3117,16 @@ class LayoutEngineImpl(
             val anchorPageSettings = anchorPermanentPage.pageSettings
             val anchorParagraphsSize: Int = anchorPermanentPage.flow.paragraphs.size
 
+            // merged 좌표계 paragraph 인덱스 → combinedAnchor 좌표계 평행 이동 (단일 정의).
+            // 아래 merged 자식 arm 의 translatedFlowRange 와 anchor 자식 end 확장(extendedEnd)이
+            // **정확히 같은 tuple** 을 산출해야 I-PP4 adjacency 가 성립하므로, 산식을 두 벌로
+            // 복제하지 않고 이 지역 함수 하나만 호출한다.
+            fun translateParaIndex(mergedParaIndex: Int): Int = mergedParaIndex + anchorParagraphsSize
+
             // anchor 마지막 자식의 flowRange.end 확장 대상 (있으면) 선계산.
             //   - merged 자식 보유 시: merged 첫 자식의 원본 flowRange.start 를 anchor 좌표계로
-            //     평행 이동한 값 — 위 arm 이 만드는 translatedFlowRange.start 와 동일 tuple 이라
-            //     확장된 end 가 정확히 그 자식의 start 와 맞물린다 (I-PP4 adjacency).
+            //     평행 이동한 값 — 아래 merged 자식 arm 이 만드는 translatedFlowRange.start 와
+            //     동일 tuple 이라 확장된 end 가 정확히 그 자식의 start 와 맞물린다 (I-PP4).
             //   - merged 무자식 시: 결합 flow 끝 (anchorParagraphsSize + merged.paragraphs.size, 0)
             //     — I-PP3 (마지막 자식 end == parent paragraphs 크기) 형태.
             val anchorLastChildId: PageId? = anchorPermanentPage.ephemeralPageIds.lastOrNull()
@@ -3129,11 +3135,11 @@ class LayoutEngineImpl(
                 val mergedFirstChild =
                     document.pages.first { it.id == mergedFirstChildId } as EphemeralPage
                 Pair(
-                    mergedFirstChild.flowRange.startParaIndex + anchorParagraphsSize,
+                    translateParaIndex(mergedFirstChild.flowRange.startParaIndex),
                     mergedFirstChild.flowRange.startCharInPara
                 )
             } else {
-                Pair(anchorParagraphsSize + mergedPermanentPage.flow.paragraphs.size, 0)
+                Pair(translateParaIndex(mergedPermanentPage.flow.paragraphs.size), 0)
             }
 
             val stagedPages: List<Page> = buildList(document.pages.size) {
@@ -3157,13 +3163,13 @@ class LayoutEngineImpl(
                             )
                         }
                         page.id in mergedChildIdSet && page is EphemeralPage -> {
-                            // merged 자식의 pageSettings 교체.
-                            // flowRange 를 combinedAnchor 좌표계로 평행 이동 (spec §9.5 정합).
+                            // merged 자식의 pageSettings 교체 (spec §9.5 — anchor 설정 승계).
+                            // flowRange 를 combinedAnchor 좌표계로 평행 이동 (spec §9.3 Step 6).
                             val originalFlowRange = page.flowRange
                             val translatedFlowRange = FlowRange(
-                                startParaIndex = originalFlowRange.startParaIndex + anchorParagraphsSize,
+                                startParaIndex = translateParaIndex(originalFlowRange.startParaIndex),
                                 startCharInPara = originalFlowRange.startCharInPara,
-                                endParaIndex = originalFlowRange.endParaIndex + anchorParagraphsSize,
+                                endParaIndex = translateParaIndex(originalFlowRange.endParaIndex),
                                 endCharInPara = originalFlowRange.endCharInPara
                             )
                             add(
@@ -3459,7 +3465,10 @@ class LayoutEngineImpl(
      * 5. hit 한 paragraph 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출)
      * 6. TextHitResult 반환. paragraph 어디에도 hit 없음 → 순회에서 캡처한 마지막 표시
      *    line 으로 Y 를 clamp 해 hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조).
-     *    슬라이스가 비어 캡처 자체가 없으면(현행 생성 경로상 불가) null.
+     *    슬라이스가 비어 캡처 자체가 없으면 null — contentArea 높이가 첫 line 높이보다 작아
+     *    [computeFitRange] 가 `(0, 0)` 을 반환한 경우(availableHeight <= 0 또는 첫 line 미fit)
+     *    가 이에 해당한다. I-P2 는 contentArea 높이 > 0 만 보장하고 "첫 line 높이 이상"은
+     *    보장하지 않으므로(마진 mm 직접 편집 + 대형 폰트 조합) 도달 가능한 경로다.
      * ```
      *
      * # 라인 아래 clamp (DOCUNOTE-256 — contentArea 전역 적용)
@@ -3516,8 +3525,9 @@ class LayoutEngineImpl(
      * @return hit 한 텍스트 위치의 [TextHitResult]. contentArea 밖(margin 등) / Page 미발견 /
      *         EphemeralPage orphan 케이스는 null. contentArea 안이지만 어떤 paragraph line 에도
      *         hit 하지 못한 경우는 마지막 표시 line 으로 clamp 되어 non-null 반환("라인 아래
-     *         clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가 없는 경우(현행 생성 경로상
-     *         불가)만 예외적으로 null.
+     *         clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가 없는 경우(contentArea 높이가
+     *         첫 line 높이보다 작아 [computeFitRange] 가 `(0, 0)` 을 반환한 경우)만 예외적으로
+     *         null.
      */
     override fun hitTestText(
         document: Document,
@@ -3672,7 +3682,9 @@ class LayoutEngineImpl(
                 lineRangeEnd = capturedLineRangeEnd
             )
         }
-        // 캡처 자체가 없음 — 슬라이스가 비어있는 경우(현행 생성 경로상 도달 불가, 방어).
+        // 캡처 자체가 없음 — 슬라이스가 비어 clamp 대상 line 이 존재하지 않는 경우.
+        // computeFitRange 가 (0, 0) 을 반환하면(availableHeight <= 0 / 첫 line 미fit) 이 경로에
+        // 도달한다 — I-P2 는 contentArea 높이 > 0 만 보장하므로 원리적 불가가 아니다.
         return null
     }
 

@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.textLength
 
 /**
  * spec v0.3 §7.1 / §7.2 — Document 식별자 기반 lookup SSoT (top-level extension).
@@ -221,3 +222,36 @@ fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage? {
  *         액션으로의 도달은 본 함수가 차단).
  */
 fun Document.canDeletePage(): Boolean = pages.size > 1
+
+/**
+ * [pageId] 페이지가 "삭제해도 파괴될 콘텐츠가 없는" 상태인지 검사한다.
+ *
+ * # 술어 정의의 소유자
+ *
+ * `EditorCommand.DeletePage` 의 확인 UX 게이팅(파괴될 콘텐츠가 있으면 확인 다이얼로그, 없으면
+ * 즉시 삭제)이 소비하는 술어의 정의를 본 함수가 단일 소유한다 — [canDeletePage] 와 동형으로
+ * **정의는 도메인 / 표시는 ViewModel 파생 상태** 배치다. 판정 규칙을 application 레이어에
+ * 리터럴로 적으면 엔진이 실제로 파괴하는 범위와 어긋나도 컴파일러·테스트가 잡지 못한다.
+ *
+ * # 판정 규칙
+ *
+ * - [EphemeralPage] — 정의상 owner flow 의 비어있지 않은 표시 슬라이스이고, 그 삭제는 owner
+ *   flow 의 해당 범위를 영구 파괴하므로 **항상 false**(파괴될 콘텐츠 있음).
+ * - [PermanentPage] — `overlays` 가 비어있고 모든 paragraph 의 텍스트 길이 합이 0이면 true.
+ *   자식 [EphemeralPage] 를 보유한 [PermanentPage] 는 Auto-Creation 불변식(첫 자식
+ *   `flowRange.start` 가 항상 `(0,0)` 초과)상 자기 fit 구간이 비어있지 않으므로, 이 정의가
+ *   "무자식 빈 페이지만 무마찰 즉시 삭제" 와 자연히 일치한다 — 자식 보유 여부를 별도 검사하지
+ *   않는다.
+ * - [pageId] 가 Document 에 없으면 **false** — 파괴 연산 UX 안전망의 보수적 기본값이다.
+ *
+ * @param pageId 판정 대상 페이지 (커서의 **표시 페이지** — `DeletePage` 의 대상 해상과 동일
+ *   권위를 쓴다, ADR-0031).
+ * @return 파괴될 콘텐츠가 없으면 true.
+ */
+fun Document.isPageContentEmpty(pageId: PageId): Boolean =
+    when (val page = findPage(pageId)) {
+        is EphemeralPage -> false
+        is PermanentPage -> page.overlays.isEmpty() &&
+            page.flow.paragraphs.all { it.textLength() == 0 }
+        null -> false
+    }

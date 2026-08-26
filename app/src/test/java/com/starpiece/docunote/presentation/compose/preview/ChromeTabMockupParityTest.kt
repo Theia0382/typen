@@ -69,6 +69,9 @@ import org.robolectric.annotation.Config
  * - [androidx.compose.material3.HorizontalDivider] 는 semantics 에 노출되지 않는다 — divider
  *   충실도는 [DesignPreviewChromeMockupGeneratorTest] 의 별도 리터럴 게이트가 담당한다.
  * - 드롭다운은 닫힌 상태 값 텍스트만 열거한다(목업도 닫힌 상태 — 대응 정합).
+ * - **명시 미러링 예외 1건 — INSERT 페이지 관리 3버튼** ([MOCKUP_UNMIRRORED_TEXTS]). 상세와
+ *   존치 근거는 그 상수의 KDoc 이 소유하며, 예외 목록이 낡으면(= 실 노드에서 사라지면)
+ *   [verifyParity] 가 실패한다.
  *
  * # 테스트 환경
  *
@@ -84,6 +87,41 @@ class ChromeTabMockupParityTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     private val chromeMockup = DesignPreviewChromeMockupGenerator(DesignPreviewProfile.BASE)
+
+    companion object {
+        /**
+         * M1(실 노드 텍스트 → 목업 존재) 오라클의 **명시 미러링 예외** — INSERT 탭 페이지 관리
+         * 3버튼.
+         *
+         * # 왜 예외인가
+         *
+         * design-preview chrome 채널은 목업 HTML 을 실 chrome 의 근사 미러로 emit 하는 데 그치지
+         * 않고, 그 emit 결과 위에 **세로 리듬 px pin**(`ChromeControlDimensionParityTest` 의
+         * CY 계열 손계산 체인) · **45조합 기하 엔진 게이트**(`DesignPreviewGeometryEngine*`) ·
+         * **행 census 참조**(`RowRecorderGeometryReferenceTest`,
+         * `ChromeFontScaleLineCountProbeTest`) · **커밋본 byte 동일 산출물**
+         * (`docs/design-preview/index.html`, 서브셋 폰트 cmap census) 이 층층이 얹힌 보정
+         * 생태계다. INSERT 탭 콘텐츠에 행 3 개를 넣으면 그 아래 전 요소의 top 이 이동해 이
+         * 생태계 전반의 리터럴을 함께 재산출해야 하며(실측: 목업 미러링만 반영했을 때 preview
+         * 계열에서 30건 이상이 RED 로 전환), 그 재산출은 커밋 산출물 재발행을 동반하는 채널
+         * 운영 작업이다.
+         *
+         * 채널 자체는 DOCUNOTE-203 종결 시점에 동결됐으므로, 페이지 삭제·병합 결선을 다루는 본
+         * 이슈에서 그 재보정을 함께 수행하지 않고 **누락을 명시 등재**한다 — 침묵하는 구멍이
+         * 아니라 이름이 붙은 구멍으로 남기고, 채널 갱신은 별도 이슈 소관으로 둔다.
+         *
+         * # 예외가 낡지 않도록
+         *
+         * [verifyParity] 는 이 목록의 각 항목이 **실제로 실 노드에 존재함**을 함께 단언한다 —
+         * 실 chrome 에서 이 버튼들이 사라지거나 라벨이 바뀌면 예외 자체가 RED 로 표면화되어
+         * 목록이 조용히 썩지 않는다.
+         */
+        private val MOCKUP_UNMIRRORED_TEXTS = setOf(
+            "새 페이지 삽입",
+            "페이지 병합",
+            "페이지 삭제"
+        )
+    }
 
     /** 실 노드 semantics 로부터 추출한, 목업과 대조할 최소 지표 집합. */
     private data class ParityMetrics(
@@ -186,9 +224,21 @@ class ChromeTabMockupParityTest : BaseTest() {
         val mockup = chromeMockup.stageContent(variant)
 
         for (text in metrics.texts) {
+            if (text in MOCKUP_UNMIRRORED_TEXTS) continue
             assertWithMessage("M1 누락 — 실 노드 텍스트 \"$text\" 가 ${variant.name} 목업에 없다")
                 .that(mockup)
                 .contains(text)
+        }
+
+        // 예외 목록 신선도 — 등재된 미러링 예외는 그 variant 의 실 노드에 실재해야 한다.
+        // (INSERT 변형에서만 도달하는 텍스트이므로 그 variant 안에서만 검사한다.)
+        val presentExemptions = metrics.texts.toSet().intersect(MOCKUP_UNMIRRORED_TEXTS)
+        if (presentExemptions.isNotEmpty()) {
+            assertWithMessage(
+                "M1 예외 목록이 낡았다 — ${variant.name} 실 노드에 없는 예외 항목은 제거해야 한다"
+            )
+                .that(presentExemptions)
+                .isEqualTo(MOCKUP_UNMIRRORED_TEXTS)
         }
 
         val mockupSelectedLabels = mockup.selectedLabels("chrome-segment") + mockup.selectedLabels("chrome-shape-btn")

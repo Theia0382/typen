@@ -106,17 +106,25 @@ class InsertTabPageManagementButtonsTest : BaseTest() {
     }
 
     @Test
-    fun `canMergeWithPreviousPage false 이면 병합 버튼 비활성`() {
-        setInsertTab(canMergeWithPreviousPage = false)
+    fun `canMergeWithPreviousPage false 이면 병합 버튼 비활성이고 클릭해도 무발화`() {
+        var invokedCount = 0
+        setInsertTab(onPageMergeRequested = { invokedCount++ }, canMergeWithPreviousPage = false)
 
         composeRule.onNodeWithContentDescription("이전 페이지와 합치기").performScrollTo().assertIsNotEnabled()
+        // Planning T27 오라클 — 비활성 상태의 클릭이 콜백을 발화시키지 않는다 (enabled 만
+        // 단언하면 disabled 노드가 여전히 클릭 가능한 회귀를 놓친다).
+        composeRule.onNodeWithContentDescription("이전 페이지와 합치기").performClick()
+        assertThat(invokedCount).isEqualTo(0)
     }
 
     @Test
-    fun `canDeleteCurrentPage false 이면 삭제 버튼 비활성`() {
-        setInsertTab(canDeleteCurrentPage = false)
+    fun `canDeleteCurrentPage false 이면 삭제 버튼 비활성이고 클릭해도 무발화`() {
+        var invokedCount = 0
+        setInsertTab(onPageDeleteRequested = { invokedCount++ }, canDeleteCurrentPage = false)
 
         composeRule.onNodeWithContentDescription("페이지 삭제").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("페이지 삭제").performClick()
+        assertThat(invokedCount).isEqualTo(0)
     }
 
     /**

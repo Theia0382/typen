@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures
+import com.starpiece.docunote.domain.layout.fixtures.assertChainCoverContinuous
 import org.junit.Before
 import org.junit.Test
 
@@ -24,12 +25,12 @@ import org.junit.Test
  *
  * # 책임
  *
- * [PageSplitMergeIntegrationTest] / [EditorEngineImplMergeAdjacentPagesTest] 는 모두
- * `StubLayoutEngine` 으로 배선되어 있어 staged validation (I-PP3/I-PP4 등 [DocumentValidator]
+ * [PageSplitMergeIntegrationTest] / [com.starpiece.docunote.domain.editor.EditorEngineImplMergeAdjacentPagesTest] 는 모두
+ * `StubLayoutEngine` 으로 배선되어 있어 staged validation (I-PP3/I-PP4 등 [com.starpiece.docunote.domain.document.validation.DocumentValidator]
  * invariant) 을 실제로 통과시키지 못한다 — stub 의 merge 시뮬레이션은 결합 *형태* 만 흉내낼 뿐
  * cascading reflow 나 invariant 검증을 수행하지 않는다. 본 테스트는 anchor 가 자식
  * EphemeralPage 를 보유한 채 merge 되는 경계(Step 6 anchor 마지막 자식 end 확장 arm 이 없으면
- * staged validation 이 [MergeFailureException] 으로 실패하는 경계)를 [EditorEngineImpl] +
+ * staged validation 이 [com.starpiece.docunote.domain.layout.exception.MergeFailureException] 으로 실패하는 경계)를 [EditorEngineImpl] +
  * 실 [LayoutEngineImpl] 조합으로 재현하여, Editor 레이어까지 결선된 상태에서 그 경계가
  * 실제로 해소됨을 증거한다.
  *
@@ -59,28 +60,6 @@ class EditorEngineImplRealLayoutEngineMergeIntegrationTest {
         )
     }
 
-    /**
-     * 자식 chain 을 보유한 anchor 의 결과 [PermanentPage] 에서 자식 chain 이 char-level 로
-     * 인접(I-PP4)하고 마지막 자식의 end 가 결합 flow 끝까지 도달(I-PP3)하는지 검증하는
-     * helper — [com.starpiece.docunote.domain.layout.LayoutEngineMergeAnchorChildGapGuardTest]
-     * 의 동일 helper 와 assertion 형태를 공유한다 (DRY 목적의 재사용은 별도 파일 간 불가하므로
-     * 이 통합 테스트 안에서 로컬 재정의).
-     */
-    private fun assertChainCoverContinuous(document: Document, combinedAnchor: PermanentPage) {
-        val children = combinedAnchor.ephemeralPageIds.map { id ->
-            document.pages.first { it.id == id } as EphemeralPage
-        }
-        for (i in 1 until children.size) {
-            val prevEnd = children[i - 1].flowRange
-            val currStart = children[i].flowRange
-            assertThat(prevEnd.endParaIndex).isEqualTo(currStart.startParaIndex)
-            assertThat(prevEnd.endCharInPara).isEqualTo(currStart.startCharInPara)
-        }
-        val lastChild = children.last()
-        assertThat(lastChild.flowRange.endParaIndex).isEqualTo(combinedAnchor.flow.paragraphs.size)
-        assertThat(lastChild.flowRange.endCharInPara).isEqualTo(0)
-    }
-
     // =================================================================================
     // T7 — 실엔진(LayoutEngineImpl) 경유 merge 통합 — StubLayoutEngine 아닌 staged validation
     // 실경유
@@ -91,7 +70,7 @@ class EditorEngineImplRealLayoutEngineMergeIntegrationTest {
      * 경유시켜, `EditorCommand.MergeAdjacentPages` dispatch 가 staged validation 을 실제로
      * 통과하고 [ExecutionOutcome.Success] 로 귀결됨을 검증한다 (Step 6 수리가 없으면
      * anchor 마지막 자식의 flowRange.end 가 결합 flow 끝까지 확장되지 않아 I-PP4 gap 으로
-     * [MergeFailureException] → [ExecutionOutcome.MergeFailed] 로 귀결된다).
+     * [com.starpiece.docunote.domain.layout.exception.MergeFailureException] → [ExecutionOutcome.MergeFailed] 로 귀결된다).
      */
     @Test
     fun `T7 - MergeAdjacentPages through real LayoutEngineImpl succeeds staged validation when anchor has children`() {
@@ -116,7 +95,8 @@ class EditorEngineImplRealLayoutEngineMergeIntegrationTest {
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
-        // cursor 가 anchor 안에 있었으므로 그대로 보존 (D3 = A).
+        // cursor 가 anchor 안에 있었으므로 그대로 보존
+        // (editor Spec §8.5 / EditorEngineImpl.executeMergeAdjacentPages Step 4).
         assertThat(result.cursor).isEqualTo(cursor)
 
         val combinedAnchor =
@@ -209,12 +189,17 @@ class EditorEngineImplRealLayoutEngineMergeIntegrationTest {
         // pageId 전량 복원 (anchor / merged / 양측 자식 chain).
         assertThat(afterUndo.document.pages.map { it.id }.toSet()).isEqualTo(canonicalPageIds)
 
-        // chain 복원 — anchor / merged 각자의 자식 id 순서가 병합 직전 그대로.
+        // chain 복원 — anchor 는 실 chain, merged 는 무자식(정규화 결과) 고정.
+        // 이 fixture 는 smallPageSettings(2 line/page) + MockSingleLineBreaker(1 단락 = 1 line)
+        // 라 merged 의 2 단락이 자체 fit 되어 layoutDocument 정규화가 mergedChild 를
+        // Auto-Disposal 한다 — 따라서 merged 축 단언은 empty == empty 로 공허하다. 그 공허함을
+        // 아래 리터럴 선행 단언으로 코드에 명시한다 (KDoc 이 커버리지를 과장하지 않도록).
         val restoredAnchor =
             afterUndo.document.pages.first { it.id == testCase.anchorPermanentPageId } as PermanentPage
         val restoredMerged =
             afterUndo.document.pages.first { it.id == testCase.mergedPermanentPageId } as PermanentPage
         assertThat(restoredAnchor.ephemeralPageIds).isEqualTo(canonicalAnchor.ephemeralPageIds)
+        assertThat(canonicalMerged.ephemeralPageIds).isEmpty() // 위 공허성의 관측 리터럴
         assertThat(restoredMerged.ephemeralPageIds).isEqualTo(canonicalMerged.ephemeralPageIds)
 
         // flowRange 복원 — 모든 EphemeralPage 의 flowRange 가 병합 직전 값 그대로.

@@ -53,8 +53,7 @@ import org.junit.Assert.assertThrows
  * | 13 | atomic 보장 — 실패 시 외부 Document 영향 0 | catch 후 원래 Document 인스턴스 보존 |
  * | 14 | staged Document 의 DocumentValidator 검증 통과 | promote 산출 Document 가 전 불변식 통과 |
  * | 15 | cascading reflow 호출 범위 | promotedPermanent 에 대해서만 재유도 (UDQ-3) |
- * | 16 | `newOverlay = null` 격상 (overlay 선택화) | promoted.overlays 빈 / I-FP3 id 승계 /
- *      부모 chain 절단 / precedingChild flowRange 재정렬 |
+ * | 16 | `newOverlay = null` 격상 (overlay 선택화) | promoted.overlays 빈 / I-FP3 id 승계 / 부모 chain 절단 / precedingChild flowRange 재정렬 |
  *
  * # 본 영역 외
  *
