@@ -68,14 +68,14 @@ import org.robolectric.annotation.Config
  *
  * # 오라클 — 손계산 리터럴 (R8)
  *
- * 탭 content 좌표(`PAGE_HEIGHT_PX + 5`)와 clamp 무관(top-pinned, offsetY=0 그대로) 리터럴만
- * 사용한다 — production 함수를 호출해 기대값을 산출하지 않는다. Y offset 은 P0B 의 실제 텍스트
- * 라인 높이 안(`+5`)으로 좁혀야 한다 — `LayoutEngineImpl.hitTestText` 는 contentArea 안이라도
- * 모든 paragraph 라인 아래(예: `+50`, 11pt 기본 폰트 첫 줄 높이를 초과)면 null 을
+ * 탭 content 좌표(`PAGE_HEIGHT_PX + 50`)와 clamp 무관(top-pinned, offsetY=0 그대로) 리터럴만
+ * 사용한다 — production 함수를 호출해 기대값을 산출하지 않는다. `+50` 은 P0B 의 실제 텍스트
+ * 라인 높이(11pt 기본 폰트 첫 줄 높이)를 초과하는 오프셋이다 — DOCUNOTE-256 Stage 3 이전에는
+ * `LayoutEngineImpl.hitTestText` 가 contentArea 안이라도 모든 paragraph 라인 아래면 null 을
  * 반환해(라인 아래 클램프 없음) `resolveCursorAtPoint` 가 null → `MoveCursor` 가 NoOp 이 되어
- * cursor 가 안 바뀐 채 유지된다 — 이 경로도 최종 cursor.pageId 가 `staleFallbackPageId` 로 남는
- * false-RED(문서 최신성과 무관한 텍스트 hit-test 범위 밖 miss)를 낳는다. 이 클래스는 그래서
- * `+50` 이 아니라 라인 높이 안의 `+5` 오프셋을 쓴다.
+ * cursor 가 안 바뀐 채 유지되었다(증상 2 — false-RED 가 아니라 그 자체가 DOCUNOTE-256 T13 이
+ * 봉인하는 결함). Stage 3 의 hitTestText 라인 아래 clamp(§2.3, UDQ-1=B — contentArea 전역)가
+ * 도입된 뒤로는 `+50` 도 P0B 의 마지막(유일한) 표시 line 으로 clamp 되어 정상 착지한다.
  *
  * # pre-fix RED 재현 절차 (DP8)
  *
@@ -85,10 +85,15 @@ import org.robolectric.annotation.Config
  * coroutine 의 지연 기동 + key 불변 시 미재시작)은 [DocumentGrowthPanGuardTest] 클래스 KDoc
  * "원인" 절이 bytecode 실측 근거와 함께 규정한다.
  *
- * 실측 RED: 관측 `cursor.pageId` 가 의도한 `P0B` 가 아니라 [staleFallbackPageId](원 page1) 로
- * 귀속된다 — 이 본문(탭 오프셋 `PAGE_HEIGHT_PX + 5`)으로 직접 재실측해 확인했다. 앞선 `+50`
- * 오프셋 본문은 `LayoutEngineImpl.hitTestText` 범위 밖 miss 라 수리 후에도 RED 인 false-RED
- * 였으므로(아래 "오라클" 참조) 증적으로 쓰지 않는다.
+ * # DOCUNOTE-256 T13 — 우회 오프셋 복원과 그 자체의 RED
+ *
+ * 본 클래스는 원래 `PAGE_HEIGHT_PX + 50`(원 의도 — 텍스트 라인 높이를 초과하는 지점) 로
+ * 작성됐으나, hitTestText 의 라인 아래 clamp 미비(증상 2)로 인해 그 오프셋에서는 stale
+ * document 여부와 무관하게 항상 NoOp 이 되는 false-RED 가 발생해 `+5`(라인 높이 안)로
+ * 우회했었다(DOCUNOTE-228). DOCUNOTE-256 Stage 3 Step 3-1 은 이 우회를 원 의도 `+50` 으로
+ * 복원한다 — clamp 수리 코드가 아직 없는 이 시점에는 `+50` 자체가 RED 로 재현된다(관측
+ * `cursor.pageId` 가 `P0B` 가 아니라 [staleFallbackPageId] 로 귀속). Step 3-2 clamp 수리 후
+ * GREEN 전환한다.
  *
  * @see DocumentGrowthPanGuardTest
  * @see PageNavigationGuardHarness
@@ -151,9 +156,10 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
         ).that(editorViewModel.cursor.value.pageId).isEqualTo(staleFallbackPageId)
 
         // 탭 지점 — P0B 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`) 안, pan 없이(offsetY=0 유지)
-        //   화면에 이미 보이는 지점. content_y = PAGE_HEIGHT_PX + 5 — P0B 첫 줄 텍스트 높이 안
-        //   (클래스 KDoc "오라클" 참조 — 라인 아래는 hitTestText 가 null 을 반환해 NoOp 이 된다).
-        val tapContentY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + 5f
+        //   화면에 이미 보이는 지점. content_y = PAGE_HEIGHT_PX + 50 — P0B 첫 줄 텍스트 높이를
+        //   초과하는 라인 아래 지점(클래스 KDoc "DOCUNOTE-256 T13" 참조 — clamp 수리 후 P0B 의
+        //   마지막 표시 line 으로 착지한다).
+        val tapContentY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + 50f
         assertWithMessage(
             "전제 — 탭 지점(content_y=$tapContentY) 이 viewport 안(top-pinned, offsetY=0)에 없다 " +
                 "(viewportHeight=${viewportRect.height})"

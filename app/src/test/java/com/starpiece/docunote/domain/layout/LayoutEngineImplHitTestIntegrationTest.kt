@@ -426,6 +426,52 @@ class LayoutEngineImplHitTestIntegrationTest {
         assertThat(resultOrphan).isNull()  // findParentPermanentPage null — Throwable 미발생.
     }
 
+    // =============================================================
+    // T9 — 빈 PermanentPage 라인 아래 Y 탭 → non-null hit + 커서 배치 (DOCUNOTE-256, R11)
+    // =============================================================
+
+    /**
+     * DOCUNOTE-256 T9 (guard-first Step 3-1) — 빈 PermanentPage(단일 빈 paragraph)의
+     * contentArea 안, 그 유일한 line 아래(paragraph 순회가 자연 종료되는 지점)를 탭하면,
+     * 수리 전 `hitTestText` 는 paragraph 순회 종료 후 `return null` 로 귀결된다(증상 2 —
+     * DOCUNOTE-256 Investigation §5.2). 이는 "쓸 수도 지울 수도 없는 빈 페이지" 증상의
+     * hit-test 층 근본 원인이다.
+     *
+     * hit position: `standardPageSettings()` 의 contentArea(= (1,000,000,1,000,000) ~
+     * (7,000,000,11,000,000)) 안, `MockSingleLineBreaker` 의 lineHeight(50,000 EMU)를 훨씬
+     * 초과하는 Y(contentArea.top + 500,000)로 탭한다 — 빈 paragraph 의 유일한 line 아래.
+     *
+     * Stage 3 Step 3-2 (loop 캡처 + clamp arm, §2.3)가 적용되면 마지막 표시 line 으로
+     * Y 가 clamp 되어 non-null 로 전환된다 (UDQ-1=B — contentArea 전역 적용).
+     */
+    @Test
+    fun `T9 - production hitTestText below the only line of an empty PermanentPage returns non-null after clamp`() {
+        val engine = newProductionEngine()
+        val emptyParagraph = paragraphWith("")
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = standardPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(emptyParagraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // contentArea.top = 1,000,000. 빈 paragraph 의 유일한 line height = 50,000 EMU
+        // (MockSingleLineBreaker) — yInContent = 500,000 은 그 아래(순회가 자연 종료되는 지점).
+        val hitBelowLine = PointEMU(x = 2_000_000, y = 1_500_000)
+        val result = engine.hitTestText(document, page.id, hitBelowLine)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphId).isEqualTo(emptyParagraph.id)
+        assertThat(result.paragraphIndex).isEqualTo(0)
+        assertThat(result.charOffset).isEqualTo(0)
+    }
+
     /**
      * 통합 테스트 영역 helper — interface default body fallback 검증을 위한 minimal LayoutEngine
      * 추상 클래스. 본   영역 외 메서드는 simple no-op 또는 `error` (production 에서
