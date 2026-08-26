@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -2794,11 +2795,8 @@ class EditorEngineImpl(
         return try {
             when (displayPage) {
                 is PermanentPage -> executeDeletePagePermanent(document, displayPage)
-                is EphemeralPage -> throw NotImplementedError(
-                    "DeletePage EphemeralPage 분기 (D1(c) — promotion 없는 owner flow 범위 삭제) " +
-                        "미구현: deleteFlowCharRange helper 신설 + applyTextFlowChange 표준 경로 " +
-                        "결선이 필요하다 (Editor spec v0.3 §8.7). 대상=${displayPage.id.raw}."
-                )
+                is EphemeralPage ->
+                    executeDeletePageEphemeral(document, cursor, selection, displayPage)
             }
         } catch (e: PromotionFailureException) {
             EditorResult(
@@ -2930,6 +2928,177 @@ class EditorEngineImpl(
             pageId = succeedingPermanentPage.id,
             paragraphId = firstParagraph.id,
             charOffset = 0
+        )
+    }
+
+    // =================================================================================
+    // §8.7 (c) — DeletePage EphemeralPage 분기 (promotion 없는 owner flow 범위 삭제)
+    // =================================================================================
+
+    /**
+     * spec §8.7 (c) — 대상이 [EphemeralPage] 인 경우의 삭제 본문.
+     *
+     * D1(c) 의 "promotion 없이"는 최종 상태에 신규 [PermanentPage] 를 만들지 않는다는 결과
+     * 모델 규정이다. [target] 은 자체 paragraph 를 보유하지 않는 owner [PermanentPage] flow
+     * 의 파생 표시 슬라이스([EphemeralPage.flowRange] 기반)이므로, "삭제"의 실현은 owner
+     * flow 에서 해당 표시 범위의 콘텐츠를 삭제하고([deleteFlowCharRange]) 체인 재계산을 표준
+     * reflow([LayoutEngine.applyTextFlowChange] — Auto-Disposal + Auto-Creation)에 위임하는
+     * 것이다. [target] 을 [Document.pages] 에서 직접 제거하는 실현은 하지 않는다 — autoCreate
+     * 가 즉시 재생성하고 I-PP3/I-PP4 cover 가 깨진다.
+     *
+     * # 결과 flow 비지 않음 논증
+     *
+     * 자식 보유 페이지의 첫 자식 start 는 항상 `(0,0)` 초과(Auto-Creation 전제)이므로
+     * `target.flowRange` 의 start ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이
+     * 항상 잔존하고, [deleteFlowCharRange] 의 결과 paragraph 리스트가 비지 않는다.
+     *
+     * # orphan fail-safe
+     *
+     * [Document.findParentPermanentPage] 가 null 이면 (I-D3 위반 — 유효한 Document 에서는
+     * 도달 불가한 방어적 분기) [ExecutionOutcome.NoOp] 으로 즉시 종료한다.
+     *
+     * @throws DomainInvariantViolation 삭제 후 [DocumentValidator.validate] 위반 시.
+     */
+    private fun executeDeletePageEphemeral(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        target: EphemeralPage
+    ): EditorResult {
+        val owner = document.findParentPermanentPage(target.id)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
+            )
+
+        val deletion = deleteFlowCharRange(owner.flow.paragraphs, target.flowRange)
+
+        val updatedOwner = PermanentPage(
+            id = owner.id,
+            pageSettings = owner.pageSettings,
+            overlays = owner.overlays,
+            flow = TextFlow(paragraphs = deletion.newParagraphs),
+            ephemeralPageIds = owner.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, owner.id, updatedOwner)
+
+        val reflowedDocument = layoutEngine.applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(owner.id),
+            invalidatedParagraphIds = deletion.invalidatedParagraphIds
+        )
+
+        DocumentValidator.validate(reflowedDocument)
+
+        val joinPageId = layoutEngine.resolveCaretPosition(
+            document = reflowedDocument,
+            paragraphId = deletion.joinPoint.paragraphId,
+            charOffset = deletion.joinPoint.charOffset
+        )?.pageId
+            ?: error(
+                "DeletePage: join point ${deletion.joinPoint.paragraphId.raw}@" +
+                    "${deletion.joinPoint.charOffset} unresolvable after EphemeralPage " +
+                    "${target.id.raw} deletion (Editor spec v0.3 §8.7)"
+            )
+        val newCursor = Cursor(
+            pageId = joinPageId,
+            paragraphId = deletion.joinPoint.paragraphId,
+            charOffset = deletion.joinPoint.charOffset
+        )
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [deleteFlowCharRange] 결과 — 삭제 후 paragraph 리스트 / 접합점 / Tier-1 캐시 무효화 대상.
+     *
+     * @property newParagraphs 삭제·접합 완료된 paragraph 리스트 (owner flow 전체 교체용).
+     * @property joinPoint 삭제 접합 지점 — [executeDeletePageEphemeral] 이 커서 착지에 사용한다.
+     * @property invalidatedParagraphIds runs 가 바뀐 단락 id 집합 — [LayoutEngine.applyTextFlowChange]
+     *   에 그대로 전달해야 Tier-1 `lineLayout` 캐시가 무효화된다. 생략(빈 집합)하면 옛
+     *   `LineLayout` 이 그대로 반환되어 autoCreate 의 fit 산출·렌더가 삭제 전 줄 구성을
+     *   사용하게 된다.
+     */
+    private data class DeleteFlowRangeResult(
+        val newParagraphs: List<Paragraph>,
+        val joinPoint: JoinPoint,
+        val invalidatedParagraphIds: Set<ParagraphId>
+    )
+
+    /**
+     * [deleteFlowCharRange] 접합 지점 — 삭제 후 커서가 착지할 paragraph / charOffset.
+     */
+    private data class JoinPoint(val paragraphId: ParagraphId, val charOffset: Int)
+
+    /**
+     * [paragraphs] 안에서 [range] (char-level `[start, end)`) 에 해당하는 콘텐츠를 삭제하고,
+     * 삭제 범위 앞뒤로 남은 잔여를 단일 paragraph 로 접합한다.
+     *
+     * # 조립
+     *
+     * [splitParagraphAtCharOffset] 을 시작 paragraph(`range.startParaIndex`)에
+     * `range.startCharInPara` 로, 끝 paragraph(`range.endParaIndex`)에 `range.endCharInPara`
+     * 로 각 1회 적용해 head 잔여(좌측 보존)와 tail 잔여(우측 보존)를 추출하고, 중간 paragraph
+     * 전량을 드롭한 뒤 head 잔여와 tail 잔여를 [mergeParagraphContent] 로 접합한다. 접합
+     * paragraph 의 id / format 은 head 의 값을 승계한다 (신규 run 수술 0 — 기성 helper
+     * 재사용, [splitParagraphAtCharOffset] 이 이미 leftPart 에서 원본 id 를 보존한다).
+     *
+     * # 경계 케이스 (spec §2.1.4 / 가드 T18)
+     *
+     * 1. `startCharInPara > 0 ∧ endCharInPara > 0` — 양측 mid-paragraph split.
+     * 2. `startCharInPara == 0` — head 잔여가 빈 runs (시작 paragraph 전체가 삭제 범위에 포함).
+     * 3. `endCharInPara == 0 ∧ endParaIndex < paragraphs.size` — 끝 경계 paragraph 전체가
+     *    tail 로 접합.
+     * 4. `endParaIndex == paragraphs.size` (flow 끝) — 접합 상대 없음, head 잔여만 남는다.
+     *
+     * `startParaIndex == endParaIndex` (단일 paragraph 안에서만 삭제 — 그 paragraph 가 단일
+     * 페이지에 fit 하지 못해 char range 로 slice 된 경우) 도 별도 분기 없이 위 조립으로
+     * 자연히 처리된다 — 두 split 이 동일 원본 paragraph 위에서 각각 독립 수행되기 때문이다.
+     *
+     * # 캐시 무효화
+     *
+     * 삭제 효과는 항상 접합 paragraph(head 의 id 승계) 한 곳으로 수렴한다 — 그 앞의
+     * paragraph 들은 무변경, 그 뒤(중간 + 끝 경계 paragraph)는 리스트에서 완전히 제거되므로
+     * 무효화 대상이 아니다. 따라서 [DeleteFlowRangeResult.invalidatedParagraphIds] 는 항상
+     * 접합 paragraph id 단일 원소 집합이다.
+     *
+     * @param paragraphs owner [PermanentPage.flow] 의 paragraph 리스트.
+     * @param range 삭제 대상 char-level 범위 ([EphemeralPage.flowRange] 좌표계 — owner
+     *   paragraph 인덱스 기준).
+     * @return [DeleteFlowRangeResult].
+     */
+    private fun deleteFlowCharRange(
+        paragraphs: List<Paragraph>,
+        range: FlowRange
+    ): DeleteFlowRangeResult {
+        val startParagraph = paragraphs[range.startParaIndex]
+        val (headRemainder, _) = splitParagraphAtCharOffset(startParagraph, range.startCharInPara)
+
+        val joined: Paragraph
+        val newParagraphs: List<Paragraph>
+        if (range.endParaIndex == paragraphs.size) {
+            // 케이스 4 — flow 끝. 접합 상대 없음, 중간~끝 paragraph 전량 드롭.
+            joined = headRemainder
+            newParagraphs = paragraphs.subList(0, range.startParaIndex) + joined
+        } else {
+            val endParagraph = paragraphs[range.endParaIndex]
+            val (_, tailRemainder) = splitParagraphAtCharOffset(endParagraph, range.endCharInPara)
+            joined = mergeParagraphContent(headRemainder, tailRemainder)
+            newParagraphs = paragraphs.subList(0, range.startParaIndex) +
+                joined +
+                paragraphs.subList(range.endParaIndex + 1, paragraphs.size)
+        }
+
+        return DeleteFlowRangeResult(
+            newParagraphs = newParagraphs,
+            joinPoint = JoinPoint(paragraphId = joined.id, charOffset = range.startCharInPara),
+            invalidatedParagraphIds = setOf(joined.id)
         )
     }
 
