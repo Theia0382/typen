@@ -222,11 +222,11 @@ class LayoutEngineSplitTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // bounds.top / bottom 평행 이동 (splitLineY=50,000 만큼 음수 이동)
-        // fixture 의 expectedNewOverlayDeltaY = -50,000 → bounds 평행 이동 검증
+        // bounds.top / bottom 평행 이동 (splitLineY=100,000 만큼 음수 이동 — ADR-0033 D3=A)
+        // fixture 의 expectedNewOverlayDeltaY = -100,000 → bounds 평행 이동 검증
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(60_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
-        assertThat(translated.bounds.bottom).isEqualTo(70_000 + testCase.expectedNewOverlayDeltaY) // 20_000
+        assertThat(translated.bounds.top).isEqualTo(110_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
+        assertThat(translated.bounds.bottom).isEqualTo(120_000 + testCase.expectedNewOverlayDeltaY) // 20_000
     }
 
     @Test
@@ -239,10 +239,11 @@ class LayoutEngineSplitTest {
             .containsExactlyElementsIn(testCase.expectedOriginalOverlayIds).inOrder()
         assertThat(newPermanentPage.overlays).isEmpty()
 
-        // 분할선 교차 + centerY = (20000 + 60000)/2 = 40000 < splitLineY=50000 → originalPermanentPage 잔존
+        // 분할선 교차 + centerY = (70000 + 110000)/2 = 90000 < splitLineY=100000 (ADR-0033 D3=A)
+        // → originalPermanentPage 잔존
         val preserved = originalPermanentPage.overlays[0] as StrokeElement
-        assertThat(preserved.bounds.top).isEqualTo(20_000)
-        assertThat(preserved.bounds.bottom).isEqualTo(60_000)
+        assertThat(preserved.bounds.top).isEqualTo(70_000)
+        assertThat(preserved.bounds.bottom).isEqualTo(110_000)
     }
 
     @Test
@@ -255,10 +256,11 @@ class LayoutEngineSplitTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // 분할선 교차 + centerY = (40000 + 80000)/2 = 60000 >= splitLineY=50000 → newPermanentPage 이동
+        // 분할선 교차 + centerY = (90000 + 130000)/2 = 110000 >= splitLineY=100000 (ADR-0033 D3=A)
+        // → newPermanentPage 이동
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(40_000 + testCase.expectedNewOverlayDeltaY)   // -10_000
-        assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
+        assertThat(translated.bounds.top).isEqualTo(90_000 + testCase.expectedNewOverlayDeltaY)   // -10_000
+        assertThat(translated.bounds.bottom).isEqualTo(130_000 + testCase.expectedNewOverlayDeltaY) // 30_000
     }
 
     // =============================================================
@@ -346,10 +348,13 @@ class LayoutEngineSplitTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // newPermanentPage 측 overlay 평행 이동 검증
+        // newPermanentPage 측 overlay 평행 이동 검증 — base 는 fixture SSoT
+        // (expectedNewOverlayBaseTop/Bottom) 참조, 하드코딩 금지 (Scenario 6 와 공유하는 fixture).
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(60_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
-        assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
+        assertThat(translated.bounds.top)
+            .isEqualTo(testCase.expectedNewOverlayBaseTop + testCase.expectedNewOverlayDeltaY)      // 10_000
+        assertThat(translated.bounds.bottom)
+            .isEqualTo(testCase.expectedNewOverlayBaseBottom + testCase.expectedNewOverlayDeltaY)   // 30_000
     }
 
     @Test
@@ -394,7 +399,7 @@ class LayoutEngineSplitTest {
 
     @Test
     fun `Reinforcement 2 - overlay distribution matrix batch (above + below + crossing both directions)`() {
-        // 4 overlay fixture — splitLineY=50,000 기준 4 분배 케이스
+        // 4 overlay fixture — splitLineY=100,000 기준 4 분배 케이스 (ADR-0033 D3=A)
         val fixtures = listOf(
             SplitMergeFixtures.splitWithOverlayAbove() to "above",
             SplitMergeFixtures.splitWithOverlayBelow() to "below",

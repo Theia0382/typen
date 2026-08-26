@@ -393,10 +393,13 @@ class LayoutEngineSplitMergeIntegrationTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // newPermanentPage 측 overlay 평행 이동 검증
+        // newPermanentPage 측 overlay 평행 이동 검증 — base 는 fixture SSoT
+        // (expectedNewOverlayBaseTop/Bottom) 참조, 하드코딩 금지 (Integration 1 과 공유하는 fixture).
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(60_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
-        assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
+        assertThat(translated.bounds.top)
+            .isEqualTo(testCase.expectedNewOverlayBaseTop + testCase.expectedNewOverlayDeltaY)      // 10_000
+        assertThat(translated.bounds.bottom)
+            .isEqualTo(testCase.expectedNewOverlayBaseBottom + testCase.expectedNewOverlayDeltaY)   // 30_000
 
         // cursor query 정합 — originalPermanentPage 첫 paragraph + newPermanentPage 첫 paragraph
         val originalFirstParaId = originalPermanentPage.flow.paragraphs[0].id

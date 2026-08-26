@@ -38,6 +38,9 @@ import org.junit.Test
  *   좌표(≈ contentArea.top)로 산출돼 anchor 의 overlay 전량이 새 P' 로 오이관된다.
  * - **G3-c** : 동일 축의 일반 국면 — 긴 문단을 뒤쪽(charOffset > 길이/2)에서 쪼갠다. leftPart
  *   기준이 아니면 `cursorCharOffset` 이 rightPart 길이를 넘어 분할선 Y 가 조용히 어긋난다.
+ * - **G3-d** : mid 정렬이 재정합 후 **자식-origin**(anchor 아님)으로 재산출되는 국면(ADR-0033
+ *   D2=A 를 mid 축에서도 실증) — leftPart 말미가 자식 viewport 의 마지막 문단이 되도록
+ *   캐럿을 잡는다. overlay 는 분배 판정 없이 전량 anchor 잔존해야 한다.
  *
  * # 좌표 리터럴의 근거
  *
@@ -265,6 +268,76 @@ class SplitPageMidParagraphOverflowGuardTest {
             "이관 overlay 의 평행 이동량이 분할선 Y == 150,000 임을 고정한다 — rightPart 기준 " +
                 "재산출이면 이 값이 달라진다"
         ).that(newPermanent.overlays.single().bounds.top).isEqualTo(10_000L)
+
+        DocumentValidator.validate(result.document)
+    }
+
+    // =================================================================================
+    // G3-d — mid 정렬이 자식-origin 으로 재산출되는 국면 (ADR-0033 D2=A 를 mid 축에서 실증)
+    // =================================================================================
+
+    /**
+     * `overflowDocument`(10 문단, 4-fit, 자식 [4,8)·[8,10)) 위에서 P8(index 7, 첫 자식의
+     * 마지막 문단)을 mid(charOffset 1)로 쪼갠다. 재정합 후 anchor 는 11 문단이 되어 자식이
+     * [4,8)·[8,11) 로 재산출되고, leftPart("P", 원본 P8 의 [ParagraphId] 승계)는 여전히 첫
+     * 자식의 마지막 문단이다 — splitOrigin 재산출 기준(leftPart 말미)이 **자식**으로
+     * 재산출되는, G3-a/b/c 에는 없던 국면이다.
+     *
+     * overlay 는 분배 판정 없이 전량 anchor 잔존해야 한다(D2=A) — 자식-local 분할선(150,000)
+     * 으로 오분배하는 현행 결함은 이 leg 가 RED 로 검출한다.
+     */
+    @Test
+    fun `G3-d mid split re-resolving to a child EphemeralPage keeps anchor overlays untouched (D2=A)`() {
+        val layoutEngine = newLayoutEngine()
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+
+        val (baseDoc, parentPageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val overflowed = layoutEngine.applyTextFlowChange(baseDoc, setOf(parentPageId), emptySet())
+
+        val o1 = EditorEngineFixtures.newStrokeOverlay(
+            bounds = RectEMU(left = 0L, top = 100_000L, right = 10_000L, bottom = 150_000L)
+        )
+        val o2 = EditorEngineFixtures.newStrokeOverlay(
+            bounds = RectEMU(left = 0L, top = 160_000L, right = 10_000L, bottom = 190_000L)
+        )
+        val documentWithOverlays = withAnchorOverlays(overflowed, parentPageId, listOf(o1, o2))
+
+        val parent = documentWithOverlays.pages.first { it.id == parentPageId } as PermanentPage
+        assertWithMessage("전제 — 10 paragraphs/4-fit → 자식 2개").that(parent.ephemeralPageIds).hasSize(2)
+        val p8 = parent.flow.paragraphs[7]
+        assertWithMessage("전제 — 8번째 문단 텍스트는 \"P8\" 여야 한다")
+            .that(p8.runs.joinToString("") { it.text }).isEqualTo("P8")
+
+        // P8 mid(charOffset 1) — leftPart 말미가 첫 자식 [4,8) 의 마지막 문단이라 splitOrigin
+        // 재산출이 자식으로 향한다(G3-a/b/c 는 모두 anchor 로 재산출되는 국면).
+        val cursor = Cursor(pageId = parentPageId, paragraphId = p8.id, charOffset = 1)
+        val selection = Selection.collapsed(cursor)
+
+        val result = editorEngine.execute(
+            document = documentWithOverlays,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.SplitPageAtCursor
+        )
+
+        assertWithMessage("outcome 은 Success 여야 한다 (was: ${result.outcome})")
+            .that(result.outcome).isEqualTo(ExecutionOutcome.Success)
+
+        val permanentPages = result.document.pages.filterIsInstance<PermanentPage>()
+        val anchorAfter = permanentPages.first { it.id == parentPageId }
+        val newPermanent = permanentPages.first { it.id != parentPageId }
+
+        assertWithMessage(
+            "자식-origin(D2=A) — overlay 는 전량 anchor 에 잔존해야 한다(이동 0)"
+        ).that(anchorAfter.overlays.map { it.id }).containsExactly(o1.id, o2.id)
+        assertWithMessage("잔존 overlay 의 bounds 는 무변동이어야 한다")
+            .that(anchorAfter.overlays.map { it.bounds.top }).containsExactly(100_000L, 160_000L)
+        assertWithMessage("새 P' 에는 overlay 가 없어야 한다")
+            .that(newPermanent.overlays).isEmpty()
+
+        val newFirstParagraph = newPermanent.flow.paragraphs.first()
+        assertWithMessage("새 P' 의 첫 문단은 rightPart(\"8\")여야 한다")
+            .that(newFirstParagraph.runs.joinToString("") { it.text }).isEqualTo("8")
 
         DocumentValidator.validate(result.document)
     }

@@ -489,7 +489,8 @@ internal object SplitMergeFixtures {
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"], overlays = [aboveOverlay]
      * - aboveOverlay : bounds = (left=100, top=10000, right=200, bottom=20000)
      *
-     * splitLineY (= MockSingleLineBreaker 의 paragraph 1 끝 Y = 50,000 EMU) 위 → originalPermanentPage 잔존.
+     * splitLineY (= 이관되는 문단 P2 블록의 top = `contentArea.top + paragraphTopOffsets[2]` =
+     * 100,000 EMU, ADR-0033 D3=A) 위 → originalPermanentPage 잔존.
      *
      * # Split 결과 예상
      *
@@ -512,7 +513,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayAbove — bounds.bottom=20000 <= splitLineY=50000",
+            description = "splitWithOverlayAbove — bounds.bottom=20000 <= splitLineY=100000",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -534,9 +535,10 @@ internal object SplitMergeFixtures {
      * # 구조
      *
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"], overlays = [belowOverlay]
-     * - belowOverlay : bounds = (left=100, top=60000, right=200, bottom=70000)
+     * - belowOverlay : bounds = (left=100, top=110000, right=200, bottom=120000)
      *
-     * splitLineY = 50,000. belowOverlay.bounds.top = 60,000 >= 50,000 → newPermanentPage 이동.
+     * splitLineY = 100,000(ADR-0033 D3=A — 이관 문단 P2 블록의 top). belowOverlay.bounds.top =
+     * 110,000 >= 100,000 → newPermanentPage 이동.
      *
      * # Split 결과 예상
      *
@@ -545,7 +547,7 @@ internal object SplitMergeFixtures {
      */
     fun splitWithOverlayBelow(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val belowOverlay = overlayAt(RectEMU(left = 100, top = 60_000, right = 200, bottom = 70_000))
+        val belowOverlay = overlayAt(RectEMU(left = 100, top = 110_000, right = 200, bottom = 120_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -559,7 +561,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayBelow — bounds.top=60000 >= splitLineY=50000",
+            description = "splitWithOverlayBelow — bounds.top=110000 >= splitLineY=100000",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -571,7 +573,7 @@ internal object SplitMergeFixtures {
             expectedNewChildIds = emptyList(),
             expectedOriginalOverlayIds = emptyList(),
             expectedNewOverlayIds = listOf(belowOverlay.id),
-            expectedNewOverlayDeltaY = -50_000
+            expectedNewOverlayDeltaY = -100_000
         )
     }
 
@@ -580,11 +582,13 @@ internal object SplitMergeFixtures {
      *
      * # 구조
      *
-     * - overlay : bounds = (left=100, top=20000, right=200, bottom=60000) → centerY = 40,000 < splitLineY=50,000
+     * - overlay : bounds = (left=100, top=70000, right=200, bottom=110000) → centerY = 90,000 <
+     *   splitLineY=100,000(ADR-0033 D3=A — 이관 문단 P2 블록의 top). bounds.bottom(110000) 이
+     *   splitLineY 를 넘어야 "완전 위" 축이 아니라 "교차 + centerY<" 축을 실제로 커버한다.
      */
     fun splitWithOverlayCrossingCenterAbove(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 20_000, right = 200, bottom = 60_000))
+        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 70_000, right = 200, bottom = 110_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -598,7 +602,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayCrossingCenterAbove — centerY=40000 < splitLineY=50000 (D3)",
+            description = "splitWithOverlayCrossingCenterAbove — centerY=90000 < splitLineY=100000 (D3)",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -619,11 +623,12 @@ internal object SplitMergeFixtures {
      *
      * # 구조
      *
-     * - overlay : bounds = (left=100, top=40000, right=200, bottom=80000) → centerY = 60,000 >= splitLineY=50,000
+     * - overlay : bounds = (left=100, top=90000, right=200, bottom=130000) → centerY = 110,000 >=
+     *   splitLineY=100,000(ADR-0033 D3=A — 이관 문단 P2 블록의 top)
      */
     fun splitWithOverlayCrossingCenterBelow(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 40_000, right = 200, bottom = 80_000))
+        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 90_000, right = 200, bottom = 130_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -637,7 +642,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayCrossingCenterBelow — centerY=60000 >= splitLineY=50000 (D3)",
+            description = "splitWithOverlayCrossingCenterBelow — centerY=110000 >= splitLineY=100000 (D3)",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -649,7 +654,7 @@ internal object SplitMergeFixtures {
             expectedNewChildIds = emptyList(),
             expectedOriginalOverlayIds = emptyList(),
             expectedNewOverlayIds = listOf(crossingOverlay.id),
-            expectedNewOverlayDeltaY = -50_000  // bounds 평행 이동량 (top 40000 → -10000)
+            expectedNewOverlayDeltaY = -100_000  // bounds 평행 이동량 (top 90000 → -10000)
         )
     }
 
@@ -1549,7 +1554,7 @@ internal object SplitMergeFixtures {
         val coverChildId = PageId.generate()
         val childId = PageId.generate()
         val aboveOverlay = overlayAt(RectEMU(left = 100, top = 5_000, right = 200, bottom = 15_000))
-        val belowOverlay = overlayAt(RectEMU(left = 300, top = 60_000, right = 400, bottom = 80_000))
+        val belowOverlay = overlayAt(RectEMU(left = 300, top = 110_000, right = 400, bottom = 130_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -1587,7 +1592,9 @@ internal object SplitMergeFixtures {
             expectedNewChildIds = listOf(childId),
             expectedOriginalOverlayIds = listOf(aboveOverlay.id),
             expectedNewOverlayIds = listOf(belowOverlay.id),
-            expectedNewOverlayDeltaY = -50_000
+            expectedNewOverlayDeltaY = -100_000,
+            expectedNewOverlayBaseTop = 110_000L,
+            expectedNewOverlayBaseBottom = 130_000L
         )
     }
 
@@ -1632,6 +1639,10 @@ internal object SplitMergeFixtures {
  * @property expectedOriginalOverlayIds originalPermanentPage 측에 잔존하는 overlay 의 ElementId
  * @property expectedNewOverlayIds newPermanentPage 측으로 이동하는 overlay 의 ElementId
  * @property expectedNewOverlayDeltaY newPermanentPage 측 overlay 의 Y 평행 이동량 (음수 — top 감소)
+ * @property expectedNewOverlayBaseTop newPermanentPage 측으로 이동하는 overlay 의 이동 전
+ *           bounds.top (SSoT — 여러 소비자가 이동 전 값을 각자 하드코딩하는 대신 이 값을
+ *           참조한다). 이동 대상 overlay 가 없는 fixture 는 0L (사용되지 않음)
+ * @property expectedNewOverlayBaseBottom [expectedNewOverlayBaseTop] 과 동일 — bounds.bottom
  */
 internal data class SplitTestCase(
     val description: String,
@@ -1646,7 +1657,9 @@ internal data class SplitTestCase(
     val expectedNewChildIds: List<PageId>,
     val expectedOriginalOverlayIds: List<ElementId>,
     val expectedNewOverlayIds: List<ElementId>,
-    val expectedNewOverlayDeltaY: Int
+    val expectedNewOverlayDeltaY: Int,
+    val expectedNewOverlayBaseTop: Long = 0L,
+    val expectedNewOverlayBaseBottom: Long = 0L
 )
 
 /**

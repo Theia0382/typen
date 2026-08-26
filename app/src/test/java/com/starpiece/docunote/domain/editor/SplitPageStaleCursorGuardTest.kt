@@ -36,8 +36,8 @@ import org.junit.Test
  * - **G1-c** : `cursor.pageId` 는 유효하지만 `cursor.paragraphId` 자체가 문서에 없는 최종
  *   국면 — SplitFailed 로 강등돼야 한다(무음 크래시가 아니다).
  * - **G1-d** : `cursor.pageId` 는 문서에 존재하지만 그 paragraph 의 실제 표시 페이지가 아닌
- *   경우 — overlay 재분배 결과로 어느 산출 축(유효하지만 틀린 페이지 vs 재해석된 권위 페이지)
- *   이 실제 쓰이는지 판별한다.
+ *   경우(자식-origin) — overlay 는 anchor 가시 밴드 불변에 따라 전량 anchor 에 잔존해야
+ *   한다(ADR-0033 D2=A, 분배 판정 자체 생략).
  * - **G1-e** : 분할 성공 후 Undo 로 되돌린 커서(소멸 축)로 재-분할해도 안전해야 한다.
  * - **G2** : `ApplyPageSettings` 로 실제 오버플로 자식 chain 이 축소되는 경로 — 합성 각인이
  *   아니라 실사용 흐름에서도 같은 소멸 축이 재현됨을 봉인한다.
@@ -237,27 +237,29 @@ class SplitPageStaleCursorGuardTest {
     // G1-d — 존재하지만 실제 표시 페이지가 아닌 cursor.pageId → overlay 재분배 판별
     // =================================================================================
 
+    /**
+     * G1-d — `cursor.pageId` 는 문서에 존재하지만 그 paragraph 의 실제 표시 페이지가 아닌
+     * 경우(자식-origin), overlay 분배가 Iter02 D2=A(자식-origin 은 분배 생략 — 전량 잔존)를
+     * 따르는지 판별한다.
+     *
+     * 이중 overlay(o1 / o2, 둘 다 anchor 가시 밴드 0~200,000 안)로 "마지막 가시 line top
+     * clamp" 계열 오수리(단일 overlay 로는 우연히 통과할 수 있는 D2=C 형 오수리)를 걸러낸다.
+     * 오라클은 등치 리터럴이다 — `isAtLeast` 류 공허 단언은 이동량 0 을 증명하지 못한다.
+     */
     @Test
-    fun `G1-d cursor pageId valid but not the actual display page should redistribute overlay by authoritative origin`() {
+    fun `G1-d cursor pageId valid but not display page - child-origin split keeps anchor overlays untouched`() {
         val layoutEngine = newLayoutEngine()
         val fixture = buildStaleCursorFixture(layoutEngine)
 
-        // anchor(parent) 에 overlay 1개 각인 — bounds.top=100,000 / bottom=150,000.
-        val overlay = EditorEngineFixtures.newStrokeOverlay(
+        // anchor(parent) 에 overlay 2개 각인 — 둘 다 anchor 가시 밴드(0~200,000) 안.
+        val o1 = EditorEngineFixtures.newStrokeOverlay(
             bounds = RectEMU(left = 0L, top = 100_000L, right = 10_000L, bottom = 150_000L)
         )
-        val anchorBefore = fixture.document.pages.first { it.id == fixture.parentPageId } as PermanentPage
-        val anchorWithOverlay = PermanentPage(
-            id = anchorBefore.id,
-            pageSettings = anchorBefore.pageSettings,
-            overlays = listOf(overlay),
-            flow = anchorBefore.flow,
-            ephemeralPageIds = anchorBefore.ephemeralPageIds
+        val o2 = EditorEngineFixtures.newStrokeOverlay(
+            bounds = RectEMU(left = 0L, top = 160_000L, right = 10_000L, bottom = 190_000L)
         )
-        val documentWithOverlay = Document(
-            id = fixture.document.id,
-            pages = fixture.document.pages.map { if (it.id == fixture.parentPageId) anchorWithOverlay else it },
-            metadata = fixture.document.metadata
+        val documentWithOverlay = LayoutEngineV2Fixtures.withOverlays(
+            fixture.document, fixture.parentPageId, listOf(o1, o2)
         )
         val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
 
@@ -284,13 +286,15 @@ class SplitPageStaleCursorGuardTest {
 
         val anchorAfter = permanentPages.first { it.id == fixture.parentPageId }
         assertWithMessage(
-            "overlay 는 권위 산출(자식 ids0[1])의 page-local 기준으로 새 P' 측으로 이동해야 " +
-                "한다 — anchor(passthrough) 기준이면 overlay 는 anchor 에 잔존한다"
-        ).that(anchorAfter.overlays).isEmpty()
-        assertWithMessage("overlay 는 새 P' 로 이동해야 한다")
-            .that(newPermanent.overlays).hasSize(1)
-        assertWithMessage("이동한 overlay 의 bounds.top 은 0 이상이어야 한다(권위 origin 기준 평행 이동)")
-            .that(newPermanent.overlays.single().bounds.top).isAtLeast(0L)
+            "자식-origin 분할(D2=A) — anchor 가시 밴드는 분할 전후 불변이므로 overlay 는 " +
+                "전량 anchor 에 잔존해야 한다(이동 0)"
+        ).that(anchorAfter.overlays.map { it.id }).containsExactly(o1.id, o2.id)
+        assertWithMessage("잔존 overlay 의 bounds 는 무변동이어야 한다(이동 0 을 등치로 봉인)")
+            .that(anchorAfter.overlays.map { it.bounds.top }).containsExactly(100_000L, 160_000L)
+        assertWithMessage("새 P' 에는 overlay 가 없어야 한다")
+            .that(newPermanent.overlays).isEmpty()
+
+        DocumentValidator.validate(result.document)
     }
 
     // =================================================================================

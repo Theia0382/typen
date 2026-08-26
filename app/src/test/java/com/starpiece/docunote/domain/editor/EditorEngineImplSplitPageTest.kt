@@ -337,8 +337,9 @@ class EditorEngineImplSplitPageTest {
         //    기본값이 null 이므로 방침 ⓒ 폴백 = anchor.id, ADR-0031). cursor.pageId 를
         //    passthrough 하는 계약이 아니다 — 판별은 S-10 이 담당한다.
         assertEquals(anchorPageId, splitCall.splitOriginPageId)
-        // 4. cursorCharOffset — cursor.charOffset 그대로.
-        assertEquals(cursor.charOffset, splitCall.cursorCharOffset)
+        // 4. cursorCharOffset — 경계 분할 정규형 인코딩(방침 ⓚ, ADR-0033): 문단 끝 anchor-origin
+        //    은 cursor.charOffset(=4) 대신 0 을 전달한다.
+        assertEquals(0, splitCall.cursorCharOffset)
         // 5. document — 정렬된 alignedDocument (paragraph 끝이므로 입력 그대로 통과).
         assertNotNull(splitCall.document)
     }

@@ -2535,11 +2535,11 @@ class EditorEngineImpl(
                 // 정렬 후 캐럿의 실제 표시 위치는 leftPart 말미이며(leftPart 는 원본
                 // ParagraphId 를 승계하고 길이가 정확히 cursor.charOffset 이다), 다음 세 축이
                 // 모두 이 선택으로만 정합한다:
-                //   - splitLineY 는 splitOriginPageId 의 page-local 좌표로 산출되는데
-                //     (LayoutEngineImpl Step 1), Step 4 가 그 값으로 분배하는 overlay 는
-                //     anchor PermanentPage 자기 좌표계 값이다. rightPart 기준이면 splitOrigin
-                //     이 자식 EphemeralPage 가 되어 두 좌표계가 어긋나고, anchor 의 overlay
-                //     전량이 분할선 아래로 오판정돼 새 P' 로 튄다.
+                //   - splitOriginPageId 는 LayoutEngineImpl.split Step 4 의 국면 판별(자식-origin
+                //     분배 생략 / anchor-origin 경계 정규형 / mid) 입력이다(ADR-0033). rightPart
+                //     기준이면 실제로는 anchor-origin(leftPart 가 표시하는) 분할이 자식-origin
+                //     국면으로 오판되어, 분배 판정 자체가 생략(D2=A)되면서 anchor 의 overlay 가
+                //     이관돼야 할 것도 전량 anchor 에 그대로 남는다.
                 //   - LayoutEngine 의 `paragraphIdAtSplitCursor` 는 분할선 직전 문단
                 //     (`splitParaIndex - 1` = leftPart)을 캐럿 문단으로 가정한다.
                 //   - Step 3 이 함께 넘기는 `cursorCharOffset` 은 `cursor.charOffset` 이며
@@ -2569,13 +2569,23 @@ class EditorEngineImpl(
         }
 
         // Step 3 — LayoutEngine.split atomic transaction 호출.
+        // 경계 분할 정규형 인코딩(방침 ⓚ, ADR-0033) — anchor-origin 문단 끝 분기만
+        // cursorCharOffset=0 으로 재인코딩해 전달한다. 자식-origin 문단 끝은 재인코딩하지
+        // 않는다 — straddling 문단(자식이 분할 경계를 걸치는 국면)에서 무조건 재인코딩하면
+        // Step 1 게이트가 (문단, 0) 을 부모로 해석해 SplitFailed 로 회귀한다(Iter01 D1=B 역전).
+        val engineCursorCharOffset: Int =
+            if (cursor.charOffset == paragraphLength && splitOriginPageId == anchorPermanent.id) {
+                0
+            } else {
+                cursor.charOffset
+            }
         val newDocument: Document = try {
             layoutEngine.split(
                 document = alignedDocument,
                 permanentPageId = anchorPermanent.id,
                 splitParaIndex = splitParaIndex,
                 splitOriginPageId = splitOriginPageId,
-                cursorCharOffset = cursor.charOffset
+                cursorCharOffset = engineCursorCharOffset
             )
         } catch (e: SplitFailureException) {
             // 입력 그대로 반환 (atomic 보수적 보장).

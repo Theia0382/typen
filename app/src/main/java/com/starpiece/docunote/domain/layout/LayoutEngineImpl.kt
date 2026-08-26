@@ -2370,11 +2370,44 @@ class LayoutEngineImpl(
             val renormalizedByIdForOriginal: Map<PageId, EphemeralPage> =
                 childDistribution.renormalizedChildrenForOriginal.associateBy { it.id }
 
-            // Step 4: overlay 분배 (bounds.center.y 기준 + translatedY 활용)
-            val (overlaysForOriginal, overlaysForNew) = distributeOverlaysForSplit(
-                overlays = originalPermanentPage.overlays,
-                splitLineY = splitLineY
-            )
+            // Step 4: overlay 분배 (국면별 분배 분할선 — ADR-0033)
+            // 분배 대상(originalPermanentPage.overlays)은 anchor page-local(ADR-0010)이므로
+            // 분배 분할선도 anchor page-local 이거나(경계/mid), 분배 자체가 없다(자식-origin).
+            val (overlaysForOriginal, overlaysForNew) = when {
+                splitOriginPage is EphemeralPage ->
+                    // 자식-origin (D2=A): anchor 가시 밴드는 분할 전후 불변이고 I-EP1 로
+                    // overlay 는 그 밴드 위에만 존재 — 분배 판정 없이 전량 잔존 (이동 0).
+                    Pair(originalPermanentPage.overlays, emptyList())
+                cursorCharOffset == 0 -> {
+                    // anchor-origin 경계 분할 (D3=A, 정규형 인코딩 = 방침 ⓚ):
+                    // 분할선 = 이관되는 첫 문단 블록의 top (그 문단 자신의 spaceBefore 앞),
+                    // anchor page-local.
+                    val boundaryMetric = ensurePageBoundaryMetric(originalPermanentPage)
+                    val boundaryLineY = boundaryMetric.contentArea.top +
+                        (boundaryMetric.paragraphTopOffsets.getOrNull(splitParaIndex)
+                            ?: throw IllegalStateException(
+                                "Internal: paragraphTopOffsets[$splitParaIndex] missing for " +
+                                    "PermanentPage id=${originalPermanentPage.id.raw}"
+                            ))
+                    distributeOverlaysForSplit(
+                        overlays = originalPermanentPage.overlays,
+                        splitLineY = boundaryLineY,
+                        contentAreaTop = boundaryMetric.contentArea.top
+                    )
+                }
+                else -> {
+                    // anchor-origin mid: 분할선 = 캐럿 line top (Spec §8.4 문면 그대로 — 무변경).
+                    // 금지: 이 분기에서 paragraphTopOffsets[splitParaIndex] 를 쓰면 안 된다 —
+                    // 엔진이 받는 문서는 정렬 *후* 문서라 그 값은 rightPart 의 top(= 캐럿 line
+                    // top + lineHeight)이고, D3=A 의 "mid 무변경" 문면과 splitLineY 봉인을 깬다.
+                    val boundaryMetric = ensurePageBoundaryMetric(originalPermanentPage)
+                    distributeOverlaysForSplit(
+                        overlays = originalPermanentPage.overlays,
+                        splitLineY = splitLineY,
+                        contentAreaTop = boundaryMetric.contentArea.top
+                    )
+                }
+            }
 
             // Step 5: updatedOriginalPermanentPage (전반부) — 명시 생성자 (PageId 보존)
             val updatedOriginalPermanentPage = PermanentPage(
@@ -2796,11 +2829,14 @@ class LayoutEngineImpl(
      *
      * @param overlays 분배 대상 overlay list (originalPermanentPage.overlays)
      * @param splitLineY 분할선 Y 좌표 (Page-local EMU, splitOriginPageId 좌표계)
+     * @param contentAreaTop originalPermanentPage 의 contentArea.top (Page-local EMU) — 이관
+     *        overlay 의 평행 이동 원점 보정에 사용 (UDQ-1=A, ADR-0033)
      * @return Pair(overlaysForOriginal, overlaysForNew)
      */
     private fun distributeOverlaysForSplit(
         overlays: List<PageElement>,
-        splitLineY: Long
+        splitLineY: Long,
+        contentAreaTop: Long
     ): Pair<List<PageElement>, List<PageElement>> {
         val overlaysForOriginal = mutableListOf<PageElement>()
         val overlaysForNew = mutableListOf<PageElement>()
@@ -2815,8 +2851,10 @@ class LayoutEngineImpl(
             if (isOriginalSide) {
                 overlaysForOriginal.add(overlay)
             } else {
-                // newPermanentPage 측 — Y 좌표 평행 이동 (PageElement.translatedY 활용)
-                overlaysForNew.add(overlay.translatedY(-splitLineY))
+                // newPermanentPage 측 — Y 좌표 평행 이동. P′ 의 이관 콘텐츠는 P′ 자신의
+                // contentArea.top 에서 다시 시작하므로, 이동량은 splitLineY 자체가 아니라
+                // splitLineY 에서 contentAreaTop 을 제한 값이다 (UDQ-1=A, ADR-0033).
+                overlaysForNew.add(overlay.translatedY(-(splitLineY - contentAreaTop)))
             }
         }
 
