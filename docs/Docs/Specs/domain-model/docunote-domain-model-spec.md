@@ -875,34 +875,18 @@ data class Point2D(
 
 ### 4.2 격상 (Promotion) — EphemeralPage → PermanentPage
 
-EphemeralPage `E` 의 `overlays` 에 비텍스트 PageElement (StrokeElement / ShapeElement / ImageElement) 가 추가되면 격상 트리거가 발동합니다. EphemeralPage 의 `overlays.isEmpty()` invariant (I-EP1) 를 유지하기 위해 EphemeralPage 를 새 PermanentPage 로 전환합니다.
+EphemeralPage `E` 의 `overlays` 에 비텍스트 PageElement (StrokeElement / ShapeElement / ImageElement) 가 추가되면 격상 트리거가 발동합니다. EphemeralPage 의 `overlays.isEmpty()` invariant (I-EP1) 를 유지하기 위해 EphemeralPage 를 새 PermanentPage `E'` 로 전환합니다 (`id = E.id` — 참조 안정성, PageId 승계).
 
-`P` 를 `E` 의 부모 PermanentPage 라고 할 때, 다음 6-step 알고리즘으로 모델 상태가 전이됩니다. `E.flowRange` 가 paragraph 경계로 정렬되지 않은 char range (paragraph 한 페이지 초과 케이스) 인 경우 Step 1 에서 paragraph split 이 함께 수행됩니다.
+절차 알고리즘(char range 추출 + paragraph split 세부, following 자식 재귀속 산식, staged 검증·재유도 순서)은 본 명세의 소관이 아닙니다 — 알고리즘 지식의 소유 층은 [layout-engine Spec §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec#72-atomic-알고리즘-staged-document-commit-or-throw-계약)·[§7.3](/Docs/Specs/layout-engine/docunote-layout-engine-spec#73-격상-후-cascading-reflow-계약) 하나입니다 (§1.1 자기 범위 선언 — LayoutEngine 알고리즘 배제, [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약)). 본 절은 격상으로 **모델 상태가 어디로 귀속되는가**만 기술합니다.
 
-1. **char range 추출 + paragraph split**: `E.flowRange` 의 char-level 범위가 가리키는 paragraph 의 부분을 추출합니다.
-   - `E.flowRange.startCharInPara` 가 0 이 아니면 `P.flow.paragraphs[E.flowRange.startParaIndex]` 를 두 paragraph 로 split: 앞 부분 (P 잔존, 새 ParagraphId 발급) + 뒤 부분 (`E'` 로 이동, 새 ParagraphId 발급).
-   - `E.flowRange.endCharInPara` 가 0 이 아니면 `P.flow.paragraphs[E.flowRange.endParaIndex]` 를 두 paragraph 로 split: 앞 부분 (`E'` 로 이동, 새 ParagraphId 발급) + 뒤 부분 (P 잔존, 새 ParagraphId 발급).
-   - 두 split 이 동일 paragraph 에 대해 발생할 수도 있으며 (paragraph 중간의 한 char range), 이 경우 paragraph 가 세 부분으로 split 됩니다 (앞 = P 잔존, 가운데 = `E'`, 뒤 = P 잔존).
-   - `flowRange` 가 paragraph 경계로 자연 정렬된 정상 케이스 (`startCharInPara == 0`, `endCharInPara == 0`) 에서는 split 단계가 생략되고 paragraph 통째 추출만 수행됩니다.
+- **흐름 분리**: `E'.flow` 는 `E.flowRange` 가 가리키던 `P.flow` 의 **가운데 + 꼬리** paragraph 들로 구성됩니다 — 격상 대상 이후 문서 끝까지가 통째로 새 흐름이 됩니다. `P.flow` 에는 **머리**(격상 대상 이전 paragraph 들)만 남습니다. 두 흐름은 paragraph 인스턴스를 공유하지 않습니다 (I-FP1, SSoT). `E.flowRange` 가 paragraph 경계에 정렬되지 않은 경우(char range 중간 절단) paragraph split 이 함께 일어나며, 분할로 새로 발급되는 ParagraphId 는 Document 차원 유일성(I-D7)을 만족합니다.
+- **자식 재귀속**: `P.ephemeralPageIds` 에서 `E` **및 그 이후** 위치의 자식 EphemeralPage 들(following)이 전량 `E'` 의 자식으로 이동합니다 — following 이 cover 하던 영역이 이제 `E'.flow` 의 일부이므로, cover 하는 자식도 함께 옮겨야 각 PermanentPage 의 cover 합집합 invariant(I-PP3)가 유지됩니다. `E` 이전(preceding) 자식만 `P` 에 남습니다. 이동한 자식들의 `flowRange` 는 `E'` 기준 상대 인덱스로 재사상됩니다.
+- **PageSettings 승계**: `E'.pageSettings = E.pageSettings.copy()` — 이미 부모 사본이었으므로 그대로 스냅숏 승계합니다 (I-FP4).
+- **overlays**: `E'.overlays = E.overlays + 격상 트리거 element` (I-EP1 정합 — 빈 list + 신규 1개).
+- **배치**: `Document.pages` 에서 `E` 인스턴스가 있던 자리에 `E'` 가 놓이고, 이동한 following 자식들은 그 직후에 연속 배치됩니다(I-D4). 이 배치는 격상 전 시각 페이지 순서를 보존합니다 — 유일 권위는 [Overview §5.2](/Docs/Overview#52-ssot-지정)의 `Document.pages` 인덱스입니다.
+- **최종 자식 chain 의 권위**: 위 재귀속은 절차 중간의 정합 산출이며, 최종 `E'.ephemeralPageIds` 의 존재 여부 · 개수 · `flowRange` 를 결정하는 것은 격상 직후 `E'` 에 대해 수행되는 cascading reflow 입니다(§4.3, layout-engine Spec §7.3). `E'.flow` 가 자기 fit 영역에 전부 들어가면 이동했던 자식은 자연 병합되어 소멸합니다 — 콘텐츠는 `E'.flow` 가 전량 보유하므로 데이터 유실이 아닙니다.
 
-2. **자식 식별 + flowRange 평행 이동 변환**: `P.ephemeralPageIds` 에서 `E` 다음 위치의 자식 EphemeralPage 들을 식별합니다. 각 자식의 `flowRange` 를 (절대 `P` 인덱스) 기준에서 (새 `E'` 기준 상대 인덱스) 로 평행 이동 변환합니다. 평행 이동량은 Step 1 의 split 결과를 반영한 paragraph 인덱스 차이입니다 (자식의 char offset 부분 `startCharInPara` / `endCharInPara` 는 paragraph 인스턴스 자체가 보존되는 한 그대로 유지).
-
-3. **새 PermanentPage `E'` 생성**:
-   - `id = E.id` (참조 안정성, PageId 승계)
-   - `flow = TextFlow(Step 1 에서 추출한 paragraph 들)`
-   - `pageSettings = E.pageSettings` (이미 부모 사본이었으므로 그대로 승계)
-   - `overlays = E.overlays + 격상 트리거 element`
-   - `ephemeralPageIds = ` (Step 4 에서 채움)
-
-4. **자식 이동**: Step 2 에서 식별한 자식 EphemeralPage 들을 `E'` 의 자식으로 이동합니다. `E'.ephemeralPageIds` = 그 자식들의 `id` list.
-
-5. **부모 `P` 갱신**:
-   - `P.ephemeralPageIds`: `E` 와 그 이후 자식 EphemeralPage 들 제거
-   - `P.flow.paragraphs`: Step 1 의 paragraph split 결과 P 가 보유해야 할 paragraph 들만 잔존 (split 의 앞 부분 + 추출 영역 이전 paragraph 들). `E` 와 그 이후 자식들이 차지하던 paragraph 들 제거.
-
-6. **Document 갱신**: `Document.pages` 에서 `E` 인스턴스를 제거한 자리에 `E'` 인스턴스를 삽입합니다. 이동된 자식들의 위치는 그대로 유지됩니다 (I-D4 만족).
-
-격상 결과: 부모 `P` 와 새 `E'` 는 paragraph 인스턴스를 공유하지 않으며 (I-FP1, SSoT), 두 PermanentPage 의 흐름은 완전히 격리됩니다. paragraph split 으로 새로 발급된 ParagraphId 는 Document 차원 유일성 (I-D7) 을 만족합니다.
+격상 결과: `P` 와 `E'` 는 paragraph 인스턴스를 공유하지 않으며 (I-FP1), 두 PermanentPage 의 흐름은 완전히 격리됩니다(§4.1).
 
 ### 4.3 자동 생성 (Auto-Creation) — EphemeralPage 생성
 
@@ -1011,7 +995,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | ID | Invariant |
 |----|-----------|
 | **I-FP1** | 격상 = 흐름 분리. 부모 `P.flow` 와 새 `E'.flow` 는 paragraph 인스턴스를 공유하지 않음 (SSoT) |
-| **I-FP2** | 격상 시 자식 EphemeralPage 이동 + `flowRange` 재인덱싱 (§4.2 의 6-step 알고리즘) |
+| **I-FP2** | 격상 시 격상 대상 이후 자식 EphemeralPage(following) 전량이 `E'` 로 재귀속되고 `flowRange` 가 `E'` 기준으로 재사상됨 (§4.2 모델 전이 — 절차는 [layout-engine Spec §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec#72-atomic-알고리즘-staged-document-commit-or-throw-계약) 위임) |
 | **I-FP3** | 격상 시 PageId 승계 (참조 안정성: `E.id == E'.id`) |
 | **I-FP4** | 격상 시 PageSettings 사본 (snapshot, 부모와 분리 — 격상 후 부모의 PageSettings 변경이 `E'` 에 전파되지 않음) |
 | **I-FP5** | PermanentPage 들 간 흐름 격리 (I-TF1 로 자연 보장) |
@@ -1068,6 +1052,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 |---|---|---|
 | [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §5.3 I-PP3 이 "첫 자식 start == (0,0) 강제" 가 아니라 합집합 모델(부모 표시 구간 + 자식 union = 전체 cover)로 정의되는 근거 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.3 의 EphemeralPage `id` 발급 규칙(신규 발급 → chain 순번 재사용)의 근거 |
+| [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | §4.2 의 following 자식 전량 재귀속 모델(I-FP2)과, 절차 알고리즘의 소유 층을 layout-engine Spec 하나로 좁힌 §4.2 서술 범위 축소의 근거 |
 
 ---
 

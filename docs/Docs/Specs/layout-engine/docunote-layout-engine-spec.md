@@ -617,22 +617,29 @@ fun promote(
     require(eIndexInP >= 0)                                          // 내부 정합 방어 검증
 
     val staged: Document = try
-        // Step 1: char range 추출 + paragraph split
+        // Step 1: char range 추출 + paragraph split — 추출 범위를 [E.start, P.flow 끝) 으로
+        //   넓혀, 격상 대상 이후 형제(following)가 덮던 꼬리까지 함께 추출한다. split(페이지
+        //   나누기)의 "꼬리 + 그 꼬리를 덮던 자식 동반 이관" 모델(§8.3 Step 3)을 promote 에도
+        //   승계한 형태다. 넓힌 범위는 endCharInPara = 0 을 강제하므로 원래 E 의 end 경계에서는
+        //   split 이 일어나지 않는다 (end-side split 소멸 — §7.2 아래 서술).
+        val widenedFlowRange = FlowRange(E.flowRange.startParaIndex, E.flowRange.startCharInPara,
+            P.flow.paragraphs.size, 0)
         val (extractedParagraphs, paragraphsForP, splitInfo) =
-            extractCharRangeWithParagraphSplit(P.flow.paragraphs, E.flowRange)
+            extractCharRangeWithParagraphSplit(P.flow.paragraphs, widenedFlowRange)
         //   splitInfo: ParagraphSplitInfo(originalParagraphIds, splitMappings)
         //   경계 정렬 케이스에서는 ParagraphSplitInfo.empty()
 
-        // Step 2: following 자식 처리 — P 에 잔존 (promoted 로 이동하지 않음)
+        // Step 2: following 자식 전량을 promoted 기준 flowRange 로 번역해 동반 이관한다
+        //   (translateFollowingChildrenToPromoted). id / pageSettings 사본 / overlays 는 그대로
+        //   승계하고 flowRange 만 교체한다 — 부모에는 더 이상 following 자식이 남지 않는다.
         val followingChildren = P.ephemeralPageIds
             .subList(eIndexInP + 1, P.ephemeralPageIds.size)
             .map { childId -> document.pages.first { it.id == childId } as EphemeralPage }
-        val (parentRetainedFollowing, promotedChildren) =
-            partitionFollowingChildrenForPromotion(
-                followingChildren, E.flowRange, paragraphsForP, splitInfo)
-        //   현행 경로: parentRetainedFollowing = 전량, promotedChildren = 빈 list.
-        //   각 자식의 flowRange 는 새 P.paragraphs 인덱스 기준으로 재매핑
-        //   (mapFollowingPositionToNewParent).
+        val promotedChildren =
+            translateFollowingChildrenToPromoted(followingChildren, E.flowRange)
+        //   newParaIndex  = oldParaIndex - E.startParaIndex
+        //   newCharInPara = if oldParaIndex == E.startParaIndex then oldCharInPara - E.startCharInPara
+        //                   else oldCharInPara
 
         // Step 3: 새 PermanentPage 생성 (PageId 승계 — I-FP3)
         val promoted = PermanentPage(
@@ -640,9 +647,9 @@ fun promote(
             pageSettings = E.pageSettings.copy(),          // deep copy (I-FP4 snapshot)
             overlays = E.overlays + newOverlay,            // I-EP1 정합 (빈 list + new)
             flow = TextFlow(extractedParagraphs),
-            ephemeralPageIds = promotedChildren.map { it.id })
+            ephemeralPageIds = promotedChildren.map { it.id })   // seed — 최종 권위는 Step 7 (§7.3)
 
-        // Step 4: 부모 P 갱신 + preceding 자식 flowRange 재정렬
+        // Step 4: 부모 P 갱신 — preceding 자식만 잔존 + flowRange 재정렬
         val precedingChildIds = P.ephemeralPageIds.subList(0, eIndexInP)
         val recalibratedPreceding = precedingChildIds.map { childId ->
             val child = document.pages.first { it.id == childId } as EphemeralPage
@@ -654,12 +661,12 @@ fun promote(
             pageSettings = P.pageSettings,                  // 변경 없음 — 인스턴스 보존
             overlays = P.overlays,                          // 변경 없음 — 인스턴스 보존
             flow = TextFlow(paragraphsForP),
-            ephemeralPageIds = precedingChildIds + parentRetainedFollowing.map { it.id })
+            ephemeralPageIds = precedingChildIds)           // following 은 전량 promoted 로 이관됨
 
         // Step 5: staged Document.pages 재구성 (I-D4 — 부모 직후 자식 연속 배치)
-        //   [ … updatedP, recalibratedPreceding…, parentRetainedFollowing…,
-        //         promoted, promotedChildren…, … ]
-        //   원래 E / preceding / following 위치는 skip 하고 위 순서로 일괄 삽입.
+        //   [ … updatedP, recalibratedPreceding…, promoted, promotedChildren…, … ]
+        //   원래 E / preceding / following 위치는 skip 하고 위 순서로 일괄 삽입 — promoted 는
+        //   격상 전 E 가 있던 시각 슬롯 그대로에 놓인다.
         Document(document.id, stagedPages, document.metadata)
     catch (e: Exception)
         throw PromotionFailureException("Promotion failed at staged build: …", cause = e)
@@ -668,26 +675,17 @@ fun promote(
     // Step 6: staged Document 검증 (실패 시 PromotionFailureException)
     validatePromotionInvariants(staged, promotedPageId = E.id, parentPageId = P.id)
 
-    // Step 7: cascading reflow — promoted 만 대상
+    // Step 7: cascading reflow — promoted 만 대상 (§7.3)
     return applyTextFlowChange(staged, changedPermanentPageIds = setOf(E.id))
 ```
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote`.
 
-**following 자식이 부모에 잔존하는 이유** — 격상 대상 직후 자식들이 cover 하던 영역은 격상 후에도 **부모의 잔여 paragraph** 영역입니다. 이 자식들을 promoted 로 옮기면 부모의 잔여 paragraph 를 어떤 자식도 cover 하지 못해 자식 flowRange 합집합이 부모 흐름과 어긋납니다 (I-PP3 위반). 따라서 자식은 부모에 남고 flowRange 만 새 부모 paragraphs 인덱스 기준으로 재매핑됩니다. 재매핑 규칙 (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:mapFollowingPositionToNewParent`):
+**동반 이관과 슬롯 보존** — 격상 대상 직후 자식들(following)이 cover 하던 영역은 격상 후에도 부모가 아니라 **새 PermanentPage(promoted) 의 흐름**입니다. 추출 범위를 `[E.start, P.flow 끝)` 으로 넓히면 부모에는 격상 대상 이전(preceding)만 남고, 부모 흐름을 cover 하는 자식도 preceding 뿐이라 I-PP3(cover 합집합)이 그대로 성립합니다. following 자식들은 부모에 잔존하는 대신 promoted 로 함께 이동하며, 이 재귀속이 곧 시각 슬롯 보존의 근거입니다 — Step 5 의 배치 골격(`[…, updatedP, preceding…, promoted, promotedChildren…, …]`)이 무변경이므로 promoted 는 격상 전 `E` 가 있던 인덱스 그대로에 놓이고 (원 following 슬롯은 skip 되어 흡수됩니다), 이관된 following 자식들은 그 직후에 연속 배치됩니다. 결과적으로 `Document.pages` 전체의 상대 순서는 격상 전후로 바뀌지 않고, `Document.pages` 인덱스가 유일 권위인 시각 페이지 순서(화면 · PDF · 썸네일 · 페이지 번호 — [Overview §5.2](/Docs/Overview#52-ssot-지정))도 보존됩니다.
 
-| 원래 위치 | 새 위치 |
-|---|---|
-| `oldParaIndex < E.flowRange.startParaIndex` (추출 영역 앞) | 그대로 |
-| `endCharInPara > 0` 이고 자식 start 가 격상 대상의 end 와 일치 | split 로 잔존한 우측 조각의 시작 위치 (그 조각의 인덱스, char offset 0) |
-| `oldParaIndex >= tailStartIndex` (추출 영역 뒤) | `newIdx = oldParaIndex - tailStartIndex + startParaIndex + numSplitsRetained` |
+번역 산식은 following 자식의 `flowRange` 를 promoted 기준 상대 인덱스로 사상합니다 — `newParaIndex = oldParaIndex - E.startParaIndex`, `newCharInPara` 는 `oldParaIndex == E.startParaIndex` 인 문단에 한해 `oldCharInPara - E.startCharInPara` 로 char 원점을 보정하고 그 외에는 `oldCharInPara` 를 보존합니다. following 자식은 [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성)의 인접 연속 규약(I-PP4)으로 `oldParaIndex ≥ E.endParaIndex ≥ E.startParaIndex` 가 보장되어 산식의 정의역 안입니다. id · `pageSettings` 사본 · overlays 는 그대로 승계되고 `flowRange` 만 교체됩니다.
 
-표의 기호 정의 (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:mapFollowingPositionToNewParent` 지역 값):
-
-- `numSplitsRetained` — split 로 **부모에 잔존한** 조각 수. 단일 paragraph 안 char range 격상이면 `2` (좌·우 조각), 아니면 start 측 split 여부 + end 측 split 여부의 합 (0~2).
-- `tailStartIndex` — 추출 영역 뒤가 시작되는 원래 인덱스. 단일 paragraph split 이면 `startParaIndex + 1`, `endCharInPara > 0` 이면 `endParaIndex + 1`, 그 외에는 `endParaIndex`.
-
-이동 방향은 잔존 조각 수에 좌우됩니다 — 경계 정렬 격상에서는 추출된 paragraph 수만큼 **좌측**으로 밀리지만, 단일 paragraph 를 좌·우 두 조각으로 쪼개는 격상에서는 부모 paragraph 수가 순증 +1 이므로 `newIdx = oldParaIndex + 1` 로 **우측**으로 밀립니다. "항상 좌측 이동" 으로 읽으면 이 경우 인덱스가 어긋납니다.
+**Step 7 재유도가 최종 권위입니다 ([ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약))** — 위 번역값은 **Step 6 검증을 통과시키는 최소 정합 산출**일 뿐, 최종 문서의 following 자식 chain(존재 여부 · 개수 · flowRange)의 권위는 §7.3 이 규정하는 Step 7 재유도입니다. promoted 의 흐름이 자기 fit 영역에 전량 들어가면 이관된 seed 자식은 재유도 과정에서 자연 병합되어 문서에서 소멸합니다 — 콘텐츠는 promoted.flow 가 전량 보유하므로 데이터 유실이 아니라 "오버플로가 실제로 사라졌으면 자식이 불필요하다" 는 모델 정합 귀결입니다. 실 오버플로 시나리오(꼬리가 실제로 fit 을 초과)에서는 재유도 chain 이 비지 않고, id 는 `promoted.ephemeralPageIds`(= seed 순서)를 pool 로 순번 승계해 안정됩니다.
 
 **preceding 자식 flowRange 재정렬은 생략할 수 없습니다** — Step 1 의 split 으로 paragraph 인스턴스가 바뀐 영역에서는 격상 대상 직전 자식의 `endParaIndex` / `endCharInPara` 가 새 부모 paragraphs 기준으로 어긋납니다. `recalibrateChildFlowRange` (`app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:recalibrateChildFlowRange`) 가 end 측만 정규화하며 (자식의 `endCharInPara` 가 새 paragraph 의 텍스트 길이와 같으면 `(endParaIndex + 1, 0)` 으로 승격, 작으면 보존, 크면 보존한 채 Step 6 검증에 위임), start 측은 보존합니다.
 
@@ -695,13 +693,13 @@ fun promote(
 
 | Step | 내용 | 심볼 |
 |------|------|------|
-| 1 | char range 추출 + paragraph split | `extractCharRangeWithParagraphSplit` (셋째 반환 슬롯 = `ParagraphSplitInfo`) |
-| 2 | following 자식 잔존 판정 + flowRange 재매핑 | `partitionFollowingChildrenForPromotion` → `mapFollowingPositionToNewParent` |
+| 1 | char range 추출(넓힌 범위) + paragraph split | `extractCharRangeWithParagraphSplit` (셋째 반환 슬롯 = `ParagraphSplitInfo`) |
+| 2 | following 자식 전량 promoted 기준 번역·동반 이관 | `translateFollowingChildrenToPromoted` (internal) |
 | 3 | 새 PermanentPage 생성 (PageId 승계) | `promote` 본문 |
-| 4 | 부모 갱신 + preceding 자식 재정렬 | `recalibrateChildFlowRange` |
+| 4 | 부모 갱신(preceding 단독) + preceding 자식 재정렬 | `recalibrateChildFlowRange` |
 | 5 | staged `Document.pages` 재구성 | `promote` 본문 |
 | 6 | staged 검증 | `validatePromotionInvariants` |
-| 7 | cascading reflow | `applyTextFlowChange` |
+| 7 | cascading reflow (재유도 — 최종 권위) | `applyTextFlowChange` |
 
 `extractCharRangeWithParagraphSplit(paragraphs, flowRange)` 는 `Triple(extractedParagraphs, paragraphsForP, splitInfo)` 를 반환합니다.
 
@@ -710,9 +708,11 @@ fun promote(
 
 ### 7.3 격상 후 cascading reflow [계약]
 
-Step 7 은 `applyTextFlowChange(staged, setOf(E.id))` 를 호출합니다. PageId 가 승계되므로 (I-FP3) 이 인자는 새 PermanentPage 자신을 가리킵니다. 새 PermanentPage 가 자기 contentArea 와 paragraph 들을 검증하며, 필요 시 새 자식 EphemeralPage 를 생성합니다 (§4).
+Step 7 은 `applyTextFlowChange(staged, setOf(E.id))` 를 호출합니다. PageId 가 승계되므로 (I-FP3) 이 인자는 새 PermanentPage(promoted) 자신을 가리킵니다. `promoted` 는 Step 2 가 동반 이관한 following 자식들을 `ephemeralPageIds` seed 로 이미 보유한 채 reflow 됩니다 — §4 의 Auto-Creation 은 이 seed 를 순번 재사용 pool 로 삼아 자식 chain 을 **처음부터 재유도**합니다: `flowRange` 는 fit 계산으로 새로 산출되고, 재유도 chain 이 seed 개수 이하이면 id 는 [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성)의 pool 순번 승계로 안정되며, 최종 반영은 기존 자식 chain 을 재유도 결과로 **전량 교체**합니다.
 
-부모 `P` 는 reflow 대상에 포함되지 않습니다 — 격상으로 paragraph 수가 줄어들기만 하므로 자기 fit 영역 초과가 새로 발생하지 않습니다. cascading 은 새 PermanentPage 의 자식 chain 안에서만 발생하며 다른 PermanentPage 에 영향 0 입니다.
+**자연 병합**: `promoted.flow` 가 자기 fit 영역에 전부 들어가면(전량 fit) 재유도 chain 이 비고, 동반 이관된 seed 자식은 문서에서 소멸합니다. 콘텐츠는 `promoted.flow` 가 전량 보유하므로 데이터 유실이 아니라, "오버플로가 실제로 사라졌으면 자식이 불필요하다" 는 모델 정합 귀결입니다 — §7.2 의 staged 번역값은 이 재유도가 확정하는 최종 chain 의 **최소 정합 seed** 일 뿐 최종값이 아닙니다. 이 이분기(생존 / 자연 병합)를 산문이 아니라 리터럴 값으로 봉인하는 가드는 `LayoutEngineImplPromotedChildTranslationTest` / `LayoutEngineImplPromoteTest` 가 소유합니다.
+
+부모 `P` 는 reflow 대상에 포함되지 않습니다 — 격상으로 paragraph 수가 줄어들기만 하므로 자기 fit 영역 초과가 새로 발생하지 않습니다. §5 의 Auto-Disposal 도 발동하지 않습니다 — 부모 자식 chain(`precedingChildIds` 단독)은 Step 4 가 직접 산출하며 reflow 대상이 아니므로, 부모가 자식 0 개로 전이해도(전량 following 이관 시) Auto-Disposal 트리거를 거치지 않고 I-PP3 을 자명 통과합니다. cascading 은 `promoted` 의 자식 chain 안에서만 발생하며 다른 PermanentPage 에 영향 0 입니다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote` (Step 7), `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:applyTextFlowChange`.
 
@@ -881,6 +881,8 @@ fun split(
 `overlay.translatedY(deltaY)` 는 overlay 의 bounds 를 Y 방향으로 평행 이동한 새 인스턴스를 반환합니다 — overlay 의 자기 좌표 표현 방식 (Stroke 의 점 sequence / Image 의 bounds 등) 에 따라 element 별 translate 구현이 달라집니다. LayoutEngine 은 PageElement.translatedY 인터페이스만 호출.
 
 `P.lastChildOrSelfId()` 는 P 가 자식 EphemeralPage 가 있으면 마지막 자식의 PageId, 없으면 P.id 를 반환 — `Document.pages` 안에서 P' 가 삽입될 anchor 를 결정합니다.
+
+**§7.2 와의 대칭**: Step 3 의 "후반부(P') 로 이동하는 자식을 평행 이동시켜 동반 이관" 하는 모델은 격상(promote) §7.2 Step 2 가 승계한 선례입니다 — 두 알고리즘 모두 "경계 저편으로 넘어가는 콘텐츠는 그 콘텐츠를 cover 하던 자식과 함께 이관한다" 는 동일 원칙을 따릅니다. split 은 항상 paragraph 경계에서 절단되므로(§8.2) 순수 평행 이동(`- splitParaIndex`, char offset 보존)만으로 충분하지만, promote 는 char range 중간 절단(Case B)을 다루므로 §7.2 의 번역 산식이 char 원점 보정 항을 추가로 갖는다는 점이 유일한 차이입니다.
 
 ### 8.4 분할선 Y 좌표 산출 [목표 설계]
 
@@ -1692,6 +1694,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | `PageSizePreset`/`MarginPreset` 이 페이지 크기·여백의 **표시 라벨 파생**만 담당하고 도메인 `PageSettings` 에 preset 필드를 두지 않는 근거 — 프리셋 선택 의도는 Presentation 이 보유한다 |
 | [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §4.4 I-PP3 행이 "첫 자식 start = 부모 fit 경계" 를 전제로 하는 근거 — fit 경계 자체를 도메인 모델 필드로 승격하지 않고 이 알고리즘의 런타임 보장으로 남긴 결정 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.2 의 id pool 재사용 규칙(자식 인스턴스는 매번 신규 생성하되 id 값은 `P.ephemeralPageIds` 순번을 재사용)의 근거 — 축소는 pool 말미 id 소멸, 증가분만 신규 발급 |
+| [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | §7.2·§7.3 의 동반 이관 모델(추출 범위 확장 + following 자식 promoted 이관 + Step 7 재유도 권위)과 §7.2 표의 "동반 이관과 슬롯 보존" 서술의 근거 |
 
 ---
 
