@@ -1,9 +1,10 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParentPermanentPage
-import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -130,16 +131,21 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *                     이 자동 push 됩니다. default [DefaultUndoStack].
  * @property cursorPolicy Editor 의 동작 정책 — buffering window / cross-PermanentPage selection
  *                        허용 여부.
+ * @property logger stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (예:
+ *                  [executeAddOverlay] 의 폴백 사다리). default [NoOpLogger] — 기존 조립
+ *                  전량 무영향.
  *
  * @see EditorEngine
  * @see UndoStack
  * @see CursorPolicy
+ * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4</a>
  */
 class EditorEngineImpl(
     private val layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
-    private val cursorPolicy: CursorPolicy = CursorPolicy.default()
+    private val cursorPolicy: CursorPolicy = CursorPolicy.default(),
+    private val logger: Logger = NoOpLogger
 ) : EditorEngine {
 
     override fun execute(
@@ -205,7 +211,7 @@ class EditorEngineImpl(
                 executeExtendSelection(document, cursor, selection, command.target)
 
             is EditorCommand.InsertNewPageAfter ->
-                executeInsertNewPageAfter(document, command.anchorPageId)
+                executeInsertNewPageAfter(document, cursor, selection, command.anchorPageId)
             EditorCommand.InsertParagraphBreak ->
                 executeInsertParagraphBreak(document, cursor)
 
@@ -1572,13 +1578,29 @@ class EditorEngineImpl(
     /**
      * spec §5 — [targetPageId] 가 가리키는 [Page] 에 [newOverlay] 추가.
      *
-     * # 분기
+     * # targetPageId 는 명령 인자다 (cursor 와 독립)
      *
-     * 1. [targetPageId] 가 [PermanentPage] 를 가리키면 → [addOverlayToPermanentPage] 로
-     *    overlays 에 단순 append (격상 트리거 0).
-     * 2. [targetPageId] 가 [EphemeralPage] 를 가리키면 → [promoteEphemeralPageAndAddOverlay]
-     *    로 [LayoutEngine.promote] atomic 6-step transaction 호출 (격상 트리거 발동).
-     *    PageId 가 승계되어 cursor / selection 재매핑 불필요 (I-FP3).
+     * 손글씨 / 도형은 획이 떨어진 band 의 ownerPageId, 이미지는 커서 유래 targetPageId 를
+     * dispatch 시점에 이미 확정해 전달합니다 — [targetPageId] 가 문서 안에 유효하면 **재해석
+     * 없이 그대로** 사용합니다(band 는 명령 인자 권위 — cursor 재해석으로 대체하면 오히려 획
+     * 귀속이 어긋납니다).
+     *
+     * # 폴백 사다리 — targetPageId 가 dangling 인 경우만
+     *
+     * [targetPageId] 가 Document 안에 없으면(선행 다른 명령의 mutation 으로 소멸한 페이지를
+     * 가리키는 stale 인자) [resolveOverlayFallbackPage] 가 순서대로 시도합니다 —
+     * ① [cursor] 소유 [PermanentPage] → ② 문서의 첫 [PermanentPage] → ③ 폴백도 불가하면
+     * [ExecutionOutcome.NoOp]. 폴백 산출은 항상 [PermanentPage] 이므로 격상(promote) 부작용이
+     * 없습니다. 폴백이 발동하면 [logger] 로 관측을 남깁니다(무음 보존 — Snackbar 는 띄우지
+     * 않습니다. 이미지 삽입 실패 선례와 동일 정책).
+     *
+     * # 분기 (targetPage 확정 후)
+     *
+     * 1. [PermanentPage] 면 → [addOverlayToPermanentPage] 로 overlays 에 단순 append (격상
+     *    트리거 0).
+     * 2. [EphemeralPage] 면 → [promoteEphemeralPageAndAddOverlay] 로 [LayoutEngine.promote]
+     *    atomic 6-step transaction 호출 (격상 트리거 발동). PageId 가 승계되어 cursor /
+     *    selection 재매핑 불필요 (I-FP3).
      *
      * # 격상 실패 처리
      *
@@ -1586,9 +1608,10 @@ class EditorEngineImpl(
      * Document 를 무변동 상태로 보존 + [OverlayAddResult.PromotionFailed] outcome 으로 ViewModel
      * 에 보고. cursor / selection 도 무변동.
      *
-     * @param targetPageId overlay 추가 대상 [PageId].
+     * @param targetPageId overlay 추가 대상 [PageId] (명령 인자 — dangling 이면 폴백 사다리 발동).
      * @param newOverlay 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement 모두
      *                   동일 path).
+     * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
      */
     private fun executeAddOverlay(
         document: Document,
@@ -1597,7 +1620,16 @@ class EditorEngineImpl(
         targetPageId: PageId,
         newOverlay: PageElement
     ): EditorResult {
-        val targetPage: Page = document.requirePage(targetPageId)
+        val targetPage: Page = document.findPage(targetPageId)
+            ?: resolveOverlayFallbackPage(document, cursor, targetPageId)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "add-overlay-target-unresolvable(${targetPageId.raw})"
+                )
+            )
         return when (targetPage) {
             is PermanentPage -> addOverlayToPermanentPage(
                 document = document,
@@ -1614,6 +1646,41 @@ class EditorEngineImpl(
                 newOverlay = newOverlay
             )
         }
+    }
+
+    /**
+     * [executeAddOverlay] 의 폴백 사다리 — [staleId] 가 Document 안에 없을 때 대체
+     * [PermanentPage] 를 산출한다.
+     *
+     * # 사다리 (`relocateCursor` 미경유 — 이 순서 자체가 재해석 정책)
+     *
+     * 1. [cursor] 의 [Cursor.paragraphId] 소유 [PermanentPage] — [findOwningPermanentPage].
+     * 2. 위가 없으면 Document 의 첫 [PermanentPage] (이미지 삽입 targetPageId 결정 선례 승계).
+     * 3. 둘 다 없으면(Document 에 [PermanentPage] 가 전무) `null` — 호출부가 [ExecutionOutcome.NoOp]
+     *    으로 강등한다.
+     *
+     * 폴백이 발동하면(반환값이 non-null) [logger] 에 stale [staleId] 와 폴백 대상 [PageId] 를
+     * 남긴다 — 이 발동은 항상 이례 상태(선행 명령이 [staleId] 가 가리키던 페이지를 소멸시킨
+     * 결과)이므로 무음으로 흡수하지 않는다.
+     *
+     * @return 폴백 대상 [PermanentPage], 또는 Document 에 PermanentPage 가 전무하면 `null`.
+     */
+    private fun resolveOverlayFallbackPage(
+        document: Document,
+        cursor: Cursor,
+        staleId: PageId
+    ): PermanentPage? {
+        val byCursor = document.findOwningPermanentPage(cursor.paragraphId)?.first
+        val fallback = byCursor
+            ?: document.pages.filterIsInstance<PermanentPage>().firstOrNull()
+        if (fallback != null) {
+            logger.warning(
+                "EditorEngineImpl",
+                "AddOverlay target ${staleId.raw} dangling — fallback to " +
+                    "${fallback.id.raw} (byCursor=${byCursor != null})"
+            )
+        }
+        return fallback
     }
 
     /**
@@ -2059,9 +2126,12 @@ class EditorEngineImpl(
      *
      * # 알고리즘
      *
-     * 1. [anchorPageId] 의 [Page] 를 lookup. [PermanentPage] 인 경우 그 자신이 anchor owner,
-     *    [EphemeralPage] 인 경우 [com.starpiece.docunote.domain.document.findParentPermanentPage]
-     *    로 부모 [PermanentPage] resolve (orphan 인 경우 fail-loud).
+     * 1. [anchorPageId] 의 anchor owner [PermanentPage] 를
+     *    [com.starpiece.docunote.domain.document.findParentPermanentPage] 로 단일 조회 —
+     *    [anchorPageId] 가 [PermanentPage] 자신이면 그대로, [EphemeralPage] 면 그 부모.
+     *    [anchorPageId] 가 Document 에 없거나 orphan EphemeralPage 면 [ExecutionOutcome.NoOp]
+     *    으로 강등한다(무음 — 이 명령은 UI 미결선이라 사용자 가시 실패 통보 대상이 없고, anchor
+     *    는 명령 인자라 재해석 폴백이 의미론을 갖지 않는다).
      * 2. anchor owner 의 [com.starpiece.docunote.domain.document.model.PageSettings] 를 사본으로
      *    가져와 새 [PermanentPage] 의 PageSettings 로 사용 (spec §8.1.1).
      * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, 빈 runs).
@@ -2081,20 +2151,24 @@ class EditorEngineImpl(
      * 마지막 자식 EphemeralPage 의 직후 (자식이 0 개면 anchor owner 의 직후) 에 삽입되어야
      * 자식 EphemeralPage 들의 sequence 가 깨지지 않습니다 — [computeInsertIndexAfter] 가 그
      * 위치를 계산합니다.
+     *
+     * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
      */
     private fun executeInsertNewPageAfter(
         document: Document,
+        cursor: Cursor,
+        selection: Selection,
         anchorPageId: PageId
     ): EditorResult {
-        val anchorPage: Page = document.requirePage(anchorPageId)
-        val anchorOwnerPermanentPage: PermanentPage = when (anchorPage) {
-            is PermanentPage -> anchorPage
-            is EphemeralPage -> document.findParentPermanentPage(anchorPageId)
-                ?: error(
-                    "Orphan EphemeralPage ${anchorPageId.raw} — cannot insert new page after " +
-                        "(Editor spec v0.3 §8.1)"
+        val anchorOwnerPermanentPage: PermanentPage = document.findParentPermanentPage(anchorPageId)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "insert-new-page-anchor-unresolvable(${anchorPageId.raw})"
                 )
-        }
+            )
 
         val newFirstParagraph = Paragraph(
             id = ParagraphId.generate(),

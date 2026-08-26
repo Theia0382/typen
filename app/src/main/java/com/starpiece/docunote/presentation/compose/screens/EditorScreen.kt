@@ -255,8 +255,9 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (dpi 인자 — EditorCanvas
  *   본문 산출 SSoT 정합 — [DpiConstants.densityToDpi]([LocalDensity.current].density)). SAF launcher
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 를 등록하여 URI
- *   결과 시점에 [resolveTargetPageIdForOverlay] 위임 + [ImageViewModel.insertImage] dispatch
- *   결선한다. `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
+ *   결과 시점에 `cursor.pageId` 를 그대로 [ImageViewModel.insertImage] dispatch 인자로 전달한다
+ *   (삽입 위치 판정은 도메인 `AddOverlay` 폴백 사다리 소관 — presentation 은 URI 만 dispatch).
+ *   `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
  *   (image MIME filter wildcard) 로 직접 결선된다. `onImageStyleChanged` callback 은
  *   [resolveImageStyleTarget] 판정 기반 hub 다 — Image 선택 중이면
  *   `imageViewModel.updateSelectedImageStyle` (선택 element 의 style 교체, ReplaceOverlay
@@ -266,10 +267,10 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립하며,
  *   `panelImageStyle` 의 non-null 자체가 `InsertTab` 의 Image 테두리 섹션 전환 게이트다.
  *
- * - **이미지 삽입 targetPageId helper**:
- *   [resolveTargetPageIdForOverlay] helper 가 이미지 삽입 위치(cursor.pageId 우선 + 첫
- *   [PermanentPage] fallback)를 결정한다. 이미지는 SAF picker 삽입이라 손글씨·도형처럼 그려진
- *   band 가 없으므로 커서 page 기준이다 (도형·손글씨·eraser 는 그린 band 로 owner 각인).
+ * - **이미지 삽입 위치 판정**:
+ *   삽입 위치 판정은 도메인 `AddOverlay` 폴백 사다리 소관 — presentation 은 URI 만 dispatch한다.
+ *   이미지는 SAF picker 삽입이라 손글씨·도형처럼 그려진 band 가 없으므로 커서 page 기준이다
+ *   (도형·손글씨·eraser 는 그린 band 로 owner 각인).
  *
  * - **ContentResolver byte path**:
  *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
@@ -837,8 +838,11 @@ fun EditorScreen(
     //
     // [rememberLauncherForActivityResult] +
     //   [ActivityResultContracts.GetContent] 으로 SAF image picker 를 등록한다. URI 결과 시점에
-    //   [resolveTargetPageIdForOverlay] 위임 (cursor.pageId 우선 + 첫 PermanentPage fallback —
-    //   이미지는 그린 band 가 없어 커서 page 기준) + [ImageViewModel.insertImage] dispatch 결선한다.
+    //   `cursor.pageId` 를 그대로 [ImageViewModel.insertImage] dispatch 인자로 전달한다 —
+    //   삽입 위치 판정(cursor 소유 PermanentPage 우선 + 첫 PermanentPage 폴백 + 전무 시 NoOp)은
+    //   도메인 `AddOverlay` 폴백 사다리(`EditorEngineImpl.resolveOverlayFallbackPage`) 소관이다.
+    //   판정이 dispatch 시점(도메인)으로 이동해 picker 열림·복사 지연 동안의 추가 staleness 창도
+    //   자연 흡수한다.
     //
     // ## ContentResolver byte path
     // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
@@ -846,42 +850,27 @@ fun EditorScreen(
     // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
     // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule.kt:658 의
     // `androidContext().contentResolver` (EditorScreen 의 LocalContext.current 의존 0).
-    //
-    // ## targetPageId fallback 정합
-    // cursor.pageId 가 document.pages 안에 없으면 (이론상 불가) 첫 PermanentPage 로 fallback.
-    // 둘 다 실패 (모두 EphemeralPage 인 비정상 상태) 시 SAF launcher 의 URI 결과는 silent
-    // discard — Log.w 로 가시성 보강.
     // ============================================================================
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { contentUri ->
-            val targetPageId = resolveTargetPageIdForOverlay(document, cursor)
-            if (targetPageId != null) {
-                imageViewModel.insertImage(contentUri, targetPageId) { success ->
-                    if (BuildConfig.DEBUG) {
-                        if (success) {
-                            Log.d(
-                                "EditorScreen",
-                                "Image inserted: " +
-                                    "uri=$contentUri, targetPageId=${targetPageId.raw}"
-                            )
-                        } else {
-                            Log.d(
-                                "EditorScreen",
-                                "Image insert failed: " +
-                                    "uri=$contentUri, targetPageId=${targetPageId.raw}"
-                            )
-                        }
+            imageViewModel.insertImage(contentUri, cursor.pageId) { success ->
+                if (BuildConfig.DEBUG) {
+                    if (success) {
+                        Log.d(
+                            "EditorScreen",
+                            "Image inserted: " +
+                                "uri=$contentUri, targetPageId=${cursor.pageId.raw}"
+                        )
+                    } else {
+                        Log.d(
+                            "EditorScreen",
+                            "Image insert failed: " +
+                                "uri=$contentUri, targetPageId=${cursor.pageId.raw}"
+                        )
                     }
                 }
-            } else {
-                Log.w(
-                    "EditorScreen",
-                    "Image insert skipped — " +
-                        "no resolvable target PageId (cursor.pageId=${cursor.pageId.raw} " +
-                        "not found in document.pages, no PermanentPage fallback). uri=$contentUri"
-                )
             }
         }
     }
@@ -2115,57 +2104,6 @@ internal fun resolveCtrlShortcut(
         // no-op swallow — 조상 Box 가 소비하여 focus 자손 BasicTextField 에 도달 0 → 진짜 no-op.
         else -> CtrlShortcutAction.Consume
     }
-}
-
-// ====================================================================================
-// helper — Overlay targetPageId 해석
-// ====================================================================================
-
-/**
- * 이미지 삽입 시점의 targetPageId 를 결정한다.
- *
- * # 결정 정책 (cursor-first — 터치로 그려진 band 가 없는 삽입 경로)
- *
- * 이미지는 SAF picker 로 삽입되어 손글씨·도형처럼 터치가 떨어진 band(firstHit.pageId)를 갖지
- * 않는다. 따라서 삽입 위치는 편집 커서 page 를 기준으로 결정한다:
- *
- * 1. **cursor.pageId 우선**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
- * 2. **fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
- *    첫 [PermanentPage] 를 fallback 으로 사용 — silent failure 가시성 보강으로 [Log.w].
- * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
- *    불가) → `null` 반환. 호출자 (SAF launcher callback) 가 별도 [Log.w] + dispatch skip 처리.
- *
- * 도형·손글씨·eraser 는 그린 band(firstHit.pageId) 로 owner 를 각인하므로 본 helper 를 쓰지 않는다.
- *
- * Compose 호스팅 없이 이 3분기 결정 정책 자체를 단위 테스트로 봉인하기 위해 `internal` 이다
- * (`EditorScreenResolveTargetPageIdTest` — 같은 파일 선례 [editorOutcomeMessage] 승계).
- *
- * @param document 현재 [Document].
- * @param cursor 현재 [Cursor].
- * @return 이미지 삽입 targetPageId. 결정 불가 시 `null`.
- */
-internal fun resolveTargetPageIdForOverlay(
-    document: Document,
-    cursor: Cursor
-): PageId? {
-    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용.
-    val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
-    if (cursorPage != null) {
-        return cursorPage.id
-    }
-
-    // 2. fallback — 첫 PermanentPage. silent failure 가시성 보강.
-    val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
-    if (firstPermanent != null) {
-        Log.w(
-            "EditorScreen",
-            "resolveTargetPageIdForOverlay fallback to first " +
-                "PermanentPage (cursor.pageId=${cursor.pageId.raw} not found in document.pages). " +
-                "fallbackPageId=${firstPermanent.id.raw}"
-        )
-        return firstPermanent.id
-    }
-    return null
 }
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]

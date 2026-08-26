@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
@@ -10,6 +11,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +29,7 @@ import org.junit.Test
  *   - 새 PermanentPage 의 flow.paragraphs = [빈 paragraph 1 개].
  *   - cursor 가 새 paragraph 의 charOffset 0 으로 이동.
  *   - I-D4 (Document.pages 안 자식 EphemeralPage chain sequence 일관성) 정합 검증.
+ *   - anchorPageId 가 dangling(Document 에 없음) 이면 [ExecutionOutcome.NoOp] + document 무변동.
  *
  * - **§4.1 변형 InsertParagraphBreak** — Enter 키 시나리오. cursor 위치에서 paragraph 분할.
  *   - paragraph 중간 split (charOffset > 0 && charOffset < paragraphLength).
@@ -232,6 +235,31 @@ class EditorEngineImplPageBreakTest {
         assertTrue(result.selection.isCollapsed)
         assertEquals(result.cursor, result.selection.anchor)
         assertEquals(result.cursor, result.selection.focus)
+    }
+
+    @Test
+    fun `insertNewPageAfter with dangling anchorPageId should NoOp without mutating document`() {
+        val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
+        val cursor = Cursor(
+            pageId = scenario.parentPermanentPageId,
+            paragraphId = scenario.paragraphIds[0],
+            charOffset = 0
+        )
+        val selection = Selection.collapsed(cursor)
+        val danglingAnchorId = PageId.generate()
+
+        val result = engine.execute(
+            document = scenario.document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.InsertNewPageAfter(anchorPageId = danglingAnchorId)
+        )
+
+        assertTrue(result.outcome is ExecutionOutcome.NoOp)
+        assertSame("document must be the same instance (no mutation)", scenario.document, result.document)
+        assertSame(cursor, result.cursor)
+        assertSame(selection, result.selection)
+        assertEquals(0, stubLayoutEngine.applyTextFlowChangeCalls.size)
     }
 
     // =================================================================================
