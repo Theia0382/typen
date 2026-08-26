@@ -1364,11 +1364,11 @@ D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만�
 
 **그 범위의 텍스트는 영구 삭제됩니다** (Undo 로만 복원 가능) — `target.flowRange` 가 표시하던 콘텐츠는 owner flow 자체에서 제거되므로, EphemeralPage 를 pages 목록에서 빼는 것과 달리 되돌릴 방법이 명령 자체에는 없습니다.
 
-**결과 flow 비지 않음**: 자식 보유 페이지의 첫 자식 start 는 항상 `(0,0)` 초과이므로(Auto-Creation 전제), `target.flowRange.start` ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이 항상 잔존합니다.
+**결과 flow 비지 않음**: 자식 보유 페이지의 첫 자식 start 는 `(0,0)` 초과이므로(Auto-Creation 전제), `target.flowRange.start` ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이 항상 잔존합니다. 이 전제는 [LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 가 미지원 구성으로 규정한 **퇴화 구성**(contentArea 높이 < 첫 line 높이)에서는 성립하지 않습니다 — 그 구성에서는 부모 fit 이 빈 범위라 첫 자식 start 가 `(0,0)` 입니다.
 
 **선행 paragraph break 소비 (마지막 밴드 삭제)**: 삭제 범위가 paragraph 경계에서 시작하면(`startCharInPara == 0`) 범위 안의 break 는 뒤쪽 경계에서 소비되지만, 범위가 flow 끝까지 이어지면(`endParaIndex == paragraphs.size`) 소비할 뒤쪽 break 가 없습니다. 이때 순수 문자열 의미론대로 처리하면 **빈 잔여 paragraph 하나가 owner flow 말미에 남고**, 빈 paragraph 는 높이 있는 빈 줄 1 개로 레이아웃되므로 삭제 직전 정확히 포화 상태였던 owner 가 다시 넘쳐 Auto-Creation 이 EphemeralPage 를 즉시 재생성합니다 — 페이지 수가 줄지 않고, 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 지울 수 없는 페이지가 됩니다.
 
-따라서 이 조합(`endParaIndex == paragraphs.size` ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제 시작점을 **선행 paragraph 의 끝으로 정규화**해 선행 break 를 대신 소비합니다. 이때 head 잔여는 선행 paragraph 자신(내용 무변경, `ParagraphId` 보존)이고 접합점은 그 끝 offset 입니다. `startParaIndex == 0` 이면 결과 flow 가 비게 되므로 이 정규화를 적용하지 않습니다(위 "결과 flow 비지 않음" 상 유효 Document 에서는 도달하지 않는 방어 분기).
+따라서 이 조합(`endParaIndex == paragraphs.size` ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제 시작점을 **선행 paragraph 의 끝으로 정규화**해 선행 break 를 대신 소비합니다. 이때 head 잔여는 선행 paragraph 자신(내용 무변경, `ParagraphId` 보존)이고 접합점은 그 끝 offset 입니다. `startParaIndex == 0` 이면 결과 flow 가 비게 되므로 이 정규화를 적용하지 않습니다 — 위 "결과 flow 비지 않음" 전제가 성립하는 한 도달하지 않는 방어 분기입니다. 그 전제가 깨지는 퇴화 구성([LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — 미지원)에서는 이 분기로 폴백해 빈 잔여 paragraph 가 남고 Auto-Creation 이 EphemeralPage 를 재생성하므로 페이지 수가 줄지 않습니다. 그 구성에서 페이지 수를 줄이는 것은 본 명세의 계약 범위 밖입니다.
 
 #### 8.7.5 커서 정책
 

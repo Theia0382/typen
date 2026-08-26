@@ -342,6 +342,21 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRange` (실 시그니처는 `(page, contentArea)` 2인자이며 contentArea 를 호출 측에서 주입합니다). 산출 결과는 §12.3 의 boundary metric 캐시에 저장됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
 
+**알려진 한계 — 퇴화 구성 (미지원)**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서 위 산식은 첫 iteration 에서 `availableHeight <= 0` 또는 `lastFitLineIndex < 0` 분기로 진입해 `Pair(0, 0)` 을 반환합니다 — 부모 PermanentPage 의 fit 영역이 **빈 범위** 라는 뜻입니다. 정상 구성에서는 부모가 최소 한 줄을 표시하므로 이 반환값이 나오지 않습니다.
+
+퇴화 구성에서의 거동은 다음과 같습니다.
+
+| 항목 | 거동 |
+|---|---|
+| `computeFitRange` | `Pair(0, 0)` — 부모가 한 줄도 표시하지 못한다 |
+| 첫 자식 `EphemeralPage.flowRange.start` | `(0, 0)` — 첫 자식의 start 는 부모 fit 경계(§4.2 `pBoundaryEnd`)이므로, "자식을 보유한 PermanentPage 의 첫 자식 start 는 `(0, 0)` 초과" 라는 전제는 이 구성에서 성립하지 않는다 |
+| `hitTestText` (§11.1) | 부모·자식 어느 페이지에서도 슬라이스의 가시 line 이 0 이라 clamp 대상 캡처가 존재하지 않아 `null` — contentArea 안 탭이 커서를 만들지 못한다 |
+| 오버플로 해소 | 부모가 한 줄도 표시하지 못하므로 owner flow 에 한 줄 분량이라도 남아 있는 한 §4 의 자동 생성이 자식 chain 을 다시 산출한다 — 자식 밴드의 콘텐츠를 비우는 조작으로 페이지 수가 줄지 않는다 |
+
+이 구성은 UI 로 **도달 가능** 합니다 — 여백 편집의 상한이 100mm 이고 (`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MAX_MARGIN_EMU`) 폰트 크기 프리셋의 상한이 72pt 이므로 (`app/src/main/java/com/starpiece/docunote/domain/model/FontSizePresets.kt:FontSizePresets`), 예컨대 A5 세로 + 상하 여백 각 100mm + 72pt 조합이 `contentArea.height < 첫 line 높이` 를 만듭니다.
+
+**본 명세는 퇴화 구성을 미지원 구성으로 규정합니다.** LayoutEngine 은 이 구성에서 위 표의 거동 이상을 보장하지 않으며, `Pair(0, 0)` 의 정규화(산식 확장)도 여백·폰트 하한 강제(상류 차단)도 계약에 포함되지 않습니다. LayoutEngine 을 소비하는 측은 `computeFitRange` 가 `Pair(0, 0)` 을 반환할 수 있고 `hitTestText` 가 contentArea 안에서도 `null` 을 반환할 수 있다는 것을 전제해야 하며, 그 전제 위에서만 자기 알고리즘의 fail-safe 를 설계할 수 있습니다.
+
 ---
 
 ## 4. EphemeralPage 자동 생성 (Auto-Creation) [목표 설계]
@@ -1260,6 +1275,8 @@ fun hitTestText(
 `hitTestInLineLayout` 은 line 의 baselineOffset 을 기준으로 Y hit line 산출 후 line.segments 를 순회하면서 segment 의 누적 폭 안에 X 가 들어가는 segment 식별, 그 segment 안에서 `textMeasurement.breakText(...)` 로 charOffset 산출. non-null 반환이므로 clamp arm 의 재호출도 non-null 을 낳습니다.
 
 **clamp 의 적용 범위와 margin 정책**: clamp 는 `contentArea.contains` 검사를 통과한 이후에만 도달합니다 — margin 영역 탭은 그 검사에서 이미 걸러지므로 null 을 반환하는 기존 정책이 그대로 유지됩니다. 즉 clamp 는 **contentArea 전역**에 적용되며(빈 페이지의 유일 line 아래 포함, 텍스트 보유 paragraph 뒤 하단 여백 포함), margin(contentArea 밖)에는 적용되지 않습니다. `EphemeralPage` 의 clamp 결과도 그 슬라이스의 가시 line 범위 안으로 상한됩니다 — 슬라이스의 char range 로부터 산출한 가시 line 범위(`lineRangeStart..lineRangeEnd`)를 clamp 재호출에 그대로 전달하기 때문입니다(paragraph 슬라이스 경계만으로는 마지막 paragraph 가 중간에서 끊기는 일반 케이스를 상한하지 못합니다). 따라서 clamp 는 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상 동일한 결과를 내며 새 offset 의미론을 도입하지 않습니다.
+
+**캡처 부재 (퇴화 구성)**: 위 의사코드 말미의 `return null` — clamp 대상 캡처 자체가 없는 경로 — 은 슬라이스의 가시 line 이 0 일 때 도달합니다. 즉 `contentArea.height` 가 첫 line 높이보다 작은 **퇴화 구성** 이며, 이때는 부모 PermanentPage 의 fit 이 빈 범위이고 (§3.4 의 `Pair(0, 0)`) 자식 EphemeralPage 의 슬라이스도 표시할 line 을 갖지 못합니다. contentArea 안 탭이 `null` 을 반환하는 유일한 경우이며, 해당 구성은 §3.4 "알려진 한계 — 퇴화 구성 (미지원)" 이 규정하는 **미지원 구성** 입니다 — clamp 를 "가장 가까운 line 으로" 확장해 이 경로를 없애는 것은 본 명세의 계약에 포함되지 않습니다. 이 분기는 원리적 불가가 아니라 미지원 구성에서 실제로 도달하는 방어 분기입니다.
 
 ### 11.2 (PageId, PointEMU) → PageElement (overlays, zOrder 역순) [목표 설계]
 
