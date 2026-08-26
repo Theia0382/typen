@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
@@ -968,6 +969,9 @@ class EditorViewModel(
  _lastOutcome.value = result.outcome
  logPromotionFailureIfAny(result.outcome)
  logPromotionSuccessIfAny(result.outcome, previousDocument, result.document)
+ logStructuralFailureIfAny(result.outcome)
+ logPageCountChangeIfAny(previousDocument, result.document)
+ logMoveCursorCoordinateUnresolvableIfAny(result.outcome)
  // 모든 mutation / Undo / Redo / RollbackToSnapshot dispatch 결과의 UndoStack 변동을 반영.
  sampleUndoAvailability()
  }
@@ -1014,5 +1018,73 @@ class EditorViewModel(
  "AddOverlay promotion succeeded: promotedPageId=$promotedPageId, " +
  "slotBefore=$slotBefore, slotAfter=$slotAfter"
  )
+ }
+
+ /**
+ * 페이지 구조 명령([EditorCommand.MergeAdjacentPages] / [EditorCommand.SplitPageAtCursor] /
+ * [EditorCommand.DeletePage]) 의 atomic transaction 실패를 관측성 채록.
+ *
+ * [logPromotionFailureIfAny] 와 같은 [applyResult] 단일 착지점에서 호출되어 무손실 채록을
+ * 보장한다. [ExecutionOutcome.OverlayAdded] 안의 [OverlayAddResult.PromotionFailed] 는
+ * 그쪽이 이미 전담하므로 본 함수는 다루지 않는다 — [ExecutionOutcome.MergeFailed] /
+ * [ExecutionOutcome.SplitFailed] / [ExecutionOutcome.DeletePageFailed] 최상위 outcome 3종만
+ * 대상이다. invariant 위반이 원인인 경우 [invariantIdOrNull] 로 invariant ID 를 함께 남긴다.
+ */
+ private fun logStructuralFailureIfAny(outcome: ExecutionOutcome) {
+ val (label, cause) = when (outcome) {
+ is ExecutionOutcome.MergeFailed -> "MergeAdjacentPages" to outcome.cause
+ is ExecutionOutcome.SplitFailed -> "SplitPageAtCursor" to outcome.cause
+ is ExecutionOutcome.DeletePageFailed -> "DeletePage" to outcome.cause
+ else -> return
+ }
+ logger.error(
+ TAG,
+ "$label failed: invariantId=${cause.invariantIdOrNull ?: "non-invariant"}, " +
+ "message=${cause.message}",
+ cause
+ )
+ }
+
+ /**
+ * 페이지 구조(PermanentPage / EphemeralPage 구성) 전이를 효과 기반으로 관측성 채록.
+ *
+ * 발화 조건은 명령 종류가 아니라 **`(PermanentPage 수, EphemeralPage 수)` 튜플의 변화**다 —
+ * 총수([Document.pages] 크기) 비교로는 포화 anchor 병합처럼 PermanentPage −1 ∧
+ * EphemeralPage +1 로 총수가 불변인 경계에서 무채록이 되어 버리기 때문이다. 튜플 조건은 그
+ * 경계를 포함하면서, 타이핑으로 유발되는 EphemeralPage 자동 생성/소멸(Merge/Split/Delete
+ * dispatch 없이 [EditorCommand.InsertText] 만으로도 발생)까지 함께 잡아낸다 — 명령 기반
+ * 채록보다 관측 대상이 넓다.
+ *
+ * @param previousDocument [applyResult] 진입 시점 캡처 (result.document 로 덮어쓰기 전).
+ * @param resultDocument [EditorResult.document] — dispatch 직후 [Document].
+ */
+ private fun logPageCountChangeIfAny(previousDocument: Document, resultDocument: Document) {
+ val previousPermanent = previousDocument.pages.count { it is PermanentPage }
+ val previousEphemeral = previousDocument.pages.count { it is EphemeralPage }
+ val resultPermanent = resultDocument.pages.count { it is PermanentPage }
+ val resultEphemeral = resultDocument.pages.count { it is EphemeralPage }
+ if (previousPermanent == resultPermanent && previousEphemeral == resultEphemeral) return
+ logger.info(
+ TAG,
+ "Page structure changed: total ${previousDocument.pages.size} -> ${resultDocument.pages.size}, " +
+ "permanent $previousPermanent -> $resultPermanent, ephemeral $previousEphemeral -> $resultEphemeral"
+ )
+ }
+
+ /**
+ * [EditorCommand.MoveCursor]`(CursorTarget.Coordinate(..))` 의 target 이 hitTestText 로
+ * 매핑되지 않아 [ExecutionOutcome.NoOp] 로 귀결된 경우만 골라 관측성 채록.
+ *
+ * NoOp 전반을 채록 대상으로 넓히면 고빈도(빈 InsertText / 빈 UndoStack 등)로 노이즈가
+ * 커지므로, [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 정확히 일치하는 reason 한 갈래만
+ * 채록한다 — 같은 [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합
+ * (Up/Down 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어 다른 reason 문자열을 쓰고, 본
+ * 함수는 그 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지 않는 회귀를 logcat 만으로
+ * 판별하기 위한 채록이다.
+ */
+ private fun logMoveCursorCoordinateUnresolvableIfAny(outcome: ExecutionOutcome) {
+ val noOp = outcome as? ExecutionOutcome.NoOp ?: return
+ if (noOp.reason != MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) return
+ logger.info(TAG, "MoveCursor(Coordinate) unresolvable — tap landed outside resolvable content")
  }
 }

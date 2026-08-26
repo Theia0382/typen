@@ -41,7 +41,7 @@ import org.junit.Test
  * | A1 | hitTestText 성공 → Cursor 매핑 + Selection collapse | EditorResult 의 Cursor 정합 + selection.isCollapsed |
  * | A2 | hitTestText null (정합 — 빈 영역 hit) → NoOp + Document 보존 | NoOp outcome + Document referential identity |
  * | A3 | StubLayoutEngine 의 hitTestTextCalls 인자 정합 (pageId / pointPageLocal 정확 전달) | call recording 정합 |
- * | A4 | EditorResult.outcome 의 Success / NoOp 분기 정합 | ExecutionOutcome.Success vs NoOp("MoveCursor target unresolvable") |
+ * | A4 | EditorResult.outcome 의 Success / NoOp 분기 정합 | ExecutionOutcome.Success vs NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) |
  * | A5 | Document 무변동 + cursor 갱신 (referential identity) | result.document === input document |
  * | A6 | NotImplementedError throw 0 (R-CRIT 차단 해제 — Application 단) | StubLayoutEngine 정합 production 호출 흐름 무 throwable |
  * | A7 | active selection 도 Coordinate hit 시 collapsed 됨 | Selection.collapsed 의 anchor / focus = newCursor |
@@ -155,12 +155,15 @@ class EditorEngineImplCoordinateMoveCursorTest {
             )
         )
 
-        // A2.1 — outcome = NoOp ("MoveCursor target unresolvable" 메시지)
+        // A2.1 — outcome = NoOp (Coordinate 갈래 전용 reason — MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)
         assertTrue(
             "Outcome must be NoOp when hitTestText returns null",
             result.outcome is ExecutionOutcome.NoOp
         )
-        assertEquals("MoveCursor target unresolvable", (result.outcome as ExecutionOutcome.NoOp).reason)
+        assertEquals(
+            MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON,
+            (result.outcome as ExecutionOutcome.NoOp).reason
+        )
 
         // A2.2 — Cursor 보존 (이동 0)
         assertEquals(originalCursor, result.cursor)

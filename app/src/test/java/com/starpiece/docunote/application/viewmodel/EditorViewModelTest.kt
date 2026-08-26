@@ -29,10 +29,12 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.DeletePageFailureException
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -1583,6 +1585,269 @@ class EditorViewModelTest {
 
  verify(exactly = 0) { loggerMock.info(any(), any()) }
  assertEquals(outcome, vm.lastOutcome.value)
+ }
+
+ // ========================================
+ // T24 — 구조 명령 실패/전이 로깅 축 (Stage 8, D5=B)
+ // ========================================
+
+ /**
+ * [logStructuralFailureIfAny] — [ExecutionOutcome.MergeFailed] / [ExecutionOutcome.SplitFailed] /
+ * [ExecutionOutcome.DeletePageFailed] 3종 모두 invariantId 를 포함한 error 채록을 남긴다.
+ *
+ * [logPromotionFailureIfAny] 가 이미 다루는 [OverlayAddResult.PromotionFailed] 와는 별개
+ * 착지점([applyResult] 안 다른 함수)이므로 3종 모두 명시 실측한다 — 하나만 검증하면 나머지
+ * 두 arm 이 when 에서 빠지는 회귀를 놓친다.
+ */
+ @Test
+ fun `T24 로깅 — MergeFailed SplitFailed DeletePageFailed 3종 모두 invariantId 포함 error 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+
+ val mergeCause = MergeFailureException(
+ message = "merge aborted at stage 6",
+ cause = DomainInvariantViolation("merge staged validation rejected", "I-PP3")
+ )
+ val mergeCommand = EditorCommand.MergeAdjacentPages(PageId.generate(), PageId.generate())
+ every {
+ editorEngine.execute(any(), any(), any(), mergeCommand)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.MergeFailed(mergeCause)
+ )
+ vm.dispatch(mergeCommand)
+ verify(exactly = 1) { loggerMock.error(any(), match { "I-PP3" in it }, mergeCause) }
+
+ val splitCause = SplitFailureException(
+ message = "split aborted at boundary check",
+ cause = DomainInvariantViolation("split staged validation rejected", "I-PP4")
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.SplitPageAtCursor)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.SplitFailed(splitCause)
+ )
+ vm.dispatch(EditorCommand.SplitPageAtCursor)
+ verify(exactly = 1) { loggerMock.error(any(), match { "I-PP4" in it }, splitCause) }
+
+ val deleteCause = DeletePageFailureException(
+ message = "delete aborted — promotion failed",
+ cause = DomainInvariantViolation("delete staged validation rejected", "I-D7")
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.DeletePageFailed(deleteCause)
+ )
+ vm.dispatch(EditorCommand.DeletePage)
+ verify(exactly = 1) { loggerMock.error(any(), match { "I-D7" in it }, deleteCause) }
+ }
+
+ /**
+ * [logPageCountChangeIfAny] — permanent/ephemeral 분해 카운트가 변하면 info 채록에 before/after
+ * 총수 + 분해 카운트가 모두 담긴다.
+ */
+ @Test
+ fun `T24 로깅 — 페이지 구조(permanent ephemeral) 변화시 분해 카운트 info 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B")
+ val previousDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+ val resultDocument = Document(id = DocumentId.generate(), pages = listOf(pageA), metadata = null)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = previousDocument,
+ logger = loggerMock
+ )
+ val resultCursor = Cursor(pageA.id, pageA.flow.paragraphs.first().id, 0)
+ val command = EditorCommand.DeletePage
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = resultDocument,
+ cursor = resultCursor,
+ selection = Selection.collapsed(resultCursor),
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.info(
+ any(),
+ match {
+ "total 2 -> 1" in it && "permanent 2 -> 1" in it && "ephemeral 0 -> 0" in it
+ }
+ )
+ }
+ }
+
+ /**
+ * [logPageCountChangeIfAny] — permanent/ephemeral 분해 카운트가 둘 다 무변화면 채록 0.
+ *
+ * "변화 시 채록한다" 만으로는 "무변화면 채록 안 한다" 가 보장되지 않으므로(과잉 로깅 회귀)
+ * 별도 대칭 가드를 둔다.
+ */
+ @Test
+ fun `T24 로깅 — 페이지 구조 무변화시 미채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B")
+ val previousDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+ // 같은 permanent/ephemeral 구성(순서만 다름) — reorder 는 페이지 구성 변화가 아니다.
+ val resultDocument = Document(id = DocumentId.generate(), pages = listOf(pageB, pageA), metadata = null)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = previousDocument,
+ logger = loggerMock
+ )
+ val command = EditorCommand.InsertText("a")
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = resultDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 0) { loggerMock.info(any(), match { "Page structure changed" in it }) }
+ }
+
+ /**
+ * P8 튜플 조건 봉인 — 포화 anchor 병합처럼 PermanentPage −1 ∧ EphemeralPage +1 로 **총수가
+ * 불변**인 경계에서도 채록이 발화한다. 총수 비교 조건이었다면 이 경계에서 무채록이 되어
+ * R5 완화·M1 판정 근거가 무근거가 된다 — 그 회귀를 직접 봉인한다.
+ */
+ @Test
+ fun `T24 로깅 — Permanent -1 Ephemeral +1 총수 불변 케이스도 발화 (P8 튜플 조건)`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val ephemeralId = PageId.generate()
+ val pageA = buildPermanentPage("A")
+ val pageB = buildPermanentPage("B0", "B1", ephemeralPageIds = listOf(ephemeralId))
+ val previousDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+
+ val ephemeralPage = EphemeralPage(
+ id = ephemeralId,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+ )
+ val resultDocument = Document(id = DocumentId.generate(), pages = listOf(pageA, ephemeralPage), metadata = null)
+
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = previousDocument,
+ logger = loggerMock
+ )
+ val resultCursor = Cursor(pageA.id, pageA.flow.paragraphs.first().id, 0)
+ val command = EditorCommand.MergeAdjacentPages(pageA.id, pageB.id)
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = resultDocument,
+ cursor = resultCursor,
+ selection = Selection.collapsed(resultCursor),
+ outcome = ExecutionOutcome.Success
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.info(
+ any(),
+ match {
+ "total 2 -> 2" in it && "permanent 2 -> 1" in it && "ephemeral 0 -> 1" in it
+ }
+ )
+ }
+ }
+
+ // ========================================
+ // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록 (UDQ-3=A)
+ // ========================================
+
+ /**
+ * [logMoveCursorCoordinateUnresolvableIfAny] — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과
+ * 정확히 일치하는 [ExecutionOutcome.NoOp] 는 info 채록된다.
+ */
+ @Test
+ fun `T25 로깅 — MoveCursor Coordinate unresolvable NoOp 채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val command = EditorCommand.MoveCursor(
+ target = CursorTarget.Coordinate(pageId = initialCursor.pageId, pointPageLocal = PointEMU(0L, 0L))
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)
+ )
+
+ vm.dispatch(command)
+
+ verify(exactly = 1) {
+ loggerMock.info(any(), match { "MoveCursor(Coordinate) unresolvable" in it })
+ }
+ }
+
+ /**
+ * 판별력 가드 — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 다른 reason 의 NoOp(방향키
+ * 미지원 조합 / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다. 이 가드가 없으면 "NoOp 이면
+ * 무조건 채록" 으로 조기 판별이 무너져도 위 양성 테스트만으로는 드러나지 않는다 — UDQ-3=A 가
+ * "Coordinate 한 갈래만" 으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
+ */
+ @Test
+ fun `T25 로깅 — MoveCursor Direction 미지원 등 다른 reason NoOp 은 미채록`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val vm = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ logger = loggerMock
+ )
+ val otherReasons = listOf(
+ "MoveCursor target unresolvable",
+ "UndoStack empty",
+ "InsertText with empty text"
+ )
+
+ otherReasons.forEach { reason ->
+ val command = EditorCommand.MoveCursor(
+ target = CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line)
+ )
+ every {
+ editorEngine.execute(any(), any(), any(), command)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp(reason)
+ )
+ vm.dispatch(command)
+ }
+
+ verify(exactly = 0) { loggerMock.info(any(), match { "MoveCursor(Coordinate) unresolvable" in it }) }
  }
 
  // ========================================

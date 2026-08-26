@@ -141,6 +141,19 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * @see CursorPolicy
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4</a>
  */
+
+/**
+ * [EditorCommand.MoveCursor]`(CursorTarget.Coordinate(..))` 의 target 이 `LayoutEngine.hitTestText`
+ * 로 매핑되지 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
+ *
+ * [CursorTarget.Direction] 의 미지원 조합(Up/Down 등)도 같은 [executeMoveCursor] 경로에서
+ * `NoOp` 로 귀결되지만, 그 갈래는 방향키 조작마다 반복 발생할 수 있어 이 상수와는 다른(구별되는)
+ * reason 문자열을 사용한다 — 관측 계층(`EditorViewModel.applyResult`)이 Coordinate 갈래만
+ * 골라 채록하려면 두 갈래의 reason 이 달라야 하기 때문이다. 두 레이어(domain/application)가
+ * 각자 리터럴을 복제하지 않도록 이 상수를 단일 정의(SSoT)로 공유한다.
+ */
+const val MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON = "MoveCursor Coordinate target unresolvable"
+
 class EditorEngineImpl(
     private val layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
@@ -3258,7 +3271,13 @@ class EditorEngineImpl(
             document = document,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            outcome = ExecutionOutcome.NoOp("MoveCursor target unresolvable")
+            outcome = ExecutionOutcome.NoOp(
+                if (target is CursorTarget.Coordinate) {
+                    MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+                } else {
+                    "MoveCursor target unresolvable"
+                }
+            )
         )
         return EditorResult(
             document = document,

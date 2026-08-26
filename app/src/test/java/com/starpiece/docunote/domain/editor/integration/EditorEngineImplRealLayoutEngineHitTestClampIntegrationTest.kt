@@ -119,9 +119,9 @@ class EditorEngineImplRealLayoutEngineHitTestClampIntegrationTest {
      * `MockSingleLineBreaker` lineHeight=50,000 을 훨씬 초과)를 탭하는 `MoveCursor` dispatch.
      *
      * 수리 전에는 `LayoutEngineImpl.hitTestText` 가 null 을 반환해 `resolveCursorAtPoint` 도
-     * null → `ExecutionOutcome.NoOp("MoveCursor target unresolvable")` 로 귀결되고 cursor 가
-     * page1 에 그대로 남는다(RED). 뒤이은 `InsertText` 는 그래서 page1 에 착지한다 — page2
-     * 로는 결코 착지하지 못한다.
+     * null → `ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)` 로 귀결되고
+     * cursor 가 page1 에 그대로 남는다(RED). 뒤이은 `InsertText` 는 그래서 page1 에 착지한다 —
+     * page2 로는 결코 착지하지 못한다.
      *
      * Stage 3 Step 3-2 수리 후에는 Y 가 page2 의 마지막(유일한) 표시 line 으로 clamp 되어
      * `Success` + cursor 가 page2 의 그 paragraph 에 배치되고, 이어진 `InsertText` 가 page2

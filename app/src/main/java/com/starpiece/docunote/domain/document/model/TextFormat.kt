@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
  * - 밑줄 스타일 (단선, 이중선, 점선 등)
  *
  * @property fontFamily 폰트 패밀리 (Sans Serif, Serif, Monospace)
- * @property fontSize 폰트 크기 (Half-points 단위: 220 = 11pt)
+ * @property fontSize 폰트 크기 (Half-points 단위: 22 = 11pt)
  * @property bold 굵게 여부
  * @property italic 기울임 여부
  * @property underline 밑줄 여부

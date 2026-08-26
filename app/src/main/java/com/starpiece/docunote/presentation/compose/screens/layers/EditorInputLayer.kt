@@ -1397,6 +1397,7 @@ private suspend fun AwaitPointerEventScope.runTapPath(
                     dpi = dpi,
                     contentX = change.position.x,
                     contentY = change.position.y,
+                    pointerType = change.type,
                     onTapDispatched = onTapDispatched
                 )
                 change.consume()
@@ -1435,6 +1436,9 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  *   외부) 의 screen space (zoomed) 좌표를 본 함수가
  *   [inputCoordinateResolver.contentPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
  *   inverse transform 위임 (fresh read 정합).
+ * @param pointerType 호출부의 `PointerInputChange.type` — 실제 tap 을 발생시킨 포인터 종류
+ *   (Touch / Stylus / Eraser 등). debug 로그에만 소비되며 dispatch 되는 [EditorCommand.MoveCursor]
+ *   자체는 포인터 종류를 구분하지 않는다.
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
  */
 private fun dispatchTapAtContentPixel(
@@ -1447,6 +1451,7 @@ private fun dispatchTapAtContentPixel(
     dpi: Float,
     contentX: Float,
     contentY: Float,
+    pointerType: PointerType,
     onTapDispatched: () -> Unit
 ) {
     val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
@@ -1483,7 +1488,7 @@ private fun dispatchTapAtContentPixel(
     if (BuildConfig.DEBUG) {
         Log.d(
             TAG,
-            "MoveCursor dispatched: PointerType=Touch, pageId=${hit.pageId.raw}, " +
+            "MoveCursor dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
                 "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
         )
     }
@@ -1824,6 +1829,7 @@ private fun executeActions(
                     dpi = dpi,
                     contentX = change.position.x,
                     contentY = change.position.y,
+                    pointerType = change.type,
                     onTapDispatched = onTapDispatched
                 )
                 change.consume()
@@ -1841,6 +1847,7 @@ private fun executeActions(
                     dpi = dpi,
                     contentX = action.pos.x,
                     contentY = action.pos.y,
+                    pointerType = change.type,
                     onTapDispatched = onTapDispatched
                 )
                 change.consume()
