@@ -213,11 +213,21 @@ interface LayoutEngine {
     )
 
     /**
-     * 페이지 나누기 (Split) atomic transaction — spec v0.3 §8.3.
+     * 페이지 나누기 (Split) atomic transaction — layout-engine Spec §8.3.
      *
      * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
      * 회피를 위해 `error` throw (위 정책 #2).
      *
+     * @param document 입력 Document (불변, 외부 인스턴스 영향 0).
+     * @param permanentPageId 분할 대상 PermanentPage 의 PageId.
+     * @param splitParaIndex 분할 위치 paragraph 인덱스 (`P.flow.paragraphs` 안 0-based).
+     * @param splitOriginPageId cursor 가 표시되는 페이지 — 분할 대상 PermanentPage 자체이거나
+     *   그 자식 EphemeralPage (layout-engine Spec §8.1).
+     * @param cursorCharOffset cursor 의 paragraph 안 char offset — **경계 분할 정규형**: 값 0 은
+     *   anchor-origin 경계 분할(문단 시작 또는 끝)을 뜻하고, 그 외(> 0)는 anchor-origin
+     *   mid-paragraph 분할을 뜻한다(layout-engine Spec §8.1, §8.4). `splitOriginPageId` 가
+     *   자식 EphemeralPage(자식-origin)일 때는 이 정규형이 적용되지 않고 실 caret offset
+     *   그대로 전달된다 — overlay 분배 자체가 생략되므로 정규형 판별이 불요하다.
      * @throws SplitFailureException atomic transaction 실패 시 (override 본문 정합).
      * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
      */

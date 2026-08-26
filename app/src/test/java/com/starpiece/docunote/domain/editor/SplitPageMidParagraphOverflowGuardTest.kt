@@ -203,9 +203,12 @@ class SplitPageMidParagraphOverflowGuardTest {
     /**
      * G3-a 의 `"P4"`(길이 2) + `charOffset 1` 은 leftPart / rightPart 가 모두 길이 1 이라
      * `cursorCharOffset` 이 어느 쪽에 적용돼도 유효한 우연이다. 이 leg 는 길이 10 문단을
-     * `charOffset 8` 에서 쪼개 그 우연을 제거한다 — rightPart 는 길이 2 이므로 재산출 기준이
-     * rightPart 면 `cursorCharOffset = 8` 이 rightPart 범위를 넘어 분할선 Y 가 조용히
-     * 어긋난다(말단 clamp). leftPart 기준이면 8 == leftPart 길이로 정확히 말미를 가리킨다.
+     * `charOffset 8` 에서 쪼개 그 우연을 제거한다 — 재산출 기준이 rightPart 면
+     * `resolveCaretPosition(rightPart.id, 8)` 이 rightPart 를 **표시하는 페이지**를 기준으로
+     * 분할선을 산출하게 되는데, 그 표시 페이지는 anchor 가 아닌 페이지일 수 있어 분할선 Y 가
+     * anchor 좌표계와 어긋난다 — 실 RED 축은 표시 페이지 오판별이지, `cursorCharOffset` 이
+     * paragraph 길이 범위를 넘어 조용히 clamp 되는 문제가 아니다. leftPart 기준이면
+     * 8 == leftPart 길이로 정확히 말미를 가리켜 표시 페이지가 anchor 로 정확히 산출된다.
      */
     @Test
     fun `G3-c long paragraph split past the midpoint keeps the split line at the anchor line band`() {

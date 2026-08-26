@@ -39,7 +39,7 @@ import org.junit.Test
  * (LayoutEngine 통합 테스트 영역).
  *
  * @see EditorEngineImpl
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.4">Editor spec v0.4 §8.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §8.4</a>
  */
 class EditorEngineImplSplitPageTest {
 
@@ -192,6 +192,11 @@ class EditorEngineImplSplitPageTest {
      * permanentPageId 인자가 부모 PermanentPage 의 PageId 가 되어야 한다. splitOriginPageId 는
      * `resolveCaretPosition` 권위 산출값이어야 한다 — 본 leg 는 stub 이 그 산출값을 자식
      * EphemeralPage 로 각인해 "권위 재해석이 자식 페이지를 지목한다" 는 의도를 검증한다.
+     *
+     * 본 leg 의 fixture 는 `cursor.pageId` 와 `stubCaretPosition.pageId` 를 둘 다 자식
+     * EphemeralPage 로 두므로, `splitOriginPageId` 가 실제로 어느 소스에서 왔는지
+     * (`cursor.pageId` 그대로 전달 vs `resolveCaretPosition` 권위 산출)는 이 leg 만으로
+     * 판별하지 못한다 — 그 판별은 두 값이 갈리는 fixture 를 쓰는 S-10 전담이다.
      */
     @Test
     fun `splitPageAtCursor with EphemeralPage cursor should resolve to parent PermanentPage`() {

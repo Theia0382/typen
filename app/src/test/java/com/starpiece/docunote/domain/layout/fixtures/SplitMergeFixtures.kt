@@ -67,11 +67,11 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * | 카테고리 | 시나리오 수 | 시나리오 |
  * |---------|-----------|----------|
- * | Split happy | 9 | splitGeneral / splitWithChildrenAllInOriginal / splitWithChildrenAllInNew / splitWithChildrenSplit / splitWithOverlayAbove / splitWithOverlayBelow / splitWithOverlayCrossingCenterAbove / splitWithOverlayCrossingCenterBelow / splitFromChildEphemeral |
+ * | Split happy | 9 | splitGeneral / splitWithChildrenAllInOriginal / splitWithChildrenAllInNew / splitWithChildrenSplit / splitWithOverlayAbove / splitWithOverlayBelow / splitWithOverlayCrossingCenterAbove / splitWithOverlayCrossingCenterBelow / splitParentOriginWithChildEphemeralFlowRange |
  * | Split failure | 4 | splitNotFound / splitNotPermanentPage / splitTrivialHead / splitBoundaryViolation |
  * | Merge happy | 6 | mergeGeneral / mergeWithChildrenChain / mergeWithOverlay / mergeWithDifferentPageSettings / mergePreservesAnchorPageId / mergeRemovesMergedInstance |
  * | Merge failure | 4 | mergeAnchorNotFound / mergeNonAdjacent / mergeSamePageId / mergeAnchorIsEphemeral |
- * | 통합 ( 영역 한정) | 5 | splitThenMergeRoundTrip / mergeAutoCreationCascading / mergeAutoDisposalCascading / splitWithChildrenSplitWithOverlay / splitFromChildEphemeralFlowRange |
+ * | 통합 ( 영역 한정) | 5 | splitThenMergeRoundTrip / mergeAutoCreationCascading / mergeAutoDisposalCascading / splitWithChildrenSplitWithOverlay / splitParentOriginChildFlowRangeTranslation |
  *
  * **총 28 시나리오** —  / 2 자체 검증 (Split 20 + Merge 10) 과 중복 회피 (본 fixture 는
  * SplitMergeFixtures 활용 + 통합 시나리오 위주,  / 2 자체 검증과 분리).
@@ -659,12 +659,18 @@ internal object SplitMergeFixtures {
     }
 
     /**
-     * Split fixture #9 — splitOriginPageId 가 자식 EphemeralPage (cursor 가 자식 viewport 안).
+     * Split fixture #9 — splitOriginPageId = parent PermanentPage 인 자식 보유 국면
+     * (paragraph instance share — cursor 표시 영역이 parent 도 동등 cover 하는 실사용 경로).
      *
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"]
      * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanent 잔존 영역 (I-PP3 cover 보강)
      * - childOnNewSide : flowRange = (2, 0, 4, 0) — newPermanentPage 이동 영역
-     * - splitOriginPageId = childOnNewSide.id (cursor 가 자식 안에 위치 — Case B)
+     * - **splitOriginPageId = originalPermanentPage.id** (parent PermanentPage, current path)
+     *
+     * `splitOriginPageId` 가 자식 EphemeralPage 자신인 국면(cursor 가 자식 viewport 안에서
+     * 표시)의 실 증거는 이 fixture 가 아니라 [LayoutEngineImplSplitTest] L-1 leg 와
+     * `PromoteSplitMergeValidatorCrossCheckTest` 가 담당한다 — 자식-origin split 은 D2=A(overlay
+     * 분배 생략) 축이 실엔진 조립을 요구하기 때문이다(ADR-0033).
      *
      * # Split 결과 예상
      *
@@ -672,77 +678,14 @@ internal object SplitMergeFixtures {
      * - newPermanentPage.flow.paragraphs = ["P2", "P3"]
      * - childOnNewSide 가 newPermanentPage 측 (flowRange (0, 0, 2, 0))
      * - coverChild 가 originalPermanentPage 측 (flowRange (0, 0, 2, 0))
-     */
-    fun splitFromChildEphemeral(): SplitTestCase {
-        val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val coverChildId = PageId.generate()
-        val childOnNewSideId = PageId.generate()
-        val originalPermanentPage = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flow = TextFlow(paragraphs),
-            ephemeralPageIds = listOf(coverChildId, childOnNewSideId)
-        )
-        val coverChild = EphemeralPage(
-            id = coverChildId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 2, 0)
-        )
-        val childOnNewSide = EphemeralPage(
-            id = childOnNewSideId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(2, 0, 4, 0)
-        )
-        val document = Document(
-            id = DocumentId.generate(),
-            pages = listOf(originalPermanentPage, coverChild, childOnNewSide),
-            metadata = null
-        )
-        return SplitTestCase(
-            description = "splitFromChildEphemeral — splitOriginPageId = child EphemeralPage (Case B, I-PP3 정합)",
-            document = document,
-            permanentPageId = originalPermanentPage.id,
-            splitParaIndex = 2,
-            splitOriginPageId = childOnNewSideId,
-            cursorCharOffset = 0,
-            expectedOriginalParagraphs = paragraphs.subList(0, 2).map { it.id },
-            expectedNewParagraphs = paragraphs.subList(2, 4).map { it.id },
-            expectedOriginalChildIds = listOf(coverChildId),
-            expectedNewChildIds = listOf(childOnNewSideId),
-            expectedOriginalOverlayIds = emptyList(),
-            expectedNewOverlayIds = emptyList(),
-            expectedNewOverlayDeltaY = 0
-        )
-    }
-
-    /**
-     * Split fixture #9 변형 — paragraph instance share 시나리오.
-     *
-     * 자식 EphemeralPage 가 parent.flow.paragraphs 의 인스턴스를 viewport share 로 cover 할 때,
-     * cursor 표시 영역은 parent PermanentPage 도 동등 cover 한다 → splitOriginPageId = parent.id.
-     *
-     * # 본 fixture 차이점 (vs [splitFromChildEphemeral])
-     *
-     * - **splitOriginPageId = originalPermanentPage.id** (parent PermanentPage, current path)
-     * - 나머지 구조 ([originalPermanentPage] + coverChild + childOnNewSide / paragraphs / flowRange)
-     *   는 동일
-     *
-     * # Split 결과 예상 (largePageSettings)
-     *
-     * - originalPermanentPage.flow.paragraphs = ["P0", "P1"]
-     * - newPermanentPage.flow.paragraphs = ["P2", "P3"]
      * - cascading reflow largePageSettings 환경: 모든 paragraph fit → autoCreate 자식 chain 없음
      *   → newPermanentPage.ephemeralPageIds.isEmpty
      *
      * # 사용 site
      *
      * - [com.starpiece.docunote.domain.layout.LayoutEngineSplitTest] Happy #9
-     *   (splitFromChildEphemeral handles Case B)
      */
-    fun splitFromChildEphemeralWithSharedParagraphs(): SplitTestCase {
+    fun splitParentOriginWithChildEphemeralFlowRange(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
         val coverChildId = PageId.generate()
         val childOnNewSideId = PageId.generate()
@@ -771,7 +714,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitFromChildEphemeralWithSharedParagraphs — splitOriginPageId = parent (paragraph instance share 정합)",
+            description = "splitParentOriginWithChildEphemeralFlowRange — splitOriginPageId = parent (paragraph instance share 정합)",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -1612,11 +1555,11 @@ internal object SplitMergeFixtures {
      *
      * # 본 fixture 영역
      *
-     * [splitFromChildEphemeralWithSharedParagraphs] alias — Step 1
+     * [splitParentOriginWithChildEphemeralFlowRange] alias — Step 1
      * [LayoutEngineImpl.queryCursorPageLocalPosition] pageId match 통과 영역 + child flowRange
      * 평행 이동 검증 영역 통합.
      */
-    fun splitFromChildEphemeralFlowRange(): SplitTestCase = splitFromChildEphemeralWithSharedParagraphs()
+    fun splitParentOriginChildFlowRangeTranslation(): SplitTestCase = splitParentOriginWithChildEphemeralFlowRange()
 }
 
 /**

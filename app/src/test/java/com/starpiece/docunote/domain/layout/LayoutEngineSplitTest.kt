@@ -37,7 +37,7 @@ import org.junit.Test
  * | 6 | splitWithOverlayBelow | bounds.top >= splitLineY → newPermanentPage 이동 (translatedY) |
  * | 7 | splitWithOverlayCrossingCenterAbove | 분할선 교차 + centerY < splitLineY → originalPermanentPage 잔존 (D3) |
  * | 8 | splitWithOverlayCrossingCenterBelow | 분할선 교차 + centerY >= splitLineY → newPermanentPage 이동 (D3) |
- * | 9 | splitFromChildEphemeral | splitOriginPageId = child (Case B) 분기 |
+ * | 9 | splitParentOriginWithChildEphemeralFlowRange | splitOriginPageId = parent, 자식 보유 국면 (paragraph instance share) — 자식-origin(splitOriginPageId = child) 자체의 실증거는 L-1 · CrossCheck leg |
  *
  * ## Failure 시나리오 (4 fixture × throw 검증)
  *
@@ -54,7 +54,7 @@ import org.junit.Test
  * | # | Fixture | 검증 |
  * |---|---------|------|
  * | I1 | splitWithChildrenSplitWithOverlay | child + overlay 동시 분배 (단일 split 호출 결과 정합) |
- * | I2 | splitFromChildEphemeralFlowRange | child flowRange 평행 이동 + Case B path 검증 |
+ * | I2 | splitParentOriginChildFlowRangeTranslation | splitOriginPageId = parent 국면의 child flowRange 평행 이동 검증 |
  *
  * ## 보강 시나리오 ( 자체 검증과 중복 회피)
  *
@@ -264,26 +264,27 @@ class LayoutEngineSplitTest {
     }
 
     // =============================================================
-    // Happy #9 — splitFromChildEphemeral (Case B path — splitOriginPageId = child)
+    // Happy #9 — splitParentOriginWithChildEphemeralFlowRange (splitOriginPageId = parent, 자식 보유)
     // =============================================================
 
-    // splitFromChildEphemeralWithSharedParagraphs fixture 사용 — `splitOriginPageId = parent.id`
+    // splitParentOriginWithChildEphemeralFlowRange fixture 사용 — `splitOriginPageId = parent.id`
     //   (paragraph instance share). caret.pageId = parent.id 와 queryCursorPageLocalPosition 의
-    //   pageId match 가 통과 → Step 1 통과.
+    //   pageId match 가 통과 → Step 1 통과. splitOriginPageId 가 자식 EphemeralPage 자신인
+    //   국면(자식-origin)의 실증거는 L-1 · CrossCheck leg.
     @Test
-    fun `Happy 9 - splitFromChildEphemeral handles Case B (splitOriginPageId = child EphemeralPage)`() {
-        val testCase = SplitMergeFixtures.splitFromChildEphemeralWithSharedParagraphs()
+    fun `Happy 9 - splitParentOriginWithChildEphemeralFlowRange handles parent-origin split on a page with children`() {
+        val testCase = SplitMergeFixtures.splitParentOriginWithChildEphemeralFlowRange()
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-        // paragraph 분배 정합 — Case B path 도 동일 결과 (splitParaIndex 기준)
+        // paragraph 분배 정합 — 자식 보유 국면도 동일 결과 (splitParaIndex 기준)
         assertThat(originalPermanentPage.flow.paragraphs.map { it.id })
             .containsExactlyElementsIn(testCase.expectedOriginalParagraphs).inOrder()
         assertThat(newPermanentPage.flow.paragraphs.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewParagraphs).inOrder()
 
         // cascading reflow largePageSettings 환경 자식 chain 전체 해제.
-        //   Case B path 자체의 paragraph 분배는 위에서 검증 — child 영역은 별도 시나리오.
+        //   paragraph 분배는 위에서 검증 — 자식-origin 자체의 좌표계 축은 별도 시나리오(L-1).
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
     }
 
@@ -358,8 +359,8 @@ class LayoutEngineSplitTest {
     }
 
     @Test
-    fun `Integration 2 - splitFromChildEphemeralFlowRange translates child flowRange (Case B)`() {
-        val testCase = SplitMergeFixtures.splitFromChildEphemeralFlowRange()
+    fun `Integration 2 - splitParentOriginChildFlowRangeTranslation translates child flowRange (parent-origin)`() {
+        val testCase = SplitMergeFixtures.splitParentOriginChildFlowRangeTranslation()
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 

@@ -29,7 +29,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 
 /**
- * Editor v0.3 spec §4 ~ §10 알고리즘의 표준 구현체.
+ * Editor Spec §4 ~ §10 알고리즘의 표준 구현체.
  *
  * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
@@ -99,7 +99,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * cursor 가 owner PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태에서 Backspace 는
  * [BackspaceImpact.NoOp] 으로 결정되며 Document 무변동 + [ExecutionOutcome.BackspaceNoOp]
  * 으로 ViewModel 에 보고. cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만
- * 허용 (Editor spec v0.3 §4.2.5).
+ * 허용 (Editor Spec §4.2.5).
  *
  * # AC4 — identifier-based lookup
  *
@@ -139,7 +139,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * @see UndoStack
  * @see CursorPolicy
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §4</a>
  */
 class EditorEngineImpl(
     private val layoutEngine: LayoutEngine,
@@ -270,7 +270,7 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        // Editor spec v0.6 §10 — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입한다.
+        // Editor Spec §10 — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입한다.
         // currentSnapshot 을 RedoStack 에 push 하여 Undo↔Redo round-trip forward semantics 를 보장한다.
         val currentSnapshot = DocumentSnapshot(
             document = currentDocument,
@@ -313,7 +313,7 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        // Editor spec v0.6 §10 — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입한다.
+        // Editor Spec §10 — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입한다.
         // currentSnapshot 을 UndoStack 에 push 하여 Undo↔Redo round-trip backward semantics 를 보장한다.
         val currentSnapshot = DocumentSnapshot(
             document = currentDocument,
@@ -1254,7 +1254,7 @@ class EditorEngineImpl(
         // §6.3 — cross-PermanentPage selection 차단.
         if (!cursorPolicy.crossPermanentSelectionAllowed && !selection.isWithinSinglePermanentPage(document)) {
             throw IllegalArgumentException(
-                "Cross-PermanentPage selection is not allowed for ApplyTextFormat (Editor spec v0.3 §6.3)"
+                "Cross-PermanentPage selection is not allowed for ApplyTextFormat (Editor Spec §6.3)"
             )
         }
 
@@ -1437,7 +1437,7 @@ class EditorEngineImpl(
             !selection.isWithinSinglePermanentPage(document)
         ) {
             throw IllegalArgumentException(
-                "Cross-PermanentPage selection is not allowed for ApplyParagraphFormat (Editor spec v0.3 §6.3)"
+                "Cross-PermanentPage selection is not allowed for ApplyParagraphFormat (Editor Spec §6.3)"
             )
         }
 
@@ -1487,11 +1487,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // Editor v0.5 spec §11.1 / §4.x ApplyPageSettings
+    // Editor Spec §11.1 / §4.x ApplyPageSettings
     // =================================================================================
 
     /**
-     * Editor v0.5 spec §11.1 — [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
+     * Editor Spec §11.1 — [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
      * reflow.
      *
      * # 알고리즘
@@ -1684,15 +1684,15 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec v0.6 §5.4 — [EditorCommand.RemoveOverlay] 본문 구체화.
+     * Editor Spec §5.4 — [EditorCommand.RemoveOverlay] 본문 구체화.
      *
      * # 정책 — 격상 트리거 0 ([executeAddOverlay] 비대칭)
      *
      * [executeAddOverlay] 와 비대칭적으로 본 helper 는 EphemeralPage → PermanentPage 격상
-     * 트리거를 갖지 않습니다 (Editor spec v0.6 §5.4). 제거는 단일 effect 이며 PermanentPage
+     * 트리거를 갖지 않습니다 (Editor Spec §5.4). 제거는 단일 effect 이며 PermanentPage
      * 단방향 모델에서 자연 정합입니다.
      *
-     * # 처리 path (Editor spec v0.6 §5.4 의사코드 정합)
+     * # 처리 path (Editor Spec §5.4 의사코드 정합)
      *
      * 1. [Document.findPage] 로 [targetPageId] 의 Page 검색 — 미발견 시 [ExecutionOutcome.NoOp]
      *    + Document 무변동.
@@ -1721,7 +1721,7 @@ class EditorEngineImpl(
      * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
      *
      * @see EditorCommand.RemoveOverlay
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §5.4</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §5.4</a>
      */
     private fun executeRemoveOverlay(
         document: Document,
@@ -1800,15 +1800,15 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec v0.11 §5.5 — [EditorCommand.ReplaceOverlay] 본문 구체화.
+     * Editor Spec §5.5 — [EditorCommand.ReplaceOverlay] 본문 구체화.
      *
      * # 정책 — 격상 트리거 0 ([executeRemoveOverlay] 대칭)
      *
      * [executeRemoveOverlay] 와 대칭적으로 본 helper 는 EphemeralPage → PermanentPage 격상
-     * 트리거를 갖지 않습니다 (Editor spec v0.11 §5.5). 기존 overlay 의 속성 변경이며 PermanentPage
+     * 트리거를 갖지 않습니다 (Editor Spec §5.5). 기존 overlay 의 속성 변경이며 PermanentPage
      * 단방향 모델에서 자연 정합입니다.
      *
-     * # 처리 path (Editor spec v0.11 §5.5 의사코드 정합)
+     * # 처리 path (Editor Spec §5.5 의사코드 정합)
      *
      * 1. [Document.findPage] 로 [targetPageId] 의 Page 검색 — 미발견 시 [ExecutionOutcome.NoOp]
      *    + Document 무변동.
@@ -1835,7 +1835,7 @@ class EditorEngineImpl(
      *   재검증이 불필요합니다.
      *
      * @see EditorCommand.ReplaceOverlay
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.13">Editor spec v0.13 §5.5</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §5.5</a>
      */
     private fun executeReplaceOverlay(
         document: Document,
@@ -2234,7 +2234,7 @@ class EditorEngineImpl(
         val anchorIndex = document.pages.indexOfFirst { it.id == anchorOwnerPermanentPage.id }
         require(anchorIndex >= 0) {
             "anchorOwnerPermanentPage ${anchorOwnerPermanentPage.id.raw} not found in Document " +
-                "(Editor spec v0.3 §8.1)"
+                "(Editor Spec §8.1)"
         }
         return anchorIndex + 1 + anchorOwnerPermanentPage.ephemeralPageIds.size
     }
@@ -2279,7 +2279,7 @@ class EditorEngineImpl(
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
             ?: error(
                 "Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage " +
-                    "(Editor spec v0.3 §4.1 변형)"
+                    "(Editor Spec §4.1 변형)"
             )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
@@ -2602,7 +2602,7 @@ class EditorEngineImpl(
         val firstParagraphInNewPermanent = newPermanentPage.flow.paragraphs.firstOrNull()
             ?: error(
                 "New PermanentPage ${newPermanentPage.id.raw} after split has empty " +
-                    "flow.paragraphs (Editor spec v0.4 §8.4.1 step 4)"
+                    "flow.paragraphs (Editor Spec §8.4.1 step 4)"
             )
         val newCursor = Cursor(
             pageId = newPermanentPage.id,
@@ -2647,7 +2647,7 @@ class EditorEngineImpl(
         val anchorIndex = document.pages.indexOfFirst { it.id == originalPermanentPageId }
         check(anchorIndex >= 0) {
             "Anchor PermanentPage ${originalPermanentPageId.raw} not found after split " +
-                "(Editor spec v0.4 §8.4.2)"
+                "(Editor Spec §8.4.2)"
         }
         for (index in (anchorIndex + 1) until document.pages.size) {
             val candidate = document.pages[index]
@@ -2657,7 +2657,7 @@ class EditorEngineImpl(
         }
         error(
             "New PermanentPage not found after anchor ${originalPermanentPageId.raw} in split " +
-                "result (Editor spec v0.4 §8.4.2)"
+                "result (Editor Spec §8.4.2)"
         )
     }
 
@@ -3321,7 +3321,7 @@ class EditorEngineImpl(
             charOffset = previousCursor.charOffset
         ) ?: error(
             "Paragraph ${previousCursor.paragraphId.raw} removed from document; " +
-                "cursor relocation policy required (Editor spec v0.3 §6.1)"
+                "cursor relocation policy required (Editor Spec §6.1)"
         )
         return previousCursor.copy(pageId = caretPosition.pageId)
     }
@@ -3360,7 +3360,7 @@ class EditorEngineImpl(
         val anchorOwnerLookup = document.findOwningPermanentPage(anchor.paragraphId)
             ?: error(
                 "Anchor paragraph ${anchor.paragraphId.raw} not mapped to any PermanentPage " +
-                    "(Editor spec v0.3 §6.3 clamp policy)"
+                    "(Editor Spec §6.3 clamp policy)"
             )
         val anchorOwnerPermanentPage = anchorOwnerLookup.first
         val focusOwner = document.findOwningPermanentPage(tentativeFocus.paragraphId)?.first
