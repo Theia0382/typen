@@ -936,6 +936,18 @@ fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPa
 
 `findOwningPermanentPage` 는 cursor 의 영향 범위 결정 / paragraph 변경 시 owner page 식별에 사용됩니다 (§4 의 모든 명령에서 호출).
 
+페이지 관리 액션(§8.5 / §8.7)이 소비하는 술어·조회도 같은 top-level extension SSoT 에 둡니다 — 술어 리터럴이 application/presentation 레이어로 복제되지 않도록 정의를 도메인 단일 지점에 고정하기 위함입니다.
+
+```kotlin
+// domain/document/DocumentLookups.kt — 페이지 관리 액션용 (계속)
+fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage?
+//  pages 순서에서 대상 앞의 마지막 PermanentPage — §8.5 병합 anchor 조회
+fun Document.canDeletePage(): Boolean
+//  = pages.size > 1 — §8.7.2 마지막 페이지 가드의 술어 정의
+fun Document.isPageContentEmpty(pageId: PageId): Boolean
+//  삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays) 유무 — §8.7.7 확인 게이트의 술어 정의
+```
+
 ### 7.3 Document immutable copy 정책
 
 Document 자체는 매 변경마다 새 인스턴스로 표현됩니다 (Kotlin `data class` copy 패턴 — 깊은 구조적 동치 + 변경된 부분 트리만 새 인스턴스).
@@ -1170,7 +1182,7 @@ selection 이 활성 상태였다면 분할 후 selection 은 해제됩니다 (c
 
 사용자 의도: 인접한 두 PermanentPage 의 텍스트 흐름을 하나로 결합.
 
-트리거: 명시 사용자 액션 (INSERT 탭 "페이지 병합" 버튼 — 기존 "페이지 나누기" 버튼 아래). Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
+트리거: 명시 사용자 액션 (INSERT 탭 "페이지 병합" 버튼 — "페이지 나누기" · "새 페이지 삽입" 에 이어지는 같은 페이지 섹션). Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
 
 **대상 해상 = owner 정규화**: 병합의 대상은 커서가 속한 **owner PermanentPage** 다 (`Document.findOwningPermanentPage(cursor.paragraphId)` 로 해상 — 커서가 그 owner 의 EphemeralPage 밴드 안에 있어도 owner 기준). 이는 병합이 "PermanentPage 와 PermanentPage 를 합친다"는 명령 자체의 정의(§8.5.1 의 `anchorPermanentPageId`/`mergedPermanentPageId` 는 항상 PermanentPage)의 직접 귀결이며, ephemeral 밴드 사이의 병합은 무의미(자동 flow)합니다.
 
@@ -1323,7 +1335,7 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 #### 8.7.2 마지막 페이지 가드 (D1(d))
 
-`Document.canDeletePage()` (= `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard (D1(d))")` 로 종료합니다. 이 술어의 정의는 `DocumentLookups.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
+`Document.canDeletePage()` (`DocumentLookups.kt`, = `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard (D1(d))")` 로 종료합니다. 이 술어의 정의는 `DocumentLookups.kt` 의 `Document.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
 
 #### 8.7.3 경로 1 — 대상이 PermanentPage (D1(b) + 무자식 케이스)
 
@@ -1354,13 +1366,17 @@ D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만�
 
 **결과 flow 비지 않음**: 자식 보유 페이지의 첫 자식 start 는 항상 `(0,0)` 초과이므로(Auto-Creation 전제), `target.flowRange.start` ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이 항상 잔존합니다.
 
+**선행 paragraph break 소비 (마지막 밴드 삭제)**: 삭제 범위가 paragraph 경계에서 시작하면(`startCharInPara == 0`) 범위 안의 break 는 뒤쪽 경계에서 소비되지만, 범위가 flow 끝까지 이어지면(`endParaIndex == paragraphs.size`) 소비할 뒤쪽 break 가 없습니다. 이때 순수 문자열 의미론대로 처리하면 **빈 잔여 paragraph 하나가 owner flow 말미에 남고**, 빈 paragraph 는 높이 있는 빈 줄 1 개로 레이아웃되므로 삭제 직전 정확히 포화 상태였던 owner 가 다시 넘쳐 Auto-Creation 이 EphemeralPage 를 즉시 재생성합니다 — 페이지 수가 줄지 않고, 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 지울 수 없는 페이지가 됩니다.
+
+따라서 이 조합(`endParaIndex == paragraphs.size` ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제 시작점을 **선행 paragraph 의 끝으로 정규화**해 선행 break 를 대신 소비합니다. 이때 head 잔여는 선행 paragraph 자신(내용 무변경, `ParagraphId` 보존)이고 접합점은 그 끝 offset 입니다. `startParaIndex == 0` 이면 결과 flow 가 비게 되므로 이 정규화를 적용하지 않습니다(위 "결과 flow 비지 않음" 상 유효 Document 에서는 도달하지 않는 방어 분기).
+
 #### 8.7.5 커서 정책
 
 | 경로 | 커서 착지 |
 |---|---|
 | (b) 자식 승계 삭제 | 슬롯을 승계한 페이지(격상된 PermanentPage)의 첫 paragraph, offset 0 |
-| (b) 무자식 삭제 | 대상이 있던 슬롯의 다음 페이지의 첫 paragraph, offset 0. 대상이 마지막 페이지였으면 문서 끝 |
-| (c) EphemeralPage 삭제 | 삭제 접합점 — 접합된 paragraph 의 `flowRange.startCharInPara` 위치 |
+| (무자식) PermanentPage 삭제 | 대상이 있던 슬롯을 승계한 페이지의 첫 paragraph, offset 0 — 그 페이지가 EphemeralPage 인 방어 케이스에서는 owner PermanentPage 로 정규화한 뒤 그 첫 paragraph offset 0. 대상이 마지막 페이지였으면 문서 끝 |
+| (c) EphemeralPage 삭제 | 삭제 접합점 — 접합된 paragraph 의 삭제 시작 offset. 선행 break 소비 경로(§8.7.4)에서는 선행 paragraph 의 끝 offset |
 
 모든 경로에서 selection 은 `Selection.collapsed(newCursor)` 로 축소됩니다.
 
@@ -1370,11 +1386,24 @@ D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만�
 |---|---|---|---|
 | 성공 (모든 경로) | `Success` | 무음 | 자동 push (구조 변경 계열 — 타이핑 직후 명령과 group commit 되지 않는 별도 entry) |
 | 정책 거부 (마지막 페이지 / 대상 해상 불가) | `NoOp(reason)` | 무음 (버튼 비활성이 1차 방어) | push 안 함 |
-| 예외 실패 (`promote` 실패 / validator 위반) | `DeletePageFailed(cause: DeletePageFailureException)` | "페이지 삭제 실패: …" | push 안 함 |
+| 예외 실패 (`promote` 실패 / validator 위반 / 그 밖의 내부 예외) | `DeletePageFailed(cause: DeletePageFailureException)` | "페이지 삭제 실패: …" | push 안 함 |
 
-**atomic 보장**: 전량 local 조립이며, 예외를 catch 해 `DeletePageFailureException` 으로 감싼 뒤 `EditorResult(원본 document, 원본 cursor, 원본 selection, DeletePageFailed(...))` 를 반환합니다 — 외부 상태는 무변동입니다(병합/분할의 atomic 계약과 동일 강도). 원인 예외(`promote` 의 `PromotionFailureException` / validator 의 `DomainInvariantViolation`)는 cause 사슬에 보존되어 근본 invariant ID 추출에 쓰입니다.
+**atomic 보장**: 전량 local 조립이며, **모든** 예외를 catch 해 `DeletePageFailureException` 으로 감싼 뒤 `EditorResult(원본 document, 원본 cursor, 원본 selection, DeletePageFailed(...))` 를 반환합니다 — 외부 상태는 무변동입니다(병합/분할의 atomic 계약과 동일 강도). 원인 예외(`promote` 의 `PromotionFailureException` / validator 의 `DomainInvariantViolation`)는 cause 사슬에 보존되어 근본 invariant ID 추출에 쓰입니다.
 
 **Undo 복원**: Undo 는 `DocumentSnapshot`(document/cursor/selection 전량) 복원이므로 파괴적 삭제의 역연산 설계가 불필요합니다 — 삭제된 페이지의 overlays 도 snapshot 안에서 함께 복원됩니다.
+
+#### 8.7.7 삭제 확인 게이트 (조건부)
+
+삭제는 파괴적이고 성공 시 무음이므로, `DeletePage` 를 dispatch 하기 전에 **파괴될 콘텐츠가 있는 경우에만** 확인 다이얼로그를 거칩니다 ([ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론)).
+
+판정 술어는 `Document.isPageContentEmpty(pageId)` (`DocumentLookups.kt`) 단일 소유이며, 대상 페이지는 §8.7.1 과 **같은 권위**(`CaretPosition.pageId`)로 해상합니다 — 확인 다이얼로그가 묻는 페이지와 실제로 삭제되는 페이지가 갈리지 않게 하기 위함입니다. 술어 규칙:
+
+- **빈 PermanentPage** (overlays 없음 ∧ 모든 paragraph 텍스트 길이 0) → 파괴될 콘텐츠 없음. 다이얼로그 없이 즉시 dispatch.
+- **텍스트 또는 overlays 를 보유한 PermanentPage** → 확인 다이얼로그 경유.
+- **EphemeralPage** → 정의상 owner flow 의 비어있지 않은 표시 슬라이스이고 그 삭제가 owner flow 를 영구 파괴하므로(§8.7.4) **항상** 확인 다이얼로그.
+- **대상 해상 실패** → 파괴 연산 UX 안전망의 보수적 기본값으로 "콘텐츠 있음" 취급(확인 다이얼로그). 이 경우 확인 후에도 실행기가 `NoOp` 으로 종료하므로 사용자에게는 변화가 없습니다.
+
+다이얼로그 표시 여부의 분기는 Presentation 책임이고, ViewModel 은 이 술어의 Boolean 파생 상태만 노출합니다 — Presentation 은 Document 구조에 직접 접근하지 않습니다.
 
 ---
 
@@ -2240,13 +2269,22 @@ sealed interface ExecutionOutcome {
     /** 페이지 합치기 실패 (§8.5) — Document 무변동, UI 가 합치기 실패 안내. */
     data class MergeFailed(val cause: MergeFailureException) : ExecutionOutcome
 
+    /** 페이지 삭제 실패 (§8.7.6) — Document 무변동, UI 가 삭제 실패 안내. */
+    data class DeletePageFailed(val cause: DeletePageFailureException) : ExecutionOutcome
+
     /**
      * 명령이 유효하지만 모델 변경이 필요 없거나 적용 대상이 아님 — Document 무변동.
      * 예: ApplyPageSettings 가 EphemeralPage.id 입력 (§8.6.4) / 존재하지 않는 pageId 입력.
      */
     data class NoOp(val reason: String) : ExecutionOutcome
 }
+
+// domain/editor — 페이지 삭제 전용 실패 예외 (Split/MergeFailureException 과 동거).
+/** 페이지 삭제(§8.7) 실패 시 실행기가 원인 예외를 감싸 [DeletePageFailed] 로 보고한다. */
+class DeletePageFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 ```
+
+`DeletePageFailureException` 이 이종 원인(`promote` 의 `PromotionFailureException` / validator 의 `DomainInvariantViolation` / 그 밖의 내부 예외)을 감싸므로, 상위 레이어는 `Throwable.invariantIdOrNull`(`domain/document/exception` — cause 사슬 전체 순회) 하나로 근본 invariant ID 를 추출합니다.
 
 #### 13.1.1 Snackbar 정책 (Presentation 영역, informational)
 

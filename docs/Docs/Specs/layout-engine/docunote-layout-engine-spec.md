@@ -1216,7 +1216,7 @@ fun hitTestText(
     var lastLineLayout: LineLayout? = null
     var lastParagraph: Paragraph? = null
     var lastParaIndexBase = 0
-    var lastParaHeight = 0L
+    var lastVisibleLinesHeight = 0L   //  가시 line 범위의 부분 높이 (spaceBefore/After 불포함)
     for ((i, paragraph) in paragraphs.withIndex())
         val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
         val paraHeight = paragraph.format.spaceBefore +
@@ -1235,16 +1235,18 @@ fun hitTestText(
                 charOffset = charOffset)
         accumulatedY += paraHeight
         lastLineLayout = lineLayout; lastParagraph = paragraph
-        lastParaIndexBase = paraIndexBase + i; lastParaHeight = paraHeight
+        lastParaIndexBase = paraIndexBase + i
+        lastVisibleLinesHeight = computeParagraphPartialHeight(lineLayout, 가시 line 범위)
 
     //  라인 아래 clamp — X 는 보존한 채 마지막 표시 line 으로 Y 만 상한한다 (일반
     //  워드프로세서 관례). contentArea 안(위 bounds 검사 통과 후)에서만 도달하므로 margin
-    //  탭 null 정책은 그대로 유지된다. 캡처가 있으면(paragraphs 가 빈 경우가 아니면 — 현행
-    //  생성 경로상 캡처 부재는 발생하지 않는다) hitTestInLineLayout 을 마지막 line 의 끝
-    //  (paraHeight - 1) 으로 재호출해 non-null 을 반환한다.
+    //  탭 null 정책은 그대로 유지된다. clamp 에 넘기는 Y 는 hit arm 의 yInPara 와 **같은
+    //  기준**(line 영역 상단)이어야 하므로 paraHeight(= spaceBefore + 줄 높이 + spaceAfter)가
+    //  아니라 가시 line 범위의 부분 높이를 쓴다.
     if lastLineLayout != null
         val (lineIdx, segIdx, charOffset) = hitTestInLineLayout(
-            lastLineLayout, pointInContent.x, lastParaHeight - 1, lastParagraph)
+            lastLineLayout, pointInContent.x,
+            max(0, lastVisibleLinesHeight - 1), lastParagraph)
         return TextHitResult(
             paragraphId = lastParagraph.id,
             paragraphIndex = lastParaIndexBase,
@@ -1252,12 +1254,12 @@ fun hitTestText(
             segmentIndex = segIdx,
             charOffset = charOffset)
 
-    return null  // 캡처 부재(paragraphs 빈 슬라이스) 방어 — contentArea 안이지만 hit 불가
+    return null  // 캡처 부재(가시 line 0 — contentArea 높이 < 첫 line 높이) — contentArea 안이지만 hit 불가
 ```
 
 `hitTestInLineLayout` 은 line 의 baselineOffset 을 기준으로 Y hit line 산출 후 line.segments 를 순회하면서 segment 의 누적 폭 안에 X 가 들어가는 segment 식별, 그 segment 안에서 `textMeasurement.breakText(...)` 로 charOffset 산출. non-null 반환이므로 clamp arm 의 재호출도 non-null 을 낳습니다.
 
-**clamp 의 적용 범위와 margin 정책**: clamp 는 `contentArea.contains` 검사를 통과한 이후에만 도달합니다 — margin 영역 탭은 그 검사에서 이미 걸러지므로 null 을 반환하는 기존 정책이 그대로 유지됩니다. 즉 clamp 는 **contentArea 전역**에 적용되며(빈 페이지의 유일 line 아래 포함, 텍스트 보유 paragraph 뒤 하단 여백 포함), margin(contentArea 밖)에는 적용되지 않습니다. `EphemeralPage` 의 clamp 결과도 그 슬라이스의 가시 line 범위 안으로 자연히 상한됩니다 — `paragraphs`/`paraIndexBase` 가 이미 슬라이스 경계이므로, clamp 는 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상 동일한 결과를 내며 새 offset 의미론을 도입하지 않습니다.
+**clamp 의 적용 범위와 margin 정책**: clamp 는 `contentArea.contains` 검사를 통과한 이후에만 도달합니다 — margin 영역 탭은 그 검사에서 이미 걸러지므로 null 을 반환하는 기존 정책이 그대로 유지됩니다. 즉 clamp 는 **contentArea 전역**에 적용되며(빈 페이지의 유일 line 아래 포함, 텍스트 보유 paragraph 뒤 하단 여백 포함), margin(contentArea 밖)에는 적용되지 않습니다. `EphemeralPage` 의 clamp 결과도 그 슬라이스의 가시 line 범위 안으로 상한됩니다 — 슬라이스의 char range 로부터 산출한 가시 line 범위(`lineRangeStart..lineRangeEnd`)를 clamp 재호출에 그대로 전달하기 때문입니다(paragraph 슬라이스 경계만으로는 마지막 paragraph 가 중간에서 끊기는 일반 케이스를 상한하지 못합니다). 따라서 clamp 는 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상 동일한 결과를 내며 새 offset 의미론을 도입하지 않습니다.
 
 ### 11.2 (PageId, PointEMU) → PageElement (overlays, zOrder 역순) [목표 설계]
 
@@ -1458,8 +1460,10 @@ interface LayoutEngine {
 
     /**
      * 텍스트 hit test. Page-local 좌표 → (paragraphId, lineIndex, charOffset).
-     * contentArea 안이면 마지막 표시 line 아래로 Y 를 clamp 해 non-null 을 반환한다
-     * (§11.1 라인 아래 clamp). null 은 contentArea 밖(margin)에 한정된다.
+     * Page 를 찾은 정상 경로에서 contentArea 안이면 마지막 표시 line 아래로 Y 를 clamp 해
+     * non-null 을 반환한다 (§11.1 라인 아래 clamp). null 은 contentArea 밖(margin) ·
+     * Page 미발견 · EphemeralPage orphan · 가시 line 0(contentArea 높이 < 첫 line 높이)에
+     * 한정된다.
      */
     fun hitTestText(
         document: Document,
@@ -1527,12 +1531,9 @@ interface LayoutEngine {
 /** 격상 실패 시 throw. atomic transaction 의 모든 stage 변경이 폐기됨. */
 class PromotionFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
-/**
- * 격상 실패의 원인이 도메인 불변식 위반일 때 그 invariant ID (예: "I-PP4") 를 돌려주는 진단 보조.
- * cause 가 DomainInvariantViolation 이 아니면 null — 상위 레이어가 "불변식 위반인가 / 그 외인가" 를
- * 문자열 파싱 없이 가를 수 있게 하는 추출 SSoT 다.
- */
-val PromotionFailureException.invariantIdOrNull: String?
+//  진단 보조 `invariantIdOrNull` 은 본 모듈이 소유하지 않습니다 — 이 확장이 아는 지식은
+//  DomainInvariantViolation(domain/document 소관)이고 소비자도 layout 계열에 한정되지 않으므로,
+//  `Throwable.invariantIdOrNull`(domain/document/exception, cause 사슬 전체 순회)이 추출 SSoT 입니다.
 
 /** 페이지 나누기 실패 시 throw. atomic transaction 의 모든 stage 변경이 폐기됨. */
 class SplitFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
@@ -1647,7 +1648,7 @@ interface ILineBreaker {
 | `queryCursorPageLocalPosition(document, pageId, paragraphId, charOffset)` | 분할선 산출용 cursor Page-local 좌표 (§8.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:queryCursorPageLocalPosition` |
 | `resolveCaretPosition(document, paragraphId, charOffset)` | caret 의 (PageId, RectEMU, baseline) 산출 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
-| `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — contentArea 안은 라인 아래 clamp 로 non-null, margin 은 null (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
+| `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — 정상 경로에서 contentArea 안은 라인 아래 clamp 로 non-null. null 은 margin · Page 미발견 · orphan · 가시 line 0 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
