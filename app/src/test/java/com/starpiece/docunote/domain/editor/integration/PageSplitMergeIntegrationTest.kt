@@ -275,7 +275,7 @@ class PageSplitMergeIntegrationTest {
             cursor = cursorAtPromote,
             selection = Selection.collapsed(cursorAtPromote),
             command = EditorCommand.AddOverlay(
-                pageId = ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(ephemeralPageId),
                 element = newOverlay
             )
         )

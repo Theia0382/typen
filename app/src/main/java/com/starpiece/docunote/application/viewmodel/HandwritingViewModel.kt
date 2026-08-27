@@ -217,7 +217,9 @@ class HandwritingViewModel(
         }
 
         val element = buildStrokeElement(points, penType, color, baseWidth)
-        editorViewModel.dispatch(EditorCommand.AddOverlay(state.ownerPageId, element))
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(state.ownerPageId), element)
+        )
 
         // Reset live preview state.
         _liveStroke.value = null

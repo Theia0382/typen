@@ -102,7 +102,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         )
 
         verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
-        assertEquals(ownerPageId, captured.captured.pageId)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(ownerPageId), captured.captured.target)
         assertEquals(element, captured.captured.element)
         // 종료 후 상태 reset.
         assertNull(handwritingViewModel.liveStroke.value)
@@ -131,8 +131,8 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
 
         assertEquals(2, captured.size)
-        assertEquals(firstOwner, captured[0].pageId)
-        assertEquals(secondOwner, captured[1].pageId)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(firstOwner), captured[0].target)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(secondOwner), captured[1].target)
     }
 
     /**

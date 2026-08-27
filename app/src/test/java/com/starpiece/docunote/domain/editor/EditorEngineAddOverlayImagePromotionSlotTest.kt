@@ -67,7 +67,7 @@ class EditorEngineAddOverlayImagePromotionSlotTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = firstChildId,
+                target = EditorCommand.AddOverlay.Target.Page(firstChildId),
                 element = newOverlay
             )
         )

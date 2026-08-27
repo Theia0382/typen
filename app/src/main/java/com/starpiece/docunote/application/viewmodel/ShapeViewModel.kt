@@ -252,7 +252,9 @@ class ShapeViewModel(
                 )
 
                 // EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.
-                editorViewModel.dispatch(EditorCommand.AddOverlay(live.ownerPageId, element))
+                editorViewModel.dispatch(
+                    EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(live.ownerPageId), element)
+                )
 
                 if (BuildConfig.DEBUG) {
                     Log.d(

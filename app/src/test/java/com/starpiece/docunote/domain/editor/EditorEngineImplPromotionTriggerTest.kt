@@ -60,7 +60,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = targetPermanentPageId,
+                target = EditorCommand.AddOverlay.Target.Page(targetPermanentPageId),
                 element = newOverlay
             )
         )
@@ -100,7 +100,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = targetPermanentPageId,
+                target = EditorCommand.AddOverlay.Target.Page(targetPermanentPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -132,7 +132,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = targetPermanentPageId,
+                target = EditorCommand.AddOverlay.Target.Page(targetPermanentPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -164,7 +164,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = newOverlay
             )
         )
@@ -198,7 +198,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -244,7 +244,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -279,7 +279,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -321,7 +321,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -363,7 +363,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -400,7 +400,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = targetPermanentPageId,
+                target = EditorCommand.AddOverlay.Target.Page(targetPermanentPageId),
                 element = shapeOverlay
             )
         )
@@ -436,7 +436,7 @@ class EditorEngineImplPromotionTriggerTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = imageOverlay
             )
         )

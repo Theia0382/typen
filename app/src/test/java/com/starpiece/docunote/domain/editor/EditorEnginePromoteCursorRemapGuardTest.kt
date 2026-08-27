@@ -113,7 +113,7 @@ class EditorEnginePromoteCursorRemapGuardTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.targetChildId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.targetChildId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -143,7 +143,7 @@ class EditorEnginePromoteCursorRemapGuardTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.targetChildId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.targetChildId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )

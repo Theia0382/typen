@@ -33,7 +33,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  *     heightPixels = 600,
  *     dpi = 320f
  * )
- * editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+ * editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element))
  * ```
  *
  * @see ImageElement

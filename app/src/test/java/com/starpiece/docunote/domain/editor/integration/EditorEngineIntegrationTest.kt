@@ -216,7 +216,7 @@ class EditorEngineIntegrationTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = newOverlay
             )
         )
@@ -285,7 +285,7 @@ class EditorEngineIntegrationTest {
             cursor = cursor,
             selection = Selection.collapsed(cursor),
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )

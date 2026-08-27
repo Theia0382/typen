@@ -127,7 +127,7 @@ class AutoCreationValidatorCrossCheckTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -140,7 +140,7 @@ class AutoCreationValidatorCrossCheckTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newShapeOverlay()
             )
         )
@@ -153,7 +153,7 @@ class AutoCreationValidatorCrossCheckTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newImageOverlay()
             )
         )

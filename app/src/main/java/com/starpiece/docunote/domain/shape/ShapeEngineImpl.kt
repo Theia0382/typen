@@ -33,7 +33,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  *     startEMU = PointEMU(100, 200),
  *     endEMU = PointEMU(500, 400)
  * )
- * editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+ * editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(ownerPageId), element))
  * ```
  */
 class ShapeEngineImpl : ShapeEngine {

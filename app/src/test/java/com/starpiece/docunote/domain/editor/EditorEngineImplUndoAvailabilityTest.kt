@@ -193,7 +193,7 @@ class EditorEngineImplUndoAvailabilityTest {
             cursor = r1.cursor,
             selection = r1.selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newStrokeOverlay(elementId = addedStrokeId)
             )
         )

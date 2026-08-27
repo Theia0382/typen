@@ -213,7 +213,7 @@ class EditorEngineImpl(
                 document = document,
                 cursor = cursor,
                 selection = selection,
-                targetPageId = command.pageId,
+                target = command.target,
                 newOverlay = command.element
             )
             is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
@@ -1615,23 +1615,29 @@ class EditorEngineImpl(
     // =================================================================================
 
     /**
-     * spec §5 — [targetPageId] 가 가리키는 [Page] 에 [newOverlay] 추가.
+     * spec §5 — [target] 이 산출하는 [Page] 에 [newOverlay] 추가.
      *
-     * # targetPageId 는 명령 인자다 (cursor 와 독립)
+     * # target 산출 (신 D3=B2 — 이원화)
      *
-     * 손글씨 / 도형은 획이 떨어진 band 의 ownerPageId, 이미지는 커서 유래 targetPageId 를
-     * dispatch 시점에 이미 확정해 전달합니다 — [targetPageId] 가 문서 안에 유효하면 **재해석
-     * 없이 그대로** 사용합니다(band 는 명령 인자 권위 — cursor 재해석으로 대체하면 오히려 획
-     * 귀속이 어긋납니다).
+     * - [EditorCommand.AddOverlay.Target.Page] (공급형): 손글씨 / 도형이 획이 떨어진 band 의
+     *   ownerPageId 를 dispatch 시점에 이미 확정해 전달합니다 — 문서 안에 유효하면 **재해석
+     *   없이 그대로** 사용합니다(band 는 명령 인자 권위 — cursor 재해석으로 대체하면 오히려
+     *   획 귀속이 어긋납니다).
+     * - [EditorCommand.AddOverlay.Target.CaretDisplayPage] (해상형): 이미지 삽입이 사용합니다.
+     *   [layoutEngine].`resolveCaretPosition`([cursor].paragraphId, [cursor].charOffset) 으로
+     *   커서 표시 페이지 권위를 dispatch 시점에 1 회 산출합니다 — 경계 offset
+     *   (`charOffset == lastFitCharInPara`) 은 자식 밴드로 결정론 수렴합니다 (editor Spec §5).
      *
-     * # 폴백 사다리 — targetPageId 가 dangling 인 경우만
+     * # 폴백 사다리 — 두 target 형태 공통 (ADR-0031 규정 4 후반부)
      *
-     * [targetPageId] 가 Document 안에 없으면(선행 다른 명령의 mutation 으로 소멸한 페이지를
-     * 가리키는 stale 인자) [resolveOverlayFallbackPage] 가 순서대로 시도합니다 —
-     * ① [cursor] 소유 [PermanentPage] → ② 문서의 첫 [PermanentPage] → ③ 폴백도 불가하면
-     * [ExecutionOutcome.NoOp]. 폴백 산출은 항상 [PermanentPage] 이므로 격상(promote) 부작용이
-     * 없습니다. 폴백이 발동하면 [logger] 로 관측을 남깁니다(무음 보존 — Snackbar 는 띄우지
-     * 않습니다. 이미지 삽입 실패 선례와 동일 정책).
+     * 산출된 pageId 가 Document 안에 없으면(공급형 dangling, 또는 해상형이 해상 자체에
+     * 실패 — 퇴화 contentArea 등 paragraphId 는 유효해도 null 이 나는 국면) [resolveOverlayFallbackPage]
+     * 가 순서대로 시도합니다 — ① [cursor] 소유 [PermanentPage] → ② 문서의 첫 [PermanentPage] →
+     * ③ 폴백도 불가하면 [ExecutionOutcome.NoOp]. 폴백 산출은 항상 [PermanentPage] 이므로
+     * 격상(promote) 부작용이 없습니다. 폴백이 발동하면 [logger] 로 관측을 남깁니다(무음
+     * 보존 — Snackbar 는 띄우지 않습니다. 이미지 삽입 실패 선례와 동일 정책). 해상형은
+     * paragraphId 미발견 국면(명령별 도메인 내 NoOp 강등)과는 다른 결함 축이라, 그 강등
+     * helper 를 경유하지 않습니다.
      *
      * # 분기 (targetPage 확정 후)
      *
@@ -1647,28 +1653,56 @@ class EditorEngineImpl(
      * Document 를 무변동 상태로 보존 + [OverlayAddResult.PromotionFailed] outcome 으로 ViewModel
      * 에 보고. cursor / selection 도 무변동.
      *
-     * @param targetPageId overlay 추가 대상 [PageId] (명령 인자 — dangling 이면 폴백 사다리 발동).
+     * @param target overlay 추가 대상의 산출 권위 (공급형 / 해상형).
      * @param newOverlay 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement 모두
      *                   동일 path).
      * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+     * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
      */
     private fun executeAddOverlay(
         document: Document,
         cursor: Cursor,
         selection: Selection,
-        targetPageId: PageId,
+        target: EditorCommand.AddOverlay.Target,
         newOverlay: PageElement
     ): EditorResult {
-        val targetPage: Page = document.findPage(targetPageId)
-            ?: resolveOverlayFallbackPage(document, cursor, targetPageId)
-            ?: return EditorResult(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                outcome = ExecutionOutcome.NoOp(
-                    "add-overlay-target-unresolvable(${targetPageId.raw})"
-                )
-            )
+        val targetPage: Page = when (target) {
+            is EditorCommand.AddOverlay.Target.Page ->
+                document.findPage(target.pageId)
+                    ?: resolveOverlayFallbackPage(
+                        document = document,
+                        cursor = cursor,
+                        targetLabel = target.pageId.raw
+                    )
+                    ?: return EditorResult(
+                        document = document,
+                        cursor = cursor,
+                        selection = selection,
+                        outcome = ExecutionOutcome.NoOp(
+                            "add-overlay-target-unresolvable(${target.pageId.raw})"
+                        )
+                    )
+            EditorCommand.AddOverlay.Target.CaretDisplayPage -> {
+                val displayId = layoutEngine
+                    .resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+                    ?.pageId
+                displayId?.let { document.findPage(it) }
+                    ?: resolveOverlayFallbackPage(
+                        document = document,
+                        cursor = cursor,
+                        targetLabel = "caret-display(${cursor.paragraphId.raw})",
+                        reason = "unresolvable"
+                    )
+                    ?: return EditorResult(
+                        document = document,
+                        cursor = cursor,
+                        selection = selection,
+                        outcome = ExecutionOutcome.NoOp(
+                            "add-overlay-target-unresolvable(caret-display:${cursor.paragraphId.raw})"
+                        )
+                    )
+            }
+        }
         return when (targetPage) {
             is PermanentPage -> addOverlayToPermanentPage(
                 document = document,
@@ -1688,26 +1722,32 @@ class EditorEngineImpl(
     }
 
     /**
-     * [executeAddOverlay] 의 폴백 사다리 — [staleId] 가 Document 안에 없을 때 대체
-     * [PermanentPage] 를 산출한다.
+     * [executeAddOverlay] 의 폴백 사다리 — 산출된 pageId 가 Document 안에 없을 때(공급형
+     * dangling) 또는 해상 자체가 실패했을 때(해상형 unresolvable) 대체 [PermanentPage] 를
+     * 산출한다.
      *
      * # 사다리 (`relocateCursor` 미경유 — 이 순서 자체가 재해석 정책)
      *
      * 1. [cursor] 의 [Cursor.paragraphId] 소유 [PermanentPage] — [findOwningPermanentPage].
-     * 2. 위가 없으면 Document 의 첫 [PermanentPage] (이미지 삽입 targetPageId 결정 선례 승계).
+     * 2. 위가 없으면 Document 의 첫 [PermanentPage] (이미지 삽입 대상 결정 선례 승계).
      * 3. 둘 다 없으면(Document 에 [PermanentPage] 가 전무) `null` — 호출부가 [ExecutionOutcome.NoOp]
      *    으로 강등한다.
      *
-     * 폴백이 발동하면(반환값이 non-null) [logger] 에 stale [staleId] 와 폴백 대상 [PageId] 를
-     * 남긴다 — 이 발동은 항상 이례 상태(선행 명령이 [staleId] 가 가리키던 페이지를 소멸시킨
-     * 결과)이므로 무음으로 흡수하지 않는다.
+     * 폴백이 발동하면(반환값이 non-null) [logger] 에 [targetLabel] 과 [reason], 폴백 대상
+     * [PageId] 를 남긴다 — 이 발동은 항상 이례 상태이므로 무음으로 흡수하지 않는다. 공급형은
+     * [targetLabel] = 원 pageId 원문(`raw`)을 넘겨 warning 메시지가 축자 무변이다(기존 단언
+     * `AddOverlayStaleTargetGuardTest` 의 `staleId.raw` / `byCursor=` 포함 검사 보존).
      *
+     * @param targetLabel 관측 로그에 남길 원 대상 표기(공급형: 원 pageId `raw`, 해상형:
+     *        `caret-display(paragraphId raw)`).
+     * @param reason 폴백 유발 사유(`dangling` — 공급형 기본값, `unresolvable` — 해상형).
      * @return 폴백 대상 [PermanentPage], 또는 Document 에 PermanentPage 가 전무하면 `null`.
      */
     private fun resolveOverlayFallbackPage(
         document: Document,
         cursor: Cursor,
-        staleId: PageId
+        targetLabel: String,
+        reason: String = "dangling"
     ): PermanentPage? {
         val byCursor = document.findOwningPermanentPage(cursor.paragraphId)?.first
         val fallback = byCursor
@@ -1715,7 +1755,7 @@ class EditorEngineImpl(
         if (fallback != null) {
             logger.warning(
                 TAG,
-                "AddOverlay target ${staleId.raw} dangling — fallback to " +
+                "AddOverlay target $targetLabel $reason — fallback to " +
                     "${fallback.id.raw} (byCursor=${byCursor != null})"
             )
         }

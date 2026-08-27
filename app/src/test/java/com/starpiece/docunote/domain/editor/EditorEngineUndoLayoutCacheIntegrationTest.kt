@@ -195,7 +195,10 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
 
         // AddOverlay → PermanentPage.overlays 에 stroke 추가.
         val afterAdd = engine.execute(
-            builder.document, cursor, selection, EditorCommand.AddOverlay(pageId, stroke)
+            builder.document,
+            cursor,
+            selection,
+            EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(pageId), stroke)
         )
         val overlaysAfterAdd: List<PageElement> = firstPermanentPage(afterAdd.document).overlays
         assertThat(overlaysAfterAdd).hasSize(1)
