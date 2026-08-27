@@ -64,9 +64,21 @@ class PdfExporterWiringSourceGateTest {
         )
             .that(block)
             .containsMatch("""PdfDocument\.PageInfo\.Builder\(""")
+
+        assertWithMessage(
+            "PdfDocument.PageInfo.Builder( 의 첫 두 인자가 pdfPageSizePt(page) 의 destructure 결과" +
+                " (pageWidthPt, pageHeightPt) 로 결선돼 있지 않다 — pdfPageSizePt 호출과 Builder 조립이" +
+                " 각자 존재해도 인자로 이어지지 않으면 Builder 가 임의 리터럴을 받는 배선 결함이" +
+                " 여전히 GREEN 을 통과한다 — 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""PdfDocument\.PageInfo\.Builder\(\s*pageWidthPt\s*,\s*pageHeightPt\s*,""")
     }
 
-    /** export 본문에서 첫 페이지(document.pages.first/firstOrNull)로 페이지 크기를 산출하는 형태가 0 건이다. */
+    /**
+     * `PdfExporterImpl.kt` 소스 전역(파일 전체 — export 함수 본문 안으로 국한하지 않는다)에서
+     * 첫 페이지(`document.pages.first`/`firstOrNull`)로 페이지 크기를 산출하는 형태가 0 건이다.
+     */
     @Test
     fun exportBodyHasNoFirstPageSizeDerivation() {
         val matches = Regex("""document\s*\.\s*pages\s*\.\s*(first|firstOrNull)""")
@@ -74,9 +86,9 @@ class PdfExporterWiringSourceGateTest {
             .map { it.value }
             .toList()
         assertWithMessage(
-            "PdfExporterImpl 소스에 document.pages.first/firstOrNull 형태가 잔존한다 — 첫 페이지" +
-                " 고정 산출이 되돌아왔다(빈 문서 fail-fast 는 document.pages.isNotEmpty() 이므로 이" +
-                " family 에 걸리지 않는다) — 실제 매치=$matches"
+            "PdfExporterImpl.kt 소스 전역에 document.pages.first/firstOrNull 형태가 잔존한다 — 첫" +
+                " 페이지 고정 산출이 되돌아왔다(빈 문서 fail-fast 는 document.pages.isNotEmpty() 이므로" +
+                " 이 family 에 걸리지 않는다) — 실제 매치=$matches"
         )
             .that(matches)
             .isEmpty()

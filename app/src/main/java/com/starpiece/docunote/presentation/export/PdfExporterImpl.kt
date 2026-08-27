@@ -190,6 +190,9 @@ class PdfExporterImpl(
  * [com.starpiece.docunote.domain.document.model.PermanentPage] 의 사본(I-EP2)이라 자연
  * 정합된다.
  *
+ * `widthEmu`/`heightEmu` 는 `Long` 이라 [PdfFormat.emuToPoint] 호출(`emu: Int`) 시 `Int` 축소
+ * 변환이 일어난다 (기존 동작 승계).
+ *
  * @param page 크기 산출 대상 페이지
  * @return `(widthPt, heightPt)` — [PdfFormat.emuToPoint] 의 Int 버림 나눗셈 결과
  */
