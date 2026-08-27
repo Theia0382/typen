@@ -603,6 +603,38 @@ class EditorEngineImpl(
         )
     }
 
+    /**
+     * 문단 식별자가 어느 PermanentPage 에도 해상되지 않는 국면의 공통 강등 (ADR-0031 규정 4 전반부 이행).
+     *
+     * 발화 자체가 새 결함의 신호다 — [ADR-0037] 이 유일 잔존 live 생산자(promote 미재매핑)를
+     * 소거했으므로 본 경로는 도달 불가 국면의 방어선이다. document / cursor / selection 은
+     * 무변동으로 반환된다 (DeletePage 3중 catch 선례 [executeDeletePage] 와 동형).
+     *
+     * @param unresolvedParagraphId 실제로 해상에 실패한 문단 id. [cursor] 의 것이 아닐 수 있다
+     *   (backspace impact 문단 / selection 끝점) — 사유 문자열·warning 은 이 값을 각인한다.
+     * @param commandName 강등을 유발한 명령 이름 — warning 로그의 진단 맥락.
+     * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
+     */
+    private fun degradeCursorUnresolvable(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        unresolvedParagraphId: ParagraphId,
+        commandName: String
+    ): EditorResult {
+        logger.warning(
+            TAG,
+            "cursor-paragraph-unresolvable(${unresolvedParagraphId.raw}) in $commandName " +
+                "— degraded to NoOp (ADR-0031 규정 4)"
+        )
+        return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.NoOp("cursor-paragraph-unresolvable(${unresolvedParagraphId.raw})")
+        )
+    }
+
     // =================================================================================
     // §4.1 — InsertText
     // =================================================================================
@@ -646,7 +678,13 @@ class EditorEngineImpl(
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error("Cursor's paragraph ${cursor.paragraphId.raw} not found in any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "InsertText"
+            )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
@@ -958,7 +996,8 @@ class EditorEngineImpl(
      *   - [BackspaceImpact.WithinParagraph] → paragraph 안 char 삭제 ([deleteWithinParagraph]).
      *   - [BackspaceImpact.MergeWithPreviousParagraph] → 직전 paragraph 와 병합 ([mergeWithPreviousParagraph]).
      *   - [BackspaceImpact.NoOp] → I-FP5 강제 no-op (Document 무변동 + BackspaceNoOp outcome).
-     *   - [BackspaceImpact.None] → cursor 가 유효 paragraph 에 매핑되지 않음 (illegal state).
+     *   - [BackspaceImpact.None] → cursor 가 유효 paragraph 에 매핑되지 않음 → [degradeCursorUnresolvable]
+     *     로 NoOp 강등 (ADR-0031 규정 4 전반부).
      */
     private fun executeDeleteBackward(document: Document, cursor: Cursor): EditorResult {
         val impact = resolveBackspaceImpactRange(document, cursor)
@@ -976,7 +1015,13 @@ class EditorEngineImpl(
                 )
             )
             BackspaceImpact.None ->
-                error("Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage")
+                degradeCursorUnresolvable(
+                    document = document,
+                    cursor = cursor,
+                    selection = Selection.collapsed(cursor),
+                    unresolvedParagraphId = cursor.paragraphId,
+                    commandName = "DeleteBackward"
+                )
         }
     }
 
@@ -991,7 +1036,13 @@ class EditorEngineImpl(
      */
     private fun executeDeleteForward(document: Document, cursor: Cursor): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error("Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "DeleteForward"
+            )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
         val currentParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
@@ -1111,7 +1162,13 @@ class EditorEngineImpl(
         impact: BackspaceImpact.WithinParagraph
     ): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(impact.paragraphId)
-            ?: error("Paragraph ${impact.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = impact.paragraphId,
+                commandName = "DeleteBackward"
+            )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
@@ -1146,7 +1203,13 @@ class EditorEngineImpl(
         impact: BackspaceImpact.MergeWithPreviousParagraph
     ): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(impact.previousParagraphId)
-            ?: error("PreviousParagraph ${impact.previousParagraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = impact.previousParagraphId,
+                commandName = "DeleteBackward"
+            )
         val ownerPermanentPage = ownerLookup.first
         val previousIndex = ownerLookup.second
         val previousParagraph = ownerPermanentPage.flow.paragraphs[previousIndex]
@@ -1297,9 +1360,23 @@ class EditorEngineImpl(
             )
         }
 
-        val (orderedStart, orderedEnd) = orderSelectionEndpoints(document, selection)
+        val orderedEndpoints = orderSelectionEndpoints(document, selection)
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = selection.anchor.paragraphId,
+                commandName = "ApplyTextFormat"
+            )
+        val (orderedStart, orderedEnd) = orderedEndpoints
         val ownerLookup = document.findOwningPermanentPage(orderedStart.paragraphId)
-            ?: error("Selection start paragraph ${orderedStart.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = orderedStart.paragraphId,
+                commandName = "ApplyTextFormat"
+            )
         val ownerPermanentPage = ownerLookup.first
 
         val newParagraphs = ownerPermanentPage.flow.paragraphs.map { paragraph ->
@@ -1484,10 +1561,23 @@ class EditorEngineImpl(
             setOf(cursor.paragraphId)
         } else {
             collectParagraphsInSelection(document, selection)
+                ?: return degradeCursorUnresolvable(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    unresolvedParagraphId = selection.anchor.paragraphId,
+                    commandName = "ApplyParagraphFormat"
+                )
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error("Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "ApplyParagraphFormat"
+            )
         val ownerPermanentPage = ownerLookup.first
 
         val newParagraphs = ownerPermanentPage.flow.paragraphs.map { paragraph ->
@@ -2410,9 +2500,12 @@ class EditorEngineImpl(
         cursor: Cursor
     ): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error(
-                "Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage " +
-                    "(Editor Spec §4.1 변형)"
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "InsertParagraphBreak"
             )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
@@ -3545,12 +3638,14 @@ class EditorEngineImpl(
      * selection 의 anchor / focus 를 Document 의 paragraph 순서로 정렬 — 작은 쪽이 start.
      *
      * 동일 paragraph 면 charOffset 비교, 다른 paragraph 면 owner PermanentPage 의 paragraph
-     * index 비교.
+     * index 비교. anchor / focus 중 하나라도 어느 PermanentPage 에도 해상되지 않으면 `null` —
+     * 정렬 helper 는 명령 결과를 모르므로(SRP), 강등은 호출자가 [degradeCursorUnresolvable]
+     * 로 수행한다 (ADR-0031 규정 4 전반부).
      */
     private fun orderSelectionEndpoints(
         document: Document,
         selection: Selection
-    ): Pair<Cursor, Cursor> {
+    ): Pair<Cursor, Cursor>? {
         if (selection.anchor.paragraphId == selection.focus.paragraphId) {
             return if (selection.anchor.charOffset <= selection.focus.charOffset) {
                 selection.anchor to selection.focus
@@ -3560,9 +3655,9 @@ class EditorEngineImpl(
         }
 
         val anchorLookup = document.findOwningPermanentPage(selection.anchor.paragraphId)
-            ?: error("Anchor paragraph ${selection.anchor.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return null
         val focusLookup = document.findOwningPermanentPage(selection.focus.paragraphId)
-            ?: error("Focus paragraph ${selection.focus.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return null
 
         // cross-PermanentPage 의 경우 호출자가 사전 차단 — 본 helper 도달 시점에는 단일 PermanentPage 가정.
         return if (anchorLookup.second <= focusLookup.second) {
@@ -3594,12 +3689,15 @@ class EditorEngineImpl(
 
     /**
      * selection 안 모든 paragraph 의 [ParagraphId] 수집 (start ~ end 사이 inclusive).
+     *
+     * [orderSelectionEndpoints] 가 `null` 이면(anchor / focus 미해상) 동일하게 `null` 을
+     * 전파한다 — 강등은 호출자([executeApplyParagraphFormat])가 수행한다.
      */
     private fun collectParagraphsInSelection(
         document: Document,
         selection: Selection
-    ): Set<ParagraphId> {
-        val (start, end) = orderSelectionEndpoints(document, selection)
+    ): Set<ParagraphId>? {
+        val (start, end) = orderSelectionEndpoints(document, selection) ?: return null
         if (start.paragraphId == end.paragraphId) return setOf(start.paragraphId)
 
         val ownerLookup = document.findOwningPermanentPage(start.paragraphId)
@@ -3683,6 +3781,12 @@ class EditorEngineImpl(
                 document = document,
                 anchor = selection.anchor,
                 tentativeFocus = newFocus
+            ) ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = selection.anchor.paragraphId,
+                commandName = "ExtendSelection"
             )
             val clampedSelection = Selection(anchor = selection.anchor, focus = clampedFocus)
             return EditorResult(
@@ -3934,17 +4038,15 @@ class EditorEngineImpl(
      * - [tentativeFocus] 의 paragraph 가 anchor owner 의 paragraph 보다 *뒤* (다른 PermanentPage)
      *   인 경우 → anchor owner 의 마지막 paragraph 의 charOffset == paragraphLength.
      * - tentativeFocus owner 가 anchor owner 와 동일한 경우 → tentativeFocus 그대로 (clamp 무관).
+     * - [anchor] 의 paragraph 가 어느 PermanentPage 에도 해상되지 않으면 `null` — 강등은
+     *   호출자([executeExtendSelection])가 [degradeCursorUnresolvable] 로 수행한다.
      */
     private fun clampFocusToAnchorOwnerPermanentPage(
         document: Document,
         anchor: Cursor,
         tentativeFocus: Cursor
-    ): Cursor {
-        val anchorOwnerLookup = document.findOwningPermanentPage(anchor.paragraphId)
-            ?: error(
-                "Anchor paragraph ${anchor.paragraphId.raw} not mapped to any PermanentPage " +
-                    "(Editor Spec §6.3 clamp policy)"
-            )
+    ): Cursor? {
+        val anchorOwnerLookup = document.findOwningPermanentPage(anchor.paragraphId) ?: return null
         val anchorOwnerPermanentPage = anchorOwnerLookup.first
         val focusOwner = document.findOwningPermanentPage(tentativeFocus.paragraphId)?.first
         if (focusOwner != null && focusOwner.id == anchorOwnerPermanentPage.id) {
