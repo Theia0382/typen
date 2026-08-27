@@ -179,6 +179,64 @@ class PageSettingsWiringSourceGateTest {
         ).that(matches).isEmpty()
     }
 
+    /**
+     * G-G — 직전 owner 보유 state 가 `rememberSaveable(stateSaver = PageIdSaver)` 로 선언돼
+     * 있다(D6 구현 불변 ② — saveable 강등 금지). `remember` 로 강등되면 config change /
+     * process death 에 복원된 명시 CUSTOM 의도가 첫 컴포지션에서 owner 전환으로 오판정돼
+     * 파생값에 덮인다(219 재발).
+     */
+    @Test
+    fun lastMarginSeedOwnerIsSaveableWithPageIdSaver() {
+        assertWithMessage(
+            "EditorScreen 소스에 rememberSaveable(stateSaver = PageIdSaver) 결선이 없다 — 직전" +
+                " owner 보유 state 가 saveable 이 아니면 D6 구현 불변 ②가 깨진다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("""rememberSaveable\(stateSaver\s*=\s*PageIdSaver\)""")
+    }
+
+    /**
+     * G-H — 재-seed 발화 [LaunchedEffect] 의 키가 `currentPage.ownerPageId` **단독**이다(D6
+     * 구현 불변 ① — 컴포지션 동결 래퍼 전체를 키로 두면 같은 페이지 안 여백 mm 편집이 effect 를
+     * 재시작시켜 219 결함이 재발한다).
+     */
+    @Test
+    fun reseedEffectKeyIsOwnerPageIdAlone() {
+        assertWithMessage(
+            "EditorScreen 소스에 LaunchedEffect(currentPage.ownerPageId) 결선이 없다 — 재-seed" +
+                " effect 의 키가 ownerPageId 단독이 아니면 같은 페이지 안 값 변화로도 effect 가" +
+                " 재시작해 명시 CUSTOM 의도가 파생 판정에 덮인다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("""LaunchedEffect\(currentPage\.ownerPageId\)""")
+    }
+
+    /**
+     * G-I — 그 [LaunchedEffect] 블록 안에서 실제로 `shouldReseedMarginPreset(` 을 호출한다(판정
+     * 우회 금지). 게이트가 키 형태(G-H)만 고정하고 호출 여부는 확인하지 않으면, 판정 없이
+     * 무조건 재-seed 하는 형태로 퇴행해도 G-H 는 여전히 GREEN 이다.
+     */
+    @Test
+    fun reseedEffectBodyCallsPolicyFunction() {
+        val marker = "LaunchedEffect(currentPage.ownerPageId)"
+        val idx = editorScreenSource.indexOf(marker)
+        assertWithMessage(
+            "EditorScreen 소스에 LaunchedEffect(currentPage.ownerPageId) 결선이 없다 — 블록 본문을" +
+                " 스캔할 기준점이 없다"
+        ).that(idx).isAtLeast(0)
+
+        val end = minOf(idx + marker.length + 600, editorScreenSource.length)
+        val block = if (idx < 0) "" else editorScreenSource.substring(idx, end)
+
+        assertWithMessage(
+            "LaunchedEffect(currentPage.ownerPageId) 블록 안에 shouldReseedMarginPreset( 호출이" +
+                " 없다 — 판정 함수를 우회하고 무조건 재-seed 하면 219 재발 방지가 무력화된다." +
+                " 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""shouldReseedMarginPreset\(""")
+    }
+
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"

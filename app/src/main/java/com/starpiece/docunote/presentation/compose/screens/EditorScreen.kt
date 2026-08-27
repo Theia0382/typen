@@ -213,6 +213,27 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
 )
 
 /**
+ * [PageId] Custom Saver — raw 문자열 직렬화. [MarginPresetSaver] sibling(file-private).
+ */
+private val PageIdSaver = Saver<PageId?, String>(
+    save = { it?.raw },
+    restore = { saved -> PageId(saved) }
+)
+
+/**
+ * 여백 프리셋 재-seed 발화 판정 — owner [PageId] "전환" 시에만 true.
+ *
+ * `margins` 값은 입력이 아니다 — 같은 페이지 안 값 변화(사용자 mm 편집·Undo)로 재-seed 하면
+ * 명시 CUSTOM 선택이 파생 판정에 덮이는 결함이 재발한다. null owner(전이 창)는 판정 보류다 —
+ * 전환으로 취급하지 않는다.
+ *
+ * @param previousOwnerPageId 직전에 관측한 owner PageId.
+ * @param ownerPageId 현재 owner PageId.
+ */
+internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId: PageId?): Boolean =
+    ownerPageId != null && previousOwnerPageId != null && previousOwnerPageId != ownerPageId
+
+/**
  * 메인 에디터 화면 컴포넌트.
  *
  * # Shape / Image state 결선
@@ -428,6 +449,31 @@ fun EditorScreen(
         mutableStateOf<MarginPreset?>(
             detectMarginPreset(currentPageSettingsState.pageSettings.margins)
         )
+    }
+
+    // D6 구현 불변 2: 직전 owner 보유 상태도 rememberSaveable — 복원 직후 첫 컴포지션이 owner
+    //   변화로 오판정해 복원된 CUSTOM 명시 의도를 파생값으로 덮는 것을 막는다 (ADR-0034).
+    var lastMarginSeedOwnerPageId by rememberSaveable(stateSaver = PageIdSaver) {
+        mutableStateOf(currentPageSettingsState.ownerPageId)
+    }
+
+    // 컴포지션 동결 — 위임 프로퍼티(currentPageSettingsState)를 effect 코루틴 안에서 읽으면
+    //   실행 시점의 최신 세대가 반환돼 키(ownerPageId)와 읽는 값(margins)의 세대가 갈린다.
+    //   래퍼 전체를 지역 val 로 동결해 키와 값이 같은 CurrentPageSettings 인스턴스에서 나오게
+    //   한다 (displayedPageSettings 동결과 동일 기법).
+    val currentPage = currentPageSettingsState
+
+    // 재-seed 발화 — owner PageId 전환 시에만 (D6=B, ADR-0034). 키는 ownerPageId 단독:
+    //   같은 페이지 안 settings 값 변화로는 effect 가 재시작되지 않는다 (219 재발 방지 1차 방어;
+    //   2차 방어는 shouldReseedMarginPreset 이 margins 를 입력으로 받지 않는 것 자체다).
+    LaunchedEffect(currentPage.ownerPageId) {
+        if (shouldReseedMarginPreset(lastMarginSeedOwnerPageId, currentPage.ownerPageId)) {
+            // 동결 래퍼 1회 읽기 — ownerPageId 와 margins 가 같은 CurrentPageSettings 세대다.
+            selectedMarginPreset = detectMarginPreset(currentPage.pageSettings.margins)
+        }
+        if (currentPage.ownerPageId != null) {
+            lastMarginSeedOwnerPageId = currentPage.ownerPageId
+        }
     }
 
     val documentVersion by editorViewModel.documentVersion.collectAsState()
