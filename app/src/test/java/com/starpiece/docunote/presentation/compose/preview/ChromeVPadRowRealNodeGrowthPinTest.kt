@@ -43,11 +43,13 @@ import org.robolectric.annotation.Config
  *   는 `Switch(onCheckedChange = {...})` 자신이 `Role.Switch` 를 보유해 시각 컨트롤의 작은
  *   bounds(52×32dp 고정, CD7 pin)만 잡힌다 — **폭이 더 넓은 쪽**이 Section 0 Row 전체다.
  * - **outlinedButton** — `onNodeWithText("새 페이지 삽입")` 는 병합 트리에서 그 텍스트를 포함하는
- *   가장 가까운 병합 루트(= `OutlinedButton` 자신, `Role.Button` 병합)에 해석된다(선례
- *   [ChromeFontScaleLineCountProbeTest] 의 동일 텍스트 매치가 `GetTextLayoutResult` 액션
- *   보유를 이미 실증 — 텍스트 자신의 액션이 병합 루트까지 전파됨을 확인했다). 대상은 INSERT
- *   페이지 관리 섹션의 잔존 버튼으로, 동일 스타일·`fillMaxWidth` 라 이전 대상과 대표성이
- *   동형이다.
+ *   가장 가까운 병합 루트(= `OutlinedButton` 자신, `Role.Button` 병합)에 해석된다([measureTextNodeHeightDp]
+ *   자신이 `onNodeWithText` 기본값(병합 트리) 질의라는 점이 그 근거다 — 대상인
+ *   `InsertTab.kt` 의 `새 페이지 삽입` 버튼은 `Icon`+`Spacer`+`Text` 를 감싼 `OutlinedButton`
+ *   (`Role.Button` 병합 루트)이라 텍스트 질의가 버튼 전체 bounds 로 해석되며, 이 파일 자신의
+ *   9단계 실측(52.0→51.0→54.0dp, 아래 실측 결과 절 참고)이 그 해석이 유효함을 뒷받침한다).
+ *   대상은 INSERT 페이지 관리 섹션의 잔존 버튼으로, 동일 스타일·`fillMaxWidth` 라 이전 대상과
+ *   대표성이 동형이다.
  * - **segmented(펜 타입)** — 4항목 각각 독립 selectable 노드라 병합되지 않는다. D4=A 로 라벨
  *   `Text` 가 소멸해 `onNodeWithText` 식별이 성립하지 않으므로, 아이콘에 이미 실린
  *   `contentDescription`("일반 펜"/"압력 펜"/"형광펜"/"지우개" — `DrawTab.kt` `PenTypeSegmentedIcon`)

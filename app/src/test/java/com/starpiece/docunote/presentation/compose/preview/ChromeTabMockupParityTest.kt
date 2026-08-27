@@ -153,7 +153,9 @@ class ChromeTabMockupParityTest : BaseTest() {
          * [verifyParity] 가 이 집합의 각 항목에 대해 ⑴ [MOCKUP_ONLY_TEXTS_VARIANT_SCOPE] 에
          * 등재된 variant 범위 안에서는 목업 실재를(사라지면 동결 결합체가 흔들렸다는 신호),
          * ⑵ **전 variant 무조건**으로 실 노드 부재를(재출현하면 UI 가 되살아났다는 신호)
-         * 함께 단언한다.
+         * 함께 단언한다. 스코프 자체의 신선도는 [MOCKUP_ONLY_TEXTS_VARIANT_SCOPE] 의 KDoc이
+         * 소유한다 — 장래 `INSERT_` variant 추가 시 손열거 스코프가 조용히 뒤처지지 않도록
+         * 그 등호 단언을 그 상수 자신이 [verifyParity] 밖에서 기계로 확인한다.
          */
         private val MOCKUP_ONLY_TEXTS = setOf("페이지 나누기")
 
@@ -164,6 +166,11 @@ class ChromeTabMockupParityTest : BaseTest() {
          * `INSERT_DEFAULT`/`INSERT_SOLID_FILL`/`INSERT_IMAGE_SELECTED`). 그 밖의 variant 는
          * 이 스코프 밖이라 목업 실재를 단언하지 않는다 — 무조건 적용하면 HOME/DRAW/LAYOUT
          * 목업(그 텍스트가 애초에 없는 목업)에서 거짓 RED 가 난다.
+         *
+         * 손열거이므로 장래 `INSERT_` 계열 variant 가 추가되고 이 맵이 갱신되지 않으면
+         * 그 신규 variant 는 조용히 스코프 밖에 남는다 — [insertScopeMatchesAllInsertVariants]
+         * 가 `ChromeStageVariant` 의 `INSERT_` 접두 전수와 이 맵의 등재 집합이 항상 같음을
+         * 기계로 단언해, 그 누락을 컴파일 아닌 테스트 RED 로 표면화한다.
          */
         private val MOCKUP_ONLY_TEXTS_VARIANT_SCOPE:
             Map<String, Set<DesignPreviewChromeMockupGenerator.ChromeStageVariant>> = mapOf(
@@ -351,6 +358,21 @@ class ChromeTabMockupParityTest : BaseTest() {
     ) {
         composeTestRule.setContent { DocunoteTheme { content() } }
         verifyParity(variant)
+    }
+
+    /**
+     * [MOCKUP_ONLY_TEXTS_VARIANT_SCOPE] 의 "페이지 나누기" 손열거 스코프가 `ChromeStageVariant`
+     * 의 `INSERT_` 접두 variant 전수와 항상 같은지를 기계로 확인한다 — 장래 `INSERT_` 계열
+     * variant 가 추가되고 이 맵이 갱신되지 않으면 이 단언이 RED 로 표면화된다.
+     */
+    @Test
+    fun insertScopeMatchesAllInsertVariants() {
+        val allInsertVariants = DesignPreviewChromeMockupGenerator.ChromeStageVariant.entries
+            .filter { it.name.startsWith("INSERT_") }
+            .toSet()
+        assertWithMessage("MOCKUP_ONLY_TEXTS_VARIANT_SCOPE 의 INSERT_ 스코프가 낡았다 — 신규 INSERT_ variant 가 등재되지 않았다")
+            .that(MOCKUP_ONLY_TEXTS_VARIANT_SCOPE.getValue("페이지 나누기"))
+            .isEqualTo(allInsertVariants)
     }
 
     @Test
