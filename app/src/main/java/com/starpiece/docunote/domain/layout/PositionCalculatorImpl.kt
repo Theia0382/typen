@@ -2,8 +2,6 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.RectPx
@@ -11,15 +9,13 @@ import com.starpiece.docunote.domain.layout.model.RectPx
 /**
  * [PositionCalculator] 의 구현.
  *
- * # 책임 분배
+ * # 책임
  *
- * 본 클래스는 두 개의 책임 영역을 가집니다:
+ * **좌표 변환**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
+ * DPI 기반 좌표계 변환 책임만 담당합니다. 이 영역은 entity 의존이 0 입니다.
  *
- * 1. **좌표 변환**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
- *    DPI 기반 좌표계 변환 책임만 담당합니다. 이 영역은 entity 의존이 0 입니다.
- *
- * 2. **Hit Test 위임**: [hitTest] 의 본문은 [LayoutEngine.hitTestText] 에 위임하고,
- *    결과를 화면 좌표 / [HitTestResult] 로 변환만 수행합니다.
+ * 터치 위치를 문서 구조(Paragraph, Run)로 매핑하는 hit test 는 본 클래스가 아니라
+ * [LayoutEngine.hitTestText] 가 직접 담당합니다.
  *
  * # 메서드별 책임
  *
@@ -27,29 +23,12 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * |--------|------|------|
  * | [getDPI] | DPI 등식 SSoT | 좌표 변환 |
  * | [documentToScreenPixel] | EMU → pixel 단순 변환 | 좌표 변환 |
- * | [getParagraphScreenPosition] | RectEMU 의 left/top → screen pixel | 좌표 변환 |
  * | [documentToScreenRect] | 4-corner pixel 변환 | 좌표 변환 |
- * | [hitTest] | [LayoutEngine.hitTestText] 위임 | hit test |
- *
- * # entity 식별자 기반
- *
- * 본 클래스는 entity ([com.starpiece.docunote.domain.document.model.PageId] /
- * [com.starpiece.docunote.domain.document.model.ParagraphId] /
- * [com.starpiece.docunote.domain.document.model.RunId]) 만 사용합니다.
- *
- * # PositionCalculator interface 시그니처
- *
- * [PositionCalculator] 의 메서드 시그니처는 보존되며, 반환 타입 ([HitTestResult]) 의 내부 식별자는
- * entity 기반입니다.
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. 본 클래스는 Page-First entity ([Document] / [PermanentPage] /
- * [com.starpiece.docunote.domain.document.model.PageId] /
- * [com.starpiece.docunote.domain.document.model.ParagraphId] /
- * [com.starpiece.docunote.domain.document.model.RunId]) + Layout 영역 entity ([RectEMU] / [PointEMU] /
- * [RectPx] / [PointPx]) + [LayoutEngine] / [ITextMeasurement] / [Logger]
- * 만 의존합니다.
+ * `android.*` / `androidx.*` 의존 0. 본 클래스는 [Document] + Layout 영역 entity
+ * ([RectEMU] / [RectPx] / [PointPx]) + [ITextMeasurement] / [Logger] 만 의존합니다.
  *
  * @property document 대상 [Document] (immutable copy-on-write)
  * @property screenDensity 매체 density (dp scale). 화면 경로는 디바이스 density(대략 1.0 ~ 4.0)
@@ -57,8 +36,7 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  *                         (72dpi → 0.45f) 를 주입해 `getDPI() == targetDPI` 를 성립시킵니다.
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
- * @property layoutEngine [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
- *                        실패 ([HitTestResult.OutOfBounds] / [RectPx.EMPTY]) 반환.
+ * @property layoutEngine [LayoutEngine] — 현재 이 클래스의 좌표 변환 메서드는 사용하지 않습니다.
  *
  * @see PositionCalculator
  * @see LayoutEngine
@@ -92,16 +70,6 @@ class PositionCalculatorImpl(
         return PointPx(pixelX, pixelY)
     }
 
-    override fun getParagraphScreenPosition(
-        paragraphBounds: RectEMU,
-        viewportState: ViewportState
-    ): PointPx {
-        // RectEMU 의 좌상단 (top-left) → screen pixel 변환. viewportState.dpi 정합.
-        //    — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
-        val topLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
-        return PointPx(topLeft.x, topLeft.y)
-    }
-
     override fun documentToScreenRect(rect: RectEMU): RectPx {
         // 4-corner pixel 변환 (Context Menu / Selection rect 산출 등에 사용).
         //    — RectEMU 영역 Long ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
@@ -111,146 +79,8 @@ class PositionCalculatorImpl(
     }
 
     // ========================================================================
-    // Hit Test / cursor query 책임 (LayoutEngine 위임)
-    // ========================================================================
-
-    @Throws(IllegalArgumentException::class, IllegalStateException::class)
-    override fun hitTest(
-        screenX: Float,
-        screenY: Float,
-        viewportState: ViewportState,
-        isContentCoordinate: Boolean
-    ): HitTestResult {
-        // Step 1: 좌표 검증
-        if (isContentCoordinate) {
-            require(!screenX.isNaN() && !screenX.isInfinite()) {
-                "screenX (content) must be finite: $screenX"
-            }
-            require(!screenY.isNaN() && !screenY.isInfinite()) {
-                "screenY (content) must be finite: $screenY"
-            }
-        } else {
-            CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
-            CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
-        }
-
-        // Step 2: Screen → Content 변환 (필요 시) + 클램핑
-        val contentX = if (isContentCoordinate) {
-            screenX
-        } else {
-            screenX
-        }
-        val contentY = if (isContentCoordinate) {
-            screenY
-        } else {
-            screenY + viewportState.viewport.top.toFloat()
-        }
-        val clampedX = contentX.coerceAtLeast(0f)
-        val clampedY = contentY.coerceAtLeast(0f)
-
-        // Step 3: pixel → EMU 변환 (Document 전체 좌표계)
-        // CoordinateSystem.pixelToEMU 는 Long EMU 를 반환한다.
-        val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
-        val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
-
-        // Step 4: Document 전체 좌표계 → 어떤 Page 에 속하는지 결정
-        val pageLocation = locatePageByDocumentEmuY(emuY) ?: return HitTestResult.OutOfBounds(pageId = null)
-
-        // Step 5: page-local 좌표 산출 (Document 전체 좌표 → page-local)
-        //    정합 — pixelToEMU(Long) ↔ PointEMU(Long) 동형 정합 (변환 부재).
-        val pointPageLocal = PointEMU(
-            x = emuX,
-            y = emuY - pageLocation.pageOffsetY
-        )
-
-        // Step 6: LayoutEngine.hitTestText 위임
-        val engine = layoutEngine
-            ?: return HitTestResult.OutOfBounds(pageId = pageLocation.pageId)
-        val textHitResult = engine.hitTestText(
-            document = document,
-            pageId = pageLocation.pageId,
-            pointPageLocal = pointPageLocal
-        )
-
-        // Step 7: 결과 → HitTestResult 변환
-        if (textHitResult == null) {
-            return HitTestResult.NoParagraphFound(pageId = pageLocation.pageId)
-        }
-
-        // RunId 추출 — paragraph 의 lineLayout 의 segments[segmentIndex].run.id
-        val runIdResult = resolveRunIdFromTextHit(
-            paragraphId = textHitResult.paragraphId,
-            lineIndex = textHitResult.lineIndex,
-            segmentIndex = textHitResult.segmentIndex
-        ) ?: return HitTestResult.NoRunFound(
-            pageId = pageLocation.pageId,
-            paragraphId = textHitResult.paragraphId,
-            paragraphIndex = textHitResult.paragraphIndex
-        )
-
-        return HitTestResult.Success(
-            pageId = pageLocation.pageId,
-            paragraphId = textHitResult.paragraphId,
-            runId = runIdResult,
-            paragraphIndex = textHitResult.paragraphIndex,
-            lineIndex = textHitResult.lineIndex,
-            segmentIndex = textHitResult.segmentIndex,
-            charOffset = textHitResult.charOffset
-        )
-    }
-
-    // ========================================================================
     // private helper — Document 전체 좌표계 ↔ Page 식별
     // ========================================================================
-
-    /**
-     * Document 안의 각 Page 의 Document 전체 좌표계 시작 Y 오프셋 + page-local height 를 누적한 결과.
-     *
-     * # 단위 정합 (Long ↔ Int 변환 정책)
-     *
-     * `pageSettings.pageSize.heightEmu` 가 Long (Domain Model spec v0.4 §3.6) 이므로 누적 단위는
-     * Long. PositionCalculator 의 외부 인터페이스 (Document 전체 좌표계 EMU) 는 Int — 본 컨테이너
-     * 의 [pageOffsetY] 필드는 Int 로 좁혀지며, 매우 긴 문서 (수천 페이지 +) 에서는 Int.MAX_VALUE 상한
-     * 으로 clamp 처리한다. 일반 multi-page 문서 (수백 페이지 이내) 를 가정한다.
-     *
-     * @property pageId Page 식별자
-     * @property pageOffsetY Document 전체 좌표계의 page 시작 Y (EMU, 0-based, Int 좁힘)
-     * @property pageHeightEmu page 의 height (EMU)
-     */
-    private data class PageLocation(
-        val pageId: com.starpiece.docunote.domain.document.model.PageId,
-        val pageOffsetY: Int,
-        val pageHeightEmu: Long
-    )
-
-    /**
-     * Document 전체 좌표계 [emuY] 가 속한 [PageLocation] 을 결정.
-     *
-     * Document.pages 의 평면 sequence (PermanentPage + EphemeralPage 모두 포함) 를 순회하며
-     * `pageSettings.pageSize.heightEmu` 누적. emuY 가 마지막 page 의 끝을 넘어서면 마지막 page 반환.
-     *
-     * [emuY] 인자는 Long 이다. CoordinateSystem.pixelToEMU(Long) 와 정합하며,
-     * 호출처 ([hitTest]) 의 emuY 가 Long 이므로 본 private helper 도 Long 으로 받는다.
-     *
-     * @return [emuY] 가 속한 [PageLocation], Document 가 비어있으면 null
-     */
-    private fun locatePageByDocumentEmuY(emuY: Long): PageLocation? {
-        var accumulatedY = 0L
-        var lastLocation: PageLocation? = null
-        for (page in document.pages) {
-            val pageHeight = page.pageSettings.pageSize.heightEmu
-            lastLocation = PageLocation(
-                pageId = page.id,
-                pageOffsetY = accumulatedY.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                pageHeightEmu = pageHeight
-            )
-            if (emuY < accumulatedY + pageHeight) {
-                return lastLocation
-            }
-            accumulatedY += pageHeight
-        }
-        return lastLocation
-    }
 
     /**
      * [pageId] 에 해당하는 Page 의 Document 전체 좌표계 시작 Y 오프셋 (EMU).
@@ -264,41 +94,6 @@ class PositionCalculatorImpl(
                 return accumulatedY.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             }
             accumulatedY += page.pageSettings.pageSize.heightEmu
-        }
-        return null
-    }
-
-    /**
-     * Hit Test 결과의 (paragraphId, lineIndex, segmentIndex) → 해당 segment 의 [Run.id] 추출.
-     *
-     * [LayoutEngine.hitTestText] 의 [com.starpiece.docunote.domain.layout.model.TextHitResult] 는 RunId 를
-     * 직접 노출하지 않으므로, 본 helper 가 paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout]
-     * 을 조회 + segments[segmentIndex].run.id 로 추출.
-     *
-     * @return 해당 segment 의 RunId, 또는 paragraph 미발견 / lineLayout 미발견 / segment index 범위 밖이면 null
-     *         (NoRunFound case — 빈 paragraph 의 빈 line 의 segments 가 empty 인 경우)
-     */
-    private fun resolveRunIdFromTextHit(
-        paragraphId: com.starpiece.docunote.domain.document.model.ParagraphId,
-        lineIndex: Int,
-        segmentIndex: Int
-    ): com.starpiece.docunote.domain.document.model.RunId? {
-        val engine = layoutEngine ?: return null
-
-        // paragraph 가 속한 PermanentPage 검색 + contentArea 산출 → lineLayout 조회
-        for (page in document.pages.filterIsInstance<PermanentPage>()) {
-            val paragraph = page.flow.paragraphs.firstOrNull { it.id == paragraphId } ?: continue
-            val contentArea = engine.computeContentArea(page.pageSettings)
-            //    정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long)
-            // 격상으로 contentArea.width(Long) 자연 widening, .toInt() narrow 자연 해소.
-            val lineLayout = engine.getLineLayout(
-                document = document,
-                paragraphId = paragraphId,
-                contentWidthEmu = contentArea.width
-            ) ?: return null
-            val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
-            val segment = line.segments.getOrNull(segmentIndex) ?: return null
-            return segment.run.id
         }
         return null
     }

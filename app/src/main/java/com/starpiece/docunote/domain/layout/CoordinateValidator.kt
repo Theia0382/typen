@@ -145,7 +145,7 @@ internal object CoordinateValidator {
      *
      * **사용 예**:
      * ```kotlin
-     * fun hitTest(screenX: Float, screenY: Float, viewportState: ViewportState): HitTestResult {
+     * fun onTouch(screenX: Float, screenY: Float) {
      *     CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
      *     CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
      *     // 이제 screenX, screenY는 유효함이 보장됨

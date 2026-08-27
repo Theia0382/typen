@@ -21,7 +21,7 @@ package com.starpiece.docunote.domain.layout.model
  * 사용 예:
  * ```kotlin
  * // Domain Layer (변환 없음)
- * val position: PointPx = positionCalculator.getParagraphScreenPosition(bounds, viewport)
+ * val position: PointPx = positionCalculator.documentToScreenPixel(emuX, emuY)
  *
  * // Presentation Layer (extension import 후 변환)
  * import com.starpiece.docunote.presentation.layout.toAndroidPointF
