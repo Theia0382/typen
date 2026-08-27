@@ -639,7 +639,7 @@ EphemeralPage `E` 의 표시 영역에 비텍스트 PageElement (`StrokeElement`
 ```
 fun promote(
     document: Document, ephemeralPageId: PageId, newOverlay: PageElement?
-): Document  // throws PromotionFailureException
+): PromotionResult  // throws PromotionFailureException
     //  Pre-condition 검증 (위반 시 PromotionFailureException)
     val E = document.pages.firstOrNull { it.id == ephemeralPageId } as? EphemeralPage ?: throw ...
     require(E.overlays.isEmpty())                                   // I-EP1 사전 검증
@@ -707,7 +707,11 @@ fun promote(
     validatePromotionInvariants(staged, promotedPageId = E.id, parentPageId = P.id)
 
     // Step 7: cascading reflow — promoted 만 대상 (§7.3)
-    return applyTextFlowChange(staged, changedPermanentPageIds = setOf(E.id))
+    val reflowed = applyTextFlowChange(staged, changedPermanentPageIds = setOf(E.id))
+    return PromotionResult(document = reflowed, splitMappings = splitInfo.splitMappings)
+    //   splitMappings — Step 1 의 원본 paragraphId → [좌, 우] 재발급 id. 시작 경계 정렬
+    //   케이스(splitInfo = empty())에서는 빈 map. 호출자(Editor, editor Spec §6.2)는 이
+    //   map 의 key 에 걸린 cursor / selection paragraphId 를 재매핑할 의무를 진다.
 ```
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:promote`.
@@ -1461,14 +1465,16 @@ interface LayoutEngine {
      * null 이면 overlays 는 빈 채로 순수 구조 격상만 수행.
      * §7.2 의 staged 빌드 + 검증 + cascading reflow 를 commit-or-throw 로 실행 — E.flowRange 가 paragraph 경계로 정렬되지 않은 char range 인 경우
      * Step 1 에서 char range 단위 paragraph split (paragraph A → A1 + A2, 새 ParagraphId 발급) 을 함께 수행.
-     * 후속 cascading reflow 까지 수행한 Document 반환.
+     * 후속 cascading reflow 까지 수행한 [PromotionResult] 반환 — `document` 는 격상 완료 문서,
+     * `splitMappings` 는 Step 1 의 split 으로 재발급된 paragraphId 사상(호출자의 cursor / selection
+     * 재매핑 입력, editor Spec §6.2).
      */
     @Throws(PromotionFailureException::class)
     fun promote(
         document: Document,
         ephemeralPageId: PageId,
         newOverlay: PageElement?
-    ): Document
+    ): PromotionResult
 
     /**
      * 페이지 나누기 (Split) atomic transaction.
@@ -1603,7 +1609,7 @@ interface LayoutEngine {
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`.
 
-**default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test / 페이지 표시 슬라이스 query 의 9 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, Document 를 반환하는 mutation (`promote` / `split` / `merge`) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다.
+**default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test / 페이지 표시 슬라이스 query 의 9 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, 문서 mutation (`promote`(`PromotionResult`) / `split` / `merge`(`Document`)) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다.
 
 **legacy wrapper 5종**은 `lastLayoutDocument` 내부 상태에 의존하므로 §1.3 의 "인스턴스 교체 (immutable replace)" 원칙과 성격이 다릅니다. `calculateLayout` 미호출 상태에서는 `getPages()` 가 빈 list, 나머지가 `null` / `0` 을 반환합니다. 신규 코드는 사용하지 않습니다.
 
@@ -1792,6 +1798,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | ILineBreaker 인터페이스 | `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt` |
 | 좌표 변환 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
 | ParagraphLineLayout / LineInfo / LineSegment | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt` |
+| PromotionResult (`promote` 반환 표면) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PromotionResult.kt` |
 | PageBoundaryMetric (Tier 3 캐시 값) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt` |
 | Tier 1 lineLayout 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt` |
 | Tier 3 boundary metric 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt` |

@@ -133,7 +133,7 @@ sequenceDiagram
     Engine->>Engine: geometry = type.createGeometry(start, end)
     Engine->>Engine: bounds = geometry.calculateBounds().ensurePositive()
     Engine-->>ShapeVM: ShapeElement (immutable)
-    ShapeVM->>EditorVM: dispatch(AddOverlay(pageId, element))
+    ShapeVM->>EditorVM: dispatch(AddOverlay(Target.Page(pageId), element))
     EditorVM->>EditorEngine: execute(AddOverlay) [4-step atomic]
     EditorEngine->>Doc: Page.overlays에 element 추가
     Doc-->>Pipeline: document 갱신
@@ -532,7 +532,7 @@ data class LiveShapeState(
 3. **`commitShape()`**:
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
    - `shapeEngine.buildShape()` 호출
-   - `editorViewModel.dispatch(EditorCommand.AddOverlay(live.ownerPageId, element))` 실행 — dispatch target 은 `LiveShapeState.ownerPageId`(그리기 시작 시점 각인값) 하나만 소비한다(호출자가 별도 pageId 를 전달하지 않는다)
+   - `editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(live.ownerPageId), element))` 실행 — dispatch target 은 `LiveShapeState.ownerPageId`(그리기 시작 시점 각인값) 하나만 소비한다(호출자가 산출 책임을 지는 공급형, editor Spec §5.2)
    - mode = IDLE, liveShapeState = null
 
 **cancelDrawing()**: liveShapeState = null, mode = IDLE (예외 발생 시 안전 복귀).

@@ -374,7 +374,7 @@ fun endLiveStroke(
 - dispatch target 은 `LiveStrokeState.ownerPageId`(그리기 시작 시점 각인값) 하나만 소비한다 — 호출자가 별도 `targetPageId` 를 전달하지 않으므로 각인된 상태와 어긋나는 제3의 owner 표면이 타입 수준에서 성립하지 않는다.
 - 최소 유효 point 개수: **2** (`MIN_VALID_POINT_COUNT`)
 - 2 미만이면 null 반환 + dispatch 안 함 (탭/매우 짧은 stroke 폐기)
-- 산출된 StrokeElement는 `EditorCommand.AddOverlay(ownerPageId, element)`로 dispatch
+- 산출된 StrokeElement는 `EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(ownerPageId), element)`로 dispatch (호출자가 산출 책임을 지는 공급형, editor Spec §5.2)
 
 **EraserCursorState (병행 상태)**: ERASER drag 진행 중 시각 커서. `liveStroke` 와 **수명이 독립**이다 — ERASER path 는 `liveStroke` 를 갱신하지 않는 별도 조작이므로 두 상태가 병행하며, 프리뷰 레이어는 각 항을 독립 구독·독립 skip 한다.
 

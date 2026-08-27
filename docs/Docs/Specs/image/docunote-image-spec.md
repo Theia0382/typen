@@ -107,7 +107,7 @@ sequenceDiagram
     IVM->>MBS: storeBytes(referenceKey, bytes)
     IVM->>IE: buildImage(referenceKey, mime,<br/>width, height, dpi)
     IE-->>IVM: ImageElement (EMU bounds)
-    IVM->>EVM: dispatch(AddOverlay(pageId, element))
+    IVM->>EVM: dispatch(AddOverlay(Target.CaretDisplayPage, element))
 
     Note over User,Canvas: === 렌더링 흐름 ===
     EVM-->>IRI: RenderingPipeline 경유
@@ -455,7 +455,7 @@ stateDiagram-v2
 #### insertImage
 
 ```kotlin
-fun insertImage(contentUri: Uri, targetPageId: PageId, onComplete: (success: Boolean) -> Unit = {})
+fun insertImage(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {})
 ```
 
 **비동기 처리 흐름** (viewModelScope.launch):
@@ -468,7 +468,7 @@ fun insertImage(contentUri: Uri, targetPageId: PageId, onComplete: (success: Boo
 3. `generateReferenceKey(mimeType)` -> `media/img-{uuid}.{ext}`
 4. `imageByteSink.storeBytes(referenceKey, bytes)` (dispatch 직전 등록)
 5. `imageEngine.buildImage(referenceKey, mime, width, height, dpi)` -> `ImageElement`
-6. `editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))`
+6. `editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element))` — 삽입 대상 페이지는 호출자 인자가 아니라 **도메인이 dispatch 시점에 커서 표시 페이지 권위로 해상**한다 (`LayoutEngine.resolveCaretPosition`, editor Spec §5.2). ViewModel 은 대상 산출에 관여하지 않는다
 7. `imageMode = IDLE`, `onComplete(success)` 호출 — `success` 는 5~6 단계까지 도달했는지 여부이며, 메타데이터·바이트 추출 실패나 예외로 중단되면 `false` 다. 호출자는 이 값으로 성공/실패 문면을 분기한다 (실패 경로가 성공 문면을 남기지 않게 하는 관측성 계약).
 
 #### selectImage / deselectImage

@@ -1349,7 +1349,7 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 #### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프 배치 transform 산출 + transform clamp (`constrainTransform`) interface (7 메서드). `constrainTransform` 의 **직접 호출자는 EditorInputLayer** 입니다 (pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후). EditorCanvas 는 `constrainTransform` 을 직접 호출하지 않고 `computeInitialTransform` / `computePageJumpTransform` 을 통해 **간접 경유**합니다 — 페이지 점프 경로는 EditorCanvas 의 `LaunchedEffect(pageJumpRequest, viewportSize)` 안에서 `computePageJumpTransform` 호출로 clamp 를 적용합니다 (§12.1, §16). 별도 ViewModel 이 transform 을 보유하지 않습니다.
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프 배치 transform 산출 + transform clamp (`constrainTransform`) interface (7 메서드). `constrainTransform` 의 직접 호출자는 **둘**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 호출합니다. **EditorCanvas** 는 `computeInitialTransform` / `computePageJumpTransform` 을 통한 간접 경유(초기 배치·페이지 점프, §12.1·§16)에 더해, 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 직접 재-clamp 하는 write effect 로 `constrainTransform` 을 **직접** 호출합니다 — `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, firstPageContentHeightPx, viewportSize)` (clamp 밴드 산출 입력 4-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. 별도 ViewModel 이 transform 을 보유하지 않습니다.
 
 ```kotlin
 interface ViewportCalculator {
@@ -1377,8 +1377,10 @@ interface ViewportCalculator {
      * Document / viewportSize / transform 변경 시 transform 의 한계 (zoom 최소·최대 / pan 한계) 적용.
      * 화면 측 transform 은 본 메서드의 결과만 신뢰한다 (clamp 단일 진실 공급원).
      * offset clamp 는 content space (§8.5) 에서 작동하며, 가역 변환 (§8.6) 과 동일 content 공간 위에 있다.
-     * 직접 호출자는 EditorInputLayer (pan/pinch cascade) 이며, EditorCanvas 는
-     * computeInitialTransform / computePageJumpTransform 을 통해 간접 경유한다.
+     * 직접 호출자는 둘이다 — EditorInputLayer (pan/pinch cascade 직후) 와, EditorCanvas 의
+     * 재-clamp write effect (문서·viewport 기하 변화 4-키 트리거, `transformState` 는 키가
+     * 아니다). EditorCanvas 는 이 write effect 외에는 computeInitialTransform /
+     * computePageJumpTransform 을 통해 간접 경유한다.
      *
      * @param document 렌더링 대상 Document.
      * @param transformState clamp 대상 TransformState.
@@ -1803,7 +1805,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 owner pageTop 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **0f fallback 금지** (오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
-caret 은 cursor 소속이므로 본 계약 비적용이다 (`CursorLayer` 는 cursor.pageId 기준이 정당하다).
+caret 은 cursor 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`) 기준이다.
 
 ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT.
 

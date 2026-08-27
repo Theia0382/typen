@@ -38,7 +38,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 | **B. 격상 (Promotion) 트리거 detection** | EphemeralPage 의 overlays 추가 이벤트를 catch 하여 LayoutEngine.promote 호출 |
 | **C. Backspace 영향 범위 강제** | PermanentPage 사이의 흐름 격리 (I-FP5) 를 입력 시점에 강제 — cross-PermanentPage Backspace 차단 |
 | **D. 페이지 나누기 / 합치기 / 설정 변경** | 나누기·합치기는 `EditorCommand` dispatch(UI 진입점 없음)로, 설정 변경은 LAYOUT 탭 명시 사용자 액션으로 LayoutEngine.split / merge / applyTextFlowChange 호출 (§8.4 / §8.5 / §8.6) — PermanentPage 만 적용 대상 |
-| **E. cursor / selection 위치 보존** | (PageId, ParagraphId, charOffset) 식별자 기반 추적, reflow / 격상 후 자동 갱신 |
+| **E. cursor / selection 위치 보존** | (ParagraphId, charOffset) 식별자 기반 추적, reflow / 격상 후 자동 갱신 — 페이지 정체는 소비 시점에 산출 |
 | **F. 외부 Reference 갱신** | Document immutable copy 시 ViewModel state 갱신, PageId / ParagraphId 기반 lookup 으로 외부 참조 안정성 보장 |
 | **G. IME 처리** | Presentation Layer 의 invisible BasicTextField + ImeTextDiff 가 IME 입력을 EditorCommand 로 변환. Editor 는 InsertText / DeleteBackward 등 EditorCommand 만 수신. 하드웨어 키보드 입력은 onPreviewKeyEvent 에서 EditorCommand 로 변환. |
 | **H. Undo / Redo** | Document snapshot 기반 stack 관리, debounce 단위로 buffering, LayoutEngine.layoutDocument 협력 |
@@ -231,16 +231,15 @@ interface DocumentRepository {
 
 ## 3. cursor / selection 모델
 
-### 3.1 cursor 표현 (PageId, ParagraphId, charOffset)
+### 3.1 cursor 표현 (ParagraphId, charOffset)
 
-cursor 는 **paragraph 안 charOffset** 으로 식별됩니다. PageId 는 cursor 의 화면 위치 매핑용으로만 보유합니다.
+cursor 는 **paragraph 안 charOffset** 으로 식별되는 2-tuple 입니다. 페이지 정체는 cursor 가 보유하지 않습니다 — 문서 mutation(reflow · 편집 · Undo 복원)을 가로질러 유효성이 보장되지 않는 파생값이기 때문입니다. 페이지 정체가 필요한 소비자는 **소비 시점에** paragraphId 로 재해석합니다 — 소유 페이지는 `Document.findOwningPermanentPage`, 표시 페이지는 `LayoutEngine.resolveCaretPosition` 이 각각의 산출 권위입니다 ([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석), [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)).
 
-`Cursor` 는 `data class` 로 표현하며 `init` 블록에서 invariant 를 검증합니다 (`charOffset >= 0`). 비동등 paragraph 길이 검증은 모델 변경 시점에 호출자 책임 (Editor 의 `relocateCursor` / `resolveCaretPosition` 호출 결과로 갱신).
+`Cursor` 는 `data class` 로 표현하며 `init` 블록에서 invariant 를 검증합니다 (`charOffset >= 0`). 비동등 paragraph 길이 검증은 모델 변경 시점에 호출자 책임.
 
 ```kotlin
 data class Cursor(
-    val pageId: PageId,           // 표시되는 Page (PermanentPage 또는 EphemeralPage)
-    val paragraphId: ParagraphId, // SSoT 식별자 — reflow / 격상 시 보존
+    val paragraphId: ParagraphId, // 유일 SSoT 식별자 — reflow / 격상 시 보존
     val charOffset: Int           // paragraph 안 char 인덱스 (0-based, run 경계 무관)
 ) {
     init {
@@ -251,9 +250,8 @@ data class Cursor(
 
 | 필드 | 의미 | 보존 정책 |
 |------|------|----------|
-| `pageId` | 화면 매핑용 (caret rendering 의 어느 Page 안에 그릴지) | reflow / 격상 시 LayoutEngine 으로 재매핑 (§6.1, §6.2) |
-| `paragraphId` | SSoT 식별자 — paragraph 인스턴스 자체는 reflow / 격상에서 이동만 되고 인스턴스 동일성 유지 | reflow / 격상 후에도 그대로 유효 |
-| `charOffset` | paragraph 안 0-based char 인덱스. paragraph 의 모든 Run.text 를 concat 한 문자열의 인덱스. Run 경계 무관 | reflow 영향 0 (paragraph 내부 char 자체는 reflow 가 변경하지 않음) |
+| `paragraphId` | 유일 SSoT 식별자 — paragraph 인스턴스 자체는 reflow / 격상에서 이동만 되고 인스턴스 동일성 유지. 격상 시작 경계에서 paragraph 가 분할되면 재매핑 (§6.2) | reflow 후에도 그대로 유효, 격상 후에는 §6.2 의 splitMappings 대상일 때만 재매핑 |
+| `charOffset` | paragraph 안 0-based char 인덱스. paragraph 의 모든 Run.text 를 concat 한 문자열의 인덱스. Run 경계 무관 | reflow 영향 0 (paragraph 내부 char 자체는 reflow 가 변경하지 않음), 격상 재매핑 시 분할 경계 기준으로 조정 (§6.2) |
 
 **핵심 보존 원칙**: ParagraphId 는 reflow / 격상에서 보존됩니다. paragraph 인스턴스 자체가 다른 EphemeralPage / PermanentPage 로 "이동" 되더라도 ParagraphId 동일성은 유지됩니다 ([Domain Model §3.7](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine §10.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec)). Editor 는 cursor 를 ParagraphId 로 추적하면 reflow 영향을 자연스럽게 흡수할 수 있습니다.
 
@@ -302,7 +300,7 @@ fun queryCursorScreenPosition(
     document, cursor.paragraphId, cursor.charOffset)
 ```
 
-반환된 `CaretPosition.pageId` 가 `cursor.pageId` 와 다르면 cursor 의 PageId 를 갱신해야 함을 의미합니다 (§6.1). Editor 는 이 갱신을 reflow / 격상 직후에 수행합니다.
+반환된 `CaretPosition.pageId` 는 그 호출 시점의 **표시 페이지**입니다 — cursor 자신에는 반영하지 않습니다 (2-tuple 계약, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). 페이지 정체가 필요한 매 소비 시점마다 이 함수를 다시 호출해 재해석합니다 (§6.1).
 
 ---
 
@@ -312,7 +310,7 @@ fun queryCursorScreenPosition(
 
 #### 4.1.1 입력
 
-cursor 위치 `(pageId, paragraphId, charOffset)` 와 삽입할 문자열 `text`.
+cursor 위치 `(paragraphId, charOffset)` 와 삽입할 문자열 `text`.
 
 #### 4.1.2 알고리즘
 
@@ -669,16 +667,24 @@ EphemeralPage `E` 의 `overlays` 에 비텍스트 `PageElement` (`StrokeElement`
 
 ```
 fun addOverlay(
-    document: Document, cursor: Cursor, pageId: PageId, newOverlay: PageElement
+    document: Document, cursor: Cursor, target: AddOverlay.Target, newOverlay: PageElement
 ): Pair<Document, OverlayAddResult>
-    //  pageId 는 element 가 그려진 band 의 ownerPageId 또는 삽입 시점 커서에서 유래한
-    //   파생 식별자다. 선행 명령의 mutation 으로 그 페이지가 소멸했으면 dangling 이며,
-    //   crash 대신 폴백 사다리로 귀속을 보존한다 (ADR-0031).
-    val page = document.findPage(pageId)                        // ① 유효하면 원형 사용
+    //  target 의 산출 권위는 이원화된다 — Target.Page(pageId) 는 공급형(호출자가 이미 산출한
+    //   PageId, 손글씨·도형의 밴드 각인 ownerPageId), Target.CaretDisplayPage 는 해상형
+    //   (dispatch 시점 cursor 의 표시 페이지를 도메인이 직접 산출).
+    val resolvedPageId: PageId? = when target
+        is AddOverlay.Target.Page -> target.pageId
+        is AddOverlay.Target.CaretDisplayPage ->
+            layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)?.pageId
+
+    //  resolvedPageId 는 선행 명령의 mutation 으로 소멸했거나(공급형 dangling) 애초에
+    //   해상되지 않았을(해상형 실패) 수 있다 — crash 대신 폴백 사다리로 귀속을 보존한다
+    //   (ADR-0031 규정 4, ADR-0037).
+    val page = resolvedPageId?.let { document.findPage(it) }    // ① 유효하면 원형 사용
         ?: document.findOwningPermanentPage(cursor.paragraphId)  // ② 커서 소유 PermanentPage
         ?: document.pages.filterIsInstance<PermanentPage>().firstOrNull()  // ③ 첫 PermanentPage
         ?: return document to NoOp("add-overlay-target-unresolvable")      //  ④ PermanentPage 전무
-    //  ②·③ 이 발동하면 stale pageId 와 폴백 대상 PageId 를 Logger 로 관측한다
+    //  ②·③ 이 발동하면 원 target 과 폴백 대상 PageId 를 Logger 로 관측한다
     //   (폴백 발동은 항상 이례 상태이므로 무음으로 흡수하지 않는다).
 
     when page
@@ -693,12 +699,14 @@ fun addOverlay(
 
         is EphemeralPage ->
             //  격상 트리거 발동 — LayoutEngine.promote 호출 (atomic)
-            val promoted: Document = try
+            val promotionResult: PromotionResult = try
                 layoutEngine.promote(document, page.id, newOverlay)
             catch (e: PromotionFailureException)
                 return document to OverlayAddResult.PromotionFailed(e)
 
-            return promoted to OverlayAddResult.PromotedAndAdded(promotedPageId = page.id)
+            //  splitMappings 로 cursor / selection 재매핑 (§6.2) — 여기서는 addOverlay 자체의
+            //   결과 Document 만 표기, cursor 재매핑은 호출자(EditorEngineImpl)의 후처리(§5.3)
+            return promotionResult.document to OverlayAddResult.PromotedAndAdded(promotedPageId = page.id)
 ```
 
 ```kotlin
@@ -727,27 +735,30 @@ sealed interface OverlayAddResult {
 | 항목 | 처리 |
 |------|------|
 | `currentPageId` (ViewModel state) | E.id 를 보유 중이면 그대로 유효 (PageId 승계). 갱신 불필요 |
-| `cursor.pageId` | E.id 였다면 그대로 유효 + (필요 시) §6.2 의 재매핑으로 검증 |
-| `cursor.paragraphId` | paragraph 인스턴스 자체는 이동만 되고 ParagraphId 동일성 유지 ([LayoutEngine §10.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec)). 그대로 유효 |
-| `cursor.charOffset` | paragraph 안 charOffset 은 격상에서 변동 0. 그대로 유효 |
-| `selection.anchor` / `selection.focus` | 동일 처리 (PageId 승계 + ParagraphId 보존 + charOffset 보존) |
+| `cursor.paragraphId` | 격상 시작 경계에서 문단이 분할될 수 있음 — `PromotionResult.splitMappings` 로 재매핑 (§6.2). 분할 대상이 아니면 인스턴스 동일성 유지로 그대로 유효 |
+| `cursor.charOffset` | 재매핑 대상이면 분할 경계(leftLength) 기준으로 조정 (§6.2). 아니면 그대로 유효 |
+| `selection.anchor` / `selection.focus` | 각 endpoint 독립적으로 동일 재매핑 처리 |
 | `Document` ViewModel state | 새 Document 인스턴스로 교체 (StateFlow.update). Compose recomposition 트리거 |
 
 **의사코드 (격상 후 cursor 갱신)**:
 
 ```
 fun postPromote(
-    promotedDocument: Document,
+    promotionResult: PromotionResult,
     previousCursor: Cursor,
     previousSelection: Selection
 ): Pair<Cursor, Selection>
-    //  PageId 는 승계 — paragraphId 만 검증하면 됨
-    val newCursor = relocateCursor(promotedDocument, previousCursor)
-    val newSelection = relocateSelection(promotedDocument, previousSelection)
+    val newCursor = remapCursorAfterPromotion(
+        previousCursor, promotionResult.splitMappings, promotionResult.document)
+    val newSelection = Selection(
+        anchor = remapCursorAfterPromotion(
+            previousSelection.anchor, promotionResult.splitMappings, promotionResult.document),
+        focus = remapCursorAfterPromotion(
+            previousSelection.focus, promotionResult.splitMappings, promotionResult.document))
     return newCursor to newSelection
 ```
 
-`relocateCursor` 는 §6.2 의 알고리즘으로 cursor.pageId 를 갱신합니다 (paragraphId 가 reflow / 격상으로 다른 페이지에 표시될 수 있으므로).
+`remapCursorAfterPromotion` 은 §6.2 의 알고리즘으로 `splitMappings` 에 걸린 paragraphId 만 좌/우 분할 결과로 재매핑합니다 — `LayoutEngine.promote` 의 반환 표면 `PromotionResult(document, splitMappings)` 가 이 재매핑의 유일한 입력입니다.
 
 ### 5.4 RemoveOverlay — 격상 트리거 0
 
@@ -847,39 +858,46 @@ fun replaceOverlay(
 
 ## 6. cursor / selection 위치 보존
 
-### 6.1 Reflow 후 cursor 갱신 (ParagraphId → PageId 재매핑)
+### 6.1 Reflow 후 cursor 유지 (paragraphId 권위·표시 소비 시점 산출)
 
-reflow 는 paragraph 인스턴스 자체를 이동시키지 않지만, paragraph 가 표시되는 Page (PermanentPage 직접 영역 또는 자식 EphemeralPage 의 viewport) 가 바뀔 수 있습니다. cursor.pageId 는 화면 매핑용이므로 reflow 후 갱신이 필요합니다.
-
-**의사코드 (relocateCursor)**:
+reflow 는 paragraph 인스턴스 자체를 이동시키지 않습니다 — paragraph 가 표시되는 Page (PermanentPage 직접 영역 또는 자식 EphemeralPage 의 viewport) 는 바뀔 수 있지만, `cursor.paragraphId` 는 그 이동과 무관하게 그대로 유효합니다 (2-tuple 계약, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). **Editor 는 reflow 후 cursor 를 갱신하지 않습니다** — 페이지 정체가 필요한 소비자가 필요한 순간마다 아래 함수를 호출해 그 시점의 표시 페이지를 산출합니다.
 
 ```
-fun relocateCursor(
-    document: Document, previousCursor: Cursor
+fun queryDisplayPage(
+    document: Document, cursor: Cursor
+): CaretPosition?
+    return layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+    //  null 이면 paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) —
+    //   호출자가 그 상황에 맞는 정책으로 대응 (crash 아님 — 명령 진입부의 paragraphId
+    //   미해상은 도메인 내부에서 NoOp 강등 + 관측성 채록으로 처리한다)
+```
+
+`LayoutEngine.resolveCaretPosition` 이 반환하는 `CaretPosition.pageId` 는 그 호출 시점의 표시 페이지이며, cursor 자신에는 다시 쓰이지 않습니다 — 매 소비마다 재해석됩니다 (§3.3). Editor 는 그 외의 paragraph→Page 매핑 로직을 직접 구현하지 않습니다.
+
+### 6.2 격상 후 cursor 재매핑 (splitMappings)
+
+격상은 EphemeralPage 인스턴스 `E` 를 PermanentPage 인스턴스 `E'` 로 교체하며 PageId 를 승계합니다 (`E.id == E'.id`, [LayoutEngine §7.2 invariant I-FP3](/Docs/Specs/layout-engine/docunote-layout-engine-spec)). paragraph 들은 대부분 인스턴스 동일성을 유지한 채 이동하지만, **격상 시작 경계에서 paragraph 가 분할될 수 있습니다** — 이 경우 원본 paragraphId 는 소멸하고 좌/우 두 새 ParagraphId 가 발급됩니다 ([LayoutEngine §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec)). `LayoutEngine.promote` 는 이 분할 사상을 `PromotionResult.splitMappings`(`Map<ParagraphId, List<ParagraphId>>`, 원본 → `[좌, 우]`)로 반환하며, Editor 가 이를 근거로 cursor / selection 을 재매핑합니다.
+
+**의사코드 (remapCursorAfterPromotion)**:
+
+```
+fun remapCursorAfterPromotion(
+    cursor: Cursor, splitMappings: Map<ParagraphId, List<ParagraphId>>, document: Document
 ): Cursor
-    //  paragraphId 는 reflow 에서 보존 — 그대로 활용
-    val caretPosition = layoutEngine.resolveCaretPosition(
-        document, previousCursor.paragraphId, previousCursor.charOffset)
+    val sides = splitMappings[cursor.paragraphId]
+        ?: return cursor  //  분할 대상 아님 — 인스턴스 동일성 보존으로 그대로 유효
+    val (leftId, rightId) = sides[0] to sides[1]
+    val leftLength = document.findParagraph(leftId).textLength()
 
-    if caretPosition == null
-        //  paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) —
-        //   호출자가 별도 정책으로 cursor 재배치 (예: 직전 paragraph 의 끝)
-        error("Paragraph $paragraphId removed from document; cursor relocation policy required")
-
-    return previousCursor.copy(pageId = caretPosition.pageId)
+    return if cursor.charOffset < leftLength
+        cursor.copy(paragraphId = leftId)
+    else
+        cursor.copy(paragraphId = rightId, charOffset = cursor.charOffset - leftLength)
 ```
 
-`LayoutEngine.resolveCaretPosition` 이 `CaretPosition.pageId` 를 반환하므로 ([LayoutEngine §10.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) cursor 의 PageId 는 매번 LayoutEngine 의 권위 응답으로 갱신됩니다. Editor 는 그 외의 paragraph→Page 매핑 로직을 직접 구현하지 않습니다.
+**경계 규약**: `charOffset == leftLength` 는 **우측**(`rightId`, `charOffset = 0`)으로 수렴합니다 — 분할선의 왼쪽 마지막 fit 문자로 `leftLength` 가 산출되므로, 그 경계에 있던 cursor 는 새로 생긴 오른쪽 paragraph 의 시작으로 이동하는 편이 사용자 기대(계속 입력이 이어지는 위치)에 맞습니다.
 
-### 6.2 격상 후 cursor 보존 (PageId 승계 + ParagraphId 보존)
-
-격상은 PageId 를 승계하므로 (E.id == E'.id), cursor 의 PageId 가 E.id 였다면 격상 후에도 그 PageId 는 유효한 PermanentPage E' 를 가리킵니다.
-
-격상 시 paragraph 들이 부모 PermanentPage P 의 `flow.paragraphs` 에서 새 PermanentPage E' 의 `flow.paragraphs` 로 이동합니다 ([LayoutEngine §7.2 Step 1, 5](/Docs/Specs/layout-engine/docunote-layout-engine-spec)). cursor.paragraphId 가 이 이동 대상 paragraph 라면 cursor 의 owner PermanentPage 가 P → E' 로 바뀐 셈입니다. cursor.pageId 는 이미 E.id (= E'.id) 였으므로 그대로 유효합니다.
-
-cursor.paragraphId 가 P 에 잔존하는 paragraph 라면 cursor.pageId 는 여전히 P.id 또는 P 의 자식 EphemeralPage id 였을 텐데, P 의 자식 EphemeralPage 들도 격상 시 일부가 E' 의 자식으로 이동할 수 있습니다 ([LayoutEngine §7.2 Step 2, 4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)). 이 경우 cursor.pageId 는 반드시 §6.1 의 relocateCursor 로 재매핑해야 합니다.
-
-**일반화**: 격상 후에는 항상 §6.1 의 relocateCursor 를 호출합니다. PageId 승계 케이스에서도 호출 비용은 LayoutEngine.resolveCaretPosition 한 번이며 멱등합니다.
+`splitMappings` 에 없는 paragraphId(격상 대상 EphemeralPage 의 자식이 아니었거나 시작 경계에서 분할되지 않은 paragraph)는 재매핑 없이 그대로 유효합니다 — §6.1 과 마찬가지로 표시 페이지가 필요하면 소비 시점에 다시 산출합니다.
 
 ### 6.3 cross-PermanentPage selection 차단
 
@@ -1150,7 +1168,7 @@ fun splitPageAtCursor(
     //  4. cursor 이동 — 새 P' 의 첫 paragraph 의 charOffset 0
     val pPrime = findSplitTargetPermanent(newDocument, P.id, splitParaIndex)
     val firstParaInPPrime = pPrime.flow.paragraphs.first()
-    val newCursor = Cursor(pPrime.id, firstParaInPPrime.id, charOffset = 0)
+    val newCursor = Cursor(firstParaInPPrime.id, charOffset = 0)
     return newDocument to newCursor
 ```
 
@@ -1218,7 +1236,7 @@ fun mergeAdjacentPages(
         "Pages $anchorPermanentPageId and $mergedPermanentPageId are not adjacent in Document.pages" }
 
     //  2. cursor 가 merged PermanentPage 안인지 식별 (selection 활성 시 선두 위치 기준)
-    val cursorWasInMergedPermanentPage = isPageWithinPermanent(currentCursor.pageId, document, mergedPermanentPage)
+    val cursorWasInMergedPermanentPage = isCursorWithinPermanent(document, currentCursor, mergedPermanentPage)
     val savedCursorParaId = currentCursor.paragraphId
     val savedCursorOffset = currentCursor.charOffset
 
@@ -1230,8 +1248,7 @@ fun mergeAdjacentPages(
     //   cursor 가 merged PermanentPage 안이었으면 합쳐진 anchor PermanentPage 안으로 추적
     //   (paragraphId 보존이 키 — merged PermanentPage 의 paragraph 들이
     //    anchor PermanentPage.flow.paragraphs 끝에 append 되었으므로 paragraphId 만 같으면 자동 추적)
-    val newCursor = relocateCursor(newDocument,
-        Cursor(pageId = anchorPermanentPage.id, paragraphId = savedCursorParaId, charOffset = savedCursorOffset))
+    val newCursor = Cursor(paragraphId = savedCursorParaId, charOffset = savedCursorOffset)
     return newDocument to newCursor
 ```
 
@@ -1256,7 +1273,7 @@ fun mergeAdjacentPages(
 
 cursor 가 합치기 전 anchor PermanentPage 안이었다면 그대로 유지됩니다 (paragraphId 가 보존되며 anchor PermanentPage 안에서 paragraph 위치 변경 없음).
 
-cursor 가 합치기 전 merged PermanentPage 안이었다면, merged 의 paragraph 들이 anchor.flow.paragraphs 끝에 append 되므로 paragraphId 추적만으로 cursor 가 자동으로 합쳐진 anchor PermanentPage 안의 같은 paragraph / charOffset 으로 재배치됩니다 (§7.2 의 ParagraphId-based lookup). cursor.pageId 만 mergedPermanentPage.id → anchorPermanentPage.id 로 갱신.
+cursor 가 합치기 전 merged PermanentPage 안이었다면, merged 의 paragraph 들이 anchor.flow.paragraphs 끝에 append 되므로 paragraphId 추적만으로 cursor 가 자동으로 합쳐진 anchor PermanentPage 안의 같은 paragraph / charOffset 으로 재배치됩니다 (§7.2 의 ParagraphId-based lookup). cursor 는 paragraphId 만으로 추적되므로 (2-tuple 계약) 별도 페이지 필드 갱신은 없습니다.
 
 selection 이 활성 상태였다면 합치기 후 selection 은 해제됩니다 (selection 이 양쪽 페이지에 걸쳤다면 cross-PermanentPage selection 자체가 v0.x 미지원이므로 사실상 현재 페이지 안에서만 가능했고, 합치기 후 단일 PermanentPage 안 selection 은 의미적으로 재구성하지 않고 해제하는 것이 안전).
 
@@ -1311,9 +1328,9 @@ fun executeApplyPageSettings(
 
 #### 8.6.2 cursor / selection 보존 정책
 
-PageSettings 변경은 paragraph 인스턴스 / ParagraphId 보존이므로 cursor / selection 의 paragraphId / charOffset 무영향. cursor.pageId 도 그대로 (PermanentPage.id 보존).
+PageSettings 변경은 paragraph 인스턴스 / ParagraphId 보존이므로 cursor / selection 의 paragraphId / charOffset 무영향입니다.
 
-PageSettings 의 contentArea (페이지 크기 / 마진) 변화는 paragraph 의 line layout 을 재계산하게 만들 수 있으나 (LayoutEngine 책임), paragraph 인스턴스 자체는 보존되므로 ParagraphId-based cursor 추적은 자동으로 새 line layout 의 좌표로 매핑됩니다 (§6.1 의 `relocateCursor` 와 동일 path).
+PageSettings 의 contentArea (페이지 크기 / 마진) 변화는 paragraph 의 line layout 을 재계산하게 만들 수 있으나 (LayoutEngine 책임), paragraph 인스턴스 자체는 보존되므로 ParagraphId-based cursor 추적은 자동으로 새 line layout 의 좌표로 매핑됩니다 — §6.1 과 동일하게, 표시 페이지가 필요한 소비자는 소비 시점에 `resolveCaretPosition` 을 다시 호출합니다.
 
 #### 8.6.3 invariant 보장
 
@@ -2460,11 +2477,12 @@ data class CursorPolicy(
 | [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — 기존 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §9.4/§18.4 가 규정하는 페이지 전환(Page Up/Down·Ctrl+Home/End)이 `EditorCommand` dispatch 경로(§4의 명령 dispatch SSoT)를 우회하지 않고 뷰포트 전용으로 남는다는 관계의 근거 — provider 승격은 판정에 쓰이는 `Document` 의 신선도 규약일 뿐, 편집 명령 생성이나 그 단일 창구를 변경하지 않는다 |
 | [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | 오버플로 자식 EphemeralPage 를 PermanentPage 로 격상하는 atomic 트랜잭션이 실패했을 때, 그 실패를 Editor 가 어떻게 표면화하는지의 결정 근거 — outcome 이 착지하는 단일 지점(`EditorViewModel.applyResult`)에서 근본 invariant ID 를 로그로 채록하고, Presentation 은 그 실패 하위 결과를 Snackbar 로 표시한다. 재시도 축은 도입하지 않는다 |
-| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | §6.1/§6.2 가 다루는 reflow·격상 후 cursor.pageId 재매핑, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증, §8.6.4 페이지 설정 변경 호출자의 대상 PermanentPage 해상의 소비 정책 근거 — cursor.pageId 와 명령 인자 PageId 는 파생 보조 식별자이며, 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. §8.7.1 의 DeletePage 대상 해상(`resolveCaretPosition` 의 `CaretPosition.pageId` = 표시 페이지, owner 정규화 폴백 없음)은 이 계약의 "소비 시점 재해석" 산출 권위 분리(§Decision Outcome 3)를 그대로 적용한 것 — 새 재해석 규칙이 아니다 |
+| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위, 소비 시점 재해석 | §6.1(reflow 후 cursor 유지 — paragraphId 그대로, 표시 페이지는 소비 시점 산출)·§6.2(격상 후 splitMappings 재매핑)의 결정 근거, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증, §8.6.4 페이지 설정 변경 호출자의 대상 PermanentPage 해상의 소비 정책 근거 — 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. §8.7.1 의 DeletePage 대상 해상(`resolveCaretPosition` 의 `CaretPosition.pageId` = 표시 페이지, owner 정규화 폴백 없음)은 이 계약의 "소비 시점 재해석" 산출 권위 분리(§Decision Outcome 3)를 그대로 적용한 것 — 새 재해석 규칙이 아니다. cursor 자체에서 페이지 식별자가 완전히 소거된 필드 형태(2-tuple)는 [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)의 보완 범위다 |
 | [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과, 병합(§8.5)과의 역할 분담(삭제=파괴·자식 승계·마지막 페이지 보호 / 병합=이전 페이지 흡수)을 규정한다 |
 | [ADR-0033](/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §2.2 의 `LayoutEngine.split` 호출과 §8.4.1 의 문단 경계 정렬 3분기가 실어 보내는 인자의 의미 근거 — 좌표 해석과 분할선 산출은 전부 LayoutEngine 이 소유하고 Editor 는 좌표를 산출하지 않으며, 문단 끝 분할과 문단 중간 분할이 엔진 수신 인자로 동형이므로 anchor 표시 국면의 문단 끝 분할만 경계 분할 정규형(`cursorCharOffset = 0`)으로 인코딩해 두 국면을 분리한다 |
 | [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 커서 소유 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다 |
 | [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유, §14 책임 분배 표의 분할·합치기 명령 dispatch 행이 UI 진입점 없음을 명시하는 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
+| [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
 
 ---
 
