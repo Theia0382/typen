@@ -176,7 +176,7 @@ internal object PageNavigationGuardHarness {
         val p1b = paragraph("P1B")
         val page1 = page(p1a, p1b)
         val document = Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
-        val growthCursor = Cursor(pageId = page1.id, paragraphId = p1a.id, charOffset = p1a.textLength())
+        val growthCursor = Cursor(paragraphId = p1a.id, charOffset = p1a.textLength())
         return GrowableFixture(document, growthCursor)
     }
 
@@ -201,14 +201,49 @@ internal object PageNavigationGuardHarness {
         val page0 = page(p0a, p0b)
         val plainPage = page(paragraph("page1"))
         val document = Document(id = DocumentId.generate(), pages = listOf(page0, plainPage), metadata = null)
-        val growthCursor = Cursor(pageId = page0.id, paragraphId = p0a.id, charOffset = p0a.textLength())
-        val resetCursor = Cursor(pageId = plainPage.id, paragraphId = plainPage.flow.paragraphs.first().id, charOffset = 0)
+        val growthCursor = Cursor(paragraphId = p0a.id, charOffset = p0a.textLength())
+        val resetCursor = Cursor(paragraphId = plainPage.flow.paragraphs.first().id, charOffset = 0)
         return FrontSplitGrowableFixture(document, growthCursor, resetCursor)
     }
 
     data class FrontSplitGrowableFixture(
         val document: Document,
         val growthCursor: Cursor,
+        val resetCursor: Cursor
+    )
+
+    /**
+     * 3-페이지 문서 — [EditorCommand.DeletePage][com.starpiece.docunote.domain.editor.EditorCommand.DeletePage]
+     * 1 회 dispatch 로 2-페이지로 축소한다 — [GrowthPageTapCursorGuardTest] 가 `SplitPageAtCursor`
+     * 대신 `DeletePage` 를 구동기로 쓰는 fixture.
+     *
+     * `[page0(P0A), victim(Victim), page1(P1A)]` 순서로 배치한다. [victimCursor] 는 `victim` 의
+     * 유일 문단을 가리켜 `DeletePage` 의 표시 페이지 해상(`resolveCaretPosition`)이 `victim` 을
+     * 대상으로 삼게 한다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 그대로 id 승계되어
+     * `victim` 이 차지하던 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)로 슬라이드한다 —
+     * 이 위치 이동이 [buildFrontSplitGrowableDocument] 의 성장 축과 대칭인 축소 축(shrink)이다.
+     *
+     * `DeletePage` 는 삭제 직후 커서를 승계 페이지(`page1`) 첫 문단으로 자동 이동시키므로
+     * ([EditorEngineImpl] `executeDeletePagePermanent`), [resetCursor](`page0` 소속)로 명시
+     * 리셋해야 vacuous 매치를 차단할 수 있다 — [buildFrontSplitGrowableDocument] 의 "커서
+     * vacuous 매치 차단" 규율과 동형.
+     */
+    fun buildFrontDeleteShrinkableDocument(): FrontDeleteShrinkableFixture {
+        val p0a = paragraph("P0A")
+        val page0 = page(p0a)
+        val victimParagraph = paragraph("Victim")
+        val victim = page(victimParagraph)
+        val p1a = paragraph("P1A")
+        val page1 = page(p1a)
+        val document = Document(id = DocumentId.generate(), pages = listOf(page0, victim, page1), metadata = null)
+        val victimCursor = Cursor(paragraphId = victimParagraph.id, charOffset = 0)
+        val resetCursor = Cursor(paragraphId = p0a.id, charOffset = 0)
+        return FrontDeleteShrinkableFixture(document, victimCursor, resetCursor)
+    }
+
+    data class FrontDeleteShrinkableFixture(
+        val document: Document,
+        val victimCursor: Cursor,
         val resetCursor: Cursor
     )
 

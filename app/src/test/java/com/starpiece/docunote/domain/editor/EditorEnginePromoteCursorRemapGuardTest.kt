@@ -132,7 +132,6 @@ class EditorEnginePromoteCursorRemapGuardTest {
         val scenario = caseBScenario()
         val editorEngine = EditorEngineImpl(layoutEngine = newLayoutEngine())
         val cursor = Cursor(
-            pageId = scenario.targetChildId,
             paragraphId = scenario.originalParagraphId,
             charOffset = 10
         )
@@ -168,7 +167,6 @@ class EditorEnginePromoteCursorRemapGuardTest {
     fun `promote across a paragraph split remaps a below-boundary offset to the left paragraph unchanged`() {
         val scenario = caseBScenario()
         val cursor = Cursor(
-            pageId = scenario.targetChildId,
             paragraphId = scenario.originalParagraphId,
             charOffset = LEFT_LENGTH - 10
         )
@@ -184,7 +182,6 @@ class EditorEnginePromoteCursorRemapGuardTest {
     fun `promote across a paragraph split remaps an exact-boundary offset to the right paragraph at offset zero`() {
         val scenario = caseBScenario()
         val cursor = Cursor(
-            pageId = scenario.targetChildId,
             paragraphId = scenario.originalParagraphId,
             charOffset = LEFT_LENGTH
         )
@@ -200,7 +197,6 @@ class EditorEnginePromoteCursorRemapGuardTest {
     fun `promote across a paragraph split remaps an above-boundary offset to the right paragraph shifted by leftLength`() {
         val scenario = caseBScenario()
         val cursor = Cursor(
-            pageId = scenario.targetChildId,
             paragraphId = scenario.originalParagraphId,
             charOffset = LEFT_LENGTH + 15
         )
@@ -220,7 +216,6 @@ class EditorEnginePromoteCursorRemapGuardTest {
     fun `promote across a paragraph split remaps a collapsed selection spanning the boundary`() {
         val scenario = caseBScenario()
         val cursor = Cursor(
-            pageId = scenario.targetChildId,
             paragraphId = scenario.originalParagraphId,
             charOffset = LEFT_LENGTH - 5
         )
@@ -238,12 +233,10 @@ class EditorEnginePromoteCursorRemapGuardTest {
     fun `promote across a paragraph split remaps both endpoints of a non-collapsed selection spanning the boundary`() {
         val scenario = caseBScenario()
         val anchor = Cursor(
-            pageId = scenario.targetChildId,
             paragraphId = scenario.originalParagraphId,
             charOffset = LEFT_LENGTH - 8
         )
         val focus = Cursor(
-            pageId = scenario.targetChildId,
             paragraphId = scenario.originalParagraphId,
             charOffset = LEFT_LENGTH + 12
         )

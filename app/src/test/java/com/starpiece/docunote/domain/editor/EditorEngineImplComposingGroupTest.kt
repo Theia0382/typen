@@ -70,7 +70,6 @@ class EditorEngineImplComposingGroupTest {
         // 1. Document 준비.
         val scenario = EditorEngineFixtures.singleParagraphDocument("hello")
         val cursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 5
         )
@@ -111,7 +110,6 @@ class EditorEngineImplComposingGroupTest {
         // 1. 초기 Document.
         val scenario = EditorEngineFixtures.singleParagraphDocument("hello")
         val initialCursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 5
         )

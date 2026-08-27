@@ -223,7 +223,6 @@ class EditorEngineImplInsertDeleteTest {
         )
         // cursor = page2 의 첫 paragraph 의 charOffset 0
         val cursor = Cursor(
-            pageId = builder.permanentPageIds[1],
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
@@ -357,12 +356,10 @@ class EditorEngineImplInsertDeleteTest {
         )
         // cross-PermanentPage selection: anchor = page1 paragraph, focus = page2 paragraph.
         val anchor = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 2
         )
         val focus = Cursor(
-            pageId = builder.permanentPageIds[1],
             paragraphId = builder.paragraphIds[1],
             charOffset = 4
         )

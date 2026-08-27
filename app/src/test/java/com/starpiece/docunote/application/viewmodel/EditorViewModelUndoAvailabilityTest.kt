@@ -170,7 +170,7 @@ class EditorViewModelUndoAvailabilityTest {
  val cursor = run {
  val page = fresh.pages.first() as PermanentPage
  val paragraph = page.flow.paragraphs.first()
- Cursor(page.id, paragraph.id, 0)
+ Cursor(paragraph.id, 0)
  }
 
  viewModel.setDocument(fresh, cursor, Selection.collapsed(cursor))

@@ -87,7 +87,6 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(child.flowRange.endParaIndex).isEqualTo(6)
 
         val cursor = Cursor(
-            pageId = parentId,
             paragraphId = parent.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -114,7 +113,6 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             .containsExactly("P5", "P6")
             .inOrder()
         // 커서 — 승계 페이지 첫 paragraph 선두 (T22 해당분).
-        assertThat(result.cursor.pageId).isEqualTo(childId)
         assertThat(result.cursor.paragraphId).isEqualTo(survivor.flow.paragraphs.first().id)
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection.isCollapsed).isTrue()
@@ -160,7 +158,6 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val secondChildId = parent.ephemeralPageIds[1]
 
         val cursor = Cursor(
-            pageId = parentId,
             paragraphId = parent.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -225,7 +222,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
         val firstParagraph = parent.flow.paragraphs.first()
 
-        val cursor = Cursor(pageId = parentId, paragraphId = firstParagraph.id, charOffset = 2)
+        val cursor = Cursor(paragraphId = firstParagraph.id, charOffset = 2)
         val afterTyping = editorEngine.execute(
             document = materializedDocument,
             cursor = cursor,
@@ -278,7 +275,6 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val childId = parent.ephemeralPageIds.single()
 
         val cursor = Cursor(
-            pageId = parentId,
             paragraphId = parent.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -373,7 +369,6 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         // (2) 반대 경로 미발동 — 경계 커서의 DeletePage 는 (c) 경로로 귀결되어 owner
         // (parentId) 가 생존해야 한다. (b) 경로로 귀결되면(=owner 소멸) R17 오삭제 재발이다.
         val boundaryCursor = Cursor(
-            pageId = parentId,
             paragraphId = boundaryParagraph.id,
             charOffset = child.flowRange.startCharInPara
         )
@@ -447,7 +442,6 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(p5Paragraph.runs.joinToString("") { it.text }).isEqualTo("P5")
 
         val cursor = Cursor(
-            pageId = firstChildId,
             paragraphId = p5Paragraph.id,
             charOffset = 0
         )
@@ -487,7 +481,6 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         // T22(해당분) — 접합점 커서: P5 의 id, charOffset 0 (head 잔여 길이 = sc = 0).
         assertThat(result.cursor.paragraphId).isEqualTo(p5Paragraph.id)
         assertThat(result.cursor.charOffset).isEqualTo(0)
-        assertThat(result.cursor.pageId).isEqualTo(firstChildId)
         assertThat(result.selection.isCollapsed).isTrue()
     }
 
@@ -504,7 +497,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val firstChildId = parent.ephemeralPageIds[0]
         val p5Paragraph = parent.flow.paragraphs[4]
 
-        val cursor = Cursor(pageId = firstChildId, paragraphId = p5Paragraph.id, charOffset = 0)
+        val cursor = Cursor(paragraphId = p5Paragraph.id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val afterDelete = editorEngine.execute(
@@ -578,7 +571,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(midChild.flowRange.endParaIndex).isEqualTo(0)
         assertThat(midChild.flowRange.endCharInPara).isEqualTo(40)
 
-        val cursor = Cursor(pageId = midChild.id, paragraphId = paragraph.id, charOffset = 25)
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 25)
         val selection = Selection.collapsed(cursor)
 
         val result = multiLineEditorEngine.execute(
@@ -638,7 +631,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(lastChild.flowRange.endParaIndex).isEqualTo(parent.flow.paragraphs.size)
         assertThat(lastChild.flowRange.endCharInPara).isEqualTo(0)
 
-        val cursor = Cursor(pageId = lastChild.id, paragraphId = paragraph.id, charOffset = 45)
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 45)
         val selection = Selection.collapsed(cursor)
 
         val result = multiLineEditorEngine.execute(
@@ -700,7 +693,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(materializedDocument.pages).hasSize(2)
 
         val boundaryParagraph = parent.flow.paragraphs[child.flowRange.startParaIndex]
-        val cursor = Cursor(pageId = childId, paragraphId = boundaryParagraph.id, charOffset = 0)
+        val cursor = Cursor(paragraphId = boundaryParagraph.id, charOffset = 0)
         val result = editorEngine.execute(
             document = materializedDocument,
             cursor = cursor,

@@ -86,7 +86,7 @@ class SplitPageMidParagraphOverflowGuardTest {
         val p4 = parent.flow.paragraphs[3]
         assertWithMessage("전제 — 4번째 문단 텍스트는 \"P4\" 여야 한다")
             .that(p4.runs.joinToString("") { it.text }).isEqualTo("P4")
-        val cursor = Cursor(pageId = parentPageId, paragraphId = p4.id, charOffset = 1)
+        val cursor = Cursor(paragraphId = p4.id, charOffset = 1)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -162,7 +162,7 @@ class SplitPageMidParagraphOverflowGuardTest {
         assertWithMessage("전제 — 4번째 문단 텍스트는 \"P4\" 여야 한다")
             .that(p4.runs.joinToString("") { it.text }).isEqualTo("P4")
 
-        val cursor = Cursor(pageId = parentPageId, paragraphId = p4.id, charOffset = 1)
+        val cursor = Cursor(paragraphId = p4.id, charOffset = 1)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -241,7 +241,7 @@ class SplitPageMidParagraphOverflowGuardTest {
             .that(target.runs.joinToString("") { it.text }).isEqualTo("ABCDEFGHIJ")
 
         // charOffset 8 — 문단 중간이되 뒤쪽(8 > 10/2). leftPart 길이 8, rightPart 길이 2.
-        val cursor = Cursor(pageId = parentPageId, paragraphId = target.id, charOffset = 8)
+        val cursor = Cursor(paragraphId = target.id, charOffset = 8)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -313,7 +313,7 @@ class SplitPageMidParagraphOverflowGuardTest {
 
         // P8 mid(charOffset 1) — leftPart 말미가 첫 자식 [4,8) 의 마지막 문단이라 splitOrigin
         // 재산출이 자식으로 향한다(G3-a/b/c 는 모두 anchor 로 재산출되는 국면).
-        val cursor = Cursor(pageId = parentPageId, paragraphId = p8.id, charOffset = 1)
+        val cursor = Cursor(paragraphId = p8.id, charOffset = 1)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(

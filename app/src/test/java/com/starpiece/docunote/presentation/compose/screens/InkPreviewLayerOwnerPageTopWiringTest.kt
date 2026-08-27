@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
 
 /**
  * D3 손글씨 축 — 원천(wiring) 봉인. [presentation.compose.screens.layers.InkPreviewLayer] 의 owner
- * pageTop 산출점([InputCoordinateResolver.pageTopContentPx])이 캐럿(cursor.pageId)이 아니라
+ * pageTop 산출점([InputCoordinateResolver.pageTopContentPx])이 캐럿의 표시 페이지가 아니라
  * **그린 밴드**(드래그가 시작된 page)로 호출됨을, 실 [EditorCanvas] 호스팅 + 실 pointer 주입으로
  * 봉인한다.
  *
@@ -78,7 +78,8 @@ import org.robolectric.annotation.Config
  * # pre-fix RED
  *
  * pre-fix [presentation.compose.screens.layers.InkPreviewLayer] 는 `pageViewports.firstOrNull
- * { it.page.id == targetPageId }` (targetPageId = cursor.pageId) 로 owner 를 결정하며
+ * { it.page.id == targetPageId }` (targetPageId = 당시 Cursor 가 보유하던 pageId 필드) 로
+ * owner 를 결정하며
  * [InputCoordinateResolver.pageTopContentPx] 를 전혀 호출하지 않는다. shape/imageViewModel 을
  * null 로 두면 EditorCanvas 의 다른 `pageTopContentPx` 호출 경로(선택 도형/이미지 owner 항)도
  * 열리지 않으므로, pre-fix 상태에서는 캡처가 **0 건**이다 — "P1 로 호출됨" 단언이 구조적으로
@@ -101,7 +102,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val page0Id = document.pages[0].id
         val page1Id = document.pages[1].id
         val paragraph0 = (document.pages[0] as PermanentPage).flow.paragraphs.first()
-        val cursor = Cursor(pageId = page0Id, paragraphId = paragraph0.id, charOffset = 0)
+        val cursor = Cursor(paragraphId = paragraph0.id, charOffset = 0)
 
         val documentFlow = MutableStateFlow(document)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)

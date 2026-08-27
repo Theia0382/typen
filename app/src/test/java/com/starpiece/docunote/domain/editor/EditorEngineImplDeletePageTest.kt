@@ -75,7 +75,7 @@ class EditorEngineImplDeletePageTest {
         )
         val page1Id = builder.permanentPageIds[0]
         val page2Id = builder.permanentPageIds[1]
-        val cursor = Cursor(pageId = page1Id, paragraphId = builder.paragraphIds[0], charOffset = 2)
+        val cursor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 2)
         val selection = Selection.collapsed(cursor)
         stubLayoutEngine.stubCaretPosition = caretAt(page1Id)
 
@@ -91,8 +91,7 @@ class EditorEngineImplDeletePageTest {
         assertThat(stubLayoutEngine.promoteCalls).isEmpty()
         // page1 제거 — 남은 page 는 page2 뿐.
         assertThat(result.document.pages.map { it.id }).containsExactly(page2Id)
-        // 커서 — 승계 페이지(page2) 선두.
-        assertThat(result.cursor.pageId).isEqualTo(page2Id)
+        // 커서 — 승계 페이지(page2) 선두 paragraph(fixture literal).
         assertThat(result.cursor.paragraphId).isEqualTo(builder.paragraphIds[1])
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection.isCollapsed).isTrue()
@@ -107,7 +106,7 @@ class EditorEngineImplDeletePageTest {
         )
         val page1Id = builder.permanentPageIds[0]
         val page2Id = builder.permanentPageIds[1]
-        val cursor = Cursor(pageId = page2Id, paragraphId = builder.paragraphIds[1], charOffset = 1)
+        val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 1)
         val selection = Selection.collapsed(cursor)
         stubLayoutEngine.stubCaretPosition = caretAt(page2Id)
 
@@ -120,8 +119,7 @@ class EditorEngineImplDeletePageTest {
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.document.pages.map { it.id }).containsExactly(page1Id)
-        // document end — 남은 유일 page(page1)의 마지막 paragraph 끝.
-        assertThat(result.cursor.pageId).isEqualTo(page1Id)
+        // document end — 남은 유일 page(page1)의 마지막 paragraph(fixture literal) 끝.
         assertThat(result.cursor.paragraphId).isEqualTo(builder.paragraphIds[0])
         assertThat(result.cursor.charOffset).isEqualTo("First".length)
     }
@@ -141,7 +139,7 @@ class EditorEngineImplDeletePageTest {
     fun `T19 - canDeletePage false 상태에서 DeletePage 는 NoOp 이고 Document 무변동`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Only")
         val pageId = builder.permanentPageIds[0]
-        val cursor = Cursor(pageId = pageId, paragraphId = builder.paragraphIds[0], charOffset = 0)
+        val cursor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 0)
         val selection = Selection.collapsed(cursor)
         stubLayoutEngine.stubCaretPosition = caretAt(pageId)
 
@@ -170,7 +168,6 @@ class EditorEngineImplDeletePageTest {
             page2ParagraphText = "Second"
         )
         val cursor = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 0
         )
@@ -200,7 +197,6 @@ class EditorEngineImplDeletePageTest {
     fun `T21 - promote 실패 시 DeletePageFailed + 원본 무변동 + UndoStack 무push`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -271,7 +267,6 @@ class EditorEngineImplDeletePageTest {
             metadata = null
         )
         val cursor = Cursor(
-            pageId = targetPage.id,
             paragraphId = targetPage.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -308,7 +303,7 @@ class EditorEngineImplDeletePageTest {
         )
         val page2Id = builder.permanentPageIds[1]
         // cursor: 두 번째 PermanentPage 의 첫 paragraph, charOffset 0 (선두).
-        val cursor = Cursor(pageId = page2Id, paragraphId = builder.paragraphIds[1], charOffset = 0)
+        val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val result = engine.execute(

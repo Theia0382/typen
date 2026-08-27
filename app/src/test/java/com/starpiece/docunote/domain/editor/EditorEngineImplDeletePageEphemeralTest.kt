@@ -79,7 +79,6 @@ class EditorEngineImplDeletePageEphemeralTest {
         val worldParagraphId = scenario.paragraphIds[1]
         val document = withTrailingParagraph(scenario)
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = worldParagraphId,
             charOffset = 0
         )
@@ -171,7 +170,6 @@ class EditorEngineImplDeletePageEphemeralTest {
             metadata = scenario.document.metadata
         )
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )

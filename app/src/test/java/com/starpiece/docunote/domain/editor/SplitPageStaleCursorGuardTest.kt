@@ -17,30 +17,30 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * `SplitPageAtCursor` 진입부의 `cursor.pageId` 소비 정책 가드 — 실 [LayoutEngineImpl] +
+ * `SplitPageAtCursor` 진입부의 `paragraphId` 권위 소비 정책 가드 — 실 [LayoutEngineImpl] +
  * [EditorEngineImpl] 2단 조립, 순수 JVM.
  *
- * `Cursor.pageId` 는 화면 매핑용 파생 식별자일 뿐이며 문서 mutation(오버플로 자식 chain 축소
- * 등)을 가로질러 유효성이 보장되지 않는다. `Cursor.paragraphId` 만이 권위 식별자다 — split
- * 진입부는 `cursor.pageId` 를 직접 조회하는 대신 `paragraphId` 로부터 소유 페이지·표시 페이지를
- * 소비 시점에 재해석해야 한다. 이 재해석이 없으면 자식 chain 이 축소돼 `cursor.pageId` 가
- * 문서에서 소멸한 상태로 페이지 나누기를 실행할 때 결정론적으로 크래시한다.
+ * [Cursor] 는 페이지 정체를 보유하지 않는다(구 D2=C, ADR-0031, ADR-0037) — `paragraphId` 만이
+ * 유일한 권위 식별자다. split 진입부는 그 `paragraphId` 로부터 소유 페이지·표시 페이지를
+ * 소비 시점에 재해석해야 한다. 이 재해석 계약이 깨지면(과거 pageId 캐시 축 잔존 시절처럼)
+ * 자식 chain 이 축소돼 소유·표시 페이지가 문서에서 소멸한 상태로 페이지 나누기를 실행할 때
+ * 결정론적으로 크래시할 수 있었다.
  *
  * # leg 구성
  *
- * - **G1-a** : 소멸한 `cursor.pageId` + 유효한 `cursor.paragraphId`(straddle 없는 위치) —
- *   재해석이 적용되면 분할이 정상 성공해야 한다.
- * - **G1-b** : 동일 소멸 축이지만 `paragraphId` 가 오버플로 자식 페이지의 내부(첫 문단 아님)를
- *   가리켜, `LayoutEngineImpl.split` 의 자식 경계 정렬 사전조건이 거부하는 위치 — 재해석이
- *   적용돼도 이 국면은 우아한 실패(SplitFailed)로 남는다.
- * - **G1-c** : `cursor.pageId` 는 유효하지만 `cursor.paragraphId` 자체가 문서에 없는 최종
- *   국면 — SplitFailed 로 강등돼야 한다(무음 크래시가 아니다).
- * - **G1-d** : `cursor.pageId` 는 문서에 존재하지만 그 paragraph 의 실제 표시 페이지가 아닌
- *   경우(자식-origin) — overlay 는 anchor 가시 밴드 불변에 따라 전량 anchor 에 잔존해야
- *   한다(ADR-0033 D2=A, 분배 판정 자체 생략).
- * - **G1-e** : 분할 성공 후 Undo 로 되돌린 커서(소멸 축)로 재-분할해도 안전해야 한다.
+ * - **G1-a** : 오버플로 자식 chain 이 축소된 뒤(과거 소멸 축이던 위치)에도 유효한
+ *   `paragraphId`(straddle 없는 위치)로는 분할이 정상 성공해야 한다.
+ * - **G1-b** : 동일 chain 축소 상태이지만 `paragraphId` 가 오버플로 자식 페이지의 내부(첫
+ *   문단 아님)를 가리켜, `LayoutEngineImpl.split` 의 자식 경계 정렬 사전조건이 거부하는
+ *   위치 — 이 국면은 우아한 실패(SplitFailed)로 남는다.
+ * - **G1-c** : `paragraphId` 자체가 문서에 없는 최종 국면 — SplitFailed 로 강등돼야
+ *   한다(무음 크래시가 아니다).
+ * - **G1-d** : paragraph 의 소유 페이지(anchor)와 실제 표시 페이지가 다른 경우(자식-origin)
+ *   — overlay 는 anchor 가시 밴드 불변에 따라 전량 anchor 에 잔존해야 한다(ADR-0033 D2=A,
+ *   분배 판정 자체 생략).
+ * - **G1-e** : 분할 성공 후 Undo 로 되돌린 cursor 로 재-분할해도 안전해야 한다.
  * - **G2** : `ApplyPageSettings` 로 실제 오버플로 자식 chain 이 축소되는 경로 — 합성 각인이
- *   아니라 실사용 흐름에서도 같은 소멸 축이 재현됨을 봉인한다.
+ *   아니라 실사용 흐름에서도 같은 축소 국면이 재현됨을 봉인한다.
  *
  * 전 leg 공통 조립은 [MockTextMeasurement] + [MockSingleLineBreaker] + 작은 `pageSettings`
  * ([LayoutEngineV2Fixtures.smallPageSettings]) 로 자식 chain 형성을 결정론으로 유도한다 —
@@ -101,18 +101,18 @@ class SplitPageStaleCursorGuardTest {
     }
 
     // =================================================================================
-    // G1-a — 소멸한 cursor.pageId + straddle 없는 paragraphId → 재해석 적용 시 성공해야 한다
+    // G1-a — chain 축소 후에도 유효한 straddle 없는 paragraphId → 정상 성공해야 한다
     // =================================================================================
 
     @Test
-    fun `G1-a stale cursor pageId with straddle-free paragraph should split successfully`() {
+    fun `G1-a paragraph in shrunk chain with straddle-free position should split successfully`() {
         val layoutEngine = newLayoutEngine()
         val fixture = buildStaleCursorFixture(layoutEngine)
         val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
 
         // P9(index 8) — 자식 [8,10) 의 시작 문단이라 straddle 없음.
         val p9Id = paragraphIdAt(fixture.document, fixture.parentPageId, index = 8)
-        val cursor = Cursor(pageId = fixture.discardedId, paragraphId = p9Id, charOffset = 0)
+        val cursor = Cursor(paragraphId = p9Id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -143,28 +143,28 @@ class SplitPageStaleCursorGuardTest {
             .that(result.cursor.paragraphId).isEqualTo(p9Id)
         assertWithMessage("결과 cursor 의 charOffset 은 0 이어야 한다")
             .that(result.cursor.charOffset).isEqualTo(0)
-        // 회귀 안전망 — AC1 증거로는 계상하지 않는다(진입 재해석은 cursor.pageId 를 소비하지
-        // 않으므로 이 단언이 통과해도 재해석 적용의 증거가 되지 못한다). 결과 커서가 문서에
-        // 없는 페이지를 가리키는 회귀만 막는다.
-        assertWithMessage("결과 cursor.pageId 는 결과 문서 안에 존재해야 한다(회귀 안전망)")
-            .that(result.document.pages.map { it.id }).contains(result.cursor.pageId)
+        // 회귀 안전망 — AC1 증거로는 계상하지 않는다(진입 재해석은 paragraphId 로부터 소비
+        // 시점에 산출하므로 이 단언이 통과해도 재해석 적용의 증거가 되지 못한다). 결과 커서가
+        // 문서에 없는 paragraph 를 가리키는(dangling) 회귀만 막는다.
+        assertWithMessage("결과 cursor.paragraphId 는 결과 문서 안에 존재해야 한다(회귀 안전망)")
+            .that(result.document.findParagraph(result.cursor.paragraphId)).isNotNull()
 
         DocumentValidator.validate(result.document)
     }
 
     // =================================================================================
-    // G1-b — 동일 소멸 축 + 자식 내부(첫 문단 아님) paragraphId → 우아한 실패로 남는다
+    // G1-b — 동일 chain 축소 상태 + 자식 내부(첫 문단 아님) paragraphId → 우아한 실패로 남는다
     // =================================================================================
 
     @Test
-    fun `G1-b stale cursor pageId with mid-child paragraph should fail gracefully not crash`() {
+    fun `G1-b paragraph in shrunk chain with mid-child position should fail gracefully not crash`() {
         val layoutEngine = newLayoutEngine()
         val fixture = buildStaleCursorFixture(layoutEngine)
         val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
 
         // P6(index 5) — 자식 [4,8) 의 내부(첫 문단 아님) → splitParaIndex=5 가 그 자식을 straddle.
         val p6Id = paragraphIdAt(fixture.document, fixture.parentPageId, index = 5)
-        val cursor = Cursor(pageId = fixture.discardedId, paragraphId = p6Id, charOffset = 0)
+        val cursor = Cursor(paragraphId = p6Id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -193,7 +193,7 @@ class SplitPageStaleCursorGuardTest {
     }
 
     // =================================================================================
-    // G1-c — 유효한 cursor.pageId + 문서에 없는 paragraphId → 진입 최종 국면 강등
+    // G1-c — 문서에 없는 paragraphId → 진입 최종 국면 강등
     // =================================================================================
 
     @Test
@@ -203,7 +203,7 @@ class SplitPageStaleCursorGuardTest {
         val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
 
         val danglingParagraphId = ParagraphId.generate()
-        val cursor = Cursor(pageId = fixture.parentPageId, paragraphId = danglingParagraphId, charOffset = 0)
+        val cursor = Cursor(paragraphId = danglingParagraphId, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -234,20 +234,20 @@ class SplitPageStaleCursorGuardTest {
     }
 
     // =================================================================================
-    // G1-d — 존재하지만 실제 표시 페이지가 아닌 cursor.pageId → overlay 재분배 판별
+    // G1-d — 소유 페이지와 실제 표시 페이지가 다른 paragraph → overlay 재분배 판별
     // =================================================================================
 
     /**
-     * G1-d — `cursor.pageId` 는 문서에 존재하지만 그 paragraph 의 실제 표시 페이지가 아닌
-     * 경우(자식-origin), overlay 분배가 Iter02 D2=A(자식-origin 은 분배 생략 — 전량 잔존)를
-     * 따르는지 판별한다.
+     * G1-d — paragraph 의 소유 페이지(anchor)는 문서에 존재하지만 그 실제 표시 페이지가
+     * anchor 가 아닌 경우(자식-origin), overlay 분배가 Iter02 D2=A(자식-origin 은 분배 생략 —
+     * 전량 잔존)를 따르는지 판별한다.
      *
      * 이중 overlay(o1 / o2, 둘 다 anchor 가시 밴드 0~200,000 안)로 "마지막 가시 line top
      * clamp" 계열 오수리(단일 overlay 로는 우연히 통과할 수 있는 D2=C 형 오수리)를 걸러낸다.
      * 오라클은 등치 리터럴이다 — `isAtLeast` 류 공허 단언은 이동량 0 을 증명하지 못한다.
      */
     @Test
-    fun `G1-d cursor pageId valid but not display page - child-origin split keeps anchor overlays untouched`() {
+    fun `G1-d paragraph owner valid but not display page - child-origin split keeps anchor overlays untouched`() {
         val layoutEngine = newLayoutEngine()
         val fixture = buildStaleCursorFixture(layoutEngine)
 
@@ -263,9 +263,9 @@ class SplitPageStaleCursorGuardTest {
         )
         val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
 
-        // cursor.pageId = anchor(존재하지만 P9 의 실제 표시 페이지는 자식 ids0[1]).
+        // cursor 의 paragraph(P9) 소유 페이지는 anchor 이지만, 실제 표시 페이지는 자식 ids0[1].
         val p9Id = paragraphIdAt(documentWithOverlay, fixture.parentPageId, index = 8)
-        val cursor = Cursor(pageId = fixture.parentPageId, paragraphId = p9Id, charOffset = 0)
+        val cursor = Cursor(paragraphId = p9Id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -298,7 +298,7 @@ class SplitPageStaleCursorGuardTest {
     }
 
     // =================================================================================
-    // G1-e — 분할 성공 후 Undo 로 되돌린 소멸 축 커서로 재-분할해도 안전해야 한다
+    // G1-e — 분할 성공 후 Undo 로 되돌린 cursor 로 재-분할해도 안전해야 한다
     // =================================================================================
 
     @Test
@@ -308,7 +308,7 @@ class SplitPageStaleCursorGuardTest {
         val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
 
         val p9Id = paragraphIdAt(fixture.document, fixture.parentPageId, index = 8)
-        val cursor = Cursor(pageId = fixture.discardedId, paragraphId = p9Id, charOffset = 0)
+        val cursor = Cursor(paragraphId = p9Id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val splitResult = editorEngine.execute(
@@ -328,10 +328,13 @@ class SplitPageStaleCursorGuardTest {
         )
         assertWithMessage("Undo 는 Success 여야 한다 (was: ${undoResult.outcome})")
             .that(undoResult.outcome).isEqualTo(ExecutionOutcome.Success)
-        assertWithMessage("전제 — Undo 복원 커서의 pageId(소멸 축)는 복원 문서에 부재해야 한다")
-            .that(undoResult.document.pages.map { it.id }).doesNotContain(undoResult.cursor.pageId)
-        assertWithMessage("전제 — 복원 커서의 pageId 는 split 1차와 동일한 소멸 id 여야 한다")
-            .that(undoResult.cursor.pageId).isEqualTo(fixture.discardedId)
+        // Cursor 는 페이지 정체를 보유하지 않으므로(구 D2=C), Undo 복원 전제는
+        // (paragraphId, charOffset) 완전 보존 + 생존 밴드(fixture 로 이미 산출된
+        // fixture.document 의 page id 목록, resolveCaretPosition 재호출 금지)로 검증한다.
+        assertWithMessage("전제 — Undo 는 split 이전 cursor 를 그대로 복원해야 한다")
+            .that(undoResult.cursor).isEqualTo(cursor)
+        assertWithMessage("전제 — Undo 는 split 이전 page 목록(생존 밴드 포함)으로 되돌아가야 한다")
+            .that(undoResult.document.pages.map { it.id }).isEqualTo(fixture.document.pages.map { it.id })
 
         val resplitResult = editorEngine.execute(
             document = undoResult.document,
@@ -369,7 +372,7 @@ class SplitPageStaleCursorGuardTest {
         //   만드는 정합 상태 재현).
         val lastChildId = ids0[2]
         val p13Id = paragraphIdAt(overflowed, parentPageId, index = 12)
-        val cursor = Cursor(pageId = lastChildId, paragraphId = p13Id, charOffset = 0)
+        val cursor = Cursor(paragraphId = p13Id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val settingsResult = editorEngine.execute(

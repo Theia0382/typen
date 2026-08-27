@@ -291,7 +291,7 @@ class EditorEngineImplUndoAvailabilityTest {
             pages = listOf(page),
             metadata = null
         )
-        val cursor = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 5)
+        val cursor = Cursor(paragraphId = paragraphId, charOffset = 5)
         return UndoScenario(document, cursor, Selection.collapsed(cursor))
     }
 

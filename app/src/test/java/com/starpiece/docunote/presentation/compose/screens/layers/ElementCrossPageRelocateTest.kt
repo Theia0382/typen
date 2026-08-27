@@ -166,7 +166,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
 
         // dispatch 를 실 engine 에 적용해 relocate 결과를 봉인한다.
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
-        val cursor = Cursor(page1.id, page1.flow.paragraphs.first().id, 0)
+        val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
         // ②a owner==band — element 가 P2 로 재귀속되었다(pre-fix 는 P1 로 남아 RED).
@@ -234,7 +234,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val command = ctx.dispatched.single()
 
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
-        val cursor = Cursor(page1.id, page1.flow.paragraphs.first().id, 0)
+        val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
         // ②a owner==band.
@@ -311,7 +311,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val command = ctx.dispatched.single()
 
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
-        val cursor = Cursor(page1.id, page1.flow.paragraphs.first().id, 0)
+        val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
         // owner==band(P2) + crop style 보존.

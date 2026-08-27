@@ -87,7 +87,6 @@ class EditorEngineImplRealLayoutEngineInsertNewPageAfterIntegrationTest {
         val canonicalDocument = layoutEngine.layoutDocument(singlePageDocument())
         val anchorPage = canonicalDocument.pages.first() as PermanentPage
         val cursor = Cursor(
-            pageId = anchorPage.id,
             paragraphId = anchorPage.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -110,7 +109,6 @@ class EditorEngineImplRealLayoutEngineInsertNewPageAfterIntegrationTest {
         assertThat(newPage.pageSettings).isEqualTo(anchorPage.pageSettings)
 
         // 커서가 새 페이지의 첫 (빈) paragraph 로 착지.
-        assertThat(result.cursor.pageId).isEqualTo(newPage.id)
         assertThat(result.cursor.paragraphId).isEqualTo(newPage.flow.paragraphs.first().id)
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection).isEqualTo(Selection.collapsed(result.cursor))
@@ -127,7 +125,6 @@ class EditorEngineImplRealLayoutEngineInsertNewPageAfterIntegrationTest {
         val canonicalDocument = layoutEngine.layoutDocument(singlePageDocument())
         val anchorPage = canonicalDocument.pages.first() as PermanentPage
         val cursor = Cursor(
-            pageId = anchorPage.id,
             paragraphId = anchorPage.flow.paragraphs.first().id,
             charOffset = 0
         )

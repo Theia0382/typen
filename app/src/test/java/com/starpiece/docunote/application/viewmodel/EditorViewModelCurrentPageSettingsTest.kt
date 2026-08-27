@@ -114,7 +114,7 @@ class EditorViewModelCurrentPageSettingsTest {
     )
 
     private fun cursorAt(page: PermanentPage, paragraphIndex: Int = 0): Cursor =
-        Cursor(pageId = page.id, paragraphId = page.flow.paragraphs[paragraphIndex].id, charOffset = 0)
+        Cursor(paragraphId = page.flow.paragraphs[paragraphIndex].id, charOffset = 0)
 
     // ========================================
     // T1 — 다중 PermanentPage, 커서 2페이지 대상 적용
@@ -159,7 +159,7 @@ class EditorViewModelCurrentPageSettingsTest {
             )
         )
         val doc = Document(id = DocumentId.generate(), pages = listOf(owner, ephemeralPage), metadata = null)
-        val cursorInBand = Cursor(pageId = ephemeralId, paragraphId = bandParagraphId, charOffset = 0)
+        val cursorInBand = Cursor(paragraphId = bandParagraphId, charOffset = 0)
         val vm = newViewModel(doc)
         vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
 
@@ -232,7 +232,7 @@ class EditorViewModelCurrentPageSettingsTest {
             flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
         )
         val doc = Document(id = DocumentId.generate(), pages = listOf(owner, ephemeralPage), metadata = null)
-        val cursorInBand = Cursor(pageId = ephemeralId, paragraphId = bandParagraphId, charOffset = 0)
+        val cursorInBand = Cursor(paragraphId = bandParagraphId, charOffset = 0)
         val vm = newViewModel(doc)
         vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
 
@@ -263,7 +263,7 @@ class EditorViewModelCurrentPageSettingsTest {
             flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
         )
         val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2, ephemeralPage), metadata = null)
-        val cursorInBand = Cursor(pageId = ephemeralId, paragraphId = bandParagraphId, charOffset = 0)
+        val cursorInBand = Cursor(paragraphId = bandParagraphId, charOffset = 0)
         val vm = newViewModel(doc)
         vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
 
@@ -353,7 +353,7 @@ class EditorViewModelCurrentPageSettingsTest {
     fun `T8 owner 해상 실패 — dispatch 0, owner unresolved warning 채록`() = runTest {
         val page = buildPermanentPage("Only")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val danglingCursor = Cursor(pageId = page.id, paragraphId = ParagraphId.generate(), charOffset = 0)
+        val danglingCursor = Cursor(paragraphId = ParagraphId.generate(), charOffset = 0)
         val vm = newViewModel(doc)
         vm.setDocument(doc, danglingCursor, Selection.collapsed(danglingCursor))
 
@@ -374,7 +374,7 @@ class EditorViewModelCurrentPageSettingsTest {
     fun `T9 owner 해상 실패 입력 — currentPageSettings 는 (null, DEFAULT)`() = runTest {
         val page = buildPermanentPage("Only")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val danglingCursor = Cursor(pageId = page.id, paragraphId = ParagraphId.generate(), charOffset = 0)
+        val danglingCursor = Cursor(paragraphId = ParagraphId.generate(), charOffset = 0)
         val vm = newViewModel(doc)
         vm.setDocument(doc, danglingCursor, Selection.collapsed(danglingCursor))
 

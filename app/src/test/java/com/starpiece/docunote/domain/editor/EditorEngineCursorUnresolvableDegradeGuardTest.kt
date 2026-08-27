@@ -53,7 +53,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg a - InsertText with unresolvable cursor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
-        val cursor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
+        val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
@@ -83,7 +83,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg b - DeleteBackward with unresolvable cursor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
-        val cursor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
+        val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
@@ -168,7 +168,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg d - DeleteForward with unresolvable cursor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
-        val cursor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
+        val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
@@ -194,7 +194,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg e-orderNull - ApplyTextFormat with unresolvable anchor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
         val danglingId = ParagraphId.generate()
-        val anchor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
+        val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
@@ -229,8 +229,8 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg e-orderedStart - ApplyTextFormat with same unresolvable paragraphId on both endpoints degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
-        val anchor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
-        val focus = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 3)
+        val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
+        val focus = Cursor(paragraphId = danglingId, charOffset = 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(
@@ -262,7 +262,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg f - ApplyParagraphFormat with unresolvable cursor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
-        val cursor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
+        val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
@@ -288,7 +288,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg g - InsertParagraphBreak with unresolvable cursor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
-        val cursor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
+        val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
@@ -314,7 +314,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     fun `leg h - ExtendSelection cross-PermanentPage clamp with unresolvable anchor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
-        val anchor = Cursor(pageId = PageId.generate(), paragraphId = danglingId, charOffset = 0)
+        val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
         val selection = Selection.collapsed(anchor)
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)

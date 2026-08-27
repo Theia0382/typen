@@ -280,7 +280,6 @@ internal object EditorEngineFixtures {
     fun cursorAt(builder: DocumentBuilderResult, paragraphIndex: Int, charOffset: Int): Cursor {
         val pageId = builder.permanentPageIds.first()
         return Cursor(
-            pageId = pageId,
             paragraphId = builder.paragraphIds[paragraphIndex],
             charOffset = charOffset
         )

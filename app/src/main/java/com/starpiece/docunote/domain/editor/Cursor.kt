@@ -1,20 +1,16 @@
 package com.starpiece.docunote.domain.editor
 
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
 
 /**
- * Editor 의 현재 cursor 위치.
+ * Editor 의 현재 cursor 위치 — `(paragraphId, charOffset)` 2-tuple.
  *
- * Editor spec v0.3 §3.1:
- * cursor 는 `(PageId, ParagraphId, charOffset)` 의 3-tuple 식별자로 표현됩니다.
- *
- * - [paragraphId] 는 SSoT 식별자 입니다. paragraph 인스턴스 자체는 reflow / 격상에서 인스턴스
- *   동일성이 보존되며 PermanentPage / EphemeralPage 사이 이동만 발생하므로, [ParagraphId]
- *   동일성으로 cursor 를 안정적으로 추적할 수 있습니다.
- * - [pageId] 는 cursor 화면 매핑용 입니다. caret rendering 시 어느 Page 안에 그릴지 결정
- *   하는 데 사용되며, reflow / 격상 후 LayoutEngine 의 `resolveCaretPosition` 또는 Editor 의
- *   `relocateCursor` 로 재매핑됩니다.
+ * - [paragraphId] 는 유일한 SSoT 식별자입니다 (ADR-0031 규정 1). 페이지 정체는 cursor 가
+ *   보유하지 않으며, 필요한 소비자가 소비 시점에 산출합니다 (ADR-0031 규정 3, ADR-0037) —
+ *   소유 PermanentPage 는 [com.starpiece.docunote.domain.document.model.Document.findOwningPermanentPage],
+ *   표시 페이지는 `LayoutEngine.resolveCaretPosition` 이 권위입니다.
+ * - [paragraphId] 는 격상(promote) 시작 경계 split 에서 재발급될 수 있으며, 그 경우
+ *   promote 반환 표면의 splitMappings 로 Editor 가 재매핑합니다 (`PromotionResult`).
  * - [charOffset] 은 paragraph 안 0-based char 인덱스 입니다. paragraph 의 모든 [Run.text]
  *   를 concat 한 문자열의 인덱스로 정의되며, Run 경계와는 무관합니다. reflow 영향이 0
  *   입니다 (paragraph 내부 char 자체는 reflow 가 변경하지 않음).
@@ -22,18 +18,18 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  * **불변식**:
  * - I-CUR1: [charOffset] 은 0 이상 — `init` 블록에서 검증.
  * - I-CUR2: [charOffset] <= paragraph 의 char 길이 — paragraph 길이 검증은 모델 변경 시점에
- *   호출자 책임 (Editor 의 `relocateCursor` / `resolveCaretPosition` 호출 결과로 갱신).
+ *   호출자 책임.
  *
- * @property pageId cursor 가 화면상 표시되는 [PageId] (PermanentPage 또는 EphemeralPage).
- * @property paragraphId cursor 가 위치한 paragraph 의 [ParagraphId] (SSoT 식별자).
+ * @property paragraphId cursor 가 위치한 paragraph 의 [ParagraphId] (유일 SSoT 식별자).
  * @property charOffset paragraph 안 0-based char 인덱스. Run 경계 무관.
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §3.1</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec</a>
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a> —
- *   paragraphId 권위·pageId 파생 계약과 소비 시점 재해석 규약의 정본.
+ *   paragraphId 권위·소비 시점 산출 규약의 정본.
+ * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a> —
+ *   pageId 필드 소거와 소비 시점 산출 계약의 정본.
  */
 data class Cursor(
-    val pageId: PageId,
     val paragraphId: ParagraphId,
     val charOffset: Int
 ) {

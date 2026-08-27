@@ -55,7 +55,6 @@ class EditorEngineAddOverlayImagePromotionSlotTest {
 
         val firstChild = overflowed.pages.first { it.id == firstChildId } as EphemeralPage
         val cursor = Cursor(
-            pageId = firstChildId,
             paragraphId = parentBefore.flow.paragraphs[firstChild.flowRange.startParaIndex].id,
             charOffset = 0
         )

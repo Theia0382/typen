@@ -152,7 +152,6 @@ class EditorEngineImplPromotionTriggerTest {
     fun `addOverlay to EphemeralPage should trigger promotion and invoke layoutEngine promote once`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -187,7 +186,6 @@ class EditorEngineImplPromotionTriggerTest {
     fun `addOverlay to EphemeralPage should yield PromotedAndAdded outcome with promoted PageId equal to ephemeral PageId`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -233,7 +231,6 @@ class EditorEngineImplPromotionTriggerTest {
     fun `addOverlay to EphemeralPage should preserve cursor and selection`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -268,7 +265,6 @@ class EditorEngineImplPromotionTriggerTest {
     fun `addOverlay to EphemeralPage should return new Document instance from layoutEngine promote`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -310,7 +306,6 @@ class EditorEngineImplPromotionTriggerTest {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         stubLayoutEngine.shouldFailPromotion = true
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -352,7 +347,6 @@ class EditorEngineImplPromotionTriggerTest {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         stubLayoutEngine.shouldFailPromotion = true
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -424,7 +418,6 @@ class EditorEngineImplPromotionTriggerTest {
     fun `addOverlay with ImageElement to EphemeralPage should trigger the same promotion path`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )

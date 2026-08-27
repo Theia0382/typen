@@ -62,21 +62,21 @@ class AddOverlayCaretDisplayTargetGuardTest {
     )
 
     // =================================================================================
-    // ①-a — stale-but-existing pageId 오귀속 (pre-fix RED 필수 실측, 구동기 전환)
+    // ①-a — stale-but-existing 명령 인자 오귀속 (pre-fix RED 필수 실측, 구동기 전환)
     // =================================================================================
 
     /**
-     * 커서 문단은 페이지 B(paragraphIds[1]) 소유, cursor.pageId 는 stale 하게 다른 살아있는
-     * 페이지 A(page1Id) 를 가리킨다 — 현행 프로덕션 사슬이 stale cursor.pageId 를 넘기는
-     * 형태를 재현한다. `Target.CaretDisplayPage` 는 cursor.pageId 를 아예 읽지 않고
+     * 커서 문단은 페이지 B(paragraphIds[1]) 소유이며, 명령 인자로는 stale 하게 다른 살아있는
+     * 페이지 A(page1Id) 를 넘긴다 — `AddOverlay.Target.Page` 축이 넘겨받던 stale 인자 형태를
+     * 재현한다. `Target.CaretDisplayPage` 는 명령 인자 pageId 를 아예 읽지 않고 커서의
      * paragraphId 로만 해상하므로 귀속은 항상 B(paragraphId 소유 페이지) 다.
      */
     @Test
-    fun `CaretDisplayPage resolves to the cursor's paragraph-owning page, ignoring a stale cursor pageId`() {
+    fun `CaretDisplayPage resolves to the cursor's paragraph-owning page, ignoring a stale command argument`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
         val page1Id = builder.permanentPageIds[0]
         val page2Id = builder.permanentPageIds[1]
-        val cursor = Cursor(pageId = page1Id, paragraphId = builder.paragraphIds[1], charOffset = 0)
+        val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 0)
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
         val engine = EditorEngineImpl(layoutEngine = newLayoutEngine())
@@ -107,7 +107,7 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
         val page1Id = builder.permanentPageIds[0]
         val page2Id = builder.permanentPageIds[1]
-        val cursor = Cursor(pageId = page1Id, paragraphId = builder.paragraphIds[1], charOffset = 0)
+        val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 0)
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
         val engine = EditorEngineImpl(layoutEngine = newLayoutEngine())
@@ -149,7 +149,6 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val firstChild = overflowed.pages.first { it.id == firstChildId } as EphemeralPage
 
         val cursor = Cursor(
-            pageId = secondChildId,
             paragraphId = parent.flow.paragraphs[firstChild.flowRange.startParaIndex].id,
             charOffset = 0
         )
@@ -231,7 +230,6 @@ class AddOverlayCaretDisplayTargetGuardTest {
     fun `CaretDisplayPage resolves a seam offset (charOffset equals lastFitCharInPara) to the child band`() {
         val scenario = seamScenario()
         val cursor = Cursor(
-            pageId = scenario.childBandId,
             paragraphId = scenario.paragraphId,
             charOffset = SEAM_OFFSET
         )
@@ -291,7 +289,7 @@ class AddOverlayCaretDisplayTargetGuardTest {
             ephemeralPageIds = emptyList()
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val cursor = Cursor(pageId = page.id, paragraphId = paragraphId, charOffset = 0)
+        val cursor = Cursor(paragraphId = paragraphId, charOffset = 0)
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
         val logger = RecordingLogger()
@@ -327,7 +325,7 @@ class AddOverlayCaretDisplayTargetGuardTest {
             flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 1, endCharInPara = 0)
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(orphanEphemeral), metadata = null)
-        val cursor = Cursor(pageId = PageId.generate(), paragraphId = ParagraphId.generate(), charOffset = 0)
+        val cursor = Cursor(paragraphId = ParagraphId.generate(), charOffset = 0)
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
         val logger = RecordingLogger()

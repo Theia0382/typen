@@ -152,7 +152,6 @@ class EditorEngineImplApplyPageSettingsTest {
     fun `applyPageSettings on EphemeralPage should be NoOp without document mutation`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -339,7 +338,6 @@ class EditorEngineImplApplyPageSettingsTest {
     fun `applyPageSettings on EphemeralPage should report ephemeral input reason`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )

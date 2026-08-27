@@ -30,7 +30,6 @@ import org.junit.Test
  *
  * 검증 항목 ( Acceptance):
  * - [findPage] : happy / not-found
- * - [requirePage] : happy / IllegalStateException 분기
  * - [findParentPermanentPage] : PermanentPage 자기 자신 / EphemeralPage 부모 / orphan / 없음
  * - [findParagraph] : happy / not-found
  * - [findOwningPermanentPage] : happy (index 정확성) / not-found
@@ -119,20 +118,6 @@ class DocumentLookupsTest {
         val result = document.findPage(PageId("page-not-in-document"))
 
         assertThat(result).isNull()
-    }
-
-    // === requirePage ===
-
-    @Test
-    fun `requirePage - 매칭 시 인스턴스 반환`() {
-        val result = document.requirePage(secondPermanentPage.id)
-
-        assertThat(result).isSameInstanceAs(secondPermanentPage)
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun `requirePage - 매칭 실패 시 IllegalStateException throw`() {
-        document.requirePage(PageId("page-not-in-document"))
     }
 
     // === findParentPermanentPage ===

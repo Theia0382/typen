@@ -52,7 +52,7 @@ class AddOverlayStaleTargetGuardTest {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
         val page1Id = builder.permanentPageIds[0]
         val page2Id = builder.permanentPageIds[1]
-        val cursor = Cursor(pageId = page2Id, paragraphId = builder.paragraphIds[1], charOffset = 0)
+        val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 0)
         val selection = Selection.collapsed(cursor)
         val staleId = PageId.generate()
         val newOverlay = EditorEngineFixtures.newStrokeOverlay()
@@ -94,7 +94,6 @@ class AddOverlayStaleTargetGuardTest {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
         val page1Id = builder.permanentPageIds[0]
         val cursor = Cursor(
-            pageId = PageId.generate(),
             paragraphId = ParagraphId.generate(),
             charOffset = 0
         )
@@ -133,7 +132,6 @@ class AddOverlayStaleTargetGuardTest {
     fun `leg C - valid EphemeralPage targetPageId promotes directly without touching the fallback ladder`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -179,7 +177,6 @@ class AddOverlayStaleTargetGuardTest {
             metadata = null
         )
         val cursor = Cursor(
-            pageId = PageId.generate(),
             paragraphId = ParagraphId.generate(),
             charOffset = 0
         )
@@ -212,7 +209,6 @@ class AddOverlayStaleTargetGuardTest {
         //   null" 계약 승계 — Document 는 init 검증이 없어 pages 가 빈 상태로 구성 가능하다.
         val document = Document(id = DocumentId.generate(), pages = emptyList(), metadata = null)
         val cursor = Cursor(
-            pageId = PageId.generate(),
             paragraphId = ParagraphId.generate(),
             charOffset = 0
         )

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -107,8 +108,8 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A1.1 — outcome = Success
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // A1.2 — Cursor 매핑 정합
-        assertEquals(targetPageId, result.cursor.pageId)
+        // A1.2 — Cursor 매핑 정합 (Cursor 는 paragraphId / charOffset 2-tuple — 페이지 정체
+        // 무보유. targetPageId 는 hitTestText 호출 인자 정합으로 A3 이 별도 검증한다).
         assertEquals(builder.paragraphIds.first(), result.cursor.paragraphId)
         assertEquals(7, result.cursor.charOffset)
 
@@ -447,7 +448,6 @@ class EditorEngineImplCoordinateMoveCursorTest {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1", "Page2")
         // cursor 는 page0 (paragraph 0 의 charOffset 0).
         val originalCursor = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 0
         )
@@ -479,13 +479,16 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A8.1 — outcome = Success
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // A8.2 — Cursor 의 pageId 가 page1 으로 갱신.
-        assertEquals(targetPageId, result.cursor.pageId)
+        // A8.2 — Cursor 가 page1 소유 paragraph(fixture literal)로 갱신.
         assertEquals(builder.paragraphIds[1], result.cursor.paragraphId)
         assertEquals(4, result.cursor.charOffset)
 
-        // A8.3 — original cursor 의 pageId 와 다름 (cross-PermanentPage 이동).
-        assertNotEquals(originalCursor.pageId, result.cursor.pageId)
+        // A8.3 — cross-PermanentPage 이동 확인: originalCursor 소유 PermanentPage 와
+        // result.cursor 소유 PermanentPage 가 다르다.
+        assertNotEquals(
+            builder.document.findOwningPermanentPage(originalCursor.paragraphId)?.first?.id,
+            builder.document.findOwningPermanentPage(result.cursor.paragraphId)?.first?.id
+        )
     }
 
     // =================================================================================

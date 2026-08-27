@@ -77,9 +77,9 @@ class ImeInputCoordinatorTest {
 
         val built = EditorEngineFixtures.singleParagraphDocument("")
         val stubLayoutEngine = StubLayoutEngine().apply {
-            // relocateCursor(paragraph split 등)가 resolveCaretPosition 을 null-safe 로
-            // 통과하도록 고정 CaretPosition 을 반환한다 — 실 line layout 계산은 Editor
-            // 단위 테스트 영역 밖이라 stub 값이면 충분하다.
+            // 다른 명령 경로가 resolveCaretPosition 을 참조할 때 null-safe 로 통과하도록 고정
+            // CaretPosition 을 반환한다 — 실 line layout 계산은 Editor 단위 테스트 영역 밖이라
+            // stub 값이면 충분하다.
             stubCaretPosition = CaretPosition(
                 pageId = built.permanentPageIds.first(),
                 rect = RectEMU(left = 0L, top = 0L, right = 0L, bottom = 0L),

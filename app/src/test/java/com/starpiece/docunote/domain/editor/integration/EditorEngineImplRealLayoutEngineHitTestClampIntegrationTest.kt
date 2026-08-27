@@ -136,7 +136,6 @@ class EditorEngineImplRealLayoutEngineHitTestClampIntegrationTest {
         // 아무 것도 하지 못하면 cursor 는 page1 에 그대로 남아, 아래 단언이 우연히 통과하지
         // 않는다.
         val startCursor = Cursor(
-            pageId = page1Id,
             paragraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id,
             charOffset = 3
         )
@@ -156,7 +155,6 @@ class EditorEngineImplRealLayoutEngineHitTestClampIntegrationTest {
         )
 
         assertThat(tapResult.outcome).isEqualTo(ExecutionOutcome.Success)
-        assertThat(tapResult.cursor.pageId).isEqualTo(page2Id)
         assertThat(tapResult.cursor.paragraphId).isEqualTo(page2ParagraphId)
         assertThat(tapResult.cursor.charOffset).isEqualTo(0)
         // Document 는 cursor 이동만으로는 무변동 (referential identity).
@@ -174,7 +172,6 @@ class EditorEngineImplRealLayoutEngineHitTestClampIntegrationTest {
         val landedParagraph = (insertResult.document.pages[1] as PermanentPage).flow.paragraphs
             .first { it.id == page2ParagraphId }
         assertThat(landedParagraph.runs.joinToString("") { it.text }).isEqualTo("X")
-        assertThat(insertResult.cursor.pageId).isEqualTo(page2Id)
         assertThat(insertResult.cursor.paragraphId).isEqualTo(page2ParagraphId)
         assertThat(insertResult.cursor.charOffset).isEqualTo(1)
     }
