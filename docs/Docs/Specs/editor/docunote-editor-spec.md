@@ -37,7 +37,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 | **A. 사용자 입력 → 모델 변경 명령** | Insert / Delete / Backspace / Format 등을 모델 변경으로 변환 후 LayoutEngine reflow 호출 |
 | **B. 격상 (Promotion) 트리거 detection** | EphemeralPage 의 overlays 추가 이벤트를 catch 하여 LayoutEngine.promote 호출 |
 | **C. Backspace 영향 범위 강제** | PermanentPage 사이의 흐름 격리 (I-FP5) 를 입력 시점에 강제 — cross-PermanentPage Backspace 차단 |
-| **D. 페이지 나누기 / 합치기 / 설정 변경** | 명시 사용자 액션을 받아 LayoutEngine.split / merge / applyTextFlowChange 호출 (§8.4 / §8.5 / §8.6) — PermanentPage 만 적용 대상 |
+| **D. 페이지 나누기 / 합치기 / 설정 변경** | 나누기·합치기는 `EditorCommand` dispatch(UI 진입점 없음)로, 설정 변경은 LAYOUT 탭 명시 사용자 액션으로 LayoutEngine.split / merge / applyTextFlowChange 호출 (§8.4 / §8.5 / §8.6) — PermanentPage 만 적용 대상 |
 | **E. cursor / selection 위치 보존** | (PageId, ParagraphId, charOffset) 식별자 기반 추적, reflow / 격상 후 자동 갱신 |
 | **F. 외부 Reference 갱신** | Document immutable copy 시 ViewModel state 갱신, PageId / ParagraphId 기반 lookup 으로 외부 참조 안정성 보장 |
 | **G. IME 처리** | Presentation Layer 의 invisible BasicTextField + ImeTextDiff 가 IME 입력을 EditorCommand 로 변환. Editor 는 InsertText / DeleteBackward 등 EditorCommand 만 수신. 하드웨어 키보드 입력은 onPreviewKeyEvent 에서 EditorCommand 로 변환. |
@@ -1062,7 +1062,7 @@ fun insertNewPageAfter(
 
 사용자 의도: cursor 위치에서 한 PermanentPage 의 텍스트 흐름을 두 개의 PermanentPage 로 분할.
 
-트리거: 명시 사용자 액션 (메뉴 / 단축키 / 툴바 버튼). Backspace / Delete 등 입력 키는 이 액션을 트리거하지 않습니다.
+트리거: Editor 화면에 노출된 UI 진입점이 없습니다 — 이 명령은 `EditorCommand.SplitPageAtCursor` dispatch 로만 정의됩니다. Backspace / Delete 등 입력 키는 이 액션을 트리거하지 않습니다.
 
 #### 8.4.1 알고리즘
 
@@ -1192,11 +1192,11 @@ selection 이 활성 상태였다면 분할 후 selection 은 해제됩니다 (c
 
 사용자 의도: 인접한 두 PermanentPage 의 텍스트 흐름을 하나로 결합.
 
-트리거: 명시 사용자 액션 (INSERT 탭 "페이지 병합" 버튼 — "페이지 나누기" · "새 페이지 삽입" 에 이어지는 같은 페이지 섹션). Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
+트리거: Editor 화면에 노출된 UI 진입점이 없습니다 — 이 명령은 `EditorCommand.MergeAdjacentPages` dispatch 로만 정의됩니다. Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
 
 **대상 해상 = owner 정규화**: 병합의 대상은 커서가 속한 **owner PermanentPage** 다 (`Document.findOwningPermanentPage(cursor.paragraphId)` 로 해상 — 커서가 그 owner 의 EphemeralPage 밴드 안에 있어도 owner 기준). 이는 병합이 "PermanentPage 와 PermanentPage 를 합친다"는 명령 자체의 정의(§8.5.1 의 `anchorPermanentPageId`/`mergedPermanentPageId` 는 항상 PermanentPage)의 직접 귀결이며, ephemeral 밴드 사이의 병합은 무의미(자동 flow)합니다.
 
-**삭제(§8.7)와의 대상 해상 비대칭**: 같은 INSERT 섹션에 나란히 놓인 "페이지 삭제" 버튼은 병합과 달리 owner 로 정규화하지 않고 **커서의 실제 표시 페이지**(EphemeralPage 밴드 포함)를 대상으로 삼습니다(§8.7). 커서가 어떤 PermanentPage 의 ephemeral 밴드에 있을 때, 두 버튼은 서로 다른 페이지를 가리킵니다 — 병합은 그 owner PermanentPage(따라서 밴드가 비어 있어도 무관), 삭제는 그 밴드 자신입니다. 이 비대칭은 D1 (b)/(c) 가 대상 타입(PermanentPage/EphemeralPage)별로 서로 다른 파괴 거동을 규정하기 때문에 삭제가 표시 페이지를 그대로 따라야 하는 반면, 병합은 애초에 PermanentPage 끼리만 정의되는 명령이라 owner 정규화가 자연스럽다는 데서 비롯됩니다.
+**삭제(§8.7)와의 대상 해상 비대칭**: 삭제 명령(`EditorCommand.DeletePage`, §8.7)은 병합과 달리 owner 로 정규화하지 않고 **커서의 실제 표시 페이지**(EphemeralPage 밴드 포함)를 대상으로 삼습니다. 커서가 어떤 PermanentPage 의 ephemeral 밴드에 있을 때, 두 명령은 서로 다른 페이지를 가리킵니다 — 병합은 그 owner PermanentPage(따라서 밴드가 비어 있어도 무관), 삭제는 그 밴드 자신입니다. 이 비대칭은 D1 (b)/(c) 가 대상 타입(PermanentPage/EphemeralPage)별로 서로 다른 파괴 거동을 규정하기 때문에 삭제가 표시 페이지를 그대로 따라야 하는 반면, 병합은 애초에 PermanentPage 끼리만 정의되는 명령이라 owner 정규화가 자연스럽다는 데서 비롯됩니다.
 
 #### 8.5.1 알고리즘
 
@@ -1976,7 +1976,6 @@ class EditorViewModel(
 
 | 파생 StateFlow | 입력 | 권위 |
 |---------------|------|------|
-| `canMergeWithPreviousPage: StateFlow<Boolean>` | document + cursor | owner 정규화 (§8.5) |
 | `canDeleteCurrentPage: StateFlow<Boolean>` | document | 도메인 `canDeletePage()` 위임 |
 | `isCurrentPageContentEmpty: StateFlow<Boolean>` | document + cursor | 표시 페이지 (§8.7) |
 | `currentPageSettings: StateFlow<CurrentPageSettings>` | document + cursor | owner 정규화 (§8.6.4) — owner PageId 와 PageSettings 의 원자 쌍 |
@@ -2383,7 +2382,7 @@ data class CursorPolicy(
 | 사용자 입력 → 모델 변경 명령 변환 (EditorCommand dispatch) | - | - | O | - | O (Presentation 입력 → EditorCommand 변환) |
 | element 조작 (이동 / 리사이즈 / 회전 / 스타일) → ReplaceOverlay dispatch (§5.5) | - | - | O (id 매칭 swap 실행) | - | O (완성 element 산출 — 좌표 산술 + dispatch) |
 | 격상 트리거 detection (overlays 추가 시점) | - | - | O | - | - |
-| 페이지 나누기 / 합치기 사용자 액션 dispatch | - | - | O | - | O (UI 버튼 → EditorCommand) |
+| 페이지 나누기 / 합치기 명령 dispatch (UI 진입점 없음) | - | - | O | - | O (EditorCommand dispatch 수신) |
 | 페이지 설정 변경 사용자 액션 dispatch (§8.6) | - | - | O | - | O (LAYOUT 탭 → EditorCommand) |
 | Backspace 영향 범위 강제 (PermanentPage 격리) | - | - | O | - | - |
 | cursor / selection 상태 보유 | - | - | - | - | O (StateFlow) |
@@ -2465,6 +2464,7 @@ data class CursorPolicy(
 | [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과, 병합(§8.5)과의 역할 분담(삭제=파괴·자식 승계·마지막 페이지 보호 / 병합=이전 페이지 흡수)을 규정한다 |
 | [ADR-0033](/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §2.2 의 `LayoutEngine.split` 호출과 §8.4.1 의 문단 경계 정렬 3분기가 실어 보내는 인자의 의미 근거 — 좌표 해석과 분할선 산출은 전부 LayoutEngine 이 소유하고 Editor 는 좌표를 산출하지 않으며, 문단 끝 분할과 문단 중간 분할이 엔진 수신 인자로 동형이므로 anchor 표시 국면의 문단 끝 분할만 경계 분할 정규형(`cursorCharOffset = 0`)으로 인코딩해 두 국면을 분리한다 |
 | [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 커서 소유 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다 |
+| [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유, §14 책임 분배 표의 분할·합치기 명령 dispatch 행이 UI 진입점 없음을 명시하는 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
 
 ---
 

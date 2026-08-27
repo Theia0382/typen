@@ -763,7 +763,7 @@ Step 7 은 `applyTextFlowChange(staged, setOf(E.id))` 를 호출합니다. PageI
 
 ### 8.1 트리거 (Editor 호출) [목표 설계]
 
-사용자가 명시 액션 (메뉴 / 단축키 / 툴바 버튼) 으로 페이지 나누기를 호출하면 Editor 가 `LayoutEngine.split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` 를 호출합니다.
+Editor 가 `EditorCommand.SplitPageAtCursor` dispatch 를 받아 `LayoutEngine.split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` 를 호출합니다. 이 명령에는 노출된 UI 진입점이 없습니다.
 
 **입력 파라미터**:
 
@@ -1017,7 +1017,7 @@ cursor 자체는 세 국면 모두 P' 의 첫 paragraph 의 charOffset 0 으로 
 
 ### 9.1 트리거 (Editor 호출) [계약]
 
-사용자가 명시 액션 (INSERT 탭의 "페이지 병합" 버튼) 으로 페이지 합치기를 호출하면 Editor 가 `LayoutEngine.merge(document, anchorPermanentPageId, mergedPermanentPageId)` 를 호출합니다. 병합 의미론·불변식은 무변경입니다 — 바뀐 것은 트리거 UI 표면(버튼 배치)뿐이며, `merge` 의 atomic 알고리즘·사전 조건·cascading reflow 계약은 §9.2 ~ §9.7 그대로 유지됩니다.
+Editor 가 `EditorCommand.MergeAdjacentPages` dispatch 를 받아 `LayoutEngine.merge(document, anchorPermanentPageId, mergedPermanentPageId)` 를 호출합니다. 이 명령에는 노출된 UI 진입점이 없습니다. `merge` 의 atomic 알고리즘·사전 조건·cascading reflow 계약은 §9.2 ~ §9.7 이 정의합니다.
 
 **입력 파라미터**:
 
@@ -1806,6 +1806,7 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §7.1/§7.2 의 `promote` `newOverlay` 선택 인자화(overlay 없는 순수 구조 격상 허용)가 지원하는 상위 결정 — 자식 보유 PermanentPage 삭제 시 첫 EphemeralPage 자식을 격상 승계시키는 editor Spec §8.7 (b) 경로의 기반 |
 | [ADR-0033](/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §8.1 의 `splitOriginPageId`·`cursorCharOffset` 의미 계약(경계 분할 정규형 인코딩), §8.4 의 분할선 정의와 측정 프레임, §8.5 의 분배 정책이 국면별로 갈리는 근거 — 분배 분할선은 언제나 anchor PermanentPage 의 page-local 좌표계에서 재고(경계 분할은 이관 문단 블록의 top), 커서가 자식 EphemeralPage 에 표시되는 국면은 분배 판정 자체를 생략한다 |
 | [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | ADR-0019 가 Presentation 귀속으로 규정한 여백 프리셋 명시 의도 채널의 재-seed 트리거를 "문서 재로드 시" 에서 "커서 소유 PermanentPage 전환 시" 로 확장한다 — `PageSettings.margins`(도메인 모델) 자체는 무변경이며, 확장 대상은 그 값을 소비하는 Presentation 파생 상태의 갱신 시점뿐이다 |
+| [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.1/§9.1 의 트리거가 노출된 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유의 결정 근거 — `split`/`merge` 의 시그니처·atomic 알고리즘·사전 조건·cascading reflow 계약(§8.2 ~ §8.7 / §9.2 ~ §9.7)은 무변경으로 존치한다 |
 
 ---
 
