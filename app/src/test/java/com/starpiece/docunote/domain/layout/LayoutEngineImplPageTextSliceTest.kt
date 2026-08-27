@@ -27,13 +27,13 @@ import org.junit.Test
  * | D-S4 | chain 중간 자식 — start·endChar 양측 절단 |
  * | D-S5 | 경계 케이스 5종 — orphan / page 미발견 / 빈 fit / `lines.isEmpty()` / segments 0 단일 빈 line |
  * | D-S6 | spacing 가산 위치 (자식 fixture, `spaceBefore`/`spaceAfter` > 0) |
- * | D-S7 | 부모(PermanentPage) 걸침 + `spaceBefore` > 0 — fit 산식 위임(F8) 이후의 슬라이스층 오라클 |
+ * | D-S7 | 부모(PermanentPage) 걸침 + `spaceBefore` > 0 — 부모 fit regime 오라클 |
  * | D-S8 | 전제 불변식 — `totalHeight == lines.sumOf { it.lineHeight }` |
  * | D-S9 | `findLineIndexForOffset` 이 segments 정합 fixture 에서 실제로 작동함을 직접 관측 |
  *
- * spacing 리터럴(D-S6)은 자식(EphemeralPage) fixture 로 검증한다. 부모(PermanentPage) fit 의
- * spacing regime 오라클(D-S7)은 `computeFitRange` → `computeFitRangeForViewport` 위임(F8) 이
- * 수행된 뒤에만 의미가 고정되므로, 그 위임을 수행하는 fit 산식 통합 Stage 가 별도로 산출한다.
+ * spacing 리터럴은 자식 fixture(D-S6)와 부모 fit regime(D-S7) 양측으로 검증한다 —
+ * `computeFitRange` 는 `computeFitRangeForViewport` 위임으로 fit 산식이 통합돼 있어, D-S7 이
+ * 그 위임된 산식의 슬라이스층 귀결을 고정한다.
  *
  * # fixture 전략
  *
@@ -79,6 +79,7 @@ class LayoutEngineImplPageTextSliceTest {
         val last = slice.entries.last()
         assertThat(last.visibleLines).isEqualTo(0..0)
         assertThat(last.partialHeight).isEqualTo(100_000L)
+        assertThat(last.topYInContent).isEqualTo(0L)
     }
 
     // ==================== D-S2 ====================
@@ -223,7 +224,8 @@ class LayoutEngineImplPageTextSliceTest {
 
     /**
      * D-S5d — `lineLayout.lines.isEmpty()`(LineInfo 0개) 인 문단 → `visibleLines` 빈 범위 +
-     * `partialHeight == 0`. (`:4090` 가드가 개입하는 쪽.)
+     * `partialHeight == 0`. (`computeParagraphPartialHeight` 의 `lines.isEmpty()` 가드가
+     * 개입하는 쪽.)
      */
     @Test
     fun `D-S5d paragraph with zero LineInfo yields empty visibleLines and zero partialHeight`() {
@@ -248,7 +250,8 @@ class LayoutEngineImplPageTextSliceTest {
 
     /**
      * D-S5e — segments 0 인 "단일 빈 line"(빈 문단의 통상 표현, `lines.size == 1`) →
-     * `visibleLines == 0..0` + `partial == lines[0].lineHeight`. (`:4090` 가드가 개입하지 않는 쪽.)
+     * `visibleLines == 0..0` + `partial == lines[0].lineHeight`. (`computeParagraphPartialHeight`
+     * 의 `lines.isEmpty()` 가드가 개입하지 않는 쪽.)
      */
     @Test
     fun `D-S5e blank paragraph single empty-segment line yields visibleLines 0-0 with its own lineHeight`() {
@@ -306,8 +309,8 @@ class LayoutEngineImplPageTextSliceTest {
     // ==================== D-S7 ====================
 
     /**
-     * 부모(PermanentPage) 걸침 + `spaceBefore > 0` — `computeFitRange` → `computeFitRangeForViewport`
-     * 위임(F8) 이후의 슬라이스층 오라클.
+     * 부모(PermanentPage) 걸침 + `spaceBefore > 0` — `computeFitRange` 가 위임하는
+     * `computeFitRangeForViewport` 의 슬라이스층 오라클.
      *
      * P0(spacing 없음, 1줄 50,000) 은 통째 fit. P1(`spaceBefore = 40,000`, 5줄 각 50,000 — D-G1
      * 과 동일 fixture) 은 spaceBefore 를 차감한 예산에서 3줄만 fit(150,000)한다. `spaceBefore` 를
@@ -346,8 +349,8 @@ class LayoutEngineImplPageTextSliceTest {
 
     /**
      * 전제 불변식 — [MockMultiLineBreaker] 산출 [ParagraphLineLayout] 의
-     * `totalHeight == lines.sumOf { it.lineHeight }`. R1-a("비걸침 경로 출력 바이트 동등")가
-     * 의존하는 동치를 직접 고정한다.
+     * `totalHeight == lines.sumOf { it.lineHeight }`. 비걸침 경로의 렌더 높이 산출이 이 동치에
+     * 의존하므로 직접 고정한다.
      */
     @Test
     fun `D-S8 totalHeight equals the sum of line heights`() {
@@ -361,9 +364,10 @@ class LayoutEngineImplPageTextSliceTest {
     // ==================== D-S9 ====================
 
     /**
-     * `findLineIndexForOffset` 이 규율 ⑤(segments 정합)를 지키는 fixture 에서 실제로 char
-     * offset → line index 를 정확히 산출함을 직접 관측한다 — [MockMultiLineBreaker] 의
-     * `segments = emptyList()` 였다면 항상 마지막 line(2) 으로 퇴화했을 offset 들이다.
+     * `findLineIndexForOffset` 이 segments 누적으로 line 을 찾으므로, segments 를 char 범위와
+     * 정합시킨 fixture 에서 실제로 char offset → line index 를 정확히 산출함을 직접 관측한다 —
+     * [MockMultiLineBreaker] 의 `segments = emptyList()` 였다면 항상 마지막 line(2) 으로
+     * 퇴화했을 offset 들이다.
      */
     @Test
     fun `D-S9 findLineIndexForOffset resolves the correct line for segment-consistent fixtures`() {
@@ -400,7 +404,7 @@ private class StubLineBreaker : ILineBreaker {
 
 /**
  * [paragraph] 의 실제 run 텍스트를 [lineHeights].size 개 line 에 순서대로 균등 분배하고, 각
- * line 의 `segments`/`endCharOffset` 을 그 char 범위와 정확히 정합시킨다(규율 ⑤).
+ * line 의 `segments`/`endCharOffset` 을 그 char 범위와 정확히 정합시킨다.
  *
  * [ParagraphLineLayout.findLineIndexForOffset] 은 `segments.sumOf { endOffset - startOffset }`
  * 누적으로 line 을 찾으므로, segments 가 비어 있으면 (공유 [MockMultiLineBreaker] 처럼) 항상

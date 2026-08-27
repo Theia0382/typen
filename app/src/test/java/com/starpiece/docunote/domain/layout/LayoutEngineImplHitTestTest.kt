@@ -858,4 +858,42 @@ class LayoutEngineImplHitTestTest {
         assertThat(result).isSameInstanceAs(image)
         assertThat(baseBounds.contains(130000L, 200000L)).isFalse()
     }
+
+    // =============================================================
+    // C15 — spaceBefore gap 안 hit 의 line 귀속 (음수 yInParagraph 클램프)
+    // =============================================================
+
+    /**
+     * `spaceBefore = 30,000` 인 단일 문단(1 line, height 50,000) — entry 는 `topYInContent =
+     * 30,000` 부터 시작한다. gap 구간(Y = 10,000, `entry.topYInContent` 미만) 을 탭하면
+     * `hitTestInLineLayout` 의 `yInParagraph`(= `yInContent - entry.topYInContent` =
+     * `-20,000`)가 음수가 되고, line 탐색 loop 의 첫 후보 line 에서 즉시 `yInParagraph <
+     * accumulatedLineY + lineHeight`(`-20,000 < 50,000`)가 성립해 그 line 으로 클램프된다 —
+     * gap 을 그 문단의 line 0(= `entry.visibleLines.first`)에 귀속시키는 계약을 pin 한다.
+     */
+    @Test
+    fun `C15 hitTestText attributes a tap inside spaceBefore's gap to the paragraph's first visible line`() {
+        val engine = newEngine()
+        val para = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = 30_000L),
+            runs = listOf(runWith("Hi"))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(para)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // gap 구간 Y(10,000 < spaceBefore 30,000) 를 탭 — 문단 line 콘텐츠가 시작하기 전.
+        val gapHit = PointEMU(x = 0L, y = 10_000L)
+        val result = engine.hitTestText(document, page.id, gapHit)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphIndex).isEqualTo(0)
+        assertThat(result.lineIndex).isEqualTo(0)
+    }
 }

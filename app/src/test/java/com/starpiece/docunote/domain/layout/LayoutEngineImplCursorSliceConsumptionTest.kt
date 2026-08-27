@@ -18,9 +18,11 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -43,9 +45,9 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
+    private fun newEngine(lineBreaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
-        lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
+        lineBreaker = lineBreaker,
         cacheConfig = LayoutCacheConfig.default()
     )
 
@@ -119,8 +121,10 @@ class LayoutEngineImplCursorSliceConsumptionTest {
      */
     @Test
     fun `resolveCaretPosition attributes displayPage to the parent just before the fit boundary and to the child at it`() {
-        val engine = newEngineWithMultiLine(linesPerParagraph = 4)
         val paragraph = paragraphWith("AAAABBBB")
+        val breaker = StubLineBreaker()
+        breaker.register(paragraph, segmentedLineLayout(paragraph, listOf(50_000L, 50_000L, 50_000L, 50_000L)))
+        val engine = newEngine(breaker)
         val ephemeralId = PageId.generate()
         val parentPermanent = PermanentPage(
             id = PageId.generate(),
@@ -149,8 +153,14 @@ class LayoutEngineImplCursorSliceConsumptionTest {
 
         assertThat(justBeforeBoundary).isNotNull()
         assertThat(justBeforeBoundary!!.pageId).isEqualTo(parentPermanent.id)
+        // charOffset 3 은 line1([2,4)) 안 — 부모 slice 는 paragraph 0 을 topYInContent=0 로 표시하므로
+        // line1 의 top 은 line0 의 높이(50,000) 그대로.
+        assertThat(justBeforeBoundary.rect.top).isEqualTo(50_000L)
         assertThat(atBoundary).isNotNull()
         assertThat(atBoundary!!.pageId).isEqualTo(ephemeralId)
+        // 자식의 flowRange 시작 line(line2, [4,6))이 곧 자식 slice 의 첫 가시 line — contentArea.top
+        // 정렬 계약(AC2) 의 정직한 리터럴.
+        assertThat(atBoundary.rect.top).isEqualTo(0L)
     }
 
     // =============================================================
@@ -216,6 +226,7 @@ class LayoutEngineImplCursorSliceConsumptionTest {
             engine.resolveCaretPosition(document, y2Id, charOffset = 0)
         }
         assertThat(exception.message).contains("paraIndex=2")
+        assertThat(exception.message).contains("slice entry missing")
     }
 
     @Test
@@ -233,4 +244,64 @@ class LayoutEngineImplCursorSliceConsumptionTest {
 
         assertThat(fragments).isEmpty()
     }
+}
+
+// =============================================================
+// 본 파일 전용 fixture — registry 기반 ILineBreaker + segments 정합 line 분할
+// =============================================================
+
+/**
+ * registry 기반 [ILineBreaker] — paragraph 별로 사전 등록된 [ParagraphLineLayout] 을 그대로
+ * 반환한다. 등록되지 않은 paragraph 조회는 fixture 오조립 fail-loud.
+ *
+ * 공유 `MockMultiLineBreaker` 는 `segments = emptyList()` 라 [ParagraphLineLayout.findLineIndexForOffset]
+ * 이 char offset 과 무관하게 항상 마지막 line 으로 퇴화한다 — caret 의 displayPage 판별처럼 line
+ * 경계 자체를 검증해야 하는 fixture 는 이 registry 기반 breaker 로 실제 char 범위와 정합하는
+ * `segments` 를 채워야 한다.
+ */
+private class StubLineBreaker : ILineBreaker {
+    private val registry = mutableMapOf<String, ParagraphLineLayout>()
+
+    fun register(paragraph: Paragraph, layout: ParagraphLineLayout) {
+        registry[paragraph.id.raw] = layout
+    }
+
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEmu: Long
+    ): ParagraphLineLayout = registry[paragraph.id.raw]
+        ?: error("StubLineBreaker: no registered layout for paragraph ${paragraph.id.raw}")
+}
+
+/**
+ * [paragraph] 의 실제 run 텍스트를 [lineHeights].size 개 line 에 순서대로 균등 분배하고, 각
+ * line 의 `segments`/`endCharOffset` 을 그 char 범위와 정확히 정합시킨다.
+ */
+private fun segmentedLineLayout(paragraph: Paragraph, lineHeights: List<Long>): ParagraphLineLayout {
+    require(lineHeights.isNotEmpty()) { "lineHeights must not be empty" }
+    val run = paragraph.runs.first()
+    val text = run.text
+    val lineCount = lineHeights.size
+    val base = text.length / lineCount
+    val remainder = text.length % lineCount
+    var offset = 0
+    val lines = lineHeights.mapIndexed { idx, height ->
+        val charCount = base + if (idx < remainder) 1 else 0
+        val start = offset
+        val end = (offset + charCount).coerceAtMost(text.length)
+        offset = end
+        LineInfo(
+            lineIndex = idx,
+            segments = if (end > start) {
+                listOf(LineSegment(run = run, startOffset = start, endOffset = end, widthEMU = (end - start) * 1_000L))
+            } else {
+                emptyList()
+            },
+            lineHeight = height,
+            baselineOffset = (height * 0.8).toLong(),
+            width = (end - start) * 1_000L,
+            endCharOffset = end
+        )
+    }
+    return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = lines, totalHeight = lineHeights.sum())
 }
