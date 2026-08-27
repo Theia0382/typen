@@ -1015,52 +1015,55 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 ## 9. 캐싱 정책
 
-### 9.1 Paint Pool
+### 9.1 Paint Pool [계약]
 
-동일 TextFormat / 동일 Stroke style / 동일 Shape style 의 Paint 인스턴스를 재사용합니다. Paint 생성 비용 (Typeface 적용 / antialias 설정 등) 을 line / element 별 반복 발생하지 않도록 풀링.
+**코드 대응**: `{presentation/layout/PaintPool.kt:PaintPool}`
 
-**키**:
+`PaintPool` 은 **텍스트 렌더링 전용**입니다. `TextFormat` 이 적용된 `Paint` 를 공급하는 단일 소재이며, `TextRenderer` 만이 소비자입니다 (`{presentation/rendering/TextRendererImpl.kt:TextRendererImpl}`).
 
-| Sub-renderer | 키 |
-|--------------|-----|
-| TextRenderer | `(TextFormat, mediaContext.dpi)` |
-| StrokeRenderer | `(brush, color, mediaContext.dpi)` |
-| ShapeRenderer | `(ShapeStyle, mediaContext.dpi)` |
-| ImageRenderer | `(filterQuality, mediaContext.dpi)` |
+**적용 범위**:
 
-**무효화 트리거**: DPI 변경 (예: 디바이스 회전 / 외부 모니터 연결), 폰트 변경 (앱 폰트 갱신).
+| Sub-renderer | Paint 조달 |
+|--------------|-----------|
+| TextRenderer | `PaintPool.acquirePaint(format)` — 본 절 |
+| StrokeRenderer | 자체 보유 상수 `Paint` 필드 (brush 종류별) — 풀 미경유 |
+| ShapeRenderer | 자체 보유 `Paint` 필드 (line / fill) 를 style 별로 재설정 — 풀 미경유 |
+| ImageRenderer | 자체 보유 `Paint` 필드 (bitmap / border / crop) — 풀 미경유 |
 
-**구현 정책**:
+Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴스 수명 동안 유지되는 소수의 `Paint` 필드로 충분합니다. 풀링은 line 마다 서식이 갈리는 텍스트 축에만 필요합니다.
 
-```kotlin
-class PaintPool {
-    private val textPaints  = LruCache<PaintKey, Paint>(MAX_TEXT_PAINTS)
-    private val strokePaints = LruCache<PaintKey, Paint>(MAX_STROKE_PAINTS)
-    // ...
-    fun getOrCreate(format: TextFormat, mediaContext: RenderMediaContext): Paint
-    fun invalidate()  // DPI / 폰트 변경 시
-}
-```
+**풀링 방식 — 링 버퍼 (키 없음)**:
 
-### 9.2 Typeface LRU 캐시
+`PaintPool` 은 캐시가 아니라 **고정 크기 링 버퍼**입니다. 생성 시 `maxPoolSize` (기본 10) 개의 `Paint` 를 미리 만들고, `acquirePaint` 는 다음 인덱스의 인스턴스를 꺼내 `format` 으로 재설정해 돌려줍니다. 조회 키가 없으므로 같은 `TextFormat` 이라도 **매 호출이 새 슬롯**을 소비합니다 — 재사용되는 것은 `Paint` 할당이지 설정 결과가 아닙니다. 설정 비용의 실제 절감은 §9.2 의 Typeface / FontMetric 캐시가 담당합니다.
 
-Typeface 로딩 비용 (`Typeface.CustomFallbackBuilder` + AssetManager 폰트 로딩) 을 최소화. LRU 20.
+**호출자 계약 (수명)**: 반환된 `Paint` 는 **이후 `maxPoolSize` 회의 `acquirePaint` 까지만** 유효합니다. 그 뒤에는 같은 슬롯이 다른 서식으로 덮어써집니다. 반환값을 보관하지 말고 즉시 소비해야 합니다. `releasePaint` 는 API 대칭을 위한 no-op 이며 호출 의무가 없습니다.
 
-**키**: `(FontFamily, isBold, isItalic)` (FontFamily enum: SANS_SERIF / SERIF / MONOSPACE).
+**DPI 는 키가 아니라 인스턴스 축**: `dpi` 는 생성자 인자이고 `paint.textSize = fontSizeInPoints * (dpi / POINTS_PER_INCH)` 산출에만 쓰입니다. 매체마다 **별도 `PaintPool` 인스턴스**를 만들어 주입합니다 (화면 = 디바이스 densityDpi / PDF·썸네일 = `targetDPI`) — `{presentation/export/PdfRenderingStackFactory.kt:PdfRenderingStackFactory}` · `{presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:ThumbnailRenderingStackFactory}`. 따라서 DPI 변경은 캐시 무효화 사건이 아니라 **스택 재구성** 사건입니다.
 
-**목표 hit rate**: 95%+.
+**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic 을 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 렌더러는 밑줄·취소선을 직접 그리지 않습니다 (§5.1).
 
-**무효화 트리거**: 앱 폰트 변경 (드물게 발생).
+**통계**: `getStatistics()` 가 획득 횟수와 두 캐시의 hit / miss / 생성 횟수를 `PaintPoolStatistics` 로 노출합니다.
 
-```kotlin
-class TypefaceCache {
-    private val cache = LruCache<TypefaceKey, Typeface>(MAX_TYPEFACE_ENTRIES = 20)
-    fun getOrLoad(family: FontFamily, isBold: Boolean, isItalic: Boolean): Typeface
-    fun invalidate()
-}
-```
+**Thread-safety**: 단일 스레드 전제입니다 — 링 인덱스와 통계 카운터에 동기화가 없습니다.
 
-`FontFamily` 의 정의는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 영역. `Typeface.CustomFallbackBuilder` (API 29+) 로 MONOSPACE 한글 fallback chain (NotoSansMono → NotoSansCJK → system) 산출.
+### 9.2 Typeface / FontMetric LRU 캐시 [계약]
+
+**코드 대응**: `{presentation/layout/PaintPool.kt:PaintPool}` · `{presentation/layout/FontResolver.kt:FontResolver}`
+
+두 캐시 모두 `PaintPool` 내부에 있습니다 — 별도 클래스가 아닙니다. §9.1 의 링 버퍼가 설정 결과를 보존하지 않으므로, 반복 설정 비용을 실제로 걷어내는 것은 이 두 캐시입니다.
+
+| 캐시 | 키 | 크기 | 값 |
+|---|---|---|---|
+| Typeface | `(fontFamily, isBold, isItalic)` | 20 | `Typeface` |
+| FontMetric | `(fontFamily, isBold, isItalic, fontSize)` | 50 | `CachedFontMetrics` |
+
+**Typeface 캐시**: 로딩 비용 (`Typeface.CustomFallbackBuilder` + AssetManager 폰트 로딩) 을 최소화합니다. miss 시 `FontResolver.resolve(fontFamily, bold)` 로 위임합니다 — `FontResolver` 가 앱 내장 폰트 family 를 lazy 로 빌드하고 fallback chain 을 붙이는 폰트 SSoT 입니다. MONOSPACE 는 `addCustomFallback` 으로 한글 fallback 을 얹어 **NotoSansMono → NotoSansKR → system** chain 을 만듭니다 (API 29+). 목표 hit rate 95%+ 는 성능 목표이며 자동 측정 게이트가 아닙니다.
+
+**FontMetric 캐시**: `getFontMetrics(format)` 이 baseline 산출에 쓰이는 `Paint.FontMetrics` 를 캐시합니다. 키에 `fontSize` 가 추가로 들어가는 것은 metric 이 크기 의존이기 때문입니다.
+
+**무효화**: `clearCache()` 가 두 캐시를 함께 evict 합니다 (메모리 압박 / Document 교체 시). `cleanup()` 은 `clearCache()` + 통계 초기화이며 인스턴스 사용 종료 시 호출합니다. DPI 변경 경로는 §9.1 의 "스택 재구성" 을 따르므로 무효화 대상이 아닙니다.
+
+`FontFamily` 의 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 영역입니다.
 
 ### 9.3 Bitmap 캐시 (Image)
 
