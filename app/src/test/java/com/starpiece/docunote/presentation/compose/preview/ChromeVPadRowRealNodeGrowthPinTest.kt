@@ -42,10 +42,12 @@ import org.robolectric.annotation.Config
  *   null)` 는 semantics 를 emit 하지 않는다) `Row` 전체(폭 208dp)가 bounds 로 잡히고, Section 4
  *   는 `Switch(onCheckedChange = {...})` 자신이 `Role.Switch` 를 보유해 시각 컨트롤의 작은
  *   bounds(52×32dp 고정, CD7 pin)만 잡힌다 — **폭이 더 넓은 쪽**이 Section 0 Row 전체다.
- * - **outlinedButton** — `onNodeWithText("페이지 나누기")` 는 병합 트리에서 그 텍스트를 포함하는
+ * - **outlinedButton** — `onNodeWithText("새 페이지 삽입")` 는 병합 트리에서 그 텍스트를 포함하는
  *   가장 가까운 병합 루트(= `OutlinedButton` 자신, `Role.Button` 병합)에 해석된다(선례
  *   [ChromeFontScaleLineCountProbeTest] 의 동일 텍스트 매치가 `GetTextLayoutResult` 액션
- *   보유를 이미 실증 — 텍스트 자신의 액션이 병합 루트까지 전파됨을 확인했다).
+ *   보유를 이미 실증 — 텍스트 자신의 액션이 병합 루트까지 전파됨을 확인했다). 대상은 INSERT
+ *   페이지 관리 섹션의 잔존 버튼으로, 동일 스타일·`fillMaxWidth` 라 이전 대상과 대표성이
+ *   동형이다.
  * - **segmented(펜 타입)** — 4항목 각각 독립 selectable 노드라 병합되지 않는다. D4=A 로 라벨
  *   `Text` 가 소멸해 `onNodeWithText` 식별이 성립하지 않으므로, 아이콘에 이미 실린
  *   `contentDescription`("일반 펜"/"압력 펜"/"형광펜"/"지우개" — `DrawTab.kt` `PenTypeSegmentedIcon`)
@@ -150,8 +152,8 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
             .isWithin(0.02f)
             .of(expectedSwitchSection0Dp)
 
-        assertWithMessage("outlinedButton(페이지 나누기) 높이(fs=$fsToken)가 실측 회귀 기준선과 다르다")
-            .that(measureTextNodeHeightDp("페이지 나누기"))
+        assertWithMessage("outlinedButton(새 페이지 삽입) 높이(fs=$fsToken)가 실측 회귀 기준선과 다르다")
+            .that(measureTextNodeHeightDp("새 페이지 삽입"))
             .isWithin(0.02f)
             .of(expectedOutlinedButtonDp)
 

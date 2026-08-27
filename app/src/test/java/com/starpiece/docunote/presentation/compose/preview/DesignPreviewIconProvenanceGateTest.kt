@@ -48,9 +48,46 @@ class DesignPreviewIconProvenanceGateTest {
         assertWithMessage("대응 심볼 공시가 없는 아이콘 상수: ${withoutSymbol.map { it.name }}")
             .that(withoutSymbol).isEmpty()
 
-        val withoutSite = entries.filter { it.siteFiles.isEmpty() }
+        val withoutSite = entries.filter { it.siteFiles.isEmpty() && it.name !in MOCKUP_ONLY_ICON_CONSTANTS }
         assertWithMessage("실코드 지점 공시가 없는 아이콘 상수: ${withoutSite.map { it.name }}")
             .that(withoutSite).isEmpty()
+    }
+
+    /**
+     * [MOCKUP_ONLY_ICON_CONSTANTS] 로 실코드 지점 공시를 면제받은 항목이
+     * 실제로 그 면제를 받을 자격이 있는지 — 즉 공시 심볼이 `app/src/main` **전역**에서
+     * 정말로 미사용인지 — 를 단언한다. 실코드가 그 아이콘을 다시 쓰기 시작하면(재도입) 이
+     * 신선도 단언이 RED 로 표면화되어 예외가 조용히 방치되지 않는다 — [MOCKUP_ONLY_TEXTS]
+     * (`ChromeTabMockupParityTest`)와 동형의 "이름 붙은 구멍" 원칙.
+     */
+    @Test
+    fun `목업 전용 아이콘 예외의 공시 심볼은 app_src_main 전역에서 미사용이다`() {
+        val exemptEntries = entries.filter { it.name in MOCKUP_ONLY_ICON_CONSTANTS }
+        assertWithMessage(
+            "MOCKUP_ONLY_ICON_CONSTANTS 가 지목하는 상수가 추출 결과에 없다 — 이름이 바뀌었거나 삭제됐다"
+        )
+            .that(exemptEntries.map { it.name })
+            .containsExactlyElementsIn(MOCKUP_ONLY_ICON_CONSTANTS)
+
+        val mainRoot = File(repoRoot, MAIN_ROOT)
+        val violations = mutableListOf<String>()
+        for (entry in exemptEntries) {
+            for (symbol in entry.symbols) {
+                val reoccurrences = mainRoot.walkTopDown()
+                    .filter { it.isFile && it.extension == "kt" }
+                    .filter { usesAnySymbol(it.readText(Charsets.UTF_8), listOf(symbol)) }
+                    .map { it.relativeTo(repoRoot).path }
+                    .toList()
+                if (reoccurrences.isNotEmpty()) {
+                    violations += "${entry.name}: 공시 심볼 $symbol 이 app/src/main 에 재출현했다($reoccurrences)"
+                }
+            }
+        }
+        assertWithMessage(
+            "목업 전용 아이콘 예외가 낡았다 ${violations.size}건 — 실코드가 재도입됐다면 " +
+                "MOCKUP_ONLY_ICON_CONSTANTS 예외를 해제해야 한다:\n${violations.joinToString("\n")}"
+        )
+            .that(violations).isEmpty()
     }
 
     /** 자기검증 — 우주 추출이 이름 관례가 아니라 구조(RHS `Icons.*.serializeToSvgPathData()` 호출)로 결정됨을 실증한다. */
@@ -342,6 +379,29 @@ class DesignPreviewIconProvenanceGateTest {
         private const val GENERATOR_PATH =
             "app/src/test/java/com/starpiece/docunote/presentation/compose/preview/DesignPreviewChromeMockupGenerator.kt"
         private const val MAIN_SOURCE_ROOT = "app/src/main/java/com/starpiece/docunote/presentation"
+
+        /** [MOCKUP_ONLY_ICON_CONSTANTS] 신선도 검사가 재출현을 훑는 범위 — `presentation` 패키지에
+         *  국한하지 않고 `app/src/main` 전역이다(다른 레이어가 그 심볼을 새로 끌어와도 검출한다). */
+        private const val MAIN_ROOT = "app/src/main"
+
+        /**
+         * **목업 전용 아이콘 예외** — 동결 목업(`DesignPreviewChromeMockupGenerator.stageContent`)
+         * emit 이 여전히 소비하지만, 대응 실코드가 사라져 축①("공시 지점 실재")의 "실코드 지점
+         * 공시" 요건을 채울 수 없는 `ICON_D_*` 상수.
+         *
+         * `ICON_D_INSERT_PAGE_BREAK`(`Icons.Filled.InsertPageBreak`)는 INSERT "페이지 나누기"
+         * 버튼이 실 UI 에서 제거된 뒤에도 동결 목업 emit
+         * (`DesignPreviewChromeMockupGenerator.kt:2528`)이 계속 소비한다 — 상수를 지우면 목업
+         * 재발행(채널 동결 위반)이 강제되므로 존치한다. 그 KDoc(`:465`)에서 실코드 지점 표기를
+         * 지웠으므로 이 상수는 축①의 "실코드 지점 공시" 요건을 구조적으로 채울 수 없다 — 이
+         * 예외 등재로 그 요건만 면제한다.
+         *
+         * `EXPECTED_ICON_CONSTANT_COUNT`(19)·`ALL_MIRRORED_ICON_VECTORS` 결속은 무변경이다 —
+         * 목업 emit 이 이 상수를 여전히 소비하므로 우주에서 빠지면 안 된다. 재출현 신선도
+         * 단언은 `목업 전용 아이콘 예외의 공시 심볼은 app_src_main 전역에서 미사용이다`
+         * 테스트가 담당한다.
+         */
+        private val MOCKUP_ONLY_ICON_CONSTANTS = setOf("ICON_D_INSERT_PAGE_BREAK")
 
         /**
          * 현재 19종 — 추출이 무음 실패하면 0 이 되므로, 정확한 개수를 등호로 pin 한다. 이름이
