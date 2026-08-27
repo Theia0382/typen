@@ -14,7 +14,6 @@ import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
@@ -38,7 +37,7 @@ import kotlinx.coroutines.launch
 /**
  * Editor 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
  *
- * # 책임 (Editor v0.3 spec §11.2 정합)
+ * # 책임 (editor Spec §11.2 정합)
  *
  * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
@@ -67,7 +66,7 @@ import kotlinx.coroutines.launch
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
  *
- * Editor v0.3 spec §11.3: [Document] 인스턴스가 변경되었을 때만 [documentVersion] 이 증가합니다
+ * editor Spec §11.3: [Document] 인스턴스가 변경되었을 때만 [documentVersion] 이 증가합니다
  * (cursor / selection 만 변경된 [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] 에서는
  * 불변). Compose 의 `collectAsState()` 는 [Document] 인스턴스의 referential equality 변경을 감지
  * 하지 못하는 경우가 있으므로, 별도 [Long] counter 를 두어 recomposition 을 강제 트리거합니다.
@@ -673,7 +672,7 @@ class EditorViewModel(
  * 페이지 삭제 헬퍼 — 무인자, [EditorCommand.DeletePage] dispatch 와 동치. INSERT 탭 "페이지
  * 삭제" 버튼의 dispatch 진입점.
  *
- * # 대상 해상은 엔진 소유 (merge 와의 비대칭)
+ * # 대상 해상은 엔진 소유
  *
  * 본 헬퍼는 대상을 해상하지 않는다 — 커서의 실제 표시 페이지 산출과 D1 (a)~(d) 의미론
  * 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다 (editor Spec §8.7). 무인자
