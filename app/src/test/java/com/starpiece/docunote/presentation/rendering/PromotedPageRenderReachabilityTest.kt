@@ -117,7 +117,7 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
             document = overflowed,
             ephemeralPageId = firstChildId,
             newOverlay = overlay
-        )
+        ).document
         val promotedPage = promotedDoc.pages.first { it.id == firstChildId } as PermanentPage
         assertThat(promotedPage.overlays.map { it.id }).contains(overlay.id)
 

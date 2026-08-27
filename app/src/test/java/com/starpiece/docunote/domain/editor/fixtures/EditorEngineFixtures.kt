@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
@@ -651,6 +652,13 @@ internal class StubLayoutEngine : LayoutEngine {
     var shouldFailPromotion: Boolean = false
 
     /**
+     * `promote` happy path 반환([PromotionResult])의 `splitMappings` 주입 — null(default) 이면
+     * `emptyMap()` (본 stub 은 시작 경계 걸침 문단 split 을 시뮬레이션하지 않음 — §855 단순화
+     * 정책). 재매핑 단위 테스트가 특정 매핑을 강제할 때 이 필드로 주입한다.
+     */
+    var promoteSplitMappingsResult: Map<ParagraphId, List<ParagraphId>>? = null
+
+    /**
      * `resolveCaretPosition` 의 시뮬레이션된 응답 — Editor query 메서드 단위 테스트가 권위 응답
      * 의 [CaretPosition.pageId] / rect / baselineOffsetEmu 를 검증할 때 사용.
      *
@@ -863,7 +871,7 @@ internal class StubLayoutEngine : LayoutEngine {
         document: Document,
         ephemeralPageId: PageId,
         newOverlay: PageElement?
-    ): Document {
+    ): PromotionResult {
         promoteCalls.add(PromoteCall(ephemeralPageId, newOverlay))
 
         if (shouldFailPromotion) {
@@ -914,10 +922,13 @@ internal class StubLayoutEngine : LayoutEngine {
                 else -> page
             }
         }
-        return Document(
-            id = document.id,
-            pages = updatedPages,
-            metadata = document.metadata
+        return PromotionResult(
+            document = Document(
+                id = document.id,
+                pages = updatedPages,
+                metadata = document.metadata
+            ),
+            splitMappings = promoteSplitMappingsResult ?: emptyMap()
         )
     }
 

@@ -2129,7 +2129,7 @@ class EditorEngineImpl(
                 document = document,
                 ephemeralPageId = targetEphemeralPage.id,
                 newOverlay = newOverlay
-            )
+            ).document
         } catch (promotionFailure: PromotionFailureException) {
             return EditorResult(
                 document = document,
@@ -3092,7 +3092,7 @@ class EditorEngineImpl(
                 document = document,
                 ephemeralPageId = target.ephemeralPageIds.first(),
                 newOverlay = null
-            )
+            ).document
         } else {
             document
         }

@@ -78,7 +78,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 후 Document 안 promotedPermanent 가 동일 PageId 보유 (I-FP3)
         val promotedPage = promotedDocument.pages.first { it.id == originalEphemeralPageId }
@@ -115,7 +115,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // hit position : promotedPermanent 안 paragraph 0 ("Para2") 의 line 0 가운데.
         // line height = 50,000 EMU → line 0 가운데 = Y 25,000 EMU.
@@ -151,7 +151,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // selection: promotedPermanent 의 paragraph 0 ~ paragraph 1 전체 선택 ("Para2" ~ "Para3")
         // 동일 PermanentPage 안 selection 이므로 SelectionFragment 단일 ( 정합 — 같은 pageId).
@@ -184,7 +184,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 결과 promotedPermanent 의 paragraph 구성 검증
         // Case B 양 side split: [새 "llo", "Para1" 인스턴스, 새 "Wor"]
@@ -249,7 +249,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 슬롯 보존 리터럴 배열 — promoted 가 격상 전 원 위치를 유지한다. followingChild 1·2 는
         // 자연 병합으로 소멸하므로 pages 는 [parent, precedingChild, promoted] 3 개다.
@@ -293,7 +293,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 결과 promotedPermanent 안 paragraph 0 ("llo") 의 line 0 hit
         val promotedPermanent = promotedDocument.pages.first { it.id == originalEphemeralPageId } as PermanentPage

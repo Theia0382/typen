@@ -129,7 +129,7 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
             document = overflowed,
             ephemeralPageId = firstChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
     }
 
     /**

@@ -53,7 +53,7 @@ class PromotedPageTopContentPxGuardTest {
             document = overflowed,
             ephemeralPageId = firstChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         val viewportManager = ViewportManagerImpl()
         val actual = viewportManager.pageTopContentPx(promoted, firstChildId, dpi)

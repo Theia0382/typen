@@ -180,7 +180,7 @@ class LayoutEngineImplPromoteTest {
         val extractedParagraphsBefore = parentBefore.flow.paragraphs.subList(2, 4)
 
         val newOverlay = newStrokeOverlay()
-        val resultDocument = engine.promote(originalDocument, originalEphemeralPageId, newOverlay)
+        val resultDocument = engine.promote(originalDocument, originalEphemeralPageId, newOverlay).document
 
         // I-FP3: PageId 승계 — 격상 후에도 원래 PageId 가 유지되어야 함.
         val promotedPage = resultDocument.pages.firstOrNull { it.id == originalEphemeralPageId }
@@ -243,7 +243,7 @@ class LayoutEngineImplPromoteTest {
         )
 
         val newOverlay = newStrokeOverlay()
-        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay)
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay).document
 
         // 격상 결과 PermanentPage — 새 paragraph (ParagraphId 새로 발급, "llo")
         val promotedPermanent = resultDocument.pages.first { it.id == ephemeralId } as PermanentPage
@@ -323,7 +323,7 @@ class LayoutEngineImplPromoteTest {
         )
 
         val newOverlay = newStrokeOverlay()
-        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay)
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay).document
 
         // 격상 결과 — end 경계에서 split 되지 않으므로 "Hello" 가 원 인스턴스 그대로 promoted 말미에 온다.
         val promotedPermanent = resultDocument.pages.first { it.id == ephemeralId } as PermanentPage
@@ -403,7 +403,7 @@ class LayoutEngineImplPromoteTest {
         )
 
         val newOverlay = newStrokeOverlay()
-        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay)
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay).document
 
         // 격상 결과: 새 paragraph ("llo") + P1 인스턴스 + "World" 원 인스턴스 그대로 (end 경계 무분할)
         val promotedPermanent = resultDocument.pages.first { it.id == ephemeralId } as PermanentPage
@@ -487,7 +487,7 @@ class LayoutEngineImplPromoteTest {
         )
         val slotBefore = originalDocument.pages.indexOfFirst { it.id == child0Id }
 
-        val resultDocument = engine.promote(originalDocument, child0Id, newStrokeOverlay())
+        val resultDocument = engine.promote(originalDocument, child0Id, newStrokeOverlay()).document
 
         // 슬롯 보존 리터럴 배열 — promoted 가 격상 전 child0 의 위치를 유지한다. child1 / child2
         // 는 자연 병합으로 문서에서 소멸하므로 pages 는 [parent, precedingChild, promoted] 3 개.
@@ -525,7 +525,7 @@ class LayoutEngineImplPromoteTest {
         val originalDocument = fixtureCaseABoundaryAligned()
         val originalEphemeralId = (originalDocument.pages.filterIsInstance<EphemeralPage>().last()).id
 
-        val resultDocument = engine.promote(originalDocument, originalEphemeralId, newStrokeOverlay())
+        val resultDocument = engine.promote(originalDocument, originalEphemeralId, newStrokeOverlay()).document
 
         // I-FP3: 동일 PageId 가 staged Document 안에 존재
         assertThat(resultDocument.pages.any { it.id == originalEphemeralId }).isTrue()
@@ -586,7 +586,7 @@ class LayoutEngineImplPromoteTest {
             metadata = null
         )
 
-        val resultDocument = engine.promote(originalDocument, targetChildId, newStrokeOverlay())
+        val resultDocument = engine.promote(originalDocument, targetChildId, newStrokeOverlay()).document
 
         // 부모: precedingChild 만 잔존 — 격상 대상과 후행 형제 모두 절단.
         val updatedParent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
@@ -615,7 +615,7 @@ class LayoutEngineImplPromoteTest {
         val expectedOverlayId = ElementId.generate()
         val newOverlay = newStrokeOverlay(id = expectedOverlayId)
 
-        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay)
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay).document
 
         val promotedPermanent = resultDocument.pages.first { it.id == ephemeralId } as PermanentPage
         assertThat(promotedPermanent.overlays.map { it.id }).contains(expectedOverlayId)
@@ -632,7 +632,7 @@ class LayoutEngineImplPromoteTest {
         val ephemeralBefore = originalDocument.pages.filterIsInstance<EphemeralPage>().last()
         val originalPageSettings = ephemeralBefore.pageSettings
 
-        val resultDocument = engine.promote(originalDocument, ephemeralBefore.id, newStrokeOverlay())
+        val resultDocument = engine.promote(originalDocument, ephemeralBefore.id, newStrokeOverlay()).document
 
         val promotedPermanent = resultDocument.pages.first { it.id == ephemeralBefore.id } as PermanentPage
         assertThat(promotedPermanent.pageSettings).isEqualTo(originalPageSettings)
@@ -748,7 +748,7 @@ class LayoutEngineImplPromoteTest {
 
         // promote 가 내부에서 DocumentValidator.validate(staged) 호출 — 위반이 있으면 throw 됨.
         // 본 테스트는 정상 시나리오에서 DocumentValidator 가 통과함을 간접 검증.
-        val resultDocument = engine.promote(originalDocument, ephemeralId, newStrokeOverlay())
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newStrokeOverlay()).document
 
         // 추가로 외부에서 한 번 더 호출하여 검증 통과 확인
         com.starpiece.docunote.domain.document.validation.DocumentValidator.validate(resultDocument)
@@ -771,7 +771,7 @@ class LayoutEngineImplPromoteTest {
         val ephemeralId = (originalDocument.pages.filterIsInstance<EphemeralPage>().last()).id
         val parentPageId = (originalDocument.pages[0] as PermanentPage).id
 
-        val resultDocument = engine.promote(originalDocument, ephemeralId, newStrokeOverlay())
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newStrokeOverlay()).document
 
         // 결과 Document 의 page 수 — 격상 전 (parent + ephemeral = 2 개) → 격상 후 (parent + promoted = 2 개)
         // 단, promotedPermanent 의 cascading reflow 가 작은 page 인 경우 자식 EphemeralPage 추가 가능.
@@ -831,7 +831,7 @@ class LayoutEngineImplPromoteTest {
             metadata = null
         )
 
-        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay = null)
+        val resultDocument = engine.promote(originalDocument, ephemeralId, newOverlay = null).document
 
         // promoted.overlays 빈 — newOverlay 부재가 그대로 반영됨 (listOfNotNull(null) == emptyList).
         val promotedPermanent = resultDocument.pages.first { it.id == ephemeralId } as PermanentPage

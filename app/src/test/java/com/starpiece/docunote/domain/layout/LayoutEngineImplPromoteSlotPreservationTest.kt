@@ -64,7 +64,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
             document = overflowed,
             ephemeralPageId = firstChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 원 시각 슬롯 리터럴 배열 — promoted 가 후행 형제보다 앞선 원래 위치를 유지한다.
         assertThat(result.pages.map { it.id }).containsExactly(
@@ -106,7 +106,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
             document = overflowed,
             ephemeralPageId = secondChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         assertThat(result.pages.indexOfFirst { it.id == secondChildId }).isEqualTo(slotBefore)
         val parentAfter = result.pages.first { it.id == pageId } as PermanentPage
@@ -136,7 +136,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
             document = overflowed,
             ephemeralPageId = onlyChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         assertThat(result.pages.indexOfFirst { it.id == onlyChildId }).isEqualTo(slotBefore)
         val parentAfter = result.pages.first { it.id == pageId } as PermanentPage
@@ -238,7 +238,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
             document = scenario.document,
             ephemeralPageId = scenario.targetId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 슬롯 보존 — promoted 가 격상 전 target 의 위치를 유지한다.
         assertThat(result.pages.indexOfFirst { it.id == scenario.targetId }).isEqualTo(slotBefore)
