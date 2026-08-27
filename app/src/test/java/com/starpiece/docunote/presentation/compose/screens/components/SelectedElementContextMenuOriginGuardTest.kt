@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
-import android.graphics.Canvas
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -30,7 +29,6 @@ import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -55,10 +53,8 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.rendering.PageViewport
-import com.starpiece.docunote.presentation.rendering.RenderMediaContext
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -168,32 +164,6 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
-
-    private class NoOpRenderingPipeline : RenderingPipeline {
-        override fun renderPage(
-            canvas: Canvas,
-            document: Document,
-            page: Page,
-            mediaContext: RenderMediaContext
-        ) { /* no-op */ }
-
-        override fun renderDocument(
-            document: Document,
-            mediaContext: RenderMediaContext,
-            onPageBegin: (page: Page, pageIndex: Int) -> Canvas,
-            onPageEnd: (page: Page, pageIndex: Int) -> Unit
-        ) { /* no-op */ }
-
-        override fun renderViewport(
-            canvas: Canvas,
-            document: Document,
-            viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext,
-            skipElementIds: Set<ElementId>
-        ) { /* no-op */ }
-
-        override fun invalidateAllCaches() { /* no-op */ }
-    }
 
     // ==========================================================================================
     // 교차 단언 1 — VIEWPORT_BOX 캔버스 rect 절대 리터럴 (하네스 자기 검증)

@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens
 
-import android.graphics.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -14,7 +13,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -30,10 +28,9 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.rendering.PageViewport
-import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.mockk
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Rule
@@ -87,32 +84,6 @@ class EditorCanvasLayoutPlacementSealTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()
-
-    private class NoOpRenderingPipeline : RenderingPipeline {
-        override fun renderPage(
-            canvas: Canvas,
-            document: Document,
-            page: Page,
-            mediaContext: RenderMediaContext
-        ) { /* no-op */ }
-
-        override fun renderDocument(
-            document: Document,
-            mediaContext: RenderMediaContext,
-            onPageBegin: (page: Page, pageIndex: Int) -> Canvas,
-            onPageEnd: (page: Page, pageIndex: Int) -> Unit
-        ) { /* no-op */ }
-
-        override fun renderViewport(
-            canvas: Canvas,
-            document: Document,
-            viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext,
-            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
-        ) { /* no-op */ }
-
-        override fun invalidateAllCaches() { /* no-op */ }
-    }
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
