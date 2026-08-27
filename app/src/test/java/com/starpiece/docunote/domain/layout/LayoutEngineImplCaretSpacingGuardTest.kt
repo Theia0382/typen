@@ -9,16 +9,16 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * `resolveCaretPosition` 의 PermanentPage spaceBefore pre-fix RED 가드.
+ * `resolveCaretPosition` 의 PermanentPage spaceBefore 정합 가드.
  *
  * # D-G3
  *
  * `PageBoundaryMetric.paragraphTopOffsets[i]` 는 문단 `i` 진입 *전* 누적치라 문단 자신의
  * spaceBefore 를 배제한다(`computeAndCachePermanentPageLayout` — offset 을 기록한 *뒤에*
- * spaceBefore 를 누적한다). `resolveCaretPosition` 의 PermanentPage 분기
- * (`computeParagraphTopOffsetInDisplayPage`)는 이 값을 그대로 반환해 문단 자신의
- * spaceBefore 를 caret Y 산출에서 누락한다 — 렌더(`DefaultPageRenderer`)와 hitTest 는 이미
- * 자기 spaceBefore 를 가산하므로, 이 결함은 캐럿과 렌더/hitTest 사이의 Y 불일치다.
+ * spaceBefore 를 누적한다). `resolveCaretPosition` 은 이 필드를 직접 소비하지 않고
+ * `LayoutEngine.computePageTextSlice` 의 entry(`topYInContent` — spaceBefore 포함)로
+ * caret Y 를 산출한다 — 렌더(`DefaultPageRenderer`)·hitTest 와 같은 값을 공유해 문단 자신의
+ * spaceBefore 가 캐럿 Y 에도 반영된다.
  *
  * @see LayoutEngineImpl
  */
@@ -36,8 +36,7 @@ class LayoutEngineImplCaretSpacingGuardTest {
      * `paragraphTopOffsets = [0, 50,000]`(각 문단 진입 *전* 누적치).
      *
      * `P1` charOffset=0 의 caret `rect.top` 은 `paragraphTopOffsets[1](50,000) + P1 자기
-     * spaceBefore(25,000) = 75,000` 이어야 한다. 현재 구현은 `paragraphTopOffsets[1]` 을
-     * 그대로 반환해 50,000 을 낸다.
+     * spaceBefore(25,000) = 75,000` 이다.
      */
     @Test
     fun `D-G3 caret rect top includes the paragraph's own spaceBefore for a PermanentPage-displayed paragraph`() {

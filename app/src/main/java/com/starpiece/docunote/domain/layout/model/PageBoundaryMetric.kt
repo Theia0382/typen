@@ -38,9 +38,14 @@ import com.starpiece.docunote.domain.document.model.PageId
  *                            char offset (exclusive). paragraph 단위 분배 시 0, char-level 분할 시
  *                            line break boundary char offset.
  * @property paragraphTopOffsets PermanentPage.flow.paragraphs 의 누적 Y 오프셋 list (Page-local EMU,
- *                              `contentArea.top` 기준 paragraph 시작 Y 좌표). list size =
- *                              `flow.paragraphs.size`. cursor / Hit Test 시 paragraph index → Y 좌표
- *                              직접 lookup.
+ *                              `contentArea.top` 기준 paragraph 시작 Y 좌표 — 자기 paragraph 의
+ *                              `spaceBefore` 는 **제외**한 값으로,
+ *                              [com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry.topYInContent]
+ *                              (spaceBefore 포함)와 반대 의미). list size = `flow.paragraphs.size`.
+ *                              잔존 소비자는 PermanentPage split(ADR-0033 산식)과 production 호출자
+ *                              0 인 legacy `getParagraphBounds` 뿐 — cursor / Hit Test 는
+ *                              [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
+ *                              를 통해 이 필드를 거치지 않는다.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
