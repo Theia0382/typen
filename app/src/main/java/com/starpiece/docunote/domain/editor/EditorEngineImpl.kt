@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
+import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -23,6 +24,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
@@ -30,6 +32,7 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 
 /**
@@ -112,10 +115,12 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *
  * 사용자가 EphemeralPage 위에 overlay (Stroke / Shape / Image) 를 추가하면 LayoutEngine 의
  * 격상 atomic transaction 이 발동되어 EphemeralPage 가 PermanentPage 로 교체되며 PageId 가
- * 그대로 승계됩니다 (I-FP3). cursor / selection 의 [Cursor.pageId] 가 EphemeralPage 의
- * PageId 였더라도 격상 후 동일 PageId 를 가진 PermanentPage 가 그 자리를 차지하므로 외부
- * 참조의 재매핑이 불필요합니다. paragraph 인스턴스도 격상 시 그대로 보존되므로 cursor 의
- * [Cursor.paragraphId] / [Cursor.charOffset] 도 유효합니다.
+ * 그대로 승계됩니다 (I-FP3). 격상 대상의 시작 경계가 paragraph 가운데를 가로지르면
+ * ([LayoutEngine.promote] 의 Step 1) 그 paragraph 는 좌/우 두 [ParagraphId] 로 물리 split
+ * 되므로, cursor / selection 의 [Cursor.paragraphId] 가 split 대상이었다면 그대로 유효하지
+ * 않습니다 — [LayoutEngine.promote] 가 반환하는 `splitMappings` 로 [remapCursorAfterPromotion]
+ * 이 재매핑을 수행합니다. split 대상이 아니었던 paragraph 는 인스턴스가 격상 시 그대로
+ * 보존되므로 [Cursor.paragraphId] / [Cursor.charOffset] 도 무변경으로 유효합니다.
  *
  * 격상 atomic transaction 이 invariant 위반 (I-P3 ElementId 충돌 등) 으로 실패하면
  * [PromotionFailureException] 이 throw 되며, 본 구현체는 이를 catch 하여 Document 를 무변동
@@ -2099,12 +2104,13 @@ class EditorEngineImpl(
     /**
      * [EphemeralPage] 격상 트리거 발동 — [LayoutEngine.promote] atomic 6-step transaction 호출.
      *
-     * # 격상 결과 — PageId 승계 (I-FP3)
+     * # 격상 결과 — PageId 승계 (I-FP3) + paragraphId 재매핑
      *
-     * 격상 후 PermanentPage 의 [PageId] 는 격상 전 [EphemeralPage.id] 와 동일하므로 cursor
-     * 의 [Cursor.pageId] 가 격상 전 EphemeralPage 의 PageId 였다면 격상 후에도 그대로 유효
-     * (재매핑 불필요). paragraph 인스턴스도 격상 시 보존되므로 [Cursor.paragraphId] /
-     * [Cursor.charOffset] 도 그대로 유효합니다.
+     * 격상 후 PermanentPage 의 [PageId] 는 격상 전 [EphemeralPage.id] 와 동일합니다 (I-FP3).
+     * [LayoutEngine.promote] 가 시작 경계에서 paragraph 를 split 했다면 (`splitMappings` 비어
+     * 있지 않음) cursor / selection 의 [Cursor.paragraphId] 가 그 paragraph 를 가리키던 경우
+     * 재발급된 좌/우 [ParagraphId] 로 [remapCursorAfterPromotion] 이 재매핑합니다. split 대상이
+     * 아니었던 paragraph 는 인스턴스가 보존되므로 재매핑 없이 그대로 유효합니다.
      *
      * # 격상 실패 처리
      *
@@ -2124,12 +2130,12 @@ class EditorEngineImpl(
         targetEphemeralPage: EphemeralPage,
         newOverlay: PageElement
     ): EditorResult {
-        val promotedDocument: Document = try {
+        val promotionResult: PromotionResult = try {
             layoutEngine.promote(
                 document = document,
                 ephemeralPageId = targetEphemeralPage.id,
                 newOverlay = newOverlay
-            ).document
+            )
         } catch (promotionFailure: PromotionFailureException) {
             return EditorResult(
                 document = document,
@@ -2141,14 +2147,67 @@ class EditorEngineImpl(
             )
         }
 
-        return EditorResult(
-            document = promotedDocument,
+        val remappedCursor = remapCursorAfterPromotion(
             cursor = cursor,
-            selection = selection,
+            splitMappings = promotionResult.splitMappings,
+            document = promotionResult.document
+        )
+        val remappedSelection = Selection(
+            anchor = remapCursorAfterPromotion(
+                cursor = selection.anchor,
+                splitMappings = promotionResult.splitMappings,
+                document = promotionResult.document
+            ),
+            focus = remapCursorAfterPromotion(
+                cursor = selection.focus,
+                splitMappings = promotionResult.splitMappings,
+                document = promotionResult.document
+            )
+        )
+
+        return EditorResult(
+            document = promotionResult.document,
+            cursor = remappedCursor,
+            selection = remappedSelection,
             outcome = ExecutionOutcome.OverlayAdded(
                 OverlayAddResult.PromotedAndAdded(promotedPageId = targetEphemeralPage.id)
             )
         )
+    }
+
+    /**
+     * [LayoutEngine.promote] 의 `splitMappings` 로 [cursor] 의 [Cursor.paragraphId] 를
+     * 재매핑한다 — `splitMappings` 에 없는(= split 대상이 아니었던) [cursor] 는 그대로 반환.
+     *
+     * split 경계 정확 일치(`charOffset == leftLength`)는 좌측 말미와 우측 선두가 같은 문서
+     * 위치이므로 **우측(격상 페이지 선두, offset 0)** 으로 수렴한다 — promote 직전 caret 이
+     * 렌더되던 자식 밴드와 promote 직후 caret 위치가 시각 연속이도록 하는 규약 (표시 권위의
+     * `charOffset == lastFitCharInPara` → 자식 밴드 수렴 규약과 동일 방향).
+     *
+     * @param cursor 재매핑 대상 [Cursor] (promote 이전 문서 기준 [Cursor.paragraphId]).
+     * @param splitMappings [PromotionResult.splitMappings] — 원 [ParagraphId] → [좌측, 우측]
+     *                       재발급 id.
+     * @param document 격상 완료 [Document] ([PromotionResult.document]) — 재발급 paragraph 의
+     *                  길이 조회에 사용.
+     * @return 재매핑된 [Cursor], 또는 매핑 대상이 아니면 [cursor] 그대로.
+     */
+    private fun remapCursorAfterPromotion(
+        cursor: Cursor,
+        splitMappings: Map<ParagraphId, List<ParagraphId>>,
+        document: Document
+    ): Cursor {
+        val sides = splitMappings[cursor.paragraphId] ?: return cursor
+        val (leftId, rightId) = sides[0] to sides[1]
+        val leftLength = document.findParagraph(leftId)?.textLength()
+            ?: error(
+                "remapCursorAfterPromotion: split left paragraph ${leftId.raw} not found in " +
+                    "promoted Document"
+            )
+        return if (cursor.charOffset < leftLength) {
+            cursor.copy(paragraphId = leftId)
+        } else {
+            cursor.copy(paragraphId = rightId, charOffset = cursor.charOffset - leftLength)
+        }
     }
 
     // =================================================================================

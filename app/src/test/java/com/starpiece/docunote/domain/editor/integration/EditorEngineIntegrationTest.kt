@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor.integration
 
+import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorPolicy
@@ -18,6 +19,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -192,7 +194,8 @@ class EditorEngineIntegrationTest {
      *   1. LayoutEngine.promote 가 정확히 1 회 호출 (격상 트리거 누락 없이 발화).
      *   2. ExecutionOutcome.OverlayAdded(PromotedAndAdded) 로 보고.
      *   3. promotedPageId 가 격상 전 EphemeralPage 의 PageId 와 동일 (I-FP3 — PageId 승계).
-     *   4. cursor 의 pageId 보존 (격상 후 동일 PageId 가 PermanentPage 가 됨).
+     *   4. cursor 의 paragraphId 가 promote 를 가로질러 유효 (splitMappings 없음 — StubLayoutEngine
+     *      happy path 는 무변경, 결과 Document 안에서 resolve 됨을 실측으로 확인).
      *   5. UndoStack 에 1 entry push (mutation 발생 outcome).
      */
     @Test
@@ -245,11 +248,17 @@ class EditorEngineIntegrationTest {
             promoted.promotedPageId
         )
 
-        // Assert — cursor.pageId 보존 (격상 후 동일 PageId 가 PermanentPage).
+        // Assert — cursor.paragraphId 가 promote 를 가로질러 유효 (splitMappings 재매핑 대상
+        // 아님 — StubLayoutEngine happy path 는 splitMappings 를 주입하지 않으면 무변경).
         assertEquals(
-            "cursor.pageId must be preserved after promotion (I-FP3)",
-            scenario.ephemeralPageId,
-            result.cursor.pageId
+            "cursor.paragraphId must be unchanged when promote yields no splitMappings",
+            scenario.paragraphIds[1],
+            result.cursor.paragraphId
+        )
+        assertNotNull(
+            "cursor.paragraphId must resolve to a paragraph in the promoted Document " +
+                "(paragraphId 재매핑 유효 — splitMappings 재매핑은 EditorEnginePromoteCursorRemapGuardTest 소관)",
+            result.document.findParagraph(result.cursor.paragraphId)
         )
 
         // Assert — UndoStack 에 1 entry push (mutation 발생).

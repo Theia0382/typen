@@ -221,10 +221,13 @@ class EditorEngineImplPromotionTriggerTest {
     }
 
     /**
-     * AC2 — EphemeralPage 격상 후 cursor / selection 의 ParagraphId 보존.
+     * AC2 — StubLayoutEngine happy path(`splitMappings` 미주입 — 기본값 emptyMap)에서 cursor /
+     * selection 이 무변경으로 보존됨을 확인한다.
      *
-     * 격상 후 PageId 가 승계되고 paragraph 인스턴스도 보존되므로 cursor 의 [Cursor.pageId] /
-     * [Cursor.paragraphId] / [Cursor.charOffset] 가 그대로 유효합니다 (의 relocate 는 다음 Stage).
+     * splitMappings 가 비어 있으므로 [EditorEngineImpl] 의 `remapCursorAfterPromotion` 은 항상
+     * 조기 반환 leg 를 탄다 — 재매핑이 실제로 동작하는 leg(paragraph split 대상)는 real
+     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 구동하는
+     * [EditorEnginePromoteCursorRemapGuardTest] 가 담당한다.
      */
     @Test
     fun `addOverlay to EphemeralPage should preserve cursor and selection`() {
