@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.editor.model
 
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
@@ -32,13 +31,12 @@ import org.junit.Test
  */
 class SelectionTest : BaseTest() {
 
-    private val pageId = PageId("page-001")
     private val paragraphId = ParagraphId("para-001")
 
     @Test
     fun `collapsed selection - anchor equals focus`() {
         // Given
-        val cursor = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 5)
+        val cursor = Cursor(paragraphId = paragraphId, charOffset = 5)
 
         // When
         val selection = Selection.collapsed(cursor)
@@ -52,8 +50,8 @@ class SelectionTest : BaseTest() {
     @Test
     fun `non-collapsed selection - anchor differs from focus`() {
         // Given
-        val anchor = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 0)
-        val focus = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 5)
+        val anchor = Cursor(paragraphId = paragraphId, charOffset = 0)
+        val focus = Cursor(paragraphId = paragraphId, charOffset = 5)
 
         // When
         val selection = Selection(anchor, focus)
@@ -65,8 +63,8 @@ class SelectionTest : BaseTest() {
     @Test
     fun `start and end - same paragraph forward selection`() {
         // Given: anchor 가 focus 보다 앞 (charOffset 작음)
-        val anchor = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 2)
-        val focus = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 7)
+        val anchor = Cursor(paragraphId = paragraphId, charOffset = 2)
+        val focus = Cursor(paragraphId = paragraphId, charOffset = 7)
         val selection = Selection(anchor, focus)
 
         // Then
@@ -77,8 +75,8 @@ class SelectionTest : BaseTest() {
     @Test
     fun `start and end - same paragraph reverse selection`() {
         // Given: anchor 가 focus 보다 뒤 (charOffset 큼)
-        val anchor = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 9)
-        val focus = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 3)
+        val anchor = Cursor(paragraphId = paragraphId, charOffset = 9)
+        val focus = Cursor(paragraphId = paragraphId, charOffset = 3)
         val selection = Selection(anchor, focus)
 
         // Then: charOffset 작은 쪽이 start
@@ -91,8 +89,8 @@ class SelectionTest : BaseTest() {
         // Given: 다른 paragraph (start/end 정렬은 호출자 책임 — Document 인자 helper)
         val paragraphIdA = ParagraphId("para-A")
         val paragraphIdB = ParagraphId("para-B")
-        val anchor = Cursor(pageId = pageId, paragraphId = paragraphIdA, charOffset = 5)
-        val focus = Cursor(pageId = pageId, paragraphId = paragraphIdB, charOffset = 2)
+        val anchor = Cursor(paragraphId = paragraphIdA, charOffset = 5)
+        val focus = Cursor(paragraphId = paragraphIdB, charOffset = 2)
         val selection = Selection(anchor, focus)
 
         // Then: cross-paragraph 의 경우 anchor / focus 그대로
@@ -103,8 +101,8 @@ class SelectionTest : BaseTest() {
     @Test
     fun `data class equality and copy`() {
         // Given
-        val anchor = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 0)
-        val focus = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 5)
+        val anchor = Cursor(paragraphId = paragraphId, charOffset = 0)
+        val focus = Cursor(paragraphId = paragraphId, charOffset = 5)
         val selectionA = Selection(anchor, focus)
         val selectionB = Selection(anchor, focus)
 
@@ -112,7 +110,7 @@ class SelectionTest : BaseTest() {
         assertEquals(selectionA, selectionB)
 
         // copy 동작
-        val newFocus = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 10)
+        val newFocus = Cursor(paragraphId = paragraphId, charOffset = 10)
         val selectionC = selectionA.copy(focus = newFocus)
         assertEquals(anchor, selectionC.anchor)
         assertEquals(newFocus, selectionC.focus)

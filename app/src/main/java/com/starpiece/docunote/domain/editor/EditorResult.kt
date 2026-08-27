@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  * 인스턴스이고 [outcome] 은 [ExecutionOutcome.BackspaceNoOp] 입니다 (변경 없음 + 사유 명시).
  *
  * @property document 새 [Document] 인스턴스.
- * @property cursor 갱신된 [Cursor] (PageId / paragraphId / charOffset 재매핑 결과).
+ * @property cursor 갱신된 [Cursor] (paragraphId / charOffset 재매핑 결과).
  * @property selection 갱신된 [Selection] (collapse / clamp 등의 결과 반영).
  * @property outcome dispatch 결과 [ExecutionOutcome] (사용자 피드백 / 로깅용).
  *

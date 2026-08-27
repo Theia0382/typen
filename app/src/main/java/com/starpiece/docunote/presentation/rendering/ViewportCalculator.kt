@@ -30,15 +30,17 @@ import com.starpiece.docunote.domain.layout.TransformState
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 [constrainTransform] 을 제외한 6 메서드를 소비한다. 그 [constrainTransform]
- * 의 유일한 실 호출자는 [EditorInputLayer]
- * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 이며, 그 한
- * 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel ->
- * page-local EMU 변환 ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로
- * [InputCoordinateResolver] 를 사용하지만, transform clamp 자체는 본 인터페이스가 유일한
- * 공급원이기 때문이다. 단일 [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은
- * 추가 인터페이스 분할 없이 수용한다 (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake
- * 3중화 비용이 ISP 순도보다 크다).
+ * [EditorCanvas] 는 7 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 둘이다 —
+ * [EditorInputLayer]
+ * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
+ * 경유 — pan/zoom 판정 결과를 clamp) 와 [EditorCanvas] 자신(재-clamp write effect — 문서·viewport
+ * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용). [EditorInputLayer] 는 그 한 메서드만을
+ * 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
+ * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
+ * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
+ * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 7 메서드 전부의 실 소비자). 단일
+ * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
+ * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *
  * @see ViewportManagerImpl
  * @see InputCoordinateResolver

@@ -270,7 +270,7 @@ class EditorEngineImplRelocateOverlayTest {
             pages = listOf<Page>(sourcePage, targetPage, ephemeralPage),
             metadata = null
         )
-        val cursor = Cursor(pageId = sourcePageId, paragraphId = paragraphId, charOffset = 2)
+        val cursor = Cursor(paragraphId = paragraphId, charOffset = 2)
         return RelocateScenario(
             document = document,
             sourcePageId = sourcePageId,

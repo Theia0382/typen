@@ -147,16 +147,37 @@ sealed interface EditorCommand {
     /**
      * overlay 추가 — EphemeralPage 격상 트리거 가능.
      *
-     * [pageId] 의 Page 에 [element] 를 추가합니다. 대상이 EphemeralPage 라면 PermanentPage
-     * 로의 격상 atomic transaction 이 발생하며 PageId 가 승계됩니다 (I-FP3). 결과는
-     * [OverlayAddResult] 로 [EditorResult.outcome] 안에서 전달됩니다.
+     * [target] 이 가리키는 Page 에 [element] 를 추가합니다. 대상이 EphemeralPage 라면
+     * PermanentPage 로의 격상 atomic transaction 이 발생하며 PageId 가 승계됩니다 (I-FP3).
+     * 결과는 [OverlayAddResult] 로 [EditorResult.outcome] 안에서 전달됩니다.
      *
-     * Editor spec v0.3 §5.
+     * [target] 이 가리키는 Page 가 Document 안에 없으면(공급형 dangling 또는 해상형 해상
+     * 실패) 도메인 안 폴백 사다리(`resolveOverlayFallbackPage`)가 대체 [PermanentPage] 를
+     * 찾아 결과를 보존 귀속합니다 — 사용자 입력을 무음 폐기하지 않습니다.
      *
-     * @property pageId overlay 추가 대상 [PageId].
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §5</a>
+     * @property target overlay 추가 대상의 산출 권위 ([Target] 참조).
      * @property element 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement).
      */
-    data class AddOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
+    data class AddOverlay(val target: Target, val element: PageElement) : EditorCommand {
+        /**
+         * overlay 추가 대상의 산출 권위.
+         *
+         * - [Page] — 공급형: 명령 인자 권위. 호출자가 산출 책임을 진다 (손글씨·도형의 밴드
+         *   각인 ownerPageId). Document 안에 없으면(dangling) 도메인 폴백 사다리가 발동한다.
+         * - [CaretDisplayPage] — 해상형: dispatch 시점에 도메인이 커서 표시 페이지 권위
+         *   (`LayoutEngine.resolveCaretPosition`) 로 해상한다. 경계 offset
+         *   (`charOffset == lastFitCharInPara`) 은 자식 밴드로 결정론 수렴한다. 해상이
+         *   실패해도(퇴화 contentArea 등) 같은 폴백 사다리로 합류해 보존 귀속한다.
+         */
+        sealed interface Target {
+            /** 공급형 — 명령 인자로 넘어온 [pageId] 가 권위. */
+            data class Page(val pageId: PageId) : Target
+
+            /** 해상형 — dispatch 시점 커서 표시 페이지 권위로 도메인이 해상. */
+            data object CaretDisplayPage : Target
+        }
+    }
 
     /**
      * overlay 제거 — 격상 트리거 0 ([AddOverlay] 비대칭 자식).

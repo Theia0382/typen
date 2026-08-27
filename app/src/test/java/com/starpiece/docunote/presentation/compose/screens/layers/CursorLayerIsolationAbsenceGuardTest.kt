@@ -155,7 +155,7 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
         val document = createSimpleDocument("caret isolation host paragraph")
         val page = document.pages.first() as PermanentPage
         val paragraph = page.flow.paragraphs.first()
-        val cursor = Cursor(pageId = page.id, paragraphId = paragraph.id, charOffset = 0)
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 0)
 
         val caretPosition = CaretPosition(
             pageId = page.id,

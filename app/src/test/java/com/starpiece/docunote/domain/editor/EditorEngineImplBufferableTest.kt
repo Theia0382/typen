@@ -230,7 +230,6 @@ class EditorEngineImplBufferableTest {
 
         // ApplyTextFormat (Bold on full text) at t=1200 (+200ms < 800ms) — bufferable=false.
         val boldAnchor = Cursor(
-            pageId = afterInsert.cursor.pageId,
             paragraphId = afterInsert.cursor.paragraphId,
             charOffset = 0
         )

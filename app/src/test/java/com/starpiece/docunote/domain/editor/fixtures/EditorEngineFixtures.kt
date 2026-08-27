@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
@@ -279,7 +280,6 @@ internal object EditorEngineFixtures {
     fun cursorAt(builder: DocumentBuilderResult, paragraphIndex: Int, charOffset: Int): Cursor {
         val pageId = builder.permanentPageIds.first()
         return Cursor(
-            pageId = pageId,
             paragraphId = builder.paragraphIds[paragraphIndex],
             charOffset = charOffset
         )
@@ -863,7 +863,7 @@ internal class StubLayoutEngine : LayoutEngine {
         document: Document,
         ephemeralPageId: PageId,
         newOverlay: PageElement?
-    ): Document {
+    ): PromotionResult {
         promoteCalls.add(PromoteCall(ephemeralPageId, newOverlay))
 
         if (shouldFailPromotion) {
@@ -914,10 +914,13 @@ internal class StubLayoutEngine : LayoutEngine {
                 else -> page
             }
         }
-        return Document(
-            id = document.id,
-            pages = updatedPages,
-            metadata = document.metadata
+        return PromotionResult(
+            document = Document(
+                id = document.id,
+                pages = updatedPages,
+                metadata = document.metadata
+            ),
+            splitMappings = emptyMap()
         )
     }
 

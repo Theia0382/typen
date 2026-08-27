@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
+import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -23,6 +24,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
@@ -30,6 +32,7 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 
 /**
@@ -71,7 +74,9 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *
  * spec §6 + §4.6 + §3.3 / §10 / §11 (identifier-based lookup):
  *   - §4.6 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
- *   - §6.1 [relocateCursor] / [relocateSelection] — reflow 후 cursor.pageId 갱신.
+ *   - §6.1 reflow 후 cursor / selection 은 [Cursor.paragraphId] 로 그대로 안정 추적됩니다 —
+ *     페이지 정체는 소비 시점에 [findOwningPermanentPage] 또는 [LayoutEngine.resolveCaretPosition]
+ *     으로 산출합니다 (ADR-0031, ADR-0037).
  *   - §6.3 [clampFocusToAnchorOwnerPermanentPage] — cross-PermanentPage selection 차단.
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
@@ -112,10 +117,12 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *
  * 사용자가 EphemeralPage 위에 overlay (Stroke / Shape / Image) 를 추가하면 LayoutEngine 의
  * 격상 atomic transaction 이 발동되어 EphemeralPage 가 PermanentPage 로 교체되며 PageId 가
- * 그대로 승계됩니다 (I-FP3). cursor / selection 의 [Cursor.pageId] 가 EphemeralPage 의
- * PageId 였더라도 격상 후 동일 PageId 를 가진 PermanentPage 가 그 자리를 차지하므로 외부
- * 참조의 재매핑이 불필요합니다. paragraph 인스턴스도 격상 시 그대로 보존되므로 cursor 의
- * [Cursor.paragraphId] / [Cursor.charOffset] 도 유효합니다.
+ * 그대로 승계됩니다 (I-FP3). 격상 대상의 시작 경계가 paragraph 가운데를 가로지르면
+ * ([LayoutEngine.promote] 의 Step 1) 그 paragraph 는 좌/우 두 [ParagraphId] 로 물리 split
+ * 되므로, cursor / selection 의 [Cursor.paragraphId] 가 split 대상이었다면 그대로 유효하지
+ * 않습니다 — [LayoutEngine.promote] 가 반환하는 `splitMappings` 로 [remapCursorAfterPromotion]
+ * 이 재매핑을 수행합니다. split 대상이 아니었던 paragraph 는 인스턴스가 격상 시 그대로
+ * 보존되므로 [Cursor.paragraphId] / [Cursor.charOffset] 도 무변경으로 유효합니다.
  *
  * 격상 atomic transaction 이 invariant 위반 (I-P3 ElementId 충돌 등) 으로 실패하면
  * [PromotionFailureException] 이 throw 되며, 본 구현체는 이를 catch 하여 Document 를 무변동
@@ -132,9 +139,10 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *
  * Editor 의 query 메서드 ([queryCaretScreenPosition] / [querySelectionBounds] /
  * [resolveCursorAtPoint]) 는 모두 [Cursor.paragraphId] / [Cursor.charOffset] SSoT 식별자만으로
- * [LayoutEngine] 에 위임합니다. 호출 결과의 [com.starpiece.docunote.domain.layout.model.CaretPosition.pageId]
- * 가 권위 응답으로 cursor 의 pageId 를 결정 (§6.1 [relocateCursor] 정합) — reflow / 격상 후
- * 외부 참조 (cursor / selection) 가 paragraphId 만으로 안정 추적됩니다.
+ * [LayoutEngine] 에 위임합니다. [Cursor] 자신은 페이지 정체를 보유하지 않으며, 화면 표시
+ * PageId 가 필요한 소비자는 호출 결과의
+ * [com.starpiece.docunote.domain.layout.model.CaretPosition.pageId] 를 권위 응답으로 삼습니다 —
+ * reflow / 격상 후 외부 참조 (cursor / selection) 가 paragraphId 만으로 안정 추적됩니다.
  *
  * cross-PermanentPage selection 시도 시 [cursorPolicy] 의
  * [CursorPolicy.crossPermanentSelectionAllowed] 가 false (default) 면 §6.3 정합으로 focus 가
@@ -208,7 +216,7 @@ class EditorEngineImpl(
                 document = document,
                 cursor = cursor,
                 selection = selection,
-                targetPageId = command.pageId,
+                target = command.target,
                 newOverlay = command.element
             )
             is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
@@ -533,9 +541,8 @@ class EditorEngineImpl(
      * spec §3.3 / §10 / §13.1 — caret 화면 좌표 query.
      *
      * **AC4 핵심 — identifier-based lookup**: cursor 의 [Cursor.paragraphId] 와 [Cursor.charOffset]
-     * 만으로 LayoutEngine 에 query 합니다. cursor 의 [Cursor.pageId] 는 보조 식별자 (화면 매핑용)
-     * 이며 query 결과의 [CaretPosition.pageId] 가 권위 응답으로 화면 PageId 를 결정합니다 (§6.1
-     * relocateCursor 의 정합 — 호출자가 query 결과로 cursor.pageId 를 갱신).
+     * 만으로 LayoutEngine 에 query 합니다. [Cursor] 는 페이지 정체를 보유하지 않으며 query
+     * 결과의 [CaretPosition.pageId] 가 표시 페이지의 유일 권위입니다 (ADR-0031, ADR-0037).
      *
      * @return [LayoutEngine.resolveCaretPosition] 결과. paragraph 가 Document 에서 제거된 경우 null.
      */
@@ -575,11 +582,12 @@ class EditorEngineImpl(
      * spec §11 / §13.1 — 사용자 좌표 → cursor 매핑.
      *
      * Page-local EMU 좌표 [pointPageLocal] 를 [LayoutEngine.hitTestText] 로 paragraph / char 에
-     * 매핑한 후 [Cursor] 3-tuple 로 변환. hit test 가 실패하면 null 반환 (예: 빈 영역 클릭).
+     * 매핑한 후 [Cursor] 2-tuple 로 변환. hit test 가 실패하면 null 반환 (예: 빈 영역 클릭).
      *
      * **AC4 정합** — hit test 결과의 [com.starpiece.docunote.domain.layout.model.TextHitResult.paragraphId]
-     * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자
-     * 가 되며, [pageId] 는 hit test 입력의 그대로 보존 (Cursor 의 화면 매핑용).
+     * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
+     * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
+     * 정체를 보유하지 않는다.
      */
     override fun resolveCursorAtPoint(
         document: Document,
@@ -592,9 +600,43 @@ class EditorEngineImpl(
             pointPageLocal = pointPageLocal
         ) ?: return null
         return Cursor(
-            pageId = pageId,
             paragraphId = hitResult.paragraphId,
             charOffset = hitResult.charOffset
+        )
+    }
+
+    /**
+     * 문단 식별자가 어느 PermanentPage 에도 해상되지 않는 국면의 공통 강등 (ADR-0031 규정 4 전반부 이행).
+     *
+     * 발화 자체가 새 결함의 신호다 — ADR-0037 이 유일 잔존 live 생산자(promote 미재매핑)를
+     * 소거했으므로 본 경로는 도달 불가 국면의 방어선이다. document / cursor 는 무변동으로
+     * 반환된다 (DeletePage 3중 catch 선례 [executeDeletePage] 와 동형). selection 은 호출자가
+     * 전달한 값 그대로 반환되며, selection 인자를 갖지 못하는 명령부(InsertText /
+     * DeleteBackward / DeleteForward / InsertParagraphBreak 계열)는 그 명령의 기존 NoOp 반환과
+     * 동형으로 `Selection.collapsed(cursor)` 를 전달한다.
+     *
+     * @param unresolvedParagraphId 실제로 해상에 실패한 문단 id. [cursor] 의 것이 아닐 수 있다
+     *   (backspace impact 문단 / selection 끝점) — 사유 문자열·warning 은 이 값을 각인한다.
+     * @param commandName 강등을 유발한 명령 이름 — warning 로그의 진단 맥락.
+     * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
+     */
+    private fun degradeCursorUnresolvable(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        unresolvedParagraphId: ParagraphId,
+        commandName: String
+    ): EditorResult {
+        logger.warning(
+            TAG,
+            "cursor-paragraph-unresolvable(${unresolvedParagraphId.raw}) in $commandName " +
+                "— degraded to NoOp (ADR-0031 규정 4)"
+        )
+        return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.NoOp("cursor-paragraph-unresolvable(${unresolvedParagraphId.raw})")
         )
     }
 
@@ -641,7 +683,13 @@ class EditorEngineImpl(
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error("Cursor's paragraph ${cursor.paragraphId.raw} not found in any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "InsertText"
+            )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
@@ -953,7 +1001,8 @@ class EditorEngineImpl(
      *   - [BackspaceImpact.WithinParagraph] → paragraph 안 char 삭제 ([deleteWithinParagraph]).
      *   - [BackspaceImpact.MergeWithPreviousParagraph] → 직전 paragraph 와 병합 ([mergeWithPreviousParagraph]).
      *   - [BackspaceImpact.NoOp] → I-FP5 강제 no-op (Document 무변동 + BackspaceNoOp outcome).
-     *   - [BackspaceImpact.None] → cursor 가 유효 paragraph 에 매핑되지 않음 (illegal state).
+     *   - [BackspaceImpact.None] → cursor 가 유효 paragraph 에 매핑되지 않음 → [degradeCursorUnresolvable]
+     *     로 NoOp 강등 (ADR-0031 규정 4 전반부).
      */
     private fun executeDeleteBackward(document: Document, cursor: Cursor): EditorResult {
         val impact = resolveBackspaceImpactRange(document, cursor)
@@ -971,7 +1020,13 @@ class EditorEngineImpl(
                 )
             )
             BackspaceImpact.None ->
-                error("Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage")
+                degradeCursorUnresolvable(
+                    document = document,
+                    cursor = cursor,
+                    selection = Selection.collapsed(cursor),
+                    unresolvedParagraphId = cursor.paragraphId,
+                    commandName = "DeleteBackward"
+                )
         }
     }
 
@@ -986,7 +1041,13 @@ class EditorEngineImpl(
      */
     private fun executeDeleteForward(document: Document, cursor: Cursor): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error("Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "DeleteForward"
+            )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
         val currentParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
@@ -1106,7 +1167,13 @@ class EditorEngineImpl(
         impact: BackspaceImpact.WithinParagraph
     ): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(impact.paragraphId)
-            ?: error("Paragraph ${impact.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = impact.paragraphId,
+                commandName = "DeleteBackward"
+            )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
@@ -1141,7 +1208,13 @@ class EditorEngineImpl(
         impact: BackspaceImpact.MergeWithPreviousParagraph
     ): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(impact.previousParagraphId)
-            ?: error("PreviousParagraph ${impact.previousParagraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = impact.previousParagraphId,
+                commandName = "DeleteBackward"
+            )
         val ownerPermanentPage = ownerLookup.first
         val previousIndex = ownerLookup.second
         val previousParagraph = ownerPermanentPage.flow.paragraphs[previousIndex]
@@ -1176,7 +1249,6 @@ class EditorEngineImpl(
 
         // cursor 는 병합된 paragraph (previousParagraph.id 보존) 의 previousLength 위치로 이동.
         val newCursor = Cursor(
-            pageId = cursor.pageId,
             paragraphId = previousParagraph.id,
             charOffset = previousLength
         )
@@ -1292,9 +1364,23 @@ class EditorEngineImpl(
             )
         }
 
-        val (orderedStart, orderedEnd) = orderSelectionEndpoints(document, selection)
+        val orderedEndpoints = orderSelectionEndpoints(document, selection)
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = selection.anchor.paragraphId,
+                commandName = "ApplyTextFormat"
+            )
+        val (orderedStart, orderedEnd) = orderedEndpoints
         val ownerLookup = document.findOwningPermanentPage(orderedStart.paragraphId)
-            ?: error("Selection start paragraph ${orderedStart.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = orderedStart.paragraphId,
+                commandName = "ApplyTextFormat"
+            )
         val ownerPermanentPage = ownerLookup.first
 
         val newParagraphs = ownerPermanentPage.flow.paragraphs.map { paragraph ->
@@ -1479,10 +1565,23 @@ class EditorEngineImpl(
             setOf(cursor.paragraphId)
         } else {
             collectParagraphsInSelection(document, selection)
+                ?: return degradeCursorUnresolvable(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    unresolvedParagraphId = selection.anchor.paragraphId,
+                    commandName = "ApplyParagraphFormat"
+                )
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error("Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "ApplyParagraphFormat"
+            )
         val ownerPermanentPage = ownerLookup.first
 
         val newParagraphs = ownerPermanentPage.flow.paragraphs.map { paragraph ->
@@ -1610,23 +1709,29 @@ class EditorEngineImpl(
     // =================================================================================
 
     /**
-     * spec §5 — [targetPageId] 가 가리키는 [Page] 에 [newOverlay] 추가.
+     * spec §5 — [target] 이 산출하는 [Page] 에 [newOverlay] 추가.
      *
-     * # targetPageId 는 명령 인자다 (cursor 와 독립)
+     * # target 산출 (신 D3=B2 — 이원화)
      *
-     * 손글씨 / 도형은 획이 떨어진 band 의 ownerPageId, 이미지는 커서 유래 targetPageId 를
-     * dispatch 시점에 이미 확정해 전달합니다 — [targetPageId] 가 문서 안에 유효하면 **재해석
-     * 없이 그대로** 사용합니다(band 는 명령 인자 권위 — cursor 재해석으로 대체하면 오히려 획
-     * 귀속이 어긋납니다).
+     * - [EditorCommand.AddOverlay.Target.Page] (공급형): 손글씨 / 도형이 획이 떨어진 band 의
+     *   ownerPageId 를 dispatch 시점에 이미 확정해 전달합니다 — 문서 안에 유효하면 **재해석
+     *   없이 그대로** 사용합니다(band 는 명령 인자 권위 — cursor 재해석으로 대체하면 오히려
+     *   획 귀속이 어긋납니다).
+     * - [EditorCommand.AddOverlay.Target.CaretDisplayPage] (해상형): 이미지 삽입이 사용합니다.
+     *   [layoutEngine].`resolveCaretPosition`([cursor].paragraphId, [cursor].charOffset) 으로
+     *   커서 표시 페이지 권위를 dispatch 시점에 1 회 산출합니다 — 경계 offset
+     *   (`charOffset == lastFitCharInPara`) 은 자식 밴드로 결정론 수렴합니다 (editor Spec §5).
      *
-     * # 폴백 사다리 — targetPageId 가 dangling 인 경우만
+     * # 폴백 사다리 — 두 target 형태 공통 (ADR-0031 규정 4 후반부)
      *
-     * [targetPageId] 가 Document 안에 없으면(선행 다른 명령의 mutation 으로 소멸한 페이지를
-     * 가리키는 stale 인자) [resolveOverlayFallbackPage] 가 순서대로 시도합니다 —
-     * ① [cursor] 소유 [PermanentPage] → ② 문서의 첫 [PermanentPage] → ③ 폴백도 불가하면
-     * [ExecutionOutcome.NoOp]. 폴백 산출은 항상 [PermanentPage] 이므로 격상(promote) 부작용이
-     * 없습니다. 폴백이 발동하면 [logger] 로 관측을 남깁니다(무음 보존 — Snackbar 는 띄우지
-     * 않습니다. 이미지 삽입 실패 선례와 동일 정책).
+     * 산출된 pageId 가 Document 안에 없으면(공급형 dangling, 또는 해상형이 해상 자체에
+     * 실패 — 퇴화 contentArea 등 paragraphId 는 유효해도 null 이 나는 국면) [resolveOverlayFallbackPage]
+     * 가 순서대로 시도합니다 — ① [cursor] 소유 [PermanentPage] → ② 문서의 첫 [PermanentPage] →
+     * ③ 폴백도 불가하면 [ExecutionOutcome.NoOp]. 폴백 산출은 항상 [PermanentPage] 이므로
+     * 격상(promote) 부작용이 없습니다. 폴백이 발동하면 [logger] 로 관측을 남깁니다(무음
+     * 보존 — Snackbar 는 띄우지 않습니다. 이미지 삽입 실패 선례와 동일 정책). 해상형은
+     * paragraphId 미발견 국면(명령별 도메인 내 NoOp 강등)과는 다른 결함 축이라, 그 강등
+     * helper 를 경유하지 않습니다.
      *
      * # 분기 (targetPage 확정 후)
      *
@@ -1642,28 +1747,56 @@ class EditorEngineImpl(
      * Document 를 무변동 상태로 보존 + [OverlayAddResult.PromotionFailed] outcome 으로 ViewModel
      * 에 보고. cursor / selection 도 무변동.
      *
-     * @param targetPageId overlay 추가 대상 [PageId] (명령 인자 — dangling 이면 폴백 사다리 발동).
+     * @param target overlay 추가 대상의 산출 권위 (공급형 / 해상형).
      * @param newOverlay 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement 모두
      *                   동일 path).
      * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+     * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
      */
     private fun executeAddOverlay(
         document: Document,
         cursor: Cursor,
         selection: Selection,
-        targetPageId: PageId,
+        target: EditorCommand.AddOverlay.Target,
         newOverlay: PageElement
     ): EditorResult {
-        val targetPage: Page = document.findPage(targetPageId)
-            ?: resolveOverlayFallbackPage(document, cursor, targetPageId)
-            ?: return EditorResult(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                outcome = ExecutionOutcome.NoOp(
-                    "add-overlay-target-unresolvable(${targetPageId.raw})"
-                )
-            )
+        val targetPage: Page = when (target) {
+            is EditorCommand.AddOverlay.Target.Page ->
+                document.findPage(target.pageId)
+                    ?: resolveOverlayFallbackPage(
+                        document = document,
+                        cursor = cursor,
+                        targetLabel = target.pageId.raw
+                    )
+                    ?: return EditorResult(
+                        document = document,
+                        cursor = cursor,
+                        selection = selection,
+                        outcome = ExecutionOutcome.NoOp(
+                            "add-overlay-target-unresolvable(${target.pageId.raw})"
+                        )
+                    )
+            EditorCommand.AddOverlay.Target.CaretDisplayPage -> {
+                val displayId = layoutEngine
+                    .resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+                    ?.pageId
+                displayId?.let { document.findPage(it) }
+                    ?: resolveOverlayFallbackPage(
+                        document = document,
+                        cursor = cursor,
+                        targetLabel = "caret-display(${cursor.paragraphId.raw})",
+                        reason = "unresolvable"
+                    )
+                    ?: return EditorResult(
+                        document = document,
+                        cursor = cursor,
+                        selection = selection,
+                        outcome = ExecutionOutcome.NoOp(
+                            "add-overlay-target-unresolvable(caret-display:${cursor.paragraphId.raw})"
+                        )
+                    )
+            }
+        }
         return when (targetPage) {
             is PermanentPage -> addOverlayToPermanentPage(
                 document = document,
@@ -1683,26 +1816,32 @@ class EditorEngineImpl(
     }
 
     /**
-     * [executeAddOverlay] 의 폴백 사다리 — [staleId] 가 Document 안에 없을 때 대체
-     * [PermanentPage] 를 산출한다.
+     * [executeAddOverlay] 의 폴백 사다리 — 산출된 pageId 가 Document 안에 없을 때(공급형
+     * dangling) 또는 해상 자체가 실패했을 때(해상형 unresolvable) 대체 [PermanentPage] 를
+     * 산출한다.
      *
-     * # 사다리 (`relocateCursor` 미경유 — 이 순서 자체가 재해석 정책)
+     * # 사다리 (이 순서 자체가 재해석 정책)
      *
      * 1. [cursor] 의 [Cursor.paragraphId] 소유 [PermanentPage] — [findOwningPermanentPage].
-     * 2. 위가 없으면 Document 의 첫 [PermanentPage] (이미지 삽입 targetPageId 결정 선례 승계).
+     * 2. 위가 없으면 Document 의 첫 [PermanentPage] (이미지 삽입 대상 결정 선례 승계).
      * 3. 둘 다 없으면(Document 에 [PermanentPage] 가 전무) `null` — 호출부가 [ExecutionOutcome.NoOp]
      *    으로 강등한다.
      *
-     * 폴백이 발동하면(반환값이 non-null) [logger] 에 stale [staleId] 와 폴백 대상 [PageId] 를
-     * 남긴다 — 이 발동은 항상 이례 상태(선행 명령이 [staleId] 가 가리키던 페이지를 소멸시킨
-     * 결과)이므로 무음으로 흡수하지 않는다.
+     * 폴백이 발동하면(반환값이 non-null) [logger] 에 [targetLabel] 과 [reason], 폴백 대상
+     * [PageId] 를 남긴다 — 이 발동은 항상 이례 상태이므로 무음으로 흡수하지 않는다. 공급형은
+     * [targetLabel] = 원 pageId 원문(`raw`)을 넘겨 warning 메시지가 축자 무변이다(기존 단언
+     * `AddOverlayStaleTargetGuardTest` 의 `staleId.raw` / `byCursor=` 포함 검사 보존).
      *
+     * @param targetLabel 관측 로그에 남길 원 대상 표기(공급형: 원 pageId `raw`, 해상형:
+     *        `caret-display(paragraphId raw)`).
+     * @param reason 폴백 유발 사유(`dangling` — 공급형 기본값, `unresolvable` — 해상형).
      * @return 폴백 대상 [PermanentPage], 또는 Document 에 PermanentPage 가 전무하면 `null`.
      */
     private fun resolveOverlayFallbackPage(
         document: Document,
         cursor: Cursor,
-        staleId: PageId
+        targetLabel: String,
+        reason: String = "dangling"
     ): PermanentPage? {
         val byCursor = document.findOwningPermanentPage(cursor.paragraphId)?.first
         val fallback = byCursor
@@ -1710,7 +1849,7 @@ class EditorEngineImpl(
         if (fallback != null) {
             logger.warning(
                 TAG,
-                "AddOverlay target ${staleId.raw} dangling — fallback to " +
+                "AddOverlay target $targetLabel $reason — fallback to " +
                     "${fallback.id.raw} (byCursor=${byCursor != null})"
             )
         }
@@ -2099,12 +2238,13 @@ class EditorEngineImpl(
     /**
      * [EphemeralPage] 격상 트리거 발동 — [LayoutEngine.promote] atomic 6-step transaction 호출.
      *
-     * # 격상 결과 — PageId 승계 (I-FP3)
+     * # 격상 결과 — PageId 승계 (I-FP3) + paragraphId 재매핑
      *
-     * 격상 후 PermanentPage 의 [PageId] 는 격상 전 [EphemeralPage.id] 와 동일하므로 cursor
-     * 의 [Cursor.pageId] 가 격상 전 EphemeralPage 의 PageId 였다면 격상 후에도 그대로 유효
-     * (재매핑 불필요). paragraph 인스턴스도 격상 시 보존되므로 [Cursor.paragraphId] /
-     * [Cursor.charOffset] 도 그대로 유효합니다.
+     * 격상 후 PermanentPage 의 [PageId] 는 격상 전 [EphemeralPage.id] 와 동일합니다 (I-FP3).
+     * [LayoutEngine.promote] 가 시작 경계에서 paragraph 를 split 했다면 (`splitMappings` 비어
+     * 있지 않음) cursor / selection 의 [Cursor.paragraphId] 가 그 paragraph 를 가리키던 경우
+     * 재발급된 좌/우 [ParagraphId] 로 [remapCursorAfterPromotion] 이 재매핑합니다. split 대상이
+     * 아니었던 paragraph 는 인스턴스가 보존되므로 재매핑 없이 그대로 유효합니다.
      *
      * # 격상 실패 처리
      *
@@ -2124,7 +2264,7 @@ class EditorEngineImpl(
         targetEphemeralPage: EphemeralPage,
         newOverlay: PageElement
     ): EditorResult {
-        val promotedDocument: Document = try {
+        val promotionResult: PromotionResult = try {
             layoutEngine.promote(
                 document = document,
                 ephemeralPageId = targetEphemeralPage.id,
@@ -2141,14 +2281,81 @@ class EditorEngineImpl(
             )
         }
 
-        return EditorResult(
-            document = promotedDocument,
+        val remappedCursor = remapCursorAfterPromotion(
             cursor = cursor,
-            selection = selection,
+            splitMappings = promotionResult.splitMappings,
+            document = promotionResult.document
+        )
+        val remappedSelection = Selection(
+            anchor = remapCursorAfterPromotion(
+                cursor = selection.anchor,
+                splitMappings = promotionResult.splitMappings,
+                document = promotionResult.document
+            ),
+            focus = remapCursorAfterPromotion(
+                cursor = selection.focus,
+                splitMappings = promotionResult.splitMappings,
+                document = promotionResult.document
+            )
+        )
+
+        return EditorResult(
+            document = promotionResult.document,
+            cursor = remappedCursor,
+            selection = remappedSelection,
             outcome = ExecutionOutcome.OverlayAdded(
                 OverlayAddResult.PromotedAndAdded(promotedPageId = targetEphemeralPage.id)
             )
         )
+    }
+
+    /**
+     * [LayoutEngine.promote] 의 `splitMappings` 로 [cursor] 의 [Cursor.paragraphId] 를
+     * 재매핑한다 — `splitMappings` 에 없는(= split 대상이 아니었던) [cursor] 는 그대로 반환.
+     *
+     * split 경계 정확 일치(`charOffset == leftLength`)는 좌측 말미와 우측 선두가 같은 문서
+     * 위치이므로 **우측(격상 페이지 선두, offset 0)** 으로 수렴한다 — promote 직전 caret 이
+     * 렌더되던 자식 밴드와 promote 직후 caret 위치가 시각 연속이도록 하는 규약 (표시 권위의
+     * `charOffset == lastFitCharInPara` → 자식 밴드 수렴 규약과 동일 방향).
+     *
+     * [splitMappings] 의 값은 항상 `[좌측, 우측]` 2 원소로 가정한다 — promote 는 격상 대상
+     * paragraph 부터 flow 끝까지로 추출 범위를 넓혀(`widenedFlowRange`, `endCharInPara = 0`)
+     * 호출하므로 단일 paragraph 3 분할(좌/가운데/우) 분기에 도달하지 않는다. 이 가정은
+     * `require` 로 강제한다.
+     *
+     * @param cursor 재매핑 대상 [Cursor] (promote 이전 문서 기준 [Cursor.paragraphId]).
+     * @param splitMappings [PromotionResult.splitMappings] — 원 [ParagraphId] → [좌측, 우측]
+     *                       재발급 id.
+     * @param document 격상 완료 [Document] ([PromotionResult.document]) — 재발급 paragraph 의
+     *                  길이 조회에 사용.
+     * @return 재매핑된 [Cursor], 또는 매핑 대상이 아니면 [cursor] 그대로.
+     * @throws IllegalArgumentException [splitMappings] 의 매핑 값이 2 원소가 아닌 경우 — 위
+     *   가정 위반은 내부 불변식 오류다.
+     * @throws IllegalStateException 좌측 재발급 paragraph 가 [document] 에 없는 경우 — promote 가
+     *   발급한 id 는 반환 Document 에 반드시 존재하므로, 유효 문서에서는 도달 불가능한 내부
+     *   불변식 방어선이다.
+     */
+    private fun remapCursorAfterPromotion(
+        cursor: Cursor,
+        splitMappings: Map<ParagraphId, List<ParagraphId>>,
+        document: Document
+    ): Cursor {
+        val sides = splitMappings[cursor.paragraphId] ?: return cursor
+        require(sides.size == 2) {
+            "remapCursorAfterPromotion: expected [left, right] 2-element split for " +
+                "${cursor.paragraphId.raw}, was ${sides.size}"
+        }
+        val (leftId, rightId) = sides[0] to sides[1]
+        val leftLength = document.findParagraph(leftId)?.textLength()
+            ?: error(
+                "remapCursorAfterPromotion: split left paragraph ${leftId.raw} not found in " +
+                    "promoted Document"
+            )
+        return if (cursor.charOffset < leftLength) {
+            cursor.copy(paragraphId = leftId)
+        } else {
+            cursor.copy(paragraphId = rightId, charOffset = cursor.charOffset - leftLength)
+        }
     }
 
     // =================================================================================
@@ -2233,7 +2440,6 @@ class EditorEngineImpl(
         )
 
         val newCursor = Cursor(
-            pageId = newPermanentPage.id,
             paragraphId = newFirstParagraph.id,
             charOffset = 0
         )
@@ -2292,9 +2498,9 @@ class EditorEngineImpl(
      *    paragraphIndex + 1 위치에 rightPart 삽입 (immutable copy-on-write).
      * 4. [LayoutEngine.applyTextFlowChange] 호출 — `invalidatedParagraphIds` 에 leftPart 의
      *    [ParagraphId] (원본 보존) 와 rightPart 의 [ParagraphId] (신규) 두 개 모두 포함.
-     * 5. cursor 를 rightPart 의 charOffset 0 으로 이동 — owner [PermanentPage] 의 [PageId] 는
-     *    [relocateCursor] 가 [LayoutEngine.resolveCaretPosition] 의 [CaretPosition.pageId] 결과로
-     *    권위 갱신 (spec §6.1).
+     * 5. cursor 를 rightPart 의 charOffset 0 으로 이동. [Cursor] 는 페이지 정체를 보유하지
+     *    않으므로 별도 재해석 없이 (rightPart.id, 0) 로 직접 조립한다 — 표시 페이지가 필요한
+     *    소비자는 [LayoutEngine.resolveCaretPosition] 을 소비 시점에 호출한다.
      *
      * # invariant 정합
      *
@@ -2311,9 +2517,12 @@ class EditorEngineImpl(
         cursor: Cursor
     ): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
-            ?: error(
-                "Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage " +
-                    "(Editor Spec §4.1 변형)"
+            ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "InsertParagraphBreak"
             )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
@@ -2340,19 +2549,16 @@ class EditorEngineImpl(
             invalidatedParagraphIds = setOf(leftPart.id, rightPart.id)
         )
 
-        // cursor 는 rightPart 의 charOffset 0 으로 이동. PageId 는 spec §6.1 에 따라 LayoutEngine
-        // 의 권위 응답 ([CaretPosition.pageId]) 으로 갱신 — split 후에도 owner PermanentPage 가
-        // 보존되므로 결과는 원본 cursor.pageId 와 동일하지만, 일관 정합을 위해 relocateCursor 사용.
-        val tentativeCursor = Cursor(
-            pageId = cursor.pageId,
+        // cursor 는 rightPart 의 charOffset 0 으로 이동 — Cursor 는 페이지 정체를 보유하지
+        // 않으므로(paragraphId·charOffset 2-tuple) 표시 페이지 재해석 없이 직접 조립한다.
+        val newCursor = Cursor(
             paragraphId = rightPart.id,
             charOffset = 0
         )
-        val relocatedCursor = relocateCursor(reflowedDocument, tentativeCursor)
         return EditorResult(
             document = reflowedDocument,
-            cursor = relocatedCursor,
-            selection = Selection.collapsed(relocatedCursor),
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
             outcome = ExecutionOutcome.Success
         )
     }
@@ -2363,7 +2569,8 @@ class EditorEngineImpl(
 
     /**
      * `SplitPageAtCursor` 진입 재해석 결과 — `cursor.paragraphId`(SSoT) 로부터 권위 산출한 값
-     * 묶음. `cursor.pageId` 는 이 구조를 산출하는 과정에서 읽지 않는다 (ADR-0031).
+     * 묶음. `Cursor` 는 페이지 정체를 보유하지 않으므로 소유·표시 페이지를 소비 시점에
+     * 산출한다 (ADR-0031).
      *
      * @property anchorPermanent paragraph 를 보유한 [PermanentPage] (소유권 권위 —
      *   [com.starpiece.docunote.domain.document.findOwningPermanentPage]).
@@ -2413,8 +2620,8 @@ class EditorEngineImpl(
      *
      * 0. **진입 재해석** — [resolveSplitEntry] 로 `cursor.paragraphId`(SSoT) 로부터 anchor
      *    (paragraph 소유 [PermanentPage])와 splitOriginPageId(표시 페이지)를 각각 권위
-     *    산출한다. `cursor.pageId` 는 이 함수 전체에서 소비하지 않는다 — 문서 mutation 을
-     *    가로질러 유효성이 보장되지 않는 파생 식별자이기 때문이다(ADR-0031). 재해석이
+     *    산출한다. `Cursor` 는 페이지 정체를 보유하지 않으므로 소유·표시 페이지 모두
+     *    소비 시점에 재해석한 값을 쓴다(ADR-0031). 재해석이
      *    `null` (paragraphId 가 Document 안에 없는 최종 국면) 이면 즉시
      *    [ExecutionOutcome.SplitFailed] 로 반환한다 (Document / cursor / selection 무변동).
      *
@@ -2464,10 +2671,8 @@ class EditorEngineImpl(
      *
      * # cursor 소비 정책
      *
-     * 본 함수는 `cursor.pageId` 를 직접 조회하지 않는다 — 소유 페이지·표시 페이지 모두
-     * `cursor.paragraphId` 로부터 소비 시점에 재해석한 값을 사용한다 (ADR-0031). 이는
-     * [relocateCursor] 를 경유하지 않는다 — `relocateCursor` 는 [executeInsertParagraphBreak]
-     * 전용 경로로 남는다.
+     * `Cursor` 는 페이지 정체를 보유하지 않는다 — 소유 페이지·표시 페이지 모두
+     * `cursor.paragraphId` 로부터 소비 시점에 재해석한 값을 사용한다 (ADR-0031).
      *
      * # invariant 정합
      *
@@ -2640,7 +2845,6 @@ class EditorEngineImpl(
                     "flow.paragraphs (Editor Spec §8.4.1 step 4)"
             )
         val newCursor = Cursor(
-            pageId = newPermanentPage.id,
             paragraphId = firstParagraphInNewPermanent.id,
             charOffset = 0
         )
@@ -2802,23 +3006,22 @@ class EditorEngineImpl(
      *    cheap pre-check 일 뿐이며, 인접성 / paragraphId 충돌 / pageSettings 정합 검증은
      *    [LayoutEngine.merge] atomic transaction 의 단독 책임이다.
      *
-     * 2. **cursor 위치 식별 (사전 준비)** — `cursor.pageId` 가 anchor / merged
-     *    PermanentPage 자체이거나 그 자식 EphemeralPage 에 속하는지 [isCursorWithinPermanent]
-     *    로 판정. 원본 `cursor.paragraphId` / `cursor.charOffset` 은 사후 cursor 갱신 시
-     *    paragraph 추적의 근거로 보존.
+     * 2. **cursor 위치 식별 (사전 준비)** — cursor 가 anchor / merged PermanentPage 소유
+     *    (자체이거나 그 자식 EphemeralPage 안)인지 [isCursorWithinPermanent] 로 판정. 원본
+     *    `cursor.paragraphId` / `cursor.charOffset` 은 사후 cursor 갱신 시 paragraph 추적의
+     *    근거로 보존.
      *
      * 3. **LayoutEngine.merge 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
      *    mergedPermanentPageId)` 3 인자로 호출. [MergeFailureException] catch 시
      *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (atomic 보수적
      *    보장).
      *
-     * 4. **cursor 갱신** —
-     *    - cursor 가 **anchor 안** : 그대로 유지 (paragraphId / charOffset / pageId 모두 보존).
-     *      anchor 의 PermanentPage 자체 인스턴스는 새 인스턴스로 교체되어도 [PageId] 가 보존
-     *      되므로 외부 참조의 재매핑이 불필요.
-     *    - cursor 가 **merged 안** : `pageId` 를 anchor 의 PermanentPage 로 갱신하고
-     *      `paragraphId` / `charOffset` 은 보존. merged 의 paragraphs 들이 anchor.flow.paragraphs
-     *      끝에 append 되므로 동일 paragraphId 로 자동 추적됨.
+     * 4. **cursor 갱신** — `Cursor` 는 페이지 정체를 보유하지 않으므로(paragraphId /
+     *    charOffset 2-tuple) 세 분기 모두 `paragraphId` / `charOffset` 을 그대로 보존한다.
+     *    - cursor 가 **anchor 안** : 그대로 유지.
+     *    - cursor 가 **merged 안** : `paragraphId` / `charOffset` 보존 재조립 — merged 의
+     *      paragraphs 들이 anchor.flow.paragraphs 끝에 append 되므로 동일 paragraphId 로
+     *      자동 추적됨.
      *    - cursor 가 **둘 다 아님** : 그대로 유지 (다른 PermanentPage 의 cursor 는 영향 0).
      *
      * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
@@ -2860,8 +3063,8 @@ class EditorEngineImpl(
             )
 
         // Step 2 — cursor 위치 식별 (사전 준비).
-        val cursorWasInAnchorPermanent = isCursorWithinPermanent(cursor, anchorPermanent)
-        val cursorWasInMergedPermanent = isCursorWithinPermanent(cursor, mergedPermanent)
+        val cursorWasInAnchorPermanent = isCursorWithinPermanent(document, cursor, anchorPermanent)
+        val cursorWasInMergedPermanent = isCursorWithinPermanent(document, cursor, mergedPermanent)
         val savedCursorParaId = cursor.paragraphId
         val savedCursorOffset = cursor.charOffset
 
@@ -2882,18 +3085,17 @@ class EditorEngineImpl(
             )
         }
 
-        // Step 4 — cursor 갱신.
+        // Step 4 — cursor 갱신. Cursor 는 페이지 정체를 보유하지 않으므로 세 분기 모두
+        // paragraphId / charOffset 을 그대로 보존한다.
         val newCursor: Cursor = when {
             cursorWasInAnchorPermanent -> {
-                // anchor 안 → 그대로 유지 (paragraphId / charOffset / pageId 보존).
+                // anchor 안 → 그대로 유지.
                 cursor
             }
             cursorWasInMergedPermanent -> {
-                // merged 안 → pageId 를 anchor 로 갱신, paragraphId / charOffset 은 보존
-                // (merged 의 paragraphs 들이 anchor.flow.paragraphs 끝에 append 되므로 동일
-                // paragraphId 로 자동 추적됨).
+                // merged 안 → paragraphId / charOffset 보존 재조립 (merged 의 paragraphs 들이
+                // anchor.flow.paragraphs 끝에 append 되므로 동일 paragraphId 로 자동 추적됨).
                 Cursor(
-                    pageId = anchorPermanent.id,
                     paragraphId = savedCursorParaId,
                     charOffset = savedCursorOffset
                 )
@@ -2916,15 +3118,15 @@ class EditorEngineImpl(
     }
 
     /**
-     * cursor 의 [Cursor.pageId] 가 [permanent] 자체이거나 그 자식 [EphemeralPage] 에 속하는지
-     * 검사.
+     * cursor 가 [permanent] 소유(자체이거나 그 자식 [EphemeralPage] 안)인지 검사.
      *
      * # 판정 규칙
      *
-     * - `cursor.pageId == permanent.id` → `true` (anchor / merged 자체).
-     * - `cursor.pageId in permanent.ephemeralPageIds` → `true` (그 PermanentPage 의 자식
-     *   EphemeralPage chain 안).
-     * - 그 외 → `false`.
+     * `Cursor` 는 페이지 정체를 보유하지 않으므로
+     * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로
+     * `cursor.paragraphId` 의 소유 [PermanentPage] 를 소비 시점에 산출해 [permanent] 와
+     * 비교한다 — `permanent` 자체이면(anchor / merged 자체) `true`. 자식 EphemeralPage 안의
+     * paragraph 도 소유 lookup 이 그 부모 PermanentPage 를 반환하므로 동일하게 `true`.
      *
      * # spec 정합
      *
@@ -2933,12 +3135,10 @@ class EditorEngineImpl(
      * 수렴시킨다.
      */
     private fun isCursorWithinPermanent(
+        document: Document,
         cursor: Cursor,
         permanent: PermanentPage
-    ): Boolean {
-        if (cursor.pageId == permanent.id) return true
-        return cursor.pageId in permanent.ephemeralPageIds
-    }
+    ): Boolean = document.findOwningPermanentPage(cursor.paragraphId)?.first?.id == permanent.id
 
     // =================================================================================
     // §8.7 — DeletePage (커서의 표시 페이지를 파괴적으로 삭제 — D1(a)~(d))
@@ -3092,7 +3292,7 @@ class EditorEngineImpl(
                 document = document,
                 ephemeralPageId = target.ephemeralPageIds.first(),
                 newOverlay = null
-            )
+            ).document
         } else {
             document
         }
@@ -3165,7 +3365,6 @@ class EditorEngineImpl(
                     "paragraphs (editor Spec §8.7)"
             )
         return Cursor(
-            pageId = succeedingPermanentPage.id,
             paragraphId = firstParagraph.id,
             charOffset = 0
         )
@@ -3236,18 +3435,9 @@ class EditorEngineImpl(
 
         DocumentValidator.validate(reflowedDocument)
 
-        val joinPageId = layoutEngine.resolveCaretPosition(
-            document = reflowedDocument,
-            paragraphId = deletion.joinPoint.paragraphId,
-            charOffset = deletion.joinPoint.charOffset
-        )?.pageId
-            ?: error(
-                "DeletePage: join point ${deletion.joinPoint.paragraphId.raw}@" +
-                    "${deletion.joinPoint.charOffset} unresolvable after EphemeralPage " +
-                    "${target.id.raw} deletion (editor Spec §8.7)"
-            )
+        // Cursor 는 페이지 정체를 보유하지 않으므로 접합 지점을 직접 조립한다 — 표시 페이지
+        // 재해석(및 그 실패 시 fail-loud)이 필요 없다.
         val newCursor = Cursor(
-            pageId = joinPageId,
             paragraphId = deletion.joinPoint.paragraphId,
             charOffset = deletion.joinPoint.charOffset
         )
@@ -3446,12 +3636,14 @@ class EditorEngineImpl(
      * selection 의 anchor / focus 를 Document 의 paragraph 순서로 정렬 — 작은 쪽이 start.
      *
      * 동일 paragraph 면 charOffset 비교, 다른 paragraph 면 owner PermanentPage 의 paragraph
-     * index 비교.
+     * index 비교. anchor / focus 중 하나라도 어느 PermanentPage 에도 해상되지 않으면 `null` —
+     * 정렬 helper 는 명령 결과를 모르므로(SRP), 강등은 호출자가 [degradeCursorUnresolvable]
+     * 로 수행한다 (ADR-0031 규정 4 전반부).
      */
     private fun orderSelectionEndpoints(
         document: Document,
         selection: Selection
-    ): Pair<Cursor, Cursor> {
+    ): Pair<Cursor, Cursor>? {
         if (selection.anchor.paragraphId == selection.focus.paragraphId) {
             return if (selection.anchor.charOffset <= selection.focus.charOffset) {
                 selection.anchor to selection.focus
@@ -3461,9 +3653,9 @@ class EditorEngineImpl(
         }
 
         val anchorLookup = document.findOwningPermanentPage(selection.anchor.paragraphId)
-            ?: error("Anchor paragraph ${selection.anchor.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return null
         val focusLookup = document.findOwningPermanentPage(selection.focus.paragraphId)
-            ?: error("Focus paragraph ${selection.focus.paragraphId.raw} not mapped to any PermanentPage")
+            ?: return null
 
         // cross-PermanentPage 의 경우 호출자가 사전 차단 — 본 helper 도달 시점에는 단일 PermanentPage 가정.
         return if (anchorLookup.second <= focusLookup.second) {
@@ -3495,12 +3687,15 @@ class EditorEngineImpl(
 
     /**
      * selection 안 모든 paragraph 의 [ParagraphId] 수집 (start ~ end 사이 inclusive).
+     *
+     * [orderSelectionEndpoints] 가 `null` 이면(anchor / focus 미해상) 동일하게 `null` 을
+     * 전파한다 — 강등은 호출자([executeApplyParagraphFormat])가 수행한다.
      */
     private fun collectParagraphsInSelection(
         document: Document,
         selection: Selection
-    ): Set<ParagraphId> {
-        val (start, end) = orderSelectionEndpoints(document, selection)
+    ): Set<ParagraphId>? {
+        val (start, end) = orderSelectionEndpoints(document, selection) ?: return null
         if (start.paragraphId == end.paragraphId) return setOf(start.paragraphId)
 
         val ownerLookup = document.findOwningPermanentPage(start.paragraphId)
@@ -3584,6 +3779,12 @@ class EditorEngineImpl(
                 document = document,
                 anchor = selection.anchor,
                 tentativeFocus = newFocus
+            ) ?: return degradeCursorUnresolvable(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                unresolvedParagraphId = selection.anchor.paragraphId,
+                commandName = "ExtendSelection"
             )
             val clampedSelection = Selection(anchor = selection.anchor, focus = clampedFocus)
             return EditorResult(
@@ -3697,7 +3898,6 @@ class EditorEngineImpl(
         val previousParagraph = paragraphs[paragraphIndex - 1]
         val previousLength = previousParagraph.runs.sumOf { it.text.length }
         return Cursor(
-            pageId = cursor.pageId,
             paragraphId = previousParagraph.id,
             charOffset = previousLength
         )
@@ -3733,7 +3933,6 @@ class EditorEngineImpl(
 
         val nextParagraph = paragraphs[paragraphIndex + 1]
         return Cursor(
-            pageId = cursor.pageId,
             paragraphId = nextParagraph.id,
             charOffset = 0
         )
@@ -3759,7 +3958,6 @@ class EditorEngineImpl(
             ?: return null
         val firstParagraph = firstPermanentPage.flow.paragraphs.firstOrNull() ?: return null
         return Cursor(
-            pageId = firstPermanentPage.id,
             paragraphId = firstParagraph.id,
             charOffset = 0
         )
@@ -3776,51 +3974,10 @@ class EditorEngineImpl(
         val lastParagraph = lastPermanentPage.flow.paragraphs.lastOrNull() ?: return null
         val paragraphLength = lastParagraph.runs.sumOf { it.text.length }
         return Cursor(
-            pageId = lastPermanentPage.id,
             paragraphId = lastParagraph.id,
             charOffset = paragraphLength
         )
     }
-
-    /**
-     * spec §6.1 — reflow 후 cursor 의 [Cursor.pageId] 갱신.
-     *
-     * paragraphId 는 reflow 에서 보존 — 그대로 활용. paragraph 가 다른 Page (PermanentPage 또는
-     * 자식 EphemeralPage) 에 표시될 수 있으므로 [LayoutEngine.resolveCaretPosition] 의
-     * [CaretPosition.pageId] 결과로 갱신.
-     *
-     * paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) 호출자가 별도
-     * 정책으로 cursor 재배치 — 본 helper 는 [IllegalStateException] throw (fail-loud).
-     *
-     * 본 helper 의 호출처 (InsertParagraphBreak): paragraph split 후 새 [Paragraph]
-     * (rightPart) 의 owner PermanentPage 의 [PageId] 를 [LayoutEngine] 에 query 하여 cursor
-     * 의 pageId 를 갱신합니다. 분할된 paragraph 가 origin PermanentPage 의 paragraph chain
-     * 안에 그대로 남는 시나리오에서는 결과 PageId 가 cursor 의 pageId 와 동일해도 spec §6.1
-     * 의 일관 정합 (LayoutEngine 의 query 결과를 권위 응답으로 사용) 을 따릅니다.
-     */
-    private fun relocateCursor(document: Document, previousCursor: Cursor): Cursor {
-        val caretPosition = layoutEngine.resolveCaretPosition(
-            document = document,
-            paragraphId = previousCursor.paragraphId,
-            charOffset = previousCursor.charOffset
-        ) ?: error(
-            "Paragraph ${previousCursor.paragraphId.raw} removed from document; " +
-                "cursor relocation policy required (Editor Spec §6.1)"
-        )
-        return previousCursor.copy(pageId = caretPosition.pageId)
-    }
-
-    /**
-     * spec §6.1 — reflow 후 selection 의 anchor / focus 의 [Cursor.pageId] 갱신.
-     *
-     * [relocateCursor] 를 anchor / focus 양쪽에 적용한 새 [Selection] 반환.
-     */
-    @Suppress("unused")
-    private fun relocateSelection(document: Document, previousSelection: Selection): Selection =
-        Selection(
-            anchor = relocateCursor(document, previousSelection.anchor),
-            focus = relocateCursor(document, previousSelection.focus)
-        )
 
     /**
      * §6.3 정합 — selection 의 [focus] 를 [anchor] 의 owner PermanentPage 안 boundary 까지로 clamp.
@@ -3835,17 +3992,15 @@ class EditorEngineImpl(
      * - [tentativeFocus] 의 paragraph 가 anchor owner 의 paragraph 보다 *뒤* (다른 PermanentPage)
      *   인 경우 → anchor owner 의 마지막 paragraph 의 charOffset == paragraphLength.
      * - tentativeFocus owner 가 anchor owner 와 동일한 경우 → tentativeFocus 그대로 (clamp 무관).
+     * - [anchor] 의 paragraph 가 어느 PermanentPage 에도 해상되지 않으면 `null` — 강등은
+     *   호출자([executeExtendSelection])가 [degradeCursorUnresolvable] 로 수행한다.
      */
     private fun clampFocusToAnchorOwnerPermanentPage(
         document: Document,
         anchor: Cursor,
         tentativeFocus: Cursor
-    ): Cursor {
-        val anchorOwnerLookup = document.findOwningPermanentPage(anchor.paragraphId)
-            ?: error(
-                "Anchor paragraph ${anchor.paragraphId.raw} not mapped to any PermanentPage " +
-                    "(Editor Spec §6.3 clamp policy)"
-            )
+    ): Cursor? {
+        val anchorOwnerLookup = document.findOwningPermanentPage(anchor.paragraphId) ?: return null
         val anchorOwnerPermanentPage = anchorOwnerLookup.first
         val focusOwner = document.findOwningPermanentPage(tentativeFocus.paragraphId)?.first
         if (focusOwner != null && focusOwner.id == anchorOwnerPermanentPage.id) {
@@ -3866,7 +4021,6 @@ class EditorEngineImpl(
             // anchor owner 의 첫 paragraph 의 charOffset == 0.
             val firstParagraph = anchorOwnerPermanentPage.flow.paragraphs.first()
             Cursor(
-                pageId = anchorOwnerPermanentPage.id,
                 paragraphId = firstParagraph.id,
                 charOffset = 0
             )
@@ -3875,7 +4029,6 @@ class EditorEngineImpl(
             val lastParagraph = anchorOwnerPermanentPage.flow.paragraphs.last()
             val lastParagraphLength = lastParagraph.runs.sumOf { it.text.length }
             Cursor(
-                pageId = anchorOwnerPermanentPage.id,
                 paragraphId = lastParagraph.id,
                 charOffset = lastParagraphLength
             )

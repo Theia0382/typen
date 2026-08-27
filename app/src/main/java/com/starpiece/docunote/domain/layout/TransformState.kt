@@ -51,7 +51,6 @@ package com.starpiece.docunote.domain.layout
  * @property pivotX Last zoom pivot point X (screen coordinates)
  * @property pivotY Last zoom pivot point Y (screen coordinates)
  *
- * @see ViewportState
  * @see com.starpiece.docunote.domain.layout.PositionCalculator
  */
 data class TransformState(

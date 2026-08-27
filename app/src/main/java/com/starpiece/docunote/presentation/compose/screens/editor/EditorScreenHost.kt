@@ -195,7 +195,6 @@ private fun EditorContent(
                 ?: error("Document.pages.first() 가 PermanentPage 가 아님 (load 직후 invariant 위반)")
         val firstParagraph = firstPermanentPage.flow.paragraphs.first()
         val initialCursor = Cursor(
-            pageId = firstPermanentPage.id,
             paragraphId = firstParagraph.id,
             charOffset = 0
         )

@@ -180,7 +180,6 @@ class PdfRenderingStackFactory(
             screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f
             textMeasurement = textMeasurement,
             logger = logger,
-            layoutEngine = layoutEngine,
         )
 
         // 5 sub-renderer 인스턴스 (interface 정합)

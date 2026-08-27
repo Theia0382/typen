@@ -1,12 +1,10 @@
 package com.starpiece.docunote.domain.layout
 
-import com.starpiece.docunote.domain.layout.model.RectPx
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.Document
-import io.mockk.every
 import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
@@ -21,134 +19,19 @@ class PositionCalculatorTest : BaseTest() {
 
     private lateinit var document: Document
     private lateinit var calculator: PositionCalculatorImpl
-    private lateinit var viewportState: ViewportState
 
     @Before
     fun setup() {
         // Given: 기본 문서 및 Calculator 생성 ( — createSimpleDocument helper,  )
         document = createSimpleDocument("")
         val textMeasurement = createMockTextMeasurement()
-        //    (G-2 #3 정정) — layoutEngine 명시 + hitTestText null stub.
-        //
-        // PositionCalculatorImpl ctor 5번째 인자 `layoutEngine: LayoutEngine? = null` 가 default
-        // null 인 경우, hitTest Step 6 에서 OutOfBounds 반환 → NoParagraphFound 검증 실패.
-        //
-        // MockK relaxed nullable 동작 주의: `mockk<LayoutEngine>(relaxed = true)` 만으로는 nullable
-        // 반환 (TextHitResult?) 에 대해 빈 인스턴스 (paragraphId.raw="") 가 생성되어 NoRunFound 분기
-        // 진입. 본 정정은 `every { ... } returns null` 을 명시하여 의도된 NoParagraphFound 분기 보장.
-        //
-        // 외 PASS testcase 영역 (NaN/Infinite/EMU 검증) 은 `require()` exception 영역 — LayoutEngine
-        // 호출 영역 외 → 회귀 위험 0 ( 완화 path 정합).
-        val stubEngine = mockk<LayoutEngine>(relaxed = true)
-        every { stubEngine.hitTestText(any(), any(), any()) } returns null
 
         calculator = PositionCalculatorImpl(
             document = document,
             screenDensity = 2.0f,
             textMeasurement = textMeasurement,
-            logger = mockk(relaxed = true),
-            layoutEngine = stubEngine
+            logger = mockk(relaxed = true)
         )
-
-        // Given: 기본 Viewport 상태
-        viewportState = ViewportState(
-            viewport = RectPx(0f, 0f, 1920f, 1200f),
-            dpi = 320f
-        )
-    }
-
-    // ========================================================================
-    //  (P0): hitTest NaN/Infinite 검증 테스트
-    // ========================================================================
-
-    /**
-     *    (G-2 #3 정정) — `relaxed = true` 전환으로 환원.
-     *
-     * 빈 Document (`createSimpleDocument("")` — paragraph 1 + Run 1(text="")) 에 대해
-     * `hitTestText` 가 MockK relaxed default null 반환 → `PositionCalculatorImpl.hitTest`
-     * Step 7 (line 292~294) 분기로 `HitTestResult.NoParagraphFound` 반환.
-     */
-    @Test
-    fun `hitTest should accept valid screen coordinates`() {
-        // Given: 정상 좌표
-        val validCoords = listOf(
-            0f to 0f,
-            100f to 100f,
-            1920f to 1200f,
-            960f to 600f
-        )
-
-        // When & Then: 예외 없이 실행 (결과는 문서 내용에 따라 다름)
-        validCoords.forEach { (x, y) ->
-            val result = calculator.hitTest(x, y, viewportState)
-            // 빈 문서이므로 NoParagraphFound 예상
-            assertThat(result).isInstanceOf(HitTestResult.NoParagraphFound::class.java)
-        }
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `hitTest should reject NaN screenX`() {
-        // Given: NaN X 좌표
-        val nanX = Float.NaN
-        val validY = 100f
-
-        // When: hitTest 호출
-        calculator.hitTest(nanX, validY, viewportState)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `hitTest should reject NaN screenY`() {
-        // Given: NaN Y 좌표
-        val validX = 100f
-        val nanY = Float.NaN
-
-        // When: hitTest 호출
-        calculator.hitTest(validX, nanY, viewportState)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `hitTest should reject infinite screenX`() {
-        // Given: Infinite X 좌표
-        val infiniteX = Float.POSITIVE_INFINITY
-        val validY = 100f
-
-        // When: hitTest 호출
-        calculator.hitTest(infiniteX, validY, viewportState)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `hitTest should reject infinite screenY`() {
-        // Given: Infinite Y 좌표
-        val validX = 100f
-        val infiniteY = Float.NEGATIVE_INFINITY
-
-        // When: hitTest 호출
-        calculator.hitTest(validX, infiniteY, viewportState)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test
-    fun `hitTest exception message should include coordinate name and value`() {
-        // Given: NaN X 좌표
-        val nanX = Float.NaN
-        val validY = 100f
-
-        // When: hitTest 호출 및 예외 캡처
-        try {
-            calculator.hitTest(nanX, validY, viewportState)
-            org.junit.Assert.fail("Expected IllegalArgumentException")
-        } catch (e: IllegalArgumentException) {
-            // Then: 예외 메시지에 "screenX", "NaN" 포함
-            assertThat(e.message).contains("screenX")
-            assertThat(e.message).contains("NaN")
-        }
     }
 
     // ========================================================================

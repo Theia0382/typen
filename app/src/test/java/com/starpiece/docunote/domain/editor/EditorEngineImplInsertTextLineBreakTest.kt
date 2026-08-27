@@ -51,8 +51,7 @@ class EditorEngineImplInsertTextLineBreakTest {
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
         engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
-        // executeInsertParagraphBreak 의 relocateCursor 가 LayoutEngine.resolveCaretPosition 을
-        // 호출하므로 권위 응답 사전 설정 (stub 의 단순 echo 동작 보장).
+        // 다른 명령 경로가 참조할 수 있는 stub 의 단순 echo 응답 기본값.
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = com.starpiece.docunote.domain.document.model.PageId.generate(),
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),

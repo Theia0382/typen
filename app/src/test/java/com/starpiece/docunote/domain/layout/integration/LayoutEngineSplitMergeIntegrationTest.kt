@@ -135,7 +135,7 @@ class LayoutEngineSplitMergeIntegrationTest {
             document = splitResultDocument,
             ephemeralPageId = actualChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 후 — actualChildId 가 PermanentPage 로 격상됨
         val promotedPage = promotedDocument.pages.first { it.id == actualChildId }

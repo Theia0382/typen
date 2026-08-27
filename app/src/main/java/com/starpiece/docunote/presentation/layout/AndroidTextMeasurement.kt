@@ -27,7 +27,7 @@ import kotlin.math.abs
  * val dpi = DpiConstants.densityToDpi(screenDensity)
  * val paintPool = PaintPool(dpi)
  * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
- * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+ * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
  * ```
  *
  * @property paintPool Paint 객체 풀

@@ -169,14 +169,17 @@ class ImageViewModel(
     // ==================== 이미지 삽입 (생성, 고유) ====================
 
     /**
-     * SAF Content URI 에서 이미지를 로딩하여 [targetPageId] Page.overlays 에 삽입.
+     * SAF Content URI 에서 이미지를 로딩하여 커서 표시 페이지(dispatch 시점 도메인 해상)에 삽입.
      *
      * 비동기 처리 흐름:
      * 1. insertMode = INSERTING.
      * 2. Content URI → InputStream → BitmapFactory inJustDecodeBounds (픽셀 크기 추출).
      * 3. referenceKey 발급 (`media/img-{uuid}.{ext}` — `.dnote` §6.6.4 규칙).
      * 4. ImageEngine.buildImage(referenceKey, mimeType, widthPixels, heightPixels, dpi).
-     * 5. EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.
+     * 5. `EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element)`
+     *    dispatch — 삽입 대상 페이지는 ViewModel 이 아니라 dispatch 시점 도메인이 커서 표시
+     *    권위(`LayoutEngine.resolveCaretPosition`)로 해상한다. Page.overlays 추가 + 격상
+     *    atomic transaction.
      * 6. insertMode = IDLE.
      *
      * # 실제 media/ 파트 저장 영역 외
@@ -184,12 +187,11 @@ class ImageViewModel(
      * referenceKey 발급 + ImageElement 정합을 보장합니다.
      *
      * @param contentUri SAF 에서 반환된 Content URI.
-     * @param targetPageId 이미지가 추가될 [Page.id].
      * @param onComplete 삽입 완료 시 호출되는 콜백 — 성공 여부([Boolean])를 전달한다. 호출자는
      *   이 값으로 성공 / 실패 문면을 분기해야 한다 (실패 시 "Image inserted" 로그를 남기지
      *   않기 위함).
      */
-    fun insertImage(contentUri: Uri, targetPageId: PageId, onComplete: (success: Boolean) -> Unit = {}) {
+    fun insertImage(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {}) {
         if (_insertMode.value != ImageInsertMode.IDLE) {
             Log.w(TAG, "insertImage() ignored: insertMode=${_insertMode.value}")
             return
@@ -224,13 +226,18 @@ class ImageViewModel(
                         dpi = dpi
                     )
 
-                    editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+                    editorViewModel.dispatch(
+                        EditorCommand.AddOverlay(
+                            EditorCommand.AddOverlay.Target.CaretDisplayPage,
+                            element
+                        )
+                    )
                     success = true
 
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
-                            "insertImage: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
+                            "insertImage: dispatched AddOverlay(target=caret-display, " +
                                 "elementId=${element.id.raw}, referenceKey=$referenceKey, " +
                                 "mime=$mimeType, size=${width}x${height}, " +
                                 "bytes=${bytes.size}B sinked)"

@@ -118,7 +118,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         val paragraph0Id: ParagraphId,
         val initialChildCount: Int
     ) {
-        fun cursorAt(offset: Int) = Cursor(pageId = parentId, paragraphId = paragraph0Id, charOffset = offset)
+        fun cursorAt(offset: Int) = Cursor(paragraphId = paragraph0Id, charOffset = offset)
     }
 
     /**
@@ -329,7 +329,6 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         recordedPages.clear()
 
         val cursor = Cursor(
-            pageId = parent.id,
             paragraphId = parent.flow.paragraphs.first().id,
             charOffset = 0
         )

@@ -80,7 +80,7 @@ data class CurrentPageSettings(
  * [combine]).
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
- * 2. [cursor] — 현재 [Cursor] (PageId / paragraphId / charOffset 3-tuple)
+ * 2. [cursor] — 현재 [Cursor] (paragraphId / charOffset 2-tuple)
  * 3. [selection] — 현재 [Selection] (anchor / focus 2 cursor)
  * 4. [documentVersion] — Document 인스턴스 변경 카운터
  * 5. [lastOutcome] — 직전 dispatch 의 [ExecutionOutcome] (사용자 피드백 / 토스트 / 로깅)
@@ -187,7 +187,6 @@ class EditorViewModel(
  ?: error("Document.createEmpty() invariant 위반 — pages.first() 가 PermanentPage 가 아님")
  val firstParagraph = firstPermanentPage.flow.paragraphs.first()
  Cursor(
- pageId = firstPermanentPage.id,
  paragraphId = firstParagraph.id,
  charOffset = 0
  )
@@ -213,7 +212,7 @@ class EditorViewModel(
  /**
  * 현재 [Cursor] — caret rendering / IME composing buffer 위치 결정 source.
  *
- * (PageId / paragraphId / charOffset) 3-tuple. [EditorCommand.MoveCursor] /
+ * (paragraphId / charOffset) 2-tuple. [EditorCommand.MoveCursor] /
  * [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] / [EditorCommand.InsertParagraphBreak]
  * 등의 dispatch 결과로 갱신됩니다.
  */
@@ -453,8 +452,8 @@ class EditorViewModel(
  // ========================================
 
  /**
- * 커서 소유 [PermanentPage] 해상 — 입력은 [Cursor.paragraphId] 뿐이다 (`cursor.pageId` 는
- * 조회 키로 쓰지 않는다, ADR-0031).
+ * 커서 소유 [PermanentPage] 해상 — 입력은 [Cursor.paragraphId] 뿐이다 (`Cursor` 는 페이지
+ * 정체를 보유하지 않으므로 소유 페이지는 항상 이 소비 시점 산출로만 얻는다, ADR-0031).
  *
  * [findOwningPermanentPage] 로의 1-hop 위임 — owner 해상 알고리즘 자체는 도메인 SSoT.
  */

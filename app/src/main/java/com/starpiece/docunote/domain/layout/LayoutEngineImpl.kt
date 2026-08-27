@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
@@ -1662,7 +1663,9 @@ class LayoutEngineImpl(
      * @param newOverlay 격상 트리거가 된 새 overlay element. non-null 이면 격상 후 새
      *                   PermanentPage 의 `overlays` 에 포함된다. null 이면 overlay 없이 순수
      *                   구조 격상만 수행 — promoted PermanentPage 의 overlays 는 빈 채로 남는다.
-     * @return 격상 + cascading reflow 후의 새 Document (immutable copy-on-write).
+     * @return 격상 + cascading reflow 후의 새 Document (immutable copy-on-write) + 시작 경계
+     *         걸침 문단의 split 매핑 ([PromotionResult]) — 호출자(Editor)가 cursor / selection
+     *         재매핑에 소비한다.
      * @throws PromotionFailureException atomic transaction 실패 시 (Pre-condition / staged build /
      *                                   검증 위반 — cause exception 첨부).
      */
@@ -1671,7 +1674,7 @@ class LayoutEngineImpl(
         document: Document,
         ephemeralPageId: PageId,
         newOverlay: PageElement?
-    ): Document {
+    ): PromotionResult {
         // === Pre-condition 검증 (PromotionFailureException throw) ===
         val ephemeralPage = document.pages.firstOrNull { it.id == ephemeralPageId }
             ?: throw PromotionFailureException(
@@ -1710,6 +1713,12 @@ class LayoutEngineImpl(
             )
         }
 
+        // Step 1 의 splitMappings 는 반환 표면(PromotionResult)에 실어야 하지만 try 블록
+        // 로컬(splitInfo)이라 블록 밖에서 직접 참조할 수 없다 — 성공 경로에서만 채워지는
+        // lateinit var 로 스코프를 넘긴다 (실패 경로는 예외로 함수를 즉시 이탈하므로 미초기화
+        // 상태로 읽히지 않는다).
+        lateinit var promotionSplitInfo: ParagraphSplitInfo
+
         // === Step 1 ~ 5: staged Document 빌드 (try-catch 자동 폐기) ===
         val stagedDocument: Document = try {
             // Step 1: char range 추출 + paragraph split (helper 호출) — 추출 범위는
@@ -1727,6 +1736,7 @@ class LayoutEngineImpl(
             )
             val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
                 extractCharRangeWithParagraphSplit(parentPermanent.flow.paragraphs, widenedFlowRange)
+            promotionSplitInfo = splitInfo
 
             // Step 2: 자식 EphemeralPage 식별 — 격상 대상 직후 형제(followingChildren) 전량이
             //   promoted 기준 flowRange 로 번역되어 promoted 로 동반 이관된다
@@ -1887,9 +1897,13 @@ class LayoutEngineImpl(
         //
         // PageId 승계 (I-FP3) 로 promotedPermanent.id == ephemeralPage.id — try block 의
         // local 변수 promotedPermanent 가 scope 밖이므로 외부 ephemeralPage.id 직접 사용.
-        return applyTextFlowChange(
+        val finalDocument = applyTextFlowChange(
             document = stagedDocument,
             changedPermanentPageIds = setOf(ephemeralPage.id)
+        )
+        return PromotionResult(
+            document = finalDocument,
+            splitMappings = promotionSplitInfo.splitMappings
         )
     }
 
@@ -5456,10 +5470,11 @@ class LayoutEngineImpl(
  *
  * # 책임
  *
- * 본 data class 는 **단위 테스트의 검증 보조용** 으로만 사용된다. promote 본문은 본 data class
- * 를 활용하지 않으며, promote 는 `Document` 만 반환하고 cursor 재매핑은 호출자 (Editor) 가
- * Document 검색만으로 수행한다. 본 data class 는 helper 의 split 동작 자체 (RunId 보존,
- * surrogate pair 안전 보정 등) 를 단위 테스트에서 직접 검증하기 위한 *부수 정보 통로* 다.
+ * splitMappings 는 [PromotionResult] 반환 표면으로
+ * 노출되며 Editor 가 cursor / selection 재매핑에 소비한다. 본 data class 자체는 internal 로
+ * 유지된다 (외부 계약은 [PromotionResult] 가
+ * 소유) — helper 의 split 동작 자체 (RunId 보존, surrogate pair 안전 보정 등) 를 단위
+ * 테스트에서 직접 검증하기 위한 *부수 정보 통로* 로도 겸용된다.
  *
  * # 필드
  *
@@ -5473,10 +5488,12 @@ class LayoutEngineImpl(
  *
  * # 노출 정책
  *
- * 본 data class 는 promote 시그니처에 노출되지 않으며, `LayoutEngineImpl` 의 internal helper
- * 시그니처 (`extractCharRangeWithParagraphSplit`) 의 Triple 셋째 슬롯에만 등장한다 (promote 는
- * `Document` 만 반환). 본 컨테이너는 value-typed leaf 로 `data class` 를 채택한다
- * (`equals` / `hashCode` 자동 — invariant 강도 약한 단순 메타정보).
+ * 본 data class 자체는 promote 시그니처에 노출되지 않는다 (`LayoutEngineImpl` 의 internal
+ * helper 시그니처 `extractCharRangeWithParagraphSplit` 의 Triple 셋째 슬롯에만 등장). 단
+ * `splitMappings` 필드 값은 promote 가 [PromotionResult] 로 복사해 외부 계약으로 노출한다 —
+ * data class 컨테이너와 필드 값의 노출
+ * 범위가 다르다. 본 컨테이너는 value-typed leaf 로 `data class` 를 채택한다 (`equals` /
+ * `hashCode` 자동 — invariant 강도 약한 단순 메타정보).
  *
  * # Domain Layer 순수성
  *

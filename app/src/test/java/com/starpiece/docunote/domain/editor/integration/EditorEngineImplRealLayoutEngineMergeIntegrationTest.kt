@@ -78,7 +78,6 @@ class EditorEngineImplRealLayoutEngineMergeIntegrationTest {
         val anchorPermanentPage =
             testCase.document.pages.first { it.id == testCase.anchorPermanentPageId } as PermanentPage
         val cursor = Cursor(
-            pageId = anchorPermanentPage.id,
             paragraphId = anchorPermanentPage.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -148,7 +147,6 @@ class EditorEngineImplRealLayoutEngineMergeIntegrationTest {
         assertThat(canonicalFlowRangesByPageId).isNotEmpty()
 
         val cursor = Cursor(
-            pageId = canonicalAnchor.id,
             paragraphId = canonicalAnchor.flow.paragraphs.first().id,
             charOffset = 0
         )

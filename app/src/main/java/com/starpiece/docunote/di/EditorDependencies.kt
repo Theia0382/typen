@@ -50,7 +50,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * @property paintPool Paint 객체 풀 (DPI 기반)
  * @property textMeasurement 텍스트 측정기
  * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현)
- * @property positionCalculator 좌표 변환 및 HitTest
+ * @property positionCalculator 좌표 변환
  * @property layoutEngine 레이아웃 계산기
  * @property shapeEngine 도형 CRUD 엔진
  * @property imageEngine 이미지 CRUD 엔진

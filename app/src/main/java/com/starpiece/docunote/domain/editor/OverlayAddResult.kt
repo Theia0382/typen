@@ -13,7 +13,9 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
  *
  * **invariant**:
  * - I-FP3 (격상 시 PageId 승계): [PromotedAndAdded] 는 EphemeralPage 의 PageId 를 그대로 보유
- *   한 PermanentPage 가 생성되며, cursor.pageId 등 외부 참조의 재매핑이 불필요합니다.
+ *   한 PermanentPage 가 생성됩니다. cursor / selection 의 `paragraphId` 는 이 승계와 별개로,
+ *   격상 대상의 시작 경계가 paragraph 를 split 했다면 `PromotionResult.splitMappings` 로
+ *   재매핑되어야 유효합니다 ([EditorEngineImpl] 의 `remapCursorAfterPromotion` 이 수행).
  *
  * @see EditorCommand.AddOverlay
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §5</a>
@@ -32,8 +34,10 @@ sealed interface OverlayAddResult {
     /**
      * EphemeralPage 가 PermanentPage 로 격상 + overlay 추가됨 — atomic transaction 성공.
      *
-     * PageId 는 격상 전 EphemeralPage 의 ID 가 그대로 승계됩니다 (I-FP3). cursor / selection
-     * 등 [PageId] 참조는 재매핑 불필요 (paragraph 인스턴스 동일성도 보존).
+     * PageId 는 격상 전 EphemeralPage 의 ID 가 그대로 승계됩니다 (I-FP3). paragraph 인스턴스는
+     * 시작 경계에서 split 되지 않은 경우에만 동일성이 보존되며, split 된 경우 cursor /
+     * selection 의 paragraphId 는 `PromotionResult.splitMappings` 로 재매핑됩니다 (I-FP3 는
+     * PageId 승계로 한정 — paragraph 인스턴스 보존을 함의하지 않음).
      *
      * @property promotedPageId 격상된 PermanentPage 의 [PageId] (= 원래 EphemeralPage 의
      *                          PageId).

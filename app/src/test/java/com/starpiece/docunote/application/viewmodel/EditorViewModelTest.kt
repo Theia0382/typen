@@ -117,7 +117,6 @@ class EditorViewModelTest {
  val firstPage = initialDocument.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
  initialCursor = Cursor(
- pageId = firstPage.id,
  paragraphId = firstParagraph.id,
  charOffset = 0
  )
@@ -403,7 +402,7 @@ class EditorViewModelTest {
  val newCursor = run {
  val firstPage = newDocument.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
- Cursor(firstPage.id, firstParagraph.id, 0)
+ Cursor(firstParagraph.id, 0)
  }
  val newSelection = Selection.collapsed(newCursor)
 
@@ -434,7 +433,7 @@ class EditorViewModelTest {
  val diskCursor = run {
  val firstPage = diskDocument.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
- Cursor(firstPage.id, firstParagraph.id, 0)
+ Cursor(firstParagraph.id, 0)
  }
  val diskSelection = Selection.collapsed(diskCursor)
 
@@ -467,7 +466,7 @@ class EditorViewModelTest {
  val cursorA = run {
  val firstPage = docA.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
- Cursor(firstPage.id, firstParagraph.id, 0)
+ Cursor(firstParagraph.id, 0)
  }
  val selectionA = Selection.collapsed(cursorA)
  assertTrue(viewModel.installDocument("source-A", docA, cursorA, selectionA))
@@ -477,7 +476,7 @@ class EditorViewModelTest {
  val cursorB = run {
  val firstPage = docB.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
- Cursor(firstPage.id, firstParagraph.id, 0)
+ Cursor(firstParagraph.id, 0)
  }
  val selectionB = Selection.collapsed(cursorB)
  val installedB = viewModel.installDocument("source-B", docB, cursorB, selectionB)
@@ -505,7 +504,7 @@ class EditorViewModelTest {
  val loadedCursor = run {
  val firstPage = loadedDocument.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
- Cursor(firstPage.id, firstParagraph.id, 0)
+ Cursor(firstParagraph.id, 0)
  }
  val loadedSelection = Selection.collapsed(loadedCursor)
 
@@ -831,7 +830,7 @@ class EditorViewModelTest {
  val newCursor = run {
  val firstPage = newDocument.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
- Cursor(firstPage.id, firstParagraph.id, 0)
+ Cursor(firstParagraph.id, 0)
  }
  viewModel.setDocument(newDocument, newCursor, Selection.collapsed(newCursor))
 
@@ -1172,7 +1171,7 @@ class EditorViewModelTest {
  val newCursor = run {
  val firstPage = newDocument.pages.first() as PermanentPage
  val firstParagraph = firstPage.flow.paragraphs.first()
- Cursor(firstPage.id, firstParagraph.id, 0)
+ Cursor(firstParagraph.id, 0)
  }
 
  viewModel.setDocument(newDocument, newCursor, Selection.collapsed(newCursor))
@@ -1342,7 +1341,6 @@ class EditorViewModelTest {
  logger = loggerMock
  )
  val resultCursor = Cursor(
- pageId = pagePromoted.id,
  paragraphId = pagePromoted.flow.paragraphs.first().id,
  charOffset = 0
  )
@@ -1525,7 +1523,7 @@ class EditorViewModelTest {
  initialDocument = previousDocument,
  logger = loggerMock
  )
- val resultCursor = Cursor(pageA.id, pageA.flow.paragraphs.first().id, 0)
+ val resultCursor = Cursor(pageA.flow.paragraphs.first().id, 0)
  val command = EditorCommand.DeletePage
  every {
  editorEngine.execute(any(), any(), any(), command)
@@ -1608,7 +1606,7 @@ class EditorViewModelTest {
  initialDocument = previousDocument,
  logger = loggerMock
  )
- val resultCursor = Cursor(pageA.id, pageA.flow.paragraphs.first().id, 0)
+ val resultCursor = Cursor(pageA.flow.paragraphs.first().id, 0)
  val command = EditorCommand.MergeAdjacentPages(pageA.id, pageB.id)
  every {
  editorEngine.execute(any(), any(), any(), command)
@@ -1648,7 +1646,7 @@ class EditorViewModelTest {
  logger = loggerMock
  )
  val command = EditorCommand.MoveCursor(
- target = CursorTarget.Coordinate(pageId = initialCursor.pageId, pointPageLocal = PointEMU(0L, 0L))
+ target = CursorTarget.Coordinate(pageId = PageId.generate(), pointPageLocal = PointEMU(0L, 0L))
  )
  every {
  editorEngine.execute(any(), any(), any(), command)
@@ -1726,7 +1724,6 @@ class EditorViewModelTest {
  val pageB = buildPermanentPage("B")
  val multiPageDoc = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
  val newCursor = Cursor(
- pageId = pageA.id,
  paragraphId = pageA.flow.paragraphs.first().id,
  charOffset = 0
  )
@@ -1763,7 +1760,6 @@ class EditorViewModelTest {
  metadata = null
  )
  val emptyPageCursor = Cursor(
- pageId = emptyPage.id,
  paragraphId = emptyPage.flow.paragraphs.first().id,
  charOffset = 0
  )
@@ -1778,7 +1774,6 @@ class EditorViewModelTest {
 
  // 표시 페이지 = 텍스트 보유 PermanentPage → false (확인 다이얼로그 경유).
  val textPageCursor = Cursor(
- pageId = textPage.id,
  paragraphId = textPage.flow.paragraphs.first().id,
  charOffset = 0
  )

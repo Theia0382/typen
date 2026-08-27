@@ -31,7 +31,6 @@ object CoordinateSystem {
     // - PageSizePreset.kt — 표준 용지 EMU 산출 (KDoc 산출 공식)
     // - mm 단위 표시 변환 — Presentation LayoutTab.kt 가 파일 범위 private val 로 위임 참조
     // - ImageEngineImpl.kt — EMU_PER_INCH 위임
-    // - ViewportState.dummy() — EMU_PER_INCH 산출 KDoc
     // - AndroidTextMeasurement(dpi) — pixel→EMU 변환 시 DPI 사용
     // ─────────────────────────────────────────────────────────────────────
 

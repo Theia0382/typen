@@ -141,8 +141,8 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         val document = createSimpleDocument("caret host paragraph")
         val page = document.pages.first() as PermanentPage
         val paragraph = page.flow.paragraphs.first()
-        val cursorA = Cursor(pageId = page.id, paragraphId = paragraph.id, charOffset = 0)
-        val cursorB = Cursor(pageId = page.id, paragraphId = paragraph.id, charOffset = 1)
+        val cursorA = Cursor(paragraphId = paragraph.id, charOffset = 0)
+        val cursorB = Cursor(paragraphId = paragraph.id, charOffset = 1)
 
         val caretPosition = CaretPosition(
             pageId = page.id,

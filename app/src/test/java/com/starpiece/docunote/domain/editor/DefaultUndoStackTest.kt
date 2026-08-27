@@ -60,7 +60,6 @@ class DefaultUndoStackTest {
     private fun makeSnapshot(text: String): DocumentSnapshot {
         val scenario = EditorEngineFixtures.singleParagraphDocument(text)
         val cursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )

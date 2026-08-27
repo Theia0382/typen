@@ -169,7 +169,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             document = laidOut,
             ephemeralPageId = firstChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
         return promoted to parentPageId
     }
 

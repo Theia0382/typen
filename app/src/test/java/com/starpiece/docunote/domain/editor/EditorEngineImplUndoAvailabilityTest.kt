@@ -193,7 +193,7 @@ class EditorEngineImplUndoAvailabilityTest {
             cursor = r1.cursor,
             selection = r1.selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newStrokeOverlay(elementId = addedStrokeId)
             )
         )
@@ -291,7 +291,7 @@ class EditorEngineImplUndoAvailabilityTest {
             pages = listOf(page),
             metadata = null
         )
-        val cursor = Cursor(pageId = pageId, paragraphId = paragraphId, charOffset = 5)
+        val cursor = Cursor(paragraphId = paragraphId, charOffset = 5)
         return UndoScenario(document, cursor, Selection.collapsed(cursor))
     }
 

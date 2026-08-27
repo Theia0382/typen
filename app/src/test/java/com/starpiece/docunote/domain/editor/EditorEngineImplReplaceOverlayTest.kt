@@ -448,7 +448,6 @@ class EditorEngineImplReplaceOverlayTest {
             metadata = null
         )
         val cursor = Cursor(
-            pageId = permanentPageId,
             paragraphId = paragraphId,
             charOffset = 2
         )

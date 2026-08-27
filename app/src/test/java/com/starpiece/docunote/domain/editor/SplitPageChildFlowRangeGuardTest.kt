@@ -110,7 +110,7 @@ class SplitPageChildFlowRangeGuardTest {
         assertWithMessage("전제 — P1 끝(charOffset=2) 은 straddle 로 자식 페이지에 표시돼야 한다")
             .that(resolvedPageId).isNotEqualTo(parent.id)
 
-        val cursor = Cursor(pageId = resolvedPageId!!, paragraphId = p1.id, charOffset = 2)
+        val cursor = Cursor(paragraphId = p1.id, charOffset = 2)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(

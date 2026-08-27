@@ -45,7 +45,6 @@ class EditorEngineImplRollbackTest {
         val snapshotScenario = EditorEngineFixtures.singleParagraphDocument("snapshot text")
 
         val snapshotCursor = Cursor(
-            pageId = snapshotScenario.permanentPageIds[0],
             paragraphId = snapshotScenario.paragraphIds[0],
             charOffset = 0
         )
@@ -57,7 +56,6 @@ class EditorEngineImplRollbackTest {
         )
 
         val currentCursor = Cursor(
-            pageId = currentScenario.permanentPageIds[0],
             paragraphId = currentScenario.paragraphIds[0],
             charOffset = 5
         )
@@ -78,7 +76,6 @@ class EditorEngineImplRollbackTest {
     fun `RollbackToSnapshot should restore cursor from snapshot`() {
         val scenario = EditorEngineFixtures.singleParagraphDocument("hello world")
         val snapshotCursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 3
         )
@@ -90,7 +87,6 @@ class EditorEngineImplRollbackTest {
 
         // 현재 cursor 는 snapshot 과 다른 위치.
         val currentCursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 8
         )
@@ -109,12 +105,10 @@ class EditorEngineImplRollbackTest {
     fun `RollbackToSnapshot should restore selection from snapshot`() {
         val scenario = EditorEngineFixtures.singleParagraphDocument("hello world")
         val snapshotAnchor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 1
         )
         val snapshotFocus = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 5
         )
@@ -127,7 +121,6 @@ class EditorEngineImplRollbackTest {
 
         // 현재 selection 은 collapsed 상태 (snapshot 과 다름).
         val currentCursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -148,7 +141,6 @@ class EditorEngineImplRollbackTest {
     fun `RollbackToSnapshot should call layoutDocument exactly once for full recalculation`() {
         val scenario = EditorEngineFixtures.singleParagraphDocument("text")
         val cursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -175,7 +167,6 @@ class EditorEngineImplRollbackTest {
     fun `RollbackToSnapshot should not call applyTextFlowChange (incremental cascading)`() {
         val scenario = EditorEngineFixtures.singleParagraphDocument("text")
         val cursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -202,7 +193,6 @@ class EditorEngineImplRollbackTest {
     fun `RollbackToSnapshot should return Success outcome`() {
         val scenario = EditorEngineFixtures.singleParagraphDocument("text")
         val cursor = Cursor(
-            pageId = scenario.permanentPageIds[0],
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -232,7 +222,6 @@ class EditorEngineImplRollbackTest {
         val snapshotScenario = EditorEngineFixtures.singleParagraphDocument("snapshot only")
 
         val snapshotCursor = Cursor(
-            pageId = snapshotScenario.permanentPageIds[0],
             paragraphId = snapshotScenario.paragraphIds[0],
             charOffset = 0
         )
@@ -243,7 +232,6 @@ class EditorEngineImplRollbackTest {
         )
 
         val currentCursor = Cursor(
-            pageId = currentScenario.permanentPageIds[0],
             paragraphId = currentScenario.paragraphIds[1],
             charOffset = 2
         )

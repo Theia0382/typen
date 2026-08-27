@@ -117,7 +117,7 @@ class SplitPageBoundaryOverlayGuardTest {
             fixture.document, fixture.parentPageId, listOf(o1, o2, o3)
         )
 
-        val cursor = Cursor(pageId = fixture.parentPageId, paragraphId = fixture.p2Id, charOffset = 0)
+        val cursor = Cursor(paragraphId = fixture.p2Id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -186,7 +186,7 @@ class SplitPageBoundaryOverlayGuardTest {
         )
 
         // P1 끝(charOffset==length==2) — 문단 끝 분기(:2482). splitParaIndex 는 B-1 과 동일(2).
-        val cursor = Cursor(pageId = fixture.parentPageId, paragraphId = fixture.p1Id, charOffset = 2)
+        val cursor = Cursor(paragraphId = fixture.p1Id, charOffset = 2)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -252,7 +252,7 @@ class SplitPageBoundaryOverlayGuardTest {
         )
 
         // P1 mid (charOffset=1, "P1".length==2) — 캐럿 line top(=50,000) 이 분할선.
-        val cursor = Cursor(pageId = fixture.parentPageId, paragraphId = fixture.p1Id, charOffset = 1)
+        val cursor = Cursor(paragraphId = fixture.p1Id, charOffset = 1)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -310,7 +310,7 @@ class SplitPageBoundaryOverlayGuardTest {
         assertWithMessage("전제 — 8번째 문단 텍스트는 \"P8\" 여야 한다")
             .that(p8.runs.joinToString("") { it.text }).isEqualTo("P8")
 
-        val cursor = Cursor(pageId = parent.ephemeralPageIds[0], paragraphId = p8.id, charOffset = 2)
+        val cursor = Cursor(paragraphId = p8.id, charOffset = 2)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -387,7 +387,7 @@ class SplitPageBoundaryOverlayGuardTest {
         )
         val documentWithOverlays = LayoutEngineV2Fixtures.withOverlays(overflowed, fixture.parentPageId, listOf(o1, o2))
 
-        val cursor = Cursor(pageId = resolvedPageId!!, paragraphId = fixture.p1Id, charOffset = 2)
+        val cursor = Cursor(paragraphId = fixture.p1Id, charOffset = 2)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -443,7 +443,7 @@ class SplitPageBoundaryOverlayGuardTest {
         assertWithMessage("전제 — 4번째 문단 텍스트는 \"P4\" 여야 한다")
             .that(p4.runs.joinToString("") { it.text }).isEqualTo("P4")
 
-        val cursor = Cursor(pageId = parentPageId, paragraphId = p4.id, charOffset = 2)
+        val cursor = Cursor(paragraphId = p4.id, charOffset = 2)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -504,7 +504,7 @@ class SplitPageBoundaryOverlayGuardTest {
         assertWithMessage("전제 — 자식 부재로 (P1,len=2) 질의는 null 이어야 한다(방침 ⓒ 폴백 유발)")
             .that(resolvedAtEnd).isNull()
 
-        val cursor = Cursor(pageId = fixture.parentPageId, paragraphId = fixture.p1Id, charOffset = 2)
+        val cursor = Cursor(paragraphId = fixture.p1Id, charOffset = 2)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(
@@ -562,7 +562,7 @@ class SplitPageBoundaryOverlayGuardTest {
         val documentWithOverlays = LayoutEngineV2Fixtures.withOverlays(document, page.id, listOf(overlay))
 
         // P1 시작 (charOffset==0) — anchor-origin 경계 분할. splitParaIndex=1.
-        val cursor = Cursor(pageId = page.id, paragraphId = p1.id, charOffset = 0)
+        val cursor = Cursor(paragraphId = p1.id, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
         val result = editorEngine.execute(

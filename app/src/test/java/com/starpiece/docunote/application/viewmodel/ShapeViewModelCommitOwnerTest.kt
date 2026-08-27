@@ -100,7 +100,7 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
         shapeViewModel.commitShape()
 
         verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
-        assertEquals(ownerPageId, captured.captured.pageId)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(ownerPageId), captured.captured.target)
         assertEquals(builtElement, captured.captured.element)
     }
 
@@ -130,8 +130,8 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
         shapeViewModel.commitShape()
 
         assertEquals(2, captured.size)
-        assertEquals(firstOwner, captured[0].pageId)
-        assertEquals(secondOwner, captured[1].pageId)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(firstOwner), captured[0].target)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(secondOwner), captured[1].target)
     }
 
     /**

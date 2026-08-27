@@ -289,7 +289,7 @@ class LayoutEngineImplEphemeralIdStabilityTest {
             document = overflowed,
             ephemeralPageId = targetChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
         val updatedParent = promoted.pages.first { it.id == pageId } as PermanentPage
         val promotedPermanent = promoted.pages.first { it.id == targetChildId } as PermanentPage
 

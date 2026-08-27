@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
@@ -194,8 +195,9 @@ interface LayoutEngine {
     //      KDoc "라인 아래 clamp" 참조).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
     //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
-    //    - **non-null Document return → `error()` throw** : `promote` / `split` / `merge` (mutation
-    //      operation 의 silent no-op 회피 — caller 가 "atomic transaction 성공" 으로 오인 차단).
+    //    - **non-null Document / PromotionResult return → `error()` throw** : `promote`
+    //      (PromotionResult 반환) / `split` / `merge` (Document 반환) — mutation operation 의
+    //      silent no-op 회피 (caller 가 "atomic transaction 성공" 으로 오인 차단).
     //
     // 3. 본 default body 정책으로 인해 어떤 호출 site 도 NotImplementedError 를 throw 하지
     //    않으며, tap → cursor placement chain 의 진입 조건을 보장합니다.
@@ -220,7 +222,7 @@ interface LayoutEngine {
         document: Document,
         ephemeralPageId: PageId,
         newOverlay: PageElement?
-    ): Document = error(
+    ): PromotionResult = error(
         "LayoutEngine.promote default body invoked — LayoutEngineImpl override required " +
             "(mutation no-op 회피)."
     )

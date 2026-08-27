@@ -143,14 +143,13 @@ internal object CoordinateValidator {
      * @see requireValidEMU
      * @see requireValidDPI
      *
+     * 현재 프로덕션 호출자 없음 (향후 입력 경로 진입점용 계약).
+     *
      * **사용 예**:
      * ```kotlin
-     * fun hitTest(screenX: Float, screenY: Float, viewportState: ViewportState): HitTestResult {
-     *     CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
-     *     CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
-     *     // 이제 screenX, screenY는 유효함이 보장됨
-     *     // ...
-     * }
+     * CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
+     * CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
+     * // 이제 screenX, screenY는 유효함이 보장됨
      * ```
      */
     inline fun requireValidPixelCoordinate(value: Float, name: String) {

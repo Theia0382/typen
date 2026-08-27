@@ -24,7 +24,7 @@ import org.junit.Test
  * - §4.2 DeleteBackward (WithinParagraph / MergeWithPreviousParagraph / **NoOp — AC3 핵심**)
  * - §4.2 DeleteForward (paragraph 중간 / 끝 단일 page / 마지막 paragraph 마지막 char)
  * - §4.4 ApplyTextFormat (selection 범위 Run 분할 + format 적용 + cross-PermanentPage 거부)
- * - §4.5 ApplyParagraphFormat (paragraph 단위 format 단일 교체)
+ * - §4.5 ApplyParagraphFormat (paragraph 단위 format 단일 교체 + cross-PermanentPage 거부)
  *
  * # AC3 핵심 — cross-PermanentPage Backspace 차단 (I-FP5 강제)
  *
@@ -223,7 +223,6 @@ class EditorEngineImplInsertDeleteTest {
         )
         // cursor = page2 의 첫 paragraph 의 charOffset 0
         val cursor = Cursor(
-            pageId = builder.permanentPageIds[1],
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
@@ -357,12 +356,10 @@ class EditorEngineImplInsertDeleteTest {
         )
         // cross-PermanentPage selection: anchor = page1 paragraph, focus = page2 paragraph.
         val anchor = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 2
         )
         val focus = Cursor(
-            pageId = builder.permanentPageIds[1],
             paragraphId = builder.paragraphIds[1],
             charOffset = 4
         )
@@ -496,6 +493,55 @@ class EditorEngineImplInsertDeleteTest {
             assertEquals(
                 com.starpiece.docunote.domain.document.model.TextAlignment.RIGHT,
                 paragraph.format.alignment
+            )
+        }
+    }
+
+    /**
+     * ApplyTextFormat 축과 대칭인 default 정책 대조 leg — `cursorPolicy` 기본값
+     * ([CursorPolicy.crossPermanentSelectionAllowed] = false) 아래에서 §4.5 도 §4.4 와 동일하게
+     * cross-PermanentPage selection 을 [IllegalArgumentException] 으로 거부한다.
+     *
+     * 대칭화 근거: paragraph-level 축만 이 정책 대조가 비어 있으면, 차단 게이트가 §4.5 에서
+     * 조용히 사라져도(또는 애초에 없어도) 어떤 leg 도 RED 가 되지 않는다.
+     */
+    @Test
+    fun `applyParagraphFormat with cross-PermanentPage selection should throw IllegalArgumentException`() {
+        val builder = EditorEngineFixtures.twoPermanentPagesDocument(
+            page1ParagraphText = "PageOne",
+            page2ParagraphText = "PageTwo"
+        )
+        // cross-PermanentPage selection: anchor = page1 paragraph, focus = page2 paragraph.
+        val anchor = Cursor(
+            paragraphId = builder.paragraphIds[0],
+            charOffset = 2
+        )
+        val focus = Cursor(
+            paragraphId = builder.paragraphIds[1],
+            charOffset = 4
+        )
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        try {
+            engine.execute(
+                document = builder.document,
+                cursor = focus,
+                selection = selection,
+                command = EditorCommand.ApplyParagraphFormat(
+                    ParagraphFormatPatch(
+                        alignment = com.starpiece.docunote.domain.document.model.TextAlignment.CENTER
+                    )
+                )
+            )
+            fail("Cross-PermanentPage selection should throw IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(
+                "Exception message should reference cross-PermanentPage policy for ApplyParagraphFormat",
+                expected.message?.contains("ApplyParagraphFormat") == true
+            )
+            assertTrue(
+                "Exception message should reference cross-PermanentPage policy",
+                expected.message?.contains("Cross-PermanentPage") == true
             )
         }
     }

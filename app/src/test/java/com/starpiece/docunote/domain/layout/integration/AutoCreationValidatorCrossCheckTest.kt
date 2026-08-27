@@ -114,7 +114,6 @@ class AutoCreationValidatorCrossCheckTest {
         // 동일한 전제 단언을 여기서도 건다.
         assertThat(parent.ephemeralPageIds).isNotEmpty()
         val cursor = Cursor(
-            pageId = pageId,
             paragraphId = parent.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -127,7 +126,7 @@ class AutoCreationValidatorCrossCheckTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -140,7 +139,7 @@ class AutoCreationValidatorCrossCheckTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newShapeOverlay()
             )
         )
@@ -153,7 +152,7 @@ class AutoCreationValidatorCrossCheckTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = pageId,
+                target = EditorCommand.AddOverlay.Target.Page(pageId),
                 element = EditorEngineFixtures.newImageOverlay()
             )
         )

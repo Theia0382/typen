@@ -3,21 +3,11 @@ package com.starpiece.docunote.domain.layout
 import com.starpiece.docunote.domain.layout.model.*
 
 /**
- * 좌표 변환 및 위치 매핑 담당 인터페이스
+ * 좌표 변환 담당 인터페이스
  *
- * 화면 픽셀 좌표와 문서 EMU 좌표 간 변환을 수행하고,
- * 화면 터치 위치를 문서 구조(Section, Paragraph, Run)로 매핑합니다.
- *
- * 간소화 범위:
- * - 기본 좌표 변환 (EMU ↔ Pixel)
- * - Paragraph 레벨 hit test만 지원
- * - 줌 레벨 고정 (1.0)
- * - 단순 순차 탐색
- *
- * - Run 레벨 정밀 hit test
- * - DrawingElement, ImageElement hit test
- * - 줌/패닝 지원
- * - 공간 인덱싱 최적화
+ * 화면 픽셀 좌표와 문서 EMU 좌표 간 변환을 수행합니다.
+ * 터치 위치를 문서 구조(Paragraph, Run)로 매핑하는 hit test 는
+ * [com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText] 가 담당합니다.
  *
  * 좌표 공간 정의:
  * - Screen Space: 디바이스 화면 좌표 (원점 = 화면 왼쪽 상단)
@@ -26,17 +16,10 @@ import com.starpiece.docunote.domain.layout.model.*
  *
  * 사용 예
  * ```kotlin
- * val calculator = PositionCalculatorImpl(document, screenDensity)
+ * val calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
  *
- * // 사용자 터치 처리 (Stateless - ViewportState 전달)
- * val viewportState = ViewportState(viewport = currentViewport, dpi = calculator.getDPI())
- * val result = calculator.hitTest(touchX, touchY, viewportState)
- * when (result) {
- *     is HitTestResult.Success -> {
- *         textEditor.setCursor(result.paragraph, result.run, result.localOffset)
- *     }
- *     else -> { /* Handle failure */ }
- * }
+ * // Presentation: 문서 EMU 좌표를 화면 픽셀 좌표로 변환해 렌더러에 전달
+ * val screenPoint = calculator.documentToScreenPixel(emuX, emuY)
  * ```
  */
 interface PositionCalculator {
@@ -123,126 +106,6 @@ interface PositionCalculator {
     @Throws(IllegalArgumentException::class)
     fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx
 
-
-    /**
-     * 화면 터치 좌표로 문서 위치 찾기 (Stateless 버전)
-     *
-     * 사용자가 화면을 터치한 위치를 문서 구조(Section, Paragraph, Run)로 매핑합니다.
-     *
-     * - Viewport 상태를 파라미터로 전달받아 Stateless 보장
-     * - 실패 시 구체적인 원인을 HitTestResult로 반환
-     * - when 표현식으로 모든 케이스 처리 강제
-     *
-     * **CoordinateValidator 통합**:
-     * - screenX, screenY 검증: NaN, Infinite, 범위 초과 거부
-     * - 조기 검증으로 Fail-Fast 보장
-     *
-     * @param screenX 화면 픽셀 X 좌표
-     * @param screenY 화면 픽셀 Y 좌표
-     * @param viewportState Viewport 상태 스냅샷
-     * @return HitTestResult (성공 또는 실패 원인)
-     * @throws IllegalArgumentException 다음의 경우 예외 발생:
-     * - screenX 또는 screenY가 NaN, Infinite인 경우
-     * - screenX 또는 screenY가 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
-     * - viewportState.dpi가 유효하지 않은 경우 (NaN, Infinite, 범위 밖)
-     * @throws IllegalStateException viewportState.viewport가 empty인 경우
-     *
-     * @see CoordinateValidator.requireValidPixelCoordinate
-     * @see HitTestResult
-     *
-     * **사용 예**:
-     * ```kotlin
-     * fun onTouchEvent(event: MotionEvent) {
-     *     try {
-     *         val screenX = event.x
-     *         val screenY = event.y
-     *
-     *         when (val result = positionCalculator.hitTest(screenX, screenY, viewportState)) {
-     *             is HitTestResult.Success -> {
-     *                 // 터치 위치의 문서 요소 정보 획득
-     *                 textEditor.setCursor(result.paragraph, result.run, result.localOffset)
-     *             }
-     *             is HitTestResult.NoParagraphFound -> {
-     *                 // 빈 영역 터치: 기본 동작
-     *                 Log.w(TAG, "Clicked empty area")
-     *             }
-     *             is HitTestResult.NoRunFound -> {
-     *                 // Paragraph는 찾았으나 Run 없음: 빈 단락
-     *                 textEditor.setCursor(result.paragraph, null, 0)
-     *             }
-     *             else -> {
-     *                 Log.w(TAG, "Hit test failed: $result")
-     *             }
-     *         }
-     *     } catch (e: IllegalArgumentException) {
-     *         Log.e(TAG, "Invalid touch coordinates: ${e.message}")
-     *     }
-     * }
-     * ```
-     */
-    /**
-     * 화면 터치 좌표로 문서 위치 찾기 (Stateless 버전)
-     *
-     * 사용자가 화면을 터치한 위치를 문서 구조(Section, Paragraph, Run)로 매핑합니다.
-     *
-     * - Viewport 상태를 파라미터로 전달받아 Stateless 보장
-     * - 실패 시 구체적인 원인을 HitTestResult로 반환
-     * - when 표현식으로 모든 케이스 처리 강제
-     *
-     * - isContentCoordinate 파라미터 추가
-     * - 이미 Content 좌표로 변환된 경우 중복 변환 방지
-     *
-     * @param screenX 화면 픽셀 X 좌표 (또는 Content X 좌표, isContentCoordinate에 따라)
-     * @param screenY 화면 픽셀 Y 좌표 (또는 Content Y 좌표, isContentCoordinate에 따라)
-     * @param viewportState Viewport 상태 스냅샷
-     * @param isContentCoordinate true이면 screenX/screenY가 이미 Content 좌표임 (Screen->Content 변환 생략)
-     * @return HitTestResult (성공 또는 실패 원인)
-     */
-    @Throws(IllegalArgumentException::class, IllegalStateException::class)
-    fun hitTest(
-        screenX: Float,
-        screenY: Float,
-        viewportState: ViewportState,
-        isContentCoordinate: Boolean = false
-    ): HitTestResult
-
-    /**
-     * Paragraph의 화면 시작 좌표 계산 (DRY 원칙 준수)
-     *
-     * Paragraph의 EMU 경계를 화면 픽셀 좌표로 변환합니다.
-     * RenderingPipeline과 HitTest가 동일한 좌표를 사용하도록 보장합니다.
-     *
-     * 이 메서드는 다음을 고려합니다:
-     * - EMU → Pixel 변환 (DPI 기반)
-     * - Zoom level 적용
-     * - 향후: Viewport offset, 스크롤 위치
-     *
-     * **DRY 원칙**: 이 메서드를 통해 Paragraph 좌표 계산 로직을 단일화하여
-     * PositionCalculator.findRunAt()과 RenderingPipeline.renderParagraph()가
-     * 동일한 계산 방식을 사용하도록 보장합니다.
-     *
-     * @param paragraphBounds Paragraph EMU 경계 (LayoutEngine 제공 또는 직접 계산)
-     * @param viewportState Viewport 상태 (DPI, 스크롤 offset 등)
-     * @return Paragraph 시작 위치 (screen pixel, topLeft)
-     * @throws IllegalArgumentException paragraphBounds가 empty이거나, viewportState.dpi가 유효하지 않은 경우
-     * @throws IllegalStateException viewportState.viewport가 empty인 경우
-     *
-     * 사용 예:
-     * ```kotlin
-     * try {
-     *     val position = getParagraphScreenPosition(paragraphBounds, viewportState)
-     *     val paragraphStartX = position.x
-     *     canvas.drawText(text, paragraphStartX, paragraphStartY, paint)
-     * } catch (e: IllegalArgumentException) {
-     *     Log.e(TAG, "Invalid paragraph bounds or viewport: ${e.message}")
-     * }
-     * ```
-     */
-    @Throws(IllegalArgumentException::class, IllegalStateException::class)
-    fun getParagraphScreenPosition(
-        paragraphBounds: RectEMU,
-        viewportState: ViewportState
-    ): PointPx
 
     /**
      * 문서 좌표 사각형을 화면 좌표 사각형으로 변환
