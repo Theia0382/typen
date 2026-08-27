@@ -544,8 +544,8 @@ internal class RegistryLineBreaker : ILineBreaker {
 }
 
 /**
- * [paragraph] 의 실제 run 텍스트를 [lineHeights].size 개 line 에 순서대로 균등 분배하고, 각
- * line 의 `segments` / `endCharOffset` 을 그 char 범위와 정확히 정합시킨다.
+ * [paragraph] 의 실제 run 텍스트를 [lineHeights].size 개 line 에 순서대로 분배하고, 각 line 의
+ * `segments` / `endCharOffset` 을 그 char 범위와 정확히 정합시킨다.
  *
  * # segments 정합이 필요한 이유
  *
@@ -555,6 +555,13 @@ internal class RegistryLineBreaker : ILineBreaker {
  * 캐럿의 line 귀속처럼 **line 경계 자체가 검증 대상**인 fixture 는 본 helper 로 실 char
  * 범위와 정합하는 `segments` 를 채워야 오라클이 성립한다.
  *
+ * # [charSplits] — 명시 char 분할 (기본값 `null` = 균등 분배)
+ *
+ * `null` 이면 기존과 동일하게 텍스트 길이를 [lineHeights].size 개 line 에 균등 분배한다.
+ * 비-null 이면 그 값을 line 별 char 개수로 그대로 쓴다 — 같은 line 수·텍스트 길이라도
+ * 서로 다른 char 경계로 분할하는 layout 을 만들 수 있다 (교차 엔진 발산 fixture 용). 크기는
+ * [lineHeights] 와 같아야 하고 합은 텍스트 길이와 같아야 한다.
+ *
  * # 빈 문단
  *
  * 문단 텍스트가 빈 문자열이면 모든 line 의 `segments` 는 빈 list, `endCharOffset` 은 0 이
@@ -562,20 +569,34 @@ internal class RegistryLineBreaker : ILineBreaker {
  *
  * @param paragraph 대상 문단 (첫 run 의 텍스트를 분배한다)
  * @param lineHeights 각 line 의 height (EMU) — 크기가 곧 line 수
+ * @param charSplits line 별 char 개수 명시 분할 (기본값 `null` = 균등 분배). 비-null 이면
+ *        `charSplits.size == lineHeights.size` 및 `charSplits.sum() == text.length` 필수
  */
 internal fun segmentedLineLayout(
     paragraph: Paragraph,
-    lineHeights: List<Long>
+    lineHeights: List<Long>,
+    charSplits: List<Int>? = null
 ): ParagraphLineLayout {
     require(lineHeights.isNotEmpty()) { "lineHeights must not be empty" }
     val run = paragraph.runs.first()
     val text = run.text
     val lineCount = lineHeights.size
-    val base = text.length / lineCount
-    val remainder = text.length % lineCount
+    val perLineCharCounts = if (charSplits != null) {
+        require(charSplits.size == lineCount) {
+            "charSplits.size (${charSplits.size}) must equal lineHeights.size ($lineCount)"
+        }
+        require(charSplits.sum() == text.length) {
+            "charSplits.sum() (${charSplits.sum()}) must equal text.length (${text.length})"
+        }
+        charSplits
+    } else {
+        val base = text.length / lineCount
+        val remainder = text.length % lineCount
+        (0 until lineCount).map { idx -> base + if (idx < remainder) 1 else 0 }
+    }
     var offset = 0
-    val lines = lineHeights.mapIndexed { idx, height ->
-        val charCount = base + if (idx < remainder) 1 else 0
+    val lines = perLineCharCounts.mapIndexed { idx, charCount ->
+        val height = lineHeights[idx]
         val start = offset
         val end = (offset + charCount).coerceAtMost(text.length)
         offset = end

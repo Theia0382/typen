@@ -1,0 +1,354 @@
+package com.starpiece.docunote.domain.layout
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+/**
+ * 교차 엔진(생산 격자 ≠ 소비 격자) 경계 불일치 — 도메인층 발산 격자 전역 분할 불변식 가드.
+ *
+ * # 검증 매트릭스 (XE-1 ~ XE-6)
+ *
+ * | ID | 시나리오 | 산출 Stage |
+ * |:-:|---|---|
+ * | XE-1 | 발산 격자 — ephemeral 이음매 걸침 문단의 전역 분할(서로소+합집합) | 본 Stage(9) |
+ * | XE-2 | 발산 격자(±1줄 regime) — 페이지 예산(각 entry 마지막 bottom ≤ contentArea.height) | 본 Stage(9) |
+ * | XE-3 | 자기정합 regime(①-후 production 형상) — 항구 불변식 | Stage 10 |
+ * | XE-4 | legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`) — 소비자 4축(렌더·hitTest·캐럿·선택) | 본 Stage(9) |
+ * | XE-5 | 빈 문단·spacing 문단 혼입 + hitTest 가로채기 축 | 본 Stage(9) |
+ * | XE-6 | `findLineBoundaryIndex` 단위 오라클 | Stage 10 |
+ *
+ * # guard-first — pre-fix RED (측정 트리 `c0d21ca8`)
+ *
+ * XE-1·XE-2·XE-4·XE-5(발산 문단 축)는 `buildParagraphSliceEntries` 가 아직 경계 스냅
+ * (`ParagraphLineLayout.findLineBoundaryIndex`, Stage 10 산출)을 적용하지 않으므로
+ * **assertion RED** 다. XE-5 의 hitTest 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry)
+ * 자체가 스냅 이전에는 존재하지 않아 RED 표현이 불가하다 — post-fix 계약으로 문서화하고
+ * pre-fix RED 를 청구하지 않는다.
+ *
+ * # 발산 fixture 설계 — [buildDivergentChain]
+ *
+ * 엔진 A(생산 격자)로 [LayoutEngineImpl.layoutDocument] 를 구동해 3 페이지 chain
+ * (PermanentPage + Ephemeral×2) 을 만든다. Permanent↔첫 자식 이음매 문단(P0·P1)은 양 격자
+ * 균등 3-line 분할로 **고정**(② 의 보장 범위 밖 축이 가드를 오염하지 않게 하는 구성). 발산은
+ * ephemeral↔ephemeral 이음매 문단(P2) 에만 심는다 — A 격자는 `[4,3,2]`(경계 char 7),
+ * B(소비) 격자는 `[3,3,3]`(경계 char 6/3). 이 비대칭이 middleChild 의 `find(6)=2` 가
+ * B 격자 3 line 전부를 끌어와 lastChild 의 `find(2)=2` 와 line 2 를 중복시킨다(XE-1) 그리고
+ * middleChild 자체 총합(250,000)이 contentArea.height(220,000)를 넘긴다(XE-2) — 두
+ * 시나리오 모두 실기기 결함 신호("39 슬롯 > 38 예산")의 도메인 대응이다.
+ */
+class LayoutEngineImplCrossEngineSliceGuardTest {
+
+    private val chainHeight = 220_000L
+
+    private fun newEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = breaker,
+        cacheConfig = LayoutCacheConfig.default()
+    )
+
+    private fun threeLineLayoutUniform(paragraph: Paragraph, lineHeight: Long = 50_000L): ParagraphLineLayout =
+        segmentedLineLayout(paragraph, List(3) { lineHeight })
+
+    // ==================== 공유 발산 fixture (XE-1·XE-2·XE-5a) ====================
+
+    private class ChainFixture(
+        val document: Document,
+        val parent: PermanentPage,
+        val middleChild: EphemeralPage,
+        val lastChild: EphemeralPage,
+        val p0: Paragraph,
+        val p1: Paragraph,
+        val p2: Paragraph
+    )
+
+    /**
+     * 엔진 A(생산 격자) — p0·p1 균등 3-line, p2 `[4,3,2]` 비균등(경계 char 7). 실
+     * [LayoutEngineImpl.layoutDocument] 구동으로 middleChild.flowRange = `(1,3)→(2,7)`,
+     * lastChild.flowRange = `(2,7)→(3,0)` 을 얻는다(손계산 실측 — Stage 9 Worklog 채록).
+     */
+    private fun buildDivergentChain(): ChainFixture {
+        val breaker = RegistryLineBreaker()
+        val p0 = LayoutEngineV2Fixtures.paragraph(text = "AAABBBCCC")
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF")
+        val p2 = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
+        breaker.register(p0, threeLineLayoutUniform(p0))
+        breaker.register(p1, threeLineLayoutUniform(p1))
+        breaker.register(p2, segmentedLineLayout(p2, List(3) { 50_000L }, charSplits = listOf(4, 3, 2)))
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = chainHeight)
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p0, p1, p2))
+        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engineA = newEngine(breaker)
+        val result = engineA.layoutDocument(doc)
+        val parent = result.pages.first { it.id == page.id } as PermanentPage
+        require(parent.ephemeralPageIds.size == 2) {
+            "fixture precondition: expected 2 ephemeral children, got ${parent.ephemeralPageIds.size}"
+        }
+        val middleChild = result.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        val lastChild = result.pages.first { it.id == parent.ephemeralPageIds[1] } as EphemeralPage
+        return ChainFixture(result, parent, middleChild, lastChild, p0, p1, p2)
+    }
+
+    /** [buildDivergentChain] 을 SAME p0/p1 + 균등(`[3,3,3]`) p2 로 소비하는 cold 엔진 B. */
+    private fun coldConsumingEngine(fixture: ChainFixture): LayoutEngineImpl {
+        val coldBreaker = RegistryLineBreaker()
+        coldBreaker.register(fixture.p0, threeLineLayoutUniform(fixture.p0))
+        coldBreaker.register(fixture.p1, threeLineLayoutUniform(fixture.p1))
+        coldBreaker.register(fixture.p2, threeLineLayoutUniform(fixture.p2))
+        return newEngine(coldBreaker)
+    }
+
+    @Test
+    fun `XE-1 divergent grid — ephemeral seam paragraph line set stays disjoint and complete under the consuming engine`() {
+        val fixture = buildDivergentChain()
+        val coldEngine = coldConsumingEngine(fixture)
+
+        val middleSlice = coldEngine.computePageTextSlice(fixture.document, fixture.middleChild.id)!!
+        val lastSlice = coldEngine.computePageTextSlice(fixture.document, fixture.lastChild.id)!!
+        val middleP2Lines = middleSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
+        val lastP2Lines = lastSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
+
+        // pre-fix: middleP2Lines={0,1,2}, lastP2Lines={2} — line 2 가 양쪽에 실린다(RED).
+        assertThat(middleP2Lines.intersect(lastP2Lines)).isEmpty()
+        assertThat(middleP2Lines union lastP2Lines).isEqualTo((0..2).toSet())
+    }
+
+    @Test
+    fun `XE-2 divergent grid — each page's last entry stays within its own contentArea budget`() {
+        val fixture = buildDivergentChain()
+        val coldEngine = coldConsumingEngine(fixture)
+
+        for (page in listOf(fixture.parent, fixture.middleChild, fixture.lastChild)) {
+            val slice = coldEngine.computePageTextSlice(fixture.document, page.id)!!
+            val last = slice.entries.last()
+            // pre-fix: middleChild 의 마지막 entry bottom = 250,000 > 220,000 (RED).
+            assertThat(last.topYInContent + last.partialHeight).isAtMost(chainHeight)
+        }
+    }
+
+    @Test
+    fun `XE-5a divergent grid coexists with a blank paragraph and a spacing paragraph appended to the ephemeral seam`() {
+        val fixture = buildDivergentChain()
+        val p3Blank = LayoutEngineV2Fixtures.paragraph(text = "")
+        val p4Spacing = LayoutEngineV2Fixtures.paragraph(
+            text = "SPACED",
+            format = ParagraphFormat(spaceBefore = 15_000L)
+        )
+        val coldBreaker = RegistryLineBreaker()
+        coldBreaker.register(fixture.p0, threeLineLayoutUniform(fixture.p0))
+        coldBreaker.register(fixture.p1, threeLineLayoutUniform(fixture.p1))
+        coldBreaker.register(fixture.p2, threeLineLayoutUniform(fixture.p2))
+        coldBreaker.register(p3Blank, segmentedLineLayout(p3Blank, listOf(30_000L)))
+        coldBreaker.register(p4Spacing, segmentedLineLayout(p4Spacing, listOf(20_000L)))
+        val extendedEngine = newEngine(coldBreaker)
+
+        val extendedParent = LayoutEngineV2Fixtures.permanentPage(
+            id = fixture.parent.id,
+            pageSettings = fixture.parent.pageSettings,
+            paragraphs = fixture.parent.flow.paragraphs + listOf(p3Blank, p4Spacing),
+            ephemeralPageIds = fixture.parent.ephemeralPageIds
+        )
+        val extendedLastChild = LayoutEngineV2Fixtures.ephemeralPage(
+            id = fixture.lastChild.id,
+            pageSettings = fixture.lastChild.pageSettings,
+            flowRange = fixture.lastChild.flowRange.copy(endParaIndex = 5, endCharInPara = 0)
+        )
+        val extendedDocument = Document(
+            id = fixture.document.id,
+            pages = listOf(extendedParent, fixture.middleChild, extendedLastChild),
+            metadata = null
+        )
+
+        // 발산 문단(p2) 축 — XE-1 과 동일 전역 분할 불변식, 확장 후에도 유지되어야 한다(RED).
+        val middleSlice = extendedEngine.computePageTextSlice(extendedDocument, fixture.middleChild.id)!!
+        val lastSlice = extendedEngine.computePageTextSlice(extendedDocument, extendedLastChild.id)!!
+        val middleP2Lines = middleSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
+        val lastP2Lines = lastSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
+        assertThat(middleP2Lines.intersect(lastP2Lines)).isEmpty()
+        assertThat(middleP2Lines union lastP2Lines).isEqualTo((0..2).toSet())
+
+        // 빈 문단(p3) — 정정 오라클(§2.8.1 fixture 리터럴 규정 2): visibleLines == 0..0 +
+        // partialHeight == 그 line 의 lineHeight (lines.isEmpty() 분기가 아니라 segments 0 인
+        // 단일 line 분기 — production AndroidLineBreaker 와 동형). 이 축은 스냅과 무관 — GREEN.
+        val p3Entry = lastSlice.entries.first { it.paraIndex == 3 }
+        assertThat(p3Entry.visibleLines).isEqualTo(0..0)
+        assertThat(p3Entry.partialHeight).isEqualTo(30_000L)
+
+        // spacing 문단(p4) — topYInContent 리터럴: p2 line2(50,000, lastChild 안 스냅 불변)
+        // + p3(30,000) + p4.spaceBefore(15,000). 이 축도 스냅과 무관 — GREEN.
+        val p4Entry = lastSlice.entries.first { it.paraIndex == 4 }
+        assertThat(p4Entry.topYInContent).isEqualTo(95_000L)
+    }
+
+    /**
+     * hitTest 가로채기 축 — 스냅이 만드는 EMPTY entry(§2.2.1) 가 그 앞 spacing 간격의 탭을
+     * 가로채지 않고 fallback clamp(마지막 비-EMPTY entry) 로 정확히 떨어짐을 요구하는 post-fix
+     * 계약. 스냅(`findLineBoundaryIndex`) 만으로는 이 축이 GREEN 이 되지 않는다 — hitTest
+     * 주 loop 의 명시 skip(F5, Stage 10 산출)이 함께 있어야 한다. 스냅 이전엔 이 regime 의
+     * EMPTY entry 자체가 없으므로(§2.8.8 XR-2 와 동형 분담) **pre-fix RED 를 청구하지
+     * 않는다** — 전건 GREEN 은 Stage 10 완료 후에만 성립.
+     */
+    @Test
+    fun `XE-5b post-fix contract — a snap-produced EMPTY entry must not intercept a tap meant for the fallback clamp`() {
+        val breaker = RegistryLineBreaker()
+        val pBefore = LayoutEngineV2Fixtures.paragraph(
+            text = "X",
+            format = ParagraphFormat(spaceAfter = 10_000L)
+        )
+        val pSnap = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
+        breaker.register(pBefore, segmentedLineLayout(pBefore, listOf(40_000L)))
+        breaker.register(pSnap, threeLineLayoutUniform(pSnap))
+        val childId = PageId.generate()
+        val parent = LayoutEngineV2Fixtures.permanentPage(
+            paragraphs = listOf(pBefore, pSnap),
+            ephemeralPageIds = listOf(childId)
+        )
+        val child = LayoutEngineV2Fixtures.ephemeralPage(
+            id = childId,
+            // pSnap 의 line0 endCharOffset(3) 보다 작은 endCharInPara(1) — findLineBoundaryIndex(1)
+            // 는 "완결된 line 0 개" 를 내어 스냅 후 이 entry 는 EMPTY 다.
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 1, endCharInPara = 1)
+        )
+        val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, child))
+        val engine = newEngine(breaker)
+        val contentArea = engine.computeContentArea(child.pageSettings)
+
+        // pBefore 콘텐츠(0..40,000) 뒤 spaceAfter 간격(40,000..50,000) 안의 탭 — 스냅 후
+        // pSnap 의 EMPTY entry.topYInContent 는 50,000 이라 이 탭은 그 간격 안에 있다.
+        val hit = engine.hitTestText(doc, childId, PointEMU(x = contentArea.left, y = contentArea.top + 45_000L))
+
+        assertThat(hit).isNotNull()
+        assertThat(hit!!.paragraphIndex).isEqualTo(0)
+    }
+
+    // ==================== legacy 퇴화 경계 (XE-4) ====================
+
+    private class DegenerateBoundaryFixture(
+        val document: Document,
+        val engine: LayoutEngineImpl,
+        val ephA: EphemeralPage,
+        val ephB: EphemeralPage,
+        val p0: Paragraph,
+        val p1Index: Int
+    )
+
+    /**
+     * legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`, Investigation §3.7) 재현 — Permanent(p_intro
+     * 만) → EphemeralA("부모", p0 전체) → EphemeralB("자식", p0 의 퇴화 잔여 + p1).
+     * EphemeralB.flowRange.startCharInPara = textLength(p0)(퇴화, B ≥ textLength) 를 손으로
+     * 심는다 — 현재 `computeFitRange` 는 문단이 완전히 fit 하면 `(paraIndex+1, 0)` 으로
+     * 정규화하고 이 형상을 더는 산출하지 않으므로(§2.1.2 실측), 구식 .dnote 로딩만 이 경로에
+     * 도달한다. `findParagraphLocation` 이 p0 를 "완전히 P fit 안" 으로 판정하면(parent 가
+     * p0 를 fit 하는 경우) 캐럿·선택 질의가 EphemeralB 를 전혀 경유하지 않으므로, parent 는
+     * p_intro 만 fit 하고 p0 는 전혀 fit 하지 않게 만들어 caret/selection 질의가
+     * `findChildEphemeralForParaIndexAndCharOffset` 를 경유해 EphemeralB 에 닿게 한다.
+     */
+    private fun buildDegenerateBoundaryFixture(): DegenerateBoundaryFixture {
+        val breaker = RegistryLineBreaker()
+        val pIntro = LayoutEngineV2Fixtures.paragraph(text = "Z")
+        val p0 = LayoutEngineV2Fixtures.paragraph(text = "AB")
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = "CD")
+        breaker.register(pIntro, segmentedLineLayout(pIntro, listOf(60_000L)))
+        breaker.register(p0, segmentedLineLayout(p0, listOf(50_000L)))
+        breaker.register(p1, segmentedLineLayout(p1, listOf(40_000L)))
+        // pIntro(60,000) 만 정확히 채우는 높이 — p0 는 parent fit 에서 완전히 배제된다
+        // (boundary-aligned overflow, LayoutEngineImplPageTextSliceTest 의 D-S3 와 동형).
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 60_000L)
+        val ephAId = PageId.generate()
+        val ephBId = PageId.generate()
+        val parent = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = settings,
+            paragraphs = listOf(pIntro, p0, p1),
+            ephemeralPageIds = listOf(ephAId, ephBId)
+        )
+        val ephA = LayoutEngineV2Fixtures.ephemeralPage(
+            id = ephAId,
+            pageSettings = settings,
+            // "부모" — p0(paraIndex 1) 전체(B−1=1<textLength, 비퇴화 — 정상 line 산출).
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 1, endCharInPara = 2)
+        )
+        val ephB = LayoutEngineV2Fixtures.ephemeralPage(
+            id = ephBId,
+            pageSettings = settings,
+            // "자식" — p0 의 퇴화 잔여(startCharInPara = 2 = textLength(p0)) + p1 전체.
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 2, endParaIndex = 3, endCharInPara = 0)
+        )
+        val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, ephA, ephB))
+        val engine = newEngine(breaker)
+        return DegenerateBoundaryFixture(doc, engine, ephA, ephB, p0, p1Index = 2)
+    }
+
+    @Test
+    fun `XE-4a legacy degenerate boundary — snapped child entry is EMPTY, the shared line renders only on the parent`() {
+        val fixture = buildDegenerateBoundaryFixture()
+
+        val childSlice = fixture.engine.computePageTextSlice(fixture.document, fixture.ephB.id)!!
+        val p0EntryInChild = childSlice.entries.first { it.paraIndex == 1 }
+        // pre-fix: p0EntryInChild.visibleLines == 0..0 (p0 의 유일한 line 이 부모·자식 양쪽에
+        // 중복 렌더) — RED.
+        assertThat(p0EntryInChild.visibleLines).isEqualTo(IntRange.EMPTY)
+        assertThat(p0EntryInChild.partialHeight).isEqualTo(0L)
+
+        // sanity — "부모"(EphemeralA)는 두 경우 모두 p0 의 유일한 line 을 정상 렌더한다(불변식).
+        val parentSlice = fixture.engine.computePageTextSlice(fixture.document, fixture.ephA.id)!!
+        assertThat(parentSlice.entries.single().visibleLines).isEqualTo(0..0)
+    }
+
+    @Test
+    fun `XE-4b legacy degenerate boundary — the EMPTY entry is naturally skipped, hitTest lands on the following paragraph`() {
+        val fixture = buildDegenerateBoundaryFixture()
+        val contentArea = fixture.engine.computeContentArea(fixture.ephB.pageSettings)
+
+        // p1 은 post-fix topYInContent == 0(EMPTY 가 spacing 을 소비하지 않음) 이므로
+        // y=20,000 은 p1 의 범위(0..40,000) 안 — pre-fix 는 p0 의 phantom 범위(0..50,000) 가
+        // 이 y 를 가로채 paragraphIndex=1(p0) 을 오반환한다(RED).
+        val hit = fixture.engine.hitTestText(
+            fixture.document,
+            fixture.ephB.id,
+            PointEMU(x = contentArea.left, y = contentArea.top + 20_000L)
+        )
+
+        assertThat(hit).isNotNull()
+        assertThat(hit!!.paragraphIndex).isEqualTo(fixture.p1Index)
+    }
+
+    @Test
+    fun `XE-4c legacy degenerate boundary — caret resolution against the EMPTY entry fails loud`() {
+        val fixture = buildDegenerateBoundaryFixture()
+
+        // pre-fix: 예외 없이 (잘못된) CaretPosition 을 반환한다 — assertThrows 자체가 RED.
+        assertThrows(IllegalStateException::class.java) {
+            fixture.engine.resolveCaretPosition(fixture.document, fixture.p0.id, charOffset = 2)
+        }
+    }
+
+    @Test
+    fun `XE-4d legacy degenerate boundary — selection skips the EMPTY entry displayPage without duplicating the fragment`() {
+        val fixture = buildDegenerateBoundaryFixture()
+
+        val fragments = fixture.engine.resolveSelectionBounds(
+            fixture.document,
+            fixture.p0.id,
+            0,
+            fixture.p0.id,
+            2
+        )
+
+        // pre-fix: fragments 가 ephA·ephB 양쪽에 실려 [ephA.id, ephB.id] 가 된다(RED).
+        assertThat(fragments.map { it.pageId }).containsExactly(fixture.ephA.id)
+    }
+}
