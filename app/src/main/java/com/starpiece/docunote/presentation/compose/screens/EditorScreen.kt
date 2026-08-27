@@ -224,8 +224,8 @@ private val PageIdSaver = Saver<PageId?, String>(
  * 여백 프리셋 재-seed 발화 판정 — owner [PageId] "전환" 시에만 true.
  *
  * `margins` 값은 입력이 아니다 — 같은 페이지 안 값 변화(사용자 mm 편집·Undo)로 재-seed 하면
- * 명시 CUSTOM 선택이 파생 판정에 덮이는 결함이 재발한다. null owner(전이 창)는 판정 보류다 —
- * 전환으로 취급하지 않는다.
+ * 명시 CUSTOM 선택이 파생 판정에 덮이는 결함(ADR-0019 가 금지한 형태)이 재발한다. null
+ * owner(전이 창)는 판정 보류다 — 전환으로 취급하지 않는다.
  *
  * @param previousOwnerPageId 직전에 관측한 owner PageId.
  * @param ownerPageId 현재 owner PageId.
@@ -336,8 +336,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * # callback dispatch + Snackbar + formattingState
  *
  * - [ToolbarPanel] 의 텍스트 서식 4 callback
- *   (`onFormatChanged` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 와
- *   페이지 설정 1 callback (`onPageSettingsChanged`) 이 [EditorViewModel.dispatch] 로 결선된다.
+ *   (`onFormatChanged` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 이
+ *   [EditorViewModel.dispatch] 로 결선된다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
  *   손글씨 / 도형 / 이미지 5 callback (`onPenConfigChanged` / `onShapeTypeChanged` /
  *   `onShapeStyleChanged` / `onImageStyleChanged` / `onImageInsertRequested`) 도 각각
  *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
@@ -426,6 +426,8 @@ fun EditorScreen(
     // LAYOUT 탭 대상 페이지 설정 — 커서 소유 PermanentPage(Ephemeral 커서 시 부모) 의
     //   (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
     //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
+    //   currentPageId(뷰포트 세로 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
+    //   결선과 무관한 별개 개념이다 — 혼용 금지.
     val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
 
     // ============================================================================

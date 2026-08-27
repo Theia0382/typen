@@ -42,17 +42,20 @@ class PageSettingsWiringSourceGateTest {
      * 경로에 속하므로 함께 스캔한다. 두 조각을 개별 좁은 범위로 각각 추출해 이어 붙인다 — 파일
      * 전체(seed 지점~EOF)로 넓히면 그 사이에 위치한 [toolbarPanelCallBlock] 과 겹쳐 같은 매치가
      * 중복 집계된다.
+     *
+     * `selectedMarginPreset` 초기화 람다 조각은 소스에 반드시 존재해야 하는 필수 앵커다 —
+     * 추출에 실패하면(선언 형태 이탈) null 을 반환해 호출부가 명시 실패로 단정하게 한다. 이미
+     * P1 로 삭제된 `firstPermanentPageSettings` 헬퍼 조각은 부재가 정상이므로 빈 문자열
+     * 폴백을 유지한다.
      */
-    private fun seedBlocks(): String {
+    private fun seedBlocks(): String? {
         val initializerMarker =
             "var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver)"
         val initializerIdx = editorScreenSource.indexOf(initializerMarker)
-        val initializer = if (initializerIdx < 0) {
-            ""
-        } else {
-            val closeIdx = editorScreenSource.indexOf("\n    }", initializerIdx)
-            if (closeIdx < 0) "" else editorScreenSource.substring(initializerIdx, closeIdx)
-        }
+        if (initializerIdx < 0) return null
+        val closeIdx = editorScreenSource.indexOf("\n    }", initializerIdx)
+        if (closeIdx < 0) return null
+        val initializer = editorScreenSource.substring(initializerIdx, closeIdx)
 
         val helperMarker = "private fun Document.firstPermanentPageSettings()"
         val helperIdx = editorScreenSource.indexOf(helperMarker)
@@ -90,7 +93,12 @@ class PageSettingsWiringSourceGateTest {
                 " 형태가 이탈했다"
         ).that(toolbarBlock).isNotNull()
 
-        val scanned = (toolbarBlock ?: "") + "\n" + seedBlocks()
+        val seedBlock = seedBlocks()
+        assertWithMessage(
+            "selectedMarginPreset seed 초기화 블록을 찾지 못했다 — seed 결선 형태가 이탈했다"
+        ).that(seedBlock).isNotNull()
+
+        val scanned = (toolbarBlock ?: "") + "\n" + (seedBlock ?: "")
         val family = Regex("""pages\s*\.\s*(first|firstOrNull|get)\s*[({\[]""")
         val matches = family.findAll(scanned).toList()
         assertWithMessage(
@@ -215,6 +223,14 @@ class PageSettingsWiringSourceGateTest {
      * G-I — 그 [LaunchedEffect] 블록 안에서 실제로 `shouldReseedMarginPreset(` 을 호출한다(판정
      * 우회 금지). 게이트가 키 형태(G-H)만 고정하고 호출 여부는 확인하지 않으면, 판정 없이
      * 무조건 재-seed 하는 형태로 퇴행해도 G-H 는 여전히 GREEN 이다.
+     *
+     * 블록 추출은 `seedBlocks()` 와 동일한 종결자 관용구(`\n    }`, 4칸 들여쓰기 닫는 중괄호)로
+     * 봉인한다 — 고정 문자 수 창은 effect 본문 길이가 늘거나 줄면 호출 지점을 창 밖으로 흘리거나
+     * 근거 없이 자른다.
+     *
+     * 호출 인자 형태(`lastMarginSeedOwnerPageId, currentPage.ownerPageId`)와 직전 owner 갱신문
+     * (`lastMarginSeedOwnerPageId = currentPage.ownerPageId`)도 함께 고정한다 — 인자만 바꿔
+     * 판정을 항상 false 로 퇴행시키거나 갱신문을 삭제해도 호출 존재 단정만으로는 잡히지 않는다.
      */
     @Test
     fun reseedEffectBodyCallsPolicyFunction() {
@@ -225,8 +241,13 @@ class PageSettingsWiringSourceGateTest {
                 " 스캔할 기준점이 없다"
         ).that(idx).isAtLeast(0)
 
-        val end = minOf(idx + marker.length + 600, editorScreenSource.length)
-        val block = if (idx < 0) "" else editorScreenSource.substring(idx, end)
+        val blockEnd = editorScreenSource.indexOf("\n    }", idx)
+        assertWithMessage(
+            "LaunchedEffect(currentPage.ownerPageId) 블록의 종결 지점(4칸 들여쓰기 닫는 중괄호)을" +
+                " 찾지 못했다 — 블록 형태가 이탈했다"
+        ).that(blockEnd).isAtLeast(0)
+
+        val block = if (idx < 0 || blockEnd < 0) "" else editorScreenSource.substring(idx, blockEnd)
 
         assertWithMessage(
             "LaunchedEffect(currentPage.ownerPageId) 블록 안에 shouldReseedMarginPreset( 호출이" +
@@ -235,6 +256,28 @@ class PageSettingsWiringSourceGateTest {
         )
             .that(block)
             .containsMatch("""shouldReseedMarginPreset\(""")
+
+        assertWithMessage(
+            "LaunchedEffect(currentPage.ownerPageId) 블록 안에서 shouldReseedMarginPreset 호출" +
+                " 인자가 (lastMarginSeedOwnerPageId, currentPage.ownerPageId) 형태가 아니다 —" +
+                " 인자를 바꿔 판정을 항상 false 로 퇴행시켜도 다른 단정은 GREEN 을 유지한다." +
+                " 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch(
+                """shouldReseedMarginPreset\(\s*lastMarginSeedOwnerPageId\s*,\s*""" +
+                    """currentPage\.ownerPageId\s*\)"""
+            )
+
+        assertWithMessage(
+            "LaunchedEffect(currentPage.ownerPageId) 블록 안에서" +
+                " lastMarginSeedOwnerPageId = currentPage.ownerPageId 갱신문이 없다 — D6 의" +
+                " '직전 owner 갱신' 이 삭제되는 퇴행을 이 게이트가 놓친다. 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch(
+                """lastMarginSeedOwnerPageId\s*=\s*currentPage\.ownerPageId"""
+            )
     }
 
     private companion object {
