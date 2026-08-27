@@ -151,6 +151,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    모델 역유도 pan 범위로 clamp. Y 축은 `cumulativeContentHeightPx < viewportHeightPx` (scale
  *    무관 판정)이면 첫 페이지 세로 중앙 고정, 아니면 동형 pan 범위로 clamp. 상세 산식은
  *    [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
+ *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
+ *    문서·viewport 기하 변화(문서 축소 등) 시 본 Composable 이 별도 재-clamp write effect 로
+ *    같은 메서드를 **직접** 호출한다 (사용자 조작 여부와 무관, `userHasTransformed` 미관여).
  *
  * 7. **InputMode 별 시각 Layer 분기 + always-on placement.** sub-Box 안 시각 Layer:
  *
@@ -179,8 +182,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * [TransformState.IDENTITY] (zoom = 1.0 / offset = 0) 가 초기값. scale invariant
  * ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0) 는 [TransformState.init]
- * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망. pan boundary clamp 은 축별 2-regime
- * 분기다 (visibleSize = [TransformState.visibleSize] = viewportSize / scale) — 상세는 위 6항 참조.
+ * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망 — [EditorInputLayer] gesture cascade
+ * (간접, 위 6항)와 본 Composable 의 재-clamp write effect(직접, 위 6항 참조) 양 경로로 호출된다.
+ * pan boundary clamp 은 축별 2-regime 분기다 (visibleSize = [TransformState.visibleSize] =
+ * viewportSize / scale) — 상세는 위 6항 참조.
  *
  * # Acceptance Criteria — gesture 처리 표
  *
@@ -226,6 +231,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   ([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
  *   [InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
+ *   [ViewportCalculator.constrainTransform] 은 [EditorInputLayer] 로의 cascading(간접) 뿐 아니라
+ *   본 Composable 의 재-clamp write effect 로도 직접 호출된다.
  * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
  *   content space pixel 변환 위임의 SSoT 이자, [InkPreviewLayer] 의 ERASER 시각 커서 중심 변환
  *   ([PositionCalculator.documentToScreenPixel]) + 그 커서 반경의 dpi 권위
@@ -516,6 +523,20 @@ fun EditorCanvas(
                     )
                 }
             }
+    }
+
+    // 재-clamp write effect — 문서·viewport 기하 변화 시 transform 을 clamp 밴드 안으로 정정 (renderer Spec §11.9.1).
+    //   키 = clamp 밴드 산출 입력의 완전집합 4개 (ViewportManager 의 밴드 3산출 + viewportSize 와 1:1).
+    //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
+    //   userHasTransformed 는 읽지도 쓰지도 않는다 — 재-clamp 는 사용자 조작 여부와 무관한 기하 정합이다.
+    LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, firstPageContentHeightPx, viewportSize) {
+        // center 전례(:507-516)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
+        transformState = currentViewportCalculator.constrainTransform(
+            document = currentDocument,
+            transformState = transformState,
+            viewportSize = viewportSize,
+            dpi = currentDpi
+        )
     }
 
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
