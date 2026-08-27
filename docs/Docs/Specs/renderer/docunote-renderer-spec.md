@@ -35,19 +35,19 @@
 
 ### 1.1 목적
 
-Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 좌표 공간 체인과 가역 Viewport 변환, 캐싱, page-by-page translate (Canvas content 좌표계 안 page 별 좌표계 분리) — 을 다룹니다.
+Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 좌표 공간 체인과 가역 Viewport 변환, 캐싱, page-by-page translate (Canvas content 좌표계 안 page 별 좌표계 분리) — 을 다룹니다.
 
 본 명세는 Renderer 의 시그니처 / 합성 알고리즘 / 좌표·변환 계약에 한정합니다. 다음은 별도 명세 영역입니다 (§14 참조).
 
 - Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
-- LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
+- LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
 - Editor 사용자 입력 → 모델 변경 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
 - `.dnote` 직렬화 형식
 - Library 모듈 (Index / Thumbnail 캐시 자체)
 - PdfExporter 구현 / SAF 통합 (Renderer 와의 협력만 명시, §12.2)
 - 테스트 전략 (시각 회귀 PSNR / SSIM 등)
 
-### 1.2 책임 범위
+### 1.2 책임 범위 [계약]
 
 Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 동작을 책임집니다.
 
@@ -55,12 +55,14 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 |------|------|
 | **A. 단일 `renderPage` entry point** | 화면 / PDF / 썸네일 모두 동일 entry point. 매체 차이는 `RenderMediaContext` 만으로 표현 |
 | **B. Page 단위 합성 순서** | Background → TextFlow → overlays (zOrder ascending) 의 결정론적 순서 |
-| **C. PermanentPage / EphemeralPage 분기** | PermanentPage 는 자기 `flow.paragraphs` 전체, EphemeralPage 는 부모 `flow.paragraphs[flowRange]` viewport |
+| **C. PermanentPage / EphemeralPage 분기** | 둘 다 `LayoutEngine.computePageTextSlice` (§2.2) 가 반환하는 표시 슬라이스를 그대로 소비한다 — PermanentPage 는 자기 `flow.paragraphs` 중 fit 경계까지, EphemeralPage 는 owner PermanentPage 의 `flow.paragraphs` 중 자기 슬라이스가 가리키는 line 범위까지 (§4.2) |
 | **D. Sub-renderer 분배** | Text / Stroke / Shape / Image / Background 각각 SRP 단위 위임 |
 | **E. 매체별 처리** | Screen (120Hz / Viewport / Dirty rect), PDF (PdfDocument API / 벡터 / 폰트 임베딩), Thumbnail (첫 PermanentPage / WEBP) |
 | **F. 좌표 공간 변환** | page-local EMU → 매체 단위 (pixel / point) 스칼라 변환 + content px ↔ screen px 가역 Viewport 변환 |
 | **G. 캐싱** | Paint Pool / Typeface LRU / Bitmap 캐시. Baseline 캐시는 LayoutEngine 위임 |
 | **H. PDF 시각 동등성 보장** | 동일 entry point + 동일 LayoutEngine 결과 + 동일 폰트 + 동일 결정론적 Brush |
+
+코드 대응: `presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer`
 
 ### 1.3 핵심 설계 원칙
 
@@ -79,7 +81,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 본 명세는 다음 세 spec 의 정의를 1차 참조합니다. 본 명세 안에서 세 spec 의 정의를 재명세하지 않으며, 시그니처와 결과 cache 만 사용합니다.
 
 - [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의. `CoordinateSystem` (EMU 상수·스칼라 변환), `TransformState` (zoom/pan 가역 변환) 의 Domain Layer 위치
-- [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미. page-local EMU / TextBlock-local EMU 좌표 공간 정의 (변환은 호출자 위임)
+- [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미. page-local EMU / TextBlock-local EMU 좌표 공간 정의 (변환은 호출자 위임)
 - [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
 
 ### 1.5 좌표계 / 단위 (좌표 공간 5단계 체인) [계약]
@@ -88,7 +90,7 @@ Renderer 의 좌표는 5 단계 공간 체인으로 정의됩니다. 인접 공�
 
 | 공간 | 단위 | → 다음 공간 변환 | 변환 권위 (SSoT) | 가역성 |
 |------|------|------------------|------------------|--------|
-| **Domain EMU** | EMU (Document 절대) | page top 누적으로 page-local EMU 분배 | LayoutEngine ([LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) — 변환이 아니라 배치 | (도메인) |
+| **Domain EMU** | EMU (Document 절대) | page top 누적으로 page-local EMU 분배 | LayoutEngine ([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) — 변환이 아니라 배치 | (도메인) |
 | **page-local EMU** | EMU (page 좌상단 = `(0, 0)`) | `× emuToPixel(dpi)` → content px | `CoordinateSystem.emuToPixel` (§8.4) | 정/역 (`pixelToEMU`) |
 | **content px** | px (dpi 기준, zoom 무관) | `× TransformState.contentToScreen` → screen px | `TransformState.contentToScreen` / `screenToContent` (§8.6) | **정/역 가역 — §8.6 INV-E** |
 | **screen px** | px (viewport 좌표) | Compose graphicsLayer / pointerInput 좌표 | Compose framework (graphicsLayer — §6.1) | (framework) |
@@ -124,17 +126,20 @@ Renderer 는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-
 
 Renderer 는 모델을 변경하지 않습니다. 모든 입력은 immutable 로 가정합니다.
 
-### 2.2 LayoutEngine 결과 (Layout cache)
+### 2.2 LayoutEngine 결과 (Layout cache) [계약]
 
-Renderer 는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 다음 API / cache 를 호출합니다.
+Renderer 는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 다음 API / cache 를 호출합니다.
 
 | API / cache | 호출 시점 |
 |-------------|----------|
 | `computeContentArea(pageSettings)` | Page 의 contentArea (margins 적용 후 텍스트 영역) 산출 |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | Paragraph 의 line layout (line break + line height + baseline) 조회 — 캐시 hit 우선 |
+| `computePageTextSlice(document, pageId)` | Page 가 표시하는 문단별 line 범위·배치 Y·부분 높이(`PageTextSlice.entries`) 조회 — 렌더 / hit-test / caret·selection 이 공유하는 표시 슬라이스의 단일 생산자 (§3.3·§4.2) |
 | `ParagraphLineLayout` 결과 | 각 line 의 `segments` / `lineHeight` / `baselineOffset` / `width` |
 
-Renderer 는 LayoutEngine 의 `applyTextFlowChange` / `promote` 등 모델 변경 API 는 호출하지 않습니다. cache query API (`computeContentArea` / `getLineLayout`) 만 사용합니다.
+Renderer 는 LayoutEngine 의 `applyTextFlowChange` / `promote` 등 모델 변경 API 는 호출하지 않습니다. 조회 전용 query API 3종 (`computeContentArea` / `getLineLayout` / `computePageTextSlice`) 만 사용합니다.
+
+코드 대응: `presentation/rendering/DefaultPageRenderer.kt:render`
 
 ### 2.3 Android Canvas / Paint / Path
 
@@ -206,7 +211,7 @@ enum class ColorSpaceHint { SRGB }
 
 `RenderMediaContext` 는 zoom/pan 정보(`TransformState`)를 포함하지 않습니다. content px ↔ screen px 의 zoom/pan 변환은 Screen 매체의 Compose graphicsLayer 가 Renderer 외부에서 합성하므로 (§6.1 / §8.6), Renderer 의 입력은 항상 content px 좌표계 안에서 작동합니다 (매체 무관 단일 진입점 보존).
 
-### 3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip
+### 3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip [계약]
 
 `renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 **Renderer 가 분배하는 두 clip 블록**의 영향을 받지 않습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) — 그림자와 테두리(§4.1 — page bounds 밖까지 확장되는 배경 합성 요소)가 이 두 clip 블록에 잘리지 않습니다.
 
@@ -221,28 +226,22 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
     val contentAreaClip = toMediaRect(layoutEngine.computeContentArea(page.pageSettings), mediaContext)
     val pageBoundsClip = toMediaRect(page.pageSettings.pageSize.toRectEMU(), mediaContext)
 
+    // 표시 슬라이스 질의 — PermanentPage 는 fit 경계까지, EphemeralPage 는 자기 flowRange
+    // 구간까지의 분기 산출을 LayoutEngine.computePageTextSlice (§2.2) 가 전담한다. null 은
+    // page 미발견 / orphan EphemeralPage (정상 상태에서 발생하지 않음) — fail-loud.
+    val slice = layoutEngine.computePageTextSlice(document, page.id)
+        ?: throw RenderingException("No PageTextSlice for page ${page.id}")
+    // 슬라이스가 가리키는 문단 원본의 소유 PermanentPage 재해석 (page 와 document 인자
+    // 불일치도 동일하게 fail-loud)
+    val owner = document.pages.firstOrNull { it.id == slice.ownerPermanentPageId } as? PermanentPage
+        ?: throw RenderingException("Slice owner PermanentPage not found")
+
     // 2. 텍스트 블록 — contentArea clip (margin 침범 방지)
     canvas.save()
     canvas.clipRect(contentAreaClip)
     try
-        when page is
-            PermanentPage:
-                renderTextFlow(canvas, document, page,
-                    paragraphs = page.flow.paragraphs,
-                    paraIndexBase = 0,
-                    pageSettings = page.pageSettings,
-                    mediaContext)
-            EphemeralPage:
-                val parent = document.findParentPermanentPage(page.id)
-                    ?: throw RenderingException("Orphan EphemeralPage ${page.id}")
-                val viewportParas = parent.flow.paragraphs.subList(
-                    page.flowRange.startParaIndex,
-                    page.flowRange.endParaIndex)
-                renderTextFlow(canvas, document, page,
-                    paragraphs = viewportParas,
-                    paraIndexBase = page.flowRange.startParaIndex,
-                    pageSettings = page.pageSettings,
-                    mediaContext)
+        renderTextFlow(canvas, document, owner.flow.paragraphs, slice,
+            page.pageSettings, mediaContext)  // §4.2.1 — 본문 정의
     finally
         canvas.restore()  // contentArea clip 을 완전히 벗음 — element 블록과 중첩되지 않음
 
@@ -261,7 +260,9 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
 
 EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixel` SSoT 스칼라 함수를 개별 호출하여 수행합니다 (§8). `renderOverlays` 는 §4.3 의 sub-renderer 분배를 수행합니다.
 
-`Document.findParentPermanentPage(pageId: PageId): PermanentPage?` 는 Domain Model 의 helper API 입니다. EphemeralPage 의 부모 lookup 은 Document.pages sequence 를 거꾸로 순회하며 가장 가까운 PermanentPage 를 반환합니다.
+슬라이스의 `ownerPermanentPageId` 로부터 문단 원본을 소유한 PermanentPage 를 재해석하는 책임은 Renderer 가 집니다 (`document.pages` 선형 탐색) — `Document.findParentPermanentPage` 호출은 `computePageTextSlice` 내부(LayoutEngine)로 이동했고, Renderer 는 이 API 를 더 이상 직접 호출하지 않습니다. 걸침 문단이 있어도 두 clip 블록의 순서·구조(본 절)는 변경되지 않습니다 — contentArea clip 은 슬라이스가 이미 그 페이지 몫만 절단해 넘기므로 defense-in-depth 로 남고, viewport 경계 clip 의 소유가 Editor 합성층 단독이라는 계약(본 명세는 분배하지 않음)은 [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 그대로입니다.
+
+코드 대응: `presentation/rendering/DefaultPageRenderer.kt:render`
 
 ### 3.4 viewport 합성 (renderViewport) [계약]
 
@@ -306,62 +307,58 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 
 ### 4.2 TextFlow
 
-#### 4.2.1 PermanentPage 의 자기 흐름 전체
+#### 4.2.1 표시 슬라이스 소비 — PermanentPage 는 fit 경계까지 [계약]
 
-PermanentPage 는 자기 `flow.paragraphs` 전체를 자기 contentArea 안에 표시합니다.
+PermanentPage 는 자기 `flow.paragraphs` 전체가 아니라, `LayoutEngine.computePageTextSlice` (§2.2) 가 산출하는 표시 슬라이스의 `entries` 가 가리키는 **fit 경계까지만** 자기 contentArea 안에 표시합니다. 걸침 문단은 슬라이스의 `visibleLines` 가 fit 되는 앞부분 line 범위만 담아, 나머지 line 은 자식 EphemeralPage (§4.2.2) 의 몫으로 남습니다 — 부모·자식 어느 쪽도 상대의 line 범위를 그리지 않으므로 이중 렌더가 발생하지 않습니다.
+
+`renderTextFlow` 는 PermanentPage / EphemeralPage 어느 쪽이 호출하든 **동일한 함수**입니다 — Renderer 층에는 page 종류를 가르는 별도 분기가 없습니다 (§3.3 이 owner 재해석을 마친 뒤 호출).
 
 ```
 fun renderTextFlow(
-    canvas, document, page,
-    paragraphs: List<Paragraph>,
-    paraIndexBase: Int,
+    canvas, document,
+    ownerParagraphs: List<Paragraph>,
+    slice: PageTextSlice,
     pageSettings: PageSettings,
     mediaContext: RenderMediaContext
 )
     val contentArea = layoutEngine.computeContentArea(pageSettings)
-    var accumulatedY = 0L  // TextBlock-local EMU
 
-    for ((i, paragraph) in paragraphs.withIndex())
+    for (entry in slice.entries)
+        val paragraph = ownerParagraphs[entry.paraIndex]
         val lineLayout = layoutEngine.getLineLayout(
             document, paragraph.id, contentArea.width)
-            ?: continue  // cache miss → 캐시 없는 paragraph 는 LayoutEngine 이 정상 상태면 발생하지 않음
+            ?: continue  // paragraph 미발견 skip — 호출자(layout 단계) 책임, 강제 산출 안 함
 
-        val paraTopInBlock = accumulatedY + paragraph.format.spaceBefore
-        val paragraphTopPageLocal = PointEMU(
-            x = contentArea.left,
-            y = contentArea.top + paraTopInBlock)
+        val topYPageLocal = contentArea.top + entry.topYInContent
 
-        // dirtyRect culling
-        val paraHeightEmu = paragraph.format.spaceBefore +
-                            lineLayout.totalHeight +
-                            paragraph.format.spaceAfter
+        // dirtyRect culling — entry 가 이미 절대 Y 를 실어 순수 skip (누적 부기 불요)
         val paraBoundsPageLocal = RectEMU(
             left = contentArea.left,
-            top = contentArea.top + accumulatedY,
+            top = topYPageLocal,
             right = contentArea.left + contentArea.width,
-            bottom = contentArea.top + accumulatedY + paraHeightEmu)
+            bottom = topYPageLocal + entry.partialHeight)
         if mediaContext.dirtyRect != null
             && !paraBoundsPageLocal.intersects(mediaContext.dirtyRect)
-            accumulatedY += paraHeightEmu
             continue
 
         textRenderer.renderParagraph(
-            canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)
-
-        accumulatedY += paraHeightEmu
+            canvas, paragraph, lineLayout, entry.visibleLines,
+            PointEMU(x = contentArea.left, y = topYPageLocal), mediaContext)
 ```
 
-`paragraphTopPageLocal` 은 contentArea offset (margins) 을 더한 Page-local EMU 좌표입니다. TextBlock-local 좌표 (LayoutEngine cache) 가 Page-local 로 변환되는 유일한 지점이며, EphemeralPage 의 viewport 처리와 분기 후 통일됩니다 (§4.2.2).
+`ownerParagraphs`(슬라이스 `ownerPermanentPageId` 가 가리키는 PermanentPage 의 `flow.paragraphs`)는 부모·자식 호출 모두 **같은 리스트**이며, `entry.paraIndex` 는 그 안의 절대 index 입니다. `entry.topYInContent` 는 이 문단의 `spaceBefore` 를 이미 가산한 Page-local EMU 좌표(contentArea.top 기준)이며 (LayoutEngine Spec §3.4 재적용 규약 — 페이지 진입 시 재소비), `entry.visibleLines` 는 `ParagraphLineLayout.lines` 안에서 이 페이지가 표시할 range 입니다. Renderer 는 `accumulatedY` 누적, `spaceBefore`/`spaceAfter` 가산, `totalHeight` advance 어느 것도 직접 수행하지 않습니다 — Y 배치·line 범위 산출은 전부 `computePageTextSlice` 가 이미 확정해 `entry` 에 실어 넘긴 값입니다.
 
-#### 4.2.2 EphemeralPage 의 flowRange viewport
+코드 대응: `presentation/rendering/DefaultPageRenderer.kt:renderTextFlow`
 
-EphemeralPage 는 부모 PermanentPage 의 `flow.paragraphs[flowRange.startParaIndex, flowRange.endParaIndex)` 만 표시합니다. EphemeralPage 의 contentArea 좌표 원점은 자기 자신의 좌상단 (0, 0) 이며, 부모 PermanentPage 의 좌표와 무관합니다.
+#### 4.2.2 EphemeralPage 의 flowRange viewport [계약]
 
-LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × contentWidthEmu key, [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 이므로, EphemeralPage 의 `pageSettings` 가 부모 PermanentPage 의 사본 (Domain Model 의 I-EP2) 인 한 동일 cache key 로 hit 합니다. 결과 layout 은 EphemeralPage 의 contentArea 안에 그대로 적용됩니다.
+EphemeralPage 는 부모 PermanentPage 의 `flow.paragraphs[flowRange.startParaIndex, flowRange.endParaIndex)` 구간 중, 자기 슬라이스(`computePageTextSlice` 가 반환하는 `entries`)가 가리키는 line 범위만 표시합니다 — `flowRange` 의 char 경계는 문단 안에서 line 을 가로지를 수 있으므로(걸침 문단), 표시 대상의 단위는 문단이 아니라 **entry(line 범위)** 입니다. EphemeralPage 의 contentArea 좌표 원점은 자기 자신의 좌상단 (0, 0) 이며, 부모 PermanentPage 의 좌표와 무관합니다.
 
-알고리즘은 §4.2.1 의 `renderTextFlow` 와 동일합니다. 차이는 `paragraphs` 인자가 `parent.flow.paragraphs.subList(flowRange.startParaIndex, flowRange.endParaIndex)` 로 전달되고, `paraIndexBase` 가 `flowRange.startParaIndex` 인 점만 다릅니다. 좌표 변환 트릭은 사용하지 않습니다 — LayoutEngine 이 산출한 paragraph 별 line layout 을 EphemeralPage 의 contentArea 상단부터 누적 배치합니다.
+LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × contentWidthEmu key, [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 이므로, EphemeralPage 의 `pageSettings` 가 부모 PermanentPage 의 사본 (Domain Model 의 I-EP2) 인 한 동일 cache key 로 hit 합니다. 결과 layout 은 EphemeralPage 의 contentArea 안에 그대로 적용됩니다.
 
-**중요**: EphemeralPage 좌표 처리는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 정의에 따릅니다. EphemeralPage 가 부모의 paragraph subList 를 자기 contentArea 의 (0, 0) 부터 누적 배치하므로, paragraph 의 TextBlock-local Y 오프셋은 viewport 시작 paragraph 부터 0 으로 reset 됩니다. Renderer 는 이 정의를 그대로 사용하며, 자기 산출을 추가하지 않습니다.
+알고리즘은 §4.2.1 의 `renderTextFlow` 와 **완전히 동일한 함수**입니다. 차이는 오직 호출 시점에 주입되는 `slice`(§3.3 의 `computePageTextSlice(document, page.id)` 결과)뿐이며, `ownerParagraphs` 인자는 두 경우 모두 owner PermanentPage 의 `flow.paragraphs` — 같은 리스트를 그대로 받습니다. 좌표 변환 트릭은 사용하지 않습니다 — `entry.topYInContent`(LayoutEngine 이 산출)를 EphemeralPage 의 contentArea 상단에 그대로 더해 배치합니다.
+
+**중요**: EphemeralPage 좌표 처리는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 정의에 따릅니다. TextBlock-local Y 오프셋의 reset 기준은 **paragraph 가 아니라 line** 입니다 — 슬라이스의 첫 entry 가 걸침 문단의 뒷부분(line 중간)을 가리키면, 0 으로 reset 되는 것은 그 문단의 첫 표시 line(`entry.visibleLines.first`)이지 문단 자체의 line 0 이 아닙니다. 이 line 입도 규정은 §5.1 의 `paragraphTopPageLocal`("첫 가시 line 의 좌상단") 재정의와 함께 적용됩니다 — 자식 페이지는 부모가 이미 그린 line 을 다시 그리지 않습니다. Renderer 는 이 정의를 그대로 사용하며, 자기 산출을 추가하지 않습니다.
 
 #### 4.2.3 paragraph 의 line / segment 그리기
 
@@ -401,9 +398,9 @@ overlay element 의 `bounds` 는 page-local EMU 좌표입니다. element 좌표 
 
 ## 5. Sub-Renderer
 
-### 5.1 TextRenderer
+### 5.1 TextRenderer [계약]
 
-Paragraph + Run 의 시각화. LayoutEngine 의 `ParagraphLineLayout` cache 를 입력으로 받아 line 별 segment 단위로 그립니다.
+Paragraph + Run 의 시각화. LayoutEngine 의 `ParagraphLineLayout` cache 를 입력으로 받아, `visibleLines` 구간의 line 만 segment 단위로 그립니다 — 페이지 경계에 걸친 paragraph 는 부모 page 가 fit 되는 앞부분 line 범위만, 자식 page 가 나머지 뒷부분 line 범위만 각자 호출되므로 (§4.2) 문단 전체를 그리지 않습니다.
 
 **알고리즘 (의사코드)**:
 
@@ -412,14 +409,21 @@ fun renderParagraph(
     canvas: Canvas,
     paragraph: Paragraph,
     lineLayout: ParagraphLineLayout,
+    visibleLines: IntRange,
     paragraphTopPageLocal: PointEMU,
     mediaContext: RenderMediaContext
 )
+    if lineLayout.lines.isEmpty() || visibleLines.isEmpty()
+        return  // 그릴 line 없음 (defensive)
+
     val align = paragraph.format.alignment
     val firstLineIndent = paragraph.format.firstLineIndent
+    // 정렬 기준 폭은 visibleLines 부분 집합이 아니라 전체 lines 기준을 유지한다 — 아래 참조.
+    val contentWidthEmu = lineLayout.lines.maxOf { it.width }
 
-    var lineTopInPara = 0L
-    for ((lineIndex, line) in lineLayout.lines.withIndex())
+    var lineTopInPara = 0L  // visibleLines.first line 기준 0 (paragraph 의 line 0 기준이 아님)
+    for (lineIndex in visibleLines.first..visibleLines.last)
+        val line = lineLayout.lines[lineIndex]
         val lineXOffsetEmu = computeLineXOffset(line, align, contentWidthEmu, lineIndex, firstLineIndent)
         val baselineYEmu = paragraphTopPageLocal.y + lineTopInPara + line.baselineOffset
 
@@ -446,11 +450,15 @@ fun renderParagraph(
         lineTopInPara += line.lineHeight
 ```
 
+`visibleLines` 는 명시 인자입니다(default 없음) — 전체 line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 호출자가 명시합니다. `paragraphTopPageLocal` 은 **`visibleLines.first` line 의 좌상단** page-local EMU 좌표입니다(paragraph 의 line 0 좌상단이 아닙니다) — 자식 걸침 문단의 첫 가시 line 이 정확히 이 좌표에 그려집니다. `contentWidthEmu`(정렬 기준 폭)는 `visibleLines` 부분 집합이 아니라 **`lineLayout.lines` 전체** 기준을 유지합니다 — 가시 subset 기준으로 좁히면 같은 문단의 line 이 부모/자식 페이지에서 서로 다른 X 로 정렬되는 결함이 생기기 때문입니다.
+
 `paintPool.getOrCreate(format, mediaContext)` 은 §9.1 의 Paint 풀링 정책을 따릅니다. `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
 **Italic 처리**: `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model 의 폰트 SSoT 정의에 따릅니다.
 
 **Color 처리**: `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
+
+코드 대응: `presentation/rendering/TextRendererImpl.kt:renderParagraph`
 
 ### 5.2 StrokeRenderer (DeterministicBrush)
 
@@ -928,7 +936,7 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 
 #### 8.5.2 layout-engine-spec 과의 경계 [위임]
 
-page-local EMU / TextBlock-local EMU 좌표 공간의 정의는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 영역이며, 본 명세는 이를 1차 참조한다. LayoutEngine 은 EMU 도메인 layout 알고리즘 (line break / reflow / promotion / hit test / caret query) 만 다루며 좌표 변환 (EMU ↔ pixel, content ↔ screen) 을 의도적으로 호출자 (Renderer / Presentation) 에게 위임한다. 본 명세 §8.4 / §8.6 이 그 위임된 변환 계약의 단일 SSoT 다 (두 spec 간 중복 정의 0).
+page-local EMU / TextBlock-local EMU 좌표 공간의 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 영역이며, 본 명세는 이를 1차 참조한다. LayoutEngine 은 EMU 도메인 layout 알고리즘 (line break / reflow / promotion / hit test / caret query) 만 다루며 좌표 변환 (EMU ↔ pixel, content ↔ screen) 을 의도적으로 호출자 (Renderer / Presentation) 에게 위임한다. 본 명세 §8.4 / §8.6 이 그 위임된 변환 계약의 단일 SSoT 다 (두 spec 간 중복 정의 0).
 
 ### 8.6 가역 Viewport 변환 계약 (content px ↔ screen px)
 
@@ -1090,7 +1098,7 @@ interface IMediaProvider {
 
 ### 9.4 Baseline 캐시 (LayoutEngine 위임)
 
-Renderer 는 baseline 캐시를 별도 보유하지 않습니다. LayoutEngine 의 `ParagraphLineLayout` cache ([LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 의 `line.baselineOffset` / `line.lineHeight` 를 그대로 사용합니다 (DRY / SSoT).
+Renderer 는 baseline 캐시를 별도 보유하지 않습니다. LayoutEngine 의 `ParagraphLineLayout` cache ([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 의 `line.baselineOffset` / `line.lineHeight` 를 그대로 사용합니다 (DRY / SSoT).
 
 LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 산출을 트리거하지 않으며, 호출 측 (Editor / ViewModel) 이 `applyTextFlowChange` / `layoutDocument` 를 통해 caching 을 보장한 후 Renderer 를 호출하는 것을 전제로 합니다.
 
@@ -1216,17 +1224,21 @@ interface PageRenderer {
 }
 ```
 
-### 11.3 Sub-Renderer interfaces
+### 11.3 Sub-Renderer interfaces [계약]
 
 각 sub-renderer 는 SRP 단위 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
 
 ```kotlin
 interface TextRenderer {
-    /** Paragraph 한 개를 paragraphTopPageLocal 위치에 그린다. lineLayout 은 LayoutEngine cache. */
+    /**
+     * Paragraph 의 [visibleLines] 범위 line 만 [paragraphTopPageLocal](visibleLines.first line
+     * 좌상단) 위치부터 그린다. lineLayout 은 LayoutEngine cache.
+     */
     fun renderParagraph(
         canvas: Canvas,
         paragraph: Paragraph,
         lineLayout: ParagraphLineLayout,
+        visibleLines: IntRange,
         paragraphTopPageLocal: PointEMU,
         mediaContext: RenderMediaContext
     )
@@ -1252,6 +1264,8 @@ interface BackgroundRenderer {
     fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMediaContext)
 }
 ```
+
+코드 대응: `presentation/rendering/TextRenderer.kt:TextRenderer` · `presentation/rendering/StrokeRenderer.kt:StrokeRenderer` · `presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `presentation/rendering/ImageRenderer.kt:ImageRenderer` · `presentation/rendering/BackgroundRenderer.kt:BackgroundRenderer`
 
 ### 11.4 RenderMediaContext data class
 
@@ -1658,7 +1672,7 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 본 문서는 **Renderer 의 시각화 동작, 좌표·변환 계약, 인터페이스 시그니처**를 명세합니다. 다음은 별도 명세 영역입니다.
 
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
-- **LayoutEngine 동적 알고리즘**: Layout / Reflow / Promotion atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의 (좌표 변환은 본 명세 §8.4 / §8.6 에 위임) — [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
+- **LayoutEngine 동적 알고리즘**: Layout / Reflow / Promotion atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의 (좌표 변환은 본 명세 §8.4 / §8.6 에 위임) — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
 - **Editor 사용자 입력 처리**: 격상 트리거 detection / Backspace 영향 범위 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§8.6.4 와 직교 분담) — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
 - **UI Layer 조립 통합 뷰**: EditorCanvas 가 ViewportCalculator + RenderingPipeline + graphicsLayer + EditorInputLayer 를 어떤 순서로 조립·배치하는지의 통합 뷰 — UI Layer HLD. 좌표·변환 계약 본문 (§8.5 / §8.6) 은 본 명세 영역이며, HLD 는 이를 재정의하지 않고 참조한다.
 - **`.dnote` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.dnote v2.7](/Docs/Specs/dnote/dnote-format-spec)
@@ -1697,7 +1711,7 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 ### 15.2 관련 명세
 
 - [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant. `CoordinateSystem` / `TransformState` Domain Layer 위치
-- [LayoutEngine Specification v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의
+- [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의
 - [Editor Specification](/Docs/Specs/editor/docunote-editor-spec) — 사용자 입력 → 모델 변경 / 격상 트리거 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§5.5, 본 명세 §8.6.4 와 직교 분담)
 - [.dnote Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec) — ZIP container / manifest.json / document.json / media/
 
@@ -1774,6 +1788,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | §3.4·§6.1 의 "renderViewport 는 viewport clip 을 분배하지 않는다" 계약이 왜 유지되는지의 근거 — viewport 경계 clip 의 소유자는 Editor 합성층(§6.1.1 의 outer Box)이고, Renderer 가 거는 clip 은 §3.3 의 page-local 순차 2블록에 한정된다. 두 clip 은 좌표 공간과 소유 계층이 달라 직교하며, §3.3 이 그 2블록 기준으로 기술하는 배경 렌더 순서는 합성층 clip 과 무관하게 그대로 유지된다 |
 | [ADR-0027](/Docs/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | §6.1.1 의 content-anchored sub-Box 가 호스팅하는 Cursor Layer 의 점멸이 왜 프레임률 draw 무효화를 만들지 않는지의 근거 — caret 가시성은 연속 알파 보간이 아니라 반주기(500ms) 이산 토글로 구동되고 그 상태의 유일한 read 가 draw 람다 안이므로, 점멸이 만드는 무효화는 초당 2회로 한정되고 유휴 중 프레임 콜백을 소비하지 않는다. §10.2 의 graphicsLayer 합성 항이 노리는 "Canvas 본문 재그리기 회피" 가 유휴 상태에서도 성립하기 위한 원천 측 조건이며, §6.1.1 의 레이어 구조·좌표계 규정과 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 (가시성 상태는 정변환 인자가 아니다) |
 | [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | §6.1.1 의 content-anchored sub-Box 행·의사코드 주석과 §10.2 무효화 격리 layer 행이 왜 Cursor Layer 를 격리 소비처로 열거하지 않는지의 근거 — 무효화 격리는 소비측(content Canvas) 단독에 배치하고, 저빈도 무효화 원인측(caret blink)에는 격리를 부여하지 않은 채 ADR-0027 의 이산 토글로만 빈도를 절감한다. Cursor Layer 의 draw 무효화는 inner Box 공유 layer 로 버블하되 초당 2회로 한정되며, 그 버블이 content Canvas 의 재기록으로 이어지지 않는 것은 격리 layer 가 여전히 content Canvas 에 있기 때문이다 — ADR-0027 의 이산 토글 결정 자체와 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2·§3.3·§4.2.1·§4.2.2·§5.1·§11.3 이 규정하는 `LayoutEngine.computePageTextSlice` 소비 계약의 근거 — 페이지가 어느 문단의 어느 line 을 어느 Y 에 표시하는지의 산출을 LayoutEngine 단일 생산자로 접고, Renderer 는 `PageTextSlice.entries` 를 그대로 그리는 소비자로 한정한다(Y 누적·line 산출 코드를 Renderer 가 보유하지 않는다). PermanentPage 는 fit 경계까지, EphemeralPage 는 자기 슬라이스 구간까지만 표시하는 §1.2-C·§4.2 의 분기 서술이 이 결정의 직접 귀결이다 |
 
 ---
 
