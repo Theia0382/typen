@@ -393,7 +393,7 @@ sealed interface EditorCommand {
      * reflow.
      *
      * editor Spec §11.1 의 single dispatch 진입점 정합. EditorViewModel 의 페이지 설정 적용
-     * 헬퍼가 커서 소유 PermanentPage 를 해상해 본 command 로 dispatch합니다.
+     * 헬퍼가 커서 소유 PermanentPage 를 해상해 본 command 로 dispatch 합니다.
      *
      * **처리 (executeApplyPageSettings)**:
      * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색

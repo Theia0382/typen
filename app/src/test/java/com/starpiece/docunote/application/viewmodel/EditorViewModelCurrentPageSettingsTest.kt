@@ -406,6 +406,11 @@ class EditorViewModelCurrentPageSettingsTest {
                 )
             )
 
+            // 전건: 커서가 실제로 같은 페이지 안 다른 Paragraph 로 이동했음을 고정한다.
+            // 스텁이 빗나가거나 MoveCursor 가 미해상 no-op 이 되어도 expectNoEvents() 만으로는
+            // 통과하므로(공허 통과), 이동 자체를 먼저 단정한다.
+            assertEquals(samePageParagraphId, vm.cursor.value.paragraphId)
+
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
