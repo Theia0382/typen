@@ -295,39 +295,34 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
     for (i in P.flow.paragraphs.indices)
         val paragraph = P.flow.paragraphs[i]
         val paragraphLineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
-        val paraHeightTotal = paragraph.format.spaceBefore +
-                              paragraphLineLayout.totalHeight +
-                              paragraph.format.spaceAfter
 
-        if accumulatedHeight + paraHeightTotal <= contentArea.height
-            // paragraph 통째 fit
-            accumulatedHeight += paraHeightTotal
+        // paragraph 진입 — spaceBefore 를 줄 단위 예산에서 먼저 소비 (아래 재적용 규약)
+        accumulatedHeight += paragraph.format.spaceBefore
+
+        if paragraphLineLayout.lines.isEmpty()
+            // 빈 문단 — spaceAfter 도 가산하고 다음 문단으로 전진.
+            // 예산 초과 여부를 판정하지 않는다 (line 이 없어 분할 지점이 없음).
+            accumulatedHeight += paragraph.format.spaceAfter
             continue
 
-        // paragraph 일부 또는 전체가 boundary 초과
-        // 줄 단위 분할 (line break boundary) — 들어가는 line 의 마지막 까지를 fit 영역으로
-        // 주의: 잔여 높이에서 spaceBefore 를 다시 빼지 않습니다. spaceBefore / spaceAfter 는
-        //       위의 paraHeightTotal 비교에만 쓰이고, 줄 단위 fit 판정은 line.lineHeight 만 누적합니다.
-        val availableHeight = contentArea.height - accumulatedHeight
-        if availableHeight <= 0
-            // paragraph 자체가 시작도 못 함 — 통째로 다음 자식으로
-            return Pair(i, 0)
-
-        var lineHeightAcc = 0L
+        // 줄 단위 분할 (line break boundary) — 예산 안에 들어가는 마지막 line 까지를 fit 영역으로
         var lastFitLineIndex = -1
         for ((lineIdx, line) in paragraphLineLayout.lines.withIndex())
-            if lineHeightAcc + line.lineHeight > availableHeight
+            if accumulatedHeight + line.lineHeight > contentArea.height
                 break
-            lineHeightAcc += line.lineHeight
+            accumulatedHeight += line.lineHeight
             lastFitLineIndex = lineIdx
 
         if lastFitLineIndex < 0
-            // 첫 줄도 못 들어감 — paragraph 통째로 다음 자식으로
+            // 첫 줄조차 예산을 넘김 — paragraph 통째로 다음 자식으로
             return Pair(i, 0)
 
-        // 들어가는 마지막 line 의 끝 char offset = paragraph 안 줄 분할 위치
-        val lastFitCharInPara = paragraphLineLayout.lines[lastFitLineIndex].endCharOffset
-        return Pair(i, lastFitCharInPara)
+        if lastFitLineIndex < paragraphLineLayout.lines.lastIndex
+            // 일부 line 만 fit — 들어가는 마지막 line 의 끝 char offset 이 줄 분할 위치
+            return Pair(i, paragraphLineLayout.lines[lastFitLineIndex].endCharOffset)
+
+        // 전 line fit — spaceAfter 가산 후 다음 paragraph 로 전진
+        accumulatedHeight += paragraph.format.spaceAfter
 
     return Pair(P.flow.paragraphs.size, 0)  // 모두 fit
 ```
@@ -340,11 +335,11 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
 
 `(lastFitParaIndex, lastFitCharInPara) < (P.flow.paragraphs.size, 0)` (사전적 비교) 이면 boundary 초과 — §4 의 자동 생성 트리거.
 
-**산식 단일화 (위임)**: `computeFitRange(page, contentArea)` 는 자체 fit 루프를 보유하지 않고, `(startPara, startChar) = (0, 0)`, 상한 `(endPara, endChar) = (page.flow.paragraphs.size, 0)` 로 `computeFitRangeForViewport` (§4.2) 에 위임합니다 — PermanentPage 전체 fit 판정은 viewport fit 판정(§4.2)의 시작 offset 0 특수형입니다. 위 의사코드는 그 위임된 실 거동을 그대로 옮긴 것이며 (paragraph 진입 시 `spaceBefore` 를 줄 단위 예산에서 먼저 소비하는 순서 포함), 별도 산식 사본을 두지 않습니다 (fit 생산자 1개 — [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
+**산식 단일화 (위임)**: `computeFitRange(page, contentArea)` 는 자체 fit 루프를 보유하지 않고, `(startPara, startChar) = (0, 0)`, 상한 `(endPara, endChar) = (page.flow.paragraphs.size, 0)` 로 `computeFitRangeForViewport` (§4.2) 에 위임합니다 — PermanentPage 전체 fit 판정은 viewport fit 판정(§4.2)의 시작 offset 0 특수형입니다. 위 의사코드는 그 위임 대상의 거동을 기술한 것이며, 별도 산식 사본을 두지 않습니다 (fit 생산자 1개 — [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRange` (실 시그니처는 `(page, contentArea)` 2인자이며 contentArea 를 호출 측에서 주입합니다. 본문은 `computeFitRangeForViewport` 위임 1줄). 산출 결과는 §12.3 의 boundary metric 캐시에 저장됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
 
-**알려진 한계 — 퇴화 구성 (미지원)**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서 위 산식은 첫 iteration 에서 `availableHeight <= 0` 또는 `lastFitLineIndex < 0` 분기로 진입해 `Pair(0, 0)` 을 반환합니다 — 부모 PermanentPage 의 fit 영역이 **빈 범위** 라는 뜻입니다. 정상 구성에서는 부모가 최소 한 줄을 표시하므로 이 반환값이 나오지 않습니다.
+**알려진 한계 — 퇴화 구성 (미지원)**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서 위 산식은 첫 iteration 에서 첫 line 조차 예산을 넘겨 `lastFitLineIndex < 0` 분기로 진입하고, 위임 대상이 `Pair(startPara, startChar)` 를 그대로 반환하므로 `computeFitRange` 의 결과는 `Pair(0, 0)` 입니다 — 부모 PermanentPage 의 fit 영역이 **빈 범위** 라는 뜻입니다. 정상 구성에서는 부모가 최소 한 줄을 표시하므로 이 반환값이 나오지 않습니다.
 
 퇴화 구성에서의 거동은 다음과 같습니다.
 
@@ -358,6 +353,23 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
 이 구성은 UI 로 **도달 가능** 합니다 — 여백 편집의 상한이 100mm 이고 (`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MAX_MARGIN_EMU`) 폰트 크기 프리셋의 상한이 72pt 이므로 (`app/src/main/java/com/starpiece/docunote/domain/model/FontSizePresets.kt:FontSizePresets`), 예컨대 A5 세로 + 상하 여백 각 100mm + 72pt 조합이 `contentArea.height < 첫 line 높이` 를 만듭니다.
 
 **본 명세는 퇴화 구성을 미지원 구성으로 규정합니다.** LayoutEngine 은 이 구성에서 위 표의 거동 이상을 보장하지 않으며, `Pair(0, 0)` 의 정규화(산식 확장)도 여백·폰트 하한 강제(상류 차단)도 계약에 포함되지 않습니다. LayoutEngine 을 소비하는 측은 `computeFitRange` 가 `Pair(0, 0)` 을 반환할 수 있고 `hitTestText` 가 contentArea 안에서도 `null` 을 반환할 수 있다는 것을 전제해야 하며, 그 전제 위에서만 자기 알고리즘의 fail-safe 를 설계할 수 있습니다.
+
+#### 3.4.1 `spaceBefore` 재적용 규약 [계약]
+
+**재적용 규약**: `spaceBefore` 는 문단이 등장하는 **페이지마다 그 페이지에서 다시 소비**됩니다. 소비 지점은 둘이며 둘 다 "문단이 그 페이지에 처음 등장하는 지점" 입니다.
+
+| 산출 | 소비 지점 | 반영 대상 |
+|---|---|---|
+| fit 산식 (§3.4 의사코드 / §4.2 `computeFitRangeForViewport`) | paragraph 진입 시 | `accumulatedHeight` — 그 페이지에 들어가는 line 수 판정에 반영 |
+| 표시 슬라이스 (§13.5 `computePageTextSlice`) | 그 문단의 첫 표시 entry 진입 시 | `entry.topYInContent` — 렌더·캐럿·hit-test 의 배치 Y |
+
+따라서 부모 PermanentPage 와 자식 EphemeralPage 에 걸친 문단은 **양쪽 페이지에서 각각 자기 `spaceBefore` 만큼 아래에서 시작**합니다. 두 산출이 같은 규약을 따르므로 부모의 절단점과 자식의 시작점이 정합합니다 ([ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
+
+`spaceAfter` 는 문단의 **전 line 이 그 페이지 예산에 들어갔을 때만** 가산됩니다 — 부분 fit 문단은 그 페이지에서 `spaceAfter` 를 소비하지 않습니다.
+
+**의도된 비대칭 — `lines.isEmpty()` 문단**: fit 산식은 이 문단의 `spaceBefore` · `spaceAfter` 를 모두 가산하지만, 표시 슬라이스는 둘 다 소비하지 않고 `visibleLines` 가 빈 범위이고 `partialHeight = 0` 인 entry 만 싣습니다. 표시 슬라이스의 `topYInContent` 는 **그릴 line 이 있는 문단의 배치 Y** 를 정의하는 값이고, 그릴 line 이 없는 문단에는 배치할 대상이 없기 때문입니다.
+
+이 규약을 인용하는 곳: §8.4(분할선 anchor 와의 차이) · §10.1(캐럿 원점) · §13.5(`computePageTextSlice` 계약 요약) · [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.2.1.
 
 ---
 
@@ -964,6 +976,8 @@ fun queryCursorPageLocalPosition(
 | anchor-origin 경계 분할 | `cursorCharOffset == 0` (경계 분할 정규형) | `P.contentArea.top + P.paragraphTopOffsets[splitParaIndex]` — 이관되는 첫 문단 블록의 top(그 문단 자신의 `spaceBefore` 앞) |
 | anchor-origin mid | `cursorCharOffset > 0` | Step 1 의 `splitLineY` 그대로 |
 
+**분할선 anchor 와 캐럿/렌더 원점의 차이**: 경계 분할의 분배 분할선(`paragraphTopOffsets[splitParaIndex]` — 이관 문단 자신의 `spaceBefore` **앞**)과 그 문단의 캐럿/렌더 원점(표시 슬라이스 `entry.topYInContent` — 자기 `spaceBefore` **포함**, §3.4.1)은 그 문단의 `spaceBefore` 만큼 다릅니다. 분배 분할선은 잔존 콘텐츠의 끝과 이관 콘텐츠의 시작을 가르는 **간격 밴드의 시작점**이고, 캐럿/렌더 원점은 **첫 가시 line 의 좌상단**이라 정의가 다르기 때문입니다. `spaceBefore = 0` 인 문단에서만 두 값이 일치합니다.
+
 anchor-origin 경계 분할의 분배 분할선은 `splitLineY`(Step 1) 를 그대로 쓰지 않고 위 산식을 씁니다 — 문단 끝 국면에서 정렬 후 문서 위의 `splitLineY` 를 그대로 쓰면 rightPart 의 top 이 되어 mid 국면과 엔진 수신 시점의 서명(paragraph index, charOffset)이 동형이 되기 때문입니다. **경계 분할 정규형**(`cursorCharOffset == 0`)은 이 동형 문제를 Editor 측 인코딩으로 해소하는 장치입니다 — Editor 는 anchor-origin 문단 끝 분기에서만 `cursorCharOffset` 을 0 으로 재인코딩해 전달합니다(Editor §8.4.1). 자식-origin 문단 끝은 이 재인코딩을 적용하지 않습니다 — 적용하면 Step 1 게이트가 부모/자식에 걸친 문단의 첫 char 를 질의하게 되어 자식 표시 국면이 우아한 실패로 잘못 강등될 수 있습니다.
 
 cursor 자체는 세 국면 모두 P' 의 첫 paragraph 의 charOffset 0 으로 이동되므로 (Editor §8.4.3), cursor 의 line 자체는 P' 안 첫 line 으로 사상되어 시각적 일관성이 유지됩니다.
@@ -1200,7 +1214,7 @@ fun resolveCaretPosition(
 ): CaretPosition?
     //  paragraphId 가 속한 (owner PermanentPage, 절대 paraIndex, displayPage) 판정 — displayPage
     //  는 P 자신(직접 표시) 또는 자식 EphemeralPage(viewport 표시) 중 정확히 1개.
-    val (P, paraIndex, displayPage) = document.findParagraphLocation(paragraphId, charOffset)
+    val (P, paraIndex, displayPage) = findParagraphLocation(document, paragraphId, charOffset)
         ?: return null
     val paragraph = P.flow.paragraphs[paraIndex]
 
@@ -1221,7 +1235,7 @@ fun resolveCaretPosition(
     val targetLine = lineLayout.lines[effectiveLineIndex]
 
     //  Page-local EMU rect 산출 — entry.topYInContent 는 이 문단의 spaceBefore 를
-    //  이미 가산한 값 (§3.4 재적용 규약)
+    //  이미 가산한 값 (§3.4.1 재적용 규약)
     val contentArea = computeContentArea(displayPage.pageSettings)
     val caretRect = RectEMU(
         left = contentArea.left + xOffsetEmu,
@@ -1232,7 +1246,7 @@ fun resolveCaretPosition(
     return CaretPosition(displayPage.id, caretRect, targetLine.baselineOffset)
 ```
 
-`document.findParagraphLocation(paragraphId, charOffset)` 는 `P` 의 fit 경계(`charOffset < lastFitCharInPara` 비교)로 이 charOffset 이 `P` 의 직접 표시 영역인지 자식 EphemeralPage viewport 인지 disambiguate 합니다 (I-PP4 가 자식 chain 의 인접 결합을 보장하므로 자식 후보는 최대 1개) — 표시 슬라이스 산출(Y 배치·line 범위)은 하지 않습니다, 그 책임은 아래 `computePageTextSlice` 에 있습니다.
+`findParagraphLocation(document, paragraphId, charOffset)` 은 LayoutEngine 구현 안의 내부 helper 이며 (Document 의 공개 API 가 아닙니다), `(containingPermanentPage, paraIndexInPermanentPage, displayPage)` 3-tuple 을 반환합니다. `P` 의 fit 경계(`charOffset < lastFitCharInPara` 비교)로 이 charOffset 이 `P` 의 직접 표시 영역인지 자식 EphemeralPage viewport 인지 disambiguate 합니다 (I-PP4 가 자식 chain 의 인접 결합을 보장하므로 자식 후보는 최대 1개) — 표시 슬라이스 산출(Y 배치·line 범위)은 하지 않습니다, 그 책임은 아래 `computePageTextSlice` 에 있습니다.
 
 `computePageTextSlice` 가 반환하는 entry 는 caret 이 이미 disambiguate 한 `displayPage` 1곳을 묻는 **점 질의**이므로, entry 부재는 정상 상태에서 발생하지 않는 불변식 위반이며 silent fallback 대신 fail-loud 로 처리합니다 — §11 의 selection 경로(`resolveSelectionBounds`)가 entry 부재를 "해당 displayPage skip" 으로 처리하는 것과 다른 이유는, selection 은 여러 displayPage 를 순회하는 **반복 질의**라 부재가 정상 입력이기 때문입니다.
 
@@ -1732,8 +1746,8 @@ interface ILineBreaker {
 | `queryCursorPageLocalPosition(document, pageId, paragraphId, charOffset)` | 분할선 산출용 cursor Page-local 좌표 (§8.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:queryCursorPageLocalPosition` |
 | `resolveCaretPosition(document, paragraphId, charOffset)` | caret 의 (PageId, RectEMU, baseline) 산출 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
-| `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — 정상 경로에서 contentArea 안은 라인 아래 clamp 로 non-null. null 은 margin · Page 미발견 · orphan · 가시 line 0 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
-| `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간까지 절단한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4 재적용 규약). `lines.isEmpty()` 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0`. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — 정상 경로에서 contentArea 안은 라인 아래 clamp 로 non-null. null 은 margin · Page 미발견 · orphan · 가시 line 0 · 슬라이스 owner 재해석 실패(프로그래밍 오류 — 유효 Document 에서 도달 불가) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
+| `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간까지 절단한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — fit 산식(§3.4)은 같은 문단의 둘 다 가산하므로, 이 비대칭은 §3.4.1 이 규정하는 의도된 차이다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |

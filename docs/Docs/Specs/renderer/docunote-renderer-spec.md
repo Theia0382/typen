@@ -346,7 +346,7 @@ fun renderTextFlow(
             PointEMU(x = contentArea.left, y = topYPageLocal), mediaContext)
 ```
 
-`ownerParagraphs`(슬라이스 `ownerPermanentPageId` 가 가리키는 PermanentPage 의 `flow.paragraphs`)는 부모·자식 호출 모두 **같은 리스트**이며, `entry.paraIndex` 는 그 안의 절대 index 입니다. `entry.topYInContent` 는 이 문단의 `spaceBefore` 를 이미 가산한 Page-local EMU 좌표(contentArea.top 기준)이며 (LayoutEngine Spec §3.4 재적용 규약 — 페이지 진입 시 재소비), `entry.visibleLines` 는 `ParagraphLineLayout.lines` 안에서 이 페이지가 표시할 range 입니다. Renderer 는 `accumulatedY` 누적, `spaceBefore`/`spaceAfter` 가산, `totalHeight` advance 어느 것도 직접 수행하지 않습니다 — Y 배치·line 범위 산출은 전부 `computePageTextSlice` 가 이미 확정해 `entry` 에 실어 넘긴 값입니다.
+`ownerParagraphs`(슬라이스 `ownerPermanentPageId` 가 가리키는 PermanentPage 의 `flow.paragraphs`)는 부모·자식 호출 모두 **같은 리스트**이며, `entry.paraIndex` 는 그 안의 절대 index 입니다. `entry.topYInContent` 는 이 문단의 `spaceBefore` 를 이미 가산한 Page-local EMU 좌표(contentArea.top 기준)이며 (LayoutEngine Spec §3.4.1 재적용 규약 — 페이지 진입 시 재소비), `entry.visibleLines` 는 `ParagraphLineLayout.lines` 안에서 이 페이지가 표시할 range 입니다. Renderer 는 `accumulatedY` 누적, `spaceBefore`/`spaceAfter` 가산, `totalHeight` advance 어느 것도 직접 수행하지 않습니다 — Y 배치·line 범위 산출은 전부 `computePageTextSlice` 가 이미 확정해 `entry` 에 실어 넘긴 값입니다.
 
 코드 대응: `presentation/rendering/DefaultPageRenderer.kt:renderTextFlow`
 
@@ -417,46 +417,42 @@ fun renderParagraph(
         return  // 그릴 line 없음 (defensive)
 
     val align = paragraph.format.alignment
-    val firstLineIndent = paragraph.format.firstLineIndent
     // 정렬 기준 폭은 visibleLines 부분 집합이 아니라 전체 lines 기준을 유지한다 — 아래 참조.
     val contentWidthEmu = lineLayout.lines.maxOf { it.width }
 
     var lineTopInPara = 0L  // visibleLines.first line 기준 0 (paragraph 의 line 0 기준이 아님)
     for (lineIndex in visibleLines.first..visibleLines.last)
         val line = lineLayout.lines[lineIndex]
-        val lineXOffsetEmu = computeLineXOffset(line, align, contentWidthEmu, lineIndex, firstLineIndent)
+        // 정렬 — line 시작 X 를 인라인 산출 (별도 helper 없음)
+        val lineXOffsetEmu = when (align)
+            LEFT    -> 0L
+            CENTER  -> (contentWidthEmu - line.width) / 2
+            RIGHT   -> contentWidthEmu - line.width
+            JUSTIFY -> 0L                              // LEFT fallback (§5.1 말미)
         val baselineYEmu = paragraphTopPageLocal.y + lineTopInPara + line.baselineOffset
 
         var segXOffsetEmu = lineXOffsetEmu
         for (segment in line.segments)
             val segPxX = emuToMedia(paragraphTopPageLocal.x + segXOffsetEmu, mediaContext)
             val segPxY = emuToMedia(baselineYEmu, mediaContext)
-            val paint = paintPool.getOrCreate(segment.run.format, mediaContext)  // §9.1
-            // segment.run.text 의 [segment.runStart, segment.runEnd) 부분만 그림
-            canvas.drawText(
-                segment.run.text,
-                segment.runStart, segment.runEnd,
-                segPxX, segPxY,
-                paint)
+            // underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 이 담당
+            val paint = paintPool.acquirePaint(segment.run.format)  // §9.1
+            canvas.drawText(segment.text, segPxX, segPxY, paint)    // segment.text = run.text[startOffset, endOffset)
 
-            // underline / strikethrough — segment 단위
-            if segment.run.format.underline
-                drawUnderline(canvas, segPxX, segPxY, segment.widthEmu, paint, mediaContext)
-            if segment.run.format.strikethrough
-                drawStrikethrough(canvas, segPxX, segPxY, line.lineHeight, segment.widthEmu, paint, mediaContext)
-
-            segXOffsetEmu += segment.widthEmu
+            segXOffsetEmu += segment.widthEMU
 
         lineTopInPara += line.lineHeight
 ```
 
 `visibleLines` 는 명시 인자입니다(default 없음) — 전체 line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 호출자가 명시합니다. `paragraphTopPageLocal` 은 **`visibleLines.first` line 의 좌상단** page-local EMU 좌표입니다(paragraph 의 line 0 좌상단이 아닙니다) — 자식 걸침 문단의 첫 가시 line 이 정확히 이 좌표에 그려집니다. `contentWidthEmu`(정렬 기준 폭)는 `visibleLines` 부분 집합이 아니라 **`lineLayout.lines` 전체** 기준을 유지합니다 — 가시 subset 기준으로 좁히면 같은 문단의 line 이 부모/자식 페이지에서 서로 다른 X 로 정렬되는 결함이 생기기 때문입니다.
 
-`paintPool.getOrCreate(format, mediaContext)` 은 §9.1 의 Paint 풀링 정책을 따릅니다. `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
+**첫 줄 들여쓰기**: `renderParagraph` 는 `ParagraphFormat.firstLineIndent` 를 참조하지 않습니다 — 첫 줄 들여쓰기는 layout 단계(`ILineBreaker`)가 line 분할 시점에 이미 반영해 `LineInfo.width` 에 실어 보냅니다. 렌더러가 다시 적용하면 이중 들여쓰기가 됩니다.
 
-**Italic 처리**: `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model 의 폰트 SSoT 정의에 따릅니다.
+**서식 적용의 단일 소재**: underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 의 `PaintPool.acquirePaint(format)` 이 단일 책임으로 처리합니다 — 렌더러는 밑줄·취소선을 직접 그리지 않습니다(SRP). `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
-**Color 처리**: `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
+**Italic 처리**(§9.1 위임): `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model 의 폰트 SSoT 정의에 따릅니다.
+
+**Color 처리**(§9.1 위임): `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
 코드 대응: `presentation/rendering/TextRendererImpl.kt:renderParagraph`
 
