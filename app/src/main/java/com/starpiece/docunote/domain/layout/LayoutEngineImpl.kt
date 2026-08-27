@@ -3586,14 +3586,15 @@ class LayoutEngineImpl(
      * ```
      * 1. Page 식별 (Document.pages.firstOrNull { it.id == pageId })
      * 2. contentArea 산출 + bounds 검사 (out-of-bounds → null)
-     * 3. PermanentPage / EphemeralPage 분기 → HitTestSlice 결정
-     *    (paragraphs 슬라이스 + paraIndexBase + startCharInFirstPara + endCharInLastPara)
-     * 4. paragraphs 순회 + 누적 Y 합산 + Y hit 검출 (paragraph-level, 순회하며 마지막
-     *    paragraph 의 line/paragraph 정보를 캡처)
-     * 5. hit 한 paragraph 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출)
-     * 6. TextHitResult 반환. paragraph 어디에도 hit 없음 → 순회에서 캡처한 마지막 표시
-     *    line 으로 Y 를 clamp 해 hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조).
-     *    슬라이스가 비어 캡처 자체가 없으면 null — contentArea 높이가 첫 line 높이보다 작아
+     * 3. computePageTextSlice(document, pageId) 로 표시 슬라이스 질의 — 렌더 / hit-test /
+     *    caret 이 공유하는 단일 생산자 (Page 미발견 / EphemeralPage orphan → null)
+     * 4. slice.entries 순회 + Y hit 검출 (paragraph-level. entry 의 topYInContent/
+     *    partialHeight 로 판정 — 누적 산식은 재유도하지 않는다)
+     * 5. hit 한 entry 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출,
+     *    entry.visibleLines 가 line 범위를 제공)
+     * 6. TextHitResult 반환. 어떤 entry 에도 hit 없음 → 마지막 entry 로 Y 를 clamp 해
+     *    hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조). entries 가 비어 클램프
+     *    대상 자체가 없으면 null — contentArea 높이가 첫 line 높이보다 작아
      *    [computeFitRange] 가 `(0, 0)` 을 반환한 경우(availableHeight <= 0 또는 첫 line 미fit)
      *    가 이에 해당한다. I-P2 는 contentArea 높이 > 0 만 보장하고 "첫 line 높이 이상"은
      *    보장하지 않으므로(마진 mm 직접 편집 + 대형 폰트 조합) 도달 가능한 경로다.
@@ -3601,31 +3602,23 @@ class LayoutEngineImpl(
      *
      * # 라인 아래 clamp (DOCUNOTE-256 — contentArea 전역 적용)
      *
-     * contentArea 안이지만 어떤 paragraph line 에도 hit 하지 못한 경우(순회가 자연
-     * 종료된 경우), X 는 그대로 두고 Y 만 슬라이스의 **마지막 표시 line** 으로 clamp 하여
+     * contentArea 안이지만 어떤 entry 에도 hit 하지 못한 경우(순회가 자연 종료된 경우),
+     * X 는 그대로 두고 Y 만 슬라이스의 **마지막 entry(마지막 표시 line)** 로 clamp 하여
      * hit 을 성립시킨다 — 일반 워드프로세서 관례(문서 하단 여백 클릭 = 마지막 줄 끝
-     * 커서)와 일치한다. 순회 loop 가 마지막 iteration 의 `lineLayout` / `paragraph` /
-     * `paraIndexBase + indexInSlice` / `lineRangeStart` / `lineRangeEnd` /
-     * `paragraphPartialHeight` 를 loop 밖 변수로 캡처해두고, clamp 시
-     * `yInParagraph = paragraphPartialHeight - 1` (그 paragraph 의 viewport 부분 마지막
-     * Y) 로 [hitTestInLineLayout] 을 재호출한다. 캡처된 `lineRangeStart`/`lineRangeEnd` 가
-     * EphemeralPage 슬라이스의 가시 범위를 이미 상한하므로, clamp 결과는 "마지막 가시
+     * 커서)와 일치한다. clamp 시 `yInParagraph = entry.partialHeight - 1` (그 entry 의
+     * viewport 부분 마지막 Y) 로 [hitTestInLineLayout] 을 재호출한다. `entry.visibleLines`
+     * 가 EphemeralPage 슬라이스의 가시 범위를 이미 상한하므로, clamp 결과는 "마지막 가시
      * line 을 같은 X 로 직접 탭한 결과"와 정의상 동일하다 — 새 offset 의미론을 도입하지
      * 않는다. margin 안 hit(contentArea 밖)은 bounds 검사(2단계)에서 이미 null 로
      * 걸러지므로 이 clamp 의 영향을 받지 않는다(margin 무반응 정책 불변).
      *
-     * # PermanentPage / EphemeralPage 분기 (spec §11.1 의사코드)
+     * # 표시 슬라이스 소비 (spec §13.1 — 단일 생산자)
      *
-     * **PermanentPage**: Tier 3 [PageBoundaryMetric] 의 `(lastFitParaIndex, lastFitCharInPara)`
-     * 를 활용하여 fit 영역의 paragraph 슬라이스 산출. `lastFitCharInPara > 0` 이면 마지막
-     * paragraph 가 char-level 분할되었으므로 `endIdx = lastFitParaIndex + 1` (해당 paragraph
-     * 일부도 본 페이지에 표시). slice = `paragraphs.subList(0, endIdx)`, paraIndexBase = 0,
-     * startCharInFirstPara = 0, endCharInLastPara = lastFitCharInPara.
-     *
-     * **EphemeralPage**: 부모 PermanentPage 의 `flow.paragraphs.subList(startParaIndex, endIdx)`.
-     * `flowRange.endCharInPara > 0` 이면 마지막 paragraph 일부 표시 → `endIdx =
-     * endParaIndex + 1`. paraIndexBase = `flowRange.startParaIndex`, startCharInFirstPara
-     * = `flowRange.startCharInPara`, endCharInLastPara = `flowRange.endCharInPara`.
+     * PermanentPage / EphemeralPage 의 분기 산출(fit 경계 vs `flowRange`)은
+     * [computePageTextSlice] 가 전담한다 — 본 메서드는 그 결과 [PageTextSlice.entries] 를
+     * 순회할 뿐, paragraph 슬라이스 · line 범위 · Y 배치를 직접 산출하지 않는다. 각
+     * `entry.paraIndex` 는 `slice.ownerPermanentPageId` 로 식별한 owner [PermanentPage] 의
+     * `flow.paragraphs` 안 절대 index — [TextHitResult.paragraphIndex] 로 그대로 반환된다.
      *
      * # 빈 paragraph 처리
      *
@@ -3638,12 +3631,12 @@ class LayoutEngineImpl(
      *
      * - **Tier 1** ([lineLayoutCache]): paragraph 별 [ParagraphLineLayout] 조회 — 캐시 hit /
      *   miss 분기는 [getOrComputeLineLayout] 위임 (자동).
-     * - **Tier 3** ([boundaryMetricCache]): PermanentPage 별 `(lastFitParaIndex,
-     *   lastFitCharInPara)` 조회 — 캐시 miss 시 [ensurePageBoundaryMetric] 으로 즉시 산출 + store.
+     * - **Tier 3** ([boundaryMetricCache]): [computePageTextSlice] 가 PermanentPage 분기에서
+     *   경유하는 [ensurePageBoundaryMetric] 이 캐시 miss 시 즉시 산출 + store.
      *
      * # Domain Layer 순수성
      *
-     * 본 메서드 + helper ([hitTestInLineLayout] / [ensurePageBoundaryMetric]) 는 `android.*` /
+     * 본 메서드 + helper ([hitTestInLineLayout] / [computePageTextSlice]) 는 `android.*` /
      * `androidx.*` 의존 0. char-level 산출은 [textMeasurement] 의 [ITextMeasurement.breakText]
      * 위임 (Domain Layer interface).
      *
@@ -3651,8 +3644,8 @@ class LayoutEngineImpl(
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
      * @param pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)` 기준)
      * @return hit 한 텍스트 위치의 [TextHitResult]. contentArea 밖(margin 등) / Page 미발견 /
-     *         EphemeralPage orphan 케이스는 null. contentArea 안이지만 어떤 paragraph line 에도
-     *         hit 하지 못한 경우는 마지막 표시 line 으로 clamp 되어 non-null 반환("라인 아래
+     *         EphemeralPage orphan 케이스는 null. contentArea 안이지만 어떤 entry 에도
+     *         hit 하지 못한 경우는 마지막 entry 로 clamp 되어 non-null 반환("라인 아래
      *         clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가 없는 경우(contentArea 높이가
      *         첫 line 높이보다 작아 [computeFitRange] 가 `(0, 0)` 을 반환한 경우)만 예외적으로
      *         null.
@@ -3675,145 +3668,54 @@ class LayoutEngineImpl(
         val xInContent = pointPageLocal.x - contentArea.left
         val yInContent = pointPageLocal.y - contentArea.top
 
-        // 3. PermanentPage / EphemeralPage 분기 → HitTestSlice 결정
-        val slice = when (page) {
-            is PermanentPage -> {
-                // Tier 3 cache hit 보장 (miss 시 즉시 산출 + store)
-                val metric = ensurePageBoundaryMetric(page)
-                val lastFitParaIndex = metric.lastFitParaIndex
-                val lastFitCharInPara = metric.lastFitCharInPara
-                val endIdx = if (lastFitCharInPara > 0) lastFitParaIndex + 1 else lastFitParaIndex
-                val paragraphs = page.flow.paragraphs.subList(
-                    0,
-                    endIdx.coerceAtMost(page.flow.paragraphs.size)
-                )
-                HitTestSlice(
-                    paragraphs = paragraphs,
-                    paraIndexBase = 0,
-                    startCharInFirstPara = 0,
-                    endCharInLastPara = lastFitCharInPara
-                )
-            }
-            is EphemeralPage -> {
-                // 부모 PermanentPage 검색 (orphan 케이스 → null).
-                // EphemeralPage 분기이므로 extension 결과는 항상 부모 PermanentPage (자기 자신
-                // 케이스 = PermanentPage 분기는 위 when 의 다른 가지에서 처리).
-                val parentPermanent = document.findParentPermanentPage(page.id) ?: return null
-                val flowRange = page.flowRange
-                val endIdx = if (flowRange.endCharInPara > 0) {
-                    flowRange.endParaIndex + 1
-                } else {
-                    flowRange.endParaIndex
-                }
-                val paragraphs = parentPermanent.flow.paragraphs.subList(
-                    flowRange.startParaIndex,
-                    endIdx.coerceAtMost(parentPermanent.flow.paragraphs.size)
-                )
-                HitTestSlice(
-                    paragraphs = paragraphs,
-                    paraIndexBase = flowRange.startParaIndex,
-                    startCharInFirstPara = flowRange.startCharInPara,
-                    endCharInLastPara = flowRange.endCharInPara
-                )
-            }
-        }
+        // 3. 표시 슬라이스 질의 — 렌더 / hit-test / caret 공유 SSoT (ADR-0036). PermanentPage /
+        // EphemeralPage 분기의 fit 경계 vs flowRange 산출은 computePageTextSlice 가 전담한다.
+        val slice = computePageTextSlice(document, pageId) ?: return null
+        val owner = document.pages.firstOrNull { it.id == slice.ownerPermanentPageId } as? PermanentPage
+            ?: return null
+        val ownerParagraphs = owner.flow.paragraphs
 
-        // 4. paragraphs 순회 + Y hit 검출 (paragraph-level)
+        // 4. entries 순회 + Y hit 검출 (paragraph-level)
         //    (-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
         // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
-        var accumulatedY = 0L
-        // 라인 아래 clamp(§ KDoc "라인 아래 clamp") 를 위한 loop 밖 캡처 — 순회가 hit 없이
-        // 자연 종료되면 마지막 iteration 의 이 값들로 마지막 표시 line 을 재구성한다.
-        var capturedLineLayout: ParagraphLineLayout? = null
-        var capturedParagraph: Paragraph? = null
-        var capturedParagraphIndex = 0
-        var capturedLineRangeStart = 0
-        var capturedLineRangeEnd = 0
-        var capturedParagraphPartialHeight = 0L
-        for ((indexInSlice, paragraph) in slice.paragraphs.withIndex()) {
-            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
-            val fmt = paragraph.format
-
-            // LayoutEngine Spec §3.3: spaceBefore 는 paragraph 텍스트 영역 이전에 가산
-            accumulatedY += fmt.spaceBefore
-
-            // 첫 / 마지막 paragraph 의 char range 부분만 viewport — line index range 결정
-            val lineRangeStart = if (indexInSlice == 0 && slice.startCharInFirstPara > 0) {
-                lineLayout.findLineIndexForOffset(slice.startCharInFirstPara)
-            } else {
-                0
-            }
-            val lineRangeEnd = if (
-                indexInSlice == slice.paragraphs.lastIndex &&
-                slice.endCharInLastPara > 0
-            ) {
-                // endCharInLastPara 가 속한 line 까지가 viewport 안. exclusive 의미를
-                // 그대로 반영하기 위해 endCharInLastPara - 1 의 line 까지 (단, 0 이상 보장).
-                // findLineIndexForOffset 는 paragraph offset 이 속한 line 의 index 반환 —
-                // 본 helper 는 offset 이 line 의 endCharOffset 와 정확히 일치하는 경계 case
-                // 도 다음 line 으로 계산하므로 (paragraphOffset < accumulated + lineCharCount
-                // 검사 정합), exclusive offset (endCharInLastPara) 의 직전 line 을 정확히
-                // 반환하기 위해 (endCharInLastPara - 1) 사용.
-                lineLayout.findLineIndexForOffset(
-                    (slice.endCharInLastPara - 1).coerceAtLeast(0)
-                )
-            } else {
-                lineLayout.lines.lastIndex.coerceAtLeast(0)
-            }
-
-            // viewport 안 paragraph 부분 height (lineRangeStart..lineRangeEnd inclusive)
-            val paragraphPartialHeight = computeParagraphPartialHeight(
-                lineLayout = lineLayout,
-                lineRangeStart = lineRangeStart,
-                lineRangeEnd = lineRangeEnd
-            )
-
-            if (yInContent < accumulatedY + paragraphPartialHeight) {
-                // 이 paragraph 안 hit — line / segment / charOffset 산출
-                val yInParagraph = yInContent - accumulatedY
+        for (entry in slice.entries) {
+            if (yInContent < entry.topYInContent + entry.partialHeight) {
+                // 이 entry 안 hit — line / segment / charOffset 산출
+                val paragraph = ownerParagraphs[entry.paraIndex]
+                val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
                 return hitTestInLineLayout(
                     lineLayout = lineLayout,
                     xInContent = xInContent,
-                    yInParagraph = yInParagraph,
+                    yInParagraph = yInContent - entry.topYInContent,
                     paragraph = paragraph,
-                    paragraphIndex = slice.paraIndexBase + indexInSlice,
-                    lineRangeStart = lineRangeStart,
-                    lineRangeEnd = lineRangeEnd
+                    paragraphIndex = entry.paraIndex,
+                    lineRangeStart = entry.visibleLines.first,
+                    lineRangeEnd = entry.visibleLines.last
                 )
             }
-            // 이 paragraph 는 hit 없음 — 라인 아래 clamp 를 위해 캡처 갱신(마지막 iteration
-            // 의 값이 최종 캡처로 남는다).
-            capturedLineLayout = lineLayout
-            capturedParagraph = paragraph
-            capturedParagraphIndex = slice.paraIndexBase + indexInSlice
-            capturedLineRangeStart = lineRangeStart
-            capturedLineRangeEnd = lineRangeEnd
-            capturedParagraphPartialHeight = paragraphPartialHeight
-            accumulatedY += paragraphPartialHeight + fmt.spaceAfter
         }
 
-        // contentArea 안이지만 paragraph 어디에도 hit 없음 — 마지막 표시 line 으로 Y 를
-        // clamp 해 hit 을 성립시킨다(UDQ-1=B, contentArea 전역 적용 — KDoc "라인 아래 clamp").
-        // X 는 그대로(xInContent) 두고 Y 만 그 paragraph 의 viewport 부분 마지막 지점으로
+        // contentArea 안이지만 entry 어디에도 hit 없음 — 마지막 entry 로 Y 를 clamp 해
+        // hit 을 성립시킨다(UDQ-1=B, contentArea 전역 적용 — KDoc "라인 아래 clamp").
+        // X 는 그대로(xInContent) 두고 Y 만 그 entry 의 viewport 부분 마지막 지점으로
         // clamp — 일반 워드프로세서 관례(문서 하단 클릭 = 마지막 줄 끝 커서).
-        val finalLineLayout = capturedLineLayout
-        val finalParagraph = capturedParagraph
-        if (finalLineLayout != null && finalParagraph != null) {
-            return hitTestInLineLayout(
-                lineLayout = finalLineLayout,
-                xInContent = xInContent,
-                yInParagraph = (capturedParagraphPartialHeight - 1).coerceAtLeast(0),
-                paragraph = finalParagraph,
-                paragraphIndex = capturedParagraphIndex,
-                lineRangeStart = capturedLineRangeStart,
-                lineRangeEnd = capturedLineRangeEnd
-            )
-        }
-        // 캡처 자체가 없음 — 슬라이스가 비어 clamp 대상 line 이 존재하지 않는 경우.
-        // computeFitRange 가 (0, 0) 을 반환하면(availableHeight <= 0 / 첫 line 미fit) 이 경로에
-        // 도달한다 — I-P2 는 contentArea 높이 > 0 만 보장하므로 원리적 불가가 아니다.
-        return null
+        val lastEntry = slice.entries.lastOrNull()
+            // entries 자체가 비어 clamp 대상 line 이 존재하지 않는 경우. computeFitRange 가
+            // (0, 0) 을 반환하면(availableHeight <= 0 / 첫 line 미fit) 이 경로에 도달한다 —
+            // I-P2 는 contentArea 높이 > 0 만 보장하므로 원리적 불가가 아니다.
+            ?: return null
+        val lastParagraph = ownerParagraphs[lastEntry.paraIndex]
+        val lastLineLayout = getOrComputeLineLayout(lastParagraph, contentWidthEmu)
+        return hitTestInLineLayout(
+            lineLayout = lastLineLayout,
+            xInContent = xInContent,
+            yInParagraph = (lastEntry.partialHeight - 1).coerceAtLeast(0),
+            paragraph = lastParagraph,
+            paragraphIndex = lastEntry.paraIndex,
+            lineRangeStart = lastEntry.visibleLines.first,
+            lineRangeEnd = lastEntry.visibleLines.last
+        )
     }
 
     /**
@@ -5614,67 +5516,6 @@ internal data class ParagraphSplitInfo(
         )
     }
 }
-
-// ============================================================================
-// Hit Test 의 paragraph 슬라이스 결정 컨테이너
-// ============================================================================
-
-/**
- * Hit Test ([LayoutEngineImpl.hitTestText]) 의 PermanentPage / EphemeralPage 분기 결과
- * 통합 컨테이너.
- *
- * # 책임
- *
- * `hitTestText` 본문이 PermanentPage / EphemeralPage 분기에서 산출하는 4 항목 (paragraphs
- * 슬라이스 + paraIndexBase + startCharInFirstPara + endCharInLastPara) 을 단일 컨테이너로
- * 묶어, 본문 loop 의 paragraph 순회 + Y hit 검출 + line range 결정에 일관 입력으로 사용된다.
- *
- * # 분기별 산출 패턴
- *
- * **PermanentPage 분기**:
- * - `paragraphs` = `permanentPage.flow.paragraphs.subList(0, lastFitParaIndex (+ 1))`
- *   (lastFitCharInPara > 0 이면 +1 — 마지막 paragraph 일부 표시)
- * - `paraIndexBase` = 0
- * - `startCharInFirstPara` = 0 (PermanentPage 의 첫 paragraph 는 항상 처음부터)
- * - `endCharInLastPara` = lastFitCharInPara (paragraph 단위 분배 시 0)
- *
- * **EphemeralPage 분기**:
- * - `paragraphs` = `parentPermanent.flow.paragraphs.subList(startParaIndex, endParaIndex (+ 1))`
- *   (endCharInPara > 0 이면 +1)
- * - `paraIndexBase` = `flowRange.startParaIndex` (TextHitResult.paragraphIndex 산출 base)
- * - `startCharInFirstPara` = `flowRange.startCharInPara` (첫 paragraph 의 부분 시작 위치)
- * - `endCharInLastPara` = `flowRange.endCharInPara` (마지막 paragraph 의 부분 끝 위치)
- *
- * # 설계
- *
- * - **Page 자식 2 종**: PermanentPage / EphemeralPage 만 처리한다. EphemeralPage 의 부모
- *   PermanentPage 는 `findParentPermanentPage` 호출로 검색한다.
- * - **data class**: 본 컨테이너는 value-typed leaf 이므로 `data class` 다.
- *   invariant 강도 약함 (단순 슬라이스 메타정보).
- * - **char 단위 정밀도**: startCharInFirstPara / endCharInLastPara 는 paragraph-안 char
- *   offset (exclusive) 으로, `hitTestInLineLayout` 의 viewport 안 line 범위 산출에 직접 사용한다.
- *
- * # Domain Layer 순수성
- *
- * `android.*` / `androidx.*` 의존 0. [Paragraph] (Domain Layer entity) 만 의존.
- *
- * @property paragraphs Hit Test 대상 paragraph 슬라이스 (Page 가 표시하는 viewport 안 부분).
- * @property paraIndexBase paragraphs 의 첫 항목이 부모 PermanentPage.flow.paragraphs 안에서
- *   가지는 0-based index. PermanentPage 분기는 0, EphemeralPage 분기는 flowRange.startParaIndex.
- * @property startCharInFirstPara paragraphs 의 첫 paragraph 의 viewport 시작 char offset
- *   (inclusive, 0-based). 0 이면 paragraph 처음부터 표시.
- * @property endCharInLastPara paragraphs 의 마지막 paragraph 의 viewport 끝 char offset
- *   (exclusive, 0-based). 0 이면 paragraph 끝까지 표시 (또는 paragraph 통째로 다음 페이지로).
- *
- * @see LayoutEngineImpl.hitTestText
- * @see LayoutEngineImpl.hitTestInLineLayout
- */
-private data class HitTestSlice(
-    val paragraphs: List<Paragraph>,
-    val paraIndexBase: Int,
-    val startCharInFirstPara: Int,
-    val endCharInLastPara: Int
-)
 
 // ============================================================================
 // cursor / selection query 의 paragraph 위치 컨테이너
