@@ -23,22 +23,21 @@ import org.junit.Test
  *
  * # 검증 매트릭스 (XE-1 ~ XE-6)
  *
- * | ID | 시나리오 | 산출 Stage |
+ * | ID | 시나리오 | pre-fix (`c0d21ca8`) |
  * |:-:|---|---|
- * | XE-1 | 발산 격자 — ephemeral 이음매 걸침 문단의 전역 분할(서로소+합집합) | 본 Stage(9) |
- * | XE-2 | 발산 격자(±1줄 regime) — 페이지 예산(각 entry 마지막 bottom ≤ contentArea.height) | 본 Stage(9) |
- * | XE-3 | 자기정합 regime(①-후 production 형상) — 항구 불변식 | Stage 10 |
- * | XE-4 | legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`) — 소비자 4축(렌더·hitTest·캐럿·선택) | 본 Stage(9) |
- * | XE-5 | 빈 문단·spacing 문단 혼입 + hitTest 가로채기 축 | 본 Stage(9) |
- * | XE-6 | `findLineBoundaryIndex` 단위 오라클 | Stage 10 |
+ * | XE-1 | 발산 격자 — ephemeral 이음매 걸침 문단의 전역 분할(서로소+합집합) | RED |
+ * | XE-2 | 발산 격자(±1줄 regime) — 페이지 예산(각 entry 마지막 bottom ≤ contentArea.height) | RED |
+ * | XE-3 | 자기정합 regime(생산 격자 == 질의 격자, production 형상) — 항구 불변식 | GREEN (RED 개념 없음 — 스냅과 무관하게 성립) |
+ * | XE-4 | legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`) — 소비자 4축(렌더·hitTest·캐럿·선택) | RED |
+ * | XE-5 | 빈 문단·spacing 문단 혼입 + hitTest 가로채기 축 | 발산 문단 축 RED · 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry) 자체가 없어 RED 표현 불가 |
+ * | XE-6 | `findLineBoundaryIndex` 단위 오라클 | 신설 API — RED 개념 없음 |
  *
  * # guard-first — pre-fix RED (측정 트리 `c0d21ca8`)
  *
  * XE-1·XE-2·XE-4·XE-5(발산 문단 축)는 `buildParagraphSliceEntries` 가 아직 경계 스냅
- * (`ParagraphLineLayout.findLineBoundaryIndex`, Stage 10 산출)을 적용하지 않으므로
- * **assertion RED** 다. XE-5 의 hitTest 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry)
- * 자체가 스냅 이전에는 존재하지 않아 RED 표현이 불가하다 — post-fix 계약으로 문서화하고
- * pre-fix RED 를 청구하지 않는다.
+ * (`ParagraphLineLayout.findLineBoundaryIndex`)을 적용하지 않으므로 **assertion RED** 다.
+ * XE-5 의 hitTest 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry) 자체가 스냅 이전에는 존재하지
+ * 않아 RED 표현이 불가하다 — post-fix 계약으로 문서화하고 pre-fix RED 를 청구하지 않는다.
  *
  * # 발산 fixture 설계 — [buildDivergentChain]
  *
@@ -68,6 +67,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
 
     private class ChainFixture(
         val document: Document,
+        val engine: LayoutEngineImpl,
         val parent: PermanentPage,
         val middleChild: EphemeralPage,
         val lastChild: EphemeralPage,
@@ -79,7 +79,9 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
     /**
      * 엔진 A(생산 격자) — p0·p1 균등 3-line, p2 `[4,3,2]` 비균등(경계 char 7). 실
      * [LayoutEngineImpl.layoutDocument] 구동으로 middleChild.flowRange = `(1,3)→(2,7)`,
-     * lastChild.flowRange = `(2,7)→(3,0)` 을 얻는다(손계산 실측 — Stage 9 Worklog 채록).
+     * lastChild.flowRange = `(2,7)→(3,0)` 을 얻는다(손계산 실측 — Worklog 채록).
+     * [ChainFixture.engine] 은 이 chain 을 만든 바로 그 엔진(A) — XE-3 의 자기정합 질의가
+     * 소비한다(코드 SSoT: 생산 격자와 질의 격자가 같은 인스턴스임을 타입으로 보장).
      */
     private fun buildDivergentChain(): ChainFixture {
         val breaker = RegistryLineBreaker()
@@ -100,7 +102,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         }
         val middleChild = result.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
         val lastChild = result.pages.first { it.id == parent.ephemeralPageIds[1] } as EphemeralPage
-        return ChainFixture(result, parent, middleChild, lastChild, p0, p1, p2)
+        return ChainFixture(result, engineA, parent, middleChild, lastChild, p0, p1, p2)
     }
 
     /** [buildDivergentChain] 을 SAME p0/p1 + 균등(`[3,3,3]`) p2 로 소비하는 cold 엔진 B. */
@@ -136,6 +138,31 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
             val slice = coldEngine.computePageTextSlice(fixture.document, page.id)!!
             val last = slice.entries.last()
             // pre-fix: middleChild 의 마지막 entry bottom = 250,000 > 220,000 (RED).
+            assertThat(last.topYInContent + last.partialHeight).isAtMost(chainHeight)
+        }
+    }
+
+    /**
+     * 자기정합 regime — 생산 격자와 질의 격자가 같은 엔진 인스턴스([ChainFixture.engine]).
+     * `buildDivergentChain` 의 flowRange 는 이 엔진 자신의 `computeFitRange` 산출이므로 모든
+     * 경계가 이 엔진 line 격자에 정렬돼(`정렬 B = e_k` regime) 스냅이 개입할 여지가 없다 —
+     * 재-layout 산출을 그대로 렌더 대상으로 쓰는 진입점에서 실제 production 이 도달하는
+     * 유일한 형상의 항구 불변식.
+     */
+    @Test
+    fun `XE-3 self-consistent grid — a document laid out and queried by the same engine yields disjoint complete line coverage within budget`() {
+        val fixture = buildDivergentChain()
+
+        val middleSlice = fixture.engine.computePageTextSlice(fixture.document, fixture.middleChild.id)!!
+        val lastSlice = fixture.engine.computePageTextSlice(fixture.document, fixture.lastChild.id)!!
+        val middleP2Lines = middleSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
+        val lastP2Lines = lastSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
+        assertThat(middleP2Lines.intersect(lastP2Lines)).isEmpty()
+        assertThat(middleP2Lines union lastP2Lines).isEqualTo((0..2).toSet())
+
+        for (page in listOf(fixture.parent, fixture.middleChild, fixture.lastChild)) {
+            val slice = fixture.engine.computePageTextSlice(fixture.document, page.id)!!
+            val last = slice.entries.last()
             assertThat(last.topYInContent + last.partialHeight).isAtMost(chainHeight)
         }
     }
@@ -198,9 +225,8 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
      * hitTest 가로채기 축 — 스냅이 만드는 EMPTY entry(§2.2.1) 가 그 앞 spacing 간격의 탭을
      * 가로채지 않고 fallback clamp(마지막 비-EMPTY entry) 로 정확히 떨어짐을 요구하는 post-fix
      * 계약. 스냅(`findLineBoundaryIndex`) 만으로는 이 축이 GREEN 이 되지 않는다 — hitTest
-     * 주 loop 의 명시 skip(F5, Stage 10 산출)이 함께 있어야 한다. 스냅 이전엔 이 regime 의
-     * EMPTY entry 자체가 없으므로(§2.8.8 XR-2 와 동형 분담) **pre-fix RED 를 청구하지
-     * 않는다** — 전건 GREEN 은 Stage 10 완료 후에만 성립.
+     * 주 loop 의 명시 skip이 함께 있어야 한다. 스냅 이전엔 이 regime 의 EMPTY entry 자체가
+     * 없으므로(XR-2 와 동형 분담) **pre-fix RED 를 청구하지 않는다**.
      */
     @Test
     fun `XE-5b post-fix contract — a snap-produced EMPTY entry must not intercept a tap meant for the fallback clamp`() {
@@ -350,5 +376,38 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
 
         // pre-fix: fragments 가 ephA·ephB 양쪽에 실려 [ephA.id, ephB.id] 가 된다(RED).
         assertThat(fragments.map { it.pageId }).containsExactly(fixture.ephA.id)
+    }
+
+    // ==================== findLineBoundaryIndex 단위 오라클 (XE-6) ====================
+
+    /**
+     * `ParagraphLineLayout.findLineBoundaryIndex` 손계산 리터럴 — 5 regime.
+     * 9-char 문단을 `[4,3,2]` 로 분할해 line0.endCharOffset=4 / line1.endCharOffset=7 /
+     * line2.endCharOffset=9(=textLength) 를 얻는다(경계 char 산식은 [buildDivergentChain]
+     * fixture 와 동형).
+     */
+    @Test
+    fun `XE-6 findLineBoundaryIndex — aligned, internal, zero, degenerate, and blank-line regimes`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
+        val layout = segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 3, 2))
+
+        // 정렬 B = e_k — line0 경계(4), line1 경계(7)
+        assertThat(layout.findLineBoundaryIndex(4)).isEqualTo(1)
+        assertThat(layout.findLineBoundaryIndex(7)).isEqualTo(2)
+
+        // 내부 — line1(char[4,7)) 중간
+        assertThat(layout.findLineBoundaryIndex(5)).isEqualTo(1)
+
+        // B = 0 — 어떤 line 도 완결 안 됨
+        assertThat(layout.findLineBoundaryIndex(0)).isEqualTo(0)
+
+        // 퇴화 — B == textLength(9) 및 B > textLength 모두 전 line 완결(lines.size)
+        assertThat(layout.findLineBoundaryIndex(9)).isEqualTo(3)
+        assertThat(layout.findLineBoundaryIndex(100)).isEqualTo(3)
+
+        // 빈 line — 빈 문단의 단일 line(segments 0, endCharOffset=0)은 B=0 에서 이미 완결
+        val blankParagraph = LayoutEngineV2Fixtures.paragraph(text = "")
+        val blankLayout = segmentedLineLayout(blankParagraph, listOf(30_000L))
+        assertThat(blankLayout.findLineBoundaryIndex(0)).isEqualTo(1)
     }
 }

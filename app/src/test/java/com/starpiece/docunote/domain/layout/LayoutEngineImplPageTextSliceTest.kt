@@ -149,6 +149,18 @@ class LayoutEngineImplPageTextSliceTest {
     /**
      * chain 중간 자식 — flowRange 가 P0 의 두 번째 line 부터(`startCharInPara = 7`) P2 의 첫
      * line 중간까지(`endCharInPara = 2`) 걸쳐, 첫·끝 entry 모두 절단된다.
+     *
+     * # end 축 오라클 — 경계 스냅 적용 (재규정)
+     *
+     * `endCharInPara = 2` 는 이 line 격자(p2 line0 = char`[0,4)`, endCharOffset=4) 안에서
+     * line 경계에 놓이지 않는 **내부** char 위치다 — 이 문단은 이 flowRange 를 산출한 격자와
+     * *같은* 격자로 질의되지만(자기정합 입력), fixture 자체가 line 내부 절단을 손으로 심어
+     * "line 경계에 정확히 정렬되지 않은 char 경계" regime 을 재현한다. 경계 스냅
+     * (`ParagraphLineLayout.findLineBoundaryIndex`)은 이런 입력에서 `lineEnd = boundary(2) - 1
+     * = 0 - 1 = -1`(line0 이 아직 완결되지 않았으므로 `boundary(2) = 0`)을 내어, `lineStart(0)
+     * > lineEnd(-1)` 이 되므로 이 entry 는 [IntRange.EMPTY] 로 절단된다 — p2 의 어떤 line 도
+     * 이 격자에서 이 flowRange 안에 완결되지 않는다는 뜻이며, 실제로 그렇다(line0 이 char
+     * `[0,4)` 인데 이 구간은 `[0,2)` 까지만 요구한다).
      */
     @Test
     fun `D-S4 mid-chain child truncates both the first and the last entry`() {
@@ -177,7 +189,8 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice).isNotNull()
         assertThat(slice!!.entries.map { it.paraIndex }).containsExactly(0, 1, 2).inOrder()
         assertThat(slice.entries.first().visibleLines).isEqualTo(1..1)
-        assertThat(slice.entries.last().visibleLines).isEqualTo(0..0)
+        assertThat(slice.entries.last().visibleLines).isEqualTo(IntRange.EMPTY)
+        assertThat(slice.entries.last().partialHeight).isEqualTo(0L)
     }
 
     // ==================== D-S5 (경계 케이스 5종) ====================

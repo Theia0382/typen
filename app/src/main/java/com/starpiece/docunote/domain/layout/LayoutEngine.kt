@@ -387,13 +387,29 @@ interface LayoutEngine {
      * 본 default body 는 null 반환 (위 정책 #2 — H 계열 nullable query 의 합리적 무흠집
      * default — caller 는 null 을 "슬라이스 산출 불가" 로 해석).
      *
-     * # Tier 3 유발 (성능 계약 — 명시)
+     * # 경계 스냅 — 소비 격자 자기정합
+     *
+     * fit 경계·`flowRange` 의 char 위치는 **이 엔진의 line 격자와 다른 격자**(다른
+     * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. 본 질의는
+     * 그 char 경계를 그대로 line 포함 검사에 쓰지 않고, 이 엔진의 line 경계로 **정규화(스냅)**
+     * 한다(`ParagraphLineLayout.findLineBoundaryIndex` — [LayoutEngineImpl] 의
+     * `buildParagraphSliceEntries` 가 적용). 그 결과 이 격자의 어떤 line 도 완결하지 못하는
+     * char 경계는 그 문단의 표시 구간을 빈 것으로 만들 수 있다 —
+     * [ParagraphSliceEntry.visibleLines] 가 [IntRange.EMPTY] 인 entry 참조. 이 정규화가
+     * "이 Page 가 표시하는 line" 을 항상 **이 엔진 자신의 격자 안에서만** 서로소·완비로
+     * 정의한다 — 입력 경계가 이 격자와 다른 격자에서 왔더라도, 그 격자가 어떻게 분할했는지와
+     * 무관하게 이 질의의 답은 자기 자신과만 정합한다.
+     *
+     * # Tier 3 유발 (성능 계약) 과 warm 의 출처
      *
      * [pageId] 가 [PermanentPage] 이고 [PageBoundaryMetric] Tier 3 캐시가 miss 상태면, 본 질의는
      * `ensurePageBoundaryMetric` 경유로 그 Page 의 fit 을 **동기 재산출**한다(전 문단 line
-     * layout 순회 + 캐시 mutation). 정상 3매체 진입로는 진입 전 `layoutDocument` /
-     * `applyTextFlowChange` 로 이미 warm 상태이므로 이 유발은 발생하지 않으나, cache
-     * evict·무효화 직후 프레임에서는 렌더 스레드에서 이 재산출이 동기 실행될 수 있다.
+     * layout 순회 + 캐시 mutation). 이 warm 은 항상 **같은 엔진 인스턴스**가 만든다 —
+     * `layoutDocument` 가 그 엔진으로 문단을 fit 하며 이미 채우거나(cold export/썸네일/화면
+     * 로드 진입점), 또는 `applyTextFlowChange` 가 편집 중 채운다. 두 warm 경로 모두 이 질의를
+     * 던지는 엔진 자신이 채운 캐시이므로, 위 "경계 스냅" 절이 규정하는 자기정합과 warm 여부는
+     * 독립 축이다 — cache evict·무효화 직후 프레임에서는 이 재산출이 렌더 스레드에서 동기
+     * 실행될 수 있으나, 그렇게 채워지는 fit 도 이 엔진 자신의 격자다.
      *
      * @return [PageTextSlice], 또는 null (default body / Page 미발견 / EphemeralPage orphan —
      *         부모 [PermanentPage] lookup 실패)

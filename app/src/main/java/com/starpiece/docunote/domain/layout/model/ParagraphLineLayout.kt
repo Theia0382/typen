@@ -58,6 +58,30 @@ data class ParagraphLineLayout(
     }
 
     /**
+     * charOffset 이전(포함)에서 완결되는 line 의 개수 — 곧 "첫 미완결 line 의 index".
+     *
+     * `endCharOffset <= charOffset` 인 [lines] 의 개수를 반환한다. [lines] 는 line index 순으로
+     * `endCharOffset` 이 단조 비감소이므로, 첫 미완결 line 을 만나면 순회를 종료해도 결과가
+     * 같다. 전 line 이 완결되면([lines] 가 비었거나 마지막 line 도 완결) [lines].size.
+     *
+     * [findLineIndexForOffset] 이 charOffset 을 "포함하는" line 을 찾는 것과 달리, 이 메서드는
+     * "완결" 기준의 line 경계 index 자체를 낸다 — char 범위의 절단 경계를 그 절단이 놓인
+     * line 이 아니라 그 line 의 앞/뒤 경계로 정규화할 때 쓰인다 (line 경계와 정확히 일치하지
+     * 않는 char 경계를, 경계를 그은 쪽 line 격자의 line 경계로 스냅).
+     *
+     * @param charOffset paragraph 안 0-based char offset
+     * @return charOffset 이전(포함)에서 완결되는 line 수 — `0..`[lines]`.size`
+     */
+    fun findLineBoundaryIndex(charOffset: Int): Int {
+        var count = 0
+        for (line in lines) {
+            if (line.endCharOffset > charOffset) break
+            count++
+        }
+        return count
+    }
+
+    /**
      * 특정 줄의 시작 Y 오프셋 (EMU, Paragraph 상단 기준)
      *
      * 0번째 줄부터 lineIndex-1번째 줄까지의 lineHeight를 합산한다.

@@ -3693,6 +3693,13 @@ class LayoutEngineImpl(
         // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
         for (entry in slice.entries) {
+            // 빈 entry(visibleLines.isEmpty()) 는 hit 판정에서 제외한다 — 아래 clamp arm 과
+            // 대칭인 필수 정정이다. hit 조건(topYInContent + partialHeight)은 포함 검사가
+            // 아니라 아래 경계 초과 스캔이라, partialHeight == 0 인 entry 는 topYInContent
+            // "미만"의 모든 y (앞 문단 spaceAfter 간격 포함)를 가로챈다 — 가로채면
+            // hitTestInLineLayout 이 빈 line range 로 호출돼 엉뚱한 line 을 반환하거나
+            // (lines 가 비면) 예외를 던진다.
+            if (entry.visibleLines.isEmpty()) continue
             if (yInContent < entry.topYInContent + entry.partialHeight) {
                 // 이 entry 안 hit — line / segment / charOffset 산출
                 val paragraph = ownerParagraphs[entry.paraIndex]
@@ -3710,7 +3717,7 @@ class LayoutEngineImpl(
         }
 
         // contentArea 안이지만 entry 어디에도 hit 없음 — 마지막 entry 로 Y 를 clamp 해
-        // hit 을 성립시킨다(UDQ-1=B, contentArea 전역 적용 — KDoc "라인 아래 clamp").
+        // hit 을 성립시킨다 (contentArea 전역 적용 — KDoc "라인 아래 clamp").
         // X 는 그대로(xInContent) 두고 Y 만 그 entry 의 viewport 부분 마지막 지점으로
         // clamp — 일반 워드프로세서 관례(문서 하단 클릭 = 마지막 줄 끝 커서).
         // visibleLines 가 비어 있는 entry(빈 paragraph — line 0 placeholder) 는 clamp 대상에서
@@ -3820,13 +3827,28 @@ class LayoutEngineImpl(
      * `endParaIndex >= paragraphs.size` (I-EP4 위반 입력)에서도 마지막 문단 판정이
      * [hitTestText] 의 `subList` 절단과 일치하도록 한다.
      *
-     * # 경계 케이스
+     * # 경계 스냅 — `findLineBoundaryIndex`
      *
-     * - `lineLayout.lines.isEmpty()`: `visibleLines = `[IntRange.EMPTY]`, partialHeight = 0` —
-     *   spaceBefore/spaceAfter 도 가산하지 않고 다음 문단으로 진행 (0 높이 placeholder).
-     * - `startParaIndex..lastPara` 가 빈 range (빈 fit / 빈 flow): entries 빈 list.
-     * - `lineEnd` 는 `lineStart` 로 하한 clamp — `findLineIndexForOffset` 퇴화 입력으로 인한
-     *   역순 range 를 배제해, 빈 범위 표현은 [IntRange.EMPTY] 하나로 고정한다.
+     * `startCharInPara`/`endCharInPara` 는 이 문단을 **다른 격자로 layout 한 엔진**(다른
+     * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 legacy 경계)이 산출했을 수 있어, 이
+     * [ParagraphLineLayout] 의 실제 line 경계와 정확히 일치한다는 보장이 없다. 그 char
+     * 경계를 그대로 `findLineIndexForOffset` 으로 "포함 line" 을 찾으면, 이 격자의 한 line
+     * 내부에 떨어지는 경계가 그 line 전체를 시작쪽·끝쪽 양쪽 절단에 각각 포함시켜 이중
+     * 렌더를 만든다. `findLineBoundaryIndex` 는 대신 "완결" 기준으로 line 경계 index 를
+     * 내므로, start 절단은 `boundary(startCharInPara)`, end 절단은
+     * `boundary(endCharInPara) - 1` 로 정규화된다 — 두 절단이 같은 anchor `boundary(B)` 에서
+     * 유도되어, 이 문단이 인접한 두 슬라이스(부모 end / 자식 start)에 걸쳐 나뉠 때 line 집합이
+     * 서로소 + 합집합으로 구성상 보장된다. line 경계에 정확히 일치하는 char 경계(정렬
+     * 입력 — production 의 유일한 형상)에서는 두 산식이 동치라 거동이 바뀌지 않는다.
+     *
+     * # 경계 케이스 — `visibleLines == `[IntRange.EMPTY]
+     *
+     * 아래 두 경우 모두 `visibleLines = `[IntRange.EMPTY]`, partialHeight = 0` 인 entry 를
+     * 내고, `spaceBefore`/`spaceAfter` 를 가산하지 않은 채 다음 문단으로 진행한다 (0 높이
+     * placeholder — 강제 1-line 표시로 대체하지 않는다):
+     * - `lineLayout.lines.isEmpty()` (문단의 line 자체가 0 개)
+     * - 스냅된 `lineStart > lineEnd` (이 문단의 표시 구간이 이 격자에서 완전히 비게 절단됨 —
+     *   외래 경계가 이 line 격자의 어떤 line 도 완결하지 못하는 내부/퇴화 char 위치인 경우)
      *
      * @param paragraphs owner PermanentPage 의 `flow.paragraphs` 전체
      * @param startParaIndex 구간 시작 문단 index (inclusive)
@@ -3851,7 +3873,17 @@ class LayoutEngineImpl(
         for (i in startParaIndex..lastPara) {
             val paragraph = paragraphs[i]
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
-            if (lineLayout.lines.isEmpty()) {
+            val lineStart = if (i == startParaIndex && startCharInPara > 0) {
+                lineLayout.findLineBoundaryIndex(startCharInPara)
+            } else {
+                0
+            }
+            val lineEnd = if (i == lastPara && endCharInPara > 0) {
+                lineLayout.findLineBoundaryIndex(endCharInPara) - 1
+            } else {
+                lineLayout.lines.lastIndex
+            }
+            if (lineStart > lineEnd || lineStart > lineLayout.lines.lastIndex) {
                 entries += ParagraphSliceEntry(
                     paraIndex = i,
                     paragraphId = paragraph.id,
@@ -3863,18 +3895,6 @@ class LayoutEngineImpl(
             }
             val fmt = paragraph.format
             acc += fmt.spaceBefore
-            val lineStart = if (i == startParaIndex && startCharInPara > 0) {
-                lineLayout.findLineIndexForOffset(startCharInPara)
-            } else {
-                0
-            }
-            val lineEnd = (
-                if (i == lastPara && endCharInPara > 0) {
-                    lineLayout.findLineIndexForOffset((endCharInPara - 1).coerceAtLeast(0))
-                } else {
-                    lineLayout.lines.lastIndex
-                }
-                ).coerceAtLeast(lineStart) // 빈 범위 표현은 IntRange.EMPTY 하나로 고정 — 역순 range 배제
             val partial = computeParagraphPartialHeight(
                 lineLayout = lineLayout,
                 lineRangeStart = lineStart,
@@ -4240,6 +4260,10 @@ class LayoutEngineImpl(
      * @param charOffset paragraph 안 0-based char offset (cursor 위치)
      * @return caret 의 [CaretPosition] (displayPage Page-local EMU 좌표) 또는 null
      *         (paragraph 가 Document 안에 없거나 displayPage 식별 실패)
+     * @throws IllegalStateException disambiguate 된 displayPage 의 슬라이스에 이 paragraph 의
+     *         entry 가 없거나(entry 부재), 있어도 `visibleLines` 가 비어 있는 경우(경계 스냅이
+     *         이 문단을 완전히 절단) — 둘 다 caret 질의 시점에는 있어야 하는 표시 line 이
+     *         없다는 같은 성격의 불변식 위반이다
      */
     override fun resolveCaretPosition(
         document: Document,
@@ -4290,6 +4314,17 @@ class LayoutEngineImpl(
                 "Internal: slice entry missing for paraIndex=${location.paraIndexInPermanentPage} " +
                     "displayPage id=${displayPage.id.raw}"
             )
+        // entry.visibleLines 가 비어 있으면(경계 스냅이 이 문단을 완전히 절단한 경우) 아래
+        // `.first` 가 예외 없이 1(IntRange.EMPTY 는 1..0)을 돌려줘 caret 이 조용히 오배치된다
+        // — findParagraphLocation 이 이 paraIndex 를 이 displayPage 로 disambiguate 했다는 것은
+        // 그 문단의 표시 line 이 있어야 한다는 뜻이므로, EMPTY 도달은 entry 부재와 동급의
+        // 불변식 위반이다. fail-loud.
+        if (entry.visibleLines.isEmpty()) {
+            throw IllegalStateException(
+                "Internal: slice entry has empty visibleLines for paraIndex=${location.paraIndexInPermanentPage} " +
+                    "displayPage id=${displayPage.id.raw}"
+            )
+        }
         val paragraphTopInDisplay = entry.topYInContent
 
         // Step 6 — line 의 paragraph-local Y 산출 (paragraph 의 line 0 기준)
