@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.export
 import android.graphics.pdf.PdfDocument
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -44,8 +45,9 @@ import java.io.OutputStream
  *
  * # 페이지 크기
  *
- * 첫 Section 의 PageSettings (EMU) → PDF point 변환 ([PdfFormat.emuToPoint]).
- * 1 point = 12,700 EMU.
+ * 페이지별 PageSettings (EMU) → PDF point 변환 ([pdfPageSizePt], [PdfFormat.emuToPoint] 경유).
+ * 1 point = 12,700 EMU. `onPageBegin` 이 전달하는 [Page] 로 페이지마다 독립 산출합니다 —
+ * 문서 안 페이지들이 서로 다른 PageSettings 를 가져도 각 PDF 페이지 박스가 정확히 반영됩니다.
  *
  * # 페이지 분리
  *
@@ -88,12 +90,12 @@ class PdfExporterImpl(
      *
      * # 동작
      *
-     * 1. 첫 Section 기준 페이지 크기 (EMU → point)
-     * 2. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입)
-     * 3. `layoutEngine.calculateLayout(document)` — Layout 캐시 사전 계산
-     * 4. 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
-     *    — onPageBegin / onPageEnd 콜백으로 [PdfDocument.startPage] / [PdfDocument.finishPage] 위임.
-     * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
+     * 1. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입)
+     * 2. `layoutEngine.calculateLayout(document)` — Layout 캐시 사전 계산
+     * 3. 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
+     *    — `onPageBegin` 이 전달하는 [Page] 로 [pdfPageSizePt] 를 매 페이지 산출해
+     *    [PdfDocument.startPage] 호출, `onPageEnd` 가 [PdfDocument.finishPage] 위임.
+     * 4. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
      *
@@ -120,25 +122,16 @@ class PdfExporterImpl(
         runCatching {
             val pdfDocument = PdfDocument()
             try {
-                // 1. 첫 페이지 기준 페이지 크기 (EMU → point)
-                //    [Document] 는 [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의
-                //    [PageSettings] 를 PDF 페이지 크기 산출에 사용합니다 (모든 페이지가 동일
-                //    PageSettings 를 공유하는 정상 케이스를 가정).
-                val firstPage = requireNotNull(document.pages.firstOrNull()) {
-                    "Document has no pages"
-                }
-                val pageSettings = firstPage.pageSettings
-                // pageSize.widthEmu / heightEmu 는 Long (v2 spec §3.10) — Int narrow conversion.
-                val pageWidthPt = PdfFormat.emuToPoint(pageSettings.pageSize.widthEmu.toInt())
-                val pageHeightPt = PdfFormat.emuToPoint(pageSettings.pageSize.heightEmu.toInt())
+                // 빈 문서 fail-fast.
+                require(document.pages.isNotEmpty()) { "Document has no pages" }
 
-                // 2. 격리된 PDF 렌더링 스택 생성 (DPI=72f, FontResolver 자동 주입)
+                // 1. 격리된 PDF 렌더링 스택 생성 (DPI=72f, FontResolver 자동 주입)
                 val stack = pdfRenderingStackFactory.create(document = document)
 
-                // 3. Layout 캐시 사전 계산 (Tier 1 paragraph line layout 등).
+                // 2. Layout 캐시 사전 계산 (Tier 1 paragraph line layout 등).
                 stack.layoutEngine.calculateLayout(document)
 
-                // 4. 진입점 — RenderMediaContext 로 매체 차이 표현
+                // 3. 진입점 — RenderMediaContext 로 매체 차이 표현
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,
@@ -157,7 +150,8 @@ class PdfExporterImpl(
                 stack.pipeline.renderDocument(
                     document = document,
                     mediaContext = mediaContext,
-                    onPageBegin = { _, pageIndex ->
+                    onPageBegin = { page, pageIndex ->
+                        val (pageWidthPt, pageHeightPt) = pdfPageSizePt(page)
                         val info = PdfDocument.PageInfo.Builder(
                             pageWidthPt,
                             pageHeightPt,
@@ -173,7 +167,7 @@ class PdfExporterImpl(
                     }
                 )
 
-                // 5. 호출자 제공 OutputStream 으로 작성
+                // 4. 호출자 제공 OutputStream 으로 작성
                 pdfDocument.writeTo(output)
 
                 Log.d(TAG, "PDF exported: pages=${document.pages.size}")
@@ -184,3 +178,24 @@ class PdfExporterImpl(
         }
     }
 }
+
+/**
+ * PDF 페이지 박스 크기 (pt) — 페이지별 [Page.pageSettings] 의 `pageSize` 기준.
+ *
+ * `widthEmu`/`heightEmu` 원값을 쓴다 — orientation swap 은 본 축의 범위 밖이다. 그 결과
+ * Landscape 페이지에서는 페이지 박스(원값)와 배경([com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl] 이
+ * [com.starpiece.docunote.domain.layout.PageSurfaceGeometry.orientedPageSize] 로
+ * swap 한 값)이 어긋난 상태가 유지된다.
+ * [com.starpiece.docunote.domain.document.model.EphemeralPage] 의 `pageSettings` 는 부모
+ * [com.starpiece.docunote.domain.document.model.PermanentPage] 의 사본(I-EP2)이라 자연
+ * 정합된다.
+ *
+ * `widthEmu`/`heightEmu` 는 `Long` 이라 [PdfFormat.emuToPoint] 호출(`emu: Int`) 시 `Int` 축소
+ * 변환이 일어난다 (기존 동작 승계).
+ *
+ * @param page 크기 산출 대상 페이지
+ * @return `(widthPt, heightPt)` — [PdfFormat.emuToPoint] 의 Int 버림 나눗셈 결과
+ */
+internal fun pdfPageSizePt(page: Page): Pair<Int, Int> =
+    PdfFormat.emuToPoint(page.pageSettings.pageSize.widthEmu.toInt()) to
+        PdfFormat.emuToPoint(page.pageSettings.pageSize.heightEmu.toInt())

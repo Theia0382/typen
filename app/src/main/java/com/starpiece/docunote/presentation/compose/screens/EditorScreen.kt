@@ -67,9 +67,7 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -215,6 +213,27 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
 )
 
 /**
+ * [PageId] Custom Saver — raw 문자열 직렬화. [MarginPresetSaver] sibling(file-private).
+ */
+private val PageIdSaver = Saver<PageId?, String>(
+    save = { it?.raw },
+    restore = { saved -> PageId(saved) }
+)
+
+/**
+ * 여백 프리셋 재-seed 발화 판정 — owner [PageId] "전환" 시에만 true.
+ *
+ * `margins` 값은 입력이 아니다 — 같은 페이지 안 값 변화(사용자 mm 편집·Undo)로 재-seed 하면
+ * 명시 CUSTOM 선택이 파생 판정에 덮이는 결함(ADR-0019 가 금지한 형태)이 재발한다. null
+ * owner(전이 창)는 판정 보류다 — 전환으로 취급하지 않는다.
+ *
+ * @param previousOwnerPageId 직전에 관측한 owner PageId.
+ * @param ownerPageId 현재 owner PageId.
+ */
+internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId: PageId?): Boolean =
+    ownerPageId != null && previousOwnerPageId != null && previousOwnerPageId != ownerPageId
+
+/**
  * 메인 에디터 화면 컴포넌트.
  *
  * # Shape / Image state 결선
@@ -317,8 +336,8 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  * # callback dispatch + Snackbar + formattingState
  *
  * - [ToolbarPanel] 의 텍스트 서식 4 callback
- *   (`onFormatChanged` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 와
- *   페이지 설정 1 callback (`onPageSettingsChanged`) 이 [EditorViewModel.dispatch] 로 결선된다.
+ *   (`onFormatChanged` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 이
+ *   [EditorViewModel.dispatch] 로 결선된다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
  *   손글씨 / 도형 / 이미지 5 callback (`onPenConfigChanged` / `onShapeTypeChanged` /
  *   `onShapeStyleChanged` / `onImageStyleChanged` / `onImageInsertRequested`) 도 각각
  *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
@@ -330,8 +349,8 @@ private val MarginPresetSaver = Saver<MarginPreset?, String>(
  * - [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
  *   읽어 [FormattingViewState] 를 산출한다. EditorViewModel 에 별도 StateFlow 를 두지 않고
  *   Composable 안에서 derive 한다.
- * - LayoutTab 의 PageSettings 변경은 [EditorCommand.ApplyPageSettings] 로 dispatch 되어
- *   첫 PermanentPage 에 적용된다.
+ * - LayoutTab 의 PageSettings 변경은 [EditorViewModel] 의 페이지 설정 적용 헬퍼로 중계되어
+ *   커서 소유 PermanentPage 에 적용된다. 표시는 [EditorViewModel.currentPageSettings] collect.
  *
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
@@ -404,6 +423,13 @@ fun EditorScreen(
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
 
+    // LAYOUT 탭 대상 페이지 설정 — 커서 소유 PermanentPage(Ephemeral 커서 시 부모) 의
+    //   (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
+    //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
+    //   currentPageId(뷰포트 세로 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
+    //   결선과 무관한 별개 개념이다 — 혼용 금지.
+    val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
+
     // ============================================================================
     // selectedMarginPreset state hoist — 여백 프리셋 명시 상태(의도 채널).
     //
@@ -416,14 +442,40 @@ fun EditorScreen(
     // 이긴다.
     //
     // seed(최초 1회) 는 [editorViewModel] 이 생성자 시점부터 실 document 를 보유하므로
-    // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선) 첫
-    // 컴포지션의 [document] 값이 이미 로드된 실 문서다. rememberSaveable + 명시
-    // Saver([MarginPresetSaver]) 로 process death / configuration change 시에도 복원된다.
+    // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선)
+    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 커서 소유
+    // PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
+    // process death / configuration change 시에도 복원된다.
     // ============================================================================
     var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver) {
         mutableStateOf<MarginPreset?>(
-            detectMarginPreset(document.firstPermanentPageSettings().margins)
+            detectMarginPreset(currentPageSettingsState.pageSettings.margins)
         )
+    }
+
+    // D6 구현 불변 2: 직전 owner 보유 상태도 rememberSaveable — 복원 직후 첫 컴포지션이 owner
+    //   변화로 오판정해 복원된 CUSTOM 명시 의도를 파생값으로 덮는 것을 막는다 (ADR-0034).
+    var lastMarginSeedOwnerPageId by rememberSaveable(stateSaver = PageIdSaver) {
+        mutableStateOf(currentPageSettingsState.ownerPageId)
+    }
+
+    // 컴포지션 동결 — 위임 프로퍼티(currentPageSettingsState)를 effect 코루틴 안에서 읽으면
+    //   실행 시점의 최신 세대가 반환돼 키(ownerPageId)와 읽는 값(margins)의 세대가 갈린다.
+    //   래퍼 전체를 지역 val 로 동결해 키와 값이 같은 CurrentPageSettings 인스턴스에서 나오게
+    //   한다 (displayedPageSettings 동결과 동일 기법).
+    val currentPage = currentPageSettingsState
+
+    // 재-seed 발화 — owner PageId 전환 시에만 (D6=B, ADR-0034). 키는 ownerPageId 단독:
+    //   같은 페이지 안 settings 값 변화로는 effect 가 재시작되지 않는다 (219 재발 방지 1차 방어;
+    //   2차 방어는 shouldReseedMarginPreset 이 margins 를 입력으로 받지 않는 것 자체다).
+    LaunchedEffect(currentPage.ownerPageId) {
+        if (shouldReseedMarginPreset(lastMarginSeedOwnerPageId, currentPage.ownerPageId)) {
+            // 동결 래퍼 1회 읽기 — ownerPageId 와 margins 가 같은 CurrentPageSettings 세대다.
+            selectedMarginPreset = detectMarginPreset(currentPage.pageSettings.margins)
+        }
+        if (currentPage.ownerPageId != null) {
+            lastMarginSeedOwnerPageId = currentPage.ownerPageId
+        }
     }
 
     val documentVersion by editorViewModel.documentVersion.collectAsState()
@@ -1173,6 +1225,12 @@ fun EditorScreen(
                 )
 
                 // 우측: 툴바 패널
+                // PageSettings 표시·적용 결선 — EditorViewModel.currentPageSettings 가 SSoT (커서
+                //   소유 PermanentPage). 본 화면은 collect + 중계만 한다. displayedPageSettings 는
+                //   반드시 컴포지션 동결 지역 val 이어야 한다 — 위임 프로퍼티를 콜백 안에서
+                //   직독하면 호출 시점의 최신 값이 읽혀 base 가 조립 세대와 어긋난다(D5⒜ 의 base
+                //   대조가 공허해진다).
+                val displayedPageSettings = currentPageSettingsState.pageSettings
                 ToolbarPanel(
                     modifier = Modifier
                         .width(240.dp)
@@ -1447,46 +1505,12 @@ fun EditorScreen(
                     canMergeWithPreviousPage = canMergeWithPreviousPage,
                     canDeleteCurrentPage = canDeleteCurrentPage,
 
-                    // PageSettings 변경 dispatch 결선.
-                    // PermanentPage 만 허용하며, 첫 PermanentPage 에 적용한다.
-                    currentPageSettings = remember(document) {
-                        document.firstPermanentPageSettings()
-                    },
+                    currentPageSettings = displayedPageSettings,
                     onPageSettingsChanged = { newPageSettings ->
-                        // 값 무변동 guard — 표시 기준(바로 위 `currentPageSettings` 인자의
-                        //   산출 소스)과 동일한 firstPermanentPageSettings() 로 비교한다.
-                        //   동일 프리셋 재선택 / 방향 재클릭 / 무편집 포커스 이탈 commit 등에서 값이
-                        //   실제로 바뀌지 않으면 dispatch 를 생략해 허위 Undo 엔트리와
-                        //   무의미한 재배치를 차단한다. [PageSettings] 는 data class 이므로
-                        //   구조적 equals 로 판정된다.
-                        if (newPageSettings == document.firstPermanentPageSettings()) {
-                            if (BuildConfig.DEBUG) {
-                                Log.d("EditorScreen", "ApplyPageSettings skipped: unchanged")
-                            }
-                        } else {
-                            val targetPageId = document.pages
-                                .firstOrNull { it is PermanentPage }
-                                ?.id
-                            if (targetPageId != null) {
-                                editorViewModel.dispatch(
-                                    EditorCommand.ApplyPageSettings(
-                                        pageId = targetPageId,
-                                        pageSettings = newPageSettings
-                                    )
-                                )
-                                if (BuildConfig.DEBUG) {
-                                    Log.d(
-                                        "EditorScreen",
-                                        "ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
-                                    )
-                                }
-                            } else if (BuildConfig.DEBUG) {
-                                Log.w(
-                                    "EditorScreen",
-                                    "onPageSettingsChanged skipped: no PermanentPage in Document"
-                                )
-                            }
-                        }
+                        editorViewModel.applyPageSettingsToCurrentPage(
+                            basePageSettings = displayedPageSettings,
+                            newPageSettings = newPageSettings
+                        )
                     },
 
                     // 여백 프리셋 명시 상태(의도 채널) cascading.
@@ -1724,16 +1748,6 @@ private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPa
     strikethrough = isStrikethrough,
     color = color
 )
-
-/**
- * Document 안 첫 [PermanentPage] 의 [PageSettings] 반환. 없으면 [PageSettings.DEFAULT].
- *
- * 첫 PermanentPage 에 적용한다 (cursor.pageId 기반 산출은 현재 미적용).
- */
-private fun Document.firstPermanentPageSettings(): PageSettings =
-    pages.firstOrNull { it is PermanentPage }
-        ?.let { (it as PermanentPage).pageSettings }
-        ?: PageSettings.DEFAULT
 
 // ====================================================================================
 // helper — IME 기본 focus 소유자 재획득(reclaim) 판정 + 편집형 양보(claim) 집계

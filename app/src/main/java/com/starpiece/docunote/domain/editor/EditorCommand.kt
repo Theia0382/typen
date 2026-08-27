@@ -392,8 +392,8 @@ sealed interface EditorCommand {
      * PageSettings 적용 — 명시 [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
      * reflow.
      *
-     * Editor v0.5 spec §11.1 의 single dispatch 진입점 정합. ToolbarPanel 의 LayoutTab `onPageSettingsChanged` callback 이 본
-     * command 로 dispatch 됩니다.
+     * editor Spec §11.1 의 single dispatch 진입점 정합. EditorViewModel 의 페이지 설정 적용
+     * 헬퍼가 커서 소유 PermanentPage 를 해상해 본 command 로 dispatch 합니다.
      *
      * **처리 (executeApplyPageSettings)**:
      * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색
