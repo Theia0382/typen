@@ -1280,7 +1280,9 @@ anchor 와 merged 의 PageSettings 가 다를 경우 **anchor 의 PageSettings �
 
 사용자 의도: 명시 PermanentPage 의 PageSettings (페이지 크기 / 마진 / 방향) 갱신.
 
-트리거: 명시 사용자 액션 (페이지 설정 다이얼로그 / 메뉴). 모델 변경 명령 (`EditorCommand.ApplyPageSettings`) 으로 dispatch.
+트리거: 명시 사용자 액션 (LAYOUT 탭 페이지 설정 컨트롤). 모델 변경 명령 (`EditorCommand.ApplyPageSettings`) 으로 dispatch.
+
+호출자는 dispatch 전에 두 가지를 대조합니다. 첫째, 새 설정의 조립 base 가 대상 PermanentPage 의 현재 설정과 같은지 확인합니다 — 다르면 조립 전제가 낡은 것이므로 dispatch 하지 않습니다 (사용자가 건드리지 않은 축이 낡은 값으로 덮어써지는 것을 막습니다). 둘째, 새 설정이 대상의 현재 설정과 값이 같으면 dispatch 하지 않습니다 — 본 명령은 무변동 입력에도 성공 결과와 새 Undo 엔트리를 만들므로, 값 무변동 입력의 차단은 엔진이 아니라 호출자의 의무입니다. 대상 PermanentPage 를 커서로부터 해상하는 규칙은 §8.6.4 가 규정합니다.
 
 #### 8.6.1 알고리즘
 
@@ -1325,7 +1327,7 @@ PageSettings 의 contentArea (페이지 크기 / 마진) 변화는 paragraph 의
 
 EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으로, 직접 변경 불가 입니다. EphemeralPage.id 가 `ApplyPageSettings.pageId` 로 입력될 경우 Editor 는 모델 변경 없이 `ExecutionOutcome.NoOp(reason)` 을 반환합니다.
 
-호출자 (ViewModel / UI) 가 EphemeralPage 표시 중 페이지 설정 액션을 받았을 때는 그 EphemeralPage 의 부모 PermanentPage 를 식별 (`Document.findParentPermanentPage(ephemeralPageId)`) 한 후 `ApplyPageSettings(parentPermanentPage.id, newSettings)` 로 dispatch 할 책임이 있습니다.
+호출자(ViewModel)는 dispatch 전에 대상 PermanentPage 를 커서로부터 해상할 책임이 있습니다. 해상 입력은 `cursor.paragraphId` 이며, `Document.findOwningPermanentPage(cursor.paragraphId)` 가 산출하는 소유 PermanentPage 가 대상입니다 — 커서가 EphemeralPage 밴드에 표시 중이어도 EphemeralPage 는 Paragraph 인스턴스를 보유하지 않으므로 paragraphId 재해석이 1-hop 으로 부모 PermanentPage 를 산출합니다 ([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) §Decision Outcome 3 — `cursor.pageId` 는 해상 입력이 아닙니다). 해상이 실패하면 호출자는 dispatch 하지 않고 관측성 채록 후 무시합니다 — EphemeralPage.id·미발견 pageId 입력의 엔진 NoOp 은 이 호출자 의무의 2차 방어입니다.
 
 ### 8.7 페이지 삭제 (Page Delete)
 
@@ -1970,6 +1972,17 @@ class EditorViewModel(
 
 `pendingFormat` 은 collapsed-selection 상태에서 사용자가 서식을 토글할 때 ViewModel 이 보유하는 임시 서식 patch 입니다. InsertText 소비 / 커서 이동 / 삭제 / Undo·Redo 등의 이벤트에서 자동 해제됩니다 (§4.3.3.3).
 
+**파생 StateFlow**: 위 base StateFlow 로부터 `combine` 으로 산출되는 파생값들입니다. 각 파생은 계산 본체를 private fun 으로 두어 초기값 산출과 combine 변환이 동일 정의를 공유합니다 (SSoT — 초기값과 재계산 로직의 이원화를 막습니다).
+
+| 파생 StateFlow | 입력 | 권위 |
+|---------------|------|------|
+| `canMergeWithPreviousPage: StateFlow<Boolean>` | document + cursor | owner 정규화 (§8.5) |
+| `canDeleteCurrentPage: StateFlow<Boolean>` | document | 도메인 `canDeletePage()` 위임 |
+| `isCurrentPageContentEmpty: StateFlow<Boolean>` | document + cursor | 표시 페이지 (§8.7) |
+| `currentPageSettings: StateFlow<CurrentPageSettings>` | document + cursor | owner 정규화 (§8.6.4) — owner PageId 와 PageSettings 의 원자 쌍 |
+
+`applyPageSettingsToCurrentPage(basePageSettings, newPageSettings)` 헬퍼는 대상 해상(§8.6.4)·조립 base 대조·값 무변동 차단(§8.6)을 dispatch 전에 수행하는 `ApplyPageSettings` 의 유일한 조립 진입점입니다. 해상은 `document.value`/`cursor.value` 동기 스냅숏에서 이뤄집니다 — 해상·guard·dispatch 의 인자가 한 스냅숏에서 원자 결정돼야 하며, 파생 flow 의 재방출 지연이 끼면 판정 기준이 갈릴 수 있기 때문입니다.
+
 ### 11.3 Compose recomposition 트리거
 
 `StateFlow.value =` 새 인스턴스 할당이 Compose 의 `collectAsStateWithLifecycle` 또는 `collectAsState` 로 자동 recomposition 트리거.
@@ -2371,7 +2384,7 @@ data class CursorPolicy(
 | element 조작 (이동 / 리사이즈 / 회전 / 스타일) → ReplaceOverlay dispatch (§5.5) | - | - | O (id 매칭 swap 실행) | - | O (완성 element 산출 — 좌표 산술 + dispatch) |
 | 격상 트리거 detection (overlays 추가 시점) | - | - | O | - | - |
 | 페이지 나누기 / 합치기 사용자 액션 dispatch | - | - | O | - | O (UI 버튼 → EditorCommand) |
-| 페이지 설정 변경 사용자 액션 dispatch (§8.6) | - | - | O | - | O (UI dialog → EditorCommand) |
+| 페이지 설정 변경 사용자 액션 dispatch (§8.6) | - | - | O | - | O (LAYOUT 탭 → EditorCommand) |
 | Backspace 영향 범위 강제 (PermanentPage 격리) | - | - | O | - | - |
 | cursor / selection 상태 보유 | - | - | - | - | O (StateFlow) |
 | cursor / selection 위치 보존 알고리즘 | - | - | O | - | - |
@@ -2448,9 +2461,10 @@ data class CursorPolicy(
 | [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — 기존 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §9.4/§18.4 가 규정하는 페이지 전환(Page Up/Down·Ctrl+Home/End)이 `EditorCommand` dispatch 경로(§4의 명령 dispatch SSoT)를 우회하지 않고 뷰포트 전용으로 남는다는 관계의 근거 — provider 승격은 판정에 쓰이는 `Document` 의 신선도 규약일 뿐, 편집 명령 생성이나 그 단일 창구를 변경하지 않는다 |
 | [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | 오버플로 자식 EphemeralPage 를 PermanentPage 로 격상하는 atomic 트랜잭션이 실패했을 때, 그 실패를 Editor 가 어떻게 표면화하는지의 결정 근거 — outcome 이 착지하는 단일 지점(`EditorViewModel.applyResult`)에서 근본 invariant ID 를 로그로 채록하고, Presentation 은 그 실패 하위 결과를 Snackbar 로 표시한다. 재시도 축은 도입하지 않는다 |
-| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | §6.1/§6.2 가 다루는 reflow·격상 후 cursor.pageId 재매핑, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증의 소비 정책 근거 — cursor.pageId 와 명령 인자 PageId 는 파생 보조 식별자이며, 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. §8.7.1 의 DeletePage 대상 해상(`resolveCaretPosition` 의 `CaretPosition.pageId` = 표시 페이지, owner 정규화 폴백 없음)은 이 계약의 "소비 시점 재해석" 산출 권위 분리(§Decision Outcome 3)를 그대로 적용한 것 — 새 재해석 규칙이 아니다 |
+| [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위·pageId 파생, 소비 시점 재해석 | §6.1/§6.2 가 다루는 reflow·격상 후 cursor.pageId 재매핑, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증, §8.6.4 페이지 설정 변경 호출자의 대상 PermanentPage 해상의 소비 정책 근거 — cursor.pageId 와 명령 인자 PageId 는 파생 보조 식별자이며, 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. §8.7.1 의 DeletePage 대상 해상(`resolveCaretPosition` 의 `CaretPosition.pageId` = 표시 페이지, owner 정규화 폴백 없음)은 이 계약의 "소비 시점 재해석" 산출 권위 분리(§Decision Outcome 3)를 그대로 적용한 것 — 새 재해석 규칙이 아니다 |
 | [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과, 병합(§8.5)과의 역할 분담(삭제=파괴·자식 승계·마지막 페이지 보호 / 병합=이전 페이지 흡수)을 규정한다 |
 | [ADR-0033](/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §2.2 의 `LayoutEngine.split` 호출과 §8.4.1 의 문단 경계 정렬 3분기가 실어 보내는 인자의 의미 근거 — 좌표 해석과 분할선 산출은 전부 LayoutEngine 이 소유하고 Editor 는 좌표를 산출하지 않으며, 문단 끝 분할과 문단 중간 분할이 엔진 수신 인자로 동형이므로 anchor 표시 국면의 문단 끝 분할만 경계 분할 정규형(`cursorCharOffset = 0`)으로 인코딩해 두 국면을 분리한다 |
+| [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 커서 소유 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다 |
 
 ---
 
