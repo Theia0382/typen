@@ -32,6 +32,7 @@ import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
@@ -186,14 +187,16 @@ private fun EditorContent(
     )
 
     // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 — installDocument 의 멱등 가드가
-    //    Activity 재생성으로 인한 재호출(같은 item.id)을 no-op 으로 흡수한다(F6). 반환값과
-    //    무관하게 후속 calculateLayout 은 VM 의 현재 문서를 기준으로 한다 — no-op 인 경우
-    //    (재생성) 신규 scope 의 layoutEngine 이 디스크 구 문서가 아니라 VM 이 보유한 신 문서로
-    //    초기 레이아웃을 잡도록 하기 위해서다.
+    //    Activity 재생성으로 인한 재호출(같은 item.id)을 no-op 으로 흡수한다(F6). install 대상은
+    //    디스크 원본이 아니라 editorDeps.document(이 scope 엔진 격자로 재-layout 된 산출)이다 —
+    //    화면이 그리는 chain 과 install 되는 chain 을 자기정합시킨다. 재호출이 no-op(재생성)이면
+    //    신규 scope 의 layoutEngine 으로 VM 의 현재(편집 반영) 문서를 재-layout·채택한다
+    //    (EditorViewModel.adoptRelayout — 디스크 재독이 아니므로 세션 편집분을 덮지 않는다).
     DisposableEffect(editorViewModel, document) {
-        val firstPage = document.pages.first()
+        val installTarget = editorDeps.document
+        val firstPage = installTarget.pages.first()
         val firstPermanentPage =
-            firstPage as? com.starpiece.docunote.domain.document.model.PermanentPage
+            firstPage as? PermanentPage
                 ?: error("Document.pages.first() 가 PermanentPage 가 아님 (load 직후 invariant 위반)")
         val firstParagraph = firstPermanentPage.flow.paragraphs.first()
         val initialCursor = Cursor(
@@ -202,8 +205,11 @@ private fun EditorContent(
             charOffset = 0
         )
         val initialSelection = Selection.collapsed(initialCursor)
-        editorViewModel.installDocument(item.id, document, initialCursor, initialSelection)
-        editorDeps.layoutEngine.calculateLayout(editorViewModel.document.value)
+        val installed =
+            editorViewModel.installDocument(item.id, installTarget, initialCursor, initialSelection)
+        if (!installed) {
+            editorViewModel.adoptRelayout(editorDeps.layoutEngine.layoutDocument(editorViewModel.document.value))
+        }
         onDispose { /* no-op */ }
     }
 

@@ -460,7 +460,9 @@ val viewModelModule = module {
  val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
- val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
+ // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다 (기존 호출-후-폐기 계산 제거).
+ val laidOutDocument = layoutEngine.layoutDocument(document)
+ val positionCalculator: PositionCalculator = get { parametersOf(laidOutDocument, screenDensity, textMeasurement, layoutEngine) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()
@@ -494,9 +496,6 @@ val viewModelModule = module {
  // EditorInputLayer 는 InputCoordinateResolver 에만 의존 (ISP).
  val viewportManagerImpl = com.starpiece.docunote.presentation.rendering.ViewportManagerImpl()
 
- // 초기 레이아웃 계산
- layoutEngine.calculateLayout(document)
-
  // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
  // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
  // 의 명시적 타입). 표준 구현 인스턴스로 cast — 본 factory 가 항상 [TextRendererImpl]
@@ -504,7 +503,7 @@ val viewModelModule = module {
  val textRendererImpl = textRenderer as TextRendererImpl
 
  EditorDependencies(
- document = document,
+ document = laidOutDocument,
  paintPool = paintPool,
  textMeasurement = textMeasurement,
  textRenderer = textRendererImpl,

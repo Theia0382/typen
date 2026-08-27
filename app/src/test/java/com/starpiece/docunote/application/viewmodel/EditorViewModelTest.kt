@@ -520,6 +520,99 @@ class EditorViewModelTest {
  }
 
  // ========================================
+ // XL-1 — adoptRelayout (D2, Activity 재생성 재-layout 채택)
+ // ========================================
+
+ @Test
+ fun `XL-1 adoptRelayout — cursor pageId 가 신규 문서에 존재하면 보존 — document·documentVersion·selection 전이`() = runTest {
+ // owner PermanentPage 자신을 가리키는 cursor — 재-layout 후에도 같은 id 로 존재한다
+ // (layoutDocument 는 PermanentPage id·flow 를 보존).
+ val paragraph = Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = "Hello", format = TextFormat()))
+ )
+ val permanentPage = PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val oldDocument = Document(id = DocumentId.generate(), pages = listOf(permanentPage), metadata = null)
+ val oldCursor = Cursor(pageId = permanentPage.id, paragraphId = paragraph.id, charOffset = 3)
+ viewModel.setDocument(oldDocument, oldCursor, Selection.collapsed(oldCursor))
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // 재-layout 산출 — 같은 PermanentPage id·paragraph id 를 보유한 신규 Document 인스턴스
+ // (density 재생성이 chain 을 바꾸지 않는 규모 — cursor.pageId 는 그대로 유효).
+ val relaidDocument = Document(id = oldDocument.id, pages = listOf(permanentPage), metadata = null)
+
+ viewModel.adoptRelayout(relaidDocument)
+
+ // ⑴ document.value 교체 + documentVersion 증가 (dirty 전이)
+ assertSame(relaidDocument, viewModel.document.value)
+ assertEquals(2L, viewModel.documentVersion.value)
+ // ⑵ cursor.pageId 가 신규 문서에 존재 → 보존
+ assertEquals(Cursor(pageId = permanentPage.id, paragraphId = paragraph.id, charOffset = 3), viewModel.cursor.value)
+ // ⑸ selection.cursor == 재정착된(본 경우 불변) cursor — collapsed 유지
+ assertEquals(Selection.collapsed(viewModel.cursor.value), viewModel.selection.value)
+ }
+
+ @Test
+ fun `XL-1 adoptRelayout — cursor pageId 소멸 시 owner PermanentPage 로 재정착 — paragraphId·charOffset 불변 + selection 재정착`() = runTest {
+ // cursor 는 EphemeralPage(자식 chain)를 가리키는데, density 변경 재생성으로 chain 형상이
+ // 바뀌어 그 EphemeralPage id 가 신규 문서에서 소멸한 시나리오.
+ val ownedParagraph = Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = "World", format = TextFormat()))
+ )
+ val vanishedEphemeralId = PageId.generate()
+ val permanentPageWithChild = PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(ownedParagraph)),
+ ephemeralPageIds = listOf(vanishedEphemeralId)
+ )
+ val oldEphemeralPage = EphemeralPage(
+ id = vanishedEphemeralId,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 0, endCharInPara = 5)
+ )
+ val oldDocument = Document(
+ id = DocumentId.generate(),
+ pages = listOf(permanentPageWithChild, oldEphemeralPage),
+ metadata = null
+ )
+ val oldCursor = Cursor(pageId = vanishedEphemeralId, paragraphId = ownedParagraph.id, charOffset = 2)
+ viewModel.setDocument(oldDocument, oldCursor, Selection.collapsed(oldCursor))
+
+ // 재-layout 산출 — 같은 PermanentPage id·paragraph id 는 보존되나, 자식 chain 이 통째로
+ // 재구성되어(이 케이스는 0개로 축소) vanishedEphemeralId 자체가 더 이상 존재하지 않는다.
+ val relaidPermanentPage = PermanentPage(
+ id = permanentPageWithChild.id,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(ownedParagraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val relaidDocument = Document(id = oldDocument.id, pages = listOf(relaidPermanentPage), metadata = null)
+
+ viewModel.adoptRelayout(relaidDocument)
+
+ // ⑶ cursor.pageId 소멸 시 owner PermanentPage 로 재정착
+ assertEquals(relaidPermanentPage.id, viewModel.cursor.value.pageId)
+ // ⑷ paragraphId·charOffset 은 재정착과 무관하게 불변
+ assertEquals(ownedParagraph.id, viewModel.cursor.value.paragraphId)
+ assertEquals(2, viewModel.cursor.value.charOffset)
+ // ⑸ selection.cursor == 재정착된 cursor (collapsed 유지 — setDocument 위임 결선의 봉인)
+ assertEquals(Selection.collapsed(viewModel.cursor.value), viewModel.selection.value)
+ }
+
+ // ========================================
  // dispatch 인자 전달 검증
  // ========================================
 
