@@ -392,6 +392,15 @@ class SplitPageStaleCursorGuardTest {
             .that(settingsResult.document.pages.map { it.id }).doesNotContain(lastChildId)
         assertWithMessage("전제 — P13 은 reflow 이후에도 생존해야 한다")
             .that(settingsResult.document.findParagraph(p13Id)).isNotNull()
+        assertWithMessage("전제 — P13 의 표시 권위는 reflow 후 축소된 chain 의 두 번째 자식 밴드로 귀속돼야 한다")
+            .that(
+                layoutEngine.resolveCaretPosition(
+                    settingsResult.document,
+                    settingsResult.cursor.paragraphId,
+                    settingsResult.cursor.charOffset
+                )?.pageId
+            )
+            .isEqualTo(ids0[1])
 
         val splitResult = editorEngine.execute(
             document = settingsResult.document,

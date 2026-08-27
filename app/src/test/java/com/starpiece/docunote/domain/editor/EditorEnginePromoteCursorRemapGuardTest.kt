@@ -53,9 +53,8 @@ class EditorEnginePromoteCursorRemapGuardTest {
 
     /**
      * [caseBScenario] 의 split leftLength(L) — fixture 산식(5 line × 10 char/line, 2 line/page)
-     * 의 독립 literal. `remapCursorAfterPromotion` 의 경계 3점 leg([④-b][promote across a
-     * paragraph split remaps the boundary charOffset to the correct side (leftLength=L)])
-     * 이 이 상수를 offset 기준점으로 그대로 쓴다.
+     * 의 독립 literal. `remapCursorAfterPromotion` 의 경계 3점 leg 3건(below-boundary /
+     * exact-boundary / above-boundary — ④-b 섹션)이 이 상수를 offset 기준점으로 그대로 쓴다.
      */
     private companion object {
         const val LEFT_LENGTH = 20
@@ -248,5 +247,31 @@ class EditorEnginePromoteCursorRemapGuardTest {
         assertThat(result.selection.anchor.charOffset).isEqualTo(LEFT_LENGTH - 8)
         assertThat(result.selection.focus.paragraphId).isEqualTo(sides.rightId)
         assertThat(result.selection.focus.charOffset).isEqualTo(12)
+    }
+
+    // =================================================================================
+    // ④-d — LayoutEngine.promote 반환 표면(splitMappings) 직접 검증
+    // =================================================================================
+
+    /**
+     * `EditorEngineImpl` 을 경유하지 않고 [LayoutEngineImpl.promote] 를 직접 호출해
+     * `PromotionResult.splitMappings` 자체를 재는 leg — 위 ④-b/④-c 는 이 배관의 소비 결과
+     * (cursor/selection 재매핑)만 관측하므로, 배관의 산출 표면 자체는 이 leg 이 유일하게 덮는다.
+     * key 는 fixture literal([Scenario.originalParagraphId]) 로 직접 대조하고, value 는
+     * split 이 좌/우 2개 [ParagraphId] 를 재발급한다는 계약([PromotionResult] KDoc)만 크기로
+     * 확인한다 — 재발급 id 값 자체는 ④-b/④-c 가 이미 독립 오라클([resolveSplitSides])로 잰다.
+     */
+    @Test
+    fun `promote returns splitMappings keyed by the original paragraph id with two reassigned ids`() {
+        val scenario = caseBScenario()
+
+        val result = newLayoutEngine().promote(
+            document = scenario.document,
+            ephemeralPageId = scenario.targetChildId,
+            newOverlay = null
+        )
+
+        assertThat(result.splitMappings.keys).containsExactly(scenario.originalParagraphId)
+        assertThat(result.splitMappings.getValue(scenario.originalParagraphId)).hasSize(2)
     }
 }

@@ -35,13 +35,6 @@ import org.junit.Test
  * - **leg D2**: `pages` 자체가 빈 문서 → 동일 NoOp 계약 (삭제된 presentation
  *   `resolveTargetPageIdForOverlay` 의 "empty document resolves to null" 계약 승계).
  *
- * # (구) leg A2 폐기
- *
- * `cursor.pageId` 와 `cursor.paragraphId` 의 소유 페이지를 갈라 사다리 ① 의 산출원이
- * `paragraphId` 를 따름을 고정하던 leg 는, `Cursor.pageId` 필드 자체가 소거되어(구 D2=C)
- * 판별 계급이 타입 수준에서 소멸하므로 폐기한다. 판별 가치는 (i) 타입 소거(컴파일이 영구
- * 보증) (ii) [AddOverlayCaretDisplayTargetGuardTest] 의 "stale-but-existing" leg 이 승계한다.
- *
  * @see EditorEngineImpl.executeAddOverlay
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
  */

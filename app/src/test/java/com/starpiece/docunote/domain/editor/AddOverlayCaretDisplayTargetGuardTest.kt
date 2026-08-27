@@ -6,9 +6,6 @@ import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PageMargins
-import com.starpiece.docunote.domain.document.model.PageSettings
-import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -33,11 +30,14 @@ import org.junit.Test
  *
  * # 오라클 규율
  *
- * 입력은 [MockTextMeasurement] + [MockSingleLineBreaker] / [MockMultiLineBreaker] 로 구동한
- * 실 [LayoutEngineImpl] 산출물만 사용한다 — 손조립 stub 금지
- * (`EditorEngineAddOverlayImagePromotionSlotTest.kt:20-26` 규율 승계). post-fix 기대값은 모두
- * fixture 유래 독립 literal page id 다 — `resolveCaretPosition` 등 생산 경로 함수를 재호출해
- * 얻지 않는다 (Planning §3.8-3 오라클 규율).
+ * 해상이 관측되는 leg(①-a~①-c)의 입력은 [MockTextMeasurement] + [MockSingleLineBreaker] /
+ * [MockMultiLineBreaker] 로 구동한 실 [LayoutEngineImpl] 산출물만 사용한다 — 손조립 stub 금지
+ * (`EditorEngineAddOverlayImagePromotionSlotTest.kt:20-26` 규율 승계). ①-e 계열은
+ * `resolveCaretPosition` 이 null 을 내는 퇴화 국면(§3.4 "알려진 한계")을 재현하기 위해
+ * layout 을 거치지 않은 최소 Document 를 손조립한다 — 이 leg 의 관심사는 해상 결과가 아니라
+ * 해상 실패 시의 폴백/보존 귀속이라 layout 산출이 불요하다. post-fix 기대값은 모두 fixture
+ * 유래 독립 literal page id 다 — `resolveCaretPosition` 등 생산 경로 함수를 재호출해 얻지
+ * 않는다 (Planning §3.8-3 오라클 규율).
  *
  * # RED → GREEN 구동기 전환 (①-a, §4.3 RED 기록 규율 2항)
  *
@@ -70,6 +70,11 @@ class AddOverlayCaretDisplayTargetGuardTest {
      * 페이지 A(page1Id) 를 넘긴다 — `AddOverlay.Target.Page` 축이 넘겨받던 stale 인자 형태를
      * 재현한다. `Target.CaretDisplayPage` 는 명령 인자 pageId 를 아예 읽지 않고 커서의
      * paragraphId 로만 해상하므로 귀속은 항상 B(paragraphId 소유 페이지) 다.
+     *
+     * `logger.warnings` 가 비어 있음을 함께 단언한다 — paragraphId 해상이 성공하면 폴백
+     * 사다리([resolveOverlayFallbackPage]류)가 발동하지 않아 warning 이 전무해야 하고, 두
+     * 경로 모두 B 귀속이라는 같은 최종 상태를 내는 국면에서 이 1줄이 해상 축과 폴백 축을
+     * 결정적으로 가른다.
      */
     @Test
     fun `CaretDisplayPage resolves to the cursor's paragraph-owning page, ignoring a stale command argument`() {
@@ -79,7 +84,8 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 0)
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
-        val engine = EditorEngineImpl(layoutEngine = newLayoutEngine())
+        val logger = RecordingLogger()
+        val engine = EditorEngineImpl(layoutEngine = newLayoutEngine(), logger = logger)
 
         val result = engine.execute(
             document = builder.document,
@@ -95,12 +101,16 @@ class AddOverlayCaretDisplayTargetGuardTest {
         assertThat(page2After.overlays.map { it.id }).contains(newOverlay.id)
         val page1After = result.document.pages.first { it.id == page1Id } as PermanentPage
         assertThat(page1After.overlays).isEmpty()
+        assertThat(logger.warnings).isEmpty()
     }
 
     /**
      * 대조군(공급형 의미론 무변 봉인) — `Target.Page(A)` 로 유효한 A 를 직접 넘기면 재해석
      * 없이 그대로 A 에 귀속된다. CaretDisplayPage 도입이 공급형 경로를 바꾸지 않았음을
      * 고정한다.
+     *
+     * `logger.warnings` 가 비어 있음을 함께 단언한다 — 유효한 pageId 는 `document.findPage`
+     * 로 즉시 해상돼 폴백 사다리가 발동하지 않는다.
      */
     @Test
     fun `Target Page with a valid pageId is still accepted unfiltered (supply-form unchanged)`() {
@@ -110,7 +120,8 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 0)
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
-        val engine = EditorEngineImpl(layoutEngine = newLayoutEngine())
+        val logger = RecordingLogger()
+        val engine = EditorEngineImpl(layoutEngine = newLayoutEngine(), logger = logger)
 
         val result = engine.execute(
             document = builder.document,
@@ -126,6 +137,7 @@ class AddOverlayCaretDisplayTargetGuardTest {
         assertThat(page1After.overlays.map { it.id }).contains(newOverlay.id)
         val page2After = result.document.pages.first { it.id == page2Id } as PermanentPage
         assertThat(page2After.overlays).isEmpty()
+        assertThat(logger.warnings).isEmpty()
     }
 
     // =================================================================================
@@ -254,19 +266,15 @@ class AddOverlayCaretDisplayTargetGuardTest {
 
     // =================================================================================
     // ①-e — 해상 불가 보존 귀속 leg (§3.3-3 정정 봉인)
+    //
+    // `contentArea.height`(30,000 EMU) < line `lineHeight`(50,000 EMU) 퇴화 구성 — paragraph 는
+    // 완전히 유효하지만(cursor.paragraphId 는 그 PermanentPage 가 실제로 보유) 자동 생성
+    // cascading 을 거치지 않아 자식이 없어 `resolveCaretPosition` 이 Step 1(`findParagraphLocation`)
+    // 에서 `null` 을 반환한다 (`LayoutEngineImplDegenerateContentAreaTest` 와 동형 fixture —
+    // layout-engine Spec §3.4 "알려진 한계" 구성). PageSettings 조립은
+    // [LayoutEngineV2Fixtures.smallPageSettings] 를 재사용한다 — 퇴화 의도(height < lineHeight)
+    // 는 호출부의 `heightEmu = 30_000L` 인자로만 표현한다.
     // =================================================================================
-
-    /**
-     * `contentArea.height`(30,000 EMU) < line `lineHeight`(50,000 EMU) 퇴화 구성 — paragraph
-     * 는 완전히 유효하지만(cursor.paragraphId 는 그 PermanentPage 가 실제로 보유) 자동 생성
-     * cascading 을 거치지 않아 자식이 없어 `resolveCaretPosition` 이 Step 1(`findParagraphLocation`)
-     * 에서 `null` 을 반환한다 (`LayoutEngineImplDegenerateContentAreaTest` 와 동형 fixture —
-     * layout-engine Spec §3.4 "알려진 한계" 구성).
-     */
-    private fun degeneratePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = 30_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
-    )
 
     /**
      * `resolveCaretPosition` 해상 실패는 NoOp 이 아니라 소유 PermanentPage 에 보존
@@ -283,7 +291,7 @@ class AddOverlayCaretDisplayTargetGuardTest {
         )
         val page = PermanentPage(
             id = PageId.generate(),
-            pageSettings = degeneratePageSettings(),
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 1_000_000L, heightEmu = 30_000L),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),
             ephemeralPageIds = emptyList()
@@ -309,7 +317,10 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val pageAfter = result.document.pages.first { it.id == page.id } as PermanentPage
         assertThat(pageAfter.overlays.map { it.id }).contains(newOverlay.id)
         assertThat(logger.warnings).hasSize(1)
-        assertThat(logger.warnings.single().message).contains("unresolvable")
+        val warningMessage = logger.warnings.single().message
+        assertThat(warningMessage).contains("unresolvable")
+        assertThat(warningMessage).contains(paragraphId.raw)
+        assertThat(warningMessage).contains("byCursor=true")
     }
 
     /**
@@ -342,6 +353,8 @@ class AddOverlayCaretDisplayTargetGuardTest {
         )
 
         assertThat(result.outcome).isInstanceOf(ExecutionOutcome.NoOp::class.java)
+        assertThat((result.outcome as ExecutionOutcome.NoOp).reason)
+            .contains("add-overlay-target-unresolvable(caret-display:")
         assertThat(result.document).isSameInstanceAs(document)
         assertThat(logger.warnings).isEmpty()
     }

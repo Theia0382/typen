@@ -247,7 +247,7 @@ class EditorEngineImplPromotionTriggerTest {
         )
 
         assertEquals(
-            "Cursor must be preserved across EphemeralPage promotion (relocate is separate)",
+            "Cursor must be unchanged when splitMappings is empty",
             cursor,
             result.cursor
         )

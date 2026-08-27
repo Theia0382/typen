@@ -190,6 +190,8 @@ class EditorEngineImplCursorTest {
         )
 
         assertNotNull(resolvedCursor)
+        // paragraphId 단언이 fixture 상 소유 페이지(targetPageId 1 개뿐)를 유일 확정하므로
+        // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
         assertEquals(targetParagraphId, resolvedCursor!!.paragraphId)
         assertEquals(6, resolvedCursor.charOffset)
         assertEquals(1, stubLayoutEngine.hitTestTextCalls.size)
@@ -252,6 +254,8 @@ class EditorEngineImplCursorTest {
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals(4, result.cursor.charOffset)
+        // paragraphId 단언이 fixture 상 소유 페이지(단일 paragraph 문서)를 유일 확정하므로
+        // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
         assertEquals(builder.paragraphIds.first(), result.cursor.paragraphId)
         assertTrue("Selection must be collapsed after MoveCursor", result.selection.isCollapsed)
         // Document 무변동 — referential identity 보존.
@@ -337,6 +341,9 @@ class EditorEngineImplCursorTest {
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
+        // paragraphId 단언이 fixture 상 소유 페이지(page1, builder.permanentPageIds[0])를
+        // 유일 확정하므로 pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지
+        // 않는다(ADR-0037).
         assertEquals(builder.paragraphIds[0], result.cursor.paragraphId)
         assertEquals(0, result.cursor.charOffset)
     }
@@ -366,6 +373,9 @@ class EditorEngineImplCursorTest {
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
+        // paragraphId 단언이 fixture 상 소유 페이지(page2, builder.permanentPageIds[1])를
+        // 유일 확정하므로 pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지
+        // 않는다(ADR-0037).
         assertEquals(builder.paragraphIds[1], result.cursor.paragraphId)
         assertEquals(5, result.cursor.charOffset)  // "Page2".length
     }
@@ -538,6 +548,8 @@ class EditorEngineImplCursorTest {
         // focus clamp — anchor 의 owner PermanentPage (page1) 의 마지막 paragraph 의 끝
         // (page1 의 paragraph 0 의 charOffset == "Page1Text".length == 9). page2 가 anchor 보다
         // 뒤이므로 clamp 는 anchor owner 의 끝으로.
+        // paragraphId 단언이 clamp 대상 paragraph(page1 의 유일 paragraph)를 유일 확정하므로
+        // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
         assertEquals(builder.paragraphIds[0], result.selection.focus.paragraphId)
         assertEquals(9, result.selection.focus.charOffset)
     }

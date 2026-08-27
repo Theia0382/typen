@@ -116,6 +116,11 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(result.cursor.paragraphId).isEqualTo(survivor.flow.paragraphs.first().id)
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection.isCollapsed).isTrue()
+        // 표시 권위 — 승계 페이지(childId, I-FP3 로 PageId 승계)로 재산출된다(ADR-0037).
+        assertThat(
+            layoutEngine.resolveCaretPosition(result.document, result.cursor.paragraphId, result.cursor.charOffset)
+                ?.pageId
+        ).isEqualTo(childId)
     }
 
     /**
@@ -482,6 +487,12 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(result.cursor.paragraphId).isEqualTo(p5Paragraph.id)
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection.isCollapsed).isTrue()
+        // 표시 권위 — 접합점은 재계산된 자식 chain 의 유일 자식(firstChildId, id pool 재사용)
+        // 으로 재산출된다(ADR-0037).
+        assertThat(
+            layoutEngine.resolveCaretPosition(result.document, result.cursor.paragraphId, result.cursor.charOffset)
+                ?.pageId
+        ).isEqualTo(firstChildId)
     }
 
     /**
