@@ -220,7 +220,8 @@ flowchart TB
 |---|---|---|
 | EMU 변환 상수 (inch / cm / mm / pt) | `CoordinateSystem` | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | density ↔ DPI 등식 (× 160) | `DpiConstants` | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
-| 위치 계산 (문서 좌표 산출 · hit test) | `PositionCalculator` | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` |
+| 위치 계산 (문서 좌표 산출 — EMU → 화면 픽셀 변환) | `PositionCalculator` | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` |
+| 텍스트 hit test (화면 좌표 → 커서 위치) | `LayoutEngine.hitTestText` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | PDF 렌더 DPI (72) | `PdfRenderingStackFactory.PDF_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` |
 | 썸네일 렌더 DPI (72) | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:THUMBNAIL_DPI` |
 | EMU → PDF point 변환 | `PdfFormat.emuToPoint` (EMU 상수는 `CoordinateSystem` 위임) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` |
@@ -233,7 +234,7 @@ flowchart TB
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
 | EphemeralPage 식별자 수명 (reflow 간 안정성) | `LayoutEngineImpl.autoCreateForPermanentPage` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage` |
 | 시각 페이지 순서 (화면 · PDF · 썸네일 · 페이지 번호) | `Document.pages` 리스트 인덱스 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` |
-| cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(2-tuple). 문서 좌표 산출 · hit test 는 위 `PositionCalculator` 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
+| cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(2-tuple). 문서 좌표 산출은 위 `PositionCalculator` 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, `PositionCalculator` 행의 위치 계산과는 층위가 다르다) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 
 **우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다. (예: 썸네일 DPI 는 Renderer Spec 안에서 서술이 갈린다 — 코드는 고정 상수 하나를 권위로 둔다.)
