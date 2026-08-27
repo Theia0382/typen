@@ -389,6 +389,8 @@ val viewModelModule = module {
  * - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
  * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack])
  * - [CursorPolicy] — buffering window / cross-PermanentPage selection 허용 여부
+ * - [Logger] — stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (root Koin 의
+ *   [Logger] 바인딩 재사용)
  *
  * # factory 정책
  *
@@ -403,7 +405,8 @@ val viewModelModule = module {
  EditorEngineImpl(
  layoutEngine = layoutEngine,
  undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
- cursorPolicy = policy
+ cursorPolicy = policy,
+ logger = get()
  )
  }
 

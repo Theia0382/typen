@@ -56,6 +56,14 @@ fun Document.findPage(pageId: PageId): Page? =
  * 호출자가 [pageId] 가 Document 안에 존재함을 invariant 로 보증하는 시나리오에서 사용한다.
  * `null` 반환 시점이 logically unreachable 일 때 명시적 fail-loud 보장 용도.
  *
+ * # 사용 금지 국면 — 커서 / 명령 인자 유래 PageId
+ *
+ * `Cursor.pageId` 나 명령 인자로 흘러든 [PageId] 는 문서 mutation 을 가로질러 유효성이
+ * 보장되지 않는 **파생 식별자**이므로 본 함수로 조회하면 안 된다 (ADR-0031). 그 국면의 표준
+ * 경로는 `Cursor.paragraphId` 로부터의 소비 시점 재해석([findOwningPermanentPage]) 이며,
+ * 재해석이 실패하면 crash 가 아니라 `NoOp` / 실패 outcome 으로 강등한다. 본 함수는 그
+ * 재해석을 이미 마쳤거나 자체 생성한 [PageId] 를 다루는 호출자만 쓴다.
+ *
  * @param pageId 검색 대상 [PageId]
  * @return 매칭 [Page]
  * @throws IllegalStateException Document 안에 [pageId] 가 없는 경우

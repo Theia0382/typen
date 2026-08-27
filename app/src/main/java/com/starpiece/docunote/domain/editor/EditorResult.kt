@@ -107,9 +107,11 @@ sealed interface ExecutionOutcome {
     /**
      * 페이지 나누기 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
      *
-     * Editor spec v0.4 §8.4 / §13.1. [EditorCommand.SplitPageAtCursor] dispatch 결과 LayoutEngine
-     * 의 split atomic transaction 이 실패한 경우 ViewModel 에 보고하기 위한 outcome 입니다.
-     * Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는 [cause] 의 메시지를
+     * Editor spec v0.4 §8.4 / §13.1. [EditorCommand.SplitPageAtCursor] dispatch 결과 발생하는
+     * 실패 outcome 입니다. 발생원은 둘입니다 — (1) LayoutEngine 의 split atomic transaction
+     * 실패(자식 EphemeralPage 경계 정렬 사전조건 위반 등), (2) Editor 진입부의 재해석 최종
+     * 국면(`cursor.paragraphId` 가 Document 안에 없는 경우 — ADR-0031). 두 경우 모두
+     * Document / cursor / selection 은 입력 인자 그대로 보존되며, UI 는 [cause] 의 메시지를
      * 토대로 분할 실패 안내를 표시할 수 있습니다.
      *
      * SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은

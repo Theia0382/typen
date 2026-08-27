@@ -78,7 +78,8 @@ class PromoteSplitMergeValidatorCrossCheckTest {
 
     // ============================================================
     // split — 잔존 자식 flowRange 무변경 분기 (LayoutEngineImpl.distributeChildrenForSplit,
-    // endParaIndex <= splitParaIndex 분기) 를 명시로 거치는 산출물의 validator 통과
+    // ① 잔존 분기: endParaIndex < splitParaIndex 또는 endParaIndex == splitParaIndex &&
+    // endCharInPara == 0) 를 명시로 거치는 산출물의 validator 통과
     // ============================================================
 
     @Test
@@ -89,12 +90,18 @@ class PromoteSplitMergeValidatorCrossCheckTest {
         val parent = overflowed.pages.first { it.id == pageId } as PermanentPage
         assertThat(parent.ephemeralPageIds).hasSize(2)
         val firstChild = overflowed.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
-        // splitParaIndex=8 은 첫 자식의 flowRange.endParaIndex(=8) 와 정확히 일치 —
-        // distributeChildrenForSplit 의 "endParaIndex <= splitParaIndex → originalPermanentPage
-        // 잔존 (flowRange 무변경)" 분기를 첫 자식이, "startParaIndex >= splitParaIndex → newPermanentPage
-        // 이동 (flowRange 평행 이동)" 분기를 둘째 자식이 동시에 거친다.
+        // splitParaIndex=8 은 첫 자식의 flowRange.endParaIndex(=8) 와 정확히 일치하고, 그
+        // endCharInPara 는 0 이다(Auto-Creation 산출물이라 paragraph 경계 정렬) —
+        // distributeChildrenForSplit 의 "① endParaIndex < splitParaIndex 또는 (endParaIndex ==
+        // splitParaIndex && endCharInPara == 0) → originalPermanentPage 잔존 (flowRange 무변경)"
+        // 분기를 첫 자식이, "② startParaIndex >= splitParaIndex → newPermanentPage 이동
+        // (flowRange 평행 이동)" 분기를 둘째 자식이 동시에 거친다.
         val splitParaIndex = firstChild.flowRange.endParaIndex
         assertThat(splitParaIndex).isEqualTo(8)
+        // ①-분기 통과 주장을 오라클로 고정한다 — Auto-Creation 산출물이 향후 char-level 로
+        // 바뀌면 이 leg 은 ③ 절단 재정규화 분기를 타면서도 GREEN 을 유지해, 위 주석의 주장이
+        // 오라클 없이 거짓이 된다.
+        assertThat(firstChild.flowRange.endCharInPara).isEqualTo(0)
 
         // splitOriginPageId 는 cursor 가 실제 표시되는 displayPage — paragraph 인덱스
         // (splitParaIndex-1)=7 (P8) 은 첫 자식의 viewport [4,8) 마지막 paragraph 이므로

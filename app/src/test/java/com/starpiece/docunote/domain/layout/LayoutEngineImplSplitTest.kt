@@ -19,10 +19,12 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -40,7 +42,7 @@ import org.junit.Test
  * | 2 | originalPermanentPage PageId 보존 | originalPermanentPage.id == permanentPageId (분할 후) |
  * | 3 | newPermanentPage 신규 PageId 발급 (I-D6) | newPermanentPage.id != permanentPageId |
  * | 4 | paragraph 분배 (forOriginal / forNew) | 두 PermanentPage 의 flow.paragraphs 가 splitParaIndex 기준 분리 |
- * | 5 | 자식 EphemeralPage 분배 (forOriginal 잔존) | endParaIndex <= splitParaIndex 자식이 originalPermanentPage 에 잔존 |
+ * | 5 | 자식 EphemeralPage 분배 (forOriginal 잔존 — 4분기 ①) | `endParaIndex < splitParaIndex` 또는 (`== splitParaIndex` 이고 `endCharInPara == 0`) 인 자식이 originalPermanentPage 에 잔존 |
  * | 6 | 자식 EphemeralPage 분배 (forNew 이동 + flowRange 평행 이동) | startParaIndex >= splitParaIndex 자식이 newPermanentPage 로 이동 + flowRange 평행 이동 |
  * | 7 | overlay 분배 (bounds.bottom <= splitLineY → original 잔존) | 분할선 위 overlay 가 originalPermanentPage.overlays |
  * | 8 | overlay 분배 (bounds.top >= splitLineY → new 이동 + translatedY) | 분할선 아래 overlay 가 newPermanentPage.overlays + bounds.top 변경 |
@@ -56,6 +58,7 @@ import org.junit.Test
  * | 18 | Pre-condition: splitOriginPageId 자격 외 | SplitFailureException throw |
  * | 19 | Step 3 paragraph 경계 위반 (자식이 splitParaIndex 가로지름) | SplitFailureException throw |
  * | 20 | atomic 보장 — 실패 시 외부 Document 영향 0 | catch 후 원래 Document 인스턴스 보존 |
+ * | L-1 | overlay 분배 (자식-origin, ADR-0033 D2=A) | `splitOriginPageId` 가 자식 EphemeralPage 일 때 anchor overlay 는 분배 판정 없이 전량 잔존(이동 0) |
  *
  * # 본 영역 외
  *
@@ -352,7 +355,7 @@ class LayoutEngineImplSplitTest {
     @Test
     fun `split distributes overlay above splitLineY to original side without translation`() {
         val engine = newEngine()
-        // splitLineY = paragraph 1 의 line top (= 50,000 — MockSingleLineBreaker height)
+        // splitLineY = 이관되는 문단(Para2) 블록의 top (= 100,000 — ADR-0033 D3=A)
         // overlay bounds (top=10000, bottom=20000) → bounds.bottom <= splitLineY → original 잔존
         val overlayAbove = overlayAt(RectEMU(left = 100, top = 10_000, right = 200, bottom = 20_000))
         val originalDocument = fixtureSimple(overlays = listOf(overlayAbove))
@@ -381,9 +384,9 @@ class LayoutEngineImplSplitTest {
     @Test
     fun `split distributes overlay below splitLineY to new side with translatedY`() {
         val engine = newEngine()
-        // splitLineY = 50,000 (paragraph 1 의 top)
-        // overlay bounds (top=60000, bottom=70000) → bounds.top >= splitLineY → new 이동 (-50000)
-        val overlayBelow = overlayAt(RectEMU(left = 100, top = 60_000, right = 200, bottom = 70_000))
+        // splitLineY = 100,000 (이관되는 문단(Para2) 블록의 top — ADR-0033 D3=A)
+        // overlay bounds (top=110000, bottom=120000) → bounds.top >= splitLineY → new 이동 (-100000)
+        val overlayBelow = overlayAt(RectEMU(left = 100, top = 110_000, right = 200, bottom = 120_000))
         val originalDocument = fixtureSimple(overlays = listOf(overlayBelow))
         val originalParentId = originalDocument.pages[0].id
 
@@ -402,9 +405,9 @@ class LayoutEngineImplSplitTest {
         assertThat(newPermanent.overlays).hasSize(1)
         val translatedOverlay = newPermanent.overlays[0] as StrokeElement
         assertThat(translatedOverlay.id).isEqualTo(overlayBelow.id)
-        // bounds.top / bottom 이 splitLineY (=50,000) 만큼 이동
-        assertThat(translatedOverlay.bounds.top).isEqualTo(10_000)        // 60_000 - 50_000
-        assertThat(translatedOverlay.bounds.bottom).isEqualTo(20_000)     // 70_000 - 50_000
+        // bounds.top / bottom 이 splitLineY (=100,000) 만큼 이동
+        assertThat(translatedOverlay.bounds.top).isEqualTo(10_000)        // 110_000 - 100_000
+        assertThat(translatedOverlay.bounds.bottom).isEqualTo(20_000)     // 120_000 - 100_000
     }
 
     // =============================================================
@@ -414,9 +417,11 @@ class LayoutEngineImplSplitTest {
     @Test
     fun `split distributes crossing overlay with centerY less than splitLineY to original side`() {
         val engine = newEngine()
-        // splitLineY = 50,000
-        // overlay bounds (top=20000, bottom=60000) → 분할선 교차 + centerY = 40000 < 50000 → original 잔존
-        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 20_000, right = 200, bottom = 60_000))
+        // splitLineY = 100,000 (이관되는 문단(Para2) 블록의 top — ADR-0033 D3=A)
+        // overlay bounds (top=70000, bottom=110000) → 분할선 교차 + centerY = 90000 < 100000 →
+        // original 잔존. bounds.bottom(110000) 이 splitLineY 를 넘어야 "완전 위" 축이 아니라
+        // "교차 + centerY<" 축을 실제로 커버한다.
+        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 70_000, right = 200, bottom = 110_000))
         val originalDocument = fixtureSimple(overlays = listOf(crossingOverlay))
         val originalParentId = originalDocument.pages[0].id
 
@@ -429,19 +434,19 @@ class LayoutEngineImplSplitTest {
         )
 
         val originalPermanent = resultDocument.pages.first { it.id == originalParentId } as PermanentPage
-        // centerY = (20000 + 60000) / 2 = 40000 < splitLineY=50000 → original 잔존 (좌표 변경 0)
+        // centerY = (70000 + 110000) / 2 = 90000 < splitLineY=100000 → original 잔존 (좌표 변경 0)
         assertThat(originalPermanent.overlays).hasSize(1)
         val preserved = originalPermanent.overlays[0] as StrokeElement
-        assertThat(preserved.bounds.top).isEqualTo(20_000)
-        assertThat(preserved.bounds.bottom).isEqualTo(60_000)
+        assertThat(preserved.bounds.top).isEqualTo(70_000)
+        assertThat(preserved.bounds.bottom).isEqualTo(110_000)
     }
 
     @Test
     fun `split distributes crossing overlay with centerY greater than splitLineY to new side`() {
         val engine = newEngine()
-        // splitLineY = 50,000
-        // overlay bounds (top=40000, bottom=80000) → 분할선 교차 + centerY = 60000 >= 50000 → new 이동
-        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 40_000, right = 200, bottom = 80_000))
+        // splitLineY = 100,000 (이관되는 문단(Para2) 블록의 top — ADR-0033 D3=A)
+        // overlay bounds (top=90000, bottom=130000) → 분할선 교차 + centerY = 110000 >= 100000 → new 이동
+        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 90_000, right = 200, bottom = 130_000))
         val originalDocument = fixtureSimple(overlays = listOf(crossingOverlay))
         val originalParentId = originalDocument.pages[0].id
 
@@ -456,8 +461,8 @@ class LayoutEngineImplSplitTest {
         val newPermanent = resultDocument.pages.filterIsInstance<PermanentPage>().first { it.id != originalParentId }
         assertThat(newPermanent.overlays).hasSize(1)
         val translated = newPermanent.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(-10_000)     // 40000 - 50000
-        assertThat(translated.bounds.bottom).isEqualTo(30_000)    // 80000 - 50000
+        assertThat(translated.bounds.top).isEqualTo(-10_000)     // 90000 - 100000
+        assertThat(translated.bounds.bottom).isEqualTo(30_000)    // 130000 - 100000
     }
 
     // =============================================================
@@ -742,5 +747,61 @@ class LayoutEngineImplSplitTest {
         for (i in originalPagesSnapshot.indices) {
             assertThat(originalDocument.pages[i]).isSameInstanceAs(originalPagesSnapshot[i])
         }
+    }
+
+    // =============================================================
+    // L-1 — overlay 분배 (자식-origin, ADR-0033 D2=A) — 전량 잔존 (이동 0)
+    // =============================================================
+
+    /**
+     * `splitOriginPageId` 가 자식 [EphemeralPage] 일 때, anchor overlay 는 분배 판정 없이
+     * 전량 anchor 에 잔존해야 한다(ADR-0033 D2=A) — anchor 가시 밴드는 분할 전후 불변이기
+     * 때문이다. 자식 page-local 분할선으로 오분배하는 현행 결함은 이 leg 가 RED 로 검출한다.
+     *
+     * fixture 조립은 `PromoteSplitMergeValidatorCrossCheckTest` 의 검증된 레시피(실
+     * [LayoutEngineImpl] 로 구동한 [LayoutEngineV2Fixtures.overflowDocument] — 자식 2개,
+     * 첫 자식 flowRange=[4,8))를 재사용한다.
+     */
+    @Test
+    fun `L-1 split at child EphemeralPage origin keeps anchor overlays untouched (ADR-0033 D2=A)`() {
+        val engine = newEngine()
+        val (baseDoc, parentPageId) = LayoutEngineV2Fixtures.overflowDocument()
+        val overflowed = engine.layoutDocument(baseDoc)
+        val parent = overflowed.pages.first { it.id == parentPageId } as PermanentPage
+        assertThat(parent.ephemeralPageIds).hasSize(2)
+        val firstChild = overflowed.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+
+        val o1 = overlayAt(RectEMU(left = 0, top = 10_000, right = 10_000, bottom = 40_000))
+        val o2 = overlayAt(RectEMU(left = 0, top = 160_000, right = 10_000, bottom = 190_000))
+        val documentWithOverlays = LayoutEngineV2Fixtures.withOverlays(
+            document = overflowed,
+            pageId = parentPageId,
+            overlays = listOf(o1, o2)
+        )
+
+        // splitParaIndex 는 첫 자식의 flowRange.endParaIndex(=8) 와 정확히 일치 —
+        // splitOriginPageId=firstChild.id 는 D2=A(자식-origin) 축을 실엔진으로 거친다.
+        val splitParaIndex = firstChild.flowRange.endParaIndex
+        assertThat(splitParaIndex).isEqualTo(8)
+
+        val resultDocument = engine.split(
+            document = documentWithOverlays,
+            permanentPageId = parentPageId,
+            splitParaIndex = splitParaIndex,
+            splitOriginPageId = firstChild.id,
+            cursorCharOffset = 0
+        )
+
+        val permanentPages = resultDocument.pages.filterIsInstance<PermanentPage>()
+        assertThat(permanentPages).hasSize(2)
+
+        val anchorAfter = permanentPages.first { it.id == parentPageId }
+        assertThat(anchorAfter.overlays.map { it.id }).containsExactly(o1.id, o2.id)
+        assertThat(anchorAfter.overlays.map { it.bounds.top }).containsExactly(10_000L, 160_000L)
+
+        val newPermanent = permanentPages.first { it.id != parentPageId }
+        assertThat(newPermanent.overlays).isEmpty()
+
+        DocumentValidator.validate(resultDocument)
     }
 }

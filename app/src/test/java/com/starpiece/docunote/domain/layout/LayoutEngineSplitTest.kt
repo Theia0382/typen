@@ -21,7 +21,8 @@ import org.junit.Test
  * 본 테스트는 [SplitMergeFixtures] ( —  산출) 의 fixture 를 활용하여 Split atomic
  * transaction 의 본격 시나리오 매트릭스를 검증한다.  자체 검증
  * ([LayoutEngineImplSplitTest], 20 케이스) 와의 중복 회피 — 본 Stage 는 fixture-driven 통합
- * 시나리오 + 추가 검증 (paragraph ID 순서 보존 / Case B / 통합 시나리오 fixture 활용).
+ * 시나리오 + 추가 검증 (paragraph ID 순서 보존 / 자식 보유 국면(`splitOriginPageId` = parent)
+ * 의 flowRange 평행 이동 / 통합 시나리오 fixture 활용).
  *
  * # 검증 매트릭스 ( 영역 — fixture-driven 9 happy + 4 failure + 보강 4 = 17 케이스)
  *
@@ -37,7 +38,7 @@ import org.junit.Test
  * | 6 | splitWithOverlayBelow | bounds.top >= splitLineY → newPermanentPage 이동 (translatedY) |
  * | 7 | splitWithOverlayCrossingCenterAbove | 분할선 교차 + centerY < splitLineY → originalPermanentPage 잔존 (D3) |
  * | 8 | splitWithOverlayCrossingCenterBelow | 분할선 교차 + centerY >= splitLineY → newPermanentPage 이동 (D3) |
- * | 9 | splitFromChildEphemeral | splitOriginPageId = child (Case B) 분기 |
+ * | 9 | splitParentOriginWithChildEphemeralFlowRange | splitOriginPageId = parent, 자식 보유 국면 (paragraph instance share) — 자식-origin(splitOriginPageId = child) 자체의 실증거는 L-1 · CrossCheck leg |
  *
  * ## Failure 시나리오 (4 fixture × throw 검증)
  *
@@ -54,7 +55,7 @@ import org.junit.Test
  * | # | Fixture | 검증 |
  * |---|---------|------|
  * | I1 | splitWithChildrenSplitWithOverlay | child + overlay 동시 분배 (단일 split 호출 결과 정합) |
- * | I2 | splitFromChildEphemeralFlowRange | child flowRange 평행 이동 + Case B path 검증 |
+ * | I2 | splitParentOriginChildFlowRangeTranslation | splitOriginPageId = parent 국면의 child flowRange 평행 이동 검증 |
  *
  * ## 보강 시나리오 ( 자체 검증과 중복 회피)
  *
@@ -84,8 +85,10 @@ class LayoutEngineSplitTest {
     /**
      * LayoutEngineImpl 인스턴스 생성 — single line breaker + 단순 text measurement.
      *
-     * MockSingleLineBreaker 의 lineHeight = 50,000 EMU — splitLineY 가 paragraph 1 끝 (= 50,000)
-     * 으로 산출됨. SplitMergeFixtures 의 모든 overlay bounds 는 본 splitLineY 를 기준으로 fixture 설계.
+     * MockSingleLineBreaker 의 lineHeight = 50,000 EMU. 본 클래스의 fixture 는 경계 분할
+     * (`cursorCharOffset = 0`) 이므로 **분배 분할선은 이관되는 첫 문단 블록의 top**
+     * (`contentArea.top + paragraphTopOffsets[splitParaIndex]` = 100,000 EMU) 이다 (ADR-0033).
+     * SplitMergeFixtures 의 모든 overlay bounds 는 이 분배 분할선을 기준으로 fixture 설계.
      */
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
@@ -222,11 +225,11 @@ class LayoutEngineSplitTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // bounds.top / bottom 평행 이동 (splitLineY=50,000 만큼 음수 이동)
-        // fixture 의 expectedNewOverlayDeltaY = -50,000 → bounds 평행 이동 검증
+        // bounds.top / bottom 평행 이동 (splitLineY=100,000 만큼 음수 이동 — ADR-0033 D3=A)
+        // fixture 의 expectedNewOverlayDeltaY = -100,000 → bounds 평행 이동 검증
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(60_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
-        assertThat(translated.bounds.bottom).isEqualTo(70_000 + testCase.expectedNewOverlayDeltaY) // 20_000
+        assertThat(translated.bounds.top).isEqualTo(110_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
+        assertThat(translated.bounds.bottom).isEqualTo(120_000 + testCase.expectedNewOverlayDeltaY) // 20_000
     }
 
     @Test
@@ -239,10 +242,11 @@ class LayoutEngineSplitTest {
             .containsExactlyElementsIn(testCase.expectedOriginalOverlayIds).inOrder()
         assertThat(newPermanentPage.overlays).isEmpty()
 
-        // 분할선 교차 + centerY = (20000 + 60000)/2 = 40000 < splitLineY=50000 → originalPermanentPage 잔존
+        // 분할선 교차 + centerY = (70000 + 110000)/2 = 90000 < splitLineY=100000 (ADR-0033 D3=A)
+        // → originalPermanentPage 잔존
         val preserved = originalPermanentPage.overlays[0] as StrokeElement
-        assertThat(preserved.bounds.top).isEqualTo(20_000)
-        assertThat(preserved.bounds.bottom).isEqualTo(60_000)
+        assertThat(preserved.bounds.top).isEqualTo(70_000)
+        assertThat(preserved.bounds.bottom).isEqualTo(110_000)
     }
 
     @Test
@@ -255,33 +259,35 @@ class LayoutEngineSplitTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // 분할선 교차 + centerY = (40000 + 80000)/2 = 60000 >= splitLineY=50000 → newPermanentPage 이동
+        // 분할선 교차 + centerY = (90000 + 130000)/2 = 110000 >= splitLineY=100000 (ADR-0033 D3=A)
+        // → newPermanentPage 이동
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(40_000 + testCase.expectedNewOverlayDeltaY)   // -10_000
-        assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
+        assertThat(translated.bounds.top).isEqualTo(90_000 + testCase.expectedNewOverlayDeltaY)   // -10_000
+        assertThat(translated.bounds.bottom).isEqualTo(130_000 + testCase.expectedNewOverlayDeltaY) // 30_000
     }
 
     // =============================================================
-    // Happy #9 — splitFromChildEphemeral (Case B path — splitOriginPageId = child)
+    // Happy #9 — splitParentOriginWithChildEphemeralFlowRange (splitOriginPageId = parent, 자식 보유)
     // =============================================================
 
-    // splitFromChildEphemeralWithSharedParagraphs fixture 사용 — `splitOriginPageId = parent.id`
+    // splitParentOriginWithChildEphemeralFlowRange fixture 사용 — `splitOriginPageId = parent.id`
     //   (paragraph instance share). caret.pageId = parent.id 와 queryCursorPageLocalPosition 의
-    //   pageId match 가 통과 → Step 1 통과.
+    //   pageId match 가 통과 → Step 1 통과. splitOriginPageId 가 자식 EphemeralPage 자신인
+    //   국면(자식-origin)의 실증거는 L-1 · CrossCheck leg.
     @Test
-    fun `Happy 9 - splitFromChildEphemeral handles Case B (splitOriginPageId = child EphemeralPage)`() {
-        val testCase = SplitMergeFixtures.splitFromChildEphemeralWithSharedParagraphs()
+    fun `Happy 9 - splitParentOriginWithChildEphemeralFlowRange handles parent-origin split on a page with children`() {
+        val testCase = SplitMergeFixtures.splitParentOriginWithChildEphemeralFlowRange()
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-        // paragraph 분배 정합 — Case B path 도 동일 결과 (splitParaIndex 기준)
+        // paragraph 분배 정합 — 자식 보유 국면도 동일 결과 (splitParaIndex 기준)
         assertThat(originalPermanentPage.flow.paragraphs.map { it.id })
             .containsExactlyElementsIn(testCase.expectedOriginalParagraphs).inOrder()
         assertThat(newPermanentPage.flow.paragraphs.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewParagraphs).inOrder()
 
         // cascading reflow largePageSettings 환경 자식 chain 전체 해제.
-        //   Case B path 자체의 paragraph 분배는 위에서 검증 — child 영역은 별도 시나리오.
+        //   paragraph 분배는 위에서 검증 — 자식-origin 자체의 좌표계 축은 별도 시나리오(L-1).
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
     }
 
@@ -326,7 +332,8 @@ class LayoutEngineSplitTest {
     }
 
     // =============================================================
-    // Integration Fixture #1 ~ #2 — child + overlay 동시 분배 / Case B 평행 이동
+    // Integration Fixture #1 ~ #2 — child + overlay 동시 분배 /
+    // parent-origin 자식 flowRange 평행 이동
     // =============================================================
 
     @Test
@@ -346,15 +353,18 @@ class LayoutEngineSplitTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // newPermanentPage 측 overlay 평행 이동 검증
+        // newPermanentPage 측 overlay 평행 이동 검증 — base 는 fixture SSoT
+        // (expectedNewOverlayBaseTop/Bottom) 참조, 하드코딩 금지 (Scenario 6 와 공유하는 fixture).
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(60_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
-        assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
+        assertThat(translated.bounds.top)
+            .isEqualTo(testCase.expectedNewOverlayBaseTop + testCase.expectedNewOverlayDeltaY)      // 10_000
+        assertThat(translated.bounds.bottom)
+            .isEqualTo(testCase.expectedNewOverlayBaseBottom + testCase.expectedNewOverlayDeltaY)   // 30_000
     }
 
     @Test
-    fun `Integration 2 - splitFromChildEphemeralFlowRange translates child flowRange (Case B)`() {
-        val testCase = SplitMergeFixtures.splitFromChildEphemeralFlowRange()
+    fun `Integration 2 - splitParentOriginChildFlowRangeTranslation translates child flowRange (parent-origin)`() {
+        val testCase = SplitMergeFixtures.splitParentOriginChildFlowRangeTranslation()
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
@@ -394,7 +404,7 @@ class LayoutEngineSplitTest {
 
     @Test
     fun `Reinforcement 2 - overlay distribution matrix batch (above + below + crossing both directions)`() {
-        // 4 overlay fixture — splitLineY=50,000 기준 4 분배 케이스
+        // 4 overlay fixture — splitLineY=100,000 기준 4 분배 케이스 (ADR-0033 D3=A)
         val fixtures = listOf(
             SplitMergeFixtures.splitWithOverlayAbove() to "above",
             SplitMergeFixtures.splitWithOverlayBelow() to "below",

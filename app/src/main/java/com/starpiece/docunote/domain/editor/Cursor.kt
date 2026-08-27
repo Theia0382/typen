@@ -28,7 +28,9 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  * @property paragraphId cursor 가 위치한 paragraph 의 [ParagraphId] (SSoT 식별자).
  * @property charOffset paragraph 안 0-based char 인덱스. Run 경계 무관.
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §3.1</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §3.1</a>
+ * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a> —
+ *   paragraphId 권위·pageId 파생 계약과 소비 시점 재해석 규약의 정본.
  */
 data class Cursor(
     val pageId: PageId,

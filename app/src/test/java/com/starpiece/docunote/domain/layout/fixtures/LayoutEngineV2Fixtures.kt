@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -35,8 +36,12 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  *
  * # 본 fixture 영역 외
  *
- * -  외 fixture (TestUtils / DnoteFixtureFactory) —  산출 영역
- * - Hit Test / 격상 / Split / Merge fixture —  / 154 영역
+ * - 직렬화 / 파일 I/O fixture (TestUtils / DnoteFixtureFactory) — Data Layer 소관
+ * - Editor 명령 동작 fixture (Hit Test / 격상 / Split / Merge 시나리오 조립) —
+ *   `com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures` 소관
+ *
+ * 단, **오버플로 문서 구성** fixture 는 층 무관하게 본 객체가 소유한다 — Editor 축 테스트도
+ * [overflowDocument] 계열을 본 객체에서 가져다 쓴다 (복제 재생성 방지).
  *
  * # Domain Layer 순수성
  *
@@ -167,8 +172,8 @@ internal object LayoutEngineV2Fixtures {
      * `PromotedPageRenderReachabilityTest` / `LayoutEngineImplPromoteSlotPreservationTest`
      * (leg A·B) / `EditorEngineAddOverlayImagePromotionSlotTest` /
      * `PromotedDocumentReadingOrderParityTest` / `PromotedPageTopContentPxGuardTest` 가 모두 이
-     * 함수를 경유한다 (복제 재생성 방지). 같은 파일의 leg d(15 paragraph) / leg e(6 paragraph +
-     * 명시 빈 range 자식)는 구성이 달라 본 함수 소관이 아니다.
+     * 함수를 경유한다 (복제 재생성 방지). 같은 파일의 leg d(15 paragraph)는 [overflowDocument15]
+     * 소관, leg e(6 paragraph + 명시 빈 range 자식)는 별도 구성이라 본 함수 소관이 아니다.
      *
      * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
      *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
@@ -180,6 +185,68 @@ internal object LayoutEngineV2Fixtures {
         val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
         val doc = document(pages = listOf(page))
         return doc to page.id
+    }
+
+    /**
+     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 15 paragraph 문서 — 실
+     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 `applyTextFlowChange` 구동 시
+     * 자식 [EphemeralPage] 3 개(flowRange=[4,8)·[8,12)·[12,15)) 를 형성하는 Auto-Creation
+     * 오버플로 fixture.
+     *
+     * [overflowDocument] 와 같은 `smallPageSettings(heightEmu = 200_000L)` 을 쓰되 paragraph
+     * 수만 15 개로 늘려, chain 3개 형성 국면(chain 감소 가드의 기준선 — 15→10 축소로 chain
+     * 3→2)을 구성한다 — `LayoutEngineImplEphemeralIdStabilityTest`(leg d) 와
+     * `SplitPageStaleCursorGuardTest`(G1 계열 a~e · G2) 가 이 함수를 경유한다.
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
+     *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
+     *         `LayoutEngineImpl.applyTextFlowChange` 등으로 구동해야 관측된다.
+     */
+    fun overflowDocument15(): Pair<Document, PageId> {
+        val settings = smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..15).map { paragraph(text = "P$it") }
+        val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
+        val doc = document(pages = listOf(page))
+        return doc to page.id
+    }
+
+    /**
+     * [document] 안 [parent] 를 찾아 flow.paragraphs 만 [newParagraphs] 로 교체한 새
+     * [Document].
+     *
+     * [PermanentPage] 의 나머지 필드([PermanentPage.pageSettings] · [PermanentPage.overlays] ·
+     * [PermanentPage.ephemeralPageIds])는 원형 보존한다 — reflow 재구동 전 flow 만 갈아끼워
+     * chain 증가/감소를 유도하는 시나리오 전용 helper.
+     *
+     * 매칭은 인스턴스가 아니라 [PermanentPage.id] 기준이다 — 같은 id 를 가진 페이지가
+     * [document] 안에 없으면 조용한 무변동 대신 즉시 실패한다(fixture 오조립 fail-loud).
+     *
+     * @param document [parent] 와 같은 [PermanentPage.id] 를 가진 페이지를 포함하는 원본 Document
+     * @param parent flow 를 교체할 대상 PermanentPage (그 [PermanentPage.id] 를 가진 페이지가
+     *        [document] 안에 존재해야 함)
+     * @param newParagraphs 교체할 새 paragraph 목록
+     * @return [parent] 자리의 페이지만 교체된 새 [Document] (나머지 페이지는 인스턴스 보존)
+     */
+    fun replaceParentFlow(
+        document: Document,
+        parent: PermanentPage,
+        newParagraphs: List<Paragraph>
+    ): Document {
+        require(document.pages.any { it.id == parent.id }) {
+            "replaceParentFlow: parent ${parent.id.raw} not found in document ${document.id.raw}"
+        }
+        val updatedParent = PermanentPage(
+            id = parent.id,
+            pageSettings = parent.pageSettings,
+            overlays = parent.overlays,
+            flow = TextFlow(newParagraphs),
+            ephemeralPageIds = parent.ephemeralPageIds
+        )
+        return Document(
+            id = document.id,
+            pages = document.pages.map { if (it.id == parent.id) updatedParent else it },
+            metadata = document.metadata
+        )
     }
 
     /**
@@ -202,6 +269,45 @@ internal object LayoutEngineV2Fixtures {
         val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
         val doc = document(pages = listOf(page))
         return doc to page.id
+    }
+
+    /**
+     * [document] 안 [pageId] 의 [PermanentPage] 를 [overlays] 로 재구성한 사본 반환 — 그 외
+     * 무변경.
+     *
+     * 매칭은 [PageId] 기준이다 — 같은 id 를 가진 [PermanentPage] 가 [document] 안에 없거나
+     * 대상이 [PermanentPage] 가 아니면 조용한 무변동 대신 즉시 실패한다(fixture 오조립
+     * fail-loud). overlay 는 [PermanentPage] 만 보유하므로([EphemeralPage] 는 I-EP1 로 항상
+     * 빈 list) 본 helper 의 대상도 [PermanentPage] 로 한정한다.
+     *
+     * @param document [pageId] 를 가진 [PermanentPage] 를 포함하는 원본 Document
+     * @param pageId overlays 를 교체할 대상 [PermanentPage] 의 [PageId]
+     * @param overlays 교체할 새 overlay 목록
+     * @return [pageId] 자리의 페이지만 overlays 교체된 새 [Document] (나머지 페이지는 인스턴스 보존)
+     */
+    fun withOverlays(
+        document: Document,
+        pageId: PageId,
+        overlays: List<PageElement>
+    ): Document {
+        val target = document.pages.firstOrNull { it.id == pageId }
+            ?: error("withOverlays: page ${pageId.raw} not found in document ${document.id.raw}")
+        require(target is PermanentPage) {
+            "withOverlays: page ${pageId.raw} is not a PermanentPage " +
+                "(actual=${target::class.simpleName})"
+        }
+        val updated = PermanentPage(
+            id = target.id,
+            pageSettings = target.pageSettings,
+            overlays = overlays,
+            flow = target.flow,
+            ephemeralPageIds = target.ephemeralPageIds
+        )
+        return Document(
+            id = document.id,
+            pages = document.pages.map { if (it.id == pageId) updated else it },
+            metadata = document.metadata
+        )
     }
 }
 
