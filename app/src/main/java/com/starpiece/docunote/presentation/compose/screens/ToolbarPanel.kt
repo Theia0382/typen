@@ -91,11 +91,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onEnterCrop crop 편집 진입 콜백 (INSERT 탭용)
  * @param onCommitCrop crop 편집 종료·커밋 콜백 (INSERT 탭용)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용)
  * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (INSERT 탭용)
- * @param onPageMergeRequested 페이지 병합 요청 콜백 (INSERT 탭용)
  * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (INSERT 탭용)
- * @param canMergeWithPreviousPage 페이지 병합 버튼 활성 여부 (INSERT 탭용, VM 파생 상태 단순 중계)
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 (INSERT 탭용, VM 파생 상태 단순 중계)
  * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
  * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용)
@@ -133,11 +130,8 @@ fun ToolbarPanel(
     onEnterCrop: () -> Unit = {},
     onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
-    onPageBreakInsertRequested: () -> Unit = {},
     onPageInsertRequested: () -> Unit = {},
-    onPageMergeRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
-    canMergeWithPreviousPage: Boolean = false,
     canDeleteCurrentPage: Boolean = false,
     // LayoutTab 파라미터
     currentPageSettings: PageSettings = PageSettings(),
@@ -228,11 +222,8 @@ fun ToolbarPanel(
                 onEnterCrop = onEnterCrop,
                 onCommitCrop = onCommitCrop,
                 onImageInsertRequested = onImageInsertRequested,
-                onPageBreakInsertRequested = onPageBreakInsertRequested,
                 onPageInsertRequested = onPageInsertRequested,
-                onPageMergeRequested = onPageMergeRequested,
                 onPageDeleteRequested = onPageDeleteRequested,
-                canMergeWithPreviousPage = canMergeWithPreviousPage,
                 canDeleteCurrentPage = canDeleteCurrentPage,
                 modifier = Modifier.fillMaxWidth()
             )

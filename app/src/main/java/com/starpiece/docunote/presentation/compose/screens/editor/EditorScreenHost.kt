@@ -67,8 +67,6 @@ private const val TAG = "EditorScreenHost"
  *
  * - 렌더링 trigger 는 [EditorViewModel.documentVersion] StateFlow 구독으로 자연 처리한다
  *   (별도 RenderingViewModel 없음).
- * - EditorScreen 의 splitPageAtCursor 는 본 cascading 으로 [EditorViewModel.splitPageAtCursor]
- *   를 호출한다.
  * - [AutoSaveEffect] 는 [EditorViewModel.autoSave] 로 Compose 생명주기 flush 를 위임하는
  *   얇은 어댑터다 — 트리거 구독/저장은 controller 소관.
  * - [EditorViewModel.autoSave] 의 `savingState` 를 collect 해 [EditorAppBar] 로 하향하고,

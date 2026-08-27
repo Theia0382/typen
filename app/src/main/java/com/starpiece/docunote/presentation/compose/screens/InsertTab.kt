@@ -19,7 +19,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
-import androidx.compose.material.icons.automirrored.filled.MergeType
 import androidx.compose.material.icons.filled.ChangeHistory
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Crop
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertPageBreak
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,9 +81,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * `selectedImageStyle != null` (Image 선택 중) 이면 Section 2~5 Shape 스타일 그룹이
  * Image 테두리 섹션(토글/색상/두께 Slider/패턴)으로 전환됩니다 — "패널은 현재 선택
- * 대상의 스타일을 보여준다" 단일 멘탈 모델. 페이지 나누기 / 새 페이지 삽입 / 페이지 병합 /
- * 페이지 삭제 / 이미지 삽입 버튼 / Section 1 도형 타입 grid 는 스타일 편집과 직교한
- * 액션·도구 진입이므로 잔존합니다.
+ * 대상의 스타일을 보여준다" 단일 멘탈 모델. 새 페이지 삽입 / 페이지 삭제 / 이미지 삽입
+ * 버튼 / Section 1 도형 타입 grid 는 스타일 편집과 직교한 액션·도구 진입이므로 잔존합니다.
  * Image 선택 중 grid 탭 시 ShapeDrawing 진입 → element 선택 해제(ModeSelectionGuard)
  * → 패널 Shape 모드 자연 복귀 — 기존 불변에 의존하며 신규 게이트 코드가 없습니다.
  * 모든 Image 테두리 컨트롤의 emit base 는 항상 selectedImageStyle (표시 = base
@@ -119,15 +116,10 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onEnterCrop crop 편집 진입 콜백 (crop 토글 off→on)
  * @param onCommitCrop crop 편집 종료·커밋 콜백 (crop 토글 on→off)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백
  * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (커서 소유 PermanentPage 뒤에 삽입)
- * @param onPageMergeRequested 페이지 병합 요청 콜백 (이전 PermanentPage 와 합치기) — [canMergeWithPreviousPage]
- *   가 false 면 버튼이 비활성화되어 클릭이 발화하지 않는다
  * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (커서의 표시 페이지 파괴적 삭제) — [canDeleteCurrentPage]
  *   가 false 면 버튼이 비활성화되어 클릭이 발화하지 않는다. 파괴될 콘텐츠 유무에 따른 확인
  *   다이얼로그 게이팅은 호출자(EditorScreen) 책임이다 — 본 콜백은 항상 삭제 트리거 자체다
- * @param canMergeWithPreviousPage 페이지 병합 버튼 활성 여부 — 커서 소유 PermanentPage 앞에
- *   병합 대상 PermanentPage 가 존재하는지 (VM 파생 상태)
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 — 문서에 2개 이상의 page 가 남아있는지
  *   (VM 파생 상태, `DocumentLookups.canDeletePage()` 위임)
  * @param modifier Modifier
@@ -146,11 +138,8 @@ fun InsertTab(
     onEnterCrop: () -> Unit = {},
     onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
-    onPageBreakInsertRequested: () -> Unit = {},
     onPageInsertRequested: () -> Unit = {},
-    onPageMergeRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
-    canMergeWithPreviousPage: Boolean = false,
     canDeleteCurrentPage: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -160,25 +149,12 @@ fun InsertTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== 페이지 나누기 섹션 =====
+        // ===== 페이지 관리 섹션 =====
         Text(
             text = "페이지",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        OutlinedButton(
-            onClick = onPageBreakInsertRequested,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                imageVector = Icons.Filled.InsertPageBreak,
-                contentDescription = "페이지 나누기 삽입",
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("페이지 나누기")
-        }
 
         // ===== 새 페이지 삽입 (D4=B) — 항상 활성, 대상 해상 부담 없음 =====
         OutlinedButton(
@@ -192,21 +168,6 @@ fun InsertTab(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text("새 페이지 삽입")
-        }
-
-        // ===== 페이지 병합 (D2=A+A1 — 이전 페이지와 합치기) =====
-        OutlinedButton(
-            onClick = onPageMergeRequested,
-            enabled = canMergeWithPreviousPage,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.MergeType,
-                contentDescription = "이전 페이지와 합치기",
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("페이지 병합")
         }
 
         // ===== 페이지 삭제 (D1=B — 파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
@@ -877,7 +838,7 @@ fun InsertTabTextBoxFillPreview() {
  * Preview 7: Image 선택 중 — 패널이 Image 테두리 섹션으로 전환
  *
  * selectedImageStyle non-null (빨강 파선 3pt 테두리). Shape 스타일 그룹 대신
- * 테두리 토글/색상/두께/패턴 4그룹이 표시되고, 페이지 나누기/이미지 삽입/도형
+ * 테두리 토글/색상/두께/패턴 4그룹이 표시되고, 새 페이지 삽입/이미지 삽입/도형
  * 타입 grid 는 잔존한다.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

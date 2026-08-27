@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
  * | 시나리오 | oracle |
  * |---------|--------|
  * | selectedImageStyle = null | Shape 스타일 그룹("선 색상"/"선 두께"/"선 패턴") 노출 + Image 테두리 섹션("테두리") 부재 |
- * | selectedImageStyle non-null | Image 테두리 섹션 노출 + Shape 스타일 그룹·채우기 부재 + 페이지 나누기/이미지 삽입/도형 grid 잔존 |
+ * | selectedImageStyle non-null | Image 테두리 섹션 노출 + Shape 스타일 그룹·채우기 부재 + 새 페이지 삽입/이미지 삽입/도형 grid 잔존 |
  * | 테두리 없음 base | 토글("테두리")만 노출 — 색상/두께/패턴 컨트롤 부재 (FillType.SOLID 팔레트 표시 선례 동형) |
  * | 테두리 토글 on (border null base) | `onImageStyleChanged` 정확히 1회 — 검정 2pt 실선 기본 테두리 (독립 리터럴) |
  * | 테두리 토글 off | `withBorder(null)` 형상 emit 1회 |
@@ -163,7 +163,7 @@ class InsertTabImageStyleTest : BaseTest() {
     /**
      * T6(a) — selectedImageStyle non-null (Image 선택 중) 이면 패널이 Image 테두리
      * 섹션으로 전환된다: 테두리 4그룹 노출 + Shape 스타일 그룹·채우기 부재 +
-     * 페이지 나누기 / 이미지 삽입 / 도형 타입 grid 잔존 (스타일 편집과 직교).
+     * 새 페이지 삽입 / 이미지 삽입 / 도형 타입 grid 잔존 (스타일 편집과 직교).
      */
     @Test
     fun `selected image style switches panel to border section keeping orthogonal actions`() {
@@ -182,7 +182,7 @@ class InsertTabImageStyleTest : BaseTest() {
         composeRule.onNodeWithText("채우기").assertDoesNotExist()
 
         // 직교 액션·도구 진입 잔존
-        composeRule.onNodeWithText("페이지 나누기").assertExists()
+        composeRule.onNodeWithText("새 페이지 삽입").assertExists()
         composeRule.onNodeWithText("갤러리에서 선택").assertExists()
         composeRule.onNodeWithContentDescription("사각형").assertExists()
     }
