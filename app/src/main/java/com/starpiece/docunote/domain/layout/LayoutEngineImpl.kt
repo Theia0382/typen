@@ -400,20 +400,29 @@ class LayoutEngineImpl(
      * LayoutEngine Spec §3.4 — char-level boundary 검출.
      *
      * PermanentPage `P` 의 contentArea.height 안에 들어가는 char-level 위치
-     * `(lastFitParaIndex, lastFitCharInPara)` 를 산출. 줄 단위 분할 (line break boundary) 로
-     * paragraph 한 페이지 초과 케이스 (paragraph 안 char range 단위 분할) 표현.
+     * `(lastFitParaIndex, lastFitCharInPara)` 를 산출한다. [computeFitRangeForViewport] 에
+     * `(startPara, startChar) = (0, 0)`, 상한 `(endPara, endChar) = (P.flow.paragraphs.size, 0)`
+     * 로 위임한다 — PermanentPage 전체 fit 판정은 viewport fit 판정의 시작 offset 0 특수형이다
+     * (fit 산식 1벌화, 두 산식이 spaceBefore/spaceAfter 취급에서 어긋나던 발산을 해소).
      *
-     * # 산출 패턴
+     * # 산출 패턴 (위임된 실 거동)
      *
-     * - paragraph 통째 fit (paragraph height ≤ 남은 높이) → 다음 paragraph 진행
-     * - paragraph 첫 줄도 못 들어감 → `(i, 0)` 반환 (paragraph 통째로 다음 자식으로)
-     * - paragraph 일부 fit → 들어가는 마지막 line 의 `endCharOffset` 으로 분할 → `(i, endCharOffset)` 반환
+     * - paragraph 진입 시 spaceBefore 를 먼저 예산에서 소비한 후 줄 단위로 분배한다
+     * - paragraph 통째 fit (그 예산 안에 모든 line 이 들어감) → spaceAfter 가산 후 다음
+     *   paragraph 진행 — line 전부가 들어가지만 spaceAfter 만으로 boundary 를 넘는 문단도
+     *   이 분기로 처리되어 `(i, 전체char)` 로 퇴화하지 않는다
+     * - paragraph 첫 줄도 (spaceBefore 차감 후) 예산에 못 들어감 → `(i, 0)` 반환
+     *   (paragraph 통째로 다음 자식으로)
+     * - paragraph 일부 line 만 fit → 들어가는 마지막 line 의 `endCharOffset` 으로 분할 →
+     *   `(i, endCharOffset)` 반환
      * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
      *
      * # spaceBefore / spaceAfter 처리
      *
      * LayoutEngine Spec §3.3: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
-     * ParagraphFormat.spaceBefore / spaceAfter 필드를 실제 참조하여 paraHeightTotal 산출.
+     * spaceBefore 는 paragraph 진입 시 줄 단위 예산에서 즉시 차감되므로(부분 fit 라인 수 판정에
+     * 반영), spaceAfter 는 paragraph 의 line 전부가 fit 했을 때만 다음 paragraph 진행 전에
+     * 가산된다.
      *
      * @param page PermanentPage
      * @param contentArea Page-local contentArea (margins 적용 후)
@@ -423,55 +432,14 @@ class LayoutEngineImpl(
     private fun computeFitRange(
         page: PermanentPage,
         contentArea: RectEMU
-    ): Pair<Int, Int> {
-        //    (-8 = C 정합): getOrComputeLineLayout /
-        // LineLayoutCache.Key.contentWidthEmu / ILineBreaker.calculateLineLayout 모두 Long 격상으로
-        // contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
-        val contentWidthEmu = contentArea.width
-        val contentHeight = contentArea.height
-        val paragraphs = page.flow.paragraphs
-
-        var accumulatedHeight = 0L
-        for ((i, paragraph) in paragraphs.withIndex()) {
-            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
-            // spec §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter.
-            val fmt = paragraph.format
-            val paraHeightTotal = fmt.spaceBefore + lineLayout.totalHeight + fmt.spaceAfter
-
-            if (accumulatedHeight + paraHeightTotal <= contentHeight) {
-                // paragraph 통째 fit
-                accumulatedHeight += paraHeightTotal
-                continue
-            }
-
-            // paragraph 일부 또는 전체가 boundary 초과 — 줄 단위 분할
-            val availableHeight = contentHeight - accumulatedHeight
-            if (availableHeight <= 0L) {
-                // paragraph 자체가 시작도 못 함 — 통째로 다음 자식으로
-                return Pair(i, 0)
-            }
-
-            var lineHeightAcc = 0L
-            var lastFitLineIndex = -1
-            for ((lineIdx, line) in lineLayout.lines.withIndex()) {
-                if (lineHeightAcc + line.lineHeight > availableHeight) break
-                lineHeightAcc += line.lineHeight
-                lastFitLineIndex = lineIdx
-            }
-
-            if (lastFitLineIndex < 0) {
-                // 첫 줄도 못 들어감 — paragraph 통째로 다음 자식으로
-                return Pair(i, 0)
-            }
-
-            // 들어가는 마지막 line 의 끝 char offset = paragraph 안 줄 분할 위치
-            val lastFitCharInPara = lineLayout.lines[lastFitLineIndex].endCharOffset
-            return Pair(i, lastFitCharInPara)
-        }
-
-        // 모든 paragraph fit — boundary 만족
-        return Pair(paragraphs.size, 0)
-    }
+    ): Pair<Int, Int> = computeFitRangeForViewport(
+        paragraphs = page.flow.paragraphs,
+        startPara = 0,
+        startChar = 0,
+        endPara = page.flow.paragraphs.size,
+        endChar = 0,
+        contentArea = contentArea
+    )
 
     /**
      * Tier 1 (lineLayout) LRU 캐시 조회 / 산출 / store.

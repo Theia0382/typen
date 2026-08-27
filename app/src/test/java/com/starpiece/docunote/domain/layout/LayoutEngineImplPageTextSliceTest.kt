@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * [LayoutEngineImpl.computePageTextSlice] 신설 계약의 도메인 리터럴 오라클.
  *
- * # 검증 매트릭스 (D-S1 ~ D-S6 · D-S8 · D-S9)
+ * # 검증 매트릭스 (D-S1 ~ D-S9)
  *
  * | ID | 시나리오 |
  * |:-:|---|
@@ -27,12 +27,13 @@ import org.junit.Test
  * | D-S4 | chain 중간 자식 — start·endChar 양측 절단 |
  * | D-S5 | 경계 케이스 5종 — orphan / page 미발견 / 빈 fit / `lines.isEmpty()` / segments 0 단일 빈 line |
  * | D-S6 | spacing 가산 위치 (자식 fixture, `spaceBefore`/`spaceAfter` > 0) |
+ * | D-S7 | 부모(PermanentPage) 걸침 + `spaceBefore` > 0 — fit 산식 위임(F8) 이후의 슬라이스층 오라클 |
  * | D-S8 | 전제 불변식 — `totalHeight == lines.sumOf { it.lineHeight }` |
  * | D-S9 | `findLineIndexForOffset` 이 segments 정합 fixture 에서 실제로 작동함을 직접 관측 |
  *
- * spacing 리터럴(D-S6)은 자식(EphemeralPage) fixture 로만 검증한다 — 부모(PermanentPage) fit 의
- * spacing regime 오라클(D-S7)은 `computeFitRange` → `computeFitRangeForViewport` 위임(F8) 이후에만
- * 의미가 고정되므로 그 위임을 수행하는 fit 산식 통합 Stage 가 별도로 산출한다.
+ * spacing 리터럴(D-S6)은 자식(EphemeralPage) fixture 로 검증한다. 부모(PermanentPage) fit 의
+ * spacing regime 오라클(D-S7)은 `computeFitRange` → `computeFitRangeForViewport` 위임(F8) 이
+ * 수행된 뒤에만 의미가 고정되므로, 그 위임을 수행하는 fit 산식 통합 Stage 가 별도로 산출한다.
  *
  * # fixture 전략
  *
@@ -300,6 +301,45 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice!!.entries).hasSize(2)
         assertThat(slice.entries[0].topYInContent).isEqualTo(30_000L) // = P0 의 spaceBefore
         assertThat(slice.entries[1].topYInContent).isEqualTo(150_000L) // = 30,000 + 100,000 + 20,000
+    }
+
+    // ==================== D-S7 ====================
+
+    /**
+     * 부모(PermanentPage) 걸침 + `spaceBefore > 0` — `computeFitRange` → `computeFitRangeForViewport`
+     * 위임(F8) 이후의 슬라이스층 오라클.
+     *
+     * P0(spacing 없음, 1줄 50,000) 은 통째 fit. P1(`spaceBefore = 40,000`, 5줄 각 50,000 — D-G1
+     * 과 동일 fixture) 은 spaceBefore 를 차감한 예산에서 3줄만 fit(150,000)한다. `spaceBefore` 를
+     * 차감하지 않는 결함 있는 산식이라면 4줄이 fit 한다고 오판(`endParaIndex=1,
+     * endCharInPara=40`)해 존재하지 않는 4번째 line 이 부모·자식 어디에도 그려지지 않는
+     * 결과를 낳는다 — D-G1 이 고정하는 결함과 동일 원천을, 그 결함이 슬라이스층까지
+     * 정확히 전파됨을 보여 검증한다.
+     */
+    @Test
+    fun `D-S7 permanentPage straddle with spaceBefore deducts its own spacing from the partial-fit budget`() {
+        val breaker = StubLineBreaker()
+        val p0 = LayoutEngineV2Fixtures.paragraph(text = "P0")
+        val p1 = LayoutEngineV2Fixtures.paragraph(
+            text = "0123456789".repeat(5), // 50 chars, 5 line × 10 char
+            format = ParagraphFormat(spaceBefore = 40_000L)
+        )
+        breaker.register(p0, segmentedLineLayout(p0, listOf(50_000L)))
+        breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L, 50_000L, 50_000L, 50_000L, 50_000L)))
+        // P0(50,000) + P1.spaceBefore(40,000) + 3 line(150,000) = 240,000 <= 250,000 이나
+        // + 4번째 line(50,000) = 290,000 > 250,000 — 3줄까지만 fit.
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 250_000L)
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p0, p1))
+        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = newEngine(breaker)
+
+        val slice = engine.computePageTextSlice(doc, page.id)
+
+        assertThat(slice).isNotNull()
+        assertThat(slice!!.entries.map { it.paraIndex }).containsExactly(0, 1).inOrder()
+        assertThat(slice.entries.last().visibleLines).isEqualTo(0..2)
+        assertThat(slice.entries[0].topYInContent).isEqualTo(0L)
+        assertThat(slice.entries[1].topYInContent).isEqualTo(90_000L) // = P0 높이(50,000) + P1.spaceBefore(40,000)
     }
 
     // ==================== D-S8 ====================
