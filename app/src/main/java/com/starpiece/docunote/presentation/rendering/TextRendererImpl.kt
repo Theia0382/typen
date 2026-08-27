@@ -22,7 +22,8 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * 1. **paragraph-local origin** — 호출자 ([DefaultPageRenderer]) 는 본 메서드 호출 전
  *    [Canvas] 좌표계를 page-local 로 정렬해 둔다. 본 메서드는 [paragraphTopPageLocal]
  *    (page-local EMU) 을 [Canvas] pixel 로 변환하여 paragraph 좌상단 기준으로 그린다.
- * 2. **line-by-line 순회** — [ParagraphLineLayout.lines] 를 0 부터 마지막까지 순회.
+ * 2. **line-by-line 순회** — [ParagraphLineLayout.lines] 를 `visibleLines` 구간(경계 clamp
+ *    후)만 순회.
  * 3. **baseline 산출** — 각 line 의 `currentTopY + line.baselineOffset (EMU → pixel)`.
  * 4. **alignment 적용** — `paragraph.format.alignment` 에 따라 line 의 시작 X 산출:
  *    - `LEFT`: `paragraphLeftX`
@@ -61,8 +62,8 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * # dirtyRect culling 정책 (책임 분리)
  *
  * paragraph 단위 dirtyRect culling 은 호출자 [DefaultPageRenderer] 가 수행한다. 본 클래스는
- * paragraph 가 호출되었으면 line 전체를 결정론적으로 그린다 (line 단위 culling 은 본 메서드
- * 영역 외 — Spec §5.1 의 base 알고리즘).
+ * paragraph 가 호출되었으면 `visibleLines` 구간을 결정론적으로 그린다 (line 단위 culling 은
+ * 본 메서드 영역 외 — Spec §5.1 의 base 알고리즘).
  *
  * # 도메인 명명 — `TextRendererImpl`
  *
@@ -83,11 +84,16 @@ class TextRendererImpl(
         canvas: Canvas,
         paragraph: Paragraph,
         lineLayout: ParagraphLineLayout,
+        visibleLines: IntRange,
         paragraphTopPageLocal: PointEMU,
         mediaContext: RenderMediaContext
     ) {
-        // 빈 lineLayout 은 그릴 line 이 없으므로 즉시 return (defensive).
-        if (lineLayout.lines.isEmpty()) return
+        // 빈 lineLayout / 빈 visibleLines 는 그릴 line 이 없으므로 즉시 return (defensive).
+        if (lineLayout.lines.isEmpty() || visibleLines.isEmpty()) return
+
+        // 호출자 계약 위반(범위 밖 index) 방어를 위해 lineLayout.lines 실 경계로 coerce.
+        val startIndex = visibleLines.first.coerceIn(0, lineLayout.lines.lastIndex)
+        val endIndex = visibleLines.last.coerceIn(0, lineLayout.lines.lastIndex)
 
         val dpi = mediaContext.dpi
 
@@ -104,10 +110,12 @@ class TextRendererImpl(
         val contentWidthEmu = lineLayout.lines.maxOf { it.width }
         val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
 
-        // line-by-line 순회 — currentTopY 누적 (paragraph-local pixel).
+        // line-by-line 순회 — visibleLines 구간만, currentTopY 는 paragraphTopPageLocal
+        // (visibleLines.first line 좌상단) 에서 시작해 누적 (paragraph-local pixel).
         var currentTopY = paragraphTopPixel
 
-        for (line in lineLayout.lines) {
+        for (lineIndex in startIndex..endIndex) {
+            val line = lineLayout.lines[lineIndex]
             val baselineY = currentTopY + CoordinateSystem.emuToPixel(line.baselineOffset, dpi)
 
             // alignment 적용 — line 의 시작 X 산출.

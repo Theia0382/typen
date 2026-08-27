@@ -153,6 +153,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
                 canvas = canvas,
                 paragraph = capture(renderedParagraphs),
                 lineLayout = any(),
+                visibleLines = any(),
                 paragraphTopPageLocal = any(),
                 mediaContext = any()
             )
@@ -182,6 +183,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
                 canvas = canvas,
                 paragraph = capture(renderedParagraphs),
                 lineLayout = any(),
+                visibleLines = any(),
                 paragraphTopPageLocal = any(),
                 mediaContext = any()
             )

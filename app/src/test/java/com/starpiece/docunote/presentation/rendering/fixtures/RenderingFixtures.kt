@@ -330,6 +330,7 @@ object RenderingFixtures {
             canvas: Canvas,
             paragraph: Paragraph,
             lineLayout: ParagraphLineLayout,
+            visibleLines: IntRange,
             paragraphTopPageLocal: PointEMU,
             mediaContext: RenderMediaContext
         ) {

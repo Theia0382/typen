@@ -168,7 +168,7 @@ class DefaultPageRendererTest : BaseTest() {
 
         verifyOrder {
             backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
             strokeRenderer.render(canvas, strokeElement, mediaContext)
         }
     }
@@ -195,7 +195,7 @@ class DefaultPageRendererTest : BaseTest() {
         pageRenderer.render(canvas, document, page, mediaContext)
 
         verify(exactly = 3) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
     }
 
@@ -240,6 +240,7 @@ class DefaultPageRendererTest : BaseTest() {
                 canvas = canvas,
                 paragraph = any(),
                 lineLayout = any(),
+                visibleLines = any(),
                 paragraphTopPageLocal = capture(pointSlots),
                 mediaContext = mediaContext
             )
@@ -290,7 +291,7 @@ class DefaultPageRendererTest : BaseTest() {
 
         // viewport 슬라이스 = paragraphs[1, 2) = 1 paragraph 만 렌더
         verify(exactly = 1) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
     }
 
@@ -331,7 +332,7 @@ class DefaultPageRendererTest : BaseTest() {
 
         // endCharInPara > 0 → paragraph[0], paragraph[1] 두 개 렌더
         verify(exactly = 2) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
     }
 
@@ -437,7 +438,7 @@ class DefaultPageRendererTest : BaseTest() {
         }
         every { backgroundRenderer.render(any(), any(), any()) } answers { log.events += "bg" }
         every {
-            textRenderer.renderParagraph(any(), any(), any(), any(), any())
+            textRenderer.renderParagraph(any(), any(), any(), any(), any(), any())
         } answers { log.events += "text" }
         every { strokeRenderer.render(any(), any<StrokeElement>(), any()) } answers { log.events += "stroke" }
         every { shapeRenderer.render(any(), any<ShapeElement>(), any()) } answers { log.events += "shape" }
@@ -759,7 +760,7 @@ class DefaultPageRendererTest : BaseTest() {
 
         // 첫 paragraph 만 그려짐 (paragraph[1], [2] 는 dirtyRect 미교차)
         verify(exactly = 1) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
     }
 
@@ -940,7 +941,7 @@ class DefaultPageRendererTest : BaseTest() {
         pageRenderer.render(canvas, document, page, mediaContext)
 
         verify(exactly = 0) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
         // Background 는 정상 호출됨 (paragraph 와 무관)
         verify(exactly = 1) {

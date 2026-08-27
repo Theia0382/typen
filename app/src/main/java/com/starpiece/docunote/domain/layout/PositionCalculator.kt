@@ -218,7 +218,7 @@ interface PositionCalculator {
      * - 향후: Viewport offset, 스크롤 위치
      *
      * **DRY 원칙**: 이 메서드를 통해 Paragraph 좌표 계산 로직을 단일화하여
-     * PositionCalculator.findRunAt()과 RenderingPipeline.renderParagraph()가
+     * PositionCalculator.findRunAt()과 TextRenderer.renderParagraph()가
      * 동일한 계산 방식을 사용하도록 보장합니다.
      *
      * @param paragraphBounds Paragraph EMU 경계 (LayoutEngine 제공 또는 직접 계산)

@@ -49,11 +49,12 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 interface TextRenderer {
 
     /**
-     * Paragraph 의 모든 line 을 page-local 좌표계 안에서 렌더링한다.
+     * Paragraph 의 [visibleLines] 범위 line 을 page-local 좌표계 안에서 렌더링한다.
      *
      * 호출자는 본 메서드 호출 전 [canvas] 를 paragraph 의 page 격자 안 좌표계로 정렬해
-     * 두어야 한다 (RenderingPipeline 책임). 본 메서드는 paragraph 자체의 line layout 만
-     * 그린다.
+     * 두어야 한다 (RenderingPipeline 책임). 본 메서드는 paragraph 자체의 line layout 중
+     * [visibleLines] 구간만 그린다 — 페이지 경계로 걸친 paragraph 의 경우 부모 page 는
+     * fit 되는 앞부분만, 자식 page 는 나머지 뒷부분만 각자의 [visibleLines] 로 호출된다.
      *
      * # 책임 분리
      *
@@ -65,13 +66,17 @@ interface TextRenderer {
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
      * @param paragraph 렌더링할 [Paragraph]. Run 시퀀스와 alignment / lineSpacing 정보를 담는다.
      * @param lineLayout [paragraph] 의 사전 계산된 line wrap 결과 ([ParagraphLineLayout]).
-     * @param paragraphTopPageLocal [paragraph] 좌상단의 page-local EMU 좌표 ([PointEMU]).
+     * @param visibleLines [lineLayout.lines] 안에서 그릴 line index 범위 (inclusive). 전체
+     *   line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 명시한다.
+     * @param paragraphTopPageLocal [visibleLines] 의 첫 line 좌상단의 page-local EMU 좌표
+     *   ([PointEMU]).
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
     fun renderParagraph(
         canvas: Canvas,
         paragraph: Paragraph,
         lineLayout: ParagraphLineLayout,
+        visibleLines: IntRange,
         paragraphTopPageLocal: PointEMU,
         mediaContext: RenderMediaContext
     )

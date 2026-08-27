@@ -154,6 +154,7 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
                     canvas = canvas,
                     paragraph = capture(captured),
                     lineLayout = any(),
+                    visibleLines = any(),
                     paragraphTopPageLocal = any(),
                     mediaContext = any()
                 )

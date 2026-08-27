@@ -315,6 +315,7 @@ class DefaultPageRenderer(
                 canvas = canvas,
                 paragraph = paragraph,
                 lineLayout = lineLayout,
+                visibleLines = 0..lineLayout.lines.lastIndex,
                 paragraphTopPageLocal = paragraphTopPageLocal,
                 mediaContext = mediaContext
             )

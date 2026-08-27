@@ -232,11 +232,12 @@ class RenderingPipelineIntegrationTest : BaseTest() {
                 canvas: Canvas,
                 paragraph: com.starpiece.docunote.domain.document.model.Paragraph,
                 lineLayout: com.starpiece.docunote.domain.layout.model.ParagraphLineLayout,
+                visibleLines: IntRange,
                 paragraphTopPageLocal: com.starpiece.docunote.domain.layout.model.PointEMU,
                 mediaContext: com.starpiece.docunote.presentation.rendering.RenderMediaContext
             ) {
                 callOrder.add("text")
-                super.renderParagraph(canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)
+                super.renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)
             }
         }
         val strokeRenderer = object : RenderingFixtures.MockStrokeRenderer() {

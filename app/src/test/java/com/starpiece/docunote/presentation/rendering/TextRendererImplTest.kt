@@ -83,6 +83,7 @@ class TextRendererImplTest : BaseTest() {
             canvas = canvas,
             paragraph = paragraph,
             lineLayout = lineLayout,
+            visibleLines = 0..lineLayout.lines.lastIndex,
             paragraphTopPageLocal = PointEMU(x = 0, y = 0),
             mediaContext = makeMediaContext()
         )
@@ -114,6 +115,7 @@ class TextRendererImplTest : BaseTest() {
             canvas = canvas,
             paragraph = paragraph,
             lineLayout = lineLayout,
+            visibleLines = 0..lineLayout.lines.lastIndex,
             paragraphTopPageLocal = PointEMU(x = 0, y = 0),
             mediaContext = makeMediaContext()
         )
@@ -146,6 +148,7 @@ class TextRendererImplTest : BaseTest() {
             canvas = canvas,
             paragraph = paragraph,
             lineLayout = lineLayout,
+            visibleLines = 0..lineLayout.lines.lastIndex,
             paragraphTopPageLocal = PointEMU(x = 0, y = 0),
             mediaContext = makeMediaContext()
         )
@@ -178,6 +181,7 @@ class TextRendererImplTest : BaseTest() {
             canvas = canvas,
             paragraph = paragraph,
             lineLayout = lineLayout,
+            visibleLines = 0..lineLayout.lines.lastIndex,
             paragraphTopPageLocal = PointEMU(x = 0, y = 0),
             mediaContext = makeMediaContext()
         )
@@ -205,6 +209,7 @@ class TextRendererImplTest : BaseTest() {
             canvas = canvas,
             paragraph = paragraph,
             lineLayout = lineLayout,
+            visibleLines = 0..lineLayout.lines.lastIndex,
             paragraphTopPageLocal = PointEMU(x = 0, y = 0),
             mediaContext = makeMediaContext()
         )

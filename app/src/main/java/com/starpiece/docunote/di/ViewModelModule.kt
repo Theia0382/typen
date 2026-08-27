@@ -130,12 +130,12 @@ val viewModelModule = module {
  * paragraph 단위 sub-renderer 의 표준 구현 [TextRendererImpl] 을
  * [V2TextRenderer] interface bind 로 등록합니다.
  *
- * # 시그니처 (Renderer spec v0.11 §11.3)
+ * # 시그니처
  *
- * `renderParagraph(canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)` —
- * paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
+ * `renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)`
+ * — paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
  * dpi 인자는 더 이상 ctor 에 직접 주입되지 않고 [RenderMediaContext.dpi] 로 매체별
- * 흡수됩니다 (Renderer spec v0.11 §3.2 / §11.4).
+ * 흡수됩니다.
  *
  * @param paintPool PaintPool 인스턴스
  */

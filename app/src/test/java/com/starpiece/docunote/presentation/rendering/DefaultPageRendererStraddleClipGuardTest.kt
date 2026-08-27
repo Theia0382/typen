@@ -43,9 +43,10 @@ import org.robolectric.annotation.Config
  * | **P-G2** | regime 1 (문단 내부 걸침) — EphemeralPage 가 2-line 걸침 문단 + 후속 문단을 표시 | 후속 문단 호출의 `paragraphTopPageLocal.y` |
  *
  * 두 시나리오 모두 현재 [DefaultPageRenderer] 가 페이지 표시 슬라이스를 소비하지 않고
- * (`renderParagraph` 5-인자 시그니처, `visibleLines` 미도입) paragraph 전체를 무조건 렌더하는
- * 데서 오는 결함을 리터럴로 봉인한다. 오라클 GREEN 전환은 Stage 5(`DefaultPageRenderer` 슬라이스
- * 소비 전환) 소관이며, 본 파일은 그 전제인 pre-fix RED 실측만 담당한다.
+ * `renderParagraph` 호출마다 `visibleLines = 0..lineLayout.lines.lastIndex` (전체 line)
+ * 를 pass-through 로 넘겨 paragraph 전체를 무조건 렌더하는 데서 오는 결함을 리터럴로
+ * 봉인한다. 오라클 GREEN 전환은 Stage 5(`DefaultPageRenderer` 슬라이스 소비 전환) 소관이며,
+ * 본 파일은 그 전제인 pre-fix RED 실측만 담당한다.
  *
  * # 격리 / 검증 전략
  *
@@ -148,12 +149,13 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
                 match<Paragraph> { it.id == overFitParaId },
                 any(),
                 any(),
+                any(),
                 mediaContext
             )
         }
         // 총 호출 수 리터럴 — fit 문단 1개만 렌더돼야 한다
         verify(exactly = 1) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
     }
 
@@ -211,6 +213,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
                 canvas = canvas,
                 paragraph = match<Paragraph> { it.id == nextParaId },
                 lineLayout = any(),
+                visibleLines = any(),
                 paragraphTopPageLocal = capture(pointSlots),
                 mediaContext = mediaContext
             )
