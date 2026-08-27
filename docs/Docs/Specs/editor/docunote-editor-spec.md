@@ -1972,7 +1972,7 @@ class EditorViewModel(
 
 `pendingFormat` 은 collapsed-selection 상태에서 사용자가 서식을 토글할 때 ViewModel 이 보유하는 임시 서식 patch 입니다. InsertText 소비 / 커서 이동 / 삭제 / Undo·Redo 등의 이벤트에서 자동 해제됩니다 (§4.3.3.3).
 
-**파생 StateFlow**: 위 base StateFlow 로부터 `combine` 으로 산출되는 파생값들입니다. 각 파생은 계산 본체를 private fun 으로 두어 초기값 산출과 combine 변환이 동일 정의를 공유합니다 (SSoT — 초기값과 재계산 로직의 이원화를 막습니다).
+**파생 StateFlow**: 위 base StateFlow 로부터 산출되는 파생값들입니다. 복수 입력 파생은 `combine`, 단일 입력 파생은 `map` 으로 산출하며, 모두 `stateIn(Eagerly, 초기값)` 으로 초기값을 갖습니다. 계산이 초기값 산출과 변환 양쪽에 필요한 파생은 계산 본체를 private fun 으로 두어 두 경로가 동일 정의를 공유합니다 (SSoT — 초기값과 재계산 로직의 이원화를 막습니다). `canDeleteCurrentPage` 는 도메인 `canDeletePage()` 단일 정의에 위임하므로 별도 계산 본체를 두지 않습니다.
 
 | 파생 StateFlow | 입력 | 권위 |
 |---------------|------|------|
