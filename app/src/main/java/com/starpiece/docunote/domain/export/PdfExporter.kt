@@ -44,9 +44,11 @@ import java.io.OutputStream
  *
  * # 페이지 분리
  *
- * `LayoutEngineImpl.getPages()` 가 Section [com.starpiece.docunote.domain.document.model.PageSettings]
- * + 줄 단위 자동 분할을 처리합니다. 본 인터페이스 구현은 페이지별 startPage/finishPage
- * 만 담당합니다.
+ * 구현체가 획득하는 격리 렌더링 스택이 `layoutEngine.layoutDocument(document)` 로 재-layout 을
+ * 수행해 그 스택의 문서(자동 생성된 [com.starpiece.docunote.domain.document.model.EphemeralPage]
+ * chain 포함)를 유일한 렌더 대상으로 반환합니다 — Section
+ * [com.starpiece.docunote.domain.document.model.PageSettings] + 줄 단위 자동 분할이 이렇게
+ * 처리됩니다. 본 인터페이스 구현은 페이지별 startPage/finishPage 만 담당합니다.
  *
  * # 정책 미지원 요소
  *
@@ -85,11 +87,12 @@ interface PdfExporter {
      *
      * # 동작
      *
-     * 1. 첫 Section 의 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
-     * 2. 격리된 PdfRenderingStack 생성 (FontResolver + PaintPool 격리)
-     * 3. `layoutEngine.calculateLayout(document)` → `getPages()` 페이지 분리
-     * 4. 페이지마다 `startPage` → `renderPage` → `finishPage`
-     * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
+     * 1. 격리된 PdfRenderingStack 생성 (FontResolver + PaintPool 격리) — 생성 안에서
+     *    `layoutEngine.layoutDocument(document)` 로 재-layout 을 수행해, 그 스택의 문서를
+     *    유일한 렌더 대상으로 반환한다 (페이지 분리 = 이 재-layout 산출의 page sequence)
+     * 2. 페이지별 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
+     * 3. 페이지마다 `startPage` → `renderPage` → `finishPage`
+     * 4. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
      *

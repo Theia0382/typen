@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.export
 
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -23,20 +24,29 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * - viewport / screenSize / scale 상태가 격리되어 동시성 / 멱등성을 보장합니다
  *  .
  *
+ * # [document] — 유일한 렌더 대상
+ *
+ * 본 스택으로 렌더할 문서는 이 [document] 뿐입니다. [PdfRenderingStackFactory.create] 인자로
+ * 넘긴 원본은 이 엔진의 격자로 재-layout 되기 전의 문서이며, 그 안의
+ * [com.starpiece.docunote.domain.document.model.EphemeralPage.flowRange] 는 다른 측정
+ * 스택(다른 DPI·다른 세션)의 산출일 수 있습니다 — 렌더에 쓰면 교차 엔진 경계 불일치가
+ * 재발합니다.
+ *
  * # 사용 예
  *
  * ```kotlin
  * val factory = PdfRenderingStackFactory(logger, fontResolver)
  * val stack = factory.create(document)
- * stack.layoutEngine.calculateLayout(document)
- * // 진입점 — RenderMediaContext 로 매체 차이 표현.
- * stack.pipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)
+ * // 진입점 — RenderMediaContext 로 매체 차이 표현. 렌더 대상은 항상 stack.document.
+ * stack.pipeline.renderDocument(stack.document, mediaContext, onPageBegin, onPageEnd)
  * ```
  *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (`getDPI() ==`
- *   [PdfRenderingStackFactory.PDF_DPI])
+ *   [PdfRenderingStackFactory.PDF_DPI]) — [document] 와 동일 인스턴스를 hold
+ * @property document [create] 인자를 [layoutEngine]`.layoutDocument` 로 재-layout 한 산출
+ *   — 이 스택의 유일한 렌더 대상
  *
  * @see PdfRenderingStackFactory
  * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStack
@@ -45,4 +55,5 @@ data class PdfRenderingStack(
     val pipeline: RenderingPipeline,
     val layoutEngine: LayoutEngine,
     val positionCalculator: PositionCalculator,
+    val document: Document,
 )

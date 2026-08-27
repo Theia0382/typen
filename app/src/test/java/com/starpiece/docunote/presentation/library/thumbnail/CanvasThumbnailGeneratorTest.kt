@@ -230,6 +230,43 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         CanvasThumbnailGenerator(stackFactory, webpQuality = -1)
     }
 
+    /**
+     * XP-4: 걸침 chain 문서(저장 chain = EphemeralPage 0건, 자기 격자 재-layout 으로 overflow
+     * 하는 다량 문단) → `generate()` 성공 + 산출 파일 생성 — [CanvasThumbnailGenerator.generate]
+     * 가 `stack.document`(laid-out 산출)를 렌더 대상으로 소비 전환한 뒤에도 정상 회귀임을
+     * 확인한다. 오라클은 일부러 약하다(파일 생성 스모크) — 시각 판정은 실기기 N2 가 1차 근거다.
+     */
+    @Test
+    fun XP4_straddlingChainDocumentGeneratesFileAfterRelayoutAdoption() = runTest {
+        val paragraphs = (0 until 150).map { i ->
+            Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(
+                    Run(
+                        id = RunId.generate(),
+                        text = "문단 $i 오버플로우 검증용 고정 길이 텍스트 내용입니다",
+                        format = TextFormat()
+                    )
+                )
+            )
+        }
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs)
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val outputFile = File(tempDir, "straddling.webp")
+
+        val result = fitGenerator.generate(document, outputFile)
+
+        assertThat(result).isTrue()
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // CTG-DPI-1 / CTG-MOD-1 / CTG-CROP-1 — 계열 α (page-local 스냅샷, recording-canvas)
     // ─────────────────────────────────────────────────────────────────────────

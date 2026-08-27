@@ -5,7 +5,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * `PdfExporterImpl` 의 페이지별 페이지 박스 배선 소스 드리프트 게이트.
+ * `PdfExporterImpl` 의 페이지별 페이지 박스 배선 소스 드리프트 게이트 + 재-layout 채택
+ * 결선 게이트 (XP-3).
  *
  * # 왜 소스 텍스트 게이트인가
  *
@@ -20,10 +21,22 @@ import java.io.File
  *
  * denylist 가 아니라 구조적 형태 매칭이다 — 첫 페이지 고정 산출로 되돌리는 변경은 표현을
  * 어떻게 고르든 매칭 실패로 드러난다. 값·동작 자체는 재지 않는다 (그건 T13 소관).
+ *
+ * # XP-3 — 재-layout 채택 결선 (약한 증거)
+ *
+ * [PdfRenderingStackFactoryRelayoutGuardTest](XP-1) 가 `create()` 산출의 행동을 실측하지만,
+ * "그 산출이 실제로 렌더에 쓰이는가"(`renderDocument` 결선)와 "조립 순서가 laid-out 문서를
+ * `PositionCalculator` 에 먼저 넘기는가"(C10)는 소스 텍스트로만 값싸게 pin 할 수 있다.
+ * `PositionCalculatorImpl` 은 `private val document` 라 스택 외부에서 보유 인스턴스를 단언할
+ * 수단이 없으므로, 행동 오라클(전역 hitTest 로 귀착 페이지 대조) 대신 조립 순서를 문자열
+ * 수준에서 pin 한다 — 재배열이 일어나면 이 게이트가 먼저 잡는다. 실질 판정은 XP-1 + 실기기
+ * N1 이 담당한다.
  */
 class PdfExporterWiringSourceGateTest {
 
     private val pdfExporterImplSource: String by lazy { File(PDF_EXPORTER_IMPL_SOURCE_PATH).readText() }
+    private val pdfRenderingStackFactorySource: String by lazy { File(PDF_RENDERING_STACK_FACTORY_SOURCE_PATH).readText() }
+    private val thumbnailRenderingStackFactorySource: String by lazy { File(THUMBNAIL_RENDERING_STACK_FACTORY_SOURCE_PATH).readText() }
 
     /** onPageBegin 콜백이 Page 파라미터를 실제로 바인딩한다 (더 이상 `_` 로 폐기하지 않는다). */
     @Test
@@ -117,8 +130,68 @@ class PdfExporterWiringSourceGateTest {
             .isEmpty()
     }
 
+    /**
+     * XP-3⑴ — `PdfExporterImpl.kt` 전역에서 `renderDocument(document = stack.document` 결선을
+     * 찾고, `calculateLayout` 문자열이 부재함을 확인한다 (KDoc 산문 포함 — 재-layout warm-up
+     * 잔여 호출이 되돌아오면 즉시 걸린다).
+     */
+    @Test
+    fun renderDocumentIsWiredToStackDocumentAndCalculateLayoutIsAbsent() {
+        assertWithMessage(
+            "PdfExporterImpl.kt 소스에서 renderDocument(document = stack.document 결선을 찾지" +
+                " 못했다 — 렌더 대상이 stack.document(laid-out 산출)가 아니게 됐다"
+        )
+            .that(pdfExporterImplSource)
+            .containsMatch("""renderDocument\s*\(\s*document\s*=\s*stack\.document""")
+
+        assertWithMessage(
+            "PdfExporterImpl.kt 소스에 calculateLayout 문자열이 잔존한다 — 재-layout warm-up 을" +
+                " 스택 밖에서 재호출하는 잉여 코드가 되돌아왔다 (create() 내부가 이미 수행한다)"
+        )
+            .that(pdfExporterImplSource)
+            .doesNotContain("calculateLayout")
+    }
+
+    /**
+     * XP-3⑵ — 두 팩토리(`PdfRenderingStackFactory`·`ThumbnailRenderingStackFactory`) 의
+     * `create()` 안에서 `layoutDocument(` 호출이 `PositionCalculatorImpl(` 결선보다 **선행**하고,
+     * 그 결과가 laid-out 심볼(`laidOutDocument`)로 `PositionCalculatorImpl` 의 `document` 인자에
+     * 전달됨을 pin 한다 (C10 — PositionCalculator hold 문서 = 렌더 대상 동일 인스턴스).
+     */
+    @Test
+    fun bothFactoriesAssembleLayoutDocumentBeforePositionCalculatorWithLaidOutSymbol() {
+        for ((label, source) in listOf(
+            "PdfRenderingStackFactory" to pdfRenderingStackFactorySource,
+            "ThumbnailRenderingStackFactory" to thumbnailRenderingStackFactorySource,
+        )) {
+            val layoutDocumentIdx = source.indexOf("layoutDocument(")
+            val positionCalculatorIdx = source.indexOf("PositionCalculatorImpl(")
+
+            assertWithMessage("$label 소스에서 layoutDocument( 호출을 찾지 못했다")
+                .that(layoutDocumentIdx).isAtLeast(0)
+            assertWithMessage("$label 소스에서 PositionCalculatorImpl( 조립을 찾지 못했다")
+                .that(positionCalculatorIdx).isAtLeast(0)
+            assertWithMessage(
+                "$label 의 layoutDocument( 호출이 PositionCalculatorImpl( 조립보다 선행하지" +
+                    " 않는다 — C10(PositionCalculator hold 분열)이 재발한다"
+            )
+                .that(layoutDocumentIdx).isLessThan(positionCalculatorIdx)
+
+            assertWithMessage(
+                "$label 의 PositionCalculatorImpl( 조립이 laid-out 심볼(laidOutDocument) 을" +
+                    " document 인자로 받지 않는다"
+            )
+                .that(source)
+                .containsMatch("""PositionCalculatorImpl\(\s*\n\s*document\s*=\s*laidOutDocument""")
+        }
+    }
+
     private companion object {
         private const val PDF_EXPORTER_IMPL_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt"
+        private const val PDF_RENDERING_STACK_FACTORY_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt"
+        private const val THUMBNAIL_RENDERING_STACK_FACTORY_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt"
     }
 }
