@@ -10,7 +10,6 @@ import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findParagraph
-import com.starpiece.docunote.domain.document.findPreviousPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.model.Document
@@ -62,8 +61,8 @@ data class CurrentPageSettings(
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
  * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
  * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종 위에서 [document] /
- * [cursor] 로부터 산출되는 파생 [StateFlow] 4종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
- * 단독 map, 아래 "12 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
+ * [cursor] 로부터 산출되는 파생 [StateFlow] 3종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
+ * 단독 map, 아래 "11 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
  * 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
  *
  * # 단일 ViewModel
@@ -73,11 +72,11 @@ data class CurrentPageSettings(
  * 일원화한다. 외부 문서 install 진입점은 [installDocument] (멱등 가드) 이며
  * [setDocument] 는 그 위임 대상이다.
  *
- * # 12 [StateFlow]
+ * # 11 [StateFlow]
  *
  * base 8종([document]~[canRedo]) 은 [EditorResult] 반영·UndoStack sampling 대상이고, 파생
- * 4종([canMergeWithPreviousPage]~[currentPageSettings]) 은 [document] / [cursor] 위에서 산출되는
- * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 3종은
+ * 3종([canDeleteCurrentPage]~[currentPageSettings]) 은 [document] / [cursor] 위에서 산출되는
+ * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 2종은
  * [combine]).
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
@@ -88,10 +87,9 @@ data class CurrentPageSettings(
  * 6. [pendingFormat] — collapsed-selection 서식 토글의 transient state ([TextFormatPatch])
  * 7. [canUndo] — Undo 가능 여부 ([EditorEngine] UndoStack 가용 상태 sampling, UI 버튼 source)
  * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
- * 9. [canMergeWithPreviousPage] — [document] / [cursor] 파생, 페이지 병합 버튼 enabled
- * 10. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
- * 11. [isCurrentPageContentEmpty] — [document] / [cursor] 파생, 삭제 확인 다이얼로그 게이팅
- * 12. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
+ * 9. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
+ * 10. [isCurrentPageContentEmpty] — [document] / [cursor] 파생, 삭제 확인 다이얼로그 게이팅
+ * 11. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
  *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
@@ -394,39 +392,8 @@ class EditorViewModel(
  }
 
  // ========================================
- // 페이지 관리 파생 상태 (D1/D2 — 병합·삭제 버튼 enabled + 삭제 확인 다이얼로그 게이팅)
+ // 페이지 관리 파생 상태 (D1 — 삭제 버튼 enabled + 삭제 확인 다이얼로그 게이팅)
  // ========================================
-
- /**
- * [canMergeWithPreviousPage] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다
- * (중복 없는 단일 SSoT).
- *
- * 커서 소유 [PermanentPage] (owner — [findOwningPermanentPage] 경유 정규화, 커서가
- * [EphemeralPage] 밴드에 있어도 owner 기준) 바로 앞에 [findPreviousPermanentPage] 로
- * 조회되는 병합 anchor 후보가 있으면 true.
- */
- private fun computeCanMergeWithPreviousPage(doc: Document, cur: Cursor): Boolean {
- val merged = doc.findOwningPermanentPage(cur.paragraphId)?.first ?: return false
- return doc.findPreviousPermanentPage(merged.id) != null
- }
-
- /**
- * 페이지 병합 버튼 enabled — 커서 소유 [PermanentPage] (owner) 앞에 병합 대상(anchor)
- * [PermanentPage] 가 존재하는지.
- *
- * 대상 해상은 [findOwningPermanentPage] 경유 owner 정규화다 — 커서가 [EphemeralPage]
- * 밴드에 있어도 owner 기준으로 판정한다 (editor Spec §8.5). [canDeleteCurrentPage] 와
- * 달리 커서 위치에도 의존하는 파생값이므로 [document] 뿐 아니라 [cursor] 도 입력이다.
- *
- * @see mergeWithPreviousPage
- */
- val canMergeWithPreviousPage: StateFlow<Boolean> =
- combine(document, cursor, ::computeCanMergeWithPreviousPage)
- .stateIn(
- viewModelScope,
- SharingStarted.Eagerly,
- computeCanMergeWithPreviousPage(initialDocument, initialCursor)
- )
 
  /**
  * 페이지 삭제 버튼 enabled — [com.starpiece.docunote.domain.document.canDeletePage]
@@ -820,104 +787,14 @@ class EditorViewModel(
  }
 
  // ========================================
- // helper — Page Split / Merge (Editor v0.4 spec §8.4 / §8.5)
+ // helper — Page Deletion / Insertion
  // ========================================
-
- /**
- * 페이지 나누기 헬퍼 — [EditorCommand.SplitPageAtCursor] dispatch 와 동치.
- *
- * Editor spec v0.4 §8.4 정합. 현재 [cursor] 위치의 PermanentPage 를 두 PermanentPage 로
- * 분할합니다. cursor 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 안이면
- * 부모 PermanentPage 로 자동 resolve 되며, paragraph 중간 cursor 의 경우 paragraph split 이
- * 선행됩니다.
- *
- * # 분할 후 상태
- *
- * 분할 후 [cursor] 는 새로 생성된 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동
- * 하며, 활성 [selection] 은 cross-PermanentPage 차단 정합으로 해제됩니다 (collapsed
- * selection 으로 변환).
- *
- * # 실패 처리
- *
- * LayoutEngine 의 split atomic transaction 이 실패하면 [lastOutcome] 이
- * [ExecutionOutcome.SplitFailed] 로 갱신되고 [document] / [cursor] / [selection] 은
- * 입력 인자 그대로 보존됩니다 (4-step transaction 의 atomicity 보장).
- */
- fun splitPageAtCursor() {
- dispatch(EditorCommand.SplitPageAtCursor)
- }
-
- /**
- * 페이지 합치기 헬퍼 — [EditorCommand.MergeAdjacentPages] dispatch 와 동치.
- *
- * Editor spec v0.4 §8.5 정합. 사용자 명시 인자로 전달된 두 인접 PermanentPage 를 결합합니다
- * (사용자 명시 anchor / merged 정책). [anchorPermanentPageId] 의 PermanentPage 는
- * 결합 후에도 정체성 / pageSettings 가 보존되며, [mergedPermanentPageId] 의 PermanentPage 는
- * anchor 에 흡수되어 Document 에서 제거됩니다.
- *
- * # 합치기 후 cursor 처리
- *
- * 현재 [cursor] 가 anchor PermanentPage 안이면 그대로 유지되며, merged PermanentPage 안이면
- * [Cursor.pageId] 가 [anchorPermanentPageId] 로 갱신됩니다 (paragraphId / charOffset 보존).
- * 활성 [selection] 은 해제됩니다.
- *
- * # 실패 처리
- *
- * LayoutEngine 의 merge atomic transaction 이 실패하면 [lastOutcome] 이
- * [ExecutionOutcome.MergeFailed] 로 갱신되고 [document] / [cursor] / [selection] 은
- * 입력 인자 그대로 보존됩니다 (4-step transaction 의 atomicity 보장). 실패 사유 예시:
- * 두 PageId 가 인접 PermanentPage 가 아님 / I-TF3 ParagraphId 충돌 / PageId 가 Document
- * 안에 부재 등.
- *
- * @param anchorPermanentPageId 결합 대상 anchor (앞 PermanentPage) — 정체성 / pageSettings
- * 보존.
- * @param mergedPermanentPageId 결합 대상 merged (뒤 PermanentPage) — anchor 에 흡수되어
- * Document 에서 제거됨.
- */
- fun mergeAdjacentPages(
- anchorPermanentPageId: PageId,
- mergedPermanentPageId: PageId
- ) {
- dispatch(
- EditorCommand.MergeAdjacentPages(
- anchorPermanentPageId = anchorPermanentPageId,
- mergedPermanentPageId = mergedPermanentPageId
- )
- )
- }
-
- /**
- * 이전 페이지와 합치기 헬퍼 — 무인자, D2=A1. INSERT 탭 "페이지 병합" 버튼의 dispatch 진입점.
- *
- * # 대상 해상 (VM 소유 — merge 만의 비대칭)
- *
- * merged = 커서 소유 [PermanentPage] ([findOwningPermanentPage] 경유 owner 정규화 — 커서가
- * [EphemeralPage] 밴드에 있어도 owner 기준, editor Spec §8.5). anchor = merged 바로 앞
- * [findPreviousPermanentPage]. 어느 한쪽도 못 찾으면(첫 PermanentPage 등) 아무 것도 하지
- * 않는다 — 이 경우 [canMergeWithPreviousPage] 가 이미 false 이므로 버튼이 비활성화돼 있다
- * (UI 가 1차 방어, 본 조기 return 이 2차 방어).
- *
- * # 명령 조립은 위임 (SSoT)
- *
- * 해상된 두 [PageId] 로 기존 [mergeAdjacentPages] (2-arg, `MergeAdjacentPages` 조립·KDoc
- * 계약의 단일 소유자)를 호출한다 — 본 헬퍼가 `dispatch` 를 직접 호출하지 않는다. 명령
- * 조립 지식이 두 함수로 갈리는 것을 막는다.
- *
- * @see canMergeWithPreviousPage
- * @see mergeAdjacentPages
- */
- fun mergeWithPreviousPage() {
- val doc = document.value
- val merged = doc.findOwningPermanentPage(cursor.value.paragraphId)?.first ?: return
- val anchor = doc.findPreviousPermanentPage(merged.id) ?: return
- mergeAdjacentPages(anchor.id, merged.id)
- }
 
  /**
  * 페이지 삭제 헬퍼 — 무인자, [EditorCommand.DeletePage] dispatch 와 동치. INSERT 탭 "페이지
  * 삭제" 버튼의 dispatch 진입점.
  *
- * # 대상 해상은 엔진 소유 (merge 와의 비대칭)
+ * # 대상 해상은 엔진 소유
  *
  * 본 헬퍼는 대상을 해상하지 않는다 — 커서의 실제 표시 페이지 산출과 D1 (a)~(d) 의미론
  * 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다 (editor Spec §8.7). 무인자
@@ -1140,6 +1017,11 @@ class EditorViewModel(
  * 그쪽이 이미 전담하므로 본 함수는 다루지 않는다 — [ExecutionOutcome.MergeFailed] /
  * [ExecutionOutcome.SplitFailed] / [ExecutionOutcome.DeletePageFailed] 최상위 outcome 3종만
  * 대상이다. invariant 위반이 원인인 경우 [invariantIdOrNull] 로 invariant ID 를 함께 남긴다.
+ *
+ * [ExecutionOutcome.MergeFailed]/[ExecutionOutcome.SplitFailed] arm 은 UI 진입점이 없어
+ * 사용자 조작으로는 도달하지 않는다 — sealed outcome 계약의 소비자로서, 그 계약이 존치하는
+ * 동안은 이 arm 도 함께 존치가 필연이다. 명령 계약을 직접 dispatch 하는 경로(테스트 등)로는
+ * 여전히 발화 가능하다.
  */
  private fun logStructuralFailureIfAny(outcome: ExecutionOutcome) {
  val (label, cause) = when (outcome) {

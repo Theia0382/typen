@@ -35,9 +35,10 @@ import org.robolectric.annotation.Config
  * [ToolbarPanelFontScaleProbeTest](RT-1, fontScale 축)와 [SwitchRowWrapPreProbeTest](RT-3
  * subtitle, width 축)가 각각 독립 축으로 확인한 "이 Robolectric 환경은 텍스트 폭 제약 기반
  * 자동 wrap 을 계산하지 않는다"는 구조적 한계를, 이 클래스는 계급 A 나머지 전 인스턴스
- * (RT-3 4 + RT-4 14 + RT-8 3 = [ChromeFontScaleLineCounts.ROW_COUNT] 21행, 탭 밴드와 DRAW
- * 펜 타입 Segmented 라벨은 아이콘 전용화로 census 밖)로 fontScale 9단계 전 구간 확장
- * 재확인한다.
+ * ([ChromeFontScaleLineCounts.ROW_COUNT] 21행 중 이 클래스가 실측하는 20행 — INSERT 페이지
+ * 분할 버튼(`insert.pageBreakButton`)은 실 UI 제거로 측정 대상이 없어졌다(census 행 자체는
+ * 동결 목업 emit 이 소비해 존치). 탭 밴드와 DRAW 펜 타입 Segmented 라벨은 아이콘
+ * 전용화로 census 밖)로 fontScale 9단계 전 구간 확장 재확인한다.
  *
  * **실측 결과: 예외 없음.** 240dp 프로덕션 폭 fixture 에서 fontScale 0.8~2.0 전 구간,
  * 계급 A 전 인스턴스가 `lineCount == 1` 을 고정 보고한다 — 가장 긴 라벨(switchRow 설명문
@@ -61,7 +62,8 @@ import org.robolectric.annotation.Config
  * - **그룹 1** ([DrawTab] + [LayoutTab] + [InsertTab] 기본 상태) — 세 컴포저블의 라벨
  *   텍스트 전수가 상호 배타적임을 소스로 확인(스위치 문구 vs 세로·가로 vs 도형 패턴·채우기·
  *   버튼 라벨). RT-3 4 + RT-4 orientation 2 + RT-4 shapeLineDash 4 + RT-4 shapeFillType 2 +
- *   RT-8 페이지나누기·이미지삽입 2 = 14행.
+ *   RT-8 이미지삽입 1 = 13행(INSERT 페이지 분할 버튼은 실 UI 제거로 측정 대상이 없어져
+ *   제외됐다).
  * - **그룹 2** ([InsertTab] Image 선택·테두리 없음, `ImageStyle(border = null)`) — 테두리
  *   토글("없음"/"있음") + 자르기 버튼. 3행.
  * - **그룹 3** ([InsertTab] Image 선택·테두리 있음, `ImageStyle(border = LineStyle())`) —
@@ -69,8 +71,8 @@ import org.robolectric.annotation.Config
  *   이 상태에 여전히 존재하나 이미 그룹 2 가 측정했으므로 재조회하지 않는다 — 중복 등재
  *   방지, 충돌은 없음 — 별도 테스트/컴포지션이라 그룹 2 와 상호 간섭 없음.)
  *
- * 세 그룹 모두 페이지 나누기/이미지 삽입 버튼·도형 grid 는 잔존한다(`InsertTab.kt:79-86`
- * KDoc "직교한 액션") — 그룹 1 만 이 둘을 대표 측정한다(중복 배제).
+ * 세 그룹 모두 이미지 삽입 버튼·도형 grid 는 잔존한다(`InsertTab.kt:83-85` KDoc "직교한
+ * 액션") — 그룹 1 만 이를 대표 측정한다(중복 배제).
  *
  * # 테스트 환경
  *
@@ -253,7 +255,6 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
         assertCell("draw.switch4.subtitle", fsToken, lineCountOf("터치 입력 무시 (향후 구현 예정)"))
         assertCell("layout.orientation.portrait", fsToken, lineCountOf("세로"))
         assertCell("layout.orientation.landscape", fsToken, lineCountOf("가로"))
-        assertCell("insert.pageBreakButton", fsToken, lineCountOf("페이지 나누기"))
         assertCell("insert.imageInsertButton", fsToken, lineCountOf("갤러리에서 선택"))
         assertCell("insert.shapeLineDash.solid", fsToken, lineCountOf("실선"))
         assertCell("insert.shapeLineDash.dash", fsToken, lineCountOf("파선"))

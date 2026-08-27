@@ -462,7 +462,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          */
         private val ICON_D_ARROW_DROP_DOWN: String = Icons.Filled.ArrowDropDown.serializeToSvgPathData()
 
-        /** `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼(`InsertTab.kt:151`). */
+        /**
+         * `Icons.Filled.InsertPageBreak` — INSERT "페이지 나누기" 버튼의 **목업 전용** 아이콘.
+         * 실 UI 버튼이 제거된 뒤에도 동결 목업 emit(`:2528`)이 이 상수를 계속 소비하므로
+         * 존치하며, `app/src/main` 어디에서도 이 심볼을 사용하지 않는다
+         * ([DesignPreviewIconProvenanceGateTest] `MOCKUP_ONLY_ICON_CONSTANTS` 예외 등재).
+         */
         private val ICON_D_INSERT_PAGE_BREAK: String = Icons.Filled.InsertPageBreak.serializeToSvgPathData()
 
         /** `Icons.Default.Image` — INSERT "갤러리에서 선택" 버튼(`InsertTab.kt:173`). */

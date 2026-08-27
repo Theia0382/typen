@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
  *
  * **목적**:
  * EphemeralPage 에 overlay 를 추가하면 PermanentPage 로의 격상 atomic transaction 이 트리거
- * 될 수 있습니다 (Editor spec v0.3 §5.3, LayoutEngine spec v0.3 §7.2). 본 sealed interface 는
+ * 될 수 있습니다 (Editor spec §5.3, LayoutEngine spec §7.2). 본 sealed interface 는
  * 격상 발생 여부 / 격상 실패 여부를 ViewModel 에게 명시 전달합니다.
  *
  * **invariant**:
@@ -16,8 +16,8 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
  *   한 PermanentPage 가 생성되며, cursor.pageId 등 외부 참조의 재매핑이 불필요합니다.
  *
  * @see EditorCommand.AddOverlay
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §5</a>
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §7.2</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §5</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7.2</a>
  */
 sealed interface OverlayAddResult {
 
@@ -25,7 +25,7 @@ sealed interface OverlayAddResult {
      * overlay 가 기존 PermanentPage 에 추가됨 — 격상 미발생.
      *
      * 사용자가 PermanentPage 를 직접 대상으로 overlay 를 추가하거나, EphemeralPage 가 격상
-     * 조건 (LayoutEngine spec v0.3 §7.2 의 격상 invariant) 을 충족하지 않는 경우.
+     * 조건 (LayoutEngine spec §7.2 의 격상 invariant) 을 충족하지 않는 경우.
      */
     data object AddedToPermanent : OverlayAddResult
 

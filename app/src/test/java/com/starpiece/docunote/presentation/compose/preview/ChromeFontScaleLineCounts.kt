@@ -170,6 +170,8 @@ object ChromeFontScaleLineCounts {
         "insert.imageBorderDash.dashDot" to manualCaptureRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
 
         // RT-8 — InsertTab 버튼 라벨 — harness 계측
+        // insert.pageBreakButton: 실 UI 라벨(페이지 나누기) 소멸 후의 목업 전용 잔존 —
+        // 잔존 결합체 전수는 ChromeTabMockupParityTest 의 MOCKUP_ONLY_TEXTS KDoc 이 소유한다.
         "insert.pageBreakButton" to harnessRow(1, 1, 1, 1, 1, 1, 1, 2, 2),
         "insert.imageInsertButton" to harnessRow(1, 1, 1, 1, 1, 1, 2, 2, 2),
         "insert.cropToggleButton" to harnessRow(1, 1, 1, 1, 1, 1, 1, 1, 1)

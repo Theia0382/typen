@@ -2164,8 +2164,8 @@ class EditorEngineImpl(
      *    [com.starpiece.docunote.domain.document.findParentPermanentPage] 로 단일 조회 —
      *    [anchorPageId] 가 [PermanentPage] 자신이면 그대로, [EphemeralPage] 면 그 부모.
      *    [anchorPageId] 가 Document 에 없거나 orphan EphemeralPage 면 [ExecutionOutcome.NoOp]
-     *    으로 강등한다(무음 — 이 명령은 UI 미결선이라 사용자 가시 실패 통보 대상이 없고, anchor
-     *    는 명령 인자라 재해석 폴백이 의미론을 갖지 않는다).
+     *    으로 강등한다 — anchor 는 명령 인자로 전달되므로, Document 안에 없는 인자를 다른
+     *    위치로 재해석하는 폴백은 의미론을 갖지 않기 때문이다.
      * 2. anchor owner 의 [com.starpiece.docunote.domain.document.model.PageSettings] 를 사본으로
      *    가져와 새 [PermanentPage] 의 PageSettings 로 사용 (spec §8.1.1).
      * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, 빈 runs).

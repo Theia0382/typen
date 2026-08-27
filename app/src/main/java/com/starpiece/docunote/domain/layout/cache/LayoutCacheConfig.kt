@@ -1,7 +1,7 @@
 package com.starpiece.docunote.domain.layout.cache
 
 /**
- * LayoutEngine 현재 3-tier LRU 캐시 entry 한도 설정 — LayoutEngine spec v0.3 §13.2 정합.
+ * LayoutEngine 현재 3-tier LRU 캐시 entry 한도 설정 — LayoutEngine spec §13.2 정합.
  *
  * # 3-tier 캐시 (spec default)
  *
@@ -25,7 +25,7 @@ package com.starpiece.docunote.domain.layout.cache
  * - `maxBoundaryMetricEntries = 500` — PermanentPage + 자식 EphemeralPage 합 ~500 페이지 문서까지
  *   캐시 hit 100%. 평균 entry 메모리 ~200B → ~100KB.
  *
- * # 무효화 정책 (LayoutEngine spec v0.3 §12.4)
+ * # 무효화 정책 (LayoutEngine spec §12.4)
  *
  * - Document.pages 변경 → 변경된 PageId entry 만 evict (Tier 3)
  * - PermanentPage.flow 변경 → 영향 paragraphId entry evict (Tier 1) + PageId entry evict (Tier 3)
@@ -37,7 +37,7 @@ package com.starpiece.docunote.domain.layout.cache
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
  * @see com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §12 / §13.2</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12 / §13.2</a>
  */
 data class LayoutCacheConfig(
     val maxLineLayoutEntries: Int,
@@ -58,7 +58,7 @@ data class LayoutCacheConfig(
 
     companion object {
         /**
-         * spec v0.3 §13.2 기준의 default 설정.
+         * spec §13.2 기준의 default 설정.
          *
          * 1,000 paragraph + 500 페이지 문서 기준 캐시 hit ~100% 보장.
          * 메모리 사용량 ~2.1MB (Tier 1 + Tier 3, Tier 2 는 PaintPool 위임).

@@ -69,9 +69,13 @@ import org.robolectric.annotation.Config
  * - [androidx.compose.material3.HorizontalDivider] 는 semantics 에 노출되지 않는다 — divider
  *   충실도는 [DesignPreviewChromeMockupGeneratorTest] 의 별도 리터럴 게이트가 담당한다.
  * - 드롭다운은 닫힌 상태 값 텍스트만 열거한다(목업도 닫힌 상태 — 대응 정합).
- * - **명시 미러링 예외 1건 — INSERT 페이지 관리 3버튼** ([MOCKUP_UNMIRRORED_TEXTS]). 상세와
+ * - **명시 미러링 예외 1건 — INSERT 페이지 관리 2버튼** ([MOCKUP_UNMIRRORED_TEXTS]). 상세와
  *   존치 근거는 그 상수의 KDoc 이 소유하며, 예외 목록이 낡으면(= 실 노드에서 사라지면)
  *   [verifyParity] 가 실패한다.
+ * - **역방향 명시 예외 1건 — 동결 목업 전용 텍스트** ([MOCKUP_ONLY_TEXTS]). "페이지 나누기"는
+ *   실 UI 버튼이 제거된 뒤에도 동결 목업 emit 이 계속 소비한다. [verifyParity] 가 등재
+ *   variant 범위 안에서는 목업 실재를, 전 variant 에서는 실 노드 부재를 함께 단언해 소실·
+ *   재출현 양방향으로 낡지 않게 한다.
  *
  * # 테스트 환경
  *
@@ -91,7 +95,7 @@ class ChromeTabMockupParityTest : BaseTest() {
     companion object {
         /**
          * M1(실 노드 텍스트 → 목업 존재) 오라클의 **명시 미러링 예외** — INSERT 탭 페이지 관리
-         * 3버튼.
+         * 2버튼.
          *
          * # 왜 예외인가
          *
@@ -106,9 +110,9 @@ class ChromeTabMockupParityTest : BaseTest() {
          * 계열에서 30건 이상이 RED 로 전환), 그 재산출은 커밋 산출물 재발행을 동반하는 채널
          * 운영 작업이다.
          *
-         * 채널 자체는 DOCUNOTE-203 종결 시점에 동결됐으므로, 페이지 삭제·병합 결선을 다루는 본
-         * 이슈에서 그 재보정을 함께 수행하지 않고 **누락을 명시 등재**한다 — 침묵하는 구멍이
-         * 아니라 이름이 붙은 구멍으로 남기고, 채널 갱신은 별도 이슈 소관으로 둔다.
+         * 채널 자체는 이미 동결된 상태이므로, 그 재보정은 함께 수행하지 않고 **누락을 명시
+         * 등재**한다 — 침묵하는 구멍이 아니라 이름이 붙은 구멍으로 남기고, 채널 갱신은 별도
+         * 채널 운영 작업으로 둔다.
          *
          * # 예외가 낡지 않도록
          *
@@ -118,8 +122,63 @@ class ChromeTabMockupParityTest : BaseTest() {
          */
         private val MOCKUP_UNMIRRORED_TEXTS = setOf(
             "새 페이지 삽입",
-            "페이지 병합",
             "페이지 삭제"
+        )
+
+        /**
+         * M1 오라클의 **역방향 명시 예외** — [MOCKUP_UNMIRRORED_TEXTS]와 반대 방향으로, 동결
+         * 목업에는 남아 있으나 실 chrome 에는 없는 텍스트.
+         *
+         * # 왜 예외인가
+         *
+         * "페이지 나누기" 는 INSERT 탭의 페이지 분할 버튼 라벨이었다. 그 실 UI 버튼이
+         * 제거된 뒤에도, [ChromeTabMockupParityTest] 가 대조하는 동결 목업
+         * ([DesignPreviewChromeMockupGenerator.stageContent])은 여전히 그 버튼을 emit 한다
+         * (`DesignPreviewChromeMockupGenerator.kt:2528`) — 세로 리듬 px pin·45조합 기하 엔진
+         * 게이트·행 census·커밋본 byte 동일 산출물이 층층이 얹힌 [MOCKUP_UNMIRRORED_TEXTS]와
+         * 동일한 동결 생태계이기 때문이다(재발행은 별도 채널 운영 작업이 담당한다).
+         *
+         * 이 잔존이 조용한 구멍이 아니라 이름 붙은 구멍이 되도록, 동결 결합체 전수를
+         * 여기 명시한다: `docs/design-preview/index.html`(30회) + 동결 ledger 3종
+         * (`dn-rv-ledger-full-*.json` 각 15회) + census 행 `ChromeFontScaleLineCounts.kt`
+         * `insert.pageBreakButton` + `chrome-font-scale-line-counts.json`(동결 채취물) +
+         * androidTest 하니스 `ChromeFontScaleLineCountHarnessTest.kt:440`(무증상 잔존 —
+         * 실행 시에만 RED) + 목업 emit `DesignPreviewChromeMockupGenerator.kt:2528` +
+         * 아이콘 provenance 게이트의 `MOCKUP_ONLY_ICON_CONSTANTS` 예외
+         * ([DesignPreviewIconProvenanceGateTest]). 이 목록은 차기 채널 재기준화 이슈가
+         * 일괄 해소할 입력이다.
+         *
+         * # 예외가 낡지 않도록
+         *
+         * [verifyParity] 가 이 집합의 각 항목에 대해 ⑴ [MOCKUP_ONLY_TEXTS_VARIANT_SCOPE] 에
+         * 등재된 variant 범위 안에서는 목업 실재를(사라지면 동결 결합체가 흔들렸다는 신호),
+         * ⑵ **전 variant 무조건**으로 실 노드 부재를(재출현하면 UI 가 되살아났다는 신호)
+         * 함께 단언한다. 스코프 자체의 신선도는 [MOCKUP_ONLY_TEXTS_VARIANT_SCOPE] 의 KDoc이
+         * 소유한다 — 장래 `INSERT_` variant 추가 시 손열거 스코프가 조용히 뒤처지지 않도록
+         * 그 등호 단언을 그 상수 자신이 [verifyParity] 밖에서 기계로 확인한다.
+         */
+        private val MOCKUP_ONLY_TEXTS = setOf("페이지 나누기")
+
+        /**
+         * [MOCKUP_ONLY_TEXTS] 각 항목이 목업에 실재해야 하는 variant 범위 — "페이지 나누기"는
+         * 생성기의 `nonScrollingTabRecords`(`InsertTab.kt` 사상)와 동형으로 INSERT 계열
+         * 3변형에만 emit 된다([DesignPreviewChromeMockupGenerator.ChromeStageVariant]
+         * `INSERT_DEFAULT`/`INSERT_SOLID_FILL`/`INSERT_IMAGE_SELECTED`). 그 밖의 variant 는
+         * 이 스코프 밖이라 목업 실재를 단언하지 않는다 — 무조건 적용하면 HOME/DRAW/LAYOUT
+         * 목업(그 텍스트가 애초에 없는 목업)에서 거짓 RED 가 난다.
+         *
+         * 손열거이므로 장래 `INSERT_` 계열 variant 가 추가되고 이 맵이 갱신되지 않으면
+         * 그 신규 variant 는 조용히 스코프 밖에 남는다 — [insertScopeMatchesAllInsertVariants]
+         * 가 `ChromeStageVariant` 의 `INSERT_` 접두 전수와 이 맵의 등재 집합이 항상 같음을
+         * 기계로 단언해, 그 누락을 컴파일 아닌 테스트 RED 로 표면화한다.
+         */
+        private val MOCKUP_ONLY_TEXTS_VARIANT_SCOPE:
+            Map<String, Set<DesignPreviewChromeMockupGenerator.ChromeStageVariant>> = mapOf(
+            "페이지 나누기" to setOf(
+                DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_DEFAULT,
+                DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_SOLID_FILL,
+                DesignPreviewChromeMockupGenerator.ChromeStageVariant.INSERT_IMAGE_SELECTED
+            )
         )
     }
 
@@ -241,6 +300,26 @@ class ChromeTabMockupParityTest : BaseTest() {
                 .isEqualTo(MOCKUP_UNMIRRORED_TEXTS)
         }
 
+        // 역방향 예외 — 목업 전용 텍스트는 전 variant 에서 실 노드 부재를 무조건 단언하고
+        // (재출현 봉인의 본체), 등재된 variant 범위 안에서만 목업 실재를 단언한다(신선도).
+        for (text in MOCKUP_ONLY_TEXTS) {
+            assertWithMessage(
+                "재출현 — 목업 전용 항목 \"$text\" 이 ${variant.name} 실 노드에 나타났다. " +
+                    "UI 가 되살아났다면 MOCKUP_ONLY_TEXTS 예외를 해제해야 한다"
+            )
+                .that(metrics.texts)
+                .doesNotContain(text)
+
+            if (variant in MOCKUP_ONLY_TEXTS_VARIANT_SCOPE.getValue(text)) {
+                assertWithMessage(
+                    "낡음 — 목업 전용 항목 \"$text\" 이 ${variant.name} 목업에서 사라졌다. " +
+                        "동결 결합체가 흔들렸다"
+                )
+                    .that(mockup)
+                    .contains(text)
+            }
+        }
+
         val mockupSelectedLabels = mockup.selectedLabels("chrome-segment") + mockup.selectedLabels("chrome-shape-btn")
         assertWithMessage("M2 — ${variant.name} 선택 라벨 집합 불일치")
             .that(mockupSelectedLabels)
@@ -279,6 +358,21 @@ class ChromeTabMockupParityTest : BaseTest() {
     ) {
         composeTestRule.setContent { DocunoteTheme { content() } }
         verifyParity(variant)
+    }
+
+    /**
+     * [MOCKUP_ONLY_TEXTS_VARIANT_SCOPE] 의 "페이지 나누기" 손열거 스코프가 `ChromeStageVariant`
+     * 의 `INSERT_` 접두 variant 전수와 항상 같은지를 기계로 확인한다 — 장래 `INSERT_` 계열
+     * variant 가 추가되고 이 맵이 갱신되지 않으면 이 단언이 RED 로 표면화된다.
+     */
+    @Test
+    fun insertScopeMatchesAllInsertVariants() {
+        val allInsertVariants = DesignPreviewChromeMockupGenerator.ChromeStageVariant.entries
+            .filter { it.name.startsWith("INSERT_") }
+            .toSet()
+        assertWithMessage("MOCKUP_ONLY_TEXTS_VARIANT_SCOPE 의 INSERT_ 스코프가 낡았다 — 신규 INSERT_ variant 가 등재되지 않았다")
+            .that(MOCKUP_ONLY_TEXTS_VARIANT_SCOPE.getValue("페이지 나누기"))
+            .isEqualTo(allInsertVariants)
     }
 
     @Test

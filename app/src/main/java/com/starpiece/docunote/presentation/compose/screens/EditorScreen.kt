@@ -483,11 +483,10 @@ fun EditorScreen(
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
 
     // ============================================================================
-    // 페이지 관리 파생 상태 (D1/D2) — INSERT 탭 병합·삭제 버튼 enabled + 삭제 확인
+    // 페이지 관리 파생 상태 (D1) — INSERT 탭 삭제 버튼 enabled + 삭제 확인
     //   다이얼로그 게이팅. EditorViewModel 이 SSoT — 본 화면은 collect + 표시 여부 분기만
     //   수행한다 (Document 구조 직접 접근 0).
     // ============================================================================
-    val canMergeWithPreviousPage by editorViewModel.canMergeWithPreviousPage.collectAsState()
     val canDeleteCurrentPage by editorViewModel.canDeleteCurrentPage.collectAsState()
     val isCurrentPageContentEmpty by editorViewModel.isCurrentPageContentEmpty.collectAsState()
 
@@ -1460,28 +1459,11 @@ fun EditorScreen(
                         }
                     },
 
-                    // 페이지 나누기
-                    onPageBreakInsertRequested = {
-                        editorViewModel.splitPageAtCursor()
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "splitPageAtCursor dispatched")
-                        }
-                    },
-
                     // 새 페이지 삽입 (D4=B) — 대상 해상 부담 없음, 항상 활성.
                     onPageInsertRequested = {
                         editorViewModel.insertNewPageAfterCurrentPage()
                         if (BuildConfig.DEBUG) {
                             Log.d("EditorScreen", "insertNewPageAfterCurrentPage dispatched")
-                        }
-                    },
-
-                    // 페이지 병합 (D2=A1 — 이전 페이지와 합치기). 대상 해상은 owner 정규화
-                    //   (findOwningPermanentPage 경유) — VM 헬퍼가 소유한다.
-                    onPageMergeRequested = {
-                        editorViewModel.mergeWithPreviousPage()
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "mergeWithPreviousPage dispatched")
                         }
                     },
 
@@ -1502,7 +1484,6 @@ fun EditorScreen(
                             showDeletePageConfirm = true
                         }
                     },
-                    canMergeWithPreviousPage = canMergeWithPreviousPage,
                     canDeleteCurrentPage = canDeleteCurrentPage,
 
                     currentPageSettings = displayedPageSettings,
@@ -1705,6 +1686,11 @@ private fun deriveFormattingViewState(
  *
  * `when` 이 sealed 계층 전 arm 을 열거하므로, 새 [ExecutionOutcome] 멤버가 추가되면 컴파일이
  * 여기서 멈춘다 — "무음으로 새는 실패 outcome" 이 구조적으로 성립하지 않는다.
+ *
+ * [ExecutionOutcome.SplitFailed]/[ExecutionOutcome.MergeFailed] arm 은 UI 진입점이 없어
+ * 사용자 조작으로는 도달하지 않는다 — exhaustive when 컴파일 강제로 sealed outcome 계약이
+ * 존치하는 동안 이 arm 도 함께 존치가 필연이다. 도달 불가는 문구 산출 로직의 결함이 아니라
+ * 진입점 부재의 귀결이며, 명령 계약을 직접 dispatch 하는 경로(테스트 등)로는 여전히 발화한다.
  *
  * @param outcome 최근 착지한 [ExecutionOutcome]. `null` 은 착지 이력 없음(초기 상태).
  * @return 사용자에게 보일 알림 문구. `null` 이면 알림 불필요 — 성공/무해 outcome 이거나
