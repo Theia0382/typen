@@ -31,9 +31,13 @@ data class PageTextSlice(
  * @property paraIndex owner PermanentPage 의 `flow.paragraphs` 안 0-based 절대 index
  * @property paragraphId 이 슬라이스가 가리키는 [com.starpiece.docunote.domain.document.model.Paragraph] 의 식별자
  * @property visibleLines [ParagraphLineLayout.lines] 안 표시 line 범위 (inclusive). line 이
- *                         하나도 없으면(`lines.isEmpty()`) [IntRange.EMPTY]
- * @property topYInContent [visibleLines] 의 첫 line 상단 Y (EMU, contentArea.top 기준,
- *                          이 문단의 `spaceBefore` 가산 후)
+ *                         하나도 없으면(`lines.isEmpty()`) [IntRange.EMPTY] — 빈 범위의 표현은
+ *                         이 값 하나로 고정된다 (역순 range 로 빈 범위를 표현하지 않는다 — 생산자
+ *                         [com.starpiece.docunote.domain.layout.LayoutEngineImpl.buildParagraphSliceEntries]
+ *                         가 보장)
+ * @property topYInContent [visibleLines] 의 첫 line 상단 Y (EMU, contentArea.top 기준, 이 문단의
+ *                          `spaceBefore` 가산 후). 단, `lines.isEmpty()` entry(위 [IntRange.EMPTY])
+ *                          는 `spaceBefore` 를 소비하지 않으므로 이 가산이 적용되지 않는다
  * @property partialHeight [visibleLines] 구간의 line height 합 (EMU) — `spaceBefore` /
  *                          `spaceAfter` 는 불포함
  */

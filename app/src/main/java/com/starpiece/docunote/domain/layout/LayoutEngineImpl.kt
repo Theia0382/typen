@@ -68,7 +68,8 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - [autoCreateForPermanentPage] — spec §4.2 의 알고리즘 (내부 helper, Reflow 가 재사용)
  *   - [autoDisposeForPermanentPage] — spec §5.2 의 알고리즘 (내부 helper, Reflow 가 재사용)
  *   - [computeFitRangeForViewport] — spec §4.2 의 viewport 한정 fit 검출 (단일 EphemeralPage
- *     viewport 에 들어가는 char range 산출, [computeFitRange] 와 분리된 helper)
+ *     viewport 에 들어가는 char range 산출, [computeFitRange] 가 시작 offset 0 특수형으로
+ *     위임하는 단일 fit 산식)
  *   - I-LE1 단조 증가 invariant 검증 (cascading 무한 루프 차단, spec §4.4)
  *
  * # 책임 D / J — Reflow / 흐름 격리
@@ -416,10 +417,13 @@ class LayoutEngineImpl(
      * - paragraph 일부 line 만 fit → 들어가는 마지막 line 의 `endCharOffset` 으로 분할 →
      *   `(i, endCharOffset)` 반환
      * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
+     * - `lines` 가 빈 문단은 spaceBefore·spaceAfter 만 예산에 가산하고 예산 초과와 무관하게
+     *   다음 paragraph 로 진행한다 (구 본문의 `(i, 0)` 반환과 다르다 — 위임의 자연 귀결로 수용된
+     *   divergence, 되돌리지 않는다)
      *
      * # spaceBefore / spaceAfter 처리
      *
-     * LayoutEngine Spec §3.3: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
+     * LayoutEngine Spec §3.4: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
      * spaceBefore 는 paragraph 진입 시 줄 단위 예산에서 즉시 차감되므로(부분 fit 라인 수 판정에
      * 반영), spaceAfter 는 paragraph 의 line 전부가 fit 했을 때만 다음 paragraph 진행 전에
      * 가산된다.
@@ -875,9 +879,9 @@ class LayoutEngineImpl(
     /**
      * LayoutEngine Spec §4.2 — viewport 한정 fit 검출.
      *
-     * [computeFitRange] 가 PermanentPage 전체 paragraphs 에 대해 fit 영역을 검출하는 반면,
-     * 본 helper 는 **시작점 `(startPara, startChar)` 부터** 단일 EphemeralPage viewport
-     * (height = `contentArea.height`) 안에 들어가는 char range 를 검출하여
+     * 두 진입점(전체 fit — [computeFitRange] · viewport fit — 본 helper)이 공유하는 단일 fit
+     * 산식이다. 본 helper 는 **시작점 `(startPara, startChar)` 부터** 단일 EphemeralPage
+     * viewport (height = `contentArea.height`) 안에 들어가는 char range 를 검출하여
      * `(endPara, endChar)` 를 반환한다. 종료 상한 `(endPara, endChar)` 도 인자로 전달되어
      * (`(remainingEndPara, remainingEndChar)` = `(paragraphs.size, 0)`) 그 이상으로는 진행
      * 안 함.
@@ -889,6 +893,9 @@ class LayoutEngineImpl(
      * 2. for paraIndex in startPara..endPara:
      *      if paraIndex == endPara && endChar == 0 → break (상한 도달)
      *      lineLayout = getOrComputeLineLayout(paragraphs[paraIndex], contentArea.width)
+     *      accumulatedHeight += fmt.spaceBefore  // paragraph 진입 시 즉시 소비
+     *      if lineLayout.lines.isEmpty():
+     *          → accumulatedHeight += fmt.spaceAfter; 다음 paragraph 로 무조건 전진
      *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 가 속한 line 부터
      *      startLineIdx = if paraIndex == startPara
      *          → lineLayout.findLineIndexForOffset(startChar) (startChar > 0 일 때) 또는 0
@@ -898,7 +905,8 @@ class LayoutEngineImpl(
      *              → return (paraIndex, lineLayout.lines[lineIdx-1 또는 startLineIdx-1].endCharOffset)
      *              (들어가는 마지막 line 의 endCharOffset, 또는 한 줄도 못 들어갔으면 startChar 그대로)
      *          accumulatedHeight += line.lineHeight
-     *      // paragraph 통째 fit (또는 paragraph 안 startChar 이후 모든 line fit) → 다음 paragraph
+     *      // paragraph 통째 fit → spaceAfter 가산 후 다음 paragraph (paragraph 안 startChar 이후
+     *      // 모든 line fit 도 이 분기)
      * 3. 모든 paragraph 가 endPara 까지 fit → return (endPara, endChar) (상한 도달)
      * ```
      *
@@ -910,8 +918,11 @@ class LayoutEngineImpl(
      *
      * # ParagraphFormat.spaceBefore / spaceAfter
      *
-     * spec §3.4: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
-     * ParagraphFormat.spaceBefore / spaceAfter 필드를 실제 참조하여 paraHeightTotal 산출.
+     * spec §3.4: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`. 실 거동은 이 합산을
+     * 한 번에 산출하지 않고 진행 중 분할 소비한다 — spaceBefore 는 paragraph 진입 즉시 예산에
+     * 가산, spaceAfter 는 paragraph 의 line 전부가 fit(whole fit)했을 때만 가산. 빈 lines
+     * 문단은 spaceBefore + spaceAfter 만 가산하고 예산 초과 여부와 무관하게 다음 paragraph 로
+     * 전진한다.
      *
      * @param paragraphs 부모 PermanentPage 의 `flow.paragraphs`
      * @param startPara viewport 시작 paragraph index (inclusive)
@@ -3595,8 +3606,8 @@ class LayoutEngineImpl(
      * 6. TextHitResult 반환. 어떤 entry 에도 hit 없음 → 마지막 entry 로 Y 를 clamp 해
      *    hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조). entries 가 비어 클램프
      *    대상 자체가 없으면 null — contentArea 높이가 첫 line 높이보다 작아
-     *    [computeFitRange] 가 `(0, 0)` 을 반환한 경우(availableHeight <= 0 또는 첫 line 미fit)
-     *    가 이에 해당한다. I-P2 는 contentArea 높이 > 0 만 보장하고 "첫 line 높이 이상"은
+     *    [computeFitRange] 가 첫 line 조차 예산을 넘겨 `(startPara, startChar)` = `(0, 0)` 을
+     *    반환한 경우가 이에 해당한다. I-P2 는 contentArea 높이 > 0 만 보장하고 "첫 line 높이 이상"은
      *    보장하지 않으므로(마진 mm 직접 편집 + 대형 폰트 조합) 도달 가능한 경로다.
      * ```
      *
@@ -3612,7 +3623,7 @@ class LayoutEngineImpl(
      * 않는다. margin 안 hit(contentArea 밖)은 bounds 검사(2단계)에서 이미 null 로
      * 걸러지므로 이 clamp 의 영향을 받지 않는다(margin 무반응 정책 불변).
      *
-     * # 표시 슬라이스 소비 (spec §13.1 — 단일 생산자)
+     * # 표시 슬라이스 소비 (spec §13.5 — 단일 생산자)
      *
      * PermanentPage / EphemeralPage 의 분기 산출(fit 경계 vs `flowRange`)은
      * [computePageTextSlice] 가 전담한다 — 본 메서드는 그 결과 [PageTextSlice.entries] 를
@@ -3644,11 +3655,13 @@ class LayoutEngineImpl(
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
      * @param pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)` 기준)
      * @return hit 한 텍스트 위치의 [TextHitResult]. contentArea 밖(margin 등) / Page 미발견 /
-     *         EphemeralPage orphan 케이스는 null. contentArea 안이지만 어떤 entry 에도
-     *         hit 하지 못한 경우는 마지막 entry 로 clamp 되어 non-null 반환("라인 아래
-     *         clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가 없는 경우(contentArea 높이가
-     *         첫 line 높이보다 작아 [computeFitRange] 가 `(0, 0)` 을 반환한 경우)만 예외적으로
-     *         null.
+     *         EphemeralPage orphan / `slice.ownerPermanentPageId` 가 `document.pages` 에서
+     *         [PermanentPage] 로 해석되지 않는 경우(프로그래밍 오류 — 유효 Document 에서 도달
+     *         불가, 위 H 계열 nullable query 의 null 완화 정책을 그대로 따른다) 케이스는 null.
+     *         contentArea 안이지만 어떤 entry 에도 hit 하지 못한 경우는 마지막 entry 로 clamp
+     *         되어 non-null 반환("라인 아래 clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가
+     *         없는 경우(contentArea 높이가 첫 line 높이보다 작아 [computeFitRange] 가 첫 line
+     *         조차 예산을 넘겨 `(0, 0)` 을 반환한 경우)만 예외적으로 null.
      */
     override fun hitTestText(
         document: Document,
@@ -3700,10 +3713,13 @@ class LayoutEngineImpl(
         // hit 을 성립시킨다(UDQ-1=B, contentArea 전역 적용 — KDoc "라인 아래 clamp").
         // X 는 그대로(xInContent) 두고 Y 만 그 entry 의 viewport 부분 마지막 지점으로
         // clamp — 일반 워드프로세서 관례(문서 하단 클릭 = 마지막 줄 끝 커서).
-        val lastEntry = slice.entries.lastOrNull()
-            // entries 자체가 비어 clamp 대상 line 이 존재하지 않는 경우. computeFitRange 가
-            // (0, 0) 을 반환하면(availableHeight <= 0 / 첫 line 미fit) 이 경로에 도달한다 —
-            // I-P2 는 contentArea 높이 > 0 만 보장하므로 원리적 불가가 아니다.
+        // visibleLines 가 비어 있는 entry(빈 paragraph — line 0 placeholder) 는 clamp 대상에서
+        // 제외한다 — .first/.last 가 lines 를 갖지 않는 entry 에 대해 정의되지 않는다.
+        val lastEntry = slice.entries.lastOrNull { it.visibleLines.isNotEmpty() }
+            // entries 자체가 비었거나 모든 entry 가 빈 paragraph 라 clamp 대상 line 이 존재하지
+            // 않는 경우. computeFitRange 가 첫 line 조차 예산을 넘겨 (startPara, startChar) =
+            // (0, 0) 을 반환하면 이 경로에 도달한다 — I-P2 는 contentArea 높이 > 0 만
+            // 보장하므로 원리적 불가가 아니다.
             ?: return null
         val lastParagraph = ownerParagraphs[lastEntry.paraIndex]
         val lastLineLayout = getOrComputeLineLayout(lastParagraph, contentWidthEmu)
@@ -3719,7 +3735,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * LayoutEngine Spec §13.1(computePageTextSlice) — 페이지 표시 슬라이스 산출.
+     * LayoutEngine Spec §13.1 선언 / §13.5 계약 (computePageTextSlice) — 페이지 표시 슬라이스 산출.
      *
      * # 책임
      *
@@ -3730,10 +3746,19 @@ class LayoutEngineImpl(
      *
      * # [hitTestText] 산식과의 동등성
      *
-     * 유효 Document(I-EP4 성립) 하에서 [buildParagraphSliceEntries] 는 [hitTestText] 의
-     * 문단 loop 산식(spaceBefore 진입 가산 / lineRangeStart·End 규약 / partialHeight+spaceAfter
-     * advance)과 동등하다. `lastPara` 를 `paragraphs.lastIndex` 로 clamp 하는 한 줄이 두 산식의
-     * 마지막 문단 판정을 일치시킨다.
+     * 유효 Document(I-EP4 성립) + 구간 안 모든 문단이 line ≥ 1(빈 문단 없음) 인 경우,
+     * [buildParagraphSliceEntries] 는 [hitTestText] 의 문단 loop 산식(spaceBefore 진입 가산 /
+     * lineRangeStart·End 규약 / partialHeight+spaceAfter advance)과 동등하다. `lastPara` 를
+     * `paragraphs.lastIndex` 로 clamp 하는 한 줄이 두 산식의 마지막 문단 판정을 일치시킨다.
+     * 빈 문단(line 0)은 이 동등성 밖이다 — 아래 "경계 케이스"가 규정하는 대로 spacing 을
+     * 소비하지 않는 것이 슬라이스 계약의 의도다.
+     *
+     * # I-EP4 위반 입력의 처분
+     *
+     * `flowRange`(`startParaIndex > endParaIndex`)가 I-EP4 를 위반하는 입력은
+     * [buildParagraphSliceEntries] 의 순회 범위가 비어 entries 빈 list 로 수렴하며 예외를
+     * 던지지 않는다 — 불변식 검증 자체는 `DocumentValidator` 소관이고, 본 메서드는 위 H 계열
+     * nullable query 의 null 완화 정책과 같은 결을 따른다.
      *
      * @return [PageTextSlice], 또는 null (Page 미발견 / EphemeralPage orphan)
      */
@@ -3751,7 +3776,7 @@ class LayoutEngineImpl(
         val endCharInPara: Int
         when (page) {
             is PermanentPage -> {
-                // Tier 3 cache hit 보장 (miss 시 즉시 산출 + store — R7-b 유발 계약).
+                // Tier 3 cache hit 보장 (cache miss 시 전 페이지 fit 을 동기 재산출 + store 한다 — 성능 계약, §12.3).
                 val metric = ensurePageBoundaryMetric(page)
                 owner = page
                 startParaIndex = 0
@@ -3800,6 +3825,8 @@ class LayoutEngineImpl(
      * - `lineLayout.lines.isEmpty()`: `visibleLines = `[IntRange.EMPTY]`, partialHeight = 0` —
      *   spaceBefore/spaceAfter 도 가산하지 않고 다음 문단으로 진행 (0 높이 placeholder).
      * - `startParaIndex..lastPara` 가 빈 range (빈 fit / 빈 flow): entries 빈 list.
+     * - `lineEnd` 는 `lineStart` 로 하한 clamp — `findLineIndexForOffset` 퇴화 입력으로 인한
+     *   역순 range 를 배제해, 빈 범위 표현은 [IntRange.EMPTY] 하나로 고정한다.
      *
      * @param paragraphs owner PermanentPage 의 `flow.paragraphs` 전체
      * @param startParaIndex 구간 시작 문단 index (inclusive)
@@ -3841,11 +3868,13 @@ class LayoutEngineImpl(
             } else {
                 0
             }
-            val lineEnd = if (i == lastPara && endCharInPara > 0) {
-                lineLayout.findLineIndexForOffset((endCharInPara - 1).coerceAtLeast(0))
-            } else {
-                lineLayout.lines.lastIndex
-            }
+            val lineEnd = (
+                if (i == lastPara && endCharInPara > 0) {
+                    lineLayout.findLineIndexForOffset((endCharInPara - 1).coerceAtLeast(0))
+                } else {
+                    lineLayout.lines.lastIndex
+                }
+                ).coerceAtLeast(lineStart) // 빈 범위 표현은 IntRange.EMPTY 하나로 고정 — 역순 range 배제
             val partial = computeParagraphPartialHeight(
                 lineLayout = lineLayout,
                 lineRangeStart = lineStart,
@@ -3971,8 +4000,8 @@ class LayoutEngineImpl(
      * @param xInContent contentArea-local X 좌표 (EMU)
      * @param yInParagraph paragraph-local Y 좌표 (EMU, paragraph 시작 기준)
      * @param paragraph hit 한 paragraph (TextHitResult.paragraphId 산출용)
-     * @param paragraphIndex hit 한 paragraph 가 PermanentPage.flow.paragraphs 안 0-based index
-     *                       (EphemeralPage 의 경우 paraIndexBase + sliceIndex)
+     * @param paragraphIndex hit 한 paragraph 가 owner PermanentPage.flow.paragraphs 안 0-based
+     *                       index ([ParagraphSliceEntry.paraIndex] 그대로)
      * @param lineRangeStart viewport 안 line index 범위 시작 (inclusive)
      * @param lineRangeEnd viewport 안 line index 범위 끝 (inclusive)
      * @return hit 한 (line, segment, charOffset) 5-tuple 의 [TextHitResult]
@@ -3987,10 +4016,11 @@ class LayoutEngineImpl(
         lineRangeEnd: Int
     ): TextHitResult {
         // === Step 1: line index 결정 (viewport 안 line 범위에서 yInParagraph 검색) ===
-        // yInParagraph 는 viewport 안 paragraph 부분의 Y (paragraph 의 lineRangeStart line 시작점
-        // 을 0 으로 보는 좌표). 호출자 [hitTestText] 가 [computeParagraphPartialHeight] 로 viewport
-        // 안 부분 height 만 누적했으므로, 본 helper 는 viewport 의 첫 line ([lineRangeStart]) 부터
-        // 0 누적으로 시작 — paragraph 절대 시작점 기준이 아닌 viewport 부분 표시 기준.
+        // yInParagraph 는 슬라이스 entry 기준(entry.topYInContent 를 0 으로 보는) 좌표다.
+        // 누적 주체는 [buildParagraphSliceEntries] 다 — 그 helper 가 viewport 안 부분 height
+        // 만 [computeParagraphPartialHeight] 로 누적해 entry 에 실으므로, 본 helper 는
+        // viewport 의 첫 line ([lineRangeStart]) 부터 0 누적으로 시작 — paragraph 절대
+        // 시작점 기준이 아닌 viewport 부분 표시 기준.
         var hitLineIndex = lineRangeEnd  // default — viewport 마지막 line (fallthrough)
         var accumulatedLineY = 0L
         for (lineIdxCandidate in lineRangeStart..lineRangeEnd) {
@@ -4077,9 +4107,9 @@ class LayoutEngineImpl(
      *
      * # 책임
      *
-     * paragraph 가 EphemeralPage 의 viewport 안 부분 표시 (첫 paragraph 의
-     * `startCharInFirstPara > 0` 또는 마지막 paragraph 의 `endCharInLastPara > 0`) 시, line
-     * 단위로 viewport 가 잘리는 영역의 height 를 정확히 산출한다. paragraph 통째 표시인 경우
+     * paragraph 가 EphemeralPage 의 viewport 안 부분 표시 (호출자 [buildParagraphSliceEntries]
+     * 기준 첫 paragraph 의 `startCharInPara > 0` 또는 마지막 paragraph 의 `endCharInPara > 0`)
+     * 시, line 단위로 viewport 가 잘리는 영역의 height 를 정확히 산출한다. paragraph 통째 표시인 경우
      * (lineRangeStart = 0, lineRangeEnd = lines.lastIndex) 결과는 [ParagraphLineLayout.totalHeight]
      * 와 동일.
      *
@@ -4426,6 +4456,11 @@ class LayoutEngineImpl(
 
         // Step 3 — displayPage 별 RectEMU list 누적
         val fragmentsByPageId = LinkedHashMap<PageId, MutableList<RectEMU>>()
+        // displayPage 당 슬라이스 재구성을 1회로 묶는 호출 스코프 로컬 캐시 (엔진 Tier 캐시 신설
+        // 아님 — 위 "캐시 활용" 절의 "신규 캐시 0" 은 엔진 캐시 계열을 뜻한다). paraIndex ×
+        // displayPage 이중 루프에서 같은 displayPage 의 슬라이스를 문단 수만큼 반복 재구성하면
+        // buildParagraphSliceEntries 의 O(구간 길이) 순회가 선택 문단 수만큼 곱해져 O(n²) 이 된다.
+        val sliceByPage = HashMap<PageId, PageTextSlice?>()
         for (paraIndex in startParaIndex..endParaIndex) {
             val paragraph = parentPermanentPage.flow.paragraphs[paraIndex]
             val paragraphTextLength = paragraph.runs.sumOf { it.text.length }
@@ -4464,7 +4499,9 @@ class LayoutEngineImpl(
                 // entry lookup (ADR-0036 단일 생산자). entry 부재(= 이 displayPage 에 이 paragraph 가
                 // 표시되지 않음)는 selection 이 displayPage 를 순회하며 묻는 정상 입력이므로 skip
                 // (caret 의 fail-loud 처분과 다르다 — §3.4).
-                val slice = computePageTextSlice(document, displayPage.id) ?: continue
+                val slice = sliceByPage.getOrPut(displayPage.id) {
+                    computePageTextSlice(document, displayPage.id)
+                } ?: continue
                 val entry = slice.entries.firstOrNull { it.paraIndex == paraIndex } ?: continue
                 val viewportStartLine = entry.visibleLines.first
                 val viewportEndLine = entry.visibleLines.last

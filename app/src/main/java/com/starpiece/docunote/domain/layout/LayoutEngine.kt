@@ -38,7 +38,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * | E | 격상 (Promotion — §7) | 시그니처 + default body |
  * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
  * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
- * | H | cursor / selection / Hit Test query (§10 / §11) | 시그니처 + default body |
+ * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 query (§10 / §11 / §13.5) | 시그니처 + default body |
  * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
  * | K | 3-tier 캐시 (§12) | 구현 |
  *
@@ -179,11 +179,11 @@ interface LayoutEngine {
 
     // ==================== 후속 기여 영역 (책임 E/F/G/H — default body) ====================
     //
-    // 본 영역의 8 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
+    // 본 영역의 9 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
     // 본문 override 를 보유합니다. default body 의 정책:
     //
     // 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override
-    //    본문으로 진입합니다 (8 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
+    //    본문으로 진입합니다 (9 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
     //    본 default body 는 다음 시나리오에서만 진입 가능:
     //    - test stub 이 LayoutEngine 을 직접 구현하면서 의도적으로 일부 메서드를 override 하지
     //      않은 경우 (e.g. EditorEngineFixtures.kt 의 [internal class StubLayoutEngine])
@@ -191,7 +191,9 @@ interface LayoutEngine {
     //
     // 2. **fallback policy** (null-or-error 정책):
     //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
-    //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null — `hitTestText` production
+    //      `hitTestText` / `hitTestOverlay` / `computePageTextSlice` (빈 영역 hit = null —
+    //      `computePageTextSlice` 의 null 은 Page 미발견 / EphemeralPage orphan 에 한정된다.
+    //      `hitTestText` production
     //      override 는 정상 경로에서 contentArea 안이면 라인 아래 clamp 로 non-null 을
     //      반환하므로, 그 override 의 null 은 contentArea 밖(margin) / Page 미발견 /
     //      EphemeralPage orphan / 빈 슬라이스(contentArea 높이 < 첫 line 높이)에 한정된다.
