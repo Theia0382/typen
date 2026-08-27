@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
@@ -37,16 +38,33 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
+ * LAYOUT 탭 표시·재-seed 판정용 파생값 — 커서 소유 PermanentPage 의 정체와 설정의 원자 쌍.
+ *
+ * ownerPageId 와 pageSettings 를 한 값으로 묶는 이유: 별도 StateFlow 2개로 나누면 독립
+ * 방출 사이에 "신 owner + 구 settings" 짝이 1회 노출될 수 있고, 그 짝으로 여백 프리셋
+ * 재-seed 가 발화하면 구 페이지 여백으로 오시드된다. 원자 쌍이 이를 구조 배제한다.
+ *
+ * @property ownerPageId 커서 소유 PermanentPage 의 id. 해상 실패(전이 창 — 신 document 와
+ *   구 cursor 의 1회 조합 등) 시 null — 소비자는 null 을 "판정 보류" 로 다룬다.
+ * @property pageSettings 소유 페이지의 설정. 해상 실패 시 [PageSettings.DEFAULT] 폴백.
+ */
+data class CurrentPageSettings(
+ val ownerPageId: PageId?,
+ val pageSettings: PageSettings
+)
+
+/**
  * Editor 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
  *
- * # 책임 (Editor v0.3 spec §11.2 정합)
+ * # 책임 ([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.2 정합)
  *
  * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
  * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
- * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. Compose Canvas 는 본 [StateFlow] 를
- * `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition
- * 됩니다.
+ * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종 위에서 [combine] 으로
+ * 산출되는 파생 [StateFlow] 4종은 별도입니다 (아래 "12 StateFlow" 절). Compose Canvas 는 본
+ * [StateFlow] 를 `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동
+ * recomposition 됩니다.
  *
  * # 단일 ViewModel
  *
@@ -55,7 +73,11 @@ import kotlinx.coroutines.launch
  * 일원화한다. 외부 문서 install 진입점은 [installDocument] (멱등 가드) 이며
  * [setDocument] 는 그 위임 대상이다.
  *
- * # 8 [StateFlow]
+ * # 12 [StateFlow]
+ *
+ * base 8종([document]~[canRedo]) 은 [EditorResult] 반영·UndoStack sampling 대상이고, 파생
+ * 4종([canMergeWithPreviousPage]~[currentPageSettings]) 은 그 위에서 [combine] 으로 산출되는
+ * 읽기 전용 판정·표시값이다.
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
  * 2. [cursor] — 현재 [Cursor] (PageId / paragraphId / charOffset 3-tuple)
@@ -65,10 +87,16 @@ import kotlinx.coroutines.launch
  * 6. [pendingFormat] — collapsed-selection 서식 토글의 transient state ([TextFormatPatch])
  * 7. [canUndo] — Undo 가능 여부 ([EditorEngine] UndoStack 가용 상태 sampling, UI 버튼 source)
  * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
+ * 9. [canMergeWithPreviousPage] — [document] / [cursor] 파생, 페이지 병합 버튼 enabled
+ * 10. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
+ * 11. [isCurrentPageContentEmpty] — [document] / [cursor] 파생, 삭제 확인 다이얼로그 게이팅
+ * 12. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
+ *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
  *
- * Editor v0.3 spec §11.3: [Document] 인스턴스가 변경되었을 때만 [documentVersion] 이 증가합니다
+ * [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.3: [Document] 인스턴스가
+ * 변경되었을 때만 [documentVersion] 이 증가합니다
  * (cursor / selection 만 변경된 [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] 에서는
  * 불변). Compose 의 `collectAsState()` 는 [Document] 인스턴스의 referential equality 변경을 감지
  * 하지 못하는 경우가 있으므로, 별도 [Long] counter 를 두어 recomposition 을 강제 트리거합니다.
@@ -450,6 +478,98 @@ class EditorViewModel(
  SharingStarted.Eagerly,
  computeIsCurrentPageContentEmpty(initialDocument, initialCursor)
  )
+
+ // ========================================
+ // LAYOUT 탭 페이지 설정 파생 상태 — 커서 소유 PermanentPage 대상 표시·적용 (D1~D5)
+ // ========================================
+
+ /**
+ * 커서 소유 [PermanentPage] 해상 — 입력은 [Cursor.paragraphId] 뿐이다 (`cursor.pageId` 는
+ * 조회 키로 쓰지 않는다, ADR-0031).
+ *
+ * [findOwningPermanentPage] 로의 1-hop 위임 — owner 해상 알고리즘 자체는 도메인 SSoT.
+ */
+ private fun resolveOwnerPermanentPage(doc: Document, cur: Cursor): PermanentPage? =
+ doc.findOwningPermanentPage(cur.paragraphId)?.first
+
+ /**
+ * [currentPageSettings] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다
+ * (중복 없는 단일 SSoT).
+ *
+ * owner 해상 실패(전이 창) 시 `(null, PageSettings.DEFAULT)` — 순수 compute 관례를
+ * 유지하기 위해 상태 보유·첫 페이지 폴백 어느 쪽도 쓰지 않는다. 전이 창은 [applyResult]
+ * 의 document/cursor 연속 대입 직후 재계산이 정정하므로 노출은 최대 1 프레임이다.
+ */
+ private fun computeCurrentPageSettings(doc: Document, cur: Cursor): CurrentPageSettings {
+ val owner = resolveOwnerPermanentPage(doc, cur)
+ return CurrentPageSettings(owner?.id, owner?.pageSettings ?: PageSettings.DEFAULT)
+ }
+
+ /**
+ * LAYOUT 탭 표시·조립 base·여백 프리셋 재-seed 트리거의 단일 source — 커서 소유
+ * [PermanentPage] (owner, [EphemeralPage] 밴드 커서는 부모) 의 정체와 [PageSettings]
+ * 원자 쌍.
+ *
+ * 표시·무변동 guard·조립 base 대조·대상 dispatch 가 전부 이 값(또는
+ * [applyPageSettingsToCurrentPage] 안의 동일 정의 재해상)에서 나오므로, LAYOUT 탭이
+ * "커서 페이지가 아닌 다른 페이지" 를 표시·변경하는 경로가 구조적으로 없다.
+ *
+ * @see applyPageSettingsToCurrentPage
+ */
+ val currentPageSettings: StateFlow<CurrentPageSettings> =
+ combine(document, cursor, ::computeCurrentPageSettings)
+ .stateIn(
+ viewModelScope,
+ SharingStarted.Eagerly,
+ computeCurrentPageSettings(initialDocument, initialCursor)
+ )
+
+ /**
+ * LAYOUT 탭 페이지 설정 적용 헬퍼 — 커서 소유 [PermanentPage] 대상 해상 + guard + dispatch.
+ *
+ * # 대상 해상 (VM 소유)
+ *
+ * [document] / [cursor] 의 `.value` 동기 스냅숏에서 owner 를 해상한다. 파생 flow 의
+ * `.value` 를 읽지 않는다 — 해상·guard·dispatch 인자가 한 스냅숏에서 원자 결정돼야 하고,
+ * [combine] 재방출 지연이 끼면 기준이 갈릴 수 있다.
+ *
+ * # 3중 guard (순서 고정)
+ *
+ * 1. owner 해상 실패 → `warning` 채록 + no-op. 무음 drop 금지.
+ * 2. [basePageSettings] != owner 의 현재 [PageSettings] → `warning` 채록 + no-op. 호출자가
+ *    새 설정을 조립할 때 쓴 base 가 대상 페이지의 현재 설정과 다르면 조립 전제가 stale
+ *    하다 — dispatch 하면 사용자가 건드리지 않은 축이 구 값으로 덮어써진다. 직후
+ *    recomposition 이 표시를 정정하므로 재조작은 곧바로 성공한다.
+ * 3. [newPageSettings] == owner 의 현재 [PageSettings] → `debug` 채록 + no-op. 엔진은
+ *    무변동 dispatch 도 `Success` + 독립 Undo 엔트리 + dirty 를 만들므로 dispatch 전
+ *    차단이 필수다.
+ *
+ * @param basePageSettings 호출자가 새 설정을 조립할 때 base 로 쓴 표시 설정 — 반드시
+ *   ToolbarPanel 에 전달한 것과 같은 컴포지션의 값이어야 한다 (호출부 결선 주석 참조).
+ * @param newPageSettings 적용할 새 설정.
+ * @see currentPageSettings
+ */
+ fun applyPageSettingsToCurrentPage(basePageSettings: PageSettings, newPageSettings: PageSettings) {
+ val doc = document.value
+ val owner = resolveOwnerPermanentPage(doc, cursor.value)
+ if (owner == null) {
+ logger.warning(TAG, "applyPageSettingsToCurrentPage skipped: owner unresolved")
+ return
+ }
+ if (basePageSettings != owner.pageSettings) {
+ logger.warning(
+ TAG,
+ "applyPageSettingsToCurrentPage dropped: stale base (pageId=${owner.id.raw})"
+ )
+ return
+ }
+ if (newPageSettings == owner.pageSettings) {
+ logger.debug(TAG, "ApplyPageSettings skipped: unchanged (pageId=${owner.id.raw})")
+ return
+ }
+ dispatch(EditorCommand.ApplyPageSettings(pageId = owner.id, pageSettings = newPageSettings))
+ logger.debug(TAG, "ApplyPageSettings dispatched (pageId=${owner.id.raw})")
+ }
 
  // ========================================
  // Composing 감지 — IME composing group 연동

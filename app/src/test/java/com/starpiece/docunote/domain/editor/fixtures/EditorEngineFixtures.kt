@@ -1209,14 +1209,14 @@ internal class StubLayoutEngine : LayoutEngine {
 
 /**
  * [Logger] 채록 fake — 단위 테스트가 관측 부작용(예: [EditorEngineImpl] 의 AddOverlay 폴백
- * 사다리 발동 시 `logger.warning` 호출)을 검증할 때 사용하는 저장소 전역 단일 위치.
+ * 사다리 발동 시 `logger.warning` 호출, `EditorViewModel` 의 페이지 설정 적용 헬퍼의
+ * `logger.debug` 무변동 채록)을 검증할 때 사용하는 저장소 전역 단일 위치.
  *
  * # 책임 범위
  *
- * `warning` 호출만 채록한다 — 본 fixture 도입 시점(D3=A)의 유일 소비 경로가 `logger.warning`
- * 이고, 다른 레벨(`verbose`/`debug`/`info`/`error`)은 소비자가 없어 no-op 으로 둔다(YAGNI).
- * 새 소비자가 다른 레벨을 관측해야 하면 그 레벨의 채록을 여기 추가한다 — 파일별 중복 fake
- * 신설 금지.
+ * `warning` / `debug` 호출만 채록한다 — 소비 경로가 이 둘뿐이고, 다른 레벨(`verbose`/`info`/
+ * `error`)은 소비자가 없어 no-op 으로 둔다(YAGNI). 새 소비자가 다른 레벨을 관측해야 하면 그
+ * 레벨의 채록을 여기 추가한다 — 파일별 중복 fake 신설 금지.
  */
 internal class RecordingLogger : Logger {
 
@@ -1226,13 +1226,25 @@ internal class RecordingLogger : Logger {
     data class WarningCall(val tag: String, val message: String)
 
     /**
+     * `debug` 호출 1건 — 단위 테스트가 tag / message 를 검증할 때 사용.
+     */
+    data class DebugCall(val tag: String, val message: String)
+
+    /**
      * `warning` 호출 기록 — 단위 테스트가 verify 시 사용.
      */
     val warnings: MutableList<WarningCall> = mutableListOf()
 
+    /**
+     * `debug` 호출 기록 — 단위 테스트가 verify 시 사용.
+     */
+    val debugs: MutableList<DebugCall> = mutableListOf()
+
     override fun verbose(tag: String, message: String) {}
 
-    override fun debug(tag: String, message: String) {}
+    override fun debug(tag: String, message: String) {
+        debugs += DebugCall(tag, message)
+    }
 
     override fun info(tag: String, message: String) {}
 
