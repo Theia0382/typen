@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -236,6 +237,47 @@ class EditorViewModelCurrentPageSettingsTest {
         vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
 
         assertEquals(CurrentPageSettings(owner.id, owner.pageSettings), vm.currentPageSettings.value)
+    }
+
+    /**
+     * T4 추가 케이스 — owner PermanentPage 가 `pages[0]` 이 아닌 국면의 Ephemeral 밴드 커서.
+     * 위 두 T4 Ephemeral 테스트는 owner 가 우연히 `pages[0]` 이라, Ephemeral 정규화(owner 조회)와
+     * 첫 페이지 폴백(`pages.first()`/`pages[0]`)이 같은 값을 반환해 구조적으로 구별되지 않는다.
+     * 이 케이스는 owner 를 `pages[1]` 로 둬 그 축을 분리한다.
+     */
+    @Test
+    fun `T4 다중 PermanentPage 안 Ephemeral 밴드 커서 — owner 는 pages 0 이 아닌 소속 PermanentPage`() = runTest {
+        val page1 = buildPermanentPage("P1")
+        val ephemeralId = PageId.generate()
+        val page2 = buildPermanentPage(
+            "fit",
+            "band",
+            pageSettings = a5Settings(),
+            ephemeralPageIds = listOf(ephemeralId)
+        )
+        val bandParagraphId = page2.flow.paragraphs[1].id
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralId,
+            pageSettings = a5Settings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+        )
+        val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2, ephemeralPage), metadata = null)
+        val cursorInBand = Cursor(pageId = ephemeralId, paragraphId = bandParagraphId, charOffset = 0)
+        val vm = newViewModel(doc)
+        vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
+
+        val state = vm.currentPageSettings.value
+        assertEquals(
+            "owner 는 page2(pages[1]) — Ephemeral 정규화가 소속 PermanentPage 를 정확히 가리킨다",
+            CurrentPageSettings(page2.id, page2.pageSettings),
+            state
+        )
+        assertNotEquals(
+            "page1(pages[0])의 설정과 달라야 한다 — 첫 페이지 폴백이었다면 이 값과 같아진다",
+            CurrentPageSettings(page1.id, page1.pageSettings),
+            state
+        )
     }
 
     // ========================================

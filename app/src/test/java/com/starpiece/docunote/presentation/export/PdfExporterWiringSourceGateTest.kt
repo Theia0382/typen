@@ -41,12 +41,35 @@ class PdfExporterWiringSourceGateTest {
      * 같은 블록에 있다 — 둘 사이 중첩(호출 인자로 직접 전달)까지는 요구하지 않는다. 순수
      * fun 을 destructure 해 named val 로 넘기는 형태도, 매 호출마다 재계산하는 형태도 둘 다
      * "결선됨" 이며 이 둘을 가르는 것은 구현 취향이지 결함 여부가 아니다.
+     *
+     * 블록 추출은 `PageSettingsWiringSourceGateTest` 의 G-I 와 동일한 종결자 기반 관용구다 —
+     * 고정 문자 수 창(과거 `{0,600}?`)이 아니라 실제 종결 지점(20칸 들여쓰기 `},`)까지 인덱스로
+     * 잘라낸다. 콜백 본문이 길어져도 근거 없이 잘리거나 매치 자체가 실패하지 않는다.
      */
     @Test
     fun pageInfoBuilderIsWiredToPdfPageSizePt() {
-        val block = Regex("""onPageBegin\s*=\s*\{\s*page\s*,[\s\S]{0,600}?\n {20}\},""")
-            .find(pdfExporterImplSource)
-            ?.groupValues?.get(0)
+        val marker = Regex("""onPageBegin\s*=\s*\{\s*page\s*,""").find(pdfExporterImplSource)
+        assertWithMessage(
+            "PdfExporterImpl 소스에서 onPageBegin = { page, 형태의 결선 시작점을 찾지 못했다 —" +
+                " Page 파라미터가 여전히 `_` 로 폐기되고 있거나 콜백 형태가 이탈했다"
+        ).that(marker).isNotNull()
+
+        val startIdx = marker?.range?.first ?: -1
+        val blockEnd = if (startIdx >= 0) {
+            pdfExporterImplSource.indexOf("\n                    },", startIdx)
+        } else {
+            -1
+        }
+        assertWithMessage(
+            "onPageBegin = { page, ... }, 콜백 블록의 종결 지점(20칸 들여쓰기 닫는 중괄호+콤마)을" +
+                " 찾지 못했다 — 블록 형태가 이탈했다"
+        ).that(blockEnd).isAtLeast(0)
+
+        val block = if (startIdx < 0 || blockEnd < 0) {
+            null
+        } else {
+            pdfExporterImplSource.substring(startIdx, blockEnd)
+        }
         assertWithMessage(
             "PdfExporterImpl 소스에서 onPageBegin = { page, ... }, 콜백 블록 전체를 찾지 못했다" +
                 " — 형태(들여쓰기 20칸 닫힘)가 이탈했다"

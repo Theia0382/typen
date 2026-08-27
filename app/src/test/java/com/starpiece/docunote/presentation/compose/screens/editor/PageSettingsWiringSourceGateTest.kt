@@ -37,16 +37,56 @@ class PageSettingsWiringSourceGateTest {
             ?.get(1)
 
     /**
-     * "seed 블록" — `selectedMarginPreset` 초기화 람다 + 그 값을 산출하던
-     * `firstPermanentPageSettings()` 사설 헬퍼(P1 로 삭제 대상)의 정의부. 둘 다 seed 산출
-     * 경로에 속하므로 함께 스캔한다. 두 조각을 개별 좁은 범위로 각각 추출해 이어 붙인다 — 파일
-     * 전체(seed 지점~EOF)로 넓히면 그 사이에 위치한 [toolbarPanelCallBlock] 과 겹쳐 같은 매치가
-     * 중복 집계된다.
+     * 초기화 람다 텍스트 안에서 `identifier(` 형태로 호출되는 식별자 이름을 전부 추출한다
+     * ([seedBlocks] 가 "이 람다가 실제로 호출하는 사설 함수" 를 이름 무관하게 찾기 위한 1단계).
+     */
+    private fun calledIdentifiers(text: String): List<String> =
+        Regex("""(\w+)\s*\(""").findAll(text).map { it.groupValues[1] }.distinct().toList()
+
+    /**
+     * 파일 안 `private fun [Receiver.]functionName(` 선언의 본문을 중괄호 깊이 매칭으로
+     * 추출한다(고정 문자 수 창이 아니다 — 본문 길이가 늘어도 잘리지 않는다). 이름이 일치하는
+     * `private fun` 선언이 없으면 null.
+     */
+    private fun privateFunctionBody(functionName: String): String? {
+        val declaration = Regex(
+            """private fun (?:[\w<>]+\.)?${Regex.escape(functionName)}\("""
+        ).find(editorScreenSource) ?: return null
+        val braceOpenIdx = editorScreenSource.indexOf('{', declaration.range.last)
+        if (braceOpenIdx < 0) return null
+        var depth = 0
+        var i = braceOpenIdx
+        while (i < editorScreenSource.length) {
+            when (editorScreenSource[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return editorScreenSource.substring(declaration.range.first, i + 1)
+                }
+            }
+            i++
+        }
+        return null
+    }
+
+    /**
+     * "seed 블록" — `selectedMarginPreset` 초기화 람다 + **그 람다가 실제로 호출하는, 이 파일
+     * 안에 정의된 사설 함수 전부의 본문**. 두 조각을 개별 좁은 범위로 각각 추출해 이어 붙인다 —
+     * 파일 전체(seed 지점~EOF)로 넓히면 그 사이에 위치한 [toolbarPanelCallBlock] 과 겹쳐 같은
+     * 매치가 중복 집계된다.
+     *
+     * 사설 함수 조각은 **이름 리터럴이 아니라 호출 관계로 구동**한다 — 과거 버전은
+     * `firstPermanentPageSettings` 라는 특정 이름을 하드코딩해 찾았는데, 그 헬퍼가 P1 로
+     * 삭제된 뒤에도 그 리터럴이 소스에 남아 매 실행마다 부재를 재확인하는 죽은 코드였고, 첫
+     * 페이지 산식을 **다른 이름의** 사설 헬퍼로 되돌려도(그 헬퍼를 초기화 람다가 호출하도록)
+     * 이 스캔에 걸리지 않는 denylist 형 우회가 가능했다. 지금은 초기화 람다 본문에서 실제
+     * 호출되는 식별자([calledIdentifiers])마다 동명의 `private fun` 을 조회하므로, 첫 페이지
+     * 헬퍼가 어떤 이름으로 재도입되든 그것을 람다가 호출하는 한 자동으로 스캔 범위에 든다.
      *
      * `selectedMarginPreset` 초기화 람다 조각은 소스에 반드시 존재해야 하는 필수 앵커다 —
-     * 추출에 실패하면(선언 형태 이탈) null 을 반환해 호출부가 명시 실패로 단정하게 한다. 이미
-     * P1 로 삭제된 `firstPermanentPageSettings` 헬퍼 조각은 부재가 정상이므로 빈 문자열
-     * 폴백을 유지한다.
+     * 추출에 실패하면(선언 형태 이탈) null 을 반환해 호출부가 명시 실패로 단정하게 한다. 호출
+     * 식별자 중 파일 안 `private fun` 정의가 없는 것(예: import 된 `detectMarginPreset`)은
+     * 조용히 건너뛴다 — 그 식별자는 이 파일의 스캔 대상이 아니다.
      */
     private fun seedBlocks(): String? {
         val initializerMarker =
@@ -57,16 +97,11 @@ class PageSettingsWiringSourceGateTest {
         if (closeIdx < 0) return null
         val initializer = editorScreenSource.substring(initializerIdx, closeIdx)
 
-        val helperMarker = "private fun Document.firstPermanentPageSettings()"
-        val helperIdx = editorScreenSource.indexOf(helperMarker)
-        val helper = if (helperIdx < 0) {
-            ""
-        } else {
-            val end = minOf(helperIdx + 400, editorScreenSource.length)
-            editorScreenSource.substring(helperIdx, end)
-        }
+        val calledPrivateFunctionBodies = calledIdentifiers(initializer)
+            .mapNotNull { privateFunctionBody(it) }
+            .joinToString("\n")
 
-        return "$initializer\n$helper"
+        return "$initializer\n$calledPrivateFunctionBodies"
     }
 
     /** G-A — `firstPermanentPageSettings` 잔재 소거(P1). 정의·호출·주석 어디에도 없어야 한다. */
@@ -82,8 +117,11 @@ class PageSettingsWiringSourceGateTest {
 
     /**
      * G-B — ToolbarPanel 호출 블록 + seed 블록(그 헬퍼 정의 포함) 안에서 첫 페이지 직접 산출
-     * family(`pages.first()`/`pages.firstOrNull{}`/`pages.get(...)`) 매치가 없어야 한다. 첫
-     * 페이지 하드코딩이 다른 표현으로 되돌아오는 것을 G-A 보다 넓게 잡는다(이름 우회 방어).
+     * family(`pages.first()`/`pages.firstOrNull{}`/`pages.get(...)`/`pages[...]` 인덱스
+     * 연산자) 매치가 없어야 한다. 첫 페이지 하드코딩이 다른 표현으로 되돌아오는 것을 G-A 보다
+     * 넓게 잡는다(이름 우회 방어). 스캔 범위는 이 두 블록으로 한정한다 — 파일 전역으로 넓히면
+     * `EditorScreen.kt` 안 페이지 내비게이션의 `pages[targetIdx]` 같은 정당한 인덱스 접근에
+     * 오탐이 난다.
      */
     @Test
     fun noBareFirstPageIndexAccessNearPageSettingsWiring() {
@@ -99,13 +137,14 @@ class PageSettingsWiringSourceGateTest {
         ).that(seedBlock).isNotNull()
 
         val scanned = (toolbarBlock ?: "") + "\n" + (seedBlock ?: "")
-        val family = Regex("""pages\s*\.\s*(first|firstOrNull|get)\s*[({\[]""")
+        val family = Regex("""pages\s*(\.\s*(first|firstOrNull|get)\s*[({\[]|\[)""")
         val matches = family.findAll(scanned).toList()
         assertWithMessage(
             "ToolbarPanel 호출 블록 + seed 블록 안에 첫 페이지 직접 산출 형태" +
-                "(pages.first/firstOrNull/get) 가 남아 있다 — LAYOUT 대상은 반드시" +
-                " EditorViewModel SSoT(currentPageSettings / applyPageSettingsToCurrentPage) 를" +
-                " 경유해야 한다. 매치 개수=${matches.size}, 매치=${matches.map { it.value }}"
+                "(pages.first/firstOrNull/get 또는 pages[...] 인덱스 연산자) 가 남아 있다 —" +
+                " LAYOUT 대상은 반드시 EditorViewModel SSoT(currentPageSettings /" +
+                " applyPageSettingsToCurrentPage) 를 경유해야 한다. 매치 개수=${matches.size}," +
+                " 매치=${matches.map { it.value }}"
         ).that(matches).isEmpty()
     }
 
@@ -140,6 +179,15 @@ class PageSettingsWiringSourceGateTest {
         )
             .that(block)
             .containsMatch("""basePageSettings\s*=\s*displayedPageSettings""")
+
+        assertWithMessage(
+            "applyPageSettingsToCurrentPage 호출이 newPageSettings 인자로 콜백 파라미터" +
+                " newPageSettings 를 그대로 전달하지 않는다 — newPageSettings = displayedPageSettings" +
+                " 로 퇴행하면 base==new 가 되어 무변동 guard 가 매 호출을 삼키는데도 위 두 단정은" +
+                " 여전히 매치된다(인자 값이 아닌 인자 이름만 보므로). 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""newPageSettings\s*=\s*newPageSettings""")
     }
 
     /** G-D — `currentPageSettings` StateFlow collect 신설 확인. */
