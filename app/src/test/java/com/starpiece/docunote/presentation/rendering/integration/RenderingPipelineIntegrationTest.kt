@@ -115,7 +115,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
 
     /**
      * RPI-INTG-2: EphemeralPage flowRange = `[0..1)` 일 때 viewport 슬라이스 paragraph 1 개만
-     * TextRenderer 로 그려진다 (DefaultPageRenderer.sliceViewportParagraphs 정합 검증).
+     * TextRenderer 로 그려진다 (LayoutEngine.computePageTextSlice 소비 정합 검증).
      */
     @Test
     fun rpiIntg2_ephemeralViewportSlice_paragraphCount() {

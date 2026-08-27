@@ -6,6 +6,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -124,6 +125,12 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
         // 격상 페이지의 flow paragraph 를 renderer 하네스 registry 에 등록 — LineLayout cache
         // miss 로 인한 텍스트 skip 이 overlay 렌더 도달 관측을 오염시키지 않도록 한다.
         promotedPage.flow.paragraphs.forEach { stubLineLayout(it.id.raw, totalHeight = 50_000L) }
+        // computePageTextSlice 를 fixture 구축에 쓴 실 엔진으로 위임 — 슬라이스 산식을 이
+        // 테스트가 재구현하지 않는다 (R4 규율). PermanentPage 분기는 Tier 3 miss 시 on-demand
+        // 로 fit 을 재산출하므로 fixtureEngine 이 promotedDoc 을 직접 warm 하지 않아도 된다.
+        every { layoutEngine.computePageTextSlice(any(), any()) } answers {
+            fixtureEngine.computePageTextSlice(promotedDoc, PageId(secondArg<String>()))
+        }
 
         val canvas = mockk<Canvas>(relaxed = true)
         val mediaContext = RenderMediaContext(

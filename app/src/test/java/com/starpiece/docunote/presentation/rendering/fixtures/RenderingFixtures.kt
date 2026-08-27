@@ -24,7 +24,9 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -567,19 +569,30 @@ object RenderingFixtures {
     // ============================================================
 
     /**
-     * mockk relaxed [LayoutEngine] 빌드 — `computeContentArea` / `getLineLayout` 만 stub.
+     * mockk relaxed [LayoutEngine] 빌드 — `computeContentArea` / `getLineLayout` /
+     * `computePageTextSlice` 를 stub.
      *
      * # 책임
      *
      * 통합 테스트는 [DefaultPageRenderer] 가 [LayoutEngine.computeContentArea] /
-     * [LayoutEngine.getLineLayout] 만 호출함을 가정합니다. 다른 메서드 (calculateLayout /
-     * getPages 등) 는 통합 테스트 영역 외이므로 mockk relaxed 가 자동 stub 합니다.
+     * [LayoutEngine.getLineLayout] / [LayoutEngine.computePageTextSlice] 만 호출함을
+     * 가정합니다. 다른 메서드 (calculateLayout / getPages 등) 는 통합 테스트 영역 외이므로
+     * mockk relaxed 가 자동 stub 합니다.
      *
      * # 단순화 정책
      *
      * - [computeContentArea] = 항상 [contentArea] 반환 ([A4_CONTENT_AREA] default).
      * - [getLineLayout] = `returnNullForLineLayout = true` 면 null, 아니면 [lineLayout] 반환
      *   ([simpleLineLayout] default).
+     * - [computePageTextSlice] = 대상 page 의 종류에 따라 **fit 절단 없이** 전체를 슬라이스로
+     *   싣는다 — PermanentPage 는 `flow.paragraphs` 전체, EphemeralPage 는 `flowRange` 의
+     *   paragraph-level 슬라이스(char-level 절단 없음, endCharInPara>0 이면 그 paragraph
+     *   포함) 전체를 entry 화한다. fit 이 어디서 걸치는지의 정직성은 이 fixture 의 관심사가
+     *   아니다(그건 `DefaultPageRendererAutoCreationParityTest` 소관) — 본 fixture 는
+     *   background/dirtyRect/overlay 등 slice 산출과 무관한 통합 흐름을 검증하는 통합
+     *   테스트의 입력을 제공하는 용도다. 각 entry 의 `visibleLines` 는 `lineLayout` 전체
+     *   구간, `topYInContent` 는 `lineLayout.totalHeight` 단순 누적(스페이싱 0 가정).
+     * - orphan EphemeralPage(부모 미발견) 는 `null` 반환.
      *
      * # 사용 예
      *
@@ -603,7 +616,55 @@ object RenderingFixtures {
         io.mockk.every { engine.computeContentArea(any()) } returns contentArea
         io.mockk.every { engine.getLineLayout(any(), any<ParagraphId>(), any()) } returns
             if (returnNullForLineLayout) null else lineLayout
+        io.mockk.every { engine.computePageTextSlice(any(), any()) } answers {
+            val document = firstArg<Document>()
+            val pageIdRaw = secondArg<String>()
+            val page = document.pages.firstOrNull { it.id.raw == pageIdRaw }
+            when (page) {
+                is PermanentPage -> fullSlice(page.id, page.id, page.flow.paragraphs, lineLayout)
+                is EphemeralPage -> {
+                    val parent = document.pages.filterIsInstance<PermanentPage>()
+                        .firstOrNull { page.id in it.ephemeralPageIds }
+                    if (parent == null) {
+                        null
+                    } else {
+                        val fr = page.flowRange
+                        val endIdx = (if (fr.endCharInPara > 0) fr.endParaIndex + 1 else fr.endParaIndex)
+                            .coerceAtMost(parent.flow.paragraphs.size)
+                        val startIdx = fr.startParaIndex.coerceIn(0, endIdx)
+                        fullSlice(page.id, parent.id, parent.flow.paragraphs.subList(startIdx, endIdx), lineLayout)
+                    }
+                }
+                else -> null
+            }
+        }
         return engine
+    }
+
+    /**
+     * [paragraphs] 전체를 [lineLayout] 전 구간(`visibleLines = 0..lastIndex`)으로 절단 없이
+     * 싣는 [PageTextSlice] — [buildMockLayoutEngine] 전용 단순 fixture 조립 (spaceBefore/
+     * spaceAfter 는 0 가정, `lineLayout.totalHeight` 단순 누적).
+     */
+    private fun fullSlice(
+        pageId: PageId,
+        ownerId: PageId,
+        paragraphs: List<Paragraph>,
+        lineLayout: ParagraphLineLayout
+    ): PageTextSlice {
+        var y = 0L
+        val entries = paragraphs.mapIndexed { index, paragraph ->
+            val entry = ParagraphSliceEntry(
+                paraIndex = index,
+                paragraphId = paragraph.id,
+                visibleLines = 0..lineLayout.lines.lastIndex,
+                topYInContent = y,
+                partialHeight = lineLayout.totalHeight
+            )
+            y += lineLayout.totalHeight
+            entry
+        }
+        return PageTextSlice(pageId = pageId, ownerPermanentPageId = ownerId, entries = entries)
     }
 
     /**

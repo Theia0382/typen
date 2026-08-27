@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -20,7 +21,9 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import io.mockk.every
@@ -33,27 +36,28 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [DefaultPageRenderer] 의 걸침 문단(페이지 경계에 걸친 paragraph) 이중 렌더 pre-fix RED 가드.
+ * [DefaultPageRenderer] 의 걸침 문단(페이지 경계에 걸친 paragraph) 이중 렌더 방지 가드.
  *
- * # 검증 매트릭스 (P-G1 · P-G2)
+ * # 검증 매트릭스 (P-G1 ~ P-G3)
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
  * | **P-G1** | regime 2 (문단 경계 정렬 오버플로) — PermanentPage 에 fit 문단 1 + over-fit 문단 1 | over-fit 문단은 [TextRenderer.renderParagraph] 미호출, 총 호출 수 1 |
  * | **P-G2** | regime 1 (문단 내부 걸침) — EphemeralPage 가 2-line 걸침 문단 + 후속 문단을 표시 | 후속 문단 호출의 `paragraphTopPageLocal.y` |
+ * | **P-G3** | 같은 걸침 문단이 부모·자식 양쪽에 등장 — 부모는 line 0 만, 자식은 line 1 만 | 양쪽 호출의 `visibleLines` 리터럴 + 자식 첫 호출 Y = contentArea.top |
  *
- * 두 시나리오 모두 현재 [DefaultPageRenderer] 가 페이지 표시 슬라이스를 소비하지 않고
- * `renderParagraph` 호출마다 `visibleLines = 0..lineLayout.lines.lastIndex` (전체 line)
- * 를 pass-through 로 넘겨 paragraph 전체를 무조건 렌더하는 데서 오는 결함을 리터럴로
- * 봉인한다. 오라클 GREEN 전환은 Stage 5(`DefaultPageRenderer` 슬라이스 소비 전환) 소관이며,
- * 본 파일은 그 전제인 pre-fix RED 실측만 담당한다.
+ * [DefaultPageRenderer] 는 `LayoutEngine.computePageTextSlice` 가 반환하는 페이지 표시
+ * 슬라이스([PageTextSlice])의 `entries` 를 그대로 순회해 [TextRenderer.renderParagraph] 를
+ * 호출한다 — [visibleLines]/`topYInContent` 는 slice 가 결정하고 렌더러는 재계산하지 않는다.
+ * 본 파일은 그 소비가 걸침 시나리오(regime 1/2)에서 이중 렌더·오프셋 없이 정확함을 봉인한다.
  *
  * # 격리 / 검증 전략
  *
  * [DefaultPageRendererTest] 와 동형의 harness(mockk relaxed 5 sub-renderer + LayoutEngine,
- * registry 기반 `getLineLayout` stub)를 이 파일에 독립적으로 재구성한다 — 다줄 stub(P-G2)이
- * `DefaultPageRendererTest.stubLineLayout` (1-line, `segments = emptyList()`) 로 표현 불가능해
- * 별도 헬퍼([stubTwoLineLayout])가 필요하기 때문이다.
+ * registry 기반 `getLineLayout`/`computePageTextSlice` stub)를 이 파일에 독립적으로
+ * 재구성한다 — 다줄 stub(P-G2)이 `DefaultPageRendererTest.stubLineLayout` (1-line,
+ * `segments = emptyList()`) 로 표현 불가능해 별도 헬퍼([stubTwoLineLayout])가 필요하기
+ * 때문이다. slice entry 는 각 테스트가 직접 리터럴로 조립한다 (누적 산식 재구현 금지).
  *
  * @see DefaultPageRenderer
  * @see DefaultPageRendererTest
@@ -72,6 +76,9 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
 
     /** paragraphId.raw -> ParagraphLineLayout registry — [DefaultPageRendererTest] 와 동형 우회. */
     private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
+
+    /** page.id.raw -> PageTextSlice registry — [DefaultPageRendererTest.sliceRegistry] 와 동형 우회. */
+    private val sliceRegistry = mutableMapOf<String, PageTextSlice>()
 
     /** A4 PageSettings 기본 contentArea (margins 적용 후) — [DefaultPageRendererTest] 리터럴 재사용. */
     private val contentArea = RectEMU(
@@ -105,18 +112,30 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
             val invokedParagraphIdRaw = secondArg<String>()
             lineLayoutRegistry[invokedParagraphIdRaw]
         }
+
+        sliceRegistry.clear()
+        every { layoutEngine.computePageTextSlice(any(), any()) } answers {
+            val invokedPageIdRaw = secondArg<String>()
+            sliceRegistry[invokedPageIdRaw]
+        }
+    }
+
+    /** [page] 의 [PageTextSlice] 를 [sliceRegistry] 에 손으로 등록한다 ([owner] = 문단 원본 소유 PermanentPage). */
+    private fun stubSlice(page: Page, owner: PermanentPage, entries: List<ParagraphSliceEntry>) {
+        sliceRegistry[page.id.raw] = PageTextSlice(
+            pageId = page.id,
+            ownerPermanentPageId = owner.id,
+            entries = entries
+        )
     }
 
     /**
      * P-G1 — regime 2(문단 경계 정렬 오버플로): fit 문단(문단 전체가 정확히 contentArea 높이를
      * 채움) 뒤에 over-fit 문단(그 위치에서 시작하면 한 줄도 못 들어감)이 이어지는 PermanentPage.
      *
-     * 현재 [DefaultPageRenderer.renderTextFlow] 는 fit 여부를 조회하지 않고
-     * [PermanentPage.flow] 의 모든 paragraph 를 무조건 렌더하므로, over-fit 문단도
-     * [TextRenderer.renderParagraph] 가 호출된다 — 걸침 문단이 자식 페이지에서도 다시
-     * 그려지는 이중 렌더의 부모측 원인이다.
-     *
-     * pre-fix RED: 총 호출 수 2(리터럴 기대 1과 불일치) + over-fit 문단 호출 수 1(기대 0 과 불일치).
+     * [DefaultPageRenderer] 는 slice 의 `entries` 만 순회하므로, over-fit 문단이 slice 에
+     * 실리지 않으면 [TextRenderer.renderParagraph] 가 그 문단에 대해 호출되지 않는다 — fit
+     * 문단만 정확히 1 회 그려진다.
      */
     @Test
     fun `P-G1 permanentPage boundary-aligned overflow excludes over-fit paragraph from renderParagraph`() {
@@ -138,6 +157,12 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         // fit 문단 — contentArea 높이를 정확히 채워 그 다음 문단은 한 줄도 못 들어가게 한다.
         stubSingleLineLayout(fitParaId, totalHeight = contentArea.height)
         stubSingleLineLayout(overFitParaId, totalHeight = 360_000L)
+        // slice: fit 문단 1개만 포함 — over-fit 문단은 도메인 fit 이 아예 entries 에 싣지 않는다.
+        stubSlice(
+            page,
+            page,
+            listOf(ParagraphSliceEntry(0, fitParaId, 0..0, topYInContent = 0L, partialHeight = contentArea.height))
+        )
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
@@ -164,13 +189,9 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
      * line 0 을 이미 소비한 뒤 자식 EphemeralPage 의 `flowRange.startCharInPara`(=5, > 0) 로
      * 이어지고, 뒤이어 후속 문단이 표시된다.
      *
-     * 현재 [DefaultPageRenderer.sliceViewportParagraphs] 는 paragraph 단위로만 슬라이싱해
-     * `startCharInPara` 를 참조하지 않으므로, 걸침 문단 전체(2 line, totalHeight 720,000)가
-     * 자식에도 다시 그려진다. 그 결과 후속 문단의 page-local Y 가 한 줄(360,000) 만큼 더
-     * 하향 오프셋된다.
-     *
-     * pre-fix RED: 후속 문단 `paragraphTopPageLocal.y == 2_160_000`
-     * (`= contentArea.top 1,440,000 + totalHeight 720,000`, 리터럴 기대 1,800,000 과 불일치).
+     * [DefaultPageRenderer] 는 slice entry 의 `topYInContent` 를 그대로 소비하므로, 자식의
+     * 걸침 문단은 line1 만(`visibleLines = 1..1`) 그려지고 후속 문단의 page-local Y 는
+     * `contentArea.top + 걸침 문단 line1 높이` 로 정확히 배치된다(한 줄 초과 하향 오프셋 없음).
      */
     @Test
     fun `P-G2 ephemeralPage straddling child renders the subsequent paragraph one line too low`() {
@@ -203,6 +224,16 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
         stubTwoLineLayout(straddlePara, lineHeight = 360_000L)
         stubSingleLineLayout(nextParaId, totalHeight = 200_000L)
+        // slice: 자식은 걸침 문단의 line1 만(visibleLines=1..1, topY=0) + 후속 문단 line0
+        // (topY=360,000 — 걸침 문단 line1 의 높이) 을 표시한다.
+        stubSlice(
+            ephemeralPage,
+            parentPage,
+            listOf(
+                ParagraphSliceEntry(0, straddleParaId, 1..1, topYInContent = 0L, partialHeight = 360_000L),
+                ParagraphSliceEntry(1, nextParaId, 0..0, topYInContent = 360_000L, partialHeight = 200_000L)
+            )
+        )
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
@@ -220,6 +251,66 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         }
         assertThat(pointSlots).hasSize(1)
         assertThat(pointSlots[0].y).isEqualTo(1_800_000L)
+    }
+
+    /**
+     * P-G3 — 같은 걸침 문단(2-line stub, 각 줄 360,000 EMU)이 부모에는 line 0 만, 자식에는
+     * line 1 만 표시되는 slice 를 각각 렌더해 `visibleLines` 가 그대로 pass-through 됨을
+     * 리터럴로 봉인한다. 신설 `visibleLines` 인자는 pre-fix 코드에 대응 인자가 없어 RED 로
+     * 표현할 수 없다 — P-G1·P-G2 가 이 Stage 의 RED 증거를 담당하고, 본 케이스는 Stage 5
+     * 에서 신설돼 곧바로 GREEN 이다.
+     */
+    @Test
+    fun `P-G3 straddling paragraph carries visibleLines 0-0 on the parent and 1-1 on the child, child first Y at contentArea top`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val straddleParaId = ParagraphId.generate()
+        val straddlePara = makeParagraph(straddleParaId, "0123456789")
+        val ephemeralPageId = PageId.generate()
+        val parentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(straddlePara)),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 5, endParaIndex = 1, endCharInPara = 0)
+        )
+        val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
+        stubTwoLineLayout(straddlePara, lineHeight = 360_000L)
+        stubSlice(
+            parentPage,
+            parentPage,
+            listOf(ParagraphSliceEntry(0, straddleParaId, 0..0, topYInContent = 0L, partialHeight = 360_000L))
+        )
+        stubSlice(
+            ephemeralPage,
+            parentPage,
+            listOf(ParagraphSliceEntry(0, straddleParaId, 1..1, topYInContent = 0L, partialHeight = 360_000L))
+        )
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, parentPage, mediaContext)
+        val parentVisibleLines = mutableListOf<IntRange>()
+        verify(exactly = 1) {
+            textRenderer.renderParagraph(canvas, any(), any(), capture(parentVisibleLines), any(), mediaContext)
+        }
+        assertThat(parentVisibleLines).containsExactly(0..0)
+
+        pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
+        val childVisibleLines = mutableListOf<IntRange>()
+        val childTopY = mutableListOf<PointEMU>()
+        verify(exactly = 2) {
+            textRenderer.renderParagraph(
+                canvas, any(), any(), capture(childVisibleLines), capture(childTopY), mediaContext
+            )
+        }
+        // 앞 verify(1회) 호출까지 누적 매칭되므로 마지막(자식) 호출이 리스트의 두 번째 원소.
+        assertThat(childVisibleLines[1]).isEqualTo(1..1)
+        assertThat(childTopY[1].y).isEqualTo(contentArea.top)
     }
 
     // ==================== Test fixtures ====================
