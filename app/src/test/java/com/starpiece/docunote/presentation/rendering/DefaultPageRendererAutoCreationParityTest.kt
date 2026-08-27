@@ -11,15 +11,15 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFlow
-import com.starpiece.docunote.domain.layout.ILineBreaker
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.LineInfo
-import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -69,7 +69,7 @@ import org.robolectric.annotation.Config
  * `computePageTextSlice` 전부가 같은 실 도메인 산출물이므로 "슬라이스를 준수한다"(P-G1/P-G2)
  * 와 "fit 이 옳다"(본 클래스)를 함께 증명하는 유일한 계층이다(§3.8-c 서두). line 분할은
  * `MockMultiLineBreaker`(`segments = emptyList()`) 대신 이 파일 전용
- * [SegmentAccurateLineBreaker]/[threeLineLayout] 을 쓴다 — 공유 breaker 의 빈 `segments` 는
+ * [RegistryLineBreaker]/[threeLineLayout] 을 쓴다 — 공유 breaker 의 빈 `segments` 는
  * `findLineIndexForOffset` 를 항상 마지막 line 으로 퇴화시켜(규율 ⑤) 걸침 절단 지점이
  * 무증상으로 틀려도 GREEN 이 되는 false-green 표면을 열기 때문이다
  * (`LayoutEngineImplPageTextSliceTest` 의 동일 근거 채택).
@@ -252,52 +252,16 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     // ==================== 걸침(straddle) c-1 ~ c-5 fixtures (§3.8-c) ====================
 
     /**
-     * regulation ⑤(segments 정합)을 지키는 이 파일 전용 registry 기반 [ILineBreaker].
-     *
-     * 공유 `MockMultiLineBreaker` 는 `segments = emptyList()` 라 [ParagraphLineLayout.findLineIndexForOffset]
-     * 이 걸침 fixture 에서 항상 마지막 line 으로 퇴화한다 — 본 breaker 는 [register] 로 사전
-     * 등록된 [ParagraphLineLayout] 을 그대로 반환해 그 퇴화를 피한다(§3.8 규율 ⑤,
-     * `LayoutEngineImplPageTextSliceTest.StubLineBreaker` 와 동형).
-     */
-    private class SegmentAccurateLineBreaker : ILineBreaker {
-        private val registry = mutableMapOf<String, ParagraphLineLayout>()
-
-        fun register(paragraph: Paragraph, layout: ParagraphLineLayout) {
-            registry[paragraph.id.raw] = layout
-        }
-
-        override fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphLineLayout =
-            registry[paragraph.id.raw]
-                ?: error("SegmentAccurateLineBreaker: no registered layout for ${paragraph.id.raw}")
-    }
-
-    /**
      * [paragraph] 의 실제 run 텍스트를 정확히 3 line 에 균등 분배하고, 각 line 의
      * `segments`/`endCharOffset` 을 그 char 범위와 정합시킨다(규율 ⑤). 텍스트 길이는 3 의
      * 배수여야 한다(fixture 단순화 — c-1~c-5 는 모두 9 자 텍스트를 쓴다).
      */
     private fun threeLineLayout(paragraph: Paragraph, lineHeight: Long = 50_000L): ParagraphLineLayout {
-        val run = paragraph.runs.first()
-        val text = run.text
-        require(text.length % 3 == 0 && text.length > 0) {
-            "fixture text length must be a positive multiple of 3: ${text.length}"
+        val textLength = paragraph.runs.first().text.length
+        require(textLength % 3 == 0 && textLength > 0) {
+            "fixture text length must be a positive multiple of 3: $textLength"
         }
-        val third = text.length / 3
-        val lines = (0 until 3).map { i ->
-            val start = i * third
-            val end = start + third
-            LineInfo(
-                lineIndex = i,
-                segments = listOf(
-                    LineSegment(run = run, startOffset = start, endOffset = end, widthEMU = (end - start) * 1_000L)
-                ),
-                lineHeight = lineHeight,
-                baselineOffset = (lineHeight * 0.8).toLong(),
-                width = (end - start) * 1_000L,
-                endCharOffset = end
-            )
-        }
-        return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = lines, totalHeight = lineHeight * 3)
+        return segmentedLineLayout(paragraph, List(3) { lineHeight })
     }
 
     /** [LayoutEngineImpl] 을 직접 주입한 실 도메인 × 실 렌더러 합성 [DefaultPageRenderer]. */
@@ -325,7 +289,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     )
 
     private fun straddleTwoParagraphFixture(): StraddleFixture {
-        val breaker = SegmentAccurateLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "AAABBBCCC")
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF")
         breaker.register(p0, threeLineLayout(p0))
@@ -405,7 +369,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     @Test
     fun `c-2 regime 2 boundary-aligned overflow excludes the over-fit paragraph from the parent entirely`() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val breaker = SegmentAccurateLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "AAABBBCCC")
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF")
         breaker.register(p0, threeLineLayout(p0))
@@ -454,7 +418,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     @Test
     fun `c-3 three-page chain middle child truncates both its start and its end`() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val breaker = SegmentAccurateLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "AAABBBCCC")
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF")
         val p2 = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
@@ -533,7 +497,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     fun `c-4 a cold isolated engine still produces disjoint complete line coverage`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val fixture = straddleTwoParagraphFixture()
-        val coldBreaker = SegmentAccurateLineBreaker()
+        val coldBreaker = RegistryLineBreaker()
         coldBreaker.register(fixture.p0, threeLineLayout(fixture.p0))
         coldBreaker.register(fixture.p1, threeLineLayout(fixture.p1))
         // layoutDocument 미구동 — Tier 3 metric cache 완전 비어 있는 새 엔진.

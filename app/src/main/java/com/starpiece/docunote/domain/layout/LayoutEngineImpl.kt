@@ -3715,7 +3715,7 @@ class LayoutEngineImpl(
         // clamp — 일반 워드프로세서 관례(문서 하단 클릭 = 마지막 줄 끝 커서).
         // visibleLines 가 비어 있는 entry(빈 paragraph — line 0 placeholder) 는 clamp 대상에서
         // 제외한다 — .first/.last 가 lines 를 갖지 않는 entry 에 대해 정의되지 않는다.
-        val lastEntry = slice.entries.lastOrNull { it.visibleLines.isNotEmpty() }
+        val lastEntry = slice.entries.lastOrNull { !it.visibleLines.isEmpty() }
             // entries 자체가 비었거나 모든 entry 가 빈 paragraph 라 clamp 대상 line 이 존재하지
             // 않는 경우. computeFitRange 가 첫 line 조차 예산을 넘겨 (startPara, startChar) =
             // (0, 0) 을 반환하면 이 경로에 도달한다 — I-P2 는 contentArea 높이 > 0 만

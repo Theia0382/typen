@@ -507,3 +507,94 @@ internal class MockTextMeasurement : ITextMeasurement {
         maxWidthEmu: Long
     ): Int = end - start
 }
+
+/**
+ * registry 기반 Mock [ILineBreaker] — paragraph 별로 사전 등록된 [ParagraphLineLayout] 을
+ * 그대로 반환한다.
+ *
+ * # [MockMultiLineBreaker] 와의 차이
+ *
+ * [MockMultiLineBreaker] 는 모든 paragraph 에 같은 line 수·높이를 부여한다. 문단마다 서로
+ * 다른 line 구성(높이·개수·char 범위)이 필요한 시나리오 — 페이지 경계가 특정 문단의 특정
+ * line 에서 갈리는 경계 검증 — 은 본 breaker 로 paragraph 별 layout 을 개별 등록한다.
+ *
+ * 등록되지 않은 paragraph 조회는 즉시 실패한다 (fixture 오조립 fail-loud — 대역값을 반환해
+ * 조립 실수를 통과시키지 않는다).
+ *
+ * # 사용 예
+ *
+ * ```kotlin
+ * val breaker = RegistryLineBreaker()
+ * breaker.register(para, segmentedLineLayout(para, listOf(50_000L, 50_000L)))
+ * val engine = LayoutEngineImpl(MockTextMeasurement(), breaker, LayoutCacheConfig.default())
+ * ```
+ */
+internal class RegistryLineBreaker : ILineBreaker {
+    private val registry = mutableMapOf<ParagraphId, ParagraphLineLayout>()
+
+    fun register(paragraph: Paragraph, layout: ParagraphLineLayout) {
+        registry[paragraph.id] = layout
+    }
+
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEmu: Long
+    ): ParagraphLineLayout = registry[paragraph.id]
+        ?: error("RegistryLineBreaker: no registered layout for paragraph ${paragraph.id.raw}")
+}
+
+/**
+ * [paragraph] 의 실제 run 텍스트를 [lineHeights].size 개 line 에 순서대로 균등 분배하고, 각
+ * line 의 `segments` / `endCharOffset` 을 그 char 범위와 정확히 정합시킨다.
+ *
+ * # segments 정합이 필요한 이유
+ *
+ * [ParagraphLineLayout.findLineIndexForOffset] 은 `segments` 의 char 폭 누적으로 line 을
+ * 찾는다. `segments` 가 빈 layout ([MockMultiLineBreaker] / [MockSingleLineBreaker] 가
+ * 그렇다) 위에서는 그 조회가 char offset 과 무관하게 항상 마지막 line 으로 퇴화한다 —
+ * 캐럿의 line 귀속처럼 **line 경계 자체가 검증 대상**인 fixture 는 본 helper 로 실 char
+ * 범위와 정합하는 `segments` 를 채워야 오라클이 성립한다.
+ *
+ * # 빈 문단
+ *
+ * 문단 텍스트가 빈 문자열이면 모든 line 의 `segments` 는 빈 list, `endCharOffset` 은 0 이
+ * 되어 "segments 0 인 단일 빈 line" 경계 케이스를 그대로 표현한다.
+ *
+ * @param paragraph 대상 문단 (첫 run 의 텍스트를 분배한다)
+ * @param lineHeights 각 line 의 height (EMU) — 크기가 곧 line 수
+ */
+internal fun segmentedLineLayout(
+    paragraph: Paragraph,
+    lineHeights: List<Long>
+): ParagraphLineLayout {
+    require(lineHeights.isNotEmpty()) { "lineHeights must not be empty" }
+    val run = paragraph.runs.first()
+    val text = run.text
+    val lineCount = lineHeights.size
+    val base = text.length / lineCount
+    val remainder = text.length % lineCount
+    var offset = 0
+    val lines = lineHeights.mapIndexed { idx, height ->
+        val charCount = base + if (idx < remainder) 1 else 0
+        val start = offset
+        val end = (offset + charCount).coerceAtMost(text.length)
+        offset = end
+        LineInfo(
+            lineIndex = idx,
+            segments = if (end > start) {
+                listOf(LineSegment(run = run, startOffset = start, endOffset = end, widthEMU = (end - start) * 1_000L))
+            } else {
+                emptyList()
+            },
+            lineHeight = height,
+            baselineOffset = (height * 0.8).toLong(),
+            width = (end - start) * 1_000L,
+            endCharOffset = end
+        )
+    }
+    return ParagraphLineLayout(
+        paragraphId = paragraph.id.raw,
+        lines = lines,
+        totalHeight = lineHeights.sum()
+    )
+}

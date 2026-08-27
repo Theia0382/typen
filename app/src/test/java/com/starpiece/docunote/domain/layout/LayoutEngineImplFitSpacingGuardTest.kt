@@ -5,10 +5,10 @@ import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
-import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -150,22 +150,4 @@ class LayoutEngineImplFitSpacingGuardTest {
             totalHeight = height
         )
     }
-}
-
-/**
- * registry 기반 [ILineBreaker] — paragraph [Paragraph.id] 별 사전 등록된 [ParagraphLineLayout]
- * 을 그대로 반환한다. 등록 안 된 paragraph 조회는 즉시 실패한다(fixture 오조립 fail-loud).
- */
-private class RegistryLineBreaker : ILineBreaker {
-    private val registry = mutableMapOf<ParagraphId, ParagraphLineLayout>()
-
-    fun register(paragraph: Paragraph, layout: ParagraphLineLayout) {
-        registry[paragraph.id] = layout
-    }
-
-    override fun calculateLineLayout(
-        paragraph: Paragraph,
-        contentWidthEmu: Long
-    ): ParagraphLineLayout = registry[paragraph.id]
-        ?: error("RegistryLineBreaker: no registered layout for paragraph ${paragraph.id.raw}")
 }

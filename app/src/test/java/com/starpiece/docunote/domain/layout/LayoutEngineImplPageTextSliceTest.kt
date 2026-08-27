@@ -2,15 +2,16 @@ package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.LineInfo
-import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import org.junit.Test
 
@@ -37,7 +38,7 @@ import org.junit.Test
  *
  * # fixture 전략
  *
- * 실 [LayoutEngineImpl] + [StubLineBreaker](본 파일 전용 registry 기반 [ILineBreaker]) 조합 — 신설
+ * 실 [LayoutEngineImpl] + [RegistryLineBreaker](공유 fixture 의 registry 기반 [ILineBreaker]) 조합 — 신설
  * API 라 pre-fix RED 개념이 없고, 정직성은 손계산 리터럴로 확보한다. 공유 [MockMultiLineBreaker]
  * 는 `segments = emptyList()` 라 [ParagraphLineLayout.findLineIndexForOffset] 이 걸침 fixture 에서
  * 항상 마지막 line 으로 퇴화한다 — [segmentedLineLayout] 이 실제 char offset 과 정합하는
@@ -64,7 +65,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S1 permanentPage straddle — last entry carries only the fitting line`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val para = LayoutEngineV2Fixtures.paragraph(text = "0123456789")
         breaker.register(para, segmentedLineLayout(para, listOf(100_000L, 150_000L)))
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 180_000L)
@@ -90,7 +91,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S2 ephemeralPage straddle — first entry starts mid-paragraph, next entry accumulates its height`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "0123456789")
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "next")
         breaker.register(p0, segmentedLineLayout(p0, listOf(100_000L, 150_000L)))
@@ -127,7 +128,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S3 boundary-aligned overflow — parent entries exclude the over-fit paragraph`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "fit")
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "AB")
         breaker.register(p0, segmentedLineLayout(p0, listOf(100_000L)))
@@ -151,7 +152,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S4 mid-chain child truncates both the first and the last entry`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "0123456789") // 10 chars, 5/5 분할
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "mid")
         val p2 = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGH") // 8 chars, 4/4 분할
@@ -190,7 +191,7 @@ class LayoutEngineImplPageTextSliceTest {
             flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 1, endCharInPara = 0)
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(orphan))
-        val engine = newEngine(StubLineBreaker())
+        val engine = newEngine(RegistryLineBreaker())
 
         assertThat(engine.computePageTextSlice(doc, orphanId)).isNull()
     }
@@ -200,7 +201,7 @@ class LayoutEngineImplPageTextSliceTest {
     fun `D-S5b page not found resolves to null`() {
         val page = LayoutEngineV2Fixtures.permanentPage()
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
-        val engine = newEngine(StubLineBreaker())
+        val engine = newEngine(RegistryLineBreaker())
 
         assertThat(engine.computePageTextSlice(doc, PageId.generate())).isNull()
     }
@@ -208,7 +209,7 @@ class LayoutEngineImplPageTextSliceTest {
     /** D-S5c — 빈 fit(`computeFitRange` → `(0, 0)`, contentArea.height < 첫 line 높이) → entries 빈 list. */
     @Test
     fun `D-S5c empty fit yields empty entries`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val para = LayoutEngineV2Fixtures.paragraph(text = "Hello")
         breaker.register(para, segmentedLineLayout(para, listOf(50_000L)))
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 30_000L)
@@ -229,7 +230,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S5d paragraph with zero LineInfo yields empty visibleLines and zero partialHeight`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val para = LayoutEngineV2Fixtures.paragraph(text = "x")
         breaker.register(
             para,
@@ -255,7 +256,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S5e blank paragraph single empty-segment line yields visibleLines 0-0 with its own lineHeight`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val para = LayoutEngineV2Fixtures.paragraph(text = "")
         breaker.register(para, segmentedLineLayout(para, listOf(40_000L)))
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
@@ -278,7 +279,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S6 spacing accumulates spaceBefore at entry, spaceAfter before the next entry`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(
             text = "P0",
             format = ParagraphFormat(spaceBefore = 30_000L, spaceAfter = 20_000L)
@@ -321,7 +322,7 @@ class LayoutEngineImplPageTextSliceTest {
      */
     @Test
     fun `D-S7 permanentPage straddle with spaceBefore deducts its own spacing from the partial-fit budget`() {
-        val breaker = StubLineBreaker()
+        val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "P0")
         val p1 = LayoutEngineV2Fixtures.paragraph(
             text = "0123456789".repeat(5), // 50 chars, 5 line × 10 char
@@ -378,66 +379,4 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(layout.findLineIndexForOffset(5)).isEqualTo(1)
         assertThat(layout.findLineIndexForOffset(9)).isEqualTo(2)
     }
-}
-
-// =============================================================
-// 본 파일 전용 fixture — registry 기반 ILineBreaker + segments 정합 line 분할
-// =============================================================
-
-/**
- * registry 기반 [ILineBreaker] — paragraph 별로 사전 등록된 [ParagraphLineLayout] 을 그대로
- * 반환한다. 등록되지 않은 paragraph 조회는 fixture 오조립 fail-loud.
- */
-private class StubLineBreaker : ILineBreaker {
-    private val registry = mutableMapOf<String, ParagraphLineLayout>()
-
-    fun register(paragraph: Paragraph, layout: ParagraphLineLayout) {
-        registry[paragraph.id.raw] = layout
-    }
-
-    override fun calculateLineLayout(
-        paragraph: Paragraph,
-        contentWidthEmu: Long
-    ): ParagraphLineLayout = registry[paragraph.id.raw]
-        ?: error("StubLineBreaker: no registered layout for paragraph ${paragraph.id.raw}")
-}
-
-/**
- * [paragraph] 의 실제 run 텍스트를 [lineHeights].size 개 line 에 순서대로 균등 분배하고, 각
- * line 의 `segments`/`endCharOffset` 을 그 char 범위와 정확히 정합시킨다.
- *
- * [ParagraphLineLayout.findLineIndexForOffset] 은 `segments.sumOf { endOffset - startOffset }`
- * 누적으로 line 을 찾으므로, segments 가 비어 있으면 (공유 [MockMultiLineBreaker] 처럼) 항상
- * 마지막 line 으로 퇴화한다 — 본 helper 는 그 퇴화를 피하기 위한 이 파일 전용 fixture다.
- *
- * 문단 텍스트가 빈 문자열이면(길이 0) 모든 line 의 `segments` 는 빈 list, `endCharOffset` 은 0 —
- * "segments 0 인 단일 빈 line" 경계 케이스(D-S5e) 표현에 그대로 쓰인다.
- */
-private fun segmentedLineLayout(paragraph: Paragraph, lineHeights: List<Long>): ParagraphLineLayout {
-    require(lineHeights.isNotEmpty()) { "lineHeights must not be empty" }
-    val run = paragraph.runs.first()
-    val text = run.text
-    val lineCount = lineHeights.size
-    val base = text.length / lineCount
-    val remainder = text.length % lineCount
-    var offset = 0
-    val lines = lineHeights.mapIndexed { idx, height ->
-        val charCount = base + if (idx < remainder) 1 else 0
-        val start = offset
-        val end = (offset + charCount).coerceAtMost(text.length)
-        offset = end
-        LineInfo(
-            lineIndex = idx,
-            segments = if (end > start) {
-                listOf(LineSegment(run = run, startOffset = start, endOffset = end, widthEMU = (end - start) * 1_000L))
-            } else {
-                emptyList()
-            },
-            lineHeight = height,
-            baselineOffset = (height * 0.8).toLong(),
-            width = (end - start) * 1_000L,
-            endCharOffset = end
-        )
-    }
-    return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = lines, totalHeight = lineHeights.sum())
 }
