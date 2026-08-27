@@ -72,9 +72,9 @@ class AddOverlayCaretDisplayTargetGuardTest {
      * paragraphId 로만 해상하므로 귀속은 항상 B(paragraphId 소유 페이지) 다.
      *
      * `logger.warnings` 가 비어 있음을 함께 단언한다 — paragraphId 해상이 성공하면 폴백
-     * 사다리([resolveOverlayFallbackPage]류)가 발동하지 않아 warning 이 전무해야 하고, 두
-     * 경로 모두 B 귀속이라는 같은 최종 상태를 내는 국면에서 이 1줄이 해상 축과 폴백 축을
-     * 결정적으로 가른다.
+     * 사다리([EditorEngineImpl] 의 private `resolveOverlayFallbackPage` 류)가 발동하지 않아
+     * warning 이 전무해야 하고, 두 경로 모두 B 귀속이라는 같은 최종 상태를 내는 국면에서 이
+     * 1줄이 해상 축과 폴백 축을 결정적으로 가른다.
      */
     @Test
     fun `CaretDisplayPage resolves to the cursor's paragraph-owning page, ignoring a stale command argument`() {

@@ -43,18 +43,20 @@ class PositionCalculatorComplexTest : BaseTest() {
             left = 914400,    // 1인치 = 914400 EMU
             top = 914400,
             right = 4572000,  // 5인치
-            bottom = 1142880  // 1.25인치
+            bottom = 1142880  // 1.2498688인치 (1.25인치는 1143000 EMU — 근사 아님에 주의)
         )
 
         // When: 문서 좌표 → 화면 좌표 변환
         val screenRect = calculator.documentToScreenRect(rect)
 
-        // Then: 올바른 화면 좌표로 변환
+        // Then: 4 모서리 모두 dpi=320f 기준 literal 로 못박는다 (inch × 320).
+        //   1in→320 / 5in→1600 / 1.2498688in→399.958. 순서·부호 단언만으로는 변환 계수가
+        //   바뀌어도 통과하므로(near-vacuous) 기대값 자체를 고정한다.
         assertThat(screenRect).isNotNull()
-        assertThat(screenRect.left).isAtLeast(0f)
-        assertThat(screenRect.right).isAtLeast(screenRect.left)
-        assertThat(screenRect.top).isAtLeast(0f)
-        assertThat(screenRect.bottom).isAtLeast(screenRect.top)
+        assertEquals(320.0f, screenRect.left, 0.01f)
+        assertEquals(320.0f, screenRect.top, 0.01f)
+        assertEquals(1600.0f, screenRect.right, 0.01f)
+        assertEquals(399.958f, screenRect.bottom, 0.01f)
     }
 
     @Test
@@ -99,21 +101,25 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Test
     fun `documentToScreenRect should handle large selection bounds`() {
-        // Given: 큰 선택 영역 (전체 페이지)
+        // Given: 큰 선택 영역 (원점 기준 13⅓in × 17⅓in)
         val rect = RectEMU(
             left = 0,
             top = 0,
-            right = 12192000,    // A4 너비 (210mm)
-            bottom = 15849600    // A4 높이 (297mm)
+            right = 12192000,    // 13⅓인치 (= 12192000 / 914400)
+            bottom = 15849600    // 17⅓인치 (= 15849600 / 914400)
         )
 
         // When: 문서 좌표 → 화면 좌표 변환
         val screenRect = calculator.documentToScreenRect(rect)
 
-        // Then: 유효한 화면 좌표로 변환
+        // Then: dpi=320f literal — 원점은 0, 원거리 모서리는 inch × 320 (12800/3, 16640/3).
+        //   isAtLeast(0f) 단언만으로는 변환 계수가 바뀌어도 통과하므로(near-vacuous) 기대값
+        //   자체를 고정한다.
         assertThat(screenRect).isNotNull()
-        assertThat(screenRect.left).isAtLeast(0f)
-        assertThat(screenRect.top).isAtLeast(0f)
+        assertEquals(0.0f, screenRect.left, 0.01f)
+        assertEquals(0.0f, screenRect.top, 0.01f)
+        assertEquals(4266.6667f, screenRect.right, 0.01f)
+        assertEquals(5546.6667f, screenRect.bottom, 0.01f)
     }
 
     // 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
