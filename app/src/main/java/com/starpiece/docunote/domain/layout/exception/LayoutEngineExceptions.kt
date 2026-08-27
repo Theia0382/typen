@@ -12,11 +12,11 @@ package com.starpiece.docunote.domain.layout.exception
  * - [MergeFailureException] → Merge 실패
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §7 / §8 / §9</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7 / §8 / §9</a>
  */
 
 /**
- * 격상 (Promotion) 실패 예외 — LayoutEngine spec v0.3 §7.2 의 atomic transaction 위반 시 throw.
+ * 격상 (Promotion) 실패 예외 — LayoutEngine spec §7.2 의 atomic transaction 위반 시 throw.
  *
  * 발생 조건 예시:
  * - 격상 대상이 EphemeralPage 가 아님
@@ -32,7 +32,7 @@ class PromotionFailureException(
 ) : RuntimeException(message, cause)
 
 /**
- * 페이지 나누기 (Split) 실패 예외 — LayoutEngine spec v0.3 §8.3 의 atomic transaction 위반 시 throw.
+ * 페이지 나누기 (Split) 실패 예외 — LayoutEngine spec §8.3 의 atomic transaction 위반 시 throw.
  *
  * 발생원은 둘이다 — (1) `com.starpiece.docunote.domain.layout.LayoutEngine.split` atomic
  * transaction 자체의 위반, (2) Editor 진입부의 재해석 최종 국면(`cursor.paragraphId` 가
@@ -54,7 +54,7 @@ class SplitFailureException(
 ) : RuntimeException(message, cause)
 
 /**
- * 페이지 합치기 (Merge) 실패 예외 — LayoutEngine spec v0.3 §9.3 의 atomic transaction 위반 시 throw.
+ * 페이지 합치기 (Merge) 실패 예외 — LayoutEngine spec §9.3 의 atomic transaction 위반 시 throw.
  *
  * 발생 조건 예시:
  * - anchorPermanentPageId 또는 mergedPermanentPageId 가 Document 안 PermanentPage 가 아님

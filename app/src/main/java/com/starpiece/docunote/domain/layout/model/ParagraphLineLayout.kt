@@ -74,7 +74,7 @@ data class ParagraphLineLayout(
  * # endCharOffset
  *
  * Page-First Domain Model 의 LayoutEngine 가 char-level boundary 검출
- * (LayoutEngine spec v0.3 §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
+ * (LayoutEngine spec §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
  * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
  * 을 직접 인용하므로 LineInfo 필드 자체로 노출.
  *
@@ -96,7 +96,7 @@ data class ParagraphLineLayout(
  *
  * @see LineSegment
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §3.4</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §3.4</a>
  */
 data class LineInfo(
     val lineIndex: Int,

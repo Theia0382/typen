@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 
 /**
- * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine spec v0.3 §12.3 / §13.2 정합.
+ * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine spec §12.3 / §13.2 정합.
  *
  * # 책임
  *
@@ -58,7 +58,7 @@ import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see LayoutCacheConfig
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §12.3 / §12.4</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12.3 / §12.4</a>
  */
 internal class PageBoundaryCache(private val maxEntries: Int) {
 

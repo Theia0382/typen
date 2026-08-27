@@ -21,7 +21,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine spec v0.3 §13.1 의 13 메서드 + legacy wrapper 7 메서드를
+ * 본 인터페이스는 LayoutEngine spec §13.1 의 13 메서드 + legacy wrapper 5 메서드를
  * 정의한다. 책임 영역 매트릭스 (spec §1.2):
  *
  * | 책임 | 영역 | 노출 |
@@ -61,13 +61,14 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # legacy wrapper
  *
- * 본 인터페이스는 legacy 시그니처 호환 wrapper 메서드 4 개를 [Deprecated] 로 노출한다. legacy 호출자
+ * 본 인터페이스는 legacy 시그니처 호환 wrapper 메서드 5 개를 [Deprecated] 로 노출한다. legacy 호출자
  * (RenderingPipeline / EditorScreen 등) 가 신규 시그니처 (Document 반환 / Document.pages
  * 직접 사용 / PositionCalculator query) 로 마이그레이션할 때까지 빌드 break 를 방지한다.
  *   - [calculateLayout]
  *   - [getPages]
  *   - [getParagraphBounds]
  *   - [getDocumentHeight]
+ *   - `getLineLayout(paragraphId)` (단일 인자 오버로드)
  *
  * 호환 wrapper 의 실 구현은 [LayoutEngineImpl] 가 보유한다.
  *
@@ -82,7 +83,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
  * @see com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §13.1</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §13.1</a>
  */
 interface LayoutEngine {
 
@@ -91,7 +92,7 @@ interface LayoutEngine {
     /**
      * 문서 전체의 layout 을 계산하고 (필요 시) EphemeralPage 자동 생성/소멸을 수행한 결과 [Document] 반환.
      *
-     * 처리 (spec v0.3 §3 + §4 + §5):
+     * 처리 (spec §3 + §4 + §5):
      * 1. 모든 PermanentPage 에 대해 Auto-Creation (§4.2) 순차 실행 — fit 영역 boundary 검출
      *    → 자식 EphemeralPage chain 생성
      * 2. 모든 PermanentPage 에 대해 Auto-Disposal (§5.2) 순차 실행 — 빈 char range 자식 제거
@@ -108,7 +109,7 @@ interface LayoutEngine {
     /**
      * 변경된 PermanentPage 들을 reflow.
      *
-     * 처리 (spec v0.3 §6.2 4-step):
+     * 처리 (spec §6.2 4-step):
      * 1. lineLayout 캐시 무효화 (paragraph 별)
      * 2. Auto-Creation (§4.2) — boundary 검출 후 자식 EphemeralPage chain 갱신
      * 3. Auto-Disposal (§5.2) — 빈 char range 자식 제거
@@ -135,7 +136,7 @@ interface LayoutEngine {
     ): Document
 
     /**
-     * Page 의 contentArea 산출 (margins 적용 후 텍스트 영역) — spec v0.3 §3.1.
+     * Page 의 contentArea 산출 (margins 적용 후 텍스트 영역) — spec §3.1.
      *
      * 결과 [RectEMU] 의 좌표계는 Page-local EMU (PageSettings.pageSize 안 좌표).
      *
@@ -145,7 +146,7 @@ interface LayoutEngine {
     fun computeContentArea(pageSettings: PageSettings): RectEMU
 
     /**
-     * Paragraph 의 line layout 조회 (캐시 hit / miss 분기) — spec v0.3 §3.2 + §12.1.
+     * Paragraph 의 line layout 조회 (캐시 hit / miss 분기) — spec §3.2 + §12.1.
      *
      * Tier 1 (lineLayout) 캐시 hit 시 캐시 결과 반환, miss 시 [com.starpiece.docunote.domain.layout.ILineBreaker]
      * 위임 + 캐시 store 후 반환. 호출 시점: Renderer 가 paragraph 그릴 때.
@@ -200,7 +201,7 @@ interface LayoutEngine {
     //    않으며, tap → cursor placement chain 의 진입 조건을 보장합니다.
 
     /**
-     * 격상 (Promotion) atomic transaction — spec v0.3 §7.2.
+     * 격상 (Promotion) atomic transaction — spec §7.2.
      *
      * EphemeralPage 를 PermanentPage 로 격상합니다. PageId 는 그대로 승계 (I-FP3) — 외부 참조
      * 의 PageId 기반 안정성 보장. atomic transaction (6-step) 의 본문은 [LayoutEngineImpl] 가
@@ -256,7 +257,7 @@ interface LayoutEngine {
     )
 
     /**
-     * 페이지 합치기 (Merge) atomic transaction — spec v0.3 §9.3.
+     * 페이지 합치기 (Merge) atomic transaction — spec §9.3.
      *
      * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
      * 회피를 위해 `error` throw (위 정책 #2).
@@ -275,7 +276,7 @@ interface LayoutEngine {
     )
 
     /**
-     * cursor 의 Page-local 좌표 query — spec v0.3 §8.4.
+     * cursor 의 Page-local 좌표 query — spec §8.4.
      *
      * cursor (paragraphId / charOffset) 를 입력으로 [pageId] 의 Page-local EMU 좌표 반환. 본문은
      * [LayoutEngineImpl] 가 보유.
@@ -295,7 +296,7 @@ interface LayoutEngine {
     ): PointEMU? = null
 
     /**
-     * caret 의 화면 좌표 query — spec v0.3 §10.1.
+     * caret 의 화면 좌표 query — spec §10.1.
      *
      * cursor (paragraphId / charOffset) 의 caret 좌표 ([CaretPosition]) 반환. 본문은
      * [LayoutEngineImpl] 가 보유.
@@ -314,7 +315,7 @@ interface LayoutEngine {
     ): CaretPosition? = null
 
     /**
-     * selection 영역 query — spec v0.3 §10.2.
+     * selection 영역 query — spec §10.2.
      *
      * (start, end) 의 paragraphId / charOffset 가 표현하는 selection 의 화면 좌표 fragment 들
      * 반환. 본문은 [LayoutEngineImpl] 가 보유.
@@ -335,7 +336,7 @@ interface LayoutEngine {
     ): List<SelectionFragment> = emptyList()
 
     /**
-     * 텍스트 hit test — spec v0.3 §11.1.
+     * 텍스트 hit test — spec §11.1.
      *
      * Page-local EMU 좌표를 paragraph / line / segment / charOffset 4-tuple ([TextHitResult])
      * 로 매핑. 본문은 [LayoutEngineImpl] 가 보유 (완전 구현 + 정합 검증).
@@ -366,7 +367,7 @@ interface LayoutEngine {
     ): TextHitResult? = null
 
     /**
-     * overlay (PageElement) hit test — spec v0.3 §11.2.
+     * overlay (PageElement) hit test — spec §11.2.
      *
      * Page-local EMU 좌표가 자유 배치 element ([PageElement]) 에 hit 했는지 검사 + 가장 위
      * (zOrder 최대) element 반환. 본문은 [LayoutEngineImpl] 가 보유.

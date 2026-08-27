@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 
 /**
- * Tier 1 (Paragraph lineLayout) LRU 캐시 — LayoutEngine spec v0.3 §12.1 / §13.2 정합.
+ * Tier 1 (Paragraph lineLayout) LRU 캐시 — LayoutEngine spec §12.1 / §13.2 정합.
  *
  * # 책임
  *
@@ -20,7 +20,7 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  *
  * # Tier 2 (Run baseline) 와의 격리
  *
- * 본 캐시는 Tier 1 (lineLayout) 만 보관. Tier 2 (Run baseline) 는 spec v0.3 §12.2 정합으로
+ * 본 캐시는 Tier 1 (lineLayout) 만 보관. Tier 2 (Run baseline) 는 spec §12.2 정합으로
  * LayoutEngine / 본 캐시가 보유하지 않으며, `ITextMeasurement` 구현체 (Presentation Layer 의
  * `AndroidTextMeasurement` / `PaintPool` / `FontMetrics`) 가 자체 정책으로 캐시 관리.
  * LayoutEngine 은 매 호출마다 `ITextMeasurement.getBaselineOffset(format)` 위임만 수행.
@@ -54,7 +54,7 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see LayoutCacheConfig
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §12.1 / §12.4</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12.1 / §12.4</a>
  */
 internal class LineLayoutCache(private val maxEntries: Int) {
 

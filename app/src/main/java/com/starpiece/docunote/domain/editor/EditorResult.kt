@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 /**
  * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.
  *
- * Editor spec v0.3 §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
+ * Editor spec §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
  * [EditorResult] 데이터 클래스로 통일 표현됩니다. ViewModel 은 [document] / [cursor] /
  * [selection] 으로 StateFlow 를 갱신하고, [outcome] 으로 사용자 피드백 / 로깅 / 통계 처리를
  * 수행합니다.
@@ -28,7 +28,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  * @property outcome dispatch 결과 [ExecutionOutcome] (사용자 피드백 / 로깅용).
  *
  * @see EditorCommand
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.4</a>
  */
 data class EditorResult(
     val document: Document,
@@ -40,12 +40,12 @@ data class EditorResult(
 /**
  * `EditorEngine.execute(command)` 의 outcome — 사용자 피드백을 위한 sealed interface.
  *
- * Editor spec v0.3 §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
+ * Editor spec §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
  * UI 상태 변경 / 통계 로깅 등을 수행하는 데 사용되는 명시 결과입니다. 단순한 boolean
  * 성공 / 실패 대신, 케이스별 sealed 자식으로 표현되어 exhaustive when 처리가 강제됩니다.
  *
  * @see EditorResult
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.4</a>
  */
 sealed interface ExecutionOutcome {
 
@@ -107,7 +107,7 @@ sealed interface ExecutionOutcome {
     /**
      * 페이지 나누기 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
      *
-     * Editor spec v0.4 §8.4 / §13.1. [EditorCommand.SplitPageAtCursor] dispatch 결과 발생하는
+     * Editor spec §8.4 / §13.1. [EditorCommand.SplitPageAtCursor] dispatch 결과 발생하는
      * 실패 outcome 입니다. 발생원은 둘입니다 — (1) LayoutEngine 의 split atomic transaction
      * 실패(자식 EphemeralPage 경계 정렬 사전조건 위반 등), (2) Editor 진입부의 재해석 최종
      * 국면(`cursor.paragraphId` 가 Document 안에 없는 경우 — ADR-0031). 두 경우 모두
@@ -124,7 +124,7 @@ sealed interface ExecutionOutcome {
     /**
      * 페이지 합치기 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
      *
-     * Editor spec v0.4 §8.5 / §13.1. [EditorCommand.MergeAdjacentPages] dispatch 결과
+     * Editor spec §8.5 / §13.1. [EditorCommand.MergeAdjacentPages] dispatch 결과
      * LayoutEngine 의 merge atomic transaction 이 실패한 경우 ViewModel 에 보고하기 위한
      * outcome 입니다. Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는
      * [cause] 의 메시지를 토대로 합치기 실패 안내를 표시할 수 있습니다.

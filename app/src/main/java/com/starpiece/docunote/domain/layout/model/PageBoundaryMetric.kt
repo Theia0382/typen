@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 import com.starpiece.docunote.domain.document.model.PageId
 
 /**
- * Page boundary metric — LayoutEngine spec v0.3 §12.3 의 Tier 3 캐시 값.
+ * Page boundary metric — LayoutEngine spec §12.3 의 Tier 3 캐시 값.
  *
  * Page-First Domain Model 의 Auto-Creation / Reflow 알고리즘이 PermanentPage 별 fit
  * 영역의 마지막 단락 / 마지막 char 위치를 캐싱하여 Reflow / Hit Test / cursor query 시
@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.document.model.PageId
  * 이를 `(lastFitParaIndex, lastFitCharInPara)` tuple 로 확장하여 char-level boundary
  * 위치를 정확히 표현한다.
  *
- * # 산출 정책 (LayoutEngine spec v0.3 §3.4 — `computeFitRange(P)`)
+ * # 산출 정책 (LayoutEngine spec §3.4 — `computeFitRange(P)`)
  *
  * - paragraph 단위 분배 (paragraph 가 fit 영역 안에 완전히 들어감) → `lastFitCharInPara = 0`
  * - char-level 분할 (paragraph 가 fit 영역 boundary 에 걸침) → `lastFitCharInPara` =
@@ -44,7 +44,7 @@ import com.starpiece.docunote.domain.document.model.PageId
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §3.4 / §12.3</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §3.4 / §12.3</a>
  */
 data class PageBoundaryMetric(
     val pageId: PageId,

@@ -2163,7 +2163,7 @@ class LayoutEngineImpl(
      *
      * # 책임 (책임 F)
      *
-     * 사용자 명시 액션 (메뉴 / 단축키 / 툴바 버튼) 으로 호출되는 페이지 나누기. 분할 대상
+     * `EditorCommand.SplitPageAtCursor` dispatch 로 호출되는 페이지 나누기. 분할 대상
      * PermanentPage `originalPermanentPage` (= [permanentPageId] 의 페이지) 를 두 개의 PermanentPage
      * 로 분리한다:
      *   - **originalPermanentPage** (= 분할 후 앞, PageId 보존): paragraphs[0 until splitParaIndex]
@@ -3063,7 +3063,7 @@ class LayoutEngineImpl(
      *
      * # 책임 (책임 G)
      *
-     * 사용자 명시 액션 (페이지 사이 "합치기" 버튼) 으로 호출되는 페이지 합치기. 두 인접
+     * `EditorCommand.MergeAdjacentPages` dispatch 로 호출되는 페이지 합치기. 두 인접
      * PermanentPage 를 결합한다:
      *   - **anchorPermanentPage** (= 결합 후 잔존, PageId / pageSettings 보존):
      *     paragraphs / overlays / ephemeralPageIds 가 anchor + merged 결합으로 갱신.

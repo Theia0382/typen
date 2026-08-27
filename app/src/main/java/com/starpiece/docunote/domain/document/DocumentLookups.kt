@@ -11,7 +11,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.textLength
 
 /**
- * spec v0.3 §7.1 / §7.2 — Document 식별자 기반 lookup SSoT (top-level extension).
+ * spec §7.1 / §7.2 — Document 식별자 기반 lookup SSoT (top-level extension).
  *
  * # 책임
  *
@@ -86,7 +86,7 @@ fun Document.requirePage(pageId: PageId): Page =
  *
  * # spec 정합
  *
- * spec v0.3 §7.2 Step 1 (격상 사전 검증) — orphan EphemeralPage 식별 시
+ * spec §7.2 Step 1 (격상 사전 검증) — orphan EphemeralPage 식별 시
  * 격상 시퀀스가 [com.starpiece.docunote.domain.document.exception.PromotionFailureException]
  * 으로 변환하기 위한 단일 검색 진입점.
  *
@@ -178,9 +178,12 @@ fun Document.findOwnerPageId(elementId: ElementId): PageId? =
  * # 용도
  *
  * "이전 페이지와 합치기" (`EditorCommand.MergeAdjacentPages` 의 anchor 해상, editor Spec
- * §8.5) 의 앞쪽 대상 조회 SSoT. `EditorViewModel.mergeWithPreviousPage` 가 [pageId] 로
- * [findOwningPermanentPage] 의 owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를
- * 구한다.
+ * §8.5) 의 앞쪽 대상 조회 SSoT. 명령 dispatch 가 [pageId] 로 [findOwningPermanentPage] 의
+ * owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를 구한다.
+ *
+ * 프로덕션 소비자는 현재 없다 — `EditorCommand.MergeAdjacentPages` 를 발행하는 UI 진입점이
+ * 없어 도메인 계약과 테스트만 본 함수를 호출한다. 명령 계약 자체는 존치되므로 본 함수도
+ * 함께 존치하며, 처분은 도메인 정리 후속 이슈에서 일괄 검토한다.
  *
  * # 알고리즘
  *
