@@ -172,22 +172,18 @@ val viewModelModule = module {
  /**
  * PositionCalculator Factory
  *
- * 좌표 변환 및 HitTest를 담당합니다.
- *
- * layoutEngine 파라미터로 좌표 계산 SSoT 를 일원화합니다.
+ * 좌표 변환을 담당합니다.
  *
  * @param document Document 인스턴스
  * @param screenDensity 화면 밀도
  * @param textMeasurement 텍스트 측정기
- * @param layoutEngine LayoutEngine 인스턴스
  */
- factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement, layoutEngine: LayoutEngine) ->
+ factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
  PositionCalculatorImpl(
  document = document,
  screenDensity = screenDensity,
  textMeasurement = textMeasurement,
- logger = get(), // Logger from DomainModule
- layoutEngine = layoutEngine
+ logger = get() // Logger from DomainModule
  )
  }
 
@@ -460,7 +456,7 @@ val viewModelModule = module {
  val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
- val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
+ val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()

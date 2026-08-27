@@ -529,8 +529,10 @@ fun EditorCanvas(
     //   키 = clamp 밴드 산출 입력의 완전집합 4개 (ViewportManager 의 밴드 3산출 + viewportSize 와 1:1).
     //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
     //   userHasTransformed 는 읽지도 쓰지도 않는다 — 재-clamp 는 사용자 조작 여부와 무관한 기하 정합이다.
+    //   CenterTrigger/shouldCenter 는 재사용 불가(세로 기하 미보유 + !userHasTransformed 게이트) →
+    //   별도 키·무술어 effect 로 분리한다.
     LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, firstPageContentHeightPx, viewportSize) {
-        // center 전례(:507-516)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
+        // center 전례(:514-523)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
         transformState = currentViewportCalculator.constrainTransform(
             document = currentDocument,
             transformState = transformState,

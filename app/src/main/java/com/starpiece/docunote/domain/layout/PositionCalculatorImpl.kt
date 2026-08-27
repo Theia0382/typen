@@ -28,7 +28,7 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. 본 클래스는 [Document] + Layout 영역 entity
- * ([RectEMU] / [RectPx] / [PointPx]) + [ITextMeasurement] / [Logger] 만 의존합니다.
+ * ([RectEMU] / [RectPx] / [PointPx] / [PageId]) + [ITextMeasurement] / [Logger] 만 의존합니다.
  *
  * @property document 대상 [Document] (immutable copy-on-write)
  * @property screenDensity 매체 density (dp scale). 화면 경로는 디바이스 density(대략 1.0 ~ 4.0)
@@ -36,7 +36,6 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  *                         (72dpi → 0.45f) 를 주입해 `getDPI() == targetDPI` 를 성립시킵니다.
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
- * @property layoutEngine [LayoutEngine] — 현재 이 클래스의 좌표 변환 메서드는 사용하지 않습니다.
  *
  * @see PositionCalculator
  * @see LayoutEngine
@@ -45,8 +44,7 @@ class PositionCalculatorImpl(
     private val document: Document,
     val screenDensity: Float,
     private val textMeasurement: ITextMeasurement,
-    private val logger: Logger,
-    private val layoutEngine: LayoutEngine? = null
+    private val logger: Logger
 ) : PositionCalculator {
 
     // ========================================================================

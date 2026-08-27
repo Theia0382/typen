@@ -48,13 +48,15 @@ class PositionCalculatorBasicTest : BaseTest() {
         val screenCoord = calculator.documentToScreenPixel(emuX, emuY)
 
         // Then: 올바른 픽셀 좌표 반환
-        val expectedX = CoordinateSystem.emuToPixel(emuX, dpi)
-        val expectedY = CoordinateSystem.emuToPixel(emuY, dpi)
+        //    dpi=320f 에서 1,000,000 / 2,000,000 EMU 의 산출값을 literal 로 못박는다
+        //    (320 / 914400 EMU/inch 변환 — 생산 경로 CoordinateSystem.emuToPixel 재호출 금지).
+        val expectedX = 349.9562f
+        val expectedY = 699.9125f
 
         val diffX = abs(screenCoord.x - expectedX)
         val diffY = abs(screenCoord.y - expectedY)
 
-        assertThat(diffX).isLessThan(0.5f)
-        assertThat(diffY).isLessThan(0.5f)
+        assertThat(diffX).isLessThan(0.01f)
+        assertThat(diffY).isLessThan(0.01f)
     }
 }

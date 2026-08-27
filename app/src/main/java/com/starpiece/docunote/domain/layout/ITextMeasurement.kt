@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * ```kotlin
  * // Presentation Layer에서 주입
  * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
- * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+ * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
  *
  * // Domain Layer에서 사용
  * val width = textMeasurement.measureTextWidth(run.format, run.text)   // EMU

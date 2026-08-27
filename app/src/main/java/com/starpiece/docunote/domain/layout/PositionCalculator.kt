@@ -16,11 +16,10 @@ import com.starpiece.docunote.domain.layout.model.*
  *
  * 사용 예
  * ```kotlin
- * val calculator = PositionCalculatorImpl(document, screenDensity)
+ * val calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
  *
- * // 렌더링 시 문서 EMU 좌표를 화면 픽셀 좌표로 변환
+ * // Presentation: 문서 EMU 좌표를 화면 픽셀 좌표로 변환해 렌더러에 전달
  * val screenPoint = calculator.documentToScreenPixel(emuX, emuY)
- * canvas.drawText(text, screenPoint.x, screenPoint.y, paint)
  * ```
  */
 interface PositionCalculator {

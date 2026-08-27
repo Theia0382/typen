@@ -91,12 +91,10 @@ class PositionCalculatorComplexTest : BaseTest() {
         // When: 문서 좌표 → 화면 좌표 변환
         val screenRect = calculator.documentToScreenRect(rect)
 
-        // Then: 화면 좌표에서도 정사각형 유지 (오차 허용)
+        // Then: 화면 좌표에서도 정사각형 유지 — dpi=320f, 1인치(914400 EMU) 변환값을 literal 로 못박는다.
         assertThat(screenRect).isNotNull()
-        if (screenRect.width > 0f && screenRect.height > 0f) {
-            val aspectRatio = screenRect.width / screenRect.height
-            assertEquals(1.0f, aspectRatio, 0.01f)
-        }
+        assertEquals(320.0f, screenRect.width, 0.01f)
+        assertEquals(320.0f, screenRect.height, 0.01f)
     }
 
     @Test
