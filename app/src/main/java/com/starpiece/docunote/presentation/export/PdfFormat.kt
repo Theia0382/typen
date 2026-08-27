@@ -63,7 +63,7 @@ object PdfFormat {
      * ```kotlin
      * // A4 페이지 크기 (ISO 216)
      * PdfFormat.emuToPoint(7_560_000)  // = 595 (210 mm 가로)
-     * PdfFormat.emuToPoint(10_692_000) // = 842 (297 mm 세로)
+     * PdfFormat.emuToPoint(10_692_000) // = 841 (297 mm 세로)
      *
      * // A5 페이지 크기 (ISO 216)
      * PdfFormat.emuToPoint(5_328_000)  // = 419 (148 mm 가로)
