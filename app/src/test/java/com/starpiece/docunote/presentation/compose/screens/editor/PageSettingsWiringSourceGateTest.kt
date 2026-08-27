@@ -1,0 +1,186 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+import java.io.File
+
+/**
+ * `EditorScreen` 의 LAYOUT 탭 PageSettings **결선 좌표** 소스 드리프트 게이트.
+ *
+ * # 왜 소스 텍스트 게이트인가
+ *
+ * LAYOUT 탭 대상 페이지 해상은 [com.starpiece.docunote.application.viewmodel.EditorViewModel]
+ * 의 `currentPageSettings` 파생 + `applyPageSettingsToCurrentPage` 헬퍼가 소유한다(SSoT). 그러나
+ * `EditorScreen` 이 실제로 그 SSoT 를 표시·조립 인자로 넘기는가는 어느 단위 오라클도 덮지
+ * 않는다 — `currentPageSettings = displayedPageSettings` 가 리터럴 `PageSettings()` 로
+ * 퇴화하거나, `document.pages.firstOrNull { ... }` 형태의 첫 페이지 직접 산출이 되돌아와도
+ * VM 헬퍼 단위 테스트는 전건 GREEN 이다(호출부를 결선하지 않으므로). 실 `EditorScreen` 기동은
+ * device instrumented 영역이라 DevContainer 에서 실행할 수 없으므로, 그 공백을 소스 텍스트의
+ * 구조적 정규식으로 메운다 (선례 `EditorFocusWiringSourceGateTest`).
+ *
+ * # 오라클 성격
+ *
+ * "결선이 SSoT 심볼을 인자로 넘기는가" 와 "결선 좌표 부근에 첫 페이지 직접 산출 형태가 없는가"
+ * 만 재고 값·동작은 재지 않는다(그건 VM 단위 가드 소관). denylist 가 아니라 **구조적 형태
+ * 매칭**이므로, 결선을 리터럴·상수·별도 사본·인덱스 접근으로 바꾸는 변경은 표현을 어떻게
+ * 고르든 매칭 실패로 드러난다.
+ */
+class PageSettingsWiringSourceGateTest {
+
+    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+
+    /** [ToolbarPanel] 호출 블록 — 위 sibling 게이트와 동일 추출 정규식(들여쓰기 16칸 종결). */
+    private fun toolbarPanelCallBlock(): String? =
+        Regex("""ToolbarPanel\(([\s\S]{0,30000}?)\n {16}\)""")
+            .find(editorScreenSource)
+            ?.groupValues
+            ?.get(1)
+
+    /**
+     * "seed 블록" — `selectedMarginPreset` 초기화 람다 + 그 값을 산출하던
+     * `firstPermanentPageSettings()` 사설 헬퍼(P1 로 삭제 대상)의 정의부. 둘 다 seed 산출
+     * 경로에 속하므로 함께 스캔한다. 두 조각을 개별 좁은 범위로 각각 추출해 이어 붙인다 — 파일
+     * 전체(seed 지점~EOF)로 넓히면 그 사이에 위치한 [toolbarPanelCallBlock] 과 겹쳐 같은 매치가
+     * 중복 집계된다.
+     */
+    private fun seedBlocks(): String {
+        val initializerMarker =
+            "var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver)"
+        val initializerIdx = editorScreenSource.indexOf(initializerMarker)
+        val initializer = if (initializerIdx < 0) {
+            ""
+        } else {
+            val closeIdx = editorScreenSource.indexOf("\n    }", initializerIdx)
+            if (closeIdx < 0) "" else editorScreenSource.substring(initializerIdx, closeIdx)
+        }
+
+        val helperMarker = "private fun Document.firstPermanentPageSettings()"
+        val helperIdx = editorScreenSource.indexOf(helperMarker)
+        val helper = if (helperIdx < 0) {
+            ""
+        } else {
+            val end = minOf(helperIdx + 400, editorScreenSource.length)
+            editorScreenSource.substring(helperIdx, end)
+        }
+
+        return "$initializer\n$helper"
+    }
+
+    /** G-A — `firstPermanentPageSettings` 잔재 소거(P1). 정의·호출·주석 어디에도 없어야 한다. */
+    @Test
+    fun firstPermanentPageSettingsHelperIsFullyRemoved() {
+        val matches = Regex("""firstPermanentPageSettings""").findAll(editorScreenSource).toList()
+        assertWithMessage(
+            "EditorScreen.kt 에 firstPermanentPageSettings 잔재가 남아 있다(정의/호출/주석 무관) —" +
+                " LAYOUT 대상 해상은 EditorViewModel.currentPageSettings 로 완전 이전돼야 한다." +
+                " 매치=${matches.map { it.range }}"
+        ).that(matches).isEmpty()
+    }
+
+    /**
+     * G-B — ToolbarPanel 호출 블록 + seed 블록(그 헬퍼 정의 포함) 안에서 첫 페이지 직접 산출
+     * family(`pages.first()`/`pages.firstOrNull{}`/`pages.get(...)`) 매치가 없어야 한다. 첫
+     * 페이지 하드코딩이 다른 표현으로 되돌아오는 것을 G-A 보다 넓게 잡는다(이름 우회 방어).
+     */
+    @Test
+    fun noBareFirstPageIndexAccessNearPageSettingsWiring() {
+        val toolbarBlock = toolbarPanelCallBlock()
+        assertWithMessage(
+            "EditorScreen 소스에서 ToolbarPanel( 호출 블록을 찾지 못했다 — 툴바 결선이 제거됐거나" +
+                " 형태가 이탈했다"
+        ).that(toolbarBlock).isNotNull()
+
+        val scanned = (toolbarBlock ?: "") + "\n" + seedBlocks()
+        val family = Regex("""pages\s*\.\s*(first|firstOrNull|get)\s*[({\[]""")
+        val matches = family.findAll(scanned).toList()
+        assertWithMessage(
+            "ToolbarPanel 호출 블록 + seed 블록 안에 첫 페이지 직접 산출 형태" +
+                "(pages.first/firstOrNull/get) 가 남아 있다 — LAYOUT 대상은 반드시" +
+                " EditorViewModel SSoT(currentPageSettings / applyPageSettingsToCurrentPage) 를" +
+                " 경유해야 한다. 매치 개수=${matches.size}, 매치=${matches.map { it.value }}"
+        ).that(matches).isEmpty()
+    }
+
+    /** G-C — ToolbarPanel 호출 블록이 표시·조립 두 인자 모두 SSoT 원천에 결선돼 있다. */
+    @Test
+    fun toolbarPanelCallIsWiredToPageSettingsSsot() {
+        val block = toolbarPanelCallBlock()
+        assertWithMessage(
+            "EditorScreen 소스에서 ToolbarPanel( 호출 블록을 찾지 못했다 — 툴바 결선이 제거됐거나" +
+                " 형태가 이탈했다"
+        ).that(block).isNotNull()
+
+        assertWithMessage(
+            "ToolbarPanel 의 currentPageSettings 인자가 displayedPageSettings 에 결선돼 있지" +
+                " 않다 — 표시가 커서 소유 페이지 SSoT 를 벗어나면 AC2 가 무너진다. 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""currentPageSettings\s*=\s*displayedPageSettings""")
+
+        assertWithMessage(
+            "onPageSettingsChanged 콜백이 EditorViewModel.applyPageSettingsToCurrentPage 헬퍼로" +
+                " 조립·dispatch 되지 않는다 — 대상 산출이 presentation 으로 되돌아갈 위험이 있다." +
+                " 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""applyPageSettingsToCurrentPage\(""")
+
+        assertWithMessage(
+            "applyPageSettingsToCurrentPage 호출이 basePageSettings 인자로 displayedPageSettings" +
+                " 를 동반하지 않는다 — base 미동반이면 D5⒜ 의 조립 세대 대조가 성립하지 않는다." +
+                " 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""basePageSettings\s*=\s*displayedPageSettings""")
+    }
+
+    /** G-D — `currentPageSettings` StateFlow collect 신설 확인. */
+    @Test
+    fun currentPageSettingsIsCollected() {
+        assertWithMessage(
+            "EditorScreen 소스에 editorViewModel.currentPageSettings.collectAsState() 결선이" +
+                " 없다 — LAYOUT 탭 표시가 SSoT StateFlow 를 구독하지 않는다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("""editorViewModel\.currentPageSettings\.collectAsState\(\)""")
+    }
+
+    /**
+     * G-E — `displayedPageSettings` 선언 형태 고정. 평문 `val` 대입이어야 한다(`by` 위임 대입
+     * 금지) — 위임 프로퍼티로 바뀌면 콜백 클로저가 호출 시점의 최신 값을 직독하게 되어 D5⒜ 의
+     * base 대조가 공허해진다(R1).
+     */
+    @Test
+    fun displayedPageSettingsIsPlainValAssignment() {
+        assertWithMessage(
+            "displayedPageSettings 가 `val displayedPageSettings =" +
+                " currentPageSettingsState.pageSettings` 평문 대입 형태로 존재하지 않는다 — `by`" +
+                " 위임 등으로 바뀌면 컴포지션 동결이 깨져 D5⒜ base 대조가 무력화된다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(
+                """val\s+displayedPageSettings\s*=\s*currentPageSettingsState\.pageSettings"""
+            )
+    }
+
+    /**
+     * G-F — `EditorCommand.ApplyPageSettings` 조립이 EditorScreen 에서 완전히 사라졌다.
+     * 대상 산출뿐 아니라 명령 조립 자체가 EditorViewModel 헬퍼로 이동했음을 측정한다(명령
+     * dispatch SSoT keystone). 다른 `EditorCommand` 조립(`ApplyTextFormat` 등)은 범위 밖이라
+     * 이 단정에 걸리지 않는다.
+     */
+    @Test
+    fun applyPageSettingsCommandIsNoLongerAssembledInEditorScreen() {
+        val matches = Regex("""EditorCommand\.ApplyPageSettings""").findAll(editorScreenSource).toList()
+        assertWithMessage(
+            "EditorScreen.kt 에 EditorCommand.ApplyPageSettings 조립이 남아 있다 — 명령 dispatch" +
+                " SSoT 는 EditorViewModel.applyPageSettingsToCurrentPage 헬퍼 하나여야 한다." +
+                " 매치=${matches.map { it.range }}"
+        ).that(matches).isEmpty()
+    }
+
+    private companion object {
+        private const val EDITOR_SCREEN_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+    }
+}
