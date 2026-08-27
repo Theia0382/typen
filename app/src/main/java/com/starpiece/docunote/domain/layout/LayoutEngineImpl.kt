@@ -27,7 +27,9 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
+import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -3844,6 +3846,151 @@ class LayoutEngineImpl(
         // computeFitRange 가 (0, 0) 을 반환하면(availableHeight <= 0 / 첫 line 미fit) 이 경로에
         // 도달한다 — I-P2 는 contentArea 높이 > 0 만 보장하므로 원리적 불가가 아니다.
         return null
+    }
+
+    /**
+     * LayoutEngine Spec §13.1(computePageTextSlice) — 페이지 표시 슬라이스 산출.
+     *
+     * # 책임
+     *
+     * 렌더 / hit-test / caret·selection 이 공유하는 "이 Page 가 어느 텍스트의 어느 line 을
+     * 어느 Y 에 표시하는가" 의 단일 생산자. [page] 가 [PermanentPage] 면 [ensurePageBoundaryMetric]
+     * 의 fit 경계(`lastFitParaIndex` / `lastFitCharInPara`)까지, [EphemeralPage] 면 자기
+     * `flowRange` 가 가리키는 char-level 구간까지를 [buildParagraphSliceEntries] 로 절단한다.
+     *
+     * # [hitTestText] 산식과의 동등성
+     *
+     * 유효 Document(I-EP4 성립) 하에서 [buildParagraphSliceEntries] 는 [hitTestText] 의
+     * 문단 loop 산식(spaceBefore 진입 가산 / lineRangeStart·End 규약 / partialHeight+spaceAfter
+     * advance)과 동등하다. `lastPara` 를 `paragraphs.lastIndex` 로 clamp 하는 한 줄이 두 산식의
+     * 마지막 문단 판정을 일치시킨다.
+     *
+     * @return [PageTextSlice], 또는 null (Page 미발견 / EphemeralPage orphan)
+     */
+    override fun computePageTextSlice(
+        document: Document,
+        pageId: PageId
+    ): PageTextSlice? {
+        val page = document.pages.firstOrNull { it.id == pageId } ?: return null
+        val contentArea = computeContentArea(page.pageSettings)
+
+        val owner: PermanentPage
+        val startParaIndex: Int
+        val startCharInPara: Int
+        val endParaIndex: Int
+        val endCharInPara: Int
+        when (page) {
+            is PermanentPage -> {
+                // Tier 3 cache hit 보장 (miss 시 즉시 산출 + store — R7-b 유발 계약).
+                val metric = ensurePageBoundaryMetric(page)
+                owner = page
+                startParaIndex = 0
+                startCharInPara = 0
+                endParaIndex = metric.lastFitParaIndex
+                endCharInPara = metric.lastFitCharInPara
+            }
+            is EphemeralPage -> {
+                val parentPermanent = document.findParentPermanentPage(page.id) ?: return null
+                owner = parentPermanent
+                startParaIndex = page.flowRange.startParaIndex
+                startCharInPara = page.flowRange.startCharInPara
+                endParaIndex = page.flowRange.endParaIndex
+                endCharInPara = page.flowRange.endCharInPara
+            }
+        }
+
+        val entries = buildParagraphSliceEntries(
+            paragraphs = owner.flow.paragraphs,
+            startParaIndex = startParaIndex,
+            startCharInPara = startCharInPara,
+            endParaIndex = endParaIndex,
+            endCharInPara = endCharInPara,
+            contentWidthEmu = contentArea.width
+        )
+        return PageTextSlice(pageId = page.id, ownerPermanentPageId = owner.id, entries = entries)
+    }
+
+    /**
+     * [computePageTextSlice] 의 char-level 구간 → 문단별 line 슬라이스 산출.
+     *
+     * `(startParaIndex, startCharInPara)` (inclusive) 부터 `(endParaIndex, endCharInPara)`
+     * (exclusive) 까지의 구간을 문단 순서대로 순회하며 각 문단의 표시 line 범위·배치 Y·부분
+     * 높이를 산출한다 ([hitTestText] 문단 loop 와 동일 규약 — spaceBefore 진입 가산 /
+     * lineRangeStart·End 산식 / partialHeight+spaceAfter advance).
+     *
+     * # `lastPara` clamp (동등성 보정)
+     *
+     * `endCharInPara == 0` 이면 구간은 `endParaIndex` 이전 문단까지만 포함하므로
+     * `lastPara = endParaIndex - 1`. 이 값을 `paragraphs.lastIndex` 로 추가 clamp 해
+     * `endParaIndex >= paragraphs.size` (I-EP4 위반 입력)에서도 마지막 문단 판정이
+     * [hitTestText] 의 `subList` 절단과 일치하도록 한다.
+     *
+     * # 경계 케이스
+     *
+     * - `lineLayout.lines.isEmpty()`: `visibleLines = `[IntRange.EMPTY]`, partialHeight = 0` —
+     *   spaceBefore/spaceAfter 도 가산하지 않고 다음 문단으로 진행 (0 높이 placeholder).
+     * - `startParaIndex..lastPara` 가 빈 range (빈 fit / 빈 flow): entries 빈 list.
+     *
+     * @param paragraphs owner PermanentPage 의 `flow.paragraphs` 전체
+     * @param startParaIndex 구간 시작 문단 index (inclusive)
+     * @param startCharInPara 구간 시작 문단 안 char offset (inclusive)
+     * @param endParaIndex 구간 끝 문단 index
+     * @param endCharInPara 구간 끝 문단 안 char offset (exclusive)
+     * @param contentWidthEmu line 분할 기준 너비 (EMU)
+     * @return 문단 순서대로의 [ParagraphSliceEntry] list
+     */
+    private fun buildParagraphSliceEntries(
+        paragraphs: List<Paragraph>,
+        startParaIndex: Int,
+        startCharInPara: Int,
+        endParaIndex: Int,
+        endCharInPara: Int,
+        contentWidthEmu: Long
+    ): List<ParagraphSliceEntry> {
+        val lastPara = (if (endCharInPara > 0) endParaIndex else endParaIndex - 1)
+            .coerceAtMost(paragraphs.lastIndex)
+        val entries = mutableListOf<ParagraphSliceEntry>()
+        var acc = 0L
+        for (i in startParaIndex..lastPara) {
+            val paragraph = paragraphs[i]
+            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
+            if (lineLayout.lines.isEmpty()) {
+                entries += ParagraphSliceEntry(
+                    paraIndex = i,
+                    paragraphId = paragraph.id,
+                    visibleLines = IntRange.EMPTY,
+                    topYInContent = acc,
+                    partialHeight = 0L
+                )
+                continue
+            }
+            val fmt = paragraph.format
+            acc += fmt.spaceBefore
+            val lineStart = if (i == startParaIndex && startCharInPara > 0) {
+                lineLayout.findLineIndexForOffset(startCharInPara)
+            } else {
+                0
+            }
+            val lineEnd = if (i == lastPara && endCharInPara > 0) {
+                lineLayout.findLineIndexForOffset((endCharInPara - 1).coerceAtLeast(0))
+            } else {
+                lineLayout.lines.lastIndex
+            }
+            val partial = computeParagraphPartialHeight(
+                lineLayout = lineLayout,
+                lineRangeStart = lineStart,
+                lineRangeEnd = lineEnd
+            )
+            entries += ParagraphSliceEntry(
+                paraIndex = i,
+                paragraphId = paragraph.id,
+                visibleLines = lineStart..lineEnd,
+                topYInContent = acc,
+                partialHeight = partial
+            )
+            acc += partial + fmt.spaceAfter
+        }
+        return entries
     }
 
     /**
