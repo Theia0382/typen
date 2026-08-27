@@ -320,6 +320,11 @@ object RenderingFixtures {
 
     /**
      * Spy [TextRenderer] — `renderParagraph` 호출 카운트와 마지막 인자 보존.
+     *
+     * [renderedParagraphIds] 는 호출된 순서대로의 paragraph 정체성 기록이다 — 호출
+     * **개수**만으로는 "몇 번 그렸는가" 만 알 수 있고 "어느 paragraph 를 그렸는가" 는 알 수
+     * 없어, 잘못된 paragraph 를 그리면서 개수만 맞는 false-green 을 통과시킬 수 있다.
+     * 정체성까지 단정해야 하는 테스트는 이 목록을 사용한다.
      */
     open class MockTextRenderer : TextRenderer {
         var callCount: Int = 0
@@ -327,6 +332,7 @@ object RenderingFixtures {
         var lastParagraphTopPageLocal: PointEMU? = null
             private set
         val paragraphTopHistory: MutableList<PointEMU> = mutableListOf()
+        val renderedParagraphIds: MutableList<ParagraphId> = mutableListOf()
 
         override fun renderParagraph(
             canvas: Canvas,
@@ -339,12 +345,14 @@ object RenderingFixtures {
             callCount++
             lastParagraphTopPageLocal = paragraphTopPageLocal
             paragraphTopHistory.add(paragraphTopPageLocal)
+            renderedParagraphIds.add(paragraph.id)
         }
 
         fun reset() {
             callCount = 0
             lastParagraphTopPageLocal = null
             paragraphTopHistory.clear()
+            renderedParagraphIds.clear()
         }
     }
 
@@ -632,7 +640,13 @@ object RenderingFixtures {
                         val endIdx = (if (fr.endCharInPara > 0) fr.endParaIndex + 1 else fr.endParaIndex)
                             .coerceAtMost(parent.flow.paragraphs.size)
                         val startIdx = fr.startParaIndex.coerceIn(0, endIdx)
-                        fullSlice(page.id, parent.id, parent.flow.paragraphs.subList(startIdx, endIdx), lineLayout)
+                        fullSlice(
+                            pageId = page.id,
+                            ownerId = parent.id,
+                            paragraphs = parent.flow.paragraphs.subList(startIdx, endIdx),
+                            lineLayout = lineLayout,
+                            baseIndex = startIdx
+                        )
                     }
                 }
                 else -> null
@@ -645,17 +659,24 @@ object RenderingFixtures {
      * [paragraphs] 전체를 [lineLayout] 전 구간(`visibleLines = 0..lastIndex`)으로 절단 없이
      * 싣는 [PageTextSlice] — [buildMockLayoutEngine] 전용 단순 fixture 조립 (spaceBefore/
      * spaceAfter 는 0 가정, `lineLayout.totalHeight` 단순 누적).
+     *
+     * [ParagraphSliceEntry.paraIndex] 의 계약은 "owner `PermanentPage.flow.paragraphs` 안
+     * 0-based **절대** index" 다 (`PageTextSlice` KDoc). `EphemeralPage` 호출부는 owner 의
+     * `flow.paragraphs` 를 `subList(startIdx, endIdx)` 로 잘라 [paragraphs] 로 넘기므로,
+     * [baseIndex] (= `startIdx`) 를 더해야 절대 index 가 복원된다. `PermanentPage` 호출부는
+     * [paragraphs] 가 이미 owner 자신의 전체 목록이므로 [baseIndex] 기본값 0 을 그대로 쓴다.
      */
     private fun fullSlice(
         pageId: PageId,
         ownerId: PageId,
         paragraphs: List<Paragraph>,
-        lineLayout: ParagraphLineLayout
+        lineLayout: ParagraphLineLayout,
+        baseIndex: Int = 0
     ): PageTextSlice {
         var y = 0L
         val entries = paragraphs.mapIndexed { index, paragraph ->
             val entry = ParagraphSliceEntry(
-                paraIndex = index,
+                paraIndex = baseIndex + index,
                 paragraphId = paragraph.id,
                 visibleLines = 0..lineLayout.lines.lastIndex,
                 topYInContent = y,

@@ -63,6 +63,7 @@ import org.robolectric.annotation.Config
  * | **DPR-4** | EphemeralPage 는 slice entry 의 paraIndex 로 owner(부모) 문단을 찾아 그린다 | 렌더된 paragraph 정체성 |
  * | **DPR-4b** | 여러 slice entry(서로 다른 visibleLines 포함) 를 순서대로 소비한다 | paragraph·visibleLines pass-through 순서 |
  * | **DPR-5** | 슬라이스 질의 null(orphan/미발견) → RenderingException throw, canvas 무변형 | 예외 메시지 + save/restore 0회 |
+ * | **DPR-5b** | 텍스트 블록 안 sub-renderer 예외 → `withClip` finally 가 save/restore 균형 보장 | save/restore 각 1회 |
  * | **DPR-6** | overlays zOrder ascending 정렬 | StrokeRenderer / ShapeRenderer 호출 순서 |
  * | **DPR-7** | overlays 같은 zOrder 안정 tiebreaker (list 순서) | sortedBy stable sort |
  * | **DPR-8** | StrokeElement / ShapeElement / ImageElement 분배 정합 | 5 sub-renderer 분배 |
@@ -453,6 +454,39 @@ class DefaultPageRendererTest : BaseTest() {
         verify(exactly = 0) { canvas.restore() }
     }
 
+    /**
+     * DPR-5b: 텍스트 블록 (`withClip` 첫 블록) 안에서 sub-renderer 가 예외를 던져도
+     * `finally` 가 `canvas.save()`/`canvas.restore()` 균형을 보장한다 — [withClip] KDoc
+     * 의 예외 안전성 계약 실증 (216 P8 계약의 이관처). [textRenderer.renderParagraph] 를
+     * throw 하도록 stub 하여 in-block 예외를 구동한다.
+     */
+    @Test
+    fun dpr5b_exceptionInsideTextBlock_stillBalancesSaveRestore() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
+        val mediaContext = makeMediaContext()
+        every {
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
+        } throws RuntimeException("sub-renderer boom")
+
+        val thrown = assertThrows(RuntimeException::class.java) {
+            pageRenderer.render(canvas, document, page, mediaContext)
+        }
+
+        assertThat(thrown.message).isEqualTo("sub-renderer boom")
+        verify(exactly = 1) { canvas.save() }
+        verify(exactly = 1) { canvas.restore() }
+    }
+
     // ==================== DPR-CLIP-1/2/3 — 2블록 clip 모델 (216) ====================
 
     /**
@@ -808,8 +842,9 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
-     * DPR-9: dirtyRect culling — paragraph 가 dirtyRect 와 미교차 시 [TextRenderer] 호출
-     * skip + 누적 Y advance 는 정확히 진행 (후속 paragraph 배치 정합).
+     * DPR-9: dirtyRect culling — 미교차 entry skip. entry 별 Y (`topYInContent`) 가 이미
+     * 절대값으로 slice 에 실려 있으므로 누적 부기가 불요하다 (순수 skip — 후속 entry 의
+     * 배치는 slice 가 이미 확정한 값 그대로다).
      *
      * 시나리오: 3 paragraph (각 totalHeight = 360_000). dirtyRect 가 paragraph[0] 만
      * 포함 → paragraph[1], paragraph[2] 는 skip 되어 textRenderer 1 회 호출.

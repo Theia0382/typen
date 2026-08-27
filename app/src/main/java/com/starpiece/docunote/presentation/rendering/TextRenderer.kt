@@ -13,8 +13,8 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * Page-First Domain Model 의 [Paragraph] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 책임은 다음과 같이 좁게 한정된다:
  *
- * - 입력으로 받은 [paragraph] / [lineLayout] / [paragraphTopPageLocal] / [mediaContext] 만
- *   참조하여 렌더링
+ * - 입력으로 받은 [paragraph] / [lineLayout] / [visibleLines] / [paragraphTopPageLocal] /
+ *   [mediaContext] 만 참조하여 렌더링
  * - Run 단위 / Line 단위 segment 렌더링
  * - 멀티 line wrap, alignment (Left / Center / Right / Justify) 적용
  * - 매체 (Editor / Thumbnail / PDF) 별 시각 정합은 [mediaContext] 가 강제
@@ -31,7 +31,8 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * - 모든 좌표는 **page-local EMU** 기준이다. 호출자 (RenderingPipeline) 가 상위 multi-page
  *   변환을 담당한다.
- * - [paragraphTopPageLocal] 은 paragraph 의 좌상단 page-local EMU 좌표 (top-left corner) 다.
+ * - [paragraphTopPageLocal] 은 [visibleLines] 의 첫 line 좌상단 page-local EMU 좌표다
+ *   (paragraph 의 line 0 좌상단이 아니다).
  * - Pixel 변환은 [mediaContext.dpi] 를 통해 구현체 내부에서 수행한다.
  *
  * 본 interface 의 표준 구현은 [TextRendererImpl] 이다.

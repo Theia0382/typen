@@ -21,7 +21,8 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * 1. **paragraph-local origin** — 호출자 ([DefaultPageRenderer]) 는 본 메서드 호출 전
  *    [Canvas] 좌표계를 page-local 로 정렬해 둔다. 본 메서드는 [paragraphTopPageLocal]
- *    (page-local EMU) 을 [Canvas] pixel 로 변환하여 paragraph 좌상단 기준으로 그린다.
+ *    (page-local EMU) 을 [Canvas] pixel 로 변환하여 첫 가시 line(`visibleLines.first`)
+ *    좌상단 기준으로 그린다.
  * 2. **line-by-line 순회** — [ParagraphLineLayout.lines] 를 `visibleLines` 구간(경계 clamp
  *    후)만 순회.
  * 3. **baseline 산출** — 각 line 의 `currentTopY + line.baselineOffset (EMU → pixel)`.
@@ -54,7 +55,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * # 매체 시각 동등성
  *
- * Editor / Thumbnail / PDF 매체 모두 동일 [Paragraph] / [ParagraphLineLayout] /
+ * Editor / Thumbnail / PDF 매체 모두 동일 [Paragraph] / [ParagraphLineLayout] / `visibleLines` /
  * [paragraphTopPageLocal] 입력에 대해 시각 동등 결과를 보장한다.
  * [RenderMediaContext.dpi] 차이는 [CoordinateSystem.emuToPixel] 의 두 번째 인자로 전달
  * 되어 좌표 변환에 흡수된다.

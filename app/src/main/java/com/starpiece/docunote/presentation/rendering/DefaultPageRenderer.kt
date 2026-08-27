@@ -193,7 +193,8 @@ class DefaultPageRenderer(
      * 예외 안전하게 실행한다.
      *
      * [block] 안에서 예외가 발생해도 `finally` 가 restore 를 보장한다 — save 스택 불균형을
-     * 원천 차단한다 (orphan EphemeralPage 의 [RenderingException] 전파 경로 포함).
+     * 원천 차단한다 (sub-renderer 예외 / `ownerParagraphs` 인덱스 범위 초과 등 [block] 내부
+     * throw 경로 포함).
      */
     private inline fun withClip(canvas: Canvas, clip: RectF, block: () -> Unit) {
         canvas.save()

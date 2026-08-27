@@ -194,7 +194,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
      * `contentArea.top + 걸침 문단 line1 높이` 로 정확히 배치된다(한 줄 초과 하향 오프셋 없음).
      */
     @Test
-    fun `P-G2 ephemeralPage straddling child renders the subsequent paragraph one line too low`() {
+    fun `P-G2 ephemeralPage straddling child places the subsequent paragraph exactly one line below contentArea top`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val ephemeralPageId = PageId.generate()
         val straddleParaId = ParagraphId.generate()
@@ -256,9 +256,8 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
     /**
      * P-G3 — 같은 걸침 문단(2-line stub, 각 줄 360,000 EMU)이 부모에는 line 0 만, 자식에는
      * line 1 만 표시되는 slice 를 각각 렌더해 `visibleLines` 가 그대로 pass-through 됨을
-     * 리터럴로 봉인한다. 신설 `visibleLines` 인자는 pre-fix 코드에 대응 인자가 없어 RED 로
-     * 표현할 수 없다 — P-G1·P-G2 가 이 Stage 의 RED 증거를 담당하고, 본 케이스는 Stage 5
-     * 에서 신설돼 곧바로 GREEN 이다.
+     * 리터럴로 봉인한다 — 부모는 `0..0`, 자식은 `1..1`, 자식의 첫 호출 Y 는
+     * `contentArea.top` (한 줄 하향 오프셋 없음).
      */
     @Test
     fun `P-G3 straddling paragraph carries visibleLines 0-0 on the parent and 1-1 on the child, child first Y at contentArea top`() {
@@ -337,6 +336,11 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
     /**
      * [LayoutEngine.getLineLayout] 의 반환을 stub — 1 line 단순 모킹
      * ([DefaultPageRendererTest.stubLineLayout] 과 동형).
+     *
+     * `segments = emptyList()` 이므로 [ParagraphLineLayout.findLineIndexForOffset] 은
+     * `segments.sumOf { endOffset - startOffset }` 누적이 항상 0 이라 어떤 offset 에도
+     * 마지막 line 으로 퇴화한다(단일 line 이므로 자명하게 `0..0`) — [visibleLines] 가
+     * 자명하게 단일 line 인 문단에만 쓴다. 걸침(2-line) 문단은 [stubTwoLineLayout] 을 쓴다.
      */
     private fun stubSingleLineLayout(paragraphId: ParagraphId, totalHeight: Long) {
         val singleLine = LineInfo(
