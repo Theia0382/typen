@@ -227,7 +227,7 @@ class HandwritingViewModel(
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "endLiveStroke: dispatched AddOverlay(pageId=${state.ownerPageId.raw}, " +
+                "endLiveStroke: dispatched AddOverlay(target=page(${state.ownerPageId.raw}), " +
                     "elementId=${element.id.raw}, points=${element.points.size})"
             )
         }

@@ -5470,9 +5470,9 @@ class LayoutEngineImpl(
  *
  * # 책임
  *
- * splitMappings 는 [com.starpiece.docunote.domain.layout.model.PromotionResult] 반환 표면으로
+ * splitMappings 는 [PromotionResult] 반환 표면으로
  * 노출되며 Editor 가 cursor / selection 재매핑에 소비한다. 본 data class 자체는 internal 로
- * 유지된다 (외부 계약은 [com.starpiece.docunote.domain.layout.model.PromotionResult] 가
+ * 유지된다 (외부 계약은 [PromotionResult] 가
  * 소유) — helper 의 split 동작 자체 (RunId 보존, surrogate pair 안전 보정 등) 를 단위
  * 테스트에서 직접 검증하기 위한 *부수 정보 통로* 로도 겸용된다.
  *
@@ -5490,8 +5490,8 @@ class LayoutEngineImpl(
  *
  * 본 data class 자체는 promote 시그니처에 노출되지 않는다 (`LayoutEngineImpl` 의 internal
  * helper 시그니처 `extractCharRangeWithParagraphSplit` 의 Triple 셋째 슬롯에만 등장). 단
- * `splitMappings` 필드 값은 promote 가 [com.starpiece.docunote.domain.layout.model.
- * PromotionResult] 로 복사해 외부 계약으로 노출한다 — data class 컨테이너와 필드 값의 노출
+ * `splitMappings` 필드 값은 promote 가 [PromotionResult] 로 복사해 외부 계약으로 노출한다 —
+ * data class 컨테이너와 필드 값의 노출
  * 범위가 다르다. 본 컨테이너는 value-typed leaf 로 `data class` 를 채택한다 (`equals` /
  * `hashCode` 자동 — invariant 강도 약한 단순 메타정보).
  *

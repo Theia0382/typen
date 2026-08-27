@@ -608,9 +608,12 @@ class EditorEngineImpl(
     /**
      * 문단 식별자가 어느 PermanentPage 에도 해상되지 않는 국면의 공통 강등 (ADR-0031 규정 4 전반부 이행).
      *
-     * 발화 자체가 새 결함의 신호다 — [ADR-0037] 이 유일 잔존 live 생산자(promote 미재매핑)를
-     * 소거했으므로 본 경로는 도달 불가 국면의 방어선이다. document / cursor / selection 은
-     * 무변동으로 반환된다 (DeletePage 3중 catch 선례 [executeDeletePage] 와 동형).
+     * 발화 자체가 새 결함의 신호다 — ADR-0037 이 유일 잔존 live 생산자(promote 미재매핑)를
+     * 소거했으므로 본 경로는 도달 불가 국면의 방어선이다. document / cursor 는 무변동으로
+     * 반환된다 (DeletePage 3중 catch 선례 [executeDeletePage] 와 동형). selection 은 호출자가
+     * 전달한 값 그대로 반환되며, selection 인자를 갖지 못하는 명령부(InsertText /
+     * DeleteBackward / DeleteForward / InsertParagraphBreak 계열)는 그 명령의 기존 NoOp 반환과
+     * 동형으로 `Selection.collapsed(cursor)` 를 전달한다.
      *
      * @param unresolvedParagraphId 실제로 해상에 실패한 문단 id. [cursor] 의 것이 아닐 수 있다
      *   (backspace impact 문단 / selection 끝점) — 사유 문자열·warning 은 이 값을 각인한다.
@@ -2315,12 +2318,22 @@ class EditorEngineImpl(
      * 렌더되던 자식 밴드와 promote 직후 caret 위치가 시각 연속이도록 하는 규약 (표시 권위의
      * `charOffset == lastFitCharInPara` → 자식 밴드 수렴 규약과 동일 방향).
      *
+     * [splitMappings] 의 값은 항상 `[좌측, 우측]` 2 원소로 가정한다 — promote 는 격상 대상
+     * paragraph 부터 flow 끝까지로 추출 범위를 넓혀(`widenedFlowRange`, `endCharInPara = 0`)
+     * 호출하므로 단일 paragraph 3 분할(좌/가운데/우) 분기에 도달하지 않는다. 이 가정은
+     * `require` 로 강제한다.
+     *
      * @param cursor 재매핑 대상 [Cursor] (promote 이전 문서 기준 [Cursor.paragraphId]).
      * @param splitMappings [PromotionResult.splitMappings] — 원 [ParagraphId] → [좌측, 우측]
      *                       재발급 id.
      * @param document 격상 완료 [Document] ([PromotionResult.document]) — 재발급 paragraph 의
      *                  길이 조회에 사용.
      * @return 재매핑된 [Cursor], 또는 매핑 대상이 아니면 [cursor] 그대로.
+     * @throws IllegalArgumentException [splitMappings] 의 매핑 값이 2 원소가 아닌 경우 — 위
+     *   가정 위반은 내부 불변식 오류다.
+     * @throws IllegalStateException 좌측 재발급 paragraph 가 [document] 에 없는 경우 — promote 가
+     *   발급한 id 는 반환 Document 에 반드시 존재하므로, 유효 문서에서는 도달 불가능한 내부
+     *   불변식 방어선이다.
      */
     private fun remapCursorAfterPromotion(
         cursor: Cursor,
@@ -2328,6 +2341,10 @@ class EditorEngineImpl(
         document: Document
     ): Cursor {
         val sides = splitMappings[cursor.paragraphId] ?: return cursor
+        require(sides.size == 2) {
+            "remapCursorAfterPromotion: expected [left, right] 2-element split for " +
+                "${cursor.paragraphId.raw}, was ${sides.size}"
+        }
         val (leftId, rightId) = sides[0] to sides[1]
         val leftLength = document.findParagraph(leftId)?.textLength()
             ?: error(
@@ -3105,7 +3122,8 @@ class EditorEngineImpl(
      *
      * # 판정 규칙
      *
-     * `Cursor` 는 페이지 정체를 보유하지 않으므로 [document.findOwningPermanentPage] 로
+     * `Cursor` 는 페이지 정체를 보유하지 않으므로
+     * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로
      * `cursor.paragraphId` 의 소유 [PermanentPage] 를 소비 시점에 산출해 [permanent] 와
      * 비교한다 — `permanent` 자체이면(anchor / merged 자체) `true`. 자식 EphemeralPage 안의
      * paragraph 도 소유 lookup 이 그 부모 PermanentPage 를 반환하므로 동일하게 `true`.

@@ -259,7 +259,7 @@ class ShapeViewModel(
                 if (BuildConfig.DEBUG) {
                     Log.d(
                         TAG,
-                        "commitShape: dispatched AddOverlay(pageId=${live.ownerPageId.raw}, " +
+                        "commitShape: dispatched AddOverlay(target=page(${live.ownerPageId.raw}), " +
                             "elementId=${element.id.raw}, shapeType=${element.shapeType})"
                     )
                 }
