@@ -2499,9 +2499,9 @@ data class CursorPolicy(
 | [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 커서 소유 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다 |
 | [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유, §14 책임 분배 표의 분할·합치기 명령 dispatch 행이 UI 진입점 없음을 명시하는 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2 가 위임하는 `LayoutEngine.computePageTextSlice` 소비 계약(렌더/hit-test/caret·selection 공유 생산자)의 상위 근거 — Editor 자신은 line 산출을 직접 하지 않고 이 단일 생산자를 소비한다 |
+| [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §1.3·§11.2 가 규정하는 외부 install 진입점 2종화(`installDocument` + `adoptRelayout`)의 결정 근거 — dispatch 는 여전히 유일한 mutation 진입점이며, 이 둘은 그 예외가 아니라 바깥 범주(외부 문서 설치)임을 §1.3·§11.2 가 함께 구별한다 |
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §11.2 가 명시하는 `adoptRelayout` 의 존재 이유(density 변경 재생성에서의 표시 경계 재정합)와, 기기 간 줄바꿈 불일치 자체는 본 이슈 범위 밖으로 남는다는 한계의 근거 |
-| [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
 
 ---
 
