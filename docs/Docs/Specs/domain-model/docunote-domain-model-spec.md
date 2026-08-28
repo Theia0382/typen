@@ -245,7 +245,7 @@ class TextFlow(
 
 또한 TextFlow 가 보유하는 각 [Paragraph] 인스턴스 역시 정확히 하나의 TextFlow 의 `paragraphs` 안에만 등장합니다 (I-TF4). 즉 동일 paragraph 인스턴스가 두 TextFlow 또는 동일 TextFlow 의 다른 위치에 동시 등장하지 않으며, paragraph 의 객체 동일성 (instance identity) 으로 owner TextFlow 가 자연 결정됩니다. 본 invariant 는 IdentityHashMap 기반 검증으로 강제됩니다 (§5.5).
 
-EphemeralPage 는 자기 TextFlow 를 보유하지 않습니다. 부모 PermanentPage.flow 의 paragraph 안에서 char-level 범위를 `flowRange` 로 가리키는 viewport 입니다.
+EphemeralPage 는 자기 TextFlow 를 보유하지 않습니다. 부모 PermanentPage.flow 의 paragraph 안에서 char-level 범위를 `flowRange` 로 가리키는 viewport 이며, 실제 표시 line 범위는 소비 시점에 `computePageTextSlice` 가 이 격자를 소비 엔진의 line 경계로 스냅해 산출합니다 (§3.6).
 
 ### 3.6 FlowRange
 
@@ -279,7 +279,7 @@ data class FlowRange(
 
 **빈 범위 허용**: `(startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)` 빈 범위 허용 — 자동 소멸 트리거가 됩니다 (§4.4).
 
-**지위 — 표시 경계의 정본이 아니라 파생 힌트**: `flowRange` 는 그것을 만든 엔진의 line 격자를 기준으로 절단된 측정 산출물입니다. 도입 초기에는 "표시 시 그대로 소비되는 경계값" 으로 다뤄졌으나, 매체 export(PDF·썸네일)와 화면 로드 진입점이 소비 시점에 자기 엔진으로 문서를 재-layout해 그 산출을 렌더·install 대상으로 채택하면서(각 진입점의 결선은 export/library/UI 조립 모듈 소관 — 본 명세 범위 밖), `flowRange` 자체가 표시를 좌우하는 경로는 좁아졌습니다. 저장된 `flowRange` 를 그대로 들고 있는 경로(예: 구버전 산식이 만든 legacy 문서, 또는 재-layout 을 아직 거치지 않은 상태)에서도, 실제 표시 line 범위는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 가 `flowRange` 를 소비 엔진의 line 경계로 스냅해 산출합니다. 즉 `flowRange` 는 **cold 매체·로드 경로에서 재-layout 으로 대체되는 파생 힌트**이며, 표시 경계의 정본은 아닙니다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 이 지위 변경은 wire 직렬화 형식·`(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 필드 자체에는 영향을 주지 않습니다 — [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) W-7~W-9 의 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)은 그대로 유지됩니다.
+**지위 — 표시 경계의 정본이 아니라 파생 힌트**: `flowRange` 는 그것을 만든 엔진의 line 격자를 기준으로 절단된 측정 산출물입니다. 매체 export(PDF·썸네일)와 화면 로드 진입점은 소비 시점에 자기 엔진으로 문서를 재-layout 해 그 산출을 렌더·install 대상으로 채택하며(각 진입점의 결선은 export/library/UI 조립 모듈 소관 — 본 명세 범위 밖), 저장된 `flowRange` 를 그대로 들고 있는 경로(외래 격자로 절단된 문서, 또는 재-layout 을 아직 거치지 않은 상태)에서도 실제 표시 line 범위는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 가 `flowRange` 를 소비 엔진의 line 경계로 스냅해 산출합니다. 즉 `flowRange` 는 **cold 매체·로드 경로에서 재-layout 으로 대체되는 파생 힌트**이며, 표시 경계의 정본이 아닙니다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). wire 직렬화 형식과 `(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 필드 자체는 이 지위와 독립이며, [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) W-7~W-9 의 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)은 저장 시점의 내부 정합만 다룹니다.
 
 ### 3.7 Paragraph
 

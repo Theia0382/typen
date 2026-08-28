@@ -466,7 +466,7 @@ paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `fl
 
 빈 범위 (`(startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)`) 직렬화 자체는 합법입니다 — 자동 소멸은 LayoutEngine 단계에서 처리됩니다.
 
-**지위 — wire 필드는 불변, 표시 경계로서의 권위는 파생 힌트로 강등**: `flowRange` 는 그것을 직렬화한 엔진의 line 격자를 기준으로 절단된 값입니다. 이 필드 자체·wire 포맷·`DnoteFormatVersion` 은 이 절이 규정하는 그대로 유지됩니다 — 스키마 변경이 아닙니다. 바뀐 것은 **소비 시점의 권위**뿐입니다: reader 가 열어들인 `flowRange` 는 표시 시 그대로 쓰이지 않고, 매체 export·화면 로드가 자기 엔진으로 재-layout 한 산출로 대체되거나([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.6, [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 재-layout 을 아직 거치지 않은 경로에서는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 경계 스냅이 소비 격자 기준으로 재해석합니다. §9.1 의 W-7~W-9 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 정렬)은 이 필드 자신의 내부 정합만 다루므로 이 지위 변경과 무관하게 그대로 유지됩니다 — 검증 결정론은 훼손되지 않습니다.
+**지위 — wire 필드와 표시 권위의 분리**: `flowRange` 는 그것을 직렬화한 엔진의 line 격자를 기준으로 절단된 값입니다. 이 필드 자체·wire 포맷·`DnoteFormatVersion` 은 이 절이 규정하는 그대로이고, **소비 시점의 표시 권위**는 별도 층이 갖습니다: reader 가 열어들인 `flowRange` 는 표시 시 그대로 쓰이지 않고, 매체 export·화면 로드가 자기 엔진으로 재-layout 한 산출로 대체되거나([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.6, [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 재-layout 을 거치지 않은 경로에서는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 경계 스냅이 소비 격자 기준으로 재해석합니다. §9.1 의 W-7~W-9 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 정렬)은 이 필드 자신의 내부 정합만 다루는 저장 시점 규정이라 표시 권위와 층이 다르며, 검증 결정론은 그 층 안에서 닫혀 있습니다.
 
 ### 6.5 Paragraph + Run
 
@@ -1162,7 +1162,7 @@ reader 는 역직렬화 후 다음 invariant 를 검증해야 합니다 (Domain 
 
 invariant 위반 시 reader 는 `CorruptedContainerException` 또는 도메인 검증 실패 예외 (`DeserializationException`) 로 보고합니다.
 
-**W-7~W-9 와 §6.4 지위 변경의 관계**: W-7~W-9 는 `flowRange` 필드 자신의 내부 정합(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)을 검증하며, §6.4 가 규정하는 "표시 경계로서의 권위가 파생 힌트로 강등됐다" 는 변경과 무관하게 **그대로 유지**됩니다. 강등은 소비 시점(표시)의 권위 문제이고, W-7~W-9 는 저장 시점(직렬화)의 wellformedness 문제입니다 — 서로 다른 층이라 한쪽의 변경이 다른 쪽의 검증 결정론을 훼손하지 않습니다.
+**W-7~W-9 의 적용 범위**: W-7~W-9 는 `flowRange` 필드 자신의 내부 정합(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)을 **저장 시점(직렬화)** 에서만 검증합니다. §6.4 가 규정하는 표시 권위 — 소비 시점에 재-layout 산출 또는 경계 스냅이 결정하는 실제 표시 line 범위 — 는 다른 층의 문제이므로, 한쪽이 다른 쪽의 검증 결정론에 관여하지 않습니다.
 
 ### 9.2 Writer 보장 항목
 
