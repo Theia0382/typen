@@ -44,8 +44,8 @@ import org.junit.Test
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
  * | C1 | PermanentPage 텍스트 hit (paragraph / line / segment / charOffset 정확) | TextHitResult 5-tuple 정합 |
- * | C2 | EphemeralPage 텍스트 hit (char-level slice 안 hit) | paraIndexBase 보정 + viewport 범위 |
- * | C3 | paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line hit) | endCharInLastPara > 0 viewport |
+ * | C2 | EphemeralPage 텍스트 hit (char-level slice 안 hit) | entry.paraIndex 보정 + viewport 범위 |
+ * | C3 | paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line hit) | lastFitCharInPara > 0 viewport |
  * | C4 | overlay zOrder 역순 hit ( 정합) | 큰 zOrder element 우선 반환 |
  * | C5 | contentArea 밖 hit (margins 안) → null | bounds 외부 단순 reject |
  * | C6 | EphemeralPage overlay 항상 null (I-EP1) | EphemeralPage 분기 즉시 null |
@@ -242,7 +242,7 @@ class LayoutEngineImplHitTestTest {
     // =============================================================
 
     @Test
-    fun `hitTestText for EphemeralPage returns paraIndexBase-corrected paragraphIndex`() {
+    fun `hitTestText for EphemeralPage returns entry paraIndex-corrected paragraphIndex`() {
         val engine = newEngine()
         // 부모 paragraphs: ["P0", "P1", "P2", "P3"]
         // EphemeralPage flowRange: paragraphs[2..4) — "P2", "P3"
@@ -276,13 +276,13 @@ class LayoutEngineImplHitTestTest {
         )
 
         // hit position: EphemeralPage 안의 paragraph 0 ("P2") — Y = 25,000 (line 0 가운데).
-        // EphemeralPage 의 paraIndexBase = 2 → TextHitResult.paragraphIndex = 2 + 0 = 2.
+        // EphemeralPage 의 첫 entry.paraIndex = 2 → TextHitResult.paragraphIndex = 2.
         val hitPoint = PointEMU(x = 1_000, y = 25_000)
         val result = engine.hitTestText(document, ephemeralId, hitPoint)
 
         assertThat(result).isNotNull()
         assertThat(result!!.paragraphId).isEqualTo(parentParagraphs[2].id)
-        assertThat(result.paragraphIndex).isEqualTo(2)  // paraIndexBase 보정 검증
+        assertThat(result.paragraphIndex).isEqualTo(2)  // entry.paraIndex 보정 검증
     }
 
     // =============================================================

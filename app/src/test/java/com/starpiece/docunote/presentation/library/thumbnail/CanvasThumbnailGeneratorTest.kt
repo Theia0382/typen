@@ -294,7 +294,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals() {
         val document = Document.createEmpty() // A4 Portrait + 40mm margin (PageSettings.DEFAULT)
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val backgroundRects = mutableListOf<RectF>()
         val clipRects = mutableListOf<RectF>()
@@ -437,7 +436,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val factory = stackFactoryWithResolver(fixedImageResolver(realPngBytes(width = 40, height = 40)))
         val document = fourModalityDocument(referenceKey)
         val stack = factory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val textCalls = mutableListOf<RectF>() // (x, x, y, y) 형태로 point 를 RectF 에 재사용
         val pathBoundsList = mutableListOf<RectF>()
@@ -553,7 +551,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
         val stack = factory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
@@ -664,7 +661,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_ORDER_1_surfaceTransformIsTranslateThenScaleExactlyOnce() {
         val document = Document.createEmpty()
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -696,7 +692,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_FIT_1_a4Portrait_scaleAndTranslateMatchLiterals() {
         val document = Document.createEmpty() // A4 Portrait + 40mm margin
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -725,7 +720,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             PageSettings(pageSize = PageSize.A5, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Portrait)
         )
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -765,7 +759,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Landscape)
         )
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val backgroundRects = mutableListOf<RectF>()
         val clipRects = mutableListOf<RectF>()
@@ -844,7 +837,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_EQ_recordedScale_timesLiteralPageHeight_matchesBitmapHeightLiteral() {
         val document = Document.createEmpty() // A4 Portrait — 세로 binding 케이스
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -903,7 +895,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -972,7 +963,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
         val stack = stackFactory.create(document)
-        stack.layoutEngine.calculateLayout(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)

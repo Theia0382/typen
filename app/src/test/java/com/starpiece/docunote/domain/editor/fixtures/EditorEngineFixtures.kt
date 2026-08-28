@@ -1186,25 +1186,6 @@ internal class StubLayoutEngine : LayoutEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): PageElement? = null
-
-    // ==================== legacy wrapper — Editor 가 호출하지 않음 ====================
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun calculateLayout(document: Document) {
-        // no-op (Editor 는 호출하지 않음).
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getPages(): List<Page> = emptyList()
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getParagraphBounds(paragraphId: ParagraphIdAlias): RectEMU? = null
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getDocumentHeight(): Long = 0L
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getLineLayout(paragraphId: ParagraphIdAlias): ParagraphLineLayout? = null
 }
 
 /**

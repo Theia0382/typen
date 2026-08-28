@@ -584,8 +584,7 @@ object RenderingFixtures {
      *
      * 통합 테스트는 [DefaultPageRenderer] 가 [LayoutEngine.computeContentArea] /
      * [LayoutEngine.getLineLayout] / [LayoutEngine.computePageTextSlice] 만 호출함을
-     * 가정합니다. 다른 메서드 (calculateLayout / getPages 등) 는 통합 테스트 영역 외이므로
-     * mockk relaxed 가 자동 stub 합니다.
+     * 가정합니다. 다른 메서드는 통합 테스트 영역 외이므로 mockk relaxed 가 자동 stub 합니다.
      *
      * # 단순화 정책
      *

@@ -5,7 +5,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
@@ -63,7 +62,7 @@ import org.junit.Test
  * | I1 | `hitTestText` end-to-end happy path (PermanentPage + margins 적용) | TextHitResult non-null + paragraph 정합 |
  * | I2 | `hitTestText` 빈 영역 hit → null (-13 = A 정합) | margins 위 영역 bounds-out reject |
  * | I3 | `hitTestText` NotImplementedError throw 0 ( 차단 해제) | LayoutEngineImpl 호출 — Throwable 미발생 |
- * | I4 | `hitTestText` EphemeralPage hit (chain 구성된 통합 시나리오) | paraIndexBase 보정 + parent reference |
+ * | I4 | `hitTestText` EphemeralPage hit (chain 구성된 통합 시나리오) | entry.paraIndex 보정 + parent reference |
  * | I5 | interface default body — `hitTestText` null fallback (-19 = B) | anonymous override 누락 → null |
  * | I6 | interface default body — `resolveCaretPosition` null fallback | nullable query default = null |
  * | I7 | interface default body — `resolveSelectionBounds` emptyList fallback | List return default = emptyList |
@@ -241,7 +240,7 @@ class LayoutEngineImplHitTestIntegrationTest {
     // =============================================================
 
     @Test
-    fun `production hitTestText returns paraIndexBase-corrected result for EphemeralPage in chain`() {
+    fun `production hitTestText returns entry paraIndex-corrected result for EphemeralPage in chain`() {
         val engine = newProductionEngine()
         // 부모 PermanentPage 의 paragraphs : ["P0", "P1", "P2", "P3"].
         val parentParagraphs = listOf(
@@ -275,7 +274,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         )
 
         // hit position: EphemeralPage 안 paragraph 0 ("P2") 의 line 0 가운데 (Y = 25,000).
-        // paraIndexBase = 2 → TextHitResult.paragraphIndex = 2 (paraIndexBase 보정).
+        // 첫 entry.paraIndex = 2 → TextHitResult.paragraphIndex = 2 (entry.paraIndex 보정).
         val hitPoint = PointEMU(x = 1_000, y = 25_000)
         val result = engine.hitTestText(document, ephemeralPageId, hitPoint)
 
@@ -606,24 +605,6 @@ class LayoutEngineImplHitTestIntegrationTest {
         override fun invalidateAllCaches() {
             // no-op
         }
-
-        // ===== legacy wrapper — 본 테스트 영역 외, 단순 no-op =====
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun calculateLayout(document: Document) {
-            // no-op
-        }
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPages(): List<Page> = emptyList()
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? = null
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getDocumentHeight(): Long = 0L
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout? = null
 
         // ===== 본   영역 8 메서드 — override 의도적 누락 =====
         // promote / split / merge / queryCursorPageLocalPosition / resolveCaretPosition /

@@ -42,9 +42,8 @@ import com.starpiece.docunote.domain.document.model.PageId
  *                              `spaceBefore` 는 **제외**한 값으로,
  *                              [com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry.topYInContent]
  *                              (spaceBefore 포함)와 반대 의미). list size = `flow.paragraphs.size`.
- *                              잔존 소비자는 PermanentPage split(ADR-0033 산식)과 production 호출자
- *                              0 인 legacy `getParagraphBounds` 뿐 — cursor / Hit Test 는
- *                              [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
+ *                              유일한 소비자는 PermanentPage split(ADR-0033 산식) — cursor / Hit
+ *                              Test 는 [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
  *                              를 통해 이 필드를 거치지 않는다.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine

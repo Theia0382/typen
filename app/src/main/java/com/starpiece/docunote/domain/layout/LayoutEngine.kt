@@ -2,7 +2,6 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -26,8 +25,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * # 책임
  *
  * 본 인터페이스는 LayoutEngine Spec §13.1 의 14 메서드(책임 H 의 페이지 표시 슬라이스 질의
- * [computePageTextSlice] 포함) + legacy wrapper 메서드를 정의한다. 책임 영역 매트릭스
- * (spec §1.2):
+ * [computePageTextSlice] 포함)를 정의한다. 책임 영역 매트릭스 (spec §1.2):
  *
  * | 책임 | 영역 | 노출 |
  * |---|---|---|
@@ -64,18 +62,6 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - [computePageTextSlice] (default body — `null`)
  *
  * 본 9 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
- *
- * # legacy wrapper
- *
- * 본 인터페이스는 legacy 시그니처 호환 wrapper 메서드 4 개를 [Deprecated] 로 노출한다. legacy 호출자
- * (RenderingPipeline / EditorScreen 등) 가 신규 시그니처 (Document 반환 / Document.pages
- * 직접 사용 / PositionCalculator query) 로 마이그레이션할 때까지 빌드 break 를 방지한다.
- *   - [calculateLayout]
- *   - [getPages]
- *   - [getParagraphBounds]
- *   - [getDocumentHeight]
- *
- * 호환 wrapper 의 실 구현은 [LayoutEngineImpl] 가 보유한다.
  *
  * # Domain Layer 순수성
  *
@@ -438,72 +424,4 @@ interface LayoutEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): PageElement? = null
-
-    // ==================== legacy 시그니처 호환 wrapper ====================
-
-    /**
-     * legacy wrapper — 현재 [layoutDocument] 가 새 [Document] 반환 패턴을 사용하므로,
-     * 본 wrapper 는 내부 mutable state 에 마지막 layout 결과 [Document] 를 저장하는 용도.
-     *
-     * 호출자 측 (RenderingPipeline / EditorScreen 등 7 파일) 은 신규 시그니처로 마이그레이션
-     * 진행 중이다.
-     */
-    @Deprecated(
-        message = "Use layoutDocument(document): Document. legacy compatibility wrapper.",
-        replaceWith = ReplaceWith("layoutDocument(document)")
-    )
-    fun calculateLayout(document: Document)
-
-    /**
-     * legacy wrapper — [Document.pages] 를 직접 노출 (PermanentPage + EphemeralPage 평탄 sequence).
-     */
-    @Deprecated(
-        message = "Use Document.pages directly. legacy compatibility wrapper.",
-        replaceWith = ReplaceWith("document.pages")
-    )
-    fun getPages(): List<Page>
-
-    /**
-     * legacy wrapper — 현재 paragraph bounds 산출은 PositionCalculator 가 담당한다.
-     */
-    @Deprecated("Use PositionCalculator for paragraph bounds. legacy compatibility wrapper.")
-    fun getParagraphBounds(paragraphId: ParagraphId): RectEMU?
-
-    /**
-     * legacy wrapper — 현재 document height 산출은 Document.pages 합산으로 수행한다.
-     *
-     * 반환 타입은 [Long] — Document-level 누적 높이는 매우 긴 문서 (수천 페이지+) 에서
-     * Int.MAX_VALUE 를 초과할 수 있으므로 Long 으로 보존한다.
-     */
-    @Deprecated("Use Document.pages sum for document height. legacy compatibility wrapper.")
-    fun getDocumentHeight(): Long
-
-    /**
-     * legacy wrapper — paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout] 캐시 조회.
-     *
-     * # 동작
-     *
-     * 현재 [getLineLayout] 은 `(document, paragraphId, contentWidthEmu)` 3-tuple 시그니처를 사용하나,
-     * 본 wrapper 는 internal mutable state `lastLayoutDocument` 를 활용하여 단일 [ParagraphId] 인자만으로
-     * 호출 가능. 현재 `contentWidthEmu` 는 paragraph 가 속한 PermanentPage 의 contentArea 폭으로
-     * 자동 산출 (`computeContentArea(page.pageSettings).width`).
-     *
-     * # 본 wrapper 의 한계
-     *
-     * - `lastLayoutDocument` 가 null (calculateLayout 미호출 상태) 인 경우 null 반환.
-     * - paragraph 가 어떤 PermanentPage 의 flow 에도 속하지 않으면 null 반환.
-     *
-     * # 호출자 마이그레이션
-     *
-     * 본 wrapper 호출자 (RenderingPipeline.resolveLineLayout) 는 Document 직접 전달 시그니처로의
-     * 마이그레이션을 진행 중이다.
-     *
-     * @return paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout]
-     *         (Tier 1 캐시 hit / miss 분기), 또는 calculateLayout 미호출 / paragraph 미발견 시 null.
-     */
-    @Deprecated(
-        message = "Use getLineLayout(document, paragraphId, contentWidthEmu) directly. legacy compatibility wrapper.",
-        replaceWith = ReplaceWith("getLineLayout(document, paragraphId, contentWidthEmu)")
-    )
-    fun getLineLayout(paragraphId: ParagraphId): com.starpiece.docunote.domain.layout.model.ParagraphLineLayout?
 }
