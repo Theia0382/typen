@@ -148,7 +148,7 @@ class PdfExporterWiringSourceGateTest {
      * `LayoutEngine.kt`/`LayoutEngineImpl.kt` 쪽이 소유한다.
      */
     @Test
-    fun renderDocumentIsWiredToStackDocumentAndCalculateLayoutIsAbsent() {
+    fun renderDocumentIsWiredToStackDocumentAndLegacyRecalculationWrapperIsAbsent() {
         assertWithMessage(
             "PdfExporterImpl.kt 소스에서 renderDocument(document = stack.document 결선을 찾지" +
                 " 못했다 — 렌더 대상이 stack.document(laid-out 산출)가 아니게 됐다"
