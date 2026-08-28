@@ -576,14 +576,14 @@ class LayoutEngineImplHitTestIntegrationTest {
 
     /**
      * 통합 테스트 영역 helper — interface default body fallback 검증을 위한 minimal LayoutEngine
-     * 추상 클래스. 본   영역 외 메서드는 simple no-op 또는 `error` (production 에서
-     * 호출되지 않는 영역).
+     * 추상 클래스. override 한 메서드는 simple no-op, override 하지 않은 메서드는 interface 의
+     * default body(error / null / emptyList)로 진입한다 (production 에서 호출되지 않는 helper).
      *
      * 본 helper 는 본 테스트 클래스 안에서만 사용되며, default body 진입을 강제하기 위해
-     * **8 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
+     * **9 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
-        // =====  영역 (구현 — 책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
+        // ===== 구현 영역 (책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
         override fun layoutDocument(document: Document): Document = document
 
         override fun applyTextFlowChange(
@@ -606,9 +606,9 @@ class LayoutEngineImplHitTestIntegrationTest {
             // no-op
         }
 
-        // ===== 본   영역 8 메서드 — override 의도적 누락 =====
+        // ===== 본 영역 9 메서드 — override 의도적 누락 =====
         // promote / split / merge / queryCursorPageLocalPosition / resolveCaretPosition /
-        // resolveSelectionBounds / hitTestText / hitTestOverlay 의 override 누락 →
-        // interface 의 default body 가 진입 ( 의 fallback 정책 검증 영역).
+        // resolveSelectionBounds / hitTestText / hitTestOverlay / computePageTextSlice 의
+        // override 누락 → interface 의 default body 가 진입한다 (fallback 정책 검증 영역).
     }
 }

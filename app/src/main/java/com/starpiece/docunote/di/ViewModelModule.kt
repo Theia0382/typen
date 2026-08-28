@@ -537,7 +537,8 @@ val viewModelModule = module {
  *
  * - [EditorEngine] — `factory<EditorEngine>` 가 [EditorDependencies.layoutEngine] 으로 생성한
  * 인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
- * - initialDocument — [EditorDependencies.document] (Editor 진입 시 load 된 문서).
+ * - initialDocument — [EditorDependencies.document] (Editor 진입 시 로드본을 scope 엔진
+ * 격자로 재-layout 한 산출).
  * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`logger` 는 root Koin 의
  * app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로 명시 전달.
  *

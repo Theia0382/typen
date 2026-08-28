@@ -3600,7 +3600,9 @@ class LayoutEngineImpl(
      * 3. computePageTextSlice(document, pageId) 로 표시 슬라이스 질의 — 렌더 / hit-test /
      *    caret 이 공유하는 단일 생산자 (Page 미발견 / EphemeralPage orphan → null)
      * 4. slice.entries 순회 + Y hit 검출 (paragraph-level. entry 의 topYInContent/
-     *    partialHeight 로 판정 — 누적 산식은 재유도하지 않는다)
+     *    partialHeight 로 판정 — 누적 산식은 재유도하지 않는다). `visibleLines` 가 비어 있는
+     *    entry(경계 스냅이 만든 EMPTY entry)는 이 순회와 아래 6 의 clamp 양쪽 모두에서 판정
+     *    대상에서 제외한다 — 두 arm 이 대칭으로 EMPTY 를 skip 한다
      * 5. hit 한 entry 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출,
      *    entry.visibleLines 가 line 범위를 제공)
      * 6. TextHitResult 반환. 어떤 entry 에도 hit 없음 → 마지막 entry 로 Y 를 clamp 해

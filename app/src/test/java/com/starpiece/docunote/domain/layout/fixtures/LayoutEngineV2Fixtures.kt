@@ -560,7 +560,8 @@ internal class RegistryLineBreaker : ILineBreaker {
  * `null` 이면 기존과 동일하게 텍스트 길이를 [lineHeights].size 개 line 에 균등 분배한다.
  * 비-null 이면 그 값을 line 별 char 개수로 그대로 쓴다 — 같은 line 수·텍스트 길이라도
  * 서로 다른 char 경계로 분할하는 layout 을 만들 수 있다 (교차 엔진 발산 fixture 용). 크기는
- * [lineHeights] 와 같아야 하고 합은 텍스트 길이와 같아야 한다.
+ * [lineHeights] 와 같아야 하고 합은 텍스트 길이와 같아야 한다. 빈 문단(텍스트 길이 0)에서는
+ * 아래 "빈 문단" 절의 제약상 전 원소 0 인 [charSplits] 만 허용된다.
  *
  * # 빈 문단
  *

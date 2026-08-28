@@ -612,6 +612,40 @@ class EditorViewModelTest {
  assertEquals(Selection.collapsed(viewModel.cursor.value), viewModel.selection.value)
  }
 
+ @Test
+ fun `XL-1 adoptRelayout — markInstalled 이후 채택은 documentVersion 을 dirty 로 민다 — flushNow 시 실제 저장 발생`() = runTest {
+ val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+ val vmWithAutoSave = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = "item-with-autosave",
+ libraryRepository = libraryRepository,
+ saveFailureStore = NoOpSaveFailureStore,
+ logger = NoOpLogger,
+ ),
+ )
+
+ val loadedDocument = Document.createEmpty()
+ val loadedCursor = run {
+ val firstPage = loadedDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstPage.id, firstParagraph.id, 0)
+ }
+ val loadedSelection = Selection.collapsed(loadedCursor)
+ vmWithAutoSave.installDocument("item-with-autosave", loadedDocument, loadedCursor, loadedSelection)
+
+ // installDocument 의 markInstalled() 로 dirty=false 인 상태에서 adoptRelayout 을 채택한다 —
+ // T9(:491-520) 과 대칭인 반대편 축: markInstalled() 가 잘못 추가되는 회귀(정규화 chain 이
+ // 영영 미영속되는 실패 모드)를 이 오라클이 잡는다.
+ val relaidDocument = Document(id = loadedDocument.id, pages = loadedDocument.pages, metadata = null)
+ vmWithAutoSave.adoptRelayout(relaidDocument)
+
+ vmWithAutoSave.autoSave.flushNow()
+
+ coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ }
+
  // ========================================
  // dispatch 인자 전달 검증
  // ========================================

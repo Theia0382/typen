@@ -65,7 +65,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # Domain Layer 순수성
  *
- * 본 인터페이스 + 모든 시그니처 타입 (`Document` / `Page` / `PageElement` / `PageId` / `ParagraphId`
+ * 본 인터페이스 + 모든 시그니처 타입 (`Document` / `PageSettings` / `PageElement` / `PageId` / `ParagraphId`
  * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
  * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PageTextSlice` /
  * `ParagraphSliceEntry` / `PromotionFailureException` / `SplitFailureException` /

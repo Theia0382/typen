@@ -806,13 +806,13 @@ class EditorViewModel(
  * `documentVersion` / `lastOutcome` / `pendingFormat` 갱신과 undo 가용성 재-sampling 이
  * 그 안에 모여 있다.
  *
- * `document` 는 사용자 mutation 이 아닌 외부 문서 설치이므로 `autoSave.markInstalled()` 를
+ * 이 진입로는 사용자 mutation 이 아닌 외부 문서 설치이므로 `autoSave.markInstalled()` 를
  * 호출하지 않는다 — `documentVersion` 증가가 dirty 로 반영되어 정규화(외래 flowRange 대체)가
  * 다음 자동 저장에 영속된다.
  *
  * @param document [com.starpiece.docunote.domain.layout.LayoutEngine.layoutDocument] 로
- * 재-layout 된 [Document] — PermanentPage
- *   id·flow(문단·Run)는 보존되고 자식 [EphemeralPage] chain 만 갱신된다.
+ *   재-layout 된 [Document] — PermanentPage id·flow(문단·Run)는 보존되고 자식
+ *   [EphemeralPage] chain 만 갱신된다.
  */
  fun adoptRelayout(document: Document) {
  val cursor = _cursor.value

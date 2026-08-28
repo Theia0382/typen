@@ -29,15 +29,17 @@ import org.junit.Test
  * | XE-2 | 발산 격자(±1줄 regime) — 페이지 예산(각 entry 마지막 bottom ≤ contentArea.height) | RED |
  * | XE-3 | 자기정합 regime(생산 격자 == 질의 격자, production 형상) — 항구 불변식 | GREEN (RED 개념 없음 — 스냅과 무관하게 성립) |
  * | XE-4 | legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`) — 소비자 4축(렌더·hitTest·캐럿·선택) | RED |
- * | XE-5 | 빈 문단·spacing 문단 혼입 + hitTest 가로채기 축 | 발산 문단 축 RED · 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry) 자체가 없어 RED 표현 불가 |
+ * | XE-5 | 빈 문단·spacing 문단 혼입(발산 축 XE-5a · 리터럴 축 XE-5c) + hitTest 가로채기 축(XE-5b) | XE-5a RED · XE-5c 는 스냅과 무관해 GREEN(RED 개념 없음) · XE-5b 는 스냅 산출물(EMPTY entry) 자체가 없어 RED 표현 불가 |
  * | XE-6 | `findLineBoundaryIndex` 단위 오라클 | 신설 API — RED 개념 없음 |
  *
  * # guard-first — pre-fix RED (측정 트리 `c0d21ca8`)
  *
- * XE-1·XE-2·XE-4·XE-5(발산 문단 축)는 `buildParagraphSliceEntries` 가 아직 경계 스냅
+ * XE-1·XE-2·XE-4·XE-5a(발산 문단 축)는 `buildParagraphSliceEntries` 가 아직 경계 스냅
  * (`ParagraphLineLayout.findLineBoundaryIndex`)을 적용하지 않으므로 **assertion RED** 다.
- * XE-5 의 hitTest 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry) 자체가 스냅 이전에는 존재하지
- * 않아 RED 표현이 불가하다 — post-fix 계약으로 문서화하고 pre-fix RED 를 청구하지 않는다.
+ * XE-5c(빈 문단·spacing 리터럴 축)는 스냅과 무관하게 pre/post-fix 모두 성립해 RED 개념이 없다
+ * — XE-5a 의 fail-fast 와 독립적으로 관측되도록 별도 @Test 로 분리했다. XE-5 의 hitTest
+ * 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry) 자체가 스냅 이전에는 존재하지 않아 RED
+ * 표현이 불가하다 — post-fix 계약으로 문서화하고 pre-fix RED 를 청구하지 않는다.
  *
  * # 발산 fixture 설계 — [buildDivergentChain]
  *
@@ -167,8 +169,18 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         }
     }
 
-    @Test
-    fun `XE-5a divergent grid coexists with a blank paragraph and a spacing paragraph appended to the ephemeral seam`() {
+    private class ExtendedFixture(
+        val document: Document,
+        val engine: LayoutEngineImpl,
+        val middleChild: EphemeralPage,
+        val lastChild: EphemeralPage
+    )
+
+    /**
+     * [buildDivergentChain] 뒤에 빈 문단(p3)·spacing 문단(p4) 을 ephemeral 이음매(lastChild)
+     * 끝에 이어붙인 확장 fixture — XE-5a(발산 축) 와 XE-5c(빈 문단·spacing 축) 가 공유한다.
+     */
+    private fun buildExtendedFixture(): ExtendedFixture {
         val fixture = buildDivergentChain()
         val p3Blank = LayoutEngineV2Fixtures.paragraph(text = "")
         val p4Spacing = LayoutEngineV2Fixtures.paragraph(
@@ -199,14 +211,31 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
             pages = listOf(extendedParent, fixture.middleChild, extendedLastChild),
             metadata = null
         )
+        return ExtendedFixture(extendedDocument, extendedEngine, fixture.middleChild, extendedLastChild)
+    }
+
+    @Test
+    fun `XE-5a divergent grid coexists with a blank paragraph and a spacing paragraph appended to the ephemeral seam`() {
+        val extended = buildExtendedFixture()
 
         // 발산 문단(p2) 축 — XE-1 과 동일 전역 분할 불변식, 확장 후에도 유지되어야 한다(RED).
-        val middleSlice = extendedEngine.computePageTextSlice(extendedDocument, fixture.middleChild.id)!!
-        val lastSlice = extendedEngine.computePageTextSlice(extendedDocument, extendedLastChild.id)!!
+        val middleSlice = extended.engine.computePageTextSlice(extended.document, extended.middleChild.id)!!
+        val lastSlice = extended.engine.computePageTextSlice(extended.document, extended.lastChild.id)!!
         val middleP2Lines = middleSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
         val lastP2Lines = lastSlice.entries.first { it.paraIndex == 2 }.visibleLines.toSet()
         assertThat(middleP2Lines.intersect(lastP2Lines)).isEmpty()
         assertThat(middleP2Lines union lastP2Lines).isEqualTo((0..2).toSet())
+    }
+
+    /**
+     * 빈 문단·spacing 문단 축 — [buildExtendedFixture] 의 확장 chain 에서 스냅과 무관하게
+     * 성립하는 정정 오라클(§2.8.1 fixture 리터럴 규정 2). XE-5a 의 발산 축이 fail-fast 하더라도
+     * 이 축이 독립적으로 관측되도록 별도 @Test 로 분리한다.
+     */
+    @Test
+    fun `XE-5c blank paragraph and spacing paragraph literals hold independently of the divergent seam axis`() {
+        val extended = buildExtendedFixture()
+        val lastSlice = extended.engine.computePageTextSlice(extended.document, extended.lastChild.id)!!
 
         // 빈 문단(p3) — 정정 오라클(§2.8.1 fixture 리터럴 규정 2): visibleLines == 0..0 +
         // partialHeight == 그 line 의 lineHeight (lines.isEmpty() 분기가 아니라 segments 0 인
@@ -357,9 +386,14 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         val fixture = buildDegenerateBoundaryFixture()
 
         // pre-fix: 예외 없이 (잘못된) CaretPosition 을 반환한다 — assertThrows 자체가 RED.
-        assertThrows(IllegalStateException::class.java) {
+        val exception = assertThrows(IllegalStateException::class.java) {
             fixture.engine.resolveCaretPosition(fixture.document, fixture.p0.id, charOffset = 2)
         }
+
+        // 예외 타입만으로는 resolveCaretPosition 의 다른 fail-loud 경로(slice null / entry
+        // 부재 — LayoutEngineImpl.kt:4310-4317)와 구분되지 않는다. EMPTY entry 사유를
+        // 메시지로 지목함을 함께 단언한다 (LayoutEngineImpl.kt:4324-4327 의 실제 메시지).
+        assertThat(exception.message).contains("empty visibleLines")
     }
 
     @Test
