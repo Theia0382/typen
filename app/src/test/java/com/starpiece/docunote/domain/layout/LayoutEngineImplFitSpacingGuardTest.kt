@@ -22,13 +22,13 @@ import org.junit.Test
  * 그 문단 자신의 spaceBefore 를 먼저 차감한 값이고, spaceAfter 만으로 경계를 넘는 문단은 통째
  * 표시된 뒤 다음 문단 시작 `(i+1, 0)` 으로 경계가 난다.
  *
- * # 검증 매트릭스 (D-G1 · D-G2 · D-G3)
+ * # 검증 매트릭스 (D-G1 · D-G2 · D-G4)
  *
  * | ID | 시나리오 | 계약 |
  * |:-:|---|---|
  * | **D-G1** | spaceBefore>0 문단의 부분 fit | 부분 fit line 예산은 그 문단 자신의 spaceBefore 를 차감한 값이다 |
  * | **D-G2** | spaceAfter 만으로 경계를 넘는 문단 | 통째 fit 판정 실패 시에도 그 문단 자체는 전부 표시되고 경계는 다음 문단 시작이다 |
- * | **D-G3** | 빈 문단(lines.isEmpty()) 을 낀 경계 | 빈 문단은 spacing 만 가산하고 예산 초과와 무관하게 전진한다 |
+ * | **D-G4** | 빈 문단(lines.isEmpty()) 을 낀 경계 | 빈 문단은 spacing 만 가산하고 예산 초과와 무관하게 전진한다 |
  *
  * @see LayoutEngineImpl
  */
@@ -99,7 +99,7 @@ class LayoutEngineImplFitSpacingGuardTest {
     }
 
     /**
-     * D-G3 — `P0`(1 line, height 정확히 `contentArea.height = 200,000`) · `P1`(빈 문단,
+     * D-G4 — `P0`(1 line, height 정확히 `contentArea.height = 200,000`) · `P1`(빈 문단,
      * `spaceBefore = 500,000`) · `P2`(1 line, height 50,000) 3 문단.
      *
      * `P0` 는 예산을 정확히 소진해 통째 fit 한다. 빈 문단 `P1` 은 line 이 없어 예산 초과
@@ -109,7 +109,7 @@ class LayoutEngineImplFitSpacingGuardTest {
      * `(2, 0)` 이다.
      */
     @Test
-    fun `D-G3 an empty paragraph advances past budget overrun and the next paragraph starts the child`() {
+    fun `D-G4 an empty paragraph advances past budget overrun and the next paragraph starts the child`() {
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "0123456789")
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "", format = ParagraphFormat(spaceBefore = 500_000L))
         val p2 = LayoutEngineV2Fixtures.paragraph(text = "01234")

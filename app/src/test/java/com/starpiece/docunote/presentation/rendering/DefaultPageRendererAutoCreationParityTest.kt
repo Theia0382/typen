@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -54,17 +55,18 @@ import org.robolectric.annotation.Config
  * EMU) · 10 paragraph 라는 고정 파라미터로부터 사전에 알려진 상수(`LayoutEngineImplAutoCreationTest`
  * 동일 파라미터 선례 — 첫 자식 flowRange=[4,8), 둘째 자식 flowRange=[8,10))를 리터럴로 명시한다.
  *
- * # 걸침(straddle) 케이스 c-1 ~ c-5 (§3.8-c)
+ * # 걸침(straddle) 케이스 c-1 ~ c-6 (§3.8-c)
  *
  * | ID | 시나리오 |
  * |:-:|---|
  * | c-1 | regime 1 — 자식 `startCharInPara > 0` 단일 걸침 |
  * | c-2 | regime 2 — 문단 경계 정렬 오버플로 (over-fit 문단 부모에서 완전 배제) |
  * | c-3 | 3 페이지 chain 중간 자식 — start·end 양측 절단 |
- * | c-4 | cold 격리 엔진(R9) — `layoutDocument` 미구동 새 [LayoutEngineImpl] 로도 fit 이 정합 |
+ * | c-4 | Tier3 캐시 warm 축 가드 — `layoutDocument` 미구동 새 [LayoutEngineImpl] 로도 fit 이 정합 |
  * | c-5 | caret ↔ render 동시 대조 — **각각** 독립 리터럴과 비교 (상호 비교 금지) |
+ * | c-6 | spaceBefore>0 걸침 — 렌더·caret 결합층 spacing 가드, **각각** 독립 리터럴과 비교 |
  *
- * 이 5 케이스는 [layoutEngine] mockk 대역을 쓰지 않고 **실 [LayoutEngineImpl] 인스턴스를
+ * 이 6 케이스는 [layoutEngine] mockk 대역을 쓰지 않고 **실 [LayoutEngineImpl] 인스턴스를
  * [DefaultPageRenderer] 에 직접 주입**한다 — `computeContentArea`/`getLineLayout`/
  * `computePageTextSlice` 전부가 같은 실 도메인 산출물이므로 "슬라이스를 준수한다"(P-G1/P-G2)
  * 와 "fit 이 옳다"(본 클래스)를 함께 증명하는 유일한 계층이다(§3.8-c 서두). line 분할은
@@ -249,12 +251,12 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
             .inOrder()
     }
 
-    // ==================== 걸침(straddle) c-1 ~ c-5 fixtures (§3.8-c) ====================
+    // ==================== 걸침(straddle) c-1 ~ c-6 fixtures (§3.8-c) ====================
 
     /**
      * [paragraph] 의 실제 run 텍스트를 정확히 3 line 에 균등 분배하고, 각 line 의
      * `segments`/`endCharOffset` 을 그 char 범위와 정합시킨다(규율 ⑤). 텍스트 길이는 3 의
-     * 배수여야 한다(fixture 단순화 — c-1~c-5 는 모두 9 자 텍스트를 쓴다).
+     * 배수여야 한다(fixture 단순화 — c-1~c-6 은 모두 9 자 텍스트를 쓴다).
      */
     private fun threeLineLayout(paragraph: Paragraph, lineHeight: Long = 50_000L): ParagraphLineLayout {
         val textLength = paragraph.runs.first().text.length
@@ -275,9 +277,14 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     )
 
     /**
-     * c-1/c-4/c-5 공용 2 문단 걸침 fixture — P0(3 line, 각 50,000 EMU) 전체(150,000) fit +
+     * c-1/c-4/c-5/c-6 공용 2 문단 걸침 fixture — P0(3 line, 각 50,000 EMU) 전체(150,000) fit +
      * P1(3 line) 은 line0(50,000) 만 fit(누적 200,000 ≤ contentArea.height 220,000, +line1
      * 은 250,000 > 220,000) — 자식 1 개(P1 의 line1·2)만 형성되는 regime 1 단일 걸침.
+     *
+     * [p1Format] 은 c-6(spaceBefore>0 걸침) 전용 파라미터 — 기본값(spaceBefore=0)은 c-1/c-4/c-5
+     * 의 거동을 그대로 보존한다. 20,000(= contentArea.height 220,000 − 누적 200,000) 이하로
+     * 유지해야 P1 line0 의 부모 fit 판정(§3.3 `accumulatedHeight + line.lineHeight >
+     * contentHeight` 초과 검사)이 이 값 때문에 뒤집히지 않는다.
      */
     private class StraddleFixture(
         val engine: LayoutEngineImpl,
@@ -288,10 +295,10 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val p1: Paragraph
     )
 
-    private fun straddleTwoParagraphFixture(): StraddleFixture {
+    private fun straddleTwoParagraphFixture(p1Format: ParagraphFormat = ParagraphFormat()): StraddleFixture {
         val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "AAABBBCCC")
-        val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF")
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF", format = p1Format)
         breaker.register(p0, threeLineLayout(p0))
         breaker.register(p1, threeLineLayout(p1))
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 220_000L)
@@ -488,10 +495,17 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     }
 
     /**
-     * c-4: 격리 엔진(R9) — [straddleTwoParagraphFixture] 를 만든 **warm** 엔진이 아니라
-     * `layoutDocument` 를 한 번도 구동하지 않은 **새** [LayoutEngineImpl](같은 breaker/설정) 로
-     * 부모·자식을 렌더해도 line 집합이 여전히 서로소 + 합집합 = 전체다 — PDF/썸네일처럼 매
-     * Export 마다 새 엔진을 생성하는 매체가 저장된 flowRange 와 어긋나지 않음을 실증한다.
+     * c-4 (Tier3 캐시 warm 축 가드): [straddleTwoParagraphFixture] 를 만든 **warm** 엔진이
+     * 아니라 `layoutDocument` 를 한 번도 구동하지 않은 **새** [LayoutEngineImpl](같은
+     * breaker/설정 — warm 엔진과 바이트 동일한 layout 을 재등록)로 부모·자식을 렌더해도 line
+     * 집합이 여전히 서로소 + 합집합 = 전체다.
+     *
+     * # 검출 범위 한정
+     *
+     * 두 엔진의 line 분할이 재등록으로 구성상 항등이므로, 본 케이스가 검출할 수 있는 것은
+     * Tier3 metric 캐시 miss 시 재산출 경로의 회귀뿐이다 — 매체 proxy 가 아니다. "경계를 만든
+     * layout ≠ 렌더 시점 layout"(교차 엔진 발산) regime 은 원리적으로 표현하지 못하며, 그
+     * regime 은 [DefaultPageRendererCrossEngineGuardTest](XR-1)가 별도로 봉인한다.
      */
     @Test
     fun `c-4 a cold isolated engine still produces disjoint complete line coverage`() {
@@ -557,6 +571,42 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
             tr.renderParagraph(canvas, any(), any(), any(), capture(childY), any())
         }
         assertThat(childY.single().y).isEqualTo(0L)
+    }
+
+    /**
+     * c-6: spaceBefore>0 걸침 — 걸침 자식의 첫(유일) entry 는 `contentArea.top +
+     * spaceBefore` 다(`LayoutEngineImpl.kt` `buildParagraphSliceEntries` — 비-EMPTY entry
+     * 진입 시 `acc += fmt.spaceBefore` 가산, 자식은 `acc` 가 0 에서 시작). 렌더
+     * (`paragraphTopPageLocal.y`)와 caret(`resolveCaretPosition(...).rect.top`)을 **각각**
+     * 독립 리터럴(`spaceBefore`)과 대조한다 — 두 값을 서로 비교하는 형태는 항진이 되므로
+     * 금지한다(c-5 규율 승계).
+     *
+     * spaceBefore 값은 [straddleTwoParagraphFixture] KDoc 이 규정한 상한(20,000) 이하로
+     * 잡아 부모의 P1 line0 fit 판정이 이 값 때문에 뒤집히지 않게 한다 — 뒤집히면 자식이
+     * P1 line0 부터(현재 line1 부터가 아니라) 시작해 본 케이스의 전제(단일 entry, charOffset
+     * 3 이 line1 시작)가 깨진다.
+     */
+    @Test
+    fun `c-6 render and caret each independently include spaceBefore on the straddling child`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val spaceBefore = 10_000L
+        val fixture = straddleTwoParagraphFixture(p1Format = ParagraphFormat(spaceBefore = spaceBefore))
+
+        val caret = fixture.engine.resolveCaretPosition(fixture.document, fixture.p1.id, charOffset = 3)
+        assertThat(caret).isNotNull()
+        assertThat(caret!!.pageId).isEqualTo(fixture.child.id)
+        // 독립 리터럴 — contentArea.top(0) + spaceBefore.
+        assertThat(caret.rect.top).isEqualTo(spaceBefore)
+
+        val tr = mockk<TextRenderer>(relaxed = true)
+        val renderer = realPageRenderer(fixture.engine, tr)
+        renderer.render(canvas, fixture.document, fixture.child, makeMediaContext())
+        val childY = mutableListOf<PointEMU>()
+        verify(exactly = 1) {
+            tr.renderParagraph(canvas, any(), any(), any(), capture(childY), any())
+        }
+        // 독립 리터럴 — caret.rect.top 과 상호 비교하지 않는다 (c-5 규율).
+        assertThat(childY.single().y).isEqualTo(spaceBefore)
     }
 
     /**

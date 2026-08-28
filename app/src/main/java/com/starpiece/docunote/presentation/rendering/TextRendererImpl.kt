@@ -89,10 +89,14 @@ class TextRendererImpl(
         paragraphTopPageLocal: PointEMU,
         mediaContext: RenderMediaContext
     ) {
-        // 빈 lineLayout / 빈 visibleLines 는 그릴 line 이 없으므로 즉시 return (defensive).
+        // 빈 lineLayout(문단 자체가 0 line) 또는 visibleLines == IntRange.EMPTY 는 방어가 아니라
+        // 정당 입력이다 — 경계 스냅(computePageTextSlice)이 이 문단을 이 페이지에서 완전히
+        // 절단한 산출이며, 그릴 line 이 없으므로 즉시 return 한다.
         if (lineLayout.lines.isEmpty() || visibleLines.isEmpty()) return
 
-        // 호출자 계약 위반(범위 밖 index) 방어를 위해 lineLayout.lines 실 경계로 coerce.
+        // 비-EMPTY 범위에서는 아래 coerceIn 이 도달 불가하다 — 경계 스냅이 산출하는 양 끝은
+        // 구성상 항상 [0, lastIndex] 안(findLineBoundaryIndex 가 line 경계 index 만 반환)이므로,
+        // 이 coerce 는 호출자 계약 위반(범위 밖 index)에 대한 잔존 방어선일 뿐이다.
         val startIndex = visibleLines.first.coerceIn(0, lineLayout.lines.lastIndex)
         val endIndex = visibleLines.last.coerceIn(0, lineLayout.lines.lastIndex)
 

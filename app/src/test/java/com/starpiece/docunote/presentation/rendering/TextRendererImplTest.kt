@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 /**
  * [TextRendererImpl] 단위 테스트.
  *
- * # 검증 매트릭스 (TRI-1 ~ TRI-5)
+ * # 검증 매트릭스 (TRI-1 ~ TRI-7)
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|

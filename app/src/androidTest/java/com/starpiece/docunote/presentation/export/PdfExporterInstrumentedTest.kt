@@ -37,11 +37,15 @@ import kotlin.system.measureTimeMillis
  *
  * # 본 테스트의 위치
  *
- * Robolectric 환경에서 [PdfExporterImplTest] (PE-1~6) 가 검증한 호출 안전성 (Result wrapping)을
- * 실 Android 런타임에서 보강한다. 사용자 결정 §2.3 (시각 회귀 자동화 후속 이슈) 정책에 따라
- * 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속 이슈로 분리한다.
+ * Robolectric JVM 스위트([PdfExporterWiringSourceGateTest] — 결선 소스 게이트,
+ * [PdfRenderingStackFactoryTest] / [PdfRenderingStackFactoryRelayoutGuardTest] — 팩토리
+ * 조립·재-layout 채택 가드)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
+ * 실 Paint 측정을 구동하지 않는다. 본 클래스가 실 Android 런타임에서 실 텍스트 측정과 PDF
+ * 래스터화를 함께 구동하는 유일한 스위트다. 사용자 결정 §2.3 (시각 회귀 자동화 후속 이슈)
+ * 정책에 따라 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속
+ * 이슈로 분리한다.
  *
- * # 시나리오 (PEI-1 ~ PEI-6)
+ * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1)
  *
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
@@ -51,6 +55,7 @@ import kotlin.system.measureTimeMillis
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
  * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
+ * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
  *
  * # PDF 검증 도구
  *
@@ -62,7 +67,7 @@ import kotlin.system.measureTimeMillis
  * Gradle `connectedAndroidTest` 가 ADB 연결 실패 가능 -> **컴파일 무결성만 보장**, 실 디바이스 실행은
  * 사용자 환경에서 수행됩니다. CLAUDE.md 의 ADB 직접 실행 패턴 참조.
  *
- * @see PdfExporterImplTest Robolectric 단위 테스트 (대응 시나리오)
+ * @see PdfExporterWiringSourceGateTest 결선 소스 게이트 (Robolectric)
  * @see com.starpiece.docunote.presentation.layout.FontResolverInstrumentedTest FontResolver 패턴
  */
 @RunWith(AndroidJUnit4::class)
@@ -547,6 +552,76 @@ class PdfExporterInstrumentedTest {
                 bitmap.recycle()
                 // 글리프 정상 렌더 — 1% 이상 비-흰색 픽셀 (PEI-2 동등 기준)
                 assertThat(nonWhiteRatio).isGreaterThan(0.01)
+            }
+        }
+    }
+
+    /**
+     * PEI-S1: 걸침 문단의 cold 경로 정합 — 각 페이지의 마지막 ink Y 가 contentArea 하단을
+     * 넘지 않고, `pageCount` 가 같은 문서를 cold 재-layout 한 chain 페이지 수와 일치한다.
+     *
+     * # 핵심 회귀 검증
+     *
+     * 한 문단이 부모 페이지와 자식 페이지 사이 경계에 걸치는데 부모 측 fit 판정이 실 소비
+     * 격자가 아닌 다른 격자의 line 경계를 그대로 신뢰하면, 부모 페이지가 예산을 초과하는
+     * line 을 하나 더 그려 그 line 의 baseline 이 contentArea 하단을 넘어 부분 노출된다 —
+     * 동시에 그 line 은 자식 페이지에서도 다시 그려져 이중 렌더가 된다.
+     * [peiPage1_multiPageContentDiffersAcrossPages] 의 `hash1 != hash0` 은 임의 두 crop 이
+     * 이중 렌더 유무와 무관하게 항상 다르므로 판별력이 0 이다 — 대신 승계한
+     * [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] 축으로 실 좌표를 정량 대조한다.
+     *
+     * # 검증 흐름
+     *
+     * 1. 한 문단이 페이지 경계를 가로지르도록 충분히 긴 다단락 문서를 export
+     * 2. `renderer.pageCount` == 같은 문서를 독립적으로 [PdfRenderingStackFactory.create] 한
+     *    `stack.document.pages.size` (AC1 의 "쪽수 = cold chain 수")
+     * 3. 각 페이지: 마지막 ink Y ≤ contentArea 하단(pt) + 첫 ink Y 는 상단 영역
+     *    (< 100pt, PEI-COORD-2 축 승계)
+     */
+    @Test
+    fun peiS1_straddlingParagraph_inkStaysWithinContentAreaAcrossPages() = runBlocking {
+        // 걸침 유도 — 긴 문단(다수 줄로 분할) 1 개 + 충분한 필러 문단으로 페이지 경계를
+        // 가로지르는 형상을 만든다.
+        val straddlingParagraph = (1..40).joinToString(" ") { "word$it" }
+        val texts = listOf(straddlingParagraph) +
+            (1..40).map { "Filler paragraph $it to push content across the page boundary." }
+        val document = buildDocumentWithParagraphs(texts)
+        val outputFile = File(tempDir, "pei-s1-straddle.pdf")
+
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
+        assertThat(result.isSuccess).isTrue()
+
+        // 같은 문서를 독립적으로 cold 재-layout 한 스택 — pageCount·contentArea 대조 기준.
+        // layoutDocument 는 결정론이므로 export() 내부 산출과 페이지 수가 일치해야 한다.
+        val stack = factory.create(document)
+        val contentAreaBottomPt = PdfFormat.emuToPoint(
+            stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings).bottom.toInt()
+        )
+
+        openPdfRenderer(outputFile).use { renderer ->
+            // sanity — 걸침 유도가 실제로 다페이지를 만들었는지 (미달 시 본 가드가 공허해진다).
+            assertThat(renderer.pageCount).isAtLeast(2)
+            // PEI-S1 ② — 쪽수 = cold chain 수 (AC1).
+            assertThat(renderer.pageCount).isEqualTo(stack.document.pages.size)
+
+            for (pageIndex in 0 until renderer.pageCount) {
+                renderer.openPage(pageIndex).use { page ->
+                    val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val firstBlackY = findFirstNonWhitePixelY(bitmap)
+                    val lastBlackY = findLastNonWhitePixelY(bitmap)
+                    bitmap.recycle()
+
+                    assertThat(firstBlackY).isAtLeast(0)
+                    assertThat(lastBlackY).isAtLeast(0)
+                    // PEI-S1 ③ — 첫 ink 는 상단 영역 (PEI-COORD-2 축 승계).
+                    assertThat(firstBlackY).isLessThan(100)
+                    // PEI-S1 ① — 마지막 ink Y 가 contentArea 하단을 넘지 않는다 (실기기 결함
+                    // 신호 — baseline 731.408pt > contentArea 하단 728.504pt — 의 직접 봉인).
+                    assertThat(lastBlackY).isAtMost(contentAreaBottomPt)
+                }
             }
         }
     }
