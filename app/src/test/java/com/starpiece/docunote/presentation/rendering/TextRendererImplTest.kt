@@ -42,6 +42,9 @@ import org.robolectric.annotation.Config
  *   시작하고 skip 된 line 0 의 lineHeight 는 가산되지 않는다 | drawText 호출 수 2 + 첫 호출 baseline 리터럴 |
  * | **TRI-7** | CENTER 정렬 — contentWidth 는 `visibleLines` 부분집합이 아닌 [lineLayout.lines] 전체의
  *   `maxOf { width }` 를 기준으로 산출된다 | drawText x 리터럴 |
+ * | **TRI-8** | `lines.size == 1`(비어있지 않음) + `visibleLines == IntRange.EMPTY` → 즉시 return
+ *   (canvas / paint 호출 0) — TRI-1 과 달리 `lines.isEmpty()` 절이 아닌 `visibleLines.isEmpty()`
+ *   절 단독의 판별력을 pin | mockk verify(exactly = 0) |
  *
  * # 격리 / 검증 전략
  *
@@ -292,6 +295,48 @@ class TextRendererImplTest : BaseTest() {
         )
 
         assertThat(xCaptor[0]).isEqualTo(100f)
+    }
+
+    /**
+     * TRI-8: `lineLayout.lines.size == 1`(비어있지 않음) + `visibleLines == IntRange.EMPTY` →
+     * 즉시 return.
+     *
+     * [TextRendererImpl] 의 가드는 `lineLayout.lines.isEmpty() || visibleLines.isEmpty()` 형태의
+     * OR 절이다. TRI-1(`lines = emptyList()`)은 첫 절만으로 이미 참이 되어 단락 평가상 둘째
+     * 절(`visibleLines.isEmpty()`)의 판별력을 증명하지 못한다. 본 케이스는 `lines` 를 비우지
+     * 않은 채(1 line) `visibleLines` 만 EMPTY 로 둬 둘째 절 단독으로 return 이 유발되는지를
+     * pin 한다.
+     *
+     * 단일 line(`lines.lastIndex == 0`) 형상이 **필수**다 — 둘째 절을 지우면 `startIndex =
+     * visibleLines.first.coerceIn(0, lastIndex)` · `endIndex = visibleLines.last.coerceIn(0,
+     * lastIndex)` 가 다중 line(`lastIndex >= 1`) 에서는 서로 다른 index 로 남아 루프가 비어
+     * 가드를 지워도 우연히 GREEN 이 유지된다(판별력 0). 단일 line 에서만 두 coerceIn 이 모두
+     * 0 으로 붕괴해 line 0 이 실제로 그려진다 — legacy 퇴화 경계 이중 렌더 재발 형상과 동형.
+     */
+    @Test
+    fun tri8_singleLineWithEmptyVisibleRange_doesNothing() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = makeParagraph(TextAlignment.LEFT)
+        val run = paragraph.runs.first()
+        val lineLayout = makeSingleLineLayout(
+            paragraphId = paragraph.id,
+            run = run,
+            lineWidthEmu = 100_000
+        )
+        // 가드 판별력의 전제 — lines 가 비어있지 않음(단일 line)을 fixture 자체에 못박는다.
+        assertThat(lineLayout.lines.size).isEqualTo(1)
+
+        renderer.renderParagraph(
+            canvas = canvas,
+            paragraph = paragraph,
+            lineLayout = lineLayout,
+            visibleLines = IntRange.EMPTY,
+            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            mediaContext = makeMediaContext()
+        )
+
+        verify(exactly = 0) { canvas.drawText(any<String>(), any(), any(), any()) }
+        verify(exactly = 0) { paintPool.acquirePaint(any()) }
     }
 
     // ==================== Test fixtures ====================

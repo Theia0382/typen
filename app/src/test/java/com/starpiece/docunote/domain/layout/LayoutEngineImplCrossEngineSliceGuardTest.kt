@@ -29,7 +29,7 @@ import org.junit.Test
  * | XE-2 | 발산 격자(±1줄 regime) — 페이지 예산(각 entry 마지막 bottom ≤ contentArea.height) | RED |
  * | XE-3 | 자기정합 regime(생산 격자 == 질의 격자, production 형상) — 항구 불변식 | GREEN (RED 개념 없음 — 스냅과 무관하게 성립) |
  * | XE-4 | legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`) — 소비자 4축(렌더·hitTest·캐럿·선택) | RED |
- * | XE-5 | 빈 문단·spacing 문단 혼입(발산 축 XE-5a · 리터럴 축 XE-5c) + hitTest 가로채기 축(XE-5b) | XE-5a RED · XE-5c 는 스냅과 무관해 GREEN(RED 개념 없음) · XE-5b 는 스냅 산출물(EMPTY entry) 자체가 없어 RED 표현 불가 |
+ * | XE-5 | 빈 문단·spacing 문단 혼입(발산 축 XE-5a · 리터럴 축 XE-5c) + hitTest 가로채기 축(XE-5b) | XE-5a RED · XE-5c 는 스냅과 무관해 GREEN(RED 개념 없음) · XE-5b 는 pre-fix 에서도 실패하나(RED) 이 축이 겨냥하는 결함의 표현이 아니라 무관한 사유의 실패라 AC5 RED 증거로 청구하지 않음 |
  * | XE-6 | `findLineBoundaryIndex` 단위 오라클 | 신설 API — RED 개념 없음 |
  *
  * # guard-first — pre-fix RED (측정 트리 `c0d21ca8`)
@@ -38,8 +38,11 @@ import org.junit.Test
  * (`ParagraphLineLayout.findLineBoundaryIndex`)을 적용하지 않으므로 **assertion RED** 다.
  * XE-5c(빈 문단·spacing 리터럴 축)는 스냅과 무관하게 pre/post-fix 모두 성립해 RED 개념이 없다
  * — XE-5a 의 fail-fast 와 독립적으로 관측되도록 별도 @Test 로 분리했다. XE-5 의 hitTest
- * 가로채기 축(XE-5b)은 스냅 산출물(EMPTY entry) 자체가 스냅 이전에는 존재하지 않아 RED
- * 표현이 불가하다 — post-fix 계약으로 문서화하고 pre-fix RED 를 청구하지 않는다.
+ * 가로채기 축(XE-5b)은 pre-fix 트리에서도 이 단언이 실패한다(RED — 실측 `expected 0 but
+ * was 1`). 그러나 스냅 산출물(EMPTY entry) 자체가 스냅 이전에는 존재하지 않으므로, 그 실패는
+ * 이 축이 겨냥하는 결함(EMPTY entry 가로채기)의 다른 표현이 아니라 무관한 사유(가로챌 EMPTY
+ * entry 가 없어 hitTest 가 애초에 다른 경로로 빠짐)에서 온다 — 그래서 post-fix 계약으로
+ * 문서화하고 pre-fix RED 를 AC5 증거로 청구하지 않는다.
  *
  * # 발산 fixture 설계 — [buildDivergentChain]
  *

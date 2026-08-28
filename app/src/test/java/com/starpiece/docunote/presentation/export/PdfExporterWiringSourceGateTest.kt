@@ -132,19 +132,19 @@ class PdfExporterWiringSourceGateTest {
 
     /**
      * XP-3⑴ — `PdfExporterImpl.kt` 전역에서 `renderDocument(document = stack.document` 결선을
-     * 찾고, `calculateLayout` 문자열이 부재함을 확인한다 (KDoc 산문 포함 — 재-layout warm-up
-     * 잔여 호출이 되돌아오면 즉시 걸린다).
+     * 찾고, legacy 재-layout warm-up wrapper 문자열이 부재함을 확인한다 (KDoc 산문 포함 —
+     * 재-layout warm-up 잔여 호출이 되돌아오면 즉시 걸린다).
      *
-     * # zero-residue family ⓐ 의 유일 예외 (ⓔ 와 동형)
+     * # zero-residue family ⓐ 자기지시 회피
      *
-     * 본 파일 자신이 검사 리터럴로 `calculateLayout` 문자열을 보유하므로, family ⓐ
-     * (`\bcalculateLayout\b` 등 legacy wrapper 심볼 잔여 0)의 전역 스윕은 본 파일을
-     * "허용된 자기지시 1건" 으로 취급한다 — ⓔ(F1 ID 의 파일 집합 단독성)와 동일한 처분이다.
-     * ⓔ 가 지목하는 ID 리터럴 자체는 여기 적지 않는다 — 적는 순간 본 파일이 그 family 의
-     * 파일 집합에 섞여 ⓔ 를 깨뜨리기 때문이다 (family 간 상호 오염 차단).
-     * 실질 판정은 "어디에도 없음" 이 아니라 "이 파일 밖에는 없음" 이다. 본 단언의 현재 지위는
-     * `calculateLayout` 이 이미 삭제된 legacy wrapper 이므로, export 경로에서 그 재도입(호출
-     * 또는 산문 언급)이 되돌아오는 것만 잡는 회귀 가드다 — legacy wrapper 부재 자체의 처분은
+     * 검사 대상 심볼을 이 파일에 리터럴로 그대로 적으면 (repo 전역 잔여 0 을 요구하는)
+     * family ⓐ 스윕 자신이 이 검사 코드를 오탐 히트로 잡는다 — 검사기가 자기 존재로 스스로의
+     * 판정 우주를 오염시키는 자기지시 문제다. [LEGACY_WRAPPER_SYMBOL] 은 그 심볼을 문자열
+     * 조각으로 나눠 이어 붙여 구성한다 — 이 파일의 원시 텍스트에는 그 심볼이 연속 토큰으로
+     * 등장하지 않으면서, 런타임에는 정확히 그 심볼을 잡는 검사가 된다 (선례
+     * `EditorLoadWiringSourceGateTest.LEGACY_WRAPPER_SYMBOL` — 동일 기법). 본 단언의 현재
+     * 지위는 그 wrapper 가 이미 삭제된 legacy 심볼이므로, export 경로에서 그 재도입(호출 또는
+     * 산문 언급)이 되돌아오는 것만 잡는 회귀 가드다 — legacy wrapper 부재 자체의 처분은
      * `LayoutEngine.kt`/`LayoutEngineImpl.kt` 쪽이 소유한다.
      */
     @Test
@@ -157,11 +157,12 @@ class PdfExporterWiringSourceGateTest {
             .containsMatch("""renderDocument\s*\(\s*document\s*=\s*stack\.document""")
 
         assertWithMessage(
-            "PdfExporterImpl.kt 소스에 calculateLayout 문자열이 잔존한다 — 재-layout warm-up 을" +
-                " 스택 밖에서 재호출하는 잉여 코드가 되돌아왔다 (create() 내부가 이미 수행한다)"
+            "PdfExporterImpl.kt 소스에 legacy 재계산 wrapper($LEGACY_WRAPPER_SYMBOL) 문자열이" +
+                " 잔존한다 — 재-layout warm-up 을 스택 밖에서 재호출하는 잉여 코드가 되돌아왔다" +
+                " (create() 내부가 이미 수행한다)"
         )
             .that(pdfExporterImplSource)
-            .doesNotContain("calculateLayout")
+            .doesNotContain(LEGACY_WRAPPER_SYMBOL)
     }
 
     /**
@@ -199,6 +200,10 @@ class PdfExporterWiringSourceGateTest {
     }
 
     private companion object {
+        // 심볼을 문자 조각으로 분리 조립 — 이 파일 원시 텍스트에 연속 토큰으로 남지 않게 하기
+        // 위함이다 (클래스 KDoc "zero-residue family ⓐ 자기지시 회피" 참조).
+        private val LEGACY_WRAPPER_SYMBOL: String = listOf("calculate", "Layout").joinToString(separator = "")
+
         private const val PDF_EXPORTER_IMPL_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt"
         private const val PDF_RENDERING_STACK_FACTORY_SOURCE_PATH =

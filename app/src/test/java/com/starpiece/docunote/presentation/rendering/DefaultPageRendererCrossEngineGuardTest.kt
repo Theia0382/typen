@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | pre-fix |
  * |:-:|---|---|
  * | XR-1 | A-chain 문서를 상이 분할 cold 엔진으로 부모·중간 자식·마지막 자식 렌더 — 걸침 문단 p2 의 line 집합 서로소+합집합 | RED |
- * | XR-2 | 발산 자식의 첫 entry 가 EMPTY 로 스냅된 뒤 후속 문단의 Y == contentArea.top | 신설 규약 — RED 표현 불가(XE-1 이 도메인층 증거 담당) |
+ * | XR-2 | 발산 자식의 첫 entry 가 EMPTY 로 스냅된 뒤 후속 문단의 Y == contentArea.top | 신설 규약 — pre-fix 에서도 실패하나(RED) 이 축이 겨냥하는 결함의 표현이 아니라 무관한 사유의 실패라 AC5 RED 증거로 청구하지 않음(XE-1 이 도메인층 증거 담당) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -199,9 +199,12 @@ class DefaultPageRendererCrossEngineGuardTest : BaseTest() {
     /**
      * 스냅 후 EphemeralB 의 첫 entry(p0 의 퇴화 잔여)는 EMPTY 다 — EMPTY 는 spacing 을
      * 소비하지 않으므로(§2.2.1) 후속 문단(p1) 은 `paragraphTopPageLocal.y == contentArea.top`
-     * 에서 렌더돼야 한다. 스냅 이전엔 이 regime 의 EMPTY entry 자체가 없어(첫 entry 가
-     * p0 의 phantom 렌더로 채워짐) **pre-fix RED 를 청구하지 않는다** — 도메인층 XE-1 이
-     * RED 증거를 담당하고, 본 축은 렌더층 관측 대상만 pin 한다(§2.8.8 선례, Iter01 P-G3 동형).
+     * 에서 렌더돼야 한다. pre-fix 트리에서도 이 단언은 실패한다(RED — 실측 `expected 0 but
+     * was 50000`). 그러나 스냅 이전엔 이 regime 의 EMPTY entry 자체가 없어(첫 entry 가 p0 의
+     * phantom 렌더로 채워짐) 그 실패는 이 축이 겨냥하는 결함의 다른 표현이 아니라 무관한
+     * 사유(존재하지 않는 EMPTY entry 대신 phantom 렌더가 자리를 차지)에서 온다 — 그래서
+     * **pre-fix RED 를 AC5 증거로 청구하지 않는다** — 도메인층 XE-1 이 RED 증거를 담당하고,
+     * 본 축은 렌더층 관측 대상만 pin 한다(§2.8.8 선례와 동형인 처분).
      */
     @Test
     fun `XR-2 the following paragraph after a snapped EMPTY entry renders at contentArea top`() {
