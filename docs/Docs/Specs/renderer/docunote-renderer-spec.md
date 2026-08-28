@@ -311,6 +311,8 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 
 PermanentPage 는 자기 `flow.paragraphs` 전체가 아니라, `LayoutEngine.computePageTextSlice` (§2.2) 가 산출하는 표시 슬라이스의 `entries` 가 가리키는 **fit 경계까지만** 자기 contentArea 안에 표시합니다. 걸침 문단은 슬라이스의 `visibleLines` 가 fit 되는 앞부분 line 범위만 담아, 나머지 line 은 자식 EphemeralPage (§4.2.2) 의 몫으로 남습니다 — 부모·자식 어느 쪽도 상대의 line 범위를 그리지 않으므로 이중 렌더가 발생하지 않습니다.
 
+이 무결성은 `entries` 가 **자기정합 line 격자**에서 산출됐다는 전제에 의존합니다 — 서로 다른 엔진이 만든 `flowRange` chain 을 검증 없이 그대로 소비하면 이중 렌더·결락이 생길 수 있습니다. LayoutEngine 은 매체 export·화면 로드 진입점의 재-layout 채택([LayoutEngine Spec §3.4.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — ADR-0038)과 슬라이스 builder 의 경계 스냅으로 이 전제를 보장하며, Renderer 는 그 결과인 `entries` 를 그대로 소비할 뿐 자기 검증을 추가하지 않습니다. 스냅으로 절단된 문단이 이 격자에서 표시할 line 을 하나도 갖지 못하면 해당 entry 의 `visibleLines` 는 `IntRange.EMPTY` 이고 — `renderTextFlow` 는 그 entry 를 그대로 `textRenderer.renderParagraph` 에 넘기며, EMPTY 는 정당 입력으로 즉시 return 됩니다(§5.1) — Renderer 층에 EMPTY 전용 분기를 추가하지 않습니다.
+
 `renderTextFlow` 는 PermanentPage / EphemeralPage 어느 쪽이 호출하든 **동일한 함수**입니다 — Renderer 층에는 page 종류를 가르는 별도 분기가 없습니다 (§3.3 이 owner 재해석을 마친 뒤 호출).
 
 ```
@@ -352,7 +354,7 @@ fun renderTextFlow(
 
 #### 4.2.2 EphemeralPage 의 flowRange viewport [계약]
 
-EphemeralPage 는 부모 PermanentPage 의 `flow.paragraphs[flowRange.startParaIndex, flowRange.endParaIndex)` 구간 중, 자기 슬라이스(`computePageTextSlice` 가 반환하는 `entries`)가 가리키는 line 범위만 표시합니다 — `flowRange` 의 char 경계는 문단 안에서 line 을 가로지를 수 있으므로(걸침 문단), 표시 대상의 단위는 문단이 아니라 **entry(line 범위)** 입니다. EphemeralPage 의 contentArea 좌표 원점은 자기 자신의 좌상단 (0, 0) 이며, 부모 PermanentPage 의 좌표와 무관합니다.
+EphemeralPage 는 부모 PermanentPage 의 `flow.paragraphs[flowRange.startParaIndex, flowRange.endParaIndex)` 구간 중, 자기 슬라이스(`computePageTextSlice` 가 반환하는 `entries`)가 가리키는 line 범위만 표시합니다 — `flowRange` 의 char 경계는 문단 안에서 line 을 가로지를 수 있으므로(걸침 문단), 표시 대상의 단위는 문단이 아니라 **entry(line 범위)** 입니다. **`flowRange` 자체는 표시 경계의 정본이 아닙니다** — Renderer 가 실제로 그리는 것은 언제나 `entries` 이며, `flowRange` 를 이 격자의 line 경계로 스냅해 `entries` 를 산출하는 것은 LayoutEngine 의 책임입니다([LayoutEngine Spec §13.5](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — ADR-0038). 스냅 결과 이 페이지가 표시할 line 이 하나도 없는 경우(교차 엔진 발산 또는 legacy 퇴화 `flowRange`) 슬라이스의 해당 entry 는 `visibleLines = IntRange.EMPTY` 이고, `renderTextFlow` 는 §4.2.1 과 동일하게 그 entry 를 즉시 skip 합니다 — Renderer 는 `flowRange` 를 직접 참조하지 않으므로 이 판정 자체를 알지 못합니다. EphemeralPage 의 contentArea 좌표 원점은 자기 자신의 좌상단 (0, 0) 이며, 부모 PermanentPage 의 좌표와 무관합니다.
 
 LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × contentWidthEmu key, [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 이므로, EphemeralPage 의 `pageSettings` 가 부모 PermanentPage 의 사본 (Domain Model 의 I-EP2) 인 한 동일 cache key 로 hit 합니다. 결과 layout 은 EphemeralPage 의 contentArea 안에 그대로 적용됩니다.
 
@@ -1599,6 +1601,8 @@ fun EditorCanvas(
 
 Library 모듈의 `PdfExporter` (Presentation Layer 의 `PdfExporterImpl`) 가 `RenderingPipeline.renderDocument` 를 호출합니다. Renderer 자체는 `PdfDocument` API 통합을 알지 못합니다 (SRP). PdfExporterImpl 이 callback (`onPageBegin` / `onPageEnd`) 안에서 `PdfDocument.startPage` / `finishPage` 를 호출하며, `onPageBegin` 의 반환값으로 `PdfDocument.Page.getCanvas()` 를 RenderingPipeline 에 전달합니다.
 
+**렌더 대상은 호출 인자 `document` 가 아니라 `stack.document`**입니다 — `PdfRenderingStackFactory.create(document)` 가 스택 생성 안에서 이미 자기 엔진으로 `document` 를 재-layout 하고, 그 laid-out 산출을 `stack.document` 에 실어 반환합니다([LayoutEngine Spec §13.5](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 소비 전제 — ADR-0038). `renderDocument` 는 그 laid-out 산출만 받으므로, 표시 슬라이스가 소비하는 `flowRange` chain 은 언제나 이 PDF 엔진 자신이 만든 것입니다.
+
 ```kotlin
 // PdfExporterImpl 측 호출 (참고용)
 fun export(document: Document, outputStream: OutputStream) {
@@ -1607,8 +1611,12 @@ fun export(document: Document, outputStream: OutputStream) {
         target = RenderTarget.Pdf,
         dpi = PdfFormat.DPI)  // 72f, SSoT in PdfFormat
 
-    renderingPipeline.renderDocument(
-        document = document,
+    // 재-layout 채택 — stack.document 만이 렌더 대상이다 (호출 인자 document 는
+    // 재-layout 의 입력일 뿐 그대로 렌더되지 않는다).
+    val stack = pdfRenderingStackFactory.create(document = document)
+
+    stack.pipeline.renderDocument(
+        document = stack.document,
         mediaContext = pdfMediaContext,
         onPageBegin = { page, pageIndex ->
             val pageInfo = PdfDocument.PageInfo.Builder(
@@ -1629,6 +1637,8 @@ fun export(document: Document, outputStream: OutputStream) {
 ```
 
 `PdfFormat.DPI` 등 PDF 매체 상수의 SSoT 는 `presentation/export/PdfFormat` 영역. Renderer 는 `mediaContext.dpi` 만 읽습니다. PDF 매체는 zoom/pan 이 없으므로 `TransformState` 를 적용하지 않습니다 (§8.6 은 Screen 매체 한정).
+
+**쪽수 귀결**: `stack.document` 는 PDF 엔진 자신의 격자로 재-layout 된 chain 이므로, 내보낸 PDF 의 쪽수는 편집기 화면 쪽수와 다를 수 있습니다 — 페이지 분할까지의 매체 간 완전 동일은 측정 정준화([ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리))의 소관이며 본 명세의 계약이 아닙니다.
 
 ### 12.3 Library Thumbnail (CanvasThumbnailGenerator)
 
@@ -1790,6 +1800,8 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0027](/Docs/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | §6.1.1 의 content-anchored sub-Box 가 호스팅하는 Cursor Layer 의 점멸이 왜 프레임률 draw 무효화를 만들지 않는지의 근거 — caret 가시성은 연속 알파 보간이 아니라 반주기(500ms) 이산 토글로 구동되고 그 상태의 유일한 read 가 draw 람다 안이므로, 점멸이 만드는 무효화는 초당 2회로 한정되고 유휴 중 프레임 콜백을 소비하지 않는다. §10.2 의 graphicsLayer 합성 항이 노리는 "Canvas 본문 재그리기 회피" 가 유휴 상태에서도 성립하기 위한 원천 측 조건이며, §6.1.1 의 레이어 구조·좌표계 규정과 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 (가시성 상태는 정변환 인자가 아니다) |
 | [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | §6.1.1 의 content-anchored sub-Box 행·의사코드 주석과 §10.2 무효화 격리 layer 행이 왜 Cursor Layer 를 격리 소비처로 열거하지 않는지의 근거 — 무효화 격리는 소비측(content Canvas) 단독에 배치하고, 저빈도 무효화 원인측(caret blink)에는 격리를 부여하지 않은 채 ADR-0027 의 이산 토글로만 빈도를 절감한다. Cursor Layer 의 draw 무효화는 inner Box 공유 layer 로 버블하되 초당 2회로 한정되며, 그 버블이 content Canvas 의 재기록으로 이어지지 않는 것은 격리 layer 가 여전히 content Canvas 에 있기 때문이다 — ADR-0027 의 이산 토글 결정 자체와 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2·§3.3·§4.2.1·§4.2.2·§5.1·§11.3 이 규정하는 `LayoutEngine.computePageTextSlice` 소비 계약의 근거 — 페이지가 어느 문단의 어느 line 을 어느 Y 에 표시하는지의 산출을 LayoutEngine 단일 생산자로 접고, Renderer 는 `PageTextSlice.entries` 를 그대로 그리는 소비자로 한정한다(Y 누적·line 산출 코드를 Renderer 가 보유하지 않는다). PermanentPage 는 fit 경계까지, EphemeralPage 는 자기 슬라이스 구간까지만 표시하는 §1.2-C·§4.2 의 분기 서술이 이 결정의 직접 귀결이다 |
+| [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §4.2.1·§4.2.2 가 명시하는 "entries 는 자기정합 line 격자에서 산출됐다는 전제" 와 EMPTY entry 즉시 skip(§5.1), §12.2 의 `stack.document` 렌더 대상 결선의 결정 근거 — 매체 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더 대상으로 채택하는 ①(본 명세 밖, 스택 조립 소관)과, 저장된 `flowRange` 가 다른 격자에서 온 경우 소비측이 line 경계로 스냅하는 ②([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.1 소관)가 함께 ADR-0036 이 요구하던 "같은 격자" 전제를 성립시킨다 |
+| [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §12.2 가 명시하는 "PDF·썸네일 쪽수는 편집기 쪽수와 다를 수 있다" 문면의 결정 근거 — §8.1/§8.2 의 매체별 DPI(PDF·썸네일 72f 고정 vs 화면 density×160)가 만드는 line 격자 발산 자체는 본 이슈가 해소하지 않고 별도 이슈로 이연했음을 명시한다 |
 
 ---
 

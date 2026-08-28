@@ -39,7 +39,7 @@
 - **신뢰성**: Atomic write (cache → 사용자 URI 복사)
 - **자기 식별**: EPUB 방식 magic bytes (mimetype entry 0)
 - **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로)
-- **Permanent-scoped TextFlow 영속화**: 텍스트 흐름은 PermanentPage 단위로 nested 직렬화. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` viewport 만 직렬화
+- **Permanent-scoped TextFlow 영속화**: 텍스트 흐름은 PermanentPage 단위로 nested 직렬화. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` 만 직렬화 (표시 시 그대로 소비되는 값이 아니라 로드 후 재-layout 으로 대체되는 파생 힌트 — §6.4)
 
 ### 1.4 단위 / 좌표
 
@@ -407,7 +407,7 @@ JSON 예시:
 | `id` | string | O | `PageId.raw` |
 | `pageSettings` | object | O | §6.7 — 부모 PermanentPage `pageSettings` 의 사본 (snapshot, 불변) |
 | `overlays` | array | O | **invariant: 빈 배열 `[]`**. 비어있지 않으면 wellformedness 위반 (§9.1) |
-| `flowRange` | object | O | §6.4 — 부모 PermanentPage `flow.paragraphs` 의 char-level viewport |
+| `flowRange` | object | O | §6.4 — 부모 PermanentPage `flow.paragraphs` 의 char-level viewport (표시 경계의 정본이 아니라 파생 힌트 — §6.4) |
 
 EphemeralPage 는 자기 흐름 (`flow`) 을 보유하지 않습니다 (`flow` 필드 없음 — 직렬화 형태에 존재 자체가 없음).
 
@@ -465,6 +465,8 @@ JSON:
 paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `flowRange` 가 paragraph 경계로 정렬됩니다 (`startCharInPara == 0`, `endCharInPara == 0`). paragraph 한 페이지 초과 케이스에서는 `flowRange` 가 paragraph 안의 줄 분할 위치 char offset 을 가리킵니다.
 
 빈 범위 (`(startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)`) 직렬화 자체는 합법입니다 — 자동 소멸은 LayoutEngine 단계에서 처리됩니다.
+
+**지위 — wire 필드는 불변, 표시 경계로서의 권위는 파생 힌트로 강등**: `flowRange` 는 그것을 직렬화한 엔진의 line 격자를 기준으로 절단된 값입니다. 이 필드 자체·wire 포맷·`DnoteFormatVersion` 은 이 절이 규정하는 그대로 유지됩니다 — 스키마 변경이 아닙니다. 바뀐 것은 **소비 시점의 권위**뿐입니다: reader 가 열어들인 `flowRange` 는 표시 시 그대로 쓰이지 않고, 매체 export·화면 로드가 자기 엔진으로 재-layout 한 산출로 대체되거나([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.6, [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 재-layout 을 아직 거치지 않은 경로에서는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 경계 스냅이 소비 격자 기준으로 재해석합니다. §9.1 의 W-7~W-9 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 정렬)은 이 필드 자신의 내부 정합만 다루므로 이 지위 변경과 무관하게 그대로 유지됩니다 — 검증 결정론은 훼손되지 않습니다.
 
 ### 6.5 Paragraph + Run
 
@@ -1159,6 +1161,8 @@ reader 는 역직렬화 후 다음 invariant 를 검증해야 합니다 (Domain 
 | **W-14** | Document 안 모든 `RunId` 유일 (Domain I-D8) | wellformedness 위반 |
 
 invariant 위반 시 reader 는 `CorruptedContainerException` 또는 도메인 검증 실패 예외 (`DeserializationException`) 로 보고합니다.
+
+**W-7~W-9 와 §6.4 지위 변경의 관계**: W-7~W-9 는 `flowRange` 필드 자신의 내부 정합(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)을 검증하며, §6.4 가 규정하는 "표시 경계로서의 권위가 파생 힌트로 강등됐다" 는 변경과 무관하게 **그대로 유지**됩니다. 강등은 소비 시점(표시)의 권위 문제이고, W-7~W-9 는 저장 시점(직렬화)의 wellformedness 문제입니다 — 서로 다른 층이라 한쪽의 변경이 다른 쪽의 검증 결정론을 훼손하지 않습니다.
 
 ### 9.2 Writer 보장 항목
 

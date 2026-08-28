@@ -223,7 +223,7 @@ class EphemeralPage(
 | `overlays` | `List<PageElement>` | **invariant: emptyList** — 비텍스트 PageElement 가 추가되면 격상 트리거 발동 (§4.2) |
 | `flowRange` | `FlowRange` | 부모 PermanentPage 의 `flow.paragraphs` 의 char-level `[(startParaIndex, startCharInPara), (endParaIndex, endCharInPara))` 범위 |
 
-EphemeralPage 는 자기 흐름 (`TextFlow`) 을 보유하지 않습니다. 표시 시 부모 PermanentPage 의 `flow.paragraphs` 안에서 `flowRange` 가 가리키는 char-level 범위를 viewport 로 사용합니다.
+EphemeralPage 는 자기 흐름 (`TextFlow`) 을 보유하지 않습니다. `flowRange` 는 부모 PermanentPage 의 `flow.paragraphs` 안에서 이 인스턴스가 가리키는 char-level 범위를 정의하지만, **표시 시 그대로 소비되는 값이 아닙니다** — 실제로 그려지는 line 범위는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 가 `flowRange` 를 소비 엔진의 line 격자로 스냅해 산출합니다 (지위는 §3.6 참조).
 
 paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `flowRange` 가 paragraph 경계 (`startCharInPara == 0`, `endCharInPara == 0`, `endParaIndex` 가 paragraph 의 시작) 로 자연 정렬되어 paragraph 통째 단위 viewport 로 동작합니다. paragraph 한 페이지 초과 케이스에서는 `flowRange` 가 paragraph 안의 줄 단위 char 위치를 가리켜 paragraph 의 일부 char range 만 viewport 로 노출합니다 (paragraph split 은 §6 의 격상 시점에 LayoutEngine 이 발급).
 
@@ -278,6 +278,8 @@ data class FlowRange(
 **paragraph 한 페이지 초과 케이스**: 한 paragraph 가 단일 페이지 안에 들어가지 않을 때, EphemeralPage 가 paragraph 의 char range 단위로 viewport 를 표시합니다. `startCharInPara` / `endCharInPara` 가 0 이 아닌 값으로 paragraph 안 줄 분할 위치를 가리킵니다. 격상 (Promotion) 시점에 LayoutEngine 이 paragraph 자체를 두 paragraph 로 split 하여 char range 가 paragraph 경계로 재정렬됩니다 (§6).
 
 **빈 범위 허용**: `(startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)` 빈 범위 허용 — 자동 소멸 트리거가 됩니다 (§4.4).
+
+**지위 — 표시 경계의 정본이 아니라 파생 힌트**: `flowRange` 는 그것을 만든 엔진의 line 격자를 기준으로 절단된 측정 산출물입니다. 도입 초기에는 "표시 시 그대로 소비되는 경계값" 으로 다뤄졌으나, 매체 export(PDF·썸네일)와 화면 로드 진입점이 소비 시점에 자기 엔진으로 문서를 재-layout해 그 산출을 렌더·install 대상으로 채택하면서(각 진입점의 결선은 export/library/UI 조립 모듈 소관 — 본 명세 범위 밖), `flowRange` 자체가 표시를 좌우하는 경로는 좁아졌습니다. 저장된 `flowRange` 를 그대로 들고 있는 경로(예: 구버전 산식이 만든 legacy 문서, 또는 재-layout 을 아직 거치지 않은 상태)에서도, 실제 표시 line 범위는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 가 `flowRange` 를 소비 엔진의 line 경계로 스냅해 산출합니다. 즉 `flowRange` 는 **cold 매체·로드 경로에서 재-layout 으로 대체되는 파생 힌트**이며, 표시 경계의 정본은 아닙니다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 이 지위 변경은 wire 직렬화 형식·`(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 필드 자체에는 영향을 주지 않습니다 — [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) W-7~W-9 의 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)은 그대로 유지됩니다.
 
 ### 3.7 Paragraph
 
@@ -1053,6 +1055,9 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §5.3 I-PP3 이 "첫 자식 start == (0,0) 강제" 가 아니라 합집합 모델(부모 표시 구간 + 자식 union = 전체 cover)로 정의되는 근거 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.3 의 EphemeralPage `id` 발급 규칙(신규 발급 → chain 순번 재사용)의 근거 |
 | [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | §4.2 의 following 자식 전량 재귀속 모델(I-FP2)과, 절차 알고리즘의 소유 층을 layout-engine Spec 하나로 좁힌 §4.2 서술 범위 축소의 근거 |
+| [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §3.4/§3.6 이 규정하는 `flowRange` 와, 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자(`LayoutEngine.computePageTextSlice`)의 관계 근거 — `flowRange` 는 그 생산자의 입력이지 표시 결과 자체가 아니다 |
+| [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §3.6 말미가 규정하는 `flowRange` 지위 변경(표시 경계의 정본 → cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트)의 결정 근거 — [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) 이 미기재 전제로 두었던 "부모 end 와 자식 start 가 같은 line 격자" 를 성립시키기 위해 이 지위 강등이 필요했다 |
+| [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §3.6 이 규정하는 `flowRange` 의 char-level 정의 자체(매체별 측정 DPI 로 인한 격자 발산)는 본 이슈가 손대지 않고 별도 이슈로 이연했음을 명시하는 근거 |
 
 ---
 

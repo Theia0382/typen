@@ -236,6 +236,7 @@ flowchart TB
 | 시각 페이지 순서 (화면 · PDF · 썸네일 · 페이지 번호) | `Document.pages` 리스트 인덱스 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` |
 | cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(2-tuple). 문서 좌표 산출은 위 `PositionCalculator` 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, `PositionCalculator` 행의 위치 계산과는 층위가 다르다) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| 렌더·install 대상 문서 산출 (매체 export·화면 로드 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더·hold·install 대상으로 채택 — 진입점마다 다른 엔진이 만든 `flowRange` chain 을 그대로 그려 생기는 교차 엔진 이중 렌더·결락을 구조로 배제한다) | 각 매체 스택 팩토리 `create` · Editor scope `EditorDependencies` factory | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` (조립은 `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` 의 scoped factory) |
 
 **우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다. (예: 썸네일 DPI 는 Renderer Spec 안에서 서술이 갈린다 — 코드는 고정 상수 하나를 권위로 둔다.)
 

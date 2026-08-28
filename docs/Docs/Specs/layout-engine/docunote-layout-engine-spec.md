@@ -363,7 +363,9 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
 | fit 산식 (§3.4 의사코드 / §4.2 `computeFitRangeForViewport`) | paragraph 진입 시 | `accumulatedHeight` — 그 페이지에 들어가는 line 수 판정에 반영 |
 | 표시 슬라이스 (§13.5 `computePageTextSlice`) | 그 문단의 첫 표시 entry 진입 시 | `entry.topYInContent` — 렌더·캐럿·hit-test 의 배치 Y |
 
-따라서 부모 PermanentPage 와 자식 EphemeralPage 에 걸친 문단은 **양쪽 페이지에서 각각 자기 `spaceBefore` 만큼 아래에서 시작**합니다. 두 산출이 같은 규약을 따르므로 부모의 절단점과 자식의 시작점이 정합합니다 ([ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
+따라서 부모 PermanentPage 와 자식 EphemeralPage 에 걸친 문단은 **양쪽 페이지에서 각각 자기 `spaceBefore` 만큼 아래에서 시작**합니다. **이 정합은 무조건이 아니라 부모의 절단점과 자식의 시작점이 같은 line 격자에서 산출됐을 때 성립합니다** — fit 산식(부모 end)과 표시 슬라이스(자식 start)가 같은 소비 엔진의 재-layout 산출을 입력으로 받는 것이 정상 경로이고([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) — 매체 export·화면 로드 진입점의 재-layout 채택), 저장된 `flowRange` 가 다른 격자에서 만들어진 경우에는 `computePageTextSlice`(§13.5)의 경계 스냅이 소비 격자 기준으로 이 정합을 다시 성립시킵니다 ([ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
+
+**경계 스냅 산식**: `ParagraphLineLayout.findLineBoundaryIndex(charOffset)` 는 "`endCharOffset ≤ charOffset` 인 line 의 개수" 를 반환합니다 — char 경계 이전(포함)에서 완결되는 line 수이자 첫 미완결 line 의 index 이며, 전 line 이 완결되면 `lines.size` 입니다. `computePageTextSlice` 는 부모의 end 를 `findLineBoundaryIndex(endCharInPara) − 1`(경계 이전에 완결된 마지막 line)로, 자식의 start 를 `findLineBoundaryIndex(startCharInPara)`(그 다음 line)로 절단합니다 — 같은 anchor(`findLineBoundaryIndex(B)`)에서 유도되므로 부모·자식 어느 쪽도 상대의 line 을 다시 그리지 않는 서로소+합집합이 구성상 성립합니다. 저장된 경계가 소비 격자 line 의 **내부**에 떨어지면(교차 엔진 발산 또는 §3.6 의 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단되며, 자식의 start 가 자기 `lines.size` 에 닿는 경우 자식 entry 는 `visibleLines = IntRange.EMPTY` 로 산출됩니다 — 렌더·hit-test·caret·selection 각 소비자는 이 EMPTY entry 를 정당 입력으로 처리해야 합니다(§13.5).
 
 `spaceAfter` 는 문단의 **전 line 이 그 페이지 예산에 들어갔을 때만** 가산됩니다 — 부분 fit 문단은 그 페이지에서 `spaceAfter` 를 소비하지 않습니다.
 
@@ -1287,7 +1289,9 @@ fun hitTestText(
 
     //  표시 슬라이스 질의 — page 가 표시하는 문단·line 범위·배치 Y 산출은
     //  computePageTextSlice (§13.5) 단일 생산자가 전담한다. PermanentPage / EphemeralPage
-    //  의 fit 경계 vs flowRange 분기는 이 질의 안에서 이미 해소된다.
+    //  의 fit 경계 vs flowRange 분기는 이 질의 안에서 이미 해소되며, 저장된 flowRange 가
+    //  이 엔진의 line 격자와 어긋나는 경우(§3.4.1)의 경계 스냅도 이 질의 내부에서 처리된다 —
+    //  hitTestText 자신은 격자 발산을 알지 못한다.
     val slice = computePageTextSlice(document, pageId) ?: return null
     val owner = document.pages.firstOrNull { it.id == slice.ownerPermanentPageId } as? PermanentPage
         ?: return null
@@ -1552,7 +1556,8 @@ interface LayoutEngine {
     /**
      * 페이지 표시 슬라이스 query — 렌더 / hit-test / caret·selection 이 공유하는 "이 Page 가
      * 어느 텍스트의 어느 line 을 어느 Y 에 표시하는가" 의 단일 생산자 (§13.5). PermanentPage 는
-     * fit 경계까지, EphemeralPage 는 자기 flowRange 구간까지 절단한다.
+     * fit 경계까지, EphemeralPage 는 자기 flowRange 구간을 소비 엔진의 line 격자로 스냅한
+     * 구간까지 절단한다 — flowRange 자체는 표시 경계의 정본이 아니라 파생 힌트다 (§3.4.1).
      */
     fun computePageTextSlice(
         document: Document,
@@ -1753,7 +1758,7 @@ interface ILineBreaker {
 | `resolveCaretPosition(document, paragraphId, charOffset)` | caret 의 (PageId, RectEMU, baseline) 산출 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — 정상 경로에서 contentArea 안은 라인 아래 clamp 로 non-null. null 은 margin · Page 미발견 · orphan · 가시 line 0 · 슬라이스 owner 재해석 실패(프로그래밍 오류 — 유효 Document 에서 도달 불가) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
-| `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간까지 절단한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — fit 산식(§3.4)은 같은 문단의 둘 다 가산하므로, 이 비대칭은 §3.4.1 이 규정하는 의도된 차이다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간을 **소비 엔진의 line 격자로 스냅한** 구간까지 절단한다 — `flowRange` 는 표시 경계의 정본이 아니라 이 스냅의 입력일 뿐이다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 스냅은 `ParagraphLineLayout.findLineBoundaryIndex`(§3.4.1 — "endCharOffset ≤ charOffset 인 line 수") 를 부모 end/자식 start 양쪽에 적용해 유도하며, 저장된 `flowRange` char 경계가 소비 격자 line 의 **내부**에 떨어지는 경우(교차 엔진 발산 또는 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단된다 — 이중 렌더·결락 없이 서로소+합집합이 구성상 성립한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단이거나 스냅 절단으로 이 격자에서 표시할 line 이 하나도 남지 않는 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — fit 산식(§3.4)은 같은 문단의 둘 다 가산하므로, 이 비대칭은 §3.4.1 이 규정하는 의도된 차이다. 소비자는 `EMPTY` entry 를 정당 입력으로 처리해야 한다 — 렌더는 즉시 skip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.2.1), hit-test 는 그 entry 를 명시적으로 건너뛰고(§11.1), caret 질의는 도달 시 fail-loud, selection 은 그 displayPage 를 skip 한다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
@@ -1851,6 +1856,8 @@ legacy 호환 wrapper 5종 (`calculateLayout` / `getPages` / `getParagraphBounds
 | [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | ADR-0019 가 Presentation 귀속으로 규정한 여백 프리셋 명시 의도 채널의 재-seed 트리거를 "문서 재로드 시" 에서 "커서 소유 PermanentPage 전환 시" 로 확장한다 — `PageSettings.margins`(도메인 모델) 자체는 무변경이며, 확장 대상은 그 값을 소비하는 Presentation 파생 상태의 갱신 시점뿐이다 |
 | [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.1/§9.1 의 트리거가 노출된 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유의 결정 근거 — `split`/`merge` 의 시그니처·atomic 알고리즘·사전 조건·cascading reflow 계약(§8.2 ~ §8.7 / §9.2 ~ §9.7)은 무변경으로 존치한다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §13.5 의 `computePageTextSlice` 질의 신설과, §3.4 의 `computeFitRange` → `computeFitRangeForViewport` 위임(fit 산식 1벌화), §10.1·§11.1 이 각자의 Y·line 산식을 버리고 이 질의의 소비자로 전환한 근거 — 렌더 / hit-test / caret·selection 이 공유하던 네 벌의 산출을 도메인 단일 생산자로 접은 결정이다 |
+| [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §3.4.1 의 경계 스냅 산식(`findLineBoundaryIndex`)·EMPTY entry 규약과, §3.6 이 규정하는 `flowRange` 지위(표시 경계의 정본 → cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트)의 결정 근거 — ADR-0036 이 미기재 전제로 두었던 "부모 end 와 자식 start 가 같은 line 격자" 를 진입점 재-layout 채택(① — 본 명세 밖, 매체·DI 조립 소관)과 소비측 경계 스냅(② — 본 명세 §3.4.1·§13.5 소관)이 함께 성립시킨다 |
+| [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §1.4 가 규정하는 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 과 §13.3 `ITextMeasurement` 구현체(매체별 DPI 로 line 분할을 측정)가 만드는 근본 불일치를 본 ADR 이 별도 이슈로 이연했음을 명시하는 근거 — ADR-0038 의 스냅(§3.4.1)은 그 불일치가 만드는 이중 렌더·결락 **증상**만 구조로 소거하고, 격자 자체의 기기·매체 간 불일치라는 **원인**은 본 명세의 범위 밖으로 남는다 |
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §7.1/§7.2 의 `promote` 반환 표면(`PromotionResult(document, splitMappings)`)과 호출자 재매핑 의무의 결정 근거 — 격상 시작 경계 분할로 소멸하는 원본 ParagraphId 를 엔진이 좌/우 사상으로 노출하고, 커서·selection 재매핑 책임은 호출자(Editor)가 진다 |
 
 ---
