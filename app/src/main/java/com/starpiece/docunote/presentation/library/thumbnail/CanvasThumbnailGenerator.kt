@@ -137,6 +137,9 @@ class CanvasThumbnailGenerator(
      * @param canvas 렌더링 대상. `generate` 는 [Bitmap] 위 실 [Canvas] 를 넘기고, 테스트는
      *   mock [Canvas] 를 넘긴다.
      * @param document 렌더링 대상 문서 — 첫 페이지([Document.pages] 의 첫 원소)만 그린다.
+     *   호출자는 반드시 `stack.document` 를 넘긴다. 재-layout 전 원본을 넘기면 [stack] 이
+     *   보유한 `positionCalculator` 의 laid-out 문서와 렌더 대상이 갈려 교차 엔진 경계
+     *   불일치가 재발한다.
      * @param stack [ThumbnailRenderingStackFactory.create] 가 생성한 격리 스택.
      */
     internal fun renderToCanvas(canvas: Canvas, document: Document, stack: ThumbnailRenderingStack) {

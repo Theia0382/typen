@@ -309,7 +309,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         }
 
         // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
-        fitGenerator.renderToCanvas(canvas, document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
 
         // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
         // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
@@ -460,7 +460,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         }
 
         val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = factory, dispatcher = Dispatchers.Unconfined)
-        generatorUnderTest.renderToCanvas(canvas, document, stack)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
 
         fun assertWithinClip(rect: RectF, label: String, clip: RectF) {
             // label 을 실패 메시지에 실어 어느 modality 가 clip 을 벗어났는지 구분한다.
@@ -563,7 +563,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         }
 
         val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = factory, dispatcher = Dispatchers.Unconfined)
-        generatorUnderTest.renderToCanvas(canvas, document, stack)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
 
         assertThat(srcRects).hasSize(1)
         val src = srcRects[0]
@@ -637,7 +637,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             callSequence += "translate"
             translateCalls += firstArg<Float>() to secondArg<Float>()
         }
-        fitGenerator.renderToCanvas(canvas, document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
         return RecordedTransform(
             scaleX = scaleCalls.firstOrNull()?.first,
             scaleY = scaleCalls.firstOrNull()?.second,
@@ -790,7 +790,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             }
         }
 
-        fitGenerator.renderToCanvas(canvas, document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
 
         assertThat(scaleX).isNotNull()
         assertThat(scaleY).isNotNull()
@@ -907,7 +907,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val blankSurfaceX = (150f * 0.665170f + 2.0202f).toInt()
         val blankSurfaceY = (300f * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
 
         val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
         val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
@@ -973,7 +973,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val bandSurfaceX = (marginBandPageLocalX * 0.665170f + 2.0202f).toInt()
         val bandSurfaceY = (marginBandPageLocalY * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
 
         val bandPixel = bitmap.getPixel(bandSurfaceX, bandSurfaceY)
         bitmap.recycle()

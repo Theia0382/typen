@@ -508,7 +508,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
      * regime 은 [DefaultPageRendererCrossEngineGuardTest](XR-1)가 별도로 봉인한다.
      */
     @Test
-    fun `c-4 a cold isolated engine still produces disjoint complete line coverage`() {
+    fun `c-4 a warm-equivalent re-registered engine still produces disjoint complete line coverage`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val fixture = straddleTwoParagraphFixture()
         val coldBreaker = RegistryLineBreaker()
