@@ -139,7 +139,9 @@ class PdfExporterWiringSourceGateTest {
      *
      * 본 파일 자신이 검사 리터럴로 `calculateLayout` 문자열을 보유하므로, family ⓐ
      * (`\bcalculateLayout\b` 등 legacy wrapper 심볼 잔여 0)의 전역 스윕은 본 파일을
-     * "허용된 자기지시 1건" 으로 취급한다 — ⓔ(`D-G3` 의 파일 집합 단독성)와 동일한 처분이다.
+     * "허용된 자기지시 1건" 으로 취급한다 — ⓔ(F1 ID 의 파일 집합 단독성)와 동일한 처분이다.
+     * ⓔ 가 지목하는 ID 리터럴 자체는 여기 적지 않는다 — 적는 순간 본 파일이 그 family 의
+     * 파일 집합에 섞여 ⓔ 를 깨뜨리기 때문이다 (family 간 상호 오염 차단).
      * 실질 판정은 "어디에도 없음" 이 아니라 "이 파일 밖에는 없음" 이다. 본 단언의 현재 지위는
      * `calculateLayout` 이 이미 삭제된 legacy wrapper 이므로, export 경로에서 그 재도입(호출
      * 또는 산문 언급)이 되돌아오는 것만 잡는 회귀 가드다 — legacy wrapper 부재 자체의 처분은
