@@ -70,7 +70,7 @@ flowchart LR
 | 이웃 | 교환 데이터 | 방향 |
 |---|---|---|
 | 사용자 | 펜 입력(필압 포함) · 키 입력 · 터치 제스처 / 화면 렌더 결과 | 양방향 |
-| Android SAF | `.dnote` Import(읽기), `.dnote` · PDF Export(쓰기) | 양방향 |
+| Android SAF | `.dnote` Import(읽기 — MIME allowlist 안내 + 가져오기 시 형식 검증), `.dnote` · PDF Export(쓰기) | 양방향 |
 | 타 앱 (ACTION_VIEW) | `.dnote` URI — vendor MIME `application/vnd.docunote.document+zip` + 확장자 폴백 | 인바운드 |
 | PDF 뷰어·인쇄 앱 | Export 된 PDF 파일 | 아웃바운드 |
 | 앱 전용 내부 저장소 (`filesDir/library`) | `.dnote` 원본 + 라이브러리 인덱스. 외부 앱·파일 매니저에 노출되지 않는다 | 양방향 |
