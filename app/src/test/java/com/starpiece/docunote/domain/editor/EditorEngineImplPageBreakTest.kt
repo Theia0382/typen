@@ -166,7 +166,13 @@ class EditorEngineImplPageBreakTest {
     }
 
     @Test
-    fun `insertNewPageAfter should create new PermanentPage with single empty paragraph`() {
+    fun `insertNewPageAfter should seed new paragraph's carrier with cursor paragraph's format`() {
+        // 승계 원천은 anchorPageId 가 아니라 cursor 문단의 F — 본 fixture 는 cursor
+        // (paragraphIds[0], parent 자신의 첫 문단) 와 anchor(parentPermanentPageId) 가 같은
+        // 페이지를 가리키므로, 기대 리터럴의 원천이 cursor 문단(run0 = TextFormat() plain)
+        // 임을 여기서도 명시한다 (anchor 와 cursor owner 가 갈리는 형상은
+        // `insertNewPageAfter EphemeralPage child should still insert after parent's chain`
+        // 에서 확인 — 그 테스트는 이 서식 승계 문면을 단정하지 않는다).
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
         val cursor = Cursor(
             paragraphId = scenario.paragraphIds[0],
@@ -188,9 +194,16 @@ class EditorEngineImplPageBreakTest {
             newPermanentPage.flow.paragraphs.size
         )
         val newFirstParagraph = newPermanentPage.flow.paragraphs.single()
-        assertTrue(
-            "New paragraph must have empty runs (no text)",
-            newFirstParagraph.runs.isEmpty()
+        assertEquals(
+            "New paragraph must hold a single zero-length carrier",
+            1,
+            newFirstParagraph.runs.size
+        )
+        assertEquals("", newFirstParagraph.runs.single().text)
+        assertEquals(
+            "New paragraph's carrier format must equal the cursor paragraph's F literal",
+            TextFormat(),
+            newFirstParagraph.runs.single().format
         )
         assertTrue(
             "New PermanentPage's overlays must be empty",

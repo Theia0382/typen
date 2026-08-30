@@ -1286,12 +1286,18 @@ class EditorEngineImpl(
     }
 
     /**
-     * paragraph 안 [absoluteCharOffset] 위치 1 char 삭제 — Run 단위 분할 + 빈 Run 제거.
+     * paragraph 안 [absoluteCharOffset] 위치 1 char 삭제 — Run 단위 분할.
+     *
+     * 삭제 결과 문단이 완전히 비면(삭제 대상 Run 이 그 문단의 유일 Run 이었던 경우) 빈
+     * Run 을 제거하지 않고 그 Run 의 (id, format) 을 그대로 잔류시켜 carrier 로 삼는다 —
+     * 이후 같은 위치의 입력이 삭제 직전 서식을 승계하도록 하는 문단 서식 운반체다. 문단이
+     * 비지 않는 삭제(다른 Run 잔존)는 현행대로 빈 Run 을 제거한다.
      */
     private fun deleteCharAtOffset(paragraph: Paragraph, absoluteCharOffset: Int): Paragraph {
         var cumulativeOffset = 0
         val updatedRuns = mutableListOf<Run>()
         var deleted = false
+        var deletedRun: Run? = null
 
         for (currentRun in paragraph.runs) {
             val runStart = cumulativeOffset
@@ -1309,8 +1315,11 @@ class EditorEngineImpl(
                             format = currentRun.format
                         )
                     )
+                } else {
+                    // updatedText 가 비면 이 Run 을 carrier 후보로 포착 (문단이 완전히
+                    // 빌 때만 잔류시킨다 — 아래 resultRuns 산출부).
+                    deletedRun = currentRun
                 }
-                // updatedText 가 비면 Run 제거 (빈 Run 도 보존하는 정책이라면 add).
                 deleted = true
             } else {
                 updatedRuns.add(currentRun)
@@ -1323,24 +1332,49 @@ class EditorEngineImpl(
             "absoluteCharOffset $absoluteCharOffset out of paragraph range [0, $cumulativeOffset)"
         }
 
+        val resultRuns = if (updatedRuns.isEmpty()) {
+            val carrierSource = requireNotNull(deletedRun) {
+                "deleteCharAtOffset: empty result without a deleted run to carry format from"
+            }
+            listOf(Run(id = carrierSource.id, text = "", format = carrierSource.format))
+        } else {
+            updatedRuns.toList()
+        }
+
         return Paragraph(
             id = paragraph.id,
             format = paragraph.format,
-            runs = updatedRuns.toList()
+            runs = resultRuns
         )
     }
 
     /**
-     * 두 paragraph 의 Run 컬렉션을 단순 concat — paragraph break 가 삭제된 효과.
+     * 두 paragraph 의 Run 컬렉션을 병합 — paragraph break 가 삭제된 효과.
      *
      * 결과 paragraph 의 id / format 은 [head] 의 값을 보존합니다 (병합 시 head paragraph
-     * 가 살아남는 정책 — Backspace / DeleteForward 양쪽에서 동일).
+     * 가 살아남는 정책 — Backspace / DeleteForward, 그리고 EphemeralPage 삭제의 flow
+     * 접합 경로 양쪽에서 동일).
+     *
+     * concat 결과의 Run 구성에 따라 세 갈래로 정규화합니다:
+     * - text 가 있는 Run 이 하나라도 있으면 빈 Run(carrier) 을 전량 제거한다 — 병합된
+     *   문단에는 실 텍스트만 남는다.
+     * - concat 결과가 전부 빈 Run(carrier) 뿐이면 [head] 의 carrier 를 우선 보존해 1개만
+     *   남긴다 — 병합 생존자가 head 이므로 head 의 문단 서식 운반체가 이긴다.
+     * - concat 결과가 빈 리스트이면(양쪽 모두 무 carrier legacy 문단) 그대로 빈 리스트를
+     *   유지한다 — carrier 불변식 도입 이전의 관측을 보존한다.
      */
     private fun mergeParagraphContent(head: Paragraph, tail: Paragraph): Paragraph {
+        val combined = head.runs + tail.runs
+        val nonEmptyRuns = combined.filter { it.text.isNotEmpty() }
+        val mergedRuns = when {
+            nonEmptyRuns.isNotEmpty() -> nonEmptyRuns
+            combined.isNotEmpty() -> combined.take(1)
+            else -> combined
+        }
         return Paragraph(
             id = head.id,
             format = head.format,
-            runs = head.runs + tail.runs
+            runs = mergedRuns
         )
     }
 
@@ -2415,7 +2449,10 @@ class EditorEngineImpl(
      *    위치로 재해석하는 폴백은 의미론을 갖지 않기 때문이다.
      * 2. anchor owner 의 [com.starpiece.docunote.domain.document.model.PageSettings] 를 사본으로
      *    가져와 새 [PermanentPage] 의 PageSettings 로 사용 (spec §8.1.1).
-     * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, 빈 runs).
+     * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, [cursor] 위치의
+     *    실효 문서 서식(zero-length carrier Run 1 개, [Cursor.paragraphId] 문단의
+     *    [findRunAtOffset] 결과)을 문자 서식 운반체로 시드 — 승계 원천을 찾지 못하면
+     *    [TextFormat.DOCUMENT_DEFAULT] 로 낙하한다).
      * 4. anchor owner 의 자식 [EphemeralPage] chain 직후 위치 ([computeInsertIndexAfter]) 에
      *    새 [PermanentPage] 삽입 — I-D4 (Document.pages 안 자식 EphemeralPage chain 의 sequence
      *    순서 일관성) 정합.
@@ -2432,6 +2469,16 @@ class EditorEngineImpl(
      * 마지막 자식 EphemeralPage 의 직후 (자식이 0 개면 anchor owner 의 직후) 에 삽입되어야
      * 자식 EphemeralPage 들의 sequence 가 깨지지 않습니다 — [computeInsertIndexAfter] 가 그
      * 위치를 계산합니다.
+     *
+     * # 새 문단 서식 승계 원천 — [anchorPageId] 무관, [cursor] 문단이 SSoT
+     *
+     * 새 [PermanentPage] 첫 문단의 문자 서식 승계 원천은 항상 [cursor] 가 가리키는 문단의
+     * 실효 서식이다 — [anchorPageId] 는 새 페이지의 **삽입 위치**만 결정하고, 서식 승계와는
+     * 무관하다. production 진입점은 anchor 를 커서 owner 로 고정해 두 값이 항상 일치하지만,
+     * [EditorCommand.InsertNewPageAfter] 자체는 anchor 를 독립 인자로 받으므로 형식상
+     * anchor ≠ cursor owner 호출이 가능하다 — 그 경우에도 이 함수는 [cursor] 문단의 서식을
+     * 승계 원천으로 삼는다 (삽입 직전 툴바 표시가 [cursor] 기준이므로 Enter 승계와 동일
+     * 산식을 이룬다).
      *
      * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
      */
@@ -2451,10 +2498,13 @@ class EditorEngineImpl(
                 )
             )
 
+        val inheritedFormat = document.findParagraph(cursor.paragraphId)
+            ?.findRunAtOffset(cursor.charOffset)?.format
+            ?: TextFormat.DOCUMENT_DEFAULT
         val newFirstParagraph = Paragraph(
             id = ParagraphId.generate(),
             format = ParagraphFormat(),
-            runs = emptyList()
+            runs = listOf(Run(RunId.generate(), "", inheritedFormat))
         )
         val newPermanentPage = PermanentPage(
             id = PageId.generate(),
@@ -3636,17 +3686,39 @@ class EditorEngineImpl(
         val startParagraph = paragraphs[startParaIndex]
         val (headRemainder, _) = splitParagraphAtCharOffset(startParagraph, startCharInPara)
 
-        val joined: Paragraph
-        val newParagraphs: List<Paragraph>
+        val rawJoined: Paragraph
         if (atFlowEnd) {
             // 케이스 4 — flow 끝. 접합 상대 없음, 중간~끝 paragraph 전량 드롭.
-            joined = headRemainder
-            newParagraphs = paragraphs.subList(0, startParaIndex) + joined
+            rawJoined = headRemainder
         } else {
             val endParagraph = paragraphs[range.endParaIndex]
             val (_, tailRemainder) = splitParagraphAtCharOffset(endParagraph, range.endCharInPara)
-            joined = mergeParagraphContent(headRemainder, tailRemainder)
-            newParagraphs = paragraphs.subList(0, startParaIndex) +
+            rawJoined = mergeParagraphContent(headRemainder, tailRemainder)
+        }
+
+        // 접합 결과 문단이 완전히 비면(atFlowEnd 의 접합 상대 없는 분기 / 접합 분기 양쪽
+        // 공통) 삭제 시작점의 실효 서식으로 carrier 를 시드한다 — 이후 같은 위치의 재입력이
+        // 삭제된 텍스트의 선두 서식을 승계하도록 한다. legacy(무 carrier) 형상에서
+        // startParagraph 에 해당 offset 의 Run 이 없으면 시드를 생략한다.
+        val joined = if (rawJoined.runs.isEmpty()) {
+            val inheritedFormat = startParagraph.findRunAtOffset(startCharInPara)?.format
+            if (inheritedFormat != null) {
+                Paragraph(
+                    id = rawJoined.id,
+                    format = rawJoined.format,
+                    runs = listOf(Run(RunId.generate(), "", inheritedFormat))
+                )
+            } else {
+                rawJoined
+            }
+        } else {
+            rawJoined
+        }
+
+        val newParagraphs = if (atFlowEnd) {
+            paragraphs.subList(0, startParaIndex) + joined
+        } else {
+            paragraphs.subList(0, startParaIndex) +
                 joined +
                 paragraphs.subList(range.endParaIndex + 1, paragraphs.size)
         }

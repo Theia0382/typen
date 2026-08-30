@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.editor.integration
 
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
@@ -719,7 +720,8 @@ class EditorEngineIntegrationTest {
      * # 검증 영역
      *
      * - Document.pages 가 1 개 → 2 개 (anchor 직후에 새 PermanentPage 삽입).
-     * - 새 PermanentPage 의 첫 paragraph 는 빈 runs (`runs.isEmpty()`).
+     * - 새 PermanentPage 의 첫 paragraph 는 zero-length carrier Run 1 개(cursor 문단의 F
+     *   승계 — anchor 위치가 아니라 cursor 문단이 승계 원천).
      * - cursor 가 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동.
      * - selection 도 새 cursor 위치로 collapse.
      * - ExecutionOutcome.Success.
@@ -742,7 +744,10 @@ class EditorEngineIntegrationTest {
         val permanentPages = result.document.pages.filterIsInstance<PermanentPage>()
         assertEquals(2, permanentPages.size)
 
-        // 새 PermanentPage (anchor 다음 위치) 의 첫 paragraph 는 빈 runs.
+        // 새 PermanentPage (anchor 다음 위치) 의 첫 paragraph 는 cursor 문단의 F 를 승계한
+        // zero-length carrier Run 1 개 — 여기서는 cursor 문단이 anchor 페이지 자신의
+        // 유일 문단(fixture 상 anchor owner == cursor owner)이라 F == 그 문단 첫 Run 의
+        // format(TextFormat() plain) 이다.
         val newPermanentPage = permanentPages[1]
         assertNotEquals(
             "New PermanentPage must have different PageId from anchor",
@@ -751,9 +756,16 @@ class EditorEngineIntegrationTest {
         )
         assertEquals(1, newPermanentPage.flow.paragraphs.size)
         val newFirstParagraph = newPermanentPage.flow.paragraphs.first()
-        assertTrue(
-            "New PermanentPage first paragraph must have empty runs",
-            newFirstParagraph.runs.isEmpty()
+        assertEquals(
+            "New PermanentPage first paragraph must hold a single zero-length carrier",
+            1,
+            newFirstParagraph.runs.size
+        )
+        assertEquals("", newFirstParagraph.runs.single().text)
+        assertEquals(
+            "New paragraph's carrier format must equal the cursor paragraph's F literal",
+            TextFormat(),
+            newFirstParagraph.runs.single().format
         )
 
         // cursor 가 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동.
