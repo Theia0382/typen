@@ -179,6 +179,10 @@ class AutoSaveController(
      * version 의 재시도" 뿐이라, 사용자가 계속 편집하면 [documentVersion] 이 전진해 dirty
      * 조건이 다시 참이 되고 삭제된 항목은 영구 부재이므로 debounce 주기마다 저장 시도가
      * 무한 반복된다. 이 latch 가 `saveOnce` 진입 자체를 조기 종결시켜 그 반복을 끊는다.
+     *
+     * 이 latch 는 저장 시도(I/O)를 끊을 뿐 dirty 조건 자체를 바꾸지 않으므로, 삭제된
+     * 항목의 세션에서는 debounce 주기마다 [saveOnce] 가 즉시 반환하는 무동작 루프가
+     * 남는다(수용 잔여 — I/O·직렬화 비용 0, 세션 종료로 소멸).
      */
     private var targetAbsent = false
 
@@ -306,11 +310,11 @@ class AutoSaveController(
      *
      * # 2단 전이 — 관측 즉시성 보존
      *
-     * 실패를 인지한 즉시 `Error(reason, snapshotPreserved = null)` 로 전이한다(3단계) —
+     * 실패를 인지한 즉시 1차 전이로 `Error(reason, snapshotPreserved = null)` 로 전이한다 —
      * 스냅샷 기록(미디어 포함 완전 .dnote 사본 직렬화 + fsync)이 취소되거나 지연되더라도
      * [savingState] 표면화가 [SavingState.Saving] 에 고착되거나 지연되지 않는다(R14). 마커·
      * 스냅샷 기록이 끝나면(`TARGET_ABSENT` 가 아닌 경로에서만) `snapshotPreserved` 를 3치
-     * 확정값으로 재전이한다(8단계).
+     * 확정값으로 확정 재전이한다.
      *
      * # 실패 시각 단일 생산
      *
@@ -329,8 +333,8 @@ class AutoSaveController(
      *
      * 대상 항목이 삭제된 경로는 마커·스냅샷 어느 쪽도 기록하지 않는다 — 기록해도 즉시
      * orphan(접근 경로 없음 + reconcile purge 대상)이라 write-only 다. [targetAbsent] latch 를
-     * 세워 이후 `saveOnce` 진입을 조기 종결시키고, `snapshotPreserved` 는 1단계에서 세운
-     * `null` 이 최종값으로 유지된다(3치 확정 재전이를 건너뛴다 — "삭제된 문서" 문면에
+     * 세워 이후 `saveOnce` 진입을 조기 종결시키고, `snapshotPreserved` 는 1차 전이에서 세운
+     * `null` 이 최종값으로 유지된다(확정 재전이를 건너뛴다 — "삭제된 문서" 문면에
      * "보존 성공/실패" 축을 씌우면 오도이기 때문).
      */
     private suspend fun handleSaveFailure(version: Long, document: Document, cause: SaveFailureCause) {
@@ -425,7 +429,7 @@ class AutoSaveController(
      * atomic write 위임). 저장 실패 처리 도중의 기록 실패가 `saveOnce` 의 catch 를 탈출하면
      * flush 경로(`ON_PAUSE` / `onDispose`)로 전파되어 앱을 종료시킨다 — 저장 실패 비전파
      * 계약(editor Spec §12.3)이 깨지는 지점이므로 여기서 차단한다. 기록을 잃어도 세션 내
-     * 표면화([SavingState.Error])는 이미 성립해 있다 — 1단계 전이가 이 기록 호출보다 먼저
+     * 표면화([SavingState.Error])는 이미 성립해 있다 — 1차 전이가 이 기록 호출보다 먼저
      * 일어나기 때문이다(KDoc "# 2단 전이").
      *
      * @param failedAt [handleSaveFailure] 가 1회 산출한 실패 시각 — 마커와 복구 스냅샷이

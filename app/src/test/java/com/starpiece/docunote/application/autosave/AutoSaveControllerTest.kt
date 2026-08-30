@@ -519,11 +519,21 @@ class AutoSaveControllerTest {
         documentVersion.value = 1L
         advanceUntilIdle()
         coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        assertEquals(
+            "루프 관점에서도 스냅샷 write 는 마커와 동일 상한을 공유한다 (T-AC1-3)",
+            1,
+            recoverySnapshotStore.recordCalls.size,
+        )
 
         advanceTimeBy(30_000L)
         advanceUntilIdle()
 
         coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        assertEquals(
+            "30초 경과 후에도 스냅샷 write 가 폭주하지 않아야 한다",
+            1,
+            recoverySnapshotStore.recordCalls.size,
+        )
         loopJob.cancelAndJoin()
     }
 
@@ -538,12 +548,25 @@ class AutoSaveControllerTest {
     @Test
     fun tac1_1_failedSave_recordsSnapshot_transitionsToError_withSnapshotPreservedTrue() = runTest {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        val documentAtFailure = currentDocumentValue
         documentVersion.value = 1L
 
         controller.flushNow()
 
         assertEquals(1, recoverySnapshotStore.recordCalls.size)
+        assertEquals(1, saveFailureStore.recordCalls.size)
         assertEquals(itemId, recoverySnapshotStore.recordCalls[0].itemId)
+        assertTrue(
+            "복구 스냅샷은 실패 시점에 캡처한 문서 인스턴스 그 자체(reference 동일)를 실어야 한다",
+            documentAtFailure === recoverySnapshotStore.recordCalls[0].document,
+        )
+        assertEquals("disk full", recoverySnapshotStore.recordCalls[0].reason)
+        assertEquals("disk full", saveFailureStore.recordCalls[0].second.reason)
+        assertEquals(
+            "실패 시각은 handleSaveFailure 안에서 1회만 산출돼 마커·스냅샷 양쪽에 동일하게 전달된다 (SSoT)",
+            saveFailureStore.recordCalls[0].second.failedAt,
+            recoverySnapshotStore.recordCalls[0].failedAt,
+        )
         assertEquals(
             SavingState.Error("disk full", snapshotPreserved = true),
             controller.savingState.value,

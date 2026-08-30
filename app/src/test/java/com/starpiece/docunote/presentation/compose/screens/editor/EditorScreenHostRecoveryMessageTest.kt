@@ -68,6 +68,31 @@ class EditorScreenHostRecoveryMessageTest {
         assertThat(message.indexOf("문서 검증 실패")).isLessThan(message.indexOf("disk full"))
     }
 
+    /**
+     * `failedAt` 축 — 함수가 시각을 실제로 문면에 반영하는지를 locale 비의존 차등 단언으로
+     * 고정한다. 리터럴 시각 문자열은 locale 에 따라 달라지므로, 서로 다른 두 `failedAt` 이
+     * 서로 다른 문면을 만든다는 사실 + 연도 4자리 형태가 포함된다는 구조만 검사한다 — 이
+     * 함수가 `failedAt` 을 통째로 무시하고 `formatFailureTimestamp` 호출을 잃어도 이전에는
+     * 두 테스트 모두 `failedAt = 0L` 만 넘겨 무가드였다(§1.3 시각 SSoT 축).
+     */
+    @Test
+    fun composeRecoveryProposalMessage_differentFailedAt_producesDifferentMessage_withYear() {
+        val messageAtEpoch = composeRecoveryProposalMessage(
+            failedAt = 0L,
+            reason = "disk full",
+            loadFailureReason = null,
+        )
+        val messageOneDayLater = composeRecoveryProposalMessage(
+            failedAt = 86_400_000L,
+            reason = "disk full",
+            loadFailureReason = null,
+        )
+
+        assertThat(messageAtEpoch).isNotEqualTo(messageOneDayLater)
+        assertThat(messageAtEpoch).containsMatch("""\d{4}""")
+        assertThat(messageOneDayLater).containsMatch("""\d{4}""")
+    }
+
     // ── composeSaveFailureMessage — snapshotPreserved 3치 접미사 ──
 
     @Test

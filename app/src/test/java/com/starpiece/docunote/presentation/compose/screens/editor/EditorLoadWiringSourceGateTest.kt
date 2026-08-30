@@ -209,11 +209,47 @@ class EditorRecoveryGateWiringSourceGateTest {
             .containsMatch("""duration\s*=\s*SnackbarDuration\.Indefinite""")
 
         assertWithMessage(
-            """EditorScreenHost 소스에서 actionLabel = "지금 저장" 을 찾지 못했다 — 사용자 개시""" +
-                " 수동 저장 action(D8) 이 결선되지 않았다"
+            """EditorScreenHost 소스에서 actionLabel 할당 근방에 "지금 저장" 을 찾지 못했다 —""" +
+                " 사용자 개시 수동 저장 action(D8) 이 결선되지 않았다"
         )
             .that(editorScreenHostSource)
-            .contains("actionLabel = \"지금 저장\"")
+            .containsMatch("""actionLabel\s*=[\s\S]{0,80}?"지금 저장"""")
+    }
+
+    /**
+     * ⑧ (229 잔여 F7 3축 흡수) savingState 하향 결선 · `→ Error` Snackbar 결선 · 재진입 표출
+     * 결선이 문자열 매치가 아니라 구조로 pin 된다 — 세 축 중 하나만 소스에서 사라져도 이
+     * 게이트가 RED 로 드러난다.
+     */
+    @Test
+    fun savingStateWiringAndErrorSnackbarAndReentryDisplayAreStructurallyPinned() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 editorViewModel.autoSave.savingState 구독을 찾지 못했다 —" +
+                " AutoSaveController.savingState 가 host state 로 하향되지 않는다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""editorViewModel\.autoSave\.savingState""")
+
+        assertWithMessage(
+            "EditorScreenHost 소스에서 savingState = savingState (EditorAppBar 하향) 결선을 찾지" +
+                " 못했다 — 구독한 값이 AppBar 로 실제로 내려가지 않을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""savingState\s*=\s*savingState""")
+
+        assertWithMessage(
+            "EditorScreenHost 소스에서 state is SavingState.Error 분기 안의 showSnackbar 호출을" +
+                " 찾지 못했다 — → Error 전이가 Snackbar 로 표출되지 않을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""state\s+is\s+SavingState\.Error\s*\)\s*\{[\s\S]{0,200}?showSnackbar\(""")
+
+        assertWithMessage(
+            "EditorScreenHost 소스에서 saveFailureStore.get(item.id) 뒤의 showSnackbar 호출을" +
+                " 찾지 못했다 — 재진입 시 지난 세션 실패 사실이 표출되지 않을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""saveFailureStore\.get\(\s*item\.id\s*\)[\s\S]{0,200}?showSnackbar\(""")
     }
 
     /** ⑤ "지금 저장" action 선택이 autoSave.flushNow() 로 결선된다. */
@@ -250,10 +286,13 @@ class EditorRecoveryGateWiringSourceGateTest {
      * 않는다.
      *
      * 정확한 AST 분기 경계 없이 소스 텍스트만으로 완전한 판정은 불가능하다 — 대신 소스에서
-     * `recoveryChoice == null` 조건이 등장하는 지점부터, 그 branch 자신의 `->` 화살표를 지나
-     * 다음(형제) branch 의 `->` 화살표 직전까지를 이 branch 의 본문으로 근사한다(branch 본문
-     * 안에서는 콜백을 무인자/영인자 람다로 작성해 `->` 를 쓰지 않는 것이 이 근사의 전제다).
-     * 그 구간에 `EditorContent(` 호출이 없고 `RecoveryProposalDialog(` 호출이 있음을 검사한다.
+     * `recoveryChoice == null` 조건이 등장하는 지점부터, 그 branch 자신의 `->` 화살표 뒤 첫
+     * `{` 부터 중괄호 균형이 0 이 되는 지점까지를 이 branch 의 본문으로 근사한다
+     * ([branchBodyByBraceBalance]). 인자 있는 람다(`{ x -> ... }`)가 본문 안에 등장해도
+     * 중괄호 균형만으로 경계를 잡으므로 "본문에 `->` 가 없다" 는 전제에 기대지 않는다 — 그
+     * 전제 자체가 깨지지 않음은 [branchBodyByBraceBalanceHandlesArgumentLambdaInsideBody]
+     * 가 합성 입력으로 별도 고정한다. 그 구간에 `EditorContent(` 호출이 없고
+     * `RecoveryProposalDialog(` 호출이 있음을 검사한다.
      */
     @Test
     fun recoveryChoiceNullBranchesRenderProposalDialogNotEditorContent() {
@@ -272,9 +311,7 @@ class EditorRecoveryGateWiringSourceGateTest {
                     " (offset=${guard.range.last})"
             ).that(armArrow).isGreaterThan(-1)
 
-            val nextArrow = text.indexOf("->", armArrow + 2)
-            val bodyEnd = if (nextArrow == -1) text.length else nextArrow
-            val body = text.substring(armArrow, bodyEnd)
+            val body = branchBodyByBraceBalance(text, armArrow)
 
             assertWithMessage(
                 "recoveryChoice == null 분기 본문에 EditorContent( 호출이 있다 — 미선택 상태에서" +
@@ -286,6 +323,76 @@ class EditorRecoveryGateWiringSourceGateTest {
                     " 상태에서 아무 것도 렌더하지 않을 수 있다. 본문:\n$body"
             ).that(body).contains("RecoveryProposalDialog(")
         }
+    }
+
+    /**
+     * ⑦ 전제 자기검사 — [branchBodyByBraceBalance] 가 본문 안의 인자 있는 람다(`->` 포함)를
+     * 만나도 조기 종료하지 않고, 형제 branch 로 새지 않으며 정확히 이 branch 만 담는지를
+     * 합성 입력으로 고정한다. 옛 "다음 `->` 직전까지" 근사가 이 입력에서 실패했던 지점이다.
+     */
+    @Test
+    fun branchBodyByBraceBalanceHandlesArgumentLambdaInsideBody() {
+        val synthetic = """
+            when {
+                recoveryChoice == null -> {
+                    RecoveryProposalDialog(
+                        onRecover = { x -> handleRecover(x) },
+                        onDiscard = { y -> handleDiscard(y) },
+                    )
+                }
+                else -> {
+                    EditorContent(document = doc)
+                }
+            }
+        """.trimIndent()
+
+        val armArrow = synthetic.indexOf("->", synthetic.indexOf("recoveryChoice == null"))
+        val body = branchBodyByBraceBalance(synthetic, armArrow)
+
+        assertWithMessage(
+            "본문 안의 인자 있는 람다(-> 포함)에도 branch 자신의 RecoveryProposalDialog( 호출은" +
+                " 본문에 남아 있어야 한다. 본문:\n$body"
+        ).that(body).contains("RecoveryProposalDialog(")
+
+        assertWithMessage(
+            "본문 안의 인자 있는 람다 때문에 창이 조기 종료돼 형제 branch 의 EditorContent( 가" +
+                " 새어 들어오면 안 된다. 본문:\n$body"
+        ).that(body).doesNotContain("EditorContent(")
+    }
+
+    /**
+     * `armArrow`(branch 의 `->`) 뒤 첫 `{` 부터 중괄호 균형이 0 이 되는 지점(그 branch 자신의
+     * 닫는 `}`)까지를 branch 본문으로 반환한다. 문자열/주석 안의 중괄호는 고려하지 않는다 —
+     * 대상 소스가 그런 중괄호를 branch 본문 최상위에 포함하지 않는 한 무해하다.
+     */
+    private fun branchBodyByBraceBalance(text: String, armArrow: Int): String {
+        val openBrace = text.indexOf("{", armArrow + 2)
+        assertWithMessage(
+            "-> 뒤에서 branch 본문의 여는 중괄호 { 를 찾지 못했다 (armArrow=$armArrow)"
+        ).that(openBrace).isGreaterThan(-1)
+
+        var depth = 0
+        var closeBrace = -1
+        var i = openBrace
+        while (i < text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        closeBrace = i
+                        break
+                    }
+                }
+            }
+            i++
+        }
+        assertWithMessage(
+            "branch 본문의 중괄호 균형이 맞는 종료 지점을 찾지 못했다 — 본문 창 계산이 깨졌다" +
+                " (openBrace=$openBrace)"
+        ).that(closeBrace).isGreaterThan(-1)
+
+        return text.substring(openBrace, closeBrace + 1)
     }
 
     private companion object {

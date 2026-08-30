@@ -116,7 +116,6 @@ fun EditorScreenHost(
     val applicationScope: CoroutineScope = remember {
         koin.get(named("applicationScope"))
     }
-    val hostScope = rememberCoroutineScope()
 
     // 복구 제안에 대한 사용자 선택 — "accepted" / "declined" / null(미선택). itemId 를 Bundle
     // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, §2.7). 선택 전에는
@@ -155,10 +154,21 @@ fun EditorScreenHost(
     }
 
     // 2. 재진입 실패 사실의 표출 정본 — SaveFailureStore.get 이 정본, 복구 제안 modal 은
-    //    이 값을 우선 사용하고 부재 시에만 사이드카 meta 로 폴백한다(§1.3). 복구 제안
-    //    유무와 무관하게 itemId 당 1회 조회한다.
-    val failureMarkerState = produceState<SaveFailureRecord?>(initialValue = null, key1 = itemId) {
-        value = withContext(Dispatchers.IO) { saveFailureStore.get(itemId) }
+    //    이 값을 우선 사용하고 부재 시에만 사이드카 meta 로 폴백한다(§1.3). 복구 제안이 있는
+    //    진입에서만 조회한다 — 재진입 Snackbar(9-3)는 이 값을 쓰지 않고 별도로 직접
+    //    saveFailureStore.get 을 호출하므로, 절대다수인 표준 진입 경로에서 이 조회를 생략해도
+    //    표출이 빠지지 않는다.
+    val failureMarkerState = produceState<SaveFailureRecord?>(initialValue = null, key1 = itemId, key2 = loadState.value) {
+        val recoveryPresent = when (val state = loadState.value) {
+            is LoadResult.Success -> state.recovery != null
+            is LoadResult.Error -> state.recovery != null
+            else -> false
+        }
+        value = if (recoveryPresent) {
+            withContext(Dispatchers.IO) { saveFailureStore.get(itemId) }
+        } else {
+            null
+        }
     }
 
     // 3. "복구" 선택 후 사이드카 본문 읽기 — 복구 선택 시에만 동작한다. 손상 payload
@@ -198,18 +208,21 @@ fun EditorScreenHost(
             when {
                 state.recovery != null && recoveryChoice == null -> {
                     val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
-                    RecoveryProposalDialog(
-                        message = composeRecoveryProposalMessage(
-                            failedAt = info.failedAt,
-                            reason = info.reason,
-                            loadFailureReason = null,
-                        ),
-                        onRecover = { recoveryChoice = "accepted" },
-                        onDiscard = {
-                            hostScope.launch { recoverySnapshotStore.clear(itemId) }
-                            recoveryChoice = "declined"
-                        },
-                    )
+                    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                        RecoveryProposalDialog(
+                            message = composeRecoveryProposalMessage(
+                                failedAt = info.failedAt,
+                                reason = info.reason,
+                                loadFailureReason = null,
+                            ),
+                            onRecover = { recoveryChoice = "accepted" },
+                            onDiscard = {
+                                applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
+                                recoveryChoice = "declined"
+                            },
+                        )
+                    }
                 }
                 state.recovery != null && recoveryChoice == "accepted" -> {
                     RecoveredSnapshotContent(
@@ -259,18 +272,22 @@ fun EditorScreenHost(
             when {
                 state.item != null && state.recovery != null && recoveryChoice == null -> {
                     val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
-                    RecoveryProposalDialog(
-                        message = composeRecoveryProposalMessage(
-                            failedAt = info.failedAt,
-                            reason = info.reason,
-                            loadFailureReason = formatLoadFailureReason(state.cause),
-                        ),
-                        onRecover = { recoveryChoice = "accepted" },
-                        onDiscard = {
-                            hostScope.launch { recoverySnapshotStore.clear(itemId) }
-                            onNavigateUp()
-                        },
-                    )
+                    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                        RecoveryProposalDialog(
+                            message = composeRecoveryProposalMessage(
+                                failedAt = info.failedAt,
+                                reason = info.reason,
+                                loadFailureReason = formatLoadFailureReason(state.cause),
+                            ),
+                            onRecover = { recoveryChoice = "accepted" },
+                            onDiscard = {
+                                applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
+                                recoveryChoice = "declined"
+                                onNavigateUp()
+                            },
+                        )
+                    }
                 }
                 state.item != null && state.recovery != null && recoveryChoice == "accepted" -> {
                     val item = state.item
@@ -314,7 +331,9 @@ fun EditorScreenHost(
  * 담당하고 [corruptedFallback] (디스크 본 진입 또는 [LoadFailedDialog] — 호출자가 결정)으로
  * 폴백한다.
  *
+ * @param itemId Toast [LaunchedEffect] 의 key 겸 [RecoverySnapshotStore] 조회 키
  * @param recovered [RecoveredSnapshotResult] — `null` 이면 아직 읽는 중
+ * @param modifier 로딩 중 배경(Box) 에 적용하는 Compose Modifier
  * @param corruptedFallback 손상 시 표시할 대체 콘텐츠
  * @param content 정상 읽기 시 복구된 [Document] 로 호출된다 (`recoveredEntry = true` 진입)
  */
@@ -447,14 +466,18 @@ private fun EditorContent(
     //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다. Indefinite 로 상주시켜 "지금 저장"
     //      action 을 제공하고(flushNow 결선), 이 LaunchedEffect 는 savingState 전이마다
     //      재시작되므로 진행 중인 Snackbar 를 자동 소거한다 — 성공 후 stale "저장 실패" 문면이
-    //      남는 경로가 없다.
+    //      남는 경로가 없다. `snapshotPreserved == null` 인 상태(대상 항목 삭제로 latch 가 세워진
+    //      TARGET_ABSENT 최종값, 또는 마커/스냅샷 기록 이전의 일시적 1차 전이)는 action 을
+    //      붙이지 않는다 — "지금 저장" 은 targetAbsent latch 에 걸려 무반응이기 때문이다.
+    //      일시적 null 은 곧 확정 재전이로 이 LaunchedEffect 가 재시작되며 action 있는 Snackbar 로
+    //      교체되므로 관측 손실이 없다.
     val autoSaveSnackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(savingState) {
         val state = savingState
         if (state is SavingState.Error) {
             val result = autoSaveSnackbarHostState.showSnackbar(
                 message = composeSaveFailureMessage(state),
-                actionLabel = "지금 저장",
+                actionLabel = if (state.snapshotPreserved != null) "지금 저장" else null,
                 withDismissAction = true,
                 duration = SnackbarDuration.Indefinite,
             )
