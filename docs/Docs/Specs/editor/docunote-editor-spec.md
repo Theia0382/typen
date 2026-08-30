@@ -2486,6 +2486,9 @@ data class CursorPolicy(
 | MarkerFileSaveFailureStore (마커 파일 구현) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt` |
 | AutoSaveEffect (Compose 생명주기 얇은 어댑터) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt` |
 | FormattingViewState | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/viewstate/FormattingViewState.kt` |
+| RecoverySnapshotStore (복구 스냅샷 격리 보존 포트) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt` |
+| EditorViewModel.installRecoveredDocument (복구본 세션 주입 진입로) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt` |
+| RecoveryProposalDialog (진입 전 필수 선택 modal) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt` |
 
 ### 16.2 관련 명세
 
@@ -2511,6 +2514,10 @@ data class CursorPolicy(
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §11.2 가 명시하는 `adoptRelayout` 의 존재 이유(density 변경 재생성에서의 표시 경계 재정합)와, 기기 간 줄바꿈 불일치 자체는 본 이슈 범위 밖으로 남는다는 한계의 근거 |
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §20 전체(carrier 불변식·승계 기준·시드 지점·정리 규칙)와 §11.4.2 의 default 낙하 재정의의 결정 근거 |
 | [ADR-0042](/Docs/Decisions/ADR-0042-서식토글의도의Enter생존) | 서식 토글 의도(pendingFormat)의 Enter 생존 (문맥 이탈 해제는 유지) | §4.3.3.3 해제 조건 표에서 `InsertParagraphBreak` 이 빠지고 보존 문면으로 대체된 근거 |
+| [ADR-0043](/Docs/Decisions/ADR-0043-저장실패스냅샷보존의커버경계) | 저장 실패 스냅샷 보존의 커버 경계 (실패 트리거 전용 기록·킬/크래시 창 수용·미저장 성공은 관측만) | §21.1 기록 트리거의 단일성과 §21.7 커버 한계 4 종의 결정 근거 |
+| [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론) | 복구 실행의 편집 세션 주입 의미론 (clean 마킹 우회·제시 전 세대 대조 전제) | §21.4 의 `installRecoveredDocument`(markInstalled 미호출 → dirty 유지)와 진입 전 게이트 구조의 결정 근거 |
+| [ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책) | 복구 스냅샷의 수명 정책 (보존 기한 없음·항목당 1 세대·진입 전 필수 선택) | §21.5 수명 규칙과 §21.4 필수 선택 modal(`dismissOnBackPress`/`dismissOnClickOutside` = false)의 결정 근거 |
+| [ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) | 사용자 개시 1 회 수동 저장 액션의 도입 (자동 재시도 루프는 여전히 미도입) | §21.6 ② Snackbar action "지금 저장"(`flushNow()` 재사용)의 결정 근거 — ADR-0029 의 재시도 미도입 경계를 좁히지 않는다 |
 
 ---
 
@@ -2705,6 +2712,121 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 |------|------|------|
 | carrier (Run) | `text = ""` 인 `Run` 으로서 빈 문단의 문자 서식 운반체. Domain Model 상 특별 타입이 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt` |
 | 승계 기준 F | 분리 지점의 실효 서식 조회 산식 — `findRunAtOffset` 경계 정책의 재사용 | `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:findRunAtOffset` |
+
+---
+
+## 21. 저장 실패 스냅샷 격리 보존 + 복구 제안
+
+자동 저장 실패(§12.3)가 세션·기기 재시작까지 이어지면 마지막 성공 저장 이후의 편집 내용은 §12.3 의 마커(실패 **사실**)만으로는 되찾을 수 없다. 본 절은 그 최후 방어선 — 실패 시점 편집 문서 **본문**을 본 `.dnote` 와 분리된 위치에 격리 보존하고, Editor 재진입 시 복구를 제안하는 사슬 — 을 규정한다. 결정 근거는 [ADR-0043](/Docs/Decisions/ADR-0043-저장실패스냅샷보존의커버경계)·[ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론)·[ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책)·[ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) 이 소유하며, 본 절은 계약 서술만 담는다. 사이드카 저장소 자체의 구현 계약(경로·2 파일 커밋 프로토콜·세대 대조 산식)은 `RecoverySnapshotStore` 포트(Library 모듈, [Overview §4.2](/Docs/Overview))가 소유하고 여기서 중복 정의하지 않는다.
+
+### 21.1 복구 사슬 개관
+
+다섯 고리로 구성되며, 각 고리는 정확히 하나의 소유자를 가진다.
+
+| 고리 | 소유자 | 트리거 |
+|---|---|---|
+| 기록 (write) | `AutoSaveController.handleSaveFailure` → `RecoverySnapshotStore.record` | 자동 저장 실패 (§12.3 의 비전파 흡수 경로 — 루프 / `ON_PAUSE` / `onDispose` 3 진입점 공용) |
+| 감지 (detect) | `RecoverySnapshotStore.findProposable` (Library 모듈 내부 봉인) | Editor `produceState` 진입 시 1 회 |
+| 읽기 (read) | `RecoverySnapshotStore.readDocument` → `DnoteDocumentSerializer.deserializeForRecovery` | 복구 제안 modal 의 "복구" 선택 |
+| 주입 (inject) | `EditorViewModel.installRecoveredDocument` | 복구본 read 성공 후 `EditorContent` 진입 |
+| 처분 (purge) | `RecoverySnapshotStore.clear` / `.purgeOrphans` | §21.5 수명 규칙 |
+
+기록 트리거는 **저장 실패뿐**이다 — 예방적 스냅샷이나 성공 경로의 추가 기록은 없다. 프로세스 킬·크래시로 인한 소실은 이 사슬의 커버 밖이며 §21.6 이 명시한다.
+
+### 21.2 `RecoverySnapshotStore` 소비 계약 (Editor/UI 조립 측)
+
+포트 자체(5 연산 — `record` / `findProposable` / `readDocument` / `clear` / `purgeOrphans`)의 시그니처와 예외 계약은 Library 모듈(`domain/library/repository/RecoverySnapshotStore.kt`)이 소유한다. 본 절은 그 포트를 소비하는 두 지점의 계약만 규정한다.
+
+- **`AutoSaveController`**: 생성자 7 번째 협력자로 `recoverySnapshotStore: RecoverySnapshotStore` 를 보유한다. `record` / `clear` 만 소비하며(§21.3), `findProposable` / `readDocument` / `purgeOrphans` 는 소비하지 않는다.
+- **`EditorScreenHost`**(Presentation): `findProposable` / `readDocument` / `clear` 3 연산을 직접 소비한다(§21.4). 이 지점은 `EditorContent`(= `EditorViewModel` 생성) **이전** 시점이라 Application seam 이 존재하지 않는다 — host 가 도메인 포트를 직접 호출하는 것이 **수용 편차**다.
+  - **불변식 I-EG1 (레이어 수용 편차 경계)**: host 가 직접 소비하는 도메인 연산은 위 3 연산으로 **한정**된다. 세대 대조·stale/손상 cull·수명 산식은 전부 포트 구현 내부에 봉인되며, host 에 그 판정 로직이 새로 생기면 이 불변식 위반이다.
+
+### 21.3 기록 — `AutoSaveController.handleSaveFailure` 확장
+
+실패 시 `_savingState` 는 **2 단으로 전이**한다 — 이유는 관측 즉시성이다(스냅샷 직렬화·fsync 완료까지 실패 표출을 지연시키지 않는다).
+
+1. `reason = normalizeReason(cause)`, `failedAt = System.currentTimeMillis()` — **이 시각이 마커·사이드카 양쪽의 유일 생산 지점**이다(§1.3 SSoT 승계 — `recordFailure` 시그니처가 `failedAt` 을 인자로 받는다).
+2. `_savingState.value = Error(reason, snapshotPreserved = null)` — 실패를 즉시 확정 표출.
+3. `lastFailedVersion = version` (기존 재진입 경계 — §12.1 불변) → 마커 기록(`recordFailure`, 기존) → 스냅샷 기록(`recordSnapshot`) 순서로 개별 흡수 진행. 스냅샷 기록은 `recordedSnapshotVersion` memo 로 실패 version 당 최대 1 회만 재직렬화한다(§12.1 `recordedFailureVersion` 과 동형 축 — C-1 예산 완충).
+4. `_savingState.value = Error(reason, snapshotPreserved = preserved)` — 3 치 값으로 재전이(§21.3.1).
+
+대상 항목이 저장 도중 삭제된 경우(`LibraryRepository.saveDocument` 가 `SaveDocumentOutcome.TARGET_ABSENT` 반환)는 `handleSaveFailure` 를 **마커·스냅샷 기록 없이** 통과시키고(`snapshotPreserved = null` 확정 — 보존이 원리상 무의미한 경로) 이후 저장 시도를 세션 종료까지 종결시킨다(`targetAbsent` latch — 동일 version 재시도 방벽인 `lastFailedVersion` 만으로는 편집이 계속돼 재발화하는 무한 재시도를 막지 못하기 때문이다).
+
+**§12.3 과의 관계**: §12.3 의 3 단계 통지(`Error` 전이 / `SaveFailureStore.record` / `Logger.error`)는 그대로 유지된다. 본 절은 그 사슬에 스냅샷 기록을 나란히 추가할 뿐 — 통지의 비전파·개별 흡수 계약(§12.3 상단)은 변경되지 않는다.
+
+#### 21.3.1 `SavingState.Error.snapshotPreserved` — 3 치 표출 계약
+
+`Error(message, snapshotPreserved: Boolean?)`. 유일 생산자는 `AutoSaveController` 이며 기본값은 없다(매 전이가 명시 선언).
+
+| 값 | 의미 | 대표 사례 |
+|---|---|---|
+| `true` | 이번 실패의 편집 스냅샷이 보존됨 | 정상 경로 |
+| `false` | 보존을 시도했으나 실패 | 디스크 풀 등 사이드카 write 동반 실패, 또는 원 저장 실패가 직렬화 단계 자체(media byte 해석 실패 등)에 있어 스냅샷 기록의 직렬화도 동일하게 실패한 경우(§21.6 (iv)) |
+| `null` | 보존 시도 이전(1 단 전이 값) 또는 대상 삭제로 보존이 무의미 | `TARGET_ABSENT` |
+
+문면이 보존 성공 여부를 오도하지 않는다는 계약을 타입으로 강제한다 — 예컨대 `TARGET_ABSENT`("삭제되어 저장할 수 없습니다")에 `false`("보존도 실패했습니다")를 씌우면 사용자가 존재하지 않는 스냅샷을 찾게 된다.
+
+### 21.4 감지·읽기·주입 — Editor 재진입 게이트
+
+`EditorScreenHost` 의 `LoadResult` 는 `Success(item, document, recovery: RecoverySnapshotMeta?)` / `Error(cause, item: LibraryItem?, recovery: RecoverySnapshotMeta?)` / `NotFound` 로 구성된다. `recovery` 는 `produceState` 안에서 `findProposable` 을 1 회 조회한 결과다.
+
+**진입 전 필수 선택 modal** — `recovery != null` 이면(성공 로드 후이든, 로드 자체가 실패했든) `RecoveryProposalDialog` 가 `EditorContent` composition **이전**에 표출된다(`DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)`). `NotFound` 와 `Error(item == null 또는 recovery == null)` 은 기존 `LoadFailedDialog` 로 무변경 — 복구 제안은 **Editor 재진입 경로에 한정**되며 그 밖(항목 조회 자체 실패, 스냅샷 부재)은 이 절의 대상이 아니다.
+
+선택 결과:
+
+- **복구** — `readDocument(item.id)` 로 읽은 문서로 `EditorContent(recoveredEntry = true)` 진입. 이 문서는 `deserializeForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다(`Docs/Specs/domain-model/docunote-domain-model-spec` 의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
+  - 진입 효과가 `EditorViewModel.installRecoveredDocument(sourceKey, document, cursor, selection)` 을 호출한다 — `installDocument` 와 동일한 멱등 가드(`installedSourceKey`)를 공유해 재호출(Activity 재생성 등)이 세션 편집분을 되감지 않게 하되, **`markInstalled()` 를 호출하지 않는다**. 그 결과 복구본은 `documentVersion` 증가가 그대로 dirty 로 반영되어 표준 자동 저장이 본 파일에 영속화한다(§12.1 dirty 판정 재사용 — 별도 저장 경로 없음).
+  - 스냅샷이 손상되어 `readDocument` 가 `null` 을 반환하면 저장소가 이미 양 파일을 소거한 상태이고, host 는 "복구할 수 없습니다" 표출만 하고 표준 경로(디스크 본 로드 또는 `LoadFailedDialog`)로 폴백한다.
+- **폐기** — `clear(item.id)` 호출(흡수) 후 표준 경로로 진입(`Error` 분기는 `onNavigateUp`).
+
+선택 상태는 `rememberSaveable(key = itemId)` 로 보존된다 — 선택 전 이탈(앱 전환·프로세스 종료)은 `EditorContent` 가 composition 되지 않은 상태이므로 자동 저장이 기동한 적이 없고, 따라서 저장 성공 소거 훅(§21.5)이 발화할 수 없다. **미선택 상태에서 사이드카가 무통보로 소멸하는 경로가 이 구조로 원천 차단된다**(불변식 I-EG2 — §21.4.1).
+
+#### 21.4.1 불변식 I-EG2 — 렌더 분기와 소거 훅의 상호 배제
+
+사용자 선택 없이 사이드카가 소멸하는 경로는 없다. 이 성질은 **렌더 분기 사실**에 의존한다 — modal 미선택 상태에서 `EditorContent` 가 composition 되면(결선 실수) 자동 저장이 기동해 소거 훅이 미선택 사이드카를 지울 수 있다. 이 결선을 지키는 것은 `LoadResult.Success(recovery != null)` && 미선택 시 `EditorContent` 가 호출되지 않는다는 사실이며, 값 오라클이 아니라 소스 텍스트(렌더 분기) 게이트로 검증한다.
+
+### 21.5 수명 규칙
+
+| 처분 지점 | 트리거 | 연산 |
+|---|---|---|
+| 저장 성공 | `saveOnce` 성공 확정 밖 독립 블록 | `clearRecoverySnapshot()` — 소거 실패는 저장 성공 판정을 뒤집지 않는다(§12.1 의 I-3 흡수 원칙 재사용) |
+| modal "폐기" | 사용자 선택 | `clear(itemId)` |
+| 문서 삭제 | `LibraryRepository.delete` | `clear(itemId)` (마커 정리 훅과 나란히) |
+| reconcile Missing | 인덱스 로드 시 | 제거 항목별 `clear(itemId)` |
+| reconcile sweep | `performLoadAndReconcile` 말미 | `purgeOrphans(생존 item id 집합)` — 항목별 훅이 놓친 잔존 사이드카 일괄 회수 |
+| 세대 불일치·본 파일 부재 | `findProposable` 내부 | 제시하지 않고 즉시 cull |
+| 손상 payload | `readDocument` 내부 | 제시하지 않고 즉시 cull |
+
+보존 기한(자동 만료)은 없다 — 항목당 최신 1 세대만 유지되고(신규 실패가 구 세대를 원자 교체), 소멸은 위 표의 처분 지점을 통해서만 일어난다. 세대 대조 산식(mtime 기준선)과 파일 배치는 `RecoverySnapshotStore` 구현(Library 모듈)이 소유한다.
+
+### 21.6 표출 규약 — modal / Snackbar 3 표출
+
+세 표출은 모두 `EditorScreenHost` 의 독립 채널이며 명령 dispatch 결과 채널(§11.2 `ExecutionOutcome`)에 얹지 않는다.
+
+| # | 표출 | 조건 | 문면 출처 |
+|---|---|---|---|
+| ① | 복구 제안 modal | 진입 시 `recovery != null` | 실패 시각·사유는 `SaveFailureStore.get` 마커가 **정본**, 마커 부재 시에만 사이드카 meta 로 폴백(두 기록은 독립 흡수라 한쪽만 성공하는 상태가 정상 계약 — §12.3). 시각 포맷은 `formatFailureTimestamp` 단일 함수 재사용(포맷 2 벌 금지) |
+| ② | 세션 내 실패 Snackbar | `SavingState.Error` 전이 | §21.3.1 의 3 치 문면 + action **"지금 저장"**(`autoSave.flushNow()` 결선) — `duration = Indefinite`, `withDismissAction = true` 명시(material3 는 `actionLabel` 존재 시 기본 duration 이 `Indefinite` 로 바뀌므로 암묵 기본값에 기대지 않는다). `LaunchedEffect(savingState)` 가 전이마다 재시작되어 진행 중 Snackbar 를 자동 소거하므로 성공 후 stale 문면이 남지 않는다 |
+| ③ | 재진입 마커 Snackbar (§12.3 기존) | `LaunchedEffect(item.id)` | ①이 실제로 표출된 세션에서만 억제한다 — 사용자가 **폐기**를 택해 사이드카가 소거된 뒤에도 마커(별개 기록)에 의한 ③ 표출은 유지한다 |
+
+"지금 저장" 은 `AutoSaveController.flushNow()` 재사용이다 — 신규 저장 API 나 자동 재시도 루프를 도입하지 않는다(§12.1 의 재진입 경계를 명시 호출로 우회하는 기존 계약 그대로). 사용자 1 회 개시로만 발화하며, 실패 상태가 지속되는 한 자동으로 다시 시도하지 않는다.
+
+### 21.7 커버 한계 (R11)
+
+본 최후 방어선이 보존을 보장하지 않는 경로 4 종을 명시한다 — "저장 실패 시 편집 스냅샷을 격리 보존한다"는 문면의 과잉 해석을 막기 위함이다.
+
+1. **프로세스 킬·크래시**: 기록 트리거는 §21.1 의 자동 저장 실패 경로(`handleSaveFailure`) 하나뿐이다. 프로세스가 강제 종료되거나 크래시하면(자동 저장 루프의 다음 debounce 주기 도달 전) 그 사이 편집은 기록되지 않는다. 예방적 스냅샷이나 `ON_PAUSE` 보강은 도입하지 않는다.
+2. **디스크 풀 등 사이드카 write 동반 실패**: `SavingState.Error.snapshotPreserved = false` 로 정직하게 표출된다(§21.3.1) — 침묵하지 않는다.
+3. **대상 항목이 저장 도중 삭제된 경우** (`TARGET_ABSENT`): 세션 내 관측(Snackbar/AppBar)은 성립하나 편집 스냅샷은 보존되지 않는다 — 기록 즉시 orphan(제시 경로 없음)이 되는 write-only 기록을 피하기 위한 의도적 처분이다.
+4. **실패 원인이 직렬화 단계 자체에 있는 유형** (media byte 해석 실패·OOM 등): 원 저장 실패를 일으킨 것과 동일한 직렬화 경로가 스냅샷 기록에도 쓰이므로 사이드카 기록도 동일하게 실패한다 — `snapshotPreserved = false` 로 표출된다(2 항과 동일 축).
+
+### 21.8 모듈 용어
+
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|------|------|------|
+| 복구 스냅샷 (사이드카) | 저장 실패 시점의 편집 문서 본문을 본 `.dnote` 와 분리 보존한 사본 — 도메인 검증을 통과했다는 보장이 없는 상태 그대로 담긴다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt` |
+| 진입 전 게이트 | `EditorContent` composition 이전에 강제되는 필수 선택 modal — 미선택 상태에서는 자동 저장이 기동하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:RecoveryProposalDialog` |
+| 세대 (generation) | 사이드카 기록 시점의 본 `.dnote` 상태(mtime 기준선)와 현재 상태의 대조 단위 — 계보가 끊기면 제시하지 않는다 | `RecoverySnapshotStore.findProposable` |
 
 ---
 

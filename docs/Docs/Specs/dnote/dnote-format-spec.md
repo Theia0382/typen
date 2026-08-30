@@ -1182,6 +1182,14 @@ writer 는 직렬화 시 다음을 보장해야 합니다.
 
 writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을 만족하는 상태에서만 직렬화를 호출하는 것이 호출자 계약입니다. invariant 가 깨진 모델의 직렬화는 수행하지 않습니다 (호출자 버그).
 
+### 9.3 복구 전용 read 표면 — 검증 생략 (wire 무변경)
+
+저장 실패 편집 스냅샷의 격리 보존·복구(Editor Spec §21)는 본 wire 형식을 **그대로** 재사용합니다 — 복구 사이드카는 본 §3~§8 이 정의하는 컨테이너 구조·`document.json` schema 그대로의 `.dnote` 컨테이너 사본이며, 새 스키마 필드나 별도 포맷을 도입하지 않습니다.
+
+유일한 차이는 reader 측 검증 단계입니다. 복구 전용 read 진입점(`DnoteDocumentSerializer.deserializeForRecovery`)은 §9.1 의 W-1~W-14 항목 중 **Domain Model invariant 검증(W-2~W-9, W-12~W-14 — `DocumentValidator.validate` 호출)만 생략**합니다. 컨테이너 구조 검증(W-1 버전 · W-10 media 매칭 · W-11 체크섬)은 표준 reader 와 동일하게 수행됩니다 — 생략되는 것은 "역직렬화된 `Document` 가 도메인 관계 invariant 를 만족하는가" 뿐이며, "ZIP/JSON 이 손상되지 않았는가" 는 그대로 검사합니다.
+
+이 read 표면은 저장 실패 시점 편집이 저장 게이트(§9.2 의 writer 호출자 계약)를 통과하지 못한 일시적 상태를 포함할 수 있다는 전제에서 존재합니다 — 그 상태를 표준 reader 로 읽으면 wellformedness 위반으로 거부되어 편집 내용 자체를 잃습니다. 이 표면의 소비자는 정확히 하나(복구 스냅샷 저장소)로 격리되며, 표준 로드 경로가 이 표면을 경유하는 것은 검증 게이트 우회이므로 금지됩니다. 반환된 `Document` 는 표준 로드 문서와 동일하게 재-layout 경로를 거쳐 표시 경계류 위반을 정규화한 뒤 편집 세션에 주입됩니다(Editor Spec §21.4) — 재-layout 으로 치유되지 않는 위반은 이후 표준 저장 게이트에서 다시 검증됩니다.
+
 ---
 
 ## 10. 본 명세의 범위
@@ -1201,6 +1209,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 ### 11.1 관련 명세
 
 - [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — 직렬화 대상 모델 정의 (1차 참조)
+- [Editor Specification](/Docs/Specs/editor/docunote-editor-spec) §21 — §9.3 복구 전용 read 표면의 소비자(저장 실패 스냅샷 복구 사슬)
 
 ### 11.2 관련 표준
 
@@ -1210,6 +1219,15 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 - **RFC 4122**: UUID v4 (식별자 raw 권장 형식)
 - **RFC 6838**: vendor MIME tree (`application/vnd.docunote.document+zip`)
 - **ISO-8601**: timestamp 표현 (`createdAt` / `modifiedAt`)
+
+---
+
+## 12. 관련 ADR
+
+| ADR | 제목 | 본 문서와의 관계 |
+|---|---|---|
+| [ADR-0044](/Docs/Decisions/ADR-0044-복구전용검증우회read표면격리) | 복구 전용 검증 우회 read 표면의 신설과 단일 지점 격리 | §9.3 이 규정하는 `deserializeForRecovery` — 컨테이너 구조 검증은 유지하고 Domain Model invariant 검증(§9.1 의 일부 W 항목)만 생략하는 reader 변형의 결정 근거 |
+| [ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | §9.2 WR-8 이 규정하는 atomic write 는 `.dnote` 를 사용자 SAF URI 로 복사하는 Export 경로다 — 앱 전용 저장소(`filesDir/library/`) 내부의 본문 write 경로는 이와 구분되는 `LocalFileManager.writeAtomic`(Library 모듈) 이 소유하며, 그 경로가 rename 전 파일 내용 fsync 를 보장하게 된 근거가 본 ADR 이다(디렉터리 엔트리 durability 는 범위 밖) |
 
 ---
 

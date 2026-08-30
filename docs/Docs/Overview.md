@@ -169,7 +169,7 @@ flowchart TB
 
 - **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
 - **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 26쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
-- **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps` 가 `LibraryRepository`·`SaveFailureStore`·`LibraryItem` 을 import 한다(7건).
+- **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem` 을 import 한다(11건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
 - **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (해당 타입의 정본은 §5.6 용어 표의 앵커).
 - **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
@@ -192,7 +192,7 @@ flowchart TB
 | Handwriting | 스트로크 모델 · 브러시 종류 · 필압 처리 · 결정론적 path 생성과 렌더 | `domain/handwriting`, `presentation/handwriting` | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) |
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) |
 | Image | 이미지 element 모델 · crop · 테두리 · 비트맵 캐시 · 미디어 바이트 저장 | `domain/image`, `presentation/image`, `data/image` | [Image Spec](/Docs/Specs/image/docunote-image-spec) |
-| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 | `domain/library`, `data/library`, `presentation/library` | 문서 없음 |
+| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) | `domain/library`, `data/library`, `presentation/library` | 문서 없음 — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21 이 규정 |
 | 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, SAF 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 문서 없음 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common`, `presentation/logging` | 문서 없음 |
 
@@ -267,8 +267,11 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | 이미지 비트맵 캐시 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | 썸네일 캐시 (메모리 + 디스크) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
 | 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
+| 원자적 쓰기 내구성 (rename 전 파일 fsync) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` |
 
 캐시는 전부 파생 데이터다 — 비워도 정확성이 달라지지 않아야 하며, 달라진다면 그것은 캐시가 아니라 숨은 상태다.
+
+**원자적 쓰기 내구성**: `writeAtomic` 은 tmp 파일에 쓴 내용을 rename 하기 전 `fsync` 로 디스크 내구성을 확정한다(`AtomicFile.finishWrite` 순서 동형) — 본문 · 인덱스 · 마커 · 복구 스냅샷 사이드카 등 이 경로를 공유하는 소비자 전체에 일괄 적용된다. 보장 범위는 **파일 내용 1 회 fsync 뿐**이며, 디렉터리 엔트리(rename) 자체의 durability 는 목표 밖이다(과잉 주장 방지). SAF 사용자 URI 로의 export 복사(`.dnote` Export)는 `ContentResolver` 스트림 API 한계로 이 원자 교체 정책을 공유하지 않는다 — 별도 경로다.
 
 ### 5.6 컨텍스트 횡단 용어
 
