@@ -308,7 +308,7 @@ class EditorViewModel(
  *   null 해제.
  * - **해제**: [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] /
  *   [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
- *   [EditorCommand.InsertParagraphBreak] / [EditorCommand.Undo] / [EditorCommand.Redo] /
+ *   [EditorCommand.Undo] / [EditorCommand.Redo] /
  *   [EditorCommand.AddOverlay] / [EditorCommand.RemoveOverlay] /
  *   [EditorCommand.ApplyParagraphFormat] / [EditorCommand.ApplyPageSettings] /
  *   [EditorCommand.InsertNewPageAfter] / [EditorCommand.SplitPageAtCursor] /
@@ -316,7 +316,10 @@ class EditorViewModel(
  *   [setDocument] 호출 시에도 null 해제.
  * - **보존**: [EditorCommand.RollbackToSnapshot] dispatch 시 pending 보존 (IME
  *   composing 흐름에서 RollbackToSnapshot + InsertText 순서로 dispatch 되므로
- *   pending 이 소비되어야 함).
+ *   pending 이 소비되어야 함). [EditorCommand.InsertParagraphBreak] dispatch 시에도
+ *   pending 은 보존된다 — 토글 의도는 Enter 를 넘어 새 문단의 첫 입력에 적용된다
+ *   (carrier base + patch overlay). 다른 해제 조건(MoveCursor 등)은 그대로 적용되므로
+ *   전역 sticky 는 아니다.
  *
  * # Undo 비대상
  *
@@ -876,6 +879,9 @@ class EditorViewModel(
  * - [EditorCommand.RollbackToSnapshot]: **보존** — IME composing 흐름에서
  *   RollbackToSnapshot + InsertText 순서로 dispatch 되므로 pending 이 소비되어야 함
  *   (§2.5 IME composing 정합).
+ * - [EditorCommand.InsertParagraphBreak]: **보존** — 토글 의도는 Enter 를 넘어 새 문단의
+ *   첫 [EditorCommand.InsertText] 에 적용된다 (carrier base 위에 patch overlay). MoveCursor
+ *   등 다른 해제 조건은 그대로 적용되므로 전역 sticky 는 아니다.
  * - **나머지 모든 command**: [_pendingFormat] 이 non-null 이면 해제 대상.
  *
  * @param command dispatch 될 [EditorCommand].
@@ -886,6 +892,7 @@ class EditorViewModel(
  is EditorCommand.InsertText -> false
  is EditorCommand.ApplyTextFormat -> false
  is EditorCommand.RollbackToSnapshot -> false
+ EditorCommand.InsertParagraphBreak -> false
  else -> _pendingFormat.value != null
  }
 
