@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * ```
  *
  * @see com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
- * @see PositionCalculator
+ * @see ILineBreaker
  */
 interface ITextMeasurement {
 

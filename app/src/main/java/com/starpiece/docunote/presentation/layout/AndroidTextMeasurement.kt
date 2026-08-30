@@ -11,7 +11,7 @@ import kotlin.math.abs
  * Clean Architecture:
  * - Presentation Layer (Android Framework 의존성 허용)
  * - ITextMeasurement 인터페이스 구현
- * - Domain Layer의 PositionCalculator에 주입
+ * - Domain Layer의 ILineBreaker / LayoutEngine 에 주입
  *
  * 책임:
  * - android.graphics.Paint를 사용한 실제 텍스트 측정
@@ -20,7 +20,7 @@ import kotlin.math.abs
  *
  * 순환 의존성 제거:
  * - DPI 값을 직접 주입받음 (PositionCalculator 의존성 제거)
- * - 명확한 의존성 그래프: dpi → paintPool → textMeasurement → positionCalculator
+ * - 명확한 의존성 그래프: dpi → paintPool → textMeasurement → lineBreaker / layoutEngine
  *
  * 사용 예:
  * ```kotlin
