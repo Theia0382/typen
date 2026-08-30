@@ -69,7 +69,9 @@ import java.io.File
  * ├── ThumbnailGenerator / ThumbnailCache
  * ├── File (named "appCacheDir", Context.cacheDir SSoT)
  * ├── DefaultFileNameGenerator
- * └── PdfExporter (presentationModule 에서 등록)
+ * ├── PdfExporter (presentationModule 에서 등록)
+ * ├── SaveFailureStore (Domain Interface) ← MarkerFileSaveFailureStore
+ * └── RecoverySnapshotStore (Domain Interface) ← SidecarRecoverySnapshotStore
  * ```
  *
  * # 라이브러리 영속화 의존성

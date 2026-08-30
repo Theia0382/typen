@@ -409,7 +409,8 @@ class LocalLibraryRepository(
  *
  * 1. [ensureLoaded] 로 init 완료 보장 (mutex 외부 진입)
  * 2. [_items] 에서 [itemId] 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 [delete] 된
- *    항목은 no-op (race 방지).
+ *    항목은 본문 write 를 생략하고 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한다
+ *    (race 방지).
  * 3. `documentRepository.saveDocument(document, item.sourceUri)` 로 본문 .dnote write
  *    (suspend, 동기 await). atomic write + SHA-256 + 검증은
  *    `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로 재구현 없이 위임 (SSoT).
@@ -432,6 +433,8 @@ class LocalLibraryRepository(
  * 직렬화는 보장되지 않는다** — 동일 항목에 대한 자동 저장 write 진행 중 Library 화면에서의
  * rename write-back 이 겹치는 극소 창은 관찰 항목으로 남아 있다 — 동시 편집자가 없다는
  * 단일 사용자 가정 위에서 허용된 잔여 창이다.
+ *
+ * @return 본문 write 수행 여부를 나타내는 [SaveDocumentOutcome]
  *
  * # 본문 영속화 선행 불변식
  *
@@ -836,6 +839,11 @@ class LocalLibraryRepository(
  * ([delete], Missing reconcile)이 놓친 잔존물(예: 소거 호출이 흡수된 I/O 실패)을
  * 다음 로드가 회수하는 sweep 이다. 실패는 흡수하고 다음 로드에서 재시도된다
  * (썸네일 렌더 규약 purge 와 동일 규율).
+ *
+ * 생존 항목이 0개면 sweep 을 건너뛴다 — sweep 은 인덱스를 유일 진실로 삼으므로, 인덱스
+ * 로드/재구성이 일시적 IO 이상으로 빈 결과를 준 상황에서 그대로 실행하면 실제로는 살아
+ * 있는 항목의 복구 스냅샷(최후 방어선)까지 전량 orphan 으로 오판해 지운다. 최악의 대가는
+ * 진짜 orphan 사이드카가 다음 로드까지 한 회차 더 생존하는 것뿐이다.
  */
  private suspend fun performLoadAndReconcile() {
  purgeStaleThumbnailsIfNeeded()
@@ -848,6 +856,9 @@ class LocalLibraryRepository(
  } catch (e: Exception) {
  Log.e(TAG, "Failed to persist reconciled index", e)
  }
+ }
+ if (reconciled.items.isEmpty()) {
+ return
  }
  try {
  recoverySnapshotStore.purgeOrphans(reconciled.items.map { it.id }.toSet())

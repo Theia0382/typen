@@ -533,13 +533,16 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 복구 스냅샷도 함께 소거된다 — [delete] 훅만 있고 Missing reconcile 경로에는 정리
  * 훅이 없던 기존 공백(P7)의 해소.
  *
+ * 인덱스에 남아 생존하는 항목의 정리 훅은 호출되지 않는다(음성 축) — 로드마다 도는
+ * reconcile 이 생존 항목의 유일 온전본까지 지우지 않음을 함께 고정한다.
+ *
  * # pre-fix RED 관측
  *
  * production 코드([LocalLibraryRepository.reconcileWithFileSystem])에서
- * `missingIds.forEach { clearFailureArtifacts(it) }` 호출 1줄을 주석 처리한 채 본
- * 테스트만 단독 실행하면 두 `coVerify` 가 모두 실패했다 — Missing 제거 경로가 두
- * 저장소의 정리 훅을 전혀 호출하지 않는 공백을 실측했다. 그 줄을 복원한 현재 상태는
- * GREEN 이다.
+ * `.forEach { clearFailureArtifacts(it) }` 호출 1줄(:913)을 `.forEach { }` 로 임시
+ * 치환한 채 본 테스트만 단독 실행하면 두 `coVerify` 가 모두 실패했다 — Missing 제거
+ * 경로가 두 저장소의 정리 훅을 전혀 호출하지 않는 공백을 실측했다. 그 줄을 복원한
+ * 현재 상태는 GREEN 이다.
  */
  @Test
  fun reconcile_missingItem_clearsSaveFailureMarkerAndRecoverySnapshot() = runTest(testDispatcher) {
@@ -547,9 +550,11 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val mockRecoverySnapshotStore: RecoverySnapshotStore = mockk(relaxed = true)
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
- val item = repository.createDocument(displayName = "Missing 대상")
- File(item.sourceUri).delete()
- assertThat(File(item.sourceUri).exists()).isFalse()
+ val missingItem = repository.createDocument(displayName = "Missing 대상")
+ val liveItem = repository.createDocument(displayName = "생존 항목")
+ File(missingItem.sourceUri).delete()
+ assertThat(File(missingItem.sourceUri).exists()).isFalse()
+ assertThat(File(liveItem.sourceUri).exists()).isTrue()
 
  // 새 Repository 로 재시작 시뮬레이션 → 로드가 reconcileWithFileSystem 을 경유한다.
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -568,10 +573,15 @@ class LocalLibraryRepositoryTest : BaseTest() {
  )
 
  // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
- assertThat(newRepo.get(item.id)).isNull()
+ assertThat(newRepo.get(missingItem.id)).isNull()
+ assertThat(newRepo.get(liveItem.id)).isNotNull()
 
- coVerify(exactly = 1) { mockSaveFailureStore.clear(item.id) }
- coVerify(exactly = 1) { mockRecoverySnapshotStore.clear(item.id) }
+ coVerify(exactly = 1) { mockSaveFailureStore.clear(missingItem.id) }
+ coVerify(exactly = 1) { mockRecoverySnapshotStore.clear(missingItem.id) }
+ // 생존 항목은 Missing 이 아니므로 정리 훅이 호출되지 않는다(음성 축) —
+ // filterNot { it in survivedIds } 를 제거해 전량 clear 하는 오구현을 잡는다.
+ coVerify(exactly = 0) { mockSaveFailureStore.clear(liveItem.id) }
+ coVerify(exactly = 0) { mockRecoverySnapshotStore.clear(liveItem.id) }
  newScope.cancel()
  }
 
@@ -642,6 +652,40 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(liveMeta.readBytes()).isEqualTo(liveMetaBytesBefore)
 
  newScope.cancel()
+ }
+
+ /**
+ * [performLoadAndReconcile] 의 sweep 가드 — 로드 결과 인덱스가 빈 상태(생존 항목
+ * 0개)면 [RecoverySnapshotStore.purgeOrphans] 를 호출하지 않는다. sweep 은 인덱스를
+ * 유일 진실로 삼으므로, 인덱스 로드/재구성이 일시적 IO 이상으로 빈 결과를 준
+ * 상황에서도 그대로 발화하면 실제로는 살아 있는 항목의 최후 방어선(복구 스냅샷)까지
+ * 전량 orphan 으로 오판해 지울 수 있다.
+ */
+ @Test
+ fun performLoadAndReconcile_skipsRecoverySnapshotSweep_whenIndexIsEmpty() = runTest(testDispatcher) {
+ val mockRecoverySnapshotStore: RecoverySnapshotStore = mockk(relaxed = true)
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+ // 문서를 하나도 만들지 않은 빈 라이브러리 — reconciled.items 가 구조적으로 0개다.
+ val repoWithEmptyIndex = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ indexStore = indexStore,
+ applicationScope = applicationScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = mockRecoverySnapshotStore,
+ thumbnailDispatcher = testDispatcher,
+ )
+
+ // get() 이 ensureLoaded 를 join 하므로 performLoadAndReconcile 완료가 보장된다.
+ repoWithEmptyIndex.get("아무-id")
+
+ coVerify(exactly = 0) { mockRecoverySnapshotStore.purgeOrphans(any()) }
  }
 
  /**

@@ -42,10 +42,11 @@ import java.io.File
  *
  * # 손상 처분
  *
- * [readDocument] 의 읽기 실패(손상된 payload)는 그 사이드카를 저장소 스스로 소거한 뒤
- * `null` 을 반환한다 — 읽을 수 없는 스냅샷은 복구 수단이 없고, 남겨두면 재진입마다 다시
- * 제시되는 상태가 되기 때문이다. 손상된 meta(파싱 실패)는 소거 없이 `null` 로만 축약한다
- * — [MarkerFileSaveFailureStore.get] 의 손상 마커 처분과 동형이다.
+ * [readDocument] 의 읽기 실패(손상된 payload)와 [findProposable] 의 손상된 meta(파싱
+ * 실패)는 모두 그 사이드카 양 파일을 저장소 스스로 소거한 뒤 `null` 을 반환한다 —
+ * "제시 불가 = 소거" 로 통일한다. 어느 쪽이든 복구 수단이 없는 상태이므로, 소거하지
+ * 않고 남겨두면 재진입마다 다시 판정을 시도할 뿐 아니라 완전 `.dnote` 컨테이너 사본인
+ * payload 가 회수 경로 없이 영구 잔존한다.
  *
  * # 본 `.dnote` 명명 규약 소비
  *
@@ -76,7 +77,13 @@ class SidecarRecoverySnapshotStore(
     private companion object {
         private const val TAG = "SidecarRecoverySnapshotStore"
 
-        /** 사이드카 전용 하위 디렉토리 이름 — `filesDir/library/recovery/`. */
+        /**
+         * 사이드카 전용 하위 디렉토리 이름 — `filesDir/library/recovery/`.
+         *
+         * `app/src/main/res/xml/data_extraction_rules.xml` 의 exclude path
+         * (`library/recovery`)와 함께 바뀌어야 한다(ADR-0049) — 값이 어긋나면 백업/기기
+         * 전송 제외 대상이 조용히 빗나간다.
+         */
         private const val RECOVERY_DIR_NAME = "recovery"
 
         /** payload 접미사 — `.dnote` 로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
@@ -133,8 +140,10 @@ class SidecarRecoverySnapshotStore(
         }
 
         val meta = metaFile(itemId)
-        if (!meta.exists()) {
-            // meta 없는 payload — 커밋되지 않은 불완전 쌍. 소거한다.
+        if (!meta.exists() || !payloadFile(itemId).exists()) {
+            // meta 또는 payload 가 없는 불완전 쌍 — 커밋되지 않았거나(meta 부재) 부분
+            // 소거로 짝이 깨졌다(payload 부재, 예: deleteQuietly 의 payload 삭제 성공 +
+            // meta 삭제 실패 조합). 어느 쪽이든 제시 불가이므로 소거한다.
             deletePayloadAndMeta(itemId)
             return@withContext null
         }
@@ -145,7 +154,8 @@ class SidecarRecoverySnapshotStore(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.w(TAG, "Unreadable recovery meta, treating as absent: ${meta.absolutePath}", e)
+            Log.w(TAG, "Unreadable recovery meta, culling: ${meta.absolutePath}", e)
+            deletePayloadAndMeta(itemId)
             return@withContext null
         }
 

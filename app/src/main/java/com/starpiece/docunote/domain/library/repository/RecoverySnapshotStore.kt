@@ -39,8 +39,10 @@ import com.starpiece.docunote.domain.document.model.Document
 interface RecoverySnapshotStore {
 
     /**
-     * 저장 실패 시점의 [document] 를 기록한다 — 기존 세대가 있으면 원자적으로 교체한다
-     * (항목당 최신 1세대만 유지).
+     * 저장 실패 시점의 [document] 를 기록한다 — 항상 최신 1세대만 유지한다. 기록 도중
+     * 중단되면 구·신 어느 세대도 제시되지 않고 다음 조회에서 소거된다(불완전 쌍 축약) —
+     * "이전 세대를 원자적으로 교체"하는 것이 아니라 "구 세대를 먼저 무효화한 뒤 신 세대를
+     * 쓴다"에 가깝다.
      *
      * # 예외 계약
      *

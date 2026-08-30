@@ -294,6 +294,8 @@ class LibraryIndexStore(
  *
  * 새 백업을 만들기 전 기존 백업을 모두 지운다 ([deleteExistingCorruptedBackups]) — 손상
  * 로드는 드문 이벤트라 별도 sweep 루틴 없이 생성 시점 정리만으로 무기한 누적을 막는다.
+ * rename 실패 회차에는 구 백업도 남지 않는다(선삭제 순서의 의도된 처분 — 손상 로드가
+ * 드문 이벤트라는 전제 위에서 진단 사료보다 상한 1 유지를 우선한다).
  */
  private fun backupCorruptedIndex(file: File) {
  deleteExistingCorruptedBackups(file)

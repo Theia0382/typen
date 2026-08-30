@@ -1,10 +1,9 @@
 package com.starpiece.docunote.data.library.recovery
 
-import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.image.MediaBytesStore
+import com.starpiece.docunote.data.library.RecoverySidecarTestFixture
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -17,12 +16,10 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -44,75 +41,51 @@ import java.io.File
  *
  * mtime 비교는 실 write 타이밍(ms 해상도)에 의존하지 않도록 [File.setLastModified] 로 명시
  * 제어한다.
+ *
+ * T-AC4-3 의 "새 실패가 사이드카에 재기록된다" 축은 [SidecarRecoverySnapshotStore.record]
+ * 직접 호출로 재기록을 시뮬레이션한다 — store 계약 수준의 실증이며, 실패 사슬 전체(저장
+ * 게이트 거부 → `handleSaveFailure` 훅 → 실제 재기록 호출)의 인과 관통은 이 테스트의
+ * 범위 밖이다. 그 관통의 1차 근거는 실기기 검증(Planning M1/M3)이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
 class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
 
+    private lateinit var fixture: RecoverySidecarTestFixture
     private lateinit var fileManager: LocalFileManager
-    private lateinit var mediaStore: MediaBytesStore
     private lateinit var serializer: DnoteDocumentSerializer
     private lateinit var documentRepository: LocalDocumentRepository
     private lateinit var recoveryStore: SidecarRecoverySnapshotStore
 
     @Before
     fun setup() {
-        try {
-            stopKoin()
-        } catch (e: Exception) {
-            // Koin 미시작 시 무시
-        }
-
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
-        mediaStore = MediaBytesStore()
-        serializer = DnoteDocumentSerializer(
-            imageByteSourceResolver = mediaStore,
-            imageByteSink = mediaStore,
-        )
+        fixture = RecoverySidecarTestFixture()
+        fileManager = fixture.fileManager
+        serializer = fixture.serializer
         documentRepository = LocalDocumentRepository(fileManager = fileManager, serializer = serializer)
-        val json = Json {
-            prettyPrint = false
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-        }
-        recoveryStore = SidecarRecoverySnapshotStore(
-            fileManager = fileManager,
-            serializer = serializer,
-            json = json,
-            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
-        )
+        recoveryStore = fixture.store
     }
 
     @After
     fun cleanup() {
-        try {
-            val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            File(context.filesDir, "library").deleteRecursively()
-        } catch (e: Exception) {
-            // 정리 실패는 무시
-        }
+        fixture.cleanup()
     }
 
     // ========================================
     // 헬퍼
     // ========================================
 
-    private fun libraryDir(): File {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return File(context.filesDir, "library")
-    }
+    private fun mainFile(itemId: String): File = fixture.mainFile(itemId)
 
-    private fun mainFile(itemId: String): File = File(libraryDir(), fileManager.generateLibraryFileName(itemId))
+    private fun payloadFile(itemId: String): File = fixture.payloadFile(itemId)
 
-    private fun payloadFile(itemId: String): File = File(File(libraryDir(), "recovery"), "$itemId.dnote.recovery")
-
-    private fun metaFile(itemId: String): File = File(File(libraryDir(), "recovery"), "$itemId.dnote.recovery-meta")
+    private fun metaFile(itemId: String): File = fixture.metaFile(itemId)
 
     /**
-     * I-D2 위반 문서(첫 page 가 [EphemeralPage]) — [DeserializeForRecoveryTest] 의 fixture
-     * 패턴 승계. 관계 invariant 위반이라 표준 저장 게이트([DocumentValidator.validate])는
+     * I-D2 위반 문서(첫 page 가 [EphemeralPage]) —
+     * [com.starpiece.docunote.data.serializer.dnote.DeserializeForRecoveryTest] 의 fixture
+     * 패턴 승계. 관계 invariant 위반이라 표준 저장 게이트
+     * ([com.starpiece.docunote.domain.document.validation.DocumentValidator.validate])는
      * 이를 거부하지만, 무검증 표면(serialize/deserializeForRecovery)은 그대로 통과시킨다.
      */
     private fun invalidDocument(): Document {
