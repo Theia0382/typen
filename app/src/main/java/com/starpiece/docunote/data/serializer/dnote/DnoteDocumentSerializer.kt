@@ -321,6 +321,72 @@ class DnoteDocumentSerializer(
  */
  @OptIn(ExperimentalSerializationApi::class)
  override fun deserialize(input: InputStream): Document {
+ // 1~6 단계는 deserializeCommon 이 공통 수행 (DRY — deserializeForRecovery 와 공유).
+ val document = deserializeCommon(input)
+
+ // 7. Domain 관계 invariant 검증 (DocumentValidator 자동 호출).
+ // 위반 시 DomainInvariantViolation 이 그대로 호출자에게 전파됨 (wrap 하지 않음 —
+ // DocumentValidator 동작 그대로). 본 호출은 deserialize 내부 *단일 지점* 이며,
+ // parseDocument / restoreImages 에서 추가 호출하지 않음.
+ DocumentValidator.validate(document)
+
+ return document
+ }
+
+ /**
+ * 복구 전용 역직렬화 — [deserialize] 의 1~6 단계와 동일하되 7단계
+ * ([DocumentValidator.validate]) 만 생략합니다.
+ *
+ * # 사용 제약
+ *
+ * 소비자는 [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore] 1곳으로
+ * 격리됩니다. 표준 로드 경로(예: [com.starpiece.docunote.data.repository.LocalDocumentRepository])
+ * 에서 본 함수를 호출하는 것은 도메인 검증 게이트 우회이므로 금지됩니다 — 본 함수가
+ * 반환하는 [Document] 는 도메인 관계 invariant 를 만족한다는 보장이 없습니다.
+ *
+ * # 근거
+ *
+ * 저장 실패 시점의 편집 스냅샷은 저장 게이트를 통과하지 못했을 수 있는 상태(예:
+ * 진행 중인 편집이 만드는 일시적 invariant 위반)를 포함할 수 있으므로, 격리 보존된
+ * 스냅샷을 다시 읽어들이는 경로는 그 상태를 검증 없이 복원할 수 있어야 합니다.
+ * 복원된 문서가 다시 표준 저장 경로로 들어가면 [DocumentValidator.validate] 가
+ * 통상적으로 재적용되어 최종 방어선이 유지됩니다.
+ *
+ * 자원 관리: [input] 스트림은 close 되지 않습니다 (인터페이스 계약 — [deserialize] 와 동일).
+ *
+ * @param input .dnote ZIP 데이터를 제공하는 InputStream
+ * @return 복원된 [Document] (도메인 관계 invariant 미검증 — validate 생략)
+ * @throws InvalidDnoteFormatException mimetype 검증 실패
+ * @throws CorruptedContainerException 컨테이너 무결성 손상
+ * @throws UnsupportedFormatVersionException Major 버전 불일치 (loose)
+ * @throws DeserializationException 도메인 역직렬화 실패 (sealed unknown discriminator 포함)
+ * @throws java.io.IOException 스트림 읽기 실패
+ * @see deserialize
+ */
+ @OptIn(ExperimentalSerializationApi::class)
+ fun deserializeForRecovery(input: InputStream): Document = deserializeCommon(input)
+
+ /**
+ * [deserialize] / [deserializeForRecovery] 공통 1~6 단계 — ZIP entry 읽기부터
+ * media 정합 검증 + byte sink 등록까지 수행하고, [DocumentValidator.validate]
+ * (7단계) 는 호출하지 않습니다.
+ *
+ * 단계:
+ * 1. 모든 ZIP entry 메모리 Map 보관 + mimetype entry 검증 (이름 + 내용)
+ * 2. manifest.json 파싱 (DnoteManifest)
+ * 3. formatVersion 호환성 검증 (Loose, Major 일치) — 현재 Major 2
+ * 4. manifest.parts 체크섬 검증 (필수 part 존재 + SHA-256 일치)
+ * 5. document.json 역직렬화 (Document, sealed Page / PageElement polymorphic decode)
+ * 6. media entry → ImageElement referenceKey resolution + byte sink 등록
+ *
+ * @throws InvalidDnoteFormatException mimetype 검증 실패
+ * @throws CorruptedContainerException 컨테이너 무결성 손상
+ * @throws UnsupportedFormatVersionException Major 버전 불일치 (loose)
+ * @throws DeserializationException 도메인 역직렬화 실패 (sealed unknown discriminator 포함)
+ * @throws java.io.IOException 스트림 읽기 실패
+ */
+ @OptIn(ExperimentalSerializationApi::class)
+ private fun deserializeCommon(input: InputStream): Document {
  // 1. 모든 ZIP entry 읽기 + mimetype 검증
  val entries = readAllEntries(input)
 
@@ -351,12 +417,6 @@ class DnoteDocumentSerializer(
  // 호출하여 후속 렌더링 흐름의 ImageBitmapCache.byteSource lookup path 를
  // 결선한다 (DIP 정합).
  restoreImages(document, entries)
-
- // 7. Domain 관계 invariant 검증 (DocumentValidator 자동 호출).
- // 위반 시 DomainInvariantViolation 이 그대로 호출자에게 전파됨 (wrap 하지 않음 —
- // DocumentValidator 동작 그대로). 본 호출은 deserialize 내부 *단일 지점* 이며,
- // parseDocument / restoreImages 에서 추가 호출하지 않음.
- DocumentValidator.validate(document)
 
  return document
  }
