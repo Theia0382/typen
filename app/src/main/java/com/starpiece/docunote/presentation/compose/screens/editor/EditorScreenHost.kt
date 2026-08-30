@@ -11,16 +11,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +44,9 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
+import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.export.PdfFormat
@@ -72,9 +80,19 @@ private const val TAG = "EditorScreenHost"
  *   얇은 어댑터다 — 트리거 구독/저장은 controller 소관.
  * - [EditorViewModel.autoSave] 의 `savingState` 를 collect 해 [EditorAppBar] 로 하향하고,
  *   `→ Error` 전이를 host 전용 [androidx.compose.material3.SnackbarHost] 로 표출한다
- *   (EditorScreen 내부의 dispatch 결과 Snackbar 와 분리된 채널).
- * - Editor 재진입 시 [com.starpiece.docunote.domain.library.repository.SaveFailureStore] 를
- *   조회해 지난 세션의 저장 실패 사실을 같은 채널로 표출한다 (세션 밖 관측).
+ *   (EditorScreen 내부의 dispatch 결과 Snackbar 와 분리된 채널). 이 Snackbar 는 "지금 저장"
+ *   action 을 겸해 [EditorViewModel.autoSave] 의 `flushNow` 를 결선한다.
+ * - Editor 재진입 시 [SaveFailureStore] 를 조회해 지난 세션의 저장 실패 사실을 같은 채널로
+ *   표출한다 (세션 밖 관측) — 단, 이번 진입에서 복구 스냅샷을 실제로 채택했으면 억제한다.
+ *
+ * # 저장 실패 복구 게이트
+ *
+ * 로드 시점에 [RecoverySnapshotStore.findProposable] 로 제시 가능한 복구 스냅샷을 함께
+ * 조회한다. 제시 가능하면 [EditorContent] composition 이전에 [RecoveryProposalDialog] 를
+ * 강제 표출해 사용자가 복구/폐기를 명시 선택하게 한다 — 선택 전에는 자동 저장이 기동할 수
+ * 없으므로 사이드카가 무통보로 소멸하는 경로가 없다. 복구를 선택하면
+ * [RecoverySnapshotStore.readDocument] 로 읽은 문서를 [EditorViewModel.installRecoveredDocument]
+ * 로 주입한다(clean 마킹 없이 dirty 로 남아 표준 자동 저장이 본 파일에 영속화한다).
  *
  * @param itemId LibraryItem.id (UUID, 항상 유효)
  * @param onNavigateUp NavController.popBackStack 콜백
@@ -93,30 +111,74 @@ fun EditorScreenHost(
     val koin = remember { GlobalContext.get() }
     val libraryRepository: LibraryRepository = remember { koin.get() }
     val documentRepository: DocumentRepository = remember { koin.get() }
+    val recoverySnapshotStore: RecoverySnapshotStore = remember { koin.get() }
+    val saveFailureStore: SaveFailureStore = remember { koin.get() }
     val applicationScope: CoroutineScope = remember {
         koin.get(named("applicationScope"))
     }
+    val hostScope = rememberCoroutineScope()
+
+    // 복구 제안에 대한 사용자 선택 — "accepted" / "declined" / null(미선택). itemId 를 Bundle
+    // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, §2.7). 선택 전에는
+    // EditorContent 가 composition 되지 않으므로 자동 저장이 기동하지 않고, 그 상태에서
+    // 사이드카가 무통보 소멸하는 경로가 구조적으로 없다(I-6).
+    var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<String?>(null) }
 
     // 1. itemId → LoadResult — domain 포트(DocumentRepository)만을 경유하는 단일 로드 경로.
     //    Presentation 계층이 FileManager/DocumentSerializer 를 직접 조립하지 않음으로써
     //    레이어 방향(Presentation → Domain)을 지키고, LocalDocumentRepository.loadDocument
-    //    와 로드 로직이 두 곳에 중복되지 않게 한다.
+    //    와 로드 로직이 두 곳에 중복되지 않게 한다. LibraryItem 조회 실패와 문서 로드 실패를
+    //    분리해, 후자만 제시 가능한 복구 스냅샷([RecoverySnapshotStore.findProposable])을
+    //    함께 싣는다 — 판정(본 파일 존재·세대 대조)은 저장소 내부에 봉인되어 있다.
     val loadState = produceState<LoadResult>(
         initialValue = LoadResult.Loading,
         key1 = itemId,
     ) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                val item = libraryRepository.get(itemId)
-                if (item == null) {
-                    return@runCatching LoadResult.NotFound
-                }
-                val document = documentRepository.loadDocument(item.sourceUri)
-                LoadResult.Success(item, document)
-            }.getOrElse { e ->
+            val item = try {
+                libraryRepository.get(itemId)
+            } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
-                LoadResult.Error(e)
+                return@withContext LoadResult.Error(e, item = null, recovery = null)
             }
+            if (item == null) {
+                return@withContext LoadResult.NotFound
+            }
+            try {
+                val document = documentRepository.loadDocument(item.sourceUri)
+                LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId))
+            } catch (e: Throwable) {
+                Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId))
+            }
+        }
+    }
+
+    // 2. 재진입 실패 사실의 표출 정본 — SaveFailureStore.get 이 정본, 복구 제안 modal 은
+    //    이 값을 우선 사용하고 부재 시에만 사이드카 meta 로 폴백한다(§1.3). 복구 제안
+    //    유무와 무관하게 itemId 당 1회 조회한다.
+    val failureMarkerState = produceState<SaveFailureRecord?>(initialValue = null, key1 = itemId) {
+        value = withContext(Dispatchers.IO) { saveFailureStore.get(itemId) }
+    }
+
+    // 3. "복구" 선택 후 사이드카 본문 읽기 — 복구 선택 시에만 동작한다. 손상 payload
+    //    (readDocument == null)는 저장소가 이미 cull 을 끝낸 상태이며, 여기서는 표출만 한다.
+    val recoveredSnapshotState = produceState<RecoveredSnapshotResult?>(
+        initialValue = null,
+        key1 = itemId,
+        key2 = recoveryChoice,
+    ) {
+        value = if (recoveryChoice == "accepted") {
+            withContext(Dispatchers.IO) {
+                val document = recoverySnapshotStore.readDocument(itemId)
+                if (document != null) {
+                    RecoveredSnapshotResult.Loaded(document)
+                } else {
+                    RecoveredSnapshotResult.Corrupted
+                }
+            }
+        } else {
+            null
         }
     }
 
@@ -132,30 +194,170 @@ fun EditorScreenHost(
                 onDismiss = onNavigateUp,
             )
         }
-        is LoadResult.Error -> {
-            LoadFailedDialog(
-                reason = formatLoadFailureReason(state.cause),
-                onDismiss = onNavigateUp,
-            )
-        }
         is LoadResult.Success -> {
-            EditorContent(
-                item = state.item,
-                document = state.document,
-                libraryRepository = libraryRepository,
-                applicationScope = applicationScope,
-                onNavigateUp = onNavigateUp,
-                modifier = modifier,
-            )
+            when {
+                state.recovery != null && recoveryChoice == null -> {
+                    val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
+                    RecoveryProposalDialog(
+                        message = composeRecoveryProposalMessage(
+                            failedAt = info.failedAt,
+                            reason = info.reason,
+                            loadFailureReason = null,
+                        ),
+                        onRecover = { recoveryChoice = "accepted" },
+                        onDiscard = {
+                            hostScope.launch { recoverySnapshotStore.clear(itemId) }
+                            recoveryChoice = "declined"
+                        },
+                    )
+                }
+                state.recovery != null && recoveryChoice == "accepted" -> {
+                    RecoveredSnapshotContent(
+                        itemId = itemId,
+                        recovered = recoveredSnapshotState.value,
+                        modifier = modifier,
+                        corruptedFallback = {
+                            EditorContent(
+                                item = state.item,
+                                document = state.document,
+                                recoveredEntry = false,
+                                libraryRepository = libraryRepository,
+                                saveFailureStore = saveFailureStore,
+                                applicationScope = applicationScope,
+                                onNavigateUp = onNavigateUp,
+                                modifier = modifier,
+                            )
+                        },
+                    ) { recoveredDocument ->
+                        EditorContent(
+                            item = state.item,
+                            document = recoveredDocument,
+                            recoveredEntry = true,
+                            libraryRepository = libraryRepository,
+                            saveFailureStore = saveFailureStore,
+                            applicationScope = applicationScope,
+                            onNavigateUp = onNavigateUp,
+                            modifier = modifier,
+                        )
+                    }
+                }
+                else -> {
+                    EditorContent(
+                        item = state.item,
+                        document = state.document,
+                        recoveredEntry = false,
+                        libraryRepository = libraryRepository,
+                        saveFailureStore = saveFailureStore,
+                        applicationScope = applicationScope,
+                        onNavigateUp = onNavigateUp,
+                        modifier = modifier,
+                    )
+                }
+            }
+        }
+        is LoadResult.Error -> {
+            when {
+                state.item != null && state.recovery != null && recoveryChoice == null -> {
+                    val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
+                    RecoveryProposalDialog(
+                        message = composeRecoveryProposalMessage(
+                            failedAt = info.failedAt,
+                            reason = info.reason,
+                            loadFailureReason = formatLoadFailureReason(state.cause),
+                        ),
+                        onRecover = { recoveryChoice = "accepted" },
+                        onDiscard = {
+                            hostScope.launch { recoverySnapshotStore.clear(itemId) }
+                            onNavigateUp()
+                        },
+                    )
+                }
+                state.item != null && state.recovery != null && recoveryChoice == "accepted" -> {
+                    val item = state.item
+                    RecoveredSnapshotContent(
+                        itemId = itemId,
+                        recovered = recoveredSnapshotState.value,
+                        modifier = modifier,
+                        corruptedFallback = {
+                            LoadFailedDialog(
+                                reason = formatLoadFailureReason(state.cause),
+                                onDismiss = onNavigateUp,
+                            )
+                        },
+                    ) { recoveredDocument ->
+                        EditorContent(
+                            item = item,
+                            document = recoveredDocument,
+                            recoveredEntry = true,
+                            libraryRepository = libraryRepository,
+                            saveFailureStore = saveFailureStore,
+                            applicationScope = applicationScope,
+                            onNavigateUp = onNavigateUp,
+                            modifier = modifier,
+                        )
+                    }
+                }
+                else -> {
+                    LoadFailedDialog(
+                        reason = formatLoadFailureReason(state.cause),
+                        onDismiss = onNavigateUp,
+                    )
+                }
+            }
         }
     }
+}
+
+/**
+ * 복구 스냅샷 읽기 결과 gate — 로딩 중(null) / 손상([Corrupted], R13) / 정상([Loaded]) 3분기를
+ * 공통 렌더한다. 손상 시에는 저장소가 이미 cull 을 끝낸 상태이므로 host 는 Toast 표출만
+ * 담당하고 [corruptedFallback] (디스크 본 진입 또는 [LoadFailedDialog] — 호출자가 결정)으로
+ * 폴백한다.
+ *
+ * @param recovered [RecoveredSnapshotResult] — `null` 이면 아직 읽는 중
+ * @param corruptedFallback 손상 시 표시할 대체 콘텐츠
+ * @param content 정상 읽기 시 복구된 [Document] 로 호출된다 (`recoveredEntry = true` 진입)
+ */
+@Composable
+private fun RecoveredSnapshotContent(
+    itemId: String,
+    recovered: RecoveredSnapshotResult?,
+    modifier: Modifier,
+    corruptedFallback: @Composable () -> Unit,
+    content: @Composable (document: Document) -> Unit,
+) {
+    when (recovered) {
+        null -> {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        RecoveredSnapshotResult.Corrupted -> {
+            val context = LocalContext.current
+            LaunchedEffect(itemId) {
+                Toast.makeText(context, "스냅샷이 손상되어 복구할 수 없습니다", Toast.LENGTH_SHORT).show()
+            }
+            corruptedFallback()
+        }
+        is RecoveredSnapshotResult.Loaded -> {
+            content(recovered.document)
+        }
+    }
+}
+
+/** [RecoverySnapshotStore.readDocument] 결과 — 손상 payload 는 저장소가 이미 소거를 끝낸 상태다. */
+private sealed interface RecoveredSnapshotResult {
+    data class Loaded(val document: Document) : RecoveredSnapshotResult
+    data object Corrupted : RecoveredSnapshotResult
 }
 
 @Composable
 private fun EditorContent(
     item: LibraryItem,
     document: Document,
+    recoveredEntry: Boolean,
     libraryRepository: LibraryRepository,
+    saveFailureStore: SaveFailureStore,
     applicationScope: CoroutineScope,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
@@ -166,7 +368,6 @@ private fun EditorContent(
 
     val koin = remember { GlobalContext.get() }
     val pdfExporter: PdfExporter = remember { koin.get() }
-    val saveFailureStore: SaveFailureStore = remember { koin.get() }
 
     // 2. Koin custom scope 생성
     val scopeId = remember(item.id) { "editor-${item.id}" }
@@ -184,12 +385,15 @@ private fun EditorContent(
         parameters = { parametersOf(editorDeps, item.id) }
     )
 
-    // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 — installDocument 의 멱등 가드가
-    //    Activity 재생성으로 인한 재호출(같은 item.id)을 no-op 으로 흡수한다(F6). install 대상은
-    //    디스크 원본이 아니라 editorDeps.document(이 scope 엔진 격자로 재-layout 된 산출)이다 —
-    //    화면이 그리는 chain 과 install 되는 chain 을 자기정합시킨다. 재호출이 no-op(재생성)이면
-    //    신규 scope 의 layoutEngine 으로 VM 의 현재(편집 반영) 문서를 재-layout·채택한다
-    //    (EditorViewModel.adoptRelayout — 디스크 재독이 아니므로 세션 편집분을 덮지 않는다).
+    // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 — installDocument/installRecoveredDocument
+    //    의 멱등 가드가 Activity 재생성으로 인한 재호출(같은 item.id)을 no-op 으로 흡수한다(F6).
+    //    install 대상은 디스크 원본이 아니라 editorDeps.document(이 scope 엔진 격자로 재-layout
+    //    된 산출)이다 — 화면이 그리는 chain 과 install 되는 chain 을 자기정합시킨다.
+    //    [recoveredEntry] 가 true 면 복구 스냅샷 진입로([installRecoveredDocument] — clean
+    //    마킹 없이 dirty 유지)를, false 면 표준 진입로([installDocument] — clean 마킹)를 탄다.
+    //    재호출이 no-op(재생성)이면 신규 scope 의 layoutEngine 으로 VM 의 현재(편집 반영)
+    //    문서를 재-layout·채택한다(EditorViewModel.adoptRelayout — 디스크 재독이 아니므로
+    //    세션 편집분을 덮지 않는다).
     DisposableEffect(editorViewModel, document) {
         val installTarget = editorDeps.document
         val firstPage = installTarget.pages.first()
@@ -202,8 +406,11 @@ private fun EditorContent(
             charOffset = 0
         )
         val initialSelection = Selection.collapsed(initialCursor)
-        val installed =
+        val installed = if (recoveredEntry) {
+            editorViewModel.installRecoveredDocument(item.id, installTarget, initialCursor, initialSelection)
+        } else {
             editorViewModel.installDocument(item.id, installTarget, initialCursor, initialSelection)
+        }
         if (!installed) {
             editorViewModel.adoptRelayout(editorDeps.layoutEngine.layoutDocument(editorViewModel.document.value))
         }
@@ -237,18 +444,23 @@ private fun EditorContent(
 
     // 9-2. 저장 실패 전이 Snackbar — host 전용 독립 채널. EditorScreen 내부의 dispatch 결과
     //      Snackbar (EditorViewModel.lastOutcome) 와 분리한다 — 명령 dispatch 관문(ADR-0012)의
-    //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다.
-    //
-    //      표출 빈도: 이 LaunchedEffect 는 composition 수명 안에서 `→ Error` 전이당 1회 실행된다.
-    //      동일 실패가 지속돼도 재표출되지 않는 이유는 AutoSaveController 의 재진입 경계
-    //      (lastFailedVersion — 같은 version 의 재시도를 루프가 건너뛴다) 가 재대입 자체를
-    //      막기 때문이다. Activity 재생성으로 composition 이 새로 서면 같은 Error 상태로
-    //      한 번 더 표출될 수 있다 (설계상 허용 — 실패 사실은 계속 관측 대상이다).
+    //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다. Indefinite 로 상주시켜 "지금 저장"
+    //      action 을 제공하고(flushNow 결선), 이 LaunchedEffect 는 savingState 전이마다
+    //      재시작되므로 진행 중인 Snackbar 를 자동 소거한다 — 성공 후 stale "저장 실패" 문면이
+    //      남는 경로가 없다.
     val autoSaveSnackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(savingState) {
         val state = savingState
         if (state is SavingState.Error) {
-            autoSaveSnackbarHostState.showSnackbar("저장 실패: ${state.message}")
+            val result = autoSaveSnackbarHostState.showSnackbar(
+                message = composeSaveFailureMessage(state),
+                actionLabel = "지금 저장",
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                editorViewModel.autoSave.flushNow()
+            }
         }
     }
 
@@ -256,13 +468,19 @@ private fun EditorContent(
     //      재진입 한정이며 Library 카드 표출은 범위 밖이다. 조회는 기록을 소거하지 않는다 —
     //      해소는 오직 다음 저장 성공(saveOnce) 또는 문서 삭제 시에만 일어난다. composition
     //      진입마다 1회 실행되므로 Activity 재생성 시에는 다시 표출된다(설계상 허용 — 저장
-    //      성공 없이 재진입만 반복하면 계속 표출되는 것이 의도된 계약이다).
-    LaunchedEffect(item.id) {
-        val failure = saveFailureStore.get(item.id)
-        if (failure != null) {
-            autoSaveSnackbarHostState.showSnackbar(
-                "이전 세션에서 마지막 저장이 실패했습니다 (${formatFailureTimestamp(failure.failedAt)})",
-            )
+    //      성공 없이 재진입만 반복하면 계속 표출되는 것이 의도된 계약이다). [recoveredEntry] 가
+    //      true(복구 스냅샷을 이번 진입에서 채택)면 표출을 억제한다 — 복구 제안 modal 이 이미
+    //      같은 사실을 전달했고, 지금 표출하면 중복이다. 사용자가 복구를 폐기한 세션에서는
+    //      마커가 별개 기록이므로 억제하지 않는다(세션 밖 실패 사실 관측을 폐기 선택이 삼키지
+    //      않는다).
+    if (!recoveredEntry) {
+        LaunchedEffect(item.id) {
+            val failure = saveFailureStore.get(item.id)
+            if (failure != null) {
+                autoSaveSnackbarHostState.showSnackbar(
+                    "이전 세션에서 마지막 저장이 실패했습니다 (${formatFailureTimestamp(failure.failedAt)})",
+                )
+            }
         }
     }
 
@@ -350,9 +568,17 @@ private fun EditorContent(
 
 private sealed interface LoadResult {
     data object Loading : LoadResult
-    data class Success(val item: LibraryItem, val document: Document) : LoadResult
+    data class Success(
+        val item: LibraryItem,
+        val document: Document,
+        val recovery: RecoverySnapshotMeta?,
+    ) : LoadResult
     data object NotFound : LoadResult
-    data class Error(val cause: Throwable) : LoadResult
+    data class Error(
+        val cause: Throwable,
+        val item: LibraryItem?,
+        val recovery: RecoverySnapshotMeta?,
+    ) : LoadResult
 }
 
 /**
@@ -388,4 +614,65 @@ internal fun formatLoadFailureReason(cause: Throwable): String {
 private fun formatFailureTimestamp(epochMillis: Long): String {
     val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
     return formatter.format(Date(epochMillis))
+}
+
+/** 복구 제안 modal 문면에 실을 실패 시각·사유 — 마커([SaveFailureRecord])가 정본, 마커가 없을 때만 사이드카 메타로 폴백한다. */
+internal data class RecoveryFailureInfo(val failedAt: Long, val reason: String)
+
+/**
+ * 복구 제안 표출 값의 출처를 정한다 — [SaveFailureStore] 마커가 정본, 마커 부재 시에만
+ * 사이드카 [RecoverySnapshotMeta] 로 폴백한다.
+ *
+ * 두 기록은 독립적으로 흡수되므로(I-3) 한쪽만 성공하는 상태가 정상 계약이다 — 정본을
+ * 정하지 않으면 복구 제안 modal 과 재진입 Snackbar(마커 원본)의 문면이 서로 어긋난다.
+ * meta 가 값을 계속 보유하는 이유는 마커 write 만 실패한 경우에도 modal 이 문면을
+ * 조립할 수 있어야 하기 때문이다.
+ *
+ * @param marker [SaveFailureStore.get] 조회 결과
+ * @param meta [LoadResult.Success.recovery] / [LoadResult.Error.recovery]
+ */
+internal fun resolveRecoveryFailureInfo(
+    marker: SaveFailureRecord?,
+    meta: RecoverySnapshotMeta,
+): RecoveryFailureInfo =
+    if (marker != null) {
+        RecoveryFailureInfo(marker.failedAt, marker.reason)
+    } else {
+        RecoveryFailureInfo(meta.failedAt, meta.reason)
+    }
+
+/**
+ * 복구 제안 modal 본문 문면 — 실패 시각·사유([resolveRecoveryFailureInfo] 로 이미 정본이
+ * 정해진 값) + (Editor 재진입 로드 실패 분기라면) 열기 실패 사유를 병기한다.
+ *
+ * @param failedAt [RecoveryFailureInfo.failedAt]
+ * @param reason [RecoveryFailureInfo.reason]
+ * @param loadFailureReason [LoadResult.Success] 분기라면 `null`, [LoadResult.Error] 분기라면
+ *   [formatLoadFailureReason] 산출값
+ */
+internal fun composeRecoveryProposalMessage(
+    failedAt: Long,
+    reason: String,
+    loadFailureReason: String?,
+): String {
+    val base = "마지막 저장이 실패했습니다 (${formatFailureTimestamp(failedAt)}).\n사유: $reason" +
+        "\n\n이전 편집 내용을 복구하시겠습니까?"
+    return if (loadFailureReason != null) {
+        "$loadFailureReason\n\n$base"
+    } else {
+        base
+    }
+}
+
+/**
+ * 세션 내 저장 실패 Snackbar 문면 — [SavingState.Error.snapshotPreserved] 3치에 따라 접미사를
+ * 붙인다. `null`(보존 시도 이전 또는 대상 항목 부재)은 접미사 없이 실패 사실만 전달한다.
+ */
+internal fun composeSaveFailureMessage(state: SavingState.Error): String {
+    val suffix = when (state.snapshotPreserved) {
+        true -> " 편집 내용은 복구용으로 보존되었습니다."
+        false -> " 복구 스냅샷 보존도 실패했습니다."
+        null -> ""
+    }
+    return "저장 실패: ${state.message}.$suffix"
 }

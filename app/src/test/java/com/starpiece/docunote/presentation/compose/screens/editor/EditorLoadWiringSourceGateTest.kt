@@ -131,3 +131,167 @@ class EditorLoadWiringSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
     }
 }
+
+/**
+ * DOCUNOTE-249 Stage 7 — 저장 실패 복구 게이트 결선 소스 드리프트 게이트 (T-AC2-6, 7항목).
+ *
+ * `LoadResult` 가 `EditorScreenHost.kt` 의 `private sealed interface` 라 Compose 프레임워크
+ * 의존 없이는 JVM 런타임 오라클을 세울 수 없다 — AC2(제시·복구)·I-6(미선택 무통보 소거
+ * 금지)의 1차 근거는 실기기(M3/M4/M9)이고, 본 게이트는 "결선이 실제로 이어져 있는가" 만
+ * 재는 **약한 증거**다(Planning §4 표). 값·동작 판정은 그 실기기 매트릭스와 값 오라클
+ * ([EditorScreenHostRecoveryMessageTest])이 담당한다.
+ */
+class EditorRecoveryGateWiringSourceGateTest {
+
+    private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
+    private val recoveryProposalDialogSource: String by lazy { File(RECOVERY_PROPOSAL_DIALOG_SOURCE_PATH).readText() }
+
+    /** ① 로드 경로가 findProposable 로 제시 가능한 복구 스냅샷을 조회한다. */
+    @Test
+    fun loadPathQueriesFindProposable() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 recoverySnapshotStore.findProposable(itemId) 호출을 찾지" +
+                " 못했다 — 로드 경로가 제시 가능한 복구 스냅샷을 조회하지 않는다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""recoverySnapshotStore\.findProposable\(\s*itemId\s*\)""")
+    }
+
+    /** ② RecoveryProposalDialog 결선 — 호출 site + 필수 선택(DialogProperties 비해제). */
+    @Test
+    fun recoveryProposalDialogIsWiredAndRequiresExplicitChoice() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 RecoveryProposalDialog( 호출을 찾지 못했다 — 복구 제안" +
+                " 게이트가 결선되지 않았다"
+        )
+            .that(editorScreenHostSource)
+            .contains("RecoveryProposalDialog(")
+
+        assertWithMessage(
+            "RecoveryProposalDialog.kt 소스에서 dismissOnBackPress = false 를 찾지 못했다 —" +
+                " 뒤로가기로 필수 선택을 우회할 수 있다(D6(i) 위반)"
+        )
+            .that(recoveryProposalDialogSource)
+            .containsMatch("""dismissOnBackPress\s*=\s*false""")
+
+        assertWithMessage(
+            "RecoveryProposalDialog.kt 소스에서 dismissOnClickOutside = false 를 찾지 못했다 —" +
+                " 바깥 클릭으로 필수 선택을 우회할 수 있다(D6(i) 위반)"
+        )
+            .that(recoveryProposalDialogSource)
+            .containsMatch("""dismissOnClickOutside\s*=\s*false""")
+    }
+
+    /** ③ 복구 선택 시 installRecoveredDocument 진입로로 분기한다(installDocument 대체가 아니다). */
+    @Test
+    fun recoveredEntryBranchesToInstallRecoveredDocument() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 if (recoveredEntry) { editorViewModel.installRecoveredDocument(" +
+                "item.id, installTarget, ... 결선을 찾지 못했다 — 복구 진입이 표준 installDocument" +
+                " 로 새어 clean 마킹돼(markInstalled) 복구본이 재유실될 수 있다(D-2c/I-5 위반)"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """if\s*\(\s*recoveredEntry\s*\)\s*\{\s*editorViewModel\.installRecoveredDocument\(""" +
+                    """\s*item\.id\s*,\s*installTarget\s*,"""
+            )
+    }
+
+    /** ④ 세션 내 실패 Snackbar 가 duration/action 을 명시 봉인한다(암묵 기본값 의존 금지). */
+    @Test
+    fun failureSnackbarPinsExplicitDurationAndActionLabel() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 duration = SnackbarDuration.Indefinite 를 찾지 못했다 —" +
+                " material3 의 actionLabel 유무에 따른 암묵 기본값(Short/Indefinite)에 의존하고" +
+                " 있을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""duration\s*=\s*SnackbarDuration\.Indefinite""")
+
+        assertWithMessage(
+            """EditorScreenHost 소스에서 actionLabel = "지금 저장" 을 찾지 못했다 — 사용자 개시""" +
+                " 수동 저장 action(D8) 이 결선되지 않았다"
+        )
+            .that(editorScreenHostSource)
+            .contains("actionLabel = \"지금 저장\"")
+    }
+
+    /** ⑤ "지금 저장" action 선택이 autoSave.flushNow() 로 결선된다. */
+    @Test
+    fun saveNowActionIsWiredToFlushNow() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 SnackbarResult.ActionPerformed 분기의" +
+                " editorViewModel.autoSave.flushNow() 호출을 찾지 못했다 — \"지금 저장\" 버튼이" +
+                " 실제 저장 재시도를 트리거하지 않는다(D8)"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """result\s*==\s*SnackbarResult\.ActionPerformed[\s\S]{0,120}?""" +
+                    """editorViewModel\.autoSave\.flushNow\(\)"""
+            )
+    }
+
+    /** ⑥ 재진입 마커 Snackbar(③)가 이번 세션의 복구 채택(recoveredEntry) 시 억제된다. */
+    @Test
+    fun reentryMarkerSnackbarIsSuppressedWhenSnapshotWasAdoptedThisSession() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 if (!recoveredEntry) { LaunchedEffect(item.id) 결선을 찾지" +
+                " 못했다 — 재진입 마커 Snackbar 가 이번 세션의 복구 채택 여부와 무관하게 항상" +
+                " 표출되면, 이미 복구 제안 modal 로 같은 사실을 전달한 세션에서 중복 표출된다(§2.8 ③)"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """if\s*\(\s*!recoveredEntry\s*\)\s*\{\s*LaunchedEffect\(\s*item\.id\s*\)"""
+            )
+    }
+
+    /**
+     * ⑦ (I-6) 미선택 분기(`recoveryChoice == null`)가 `EditorContent` 를 composition 하지
+     * 않는다.
+     *
+     * 정확한 AST 분기 경계 없이 소스 텍스트만으로 완전한 판정은 불가능하다 — 대신 소스에서
+     * `recoveryChoice == null` 조건이 등장하는 지점부터, 그 branch 자신의 `->` 화살표를 지나
+     * 다음(형제) branch 의 `->` 화살표 직전까지를 이 branch 의 본문으로 근사한다(branch 본문
+     * 안에서는 콜백을 무인자/영인자 람다로 작성해 `->` 를 쓰지 않는 것이 이 근사의 전제다).
+     * 그 구간에 `EditorContent(` 호출이 없고 `RecoveryProposalDialog(` 호출이 있음을 검사한다.
+     */
+    @Test
+    fun recoveryChoiceNullBranchesRenderProposalDialogNotEditorContent() {
+        val text = editorScreenHostSource
+        val guardMatches = Regex("""recoveryChoice\s*==\s*null""").findAll(text).toList()
+
+        assertWithMessage(
+            "EditorScreenHost 소스에 recoveryChoice == null 조건이 없다 — 미선택 게이트 분기" +
+                " 자체가 삭제됐을 수 있다"
+        ).that(guardMatches).isNotEmpty()
+
+        for (guard in guardMatches) {
+            val armArrow = text.indexOf("->", guard.range.last)
+            assertWithMessage(
+                "recoveryChoice == null 조건 뒤에서 이 branch 자신의 -> 화살표를 찾지 못했다" +
+                    " (offset=${guard.range.last})"
+            ).that(armArrow).isGreaterThan(-1)
+
+            val nextArrow = text.indexOf("->", armArrow + 2)
+            val bodyEnd = if (nextArrow == -1) text.length else nextArrow
+            val body = text.substring(armArrow, bodyEnd)
+
+            assertWithMessage(
+                "recoveryChoice == null 분기 본문에 EditorContent( 호출이 있다 — 미선택 상태에서" +
+                    " EditorContent 가 composition 될 수 있다(I-6 위반). 본문:\n$body"
+            ).that(body).doesNotContain("EditorContent(")
+
+            assertWithMessage(
+                "recoveryChoice == null 분기 본문에 RecoveryProposalDialog( 호출이 없다 — 미선택" +
+                    " 상태에서 아무 것도 렌더하지 않을 수 있다. 본문:\n$body"
+            ).that(body).contains("RecoveryProposalDialog(")
+        }
+    }
+
+    private companion object {
+        private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
+        private const val RECOVERY_PROPOSAL_DIALOG_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt"
+    }
+}
