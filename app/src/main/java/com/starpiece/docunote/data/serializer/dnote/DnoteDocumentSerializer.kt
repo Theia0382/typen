@@ -931,6 +931,7 @@ class DnoteDocumentSerializer(
  * spec v2.2 §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시
  * `ALL_JSON_OBJECTS` 등의 변경 위험을 차단.
  */
+ @OptIn(ExperimentalSerializationApi::class)
  fun createDefaultJson(): Json = Json {
  prettyPrint = false
  ignoreUnknownKeys = true
