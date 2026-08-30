@@ -2241,7 +2241,7 @@ fun AutoSaveEffect(
 
 **표출**:
 
-- **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar) + `→ Error` 전이 시 Snackbar("저장 실패: {message}" + §21.3.1 의 스냅샷 보존 3 치 문면 접미). 이 Snackbar 는 action **"지금 저장"**(`flushNow()` 재사용)을 동반하고 `duration = Indefinite` 입니다 — 상세는 §21.6 ②가 소유합니다. 같은 실패 상태에서 재표출하지 않습니다(StateFlow 동일값 재대입 무방출 성질 — 별도 억제 상태를 두지 않습니다). 2 단 전이의 두 값이 서로 다를 때는 구독 effect 가 재시작되어 앞선 문면을 자동 소거하므로 stale 문면이 겹치지 않습니다.
+- **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar) + `→ Error` 전이 시 Snackbar("저장 실패: {message}" + §21.3.1 의 스냅샷 보존 3 치 문면 접미). 이 Snackbar 는 `duration = Indefinite` 이며, `snapshotPreserved != null` 인 전이에 한해 action **"지금 저장"**(`flushNow()` 재사용)을 동반합니다 — `null` 인 상태(`TARGET_ABSENT` 확정값, 기록 이전의 1 차 전이 값)에서는 action 을 부착하지 않습니다(`targetAbsent` latch 로 무반응이 되는 action 을 노출하지 않기 위함). 상세는 §21.6 ②가 소유합니다. 같은 실패 상태에서 재표출하지 않습니다(StateFlow 동일값 재대입 무방출 성질 — 별도 억제 상태를 두지 않습니다). 2 단 전이의 두 값이 서로 다를 때는 구독 effect 가 재시작되어 앞선 문면을 자동 소거하므로 stale 문면이 겹치지 않습니다.
 - **세션 밖** — Editor 재진입 시(`EditorContent` composition 당 1 회 — `LoadResult.Success` 진입과 `Error` 분기의 복구 채택 진입이 공유) `SaveFailureStore.get(item.id)` 조회 → 기록이 있으면 "이전 세션에서 마지막 저장이 실패했습니다" Snackbar. 단 복구 스냅샷을 채택해 진입한 세션(`recoveredEntry == true`)에서는 억제합니다 — 복구 제안 modal 이 같은 사실을 이미 전달했기 때문이며, 폐기 선택 세션과 스냅샷 손상 폴백 세션은 억제 대상이 아닙니다(§21.6 ③). 조회는 기록을 소거하지 않습니다 — 해소는 오직 다음 저장 성공 또는 `clear` 명시 호출로만 일어납니다. `get` 은 `record` / `clear` 와 반대로 협조적 취소를 제외하면 **던지지 않습니다** — 손상 payload·읽기 실패는 예외가 아니라 `null`(기록 없음)로 축약합니다. 호출자가 예외 처리 없이 조회하는 진입 경로이므로, 마커 하나의 손상이 문서 진입 자체를 막는 크래시가 되어서는 안 됩니다(실패 사실을 잃는 쪽이 문서 접근을 잃는 쪽보다 낫다는 비대칭).
 
 **flush 경로 NonCancellable**: `ON_PAUSE`/`onDispose` flush(§12.2)는 `NonCancellable` 컨텍스트에서 실행됩니다 — 화면이 사라지는 마지막 기회이므로 취소되어 유실로 이어지면 안 됩니다. 이 경로의 실패도 위 통지 단계를 트리거별로 동일하게 거칩니다.
@@ -2797,7 +2797,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | modal "폐기" | 사용자 선택 | `clear(itemId)` |
 | 문서 삭제 | `LibraryRepository.delete` | `clear(itemId)` (마커 정리 훅과 나란히) |
 | reconcile Missing | 인덱스 로드 시 | 제거 항목별 `clear(itemId)` |
-| reconcile sweep | `performLoadAndReconcile` 말미 | `purgeOrphans(생존 item id 집합)` — 항목별 훅이 놓친 잔존 사이드카 일괄 회수 |
+| reconcile sweep | `performLoadAndReconcile` 말미 | `purgeOrphans(생존 item id 집합)` — 항목별 훅이 놓친 잔존 사이드카 일괄 회수. **생존 항목이 0 개면 sweep 을 건너뛴다** — sweep 은 인덱스를 유일 진실로 삼으므로, 인덱스 로드·재구성이 일시적 I/O 이상으로 빈 결과를 준 상황에서 그대로 실행하면 실제로는 살아 있는 항목의 사이드카까지 전량 orphan 으로 오판해 지운다. 건너뛴 대가는 진짜 orphan 이 다음 로드까지 한 회차 더 생존하는 것뿐이고, 라이브러리가 실제로 빈 상태로 지속되는 동안 잔존 사이드카가 회수되지 않는 잔여는 수용한다 |
 | 세대 불일치·본 파일 부재 | `findProposable` 내부 | 제시하지 않고 즉시 cull |
 | 손상 payload | `readDocument` 내부 | 제시하지 않고 즉시 cull |
 
@@ -2810,7 +2810,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | # | 표출 | 조건 | 문면·부가 규칙 |
 |---|---|---|---|
 | ① | 복구 제안 modal | 진입 시 `recovery != null` | **문면 출처** — 실패 시각·사유는 `SaveFailureStore.get` 마커가 **정본**, 마커 부재 시에만 사이드카 meta 로 폴백(두 기록은 독립 흡수라 한쪽만 성공하는 상태가 정상 계약 — §12.3). 시각 포맷은 `formatFailureTimestamp` 단일 함수 재사용(포맷 2 벌 금지) |
-| ② | 세션 내 실패 Snackbar | `SavingState.Error` 전이 | **문면 구성** — §21.3.1 의 3 치 문면 + action **"지금 저장"**(`autoSave.flushNow()` 결선) — `duration = Indefinite`, `withDismissAction = true` 명시(material3 는 `actionLabel` 존재 시 기본 duration 이 `Indefinite` 로 바뀌므로 암묵 기본값에 기대지 않는다). `LaunchedEffect(savingState)` 가 전이마다 재시작되어 진행 중 Snackbar 를 자동 소거하므로 성공 후 stale 문면이 남지 않는다 |
+| ② | 세션 내 실패 Snackbar | `SavingState.Error` 전이 | **문면 구성** — §21.3.1 의 3 치 문면 + action **"지금 저장"**(`autoSave.flushNow()` 결선) — `duration = Indefinite`, `withDismissAction = true` 명시(material3 는 `actionLabel` 존재 시 기본 duration 이 `Indefinite` 로 바뀌므로 암묵 기본값에 기대지 않는다). **action 부착 조건** — `snapshotPreserved != null` 일 때만 action 을 붙인다. `null` 인 상태(대상 삭제로 `targetAbsent` latch 가 선 `TARGET_ABSENT` 최종값, 또는 마커·스냅샷 기록 이전의 1 차 전이 값)에서는 action 을 부착하지 않는다 — "지금 저장" 이 그 latch 에 걸려 무반응이므로(§21.3), 눌러도 아무 일이 일어나지 않는 action 을 노출하지 않는다. 1 차 전이의 일시적 `null` 은 곧 3 치 확정 재전이가 아래의 effect 재시작을 일으켜 action 있는 Snackbar 로 교체하므로 관측 손실이 없다(`withDismissAction` 은 양쪽 모두 유지되어 닫기 수단은 남는다). `LaunchedEffect(savingState)` 가 전이마다 재시작되어 진행 중 Snackbar 를 자동 소거하므로 성공 후 stale 문면이 남지 않는다 |
 | ③ | 재진입 마커 Snackbar (§12.3 기존) | `EditorContent` 진입 시 1 회 (`LaunchedEffect(item.id)`) | **억제 규칙** — 복구를 채택해 진입한 세션(`recoveredEntry == true`)에서만 억제한다(①이 같은 사실을 이미 전달했으므로). **폐기** 선택 세션과 스냅샷 손상 폴백 세션은 `recoveredEntry == false` 이므로 마커(별개 기록)에 의한 ③ 표출이 유지된다 — 복구가 성립하지 않았다는 사실 자체를 사용자가 관측해야 한다 |
 
 "지금 저장" 은 `AutoSaveController.flushNow()` 재사용이다 — 신규 저장 API 나 자동 재시도 루프를 도입하지 않는다(§12.1 의 재진입 경계를 명시 호출로 우회하는 기존 계약 그대로). 사용자 1 회 개시로만 발화하며, 실패 상태가 지속되는 한 자동으로 다시 시도하지 않는다.
