@@ -31,7 +31,8 @@ import kotlin.math.max
  * 5. lineSpacing 배수를 줄 높이에 적용
  *
  * 엣지 케이스 처리:
- * - 빈 Paragraph: TextFormat() default font 기반 높이 1줄 반환
+ * - 빈 Paragraph: 첫 Run(carrier)의 서식 기반 높이 1줄 반환. carrier 가 없으면
+ *   [TextFormat.DOCUMENT_DEFAULT] (12pt) 기준
  * - 단일 문자 > contentWidth: 강제 1문자 배치 (무한루프 방지)
  * - lineSpacing 0 이하: 최소 0.5로 보정
  * - contentWidthEmu 0 이하: 최소 1 EMU로 방어
@@ -93,7 +94,8 @@ class AndroidLineBreaker(
 
         val runs = paragraph.runs
 
-        // 빈 Paragraph 처리: paragraph.format 의 default font 기반 높이의 빈 줄 1개 반환
+        // 빈 Paragraph 처리: 첫 Run(carrier) 서식 기반 높이의 빈 줄 1개 반환
+        // (carrier 부재 시 TextFormat.DOCUMENT_DEFAULT)
         if (runs.isEmpty() || runs.all { it.text.isEmpty() }) {
             return createEmptyParagraphLayout(paragraph, lineSpacing)
         }
@@ -288,11 +290,12 @@ class AndroidLineBreaker(
      * 빈 Paragraph의 레이아웃 생성
      *
      * Run이 없거나 모든 Run의 텍스트가 비어있는 경우,
-     * TextFormat default font 기반 높이의 빈 줄 1개를 반환한다.
+     * 첫 Run(carrier)의 서식 기반 높이의 빈 줄 1개를 반환한다.
      *
-     * TextFormat() (default 생성자 = SANS_SERIF, 11pt, Regular) 기준으로
-     * getTextHeight/getBaselineOffset 을 호출하여 실제 font metric 반영.
-     * 측정 결과가 0인 경우 (Mock 등) LayoutConstants fallback 사용.
+     * 첫 Run 이 있으면 그 서식(carrier — zero-length 라도 서식은 유효)을, 없으면
+     * [TextFormat.DOCUMENT_DEFAULT] (12pt) 를 기준으로 getTextHeight/getBaselineOffset 을
+     * 호출하여 실제 font metric 반영. 측정 결과가 0인 경우 (Mock 등) LayoutConstants fallback
+     * 사용.
      *
      * @param paragraph Paragraph (id 접근용)
      * @param lineSpacing 줄 간격 배수
@@ -302,10 +305,11 @@ class AndroidLineBreaker(
         paragraph: Paragraph,
         lineSpacing: Float
     ): ParagraphLineLayout {
-        // paragraph.format 의 default font 으로 측정
-        val defaultFormat = TextFormat()
-        val rawHeightEmu = textMeasurement.getTextHeight(defaultFormat)
-        val baselineOffsetEmuMeasured = textMeasurement.getBaselineOffset(defaultFormat)
+        // 첫 Run(carrier)의 서식으로 측정 — carrier 가 없는 legacy 빈 문단은 문서 기본 서식으로
+        // 낙하한다 (:97-98 라우팅 조건상 도달하는 빈 문단의 Run 은 carrier 1개뿐이거나 0개).
+        val measureFormat = paragraph.runs.firstOrNull()?.format ?: TextFormat.DOCUMENT_DEFAULT
+        val rawHeightEmu = textMeasurement.getTextHeight(measureFormat)
+        val baselineOffsetEmuMeasured = textMeasurement.getBaselineOffset(measureFormat)
 
         // rawHeight가 0인 경우 (Mock 등) fallback
         val safeRawHeightEmu = if (rawHeightEmu > 0L) rawHeightEmu

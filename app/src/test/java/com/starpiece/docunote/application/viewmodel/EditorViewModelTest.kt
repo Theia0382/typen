@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -1118,6 +1119,196 @@ class EditorViewModelTest {
  verify(exactly = 1) {
  editorEngine.execute(any(), any(), any(), commandWithOverride)
  }
+ }
+
+ // ========================================
+ // pendingFormat — Enter 생존 (T-V13 ~ T-V15)
+ //
+ // DOCUNOTE-230 D2=B: shouldClearPendingFormat 의 해제 목록에서 InsertParagraphBreak 을
+ // 제외해, collapsed 토글 의도가 Enter(같은 flow 안의 문단 분할 — 문맥 이탈이 아님, ADR-0042)를
+ // 넘어 overlay 로 생존한다. MoveCursor 등 문맥 이탈 command 의 해제는 그대로 유지한다.
+ // ========================================
+
+ /**
+ * T-V13: collapsed ApplyTextFormat(bold) → InsertParagraphBreak → pendingFormat non-null 유지.
+ */
+ @Test
+ fun `T-V13 collapsed ApplyTextFormat → InsertParagraphBreak — pendingFormat non-null 유지`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ val cursorAfterEnter = initialCursor.copy(charOffset = 0)
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.InsertParagraphBreak) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = cursorAfterEnter,
+ selection = Selection.collapsed(cursorAfterEnter),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+
+ assertEquals(
+ "Enter 는 같은 flow 안의 문단 분할 — 문맥 이탈이 아니므로 pendingFormat 이 생존해야 한다 (D2=B)",
+ patch,
+ viewModel.pendingFormat.value
+ )
+ }
+
+ /**
+ * T-V14: 위 연장 — 이후 InsertText 시 dispatch 된 [EditorCommand.InsertText.overrideFormat] 을
+ * capture 하여 전 필드 리터럴로 단정.
+ *
+ * "새 Run 이 bold" 만 단정하면 carrier 승계가 전혀 없어도 성립할 수 있으므로 (base 가
+ * 폴백값이어도 patch 의 bold=true 는 overlay 된다), 초기 문서의 직전 Run 을 비기본값
+ * (fontFamily=SERIF, fontSize=96 half-points, color 비검정)으로 두고 bold 만 토글해 patch
+ * overlay 의 **base 승계**를 관측한다 — overrideFormat 전체가 "직전 Run 리터럴 + bold=true"
+ * 와 정확히 일치해야 한다.
+ */
+ @Test
+ fun `T-V14 collapsed ApplyTextFormat → InsertParagraphBreak → InsertText — overrideFormat base 승계 리터럴`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+ val precedingFormat = TextFormat(
+ fontFamily = FontFamily.SERIF,
+ fontSize = 96,
+ bold = false,
+ italic = false,
+ underline = false,
+ strikethrough = false,
+ color = 0xFF224466.toInt()
+ )
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // Enter 이후 상태 — zero-length carrier Run 을 보유한 새 문단으로 착지 (실 Enter 직후의
+ // 실제 형상 — D1 이 시드하는 carrier 는 항상 빈 Run 이고 커서는 그 문단 offset 0 에 있다.
+ // 도메인 carrier 산출 자체의 검증은
+ // [com.starpiece.docunote.domain.editor.EditorEngineImplFormatInheritanceTest] /
+ // EditorViewModelRealEngineFormatInheritanceTest 소관 — 본 파일은 mockk 로 엔진을
+ // 격리하므로 그 산출물 형상을 결과로 주입해 VM 의 consumePendingFormat base 승계
+ // 로직만 관측한다).
+ val paragraphId = ParagraphId("t-v14-carrier-paragraph")
+ val runId = RunId("t-v14-carrier-run")
+ val carrierParagraph = Paragraph(
+ id = paragraphId,
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = runId, text = "", format = precedingFormat))
+ )
+ val page = PermanentPage(
+ id = PageId("t-v14-page"),
+ pageSettings = PageSettings(),
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(carrierParagraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val documentAfterEnter = Document(
+ id = DocumentId.generate(),
+ pages = listOf(page),
+ metadata = null
+ )
+ val cursorAfterEnter = Cursor(paragraphId, 0)
+
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.InsertParagraphBreak) } returns
+ EditorResult(
+ document = documentAfterEnter,
+ cursor = cursorAfterEnter,
+ selection = Selection.collapsed(cursorAfterEnter),
+ outcome = ExecutionOutcome.Success
+ )
+ viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+
+ val commandSlot = slot<EditorCommand>()
+ every { editorEngine.execute(any(), any(), any(), capture(commandSlot)) } returns
+ EditorResult(
+ document = documentAfterEnter,
+ cursor = cursorAfterEnter.copy(charOffset = 1),
+ selection = Selection.collapsed(cursorAfterEnter.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(EditorCommand.InsertText("x"))
+
+ val capturedCommand = commandSlot.captured
+ assert(capturedCommand is EditorCommand.InsertText) {
+ "Expected InsertText, got $capturedCommand"
+ }
+ val insertCommand = capturedCommand as EditorCommand.InsertText
+ val expectedOverride = precedingFormat.copy(bold = true)
+ assertEquals(
+ "overrideFormat 은 직전 Run 서식 base 위에 bold patch 를 overlay 한 전체 리터럴과 일치해야 한다",
+ expectedOverride,
+ insertCommand.overrideFormat
+ )
+ }
+
+ /**
+ * T-V15: ApplyTextFormat → InsertParagraphBreak → MoveCursor → pendingFormat null.
+ *
+ * Enter 생존이 sticky 화하지 않음을 봉인 (D2 경계) — 문맥 이탈 command(MoveCursor)의 해제
+ * 정책은 InsertParagraphBreak 제외와 무관하게 그대로 유지된다.
+ */
+ @Test
+ fun `T-V15 ApplyTextFormat → InsertParagraphBreak → MoveCursor — pendingFormat null (D2 경계)`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ val cursorAfterEnter = initialCursor.copy(charOffset = 0)
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.InsertParagraphBreak) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = cursorAfterEnter,
+ selection = Selection.collapsed(cursorAfterEnter),
+ outcome = ExecutionOutcome.Success
+ )
+ viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+
+ assertNotNull(
+ "Enter 는 pendingFormat 을 해제하지 않는다 (D2=B)",
+ viewModel.pendingFormat.value
+ )
+
+ val moveCommand = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+ )
+ every { editorEngine.execute(any(), any(), any(), moveCommand) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = cursorAfterEnter.copy(charOffset = 1),
+ selection = Selection.collapsed(cursorAfterEnter.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+ viewModel.dispatch(moveCommand)
+
+ assertNull(
+ "MoveCursor 는 문맥 이탈 — pendingFormat 해제 정책이 그대로 유지되어야 한다 (D2 경계)",
+ viewModel.pendingFormat.value
+ )
  }
 
  // ========================================

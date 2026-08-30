@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.model.FontSizePresets
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -52,6 +53,11 @@ data class TextFormat(
     }
 
     companion object {
+        /**
+         * 문서 기본 문자 서식 SSoT — 12pt (FontSizePresets.DEFAULT). bare TextFormat() 폴백 금지.
+         */
+        val DOCUMENT_DEFAULT: TextFormat = TextFormat(fontSize = FontSizePresets.toHalfPoints(FontSizePresets.DEFAULT))
+
         /**
          * 포인트 단위 폰트 크기로 TextFormat 생성
          *

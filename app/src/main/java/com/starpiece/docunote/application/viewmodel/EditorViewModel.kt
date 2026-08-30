@@ -308,7 +308,7 @@ class EditorViewModel(
  *   null 해제.
  * - **해제**: [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] /
  *   [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
- *   [EditorCommand.InsertParagraphBreak] / [EditorCommand.Undo] / [EditorCommand.Redo] /
+ *   [EditorCommand.Undo] / [EditorCommand.Redo] /
  *   [EditorCommand.AddOverlay] / [EditorCommand.RemoveOverlay] /
  *   [EditorCommand.ApplyParagraphFormat] / [EditorCommand.ApplyPageSettings] /
  *   [EditorCommand.InsertNewPageAfter] / [EditorCommand.SplitPageAtCursor] /
@@ -316,7 +316,10 @@ class EditorViewModel(
  *   [setDocument] 호출 시에도 null 해제.
  * - **보존**: [EditorCommand.RollbackToSnapshot] dispatch 시 pending 보존 (IME
  *   composing 흐름에서 RollbackToSnapshot + InsertText 순서로 dispatch 되므로
- *   pending 이 소비되어야 함).
+ *   pending 이 소비되어야 함). [EditorCommand.InsertParagraphBreak] dispatch 시에도
+ *   pending 은 보존된다 — 토글 의도는 Enter 를 넘어 새 문단의 첫 입력에 적용된다
+ *   (carrier base + patch overlay). 다른 해제 조건(MoveCursor 등)은 그대로 적용되므로
+ *   전역 sticky 는 아니다.
  *
  * # Undo 비대상
  *
@@ -633,8 +636,7 @@ class EditorViewModel(
  * # 처리 흐름 (4-phase pending format 통합)
  *
  * **Phase 1**: [shouldClearPendingFormat] 으로 본 [command] 가 [pendingFormat] 해제 대상인지
- * 사전 판정. [EditorCommand.InsertText] / [EditorCommand.ApplyTextFormat] /
- * [EditorCommand.RollbackToSnapshot] 은 각각 소비 / 갱신 / 보존 path 이므로 해제 대상 아님.
+ * 사전 판정. 해제 예외 목록은 [shouldClearPendingFormat] 참조.
  *
  * **Phase 2**: [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면
  * [consumePendingFormat] 으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat]
@@ -876,6 +878,9 @@ class EditorViewModel(
  * - [EditorCommand.RollbackToSnapshot]: **보존** — IME composing 흐름에서
  *   RollbackToSnapshot + InsertText 순서로 dispatch 되므로 pending 이 소비되어야 함
  *   (§2.5 IME composing 정합).
+ * - [EditorCommand.InsertParagraphBreak]: **보존** — 토글 의도는 Enter 를 넘어 새 문단의
+ *   첫 [EditorCommand.InsertText] 에 적용된다 (carrier base 위에 patch overlay). MoveCursor
+ *   등 다른 해제 조건은 그대로 적용되므로 전역 sticky 는 아니다.
  * - **나머지 모든 command**: [_pendingFormat] 이 non-null 이면 해제 대상.
  *
  * @param command dispatch 될 [EditorCommand].
@@ -886,6 +891,7 @@ class EditorViewModel(
  is EditorCommand.InsertText -> false
  is EditorCommand.ApplyTextFormat -> false
  is EditorCommand.RollbackToSnapshot -> false
+ EditorCommand.InsertParagraphBreak -> false
  else -> _pendingFormat.value != null
  }
 
@@ -895,12 +901,12 @@ class EditorViewModel(
  *
  * # 알고리즘
  *
- * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 default [TextFormat] 반환).
+ * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 [TextFormat.DOCUMENT_DEFAULT] 반환).
  * 2. [_pendingFormat] 을 null 해제 (1회 소비 보장).
  * 3. cursor 위치의 Run.format 을 base format 으로 결정:
  *    - [com.starpiece.docunote.domain.document.findParagraph] 로 paragraph 검색.
  *    - [com.starpiece.docunote.domain.document.findRunAtOffset] 로 charOffset 위치의 Run 검색.
- *    - paragraph 또는 Run 이 없으면 default [TextFormat].
+ *    - paragraph 또는 Run 이 없으면 [TextFormat.DOCUMENT_DEFAULT].
  * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
  *
  * # DRY
@@ -909,19 +915,19 @@ class EditorViewModel(
  * [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application Layer 에서
  * 로직 중복을 제거합니다.
  *
- * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 default [TextFormat].
+ * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 [TextFormat.DOCUMENT_DEFAULT].
  */
  private fun consumePendingFormat(): TextFormat {
- val patch = _pendingFormat.value ?: return TextFormat()
+ val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT
  _pendingFormat.value = null
 
  val document = _document.value
  val cursor = _cursor.value
  val paragraph = document.findParagraph(cursor.paragraphId)
  val baseFormat = if (paragraph != null) {
- paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat()
+ paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat.DOCUMENT_DEFAULT
  } else {
- TextFormat()
+ TextFormat.DOCUMENT_DEFAULT
  }
 
  return patch.applyTo(baseFormat)
