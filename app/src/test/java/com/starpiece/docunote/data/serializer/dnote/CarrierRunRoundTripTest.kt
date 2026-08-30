@@ -34,7 +34,7 @@ import java.io.ByteArrayOutputStream
  * 로직이 아직 없는 pre-fix 상태에서는 RED), G17 은 손으로 구성한 carrier 형상(비어있지 않은
  * 문단 선두의 zero-length Run)이 이미 직렬화 가능함을 확인한다(기존 모델 능력 — GREEN 예상).
  *
- * @see EditorEngineImplFormatInheritanceTest
+ * @see com.starpiece.docunote.domain.editor.EditorEngineImplFormatInheritanceTest
  */
 class CarrierRunRoundTripTest {
 

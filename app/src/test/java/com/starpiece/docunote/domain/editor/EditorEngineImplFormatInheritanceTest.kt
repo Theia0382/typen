@@ -36,13 +36,15 @@ import org.junit.Test
  * `EditorEngine` 이 생성하거나 비우는 문단(Enter split / 내부 개행 split / 새 페이지 삽입 /
  * 마지막 글자 삭제 / EphemeralPage 삭제 flow 접합)이 문자 서식 carrier(zero-length Run)를
  * 유지하고, 그 문자 서식이 승계 기준 `Paragraph.findRunAtOffset` 경계 정책과 일치하는지를
- * 독립 리터럴 기대값으로 단정한다. 삽입 시 이질 carrier 를 정리하는 규칙(§2.2-4)과 범위
- * `ApplyTextFormat` 이 선두 carrier 를 범위 안으로 포함하는 규칙(R11)도 함께 봉인한다.
+ * 독립 리터럴 기대값으로 단정한다. 삽입 시 이질 carrier 를 정리하는 규칙(editor Spec §20.4,
+ * ADR-0041)과 범위 `ApplyTextFormat` 이 선두 carrier 를 범위 안으로 포함하는 규칙(editor Spec
+ * §20.4, ADR-0041)도 함께 봉인한다.
  *
  * 오라클은 전부 독립 리터럴이며, 산출값을 산출 코드와 같은 산식으로 재유도하지 않는다.
  *
  * @see com.starpiece.docunote.domain.document.findRunAtOffset
  * @see com.starpiece.docunote.data.serializer.dnote.CarrierRunRoundTripTest
+ * @see <a href="/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
  */
 class EditorEngineImplFormatInheritanceTest {
 
@@ -190,7 +192,9 @@ class EditorEngineImplFormatInheritanceTest {
 
     @Test
     fun `G4 - charOffset 0 Enter 는 leftPart 에 우측 첫 Run 서식의 carrier 를 시드한다`() {
-        val builder = EditorEngineFixtures.multiRunParagraphForSplit(listOf("Hello" to CUSTOM_A))
+        val builder = EditorEngineFixtures.multiRunParagraphForSplit(
+            listOf("AB" to BOLD_48, "CD" to PLAIN_FMT)
+        )
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
@@ -209,9 +213,16 @@ class EditorEngineImplFormatInheritanceTest {
         val rightPart = paragraphs[1]
         assertEquals(1, leftPart.runs.size)
         assertEquals("", leftPart.runs.single().text)
-        assertEquals(CUSTOM_A, leftPart.runs.single().format)
-        assertEquals("Hello", rightPart.runs.joinToString("") { it.text })
-        assertEquals(CUSTOM_A, rightPart.runs.single().format)
+        assertEquals(
+            "leftPart carrier 는 우측 첫 Run(BOLD_48) 서식을 승계해야 한다 — 마지막 Run(PLAIN_FMT) 이 아니다",
+            BOLD_48,
+            leftPart.runs.single().format
+        )
+        assertEquals(2, rightPart.runs.size)
+        assertEquals("AB", rightPart.runs[0].text)
+        assertEquals(BOLD_48, rightPart.runs[0].format)
+        assertEquals("CD", rightPart.runs[1].text)
+        assertEquals(PLAIN_FMT, rightPart.runs[1].format)
     }
 
     @Test
@@ -668,6 +679,16 @@ class EditorEngineImplFormatInheritanceTest {
             originalDocument,
             afterUndo.document
         )
+        val restoredOwner = afterUndo.document.findOwningPermanentPage(builder.paragraphIds[0])!!
+        val restoredParagraphs = restoredOwner.first.flow.paragraphs
+        assertEquals(
+            "restored paragraphs count must revert from the post-Enter 2 back to the pre-Enter 1",
+            1,
+            restoredParagraphs.size
+        )
+        val restoredParagraph = restoredParagraphs.single()
+        assertEquals("Hello", restoredParagraph.runs.single().text)
+        assertEquals(CUSTOM_A, restoredParagraph.runs.single().format)
         assertEquals(cursor, afterUndo.cursor)
         assertEquals(selection, afterUndo.selection)
     }
@@ -815,7 +836,7 @@ class EditorEngineImplFormatInheritanceTest {
     }
 
     // =================================================================================
-    // G21~G23 — 삽입 시 이질 carrier 정리 규칙 (§2.2-4)
+    // G21~G23 — 삽입 시 이질 carrier 정리 규칙 (editor Spec §20.4, ADR-0041)
     // =================================================================================
 
     @Test
@@ -888,7 +909,7 @@ class EditorEngineImplFormatInheritanceTest {
     }
 
     // =================================================================================
-    // G24 — 범위 ApplyTextFormat 과 선두 carrier (R11)
+    // G24 — 범위 ApplyTextFormat 과 선두 carrier (editor Spec §20.4, ADR-0041)
     // =================================================================================
 
     @Test
@@ -912,10 +933,157 @@ class EditorEngineImplFormatInheritanceTest {
         val paragraph = owner.first.flow.paragraphs.single()
         assertEquals(1, paragraph.runs.size)
         assertEquals("abc", paragraph.runs.single().text)
-        assertTrue("carrier 위치의 patch 결과가 bold 여야 한다", paragraph.runs.single().format.bold)
-        assertTrue(
+        val expectedPatched = TextFormat(fontSize = 60, bold = true)
+        assertEquals(
+            "carrier 위치의 patch 결과는 원본(PLAIN_FMT) 에 bold 만 얹은 전 필드 리터럴이어야 한다",
+            expectedPatched,
+            paragraph.runs.single().format
+        )
+        assertEquals(
             "findRunAtOffset(0) must resolve to the patched format",
-            paragraph.findRunAtOffset(0)!!.format.bold
+            expectedPatched,
+            paragraph.findRunAtOffset(0)!!.format
+        )
+    }
+
+    @Test
+    fun `G24b - 다중 문단 선택 중간의 carrier 전용 빈 문단도 patch 대상에 포함된다`() {
+        val paragraphAId = ParagraphId.generate()
+        val paragraphMidId = ParagraphId.generate()
+        val paragraphCId = ParagraphId.generate()
+
+        val paragraphA = Paragraph(
+            id = paragraphAId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(RunId.generate(), "AB", FMT_X))
+        )
+        val paragraphMid = Paragraph(
+            id = paragraphMidId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(RunId.generate(), "", FMT_Y))
+        )
+        val paragraphC = Paragraph(
+            id = paragraphCId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(RunId.generate(), "CD", FMT_X))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(paragraphA, paragraphMid, paragraphC)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val startCursor = Cursor(paragraphId = paragraphAId, charOffset = 0)
+        val endCursor = Cursor(paragraphId = paragraphCId, charOffset = 2)
+        val selection = Selection(anchor = startCursor, focus = endCursor)
+
+        val result = engine.execute(
+            document = document,
+            cursor = startCursor,
+            selection = selection,
+            command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val owner = result.document.findOwningPermanentPage(paragraphMidId)!!
+        val midParagraph = owner.first.flow.paragraphs.single { it.id == paragraphMidId }
+        assertEquals(1, midParagraph.runs.size)
+        assertEquals("", midParagraph.runs.single().text)
+        assertEquals(
+            "다중 문단 선택 안 carrier 전용 빈 문단도 원본(FMT_Y) 에 bold 를 얹은 전 필드 리터럴로 patch 되어야 한다",
+            TextFormat(fontFamily = FontFamily.MONOSPACE, fontSize = 50, strikethrough = true, bold = true),
+            midParagraph.runs.single().format
+        )
+    }
+
+    @Test
+    fun `G24c - carrier 전용 빈 문단에서 collapsed ApplyTextFormat 은 carrier 를 갱신하지 않는다`() {
+        val builder = EditorEngineFixtures.multiRunParagraphForSplit(listOf("" to PLAIN_FMT))
+        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val selection = Selection.collapsed(cursor)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
+        )
+
+        assertTrue(
+            "collapsed selection 의 ApplyTextFormat 은 NoOp 이어야 한다 — carrier 는 pendingFormat 경로로만 갱신된다",
+            result.outcome is ExecutionOutcome.NoOp
+        )
+        val owner = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!
+        val paragraph = owner.first.flow.paragraphs.single()
+        assertEquals(1, paragraph.runs.size)
+        assertEquals("", paragraph.runs.single().text)
+        assertEquals(
+            "collapsed ApplyTextFormat 이후에도 carrier 서식은 원본 리터럴 그대로여야 한다",
+            PLAIN_FMT,
+            paragraph.runs.single().format
+        )
+    }
+
+    // =================================================================================
+    // G12b — InsertNewPageAfter 는 anchor 가 아니라 cursor 문단의 F 를 승계한다
+    // =================================================================================
+
+    @Test
+    fun `G12b - InsertNewPageAfter 는 anchor 페이지와 무관하게 cursor 문단의 F 를 carrier 로 시드한다`() {
+        val anchorParagraphId = ParagraphId.generate()
+        val cursorParagraphId = ParagraphId.generate()
+        val anchorPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(
+                        id = anchorParagraphId,
+                        format = ParagraphFormat(),
+                        runs = listOf(Run(RunId.generate(), "Hi", CUSTOM_A))
+                    )
+                )
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val cursorPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(
+                        id = cursorParagraphId,
+                        format = ParagraphFormat(),
+                        runs = listOf(Run(RunId.generate(), "Yo", CUSTOM_B))
+                    )
+                )
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(anchorPage, cursorPage), metadata = null)
+        val cursor = Cursor(paragraphId = cursorParagraphId, charOffset = 2)
+        val selection = Selection.collapsed(cursor)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.InsertNewPageAfter(anchorPageId = anchorPage.id)
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val newPermanentPage = result.document.pages[1] as PermanentPage
+        val newParagraph = newPermanentPage.flow.paragraphs.single()
+        assertEquals(1, newParagraph.runs.size)
+        assertEquals("", newParagraph.runs.single().text)
+        assertEquals(
+            "새 페이지 carrier 는 anchor 문단(CUSTOM_A) 이 아니라 cursor 문단(CUSTOM_B) 의 서식을 승계해야 한다",
+            CUSTOM_B,
+            newParagraph.runs.single().format
         )
     }
 }

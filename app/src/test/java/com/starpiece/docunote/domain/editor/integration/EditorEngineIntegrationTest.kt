@@ -762,6 +762,9 @@ class EditorEngineIntegrationTest {
             newFirstParagraph.runs.size
         )
         assertEquals("", newFirstParagraph.runs.single().text)
+        // 이 오라클은 폴백(TextFormat.DOCUMENT_DEFAULT) 구분만 담당한다 — 승계 원천이
+        // anchor 가 아니라 cursor 문단임을 판별하는 오라클 강도는
+        // EditorEngineImplFormatInheritanceTest 의 G12(CUSTOM_A/CUSTOM_B) 가 소유한다.
         assertEquals(
             "New paragraph's carrier format must equal the cursor paragraph's F literal",
             TextFormat(),

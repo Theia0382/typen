@@ -28,6 +28,8 @@ import org.junit.Test
  * | 다중 Run, offset=두 번째 Run 내부 | 7 | Run2 |
  * | 다중 Run, offset=마지막 Run 끝 | 12 | 마지막 Run |
  * | offset > paragraphLength | 100 | 마지막 Run (안전 fallback) |
+ * | 단독 zero-length Run, offset=0 | 0 | carrier |
+ * | 선두 zero-length Run, offset=0 | 0 | carrier |
  *
  * @see ParagraphLookups.kt
  */
@@ -248,6 +250,27 @@ class ParagraphLookupsTest {
     // format 보존 검증
     // =================================================================================
 
+    @Test
+    fun `findRunAtOffset 은 Run 의 format 을 보존하여 반환`() {
+        val boldFormat = TextFormat(bold = true)
+        val italicFormat = TextFormat(italic = true)
+
+        val paragraph = createParagraphWithFormat(
+            "Hello" to boldFormat,
+            "World" to italicFormat
+        )
+
+        // offset 2 → Run1 (bold)
+        val run1 = paragraph.findRunAtOffset(2)
+        assertNotNull(run1)
+        assertEquals(boldFormat, run1!!.format)
+
+        // offset 7 → Run2 (italic)
+        val run2 = paragraph.findRunAtOffset(7)
+        assertNotNull(run2)
+        assertEquals(italicFormat, run2!!.format)
+    }
+
     // =================================================================================
     // G25 — zero-length Run (carrier) 형상에서 findRunAtOffset(0) 이 carrier 를 반환 (AC1(v) 보조)
     // =================================================================================
@@ -275,26 +298,5 @@ class ParagraphLookupsTest {
         assertNotNull(result)
         assertEquals("", result!!.text)
         assertEquals(carrierFormat, result.format)
-    }
-
-    @Test
-    fun `findRunAtOffset 은 Run 의 format 을 보존하여 반환`() {
-        val boldFormat = TextFormat(bold = true)
-        val italicFormat = TextFormat(italic = true)
-
-        val paragraph = createParagraphWithFormat(
-            "Hello" to boldFormat,
-            "World" to italicFormat
-        )
-
-        // offset 2 → Run1 (bold)
-        val run1 = paragraph.findRunAtOffset(2)
-        assertNotNull(run1)
-        assertEquals(boldFormat, run1!!.format)
-
-        // offset 7 → Run2 (italic)
-        val run2 = paragraph.findRunAtOffset(7)
-        assertNotNull(run2)
-        assertEquals(italicFormat, run2!!.format)
     }
 }
