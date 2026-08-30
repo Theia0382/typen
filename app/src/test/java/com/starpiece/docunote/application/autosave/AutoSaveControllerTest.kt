@@ -3,6 +3,8 @@ package com.starpiece.docunote.application.autosave
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
@@ -29,7 +31,8 @@ import org.junit.Test
 
 /**
  * [AutoSaveController] 단위 테스트 — T5(저장 실패 주입) / F1(실패 처리 순서) / T6(배선·무음화) /
- * T7(취소 rethrow) / D-1(취소 시 상태 복원) / C-2(noOp 계약) / T8(가상시간 루프 거동).
+ * T7(취소 rethrow) / D-1(취소 시 상태 복원) / C-2(noOp 계약) / T8(가상시간 루프 거동) /
+ * T-AC1(복구 스냅샷 기록·TARGET_ABSENT latch, D1/D9).
  *
  * 모든 시간 판정은 [runTest] 의 가상시간(`kotlinx-coroutines-test`)으로 결정론 검증한다 —
  * 벽시계를 참조하지 않는다.
@@ -46,6 +49,7 @@ class AutoSaveControllerTest {
     private var currentDocumentValue: Document = Document.createEmpty()
     private lateinit var libraryRepository: LibraryRepository
     private lateinit var saveFailureStore: FakeSaveFailureStore
+    private lateinit var recoverySnapshotStore: FakeRecoverySnapshotStore
     private lateinit var controller: AutoSaveController
 
     @Before
@@ -53,12 +57,14 @@ class AutoSaveControllerTest {
         documentVersion = MutableStateFlow(0L)
         libraryRepository = mockk(relaxed = true)
         saveFailureStore = FakeSaveFailureStore()
+        recoverySnapshotStore = FakeRecoverySnapshotStore()
         controller = AutoSaveController(
             itemId = itemId,
             documentVersion = documentVersion,
             currentDocument = { currentDocumentValue },
             libraryRepository = libraryRepository,
             saveFailureStore = saveFailureStore,
+            recoverySnapshotStore = recoverySnapshotStore,
             logger = NoOpLogger,
         )
     }
@@ -91,6 +97,7 @@ class AutoSaveControllerTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
         assertEquals(1, saveFailureStore.recordCalls.size)
+        assertEquals(1, recoverySnapshotStore.recordCalls.size)
 
         // version 무증가 상태에서 60초 가상시간 경과 — lastFailedVersion 재진입 경계가
         // 루프의 재진입 자체를 막으므로 saveDocument/record 추가 호출이 없어야 한다.
@@ -99,6 +106,11 @@ class AutoSaveControllerTest {
 
         coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
         assertEquals(1, saveFailureStore.recordCalls.size)
+        assertEquals(
+            "T-AC1-3 — 지속 실패 중에도 스냅샷 write 는 마커와 동일 상한을 공유한다 (R5)",
+            1,
+            recoverySnapshotStore.recordCalls.size,
+        )
         loopJob.cancelAndJoin()
     }
 
@@ -117,6 +129,7 @@ class AutoSaveControllerTest {
         coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }
         assertEquals(SavingState.Idle, controller.savingState.value)
         assertEquals(listOf(itemId), saveFailureStore.clearCalls)
+        assertEquals("성공 소거는 마커와 나란히 복구 스냅샷도 해소한다 (P9(i))", listOf(itemId), recoverySnapshotStore.clearCalls)
         loopJob.cancelAndJoin()
     }
 
@@ -303,7 +316,7 @@ class AutoSaveControllerTest {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
         controller.flushNow()
-        assertEquals(SavingState.Error("disk full"), controller.savingState.value)
+        assertEquals(SavingState.Error("disk full", snapshotPreserved = true), controller.savingState.value)
 
         coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 2L
@@ -313,7 +326,7 @@ class AutoSaveControllerTest {
         assertTrue(job.isCancelled)
         assertEquals(
             "취소는 직전 실패 표면화를 지우지 않는다",
-            SavingState.Error("disk full"),
+            SavingState.Error("disk full", snapshotPreserved = true),
             controller.savingState.value,
         )
     }
@@ -513,6 +526,140 @@ class AutoSaveControllerTest {
         coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
         loopJob.cancelAndJoin()
     }
+
+    // ========================================
+    // T-AC1 — 복구 스냅샷 기록 (D1/D9, §2.5)
+    // ========================================
+
+    /**
+     * T-AC1-1(전반부): 저장 실패 시 [RecoverySnapshotStore.record] 가 호출되고, 기록이
+     * 성공하면 [SavingState.Error.snapshotPreserved] 가 `true` 로 3치 확정 재전이한다.
+     */
+    @Test
+    fun tac1_1_failedSave_recordsSnapshot_transitionsToError_withSnapshotPreservedTrue() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        documentVersion.value = 1L
+
+        controller.flushNow()
+
+        assertEquals(1, recoverySnapshotStore.recordCalls.size)
+        assertEquals(itemId, recoverySnapshotStore.recordCalls[0].itemId)
+        assertEquals(
+            SavingState.Error("disk full", snapshotPreserved = true),
+            controller.savingState.value,
+        )
+    }
+
+    /**
+     * T-AC1-1(후반부): 스냅샷 기록 자체가 실패하면 `snapshotPreserved = false` 로 정직하게
+     * 표출된다(R8/R11 — 흡수하되 무음이 아니다).
+     */
+    @Test
+    fun tac1_1_snapshotRecordFailure_transitionsToError_withSnapshotPreservedFalse() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        recoverySnapshotStore.recordThrows = java.io.IOException("snapshot write failed")
+        documentVersion.value = 1L
+
+        controller.flushNow()
+
+        assertEquals(1, recoverySnapshotStore.recordCalls.size)
+        assertEquals(
+            SavingState.Error("disk full", snapshotPreserved = false),
+            controller.savingState.value,
+        )
+    }
+
+    /**
+     * T-AC1-2: 같은 version 의 재실패([flushNow] 재시도)는 스냅샷을 재직렬화하지 않는다
+     * ([recordedSnapshotVersion] memo — C-1 예산). 새 version 의 실패는 다시 기록한다.
+     */
+    @Test
+    fun tac1_2_sameVersionRetry_doesNotReserializeSnapshot_newVersionRerecords() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        documentVersion.value = 1L
+
+        controller.flushNow()
+        controller.flushNow() // 같은 version 의 마지막 기회 재시도(flushNow 는 lastFailedVersion 우회)
+        assertEquals("같은 version 재실패는 스냅샷을 재기록하지 않는다", 1, recoverySnapshotStore.recordCalls.size)
+
+        documentVersion.value = 2L
+        controller.flushNow()
+        assertEquals("새 version 의 실패는 다시 기록한다", 2, recoverySnapshotStore.recordCalls.size)
+    }
+
+    /**
+     * T-AC1-5 (D9=A): `TARGET_ABSENT` 는 [savedVersion] 을 전진시키지 않고
+     * `Error(snapshotPreserved = null)` 로 전이하며, 마커·스냅샷 어느 쪽도 기록하지 않는다.
+     * [targetAbsent] latch 오라클 — 이후 [documentVersion] 을 전진시켜도(후속 편집 시뮬레이션)
+     * [LibraryRepository.saveDocument] 추가 호출이 없다(R15).
+     */
+    @Test
+    fun tac1_5_targetAbsent_noAdvance_noMarkerOrSnapshotRecord_latchStopsFurtherSaveAttempts() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
+        documentVersion.value = 1L
+
+        controller.flushNow()
+
+        assertEquals(
+            SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null),
+            controller.savingState.value,
+        )
+        assertEquals("TARGET_ABSENT 는 마커를 기록하지 않는다", 0, saveFailureStore.recordCalls.size)
+        assertEquals("TARGET_ABSENT 는 스냅샷을 기록하지 않는다", 0, recoverySnapshotStore.recordCalls.size)
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+
+        // latch — 후속 편집(documentVersion 전진)에도 saveDocument 추가 호출이 없어야 한다
+        // (latch 가 세워진 뒤에는 saveOnce 가 saveDocument 호출 자체를 생략한다).
+        documentVersion.value = 2L
+        controller.flushNow()
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+    }
+
+    /**
+     * T-AC1-6 (I-3): [RecoverySnapshotStore] 가 기록·소거 어느 쪽에서 던져도 `saveOnce` 는
+     * 전파하지 않고, 저장 성패 판정(Error/Idle)은 흡수와 무관하게 그대로 성립한다.
+     */
+    @Test
+    fun tac1_6_recoverySnapshotStoreExceptions_areAbsorbed_doNotFlipSaveOutcome() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        recoverySnapshotStore.recordThrows = RuntimeException("snapshot io failure")
+        documentVersion.value = 1L
+        controller.flushNow() // 예외가 여기서 전파되면 테스트가 실패한다.
+        assertTrue(controller.savingState.value is SavingState.Error)
+
+        recoverySnapshotStore.recordThrows = null
+        recoverySnapshotStore.clearThrows = true
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        documentVersion.value = 2L
+        controller.flushNow() // clear 실패도 전파되면 안 된다.
+        assertEquals(
+            "소거 실패가 성공 확정을 뒤집으면 안 된다",
+            SavingState.Idle,
+            controller.savingState.value,
+        )
+    }
+
+    /**
+     * T-AC1-8 (R14): 스냅샷 기록이 [CancellationException] 을 던져도(협조적 취소 관례상
+     * rethrow) 그 전에 이미 확정된 1단 전이([SavingState.Error]`(reason, null)`)가 유지된다 —
+     * 관측 즉시성이 취소로 지워지지 않는다.
+     */
+    @Test
+    fun tac1_8_snapshotRecordCancellation_doesNotSuppressErrorSurfacing() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        recoverySnapshotStore.recordThrows = CancellationException("cancelled")
+        documentVersion.value = 1L
+
+        val job = launch { controller.flushNow() }
+        job.join()
+
+        assertTrue("기록 취소가 rethrow 되어 job 이 취소 상태로 완료돼야 한다", job.isCancelled)
+        assertEquals(
+            "1단 전이가 스냅샷 기록보다 먼저 확정되므로 기록 중 취소돼도 Error 표면화가 유지된다",
+            SavingState.Error("disk full", snapshotPreserved = null),
+            controller.savingState.value,
+        )
+    }
 }
 
 /**
@@ -552,4 +699,43 @@ private class FakeSaveFailureStore : SaveFailureStore {
     }
 
     override suspend fun get(itemId: String): SaveFailureRecord? = records[itemId]
+}
+
+/**
+ * [RecoverySnapshotStore] 의 호출 기록 fake — T-AC1 계열의 관측 지점.
+ *
+ * [recordThrows] / [clearThrows] 로 포트 자체의 I/O 실패(또는 협조적 취소)를 주입한다 —
+ * [FakeSaveFailureStore] 와 동형의 개별 흡수 대역이다. `findProposable` / `readDocument` /
+ * `purgeOrphans` 는 [AutoSaveController] 의 소비 표면 밖(record/clear 만 쓴다)이라 무의미
+ * 반환으로 둔다.
+ *
+ * [recordCalls] 는 **시도** 를 센다(던진 호출 포함) — 성공 여부와 무관하게 "기록을 시도했는가"
+ * 자체가 memo(recordedSnapshotVersion)·no-storm 오라클의 관측 대상이다.
+ */
+private class FakeRecoverySnapshotStore : RecoverySnapshotStore {
+    data class RecordCall(val itemId: String, val document: Document, val failedAt: Long, val reason: String)
+
+    val recordCalls = mutableListOf<RecordCall>()
+    val clearCalls = mutableListOf<String>()
+
+    /** 설정되면 [record] 가 이 [Throwable] 을 던진다(호출 기록 후). */
+    var recordThrows: Throwable? = null
+
+    /** `true` 면 [clear] 가 항상 던진다. */
+    var clearThrows: Boolean = false
+
+    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String) {
+        recordCalls += RecordCall(itemId, document, failedAt, reason)
+        recordThrows?.let { throw it }
+    }
+
+    override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
+    override suspend fun readDocument(itemId: String): Document? = null
+
+    override suspend fun clear(itemId: String) {
+        clearCalls += itemId
+        if (clearThrows) throw java.io.IOException("recovery snapshot clear failed")
+    }
+
+    override suspend fun purgeOrphans(liveItemIds: Set<String>) {}
 }

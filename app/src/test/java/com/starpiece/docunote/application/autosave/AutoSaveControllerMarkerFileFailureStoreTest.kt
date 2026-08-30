@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -99,6 +100,9 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
             currentDocument = { Document.createEmpty() },
             libraryRepository = libraryRepository,
             saveFailureStore = saveFailureStore,
+            // 본 클래스의 관측 대상은 실 마커 파일 I/O 뿐이다 — 복구 스냅샷 기록 경로는
+            // SidecarRecoverySnapshotStoreTest / AutoSaveControllerTest(T-AC1) 가 담당한다.
+            recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
         )
     }
@@ -204,9 +208,10 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         // (i) 예외가 호출자로 전파되지 않는다 — 이 줄에서 throw 되면 테스트가 실패한다.
         controller.flushNow()
 
-        // (ii) 기록은 잃었지만 세션 내 표면화는 성립한다.
+        // (ii) 기록은 잃었지만 세션 내 표면화는 성립한다. 복구 스냅샷은 NoOp 이라 기록이
+        // 트리비얼하게 성공해 snapshotPreserved=true 로 확정된다.
         assertThat(markerFile().exists()).isFalse()
-        assertThat(controller.savingState.value).isEqualTo(SavingState.Error("disk full"))
+        assertThat(controller.savingState.value).isEqualTo(SavingState.Error("disk full", snapshotPreserved = true))
 
         // (iii) 후속 mutation 이 정상 진행된다 (컨트롤러가 죽지 않았다).
         coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED

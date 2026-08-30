@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import io.mockk.every
@@ -80,6 +81,7 @@ class AutoSaveEffectLifecycleFlushTest : BaseTest() {
         currentDocument = { Document.createEmpty() },
         libraryRepository = repository,
         saveFailureStore = NoOpSaveFailureStore,
+        recoverySnapshotStore = NoOpRecoverySnapshotStore,
         logger = NoOpLogger,
     )
 

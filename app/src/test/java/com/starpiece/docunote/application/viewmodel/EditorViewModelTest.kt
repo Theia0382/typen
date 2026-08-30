@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -497,6 +498,7 @@ class EditorViewModelTest {
  itemId = "item-with-autosave",
  libraryRepository = libraryRepository,
  saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
  )
@@ -624,6 +626,7 @@ class EditorViewModelTest {
  itemId = "item-with-autosave",
  libraryRepository = libraryRepository,
  saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
  )

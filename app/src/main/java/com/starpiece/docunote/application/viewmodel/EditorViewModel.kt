@@ -262,6 +262,7 @@ class EditorViewModel(
  currentDocument = { _document.value },
  libraryRepository = deps.libraryRepository,
  saveFailureStore = deps.saveFailureStore,
+ recoverySnapshotStore = deps.recoverySnapshotStore,
  logger = deps.logger,
  )
  } ?: AutoSaveController.noOp()

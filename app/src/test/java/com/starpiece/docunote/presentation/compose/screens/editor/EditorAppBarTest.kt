@@ -411,7 +411,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족"),
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},

@@ -5,7 +5,9 @@ import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
@@ -89,13 +91,16 @@ import java.io.OutputStream
  * `clearFailureRecord` 가 각각 흡수한다. 특히 `clear` 는 저장이 **성공한 뒤**의 정리 단계이므로
  * 그 실패가 저장 실패로 오인되어서는 안 된다 — 성공 확정([savedVersion] 갱신 +
  * [SavingState.Idle] 전이) 이후의 독립 블록에 두어, `clear` 실패가 [SavingState.Error] 전이나
- * 실패 마커 기록을 유발하지 못하게 한다.
+ * 실패 마커 기록을 유발하지 못하게 한다. [RecoverySnapshotStore.record] / `.clear` 도
+ * 각각 `recordSnapshot` / `clearRecoverySnapshot` 이 동형으로 개별 흡수한다 — 마커와
+ * 스냅샷은 서로 독립 기록이라 한쪽만 성공하는 상태가 정상 계약이다(I-3).
  *
  * @property itemId 저장 대상 [LibraryItem.id]
  * @property documentVersion Document 인스턴스 변경 counter (읽기 전용 구독)
  * @property currentDocument 저장 시점의 최신 [Document] 스냅샷을 얻는 콜백
  * @property libraryRepository 본문 영속화 대상
  * @property saveFailureStore 저장 실패 사실의 영속 기록 포트
+ * @property recoverySnapshotStore 저장 실패 시점 편집 스냅샷의 격리 보존 포트
  * @property logger 비취소 저장 실패의 진단 로그 대상
  */
 class AutoSaveController(
@@ -104,6 +109,7 @@ class AutoSaveController(
     private val currentDocument: () -> Document,
     private val libraryRepository: LibraryRepository,
     private val saveFailureStore: SaveFailureStore,
+    private val recoverySnapshotStore: RecoverySnapshotStore,
     private val logger: Logger,
 ) {
     companion object {
@@ -135,6 +141,7 @@ class AutoSaveController(
             currentDocument = { Document.createEmpty() },
             libraryRepository = UnreachableLibraryRepository,
             saveFailureStore = NoOpSaveFailureStore,
+            recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
         )
     }
@@ -153,6 +160,27 @@ class AutoSaveController(
      * 과 형태를 맞춘다 — 두 축이 나란히 읽히는 편이 혼동을 줄인다.
      */
     private val recordedFailureVersion = MutableStateFlow(-1L)
+
+    /**
+     * 복구 스냅샷 기록 memo — [RecoverySnapshotStore.record] 가 **성공한** version.
+     *
+     * [recordedFailureVersion] 과 동형의 두 번째 memo 축이다(P6). [flushNow] 는
+     * [lastFailedVersion] 재진입 경계를 우회하므로, 이 memo 가 없으면 dispose 마다 전체
+     * 문서(media 포함 완전 .dnote 사본)가 재직렬화된다 — 실패 version 당 스냅샷 직렬화를
+     * 최대 1회로 제한하는 것이 C-1 ANR 예산의 핵심 완충이다.
+     */
+    private val recordedSnapshotVersion = MutableStateFlow(-1L)
+
+    /**
+     * 대상 항목 부재([SaveDocumentOutcome.TARGET_ABSENT]) latch — 한 번 세워지면 세션
+     * 종료까지 해제되지 않는다.
+     *
+     * [lastFailedVersion] 만으로는 재시도가 종결되지 않는다 — 그 경계가 막는 것은 "동일
+     * version 의 재시도" 뿐이라, 사용자가 계속 편집하면 [documentVersion] 이 전진해 dirty
+     * 조건이 다시 참이 되고 삭제된 항목은 영구 부재이므로 debounce 주기마다 저장 시도가
+     * 무한 반복된다. 이 latch 가 `saveOnce` 진입 자체를 조기 종결시켜 그 반복을 끊는다.
+     */
+    private var targetAbsent = false
 
     private val saveMutex = Mutex()
 
@@ -226,57 +254,108 @@ class AutoSaveController(
     /**
      * 스냅샷 캡처 → 직렬화 저장 → 상태 갱신을 [saveMutex] 안에서 수행한다.
      *
+     * 진입 즉시 [targetAbsent] latch 를 확인한다 — 세워져 있으면 [libraryRepository] 호출
+     * 자체를 생략하고 즉시 반환한다(R15, 삭제된 항목에 대한 무한 재시도 차단).
+     *
      * 캡처는 `version` 을 먼저, `document` 를 그다음에 읽는다 — document 가 version 보다
      * 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문이다. dirty 가 아니면
      * ([documentVersion] <= [savedVersion]) no-op 로 즉시 반환한다.
      *
      * 저장 성공의 확정 지점은 [LibraryRepository.saveDocument] 의 정상 복귀 **+ `SAVED`
-     * 반환** 하나뿐이다 — 그 뒤의 마커 정리([clearFailureRecord])는 성공 확정 **밖**의
-     * 독립 블록이라 실패해도 성공 판정을 뒤집지 않는다 (KDoc "# 예외 정책").
+     * 반환** 하나뿐이다 — 그 뒤의 정리(마커 [clearFailureRecord] / 복구 스냅샷
+     * [clearRecoverySnapshot])는 성공 확정 **밖**의 독립 블록이라 실패해도 성공 판정을
+     * 뒤집지 않는다 (KDoc "# 예외 정책"). `SAVED` 이외의 정상 복귀(`TARGET_ABSENT`)는
+     * [handleSaveFailure] 로 넘겨 실패 전이의 단일 진입을 유지한다 (D9=A, §2.4).
      */
     private suspend fun saveOnce() {
         saveMutex.withLock {
+            if (targetAbsent) return@withLock
             val version = documentVersion.value
             if (version <= savedVersion.value) return@withLock
             val document = currentDocument()
 
             val stateBeforeSave = _savingState.value
             _savingState.value = SavingState.Saving
-            val saved = try {
+            val outcome = try {
                 libraryRepository.saveDocument(itemId, document)
-                true
             } catch (e: CancellationException) {
                 // 취소된 시도는 "저장하지 않았다" — Saving 고착을 남기지 않고 직전 상태로 복원.
                 _savingState.value = stateBeforeSave
                 throw e
             } catch (e: Throwable) {
-                handleSaveFailure(version, e)
-                false
+                handleSaveFailure(version, document, SaveFailureCause.Thrown(e))
+                null
             }
-            if (!saved) return@withLock
 
-            savedVersion.update { maxOf(it, version) }
-            _savingState.value = SavingState.Idle
-            clearFailureRecord()
+            when (outcome) {
+                SaveDocumentOutcome.SAVED -> {
+                    savedVersion.update { maxOf(it, version) }
+                    _savingState.value = SavingState.Idle
+                    clearFailureRecord()
+                    clearRecoverySnapshot()
+                }
+                SaveDocumentOutcome.TARGET_ABSENT ->
+                    handleSaveFailure(version, document, SaveFailureCause.TargetAbsent)
+                null -> Unit // 이미 위 catch 분기에서 handleSaveFailure 로 처리됨
+            }
         }
     }
 
     /**
-     * 저장 실패의 상태 전이 + 재진입 경계 + 마커 기록을 수행한다 (전부 비전파).
+     * 저장 실패의 상태 전이 + 재진입 경계 + 마커/스냅샷 기록을 수행한다 (전부 비전파).
+     *
+     * # 2단 전이 — 관측 즉시성 보존
+     *
+     * 실패를 인지한 즉시 `Error(reason, snapshotPreserved = null)` 로 전이한다(3단계) —
+     * 스냅샷 기록(미디어 포함 완전 .dnote 사본 직렬화 + fsync)이 취소되거나 지연되더라도
+     * [savingState] 표면화가 [SavingState.Saving] 에 고착되거나 지연되지 않는다(R14). 마커·
+     * 스냅샷 기록이 끝나면(`TARGET_ABSENT` 가 아닌 경로에서만) `snapshotPreserved` 를 3치
+     * 확정값으로 재전이한다(8단계).
+     *
+     * # 실패 시각 단일 생산
+     *
+     * [failedAt] 은 이 함수 안에서 1회만 산출해 마커([recordFailure])와 스냅샷
+     * ([recordSnapshot]) 양쪽에 동일하게 전달한다 — 두 기록이 각자 시각을 생산하면 재진입
+     * Snackbar(마커 원본)와 복구 modal(스냅샷 meta 원본)의 문면 시각이 어긋난다.
+     *
+     * # 재진입 경계 두 축
      *
      * [lastFailedVersion] 은 기록 성패와 무관하게 즉시 세운다 — 루프 폭주 차단의 유일한
-     * 방벽이기 때문이다. 반면 [recordedFailureVersion] 은 [recordFailure] 가 성공을 보고했을
-     * 때만 세운다 — 기록에 실패한 version 을 "기록됨" 으로 오인하면 같은 version 의 후속
-     * [flushNow] 가 재기록을 건너뛰어 세션 밖 표출을 영구히 잃는다.
+     * 방벽이기 때문이다. 반면 [recordedFailureVersion] / [recordedSnapshotVersion] 은 각
+     * 기록이 성공을 보고했을 때만 세운다 — 기록에 실패한 version 을 "기록됨" 으로 오인하면
+     * 같은 version 의 후속 [flushNow] 가 재기록을 건너뛰어 세션 밖 표출을 영구히 잃는다.
+     *
+     * # `TARGET_ABSENT`
+     *
+     * 대상 항목이 삭제된 경로는 마커·스냅샷 어느 쪽도 기록하지 않는다 — 기록해도 즉시
+     * orphan(접근 경로 없음 + reconcile purge 대상)이라 write-only 다. [targetAbsent] latch 를
+     * 세워 이후 `saveOnce` 진입을 조기 종결시키고, `snapshotPreserved` 는 1단계에서 세운
+     * `null` 이 최종값으로 유지된다(3치 확정 재전이를 건너뛴다 — "삭제된 문서" 문면에
+     * "보존 성공/실패" 축을 씌우면 오도이기 때문).
      */
-    private suspend fun handleSaveFailure(version: Long, e: Throwable) {
-        val reason = normalizeReason(e)
-        _savingState.value = SavingState.Error(reason)
+    private suspend fun handleSaveFailure(version: Long, document: Document, cause: SaveFailureCause) {
+        val reason = normalizeReason(cause)
+        val failedAt = System.currentTimeMillis()
+        _savingState.value = SavingState.Error(reason, snapshotPreserved = null)
         lastFailedVersion.value = version
-        if (recordedFailureVersion.value != version && recordFailure(reason)) {
-            recordedFailureVersion.value = version
+
+        if (cause is SaveFailureCause.TargetAbsent) {
+            targetAbsent = true
+        } else {
+            if (recordedFailureVersion.value != version && recordFailure(failedAt, reason)) {
+                recordedFailureVersion.value = version
+            }
+            val preserved = if (recordedSnapshotVersion.value != version) {
+                val ok = recordSnapshot(document, failedAt, reason)
+                if (ok) recordedSnapshotVersion.value = version
+                ok
+            } else {
+                true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (C-1)
+            }
+            _savingState.value = SavingState.Error(reason, snapshotPreserved = preserved)
         }
-        logger.error(TAG, "auto-save failed: itemId=$itemId", e)
+
+        logger.error(TAG, "auto-save failed: itemId=$itemId", (cause as? SaveFailureCause.Thrown)?.throwable)
     }
 
     /**
@@ -299,6 +378,22 @@ class AutoSaveController(
     }
 
     /**
+     * 저장 성공 후 복구 스냅샷을 해소한다 — [clearFailureRecord] 와 동형의 독립 블록이다
+     * (P9(i)). 소거 실패는 저장 성공 판정을 뒤집지 않는다(I-3) — 잔존한 stale 사이드카는
+     * 다음 진입의 세대 대조([RecoverySnapshotStore.findProposable])와 reconcile sweep 이
+     * 회수한다.
+     */
+    private suspend fun clearRecoverySnapshot() {
+        try {
+            recoverySnapshotStore.clear(itemId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error(TAG, "recovery snapshot clear failed: itemId=$itemId", e)
+        }
+    }
+
+    /**
      * 저장 실패 원인을 "한 줄" 로 정규화한다 — [SaveFailureRecord.reason] 과
      * [SavingState.Error.message] 가 공유하는 생산 지점(SSoT)이다.
      *
@@ -314,23 +409,33 @@ class AutoSaveController(
     }
 
     /**
+     * [SaveFailureCause] 별 원인 문면을 산출한다 — [SaveFailureCause.Thrown] 은 기존
+     * throwable 정규화([normalizeReason]) 를 그대로 위임하고, [SaveFailureCause.TargetAbsent]
+     * 는 대상 부재를 알리는 고정 문면을 반환한다(D9=A, §2.4).
+     */
+    private fun normalizeReason(cause: SaveFailureCause): String = when (cause) {
+        is SaveFailureCause.Thrown -> normalizeReason(cause.throwable)
+        SaveFailureCause.TargetAbsent -> "문서가 삭제되어 저장할 수 없습니다"
+    }
+
+    /**
      * 실패 사실 기록을 시도한다 — 기록 자체의 실패는 흡수하고 성패를 반환한다.
      *
      * [SaveFailureStore.record] 구현은 I/O 를 수행하므로 던질 수 있다(마커 파일 구현은
      * atomic write 위임). 저장 실패 처리 도중의 기록 실패가 `saveOnce` 의 catch 를 탈출하면
      * flush 경로(`ON_PAUSE` / `onDispose`)로 전파되어 앱을 종료시킨다 — 저장 실패 비전파
      * 계약(editor Spec §12.3)이 깨지는 지점이므로 여기서 차단한다. 기록을 잃어도 세션 내
-     * 표면화([SavingState.Error])는 이미 성립해 있다.
+     * 표면화([SavingState.Error])는 이미 성립해 있다 — 1단계 전이가 이 기록 호출보다 먼저
+     * 일어나기 때문이다(KDoc "# 2단 전이").
      *
+     * @param failedAt [handleSaveFailure] 가 1회 산출한 실패 시각 — 마커와 복구 스냅샷이
+     *   동일한 값을 공유한다(SSoT)
      * @return 기록이 실제로 성공했으면 `true` — 호출자([handleSaveFailure])는 이 값으로만
      *   [recordedFailureVersion] 을 갱신한다
      */
-    private suspend fun recordFailure(reason: String): Boolean {
+    private suspend fun recordFailure(failedAt: Long, reason: String): Boolean {
         return try {
-            saveFailureStore.record(
-                itemId,
-                SaveFailureRecord(failedAt = System.currentTimeMillis(), reason = reason),
-            )
+            saveFailureStore.record(itemId, SaveFailureRecord(failedAt = failedAt, reason = reason))
             true
         } catch (e: CancellationException) {
             throw e
@@ -339,6 +444,40 @@ class AutoSaveController(
             false
         }
     }
+
+    /**
+     * 실패 시점 편집 [document] 를 복구 스냅샷으로 기록한다 — 기록 자체의 실패는 흡수하고
+     * 성패를 반환한다. [recordFailure] 와 동형의 개별 흡수다(I-3) — 한쪽 기록의 실패가
+     * 다른 쪽의 성패를 좌우하지 않는다.
+     *
+     * @return 기록이 실제로 성공했으면 `true` — 호출자는 이 값을 [SavingState.Error]
+     *   재전이의 `snapshotPreserved` 축으로 그대로 표출하고, 성공했을 때만
+     *   [recordedSnapshotVersion] 을 갱신한다
+     */
+    private suspend fun recordSnapshot(document: Document, failedAt: Long, reason: String): Boolean {
+        return try {
+            recoverySnapshotStore.record(itemId, document, failedAt, reason)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error(TAG, "recovery snapshot record failed: itemId=$itemId", e)
+            false
+        }
+    }
+}
+
+/**
+ * 저장 실패의 원인 — 마커·복구 스냅샷 기록 여부와 표출 문면을 가르는 축이다.
+ *
+ * [Thrown] 은 [LibraryRepository.saveDocument] 가 던진 예외(디스크 풀 등 통상 실패)를,
+ * [TargetAbsent] 는 예외 없이 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한 경로(저장 대상
+ * 항목이 삭제됨)를 나타낸다. [handleSaveFailure] 가 이 값으로 마커/스냅샷 기록 여부를
+ * 분기한다 — [TargetAbsent] 는 기록하지 않는다(§2.4, D9=A).
+ */
+private sealed class SaveFailureCause {
+    data class Thrown(val throwable: Throwable) : SaveFailureCause()
+    object TargetAbsent : SaveFailureCause()
 }
 
 /**
