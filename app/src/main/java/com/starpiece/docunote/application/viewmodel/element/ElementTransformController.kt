@@ -1,0 +1,716 @@
+package com.starpiece.docunote.application.viewmodel.element
+
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.findOwnerPageId
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlin.reflect.KClass
+
+/**
+ * element(Image/Shape) 공통 조작 SSoT — 선택 상태 + 조작 라이프사이클 + dispatch 환류.
+ *
+ * 제네릭 [E] 로 타입을 고정하여 두 ViewModel 이 각자 인스턴스를 보유합니다(타입 고정
+ * renderer / StateFlow 정합 — ShapeRenderer 는 ShapeElement, ImageRenderer 는 ImageElement).
+ * 공통화되는 것은 *코드(구현)* 이지 *인스턴스* 가 아닙니다.
+ *
+ * # 책임 (SRP)
+ *
+ * - **선택 상태**: [selectedId] / [selectedElement] (핸들 SSoT) 보유.
+ * - **조작 라이프사이클**: [beginTransform] (grab 스냅샷) → [move] / [resize] / [rotate]
+ *   (ephemeral 미리보기, dispatch 0) → [finishTransform] (same-page ReplaceOverlay / cross-page
+ *   RelocateOverlay 단일 dispatch) / [cancelTransform] (원복, dispatch 0).
+ * - **dispatch 환류**: [finishTransform] / [delete] 가 [EditorViewModel.dispatch] 로
+ *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RelocateOverlay] / [EditorCommand.RemoveOverlay]
+ *   를 발행. owner pageId 는 [Document.findOwnerPageId] 로 식별.
+ * - **선택 핸들 document 재정합**: document StateFlow emit 시 [selectedElement] 를 되돌려진 진실로
+ *   재동기화(mode-게이트 reconcile-on-emit) — Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지.
+ *   관찰자는 클래스 말미 `init` 블록에 정의됩니다.
+ * - **E4 신호**: [contextMenuRequest] StateFlow 로 longpress 신호 출력.
+ *
+ * # element 산출 산술은 controller 책임 아님
+ *
+ * [PageElement] 는 `transform` 속성을 갖지 않고 자식 구체 타입은 auto `copy()` 가 없으므로,
+ * move / resize / rotate 의 element 재구성은 전량 [rebuilder] 전략에 위임합니다(controller 의
+ * 직접 책임 = delta 흐름 제어 · ephemeral StateFlow 갱신 · dispatch 환류 · 라이프사이클).
+ *
+ * # hit 판정은 controller 책임 아님
+ *
+ * per-type narrowing hit test 표면을 보유하지 않습니다 — hit 단일 권위는 [ElementControllerSet]
+ * 의 단일 `hitTestOverlay` 호출 + type-dispatch 입니다(zOrder 정합). controller 는
+ * [ElementControllerSet] 이 type-dispatch 후 호출하는 [select] 진입점만 노출합니다.
+ *
+ * # drag-중 비동기 정합
+ *
+ * 변환 활성(MOVING/RESIZING/ROTATING) 중에는 document 재정합 관찰자가 skip 하고 직전
+ * ephemeral([selectedElement] 의 value) 을 base 로 산출합니다 — async dispatch race 와 어긋나는
+ * stale 위험 차단(live preview 무간섭). [finishTransform] 가 변환 발생 시 단일 dispatch 하며,
+ * owner 미식별(engine NoOp) 시에는 document 가 무변동이므로 ephemeral 을 grab 스냅샷으로 원복하여
+ * 핸들 SSoT 를 desync 시키지 않습니다. IDLE/SELECTED 에서는 관찰자가 document 를 권위 source 로
+ * 삼아 핸들을 재정합합니다(위 책임 목록 참조).
+ *
+ * @property editorViewModel dispatch + document StateFlow SSoT.
+ * @property rebuilder element-고유 변환 산술 전략 (Shape = geometry / Image = scale).
+ * @property elementType [allElements] 집계 시 [Document] 의 element 를 자기 타입으로 narrowing
+ *           하기 위한 [KClass].
+ * @param scope StateFlow `stateIn` 용 [CoroutineScope] (ViewModel 의 `viewModelScope` 전달).
+ */
+class ElementTransformController<E : PageElement>(
+    private val editorViewModel: EditorViewModel,
+    private val rebuilder: ElementRebuilder<E>,
+    private val elementType: KClass<E>,
+    scope: CoroutineScope
+) {
+
+    // ==================== 상태 4축 (소유권 controller) ====================
+
+    private val _selectedId = MutableStateFlow<ElementId?>(null)
+    /** 선택된 element 의 [ElementId] (없으면 null). */
+    val selectedId: StateFlow<ElementId?> = _selectedId.asStateFlow()
+
+    private val _selectedElement = MutableStateFlow<E?>(null)
+    /**
+     * 핸들 SSoT — 변환 활성(MOVING/RESIZING/ROTATING) 중에는 ephemeral 미리보기 override 채널이며,
+     * IDLE/SELECTED 에서는 [editorViewModel] 의 document StateFlow emit 시 [selectedId] 기준으로
+     * 재정합됩니다(Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지). element 가 document 에서
+     * 사라지면 선택을 해제합니다. 재정합 관찰자는 클래스 말미 `init` 블록에 정의됩니다.
+     */
+    val selectedElement: StateFlow<E?> = _selectedElement.asStateFlow()
+
+    /**
+     * Document 의 모든 [E] 집계 (UI 렌더링 source) — document StateFlow 파생.
+     */
+    val allElements: StateFlow<List<E>> = editorViewModel.document
+        .map { document -> collectElements(document) }
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = collectElements(editorViewModel.document.value)
+        )
+
+    private val _mode = MutableStateFlow(ElementTransformMode.IDLE)
+    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING). */
+    val mode: StateFlow<ElementTransformMode> = _mode.asStateFlow()
+
+    // ==================== ephemeral owner (cross-page 재귀속 SSoT) ====================
+
+    private val _ephemeralOwnerPageId = MutableStateFlow<PageId?>(null)
+    /**
+     * 조작 중 선택 element 의 **ephemeral owner** [PageId] — cross-page 재귀속(mid-drag
+     * band-crossing) 의 owner override 채널.
+     *
+     * ephemeral element 의 **effective 위치**(base geometry + transform.offset)는 항상 이 owner
+     * page 를 (0,0) 기준으로 하는 page-local 절대 EMU 이며, 렌더 레이어(ShapeLayer/ImageLayer)가 이
+     * owner 의 `pageTopContentPx` 를 주입해 committed clip 정책과 정합시킨다. 값은 committed owner(문서 진실)를 앞서갈 수 있는 조작-중 override 이며,
+     * 소비자는 `ephemeralOwnerPageId.value ?: document.findOwnerPageId(id)` 로 idle fallback 을
+     * 결합한다.
+     *
+     * # 라이프사이클
+     *
+     * - **[select]**: 선택 element 의 committed owner 로 seed (동일 type element 간 전환 시 이전
+     *   선택의 stale owner 잔류 차단 — [select] 가 동일 type 을 deselect 하지 않으므로 필수).
+     * - **[beginTransform]** (grab): committed owner 로 (재)seed.
+     * - **[rebaseOwner]** (mid-drag 재귀속): 넘어간 band 로 갱신 + effective 위치를 새 owner
+     *   page-local 로 정합(transform.offset 누적, base geometry 불변).
+     * - **commit 인계**(ephemeral-active 창 종료): document 재정합 관찰자가 다음 committed emit 에서
+     *   committed owner 로 재동기화 — [finishTransform] 자체는 건드리지 않아 cross-page settle-gap
+     *   (commit dispatch 후 committed 반영 전) 에 ephemeral 렌더가 어긋나지 않는다.
+     * - **[cancelTransform]**: committed owner 로 원복(document 무변동).
+     * - **[deselect]**: null.
+     */
+    val ephemeralOwnerPageId: StateFlow<PageId?> = _ephemeralOwnerPageId.asStateFlow()
+
+    // ==================== E4 신호 ====================
+
+    private val _contextMenuRequest = MutableStateFlow<ContextMenuRequest?>(null)
+    /** longpress 검출 시 emit 되는 context menu 요청 신호 (소비는 E4 영역). */
+    val contextMenuRequest: StateFlow<ContextMenuRequest?> = _contextMenuRequest.asStateFlow()
+
+    // ==================== grab 스냅샷 (라이프사이클 내부 상태) ====================
+
+    /**
+     * grab 시점(beginTransform) element 스냅샷.
+     *
+     * - resize total-delta 의 base ([rebuilder.rebuildResized] 의 grabSnapshot 인자).
+     * - cancel 원복의 base ([cancelTransform] 가 본 스냅샷으로 ephemeral 원복).
+     */
+    private var grabSnapshot: E? = null
+
+    /**
+     * crop 세션 진입 시점([enterCropMode]) element 스냅샷 — crop 세션의 커밋 dirty-guard 와
+     * 세션-전체 취소([cancelCrop]) 의 base.
+     *
+     * [grabSnapshot] 이 crop 핸들 drag 1회의 grab-base(매 release 마다 갱신)인 것과 달리, 본
+     * 스냅샷은 crop 세션 전체(enter→여러 핸들 drag→commit/cancel)의 시작 상태를 붙잡아, 세션
+     * 종료 시 «무변경이면 dispatch 0» dirty-guard 와 세션 취소 원복의 기준이 됩니다.
+     */
+    private var cropSessionBase: E? = null
+
+    // ==================== 공통 표면 ====================
+
+    /**
+     * element 선택 — [ElementControllerSet] 이 type-dispatch 후 호출.
+     *
+     * document 에서 [id] 의 element 를 조회하여 [selectedElement] / [selectedId] set + mode =
+     * SELECTED. element 가 존재하지 않으면 no-op.
+     */
+    fun select(id: ElementId) {
+        val document = editorViewModel.document.value
+        val element = findElement(document, id) ?: return
+        _selectedId.value = id
+        _selectedElement.value = element
+        // ephemeral owner 를 새 선택 element 의 committed owner 로 seed — [select] 는 동일 type 의
+        // 이전 선택을 deselect 하지 않으므로(ElementControllerSet cross-type 만 해제), seed 없이는
+        // 이전 element 의 stale ephemeral owner 가 잔류해 owner pageTop 오배치를 유발한다.
+        _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
+        _mode.value = ElementTransformMode.SELECTED
+    }
+
+    /** 선택 해제 — 상태 초기화 (mode = IDLE). */
+    fun deselect() {
+        _selectedId.value = null
+        _selectedElement.value = null
+        _ephemeralOwnerPageId.value = null
+        _mode.value = ElementTransformMode.IDLE
+        grabSnapshot = null
+        // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
+        // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
+        cropSessionBase = null
+    }
+
+    /**
+     * 선택 element 기준 handle grab 판정.
+     *
+     * 회전 element 는 [rebuilder.inverseTransformPoint] 로 원본 geometry 공간으로 역변환한 후
+     * [HandlePosition.findHandleAt] 로 핸들 판정합니다 (회전 역변환 내부 처리). 선택 element 가
+     * 없으면 null.
+     *
+     * **mode 분기 (crop 핸들 hit 분리)**: [ElementTransformMode.CROPPING] 중에는 crop window
+     * 8방향 [HandlePosition.cropHandlePositions] (crop 핸들) 만 판정 대상으로 노출하고, 그 외
+     * mode 에서는 bounds 8방향 + 회전 [HandlePosition.boundsHandlePositions] (resize 핸들) 을
+     * 판정합니다. crop mode 에선 resize 핸들이 미노출되어 hit 반경 중첩 충돌이 원천 차단됩니다.
+     *
+     * [radius] 는 핸들 잡기 판정 반경(EMU)으로, 호출 레이어가 화면 배율(scale)에 따라 보정한
+     * 값을 주입합니다 — 저배율에서 화면상 일정 px 의 잡기 면적을 유지하기 위함입니다(zoom 보정).
+     * 좌표는 EMU 공간이지만 화면 잡기 면적은 px 기준이므로, 보정 책임은 scale 을 보유한 입력
+     * 레이어에 있고 controller 는 보정된 반경을 [HandlePosition.findHandleAt] 로 그대로 전달합니다.
+     *
+     * @param point grab 판정 좌표 (Page-local EMU, 화면 공간).
+     * @param radius 핸들 판정 반경 (EMU). 기본값 [HandlePosition.DEFAULT_HANDLE_RADIUS].
+     * @return grab 된 [HandlePosition], 없으면 null.
+     */
+    fun findHandleAt(
+        point: PointEMU,
+        radius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS
+    ): HandlePosition? {
+        val element = _selectedElement.value ?: return null
+        val cropping = _mode.value == ElementTransformMode.CROPPING
+        // hit 역변환 pivot 은 rebuilder 가 element transform pivot(이미지·도형 공히 가시 crop-window
+        // 중심 = bounds.center)으로 강결합한다 — 프리뷰·committed·핸들 렌더가 모두 동일 pivot 이라 핸들
+        // 마커와 hit 판정이 어긋나지 않는다. cropping 은 판정 대상 핸들 집합(crop 창 8방향 vs bounds
+        // 8방향+회전)만 가른다.
+        val localPoint = rebuilder.inverseTransformPoint(element, point)
+        val handles = if (cropping) {
+            HandlePosition.cropHandlePositions(element.bounds)
+        } else {
+            HandlePosition.boundsHandlePositions(element.bounds)
+        }
+        return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, radius)
+    }
+
+    /**
+     * 선택 element 기준 body(내부 면적) grab 판정.
+     *
+     * [findHandleAt] 와 동일 소스([selectedElement] 의 value 라이브 geometry) + 동일 역변환
+     * ([rebuilder.inverseTransformPoint]) 을 공유합니다 — handle 은 핸들 좌표 거리 판정,
+     * body 는 [RectEMU.contains] 내부 판정으로만 갈립니다(DRY, 단일 page-agnostic 소스).
+     *
+     * pageId 를 일절 참조하지 않아 **page-keyed lookup 은 수행하지 않습니다**(handle 동형).
+     * 다만 이것이 **owner≠band 판정 자체의 건전성을 보장하지는 않습니다** — 호출부가 넘기는
+     * [point] 는 hit 이 발생한 band(page) 기준 page-local 좌표일 수 있는 반면 [selectedElement]
+     * 값의 `bounds` 는 element 의 owner page 기준 page-local 좌표이므로, band 와 owner 가 다른
+     * page 면 두 좌표는 같은 원점을 공유하지 않습니다. **발화 조건**: element 의 세로
+     * extent(bounds 높이)가 page 높이 이상이어서, hit 이 owner 아닌 인접 page band 에서 발생하는
+     * 경우. **귀결**: band 원점과 owner 원점이 page 높이 1개분만큼 어긋난 채로
+     * [RectEMU.contains] 판정이 이뤄져, 실제 body 위치를 page 높이 단위로 이동한 위치 기준으로
+     * 판정하는 2차 Y 오차가 발생합니다(false negative/positive 가능).
+     *
+     * 선택 element context menu 의 Popup anchor 는 element bounds(owner-local 절대 EMU)에서 직접
+     * 산출되어 이 함수를 경유하지 않습니다 — 따라서 이 오차의 소비처는 이 body-hit 판정 1곳입니다.
+     * 단 ephemeral owner override 가 활성인 순간(회전·이동 drag 중 cross-page 재귀속이 아직
+     * commit 되지 않은 구간)에는 이 함수가 참조하는 element 의 owner 가 committed owner 기준이라,
+     * 그 좁은 구간에서는 page 높이 단위 편차가 여전히 남을 수 있습니다.
+     *
+     * 선택 element 가 없으면 false — 미선택 element 의 첫 body-tap 선택은 본 경로 미적용
+     * (입력 레이어의 pageId-keyed resolve 경유). handle 과 달리 radius 가 불필요합니다(bounds
+     * 내부 판정).
+     *
+     * @param point 판정 좌표 (Page-local EMU — hit 이 발생한 band page 기준).
+     * @return 선택 element 의 (역변환된) bounds 내부이면 true.
+     */
+    fun containsBody(point: PointEMU): Boolean {
+        val element = _selectedElement.value ?: return false
+        // body 판정도 findHandleAt 과 동일 pivot 규약을 공유한다 — rebuilder 가 element transform
+        // pivot(이미지·도형 공히 가시 crop-window 중심 = bounds.center)으로 역변환한다(DRY, 단일
+        // page-agnostic 소스).
+        val localPoint = rebuilder.inverseTransformPoint(element, point)
+        return element.bounds.contains(localPoint.x, localPoint.y)
+    }
+
+    /**
+     * 선택 element 의 회전/리사이즈 pivot (Page-local EMU) — [rebuilder.rotationCenter] 위임.
+     *
+     * 입력 레이어가 rotation handle drag 의 frame-증분 각도(pointer 의 center 기준 각도 변화)를
+     * 산출하기 위한 중심점입니다. 선택 element 가 없으면 null.
+     */
+    fun rotationCenter(): PointEMU? {
+        val element = _selectedElement.value ?: return null
+        return rebuilder.rotationCenter(element)
+    }
+
+    /**
+     * 이동 — [rebuilder.rebuildMoved] 위임, ephemeral 갱신 (dispatch 0).
+     *
+     * frame-증분 [deltaX] / [deltaY] 를 직전 ephemeral 에 누적합니다(additive = total 동치).
+     */
+    fun move(deltaX: Long, deltaY: Long) {
+        val current = _selectedElement.value ?: return
+        _mode.value = ElementTransformMode.MOVING
+        _selectedElement.value = rebuilder.rebuildMoved(current, deltaX, deltaY)
+    }
+
+    /**
+     * cross-page 재귀속 — ephemeral element 의 owner 를 [newOwner] band 로 옮기고, [deltaYEmu] 를
+     * [rebuilder.rebuildMoved] 로 transform.offset 에 누적해 effective 위치를 새 owner page-local 로
+     * 정합시킨다 (base geometry/vertices 불변, dispatch 0).
+     *
+     * mid-drag band-crossing 에서 element 중심이 다른 band 로 넘어갈 때 입력 레이어가 호출한다
+     * ([deltaYEmu] = `pixelToEMU(pageTop(oldOwner) - pageTop(newOwner))`). transform.offset 에
+     * [deltaYEmu] 를 더해 effective 위치를 새 owner page-local 로 재기준하되 **절대 content 위치는
+     * 불변**이다(page 간 상수 pageTop 차분과 상쇄) — effective 위치가 항상 현 owner page 안에 머물러
+     * [ephemeralOwnerPageId] 주입 pageTop 과 정합한다. transform.offset 누적은 순수 좌표계 이동이므로
+     * anchor(content-global) 재-seed 가 불필요하다.
+     *
+     * offset 누적은 [move] 와 동일한 [rebuilder.rebuildMoved] (Y-only) 에 위임한다(DRY). 선택
+     * element 가 없으면 no-op. mode 는 진행 중인 조작 상태를 그대로 유지한다.
+     *
+     * @param newOwner 재귀속 대상 band [PageId].
+     * @param deltaYEmu transform.offset 에 누적해 effective 위치를 새 owner page-local 로 옮길 Y 변위 (EMU).
+     */
+    fun rebaseOwner(newOwner: PageId, deltaYEmu: Long) {
+        val current = _selectedElement.value ?: return
+        _selectedElement.value = rebuilder.rebuildMoved(current, 0L, deltaYEmu)
+        _ephemeralOwnerPageId.value = newOwner
+    }
+
+    /**
+     * 크기 조절 — [rebuilder.rebuildResized] 위임 (grab-base total-delta), ephemeral 갱신
+     * (dispatch 0).
+     *
+     * grab 시점 스냅샷([beginTransform] 보관) 을 base 로 grab 이후 누적 total-delta 를 재적용
+     * 합니다. Image resize 는 bounds 를 가법적으로 재산출(scale identity)하므로 곱산 drift 가 없으며,
+     * grab-base 는 drift 차단이 아니라 Shape resize 와의 시그니처 규약 통일 목적입니다.
+     *
+     * @param handle 드래그 중인 핸들.
+     * @param totalDeltaX grab 이후 누적 X 변위 (EMU).
+     * @param totalDeltaY grab 이후 누적 Y 변위 (EMU).
+     */
+    fun resize(handle: HandlePosition, totalDeltaX: Long, totalDeltaY: Long) {
+        val snapshot = grabSnapshot ?: _selectedElement.value ?: return
+        _mode.value = ElementTransformMode.RESIZING
+        _selectedElement.value = rebuilder.rebuildResized(snapshot, handle, totalDeltaX, totalDeltaY)
+    }
+
+    /**
+     * 회전 — [rebuilder.rebuildRotated] 위임, ephemeral 갱신 (dispatch 0).
+     *
+     * frame-증분 [angleDelta] 를 직전 ephemeral 에 누적합니다(additive = total 동치).
+     */
+    fun rotate(angleDelta: Float) {
+        val current = _selectedElement.value ?: return
+        _mode.value = ElementTransformMode.ROTATING
+        _selectedElement.value = rebuilder.rebuildRotated(current, angleDelta)
+    }
+
+    // ==================== crop 편집 (이미지 전용, 공유 controller 코드) ====================
+
+    /**
+     * crop 편집 진입 — 선택 element 를 crop mode 로 전환합니다 (dispatch 0).
+     *
+     * 진입 시점 element 를 [cropSessionBase] 로 붙잡아 세션 종료의 dirty-guard / 세션 취소
+     * 원복 base 로 삼고, mode 를 [ElementTransformMode.CROPPING] 으로 전이합니다. ephemeral
+     * ([selectedElement]) 은 committed-form(진입 시점 그대로) 을 유지하며, crop 핸들 drag 전까지
+     * 아무 변화도 커밋하지 않습니다. 선택 element 가 없으면 no-op.
+     *
+     * crop 은 move 전용 cross-page 재귀속([rebaseOwner]) 경로를 배선하지 않으므로 세션 내내
+     * owner 가 불변 — 항상 same-page 커밋([commitCrop] 의 단일 ReplaceOverlay)입니다.
+     */
+    fun enterCropMode() {
+        val element = _selectedElement.value ?: return
+        cropSessionBase = element
+        _mode.value = ElementTransformMode.CROPPING
+    }
+
+    /**
+     * crop 핸들 drag — grab 시점([beginTransform] 이 보관한 [grabSnapshot]) 기준 grab-base
+     * total-delta 로 crop window 를 조정하고 ephemeral 을 committed-form 으로 갱신합니다 (dispatch 0).
+     *
+     * 산식은 [ImageCropGeometry] (crop 산식 SSoT) 에 위임합니다:
+     * 1. `F = uncrop(base.bounds, base.crop)` — full-source frame 역산.
+     * 2. `newRect = adjustCropRect(base.bounds, handle, Δ, F)` — 핸들 방향 경계 이동 + frame clamp +
+     *    최소 crop window.
+     * 3. `newCrop = normalizeAndFold(cropRectToFraction(newRect, F))` — 분율화 + clamp + 전체→null fold.
+     * 4. ephemeral = committed-form([rebuilder.rebuildCropped]: bounds=newRect, style.crop=newCrop,
+     *    crop 외 필드 base 보존).
+     *
+     * 입력은 content-global 두 hit 점 [grab] (핸들 grab 시점) · [cur] (현재 프레임) 입니다. 두 점을
+     * 각각 [rebuilder.inverseTransformPoint] (hit 판정과 동일 inverse SSoT) 로 element 로컬 공간에
+     * 역변환한 뒤 **차분**해 crop window 이동 delta 로 사용합니다. 두 점 차분에서 offset·pivot 병진이
+     * 상쇄되어 선형부 `S⁻¹·R⁻¹` 만 남으므로(legacy scale≠1 de-scale · 회전 de-rotate 동시 정합),
+     * pivot 규약(`bounds.center`)과 무관하게 정합합니다 — resize 후 crop(배율) / rotate 후 crop(회전)이
+     * 화면 delta 를 로컬 공간으로 정확히 사상합니다. 두 점 차분은 pivot 결정과 독립입니다.
+     *
+     * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
+     * element 가 없으면 no-op.
+     *
+     * @param handle drag 중인 crop 핸들 (CROP_\* — 부호로 이동 경계 결정).
+     * @param grab 핸들 grab 시점 content-global hit 점 (EMU).
+     * @param cur 현재 프레임 content-global hit 점 (EMU).
+     */
+    fun crop(handle: HandlePosition, grab: PointEMU, cur: PointEMU) {
+        val base = grabSnapshot ?: _selectedElement.value ?: return
+        // 두 hit 점을 각각 element 로컬 공간으로 역변환 후 차분 — 선형부 S⁻¹R⁻¹ 만 남긴다(offset·pivot
+        // 병진 상쇄). hit 판정과 동일한 inverseTransformPoint 를 재사용하므로 crop delta 와 hit-test 가
+        // 동일 inverse 규약을 공유한다(drift 0). raw 화면 차 cur−grab 는 legacy scale≠1 de-scale ·
+        // 회전 de-rotate 를 놓쳐 crop window 가 과/오이동한다.
+        val localGrab = rebuilder.inverseTransformPoint(base, grab)
+        val localCur = rebuilder.inverseTransformPoint(base, cur)
+        val totalDx = localCur.x - localGrab.x
+        val totalDy = localCur.y - localGrab.y
+        val frame = ImageCropGeometry.uncrop(base.bounds, rebuilder.currentCrop(base))
+        val newRect = ImageCropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, frame)
+        val newCrop = ImageCropGeometry.normalizeAndFold(
+            ImageCropGeometry.cropRectToFraction(newRect, frame)
+        )
+        _mode.value = ElementTransformMode.CROPPING
+        _selectedElement.value = rebuilder.rebuildCropped(base, newRect, newCrop)
+    }
+
+    /**
+     * crop 세션 커밋 — 세션 내 변경이 있으면 단일 [EditorCommand.ReplaceOverlay] 로 커밋하고
+     * mode 를 SELECTED 로 되돌립니다 (single-commit-on-exit).
+     *
+     * # 단일 Undo entry
+     *
+     * crop 핸들 drag 는 세션 내 여러 번 발생해도 매번 dispatch 0([crop]) 이고, [finishTransform]
+     * 은 CROPPING 중 defer(early-return) 하므로, 세션 전체가 종료 시점의 본 커밋 1회로만 도메인에
+     * 반영됩니다 — 다중 핸들 세션이 단일 ReplaceOverlay(= Undo entry 1) 로 통합됩니다. crop 은
+     * 항상 same-page 이므로 [replace] 의 same-page ReplaceOverlay 경로를 재사용합니다.
+     *
+     * # dirty-guard (무변경 = dispatch 0)
+     *
+     * [ImageElement] 등 element 는 `equals()` 미오버라이드 plain class(reference 동등)이므로 element
+     * 전체 `==` 는 서로 다른 인스턴스면 항상 spurious dispatch 를 유발합니다. 따라서 crop 이 실제로
+     * 바꾸는 필드(`bounds` + `style.crop`)만 value 비교합니다 — `bounds`([RectEMU]) 와
+     * [rebuilder.currentCrop] ([ImageCrop], 둘 다 data class value 동등). crop 편집은 border 등 다른
+     * style 필드를 건드리지 않으므로(rebuildCropped 가 withCrop=copy 로 보존) 이 두 필드 비교가
+     * style 전체 비교와 동치입니다. 무변경 세션(핸들 미조정 enter→commit)은 dispatch 0.
+     *
+     * CROPPING 이 아니면 no-op (오호출 방어).
+     */
+    fun commitCrop() {
+        if (_mode.value != ElementTransformMode.CROPPING) return
+        val base = cropSessionBase
+        val ephemeral = _selectedElement.value
+        if (base != null && ephemeral != null) {
+            val changed = ephemeral.bounds != base.bounds ||
+                rebuilder.currentCrop(ephemeral) != rebuilder.currentCrop(base)
+            if (changed) {
+                replace(ephemeral)
+            }
+        }
+        _mode.value = ElementTransformMode.SELECTED
+        cropSessionBase = null
+        grabSnapshot = null
+    }
+
+    /**
+     * crop 세션-전체 취소 — 진입 시점([cropSessionBase]) 으로 ephemeral 을 원복하고 mode 를
+     * SELECTED 로 되돌립니다 (dispatch 0).
+     *
+     * crop 핸들 drag 도중 2-finger conflict 등으로 발생하는 mid-drag 취소([cancelTransform] 의
+     * CROPPING 분기 — 현재 핸들 drag 만 원복, 세션 유지)와 달리, 본 메서드는 세션 전체를 취소하여
+     * 진입 시점 상태로 되돌립니다.
+     *
+     * CROPPING 이 아니면 no-op ([commitCrop] 과 대칭 오호출 방어) — 세션 밖 stray/중복 호출이 mode 를
+     * SELECTED 로 뒤집어 IDLE↔SELECTED 불일치를 만드는 것을 차단합니다.
+     */
+    fun cancelCrop() {
+        if (_mode.value != ElementTransformMode.CROPPING) return
+        cropSessionBase?.let { _selectedElement.value = it }
+        _mode.value = ElementTransformMode.SELECTED
+        cropSessionBase = null
+        grabSnapshot = null
+    }
+
+    /**
+     * 선택 element 를 완성된 새 인스턴스로 교체 — [EditorCommand.ReplaceOverlay] 단일 dispatch +
+     * 핸들 캐시 동기 갱신.
+     *
+     * drag 라이프사이클을 거치지 않는 단발 element 교체(예: 스타일 변경) 의 진입점입니다. owner
+     * pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document race
+     * 보존 — 핸들 캐시도 무갱신). dispatch 직후 [selectedElement] 를 [updated] 로 동기 갱신하여
+     * 핸들 SSoT 를 즉시 정합시킵니다(dispatch 의 document StateFlow 갱신은 coroutine 으로
+     * 뒤따르나 [updated] 가 완성 element 이므로 시각 일관 보존).
+     *
+     * @param updated 교체할 완성 element (id 는 기존 선택 element 와 동일).
+     */
+    fun replace(updated: E) {
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(updated.id) ?: return
+        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updated))
+        _selectedElement.value = updated
+    }
+
+    /**
+     * 선택 element 삭제 — [EditorCommand.RemoveOverlay] dispatch (즉시) + [deselect].
+     *
+     * owner pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document
+     * race 보존).
+     */
+    fun delete() {
+        val id = _selectedId.value ?: return
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(id)
+        if (ownerPageId != null) {
+            editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, id))
+        }
+        deselect()
+    }
+
+    // ==================== 라이프사이클 ====================
+
+    /**
+     * drag 시작(onDragStart) — grab 시점 element 스냅샷 보관 (resize total-delta base + cancel
+     * 원복 base 겸용).
+     *
+     * 선택 element 가 없으면 no-op.
+     */
+    fun beginTransform() {
+        grabSnapshot = _selectedElement.value
+        // grab seed — ephemeral owner 를 committed owner 로 (재)고정 (재귀속의 시작 owner).
+        _ephemeralOwnerPageId.value = _selectedElement.value?.let {
+            editorViewModel.document.value.findOwnerPageId(it.id)
+        }
+    }
+
+    /**
+     * drag 완료(onDragEnd) — 실제 변환(move/resize/rotate)이 발생한 경우에만 ephemeral element 를
+     * 단일 dispatch 로 commit, mode = SELECTED.
+     *
+     * # same-page vs cross-page commit
+     *
+     * committed owner([Document.findOwnerPageId])와 [ephemeralOwnerPageId] 를 비교하여:
+     * - **same-page** (owner 불변 — move/resize/rotate) → [EditorCommand.ReplaceOverlay] 단일
+     *   dispatch (기존 경로 보존, 비회귀).
+     * - **cross-page** (mid-drag band-crossing 으로 owner 재귀속됨) → [EditorCommand.RelocateOverlay]
+     *   단일 dispatch. [EditorCommand.ReplaceOverlay] 는 대상 page 에 id 부재 시 NoOp 이라 owner page
+     *   를 가로질러 relocate 하지 못하므로, remove→add 를 단일 원자 transaction 으로 수행하는 relocate
+     *   command 로 commit 한다(single Undo entry + element-부재 중간상태 원천 제거).
+     *
+     * # dirty-guard (변환 0 = dispatch 0)
+     *
+     * grab 후 한 번도 [move] / [resize] / [rotate] 가 호출되지 않은 경우 mode 는 SELECTED 로 남아
+     * 있습니다(이동 0 tap-select 경로). 이때 ephemeral 은 grab 시점 그대로이므로 dispatch 를
+     * 생략합니다 — 내용 동일 element 의 ReplaceOverlay 가 독립 Undo entry 를 쌓는 것을 차단
+     * (ReplaceOverlay 는 id 존재 시 내용 동일해도 Success + bufferable=false 라 매 호출 1 entry).
+     * MOVING / RESIZING / ROTATING 일 때만 변환이 있었으므로 dispatch 합니다.
+     *
+     * # owner page 식별 실패 시 핸들 무변동
+     *
+     * owner pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 dispatch 0 (선택 ↔
+     * document race 보존). 이 경우 engine 이 실행되지 않아 document 가 무변동이므로, 커밋되지 않은
+     * ephemeral 미리보기를 grab 스냅샷으로 원복하여 핸들 SSoT 를 grab 시점(= document 와 정합되는
+     * 마지막 상태) 으로 되돌립니다 — 미커밋 미리보기에 핸들이 고정되는 desync 차단.
+     *
+     * # ephemeral owner 인계 (clear 하지 않음)
+     *
+     * [ephemeralOwnerPageId] 는 여기서 clear 하지 않습니다 — cross-page settle-gap(commit dispatch
+     * 후 committed 가 신 owner 를 반영하기 전, effective 위치는 이미 새 owner page-local 로 정합됨) 에
+     * 렌더가 어긋나지 않도록, ephemeral owner 를 유지한 채 다음 committed document emit 에서 재정합
+     * 관찰자가 committed owner 로 재동기화(인계) 합니다.
+     *
+     * # crop 핸들 release defer (single-commit-on-exit)
+     *
+     * CROPPING 중 crop 핸들 release([ElementTransformMode.CROPPING] 은 [isTransforming] 에 포함)는
+     * 여기서 dispatch 하지 않고 defer(early-return) 합니다 — crop 세션 커밋은 세션 종료 시 [commitCrop]
+     * 이 same-page ReplaceOverlay 로 단독 담당하므로, 다중 핸들 release 마다 커밋되면 세션이 여러 Undo
+     * entry 로 쪼개집니다. defer 로 crop 세션이 단일 Undo entry 로 통합됩니다.
+     */
+    fun finishTransform() {
+        if (_mode.value == ElementTransformMode.CROPPING) {
+            // crop 핸들 release — 커밋은 commitCrop(세션 종료) 이 전담(single-commit-on-exit).
+            // grabSnapshot 은 다음 crop 핸들 grab 을 위해 해제.
+            grabSnapshot = null
+            return
+        }
+        val transformed = _mode.value.isTransforming
+        if (transformed) {
+            val element = _selectedElement.value
+            if (element != null) {
+                val committedOwner = editorViewModel.document.value.findOwnerPageId(element.id)
+                if (committedOwner != null) {
+                    val ephemeralOwner = _ephemeralOwnerPageId.value
+                    if (ephemeralOwner != null && ephemeralOwner != committedOwner) {
+                        // cross-page 재귀속 발생 — element 가 committed owner 를 가로질러 새 band 로
+                        // 넘어갔다. ReplaceOverlay 는 대상 page 에 id 부재 시 NoOp 이라 relocate 불가
+                        // 하므로, remove→add 를 단일 원자 dispatch 하는 RelocateOverlay 로 commit 한다
+                        // (single Undo entry, element-부재 중간상태 원천 제거).
+                        editorViewModel.dispatch(
+                            EditorCommand.RelocateOverlay(committedOwner, ephemeralOwner, element)
+                        )
+                    } else {
+                        // same-page 이동/resize/rotate — 기존 ReplaceOverlay 경로 보존(비회귀).
+                        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(committedOwner, element))
+                    }
+                } else {
+                    // owner 미식별(NoOp) — document 무변동이므로 ephemeral 을 grab 시점으로 원복.
+                    grabSnapshot?.let { _selectedElement.value = it }
+                }
+            }
+            _mode.value = ElementTransformMode.SELECTED
+        }
+        grabSnapshot = null
+    }
+
+    /**
+     * drag 취소(onDragCancel — 2-finger 등) — grab 스냅샷으로 ephemeral 원복, dispatch 0.
+     *
+     * 선택은 유지(mode = SELECTED) 하되 변환 미리보기만 원복합니다.
+     *
+     * # crop mid-drag 취소 (세션 유지)
+     *
+     * CROPPING 중 crop 핸들 drag 도중 취소가 발화하면, 현재 핸들 drag 만 [grabSnapshot] 으로
+     * 원복하되 mode 는 CROPPING 을 유지하여 crop 세션([cropSessionBase]) 을 이탈시키지 않습니다
+     * (세션 전체 취소는 [cancelCrop]). 이 분기가 없으면 아래 공통 경로가 mode 를 SELECTED 로
+     * 뒤집어 mid-drag 취소가 crop 세션을 이탈시키고 [cropSessionBase] 가 dangling 으로 남습니다.
+     */
+    fun cancelTransform() {
+        if (_mode.value == ElementTransformMode.CROPPING) {
+            grabSnapshot?.let { _selectedElement.value = it }
+            grabSnapshot = null
+            return
+        }
+        val snapshot = grabSnapshot
+        if (snapshot != null) {
+            _selectedElement.value = snapshot
+            // geometry 를 grab 시점(committed owner)으로 원복했으므로 ephemeral owner 도 committed
+            // owner 로 원복 — 재귀속(rebaseOwner)이 앞서갔을 수 있으므로 document 무변동 진실로 되돌린다.
+            _ephemeralOwnerPageId.value =
+                editorViewModel.document.value.findOwnerPageId(snapshot.id)
+            _mode.value = ElementTransformMode.SELECTED
+        }
+        grabSnapshot = null
+    }
+
+    // ==================== E4 신호 트리거 ====================
+
+    /**
+     * context menu 요청 — longpress 검출 시 입력 레이어가 호출.
+     *
+     * @param elementId 메뉴 대상 element.
+     */
+    fun requestContextMenu(elementId: ElementId) {
+        _contextMenuRequest.value = ContextMenuRequest(elementId)
+    }
+
+    /** context menu 요청 해제 (E4 가 소비 완료 후 호출). */
+    fun dismissContextMenu() {
+        _contextMenuRequest.value = null
+    }
+
+    // ==================== Private helpers ====================
+
+    /**
+     * Document 의 모든 [Page.overlays] 안 [E] 를 수집합니다.
+     */
+    private fun collectElements(document: Document): List<E> {
+        val result = mutableListOf<E>()
+        for (page in document.pages) {
+            for (overlay in page.overlays) {
+                val narrowed = elementType.javaObjectType.takeIf { it.isInstance(overlay) }
+                    ?.let { @Suppress("UNCHECKED_CAST") (overlay as E) }
+                if (narrowed != null) result.add(narrowed)
+            }
+        }
+        return result
+    }
+
+    /**
+     * Document traversal 로 [id] 의 [E] 조회 (없으면 null).
+     */
+    private fun findElement(document: Document, id: ElementId): E? {
+        for (page in document.pages) {
+            for (overlay in page.overlays) {
+                if (overlay.id == id && elementType.javaObjectType.isInstance(overlay)) {
+                    @Suppress("UNCHECKED_CAST")
+                    return overlay as E
+                }
+            }
+        }
+        return null
+    }
+
+    // ==================== document 재정합 관찰자 ====================
+
+    /**
+     * document StateFlow 재정합 — Undo/Redo 등으로 document 가 갱신될 때 선택 핸들을 되돌려진
+     * 진실로 재동기화합니다(stale 핸들 방지).
+     *
+     * - **변환 활성**(MOVING/RESIZING/ROTATING) 중에는 ephemeral 미리보기가 우선이므로 재정합을
+     *   건너뜁니다(live preview 무간섭). 물리 동시 입력 시 미커밋 ephemeral 이 document 로 덮이는
+     *   꼬임을 차단합니다.
+     * - **IDLE/SELECTED** 에서는 document 를 권위 source 로 삼아 [selectedId] 로 재해결하여
+     *   [selectedElement] 를 갱신하고 [ephemeralOwnerPageId] 를 committed owner 로 재동기화합니다
+     *   (cross-page relocate commit 인계 지점 — ephemeral owner override 를 되돌려진 진실로 정합).
+     *   element 가 document 에서 사라지면(예: Undo of insert) 선택을 해제합니다.
+     *
+     * `finishTransform` 직후 settle gap 에서는 동일 값 StateFlow 가 재발행되지 않아 OLD geometry
+     * 로의 역재정합이 발생하지 않습니다(flicker 0) — 유일한 document emit(committed)이 ephemeral 과
+     * 동일값으로 확인 정합되고, Undo 의 document emit(reverted)만이 핸들을 실제로 이동시킵니다.
+     *
+     * 본 관찰자는 상태 property 선언 이후(클래스 말미)에 배치되어, 첫 emit 동기 전달 시 미초기화
+     * property 접근을 차단합니다.
+     */
+    init {
+        editorViewModel.document
+            .onEach { document ->
+                if (_mode.value.isTransforming) {
+                    return@onEach
+                }
+                val id = _selectedId.value ?: return@onEach
+                val resolved = findElement(document, id)
+                if (resolved == null) {
+                    deselect()
+                } else {
+                    _selectedElement.value = resolved
+                    // ephemeral owner override 를 committed owner(문서 진실)로 재동기화 —
+                    // cross-page relocate commit 인계 및 idle stale owner 잔류 차단.
+                    _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
+                }
+            }
+            .launchIn(scope)
+    }
+}

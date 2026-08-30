@@ -2,12 +2,13 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
 
 /**
  * Renderer Pipeline public API.
  *
- * # 책임 (Renderer spec v0.1 §11.1)
+ * # 책임 (Renderer spec v0.11 §11.1)
  *
  * ViewModel / [com.starpiece.docunote.domain.export.PdfExporter] /
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
@@ -26,7 +27,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *   [ImageRenderer] / [BackgroundRenderer] 책임
  * - 줄 바꿈 / 페이지 분리 — [com.starpiece.docunote.domain.layout.LayoutEngine] 책임
  *
- * # 합성 순서 (Renderer spec v0.1 §11.1)
+ * # 합성 순서 (Renderer spec v0.11 §11.1)
  *
  * [renderPage] 는 `PermanentPage` / `EphemeralPage` 분기 후 다음 결정론적 합성 순서를 강제한다:
  *
@@ -35,7 +36,7 @@ import com.starpiece.docunote.domain.document.model.Page
  * 3. **Overlays** — `PermanentPage.overlays` zOrder ascending 순서로 ([StrokeRenderer] /
  *    [ShapeRenderer] / [ImageRenderer]). `EphemeralPage` 는 overlays 0 (I-EP1) 이므로 본 단계는 skip.
  *
- * # 매체 무관 단일 진입점 (UDQ-1 정합)
+ * # 매체 무관 단일 진입점
  *
  * 매체 차이 (Editor / Thumbnail / PDF) 는 [RenderMediaContext] 만으로 표현된다. 호출자는
  * 본 interface 를 동일하게 호출하며, DPI / 색상 공간 / target context 차이는 mediaContext 가
@@ -45,7 +46,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * # 도메인 명명 — `RenderingPipeline`
  *
- * 약식 식별자 (`RP`, `Pipeline`) 사용 금지. Renderer spec v0.1 §11.1 의 도메인 명명 강제.
+ * 약식 식별자 (`RP`, `Pipeline`) 사용 금지. Renderer spec v0.11 §11.1 의 도메인 명명 강제.
  *
  * @see PageRenderer
  * @see RenderMediaContext
@@ -126,28 +127,33 @@ interface RenderingPipeline {
      * 로부터 산출한 가시 [PageViewport] list 다 — 본 interface 는 가시성 산출을 책임지지
      * 않는다.
      *
-     * 각 [PageViewport] 는 [Page] 와 그 [Page] 의 page-local viewport clip rect 를 결합하여,
-     * sub-renderer 가 가시 element 에 한해 culling 할 수 있는 정밀도를 부여한다.
+     * 각 [PageViewport] 는 [Page] 와 cumulative content space 의 page top Y
+     * ([PageViewport.pageTopContentPx]) 를 결합한다.
      *
      * # 좌표 계약
      *
      * 호출자는 [canvas] 에 multi-page 격자 변환 (페이지 간 vertical advance) 을 미리 적용해
      * 두어야 한다. 본 메서드는 가시 [PageViewport] 별로 [renderPage] 와 동일한 page-local
-     * 합성 순서를 적용한다 — [PageViewport.pageLocalClip] 은 [RenderMediaContext.clipBounds]
-     * 로 변환되어 sub-renderer 가 자기 bounds ∩ clip 만 그린다.
+     * 합성 순서를 적용한다 — clip 산출은 [PageRenderer] 표준 구현([DefaultPageRenderer])이
+     * page 자신의 layout 으로부터 수행하며(clip 모델 정의는 [DefaultPageRenderer] 의 clip
+     * 정책 절이 SSoT), [RenderMediaContext] 는 이에 관여하지 않는다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 multi-page 격자 변환 적용 상태.
      * @param document 렌더링 대상 [Document].
-     * @param viewportPages 가시 영역 안 [PageViewport] 리스트 (`Document.pages` 의 부분 집합 +
-     *   각 page-local clip rect 결합).
-     * @param mediaContext 매체별 DPI / 색상 공간 / target context. [PageViewport.pageLocalClip]
-     *   은 본 mediaContext 의 [RenderMediaContext.clipBounds] 로 page 별 override 된다.
+     * @param viewportPages 가시 영역 안 [PageViewport] 리스트 (`Document.pages` 의 부분 집합).
+     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * @param skipElementIds committed overlays 중 본 set 에 포함된 [ElementId] 는 합성에서
+     *   skip 한다. 조작 중인 element 의 본체를 Editor 가 ephemeral 소스로 직접 그리는 동안
+     *   committed document 의 동일 element 를 이중 렌더하지 않기 위한 Screen 매체 전용 인자다.
+     *   기본값 `emptySet()` 이면 모든 overlay 를 그린다 — [renderPage] / [renderDocument]
+     *   (PDF / Thumbnail) 경로는 본 인자를 미전달하여 매체 무관성을 보존한다.
      */
     fun renderViewport(
         canvas: Canvas,
         document: Document,
         viewportPages: List<PageViewport>,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId> = emptySet()
     )
 
     /**

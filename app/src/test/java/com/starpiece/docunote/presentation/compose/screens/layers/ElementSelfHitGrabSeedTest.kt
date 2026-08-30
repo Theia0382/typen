@@ -1,0 +1,289 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
+import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.gesture.HitTarget
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.spyk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import kotlin.math.abs
+
+/**
+ * owner≠band self-hit body grab seed 좌표계 정합 가드 (F2 / D3).
+ *
+ * # 겨냥 결함
+ *
+ * 이미 선택된 element 의 본체를 owner page 가 아닌 다른 band 에서 다시 down 하면 [resolveHit] 이
+ * [resolveSelfBody] 로 self-hit body grab 을 산출한다. 이 grab seed 의 `GrabBase` 가 `pageId` 는
+ * owner page(band 아님), `point` 는 band-local 좌표인 **좌표계 불일치 쌍**이면, [executeElementGrab]
+ * 의 `pageLocalToContentGlobalEMU(owner, band-local)` 승격이 grab pointer 의 참 content-global 을
+ * `cumulativeTop(band) - cumulativeTop(owner)` 만큼 어긋나게 seed 한다. 결과로 down 위치와 동일한
+ * 첫 drag 프레임에서 `frameDelta = curHit - previousHit` 이 0 이 아닌 **첫 프레임 점프**가 발생한다.
+ *
+ * # 관측 (D6 독립 리터럴 + pre-fix RED)
+ *
+ * 실 [ViewportManagerImpl] resolver 를 [resolveHit] → [executeElementGrab] → [executeElementDrag]
+ * seam 에 결합해 self-hit body grab 을 실제로 구동한다([ElementDragAlignmentTest] 선례 하네스).
+ * 오라클은 grab seed 가 만든 첫 프레임 점프를 **독립 리터럴**로 겨냥한다 — 첫 drag 프레임(=down 위치
+ * 재입력)의 move Δ 가 0(점프 부재)이고, net move Δ 가 순수 pixel 변위의 [CoordinateSystem.pixelToEMU]
+ * (좌표 변환 SSoT)와 정합함을 봉인한다. 점프 크기(band offset)는 오라클에 인코딩하지 않는다 —
+ * "0 + pixel 변위" 만으로 판별하므로 forward 산식 재유도(replica)가 아니다.
+ *
+ * pre-fix(GrabBase(owner, band-local)) 에서는 첫 프레임 Δy = `cumulativeTop(band)`(owner=page0
+ * 이므로 A4 page 높이)만큼 점프해 RED, D3(GrabBase(band, band-local) 일관 쌍) 후 GREEN. shape·image
+ * 대칭으로 [resolveSelfBody] 의 두 controller 분기를 각각 겨냥한다.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ElementSelfHitGrabSeedTest : BaseTest() {
+
+    private lateinit var editorViewModel: EditorViewModel
+    private lateinit var documentFlow: MutableStateFlow<Document>
+    private lateinit var viewportManager: ViewportManagerImpl
+
+    private val dpi = CoordinateSystem.DEFAULT_DPI
+
+    /** 첫 page(A4) 세로 band 높이(px) — owner=page0 기준 band-crossing 경계. */
+    private val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+
+    /** grab seed 점프 tolerance(EMU) — 프레임별 [CoordinateSystem.pixelToEMU] 버림 + 왕복 오차 상당. */
+    private val tol = 24_000L
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        editorViewModel = mockk(relaxed = true)
+        documentFlow = MutableStateFlow(Document(id = DocumentId.generate(), pages = emptyList(), metadata = null))
+        every { editorViewModel.document } returns documentFlow.asStateFlow()
+        viewportManager = ViewportManagerImpl()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    /**
+     * shape self-hit: owner=page0 shape 를 band=page1 body 에서 재-grab → 첫 프레임 점프 부재 +
+     * net Δ = pixel 변위. pre-fix RED(첫 프레임 Δy ≈ A4 높이 점프).
+     */
+    @Test
+    fun `shape self-hit body grab at owner not band seeds no first-frame jump`() = runTest {
+        val shape = shapeAt(300_000, 300_000, 1_300_000, 1_300_000)
+        val document = docWith(shape)
+        documentFlow.value = document
+        val ctx = context(backgroundScope)
+        ctx.shapeController.select(shape.id)
+
+        assertSelfHitBodyGrabAlignment(ctx, document, shape.id)
+    }
+
+    /**
+     * image self-hit: owner=page0 image 를 band=page1 body 에서 재-grab → [resolveSelfBody] image
+     * 분기. shape 미선택으로 image 분기만 발화한다. 첫 프레임 점프 부재 + net Δ = pixel 변위.
+     */
+    @Test
+    fun `image self-hit body grab at owner not band seeds no first-frame jump`() = runTest {
+        val image = imageAt(300_000, 300_000, 1_300_000, 1_300_000)
+        val document = docWith(image)
+        documentFlow.value = document
+        val ctx = context(backgroundScope)
+        ctx.imageController.select(image.id)
+
+        assertSelfHitBodyGrabAlignment(ctx, document, image.id)
+    }
+
+    // ==============================
+    // Shared assertion
+    // ==============================
+
+    /**
+     * owner=page0 element 를 band=page1 body 에서 self-hit grab 한 뒤 3 프레임 drag 하고,
+     * ① self-hit body 산출(grabbedHandle=null) ② 첫 프레임 점프 부재 ③ net Δ = pixel 변위를 봉인한다.
+     */
+    private fun assertSelfHitBodyGrabAlignment(ctx: SelfHitContext, document: Document, elementId: ElementId) {
+        // band=page1 안 body-local 좌표 (600k, 600k) — element bounds(300k..1300k) 내부(self-hit 발화).
+        val bandLocalEmu = 600_000L
+        val downX = CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
+        val downY = page0HeightPx + CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
+        val down = PointPx(downX, downY)
+
+        // 순 pixel 변위 +200 / +300 (첫 프레임은 down 재입력 = 점프 probe).
+        val frames = listOf(
+            down,
+            PointPx(downX + 100f, downY + 150f),
+            PointPx(downX + 200f, downY + 300f)
+        )
+
+        val hit = ctx.resolveDown(document, down)
+        // self-hit body grab — owner≠band 에서도 page-agnostic containsBody 로 발화, handle 아님.
+        assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
+        val element = hit as HitTarget.Element
+        assertThat(element.grabbedHandle).isNull()
+        assertThat(element.elementId).isEqualTo(elementId)
+
+        ctx.grab(element, document)
+        frames.forEach { ctx.drag(document, it) }
+
+        // ② 첫 프레임(down 재입력) 점프 부재 — grab seed 가 (band, band-local) 일관 쌍이면 curHit==grab.
+        //    pre-fix(owner, band-local) 이면 Δy = cumulativeTop(page1) = A4 높이 → tol 초과 RED.
+        assertThat(abs(ctx.moveDeltaX.first())).isAtMost(tol)
+        assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
+
+        // ③ net Δ = 순 pixel 변위 (종착 리터럴, SSoT 변환). pre-fix 는 첫 프레임 점프가 net 에 누적 → RED.
+        val expectedNetDx = CoordinateSystem.pixelToEMU(200f, dpi)
+        val expectedNetDy = CoordinateSystem.pixelToEMU(300f, dpi)
+        assertThat(abs(ctx.moveDeltaX.sum() - expectedNetDx)).isAtMost(tol)
+        assertThat(abs(ctx.moveDeltaY.sum() - expectedNetDy)).isAtMost(tol)
+    }
+
+    // ==============================
+    // Harness
+    // ==============================
+
+    /**
+     * self-hit grab-loop 구동 컨텍스트 — 실 resolver 로 [resolveHit] → [executeElementGrab] →
+     * [executeElementDrag] seam 을 구동하고, 활성 controller 의 move Δ 를 캡처한다. IDENTITY
+     * transform (scale=1) 에서 content pixel == content 좌표라 origin pivot 항이 0 이다.
+     */
+    private inner class SelfHitContext(
+        val shapeController: ElementTransformController<ShapeElement>,
+        val imageController: ElementTransformController<ImageElement>,
+        private val set: ElementControllerSet,
+        private val session: ElementManipulationSession,
+        val moveDeltaX: MutableList<Long>,
+        val moveDeltaY: MutableList<Long>
+    ) {
+        fun resolveDown(document: Document, downPx: PointPx): HitTarget =
+            resolveHit(
+                documentProvider = { document },
+                downPosition = downPx,
+                elementControllers = set,
+                inputCoordinateResolver = viewportManager,
+                transformStateProvider = { TransformState.IDENTITY },
+                transformOriginScreenXProvider = { 0f },
+                transformOriginScreenYProvider = { 0f },
+                dpi = dpi
+            )
+
+        fun grab(hit: HitTarget.Element, document: Document) =
+            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+
+        fun drag(document: Document, pos: PointPx) =
+            executeElementDrag(
+                documentProvider = { document },
+                pos = pos,
+                session = session,
+                inputCoordinateResolver = viewportManager,
+                transformStateProvider = { TransformState.IDENTITY },
+                transformOriginScreenXProvider = { 0f },
+                transformOriginScreenYProvider = { 0f },
+                dpi = dpi
+            )
+    }
+
+    private fun context(scope: CoroutineScope): SelfHitContext {
+        val moveX = mutableListOf<Long>()
+        val moveY = mutableListOf<Long>()
+        val shapeSpy = spyk(
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+        )
+        val imageSpy = spyk(
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        )
+        // 활성 controller 는 테스트당 하나뿐 — move Δ 는 그 controller 에서만 캡처된다.
+        every { shapeSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
+        every { imageSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
+        return SelfHitContext(
+            shapeSpy, imageSpy, ElementControllerSet(shapeSpy, imageSpy),
+            ElementManipulationSession(), moveX, moveY
+        )
+    }
+
+    // ==============================
+    // Fixtures
+    // ==============================
+
+    private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
+        ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(
+                    PointEMU(left.toLong(), top.toLong()),
+                    PointEMU(right.toLong(), bottom.toLong())
+                )
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
+
+    private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = 0,
+            referenceKey = "media/img-selfhit-test.png",
+            mimeType = "image/png"
+        )
+
+    /** owner=page0(A4) + 빈 page1(A5) fixture. element 는 page0 overlays 에만 귀속. */
+    private fun docWith(element: PageElement): Document {
+        val page0 = page(PageId.generate(), PageSize.A4, listOf(element))
+        val page1 = page(PageId.generate(), PageSize.A5, emptyList())
+        return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+    }
+
+    private fun page(pageId: PageId, size: PageSize, overlays: List<PageElement>): PermanentPage {
+        val base = Document.createEmpty().pages.first() as PermanentPage
+        return PermanentPage(
+            id = pageId,
+            pageSettings = PageSettings(
+                pageSize = size,
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            overlays = overlays,
+            flow = base.flow,
+            ephemeralPageIds = emptyList()
+        )
+    }
+}

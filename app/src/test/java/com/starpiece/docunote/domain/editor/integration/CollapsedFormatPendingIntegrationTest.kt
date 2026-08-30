@@ -366,7 +366,6 @@ class CollapsedFormatPendingIntegrationTest {
     fun `T-E2E-6 — 빈 paragraph + overrideFormat — 새 Run 생성`() {
         val builder = EditorEngineFixtures.emptyParagraphDocument()
         val cursor = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = builder.paragraphIds.first(),
             charOffset = 0
         )
@@ -402,7 +401,6 @@ class CollapsedFormatPendingIntegrationTest {
     fun `T-E2E-6 보강 — 빈 paragraph collapsed ApplyTextFormat — NoOp`() {
         val builder = EditorEngineFixtures.emptyParagraphDocument()
         val cursor = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = builder.paragraphIds.first(),
             charOffset = 0
         )

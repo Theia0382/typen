@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.export
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
@@ -43,11 +43,16 @@ import org.robolectric.annotation.Config
  *
  * # ThumbnailRenderingStackFactoryTest 와의 차이
  *
- * - DPI=72f (PDF 표준) 사용 — `widthPx/heightPx` 대신 `pageWidthPt/pageHeightPt`
- * - screenDensity=virtualScreenDensity (SSoT) — derive 값
+ * D1=B 재구성 이후 두 factory 모두 `targetDPI = 72f` 를 쓰고 `create(document)` 로
+ * 동일 시그니처다 — DPI 값 자체는 더 이상 구분점이 아니다. 실질 차이는 산출 표면과
+ * companion 상수 소유뿐이다: 본 테스트는 `PdfRenderingStackFactory.PDF_DPI`(PDF 페이지
+ * point 좌표계), [ThumbnailRenderingStackFactoryTest] 는
+ * `ThumbnailRenderingStackFactory.THUMBNAIL_DPI`(비트맵 pixel 좌표계)를 각각 독립
+ * companion 상수로 검증한다 (Library → Export 횡단 의존 금지, 두 상수는 값만 같고
+ * SSoT 는 별개).
  *
  * @see PdfRenderingStackFactory
- * @see com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGeneratorTest
+ * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactoryTest
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -56,15 +61,6 @@ class PdfRenderingStackFactoryTest : BaseTest() {
     private lateinit var fontResolver: FontResolver
     private lateinit var factory: PdfRenderingStackFactory
 
-    /** 도메인 Logger 의 no-op 구현 (테스트 격리용) */
-    private val noopLogger = object : Logger {
-        override fun verbose(tag: String, message: String) {}
-        override fun debug(tag: String, message: String) {}
-        override fun info(tag: String, message: String) {}
-        override fun warning(tag: String, message: String) {}
-        override fun error(tag: String, message: String, throwable: Throwable?) {}
-    }
-
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -72,8 +68,7 @@ class PdfRenderingStackFactoryTest : BaseTest() {
         // (isIncludeAndroidResources = true 로 main assets 공유, 폰트 6개 로드 가능)
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
-            context = context,
-            logger = noopLogger,
+            logger = NoOpLogger,
             fontResolver = fontResolver,
             // byteSourceResolver 인자 명시 주입.
             //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
@@ -91,14 +86,12 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      */
     @Test
     fun PRSF1_createReturnsIsolatedInstancesPerCall() {
-        // Given: A4 페이지 크기 (point) — 595 × 842
+        // Given: 빈 문서
         val document = Document.createEmpty()
-        val pageWidthPt = 595
-        val pageHeightPt = 842
 
         // When: factory.create() 두 번 호출
-        val stack1 = factory.create(document, pageWidthPt, pageHeightPt)
-        val stack2 = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack1 = factory.create(document)
+        val stack2 = factory.create(document)
 
         // Then: 모든 컴포넌트가 다른 인스턴스 (격리 보장)
         assertThat(stack1.pipeline).isNotSameInstanceAs(stack2.pipeline)
@@ -117,13 +110,11 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      */
     @Test
     fun PRSF2_createInjectsFontResolverIntoPaintPool() {
-        // Given: 빈 문서 + A5 페이지 크기 (point) — 419 × 595 (ISO 216)
+        // Given: 빈 문서
         val document = Document.createEmpty()
-        val pageWidthPt = 419
-        val pageHeightPt = 595
 
         // When: factory.create() 호출
-        val stack = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack = factory.create(document)
 
         // Then: PdfRenderingStack 정상 생성 (FontResolver 주입 실패 시 ctor 단계에서 NPE)
         assertThat(stack.pipeline).isNotNull()
@@ -155,20 +146,19 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      * 현재 [com.starpiece.docunote.presentation.rendering.RenderingPipeline] 가 interface 로
      * 격상되면서 `actualDPI` lazy delegate 필드가 부재해졌다 (NoSuchFieldException). DPI 는
      * [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 로 동적 주입되는
-     * 의도된 SRP / DIP 정합 (Renderer spec v0.2 — UDQ-1). reflection 의존 검증은 폐기하고
+     * 의도된 SRP / DIP 정합 (Renderer spec v0.11 §11.4 — DPI 는 매체 context 주입 SSoT).
+     * reflection 의존 검증은 폐기하고
      * `PositionCalculator.getDPI() == PDF_DPI` 단순 검증으로 SSoT 회귀 차단 효과를 보존한다.
      * PaintPool DPI 는  PDF_DPI 직접 주입이 보장되므로 본 testcase 의 SSoT 회귀
      * 차단 책임은 `getDPI() == PDF_DPI` 만으로 충분하다.
      */
     @Test
     fun PRSF_DPI_1_ssotConsistency_positionCalculatorDpiEqualsPdfDpi() {
-        // Given: A4 페이지 크기 (point) — SSoT 검증 대상
+        // Given: 빈 문서 — SSoT 검증 대상
         val document = Document.createEmpty()
-        val pageWidthPt = 595
-        val pageHeightPt = 841
 
         // When: factory.create() 호출 → PdfRenderingStack 생성
-        val stack = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack = factory.create(document)
 
         // Then: PositionCalculator.getDPI() == PDF_DPI (fix — 이전 160f)
         val positionCalcImpl = stack.positionCalculator as? PositionCalculatorImpl
@@ -195,13 +185,11 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      */
     @Test
     fun PRSF_DPI_2_virtualScreenDensityDerive_isNotHardcodedAndSatisfiesEquation() {
-        // Given: A4 페이지 크기
+        // Given: 빈 문서
         val document = Document.createEmpty()
-        val pageWidthPt = 595
-        val pageHeightPt = 841
 
         // When: factory.create() 호출
-        val stack = factory.create(document, pageWidthPt, pageHeightPt)
+        val stack = factory.create(document)
         val positionCalcImpl = stack.positionCalculator as? PositionCalculatorImpl
         assertThat(positionCalcImpl).isNotNull()
         val screenDensity = positionCalcImpl!!.screenDensity

@@ -37,7 +37,9 @@ package com.starpiece.docunote.presentation.input
  *
  * ## Lifecycle
  *
- * TextInput, HandwritingInput, ShapeDrawing 순서로 구현.
+ * TextInput, HandwritingInput, ShapeDrawing 세 모드로 구성됩니다. element(도형/이미지) 선택·조작은
+ * 별도 모드가 아니라 [TextInput] 모드에서 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가
+ * element 위에 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·context menu 신호로 라우팅합니다.
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen State Hoisting 구현
  * @see com.starpiece.docunote.ui.editor.EditorCanvas inputMode 파라미터 사용

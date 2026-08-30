@@ -3,43 +3,43 @@ package com.starpiece.docunote.presentation.rendering
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import com.starpiece.docunote.domain.document.model.Orientation
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
 
 /**
  * [BackgroundRenderer] 의 표준 구현.
  *
- * # 책임 (Renderer spec v0.1 §5.5 / §11.3)
+ * # 책임 (Renderer spec v0.11 §5.5 / §11.3)
  *
  * 본 클래스는 page-local 단일 페이지 진입점의 표준 구현이다. multi-page 격자 / 페이지 간
  * vertical advance / 페이지 번호 합성은 본 클래스의 책임 영역이 아니며, 호출자
  * ([DefaultPageRenderer]) 가 page-local 좌표계로 정렬한 [Canvas] 위에서 단일 페이지 영역
  * (그림자 + 흰색 용지 + 테두리) 만 그린다.
  *
- * # Plain background fallback (UDQ-2 = A)
+ * # Plain background fallback
  *
  * 현행 [PageSettings] (Page-First Domain Model) 는 background 필드를 보유하지 않으므로
- * Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 이슈 영역이다. 현재는
- * **Plain (단색 흰색 용지 + 회색 그림자 + 회색 테두리)** 만 결정론적으로 그린다 — UDQ-2 = A
- * 정책 정합.
+ * Grid / Lined / Dotted 분기는 현재 미지원이다. 현재는
+ * **Plain (단색 흰색 용지 + 회색 그림자 + 회색 테두리)** 만 결정론적으로 그린다.
  *
  * # 알고리즘 (Spec §5.5)
  *
  * 1. **page-local origin** — 호출자 ([DefaultPageRenderer]) 는 본 메서드 호출 전 [Canvas]
  *    좌표계를 page-local origin (페이지 좌상단 = (0, 0)) 으로 정렬해 둔다. 본 메서드는
  *    `(0, 0)` ~ `(pageWidthPx, pageHeightPx)` 영역에 그린다.
- * 2. **dimension 산출** — [PageSettings.pageSize] 에서 [Orientation] 에 따라 width / height
- *    를 결정. `Portrait` 는 정의 그대로, `Landscape` 는 width ↔ height 교환.
+ * 2. **dimension 산출** — [PageSettings.pageSize] 에서 orientation 에 따라 width / height
+ *    를 결정 ([com.starpiece.docunote.domain.layout.PageSurfaceGeometry.orientedPageSize] 위임).
+ *    `Portrait` 는 정의 그대로, `Landscape` 는 width ↔ height 교환.
  * 3. **EMU → pixel 변환** — [CoordinateSystem.emuToPixel] 사용. mediaContext.dpi 가 좌표
- *    변환의 단일 스칼라 (Renderer spec v0.1 §3.2 / §11.4).
+ *    변환의 단일 스칼라 (Renderer spec v0.11 §3.2 / §11.4).
  * 4. **그림자** — `(SHADOW_OFFSET_PX, SHADOW_OFFSET_PX) ~ (pageWidth + offset, pageHeight + offset)`
  *    영역에 [SHADOW_COLOR_HEX] 채우기.
  * 5. **흰색 용지** — `(0, 0) ~ (pageWidth, pageHeight)` 영역에 흰색 채우기.
  * 6. **테두리** — `(0, 0) ~ (pageWidth, pageHeight)` 영역에 [BORDER_COLOR_HEX] +
  *    [BORDER_STROKE_WIDTH_PX] 외곽선.
  *
- * # 매체 시각 동등성 (UDQ-6 정합)
+ * # 매체 시각 동등성
  *
  * Editor / Thumbnail / PDF 매체 모두 동일 [PageSettings] 입력에 대해 시각 동등 결과를
  * 보장한다. [RenderMediaContext.dpi] 차이는 EMU → pixel 변환에 흡수된다.
@@ -53,7 +53,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  *
  * # 도메인 명명 — `BackgroundRendererImpl`
  *
- * 약식 식별자 (`BR`, `Renderer`) 사용 금지. Renderer spec v0.1 §11.3 의 도메인 명명 강제.
+ * 약식 식별자 (`BR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
  *
  * @see BackgroundRenderer
  * @see DefaultPageRenderer
@@ -125,15 +125,12 @@ class BackgroundRendererImpl : BackgroundRenderer {
     ) {
         val dpi = mediaContext.dpi
 
-        // [Orientation] 에 따라 width / height 결정 — Portrait 정의 그대로, Landscape 교환.
-        val (widthEmu, heightEmu) = when (pageSettings.orientation) {
-            Orientation.Portrait -> pageSettings.pageSize.widthEmu to pageSettings.pageSize.heightEmu
-            Orientation.Landscape -> pageSettings.pageSize.heightEmu to pageSettings.pageSize.widthEmu
-        }
+        // orientation 반영 extent — PageSurfaceGeometry 위임 (Portrait/Landscape swap SSoT).
+        val oriented = PageSurfaceGeometry.orientedPageSize(pageSettings)
 
         // EMU → pixel 변환 — emuToPixel(Long) 시그니처와 PageSize.widthEmu/heightEmu(Long) 동형 호출.
-        val pageWidthPx = CoordinateSystem.emuToPixel(widthEmu, dpi)
-        val pageHeightPx = CoordinateSystem.emuToPixel(heightEmu, dpi)
+        val pageWidthPx = CoordinateSystem.emuToPixel(oriented.widthEmu, dpi)
+        val pageHeightPx = CoordinateSystem.emuToPixel(oriented.heightEmu, dpi)
 
         val shadowOffset = SHADOW_OFFSET_PX
 

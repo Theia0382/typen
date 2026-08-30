@@ -1,15 +1,15 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +27,7 @@ import org.junit.Test
  *   - 새 PermanentPage 의 flow.paragraphs = [빈 paragraph 1 개].
  *   - cursor 가 새 paragraph 의 charOffset 0 으로 이동.
  *   - I-D4 (Document.pages 안 자식 EphemeralPage chain sequence 일관성) 정합 검증.
+ *   - anchorPageId 가 dangling(Document 에 없음) 이면 [ExecutionOutcome.NoOp] + document 무변동.
  *
  * - **§4.1 변형 InsertParagraphBreak** — Enter 키 시나리오. cursor 위치에서 paragraph 분할.
  *   - paragraph 중간 split (charOffset > 0 && charOffset < paragraphLength).
@@ -35,7 +36,7 @@ import org.junit.Test
  *   - Run 경계 split — 새 RunId 발급 0 (Run.id 보존).
  *   - Run 중간 split — Run 1 → Run 2 분할 + 새 RunId 발급.
  *   - ParagraphFormat 보존 (양쪽 paragraph 모두 동일 format).
- *   - cursor 이동 (rightPart.id, charOffset = 0) + relocateCursor 권위 응답 적용.
+ *   - cursor 이동 (rightPart.id, charOffset = 0) — 표시 페이지 재해석 없이 직접 조립.
  *   - ParagraphId 유일성 (Document I-D7) — leftPart.id == 원본 paragraph.id, rightPart.id 신규.
  */
 class EditorEngineImplPageBreakTest {
@@ -57,7 +58,6 @@ class EditorEngineImplPageBreakTest {
     fun `insertNewPageAfter PermanentPage with no ephemeral children should append directly after anchor`() {
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -84,7 +84,6 @@ class EditorEngineImplPageBreakTest {
     fun `insertNewPageAfter PermanentPage with N ephemeral children should append after last child`() {
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 3)
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -118,7 +117,6 @@ class EditorEngineImplPageBreakTest {
         // anchor 가 자식 EphemeralPage (첫 자식) 라도 parent 의 chain 직후 (index 3) 에 삽입.
         val firstEphemeralChildId = scenario.ephemeralChildIds[0]
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -147,7 +145,6 @@ class EditorEngineImplPageBreakTest {
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
         val anchorOwner = scenario.document.pages[0] as PermanentPage
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -172,7 +169,6 @@ class EditorEngineImplPageBreakTest {
     fun `insertNewPageAfter should create new PermanentPage with single empty paragraph`() {
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -210,7 +206,6 @@ class EditorEngineImplPageBreakTest {
     fun `insertNewPageAfter should move cursor to new paragraph at charOffset 0`() {
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 3
         )
@@ -225,13 +220,36 @@ class EditorEngineImplPageBreakTest {
 
         val newPermanentPage = result.document.pages[1] as PermanentPage
         val newFirstParagraph = newPermanentPage.flow.paragraphs.single()
-        assertEquals(newPermanentPage.id, result.cursor.pageId)
         assertEquals(newFirstParagraph.id, result.cursor.paragraphId)
         assertEquals(0, result.cursor.charOffset)
         // selection 도 cursor 위치로 collapse.
         assertTrue(result.selection.isCollapsed)
         assertEquals(result.cursor, result.selection.anchor)
         assertEquals(result.cursor, result.selection.focus)
+    }
+
+    @Test
+    fun `insertNewPageAfter with dangling anchorPageId should NoOp without mutating document`() {
+        val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
+        val cursor = Cursor(
+            paragraphId = scenario.paragraphIds[0],
+            charOffset = 0
+        )
+        val selection = Selection.collapsed(cursor)
+        val danglingAnchorId = PageId.generate()
+
+        val result = engine.execute(
+            document = scenario.document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.InsertNewPageAfter(anchorPageId = danglingAnchorId)
+        )
+
+        assertTrue(result.outcome is ExecutionOutcome.NoOp)
+        assertSame("document must be the same instance (no mutation)", scenario.document, result.document)
+        assertSame(cursor, result.cursor)
+        assertSame(selection, result.selection)
+        assertEquals(0, stubLayoutEngine.applyTextFlowChangeCalls.size)
     }
 
     // =================================================================================
@@ -245,14 +263,6 @@ class EditorEngineImplPageBreakTest {
         // cursor = charOffset 5 (paragraph 중간 — Run 중간).
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
-
-        // relocateCursor 가 LayoutEngine.resolveCaretPosition 호출하므로 권위 응답 사전 설정.
-        val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
 
         val result = engine.execute(
             document = builder.document,
@@ -288,13 +298,6 @@ class EditorEngineImplPageBreakTest {
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
         val selection = Selection.collapsed(cursor)
 
-        val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
-
         val result = engine.execute(
             document = builder.document,
             cursor = cursor,
@@ -321,13 +324,6 @@ class EditorEngineImplPageBreakTest {
         val originalParagraphId = builder.paragraphIds[0]
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
-
-        val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
 
         val result = engine.execute(
             document = builder.document,
@@ -366,13 +362,6 @@ class EditorEngineImplPageBreakTest {
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
 
-        val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
-
         val result = engine.execute(
             document = builder.document,
             cursor = cursor,
@@ -406,13 +395,6 @@ class EditorEngineImplPageBreakTest {
         val originalRunId = builder.runIds[0]
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
-
-        val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
 
         val result = engine.execute(
             document = builder.document,
@@ -455,13 +437,6 @@ class EditorEngineImplPageBreakTest {
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
 
-        val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
-
         val result = engine.execute(
             document = builder.document,
             cursor = cursor,
@@ -473,36 +448,36 @@ class EditorEngineImplPageBreakTest {
         val rightPart = owner.first.flow.paragraphs[1]
         assertEquals(rightPart.id, result.cursor.paragraphId)
         assertEquals(0, result.cursor.charOffset)
-        assertEquals(ownerPageId, result.cursor.pageId)
         assertTrue(result.selection.isCollapsed)
     }
 
+    /**
+     * `Cursor` 는 페이지 정체를 보유하지 않으므로(구 D2=C), InsertParagraphBreak 는 별도
+     * 표시 페이지 재해석 없이 (rightPart.id, 0) 을 직접 조립한다 — `LayoutEngine.resolveCaretPosition`
+     * 호출 0 회.
+     */
     @Test
-    fun `insertParagraphBreak should call relocateCursor via LayoutEngine resolveCaretPosition`() {
+    fun `insertParagraphBreak should move cursor to right paragraph's newly generated id without resolveCaretPosition`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("HelloWorld")
+        val originalParagraphId = builder.paragraphIds[0]
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
 
-        val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
-
-        engine.execute(
+        val result = engine.execute(
             document = builder.document,
             cursor = cursor,
             selection = selection,
             command = EditorCommand.InsertParagraphBreak
         )
 
-        // relocateCursor 가 호출되었는지 검증 — resolveCaretPositionCalls 에 1 회 기록.
-        assertEquals(1, stubLayoutEngine.resolveCaretPositionCalls.size)
-        val resolveCall = stubLayoutEngine.resolveCaretPositionCalls.single()
-        assertEquals(0, resolveCall.charOffset)
-        // resolve query 시점의 paragraphId 는 rightPart.id (신규 발급).
-        assertNotEquals(builder.paragraphIds[0], resolveCall.paragraphId)
+        // cursor.paragraphId 는 rightPart 의 신규 발급 ParagraphId — 원본과 다르다.
+        assertNotEquals(originalParagraphId, result.cursor.paragraphId)
+        assertEquals(0, result.cursor.charOffset)
+        val owner = result.document.findOwningPermanentPage(originalParagraphId)!!
+        val rightPart = owner.first.flow.paragraphs[1]
+        assertEquals(rightPart.id, result.cursor.paragraphId)
+        // relocate 재해석을 경유하지 않는다 — resolveCaretPositionCalls 0 회.
+        assertEquals(0, stubLayoutEngine.resolveCaretPositionCalls.size)
     }
 
     @Test
@@ -513,11 +488,6 @@ class EditorEngineImplPageBreakTest {
         val selection = Selection.collapsed(cursor)
 
         val ownerPageId = builder.permanentPageIds[0]
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
-        )
 
         engine.execute(
             document = builder.document,
@@ -541,7 +511,6 @@ class EditorEngineImplPageBreakTest {
     fun `insertNewPageAfter should call applyTextFlowChange only for new PermanentPage`() {
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )

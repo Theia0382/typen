@@ -141,20 +141,6 @@ enum class PenType {
     }
 
     /**
-     * 기본 투명도 (0 ~ 255)
-     *
-     * @return 펜 타입별 기본 알파 값
-     */
-    fun getAlpha(): Int {
-        return when (this) {
-            PEN -> 255          // 불투명
-            PRESSURE_PEN -> 255 // 불투명
-            HIGHLIGHTER -> 128  // 반투명 (50%)
-            ERASER -> 255       // 불투명
-        }
-    }
-
-    /**
      * 가변 굵기 지원 여부
      *
      * @return 필압에 따라 굵기가 변하면 true

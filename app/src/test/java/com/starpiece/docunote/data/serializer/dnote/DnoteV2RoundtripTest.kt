@@ -67,7 +67,7 @@ import java.util.zip.ZipInputStream
  * | 3. PermanentPage 1 + overlays (Stroke + Shape + Image) + zOrder | 다형 + zOrder 순서 보존 | #1 |
  * | 4. 다중 PermanentPage (흐름 분리, ephemeral 자식 혼재) | pages 시퀀스 + 흐름 owner 보존 | #1 |
  * | 5. paragraph 1 개를 두 EphemeralPage 의 char range 로 분할 () | char-level FlowRange 4 필드 wire format 보존 | #1 |
- * | 6. manifest.formatVersion = "2.5" wire format (— v2.4 → v2.5 minor bump) | writer 가 "2.5" 출력 + reader 정상 round-trip | #1 |
+ * | 6. manifest.formatVersion = "2.6" wire format (— v2.5 → v2.6 minor bump) | writer 가 "2.6" 출력 + reader 정상 round-trip | #1 |
  * | 7. RectEMU / PointEMU Long 좌표 round-trip () | v2.4 wire format Long 좌표 보존 | #1 |
  * | 5종 Identifier round-trip | 5종 value class id 모두 raw String round-trip | #1 |
  * | DocumentMetadata round-trip (Instant + displayName) | metadata 3 필드 보존 | #1, #2 |
@@ -78,7 +78,7 @@ import java.util.zip.ZipInputStream
  * - Instant ISO-8601 자체 — [DocumentMetadataSerializationTest]
  * - manifest.formatVersion Loose / forward compat — 두 테스트
  * - DocumentValidator 호출 — [DocumentValidatorAutoInvocationTest]
- * - Library / Repository 흐름 (createDocument / rename / saveToLibrary) — 별 영역
+ * - Library / Repository 흐름 (createDocument / rename / saveDocument) — 별 영역
  *
  * # 테스트 정책
  *
@@ -98,15 +98,15 @@ import java.util.zip.ZipInputStream
  * @see DocumentMetadata
  */
 /**
- * — fixture 가 Domain Invariant (I-PP3 char-level fully-cover,
+ * — fixture 가 Domain Invariant (I-PP3 char-level cover,
  * I-PP4 sort/gap, I-EP4 char-level 부모 paragraphs 안 유효) 와 정합. UDQ-17 = β (자식 2 개
  * 분배 + 시나리오 의미 보존) 적용.
  *
  * - 시나리오 1 / 3 / 6 / Metadata 2종 / 5종 Identifier nested: 자식 0 → I-PP3 자연 만족
  * (cover 만족 — `validatePP3` 안 자식 0 path)
- * - 시나리오 2: 자식 1 → 자식 2 분배 (eph-s2-A: P0, eph-s2-1: P1+P2 — fully-cover [(0,0), (3,0)))
- * - 시나리오 4: perm1 자식 1 → 자식 2 분배 (eph-s4-A: pA, eph-s4-B: pB — fully-cover [(0,0), (2,0)))
- * - 시나리오 5: 자식 2 fully-cover (paragraph 0 char-level [0,5) + [(0,5), (2,0)) — 이미 정합)
+ * - 시나리오 2: 자식 1 → 자식 2 분배 (eph-s2-A: P0, eph-s2-1: P1+P2 — cover [(0,0), (3,0)))
+ * - 시나리오 4: perm1 자식 1 → 자식 2 분배 (eph-s4-A: pA, eph-s4-B: pB — cover [(0,0), (2,0)))
+ * - 시나리오 5: 자식 2 cover (paragraph 0 char-level [0,5) + [(0,5), (2,0)) — 이미 정합)
  */
 class DnoteV2RoundtripTest {
 
@@ -155,7 +155,7 @@ class DnoteV2RoundtripTest {
  // 자식 EphemeralPage 2 개:
  // - eph-s2-A: flowRange [(0,0), (1,0)) → P0 만 (cover {P0})
  // - eph-s2-1: flowRange [(1,0), (3,0)) → P1 + P2 (cover {P1, P2})
- // I-PP3 ✓ (firstStart=(0,0), lastEnd=(3,0)=parent.size)
+ // I-PP3 ✓ (lastEnd=(3,0)=parent.size — 부모 표시 구간 ∪ 자식 union 이 flow 전체를 cover)
  // I-PP4 ✓ (eph-s2-A.end == eph-s2-1.start)
  // I-EP4 ✓ (모든 char range 가 부모 paragraphs 안 유효)
  // I-D4 ✓ (자식 EphemeralPage 들이 부모 PermanentPage 다음 — pages 시퀀스 정합)
@@ -321,7 +321,7 @@ class DnoteV2RoundtripTest {
  fun `시나리오 4 - 다중 PermanentPage (흐름 분리) 가 ZIP round-trip 후 페이지 시퀀스 보존된다`() {
  // Given (UDQ-17=β — 자식 2 분배 / Plan §3.5.3):
  // PermanentPage 2 개 (각각 자기 흐름 owner)
- // - perm1: paragraphs=[pA, pB] (size=2), 자식 2 (eph-s4-A: pA, eph-s4-B: pB) — fully-cover
+ // - perm1: paragraphs=[pA, pB] (size=2), 자식 2 (eph-s4-A: pA, eph-s4-B: pB) — cover
  // - perm2: paragraphs=[p2A] (size=1), 자식 0 → I-PP3 cover 자연 만족
  // I-D4 ✓ (perm1 의 자식들이 perm1 다음 + perm2 가 그 뒤)
  val perm1 = PermanentPage(
@@ -624,17 +624,17 @@ class DnoteV2RoundtripTest {
  }
 
  // ============================================================
- // 시나리오 6 — manifest.formatVersion = "2.5" wire format 검증
- // (— DnoteFormatVersion CURRENT 2.4 → 2.5 minor bump 봉인,
- // StrokePoint x/y/timestamp Int → Long 격상의 wire format 차원 격상)
+ // 시나리오 6 — manifest.formatVersion = "2.6" wire format 검증
+ // (— DnoteFormatVersion CURRENT 2.5 → 2.6 minor bump 봉인,
+ // ImageElement style (border / crop) 필드 추가의 wire format 차원 격상)
  // ============================================================
 
  @Test
- fun `시나리오 6 - writer 가 manifest_formatVersion = 2_5 출력하고 reader 가 2_5 정상 처리`() {
- // Given: createEmpty Document (v2.4 → v2.5 minor bump 후 writer 의 기본 동작 검증)
+ fun `시나리오 6 - writer 가 manifest_formatVersion = 2_6 출력하고 reader 가 2_6 정상 처리`() {
+ // Given: createEmpty Document (v2.5 → v2.6 minor bump 후 writer 의 기본 동작 검증)
  val original = Document.createEmpty()
 
- // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.5" 주입)
+ // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.6" 주입)
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
  val zipBytes = out.toByteArray()
@@ -654,12 +654,12 @@ class DnoteV2RoundtripTest {
  found
  }
 
- // Then: manifest.json 안 formatVersion 이 "2.5" (minor bump 후 wire format)
+ // Then: manifest.json 안 formatVersion 이 "2.6" (minor bump 후 wire format)
  assertThat(manifestJson).isNotNull()
- assertThat(manifestJson!!).contains("\"formatVersion\":\"2.5\"")
+ assertThat(manifestJson!!).contains("\"formatVersion\":\"2.6\"")
 
- // CURRENT 회귀 가드 — DnoteFormatVersion.CURRENT 가 2.5 임을 봉인
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 5))
+ // CURRENT 회귀 가드 — DnoteFormatVersion.CURRENT 가 2.6 임을 봉인
+ assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 6))
 
  // reader 가 동일 file 정상 round-trip (Loose Major 정책 — 같은 major)
  val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
@@ -915,8 +915,8 @@ class DnoteV2RoundtripTest {
  found
  }
  assertThat(manifestJson).isNotNull()
- // v2.5 wire format — CURRENT 가 2.5 이므로 writer 의 기본 동작은 "2.5" 출력
- assertThat(manifestJson!!).contains("\"formatVersion\":\"2.5\"")
+ // v2.6 wire format — CURRENT 가 2.6 이므로 writer 의 기본 동작은 "2.6" 출력
+ assertThat(manifestJson!!).contains("\"formatVersion\":\"2.6\"")
 
  // document.json 안 StrokePoint x/y 가 Int 영역 number literal 로 인코딩됨 (kotlinx-serialization
  // 의 Long JSON 표현은 Int 와 동일 — backward compat 핵심 영역).

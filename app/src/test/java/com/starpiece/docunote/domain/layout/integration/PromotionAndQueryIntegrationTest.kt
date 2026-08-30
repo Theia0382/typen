@@ -1,8 +1,8 @@
 package com.starpiece.docunote.domain.layout.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  *   — Promotion + Query (Hit Test / cursor / selection) 통합 테스트.
  *
- * # 시나리오 (Planning §3.7.2 — Case F1 ~ F4)
+ * # 시나리오 (Case F1 ~ F4)
  *
  * 격상 (Promotion) 후 cursor / Hit Test / selection 의 정합성 검증 — 격상 결과 Document 가
  * 후속 query 메서드들에 대해 일관된 결과를 반환하는지 확인.
@@ -32,7 +32,7 @@ import org.junit.Test
  * - Split / Merge 통합
  * - cascading reflow 의 자식 EphemeralPage 자동 생성 시각 검증 —  (Verification)
  *
- * # Mock 재사용 (Planning §3.7.3 + )
+ * # Mock 재사용
  *
  * - [PromotionFixtures] — 격상 시나리오 표준 fixture ( 결정 — 별도 파일)
  * - [MockSingleLineBreaker] / [MockTextMeasurement] —    산출
@@ -42,12 +42,6 @@ import org.junit.Test
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement] /
  * Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
- */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * `PromotionFixtures.*` 가 Domain Invariant (I-EP4 / I-PP3 / I-PP4) 정합으로 재설계 —
- * preceding + following cover stub 패턴 (Plan §3.6.2 Option B).
  */
 class PromotionAndQueryIntegrationTest {
 
@@ -84,7 +78,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 후 Document 안 promotedPermanent 가 동일 PageId 보유 (I-FP3)
         val promotedPage = promotedDocument.pages.first { it.id == originalEphemeralPageId }
@@ -121,7 +115,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // hit position : promotedPermanent 안 paragraph 0 ("Para2") 의 line 0 가운데.
         // line height = 50,000 EMU → line 0 가운데 = Y 25,000 EMU.
@@ -157,7 +151,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // selection: promotedPermanent 의 paragraph 0 ~ paragraph 1 전체 선택 ("Para2" ~ "Para3")
         // 동일 PermanentPage 안 selection 이므로 SelectionFragment 단일 ( 정합 — 같은 pageId).
@@ -190,7 +184,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 결과 promotedPermanent 의 paragraph 구성 검증
         // Case B 양 side split: [새 "llo", "Para1" 인스턴스, 새 "Wor"]
@@ -234,43 +228,59 @@ class PromotionAndQueryIntegrationTest {
     // 추가 통합 시나리오 — followingChildren chain 평행 이동 후 cursor query
     // =============================================================
 
+    /**
+     * 추출 범위가 `[E.start, flow 끝)` 으로 넓혀지므로 followingChild 1·2 도 promoted 로 동반
+     * 이관된다. `PromotionFixtures.largePageSettings()` 를 쓰므로 promoted 의 넓힌 flow(P1~P5,
+     * 5 paragraph)가 자체 fit 영역을 넘지 않아 followingChild 1·2 는 콘텐츠가 이미
+     * promoted.flow 에 흡수된 채 문서에서 완전히 소멸한다 (자연 병합 분기, §0-1).
+     * D2 슬롯 보존 가드로 승격 겸용 — pages 리터럴 배열 + promoted 인덱스 보존을 봉인한다.
+     */
     @Test
-    fun `Promotion preserves following EphemeralPage cursor query after recalibration into parent`() {
+    fun `Promotion of followingChildrenChain preserves the promoted slot and absorbs following children`() {
         val engine = newEngine()
-        //    —  A-1 정합:
-        //   followingChildren 은 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
-        //   를 cover. 격상 후 promoted 로 이동 X — parent 안 잔존 + 새 updatedParent 인덱스 기준
-        //   flowRange 재정렬.
         val scenario = PromotionFixtures.followingChildrenChain()
         val originalEphemeralPageId = scenario.ephemeralPage.id
         val parentPermanentId = scenario.parentPermanent.id
+        val precedingChildId = scenario.parentPermanent.ephemeralPageIds[0]
+        val followingChildIds = scenario.parentPermanent.ephemeralPageIds.drop(2)
+        val slotBefore = scenario.document.pages.indexOfFirst { it.id == originalEphemeralPageId }
 
         val promotedDocument = engine.promote(
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
-        // 격상 후 promotedPermanent — followingChildren 이 promoted 로 이동 X 
+        // 슬롯 보존 리터럴 배열 — promoted 가 격상 전 원 위치를 유지한다. followingChild 1·2 는
+        // 자연 병합으로 소멸하므로 pages 는 [parent, precedingChild, promoted] 3 개다.
+        assertThat(promotedDocument.pages.map { it.id }).containsExactly(
+            parentPermanentId, precedingChildId, originalEphemeralPageId
+        ).inOrder()
+        assertThat(promotedDocument.pages.indexOfFirst { it.id == originalEphemeralPageId })
+            .isEqualTo(slotBefore)
+
+        // 소유자 축 — promoted 는 후행 형제를 자연 병합해 자식 chain 이 비고, 형제는 문서에서
+        // 완전히 소멸한다.
         val promotedPermanent = promotedDocument.pages.first { it.id == originalEphemeralPageId } as PermanentPage
         assertThat(promotedPermanent.ephemeralPageIds).isEmpty()
-
-        // 격상 후 updatedParent — precedingChild + followingChildren (recalibrated) 잔존 (3 개)
-        val updatedParent = promotedDocument.pages.first { it.id == parentPermanentId } as PermanentPage
-        assertThat(updatedParent.ephemeralPageIds).hasSize(3)
-
-        // followingChildren 의 PageId 보존 + 새 updatedParent 인덱스 기준 flowRange 재정렬 검증
-        // (precedingChild 는 첫 child — index 0, followingChildren 은 index 1, 2)
-        val followingChildIds = updatedParent.ephemeralPageIds.drop(1)
-        for (childId in followingChildIds) {
-            val childPage = promotedDocument.pages.firstOrNull { it.id == childId }
-            assertThat(childPage).isNotNull()
-            assertThat(childPage).isInstanceOf(EphemeralPage::class.java)
-            val childEphemeral = childPage as EphemeralPage
-            // 새 updatedParent.paragraphs.size = 4 ([P0, P3, P4, P5]) 안 유효 범위
-            assertThat(childEphemeral.flowRange.startParaIndex).isAtLeast(0)
-            assertThat(childEphemeral.flowRange.endParaIndex).isAtMost(4)
+        followingChildIds.forEach { childId ->
+            assertThat(promotedDocument.pages.none { it.id == childId }).isTrue()
         }
+
+        // 콘텐츠 축 — 형제 소멸이 곧 콘텐츠 유실이 아님을 봉인한다. 소멸한 형제가 덮던 본문
+        // (P3~P5) 은 promoted.flow 가 직접 보유해야 한다 (DocumentValidator 는 cover 불변식만
+        // 검사하므로 문단 유실을 잡지 못한다 — 이 리터럴 단언이 유일한 오라클이다).
+        assertThat(promotedPermanent.flow.paragraphs.map { it.runs.first().text })
+            .containsExactly("P1", "P2", "P3", "P4", "P5")
+            .inOrder()
+
+        // 부모는 머리 문단(P0)과 precedingChild 만 잔존한다.
+        val updatedParent = promotedDocument.pages.first { it.id == parentPermanentId } as PermanentPage
+        assertThat(updatedParent.ephemeralPageIds).containsExactly(precedingChildId)
+        assertThat(updatedParent.flow.paragraphs.map { it.runs.first().text })
+            .containsExactly("P0")
+
+        DocumentValidator.validate(promotedDocument)
     }
 
     @Test
@@ -283,7 +293,7 @@ class PromotionAndQueryIntegrationTest {
             document = scenario.document,
             ephemeralPageId = originalEphemeralPageId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 결과 promotedPermanent 안 paragraph 0 ("llo") 의 line 0 hit
         val promotedPermanent = promotedDocument.pages.first { it.id == originalEphemeralPageId } as PermanentPage

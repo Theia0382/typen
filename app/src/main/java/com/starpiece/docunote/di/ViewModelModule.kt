@@ -30,7 +30,7 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
 // - [RenderingPipelineImpl] = 표준 구현체 (4 진입점 위임)
 // - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
 // - [TextRendererImpl] = paragraph 단위 sub-renderer 표준 구현
-// - [BackgroundRendererImpl] = Plain 흰색 fallback (UDQ-2 = A)
+// - [BackgroundRendererImpl] = Plain 흰색 fallback
 // - sub-renderer 5 종
 import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
@@ -43,7 +43,11 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer as V2TextRende
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer as V2StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
+import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorEngine
@@ -66,24 +70,9 @@ import org.koin.dsl.module
  *
  * 의존성 그래프:
  * ```
- * EditorViewModel
- * ├── TextEditorEngine ← (Document, PositionCalculator, LayoutEngine, Logger)
- * ├── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer)
- * ├── LayoutEngine ← (ITextMeasurement, DPI, ILineBreaker) // D6
- * ├── PositionCalculator ← (Document, screenDensity, ITextMeasurement, Logger)
- * ├── CursorManager
- * ├── DocumentRepository (from DataModule)
- * ├── ShapeEngine ← (Document) []
- * ├── SelectionManager ← (TextEditorEngine, LayoutEngine, Logger)
- * ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
- * ├── CursorViewModel ← (TextEditorEngine, CursorManager, PositionCalculator)
- * ├── TextInputViewModel ← (TextEditorEngine, LayoutEngine)
- * ├── FormattingViewModel ← (TextEditorEngine, SelectionManager, LayoutEngine) [bugfix]
- * └── ParagraphViewModel ← (TextEditorEngine, LayoutEngine, SelectionManager)
- *
- * ShapeViewModel []
- * ├── ShapeEngine
- * └── TextEditorEngine
+ * EditorViewModel ← (EditorEngine, initialDocument)
+ * EditorEngine ← (LayoutEngine, UndoStack, CursorPolicy)
+ * EditorDependencies (scoped) ← Document → 12개 하위 의존성 묶음
  * ```
  *
  * 사용 예시:
@@ -103,7 +92,7 @@ val viewModelModule = module {
  // ========================================
 
  /**
- * FontResolver (Singleton, )
+ * FontResolver (Singleton)
  *
  * 앱 내장 폰트 (NotoSansKR / NotoSerifKR / NotoSansMono) 를 로드하여
  * Domain `FontFamily` × bold → Android `Typeface` 로 매핑합니다.
@@ -125,11 +114,11 @@ val viewModelModule = module {
  * DPI를 기반으로 Paint 객체들을 관리합니다.
  * Document와 독립적이지만, 매번 새로 생성해야 합니다.
  *
- * : FontResolver 의존성 주입
+ * FontResolver 의존성 주입:
  * - 모든 Typeface 로딩이 FontResolver 를 통해 일원화
  * - 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
  *
- * @param dpi DPI 값 (screenDensity * 160)
+ * @param dpi DPI 값 (DpiConstants.densityToDpi(screenDensity))
  */
  factory { (dpi: Float) ->
  PaintPool(dpi, get<FontResolver>())
@@ -141,12 +130,12 @@ val viewModelModule = module {
  * paragraph 단위 sub-renderer 의 표준 구현 [TextRendererImpl] 을
  * [V2TextRenderer] interface bind 로 등록합니다.
  *
- * # 시그니처 (Renderer spec v0.1 §11.3)
+ * # 시그니처
  *
- * `renderParagraph(canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)` —
- * paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
+ * `renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)`
+ * — paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
  * dpi 인자는 더 이상 ctor 에 직접 주입되지 않고 [RenderMediaContext.dpi] 로 매체별
- * 흡수됩니다 (Renderer spec v0.1 §3.2 / §11.4).
+ * 흡수됩니다.
  *
  * @param paintPool PaintPool 인스턴스
  */
@@ -160,8 +149,8 @@ val viewModelModule = module {
  * Page 배경 sub-renderer 의 표준 구현 [BackgroundRendererImpl] 을
  * [BackgroundRenderer] interface bind 로 등록합니다.
  *
- * Plain 흰색 + 그림자 + 테두리 fallback — UDQ-2 = A 정합 (PageSettings 의 background
- * 필드 부재로 Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 영역).
+ * Plain 흰색 + 그림자 + 테두리 fallback (PageSettings 의 background
+ * 필드 부재로 Grid / Lined / Dotted 분기는 도메인 모델 확장 영역).
  */
  factory<BackgroundRenderer> {
  BackgroundRendererImpl()
@@ -183,22 +172,18 @@ val viewModelModule = module {
  /**
  * PositionCalculator Factory
  *
- * 좌표 변환 및 HitTest를 담당합니다.
- *
- * : layoutEngine 파라미터 추가 (SSoT)
+ * 좌표 변환을 담당합니다.
  *
  * @param document Document 인스턴스
  * @param screenDensity 화면 밀도
  * @param textMeasurement 텍스트 측정기
- * @param layoutEngine LayoutEngine 인스턴스
  */
- factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement, layoutEngine: LayoutEngine) ->
+ factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
  PositionCalculatorImpl(
  document = document,
  screenDensity = screenDensity,
  textMeasurement = textMeasurement,
- logger = get(), // Logger from DomainModule
- layoutEngine = layoutEngine
+ logger = get() // Logger from DomainModule
  )
  }
 
@@ -303,7 +288,7 @@ val viewModelModule = module {
  * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
  * 패턴 참조: ShapeRenderer Factory
  *
- * # () wire
+ * # Image byte source wire
  *
  * [ImageByteSourceResolver] singleton (= [MediaBytesStore]) 을 주입하여 [ImageRenderer]
  * 안 [ImageBitmapCache.get] byteSource lambda 가 referenceKey → raw byte → Bitmap 디코딩
@@ -362,7 +347,7 @@ val viewModelModule = module {
  *
  * [RenderingPipeline] interface 의 표준 구현 [RenderingPipelineImpl] 을 등록합니다.
  *
- * # 매체 무관 단일 진입점 (UDQ-1 정합)
+ * # 매체 무관 단일 진입점
  *
  * - `renderPage(canvas, document, page, mediaContext)` — 단일 페이지
  * - `renderDocument(document, mediaContext, onPageBegin, onPageEnd)` — 전체 페이지
@@ -400,6 +385,8 @@ val viewModelModule = module {
  * - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
  * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack])
  * - [CursorPolicy] — buffering window / cross-PermanentPage selection 허용 여부
+ * - [Logger] — stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (root Koin 의
+ *   [Logger] 바인딩 재사용)
  *
  * # factory 정책
  *
@@ -414,13 +401,14 @@ val viewModelModule = module {
  EditorEngineImpl(
  layoutEngine = layoutEngine,
  undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
- cursorPolicy = policy
+ cursorPolicy = policy,
+ logger = get()
  )
  }
 
 
  // ========================================
- // EditorDependencies (Editor Scope, )
+ // EditorDependencies (Editor Scope)
  // ========================================
 
  /**
@@ -435,23 +423,22 @@ val viewModelModule = module {
  * destination 진입 시 새 scope가 생성되며, popBackStack 시 EditorScreenHost의
  * `DisposableEffect.onDispose`에서 명시적으로 close됩니다.
  *
- * # scoped vs factory 정책 (Planning §4.1)
+ * # scoped vs factory 정책
  *
- * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT (D2 = A:
- * scoped DocumentManager 클래스 자체 폐기 — dead code 정리)
+ * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT
  * - **factory (변경 없음)**: 12개 하위 의존성 (PaintPool, TextRenderer, ...) —
  * scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
  * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
  *
  * # ViewModel 정책
  *
- * 6 legacy ViewModel 통합 → 단일 [EditorViewModel] (NavBackStackEntry ViewModelStoreOwner 가
+ * 단일 [EditorViewModel] (NavBackStackEntry ViewModelStoreOwner 가
  * 자동 onCleared() 처리, Compose Navigation 기본 동작).
  */
  scope(EDITOR_SCOPE_QUALIFIER) {
 
  /**
- * EditorDependencies (scoped, )
+ * EditorDependencies (scoped)
  *
  * Document를 parametersOf로 전달받아 12개 의존성 그래프를 구축합니다.
  * scope close 시 EditorDependencies 참조가 끊어지면 12개 객체도 GC 대상이 됩니다.
@@ -469,7 +456,9 @@ val viewModelModule = module {
  val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
- val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
+ // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다 (기존 호출-후-폐기 계산 제거).
+ val laidOutDocument = layoutEngine.layoutDocument(document)
+ val positionCalculator: PositionCalculator = get { parametersOf(laidOutDocument, screenDensity, textMeasurement) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()
@@ -503,9 +492,6 @@ val viewModelModule = module {
  // EditorInputLayer 는 InputCoordinateResolver 에만 의존 (ISP).
  val viewportManagerImpl = com.starpiece.docunote.presentation.rendering.ViewportManagerImpl()
 
- // 초기 레이아웃 계산
- layoutEngine.calculateLayout(document)
-
  // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
  // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
  // 의 명시적 타입). 표준 구현 인스턴스로 cast — 본 factory 가 항상 [TextRendererImpl]
@@ -513,7 +499,7 @@ val viewModelModule = module {
  val textRendererImpl = textRenderer as TextRendererImpl
 
  EditorDependencies(
- document = document,
+ document = laidOutDocument,
  paintPool = paintPool,
  textMeasurement = textMeasurement,
  textRenderer = textRendererImpl,
@@ -537,25 +523,36 @@ val viewModelModule = module {
  // ========================================
 
  /**
- * EditorViewModel (viewModel scope, EditorDependencies 기반, ).
+ * EditorViewModel (viewModel scope, EditorDependencies 기반).
  *
  * Editor v0.3 spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
  *
- * 5 legacy ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel` /
- * `TextInputViewModel` / `LayoutViewModel`) 의 책임을 단일 [EditorCommand] dispatch 로 통합.
+ * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
  *
  * # 의존성
  *
  * - [EditorEngine] — `factory<EditorEngine>` 가 [EditorDependencies.layoutEngine] 으로 생성한
  * 인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
- * - initialDocument — [EditorDependencies.document] (Editor 진입 시 load 된 문서).
+ * - initialDocument — [EditorDependencies.document] (Editor 진입 시 로드본을 scope 엔진
+ * 격자로 재-layout 한 산출).
+ * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`logger` 는 root Koin 의
+ * app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로 명시 전달.
  *
  * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
+ * @param itemId 저장 대상 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
+ * (호출 site 가 `parametersOf` 로 전달).
  */
- viewModel { (deps: EditorDependencies) ->
+ viewModel { (deps: EditorDependencies, itemId: String) ->
  EditorViewModel(
  editorEngine = get { parametersOf(deps.layoutEngine) },
- initialDocument = deps.document
+ initialDocument = deps.document,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = itemId,
+ libraryRepository = get<LibraryRepository>(),
+ saveFailureStore = get<SaveFailureStore>(),
+ logger = get<Logger>(),
+ ),
+ logger = get<Logger>(),
  )
  }
 
@@ -571,7 +568,7 @@ val viewModelModule = module {
  /**
  * HandwritingViewModel factory 등록
  *
- * # 책임 ( — InkInputLayer 본문 결선)
+ * # 책임 (InkInputLayer 본문 결선)
  *
  * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel]
  * (`EditorViewModel.dispatch(EditorCommand.AddOverlay)` 로 통합) 의 factory 등록.

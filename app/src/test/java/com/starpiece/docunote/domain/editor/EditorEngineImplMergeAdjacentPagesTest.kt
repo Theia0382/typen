@@ -29,8 +29,8 @@ import org.junit.Test
  *
  * # 검증 영역
  *
- * - **M-1** cursor 가 anchor 안 → 그대로 유지 (paragraphId / charOffset / pageId 보존, D3 = A).
- * - **M-2** cursor 가 merged 안 → anchor.id + paragraphId / charOffset 보존 (D3 = A).
+ * - **M-1** cursor 가 anchor 안 → 그대로 유지 (paragraphId / charOffset 보존, D3 = A).
+ * - **M-2** cursor 가 merged 안 → paragraphId / charOffset 보존, anchor 로 자동 추적 (D3 = A).
  * - **M-3** cursor 가 다른 PermanentPage 안 → 그대로 (D3 = A).
  * - **M-4** LayoutEngine.merge 호출 인자 검증 (3-tuple 정확성 — AC1).
  * - **M-5** MergeFailureException catch → MergeFailed outcome + Document / cursor / selection
@@ -38,8 +38,8 @@ import org.junit.Test
  * - **M-6** anchorPageId 가 EphemeralPage / 없음 → NoOp outcome.
  * - **M-7** mergedPageId 가 EphemeralPage / 없음 → NoOp outcome.
  * - **M-8** selection 해제 (Selection.collapsed(newCursor) — D3 = A).
- * - **M-9** cursor 가 merged 안의 자식 EphemeralPage → 자동 anchor 추적
- *   (cursor.pageId in merged.ephemeralPageIds).
+ * - **M-9** cursor 의 paragraph 가 merged 소유이면서 자식 EphemeralPage 가 걸쳐 있어도 정상
+ *   Success + cursor 보존 (`isCursorWithinPermanent` 의 소유 판정).
  *
  * # 테스트 가정
  *
@@ -63,12 +63,12 @@ class EditorEngineImplMergeAdjacentPagesTest {
     }
 
     // =================================================================================
-    // M-1 — cursor 가 anchor 안 → 그대로 유지 (paragraphId / charOffset / pageId 보존)
+    // M-1 — cursor 가 anchor 안 → 그대로 유지 (paragraphId / charOffset 보존)
     // =================================================================================
 
     /**
      * cursor 가 anchor PermanentPage 안에 있을 때 MergeAdjacentPages 실행 시, cursor 의
-     * pageId / paragraphId / charOffset 모두 그대로 보존되어야 한다 (D3 = A).
+     * paragraphId / charOffset 모두 그대로 보존되어야 한다 (D3 = A).
      */
     @Test
     fun `mergeAdjacentPages with cursor in anchor should preserve cursor identity`() {
@@ -80,7 +80,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         val mergedPermanentPageId = builder.permanentPageIds[1]
         // cursor : anchor 의 paragraph 0 ("Anchor"), charOffset 3.
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 3
         )
@@ -97,24 +96,23 @@ class EditorEngineImplMergeAdjacentPagesTest {
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
-        // cursor 보존 — pageId / paragraphId / charOffset 모두 그대로.
-        assertEquals(anchorPermanentPageId, result.cursor.pageId)
+        // cursor 보존 — paragraphId / charOffset 모두 그대로 (Cursor 는 페이지 정체 무보유).
         assertEquals(builder.paragraphIds[0], result.cursor.paragraphId)
         assertEquals(3, result.cursor.charOffset)
     }
 
     // =================================================================================
-    // M-2 — cursor 가 merged 안 → anchor.id 추적 + paragraphId / charOffset 보존 (D3 = A)
+    // M-2 — cursor 가 merged 안 → paragraphId / charOffset 보존, anchor 로 자동 추적 (D3 = A)
     // =================================================================================
 
     /**
-     * cursor 가 merged PermanentPage 안에 있을 때 MergeAdjacentPages 실행 시, cursor 의 pageId
-     * 는 anchor.id 로 갱신되며 paragraphId / charOffset 은 보존되어야 한다 (D3 = A —
-     * merged 의 paragraphs 가 anchor.flow.paragraphs 끝에 append 되므로 동일 paragraphId 로
-     * 자동 추적).
+     * cursor 가 merged PermanentPage 안에 있을 때 MergeAdjacentPages 실행 시, cursor 의
+     * paragraphId / charOffset 은 그대로 보존되어야 한다 (D3 = A — merged 의 paragraphs 가
+     * anchor.flow.paragraphs 끝에 append 되므로 동일 paragraphId 로 자동 추적되며, Cursor 는
+     * 페이지 정체를 보유하지 않으므로 별도 갱신이 필요 없다).
      */
     @Test
-    fun `mergeAdjacentPages with cursor in merged should retarget pageId to anchor`() {
+    fun `mergeAdjacentPages with cursor in merged should preserve paragraphId tracked into anchor`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument(
             page1ParagraphText = "Anchor",
             page2ParagraphText = "Merged"
@@ -123,7 +121,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         val mergedPermanentPageId = builder.permanentPageIds[1]
         // cursor : merged 의 paragraph 1 ("Merged"), charOffset 4.
         val cursor = Cursor(
-            pageId = mergedPermanentPageId,
             paragraphId = builder.paragraphIds[1],
             charOffset = 4
         )
@@ -140,8 +137,9 @@ class EditorEngineImplMergeAdjacentPagesTest {
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
-        // cursor — pageId 는 anchor 로 갱신, paragraphId / charOffset 은 보존.
-        assertEquals(anchorPermanentPageId, result.cursor.pageId)
+        // cursor — Cursor 는 페이지 정체를 보유하지 않으므로 paragraphId / charOffset 만
+        // 보존하면 충분하다 (merged 의 paragraph 가 anchor.flow.paragraphs 끝에 append
+        // 되므로 동일 paragraphId 로 자동 추적됨).
         assertEquals(builder.paragraphIds[1], result.cursor.paragraphId)
         assertEquals(4, result.cursor.charOffset)
     }
@@ -216,7 +214,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         )
         // cursor : unrelated 의 paragraph, charOffset 2.
         val cursor = Cursor(
-            pageId = unrelatedPermanentPageId,
             paragraphId = unrelatedParagraphId,
             charOffset = 2
         )
@@ -235,7 +232,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         assertEquals(ExecutionOutcome.Success, result.outcome)
         // cursor 그대로 — referential equality 까지 보존.
         assertSame(cursor, result.cursor)
-        assertEquals(unrelatedPermanentPageId, result.cursor.pageId)
         assertEquals(unrelatedParagraphId, result.cursor.paragraphId)
         assertEquals(2, result.cursor.charOffset)
     }
@@ -257,7 +253,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         val anchorPermanentPageId = builder.permanentPageIds[0]
         val mergedPermanentPageId = builder.permanentPageIds[1]
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 0
         )
@@ -301,7 +296,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         val anchorPermanentPageId = builder.permanentPageIds[0]
         val mergedPermanentPageId = builder.permanentPageIds[1]
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 1
         )
@@ -351,7 +345,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         val anchorPermanentPageId = scenario.ephemeralPageId
         val mergedPermanentPageId = scenario.parentPermanentPageId
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -395,7 +388,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         val anchorPermanentPageId = scenario.parentPermanentPageId
         val mergedPermanentPageId = scenario.ephemeralPageId
         val cursor = Cursor(
-            pageId = scenario.parentPermanentPageId,
             paragraphId = scenario.paragraphIds[0],
             charOffset = 0
         )
@@ -439,13 +431,11 @@ class EditorEngineImplMergeAdjacentPagesTest {
         val mergedPermanentPageId = builder.permanentPageIds[1]
         // cursor : anchor 안 paragraph 0, charOffset 3.
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 3
         )
         // selection 활성 (anchor != focus) — 해제 검증용.
         val selectionAnchor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 0
         )
@@ -476,13 +466,14 @@ class EditorEngineImplMergeAdjacentPagesTest {
     // =================================================================================
 
     /**
-     * cursor 가 merged PermanentPage 의 자식 EphemeralPage 안에 있을 때
-     * (`cursor.pageId in merged.ephemeralPageIds`) MergeAdjacentPages 실행 시, cursor 의
-     * pageId 는 anchor.id 로 갱신되어야 한다 (D3 = A — `isCursorWithinPermanent` 가
-     * EphemeralPage 자식까지 동일 PermanentPage 의 영역으로 인식).
+     * cursor 의 paragraph 가 merged PermanentPage 소유이면서 그 위에 자식 EphemeralPage(뷰포트
+     * 슬라이스)가 걸쳐 있을 때도 MergeAdjacentPages 는 정상 Success 로 처리되고 cursor 의
+     * paragraphId / charOffset 이 그대로 보존되어야 한다 (D3 = A — `isCursorWithinPermanent`
+     * 가 `findOwningPermanentPage` 소유 판정으로 EphemeralPage 자식 존재와 무관하게 동일
+     * PermanentPage 의 영역으로 인식).
      */
     @Test
-    fun `mergeAdjacentPages with cursor in merged child ephemeral page should retarget to anchor`() {
+    fun `mergeAdjacentPages with cursor owned by merged page overlapped by child ephemeral page preserves cursor`() {
         // anchor PermanentPage + merged PermanentPage (자식 EphemeralPage 1 개) Document 구성.
         val anchorPermanentPageId = PageId.generate()
         val mergedPermanentPageId = PageId.generate()
@@ -536,7 +527,6 @@ class EditorEngineImplMergeAdjacentPagesTest {
         )
         // cursor : merged 의 자식 EphemeralPage 안 paragraph, charOffset 2.
         val cursor = Cursor(
-            pageId = mergedChildEphemeralPageId,
             paragraphId = mergedParagraphId,
             charOffset = 2
         )
@@ -553,8 +543,7 @@ class EditorEngineImplMergeAdjacentPagesTest {
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
-        // cursor — pageId 는 anchor 로 갱신, paragraphId / charOffset 은 보존.
-        assertEquals(anchorPermanentPageId, result.cursor.pageId)
+        // cursor — paragraphId / charOffset 그대로 보존 (Cursor 는 페이지 정체 무보유).
         assertEquals(mergedParagraphId, result.cursor.paragraphId)
         assertEquals(2, result.cursor.charOffset)
         // LayoutEngine.merge 호출됨.

@@ -115,14 +115,11 @@ class PaintPoolPerformanceTest : BaseTest() {
         println("Speedup: %.2fx".format(speedup))
         println("===============================================")
 
-        // 통계 로깅
-        paintPool.logStatistics()
-
         // 검증: 측정만 수행 ( : mockk FontResolver overhead 로 Robolectric 측정 부정확)
         // - 메인 코드 (운영 환경): FontResolver lazy 캐시 + LRU + Paint 풀링 → 풀링이 압도적 빠름
         // - 본 테스트 (Robolectric + mockk): mockk verify 오버헤드 + Robolectric Typeface shadow
         //   부정확성 → speedup 측정값이 운영 환경과 차이가 큼
-        // 실제 기기 검증은 [PaintPoolEmulatorPerformanceTest.kt.disabled] 또는 향후 instrumented test 위임.
+        // 실제 기기 환경에서의 정확한 speedup 검증은 향후 instrumented test 로 위임.
         assertTrue(
             "Paint pooling performance measurement completed (got ${speedup}x in Robolectric)",
             speedup > 0  // 측정 자체가 가능함만 확인 (단조 증가 검증 X)
@@ -196,9 +193,6 @@ class PaintPoolPerformanceTest : BaseTest() {
         println("Memory Reduction: %.1f%%".format(memoryReduction))
         println("=========================================")
 
-        // 통계 로깅
-        paintPool.logStatistics()
-
         // 검증: 메모리 측정 시도 (Robolectric 환경에서는 정확하지 않음)
         // NOTE: Robolectric의 메모리 측정은 신뢰할 수 없음
         // 실제 기기에서는 Android Profiler로 측정 필요
@@ -266,9 +260,6 @@ class PaintPoolPerformanceTest : BaseTest() {
         println("Cache Hit Rate: ${(stats.cacheHitRate * 100).toInt()}%")
         println("Paint Acquisitions: ${stats.acquireCount}")
         println("==========================================")
-
-        // 통계 로깅
-        paintPool.logStatistics()
 
         // 검증
         assertTrue(

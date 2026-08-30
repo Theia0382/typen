@@ -17,9 +17,9 @@ package com.starpiece.docunote.domain.layout.model
  *
  * 사용 예:
  * ```kotlin
- * val bounds = layoutEngine.getParagraphBounds(paragraph)
- * if (bounds.contains(emu_x, emu_y)) {
- *     // 클릭된 Paragraph
+ * val contentArea = layoutEngine.computeContentArea(pageSettings)
+ * if (contentArea.contains(emu_x, emu_y)) {
+ *     // 페이지 콘텐츠 영역 안
  * }
  * ```
  */
@@ -59,7 +59,7 @@ data class RectEMU(
      *
      * **반열림 구간**: `left ≤ x < right && top ≤ y < bottom`
      *
-     * 인접 영역 hit test 중복 방지를 위한 반열림 구간 (`Rectangle2D.contains` /
+     * 인접 영역 hit test 중복 방지를 위한 반열림 구간 (`RectPx.contains` /
      * `android.graphics.RectF.contains` / `RectF.intersects` 등 Android Graphics 정합).
      *
      * @param x X 좌표 (EMU)

@@ -28,7 +28,7 @@ package com.starpiece.docunote.domain.layout
  * Transform Formulas (graphicsLayer transformOrigin pivot 반영):
  * - Content -> Screen: screenX = (contentX - offsetX) * scale
  * - Screen -> Content: contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
- *   (transformOriginX = 0 default → 기존 동작 자연 흡수)
+ *   (transformOriginX = 0 default → pivot 미적용)
  *
  * Usage Example:
  * ```kotlin
@@ -51,7 +51,6 @@ package com.starpiece.docunote.domain.layout
  * @property pivotX Last zoom pivot point X (screen coordinates)
  * @property pivotY Last zoom pivot point Y (screen coordinates)
  *
- * @see ViewportState
  * @see com.starpiece.docunote.domain.layout.PositionCalculator
  */
 data class TransformState(
@@ -87,6 +86,113 @@ data class TransformState(
          * Default scale (100% zoom, no magnification)
          */
         const val DEFAULT_SCALE = 1.0f
+
+        /**
+         * fit-whole 초기 배치 여백 비율 (Single Source of Truth).
+         *
+         * 진입 시 첫 페이지 전체를 viewport 정중앙에 배치할 때 viewport 의
+         * 가로·세로 공통으로 적용하는 여백 계수다. 1.0 미만이면 페이지와 viewport
+         * 경계 사이에 대칭 여백을 남긴다. 가로·세로 단일 값 (KISS — 양축 대칭).
+         *
+         * @see computeFitScale
+         */
+        const val MARGIN_FACTOR = 0.92f
+
+        /**
+         * fit-whole 초기 scale 산출 (순수 함수).
+         *
+         * 첫 페이지 **전체** (가로 + 세로) 가 viewport 안에 들어오는 최대 scale 을
+         * 산출한다. 가로 fit 과 세로 fit 중 더 작은 값 (binding axis) 을 택해 두 축
+         * 모두 viewport 를 넘지 않도록 보장하고, [MIN_SCALE]..[MAX_SCALE] 범위로 clamp
+         * 하여 [init] 불변식 위반을 차단한다.
+         *
+         * 산식:
+         * ```
+         * widthFit  = (viewportWidthPx  * marginFactor) / contentWidthPx
+         * heightFit = (viewportHeightPx * marginFactor) / pageHeightPx
+         * raw       = min(widthFit, heightFit)
+         * fitScale  = min(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
+         * ```
+         *
+         * 소문서 (첫 페이지가 viewport 보다 작아 raw > 1.0) 는 [DEFAULT_SCALE] (1.0) 로
+         * 상한을 두어 과확대를 막는다.
+         *
+         * [pageHeightPx] 는 반드시 **단일 (첫) 페이지** 높이여야 한다. cumulative 전체
+         * 높이를 전달하면 긴 문서에서 과축소되므로 fit/center 대상은 단일 페이지로
+         * 한정한다 (pan/padding/culling 은 cumulative 높이 사용).
+         *
+         * Domain Layer pure — Float 인자만 수용 (Compose / Android Framework 의존 0).
+         *
+         * # 구현 — [PageSurfaceGeometry] 위임
+         *
+         * 무-clamp scale 산식 자체는 [PageSurfaceGeometry.computeContainPlacement] 가
+         * 단일 정의(SSoT)하며, 본 함수는 그 결과에 [DEFAULT_SCALE] 상한 + [MIN_SCALE]..
+         * [MAX_SCALE] clamp 를 씌우는 층이다 — Editor 뷰포트 상호작용(과확대/과소축소 방지)
+         * 의미론은 이 clamp 층에만 있고, 다른 매체(썸네일 등) 는 clamp 없이 동일 산식을
+         * 직접 소비한다.
+         *
+         * # 전제조건 강화
+         *
+         * [PageSurfaceGeometry.computeContainPlacement] 의 `require` 가 전파되어, 네 인자
+         * 중 하나라도 0 이하면 [IllegalArgumentException] 을 던진다. 프로덕션 유일
+         * 호출부([com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.computeInitialTransform])
+         * 는 이미 0 이하 인자를 선가드한다.
+         *
+         * @param viewportWidthPx viewport 가로 pixel (> 0, 위반 시 [IllegalArgumentException]).
+         * @param viewportHeightPx viewport 세로 pixel (> 0, 위반 시 [IllegalArgumentException]).
+         * @param contentWidthPx cumulative content 가로 pixel (> 0, 위반 시 [IllegalArgumentException]).
+         * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (> 0, 위반 시 [IllegalArgumentException]). cumulative 아님.
+         * @param marginFactor 가로·세로 공통 여백 비율 (기본 [MARGIN_FACTOR]).
+         * @return [MIN_SCALE]..[MAX_SCALE] 범위로 clamp 된 fit-whole scale.
+         * @throws IllegalArgumentException 네 인자 중 하나라도 0 이하면.
+         */
+        fun computeFitScale(
+            viewportWidthPx: Float,
+            viewportHeightPx: Float,
+            contentWidthPx: Float,
+            pageHeightPx: Float,
+            marginFactor: Float = MARGIN_FACTOR
+        ): Float {
+            val raw = PageSurfaceGeometry.computeContainPlacement(
+                surfaceWidthPx = viewportWidthPx,
+                surfaceHeightPx = viewportHeightPx,
+                pageWidthPx = contentWidthPx,
+                pageHeightPx = pageHeightPx,
+                marginFactor = marginFactor
+            ).scale
+            return minOf(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
+        }
+
+        /**
+         * 대상 페이지를 viewport 세로 중앙에 배치하는 offsetY 산출 (순수 함수).
+         *
+         * center-pivot (`Py = viewportHeightPx/2`) forward 모델
+         * `screen = (c − offset)·scale + Py·(1 − scale)` 에서 대상 페이지 중심
+         * (`pageTopPx + pageHeightPx/2`) 이 화면 세로 중앙 (`Py`) 에 오도록 풀면 `Py·(1−scale)`
+         * 항이 양변에서 소거되어 scale 이 결과에 영향을 주지 않는다:
+         * ```
+         * offsetY = pageTopPx + (pageHeightPx − viewportHeightPx) / 2
+         * ```
+         * 이 소거는 **pivot 이 목표점(화면 세로 중앙)과 일치하는 center-pivot 정책의 귀결**이다 —
+         * pivot 정책이 바뀌면 (예: top-pivot) 본 산식도 함께 바뀐다.
+         *
+         * [pageTopPx] = 0f 이면 [centered] 의 세로항과 완전 동형이다 — 본 함수는 그 표현의
+         * pageTop 평행이동 일반화이며, [centered] 는 본 함수에 위임한다 (DRY / SSoT).
+         *
+         * Domain Layer pure — Float 스칼라만 수용 (Compose / Android Framework 의존 0).
+         *
+         * @param pageTopPx 대상 페이지의 cumulative content space top Y (pixel, page-first 누적).
+         * @param pageHeightPx 대상 페이지 height (pixel).
+         * @param viewportHeightPx viewport 세로 pixel.
+         * @return 대상 페이지를 viewport 세로 중앙에 두는 offsetY (scale 무관).
+         *
+         * @see centered
+         */
+        fun pageVerticalCenterOffsetY(
+            pageTopPx: Float,
+            pageHeightPx: Float,
+            viewportHeightPx: Float
+        ): Float = pageTopPx + (pageHeightPx - viewportHeightPx) / 2f
     }
 
     init {
@@ -177,7 +283,7 @@ data class TransformState(
     /**
      * Apply pan transformation (screen pixel 단위 — scale 변환 SSoT)
      *
-     * Screen pixel → content pixel 변환 SSoT (RC-PAN-AMOUNT fix).
+     * Screen pixel → content pixel 변환 SSoT.
      *
      * ## 책임
      * 본 overload = panning delta **단위 변환의 Single Source of Truth (SSoT)**.
@@ -228,10 +334,59 @@ data class TransformState(
      * @see pan
      */
     fun pan(deltaScreenX: Float, deltaScreenY: Float, scale: Float): TransformState {
-        // RC-PAN-AMOUNT fix: screen pixel → content pixel 변환 (DRY SSoT)
+        // screen pixel → content pixel 변환 (DRY SSoT)
         val deltaContentX = deltaScreenX / scale
         val deltaContentY = deltaScreenY / scale
         return pan(deltaContentX, deltaContentY)
+    }
+
+    /**
+     * 가로 + 세로 양축 중앙 정렬 초기 배치 TransformState 산출 (순수 함수).
+     *
+     * content 중심이 viewport 중앙 (가로 Px, 세로 Py) 에 오도록 offsetX·offsetY 를
+     * 동시에 갱신한다. viewport 중앙 screen pivot forward 모델
+     * (`screen = (c − offset)·scale + P·(1 − scale)`) 에서 이 offset 은 scale 무관하게
+     * content 중심을 화면 중앙에 고정한다.
+     *
+     * 산식:
+     * ```
+     * offsetX = (contentWidthPx - viewportWidthPx) / 2
+     * offsetY = (pageHeightPx  - viewportHeightPx) / 2
+     * ```
+     *
+     * [pageHeightPx] 는 세로 중앙 대상인 **단일 (첫) 페이지** 높이다 (cumulative 아님).
+     * 첫 페이지가 viewport 보다 짧으면 offsetY 는 양수가 되어 페이지가 세로 중앙에 온다.
+     *
+     * 세로항은 [pageVerticalCenterOffsetY] (`pageTopPx = 0f`) 위임이다 — 단일 (첫) 페이지를
+     * 문서 최상단(`pageTop = 0`) 대상으로 세로 중앙에 두는 특수 케이스와 동형이다 (DP9, DRY).
+     *
+     * Domain Layer pure — Float 인자만 수용 (Compose IntSize/Offset 의존 0).
+     *
+     * @param viewportWidthPx viewport 가로 pixel.
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @param contentWidthPx cumulative content 가로 pixel.
+     * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (세로 중앙 대상).
+     * @param scale 적용 scale.
+     * @return offsetX·offsetY 양축 중앙 + scale 적용한 새 TransformState.
+     * @throws IllegalArgumentException scale 이 [MIN_SCALE]..[MAX_SCALE] 범위를 벗어나면
+     *   data class init 불변식이 거부한다 (pan/zoom 선례와 동일 계약).
+     *
+     * @see pageVerticalCenterOffsetY
+     */
+    fun centered(
+        viewportWidthPx: Float,
+        viewportHeightPx: Float,
+        contentWidthPx: Float,
+        pageHeightPx: Float,
+        scale: Float = DEFAULT_SCALE
+    ): TransformState {
+        val centeredOffsetX = (contentWidthPx - viewportWidthPx) / 2f
+        val centeredOffsetY = pageVerticalCenterOffsetY(
+            pageTopPx = 0f,
+            pageHeightPx = pageHeightPx,
+            viewportHeightPx = viewportHeightPx
+        )
+        return copy(scale = scale, offsetX = centeredOffsetX, offsetY = centeredOffsetY)
     }
 
     /**
@@ -268,21 +423,162 @@ data class TransformState(
     }
 
     /**
+     * Apply transform to content coordinates -> screen coordinates (transformOrigin pivot 반영)
+     *
+     * [screenToContent] 의 정확한 forward 역이다. graphicsLayer `transformOrigin` pivot 을
+     * 반영하여 round-trip (`content -> screen -> content == content`) 을 보장한다.
+     *
+     * Formula:
+     * ```
+     * screen = (content - offset) * scale + transformOrigin * (1 - scale)
+     * ```
+     *
+     * ## Round-trip 정합 ([screenToContent] inverse)
+     *
+     * ```
+     * content
+     *   -> screen = (content - offset) * scale + transformOrigin * (1 - scale)   [본 함수]
+     *   -> ((screen - transformOrigin * (1 - scale)) / scale) + offset           [screenToContent]
+     *   = content  ✅
+     * ```
+     *
+     * forward / inverse 가 동일 `transformOrigin` (screen-px) pivot 을 공유해야 round-trip 이
+     * 성립한다 ([ViewportPivot.center] SSoT 공유). 무인자 [contentToScreen] 은 pivot-naive 라
+     * round-trip 비정합이므로, pivot 이 활성 (scale != 1) 인 경로는 본 overload 를 사용한다.
+     *
+     * ## transformOrigin 미지정 케이스
+     *
+     * `transformOriginX = 0f`, `transformOriginY = 0f` 일 때 pivot 항이 소거되어
+     * 식이 다음으로 환원된다:
+     * ```
+     * screen = (content - offset) * scale + 0 * (1 - scale)
+     *        = (content - offset) * scale    (pivot 미적용)
+     * ```
+     *
+     * 이는 무인자 [contentToScreen] overload 와 동일한 결과를 산출한다 (LSP).
+     *
+     * @param contentX Content X coordinate (pixels)
+     * @param contentY Content Y coordinate (pixels)
+     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
+     *                         (기본 0f — pivot 미적용).
+     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
+     *                         (기본 0f — pivot 미적용).
+     * @return Pair of screen coordinates (screenX, screenY)
+     *
+     * @see screenToContent
+     */
+    fun contentToScreen(
+        contentX: Float,
+        contentY: Float,
+        transformOriginX: Float = 0f,
+        transformOriginY: Float = 0f
+    ): Pair<Float, Float> {
+        val screenX = (contentX - offsetX) * scale + transformOriginX * (1 - scale)
+        val screenY = (contentY - offsetY) * scale + transformOriginY * (1 - scale)
+        return Pair(screenX, screenY)
+    }
+
+    /**
+     * 가시 영역 content 치수 산출 — `viewport / scale` 단일 권위.
+     *
+     * scale 이 적용된 viewport 가 덮는 content space 의 가로·세로 크기 (content pixel) 다.
+     * graphicsLayer 의 viewport-padding cover 영역, pan boundary clamp, viewport culling 이
+     * 모두 이 보조량을 소비하므로, 분산 재계산을 차단하기 위해 본 메서드를 단일 산출점으로 둔다
+     * ([graphicsLayerSpec] 내부도 본 메서드를 경유하여 산식이 한 곳에서만 정의된다).
+     *
+     * 산식:
+     * ```
+     * visibleW = viewportWidthPx  / scale
+     * visibleH = viewportHeightPx / scale
+     * ```
+     *
+     * scale = 2.0 이면 viewport 가 덮는 content 영역은 절반으로 줄고, scale = 0.5 이면 두 배로
+     * 늘어난다 (zoom out 시 더 넓은 content 가 한 화면에 들어온다). scale 은 [init] 불변식이
+     * [MIN_SCALE]..[MAX_SCALE] 로 강제하므로 0 division 은 구조적으로 차단된다.
+     *
+     * Domain Layer pure — Float 인자만 수용 (Compose `IntSize` 는 호출부에서 unwrap, DIP).
+     *
+     * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @return 가시 영역 content 치수 `Pair(visibleW, visibleH)` (content pixel).
+     *
+     * @see graphicsLayerSpec
+     */
+    fun visibleSize(viewportWidthPx: Float, viewportHeightPx: Float): Pair<Float, Float> =
+        Pair(viewportWidthPx / scale, viewportHeightPx / scale)
+
+    /**
+     * graphicsLayer 인자 산출 — content px → screen px 정변환의 layer 표현 단일 권위.
+     *
+     * Compose `graphicsLayer` (scale / translation / transformOrigin) 합성에 필요한 모든 스칼라를
+     * [GraphicsLayerSpec] 하나로 묶어 반환한다. 점변환 [contentToScreen] (center-pivot, transformOrigin
+     * = Px/Py 공급) 과 동일 변환을 layer 형태로 인코딩하므로, 두 산출이 동일 forward 모델을 공유한다:
+     *
+     * ```
+     * scaleX/Y      = scale
+     * translationX  = (-offsetX - visibleW) * scale
+     * translationY  = (-offsetY - visibleH) * scale
+     * transformOrigin = (originScreenX / paddedW, originScreenY / paddedH)
+     *   originScreenX = viewport.width  / 2   (center-pivot screen-px)
+     *   originScreenY = viewport.height / 2
+     * ```
+     *
+     * center-pivot pivot `Px = viewport / 2` 가 forward 모델 `screen = (c - offset)*scale + Px*(1-scale)`
+     * 의 scale-불변 중앙 고정을 layer transformOrigin 으로 인코딩한다. padding 보조량
+     * `visibleW/H = viewport / scale` 은 [visibleSize] 단일 산출점을 경유하여 (DRY / SSoT)
+     * padded layer 영역 (viewport 1개분 시각 여유) 산출에 쓰인다.
+     *
+     * Domain Layer pure — Compose `TransformOrigin` / `Offset` 미반환, Float 스칼라만 보유
+     * ([GraphicsLayerSpec]). Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류 (DIP).
+     *
+     * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @param cumulativeContentWidthPx 누적 content 가로 pixel.
+     * @param cumulativeContentHeightPx 누적 content 세로 pixel.
+     * @return graphicsLayer 합성 스칼라 묶음 [GraphicsLayerSpec].
+     *
+     * @see contentToScreen
+     * @see GraphicsLayerSpec
+     */
+    fun graphicsLayerSpec(
+        viewportWidthPx: Float,
+        viewportHeightPx: Float,
+        cumulativeContentWidthPx: Float,
+        cumulativeContentHeightPx: Float
+    ): GraphicsLayerSpec {
+        val (visibleW, visibleH) = visibleSize(viewportWidthPx, viewportHeightPx)
+        val paddedW = cumulativeContentWidthPx + 2f * visibleW
+        val paddedH = cumulativeContentHeightPx + 2f * visibleH
+        val px = viewportWidthPx / 2f
+        val py = viewportHeightPx / 2f
+        return GraphicsLayerSpec(
+            scale = scale,
+            translationX = (-offsetX - visibleW) * scale,
+            translationY = (-offsetY - visibleH) * scale,
+            paddedWidth = paddedW,
+            paddedHeight = paddedH,
+            originScreenX = px,
+            originScreenY = py,
+            originFractionX = px / paddedW,
+            originFractionY = py / paddedH
+        )
+    }
+
+    /**
      * Reverse transform: screen coordinates -> content coordinates
      *
      * transformOrigin pivot inverse 정합.
      *
-     * ## Root Cause: RC-ORIGIN-PIVOT-IGNORED
+     * ## transformOrigin pivot 반영 inverse
      *
-     * 기존 본문 (`screenX / scale + offsetX`)은 Compose `graphicsLayer`의
-     * `transformOrigin` pivot 영향을 inverse에서 미반영했음. graphicsLayer는
-     * forward transform을 다음과 같이 적용:
+     * Compose `graphicsLayer` 는 forward transform 을 다음과 같이 적용한다
+     * (`transformOrigin` pivot 포함):
      *
      * ```
      * screen = (content - offset) * scale + transformOrigin * (1 - scale)
      * ```
      *
-     * 정확한 inverse는:
+     * 이에 대한 정확한 inverse 는 pivot 항을 반영한다:
      * ```
      * content = (screen - transformOrigin * (1 - scale)) / scale + offset
      * ```
@@ -300,22 +596,23 @@ data class TransformState(
      *   = content  ✅
      * ```
      *
-     * ## Backward Compatibility
+     * ## transformOrigin 미지정 케이스
      *
-     * `transformOriginX = 0f`, `transformOriginY = 0f` default 값 사용 시:
+     * `transformOriginX = 0f`, `transformOriginY = 0f` 일 때 pivot 항이 소거되어
+     * 식이 다음으로 환원된다:
      * ```
      * content = (screen - 0 * (1 - scale)) / scale + offset
-     *         = screen / scale + offset    (기존 본문과 동일)
+     *         = screen / scale + offset    (pivot 미적용)
      * ```
      *
-     * → 기존 호출 site는 자연 흡수 (LSP 보장).
+     * pivot 을 지정하지 않는 호출은 이 형태로 동작한다 (LSP).
      *
      * @param screenX Screen X coordinate (pixels)
      * @param screenY Screen Y coordinate (pixels)
      * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
-     *                         (기본 0f — backward compat).
+     *                         (기본 0f — pivot 미적용).
      * @return Pair of content coordinates (contentX, contentY)
      */
     fun screenToContent(
@@ -324,53 +621,10 @@ data class TransformState(
         transformOriginX: Float = 0f,
         transformOriginY: Float = 0f
     ): Pair<Float, Float> {
-        // RC-ORIGIN-PIVOT-IGNORED 정확한 inverse:
+        // origin/pivot 반영 정확한 inverse:
         // content = (screen - transformOrigin * (1 - scale)) / scale + offset
         val contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
         val contentY = (screenY - transformOriginY * (1 - scale)) / scale + offsetY
         return Pair(contentX, contentY)
-    }
-
-    /**
-     * Constrain offset to keep content within bounds
-     *
-     * Prevents panning beyond the document boundaries.
-     * Padding allows extra scrollable space beyond the content area.
-     *
-     * 뷰포트 크기만큼의 패딩을 자동 적용하여 문서를 캔버스 끝까지 스크롤 가능.
-     * 페이지를 화면 어느 쪽 끝으로든 밀어낼 수 있도록 visibleWidth/visibleHeight를 패딩으로 사용.
-     *
-     * @param contentWidth Total content width (pixels)
-     * @param contentHeight Total content height (pixels)
-     * @param viewportWidth Viewport width (pixels)
-     * @param viewportHeight Viewport height (pixels)
-     * @return New TransformState with constrained offset
-     */
-    fun constrainToBounds(
-        contentWidth: Float,
-        contentHeight: Float,
-        viewportWidth: Float,
-        viewportHeight: Float
-    ): TransformState {
-        // Calculate visible content size at current scale
-        val visibleWidth = viewportWidth / scale
-        val visibleHeight = viewportHeight / scale
-
-        // 뷰포트 크기를 패딩으로 사용: 페이지를 캔버스 끝까지 밀 수 있음
-        val minOffsetX = -visibleWidth
-        val maxOffsetX = maxOf(-visibleWidth, contentWidth)
-        val minOffsetY = -visibleHeight
-        val maxOffsetY = maxOf(-visibleHeight, contentHeight)
-
-        // Constrain offsets
-        val constrainedOffsetX = offsetX.coerceIn(minOffsetX, maxOffsetX)
-        val constrainedOffsetY = offsetY.coerceIn(minOffsetY, maxOffsetY)
-
-        // Return new state if changed
-        return if (constrainedOffsetX != offsetX || constrainedOffsetY != offsetY) {
-            copy(offsetX = constrainedOffsetX, offsetY = constrainedOffsetY)
-        } else {
-            this
-        }
     }
 }

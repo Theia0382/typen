@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
  *
- * **단일 dispatch 정책 (D3 = A)** — Editor spec v0.3 §10.1:
+ * **단일 dispatch 정책** — Editor spec v0.3 §10.1:
  * 모든 사용자 액션은 [EditorCommand] sealed interface 의 자식으로 표현되며, ViewModel 이
  * Presentation 입력을 [EditorCommand] 로 변환한 뒤 `EditorEngine.execute(command)` 단일
  * 메서드에 dispatch 합니다. 각 [EditorCommand] dispatch 는 다음 4 단계의 단일 transaction
@@ -147,16 +147,37 @@ sealed interface EditorCommand {
     /**
      * overlay 추가 — EphemeralPage 격상 트리거 가능.
      *
-     * [pageId] 의 Page 에 [element] 를 추가합니다. 대상이 EphemeralPage 라면 PermanentPage
-     * 로의 격상 atomic transaction 이 발생하며 PageId 가 승계됩니다 (I-FP3). 결과는
-     * [OverlayAddResult] 로 [EditorResult.outcome] 안에서 전달됩니다.
+     * [target] 이 가리키는 Page 에 [element] 를 추가합니다. 대상이 EphemeralPage 라면
+     * PermanentPage 로의 격상 atomic transaction 이 발생하며 PageId 가 승계됩니다 (I-FP3).
+     * 결과는 [OverlayAddResult] 로 [EditorResult.outcome] 안에서 전달됩니다.
      *
-     * Editor spec v0.3 §5.
+     * [target] 이 가리키는 Page 가 Document 안에 없으면(공급형 dangling 또는 해상형 해상
+     * 실패) 도메인 안 폴백 사다리(`resolveOverlayFallbackPage`)가 대체 [PermanentPage] 를
+     * 찾아 결과를 보존 귀속합니다 — 사용자 입력을 무음 폐기하지 않습니다.
      *
-     * @property pageId overlay 추가 대상 [PageId].
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §5</a>
+     * @property target overlay 추가 대상의 산출 권위 ([Target] 참조).
      * @property element 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement).
      */
-    data class AddOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
+    data class AddOverlay(val target: Target, val element: PageElement) : EditorCommand {
+        /**
+         * overlay 추가 대상의 산출 권위.
+         *
+         * - [Page] — 공급형: 명령 인자 권위. 호출자가 산출 책임을 진다 (손글씨·도형의 밴드
+         *   각인 ownerPageId). Document 안에 없으면(dangling) 도메인 폴백 사다리가 발동한다.
+         * - [CaretDisplayPage] — 해상형: dispatch 시점에 도메인이 커서 표시 페이지 권위
+         *   (`LayoutEngine.resolveCaretPosition`) 로 해상한다. 경계 offset
+         *   (`charOffset == lastFitCharInPara`) 은 자식 밴드로 결정론 수렴한다. 해상이
+         *   실패해도(퇴화 contentArea 등) 같은 폴백 사다리로 합류해 보존 귀속한다.
+         */
+        sealed interface Target {
+            /** 공급형 — 명령 인자로 넘어온 [pageId] 가 권위. */
+            data class Page(val pageId: PageId) : Target
+
+            /** 해상형 — dispatch 시점 커서 표시 페이지 권위로 도메인이 해상. */
+            data object CaretDisplayPage : Target
+        }
+    }
 
     /**
      * overlay 제거 — 격상 트리거 0 ([AddOverlay] 비대칭 자식).
@@ -192,6 +213,101 @@ sealed interface EditorCommand {
     data class RemoveOverlay(val pageId: PageId, val elementId: ElementId) : EditorCommand
 
     /**
+     * overlay 교체 — 격상 트리거 0 ([RemoveOverlay] 대칭 자식).
+     *
+     * [pageId] 의 PermanentPage 의 `overlays` 안에서 [element] 의 `id` 와 일치하는 단일 element 를
+     * 완성된 새 [element] 로 copy-on-write swap 합니다 (id 보존). EphemeralPage 가 대상이거나
+     * 일치하는 element 가 존재하지 않으면 NoOp 로 처리되며 Document 는 무변동입니다.
+     *
+     * **격상 트리거 0**:
+     * [RemoveOverlay] 와 대칭적으로 본 command 는 EphemeralPage → PermanentPage 격상 트리거를
+     * 갖지 않습니다. 기존 overlay 의 속성 변경이며 PermanentPage 단방향 모델에서 자연 정합입니다.
+     *
+     * [RemoveOverlay] 가 **식별자** (elementId) 로 제거하는 것과 대칭으로, 본 command 는 **완성
+     * element** 로 교체합니다 (remove = 식별자, replace = 완성 element). element 좌표 산술 (이동
+     * offset / 리사이즈 종횡비 / 회전 역보정 / Shape geometry 정점 재계산 / style 교체) 은
+     * Presentation·Application Layer 의 책임이며, Editor (Domain Layer) 는 element 의 좌표를
+     * 해석하지 않습니다 — 호출자가 산출한 element 를 id 매칭으로 그대로 swap 할 뿐입니다 (도메인
+     * 순수성).
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - [ExecutionOutcome.Success] — 정상 교체 path (mutation 발생).
+     * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
+     *   Element not found 케이스. RemoveOverlay 와 동형으로 신규 sealed wrapper 신설 0 (YAGNI).
+     *
+     * **reflow 0**: overlays 교체는 텍스트 흐름과 무관하므로 LayoutEngine reflow 호출이
+     * 불필요하며, cursor / selection 은 그대로 보존됩니다.
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 단일 id swap (id 보존), 중복 발생 0.
+     * - I-D5 (ephemeralPageIds 중복 0) — overlays 영역만 변경, 무관.
+     *
+     * **dispatch 정책**: Image / Shape 의 이동 / 리사이즈 / 회전 / 스타일 변경의 ViewModel
+     * 들은 완성 element 산출 후 본 command 의 dispatch 단일 path 로 정합 —
+     * `setDocument` 직접 우회 path 는 SSoT 위반 (Undo / Redo / snapshot / autoSave 통합 손실).
+     *
+     * @property pageId 교체 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
+     * @property element 교체할 완성된 [PageElement]. `element.id` 로 기존 element 를 식별합니다.
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.13">Editor spec v0.13 §5.5</a>
+     */
+    data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
+
+    /**
+     * overlay 재귀속(relocate) — element 를 [fromPageId] PermanentPage 에서 [toPageId] Page 로 옮김.
+     *
+     * [fromPageId] PermanentPage 의 `overlays` 에서 [element] 의 `id` 일치 element 를 제거하고,
+     * [toPageId] Page 의 `overlays` 에 [element] 를 추가하는 **단일 원자 transaction** 입니다.
+     * [ReplaceOverlay] 가 owner page 를 가로지르지 못하는(대상 page 에 id 부재 시 NoOp) 제약을
+     * 보완하여 cross-page element 이동을 단일 dispatch·단일 Undo entry 로 commit 합니다.
+     *
+     * # 왜 원자 command 인가 (element-부재 중간상태 원천 제거)
+     *
+     * [RemoveOverlay] + [AddOverlay] 2회 dispatch 조합은 첫 remove 후 element 가 문서에서 부재한
+     * 중간상태를 노출하여, 선택 핸들 재정합 관찰자가 그 시점에 element 부재를 관측하고 선택을 해제하는
+     * hazard 를 유발합니다. 본 command 는 remove→add 를 단일 execute transaction 안에서 수행하여
+     * 중간 emit 을 원천 제거하고, 한 제스처 = 한 Undo entry 계약을 same-page [ReplaceOverlay] 와
+     * 대칭으로 보존합니다.
+     *
+     * # element 좌표는 호출자 책임
+     *
+     * [element] 의 **effective 위치**(base geometry + [com.starpiece.docunote.domain.layout.model.ElementTransform])
+     * 가 [toPageId] page-local 로 정합하며, cross-page 변위는 transform.offset 에 담깁니다 (base geometry /
+     * vertices 는 rebase 하지 않습니다). Editor(Domain Layer)는 좌표를 해석하지 않고 id 매칭으로 이동만
+     * 수행합니다(도메인 순수성 — geometry 모델·직렬화 무변경).
+     *
+     * # 대상 page 분기
+     *
+     * - [toPageId] 가 [com.starpiece.docunote.domain.document.model.PermanentPage] → `overlays`
+     *   단순 append (격상 트리거 0), outcome [ExecutionOutcome.Success].
+     * - [toPageId] 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] → 격상 트리거
+     *   발동([AddOverlay] 대칭, I-EP1 보존), outcome [ExecutionOutcome.OverlayAdded].
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - 정상 relocate — [ExecutionOutcome.Success] (PermanentPage 대상) /
+     *   [ExecutionOutcome.OverlayAdded] (EphemeralPage 격상 대상).
+     * - [ExecutionOutcome.NoOp] — [fromPageId] not found / EphemeralPage / id 부재, 또는 [toPageId]
+     *   not found (mutation 0, Document 무변동).
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — source EphemeralPage 입력 시 NoOp; target
+     *   EphemeralPage 는 격상으로 정합.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 단일 remove + 단일 add (id 보존).
+     *
+     * @property fromPageId 제거 대상 source PermanentPage 의 [PageId]. PermanentPage 가 아니거나
+     *           id 부재 시 NoOp.
+     * @property toPageId 추가 대상 target Page 의 [PageId]. not found 시 NoOp.
+     * @property element 재귀속할 완성된 [PageElement] (effective 위치 = base geometry +
+     *           [com.starpiece.docunote.domain.layout.model.ElementTransform] 가 [toPageId] page-local 로
+     *           정합; cross-page 변위는 transform.offset 에 담기고 base geometry 는 rebase 하지 않음).
+     */
+    data class RelocateOverlay(
+        val fromPageId: PageId,
+        val toPageId: PageId,
+        val element: PageElement
+    ) : EditorCommand
+
+    /**
      * 새 페이지 추가 — anchor 페이지 다음 위치에 빈 PermanentPage 삽입.
      *
      * [anchorPageId] 가 가리키는 PermanentPage 의 다음 위치에 빈 PermanentPage 가 삽입됩니다.
@@ -207,8 +323,8 @@ sealed interface EditorCommand {
      *
      * Editor spec v0.4 §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
      * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
-     * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다
-     * (D2 = A). selection 활성 시 해제 (cross-PermanentPage 차단 정합).
+     * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
+     * selection 활성 시 해제 (cross-PermanentPage 차단 정합).
      *
      * **invariant**:
      * - I-FP1 (PermanentPage 단조 증가): 새 PermanentPage 의 PageId 는 단조증가.
@@ -221,8 +337,8 @@ sealed interface EditorCommand {
     /**
      * 페이지 합치기 — 인접한 두 PermanentPage 결합.
      *
-     * Editor spec v0.4 §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다
-     * (D5 = A). [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
+     * Editor spec v0.4 §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
+     * [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
      * 보존되며, [mergedPermanentPageId] 의 PermanentPage 는 anchor 에 흡수되어 Document 에서
      * 제거됩니다.
      *
@@ -242,6 +358,34 @@ sealed interface EditorCommand {
         val anchorPermanentPageId: PageId,
         val mergedPermanentPageId: PageId
     ) : EditorCommand
+
+    /**
+     * 페이지 삭제 — 커서가 위치한 표시 페이지를 파괴적으로 삭제.
+     *
+     * editor Spec §8.7. 무인자 command — 대상은 dispatch 시점의 `cursor` 로부터
+     * `LayoutEngine.resolveCaretPosition` 이 산출하는 **표시 페이지**로 확정된다
+     * ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은 없음). 대상 타입에 따라 거동이
+     * 갈린다:
+     *
+     * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
+     *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을
+     *   [com.starpiece.docunote.domain.layout.LayoutEngine.promote] 로 격상시켜 승계한 뒤 (자식이 없어진) 원 페이지를 제거한다
+     *   (자식 동반 소멸이 아니라 자식 승계).
+     * - 대상이 무자식 [com.starpiece.docunote.domain.document.model.PermanentPage] 이면 그
+     *   페이지만 단순 제거한다.
+     * - 대상이 [com.starpiece.docunote.domain.document.model.EphemeralPage] 이면, promotion
+     *   없이 그 페이지가 표시하던 owner flow 의 범위를 삭제하고 표준 reflow 로 나머지 체인을
+     *   재접합한다 — 그 범위의 텍스트는 영구 삭제된다 (Undo 로만 복원).
+     * - Document 의 유일 남은 page 를 대상으로 하면 [ExecutionOutcome.NoOp] (삭제 시 Document
+     *   가 완전히 비게 되므로 차단 — [com.starpiece.docunote.domain.document.canDeletePage]
+     *   단일 정의).
+     *
+     * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.DeletePageFailed]
+     * (Document / cursor / selection 무변동).
+     *
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
+     */
+    data object DeletePage : EditorCommand
 
     /**
      * Undo — UndoStack 의 직전 snapshot 으로 rollback.
@@ -269,8 +413,8 @@ sealed interface EditorCommand {
      * PageSettings 적용 — 명시 [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
      * reflow.
      *
-     * Editor v0.5 spec §11.1 의 single dispatch 진입점 정합. ToolbarPanel 의 LayoutTab `onPageSettingsChanged` callback 이 본
-     * command 로 dispatch 됩니다.
+     * editor Spec §11.1 의 single dispatch 진입점 정합. EditorViewModel 의 페이지 설정 적용
+     * 헬퍼가 커서 소유 PermanentPage 를 해상해 본 command 로 dispatch 합니다.
      *
      * **처리 (executeApplyPageSettings)**:
      * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색

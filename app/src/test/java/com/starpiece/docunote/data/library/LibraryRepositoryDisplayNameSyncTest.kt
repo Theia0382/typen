@@ -22,6 +22,7 @@ import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -67,7 +68,7 @@ import java.io.File
  * |----|---------|
  * | AC #2 (createDocument → manifest.displayName + LibraryIndex 갱신) | S1 |
  * | AC #3 (rename → LibraryIndex.displayName 갱신) | S3 |
- * | AC #4 (notifyDocumentSaved 명시 호출 — createDocument / rename / save 흐름 명시) | S4 / S5 (saveDocument 호출 검증) |
+ * | AC #4 (saveDocument 명시 호출 — createDocument / rename / save 흐름 명시) | S4 / S5 (saveDocument 호출 검증) |
  *
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
  * @see com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -178,6 +179,9 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  @After
  fun cleanup() {
  try {
+ // setup() 이 중간에 실패하면 lateinit 미초기화라 cancel 이 던진다 —
+ // try 밖에 두면 원 실패 원인이 가려지므로 안쪽에 둔다.
+ if (::applicationScope.isInitialized) applicationScope.cancel()
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  File(context.filesDir, "library").deleteRecursively()
  File(context.cacheDir, "library").deleteRecursively()
@@ -239,6 +243,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo("Untitled")
+ newScope.cancel()
  }
 
  // ────────────────────────────────────────────────────────────────
@@ -275,6 +280,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo(item.displayName)
+ newScope.cancel()
  }
 
  // ────────────────────────────────────────────────────────────────
@@ -327,6 +333,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.displayName).isEqualTo("새 이름")
+ newScope.cancel()
  }
 
  // ────────────────────────────────────────────────────────────────

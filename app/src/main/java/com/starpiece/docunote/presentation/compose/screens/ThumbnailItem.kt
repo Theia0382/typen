@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.thumbnail
+package com.starpiece.docunote.presentation.compose.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

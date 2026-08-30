@@ -9,13 +9,13 @@ package com.starpiece.docunote.presentation.compose.navigation
  * - [LIBRARY]: 시작 destination, Library 목록
  * - [EDITOR_PATTERN]: `editor/{itemId}` 패턴, itemId는 항상 유효한 [LibraryItem.id] (UUID)
  *
- * # 변경 이력
+ * # itemId 발급 정책
  *
- * - `EDITOR_NEW_ID` sentinel 완전 제거 (Planning P5).
- *   Library 진입 시 [com.starpiece.docunote.domain.library.repository.LibraryRepository.createDocument]
- *   를 선행하여 유효한 itemId 를 발급받은 후 [editor] 라우트로 navigate 한다.
+ * [EDITOR_PATTERN] 의 itemId 는 항상 유효한 UUID 이며 sentinel 값을 사용하지 않는다.
+ * Library 진입 시 [com.starpiece.docunote.domain.library.repository.LibraryRepository.createDocument]
+ * 를 선행하여 유효한 itemId 를 발급받은 후 [editor] 라우트로 navigate 한다.
  *
- * 후속 이슈:
+ * 현재 미지원 라우트:
  * - 실제 LibraryScreen UI
  * - Library CRUD UI 트리거 (FAB / 메뉴)
  * - .dnote VIEW deep link 처리

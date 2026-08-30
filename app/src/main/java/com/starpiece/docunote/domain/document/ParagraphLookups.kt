@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.Run
 /**
  * [Paragraph] 의 Run-level lookup 확장 함수 — SSoT 유틸리티.
  *
- * # 배경 (DRY 추출 — UDQ-1 = B)
+ * # 배경 (DRY 추출)
  *
  * Paragraph 안 charOffset 위치의 [Run] 을 검색하는 로직은 EditorEngineImpl (Domain),
  * EditorViewModel (Application), EditorScreen (Presentation) 등 여러 레이어에서 동일하게

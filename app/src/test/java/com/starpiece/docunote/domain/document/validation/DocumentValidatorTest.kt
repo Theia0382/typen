@@ -4,8 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -16,6 +18,9 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -436,11 +441,14 @@ class DocumentValidatorTest {
     }
 
     // ============================================================
-    // I-PP3 — 자식 flowRange 합집합이 [0, paragraphs.size) cover
+    // I-PP3 — 부모 직접 표시 구간 ∪ 자식 flowRange 합집합이 [(0,0), (paragraphs.size, 0)) 전체를
+    // cover (합집합 모델 — 첫 자식 start 는 부모의 fit 경계에서 시작, 마지막 자식 end 검사로
+    // cover 를 확인한다. Auto-Creation 산출물의 첫 자식 start 는 (0,0) 이 아닌 것이 정상이다 —
+    // ADR-0023)
     // ============================================================
 
     @Test
-    fun `I-PP3 violation when first child does not start at 0`() {
+    fun `permanent page with single child starting at fit boundary (non-zero) passes`() {
         val parentId = PageId.generate()
         val childId = PageId.generate()
         val pageSettings = PageSettings.DEFAULT
@@ -451,7 +459,9 @@ class DocumentValidatorTest {
             paragraphCount = 5,
             ephemeralPageIds = listOf(childId)
         )
-        // 첫 자식 start = 1 (≠ 0)
+        // 첫(유일) 자식 start = (1, 0) — 부모가 paragraph 0 를 직접 표시하고, 자식이 그 fit
+        // 경계(paragraph 1)에서 시작해 마지막 paragraph 까지 이어받는 정상 오버플로 형태.
+        // 합집합 모델에서는 이 형태가 위반이 아니다 (strict 모델에서만 위반이었다 — ADR-0023).
         val child = newEphemeralPage(
             id = childId,
             pageSettings = pageSettings,
@@ -462,10 +472,40 @@ class DocumentValidatorTest {
             id = DocumentId.generate(),
             pages = listOf(parent, child)
         )
+        DocumentValidator.validate(document)
+    }
+
+    @Test
+    fun `I-PP3 union model — first child start outside valid range is detected via I-EP4 (implication fixed)`() {
+        val parentId = PageId.generate()
+        val childId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+
+        val parent = newPermanentPage(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphCount = 3,
+            ephemeralPageIds = listOf(childId)
+        )
+        // 첫(유일) 자식 start = (5, 0) — parent.paragraphs.size(3) 를 초과한 유효 구간
+        // [(0,0), (size,0)] 밖 입력. I-PP3 은 합집합 모델(ADR-0023)이라 첫 자식 start 를 직접
+        // 검사하지 않는다 — 그 유효 구간은 I-EP3(사전순) + I-EP4(범위) + I-PP4(인접 연속) +
+        // I-PP3(last end) 의 결합이 함의한다. 본 케이스는 그 함의가 조용히 깨지지 않음을
+        // 고정한다 (셋 중 하나로 반드시 검출되며, 여기서는 I-EP4 가 잡는다).
+        val child = newEphemeralPage(
+            id = childId,
+            pageSettings = pageSettings,
+            startParaIndex = 5,
+            endParaIndex = 5
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, child)
+        )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
             DocumentValidator.validate(document)
         }
-        assertThat(ex.invariantId).isEqualTo("I-PP3")
+        assertThat(ex.invariantId).isEqualTo("I-EP4")
     }
 
     @Test
@@ -1082,5 +1122,127 @@ class DocumentValidatorTest {
             DocumentValidator.validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP4")
+    }
+
+    // ============================================================
+    // adviseImageCrop — 비-throw crop advisory (D7=C)
+    // ============================================================
+
+    /** 단일 ImageElement overlay (주어진 crop) 를 가진 valid Document 생성. */
+    private fun documentWithImageCrop(
+        crop: ImageCrop?,
+        elementId: ElementId = ElementId.generate()
+    ): Document {
+        val image = ImageElement(
+            id = elementId,
+            bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
+            zOrder = 0,
+            referenceKey = "media/test.png",
+            mimeType = "image/png",
+            style = if (crop == null) ImageStyle.DEFAULT else ImageStyle(crop = crop)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(image),
+            flow = TextFlow(paragraphs = listOf(newParagraph())),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page))
+    }
+
+    @Test
+    fun `adviseImageCrop returns empty for no crop`() {
+        val document = documentWithImageCrop(crop = null)
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop returns empty for contract-satisfying crop`() {
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop does not throw on malformed crop and reports it`() {
+        // left > right (x range invalid) + top out of [0,1] — init 은 non-throwing 이라 흡수됨
+        val malformed = ImageCrop(left = 0.9f, top = -0.5f, right = 0.1f, bottom = 0.5f)
+        val elementId = ElementId.generate()
+        val document = documentWithImageCrop(crop = malformed, elementId = elementId)
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().elementId).isEqualTo(elementId)
+        assertThat(advisories.first().crop).isEqualTo(malformed)
+        assertThat(advisories.first().message).contains("x range invalid")
+        assertThat(advisories.first().message).contains("y range invalid")
+    }
+
+    @Test
+    fun `adviseImageCrop returns empty for boundary full-rect crop`() {
+        // (0,0,1,1) 은 계약(0<=left<right<=1) 만족 경계값 → advisory 미보고.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f)
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop reports x-only violation without y message`() {
+        // x: left=0.9 >= right=0.1 위반. y: 0.2 < 0.8 정상.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.9f, top = 0.2f, right = 0.1f, bottom = 0.8f)
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("x range invalid")
+        assertThat(advisories.first().message).doesNotContain("y range invalid")
+    }
+
+    @Test
+    fun `adviseImageCrop reports y-only violation without x message`() {
+        // x: 0.1 < 0.9 정상. y: top=0.9 >= bottom=0.1 위반.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.1f, top = 0.9f, right = 0.9f, bottom = 0.1f)
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("y range invalid")
+        assertThat(advisories.first().message).doesNotContain("x range invalid")
+    }
+
+    @Test
+    fun `adviseImageCrop reports zero-width (left==right) as x violation`() {
+        // strict left<right 계약 경계 — 등호는 degenerate 로 위반 보고 (min-1px 방어와 직결).
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.5f, top = 0.2f, right = 0.5f, bottom = 0.8f)
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("x range invalid")
+        assertThat(advisories.first().message).doesNotContain("y range invalid")
+    }
+
+    @Test
+    fun `adviseImageCrop does not affect throwing validate path`() {
+        // malformed crop 을 담은 Document 도 validate() 는 crop 을 검사하지 않으므로 통과.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 1.5f, top = 0f, right = 2.0f, bottom = 1f)
+        )
+
+        // throw 없이 정상 반환 (Loose 호환 보존 — crop 은 validate 경로 밖).
+        DocumentValidator.validate(document)
     }
 }

@@ -2,7 +2,9 @@ package com.starpiece.docunote.domain.document.validation
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -10,11 +12,12 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.image.model.ImageCrop
 
 /**
  * Document level 관계 invariant 외부 검증기 — Page-First Domain Model v0.4.
  *
- * Page-First Domain Model v0.4 의 invariant 검증은 두 layer 로 분배됩니다 (D2 결정):
+ * Page-First Domain Model v0.4 의 invariant 검증은 두 layer 로 분배됩니다:
  *
  * 1. **단일 인스턴스 invariant** (12 종): 각 모델 클래스의 `init` 블록에서 검증
  *    (예: I-EP1, I-EP3, I-PE1, I-TF3, I-PA2, I-D5, I-P3, I-P2 등)
@@ -40,18 +43,20 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * 1. I-D2 — `pages.first()` 가 PermanentPage
  * 2. I-D6 — Document 안 PageId / ElementId 유일성
- * 3. I-D7 — Document 안 ParagraphId 유일성 (신규 — v0.4)
- * 4. I-D8 — Document 안 RunId 유일성 (신규 — v0.4)
+ * 3. I-D7 — Document 안 ParagraphId 유일성
+ * 4. I-D8 — Document 안 RunId 유일성
  * 5. I-PP2 — PermanentPage.ephemeralPageIds 의 PageId 가 Document.pages 안 EphemeralPage 인스턴스에 대응
  * 6. I-D5 — PermanentPage.ephemeralPageIds 안 PageId 중복 없음 (init 시점에도 검증되지만 관계 차원 재확인)
  * 7. I-EP2 — EphemeralPage.pageSettings = 부모 PermanentPage.pageSettings (값 동등)
  * 8. I-EP4 — EphemeralPage.flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4)
  * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4)
- * 10. I-PP3 — PermanentPage.flow.paragraphs 와 자식 EphemeralPage flowRange 가 합쳐 모두 cover
+ * 10. I-PP3 — PermanentPage 가 직접 표시하는 선두 구간 ∪ 자식 EphemeralPage flowRange 가
+ *     parent flow 전체를 cover (마지막 자식 end 검사 — 첫 자식 start 유효 구간은 I-EP3/I-EP4/I-PP4
+ *     결합이 함의하므로 별도 검사 없음, 상세는 [validatePermanentPageRelations] KDoc)
  * 11. I-D3 — 모든 EphemeralPage 가 정확히 1 PermanentPage 의 ephemeralPageIds 에 등록
  * 12. I-D4 — Document.pages 안 EphemeralPage 등장 순서 = 부모 PermanentPage.ephemeralPageIds 순서
  * 13. I-TF1 — 각 TextFlow 인스턴스가 정확히 1 PermanentPage 만 owned (instance identity)
- * 14. I-TF4 — 각 Paragraph 인스턴스가 정확히 1 TextFlow 의 paragraphs 안에만 등장 (객체 동일성, 신규 — v0.4)
+ * 14. I-TF4 — 각 Paragraph 인스턴스가 정확히 1 TextFlow 의 paragraphs 안에만 등장 (객체 동일성)
  *
  * # 순서 정책
  *
@@ -60,7 +65,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * # message 형식
  *
- * `"Invariant ${invariantId} violation: ${context}"` (D3 명명 규약)
+ * `"Invariant ${invariantId} violation: ${context}"`
  *
  * # 본 클래스 영역 외
  *
@@ -77,7 +82,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * @see Document
  * @see DomainInvariantViolation
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §5</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §5</a>
  */
 object DocumentValidator {
 
@@ -100,6 +105,64 @@ object DocumentValidator {
         validateD4PagesOrderMatchesEphemeralIds(document)
         validateTF1TextFlowSingleOwner(document)
         validateTF4ParagraphSingleOwner(document)
+    }
+
+    /**
+     * [ImageElement.style] 의 [ImageCrop] 계약 위반을 **비-throw 로 진단**합니다 (advisory).
+     *
+     * # [validate] 와의 분리 근거
+     *
+     * [validate] 는 first-fail-throw 정책([DomainInvariantViolation])입니다. crop invariant 를
+     * 거기에 넣으면 계약 범위 밖 malformed crop 을 담은 `.dnote` 역직렬화가 로드 실패로 이어져
+     * **Loose forward 호환이 파손**됩니다. 따라서 crop 진단은 [validate] 경로에 넣지 않고, 본
+     * **비-throw 분리 경로**로 제공합니다. 계약 clamp / 정규화는 생산자(편집 커밋, application)의
+     * 책임이며, 본 메서드는 참고용 진단만 반환합니다 (throw 없음).
+     *
+     * # 진단 계약
+     *
+     * [ImageStyle.crop] 이 non-null 인 모든 [ImageElement] 를 순회하며 의미 계약
+     * (`0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`) 위반 시 [CropAdvisory] 를
+     * 누적합니다. crop == null (무-crop) 및 계약 만족 crop 은 advisory 를 발생시키지 않습니다.
+     * 어떤 입력에도 예외를 throw 하지 않습니다.
+     *
+     * @param document 진단 대상 [Document].
+     * @return 계약 위반 [CropAdvisory] 목록. 위반 0 이면 빈 목록.
+     */
+    fun adviseImageCrop(document: Document): List<CropAdvisory> {
+        val advisories = mutableListOf<CropAdvisory>()
+        for (page in document.pages) {
+            for (element in page.overlays) {
+                if (element !is ImageElement) continue
+                val crop = element.style.crop ?: continue
+                val issue = cropContractIssue(crop)
+                if (issue != null) {
+                    advisories.add(CropAdvisory(element.id, crop, issue))
+                }
+            }
+        }
+        return advisories
+    }
+
+    /**
+     * [ImageCrop] 의미 계약 위반 사유를 반환합니다. 위반 없으면 null.
+     *
+     * 계약: `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
+     */
+    private fun cropContractIssue(crop: ImageCrop): String? {
+        val reasons = mutableListOf<String>()
+        if (crop.left < 0f || crop.left >= crop.right || crop.right > 1f) {
+            reasons.add(
+                "x range invalid (left=${crop.left}, right=${crop.right}; " +
+                    "expected 0.0 <= left < right <= 1.0)"
+            )
+        }
+        if (crop.top < 0f || crop.top >= crop.bottom || crop.bottom > 1f) {
+            reasons.add(
+                "y range invalid (top=${crop.top}, bottom=${crop.bottom}; " +
+                    "expected 0.0 <= top < bottom <= 1.0)"
+            )
+        }
+        return if (reasons.isEmpty()) null else reasons.joinToString("; ")
     }
 
     /**
@@ -222,7 +285,10 @@ object DocumentValidator {
      * 3. I-EP2 (자식 pageSettings = 부모 pageSettings)
      * 4. I-EP4 (자식 flowRange 의 char range 가 부모 paragraphs 안 유효 — char-level)
      * 5. I-PP4 (자식 flowRange 가 char-level 순서대로, gap / 겹침 없음)
-     * 6. I-PP3 (자식 flowRange 합집합이 [(0,0), (paragraphs.size, 0)) 와 일치)
+     * 6. I-PP3 (부모 직접 표시 구간 ∪ 자식 flowRange 합집합이 `[(0,0), (paragraphs.size, 0))`
+     *    전체를 cover — 마지막 자식 end 검사로 확인. 첫 자식 start 는 부모 자신의 fit 경계에서
+     *    시작하며, 그 유효 구간은 I-EP3(사전순) + I-EP4(범위) + I-PP4(인접 연속) + 본 검사(last
+     *    end) 의 결합이 함의하므로 별도 검사를 두지 않는다)
      */
     private fun validatePermanentPageRelations(document: Document) {
         // PageId → EphemeralPage 인스턴스 색인
@@ -394,21 +460,24 @@ object DocumentValidator {
                 }
             }
 
-            // I-PP3: 자식 flowRange 들의 합집합이 [(0, 0), (parentParagraphsSize, 0)) 를 정확히 cover
-            // 자식 0 개 → flow.paragraphs 전체가 PermanentPage 본체에서 처리됨 (cover 만족)
-            // 자식 1 개 이상 → 첫 자식 (start=0, startCharInPara=0), 마지막 자식 (end=parentParagraphsSize, endCharInPara=0)
+            // I-PP3: 부모 표시 범위 ∪ 자식 flowRange 합집합 = parent flow [(0,0), (size,0)) cover.
+            // - 자식 0 개 → flow.paragraphs 전체가 PermanentPage 본체에서 처리됨 (cover 만족)
+            // - 자식 1 개 이상 → 마지막 자식 end == (parentParagraphsSize, 0) 만 검사한다.
+            //   첫 자식 start 는 부모 자신의 표시 경계(fit 경계 — 측정 산출물, 모델 비저장)에서
+            //   시작하며, 그 접합의 정확성은 LayoutEngine 소관 (Auto-Creation 런타임 보장 + 통합
+            //   가드). 첫 자식 start 의 유효 구간 [(0,0), (size,0)] 은 I-EP3(사전순) + I-EP4(범위)
+            //   + I-PP4(인접 연속) + 본 검사(last end) 의 결합이 함의하므로 별도 검사를 두지
+            //   않는다 — 위반 시 실제로 위반된 원인 불변식 (I-EP3/I-EP4/I-PP4) 의 ID 로 보고되는
+            //   것이 정확한 진단이다.
             if (children.isNotEmpty()) {
-                val firstRange = children.first().flowRange
                 val lastRange = children.last().flowRange
-                val coverStartOk = firstRange.startParaIndex == 0 && firstRange.startCharInPara == 0
                 val coverEndOk = lastRange.endParaIndex == parentParagraphsSize &&
                     lastRange.endCharInPara == 0
-                if (!coverStartOk || !coverEndOk) {
+                if (!coverEndOk) {
                     throw DomainInvariantViolation(
                         message = "Invariant I-PP3 violation: " +
-                            "EphemeralPage flowRanges do not fully cover parent flow at char-level " +
+                            "last EphemeralPage.flowRange does not reach end of parent flow " +
                             "(parent=${page.id.raw}, parent.paragraphs.size=$parentParagraphsSize, " +
-                            "firstStart=(${firstRange.startParaIndex}, ${firstRange.startCharInPara}), " +
                             "lastEnd=(${lastRange.endParaIndex}, ${lastRange.endCharInPara}))",
                         invariantId = "I-PP3"
                     )
@@ -564,3 +633,18 @@ object DocumentValidator {
         }
     }
 }
+
+/**
+ * [ImageCrop] 의미 계약 위반 진단 항목 ([DocumentValidator.adviseImageCrop] 결과 원소).
+ *
+ * 비-throw advisory 전용 — 로드된 crop 의 계약 위반을 보고할 뿐, 강제 / 수정하지 않습니다.
+ *
+ * @property elementId 위반 crop 을 보유한 [ImageElement] 의 식별자.
+ * @property crop 계약을 위반한 원본 [ImageCrop] 값 (진단용, 원본 그대로).
+ * @property message 위반 사유 (사람이 읽을 수 있는 형태).
+ */
+data class CropAdvisory(
+    val elementId: ElementId,
+    val crop: ImageCrop,
+    val message: String
+)

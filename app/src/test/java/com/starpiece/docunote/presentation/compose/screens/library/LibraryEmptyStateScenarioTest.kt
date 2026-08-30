@@ -52,7 +52,7 @@ import org.robolectric.annotation.Config
  *
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `simulateCreateDocument(item)` 으로 FAB 클릭 → Repository.createDocument 성공 흐름을 시뮬레이션
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
  *
  * # Cleanup (D7)
  *
@@ -389,12 +389,6 @@ class LibraryEmptyStateScenarioTest : BaseTest() {
             mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
                 .also { every { it.get(any()) } returns null }
         }
-        val thumbnailGenerator = remember {
-            mockk<com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator>(relaxed = true)
-        }
-        val documentRepository = remember {
-            mockk<com.starpiece.docunote.domain.document.repository.DocumentRepository>(relaxed = true)
-        }
 
         // Production [LibraryScreen] L134~136 의 정렬 패턴 동일 적용
         val sortedItems = items.sortedByDescending { it.modifiedAt }
@@ -409,8 +403,7 @@ class LibraryEmptyStateScenarioTest : BaseTest() {
             onPdfExport = {},
             onDelete = {},
             thumbnailCache = thumbnailCache,
-            thumbnailGenerator = thumbnailGenerator,
-            documentRepository = documentRepository,
+            onEnsureThumbnail = { null },
         )
     }
 

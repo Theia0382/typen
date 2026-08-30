@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor.integration
 
+import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorPolicy
@@ -13,11 +14,10 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
-import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -41,7 +41,7 @@ import org.junit.Test
  * | AC1 | Scenario 1, 6 | 단일 transaction (Insert + Undo round-trip / 3-step LIFO) |
  * | AC2 | Scenario 2 | 격상 트리거 누락 없이 발화 (PromotedAndAdded outcome + PageId 승계) |
  * | AC3 | Scenario 3 | cross-PermanentPage Backspace 차단 (BackspaceNoOp + 무변동) |
- * | AC4 | Scenario 4 | cursor / selection 자동 갱신 (paragraphId 보존 + pageId 갱신) |
+ * | AC4 | Scenario 4 | cursor / selection 자동 갱신 (paragraphId 보존 + charOffset 전진) |
  * | (보강) | Scenario 5 | IME composing cancel + RollbackToSnapshot |
  * | (보강) | Scenario 7 | InsertNewPageAfter + 새 PermanentPage cursor 위치 |
  * | (보강) | Scenario 8 | InsertParagraphBreak + cursor rightPart 이동 |
@@ -192,7 +192,8 @@ class EditorEngineIntegrationTest {
      *   1. LayoutEngine.promote 가 정확히 1 회 호출 (격상 트리거 누락 없이 발화).
      *   2. ExecutionOutcome.OverlayAdded(PromotedAndAdded) 로 보고.
      *   3. promotedPageId 가 격상 전 EphemeralPage 의 PageId 와 동일 (I-FP3 — PageId 승계).
-     *   4. cursor 의 pageId 보존 (격상 후 동일 PageId 가 PermanentPage 가 됨).
+     *   4. cursor 의 paragraphId 가 promote 를 가로질러 유효 (splitMappings 없음 — StubLayoutEngine
+     *      happy path 는 무변경, 결과 Document 안에서 resolve 됨을 실측으로 확인).
      *   5. UndoStack 에 1 entry push (mutation 발생 outcome).
      */
     @Test
@@ -200,7 +201,6 @@ class EditorEngineIntegrationTest {
         // Arrange — PermanentPage 1 + EphemeralPage 1 (PageId 승계 검증용).
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -213,7 +213,7 @@ class EditorEngineIntegrationTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = newOverlay
             )
         )
@@ -245,11 +245,17 @@ class EditorEngineIntegrationTest {
             promoted.promotedPageId
         )
 
-        // Assert — cursor.pageId 보존 (격상 후 동일 PageId 가 PermanentPage).
+        // Assert — cursor.paragraphId 가 promote 를 가로질러 유효 (splitMappings 재매핑 대상
+        // 아님 — StubLayoutEngine happy path 는 splitMappings 를 주입하지 않으면 무변경).
         assertEquals(
-            "cursor.pageId must be preserved after promotion (I-FP3)",
-            scenario.ephemeralPageId,
-            result.cursor.pageId
+            "cursor.paragraphId must be unchanged when promote yields no splitMappings",
+            scenario.paragraphIds[1],
+            result.cursor.paragraphId
+        )
+        assertNotNull(
+            "cursor.paragraphId must resolve to a paragraph in the promoted Document " +
+                "(paragraphId 재매핑 유효 — splitMappings 재매핑은 EditorEnginePromoteCursorRemapGuardTest 소관)",
+            result.document.findParagraph(result.cursor.paragraphId)
         )
 
         // Assert — UndoStack 에 1 entry push (mutation 발생).
@@ -265,7 +271,6 @@ class EditorEngineIntegrationTest {
     fun `Scenario 2 — AddOverlay promotion failure preserves Document and reports PromotionFailed`() {
         val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
         val cursor = Cursor(
-            pageId = scenario.ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -276,7 +281,7 @@ class EditorEngineIntegrationTest {
             cursor = cursor,
             selection = Selection.collapsed(cursor),
             command = EditorCommand.AddOverlay(
-                pageId = scenario.ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(scenario.ephemeralPageId),
                 element = EditorEngineFixtures.newStrokeOverlay()
             )
         )
@@ -333,7 +338,6 @@ class EditorEngineIntegrationTest {
             page2ParagraphText = "World"
         )
         val cursor = Cursor(
-            pageId = builder.permanentPageIds[1],
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
@@ -394,7 +398,6 @@ class EditorEngineIntegrationTest {
     fun `Scenario 3 — Backspace at second paragraph first char merges within PermanentPage`() {
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
         val cursor = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
@@ -429,14 +432,14 @@ class EditorEngineIntegrationTest {
      *
      * - cursor.paragraphId 가 InsertText 전후 동일 (paragraph 인스턴스 identity 보존).
      * - cursor.charOffset 이 정확히 text.length 만큼 증가.
-     * - cursor.pageId 는 owner PermanentPage 의 PageId 보존 (single-PermanentPage 시나리오).
      * - selection 도 새 cursor 위치로 collapse.
      *
      * # SSoT 식별자 lookup
      *
-     * Editor spec v0.3 §6.1: cursor 는 (pageId, paragraphId, charOffset) 3-tuple 이며 paragraphId
-     * 가 SSoT 식별자입니다. paragraph 인스턴스가 reflow 로 다른 PermanentPage 로 이동해도
-     * paragraphId 가 보존되므로 cursor 안정 추적이 가능합니다.
+     * Editor Spec §6.1: cursor 는 (paragraphId, charOffset) 2-tuple 이며 paragraphId 가 유일
+     * SSoT 식별자입니다. paragraph 인스턴스가 reflow 로 다른 PermanentPage 로 이동해도
+     * paragraphId 가 보존되므로 cursor 안정 추적이 가능합니다 — 페이지 정체는 소비 시점에
+     * 산출합니다(ADR-0031, ADR-0037).
      */
     @Test
     fun `Scenario 4 — InsertText preserves cursor paragraphId and advances charOffset (AC4)`() {
@@ -462,8 +465,6 @@ class EditorEngineIntegrationTest {
             initialCursor.charOffset + 3,
             result.cursor.charOffset
         )
-        // pageId 보존 (single-PermanentPage 시나리오).
-        assertEquals(initialCursor.pageId, result.cursor.pageId)
         // selection 도 새 cursor 위치로 collapse.
         assertEquals(Selection.collapsed(result.cursor), result.selection)
     }
@@ -604,7 +605,6 @@ class EditorEngineIntegrationTest {
         val firstParagraph = (builder.document.pages.first() as PermanentPage)
             .flow.paragraphs.first()
         val initialCursor = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = firstParagraph.id,
             charOffset = 0
         )
@@ -682,7 +682,6 @@ class EditorEngineIntegrationTest {
             .flow.paragraphs.first()
         var doc = builder.document
         var cur = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = firstParagraph.id,
             charOffset = 0
         )
@@ -758,7 +757,6 @@ class EditorEngineIntegrationTest {
         )
 
         // cursor 가 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동.
-        assertEquals(newPermanentPage.id, result.cursor.pageId)
         assertEquals(newFirstParagraph.id, result.cursor.paragraphId)
         assertEquals(0, result.cursor.charOffset)
 
@@ -784,9 +782,8 @@ class EditorEngineIntegrationTest {
      * - Document 의 paragraph 카운트가 1 → 2 (split 발생).
      * - leftPart 의 ParagraphId 는 원본 paragraph 의 ParagraphId 보존.
      * - rightPart 의 ParagraphId 는 새 발급.
-     * - cursor 가 rightPart 의 charOffset 0 으로 이동.
-     * - cursor.pageId 는 LayoutEngine.resolveCaretPosition 의 권위 응답으로 갱신
-     *   (StubLayoutEngine.stubCaretPosition 사전 설정 필요).
+     * - cursor 가 rightPart 의 charOffset 0 으로 이동 — 별도 표시 페이지 재해석 없이
+     *   직접 조립(구 D2=C, `LayoutEngine.resolveCaretPosition` 호출 0 회).
      * - ExecutionOutcome.Success.
      */
     @Test
@@ -796,15 +793,6 @@ class EditorEngineIntegrationTest {
         val originalParagraphId = builder.paragraphIds.first()
         val ownerPermanentPageId = builder.permanentPageIds.first()
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
-
-        // relocateCursor 가 LayoutEngine.resolveCaretPosition 을 호출하므로 stub 응답 사전 설정.
-        // 실 LayoutEngine 은 권위 응답으로 PageId 를 결정하지만, 본 stub 은 owner PermanentPage
-        // PageId 를 반환하도록 설정 (split 후에도 owner PermanentPage 보존).
-        stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = ownerPermanentPageId,
-            rect = RectEMU(left = 0, top = 0, right = 100, bottom = 200),
-            baselineOffsetEmu = 100
-        )
 
         // Act
         val result = editorEngine.execute(
@@ -843,21 +831,16 @@ class EditorEngineIntegrationTest {
         // cursor 가 rightPart 의 charOffset 0 으로 이동.
         assertEquals(rightPart.id, result.cursor.paragraphId)
         assertEquals(0, result.cursor.charOffset)
-        // cursor.pageId 는 stubCaretPosition.pageId (= owner PermanentPage PageId).
-        assertEquals(ownerPermanentPageId, result.cursor.pageId)
 
         // outcome 은 Success.
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // resolveCaretPosition 이 정확히 1 회 호출 (relocateCursor 위임).
+        // relocate 재해석을 경유하지 않는다 — Cursor 는 페이지 정체를 보유하지 않으므로
+        // resolveCaretPosition 호출 없이 직접 조립된다.
         assertEquals(
-            "resolveCaretPosition must be invoked exactly once for cursor relocation",
-            1,
+            "resolveCaretPosition must not be invoked for InsertParagraphBreak cursor placement",
+            0,
             stubLayoutEngine.resolveCaretPositionCalls.size
         )
-        // 호출 인자 검증 — paragraphId / charOffset 이 rightPart 의 (id, 0) 으로 전달됨.
-        val resolveCall = stubLayoutEngine.resolveCaretPositionCalls.single()
-        assertEquals(rightPart.id, resolveCall.paragraphId)
-        assertEquals(0, resolveCall.charOffset)
     }
 }

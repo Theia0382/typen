@@ -13,7 +13,7 @@ import java.util.Locale
  * - 1GB 미만: `"{n.nn} MB"` (소수 2자리)
  * - 그 이상: `"{n.nn} GB"` (소수 2자리)
  *
- * # null 처리 (D9 forward-compat)
+ * # null 처리
  *
  * `bytes == null` 인 경우 빈 문자열을 반환한다. `LibraryItem.fileSize` 가 구 인덱스
  * (schemaVersion 1) 에서 `null` 로 로드되었을 때, 자가 복구 또는 다음 mutation 까지
@@ -24,7 +24,7 @@ import java.util.Locale
  * 소수 구분자를 `.` 으로 고정하기 위해 `Locale.US` 를 사용한다 (사용자 환경의
  * `Locale.getDefault()` 가 `,` 를 사용하는 지역에서도 일관된 표기 보장).
  *
- * # 위치 결정 (Investigation §2.4.3)
+ * # 위치 결정
  *
  * UI 표시 전용 헬퍼이므로 `presentation/util` 에 배치한다. 도메인 정책 (예: 최대 파일
  * 크기 제한) 도입 시 그때 도메인 계층으로 이동한다 (YAGNI).

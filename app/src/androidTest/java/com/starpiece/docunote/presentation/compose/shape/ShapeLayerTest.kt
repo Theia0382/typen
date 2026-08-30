@@ -2,20 +2,32 @@ package com.starpiece.docunote.presentation.compose.shape
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.shape.fixtures.makeShapeElement
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.Rule
@@ -36,8 +48,6 @@ import org.junit.runner.RunWith
  * 제약 사항:
  * - Canvas 내부 렌더링의 정확성은 ShapeRenderingTest에서 검증
  * - 본 테스트는 Compose 레이어 구성과 상태 전달이 올바른지 검증
- *
- * 패턴 참조: InteractiveHandwritingCanvasTest (presentation/handwriting/compose/)
  */
 @RunWith(AndroidJUnit4::class)
 class ShapeLayerTest {
@@ -54,6 +64,13 @@ class ShapeLayerTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dpi = context.resources.displayMetrics.density * 160f
         return ShapeRendererImpl(dpi)
+    }
+
+    /** ephemeral-body render 에 전달하는 테스트용 RenderMediaContext(Screen 매체). */
+    private fun testMediaContext(): RenderMediaContext {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dpi = context.resources.displayMetrics.density * 160f
+        return RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
     }
 
     // ========================================================================
@@ -75,7 +92,11 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = null,
+                    shapeEphemeralActive = false,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -104,14 +125,19 @@ class ShapeLayerTest {
             shapeType = ShapeType.RECTANGLE,
             start = PointEMU(100000, 100000),
             end = PointEMU(400000, 400000),
-            style = ShapeStyle.DEFAULT
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = PageId.generate()
         )
 
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
+                    liveShapeOwnerPageTopContentPx = 0f,
                     selectedShapeElement = null,
+                    shapeEphemeralActive = false,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -146,7 +172,11 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = selectedShape,
+                    shapeEphemeralActive = false,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -176,7 +206,8 @@ class ShapeLayerTest {
             shapeType = ShapeType.ELLIPSE,
             start = PointEMU(100000, 100000),
             end = PointEMU(300000, 300000),
-            style = ShapeStyle.DEFAULT
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = PageId.generate()
         )
 
         val selectedShape = makeShapeElement(
@@ -189,7 +220,11 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
+                    liveShapeOwnerPageTopContentPx = 0f,
                     selectedShapeElement = selectedShape,
+                    shapeEphemeralActive = false,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -219,7 +254,8 @@ class ShapeLayerTest {
             shapeType = ShapeType.LINE,
             start = PointEMU(100000, 100000),
             end = PointEMU(500000, 500000),
-            style = ShapeStyle.DEFAULT
+            style = ShapeStyle.DEFAULT,
+            ownerPageId = PageId.generate()
         )
 
         val transformState = TransformState(
@@ -232,7 +268,11 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
+                    liveShapeOwnerPageTopContentPx = 0f,
                     selectedShapeElement = null,
+                    shapeEphemeralActive = false,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = transformState,
                     modifier = Modifier.testTag("shapeLayer")
@@ -266,9 +306,14 @@ class ShapeLayerTest {
                             shapeType = type,
                             start = PointEMU(100000, 100000),
                             end = PointEMU(400000, 400000),
-                            style = ShapeStyle.DEFAULT
+                            style = ShapeStyle.DEFAULT,
+                            ownerPageId = PageId.generate()
                         ),
+                        liveShapeOwnerPageTopContentPx = 0f,
                         selectedShapeElement = null,
+                        shapeEphemeralActive = false,
+                        ownerPageTopContentPx = 0f,
+                        mediaContext = testMediaContext(),
                         shapeRenderer = renderer,
                         transformState = TransformState.IDENTITY,
                         modifier = Modifier.testTag("shapeLayer_${type.name}")
@@ -304,7 +349,11 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
                     selectedShapeElement = lineShape,
+                    shapeEphemeralActive = false,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -313,5 +362,243 @@ class ShapeLayerTest {
         }
 
         composeTestRule.onNodeWithTag("container").assertIsDisplayed()
+    }
+
+    // ========================================================================
+    // ephemeral-body geometry 추종 oracle
+    // ========================================================================
+    //
+    // selectedShapeElement 의 geometry 가 바뀔 때(리사이즈) shapeEphemeralActive=true 동안
+    // 실제로 래스터화되는 본체 Path 의 extent 가 신 geometry 를 추종하는지를 측정한다.
+    //
+    // 측정 형태: ShapeLayer 는 본체를 Modifier.fillMaxSize() 의 nativeCanvas 단일 노드로
+    // 래스터화하므로 localToRoot/boundsInRoot 는 그 container extent 만 노출할 뿐 본체 Path 의 실
+    // extent 를 노드 측정으로 노출하지 못한다. 그러므로 captureToImage 로 실 래스터 출력을 캡처해
+    // 본체 픽셀의 bounding box 를 산출한다(forward 산식 replica 재유도 금지 — 실 렌더 출력 측정).
+    //
+    // 본체/핸들 분리: ShapeStyle.DEFAULT 본체 선은 검정(0xFF000000)이고, 선택 핸들·선택 테두리는
+    // 전부 파랑(Color.BLUE)·흰색(Color.WHITE)이다. 따라서 "어두운(near-black) 픽셀"의 bbox 는
+    // 핸들 색과 겹치지 않아 본체 Path extent 만 고립 측정한다. 핸들은 element.bounds 에서 매번 새로
+    // 그려지지만 본체는 캐시된 Path 를 따르므로, 본체 검정 bbox 가 신 geometry 의 extent 를 추종하는지
+    // 가 곧 캐시가 geometry 변화를 cache miss 로 흡수해 fresh Path 를 재생성하는지의 직접 측정이다.
+    //
+    // 좌표계: dpi 를 디바이스 무관 320f 로 고정(renderer + RenderMediaContext 동일)하고 TransformState
+    // 와 ShapeElement.transform 을 IDENTITY 로 두어, EMU (0,0) 기준 도형이 픽셀 (0,0) 에서 시작한다.
+    // 기대 extent 는 독립 리터럴(EMU / 914_400 * 320)로 직접 산출한다.
+
+    /** 디바이스 무관 고정 dpi — 본체 픽셀 extent 의 독립 리터럴 기대값 산출용. */
+    private val fixedDpi = 320f
+
+    /** [fixedDpi] 고정 renderer (committed·ephemeral 공유 단일 인스턴스 모사). */
+    private fun fixedRenderer(): ShapeRendererImpl = ShapeRendererImpl(dpi = fixedDpi)
+
+    /** [fixedDpi] 고정 Screen 매체 컨텍스트. */
+    private fun fixedMediaContext(): RenderMediaContext =
+        RenderMediaContext(target = RenderTarget.Screen, dpi = fixedDpi)
+
+    /**
+     * 좌상단 (0,0) ~ (sizeEmu,sizeEmu) 정사각 RECTANGLE [ShapeElement].
+     * 같은 [id] 를 유지해 리사이즈(geometry 변경) 시나리오를 모사한다.
+     */
+    private fun squareAt(id: ElementId, sizeEmu: Long): ShapeElement {
+        val geometry = ShapeGeometry(
+            vertices = listOf(PointEMU(0, 0), PointEMU(sizeEmu, sizeEmu))
+        )
+        return ShapeElement(
+            id = id,
+            bounds = RectEMU(left = 0, top = 0, right = sizeEmu, bottom = sizeEmu),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = geometry,
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
+    }
+
+    /** EMU 길이 → 픽셀 독립 기대값. 1 inch = 914_400 EMU, pixel = EMU / EMU_PER_INCH * dpi. */
+    private fun emuToPixelExpected(emu: Long): Float = emu.toFloat() / 914_400f * fixedDpi
+
+    /**
+     * [container] testTag 노드를 captureToImage 로 캡처해, 본체(검정 near-black) 픽셀의
+     * bounding box 폭/높이를 반환한다. 본체 픽셀이 없으면 null.
+     *
+     * near-black 판정: R/G/B 가 모두 낮은 픽셀(파랑/흰색 핸들 제외). 안티에일리어싱 경계의
+     * 회색을 흡수하기 위해 0.35 임계를 둔다.
+     *
+     * 측정 전제(모두 [fixedDpi]=320f 고정에 의존):
+     * - render(본체) 후 renderHandles(선택 테두리 파랑 1.5px·핸들)가 후행 드로우되지만, 본체 검정
+     *   strokeWidth(2pt≈8.9px @320dpi)가 파랑 테두리(고정 1.5px·비-스케일)보다 충분히 넓어 perimeter
+     *   양측에 검정이 잔존한다 → 외곽 near-black bbox 가 본체 extent 로 보존된다(dpi 가 낮아져 본체
+     *   strokeWidth 가 1.5px 이하로 좁아지면 파랑이 본체를 덮어 false-RED 가 될 수 있음 — 320dpi 에서 안전).
+     * - 캡처 surface 는 fillMaxSize container 라 측정 가능 영역이 surface 폭에 의존한다. 호출부가 기대
+     *   extent + 여유 이상의 폭을 사전 확인한 뒤 bbox 를 측정한다(타깃 10인치 landscape tablet 에서 여유).
+     */
+    private fun bodyPixelBounds(): Pair<Int, Int>? {
+        val image = composeTestRule.onNodeWithTag("container").captureToImage()
+        val pixelMap = image.toPixelMap()
+        var minX = Int.MAX_VALUE
+        var minY = Int.MAX_VALUE
+        var maxX = Int.MIN_VALUE
+        var maxY = Int.MIN_VALUE
+        var found = false
+        for (y in 0 until pixelMap.height) {
+            for (x in 0 until pixelMap.width) {
+                val c = pixelMap[x, y]
+                // 본체 선은 검정(R=G=B=0). 핸들 파랑(b≈1)·흰색(전채널≈1)은 배제.
+                val isBody = c.alpha > 0.5f && c.red < 0.35f && c.green < 0.35f && c.blue < 0.35f
+                if (isBody) {
+                    found = true
+                    if (x < minX) minX = x
+                    if (y < minY) minY = y
+                    if (x > maxX) maxX = x
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (!found) return null
+        return (maxX - minX) to (maxY - minY)
+    }
+
+    /** 캡처된 container 비트맵 폭(px) — 큰 extent 측정 전 surface 가 충분히 넓은지 사전 확인용. */
+    private fun captureWidth(): Int =
+        composeTestRule.onNodeWithTag("container").captureToImage().toPixelMap().width
+
+    /**
+     * 단일 [setContent] 안에서 [MutableState] 의 selectedShapeElement 를 바꿔 ephemeral-body 를
+     * 다시 렌더하고, 각 단계의 본체 픽셀 bbox 를 측정한다.
+     *
+     * Compose 테스트 규칙은 test 당 setContent 단 1회만 허용하므로, geometry 변경은 동일 컴포지션
+     * 안의 상태 mutation 으로 구동한다(상태 변경 후 captureToImage 로 측정). renderer 인스턴스는
+     * 컴포지션 외부에서 1회 생성·캡처되어 상태 mutation 간 동일 인스턴스가 유지되므로, 첫 geometry 의
+     * Path 가 캐시에 잔존하는 리사이즈 상황을 모사한다 — committed·ephemeral 이 단일 인스턴스의 동일
+     * 캐시를 공유하는 Editor 내부 구조와 동형이다.
+     *
+     * @param state 컴포지션이 관찰하는 selectedShapeElement 상태
+     * @param element 새 geometry 의 ShapeElement
+     */
+    private fun setSelected(state: MutableState<ShapeElement>, element: ShapeElement) {
+        composeTestRule.runOnUiThread { state.value = element }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 같은 id 의 selectedShapeElement geometry 를 작은→큰 으로 바꿔 ephemeral-body 를 렌더하면,
+     * 캡처된 본체 픽셀 bbox 가 신 geometry 의 픽셀 extent 를 추종해야 한다.
+     *
+     * 같은 id·다른 geometry 가 같은 cache 엔트리로 식별되면(geometry 미포함 key) 두 번째 render 가
+     * cache HIT → 옛 작은 Path 반환 → 본체 검정 bbox 가 작은 extent 에 고정되어 신 큰 extent 단언이
+     * 실패한다. geometry 를 식별 성분으로 포함하는 cache key 하에서는 geometry 변경이 구조적 cache miss
+     * → fresh 큰 Path → 신 extent 를 추종한다.
+     */
+    @Test
+    fun shapeLayer_ephemeralBody_followsGeometryResize_largerExtent() {
+        val renderer = fixedRenderer()
+        val media = fixedMediaContext()
+        val id = ElementId.generate()
+
+        // 작은 도형(0.5 inch = 457_200 EMU = 160 px)으로 컴포지션 시작 → Path 캐시 적재.
+        val selected = mutableStateOf(squareAt(id, 457_200L))
+        composeTestRule.setContent {
+            Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                ShapeLayer(
+                    liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
+                    selectedShapeElement = selected.value,
+                    shapeEphemeralActive = true,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = media,
+                    shapeRenderer = renderer,
+                    transformState = TransformState.IDENTITY,
+                    modifier = Modifier.testTag("shapeLayer")
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val smallBounds = bodyPixelBounds()
+        assertThat(smallBounds).isNotNull()
+        // 작은 extent 기대값 — 0.5 inch = 160 px(독립 리터럴).
+        val smallExtent = emuToPixelExpected(457_200L) // 160.0 px
+        assertThat(smallExtent).isWithin(0.01f).of(160f)
+        assertThat(smallBounds!!.first.toFloat()).isWithin(8f).of(smallExtent)
+
+        // 같은 id 로 큰 도형(2 inch = 1_828_800 EMU = 640 px)으로 리사이즈. 같은 renderer 재사용.
+        setSelected(selected, squareAt(id, 1_828_800L))
+
+        // 큰 extent 기대값 — 2 inch = 640 px(독립 리터럴). production 합성 key/서명 산식 재유도 없음.
+        val largeExtent = emuToPixelExpected(1_828_800L) // 640.0 px
+        assertThat(largeExtent).isWithin(0.01f).of(640f)
+
+        // surface 폭이 기대 extent + 여유 이상인지 사전 확인 — 우측 변 clip 으로 인한 false-RED 방지.
+        assertThat(captureWidth().toFloat()).isAtLeast(largeExtent + 16f)
+
+        val largeBounds = bodyPixelBounds()
+        assertThat(largeBounds).isNotNull()
+
+        // 본체 검정 bbox 가 신 큰 extent 를 추종한다.
+        // 본체 선 폭(2pt)·안티에일리어싱 여유 흡수를 위해 ±8px 허용.
+        assertThat(largeBounds!!.first.toFloat()).isWithin(8f).of(largeExtent)
+        assertThat(largeBounds.second.toFloat()).isWithin(8f).of(largeExtent)
+
+        // 옛 작은 extent(160 px)가 아님을 추가 봉인 — stale HIT 음성 단언.
+        assertThat(largeBounds.first).isGreaterThan(400)
+    }
+
+    /**
+     * 리사이즈 다단계 추종 — 같은 id 로 작은→큰→작은 으로 geometry 를 바꿔 ephemeral-body 를 렌더하면
+     * 매 단계 본체 픽셀 bbox 가 신 extent 를 추종해야 한다(누적 stale 0). 확대 후 축소도 옛 큰 Path 가
+     * 아닌 신 작은 extent 를 반영함을 검증한다.
+     */
+    @Test
+    fun shapeLayer_ephemeralBody_multiStageResize_tracksEachExtent() {
+        val renderer = fixedRenderer()
+        val media = fixedMediaContext()
+        val id = ElementId.generate()
+
+        // 1 inch = 914_400 EMU = 320 px 로 컴포지션 시작.
+        val selected = mutableStateOf(squareAt(id, 914_400L))
+        composeTestRule.setContent {
+            Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                ShapeLayer(
+                    liveShapeState = null,
+                    liveShapeOwnerPageTopContentPx = null,
+                    selectedShapeElement = selected.value,
+                    shapeEphemeralActive = true,
+                    ownerPageTopContentPx = 0f,
+                    mediaContext = media,
+                    shapeRenderer = renderer,
+                    transformState = TransformState.IDENTITY,
+                    modifier = Modifier.testTag("shapeLayer")
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1단계: 320 px. 컴포지션 첫 적재 — stale 대상이 아니므로 음성 봉인(stale-guard) 불요(양성 단언만).
+        run {
+            val b = bodyPixelBounds()
+            assertThat(b).isNotNull()
+            assertThat(b!!.first.toFloat()).isWithin(8f).of(320f)
+        }
+
+        // 2단계: 2 inch = 1_828_800 EMU = 640 px.
+        setSelected(selected, squareAt(id, 1_828_800L))
+        run {
+            // surface 폭이 640 + 여유 이상인지 사전 확인 — 우측 clip false-RED 방지.
+            assertThat(captureWidth().toFloat()).isAtLeast(656f)
+            val b = bodyPixelBounds()
+            assertThat(b).isNotNull()
+            assertThat(b!!.first.toFloat()).isWithin(8f).of(640f)
+        }
+
+        // 3단계(축소): 0.5 inch = 457_200 EMU = 160 px. 옛 큰 Path 가 아닌 신 작은 extent.
+        setSelected(selected, squareAt(id, 457_200L))
+        run {
+            val b = bodyPixelBounds()
+            assertThat(b).isNotNull()
+            assertThat(b!!.first.toFloat()).isWithin(8f).of(160f)
+            // 옛 큰 extent(640 px)가 아님을 봉인.
+            assertThat(b.first).isLessThan(400)
+        }
     }
 }

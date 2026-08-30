@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.handwriting.rendering
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.util.Log
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
@@ -49,7 +48,7 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
  * - Paint 풀 (per-PenType reusable [Paint]) GC 압력 0
  * - [reusablePath] in-place reset 활용으로 Path 인스턴스 생성 0
  *
- * @property dpi 화면 DPI (EMU → Pixel 변환용).
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU → Pixel 변환용.
  *
  * @see StrokeElement
  * @see StrokeRenderer
@@ -140,15 +139,6 @@ class HandwritingRenderer(
         // Step 4 — 단일 Path drawPath.
         //   호출자 (DefaultPageRenderer) 가 canvas 를 page-local origin 으로 정렬한 상태.
         canvas.drawPath(path, paint)
-
-        if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(
-                TAG,
-                "render: element=${element.id.raw}, " +
-                    "penType=${element.penType}, points=${element.points.size}, " +
-                    "dpi=${mediaContext.dpi}"
-            )
-        }
     }
 
     /**
@@ -168,10 +158,6 @@ class HandwritingRenderer(
             PenType.HIGHLIGHTER -> highlighterPaint
             PenType.ERASER -> eraserPaint
         }
-    }
-
-    companion object {
-        private const val TAG = "HandwritingRenderer"
     }
 
     /**

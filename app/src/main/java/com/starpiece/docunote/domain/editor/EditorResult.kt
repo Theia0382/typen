@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 /**
  * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.
  *
- * Editor spec v0.3 §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
+ * Editor spec §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
  * [EditorResult] 데이터 클래스로 통일 표현됩니다. ViewModel 은 [document] / [cursor] /
  * [selection] 으로 StateFlow 를 갱신하고, [outcome] 으로 사용자 피드백 / 로깅 / 통계 처리를
  * 수행합니다.
@@ -23,12 +23,12 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  * 인스턴스이고 [outcome] 은 [ExecutionOutcome.BackspaceNoOp] 입니다 (변경 없음 + 사유 명시).
  *
  * @property document 새 [Document] 인스턴스.
- * @property cursor 갱신된 [Cursor] (PageId / paragraphId / charOffset 재매핑 결과).
+ * @property cursor 갱신된 [Cursor] (paragraphId / charOffset 재매핑 결과).
  * @property selection 갱신된 [Selection] (collapse / clamp 등의 결과 반영).
  * @property outcome dispatch 결과 [ExecutionOutcome] (사용자 피드백 / 로깅용).
  *
  * @see EditorCommand
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.4</a>
  */
 data class EditorResult(
     val document: Document,
@@ -40,12 +40,12 @@ data class EditorResult(
 /**
  * `EditorEngine.execute(command)` 의 outcome — 사용자 피드백을 위한 sealed interface.
  *
- * Editor spec v0.3 §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
+ * Editor spec §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
  * UI 상태 변경 / 통계 로깅 등을 수행하는 데 사용되는 명시 결과입니다. 단순한 boolean
  * 성공 / 실패 대신, 케이스별 sealed 자식으로 표현되어 exhaustive when 처리가 강제됩니다.
  *
  * @see EditorResult
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.4</a>
  */
 sealed interface ExecutionOutcome {
 
@@ -66,7 +66,7 @@ sealed interface ExecutionOutcome {
      * 격상 / Split / Merge 등의 atomic transaction 이 실패한 경우 — Document 무변동.
      *
      * [OverlayAdded] 의 [OverlayAddResult.PromotionFailed] 와 다른 점: 본 outcome 은 다른 경로
-     * 에서 발생한 격상 실패 (예: 후속 Stage 의 격상 트리거 명령) 또는 Split / Merge 실패의
+     * 에서 발생한 격상 실패 (예: 별도 명령이 트리거한 격상) 또는 Split / Merge 실패의
      * 통합 표현입니다.
      *
      * @property cause 실패 원인 [PromotionFailureException].
@@ -107,12 +107,14 @@ sealed interface ExecutionOutcome {
     /**
      * 페이지 나누기 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
      *
-     * Editor spec v0.4 §8.4 / §13.1. [EditorCommand.SplitPageAtCursor] dispatch 결과 LayoutEngine
-     * 의 split atomic transaction 이 실패한 경우 ViewModel 에 보고하기 위한 outcome 입니다.
-     * Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는 [cause] 의 메시지를
+     * Editor spec §8.4 / §13.1. [EditorCommand.SplitPageAtCursor] dispatch 결과 발생하는
+     * 실패 outcome 입니다. 발생원은 둘입니다 — (1) LayoutEngine 의 split atomic transaction
+     * 실패(자식 EphemeralPage 경계 정렬 사전조건 위반 등), (2) Editor 진입부의 재해석 최종
+     * 국면(`cursor.paragraphId` 가 Document 안에 없는 경우 — ADR-0031). 두 경우 모두
+     * Document / cursor / selection 은 입력 인자 그대로 보존되며, UI 는 [cause] 의 메시지를
      * 토대로 분할 실패 안내를 표시할 수 있습니다.
      *
-     * **D6 = C 정합** — SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은
+     * SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은
      * [Success] 로 단일화되고, 실패 시에만 본 outcome 으로 분기됩니다.
      *
      * @property cause 실패 원인 [SplitFailureException].
@@ -122,15 +124,30 @@ sealed interface ExecutionOutcome {
     /**
      * 페이지 합치기 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
      *
-     * Editor spec v0.4 §8.5 / §13.1. [EditorCommand.MergeAdjacentPages] dispatch 결과
+     * Editor spec §8.5 / §13.1. [EditorCommand.MergeAdjacentPages] dispatch 결과
      * LayoutEngine 의 merge atomic transaction 이 실패한 경우 ViewModel 에 보고하기 위한
      * outcome 입니다. Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는
      * [cause] 의 메시지를 토대로 합치기 실패 안내를 표시할 수 있습니다.
      *
-     * **D6 = C 정합** — 성공 시 outcome 은 [Success] 로 단일화되고, 실패 시에만 본 outcome 으로
+     * 성공 시 outcome 은 [Success] 로 단일화되고, 실패 시에만 본 outcome 으로
      * 분기됩니다.
      *
      * @property cause 실패 원인 [MergeFailureException].
      */
     data class MergeFailed(val cause: MergeFailureException) : ExecutionOutcome
+
+    /**
+     * 페이지 삭제 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
+     *
+     * editor Spec §8.7 / §13.1. [EditorCommand.DeletePage] dispatch 결과 첫 자식 격상
+     * ((b) 경로) 또는 삭제 후 invariant 검증이 실패한 경우 ViewModel 에 보고하기 위한
+     * outcome 입니다. Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는
+     * [cause] 의 메시지를 토대로 삭제 실패 안내를 표시할 수 있습니다.
+     *
+     * 정책 거부(마지막 page / 대상 해상 불가)는 본 outcome 이 아니라 [NoOp] 으로 표현됩니다
+     * (UI 비활성이 1차 방어이므로 무알림 — editor Spec §8.7).
+     *
+     * @property cause 실패 원인 [DeletePageFailureException].
+     */
+    data class DeletePageFailed(val cause: DeletePageFailureException) : ExecutionOutcome
 }

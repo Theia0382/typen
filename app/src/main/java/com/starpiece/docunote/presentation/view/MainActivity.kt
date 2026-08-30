@@ -4,7 +4,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
-import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -17,62 +16,38 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
-// legacy ParagraphViewModel / RenderingViewModel 폐기에 따라
-// [EditorViewModel] 단일 진입점으로 마이그레이션.
+// [EditorViewModel] 단일 진입점.
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
-import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 단일 Activity ().
+ * 단일 Activity.
  *
- * Master HLD v1.2 §1.2 / Library Module HLD v1.0 §8.4 D4 결정에 따라 기존
- * `EditorActivity`를 `MainActivity`로 rename하고, 단일 Activity + Compose Navigation
- * 패턴을 적용한다. NavHost는 [AppNavHost] 컴포저블이 담당한다.
+ * Master HLD v1.2 §1.2 / Library Module HLD v1.0 §8.4 에 따라 단일 Activity + Compose
+ * Navigation 패턴을 적용한다. NavHost는 [AppNavHost] 컴포저블이 담당한다.
  *
  * 책임 (SRP):
  * - NavHost 호스팅 (AppNavHost 호출)
  * - Activity-level 시스템 통합:
  *   - ClipboardManager 통합 (Cut/Copy/Paste/Delete helper 4종)
- *   - KeyboardShortcutManager 초기화
  *   - System UI (statusBar/navigationBar) 색상 설정
- *   - ACTION_VIEW intent 캡처 → AppNavHost 로 hoist ()
+ *   - ACTION_VIEW intent 캡처 → AppNavHost 로 hoist
  * - EditorScreenHost가 활성화되어 있는 동안에 한해 ViewModel 인스턴스를 임시 보관
  *   ([bindEditorScope] / [unbindEditorScope]) — Clipboard helper 가 ParagraphViewModel
- *   접근에 사용.  후속 이슈에서 EditorScreenHost 내부로 이관 예정.
+ *   접근에 사용한다. 이 보관은 현재 임시 우회이며 EditorScreenHost 내부로의 이관은 미구현이다.
  *
- * 본 이슈에서 제거된 책임:
- * - `initializeViewModels()` → EditorScreenHost로 이동
- * - `setContent { EditorScreen(...) }` → AppNavHost + EditorScreenHost로 이동
- * - `observeViewModelEvents()` → 제거 (Compose UI는 collectAsState로 자동 구독,
- *   디버그 로그만 손실, 에서 EditorScreenHost 내부로 이전 검토)
- * - `handleIntentAction(action=save/load extra)` → 제거 (사전 회귀 동의 항목,
- *   /136에서 LibraryScreen 진입 시 자동 navigate로 대체)
- * - `TestCommandHandler reflection 초기화` → 제거 (사전 회귀 동의 항목,
- *   에서 EditorScreenHost 내부로 이전)
+ * SAF Save/Load launcher 는 보유하지 않는다. Library 진입은 AppNavHost ACTION_VIEW +
+ * LibraryScreen Import 로 흡수되며, 화면 구성은 AppNavHost + EditorScreenHost 가 담당한다.
  *
- * #  0 (D4 + UDQ-3): SAF Save/Load launcher dead code 제거
- *
- * 본 Stage 에서 제거된 책임:
- * - `saveDocumentLauncher` / `openDocumentLauncher` (SAF CreateDocument / OpenDocument)
- *   —  이후 외부 호출 사이트 0건의 dead code (실측 grep 검증).
- *   Library 진입은 AppNavHost ACTION_VIEW + LibraryScreen Import 로 흡수됨.
- * - `saveDocument()` / `loadDocument()` 트리거 메서드 — 외부 호출 0건.
- * - `handleSaveResult` / `handleLoadResult` — `DocumentManager` Deprecated 메서드 호출처
- *   ( 에서 함께 제거).
- * - `generateDefaultFileName` / `progressDialog` / `showProgressDialog` /
- *   `hideProgressDialog` / `showToast` — SAF Save/Load 흐름 전용 헬퍼 (dead).
- *
- * VIEW intent (.dnote 파일 열기) 흐름은 정상 유지 — :
+ * VIEW intent (.dnote 파일 열기) 흐름:
  * - cold start: [onCreate] 의 `savedInstanceState == null` 분기에서 [extractViewIntent] 후
  *   [pendingViewIntent] 로 hoist.
  * - warm start (singleTop): [onNewIntent] 가 호출되면 `setIntent(intent)` 후 동일하게 hoist.
- * - 실제 importFromStream + navigate 흐름은 [AppNavHost] 의 LaunchedEffect 가 담당 (,
- *     D1 stream 화).
+ * - 실제 importFromStream + navigate 흐름은 [AppNavHost] 의 LaunchedEffect 가 담당한다.
  */
 class MainActivity : ComponentActivity() {
 
@@ -83,12 +58,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * ACTION_VIEW intent 를 AppNavHost 로 hoist 하기 위한 state holder (, A2).
+     * ACTION_VIEW intent 를 AppNavHost 로 hoist 하기 위한 state holder.
      *
-     * - cold start: [onCreate] 에서 `savedInstanceState == null` 일 때만 set (R6 — recreate 재처리 방지).
-     * - warm start: [onNewIntent] 에서 set (singleTop, D5).
+     * - cold start: [onCreate] 에서 `savedInstanceState == null` 일 때만 set (recreate 재처리 방지).
+     * - warm start: [onNewIntent] 에서 set (singleTop).
      * - 소비: AppNavHost LaunchedEffect 가 importFromStream 성공/실패 후 `onViewIntentConsumed`
-     *   콜백으로 null 로 reset ( 결선,   D1 stream 화).
+     *   콜백으로 null 로 reset.
      *
      * `MutableStateFlow` 사용 근거: NavHost LaunchedEffect 가 Compose 외부에서 emit 되는
      * intent 변화를 collectAsState 로 안정적으로 관찰하기 위함. `mutableStateOf` 도 가능하지만
@@ -97,38 +72,16 @@ class MainActivity : ComponentActivity() {
     private val pendingViewIntent: MutableStateFlow<Intent?> = MutableStateFlow(null)
 
     /**
-     * EditorScreenHost가 활성화되어 있는 동안 ViewModel 인스턴스를 보관하는 임시 스코프.
-     *
-     * 본 이슈 임시 우회: Clipboard helper 4종 (Cut/Copy/Paste/Delete) 이 Activity Context
-     * 와 ParagraphViewModel 접근을 함께 요구하므로 MainActivity 에 잔존시키되, 실제 ViewModel
-     * 인스턴스는 EditorScreenHost 가 관리 → DisposableEffect 로 [bindEditorScope] /
-     * [unbindEditorScope] 호출.
-     *
-     *  후속 이슈에서 Clipboard 통합을 EditorScreenHost 로 이전하면서 제거 예정.
-     *
-     * #  0 (D4 + UDQ-3)
-     *
-     * 기존 `documentManager` 필드는 SAF launcher (saveDocumentToUri / loadDocumentFromUri)
-     * 호출에만 사용되었으나, 본 Stage 에서 SAF Save / Load 흐름과 Deprecated 메서드를
-     * 일괄 제거하여 dead reference 가 되었으므로 함께 제거.
-     */
-    /**
      * EditorScreenHost 활성화 동안의 ViewModel 임시 보관 스코프.
      *
-     * # 변경
-     *
-     * legacy 5 ViewModel cascading 폐기에 따라 단일 [EditorViewModel] 만 보관합니다.
-     * Clipboard helper 4종 (Cut / Copy / Paste / Delete) 는 [EditorViewModel.dispatch]
-     * + [EditorCommand] 로 라우팅됩니다.
+     * 단일 [EditorViewModel] 만 보관한다. Clipboard helper 4종 (Cut / Copy / Paste / Delete) 는
+     * [EditorViewModel.dispatch] + [EditorCommand] 로 라우팅된다.
      */
     private data class EditorScope(
         val editorViewModel: EditorViewModel,
     )
 
     private var editorScope: EditorScope? = null
-
-    /** 키보드 단축키 관리 */
-    private lateinit var keyboardShortcutManager: KeyboardShortcutManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,7 +92,7 @@ class MainActivity : ComponentActivity() {
         // System UI 설정
         setupSystemUI()
 
-        // : cold start ACTION_VIEW 처리 (R6 — savedInstanceState 가드로 recreate 재처리 방지).
+        // cold start ACTION_VIEW 처리 (savedInstanceState 가드로 recreate 재처리 방지).
         // warm start 는 onNewIntent 에서 별도 처리.
         if (savedInstanceState == null) {
             extractViewIntent(intent)?.let { viewIntent ->
@@ -166,7 +119,6 @@ class MainActivity : ComponentActivity() {
         }
 
         // Activity-level 초기화
-        setupKeyboardShortcuts()
         setupBackPressHandler()
 
         if (savedInstanceState != null) {
@@ -179,7 +131,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Warm start ACTION_VIEW 처리 (singleTop 패턴,  D5).
+     * Warm start ACTION_VIEW 처리 (singleTop 패턴).
      *
      * `setIntent(intent)` 는 singleTop 표준 패턴 — 이후 `getIntent()` 호출이 새 intent 를
      * 반환하도록 보장한다. 이후 [extractViewIntent] 로 ACTION_VIEW 만 필터하여 [pendingViewIntent]
@@ -197,7 +149,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * ACTION_VIEW + data != null 만 통과시키는 필터 (, A5 — KISS).
+     * ACTION_VIEW + data != null 만 통과시키는 필터 (KISS).
      *
      * vendor MIME 검증, 파일 헤더 검증 등은 importFromStream 단계에서 처리되므로 여기서는
      * 최소 조건만 검사한다. LAUNCHER intent 등은 null 반환으로 무시된다.
@@ -210,7 +162,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // ============================================
-    // EditorScope binding (본 이슈 임시 우회)
+    // EditorScope binding (임시 우회)
     // ============================================
 
     /**
@@ -219,13 +171,8 @@ class MainActivity : ComponentActivity() {
      * DisposableEffect로 호출되어 EditorScreenHost composable의 lifecycle 동안만
      * Clipboard helper 가 ViewModel 에 접근할 수 있도록 한다.
      *
-     * 본 이슈 임시 우회.  후속 이슈에서 Clipboard 통합을 EditorScreenHost
-     * composable 내부로 이전하면서 제거 예정.
-     *
-     * #  0 (D4 + UDQ-3)
-     *
-     * SAF Save/Load 흐름 제거에 따라 `documentManager` 인자를 제거하고 Clipboard helper
-     * 가 사용하는 두 ViewModel 만 등록하도록 시그니처 단순화.
+     * 현재 임시 우회이며, Clipboard 통합을 EditorScreenHost composable 내부로 이전하는 것은
+     * 미구현이다. Clipboard helper 가 사용하는 ViewModel 만 등록한다.
      */
     internal fun bindEditorScope(
         editorViewModel: EditorViewModel,
@@ -250,17 +197,17 @@ class MainActivity : ComponentActivity() {
     // Cut/Copy/Paste/Delete (EditorScreenHost → MainActivity 위임)
     // ============================================
 
-    // legacy ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
+    // Cut/Copy/Paste/Delete clipboard 결선.
     //
-    // Selection 텍스트 추출 / Clipboard 양방향 결선 본문은 후속 영역에서
+    // Selection 텍스트 추출 / Clipboard 양방향 결선은 현재 미구현이다 — 향후
     // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction
-    // helper 와 함께 결선됩니다 (현재 [com.starpiece.docunote.domain.editor.Selection] +
+    // helper 와 함께 결선될 예정이다 ([com.starpiece.docunote.domain.editor.Selection] +
     // [com.starpiece.docunote.domain.document.model.Document.text] traversal 기반).
     //
-    // 본 Stage 시점에는 4 개 helper 모두 EditorCommand dispatch 로 단순화하여 Clipboard
-    // System Service 호출만 보존합니다 (Selection 텍스트 추출은 후속 Stage 영역).
+    // 현재 4 개 helper 는 모두 EditorCommand dispatch 로 단순화하여 Clipboard
+    // System Service 호출만 보존한다 (Selection 텍스트 추출은 미구현).
 
-    /** Cut — Selection 영역 삭제 (Clipboard 복사 결선은  ~ 6 영역). */
+    /** Cut — Selection 영역 삭제 (Clipboard 복사 결선은 현재 미구현). */
     internal fun handleCutFromHost(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(EditorCommand.DeleteBackward)
         if (BuildConfig.DEBUG) {
@@ -268,7 +215,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Copy —  ~ 6 영역에서 Selection 텍스트 추출 + Clipboard 복사 결선 예정. */
+    /** Copy — Selection 텍스트 추출 + Clipboard 복사 결선은 현재 미구현. */
     internal fun handleCopyFromHost(editorViewModel: EditorViewModel) {
         @Suppress("UNUSED_PARAMETER")
         val vm = editorViewModel
@@ -324,32 +271,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 키보드 단축키 설정.
-     */
-    internal fun setupKeyboardShortcuts() {
-        keyboardShortcutManager = KeyboardShortcutManager(this)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "KeyboardShortcutManager initialized")
-        }
-    }
-
-    /**
-     * 키 이벤트 인터셉트 (하드웨어 키보드 단축키).
-     */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (::keyboardShortcutManager.isInitialized) {
-            if (keyboardShortcutManager.handleKeyEvent(event)) {
-                return true
-            }
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    /**
      * Back 버튼 처리 (Modern API).
      *
-     * 본 이슈 placeholder: 바로 종료. 에서 NavController.popBackStack
-     * 우선 처리 + Library 화면에서 종료 확인 다이얼로그 추가 예정.
+     * 현재는 바로 종료한다. NavController.popBackStack 우선 처리 + Library 화면에서 종료
+     * 확인 다이얼로그 추가는 미구현이다.
      */
     internal fun setupBackPressHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

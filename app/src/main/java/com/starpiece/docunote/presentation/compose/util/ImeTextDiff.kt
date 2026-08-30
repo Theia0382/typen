@@ -3,16 +3,14 @@ package com.starpiece.docunote.presentation.compose.util
 import com.starpiece.docunote.domain.editor.EditorCommand
 
 /**
- * BasicTextField onValueChange 의 oldText / newText 비교 → [EditorCommand] 산출 —
- * .
+ * BasicTextField onValueChange 의 oldText / newText 비교 → [EditorCommand] 산출.
  *
- * # 결정 적용
- * - **** — suffix-stripping diff 알고리즘.
- * - **+ ** — 한글 IME composing 자동 흡수 (Compose framework 의
- *   onValueChange 가 composing/commit 시점마다 newValue.text 를 dispatch — 본 helper 는
- *   text 단순 diff 만 수행).
- * - **** — 별도 helper 파일 `ImeTextDiff.kt` 로 분리 (Composable 안 inline
- *   대신 단일 책임 helper) + 단위 테스트 분리 정합.
+ * # 정책
+ * - suffix-stripping diff 알고리즘으로 변경 영역을 산출한다.
+ * - 한글 IME composing 을 자동 흡수한다 (Compose framework 의 onValueChange 가
+ *   composing/commit 시점마다 newValue.text 를 dispatch — 본 helper 는 text 단순 diff 만 수행).
+ * - 별도 helper 파일 `ImeTextDiff.kt` 로 분리 (Composable 안 inline 대신 단일 책임 helper) +
+ *   단위 테스트 분리.
  *
  * # suffix-stripping diff 알고리즘
  * 1. oldText / newText 의 공통 prefix 길이 산출.
@@ -20,16 +18,15 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  * 3. 남은 영역의 길이 비교:
  *    - newText 영역 > 0 + oldText 영역 = 0 → [InsertText].
  *    - oldText 영역 > 0 + newText 영역 = 0 → [DeleteBackward] (count = oldDiff.length).
- *    - oldText 영역 > 0 + newText 영역 > 0 → [Replace] — 본  영역에서는 단순 path
- *      (DeleteBackward count + InsertText 결합) 매핑 정합.
+ *    - oldText 영역 > 0 + newText 영역 > 0 → [Replace] — 단순 path
+ *      (DeleteBackward count + InsertText 결합) 매핑.
  *    - 둘 다 0 → [NoChange] (oldText == newText 의 빠른 종결).
  *
  * # 한글 IME composing 처리
  * - Compose framework 의 BasicTextField 는 IME composing 도중 매 onValueChange 에서
  *   `newValue.composition` 이 non-null 인 상태로 newValue.text 를 dispatch.
  * - 본 helper 는 newValue.text 단순 diff 만 수행 — composing interim 도 [InsertText] /
- *   [DeleteBackward] / [Replace] 로 매핑됨 (정밀 한글 IME composition 처리는 후속 Iteration
- *   영역).
+ *   [DeleteBackward] / [Replace] 로 매핑됨 (정밀 한글 IME composition 처리는 현재 미지원).
  * - 한글 IME 의 commit 시점은 composition end + onValueChange final — 본 helper 의 매핑은
  *   동일 path (text 변경 자체가 매번 dispatch).
  *
@@ -39,7 +36,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  *   영향 EditorCommand sealed 자식만 산출 (Replace 는 내부적으로 DeleteBackward + InsertText
  *   2개 산출).
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.5">Editor spec v0.5 §4.1 / §4.2</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.14">Editor spec v0.14 §2.3.2</a>
  */
 sealed interface ImeTextDiff {
 
@@ -53,9 +50,9 @@ sealed interface ImeTextDiff {
     /**
      * Backspace — oldText 가 newText 의 supersequence 이며, 삭제된 영역이 cursor 직전인 케이스.
      *
-     *  영역에서는 cursor 위치 정합 추적 미수행 — 단순히 DeleteBackward [count] 회 매핑.
-     * 정밀 cursor 정합 (DeleteBackward vs DeleteForward) 은 후속 Iteration 영역 (이번 Stage
-     * 의 단순 path 정합 — KISS).
+     * cursor 위치 정합 추적은 미수행 — 단순히 DeleteBackward [count] 회 매핑한다.
+     * 정밀 cursor 정합 (DeleteBackward vs DeleteForward) 은 현재 미지원이며, 단순 path 만
+     * 제공한다 (KISS).
      *
      * @property count 삭제된 char 수 (oldDiff.length).
      */
@@ -65,9 +62,9 @@ sealed interface ImeTextDiff {
      * Delete (forward) — oldText 가 newText 의 supersequence 이며, 삭제된 영역이 cursor 직후인
      * 케이스.
      *
-     * 본  영역의 단순 path 정합 — [computeImeTextDiff] 는 cursor 위치 정합을 추적하지
-     * 않으므로 [DeleteBackward] 만 산출. [DeleteForward] 는 후속 Iteration 의 정밀 매핑 영역
-     * 에서 산출 가능성 보존 (sealed 자식 확장성).
+     * 단순 path — [computeImeTextDiff] 는 cursor 위치 정합을 추적하지 않으므로 [DeleteBackward]
+     * 만 산출한다. [DeleteForward] 정밀 매핑은 현재 미산출이나 sealed 자식으로서 확장성을
+     * 위해 보존한다.
      *
      * @property count 삭제된 char 수.
      */
@@ -76,8 +73,8 @@ sealed interface ImeTextDiff {
     /**
      * 텍스트 치환 — oldDiff / newDiff 가 모두 비어 있지 않은 케이스 (e.g. "abc" → "axc").
      *
-     * 본  영역의 단순 path 정합으로 [DeleteBackward] + [InsertText] 결합 매핑.
-     * 정밀 단일 ReplaceText sealed 자식은 후속 Iteration 영역.
+     * 단순 path 로 [DeleteBackward] + [InsertText] 결합 매핑한다.
+     * 정밀 단일 ReplaceText sealed 자식은 현재 미지원.
      *
      * @property removedCount 삭제될 char 수 (oldDiff.length).
      * @property insertedText 삽입될 문자열 (newDiff).
@@ -144,7 +141,7 @@ fun computeImeTextDiff(oldText: String, newText: String): ImeTextDiff {
 }
 
 /**
- * [ImeTextDiff] → [EditorCommand] 리스트 매핑 —  .
+ * [ImeTextDiff] → [EditorCommand] 리스트 매핑.
  *
  * # 매핑 표
  * | ImeTextDiff                       | EditorCommand 리스트                                              |
@@ -155,15 +152,15 @@ fun computeImeTextDiff(oldText: String, newText: String): ImeTextDiff {
  * | [ImeTextDiff.Replace]             | `[DeleteBackward × removedCount, InsertText(insertedText)]`       |
  * | [ImeTextDiff.NoChange]            | `[]` (empty list — dispatch 0 정합)                              |
  *
- * # count > 1 의 DeleteBackward batch (R3 —  Spec)
- * 단순 List(count) { DeleteBackward } repeat 은 비효율 —  영역에서는 단순 path (KISS),
- * 후속 Iteration 에서 batch 정밀도 (`DeleteBackward(count)` parameterized 또는 `DeleteRange`
- * sealed 자식) 영역. 본  의 단순 path 는 다음을 정합:
+ * # count > 1 의 DeleteBackward batch
+ * 단순 List(count) { DeleteBackward } repeat 은 비효율이나 현재는 단순 path 를 사용한다 (KISS).
+ * batch 정밀도 (`DeleteBackward(count)` parameterized 또는 `DeleteRange` sealed 자식) 는 현재
+ * 미지원이다. 단순 path 의 근거:
  * - count 가 매우 크지 않은 경우 (일반 IME backspace 는 1, 한글 음절 분해는 1~3) — UI
  *   체감 성능에 영향 0.
  * - EditorCommand.DeleteBackward 는 data object — 매 dispatch 마다 새 인스턴스 생성 비용 0.
  *
- * # NoChange 처리 (R4)
+ * # NoChange 처리
  * `ImeTextDiff.NoChange.toEditorCommands() == emptyList()` — dispatch 0 정합. 호출 측에서
  * `forEach` 호출 시 자연스럽게 no-op.
  *

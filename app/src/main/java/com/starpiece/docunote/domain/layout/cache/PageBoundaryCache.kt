@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 
 /**
- * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine spec v0.3 §12.3 / §13.2 정합.
+ * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine spec §12.3 / §13.2 정합.
  *
  * # 책임
  *
@@ -37,11 +37,12 @@ import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
  * # cascading reflow 트리거 적용
  *
  * Reflow 4-step (LayoutEngine.applyTextFlowChange) 의 Step 4 (boundary metric
- * 캐시 갱신) 가 `put(pageId, metric)` 호출로 store. 캐시 무효화는 Reflow 진입 시점이 아니라
- * Auto-Creation / Auto-Disposal 의 *전체 재계산 패턴* 으로 인해 자식 EphemeralPage 들의
- * PageId 가 새로 생성되며 (기존 자식 PageId 의 entry 는 stale 가능 — 다음 Reflow 시
- * 호출자가 명시적으로 [invalidateForPages] 전달해야 정확한 정리). 본 클래스는 무효화
- * helper 만 제공 — 호출 시점은 `applyTextFlowChange` 본문 + 호출자 책임.
+ * 캐시 갱신) 가 `put(pageId, metric)` 호출로 store. put 은
+ * `computeAndCachePermanentPageLayout(page: PermanentPage)` 단일 지점에서만 일어나
+ * PermanentPage 만 entry 를 갖는다 — EphemeralPage 는 entry 자체가 없으므로 Auto-Creation /
+ * Auto-Disposal 이 자식 EphemeralPage id 를 교체·재사용하더라도 stale hit 위험이 없다.
+ * 본 클래스는 무효화 helper 만 제공 — 호출 시점은 `applyTextFlowChange` 본문(pageSettings /
+ * flow.paragraphs 변경 시의 [invalidateForPages]) + 호출자 책임.
  *
  * # Domain Layer 순수성
  *
@@ -57,7 +58,7 @@ import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see LayoutCacheConfig
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §12.3 / §12.4</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12.3 / §12.4</a>
  */
 internal class PageBoundaryCache(private val maxEntries: Int) {
 

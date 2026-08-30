@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `delete(itemId)` 호출 시 항목 제거 + emit. 멱등성 정책 ([LocalLibraryRepository.delete])
  *   동일 — 이미 없으면 false 반환.
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`.
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`.
  *
  * # Cleanup (D7)
  *
@@ -296,12 +296,6 @@ class LibraryDeleteDialogTest : BaseTest() {
             mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
                 .also { every { it.get(any()) } returns null }
         }
-        val thumbnailGenerator = remember {
-            mockk<com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator>(relaxed = true)
-        }
-        val documentRepository = remember {
-            mockk<com.starpiece.docunote.domain.document.repository.DocumentRepository>(relaxed = true)
-        }
 
         // LibraryScreen 의 sortedItems (modifiedAt 내림차순) 와 동일
         val sortedItems = items.sortedByDescending { it.modifiedAt }
@@ -316,8 +310,7 @@ class LibraryDeleteDialogTest : BaseTest() {
             onPdfExport = {},
             onDelete = { item -> deleteTarget = item },
             thumbnailCache = thumbnailCache,
-            thumbnailGenerator = thumbnailGenerator,
-            documentRepository = documentRepository,
+            onEnsureThumbnail = { null },
         )
 
         deleteTarget?.let { target ->

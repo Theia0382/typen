@@ -32,11 +32,11 @@ import kotlinx.serialization.Serializable
  *   사전적 비교 I-EP3 만 검증). 부모 reference 가 있어야 가능 →
  *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
  *
- * # 결정 매트릭스 반영
+ * # 설계
  *
- * - **D6** (Page 자식 2 종): 본 클래스는 [Page] 의 자식 중 하나입니다.
+ * - 본 클래스는 [Page] 의 자식 중 하나입니다.
  * - invariant 가 강한 entity 로 `class` 정의.
- * - **D2** (init + 외부 validator 분리): 단일 인스턴스 invariant (I-EP1 / I-P3) 는 본
+ * - 단일 인스턴스 invariant (I-EP1 / I-P3) 는 본
  *   `init` 블록에서, 관계 invariant (I-D3 / I-EP2 / I-EP4) 는
  *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
  *
@@ -66,12 +66,22 @@ import kotlinx.serialization.Serializable
  *                     inclusive, `(endParaIndex, endCharInPara)` exclusive (사전적 비교 기준).
  *                     paragraph 한 페이지 초과 시 paragraph 안 char range 단위 viewport 표시.
  *
+ *                     **지위**: 이 값은 이 인스턴스를 만든 엔진의 line 격자를 기준으로 절단된
+ *                     측정 산출물이며, 표시 경계의 정본이 아니다. PDF·썸네일 export 와 화면
+ *                     로드 진입점은 소비 시점에 자기 엔진으로 재-layout 한 산출을 렌더·install
+ *                     대상으로 채택하므로 그 경로에서 이 필드는 대체되는 파생 힌트로만 쓰인다.
+ *                     소비 엔진이 다른 격자로 이 값을 그대로 해석해야 하는 경로(예: 오래된
+ *                     자식 chain 을 그대로 들고 있는 상태)에서는
+ *                     [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.findLineBoundaryIndex]
+ *                     가 소비 격자의 line 경계로 스냅한다. wire 직렬화·`DnoteFormatVersion` 은
+ *                     이 지위 변경과 무관하게 그대로다.
+ *
  * @see Page
  * @see PermanentPage
  * @see TextFlow
  * @see FlowRange
  * @see PageSettings
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.4 / §5.4</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.4 / §5.4</a>
  */
 @Serializable
 @SerialName("ephemeral")

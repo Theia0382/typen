@@ -44,7 +44,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * [MockTextMeasurement] / [CountingLineBreaker] 를 그대로 재사용 ( 산출 — 본 Stage
  * 영역에서 신규 mock 정의 금지).
  *
- * # 명명 정합 (cosmetic 정정 합의)
+ * # 명명 정합
  *
  * 본 fixture 는 약식 변수명 (`Pa` / `Pb` / `paId` / `pbId`) 사용 0 — 도메인 명명만 사용:
  *   - `anchorPermanentPage` / `mergedPermanentPage` / `combinedAnchor`
@@ -63,17 +63,18 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * `android.*` / `androidx.*` 의존 0 — Mock 도 동일.
  *
- * # 검증 매트릭스 ( 영역 — Planning §3.4.1)
+ * # 검증 매트릭스
  *
  * | 카테고리 | 시나리오 수 | 시나리오 |
  * |---------|-----------|----------|
- * | Split happy | 9 | splitGeneral / splitWithChildrenAllInOriginal / splitWithChildrenAllInNew / splitWithChildrenSplit / splitWithOverlayAbove / splitWithOverlayBelow / splitWithOverlayCrossingCenterAbove / splitWithOverlayCrossingCenterBelow / splitFromChildEphemeral |
+ * | Split happy | 9 | splitGeneral / splitWithChildrenAllInOriginal / splitWithChildrenAllInNew / splitWithChildrenSplit / splitWithOverlayAbove / splitWithOverlayBelow / splitWithOverlayCrossingCenterAbove / splitWithOverlayCrossingCenterBelow / splitParentOriginWithChildEphemeralFlowRange |
  * | Split failure | 4 | splitNotFound / splitNotPermanentPage / splitTrivialHead / splitBoundaryViolation |
  * | Merge happy | 6 | mergeGeneral / mergeWithChildrenChain / mergeWithOverlay / mergeWithDifferentPageSettings / mergePreservesAnchorPageId / mergeRemovesMergedInstance |
  * | Merge failure | 4 | mergeAnchorNotFound / mergeNonAdjacent / mergeSamePageId / mergeAnchorIsEphemeral |
- * | 통합 ( 영역 한정) | 5 | splitThenMergeRoundTrip / mergeAutoCreationCascading / mergeAutoDisposalCascading / splitWithChildrenSplitWithOverlay / splitFromChildEphemeralFlowRange |
+ * | 통합 ( 영역 한정) | 5 | splitThenMergeRoundTrip / mergeAutoCreationCascading / mergeAutoDisposalCascading / splitWithChildrenSplitWithOverlay / splitParentOriginChildFlowRangeTranslation |
+ * | Merge Step 6 anchor 자식 chain 경계 | 2 | mergeAnchorChildrenMergedNoChildren / mergeAnchorNoChildrenMergedHasChildren |
  *
- * **총 28 시나리오** —  / 2 자체 검증 (Split 20 + Merge 10) 과 중복 회피 (본 fixture 는
+ * **총 30 시나리오** —  / 2 자체 검증 (Split 20 + Merge 10) 과 중복 회피 (본 fixture 는
  * SplitMergeFixtures 활용 + 통합 시나리오 위주,  / 2 자체 검증과 분리).
  */
 internal object SplitMergeFixtures {
@@ -150,7 +151,7 @@ internal object SplitMergeFixtures {
     )
 
     // =============================================================
-    // SECTION A — Split 표준 fixture (Planning §3.4.1)
+    // SECTION A — Split 표준 fixture
     // =============================================================
 
     /**
@@ -199,42 +200,16 @@ internal object SplitMergeFixtures {
     }
 
     /**
-     * Split fixture #2 — 자식 EphemeralPage `targetChild` 가 originalPermanentPage 잔존
-     * (endParaIndex <= splitParaIndex).
+     * Split fixture #2 — 자식 분배 패턴 (한 자식 original 잔존, 다른 자식 new 이동).
      *
-     * #   정정 (=β — 자식 2 분배 I-PP3 fully-cover 정합)
-     *
-     * invariant I-PP3 ((0,0) ~ (parent.size, 0) fully-cover) 정합으로 자식 2 개로 변경:
-     * - `targetChild` : 본 시나리오의 검증 대상. flowRange = (0, 0, 1, 0). split 후
-     *   originalPermanentPage 잔존 검증 (endParaIndex=1 <= splitParaIndex=2).
-     * - `coverChild` : I-PP3 fully-cover 보강용 stub. flowRange = (1, 0, 4, 0). split 후
-     *   `coverChild` 분배는 distribute 규칙 (`startParaIndex < splitParaIndex < endParaIndex`)
-     *   에 위반 — 본 fixture 의 splitParaIndex 를 4 로 변경하여 두 자식 모두 originalPermanent
-     *   잔존 영역으로 정렬 (단, splitParaIndex == parent.size 는 trivial → splitParaIndex = 3
-     *   사용으로 P0~P2 + P3 분리, 자식 분포는 [targetChild end=1<3 → original, coverChild
-     *   straddle 1~4 → 위반] — straddle 회피 위해 coverChild 도 end=3 으로 조정 필요).
-     *
-     * 최종 디자인:
-     * - paragraphs : 4 개 ["P0", "P1", "P2", "P3"]
-     * - splitParaIndex = 3 (P0~P2 + P3 분리)
-     * - targetChild flowRange = (0, 0, 2, 0) → P0, P1 cover, end=2<3 → original 잔존
-     * - coverChild flowRange = (2, 0, 4, 0) → P2, P3 cover, **straddle** (start=2<3<end=4)
-     *
-     * straddle 회피 불가 — splitParaIndex=2 + coverChild end=4 도 straddle.
-     *
-     * 결론: 자식 2 분배 cover 시나리오는 split 시 **반드시** 자식 중 하나가 straddle 또는
-     * 양쪽으로 분배. "자식 모두 original 잔존" 시나리오는 invariant 안에서 불가.
-     *
-     * # 최종 redesign (Plan §3.6.2 Option B — 시나리오 의미 변경)
+     * # 구성
      *
      * - paragraphs : 4 개 ["P0", "P1", "P2", "P3"]
      * - splitParaIndex = 2
      * - 자식 2 : `targetChild` (0, 0, 2, 0) + `coverChild` (2, 0, 4, 0)
-     * - I-PP3 fully-cover ✓ (자식 2 가 (0,0)~(4,0) 합집합)
+     * - I-PP3 cover ✓ (자식 2 가 (0,0)~(4,0) 합집합)
      * - distribute 결과: targetChild end=2<=splitParaIndex=2 → original 잔존,
      *   coverChild start=2>=splitParaIndex=2 → new 이동
-     * - 시나리오 의미: "자식 분배 패턴 1 — 한 자식 original 잔존, 다른 자식 new 이동
-     *   (splitParaIndex boundary 정렬)"
      *
      * # Split 결과 예상
      *
@@ -296,10 +271,8 @@ internal object SplitMergeFixtures {
      * Split fixture #3 — 자식 EphemeralPage `targetChild` 가 newPermanentPage 이동
      * (startParaIndex >= splitParaIndex, flowRange paragraph index 평행 이동).
      *
-     * #   정정 (=β — 자식 2 분배 I-PP3 fully-cover 정합)
-     *
      * invariant I-PP3 정합으로 자식 2 개 분배:
-     * - `coverChild` : I-PP3 fully-cover 보강용 stub. flowRange = (0, 0, 2, 0). split 후
+     * - `coverChild` : I-PP3 cover 보강용 stub. flowRange = (0, 0, 2, 0). split 후
      *   coverChild end=2<=splitParaIndex=2 → original 잔존.
      * - `targetChild` : 본 시나리오의 검증 대상. flowRange = (2, 0, 4, 0). split 후
      *   newPermanentPage 이동 + flowRange (0, 0, 2, 0) 평행 이동.
@@ -369,7 +342,7 @@ internal object SplitMergeFixtures {
      * - paragraphs 6 개 ["P0" ~ "P5"], splitParaIndex = 2 (2 + 4 분배)
      * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanentPage 잔존 영역 (I-PP3 cover)
      * - targetChild : flowRange = (2, 0, 6, 0) — newPermanentPage 이동 영역
-     * - I-PP3 fully-cover: (0,0)~(6,0) = parent paragraphs 전체. I-PP4 adjacency: (2,0)==(2,0).
+     * - I-PP3 cover: (0,0)~(6,0) = parent paragraphs 전체. I-PP4 adjacency: (2,0)==(2,0).
      *
      * # Split cursor 정합
      *
@@ -383,8 +356,10 @@ internal object SplitMergeFixtures {
      * - smallPageSettings 환경: newPermanentPage 에 4 paragraphs, 2 line/page fit → 2 paragraph
      *   overflow → cascading reflow (autoCreate) 가 EphemeralPage chain 자동 생성 →
      *   newPermanentPage.ephemeralPageIds.isNotEmpty()
-     * - autoCreate 가 새 PageId 를 생성하므로, 실제 child ID 는 fixture-static ID 와 다름 →
-     *   테스트 본문에서 동적으로 조회하여 검증
+     * - split Step 3/6 의 자식 분배가 targetChild 를 new 측에 배분하므로 newPermanentPage 의
+     *   재사용 pool = [targetChildId] 다 — autoCreate 는 인자 페이지의 기존 자식 chain id 를
+     *   순번 재사용하므로 new 측 첫 자식 id 는 targetChild id 를 그대로 재사용한다 (chain 이
+     *   늘면 증가분만 신규 발급). 소비 테스트는 child ID 를 본문에서 동적으로 조회해 검증한다
      *
      * # 사용 site
      *
@@ -446,12 +421,10 @@ internal object SplitMergeFixtures {
      * Split fixture #4 — 자식 EphemeralPage 분배 (일부 originalPermanentPage 잔존 + 일부
      * newPermanentPage 이동).
      *
-     * #   정정 (=β — I-PP3/I-PP4 정합)
-     *
-     * invariant I-PP3 ((0,0)~(4,0) fully-cover) + I-PP4 (인접 자식 gap/overlap 0) 정합:
+     * invariant I-PP3 ((0,0)~(4,0) cover) + I-PP4 (인접 자식 gap/overlap 0) 정합:
      * - childOriginal : flowRange = (0, 0, 2, 0) — end=2<=splitParaIndex=2 → original 잔존
      * - childNew : flowRange = (2, 0, 4, 0) — start=2>=splitParaIndex=2 → new 이동
-     * - 자식 2 fully-cover: (0,0) → (4,0), I-PP4 adjacency ((2,0) == (2,0)) ✓
+     * - 자식 2 cover: (0,0) → (4,0), I-PP4 adjacency ((2,0) == (2,0)) ✓
      *
      * # Split 결과 예상
      *
@@ -517,7 +490,8 @@ internal object SplitMergeFixtures {
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"], overlays = [aboveOverlay]
      * - aboveOverlay : bounds = (left=100, top=10000, right=200, bottom=20000)
      *
-     * splitLineY (= MockSingleLineBreaker 의 paragraph 1 끝 Y = 50,000 EMU) 위 → originalPermanentPage 잔존.
+     * splitLineY (= 이관되는 문단 P2 블록의 top = `contentArea.top + paragraphTopOffsets[2]` =
+     * 100,000 EMU, ADR-0033 D3=A) 위 → originalPermanentPage 잔존.
      *
      * # Split 결과 예상
      *
@@ -540,7 +514,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayAbove — bounds.bottom=20000 <= splitLineY=50000",
+            description = "splitWithOverlayAbove — bounds.bottom=20000 <= splitLineY=100000",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -562,9 +536,10 @@ internal object SplitMergeFixtures {
      * # 구조
      *
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"], overlays = [belowOverlay]
-     * - belowOverlay : bounds = (left=100, top=60000, right=200, bottom=70000)
+     * - belowOverlay : bounds = (left=100, top=110000, right=200, bottom=120000)
      *
-     * splitLineY = 50,000. belowOverlay.bounds.top = 60,000 >= 50,000 → newPermanentPage 이동.
+     * splitLineY = 100,000(ADR-0033 D3=A — 이관 문단 P2 블록의 top). belowOverlay.bounds.top =
+     * 110,000 >= 100,000 → newPermanentPage 이동.
      *
      * # Split 결과 예상
      *
@@ -573,7 +548,7 @@ internal object SplitMergeFixtures {
      */
     fun splitWithOverlayBelow(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val belowOverlay = overlayAt(RectEMU(left = 100, top = 60_000, right = 200, bottom = 70_000))
+        val belowOverlay = overlayAt(RectEMU(left = 100, top = 110_000, right = 200, bottom = 120_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -587,7 +562,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayBelow — bounds.top=60000 >= splitLineY=50000",
+            description = "splitWithOverlayBelow — bounds.top=110000 >= splitLineY=100000",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -599,7 +574,7 @@ internal object SplitMergeFixtures {
             expectedNewChildIds = emptyList(),
             expectedOriginalOverlayIds = emptyList(),
             expectedNewOverlayIds = listOf(belowOverlay.id),
-            expectedNewOverlayDeltaY = -50_000
+            expectedNewOverlayDeltaY = -100_000
         )
     }
 
@@ -608,11 +583,13 @@ internal object SplitMergeFixtures {
      *
      * # 구조
      *
-     * - overlay : bounds = (left=100, top=20000, right=200, bottom=60000) → centerY = 40,000 < splitLineY=50,000
+     * - overlay : bounds = (left=100, top=70000, right=200, bottom=110000) → centerY = 90,000 <
+     *   splitLineY=100,000(ADR-0033 D3=A — 이관 문단 P2 블록의 top). bounds.bottom(110000) 이
+     *   splitLineY 를 넘어야 "완전 위" 축이 아니라 "교차 + centerY<" 축을 실제로 커버한다.
      */
     fun splitWithOverlayCrossingCenterAbove(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 20_000, right = 200, bottom = 60_000))
+        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 70_000, right = 200, bottom = 110_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -626,7 +603,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayCrossingCenterAbove — centerY=40000 < splitLineY=50000 (D3)",
+            description = "splitWithOverlayCrossingCenterAbove — centerY=90000 < splitLineY=100000 (D3)",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -647,11 +624,12 @@ internal object SplitMergeFixtures {
      *
      * # 구조
      *
-     * - overlay : bounds = (left=100, top=40000, right=200, bottom=80000) → centerY = 60,000 >= splitLineY=50,000
+     * - overlay : bounds = (left=100, top=90000, right=200, bottom=130000) → centerY = 110,000 >=
+     *   splitLineY=100,000(ADR-0033 D3=A — 이관 문단 P2 블록의 top)
      */
     fun splitWithOverlayCrossingCenterBelow(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 40_000, right = 200, bottom = 80_000))
+        val crossingOverlay = overlayAt(RectEMU(left = 100, top = 90_000, right = 200, bottom = 130_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -665,7 +643,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithOverlayCrossingCenterBelow — centerY=60000 >= splitLineY=50000 (D3)",
+            description = "splitWithOverlayCrossingCenterBelow — centerY=110000 >= splitLineY=100000 (D3)",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -677,19 +655,23 @@ internal object SplitMergeFixtures {
             expectedNewChildIds = emptyList(),
             expectedOriginalOverlayIds = emptyList(),
             expectedNewOverlayIds = listOf(crossingOverlay.id),
-            expectedNewOverlayDeltaY = -50_000  // bounds 평행 이동량 (top 40000 → -10000)
+            expectedNewOverlayDeltaY = -100_000  // bounds 평행 이동량 (top 90000 → -10000)
         )
     }
 
     /**
-     * Split fixture #9 — splitOriginPageId 가 자식 EphemeralPage (cursor 가 자식 viewport 안).
-     *
-     * #   정정 (=β — 자식 2 분배 I-PP3 정합)
+     * Split fixture #9 — splitOriginPageId = parent PermanentPage 인 자식 보유 국면
+     * (paragraph instance share — cursor 표시 영역이 parent 도 동등 cover 하는 실사용 경로).
      *
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"]
      * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanent 잔존 영역 (I-PP3 cover 보강)
      * - childOnNewSide : flowRange = (2, 0, 4, 0) — newPermanentPage 이동 영역
-     * - splitOriginPageId = childOnNewSide.id (cursor 가 자식 안에 위치 — Case B)
+     * - **splitOriginPageId = originalPermanentPage.id** (parent PermanentPage, current path)
+     *
+     * `splitOriginPageId` 가 자식 EphemeralPage 자신인 국면(cursor 가 자식 viewport 안에서
+     * 표시)의 실 증거는 이 fixture 가 아니라 [LayoutEngineImplSplitTest] L-1 leg 와
+     * `PromoteSplitMergeValidatorCrossCheckTest` 가 담당한다 — 자식-origin split 은 D2=A(overlay
+     * 분배 생략) 축이 실엔진 조립을 요구하기 때문이다(ADR-0033).
      *
      * # Split 결과 예상
      *
@@ -697,84 +679,14 @@ internal object SplitMergeFixtures {
      * - newPermanentPage.flow.paragraphs = ["P2", "P3"]
      * - childOnNewSide 가 newPermanentPage 측 (flowRange (0, 0, 2, 0))
      * - coverChild 가 originalPermanentPage 측 (flowRange (0, 0, 2, 0))
-     */
-    fun splitFromChildEphemeral(): SplitTestCase {
-        val paragraphs = (0..3).map { paragraphOf("P$it") }
-        val coverChildId = PageId.generate()
-        val childOnNewSideId = PageId.generate()
-        val originalPermanentPage = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flow = TextFlow(paragraphs),
-            ephemeralPageIds = listOf(coverChildId, childOnNewSideId)
-        )
-        val coverChild = EphemeralPage(
-            id = coverChildId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 2, 0)
-        )
-        val childOnNewSide = EphemeralPage(
-            id = childOnNewSideId,
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(2, 0, 4, 0)
-        )
-        val document = Document(
-            id = DocumentId.generate(),
-            pages = listOf(originalPermanentPage, coverChild, childOnNewSide),
-            metadata = null
-        )
-        return SplitTestCase(
-            description = "splitFromChildEphemeral — splitOriginPageId = child EphemeralPage (Case B, I-PP3 정합)",
-            document = document,
-            permanentPageId = originalPermanentPage.id,
-            splitParaIndex = 2,
-            splitOriginPageId = childOnNewSideId,
-            cursorCharOffset = 0,
-            expectedOriginalParagraphs = paragraphs.subList(0, 2).map { it.id },
-            expectedNewParagraphs = paragraphs.subList(2, 4).map { it.id },
-            expectedOriginalChildIds = listOf(coverChildId),
-            expectedNewChildIds = listOf(childOnNewSideId),
-            expectedOriginalOverlayIds = emptyList(),
-            expectedNewOverlayIds = emptyList(),
-            expectedNewOverlayDeltaY = 0
-        )
-    }
-
-    /**
-     * Split fixture #9 변형 — paragraph instance share 정합 변형 (
-     *  A-2 , =β).
-     *
-     * # 신설 배경 ( Planning §3.2.1 정합)
-     *
-     * 기존 [splitFromChildEphemeral] 의 `splitOriginPageId = childOnNewSide.id` 는 현재도된
-     * 동작 (caret.pageId = parent.id) 안 [LayoutEngineImpl.queryCursorPageLocalPosition] 의
-     * pageId match 실패 → Step 1 SplitFailureException. 본 변형은 paragraph 인스턴스 share 정합
-     * path 안 정합 — 자식 EphemeralPage 가 parent.flow.paragraphs 의 인스턴스를 viewport share
-     * 영역 안 cover 시 cursor 표시 영역은 parent PermanentPage 도 동등 cover → splitOriginPageId =
-     * parent.id 가 current path.
-     *
-     * # 본 fixture 차이점 (vs [splitFromChildEphemeral])
-     *
-     * - **splitOriginPageId = originalPermanentPage.id** (parent PermanentPage, current path)
-     * - 나머지 구조 ([originalPermanentPage] + coverChild + childOnNewSide / paragraphs / flowRange)
-     *   는 동일
-     *
-     * # Split 결과 예상 (largePageSettings 정합)
-     *
-     * - originalPermanentPage.flow.paragraphs = ["P0", "P1"]
-     * - newPermanentPage.flow.paragraphs = ["P2", "P3"]
-     * - cascading reflow largePageSettings 환경: 모든 paragraph fit → autoCreate 자식 chain 폐기
-     *   → newPermanentPage.ephemeralPageIds.isEmpty (현재도된 동작 —   정합)
+     * - cascading reflow largePageSettings 환경: 모든 paragraph fit → autoCreate 자식 chain 없음
+     *   → newPermanentPage.ephemeralPageIds.isEmpty
      *
      * # 사용 site
      *
      * - [com.starpiece.docunote.domain.layout.LayoutEngineSplitTest] Happy #9
-     *   (splitFromChildEphemeral handles Case B)
      */
-    fun splitFromChildEphemeralWithSharedParagraphs(): SplitTestCase {
+    fun splitParentOriginWithChildEphemeralFlowRange(): SplitTestCase {
         val paragraphs = (0..3).map { paragraphOf("P$it") }
         val coverChildId = PageId.generate()
         val childOnNewSideId = PageId.generate()
@@ -803,7 +715,7 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitFromChildEphemeralWithSharedParagraphs — splitOriginPageId = parent (paragraph instance share 정합)",
+            description = "splitParentOriginWithChildEphemeralFlowRange — splitOriginPageId = parent (paragraph instance share 정합)",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
@@ -865,8 +777,6 @@ internal object SplitMergeFixtures {
 
     /**
      * Split failure #2 — permanentPageId 가 EphemeralPage (Pre-condition 위반).
-     *
-     * #   정정 (=β — I-PP3 fully-cover)
      *
      * 자식 ephemeral 이 flowRange (0,0,4,0) 으로 full cover — I-PP3 정합.
      */
@@ -994,7 +904,7 @@ internal object SplitMergeFixtures {
     }
 
     // =============================================================
-    // SECTION C — Merge 표준 fixture (Planning §3.4.1)
+    // SECTION C — Merge 표준 fixture
     // =============================================================
 
     /**
@@ -1051,51 +961,61 @@ internal object SplitMergeFixtures {
     /**
      * Merge fixture #2 — 자식 EphemeralPage chain 결합 (anchor 자식 + merged 자식, 순서 보존).
      *
-     * #   정정 (=β — I-PP3 fully-cover)
-     *
-     * - anchorPermanentPage : paragraphs = ["A0", "A1"], ephemeralPageIds = [anchorChild]
-     * - anchorChild : flowRange = (0, 0, 2, 0) — anchor 의 paragraphs 전체 cover (I-PP3 정합)
-     * - mergedPermanentPage : paragraphs = ["M0"], ephemeralPageIds = [mergedChild]
-     * - mergedChild : flowRange = (0, 0, 1, 0) — merged 의 paragraphs 전체 cover
+     * - anchorPermanentPage : paragraphs = ["A0", "A1", "A2"], ephemeralPageIds = [anchorChild]
+     * - anchorChild : flowRange = (1, 0, 3, 0) — 첫 자식 start=(1,0) > (0,0) (anchor 자신이 A0 를
+     *   직접 표시하고 anchorChild 가 A1~A2 를 이어받는 형태). 이 fixture 가 보장하는 것은
+     *   **"첫 자식 start > (0,0)" 이라는 구조 조건 + 병합 후 chain 생존 조건** 두 가지이며,
+     *   `smallPageSettings()` (2 line/page) 의 fit 산술과 정확히 정합하는 Auto-Creation 산출물
+     *   (그 경우 첫 자식 start 는 (2,0) 이어야 한다) 은 아니다 — staged 검증과 Step 6 gap 재현은
+     *   fit 산술에 의존하지 않으므로 이 shape 로 충분하다
+     * - mergedPermanentPage : paragraphs = ["M0", "M1"], ephemeralPageIds = [mergedChild]
+     * - mergedChild : flowRange = (1, 0, 2, 0) — 마찬가지로 merged 자신이 M0 를 직접 표시
+     * - pageSettings 전량 smallPageSettings() (2 line/page) — 병합 후 결합 paragraphs (5개) 가
+     *   anchor 자체 fit 영역을 초과해 cascading reflow 가 자식 chain 을 반드시 재생성한다
+     *   (largePageSettings 였던 이전 형태는 Auto-Disposal 이 chain 을 전량 해제해 사후 단언이
+     *   빈 컬렉션 위에서 공허하게 통과했다)
      *
      * Document.pages = [anchor, anchorChild, merged, mergedChild] (인접 — 자식 chain 정렬)
      *
      * # Merge 결과 예상
      *
      * - combinedAnchor.ephemeralPageIds = [anchorChild, mergedChild] (cascading reflow 전 staged
-     *   결과). cascading reflow 후의 최종 chain 은 Auto-Creation/Disposal 결과 — 본 테스트는
-     *   `expectedCombinedEphemeralPageIds` 의 superset 검증 (안정성).
+     *   결과). anchor 자체가 결합 flow 의 첫 2 paragraph(A0,A1) 만 직접 수용하고 나머지
+     *   3 paragraph(A2,M0,M1) 가 정확히 2 개 자식 페이지로 재분배되므로, id 재사용 pool
+     *   (anchor.ephemeralPageIds + merged.ephemeralPageIds) 이 정확히 소진되어 cascading reflow
+     *   후 최종 chain 도 동일하게 [anchorChild, mergedChild] 로 수렴한다 (신규 id 발급 0).
      */
     fun mergeWithChildrenChain(): MergeTestCase {
-        val anchorParagraphs = (0..1).map { paragraphOf("A$it") }
-        val mergedParagraphs = listOf(paragraphOf("M0"))
+        val anchorParagraphs = (0..2).map { paragraphOf("A$it") }
+        val mergedParagraphs = (0..1).map { paragraphOf("M$it") }
         val anchorChildId = PageId.generate()
         val mergedChildId = PageId.generate()
+        val pageSettings = smallPageSettings()
         val anchorPermanentPage = PermanentPage(
             id = PageId.generate(),
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
             flow = TextFlow(anchorParagraphs),
             ephemeralPageIds = listOf(anchorChildId)
         )
         val anchorChild = EphemeralPage(
             id = anchorChildId,
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 2, 0)
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 3, endCharInPara = 0)
         )
         val mergedPermanentPage = PermanentPage(
             id = PageId.generate(),
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
             flow = TextFlow(mergedParagraphs),
             ephemeralPageIds = listOf(mergedChildId)
         )
         val mergedChild = EphemeralPage(
             id = mergedChildId,
-            pageSettings = largePageSettings(),
+            pageSettings = pageSettings,
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 1, 0)
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
         )
         val document = Document(
             id = DocumentId.generate(),
@@ -1106,14 +1026,15 @@ internal object SplitMergeFixtures {
         val expectedDeltaY = anchorPermanentPage.pageSettings.pageSize.heightEmu +
             anchorChild.pageSettings.pageSize.heightEmu
         return MergeTestCase(
-            description = "mergeWithChildrenChain — anchor 자식 1 + merged 자식 1 결합 (순서 보존)",
+            description = "mergeWithChildrenChain — anchor 자식 1(첫 자식 start>(0,0)) + merged 자식 " +
+                "1(첫 자식 start>(0,0)) 결합, smallPageSettings (병합 후 자식 chain 생존)",
             document = document,
             anchorPermanentPageId = anchorPermanentPage.id,
             mergedPermanentPageId = mergedPermanentPage.id,
             expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
             expectedCombinedEphemeralPageIds = listOf(anchorChildId, mergedChildId),
             expectedDeltaY = expectedDeltaY,
-            expectedCombinedPageSettings = anchorPermanentPage.pageSettings,
+            expectedCombinedPageSettings = pageSettings,
             expectedCombinedOverlayIds = emptyList(),
             expectedMergedOverlayDeltaY = expectedDeltaY
         )
@@ -1574,8 +1495,6 @@ internal object SplitMergeFixtures {
     /**
      * 통합 #4 — Split with children + overlay 동시 시나리오 (자식 + overlay 동시 분배).
      *
-     * #   정정 (=β — I-PP3 fully-cover)
-     *
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"], ephemeralPageIds =
      *   [coverChild, child]
      * - coverChild : flowRange = (0, 0, 2, 0) — I-PP3 cover 보강 (original 잔존 영역)
@@ -1592,7 +1511,7 @@ internal object SplitMergeFixtures {
         val coverChildId = PageId.generate()
         val childId = PageId.generate()
         val aboveOverlay = overlayAt(RectEMU(left = 100, top = 5_000, right = 200, bottom = 15_000))
-        val belowOverlay = overlayAt(RectEMU(left = 300, top = 60_000, right = 400, bottom = 80_000))
+        val belowOverlay = overlayAt(RectEMU(left = 300, top = 110_000, right = 400, bottom = 130_000))
         val originalPermanentPage = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
@@ -1630,7 +1549,10 @@ internal object SplitMergeFixtures {
             expectedNewChildIds = listOf(childId),
             expectedOriginalOverlayIds = listOf(aboveOverlay.id),
             expectedNewOverlayIds = listOf(belowOverlay.id),
-            expectedNewOverlayDeltaY = -50_000
+            expectedNewOverlayDeltaY = -100_000,
+            // 이동 전 base 는 fixture 안에서도 2중 기재하지 않는다 — belowOverlay 의 bounds 파생.
+            expectedNewOverlayBaseTop = belowOverlay.bounds.top,
+            expectedNewOverlayBaseBottom = belowOverlay.bounds.bottom
         )
     }
 
@@ -1644,16 +1566,140 @@ internal object SplitMergeFixtures {
      *   [coverChild, child]
      * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanentPage 잔존 영역
      * - child : flowRange = (2, 0, 4, 0) → newPermanentPage 측 (평행 이동 (0, 0, 2, 0))
-     * - splitOriginPageId = originalPermanentPage.id (paragraph instance share 정합
-     *    정정 path, =β 정합)
+     * - splitOriginPageId = originalPermanentPage.id (paragraph instance share)
      *
      * # 본 fixture 영역
      *
-     * [splitFromChildEphemeralWithSharedParagraphs] alias — Step 1
+     * [splitParentOriginWithChildEphemeralFlowRange] alias — Step 1
      * [LayoutEngineImpl.queryCursorPageLocalPosition] pageId match 통과 영역 + child flowRange
      * 평행 이동 검증 영역 통합.
      */
-    fun splitFromChildEphemeralFlowRange(): SplitTestCase = splitFromChildEphemeralWithSharedParagraphs()
+    fun splitParentOriginChildFlowRangeTranslation(): SplitTestCase = splitParentOriginWithChildEphemeralFlowRange()
+
+    // =============================================================
+    // SECTION F — Merge Step 6 anchor 자식 chain 경계 fixture (anchor 마지막 자식의 flowRange
+    // 가 결합 후 결합 flow 끝까지 확장돼야 하는 두 경우 + 확장이 불필요한 대조군).
+    // =============================================================
+
+    /**
+     * Merge 경우 B — anchor 자식 보유 ∧ merged 무자식.
+     *
+     * - anchorPermanentPage : paragraphs = ["A0", "A1", "A2"], ephemeralPageIds = [anchorChild]
+     * - anchorChild : flowRange = (1, 0, 3, 0) — 첫 자식 start=(1,0) > (0,0)
+     * - mergedPermanentPage : paragraphs = ["M0", "M1"], ephemeralPageIds = [] (자식 없음)
+     * - pageSettings 전량 smallPageSettings() (자식 chain 생존)
+     *
+     * anchor 마지막(유일) 자식의 flowRange.end 가 anchor 자신의 paragraphs.size(=3) 에서
+     * 멈춰 있으면, 결합 후 parentParagraphsSize(=5) 에 못 미쳐 last-child cover 검사를 위반한다
+     * (merged 의 paragraphs 전체가 어떤 자식에도 속하지 않는 gap 이 되므로).
+     */
+    fun mergeAnchorChildrenMergedNoChildren(): MergeTestCase {
+        val anchorParagraphs = (0..2).map { paragraphOf("A$it") }
+        val mergedParagraphs = (0..1).map { paragraphOf("M$it") }
+        val anchorChildId = PageId.generate()
+        val pageSettings = smallPageSettings()
+        val anchorPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(anchorParagraphs),
+            ephemeralPageIds = listOf(anchorChildId)
+        )
+        val anchorChild = EphemeralPage(
+            id = anchorChildId,
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 3, endCharInPara = 0)
+        )
+        val mergedPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(mergedParagraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(anchorPermanentPage, anchorChild, mergedPermanentPage),
+            metadata = null
+        )
+        val expectedDeltaY = pageSettings.pageSize.heightEmu + anchorChild.pageSettings.pageSize.heightEmu
+        return MergeTestCase(
+            description = "mergeAnchorChildrenMergedNoChildren — anchor 자식 1(첫 자식 start>(0,0)) " +
+                "+ merged 자식 0, smallPageSettings (자식 chain 생존)",
+            document = document,
+            anchorPermanentPageId = anchorPermanentPage.id,
+            mergedPermanentPageId = mergedPermanentPage.id,
+            expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
+            // 사후 chain 의 **선두 prefix** 만 담는다 — smallPageSettings 아래 결합 flow(5 단락)
+            // 가 anchor fit(2 line) 을 넘어 Auto-Creation 이 pool 초과분 신규 id 1 개를 더 붙이므로
+            // 사후 chain 은 2 원소다. 이 필드를 containsExactly 오라클로 쓰지 말 것.
+            expectedCombinedEphemeralPageIds = listOf(anchorChildId),
+            expectedDeltaY = expectedDeltaY,
+            expectedCombinedPageSettings = pageSettings,
+            expectedCombinedOverlayIds = emptyList(),
+            expectedMergedOverlayDeltaY = expectedDeltaY
+        )
+    }
+
+    /**
+     * Merge 대조군 — anchor 무자식 ∧ merged 자식 보유.
+     *
+     * - anchorPermanentPage : paragraphs = ["A0", "A1"], ephemeralPageIds = [] (자식 없음)
+     * - mergedPermanentPage : paragraphs = ["M0", "M1"], ephemeralPageIds = [mergedChild]
+     * - mergedChild : flowRange = (1, 0, 2, 0) — 첫 자식 start=(1,0) > (0,0)
+     * - pageSettings 전량 largePageSettings() — anchor 에 자식이 없으므로 Step 6 의 anchor
+     *   마지막 자식 end 확장 arm 이 애초에 개입하지 않는 대조군이다. merged 측 자식만 존재하고
+     *   그 자식은 Step 6 의 기존 arm(자식 pageSettings 교체 + flowRange 평행 이동)으로 이미
+     *   정상 처리되므로, 이 경우는 anchor 측 수리와 무관하게 이미 staged validation 을 통과한다.
+     */
+    fun mergeAnchorNoChildrenMergedHasChildren(): MergeTestCase {
+        val anchorParagraphs = (0..1).map { paragraphOf("A$it") }
+        val mergedParagraphs = (0..1).map { paragraphOf("M$it") }
+        val mergedChildId = PageId.generate()
+        val pageSettings = largePageSettings()
+        val anchorPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(anchorParagraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val mergedPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(mergedParagraphs),
+            ephemeralPageIds = listOf(mergedChildId)
+        )
+        val mergedChild = EphemeralPage(
+            id = mergedChildId,
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(anchorPermanentPage, mergedPermanentPage, mergedChild),
+            metadata = null
+        )
+        return MergeTestCase(
+            description = "mergeAnchorNoChildrenMergedHasChildren — anchor 자식 0 + merged 자식 " +
+                "1(첫 자식 start>(0,0)), largePageSettings (병합 후 흡수 — Auto-Disposal 안전 동작)",
+            document = document,
+            anchorPermanentPageId = anchorPermanentPage.id,
+            mergedPermanentPageId = mergedPermanentPage.id,
+            expectedCombinedParagraphs = anchorParagraphs.map { it.id } + mergedParagraphs.map { it.id },
+            // staged 단계의 평행 이동 대상 id — largePageSettings 라 Step 9 cascading reflow 의
+            // Auto-Disposal 이 이 자식을 해제하므로 **사후 chain 은 빈 리스트**다 (대조군 가드가
+            // 그 빈 상태를 직접 단언한다). 이 필드를 사후 chain 기대값으로 소비하지 말 것.
+            expectedCombinedEphemeralPageIds = emptyList(),
+            expectedDeltaY = pageSettings.pageSize.heightEmu,
+            expectedCombinedPageSettings = pageSettings,
+            expectedCombinedOverlayIds = emptyList(),
+            expectedMergedOverlayDeltaY = pageSettings.pageSize.heightEmu
+        )
+    }
 }
 
 /**
@@ -1676,6 +1722,10 @@ internal object SplitMergeFixtures {
  * @property expectedOriginalOverlayIds originalPermanentPage 측에 잔존하는 overlay 의 ElementId
  * @property expectedNewOverlayIds newPermanentPage 측으로 이동하는 overlay 의 ElementId
  * @property expectedNewOverlayDeltaY newPermanentPage 측 overlay 의 Y 평행 이동량 (음수 — top 감소)
+ * @property expectedNewOverlayBaseTop newPermanentPage 측으로 이동하는 overlay 의 이동 전
+ *           bounds.top (SSoT — 여러 소비자가 이동 전 값을 각자 하드코딩하는 대신 이 값을
+ *           참조한다). 이동 대상 overlay 가 없는 fixture 는 0L (사용되지 않음)
+ * @property expectedNewOverlayBaseBottom [expectedNewOverlayBaseTop] 과 동일 — bounds.bottom
  */
 internal data class SplitTestCase(
     val description: String,
@@ -1690,7 +1740,9 @@ internal data class SplitTestCase(
     val expectedNewChildIds: List<PageId>,
     val expectedOriginalOverlayIds: List<ElementId>,
     val expectedNewOverlayIds: List<ElementId>,
-    val expectedNewOverlayDeltaY: Int
+    val expectedNewOverlayDeltaY: Int,
+    val expectedNewOverlayBaseTop: Long = 0L,
+    val expectedNewOverlayBaseBottom: Long = 0L
 )
 
 /**

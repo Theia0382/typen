@@ -1,15 +1,17 @@
 package com.starpiece.docunote.domain.document
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.textLength
 
 /**
- * spec v0.3 §7.1 / §7.2 — Document 식별자 기반 lookup SSoT (top-level extension).
+ * spec §7.1 / §7.2 — Document 식별자 기반 lookup SSoT (top-level extension).
  *
  * # 책임
  *
@@ -48,20 +50,6 @@ fun Document.findPage(pageId: PageId): Page? =
     pages.firstOrNull { it.id == pageId }
 
 /**
- * Document 안 [pageId] 에 해당하는 [Page] 인스턴스를 조회한다 — 없으면 [IllegalStateException]
- * throw.
- *
- * 호출자가 [pageId] 가 Document 안에 존재함을 invariant 로 보증하는 시나리오에서 사용한다.
- * `null` 반환 시점이 logically unreachable 일 때 명시적 fail-loud 보장 용도.
- *
- * @param pageId 검색 대상 [PageId]
- * @return 매칭 [Page]
- * @throws IllegalStateException Document 안에 [pageId] 가 없는 경우
- */
-fun Document.requirePage(pageId: PageId): Page =
-    findPage(pageId) ?: error("Page ${pageId.raw} not found in Document ${id.raw}")
-
-/**
  * Document 안 [pageId] 의 부모 [PermanentPage] 를 조회한다.
  *
  * # 동작
@@ -74,9 +62,9 @@ fun Document.requirePage(pageId: PageId): Page =
  * - [pageId] 가 Document 안에 없거나 EphemeralPage 가 어떤 PermanentPage 에서도 참조되지 않은
  *   orphan 케이스 → `null` 반환.
  *
- * # spec / Planning 정합
+ * # spec 정합
  *
- * spec v0.3 §7.2 Step 1 (격상 사전 검증) + Planning §3.2.3 — orphan EphemeralPage 식별 시
+ * spec §7.2 Step 1 (격상 사전 검증) — orphan EphemeralPage 식별 시
  * 격상 시퀀스가 [com.starpiece.docunote.domain.document.exception.PromotionFailureException]
  * 으로 변환하기 위한 단일 검색 진입점.
  *
@@ -142,3 +130,121 @@ fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPa
     }
     return null
 }
+
+/**
+ * Document 안 [elementId] 를 overlay 로 보유한 [Page] 의 [PageId] 를 조회한다.
+ *
+ * # 알고리즘
+ *
+ * Document 의 [Page] 들을 순회하며 각 page 의 `overlays` 안에 [elementId] 가 존재하는지 `any`
+ * 로 검사. 첫 매칭에서 즉시 반환. EphemeralPage 는 I-EP1 (overlays 항상 empty) 로 매칭
+ * 불가하므로 PermanentPage 만 자연 hit.
+ *
+ * overlay 조작 (RemoveOverlay / ReplaceOverlay) dispatch 의 owner pageId 인자 산출용 —
+ * 외부 컴포넌트가 element 만 보유한 상태에서 그 element 가 속한 page 의 [PageId] 를 lookup
+ * 한다.
+ *
+ * @param elementId 검색 대상 [ElementId]
+ * @return overlay 를 보유한 [Page] 의 [PageId], 또는 `null` (overlay 가 Document 안에 없음)
+ */
+fun Document.findOwnerPageId(elementId: ElementId): PageId? =
+    pages.firstOrNull { page -> page.overlays.any { it.id == elementId } }?.id
+
+/**
+ * [pageId] 앞에 위치한 가장 가까운 [PermanentPage] 를 조회한다.
+ *
+ * # 용도
+ *
+ * "이전 페이지와 합치기" (`EditorCommand.MergeAdjacentPages` 의 anchor 해상, editor Spec
+ * §8.5) 의 앞쪽 대상 조회 SSoT. 명령 dispatch 가 [pageId] 로 [findOwningPermanentPage] 의
+ * owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를 구한다.
+ *
+ * 프로덕션 소비자는 현재 없다 — `EditorCommand.MergeAdjacentPages` 를 발행하는 UI 진입점이
+ * 없어 도메인 계약과 테스트만 본 함수를 호출한다. 명령 계약 자체는 존치되므로 본 함수도
+ * 함께 존치하며, 처분은 도메인 정리 후속 이슈에서 일괄 검토한다.
+ *
+ * # 알고리즘
+ *
+ * [Document.pages] 순서에서 [pageId] 의 index 를 찾고, 그 앞 구간([0, index)) 을
+ * [PermanentPage] 로 필터링한 마지막 원소를 반환한다 — [Document.pages] 순서가 문서 안
+ * 페이지의 논리적 앞뒤 순서 그 자체이므로(Page-First v2 모델), 별도 좌표 계산 없이 리스트
+ * 순회만으로 조회된다.
+ *
+ * # 이중 방어
+ *
+ * 본 함수는 "제안" 지점이다 — 실제 병합 실행은 `LayoutEngine.merge` 의 `isAdjacent`
+ * pre-condition 이 인접성을 재검증하는 집행 지점으로 남는다. `Document.pages` 사이에
+ * [EphemeralPage] 가 끼어 있어도(정상 상태) 반환값은 항상 인접 PermanentPage 다 — 두
+ * PermanentPage 사이에 다른 PermanentPage 가 있을 수 없기 때문이다.
+ *
+ * @param pageId 병합 대상(merged) [PermanentPage] 의 [PageId].
+ * @return [pageId] 바로 앞의 [PermanentPage] (anchor 후보), 없으면 `null` ([pageId] 가
+ *   Document 의 첫 [PermanentPage] 이거나 Document 안에 없는 경우).
+ */
+fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage? {
+    val index = pages.indexOfFirst { it.id == pageId }
+    if (index <= 0) return null
+    return pages.subList(0, index).filterIsInstance<PermanentPage>().lastOrNull()
+}
+
+/**
+ * `EditorCommand.DeletePage` 로 삭제 가능한 상태인지 검사한다.
+ *
+ * # 술어 정의의 소유자
+ *
+ * 삭제 시 Document 가 완전히 비게 되는 것(D1(d) — 마지막 남은 page 삭제 차단)의 술어 정의는
+ * 본 함수가 단일 소유한다. `EditorEngineImpl.executeDeletePage` 의 도메인 NoOp 가드와
+ * `EditorViewModel` 의 버튼 enabled 파생 [kotlinx.coroutines.flow.StateFlow] 가 모두 본 함수를
+ * 호출한다 — `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않는다 (이중 방어는 유지하되
+ * 정의는 단일).
+ *
+ * # 등가성
+ *
+ * `pages.size > 1` 이 성립하지 않는(즉 `pages.size <= 1`) 경우는 정확히 "Document 가 정확히
+ * 1 개의 [PermanentPage] 만 보유하고 자식 [EphemeralPage] 가 0 개"인 상태와 같다 — 자식이
+ * 하나라도 있으면 그 자식도 [Document.pages] 의 원소이므로 `pages.size >= 2` 가 된다. 따라서
+ * 삭제 가능 여부는 [PermanentPage] 개수가 아니라 `pages.size` 전체로 판정해야 한다 (자식 보유
+ * 상태의 유일 PermanentPage 는 삭제 가능 — 첫 자식이 격상 승계하므로).
+ *
+ * @return `pages.size > 1` 이면 true (삭제 가능), 아니면 false (문서의 유일 남은 page — 삭제
+ *         시 Document 가 완전히 비게 되어 차단, I-D1 이 빈 `pages` 자체는 허용하지만 사용자
+ *         액션으로의 도달은 본 함수가 차단).
+ */
+fun Document.canDeletePage(): Boolean = pages.size > 1
+
+/**
+ * [pageId] 페이지가 "삭제해도 파괴될 콘텐츠가 없는" 상태인지 검사한다.
+ *
+ * # 술어 정의의 소유자
+ *
+ * `EditorCommand.DeletePage` 의 확인 UX 게이팅(파괴될 콘텐츠가 있으면 확인 다이얼로그, 없으면
+ * 즉시 삭제)이 소비하는 술어의 정의를 본 함수가 단일 소유한다 — [canDeletePage] 와 동형으로
+ * **정의는 도메인 / 표시는 ViewModel 파생 상태** 배치다. 판정 규칙을 application 레이어에
+ * 리터럴로 적으면 엔진이 실제로 파괴하는 범위와 어긋나도 컴파일러·테스트가 잡지 못한다.
+ *
+ * # 판정 규칙
+ *
+ * - [EphemeralPage] — 정의상 owner flow 의 비어있지 않은 표시 슬라이스이고, 그 삭제는 owner
+ *   flow 의 해당 범위를 영구 파괴하므로 **항상 false**(파괴될 콘텐츠 있음).
+ * - [PermanentPage] — `overlays` 가 비어있고 모든 paragraph 의 텍스트 길이 합이 0이면 true.
+ *   자식 [EphemeralPage] 를 보유한 [PermanentPage] 는 통상 Auto-Creation 불변식(첫 자식
+ *   `flowRange.start` 가 `(0,0)` 초과)상 자기 fit 구간이 비어있지 않으므로, 이 정의가
+ *   "무자식 빈 페이지만 무마찰 즉시 삭제" 와 자연히 일치한다 — 자식 보유 여부를 별도 검사하지
+ *   않는다. 이 전제는 **퇴화 구성**(`contentArea.height` 가 첫 line 의 `lineHeight` 보다 작은
+ *   미지원 구성 — layout-engine Spec §3.4 "알려진 한계 — 퇴화 구성") 에서는 성립하지 않는다:
+ *   그 구성에서는 부모가 한 줄도 표시하지 못해 첫 자식 `flowRange.start` 가 `(0, 0)` 이 된다.
+ *   본 함수의 판정 규칙 자체는 이 예외와 무관하게 텍스트 길이만으로 그대로 적용된다 — 퇴화
+ *   구성의 자식 보유 [PermanentPage] 도 텍스트가 비어 있으면 true 를 반환할 수 있다.
+ * - [pageId] 가 Document 에 없으면 **false** — 파괴 연산 UX 안전망의 보수적 기본값이다.
+ *
+ * @param pageId 판정 대상 페이지 (커서의 **표시 페이지** — `DeletePage` 의 대상 해상과 동일
+ *   권위를 쓴다, ADR-0031).
+ * @return 파괴될 콘텐츠가 없으면 true.
+ */
+fun Document.isPageContentEmpty(pageId: PageId): Boolean =
+    when (val page = findPage(pageId)) {
+        is EphemeralPage -> false
+        is PermanentPage -> page.overlays.isEmpty() &&
+            page.flow.paragraphs.all { it.textLength() == 0 }
+        null -> false
+    }

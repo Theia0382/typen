@@ -151,10 +151,11 @@ interface EditorEngine {
     /**
      * 사용자 좌표 → cursor 매핑 — 탭 / 클릭으로 cursor 이동 시 호출.
      *
-     * 내부적으로 [LayoutEngine.hitTestText] 로 위임됩니다. 매핑 결과는 [Cursor] 의 3-tuple
-     * (`pageId` / `paragraphId` / `charOffset`) 로 표현되며, 사용자 입력 좌표 [pointPageLocal]
-     * 가 paragraph 의 char range 안에 정확히 매핑되지 않는 경우 (예: 빈 영역 클릭) null 을
-     * 반환합니다.
+     * 내부적으로 [LayoutEngine.hitTestText] 로 위임됩니다. 매핑 결과는 [Cursor] 의 2-tuple
+     * (`paragraphId` / `charOffset`) 로 표현되며, [pageId] 는 hit test 대상 Page 를 지정하는
+     * 입력일 뿐 결과 [Cursor] 는 페이지 정체를 보유하지 않습니다. 사용자 입력 좌표
+     * [pointPageLocal] 가 paragraph 의 char range 안에 정확히 매핑되지 않는 경우 (예: 빈 영역
+     * 클릭) null 을 반환합니다.
      *
      * @param document 현재 [Document] 인스턴스.
      * @param pageId hit test 대상 Page 의 [PageId] (PermanentPage / EphemeralPage 모두 가능).
@@ -224,4 +225,28 @@ interface EditorEngine {
      * default implementation 은 false — 기존 테스트 호환.
      */
     val isUndoGroupActive: Boolean get() = false
+
+    /**
+     * Undo 가능 여부 — UndoStack 이 비어 있지 않으면 true.
+     *
+     * ViewModel 이 Undo UI 버튼 enabled / disabled 를 결정할 때 매 stack-mutating dispatch
+     * 직후 재조회합니다. UI 표시 편의 표면이며 transaction semantics 변경이 아닙니다.
+     *
+     * default implementation 은 false — 기존 fake / mockk 테스트 호환.
+     *
+     * @see UndoStack.canUndo
+     */
+    val canUndo: Boolean get() = false
+
+    /**
+     * Redo 가능 여부 — RedoStack 이 비어 있지 않으면 true.
+     *
+     * ViewModel 이 Redo UI 버튼 enabled / disabled 를 결정할 때 매 stack-mutating dispatch
+     * 직후 재조회합니다. UI 표시 편의 표면이며 transaction semantics 변경이 아닙니다.
+     *
+     * default implementation 은 false — 기존 fake / mockk 테스트 호환.
+     *
+     * @see UndoStack.canRedo
+     */
+    val canRedo: Boolean get() = false
 }

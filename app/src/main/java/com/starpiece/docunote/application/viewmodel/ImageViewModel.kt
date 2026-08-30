@@ -1,89 +1,78 @@
 package com.starpiece.docunote.application.viewmodel
 
 import android.content.ContentResolver
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
+import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
-import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * 이미지 모듈의 상태 머신 — Page-First Domain Model.
+ * 이미지 생성 상태 — 삽입(insertion) 라이프사이클 전용.
  *
- * 상태 전이:
- * - IDLE -> INSERTING: insertImage()
- * - INSERTING -> IDLE: 삽입 완료/실패
- * - IDLE -> SELECTED: selectImage()
- * - SELECTED -> IDLE: deselectImage() / deleteSelectedImage()
- * - SELECTED -> MOVING: moveSelectedImage() (드래그 진행 중)
- * - SELECTED -> RESIZING: resizeSelectedImage() (드래그 진행 중)
- * - SELECTED -> ROTATING: rotateSelectedImage() (드래그 진행 중)
- * - MOVING/RESIZING/ROTATING -> SELECTED: 드래그 완료 (finishTransform)
+ * 선택 / 이동 / 크기 조절 / 회전 등 *조작* 상태는 [ElementTransformController.mode]
+ * ([ElementTransformMode]) 가 소유합니다. 본 enum 은 이미지 *삽입* 의 두 상태만 보유합니다 —
+ * 삽입은 controller 책임이 아니므로 VM-local 로 분리합니다.
  */
-enum class ImageMode {
-    /** 초기 상태: 이미지 조작 없음 */
+enum class ImageInsertMode {
+    /** 삽입 없음 (조작 상태는 [ElementTransformController.mode] 참조). */
     IDLE,
-    /** 이미지 삽입 진행 중 (URI 로딩 → media/ 분리 → Document 추가) */
-    INSERTING,
-    /** 이미지 선택됨 (핸들 표시) */
-    SELECTED,
-    /** 선택된 이미지 이동 중 */
-    MOVING,
-    /** 선택된 이미지 크기 조절 중 */
-    RESIZING,
-    /** 선택된 이미지 회전 중 */
-    ROTATING
+
+    /** 이미지 삽입 진행 중 (URI 로딩 → media/ 분리 → Document 추가). */
+    INSERTING
 }
 
 /**
  * 이미지 상태 관리 ViewModel — Page-First Domain Model.
  *
- * # 책임
+ * # 책임 분리
  *
- * - SAF Content URI 로딩 → 픽셀 크기 추출 → [ImageElement] 산출 + [EditorViewModel] 위임
- *   (Page.overlays 추가는 [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic
- *   transaction 트리거 가능).
- * - 이미지 모드 ([ImageMode]) 상태 머신 관리.
- * - 이미지 선택 / 이동 / 크기 조절 / 회전 / 삭제 — Document immutable copy-on-write 로 새
- *   인스턴스 산출 후 [EditorViewModel.setDocument] 갱신 (HandwritingViewModel.eraseStrokeElementsAt
- *   패턴 정합).
- * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ImageElement] 를 traversal.
+ * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 + dispatch 환류 + 선택 상태)은
+ * [ElementTransformController] 가 단일 소유(SSoT)하며, 본 ViewModel 은 controller 를 멤버로
+ * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
- * # 도메인 모델
+ * - **이미지 삽입 (생성)** — SAF Content URI 로딩 → 픽셀 크기 추출 → referenceKey 발급 →
+ *   [ImageEngine.buildImage] builder + [EditorCommand.AddOverlay] dispatch + [ImageByteSink]
+ *   등록 ([insertImage] / [readBytesAndMetadata] / [generateReferenceKey]).
+ * - **선택 이미지 스타일 변경** — style 교체 element 산출 + [ElementTransformController.replace]
+ *   경유 단일 [EditorCommand.ReplaceOverlay] dispatch ([updateSelectedImageStyle]).
  *
- * - [ImageElement] : [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유).
- * - [ImageElement.referenceKey] (`.dnote` media/ 파트 entry key) 단일화 (.dnote §6.6.4).
- * - builder 가 픽셀 크기 + DPI 를 받아 EMU 변환된 bounds 만 산출.
- * - [EditorViewModel] 만 의존 (단일 dispatch 진입점).
- * - [EditorCommand.AddOverlay] dispatch (atomic transaction 트리거 가능 — EphemeralPage →
- *   PermanentPage 시 PageId 승계 I-FP3).
- * - [ElementId] 식별자 표준.
+ * # 상태 소유권
+ *
+ * 선택 상태([selectedImageId] / [selectedImageElement]) · 조작 mode([imageMode]) · element 집계
+ * ([allImageElements]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
+ * 가 소유하고 ViewModel 은 read-only forward 합니다. ViewModel 은 자체 선택 / 조작 MutableStateFlow
+ * 를 보유하지 않습니다 (이중 소유 차단).
+ *
+ * # 조작 forwarding 규약
+ *
+ * - 선택 / 해제 ([selectImage] / [deselectImage]) 는 thin forward 입니다 (Image 는 Shape 와 달리
+ *   선택 부가 hook 없음).
+ * - 이동 / 크기 조절 / 회전 ([moveSelectedImage] / [resizeSelectedImage] / [rotateSelectedImage])
+ *   은 toolbar / 단발 호출용 단일 변환으로, controller 의
+ *   [ElementTransformController.beginTransform] → 변환 → [ElementTransformController.finishTransform]
+ *   라이프사이클을 한 번에 수행하여 단일 [EditorCommand.ReplaceOverlay] dispatch 로 정합됩니다
+ *   (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 호출).
  *
  * # referenceKey 발급 정책
  *
@@ -96,6 +85,7 @@ enum class ImageMode {
  * @property dpi 화면 DPI (EMU 변환용).
  *
  * @see ImageElement
+ * @see ElementTransformController
  * @see EditorCommand.AddOverlay
  * @see EditorViewModel
  */
@@ -126,59 +116,91 @@ class ImageViewModel(
         internal const val MAX_RENDER_DIMENSION = 2048
     }
 
-    // ==================== StateFlow ====================
+    // ==================== 공통 조작 controller (VM-local 생성, Koin 무변경) ====================
 
-    private val _imageMode = MutableStateFlow(ImageMode.IDLE)
-    val imageMode: StateFlow<ImageMode> = _imageMode.asStateFlow()
-
-    private val _selectedImageId = MutableStateFlow<ElementId?>(null)
-    val selectedImageId: StateFlow<ElementId?> = _selectedImageId.asStateFlow()
-
-    private val _selectedImageElement = MutableStateFlow<ImageElement?>(null)
-    val selectedImageElement: StateFlow<ImageElement?> = _selectedImageElement.asStateFlow()
+    private val controller = ElementTransformController(
+        editorViewModel = editorViewModel,
+        rebuilder = ImageElementRebuilder(),
+        elementType = ImageElement::class,
+        scope = viewModelScope
+    )
 
     /**
-     * Document 의 모든 [ImageElement] 집계 (UI 렌더링 source) — HandwritingViewModel.allStrokeElements
-     * 패턴 정합.
+     * 공통 조작 controller — 입력 레이어의 조작 라이프사이클(drag-loop) 직접 구동 + 합성 site
+     * 의 [com.starpiece.docunote.application.viewmodel.element.ElementControllerSet] 조립용.
+     *
+     * Image 는 선택 부가 hook 이 없어 [selectImage] 가 raw `select` 의 thin forward 이나, 합성
+     * site 의 콜백 일관성(Shape 와 동형) 을 위해 set 조립 시 [selectImage] / [deselectImage] 를
+     * 콜백으로 주입합니다.
      */
-    val allImageElements: StateFlow<List<ImageElement>> = editorViewModel.document
-        .map { document -> collectAllImageElements(document) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = collectAllImageElements(editorViewModel.document.value)
-        )
+    val transformController: ElementTransformController<ImageElement> get() = controller
 
-    // ==================== 이미지 삽입 ====================
+    // ==================== 조작 상태 (controller 소유, read-only forward) ====================
+
+    /** 선택된 이미지의 [ElementId] (없으면 null) — controller 소유. */
+    val selectedImageId: StateFlow<ElementId?> = controller.selectedId
+
+    /** 선택된 이미지 element (핸들 SSoT, 없으면 null) — controller 소유. */
+    val selectedImageElement: StateFlow<ImageElement?> = controller.selectedElement
+
+    /** Document 의 모든 [ImageElement] 집계 (UI 렌더링 source) — controller 소유. */
+    val allImageElements: StateFlow<List<ImageElement>> = controller.allElements
+
+    /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING) — controller 소유. */
+    val imageMode: StateFlow<ElementTransformMode> = controller.mode
 
     /**
-     * SAF Content URI 에서 이미지를 로딩하여 [targetPageId] Page.overlays 에 삽입.
+     * 선택 이미지의 ephemeral owner [PageId] (없으면 null) — controller 소유.
+     *
+     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 pageTop 주입에
+     * 사용한다. idle fallback 은 소비자가 `?: document.findOwnerPageId(id)` 로 결합한다.
+     */
+    val imageEphemeralOwnerPageId: StateFlow<PageId?> = controller.ephemeralOwnerPageId
+
+    /** longpress context menu 요청 신호 (소비는 E4 영역) — controller 소유. */
+    val contextMenuRequest: StateFlow<ContextMenuRequest?> = controller.contextMenuRequest
+
+    // ==================== 삽입(생성) 상태 (VM-local) ====================
+
+    private val _insertMode = MutableStateFlow(ImageInsertMode.IDLE)
+    /** 이미지 *삽입* 상태 — 조작 상태는 [imageMode] 참조. */
+    val insertMode: StateFlow<ImageInsertMode> = _insertMode.asStateFlow()
+
+    // ==================== 이미지 삽입 (생성, 고유) ====================
+
+    /**
+     * SAF Content URI 에서 이미지를 로딩하여 커서 표시 페이지(dispatch 시점 도메인 해상)에 삽입.
      *
      * 비동기 처리 흐름:
-     * 1. imageMode = INSERTING.
+     * 1. insertMode = INSERTING.
      * 2. Content URI → InputStream → BitmapFactory inJustDecodeBounds (픽셀 크기 추출).
      * 3. referenceKey 발급 (`media/img-{uuid}.{ext}` — `.dnote` §6.6.4 규칙).
      * 4. ImageEngine.buildImage(referenceKey, mimeType, widthPixels, heightPixels, dpi).
-     * 5. EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.
-     * 6. imageMode = IDLE.
+     * 5. `EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element)`
+     *    dispatch — 삽입 대상 페이지는 ViewModel 이 아니라 dispatch 시점 도메인이 커서 표시
+     *    권위(`LayoutEngine.resolveCaretPosition`)로 해상한다. Page.overlays 추가 + 격상
+     *    atomic transaction.
+     * 6. insertMode = IDLE.
      *
      * # 실제 media/ 파트 저장 영역 외
      *
      * referenceKey 발급 + ImageElement 정합을 보장합니다.
      *
      * @param contentUri SAF 에서 반환된 Content URI.
-     * @param targetPageId 이미지가 추가될 [Page.id].
-     * @param onComplete 삽입 완료 / 실패 시 호출되는 콜백.
+     * @param onComplete 삽입 완료 시 호출되는 콜백 — 성공 여부([Boolean])를 전달한다. 호출자는
+     *   이 값으로 성공 / 실패 문면을 분기해야 한다 (실패 시 "Image inserted" 로그를 남기지
+     *   않기 위함).
      */
-    fun insertImage(contentUri: Uri, targetPageId: PageId, onComplete: () -> Unit = {}) {
-        if (_imageMode.value != ImageMode.IDLE) {
-            Log.w(TAG, "insertImage() ignored: mode=${_imageMode.value}")
+    fun insertImage(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {}) {
+        if (_insertMode.value != ImageInsertMode.IDLE) {
+            Log.w(TAG, "insertImage() ignored: insertMode=${_insertMode.value}")
             return
         }
 
-        _imageMode.value = ImageMode.INSERTING
+        _insertMode.value = ImageInsertMode.INSERTING
 
         viewModelScope.launch {
+            var success = false
             try {
                 // SAF Content URI 안 byte 를 IO thread 에서 read + metadata 추출. raw byte 는
                 // imageByteSink 로 등록하여 후속 .dnote 저장 시점에 ZIP `media/` entry 로 영속화
@@ -204,12 +226,18 @@ class ImageViewModel(
                         dpi = dpi
                     )
 
-                    editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+                    editorViewModel.dispatch(
+                        EditorCommand.AddOverlay(
+                            EditorCommand.AddOverlay.Target.CaretDisplayPage,
+                            element
+                        )
+                    )
+                    success = true
 
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
-                            "insertImage: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
+                            "insertImage: dispatched AddOverlay(target=caret-display, " +
                                 "elementId=${element.id.raw}, referenceKey=$referenceKey, " +
                                 "mime=$mimeType, size=${width}x${height}, " +
                                 "bytes=${bytes.size}B sinked)"
@@ -221,303 +249,203 @@ class ImageViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Image insertion failed", e)
             } finally {
-                _imageMode.value = ImageMode.IDLE
-                onComplete()
+                _insertMode.value = ImageInsertMode.IDLE
+                onComplete(success)
             }
         }
     }
 
-    // ==================== 이미지 선택/해제 ====================
+    // ==================== 이미지 선택/해제 (controller forward) ====================
 
     /**
-     * 이미지 선택 — Document traversal 로 [ImageElement] 조회 후 SELECTED 모드로 전환.
+     * 이미지 선택 — [ElementTransformController.select] forward.
+     *
+     * crop 편집 중(CROPPING) 타 element 로 전환하는 경우 [ElementTransformController.commitCrop] 을
+     * 선행해 진행 중 crop 세션을 단일 ReplaceOverlay 로 커밋한 뒤 선택을 전환한다 (crop 종료 트리거
+     * 집합 중 '타 element select'). CROPPING 이 아니면 commitCrop 은 no-op 이라 일반 선택은 무영향.
      */
     fun selectImage(imageId: ElementId) {
-        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
-        _selectedImageId.value = imageId
-        _selectedImageElement.value = element
-        _imageMode.value = ImageMode.SELECTED
+        controller.commitCrop()
+        controller.select(imageId)
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "selectImage: ${imageId.raw}")
         }
     }
 
+    /**
+     * 이미지 선택 해제 — [ElementTransformController.deselect] forward.
+     *
+     * crop 편집 중(CROPPING) 선택 해제(빈 영역 tap / cross-type 전환)는
+     * [ElementTransformController.commitCrop] 을 선행해 진행 중 crop 세션을 커밋한 뒤 해제한다
+     * (crop 종료 트리거 집합 중 'deselect'). CROPPING 이 아니면 commitCrop 은 no-op.
+     */
     fun deselectImage() {
-        _selectedImageId.value = null
-        _selectedImageElement.value = null
-        _imageMode.value = ImageMode.IDLE
+        controller.commitCrop()
+        controller.deselect()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deselectImage")
         }
     }
 
     /**
-     * 선택된 이미지 삭제 — [EditorCommand.RemoveOverlay] dispatch.
-     *
-     * # RemoveOverlay dispatch 정합
-     *
-     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고
-     * [EditorCommand.RemoveOverlay] dispatch 로 통합 (Editor spec v0.6 §5.4 dispatch 정책).
-     * EditorEngine 의 4-step atomic transaction 을 거치며 Undo / Redo / autoSave / version
-     * 통합이 자동 보장됩니다.
-     *
-     * owner pageId 식별 path — selected image 가 어떤 [PermanentPage] 의 [Page.overlays]
-     * 에 속하는지 [Document.pages] traversal 로 식별. EphemeralPage 는 invariant I-EP1
-     * (overlays 항상 empty) 로 매칭 불가하므로 자연 PermanentPage 만 hit.
+     * 선택된 이미지 삭제 — [ElementTransformController.delete] 위임 (단일 RemoveOverlay dispatch +
+     * deselect).
      */
     fun deleteSelectedImage() {
-        val imageId = _selectedImageId.value ?: return
-        val ownerPageId = findOwnerPageId(editorViewModel.document.value, imageId) ?: return
-        editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, imageId))
+        controller.delete()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelectedImage: dispatched RemoveOverlay(pageId=${ownerPageId.raw}, elementId=${imageId.raw})")
+            Log.d(TAG, "deleteSelectedImage")
         }
-        deselectImage()
     }
 
     /**
-     * [elementId] 가 속한 [PermanentPage] 의 [PageId] 를 식별합니다 — RemoveOverlay dispatch
-     * 의 owner pageId 인자 산출용.
+     * context menu 신호 소거 — [ElementTransformController.dismissContextMenu] 위임
+     * ([contextMenuRequest] 를 null 로 set).
      *
-     * @return 매칭 [Page.id], 없으면 null (overlay 가 더 이상 존재하지 않음).
+     * 메뉴 닫기 트리거 (액션 완료 / 외부 tap / back / 선택 해제) 가 controller 의 신호 소거를 VM
+     * 메서드 경유로 호출하도록 캡슐화한다 — UI 가 [transformController] 를 직접 노출받지 않고
+     * VM 표면 (삭제 메서드와 동일 일관성) 으로 닫기를 위임한다.
      */
-    private fun findOwnerPageId(document: Document, elementId: ElementId): PageId? {
-        for (page in document.pages) {
-            if (page.overlays.any { it.id == elementId }) {
-                return page.id
-            }
-        }
-        return null
+    fun dismissContextMenu() {
+        controller.dismissContextMenu()
     }
 
     // ==================== 이미지 변환 ====================
 
     /**
-     * 선택된 이미지 이동 — ElementTransform 결합 후 immutable copy-on-write.
+     * 선택된 이미지 이동 — 단발 변환 (begin → move → finish) 으로 단일 ReplaceOverlay dispatch.
      *
-     * [deltaX] / [deltaY] Long 격상 ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
+     * toolbar / 비-drag 단일 호출용입니다. drag-loop 는 입력 레이어가 controller 를 프레임별로
+     * 직접 호출합니다.
      */
     fun moveSelectedImage(deltaX: Long, deltaY: Long) {
-        val imageId = _selectedImageId.value ?: return
-        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
-        _imageMode.value = ImageMode.MOVING
-
-        val moveTransform = ElementTransform(offsetX = deltaX, offsetY = deltaY)
-        val combined = element.transform.combine(moveTransform)
-        val updated = ImageElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            referenceKey = element.referenceKey,
-            mimeType = element.mimeType,
-            transform = combined
-        )
-        replaceImageElement(updated)
+        controller.beginTransform()
+        controller.move(deltaX, deltaY)
+        controller.finishTransform()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "moveSelectedImage: ${imageId.raw} delta=($deltaX, $deltaY)")
+            Log.d(TAG, "moveSelectedImage: delta=($deltaX, $deltaY)")
         }
     }
 
     /**
-     * 선택된 이미지 크기 조절 — resizeSelectedImage 알고리즘 (deltaXSign /
-     * deltaYSign 보정 + 회전 역회전 + 종횡비 유지) 보존, ElementTransform.scaleX/scaleY 결합.
+     * 선택된 이미지 크기 조절 — 단발 변환 (begin → resize → finish) 으로 단일 ReplaceOverlay
+     * dispatch.
      *
-     * [deltaX] / [deltaY] Long 격상.
+     * grab 스냅샷은 [ElementTransformController.beginTransform] 이 선택 element 로 보관하므로,
+     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (bounds 모서리 재산출
+     * — 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정 `(M−I)·중심차`, scale identity 유지).
      */
     fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long) {
-        val imageId = _selectedImageId.value ?: return
-        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
-        _imageMode.value = ImageMode.RESIZING
-
-        // 1. 회전된 이미지의 경우, 화면 공간 delta 를 로컬 geometry 공간으로 역회전.
-        val rotation = element.transform.rotation
-        val localDeltaX: Long
-        val localDeltaY: Long
-        if (rotation != 0f) {
-            val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toLong()
-            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toLong()
-        } else {
-            localDeltaX = deltaX
-            localDeltaY = deltaY
-        }
-
-        // 2. delta 방향 보정 (deltaXSign / deltaYSign 으로 핸들 방향 통일).
-        val effectiveDx: Long = localDeltaX * handle.deltaXSign
-        val effectiveDy: Long = localDeltaY * handle.deltaYSign
-
-        // 3. 종횡비 유지 스케일 계산.
-        val (scaleX, scaleY) = calculateAspectRatioScale(handle, effectiveDx, effectiveDy, element)
-
-        val scaleTransform = ElementTransform(scaleX = scaleX, scaleY = scaleY)
-        val combined = element.transform.combine(scaleTransform)
-        val updated = ImageElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            referenceKey = element.referenceKey,
-            mimeType = element.mimeType,
-            transform = combined
-        )
-        replaceImageElement(updated)
+        controller.beginTransform()
+        controller.resize(handle, deltaX, deltaY)
+        controller.finishTransform()
         if (BuildConfig.DEBUG) {
-            Log.d(
-                TAG,
-                "resizeSelectedImage: ${imageId.raw} handle=$handle " +
-                    "delta=($deltaX, $deltaY) scale=($scaleX, $scaleY)"
-            )
+            Log.d(TAG, "resizeSelectedImage: handle=$handle delta=($deltaX, $deltaY)")
         }
     }
 
     /**
-     * 선택된 이미지 회전 — ElementTransform.rotation 결합 후 immutable copy-on-write.
+     * 선택된 이미지 회전 — 단발 변환 (begin → rotate → finish) 으로 단일 ReplaceOverlay dispatch.
      */
     fun rotateSelectedImage(angleDelta: Float) {
-        val imageId = _selectedImageId.value ?: return
-        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
-        _imageMode.value = ImageMode.ROTATING
+        controller.beginTransform()
+        controller.rotate(angleDelta)
+        controller.finishTransform()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "rotateSelectedImage: angleDelta=$angleDelta")
+        }
+    }
 
-        val rotateTransform = ElementTransform(rotation = angleDelta)
-        val combined = element.transform.combine(rotateTransform)
+    // ==================== 이미지 crop 편집 (진입/종료 forward) ====================
+
+    /**
+     * crop 편집 진입 — [ElementTransformController.enterCropMode] forward.
+     *
+     * 선택 이미지를 [ElementTransformMode.CROPPING] 으로 전환합니다 (dispatch 0). 진입 후 crop 핸들
+     * drag 는 입력 레이어가 controller 를 프레임별로 직접 구동하며(`controller.crop`), 세션 커밋은
+     * [commitImageCrop] 이 단독으로 담당합니다(single-commit-on-exit). 선택 이미지가 없으면 no-op.
+     */
+    fun beginImageCrop() {
+        controller.enterCropMode()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "beginImageCrop")
+        }
+    }
+
+    /**
+     * crop 편집 커밋 — [ElementTransformController.commitCrop] forward.
+     *
+     * crop 세션 종료 트리거 중 **패널 crop 토글 off** 가 본 메서드를 호출합니다. 나머지 종료
+     * 트리거(deselect / 타 element select)는 [selectImage] / [deselectImage] 가
+     * [ElementTransformController.commitCrop] 을 직접 선행 호출하므로 본 메서드를 경유하지 않습니다.
+     * 세션 내 변경이 있으면 단일 [EditorCommand.ReplaceOverlay] 로 커밋하고 mode 를 SELECTED 로
+     * 되돌립니다 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합됩니다. CROPPING 이 아니면 no-op.
+     */
+    fun commitImageCrop() {
+        controller.commitCrop()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "commitImageCrop")
+        }
+    }
+
+    /**
+     * crop 편집 세션-전체 취소 — [ElementTransformController.cancelCrop] forward.
+     *
+     * 진입 시점 상태로 ephemeral 을 원복하고 mode 를 SELECTED 로 되돌립니다
+     * (dispatch 0). crop 핸들 drag 도중의 mid-drag 취소(세션 유지)와 달리 세션 전체를 취소합니다.
+     */
+    fun cancelImageCrop() {
+        controller.cancelCrop()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "cancelImageCrop")
+        }
+    }
+
+    // ==================== 이미지 편집 (스타일, 고유) ====================
+
+    /**
+     * 선택된 이미지 스타일 변경 — 이미지 고유 액션.
+     *
+     * controller 가 보유한 선택 element([ElementTransformController.selectedElement]) 의 style 만
+     * 새 값으로 교체한 element 를 산출하여 [ElementTransformController.replace] 로 단일
+     * [EditorCommand.ReplaceOverlay] dispatch + 핸들 캐시 동기 갱신합니다. 선택 element 가 없으면
+     * no-op.
+     *
+     * # 내용-동일 dirty-guard (변경 0 = dispatch 0)
+     *
+     * 선택 element 의 현재 style 과 [style] 이 내용 동일이면 dispatch 를 생략합니다 —
+     * ReplaceOverlay 는 내용 동일에도 Success + bufferable=false 라 매 호출 1 Undo entry 가
+     * 쌓이므로(같은 값 재탭 / 무이동 Slider commit) mutator 선두에서 차단합니다.
+     * 비교는 [ImageStyle] data class 구조적 equality (`element.style == style`) 만 사용합니다 —
+     * [ImageElement] 는 plain class 라 element 전체 비교는 reference equality 가 되어 무의미하므로
+     * 금지합니다.
+     *
+     * # 선택 snapshot 의 document 재정합
+     *
+     * mutator base 인 [ElementTransformController.selectedElement] 는 select/replace 가 동기
+     * 갱신하는 snapshot 이되, document StateFlow emit 시 mode-게이트 재정합 관찰자가 Undo/Redo 로
+     * 되돌려진 진실로 핸들을 재동기화합니다(변환 활성 중에는 ephemeral 우선). 따라서 Undo 적용
+     * 후에도 base 가 stale 로 남지 않으며, Shape/Image 양측이 동일 controller 코드로 정합됩니다.
+     */
+    fun updateSelectedImageStyle(style: ImageStyle) {
+        val element = controller.selectedElement.value ?: return
+        if (element.style == style) return // 내용-동일 dirty-guard — Undo entry 무오염.
         val updated = ImageElement(
             id = element.id,
             bounds = element.bounds,
             zOrder = element.zOrder,
             referenceKey = element.referenceKey,
             mimeType = element.mimeType,
-            transform = combined
+            transform = element.transform,
+            style = style
         )
-        replaceImageElement(updated)
+        controller.replace(updated)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "rotateSelectedImage: ${imageId.raw} angleDelta=$angleDelta")
+            Log.d(TAG, "updateSelectedImageStyle: ${element.id.raw}")
         }
     }
 
-    /**
-     * 드래그 완료 시 호출 (MOVING / RESIZING / ROTATING → SELECTED).
-     */
-    fun finishTransform() {
-        if (_selectedImageId.value != null) {
-            _imageMode.value = ImageMode.SELECTED
-        }
-    }
-
-    // ==================== 히트 테스트 ====================
-
-    /**
-     * 지정 좌표의 이미지 검색 (탭 히트 테스트) — Document traversal + bounds 포함 검사.
-     *
-     * Z-order 상위 (최신 추가) 우선.
-     *
-     * [x] / [y] [Long] — page-local EMU 좌표는
-     * [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형.
-     *
-     * @param x X 좌표 (page-local EMU, [Long]).
-     * @param y Y 좌표 (page-local EMU, [Long]).
-     * @return 해당 위치의 [ImageElement.id], 없으면 null.
-     */
-    fun findImageAt(x: Long, y: Long): ElementId? {
-        val document = editorViewModel.document.value
-        return document.pages
-            .asReversed()
-            .asSequence()
-            .flatMap { page -> page.overlays.asReversed().asSequence() }
-            .filterIsInstance<ImageElement>()
-            .firstOrNull { element ->
-                val bounds = element.bounds
-                x in bounds.left..bounds.right && y in bounds.top..bounds.bottom
-            }
-            ?.id
-    }
-
-    // ==================== Private helpers ====================
-
-    /**
-     * Document 의 모든 [Page.overlays] 안 [ImageElement] 를 수집합니다.
-     */
-    private fun collectAllImageElements(document: Document): List<ImageElement> {
-        val result = mutableListOf<ImageElement>()
-        for (page in document.pages) {
-            for (overlay in page.overlays) {
-                if (overlay is ImageElement) {
-                    result.add(overlay)
-                }
-            }
-        }
-        return result
-    }
-
-    /**
-     * Document traversal 로 [ImageElement] 조회.
-     */
-    private fun findImageElement(document: Document, imageId: ElementId): ImageElement? {
-        for (page in document.pages) {
-            for (overlay in page.overlays) {
-                if (overlay is ImageElement && overlay.id == imageId) {
-                    return overlay
-                }
-            }
-        }
-        return null
-    }
-
-    /**
-     * Page.overlays 안 [ImageElement] 를 새 인스턴스로 교체 — immutable copy-on-write.
-     */
-    private fun replaceImageElement(updated: ImageElement) {
-        val document = editorViewModel.document.value
-        val newDocument = mapOverlay(document, updated.id) { updated } ?: return
-        editorViewModel.setDocument(
-            document = newDocument,
-            cursor = editorViewModel.cursor.value,
-            selection = editorViewModel.selection.value
-        )
-        _selectedImageElement.value = updated
-    }
-
-    private fun mapOverlay(
-        document: Document,
-        elementId: ElementId,
-        transformer: (ImageElement) -> ImageElement
-    ): Document? {
-        var changed = false
-        val newPages = document.pages.map { page ->
-            val matched = page.overlays.firstOrNull {
-                it is ImageElement && it.id == elementId
-            } as? ImageElement
-            if (matched == null) {
-                page
-            } else {
-                changed = true
-                val newOverlays = page.overlays.map { overlay ->
-                    if (overlay.id == elementId && overlay is ImageElement) {
-                        transformer(overlay)
-                    } else {
-                        overlay
-                    }
-                }
-                buildPageWithOverlays(page, newOverlays)
-            }
-        }
-        if (!changed) return null
-        return Document(id = document.id, pages = newPages, metadata = document.metadata)
-    }
-
-    private fun buildPageWithOverlays(
-        page: Page,
-        newOverlays: List<com.starpiece.docunote.domain.document.model.PageElement>
-    ): Page {
-        return when (page) {
-            is PermanentPage -> PermanentPage(
-                id = page.id,
-                pageSettings = page.pageSettings,
-                overlays = newOverlays,
-                flow = page.flow,
-                ephemeralPageIds = page.ephemeralPageIds
-            )
-            else -> page
-        }
-    }
+    // ==================== Private helpers (이미지 삽입 고유) ====================
 
     /**
      * Content URI 에서 이미지의 MIME / 픽셀 크기 + raw byte payload 를 추출 (IO thread).
@@ -593,41 +521,6 @@ class ImageViewModel(
         }
         val uuid = UUID.randomUUID().toString()
         return "media/img-$uuid.$ext"
-    }
-
-    /**
-     * 종횡비 유지 스케일 계산 — calculateAspectRatioScale 알고리즘.
-     *
-     * [effectiveDx] / [effectiveDy] Long 격상 ([resizeSelectedImage] cascade — boundsWidth/Height Float 산식에 자연 합산).
-     */
-    private fun calculateAspectRatioScale(
-        handle: HandlePosition,
-        effectiveDx: Long,
-        effectiveDy: Long,
-        image: ImageElement
-    ): Pair<Float, Float> {
-        val boundsWidth = (image.bounds.right - image.bounds.left).toFloat()
-        val boundsHeight = (image.bounds.bottom - image.bounds.top).toFloat()
-        if (boundsWidth == 0f || boundsHeight == 0f) return Pair(1f, 1f)
-
-        return when (handle) {
-            HandlePosition.TOP_LEFT, HandlePosition.TOP_RIGHT,
-            HandlePosition.BOTTOM_LEFT, HandlePosition.BOTTOM_RIGHT -> {
-                val scaleByX = (boundsWidth + effectiveDx) / boundsWidth
-                val scaleByY = (boundsHeight + effectiveDy) / boundsHeight
-                val uniformScale = maxOf(scaleByX, scaleByY, 0.1f)
-                Pair(uniformScale, uniformScale)
-            }
-            HandlePosition.TOP_CENTER, HandlePosition.BOTTOM_CENTER -> {
-                val scaleY = ((boundsHeight + effectiveDy) / boundsHeight).coerceAtLeast(0.1f)
-                Pair(scaleY, scaleY)
-            }
-            HandlePosition.MIDDLE_LEFT, HandlePosition.MIDDLE_RIGHT -> {
-                val scaleX = ((boundsWidth + effectiveDx) / boundsWidth).coerceAtLeast(0.1f)
-                Pair(scaleX, scaleX)
-            }
-            else -> Pair(1f, 1f)
-        }
     }
 }
 

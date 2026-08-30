@@ -1,0 +1,531 @@
+package com.starpiece.docunote.application.viewmodel.element
+
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineStyle
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * [ElementTransformController] crop 편집 API 단위 테스트 ([ImageElement] 인스턴스로 검증 —
+ * crop 은 이미지 전용 기능이라 referenceKey / mimeType 등 이미지 고유 필드 보존을 함께 검증).
+ *
+ * # 검증 영역
+ *
+ * - **enterCropMode / commitCrop / cancelCrop / cancelTransform(CROPPING)**: mode 전이 + dispatch.
+ * - **single-commit-on-exit (AC3)**: 세션 내 여러 핸들 drag+release 반복 → 총 ReplaceOverlay 1.
+ * - **finishTransform CROPPING defer**: crop 핸들 release → dispatch 0 단독 (mode CROPPING 유지).
+ * - **dirty-guard (R1)**: 무변경 세션(핸들 미조정) 및 값-동등 다른 인스턴스 세션(crop→전체 frame
+ *   fold) 모두 dispatch 0. 후자는 base 와 값 동등하나 참조 상이한 ephemeral 로 필드 비교를 판별
+ *   (plain-class element 전체 `==` 오사용 시 spurious dispatch 회귀 포착).
+ * - **cancelCrop 오호출 방어**: 비-CROPPING / IDLE stray 호출 → no-op (mode 전복 없음).
+ * - **owner-null no-op**: commitCrop 시 owner 미식별 → dispatch 0.
+ * - **필드 보존 (R1)**: crop 결과가 id / zOrder / referenceKey / mimeType / transform 보존.
+ * - **findHandleAt mode 분기 (R2)**: CROPPING → CROP_\* only, SELECTED → resize.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ElementTransformControllerCropTest : BaseTest() {
+
+    private lateinit var editorViewModel: EditorViewModel
+    private lateinit var documentFlow: MutableStateFlow<Document>
+
+    private val pageId: PageId = PageId.generate()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        editorViewModel = mockk(relaxed = true)
+        documentFlow = MutableStateFlow(documentWithOverlays(emptyList()))
+        every { editorViewModel.document } returns documentFlow.asStateFlow()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun newController(scope: kotlinx.coroutines.CoroutineScope) =
+        ElementTransformController(
+            editorViewModel = editorViewModel,
+            rebuilder = ImageElementRebuilder(),
+            elementType = ImageElement::class,
+            scope = scope
+        )
+
+    // ========================================
+    // enterCropMode
+    // ========================================
+
+    @Test
+    fun `enterCropMode — mode CROPPING 전이 (dispatch 0)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+
+        controller.enterCropMode()
+
+        assertEquals(ElementTransformMode.CROPPING, controller.mode.value)
+        // ephemeral 은 committed-form 유지 (진입 시점 그대로).
+        assertEquals(image.id, controller.selectedElement.value?.id)
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    @Test
+    fun `enterCropMode — 선택 없음 시 no-op`() = runTest {
+        val controller = newController(backgroundScope)
+
+        controller.enterCropMode()
+
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+    }
+
+    // ========================================
+    // single-commit-on-exit (AC3) + finishTransform defer
+    // ========================================
+
+    @Test
+    fun `crop 세션 (여러 핸들 각각 drag+release) — 총 ReplaceOverlay dispatch 1 (same-page, AC3)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        // drag 1 — BOTTOM_RIGHT 핸들로 우/하 경계 안쪽 이동.
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+        controller.finishTransform()  // CROPPING defer — dispatch 0.
+        // drag 2 — TOP_LEFT 핸들로 좌/상 경계 안쪽 이동.
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100_000L, 100_000L))
+        controller.finishTransform()  // CROPPING defer — dispatch 0.
+
+        // 세션 종료 커밋 — 다중 release 에도 단일 ReplaceOverlay.
+        controller.commitCrop()
+
+        verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                EditorCommand.ReplaceOverlay(pageId, controller.selectedElement.value!!)
+            )
+        }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `finishTransform (CROPPING 중) — dispatch 0 단독 + mode CROPPING 유지 (defer 회귀 방어)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+
+        controller.finishTransform()
+
+        // crop 핸들 release 는 커밋하지 않음 — 커밋은 commitCrop 이 전담.
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        // mode 는 CROPPING 유지 (세션 지속).
+        assertEquals(ElementTransformMode.CROPPING, controller.mode.value)
+    }
+
+    // ========================================
+    // dirty-guard (R1)
+    // ========================================
+
+    @Test
+    fun `무변경 세션 (enter→commit, 핸들 미조정) — dispatch 0`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+
+        controller.enterCropMode()
+        // crop 핸들 조정 없이 바로 커밋. 이 경로는 ephemeral 이 base 와 '동일 인스턴스'(참조 동등)라
+        // 필드 비교/참조 비교 어느 구현에서도 dispatch 0 이 되므로, R1 참조-== 회귀는 아래 판별 테스트가
+        // 별도로 봉인한다(본 테스트는 무변경 세션의 기본 no-op 만 확인).
+        controller.commitCrop()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `값-동등 다른 인스턴스 세션 (crop→전체 frame fold) — dispatch 0 (필드 비교 판별, R1)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        // 이미 full-frame 인 crop 을 BOTTOM_RIGHT 로 바깥으로 drag → frame clamp 로 newRect=full,
+        // normalizeAndFold 가 (0,0,1,1)→null fold → rebuildCropped 가 bounds==base·crop==null 인
+        // '새 인스턴스'(값 동일, 참조 상이) 를 산출한다.
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(100_000L, 100_000L))
+
+        val ephemeral = controller.selectedElement.value!!
+        // 판별 전제: ephemeral 은 base 와 값-동등하나 다른 인스턴스여야 판별력이 있다.
+        assertEquals(image.bounds, ephemeral.bounds)
+        assertNull(ephemeral.style.crop)
+        assertNotSame(image, ephemeral)
+
+        // 필드 비교 dirty-guard → 무변경 → dispatch 0. element 전체 참조 `==` 오사용이면 distinct
+        // 인스턴스라 changed=true → spurious dispatch 1 → RED (이 테스트가 참조-== 회귀를 실제로 포착).
+        controller.commitCrop()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    @Test
+    fun `commitCrop — CROPPING 아니면 no-op`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)  // mode = SELECTED (CROPPING 아님).
+
+        controller.commitCrop()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `commitCrop — owner page 식별 실패 시 dispatch 0`() = runTest(UnconfinedTestDispatcher()) {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+
+        // document 에서 element 제거 — owner 미식별 (CROPPING 중이라 재정합 관찰자는 skip).
+        documentFlow.value = documentWithOverlays(emptyList())
+        advanceUntilIdle()
+        controller.commitCrop()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    // ========================================
+    // cancel — 세션-전체 vs mid-drag
+    // ========================================
+
+    @Test
+    fun `cancelCrop — 세션-전체 원복 (진입 시점 element) + mode SELECTED`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+
+        controller.cancelCrop()
+
+        // 진입 시점(crop=null, full bounds) 으로 원복.
+        val reverted = controller.selectedElement.value
+        assertEquals(RectEMU(0L, 0L, 1_000_000L, 1_000_000L), reverted?.bounds)
+        assertNull(reverted?.style?.crop)
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    @Test
+    fun `cancelTransform (CROPPING 중) — 현재 핸들 drag 만 원복 + mode CROPPING 유지 (세션 보존)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()  // grabSnapshot = 진입 시점(full).
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+
+        controller.cancelTransform()
+
+        // grabSnapshot(진입 시점) 으로 ephemeral 원복.
+        assertEquals(RectEMU(0L, 0L, 1_000_000L, 1_000_000L), controller.selectedElement.value?.bounds)
+        // mode 는 CROPPING 유지 — mid-drag 취소는 세션을 이탈시키지 않음.
+        assertEquals(ElementTransformMode.CROPPING, controller.mode.value)
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    @Test
+    fun `cancelCrop — CROPPING 아니면 no-op (SELECTED 유지)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)  // SELECTED (CROPPING 아님).
+
+        controller.cancelCrop()
+
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `cancelCrop — IDLE stray 호출은 SELECTED 로 전복하지 않음 (오호출 방어)`() = runTest {
+        val controller = newController(backgroundScope)
+        // 선택 없음 = IDLE. 세션 밖 stray/중복 cancelCrop 은 no-op 이어야 한다.
+        controller.cancelCrop()
+
+        // 가드 없으면 mode 가 SELECTED 로 전복되어 selectedElement=null 인데 SELECTED 인 불일치 발생.
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+        assertNull(controller.selectedElement.value)
+    }
+
+    // ========================================
+    // 필드 보존 (R1) — plain class silent reset 방어
+    // ========================================
+
+    @Test
+    fun `crop 결과 — id∕zOrder∕referenceKey∕mimeType∕transform∕border 보존 (R1)`() = runTest {
+        val transform = ElementTransform(offsetX = 12_000L, offsetY = -3_000L, rotation = 30f)
+        // 비-null border — crop 편집이 border 를 떨구는 회귀(예: ImageStyle(crop=..) 오사용)를 포착.
+        val border = LineStyle().copy(color = 0xFF2266EE.toInt(), width = 3.5f)
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
+            zOrder = 7,
+            referenceKey = "media/img-abc.png",
+            mimeType = "image/png",
+            transform = transform,
+            style = ImageStyle(border = border)
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+
+        val ephemeral = controller.selectedElement.value!!
+        assertEquals(image.id, ephemeral.id)
+        assertEquals(7, ephemeral.zOrder)
+        assertEquals("media/img-abc.png", ephemeral.referenceKey)
+        assertEquals("image/png", ephemeral.mimeType)
+        // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
+        // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를
+        // 떨구지 않음을 봉인한다(δ 값 정확성 자체는 세 제약 crop 가드가 담당). offset 은 δ baking 으로
+        // base 와 달라진다(비-항등 M·crop 창 중심 이동 → δ≠0).
+        assertEquals(
+            transform.copy(offsetX = 0L, offsetY = 0L),
+            ephemeral.transform.copy(offsetX = 0L, offsetY = 0L)
+        )
+        assertNotEquals(
+            PointEMU(transform.offsetX, transform.offsetY),
+            PointEMU(ephemeral.transform.offsetX, ephemeral.transform.offsetY)
+        )
+        // crop 은 실제로 반영되어야 함 (bounds 축소 + crop 분율 설정).
+        assertNotEquals(image.bounds, ephemeral.bounds)
+        // border 는 crop 편집에 무영향 — withCrop=copy 로 정확 보존 (null 아닌 실 값 검증).
+        assertEquals(border, ephemeral.style.border)
+    }
+
+    // ========================================
+    // findHandleAt mode 분기 (R2)
+    // ========================================
+
+    @Test
+    fun `findHandleAt — CROPPING 은 CROP_ 핸들만 반환 (resize 핸들 미노출, R2)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        // 우하단 좌표 — CROPPING 에서는 CROP_BOTTOM_RIGHT 반환.
+        assertEquals(
+            HandlePosition.CROP_BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L))
+        )
+        // 회전 핸들 좌표(bounds 상단 위) — crop 맵에 rotation 없음 → null.
+        val rotationY = 0L - HandlePosition.ROTATION_HANDLE_OFFSET
+        assertNull(controller.findHandleAt(PointEMU(500_000L, rotationY)))
+    }
+
+    @Test
+    fun `findHandleAt — SELECTED 는 resize 핸들 반환 (mode 분기 대조)`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)  // SELECTED (CROPPING 아님).
+
+        // 동일 좌표가 SELECTED 에서는 resize BOTTOM_RIGHT 반환.
+        assertEquals(
+            HandlePosition.BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L))
+        )
+    }
+
+    // ========================================
+    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
+    // ========================================
+
+    @Test
+    fun `findHandleAt — CROPPING crop 핸들 hit 은 bounds 중심 pivot 으로 판정 (마커==hit 정합)`() = runTest {
+        // 비-항등(scale 2배) + off-center crop 이미지 [croppedScaledImage].
+        // bounds (0,0)-(200000,200000) = crop window, crop (0,0,0.2,0.2) → F=(0,0,1000000,1000000).
+        // bounds 중심 (100000,100000) ≠ F 중심 (500000,500000) — 두 pivot 이 상이해야 분기 판별 가능.
+        // CROP_BOTTOM_RIGHT local corner = (200000,200000). bounds 중심·scale2 역변환이 corner 에 정확히
+        // 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
+        // → 화면점 (300000,300000) 이 bounds 중심 pivot 으로 crop 코너에 정합 → CROP_BOTTOM_RIGHT hit.
+        // (구 F 중심 pivot 이면 (300000-500000)/2+500000 = 400000 = 코너 밖 → 회귀.)
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        assertEquals(
+            HandlePosition.CROP_BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+        )
+    }
+
+    @Test
+    fun `findHandleAt — SELECTED resize 핸들 hit 은 committed bounds 중심 pivot 으로 판정 (uniform)`() = runTest {
+        // 동일 fixture(cropped+scale2), SELECTED(CROPPING 아님) → resize 핸들 + committed 본체 렌더와
+        // 동일한 bounds 중심(가시 crop-window 중심) pivot(uniform). committed 렌더가 bounds 중심 pivot 을
+        // 쓰므로 hit 도 bounds 중심이어야 마커·본체·hit 가 정합한다(가시 중심 cascade — crop 이미지 SELECTED
+        // 도 bounds 중심).
+        // BOTTOM_RIGHT bounds corner (200000,200000). bounds 중심 (100000,100000)·scale2 역변환이 corner 에
+        // 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)  // SELECTED (CROPPING 아님).
+
+        assertEquals(
+            HandlePosition.BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+        )
+        // 구 F 중심 pivot 화면점(-100000)은 uniform bounds 중심 전이 후 BOTTOM_RIGHT 에 더 이상 hit
+        // 하지 않는다(bounds 중심 역변환 시 local (0,0) → TOP_LEFT — 변화 입증).
+        assertNotEquals(
+            HandlePosition.BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
+        )
+    }
+
+    // ========================================
+    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
+    // ========================================
+
+    @Test
+    fun `containsBody — CROPPING 은 bounds 중심 pivot 으로 body 판정 (uniform)`() = runTest {
+        // croppedScaledImage: bounds (0,0)-(200000,200000), crop (0,0,0.2,0.2), scale2 → F=(0,0,1000000,1000000).
+        // bounds 중심 (100000,100000)·scale2 역변환: local = (screen-100000)/2 + 100000 = screen/2 + 50000.
+        //  - 화면점 (250000,250000) → local (175000,175000) ∈ bounds → true (bounds 중심).
+        //    (구 F 중심(500000) pivot 이면 local (375000,375000) ∉ bounds → false — 판별.)
+        //  - 화면점 (-300000,-300000) → local (-100000,-100000) ∉ bounds → false (bounds 중심).
+        //    (구 F 중심 pivot 이면 local (100000,100000) ∈ bounds → true — 반대 방향 판별.)
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        assertTrue(controller.containsBody(PointEMU(250_000L, 250_000L)))
+        assertFalse(controller.containsBody(PointEMU(-300_000L, -300_000L)))
+    }
+
+    @Test
+    fun `containsBody — SELECTED 도 bounds 중심 pivot (uniform, findHandleAt 와 동일 규약)`() = runTest {
+        // 동일 fixture — containsBody 는 mode 무관 bounds 중심(가시 crop-window 중심, uniform). SELECTED
+        // 에서도 CROPPING 과 동일 판별점으로 bounds 중심 판정임을 봉인(향후 containsBody 가 mode 로 분기
+        // 하거나 F 중심으로 회귀하면 한 단언이 RED).
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)  // SELECTED (CROPPING 아님).
+
+        assertTrue(controller.containsBody(PointEMU(250_000L, 250_000L)))
+        assertFalse(controller.containsBody(PointEMU(-300_000L, -300_000L)))
+    }
+
+    // ========================================
+    // Fixture helpers
+    // ========================================
+
+    private fun imageElement(): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-fixture.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle.DEFAULT
+        )
+
+    /**
+     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 bounds 중심(가시 crop-window
+     * 중심) pivot(uniform)임을 F 중심과 대조해 판별하는 fixture. crop window(bounds)=(0,0)-(200000,200000),
+     * crop=(0,0,0.2,0.2) → full-source frame F=(0,0,1000000,1000000). bounds 중심 (100000,100000) ≠
+     * F 중심 (500000,500000) 이라 bounds 중심 적용 여부를 화면점으로 판별할 수 있다.
+     */
+    private fun croppedScaledImage(): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 200_000L, 200_000L),
+            zOrder = 0,
+            referenceKey = "media/img-crop-scaled.png",
+            mimeType = "image/png",
+            transform = ElementTransform(scaleX = 2f, scaleY = 2f),
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.2f, 0.2f))
+        )
+
+    private fun documentWithOverlays(
+        overlays: List<ImageElement>,
+        actualPageId: PageId = pageId
+    ): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val customPage = PermanentPage(
+            id = actualPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = overlays,
+            flow = basePage.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = base.id, pages = listOf<Page>(customPage), metadata = null)
+    }
+}

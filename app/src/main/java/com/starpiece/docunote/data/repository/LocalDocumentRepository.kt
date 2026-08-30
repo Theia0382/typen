@@ -82,25 +82,34 @@ class LocalDocumentRepository(
  * 로드 과정:
  * 1. 파일 존재 확인
  * 2. FileManager.readStream으로 Stream 직접 역직렬화 (ByteArray 적재 없음)
- * 3. 문서 검증 ([DocumentValidator.validate], — R-NEW1 회복)
+ * 3. 문서 검증 ([DocumentValidator.validate])
  * 4. Document 객체 반환
  *
- * # (R-NEW1 회복)
+ * # 검증
  *
- * legacy [Document]`.validate()` API 가 domain model 에서 폐기되어
- * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
- * 호출 경로도 외부 검증기로 동기화 (호출 site 강제 정책 일치).
- *
- * - [DocumentValidator.validate] 는 first-fail 정책 — 첫 invariant 위반 시
+ * Document 검증은 외부 검증기 ([DocumentValidator.validate]) 로 수행한다.
+ * [DocumentValidator.validate] 는 first-fail 정책 — 첫 invariant 위반 시
  * [DomainInvariantViolation] throw.
- * - 본 메서드는 [DomainInvariantViolation] 을 [InvalidDocumentException] 으로 wrap 하여
- * 기존 호출 site 의 catch 패턴을 보존 (계약 안정성).
+ *
+ * # 위반의 실제 귀착 타입
+ *
+ * `.dnote` 직렬화기 경유 로드에서 검증은 **역직렬화 내부에서 선행 수행**된다
+ * ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.deserialize] 는
+ * 도메인 위반을 wrap 하지 않고 raw 전파한다). 그 예외는 위 2단계의 `catch (e: Exception)`
+ * 이 잡아 [DeserializationException] 으로 재포장하므로, 실제 호출자가 받는 타입은
+ * [DeserializationException] 이고 [DomainInvariantViolation] 은 그 cause chain 에 보존된다.
+ * `EditorScreenHost` 의 `formatLoadFailureReason` 이 이 chain 에서 `invariantId` 를 복원한다.
+ *
+ * 아래 3단계의 [InvalidDocumentException] 분기는 **검증을 스스로 수행하지 않는 다른
+ * [com.starpiece.docunote.data.serializer.DocumentSerializer] 구현**을 위한 방어적 중복
+ * (validate 2회)이다 — 현행 직렬화기 조합에서는 도달하지 않는다.
  *
  * @param path 문서 파일 절대 경로
  * @return 로드된 Document 객체
  * @throws FileNotFoundException 파일이 존재하지 않는 경우
- * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
- * @throws DeserializationException 역직렬화 실패
+ * @throws DeserializationException 역직렬화 실패, 그리고 직렬화기가 선행 검증에서 던진
+ * 문서 검증 실패 (cause chain 에 [DomainInvariantViolation] 보존)
+ * @throws InvalidDocumentException 검증 미수행 직렬화기 조합에서의 문서 검증 실패 (방어 경로)
  * @throws IOException 파일 읽기 실패
  */
  override suspend fun loadDocument(path: String): Document {
@@ -158,18 +167,16 @@ class LocalDocumentRepository(
  * Document 객체를 검증한 후 직렬화하여 파일에 저장합니다.
  *
  * 저장 과정:
- * 1. 문서 검증 ([DocumentValidator.validate], — R-NEW1 회복)
+ * 1. 문서 검증 ([DocumentValidator.validate])
  * 2. FileManager.writeAtomic으로 Stream 직접 직렬화 + Atomic Write (ByteArray 적재 없음)
  *
  * Atomic Write 정책:
- * - cache tmp 파일에 직렬화 후 사용자 path로 복사
+ * - cache tmp 파일에 직렬화한 뒤 `Files.move` 로 목적지를 원자 교체 (rename)
  * - 직렬화 도중 실패 시 사용자 파일 미변경 (사용자 데이터 보호)
  *
- * # (R-NEW1 회복)
+ * # 검증
  *
- * legacy [Document]`.validate()` API 가 domain model 에서 폐기되어
- * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
- * 호출 경로도 외부 검증기로 동기화.
+ * Document 검증은 외부 검증기 ([DocumentValidator.validate]) 로 수행한다.
  *
  * @param document 저장할 Document 객체
  * @param path 저장 경로 (절대 경로)

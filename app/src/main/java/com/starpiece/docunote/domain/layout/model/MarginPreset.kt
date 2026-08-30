@@ -20,9 +20,17 @@ import kotlinx.serialization.Serializable
  * # 4면 필드 순서 SSoT
  *
  * 4면 필드 순서는 `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
- * (`Rect` / `RectF`) 와 본 모듈의 [RectEMU] / [Rectangle2D] / [com.starpiece.docunote
+ * (`Rect` / `RectF`) 와 본 모듈의 [RectEMU] / [RectPx] / [com.starpiece.docunote
  * .domain.document.model.PageMargins] 의 필드 순서와 일관됩니다.
  * 모든 호출 site 는 named argument 사용을 강제합니다.
+ *
+ * # 비영속 정책 (v2 는 preset 을 저장하지 않는다)
+ *
+ * `PageSettings` 시그니처에는 본 enum 을 가리키는 `preset` 필드가 없다 — 여백 프리셋 선택은
+ * 문서에 영속되지 않고, Presentation 이 `margins` 값으로부터 [fromMargins] 로 매 번 다시
+ * 판정한다. `@Serializable`/`@SerialName` 애노테이션은 [com.starpiece.docunote.domain.layout
+ * .model.PageSizePreset] 과 동형으로 v1 잔재이며, 이를 참조하는 직렬화 필드가 0 건이라
+ * 실질 wire 계약은 성립하지 않는다.
  *
  * @property displayName 사용자에게 표시할 이름 (한국어)
  * @property leftEMU 좌측 여백 (EMU)
@@ -60,7 +68,7 @@ enum class MarginPreset(
      * 넓게: 상하 40mm (1,440,000 EMU), 좌우 38.1mm (1.5 inch = 1,371,600 EMU)
      *
      * 위치 인자 순서는 (leftEMU, topEMU, rightEMU, bottomEMU).
-     * 비대칭 entry 이므로 위치 정합 단위 테스트 (R5) 로 강제 검증됩니다.
+     * 비대칭 entry 이므로 위치 정합 단위 테스트로 강제 검증됩니다.
      */
     @SerialName("WIDE")
     WIDE(

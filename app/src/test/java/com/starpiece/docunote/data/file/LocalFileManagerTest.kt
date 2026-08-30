@@ -15,6 +15,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.OutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * LocalFileManager 단위 테스트
@@ -49,6 +51,12 @@ class LocalFileManagerTest : BaseTest() {
  private lateinit var realFileManager: LocalFileManager
  private lateinit var workDir: File
 
+ /**
+ * `filesDir` 하위 격리 작업 디렉터리 — 생산 경로의 이동 쌍(tmp = `cacheDir/dnote-tmp`,
+ * target = `filesDir/library`)을 그대로 재현해야 하는 가드가 사용한다.
+ */
+ private lateinit var filesWorkDir: File
+
  @Before
  fun setup() {
  // DocunoteApplication.onCreate가 자동 startKoin을 호출 → 본 테스트는 DI 미사용이므로 즉시 정리
@@ -66,6 +74,11 @@ class LocalFileManagerTest : BaseTest() {
  mkdirs()
  }
 
+ // 생산 이동 쌍(tmp=cacheDir → target=filesDir) 재현용 격리 디렉터리
+ filesWorkDir = File(realContext.filesDir, "test-work-${System.nanoTime()}").apply {
+ mkdirs()
+ }
+
  // 이전 테스트의 dnote-tmp 잔존 파일 정리
  File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
  }
@@ -73,6 +86,7 @@ class LocalFileManagerTest : BaseTest() {
  @After
  fun tearDown() {
  workDir.deleteRecursively()
+ if (::filesWorkDir.isInitialized) filesWorkDir.deleteRecursively()
  File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
  }
 
@@ -98,9 +112,9 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(remaining).isEmpty()
  }
 
- /** T2: writer 콜백 예외 — target 미생성, tmp 보존 */
+ /** T2: writer 콜백 예외 — target 미생성, tmp best-effort 삭제 (F11 — 보존 계약 폐기) */
  @Test
- fun writeAtomic_path_writerThrows_preservesTmpAndDoesNotCreateTarget() = runTest {
+ fun writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget() = runTest {
  val target = File(workDir, "doc.dnote")
  val expectedMessage = "simulated writer failure"
 
@@ -121,7 +135,7 @@ class LocalFileManagerTest : BaseTest() {
 
  val tmpDir = File(realContext.cacheDir, "dnote-tmp")
  val remaining = tmpDir.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
- assertThat(remaining).hasSize(1)
+ assertThat(remaining).isEmpty()
  }
 
  /** T3: parent 디렉토리 자동 생성 */
@@ -277,6 +291,86 @@ class LocalFileManagerTest : BaseTest() {
  // 작성 후 dnote-tmp 디렉토리가 존재해야 함 (정상 시 tmp 파일은 삭제되었어도 디렉토리는 남음)
  assertThat(tmpRoot.exists()).isTrue()
  assertThat(target.exists()).isTrue()
+ }
+
+ // -----------------------------------------------------------------
+ // LFM-AT-7: 동시 reader 관측 — 목적지 원자 교체 (확률적 가드)
+ // -----------------------------------------------------------------
+
+ /**
+ * LFM-AT-7: writeAtomic 진행 중(대용량 payload 재기록) 동시 read 는
+ * 항상 "완전한 구값" 또는 "완전한 신값" 만 관측한다 — 빈 파일이나
+ * 부분적으로 쓰인 내용은 0회 관측되어야 한다.
+ *
+ * # 확률적 가드 (P4)
+ *
+ * 본 가드는 실제 파일시스템 타이밍에 의존하는 **확률적** 관측이다 — reader 스레드가
+ * 정확히 교체 순간에 파일을 여는 창(window)을 반드시 포착한다는 보장은 없다.
+ * `Files.move(..., ATOMIC_MOVE)` 는 목적지 디렉터리 엔트리를 단일 syscall 로
+ * 교체하므로, 창을 포착하더라도 위반(부분/빈 내용)은 관측되지 않아야 한다 —
+ * 이 시나리오의 **결정적 근거는 rename 의 원자성 자체**이며, 본 테스트는 그 근거를
+ * 반복 관측으로 보강하는 회귀 가드다. 결정적 1차 근거는 배리어 재설계
+ * (`awaitThumbnailIdle` 류) 쪽이며, 본 가드는 그 보조다.
+ *
+ * 대용량(4MB) payload + 무-sleep busy read 루프로 창 포착 확률을 높이고, 관측 횟수
+ * 하한(> 0)을 단언해 '한 번도 읽지 못한 실행' 이 조용히 통과하지 않게 한다.
+ * target 은 `filesDir` 하위에 두어 생산 이동 쌍(tmp = `cacheDir`, target = `filesDir`)을
+ * 그대로 재현한다.
+ *
+ * # 미가드 분기
+ *
+ * `ATOMIC_MOVE` 미지원 폴백(`REPLACE_EXISTING` 단독 move)은 본 가드가 태우지 않는다 —
+ * Robolectric 임시 파일시스템이 `ATOMIC_MOVE` 를 지원해 항상 정상 경로만 실행된다.
+ * 그 분기는 원자성 보장 대상이 아니다(방어적 안전망).
+ */
+ @Test
+ fun writeAtomic_path_concurrentReads_neverObserveEmptyOrPartialContent() = runTest {
+ // target 을 filesDir 하위에 두어 생산 이동 쌍(cacheDir tmp → filesDir target)을 재현한다.
+ val target = File(filesWorkDir, "concurrent.bin")
+ val oldPayload = ByteArray(256 * 1024) { 0x11 }
+ target.writeBytes(oldPayload)
+
+ val newPayload = ByteArray(4 * 1024 * 1024) { 0x22 }
+
+ val stop = AtomicBoolean(false)
+ val violations = CopyOnWriteArrayList<String>()
+ val observations = java.util.concurrent.atomic.AtomicInteger(0)
+
+ val reader = Thread {
+ while (!stop.get()) {
+ if (target.exists()) {
+ val bytes = try {
+ target.readBytes()
+ } catch (e: Exception) {
+ null
+ }
+ if (bytes != null) {
+ observations.incrementAndGet()
+ val isOld = bytes.size == oldPayload.size && bytes.all { it == 0x11.toByte() }
+ val isNew = bytes.size == newPayload.size && bytes.all { it == 0x22.toByte() }
+ if (!isOld && !isNew) {
+ violations.add("size=${bytes.size}")
+ }
+ }
+ }
+ }
+ }
+ reader.start()
+
+ try {
+ realFileManager.writeAtomic(target.absolutePath) { os ->
+ os.write(newPayload)
+ }
+ } finally {
+ stop.set(true)
+ reader.join(10_000)
+ }
+
+ // 관측 하한 — reader 가 단 한 번도 파일을 읽지 못했다면 violations 가 비어 있는 것은
+ // '위반이 없었다' 가 아니라 '아무것도 보지 못했다' 이므로 통과시키면 안 된다.
+ assertThat(observations.get()).isGreaterThan(0)
+ assertThat(violations).isEmpty()
+ assertThat(target.readBytes()).isEqualTo(newPayload)
  }
 
  // -----------------------------------------------------------------

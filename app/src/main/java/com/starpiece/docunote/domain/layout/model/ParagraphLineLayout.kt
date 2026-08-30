@@ -12,9 +12,17 @@ import com.starpiece.docunote.domain.document.model.Run
  * - data class 사용: 순수 데이터 전달 객체이므로 data class가 적합 (equals, hashCode, copy 자동 생성)
  * - 줄 수가 적으므로 (대부분 1~20줄) 순차 탐색이 충분
  *
+ * # `totalHeight` 계약
+ *
+ * `totalHeight == lines.sumOf { it.lineHeight }` — [ILineBreaker] 구현체가 지켜야 하는 불변식.
+ * [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice] 를 포함한 부분 높이
+ * 산출(`computeParagraphPartialHeight`)이 `lines[].lineHeight` 합산에 의존하고, 문단 통째 표시
+ * (advance)는 이 필드로 진행하므로, 두 경로가 같은 답을 내려면 이 동치가 반드시 성립해야 한다.
+ *
  * @property paragraphId Paragraph UUID
  * @property lines 각 줄의 레이아웃 정보 (순서 보장)
- * @property totalHeight 모든 줄 높이 합산 (EMU, lineSpacing 적용 후)
+ * @property totalHeight 모든 줄 높이 합산 (EMU, lineSpacing 적용 후) — `lines.sumOf { it.lineHeight }`
+ *                        와 정확히 일치해야 하는 계약값 (위 "totalHeight 계약" 참조)
  *
  * @see com.starpiece.docunote.domain.layout.ILineBreaker
  * @see LineInfo
@@ -50,6 +58,30 @@ data class ParagraphLineLayout(
     }
 
     /**
+     * charOffset 이전(포함)에서 완결되는 line 의 개수 — 곧 "첫 미완결 line 의 index".
+     *
+     * `endCharOffset <= charOffset` 인 [lines] 의 개수를 반환한다. [lines] 는 line index 순으로
+     * `endCharOffset` 이 단조 비감소이므로, 첫 미완결 line 을 만나면 순회를 종료해도 결과가
+     * 같다. 전 line 이 완결되면([lines] 가 비었거나 마지막 line 도 완결) [lines].size.
+     *
+     * [findLineIndexForOffset] 이 charOffset 을 "포함하는" line 을 찾는 것과 달리, 이 메서드는
+     * "완결" 기준의 line 경계 index 자체를 낸다 — char 범위의 절단 경계를 그 절단이 놓인
+     * line 이 아니라 그 line 의 앞/뒤 경계로 정규화할 때 쓰인다 (line 경계와 정확히 일치하지
+     * 않는 char 경계를, 경계를 그은 쪽 line 격자의 line 경계로 스냅).
+     *
+     * @param charOffset paragraph 안 0-based char offset
+     * @return charOffset 이전(포함)에서 완결되는 line 수 — `0..`[lines]`.size`
+     */
+    fun findLineBoundaryIndex(charOffset: Int): Int {
+        var count = 0
+        for (line in lines) {
+            if (line.endCharOffset > charOffset) break
+            count++
+        }
+        return count
+    }
+
+    /**
      * 특정 줄의 시작 Y 오프셋 (EMU, Paragraph 상단 기준)
      *
      * 0번째 줄부터 lineIndex-1번째 줄까지의 lineHeight를 합산한다.
@@ -74,11 +106,11 @@ data class ParagraphLineLayout(
  * # endCharOffset
  *
  * Page-First Domain Model 의 LayoutEngine 가 char-level boundary 검출
- * (LayoutEngine spec v0.3 §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
+ * (LayoutEngine spec §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
  * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
  * 을 직접 인용하므로 LineInfo 필드 자체로 노출.
  *
- * 산출 정책 (AndroidLineBreaker / DefaultLineBreaker — DI3):
+ * 산출 정책 (AndroidLineBreaker / DefaultLineBreaker):
  * - 첫 line: `lines[0].endCharOffset = lines[0].segments.sumOf { it.length }`
  * - 후속 line: `lines[i].endCharOffset = lines[i-1].endCharOffset + lines[i].segments.sumOf { it.length }`
  * - 빈 paragraph (segments 0 인 단일 빈 line): `endCharOffset = 0`
@@ -96,7 +128,7 @@ data class ParagraphLineLayout(
  *
  * @see LineSegment
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §3.4</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §3.4</a>
  */
 data class LineInfo(
     val lineIndex: Int,

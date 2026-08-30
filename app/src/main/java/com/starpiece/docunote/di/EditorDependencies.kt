@@ -37,7 +37,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * ├── AndroidTextMeasurement ← (PaintPool)
  * ├── TextRendererImpl ← (PaintPool) // [TextRenderer] interface 표준 구현
  * ├── PositionCalculator ← (Document, screenDensity, AndroidTextMeasurement)
- * ├── LayoutEngine ← (TextMeasurement, densityDpi, LineBreaker)
+ * ├── LayoutEngine ← (TextMeasurement, LineBreaker, LayoutCacheConfig)
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
  * ├── HandwritingRenderer ← (dpi) // [StrokeRenderer] interface
@@ -46,11 +46,12 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * └── RenderingPipeline ← (DefaultPageRenderer ← 5 sub-renderer)
  * ```
  *
- * @property document 현재 편집 중인 Document
+ * @property document 이 scope 의 유일한 렌더·install 대상이며, scope 엔진 격자로 재-layout 된
+ * 산출이다 ([LayoutEngine.layoutDocument] 산출 — 디스크 원본이 아니다).
  * @property paintPool Paint 객체 풀 (DPI 기반)
  * @property textMeasurement 텍스트 측정기
  * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현)
- * @property positionCalculator 좌표 변환 및 HitTest
+ * @property positionCalculator 좌표 변환
  * @property layoutEngine 레이아웃 계산기
  * @property shapeEngine 도형 CRUD 엔진
  * @property imageEngine 이미지 CRUD 엔진

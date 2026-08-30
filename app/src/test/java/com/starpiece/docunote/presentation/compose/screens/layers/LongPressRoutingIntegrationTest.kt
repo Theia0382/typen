@@ -1,0 +1,313 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
+import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.gesture.DefaultGestureEngine
+import com.starpiece.docunote.presentation.gesture.GestureAction
+import com.starpiece.docunote.presentation.gesture.GestureContext
+import com.starpiece.docunote.presentation.gesture.GestureEvent
+import com.starpiece.docunote.presentation.gesture.GestureState
+import com.starpiece.docunote.presentation.gesture.HitTarget
+import com.starpiece.docunote.presentation.gesture.TimeoutKind
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
+import com.starpiece.docunote.presentation.rendering.PageLocalHit
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * `resolveHit`(D1·D2 라우팅) → [DefaultGestureEngine] long-press(Timeout) 모달리티 통합 회귀 테스트.
+ *
+ * 엔진 단위 테스트([com.starpiece.docunote.presentation.gesture.GestureEngineTest])는 손수 만든
+ * [HitTarget] 으로 Timeout 전이만 검증하나, 본 통합 테스트는 **`resolveHit` 이 실제로 그 HitTarget 을
+ * 산출**해 long-press 경로로 흐르는지를 end-to-end 로 입증한다. D1.1(빈 영역 long-press) / D2.2
+ * (transformed body long-press) 회귀를 차단한다.
+ *
+ * # 검증 영역
+ *
+ * - **TC-F2b**: 선택된 element 가 있고 page 안 빈 영역(element body miss)을 long-press →
+ *   `resolveHit`→[HitTarget.Empty] → Timeout 시 no-op(`TextLongPress` 누출 없음).
+ * - **TC-F3c**: 이동/회전된 element 의 **가시 body** long-press → transform-aware `hitTestOverlay`
+ *   로 `resolveHit`→[HitTarget.Element] → Timeout 시 [GestureAction.ElementContextMenu]
+ *   (`TextLongPress` 누출 없음). raw bounds 로는 miss 였을 가시 위치를 입증한다.
+ *
+ * # 통합 범위
+ *
+ * 좌표 변환(px→EMU)은 SSoT([InputCoordinateResolver])라 F2/F3 라우팅과 직교하므로 stub 한다.
+ * body hit 은 production [LayoutEngineImpl.hitTestOverlay](transform-aware)를 실제로 호출해
+ * TC-F3c 의 역변환 경로를 end-to-end 로 구동한다.
+ *
+ * # Domain 순수성
+ *
+ * `hitTestOverlay` 는 Mock [com.starpiece.docunote.domain.layout.ITextMeasurement] /
+ * Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 로 구동(Robolectric 불요).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class LongPressRoutingIntegrationTest : BaseTest() {
+
+    private lateinit var editorViewModel: EditorViewModel
+    private lateinit var documentFlow: MutableStateFlow<Document>
+    private lateinit var resolver: InputCoordinateResolver
+    private val engine = DefaultGestureEngine()
+    private val pageId: PageId = PageId.generate()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        editorViewModel = mockk(relaxed = true)
+        documentFlow = MutableStateFlow(documentWith(emptyList()))
+        every { editorViewModel.document } returns documentFlow.asStateFlow()
+        resolver = mockk(relaxed = true)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun shapeController(scope: CoroutineScope) =
+        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+
+    private fun imageController(scope: CoroutineScope) =
+        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+
+    private fun stubResolver(hit: PageLocalHit?) {
+        every {
+            resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
+        } returns hit
+        // page-agnostic 핸들 grab 경로(resolveSelfHandle)가 owner-page-local unclamped 사상을 쓴다.
+        // owner==band(단일 page) 최빈 케이스에서 owner-local 은 page-local 과 ≤1 EMU 동치이므로
+        // hit.point 로 스텁한다(미스텁 시 relaxed mock 이 (0,0) 을 반환해 origin element 핸들 오검출).
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                any(), any(), any(), any(), any(), any(), any(), any()
+            )
+        } returns hit?.point
+    }
+
+    private fun resolve(controllers: ElementControllerSet?): HitTarget = resolveHit(
+        documentProvider = { documentFlow.value },
+        downPosition = PointPx(100f, 100f),
+        elementControllers = controllers,
+        inputCoordinateResolver = resolver,
+        transformStateProvider = { TransformState.IDENTITY },
+        transformOriginScreenXProvider = { 0f },
+        transformOriginScreenYProvider = { 0f },
+        dpi = 160f
+    )
+
+    /** down 시점 baking 된 [GestureContext](Touch, long-press 직전 SingleTouch 진입 전제). */
+    private fun ctx(hit: HitTarget): GestureContext = GestureContext(
+        inputMode = InputMode.TextInput,
+        pointerKind = PointerKind.Touch,
+        fingerAsPenEnabled = false,
+        shapeAvailable = false,
+        hitTarget = hit,
+        touchSlop = 8f
+    )
+
+    /** SingleTouch(대기) 상태에서 long-press Timeout 을 흘려 산출 액션 1개를 반환. */
+    private fun longPressActions(hit: HitTarget): List<GestureAction> {
+        val singleTouch = GestureState.SingleTouch(PointPx(0f, 0f), PointerKind.Touch, 1L)
+        val timeout = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, PointPx(0f, 0f))
+        return engine.process(singleTouch, timeout, ctx(hit)).actions
+    }
+
+    // =============================================================
+    // TC-F2b — 빈 영역 long-press (선택 상태) → no-op (TextLongPress 누출 없음)
+    // =============================================================
+
+    @Test
+    fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit Empty → Timeout no-op (TextLongPress 누출 없음)`() = runTest {
+        // 선택된 shape 가 있고 탭점이 element body 밖(self-hit containsBody false + hitTestOverlay
+        // null) → resolveHit 가 Empty. 그 Empty 가 SingleTouch + Timeout 전이에서 no-op(None) 으로
+        // 흘러 TextLongPress 가 누출되지 않음을 입증한다(선택-존재 시 빈 영역 long-press 는
+        // TextLongPress 로 흐르지 않음).
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000)
+        documentFlow.value = documentWith(listOf(shape))
+        // bounds(0,0~1000000,1000000) 밖 점 — containsBody false + 모든 handle 반경 밖 + body miss.
+        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val hit = resolve(set)
+        assertThat(hit).isEqualTo(HitTarget.Empty)
+
+        val actions = longPressActions(hit)
+        assertThat(actions).containsExactly(GestureAction.None)
+        assertThat(actions).doesNotContain(GestureAction.TextLongPress(PointPx(0f, 0f)))
+    }
+
+    @Test
+    fun `TC-F2c 회귀 — 미선택 빈 영역 long-press → resolveHit Text → TextLongPress 정상 유지`() = runTest {
+        // 선택이 전혀 없으면 빈 영역 long-press 는 텍스트 영역 의도 → Text → TextLongPress(회귀 0).
+        // D1.1 수정이 선택-존재 조건부임을 입증(미선택은 기존 TextLongPress 경로 보존).
+        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val hit = resolve(set)
+        assertThat(hit).isEqualTo(HitTarget.Text)
+
+        val actions = longPressActions(hit)
+        assertThat(actions).containsExactly(GestureAction.TextLongPress(PointPx(0f, 0f)))
+    }
+
+    // =============================================================
+    // TC-F3c — transformed element 가시 body long-press → ElementContextMenu
+    //          (transform-aware hitTestOverlay end-to-end)
+    // =============================================================
+
+    @Test
+    fun `TC-F3c 이동된 element 가시 body long-press — resolveHit Element → Timeout ElementContextMenu`() = runTest {
+        // 이동된(offset≠0) shape 의 가시 body 를 long-press. resolveHit 이 production
+        // LayoutEngineImpl.hitTestOverlay(transform-aware)로 가시 위치를 역변환 hit → Element 산출.
+        // Timeout 시 ElementContextMenu 도달(TextLongPress 누출 없음, D2.2). raw bounds 로는 miss 였음.
+        val engineForHit = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        // base bounds 중심 (200000,200000). offsetX +200000 → 가시 중심 (400000,200000).
+        val baseBounds = RectEMU(100_000L, 100_000L, 300_000L, 300_000L)
+        val shape = shapeOverlay(baseBounds, ElementTransform(offsetX = 200_000L))
+        val (document, hitPageId) = documentWithOverlay(shape)
+        documentFlow.value = document
+
+        // 가시 body 위 점 (400000,200000) — raw bounds(X 100000~300000) 밖.
+        val visiblePoint = PointEMU(400_000L, 200_000L)
+        stubResolver(PageLocalHit(hitPageId, visiblePoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        // resolveHit 의 body 판정이 production transform-aware hitTestOverlay 를 실제로 호출.
+        val set = ElementControllerSet(
+            sc, ic,
+            hitTestOverlay = { pid, point -> engineForHit.hitTestOverlay(document, pid, point) }
+        )
+
+        // 회귀 가드: raw bounds 로는 가시 위치가 miss 였음.
+        assertThat(baseBounds.contains(visiblePoint.x, visiblePoint.y)).isFalse()
+
+        val hit = resolve(set)
+        assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
+        assertThat((hit as HitTarget.Element).elementId).isEqualTo(shape.id)
+
+        val actions = longPressActions(hit)
+        assertThat(actions).containsExactly(GestureAction.ElementContextMenu(hit))
+        assertThat(actions).doesNotContain(GestureAction.TextLongPress(PointPx(0f, 0f)))
+    }
+
+    // =============================================================
+    // Fixtures
+    // =============================================================
+
+    private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
+        shapeOverlay(
+            RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            ElementTransform.IDENTITY
+        )
+
+    private fun shapeOverlay(bounds: RectEMU, transform: ElementTransform): ShapeElement =
+        ShapeElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(
+                    PointEMU(bounds.left, bounds.top),
+                    PointEMU(bounds.right, bounds.bottom)
+                )
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = transform
+        )
+
+    /** F2b 용 — pageId 고정 단일 page. */
+    private fun documentWith(overlays: List<PageElement>): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val customPage = PermanentPage(
+            id = pageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = overlays,
+            flow = basePage.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = base.id, pages = listOf<Page>(customPage), metadata = null)
+    }
+
+    /** F3c 용 — production hitTestOverlay 가 page 를 선택할 수 있도록 margins=0 의 큰 page. */
+    private fun documentWithOverlay(overlay: PageElement): Pair<Document, PageId> {
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            overlays = listOf(overlay),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        return document to page.id
+    }
+
+    private fun paragraphWith(text: String): Paragraph = Paragraph(
+        id = ParagraphId.generate(),
+        format = ParagraphFormat(),
+        runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+    )
+}

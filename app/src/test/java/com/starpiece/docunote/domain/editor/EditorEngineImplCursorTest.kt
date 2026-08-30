@@ -34,8 +34,8 @@ import org.junit.Test
  *
  * Editor 의 query 메서드는 모두 [com.starpiece.docunote.domain.editor.Cursor.paragraphId] /
  * [com.starpiece.docunote.domain.editor.Cursor.charOffset] 를 SSoT 식별자로 LayoutEngine 에
- * 위임합니다. PageId 는 보조 식별자 (화면 매핑) 로 query 결과 [CaretPosition.pageId] 가 권위
- * 응답이 됩니다 (§6.1 relocateCursor 정합).
+ * 위임합니다. [Cursor] 는 페이지 정체를 보유하지 않으며, query 결과 [CaretPosition.pageId] 가
+ * 표시 페이지의 유일 권위입니다 (ADR-0031, ADR-0037).
  */
 class EditorEngineImplCursorTest {
 
@@ -190,8 +190,9 @@ class EditorEngineImplCursorTest {
         )
 
         assertNotNull(resolvedCursor)
-        assertEquals(targetPageId, resolvedCursor!!.pageId)
-        assertEquals(targetParagraphId, resolvedCursor.paragraphId)
+        // paragraphId 단언이 fixture 상 소유 페이지(targetPageId 1 개뿐)를 유일 확정하므로
+        // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
+        assertEquals(targetParagraphId, resolvedCursor!!.paragraphId)
         assertEquals(6, resolvedCursor.charOffset)
         assertEquals(1, stubLayoutEngine.hitTestTextCalls.size)
         val recordedCall = stubLayoutEngine.hitTestTextCalls.first()
@@ -253,8 +254,9 @@ class EditorEngineImplCursorTest {
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals(4, result.cursor.charOffset)
+        // paragraphId 단언이 fixture 상 소유 페이지(단일 paragraph 문서)를 유일 확정하므로
+        // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
         assertEquals(builder.paragraphIds.first(), result.cursor.paragraphId)
-        assertEquals(targetPageId, result.cursor.pageId)
         assertTrue("Selection must be collapsed after MoveCursor", result.selection.isCollapsed)
         // Document 무변동 — referential identity 보존.
         assertSame(builder.document, result.document)
@@ -321,7 +323,6 @@ class EditorEngineImplCursorTest {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1", "Page2")
         // cursor 는 page2 의 paragraph 의 끝.
         val cursor = Cursor(
-            pageId = builder.permanentPageIds[1],
             paragraphId = builder.paragraphIds[1],
             charOffset = 5
         )
@@ -340,7 +341,9 @@ class EditorEngineImplCursorTest {
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
-        assertEquals(builder.permanentPageIds[0], result.cursor.pageId)
+        // paragraphId 단언이 fixture 상 소유 페이지(page1, builder.permanentPageIds[0])를
+        // 유일 확정하므로 pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지
+        // 않는다(ADR-0037).
         assertEquals(builder.paragraphIds[0], result.cursor.paragraphId)
         assertEquals(0, result.cursor.charOffset)
     }
@@ -352,7 +355,6 @@ class EditorEngineImplCursorTest {
     fun `moveCursor with DocumentEnd moves to last PermanentPage last paragraph end`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1", "Page2")
         val cursor = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 0
         )
@@ -371,7 +373,9 @@ class EditorEngineImplCursorTest {
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
-        assertEquals(builder.permanentPageIds[1], result.cursor.pageId)
+        // paragraphId 단언이 fixture 상 소유 페이지(page2, builder.permanentPageIds[1])를
+        // 유일 확정하므로 pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지
+        // 않는다(ADR-0037).
         assertEquals(builder.paragraphIds[1], result.cursor.paragraphId)
         assertEquals(5, result.cursor.charOffset)  // "Page2".length
     }
@@ -506,12 +510,10 @@ class EditorEngineImplCursorTest {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
         // anchor 는 page1 의 paragraph, focus 는 page1 안에서 시작.
         val anchor = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 2
         )
         val initialFocus = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 5
         )
@@ -546,9 +548,10 @@ class EditorEngineImplCursorTest {
         // focus clamp — anchor 의 owner PermanentPage (page1) 의 마지막 paragraph 의 끝
         // (page1 의 paragraph 0 의 charOffset == "Page1Text".length == 9). page2 가 anchor 보다
         // 뒤이므로 clamp 는 anchor owner 의 끝으로.
+        // paragraphId 단언이 clamp 대상 paragraph(page1 의 유일 paragraph)를 유일 확정하므로
+        // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
         assertEquals(builder.paragraphIds[0], result.selection.focus.paragraphId)
         assertEquals(9, result.selection.focus.charOffset)
-        assertEquals(builder.permanentPageIds[0], result.selection.focus.pageId)
     }
 
     /**

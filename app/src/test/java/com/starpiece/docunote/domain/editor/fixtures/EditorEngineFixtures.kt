@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor.fixtures
 
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -32,6 +33,7 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
@@ -278,7 +280,6 @@ internal object EditorEngineFixtures {
     fun cursorAt(builder: DocumentBuilderResult, paragraphIndex: Int, charOffset: Int): Cursor {
         val pageId = builder.permanentPageIds.first()
         return Cursor(
-            pageId = pageId,
             paragraphId = builder.paragraphIds[paragraphIndex],
             charOffset = charOffset
         )
@@ -729,11 +730,11 @@ internal class StubLayoutEngine : LayoutEngine {
      * `promote` 한 번의 호출 정보 — 영역 (AC2 검증).
      *
      * @property ephemeralPageId 호출 시점의 ephemeralPageId 인자.
-     * @property newOverlay 호출 시점의 newOverlay 인자.
+     * @property newOverlay 호출 시점의 newOverlay 인자 (null 이면 overlay 없는 순수 구조 격상).
      */
     data class PromoteCall(
         val ephemeralPageId: PageId,
-        val newOverlay: PageElement
+        val newOverlay: PageElement?
     )
 
     /**
@@ -847,8 +848,9 @@ internal class StubLayoutEngine : LayoutEngine {
      * 1. 호출 정보를 [promoteCalls] 에 기록 (spy 카운트 / 인자 검증용).
      * 2. [shouldFailPromotion] 이 true 면 [PromotionFailureException] throw 시뮬레이션.
      * 3. happy path: Document 안에서 [ephemeralPageId] 의 [EphemeralPage] 를 찾아 같은 PageId
-     *    를 가진 [PermanentPage] 로 교체 + [newOverlay] 추가 후 새 Document 반환.
-     *    부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 에서도 해당 PageId 제거.
+     *    를 가진 [PermanentPage] 로 교체 + [newOverlay] non-null 시 그 overlay 추가 후 새
+     *    Document 반환. 부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 에서도 해당
+     *    PageId 제거.
      *
      * # 단순화 정책
      *
@@ -860,8 +862,8 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun promote(
         document: Document,
         ephemeralPageId: PageId,
-        newOverlay: PageElement
-    ): Document {
+        newOverlay: PageElement?
+    ): PromotionResult {
         promoteCalls.add(PromoteCall(ephemeralPageId, newOverlay))
 
         if (shouldFailPromotion) {
@@ -900,7 +902,7 @@ internal class StubLayoutEngine : LayoutEngine {
         val promotedPermanentPage = PermanentPage(
             id = ephemeralPageId,
             pageSettings = targetEphemeralPage.pageSettings,
-            overlays = listOf(newOverlay),
+            overlays = listOfNotNull(newOverlay),
             flow = TextFlow(paragraphs = emptyList()),
             ephemeralPageIds = emptyList()
         )
@@ -912,10 +914,13 @@ internal class StubLayoutEngine : LayoutEngine {
                 else -> page
             }
         }
-        return Document(
-            id = document.id,
-            pages = updatedPages,
-            metadata = document.metadata
+        return PromotionResult(
+            document = Document(
+                id = document.id,
+                pages = updatedPages,
+                metadata = document.metadata
+            ),
+            splitMappings = emptyMap()
         )
     }
 
@@ -1184,23 +1189,52 @@ internal class StubLayoutEngine : LayoutEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): PageElement? = null
+}
 
-    // ==================== legacy wrapper — Editor 가 호출하지 않음 ====================
+/**
+ * [Logger] 채록 fake — 단위 테스트가 관측 부작용(예: [EditorEngineImpl] 의 AddOverlay 폴백
+ * 사다리 발동 시 `logger.warning` 호출, `EditorViewModel` 의 페이지 설정 적용 헬퍼의
+ * `logger.debug` 무변동 채록)을 검증할 때 사용하는 저장소 전역 단일 위치.
+ *
+ * # 책임 범위
+ *
+ * `warning` / `debug` 호출만 채록한다 — 소비 경로가 이 둘뿐이고, 다른 레벨(`verbose`/`info`/
+ * `error`)은 소비자가 없어 no-op 으로 둔다(YAGNI). 새 소비자가 다른 레벨을 관측해야 하면 그
+ * 레벨의 채록을 여기 추가한다 — 파일별 중복 fake 신설 금지.
+ */
+internal class RecordingLogger : Logger {
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun calculateLayout(document: Document) {
-        // no-op (Editor 는 호출하지 않음).
+    /**
+     * `warning` 호출 1건 — 단위 테스트가 tag / message 를 검증할 때 사용.
+     */
+    data class WarningCall(val tag: String, val message: String)
+
+    /**
+     * `debug` 호출 1건 — 단위 테스트가 tag / message 를 검증할 때 사용.
+     */
+    data class DebugCall(val tag: String, val message: String)
+
+    /**
+     * `warning` 호출 기록 — 단위 테스트가 verify 시 사용.
+     */
+    val warnings: MutableList<WarningCall> = mutableListOf()
+
+    /**
+     * `debug` 호출 기록 — 단위 테스트가 verify 시 사용.
+     */
+    val debugs: MutableList<DebugCall> = mutableListOf()
+
+    override fun verbose(tag: String, message: String) {}
+
+    override fun debug(tag: String, message: String) {
+        debugs += DebugCall(tag, message)
     }
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getPages(): List<Page> = emptyList()
+    override fun info(tag: String, message: String) {}
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getParagraphBounds(paragraphId: ParagraphIdAlias): RectEMU? = null
+    override fun warning(tag: String, message: String) {
+        warnings += WarningCall(tag, message)
+    }
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getDocumentHeight(): Long = 0L
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getLineLayout(paragraphId: ParagraphIdAlias): ParagraphLineLayout? = null
+    override fun error(tag: String, message: String, throwable: Throwable?) {}
 }

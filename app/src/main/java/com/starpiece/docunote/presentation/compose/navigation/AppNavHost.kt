@@ -38,49 +38,41 @@ import org.koin.core.context.GlobalContext
  * 인프라 진입점. MainActivity의 setContent에서 호출된다.
  *
  * Destinations:
- * - [AppRoutes.LIBRARY] (start): [LibraryScreen] — 그리드 + 카드 + FAB ()
- * - [AppRoutes.EDITOR_PATTERN]: [EditorScreenHost] 어댑터
- *   → 에서 itemId 기반 파일 로드 + 자동 저장 도입
+ * - [AppRoutes.LIBRARY] (start): [LibraryScreen] — 그리드 + 카드 + FAB
+ * - [AppRoutes.EDITOR_PATTERN]: [EditorScreenHost] 어댑터 — itemId 기반 파일 로드 + 자동 저장
  *
- * #  변경
+ * # itemId 발급 정책
  *
- * - `LibraryPlaceholderScreen` 제거 → [LibraryScreen] 으로 교체 (실제 그리드 + 카드 + FAB).
+ * `EDITOR_NEW_ID` sentinel 분기는 없으며 itemId 는 항상 유효 UUID 다. LibraryScreen 의 FAB
+ * 흐름이 `LibraryRepository.createDocument()` 를 선행한 후 발급된 id 로 navigate 한다.
+ * itemId 누락 시 즉시 `error()` — 잘못된 호출 경로를 fail-fast 로 감지한다.
  *
- * #  변경
+ * # 외부 진입 결선
  *
- * - `EDITOR_NEW_ID` sentinel 분기 제거. itemId 는 항상 유효 UUID 가정 (Planning P5).
- *   LibraryScreen 의 FAB 흐름이 `LibraryRepository.createDocument()` 를
- *   선행한 후 발급된 id 로 navigate 한다.
- * - itemId 누락 시 즉시 `error()` — 잘못된 호출 경로를 fail-fast 로 감지.
+ * [pendingViewIntent], [onViewIntentConsumed] 파라미터로 MainActivity 가 hoist 한 ACTION_VIEW
+ * intent state 를 NavHost 가 collect 한다. `pendingViewIntent` 가 emit 한 ACTION_VIEW intent 를
+ * [collectAsStateWithLifecycle] 로 관찰하고, [LibraryRepository.importFromStream] suspend 호출 후
+ * 성공 시 [AppRoutes.editor] 로 navigate, 실패 시 Toast 를 표시한다. try/catch/finally 구조에서
+ * finally 의 [onViewIntentConsumed] 호출이 동일 intent 의 재처리를 차단한다 (recompose 시
+ * LaunchedEffect 재실행 방지).
  *
- * #  변경 ( + )
+ * # InputStream 수신 계약
  *
- * - : 신규 파라미터 [pendingViewIntent], [onViewIntentConsumed] 추가 (D3 —
- *   MainActivity 가 intent state 를 hoist 하여 NavHost 가 collect).
- * - : LaunchedEffect 결선 완료 — `pendingViewIntent` 가 emit 한 ACTION_VIEW
- *   intent 를 [collectAsStateWithLifecycle] 로 관찰하고, [LibraryRepository.importFromStream]
- *   suspend 호출 후 성공 시 [AppRoutes.editor] 로 navigate, 실패 시 Toast 표시 (D4).
- *   try/catch/finally 구조에서 finally 의 [onViewIntentConsumed] 호출이 동일 intent 의
- *   재처리를 차단한다 (R6 완화 — recompose 시 LaunchedEffect 재실행 방지).
+ * Domain Layer 순수성을 위해 [LibraryRepository.importFromStream] 은 [java.io.InputStream]
+ * 만 수신한다. 따라서 ContentResolver.openInputStream 호출 + use 블록 close 책임이 본 NavHost 에
+ * 있으며, SAF 메타데이터에서 displayName 추출 ([extractDisplayNameFromUri]) 도 호출자 책임이다.
  *
- * #   변경 (D1)
+ * ## ACTION_VIEW 흐름
  *
- * Domain Layer 순수성 회복으로 [LibraryRepository.importFromStream] 이
- * [java.io.InputStream] 만 수신함에 따라, ContentResolver.openInputStream 호출 + use 블록
- * close 책임이 본 NavHost 로 이관되었습니다. SAF 메타데이터에서 displayName 추출
- * ([extractDisplayNameFromUri]) 도 호출자 책임입니다.
- *
- * ## ACTION_VIEW 흐름 (D2/D3/D4/D8)
- *
- * 1. MainActivity () 가 cold/warm start 의 ACTION_VIEW intent 를 [pendingViewIntent]
+ * 1. MainActivity 가 cold/warm start 의 ACTION_VIEW intent 를 [pendingViewIntent]
  *    StateFlow 로 hoist.
  * 2. 본 NavHost 가 [collectAsStateWithLifecycle] 로 emit 을 관찰 → 변경 시 LaunchedEffect 트리거.
  * 3. ContentResolver.openInputStream(uri) → [LibraryRepository.importFromStream] 를 suspend
- *    호출 (Dispatchers.IO 처리).  D1: SAF 메타데이터 displayName 추출 후 인자 전달.
+ *    호출 (Dispatchers.IO 처리). SAF 메타데이터 displayName 추출 후 인자 전달.
  * 4. 성공: [navController] 가 startDestination(library) 위에 editor/{itemId} push →
- *    백 스택 = [library, editor] (D2). 사용자 "뒤로" → library 표시 (D8).
+ *    백 스택 = [library, editor]. 사용자 "뒤로" → library 표시.
  * 5. 실패: Toast "Import 실패: 손상된 .dnote 파일" (LibraryScreen.importLauncher 와 동일
- *    메시지, A3) + library 잔존 (startDestination 자동 — 별도 navigate 없음).
+ *    메시지) + library 잔존 (startDestination 자동 — 별도 navigate 없음).
  * 6. finally: [onViewIntentConsumed] 호출 → MainActivity 가 `pendingViewIntent.value = null`
  *    로 reset → 다음 LaunchedEffect 트리거에서 `viewIntent == null` 분기로 즉시 return.
  *
@@ -88,7 +80,7 @@ import org.koin.core.context.GlobalContext
  * 책임 (Clipboard, KeyboardShortcut)은 MainActivity가 담당한다.
  *
  * @param navController NavController 인스턴스 (기본값: rememberNavController). 테스트/Preview 용이성.
- * @param pendingViewIntent MainActivity 가 hoist 한 ACTION_VIEW intent state ().
+ * @param pendingViewIntent MainActivity 가 hoist 한 ACTION_VIEW intent state.
  *   기본값은 항상 `null` 을 emit 하는 빈 StateFlow — Preview / 테스트 / 외부 진입 미사용 시 안전.
  * @param onViewIntentConsumed import 완료 후 (성공/실패 무관) 호출되는 콜백. MainActivity 의
  *   `pendingViewIntent.value = null` 로 mapping 되어 동일 intent 재처리를 방지한다.
@@ -101,8 +93,8 @@ fun AppNavHost(
     onViewIntentConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    //  : ACTION_VIEW intent 결선
-    // Koin DI — LibraryScreen / EditorScreenHost 와 동일 패턴 (P11 보류).
+    // ACTION_VIEW intent 결선
+    // Koin DI — LibraryScreen / EditorScreenHost 와 동일 패턴.
     val context = LocalContext.current
     val libraryRepository: LibraryRepository = remember { GlobalContext.get().get() }
 
@@ -139,12 +131,12 @@ fun AppNavHost(
                         "displayName=${item.displayName}",
                 )
             }
-            // D2: stack=[library] 위에 editor/{itemId} push → [library, editor].
-            // D8: 사용자 "뒤로" → popBackStack → library 표시 (자연 동작, TaskStackBuilder 불필요).
+            // stack=[library] 위에 editor/{itemId} push → [library, editor].
+            // 사용자 "뒤로" → popBackStack → library 표시 (자연 동작, TaskStackBuilder 불필요).
             navController.navigate(AppRoutes.editor(item.id))
         } catch (t: Throwable) {
-            // D4: Library 잔존 (startDestination 자동, 별도 navigate 없음).
-            // A3:  LibraryScreen.importLauncher 와 동일 메시지 (DRY).
+            // Library 잔존 (startDestination 자동, 별도 navigate 없음).
+            // LibraryScreen.importLauncher 와 동일 메시지 (DRY).
             Log.w(TAG, "ACTION_VIEW import failed", t)
             Toast.makeText(
                 context,
@@ -152,7 +144,7 @@ fun AppNavHost(
                 Toast.LENGTH_SHORT,
             ).show()
         } finally {
-            // R6: 성공/실패 무관 항상 consume → recompose 시 LaunchedEffect 재실행 방지.
+            // 성공/실패 무관 항상 consume → recompose 시 LaunchedEffect 재실행 방지.
             // MainActivity 가 pendingViewIntent.value = null 로 reset 하므로 다음 트리거는
             // viewIntent == null 분기로 즉시 return.
             onViewIntentConsumed()
@@ -191,8 +183,7 @@ fun AppNavHost(
 private const val TAG = "AppNavHost"
 
 /**
- * SAF [Uri] 메타데이터에서 표시 이름 ([OpenableColumns.DISPLAY_NAME]) 을 추출합니다
- * (  / D1).
+ * SAF [Uri] 메타데이터에서 표시 이름 ([OpenableColumns.DISPLAY_NAME]) 을 추출합니다.
  *
  * [com.starpiece.docunote.presentation.compose.screens.library.extractDisplayNameFromUri]
  * 와 동일한 정책 — Domain Layer 순수성 유지를 위해 호출 사이트별로 동일 패턴을 적용합니다.

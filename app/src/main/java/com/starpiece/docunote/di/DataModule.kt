@@ -5,6 +5,7 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
+import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
@@ -16,6 +17,8 @@ import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,8 +37,8 @@ import java.io.File
  * # 책임 범위
  *
  * - 외부 데이터 소스 (파일 시스템, .dnote 직렬화, 라이브러리 인덱스)
- * - 이후 PDF Export 관련 컴포넌트 (PdfExporter / PdfRenderingStackFactory)
- * 는 [presentationModule] 로 이관됨 — 본 모듈은 외부 데이터 소스 책임만 보유.
+ * - PDF Export 관련 컴포넌트 (PdfExporter / PdfRenderingStackFactory) 는
+ * [presentationModule] 소관 — 본 모듈은 외부 데이터 소스 책임만 보유.
  *
  * Clean Architecture 준수:
  * - Domain Layer 인터페이스를 타입으로 사용
@@ -63,18 +66,17 @@ import java.io.File
  * │ └── baseDirProvider: () -> File
  * ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
  * ├── ThumbnailGenerator / ThumbnailCache
- * ├── File (named "appCacheDir", D1 — Context.cacheDir SSoT)
+ * ├── File (named "appCacheDir", Context.cacheDir SSoT)
  * ├── DefaultFileNameGenerator
  * └── PdfExporter (presentationModule 에서 등록)
  * ```
  *
- * # 변경 (D1 + D2)
+ * # 라이브러리 영속화 의존성
  *
- * - **D1**: `LocalLibraryRepository` 의 `context: Context` ctor 인자가 `cacheDir: File` 로 적정화됨.
- * `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 신규 등록.
- * - **D2**: `LocalLibraryRepository` 의 `safFileBridge: SafFileBridge` ctor 인자 제거 (1차
- * D1 후 사용 0건의 데드 의존). `SafFileBridge` 클래스 자체는 [DocumentManager] 등 다른 호출자
- * 가 보존하므로 single 등록 (line 90) 은 유지됨.
+ * - `LocalLibraryRepository` 는 `cacheDir: File` 을 ctor 인자로 받습니다.
+ * `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 로 등록됩니다.
+ * - `SafFileBridge` 클래스는 SAF Uri ↔ atomic 정책 어댑터로 호출자가 공유하므로
+ * single 등록으로 유지됩니다.
  */
 val dataModule = module {
 
@@ -84,7 +86,7 @@ val dataModule = module {
  * Android Context 를 사용하여 로컬 파일 시스템에 접근합니다.
  * Application Context 를 주입받아 메모리 누수를 방지합니다.
  *
- * : 구체 타입을 별도 등록하여 [SafFileBridge] 가 internal API
+ * 구체 타입을 별도 등록하여 [SafFileBridge] 가 internal API
  * (newTmpFile / tmpDir) 위임에 활용 + [FileManager] alias 와 동일 인스턴스 공유.
  */
  single<LocalFileManager> { LocalFileManager(androidContext()) }
@@ -97,7 +99,7 @@ val dataModule = module {
  single<FileManager> { get<LocalFileManager>() }
 
  /**
- * SafFileBridge (Singleton, D2 = C Hybrid).
+ * SafFileBridge (Singleton, Hybrid).
  *
  * SAF Uri ↔ atomic 정책 어댑터 — [FileManager] 의 Path-only interface 순수성과
  * atomic write 정책 봉인을 동시에 보존하는 Hybrid 패턴.
@@ -105,9 +107,9 @@ val dataModule = module {
  single<SafFileBridge> { SafFileBridge(androidContext(), get<LocalFileManager>()) }
 
  /**
- * MediaBytesStore Singleton — .
+ * MediaBytesStore Singleton.
  *
- * # 책임 (+ 정합)
+ * # 책임
  *
  * `referenceKey: String` (`.dnote` v2.1 §6.6.4) → raw byte payload (PNG / JPEG / WebP) 의
  * process-level 단일 store.
@@ -153,7 +155,7 @@ val dataModule = module {
  * 구체 타입에 직접 의존합니다. SRP 위반 최소 — LibraryRepository 는 본질적으로
  * .dnote 전용 책임이므로 수용 가능.
  *
- * # ()
+ * # Image byte wiring
  *
  * Image byte 영역 (resolver / sink) 을 [MediaBytesStore] singleton 으로 wire — `.dnote`
  * serialize 시 [ImageByteSourceResolver.resolveBytes] 로 byte lookup, deserialize 시
@@ -171,8 +173,6 @@ val dataModule = module {
  *
  * [DocumentRepository] 등 인터페이스 의존자가 사용. `get<DnoteDocumentSerializer>()` 로
  * 동일 인스턴스를 재사용하여 메모리 효율 + Json 인스턴스 공유.
- *
- * JsonDocumentSerializer → DnoteDocumentSerializer 전환 완료.
  */
  single<DocumentSerializer> { get<DnoteDocumentSerializer>() }
 
@@ -194,7 +194,7 @@ val dataModule = module {
  // ============================================================
 
  /**
- * 인덱스 전용 Json (Planning P6).
+ * 인덱스 전용 Json.
  *
  * - prettyPrint = true: 인덱스는 사용자/개발자 디버깅용 우선
  * - ignoreUnknownKeys = true: schemaVersion 진화 대비 forward compat
@@ -223,7 +223,22 @@ val dataModule = module {
  }
 
  /**
- * applicationScope (Singleton, Planning P3).
+ * 저장 실패 마커 파일 전용 Json.
+ *
+ * `ignoreUnknownKeys = true`: 마커 페이로드 스키마 진화 대비 forward compat.
+ * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
+ * wire payload)라 prettyPrint 는 불필요.
+ */
+ single<Json>(named("saveFailureJson")) {
+ Json {
+ prettyPrint = false
+ ignoreUnknownKeys = true
+ encodeDefaults = true
+ }
+ }
+
+ /**
+ * applicationScope (Singleton).
  *
  * SupervisorJob + Dispatchers.IO. [LocalLibraryRepository] init 비동기 로드용.
  * Koin single + SupervisorJob 으로 앱 종료까지 유지됩니다.
@@ -233,13 +248,13 @@ val dataModule = module {
  }
 
  /**
- * 앱 캐시 디렉토리 (Singleton, D1).
+ * 앱 캐시 디렉토리 (Singleton).
  *
  * `androidContext().cacheDir` 의 SSoT — [LocalLibraryRepository] 가 썸네일 디스크 캐시
  * (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리 (`cacheDir/dnote-import/`)
  * 의 루트로 사용합니다.
  *
- * # 명명 규약 근거 (Planning §3.2.3 UDQ-1)
+ * # 명명 규약 근거
  *
  * `appCacheDir` 접두사는 system 의 `cacheDir` 와 구분하기 위한 의미적 prefix 입니다.
  * 현 단계는 Application Context.cacheDir 동등이지만, 향후 sub-dir 분리 (예: 썸네일 전용
@@ -254,7 +269,7 @@ val dataModule = module {
  single<File>(named("appCacheDir")) { androidContext().cacheDir }
 
  /**
- * LibraryIndexStore (Singleton, ).
+ * LibraryIndexStore (Singleton).
  *
  * `library_index.json` 영속화 + .dnote 스캔 자가 복구 책임.
  * baseDirProvider 는 [LocalFileManager.getDefaultDirectory] 를 lazy 호출 (테스트 주입성).
@@ -270,7 +285,7 @@ val dataModule = module {
  }
 
  /**
- * LibraryRepository (Singleton, → )
+ * LibraryRepository (Singleton)
  *
  * # 영속화
  *
@@ -288,10 +303,10 @@ val dataModule = module {
  // ============================================================
 
  /**
- * ThumbnailCache (Singleton, Step 4 → D3).
+ * ThumbnailCache (Singleton).
  *
- * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목, Planning P5).
- * 디스크 → 메모리 디코딩 자체와 UI 표시는 본 이슈 범위 외
+ * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목).
+ * 디스크 → 메모리 디코딩 자체와 UI 표시는 이 캐시의 책임이 아닙니다.
  *
  * # 위치 유지 근거
  *
@@ -311,10 +326,10 @@ val dataModule = module {
  // ============================================================
 
  /**
- * DefaultFileNameGenerator (Singleton, ).
+ * DefaultFileNameGenerator (Singleton).
  *
- * deferred #3 흡수 — 도메인 인터페이스이지만 데이터 영속화 흐름의 보조 헬퍼이므로
- * `dataModule` 에 묶어 등록합니다 (A5).
+ * 도메인 인터페이스이지만 데이터 영속화 흐름의 보조 헬퍼이므로
+ * `dataModule` 에 묶어 등록합니다.
  *
  * [LocalLibraryRepository.createDocument] 가 displayName=null 시 본 generator 의
  * `generateDefault(existingNames)` 를 호출하여 사용자 친화적 기본명 ("새 문서", "새 문서 (2)" ...)
@@ -322,6 +337,25 @@ val dataModule = module {
  */
  single<DefaultFileNameGenerator> {
  DefaultFileNameGeneratorImpl()
+ }
+
+ // ============================================================
+ // 저장 실패 사실 영속 기록
+ // ============================================================
+
+ /**
+ * SaveFailureStore (Singleton) — 마커 파일 기반 실 구현.
+ *
+ * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON — [MarkerFileSaveFailureStore] 참조.
+ * [com.starpiece.docunote.application.autosave.AutoSaveController.noOp] 구성(자동 저장 재료
+ * 미주입 단위 테스트 등)은 이 singleton 을 거치지 않고 [NoOpSaveFailureStore] 를 직접 사용한다.
+ */
+ single<SaveFailureStore> {
+ MarkerFileSaveFailureStore(
+ fileManager = get(),
+ json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ )
  }
 
  /**
@@ -333,7 +367,7 @@ val dataModule = module {
  single<LibraryRepository> {
  LocalLibraryRepository(
  fileManager = get<LocalFileManager>(),
- // safFileBridge 인자 제거 — 1차 (D1) 후 사용 0건
+ // safFileBridge 인자는 받지 않음 (사용 0건)
  documentRepository = get(),
  dnoteSerializer = get(),
  indexStore = get(),
@@ -344,6 +378,7 @@ val dataModule = module {
  cacheDir = get(named("appCacheDir")),
  defaultFileNameGenerator = get(),
  pdfExporter = get(), // PresentationModule 에서 등록
+ saveFailureStore = get(),
  )
  }
 }

@@ -88,9 +88,10 @@ internal object CoordinateValidator {
      * - 실무 범위 (화면 디스플레이): 120 DPI (구형 태블릿) ~ 640 DPI (프리미엄)
      * - 안전 최소값: 72 DPI (PDF 표준 + DPI=0 방어 유지)
      *
-     * **의미**: 72 DPI 미만의 DPI 는 비정상적인 값으로 간주합니다. PDF Export 경로와
-     * 화면 렌더링 경로 모두 단일 검증 경계를 공유합니다. 화면 디스플레이 DPI 는 항상
-     * 100 DPI 이상이므로 화면 경로에는 영향 없음 (안전 마진 유지).
+     * **의미**: 72 DPI 미만의 DPI 는 비정상적인 값으로 간주합니다. 화면 렌더링 경로와,
+     * 72 를 하한 경계값으로 그대로 쓰는 매체 팩토리들(PDF Export, Library 썸네일 등 —
+     * 각자 독립 `targetDPI` companion 상수 소유)이 모두 단일 검증 경계를 공유합니다.
+     * 화면 디스플레이 DPI 는 항상 100 DPI 이상이므로 화면 경로에는 영향 없음 (안전 마진 유지).
      *
      * @see requireValidDPI
      * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI
@@ -142,14 +143,13 @@ internal object CoordinateValidator {
      * @see requireValidEMU
      * @see requireValidDPI
      *
+     * 현재 프로덕션 호출자 없음 (향후 입력 경로 진입점용 계약).
+     *
      * **사용 예**:
      * ```kotlin
-     * fun hitTest(screenX: Float, screenY: Float, viewportState: ViewportState): HitTestResult {
-     *     CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
-     *     CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
-     *     // 이제 screenX, screenY는 유효함이 보장됨
-     *     // ...
-     * }
+     * CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
+     * CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
+     * // 이제 screenX, screenY는 유효함이 보장됨
      * ```
      */
     inline fun requireValidPixelCoordinate(value: Float, name: String) {
@@ -193,7 +193,7 @@ internal object CoordinateValidator {
      *
      * **사용 예**:
      * ```kotlin
-     * fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D {
+     * fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx {
      *     CoordinateValidator.requireValidEMU(emuX, "emuX")
      *     CoordinateValidator.requireValidEMU(emuY, "emuY")
      *     // 이제 emuX, emuY는 0 이상임이 보장됨

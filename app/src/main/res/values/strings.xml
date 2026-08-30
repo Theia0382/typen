@@ -107,4 +107,5 @@
     <string name="menu_copy">복사</string>
     <string name="menu_paste">붙여넣기</string>
     <string name="menu_delete">삭제</string>
+    <string name="menu_crop">자르기</string>
 </resources>

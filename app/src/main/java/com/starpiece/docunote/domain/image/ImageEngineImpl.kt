@@ -11,23 +11,19 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * # 책임 (builder-only)
  *
  * referenceKey + MIME + 픽셀 크기 + DPI 입력으로부터 immutable [ImageElement] (PageElement
- * sealed 자식 3/3) 를 산출합니다. Document mutation 책임은 보유하지 않습니다 (legacy 의
- * `Paragraph.addElement` 직접 호출 / `parentParagraph` 양방향 참조 설정 패턴 폐기) —
+ * sealed 자식 3/3) 를 산출합니다. Document mutation 책임은 보유하지 않습니다 —
  * Page.overlays 추가는 호출자 (ImageViewModel) 가
  * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
  * # 도메인 모델
  *
- * - legacy `imageData: String` (Base64 inline) → [ImageElement.referenceKey] (`.dnote` media/
- *   파트 entry key) 정합.
- * - legacy `originalWidth` / `originalHeight` 필드 폐기 → 본 builder 가 픽셀 크기 + DPI 를
- *   받아 EMU 변환된 bounds 만 산출 (실 이미지 크기는 referenceKey 가 가리키는 media 파트
- *   디코딩 단계에서 결정).
- * - legacy `Document` / `Paragraph` 인자 의존 폐기 (Page.overlays 추가는 호출자 dispatch).
- * - legacy `applyTransform` / `getImage` / `findImageAt` / `deleteImage` / `getImagesInParagraph`
- *   메서드 폐기 — 모든 조회 / 변경은 호출자 (ViewModel) 가 [com.starpiece.docunote.domain.document.model.Document]
+ * - 이미지 바이너리는 [ImageElement.referenceKey] (`.dnote` media/ 파트 entry key) 로 참조한다.
+ * - 본 builder 는 픽셀 크기 + DPI 를 받아 EMU 변환된 bounds 만 산출한다 (실 이미지 크기는
+ *   referenceKey 가 가리키는 media 파트 디코딩 단계에서 결정).
+ * - Page.overlays 추가는 호출자 dispatch 책임이다 (Document / Paragraph 인자 의존 없음).
+ * - 모든 조회 / 변경은 호출자 (ViewModel) 가 [com.starpiece.docunote.domain.document.model.Document]
  *   / [com.starpiece.docunote.domain.document.model.Page] immutable copy-on-write 로 직접
- *   수행 (HandwritingViewModel.eraseStrokeElementsAt 패턴 정합).
+ *   수행한다 (HandwritingViewModel.eraseStrokeElementsAt 패턴 정합).
  */
 class ImageEngineImpl : ImageEngine {
 

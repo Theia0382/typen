@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  *   — Split / Merge 통합 시나리오 테스트.
  *
- * # 책임 ( 영역 — Planning §3.5)
+ * # 책임
  *
  * 본 테스트는 [SplitMergeFixtures] ( 산출, ) 의 통합 시나리오 fixture (SECTION E)
  * 와 [PromotionFixtures]  의 격상 fixture 를 활용하여 Split / Merge atomic
@@ -27,9 +27,9 @@ import org.junit.Test
  * 는 Split / Merge 가 격상 (Promotion) / cascading reflow Auto-Creation/Disposal /
  * cursor query 와 결합한 통합 흐름을 검증.
  *
- * # 검증 매트릭스 ( 영역 — Planning §3.5 의 5 + 보강 2 = 7 시나리오)
+ * # 검증 매트릭스 (표준 5 + 보강 2 = 7 시나리오)
  *
- * ## Planning §3.5 표준 5 시나리오
+ * ## 표준 5 시나리오
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -39,7 +39,7 @@ import org.junit.Test
  * | 4 | Merge → Auto-Disposal cascading | merge 결과가 largePageSettings fit 영역 안 → 자식 chain 자체가 안전 동작 (자식 0 케이스 안전성) |
  * | 5 | Split → cursor query | Split 후 resolveCaretPosition 이 originalPermanentPage / newPermanentPage 어느 쪽에 위치하는지 정합 산출 |
  *
- * ## 보강 2 시나리오 (Planning §3.5 +  / 2 자체 검증과 분리)
+ * ## 보강 2 시나리오
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -56,7 +56,7 @@ import org.junit.Test
  *   ([PromotionAndQueryIntegrationTest])
  * - Verification (architecture / best practice / 통합 worklog)
  *
- * # Mock 재사용 (Planning §3.5 +  정합)
+ * # Mock 재사용
  *
  * - [SplitMergeFixtures] / [PromotionFixtures] / [com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures]
  *   기존 fixture 재사용 (DRY —  신규 fixture 0)
@@ -66,12 +66,6 @@ import org.junit.Test
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement]
  * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
- */
-/**
- *   — class-level @Ignore 해제 (=β fixture 정합 적용).
- *
- * `SplitMergeFixtures.*` 가 Domain Invariant (I-PP3 / I-PP4) 정합으로 재설계 —
- * 자식 2 분배 / cover stub 패턴 (Plan §3.6.2 Option B).
  */
 class LayoutEngineSplitMergeIntegrationTest {
 
@@ -141,7 +135,7 @@ class LayoutEngineSplitMergeIntegrationTest {
             document = splitResultDocument,
             ephemeralPageId = actualChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
-        )
+        ).document
 
         // 격상 후 — actualChildId 가 PermanentPage 로 격상됨
         val promotedPage = promotedDocument.pages.first { it.id == actualChildId }
@@ -399,10 +393,13 @@ class LayoutEngineSplitMergeIntegrationTest {
         assertThat(newPermanentPage.overlays.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
 
-        // newPermanentPage 측 overlay 평행 이동 검증
+        // newPermanentPage 측 overlay 평행 이동 검증 — base 는 fixture SSoT
+        // (expectedNewOverlayBaseTop/Bottom) 참조, 하드코딩 금지 (Integration 1 과 공유하는 fixture).
         val translated = newPermanentPage.overlays[0] as StrokeElement
-        assertThat(translated.bounds.top).isEqualTo(60_000 + testCase.expectedNewOverlayDeltaY)   // 10_000
-        assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
+        assertThat(translated.bounds.top)
+            .isEqualTo(testCase.expectedNewOverlayBaseTop + testCase.expectedNewOverlayDeltaY)      // 10_000
+        assertThat(translated.bounds.bottom)
+            .isEqualTo(testCase.expectedNewOverlayBaseBottom + testCase.expectedNewOverlayDeltaY)   // 30_000
 
         // cursor query 정합 — originalPermanentPage 첫 paragraph + newPermanentPage 첫 paragraph
         val originalFirstParaId = originalPermanentPage.flow.paragraphs[0].id
@@ -454,17 +451,23 @@ class LayoutEngineSplitMergeIntegrationTest {
             .first { it.id == anchorPermanentPageId } as PermanentPage
         assertThat(combinedAnchor.id).isEqualTo(anchorPermanentPageId)
 
-        // combinedAnchor.flow.paragraphs = anchor 2 + merged 1 = 3 paragraphs (인스턴스 보존)
+        // combinedAnchor.flow.paragraphs = anchor 3 + merged 2 = 5 paragraphs (인스턴스 보존)
         assertThat(combinedAnchor.flow.paragraphs.map { it.id })
             .containsExactlyElementsIn(testCase.expectedCombinedParagraphs).inOrder()
 
         // merged 인스턴스 제거
         assertThat(mergeResultDocument.pages.any { it.id == mergedPermanentPageId }).isFalse()
 
+        // non-vacuity 선행 단언 — smallPageSettings 환경(2 line/page)에서 결합 paragraphs(5) 가
+        // anchor 자체 fit 영역(2) 을 초과하므로 자식 EphemeralPage 가 반드시 생존한다. 자식이
+        // 전량 해제되는 largePageSettings 형태였다면 아래 루프가 0회 순회해 무단언으로 통과했을
+        // 것이다.
+        val ephemeralPages = mergeResultDocument.pages.filterIsInstance<EphemeralPage>()
+        assertThat(ephemeralPages).isNotEmpty()
+
         // 결과 Document 안 EphemeralPage 들이 모두 anchor.pageSettings 사본 보유 ( surgical
         // fix → cascading reflow 안전 통과). EphemeralPage 가 잔존하는 경우, 그 pageSettings 가
         // anchor.pageSettings 와 일치 (pageSize / margins).
-        val ephemeralPages = mergeResultDocument.pages.filterIsInstance<EphemeralPage>()
         for (ephemeralPage in ephemeralPages) {
             assertThat(ephemeralPage.pageSettings.pageSize)
                 .isEqualTo(testCase.expectedCombinedPageSettings.pageSize)

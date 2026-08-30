@@ -1,16 +1,16 @@
 package com.starpiece.docunote.domain.editor.model
 
-import com.starpiece.docunote.domain.layout.model.Point2D
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
  * 텍스트 Selection 상태를 나타내는 Sealed Class (재설계 v2.0 - SSoT)
  *
  * Clean Architecture:
- * - Domain Layer 도메인 모델 — Platform-agnostic (Rectangle2D / Point2D 사용)
+ * - Domain Layer 도메인 모델 — Platform-agnostic (RectPx / PointPx 사용)
  * - 이전 위치 (`presentation/compose/selection/SelectionState.kt`) 에서 Domain 으로 이관
- * - bounds 타입: `android.graphics.RectF` → `Rectangle2D`
- * - 좌표 타입: `android.graphics.PointF` → `Point2D`
+ * - bounds 타입: `android.graphics.RectF` → `RectPx`
+ * - 좌표 타입: `android.graphics.PointF` → `PointPx`
  * - Compose / Canvas API 변환은 Presentation Layer 의 [com.starpiece.docunote.presentation.layout.toAndroidRectF]
  *   / [com.starpiece.docunote.presentation.layout.toAndroidPointF] 사용
  *
@@ -20,7 +20,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * - Selection Highlight 렌더링 정보 제공
  *
  * 커서 위치는 SelectionState에 저장하지 않음.
- * 항상 TextEditorEngine.getCursorPosition()에서 조회.
+ * 항상 EditorEngine 의 커서 위치 조회 API 에서 조회.
  *
  * ## 상태 전이 규칙 (재설계)
  * - None → Range: Long Press (단일 Paragraph 선택)
@@ -33,8 +33,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * - Range → None: Tap (selection 해제)
  * - MultiRange → None: Tap (selection 해제)
  *
- * @see com.starpiece.docunote.domain.editor.SelectionManager
- * @see com.starpiece.docunote.domain.editor.TextEditorEngine (커서 위치 SSoT)
+ * @see com.starpiece.docunote.domain.editor.EditorEngine (커서 위치 SSoT)
  */
 sealed class SelectionState {
 
@@ -44,7 +43,7 @@ sealed class SelectionState {
      * - Context Menu 표시 안 함
      * - Selection Highlight 없음
      * - Selection Handle 없음
-     * - 커서는 표시됨 (TextEditorEngine 기준)
+     * - 커서는 표시됨 (EditorEngine 기준)
      *
      * ## 진입 조건
      * - 앱 시작 시 (초기 상태)
@@ -73,7 +72,7 @@ sealed class SelectionState {
     data class Range(
         val start: Int,
         val end: Int,
-        val bounds: Rectangle2D
+        val bounds: RectPx
     ) : SelectionState() {
         init {
             require(start >= 0) { "Range start must be >= 0, got $start" }
@@ -90,10 +89,10 @@ sealed class SelectionState {
          * Context Menu를 표시할 위치 계산
          *
          * @param menuHeight Context Menu의 높이
-         * @return Context Menu 좌상단 좌표 (Platform-agnostic Point2D)
+         * @return Context Menu 좌상단 좌표 (Platform-agnostic PointPx)
          */
-        fun calculateMenuPosition(menuHeight: Float): Point2D {
-            return Point2D(
+        fun calculateMenuPosition(menuHeight: Float): PointPx {
+            return PointPx(
                 x = bounds.centerX,            // Selection 가로 중앙
                 y = bounds.top - menuHeight    // Selection 위쪽
             )
@@ -130,7 +129,7 @@ sealed class SelectionState {
         val startOffset: Int,
         val endParagraphId: String,
         val endOffset: Int,
-        val boundsPerParagraph: Map<String, Rectangle2D>
+        val boundsPerParagraph: Map<String, RectPx>
     ) : SelectionState() {
         init {
             require(startParagraphId.isNotBlank()) { "startParagraphId must not be blank" }
@@ -146,9 +145,9 @@ sealed class SelectionState {
          * 모든 선택된 Paragraph의 bounds를 포함하는 최소 경계 사각형을 계산합니다.
          * Selection Highlight의 전체 영역을 나타냅니다.
          */
-        val totalBounds: Rectangle2D
+        val totalBounds: RectPx
             get() {
-                if (boundsPerParagraph.isEmpty()) return Rectangle2D.EMPTY
+                if (boundsPerParagraph.isEmpty()) return RectPx.EMPTY
                 var left = Float.MAX_VALUE
                 var top = Float.MAX_VALUE
                 var right = Float.MIN_VALUE
@@ -159,7 +158,7 @@ sealed class SelectionState {
                     right = maxOf(right, rect.right)
                     bottom = maxOf(bottom, rect.bottom)
                 }
-                return Rectangle2D(left, top, right, bottom)
+                return RectPx(left, top, right, bottom)
             }
 
         /**
@@ -168,7 +167,7 @@ sealed class SelectionState {
          * @param paragraphId 대상 Paragraph ID
          * @return 해당 Paragraph의 bounds, 없으면 null
          */
-        fun getBoundsForParagraph(paragraphId: String): Rectangle2D? {
+        fun getBoundsForParagraph(paragraphId: String): RectPx? {
             return boundsPerParagraph[paragraphId]
         }
 
@@ -187,11 +186,11 @@ sealed class SelectionState {
          * 전체 선택 영역의 중앙 상단을 기준으로 계산합니다.
          *
          * @param menuHeight Context Menu의 높이
-         * @return Context Menu 좌상단 좌표 (Platform-agnostic Point2D)
+         * @return Context Menu 좌상단 좌표 (Platform-agnostic PointPx)
          */
-        fun calculateMenuPosition(menuHeight: Float): Point2D {
+        fun calculateMenuPosition(menuHeight: Float): PointPx {
             val bounds = totalBounds
-            return Point2D(
+            return PointPx(
                 x = bounds.centerX,            // 전체 선택 영역 가로 중앙
                 y = bounds.top - menuHeight    // 전체 선택 영역 위쪽
             )

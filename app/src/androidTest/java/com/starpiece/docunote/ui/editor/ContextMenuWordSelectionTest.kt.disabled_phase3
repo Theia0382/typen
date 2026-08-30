@@ -385,26 +385,17 @@ class ContextMenuWordSelectionTest {
             val textBeforeTarget = text.substring(0, targetOffset)
             val textWidth = paint.measureText(textBeforeTarget)
 
-            // Get paragraph screen position using PositionCalculator (accounts for margins)
+            // Get paragraph bounds (EMU) — 문단 화면 위치 산출은 이후 폐기된 좌표 변환 API 에
+            // 의존했다. 비컴파일 사료이며 대체 구현 없이 참조만 제거한다 — x/y 는 이 블록
+            // 삭제 이후 미산출 상태다.
             val paragraphBounds = getParagraphBounds(paragraph)
-            val posCalc = viewModel.positionCalculator as com.starpiece.docunote.domain.layout.PositionCalculatorImpl
-            val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
-                viewport = android.graphics.Rect(0, 0, 1920, 1408),
-                dpi = activity.resources.displayMetrics.density * 160f
-            )
-            val paragraphPos = posCalc.getParagraphScreenPosition(paragraphBounds, viewportState)
 
             // Calculate line height
             val lineHeight = paint.fontMetrics.let { it.descent - it.ascent }
 
-            // Calculate absolute screen position
-            // paragraphPos.x already accounts for left margin, just add text width
-            x = paragraphPos.x + textWidth
-            y = paragraphPos.y + lineHeight / 2
-
-            Log.d("TEST_POSITION", "calculateTextPosition(targetOffset=$targetOffset) → ($x, $y)")
-            Log.d("TEST_POSITION", "  textBeforeTarget='$textBeforeTarget', width=$textWidth")
-            Log.d("TEST_POSITION", "  paragraphPos=(${ paragraphPos.x}, ${paragraphPos.y})")
+            Log.d("TEST_POSITION", "calculateTextPosition(targetOffset=$targetOffset)")
+            Log.d("TEST_POSITION", "  textBeforeTarget='$textBeforeTarget', width=$textWidth, lineHeight=$lineHeight")
+            Log.d("TEST_POSITION", "  paragraphBounds=$paragraphBounds")
         }
 
         return android.graphics.PointF(x, y)

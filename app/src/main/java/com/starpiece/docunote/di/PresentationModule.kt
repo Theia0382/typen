@@ -8,7 +8,6 @@ import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
-import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 /**
@@ -22,10 +21,9 @@ import org.koin.dsl.module
  * Layer 일관성 추구 — Presentation Layer 컴포넌트의 DI 등록을 [dataModule] 에서
  * 분리하여 모듈 위치 ↔ 아키텍처 Layer 의 응집성을 향상합니다.
  *
- * 본 이슈에서는 PDF Export 관련 의존성 이 첫 등록 대상이며,
- * 에서 Thumbnail Rendering (CanvasThumbnailGenerator,
- * ThumbnailRenderingStackFactory) 도 본 모듈로 이동되었습니다 — Cache (ThumbnailCache)
- * 는 Data Layer 잔존 (D3, 메타데이터 양방향 캐시 책임).
+ * PDF Export 관련 의존성과 Thumbnail Rendering (CanvasThumbnailGenerator,
+ * ThumbnailRenderingStackFactory) 이 본 모듈에 등록됩니다 — Cache (ThumbnailCache)
+ * 는 Data Layer 에 잔존합니다 (메타데이터 양방향 캐시 책임).
  *
  * # ViewModelModule 와의 차이
  *
@@ -41,7 +39,6 @@ import org.koin.dsl.module
  * ↑ bind
  * PdfExporterImpl (Presentation, single)
  * └── PdfRenderingStackFactory (Presentation, single)
- * ├── Context (androidContext)
  * ├── Logger (DomainModule)
  * └── FontResolver (ViewModelModule, single)
  * ```
@@ -57,22 +54,20 @@ val presentationModule = module {
  // ============================================================
 
  /**
- * PdfRenderingStackFactory (Singleton, → Layer 이동).
+ * PdfRenderingStackFactory (Singleton).
  *
  * PDF Export 시마다 격리된 RenderingPipeline 그래프를 생성하는 팩토리.
  * Editor 의 활성 RenderingPipeline 인스턴스 재사용을 회피하여 viewport / scale
  * 상태 오염을 방지합니다
  *
  * 의존성:
- * - androidContext: PositionCalculator 의존성
  * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
- * - ImageByteSourceResolver (D-174-8 = A, R-174-4 해소): ImageRendererImpl
+ * - ImageByteSourceResolver: ImageRendererImpl
  * 안 referenceKey → raw byte → Bitmap 디코딩 path 결선 (MediaBytesStore singleton)
  */
  single<PdfRenderingStackFactory> {
  PdfRenderingStackFactory(
- context = androidContext(),
  logger = get<Logger>(),
  fontResolver = get(), // PaintPool 의존성
  byteSourceResolver = get<ImageByteSourceResolver>(), // MediaBytesStore singleton
@@ -80,11 +75,11 @@ val presentationModule = module {
  }
 
  /**
- * PdfExporter (Singleton, → D7 / UDQ-2 / D3).
+ * PdfExporter (Singleton).
  *
  * Document → PDF 변환을 담당하는 Domain interface 의 구현체. Android `PdfDocument`
  * API 와 격리된 [PdfRenderingStackFactory] 를 사용하여 화면과 시각적으로 동등한
- * 벡터 PDF 를 생성합니다 (D1, D4).
+ * 벡터 PDF 를 생성합니다.
  *
  * # OutputStream 추상화
  *
@@ -96,8 +91,8 @@ val presentationModule = module {
  *
  * # Context 의존 제거
  *
- * D7 적용 후 ContentResolver 사용이 사라져 Context ctor 인자가 불필요해졌습니다.
- * KISS / SRP 정합 강화를 위해 ctor 에서 제거되었습니다.
+ * 본 구현체는 ContentResolver 를 사용하지 않으므로 Context ctor 인자를 받지 않습니다.
+ * KISS / SRP 정합을 위한 구성입니다.
  *
  * 의존성:
  * - PdfRenderingStackFactory: 격리된 RenderingPipeline 생성
@@ -113,7 +108,7 @@ val presentationModule = module {
  // ============================================================
 
  /**
- * ThumbnailRenderingStackFactory (Singleton, Step 2 → D4).
+ * ThumbnailRenderingStackFactory (Singleton).
  *
  * Editor 의 활성 RenderingPipeline 인스턴스를 재사용하지 않도록 호출 시마다 격리된
  * 렌더링 스택을 생성하는 팩토리. Koin DSL 우회하여 직접 생성합니다
@@ -121,19 +116,16 @@ val presentationModule = module {
  * # Layer 이동 근거
  *
  * Document → Bitmap 변환은 Presentation Layer 의 시각 출력 책임 — Canvas / Paint
- * 등 Android UI primitive 의존이 본 Layer 정합. PdfRenderingStackFactory 패턴 (D3)
- * 과 동일.
+ * 등 Android UI primitive 의존이 본 Layer 정합. PdfRenderingStackFactory 와 동일한 패턴입니다.
  *
  * 의존성:
- * - androidContext: DPI / density 조회용
  * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
- * - ImageByteSourceResolver (D-174-8 = A, R-174-4 해소): ImageRendererImpl
+ * - ImageByteSourceResolver: ImageRendererImpl
  * 안 referenceKey → raw byte → Bitmap 디코딩 path 결선 (MediaBytesStore singleton)
  */
  single<ThumbnailRenderingStackFactory> {
  ThumbnailRenderingStackFactory(
- context = androidContext(),
  logger = get<Logger>(),
  fontResolver = get(), // PaintPool 의존성
  byteSourceResolver = get<ImageByteSourceResolver>(), // MediaBytesStore singleton
@@ -141,7 +133,7 @@ val presentationModule = module {
  }
 
  /**
- * ThumbnailGenerator (Singleton, Step 3 → D4).
+ * ThumbnailGenerator (Singleton).
  *
  * Document 의 첫 페이지를 WEBP_LOSSY q=85, 400×560 px 로 렌더링합니다
  * `withContext(Dispatchers.Default)` 로 컨텍스트 전환되므로 호출자 디스패처와 무관합니다.
@@ -149,7 +141,7 @@ val presentationModule = module {
  * # Layer 이동 근거
  *
  * Bitmap 렌더링 책임은 Presentation Layer 정합 — Cache (ThumbnailCache) 만 Data Layer
- * 잔존 (D3). LocalLibraryRepository 는 Domain interface (ThumbnailGenerator) 에 의존하므로
+ * 에 잔존합니다. LocalLibraryRepository 는 Domain interface (ThumbnailGenerator) 에 의존하므로
  * Layer 이동에도 호출자 변경 0 (DIP 보존).
  */
  single<ThumbnailGenerator> {

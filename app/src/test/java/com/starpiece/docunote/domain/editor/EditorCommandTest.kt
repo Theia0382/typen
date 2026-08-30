@@ -1,9 +1,12 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
@@ -98,9 +101,8 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 16 commands`() {
+    fun `sealed interface exhaustive when covers all 20 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
-        // RemoveOverlay 자식 추가 (15 → 16 commands).
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
             is EditorCommand.InsertText -> "InsertText"
@@ -113,9 +115,12 @@ class EditorCommandTest {
             is EditorCommand.ExtendSelection -> "ExtendSelection"
             is EditorCommand.AddOverlay -> "AddOverlay"
             is EditorCommand.RemoveOverlay -> "RemoveOverlay"
+            is EditorCommand.ReplaceOverlay -> "ReplaceOverlay"
+            is EditorCommand.RelocateOverlay -> "RelocateOverlay"
             is EditorCommand.InsertNewPageAfter -> "InsertNewPageAfter"
             is EditorCommand.SplitPageAtCursor -> "SplitPageAtCursor"
             is EditorCommand.MergeAdjacentPages -> "MergeAdjacentPages"
+            is EditorCommand.DeletePage -> "DeletePage"
             is EditorCommand.Undo -> "Undo"
             is EditorCommand.Redo -> "Redo"
             is EditorCommand.ApplyPageSettings -> "ApplyPageSettings"
@@ -123,6 +128,41 @@ class EditorCommandTest {
         }
         assertEquals("SplitPageAtCursor", branchName)
     }
+
+    // ---------------------------------------------------------------------------------
+    // ReplaceOverlay 자식 검증
+    // ---------------------------------------------------------------------------------
+
+    @Test
+    fun `ReplaceOverlay carries pageId and element payloads`() {
+        val pageId = PageId("page-overlay")
+        val element = imageElement(ElementId("element-001"))
+        val command = EditorCommand.ReplaceOverlay(pageId = pageId, element = element)
+        assertEquals(pageId, command.pageId)
+        assertSame(element, command.element)
+    }
+
+    @Test
+    fun `ReplaceOverlay supports data class equality and inequality`() {
+        val pageId = PageId("page-overlay")
+        val element = imageElement(ElementId("element-001"))
+        val commandA = EditorCommand.ReplaceOverlay(pageId, element)
+        val commandB = EditorCommand.ReplaceOverlay(pageId, element)
+        // 동일 pageId + 동일 element 인스턴스 — 동등.
+        assertEquals(commandA, commandB)
+
+        // 다른 element 인스턴스 — 비동등 (PageElement 는 referential identity).
+        val commandC = EditorCommand.ReplaceOverlay(pageId, imageElement(ElementId("element-002")))
+        assertNotEquals(commandA, commandC)
+    }
+
+    private fun imageElement(elementId: ElementId): ImageElement = ImageElement(
+        id = elementId,
+        bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
+        zOrder = 0,
+        referenceKey = "media/test.png",
+        mimeType = "image/png"
+    )
 
     // ---------------------------------------------------------------------------------
     // SplitFailed / MergeFailed outcome 변형 검증
@@ -147,7 +187,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `ExecutionOutcome sealed interface exhaustive when covers all 8 variants`() {
+    fun `ExecutionOutcome sealed interface exhaustive when covers all 9 variants`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleOutcome: ExecutionOutcome = ExecutionOutcome.SplitFailed(
             SplitFailureException("sample")
@@ -161,6 +201,7 @@ class EditorCommandTest {
             is ExecutionOutcome.NoOp -> "NoOp"
             is ExecutionOutcome.SplitFailed -> "SplitFailed"
             is ExecutionOutcome.MergeFailed -> "MergeFailed"
+            is ExecutionOutcome.DeletePageFailed -> "DeletePageFailed"
         }
         assertEquals("SplitFailed", branchName)
     }

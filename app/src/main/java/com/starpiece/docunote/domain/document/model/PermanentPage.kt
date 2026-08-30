@@ -25,9 +25,9 @@ import kotlinx.serialization.Serializable
  * EphemeralPage 가 사용자 액션으로 격상될 때 [id] 는 그대로 승계되어 외부 참조 안정성
  * 을 보장합니다 (I-FP3, [Page] KDoc 참조). 격상 알고리즘 본문은 144-D 책임.
  *
- * # 결정 매트릭스 반영
+ * # 설계
  *
- * - **D6** (Page 자식 2 종): 본 클래스는 [Page] 의 자식 중 하나입니다.
+ * - 본 클래스는 [Page] 의 자식 중 하나입니다.
  * - invariant 가 강한 entity 로 `class` 정의.
  * - 단일 인스턴스 invariant (I-D5 / I-P3) 는 본
  *   `init` 블록에서 검증, 관계 invariant (I-D2 / I-D3 / I-D4 / I-D6 / I-PP2 / I-PP3 /
@@ -41,7 +41,7 @@ import kotlinx.serialization.Serializable
  *   [DomainInvariantViolation] (`invariantId = "I-P3"`) throw.
  * - **I-PP1** (`flow` 항상 존재): nullable 아닌 [TextFlow] 타입으로 컴파일 시점 보장
  *   (별도 init 검증 0).
- * - **I-P4** (`overlays` bounds 가 페이지 영역과 교차): 본 Stage 에서 *잠정 검증 미적용*
+ * - **I-P4** (`overlays` bounds 가 페이지 영역과 교차): 현재 *교차 검증 미적용*
  *   ([com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임).
  *
  * # Domain Layer 순수성

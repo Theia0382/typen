@@ -1,0 +1,225 @@
+package com.starpiece.docunote.presentation.compose.preview
+
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+
+/**
+ * GEO(결정론 JS 기하 엔진 데이터 리터럴)와 CSS(커밋본 `-line-height` 변수 emit)가 같은
+ * typescale 값을 정확히 같은 곱 순서로 실어 나르는지를 emit-emit 등호로 봉인한다 — 재유도가
+ * 아니라 두 커밋 산출물 지점을 서로 대조할 뿐이므로, 어느 쪽 모델이 바뀌어도 정의가 흔들리지
+ * 않는다(GEO=CSS 인 한 항상 GREEN).
+ *
+ * **우주 비대칭**: 커밋 CSS 는 `--md-sys-typescale-<role>-line-height` 를 15역할 emit 하지만
+ * `GEO.typescale`([DesignPreviewGeometryEngineGenerator.typescaleLiteral])은
+ * [DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP] 8역할만 갖는다(그 표에 없는 역할로
+ * chrome 목업 행 높이를 계산하지 않기 때문). 따라서 이 게이트가 실제로 봉인하는 표면은
+ * CSS 값 변경 표면 15역할×9fs×5ds=675셀 중 GEO 보유 8역할×9fs×5ds=360셀(약 53%)뿐이고,
+ * 나머지 7역할×45조합=315셀은 대응 GEO emit 이 없어 이 게이트 밖에 남는다 — 그 잔여의 실
+ * 소비처 확인은 별도 축(브라우저 재열람·목업 KDoc 등)이 담당한다.
+ *
+ * **곱 순서 SSoT** — 문자열 등호가 부동소수 최종 자리에서 흔들리지 않으려면 두 emit 경로와
+ * 이 게이트의 재현식이 같은 곱 순서를 가져야 한다. 세 경로 모두 "dp 공간(160dpi 기준)에서
+ * typescale 값을 먼저 얻고, 밀도 배율은 마지막에 1회만 곱한다": CSS fs 오버라이드 블록은
+ * `naturalDp(role, fs) × profile.scalePxPerDp`, GEO emit 은 `naturalDp(role, fs)` 그대로,
+ * 이 게이트는 파싱한 GEO dp 값에 `profile.scalePxPerDp` 를 곱해 재현한다 — 세 경로가 같은
+ * `Double` 계산 순서를 지나므로 반올림 표기(`formatPx`, 소수 2자리)에서 ULP 이탈이 생기지
+ * 않는다.
+ *
+ * **무면제 등호** — GEO 값과 CSS 값은 같은 값 원천에서 파생되므로 8역할×9fs×5ds 360셀 전건이
+ * 예외 없이 문자열 등호다. 면제 표를 두지 않는다 — 면제가 필요해졌다면 두 emit 의 값 원천이
+ * 갈렸다는 뜻이고, 그때는 면제 등재가 아니라 원천 통합이 답이다.
+ *
+ * **봉인 계급** — 배율 값 자체의 정당성은 이 게이트 밖(프로파일 축 pin·프레임 치수 독립
+ * 리터럴)이 쥔다. 여기서 봉인하는 것은 양측 배율 배선의 동형성(같은 배율을 같은 순서로
+ * 적용했다는 사실)이지 배율 값의 정당성이 아니다 — 배율이 오염되면 양측이 동시에 오염돼
+ * 이 게이트는 GREEN 을 유지한다.
+ */
+class DesignPreviewGeoCssTypescaleCrossGateTest {
+
+    private val committedHtml: String by lazy { GeometryEngineBlockExtractor.committedHtml() }
+    private val engineBlock: String by lazy { GeometryEngineBlockExtractor.extractEngineBlock(committedHtml) }
+
+    // ===== 우주 비대칭 공시 =====
+
+    @Test
+    fun `우주 비대칭 공시 — CSS 는 line-height 를 15역할 emit 하고 GEO 는 8역할만 보유해 이 게이트는 675셀 중 360셀만 봉인한다`() {
+        val cssRoles = ROLE_IN_LINE_HEIGHT_DECL_REGEX.findAll(committedHtml).map { it.groupValues[1] }.toSet()
+        assertWithMessage("CSS -line-height emit 역할 집합이 15종이 아니다: $cssRoles").that(cssRoles).hasSize(15)
+
+        val geoRoles = DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys
+        assertWithMessage("GEO.typescale 값 원천 ROLE_LINE_HEIGHT_SP 가 8역할이 아니다").that(geoRoles).hasSize(8)
+        assertWithMessage("GEO 8역할이 CSS 15역할의 부분집합이 아니다 — 게이트 대상 역할이 CSS 밖에 있다")
+            .that(cssRoles).containsAtLeastElementsIn(geoRoles)
+
+        val rawOccurrences = ROLE_LINE_HEIGHT_TOKEN_REGEX.findAll(committedHtml).count()
+        assertWithMessage(
+            "--md-sys-typescale-*-line-height 원시 문자열 출현 총수가 1115 와 다르다 " +
+                "(선언 690=:root 15+fs 오버라이드 45블록×15 + var() 소비 425 구성) — CSS 배선이 바뀌면 이 pin 도 재유도할 것"
+        ).that(rawOccurrences).isEqualTo(1115)
+
+        val totalSurface = cssRoles.size * DesignPreviewProfile.FONT_SCALES.size * DesignPreviewProfile.DISPLAY_PROFILES.size
+        val sealedSurface = geoRoles.size * DesignPreviewProfile.FONT_SCALES.size * DesignPreviewProfile.DISPLAY_PROFILES.size
+        assertWithMessage("CSS 값 변경 전체 표면이 675 셀이 아니다").that(totalSurface).isEqualTo(675)
+        assertWithMessage("이 게이트가 실제 봉인하는 표면이 360 셀이 아니다").that(sealedSurface).isEqualTo(360)
+    }
+
+    // ===== 핵심 교차 대조 — GEO 8역할 × fs 9 × ds 5 = 360셀 =====
+
+    @Test
+    fun `GEO typescale 360셀 전건이 formatPx 곱 순서 SSoT 로 CSS fs 오버라이드 블록과 정확히 일치한다`() {
+        val geoTypescale = GeoTypescaleParser.parse(engineBlock)
+        assertWithMessage("GEO.typescale 파싱 역할 집합이 ROLE_LINE_HEIGHT_SP 8역할과 다르다")
+            .that(geoTypescale.keys).isEqualTo(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys)
+
+        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(committedHtml)
+        assertWithMessage("CSS fs 오버라이드 블록이 45개(fs 9 × ds 5)가 아니다").that(cssBlocks).hasSize(45)
+
+        val result = crossGateResult(geoTypescale, cssBlocks)
+
+        assertWithMessage(
+            "GEO↔CSS 불일치 ${result.mismatches.size}건:\n${result.mismatches.take(10).joinToString("\n")}"
+        ).that(result.mismatches).isEmpty()
+        assertWithMessage("검사 셀 수가 정확 총량 pin(360=8역할×9fs×5ds) 과 다르다")
+            .that(result.checkedCells).isEqualTo(360)
+    }
+
+    @Test
+    fun `자기검증 RED — CSS 값을 위조하면 crossGateResult 가 실제로 불일치를 잡는다`() {
+        val geo = mapOf("body-medium" to List(9) { 20.0 }) // sp=16 항등 역할이 아니라 sp=20 역할 값 20.0 고정(선형 fs=1.0 앵커에서 항등)
+        val fsToken = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken()
+        val ds = DesignPreviewProfile.BASE.densityDpi
+        val goodCss = mapOf(CssTypescaleLineHeightParser.FsBlockKey(fsToken, ds) to mapOf("body-medium" to (20.0 * DesignPreviewProfile.BASE.scalePxPerDp).formatPx()))
+        val sanity = crossGateResult(geo, goodCss)
+        assertWithMessage("사전조건 — 정상 값은 불일치가 없어야 한다").that(sanity.mismatches).isEmpty()
+
+        val corruptedCss = mapOf(CssTypescaleLineHeightParser.FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
+        val corrupted = crossGateResult(geo, corruptedCss)
+        assertWithMessage("위조된 CSS 값에도 crossGateResult 가 불일치를 검출하지 못했다(자기검증 실패)")
+            .that(corrupted.mismatches).isNotEmpty()
+    }
+
+    @Test
+    fun `자기검증 RED — sp≠16 역할 × 비선형 fs 경계 조합도 예외 없이 검출된다`() {
+        // label-medium(sp=16 항등 역할)이 아니라 body-medium(sp=20)을 fs=200(비선형 fontScale
+        // 변환이 활성인 대역)에서 위조한다 — 두 축이 동시에 항등을 벗어나는 이 조합이 경계
+        // 사례이므로, 면제 없는 판정이 여기서도 성립하는지 별도로 실증한다.
+        assertWithMessage("사전조건 — body-medium 은 sp=16 항등 역할이 아니다")
+            .that(DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.getValue("body-medium")).isEqualTo(20.0)
+
+        val fsToken = 200
+        val ds = DesignPreviewProfile.BASE.densityDpi
+        val geo = mapOf("body-medium" to List(9) { 20.0 })
+        val corruptedCss = mapOf(CssTypescaleLineHeightParser.FsBlockKey(fsToken, ds) to mapOf("body-medium" to "999.99px"))
+
+        val result = crossGateResult(geo, corruptedCss, fsIndexOverride = DesignPreviewProfile.FONT_SCALES.indexOf(2.0))
+        assertWithMessage("sp≠16 역할 × 비선형 fs 경계 조합의 불일치가 검출되지 않았다")
+            .that(result.mismatches).isNotEmpty()
+    }
+
+    // ===== `:root` 기본점 등호 pin — 8역할 =====
+
+    @Test
+    fun `root 기본점 line-height 8역할이 fs=100 ds=280 CSS 오버라이드 블록과 문자열 등호다`() {
+        val rootValues = CssTypescaleLineHeightParser.parseRootLineHeights(committedHtml)
+        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(committedHtml)
+        val baseKey = CssTypescaleLineHeightParser.FsBlockKey(
+            fsToken = DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken(),
+            densityDpi = DesignPreviewProfile.BASE.densityDpi
+        )
+        val baseBlock = requireNotNull(cssBlocks[baseKey]) { ":root 대조 기준 fs=100/ds=280 블록을 찾지 못했다" }
+
+        val result = rootPinResult(rootValues, baseBlock)
+        assertWithMessage(":root 기본점 등호 위반: ${result.mismatches}").that(result.mismatches).isEmpty()
+        assertWithMessage(":root 등호 pin 검사 수가 8건이 아니다").that(result.checkedRoles).isEqualTo(8)
+    }
+
+    @Test
+    fun `자기검증 RED — root 값을 위조하면 같은 판정 본체가 실제로 잡는다`() {
+        val rootValues = CssTypescaleLineHeightParser.parseRootLineHeights(committedHtml)
+        val cssBlocks = CssTypescaleLineHeightParser.parseFontScaleBlocks(committedHtml)
+        val baseBlock = requireNotNull(
+            cssBlocks[
+                CssTypescaleLineHeightParser.FsBlockKey(
+                    DesignPreviewProfile.BASE_FONT_SCALE.toFontScaleToken(),
+                    DesignPreviewProfile.BASE.densityDpi
+                )
+            ]
+        )
+        val forgedRoot = rootValues.toMutableMap().apply { put("body-medium", "999.99px") }
+
+        val result = rootPinResult(forgedRoot, baseBlock)
+        assertWithMessage(":root 위조 값이 실 판정 본체에서 검출되지 않았다(자기검증 무력)")
+            .that(result.mismatches).hasSize(1)
+        assertWithMessage("검출된 불일치가 위조 역할을 지목하지 않는다")
+            .that(result.mismatches.single()).contains("body-medium")
+    }
+
+    private companion object {
+
+        /** `--md-sys-typescale-<role>-line-height` 선언(값 대입 지점)에서 role 명을 뽑는 정규식. */
+        val ROLE_IN_LINE_HEIGHT_DECL_REGEX = Regex("""--md-sys-typescale-([a-z-]+)-line-height:""")
+
+        /** `--md-sys-typescale-<role>-line-height` 원시 토큰(선언·`var()` 소비 전수) 정규식. */
+        val ROLE_LINE_HEIGHT_TOKEN_REGEX = Regex("""--md-sys-typescale-[a-z-]+-line-height""")
+
+        data class CrossGateResult(val checkedCells: Int, val mismatches: List<String>)
+
+        data class RootPinResult(val checkedRoles: Int, val mismatches: List<String>)
+
+        /**
+         * `:root` 기본점 값이 fs=100/ds=280 오버라이드 블록과 역할별 문자열 등호인지 판정하는
+         * 본체 — 실검사와 위조 자기검증이 공유하는 유일한 지점이다.
+         */
+        fun rootPinResult(
+            rootValues: Map<String, String>,
+            baseBlock: Map<String, String>
+        ): RootPinResult {
+            val mismatches = mutableListOf<String>()
+            var checkedRoles = 0
+            for (role in DesignPreviewGeometryReference.ROLE_LINE_HEIGHT_SP.keys) {
+                val rootValue = requireNotNull(rootValues[role]) { ":root 블록에 역할 $role line-height 선언이 없다" }
+                val baseValue = requireNotNull(baseBlock[role]) { "fs=100/ds=280 블록에 역할 $role line-height 선언이 없다" }
+                checkedRoles++
+                if (rootValue != baseValue) {
+                    mismatches += "role=$role :root=$rootValue base=$baseValue"
+                }
+            }
+            return RootPinResult(checkedRoles, mismatches)
+        }
+
+        /**
+         * [geoTypescale]([role → dp 배열, [DesignPreviewProfile.FONT_SCALES] 순서])과
+         * [cssBlocks]([CssTypescaleLineHeightParser.FsBlockKey] → role → CSS 값 문자열)을
+         * 대조하는 판정 본체 — 실검사와 자기검증이 공유하는 유일한 지점이다. [fsIndexOverride]
+         * 가 있으면 그 인덱스 하나만 검사한다(자기검증에서 특정 fs 조합만 겨냥할 때 사용).
+         */
+        fun crossGateResult(
+            geoTypescale: Map<String, List<Double>>,
+            cssBlocks: Map<CssTypescaleLineHeightParser.FsBlockKey, Map<String, String>>,
+            fsIndexOverride: Int? = null
+        ): CrossGateResult {
+            val mismatches = mutableListOf<String>()
+            var checkedCells = 0
+
+            for ((role, geoValues) in geoTypescale) {
+                val fsIndices = fsIndexOverride?.let { listOf(it) } ?: geoValues.indices.toList()
+                for (fsIndex in fsIndices) {
+                    val geoDp = geoValues.getOrNull(fsIndex) ?: continue
+                    val fsToken = DesignPreviewProfile.FONT_SCALES[fsIndex].toFontScaleToken()
+                    for ((key, blockVars) in cssBlocks) {
+                        if (key.fsToken != fsToken) continue
+                        val cssValue = blockVars[role] ?: continue
+                        checkedCells++
+                        val profileScale = DesignPreviewProfile.DISPLAY_PROFILES
+                            .single { it.densityDpi == key.densityDpi }.scalePxPerDp
+                        val expected = (geoDp * profileScale).formatPx()
+                        if (expected != cssValue) {
+                            mismatches += "role=$role fsToken=$fsToken ds=${key.densityDpi} GEO=$expected CSS=$cssValue"
+                        }
+                    }
+                }
+            }
+            return CrossGateResult(checkedCells, mismatches)
+        }
+    }
+}

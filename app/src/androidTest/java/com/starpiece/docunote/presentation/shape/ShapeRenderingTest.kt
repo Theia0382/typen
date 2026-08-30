@@ -13,6 +13,8 @@ import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.shape.fixtures.makeShapeElement
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.After
@@ -38,8 +40,6 @@ import org.junit.runner.RunWith
  * 제약 사항:
  * - 안티앨리어싱으로 인한 경계 픽셀 불확정성 → 도형 중심부 검사
  * - Paint 풀링 특성상 이전 도형의 설정이 영향 줄 수 있음 → 각 테스트 독립 실행
- *
- * 패턴 참조: HandwritingPerformanceTest (presentation/handwriting/)
  */
 @RunWith(AndroidJUnit4::class)
 class ShapeRenderingTest {
@@ -68,6 +68,16 @@ class ShapeRenderingTest {
     private lateinit var canvas: Canvas
     private lateinit var renderer: ShapeRendererImpl
 
+    /**
+     * render(canvas, element, mediaContext) 호출용 Screen 매체 컨텍스트.
+     *
+     * dpi 는 renderer 의 [TEST_DPI] 와 일치 — render 의 mediaContext.dpi == renderer.dpi 가정 정합.
+     */
+    private val screenMediaContext = RenderMediaContext(
+        target = RenderTarget.Screen,
+        dpi = TEST_DPI
+    )
+
     @Before
     fun setUp() {
         bitmap = Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
@@ -78,7 +88,6 @@ class ShapeRenderingTest {
 
     @After
     fun tearDown() {
-        renderer.cleanup()
         bitmap.recycle()
     }
 
@@ -318,18 +327,18 @@ class ShapeRenderingTest {
     }
 
     // ========================================================================
-    // Test 6: renderAll (복수 도형 렌더링)
+    // Test 6: render 루프 (복수 도형 렌더링)
     // ========================================================================
 
     /**
-     * renderAll로 복수 도형 일괄 렌더링
+     * render() 루프로 복수 도형 일괄 렌더링
      *
      * Given: RECTANGLE (빨간 채우기) + ELLIPSE (파란 채우기) 두 도형
-     * When: renderAll() 호출
+     * When: 각 도형을 render(canvas, element, mediaContext)로 순차 렌더링
      * Then: 각 도형 중심에 해당 색상 픽셀 존재
      */
     @Test
-    fun renderAll_multipleShapes_allRendered() {
+    fun renderLoop_multipleShapes_allRendered() {
         // Given: Two shapes with different fills
         val rect = makeShapeElement(
             type = ShapeType.RECTANGLE,
@@ -343,8 +352,10 @@ class ShapeRenderingTest {
             style = ShapeStyle.DEFAULT.withFillColor(Color.BLUE).withLineColor(Color.BLACK)
         )
 
-        // When
-        renderer.renderAll(canvas, listOf(rect, ellipse))
+        // When: render(canvas, element, mediaContext) 루프 (renderAll 일괄 API 제거 정합)
+        for (shape in listOf(rect, ellipse)) {
+            renderer.render(canvas, shape, screenMediaContext)
+        }
 
         // Then: RECTANGLE 중심 -> 빨간색
         val rectCenterX = emuToPx(125000).toInt()
@@ -392,79 +403,12 @@ class ShapeRenderingTest {
     }
 
     // ========================================================================
-    // Test 8: 캐시 동작 검증
+    // Test 8: 캐시 적중/미스 검증은 renderer 단위 테스트로 이전
+    //
+    // getCacheStatistics / invalidateCache(String) API 는 현 ShapeRendererImpl 에서
+    // 제거되었다. 캐시 적중/미스 및 무효화 검증(같은 id·다른 geometry·no-evict 포함)은
+    // renderer 단위 테스트(ShapeRendererImplInvalidatePathTest 계열)로 이전한다.
     // ========================================================================
-
-    /**
-     * Path 캐시가 올바르게 작동하는지 검증
-     *
-     * Given: 같은 도형을 두 번 렌더링
-     * When: 첫 렌더링(캐시 미스) + 두 번째 렌더링(캐시 히트)
-     * Then: 캐시 통계가 올바르게 갱신됨
-     */
-    @Test
-    fun renderShapeElement_cacheStatistics_hitAndMiss() {
-        // Given
-        val shapeElement = makeShapeElement(
-            type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000)),
-            style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
-        )
-
-        // 초기 상태: 캐시 비어있음
-        val initialStats = renderer.getCacheStatistics()
-        assertThat(initialStats["size"] as Int).isEqualTo(0)
-
-        // When: 첫 렌더링 (캐시 미스)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val afterFirstRender = renderer.getCacheStatistics()
-        assertThat(afterFirstRender["misses"] as Int).isEqualTo(1)
-        assertThat(afterFirstRender["size"] as Int).isEqualTo(1)
-
-        // When: 두 번째 렌더링 (캐시 히트)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val afterSecondRender = renderer.getCacheStatistics()
-        assertThat(afterSecondRender["hits"] as Int).isEqualTo(1)
-        assertThat(afterSecondRender["misses"] as Int).isEqualTo(1)
-    }
-
-    /**
-     * invalidateCache 후 재렌더링 시 캐시 미스
-     *
-     * Given: 도형 렌더링 후 캐시에 Path 존재
-     * When: invalidateCache() 호출 후 재렌더링
-     * Then: 캐시 미스 발생 (새 Path 생성)
-     */
-    @Test
-    fun invalidateCache_thenRerender_causesCacheMiss() {
-        // Given
-        val shapeElement = makeShapeElement(
-            type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000)),
-            style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
-        )
-
-        // 첫 렌더링 (캐시 미스)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        // 두 번째 렌더링 (캐시 히트)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val statsBeforeInvalidate = renderer.getCacheStatistics()
-        assertThat(statsBeforeInvalidate["hits"] as Int).isEqualTo(1)
-
-        // When: 캐시 무효화 (ElementId.raw 추출 — ShapeRendererImpl.invalidateCache(shapeId: String) 시그니처 정합)
-        renderer.invalidateCache(shapeElement.id.raw)
-
-        // Then: 재렌더링 시 캐시 미스
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val statsAfterInvalidate = renderer.getCacheStatistics()
-        // 미스가 1 증가 (초기 1 + 무효화 후 1 = 2)
-        assertThat(statsAfterInvalidate["misses"] as Int).isEqualTo(2)
-    }
 
     // ========================================================================
     // Test 9: 잘못된 geometry로 렌더링 시 안전 처리
@@ -563,50 +507,12 @@ class ShapeRenderingTest {
     }
 
     // ========================================================================
-    // Test 11: clearCache / onLowMemory 안전 동작
+    // Test 11: clearCache / onLowMemory 수동 캐시 관리 API 제거 정합
+    //
+    // clearCache / onLowMemory 캐시 관리 API 는 현 ShapeRendererImpl 에서 제거되었다.
+    // pathCache 무효화는 invalidatePath(ElementId) 및 geometry-key 자동 무효화로 일원화되어
+    // 수동 clear / 메모리 콜백 검증 케이스는 더 이상 유효하지 않다.
     // ========================================================================
-
-    /**
-     * clearCache 및 onLowMemory 호출 시 크래시 없이 처리
-     *
-     * Given: 도형 렌더링 후 캐시에 항목 존재
-     * When: clearCache() -> 재렌더링 -> onLowMemory() -> 재렌더링
-     * Then: 모든 단계에서 크래시 없이 정상 동작
-     */
-    @Test
-    fun cacheManagement_clearAndLowMemory_safeOperation() {
-        // Given
-        val shapeElement = makeShapeElement(
-            type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000)),
-            style = ShapeStyle.DEFAULT.withFillColor(Color.RED).withLineColor(Color.BLACK)
-        )
-
-        // 렌더링하여 캐시에 추가
-        renderer.renderShapeElement(canvas, shapeElement)
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(1)
-
-        // When: clearCache
-        renderer.clearCache()
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(0)
-
-        // 재렌더링: 크래시 없이 동작
-        renderer.renderShapeElement(canvas, shapeElement)
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(1)
-
-        // When: onLowMemory
-        renderer.onLowMemory()
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(0)
-
-        // 재렌더링: 크래시 없이 동작
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        // 최종 검증: 도형이 정상 렌더링됨
-        val centerX = emuToPx(250000).toInt()
-        val centerY = emuToPx(250000).toInt()
-        val centerPixel = bitmap.getPixel(centerX, centerY)
-        assertThat(Color.red(centerPixel)).isGreaterThan(200)
-    }
 
     // ========================================================================
     // Test 12: TEXT_BOX 렌더링 (사각형으로 렌더링)

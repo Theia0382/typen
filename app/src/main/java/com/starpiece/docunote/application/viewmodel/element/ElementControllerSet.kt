@@ -1,0 +1,129 @@
+package com.starpiece.docunote.application.viewmodel.element
+
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.layout.model.PointEMU
+
+/**
+ * element 조작 controller 묶음 + hit 판정 단일 권위.
+ *
+ * 두 type-고정 [ElementTransformController] (Shape / Image) 와 도메인 `hitTestOverlay` 콜백을
+ * 보유하고, 입력 레이어에 **type-무관 단일 진입점**을 제공합니다. 입력 레이어는 controller 를
+ * 개별로 알 필요 없이 본 set 1개만 받습니다(입력 helper 의 VM-당-파라미터 비대칭 제거 — 한쪽
+ * 누락이 구조적으로 불가능).
+ *
+ * # hit 단일 권위 (per-type narrowing 폐기)
+ *
+ * [resolve] 는 [hitTestOverlay] 콜백을 **단 1회** 호출하여 zOrder 최상위 [PageElement] 1개를
+ * 받고, 그 type([ShapeElement] / [ImageElement])으로 controller 를 선택합니다. controller 별
+ * narrowing hit test 를 시도하면, 예컨대 Image 가 Shape 위(높은 zOrder)에 겹친 지점에서
+ * ShapeController 가 hit 을 가로채(또는 영구 miss) zOrder 정합이 깨지므로, 본 set 1곳에 type
+ * 판정을 캡슐화합니다(SRP).
+ *
+ * # select / deselect 진입점 (VM 고유 hook 보존)
+ *
+ * 선택([Resolution.select]) / 전체 해제([deselectAll]) 는 [onSelectShape] / [onSelectImage] /
+ * [onDeselectShape] / [onDeselectImage] 콜백을 경유합니다. Shape 의 선택은 스타일 백업, 해제는
+ * 스타일 복원이라는 type-고유 hook 을 ViewModel(`selectShape` / `deselectShape`) 이 wrap 하므로,
+ * controller 의 raw `select` / `deselect` 를 직접 호출하면 이 hook 이 누락됩니다. 따라서 합성
+ * site 가 ViewModel 의 wrap 된 메서드를 콜백으로 주입하고, 본 set 은 그 콜백을 경유합니다(Image
+ * 는 hook 이 없어 raw forward — LSP/ISP 무손상). 콜백 미주입 default 는 raw controller 메서드라
+ * 콜백 없는 호출자(테스트 등)도 안전합니다.
+ *
+ * # 단일 선택 보장 (cross-type mutual exclusion)
+ *
+ * [resolve] 가 단일 [Resolution] 만 반환하고 [hitTestOverlay] 가 zOrder 최상위 1개만 식별하므로
+ * 본 set 의 선택 모델은 전역 단일 선택입니다. [Resolution.select] 는 대상 type 을 선택하기 직전에
+ * **반대 type 의 선택을 해제**합니다(Shape 선택 시 Image deselect, Image 선택 시 Shape deselect).
+ * 이를 누락하면 두 controller 의 선택 StateFlow 가 독립적이라 Shape·Image 가 동시 선택 상태로
+ * 남아 두 element 핸들이 동시에 렌더되고, handle grab 단계의 controller 우선순위가 마지막 선택과
+ * 무관하게 동작하는 비결정적 UX 가 발생합니다. cross-type deselect 를 본 set 1곳에 캡슐화하여
+ * 입력 레이어가 단일 선택 정합을 신경 쓰지 않도록 합니다(SRP).
+ *
+ * # hit 콜백 wiring
+ *
+ * [hitTestOverlay] = EditorScreen 합성 site 에서 `editorDependencies.layoutEngine::hitTestOverlay`
+ * 를 현재 document 와 결합하여 주입한 `(PageId, PointEMU) -> PageElement?` 람다입니다. document
+ * 인자를 콜백 내부에 캡슐화하여 controller / set 의 domain 의존을 hit 콜백 1개로 좁힙니다(DIP,
+ * EditorViewModel / Koin 무변경).
+ *
+ * @property shapeController Shape 조작 controller (조작 라이프사이클 — 입력 레이어가 직접 호출).
+ * @property imageController Image 조작 controller (조작 라이프사이클 — 입력 레이어가 직접 호출).
+ * @property hitTestOverlay 도메인 hit 위임 콜백 — `(pageId, pointPageLocal) -> 최상위 PageElement?`.
+ *           default 는 항상 null(미배선) — 합성 site 주입 전 안전 no-hit.
+ * @property onSelectShape Shape 선택 진입점 (ViewModel `selectShape` wrap — 스타일 백업 포함).
+ *           default 는 raw `shapeController.select`.
+ * @property onSelectImage Image 선택 진입점 (ViewModel `selectImage` thin forward).
+ *           default 는 raw `imageController.select`.
+ * @property onDeselectShape Shape 선택 해제 진입점 (ViewModel `deselectShape` wrap — 스타일 복원).
+ *           default 는 raw `shapeController.deselect`.
+ * @property onDeselectImage Image 선택 해제 진입점 (ViewModel `deselectImage` thin forward).
+ *           default 는 raw `imageController.deselect`.
+ */
+class ElementControllerSet(
+    val shapeController: ElementTransformController<ShapeElement>,
+    val imageController: ElementTransformController<ImageElement>,
+    private val hitTestOverlay: (pageId: PageId, point: PointEMU) -> PageElement? = { _, _ -> null },
+    private val onSelectShape: (ElementId) -> Unit = { shapeController.select(it) },
+    private val onSelectImage: (ElementId) -> Unit = { imageController.select(it) },
+    private val onDeselectShape: () -> Unit = { shapeController.deselect() },
+    private val onDeselectImage: () -> Unit = { imageController.deselect() }
+) {
+
+    /**
+     * hit 판정 결과 — 선택된 controller + hit element + 선택 진입 action.
+     *
+     * 입력 레이어는 [controller] 로 조작 라이프사이클(begin/move/resize/rotate/finish/cancel/
+     * findHandleAt/requestContextMenu)을 직접 구동하고, [select] 로 선택 진입(VM 고유 hook 경유)을
+     * 수행합니다.
+     *
+     * @property controller hit element type 에 정합하는 [ElementTransformController] (조작
+     *           라이프사이클용).
+     * @property element hit 된 [PageElement] (zOrder 최상위 1개).
+     * @property select 선택 진입 action — 반대 type 선택 해제(cross-type 단일 선택 보장) 후 VM
+     *           고유 select hook(Shape 스타일 백업 등) 경유.
+     */
+    class Resolution(
+        val controller: ElementTransformController<out PageElement>,
+        val element: PageElement,
+        val select: () -> Unit
+    )
+
+    /**
+     * body hit 판정 — 단일 [hitTestOverlay] 호출 + type-dispatch.
+     *
+     * [hitTestOverlay] 가 zOrder 최상위 element 1개만 반환하므로 cross-type 겹침이 zOrder 로
+     * 정확히 해소됩니다. hit element type 으로 controller 를 선택해 반환합니다(호출자는
+     * [Resolution.select] 로 VM 고유 hook 경유 선택 진입). [Resolution.select] 는 반대 type 의
+     * 선택을 먼저 해제하여 전역 단일 선택을 보장합니다.
+     *
+     * @param pageId hit 대상 Page 의 [PageId].
+     * @param point Page-local EMU 좌표.
+     * @return hit 결과([Resolution]), miss(또는 미배선)면 null.
+     */
+    fun resolve(pageId: PageId, point: PointEMU): Resolution? {
+        val element = hitTestOverlay(pageId, point) ?: return null
+        return when (element) {
+            is ShapeElement -> Resolution(shapeController, element) {
+                // cross-type 단일 선택 — 반대 type(Image) 선택 해제 후 Shape 선택.
+                onDeselectImage()
+                onSelectShape(element.id)
+            }
+            is ImageElement -> Resolution(imageController, element) {
+                // cross-type 단일 선택 — 반대 type(Shape) 선택 해제 후 Image 선택.
+                onDeselectShape()
+                onSelectImage(element.id)
+            }
+            else -> null
+        }
+    }
+
+    /** 두 controller 의 선택을 모두 해제 (빈영역 tap 등) — VM 고유 deselect hook 경유. */
+    fun deselectAll() {
+        onDeselectShape()
+        onDeselectImage()
+    }
+}

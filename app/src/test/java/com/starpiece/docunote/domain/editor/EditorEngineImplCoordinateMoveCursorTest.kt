@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -41,7 +42,7 @@ import org.junit.Test
  * | A1 | hitTestText 성공 → Cursor 매핑 + Selection collapse | EditorResult 의 Cursor 정합 + selection.isCollapsed |
  * | A2 | hitTestText null (정합 — 빈 영역 hit) → NoOp + Document 보존 | NoOp outcome + Document referential identity |
  * | A3 | StubLayoutEngine 의 hitTestTextCalls 인자 정합 (pageId / pointPageLocal 정확 전달) | call recording 정합 |
- * | A4 | EditorResult.outcome 의 Success / NoOp 분기 정합 | ExecutionOutcome.Success vs NoOp("MoveCursor target unresolvable") |
+ * | A4 | EditorResult.outcome 의 Success / NoOp 분기 정합 | ExecutionOutcome.Success vs NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) |
  * | A5 | Document 무변동 + cursor 갱신 (referential identity) | result.document === input document |
  * | A6 | NotImplementedError throw 0 (R-CRIT 차단 해제 — Application 단) | StubLayoutEngine 정합 production 호출 흐름 무 throwable |
  * | A7 | active selection 도 Coordinate hit 시 collapsed 됨 | Selection.collapsed 의 anchor / focus = newCursor |
@@ -107,8 +108,8 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A1.1 — outcome = Success
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // A1.2 — Cursor 매핑 정합
-        assertEquals(targetPageId, result.cursor.pageId)
+        // A1.2 — Cursor 매핑 정합 (Cursor 는 paragraphId / charOffset 2-tuple — 페이지 정체
+        // 무보유. targetPageId 는 hitTestText 호출 인자 정합으로 A3 이 별도 검증한다).
         assertEquals(builder.paragraphIds.first(), result.cursor.paragraphId)
         assertEquals(7, result.cursor.charOffset)
 
@@ -155,12 +156,15 @@ class EditorEngineImplCoordinateMoveCursorTest {
             )
         )
 
-        // A2.1 — outcome = NoOp ("MoveCursor target unresolvable" 메시지)
+        // A2.1 — outcome = NoOp (Coordinate 갈래 전용 reason — MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)
         assertTrue(
             "Outcome must be NoOp when hitTestText returns null",
             result.outcome is ExecutionOutcome.NoOp
         )
-        assertEquals("MoveCursor target unresolvable", (result.outcome as ExecutionOutcome.NoOp).reason)
+        assertEquals(
+            MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON,
+            (result.outcome as ExecutionOutcome.NoOp).reason
+        )
 
         // A2.2 — Cursor 보존 (이동 0)
         assertEquals(originalCursor, result.cursor)
@@ -444,7 +448,6 @@ class EditorEngineImplCoordinateMoveCursorTest {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1", "Page2")
         // cursor 는 page0 (paragraph 0 의 charOffset 0).
         val originalCursor = Cursor(
-            pageId = builder.permanentPageIds[0],
             paragraphId = builder.paragraphIds[0],
             charOffset = 0
         )
@@ -476,13 +479,16 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A8.1 — outcome = Success
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // A8.2 — Cursor 의 pageId 가 page1 으로 갱신.
-        assertEquals(targetPageId, result.cursor.pageId)
+        // A8.2 — Cursor 가 page1 소유 paragraph(fixture literal)로 갱신.
         assertEquals(builder.paragraphIds[1], result.cursor.paragraphId)
         assertEquals(4, result.cursor.charOffset)
 
-        // A8.3 — original cursor 의 pageId 와 다름 (cross-PermanentPage 이동).
-        assertNotEquals(originalCursor.pageId, result.cursor.pageId)
+        // A8.3 — cross-PermanentPage 이동 확인: originalCursor 소유 PermanentPage 와
+        // result.cursor 소유 PermanentPage 가 다르다.
+        assertNotEquals(
+            builder.document.findOwningPermanentPage(originalCursor.paragraphId)?.first?.id,
+            builder.document.findOwningPermanentPage(result.cursor.paragraphId)?.first?.id
+        )
     }
 
     // =================================================================================

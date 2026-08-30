@@ -3,25 +3,25 @@ package com.starpiece.docunote.domain.layout.model
 import com.starpiece.docunote.domain.document.model.PageId
 
 /**
- * Page boundary metric — LayoutEngine spec v0.3 §12.3 의 Tier 3 캐시 값.
+ * Page boundary metric — LayoutEngine spec §12.3 의 Tier 3 캐시 값.
  *
  * Page-First Domain Model 의 Auto-Creation / Reflow 알고리즘이 PermanentPage 별 fit
  * 영역의 마지막 단락 / 마지막 char 위치를 캐싱하여 Reflow / Hit Test / cursor query 시
  * 재계산 비용을 제거하는 데 사용된다.
  *
- * # char-level 보강 (DI4)
+ * # char-level 보강
  *
- * legacy 단일 인덱스 `lastFitParaIndex` 만으로는 paragraph 한 페이지를 초과하는 경우 (1
+ * 단일 인덱스 `lastFitParaIndex` 만으로는 paragraph 한 페이지를 초과하는 경우 (1
  * paragraph 가 N line 을 차지하여 page boundary 에서 char-level 분할이 필요한 경우) 분할 위치를 표현할 수 없다.
  * 이를 `(lastFitParaIndex, lastFitCharInPara)` tuple 로 확장하여 char-level boundary
  * 위치를 정확히 표현한다.
  *
- * # 산출 정책 (LayoutEngine spec v0.3 §3.4 — `computeFitRange(P)`)
+ * # 산출 정책 (LayoutEngine spec §3.4 — `computeFitRange(P)`)
  *
  * - paragraph 단위 분배 (paragraph 가 fit 영역 안에 완전히 들어감) → `lastFitCharInPara = 0`
  * - char-level 분할 (paragraph 가 fit 영역 boundary 에 걸침) → `lastFitCharInPara` =
  *   해당 paragraph 안 line break boundary 의 paragraph-안 char offset (exclusive,
- *   `LineInfo.endCharOffset` 직접 사용 — DI3 정합)
+ *   `LineInfo.endCharOffset` 직접 사용)
  *
  * # 무효화 정책 (spec §12.4)
  *
@@ -38,13 +38,17 @@ import com.starpiece.docunote.domain.document.model.PageId
  *                            char offset (exclusive). paragraph 단위 분배 시 0, char-level 분할 시
  *                            line break boundary char offset.
  * @property paragraphTopOffsets PermanentPage.flow.paragraphs 의 누적 Y 오프셋 list (Page-local EMU,
- *                              `contentArea.top` 기준 paragraph 시작 Y 좌표). list size =
- *                              `flow.paragraphs.size`. cursor / Hit Test 시 paragraph index → Y 좌표
- *                              직접 lookup.
+ *                              `contentArea.top` 기준 paragraph 시작 Y 좌표 — 자기 paragraph 의
+ *                              `spaceBefore` 는 **제외**한 값으로,
+ *                              [com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry.topYInContent]
+ *                              (spaceBefore 포함)와 반대 의미). list size = `flow.paragraphs.size`.
+ *                              유일한 소비자는 PermanentPage split(ADR-0033 산식) — cursor / Hit
+ *                              Test 는 [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
+ *                              를 통해 이 필드를 거치지 않는다.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §3.4 / §12.3</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §3.4 / §12.3</a>
  */
 data class PageBoundaryMetric(
     val pageId: PageId,

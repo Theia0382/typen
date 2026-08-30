@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Image media byte 메모리 store — .
+ * Image media byte 메모리 store.
  *
  * # 책임
  *
@@ -36,11 +36,11 @@ import java.util.concurrent.ConcurrentHashMap
  * `Dispatchers.IO` byte 추출 ↔ 렌더링 thread (Compose Canvas) 의 read 가 서로 다른 thread
  * 에서 동시 진입할 수 있다.
  *
- * # 메모리 정책 (영역)
+ * # 메모리 정책
  *
- * 본 Stage 의 store 는 단순 in-memory `ConcurrentHashMap` 으로 시작한다. Document close /
- * 사용자 다른 문서 진입 시 명시적 [clear] 또는 [removeBytes] 호출이 필요하다 (Editor scope
- * close 시점). 메모리 압박 정책 (LRU 제한 / disk cache fallback) 은 후속 영역.
+ * 본 store 는 단순 in-memory `ConcurrentHashMap` 입니다. Document close /
+ * 사용자 다른 문서 진입 시 명시적 [clear] 또는 [removeBytes] 호출이 필요합니다 (Editor scope
+ * close 시점). 메모리 압박 정책 (LRU 제한 / disk cache fallback) 은 현재 미적용입니다.
  *
  * # `android.*` / `androidx.*` 의존 0
  *

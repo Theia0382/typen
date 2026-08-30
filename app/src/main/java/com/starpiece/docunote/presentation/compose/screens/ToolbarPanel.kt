@@ -3,11 +3,16 @@ package com.starpiece.docunote.presentation.compose.toolbar
 import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -15,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -23,6 +29,8 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
@@ -33,7 +41,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * 상단 도구 모음 패널.
  *
- * ## State Hoisting (  완료)
+ * ## State Hoisting
  *
  * **InputMode Parameter**:
  * - currentInputMode: EditorScreen에서 명시적으로 전달 (Required)
@@ -63,24 +71,42 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
  * @param onFormatChanged 서식 변경 콜백
- * @param onFontSizeChanged 폰트 크기 변경 콜백 ()
+ * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
- * @param onColorSelected 텍스트 색상 선택 콜백 ()
+ * @param onColorSelected 텍스트 색상 선택 콜백
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
- * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용, )
- * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용, )
- * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, )
- * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, )
- * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, )
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용, )
- * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용, )
- * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용, )
+ * @param selectedShapeType effective 도형 타입 (INSERT 탭용) — 도형 선택 중이면 선택
+ *   element 의 shapeType, 비선택이면 다음-그리기 도구 타입 (EditorScreen 이 derive)
+ * @param currentShapeStyle effective 도형 스타일 (INSERT 탭용) — 도형 선택 중이면 선택
+ *   element 의 style, 비선택이면 다음-그리기 기본 스타일 (EditorScreen 이 derive,
+ *   InsertTab 표시값 + with* builder base 로 사용)
+ * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용)
+ * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용)
+ * @param selectedImageStyle 선택 Image 의 스타일 (INSERT 탭용) — non-null 이면 Image 선택 중
+ *   (선택 element 의 style 이 패널 표시값 + with* builder base), null 이면 Image 비선택
+ *   (EditorScreen 이 derive)
+ * @param onImageStyleChanged Image 스타일 변경 콜백 (INSERT 탭용)
+ * @param cropActive 선택 Image 의 crop 편집 mode 활성 여부 (INSERT 탭용 crop 토글 표시)
+ * @param onEnterCrop crop 편집 진입 콜백 (INSERT 탭용)
+ * @param onCommitCrop crop 편집 종료·커밋 콜백 (INSERT 탭용)
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)
+ * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (INSERT 탭용)
+ * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (INSERT 탭용)
+ * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 (INSERT 탭용, VM 파생 상태 단순 중계)
+ * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
+ * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용)
+ * @param selectedMarginPreset 여백 프리셋 명시 상태 (LAYOUT 탭용) — [LayoutTab] 파라미터
+ *   단순 중계. `null` 은 명시 의도 미주입(파생 판정만 사용)
+ * @param onMarginPresetSelected 여백 프리셋 선택 콜백 (LAYOUT 탭용) — [LayoutTab] 파라미터
+ *   단순 중계
+ * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호 (LAYOUT 탭용)
+ *   — [LayoutTab] 파라미터 단순 중계. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
  * @param modifier Modifier
  *
- * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
+ * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen InputMode State 소유자
  * @see DrawTab 손글씨 모드 스위치 UI
- * @see InsertTab 도형 도구 UI ()
+ * @see InsertTab 도형 도구 UI
  */
 @Composable
 fun ToolbarPanel(
@@ -98,25 +124,34 @@ fun ToolbarPanel(
     currentShapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
     onShapeTypeChanged: (ShapeType) -> Unit = {},
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
+    selectedImageStyle: ImageStyle? = null,
+    onImageStyleChanged: (ImageStyle) -> Unit = {},
+    cropActive: Boolean = false,
+    onEnterCrop: () -> Unit = {},
+    onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
-    onPageBreakInsertRequested: () -> Unit = {},
-    // : LayoutTab 파라미터 추가
+    onPageInsertRequested: () -> Unit = {},
+    onPageDeleteRequested: () -> Unit = {},
+    canDeleteCurrentPage: Boolean = false,
+    // LayoutTab 파라미터
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
-    //  : DrawTab Section 0 Switch — fingerAsPenEnabled cascading
-    //   (+ + 정합).
+    selectedMarginPreset: MarginPreset? = null,
+    onMarginPresetSelected: (MarginPreset) -> Unit = {},
+    onFocusClaimChanged: (Boolean) -> Unit,
+    // DrawTab Section 0 Switch — fingerAsPenEnabled cascading
     fingerAsPenEnabled: Boolean = false,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // : Recomposition 추적
+    // Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
         recompositionCount.intValue++
         Log.d("Compose_ToolbarPanel", "Recomposition count: ${recompositionCount.intValue}")
     }
 
-    var selectedTabIndex by remember { mutableStateOf(0) }
+    var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
 
     Surface(
         modifier = modifier,
@@ -129,29 +164,29 @@ fun ToolbarPanel(
             Tab(
                 selected = selectedTabIndex == 0,
                 onClick = { selectedTabIndex = 0 },
-                text = { Text("HOME") }
+                icon = { Icon(imageVector = Icons.Filled.Home, contentDescription = "홈") }
             )
             Tab(
                 selected = selectedTabIndex == 1,
                 onClick = { selectedTabIndex = 1 },
-                text = { Text("DRAW") }
+                icon = { Icon(imageVector = Icons.Filled.Draw, contentDescription = "그리기") }
             )
             Tab(
                 selected = selectedTabIndex == 2,
                 onClick = { selectedTabIndex = 2 },
-                text = { Text("INSERT") },
+                icon = { Icon(imageVector = Icons.Filled.AddBox, contentDescription = "삽입") },
                 enabled = true
             )
             Tab(
                 selected = selectedTabIndex == 3,
                 onClick = { selectedTabIndex = 3 },
-                text = { Text("LAYOUT") },
+                icon = { Icon(imageVector = Icons.Filled.AspectRatio, contentDescription = "레이아웃") },
                 enabled = true
             )
         }
 
-        // 탭 컨텐츠 ( : derivedStateOf 제거, 파라미터 값 직접 전달)
-        // : currentInputMode 파라미터 우선 전달
+        // 탭 컨텐츠: 파라미터 값을 직접 전달한다.
+        // currentInputMode 파라미터를 우선 전달한다.
         when (selectedTabIndex) {
             0 -> HomeTab(
                 isBold = formattingState.currentFormat.isBold,
@@ -181,13 +216,23 @@ fun ToolbarPanel(
                 currentShapeStyle = currentShapeStyle,
                 onShapeTypeChanged = onShapeTypeChanged,
                 onShapeStyleChanged = onShapeStyleChanged,
+                selectedImageStyle = selectedImageStyle,
+                onImageStyleChanged = onImageStyleChanged,
+                cropActive = cropActive,
+                onEnterCrop = onEnterCrop,
+                onCommitCrop = onCommitCrop,
                 onImageInsertRequested = onImageInsertRequested,
-                onPageBreakInsertRequested = onPageBreakInsertRequested,
+                onPageInsertRequested = onPageInsertRequested,
+                onPageDeleteRequested = onPageDeleteRequested,
+                canDeleteCurrentPage = canDeleteCurrentPage,
                 modifier = Modifier.fillMaxWidth()
             )
             3 -> LayoutTab(
                     currentPageSettings = currentPageSettings,
                     onPageSettingsChanged = onPageSettingsChanged,
+                    selectedMarginPreset = selectedMarginPreset,
+                    onMarginPresetSelected = onMarginPresetSelected,
+                    onFocusClaimChanged = onFocusClaimChanged,
                     modifier = Modifier.fillMaxWidth()
                 )
         }
@@ -214,7 +259,8 @@ fun ToolbarPanelPreview() {
             onAlignmentChanged = {},
             onColorSelected = {},
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -238,7 +284,8 @@ fun ToolbarPanelDarkPreview() {
             onAlignmentChanged = {},
             onColorSelected = {},
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

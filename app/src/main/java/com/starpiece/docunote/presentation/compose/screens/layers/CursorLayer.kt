@@ -1,110 +1,124 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.PageViewport
+import kotlinx.coroutines.delay
 
 /**
- * Caret (text cursor) Layer Composable (  — +
- * — placeholder 21 줄 → 실 cursor 표시 본문 rewrite).
+ * caret blink 의 반주기(ms) — 1000ms 주기(플랫폼 표준 하드 점멸)의 절반.
+ */
+private const val CARET_BLINK_HALF_PERIOD_MS = 500L
+
+/**
+ * Caret (text cursor) Layer Composable.
  *
- * # 책임 ( — caret 표시)
+ * # 책임 (caret 표시)
  *
  * [com.starpiece.docunote.presentation.input.InputMode.TextInput] 활성 시
- * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
- * sibling, [TapToMoveCursorLayer] 와 sibling) 에 placement 되어 다음을 책임진다:
+ * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 content-anchored
+ * sub-Box(`EditorCanvasTestTags.CONTENT_ANCHOR`) 안 자식(다른 시각 Layer 와 sibling)으로
+ * placement 되어 다음을 책임진다:
  *
- * 1. **caret 위치 산출** ([LayoutEngine.resolveCaretPosition]) —  산출 본문 정합 (
- *     default body fallback `null` 정책 + LayoutEngineImpl override 본문). 입력 [cursor]
- *    의 paragraphId / charOffset 을 [com.starpiece.docunote.domain.layout.model.CaretPosition]
+ * 1. **caret 위치 산출** ([LayoutEngine.resolveCaretPosition]) — default body fallback `null`
+ *    정책 + LayoutEngineImpl override 본문. 입력 [cursor] 의 paragraphId / charOffset 을
+ *    [com.starpiece.docunote.domain.layout.model.CaretPosition]
  *    (display PageId + Page-local EMU rect + baseline) 으로 매핑.
  * 2. **page-local EMU → content space pixel 변환** — [PageViewport.pageTopContentPx] 누적 +
- *    [PositionCalculator.documentToScreenRect] 위임 (  —  분류 D 정합).
- *    본 Layer 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안
- *    자식 (Canvas / 다른 Layer 와 sibling) 으로 placement 되어 layout-local = content space 가
- *    정합한다 ( 의 graphicsLayer 합성은 본 Layer 가 EditorCanvas 의 Box 안 자식이지만
- *    안 Canvas 와는 별개의 자식이므로 본 Layer 의 native 좌표는 unzoomed content space — R1 정합).
+ *    [PositionCalculator.documentToScreenRect] 위임.
+ *    본 Layer 는 sub-Box 의 자식으로 placement 되어 layout-local = content space 가 정합한다.
  *
- *    **  —  분류 D 정합** — 기존 `CoordinateSystem.emuToPixel` 직접 호출
- *    (분류 D 잔재) 폐기 + [PositionCalculator.documentToScreenRect] 위임 (SSoT 단일화). caret 의
- *    left/top/bottom 변환은 `documentToScreenRect(caretRect)` 단일 호출로 산출 ([Rectangle2D]
- *    left/top/bottom 접근 — KISS 처방). 변환식 자체는 동일 (`PositionCalculatorImpl.documentToScreenRect`
- *    내부가 `documentToScreenPixel` × 2 호출 — `CoordinateSystem.emuToPixel` SSoT 통과) — 시각
- *    결과 100% 동일.
+ *    좌표 변환은 [PositionCalculator.documentToScreenRect] 에 위임한다 (SSoT 단일화). caret 의
+ *    left/top/bottom 변환은 `documentToScreenRect(caretRect)` 단일 호출로 산출한다 ([RectPx]
+ *    left/top/bottom 접근). 내부적으로 `PositionCalculatorImpl.documentToScreenRect` 가
+ *    `documentToScreenPixel` × 2 호출로 `CoordinateSystem.emuToPixel` SSoT 를 통과한다.
  *
- *    **R6 정합** —  산출의 [PageViewport.pageTopContentPx] (cumulative content space
- *    안에서 본 page 의 top Y, px) 가 본 변환의 SSoT 다. 안 Canvas 의 page-by-page translate
- *    ( 산출) 와 동일 누적 정책으로 caret 의 Y 좌표가 정확한 page 의 위치에
- *    그려진다.
+ *    [PageViewport.pageTopContentPx] (cumulative content space 안에서 본 page 의 top Y, px) 가
+ *    본 변환의 SSoT 다. 안 Canvas 의 page-by-page translate 와 동일 누적 정책으로 caret 의
+ *    Y 좌표가 정확한 page 의 위치에 그려진다.
  *
- *    **본 Layer 의 graphicsLayer 정책** — 본 Layer 는 안 Canvas 와 sibling 으로 EditorCanvas Box
- *    안에 직접 placement 되며,  의 [androidx.compose.ui.graphics.graphicsLayer] 는 안
- *    Canvas 에만 적용된다 (정합). 즉 본 Layer 의 좌표 영역은 unzoomed —
- *    + 에서 visual zoom 합성이 본 Layer 까지 확장되면 graphicsLayer / 좌표 변환 path
- *    가 추가될 예정.
+ *    **graphicsLayer 정책** — sub-Box 는 EditorCanvas 의 graphicsLayer(zoom + pan) 가 적용된 inner
+ *    Box 의 자식이다 (안 Canvas 와 sibling). 본 Layer 는 그 sub-Box 의 자식이므로 zoom 합성 영역
+ *    **안**에 위치한다 — pinch zoom / pan 시 caret 도 page 를 따라간다(graphicsLayer transform
+ *    이 이미 적용된 좌표계).
  *
- * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 1px wide vertical line 표시.
- *    blink 애니메이션은 [rememberInfiniteTransition] + [animateFloat] alpha (500ms cycle, KISS
- *    정합 — 단순 alpha 0 ↔ 1 toggle).
- * 4. **invalid state 시 표시 0** (null fallback 정합) — 다음 케이스에서 caret
+ * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 2px wide vertical line 표시
+ *    (`strokeWidth = 2f` — Material 3 caret thickness 정합).
+ *    blink 는 [LaunchedEffect] + `delay` 루프의 이산 토글이다(1000ms 주기 = 500ms 반주기, 플랫폼
+ *    표준 하드 점멸 — solid ↔ 미표시 boolean toggle, alpha 보간 없음).
+ *
+ *    **blink 구동자 수명** — 구동자([LaunchedEffect])는 위 4 의 두 early-return **뒤** 슬롯에
+ *    배치된다. 즉 caret 이 비가시인 상태(resolveCaretPosition null / viewport 밖 page)에서는
+ *    구동자가 아예 생성되지 않고, 이미 구동 중이던 caret 이 viewport 를 벗어나면 해당 슬롯이
+ *    composition 에서 이탈하며 코루틴이 자동 취소된다 — 슬롯 배치 위치가 곧 구동자 수명 규약이다.
+ *
+ *    **테스트 거동** — 가상시간을 전진시키지 않는 테스트(호스팅 후 `waitForIdle` 만 수행)에서는
+ *    `delay` 가 재개되지 않아 caret 이 초기값 `true`(solid)로 동결된다. 이 전제(가상시간 전진 시
+ *    delay 루프가 결정론적으로 구동됨)는 `BlinkIdiomVirtualTimeProbeTest` 가 상시 가드한다.
+ * 4. **invalid state 시 표시 0** (null fallback) — 다음 케이스에서 caret
  *    표시 0 (return early):
  *    - [resolveCaretPosition] null 반환 (paragraph 미발견 / displayPage 식별 실패 /
  *      default body fallback).
  *    - [pageViewports] 안에 caret.pageId 와 일치하는 [PageViewport] 미존재 (caret 이 viewport
- *      외 page 에 위치 — page culling 정합).
+ *      외 page 에 위치 — page culling).
  *
- * # KISS 정책 (—  영역)
+ * # KISS 정책
  *
- * 본 rewrite 는 **단순 1px vertical line + alpha blink** 의 KISS 본문에 한정된다. 향후 보강
- * 영역 (  정합 / +):
+ * 본 Layer 는 **단순 2px vertical line + 이산 blink 토글** 에 한정된다. 다음은 현재 미지원이다:
  * - 빈 paragraph 시각적 피드백 (paragraph height 가 line height 보다 작은 경우 fallback rect)
  * - bidi text caret 방향 표시 (LTR / RTL caret bias)
- * - composing text caret style (한글 IME —  영역)
+ * - composing text caret style (한글 IME)
+ *
+ * # draw 무효화 격리 계약
+ *
+ * caret [Canvas] 는 자체 draw 무효화 격리 layer 를 보유하지 않는다 — blink 토글의 draw 무효화는
+ * 공유 transform layer([EditorCanvas] inner Box 의 `graphicsLayer`, zoom + pan)로 버블하며,
+ * 이산 토글 관용구(반주기당 1회, 초당 2회 — ADR-0027(caret 점멸의 이산 토글 구동))로 무효화
+ * 빈도가 한정된다. 이 버블이 곧 caret 표시의 재기록 경로다 — caret Canvas 에 격리 layer 를
+ * 부여하면 표시 내용이 마지막 record 로 latch 되어 viewport 전이(가시 영역 이탈 후 복귀) 후
+ * 미표시 계열 회귀가 발생하므로 격리를 재부여하지 않는다(ADR-0028(caret 무효화 격리 철회 —
+ * 격리는 소비측 단독 배치)). 본문(main 렌더 Canvas) 의 재기록 차단은 그 Canvas 자신의 격리 layer
+ * ([com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation]) 소관이다.
  *
  * # 도메인 명명 — `CursorLayer`
  *
- * 약식 식별자 (`CL`, `CursorL`) 사용 금지. 기존 placeholder ( 의 21 줄 placeholder, 폐기된
- * legacy [com.starpiece.docunote.domain.layout.model.DocumentPosition] 의존 + Compose drawBehind
- * cursor blink 의 legacy 본문 폐기 —  정합) 의 본 Layer 책임을 보존하면서 단일 cursor
- * StateFlow + LayoutEngine.resolveCaretPosition 의존으로 본문 격상.
+ * 약식 식별자 (`CL`, `CursorL`) 사용 금지. 단일 cursor StateFlow +
+ * LayoutEngine.resolveCaretPosition 의존으로 caret 을 표시한다.
  *
  * @param cursor 현재 [Cursor] (paragraphId / charOffset SSoT 식별자).
  * @param document 현재 [Document] (LayoutEngine 호출의 source — page 식별 / paragraph 검색).
- * @param layoutEngine [LayoutEngine] 인스턴스 ( 산출 [LayoutEngine.resolveCaretPosition]
- *   호출 —  default body fallback `null` 정책 정합).
+ * @param layoutEngine [LayoutEngine] 인스턴스 ([LayoutEngine.resolveCaretPosition]
+ *   호출 — default body fallback `null` 정책).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportCalculator.getPageViewports]
  *   결과). 본 Layer 는 caret 의 displayPage 가 본 list 안에 있을 때만 표시 — viewport 외 caret
  *   은 자연 culling.
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
- *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
- *   SSoT 정합).   정합 — 본 인자는 `positionCalculator` 도입 후 본 Layer 안
- *   직접 활용 0 (보존된 시그니처 — caller (EditorCanvas) hoist chain 정합 + 후속 Iteration 의
- *   diagnostic / debug 활용 가능성 보존).
- * @param positionCalculator [PositionCalculator] 인스턴스 (  —  분류 D
- *   정합 신규 인자). caret 의 page-local EMU rect 를 content space pixel rect 로 변환할 때
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 —
+ *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). EditorCanvas 가 caller 로서 동일
+ *   dpi 를 cascading 한다 (RenderMediaContext.dpi 와 SSoT). 본 인자는 `positionCalculator`
+ *   경로에서 본 Layer 안 직접 활용 0 이나, caller (EditorCanvas) hoist chain 정합 및
+ *   diagnostic / debug 활용 가능성을 위해 시그니처에 보존한다.
+ * @param positionCalculator [PositionCalculator] 인스턴스. caret 의 page-local EMU rect 를
+ *   content space pixel rect 로 변환할 때
  *   `documentToScreenRect(caretRect)` 단일 호출의 SSoT — 기존 `CoordinateSystem.emuToPixel` 직접
  *   호출 폐기. EditorCanvas 가 [com.starpiece.docunote.di.EditorDependencies.positionCalculator]
  *   를 caller 로 cascading 한다.
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
- * @see TapToMoveCursorLayer
  * @see LayoutEngine.resolveCaretPosition
  * @see PositionCalculator.documentToScreenRect
  * @see com.starpiece.docunote.domain.layout.model.CaretPosition
@@ -121,8 +135,8 @@ fun CursorLayer(
     positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
-    // Step 1 — caret 의 page-local EMU rect 산출 ( 산출 [LayoutEngine.resolveCaretPosition]).
-    //   null 반환 시 (paragraph 미발견 / displayPage 식별 실패 /  default body fallback)
+    // Step 1 — caret 의 page-local EMU rect 산출 ([LayoutEngine.resolveCaretPosition]).
+    //   null 반환 시 (paragraph 미발견 / displayPage 식별 실패 / default body fallback)
     //   caret 표시 0.
     val caretPosition = remember(cursor, document, layoutEngine) {
         layoutEngine.resolveCaretPosition(
@@ -138,47 +152,66 @@ fun CursorLayer(
     val pageViewport = pageViewports.firstOrNull { it.page.id == caretPosition.pageId }
         ?: return
 
-    // Step 3 — page-local EMU → content space pixel 변환 (R6 정합 — pageTopContentPx 누적).
+    // Step 3 — page-local EMU → content space pixel 변환 (pageTopContentPx 누적).
     //   caret rect 는 page-local EMU 좌표 — page top 의 cumulative content space top Y
     //   (pageTopContentPx) 를 누적하여 content space pixel 좌표 산출.
     //
-    //     —  분류 D 정합 (KISS 처방):
     //     positionCalculator.documentToScreenRect(caretRect) 단일 호출로 caret 의 left/top/bottom
-    //     변환을 산출 (Rectangle2D left/top/bottom 접근). 기존 CoordinateSystem.emuToPixel × 3
-    //     직접 호출 (분류 D 잔재) 폐기 — SSoT 단일화 + DIP 강화. 변환식 자체는 동일
-    //     (PositionCalculatorImpl.documentToScreenRect 내부가 documentToScreenPixel × 2 호출 —
-    //     CoordinateSystem.emuToPixel SSoT 통과) — 시각 결과 100% 동일.
+    //     변환을 산출 (RectPx left/top/bottom 접근). SSoT 단일화 + DIP 강화. 내부적으로
+    //     PositionCalculatorImpl.documentToScreenRect 가 documentToScreenPixel × 2 호출로
+    //     CoordinateSystem.emuToPixel SSoT 를 통과한다.
     //
-    //     pageTopContentPx 누적은 호출자 (본 Layer) 의 책임 보존 — PositionCalculator 의 책임
-    //     영역 외 (page 누적 SSoT 는 ViewportManager / PageViewport —  산출).
+    //     pageTopContentPx 누적은 호출자 (본 Layer) 의 책임이다 — page 누적 SSoT 는
+    //     ViewportManager / PageViewport 가 담당한다.
     val caretRect = caretPosition.rect
     val screenRect = positionCalculator.documentToScreenRect(caretRect)
     val caretLeftPx = screenRect.left
     val caretTopPx = screenRect.top + pageViewport.pageTopContentPx
     val caretBottomPx = screenRect.bottom + pageViewport.pageTopContentPx
 
-    // Step 4 — blink 애니메이션 (KISS 정합 — 단순 alpha 0 ↔ 1, 500ms cycle).
-    //   rememberInfiniteTransition 의 alpha 0..1 oscillation. Reverse 로 1 → 0 → 1 자연 toggle.
-    val infiniteTransition = rememberInfiniteTransition(label = "CursorLayer.blink")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "CursorLayer.alpha"
-    )
+    // Step 4 — blink 구동 (이산 토글 — 플랫폼 표준 하드 점멸, 1000ms 주기 = 500ms 반주기).
+    //   cursor 변경(타이핑·이동) 시 LaunchedEffect 취소·재기동이 곧 "즉시 solid 후 재점멸" 리셋이다.
+    //   delay 루프는 vsync 프레임 콜백을 소비하지 않는다 — 유휴 프레임 콜백 0.
+    var caretVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(cursor) {
+        caretVisible = true
+        while (true) {
+            delay(CARET_BLINK_HALF_PERIOD_MS)
+            caretVisible = !caretVisible
+        }
+    }
 
-    // Step 5 — Compose Canvas + drawLine 으로 1px vertical caret 표시.
-    //   strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
-    //   color = Color.Black (theme 무관 단순 본문, + 영역에서 MaterialTheme.colorScheme.onSurface 등으로 격상 예정).
-    Canvas(modifier = modifier.fillMaxSize()) {
+    // Step 5 — Compose Canvas + drawLine 으로 2px vertical caret 표시.
+    //   caretVisible 은 draw 람다 안에서만 read — 무효화가 draw-only 로 국한된다(composition
+    //   재실행 유발 0). strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
+    //   color = Color.Black (theme 무관 단순 본문 — MaterialTheme.colorScheme.onSurface 등으로 격상 예정).
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(CursorLayerTestTags.CARET_CANVAS)
+    ) {
+        if (!caretVisible) return@Canvas
         drawLine(
-            color = Color.Black.copy(alpha = alpha),
+            color = Color.Black,
             start = Offset(caretLeftPx, caretTopPx),
             end = Offset(caretLeftPx, caretBottomPx),
             strokeWidth = 2f
         )
     }
+}
+
+/**
+ * [CursorLayer] 내부 노드의 테스트 가시성 태그 — 테스트가 실제 렌더 노드를 단언하기 위한
+ * 식별자다. 프로덕션 동작/레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag]
+ * 는 semantics 메타데이터만 부여).
+ *
+ * 태그 소유자를 modifier 소유자(본 파일)와 일치시킨다 (SRP) — [EditorCanvasTestTags] 확장은
+ * 채택하지 않는다.
+ */
+object CursorLayerTestTags {
+    /**
+     * caret 표시 [Canvas] 태그 — draw 무효화 격리 원소의 부재를 단언하는 구조 가드와
+     * blink·viewport 전이 가드가 공유 소비하는 노드 식별자다.
+     */
+    const val CARET_CANVAS: String = "cursor_layer_caret_canvas"
 }

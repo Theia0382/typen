@@ -2,9 +2,8 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
 import android.graphics.RectF
-import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
@@ -15,71 +14,97 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.PageTextSlice
+import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * [PageRenderer] 의 표준 구현 — Renderer spec v0.1 §3.3 / §11.2 정합.
+ * [PageRenderer] 의 표준 구현 — Renderer spec v0.11 §3.3 / §11.2 정합.
  *
  * # 책임
  *
  * 한 [Page] 의 합성 (Background → TextFlow → overlays) 을 결정론적 순서로 sub-renderer
- * 들에게 위임한다. `PermanentPage` / `EphemeralPage` sealed match 후 각 분기의 합성 정책을
- * 적용하며, sub-renderer 5 종 ([TextRenderer] / [StrokeRenderer] / [ShapeRenderer] /
+ * 들에게 위임한다. TextFlow 는 [LayoutEngine.computePageTextSlice] 가 반환하는 페이지
+ * 표시 슬라이스([PageTextSlice])를 그대로 소비한다 — `PermanentPage` / `EphemeralPage`
+ * 종류별 paragraph 슬라이싱과 Y 배치는 전부 도메인(Layout) 이 산출하며, 본 클래스는 그
+ * 결과([ParagraphSliceEntry] 목록)를 순서대로 그리기만 한다 (Y 누적·line 산출 코드 보유
+ * 안 함). sub-renderer 5 종 ([TextRenderer] / [StrokeRenderer] / [ShapeRenderer] /
  * [ImageRenderer] / [BackgroundRenderer]) 은 constructor injection 으로 주입된다.
  *
- * # 합성 순서 (결정론, Renderer spec v0.1 §3.3 / §11.2)
+ * # 합성 순서 (결정론, Renderer spec v0.11 §3.3 / §11.2)
  *
- * 1. **Background** — [BackgroundRenderer.render] 호출 (Plain 흰색 fallback — UDQ-2 = A).
- * 2. **TextFlow** — Page 종류별 분기:
- *    - [PermanentPage]: 자기 [PermanentPage.flow] 의 모든 paragraph 그리기.
- *    - [EphemeralPage]: 부모 [PermanentPage] lookup ([findParentPermanentPage]) 후
- *      [EphemeralPage.flowRange] 가 가리키는 paragraph 슬라이스만 viewport 처럼 그리기.
- *      orphan EphemeralPage (부모 lookup 실패) 는 [RenderingException] throw (UDQ-3 = C).
+ * 1. **Background** — [BackgroundRenderer.render] 호출 (Plain 흰색 fallback).
+ * 2. **TextFlow** — [LayoutEngine.computePageTextSlice] 로 [page] 의 표시 슬라이스를
+ *    질의한 뒤, 슬라이스의 `ownerPermanentPageId` 로 문단 원본을 소유한 `PermanentPage`
+ *    를 [Document.pages] 에서 재해석하고, 그 `PermanentPage.flow.paragraphs` 를 슬라이스
+ *    `entries` 순서대로 그린다 ([renderTextFlow]). 슬라이스 질의가 `null` 이면 (page
+ *    미발견 또는 orphan EphemeralPage) [RenderingException] 을 throw 한다.
  * 3. **Overlays** — [Page.overlays] 를 zOrder ascending 으로 정렬 (Kotlin stable sort 의
  *    안정 tiebreaker = 입력 list 순서) 후 sub-renderer 분배:
  *    - [StrokeElement] → [StrokeRenderer.render]
  *    - [ShapeElement] → [ShapeRenderer.render]
  *    - [ImageElement] → [ImageRenderer.render]
  *    `EphemeralPage` 는 `overlays.isEmpty()` 가 invariant (I-EP1) 이므로 본 단계는
- *    자연 skip 된다.
+ *    자연 skip 된다. `skipElementIds` 에 포함된 element 는 Editor 가 ephemeral 소스로
+ *    직접 그리는 중이므로 이중 렌더 방지를 위해 합성에서 제외된다 (Screen 매체 전용).
  *
- * # dirtyRect culling (UDQ-5 = A)
+ * # dirtyRect culling
  *
- * [RenderMediaContext.dirtyRect] 가 non-null 이면 paragraph / overlay 각각의 page-local
+ * [RenderMediaContext.dirtyRect] 가 non-null 이면 slice entry / overlay 각각의 page-local
  * bounds 와 dirtyRect 의 교차를 검사하여 미교차 시 sub-renderer 호출을 skip 한다.
- * - **paragraph**: 본 메서드 내부에서 paragraph 의 page-local bounds 를 산출 후 dirtyRect
- *   교차 검사. paragraph 미교차 시에도 누적 Y advance 는 정확히 진행하여 후속 paragraph
- *   배치가 정합된다 ("미교차 paragraph 위에 후속 paragraph 가 그려지지 않도록").
+ * - **slice entry**: [ParagraphSliceEntry] 가 이미 절대 Y(`topYInContent`)를 싣고
+ *   있으므로, culling 은 누적 부기가 불요한 순수 skip 이다 — 미교차 entry 를 건너뛰어도
+ *   후속 entry 의 배치는 슬라이스가 이미 확정한 값 그대로다.
  * - **overlay**: [PageElement.bounds] 와 dirtyRect 교차 검사 후 미교차 시 skip.
  *
- * dirtyRect 가 null 이면 culling 없이 모든 paragraph / overlay 를 그린다.
+ * dirtyRect 가 null 이면 culling 없이 슬라이스의 모든 entry / overlay 를 그린다.
  *
- * # clipBounds 정책 — canvas.clipRect 적용
+ * # clip 정책 — 순차 2블록
  *
- * [RenderMediaContext.clipBounds] 가 non-null 이면 `canvas.clipRect` 로 적용한다.
- * dirtyRect culling 이 EMU 단위 교차 검사로 논리적 culling 을 수행하지만, `clipRect` 는
- * Android Canvas 하드웨어 clipping 을 추가 적용하여 sub-renderer 가 contentArea 바깥
- * 에 accidentally 그리는 것을 방지한다 (defense-in-depth).
+ * `canvas.clipRect` 는 텍스트와 element(overlay) 를 **서로 다른 범위**로 순차 clip 한다 —
+ * 중첩이 아니라 완전히 벗은 뒤 재-clip 하는 2블록이다:
+ *
+ * 1. **텍스트 블록** — [LayoutEngine.computeContentArea] 로 산출한 contentArea 로 clip 한
+ *    뒤 TextFlow 를 그리고 restore 한다. margin 영역 침범 방지 (defense-in-depth).
+ * 2. **element 블록** — [PageSettings.pageSize] 의 `toRectEMU()` 가 주는 page 전체 extent 로 clip 한 뒤
+ *    overlays 를 그리고 restore 한다. 텍스트용 margin 은 overlay 에 적용되지 않는다 —
+ *    이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시된다.
+ *
+ * 두 블록은 항상 완전히 분리된 save/clip/restore 쌍이다 (교집합 유지 목적의 중첩 clip
+ * 없음) — element 의 실효 clip 이 항상 page bounds 이도록 보장한다. `withClip` private
+ * 헬퍼가 이 쌍을 담당하며 try/finally 로 예외 경로에서도 restore 를 보장한다.
  *
  * EMU → pixel 변환에는 [toMediaRect] private 헬퍼를 사용한다. 스칼라 변환 패턴
  * (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android [android.graphics.Paint] API 의
  * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, `canvas.scale` 로 EMU
  * 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과 충돌한다.
  *
- * # orphan EphemeralPage 처리 (UDQ-3 = C selective catch)
+ * 이 거부는 본 클래스가 EMU→px 변환 **자체**를 `canvas.scale` 로 수행하지 않는다는
+ * 것이지, 호출자가 이미 px 로 그려진 페이지 표면을 다른 표면에 맞춰 넣기 위해 추가하는
+ * 변환(예: 썸네일 생성기의 표면-정합 `translate`/`scale`, Editor 의 viewport pan/zoom)
+ * 까지 금지하는 것은 아니다 — 그런 호출자 층위 변환이 적용된 뒤에도 본 클래스는 여전히
+ * `toMediaRect` 스칼라 변환만으로 그린다(내부 산식 자체는 불변).
  *
- * [EphemeralPage] 의 부모 [PermanentPage] 가 [findParentPermanentPage] 로 lookup 되지
- * 않는 경우 (Domain invariant I-D3 위반 — 정상 상태에서는 발생 안 함) [RenderingException]
- * 을 throw 한다. 매체별 호출자 (PdfExporter / Screen / Thumbnail) 가 selective catch
- * 정책 (UDQ-3 = C) 에 따라 fail-loud / fail-soft 를 결정한다.
+ * # orphan EphemeralPage / owner 재해석 실패 처리 (selective catch)
+ *
+ * [LayoutEngine.computePageTextSlice] 가 `null` 을 반환하는 경우 — [page] 가
+ * [Document.pages] 에 없거나, `EphemeralPage` 의 부모 `PermanentPage` lookup 이 실패한
+ * 경우 (Domain invariant I-D3 위반 — 정상 상태에서는 발생 안 함) — [RenderingException]
+ * 을 throw 한다. 슬라이스의 `ownerPermanentPageId` 가 가리키는 `PermanentPage` 가
+ * [Document.pages] 안에 없는 경우 (page 와 [document] 인자 불일치 — 프로그래밍 오류) 도
+ * 동일하게 [RenderingException] 을 throw 한다 (fail-loud 계약의 균일화). 매체별 호출자
+ * (PdfExporter / Screen / Thumbnail) 가 selective catch 정책에 따라 fail-loud /
+ * fail-soft 를 결정한다.
  *
  * # 도메인 명명 — `DefaultPageRenderer`
  *
- * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec v0.1 §11.2 의 도메인 명명 강제.
+ * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.2 의 도메인 명명 강제.
  *
  * @property layoutEngine [LayoutEngine] 의존성. [LayoutEngine.computeContentArea] /
- *                        [LayoutEngine.getLineLayout] 만 사용한다.
+ *                        [LayoutEngine.getLineLayout] / [LayoutEngine.computePageTextSlice]
+ *                        3 종만 사용한다 (인터페이스 의존 — `LayoutEngineImpl` 직접 의존
+ *                        없음).
  * @property textRenderer paragraph 단위 sub-renderer.
  * @property strokeRenderer 손글씨 sub-renderer.
  * @property shapeRenderer 도형 sub-renderer.
@@ -94,7 +119,6 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * @see ShapeRenderer
  * @see ImageRenderer
  * @see BackgroundRenderer
- * @see findParentPermanentPage
  */
 class DefaultPageRenderer(
     private val layoutEngine: LayoutEngine,
@@ -109,180 +133,150 @@ class DefaultPageRenderer(
         canvas: Canvas,
         document: Document,
         page: Page,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId>
     ) {
-        // 1. Background 합성 (Plain 흰색 fallback — UDQ-2 = A)
-        // Background 는 페이지 전체 영역을 커버하므로 clipRect 이전에 그린다.
+        // 1. Background 합성 (Plain 흰색 fallback)
+        // Background 는 페이지 전체 영역(그림자 포함, page 밖으로 확장)을 커버하므로
+        // Renderer 가 분배하는 어떤 clip 블록보다도 먼저 그린다 (합성층 viewport clip 은 별개 —
+        // 소유자는 Editor 합성층이며 Renderer 는 분배하지 않는다).
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
-        // 2. contentArea clipRect 적용 — margin 바깥 렌더링 방지 (defense-in-depth).
-        // clipBounds 가 non-null 이면 clipBounds 와 contentArea 의 교집합을 적용하고,
-        // null 이면 contentArea 만 적용하여 margin 영역 침범을 하드웨어 수준에서 차단한다.
-        val contentArea = layoutEngine.computeContentArea(page.pageSettings)
         val dpi = mediaContext.dpi
-        val contentAreaPixel = toMediaRect(contentArea, dpi)
+        val contentAreaPixel = toMediaRect(layoutEngine.computeContentArea(page.pageSettings), dpi)
+        val pageBoundsPixel = toMediaRect(page.pageSettings.pageSize.toRectEMU(), dpi)
 
-        canvas.save()
-        canvas.clipRect(contentAreaPixel)
+        // 슬라이스 질의 — 렌더·hit-test·caret 이 공유하는 표시 슬라이스의 단일 생산자.
+        // null = page 가 Document.pages 에 없거나 EphemeralPage 의 부모 lookup 실패
+        // (Domain invariant I-D3 위반).
+        val slice = layoutEngine.computePageTextSlice(document, page.id)
+            ?: throw RenderingException(
+                "No PageTextSlice for page ${page.id.raw} in Document ${document.id.raw} — " +
+                    "page not found in Document.pages, or orphan EphemeralPage " +
+                    "(Domain invariant I-D3 violated)."
+            )
+        // 슬라이스의 owner 재해석 — 문단 원본을 소유한 PermanentPage. firstOrNull + as? +
+        // throw 로 메시지 없는 NoSuchElementException/ClassCastException 을 피하고
+        // 위 슬라이스 null 경로와 동일한 fail-loud 계약을 유지한다.
+        val owner = document.pages.firstOrNull { it.id == slice.ownerPermanentPageId } as? PermanentPage
+            ?: throw RenderingException(
+                "Slice owner PermanentPage ${slice.ownerPermanentPageId.raw} not found in " +
+                    "Document ${document.id.raw} for page ${page.id.raw}."
+            )
 
-        // 3. TextFlow 합성 — Page 종류별 sealed match
-        when (page) {
-            is PermanentPage -> {
-                renderTextFlow(
-                    canvas = canvas,
-                    document = document,
-                    paragraphs = page.flow.paragraphs,
-                    pageSettings = page.pageSettings,
-                    mediaContext = mediaContext
-                )
-            }
-            is EphemeralPage -> {
-                val parent = document.findParentPermanentPage(page.id)
-                    ?: throw RenderingException(
-                        "Orphan EphemeralPage ${page.id.raw} — " +
-                            "no parent PermanentPage found in Document ${document.id.raw}. " +
-                            "Domain invariant I-D3 violated."
-                    )
-                val viewportParagraphs = sliceViewportParagraphs(
-                    parentParagraphs = parent.flow.paragraphs,
-                    flowRange = page.flowRange
-                )
-                renderTextFlow(
-                    canvas = canvas,
-                    document = document,
-                    paragraphs = viewportParagraphs,
-                    pageSettings = page.pageSettings,
-                    mediaContext = mediaContext
-                )
-            }
+        // 2. 텍스트 블록 — contentArea clip (margin 바깥 렌더링 방지, defense-in-depth).
+        withClip(canvas, contentAreaPixel) {
+            renderTextFlow(
+                canvas = canvas,
+                document = document,
+                ownerParagraphs = owner.flow.paragraphs,
+                slice = slice,
+                pageSettings = page.pageSettings,
+                mediaContext = mediaContext
+            )
         }
 
-        // 4. Overlays 합성 (zOrder ascending — Kotlin stable sort 안정 tiebreaker = list 순서)
-        // EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로 본 단계는 자연 skip.
-        renderOverlays(canvas, page.overlays, mediaContext)
-
-        canvas.restore()
+        // 3. element 블록 — page-bounds clip (무조건 실행, overlays 0 이어도 계약 균일).
+        // 텍스트 블록을 완전히 벗은(restore) 뒤 재-clip 하는 것이지 중첩이 아니다 — element 의
+        // 실효 clip 이 항상 page bounds 하나이도록 보장한다 (zOrder ascending — Kotlin stable
+        // sort 안정 tiebreaker = list 순서). EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로
+        // sub-renderer 호출은 자연 skip 되지만 clip 계약 자체는 균일하다. skipElementIds 에
+        // 포함된 element 는 Editor 가 ephemeral 소스로 직접 그리는 중이므로 이중 렌더 방지를
+        // 위해 합성에서 제외한다 (Screen 매체 전용, default emptySet).
+        withClip(canvas, pageBoundsPixel) {
+            renderOverlays(canvas, page.overlays, mediaContext, skipElementIds)
+        }
     }
 
     /**
-     * [EphemeralPage.flowRange] 가 가리키는 부모 [PermanentPage.flow] 의 paragraph 슬라이스
-     * 를 추출한다.
+     * `canvas.save()` → `canvas.clipRect(clip)` → [block] → `canvas.restore()` 쌍을
+     * 예외 안전하게 실행한다.
      *
-     * # 슬라이스 정책
-     *
-     * [com.starpiece.docunote.domain.document.model.FlowRange] 는 char-level 4 필드를
-     * 보유하나, 현재 [TextRenderer] interface 는 paragraph 단위 진입점만 노출한다.
-     * 따라서 본 메서드는 paragraph-level 슬라이스만 추출한다:
-     *
-     * - **endCharInPara == 0** 케이스 (paragraph 경계 자연 정렬):
-     *   `[startParaIndex, endParaIndex)` 의 paragraph 들을 반환.
-     * - **endCharInPara > 0** 케이스 (paragraph 가 여러 EphemeralPage 에 걸침):
-     *   endParaIndex 에 위치한 paragraph 도 포함하여 `[startParaIndex, endParaIndex + 1)` 반환.
-     *   paragraph 안 char-level clipping 은 향후 [TextRenderer] 가 line-by-line 진입점을
-     *   추가할 때 적용된다.
-     *
-     * # 안전성
-     *
-     * 결과 인덱스가 부모 paragraph list 의 size 를 초과하지 않도록 [coerceAtMost] 로 클램프
-     * 한다. invariant I-EP4 가 성립한 정상 Document 에서는 클램프가 발생하지 않으나,
-     * defensive copy 정책으로 안전 영역을 보장한다.
+     * [block] 안에서 예외가 발생해도 `finally` 가 restore 를 보장한다 — save 스택 불균형을
+     * 원천 차단한다 (sub-renderer 예외 / `ownerParagraphs` 인덱스 범위 초과 등 [block] 내부
+     * throw 경로 포함).
      */
-    private fun sliceViewportParagraphs(
-        parentParagraphs: List<Paragraph>,
-        flowRange: com.starpiece.docunote.domain.document.model.FlowRange
-    ): List<Paragraph> {
-        val effectiveEndParaIndex = if (flowRange.endCharInPara > 0) {
-            (flowRange.endParaIndex + 1).coerceAtMost(parentParagraphs.size)
-        } else {
-            flowRange.endParaIndex.coerceAtMost(parentParagraphs.size)
+    private inline fun withClip(canvas: Canvas, clip: RectF, block: () -> Unit) {
+        canvas.save()
+        canvas.clipRect(clip)
+        try {
+            block()
+        } finally {
+            canvas.restore()
         }
-        val effectiveStartParaIndex = flowRange.startParaIndex
-            .coerceAtLeast(0)
-            .coerceAtMost(effectiveEndParaIndex)
-        return parentParagraphs.subList(effectiveStartParaIndex, effectiveEndParaIndex)
     }
 
     /**
-     * [paragraphs] 시퀀스를 [pageSettings] 의 contentArea 안에 누적 배치하여 그린다.
+     * [slice] 의 [ParagraphSliceEntry] 목록을 순서대로 [ownerParagraphs] 에서 찾아 그린다.
      *
-     * # 누적 좌표 산출
+     * # 좌표
      *
      * - contentArea = [LayoutEngine.computeContentArea] (page-local EMU, margins 적용 후).
-     * - paragraph 의 page-local top Y = `contentArea.top + accumulatedY + spaceBefore` (EMU).
-     * - paragraph 의 page-local bottom Y = top + lineLayout.totalHeight.
-     * - 다음 paragraph 의 누적 Y advance = spaceBefore + totalHeight + spaceAfter
-     *   (spec v0.3 §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter).
+     * - entry 의 page-local top Y = `contentArea.top + entry.topYInContent`. Y 배치는
+     *   [LayoutEngine.computePageTextSlice] 가 이미 확정해 [slice] 에 실어 전달하므로,
+     *   본 메서드는 누적 산식(spaceBefore/spaceAfter/totalHeight advance)을 전혀 보유하지
+     *   않는다 — 도메인(Layout) 단독 소유.
+     * - [TextRenderer.renderParagraph] 에는 entry 의 [ParagraphSliceEntry.visibleLines] 를
+     *   그대로 전달한다. 페이지 경계에 걸친 paragraph 는 부모 page 의 entry 가 fit 되는
+     *   앞부분 line 범위만, 자식 page 의 entry 가 나머지 뒷부분 line 범위만 각자 담고
+     *   있으므로 부모·자식이 정확히 한 번씩만 그려진다 (이중 렌더 없음).
      *
      * # cache miss 정책
      *
      * [LayoutEngine.getLineLayout] 가 null 을 반환하면 (Tier 1 캐시 miss + Document 안
-     * paragraph 미발견 케이스) Renderer 는 강제 산출하지 않고 paragraph 자체를 skip 한다 —
+     * paragraph 미발견 케이스) 본 메서드는 강제 산출하지 않고 해당 entry 를 skip 한다 —
      * 호출자 (RenderingPipeline 의 layout 단계) 가 layout 을 사전 계산할 책임이 있다.
      *
-     * # dirtyRect culling (UDQ-5 = A)
+     * # dirtyRect culling
      *
-     * [RenderMediaContext.dirtyRect] 가 non-null 이면 paragraph 의 page-local bounds 와
-     * 교차 검사 후 미교차 시 [TextRenderer.renderParagraph] 호출을 skip 한다. 누적 Y
-     * advance 는 정확히 진행한다 (후속 paragraph 배치 정합).
+     * [RenderMediaContext.dirtyRect] 가 non-null 이면 entry 의 page-local bounds
+     * (`topYInContent` ~ `topYInContent + partialHeight`) 와 교차 검사 후 미교차 시
+     * [TextRenderer.renderParagraph] 호출을 skip 한다. entry 별 Y 가 이미 절대값이므로
+     * 누적 부기가 불요하다 (culling 순수 skip).
      */
     private fun renderTextFlow(
         canvas: Canvas,
         document: Document,
-        paragraphs: List<Paragraph>,
+        ownerParagraphs: List<Paragraph>,
+        slice: PageTextSlice,
         pageSettings: PageSettings,
         mediaContext: RenderMediaContext
     ) {
         val contentArea = layoutEngine.computeContentArea(pageSettings)
         val contentWidthEmu = contentArea.width
         val dirtyRect = mediaContext.dirtyRect
-        // ParagraphLineLayout.totalHeight 가 Long 이므로 accumulatedY 도 Long 으로 widening
-        // (paragraph 합산 누적이 Int.MAX 안전 영역 초과 가능).
-        var accumulatedY = 0L  // EMU, contentArea.top 기준 누적 advance
 
-        for (paragraph in paragraphs) {
+        for (entry in slice.entries) {
+            val paragraph = ownerParagraphs[entry.paraIndex]
+
             // LayoutEngine.getLineLayout(contentWidthEmu: Long) 시그니처 정합.
             val lineLayout = layoutEngine.getLineLayout(
                 document = document,
                 paragraphId = paragraph.id,
                 contentWidthEmu = contentWidthEmu
-            ) ?: continue  // cache miss — 호출자 책임 (강제 산출 안 함)
+            ) ?: continue  // paragraph 미발견 skip — 호출자 책임 (강제 산출 안 함)
 
-            val fmt = paragraph.format
-            // spec v0.3 §3.3: spaceBefore 는 paragraph 텍스트 영역 이전에 가산
-            accumulatedY += fmt.spaceBefore
+            val topYPageLocal = contentArea.top + entry.topYInContent
 
-            val paragraphTopY = contentArea.top + accumulatedY
-            val paragraphHeight = lineLayout.totalHeight
-            val paragraphBottomY = paragraphTopY + paragraphHeight
-
-            // dirtyRect culling — paragraph 의 page-local bounds 산출 후 교차 검사
+            // dirtyRect culling — entry 의 page-local bounds 로 교차 검사 (순수 skip, 부기 불요)
             if (dirtyRect != null) {
-                val paragraphBounds = RectEMU(
+                val entryBounds = RectEMU(
                     left = contentArea.left,
-                    top = paragraphTopY,
+                    top = topYPageLocal,
                     right = contentArea.left + contentWidthEmu,
-                    bottom = paragraphBottomY
+                    bottom = topYPageLocal + entry.partialHeight
                 )
-                if (!paragraphBounds.intersects(dirtyRect)) {
-                    accumulatedY += paragraphHeight + fmt.spaceAfter
-                    continue
-                }
+                if (!entryBounds.intersects(dirtyRect)) continue
             }
-
-            val paragraphTopPageLocal = PointEMU(
-                x = contentArea.left,
-                y = paragraphTopY
-            )
 
             textRenderer.renderParagraph(
                 canvas = canvas,
                 paragraph = paragraph,
                 lineLayout = lineLayout,
-                paragraphTopPageLocal = paragraphTopPageLocal,
+                visibleLines = entry.visibleLines,
+                paragraphTopPageLocal = PointEMU(x = contentArea.left, y = topYPageLocal),
                 mediaContext = mediaContext
             )
-
-            accumulatedY += paragraphHeight + fmt.spaceAfter
         }
     }
 
@@ -292,21 +286,32 @@ class DefaultPageRenderer(
      * # zOrder 정렬 안정 tiebreaker
      *
      * Kotlin 의 [sortedBy] 는 stable sort 이므로 같은 zOrder 의 element 들은 입력 list
-     * 순서를 그대로 보존한다 (Renderer spec v0.1 §11.2 의 안정 tiebreaker 정합).
+     * 순서를 그대로 보존한다 (Renderer spec v0.11 §11.2 의 안정 tiebreaker 정합).
      *
-     * # dirtyRect culling (UDQ-5 = A)
+     * # dirtyRect culling
      *
      * [RenderMediaContext.dirtyRect] 가 non-null 이면 [PageElement.bounds] 와 교차 검사
      * 후 미교차 시 sub-renderer 호출을 skip 한다.
+     *
+     * # skipElementIds 제외
+     *
+     * [skipElementIds] 에 포함된 [ElementId] 를 가진 element 는 합성에서 제외한다. Editor 가
+     * 조작 중인 element 의 본체를 ephemeral 소스로 직접 그리는 동안 committed document 의
+     * 동일 element 가 이중 렌더되지 않도록 하는 Screen 매체 전용 제외다. 기본값 `emptySet()`
+     * 이면 제외 없이 모든 overlay 를 그린다 (PDF / Thumbnail 매체 무영향).
      */
     private fun renderOverlays(
         canvas: Canvas,
         overlays: List<PageElement>,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId>
     ) {
         val sortedOverlays = overlays.sortedBy { it.zOrder }
         val dirtyRect = mediaContext.dirtyRect
         for (element in sortedOverlays) {
+            if (element.id in skipElementIds) {
+                continue
+            }
             if (dirtyRect != null && !element.bounds.intersects(dirtyRect)) {
                 continue
             }

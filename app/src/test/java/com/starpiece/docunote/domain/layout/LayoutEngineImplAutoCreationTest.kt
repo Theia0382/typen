@@ -109,13 +109,7 @@ class LayoutEngineImplAutoCreationTest {
     fun `paragraph cascading — ephemeralPageIds count equals child count`() {
         val engine = newEngine(lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000))
         // 200,000 EMU height / 50,000 = 4 fit per page. 10 paragraph → P + 2 child + 1 child = 3 페이지
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
-        val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = paragraphs
-        )
-        val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (doc, _) = LayoutEngineV2Fixtures.overflowDocument()
 
         val result = engine.layoutDocument(doc)
         val updatedPage = result.pages[0] as PermanentPage

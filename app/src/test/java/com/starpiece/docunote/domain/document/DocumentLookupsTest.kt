@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.document
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
@@ -13,8 +14,15 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 
 /**
@@ -22,13 +30,14 @@ import org.junit.Test
  *
  * 검증 항목 ( Acceptance):
  * - [findPage] : happy / not-found
- * - [requirePage] : happy / IllegalStateException 분기
  * - [findParentPermanentPage] : PermanentPage 자기 자신 / EphemeralPage 부모 / orphan / 없음
  * - [findParagraph] : happy / not-found
  * - [findOwningPermanentPage] : happy (index 정확성) / not-found
+ * - [findOwnerPageId] : overlay 소유 page / 다중 page 중 정확한 owner / not-found / EphemeralPage 무매칭
  *
- * 픽스처 전략: 도메인 인스턴스 직접 생성 (별도 fixture 빌더 도입 없음 — 5 lookup extension
- * 의 단순 동작 검증 영역).
+ * 픽스처 전략: 도메인 인스턴스 직접 생성 (별도 fixture 빌더 도입 없음 — lookup extension
+ * 의 단순 동작 검증 영역). overlay 검증은 [ShapeElement] 를 사용한다 (도메인 [PageElement]
+ * 구현체).
  */
 class DocumentLookupsTest {
 
@@ -109,20 +118,6 @@ class DocumentLookupsTest {
         val result = document.findPage(PageId("page-not-in-document"))
 
         assertThat(result).isNull()
-    }
-
-    // === requirePage ===
-
-    @Test
-    fun `requirePage - 매칭 시 인스턴스 반환`() {
-        val result = document.requirePage(secondPermanentPage.id)
-
-        assertThat(result).isSameInstanceAs(secondPermanentPage)
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun `requirePage - 매칭 실패 시 IllegalStateException throw`() {
-        document.requirePage(PageId("page-not-in-document"))
     }
 
     // === findParentPermanentPage ===
@@ -225,4 +220,225 @@ class DocumentLookupsTest {
 
         assertThat(result).isNull()
     }
+
+    // === canDeletePage (T19 경계) ===
+
+    /**
+     * 유일 남은 PermanentPage 가 자식 EphemeralPage 도 0 개면 `pages.size == 1` — D1(d) 삭제
+     * 차단 대상.
+     */
+    @Test
+    fun `canDeletePage - 무자식 PermanentPage 1 개뿐이면 false`() {
+        val loneDocument = Document(
+            id = DocumentId("doc-lone"),
+            pages = listOf(secondPermanentPage),
+            metadata = null
+        )
+
+        assertThat(loneDocument.canDeletePage()).isFalse()
+    }
+
+    /**
+     * PermanentPage 가 1 개뿐이어도 자식 EphemeralPage 를 보유하면 `pages.size > 1` — 삭제
+     * 가능 (첫 자식이 격상 승계하므로 PermanentPage 개수가 아니라 `pages.size` 전체로
+     * 판정해야 함을 봉인).
+     */
+    @Test
+    fun `canDeletePage - PermanentPage 1 개 + 자식 EphemeralPage 1 개 보유면 true`() {
+        val soleParentWithChildDocument = Document(
+            id = DocumentId("doc-sole-parent-with-child"),
+            pages = listOf(firstPermanentPage, ephemeralChildPage),
+            metadata = null
+        )
+
+        assertThat(soleParentWithChildDocument.canDeletePage()).isTrue()
+    }
+
+    /** PermanentPage 가 2 개 이상이면 자식 유무와 무관하게 true (일반 다중 page 시나리오). */
+    @Test
+    fun `canDeletePage - PermanentPage 2 개 이상이면 true`() {
+        assertThat(document.canDeletePage()).isTrue()
+    }
+
+    // === isPageContentEmpty (UDQ-2=C 확인 다이얼로그 게이팅 술어) ===
+
+    /** 텍스트도 overlay 도 없는 PermanentPage — 파괴될 콘텐츠 0, 무마찰 즉시 삭제 대상. */
+    @Test
+    fun `isPageContentEmpty - 텍스트와 overlay 가 모두 없는 PermanentPage 는 true`() {
+        val emptyPage = PermanentPage(
+            id = PageId("page-empty"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(
+                        id = ParagraphId("para-empty"),
+                        format = ParagraphFormat(),
+                        runs = listOf(Run(id = RunId("run-empty"), text = "", format = TextFormat()))
+                    )
+                )
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val doc = Document(
+            id = DocumentId("doc-empty-page"),
+            pages = listOf(emptyPage, secondPermanentPage),
+            metadata = null
+        )
+
+        assertThat(doc.isPageContentEmpty(emptyPage.id)).isTrue()
+    }
+
+    /** 텍스트를 보유한 PermanentPage — 삭제 시 파괴될 콘텐츠가 있으므로 false. */
+    @Test
+    fun `isPageContentEmpty - 텍스트를 보유한 PermanentPage 는 false`() {
+        assertThat(document.isPageContentEmpty(firstPermanentPage.id)).isFalse()
+    }
+
+    /**
+     * 텍스트가 비어도 overlay 를 보유하면 false — overlay 는 삭제로 함께 파괴되는 콘텐츠다
+     * (판정이 텍스트 축만 보면 손글씨·도형만 있는 페이지가 무경고로 사라진다).
+     */
+    @Test
+    fun `isPageContentEmpty - 텍스트가 비어도 overlay 를 보유하면 false`() {
+        val overlayOnlyPage = permanentPageWithOverlays(
+            PageId("page-overlay-only"),
+            listOf(shapeElementAt(ElementId("element-overlay-only"), 0, 0, 100, 100))
+        )
+        val doc = Document(
+            id = DocumentId("doc-overlay-only"),
+            pages = listOf(overlayOnlyPage, secondPermanentPage),
+            metadata = null
+        )
+
+        assertThat(doc.isPageContentEmpty(overlayOnlyPage.id)).isFalse()
+    }
+
+    /**
+     * EphemeralPage 는 정의상 owner flow 의 비어있지 않은 표시 슬라이스이고 그 삭제가 owner
+     * flow 를 영구 파괴하므로 항상 false — UDQ-2=C 의 "EphemeralPage 삭제는 정의상 항상
+     * 다이얼로그" 규정.
+     */
+    @Test
+    fun `isPageContentEmpty - EphemeralPage 는 항상 false`() {
+        assertThat(document.isPageContentEmpty(ephemeralPageId)).isFalse()
+    }
+
+    /** 미존재 PageId — 파괴 연산 UX 안전망의 보수적 기본값(false). */
+    @Test
+    fun `isPageContentEmpty - 미존재 PageId 는 보수적으로 false`() {
+        assertThat(document.isPageContentEmpty(PageId("page-absent"))).isFalse()
+    }
+
+    // === findOwnerPageId ===
+
+    @Test
+    fun `findOwnerPageId - overlay 를 보유한 page 의 PageId 반환`() {
+        val overlay = shapeElementAt(ElementId("element-owned"), 0, 0, 100, 100)
+        val ownerPage = permanentPageWithOverlays(PageId("page-owner"), listOf(overlay))
+        val ownerDocument = Document(
+            id = DocumentId("doc-owner"),
+            pages = listOf(ownerPage),
+            metadata = null
+        )
+
+        val result = ownerDocument.findOwnerPageId(overlay.id)
+
+        assertThat(result).isEqualTo(ownerPage.id)
+    }
+
+    @Test
+    fun `findOwnerPageId - 다중 page 중 overlay 를 보유한 정확한 owner page 식별`() {
+        val targetOverlay = shapeElementAt(ElementId("element-on-second"), 0, 0, 50, 50)
+        val firstPage = permanentPageWithOverlays(PageId("page-first"), emptyList())
+        val secondPage = permanentPageWithOverlays(PageId("page-second"), listOf(targetOverlay))
+        val multiPageDocument = Document(
+            id = DocumentId("doc-multi"),
+            pages = listOf(firstPage, secondPage),
+            metadata = null
+        )
+
+        val result = multiPageDocument.findOwnerPageId(targetOverlay.id)
+
+        assertThat(result).isEqualTo(secondPage.id)
+    }
+
+    @Test
+    fun `findOwnerPageId - Document 안 어떤 overlay 에도 없는 ElementId 면 null 반환`() {
+        val overlay = shapeElementAt(ElementId("element-present"), 0, 0, 80, 80)
+        val ownerPage = permanentPageWithOverlays(PageId("page-with-overlay"), listOf(overlay))
+        val ownerDocument = Document(
+            id = DocumentId("doc-absent"),
+            pages = listOf(ownerPage),
+            metadata = null
+        )
+
+        val result = ownerDocument.findOwnerPageId(ElementId("element-not-in-document"))
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `findOwnerPageId - EphemeralPage 는 overlays empty 로 매칭되지 않음`() {
+        // EphemeralPage 는 I-EP1 (overlays 항상 empty) 로 overlay owner 가 될 수 없다.
+        // PermanentPage 가 owner 이고 EphemeralPage 가 동일 Document 안에 공존해도 PermanentPage 만 hit.
+        val overlay = shapeElementAt(ElementId("element-on-permanent"), 0, 0, 60, 60)
+        val ownerPermanentPage = permanentPageWithOverlays(PageId("page-permanent-owner"), listOf(overlay))
+        val coexistingEphemeralPage = EphemeralPage(
+            id = PageId("page-ephemeral-coexist"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 1, 0)
+        )
+        val mixedDocument = Document(
+            id = DocumentId("doc-mixed"),
+            pages = listOf(ownerPermanentPage, coexistingEphemeralPage),
+            metadata = null
+        )
+
+        val result = mixedDocument.findOwnerPageId(overlay.id)
+
+        assertThat(result).isEqualTo(ownerPermanentPage.id)
+    }
+
+    // === findOwnerPageId fixture helpers ===
+
+    /**
+     * I-PE1 (bounds 양수) + I-SE1 (bounds ≈ geometry.calculateBounds) 을 만족하는 RECTANGLE
+     * [ShapeElement] 를 생성한다 — overlay owner lookup 검증 전용 (geometry = 좌상단/우하단 두 꼭짓점).
+     */
+    private fun shapeElementAt(
+        id: ElementId,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int
+    ): ShapeElement = ShapeElement(
+        id = id,
+        bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+        zOrder = 0,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(left.toLong(), top.toLong()),
+                PointEMU(right.toLong(), bottom.toLong())
+            )
+        ),
+        style = ShapeStyle.DEFAULT,
+        transform = ElementTransform.IDENTITY
+    )
+
+    /**
+     * 지정 [overlays] 를 보유한 단일 [PermanentPage] 를 생성한다 (flow 는 빈 [TextFlow]).
+     */
+    private fun permanentPageWithOverlays(
+        pageId: PageId,
+        overlays: List<ShapeElement>
+    ): PermanentPage = PermanentPage(
+        id = pageId,
+        pageSettings = PageSettings.DEFAULT,
+        overlays = overlays,
+        flow = TextFlow(paragraphs = emptyList()),
+        ephemeralPageIds = emptyList()
+    )
 }

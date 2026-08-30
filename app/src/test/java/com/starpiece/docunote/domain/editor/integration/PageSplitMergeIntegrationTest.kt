@@ -123,7 +123,6 @@ class PageSplitMergeIntegrationTest {
         val originalParagraphIds = builder.paragraphIds.toList()
         // cursor : paragraph index 1 ("Beta"), charOffset 0 (paragraph 시작).
         val cursorAtSplit = Cursor(
-            pageId = originalAnchorPermanentPageId,
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
@@ -239,7 +238,6 @@ class PageSplitMergeIntegrationTest {
         val ephemeralPageId = scenario.ephemeralPageId
         // cursor : parent 의 paragraph index 1 ("World"), charOffset 0 (paragraph 시작).
         val cursorAtSplit = Cursor(
-            pageId = parentPermanentPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -266,7 +264,6 @@ class PageSplitMergeIntegrationTest {
         // Act 2 — EphemeralPage 에 AddOverlay → 격상 발생.
         val newOverlay = EditorEngineFixtures.newStrokeOverlay()
         val cursorAtPromote = Cursor(
-            pageId = ephemeralPageId,
             paragraphId = scenario.paragraphIds[1],
             charOffset = 0
         )
@@ -275,7 +272,7 @@ class PageSplitMergeIntegrationTest {
             cursor = cursorAtPromote,
             selection = Selection.collapsed(cursorAtPromote),
             command = EditorCommand.AddOverlay(
-                pageId = ephemeralPageId,
+                target = EditorCommand.AddOverlay.Target.Page(ephemeralPageId),
                 element = newOverlay
             )
         )
@@ -370,7 +367,6 @@ class PageSplitMergeIntegrationTest {
         )
 
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = anchorPermanent.flow.paragraphs.first().id,
             charOffset = 0
         )
@@ -434,13 +430,11 @@ class PageSplitMergeIntegrationTest {
             listOf("First", "Second", "Third")
         )
         val cursorAtSplit = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
         // selection 활성 — paragraph 0 의 charOffset 1 ~ paragraph 1 의 charOffset 0.
         val selectionAnchor = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = builder.paragraphIds[0],
             charOffset = 1
         )
@@ -486,13 +480,11 @@ class PageSplitMergeIntegrationTest {
         val mergedPermanentPageId = builder.permanentPageIds[1]
         // cursor : anchor 안 paragraph 0, charOffset 3.
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 3
         )
         // selection 활성 — anchor 안 paragraph 0 의 charOffset 1 ~ charOffset 3.
         val selectionAnchor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 1
         )
@@ -547,7 +539,6 @@ class PageSplitMergeIntegrationTest {
             listOf("Alpha", "Beta", "Gamma")
         )
         val cursor = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
@@ -620,7 +611,6 @@ class PageSplitMergeIntegrationTest {
         val anchorPermanentPageId = builder.permanentPageIds[0]
         val mergedPermanentPageId = builder.permanentPageIds[1]
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 3
         )
@@ -689,7 +679,6 @@ class PageSplitMergeIntegrationTest {
             listOf("Alpha", "Beta", "Gamma")
         )
         val cursorAtSplit = Cursor(
-            pageId = builder.permanentPageIds.first(),
             paragraphId = builder.paragraphIds[1],
             charOffset = 0
         )
@@ -751,7 +740,6 @@ class PageSplitMergeIntegrationTest {
         val anchorPermanentPageId = builder.permanentPageIds[0]
         val mergedPermanentPageId = builder.permanentPageIds[1]
         val cursor = Cursor(
-            pageId = anchorPermanentPageId,
             paragraphId = builder.paragraphIds[0],
             charOffset = 3
         )

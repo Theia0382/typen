@@ -1,0 +1,303 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import android.view.KeyEvent as NativeKeyEvent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.model.MarginPreset
+import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
+import com.starpiece.docunote.presentation.compose.editor.rememberEditableFocusClaimState
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.testing.compose.keyDown
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [ToolbarPanel] LAYOUT 탭의 사용자 정의 여백 mm 필드가 편집형 양보(claim) 신호를 실 4홉
+ * 배관(`MarginTextField`→`MarginInputFields`→`LayoutTab`→`ToolbarPanel`→호출부)으로 실제로
+ * production claim state 까지 전달하는지 검증하는 통합 하네스(P30 2차 하네스).
+ *
+ * `EditorImeFocusOwnershipTest`(`…compose.screens.editor` 패키지) 의 최소 동거 트리
+ * (1차 하네스, C-1~C-7)는 victim 의
+ * `onFocusChanged` 가 claim SSoT 를 직접 호출해 재획득 판정 로직 자체를 검증한다 — 4홉 배관
+ * 자체가 침묵 단선되는 결함(신설 필드가 claim 배선을 누락하는 등)은 그 하네스가 포착하지
+ * 못한다. 본 하네스는 실 [ToolbarPanel]·[LayoutTab] 을 그대로 host 하고
+ * `onFocusClaimChanged` 를 claim SSoT 까지 실제로 연결해 그 배관 자체를 가드한다.
+ *
+ * 여백 프리셋은 [MarginPreset.CUSTOM] 으로 seed 해 mm 필드 4종이 진입 즉시 노출되도록 한다
+ * (드롭다운 상호작용은 [LayoutTabPresetDropdownTest] 가 별도로 담당).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+class MarginFocusClaimIntegrationTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val imeTag = "ime"
+
+    private fun hostEditorLikeTree(onMarginsChanged: (PageSettings) -> Unit = {}): FocusHandles {
+        lateinit var imeRequester: FocusRequester
+        composeRule.setContent {
+            val requester = remember { FocusRequester() }
+            imeRequester = requester
+            var imeHasFocus by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { requester.requestFocus() }
+
+            val claimState = rememberEditableFocusClaimState()
+            ImeFocusReclaimEffect(
+                imeHasFocus = imeHasFocus,
+                editableFocusClaims = claimState.claims,
+                imeFocusRequester = requester,
+            )
+
+            var settings by remember { mutableStateOf(PageSettings()) }
+            var preset by remember { mutableStateOf<MarginPreset?>(MarginPreset.CUSTOM) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onPreviewKeyEvent { false }
+            ) {
+                ToolbarPanel(
+                    formattingState = FormattingViewState(),
+                    renderingState = ToolbarRenderingState(),
+                    currentInputMode = InputMode.TextInput,
+                    currentPenConfig = PenConfig.default(),
+                    onFormatChanged = {},
+                    onFontSizeChanged = {},
+                    onAlignmentChanged = {},
+                    onColorSelected = {},
+                    onInputModeChanged = {},
+                    onPenConfigChanged = {},
+                    currentPageSettings = settings,
+                    onPageSettingsChanged = { newSettings ->
+                        settings = newSettings
+                        onMarginsChanged(newSettings)
+                    },
+                    selectedMarginPreset = preset,
+                    onMarginPresetSelected = { preset = it },
+                    onFocusClaimChanged = claimState::onClaimChanged,
+                    modifier = Modifier.width(240.dp)
+                )
+
+                BasicTextField(
+                    value = TextFieldValue(""),
+                    onValueChange = {},
+                    modifier = Modifier
+                        .size(1.dp)
+                        .alpha(0f)
+                        .focusRequester(requester)
+                        .onFocusChanged { imeHasFocus = it.isFocused }
+                        .testTag(imeTag)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        return FocusHandles(imeRequester)
+    }
+
+    private data class FocusHandles(val imeRequester: FocusRequester)
+
+    /**
+     * 툴바 탭 노드 매처 — 라벨 텍스트와 `contentDescription` 을 함께 받는다.
+     *
+     * 현행 [ToolbarPanel] 의 탭은 `text = { Text("LAYOUT") }` 이지만 병렬 진행 중인 툴바
+     * overflow 작업이 4개 탭 전부를 아이콘 + `contentDescription` 으로 교체한다. 한쪽 축만
+     * 보는 매처는 그 병합 시점에 노드 미발견으로 죽어 4홉 배관 가드가 통째로 소실되므로,
+     * 두 축을 or 로 묶어 라벨 표현 변경에 불변이게 둔다.
+     */
+    private fun tabNode(label: String, description: String) =
+        composeRule.onNode(hasText(label) or hasContentDescription(description))
+
+    /**
+     * 한 면의 종단 시나리오 — LAYOUT 탭 진입 → [label] 필드 탭 → **focus 유지 단언**(AC-1
+     * 본체) → [inputMm] 입력 → [blurLabel] 필드 탭으로 focus 이탈(commit 발화).
+     *
+     * 네 면이 같은 `MarginTextField` 컴포저블·같은 `onFocusClaimChanged` 콜백을 공유하므로
+     * 시나리오 본문은 면마다 동일하다 — 면별로 갈리는 것은 입력값과 검사할 `margins` 필드뿐이다.
+     * 따라서 본문은 여기 한 곳에 두고 면별 기대값만 호출부가 독립 리터럴로 단언한다.
+     *
+     * @return 호스트가 관측한 `onPageSettingsChanged` emit 순열
+     */
+    private fun focusFieldTypeAndBlur(
+        label: String,
+        blurLabel: String,
+        inputMm: String
+    ): List<PageSettings> {
+        val emitted = mutableListOf<PageSettings>()
+        hostEditorLikeTree(onMarginsChanged = { emitted += it })
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(label).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 실 4홉 claim 배관을 통해 IME 필드로 재요청되지 않고 focus 를 유지한다.
+        composeRule.onNodeWithText(label).assertIsFocused()
+
+        composeRule.onNodeWithText(label).performTextReplacement(inputMm)
+        composeRule.waitForIdle()
+
+        // focus 이탈(반대 면 필드 탭) → commit 발화.
+        composeRule.onNodeWithText(blurLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        return emitted
+    }
+
+    /**
+     * C-5 — 실 4홉 claim 배관을 경유해 mm 필드가 focus 를 유지하고(AC-1 본체), 입력이
+     * 반영되며, focus 이탈 시 commit 콜백이 발화한다 — 배관 무단선의 증거.
+     *
+     * 입력 반영 축은 emit 된 `margins.left` 를 **독립 리터럴**로 단언한다. 단순
+     * `isNotEmpty()` 는 준-공허하다 — `MarginTextField` 는 값 변경 여부와 무관하게 focus
+     * 이탈마다 commit 을 발화하므로(필드 mount 시점의 무변경 commit 포함), 입력값이 소실되거나
+     * 다른 면이 commit 돼도 통과한다. 입력값은 seed 기본 여백(40mm)과 **다른** 55mm 를 쓴다
+     * (같은 값이면 단언 자체가 공허해진다).
+     */
+    @Test
+    fun c5_marginFieldFocusRetained_throughRealClaimWiring_andCommitFires() {
+        val emitted = focusFieldTypeAndBlur(label = "좌측", blurLabel = "우측", inputMm = "55")
+
+        assertWithMessage(
+            "실 4홉 claim 배관을 경유한 mm 필드 입력이 onPageSettingsChanged 로 commit 되지 않았다" +
+                " — claim 배선이 침묵 단선됐을 수 있다"
+        ).that(emitted).isNotEmpty()
+        assertWithMessage(
+            "commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 입력이 필드에 반영되지" +
+                " 않았거나 다른 면의 commit 만 관측됐다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.left)
+            .isEqualTo(1_980_000L)
+    }
+
+    /**
+     * C-5c — **상단** 면. C-5(좌측)와 동형이며, AC-1 문면("mm 필드 4개")의 나머지 세 면을
+     * 자동 증거로 끌어올린다.
+     *
+     * 네 면의 claim 배선은 단일 컴포저블·단일 콜백이라 구조적 위험은 낮지만, AC 문면 그대로의
+     * 자동 증거가 좌측 1면뿐이면 "네 면 중 하나만 배선됐다" 는 가설을 오라클이 배제하지
+     * 못한다(예: 세로 축 두 면만 다른 Row 에서 콜백을 누락하는 회귀). 입력값은 seed 기본
+     * 여백(40mm)·다른 면들과 모두 다른 값을 써서 면 사이 혼선까지 가른다.
+     */
+    @Test
+    fun c5c_topMarginFieldRetainsFocus_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(label = "상단", blurLabel = "하단", inputMm = "33")
+
+        assertWithMessage(
+            "commit 된 상단 여백이 입력값 33mm(1,188,000 EMU)와 다르다 — 상단 면이 focus 를" +
+                " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.top)
+            .isEqualTo(1_188_000L)
+    }
+
+    /** C-5d — **하단** 면. [c5c_topMarginFieldRetainsFocus_andCommitsItsOwnSide] 와 동형. */
+    @Test
+    fun c5d_bottomMarginFieldRetainsFocus_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(label = "하단", blurLabel = "상단", inputMm = "44")
+
+        assertWithMessage(
+            "commit 된 하단 여백이 입력값 44mm(1,584,000 EMU)와 다르다 — 하단 면이 focus 를" +
+                " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.bottom)
+            .isEqualTo(1_584_000L)
+    }
+
+    /** C-5e — **우측** 면. [c5c_topMarginFieldRetainsFocus_andCommitsItsOwnSide] 와 동형. */
+    @Test
+    fun c5e_rightMarginFieldRetainsFocus_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(label = "우측", blurLabel = "좌측", inputMm = "66")
+
+        assertWithMessage(
+            "commit 된 우측 여백이 입력값 66mm(2,376,000 EMU)와 다르다 — 우측 면이 focus 를" +
+                " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
+        )
+            .that(emitted.last().margins.right)
+            .isEqualTo(2_376_000L)
+    }
+
+    /**
+     * C-5b — mm 필드 focus 중 LAYOUT 탭을 이탈(다른 탭 선택)해 서브트리가 dispose 되면,
+     * `DisposableEffect` 의 release 보증으로 claim 이 복귀하고 IME 필드가 focus 를 회수한다
+     * (R1 — dispose stale 로 claim 이 고착되지 않음을 실 배관으로 확인).
+     */
+    @Test
+    fun c5b_leavingLayoutTabWhileFieldFocused_releasesClaimAndReclaimsIme() {
+        hostEditorLikeTree()
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").assertIsFocused()
+
+        // LayoutTab 서브트리 dispose(HOME 탭 전환) — DisposableEffect release 가 claim 을 해제해야 한다.
+        tabNode("HOME", "홈").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    /**
+     * C-5f (G-b) — mm 필드 focus 중 HW Enter 를 누르면 필드가 focus 를 잃고, IME 기본 소유자
+     * (invisible `BasicTextField`)가 focus 를 회수한다 — 문서 키 라우팅 복귀의 충분조건
+     * (`isEditableFieldFocused` 의 `claims`/`imeHasFocus` 두 항이 동시에 붕괴, C-5b 오라클
+     * 선례 동형). 조상은 `.onPreviewKeyEvent { false }` 스텁이라 command 축은 관측하지 않는다
+     * — 그 축은 실기기 관측 항목으로 회수한다.
+     */
+    @Test
+    fun c5f_enterOnMarginField_blursAndReclaimsIme() {
+        hostEditorLikeTree()
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").assertIsFocused()
+
+        composeRule.onNodeWithText("좌측").performKeyPress(keyDown(NativeKeyEvent.KEYCODE_ENTER))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+}

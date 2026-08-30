@@ -31,44 +31,28 @@ import kotlinx.serialization.Serializable
  * - **LETTER**: 8.5 × 11 inch = 7,772,400 × 10,058,400 EMU
  * - **LEGAL**: 8.5 × 14 inch = 7,772,400 × 12,801,600 EMU
  *
- * # 보정 이력
+ * # 비영속 정책 (v2 는 preset 을 저장하지 않는다)
  *
- * ## A4 / A5 EMU 보정
- * v0.x 까지는 A4=11,906,000/16,838,000, A5=8,391,000/11,906,000 EMU 였으나,
- * PDF Export 와 함께 ISO 216 정확값으로 보정되었습니다.
+ * `.dnote` 직렬화 형식(v2)은 **페이지 크기에 관해서는**
+ * [com.starpiece.docunote.domain.document.model.PageSettings] 의 `pageSize.widthEmu` /
+ * `pageSize.heightEmu` (Long EMU) 만 저장하며, 본 enum 을 가리키는 `preset` 필드는
+ * `PageSettings` 시그니처에 존재하지 않습니다 (`margins` / `orientation` 은 별개 필드로
+ * 정상 영속됩니다 — 이 절의 비영속 주장은 preset 한정입니다). preset 선택은 문서에 영속되지
+ * 않고, Presentation 이 로드 시점마다 [fromDimensions] 로 현재 크기와 일치하는 라벨을
+ * 다시 판정합니다 (재로드하면 파생 판정으로 되돌아감).
  *
- * ## B5 / LETTER / LEGAL ISO 216 / ANSI A 보정
+ * `@Serializable`/`@SerialName` 애노테이션(entry 별 부착 상태 — 아래 참조)은 v1 잔재로
+ * 남아 있으나, 이를 참조하는 직렬화 필드가 0 건이라 실질 wire 계약은 성립하지 않습니다
+ * (`data/`·`application/` grep 실측 — 애노테이션 자체의 제거는 본 문서 정정과 별개 정리 대상).
  *
- * 보정 전후 비교:
- * | Preset  | 보정 전 EMU                  | 보정 후 EMU                   | 보정 사유 |
- * |---------|------------------------------|-------------------------------|----------|
- * | B5      | 9,842,000 × 13,919,000       | 6,336,000 × 9,000,000         | ISO 216 (176 × 250 mm) — 약 1.55× 큼 |
- * | LETTER  | 10,972,800 × 14,198,400      | 7,772,400 × 10,058,400        | ANSI A (8.5 × 11 inch) — 약 1.41× 큼 |
- * | LEGAL   | 10,972,800 × 18,288,000      | 7,772,400 × 12,801,600        | ANSI A (8.5 × 14 inch) — 약 1.41× 큼 |
- *
- * ### 호환성 정책 (기존 .dnote)
- *
- * `.dnote` 직렬화 형식은 [com.starpiece.docunote.domain.document.model.PageSettings] 의
- * `pageWidth`, `pageHeight` (Int EMU) 와 `preset` (enum SerialName) 을 모두 저장합니다.
- *
- * **시나리오**: 보정 전 LETTER preset 으로 만든 .dnote 가 보정 후 코드에서 로딩되는 경우
- * 1. 직렬화된 `pageWidth = 10,972,800`, `pageHeight = 14,198,400` 은 Int 그대로 복원됨
- * 2. 직렬화된 `preset = "LETTER"` enum 은 enum 값 그대로 복원됨 (SerialName 매칭)
- * 3. **단**: `PageSizePreset.LETTER.widthEMU` 는 보정 후 7,772,400 으로 변경되었으므로
- *    `pageWidth` 와 `preset.widthEMU` 가 불일치하는 상태 발생
- * 4. 이 불일치는 `preset` 필드를 SSoT 로 신뢰하는 코드와 `pageWidth/pageHeight` 를
- *    SSoT 로 신뢰하는 코드에서 다른 결과를 낼 수 있음 (Investigation §8.3 권장: pageWidth/Height SSoT)
- *
- * **권장 방어 패턴** (호출자 책임):
- * - 페이지 크기 계산 시 `PageSettings.pageWidth/pageHeight` 를 우선 사용
- * - `PageSettings.preset` 은 UI 표시 라벨 / preset 변경 감지 용도로 한정
- * - 또는 [fromDimensions] 로 EMU 기반 preset 자동 감지 → 보정 전 EMU 는 [CUSTOM] 으로 fallback
+ * 저장된 `pageSize` 가 어떤 프리셋의 EMU 와도 일치하지 않으면 [fromDimensions] 는
+ * [CUSTOM] 으로 fallback 합니다.
  *
  * **시각적 영향**:
  * - 신규 .dnote: 정확한 ISO/ANSI 값으로 저장 → 정상
- * - 기존 .dnote (LETTER/LEGAL/B5 사용): `pageWidth/pageHeight` 가 SSoT 인 경우 페이지 크기 동일 보존
- *   (단, [fromDimensions] 호출 시 [CUSTOM] 반환 — 시각 결과는 동일)
- * - 사용자가 명시적으로 LETTER/LEGAL/B5 preset 재선택 시에만 정확한 ISO/ANSI 값으로 변경됨
+ * - 기존 .dnote (LETTER/LEGAL/B5 사용): `pageSize.widthEmu/heightEmu` 가 항상 그대로 보존되므로
+ *   페이지 크기 자체는 동일 (단, [fromDimensions] 가 [CUSTOM] 을 반환하면 표시 라벨만 바뀜)
+ * - 사용자가 명시적으로 LETTER/LEGAL/B5 preset 재선택 시 정확한 ISO/ANSI 값이 적용됨
  *
  * # 향후 작업
  *
@@ -96,7 +80,6 @@ enum class PageSizePreset(
      * A4 (210 × 297 mm) — ISO 216 국제 표준, 기본값
      *
      * - 산출: 210 mm × 36,000 EMU/mm = 7,560,000 EMU / 297 mm × 36,000 EMU/mm = 10,692,000 EMU
-     * - 보정 이력: v0.x 11,906,000 × 16,838,000 → 7,560,000 × 10,692,000
      */
     @SerialName("A4")
     A4("A4 (210 x 297 mm)", 7_560_000, 10_692_000, 210f, 297f),
@@ -105,7 +88,6 @@ enum class PageSizePreset(
      * A5 (148 × 210 mm) — ISO 216, A4 의 절반 (halving rule: A5.heightEMU == A4.widthEMU)
      *
      * - 산출: 148 mm × 36,000 EMU/mm = 5,328,000 EMU / 210 mm × 36,000 EMU/mm = 7,560,000 EMU
-     * - 보정 이력: v0.x 8,391,000 × 11,906,000 → 5,328,000 × 7,560,000
      */
     @SerialName("A5")
     A5("A5 (148 x 210 mm)", 5_328_000, 7_560_000, 148f, 210f),
@@ -114,8 +96,7 @@ enum class PageSizePreset(
      * B5 (176 × 250 mm) — ISO 216 B 시리즈
      *
      * - 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
-     * - 보정 이력: 이전 9,842,000 × 13,919,000 → 6,336,000 × 9,000,000
-     * - 호환성: 이전 EMU 를 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
+     * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     @SerialName("B5")
     B5("B5 (176 x 250 mm)", 6_336_000, 9_000_000, 176f, 250f),
@@ -124,8 +105,7 @@ enum class PageSizePreset(
      * US Letter (8.5 × 11 inch = 215.9 × 279.4 mm) — ANSI A 북미 표준
      *
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
-     * - 보정 이력: 이전 10,972,800 × 14,198,400 → 7,772,400 × 10,058,400
-     * - 호환성: 이전 EMU 를 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
+     * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     @SerialName("LETTER")
     LETTER("Letter (216 x 279 mm)", 7_772_400, 10_058_400, 215.9f, 279.4f),
@@ -134,8 +114,7 @@ enum class PageSizePreset(
      * US Legal (8.5 × 14 inch = 215.9 × 355.6 mm) — 북미 법률 문서 표준
      *
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
-     * - 보정 이력: 이전 10,972,800 × 18,288,000 → 7,772,400 × 12,801,600
-     * - 호환성: 이전 EMU 를 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
+     * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     @SerialName("LEGAL")
     LEGAL("Legal (216 x 356 mm)", 7_772_400, 12_801_600, 215.9f, 355.6f),
@@ -152,13 +131,10 @@ enum class PageSizePreset(
          * Orientation에 관계없이 매칭합니다 (Portrait/Landscape swap 고려).
          *
          * # 호환성 노트
-         * B5 / LETTER / LEGAL ISO 보정 후, 보정 전 EMU 값을 가진 .dnote 는 [CUSTOM] 으로 fallback.
-         * - 보정 전 LETTER (10,972,800 × 14,198,400) → [CUSTOM]
-         * - 보정 전 LEGAL (10,972,800 × 18,288,000) → [CUSTOM]
-         * - 보정 전 B5 (9,842,000 × 13,919,000) → [CUSTOM]
+         * 어떤 preset 의 EMU 와도 일치하지 않는 .dnote 는 [CUSTOM] 으로 fallback 됩니다.
          *
-         * 시각 결과 동일성: 호출자가 [com.starpiece.docunote.domain.document.model.PageSettings.pageWidth] /
-         * `pageHeight` 를 SSoT 로 사용하면 페이지 크기는 보존됨 (Investigation §8.3).
+         * 시각 결과 동일성: 저장된 페이지 크기 값 자체는 그대로 복원되므로 페이지 크기는
+         * 동일하고, 본 함수가 [CUSTOM] 을 반환하면 표시 라벨만 "사용자 정의" 가 됩니다.
          *
          * @param width 페이지 너비 (EMU)
          * @param height 페이지 높이 (EMU)

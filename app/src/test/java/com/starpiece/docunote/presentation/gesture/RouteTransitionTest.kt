@@ -1,0 +1,217 @@
+package com.starpiece.docunote.presentation.gesture
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.input.InputMode
+import org.junit.Test
+
+/**
+ * [DefaultGestureEngine] 의 **라우팅 우선순위 불변식** 회귀 게이트.
+ *
+ * `GestureEngineTest` 가 7 상태 × 6 이벤트 = 42 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
+ * `process()` 의 **분기 우선순위 자체**(어느 규칙이 어느 규칙보다 먼저 매칭되는가)를 상태 전수
+ * 순회로 고정한다. 이 우선순위가 깨지면 진행 제스처가 2-finger / 시스템 취소에 선점되지 못해
+ * stroke / shape / element 조작이 viewport 변형과 충돌하는 회귀가 발생한다.
+ *
+ * 고정하는 불변식:
+ * 1. **2-finger 승격 최우선** — 모든 상태에서 [GestureEvent.MultiFingerMove] 가 상태별 전이보다
+ *    먼저 매칭되어 [GestureState.ZoomPan] 으로 승격된다.
+ * 2. **시스템 취소 차순위** — 모든 상태에서 [GestureEvent.Cancel] 이 상태별 전이보다 먼저
+ *    매칭되어 [GestureState.Idle] 로 복귀한다.
+ * 3. **충돌 종료 → viewport 순서** — 진행 제스처가 있는 상태에서 2-finger 승격 시 종료 액션이
+ *    `ViewportTransform` 보다 앞선다.
+ * 4. **Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서** — ShapeDrawing > 손글씨 > SingleTouch.
+ * 5. **초기 동시 2-finger** — 첫 프레임이 2-finger 이면 부작용 없이 곧장 ZoomPan 승격.
+ *
+ * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
+ */
+class RouteTransitionTest : BaseTest() {
+
+    private val engine = DefaultGestureEngine()
+
+    private val p0 = PointPx(0f, 0f)
+    private val centroid = PointPx(10f, 10f)
+
+    private fun elementHit(): HitTarget.Element = HitTarget.Element(
+        elementId = ElementId("el-1"),
+        grabbedHandle = null,
+        grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+    )
+
+    private fun ctx(
+        inputMode: InputMode = InputMode.TextInput,
+        pointerKind: PointerKind = PointerKind.Touch,
+        fingerAsPenEnabled: Boolean = false,
+        shapeAvailable: Boolean = false,
+        hitTarget: HitTarget = HitTarget.Empty
+    ) = GestureContext(
+        inputMode = inputMode,
+        pointerKind = pointerKind,
+        fingerAsPenEnabled = fingerAsPenEnabled,
+        shapeAvailable = shapeAvailable,
+        hitTarget = hitTarget,
+        touchSlop = 8f
+    )
+
+    /** 7 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
+    private val allStates: List<GestureState> = listOf(
+        GestureState.Idle,
+        GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
+        GestureState.Panning(p0),
+        GestureState.ZoomPan(p0),
+        GestureState.Handwriting(p0, PointerKind.Stylus),
+        GestureState.ShapeDrawing(p0, p0),
+        GestureState.ElementManipulating(elementHit(), p0)
+    )
+
+    private val multi = GestureEvent.MultiFingerMove(
+        centroid = centroid,
+        zoomChange = 1.2f,
+        panChange = PointPx(2f, 0f)
+    )
+
+    // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
+
+    @Test
+    fun `MultiFingerMove promotes to ZoomPan from every one of the seven states`() {
+        for (state in allStates) {
+            val t = engine.process(state, multi, ctx())
+            assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
+            assertThat((t.newState as GestureState.ZoomPan).previousCentroid).isEqualTo(centroid)
+            // 마지막 액션은 항상 ViewportTransform (앞에 충돌 종료 액션이 0~1개 prepend 가능)
+            assertThat(t.actions.last()).isInstanceOf(GestureAction.ViewportTransform::class.java)
+        }
+    }
+
+    @Test
+    fun `MultiFingerMove ViewportTransform carries event centroid zoom and pan unchanged`() {
+        for (state in allStates) {
+            val vt = engine.process(state, multi, ctx()).actions
+                .last() as GestureAction.ViewportTransform
+            assertThat(vt.centroid).isEqualTo(centroid)
+            assertThat(vt.factor).isEqualTo(1.2f)
+            assertThat(vt.panDelta).isEqualTo(PointPx(2f, 0f))
+        }
+    }
+
+    // ── 불변식 2: 시스템 취소 차순위 (모든 상태) ────────────────────────────────────
+
+    @Test
+    fun `Cancel returns to Idle from every one of the seven states`() {
+        for (state in allStates) {
+            val t = engine.process(state, GestureEvent.Cancel, ctx())
+            assertThat(t.newState).isEqualTo(GestureState.Idle)
+        }
+    }
+
+    @Test
+    fun `Cancel emits a single cancel-or-none action for every state`() {
+        for (state in allStates) {
+            val actions = engine.process(state, GestureEvent.Cancel, ctx()).actions
+            assertThat(actions).hasSize(1)
+            val expected: GestureAction = when (state) {
+                is GestureState.Handwriting -> GestureAction.StrokeCancel
+                is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
+                is GestureState.ElementManipulating -> GestureAction.ElementCancel
+                else -> GestureAction.None
+            }
+            assertThat(actions.single()).isEqualTo(expected)
+        }
+    }
+
+    // ── 불변식 3: 충돌 종료 → viewport 순서 (진행 제스처 상태) ───────────────────────
+
+    @Test
+    fun `progress states prepend their cancel action before ViewportTransform on two-finger`() {
+        val expectedHead = mapOf(
+            GestureState.Handwriting(p0, PointerKind.Stylus) to GestureAction.StrokeCancel,
+            GestureState.ShapeDrawing(p0, p0) to GestureAction.ShapeDrawCancel,
+            GestureState.ElementManipulating(elementHit(), p0) to GestureAction.ElementCancel
+        )
+        for ((state, head) in expectedHead) {
+            val actions = engine.process(state, multi, ctx()).actions
+            assertThat(actions).hasSize(2)
+            assertThat(actions[0]).isEqualTo(head)
+            assertThat(actions[1]).isInstanceOf(GestureAction.ViewportTransform::class.java)
+        }
+    }
+
+    @Test
+    fun `non-progress states emit ViewportTransform only on two-finger (no conflict prepend)`() {
+        val nonProgress = listOf(
+            GestureState.Idle,
+            GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
+            GestureState.Panning(p0),
+            GestureState.ZoomPan(p0)
+        )
+        for (state in nonProgress) {
+            val actions = engine.process(state, multi, ctx()).actions
+            assertThat(actions).hasSize(1)
+            assertThat(actions.single()).isInstanceOf(GestureAction.ViewportTransform::class.java)
+        }
+    }
+
+    // ── 불변식 4: Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서 ──────────────────
+
+    @Test
+    fun `Idle down with ShapeDrawing mode wins over handwriting and single-touch (first match)`() {
+        // ShapeDrawing 모드 & shapeAvailable 이면, 손글씨 유발 조건(fingerAsPen)이 동시에 켜져도
+        // ShapeDrawing 이 먼저 매칭된다.
+        val t = engine.process(
+            GestureState.Idle,
+            GestureEvent.PointerDown(p0, PointerKind.Touch, 1L, 0.5f),
+            ctx(
+                inputMode = InputMode.ShapeDrawing,
+                fingerAsPenEnabled = true,
+                shapeAvailable = true
+            )
+        )
+        assertThat(t.newState).isInstanceOf(GestureState.ShapeDrawing::class.java)
+        assertThat(t.actions.single()).isInstanceOf(GestureAction.ShapeDrawStart::class.java)
+    }
+
+    @Test
+    fun `Idle down with handwriting wins over single-touch when not in shape mode`() {
+        // shapeAvailable=false 이면 ShapeDrawing 분기 탈락 → 손글씨(fingerAsPen)가 SingleTouch 보다 먼저.
+        val t = engine.process(
+            GestureState.Idle,
+            GestureEvent.PointerDown(p0, PointerKind.Touch, 1L, 0.5f),
+            ctx(
+                inputMode = InputMode.ShapeDrawing,
+                fingerAsPenEnabled = true,
+                shapeAvailable = false
+            )
+        )
+        assertThat(t.newState).isInstanceOf(GestureState.Handwriting::class.java)
+        assertThat(t.actions.single()).isInstanceOf(GestureAction.StrokeStart::class.java)
+    }
+
+    @Test
+    fun `Idle down plain Touch falls through to SingleTouch when neither shape nor handwriting`() {
+        val t = engine.process(
+            GestureState.Idle,
+            GestureEvent.PointerDown(p0, PointerKind.Touch, 7L, 0.5f),
+            ctx(inputMode = InputMode.TextInput, fingerAsPenEnabled = false, shapeAvailable = false)
+        )
+        assertThat(t.newState).isInstanceOf(GestureState.SingleTouch::class.java)
+        assertThat((t.newState as GestureState.SingleTouch).pointerId).isEqualTo(7L)
+        assertThat(t.actions.single()).isEqualTo(GestureAction.None)
+    }
+
+    // ── 불변식 5: 초기 동시 2-finger ────────────────────────────────────────────────
+
+    @Test
+    fun `initial two-finger from Idle promotes straight to ZoomPan with no side-effect action`() {
+        // 어댑터가 첫 프레임 2-finger 를 MultiFingerMove 로 주입했을 때, Idle 은 진행 제스처가
+        // 없으므로 종료 액션 없이 ViewportTransform 만 산출 → stroke/element 첫 프레임 부작용 0.
+        val t = engine.process(GestureState.Idle, multi, ctx())
+        assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
+        assertThat(t.actions).hasSize(1)
+        assertThat(t.actions.single()).isInstanceOf(GestureAction.ViewportTransform::class.java)
+    }
+}

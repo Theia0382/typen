@@ -10,8 +10,8 @@ import kotlinx.serialization.Serializable
  * `(0, 0)` 으로 하는 Page-local EMU 좌표계의 절대 좌표 [bounds] 와 [zOrder] 를 공통
  * 약속으로 가집니다.
  *
- * v0.x 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종, Planning D6).
- * `TextBoxElement` / `MathFormulaElement` 는 본 버전에서 미작성 (Planning D6 명시).
+ * v0.x 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종).
+ * `TextBoxElement` / `MathFormulaElement` 는 본 버전에서 미작성.
  *
  * **단일 list + 명시 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에
  * 모든 element 를 보관하고, 렌더 순서는 [zOrder] 필드로 명시합니다 (작을수록 아래).
@@ -26,8 +26,8 @@ import kotlinx.serialization.Serializable
  *                  invariant I-PE1: `bounds.width > 0 && bounds.height > 0`
  * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
  *
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.9 / §5.8</a>
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9 / §5.8</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
  */
 @Serializable
 sealed interface PageElement {
@@ -43,7 +43,7 @@ sealed interface PageElement {
      * 자기 좌표 표현 (bounds + 도형 안 점 sequence / Stroke 점 sequence) 을 일관 평행
      * 이동합니다.
      *
-     * **사용 시나리오** (LayoutEngine spec v0.3):
+     * **사용 시나리오** (LayoutEngine spec):
      * - **Split** (§8.3 Step 4): 분할 후 newPermanentPage 측 overlay 좌표계 변환 —
      *   `overlay.translatedY(-splitLineY)` (위로 이동, 분할선이 새 page 의 (0, 0) 이 됨).
      * - **Merge** (§9.3 Step 4): merged 측 overlay 를 anchor 좌표계로 결합 —

@@ -51,7 +51,7 @@ import kotlinx.serialization.Serializable
  * 자체를 두 paragraph 로 split 하여 char range 가 paragraph 경계로 재정렬됩니다 (LayoutEngine
  * spec v0.3 §6).
  *
- * # 결정 매트릭스 반영
+ * # 설계
  *
  * - FlowRange 는 value-typed leaf
  *   (4 Int 필드) 로 `data class` 로 정의됩니다 (spec v0.4 §3.6 일치). `equals` /

@@ -1,7 +1,5 @@
 package com.starpiece.docunote.presentation.layout
 
-import android.util.Log
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.ITextMeasurement
@@ -26,14 +24,14 @@ import kotlin.math.abs
  *
  * 사용 예:
  * ```kotlin
- * val dpi = screenDensity * 160f
- * val paintPool = PaintPool(dpi)
+ * val dpi = DpiConstants.densityToDpi(screenDensity)
+ * val paintPool = PaintPool(dpi, fontResolver)
  * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
- * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+ * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
  * ```
  *
  * @property paintPool Paint 객체 풀
- * @property dpi 화면 DPI (Paint 측정값 → EMU 변환에 사용)
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). Paint 측정값 → EMU 변환에 사용
  * @see ITextMeasurement
  * @see PaintPool
  */
@@ -47,23 +45,6 @@ class AndroidTextMeasurement(
         val paint = paintPool.acquirePaint(format)
         val widthPixel = paint.measureText(text)
         val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
-
-        if (BuildConfig.DEBUG) {
-            Log.d("TextMeasurement", """
-                ===== measureTextWidth 호출 (전체 텍스트) =====
-                format.fontSize: ${format.fontSize}
-                format.fontFamily: ${format.fontFamily}
-                format.bold: ${format.bold}
-                format.italic: ${format.italic}
-                text: '$text'
-                text.length: ${text.length}
-                paint.textSize: ${paint.textSize}
-                paint.typeface: ${paint.typeface}
-                결과 (widthPixel): $widthPixel
-                결과 (widthEMU): $widthEmu
-                ========================================
-            """.trimIndent())
-        }
 
         return widthEmu
     }
@@ -79,25 +60,6 @@ class AndroidTextMeasurement(
         val paint = paintPool.acquirePaint(format)
         val widthPixel = paint.measureText(text, start, end)
         val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
-
-        if (BuildConfig.DEBUG) {
-            Log.d("TextMeasurement", """
-                ===== measureTextWidth 호출 (부분 텍스트) =====
-                format.fontSize: ${format.fontSize}
-                format.fontFamily: ${format.fontFamily}
-                format.bold: ${format.bold}
-                format.italic: ${format.italic}
-                text: '$text'
-                start: $start, end: $end
-                substring: '${text.substring(start, end)}'
-                substring.length: ${text.substring(start, end).length}
-                paint.textSize: ${paint.textSize}
-                paint.typeface: ${paint.typeface}
-                결과 (widthPixel): $widthPixel
-                결과 (widthEMU): $widthEmu
-                ========================================
-            """.trimIndent())
-        }
 
         return widthEmu
     }
@@ -141,22 +103,7 @@ class AndroidTextMeasurement(
         if (text.isEmpty() || start >= end || maxWidthEmu <= 0L) return 0
         val paint = paintPool.acquirePaint(format)
         val maxWidthPixel = CoordinateSystem.emuToPixel(maxWidthEmu, dpi)
-        val measuredWidth = FloatArray(1)
-        val count = paint.breakText(text, start, end, true, maxWidthPixel, measuredWidth)
-
-        if (BuildConfig.DEBUG) {
-            Log.d("TextMeasurement", """
-                ===== breakText 호출 =====
-                format.fontSize: ${format.fontSize}
-                text: '${text.substring(start, end)}'
-                start: $start, end: $end
-                maxWidthEmu: $maxWidthEmu
-                maxWidthPixel: $maxWidthPixel
-                결과 (count): $count
-                결과 (measuredWidthPx): ${measuredWidth[0]}
-                ========================================
-            """.trimIndent())
-        }
+        val count = paint.breakText(text, start, end, true, maxWidthPixel, null)
 
         return count
     }

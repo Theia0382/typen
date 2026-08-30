@@ -36,7 +36,7 @@ import java.util.zip.ZipInputStream
  *
  * # LocalLibraryRepository 통합 영역과의 분리
  *
- * 는 LocalLibraryRepository.createDocument / rename / saveToLibrary 호출
+ * 는 LocalLibraryRepository.createDocument / rename / saveDocument 호출
  * 시 metadata.displayName 사전 갱신 → 1-arg serialize 흐름을 *Repository Layer*
  * 에서 봉인합니다. 본 테스트는 Repository 를 거치지 않고 *Serializer 단독*
  * 의 round-trip SSoT 만 검증하여 두 영역의 책임 분리를 유지합니다.

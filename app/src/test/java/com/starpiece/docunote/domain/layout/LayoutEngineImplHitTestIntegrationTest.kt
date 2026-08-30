@@ -5,7 +5,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
@@ -63,7 +62,7 @@ import org.junit.Test
  * | I1 | `hitTestText` end-to-end happy path (PermanentPage + margins 적용) | TextHitResult non-null + paragraph 정합 |
  * | I2 | `hitTestText` 빈 영역 hit → null (-13 = A 정합) | margins 위 영역 bounds-out reject |
  * | I3 | `hitTestText` NotImplementedError throw 0 ( 차단 해제) | LayoutEngineImpl 호출 — Throwable 미발생 |
- * | I4 | `hitTestText` EphemeralPage hit (chain 구성된 통합 시나리오) | paraIndexBase 보정 + parent reference |
+ * | I4 | `hitTestText` EphemeralPage hit (chain 구성된 통합 시나리오) | entry.paraIndex 보정 + parent reference |
  * | I5 | interface default body — `hitTestText` null fallback (-19 = B) | anonymous override 누락 → null |
  * | I6 | interface default body — `resolveCaretPosition` null fallback | nullable query default = null |
  * | I7 | interface default body — `resolveSelectionBounds` emptyList fallback | List return default = emptyList |
@@ -241,7 +240,7 @@ class LayoutEngineImplHitTestIntegrationTest {
     // =============================================================
 
     @Test
-    fun `production hitTestText returns paraIndexBase-corrected result for EphemeralPage in chain`() {
+    fun `production hitTestText returns entry paraIndex-corrected result for EphemeralPage in chain`() {
         val engine = newProductionEngine()
         // 부모 PermanentPage 의 paragraphs : ["P0", "P1", "P2", "P3"].
         val parentParagraphs = listOf(
@@ -275,7 +274,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         )
 
         // hit position: EphemeralPage 안 paragraph 0 ("P2") 의 line 0 가운데 (Y = 25,000).
-        // paraIndexBase = 2 → TextHitResult.paragraphIndex = 2 (paraIndexBase 보정).
+        // 첫 entry.paraIndex = 2 → TextHitResult.paragraphIndex = 2 (entry.paraIndex 보정).
         val hitPoint = PointEMU(x = 1_000, y = 25_000)
         val result = engine.hitTestText(document, ephemeralPageId, hitPoint)
 
@@ -426,16 +425,165 @@ class LayoutEngineImplHitTestIntegrationTest {
         assertThat(resultOrphan).isNull()  // findParentPermanentPage null — Throwable 미발생.
     }
 
+    // =============================================================
+    // T9 — 빈 PermanentPage 라인 아래 Y 탭 → non-null hit + 커서 배치 (DOCUNOTE-256, R11)
+    // =============================================================
+
+    /**
+     * DOCUNOTE-256 T9 (guard-first Step 3-1) — 빈 PermanentPage(단일 빈 paragraph)의
+     * contentArea 안, 그 유일한 line 아래(paragraph 순회가 자연 종료되는 지점)를 탭하면,
+     * 수리 전 `hitTestText` 는 paragraph 순회 종료 후 `return null` 로 귀결된다(증상 2 —
+     * DOCUNOTE-256 Investigation §5.2). 이는 "쓸 수도 지울 수도 없는 빈 페이지" 증상의
+     * hit-test 층 근본 원인이다.
+     *
+     * hit position: `standardPageSettings()` 의 contentArea(= (1,000,000,1,000,000) ~
+     * (7,000,000,11,000,000)) 안, `MockSingleLineBreaker` 의 lineHeight(50,000 EMU)를 훨씬
+     * 초과하는 Y(contentArea.top + 500,000)로 탭한다 — 빈 paragraph 의 유일한 line 아래.
+     *
+     * Stage 3 Step 3-2 (loop 캡처 + clamp arm, §2.3)가 적용되면 마지막 표시 line 으로
+     * Y 가 clamp 되어 non-null 로 전환된다 (UDQ-1=B — contentArea 전역 적용).
+     */
+    @Test
+    fun `T9 - production hitTestText below the only line of an empty PermanentPage returns non-null after clamp`() {
+        val engine = newProductionEngine()
+        val emptyParagraph = paragraphWith("")
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = standardPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(emptyParagraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // contentArea.top = 1,000,000. 빈 paragraph 의 유일한 line height = 50,000 EMU
+        // (MockSingleLineBreaker) — yInContent = 500,000 은 그 아래(순회가 자연 종료되는 지점).
+        val hitBelowLine = PointEMU(x = 2_000_000, y = 1_500_000)
+        val result = engine.hitTestText(document, page.id, hitBelowLine)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphId).isEqualTo(emptyParagraph.id)
+        assertThat(result.paragraphIndex).isEqualTo(0)
+        assertThat(result.charOffset).isEqualTo(0)
+    }
+
+    // =============================================================
+    // T10 — metamorphic: 텍스트 보유 단락 아래 탭 ≡ 마지막 표시 line 동일 X 직접 탭
+    // (DOCUNOTE-256, UDQ-1=B — contentArea 전역)
+    // =============================================================
+
+    /**
+     * DOCUNOTE-256 T10 — clamp 의 정직성을 forward 산식 재유도 없이 독립 오라클로 검증한다.
+     * 텍스트를 보유한 paragraph 의 유일한 line 아래를 탭한 결과가, 그 line(= 마지막 표시
+     * line)을 동일 X 로 직접 탭한 결과와 **정확히 동일**해야 한다 — clamp 가 새 offset
+     * 의미론을 도입하지 않고 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상
+     * 동치라는 §2.3 의 주장을 두 production 호출의 상호 비교로 검증한다(값을 손계산하지
+     * 않음 — metamorphic oracle).
+     */
+    @Test
+    fun `T10 - production hitTestText below a text-bearing paragraph matches direct tap on last displayed line (metamorphic)`() {
+        val engine = newProductionEngine()
+        val paragraph = paragraphWith("Hello")
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = standardPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // contentArea.left = 1,000,000. xInContent = 2,000 — "Hello" segment(5,000 EMU) 안.
+        val pageLocalX = 1_002_000L
+        // 직접 탭 — 유일한 line 안(yInContent = 25,000 < lineHeight 50,000).
+        val directTapOnLastLine = PointEMU(x = pageLocalX, y = 1_025_000)
+        // clamp 대상 탭 — 그 line 아래(yInContent = 500,000, 순회가 자연 종료되는 지점).
+        val tapBelowLine = PointEMU(x = pageLocalX, y = 1_500_000)
+
+        val directResult = engine.hitTestText(document, page.id, directTapOnLastLine)
+        val clampedResult = engine.hitTestText(document, page.id, tapBelowLine)
+
+        assertThat(directResult).isNotNull()
+        assertThat(clampedResult).isEqualTo(directResult)
+    }
+
+    // =============================================================
+    // T11 — EphemeralPage 밴드 아래 탭 → 마지막 가시 line 착지 (동일 밴드 내, DOCUNOTE-256 R12)
+    // =============================================================
+
+    /**
+     * DOCUNOTE-256 T11 — EphemeralPage 슬라이스(부모 flow 의 부분 구간)의 표시 영역 아래를
+     * 탭했을 때, clamp 결과가 그 슬라이스 **안**(마지막 가시 paragraph)에 머물고 슬라이스
+     * 밖(다음 페이지가 표시할 부모 flow 의 뒤쪽 paragraph)으로 새지 않는지 검증한다(R12 —
+     * EphemeralPage clamp 상한 위반 방지). 순회 loop 의 캡처가 슬라이스 범위 안에서만
+     * 갱신되므로 구조적으로 상한되지만, 그 구조를 실측으로 봉인한다.
+     *
+     * fixture: 부모 paragraphs = [P0, P1, P2, P3, P4]. EphemeralPage flowRange = (2,0)~(4,0)
+     * → 슬라이스 = [P2, P3] (P4 는 슬라이스 밖 — 다음 페이지 몫). 탭 Y 는 P2+P3 의 총
+     * line height(50,000×2=100,000)를 훨씬 초과한다.
+     */
+    @Test
+    fun `T11 - production hitTestText tap below EphemeralPage band lands on last visible line within same band`() {
+        val engine = newProductionEngine()
+        val parentParagraphs = listOf(
+            paragraphWith("P0"),
+            paragraphWith("P1"),
+            paragraphWith("P2"),
+            paragraphWith("P3"),
+            paragraphWith("P4")
+        )
+        val ephemeralPageId = PageId.generate()
+        val parentPermanent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = zeroMarginPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(parentParagraphs),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = zeroMarginPageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 2, startCharInPara = 0,
+                endParaIndex = 4, endCharInPara = 0
+            )
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parentPermanent, ephemeralPage),
+            metadata = null
+        )
+
+        // 밴드(P2,P3) 표시 영역 아래 — 순회가 자연 종료되는 지점.
+        val hitBelowBand = PointEMU(x = 1_000, y = 500_000)
+        val result = engine.hitTestText(document, ephemeralPageId, hitBelowBand)
+
+        assertThat(result).isNotNull()
+        // 밴드의 마지막 paragraph(P3, parent 안 index 3)에 착지 — 밴드 밖(P4, index 4)으로 안 샌다.
+        assertThat(result!!.paragraphIndex).isEqualTo(3)
+        assertThat(result.paragraphId).isEqualTo(parentParagraphs[3].id)
+        assertThat(result.paragraphId).isNotEqualTo(parentParagraphs[4].id)
+    }
+
     /**
      * 통합 테스트 영역 helper — interface default body fallback 검증을 위한 minimal LayoutEngine
-     * 추상 클래스. 본   영역 외 메서드는 simple no-op 또는 `error` (production 에서
-     * 호출되지 않는 영역).
+     * 추상 클래스. override 한 메서드는 simple no-op, override 하지 않은 메서드는 interface 의
+     * default body(error / null / emptyList)로 진입한다 (production 에서 호출되지 않는 helper).
      *
      * 본 helper 는 본 테스트 클래스 안에서만 사용되며, default body 진입을 강제하기 위해
-     * **8 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
+     * **9 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
-        // =====  영역 (구현 — 책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
+        // ===== 구현 영역 (책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
         override fun layoutDocument(document: Document): Document = document
 
         override fun applyTextFlowChange(
@@ -458,27 +606,9 @@ class LayoutEngineImplHitTestIntegrationTest {
             // no-op
         }
 
-        // ===== legacy wrapper — 본 테스트 영역 외, 단순 no-op =====
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun calculateLayout(document: Document) {
-            // no-op
-        }
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPages(): List<Page> = emptyList()
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? = null
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getDocumentHeight(): Long = 0L
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout? = null
-
-        // ===== 본   영역 8 메서드 — override 의도적 누락 =====
+        // ===== 본 영역 9 메서드 — override 의도적 누락 =====
         // promote / split / merge / queryCursorPageLocalPosition / resolveCaretPosition /
-        // resolveSelectionBounds / hitTestText / hitTestOverlay 의 override 누락 →
-        // interface 의 default body 가 진입 ( 의 fallback 정책 검증 영역).
+        // resolveSelectionBounds / hitTestText / hitTestOverlay / computePageTextSlice 의
+        // override 누락 → interface 의 default body 가 진입한다 (fallback 정책 검증 영역).
     }
 }

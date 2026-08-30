@@ -9,11 +9,11 @@ import kotlinx.serialization.Serializable
  * .dnote ZIP 컨테이너 내 두 번째 entry로 저장되며, 파일의 메타데이터와
  * part 목록(무결성 검증 정보 포함)을 담습니다.
  *
- * JSON 예시 (formatVersion 2.5):
+ * JSON 예시 (formatVersion 2.6):
  * ```json
  * {
  * "format": "dnote",
- * "formatVersion": "2.5",
+ * "formatVersion": "2.6",
  * "appVersion": "0.1.0",
  * "displayName": "회의록 2026-04-28",
  * "createdAt": "2026-04-26T12:34:56Z",
@@ -25,7 +25,7 @@ import kotlinx.serialization.Serializable
  * }
  * ```
  *
- * # 시간 처리 (P8)
+ * # 시간 처리
  * - `createdAt` / `modifiedAt` 는 ISO-8601 UTC String으로 보관 (예: "2026-04-26T12:34:56Z")
  * - 본 모델은 String만 받고 시간 검증/생성 로직 없음
  * - 모델 생성 시 빈 문자열("") 허용 (writer 가 `Instant.now().toString()` 주입)

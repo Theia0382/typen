@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -35,8 +36,12 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  *
  * # 본 fixture 영역 외
  *
- * -  외 fixture (TestUtils / DnoteFixtureFactory) —  산출 영역
- * - Hit Test / 격상 / Split / Merge fixture —  / 154 영역
+ * - 직렬화 / 파일 I/O fixture (TestUtils / DnoteFixtureFactory) — Data Layer 소관
+ * - Editor 명령 동작 fixture (Hit Test / 격상 / Split / Merge 시나리오 조립) —
+ *   `com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures` 소관
+ *
+ * 단, **오버플로 문서 구성** fixture 는 층 무관하게 본 객체가 소유한다 — Editor 축 테스트도
+ * [overflowDocument] 계열을 본 객체에서 가져다 쓴다 (복제 재생성 방지).
  *
  * # Domain Layer 순수성
  *
@@ -150,6 +155,160 @@ internal object LayoutEngineV2Fixtures {
         pageSize = PageSize.A4,
         margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
     )
+
+    /**
+     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 10 paragraph 문서 —
+     * 실 [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 `layoutDocument` 구동 시
+     * 자식 [EphemeralPage] 2 개 (첫 자식 flowRange=[4,8), 둘째 자식 flowRange=[8,10)) 를
+     * 형성하는 Auto-Creation 오버플로 fixture.
+     *
+     * 이 구성(`smallPageSettings(heightEmu = 200_000L)` + `"P1".."P10"` + 단일
+     * [com.starpiece.docunote.domain.document.model.PermanentPage])의 단일 진실 공급원이다 —
+     * `PromoteSplitMergeValidatorCrossCheckTest` / `AutoCreationValidatorCrossCheckTest` /
+     * `AutoSaveOverflowPersistenceIntegrationTest` / `EditorEngineAddOverlayPromotionChainTest` /
+     * `DefaultPageRendererAutoCreationParityTest` / `EphemeralIdSerializationRoundTripTest` /
+     * `EphemeralIdCursorAbsorptionTest` / `LayoutEngineImplAutoCreationTest` /
+     * `LayoutEngineImplEphemeralIdStabilityTest`(leg a·b·c·f-3) /
+     * `PromotedPageRenderReachabilityTest` / `LayoutEngineImplPromoteSlotPreservationTest`
+     * (leg A·B) / `EditorEngineAddOverlayImagePromotionSlotTest` /
+     * `PromotedDocumentReadingOrderParityTest` / `PromotedPageTopContentPxGuardTest` 가 모두 이
+     * 함수를 경유한다 (복제 재생성 방지). 같은 파일의 leg d(15 paragraph)는 [overflowDocument15]
+     * 소관, leg e(6 paragraph + 명시 빈 range 자식)는 별도 구성이라 본 함수 소관이 아니다.
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
+     *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
+     *         `LayoutEngineImpl.layoutDocument` 등으로 구동해야 관측된다.
+     */
+    fun overflowDocument(): Pair<Document, PageId> {
+        val settings = smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..10).map { paragraph(text = "P$it") }
+        val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
+        val doc = document(pages = listOf(page))
+        return doc to page.id
+    }
+
+    /**
+     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 15 paragraph 문서 — 실
+     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 `applyTextFlowChange` 구동 시
+     * 자식 [EphemeralPage] 3 개(flowRange=[4,8)·[8,12)·[12,15)) 를 형성하는 Auto-Creation
+     * 오버플로 fixture.
+     *
+     * [overflowDocument] 와 같은 `smallPageSettings(heightEmu = 200_000L)` 을 쓰되 paragraph
+     * 수만 15 개로 늘려, chain 3개 형성 국면(chain 감소 가드의 기준선 — 15→10 축소로 chain
+     * 3→2)을 구성한다 — `LayoutEngineImplEphemeralIdStabilityTest`(leg d) 와
+     * `SplitPageStaleCursorGuardTest`(G1 계열 a~e · G2) 가 이 함수를 경유한다.
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
+     *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
+     *         `LayoutEngineImpl.applyTextFlowChange` 등으로 구동해야 관측된다.
+     */
+    fun overflowDocument15(): Pair<Document, PageId> {
+        val settings = smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..15).map { paragraph(text = "P$it") }
+        val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
+        val doc = document(pages = listOf(page))
+        return doc to page.id
+    }
+
+    /**
+     * [document] 안 [parent] 를 찾아 flow.paragraphs 만 [newParagraphs] 로 교체한 새
+     * [Document].
+     *
+     * [PermanentPage] 의 나머지 필드([PermanentPage.pageSettings] · [PermanentPage.overlays] ·
+     * [PermanentPage.ephemeralPageIds])는 원형 보존한다 — reflow 재구동 전 flow 만 갈아끼워
+     * chain 증가/감소를 유도하는 시나리오 전용 helper.
+     *
+     * 매칭은 인스턴스가 아니라 [PermanentPage.id] 기준이다 — 같은 id 를 가진 페이지가
+     * [document] 안에 없으면 조용한 무변동 대신 즉시 실패한다(fixture 오조립 fail-loud).
+     *
+     * @param document [parent] 와 같은 [PermanentPage.id] 를 가진 페이지를 포함하는 원본 Document
+     * @param parent flow 를 교체할 대상 PermanentPage (그 [PermanentPage.id] 를 가진 페이지가
+     *        [document] 안에 존재해야 함)
+     * @param newParagraphs 교체할 새 paragraph 목록
+     * @return [parent] 자리의 페이지만 교체된 새 [Document] (나머지 페이지는 인스턴스 보존)
+     */
+    fun replaceParentFlow(
+        document: Document,
+        parent: PermanentPage,
+        newParagraphs: List<Paragraph>
+    ): Document {
+        require(document.pages.any { it.id == parent.id }) {
+            "replaceParentFlow: parent ${parent.id.raw} not found in document ${document.id.raw}"
+        }
+        val updatedParent = PermanentPage(
+            id = parent.id,
+            pageSettings = parent.pageSettings,
+            overlays = parent.overlays,
+            flow = TextFlow(newParagraphs),
+            ephemeralPageIds = parent.ephemeralPageIds
+        )
+        return Document(
+            id = document.id,
+            pages = document.pages.map { if (it.id == parent.id) updatedParent else it },
+            metadata = document.metadata
+        )
+    }
+
+    /**
+     * 4 fit/page (height 200,000 EMU / lineHeight 50,000 EMU), 6 paragraph 문서 — 실
+     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 로 `layoutDocument` 구동 시
+     * 자식 [EphemeralPage] 정확히 1 개(flowRange=[4,6))를 형성하는 Auto-Creation 오버플로
+     * fixture.
+     *
+     * [overflowDocument] 와 같은 `smallPageSettings(heightEmu = 200_000L)` 을 쓰되 paragraph
+     * 수만 6 개로 줄여, 선행·후행 형제가 모두 없는 단일 자식 격상 시나리오(변위 0 대조군)를
+     * 구성한다 — `LayoutEngineImplPromoteSlotPreservationTest`(leg C) 전용 소비자.
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
+     *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
+     *         `LayoutEngineImpl.layoutDocument` 등으로 구동해야 관측된다.
+     */
+    fun overflowDocumentSingleChild(): Pair<Document, PageId> {
+        val settings = smallPageSettings(heightEmu = 200_000L)
+        val paragraphs = (1..6).map { paragraph(text = "P$it") }
+        val page = permanentPage(pageSettings = settings, paragraphs = paragraphs)
+        val doc = document(pages = listOf(page))
+        return doc to page.id
+    }
+
+    /**
+     * [document] 안 [pageId] 의 [PermanentPage] 를 [overlays] 로 재구성한 사본 반환 — 그 외
+     * 무변경.
+     *
+     * 매칭은 [PageId] 기준이다 — 같은 id 를 가진 [PermanentPage] 가 [document] 안에 없거나
+     * 대상이 [PermanentPage] 가 아니면 조용한 무변동 대신 즉시 실패한다(fixture 오조립
+     * fail-loud). overlay 는 [PermanentPage] 만 보유하므로([EphemeralPage] 는 I-EP1 로 항상
+     * 빈 list) 본 helper 의 대상도 [PermanentPage] 로 한정한다.
+     *
+     * @param document [pageId] 를 가진 [PermanentPage] 를 포함하는 원본 Document
+     * @param pageId overlays 를 교체할 대상 [PermanentPage] 의 [PageId]
+     * @param overlays 교체할 새 overlay 목록
+     * @return [pageId] 자리의 페이지만 overlays 교체된 새 [Document] (나머지 페이지는 인스턴스 보존)
+     */
+    fun withOverlays(
+        document: Document,
+        pageId: PageId,
+        overlays: List<PageElement>
+    ): Document {
+        val target = document.pages.firstOrNull { it.id == pageId }
+            ?: error("withOverlays: page ${pageId.raw} not found in document ${document.id.raw}")
+        require(target is PermanentPage) {
+            "withOverlays: page ${pageId.raw} is not a PermanentPage " +
+                "(actual=${target::class.simpleName})"
+        }
+        val updated = PermanentPage(
+            id = target.id,
+            pageSettings = target.pageSettings,
+            overlays = overlays,
+            flow = target.flow,
+            ephemeralPageIds = target.ephemeralPageIds
+        )
+        return Document(
+            id = document.id,
+            pages = document.pages.map { if (it.id == pageId) updated else it },
+            metadata = document.metadata
+        )
+    }
 }
 
 // =============================================================
@@ -347,4 +506,117 @@ internal class MockTextMeasurement : ITextMeasurement {
         end: Int,
         maxWidthEmu: Long
     ): Int = end - start
+}
+
+/**
+ * registry 기반 Mock [ILineBreaker] — paragraph 별로 사전 등록된 [ParagraphLineLayout] 을
+ * 그대로 반환한다.
+ *
+ * # [MockMultiLineBreaker] 와의 차이
+ *
+ * [MockMultiLineBreaker] 는 모든 paragraph 에 같은 line 수·높이를 부여한다. 문단마다 서로
+ * 다른 line 구성(높이·개수·char 범위)이 필요한 시나리오 — 페이지 경계가 특정 문단의 특정
+ * line 에서 갈리는 경계 검증 — 은 본 breaker 로 paragraph 별 layout 을 개별 등록한다.
+ *
+ * 등록되지 않은 paragraph 조회는 즉시 실패한다 (fixture 오조립 fail-loud — 대역값을 반환해
+ * 조립 실수를 통과시키지 않는다).
+ *
+ * # 사용 예
+ *
+ * ```kotlin
+ * val breaker = RegistryLineBreaker()
+ * breaker.register(para, segmentedLineLayout(para, listOf(50_000L, 50_000L)))
+ * val engine = LayoutEngineImpl(MockTextMeasurement(), breaker, LayoutCacheConfig.default())
+ * ```
+ */
+internal class RegistryLineBreaker : ILineBreaker {
+    private val registry = mutableMapOf<ParagraphId, ParagraphLineLayout>()
+
+    fun register(paragraph: Paragraph, layout: ParagraphLineLayout) {
+        registry[paragraph.id] = layout
+    }
+
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEmu: Long
+    ): ParagraphLineLayout = registry[paragraph.id]
+        ?: error("RegistryLineBreaker: no registered layout for paragraph ${paragraph.id.raw}")
+}
+
+/**
+ * [paragraph] 의 실제 run 텍스트를 [lineHeights].size 개 line 에 순서대로 분배하고, 각 line 의
+ * `segments` / `endCharOffset` 을 그 char 범위와 정확히 정합시킨다.
+ *
+ * # segments 정합이 필요한 이유
+ *
+ * [ParagraphLineLayout.findLineIndexForOffset] 은 `segments` 의 char 폭 누적으로 line 을
+ * 찾는다. `segments` 가 빈 layout ([MockMultiLineBreaker] / [MockSingleLineBreaker] 가
+ * 그렇다) 위에서는 그 조회가 char offset 과 무관하게 항상 마지막 line 으로 퇴화한다 —
+ * 캐럿의 line 귀속처럼 **line 경계 자체가 검증 대상**인 fixture 는 본 helper 로 실 char
+ * 범위와 정합하는 `segments` 를 채워야 오라클이 성립한다.
+ *
+ * # [charSplits] — 명시 char 분할 (기본값 `null` = 균등 분배)
+ *
+ * `null` 이면 기존과 동일하게 텍스트 길이를 [lineHeights].size 개 line 에 균등 분배한다.
+ * 비-null 이면 그 값을 line 별 char 개수로 그대로 쓴다 — 같은 line 수·텍스트 길이라도
+ * 서로 다른 char 경계로 분할하는 layout 을 만들 수 있다 (교차 엔진 발산 fixture 용). 크기는
+ * [lineHeights] 와 같아야 하고 합은 텍스트 길이와 같아야 한다. 빈 문단(텍스트 길이 0)에서는
+ * 아래 "빈 문단" 절의 제약상 전 원소 0 인 [charSplits] 만 허용된다.
+ *
+ * # 빈 문단
+ *
+ * 문단 텍스트가 빈 문자열이면 모든 line 의 `segments` 는 빈 list, `endCharOffset` 은 0 이
+ * 되어 "segments 0 인 단일 빈 line" 경계 케이스를 그대로 표현한다.
+ *
+ * @param paragraph 대상 문단 (첫 run 의 텍스트를 분배한다)
+ * @param lineHeights 각 line 의 height (EMU) — 크기가 곧 line 수
+ * @param charSplits line 별 char 개수 명시 분할 (기본값 `null` = 균등 분배). 비-null 이면
+ *        `charSplits.size == lineHeights.size` 및 `charSplits.sum() == text.length` 필수
+ */
+internal fun segmentedLineLayout(
+    paragraph: Paragraph,
+    lineHeights: List<Long>,
+    charSplits: List<Int>? = null
+): ParagraphLineLayout {
+    require(lineHeights.isNotEmpty()) { "lineHeights must not be empty" }
+    val run = paragraph.runs.first()
+    val text = run.text
+    val lineCount = lineHeights.size
+    val perLineCharCounts = if (charSplits != null) {
+        require(charSplits.size == lineCount) {
+            "charSplits.size (${charSplits.size}) must equal lineHeights.size ($lineCount)"
+        }
+        require(charSplits.sum() == text.length) {
+            "charSplits.sum() (${charSplits.sum()}) must equal text.length (${text.length})"
+        }
+        charSplits
+    } else {
+        val base = text.length / lineCount
+        val remainder = text.length % lineCount
+        (0 until lineCount).map { idx -> base + if (idx < remainder) 1 else 0 }
+    }
+    var offset = 0
+    val lines = perLineCharCounts.mapIndexed { idx, charCount ->
+        val height = lineHeights[idx]
+        val start = offset
+        val end = (offset + charCount).coerceAtMost(text.length)
+        offset = end
+        LineInfo(
+            lineIndex = idx,
+            segments = if (end > start) {
+                listOf(LineSegment(run = run, startOffset = start, endOffset = end, widthEMU = (end - start) * 1_000L))
+            } else {
+                emptyList()
+            },
+            lineHeight = height,
+            baselineOffset = (height * 0.8).toLong(),
+            width = (end - start) * 1_000L,
+            endCharOffset = end
+        )
+    }
+    return ParagraphLineLayout(
+        paragraphId = paragraph.id.raw,
+        lines = lines,
+        totalHeight = lineHeights.sum()
+    )
 }

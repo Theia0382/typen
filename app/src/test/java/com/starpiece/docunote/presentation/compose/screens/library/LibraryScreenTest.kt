@@ -13,9 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.model.LibraryItem
-import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import io.mockk.every
 import io.mockk.mockk
@@ -69,14 +67,13 @@ class LibraryScreenTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     private lateinit var thumbnailCache: ThumbnailCache
-    private lateinit var thumbnailGenerator: ThumbnailGenerator
-    private lateinit var documentRepository: DocumentRepository
+
+    /** 콜백 결선 자체를 검증하는 테스트라 항상 null 반환 — Repository 를 거치지 않는다. */
+    private val onEnsureThumbnail: suspend (String) -> String? = { null }
 
     @Before
     fun setUp() {
         thumbnailCache = mockk(relaxed = true)
-        thumbnailGenerator = mockk(relaxed = true)
-        documentRepository = mockk(relaxed = true)
 
         // 모든 카드의 썸네일 lookup 은 메모리 miss 로 통일 — placeholder 렌더 (테스트 안정성)
         every { thumbnailCache.get(any()) } returns null
@@ -134,8 +131,7 @@ class LibraryScreenTest : BaseTest() {
                     onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
-                    thumbnailGenerator = thumbnailGenerator,
-                    documentRepository = documentRepository,
+                    onEnsureThumbnail = onEnsureThumbnail,
                 )
             }
         }
@@ -164,8 +160,7 @@ class LibraryScreenTest : BaseTest() {
                     onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
-                    thumbnailGenerator = thumbnailGenerator,
-                    documentRepository = documentRepository,
+                    onEnsureThumbnail = onEnsureThumbnail,
                 )
             }
         }
@@ -207,8 +202,7 @@ class LibraryScreenTest : BaseTest() {
                         onPdfExport = {},
                         onDelete = {},
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                     )
                 }
             }
@@ -240,8 +234,7 @@ class LibraryScreenTest : BaseTest() {
                     onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
-                    thumbnailGenerator = thumbnailGenerator,
-                    documentRepository = documentRepository,
+                    onEnsureThumbnail = onEnsureThumbnail,
                 )
             }
         }
@@ -276,8 +269,7 @@ class LibraryScreenTest : BaseTest() {
                     onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
-                    thumbnailGenerator = thumbnailGenerator,
-                    documentRepository = documentRepository,
+                    onEnsureThumbnail = onEnsureThumbnail,
                 )
             }
         }
@@ -308,8 +300,7 @@ class LibraryScreenTest : BaseTest() {
                     onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
-                    thumbnailGenerator = thumbnailGenerator,
-                    documentRepository = documentRepository,
+                    onEnsureThumbnail = onEnsureThumbnail,
                 )
             }
         }
@@ -343,8 +334,7 @@ class LibraryScreenTest : BaseTest() {
                     onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
-                    thumbnailGenerator = thumbnailGenerator,
-                    documentRepository = documentRepository,
+                    onEnsureThumbnail = onEnsureThumbnail,
                 )
             }
         }
@@ -384,8 +374,7 @@ class LibraryScreenTest : BaseTest() {
                         onPdfExport = {},
                         onDelete = {},
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                     )
                 }
             }
@@ -425,8 +414,7 @@ class LibraryScreenTest : BaseTest() {
                         onPdfExport = {},
                         onDelete = {},
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                     )
                 }
             }
@@ -463,8 +451,7 @@ class LibraryScreenTest : BaseTest() {
                         onPdfExport = {},
                         onDelete = { capturedItems.add(it) },
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                     )
                 }
             }
@@ -506,8 +493,7 @@ class LibraryScreenTest : BaseTest() {
                         onPdfExport = { capturedItems.add(it) },
                         onDelete = {},
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                     )
                 }
             }

@@ -2,9 +2,9 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -14,77 +14,215 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
+/** 선택 이중 링 — 표면색 간극 (색 원과 primary 외곽 링 사이). */
+private val SelectionGapRingWidth = 2.dp
+
+/** 선택 이중 링 — primary 외곽 링 두께. */
+private val SelectionPrimaryRingWidth = 2.5.dp
+
+/** 반투명 스와치 체커보드 타일 한 변 길이. */
+private val CheckerboardTileSize = 6.dp
+
 /**
- * 색상 선택 버튼
+ * ARGB Int → 8자리 대문자 hex 색 태그 ([SwatchTagScheme] 각 접두의 공통 접미).
+ * 예: 검정 → `FF000000`.
+ */
+internal fun Int.toColorHexTag(): String =
+    toUInt().toString(16).uppercase().padStart(8, '0')
+
+/**
+ * 스와치 태그 체계 — 슬롯 노드 접두와 시각 원 노드 접두를 **한 쌍으로** 묶는다.
  *
- * 원형 색상 버튼으로, 선택 상태에 따라 시각적 피드백을 제공합니다.
+ * 인라인 프리셋 행과 팝업 그리드는 팝업이 열린 동안 동시 표시되므로 같은 색이 양쪽에 나타난다.
+ * 접두가 갈라지지 않으면 `onNodeWithTag(hex)` 가 "Expected exactly 1 node but found 2" 로
+ * 파손된다. 슬롯 접두만 갈라 두고 시각 원 접두를 공유하면 그 파손이 시각 원 축에서 그대로
+ * 재현되므로, 두 접두를 개별 파라미터가 아니라 이 한 쌍으로 전달해 desync 를 구조로 막는다.
+ */
+internal enum class SwatchTagScheme(val slotPrefix: String, val visualPrefix: String) {
+    /** 인라인 프리셋 행 (표면당 1행). */
+    INLINE("colorButton-", "colorSwatchVisual-"),
+
+    /** 팝업 전체 팔레트 그리드 — 인라인과 동시 표시된다. */
+    POPUP("paletteColor-", "paletteColorVisual-"),
+}
+
+/**
+ * 색상 스와치 버튼 — 48dp 터치 슬롯 소유 ([ToolbarDimens.SwatchTouchSlot]).
  *
- * **시각적 특성**:
- * - 크기: 48dp 원형
- * - 선택 상태: 굵은 테두리 (3dp) + 체크 아이콘
- * - 비선택 상태: 얇은 테두리 (1dp)
- * - 체크 아이콘 색상: 배경 밝기에 따라 자동 조정 (명도 기반)
+ * 호출자는 size 를 지정하지 않는다 — 슬롯 치수는 이 컴포넌트의 계약이다. 시각 원 지름은
+ * [visualDiameter] (기본 [ToolbarDimens.SwatchVisualDiameter] = 36dp).
  *
- * **접근성**:
- * - 터치 영역 충분 (48dp ≥ 최소 터치 영역 44dp)
- * - 색상만으로 선택 상태를 표시하지 않음 (체크 아이콘 추가)
- * - Dark Theme 지원 (테두리 색상 자동 조정)
+ * **노드 구조**: 48dp 슬롯 노드 하나에 `selectable`·testTag·contentDescription 이 전부
+ * 공존한다. 내부 36dp 시각 원은 별도 testTag([SwatchTagScheme.visualPrefix] + hex)를 갖는
+ * 비-selectable 자식 노드다 — 시각 지름 전용 앱 테스트 가드의 lookup 앵커이며,
+ * `colorButton-` 접두 필터·`Role.RadioButton` 계수 어느 쪽에도 걸리지 않는다.
+ *
+ * **시각 규칙**:
+ * - 비선택: 시각 원 + 1dp outline (합성 후 luminance ≥ 0.8 이면 `onSurfaceVariant`, 그 외
+ *   `outline`).
+ * - 선택: 시각 원을 감싸는 이중 링 — [표면색 간극 2dp] ← [primary 외곽 2.5dp] (외경
+ *   `visualDiameter + 9dp`, 기본 45dp ≤ 48dp 슬롯) + 중앙 체크 [ToolbarDimens.SwatchCheckIcon]
+ *   (20dp).
+ * - `alpha < 0xFF` 인 색은 시각 원 안에 6dp 타일 체커보드를 깐 뒤 색을 합성한다.
  *
  * @param color ARGB 색상 값 (Int 형식)
  * @param selected 선택 상태
  * @param onClick 클릭 콜백
- * @param modifier Modifier
+ * @param modifier 위치·정렬 보조용 — size 전달 금지 (슬롯 치수는 이 컴포넌트의 계약)
+ * @param visualDiameter 시각 원 지름
+ * @param tagScheme 슬롯·시각 원 testTag 접두 쌍 — 인라인 프리셋은 [SwatchTagScheme.INLINE],
+ *   팝업 그리드는 [SwatchTagScheme.POPUP] (동시 표시 시 hex 중복 태그 회피)
  */
 @Composable
-fun ColorButton(
+internal fun ColorButton(
     color: Int,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visualDiameter: Dp = ToolbarDimens.SwatchVisualDiameter,
+    tagScheme: SwatchTagScheme = SwatchTagScheme.INLINE,
 ) {
-    val composeColor = Color(color)
+    val colorTag = color.toColorHexTag()
 
     Box(
         modifier = modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(composeColor)
-            .border(
-                width = if (selected) 3.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outline,
-                shape = CircleShape
-            )
-            .clickable(onClick = onClick),
+            .size(ToolbarDimens.SwatchTouchSlot)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .testTag("${tagScheme.slotPrefix}$colorTag")
+            .semantics { contentDescription = ColorNames.describe(color) },
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
-            // 체크 아이콘 색상: 배경 밝기에 따라 자동 조정
-            // luminance > 0.5: 밝은 배경 → 검정 아이콘
-            // luminance ≤ 0.5: 어두운 배경 → 흰색 아이콘
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = "선택됨",
-                tint = if (composeColor.luminance() > 0.5f) Color.Black else Color.White,
-                modifier = Modifier.size(24.dp)
+            val gapRingDiameter = visualDiameter + SelectionGapRingWidth * 2
+            val outerRingDiameter = gapRingDiameter + SelectionPrimaryRingWidth * 2
+            Box(
+                Modifier
+                    .size(outerRingDiameter)
+                    .border(SelectionPrimaryRingWidth, MaterialTheme.colorScheme.primary, CircleShape)
+            )
+            Box(
+                Modifier
+                    .size(gapRingDiameter)
+                    .border(SelectionGapRingWidth, MaterialTheme.colorScheme.surface, CircleShape)
             )
         }
+        SwatchVisual(
+            color = color,
+            diameter = visualDiameter,
+            drawOutline = !selected,
+            tag = "${tagScheme.visualPrefix}$colorTag",
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = swatchCheckTint(color),
+                modifier = Modifier.size(ToolbarDimens.SwatchCheckIcon)
+            )
+        }
+    }
+}
+
+/**
+ * 스와치 시각 원 primitive — [ColorButton] 의 선택 슬롯, [ColorPaletteSelector] 트리거의
+ * 현재색 원, 팝업 커스텀 절의 미리보기 칩이 공유한다 (비-selectable).
+ *
+ * testTag 는 **호출자가 소유한다** — 이 primitive 는 자체 태그를 붙이지 않는다. 같은 색이
+ * 인라인·팝업·트리거·미리보기에 동시 노출될 수 있어, 색에서 파생한 단일 태그를 내부에서
+ * 하드코딩하면 중복 태그로 lookup 이 파손되기 때문이다 ([SwatchTagScheme] 참조).
+ *
+ * @param drawOutline 저대비 식별용 1dp outline 렌더 여부 — [ColorButton] 은 비선택 상태에서만
+ *   `true` (선택 상태는 이중 링이 식별을 대신한다), 트리거는 selected 개념이 없어 항상 `true`.
+ * @param tag 이 시각 원 노드의 testTag. `null` 이면 태그를 붙이지 않는다 (호출자가 [modifier]
+ *   로 자기 태그를 이미 얹은 경우 — 1노드 1태그 유지)
+ */
+@Composable
+internal fun SwatchVisual(
+    color: Int,
+    diameter: Dp,
+    drawOutline: Boolean,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
+) {
+    val composeColor = Color(color)
+    val hasAlpha = ((color ushr 24) and 0xFF) < 0xFF
+    val compositedOverWhite = composeColor.compositeOver(Color.White)
+    val outlineColor = if (drawOutline) {
+        if (compositedOverWhite.luminance() >= 0.8f) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.outline
+        }
+    } else {
+        Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .size(diameter)
+            .clip(CircleShape)
+            .then(if (hasAlpha) Modifier.drawBehind { drawCheckerboardTiles() } else Modifier)
+            .background(composeColor)
+            .border(width = 1.dp, color = outlineColor, shape = CircleShape)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+    )
+}
+
+/**
+ * White(밝은-배경 worst case, 테마 무관 결정론) 합성 기준 체크 아이콘 tint 판정 (P14-a).
+ *
+ * 반투명 색을 alpha 무시로 판정하면(= `Color(color).luminance()`) 실제 화면에서 밝게 보이는
+ * 색이 어둡다고 판정돼 흰 체크가 흰 배경에 얹힌다. 합성 후 판정이 그 alpha-blind 오판을 막는다.
+ * `internal` 가시성은 이 순수 판정의 회귀 가드(같은 모듈 test 소스셋)를 위한 것이다.
+ */
+internal fun swatchCheckTint(color: Int): Color =
+    if (Color(color).compositeOver(Color.White).luminance() > 0.5f) Color.Black else Color.White
+
+/** 6dp 타일 2색(White / 0xFFCCCCCC) 체커보드 — 반투명 스와치의 실배경 모사 (P14-c). */
+private fun DrawScope.drawCheckerboardTiles() {
+    val tile = CheckerboardTileSize.toPx()
+    val light = Color.White
+    val dark = Color(0xFFCCCCCC)
+    var row = 0
+    var y = 0f
+    while (y < size.height) {
+        var col = 0
+        var x = 0f
+        while (x < size.width) {
+            drawRect(
+                color = if ((row + col) % 2 == 0) light else dark,
+                topLeft = Offset(x, y),
+                size = Size(tile, tile)
+            )
+            x += tile
+            col++
+        }
+        y += tile
+        row++
     }
 }
 
 // ===== Previews =====
 
 /**
- * Preview 1: 검정 색상 버튼 (선택됨)
- *
- * 어두운 배경에 흰색 체크 아이콘
+ * Preview 1: 검정 색상 버튼 (선택됨) — 이중 링 + 체크
  */
 @Preview(showBackground = true)
 @Composable
@@ -99,9 +237,7 @@ fun ColorButtonBlackSelectedPreview() {
 }
 
 /**
- * Preview 2: 검정 색상 버튼 (선택 안 됨)
- *
- * 얇은 테두리만 표시
+ * Preview 2: 검정 색상 버튼 (선택 안 됨) — 1dp outline
  */
 @Preview(showBackground = true)
 @Composable
@@ -117,8 +253,6 @@ fun ColorButtonBlackUnselectedPreview() {
 
 /**
  * Preview 3: 빨강 색상 버튼 (선택됨)
- *
- * 중간 밝기 배경에 흰색 체크 아이콘
  */
 @Preview(showBackground = true)
 @Composable
@@ -133,9 +267,7 @@ fun ColorButtonRedSelectedPreview() {
 }
 
 /**
- * Preview 4: 노랑 형광펜 색상 (선택됨)
- *
- * 밝은 배경에 검정 체크 아이콘
+ * Preview 4: 노랑 형광펜 색상 (선택됨) — 반투명(alpha=0x80) 체커보드 확인
  */
 @Preview(showBackground = true)
 @Composable

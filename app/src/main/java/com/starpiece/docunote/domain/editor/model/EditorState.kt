@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  * 향후 추가 예정:
  * - Color (색상)
  *
- * - fontSize가 FontSize enum에서 Float 타입으로 변경됨
+ * - fontSize는 Float 포인트 값
  * - FontSizePresets를 통해 표준 크기 프리셋 제공
  * - half-points 변환은 FontSizePresets.toHalfPoints() 사용
  *

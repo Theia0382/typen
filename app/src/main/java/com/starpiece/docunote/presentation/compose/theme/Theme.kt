@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -70,10 +72,24 @@ fun DocunoteTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = DocunoteTypography,
+        typography = rememberDocunoteTypography(),
         shapes = DocunoteShapes,
         content = content
     )
+}
+
+/**
+ * assets/fonts 의 Noto Sans CJK KR 을 로드해 chrome SANS [FontFamily][androidx.compose.ui.text.font.FontFamily] 를
+ * 구성하고, [buildDocunoteTypography] 로 15 스타일에 주입한 [Typography] 를 반환합니다.
+ *
+ * `Font(path, assetManager)` 가 [AssetManager][android.content.res.AssetManager] 를 요구해 top-level
+ * 상수로 만들 수 없으므로, 현재 [LocalContext] 의 asset manager 로 패밀리를 조립하는 Composable 로 둡니다.
+ */
+@Composable
+private fun rememberDocunoteTypography(): Typography {
+    val assets = LocalContext.current.assets
+    val sans = remember(assets) { buildDocunoteSansFontFamily(assets) }
+    return remember(sans) { buildDocunoteTypography(sans) }
 }
 
 // ========================================

@@ -24,7 +24,9 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -52,6 +54,11 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
  * 따릅니다 — UDQ-4 = A 결정 정합.
  *
+ * 순수 no-op 대역은 이 파일 소관이 아닙니다 — 동거 파일
+ * [com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline] 이
+ * 전 test 소스셋 공용(`compose/screens` 계열 가드 포함)으로 소유합니다. 본 파일은
+ * spy(호출 카운트·결과 override)가 필요한 integration 시나리오 전용 fixture 만 담습니다.
+ *
  * # 정책
  *
  * - **`Mock*` prefix**: spy 카운트 + 사용자 정의 결과 override 를 명시.
@@ -73,20 +80,18 @@ object RenderingFixtures {
     // ============================================================
 
     /**
-     * 기본 [RenderMediaContext] (Screen / 320 dpi / dirtyRect null / clipBounds null).
+     * 기본 [RenderMediaContext] (Screen / 320 dpi / dirtyRect null).
      * 통합 테스트의 시각 결과 검증과 무관한 매체 파라미터의 단일 default.
      */
     fun makeMediaContext(
         target: RenderTarget = RenderTarget.Screen,
         dpi: Float = 320f,
         dirtyRect: RectEMU? = null,
-        clipBounds: RectEMU? = null,
         reservedColor: ColorSpaceHint = ColorSpaceHint.SRGB
     ): RenderMediaContext = RenderMediaContext(
         target = target,
         dpi = dpi,
         dirtyRect = dirtyRect,
-        clipBounds = clipBounds,
         reservedColor = reservedColor
     )
 
@@ -315,6 +320,11 @@ object RenderingFixtures {
 
     /**
      * Spy [TextRenderer] — `renderParagraph` 호출 카운트와 마지막 인자 보존.
+     *
+     * [renderedParagraphIds] 는 호출된 순서대로의 paragraph 정체성 기록이다 — 호출
+     * **개수**만으로는 "몇 번 그렸는가" 만 알 수 있고 "어느 paragraph 를 그렸는가" 는 알 수
+     * 없어, 잘못된 paragraph 를 그리면서 개수만 맞는 false-green 을 통과시킬 수 있다.
+     * 정체성까지 단정해야 하는 테스트는 이 목록을 사용한다.
      */
     open class MockTextRenderer : TextRenderer {
         var callCount: Int = 0
@@ -322,23 +332,27 @@ object RenderingFixtures {
         var lastParagraphTopPageLocal: PointEMU? = null
             private set
         val paragraphTopHistory: MutableList<PointEMU> = mutableListOf()
+        val renderedParagraphIds: MutableList<ParagraphId> = mutableListOf()
 
         override fun renderParagraph(
             canvas: Canvas,
             paragraph: Paragraph,
             lineLayout: ParagraphLineLayout,
+            visibleLines: IntRange,
             paragraphTopPageLocal: PointEMU,
             mediaContext: RenderMediaContext
         ) {
             callCount++
             lastParagraphTopPageLocal = paragraphTopPageLocal
             paragraphTopHistory.add(paragraphTopPageLocal)
+            renderedParagraphIds.add(paragraph.id)
         }
 
         fun reset() {
             callCount = 0
             lastParagraphTopPageLocal = null
             paragraphTopHistory.clear()
+            renderedParagraphIds.clear()
         }
     }
 
@@ -373,6 +387,9 @@ object RenderingFixtures {
             private set
         val callHistory: MutableList<ShapeElement> = mutableListOf()
 
+        /** invalidatePath 호출로 무효화된 id 기록 (멱등성 검증용). */
+        val invalidatedIds: MutableList<ElementId> = mutableListOf()
+
         override fun render(
             canvas: Canvas,
             element: ShapeElement,
@@ -396,9 +413,14 @@ object RenderingFixtures {
             // no-op for testing
         }
 
+        override fun invalidatePath(id: ElementId) {
+            invalidatedIds.add(id)
+        }
+
         fun reset() {
             callCount = 0
             callHistory.clear()
+            invalidatedIds.clear()
         }
     }
 
@@ -420,6 +442,14 @@ object RenderingFixtures {
         }
 
         override fun renderHandles(canvas: Canvas, element: ImageElement) {
+            // no-op for testing
+        }
+
+        override fun renderCropPreview(
+            canvas: Canvas,
+            element: ImageElement,
+            mediaContext: RenderMediaContext
+        ) {
             // no-op for testing
         }
 
@@ -462,7 +492,8 @@ object RenderingFixtures {
             val canvas: Canvas,
             val document: Document,
             val page: com.starpiece.docunote.domain.document.model.Page,
-            val mediaContext: RenderMediaContext
+            val mediaContext: RenderMediaContext,
+            val skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         )
         val callHistory: MutableList<Call> = mutableListOf()
 
@@ -470,10 +501,11 @@ object RenderingFixtures {
             canvas: Canvas,
             document: Document,
             page: com.starpiece.docunote.domain.document.model.Page,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         ) {
             callCount++
-            callHistory.add(Call(canvas, document, page, mediaContext))
+            callHistory.add(Call(canvas, document, page, mediaContext, skipElementIds))
         }
 
         fun reset() {
@@ -522,7 +554,8 @@ object RenderingFixtures {
             canvas: Canvas,
             document: Document,
             viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         ) {
             renderViewportCallCount++
         }
@@ -544,19 +577,29 @@ object RenderingFixtures {
     // ============================================================
 
     /**
-     * mockk relaxed [LayoutEngine] 빌드 — `computeContentArea` / `getLineLayout` 만 stub.
+     * mockk relaxed [LayoutEngine] 빌드 — `computeContentArea` / `getLineLayout` /
+     * `computePageTextSlice` 를 stub.
      *
      * # 책임
      *
      * 통합 테스트는 [DefaultPageRenderer] 가 [LayoutEngine.computeContentArea] /
-     * [LayoutEngine.getLineLayout] 만 호출함을 가정합니다. 다른 메서드 (calculateLayout /
-     * getPages 등) 는 통합 테스트 영역 외이므로 mockk relaxed 가 자동 stub 합니다.
+     * [LayoutEngine.getLineLayout] / [LayoutEngine.computePageTextSlice] 만 호출함을
+     * 가정합니다. 다른 메서드는 통합 테스트 영역 외이므로 mockk relaxed 가 자동 stub 합니다.
      *
      * # 단순화 정책
      *
      * - [computeContentArea] = 항상 [contentArea] 반환 ([A4_CONTENT_AREA] default).
      * - [getLineLayout] = `returnNullForLineLayout = true` 면 null, 아니면 [lineLayout] 반환
      *   ([simpleLineLayout] default).
+     * - [computePageTextSlice] = 대상 page 의 종류에 따라 **fit 절단 없이** 전체를 슬라이스로
+     *   싣는다 — PermanentPage 는 `flow.paragraphs` 전체, EphemeralPage 는 `flowRange` 의
+     *   paragraph-level 슬라이스(char-level 절단 없음, endCharInPara>0 이면 그 paragraph
+     *   포함) 전체를 entry 화한다. fit 이 어디서 걸치는지의 정직성은 이 fixture 의 관심사가
+     *   아니다(그건 `DefaultPageRendererAutoCreationParityTest` 소관) — 본 fixture 는
+     *   background/dirtyRect/overlay 등 slice 산출과 무관한 통합 흐름을 검증하는 통합
+     *   테스트의 입력을 제공하는 용도다. 각 entry 의 `visibleLines` 는 `lineLayout` 전체
+     *   구간, `topYInContent` 는 `lineLayout.totalHeight` 단순 누적(스페이싱 0 가정).
+     * - orphan EphemeralPage(부모 미발견) 는 `null` 반환.
      *
      * # 사용 예
      *
@@ -580,7 +623,68 @@ object RenderingFixtures {
         io.mockk.every { engine.computeContentArea(any()) } returns contentArea
         io.mockk.every { engine.getLineLayout(any(), any<ParagraphId>(), any()) } returns
             if (returnNullForLineLayout) null else lineLayout
+        io.mockk.every { engine.computePageTextSlice(any(), any()) } answers {
+            val document = firstArg<Document>()
+            val pageIdRaw = secondArg<String>()
+            val page = document.pages.firstOrNull { it.id.raw == pageIdRaw }
+            when (page) {
+                is PermanentPage -> fullSlice(page.id, page.id, page.flow.paragraphs, lineLayout)
+                is EphemeralPage -> {
+                    val parent = document.pages.filterIsInstance<PermanentPage>()
+                        .firstOrNull { page.id in it.ephemeralPageIds }
+                    if (parent == null) {
+                        null
+                    } else {
+                        val fr = page.flowRange
+                        val endIdx = (if (fr.endCharInPara > 0) fr.endParaIndex + 1 else fr.endParaIndex)
+                            .coerceAtMost(parent.flow.paragraphs.size)
+                        val startIdx = fr.startParaIndex.coerceIn(0, endIdx)
+                        fullSlice(
+                            pageId = page.id,
+                            ownerId = parent.id,
+                            paragraphs = parent.flow.paragraphs.subList(startIdx, endIdx),
+                            lineLayout = lineLayout,
+                            baseIndex = startIdx
+                        )
+                    }
+                }
+                else -> null
+            }
+        }
         return engine
+    }
+
+    /**
+     * [paragraphs] 전체를 [lineLayout] 전 구간(`visibleLines = 0..lastIndex`)으로 절단 없이
+     * 싣는 [PageTextSlice] — [buildMockLayoutEngine] 전용 단순 fixture 조립 (spaceBefore/
+     * spaceAfter 는 0 가정, `lineLayout.totalHeight` 단순 누적).
+     *
+     * [ParagraphSliceEntry.paraIndex] 의 계약은 "owner `PermanentPage.flow.paragraphs` 안
+     * 0-based **절대** index" 다 (`PageTextSlice` KDoc). `EphemeralPage` 호출부는 owner 의
+     * `flow.paragraphs` 를 `subList(startIdx, endIdx)` 로 잘라 [paragraphs] 로 넘기므로,
+     * [baseIndex] (= `startIdx`) 를 더해야 절대 index 가 복원된다. `PermanentPage` 호출부는
+     * [paragraphs] 가 이미 owner 자신의 전체 목록이므로 [baseIndex] 기본값 0 을 그대로 쓴다.
+     */
+    private fun fullSlice(
+        pageId: PageId,
+        ownerId: PageId,
+        paragraphs: List<Paragraph>,
+        lineLayout: ParagraphLineLayout,
+        baseIndex: Int = 0
+    ): PageTextSlice {
+        var y = 0L
+        val entries = paragraphs.mapIndexed { index, paragraph ->
+            val entry = ParagraphSliceEntry(
+                paraIndex = baseIndex + index,
+                paragraphId = paragraph.id,
+                visibleLines = 0..lineLayout.lines.lastIndex,
+                topYInContent = y,
+                partialHeight = lineLayout.totalHeight
+            )
+            y += lineLayout.totalHeight
+            entry
+        }
+        return PageTextSlice(pageId = pageId, ownerPermanentPageId = ownerId, entries = entries)
     }
 
     /**

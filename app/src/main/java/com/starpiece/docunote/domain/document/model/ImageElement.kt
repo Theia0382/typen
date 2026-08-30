@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.serialization.SerialName
@@ -9,22 +10,22 @@ import kotlinx.serialization.Serializable
 /**
  * 이미지 element ([PageElement] 의 sealed 자식 3/3).
  *
- * Page-First Domain Model 재작성: 기존 legacy `ImageElement: ParagraphElement` 에서
- * `ImageElement: PageElement` 로 sealed 분기를 변경합니다.
+ * Page-First Domain Model 의 `ImageElement: PageElement` sealed 자식입니다.
  *
- * **변경 요약 **:
- * - 부모 sealed: `ParagraphElement` → [PageElement]
- * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (단방향 트리)
- * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
- * - `id` 타입: `String` → [ElementId] ([ElementId])
- * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (선택/핸들 책임은 Application/Presentation 으로 이전)
- * - `imageData: String` (Base64 inline) **폐기** → [referenceKey] 단일화
- *   (.dnote v2.1 §6.6.4 — 이미지 바이너리는 `.dnote` media/ 파트로 분리)
- * - `originalWidth` / `originalHeight` 필드 폐기 (실 이미지 크기는 [referenceKey] 가
- *   참조하는 media 파트에서 디코딩 단계에서 결정. 모델은 [bounds] 만 보유 — Page 좌표계 의 시각 크기)
+ * **구조**:
+ * - 부모 sealed: [PageElement]
+ * - 단방향 트리 (양방향 부모 참조 없음)
+ * - `bounds` 는 `val` (immutable, [PageElement] 공통)
+ * - `id` 타입: [ElementId]
+ * - 선택/핸들 책임은 Application/Presentation 으로 분리 (모델은 데이터만 보유)
+ * - 이미지 바이너리는 [referenceKey] 로 단일화
+ *   (.dnote v2.7 §6.6.4 — `.dnote` media/ 파트로 분리)
+ * - 실 이미지 크기는 [referenceKey] 가 참조하는 media 파트에서 디코딩 단계에 결정한다.
+ *   모델은 [bounds] 만 보유 — Page 좌표계의 시각 크기.
  *
- * **inline 필드 보존**: [mimeType] / [transform] 필드는 legacy 의미를 그대로 유지합니다.
- * 회전 / crop 등 부가 속성은 향후 spec 확장 영역.
+ * **inline 필드**: [mimeType] / [transform] / [style] 필드를 보유한다.
+ * crop 은 [ImageStyle.crop] 으로 소스 이미지 crop 영역(정규화 분율)을 표현한다
+ * (렌더 clip 과 crop 편집에 반영, null = crop 없음).
  *
  * 직렬화: `@SerialName("image")` 으로 [PageElement] sealed polymorphism discriminator 부여.
  *
@@ -32,7 +33,7 @@ import kotlinx.serialization.Serializable
  * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
  *   init 블록에서 검증, 위반 시 [DomainInvariantViolation] throw.
  *
- * **referenceKey 형식**: `.dnote` v2.1 §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
+ * **referenceKey 형식**: `.dnote` v2.7 §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
  * 형식 검증은 본 element 책임이 아니며, [com.starpiece.docunote.domain.document.validation.DocumentValidator]
  * 또는 .dnote reader 가 별도로 수행합니다.
  *
@@ -43,11 +44,14 @@ import kotlinx.serialization.Serializable
  *                        실제 이미지 바이너리는 `.dnote` media 파트에 저장됨.
  * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)
  * @property transform 변환 정보 (이동, 회전, 스케일)
+ * @property style 이미지 시각 스타일 (테두리 + crop 영역). 기본값: [ImageStyle.DEFAULT]
+ *                 (테두리 없음, crop 없음) — style 키가 없는 구버전 .dnote 디코드 시에도 적용.
  *
  * @see PageElement
  * @see ElementTransform
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.9.3 / §5.8</a>
- * @see <a href="/Docs/Specs/dnote/dnote-format-spec-v2.1">.dnote format spec v2.1 §6.6.4</a>
+ * @see ImageStyle
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8">Domain Model spec v0.8 §3.9.3 / §5.8</a>
+ * @see <a href="/Docs/Specs/dnote/dnote-format-spec-v2.7">.dnote format spec v2.7 §6.6.4</a>
  */
 @Serializable
 @SerialName("image")
@@ -57,7 +61,8 @@ class ImageElement(
     override val zOrder: Int,
     val referenceKey: String,
     val mimeType: String,
-    val transform: ElementTransform = ElementTransform.IDENTITY
+    val transform: ElementTransform = ElementTransform.IDENTITY,
+    val style: ImageStyle = ImageStyle.DEFAULT
 ) : PageElement {
 
     init {
@@ -77,19 +82,22 @@ class ImageElement(
      * **평행 이동 대상 좌표**:
      * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
      *
-     * **referenceKey / mimeType / transform 보존 근거**:
+     * **referenceKey / mimeType / transform / style 보존 근거**:
      * - [referenceKey] / [mimeType] 은 좌표 무관 (`.dnote` media/ 파트 entry key + MIME).
      * - [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform]) 은 base
      *   bounds 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
      *   offsetY 는 base 좌표 위 추가 이동량이므로 bounds 가 Y 평행 이동된 상태에서도 그
      *   대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
+     * - [style] ([ImageStyle]) 은 좌표 무관 시각 속성 (테두리 + crop 영역).
      *
-     * **inline 필드 보존**: [id] / [zOrder] / [referenceKey] / [mimeType] / [transform] 모두 보존.
+     * **inline 필드 보존**: [id] / [zOrder] / [referenceKey] / [mimeType] / [transform] /
+     * [style] 모두 보존.
      *
      * [bounds] (RectEMU, Long) 산술은 Long 자연 처리.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / image 속성 보존).
+     * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / referenceKey / mimeType /
+     *         transform / style 보존).
      */
     override fun translatedY(deltaY: Long): ImageElement {
         // bounds 산술 Long 자연 처리.
@@ -103,7 +111,8 @@ class ImageElement(
             zOrder = zOrder,
             referenceKey = referenceKey,
             mimeType = mimeType,
-            transform = transform
+            transform = transform,
+            style = style
         )
     }
 }

@@ -8,26 +8,16 @@ import kotlinx.serialization.Serializable
  *
  * [TextFlow] 안의 paragraph 단위로, 동일 흐름을 공유하는 모든 [EphemeralPage] 들이 본
  * paragraph 시퀀스의 슬라이스를 노출합니다. 현재는 `runs: List<Run>` 만 직접 보유하며,
- * `ParagraphElement` sealed 분기는 사용하지 않습니다 (D5 결정).
+ * `ParagraphElement` sealed 분기는 사용하지 않습니다.
  *
- * # 변경 요약
+ * # 구조 요약
  *
- * | 항목 | legacy | |
- * |------|----|----|
- * | 자식 컬렉션 | `_elements: MutableList<ParagraphElement>` (Run + DrawingElement + ShapeElement + ImageElement 다형) | `runs: List<Run>` immutable, Run 만 |
- * | id 타입 | `String` | [ParagraphId] (typed value class) |
- * | format mutability | `var format: ParagraphFormat` | `val format: ParagraphFormat` (immutable) |
- * | 양방향 참조 | `parentSection: Section?` | **폐기** (instance identity 기반 owner 는 후속 Validator) |
- * | mutator API | `addElement / removeElement / removeElementAt / replaceElement` | **폐기** (immutable 패턴, copy-on-write) |
- * | helper API | `getRunAt / getElementAt / getText / isEmpty / validate / mapToRun / mapFromRun` | **폐기** (호출처 144-F 흡수, top-level helper 영역) |
- * | sealed 분기 | `Run : ParagraphElement` 다형 | sealed 분기 없음 (D5) — Run 직접 사용 |
- * | mutable list | `MutableList<ParagraphElement>` | `List<Run>` immutable |
- *
- * # 결정 매트릭스 반영
- *
- * - **D5** (sealed 분기 없음): Paragraph 는 [Run] 만 직접 보유합니다. ShapeElement /
- *   ImageElement / StrokeElement 는 현재 [PageElement] 영역으로 격상되었습니다.
+ * - 자식 컬렉션은 `runs: List<Run>` (immutable, Run 만 보유).
+ * - id 는 [ParagraphId] (typed value class) 입니다.
  * - `format` / `runs` 모두 `val` 로 immutable 입니다.
+ * - sealed 분기 없이 [Run] 을 직접 사용합니다. ShapeElement / ImageElement /
+ *   StrokeElement 는 [PageElement] 영역에 정의됩니다.
+ * - Run-level helper 는 top-level 확장 함수 (`getRunAt` 등) 로 제공됩니다.
  * - Paragraph 는 invariant 가 강한 entity 로 `class` 로
  *   정의됩니다. `data class` 의 `copy()` init 우회 위험을 회피합니다.
  *
@@ -47,8 +37,8 @@ import kotlinx.serialization.Serializable
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. 직렬화는 [kotlinx.serialization] 으로 수행됩니다.
- * legacy `@Transient parentSection` 양방향 참조가 폐기되었으므로, 직렬화 후
- * `restoreParentReferences` 등 reflection 복원 코드가 더 이상 필요하지 않습니다.
+ * 양방향 참조 (`@Transient parentSection`) 를 보유하지 않으므로, 직렬화 후
+ * `restoreParentReferences` 등 reflection 복원 코드가 필요하지 않습니다.
  *
  * @property id 단락 식별자 ([ParagraphId], TextFlow 안 유일 — I-TF3, Document 안 유일 — I-D7)
  * @property format 단락 서식 ([ParagraphFormat])

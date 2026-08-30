@@ -12,13 +12,13 @@ import kotlinx.serialization.Serializable
  * paragraph 시퀀스를 공유합니다. EphemeralPage 는 본 텍스트 흐름의 [paragraphs] 안에서
  * [FlowRange] 가 가리키는 viewport 만 노출합니다.
  *
- * # 결정 매트릭스 반영
+ * # 구조 요약
  *
  * - TextFlow 는 invariant 가
  *   강한 entity 영역으로 `class` 로 정의됩니다 (spec v0.2 §3.5 일치). `data class` 의
  *   `copy()` 가 init 검증을 우회할 위험을 회피합니다.
- * - **D5** (sealed 분기 없음): TextFlow 의 paragraph 트리는 sealed `ParagraphElement` 분기
- *   대신 [Paragraph.runs] 직접 보유 패턴을 사용합니다 (Run 만 분기 없이 직접 사용).
+ * - TextFlow 의 paragraph 트리는 sealed `ParagraphElement` 분기 대신 [Paragraph.runs]
+ *   직접 보유 패턴을 사용합니다 (Run 만 분기 없이 직접 사용).
  *
  * # invariant
  *
@@ -34,7 +34,7 @@ import kotlinx.serialization.Serializable
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. 직렬화는 [kotlinx.serialization] 으로 수행되며,
- * `paragraphs` 가 그대로 직렬화됩니다 (sealed 분기 없음 — D5 결과).
+ * `paragraphs` 가 그대로 직렬화됩니다 (sealed 분기 없음).
  *
  * @property paragraphs TextFlow 의 paragraph 시퀀스 (자식 EphemeralPage 들이 공유). 빈 리스트 허용.
  *
