@@ -24,6 +24,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
+import com.starpiece.docunote.presentation.util.importFailureMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,8 +72,9 @@ import org.koin.core.context.GlobalContext
  *    호출 (Dispatchers.IO 처리). SAF 메타데이터 displayName 추출 후 인자 전달.
  * 4. 성공: [navController] 가 startDestination(library) 위에 editor/{itemId} push →
  *    백 스택 = [library, editor]. 사용자 "뒤로" → library 표시.
- * 5. 실패: Toast "Import 실패: 손상된 .dnote 파일" (LibraryScreen.importLauncher 와 동일
- *    메시지) + library 잔존 (startDestination 자동 — 별도 navigate 없음).
+ * 5. 실패: Toast — [importFailureMessage] 가 예외 타입별로 생성한 문면 (LibraryScreen
+ *    의 importLauncher 와 동일 매퍼 사용) + library 잔존 (startDestination 자동 — 별도
+ *    navigate 없음).
  * 6. finally: [onViewIntentConsumed] 호출 → MainActivity 가 `pendingViewIntent.value = null`
  *    로 reset → 다음 LaunchedEffect 트리거에서 `viewIntent == null` 분기로 즉시 return.
  *
@@ -134,13 +136,15 @@ fun AppNavHost(
             // stack=[library] 위에 editor/{itemId} push → [library, editor].
             // 사용자 "뒤로" → popBackStack → library 표시 (자연 동작, TaskStackBuilder 불필요).
             navController.navigate(AppRoutes.editor(item.id))
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
         } catch (t: Throwable) {
             // Library 잔존 (startDestination 자동, 별도 navigate 없음).
-            // LibraryScreen.importLauncher 와 동일 메시지 (DRY).
+            // LibraryScreen.importLauncher 와 동일 매퍼 사용 (DRY).
             Log.w(TAG, "ACTION_VIEW import failed", t)
             Toast.makeText(
                 context,
-                "Import 실패: 손상된 .dnote 파일",
+                importFailureMessage(t),
                 Toast.LENGTH_SHORT,
             ).show()
         } finally {

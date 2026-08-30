@@ -31,8 +31,8 @@ import androidx.compose.ui.Modifier
  * .importFromStream] 호출은 호출자([com.starpiece.docunote.presentation.compose.screens
  * .library.LibraryScreen]) 의 책임.
  *
- * @param onImport AppBar 의 Import 액션 클릭 콜백 — 호출자가 SAF
- *   [androidx.activity.result.contract.ActivityResultContracts.OpenDocument] launcher 트리거
+ * @param onImport AppBar 의 Import 액션 클릭 콜백 — 호출자가 SAF [OpenableOpenDocument]
+ *   launcher 트리거
  * @param modifier Compose Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)

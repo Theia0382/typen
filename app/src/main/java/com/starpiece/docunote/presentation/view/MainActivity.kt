@@ -151,8 +151,9 @@ class MainActivity : ComponentActivity() {
     /**
      * ACTION_VIEW + data != null 만 통과시키는 필터 (KISS).
      *
-     * vendor MIME 검증, 파일 헤더 검증 등은 importFromStream 단계에서 처리되므로 여기서는
-     * 최소 조건만 검사한다. LAUNCHER intent 등은 null 반환으로 무시된다.
+     * 형식 검증(magic bytes → manifest → 본문 역직렬화 3단 게이트)은 importFromStream
+     * 단계에서 처리되므로 여기서는 최소 조건만 검사한다. LAUNCHER intent 등은 null 반환으로
+     * 무시된다.
      */
     private fun extractViewIntent(intent: Intent?): Intent? {
         if (intent == null) return null

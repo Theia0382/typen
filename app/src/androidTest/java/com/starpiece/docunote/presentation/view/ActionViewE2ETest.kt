@@ -21,23 +21,23 @@ import org.koin.core.context.GlobalContext
 import java.io.File
 
 /**
- * ACTION_VIEW + importFromUri + navigate 통합 검증 (E2E).
+ * ACTION_VIEW + importFromStream + navigate 통합 검증 (E2E).
  *
  * AppNavHost LaunchedEffect 가 MainActivity 의 `pendingViewIntent` 를 collect 하여
- * `LibraryRepository.importFromUri` 를 호출하고, 성공 시 editor 로 navigate 하는 흐름을
+ * `LibraryRepository.importFromStream` 를 호출하고, 성공 시 editor 로 navigate 하는 흐름을
  * end-to-end 로 검증한다. ActivityScenario.launch(MainActivity::class.java, intent) 로
  * cold start 시뮬레이션.
  *
  * # 케이스 매핑 (Planning §7.1.2)
  *
- * - AV-4: 정상 .dnote ACTION_VIEW → MainActivity 진입 + importFromUri 성공 → Library 항목 +1
+ * - AV-4: 정상 .dnote ACTION_VIEW → MainActivity 진입 + importFromStream 성공 → Library 항목 +1
  * - AV-5: 손상 .dnote ACTION_VIEW → Toast 표시 + Library 잔존 (count 변화 0)
  * - AV-6: AV-4 후 뒤로가기 → Activity 가 즉시 finish 되지 않음 (D8 백스택 — library 잔존)
  *
  * # 테스트 전략 (Planning §7.1.2)
  *
  * 본 테스트는 실제 Koin DI 의 [LibraryRepository] 인스턴스를 사용한다 (mock/spy 없음 — 인프라
- * 단순화). `Repository.importFromUri` 호출 여부는 Library item count 의 변화로 SSoT 검증한다.
+ * 단순화). `Repository.importFromStream` 호출 여부는 Library item count 의 변화로 SSoT 검증한다.
  * NavController.currentDestination 은 ActivityScenario 외부에서 직접 접근이 어려우므로,
  * "import 가 실제로 발생했는가?" 를 SSoT 로 채택. D2/D8 백스택 정책의 정밀 인스펙션은
  * [ActionViewLifecycleTest] 에서 `onActivity { ... }` 로 보강.
@@ -77,11 +77,11 @@ class ActionViewE2ETest {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // AV-4: 정상 .dnote → importFromUri 성공 → Library count +1 (import 결과)
+    // AV-4: 정상 .dnote → importFromStream 성공 → Library count +1 (import 결과)
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-4: 정상 .dnote ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromUri 성공.
+     * AV-4: 정상 .dnote ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromStream 성공.
      *
      * 검증 방식: Library item count delta. fixture 생성 시점부터 count 를 측정하고, ACTION_VIEW
      * 처리가 완료된 후 count 가 +1 (import 결과) 증가했는지 확인.
@@ -112,7 +112,7 @@ class ActionViewE2ETest {
         ActivityScenario.launch<MainActivity>(viewIntent).use {
             val achieved = waitForItemCount(expectedAfterImport, timeoutMs = 5_000L)
             assertTrue(
-                "AV-4: importFromUri 호출 후 Library count 가 $expectedAfterImport 가 되어야 함 " +
+                "AV-4: importFromStream 호출 후 Library count 가 $expectedAfterImport 가 되어야 함 " +
                     "(현재 ${currentItemCount()}, baseline=$baselineCount)",
                 achieved,
             )
@@ -124,15 +124,15 @@ class ActionViewE2ETest {
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-5: 손상된 .dnote (random bytes — ZIP 헤더 없음) ACTION_VIEW → importFromUri 가
-     * IllegalArgumentException 또는 IOException 을 throw → AppNavHost catch 블록에서 Toast 표시 +
-     * Library 잔존.
+     * AV-5: 손상된 .dnote (random bytes — ZIP 헤더 없음) ACTION_VIEW → importFromStream 이
+     * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException] 을 throw →
+     * AppNavHost catch 블록에서 Toast 표시 + Library 잔존.
      *
      * 검증 방식: 실패 시 LibraryItem 추가되지 않으므로 Library count 변화 0.
      */
     @Test
     fun av5_corruptDnoteActionView_doesNotIncreaseLibraryCount() = runBlocking {
-        // 1. 손상된 .dnote fixture (ZIP 헤더 없음 → manifest 부분 파싱 실패)
+        // 1. 손상된 .dnote fixture (ZIP 헤더 없음 → magic 게이트에서 NOT_A_ZIP 거부)
         val corruptFile = createTempFixture("av5-corrupt.dnote").also {
             it.writeBytes(byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()))
         }
@@ -166,7 +166,7 @@ class ActionViewE2ETest {
      * AppNavHost.LaunchedEffect 가 `navController.navigate(editor/{itemId})` 를 호출한 결과,
      * 백스택 = [library, editor] 가 된다. 뒤로가기 → popBackStack → library 표시.
      *
-     * 검증 방식: cold start 후 importFromUri 완료를 대기 → device.pressBack 후 ActivityScenario
+     * 검증 방식: cold start 후 importFromStream 완료를 대기 → device.pressBack 후 ActivityScenario
      * state 가 즉시 DESTROYED 로 가지 않는지 확인. Library 가 root 잔존 → Activity 는 RESUMED 유지.
      *
      * 주의: 본 테스트는 D8 의 "library 표시" 자체를 시각적으로 검증하지 않는다. NavController state

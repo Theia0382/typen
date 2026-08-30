@@ -76,7 +76,7 @@ import java.io.File
  * 본 Stage 에서 직접 수행 어려움. NEWDOC 흐름의 빈 Document 자연
  * 라이프사이클 + Repository state 영속성만 검증하며, 정량적
  * AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking flush 검증은
- * Manual S-LIB-AUTOSAVE-2 분담.
+ * 실 디바이스 수동 확인이 필요하다.
  *
  * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest baseline
  * @see com.starpiece.docunote.presentation.view.ActionViewE2ETest ActivityScenario 패턴
@@ -221,7 +221,7 @@ class LibraryNewDocumentE2ETest {
      *
      * # OQ-1 자동화 한계 우회
      *
-     * Editor 진입 후 mutation / popBackStack 자동화는 본 Stage 비범위 (S-LIB-AUTOSAVE-2 Manual 분담).
+     * Editor 진입 후 mutation / popBackStack 자동화는 실 디바이스 수동 확인으로 분담한다.
      */
     @Test
     fun newDoc1B_repositoryCreateDocument_persistsValidLibraryItem(): Unit = runBlocking {

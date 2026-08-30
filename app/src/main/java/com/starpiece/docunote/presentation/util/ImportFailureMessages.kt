@@ -1,0 +1,78 @@
+package com.starpiece.docunote.presentation.util
+
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
+import com.starpiece.docunote.domain.exception.DeserializationException
+import com.starpiece.docunote.domain.exception.DocumentException
+import com.starpiece.docunote.domain.exception.FileNotFoundException as DomainFileNotFoundException
+import com.starpiece.docunote.domain.exception.IOException as DomainIOException
+import com.starpiece.docunote.domain.exception.InsufficientStorageException
+import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
+import com.starpiece.docunote.domain.exception.InvalidDocumentException
+import com.starpiece.docunote.domain.exception.SerializationException
+import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
+
+private const val FORMAT_REJECTED_MESSAGE =
+    "Import 실패: 이 형식은 가져올 수 없습니다 (.dnote 파일이 아님)"
+private const val NON_FORMAT_FAILURE_MESSAGE =
+    "Import 실패: 파일을 열 수 없습니다. 기기에 내려받은 후 다시 시도해 주세요"
+private const val CORRUPTED_OR_INCOMPATIBLE_MESSAGE =
+    "Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다"
+
+/**
+ * SAF Import 실패 원인([Throwable])을 사용자 안내 Toast 문면으로 변환한다.
+ *
+ * # 분류 3종
+ *
+ * - **형식 거부** ([InvalidDnoteFormatException]) — magic bytes 검증 실패 (Reason 4종을
+ *   단일 문면으로 축약).
+ * - **비형식 실패** ([DomainFileNotFoundException] / [DomainIOException] /
+ *   [InsufficientStorageException], 그리고 [DocumentException] 계열 밖의 모든 예외 — 진입점의
+ *   `java.io.IOException`, `SecurityException` 등) — 파일 형식엔 문제가 없으나 스트림을 열거나
+ *   읽을 수 없는 실패. "손상됐다"는 오도 안내를 피하기 위해 별도 문면을 갖는다.
+ * - **손상/비호환** ([CorruptedContainerException] / [DeserializationException] /
+ *   [InvalidDocumentException] / [UnsupportedFormatVersionException] /
+ *   [SerializationException]) — 컨테이너 무결성·역직렬화·버전 호환성 실패.
+ *
+ * [DocumentException] 하위 타입에 대한 판정은 `when` 을 [DocumentException] 자체에 대해
+ * exhaustive 하게 작성하여, 향후 하위 타입이 추가되면 컴파일 에러로 분류 누락을 드러낸다.
+ *
+ * # FQN 규율
+ *
+ * `domain.exception` 패키지는 [DomainFileNotFoundException]·[DomainIOException] 이라는 이름을
+ * `java.io` 의 동명 타입과 동일하게 사용한다. 이 함수는 도메인 타입만 `import ... as` 별칭
+ * ([DomainFileNotFoundException]·[DomainIOException])으로 참조하고, `java.io` 의 동명 타입은
+ * [DocumentException] 계열 밖이므로 `else` 분기가 흡수한다 — 두 계열을 혼동할 여지가 없다.
+ *
+ * @param cause Import 시도 중 발생한 예외
+ * @return Toast 로 표시할 전체 문자열 ("Import 실패: " 접두 포함)
+ */
+internal fun importFailureMessage(cause: Throwable): String {
+    return when (cause) {
+        is InvalidDnoteFormatException -> FORMAT_REJECTED_MESSAGE
+        is DocumentException -> documentExceptionMessage(cause)
+        else -> NON_FORMAT_FAILURE_MESSAGE
+    }
+}
+
+/**
+ * [DocumentException] 하위 8종([InvalidDnoteFormatException] 제외 — 호출측이 선분기)을
+ * 비형식 실패 / 손상·비호환 실패 2종으로 사상한다.
+ *
+ * [InvalidDnoteFormatException] 분기는 도달하지 않지만 sealed 하위 전건을 열거해야 하는
+ * exhaustive `when` 요건상 남긴다 (컴파일 시점 누락 방지가 본 함수의 존재 이유).
+ */
+private fun documentExceptionMessage(cause: DocumentException): String = when (cause) {
+    is DomainFileNotFoundException,
+    is DomainIOException,
+    is InsufficientStorageException,
+    -> NON_FORMAT_FAILURE_MESSAGE
+
+    is CorruptedContainerException,
+    is DeserializationException,
+    is InvalidDocumentException,
+    is UnsupportedFormatVersionException,
+    is SerializationException,
+    -> CORRUPTED_OR_INCOMPATIBLE_MESSAGE
+
+    is InvalidDnoteFormatException -> FORMAT_REJECTED_MESSAGE
+}

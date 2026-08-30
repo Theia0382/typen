@@ -127,11 +127,16 @@ interface LibraryRepository {
      * # 동작
      *
      * 1. [input] 을 cacheDir 의 tmp 파일로 byte stream 복사
-     * 2. tmp 의 .dnote 무결성 검증 (manifest 부분 파싱)
-     * 3. 새 UUID 발급 (항상 새 ID, 기존 manifest id 무시)
-     * 4. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
-     * 5. fileSize 측정 + 인덱스 추가
-     * 6. 백그라운드 썸네일 생성 트리거
+     * 2. magic bytes 게이트 — tmp 파일이 `.dnote` 컨테이너 형식인지 검증
+     * 3. manifest 게이트 — manifest.json 부분 파싱 + 무결성 검증
+     * 4. 본문 선검증 — tmp 경로의 document.json 을 역직렬화해 baseDir 복사 이전에 손상 여부를 확정
+     * 5. 새 UUID 발급 (항상 새 ID, 기존 manifest id 무시)
+     * 6. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
+     * 7. fileSize 측정 + 인덱스 추가
+     * 8. 백그라운드 썸네일 생성 트리거
+     *
+     * 2~4 단계(거부 게이트)는 모두 6 단계(atomic 복사) 이전에 위치한다 — 거부 시 내부
+     * baseDir 에 파일이 생성되지 않는다.
      *
      * # displayName 우선순위
      *
@@ -150,13 +155,32 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * - 손상된 .dnote / manifest 부재 → [IllegalArgumentException]
-     * - I/O 실패 → [com.starpiece.docunote.domain.exception.IOException] 또는 그 하위 타입
+     * - .dnote 형식이 아님 (magic bytes 검증 실패) →
+     *   [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
+     * - manifest.json 누락 / 파싱 실패 →
+     *   [com.starpiece.docunote.domain.exception.CorruptedContainerException]
+     * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
+     *   [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
+     *   ([com.starpiece.docunote.domain.exception.DeserializationException] /
+     *   [com.starpiece.docunote.domain.exception.InvalidDocumentException] /
+     *   [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException] 등)
+     * - I/O 실패 → `java.io.IOException` 또는 [com.starpiece.docunote.domain.exception.IOException]
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
-     * @throws IllegalArgumentException 손상된 .dnote / manifest 부재
+     * @throws com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
+     *   .dnote 형식이 아님 (magic bytes 검증 실패)
+     * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException
+     *   manifest.json 누락 또는 손상
+     * @throws com.starpiece.docunote.domain.exception.DeserializationException
+     *   document.json 역직렬화 실패
+     * @throws com.starpiece.docunote.domain.exception.InvalidDocumentException
+     *   document.json 검증 실패 (구조 불변식 위반)
+     * @throws com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
+     *   document.json 의 schemaVersion 이 호환 범위를 벗어남
+     * @throws java.io.IOException I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.IOException I/O 실패
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 

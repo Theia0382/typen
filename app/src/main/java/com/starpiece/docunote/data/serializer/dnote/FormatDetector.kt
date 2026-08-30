@@ -107,6 +107,10 @@ object FormatDetector {
  * - [ZipInputStream] 사용 시 [NoCloseInputStream] 으로 underlying 보호
  * - [ZipInputStream] 자체는 try-finally로 명시적 close
  *
+ * import 게이트는 본 메서드로 mimetype 을 검증하고, `deserialize` 는
+ * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.readAllEntries] 로 별도
+ * 검증한다 — 두 산식은 ZIP 로컬 헤더 값 일치 검사 유무에서 다르다 (본 메서드만 수행).
+ *
  * @param input 검사할 [InputStream]. mark 미지원 시 자동 [BufferedInputStream] 래핑.
  * @return [DocumentFormat.DNOTE] (정상)
  * @throws InvalidDnoteFormatException 검증 실패 시 (Reason 포함)

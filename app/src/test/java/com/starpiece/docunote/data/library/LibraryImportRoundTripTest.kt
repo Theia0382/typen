@@ -54,11 +54,11 @@ import java.io.File
  * cacheDir 의 임시 파일에 .dnote 바이트를 작성한 뒤 `file.inputStream()` use 블록으로 InputStream
  * 을 노출하여 Stream API 자연 처리 경로를 활용한다 (LocalLibraryRepositoryTest.T26~T28 패턴 인용).
  *
- * # (D1) 변경
+ * # InputStream 기반 API
  *
- * Domain Layer 순수성 회복으로 [LocalLibraryRepository.importFromUri] 가
- * [LocalLibraryRepository.importFromStream] 으로 대체되었다 — Android Uri 의존 제거.
- * `Uri.fromFile()` 패턴은 더 이상 필요 없으며, file 의 inputStream() 을 use 블록으로 직접 활용한다.
+ * Domain Layer 는 Android `Uri` 에 의존하지 않는다 — [LocalLibraryRepository.importFromStream]
+ * 은 [java.io.InputStream] 만 수신하므로 `Uri.fromFile()` 패턴은 필요 없으며, file 의
+ * inputStream() 을 use 블록으로 직접 활용한다.
  *
  * # Tier
  *
@@ -231,8 +231,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  * **LIB-INT-IMPORT-1-A**: valid .dnote 를 import 하면 새 UUID / 보존된 displayName /
  * 내부 baseDir 의 sourceUri / 측정된 fileSize 를 가진 LibraryItem 이 생성된다.
  *
- * : importFromUri → importFromStream 시그니처 변경.
- * 호출자가 file.inputStream() use 블록으로 InputStream 보유.
+ * 호출자가 file.inputStream() use 블록으로 확보한 InputStream 을 importFromStream 에 전달한다.
  */
  @Test
  fun `LIB-INT-IMPORT-1-A basic import roundtrip preserves displayName and creates fresh item`() = runTest {
@@ -416,8 +415,9 @@ class LibraryImportRoundTripTest : BaseTest() {
  // ════════════════════════════════════════════════════════════════
 
  /**
- * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 [IllegalArgumentException] 또는
- * I/O 계열 예외가 전파되며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
+ * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 magic 게이트가
+ * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException] 또는 I/O 계열
+ * 예외를 던지며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
  * + LocalLibraryRepositoryTest.T28 패턴 인용)
  */
  @Test
@@ -449,7 +449,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  thrown = e
  }
 
- // assert: 예외가 발생함 (IllegalArgumentException 또는 I/O 계열)
+ // assert: 예외가 발생함 (InvalidDnoteFormatException 또는 I/O 계열)
  assertThat(thrown).isNotNull()
 
  // assert: 라이브러리 상태 무변경 — baseline 만 존재
