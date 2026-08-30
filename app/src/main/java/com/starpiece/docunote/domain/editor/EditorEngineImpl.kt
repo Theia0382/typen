@@ -840,7 +840,7 @@ class EditorEngineImpl(
             val newRun = Run(
                 id = RunId.generate(),
                 text = text,
-                format = overrideFormat ?: TextFormat()
+                format = overrideFormat ?: TextFormat.DOCUMENT_DEFAULT
             )
             return Paragraph(
                 id = paragraph.id,

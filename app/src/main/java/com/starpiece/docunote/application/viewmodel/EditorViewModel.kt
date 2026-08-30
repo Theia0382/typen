@@ -912,16 +912,16 @@ class EditorViewModel(
  * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 default [TextFormat].
  */
  private fun consumePendingFormat(): TextFormat {
- val patch = _pendingFormat.value ?: return TextFormat()
+ val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT
  _pendingFormat.value = null
 
  val document = _document.value
  val cursor = _cursor.value
  val paragraph = document.findParagraph(cursor.paragraphId)
  val baseFormat = if (paragraph != null) {
- paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat()
+ paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat.DOCUMENT_DEFAULT
  } else {
- TextFormat()
+ TextFormat.DOCUMENT_DEFAULT
  }
 
  return patch.applyTo(baseFormat)

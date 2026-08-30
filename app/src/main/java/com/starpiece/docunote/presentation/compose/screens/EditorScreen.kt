@@ -1639,7 +1639,7 @@ private fun deriveFormattingViewState(
             // Paragraph 미발견이지만 pendingFormat 존재 — default TextFormat 에 overlay
             FormattingViewState(
                 currentFormat = SimpleTextFormat.fromTextFormat(
-                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat())
+                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat.DOCUMENT_DEFAULT)
                 )
             )
         } else {
@@ -1654,7 +1654,7 @@ private fun deriveFormattingViewState(
         return if (pendingFormat != null) {
             FormattingViewState(
                 currentFormat = SimpleTextFormat.fromTextFormat(
-                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat())
+                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat.DOCUMENT_DEFAULT)
                 ),
                 currentAlignment = alignment
             )

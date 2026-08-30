@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.document.model
 
-import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import kotlinx.serialization.Serializable
 
 /**
@@ -58,7 +57,7 @@ import kotlinx.serialization.Serializable
  *               Run(
  *                 id = RunId.generate(),
  *                 text = "",                    // 사용자 입력 전 초기 상태
- *                 format = SimpleTextFormat().toTextFormat()  // 12pt
+ *                 format = TextFormat.DOCUMENT_DEFAULT       // 12pt
  *               )
  *             )
  *           )
@@ -71,15 +70,13 @@ import kotlinx.serialization.Serializable
  * )
  * ```
  *
- * # SimpleTextFormat 사용 근거 (TextFormat default 일관성)
+ * # 기본 문자 서식 SSoT
  *
- * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 와
- * [SimpleTextFormat] (`fontSize = FontSizePresets.DEFAULT = 12f → toHalfPoints(12f) = 24 = 12pt`)
- * 는 *서로 다른 default* 를 갖습니다. [Document.Companion.createEmpty] 는
- * `SimpleTextFormat().toTextFormat()` 을 사용하여 새 문서 생성 시 폰트 크기 12pt
+ * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 는
+ * kotlinx.serialization 의 생략 필드 복원 의미론 전용 값이며, 문서 기본 서식과는
+ * 별개입니다. [Document.Companion.createEmpty] 는 [TextFormat.DOCUMENT_DEFAULT]
+ * (`FontSizePresets.DEFAULT = 12f` 원천)를 사용하여 새 문서 생성 시 폰트 크기 12pt
  * (UI / Editor SSoT) 가 자연 적용되도록 합니다.
- * `SimpleTextFormat` 은 동일 Domain Layer (`domain/editor/model/EditorState.kt`) 의 클래스
- * 이므로 Domain Layer 순수성 위반 없음.
  *
  * # 향후 createEmpty 호출처 (참고)
  *
@@ -136,8 +133,8 @@ class Document(
          * @return 비어있는 새 [Document] (PermanentPage 1 + 빈 paragraph 1 + 빈 run 1)
          */
         fun createEmpty(): Document {
-            // SimpleTextFormat().toTextFormat() — fontSize = 12pt (24 half-points)
-            val initialTextFormat = SimpleTextFormat().toTextFormat()
+            // TextFormat.DOCUMENT_DEFAULT — fontSize = 12pt (24 half-points)
+            val initialTextFormat = TextFormat.DOCUMENT_DEFAULT
 
             val initialRun = Run(
                 id = RunId.generate(),

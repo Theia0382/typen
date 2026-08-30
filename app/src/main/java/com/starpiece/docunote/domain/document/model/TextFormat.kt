@@ -53,6 +53,12 @@ data class TextFormat(
 
     companion object {
         /**
+         * 문서 기본 문자 서식 SSoT — 12pt (FontSizePresets.DEFAULT). bare TextFormat() 폴백 금지.
+         */
+        val DOCUMENT_DEFAULT: TextFormat =
+            TextFormat(fontSize = com.starpiece.docunote.domain.model.FontSizePresets.toHalfPoints(com.starpiece.docunote.domain.model.FontSizePresets.DEFAULT))
+
+        /**
          * 포인트 단위 폰트 크기로 TextFormat 생성
          *
          * @param points 폰트 크기 (pt 단위)
