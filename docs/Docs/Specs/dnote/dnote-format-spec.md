@@ -1227,7 +1227,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0044](/Docs/Decisions/ADR-0044-복구전용검증우회read표면격리) | 복구 전용 검증 우회 read 표면의 신설과 단일 지점 격리 | §9.3 이 규정하는 `deserializeForRecovery` — 컨테이너 구조 검증은 유지하고 Domain Model invariant 검증(§9.1 의 일부 W 항목)만 생략하는 reader 변형의 결정 근거 |
-| [ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | §9.2 WR-8 이 규정하는 atomic write 는 `.dnote` 를 사용자 SAF URI 로 복사하는 Export 경로다 — 앱 전용 저장소(`filesDir/library/`) 내부의 본문 write 경로는 이와 구분되는 `LocalFileManager.writeAtomic`(Library 모듈) 이 소유하며, 그 경로가 rename 전 파일 내용 fsync 를 보장하게 된 근거가 본 ADR 이다(디렉터리 엔트리 durability 는 범위 밖) |
+| [ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | §9.2 WR-8 이 규정하는 atomic write 는 `.dnote` 를 사용자 SAF URI 로 복사하는 Export 경로다 — 앱 전용 저장소(`filesDir/library/`) 내부의 본문 write 경로는 이와 구분되는 `LocalFileManager.writeAtomic`(저장·직렬화 모듈 — `data/file`) 이 소유하며, 그 경로가 rename 전 파일 내용 fsync 를 보장하게 된 근거가 본 ADR 이다(디렉터리 엔트리 durability 는 범위 밖) |
 
 ---
 

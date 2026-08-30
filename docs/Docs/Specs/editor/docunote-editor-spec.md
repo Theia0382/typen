@@ -48,7 +48,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 
 - **모델 변경은 LayoutEngine 위임**: Editor 는 사용자 의도를 모델 변경으로 변환한 후 LayoutEngine 의 reflow / promote API 를 호출. line break, EphemeralPage 자동 생성·소멸, cascading reflow 등 알고리즘은 Editor 가 직접 구현하지 않음.
 - **사용자 의도 표현 = EditorCommand sealed interface**: 모든 사용자 액션은 `EditorCommand` 의 변형으로 표현. ViewModel 이 Presentation 입력을 EditorCommand 로 변환하여 Editor 에게 dispatch.
-- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` (§5.5 / §11.1) 로 dispatch 합니다. Document 직접 치환의 정당 용처는 사용자 mutation 이 아닌 **외부 문서 설치** 뿐이며, 그 진입점은 `installDocument`(`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 와 `adoptRelayout`(신규 조립된 LayoutEngine 이 VM 의 현재 문서를 재-layout 한 산출의 채택 — Activity 재생성 등) 두 종류입니다. 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). dispatch 가 여전히 mutation 의 유일한 진입점이고, 위 둘은 dispatch 의 예외가 아니라 그 바깥 범주인 외부 install 축입니다 — 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
+- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` (§5.5 / §11.1) 로 dispatch 합니다. Document 직접 치환의 정당 용처는 사용자 mutation 이 아닌 **외부 문서 설치** 뿐이며, 그 진입점은 `installDocument`(`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환), `installRecoveredDocument`(저장 실패 복구 스냅샷의 편집 세션 주입 — §21.4), `adoptRelayout`(신규 조립된 LayoutEngine 이 VM 의 현재 문서를 재-layout 한 산출의 채택 — Activity 재생성 등) 세 종류입니다. 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). dispatch 가 여전히 mutation 의 유일한 진입점이고, 위 둘은 dispatch 의 예외가 아니라 그 바깥 범주인 외부 install 축입니다 — 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
 - **PermanentPage 사이의 흐름 격리 강제**: cross-PermanentPage 텍스트 흐름 합치기는 v0.1 미도입 (YAGNI). PermanentPage 의 첫 char 에서 Backspace 는 no-op.
 - **identifier-based reference**: 외부 컴포넌트는 Page / Paragraph 인스턴스를 직접 보유하지 않고 PageId / ParagraphId 만 보유. Document.findPage(PageId) / findParagraph(ParagraphId) 로 매번 lookup. 격상 시 인스턴스 교체에도 외부 참조 무영향.
 - **Domain Layer 순수성**: Editor 인터페이스 + 구현체 모두 Domain Layer 위치. `android.view.KeyEvent` / `android.view.inputmethod.InputMethodManager` 등 플랫폼 타입에 의존하지 않음. IME 통합은 Presentation Layer 의 invisible `BasicTextField` + `ImeTextDiff` helper 가 담당하며, Editor 는 `EditorCommand` (InsertText / DeleteBackward 등) 만 수신.
@@ -1893,9 +1893,11 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 `EditorViewModel` 이 `StateFlow<Document>` 를 보유하고 EditorCommand dispatch 마다 새 Document 인스턴스로 갱신합니다. 추가로 **`documentVersion: StateFlow<Long>`** 을 별도 `MutableStateFlow<Long>` 으로 보유하여 dispatch 마다 ++ 증가시킵니다. 이는 Document 의 structural equality 가 동일한 (parts copy with same content) 케이스에서도 Compose recomposition / Auto-save 트리거를 강제하기 위한 결정적 신호입니다.
 
-**외부 install 진입점은 두 종류입니다.** 하나는 `installDocument(sourceKey, document, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(외장 키보드 연결/해제 등)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
+**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(외장 키보드 연결/해제 등)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
 
-다른 하나는 `adoptRelayout(document: Document)` — Activity 재생성 등으로 신규 조립된 LayoutEngine 이 **VM 의 현재 문서**(디스크가 아니라 `document.value`, 세션 편집분을 포함)를 재-layout 한 산출을 채택합니다([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 디스크 재독이 아니므로 `installDocument` 의 `sourceKey` 멱등 가드를 우회하지 않고 별도 진입로로 존재하며, cursor 는 그대로 유지된 채 `setDocument` 로 위임합니다 — cursor 는 페이지 정체를 보유하지 않고(§3.1, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)) `layoutDocument` 가 문단·Run 을 보존하므로 `paragraphId` 는 불변입니다. selection 은 그 cursor 로 collapse 됩니다. 두 진입점 모두 `setDocument` 로 위임하는 것은 같지만, `installDocument` 는 성공 시 `markInstalled` 로 dirty 를 초기화하는 반면 `adoptRelayout` 은 `markInstalled` 를 호출하지 않아 dirty 가 유지됩니다 — 재-layout 이 정규화한 내용이 다음 저장에 자연히 영속되도록 하기 위함입니다.
+둘째는 `adoptRelayout(document: Document)` — Activity 재생성 등으로 신규 조립된 LayoutEngine 이 **VM 의 현재 문서**(디스크가 아니라 `document.value`, 세션 편집분을 포함)를 재-layout 한 산출을 채택합니다([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 디스크 재독이 아니므로 `installDocument` 의 `sourceKey` 멱등 가드를 우회하지 않고 별도 진입로로 존재하며, cursor 는 그대로 유지된 채 `setDocument` 로 위임합니다 — cursor 는 페이지 정체를 보유하지 않고(§3.1, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)) `layoutDocument` 가 문단·Run 을 보존하므로 `paragraphId` 는 불변입니다. selection 은 그 cursor 로 collapse 됩니다. 두 진입점 모두 `setDocument` 로 위임하는 것은 같지만, `installDocument` 는 성공 시 `markInstalled` 로 dirty 를 초기화하는 반면 `adoptRelayout` 은 `markInstalled` 를 호출하지 않아 dirty 가 유지됩니다 — 재-layout 이 정규화한 내용이 다음 저장에 자연히 영속되도록 하기 위함입니다.
+
+셋째는 `installRecoveredDocument(sourceKey, document, cursor, selection): Boolean` — 저장 실패 복구 스냅샷을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
 
 ```kotlin
 class EditorViewModel(
@@ -2002,7 +2004,7 @@ class EditorViewModel(
 
 `viewModelScope.launch` 는 코루틴 안에서 EditorEngine 호출을 실행합니다. EditorEngine 의 호출은 일반적으로 동기 (LayoutEngine 호출 포함) 이지만 ViewModel 이 코루틴 컨텍스트에서 dispatch 하면 향후 비동기 reflow 로의 전환 여지를 보존합니다.
 
-**dispatch 는 유일한 mutation 진입점입니다** (§1.3 단일 명령 dispatch 진입점 원칙). `dispatch` 가 EditorEngine.execute 를 통해 Document / Cursor / Selection 을 갱신하고 `documentVersion` 을 증가시키므로, 모든 Undo / Redo / snapshot / Auto-save 통합이 이 단일 path 에서 일관 발생합니다. element 조작 ViewModel (Image / Shape) 은 완성 element 를 산출한 뒤 `dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` (§5.5 / §11.1) 로 교체하며, Document 를 직접 치환하지 않습니다. ViewModel 의 Document 직접 치환은 사용자 동작 mutation 이 아닌 **외부 문서 설치** 두 진입점(§1.3)에서만 허용됩니다 — `setDocument` 는 그 공통 위임 대상입니다. `installDocument(sourceKey, document, cursor, selection)` 은 같은 `sourceKey` 로의 재호출을 no-op 으로 만들어(멱등 가드), Activity 재생성으로 host 가 재구성될 때 생존한 ViewModel 의 미저장 편집분이 디스크 구 상태로 덮어써지는 것을 막고, 설치 성공 시 자동 저장의 dirty 를 초기화합니다. `adoptRelayout(document)` 은 디스크 재독이 아니므로 이 멱등 가드 대상이 아니며, dirty 를 초기화하지 않고 유지합니다(재-layout 이 정규화한 내용의 다음 저장 영속 — [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). `setDocument` 는 두 진입점 모두에서 UndoStack / RedoStack 을 변동시키지 않으나 (외부 설정은 사용자 mutation 이 아님) `documentVersion` 은 dispatch 와 동일하게 ++ 증가시킵니다 (신규 Document 인스턴스 신호 — Compose recomposition 트리거). dispatch 를 우회한 직접 치환은 `documentVersion` 증가로 Auto-save 는 트리거하더라도 UndoStack push 가 발생하지 않아 Undo / Redo 통합이 손실됩니다.
+**dispatch 는 유일한 mutation 진입점입니다** (§1.3 단일 명령 dispatch 진입점 원칙). `dispatch` 가 EditorEngine.execute 를 통해 Document / Cursor / Selection 을 갱신하고 `documentVersion` 을 증가시키므로, 모든 Undo / Redo / snapshot / Auto-save 통합이 이 단일 path 에서 일관 발생합니다. element 조작 ViewModel (Image / Shape) 은 완성 element 를 산출한 뒤 `dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` (§5.5 / §11.1) 로 교체하며, Document 를 직접 치환하지 않습니다. ViewModel 의 Document 직접 치환은 사용자 동작 mutation 이 아닌 **외부 문서 설치** 세 진입점(§1.3)에서만 허용됩니다 — `setDocument` 는 그 공통 위임 대상입니다. `installDocument(sourceKey, document, cursor, selection)` 은 같은 `sourceKey` 로의 재호출을 no-op 으로 만들어(멱등 가드), Activity 재생성으로 host 가 재구성될 때 생존한 ViewModel 의 미저장 편집분이 디스크 구 상태로 덮어써지는 것을 막고, 설치 성공 시 자동 저장의 dirty 를 초기화합니다. `adoptRelayout(document)` 은 디스크 재독이 아니므로 이 멱등 가드 대상이 아니며, dirty 를 초기화하지 않고 유지합니다(재-layout 이 정규화한 내용의 다음 저장 영속 — [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). `installRecoveredDocument(sourceKey, document, cursor, selection)` 은 멱등 가드는 `installDocument` 와 공유하되 dirty 는 `adoptRelayout` 처럼 유지합니다(§21.4 — 복구본의 본 파일 영속화가 표준 자동 저장으로 일어나야 하므로). `setDocument` 는 세 진입점 모두에서 UndoStack / RedoStack 을 변동시키지 않으나 (외부 설정은 사용자 mutation 이 아님) `documentVersion` 은 dispatch 와 동일하게 ++ 증가시킵니다 (신규 Document 인스턴스 신호 — Compose recomposition 트리거). dispatch 를 우회한 직접 치환은 `documentVersion` 증가로 Auto-save 는 트리거하더라도 UndoStack push 가 발생하지 않아 Undo / Redo 통합이 손실됩니다.
 
 `documentVersion` 은 `Document` 의 structural equality 가 Compose recomposition 을 trigger 하지 않을 수 있는 케이스 (예: 동일 parts 의 copy) 대응입니다. `AutoSaveController` / RenderingPipeline 등 외부 구독자는 `documentVersion` 의 단조증가를 trigger signal 로 사용할 수 있습니다.
 
@@ -2170,6 +2172,7 @@ class AutoSaveController(
     private val currentDocument: () -> Document,
     private val libraryRepository: LibraryRepository,
     private val saveFailureStore: SaveFailureStore,
+    private val recoverySnapshotStore: RecoverySnapshotStore,   // §21.2
     private val logger: Logger,
 ) {
     val savingState: StateFlow<SavingState>
@@ -2226,22 +2229,22 @@ fun AutoSaveEffect(
 
 ### 12.3 저장 실패 처리 계약
 
-자동 저장 실패는 **비전파**입니다 — `AutoSaveController.saveOnce` 는 `CancellationException` 만 rethrow 하고, 그 외 예외는 흡수한 뒤 다음 세 가지로 통지합니다. 예외를 흡수만 하고 아무 통지도 하지 않는 `runCatching` 전량 흡수 관용구는 쓰지 않습니다. `CancellationException` 을 rethrow 할 때는 `savingState` 를 저장 시도 **직전 값**으로 되돌립니다 — 취소된 시도는 저장이 아니므로 `Saving` 이 고착되면 AppBar 가 영구 "저장 중" 을 표시하게 되고, 직전이 `Error` 였다면 그 실패 표면화가 취소로 지워져서도 안 되기 때문입니다.
+자동 저장 실패는 **비전파**입니다 — `AutoSaveController.saveOnce` 는 `CancellationException` 만 rethrow 하고, 그 외에는 흡수한 뒤 아래 통지 경로로만 표면화합니다. 실패로 취급되는 트리거는 두 종류입니다 — (i) `LibraryRepository.saveDocument` 가 던진 **예외**, (ii) 예외 없는 정상 복귀 중 `SaveDocumentOutcome.TARGET_ABSENT` **반환**(저장 도중 대상 항목이 삭제된 경우). 두 트리거는 `handleSaveFailure` 라는 단일 실패 전이 진입으로 합류하되 통지 범위가 갈립니다(아래 2·3 항의 `TARGET_ABSENT` 분기). 예외를 흡수만 하고 아무 통지도 하지 않는 `runCatching` 전량 흡수 관용구는 쓰지 않습니다. `CancellationException` 을 rethrow 할 때는 `savingState` 를 저장 시도 **직전 값**으로 되돌립니다 — 취소된 시도는 저장이 아니므로 `Saving` 이 고착되면 AppBar 가 영구 "저장 중" 을 표시하게 되고, 직전이 `Error` 였다면 그 실패 표면화가 취소로 지워져서도 안 되기 때문입니다.
 
 통지 **자체**의 실패도 흡수 대상입니다 — 기록 write I/O 실패(디스크 풀 등)가 `saveOnce` 의 흡수 분기를 탈출하면 flush 경로(`ON_PAUSE` / `onDispose`)로 전파되어 비전파 계약이 그 자리에서 깨집니다.
 
-1. **`SavingState.Error(message)` 전이** — `EditorAppBar` 가 `savingState` 를 구독해 저장 아이콘을 표시합니다(`Idle` 무표시 / `Saving` spinner / `Error` 오류 아이콘). Error 는 **다음 저장 성공 시에만** `Idle` 로 자동 해소되며, 그 전까지 지속 표시됩니다.
-2. **`SaveFailureStore.record(itemId, SaveFailureRecord(failedAt, reason))` 호출** — 실패 **사실**(시각 + 원인 한 줄)을 세션 경계를 넘어 영속 기록합니다. 문서 본문 스냅샷은 담지 않습니다. 재기록 금지의 축은 "기록에 **성공한** version"(§12.1 `recordedFailureVersion`)이며, 기록 write 폭주는 이 축이 막습니다. 기록 자체가 실패한 version 은 미기록으로 남아 같은 version 의 후속 `flushNow()` 가 재기록을 시도합니다 — 루프 폭주는 §12.1 의 재진입 경계가 별도로 차단하므로 이 재시도가 폭주로 번지지 않습니다.
-3. **`Logger.error` 진단 로그** — 원인 예외 전체를 로그 표면에 남깁니다.
+1. **`SavingState.Error(message, snapshotPreserved: Boolean?)` 전이** — `EditorAppBar` 가 `savingState` 를 구독해 저장 아이콘을 표시합니다(`Idle` 무표시 / `Saving` spinner / `Error` 오류 아이콘). 전이는 **2 단**입니다 — 실패 인지 즉시 `snapshotPreserved = null` 로 1 차 전이해 관측을 확정하고, 기록이 끝나면 3 치 확정값으로 재전이합니다(`TARGET_ABSENT` 는 1 차 전이의 `null` 이 최종값). 2 인자의 의미와 2 단 전이의 근거는 §21.3·§21.3.1 이 소유합니다. Error 는 **다음 저장 성공 시에만** `Idle` 로 자동 해소되며, 그 전까지 지속 표시됩니다.
+2. **`SaveFailureStore.record(itemId, SaveFailureRecord(failedAt, reason))` 호출** — 실패 **사실**(시각 + 원인 한 줄)을 세션 경계를 넘어 영속 기록합니다. 문서 본문 스냅샷은 담지 않습니다(본문 사본은 별개 사슬인 §21 의 사이드카가 담습니다). 재기록 금지의 축은 "기록에 **성공한** version"(§12.1 `recordedFailureVersion`)이며, 기록 write 폭주는 이 축이 막습니다. 기록 자체가 실패한 version 은 미기록으로 남아 같은 version 의 후속 `flushNow()` 가 재기록을 시도합니다 — 루프 폭주는 §12.1 의 재진입 경계가 별도로 차단하므로 이 재시도가 폭주로 번지지 않습니다. 단 `TARGET_ABSENT` 트리거는 마커·스냅샷 어느 쪽도 기록하지 않고 통과합니다(§21.3 — 기록해도 즉시 orphan 인 write-only 기록이므로).
+3. **`Logger.error` 진단 로그** — 예외 유래 실패는 원인 예외 전체를 로그 표면에 남깁니다. `TARGET_ABSENT` 는 예외가 존재하지 않으므로 `throwable = null` 로 사유 문자열만 남깁니다.
 
-**해소**: 다음 `saveOnce` 성공 시 `SaveFailureStore.clear(itemId)` 를 호출합니다. 이 호출은 저장 성공 확정(`savedVersion` 갱신 + `SavingState.Idle` 전이) **이후**의 독립 단계이며, 해소 실패는 흡수합니다 — 정리 단계의 I/O 실패가 성공한 저장을 실패로 뒤집거나(상태 `Error` 전이) 방금 성공한 저장에 대해 실패 마커를 남겨서는 안 되기 때문입니다. 마커가 남는 최악은 "다음 진입 시 낡은 실패 사실이 한 번 더 표출됨" 이며 저장 성공 자체를 훼손하지 않습니다. 문서 삭제 시에도(`LibraryRepository.delete`) clear 훅이 발동해 orphan 기록을 정리합니다.
+**해소**: 다음 `saveOnce` 성공 시 마커 소거(`SaveFailureStore.clear(itemId)`)와 복구 스냅샷 소거(`clearRecoverySnapshot()` → `RecoverySnapshotStore.clear` — §21.5)를 나란히 호출합니다. 두 호출 모두 저장 성공 확정(`savedVersion` 갱신 + `SavingState.Idle` 전이) **이후**의 독립 단계이며, 해소 실패는 흡수합니다 — 정리 단계의 I/O 실패가 성공한 저장을 실패로 뒤집거나(상태 `Error` 전이) 방금 성공한 저장에 대해 실패 마커를 남겨서는 안 되기 때문입니다. 마커가 남는 최악은 "다음 진입 시 낡은 실패 사실이 한 번 더 표출됨" 이며 저장 성공 자체를 훼손하지 않습니다. 문서 삭제 시에도(`LibraryRepository.delete`) clear 훅이 발동해 orphan 기록을 정리합니다.
 
 **표출**:
 
-- **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar) + `→ Error` 전이 시 Snackbar 1 회("저장 실패: {message}"). 같은 실패 상태에서 재표출하지 않습니다(StateFlow 동일값 재대입 무방출 성질 — 별도 억제 상태를 두지 않습니다).
-- **세션 밖** — Editor 재진입 시(`LoadResult.Success` 후 1 회) `SaveFailureStore.get(item.id)` 조회 → 기록이 있으면 "이전 세션에서 마지막 저장이 실패했습니다" Snackbar. 조회는 기록을 소거하지 않습니다 — 해소는 오직 다음 저장 성공 또는 `clear` 명시 호출로만 일어납니다. `get` 은 `record` / `clear` 와 반대로 협조적 취소를 제외하면 **던지지 않습니다** — 손상 payload·읽기 실패는 예외가 아니라 `null`(기록 없음)로 축약합니다. 호출자가 예외 처리 없이 조회하는 진입 경로이므로, 마커 하나의 손상이 문서 진입 자체를 막는 크래시가 되어서는 안 됩니다(실패 사실을 잃는 쪽이 문서 접근을 잃는 쪽보다 낫다는 비대칭).
+- **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar) + `→ Error` 전이 시 Snackbar("저장 실패: {message}" + §21.3.1 의 스냅샷 보존 3 치 문면 접미). 이 Snackbar 는 action **"지금 저장"**(`flushNow()` 재사용)을 동반하고 `duration = Indefinite` 입니다 — 상세는 §21.6 ②가 소유합니다. 같은 실패 상태에서 재표출하지 않습니다(StateFlow 동일값 재대입 무방출 성질 — 별도 억제 상태를 두지 않습니다). 2 단 전이의 두 값이 서로 다를 때는 구독 effect 가 재시작되어 앞선 문면을 자동 소거하므로 stale 문면이 겹치지 않습니다.
+- **세션 밖** — Editor 재진입 시(`EditorContent` composition 당 1 회 — `LoadResult.Success` 진입과 `Error` 분기의 복구 채택 진입이 공유) `SaveFailureStore.get(item.id)` 조회 → 기록이 있으면 "이전 세션에서 마지막 저장이 실패했습니다" Snackbar. 단 복구 스냅샷을 채택해 진입한 세션(`recoveredEntry == true`)에서는 억제합니다 — 복구 제안 modal 이 같은 사실을 이미 전달했기 때문이며, 폐기 선택 세션과 스냅샷 손상 폴백 세션은 억제 대상이 아닙니다(§21.6 ③). 조회는 기록을 소거하지 않습니다 — 해소는 오직 다음 저장 성공 또는 `clear` 명시 호출로만 일어납니다. `get` 은 `record` / `clear` 와 반대로 협조적 취소를 제외하면 **던지지 않습니다** — 손상 payload·읽기 실패는 예외가 아니라 `null`(기록 없음)로 축약합니다. 호출자가 예외 처리 없이 조회하는 진입 경로이므로, 마커 하나의 손상이 문서 진입 자체를 막는 크래시가 되어서는 안 됩니다(실패 사실을 잃는 쪽이 문서 접근을 잃는 쪽보다 낫다는 비대칭).
 
-**flush 경로 NonCancellable**: `ON_PAUSE`/`onDispose` flush(§12.2)는 `NonCancellable` 컨텍스트에서 실행됩니다 — 화면이 사라지는 마지막 기회이므로 취소되어 유실로 이어지면 안 됩니다. 이 경로의 실패도 위 세 통지를 동일하게 거칩니다.
+**flush 경로 NonCancellable**: `ON_PAUSE`/`onDispose` flush(§12.2)는 `NonCancellable` 컨텍스트에서 실행됩니다 — 화면이 사라지는 마지막 기회이므로 취소되어 유실로 이어지면 안 됩니다. 이 경로의 실패도 위 통지 단계를 트리거별로 동일하게 거칩니다.
 
 ---
 
@@ -2510,7 +2513,7 @@ data class CursorPolicy(
 | [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유, §14 책임 분배 표의 분할·합치기 명령 dispatch 행이 UI 진입점 없음을 명시하는 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2 가 위임하는 `LayoutEngine.computePageTextSlice` 소비 계약(렌더/hit-test/caret·selection 공유 생산자)의 상위 근거 — Editor 자신은 line 산출을 직접 하지 않고 이 단일 생산자를 소비한다 |
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
-| [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §1.3·§11.2 가 규정하는 외부 install 진입점 2종화(`installDocument` + `adoptRelayout`)의 결정 근거 — dispatch 는 여전히 유일한 mutation 진입점이며, 이 둘은 그 예외가 아니라 바깥 범주(외부 문서 설치)임을 §1.3·§11.2 가 함께 구별한다 |
+| [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | 본 ADR 이 규정한 범위는 외부 install 진입점 2 종화(`installDocument` + `adoptRelayout`)이며, dispatch 는 여전히 유일한 mutation 진입점이고 이 둘은 그 예외가 아니라 바깥 범주(외부 문서 설치)임을 §1.3·§11.2 가 함께 구별한다. 현행 진입점 열거는 `installRecoveredDocument` 를 포함한 3 종이며(§21.4), 그 열거의 정본은 §11.2 다 |
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §11.2 가 명시하는 `adoptRelayout` 의 존재 이유(density 변경 재생성에서의 표시 경계 재정합)와, 기기 간 줄바꿈 불일치 자체는 본 이슈 범위 밖으로 남는다는 한계의 근거 |
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §20 전체(carrier 불변식·승계 기준·시드 지점·정리 규칙)와 §11.4.2 의 default 낙하 재정의의 결정 근거 |
 | [ADR-0042](/Docs/Decisions/ADR-0042-서식토글의도의Enter생존) | 서식 토글 의도(pendingFormat)의 Enter 생존 (문맥 이탈 해제는 유지) | §4.3.3.3 해제 조건 표에서 `InsertParagraphBreak` 이 빠지고 보존 문면으로 대체된 근거 |
@@ -2518,6 +2521,7 @@ data class CursorPolicy(
 | [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론) | 복구 실행의 편집 세션 주입 의미론 (clean 마킹 우회·제시 전 세대 대조 전제) | §21.4 의 `installRecoveredDocument`(markInstalled 미호출 → dirty 유지)와 진입 전 게이트 구조의 결정 근거 |
 | [ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책) | 복구 스냅샷의 수명 정책 (보존 기한 없음·항목당 1 세대·진입 전 필수 선택) | §21.5 수명 규칙과 §21.4 필수 선택 modal(`dismissOnBackPress`/`dismissOnClickOutside` = false)의 결정 근거 |
 | [ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) | 사용자 개시 1 회 수동 저장 액션의 도입 (자동 재시도 루프는 여전히 미도입) | §21.6 ② Snackbar action "지금 저장"(`flushNow()` 재사용)의 결정 근거 — ADR-0029 의 재시도 미도입 경계를 좁히지 않는다 |
+| [ADR-0049](/Docs/Decisions/ADR-0049-복구사이드카전용디렉토리와백업제외) | 복구 사이드카의 전용 디렉토리 배치와 백업 제외 (복구 스냅샷은 기기 간 이동하지 않는다) | §21.5 가 포트 구현에 위임하는 사이드카 배치·수명의 저장 위치 결정 근거 — 전용 하위 디렉토리 격리가 백업 제외 규칙의 표현 가능 여부를 가른다 |
 
 ---
 
@@ -2737,7 +2741,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 포트 자체(5 연산 — `record` / `findProposable` / `readDocument` / `clear` / `purgeOrphans`)의 시그니처와 예외 계약은 Library 모듈(`domain/library/repository/RecoverySnapshotStore.kt`)이 소유한다. 본 절은 그 포트를 소비하는 두 지점의 계약만 규정한다.
 
-- **`AutoSaveController`**: 생성자 7 번째 협력자로 `recoverySnapshotStore: RecoverySnapshotStore` 를 보유한다. `record` / `clear` 만 소비하며(§21.3), `findProposable` / `readDocument` / `purgeOrphans` 는 소비하지 않는다.
+- **`AutoSaveController`**: 생성자에 `recoverySnapshotStore: RecoverySnapshotStore` 를 추가해 협력자가 7 개가 된다. `record` / `clear` 만 소비하며(§21.3), `findProposable` / `readDocument` / `purgeOrphans` 는 소비하지 않는다.
 - **`EditorScreenHost`**(Presentation): `findProposable` / `readDocument` / `clear` 3 연산을 직접 소비한다(§21.4). 이 지점은 `EditorContent`(= `EditorViewModel` 생성) **이전** 시점이라 Application seam 이 존재하지 않는다 — host 가 도메인 포트를 직접 호출하는 것이 **수용 편차**다.
   - **불변식 I-EG1 (레이어 수용 편차 경계)**: host 가 직접 소비하는 도메인 연산은 위 3 연산으로 **한정**된다. 세대 대조·stale/손상 cull·수명 산식은 전부 포트 구현 내부에 봉인되며, host 에 그 판정 로직이 새로 생기면 이 불변식 위반이다.
 
@@ -2752,7 +2756,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 대상 항목이 저장 도중 삭제된 경우(`LibraryRepository.saveDocument` 가 `SaveDocumentOutcome.TARGET_ABSENT` 반환)는 `handleSaveFailure` 를 **마커·스냅샷 기록 없이** 통과시키고(`snapshotPreserved = null` 확정 — 보존이 원리상 무의미한 경로) 이후 저장 시도를 세션 종료까지 종결시킨다(`targetAbsent` latch — 동일 version 재시도 방벽인 `lastFailedVersion` 만으로는 편집이 계속돼 재발화하는 무한 재시도를 막지 못하기 때문이다).
 
-**§12.3 과의 관계**: §12.3 의 3 단계 통지(`Error` 전이 / `SaveFailureStore.record` / `Logger.error`)는 그대로 유지된다. 본 절은 그 사슬에 스냅샷 기록을 나란히 추가할 뿐 — 통지의 비전파·개별 흡수 계약(§12.3 상단)은 변경되지 않는다.
+**§12.3 과의 관계**: 예외 유래 실패 경로에서는 §12.3 의 3 단계 통지(`Error` 전이 / `SaveFailureStore.record` / `Logger.error`)가 유지되고, 본 절은 그 사슬에 스냅샷 기록을 나란히 추가한다. `TARGET_ABSENT` 경로는 `Error` 전이 + `Logger.error` 2 단계만 거친다(마커·스냅샷 미기록 — 바로 위 문단). `Error` 전이 자체는 양 경로 모두 위 2 단 전이로 확장된다. 통지의 비전파·개별 흡수 계약(§12.3 상단)은 변경되지 않는다.
 
 #### 21.3.1 `SavingState.Error.snapshotPreserved` — 3 치 표출 계약
 
@@ -2768,7 +2772,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 21.4 감지·읽기·주입 — Editor 재진입 게이트
 
-`EditorScreenHost` 의 `LoadResult` 는 `Success(item, document, recovery: RecoverySnapshotMeta?)` / `Error(cause, item: LibraryItem?, recovery: RecoverySnapshotMeta?)` / `NotFound` 로 구성된다. `recovery` 는 `produceState` 안에서 `findProposable` 을 1 회 조회한 결과다.
+`EditorScreenHost` 의 `LoadResult` 는 `Loading` / `Success(item, document, recovery: RecoverySnapshotMeta?)` / `NotFound` / `Error(cause, item: LibraryItem?, recovery: RecoverySnapshotMeta?)` 4 분기이며, 복구 게이트가 관여하는 것은 `Success` · `Error` 두 분기다. `recovery` 는 `produceState` 안에서 `findProposable` 을 1 회 조회한 결과다.
 
 **진입 전 필수 선택 modal** — `recovery != null` 이면(성공 로드 후이든, 로드 자체가 실패했든) `RecoveryProposalDialog` 가 `EditorContent` composition **이전**에 표출된다(`DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)`). `NotFound` 와 `Error(item == null 또는 recovery == null)` 은 기존 `LoadFailedDialog` 로 무변경 — 복구 제안은 **Editor 재진입 경로에 한정**되며 그 밖(항목 조회 자체 실패, 스냅샷 부재)은 이 절의 대상이 아니다.
 
@@ -2803,11 +2807,11 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 세 표출은 모두 `EditorScreenHost` 의 독립 채널이며 명령 dispatch 결과 채널(§11.2 `ExecutionOutcome`)에 얹지 않는다.
 
-| # | 표출 | 조건 | 문면 출처 |
+| # | 표출 | 조건 | 문면·부가 규칙 |
 |---|---|---|---|
-| ① | 복구 제안 modal | 진입 시 `recovery != null` | 실패 시각·사유는 `SaveFailureStore.get` 마커가 **정본**, 마커 부재 시에만 사이드카 meta 로 폴백(두 기록은 독립 흡수라 한쪽만 성공하는 상태가 정상 계약 — §12.3). 시각 포맷은 `formatFailureTimestamp` 단일 함수 재사용(포맷 2 벌 금지) |
-| ② | 세션 내 실패 Snackbar | `SavingState.Error` 전이 | §21.3.1 의 3 치 문면 + action **"지금 저장"**(`autoSave.flushNow()` 결선) — `duration = Indefinite`, `withDismissAction = true` 명시(material3 는 `actionLabel` 존재 시 기본 duration 이 `Indefinite` 로 바뀌므로 암묵 기본값에 기대지 않는다). `LaunchedEffect(savingState)` 가 전이마다 재시작되어 진행 중 Snackbar 를 자동 소거하므로 성공 후 stale 문면이 남지 않는다 |
-| ③ | 재진입 마커 Snackbar (§12.3 기존) | `LaunchedEffect(item.id)` | ①이 실제로 표출된 세션에서만 억제한다 — 사용자가 **폐기**를 택해 사이드카가 소거된 뒤에도 마커(별개 기록)에 의한 ③ 표출은 유지한다 |
+| ① | 복구 제안 modal | 진입 시 `recovery != null` | **문면 출처** — 실패 시각·사유는 `SaveFailureStore.get` 마커가 **정본**, 마커 부재 시에만 사이드카 meta 로 폴백(두 기록은 독립 흡수라 한쪽만 성공하는 상태가 정상 계약 — §12.3). 시각 포맷은 `formatFailureTimestamp` 단일 함수 재사용(포맷 2 벌 금지) |
+| ② | 세션 내 실패 Snackbar | `SavingState.Error` 전이 | **문면 구성** — §21.3.1 의 3 치 문면 + action **"지금 저장"**(`autoSave.flushNow()` 결선) — `duration = Indefinite`, `withDismissAction = true` 명시(material3 는 `actionLabel` 존재 시 기본 duration 이 `Indefinite` 로 바뀌므로 암묵 기본값에 기대지 않는다). `LaunchedEffect(savingState)` 가 전이마다 재시작되어 진행 중 Snackbar 를 자동 소거하므로 성공 후 stale 문면이 남지 않는다 |
+| ③ | 재진입 마커 Snackbar (§12.3 기존) | `EditorContent` 진입 시 1 회 (`LaunchedEffect(item.id)`) | **억제 규칙** — 복구를 채택해 진입한 세션(`recoveredEntry == true`)에서만 억제한다(①이 같은 사실을 이미 전달했으므로). **폐기** 선택 세션과 스냅샷 손상 폴백 세션은 `recoveredEntry == false` 이므로 마커(별개 기록)에 의한 ③ 표출이 유지된다 — 복구가 성립하지 않았다는 사실 자체를 사용자가 관측해야 한다 |
 
 "지금 저장" 은 `AutoSaveController.flushNow()` 재사용이다 — 신규 저장 API 나 자동 재시도 루프를 도입하지 않는다(§12.1 의 재진입 경계를 명시 호출로 우회하는 기존 계약 그대로). 사용자 1 회 개시로만 발화하며, 실패 상태가 지속되는 한 자동으로 다시 시도하지 않는다.
 
@@ -2825,7 +2829,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |------|------|------|
 | 복구 스냅샷 (사이드카) | 저장 실패 시점의 편집 문서 본문을 본 `.dnote` 와 분리 보존한 사본 — 도메인 검증을 통과했다는 보장이 없는 상태 그대로 담긴다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt` |
-| 진입 전 게이트 | `EditorContent` composition 이전에 강제되는 필수 선택 modal — 미선택 상태에서는 자동 저장이 기동하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:RecoveryProposalDialog` |
+| 진입 전 게이트 | `EditorContent` composition 이전에 강제되는 필수 선택 modal — 미선택 상태에서는 자동 저장이 기동하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` |
 | 세대 (generation) | 사이드카 기록 시점의 본 `.dnote` 상태(mtime 기준선)와 현재 상태의 대조 단위 — 계보가 끊기면 제시하지 않는다 | `RecoverySnapshotStore.findProposable` |
 
 ---

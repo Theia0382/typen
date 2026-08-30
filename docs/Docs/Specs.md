@@ -41,9 +41,9 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 모듈 | 코드 패키지 |
 |---|---|
-| UI 조립 (화면 조립 · 내비게이션 · 진입점 · IME 연동) — 탭 패널 정적 구조·Editor 화면 focus 계약은 editor Spec §18·§19 가 규정, 그 외 문서 없음 | `presentation/compose`, `presentation/view`, `presentation/util` |
+| UI 조립 (화면 조립 · 내비게이션 · 진입점 · IME 연동) — 탭 패널 정적 구조·Editor 화면 focus 계약·저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 editor Spec §18·§19·§21 이 규정, 그 외 문서 없음 | `presentation/compose`, `presentation/view`, `presentation/util` |
 | 제스처 엔진 | `presentation/gesture`, `presentation/input` |
 | Export (PDF) | `domain/export`, `presentation/export` |
-| Library (다중 문서 관리) | `domain/library`, `data/library`, `presentation/library` |
+| Library (다중 문서 관리) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 editor Spec §21 이 규정, 그 외 문서 없음 | `domain/library`, `data/library`, `presentation/library` |
 | 저장·직렬화 구현 (wire 형식만 dnote Spec 소관) | `data/serializer`, `data/file`, `data/repository` |
 | DI·로깅 기반 | `di`, `domain/common`, `presentation/logging` |
