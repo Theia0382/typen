@@ -80,6 +80,13 @@ adb shell run-as com.starpiece.docunote sh -c \
 M10 은 이 상태에서 크래시 없이 `false` 문면이 뜨는지를 본다. D7 fsync 예산 관측(M7)은
 변종 A 로 수행한다.
 
+**변종 A 의 마커 한계** — `chmod 555 files/library` 는 사이드카 이동(`recovery` 하위)뿐 아니라
+실패 마커의 목적지 이동(`files/library/{itemId}.dnote.savefail` — `MarkerFileSaveFailureStore.kt`
+가 같은 `writeAtomic`/`Files.move` 경로를 공유)도 함께 막는다. 즉 변종 A 로는 **사이드카만
+남고 마커는 기록되지 않는다.** 마커 정본 분기(`resolveRecoveryFailureInfo` — 마커 존재 시
+마커 우선, §1.3 이 다루는 meta 폴백보다 우선)를 태우거나 폐기 후 마커 Snackbar 잔존을 보려면
+아래 1.4 의 수동 주입이 필요하다.
+
 ### 1.2 (보조) 본 파일 손상 — Error 분기 재현
 
 ```sh
@@ -102,15 +109,51 @@ adb shell run-as com.starpiece.docunote sh -c \
 adb shell run-as com.starpiece.docunote sh -c 'touch files/library/{itemId}.dnote'
 ```
 
+### 1.4 (부속) 마커 수동 주입 — 정본 분기 + 폐기 후 마커 잔존 재현 (M3 ③ / M5 ③)
+
+DOCUNOTE-229 M5 가 실제 저장 실패를 거치지 않고 `run-as` 로 마커를 직접 배치해 재진입 Snackbar
+분기를 재현한 선례를 그대로 확장한다 — 1.1 변종 A 는 이 파일 목적지 자체를 잠그므로(위
+"변종 A 의 마커 한계") 실제 실패 경로로는 마커를 만들 수 없고, 직접 배치가 유일한 수단이다.
+
+마커 페이로드는 `MarkerFileSaveFailureStore`(`SaveFailureMarkerPayload`)의 wire 형식과 동일한
+2 필드 JSON `{"failedAt": <Long, epoch millis>, "reason": "<String>"}` 이다. `reason` 값은
+`AutoSaveController.normalizeReason` 이 만드는 한 줄 요약을 사람이 읽기 좋게 흉내 낸 임의
+문자열이면 충분하다 — M3/M5 가 검증하는 대상은 표출·잔존·소거 UX 이지 `normalizeReason` 자체의
+정확도가 아니며, 그 축은 `AutoSaveControllerTest` 가 이미 커버한다.
+
+```sh
+# library 디렉터리가 쓰기 가능한 상태(chmod 700, 원복 후)에서 실행한다 — 555 상태에서는
+# 이 주입 자체도 막힌다.
+adb shell run-as com.starpiece.docunote sh -c \
+  'printf "%s" "{\"failedAt\":$(date +%s000),\"reason\":\"저장 실패 (수동 주입, 실기기 검증용)\"}" \
+   > files/library/{itemId}.dnote.savefail'
+
+# 확인
+adb shell run-as com.starpiece.docunote sh -c 'cat files/library/{itemId}.dnote.savefail'
+
+# 정리 (필요 시 — 해당 시나리오의 정상 소거 경로로 자연 삭제되지 않는 경우에만)
+adb shell run-as com.starpiece.docunote sh -c 'rm -f files/library/{itemId}.dnote.savefail'
+```
+
+**M3 ③(마커 정본 분기) 적용**: 1.1 변종 A 로 사이드카(payload+meta)를 먼저 만든 뒤, 위 명령으로
+같은 `itemId` 에 마커를 추가 배치하고 재진입한다. `resolveRecoveryFailureInfo` 가 마커를
+우선하므로 modal 문면이 마커의 `failedAt`/`reason` 을 반영하는지 확인한다(meta 값과 다른
+`reason` 문자열을 주입해 대조하면 우선순위를 명확히 구분할 수 있다).
+
+**M5 ③(폐기 후 마커 Snackbar 잔존) 적용**: 1.1 변종 A 로 사이드카를 만든 뒤 위 명령으로 마커를
+추가 배치 → modal 에서 [폐기] 선택(사이드카만 소거, 마커는 폐기 대상이 아님 — `EditorScreenHost`
+의 `onDiscard` 는 `recoverySnapshotStore.clear` 만 호출) → Library 복귀 → 별도 문서 재진입 시
+마커 기반 Snackbar 가 여전히 뜨는지 확인한다.
+
 ## 2. M1~M10 매트릭스 — 절차
 
 | ID | 시나리오 | 주입 수단 | 절차 요지 | 관측 지점 |
 |---|---|---|---|---|
 | M1 | 세션 중 실패 → "보존됨" 문면 + action | 1.1 변종 A | 편집 중 차단 → debounce 대기 → Snackbar 관측 → 원복 | Snackbar 문면(snapshotPreserved=true) + action "지금 저장" |
 | M2 | "지금 저장" → 차단 해제 후 성공 + 사이드카 소거 | M1 이어서 | Snackbar action 탭 → 원복 후 재탭(또는 원복 먼저 후 탭) → 저장 성공 확인 | `run-as ls files/library/recovery/` 로 payload/meta 소거 확인 |
-| M3 | 재진입(Success) modal → 복구 → dirty → 저장 성공 → 소거 | 1.1 변종 A (실패 유발) → 앱 강제 종료 → 재실행 | Library → 문서 열기 → RecoveryProposalDialog 확인 → [복구] → 편집 → 자동 저장 대기 | dirty 표시 → 저장 성공 후 사이드카 파일 소거(`ls`) |
+| M3 | 재진입(Success) modal → 복구 → dirty → 저장 성공 → 소거 (+③ 마커 정본 분기) | 1.1 변종 A (실패 유발) → 앱 강제 종료 → 재실행. 마커 정본 분기는 1.4 를 추가 적용 | Library → 문서 열기 → RecoveryProposalDialog 확인(마커 주입 시 문면이 마커 값 우선인지 대조) → [복구] → 편집 → 자동 저장 대기 | dirty 표시 → 저장 성공 후 사이드카 파일 소거(`ls`). 마커 미주입 시 meta 폴백 분기만 검증됨(§1.1 "변종 A 의 마커 한계") |
 | M4 | 재진입(Error) 통합 modal → 복구 → 편집 → 저장 성공 → 본 파일 재생 | 1.2 (본 파일 손상) + 1.1 변종 A 선행 실패 기록 | 문서 열기 → Error+복구 통합 modal 확인 → [복구] → 편집 → 저장 | 본 파일 바이트가 유효 컨테이너로 재생성됨(`file` 명령/재오픈) |
-| M5 | 폐기 → 소거 + Error 분기 Library 복귀 + ③마커 Snackbar 유지 | 1.1 변종 A 또는 1.2 | modal 에서 [폐기] 선택 | 사이드카 소거(`ls`) + (Error 분기) Library 복귀 + 별도 재진입 시 마커 Snackbar 재표시 확인 |
+| M5 | 폐기 → 소거 + Error 분기 Library 복귀 + ③마커 Snackbar 유지 | 1.1 변종 A 또는 1.2, ③ 축은 1.4 마커 수동 주입 필수 | modal 에서 [폐기] 선택 | 사이드카 소거(`ls`) + (Error 분기) Library 복귀 + (1.4 로 마커를 주입했다면) 별도 재진입 시 마커 Snackbar 재표시 확인 |
 | M6 | stale 사이드카 → 제시 없이 소거 | 1.3 | 실패 기록 후 본 파일 touch → 재진입 | modal 미표시 + `ls` 로 payload/meta 소거 확인 |
 | M7 | 저장 체감·frame skip 0 (fsync 4회 합산 포함) | 1.1 변종 A | 차단 상태에서 dispose(홈 키) → flush 시간 측정 | 229 **M8** 기준선(ON_PAUSE flush→저장 64ms) 대비 체감 지연 + frame skip 0(229 **M7** 의 "120Hz 목표 대비 끊김 없음" 축) 로그 |
 | M8 | 복구 직후 Activity 재생성 — modal 재표시 없음 + 편집분 보존 | M3 이어서 | 복구 채택 후 화면 회전 또는 최근 앱 전환 재생성 유도 | modal 재표시 없음 + 편집 내용 보존 |
