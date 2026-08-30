@@ -7,13 +7,13 @@
     <cloud-backup>
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
-        <exclude .../>
         -->
+        <!-- 저장 실패 복구 스냅샷은 로컬 전용 임시 보존물 — 타 기기로 복구되면
+             stale 스냅샷이 부활할 수 있어 백업 대상에서 제외한다. -->
+        <exclude domain="file" path="library/recovery"/>
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <!-- 저장 실패 복구 스냅샷은 로컬 전용 임시 보존물 — 기기 간 전송 대상에서 제외한다. -->
+        <exclude domain="file" path="library/recovery"/>
     </device-transfer>
-    -->
 </data-extraction-rules>

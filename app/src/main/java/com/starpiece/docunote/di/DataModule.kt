@@ -6,6 +6,7 @@ import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
+import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
@@ -18,6 +19,7 @@ import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -228,6 +230,13 @@ val dataModule = module {
  * `ignoreUnknownKeys = true`: 마커 페이로드 스키마 진화 대비 forward compat.
  * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
  * wire payload)라 prettyPrint 는 불필요.
+ *
+ * # 소비자 2 종
+ *
+ * [com.starpiece.docunote.data.library.MarkerFileSaveFailureStore](마커) 와
+ * [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore](복구 스냅샷 meta) 가
+ * 함께 재사용한다 — 두 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
+ * 별도 Json 을 신설하는 것은 중복이다.
  */
  single<Json>(named("saveFailureJson")) {
  Json {
@@ -355,6 +364,27 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ )
+ }
+
+ /**
+ * RecoverySnapshotStore (Singleton) — 사이드카 파일 기반 실 구현.
+ *
+ * `filesDir/library/recovery/{itemId}.dnote.recovery`(+`-meta`) — [SidecarRecoverySnapshotStore]
+ * 참조. `mainFileNameProvider` 는 본 `.dnote` 명명 규약의 소유자
+ * ([LocalFileManager.generateLibraryFileName]) 를 함수 참조로 주입한다 —
+ * [FileManager] 인터페이스 자체에는 이 파생 메서드가 없어 구체 타입을 통해서만 얻을 수
+ * 있다. [com.starpiece.docunote.application.autosave.AutoSaveController.noOp] 구성은 이
+ * singleton 을 거치지 않고 [com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore]
+ * 를 직접 사용한다.
+ */
+ single<RecoverySnapshotStore> {
+ SidecarRecoverySnapshotStore(
+ fileManager = get(),
+ serializer = get<DnoteDocumentSerializer>(),
+ json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ mainFileNameProvider = get<LocalFileManager>()::generateLibraryFileName,
  )
  }
 
