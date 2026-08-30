@@ -1,136 +1,79 @@
 package com.starpiece.docunote.domain.shape
 
-import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * 도형 CRUD 인터페이스
+ * 도형 빌더 엔진 인터페이스 — Page-First Domain Model.
  *
- * 도형의 생성, 조회, 수정, 삭제를 담당하는 도메인 레이어 인터페이스입니다.
- * Document 구조와의 통합 (Paragraph.addElement/removeElement)을 관리합니다.
+ * # 책임 (builder-only)
  *
- * DIP: ShapeViewModel은 이 인터페이스에 의존하며, 구현체(ShapeEngineImpl)에 직접 의존하지 않습니다.
- * 패턴 참조: StrokeEngine (domain/handwriting/StrokeEngine.kt)
+ * 사용자 도형 그리기 입력 (시작점 + 끝점 + 도형 타입 + 스타일) 을 받아 immutable
+ * [ShapeElement] (PageElement sealed 자식 2/3) 를 산출합니다. 본 엔진은 *builder 책임만*
+ * 수행하며 — Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ShapeViewModel])
+ * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
+ * # 도메인 모델
+ *
+ * - Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
+ *   atomic transaction 으로 통합한다 (본 엔진은 element 산출만 담당).
+ * - Page.overlays 조회 / 변경은 호출자 (ViewModel) 가
+ *   [com.starpiece.docunote.domain.document.model.Document] / [com.starpiece.docunote.domain.document.model.Page]
+ *   immutable copy-on-write 로 직접 수행한다 (HandwritingViewModel.eraseStrokeElementsAt
+ *   패턴 정합).
+ * - element 식별자는 [com.starpiece.docunote.domain.document.model.ElementId] 다 —
+ *   builder 가 새 ElementId 를 자동 발급한다.
+ *
+ * # 사용 예
+ *
+ * ```kotlin
+ * // 사용자 그리기 종료
+ * val element: ShapeElement = engine.buildShape(
+ *     type = ShapeType.RECTANGLE,
+ *     startEMU = PointEMU(100, 200),
+ *     endEMU = PointEMU(500, 400),
+ *     style = ShapeStyle.DEFAULT
+ * )
+ * editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(ownerPageId), element))
+ * ```
+ *
+ * @see ShapeElement
+ * @see com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay
  * @see ShapeEngineImpl
  */
 interface ShapeEngine {
-
-    // ========== 생성 ==========
-
     /**
-     * 도형 생성 및 Paragraph에 추가
+     * 도형 빌드 — 시작점 / 끝점 / 도형 타입 / 스타일로부터 immutable [ShapeElement] 산출.
      *
-     * 1. ShapeElement 인스턴스 생성
-     * 2. bounds 자동 계산 (updateBounds)
-     * 3. targetParagraph.addElement(shapeElement) 호출
-     * 4. parentParagraph 양방향 참조 설정
+     * # bounds 산출
      *
-     * @param type 도형 타입
-     * @param startEMU 시작점 (EMU)
-     * @param endEMU 끝점 (EMU)
-     * @param style 도형 스타일 (기본: ShapeStyle.DEFAULT)
-     * @param targetParagraph 대상 Paragraph
-     * @return 생성된 ShapeElement
+     * [type] 에 따라 [com.starpiece.docunote.domain.shape.model.ShapeType.createGeometry]
+     * 가 [com.starpiece.docunote.domain.shape.model.ShapeGeometry] 를 산출하고, 그 geometry
+     * 의 [com.starpiece.docunote.domain.shape.model.ShapeGeometry.calculateBounds] 결과가
+     * [ShapeElement.bounds] 로 사용됩니다 (page-local 절대 EMU 좌표).
+     *
+     * # invariant 보장
+     *
+     * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — 단일 점 / 정지 도형의 경우
+     *   builder 가 [RectEMU.EPSILON] padding 을 자동 적용합니다.
+     *
+     * @param type 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX).
+     * @param startEMU 시작점 (page-local EMU).
+     * @param endEMU 끝점 (page-local EMU).
+     * @param style 도형 스타일 (선 + 채우기). 기본값 [ShapeStyle.DEFAULT].
+     * @param zOrder Page.overlays 안 렌더 순서 (작을수록 아래). 기본값 0 — 호출자가
+     *               필요 시 max(existing zOrder) + 1 로 명시 갱신 가능.
+     * @return 새 ElementId 가 발급된 immutable [ShapeElement].
      */
-    fun createShape(
+    fun buildShape(
         type: ShapeType,
         startEMU: PointEMU,
         endEMU: PointEMU,
         style: ShapeStyle = ShapeStyle.DEFAULT,
-        targetParagraph: Paragraph
+        zOrder: Int = 0
     ): ShapeElement
 
-    // ========== 조회 ==========
-
-    /**
-     * ID로 도형 조회
-     *
-     * Document 전체를 순회하여 해당 ID의 ShapeElement를 찾습니다.
-     *
-     * @param shapeId 도형 ID
-     * @return ShapeElement 또는 null
-     */
-    fun getShape(shapeId: String): ShapeElement?
-
-    /**
-     * 특정 Paragraph 내 모든 도형 조회
-     *
-     * @param paragraph 대상 Paragraph
-     * @return ShapeElement 리스트
-     */
-    fun getShapesInParagraph(paragraph: Paragraph): List<ShapeElement>
-
-    /**
-     * 문서 전체의 모든 도형 조회
-     *
-     * @return ShapeElement 리스트
-     */
-    fun getAllShapes(): List<ShapeElement>
-
-    // ========== 수정 ==========
-
-    /**
-     * 도형 기하 정보 업데이트
-     *
-     * data class인 ShapeElement를 copy()로 복제하고,
-     * 부모 Paragraph에서 기존 요소를 제거 후 같은 위치에 새 요소를 삽입합니다.
-     * bounds도 자동으로 재계산됩니다.
-     *
-     * @param shapeId 대상 도형 ID
-     * @param geometry 새 기하 정보
-     * @return 업데이트 성공 여부
-     */
-    fun updateGeometry(shapeId: String, geometry: ShapeGeometry): Boolean
-
-    /**
-     * 도형 스타일 업데이트
-     *
-     * @param shapeId 대상 도형 ID
-     * @param style 새 스타일
-     * @return 업데이트 성공 여부
-     */
-    fun updateStyle(shapeId: String, style: ShapeStyle): Boolean
-
-    /**
-     * 도형 변환 적용
-     *
-     * 기존 transform과 새 transform을 결합(combine)하여 적용합니다.
-     *
-     * @param shapeId 대상 도형 ID
-     * @param transform 적용할 변환
-     * @return 업데이트 성공 여부
-     */
-    fun applyTransform(shapeId: String, transform: ElementTransform): Boolean
-
-    // ========== 삭제 ==========
-
-    /**
-     * 도형 삭제
-     *
-     * ShapeElement를 소속 Paragraph에서 제거합니다.
-     *
-     * @param shapeId 대상 도형 ID
-     * @return 삭제 성공 여부
-     */
-    fun deleteShape(shapeId: String): Boolean
-
-    // ========== 히트 테스트 ==========
-
-    /**
-     * 지정 좌표의 도형 검색
-     *
-     * Document 전체에서 해당 좌표를 포함하는 ShapeElement를 찾습니다.
-     * 여러 도형이 겹치는 경우 가장 나중에 추가된 도형(Z-order 상위)을 반환합니다.
-     *
-     * @param x X좌표 (EMU)
-     * @param y Y좌표 (EMU)
-     * @return ShapeElement 또는 null
-     */
-    fun findShapeAt(x: Int, y: Int): ShapeElement?
 }

@@ -1,65 +1,106 @@
 package com.starpiece.docunote.presentation.compose.editor
 
-import android.net.Uri
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.document.model.PageSettings
-import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
+import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.ShapeStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolveImageStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelImageStyle
+import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeStyle
+import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeType
+import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
+import com.starpiece.docunote.presentation.compose.screens.model.resolveShapeStyleTarget
+import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.document.findParagraph
+import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.OverlayAddResult
+import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
+import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
-import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.domain.editor.TextEditorEngine
-import com.starpiece.docunote.application.manager.DocumentManager
-import com.starpiece.docunote.application.viewmodel.CursorViewModel
-import com.starpiece.docunote.application.viewmodel.FormattingViewModel
-import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.application.viewmodel.RenderingViewModel
-import com.starpiece.docunote.application.viewmodel.LayoutViewModel
-import com.starpiece.docunote.application.viewmodel.TextInputViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import com.starpiece.docunote.application.viewstate.EditorViewState
-import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
+import com.starpiece.docunote.domain.layout.model.MarginPreset
+import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
+import com.starpiece.docunote.presentation.compose.screens.editor.DeletePageConfirmDialog
+import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
+import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
+import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
+import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
+import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.input.ModeSelectionGuard
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 /**
- * InputMode용 Custom Saver
- *
- * rememberSaveable은 Parcelable/Serializable 타입만 지원하므로,
- * sealed class InputMode를 저장하기 위한 custom Saver 필요.
- *
- * String으로 직렬화: "TextInput", "HandwritingInput", "ShapeDrawing"
+ * InputMode Custom Saver — sealed class 를 String 으로 직렬화.
  */
 private val InputModeSaver = Saver<InputMode, String>(
     save = { inputMode ->
@@ -74,534 +115,2071 @@ private val InputModeSaver = Saver<InputMode, String>(
             "TextInput" -> InputMode.TextInput
             "HandwritingInput" -> InputMode.HandwritingInput
             "ShapeDrawing" -> InputMode.ShapeDrawing
-            else -> InputMode.TextInput  // Fallback
+            // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 포함)은 기본 모드로 폴백.
+            else -> InputMode.TextInput
         }
     }
 )
 
 /**
+ * [PenConfig] 의 Compose listSaver.
+ *
+ * # 책임
+ *
+ * [rememberSaveable] 으로 hoist 된 [PenConfig] state 가 process death / configuration change
+ * (rotation / theme 변경 / locale 변경 등) 시 Bundle 직렬화 path 를 통해 회복되도록 5 필드 직접
+ * [listSaver] 로 직렬화한다.
+ *
+ * # 5 필드 직접 listSaver (KISS)
+ *
+ * [PenConfig] 의 5 필드 ([PenConfig.penType] / [PenConfig.color] / [PenConfig.baseWidth] /
+ * [PenConfig.minWidth] / [PenConfig.maxWidth]) 를 list 로 직접 저장한다 —
+ * 별도 wrapper / Bundle helper 도입 0 (KISS / YAGNI 정합).
+ *
+ * **타입 정합**:
+ * - [PenType] 은 [Enum.ordinal] 으로 [Int] 직렬화 → [PenType.entries] index 로 복원.
+ * - [PenConfig.color] 는 [Int] (ARGB).
+ * - [PenConfig.baseWidth] / [PenConfig.minWidth] / [PenConfig.maxWidth] 은 [Float] (Points 단위).
+ *
+ * **구버전(6필드) Bundle 호환**: 앱 업데이트 경계에서 구버전이 저장한 6번째 alpha 필드가 섞여
+ * 들어와도 `restore` 는 앞 5개 인덱스만 읽으므로 안전하게 무시된다. 리스트 크기가 부족한 경우
+ * (개별 인덱스 결손)는 예외 대신 [PenConfig.default] 필드값으로 폴백한다.
+ *
+ * # 위치 — Presentation Layer
+ *
+ * 본 Saver 는 Presentation Layer ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]
+ * 의 internal val) 에 위치한다. Domain Layer 의 [PenConfig] 가 Compose Saveable runtime 에
+ * 의존하지 않도록 분리 (Clean Architecture 정합 — Domain Layer 는 Android Framework 비의존).
+ * Presentation Layer 의 [InputModeSaver] 와 동일 sibling pattern. `internal` 가시성은
+ * `PenConfigSaverTest` (같은 모듈 test 소스셋)의 직접 접근을 위한 것이다.
+ *
+ * # 사용 예
+ *
+ * ```
+ * var penConfig by rememberSaveable(stateSaver = PenConfigSaver) {
+ *     mutableStateOf(PenConfig.default())
+ * }
+ * ```
+ *
+ * **`stateSaver` (vs `saver`)**: 본 Saver 는 [androidx.compose.runtime.MutableState] 안의
+ * value 를 직렬화하는 용도이므로 [rememberSaveable] 의 `stateSaver` 인자에 결선한다 (
+ * [InputModeSaver] 와 동일 pattern). `saver` 인자는 value 직접 직렬화 용도로 별개.
+ *
+ * @see PenConfig
+ * @see PenType
+ * @see InputModeSaver
+ */
+internal val PenConfigSaver = listSaver<PenConfig, Any>(
+    save = { config ->
+        listOf(
+            config.penType.ordinal,
+            config.color,
+            config.baseWidth,
+            config.minWidth,
+            config.maxWidth
+        )
+    },
+    restore = { saved ->
+        val default = PenConfig.default()
+        PenConfig(
+            penType = (saved.getOrNull(0) as? Int)?.let { PenType.entries.getOrNull(it) } ?: default.penType,
+            color = saved.getOrNull(1) as? Int ?: default.color,
+            baseWidth = saved.getOrNull(2) as? Float ?: default.baseWidth,
+            minWidth = saved.getOrNull(3) as? Float ?: default.minWidth,
+            maxWidth = saved.getOrNull(4) as? Float ?: default.maxWidth
+        )
+    }
+)
+
+/**
+ * [MarginPreset] Custom Saver — enum 을 name 문자열로 직렬화.
+ *
+ * 상태 타입은 [MarginPreset]? 다 (nullable). 미인식 문자열(향후 entry rename 등)에서
+ * `restore` 는 null 을 반환하며, [rememberSaveable] 은 그 null 을 그대로 감싼 non-null
+ * `MutableState<MarginPreset?>` 를 돌려준다 — init 람다가 재실행되는 것이 아니다. 복원된
+ * null 은 "명시 의도 없음 → 여백 설정으로부터의 파생 판정만 사용" 이라는
+ * [com.starpiece.docunote.presentation.compose.toolbar.LayoutTab] 의 기존 null 의미론과
+ * 정확히 같은 값이므로, 별도 폴백 규약 없이 안전하게 강등된다.
+ *
+ * [InputModeSaver] / [PenConfigSaver] 와 동일 sibling pattern (Presentation Layer
+ * file-private 배치 — Domain Layer 가 Compose Saveable runtime 에 의존하지 않는다).
+ *
+ * @see InputModeSaver
+ * @see PenConfigSaver
+ */
+private val MarginPresetSaver = Saver<MarginPreset?, String>(
+    save = { it?.name },
+    restore = { saved -> MarginPreset.entries.firstOrNull { it.name == saved } }
+)
+
+/**
+ * [PageId] Custom Saver — raw 문자열 직렬화. [MarginPresetSaver] sibling(file-private).
+ */
+private val PageIdSaver = Saver<PageId?, String>(
+    save = { it?.raw },
+    restore = { saved -> PageId(saved) }
+)
+
+/**
+ * 여백 프리셋 재-seed 발화 판정 — owner [PageId] "전환" 시에만 true.
+ *
+ * `margins` 값은 입력이 아니다 — 같은 페이지 안 값 변화(사용자 mm 편집·Undo)로 재-seed 하면
+ * 명시 CUSTOM 선택이 파생 판정에 덮이는 결함(ADR-0019 가 금지한 형태)이 재발한다. null
+ * owner(전이 창)는 판정 보류다 — 전환으로 취급하지 않는다.
+ *
+ * @param previousOwnerPageId 직전에 관측한 owner PageId.
+ * @param ownerPageId 현재 owner PageId.
+ */
+internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId: PageId?): Boolean =
+    ownerPageId != null && previousOwnerPageId != null && previousOwnerPageId != ownerPageId
+
+/**
  * 메인 에디터 화면 컴포넌트.
  *
- * ## InputMode State Ownership (DOCUNOTE-88 Phase 5 완료)
+ * # Shape / Image state 결선
  *
- * **State Hoisting Pattern**:
- * - EditorScreen이 inputMode 상태를 소유 (Single Source of Truth)
- * - Toolbar와 EditorCanvas에 state/callback을 전달
- * - Configuration change 시 자동 복원 (rememberSaveable)
+ * - **ShapeViewModel state collectAsState**:
+ *   [ShapeViewModel.selectedShapeType] (StateFlow<ShapeType>) + [ShapeViewModel.currentStyle]
+ *   (StateFlow<ShapeStyle>) 를 EditorScreen 안에서 직접 [collectAsState] 로 collect 한다 —
+ *   [PenConfig] hoist sibling pattern (currentPenConfig hoist + onPenConfigChanged
+ *   결선) 과 동일 UDF pattern 을 적용한다. ShapeViewModel = state owner /
+ *   EditorScreen = collect site / [ToolbarPanel] = stateless presenter / `InsertTab` = selected
+ *   비교 site.
  *
- * **Architecture Benefits**:
- * - ViewModel에서 UI-only state 제거 (Clean Architecture 준수)
- * - Compose 네이티브 State 관리 (ViewModel 불필요)
- * - 테스트 단순화 (ViewModel mocking 불필요)
- * - Unidirectional Data Flow (UDF) 구현
+ * - **ToolbarPanel default 보존 + 호출 site effective cascading**:
+ *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT` /
+ *   `selectedImageStyle = null`) 은 보존한다 (KISS + backward compat). EditorScreen 호출
+ *   site 만 effective 값 (`panelShapeType` / `panelShapeStyle` — 도형 선택 중이면 선택
+ *   element 값, 비선택이면 다음-그리기 값 — 과 `panelImageStyle`) 을 명시 인자로
+ *   cascading 하여, 선택 element 스타일 표시/편집과
+ *   ELLIPSE / LINE / ARROW 도구 토글 시 InsertTab 의 selected 시각이 정확히 반영된다.
  *
- * ## 책임
+ * - **fingerAsPenEnabled cascading**:
+ *   fingerAsPenEnabled rememberSaveable hoist + ToolbarPanel cascading + EditorCanvas
+ *   cascading 으로, ShapeType / ShapeStyle cascading 과 동일 UDF pattern 을 따른다.
  *
- * - 3단 레이아웃 구성 (PageThumbnail, EditorCanvas, Toolbar)
- * - ViewModel StateFlow → Compose State 통합
- * - EditorCanvas를 통한 Pure Compose 렌더링 (AndroidView wrapper 제거 완료)
- * - HandwritingViewModel 생성 및 전달
- * - ShapeViewModel 생성 및 전달 (DOCUNOTE-21 Stage 10)
- * - InputMode State 관리 (Single Source of Truth)
+ * # Shape / Image ViewModel hoist
  *
- * ## Phase 4 Pure Compose Architecture
+ * - **Shape**:
+ *   [ShapeViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (별도 ViewModel +
+ *   EditorScreen 직접 hoist). [HandwritingViewModel] sibling 패턴을 따른다.
+ *   `onShapeTypeChanged` callback 이 `shapeViewModel.setShapeType` +
+ *   `inputMode = InputMode.ShapeDrawing` 전환으로 결선된다. `onShapeStyleChanged` callback 은
+ *   [resolveShapeStyleTarget] 판정 기반 분기 hub 다 — 도형 선택 중이면
+ *   `shapeViewModel.updateSelectedStyle` (선택 element 의 style 교체), 비선택이면
+ *   `shapeViewModel.setStyle` (다음-그리기 기본 스타일) 로 라우팅된다. 패널 표시값
+ *   (`panelShapeStyle` / `panelShapeType`) 도 같은 [selectedShapeElement] collect 값에서
+ *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립한다.
  *
- * - UI Shell: Compose (Preview 가능)
- * - Core Canvas: EditorCanvas Composable (Preview 가능)
- * - AndroidView wrapper: 0개 (완전 제거)
+ * - **Image**:
+ *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (dpi 인자 — EditorCanvas
+ *   본문 산출 SSoT 정합 — [DpiConstants.densityToDpi]([LocalDensity.current].density)). SAF launcher
+ *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 를 등록하여 URI
+ *   결과 시점에 URI 만 [ImageViewModel.insertImage] dispatch 인자로 전달한다 — 삽입 대상 페이지는
+ *   presentation 이 아니라 dispatch 시점 도메인이 커서 표시 페이지 권위(`AddOverlay.Target.CaretDisplayPage`
+ *   해상 + 실패 시 폴백 사다리)로 산출한다.
+ *   `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
+ *   (image MIME filter wildcard) 로 직접 결선된다. `onImageStyleChanged` callback 은
+ *   [resolveImageStyleTarget] 판정 기반 hub 다 — Image 선택 중이면
+ *   `imageViewModel.updateSelectedImageStyle` (선택 element 의 style 교체, ReplaceOverlay
+ *   단일 dispatch), 비선택이면 no-op drop 으로 라우팅된다 (Image 는 다음-그리기 스타일
+ *   상태가 없어 Shape 의 NEXT_DRAW 등가물이 부재 — emit↔deselect race 방어 분기).
+ *   패널 표시값 (`panelImageStyle`) 도 같은 [selectedImageElement] collect 값에서
+ *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립하며,
+ *   `panelImageStyle` 의 non-null 자체가 `InsertTab` 의 Image 테두리 섹션 전환 게이트다.
  *
- * @param documentManager 문서 관리 ViewModel
- * @param cursorViewModel 커서 상태 ViewModel
- * @param textInputViewModel 텍스트 입력 ViewModel
- * @param formattingViewModel 서식 상태 ViewModel
- * @param paragraphViewModel 단락 관리 ViewModel
- * @param renderingViewModel 렌더링 상태 ViewModel
- * @param textEditorEngine 텍스트 편집 엔진 (DOCUNOTE-74 Stage 7: HandwritingViewModel에 전달)
- * @param editorDependencies Editor 공유 의존성
- * @param initialInputMode 초기 입력 모드 (기본값: TextInput)
+ * - **이미지 삽입 위치 판정**:
+ *   삽입 위치 판정은 dispatch 시점 도메인의 커서 표시 페이지 권위 해상(`AddOverlay.Target.CaretDisplayPage`)
+ *   + 실패 시 폴백 사다리 소관이다 — presentation 은 URI 만 dispatch 한다. 이미지는 SAF picker
+ *   삽입이라 손글씨·도형처럼 그려진 band 가 없으므로 커서 표시 page 기준이다 (도형·손글씨·eraser
+ *   는 그린 band 로 owner 각인 — 공급형 `Target.Page`).
  *
- * @see InputMode State Hoisting Pattern 설명
- * @see EditorCanvas inputMode 파라미터 사용법
- * @see com.starpiece.docunote.ui.toolbar.ToolbarPanel currentInputMode 파라미터 사용법
+ * - **ContentResolver byte path**:
+ *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
+ *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출한다 —
+ *   EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다 (ByteArray 변환은 ImageViewModel 안 IO
+ *   thread 영역, ImageViewModel.factory 의 `androidContext().contentResolver` SSoT —
+ *   ViewModelModule.kt:653).
+ *
+ * # IME 결선
+ *
+ * - **TapToMoveCursorLayer onTapDispatched**:
+ *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 invisible BasicTextField 의
+ *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
+ *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
+ *   (imeFocusRequester 는 이미 IME 기본 focus 소유자이므로 재요청은 idempotent 이며,
+ *   tap → MoveCursor dispatch 는 변경되지 않는다).
+ *
+ * - **onPreviewKeyEvent 결선 (공통 조상 Box)**:
+ *   외장 키보드 시점의 키 처리를 [handleEditorPreviewKey] 로 위임한다(부수효과가 콜백 인자로
+ *   전부 노출되는 production 소유 순수 함수). 인터셉터는 invisible BasicTextField 의 공통 조상
+ *   Box 에 배선되어, 조상→자손 터널링으로 focus 를 쥔 자손보다 먼저 dispatch 받는다(focus-무관
+ *   도달). **편집형 양보(claim) 보유자가 focus 를 쥔 상태([isEditableFieldFocused])면 전 키를
+ *   pass-through**한다(dispatch/composing 부수효과 0) — 그 필드 자신의 InputConnection·내장
+ *   KeyMapping 이 편집을 처리한다. 그렇지 않으면 현행 문서 편집 라우팅이 적용된다 — bare
+ *   방향키/Enter/Backspace/Delete 는 EditorCommand dispatch + consume(true), bare Page Up/Down 은
+ *   뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 — D6=A), Ctrl+Z/Y 는
+ *   Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게 EditorCommand 비생성),
+ *   그 외 Ctrl 조합은 no-op swallow(consume), **문자 키는 조상 Box 에서 소비하지
+ *   않고(false return) focus 자손 BasicTextField 의 InputConnection 으로 위임**하여 한글 IME
+ *   조합/commit 이 onValueChange path 로 흡수된다 — 문자 InsertText 는 IME onValueChange 단일
+ *   경로다.
+ *
+ * # focus 소유자 (IME 기본 focus 소유자)
+ *
+ * invisible BasicTextField(imeFocusRequester)가 **IME 기본 focus 소유자**다. `LaunchedEffect(Unit)`
+ * first composition focus + `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] 의
+ * 조건부 재획득(reclaim) path([shouldReclaimImeFocus])로, 편집형 양보(claim) 보유자가 없는 한
+ * (`editableFocusClaims == 0`) transient focus 상실(Dialog dismiss 등) 후 focus 를 회복한다.
+ * 편집형 claim 보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를
+ * 유지하며, 조상 Box onPreviewKeyEvent 는 그 상태에서도 항상 focus 를 쥔 자손이 있어야
+ * 발화하므로(focus-무관 도달) [handleEditorPreviewKey] 의 라우팅 전제는 그대로 유지된다.
+ *
+ * # callback dispatch + Snackbar + formattingState
+ *
+ * - [ToolbarPanel] 의 텍스트 서식 4 callback
+ *   (`onFormatChanged` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 이
+ *   [EditorViewModel.dispatch] 로 결선된다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
+ *   손글씨 / 도형 / 이미지 5 callback (`onPenConfigChanged` / `onShapeTypeChanged` /
+ *   `onShapeStyleChanged` / `onImageStyleChanged` / `onImageInsertRequested`) 도 각각
+ *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
+ *   선택-element·다음-그리기 분기 hub / 선택-element 라우팅 hub (SELECTED_ELEMENT 위임,
+ *   NONE no-op drop) / SAF image picker 로 결선된다.
+ * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
+ *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
+ *   BackspaceNoOp / SelectionClamped / NoOp 은 silent).
+ * - [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
+ *   읽어 [FormattingViewState] 를 산출한다. EditorViewModel 에 별도 StateFlow 를 두지 않고
+ *   Composable 안에서 derive 한다.
+ * - LayoutTab 의 PageSettings 변경은 [EditorViewModel] 의 페이지 설정 적용 헬퍼로 중계되어
+ *   커서 소유 PermanentPage 에 적용된다. 표시는 [EditorViewModel.currentPageSettings] collect.
+ *
+ * @param editorViewModel 단일 [EditorViewModel].
+ * @param editorDependencies Editor 공유 의존성.
+ * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
  */
 @Composable
 fun EditorScreen(
-    documentManager: DocumentManager,
-    cursorViewModel: CursorViewModel,
-    textInputViewModel: TextInputViewModel,
-    formattingViewModel: FormattingViewModel,
-    paragraphViewModel: ParagraphViewModel,
-    renderingViewModel: RenderingViewModel,
-    textEditorEngine: TextEditorEngine,
-    editorDependencies: com.starpiece.docunote.di.EditorDependencies,
+    editorViewModel: EditorViewModel,
+    editorDependencies: EditorDependencies,
     initialInputMode: InputMode = InputMode.TextInput,
-    // DOCUNOTE-92 Stage 5: Context Menu 콜백 추가
     onCutAction: () -> Unit = {},
     onCopyAction: () -> Unit = {},
     onPasteAction: () -> Unit = {},
     onDeleteAction: () -> Unit = {},
-    // DOCUNOTE-138: Scaffold padding 전달용 (EditorScreenHost 가 AppBar 호스팅)
     modifier: Modifier = Modifier,
 ) {
-    // Stage 36: InputMode State Hoisting (Single Source of Truth)
+    // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
         mutableStateOf(initialInputMode)
     }
 
-    // Debug: InputMode 초기화 로그
-    SideEffect {
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorScreen", "InputMode state: ${inputMode.displayName()}")
+    // ============================================================================
+    // fingerAsPenEnabled state hoist
+    //
+    // EditorScreen 이 fingerAsPenEnabled state 의 SSoT 다. DrawTab Section 0 Switch toggle →
+    //   onFingerAsPenEnabledChanged callback → 본 state 갱신 → ToolbarPanel + EditorCanvas +
+    //   InkInputLayer 로 cascading.
+    // InputMode 와 fingerAsPenEnabled 는 분리된 별도 state 다. InputMode 의 의미
+    //   (TextInput / HandwritingInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
+    //
+    // ## rememberSaveable 회복
+    // process death / configuration change 시 fingerAsPenEnabled 도 InputMode 와 동일하게
+    // 회복된다. Boolean 은 rememberSaveable 의 default Saver 가 자동 처리 (Bundle/Parcelable 호환).
+    //
+    // ## 초기값 = false
+    // 첫 실행 시 손가락은 cursor placement (TapToMoveCursorLayer) 위임이 default 다.
+    // Stylus 입력은 fingerAsPenEnabled 무관 항상 InkInputLayer 처리.
+    // ============================================================================
+    var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
+
+    // ============================================================================
+    // penConfig state hoist.
+    //
+    // EditorScreen 이 [PenConfig] state 의 SSoT 다. DrawTab Section 1 ~ 4 의
+    // PenType / 색상 / baseWidth toggle → onPenConfigChanged callback → 본 state 갱신
+    // → ToolbarPanel (`currentPenConfig` 인자) + EditorCanvas (`penConfig` 인자)
+    // → InkInputLayer (`penConfig` 인자) cascading 한다.
+    //
+    // internal [PenConfigSaver] (5 필드 직접 listSaver — penType ordinal / color /
+    // baseWidth / minWidth / maxWidth) 로 직렬화하여 process death /
+    // configuration change 시 회복한다.
+    //
+    // ## 초기값 = [PenConfig.default]
+    // PEN / 검정 / 2.0pt baseWidth (PenType.PEN SSoT) — 사용자 친화 첫 진입.
+    // ============================================================================
+    var penConfig by rememberSaveable(stateSaver = PenConfigSaver) {
+        mutableStateOf(PenConfig.default())
+    }
+
+    // ============================================================================
+    // colorMemory state hoist (D13) — penType(PEN/PRESSURE_PEN/HIGHLIGHTER) 별 마지막
+    // 사용 색 기억. [PenTypeColorMemory.Saver] 로 직렬화하여 penConfig 와 동일하게 process
+    // death / configuration change 시 회복한다. onPenConfigChanged 콜백에서
+    // [resolvePenConfigChange] 를 통해 penConfig 와 함께 갱신된다.
+    // ============================================================================
+    var colorMemory by rememberSaveable(stateSaver = PenTypeColorMemory.Saver) {
+        mutableStateOf(PenTypeColorMemory.default())
+    }
+
+    // EditorViewModel StateFlow 구독
+    val document by editorViewModel.document.collectAsState()
+
+    // LAYOUT 탭 대상 페이지 설정 — 커서 소유 PermanentPage(Ephemeral 커서 시 부모) 의
+    //   (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
+    //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
+    //   currentPageId(뷰포트 세로 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
+    //   결선과 무관한 별개 개념이다 — 혼용 금지.
+    val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
+
+    // ============================================================================
+    // selectedMarginPreset state hoist — 여백 프리셋 명시 상태(의도 채널).
+    //
+    // EditorScreen 이 이 state 의 SSoT 다. ToolbarPanel/LayoutTab 은 파라미터 중계만
+    // 하고 상태를 복제하지 않는다. 갱신은 사용자의 여백 드롭다운 선택(LayoutTab 의
+    // `onMarginPresetSelected` 파라미터)으로만 발생한다 — mm 직접 입력 commit / Undo /
+    // 프리셋 값 적용 재구성으로는 갱신하지 않는다(sticky). 값 채널(LayoutTab 의
+    // `currentPageSettings.margins`)이 CUSTOM 이 아닌 프리셋으로 되돌아가도 이 명시 상태는
+    // 유지되며, LayoutTab 내부의 effective 산식이 CUSTOM 인 동안만 명시 상태가 파생 판정을
+    // 이긴다.
+    //
+    // seed(최초 1회) 는 [editorViewModel] 이 생성자 시점부터 실 document 를 보유하므로
+    // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선)
+    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 커서 소유
+    // PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
+    // process death / configuration change 시에도 복원된다.
+    // ============================================================================
+    var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver) {
+        mutableStateOf<MarginPreset?>(
+            detectMarginPreset(currentPageSettingsState.pageSettings.margins)
+        )
+    }
+
+    // D6 구현 불변 2: 직전 owner 보유 상태도 rememberSaveable — 복원 직후 첫 컴포지션이 owner
+    //   변화로 오판정해 복원된 CUSTOM 명시 의도를 파생값으로 덮는 것을 막는다 (ADR-0034).
+    var lastMarginSeedOwnerPageId by rememberSaveable(stateSaver = PageIdSaver) {
+        mutableStateOf(currentPageSettingsState.ownerPageId)
+    }
+
+    // 컴포지션 동결 — 위임 프로퍼티(currentPageSettingsState)를 effect 코루틴 안에서 읽으면
+    //   실행 시점의 최신 세대가 반환돼 키(ownerPageId)와 읽는 값(margins)의 세대가 갈린다.
+    //   래퍼 전체를 지역 val 로 동결해 키와 값이 같은 CurrentPageSettings 인스턴스에서 나오게
+    //   한다 (displayedPageSettings 동결과 동일 기법).
+    val currentPage = currentPageSettingsState
+
+    // 재-seed 발화 — owner PageId 전환 시에만 (D6=B, ADR-0034). 키는 ownerPageId 단독:
+    //   같은 페이지 안 settings 값 변화로는 effect 가 재시작되지 않는다 (219 재발 방지 1차 방어;
+    //   2차 방어는 shouldReseedMarginPreset 이 margins 를 입력으로 받지 않는 것 자체다).
+    LaunchedEffect(currentPage.ownerPageId) {
+        if (shouldReseedMarginPreset(lastMarginSeedOwnerPageId, currentPage.ownerPageId)) {
+            // 동결 래퍼 1회 읽기 — ownerPageId 와 margins 가 같은 CurrentPageSettings 세대다.
+            selectedMarginPreset = detectMarginPreset(currentPage.pageSettings.margins)
+        }
+        if (currentPage.ownerPageId != null) {
+            lastMarginSeedOwnerPageId = currentPage.ownerPageId
         }
     }
 
-    // Stage 2: HandwritingViewModel 생성 (DOCUNOTE-74 Stage 7: TextEditorEngine 직접 주입)
-    val handwritingViewModel = remember(textEditorEngine) {
-        com.starpiece.docunote.application.viewmodel.HandwritingViewModel(textEditorEngine)
+    val documentVersion by editorViewModel.documentVersion.collectAsState()
+    val cursor by editorViewModel.cursor.collectAsState()
+    val lastOutcome by editorViewModel.lastOutcome.collectAsState()
+
+    // ============================================================================
+    // 페이지 관리 파생 상태 (D1) — INSERT 탭 삭제 버튼 enabled + 삭제 확인
+    //   다이얼로그 게이팅. EditorViewModel 이 SSoT — 본 화면은 collect + 표시 여부 분기만
+    //   수행한다 (Document 구조 직접 접근 0).
+    // ============================================================================
+    val canDeleteCurrentPage by editorViewModel.canDeleteCurrentPage.collectAsState()
+    val isCurrentPageContentEmpty by editorViewModel.isCurrentPageContentEmpty.collectAsState()
+
+    // 페이지 삭제 확인 다이얼로그 표시 상태 (UDQ-2=C 조건부 확인) — "페이지 삭제" 버튼 tap
+    //   시점에 isCurrentPageContentEmpty 가 false(파괴될 콘텐츠 있음)이면 true 로 세팅돼
+    //   DeletePageConfirmDialog 가 표시된다. true(빈 페이지)면 다이얼로그를 거치지 않고
+    //   즉시 삭제한다.
+    var showDeletePageConfirm by remember { mutableStateOf(false) }
+
+    // ============================================================================
+    // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) — 요청 State 하향 + handled/currentPage 콜백 상향.
+    //   transform 소유는 EditorCanvas 가 계속 보유 (renderer Spec §12.1 계약 유지) — 여기 두 state
+    //   는 "요청됨" / "현재 보이는 페이지" 만 들고, transform 자체를 계산·저장하지 않는다.
+    //
+    //   pageJumpRequest: 사이드바 탭 또는 키보드 페이지 네비게이션이 설정한 단발 요청. null = 요청
+    //     없음. EditorCanvas 가 소비 후 onPageJumpHandled 로 null clear 를 위임한다.
+    //   currentPageId: EditorCanvas 내부 단일 지점(뷰포트 세로 중앙점 포함 페이지)에서 파생돼
+    //     onCurrentPageChanged 로 상향 통지되는 값 — currentPage 의 SSoT 는 이 state 하나다.
+    // ============================================================================
+    var pageJumpRequest by remember { mutableStateOf<PageId?>(null) }
+    var currentPageId by remember { mutableStateOf<PageId?>(null) }
+
+    // 문서 전환 시 채널 리셋 (방어) — 이전 문서의 요청/현재페이지가 새 문서로 새어들지 않는다.
+    LaunchedEffect(document.id) {
+        pageJumpRequest = null
+        currentPageId = null
     }
 
-    // DOCUNOTE-21 Stage 10: ShapeViewModel 생성
-    // HandwritingViewModel과 동일한 패턴 (remember + 직접 생성)
-    // ShapeEngine과 TextEditorEngine은 EditorDependencies에서 접근
-    val shapeViewModel = remember(editorDependencies) {
-        com.starpiece.docunote.application.viewmodel.ShapeViewModel(
-            shapeEngine = editorDependencies.shapeEngine,
-            textEditorEngine = editorDependencies.textEditorEngine
+    // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치(프로덕션 호출자 1곳, R7). EphemeralPage
+    //   포함 평탄 인덱스는 문서 성장으로 재배열될 수 있으나, 채널 어휘 자체는 PageId 로 고정돼
+    //   있어(§2.4.1) 이 사상은 패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다.
+    //
+    //   판정·보유 갱신은 CurrentPageIndexMapping.kt 로 추출돼 있다(renderer Spec §16.5):
+    //   - currentPageId 미상향(최초 진입) → 1 (정당 초기값)
+    //   - 문서에서 발견 → 평탄 인덱스 + 1
+    //   - 미발견(정당 소실 — 삭제·병합) → 직전 유효 인덱스 유지(1..페이지 수 clamp, 보유 값이 없는
+    //     최초·문서 전환 직후에는 1). 이 보유 값은 "표시 캐시" 일 뿐이다 — currentPage 의 채널 권위는
+    //     여전히 위 currentPageId state 선언의 주석대로 그 state 하나이며, 다음 상향 통지가 자연 정정한다.
+    //
+    //   캐시 인스턴스는 remember(document.id) 로 컴포지션과 동기 리셋된다 — 문서 전환 첫 컴포지션에서
+    //   구 currentPageId 가 새 문서에 미발견이어도 lastValidIndex 가 아직 0(미보유)이라 "미상향 → 1"
+    //   정당 초기값으로 떨어진다(§2.3.2 ⓑ). 위 LaunchedEffect(document.id) 의 currentPageId = null
+    //   리셋은 채널 위생으로 별도 유지한다.
+    //
+    //   navigatePage 의 기준점 폴백(아래)도 이 값을 그대로 쓰므로, 소실 직후 키보드 페이지
+    //   네비게이션은 1페이지가 아니라 직전 위치 근방에서 전진·후진을 재개한다 — 결함이 아니라
+    //   D2=B 정책이 사상을 경유해 자연 전파된 귀결이다.
+    val currentPageIndexCache = remember(document.id) { CurrentPageIndexCache() }
+    val currentPageIndex = remember(document, currentPageId) {
+        currentPageIndexCache.resolve(document.pages, currentPageId)
+    }
+
+    // 키보드 페이지 네비게이션(AC5, D5=A) — [PageNavRequest] → pageJumpRequest 하향. 사이드바와
+    //   동일 채널(D2 채널 재사용)이라 배치 정책(D3=B)·clamp 는 완전 공용이다.
+    //
+    //   pending-aware 기준 인덱스 — in-flight [pageJumpRequest] 가 있으면 그 대상에서 다음을
+    //   산출한다. currentPageIndex 는 [EditorCanvas 파생 → 상향 통지 → 이 state 재구성] 왕복 후에야
+    //   갱신되므로, 왕복 전 도착한 두 번째 키 이벤트가 같은 대상을 재계산해 페이지 전진이 조용히
+    //   정지하는 경로(§2.4.1 "동일값 재설정 = no-op")가 열린다(bare PageUp/PageDown 은 연속 전진이
+    //   의도라 isRepeat 게이트를 두지 않는다 — R18). in-flight PageId 를 기준 삼으면 왕복 지연과
+    //   무관하게 대상이 순차 전진한다.
+    //
+    //   소실 방어: in-flight PageId 가 문서에서 사라졌으면(indexOfFirst = −1) currentPageIndex
+    //   기준으로 자연 폴백한다.
+    fun navigatePage(request: PageNavRequest) {
+        val pages = document.pages
+        if (pages.isEmpty()) return
+        val baseIdx = pageJumpRequest
+            ?.let { req -> pages.indexOfFirst { it.id == req } }
+            ?.takeIf { it >= 0 }
+            ?: (currentPageIndex - 1).coerceIn(0, pages.lastIndex)
+        val targetIdx = when (request) {
+            PageNavRequest.PREVIOUS_PAGE -> (baseIdx - 1).coerceAtLeast(0)
+            PageNavRequest.NEXT_PAGE -> (baseIdx + 1).coerceAtMost(pages.lastIndex)
+            PageNavRequest.FIRST_PAGE -> 0
+            PageNavRequest.LAST_PAGE -> pages.lastIndex
+        }
+        pageJumpRequest = pages[targetIdx].id
+    }
+
+    // HandwritingViewModel 주입.
+    //   ViewModelModule 에 등록된 viewModel { (editorViewModel) -> HandwritingViewModel(...) }
+    //   factory 를 koinViewModel + parametersOf(editorViewModel) 로 호출. EditorViewModel
+    //   인스턴스가 동일 NavBackStackEntry ViewModelStore 에서 cascading 되므로 dispatch 결선
+    //   정합 보장 (HandwritingViewModel.endLiveStroke → EditorViewModel.dispatch(AddOverlay)).
+    val handwritingViewModel: HandwritingViewModel = koinViewModel(
+        parameters = { parametersOf(editorViewModel) }
+    )
+
+    // ============================================================================
+    // Shape + Image ViewModel hoist.
+    //
+    // [ShapeViewModel] 을 별도 ViewModel 로 EditorScreen 안에서 직접 hoist 한다.
+    //   [HandwritingViewModel] sibling 패턴 — `koinViewModel + parametersOf(editorViewModel)`.
+    //   ViewModelModule.kt:619 의 `viewModel { (editorViewModel) -> ShapeViewModel(...) }`
+    //   factory 가 단일 진입점이다.
+    //
+    // [ImageViewModel] 도
+    //   동일 패턴 — `koinViewModel + parametersOf(editorViewModel, dpi)`. dpi 산출은
+    //   EditorCanvas (DpiConstants.densityToDpi(LocalDensity.current.density)) 와 동일 SSoT
+    //   정합 (DPI SSoT 정본 = DpiConstants). ViewModelModule.kt:653 의
+    //   `viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }` factory 의 dpi 인자.
+    //
+    // ## DI scope 정합
+    // EditorScope (NavBackStackEntry-scoped ViewModelStore) 에서 cascading 되므로 동일
+    // [EditorViewModel] 인스턴스가 dispatch 결선 정합 보장 — Shape: `editorViewModel.dispatch(
+    // EditorCommand.AddOverlay)` / Image: 동일 path. process death / configuration change
+    // 시 Koin scoped ViewModelStore 재사용으로 자동 회복 (HandwritingViewModel sibling 정합).
+    //
+    // ## DPI 산출 (LocalDensity SSoT)
+    // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — [DpiConstants.densityToDpi] 가
+    // DPI (dots per inch, 표준 mdpi = 160 dpi 기준) 를 산출한다 (정본 등식은 DpiConstants 에
+    // 귀속). EditorCanvas 본문 `dpi` 변수와 동일 SSoT 정합 (Editor 매체는 Compose LocalDensity 기반).
+    // ============================================================================
+    val density = LocalDensity.current
+    val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
+
+    val shapeViewModel: ShapeViewModel = koinViewModel(
+        parameters = { parametersOf(editorViewModel) }
+    )
+
+    // ============================================================================
+    // ShapeViewModel state collectAsState
+    //   ([ShapeViewModel.selectedShapeType] + [ShapeViewModel.currentStyle] +
+    //   [ShapeViewModel.selectedShapeElement] 결선).
+    //
+    // EditorScreen 안에서 직접 collectAsState 한다.
+    //   [PenConfig] hoist sibling pattern (currentPenConfig hoist + onPenConfigChanged
+    //   결선) — ShapeType / ShapeStyle / 선택 ShapeElement 도 동일 pattern 을 적용한다.
+    //   [ShapeViewModel] 이 state owner / EditorScreen 이 collect site (UDF) /
+    //   [ToolbarPanel] 이 stateless presenter / `InsertTab` 이 selected 비교 site 다.
+    //   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE`
+    //   / `= ShapeStyle.DEFAULT`) 은 보존한다 (KISS + backward compat). 본 EditorScreen 호출
+    //   site 는 항상 명시 인자를 cascading 하므로 default fallback 을 사용하지 않는다.
+    //
+    // ## 인자 명시 결선 (effective 값 cascading)
+    // ToolbarPanel 호출 site 가 selectedShapeType / currentShapeStyle 인자를 effective 값
+    // ([panelShapeType] / [panelShapeStyle]) 으로 명시 cascading 한다 — 도형 선택 중이면
+    // 선택 element 의 값, 비선택이면 다음-그리기 값이 패널에 표시/편집된다.
+    //
+    // ## ShapeViewModel state flow 명명
+    // ShapeViewModel.kt 의 실제 StateFlow 명은 `selectedShapeType` (ShapeType) +
+    // `currentStyle` (ShapeStyle). ToolbarPanel parameter 명은 `selectedShapeType` +
+    // `currentShapeStyle` — `currentStyle` ≠ `currentShapeStyle` 명명 차이가 존재하나
+    // ToolbarPanel parameter 가 SSoT (presenter 시그니처 보존) — EditorScreen 안에서
+    // 변수 명을 `currentShapeStyle` 로 alias 하여 ToolbarPanel 인자 cascading 정합.
+    //
+    // ## effective 계산 — 동일-source 불변
+    // [panelShapeStyle] / [panelShapeType] 은 [resolvePanelShapeStyle] /
+    // [resolvePanelShapeType] 순수 helper 로 derive 한다. 라우팅 판정
+    // ([resolveShapeStyleTarget] — onShapeStyleChanged hub) 과 표시값과 with* builder base
+    // 가 전부 [selectedShapeElement] 단일 collect 값에서 파생되므로 (동일-source 불변),
+    // "표시는 element 값인데 emit base 는 다음-그리기 값" 인 base 부정합이 구조적으로
+    // 차단된다. 기존 [selectedShapeId] collect (context menu dangling 가드 용도) 는 별개
+    // 관심사로 보존한다.
+    //
+    // ## 도형 타입 grid 강조 안전성 (InputMode 불변 의존)
+    // panelShapeType cascading 이 InsertTab 도형 타입 grid 의 selected 강조
+    // (`currentInputMode == ShapeDrawing && selectedShapeType == type`) 에 미치는 부수
+    // 효과는 없다 — element 선택은 TextInput 모드에서만 성립하고 (ShapeDrawing 진입 시
+    // ModeSelectionGuard 가 deselect), grid 강조는 ShapeDrawing 모드가 1차 게이트이므로
+    // 두 상태의 교집합은 steady-state 기준 공집합이다. 이 안전성은 "element 선택은
+    // TextInput 모드 한정" 불변에 의존한다 (ModeSelectionGuard deselect 가 effect 기반이라
+    // 최대 1 composition pass 의 일시 강조 transient 는 자가 해소되는 양성 거동).
+    // ============================================================================
+    val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
+    val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
+    val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+
+    val panelShapeStyle = resolvePanelShapeStyle(selectedShapeElement, currentShapeStyle)
+    val panelShapeType = resolvePanelShapeType(selectedShapeElement, selectedShapeType)
+
+    // ============================================================================
+    // 도형 그리기 1회 종료 시 자동 모드 해제.
+    //
+    // [ShapeViewModel.drawingMode] 는 그리기 라이프사이클 SSoT 다. 그리기 제스처 1회가 끝나면
+    // (유효 도형 commit 성공 또는 too-small 폐기) 항상 DRAWING → IDLE 로 전이한다. 이 전이를
+    // 관찰해 InputMode SSoT 를 [InputMode.TextInput] 으로 되돌려, 사용자가 도형 하나를 그린 뒤
+    // 곧바로 텍스트 편집/도형 선택으로 복귀할 수 있게 한다.
+    //
+    // ## 전이 가드 (직전값 DRAWING && 현재값 IDLE)
+    // drawingMode 는 시작 시 IDLE 이므로 "현재값 == IDLE" 단순 판정은 그리기 시작 전부터 매 프레임
+    // 발화한다. 직전값을 [remember] 로 기억해 *전이* 만 트리거 — IDLE 고정 상태의 재발화를 차단한다.
+    // commit 성공·too-small 폐기 모두 DRAWING → IDLE 이므로 본 전이가 두 종료 경로를 균일 포괄한다.
+    //
+    // ## 모드 가드 (inputMode is ShapeDrawing)
+    // 전이 시점에 사용자가 이미 다른 모드로 빠져나갔다면(경쟁) InputMode 를 덮어쓰지 않는다.
+    //
+    // ## ModeSelectionGuard 와의 책임 분리
+    // 해제 후 inputMode = TextInput 이 되면 위쪽 LaunchedEffect(inputMode) 의
+    // ModeSelectionGuard.shouldDeselectOnEnter(TextInput) 는 false → 방금 그린 도형 선택이 보존된다.
+    // 본 effect 는 종료 트리거, 가드는 진입 모드 판정으로 책임이 분리되어 충돌하지 않는다.
+    // ============================================================================
+    val drawingMode by shapeViewModel.drawingMode.collectAsState()
+    val prevDrawingMode = remember { mutableStateOf(drawingMode) }
+    LaunchedEffect(drawingMode) {
+        if (prevDrawingMode.value == ShapeDrawingMode.DRAWING &&
+            drawingMode == ShapeDrawingMode.IDLE &&
+            inputMode is InputMode.ShapeDrawing
+        ) {
+            inputMode = InputMode.TextInput
+        }
+        prevDrawingMode.value = drawingMode
+    }
+
+    val imageViewModel: ImageViewModel = koinViewModel(
+        parameters = { parametersOf(editorViewModel, dpi) }
+    )
+
+    // ============================================================================
+    // Image 스타일 패널 표시값 derive (동일-source 불변) — Shape effective derive 블록 대칭.
+    //
+    // 판정([resolveImageStyleTarget] — onImageStyleChanged hub)과 표시값·with* builder base
+    // ([panelImageStyle]) 가 전부 [selectedImageElement] 단일 collect 값에서 파생된다 —
+    // "표시는 element 값인데 emit base 는 다른 값" 인 base 부정합을 구조적으로 차단한다.
+    // panelImageStyle 의 non-null 자체가 InsertTab 의 Image 스타일 섹션 전환 게이트다
+    // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
+    // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
+    // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. 기존 selectedImageId collect
+    // (context menu dangling 가드) 는 별개 관심사로 보존한다.
+    // ============================================================================
+    val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+    val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
+
+    // element transform 활성 판정 — Ctrl+Z/Y 차단 게이트.
+    // Shape / Image 의 공통 조작 상태(ElementTransformMode)를 OR 합성한다. drag(MOVING/RESIZING/
+    // ROTATING) 진행 중에는 미커밋 ephemeral 상태라, 이때 키보드 단축키가 document 를 교체하면
+    // release 시 stale ephemeral 이 잘못 커밋될 수 있어 단축키를 소비만 하고 dispatch 하지 않는다.
+    val shapeTransformMode by shapeViewModel.shapeMode.collectAsState()
+    val imageTransformMode by imageViewModel.imageMode.collectAsState()
+    val anyElementTransformActive =
+        shapeTransformMode.isTransforming || imageTransformMode.isTransforming
+
+    // ============================================================================
+    // ElementControllerSet 조립 (합성 site) — element 조작 입력 단일 진입점.
+    //
+    // 두 ViewModel 의 [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]
+    // (조작 라이프사이클) + 도메인 `hitTestOverlay` 콜백 + VM 고유 select/deselect hook 을 묶어
+    // [EditorCanvas] → `EditorInputLayer` 의 hit-first element 조작 path 에 cascading 한다.
+    //
+    // ## hit 콜백 wiring (Koin 무변경)
+    // [com.starpiece.docunote.di.EditorDependencies.layoutEngine] 의 `hitTestOverlay` 를 현재
+    // document(`editorViewModel.document.value` — 콜백 내부 fresh read)와 결합하여 주입한다.
+    // EditorViewModel / Koin factory 무변경 — layoutEngine 접근을 합성 site 의 콜백 1개로 좁힘.
+    //
+    // ## select/deselect hook 경유
+    // Shape 선택은 스타일 백업, 해제는 스타일 복원이라는 type-고유 hook 을 [ShapeViewModel.selectShape]
+    // / [ShapeViewModel.deselectShape] 가 wrap 하므로, controller 의 raw select/deselect 가 아니라
+    // VM wrap 메서드를 콜백으로 주입한다 (Image 는 hook 부재 — thin forward).
+    //
+    // ## 인스턴스 안정성
+    // [remember] 키 = 두 ViewModel + layoutEngine + editorViewModel (모두 안정 인스턴스). document
+    // 는 콜백 내부 fresh read 이므로 document 변경 시 set 인스턴스가 재생성되지 않는다 —
+    // EditorInputLayer 의 `pointerInput` 키에 본 set 이 포함되어 있으므로, 안정성이 gesture
+    // coroutine 의 불필요한 restart 를 방지한다.
+    // ============================================================================
+    val elementControllers = remember(
+        shapeViewModel,
+        imageViewModel,
+        editorDependencies.layoutEngine,
+        editorViewModel
+    ) {
+        ElementControllerSet(
+            shapeController = shapeViewModel.transformController,
+            imageController = imageViewModel.transformController,
+            hitTestOverlay = { pageId, point ->
+                editorDependencies.layoutEngine.hitTestOverlay(
+                    editorViewModel.document.value,
+                    pageId,
+                    point
+                )
+            },
+            onSelectShape = { shapeViewModel.selectShape(it) },
+            onSelectImage = { imageViewModel.selectImage(it) },
+            onDeselectShape = { shapeViewModel.deselectShape() },
+            onDeselectImage = { imageViewModel.deselectImage() }
         )
     }
 
-    // DOCUNOTE-22 Stage 6: ImageViewModel 생성
-    // ShapeViewModel과 동일한 패턴 (remember + 직접 생성)
-    // ContentResolver는 Context에서 획득, DPI는 DisplayMetrics에서 계산
-    val context = LocalContext.current
-    val imageViewModel = remember(editorDependencies) {
-        // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
-        val dpi = DpiConstants.densityToDpi(context.resources.displayMetrics.density)
-        com.starpiece.docunote.application.viewmodel.ImageViewModel(
-            imageEngine = editorDependencies.imageEngine,
-            textEditorEngine = editorDependencies.textEditorEngine,
-            contentResolver = context.contentResolver,
-            dpi = dpi
-        )
+    // ============================================================================
+    // 선택 element context menu 신호 통합 collect (single-collect SSoT).
+    //
+    // 도형 / 이미지 두 VM 의 [com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest]
+    // StateFlow 를 EditorScreen 에서 단 1회 collect 한다. cross-type 단일 선택 불변 (양 신호 중
+    // 최대 1개만 non-null) 에 의해 `shapeRequest ?: imageRequest` 병합이 무모호하다. 병합값
+    // [activeContextMenuRequest] 는 대상 element id 만 싣는다 — 삭제 hub callback 과 함께
+    // [EditorCanvas] 로 하향 전달되며 (state down / event up), EditorCanvas 는 신호를 재-collect
+    // 하지 않고 선택 element SSoT 와의 기하 대조 + anchor 산출 + Popup 표시를 담당한다 (신호 SSoT 는
+    // controller, UI 중복 보관 금지).
+    // ============================================================================
+    val shapeContextMenuRequest by shapeViewModel.contextMenuRequest.collectAsState()
+    val imageContextMenuRequest by imageViewModel.contextMenuRequest.collectAsState()
+    val activeContextMenuRequest = shapeContextMenuRequest ?: imageContextMenuRequest
+
+    // ============================================================================
+    // 선택 element 삭제 dispatch hub.
+    //
+    // context menu 의 삭제 액션이 합류하는 단일 진입점이다. non-null 인 신호 측을 순수 helper
+    // [resolveSelectedElementDeleteTarget] 로 식별해 해당 type VM 의 삭제 메서드
+    // (`deleteSelectedShape` / `deleteSelectedImage`) 로 라우팅한다 — Composable 이 dispatch 를
+    // 직접 호출하지 않고 VM 메서드 (dispatch SSoT keystone) 를 경유한다. 삭제 직후 양 VM 의
+    // context menu 신호를 함께 소거해 소멸 element id 의 dangling 신호를 제거한다.
+    // ============================================================================
+    val onSelectedElementDelete: () -> Unit = {
+        when (
+            resolveSelectedElementDeleteTarget(
+                shapeContextMenuRequest,
+                imageContextMenuRequest
+            )
+        ) {
+            SelectedElementDeleteTarget.SHAPE -> shapeViewModel.deleteSelectedShape()
+            SelectedElementDeleteTarget.IMAGE -> imageViewModel.deleteSelectedImage()
+            SelectedElementDeleteTarget.NONE -> Unit
+        }
+        // 삭제 후 dangling 신호 가드 — 양 VM 모두 dismiss (소멸 element id 잔존 차단).
+        shapeViewModel.dismissContextMenu()
+        imageViewModel.dismissContextMenu()
     }
 
-    // DOCUNOTE-117 Stage 3: LayoutViewModel 생성
-    // HandwritingViewModel, ShapeViewModel과 동일한 패턴 (remember + 직접 생성)
-    // textEditorEngine: Document 접근, layoutEngine: 레이아웃 재계산
-    // onLayoutChanged: renderingViewModel.triggerRender() 호출로 화면 갱신
-    val layoutViewModel = remember(editorDependencies) {
-        LayoutViewModel(
-            textEditorEngine = editorDependencies.textEditorEngine,
-            layoutEngine = editorDependencies.layoutEngine,
-            onLayoutChanged = { renderingViewModel.triggerRender() }
-        )
+    // ============================================================================
+    // context menu 액션 목록 + 자르기 진입 hub (이미지 전용 보조 진입 경로).
+    //
+    // 자르기 항목의 노출 판정은 활성 신호([activeContextMenuRequest]) · 삭제 라우팅
+    // ([onSelectedElementDelete])과 **동일한** 활성 element type SSoT
+    // ([resolveSelectedElementDeleteTarget], shape-first tie-break)에서 파생한다 — 활성 type 지식이
+    // 한 곳에만 존재해, tie-break 변경 시 제공 액션이 활성 신호 / 삭제 라우팅과 desync 되지 않는다.
+    // 자르기는 IMAGE 일 때만 포함 (crop 은 이미지 전용, 도형 미노출). 자르기 tap 은
+    // [ImageViewModel.beginImageCrop] (CROPPING 진입) + 양 VM dismiss 로 합류한다. 진입 대상
+    // 이미지는 long-press 가 이미 선택했으므로 (executeElementContextMenu 의 first-select)
+    // enterCropMode 의 선택-필요 계약을 충족한다.
+    // ============================================================================
+    val selectedElementMenuActions = when (
+        resolveSelectedElementDeleteTarget(shapeContextMenuRequest, imageContextMenuRequest)
+    ) {
+        SelectedElementDeleteTarget.IMAGE ->
+            listOf(SelectedElementMenuAction.Crop, SelectedElementMenuAction.Delete)
+        SelectedElementDeleteTarget.SHAPE,
+        SelectedElementDeleteTarget.NONE ->
+            listOf(SelectedElementMenuAction.Delete)
+    }
+    val onSelectedElementCrop: () -> Unit = {
+        imageViewModel.beginImageCrop()
+        // 진입 후 메뉴 닫기 — 양 VM dismiss (cross-type 단일 선택 불변, 소거는 멱등).
+        shapeViewModel.dismissContextMenu()
+        imageViewModel.dismissContextMenu()
     }
 
-    // DOCUNOTE-22 Stage 6: SAF ActivityResultLauncher 등록
-    // "image/*" MIME 타입으로 갤러리 UI를 열고, 선택된 URI를 ImageViewModel에 전달합니다.
+    // ============================================================================
+    // 선택 element context menu 닫기 hub (비-삭제 dismiss).
+    //
+    // 외부 tap 등 삭제를 동반하지 않는 닫기 경로가 합류하는 진입점이다. 신호 SSoT 인 controller 의
+    // 소거를 VM 메서드 (`dismissContextMenu`) 경유로 호출한다 — UI 가 controller 를 직접 노출받지
+    // 않는다. cross-type 단일 선택 불변과 무관하게 양 VM 을 dismiss 해도 부작용이 없다 (소거는
+    // 멱등 — 이미 null 인 측은 no-op).
+    // ============================================================================
+    val onSelectedElementDismiss: () -> Unit = {
+        shapeViewModel.dismissContextMenu()
+        imageViewModel.dismissContextMenu()
+    }
+
+    // ============================================================================
+    // 닫기 트리거 T1 — back press.
+    //
+    // context menu 가 떠 있을 때 (`activeContextMenuRequest != null`) back 입력을 가로채 메뉴를
+    // 닫는다. [BackHandler] 는 enabled 가 false 면 back 을 소비하지 않으므로, 메뉴가 없을 때의
+    // 기존 back 동작 (Editor 이탈 등) 은 그대로 보존된다. 닫기는 비-삭제 dismiss hub
+    // ([onSelectedElementDismiss]) 로 합류한다 (controller 소거를 VM forward 경유).
+    // ============================================================================
+    BackHandler(enabled = activeContextMenuRequest != null) {
+        onSelectedElementDismiss()
+    }
+
+    // ============================================================================
+    // 닫기 트리거 T4 — 선택 해제 시 신호 소거.
+    //
+    // context menu 신호는 선택된 element 를 가리키므로, 그 element 의 선택이 풀리면
+    // (selectedShapeId / selectedImageId 가 null 로 전이) 신호는 dangling 이 된다. 선택 id 를
+    // effect key 로 삼는다 — LaunchedEffect 는 key 의 모든 변경(non-null -> non-null 재선택 포함)
+    // 에서 재실행되며, 내부 `if (== null)` 가드가 실제 소거를 null 전이에서만 작동시킨다(멱등 —
+    // 이미 null 인 신호는 no-op). T3 (삭제 동반 dismiss) 과 별개로, 외부 요인 (모드 전환 가드 등)
+    // 에 의한 선택 해제 경로까지 닫기를 보장한다.
+    // ============================================================================
+    val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
+    val selectedImageId by imageViewModel.selectedImageId.collectAsState()
+    LaunchedEffect(selectedShapeId) {
+        if (selectedShapeId == null) {
+            shapeViewModel.dismissContextMenu()
+        }
+    }
+    LaunchedEffect(selectedImageId) {
+        if (selectedImageId == null) {
+            imageViewModel.dismissContextMenu()
+        }
+    }
+
+    // ============================================================================
+    // 모드 전환 시 stale element 선택 누수 차단.
+    //
+    // 선택된 도형/이미지의 핸들은 [EditorCanvas] 의 ShapeLayer / ImageLayer 가 selectedXElement
+    // StateFlow non-null 여부로 InputMode 무관 always-on 렌더링한다. element 선택은 TextInput
+    // 모드의 hit-first 판정에서만 일어나므로, TextInput 이 아닌 모드로 전환하면 그 선택은 조작
+    // 불가능한 stale 선택이 되고 핸들만 화면에 잔존한다.
+    //
+    // [inputMode] state 변화를 키로 단일 effect 에서 [ModeSelectionGuard] 정책을 적용해, 모드를
+    // 바꾸는 site (onInputModeChanged / onShapeTypeChanged 등)가 여럿이어도 동일 가드가 보장되도록
+    // 한다 (해제 호출 분산 방지, SSoT).
+    // ============================================================================
+    LaunchedEffect(inputMode) {
+        if (ModeSelectionGuard.shouldDeselectOnEnter(inputMode)) {
+            elementControllers.deselectAll()
+        }
+    }
+
+    // ============================================================================
+    // SAF Image picker launcher.
+    //
+    // [rememberLauncherForActivityResult] +
+    //   [ActivityResultContracts.GetContent] 으로 SAF image picker 를 등록한다. URI 결과 시점에
+    //   URI 만 [ImageViewModel.insertImage] dispatch 인자로 전달한다 — 삽입 위치 판정은 dispatch
+    //   시점 도메인의 커서 표시 페이지 권위 해상(`AddOverlay.Target.CaretDisplayPage` →
+    //   `LayoutEngine.resolveCaretPosition`) + 실패 시 폴백 사다리(cursor 소유 PermanentPage
+    //   우선 + 첫 PermanentPage 폴백 + 전무 시 NoOp, `EditorEngineImpl.resolveOverlayFallbackPage`)
+    //   소관이다. 판정이 dispatch 시점(도메인)으로 이동해 picker 열림·복사 지연 동안의 추가
+    //   staleness 창도 자연 흡수한다.
+    //
+    // ## ContentResolver byte path
+    // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
+    // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
+    // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
+    // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule.kt:658 의
+    // `androidContext().contentResolver` (EditorScreen 의 LocalContext.current 의존 0).
+    // ============================================================================
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            imageViewModel.insertImage(it) {
-                // 이미지 삽입 완료 후 렌더링 트리거 (비동기 완료 콜백)
-                renderingViewModel.triggerRender()
+    ) { uri ->
+        uri?.let { contentUri ->
+            imageViewModel.insertImage(contentUri) { success ->
+                if (BuildConfig.DEBUG) {
+                    if (success) {
+                        Log.d(
+                            "EditorScreen",
+                            "Image inserted: uri=$contentUri, target=caret-display"
+                        )
+                    } else {
+                        Log.d(
+                            "EditorScreen",
+                            "Image insert failed: uri=$contentUri, target=caret-display"
+                        )
+                    }
+                }
             }
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorScreen", "[DOCUNOTE-22] Image selected from SAF: $it")
-            }
         }
     }
 
-    // Stage 5: Recomposition 추적
-    val recompositionCount = remember { mutableIntStateOf(0) }
-    SideEffect {
-        recompositionCount.intValue++
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorScreen", "Recomposition count: ${recompositionCount.intValue}")
-        }
+    // formattingState cursor-driven derive.
+    //   pendingFormat overlay — collapsed-selection 서식 토글 시 toolbar 즉시 반영.
+    //   pendingFormat 이 non-null 이면 cursor 위치의 Run.format 에 pending patch 를 overlay
+    //   하여 FormattingViewState 산출 — 사용자가 Bold toggle 등을 누르면 toolbar 가 즉시
+    //   활성 상태로 갱신됨 (아직 텍스트 입력 전이므로 Document 에는 변화 없음).
+    val pendingFormat by editorViewModel.pendingFormat.collectAsState()
+    val formattingState = remember(document, cursor, pendingFormat) {
+        deriveFormattingViewState(document, cursor, pendingFormat)
     }
 
-    // StateFlow → Compose State 변환
-    val renderingState by renderingViewModel.renderingState.collectAsState()
-    val cursorState by cursorViewModel.cursorState.collectAsState()
-    val formattingState by formattingViewModel.formattingState.collectAsState()
-    val documentState by documentManager.documentState.collectAsState()
-    val inputState by textInputViewModel.inputState.collectAsState()
-    val currentPenConfig by renderingViewModel.penConfig.collectAsState()  // Phase 3 Stage 8
-    val pageSettingsState by layoutViewModel.pageSettingsState.collectAsState()  // DOCUNOTE-117 Stage 3
-
-    // DOCUNOTE-74 Stage 8-3: Document StateFlow 생성 (EditorCanvas 전달용)
-    val documentStateFlow = remember(editorDependencies.document) {
-        MutableStateFlow(editorDependencies.document).asStateFlow()
+    // ToolbarRenderingState — default 고정
+    val renderingState = remember(documentVersion) {
+        ToolbarRenderingState(renderVersion = documentVersion.toInt(), stylusOnlyMode = true)
     }
 
-    // DOCUNOTE-74 Stage 8-3: EditorViewState StateFlow 생성 (EditorCanvas 전달용)
-    // 각 ViewModel의 State를 통합하여 EditorViewState 생성
-    val editorViewState = remember(
-        renderingState.renderVersion,
-        cursorState.cursorPosition,
-        formattingState.currentFormat,
-        documentState,
-        inputState.composingText  // DOCUNOTE-92 Stage 3: composingText 변경 시 recomposition
-    ) {
-        // SavingState 변환 (DocumentViewState.SavingState → EditorViewState.SavingState)
-        val savingState = when (documentState.savingState) {
-            is com.starpiece.docunote.application.viewstate.SavingState.Idle ->
-                EditorViewState.SavingState.Idle
-            is com.starpiece.docunote.application.viewstate.SavingState.Saving ->
-                EditorViewState.SavingState.Saving
-            is com.starpiece.docunote.application.viewstate.SavingState.Error ->
-                EditorViewState.SavingState.Error((documentState.savingState as com.starpiece.docunote.application.viewstate.SavingState.Error).message)
-        }
+    // lastOutcome Snackbar host.
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(lastOutcome) {
+        editorOutcomeMessage(lastOutcome)?.let { snackbarHostState.showSnackbar(it) }
+    }
 
-        EditorViewState(
-            renderVersion = renderingState.renderVersion,
-            currentFormat = formattingState.currentFormat,
-            currentAlignment = formattingState.currentAlignment,
-            cursorPosition = cursorState.cursorPosition,
-            composingText = inputState.composingText,
-            stylusOnlyMode = renderingState.stylusOnlyMode,
-            canUndo = false,  // Phase 2에서 구현 예정
-            canRedo = false,  // Phase 2에서 구현 예정
-            currentPage = documentState.currentPage,  // DOCUNOTE-118: DocumentViewState에서 동기화
-            totalPages = documentState.totalPages,
-            zoomLevel = documentState.zoomLevel,
-            documentModified = documentState.documentModified,
-            savingState = savingState
+    // 키보드 입력 캡처 focus 소유자는 invisible BasicTextField(imeFocusRequester)로 통합되어 있다
+    //   (하단 IME 결선 참조). Row 는 focus 에 참여하지 않으며, IME 기본 focus 소유자인 IME 필드가
+    //   first composition 시점 focus 를 점유하고, 편집형 양보 claim 이 없는 한 상실 시 자동
+    //   재요청으로 회복한다.
+
+    // ================================================================================
+    // IME 결선 state hoist.
+    //
+    // invisible BasicTextField + focusRequester +
+    //   LocalSoftwareKeyboardController.show() path 의 결선 state 를 EditorScreen 에 hoist 한다.
+    //   invisible BasicTextField 의 size/alpha (Modifier.size(1.dp).alpha(0f))
+    //   를 BasicTextField 본문에 적용한다 (하단 Box wrapper 안 BasicTextField 본문 참조).
+    //   BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
+    //   BasicTextField 가 sibling — Scaffold content lambda 안 Box).
+    //   composing buffer(`TextFieldValue`)는 [ImeInputCoordinator] 가 단일 소유하며,
+    //   EditorScreen 은 [imeCoordinator] 로 hoist 한다 (별도 ViewModel 미신설).
+    //
+    // ## imeFocusRequester (IME 기본 focus 소유자)
+    // - `imeFocusRequester` 는 invisible BasicTextField 전용 FocusRequester 로, 이 필드가 편집
+    //   화면의 **IME 기본 focus 소유자**다. Row 는 focus 에 참여하지 않는다. 편집형 양보 claim
+    //   보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를 유지한다.
+    // - TapToMoveCursorLayer 의 onTapDispatched 가 imeFocusRequester + keyboardController 를
+    //   호출하여 IME 를 활성화시킨다 (필드가 이미 focus 를 쥐고 있으면 idempotent).
+    //
+    // ## focus 획득/재획득 결선
+    // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
+    // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — transient focus
+    //   상실(focusable Popup·드롭다운 개폐 등) 시 조건부 재획득(reclaim)으로 회복한다. 조상 Box
+    //   onPreviewKeyEvent 는 항상 focus 를 쥔 자손이 있어야 발화하므로, "IME 기본 focus 소유자
+    //   또는 양보(claim) 요청 중인 편집형 필드가 항상 focus 를 쥔다" 가 키 라우팅의 전제다.
+    //   결선은 합성 판정([shouldReclaimImeFocus]) 1개를 key 로 삼으므로 동일 판정 재기동은
+    //   Compose semantics 상 미실행이라 무한 loop 를 회피한다.
+    //
+    // ## onValueChange
+    // onValueChange 는 [imeCoordinator] 로 위임된다 — diff 산출 + EditorCommand dispatch 후
+    //   buffer 갱신이 [ImeInputCoordinator.onImeValueChange] 안에서 수행된다.
+    //
+    // ## Compose IME 활성화
+    // BasicTextField 의 size 1.dp + alpha 0f 가 IME 활성화에 충분한 measurable bounds 를 제공한다.
+    // ================================================================================
+
+    // IME composing buffer coordinator.
+    val imeCoordinator = remember {
+        ImeInputCoordinator(
+            dispatch = editorViewModel::dispatch,
+            notifyComposing = editorViewModel::notifyComposingStateChanged,
         )
     }
-    val editorViewStateFlow = remember(editorViewState) {
-        MutableStateFlow(editorViewState).asStateFlow()
-    }
 
-    // DOCUNOTE-90 Stage 1: FocusRequester 생성
-    val focusRequester = remember { FocusRequester() }
+    // IME focusRequester — 편집 화면의 IME 기본 focus 소유자.
+    val imeFocusRequester = remember { FocusRequester() }
 
-    // DOCUNOTE-90 Stage 1: 초기 포커스 요청
-    // DOCUNOTE-92 Stage 3: 커서 위치 초기화
+    // IME 필드 focus 상태 — 조건부 재획득 판정([shouldReclaimImeFocus])의 원천 입력.
+    var imeHasFocus by remember { mutableStateOf(false) }
+
+    // first composition focus — IME 필드가 기본 focus 소유자가 된다.
     LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        cursorViewModel.initializeCursor()
+        imeFocusRequester.requestFocus()
     }
 
-    // DOCUNOTE-118 Stage 4: ViewportManager 참조 (navigateToPage, currentPage 추적에서 공유)
-    val viewportManager = remember {
-        editorDependencies.renderingPipeline.getViewportManager()
-    }
+    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 LayoutTab 의 사용자 정의 여백
+    // mm 필드(MarginTextField) — 4홉 콜백(MarginTextField→MarginInputFields→LayoutTab→
+    // ToolbarPanel→EditorScreen)으로 이 상태까지 상향된다(하단 ToolbarPanel 호출부 참조).
+    val editableFocusClaimState = rememberEditableFocusClaimState()
 
-    // DOCUNOTE-118 Stage 4: TransformState 구독 (currentPage 추적용)
-    val transformState by viewportManager.transformState.collectAsState()
+    // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
+    // 가 단독 소유하고, 본 결선은 원시 입력만 전달한다.
+    ImeFocusReclaimEffect(
+        imeHasFocus = imeHasFocus,
+        editableFocusClaims = editableFocusClaimState.claims,
+        imeFocusRequester = imeFocusRequester,
+    )
 
-    // DOCUNOTE-118 Stage 4 Step 1: totalPages 동기화 + setContentBounds 초기화
-    // 실제 디바이스 DPI (렌더링과 동일한 DPI 사용)
-    // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
-    val screenDensity = LocalDensity.current.density
-    val deviceDpi = DpiConstants.densityToDpi(screenDensity)
+    // IME keyboard controller.
+    //   TapToMoveCursorLayer onTapDispatched callback
+    //   에서 keyboardController?.show() 를 호출하여 cascading 한다.
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    // renderVersion 변경 = 레이아웃 재계산 완료 → 페이지 수 업데이트 + 콘텐츠 경계 설정
-    LaunchedEffect(renderingState.renderVersion) {
-        val layoutEngine = editorDependencies.layoutEngine
-        val total = layoutEngine.getPageCount()
-        val dpi = deviceDpi
+    // composing 활성 시 강제 commit (text 보존) — [ImeInputCoordinator.finalizeComposingIfActive]
+    //   위임. composing 중 커서 이동 / Undo 가 발생하면 composing buffer 와 EditorEngine 커서
+    //   위치가 불일치하여 데이터 손상이 발생할 수 있다. 편집형 양보(claim) 보유자가 focus 를 쥔
+    //   상태에서는 이 guard 를 건너뛴다 — 문서 편집 상태가 아니므로 문서 composing buffer 를
+    //   건드릴 이유가 없다([handleEditorPreviewKey] 참조).
 
-        if (total > 0) {
-            // totalPages 업데이트 (변경 시에만)
-            if (total != documentState.totalPages) {
-                documentManager.updatePageState(documentState.currentPage, total)
-            }
-
-            // setContentBounds 업데이트 (문서 크기 변경에 따른 스크롤 범위 제한)
-            val pages = layoutEngine.getPages()
-            val lastPage = pages.last()
-            val docHeightPixels = CoordinateSystem.emuToPixel(lastPage.pageBottomY, dpi)
-            // pageWidth는 첫 번째 Section의 PageSettings에서 가져옴
-            val pageWidthEMU = editorDependencies.textEditorEngine.getDocument()
-                .sections.firstOrNull()?.pageSettings?.pageWidth
-                ?: PageSettings().pageWidth  // A4 기본값 fallback
-            val docWidthPixels = CoordinateSystem.emuToPixel(pageWidthEMU, dpi)
-
-            viewportManager.setContentBounds(docWidthPixels, docHeightPixels)
-
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorScreen", "[DOCUNOTE-118] totalPages=$total, " +
-                    "contentBounds=(${docWidthPixels}, ${docHeightPixels})")
-            }
-        }
-    }
-
-    // DOCUNOTE-118 Stage 4 Step 2: currentPage 실시간 추적
-    // TransformState(offsetY, scale) 변경 → 뷰포트 중심 Y → 현재 페이지 판별
-    LaunchedEffect(transformState.offsetY, transformState.scale) {
-        val viewportSize = viewportManager.getViewportSize()
-        if (viewportSize.second <= 0) return@LaunchedEffect  // 뷰포트 미초기화
-
-        val dpi = deviceDpi
-
-        // 콘텐츠 공간에서 뷰포트 중심 Y 계산
-        val visibleContentHeight = viewportSize.second.toFloat() / transformState.scale
-        val centerContentY = transformState.offsetY + visibleContentHeight / 2f
-
-        // 픽셀 → EMU 변환
-        val centerYEMU = CoordinateSystem.pixelToEMU(centerContentY, dpi)
-
-        // 현재 페이지 판별
-        val page = editorDependencies.layoutEngine.getPageForY(centerYEMU)
-        if (page != null && page.pageNumber != documentState.currentPage) {
-            documentManager.updatePageState(page.pageNumber, documentState.totalPages)
-
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorScreen", "[DOCUNOTE-118] currentPage=${page.pageNumber} " +
-                    "(centerY=${centerContentY}px, ${centerYEMU}EMU)")
-            }
-        }
-    }
-
-    // DOCUNOTE-118 Stage 4 Step 3: navigateToPage 공유 함수
-    // 썸네일 클릭, Page Up/Down, Ctrl+Home/End에서 재사용
-    // remember(editorDependencies)로 안정적 참조 유지
-    val navigateToPage: (Int) -> Unit = remember(editorDependencies) {
-        { pageNumber: Int ->
-            val pages = editorDependencies.layoutEngine.getPages()
-            if (pages.isNotEmpty()) {
-                // 범위 검사 (1-based)
-                val clampedPage = pageNumber.coerceIn(1, pages.size)
-                val targetPage = pages[clampedPage - 1]
-
-                // EMU → 픽셀 변환
-                val dpi = deviceDpi
-                val targetPixelY = CoordinateSystem.emuToPixel(targetPage.pageOffsetY, dpi)
-
-                // 현재 scale, offsetX 유지, offsetY만 변경
-                val currentTransform = viewportManager.getCurrentTransform()
-                viewportManager.updateTransform(
-                    currentTransform.copy(offsetY = targetPixelY)
+    // Scaffold 안 SnackbarHost.
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { paddingValues ->
+        // ============================================================================
+        // Box wrapper — 키 처리 인터셉터의 공통 조상.
+        //
+        // 본 Box 는 3단 Row 와 invisible BasicTextField 를 sibling 으로 보유하며, 둘의 공통
+        // 조상이다. 단축키/키 처리 onPreviewKeyEvent 는 본 Box 에 배선되어 focus 를 쥔 자손의
+        // 조상-우선 preview 로 항상 먼저 발화한다 → focus-무관 도달. Row 는 focus 에 참여하지
+        // 않으며 onPreviewKeyEvent 도 보유하지 않는다.
+        //
+        // BasicTextField 는 Modifier.size(1.dp).alpha(0f) 로 화면 비표시 +
+        // 1 dp 의 measurable bounds 를 확보한다 (Compose IME 활성화) — Box 의 좌상단 (default
+        // alignment) 에 배치되며, Row 의 가시 영역을 가리지 않는다.
+        // ============================================================================
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { keyEvent ->
+                    // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent. 본문은 production 소유
+                    //   순수 함수 [handleEditorPreviewKey] (D2 pass-through 판정 SSoT)로 위임된다
+                    //   — 부수효과가 전부 콜백 인자로 노출되므로, 편집형 양보 claim 보유자가
+                    //   focus 를 쥔 상태에서는 dispatch/composing 부수효과 0 으로 전 키가
+                    //   pass-through 된다(하네스가 같은 함수를 직접 결선해 검증할 수 있다).
+                    handleEditorPreviewKey(
+                        keyEvent = keyEvent,
+                        editableFieldFocused = isEditableFieldFocused(
+                            editableFocusClaimState.claims,
+                            imeHasFocus,
+                        ),
+                        transformActive = anyElementTransformActive,
+                        onCommand = editorViewModel::dispatch,
+                        onFinalizeComposing = imeCoordinator::finalizeComposingIfActive,
+                        onResetBuffer = imeCoordinator::resetBuffer,
+                        onPageNavigate = ::navigatePage,
+                    )
+                }
+        ) {
+            // 3단 레이아웃 — Row 는 focus 에 참여하지 않는다 (focus 소유자는 IME 기본 focus 소유자인
+            //   invisible BasicTextField/imeFocusRequester). 키 처리는 공통 조상 Box 가 소유한다.
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                // 좌측: 페이지 썸네일 패널 — currentPage 는 EditorCanvas 파생값(D4=A)을
+                //   currentPageId 상향 통지 → 사상(위 currentPageIndex)을 거쳐 live 로 받는다.
+                //   선택 시 pageJumpRequest 하향 — 사이드바 경로의 인덱스 → PageId 사상 지점이다.
+                //   키보드 경로는 navigatePage 가 같은 사상을 수행하며, 두 지점 모두 document 를
+                //   보유한 EditorScreen 안에 있다(C13 — 사상은 document 보유자 단일 레이어 소관).
+                PageThumbnailPanel(
+                    modifier = Modifier
+                        .width(120.dp)
+                        .fillMaxHeight(),
+                    currentPage = currentPageIndex,
+                    totalPages = document.pages.size.coerceAtLeast(1),
+                    onPageSelected = { pageNumber ->
+                        document.pages.getOrNull(pageNumber - 1)?.id?.let { pageJumpRequest = it }
+                    }
                 )
 
-                // 재렌더링 트리거
-                renderingViewModel.triggerRender()
+                // 중앙: EditorCanvas (PageViewport + ViewportManager 결선, inputMode +
+                //   handwritingViewModel 시그니처).
+                //
+                //   handwritingViewModel 인자가 명시 결선된다 — koinViewModel 으로 주입된
+                //   인스턴스가 EditorCanvas 의 HandwritingInput branch 안 InkInputLayer
+                //   호출에 cascading 된다.
+                EditorCanvas(
+                    document = document,
+                    inputMode = inputMode,
+                    renderingPipeline = editorDependencies.renderingPipeline,
+                    viewportCalculator = editorDependencies.viewportCalculator,
+                    inputCoordinateResolver = editorDependencies.inputCoordinateResolver,
+                    //   EditorCanvas 가 CursorLayer / InkPreviewLayer (ERASER 분기) 의
+                    //   EMU → pixel 변환 SSoT 로 PositionCalculator 에 위임한다.
+                    //   editorDependencies.positionCalculator 를 직접 cascading 한다
+                    //   (EditorDependencies 의 동일 인스턴스 활용).
+                    positionCalculator = editorDependencies.positionCalculator,
+                    handwritingViewModel = handwritingViewModel,
+                    cursor = cursor,
+                    editorViewModel = editorViewModel,
+                    //   TextInput branch 의 CursorLayer 가
+                    //   LayoutEngine.resolveCaretPosition 을 호출한다.
+                    //   editorDependencies.layoutEngine 을 직접 cascading 한다
+                    //   (EditorDependencies 의 동일 인스턴스 활용).
+                    layoutEngine = editorDependencies.layoutEngine,
+                    // ====================================================================
+                    // onTapDispatched callback 결선.
+                    //
+                    // ## callback 본문
+                    // 1. **imeFocusRequester.requestFocus()** —
+                    //    invisible BasicTextField 에 focus 를 부여하여 Compose IME activation
+                    //    chain 에 진입한다 (BasicTextField 가 focus 시 InputConnection 생성).
+                    // 2. **keyboardController?.show()** — soft keyboard 를
+                    //    명시 호출한다 (focus 만으로는 일부 단말 / IME 에서 미표시되는 회귀
+                    //    회피). nullable safe-call (CompositionLocal 미제공 환경 안전성).
+                    // 3. **imeCoordinator.resetBuffer()** —
+                    //    buffer reset. tap → MoveCursor dispatch 시점에 reset 한다. 다음
+                    //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입하여
+                    //    ImeTextDiff suffix-stripping 의 정확한 diff 산출을 보장한다
+                    //    (tap 전 buffer 잔존 영향 0).
+                    //
+                    // ## BasicTextField focus
+                    // invisible BasicTextField/imeFocusRequester 는 IME 기본 focus 소유자이므로,
+                    // 본 callback 안 imeFocusRequester.requestFocus() 는 idempotent 재요청 + IME show
+                    // 진입점이다 (tap → focus 확정 → IME show). 키 처리 onPreviewKeyEvent 는 공통 조상
+                    // Box 에 배선되어 BasicTextField 가 focus 를 쥔 상태에서도 조상-우선 preview 로 항상
+                    // 먼저 발화한다 (focus-무관 도달).
+                    //
+                    // ## buffer reset 의 buffer 영향
+                    // reset 시점은 tap → MoveCursor dispatch 즉시이며,
+                    // 다음 onValueChange 가 oldText="" 로 시작하여 suffix-stripping 정확성을 보장한다.
+                    // ====================================================================
+                    onTapDispatched = {
+                        imeFocusRequester.requestFocus()
+                        keyboardController?.show()
+                        imeCoordinator.resetBuffer()
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "onTapDispatched: " +
+                                    "imeFocusRequester.requestFocus + keyboardController.show + " +
+                                    "buffer reset"
+                            )
+                        }
+                    },
+                    //   fingerAsPenEnabled cascading.
+                    //   EditorCanvas 가 본 인자를 InkInputLayer.fingerAsPenEnabled 로 cascading 한다 —
+                    //   Touch + fingerAsPenEnabled = false + InputMode.TextInput 시 InkInputLayer
+                    //   skip → TapToMoveCursorLayer 위임.
+                    fingerAsPenEnabled = fingerAsPenEnabled,
+                    //   penConfig cascading.
+                    //   EditorCanvas 가 본 인자를 InkInputLayer.penConfig 로 cascading 한다.
+                    penConfig = penConfig,
+                    // ====================================================================
+                    // ShapeViewModel + ImageViewModel + ShapeRenderer + ImageRenderer cascading.
+                    //
+                    // ## ViewModel cascading
+                    // hoist 된 [ShapeViewModel] / [ImageViewModel] 인스턴스
+                    // (koinViewModel + parametersOf) 가 EditorCanvas 의 inner Box 안 ShapeLayer
+                    // (Z=2.5) / ImageLayer (Z=2.7) placement 의 인자로 cascading 된다 —
+                    // zIndex ordering.
+                    //
+                    // ## Renderer cascading (EditorDependencies SSoT)
+                    // [com.starpiece.docunote.di.EditorDependencies.shapeRenderer] /
+                    // [com.starpiece.docunote.di.EditorDependencies.imageRenderer] 가 EditorCanvas
+                    // 의 ShapeLayer / ImageLayer placement 의 인자로 cascading 된다.
+                    // ====================================================================
+                    shapeViewModel = shapeViewModel,
+                    imageViewModel = imageViewModel,
+                    // ElementControllerSet cascading — hit-first element 조작 path 의 hit
+                    //   resolve + 선택/조작 라이프사이클 단일 진입점 (합성 site 조립분).
+                    elementControllers = elementControllers,
+                    // 선택 element context menu 통합 신호 + 삭제 hub callback 하향 전달
+                    //   (state down / event up). EditorCanvas 가 anchor 변환 + Popup 표시 담당,
+                    //   신호 재-collect 0 (single-collect SSoT 는 EditorScreen).
+                    selectedElementContextMenuRequest = activeContextMenuRequest,
+                    selectedElementMenuActions = selectedElementMenuActions,
+                    onSelectedElementDelete = onSelectedElementDelete,
+                    onSelectedElementCrop = onSelectedElementCrop,
+                    onSelectedElementDismiss = onSelectedElementDismiss,
+                    // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) 결선 — 위 pageJumpRequest/currentPageId
+                    //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
+                    //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
+                    pageJumpRequest = pageJumpRequest,
+                    onPageJumpHandled = { pageJumpRequest = null },
+                    onCurrentPageChanged = { currentPageId = it },
+                    shapeRenderer = editorDependencies.shapeRenderer,
+                    imageRenderer = editorDependencies.imageRenderer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
 
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "[DOCUNOTE-118] navigateToPage($clampedPage): " +
-                        "pageOffsetY=${targetPage.pageOffsetY}EMU -> ${targetPixelY}px")
-                }
+                // 우측: 툴바 패널
+                // PageSettings 표시·적용 결선 — EditorViewModel.currentPageSettings 가 SSoT (커서
+                //   소유 PermanentPage). 본 화면은 collect + 중계만 한다. displayedPageSettings 는
+                //   반드시 컴포지션 동결 지역 val 이어야 한다 — 위임 프로퍼티를 콜백 안에서
+                //   직독하면 호출 시점의 최신 값이 읽혀 base 가 조립 세대와 어긋난다(D5⒜ 의 base
+                //   대조가 공허해진다).
+                val displayedPageSettings = currentPageSettingsState.pageSettings
+                ToolbarPanel(
+                    modifier = Modifier
+                        .width(240.dp)
+                        .fillMaxHeight(),
+                    formattingState = formattingState,
+                    renderingState = renderingState,
+                    currentInputMode = inputMode,
+                    // currentPenConfig state 결선.
+                    //   penConfig hoist state 가 SSoT 다.
+                    currentPenConfig = penConfig,
+
+                    // 텍스트 서식 4 callback dispatch 결선.
+                    onFormatChanged = { simpleTextFormat ->
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyTextFormat(simpleTextFormat.toTextFormatPatch())
+                        )
+                    },
+                    onFontSizeChanged = { fontSizePt ->
+                        // SimpleTextFormat.fontSize 는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
+                        // 는 half-points (Editor v0.5 spec §4.4 정합) — FontSizePresets.toHalfPoints
+                        // 로 변환.
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyTextFormat(
+                                TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt))
+                            )
+                        )
+                    },
+                    onAlignmentChanged = { textAlignment ->
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyParagraphFormat(
+                                ParagraphFormatPatch(alignment = textAlignment)
+                            )
+                        )
+                    },
+                    onColorSelected = { argbColor ->
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
+                        )
+                    },
+
+                    // 입력 모드
+                    onInputModeChanged = { mode ->
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}"
+                            )
+                        }
+                        inputMode = mode
+                    },
+
+                    // onPenConfigChanged state 결선.
+                    //
+                    //   DrawTab Section 1~4 의 PenType / 색상 / baseWidth toggle 시 state
+                    //   갱신 → DrawTab UI 즉시 반영 + InkInputLayer 의 startLiveStroke /
+                    //   endLiveStroke 의 PenConfig 인자에 cascading 한다.
+                    onPenConfigChanged = { newConfig ->
+                        val (resolvedConfig, updatedMemory) =
+                            resolvePenConfigChange(penConfig, newConfig, colorMemory)
+                        penConfig = resolvedConfig
+                        colorMemory = updatedMemory
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "PenConfig changed: " +
+                                    "penType=${resolvedConfig.penType}, color=${resolvedConfig.color}, " +
+                                    "baseWidth=${resolvedConfig.baseWidth}"
+                            )
+                        }
+                    },
+                    // ====================================================================
+                    // selectedShapeType / currentShapeStyle 인자 effective 값 cascading.
+                    //
+                    //   EditorScreen 의 effective 산출 변수 ([panelShapeType] /
+                    //   [panelShapeStyle] — selectedShapeElement 기반 derive) 를 ToolbarPanel
+                    //   호출 site 에 명시 인자로 cascading 한다. 도형 선택 중이면 패널이 선택
+                    //   element 의 타입/스타일을 표시·편집하고 (채우기 섹션 노출도 element 의
+                    //   shapeType.isClosed 기준), 비선택이면 다음-그리기 값으로 fallback 한다.
+                    //   ELLIPSE / LINE / ARROW 도구 토글 시 InsertTab 의 selected 시각도
+                    //   동일 경로로 반영된다 (비선택 시 fallback == 다음-그리기 도구 타입).
+                    //   ToolbarPanel 시그니처의 default 값
+                    //   (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 은 보존된다 — 본 EditorScreen
+                    //   호출 site 만 명시 인자 cascading 하므로 ToolbarPanel 시그니처 변경은 없다
+                    //   (backward compat 보존).
+                    // ====================================================================
+                    selectedShapeType = panelShapeType,
+                    currentShapeStyle = panelShapeStyle,
+
+                    // ====================================================================
+                    // selectedImageStyle 인자 effective 값 cascading.
+                    //
+                    //   EditorScreen 의 derive 변수 ([panelImageStyle] —
+                    //   selectedImageElement 기반 derive) 를 ToolbarPanel 호출 site 에 명시
+                    //   인자로 cascading 한다. non-null = Image 선택 중 (선택 element 의
+                    //   style 이 패널 표시값 + with* builder base), null = Image 비선택.
+                    //   ToolbarPanel 시그니처의 default 값 (`= null`) 은 보존된다 — 본
+                    //   EditorScreen 호출 site 만 명시 인자 cascading 하므로 기존
+                    //   호출처/Preview 는 무영향 (backward compat 보존).
+                    // ====================================================================
+                    selectedImageStyle = panelImageStyle,
+
+                    // ====================================================================
+                    // Shape + Image callback dispatch.
+                    //
+                    // - **onShapeTypeChanged**: [ShapeViewModel.setShapeType] state 갱신 +
+                    //   `inputMode = InputMode.ShapeDrawing` 전환 결선. InsertTab Section 1 의
+                    //   ShapeType toggle 시 본 callback 으로 ShapeViewModel state 갱신 + InputMode
+                    //   전환 후 [EditorCanvas] 의 ShapeDrawing branch 가 활성화된다.
+                    // - **onShapeStyleChanged**: 선택-element / 다음-그리기 의미론적 분기 hub.
+                    //   [resolveShapeStyleTarget] 순수 helper 로 라우팅 대상을 판정한다 —
+                    //   도형 선택 중이면 [ShapeViewModel.updateSelectedStyle] (ReplaceOverlay
+                    //   단일 dispatch — 선택 element 의 style 교체), 아니면
+                    //   [ShapeViewModel.setStyle] (다음-그리기 기본 스타일 — dispatch 0).
+                    //   판정/표시값/builder base 는 모두 [selectedShapeElement] 단일 collect
+                    //   값에서 파생된다 (동일-source 불변). Image 선택 중에는 패널이 Image
+                    //   스타일 섹션으로 전환되어 Shape 스타일 emit 이 발생하지 않는다
+                    //   (selectedShapeElement == null 의 NEXT_DRAW 귀결은 방어 의미).
+                    // - **onImageStyleChanged**: Image 선택-element 라우팅 hub.
+                    //   [resolveImageStyleTarget] 순수 helper 로 라우팅 대상을 판정한다 —
+                    //   Image 선택 중이면 [ImageViewModel.updateSelectedImageStyle]
+                    //   (ReplaceOverlay 단일 dispatch — 선택 element 의 style 교체), 비선택이면
+                    //   no-op drop (Image 는 다음-그리기 스타일 상태가 없어 NEXT_DRAW 등가물
+                    //   부재 — 패널 게이트로 정상 도달 불가, emit↔deselect race 방어 분기).
+                    //   판정/표시값/builder base 는 모두 [selectedImageElement] 단일 collect
+                    //   값에서 파생된다 (동일-source 불변).
+                    // - **onImageInsertRequested**:
+                    //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
+                    //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
+                    //   imagePickerLauncher callback 본문 → [ImageViewModel.insertImage] dispatch.
+                    //
+                    // ## InputMode 전환
+                    // ShapeType 변경 시 자동으로 [InputMode.ShapeDrawing] 으로 전환하여, 사용자가
+                    // InsertTab 에서 도형 선택 후 즉시 도형 그리기 mode 로 진입한다.
+                    // 본 callback 은 inputMode state 갱신만 수행한다.
+                    // ====================================================================
+                    onShapeTypeChanged = { shapeType ->
+                        // 같은 도형 도구 재선택 토글 해제.
+                        //   판정은 [ShapeViewModel.setShapeType] 호출 *전* 에 수행한다 —
+                        //   setShapeType 이 selectedShapeType 를 즉시 갱신하므로, 비교를
+                        //   먼저 하지 않으면 항상 동일 판정으로 false-toggle 된다.
+                        val isReselectSameTool =
+                            inputMode is InputMode.ShapeDrawing &&
+                                shapeViewModel.selectedShapeType.value == shapeType
+                        if (isReselectSameTool) {
+                            // 같은 도구 재선택 → 모드 해제(토글). 도구 타입은 유지하여
+                            //   다음 진입 시 동일 도구가 자연 선택되게 한다(setShapeType 미호출).
+                            //   InsertTab selected 강조는 InputMode 전이로 자동 해제된다.
+                            inputMode = InputMode.TextInput
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "ShapeType re-selected: $shapeType, " +
+                                        "InputMode → TextInput (toggle off)"
+                                )
+                            }
+                        } else {
+                            shapeViewModel.setShapeType(shapeType)
+                            inputMode = InputMode.ShapeDrawing
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "ShapeType changed: $shapeType, " +
+                                        "InputMode → ShapeDrawing"
+                                )
+                            }
+                        }
+                    },
+                    onShapeStyleChanged = { shapeStyle ->
+                        // 판정 1회 바인딩 — collectAsState delegate 는 접근마다 State 를
+                        //   읽으므로 composition 밖 콜백에서 이중 read 하면 when 분기와
+                        //   DEBUG 로그가 별도 판정값을 가질 수 있다. 단일 val 바인딩이
+                        //   invocation-로컬 단일 snapshot (판정-로그 일치) 을 보장한다.
+                        val target = resolveShapeStyleTarget(selectedShapeElement)
+                        when (target) {
+                            ShapeStyleTarget.SELECTED_ELEMENT ->
+                                shapeViewModel.updateSelectedStyle(shapeStyle)
+                            ShapeStyleTarget.NEXT_DRAW ->
+                                shapeViewModel.setStyle(shapeStyle)
+                        }
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "ShapeStyle changed: target=$target, " +
+                                    "lineColor=${shapeStyle.lineStyle.color}, " +
+                                    "lineWidth=${shapeStyle.lineStyle.width}"
+                            )
+                        }
+                    },
+                    onImageStyleChanged = { imageStyle ->
+                        // 판정 1회 바인딩 — collectAsState delegate 이중 read 방지
+                        //   (onShapeStyleChanged 동형).
+                        val target = resolveImageStyleTarget(selectedImageElement)
+                        when (target) {
+                            ImageStyleTarget.SELECTED_ELEMENT ->
+                                imageViewModel.updateSelectedImageStyle(imageStyle)
+                            // 패널 게이트로 정상 도달 불가 — emit↔deselect race 방어.
+                            ImageStyleTarget.NONE -> Unit
+                        }
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "ImageStyle changed: target=$target, " +
+                                    "border=${imageStyle.border}"
+                            )
+                        }
+                    },
+                    // ====================================================================
+                    // crop 편집 진입/종료 cascading (INSERT 탭 crop 토글).
+                    //
+                    //   cropActive 는 선택 Image 의 `ElementTransformMode.isCropping` derive 값이다
+                    //   (imageTransformMode 단일 collect). 토글 off→on 은 [ImageViewModel.beginImageCrop]
+                    //   (CROPPING 진입, dispatch 0), on→off 는 [ImageViewModel.commitImageCrop] (single-commit-on-
+                    //   exit — 세션 변경분을 단일 ReplaceOverlay 로 커밋). deselect / 타 element
+                    //   select 종료는 ImageViewModel 의 select/deselect forward 가 커밋을 선행한다.
+                    // ====================================================================
+                    cropActive = imageTransformMode.isCropping,
+                    onEnterCrop = { imageViewModel.beginImageCrop() },
+                    onCommitCrop = { imageViewModel.commitImageCrop() },
+
+                    onImageInsertRequested = {
+                        imagePickerLauncher.launch("image/*")
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "Image picker launched (image/*)"
+                            )
+                        }
+                    },
+
+                    // 새 페이지 삽입 (D4=B) — 대상 해상 부담 없음, 항상 활성.
+                    onPageInsertRequested = {
+                        editorViewModel.insertNewPageAfterCurrentPage()
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "insertNewPageAfterCurrentPage dispatched")
+                        }
+                    },
+
+                    // 페이지 삭제 (D1=B — 파괴적 삭제) + UDQ-2=C 조건부 확인 게이팅.
+                    //   isCurrentPageContentEmpty(VM 파생) 가 true 면(빈 페이지) 다이얼로그 없이
+                    //   즉시 dispatch, false 면(파괴될 콘텐츠 있음) 확인 다이얼로그를 연다 —
+                    //   실제 dispatch 는 다이얼로그의 onConfirm 이 수행한다(아래 DeletePageConfirmDialog).
+                    onPageDeleteRequested = {
+                        if (isCurrentPageContentEmpty) {
+                            editorViewModel.deleteCurrentPage()
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "deleteCurrentPage dispatched (empty page, no confirm)"
+                                )
+                            }
+                        } else {
+                            showDeletePageConfirm = true
+                        }
+                    },
+                    canDeleteCurrentPage = canDeleteCurrentPage,
+
+                    currentPageSettings = displayedPageSettings,
+                    onPageSettingsChanged = { newPageSettings ->
+                        editorViewModel.applyPageSettingsToCurrentPage(
+                            basePageSettings = displayedPageSettings,
+                            newPageSettings = newPageSettings
+                        )
+                    },
+
+                    // 여백 프리셋 명시 상태(의도 채널) cascading.
+                    //   selectedMarginPreset hoist state 가 SSoT 다. 드롭다운 선택은
+                    //   상태 갱신만 수행하고(dispatch 와 독립), CUSTOM 을 포함한 모든
+                    //   선택에서 발화한다.
+                    selectedMarginPreset = selectedMarginPreset,
+                    onMarginPresetSelected = { preset -> selectedMarginPreset = preset },
+
+                    //   fingerAsPenEnabled / callback cascading.
+                    //   ToolbarPanel → DrawTab Section 0 Switch 결선 path. EditorScreen 의
+                    //   rememberSaveable state 가 SSoT 다 (process death /
+                    //   configuration change 회복).
+                    fingerAsPenEnabled = fingerAsPenEnabled,
+                    onFingerAsPenEnabledChanged = { enabled ->
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "fingerAsPenEnabled toggled: " +
+                                    "old=$fingerAsPenEnabled → new=$enabled"
+                            )
+                        }
+                        fingerAsPenEnabled = enabled
+                    },
+
+                    // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가
+                    //   4홉으로 상향한 claim 을 SSoT([editableFocusClaimState])에 반영한다.
+                    onFocusClaimChanged = editableFocusClaimState::onClaimChanged
+                )
             }
+
+            // 페이지 삭제 확인 다이얼로그 (UDQ-2=C) — showDeletePageConfirm 이 true 인 동안만
+            //   표시된다. 확인 시 deleteCurrentPage() dispatch + 닫기, 취소/외부 클릭 시 닫기만.
+            if (showDeletePageConfirm) {
+                DeletePageConfirmDialog(
+                    onConfirm = {
+                        editorViewModel.deleteCurrentPage()
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "deleteCurrentPage dispatched (confirmed via dialog)"
+                            )
+                        }
+                        showDeletePageConfirm = false
+                    },
+                    onDismiss = { showDeletePageConfirm = false }
+                )
+            }
+
+            // ============================================================================
+            // invisible BasicTextField 결선
+            //
+            // - invisible BasicTextField + imeFocusRequester 결선. imeFocusRequester 는
+            //   EditorScreen state hoist 의 FocusRequester 로, 이 필드가 편집 화면의 IME 기본
+            //   focus 소유자다.
+            // - Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의 measurable bounds 가
+            //   Compose IME 활성화를 보장한다.
+            // - value/onValueChange 가 [imeCoordinator] 의 buffer 로 위임된다 —
+            //   [ImeInputCoordinator.onImeValueChange] 가 diff 산출 + EditorCommand dispatch +
+            //   composing 상태 통지 + buffer 갱신을 전담한다.
+            //
+            // ## focus 소유자 + 재획득
+            // 본 BasicTextField 가 IME 기본 focus 소유자다. EditorScreen hoist 의
+            // `LaunchedEffect(Unit)` 가 first composition 에 focus 를 점유하고, `.onFocusChanged` →
+            // `imeHasFocus` state → [ImeFocusReclaimEffect] 가 편집형 양보(claim) 보유자가 없는 한
+            // transient focus 상실 시 자동 재요청으로 회복한다 (조상 Box onPreviewKeyEvent 가
+            // 발화하려면 항상 focus 를 쥔 자손이 있어야 한다). tap 시 onTapDispatched 가
+            // imeFocusRequester.requestFocus()(idempotent) + keyboardController?.show() 로 soft
+            // keyboard 를 표출한다.
+            // ============================================================================
+            BasicTextField(
+                value = imeCoordinator.bufferValue,
+                onValueChange = { newValue -> imeCoordinator.onImeValueChange(newValue) },
+                modifier = Modifier
+                    .size(1.dp)
+                    .alpha(0f)
+                    .focusRequester(imeFocusRequester)
+                    // IME 기본 focus 소유자 조건부 재획득 결선.
+                    //   focusState.isFocused → imeHasFocus state 갱신 → [ImeFocusReclaimEffect] 가
+                    //   [shouldReclaimImeFocus] 판정으로 조건부 재획득 path 를 트리거한다.
+                    .onFocusChanged { focusState ->
+                        imeHasFocus = focusState.isFocused
+                    }
+            )
         }
     }
 
-    // 3단 레이아웃
-    // DOCUNOTE-138: 외부 modifier (Scaffold padding 등) 를 fillMaxSize 보다 먼저 적용
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .focusRequester(focusRequester)
-            .focusable()
-            .onPreviewKeyEvent { keyEvent ->
-                // DOCUNOTE-90 Stage 2: KeyEvent 캡처 로그
-                Log.d("EditorScreen", "onPreviewKeyEvent: key=${keyEvent.key}, type=${keyEvent.type}")
+    //  한정 — onCut / onCopy / onPaste / onDelete 는 EditorScreenHost cascading 으로
+    // MainActivity 의 Clipboard helper 4종에 라우팅됩니다 (본 컴포저블 직접 호출 0 — +
+    // 영역에서 Context Menu / Long-press gesture 결선 후 본문 연결 예정).
+    @Suppress("UNUSED_EXPRESSION")
+    onCutAction; @Suppress("UNUSED_EXPRESSION")
+    onCopyAction; @Suppress("UNUSED_EXPRESSION")
+    onPasteAction; @Suppress("UNUSED_EXPRESSION")
+    onDeleteAction
 
-                if (keyEvent.type == KeyEventType.KeyDown) {
-                    when (keyEvent.key) {
-                        Key.DirectionLeft -> {
-                            Log.d("EditorScreen", "Arrow LEFT detected, calling moveCursorLeft()")
-                            cursorViewModel.moveCursorLeft()
-                            true
-                        }
-                        Key.DirectionRight -> {
-                            Log.d("EditorScreen", "Arrow RIGHT detected, calling moveCursorRight()")
-                            cursorViewModel.moveCursorRight()
-                            true
-                        }
-                        Key.DirectionUp -> {
-                            Log.d("EditorScreen", "Arrow UP detected, calling moveCursorUp()")
-                            cursorViewModel.moveCursorUp()
-                            true
-                        }
-                        Key.DirectionDown -> {
-                            Log.d("EditorScreen", "Arrow DOWN detected, calling moveCursorDown()")
-                            cursorViewModel.moveCursorDown()
-                            true
-                        }
-                        Key.Backspace -> {
-                            Log.d("EditorScreen", "Backspace detected, calling deleteText()")
-                            textInputViewModel.deleteText()
-                            true
-                        }
-                        Key.Delete -> {
-                            Log.d("EditorScreen", "Delete detected, calling deleteForward()")
-                            textInputViewModel.deleteForward()
-                            true
-                        }
-                        // DOCUNOTE-118 Stage 5 Step 1: Page Up — 이전 페이지로 이동
-                        Key.PageUp -> {
-                            Log.d("EditorScreen", "Page UP detected, currentPage=${documentState.currentPage}")
-                            val current = documentState.currentPage
-                            if (current > 1) {
-                                navigateToPage(current - 1)
-                            }
-                            true
-                        }
-                        // DOCUNOTE-118 Stage 5 Step 1: Page Down — 다음 페이지로 이동
-                        Key.PageDown -> {
-                            Log.d("EditorScreen", "Page DOWN detected, currentPage=${documentState.currentPage}")
-                            val current = documentState.currentPage
-                            if (current < documentState.totalPages) {
-                                navigateToPage(current + 1)
-                            }
-                            true
-                        }
-                        // DOCUNOTE-118 Stage 5 Step 2: Ctrl+Home — 첫 페이지로 이동
-                        Key.MoveHome -> {
-                            if (keyEvent.isCtrlPressed) {
-                                Log.d("EditorScreen", "Ctrl+Home detected, navigating to page 1")
-                                navigateToPage(1)
-                                true
-                            } else {
-                                false  // 일반 Home 키는 미처리 (향후 줄 시작 이동 등에 사용 가능)
-                            }
-                        }
-                        // DOCUNOTE-118 Stage 5 Step 2: Ctrl+End — 마지막 페이지로 이동
-                        Key.MoveEnd -> {
-                            if (keyEvent.isCtrlPressed) {
-                                Log.d("EditorScreen", "Ctrl+End detected, navigating to page ${documentState.totalPages}")
-                                navigateToPage(documentState.totalPages)
-                                true
-                            } else {
-                                false  // 일반 End 키는 미처리
-                            }
-                        }
-                        else -> {
-                            Log.d("EditorScreen", "Key not handled: ${keyEvent.key}")
-                            false
-                        }
-                    }
-                } else {
-                    false
-                }
-            }
-    ) {
-        // 좌측: 페이지 썸네일 패널 (Stage 3 구현 완료)
-        PageThumbnailPanel(
-            modifier = Modifier
-                .width(120.dp)
-                .fillMaxHeight(),
-            documentState = documentState,
-            onPageSelected = { pageNumber ->
-                // DOCUNOTE-118 Stage 4 Step 4: 썸네일 클릭 → 페이지 이동
-                navigateToPage(pageNumber)
-            }
-        )
+    //   keyboardController 변수 보존.
+    //   TapToMoveCursorLayer onTapDispatched callback 결선 시점에
+    //   keyboardController?.show() 를 호출하여 cascading 한다. 여기서는 LocalSoftwareKeyboardController
+    //   의 CompositionLocal 추출 + 변수 보존만 수행한다.
+    @Suppress("UNUSED_EXPRESSION")
+    keyboardController
+}
 
-        // 중앙: EditorCanvas (Stage 2: HandwritingViewModel 통합, Stage 36: inputMode 명시적 전달)
-        // EditorCanvas는 5개 렌더링 레이어를 내부적으로 통합:
-        // - TextLayer (Z-Order 0)
-        // - SelectionLayer (Z-Order 1)
-        // - InkLayer (Z-Order 2, HandwritingViewModel 통합)
-        // - ShapeLayer (Z-Order 2.5, DOCUNOTE-21 Stage 10)
-        // - CursorLayer (Z-Order 3)
-        // - BasicTextField (Z-Order -1, off-screen IME only)
-        // DOCUNOTE-74 Stage 8-3: EditorViewModel 제거 → editorDependencies + StateFlow만 사용
-        // DOCUNOTE-92 Stage 10: cursorViewModel 파라미터 추가
-        EditorCanvas(
-            textInputViewModel = textInputViewModel,
-            document = documentStateFlow,  // Document StateFlow
-            viewState = editorViewStateFlow,  // EditorViewState StateFlow (변환됨)
-            editorDependencies = editorDependencies,  // 의존성 (layoutEngine, positionCalculator 등)
-            renderingViewModel = renderingViewModel,
-            handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
-            paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
-            cursorViewModel = cursorViewModel,  // DOCUNOTE-92 Stage 10: 커서 위치 관리
-            shapeViewModel = shapeViewModel,  // DOCUNOTE-21 Stage 10: 도형 ViewModel
-            imageViewModel = imageViewModel,  // DOCUNOTE-22 Stage 6: 이미지 ViewModel
-            inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
-            onCut = onCutAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
-            onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
-            onPaste = onPasteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
-            onDelete = onDeleteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
-            onShapeCommitted = { inputMode = InputMode.TextInput },  // DOCUNOTE-112: 도형 그리기 후 TextInput 복귀
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        )
+// ====================================================================================
+// helper — formattingState cursor-driven derive
+// ====================================================================================
 
-        // DOCUNOTE-112: ShapeViewModel StateFlow 수집 (InsertTab 연동)
-        val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
-        val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
-        val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+/**
+ * cursor 위치의 Run.format 을 [FormattingViewState] 로 변환.
+ *
+ * — Run 단위 derive (cursor 위치 직전 Run 의 format).
+ * — EditorScreen Composable 안 derive (별도 EditorViewModel StateFlow 미신설).
+ *
+ * # 알고리즘
+ * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견 시 default [FormattingViewState] 반환.
+ * 2. cursor.charOffset 위치의 Run 검색 — [Paragraph.findRunAtOffset]. 미발견 시 default 반환.
+ * 3. Run.format → [SimpleTextFormat] 변환 + Paragraph.format.alignment 결합.
+ *
+ * # pendingFormat overlay
+ * [pendingFormat] 이 non-null 이면 cursor 위치의 Run.format (base) 에 pending patch 를
+ * overlay 하여 [SimpleTextFormat] 산출. 이는 collapsed-selection 서식 토글 시 toolbar 가
+ * 즉시 반영되도록 보장 (Document mutation 전 transient state).
+ *
+ * 빈 paragraph (Run 미존재) 에서도 pendingFormat 이 non-null 이면 default `TextFormat` 에
+ * patch 를 overlay 하여 toolbar 반영 — 사용자가 빈 paragraph 에서 Bold toggle 후 입력
+ * 시작하기 전에도 toolbar Bold 활성 상태를 볼 수 있음.
+ *
+ * # 빈 paragraph 처리
+ * Paragraph.runs 가 비어 있으면 default [FormattingViewState] 반환 (사용자가 첫 입력 전 상태).
+ *
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor].
+ * @param pendingFormat collapsed-selection 서식 토글의 transient patch. null 이면 overlay 없음.
+ * @return cursor 위치의 서식이 반영된 [FormattingViewState].
+ */
+private fun deriveFormattingViewState(
+    document: Document,
+    cursor: Cursor,
+    pendingFormat: TextFormatPatch?
+): FormattingViewState {
+    val paragraph = document.findParagraph(cursor.paragraphId)
+        ?: return if (pendingFormat != null) {
+            // Paragraph 미발견이지만 pendingFormat 존재 — default TextFormat 에 overlay
+            FormattingViewState(
+                currentFormat = SimpleTextFormat.fromTextFormat(
+                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat())
+                )
+            )
+        } else {
+            FormattingViewState()
+        }
 
-        // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가, Stage 36: currentInputMode 전달)
-        // DOCUNOTE-112: 도형 관련 파라미터 추가 (InsertTab 활성화)
-        ToolbarPanel(
-            modifier = Modifier
-                .width(240.dp)
-                .fillMaxHeight(),
-            formattingState = formattingState,
-            renderingState = renderingState,
-            currentInputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
-            currentPenConfig = currentPenConfig,  // Phase 3 Stage 8
-            onFormatChanged = { formattingViewModel.applyFormat(it) },
-            onFontSizeChanged = { size -> formattingViewModel.setFontSize(size) },  // DOCUNOTE-39
-            onAlignmentChanged = { /* Phase 3에서 ParagraphViewModel.setAlignment(it) 구현 예정 */ },
-            onColorSelected = { color -> formattingViewModel.setTextColor(color) },  // DOCUNOTE-36
-            onInputModeChanged = { mode ->
-                // Stage 36: ViewModel 호출 제거, 로컬 State만 업데이트 (Single Source of Truth)
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}")
-                }
-                inputMode = mode  // State Hoisting: 로컬 상태만 업데이트
-            },
-            onPenConfigChanged = { renderingViewModel.setPenConfig(it) },  // Phase 3 Stage 8: 구현 완료
-            // DOCUNOTE-112: 도형 관련 파라미터
-            selectedShapeType = selectedShapeElement?.shapeType ?: selectedShapeType,
-            currentShapeStyle = selectedShapeElement?.style ?: currentShapeStyle,
-            onShapeTypeChanged = { type ->
-                // 도형 선택 중이면 먼저 선택 해제
-                if (selectedShapeElement != null) {
-                    shapeViewModel.deselectShape()
-                }
-                if (type == selectedShapeType && inputMode == InputMode.ShapeDrawing) {
-                    // 같은 도형 재클릭 → 선택 해제, TextInput 복귀
-                    inputMode = InputMode.TextInput
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorScreen", "ShapeType deselected: $type, back to TextInput")
-                    }
-                } else {
-                    shapeViewModel.setShapeType(type)
-                    inputMode = InputMode.ShapeDrawing
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorScreen", "ShapeType changed: $type, ShapeDrawing mode")
-                    }
-                }
-            },
-            onShapeStyleChanged = { style ->
-                if (selectedShapeElement != null) {
-                    shapeViewModel.updateSelectedStyle(style)
-                    // 스타일 변경 후 캐시 무효화 + 재렌더링
-                    editorDependencies.shapeRenderer.invalidateCache(selectedShapeElement!!.id)
-                    renderingViewModel.triggerRender()
-                } else {
-                    shapeViewModel.setStyle(style)
-                }
-            },
-            // DOCUNOTE-22 Stage 6: 이미지 삽입 요청 콜백
-            onImageInsertRequested = {
-                imagePickerLauncher.launch("image/*")
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "[DOCUNOTE-22] Image picker launched")
-                }
-            },
-            // DOCUNOTE-119: 페이지 나누기 삽입 요청 콜백
-            onPageBreakInsertRequested = {
-                paragraphViewModel.insertPageBreak()
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "[DOCUNOTE-119] Page break insert requested")
-                }
-            },
-            // DOCUNOTE-117 Stage 3: LayoutViewModel 연결
-            currentPageSettings = pageSettingsState,
-            onPageSettingsChanged = { newSettings ->
-                layoutViewModel.updatePageSettings(newSettings)
-            }
-        )
+    val alignment = paragraph.format.alignment
+    val run = paragraph.findRunAtOffset(cursor.charOffset)
+
+    if (run == null) {
+        // Run 미발견 — 빈 paragraph 또는 offset 범위 초과
+        return if (pendingFormat != null) {
+            FormattingViewState(
+                currentFormat = SimpleTextFormat.fromTextFormat(
+                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat())
+                ),
+                currentAlignment = alignment
+            )
+        } else {
+            FormattingViewState(currentAlignment = alignment)
+        }
+    }
+
+    // Run 존재 — base format 에 pendingFormat overlay (있으면)
+    val effectiveFormat = if (pendingFormat != null) {
+        pendingFormat.applyTo(run.format)
+    } else {
+        run.format
+    }
+    return FormattingViewState(
+        currentFormat = SimpleTextFormat.fromTextFormat(effectiveFormat),
+        currentAlignment = alignment
+    )
+}
+
+// ====================================================================================
+// helper — outcome 알림 문구 산출
+// ====================================================================================
+
+/**
+ * [ExecutionOutcome] → 사용자 알림 문구.
+ *
+ * Snackbar 표시 문구 산출의 SSoT — [EditorScreen] 의 `lastOutcome` LaunchedEffect 가 소비한다.
+ * 순수 함수로 분리되어 Compose 호스팅 없이 문구 산출 자체를 단위 테스트로 봉인할 수 있다.
+ *
+ * `when` 이 sealed 계층 전 arm 을 열거하므로, 새 [ExecutionOutcome] 멤버가 추가되면 컴파일이
+ * 여기서 멈춘다 — "무음으로 새는 실패 outcome" 이 구조적으로 성립하지 않는다.
+ *
+ * [ExecutionOutcome.SplitFailed]/[ExecutionOutcome.MergeFailed] arm 은 UI 진입점이 없어
+ * 사용자 조작으로는 도달하지 않는다 — exhaustive when 컴파일 강제로 sealed outcome 계약이
+ * 존치하는 동안 이 arm 도 함께 존치가 필연이다. 도달 불가는 문구 산출 로직의 결함이 아니라
+ * 진입점 부재의 귀결이며, 명령 계약을 직접 dispatch 하는 경로(테스트 등)로는 여전히 발화한다.
+ *
+ * @param outcome 최근 착지한 [ExecutionOutcome]. `null` 은 착지 이력 없음(초기 상태).
+ * @return 사용자에게 보일 알림 문구. `null` 이면 알림 불필요 — 성공/무해 outcome 이거나
+ *   `outcome` 자체가 `null` 인 경우다(무음).
+ */
+internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (outcome) {
+    is ExecutionOutcome.PromotionFailed ->
+        "페이지 격상 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.SplitFailed ->
+        "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.MergeFailed ->
+        "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.DeletePageFailed ->
+        "페이지 삭제 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+    is ExecutionOutcome.OverlayAdded -> when (val added = outcome.result) {
+        is OverlayAddResult.PromotionFailed ->
+            "손글씨/도형 추가 실패: ${added.cause.message ?: added.cause::class.simpleName}"
+        OverlayAddResult.AddedToPermanent,
+        is OverlayAddResult.PromotedAndAdded -> null
+    }
+    ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
+    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp, null -> null
+}
+
+/**
+ * [SimpleTextFormat] → [TextFormatPatch] 변환.
+ *
+ * 본 변환은 "ToolbarPanel 의 onFormatChanged 가 새 SimpleTextFormat 전체를 전달"하는 기존
+ * 시그니처를 보존하며, 모든 nullable field 를 명시 값으로 채워 dispatch — 즉, ApplyTextFormat
+ * 은 selection 안의 모든 Run 에 본 SimpleTextFormat 의 7 field 를 일괄 적용합니다.
+ *
+ * **fontSize 단위 변환**: SimpleTextFormat.fontSize 는 pt (Float) — TextFormatPatch.fontSize 는
+ * half-points (Int) — [FontSizePresets.toHalfPoints] 정합.
+ */
+private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPatch(
+    fontFamily = fontFamily,
+    fontSize = FontSizePresets.toHalfPoints(fontSize),
+    bold = isBold,
+    italic = isItalic,
+    underline = isUnderline,
+    strikethrough = isStrikethrough,
+    color = color
+)
+
+// ====================================================================================
+// helper — IME 기본 focus 소유자 재획득(reclaim) 판정 + 편집형 양보(claim) 집계
+// ====================================================================================
+
+/**
+ * 편집형 양보(claim) 카운터 증감 — 순서 무관 net 보존.
+ *
+ * 같은 focus 트랜잭션 안에서 필드 A 의 해제와 필드 B 의 획득이 순서 미보장으로 발화해도
+ * (예: A→false, B→true 또는 그 역순) 최종 settled 값이 보존된다 — composition 은 과도 상태를
+ * 읽지 않고 두 갱신이 모두 적용된 이후의 값만 관측하기 때문이다. 하한 0 은 이중 release 방어
+ * (belt — 정상 경로는 호출부의 `claiming` 플래그 대조로 이미 방지된다).
+ *
+ * @param current 갱신 전 claim 카운터.
+ * @param focused 이 전이가 획득(true)인지 해제(false)인지.
+ * @return 갱신된 claim 카운터 (0 이상).
+ */
+internal fun applyEditableFocusClaimDelta(current: Int, focused: Boolean): Int =
+    (current + if (focused) 1 else -1).coerceAtLeast(0)
+
+/**
+ * IME 기본 focus 소유자(invisible BasicTextField)가 focus 를 재획득(reclaim)해야 하는가.
+ *
+ * 편집형 필드(양보 claim 보유자)가 focus 를 쥐고 있는 동안은 재요청을 억제한다 —
+ * `editableFocusClaims == 0` 이 아니면 편집형 보유자가 있다는 뜻이므로 재요청하지 않는다.
+ * 비편집 위젯(앵커·IconButton·Tab traversal 등)은 claim 을 걸지 않으므로, 그 경로는 오늘과
+ * 동일하게 즉시 회수된다(순수 협착 — 편집형 외 전 경로 무변경).
+ *
+ * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
+ * @param editableFocusClaims 편집형 필드의 양보 claim 카운터. 0 이 아니면 재요청을 억제한다.
+ */
+internal fun shouldReclaimImeFocus(imeHasFocus: Boolean, editableFocusClaims: Int): Boolean =
+    !imeHasFocus && editableFocusClaims == 0
+
+/**
+ * 키를 편집형 보유자(양보 claim 을 쥔 필드)에게 통과시켜야 하는가.
+ *
+ * IME 기본 focus 소유자가 focus 를 쥐면 claim 잔존과 무관하게 false 다 — claim 이 stale 로
+ * 남은 채 IME 필드가 focus 를 되찾은 조합에서 전 키가 invisible BasicTextField 의
+ * InputConnection·내장 KeyMapping 으로 새는 것을 방지한다.
+ *
+ * @param editableFocusClaims 편집형 필드의 양보 claim 카운터.
+ * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
+ */
+internal fun isEditableFieldFocused(editableFocusClaims: Int, imeHasFocus: Boolean): Boolean =
+    editableFocusClaims > 0 && !imeHasFocus
+
+/**
+ * 편집형 양보(claim) 카운터 보유 — production 소유 SSoT.
+ *
+ * write 는 [onClaimChanged] 단 1경로다. Boolean 이 아니라 카운터인 이유는
+ * [applyEditableFocusClaimDelta] 의 문서를 참조 — 필드 간 focus 이동이 순서 미보장으로
+ * 발화해도 settled 값이 보존되기 위함이다.
+ */
+@Stable
+internal class EditableFocusClaimState {
+    var claims: Int by mutableIntStateOf(0)
+        private set
+
+    fun onClaimChanged(focused: Boolean) {
+        claims = applyEditableFocusClaimDelta(claims, focused)
     }
 }
+
+/** [EditableFocusClaimState] 를 composition 에 hoist 한다. */
+@Composable
+internal fun rememberEditableFocusClaimState(): EditableFocusClaimState =
+    remember { EditableFocusClaimState() }
+
+/**
+ * IME 기본 focus 소유자(invisible BasicTextField)의 조건부 재획득(reclaim) 결선.
+ *
+ * 판정은 [shouldReclaimImeFocus] 가 단독 소유한다 — 본 결선은 원시 입력만 받아 위임하므로
+ * 하네스가 판정식을 대신 공급할 수 없다. 합성된 단일 상태([shouldReclaim])로
+ * [LaunchedEffect] 를 재기동해, 두 원천 상태([imeHasFocus]·[editableFocusClaims])가 같은
+ * 프레임 안에서 함께 바뀌어도 과도 상태에 발화하는 race 를 구조적으로 배제한다.
+ *
+ * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
+ * @param editableFocusClaims 편집형 필드의 양보 claim 카운터.
+ * @param imeFocusRequester IME 기본 focus 소유자 전용 [FocusRequester].
+ */
+@Composable
+internal fun ImeFocusReclaimEffect(
+    imeHasFocus: Boolean,
+    editableFocusClaims: Int,
+    imeFocusRequester: FocusRequester,
+) {
+    val shouldReclaim = shouldReclaimImeFocus(imeHasFocus, editableFocusClaims)
+    LaunchedEffect(shouldReclaim) {
+        if (shouldReclaim) imeFocusRequester.requestFocus()
+    }
+}
+
+// ====================================================================================
+// helper — 조상 Box.onPreviewKeyEvent 결선 본문 (D2 focus-aware pass-through SSoT)
+// ====================================================================================
+
+/**
+ * 조상 Box.onPreviewKeyEvent 결선 본문 — 부수효과가 전부 콜백 인자로 노출되는 production 소유
+ * 순수 함수.
+ *
+ * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 IME 기본 focus 소유자 대신
+ * focus 를 쥔 상태 — [isEditableFieldFocused]) **전 키를 pass-through**한다: [onCommand] /
+ * [onFinalizeComposing] / [onResetBuffer] / [onPageNavigate] 어느 콜백도 호출되지 않고(부수효과
+ * 0) `false` 를 반환해 focus 를 쥔 편집형 필드 자신의 InputConnection·내장 KeyMapping 이 편집을
+ * 처리하게 한다. false 면 현행 문서 편집 라우팅을 그대로 수행한다 — composing commit guard
+ * (navigation/control 키 입력 시 composing 강제 commit) → Ctrl 조합([resolveCtrlShortcut] —
+ * Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 페이지 전환, 그 외는 no-op swallow) → bare-key 라우팅
+ * ([resolveBareKeyRoute] — 방향키/Backspace/Delete/Enter 는 dispatch+consume, Page Up/Down 은
+ * 페이지 전환, 문자 키는 focus 자손 BasicTextField 로 위임). 페이지 전환은 뷰포트 전용 조작이라
+ * (D6=A) [onPageNavigate] 발화 시 [onFinalizeComposing]/[onResetBuffer] 는 호출하지 않는다(문서
+ * 불변 조작 — composing guard 대상 집합 [navigationOrControlKeys] 에도 포함하지 않는다).
+ *
+ * @param keyEvent 조상 Box 가 수신한 원시 [KeyEvent].
+ * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가.
+ * @param transformActive element 조작 drag 진행 중 여부 (Ctrl 단축키 게이트 — [resolveCtrlShortcut]).
+ * @param onCommand [EditorCommand] dispatch 콜백.
+ * @param onFinalizeComposing composing buffer 강제 commit 콜백.
+ * @param onResetBuffer composing buffer reset 콜백.
+ * @param onPageNavigate 뷰포트 전용 페이지 전환 콜백(Page Up/Down·Ctrl+Home/End) — command 를
+ *   생성하지 않는다(D6=A). 기본값 없는 필수 인자다 — no-op 기본값은 결선 누락을 침묵시킨다.
+ * @return 이 결선이 키를 소비했는가 (`true` = consume, `false` = pass-through).
+ */
+internal fun handleEditorPreviewKey(
+    keyEvent: KeyEvent,
+    editableFieldFocused: Boolean,
+    transformActive: Boolean,
+    onCommand: (EditorCommand) -> Unit,
+    onFinalizeComposing: () -> Unit,
+    onResetBuffer: () -> Unit,
+    onPageNavigate: (PageNavRequest) -> Unit,
+): Boolean {
+    if (keyEvent.type != KeyEventType.KeyDown) return false
+
+    // Composing commit guard — 편집형 양보 claim 보유자가 focus 를 쥔 상태에서는 건너뛴다
+    //   (문서 편집 상태가 아니므로 문서 composing buffer 를 건드릴 이유가 없다 — 부수효과 0
+    //   원칙). composing 중 MoveCursor 가 EditorEngine 커서를 이동시키면, 이후 IME 의 composing
+    //   갱신이 ImeTextDiff.Replace → DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
+    //   char 를 삭제하여 데이터 손상이 발생할 수 있다.
+    if (!editableFieldFocused && keyEvent.key in navigationOrControlKeys) {
+        onFinalizeComposing()
+    }
+
+    if (keyEvent.isCtrlPressed) {
+        return when (
+            resolveCtrlShortcut(
+                key = keyEvent.key,
+                shiftPressed = keyEvent.isShiftPressed,
+                transformActive = transformActive,
+                isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
+                editableFieldFocused = editableFieldFocused,
+            )
+        ) {
+            CtrlShortcutAction.Undo -> {
+                onFinalizeComposing()
+                onCommand(EditorCommand.Undo)
+                onResetBuffer()
+                true
+            }
+            CtrlShortcutAction.Redo -> {
+                onFinalizeComposing()
+                onCommand(EditorCommand.Redo)
+                onResetBuffer()
+                true
+            }
+            // Ctrl+Home/End — 뷰포트 전용 페이지 전환(D6=A, command 비생성). onFinalizeComposing/
+            //   onResetBuffer 미호출(문서 불변 조작).
+            CtrlShortcutAction.JumpFirstPage -> {
+                onPageNavigate(PageNavRequest.FIRST_PAGE)
+                true
+            }
+            CtrlShortcutAction.JumpLastPage -> {
+                onPageNavigate(PageNavRequest.LAST_PAGE)
+                true
+            }
+            // Undo/Redo/JumpFirstPage/JumpLastPage 로 귀착하지 않는 문서 편집 상태의 모든 Ctrl
+            //   조합 — 소비만(no-op swallow).
+            CtrlShortcutAction.Consume -> true
+            // 편집형 양보 claim 보유자가 focus 를 쥔 상태 — 부수효과 0 으로 pass-through.
+            CtrlShortcutAction.PassThrough -> false
+        }
+    }
+
+    // bare-key 라우팅 판정 SSoT — 결정(consume) + command 매핑을 [resolveBareKeyRoute] 가 함께
+    //   반환하고, 본 when-block 은 재사상 없이 그대로 dispatch / consume 한다.
+    return when (
+        val route = resolveBareKeyRoute(keyEvent.key, keyEvent.utf16CodePoint, editableFieldFocused)
+    ) {
+        is BareKeyRoute.Handle -> {
+            onCommand(route.command)
+            onResetBuffer()
+            true
+        }
+        // Page Up/Down — 뷰포트 전용 페이지 전환(D6=A, command 비생성). onResetBuffer 미호출
+        //   (문서 불변 조작).
+        is BareKeyRoute.PageNavigate -> {
+            onPageNavigate(route.request)
+            true
+        }
+        // 문자 키(편집형 미focus) 또는 편집형 양보 claim 보유자 focus 중 전 키 — 조상 Box 미소비.
+        //   focus 를 쥔 자손의 InputConnection/내장 KeyMapping 으로 위임된다.
+        BareKeyRoute.PassThrough -> false
+    }
+}
+
+// ====================================================================================
+// helper — bare-key 라우팅 판정 (조상 Box.onPreviewKeyEvent SSoT)
+// ====================================================================================
+
+/**
+ * 뷰포트 전용 페이지 전환 요청(AC5, D6=A) — [EditorCommand] 를 생성하지 않는다(ADR-0012
+ * 비관여). [BareKeyRoute.PageNavigate] / [CtrlShortcutAction.JumpFirstPage] /
+ * [CtrlShortcutAction.JumpLastPage] 가 산출해 EditorScreen 의 `navigatePage` 결선(D2 채널
+ * 재사용)으로 소비된다. 사이드바 점프와 배치 정책(D3=B)·clamp 를 완전 공용한다.
+ */
+internal enum class PageNavRequest { PREVIOUS_PAGE, NEXT_PAGE, FIRST_PAGE, LAST_PAGE }
+
+/**
+ * bare-key(Ctrl 미눌림) 라우팅 판정 결과.
+ *
+ * [resolveBareKeyRoute] 가 산출하며, 조상 Box.onPreviewKeyEvent when-block 은 이 결과를
+ * **재사상 없이** 그대로 사용하여 dispatch / consume 한다 — 라우팅 결정(consume)과 command 매핑을
+ * 단일 소유(SSoT)한다.
+ */
+internal sealed interface BareKeyRoute {
+    /**
+     * bare 방향키 / Backspace / Delete / Enter — [command] 를 dispatch 하고 조상 Box 에서
+     * 소비(consume=true)한다. focus 자손 BasicTextField 의 InputConnection 도달 0.
+     */
+    data class Handle(val command: EditorCommand) : BareKeyRoute
+
+    /**
+     * bare Page Up/Down — 뷰포트 전용 페이지 전환(D6=A) [request] 를 소비(consume=true)한다.
+     * command 를 생성하지 않으며(ADR-0012 비관여), focus 자손 BasicTextField 의 InputConnection
+     * 도달 0.
+     */
+    data class PageNavigate(val request: PageNavRequest) : BareKeyRoute
+
+    /**
+     * **소비하지 않는다**(consume=false) — 위임처는 현재 focus 를 쥔 편집 주체다. 문서 편집
+     * 상태(편집형 미focus)의 문자 키는 focus 자손 invisible BasicTextField 의 InputConnection
+     * 으로 위임되어 한글 IME 조합/commit 및 라틴/숫자/기호 입력이 onValueChange path 로
+     * 흡수된다(문자 InsertText 의 단일 경로, SSoT). 편집형 양보 claim 보유자가 focus 를 쥔
+     * 상태([isEditableFieldFocused])의 **전 키**도 같은 변이로 그 필드에 위임된다.
+     */
+    data object PassThrough : BareKeyRoute
+}
+
+/**
+ * bare-key(Ctrl 미눌림) 라우팅 판정.
+ *
+ * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 focus 를 쥔 상태) **전 키**를
+ * [BareKeyRoute.PassThrough] 한다. false 면(문서 편집 상태) 방향키/Backspace/Delete/Enter 는
+ * [BareKeyRoute.Handle], Page Up/Down 은 [BareKeyRoute.PageNavigate](AC5, D6=A — 뷰포트 전용
+ * 페이지 전환, command 비생성), 그 외 모든 키(문자 포함)는 [BareKeyRoute.PassThrough] 다 — 문자
+ * 키는 codePoint 값과 무관하게 항상 위임한다(ASCII 라틴/숫자/기호도 IME onValueChange
+ * (`commitText`) path 로, 한글은 composing path 로 흡수된다). 이로써 하드웨어 키보드 한글 조합이
+ * 조상 Box 에서 raw ASCII 로 가로채이는 회귀가 원천 제거된다.
+ *
+ * bare `Home`/`End` 는 이 함수의 범위 밖이다 — 전통 의미가 줄 시작/끝 커서 이동(커서 명령
+ * 소관)이라 D5 확정 문면(Page Up/Down·**Ctrl**+Home/End) 밖이며, else 분기로 [BareKeyRoute.PassThrough]
+ * 된다. 페이지 전환 방향의 Home/End 는 [resolveCtrlShortcut] 의 Ctrl 조합에서만 성립한다.
+ *
+ * bare PageUp/PageDown 에는 `isRepeat` 게이트를 두지 않는다(Ctrl+Home/End 와의 비대칭 —
+ * 의도적) — First/Last 는 멱등이라 hold 반복이 무의미하지만, Prev/Next 는 연속 전진이 사용자
+ * 의도 그 자체다(R18). 연타·hold 시 통지 왕복 지연 문제는 소비 측(EditorScreen `navigatePage`)의
+ * pending-aware 기준 인덱스가 닫는다.
+ *
+ * @param key 입력된 키 (Ctrl 미눌림 상태에서만 호출됨 — Ctrl 조합은 상위 Ctrl-guard 가 전담).
+ * @param utf16CodePoint [androidx.compose.ui.input.key.KeyEvent.utf16CodePoint] 의 Int 값.
+ *   라우팅 결정은 `key` 만으로 이루어지며 codePoint 값에 무관하다(문자 키는 codePoint 와 무관하게
+ *   항상 위임하므로 GREEN 판정에서 codePoint 는 결과에 영향을 주지 않는다). 시그니처에 유지하는
+ *   것은 판정 SSoT 함수의 입력 계약을 명시하고, 회귀 게이트 단위 테스트가 pre-fix RED 재구성
+ *   (codePoint 로 분기하던 버그 형상)을 codePoint 주입으로 falsifiable 하게 재현할 수 있도록 하기
+ *   위함이다.
+ * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가 — 참이면 전 키
+ *   pass-through(D2).
+ * @return 라우팅 결정 + command 매핑을 담은 [BareKeyRoute].
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun resolveBareKeyRoute(
+    key: Key,
+    utf16CodePoint: Int,
+    editableFieldFocused: Boolean,
+): BareKeyRoute {
+    if (editableFieldFocused) return BareKeyRoute.PassThrough
+    return when (key) {
+        Key.DirectionLeft -> BareKeyRoute.Handle(
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
+            )
+        )
+        Key.DirectionRight -> BareKeyRoute.Handle(
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+            )
+        )
+        Key.DirectionUp -> BareKeyRoute.Handle(
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line)
+            )
+        )
+        Key.DirectionDown -> BareKeyRoute.Handle(
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line)
+            )
+        )
+        Key.Backspace -> BareKeyRoute.Handle(EditorCommand.DeleteBackward)
+        Key.Delete -> BareKeyRoute.Handle(EditorCommand.DeleteForward)
+        Key.Enter, Key.NumPadEnter -> BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak)
+        Key.PageUp -> BareKeyRoute.PageNavigate(PageNavRequest.PREVIOUS_PAGE)
+        Key.PageDown -> BareKeyRoute.PageNavigate(PageNavRequest.NEXT_PAGE)
+        else -> BareKeyRoute.PassThrough
+    }
+}
+
+/**
+ * composing commit guard 대상 키 집합.
+ *
+ * composing 활성 상태에서 이 키들이 입력되면 composing 을 강제 commit 한 후
+ * 원래 키 처리를 수행한다. composing 중 커서 이동 / 삭제 / 문단 분리가 발생하면
+ * composing buffer 와 EditorEngine 커서 위치가 불일치하여 데이터 손상이 발생할 수 있다.
+ */
+private val navigationOrControlKeys = setOf(
+    Key.DirectionLeft,
+    Key.DirectionRight,
+    Key.DirectionUp,
+    Key.DirectionDown,
+    Key.Backspace,
+    Key.Delete,
+    Key.Enter,
+    Key.NumPadEnter,
+)
+
+/**
+ * Ctrl 조합 단축키의 판정 결과.
+ *
+ * [resolveCtrlShortcut] 가 키 + Shift/transform/repeat 상태로부터 산출한다.
+ */
+internal enum class CtrlShortcutAction {
+    /** Ctrl+Z — Undo dispatch 후 소비. */
+    Undo,
+
+    /** Ctrl+Y — Redo dispatch 후 소비. */
+    Redo,
+
+    /** Ctrl+Home — 뷰포트 전용 첫 페이지 전환(D6=A, command 비생성) 후 소비. */
+    JumpFirstPage,
+
+    /** Ctrl+End — 뷰포트 전용 마지막 페이지 전환(D6=A, command 비생성) 후 소비. */
+    JumpLastPage,
+
+    /**
+     * 문서 편집 상태에서 Undo/Redo/JumpFirstPage/JumpLastPage 로 귀착하지 않는 **모든** Ctrl
+     * 조합 — 소비만 하고 dispatch 0(no-op swallow).
+     *
+     * transform 활성 / Ctrl+Shift+Z / held repeat 뿐 아니라, 그 외 비단축키 Ctrl 조합
+     * (Ctrl+편집 Backspace/Delete/방향키 등 + Ctrl+A/C/V/X)의 no-op swallow 를 포함한다.
+     * 소비(true)로 focus 자손 BasicTextField 의 InputConnection 도달을 차단하여 진짜 no-op 을 보장한다.
+     */
+    Consume,
+
+    /**
+     * 편집형 양보 claim 보유자가 focus 를 쥔 상태의 **모든** Ctrl 조합(D2) — 소비하지 않는다
+     * (consume=false). 부수효과 0 으로 그 필드에 pass-through 된다 — mm 필드 focus 중 Ctrl+Z/Y
+     * 도 문서 Undo/Redo 로 귀착하지 않고 필드로 통과한다.
+     */
+    PassThrough
+}
+
+/**
+ * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩) / Ctrl+Home =
+ * 첫 페이지 전환 / Ctrl+End = 마지막 페이지 전환(AC5, D6=A — 뷰포트 전용, command 비생성).
+ *
+ * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 focus 를 쥔 상태) **모든** Ctrl
+ * 조합을 [CtrlShortcutAction.PassThrough] 한다(다른 게이트보다 우선). false(문서 편집 상태)
+ * 인 한 이 함수는 결코 pass-through 를 반환하지 않으며, 다음 세 게이트는 Undo/Redo/
+ * JumpFirstPage/JumpLastPage 대신 [CtrlShortcutAction.Consume] 을 반환하여 단축키를 소비만
+ * 하고 dispatch 하지 않는다. 소비(true) 는 focus 를 쥔 invisible BasicTextField 의 내장
+ * undo/redo KeyMapping 이 유령 버퍼로 새는 것을 함께 차단한다.
+ *
+ * - **transform 활성**: element transform(MOVING/RESIZING/ROTATING) drag 중 document 를 교체하면
+ *   release 시 stale ephemeral 이 잘못 커밋될 수 있으므로 소비만 한다.
+ * - **Ctrl+Shift+Z/Home/End (shiftPressed)**: Redo 단축키는 Ctrl+Y 단일 바인딩이므로 Ctrl+Shift+Z
+ *   는 Undo/Redo 어느 쪽으로도 귀착시키지 않고 무동작 소비한다. Ctrl+Shift+Home/End 도 선택 확장
+ *   관례이나 미지원이라 동형으로 무동작 소비한다.
+ * - **held repeat (isRepeat)**: key-repeat 로 반복 도달하는 KeyDown 은 hold 당 단일 undo/redo/
+ *   페이지 전환을 위해 첫 누름(repeatCount==0) 이후를 소비만 한다 — First/Last 는 멱등이라 hold
+ *   반복이 무의미하다.
+ *
+ * Z/Y/Home/End 가 아닌 **모든** Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키 등 + Ctrl+A/C/V/X)은
+ * 문서 편집 상태에서 [CtrlShortcutAction.Consume] 로 no-op swallow 한다 — `editableFieldFocused =
+ * false` 인 한 이 함수는 결코 미처리(pass-through)를 반환하지 않으므로, 소비하는 조상 Box 아래
+ * focus 자손 BasicTextField 로 Ctrl 조합이 새어 하위 편집을 유발하지 않는다. Ctrl 누수 방지
+ * 계약은 문서 편집 상태로 한정된다.
+ *
+ * @param key 입력된 키 (Ctrl 이 눌린 상태에서만 호출됨).
+ * @param shiftPressed Shift modifier 동시 눌림 여부 (Ctrl+Shift+Z/Home/End 무동작 게이트 입력).
+ * @param transformActive element 조작 drag 진행 중 여부.
+ * @param isRepeat key-repeat 로 반복 발화된 KeyDown 여부 (repeatCount>0).
+ * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가 — 참이면 전 Ctrl
+ *   조합 pass-through(D2, 다른 게이트보다 우선).
+ */
+internal fun resolveCtrlShortcut(
+    key: Key,
+    shiftPressed: Boolean,
+    transformActive: Boolean,
+    isRepeat: Boolean,
+    editableFieldFocused: Boolean,
+): CtrlShortcutAction {
+    if (editableFieldFocused) return CtrlShortcutAction.PassThrough
+    return when (key) {
+        Key.Z -> when {
+            shiftPressed -> CtrlShortcutAction.Consume
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.Undo
+        }
+        Key.Y -> when {
+            // Shift 는 Key.Y 판정에 게이트하지 않는다 — Redo 는 Ctrl+Y 단일 바인딩(Ctrl+Shift+Y 별도 매핑 없음).
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.Redo
+        }
+        // Ctrl+Home/End — 뷰포트 전용 첫/마지막 페이지 전환(AC5, D6=A). Z/Y 와 동일 보수 정책:
+        //   Shift/transform/repeat 게이트는 Consume(무동작 소비), First/Last 는 hold 반복이
+        //   무의미하므로 isRepeat 도 Consume 한다.
+        Key.MoveHome -> when {
+            shiftPressed -> CtrlShortcutAction.Consume
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.JumpFirstPage
+        }
+        Key.MoveEnd -> when {
+            shiftPressed -> CtrlShortcutAction.Consume
+            transformActive -> CtrlShortcutAction.Consume
+            isRepeat -> CtrlShortcutAction.Consume
+            else -> CtrlShortcutAction.JumpLastPage
+        }
+        // Z/Y/Home/End 를 제외한 모든 Ctrl 조합(Ctrl+편집 Backspace/Delete/방향키 등 + Ctrl+A/C/V/X)은
+        // no-op swallow — 조상 Box 가 소비하여 focus 자손 BasicTextField 에 도달 0 → 진짜 no-op.
+        else -> CtrlShortcutAction.Consume
+    }
+}
+
+//   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+//   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
+//   를 v0.2 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.

@@ -1,0 +1,95 @@
+package com.starpiece.docunote.domain.editor
+
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.layout.model.PointEMU
+
+/**
+ * cursor 이동 / selection 확장의 목표 위치 표현.
+ *
+ * **두 변종**:
+ * - [Coordinate]: 사용자 좌표 (탭 / 클릭) — Page-local EMU 좌표. LayoutEngine 의 hitTestText
+ *   가 `(pageId, pointPageLocal) → (paragraphId, charOffset)` 매핑을 수행합니다.
+ * - [Direction]: 키보드 방향 키 — 방향 + granularity 단위. EditorEngine 안에서 현재 cursor
+ *   기준 상대 이동량을 계산합니다.
+ *
+ * @see EditorCommand.MoveCursor
+ * @see EditorCommand.ExtendSelection
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4.6</a>
+ */
+sealed interface CursorTarget {
+
+    /**
+     * 사용자 좌표 (탭 / 클릭 / 드래그) 기반 목표 위치.
+     *
+     * @property pageId 좌표의 owner [PageId] (PermanentPage 또는 EphemeralPage).
+     * @property pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)`).
+     */
+    data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU) : CursorTarget
+
+    /**
+     * 키보드 방향 키 기반 목표 위치.
+     *
+     * @property direction 이동 방향 [MoveDirection].
+     * @property granularity 이동 단위 [MoveGranularity].
+     */
+    data class Direction(val direction: MoveDirection, val granularity: MoveGranularity) : CursorTarget
+}
+
+/**
+ * cursor / selection 이동 방향.
+ *
+ * 4 방향 + 라인 / paragraph / document 의 시작 / 끝 위치 단축 이동.
+ */
+enum class MoveDirection {
+    /** 위 (이전 라인). */
+    Up,
+
+    /** 아래 (다음 라인). */
+    Down,
+
+    /** 왼쪽 (이전 char / word / line / paragraph / page). */
+    Left,
+
+    /** 오른쪽 (다음 char / word / line / paragraph / page). */
+    Right,
+
+    /** 현재 라인의 시작 (Home). */
+    LineStart,
+
+    /** 현재 라인의 끝 (End). */
+    LineEnd,
+
+    /** 현재 paragraph 의 시작. */
+    ParagraphStart,
+
+    /** 현재 paragraph 의 끝. */
+    ParagraphEnd,
+
+    /** 문서 전체의 시작 (Ctrl+Home). */
+    DocumentStart,
+
+    /** 문서 전체의 끝 (Ctrl+End). */
+    DocumentEnd
+}
+
+/**
+ * cursor / selection 이동 단위.
+ *
+ * [MoveDirection] 과 결합하여 이동량을 결정합니다.
+ */
+enum class MoveGranularity {
+    /** 단일 char (좌우 방향 키). */
+    Character,
+
+    /** word (Ctrl+좌우 방향 키 — word boundary 기반). */
+    Word,
+
+    /** line (상하 방향 키 — wrap 라인 기준). */
+    Line,
+
+    /** paragraph (Ctrl+상하 방향 키). */
+    Paragraph,
+
+    /** page (Page Up / Page Down). */
+    Page
+}

@@ -1,300 +1,61 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.util.Log
-import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.model.PageInfo
+// PageSettings 의 실제 코드 SSoT 는 domain.document.model.PageSettings.kt 이다.
+import com.starpiece.docunote.domain.document.model.PageSettings
 
 /**
- * 용지 배경 렌더링 전담 클래스
+ * 페이지 배경 sub-renderer interface.
  *
- * 책임:
- * - 그림자, 용지, 테두리 렌더링
- * - 다중 페이지 배경 렌더링 (DOCUNOTE-115 Stage 6)
- * - Paint 객체 캐싱 (클래스 레벨)
- * - 단일 책임: 배경 렌더링만
+ * # 책임 (Renderer spec v0.11 §11.3)
  *
- * DRY 원칙 준수:
- * - RenderingPipeline과 TextLayer에서 공통으로 사용
- * - 배경 렌더링 로직이 이 클래스에만 존재
+ * Page-First Domain Model 의 [PageSettings] 를 입력으로 받아 단일 페이지의 배경 (그림자,
+ * 흰색 용지, 테두리 등) 을 page-local 좌표계 안에서 단일 책임으로 렌더링한다.
  *
- * GC 최적화:
- * - Paint 객체를 클래스 레벨로 캐싱
- * - 매 프레임 Paint 생성 제거 (360개/초 → 0개/초)
+ * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
- * Thread-Safety:
- * - 불필요: UI Thread에서만 호출됨
+ * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
+ * - Multi-page 격자 / 페이지 간 vertical advance — `LayoutEngine` / `RenderingPipeline` 책임
+ * - 페이지 콘텐츠 (텍스트 / 손글씨 / 도형 / 이미지) — 별도 sub-renderer 책임
+ * - 페이지 번호 표시 — 별도 책임 영역으로 분리될 수 있다.
  *
- * 다중 페이지 렌더링 (DOCUNOTE-115 Stage 6):
- * - LayoutEngine.getPages()에서 PageInfo 목록을 받아 각 페이지마다 배경 렌더링
- * - Phase 1에서는 gap 없이 연속 렌더링 (테두리/그림자로 페이지 구분)
- * - 문서 좌표(EMU)와 렌더링 좌표(Pixel)가 동일하게 유지됨
- * - 각 페이지 하단에 페이지 번호 표시 ("N / Total" 형태)
+ * # 좌표 계약
  *
- * @property positionCalculator 좌표 변환기 (DPI 조회용)
+ * - [pageSettings] 의 pageSize / margins 는 **EMU** 기준이다. 호출자 (RenderingPipeline) 가
+ *   상위 multi-page 변환을 담당한다.
+ * - 본 메서드 호출 전 [canvas] 는 해당 page 의 좌상단을 (0, 0) 으로 하는 page-local 좌표계로
+ *   정렬되어 있어야 한다.
+ * - Pixel 변환은 [mediaContext.dpi] 를 통해 구현체 내부에서 수행한다.
+ *
+ * # 매체 시각 동등성
+ *
+ * Editor / Thumbnail / PDF 매체 모두 동일 [PageSettings] 입력에 대해 시각 동등 결과를
+ * 보장한다. PDF Export 시에는 vector path operator 로 출력된다.
+ *
+ * 본 interface 의 표준 구현은 [BackgroundRendererImpl] 이다.
+ *
+ * # 도메인 명명 — `BackgroundRenderer`
+ *
+ * 약식 식별자 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
+ *
+ * @see TextRenderer
+ * @see StrokeRenderer
+ * @see ShapeRenderer
+ * @see ImageRenderer
+ * @see RenderMediaContext
  */
-class BackgroundRenderer(
-    private val positionCalculator: PositionCalculator
-) {
-    companion object {
-        private const val TAG = "BackgroundRenderer"
-
-        // ─────────────────────────────────────────────────────────────────────
-        // 페이지 배경 렌더링 SSoT (DOCUNOTE-146 Stage 6 도입, Stage 8 KDoc 보강)
-        //
-        // BackgroundRenderer 본문과 외부 (RenderingPipeline 의 fallback 로직 등)
-        // 에서 동일한 시각 결과를 보장하기 위한 단일 진실 공급원.
-        //
-        // # 정책
-        //
-        // - **하드코딩 금지**: 직접 hex 리터럴 ("#CCCCCC" 등) / magic number (4f, 8f 등)
-        //   사용 시 Code Review 차단. 본 const 를 통해서만 참조.
-        // - **단일 변경점**: 색상 / 치수 변경 시 본 companion 1 곳만 수정.
-        // - **변경 시 영향**: 화면 (Editor) 페이지 배경 + 썸네일 (Library) 배경 +
-        //   PDF Export 페이지 배경 시각 결과 모두 영향.
-        //
-        // # 호출처
-        //
-        // - [BackgroundRenderer] 본문 (Paint 초기화 / 렌더링)
-        // - [com.starpiece.docunote.presentation.rendering.RenderingPipeline] fallback 분기
-        //   (SHADOW_COLOR_HEX / BORDER_COLOR_HEX 참조)
-        // ─────────────────────────────────────────────────────────────────────
-
-        /**
-         * 페이지 그림자 오프셋 (px)
-         *
-         * 페이지 카드 시각적 부유 효과를 위한 그림자 위치 오프셋.
-         * Material Design elevation 4dp 와 유사한 시각 거리.
-         */
-        const val SHADOW_OFFSET_PX = 4f
-
-        /**
-         * 페이지 번호 padding (px)
-         *
-         * 페이지 하단 여백 안쪽에서 페이지 번호 텍스트가 띄워지는 거리.
-         */
-        const val PAGE_NUMBER_PADDING_PX = 8f
-
-        /**
-         * 페이지 번호 textSize (px)
-         */
-        const val PAGE_NUMBER_TEXT_SIZE_PX = 24f
-
-        /**
-         * 페이지 테두리 stroke 두께 (px)
-         */
-        const val BORDER_STROKE_WIDTH_PX = 1f
-
-        /**
-         * 페이지 그림자 색상 (hex)
-         *
-         * # DRY 정책 (DOCUNOTE-146 Stage 6)
-         *
-         * 본 색상은 `RenderingPipeline` fallback 로직에서도 사용된다.
-         * 외부 사용처는 본 const 를 참조하며, 직접 hex 리터럴 (`"#CCCCCC"`) 사용 금지.
-         *
-         * @see RenderingPipeline.renderPageBackground (fallback 분기)
-         */
-        const val SHADOW_COLOR_HEX = "#CCCCCC"
-
-        /**
-         * 페이지 테두리 색상 (hex)
-         *
-         * # DRY 정책 (DOCUNOTE-146 Stage 6)
-         *
-         * 본 색상은 `RenderingPipeline` fallback 로직에서도 사용된다.
-         * 외부 사용처는 본 const 를 참조하며, 직접 hex 리터럴 (`"#DDDDDD"`) 사용 금지.
-         *
-         * @see RenderingPipeline.renderPageBackground (fallback 분기)
-         */
-        const val BORDER_COLOR_HEX = "#DDDDDD"
-
-        /**
-         * 페이지 번호 색상 (hex)
-         *
-         * 본 색상은 현재 BackgroundRenderer 내부에서만 사용. 외부 위임 시 본 const 참조.
-         */
-        const val PAGE_NUMBER_COLOR_HEX = "#AAAAAA"
-    }
+interface BackgroundRenderer {
 
     /**
-     * 실제 화면 DPI
+     * 단일 페이지의 배경을 page-local 좌표계 안에서 렌더링한다.
      *
-     * DOCUNOTE-146 Stage 2: `PositionCalculator.getDPI()` 인터페이스 활용.
-     * cast 패턴 제거 (DIP 충실). default implementation 이 fallback 보장.
+     * 호출자는 본 메서드 호출 전 [canvas] 를 해당 page 의 page-local 좌표계로 정렬해 두어야
+     * 한다 (RenderingPipeline 책임). 본 메서드는 단일 page 의 배경만 그리며, multi-page 격자
+     * 구성은 호출자 책임이다.
+     *
+     * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
+     * @param pageSettings 페이지 설정 ([PageSettings]) — pageSize / margins / orientation 정보.
+     * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
-    private val actualDPI: Float by lazy {
-        positionCalculator.getDPI()
-    }
-
-    /**
-     * 그림자 Paint (캐싱)
-     *
-     * DOCUNOTE-146 Stage 6: 색상 SSoT (`SHADOW_COLOR_HEX`) 사용.
-     */
-    private val shadowPaint = Paint().apply {
-        color = Color.parseColor(SHADOW_COLOR_HEX)
-        style = Paint.Style.FILL
-    }
-
-    /**
-     * 용지 Paint (캐싱)
-     */
-    private val pagePaint = Paint().apply {
-        color = Color.WHITE
-        style = Paint.Style.FILL
-    }
-
-    /**
-     * 테두리 Paint (캐싱)
-     *
-     * DOCUNOTE-146 Stage 6: 색상/stroke SSoT (`BORDER_COLOR_HEX`, `BORDER_STROKE_WIDTH_PX`) 사용.
-     */
-    private val borderPaint = Paint().apply {
-        color = Color.parseColor(BORDER_COLOR_HEX)
-        style = Paint.Style.STROKE
-        strokeWidth = BORDER_STROKE_WIDTH_PX
-    }
-
-    /**
-     * 페이지 번호 텍스트 Paint (캐싱)
-     *
-     * DOCUNOTE-115 Stage 6: 각 페이지 하단에 페이지 번호 표시용
-     * DOCUNOTE-146 Stage 6: 색상/textSize SSoT (`PAGE_NUMBER_COLOR_HEX`, `PAGE_NUMBER_TEXT_SIZE_PX`) 사용.
-     */
-    private val pageNumberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor(PAGE_NUMBER_COLOR_HEX)
-        textSize = PAGE_NUMBER_TEXT_SIZE_PX
-        textAlign = Paint.Align.CENTER
-    }
-
-    /**
-     * 다중 페이지 배경 렌더링
-     *
-     * 모든 페이지에 대해 그림자 + 용지 + 테두리를 렌더링한다.
-     * Phase 1에서는 gap 없이 연속 렌더링하며, 테두리/그림자로 페이지를 구분한다.
-     *
-     * 좌표계 설계 (Planning 7.2):
-     * - 문서 좌표(EMU)에 gap을 포함하지 않는다.
-     * - 문서 좌표와 렌더링 좌표가 완전히 동일하다 (변환 로직 불필요).
-     * - hit test, 커서 계산에 gap 보정이 불필요하다.
-     *
-     * @param canvas 렌더링 대상
-     * @param pages 페이지 정보 목록 (LayoutEngine.getPages())
-     * @param pageWidthEMU 페이지 너비 (EMU)
-     */
-    fun renderMultiPageBackground(
-        canvas: Canvas,
-        pages: List<PageInfo>,
-        pageWidthEMU: Int
-    ) {
-        if (pages.isEmpty()) return
-
-        val pageWidthPx = CoordinateSystem.emuToPixel(pageWidthEMU, actualDPI)
-        val pageLeft = 0f
-        val shadowOffset = SHADOW_OFFSET_PX
-        val totalPageCount = pages.last().pageNumber
-
-        for (page in pages) {
-            val pageTopPx = CoordinateSystem.emuToPixel(page.pageOffsetY, actualDPI)
-            val pageHeightPx = CoordinateSystem.emuToPixel(page.pageHeight, actualDPI)
-
-            // 1. 그림자
-            canvas.drawRect(
-                pageLeft + shadowOffset,
-                pageTopPx + shadowOffset,
-                pageLeft + pageWidthPx + shadowOffset,
-                pageTopPx + pageHeightPx + shadowOffset,
-                shadowPaint
-            )
-
-            // 2. 흰색 용지
-            canvas.drawRect(
-                pageLeft,
-                pageTopPx,
-                pageLeft + pageWidthPx,
-                pageTopPx + pageHeightPx,
-                pagePaint
-            )
-
-            // 3. 테두리
-            canvas.drawRect(
-                pageLeft,
-                pageTopPx,
-                pageLeft + pageWidthPx,
-                pageTopPx + pageHeightPx,
-                borderPaint
-            )
-
-            // 4. 페이지 번호 표시 (페이지 하단 중앙, 여백 영역)
-            val pageNumberText = "${page.pageNumber} / $totalPageCount"
-            val bottomMarginPx = pageTopPx + pageHeightPx
-            // DOCUNOTE-146 Stage 6: PAGE_NUMBER_PADDING_PX (하단 여백 안쪽 거리, px)
-            val pageNumberY = bottomMarginPx - PAGE_NUMBER_PADDING_PX
-            val pageNumberX = pageLeft + pageWidthPx / 2f
-            canvas.drawText(pageNumberText, pageNumberX, pageNumberY, pageNumberPaint)
-        }
-
-        Log.d(TAG, "renderMultiPageBackground() - ${pages.size} pages rendered (total=$totalPageCount)")
-    }
-
-    /**
-     * 용지 배경 렌더링
-     *
-     * 회색 배경 위에 흰색 A4 용지를 렌더링합니다.
-     *
-     * @param canvas 렌더링 대상
-     * @param document 문서 (PageSettings 조회용)
-     *
-     * 렌더링 순서:
-     * 1. 그림자 (용지 아래 약간 오른쪽 아래)
-     * 2. 흰색 용지
-     * 3. 용지 테두리
-     */
-    fun renderPageBackground(canvas: Canvas, document: Document) {
-        val section = document.sections.firstOrNull() ?: return
-        val pageSettings = section.pageSettings
-
-        // EMU → Pixel 변환
-        val pageWidthPx = CoordinateSystem.emuToPixel(pageSettings.pageWidth, actualDPI)
-        val pageHeightPx = CoordinateSystem.emuToPixel(pageSettings.pageHeight, actualDPI)
-
-        // 용지 시작 위치 (MVP: 왼쪽 정렬)
-        val pageLeft = 0f
-        val pageTop = 0f
-        val shadowOffset = SHADOW_OFFSET_PX
-
-        // 1. 그림자 렌더링
-        canvas.drawRect(
-            pageLeft + shadowOffset,
-            pageTop + shadowOffset,
-            pageLeft + pageWidthPx + shadowOffset,
-            pageTop + pageHeightPx + shadowOffset,
-            shadowPaint
-        )
-
-        // 2. 흰색 용지 렌더링
-        canvas.drawRect(
-            pageLeft,
-            pageTop,
-            pageLeft + pageWidthPx,
-            pageTop + pageHeightPx,
-            pagePaint
-        )
-
-        // 3. 용지 테두리 렌더링
-        canvas.drawRect(
-            pageLeft,
-            pageTop,
-            pageLeft + pageWidthPx,
-            pageTop + pageHeightPx,
-            borderPaint
-        )
-
-        Log.d(TAG, "renderPageBackground() - rendered ${pageWidthPx}x${pageHeightPx}px (DPI=$actualDPI)")
-    }
+    fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMediaContext)
 }

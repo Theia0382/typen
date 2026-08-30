@@ -2,9 +2,7 @@ package com.starpiece.docunote.presentation.layout
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.util.Log
 import android.util.LruCache
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -40,13 +38,11 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * // release() 불필요 (자동 재사용)
  * ```
  *
- * DOCUNOTE-142 Stage 3:
- * - `Typeface.create("sans-serif"/"serif"/"monospace", style)` 시스템 호출 제거
- * - 모든 Typeface 로딩을 [FontResolver] 통해 일원화 (앱 내장 폰트 + fallback chain)
- * - Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (D5 fake italic)
+ * 모든 Typeface 로딩을 [FontResolver] 통해 일원화 (앱 내장 폰트 + fallback chain).
+ * Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (fake italic).
  *
- * @property dpi 화면 DPI 값
- * @property fontResolver 폰트 해석기 (DOCUNOTE-142 Stage 3, 앱 내장 폰트 + fallback chain)
+ * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f)
+ * @property fontResolver 폰트 해석기 (앱 내장 폰트 + fallback chain)
  * @property maxPoolSize Paint 풀 크기 (기본 10)
  * @property maxTypefaceCache Typeface 캐시 크기 (기본 20)
  *
@@ -63,13 +59,11 @@ class PaintPool(
     private val maxFontMetricCache: Int = DEFAULT_FONTMETRIC_CACHE_SIZE
 ) {
     companion object {
-        private const val TAG = "PaintPool"
-
         /**
          * 기본 Paint 풀 크기
          *
          * 순차 렌더링 시 동시 사용 Paint는 1-2개이므로 10개면 충분.
-         * 병렬 렌더링 (Phase 3+)을 고려한 여유분 포함.
+         * 향후 병렬 렌더링을 고려한 여유분 포함.
          */
         private const val DEFAULT_POOL_SIZE = 10
 
@@ -91,7 +85,7 @@ class PaintPool(
         private const val DEFAULT_FONTMETRIC_CACHE_SIZE = 50
 
         /**
-         * Fake italic skew 계수 (DOCUNOTE-142 Stage 3, D5)
+         * Fake italic skew 계수
          *
          * Paint.textSkewX 에 적용하여 가상의 italic 효과를 생성합니다.
          * `-0.25f` 는 Android 시스템 폰트 italic 변형의 기본 기울기와 동일 — 약 14° 기울임.
@@ -116,17 +110,6 @@ class PaintPool(
         override fun sizeOf(key: TypefaceKey, value: Typeface): Int {
             return 1  // 각 항목을 1로 계산
         }
-
-        override fun entryRemoved(
-            evicted: Boolean,
-            key: TypefaceKey,
-            oldValue: Typeface,
-            newValue: Typeface?
-        ) {
-            if (evicted) {
-                android.util.Log.d(TAG, "Typeface cache: Evicted $key")
-            }
-        }
     }
 
     /**
@@ -146,17 +129,6 @@ class PaintPool(
     private val fontMetricCache = object : LruCache<FontMetricKey, CachedFontMetrics>(maxFontMetricCache) {
         override fun sizeOf(key: FontMetricKey, value: CachedFontMetrics): Int {
             return 1  // 각 항목을 1로 계산
-        }
-
-        override fun entryRemoved(
-            evicted: Boolean,
-            key: FontMetricKey,
-            oldValue: CachedFontMetrics,
-            newValue: CachedFontMetrics?
-        ) {
-            if (evicted) {
-                android.util.Log.d(TAG, "FontMetric cache: Evicted $key")
-            }
         }
     }
 
@@ -269,11 +241,9 @@ class PaintPool(
      *
      * 캐시에 있으면 반환, 없으면 [FontResolver] 를 통해 생성하여 캐싱 후 반환.
      *
-     * DOCUNOTE-142 Stage 3:
-     * - 기존 `Typeface.create("sans-serif"/"serif"/"monospace", style)` 시스템 호출 제거
-     * - [FontResolver.resolve] 를 통해 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
-     * - Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (D5 fake italic, [configurePaint])
-     * - 캐시 키 (TypefaceKey) 는 (fontFamily, bold, italic) 3-tuple 유지 — italic 별 Paint 분기 가능성 대비
+     * [FontResolver.resolve] 를 통해 앱 내장 폰트 + fallback chain 적용된 Typeface 획득.
+     * Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (fake italic, [configurePaint]).
+     * 캐시 키 (TypefaceKey) 는 (fontFamily, bold, italic) 3-tuple 유지 — italic 별 Paint 분기 가능성 대비.
      *
      * @param fontFamily 폰트 패밀리
      * @param isBold 굵게 여부
@@ -294,17 +264,15 @@ class PaintPool(
             return cached
         }
 
-        // 캐시 미스 → FontResolver 위임 (DOCUNOTE-142 Stage 3)
+        // 캐시 미스 → FontResolver 위임
         typefaceCacheMisses++
         typefaceCreationCount++
 
-        // italic 은 Typeface 에 미반영 — Paint.textSkewX 로 처리 (D5)
+        // italic 은 Typeface 에 미반영 — Paint.textSkewX 로 처리
         val typeface = fontResolver.resolve(fontFamily, isBold)
 
         // 캐시에 저장
         typefaceCache.put(key, typeface)
-
-        android.util.Log.d(TAG, "Typeface created via FontResolver and cached: $key")
 
         return typeface
     }
@@ -315,7 +283,7 @@ class PaintPool(
      * Typeface를 제외한 모든 속성을 설정합니다.
      * Paint 재사용 시 이전 상태가 남아있을 수 있으므로 모든 속성을 명시적으로 설정.
      *
-     * # half-point 단위 정책 (DOCUNOTE-146 Stage 10, D11)
+     * # half-point 단위 정책
      *
      * `fontSize` 의 half-point → point 변환은 [TextFormat.getFontSizeInPoints] 에서
      * 단일 진실 공급원으로 응집. PaintPool 은 본 SSoT 를 직접 호출하여 DRY 충족.
@@ -330,28 +298,12 @@ class PaintPool(
         paint.typeface = typeface
 
         // 폰트 크기 설정
-        // DOCUNOTE-146 Stage 10 (D11): TextFormat 도메인 SSoT 직접 활용 — DRY 위반 제거.
-        // half-point 단위 정책 (`fontSize / 2.0f`) 은 TextFormat.getFontSizeInPoints() 에서
+        // TextFormat 도메인 SSoT 직접 활용 — DRY 위반 제거.
+        // half-point 단위 정책은 TextFormat.getFontSizeInPoints() 에서
         // 단일 진실 공급원으로 응집. 변경 시 TextFormat 1 곳만 수정.
         val fontSizeInPoints = format.getFontSizeInPoints()
         // dpi 필드 직접 사용 (getDPI() 호출 불필요)
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
-
-        if (BuildConfig.DEBUG) {
-            Log.d("PaintPool", """
-                ===== configurePaint 호출 =====
-                format.fontSize: ${format.fontSize}
-                fontSizeInPoints: $fontSizeInPoints
-                dpi: $dpi
-                CoordinateSystem.POINTS_PER_INCH: ${CoordinateSystem.POINTS_PER_INCH}
-                paint.textSize (설정 후): ${paint.textSize}
-                format.color: ${format.color}
-                format.bold: ${format.bold}
-                format.italic: ${format.italic}
-                format.underline: ${format.underline}
-                ========================================
-            """.trimIndent())
-        }
 
         // 색상 설정
         paint.color = format.color
@@ -365,7 +317,7 @@ class PaintPool(
         // 취소선 설정
         paint.isStrikeThruText = format.strikethrough
 
-        // DOCUNOTE-142 Stage 3 (D5): Fake italic — Paint.textSkewX 로 처리
+        // Fake italic — Paint.textSkewX 로 처리
         //
         // 배경:
         // - FontResolver.resolve() 는 항상 FONT_SLANT_UPRIGHT 로 Typeface 를 빌드
@@ -425,10 +377,6 @@ class PaintPool(
         val cachedMetrics = CachedFontMetrics.from(metrics)
         fontMetricCache.put(key, cachedMetrics)
 
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "FontMetric created and cached: $key")
-        }
-
         return metrics
     }
 
@@ -471,37 +419,6 @@ class PaintPool(
     }
 
     /**
-     * 통계 로깅
-     *
-     * 현재 PaintPool 통계를 로그로 출력합니다.
-     * 성능 모니터링 및 디버깅용.
-     *
-     * 출력 내용:
-     * - Paint 풀 크기 및 획득 횟수
-     * - Typeface 캐시 크기 및 히트율
-     * - FontMetric 캐시 크기 및 히트율
-     * - 캐시 히트/미스 횟수
-     */
-    fun logStatistics() {
-        val stats = getStatistics()
-        android.util.Log.d(TAG, """
-            === PaintPool Statistics ===
-            Paint Pool: ${stats.poolSize} objects, ${stats.acquireCount} acquisitions
-            Typeface Cache: ${stats.cacheSize}/${stats.maxCacheSize} entries
-            Typeface Cache Hit Rate: ${(stats.cacheHitRate * 100).toInt()}%
-            Typeface Cache Hits: ${stats.typefaceCacheHits}
-            Typeface Cache Misses: ${stats.typefaceCacheMisses}
-            Typeface Created: ${stats.typefaceCreationCount}
-            FontMetric Cache: ${stats.fontMetricCacheSize}/${stats.maxFontMetricCacheSize} entries
-            FontMetric Cache Hit Rate: ${(stats.fontMetricCacheHitRate * 100).toInt()}%
-            FontMetric Cache Hits: ${stats.fontMetricCacheHits}
-            FontMetric Cache Misses: ${stats.fontMetricCacheMisses}
-            FontMetric Created: ${stats.fontMetricCacheCreations}
-            ===========================
-        """.trimIndent())
-    }
-
-    /**
      * 캐시 초기화
      *
      * Typeface 캐시와 FontMetric 캐시를 모두 제거합니다.
@@ -510,7 +427,6 @@ class PaintPool(
     fun clearCache() {
         typefaceCache.evictAll()
         fontMetricCache.evictAll()
-        android.util.Log.d(TAG, "Typeface and FontMetric cache cleared")
     }
 
     /**
@@ -528,7 +444,6 @@ class PaintPool(
         fontMetricCacheHits = 0
         fontMetricCacheMisses = 0
         fontMetricCacheCreations = 0
-        android.util.Log.d(TAG, "PaintPool cleaned up")
     }
 }
 

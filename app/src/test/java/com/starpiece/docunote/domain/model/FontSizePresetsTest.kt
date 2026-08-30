@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * FontSizePresets 단위 테스트 (DOCUNOTE-39 Stage 3)
+ * FontSizePresets 단위 테스트
  *
  * FontSizePresets의 모든 기능을 검증합니다:
  * - 포인트 <-> Half-points 변환

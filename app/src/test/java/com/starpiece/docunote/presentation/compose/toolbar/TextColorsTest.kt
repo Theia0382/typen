@@ -7,8 +7,6 @@ import org.junit.Assert.*
 /**
  * TextColors 팔레트 테스트
  *
- * DOCUNOTE-36 Stage 3: TextColor UI Layer 테스트
- *
  * 테스트 범위:
  * - 팔레트 크기 검증 (12개)
  * - 그리드 구조 검증 (3x4)

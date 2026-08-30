@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.thumbnail
+package com.starpiece.docunote.presentation.compose.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,8 +24,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 선택 상태 시각적 피드백
  * - 클릭 이벤트 처리
  *
- * Phase 2: 페이지 번호만 표시
- * Phase 3: Bitmap 썸네일 이미지 표시
+ * 현재 페이지 번호만 표시 (향후 Bitmap 썸네일 확장 예정).
  *
  * @param pageNumber 페이지 번호
  * @param isSelected 선택 상태

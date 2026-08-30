@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,17 +14,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
 import androidx.compose.material.icons.filled.ChangeHistory
 import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertPageBreak
+import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,79 +40,55 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
- * 도형 선/채우기에 사용되는 색상 팔레트
- *
- * PenColors(5색)와 유사하게 문서 작성에 자주 사용되는 색상을 제공합니다.
- * 240dp 툴바 폭에 맞춰 한 행에 5개씩 배치할 수 있도록 5색 기본 팔레트를 정의합니다.
- *
- * ARGB Int 형식으로 ColorButton 컴포넌트와 호환됩니다.
- */
-object ShapeColors {
-    /** 검정 */
-    val BLACK = 0xFF000000.toInt()
-    /** 진한 파랑 */
-    val BLUE = 0xFF1976D2.toInt()
-    /** 진한 빨강 */
-    val RED = 0xFFD32F2F.toInt()
-    /** 진한 초록 */
-    val GREEN = 0xFF388E3C.toInt()
-    /** 주황 */
-    val ORANGE = 0xFFF57C00.toInt()
-
-    /**
-     * 선 색상 팔레트
-     *
-     * 5개 색상: 검정, 파랑, 빨강, 초록, 주황
-     * 240dp 폭에서 36dp 버튼 5개 + 간격 = 212dp, 충분히 배치 가능합니다.
-     */
-    val LINE_PALETTE = listOf(BLACK, BLUE, RED, GREEN, ORANGE)
-
-    /**
-     * 채우기 색상 팔레트
-     *
-     * 선 색상과 동일한 색상에 밝은 계열 추가를 고려했으나,
-     * 일관성을 위해 동일한 팔레트를 사용합니다.
-     * 채우기 색상은 FillStyle.alpha로 투명도를 별도 조정할 수 있습니다.
-     */
-    val FILL_PALETTE = listOf(
-        0xFFFFFFFF.toInt(),  // 흰색
-        0xFFBBDEFB.toInt(),  // 연한 파랑
-        0xFFFFCDD2.toInt(),  // 연한 빨강
-        0xFFC8E6C9.toInt(),  // 연한 초록
-        0xFFFFE0B2.toInt()   // 연한 주황
-    )
-}
-
-/**
  * INSERT 탭 컨텐츠 (도형 도구)
- *
- * DOCUNOTE-112 Stage 1: InsertTab 도형 메뉴 구현
  *
  * DrawTab의 UI 패턴(State Hoisting, Immutable Config, Material 3 컴포넌트)을 따라
  * 도형 타입 선택, 선 색상/두께/패턴, 채우기 설정을 제공합니다.
  *
  * ## UI 섹션:
  * - Section 1: 도형 타입 선택 (FlowRow + ShapeTypeButton, 3x2 그리드)
- * - Section 2: 선 색상 (ColorButton 재사용, 5색)
- * - Section 3: 선 두께 Slider (1~10pt)
+ * - Section 2: 선 색상 (ColorPaletteSelector — 인라인 프리셋 3색 + 팝업 트리거,
+ *   LINE_PALETTE 전체 5색은 팝업 그리드)
+ * - Section 3: 선 두께 Slider (1~10pt) — drag 중 emit 없이 로컬 표시만 갱신하고
+ *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
- * - Section 5: 채우기 (닫힌 도형만: on/off + 색상 팔레트)
+ * - Section 5: 채우기 (닫힌 도형만: on/off + ColorPaletteSelector — FILL_PALETTE)
  *
  * 도형 타입 선택 시 자동으로 ShapeDrawing 모드로 전환됩니다 (별도 모드 Switch 불필요).
+ *
+ * ## 패널 전환 (Image 선택 중):
+ *
+ * `selectedImageStyle != null` (Image 선택 중) 이면 Section 2~5 Shape 스타일 그룹이
+ * Image 테두리 섹션(토글/색상/두께 Slider/패턴)으로 전환됩니다 — "패널은 현재 선택
+ * 대상의 스타일을 보여준다" 단일 멘탈 모델. 새 페이지 삽입 / 페이지 삭제 / 이미지 삽입
+ * 버튼 / Section 1 도형 타입 grid 는 스타일 편집과 직교한 액션·도구 진입이므로 잔존합니다.
+ * Image 선택 중 grid 탭 시 ShapeDrawing 진입 → element 선택 해제(ModeSelectionGuard)
+ * → 패널 Shape 모드 자연 복귀 — 기존 불변에 의존하며 신규 게이트 코드가 없습니다.
+ * 모든 Image 테두리 컨트롤의 emit base 는 항상 selectedImageStyle (표시 = base
+ * 동일-source) 이며 onImageStyleChanged 단일 콜백 + with* builder 패턴을 따릅니다.
+ * 테두리 섹션 아래에는 crop 편집 진입/종료를 토글하는 '자르기' 버튼이 위치합니다
+ * (onEnterCrop / onCommitCrop 결선, cropActive 로 활성 표시).
  *
  * ## Recomposition 최적화:
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
@@ -119,12 +99,29 @@ object ShapeColors {
  * - 채우기 색상: FillType.SOLID 선택 시에만 표시
  *
  * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
- * @param selectedShapeType 현재 선택된 도형 타입
- * @param currentShapeStyle 현재 도형 스타일 (선 + 채우기)
+ * @param selectedShapeType effective 도형 타입 — 도형 선택 중이면 선택 element 의
+ *   shapeType, 비선택이면 다음-그리기 도구 타입 (도형 타입 grid selected 강조 비교 —
+ *   ShapeDrawing 모드 1차 게이트 하 — 와 채우기 섹션 노출 조건 isClosed 판정에 사용)
+ * @param currentShapeStyle effective 도형 스타일 (선 + 채우기) — 도형 선택 중이면 선택
+ *   element 의 style, 비선택이면 다음-그리기 기본 스타일. 표시값이자 모든 조작의
+ *   with* builder base (표시 = base 동일-source)
  * @param onShapeTypeChanged 도형 타입 변경 콜백
  * @param onShapeStyleChanged 도형 스타일 변경 콜백
- * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기, DOCUNOTE-22 Stage 6)
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (DOCUNOTE-119)
+ * @param selectedImageStyle 선택 Image 의 스타일 — non-null 이면 Image 선택 중으로
+ *   패널이 Image 테두리 섹션으로 전환 (표시값 + with* builder base 동일-source),
+ *   null 이면 Image 비선택 (Shape 스타일 그룹 표시)
+ * @param onImageStyleChanged Image 스타일 변경 콜백
+ * @param cropActive 선택 Image 가 crop 편집 mode 인지 여부 — true 면 crop 토글이 활성 표시로
+ *   전환되고 재탭이 [onCommitCrop] (종료) 로, false 면 [onEnterCrop] (진입) 으로 결선된다
+ * @param onEnterCrop crop 편집 진입 콜백 (crop 토글 off→on)
+ * @param onCommitCrop crop 편집 종료·커밋 콜백 (crop 토글 on→off)
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
+ * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (커서 소유 PermanentPage 뒤에 삽입)
+ * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (커서의 표시 페이지 파괴적 삭제) — [canDeleteCurrentPage]
+ *   가 false 면 버튼이 비활성화되어 클릭이 발화하지 않는다. 파괴될 콘텐츠 유무에 따른 확인
+ *   다이얼로그 게이팅은 호출자(EditorScreen) 책임이다 — 본 콜백은 항상 삭제 트리거 자체다
+ * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 — 문서에 2개 이상의 page 가 남아있는지
+ *   (VM 파생 상태, `DocumentLookups.canDeletePage()` 위임)
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -135,39 +132,62 @@ fun InsertTab(
     currentShapeStyle: ShapeStyle,
     onShapeTypeChanged: (ShapeType) -> Unit,
     onShapeStyleChanged: (ShapeStyle) -> Unit,
+    selectedImageStyle: ImageStyle? = null,
+    onImageStyleChanged: (ImageStyle) -> Unit = {},
+    cropActive: Boolean = false,
+    onEnterCrop: () -> Unit = {},
+    onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
-    onPageBreakInsertRequested: () -> Unit = {},
+    onPageInsertRequested: () -> Unit = {},
+    onPageDeleteRequested: () -> Unit = {},
+    canDeleteCurrentPage: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
-            .padding(16.dp)
+            .padding(ToolbarDimens.PanelContentPadding)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== 페이지 나누기 섹션 (DOCUNOTE-119) =====
+        // ===== 페이지 관리 섹션 =====
         Text(
             text = "페이지",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        // ===== 새 페이지 삽입 (D4=B) — 항상 활성, 대상 해상 부담 없음 =====
         OutlinedButton(
-            onClick = onPageBreakInsertRequested,
+            onClick = onPageInsertRequested,
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(
-                imageVector = Icons.Filled.InsertPageBreak,
-                contentDescription = "페이지 나누기 삽입",
+                imageVector = Icons.Filled.PostAdd,
+                contentDescription = "새 페이지 삽입",
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("페이지 나누기")
+            Text("새 페이지 삽입")
+        }
+
+        // ===== 페이지 삭제 (D1=B — 파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
+        OutlinedButton(
+            onClick = onPageDeleteRequested,
+            enabled = canDeleteCurrentPage,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Filled.DeleteForever,
+                contentDescription = "페이지 삭제",
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("페이지 삭제")
         }
 
         HorizontalDivider()
 
-        // ===== 이미지 삽입 섹션 (DOCUNOTE-22 Stage 6) =====
+        // ===== 이미지 삽입 섹션 =====
         Text(
             text = "이미지",
             style = MaterialTheme.typography.labelMedium,
@@ -201,11 +221,18 @@ fun InsertTab(
             maxItemsInEachRow = 3,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            // 단일-선택 라디오 그룹 컨테이너 — TalkBack 그룹 컨텍스트("N개 중 M번째") 안내
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
         ) {
             ShapeType.entries.forEach { type ->
                 ShapeTypeButton(
                     shapeType = type,
+                    // ShapeDrawing 모드가 1차 게이트 — selectedShapeType 이 effective 값
+                    //   (선택 element 타입) 이어도 grid 강조에 새지 않는다. element 선택은
+                    //   TextInput 모드에서만 성립하는 불변 (ShapeDrawing 진입 시
+                    //   ModeSelectionGuard deselect) 에 의존한다.
                     selected = currentInputMode == InputMode.ShapeDrawing && selectedShapeType == type,
                     onClick = { onShapeTypeChanged(type) }
                 )
@@ -214,60 +241,309 @@ fun InsertTab(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // ===== Section 2: 선 색상 =====
+        if (selectedImageStyle != null) {
+            // ===== Image 테두리 섹션 (Image 선택 중 — Shape 스타일 그룹 대체) =====
+            ImageBorderSection(
+                selectedImageStyle = selectedImageStyle,
+                onImageStyleChanged = onImageStyleChanged
+            )
+
+            // ===== 자르기 (crop) 토글 =====
+            // 테두리 섹션 아래 crop 편집 진입 토글. off→on 은 crop 편집 진입([onEnterCrop]),
+            // on→off 는 종료·커밋([onCommitCrop]) 이다 — 별도 완료 버튼 없이 토글 자체가 종료
+            // 트리거 (deselect / 타 element select 와 함께 crop 세션을 커밋한다). 활성 상태는
+            // FilledTonalButton (강조) / 비활성은 OutlinedButton 으로 구분한다. 라벨은 "자르기"
+            // 로 고정해 상태와 무관하게 동일 target 을 유지한다 (별도 섹션 헤더 없이 버튼 라벨이
+            // 곧 섹션 식별자).
+            Spacer(modifier = Modifier.height(4.dp))
+            val onCropToggle = { if (cropActive) onCommitCrop() else onEnterCrop() }
+            if (cropActive) {
+                FilledTonalButton(
+                    onClick = onCropToggle,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CropToggleContent()
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onCropToggle,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CropToggleContent()
+                }
+            }
+        } else {
+            // ===== Section 2: 선 색상 =====
+            Text(
+                text = "선 색상",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            ColorPaletteSelector(
+                palette = ShapeColors.LINE_PALETTE,
+                currentColor = currentShapeStyle.lineStyle.color,
+                onColorSelected = { color ->
+                    onShapeStyleChanged(currentShapeStyle.withLineColor(color))
+                },
+                surfaceTag = "lineColor",
+            )
+
+            // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
+            // drag 중에는 emit 0 (thumb/pt 라벨만 로컬 갱신), onValueChangeFinished(pointer-up)
+            // 에서 onShapeStyleChanged 를 정확히 1회 emit 한다 — drag 1회 = 명령 1회.
+            // 이산 조작(선 색/패턴/채우기)은 현행대로 매 변경 즉시 1 emit.
+            //   currentShapeStyle 을 remember key 로 사용: 외부 base 가 바뀌면(선택 해제/전환,
+            //   외부 스타일 변경) 진행 중 drag 를 자동 폐기한다 — commit↔deselect race 가드 (stale
+            //   drag 의 late commit 드롭). UI-ephemeral 상태로 stateless presenter 계약의 '명령
+            //   상태'가 아니다 (TextField 내부 조성 상태와 동급).
+            //   잔존 corner: base 변경 전후의 ShapeStyle 이 내용 동일(data class 구조적 equality)
+            //   이면 key 가 바뀌지 않아 drag 가 드롭되지 않는다 — 귀결이 패널 표시 값과 일관된
+            //   대상 적용이라 수용한다.
+            //   Image 선택으로 패널이 전환되면 본 섹션이 composition 에서 떠나며 진행 중
+            //   drag state 도 함께 소멸한다 — 전환 시 잔존 drag 없음.
+            var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Float?>(null) }
+            val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "선 두께",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${displayedWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Slider(
+                value = displayedWidth,
+                onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — emit 0
+                onValueChangeFinished = {
+                    draggingWidth?.let { width ->
+                        onShapeStyleChanged(currentShapeStyle.withLineWidth(width))  // commit 1회
+                    }
+                    draggingWidth = null
+                },
+                valueRange = 1f..10f,
+                steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // ===== Section 4: 선 패턴 (SegmentedButton) =====
+            Text(
+                text = "선 패턴",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val dashEntries = LineDash.entries
+                dashEntries.forEachIndexed { index, dash ->
+                    SegmentedButton(
+                        selected = currentShapeStyle.lineStyle.dashPattern == dash,
+                        onClick = {
+                            onShapeStyleChanged(currentShapeStyle.withDashPattern(dash))
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = dashEntries.size
+                        )
+                    ) {
+                        Text(
+                            text = dash.displayName(),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            // ===== Section 5: 채우기 (닫힌 도형만) =====
+            if (selectedShapeType.isClosed) {
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "채우기",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // 채우기 타입: 없음 / 단색
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    SegmentedButton(
+                        selected = currentShapeStyle.fillStyle.type == FillType.NONE,
+                        onClick = {
+                            onShapeStyleChanged(currentShapeStyle.withFillType(FillType.NONE))
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    ) {
+                        Text("없음")
+                    }
+                    SegmentedButton(
+                        selected = currentShapeStyle.fillStyle.type == FillType.SOLID,
+                        onClick = {
+                            onShapeStyleChanged(currentShapeStyle.withFillType(FillType.SOLID))
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    ) {
+                        Text("단색")
+                    }
+                }
+
+                // 채우기 색상 팔레트 (SOLID 선택 시만 표시)
+                if (currentShapeStyle.fillStyle.type == FillType.SOLID) {
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    ColorPaletteSelector(
+                        palette = ShapeColors.FILL_PALETTE,
+                        currentColor = currentShapeStyle.fillStyle.color,
+                        onColorSelected = { color ->
+                            onShapeStyleChanged(currentShapeStyle.withFillColor(color))
+                        },
+                        surfaceTag = "fillColor",
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ===== Image 테두리 섹션 =====
+
+/**
+ * Image 선택 중 표시되는 테두리 편집 섹션 (토글 + 색상 + 두께 Slider + 패턴 4그룹)
+ *
+ * Shape 선 스타일 그룹과 동형의 구성으로, 모든 emit 은 [onImageStyleChanged] 단일 콜백
+ * + [ImageStyle] with* builder base 패턴을 따릅니다. emit base 는 항상
+ * [selectedImageStyle] (표시 = base 동일-source).
+ *
+ * - **토글**: 없음 → `withBorder(null)`, 있음 → 기존 테두리 보존 (`border ?: LineStyle()`,
+ *   off 상태에서 검정 2pt 실선 기본 활성). 있음 재탭의 내용-동일 emit 은 ViewModel
+ *   mutator 의 dirty-guard 가 차단합니다 — 재탭으로 기존 테두리가 초기화되지 않습니다.
+ * - **색상**: [ShapeColors.LINE_PALETTE] 5색 재사용 — 전부 불투명(0xFF alpha).
+ *   테두리 색상 UI 는 alpha 채널을 노출하지 않습니다 (반투명 border 파일은
+ *   렌더러가 color 를 그대로 적용하므로 정상 표시).
+ * - **두께 Slider**: drag 중 emit 0 (로컬 표시만), onValueChangeFinished 시점 1회 commit.
+ *   `remember(selectedImageStyle)` key 로 외부 base 변경 시 진행 중 drag 자동 폐기
+ *   (stale drag 의 late commit 드롭). 선택 해제로 섹션이 composition 에서 떠나면
+ *   drag state 도 함께 소멸합니다.
+ * - **패턴**: [LineDash.entries] SegmentedButton (Shape 선 패턴 displayName 재사용).
+ *
+ * 색상/두께/패턴 컨트롤은 테두리 있음(border non-null) 상태에서만 표시됩니다.
+ *
+ * @param selectedImageStyle 선택 Image 의 스타일 (표시값 + with* builder base)
+ * @param onImageStyleChanged Image 스타일 변경 콜백
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ImageBorderSection(
+    selectedImageStyle: ImageStyle,
+    onImageStyleChanged: (ImageStyle) -> Unit
+) {
+    // ===== 테두리 토글 (없음 / 있음) =====
+    Text(
+        text = "테두리",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        SegmentedButton(
+            selected = selectedImageStyle.border == null,
+            onClick = {
+                onImageStyleChanged(selectedImageStyle.withBorder(null))
+            },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+        ) {
+            Text("없음")
+        }
+        SegmentedButton(
+            selected = selectedImageStyle.border != null,
+            onClick = {
+                // off 상태에서만 기본 LineStyle(검정 2pt 실선) 활성 — on 재탭은 기존
+                // 테두리를 보존한 내용-동일 emit (ViewModel dirty-guard 가 차단)
+                onImageStyleChanged(
+                    selectedImageStyle.withBorder(selectedImageStyle.border ?: LineStyle())
+                )
+            },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+        ) {
+            Text("있음")
+        }
+    }
+
+    // 이하 컨트롤은 테두리 있음 상태에서만 표시 (FillType.SOLID 시 팔레트 표시 선례 동형)
+    val borderLine = selectedImageStyle.border
+    if (borderLine != null) {
+        // ===== 테두리 색상 =====
         Text(
-            text = "선 색상",
+            text = "테두리 색상",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            ShapeColors.LINE_PALETTE.forEach { color ->
-                ColorButton(
-                    color = color,
-                    selected = currentShapeStyle.lineStyle.color == color,
-                    onClick = {
-                        onShapeStyleChanged(currentShapeStyle.withLineColor(color))
-                    },
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-        }
+        ColorPaletteSelector(
+            palette = ShapeColors.LINE_PALETTE,
+            currentColor = borderLine.color,
+            onColorSelected = { color ->
+                onImageStyleChanged(selectedImageStyle.withBorderColor(color))
+            },
+            surfaceTag = "imageBorderColor",
+        )
 
-        // ===== Section 3: 선 두께 Slider =====
+        // ===== 테두리 두께 Slider — drag-로컬 state, commit-시점 emit =====
+        // Shape 선 두께 Slider 와 동형: drag 중 emit 0, onValueChangeFinished 1회 commit.
+        //   selectedImageStyle 을 remember key 로 사용 — 외부 base 변경(선택 해제/전환,
+        //   외부 스타일 변경 — ImageStyle data class equality 기준) 시 진행 중 drag 자동 폐기.
+        var draggingBorderWidth by remember(selectedImageStyle) { mutableStateOf<Float?>(null) }
+        val displayedBorderWidth = draggingBorderWidth ?: borderLine.width
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "선 두께",
+                text = "테두리 두께",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${currentShapeStyle.lineStyle.width.toInt()}pt",
+                text = "${displayedBorderWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Slider(
-            value = currentShapeStyle.lineStyle.width,
-            onValueChange = { newWidth ->
-                onShapeStyleChanged(currentShapeStyle.withLineWidth(newWidth))
+            value = displayedBorderWidth,
+            onValueChange = { newWidth -> draggingBorderWidth = newWidth },  // 로컬만 — emit 0
+            onValueChangeFinished = {
+                draggingBorderWidth?.let { width ->
+                    onImageStyleChanged(selectedImageStyle.withBorderWidth(width))  // commit 1회
+                }
+                draggingBorderWidth = null
             },
             valueRange = 1f..10f,
             steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
             modifier = Modifier.fillMaxWidth()
         )
 
-        // ===== Section 4: 선 패턴 (SegmentedButton) =====
+        // ===== 테두리 패턴 (SegmentedButton) =====
         Text(
-            text = "선 패턴",
+            text = "테두리 패턴",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -278,9 +554,9 @@ fun InsertTab(
             val dashEntries = LineDash.entries
             dashEntries.forEachIndexed { index, dash ->
                 SegmentedButton(
-                    selected = currentShapeStyle.lineStyle.dashPattern == dash,
+                    selected = borderLine.dashPattern == dash,
                     onClick = {
-                        onShapeStyleChanged(currentShapeStyle.withDashPattern(dash))
+                        onImageStyleChanged(selectedImageStyle.withBorderDash(dash))
                     },
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,
@@ -294,63 +570,24 @@ fun InsertTab(
                 }
             }
         }
-
-        // ===== Section 5: 채우기 (닫힌 도형만) =====
-        if (selectedShapeType.isClosed) {
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "채우기",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            // 채우기 타입: 없음 / 단색
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                SegmentedButton(
-                    selected = currentShapeStyle.fillStyle.type == FillType.NONE,
-                    onClick = {
-                        onShapeStyleChanged(currentShapeStyle.withFillType(FillType.NONE))
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                ) {
-                    Text("없음")
-                }
-                SegmentedButton(
-                    selected = currentShapeStyle.fillStyle.type == FillType.SOLID,
-                    onClick = {
-                        onShapeStyleChanged(currentShapeStyle.withFillType(FillType.SOLID))
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                ) {
-                    Text("단색")
-                }
-            }
-
-            // 채우기 색상 팔레트 (SOLID 선택 시만 표시)
-            if (currentShapeStyle.fillStyle.type == FillType.SOLID) {
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    ShapeColors.FILL_PALETTE.forEach { color ->
-                        ColorButton(
-                            color = color,
-                            selected = currentShapeStyle.fillStyle.color == color,
-                            onClick = {
-                                onShapeStyleChanged(currentShapeStyle.withFillColor(color))
-                            },
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
-            }
-        }
     }
+}
+
+/**
+ * crop 토글 버튼의 아이콘 + 라벨 내용 (활성 FilledTonalButton / 비활성 OutlinedButton 공용).
+ *
+ * 라벨을 "자르기" 로 고정해 활성 상태와 무관하게 동일 노드 target 을 유지한다 — 활성 여부는
+ * 컨테이너 버튼 스타일 (강조 vs 외곽선) 로만 구분한다.
+ */
+@Composable
+private fun CropToggleContent() {
+    Icon(
+        imageVector = Icons.Filled.Crop,
+        contentDescription = "이미지 자르기",
+        modifier = Modifier.size(20.dp)
+    )
+    Spacer(modifier = Modifier.width(8.dp))
+    Text("자르기")
 }
 
 // ===== 도형 타입 버튼 컴포넌트 =====
@@ -393,10 +630,14 @@ private fun ShapeType.displayLabel(): String = when (this) {
  * 선택 상태에 따라 배경색과 테두리가 변경됩니다.
  *
  * **시각적 특성**:
- * - 선택: Primary 배경 + onPrimary 텍스트/아이콘 + Primary 테두리(2dp)
+ * - 선택: PrimaryContainer 배경 + onPrimaryContainer 텍스트/아이콘 + Primary 테두리(2dp)
  * - 비선택: Surface 배경 + onSurface 텍스트/아이콘 + outline 테두리(1dp)
  * - 크기: 아이콘 20dp + 텍스트, 패딩 포함
- * - RoundedCorner 8dp
+ * - RoundedCorner (MaterialTheme.shapes.small)
+ *
+ * **접근성/semantics**: [selectable] (role = [Role.RadioButton] — 단일 선택 grid) 로
+ * selected semantics 를 노출합니다 — 접근성 서비스와 UI 테스트가 선택 상태를 시각 차이
+ * 없이 식별할 수 있습니다.
  *
  * @param shapeType 도형 타입
  * @param selected 선택 상태
@@ -434,7 +675,7 @@ private fun ShapeTypeButton(
             .clip(shape)
             .background(backgroundColor, shape)
             .border(borderWidth, borderColor, shape)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -589,6 +830,36 @@ fun InsertTabTextBoxFillPreview() {
                 .withFillColor(0xFFFFFFFF.toInt()),  // 흰색
             onShapeTypeChanged = {},
             onShapeStyleChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 7: Image 선택 중 — 패널이 Image 테두리 섹션으로 전환
+ *
+ * selectedImageStyle non-null (빨강 파선 3pt 테두리). Shape 스타일 그룹 대신
+ * 테두리 토글/색상/두께/패턴 4그룹이 표시되고, 새 페이지 삽입/이미지 삽입/도형
+ * 타입 grid 는 잔존한다.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Preview(showBackground = true, widthDp = 240, heightDp = 750)
+@Composable
+fun InsertTabImageSelectedPreview() {
+    DocunoteTheme {
+        InsertTab(
+            currentInputMode = InputMode.TextInput,
+            selectedShapeType = ShapeType.RECTANGLE,
+            currentShapeStyle = ShapeStyle.DEFAULT,
+            onShapeTypeChanged = {},
+            onShapeStyleChanged = {},
+            selectedImageStyle = ImageStyle(
+                border = LineStyle(
+                    color = ShapeColors.RED,
+                    width = 3f,
+                    dashPattern = LineDash.DASH
+                )
+            ),
+            onImageStyleChanged = {}
         )
     }
 }

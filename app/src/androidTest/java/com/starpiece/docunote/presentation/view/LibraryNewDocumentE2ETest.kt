@@ -23,9 +23,9 @@ import org.koin.core.context.GlobalContext
 import java.io.File
 
 /**
- * LIB-E2E-NEWDOC-1 — 새 문서 생성 E2E (DOCUNOTE-141 Stage 8) — **R7 본격 검증 클래스**.
+ * LIB-E2E-NEWDOC-1 — 새 문서 생성 E2E — **R7 본격 검증 클래스**.
  *
- * # 책임 (Planning §3.2.5 / §4 Stage 8)
+ * # 책임
  *
  * Library FAB 클릭 → `LibraryRepository.createDocument()` → Editor 진입 →
  * `composeRule.activityRule.scenario.recreate()` 등 Compose 환경에서의 NEWDOC 흐름을
@@ -41,7 +41,7 @@ import java.io.File
  * | D8 | `@LargeTest` 분리 | 클래스 레벨 어노테이션 |
  * | **R7** | createAndroidComposeRule + Koin 충돌 위험 | **본 Stage 첫 본격 검증** — 결과는 KDoc / Worklog 에 명시 |
  *
- * # R7 검증 결과 (Stage 8 핵심 산출)
+ * # R7 검증 결과
  *
  * ## 충돌 1차 — startKoin 자체 충돌: **없음** ✅
  *
@@ -64,22 +64,23 @@ import java.io.File
  * 1. **NEWDOC-1-A (composeRule + immediate popBackStack)**: FAB 클릭 후 즉시
  *    `Espresso.pressBackUnconditionally()` 로 Library 복귀 → editor backstack entry 가
  *    DESTROYED 전 popBackStack 으로 정상 dispose → testcase 종료 시 lifecycle 충돌 회피.
- *    이 패턴은 **단일 testcase 단위 R7 검증에 한정** — 다중 navigate 는 Stage 9 에서 검증.
+ *    이 패턴은 **단일 testcase 단위 R7 검증에 한정**.
  *
- * 2. **NEWDOC-1-B/C/D/E (ActivityScenario 단독, R7 회피)**: Stage 7 LibraryLifecycleTest
+ * 2. **NEWDOC-1-B/C/D/E (ActivityScenario 단독, R7 회피)**: LibraryLifecycleTest
  *    패턴 재사용 — composeRule 없이 `ActivityScenario.launch<MainActivity>` 로 startDestination
  *    상태만 검증. NavController.navigate 는 호출하지 않아 lifecycle 충돌 회피.
  *
- * # AutoSaveEffect / 텍스트 mutation 자동화 한계 (OQ-1)
+ * # AutoSaveEffect(AutoSaveController 위임) / 텍스트 mutation 자동화 한계 (OQ-1)
  *
  * Editor 진입 후 텍스트 mutation 자동화는 production 의 `findEditorDocumentManager` 부재로
- * 본 Stage 에서 직접 수행 어려움 (Stage 7 와 동일 한계). NEWDOC 흐름의 빈 Document 자연
- * 라이프사이클 + Repository state 영속성만 검증하며, 정량적 AutoSaveEffect onDispose
- * runBlocking flush 검증은 Manual S-LIB-AUTOSAVE-2 (Stage 11) 분담.
+ * 본 Stage 에서 직접 수행 어려움. NEWDOC 흐름의 빈 Document 자연
+ * 라이프사이클 + Repository state 영속성만 검증하며, 정량적
+ * AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking flush 검증은
+ * Manual S-LIB-AUTOSAVE-2 분담.
  *
- * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest Stage 7 baseline
+ * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest baseline
  * @see com.starpiece.docunote.presentation.view.ActionViewE2ETest ActivityScenario 패턴
- * @see com.starpiece.docunote.testing.MainActivityTestHelper Stage 2 helper
+ * @see com.starpiece.docunote.testing.MainActivityTestHelper helper
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -110,7 +111,7 @@ class LibraryNewDocumentE2ETest {
         repository = GlobalContext.get().get()
         // D7 — 메서드 단위 cleanup
         // 주의: createAndroidComposeRule 사용 시 device.pressHome() 호출하면 Activity 가
-        // background 로 들어가 Compose hierarchy 가 detached 됨. Stage 7 ActivityScenario
+        // background 로 들어가 Compose hierarchy 가 detached 됨. ActivityScenario
         // 단독 패턴과 다르며, composeRule 의 자동 launch 가 cold start 시뮬레이션 대체.
         helper.clearLibraryDir()
     }
@@ -138,7 +139,7 @@ class LibraryNewDocumentE2ETest {
      * - (e) recompose 후 FAB 가시성 재확인 (`composeRule.onNodeWithContentDescription("새 문서")` —
      *   Library 가 새 항목을 emit 한 후에도 startDestination 유지).
      *
-     * # R7 본격 검증 결과 (Stage 8 핵심 산출)
+     * # R7 본격 검증 결과
      *
      * ## R7 1차 — startKoin 충돌: **없음** ✅
      *
@@ -160,7 +161,7 @@ class LibraryNewDocumentE2ETest {
      * 동등 흐름 (LibraryScreen.kt:228~248). `onOpenEditor` 콜백 (navigate 트리거) 만 회피하여
      * lifecycle race 차단 — Compose semantics + Koin + Repository 통합 검증의 본질은 보존.
      *
-     * Stage 9 AV-EDITOR-1 가 navigate 흐름을 본격 검증할 때는 본 회피 패턴 + popBackStack
+     * AV-EDITOR-1 가 navigate 흐름을 본격 검증할 때는 본 회피 패턴 + popBackStack
      * 결합 또는 별도 LifecycleObserver 동기화 필요 (Worklog §3 권고 사항).
      */
     @Test
@@ -350,9 +351,9 @@ class LibraryNewDocumentE2ETest {
      * 본 케이스: Repository 직접 호출 후 Library startDestination 에서만 검증 → navigate 미발생
      * → recreate 시 race 없음.
      *
-     * # Stage 7 LIFECYCLE-1-A 와의 차이 (createAndroidComposeRule 측면)
+     * # LIFECYCLE-1-A 와의 차이 (createAndroidComposeRule 측면)
      *
-     * Stage 7 LIFECYCLE-1-A: ActivityScenario.launch + recreate.
+     * LIFECYCLE-1-A: ActivityScenario.launch + recreate.
      * 본 케이스: createAndroidComposeRule.activityRule.scenario.recreate() — Compose 환경
      * recreate 가 동등 lifecycle 동작인지 검증.
      */
@@ -488,7 +489,7 @@ class LibraryNewDocumentE2ETest {
 
     /**
      * 편의 wrapper — `Intent` 을 사용하여 `MainActivity` 만 명시적 ComponentName 으로 launch.
-     * 본 클래스에서는 직접 사용하지 않으며, 향후 Stage 9 차용 가능성을 고려하여 보존.
+     * 본 클래스에서는 직접 사용하지 않으며, 향후 후속 차용 가능성을 고려하여 보존.
      */
     @Suppress("unused")
     private fun mainActivityIntent(): Intent =

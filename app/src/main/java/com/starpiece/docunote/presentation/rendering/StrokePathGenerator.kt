@@ -2,8 +2,8 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Path
 import android.graphics.PointF
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
-import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import kotlin.math.sqrt
 
@@ -51,9 +51,17 @@ import kotlin.math.sqrt
  * - 객체 생성 최소화 (ArrayList 사전 할당)
  *
  * @property dpi 디스플레이 DPI (EMU -> Pixel 변환용)
+ * # 도메인 모델
+ *
+ * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다.
+ * DeterministicBrush 알고리즘
+ * (Catmull-Rom 보간 / variable-width outline / tangent-continuous caps k=0.75 / 4 brush
+ * 종류) 으로 entity 시그니처 (`points` / `penType` / `baseWidth`) 를 처리합니다.
+ *
+ * @see StrokeElement
  * @see DeterministicBrush 굵기 계산 SSoT
  * @see CoordinateSystem 좌표 변환 SSoT
- * @see StrokePathConverter 기존 균일 굵기 Path 변환기 (PEN, HIGHLIGHTER용)
+ * @see BrushPathBuilder PenType 별 Path 산출 분기 (PEN/HIGHLIGHTER → generateCenterPath, PRESSURE_PEN → generateOutlinePath)
  */
 class StrokePathGenerator(
     private val dpi: Float
@@ -129,7 +137,7 @@ class StrokePathGenerator(
      * @param stroke Domain Stroke (EMU 좌표, 필압 포함)
      * @return Outline Path (Pixel 좌표, FILL용). 빈 스트로크는 빈 Path를 반환합니다.
      */
-    fun generateOutlinePath(stroke: Stroke): Path {
+    fun generateOutlinePath(stroke: StrokeElement): Path {
         val path = Path()
         buildOutlineInto(stroke, path)
         return path
@@ -148,7 +156,7 @@ class StrokePathGenerator(
      * @param reusePath 재사용할 Path 객체 (내부에서 reset() 호출)
      * @return 전달받은 reusePath (Outline Path로 채워짐, FILL용)
      */
-    fun generateOutlinePath(stroke: Stroke, reusePath: Path): Path {
+    fun generateOutlinePath(stroke: StrokeElement, reusePath: Path): Path {
         reusePath.reset()
         buildOutlineInto(stroke, reusePath)
         return reusePath
@@ -160,13 +168,13 @@ class StrokePathGenerator(
      * PEN, HIGHLIGHTER 등 가변 굵기가 불필요한 PenType용.
      * `Paint.style = Paint.Style.STROKE` + `Paint.strokeWidth`로 렌더링합니다.
      * Catmull-Rom 스플라인으로 부드러운 곡선을 생성하여,
-     * [StrokePathConverter.toPath]의 lineTo 방식 대비 곡선 품질이 향상됩니다.
+     * Catmull-Rom 보간으로 단순 lineTo 방식 대비 곡선 품질이 향상됩니다.
      *
      * @param stroke 변환할 Stroke (EMU 좌표)
      * @param reusePath 재사용할 Path 객체 (null이면 새로 생성)
      * @return 중심선 Path (Pixel 좌표)
      */
-    fun generateCenterPath(stroke: Stroke, reusePath: Path? = null): Path {
+    fun generateCenterPath(stroke: StrokeElement, reusePath: Path? = null): Path {
         val path = reusePath?.also { it.reset() } ?: Path()
         buildCenterInto(stroke, path)
         return path
@@ -182,7 +190,7 @@ class StrokePathGenerator(
      * @param stroke Domain Stroke (EMU 좌표, 필압 포함)
      * @param path 외곽선을 빌드할 대상 Path
      */
-    private fun buildOutlineInto(stroke: Stroke, path: Path) {
+    private fun buildOutlineInto(stroke: StrokeElement, path: Path) {
         if (stroke.points.isEmpty()) return
 
         // Step 1: EMU -> Pixel 변환 + 포인트별 halfWidth 계산
@@ -224,7 +232,7 @@ class StrokePathGenerator(
      * @param stroke Domain Stroke (EMU 좌표)
      * @param path 중심선을 빌드할 대상 Path
      */
-    private fun buildCenterInto(stroke: Stroke, path: Path) {
+    private fun buildCenterInto(stroke: StrokeElement, path: Path) {
         val points = stroke.points
         if (points.isEmpty()) return
 
@@ -269,7 +277,7 @@ class StrokePathGenerator(
      * @return Pair(leftOutline, rightOutline) 각각 PointF 리스트.
      *         빈 스트로크는 빈 리스트 쌍을 반환합니다.
      */
-    internal fun generateOutlinePoints(stroke: Stroke): Pair<List<PointF>, List<PointF>> {
+    internal fun generateOutlinePoints(stroke: StrokeElement): Pair<List<PointF>, List<PointF>> {
         if (stroke.points.isEmpty()) return Pair(emptyList(), emptyList())
 
         val pixelPoints = convertToPixelPoints(stroke)
@@ -287,7 +295,7 @@ class StrokePathGenerator(
      * StrokePoint 리스트를 Pixel 좌표 + halfWidth로 변환
      *
      * 변환 체인:
-     * - 위치: `StrokePoint.x/y` (EMU, Int) -> [CoordinateSystem.emuToPixel] -> Float (Pixel)
+     * - 위치: `StrokePoint.x/y` (EMU, Long) -> [CoordinateSystem.emuToPixel] -> Float (Pixel)
      * - 굵기: [DeterministicBrush.calculateWidth]`(profile, baseWidth, pressure)` -> Float (Points)
      *         -> [CoordinateSystem.pointToPixel]`(widthPt, dpi)` -> Float (Pixel) -> `/2` -> halfWidth
      *
@@ -297,12 +305,13 @@ class StrokePathGenerator(
      * @param stroke Domain Stroke
      * @return Pixel 좌표 + 반폭 리스트
      */
-    private fun convertToPixelPoints(stroke: Stroke): List<PixelPointWithWidth> {
+    private fun convertToPixelPoints(stroke: StrokeElement): List<PixelPointWithWidth> {
         val profile = DeterministicBrush.getProfile(stroke.penType)
         val points = stroke.points
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
         for (point in points) {
+            // StrokePoint.x/y (Long EMU) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출.
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi)
             val widthPt = DeterministicBrush.calculateWidth(profile, stroke.baseWidth, point.pressure)

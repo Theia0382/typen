@@ -1,143 +1,22 @@
 package com.starpiece.docunote.domain.editor.model
 
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.model.FontSizePresets
-import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 
 /**
- * 커서 위치 정보 (Paragraph 기반)
- *
- * Phase 1.5 변경 사항:
- * - Run 필드 제거 → Run은 내부 저장 구조일 뿐, 커서는 Paragraph 전체 텍스트 기준
- * - offset 의미 변경 → Run 내 offset → Paragraph 전체 offset
- *
- * 업계 표준 부합:
- * - MS Word: Character Position (CP) - 문서 전체 절대 오프셋
- * - Google Docs: Absolute Index - 단일 텍스트 버퍼 인덱스
- *
- * 텍스트 편집 중 현재 커서의 위치를 나타냅니다.
- * Document → Section → Paragraph 계층 구조를 반영하며,
- * Run은 내부 구현 세부사항으로 숨겨집니다.
- *
- * Phase 2 추가:
- * - 선택 영역 지원 (start, end 위치)
- * - 줄 단위 커서 이동 정보
- *
- * @property section 커서가 위치한 Section
- * @property paragraph 커서가 위치한 Paragraph
- * @property offset Paragraph 전체 텍스트의 오프셋 (0 ~ paragraph.getTextLength())
- *
- * 사용 예시:
- * ```kotlin
- * // "Hello World" (Run1: "Hello ", Run2: "World")
- * val cursorPosition = CursorPosition(
- *     section = document.sections.first(),
- *     paragraph = document.sections.first().paragraphs.first(),
- *     offset = 6 // "Hello |World" (| 는 커서, Paragraph 전체 기준)
- * )
- * ```
- */
-data class CursorPosition(
-    val section: Section,
-    val paragraph: Paragraph,
-    val offset: Int  // Paragraph 기준 절대 오프셋
-) {
-    /**
-     * 커서 위치 유효성 검증
-     *
-     * offset이 Paragraph 텍스트 길이 범위 내에 있는지 확인합니다.
-     * 끝점(length)은 유효합니다 (커서가 텍스트 끝에 있을 수 있음).
-     *
-     * @return 유효하면 true, 그렇지 않으면 false
-     */
-    fun isValid(): Boolean {
-        return offset >= 0 && offset <= paragraph.getTextLength()
-    }
-
-    /**
-     * Paragraph 시작점 여부
-     */
-    fun isAtParagraphStart(): Boolean = offset == 0
-
-    /**
-     * Paragraph 끝점 여부
-     */
-    fun isAtParagraphEnd(): Boolean = offset == paragraph.getTextLength()
-}
-
-/**
- * NOTE: Selection 클래스는 Phase 2 구현으로 이동되었습니다.
- * 새로운 Paragraph offset 기반 Selection은 com.starpiece.docunote.domain.editor.model.Selection 참조
- */
-
-/**
- * 편집기 상태
- *
- * TextEditorEngine의 현재 상태를 저장합니다.
- * 커서 위치, 선택 영역, 현재 서식 등을 포함합니다.
- *
- * MVP Phase 1:
- * - 커서 위치만 관리
- * - 선택 영역 없음
- * - 다음 입력에 적용될 서식 관리
- *
- * Phase 2 추가:
- * - 선택 영역 지원
- * - Undo/Redo 히스토리
- *
- * @property cursorPosition 현재 커서 위치
- * @property selection 선택 영역 (MVP: 항상 null, Phase 2: Paragraph offset 기반 Selection)
- * @property currentFormat 다음 입력에 적용될 서식
- *
- * 사용 예시:
- * ```kotlin
- * val state = EditorState(
- *     cursorPosition = CursorPosition(...),
- *     selection = null, // MVP: 선택 없음
- *     currentFormat = SimpleTextFormat(isBold = true)
- * )
- * ```
- */
-data class EditorState(
-    val cursorPosition: CursorPosition,
-    val selection: SelectionModel? = null, // Phase 2: Paragraph offset 기반 Selection
-    val currentFormat: SimpleTextFormat = SimpleTextFormat()
-) {
-    /**
-     * 선택 영역이 있는지 확인
-     *
-     * MVP: 항상 false
-     * Phase 2: selection != null && !selection.isEmpty()
-     *
-     * @return 선택 영역이 있으면 true
-     */
-    fun hasSelection(): Boolean {
-        return when (selection) {
-            is SelectionModel.Single -> !selection.isEmpty
-            is SelectionModel.Multi -> true  // Multi는 항상 유효
-            null -> false
-        }
-    }
-}
-
-/**
- * 간소화된 텍스트 서식 (MVP Phase 1)
+ * 간소화된 텍스트 서식
  *
  * MVP에서는 최소한의 서식만 지원합니다:
  * - Bold (굵게)
  * - Italic (기울임)
  * - Underline (밑줄)
  * - Strikethrough (취소선)
- * - Font Size (폰트 크기: Float 포인트 값, DOCUNOTE-39)
+ * - Font Size (폰트 크기: Float 포인트 값)
  * - Font Family (폰트 패밀리: Sans Serif/Serif/Monospace)
  *
- * Phase 2 추가:
+ * 향후 추가 예정:
  * - Color (색상)
  *
- * DOCUNOTE-39 변경사항:
- * - fontSize가 FontSize enum에서 Float 타입으로 변경됨
+ * - fontSize는 Float 포인트 값
  * - FontSizePresets를 통해 표준 크기 프리셋 제공
  * - half-points 변환은 FontSizePresets.toHalfPoints() 사용
  *
@@ -166,9 +45,9 @@ data class SimpleTextFormat(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: Float = FontSizePresets.DEFAULT,  // DOCUNOTE-39: Float 타입으로 변경
+    val fontSize: Float = FontSizePresets.DEFAULT,
     val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF,
-    val color: Int = 0xFF000000.toInt()  // ARGB: 검정색 (DOCUNOTE-36)
+    val color: Int = 0xFF000000.toInt()  // ARGB: 검정색
 ) {
     /**
      * 서식 병합
@@ -196,8 +75,8 @@ data class SimpleTextFormat(
             italic = isItalic,
             underline = isUnderline,
             strikethrough = isStrikethrough,
-            fontSize = FontSizePresets.toHalfPoints(fontSize),  // DOCUNOTE-39: FontSizePresets 사용
-            color = color  // DOCUNOTE-36: TextColor 지원
+            fontSize = FontSizePresets.toHalfPoints(fontSize),
+            color = color
         )
     }
 
@@ -215,8 +94,8 @@ data class SimpleTextFormat(
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,
                 isStrikethrough = textFormat.strikethrough,
-                fontSize = FontSizePresets.fromHalfPoints(textFormat.fontSize),  // DOCUNOTE-39: FontSizePresets 사용
-                color = textFormat.color  // DOCUNOTE-36: TextColor 지원
+                fontSize = FontSizePresets.fromHalfPoints(textFormat.fontSize),
+                color = textFormat.color
             )
         }
     }
@@ -266,14 +145,14 @@ enum class CursorDirection {
     /**
      * 위 (이전 줄)
      *
-     * MVP: 미지원 (Phase 2에서 구현)
+     * 현재 미지원 (향후 구현)
      */
     UP,
 
     /**
      * 아래 (다음 줄)
      *
-     * MVP: 미지원 (Phase 2에서 구현)
+     * 현재 미지원 (향후 구현)
      */
     DOWN
 }

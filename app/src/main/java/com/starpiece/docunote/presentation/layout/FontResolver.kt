@@ -13,7 +13,7 @@ import android.graphics.fonts.FontFamily as AndroidFontFamily
  *
  * 책임 (SRP):
  * - 앱 내 폰트 자산 (assets/fonts/) 로드
- * - `Typeface.CustomFallbackBuilder` 기반 fallback chain 빌드 (D12)
+ * - `Typeface.CustomFallbackBuilder` 기반 fallback chain 빌드
  * - `AndroidFontFamily` lazy 캐싱 (인스턴스 1회 빌드, 재사용)
  *
  * 비책임:
@@ -22,9 +22,9 @@ import android.graphics.fonts.FontFamily as AndroidFontFamily
  * - FontMetrics 캐싱 → `PaintPool.fontMetricCache`
  *
  * Fallback 정책:
- * - SANS_SERIF: 앱 내 NotoSansKR → system "sans-serif" (D13)
- * - SERIF: 앱 내 NotoSerifKR → system "serif" (D13)
- * - MONOSPACE: 앱 내 NotoSansMono (Latin only) → 앱 내 NotoSansKR (한글 fallback, D11)
+ * - SANS_SERIF: 앱 내 NotoSansKR → system "sans-serif"
+ * - SERIF: 앱 내 NotoSerifKR → system "serif"
+ * - MONOSPACE: 앱 내 NotoSansMono (Latin only) → 앱 내 NotoSansKR (한글 fallback)
  *              → system "sans-serif" (이모지 등)
  *
  * Thread-Safety:
@@ -46,7 +46,7 @@ import android.graphics.fonts.FontFamily as AndroidFontFamily
  * - Presentation Layer (`presentation/layout`)
  * - Domain (`FontFamily` enum) → Presentation (`FontResolver`) 의존성 방향 준수
  *
- * @see PaintPool Stage 3 에서 통합 예정
+ * @see PaintPool
  */
 @RequiresApi(29) // CustomFallbackBuilder, Font.Builder 모두 API 29+. minSdk=31 이므로 안전.
 class FontResolver(private val assets: AssetManager) {
@@ -69,7 +69,7 @@ class FontResolver(private val assets: AssetManager) {
     /**
      * Domain `FontFamily` × bold → Android `Typeface` 매핑 (메인 진입점).
      *
-     * Stage 3 부터 `PaintPool.getOrCreateTypeface` 가 호출.
+     * `PaintPool.getOrCreateTypeface` 가 호출.
      *
      * @param fontFamily Domain `FontFamily` (SANS_SERIF / SERIF / MONOSPACE)
      * @param bold Bold 여부 (true → weight 700, false → weight 400)
@@ -91,7 +91,7 @@ class FontResolver(private val assets: AssetManager) {
                 .build()
 
             FontFamily.MONOSPACE -> Typeface.CustomFallbackBuilder(monospaceMainFamily)
-                .addCustomFallback(sansSerifMainFamily) // D11: 한글 fallback (sansSerifMainFamily 인스턴스 재사용)
+                .addCustomFallback(sansSerifMainFamily) // 한글 fallback (sansSerifMainFamily 인스턴스 재사용)
                 .setSystemFallback(SYSTEM_FALLBACK_SANS_SERIF) // 이모지 등은 system 위임
                 .setStyle(style)
                 .build()
@@ -119,7 +119,7 @@ class FontResolver(private val assets: AssetManager) {
     }
 
     companion object {
-        // 폰트 자산 경로 상수 (Stage 1 산출물 — DRY: PaintPool / 테스트 코드 공통 참조)
+        // 폰트 자산 경로 상수 (DRY: PaintPool / 테스트 코드 공통 참조)
         // 상수명은 도메인 의미 (CJK 표기) 보존, 경로 문자열은 GitHub 표준 명명 (NotoSansKR 등) 사용.
 
         /** NotoSansKR Regular — SANS_SERIF 메인 (한글 + 라틴) */

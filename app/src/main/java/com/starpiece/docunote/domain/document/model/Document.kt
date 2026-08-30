@@ -1,266 +1,169 @@
 package com.starpiece.docunote.domain.document.model
 
-import kotlinx.serialization.Serializable
-import java.util.UUID
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import kotlinx.serialization.Serializable
 
 /**
- * Document 엔티티 (문서 최상위 객체)
+ * 문서 (Document) — Page-First Domain Model 의 최상위 entity.
  *
- * Document는 전체 문서를 표현하는 최상위 엔티티입니다.
- * .docx 표준에서 w:document에 해당합니다.
+ * [Page] (PermanentPage / EphemeralPage) 가 평탄 (flat) sequence 로 나열된 [pages] 와
+ * 선택적 [metadata] 를 보유합니다. v0.x 에서는 *single permanent flow* 모델 — 본 클래스의
+ * [pages] 는 보통 PermanentPage 1 개 + 그 자식 EphemeralPage 0..n 으로 구성되며,
+ * PermanentPage 가 모든 텍스트 흐름의 owner 입니다.
  *
- * MVP Phase 1 기능:
- * - Section 컬렉션 관리
- * - 기본 문서 검증
- * - 텍스트 전용 (메타데이터 없음)
+ * # 구조
  *
- * Phase 2 추가:
- * - 문서 메타데이터 (제목, 작성자, 생성일, 수정일)
- * - 스타일 정의
- * - .docx 완전 호환
+ * - 자식 컬렉션: `pages: List<Page>` immutable, sealed class 분기.
+ * - id 타입: [DocumentId] (typed value class).
+ * - 메타데이터: `metadata: DocumentMetadata?`.
+ * - 부모 참조: 단방향 트리 (양방향 참조 없음).
+ * - mutator API: immutable 패턴 (copy-on-write).
+ * - helper / 검증 API: [com.starpiece.docunote.domain.document.validation.DocumentValidator] 가 담당.
  *
- * Phase 3 추가:
- * - 버전 히스토리
- * - 변경 추적 (Track Changes)
- * - 주석 (Comments)
+ * # invariant
  *
- * 사용 예시:
+ * - 본 클래스의 init 검증은 0 (단일 인스턴스 invariant 부재). [pages] 의 다음 관계 invariant 는
+ *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 가 검증:
+ *   - I-D2 (`pages.first()` 는 항상 PermanentPage)
+ *   - I-D3 (PermanentPage 가 owner 인 EphemeralPage 만 [pages] 에 등장)
+ *   - I-D4 ([pages] 안 EphemeralPage 등장 순서 = 부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 순서)
+ *   - I-D6 ([pages] 안 [PageId] 유일)
+ *   - I-PP2 (PermanentPage 의 [PermanentPage.flow] 가 다른 PermanentPage 와 instance identity 충돌 없음)
+ *   - I-PP3 / I-PP4 / I-EP2 / I-EP4 / I-TF1 등
+ * - Document 는 invariant 가 강한 entity 로 `class`
+ *   정의 (spec v0.2 §3.1 일치). `data class` 의 `copy()` 가 향후 init 검증 추가 시 우회
+ *   위험을 만들지 않도록 회피.
+ * - Document 는 sealed 분기를 사용하지 않습니다. [pages] 의
+ *   sealed 분기는 [Page] 의 `permanent` / `ephemeral` 자식이며, 본 클래스는 평탄 List 로 보유.
+ *
+ * # createEmpty() 정책
+ *
+ * [Document.Companion.createEmpty] 는 Document → PermanentPage
+ * → TextFlow → Paragraph → Run 의 5 단 (PermanentPage 는 자기 흐름 owner) 을 생성합니다:
+ *
  * ```kotlin
- * // 새 문서 생성
- * val document = Document()
- * val section = Section()
- * val paragraph = Paragraph()
- * val run = Run(text = "Hello, World!")
- *
- * paragraph.addElement(run)
- * section.addParagraph(paragraph)
- * document.addSection(section)
- *
- * // 검증
- * if (document.validate()) {
- *     // 저장 가능
- * }
+ * Document(
+ *   id = DocumentId.generate(),
+ *   pages = listOf(
+ *     PermanentPage(
+ *       id = PageId.generate(),
+ *       pageSettings = PageSettings.DEFAULT,    // A4 + 40mm + Portrait
+ *       overlays = emptyList(),
+ *       flow = TextFlow(
+ *         paragraphs = listOf(
+ *           Paragraph(
+ *             id = ParagraphId.generate(),
+ *             format = ParagraphFormat(),       // 기본 정렬 / 들여쓰기 / 줄간격
+ *             runs = listOf(
+ *               Run(
+ *                 id = RunId.generate(),
+ *                 text = "",                    // 사용자 입력 전 초기 상태
+ *                 format = SimpleTextFormat().toTextFormat()  // 12pt
+ *               )
+ *             )
+ *           )
+ *         )
+ *       ),
+ *       ephemeralPageIds = emptyList()
+ *     )
+ *   ),
+ *   metadata = null
+ * )
  * ```
  *
- * @property id 문서 고유 ID (UUID)
+ * # SimpleTextFormat 사용 근거 (TextFormat default 일관성)
  *
- * @see Section
- * @see Paragraph
- * @see Run
- * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.document">Office Open XML w:document</a>
+ * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 와
+ * [SimpleTextFormat] (`fontSize = FontSizePresets.DEFAULT = 12f → toHalfPoints(12f) = 24 = 12pt`)
+ * 는 *서로 다른 default* 를 갖습니다. [Document.Companion.createEmpty] 는
+ * `SimpleTextFormat().toTextFormat()` 을 사용하여 새 문서 생성 시 폰트 크기 12pt
+ * (UI / Editor SSoT) 가 자연 적용되도록 합니다.
+ * `SimpleTextFormat` 은 동일 Domain Layer (`domain/editor/model/EditorState.kt`) 의 클래스
+ * 이므로 Domain Layer 순수성 위반 없음.
+ *
+ * # 향후 createEmpty 호출처 (참고)
+ *
+ * - `presentation/compose/screens/library/LibraryRepository.createDocument`
+ * - `presentation/...EditorScreen` (새 문서 생성 시)
+ * - `app/src/test/.../TestUtils.kt` (단위 테스트 인프라)
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. `SimpleTextFormat` 은 동일 Domain Layer
+ * (`domain/editor/model`) 클래스. 직렬화는 [kotlinx.serialization] 으로 수행되며,
+ * `pages` 가 sealed [Page] 의 polymorphic 직렬화 (`@SerialName("permanent" / "ephemeral")`)
+ * 로 자연 처리됩니다. 단방향 트리 구조이므로 양방향 참조 reflection 복원기가 필요하지 않습니다.
+ *
+ * @property id 문서 식별자 ([DocumentId], 라이브러리 항목 단위 유일).
+ * @property pages PermanentPage / EphemeralPage 평탄 sequence (자식 EphemeralPage 들이
+ *                 부모 PermanentPage 다음에 [PermanentPage.ephemeralPageIds] 순서로 연속 배치).
+ * @property metadata 선택적 메타데이터 ([DocumentMetadata]). 기본값 `null` — 미설정 시
+ *                    별도 객체 미생성 (직렬화 시 필드 자체 생략).
+ *
+ * @see Page
+ * @see PermanentPage
+ * @see EphemeralPage
+ * @see DocumentMetadata
+ * @see DocumentId
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.1 / §5.1</a>
  */
 @Serializable
-data class Document(
-    val id: String = UUID.randomUUID().toString(),
-    private val _sections: MutableList<Section> = mutableListOf()
+class Document(
+    val id: DocumentId,
+    val pages: List<Page>,
+    val metadata: DocumentMetadata? = null
 ) {
-    /**
-     * 읽기 전용 섹션 목록
-     *
-     * 불변성 보장을 위해 복사본을 반환합니다.
-     */
-    val sections: List<Section>
-        get() = _sections.toList()
-
-    /**
-     * 섹션 추가
-     *
-     * 지정된 위치에 섹션을 추가하고 양방향 참조를 설정합니다.
-     *
-     * @param section 추가할 섹션
-     * @param index 삽입 위치 (기본값: 마지막)
-     *
-     * 예시:
-     * ```kotlin
-     * val document = Document()
-     * document.addSection(Section()) // 첫 번째 섹션
-     * document.addSection(Section()) // 두 번째 섹션
-     * document.addSection(Section(), index = 1) // 중간에 삽입
-     * ```
-     */
-    fun addSection(section: Section, index: Int = _sections.size) {
-        require(index in 0.._sections.size) {
-            "Invalid index: $index. Must be in range [0, ${_sections.size}]"
-        }
-        _sections.add(index, section)
-        section.parentDocument = this
-    }
-
-    /**
-     * 섹션 삭제
-     *
-     * 지정된 섹션을 삭제하고 양방향 참조를 해제합니다.
-     *
-     * @param section 삭제할 섹션
-     * @return 삭제 성공 여부
-     */
-    fun removeSection(section: Section): Boolean {
-        val removed = _sections.remove(section)
-        if (removed) {
-            section.parentDocument = null
-        }
-        return removed
-    }
-
-    /**
-     * 인덱스로 섹션 삭제
-     *
-     * @param index 삭제할 섹션의 인덱스
-     * @return 삭제된 섹션
-     * @throws IndexOutOfBoundsException 인덱스가 범위를 벗어난 경우
-     */
-    fun removeSectionAt(index: Int): Section {
-        require(index in _sections.indices) {
-            "Invalid index: $index. Must be in range [0, ${_sections.size - 1}]"
-        }
-        val section = _sections.removeAt(index)
-        section.parentDocument = null
-        return section
-    }
-
-    /**
-     * 특정 인덱스의 섹션 가져오기
-     *
-     * @param index 섹션 인덱스 (0-based)
-     * @return Section 객체 또는 null
-     */
-    fun getSectionAt(index: Int): Section? {
-        return _sections.getOrNull(index)
-    }
-
-    /**
-     * 문서 검증
-     *
-     * 문서가 저장 가능한 최소 구조를 가지는지 확인합니다.
-     *
-     * MVP Phase 1 검증 규칙:
-     * - 최소 1개 이상의 섹션 필요
-     * - 모든 섹션이 유효해야 함
-     *
-     * Phase 2 추가 검증:
-     * - 메타데이터 유효성
-     * - 스타일 참조 무결성
-     *
-     * @return 문서가 유효하면 true
-     */
-    fun validate(): Boolean {
-        // 최소 1개 이상의 섹션 필요
-        if (_sections.isEmpty()) return false
-
-        // 모든 섹션이 유효해야 함
-        return _sections.all { it.validate() }
-    }
-
-    /**
-     * 빈 문서인지 확인
-     *
-     * 섹션이 없거나 모든 섹션이 비어있으면 true를 반환합니다.
-     *
-     * @return 비어있으면 true
-     */
-    fun isEmpty(): Boolean {
-        return _sections.isEmpty() || _sections.all { it.isEmpty() }
-    }
-
-    /**
-     * 전체 텍스트 길이
-     *
-     * 모든 섹션의 텍스트 길이 합계를 반환합니다.
-     * 디버깅 및 통계 목적으로 사용됩니다.
-     *
-     * @return 전체 텍스트 길이
-     */
-    fun getTotalTextLength(): Int {
-        return _sections.sumOf { it.getTotalTextLength() }
-    }
-
-    /**
-     * 전체 텍스트 추출
-     *
-     * 모든 섹션의 텍스트를 이중 줄바꿈으로 연결합니다.
-     * 검색, 통계 등에 사용됩니다.
-     *
-     * @return 전체 텍스트
-     */
-    fun getText(): String {
-        return _sections.joinToString("\n\n") { it.getText() }
-    }
-
-    /**
-     * 섹션 개수 반환
-     *
-     * @return 섹션 개수
-     */
-    fun getSectionCount(): Int {
-        return _sections.size
-    }
-
-    /**
-     * 전체 단락 개수 반환
-     *
-     * 모든 섹션의 단락 개수 합계입니다.
-     *
-     * @return 전체 단락 개수
-     */
-    fun getTotalParagraphCount(): Int {
-        return _sections.sumOf { it.paragraphs.size }
-    }
-
-    /**
-     * 모든 단락을 순서대로 반환 (DOCUNOTE-35 Stage 7)
-     *
-     * 문서의 모든 섹션에서 단락을 추출하여 순서대로 반환합니다.
-     * 멀티 선택에서 Paragraph 순서를 확인할 때 사용합니다.
-     *
-     * @return 문서의 모든 Paragraph를 순서대로 포함하는 리스트
-     *
-     * 예시:
-     * ```kotlin
-     * val allParagraphs = document.getAllParagraphs()
-     * // → [section1.para1, section1.para2, section2.para1, ...]
-     * ```
-     */
-    fun getAllParagraphs(): List<Paragraph> {
-        return _sections.flatMap { it.paragraphs }
-    }
-
-    /**
-     * 디버그용 문자열 표현
-     */
-    override fun toString(): String {
-        return "Document(id=$id, sectionCount=${_sections.size}, " +
-                "paragraphCount=${getTotalParagraphCount()}, " +
-                "textLength=${getTotalTextLength()})"
-    }
 
     companion object {
         /**
-         * 기본 구조를 가진 새 문서 생성
+         * 빈 문서 factory.
          *
-         * Document → Section → Paragraph → Run(빈 텍스트) 구조를 가진
-         * 최소 유효 문서를 생성합니다.
+         * [Document] → [PermanentPage] (자기 [TextFlow] owner) → [Paragraph] (1 개, 빈 [Run])
+         * 의 최소 valid 구조를 생성합니다. 다음 invariant 가 자연 만족됩니다:
          *
-         * @return 기본 구조를 가진 Document 객체
+         * - **I-D1** (`pages` non-null) — `pages` 는 Kotlin nullable 아님, 비어있을 수 있음 (본 factory 는 1 개)
+         * - **I-D2** (`pages.first()` 는 PermanentPage) ✓ — 1 개의 [PermanentPage]
+         * - **I-D6** (`pages` 안 [PageId] 유일) ✓ — 1 개
+         * - **I-PP1** ([PermanentPage.flow] 항상 존재) ✓ — `TextFlow` 비어있지 않음
+         * - **I-PP3** (자식 EphemeralPage 부재 일관) ✓ — `ephemeralPageIds` empty
+         * - **I-EP1** (해당 없음 — EphemeralPage 0 개)
+         * - **I-TF1** (TextFlow owner 단일) ✓ — 1 개의 [TextFlow] 인스턴스가 1 개의 [PermanentPage] 에 owned
+         * - **I-TF3** (`paragraphs` 안 [ParagraphId] 유일) ✓ — 1 개
+         * - **I-PA2** (`runs` 안 [RunId] 유일) ✓ — 1 개
+         * - **I-P2** ([PageSettings] margins fit) ✓ — [PageSettings.DEFAULT] 가 valid
+         * - **I-P3** (`overlays` ElementId 유일) ✓ — empty
+         *
+         * @return 비어있는 새 [Document] (PermanentPage 1 + 빈 paragraph 1 + 빈 run 1)
          */
         fun createEmpty(): Document {
-            // SimpleTextFormat().toTextFormat()으로 기본 서식 가져오기 (SSoT)
-            val initialFormat = SimpleTextFormat().toTextFormat()
+            // SimpleTextFormat().toTextFormat() — fontSize = 12pt (24 half-points)
+            val initialTextFormat = SimpleTextFormat().toTextFormat()
 
-            val document = Document()
-            val section = Section()
-            val paragraph = Paragraph()
-            // 빈 Run으로 시작 (사용자가 입력하기 전 초기 상태)
-            val run = Run(
+            val initialRun = Run(
+                id = RunId.generate(),
                 text = "",
-                format = initialFormat  // ✅ SimpleTextFormat 사용으로 일관성 보장
+                format = initialTextFormat
             )
-
-            paragraph.addElement(run)
-            section.addParagraph(paragraph)
-            document.addSection(section)
-
-            return document
+            val initialParagraph = Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(initialRun)
+            )
+            val initialFlow = TextFlow(
+                paragraphs = listOf(initialParagraph)
+            )
+            val firstPage = PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings.DEFAULT,
+                overlays = emptyList(),
+                flow = initialFlow,
+                ephemeralPageIds = emptyList()
+            )
+            return Document(
+                id = DocumentId.generate(),
+                pages = listOf(firstPage),
+                metadata = null
+            )
         }
     }
 }

@@ -17,7 +17,7 @@ import java.io.OutputStream
  * 구현체:
  * - DnoteDocumentSerializer: .dnote 형식 (Docunote 독자 ZIP 컨테이너, 기본 직렬화기)
  *
- * Phase 3 추가 예정:
+ * 향후 추가 예정:
  * - DocxDocumentSerializer: .docx 형식 (ISO/IEC 29500 호환)
  *
  * 자원 관리 계약:

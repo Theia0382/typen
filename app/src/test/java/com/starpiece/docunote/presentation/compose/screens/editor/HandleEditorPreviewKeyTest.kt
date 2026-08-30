@@ -1,0 +1,277 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import android.view.KeyEvent as NativeKeyEvent
+import androidx.compose.ui.input.key.KeyEvent
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
+import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
+import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
+import com.starpiece.docunote.testing.compose.keyDown
+import com.starpiece.docunote.testing.compose.keyUp
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 조상 Box.onPreviewKeyEvent 결선 본문 [handleEditorPreviewKey] 단위 테스트(P31) — D2
+ * pass-through 판정이 결선 수준에서 부수효과 0 을 실제로 보장하는지 검증한다.
+ *
+ * production 이 호출하는 [handleEditorPreviewKey] 를 직접 호출한다(forward replica 아님). 부수효과
+ * ([EditorCommand] dispatch / composing finalize / buffer reset) 는 전부 콜백 인자로 노출되므로,
+ * 각 케이스가 호출 횟수를 직접 오라클로 삼는다 — production 경로가 실제로 이 함수를 관통함은
+ * `EditorScreen.kt` 의 `Box.onPreviewKeyEvent` 결선(같은 콜백 3종을 `editorViewModel::dispatch` /
+ * `imeCoordinator::finalizeComposingIfActive` / `imeCoordinator::resetBuffer` 로 결선)이 보장한다.
+ *
+ * # 검증 시나리오
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **C-6bⓐ** | `editableFieldFocused=true` × {Backspace, DirectionLeft, 문자, Ctrl+Z} | 반환 false + 3 콜백 호출 0회(부수효과 0) |
+ * | **C-6bⓑ** | `editableFieldFocused=false` × navigation 키(Backspace) | `onFinalizeComposing` 1회 + `onCommand` 1회(기존 동작 보존) |
+ * | **C-6bⓒ** | `editableFieldFocused=false` × 문자 키 | 미소비(false) + 부수효과 0 |
+ * | **C-6c** | `isEditableFieldFocused(claims=1, imeHasFocus=true)` 가 `false` 인 상태의 Ctrl/bare 키 | 소비(true) + 문서 command 발화(R9 — stale claim 누수 차단) |
+ * | **C-6d** | 동일 타건의 Enter `KeyUp`(`ACTION_UP`) | 미소비(false) + 3 콜백 호출 0회 — KeyDown-only 가드가 유일 차단자 |
+ *
+ * C-6d 는 선재 가드(`if (keyEvent.type != KeyEventType.KeyDown) return false`)의 회귀 봉인이라
+ * **guard-first 대상이 아니다** — pre-fix 부터 GREEN 이며, 이 결선(mm 필드 Enter → focus 해제)이
+ * 처음으로 이 축을 load-bearing 으로 만들었을 뿐 자체는 신규 동작이 아니다.
+ *
+ * # 검증 시나리오 — 페이지 전환(AC5, D6=A, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **C-10a** | bare PageDown/PageUp | `onPageNavigate` 1회 발화(NEXT_PAGE/PREVIOUS_PAGE) + 소비(true) + `onCommand`/`onFinalizeComposing`/`onResetBuffer` 호출 0회(문서 불변 조작) |
+ * | **C-10b** | Ctrl+Home/End | `onPageNavigate` 1회 발화(FIRST_PAGE/LAST_PAGE) + 소비(true) + 나머지 3 콜백 호출 0회 |
+ * | **C-10c** | `editableFieldFocused=true` 의 PageDown/Ctrl+End | 반환 false + 4 콜백 호출 0회(D2 부수효과 0) |
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class HandleEditorPreviewKeyTest : BaseTest() {
+
+    /** [handleEditorPreviewKey] 의 4 콜백 호출을 기록하는 spy. */
+    private class RecordedEffects {
+        val commands = mutableListOf<EditorCommand>()
+        val pageNavigateRequests = mutableListOf<PageNavRequest>()
+        var finalizeComposingCalls = 0
+            private set
+        var resetBufferCalls = 0
+            private set
+
+        fun invoke(
+            keyEvent: KeyEvent,
+            editableFieldFocused: Boolean,
+            transformActive: Boolean = false,
+        ): Boolean = handleEditorPreviewKey(
+            keyEvent = keyEvent,
+            editableFieldFocused = editableFieldFocused,
+            transformActive = transformActive,
+            onCommand = { commands.add(it) },
+            onFinalizeComposing = { finalizeComposingCalls++ },
+            onResetBuffer = { resetBufferCalls++ },
+            onPageNavigate = { pageNavigateRequests.add(it) },
+        )
+    }
+
+    // ================================================================================
+    // C-6b — handleEditorPreviewKey 결선 (P31)
+    // ================================================================================
+
+    /**
+     * C-6bⓐ — `editableFieldFocused = true` 상태에서 Backspace/DirectionLeft/문자/Ctrl+Z 전건이
+     * 반환 false + 3 콜백 호출 0회(부수효과 0)다 — D2 pass-through 의 핵심 계약. composing guard
+     * 는 이 상태에서 아예 건너뛰므로(navigation 키라도) `onFinalizeComposing` 도 호출되지 않는다.
+     */
+    @Test
+    fun c6ba_editableFieldFocused_allKeys_zeroSideEffects() {
+        val cases = listOf(
+            keyDown(NativeKeyEvent.KEYCODE_DEL),
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_LEFT),
+            keyDown(NativeKeyEvent.KEYCODE_A),
+            keyDown(NativeKeyEvent.KEYCODE_Z, metaState = NativeKeyEvent.META_CTRL_ON),
+        )
+        for (keyEvent in cases) {
+            val effects = RecordedEffects()
+            val consumed = effects.invoke(keyEvent, editableFieldFocused = true)
+            assertThat(consumed).isFalse()
+            assertThat(effects.commands).isEmpty()
+            assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+            assertThat(effects.resetBufferCalls).isEqualTo(0)
+        }
+    }
+
+    /**
+     * C-6bⓑ — `editableFieldFocused = false`(문서 편집 상태) 의 navigation 키(Backspace)는
+     * `onFinalizeComposing` 1회 + `onCommand` 1회로 기존 동작을 보존한다(D1/D2 도입 전 회귀 없음).
+     */
+    @Test
+    fun c6bb_documentEditing_navigationKey_finalizesComposingAndDispatches() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(keyDown(NativeKeyEvent.KEYCODE_DEL), editableFieldFocused = false)
+        assertThat(consumed).isTrue()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(effects.commands).containsExactly(EditorCommand.DeleteBackward)
+    }
+
+    /**
+     * C-6bⓒ — `editableFieldFocused = false` 상태의 문자 키는 미소비(false) + 부수효과 0 이다 —
+     * 문자 키는 composing guard 대상 집합(`navigationOrControlKeys`)에 포함되지 않으므로
+     * `onFinalizeComposing` 도 호출되지 않는다(문자 InsertText 는 IME onValueChange 단일 경로).
+     */
+    @Test
+    fun c6bc_documentEditing_charKey_notConsumedZeroSideEffects() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(keyDown(NativeKeyEvent.KEYCODE_A), editableFieldFocused = false)
+        assertThat(consumed).isFalse()
+        assertThat(effects.commands).isEmpty()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
+    }
+
+    // ================================================================================
+    // C-6c — R9 (stale claim + IME 재획득 조합의 누수 차단)
+    // ================================================================================
+
+    /**
+     * C-6c — `isEditableFieldFocused(claims=1, imeHasFocus=true)` 는 `false` 다(claim 이 stale 로
+     * 남았어도 IME 필드가 focus 를 되찾으면 편집형 필드 focus 상태가 아니다 — [isEditableFieldFocused]
+     * KDoc). 그 `false` 를 [handleEditorPreviewKey] 에 그대로 전달하면 Ctrl/bare 키 모두 문서 편집
+     * 경로로 **소비**되어 누수가 차단됨을 봉인한다(R9).
+     */
+    @Test
+    fun c6c_staleClaimWithImeFocused_isNotEditableFocused_andKeysAreConsumed() {
+        val editableFieldFocused = isEditableFieldFocused(editableFocusClaims = 1, imeHasFocus = true)
+        assertThat(editableFieldFocused).isFalse()
+
+        val bareEffects = RecordedEffects()
+        assertThat(
+            bareEffects.invoke(keyDown(NativeKeyEvent.KEYCODE_DEL), editableFieldFocused)
+        ).isTrue()
+        assertThat(bareEffects.commands).containsExactly(EditorCommand.DeleteBackward)
+
+        val ctrlEffects = RecordedEffects()
+        assertThat(
+            ctrlEffects.invoke(
+                keyDown(NativeKeyEvent.KEYCODE_Z, metaState = NativeKeyEvent.META_CTRL_ON),
+                editableFieldFocused,
+            )
+        ).isTrue()
+        assertThat(ctrlEffects.commands).containsExactly(EditorCommand.Undo)
+    }
+
+    // ================================================================================
+    // C-6d — 동일 타건 KeyUp 이중 사상 부재 (선재 가드 회귀 봉인, guard-first 대상 아님)
+    // ================================================================================
+
+    /**
+     * C-6d — Enter `KeyUp`(`ACTION_UP`)은 KeyDown-only 가드에 의해 즉시 미소비로 반환되고
+     * 3 콜백 어느 것도 호출되지 않는다. `editableFieldFocused = false`(문서 편집 상태)를 써서
+     * `false` 반환의 유일 원인이 편집형 pass-through(C-6bⓐ) 가 아니라 KeyDown-only 가드임을
+     * 가른다.
+     */
+    @Test
+    fun c6d_keyUp_zeroSideEffects() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyUp(NativeKeyEvent.KEYCODE_ENTER),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isFalse()
+        assertThat(effects.commands).isEmpty()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
+    }
+
+    // ================================================================================
+    // C-10 — 페이지 전환 결선 (AC5, D6=A)
+    // ================================================================================
+
+    /**
+     * C-10a — bare PageDown/PageUp 은 `onPageNavigate` 를 1회 발화하고 소비(true)한다. 뷰포트
+     * 전용 조작이라(D6=A) `onCommand`/`onFinalizeComposing`/`onResetBuffer` 어느 것도 호출되지
+     * 않는다 — Page Up/Down 이 composing guard 대상 집합(`navigationOrControlKeys`)에 포함되지
+     * 않으므로 composing 강제 commit 도 발생하지 않는다.
+     */
+    @Test
+    fun c10a_barePageKeys_dispatchOnPageNavigate_zeroOtherEffects() {
+        val downEffects = RecordedEffects()
+        val downConsumed = downEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_PAGE_DOWN), editableFieldFocused = false,
+        )
+        assertThat(downConsumed).isTrue()
+        assertThat(downEffects.pageNavigateRequests).containsExactly(PageNavRequest.NEXT_PAGE)
+        assertThat(downEffects.commands).isEmpty()
+        assertThat(downEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(downEffects.resetBufferCalls).isEqualTo(0)
+
+        val upEffects = RecordedEffects()
+        val upConsumed = upEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_PAGE_UP), editableFieldFocused = false,
+        )
+        assertThat(upConsumed).isTrue()
+        assertThat(upEffects.pageNavigateRequests).containsExactly(PageNavRequest.PREVIOUS_PAGE)
+        assertThat(upEffects.commands).isEmpty()
+        assertThat(upEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(upEffects.resetBufferCalls).isEqualTo(0)
+    }
+
+    /**
+     * C-10b — Ctrl+Home/End 는 `onPageNavigate` 를 1회 발화하고(FIRST_PAGE/LAST_PAGE) 소비(true)
+     * 한다. Undo/Redo 경로와 달리 `onFinalizeComposing`/`onResetBuffer` 는 호출되지 않는다(문서
+     * 불변 조작).
+     */
+    @Test
+    fun c10b_ctrlHomeEnd_dispatchOnPageNavigate_zeroOtherEffects() {
+        val homeEffects = RecordedEffects()
+        val homeConsumed = homeEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_MOVE_HOME, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(homeConsumed).isTrue()
+        assertThat(homeEffects.pageNavigateRequests).containsExactly(PageNavRequest.FIRST_PAGE)
+        assertThat(homeEffects.commands).isEmpty()
+        assertThat(homeEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(homeEffects.resetBufferCalls).isEqualTo(0)
+
+        val endEffects = RecordedEffects()
+        val endConsumed = endEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_MOVE_END, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(endConsumed).isTrue()
+        assertThat(endEffects.pageNavigateRequests).containsExactly(PageNavRequest.LAST_PAGE)
+        assertThat(endEffects.commands).isEmpty()
+        assertThat(endEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(endEffects.resetBufferCalls).isEqualTo(0)
+    }
+
+    /**
+     * C-10c — `editableFieldFocused = true` 의 PageDown/Ctrl+End 는 D2 pass-through 계약대로
+     * 반환 false + 4 콜백(commands/finalizeComposing/resetBuffer/pageNavigateRequests) 호출 0회다.
+     */
+    @Test
+    fun c10c_editableFieldFocused_pageKeys_zeroSideEffects() {
+        val downEffects = RecordedEffects()
+        val downConsumed = downEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_PAGE_DOWN), editableFieldFocused = true,
+        )
+        assertThat(downConsumed).isFalse()
+        assertThat(downEffects.pageNavigateRequests).isEmpty()
+        assertThat(downEffects.commands).isEmpty()
+        assertThat(downEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(downEffects.resetBufferCalls).isEqualTo(0)
+
+        val endEffects = RecordedEffects()
+        val endConsumed = endEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_MOVE_END, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = true,
+        )
+        assertThat(endConsumed).isFalse()
+        assertThat(endEffects.pageNavigateRequests).isEmpty()
+        assertThat(endEffects.commands).isEmpty()
+        assertThat(endEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(endEffects.resetBufferCalls).isEqualTo(0)
+    }
+}

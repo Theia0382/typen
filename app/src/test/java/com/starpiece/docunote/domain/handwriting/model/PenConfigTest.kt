@@ -31,7 +31,6 @@ class PenConfigTest : BaseTest() {
         assertEquals("Default base width should be 2.0f", 2.0f, config.baseWidth, 0.001f)
         assertEquals("Default min width should be 1.0f", 1.0f, config.minWidth, 0.001f)
         assertEquals("Default max width should be 4.0f", 4.0f, config.maxWidth, 0.001f)
-        assertEquals("Default alpha should be 255", 255, config.alpha)
         assertTrue("Default config should be valid", config.validate())
     }
 
@@ -46,7 +45,6 @@ class PenConfigTest : BaseTest() {
         assertEquals("Highlighter base width should be 10.0f", 10.0f, config.baseWidth, 0.001f)
         assertEquals("Highlighter min width should be 10.0f", 10.0f, config.minWidth, 0.001f)
         assertEquals("Highlighter max width should be 10.0f", 10.0f, config.maxWidth, 0.001f)
-        assertEquals("Highlighter alpha should be 128", 128, config.alpha)
         assertTrue("Highlighter config should be valid", config.validate())
     }
 
@@ -61,7 +59,6 @@ class PenConfigTest : BaseTest() {
         assertEquals("Pressure pen base width should be 2.0f", 2.0f, config.baseWidth, 0.001f)
         assertEquals("Pressure pen min width should be 1.0f", 1.0f, config.minWidth, 0.001f)
         assertEquals("Pressure pen max width should be 4.0f", 4.0f, config.maxWidth, 0.001f)
-        assertEquals("Pressure pen alpha should be 255", 255, config.alpha)
         assertTrue("Pressure pen config should be valid", config.validate())
     }
 
@@ -117,41 +114,6 @@ class PenConfigTest : BaseTest() {
         assertEquals("Modified config should have new pen type", PenType.HIGHLIGHTER, modified.penType)
         assertEquals("Modified config should use pen type default width",
             PenType.HIGHLIGHTER.getDefaultWidth(), modified.baseWidth, 0.001f)
-        assertEquals("Modified config should use pen type default alpha",
-            PenType.HIGHLIGHTER.getAlpha(), modified.alpha)
-    }
-
-    @Test
-    fun `withAlpha creates new config with different alpha`() {
-        // Arrange
-        val original = PenConfig.default()
-        val newAlpha = 128
-
-        // Act
-        val modified = original.withAlpha(newAlpha)
-
-        // Assert
-        assertNotSame("withAlpha should return new instance", original, modified)
-        assertEquals("Original config should not change", 255, original.alpha)
-        assertEquals("Modified config should have new alpha", newAlpha, modified.alpha)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `withAlpha throws when alpha is negative`() {
-        // Arrange
-        val config = PenConfig.default()
-
-        // Act & Assert
-        config.withAlpha(-1)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `withAlpha throws when alpha is above 255`() {
-        // Arrange
-        val config = PenConfig.default()
-
-        // Act & Assert
-        config.withAlpha(256)
     }
 
     // ========================================
@@ -166,12 +128,12 @@ class PenConfigTest : BaseTest() {
         // Act
         val modified1 = original.withColor(0xFFFF0000.toInt())
         val modified2 = original.withWidth(5.0f)
-        val modified3 = original.withAlpha(128)
+        val modified3 = original.withPenType(PenType.PRESSURE_PEN)
 
         // Assert
         assertNotSame("withColor should create new instance", original, modified1)
         assertNotSame("withWidth should create new instance", original, modified2)
-        assertNotSame("withAlpha should create new instance", original, modified3)
+        assertNotSame("withPenType should create new instance", original, modified3)
 
         // All different instances
         assertNotSame("Each modification should create different instance", modified1, modified2)
@@ -180,7 +142,7 @@ class PenConfigTest : BaseTest() {
         // Original unchanged
         assertEquals("Original should remain unchanged", 0xFF000000.toInt(), original.color)
         assertEquals("Original should remain unchanged", 2.0f, original.baseWidth, 0.001f)
-        assertEquals("Original should remain unchanged", 255, original.alpha)
+        assertEquals("Original should remain unchanged", PenType.PEN, original.penType)
     }
 
     // ========================================
@@ -233,24 +195,6 @@ class PenConfigTest : BaseTest() {
     }
 
     @Test
-    fun `validate returns false when alpha is negative`() {
-        // Arrange
-        val config = PenConfig(alpha = -1)
-
-        // Act & Assert
-        assertFalse("Config with negative alpha should be invalid", config.validate())
-    }
-
-    @Test
-    fun `validate returns false when alpha is above 255`() {
-        // Arrange
-        val config = PenConfig(alpha = 256)
-
-        // Act & Assert
-        assertFalse("Config with alpha > 255 should be invalid", config.validate())
-    }
-
-    @Test
     fun `validate returns true for valid config`() {
         // Arrange
         val config = PenConfig(
@@ -258,8 +202,7 @@ class PenConfigTest : BaseTest() {
             color = 0xFFFF0000.toInt(),
             baseWidth = 3.0f,
             minWidth = 2.0f,
-            maxWidth = 5.0f,
-            alpha = 200
+            maxWidth = 5.0f
         )
 
         // Act & Assert
@@ -278,8 +221,7 @@ class PenConfigTest : BaseTest() {
             color = 0xFF000000.toInt(),
             baseWidth = 2.0f,
             minWidth = 1.0f,
-            maxWidth = 4.0f,
-            alpha = 255
+            maxWidth = 4.0f
         )
 
         val config2 = PenConfig(
@@ -287,8 +229,7 @@ class PenConfigTest : BaseTest() {
             color = 0xFF000000.toInt(),
             baseWidth = 2.0f,
             minWidth = 1.0f,
-            maxWidth = 4.0f,
-            alpha = 255
+            maxWidth = 4.0f
         )
 
         // Act & Assert

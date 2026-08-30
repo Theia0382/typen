@@ -78,13 +78,57 @@ data class DnoteFormatVersion(
          *
          * 형식 변경 시 본 상수만 업데이트합니다 (SSoT).
          *
-         * # 변경 이력
-         * - **v1.0** (DOCUNOTE-120): 최초 형식 정의
-         * - **v1.1** (DOCUNOTE-134): manifest.displayName 필드 추가.
+         * # 버전별 형식 및 호환성
+         * - **v1.0**: 최초 형식 정의
+         * - **v1.1**: manifest.displayName 필드 추가.
          *   Loose 호환성 (Major 일치) 정책으로 1.0 파일도 정상 로드되며,
          *   1.1 파일도 1.0 reader 가 `ignoreUnknownKeys=true` 로 안전하게 로드 가능.
+         * - **v2.0**: Page-First Domain Model.
+         *   Document 의 자식 컬렉션이 legacy `Section` (Section → Paragraph → Run) 4 단 트리에서
+         *   현재 `Page` sealed (PermanentPage / EphemeralPage) + 자기 흐름 owner [PermanentPage]
+         *   에 종속된 `TextFlow` (TextFlow → Paragraph → Run) 로 재구성됩니다.
+         *   `ImageElement` / `ShapeElement` / `StrokeElement` 가 `ParagraphElement` 자식에서
+         *   `PageElement` (Page-local overlay) 자식으로 격상되었습니다. 양방향 부모 참조
+         *   (`@Transient parentXxx`) 가 전부 폐기되어 reflection 기반 부모 참조 복원기가
+         *   더 이상 필요하지 않습니다. legacy ↔ Major 차이로 호환되지 않습니다 (Loose
+         *   정책 — Major 일치 검증).
+         * - **v2.1**: `DocumentMetadata` (`displayName` / `createdAt` /
+         *   `modifiedAt`, ISO-8601 UTC `Instant` 직렬화) 도입 + `manifest.displayName` SSoT
+         *   동기화 (`Document.metadata.displayName` ↔ `manifest.displayName`).
+         *   `Identifiers` 5 종 (`DocumentId` / `PageId` / `ElementId` / `ParagraphId` / `RunId`)
+         *   `value class` inline 직렬화 — JSON wire format 은 raw String 으로 legacy 와 동일.
+         *   sealed `Page` (`@SerialName("permanent" / "ephemeral")`) / sealed `PageElement`
+         *   (`@SerialName("stroke" / "shape" / "image")`) polymorphic discriminator 명시화.
+         *   2.0 ↔ 2.1 은 같은 Major 이므로 Loose 호환 (forward / backward).
+         * - **v2.3**: `FlowRange` char-level 4 필드 wire format 도입 —
+         *   `(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 사전적 비교
+         *   기준의 char range 표현. `startCharInPara` / `endCharInPara` 가 신규 필드이며
+         *   기본값 `0` 으로 v2.x reader 의 `ignoreUnknownKeys = true` 정책에 의해 forward
+         *   compat 자연 흡수. 2.0 / 2.1 / 2.3 은 같은 Major 이므로 Loose 호환.
+         *   - 2.2 는 spec lineage 의 중간 단계로 spec 만 존재했고 코드 `CURRENT` 는
+         *     2.1 → 2.3 직접 bump 입니다. 2.2 는 spec 차원 history 보존용입니다.
+         * - **v2.4**: `RectEMU.left/top/right/bottom` 및
+         *   `PointEMU.x/y` wire format 좌표 타입 **Int → Long** 격상 (spec 차원).
+         *   `ParagraphFormat.leftIndent/rightIndent/firstLineIndent` 좌표 타입 spec 표기
+         *   명시 (코드는 이미 Long, spec 표기 정합 minor bump). kotlinx-serialization 의
+         *   JSON number Int ↔ Long 자연 호환에 의해 v2.3 reader 도 v2.4 .dnote 의 Long
+         *   좌표를 정상 디코딩. v2.4 reader 는 v2.3 .dnote 의 Int 좌표를 자연 widening.
+         *   2.0 / 2.1 / 2.3 / 2.4 는 같은 Major 이므로 Loose 호환 (forward / backward).
+         * - **v2.5**: `StrokePoint.x/y` 및 `StrokePoint.timestamp` wire format 좌표/시간
+         *   타입 **Int → Long** 격상. `StrokeElement.baseWidth` Float 직렬화 정합 명시.
+         *   kotlinx-serialization JSON number Int ↔ Long 자연 호환으로 v2.4 reader 도
+         *   v2.5 .dnote 의 Long 좌표를 정상 디코딩. v2.5 reader 는 v2.4 .dnote 의 Int
+         *   좌표를 자연 widening. 2.0 / 2.1 / 2.3 / 2.4 / 2.5 는 같은 Major 이므로
+         *   Loose 호환 (forward / backward).
+         * - **v2.6**: `ImageElement` 에 `style: ImageStyle` 필드 추가 —
+         *   `border: LineStyle?` (영구 테두리 선 스타일, null = 테두리 없음) +
+         *   `crop: ImageCrop?` (소스 이미지 crop 영역, 정규화 분율, null = crop 없음).
+         *   필드 기본값 `ImageStyle.DEFAULT` 보유로 v2.5 이하 파일 (style 키 부재) 도
+         *   정상 로드되며 (backward), v2.5 reader 는 `ignoreUnknownKeys=true` 로
+         *   미지 키 style 을 안전하게 흡수 (forward). 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6
+         *   은 같은 Major 이므로 Loose 호환 (forward / backward).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(1, 1)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 6)
 
         /**
          * "Major.Minor" 형식 정규식.

@@ -9,14 +9,24 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.common.logging.Logger
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FontFamily
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -27,15 +37,20 @@ import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
 
 /**
- * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증 (DOCUNOTE-99 Stage 5, Planning §7.3).
+ * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
  *
  * # 본 테스트의 위치
  *
- * Robolectric 환경에서 [PdfExporterImplTest] (PE-1~6) 가 검증한 호출 안전성 (Result wrapping)을
- * 실 Android 런타임에서 보강한다. 사용자 결정 §2.3 (시각 회귀 자동화 후속 이슈) 정책에 따라
- * 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속 이슈로 분리한다.
+ * Robolectric JVM 스위트(`PdfExporterWiringSourceGateTest` — 결선 소스 게이트,
+ * `PdfRenderingStackFactoryTest` / `PdfRenderingStackFactoryRelayoutGuardTest` — 팩토리
+ * 조립·재-layout 채택 가드, 모두 `app/src/test` 별도 소스셋 — 본 KDoc 에서는 링크로
+ * 해석되지 않는다)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
+ * 실 Paint 측정을 구동하지 않는다. 본 클래스가 실 Android 런타임에서 실 텍스트 측정과 PDF
+ * 래스터화를 함께 구동하는 유일한 스위트다. 사용자 결정 §2.3 (시각 회귀 자동화 후속 이슈)
+ * 정책에 따라 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속
+ * 이슈로 분리한다.
  *
- * # 시나리오 (PEI-1 ~ PEI-6)
+ * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1)
  *
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
@@ -43,21 +58,24 @@ import kotlin.system.measureTimeMillis
  * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (검은 픽셀 > 1%) |
  * | PEI-3 | MONOSPACE 한글 fallback | NotoSansKR fallback chain 작동 (R7) |
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
- * | PEI-5 | A4 페이지 크기 | Stage 1 보정 결과 ([PdfFormat.emuToPoint] 595 × 841) |
+ * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
+ * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
  *
  * # PDF 검증 도구
  *
  * Android Framework `PdfRenderer` (API 21+) — 의존성 0, 페이지 수 + Bitmap 렌더 가능
  * (Planning §8 사용자 결정).
  *
- * # DevContainer 제약 (DOCUNOTE-142 패턴)
+ * # DevContainer 제약
  *
- * Gradle `connectedAndroidTest` 가 ADB 연결 실패 가능 → **컴파일 무결성만 보장**, 실 디바이스 실행은
- * 사용자 환경 (DOCUNOTE-141 후속) 에서 수행됩니다. CLAUDE.md 의 ADB 직접 실행 패턴 참조.
+ * Gradle `connectedAndroidTest` 가 ADB 연결 실패 가능 -> **컴파일 무결성만 보장**, 실 디바이스 실행은
+ * 사용자 환경에서 수행됩니다. CLAUDE.md 의 ADB 직접 실행 패턴 참조.
  *
- * @see PdfExporterImplTest Robolectric 단위 테스트 (대응 시나리오)
- * @see com.starpiece.docunote.presentation.layout.FontResolverInstrumentedTest DOCUNOTE-142 Stage 4 패턴
+ * 결선 소스 게이트(Robolectric)는 `PdfExporterWiringSourceGateTest`(app/src/test, 별도
+ * 소스셋) 참조.
+ *
+ * @see com.starpiece.docunote.presentation.layout.FontResolverInstrumentedTest FontResolver 패턴
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -69,25 +87,17 @@ class PdfExporterInstrumentedTest {
     private lateinit var exporter: PdfExporterImpl
     private lateinit var tempDir: File
 
-    /** 도메인 Logger no-op (테스트 격리용) */
-    private val noopLogger = object : Logger {
-        override fun verbose(tag: String, message: String) {}
-        override fun debug(tag: String, message: String) {}
-        override fun info(tag: String, message: String) {}
-        override fun warning(tag: String, message: String) {}
-        override fun error(tag: String, message: String, throwable: Throwable?) {}
-    }
-
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
-            context = context,
-            logger = noopLogger,
+            logger = NoOpLogger,
             fontResolver = fontResolver,
+            // byteSourceResolver: Instrumented 테스트에서는 이미지 미사용 — EMPTY resolver 주입.
+            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
-        // DOCUNOTE-147 UDQ-2 Option A: Context ctor 인자 제거
+        // Context ctor 인자 제거 (factory 에 위임)
         exporter = PdfExporterImpl(
             pdfRenderingStackFactory = factory,
         )
@@ -117,7 +127,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(listOf("Hello PDF Export Test"))
         val outputFile = File(tempDir, "pei1-basic.pdf")
 
-        // DOCUNOTE-147 D7: FileOutputStream 으로 export — close 책임은 호출자
+        // FileOutputStream 으로 export — close 책임은 호출자
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -156,7 +166,7 @@ class PdfExporterInstrumentedTest {
         )
         val outputFile = File(tempDir, "pei2-korean.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -190,17 +200,14 @@ class PdfExporterInstrumentedTest {
      */
     @Test
     fun pei3_monospaceKorean_fallbackChainWorks() = runBlocking {
-        val format = SimpleTextFormat(fontFamily = FontFamily.MONOSPACE).toTextFormat()
-        val document = Document().apply {
-            val section = Section()
-            val paragraph = Paragraph()
-            paragraph.addElement(Run(text = "MONOSPACE 한글 가나다 ABC", format = format))
-            section.addParagraph(paragraph)
-            addSection(section)
-        }
+        // 단일 helper + runFormat 파라미터로 MONOSPACE format 주입.
+        val document = buildDocumentWithParagraphs(
+            texts = listOf("MONOSPACE 한글 가나다 ABC"),
+            runFormat = SimpleTextFormat(fontFamily = FontFamily.MONOSPACE).toTextFormat(),
+        )
         val outputFile = File(tempDir, "pei3-monospace-korean.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -239,7 +246,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei4-perf.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val durationMs = measureTimeMillis {
             val result = runBlocking {
                 FileOutputStream(outputFile).use { stream ->
@@ -259,7 +266,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-5: A4 페이지 크기 검증 — Stage 1 (D12 옵션 B) 보정 결과.
+     * PEI-5: A4 페이지 크기 검증.
      *
      * # 검증
      *
@@ -272,7 +279,7 @@ class PdfExporterInstrumentedTest {
         val document = Document.createEmpty() // 기본 PageSettings = A4
         val outputFile = File(tempDir, "pei5-a4.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -306,7 +313,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(listOf("Text-only regression check"))
         val outputFile = File(tempDir, "pei6-text-only.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -325,13 +332,13 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-PAGE-1 (DOCUNOTE-99 Stage 7, Planning §5.3 D3 옵션 A):
+     * PEI-PAGE-1:
      * 다중 페이지 문서 export → PdfRenderer 재오픈 → 페이지별 콘텐츠 차이 검증.
      *
      * # 핵심 회귀 검증
      *
-     * Stage 2~6 의 버그 — `renderDocumentOnly` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
-     * 동일하게 렌더된 사례 — 가 재발하면 본 테스트가 즉시 실패한다.
+     * `renderDocument` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
+     * 동일하게 렌더된 버그가 재발하면 본 테스트가 즉시 실패한다.
      *
      * # 검증 흐름
      *
@@ -352,7 +359,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-page-1-multi.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -365,40 +372,43 @@ class PdfExporterInstrumentedTest {
             val hash0 = renderPageHash(renderer, pageIndex = 0)
             val hash1 = renderPageHash(renderer, pageIndex = 1)
 
-            // Stage 7 회귀 검증 — 두 페이지의 콘텐츠가 달라야 함
-            // (Stage 2~6 버그 시 hash0 == hash1 이었음)
+            // 회귀 검증 — 두 페이지의 콘텐츠가 달라야 함
             assertThat(hash1).isNotEqualTo(hash0)
         }
     }
 
     /**
-     * PEI-COORD-1 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * PEI-COORD-1 (좌표 버그 fix):
      * 단일 paragraph 1 페이지 export → PdfRenderer 재오픈 → 첫 검은 픽셀 y 좌표가
-     * 페이지 상단 영역 (y < 100pt) 에 위치 검증.
+     * contentArea 상단 근방(페이지 chrome 배제)에 위치 검증.
      *
      * # 핵심 회귀 검증
      *
-     * Stage 1~7 의 좌표 버그 (PaintPool 72f vs RenderingPipeline.actualDPI 160f 불일치) 시
-     * 모든 콘텐츠 위치가 `160/72 = 2.222×` 어긋나, paragraph margin-top (예: 30pt) 가
-     * 약 67pt 로 잘못 표시되었거나 페이지 밖 (yPt > pageHeight) 으로 출력되었다.
+     * 좌표 버그 (PaintPool 72f vs RenderingPipeline.actualDPI 160f 불일치) 시
+     * 모든 콘텐츠 위치가 `160/72 = 2.222×` 어긋나, contentArea 상단(40mm margin ≈ 113pt)이
+     * 약 251pt 로 잘못 표시되었거나 페이지 밖 (yPt > pageHeight) 으로 출력되었다.
      *
      * # 검증 흐름
      *
      * 1. 단일 paragraph 문서 → export 성공 + pageCount == 1
      * 2. PdfRenderer 로 첫 페이지 비트맵 렌더 (DPI=72f → bitmap 크기 = pageWidth × pageHeight pt)
-     * 3. 비트맵 상단부터 검은 픽셀 스캔 → 첫 검은 픽셀 y 좌표 < 100pt 검증
-     * 4. SSoT 위반 (160f) 시 첫 검은 픽셀 y 가 100pt 초과 또는 페이지 밖
+     * 3. [findFirstNonWhitePixelY] (페이지 chrome 배제 스캔) → 첫 검은 픽셀 y 가
+     *    [contentAreaTopPt] 근방([LINE_TOP_ALLOWANCE_PT] 이내)에 위치함을 검증
+     * 4. SSoT 위반 (160f) 시 첫 검은 픽셀 y 가 그 허용 폭을 훌쩍 넘거나 페이지 밖
      */
     @Test
     fun peiCoord1_singleParagraph_firstBlackPixelInPageTopArea() = runBlocking {
         val document = buildDocumentWithParagraphs(listOf("Top paragraph for coord verification"))
         val outputFile = File(tempDir, "pei-coord-1-top.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
         assertThat(result.isSuccess).isTrue()
+
+        // 같은 문서를 독립적으로 cold 재-layout 한 스택 — contentArea 상단 pt 산출 기준.
+        val expectedTopPt = contentAreaTopPt(document)
 
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isEqualTo(1)
@@ -412,15 +422,17 @@ class PdfExporterInstrumentedTest {
 
                 // 검증: 첫 검은 픽셀이 발견됨 (페이지 안에 콘텐츠가 존재)
                 assertThat(firstBlackY).isAtLeast(0)
-                // 검증: 첫 검은 픽셀이 페이지 상단 영역 (y < 100pt) — paragraph margin-top + line ascent 합산이
-                // 정상 범위. SSoT 위반 시 약 2.222× 어긋나 100pt 초과 또는 페이지 밖으로 사라짐
-                assertThat(firstBlackY).isLessThan(100)
+                // 검증: 첫 검은 픽셀이 contentArea 상단 근방 — ink 는 contentArea 위로 올라갈 수
+                // 없으므로 하한(-2pt anti-alias 여유)을, SSoT 위반(160/72 스케일 어긋남) 시 크게
+                // 벗어나므로 상한을 함께 건다.
+                assertThat(firstBlackY.toFloat()).isAtLeast(expectedTopPt - 2f)
+                assertThat(firstBlackY.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
             }
         }
     }
 
     /**
-     * PEI-COORD-2 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * PEI-COORD-2 (좌표 버그 fix):
      * 다중 페이지 콘텐츠의 페이지별 절대 좌표 일관성 — 페이지 1, 2 의 첫 검은 픽셀 y 가
      * 비슷한 절대 좌표 (±10pt) 에 위치.
      *
@@ -442,11 +454,14 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-coord-2-multi.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
         assertThat(result.isSuccess).isTrue()
+
+        // contentArea 상단 pt — 두 페이지 모두 같은 `PageSettings` 여백을 쓰므로 공용 기준.
+        val expectedTopPt = contentAreaTopPt(document)
 
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(2)
@@ -460,14 +475,16 @@ class PdfExporterInstrumentedTest {
             // 검증: 페이지 0, 1 의 첫 검은 픽셀 y 가 비슷한 절대 위치 (±10pt)
             // SSoT 위반 시 비례 누적 어긋남 발생 — 페이지별 차이가 큼
             assertThat(kotlin.math.abs(firstBlackY1 - firstBlackY0)).isLessThan(10)
-            // 추가 검증: 둘 다 페이지 상단 영역 (< 100pt)
-            assertThat(firstBlackY0).isLessThan(100)
-            assertThat(firstBlackY1).isLessThan(100)
+            // 추가 검증: 둘 다 contentArea 상단 근방 (chrome 배제 스캔 기준)
+            assertThat(firstBlackY0.toFloat()).isAtLeast(expectedTopPt - 2f)
+            assertThat(firstBlackY0.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
+            assertThat(firstBlackY1.toFloat()).isAtLeast(expectedTopPt - 2f)
+            assertThat(firstBlackY1.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
         }
     }
 
     /**
-     * PEI-COORD-3 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * PEI-COORD-3 (좌표 버그 fix):
      * 다중 단락 출력 시 첫 단락이 페이지 상단부에 위치, 마지막 단락이 페이지 하단부에 위치.
      *
      * # 사용자 보고 회귀 검증
@@ -478,8 +495,9 @@ class PdfExporterInstrumentedTest {
      * # 검증 흐름
      *
      * 1. 5 단락 문서 (충분히 페이지 차지) → 1 페이지 export
-     * 2. 비트맵 상하단 영역 분할 → 상단 / 하단에 각각 콘텐츠 존재 검증
-     * 3. SSoT 위반 시 모든 콘텐츠가 페이지 상단부 (y/2.222 정도) 로 압축 → 하단 영역 0 픽셀
+     * 2. [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] (페이지 chrome 배제 스캔)로
+     *    첫 ink 는 contentArea 상단 근방, 마지막 ink 는 그보다 충분히 아래에 위치함을 검증
+     * 3. SSoT 위반 시 모든 콘텐츠가 페이지 상단부 (y/2.222 정도) 로 압축 → 두 값의 차이가 작아짐
      */
     @Test
     fun peiCoord3_multipleParagraphs_distributedAcrossPageHeight() = runBlocking {
@@ -487,11 +505,13 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-coord-3-distribution.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
         assertThat(result.isSuccess).isTrue()
+
+        val expectedTopPt = contentAreaTopPt(document)
 
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
@@ -506,17 +526,19 @@ class PdfExporterInstrumentedTest {
                 // 검증: 첫/마지막 검은 픽셀 모두 발견
                 assertThat(firstBlackY).isAtLeast(0)
                 assertThat(lastBlackY).isAtLeast(0)
-                // 검증: 첫 픽셀이 페이지 상단부 (< 100pt)
-                assertThat(firstBlackY).isLessThan(100)
+                // 검증: 첫 픽셀이 contentArea 상단 근방
+                assertThat(firstBlackY.toFloat()).isAtLeast(expectedTopPt - 2f)
+                assertThat(firstBlackY.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
                 // 검증: 마지막 픽셀이 첫 픽셀보다 충분히 아래 (> 50pt 차이)
-                // SSoT 위반 시 모든 콘텐츠가 압축되어 차이가 작아짐
+                // SSoT 위반 시 모든 콘텐츠가 압축되어 차이가 작아짐. chrome 배제 스캔이라
+                // 테두리에 의한 항진(과거 결함)이 아니라 실 콘텐츠 분포를 잰다.
                 assertThat(lastBlackY - firstBlackY).isAtLeast(50)
             }
         }
     }
 
     /**
-     * PEI-PAGE-2 (DOCUNOTE-99 Stage 7, Planning §5.3 / D5):
+     * PEI-PAGE-2:
      * 1 페이지 문서 export — fix 후 신속 검증.
      *
      * # 검증
@@ -526,16 +548,17 @@ class PdfExporterInstrumentedTest {
      *
      * # 의의 (D5)
      *
-     * 1 페이지 문서는 `renderPage` 의 translate(0, -0) + clipRect 가 적용되어도 첫 페이지
-     * 콘텐츠 (절대 좌표 0..pageHeightPx) 가 캔버스 0..pageHeightPx 영역과 정확히 일치하므로
-     * 회귀 발생 가능성 0. 본 테스트는 "fix 가 1 페이지 문서를 깨뜨리지 않았음" 의 회귀 0 검증.
+     * PDF 경로는 `renderDocument` 가 페이지마다 새 Canvas 를 page-local origin 그대로 사용하므로
+     * (별도 translate 없음), 1 페이지 문서 콘텐츠 (0..pageHeightPx) 가 캔버스 영역과 정확히
+     * 일치한다 — 텍스트 블록 contentArea clip(순차 2블록 중 첫 블록)이 적용되어도 회귀 발생
+     * 가능성 0. 본 테스트는 "fix 가 1 페이지 문서를 깨뜨리지 않았음" 의 회귀 0 검증.
      */
     @Test
     fun peiPage2_singlePageDocument_rendersCorrectlyAfterFix() = runBlocking {
         val document = buildDocumentWithParagraphs(listOf("Single page content."))
         val outputFile = File(tempDir, "pei-page-2-single.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -556,25 +579,154 @@ class PdfExporterInstrumentedTest {
         }
     }
 
+    /**
+     * PEI-S1: 걸침 문단의 cold 경로 정합 — 각 페이지의 마지막 ink Y 가 contentArea 하단을
+     * 넘지 않고, `pageCount` 가 같은 문서를 cold 재-layout 한 chain 페이지 수와 일치한다.
+     *
+     * # 핵심 회귀 검증
+     *
+     * 한 문단이 부모 페이지와 자식 페이지 사이 경계에 걸치는데 부모 측 fit 판정이 실 소비
+     * 격자가 아닌 다른 격자의 line 경계를 그대로 신뢰하면, 부모 페이지가 예산을 초과하는
+     * line 을 하나 더 그려 그 line 의 baseline 이 contentArea 하단을 넘어 부분 노출된다 —
+     * 동시에 그 line 은 자식 페이지에서도 다시 그려져 이중 렌더가 된다.
+     * [peiPage1_multiPageContentDiffersAcrossPages] 의 `hash1 != hash0` 은 임의 두 crop 이
+     * 이중 렌더 유무와 무관하게 항상 다르므로 판별력이 0 이다 — 대신 승계한
+     * [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] 축으로 실 좌표를 정량 대조한다.
+     *
+     * # 검증 흐름
+     *
+     * 1. 한 문단이 페이지 경계를 가로지르도록 충분히 긴 다단락 문서를 export
+     * 2. 걸침 sanity — 적어도 하나의 [EphemeralPage] 가 문단 중간(`visibleLines.first > 0`)
+     *    에서 시작함을 [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
+     *    로 직접 확인한다 (필러 문단이 우연히 페이지 경계와 정렬돼 걸침 자체가 발생하지 않으면
+     *    이하 단언이 전부 공허해지므로, 그 상태를 통과가 아니라 실패로 표면화한다)
+     * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [PdfRenderingStackFactory.create] 한
+     *    `stack.document.pages.size` (AC1 의 "쪽수 = cold chain 수")
+     * 4. 각 페이지: 마지막 ink Y ≤ contentArea 하단(pt) + 첫 ink Y 는 contentArea 상단 근방
+     */
+    @Test
+    fun peiS1_straddlingParagraph_inkStaysWithinContentAreaAcrossPages() = runBlocking {
+        // 걸침 유도 — 긴 문단(다수 줄로 분할) 1 개 + 필러 문단(각 2 line 이상 확정 — 문장을
+        // 두 번 이어붙여 contentArea 폭(≈368.5pt) 1 line 수렴 가능성을 배제) 으로 페이지
+        // 경계를 가로지르는 형상을 만든다.
+        val straddlingParagraph = (1..40).joinToString(" ") { "word$it" }
+        val fillerSentence = "Filler paragraph %d to push content across the page boundary."
+        val texts = listOf(straddlingParagraph) +
+            (1..40).map { i -> (fillerSentence.format(i) + " ") + fillerSentence.format(i) }
+        val document = buildDocumentWithParagraphs(texts)
+        val outputFile = File(tempDir, "pei-s1-straddle.pdf")
+
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
+        assertThat(result.isSuccess).isTrue()
+
+        // 같은 문서를 독립적으로 cold 재-layout 한 스택 — pageCount·contentArea 대조 기준.
+        // layoutDocument 는 결정론이므로 export() 내부 산출과 페이지 수가 일치해야 한다.
+        val stack = factory.create(document)
+        val pageSettings = stack.document.pages.first().pageSettings
+        val contentArea = stack.layoutEngine.computeContentArea(pageSettings)
+        val contentAreaTopPt = CoordinateSystem.emuToPoint(contentArea.top)
+        val contentAreaBottomPt = CoordinateSystem.emuToPoint(contentArea.bottom)
+
+        // sanity — 걸침 유도가 실제로 문단 중간에서 페이지를 끊었는지. 어떤 EphemeralPage 도
+        // 문단 중간(visibleLines.first > 0)에서 시작하지 않으면 이하 ①③ 단언은 걸침 유무와
+        // 무관하게 항상 통과하는 공허 판정이 된다 — 그 상태를 여기서 실패로 표면화한다.
+        val straddleDetected = stack.document.pages
+            .filterIsInstance<EphemeralPage>()
+            .mapNotNull { child -> stack.layoutEngine.computePageTextSlice(stack.document, child.id) }
+            .any { slice ->
+                // IntRange.EMPTY(경계 스냅이 이 문단을 완전히 절단한 경우) 의 first 는 1 이라
+                // isEmpty() 를 먼저 배제하지 않으면 "> 0" 만으로는 EMPTY 를 오탐한다.
+                val firstEntry = slice.entries.firstOrNull()
+                firstEntry != null && !firstEntry.visibleLines.isEmpty() && firstEntry.visibleLines.first > 0
+            }
+        assertWithMessage(
+            "걸침 유도 fixture 가 실제로 어떤 EphemeralPage 도 문단 중간에서 시작하지 않는다 —" +
+                " 필러 문단이 우연히 매 페이지 경계와 정렬돼 걸침 regime 자체가 발생하지 않았다" +
+                " (AC1 걸침 축 미집행) — fixture 문단 길이를 조정해야 한다"
+        ).that(straddleDetected).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            // sanity — 걸침 유도가 실제로 다페이지를 만들었는지 (미달 시 본 가드가 공허해진다).
+            assertThat(renderer.pageCount).isAtLeast(2)
+            // PEI-S1 ② — 쪽수 = cold chain 수 (AC1).
+            assertThat(renderer.pageCount).isEqualTo(stack.document.pages.size)
+
+            for (pageIndex in 0 until renderer.pageCount) {
+                renderer.openPage(pageIndex).use { page ->
+                    val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val firstBlackY = findFirstNonWhitePixelY(bitmap)
+                    val lastBlackY = findLastNonWhitePixelY(bitmap)
+                    bitmap.recycle()
+
+                    assertThat(firstBlackY).isAtLeast(0)
+                    assertThat(lastBlackY).isAtLeast(0)
+                    // PEI-S1 ③ — 첫 ink 는 contentArea 상단 근방 (chrome 배제 스캔 기준).
+                    assertThat(firstBlackY.toFloat()).isAtLeast(contentAreaTopPt - 2f)
+                    assertThat(firstBlackY.toFloat()).isLessThan(contentAreaTopPt + LINE_TOP_ALLOWANCE_PT)
+                    // PEI-S1 ① — 마지막 ink Y 가 contentArea 하단을 넘지 않는다 (실기기 결함
+                    // 신호 — baseline 731.408pt > contentArea 하단 728.504pt — 의 직접 봉인).
+                    // Float 정밀 경계(≈728.504pt) 사용 — PdfFormat.emuToPoint 의 Int 버림(728)이
+                    // 아니라 CoordinateSystem.emuToPoint(Long) 로 소수점을 보존해 오탐을 없앤다.
+                    assertThat(lastBlackY.toDouble()).isAtMost(contentAreaBottomPt.toDouble())
+                }
+            }
+        }
+    }
+
     // ========== Helper Functions ==========
 
     /**
-     * 텍스트 단락들을 가진 [Document] 빌드.
+     * 텍스트 단락들을 가진 [Document] 빌드 (Page-First Domain Model immutable).
      *
-     * 각 String → 1 Paragraph + 1 Run (기본 [SimpleTextFormat]).
-     * 모두 첫 [Section] 에 추가.
+     * 각 String → 1 [Paragraph] + 1 [Run] ([runFormat] 적용).
+     * 모두 단일 [PermanentPage] 의 [TextFlow.paragraphs] 시퀀스에 배치합니다.
+     *
+     * # 본 helper 의 위치
+     *
+     * 11 @Test 가 공유하는 단일 Document fixture 진입점입니다. v1 의 `Document().apply { ... }`
+     * mutator chain (`Document` / `Section` / `Paragraph` no-arg + `addElement` / `addParagraph` /
+     * `addSection`) 영역을 v2 immutable ctor (`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
+     * 로 정정합니다. 호출 site (11 testcase) 의 호출 형태는 변경 0 — 본 helper 내부 정정만으로
+     * cluster D-cluster-6=A (호출 site 변경 최소) 정합.
+     *
+     * # PageSettings 기본값
+     *
+     * [Document.createEmpty] 의 첫 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.PageSettings]
+     * (A4 + 40mm margin + Portrait) 를 재사용하여 PEI-5 (ISO 216) 시각 동등성 보존.
+     *
+     * @param texts 단락별 텍스트 — 각 entry 가 1 Paragraph + 1 Run 으로 expand
+     * @param runFormat 모든 [Run] 에 적용되는 [TextFormat] (기본값 = 기본 [SimpleTextFormat], 12pt)
+     * @return Page-First Domain Model [Document] (1 PermanentPage + N Paragraph)
      */
-    private fun buildDocumentWithParagraphs(texts: List<String>): Document {
-        val format = SimpleTextFormat().toTextFormat()
-        val document = Document()
-        val section = Section()
-        texts.forEach { text ->
-            val paragraph = Paragraph()
-            paragraph.addElement(Run(text = text, format = format))
-            section.addParagraph(paragraph)
+    private fun buildDocumentWithParagraphs(
+        texts: List<String>,
+        runFormat: TextFormat = SimpleTextFormat().toTextFormat(),
+    ): Document {
+        val paragraphs = texts.map { text ->
+            Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(Run(id = RunId.generate(), text = text, format = runFormat)),
+            )
         }
-        document.addSection(section)
-        return document
+        // [Document.createEmpty] 의 PageSettings (A4 + 40mm + Portrait) 재사용 — PEI-5 시각 동등성 보존.
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val customPage = PermanentPage(
+            id = basePage.id,
+            pageSettings = basePage.pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs),
+            ephemeralPageIds = emptyList(),
+        )
+        return Document(
+            id = base.id,
+            pages = listOf(customPage),
+            metadata = null,
+        )
     }
 
     /**
@@ -615,8 +767,8 @@ class PdfExporterInstrumentedTest {
      *
      * # 의도 (Planning §5.3 D3 옵션 A)
      *
-     * Stage 2~6 의 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
-     * Stage 7 fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.
+     * 기존 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
+     * fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.
      *
      * # 알고리즘 (단순 hash, 정확한 시각 비교는 후속 시각 회귀 자동화 이슈)
      *
@@ -641,15 +793,26 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-COORD-1, 3 헬퍼: 비트맵 상단부터 스캔하여 첫 비-흰색 픽셀의 y 좌표 반환.
+     * PEI-COORD-1, 3 / PEI-S1 헬퍼: 비트맵 상단부터 스캔하여 첫 비-흰색 픽셀의 y 좌표 반환.
+     *
+     * # 페이지 chrome 배제
+     *
+     * [BackgroundRendererImpl] 이 매체 무분기로 `(0,0)`~`(pageWidth,pageHeight)` 외곽선을
+     * 긋는다(`BORDER_COLOR_HEX` #DDDDDD, 비-흰색). PDF_DPI=72f 정합으로 bitmap 1px == 1pt 라
+     * 그 테두리가 x=0 열·y=0 행 근방에 그대로 검은 픽셀로 잡힌다 — inset 없이 스캔하면
+     * 콘텐츠 유무와 무관하게 상단 테두리만으로 firstBlackY 가 항상 0 근방으로 공허해진다.
+     * [INK_SCAN_INSET_PX] 만큼 x·y 양방향 inset 해 테두리 stroke 폭(anti-alias 없는 1px
+     * stroke 는 중심선 기준으로 그려져 절반이 페이지 안쪽을 침범)을 스캔 창 밖으로 배제한다.
      *
      * @return 첫 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      *
-     * Stage 8 fix 후 PDF DPI=72f 정합 → bitmap 좌표가 곧 pt 좌표 (1:1).
+     * PDF DPI=72f 정합 -> bitmap 좌표가 곧 pt 좌표 (1:1).
      */
     private fun findFirstNonWhitePixelY(bitmap: Bitmap): Int {
-        for (y in 0 until bitmap.height) {
-            for (x in 0 until bitmap.width step 2) {
+        val insetX = INK_SCAN_INSET_PX
+        val insetY = INK_SCAN_INSET_PX
+        for (y in insetY until (bitmap.height - insetY)) {
+            for (x in insetX until (bitmap.width - insetX) step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
                     return y
@@ -660,13 +823,19 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-COORD-3 헬퍼: 비트맵 하단부터 스캔하여 마지막 비-흰색 픽셀의 y 좌표 반환.
+     * PEI-COORD-3 / PEI-S1 헬퍼: 비트맵 하단부터 스캔하여 마지막 비-흰색 픽셀의 y 좌표 반환.
+     *
+     * [findFirstNonWhitePixelY] 와 동일하게 [INK_SCAN_INSET_PX] 로 페이지 chrome(하단 테두리)
+     * 을 스캔 창 밖으로 배제한다 — inset 없이는 lastBlackY 가 콘텐츠 유무와 무관하게 항상
+     * 페이지 하단 테두리 근방(≈ pageHeight-1)으로 공허해진다.
      *
      * @return 마지막 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      */
     private fun findLastNonWhitePixelY(bitmap: Bitmap): Int {
-        for (y in bitmap.height - 1 downTo 0) {
-            for (x in 0 until bitmap.width step 2) {
+        val insetX = INK_SCAN_INSET_PX
+        val insetY = INK_SCAN_INSET_PX
+        for (y in (bitmap.height - 1 - insetY) downTo insetY) {
+            for (x in insetX until (bitmap.width - insetX) step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
                     return y
@@ -687,5 +856,41 @@ class PdfExporterInstrumentedTest {
             bitmap.recycle()
             firstBlackY
         }
+    }
+
+    /**
+     * 문서를 [factory] 로 독립적으로 cold 재-layout 한 스택에서 contentArea 상단 pt 값을
+     * 산출한다 (PEI-S1 이 이미 쓰던 "독립 스택 → contentArea" 패턴을 PEI-COORD-* 로 공유).
+     *
+     * "페이지 상단 영역" 판정의 근거를 하드코딩 매직넘버가 아니라 실제
+     * `PageSettings` 여백에서 유도한다 — margin 이 바뀌어도 리터럴을 손으로 다시 맞출
+     * 필요가 없다.
+     */
+    private fun contentAreaTopPt(document: Document): Float {
+        val stack = factory.create(document)
+        val contentArea = stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings)
+        return CoordinateSystem.emuToPoint(contentArea.top)
+    }
+
+    companion object {
+        /**
+         * ink 스캔 시 x·y 양방향으로 배제하는 페이지 가장자리 폭 (px == pt, PDF_DPI=72f).
+         *
+         * [BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX] (1f, 중심선 기준 stroke) 를 올림한
+         * 값에 1px 여유를 더한다 — anti-alias 없는 stroke 의 경계 픽셀까지 스캔 창 밖으로
+         * 확실히 밀어낸다.
+         */
+        private val INK_SCAN_INSET_PX: Int =
+            kotlin.math.ceil(BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX).toInt() + 1
+
+        /**
+         * contentArea 상단부터 첫 ink 가 나타날 것으로 기대하는 허용 폭 (pt) — 기본 12pt 안팎
+         * 폰트 한 줄의 ascent + leading 을 넉넉히 덮는 값이다.
+         *
+         * 좌표 SSoT 위반(과거 실기기 결함 — [com.starpiece.docunote.presentation.layout.PaintPool]
+         * 72f vs RenderingPipeline DPI 160f 불일치, `160/72 ≈ 2.222×`)이 재발하면 첫 ink 가
+         * 이 허용 폭을 훌쩍 넘는 위치로 밀려나 즉시 걸린다.
+         */
+        private const val LINE_TOP_ALLOWANCE_PT: Float = 40f
     }
 }

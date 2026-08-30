@@ -17,14 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * Library 빈 상태 UI (DOCUNOTE-136 Stage 1, DOCUNOTE-140 흡수, Planning §3.5 / P5 / P10).
+ * Library 빈 상태 UI.
  *
  * # 책임
  *
  * - 라이브러리에 [com.starpiece.docunote.domain.library.model.LibraryItem] 이 0개일 때 표시
  * - 사용자에게 빈 상태임을 시각적으로 명확히 전달 + 다음 행동 유도
  *
- * # 레이아웃 (Planning §3.5)
+ * # 레이아웃
  *
  * ```
  * Column(center) {
@@ -39,12 +39,12 @@ import androidx.compose.ui.unit.dp
  * # 디자인 결정
  *
  * - 별도 액션 버튼 미배치: FAB 가 우측 하단에 상시 노출되므로 중복 회피 (KISS, DRY).
- * - 한국어 통일 (Planning P10): "문서가 없습니다" / "새 문서를 만들어 시작하세요".
- * - 아이콘은 Material Icons Extended `Outlined.Description` (Planning P5).
+ * - 한국어 통일: "문서가 없습니다" / "새 문서를 만들어 시작하세요".
+ * - 아이콘은 Material Icons Extended `Outlined.Description`.
  *
  * # 호출자
  *
- * [LibraryScreen] (Stage 3 도입) 의 빈 라이브러리 분기에서만 호출.
+ * [LibraryScreen] 의 빈 라이브러리 분기에서만 호출.
  *
  * @param modifier Compose Modifier — 호출자가 Scaffold padding 적용
  */

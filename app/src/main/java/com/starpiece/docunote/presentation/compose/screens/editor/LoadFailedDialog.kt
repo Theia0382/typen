@@ -6,7 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 
 /**
- * 문서 로드 실패 다이얼로그 (DOCUNOTE-138, Planning P6).
+ * 문서 로드 실패 다이얼로그.
  *
  * # 표시 시점
  *
@@ -18,7 +18,7 @@ import androidx.compose.runtime.Composable
  *
  * 사용자가 확인 클릭 시 [onDismiss] 호출 → EditorScreenHost 가 popBackStack 으로 Library 복귀.
  *
- * # 디자인 결정 (Planning P6)
+ * # 디자인 결정
  *
  * 사용자 데이터 안전 우선 — 무음 fallback (createEmpty) 대신 명시적 다이얼로그로 사용자에게
  * 상황을 알리고 Library 로 복귀시킨다. AlertDialog 단일, 액션 1개 (확인).

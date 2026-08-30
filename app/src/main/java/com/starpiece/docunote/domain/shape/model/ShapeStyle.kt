@@ -57,25 +57,7 @@ enum class LineDash {
     DOT,
     /** 파선-점선 혼합 */
     @SerialName("DASH_DOT")
-    DASH_DOT;
-
-    /**
-     * Android DashPathEffect 간격으로 변환
-     *
-     * @param strokeWidth 선 두께 (pixel)
-     * @return FloatArray(on, off) 패턴, SOLID이면 null
-     */
-    fun toDashIntervals(strokeWidth: Float): FloatArray? {
-        return when (this) {
-            SOLID -> null
-            DASH -> floatArrayOf(strokeWidth * 4, strokeWidth * 2)
-            DOT -> floatArrayOf(strokeWidth, strokeWidth * 2)
-            DASH_DOT -> floatArrayOf(
-                strokeWidth * 4, strokeWidth * 2,
-                strokeWidth, strokeWidth * 2
-            )
-        }
-    }
+    DASH_DOT
 }
 
 /**

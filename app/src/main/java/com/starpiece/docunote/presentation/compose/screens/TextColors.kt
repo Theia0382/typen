@@ -6,8 +6,6 @@ import androidx.compose.ui.graphics.toArgb
 /**
  * 텍스트 색상 팔레트 (Material Design 3 기반)
  *
- * DOCUNOTE-36 Stage 2: UI Layer 구현
- *
  * 12개 색상을 3x4 그리드로 구성:
  * - Row 1: Grayscale (Black, DarkGray, Gray, LightGray)
  * - Row 2: Warm colors (Red, Orange, Yellow, Brown)
@@ -23,13 +21,13 @@ import androidx.compose.ui.graphics.toArgb
  * // 개별 색상 사용
  * val redColor = TextColors.Red.toArgb()
  *
- * // 그리드 순회
- * TextColors.palette.forEach { row ->
- *     row.forEach { color ->
- *         // ColorButton에 전달
- *     }
- * }
+ * // 팔레트 전체를 ARGB 평면 리스트로 (ColorPaletteSelector 주입 형태)
+ * val palette: List<Int> = TextColors.palette.flatten().map { it.toArgb() }
  * ```
+ *
+ * 3행 구조는 색 선정의 조직 원리이지 렌더 형태가 아니다 — HOME 표면은 이 평면 리스트에서
+ * 각 행 대표색(인덱스 0/4/8 = 검정·빨강·파랑)만 인라인 노출하고 12색 전체는 팝업 그리드가
+ * 보여준다.
  */
 object TextColors {
     // Row 1: Grayscale

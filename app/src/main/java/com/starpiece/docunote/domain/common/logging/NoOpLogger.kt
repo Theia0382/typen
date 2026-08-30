@@ -5,8 +5,6 @@ package com.starpiece.docunote.domain.common.logging
  *
  * Ignores all log messages without side effects.
  * Used in unit tests to isolate domain logic from logging infrastructure.
- *
- * @author Singleton pattern for test environment
  */
 object NoOpLogger : Logger {
     /**

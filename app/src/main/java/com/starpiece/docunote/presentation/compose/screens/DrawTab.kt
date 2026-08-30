@@ -1,18 +1,21 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +29,7 @@ import androidx.compose.runtime.Composable
 import android.util.Log
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -40,20 +44,15 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * DRAW 탭 컨텐츠 (손글씨 도구)
  *
- * Phase 2 Stage 2: UI Shell 마이그레이션
- * Phase 3 Stage 8: DrawTab UI 완성 (펜 타입, 색상, 두께, Stylus-only)
- * DOCUNOTE-87 Stage 7: 입력 모드 전환 스위치 추가
- * DOCUNOTE-51 Stage 3: 지우개 버튼 추가
- *
  * 책임:
- * - 입력 모드 전환 (텍스트 입력 / 손글씨 입력)
+ * - 손글씨 입력 모드 (Finger as Pen) Switch — fingerAsPenEnabled 토글
  * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER)
  * - 색상 선택 (일반 펜 5색 / 형광펜 6색, 지우개 제외)
  * - 두께 조절 (Slider, 1pt ~ 20pt, 지우개 제외 - 고정 굵기)
  * - Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## UI 섹션:
- * - Section 0: 입력 모드 전환 스위치
+ * - Section 0: 손글씨 입력 모드 (fingerAsPenEnabled) Switch
  * - Section 1: 펜 타입 선택 (4개 버튼)
  * - Section 2: 색상 선택 (지우개 선택 시 숨김)
  * - Section 3: 두께 조절 (지우개 선택 시 숨김)
@@ -63,10 +62,35 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
  * - currentPenConfig 직접 수신 (불필요한 상태 전파 방지)
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
+ * ## Section 0 Switch 시맨틱
+ *
+ * Section 0 Switch 는 [fingerAsPenEnabled] state 에 결선되어 Touch 입력의 손글씨 처리 여부를
+ * 제어한다. 입력 종류별 처리는 다음과 같다:
+ *
+ * | 입력 | 처리 |
+ * |------|------|
+ * | Stylus / Eraser | InputMode / fingerAsPenEnabled 무관 — InkInputLayer 항상 처리 |
+ * | Touch + Switch ON | fingerAsPenEnabled = true → InkInputLayer 처리 (Finger as Pen) |
+ * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → TapToMoveCursorLayer 위임 |
+ *
+ * [InputMode] 자체는 이 Switch 의 영향을 받지 않는다. [InsertTab] / 기타 영역의
+ * [currentInputMode] 활용 path 도 영향이 없다 — `onInputModeChanged` callback 은 Section 0
+ * Switch 가 호출하지 않으나, ToolbarPanel cascading 정합 및 향후 InputMode toggle UI 재신설
+ * 가능성을 위해 시그니처를 보존한다.
+ *
+ * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing) — Section 0
+ *   Switch UI 에는 미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등 타 영역에서의
+ *   활용을 위해 시그니처 보존.
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
- * @param onInputModeChanged 입력 모드 변경 콜백
+ * @param fingerAsPenEnabled Section 0 Switch 의 toggle state 표시용 —
+ *   `true` 시 Switch checked. [com.starpiece.docunote.presentation.compose.editor.EditorScreen]
+ *   의 rememberSaveable state 가 SSoT.
+ * @param onInputModeChanged 입력 모드 변경 콜백 — Section 0 Switch 는 호출하지 않음 (Switch 는
+ *   [onFingerAsPenEnabledChanged] 와 결선). ToolbarPanel cascading 정합을 위해 시그니처 보존.
  * @param onPenConfigChanged 펜 설정 변경 콜백
+ * @param onFingerAsPenEnabledChanged Section 0 Switch 의 toggle 시 호출. 호출자
+ *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 rememberSaveable
+ *   state 갱신을 책임진다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,15 +98,28 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 fun DrawTab(
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
+    fingerAsPenEnabled: Boolean,
     onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
+    onFingerAsPenEnabledChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // onInputModeChanged 시그니처 보존: Section 0 Switch 는 이 콜백을 호출하지 않으나
+    // ToolbarPanel cascading 정합을 위해 보존 — UnusedParameter warning 회피.
+    @Suppress("UNUSED_EXPRESSION")
+    onInputModeChanged
+    // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
+    // fingerAsPenEnabled 와 결선되어 이 인자는 이 Composable 안에서 직접 사용되지 않는다.
+    // ToolbarPanel cascading 정합 + InsertTab / 기타 영역의 활용 path 정합을 위해 보존.
+    @Suppress("UNUSED_EXPRESSION")
+    currentInputMode
     Column(
-        modifier = modifier.padding(16.dp),
+        modifier = modifier
+            .padding(ToolbarDimens.PanelContentPadding)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== Section 0: 입력 모드 전환 (DOCUNOTE-87 Stage 7) =====
+        // ===== Section 0: 입력 모드 전환 =====
         Text(
             text = "입력 모드",
             style = MaterialTheme.typography.labelMedium,
@@ -93,14 +130,17 @@ fun DrawTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .toggleable(
-                    value = currentInputMode == InputMode.HandwritingInput,
+                    value = fingerAsPenEnabled,
                     role = Role.Switch,
                     onValueChange = { enabled ->
-                        val newMode = if (enabled) InputMode.HandwritingInput else InputMode.TextInput
                         if (BuildConfig.DEBUG) {
-                            Log.d("DrawTab", "InputMode toggled: enabled=$enabled, currentMode=${currentInputMode.displayName()}, newMode=${newMode.displayName()}")
+                            Log.d(
+                                "DrawTab",
+                                "fingerAsPenEnabled toggled: " +
+                                    "old=$fingerAsPenEnabled → new=$enabled"
+                            )
                         }
-                        onInputModeChanged(newMode)
+                        onFingerAsPenEnabledChanged(enabled)
                     }
                 )
                 .padding(vertical = 8.dp),
@@ -119,7 +159,7 @@ fun DrawTab(
                 )
             }
             Switch(
-                checked = currentInputMode == InputMode.HandwritingInput,
+                checked = fingerAsPenEnabled,
                 onCheckedChange = null  // Row의 toggleable이 제어
             )
         }
@@ -136,85 +176,54 @@ fun DrawTab(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // PEN 버튼
+            // PEN 버튼 — 라벨 없이 아이콘 전용. 선택 상태와 무관하게 항상 같은 도구 아이콘을
+            // 표시한다 — [PenTypeSegmentedIcon] 참고.
+            val penSelected = currentPenConfig.penType == PenType.PEN
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.PEN,
+                selected = penSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PEN) {
-                        Icon(
-                            imageVector = Icons.Default.Create,
-                            contentDescription = "일반 펜",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("펜")
-            }
+                icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜") },
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
+            )
 
             // PRESSURE_PEN 버튼
+            val pressurePenSelected = currentPenConfig.penType == PenType.PRESSURE_PEN
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.PRESSURE_PEN,
+                selected = pressurePenSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PRESSURE_PEN) {
-                        Icon(
-                            imageVector = Icons.Default.Brush,
-                            contentDescription = "압력 펜",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("압력 펜")
-            }
+                icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜") },
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
+            )
 
             // HIGHLIGHTER 버튼
+            val highlighterSelected = currentPenConfig.penType == PenType.HIGHLIGHTER
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.HIGHLIGHTER,
+                selected = highlighterSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.HIGHLIGHTER) {
-                        Icon(
-                            imageVector = Icons.Default.FormatColorFill,
-                            contentDescription = "형광펜",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("형광펜")
-            }
+                icon = { PenTypeSegmentedIcon(InkHighlighterIcon, "형광펜") },
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
+            )
 
             // ERASER 버튼
+            val eraserSelected = currentPenConfig.penType == PenType.ERASER
             SegmentedButton(
-                selected = currentPenConfig.penType == PenType.ERASER,
+                selected = eraserSelected,
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
-                icon = {
-                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.ERASER) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "지우개",
-                            modifier = Modifier
-                        )
-                    }
-                }
-            ) {
-                Text("지우개")
-            }
+                icon = { PenTypeSegmentedIcon(InkEraserIcon, "지우개") },
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
+            )
         }
 
         // ===== Section 2: 색상 선택 (지우개 제외) =====
@@ -225,26 +234,22 @@ fun DrawTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // 조건부 팔레트 선택
+            // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트 (D8=C, §2.3.2)
             val colorPalette = when (currentPenConfig.penType) {
                 PenType.HIGHLIGHTER -> HighlighterColors.ALL
                 else -> PenColors.ALL  // PEN, PRESSURE_PEN
             }
+            val customAlpha = if (currentPenConfig.penType == PenType.HIGHLIGHTER) 0x80 else 0xFF
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                colorPalette.forEach { color ->
-                    ColorButton(
-                        color = color,
-                        selected = currentPenConfig.color == color,
-                        onClick = {
-                            onPenConfigChanged(currentPenConfig.withColor(color))
-                        }
-                    )
-                }
-            }
+            ColorPaletteSelector(
+                palette = colorPalette,
+                currentColor = currentPenConfig.color,
+                onColorSelected = { color ->
+                    onPenConfigChanged(currentPenConfig.withColor(color))
+                },
+                surfaceTag = "penColor",
+                customAlpha = customAlpha,
+            )
         }
 
         // ===== Section 3: 두께 조절 (지우개 제외) =====
@@ -296,11 +301,98 @@ fun DrawTab(
             }
             Switch(
                 checked = false,
-                onCheckedChange = { /* TODO: Phase 4+ 구현 */ },
+                onCheckedChange = { /* 미구현 */ },
                 enabled = false  // 현재 기능 미구현
             )
         }
     }
+}
+
+/**
+ * 펜 타입 Segmented 버튼의 아이콘 슬롯 — 선택 상태와 무관하게 항상 같은 도구 아이콘을
+ * 그린다. 선택에 따른 시각 차이(색·굵기)는 `SegmentedButton` 의 `colors`/`selected` 가
+ * 이미 담당하므로 활성/비활성 콘텐츠가 애초에 동일하고, 그래서 그 둘을
+ * `Crossfade`/`AnimatedVisibility` 로 전환해 주는 헬퍼(`SegmentedButtonDefaults.Icon`)를
+ * 거치지 않고 아이콘을 직접 그린다 — 전환할 대상이 없는 전환 헬퍼를 두지 않는다는 선택이지,
+ * 아이콘 미렌더를 피하려는 우회가 아니다(미렌더의 실제 원인은 아래 `label` 슬롯 쪽이며,
+ * 이 헬퍼 경유 여부와 무관하다 — [PenTypeSegmentedLabelHeightKeepAlive] 참고).
+ *
+ * 귀결: 이 탭의 펜 타입 세그먼트는 선택돼도 헬퍼의 기본 활성 콘텐츠(`Icons.Filled.Check`)로
+ * 교체되지 않는다 — 선택 상태에서도 도구 정체가 유지된다(D4=A). Check 글리프를 렌더하는
+ * 지점은 `icon` 인자를 생략해 material3 기본값을 그대로 소비하는 `InsertTab.kt` 의
+ * `SegmentedButton` 들이다.
+ *
+ * 이 아이콘이 실제로 렌더되려면 형제 `label` 슬롯이 완전히 비어있으면 안 된다 —
+ * [PenTypeSegmentedLabelHeightKeepAlive] 의 근본 원인 설명 참고.
+ *
+ * # 고정폭 래핑 — Robolectric idle 수렴
+ *
+ * [SegmentedButtonDefaults.IconSize](18dp) 고정폭 [Box] 로 감싼다. 라벨을 비운(icon-only)
+ * 조합에서 아이콘 실측 폭이 라이브러리 기대 폭과 어긋나면 `SegmentedButtonContentMeasurePolicy`
+ * 가 measure 마다 `animateTo` 로 모는 아이콘·라벨 배치 x 오프셋 `Animatable<Int,
+ * AnimationVector1D>` 가 수렴하지 못해 Robolectric 유휴 판정이 `AppNotIdleException` 을
+ * 던진다(격리 실험 실측). 고정폭으로 맞추면 이 오프셋이 재계산되지 않아 즉시 수렴한다.
+ *
+ * # 치수 귀결
+ *
+ * 이 고정폭 래핑으로 도구 아이콘의 실 렌더 지름은 벡터 intrinsic 24dp 가 아니라 18dp 다.
+ * 라벨 삭제 후 아이콘이 유일한 시각 식별자인데, 이 축소가 실사용 식별에 충분함은 실기기
+ * 확인으로 확증됐다. 18dp 슬롯을 실제로 채우는지(높이 붕괴 회귀)와 세그먼트 중앙 정렬은
+ * `DrawTabScrollStructureTest` 의 비병합 트리 가드가 기계 감시한다.
+ */
+@Composable
+private fun PenTypeSegmentedIcon(icon: ImageVector, contentDescription: String) {
+    Box(
+        modifier = Modifier
+            .offset(x = SegmentedIconVisualCenteringOffset)
+            .size(SegmentedButtonDefaults.IconSize)
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
+    }
+}
+
+/**
+ * `PenTypeSegmentedIcon` 의 좌측 치우침 보정값 — material3 `SegmentedButtonContentMeasurePolicy`
+ * 가 아이콘 슬롯에 예약하는 전체 폭은 `max(IconSize, 실측 아이콘 폭) + IconSpacing(8dp,
+ * 라이브러리 private 상수) + 라벨 폭` 이고, 아이콘 placeable 은 항상 그 예약 폭의 좌측 끝(x=0)에
+ * 배치된다. 라벨 폭이 0(icon-only, [PenTypeSegmentedLabelHeightKeepAlive] 참고)이면 예약 폭은
+ * `IconSize + IconSpacing` 인데 아이콘은 그 좌측 `IconSize` 만 차지하므로, 이 예약 폭 전체가
+ * 세그먼트 안에서 중앙 정렬되는 순간 아이콘의 시각 중심이 `IconSpacing / 2`(4dp) 만큼 좌로
+ * 밀린다. 이 값(4dp = 8dp / 2)을 우측으로 되돌려 시각 중심을 세그먼트 중앙에 맞춘다.
+ *
+ * `Modifier.offset` 은 배치만 이동시키고 이 Box 가 부모(측정 정책)에 보고하는 측정 폭은
+ * 그대로 [SegmentedButtonDefaults.IconSize] 이므로, [PenTypeSegmentedIcon] 의 고정폭 수렴
+ * 불변식(Robolectric idle 수렴 근거)은 이 보정과 무관하게 유지된다.
+ */
+private val SegmentedIconVisualCenteringOffset = 4.dp
+
+/**
+ * 펜 타입 Segmented 버튼의 `label` 슬롯 — 텍스트 없이 [SegmentedButtonDefaults.IconSize]
+ * 높이만 예약하는 폭 0 [Spacer] 를 배치한다.
+ *
+ * # 아이콘이 완전히 빈 채로 렌더되는 결함의 근본 원인
+ *
+ * material3 `SegmentedButtonContent` 는 아이콘·라벨 두 슬롯을 자체
+ * `MultiContentMeasurePolicy`(`SegmentedButtonContentMeasurePolicy`)로 배치하는데, 이
+ * 정책이 계산하는 layout 높이는 **라벨 placeable 로만** 결정된다
+ * (`contentPlaceables.fastMaxBy { it.height }?.height ?: 0`) — 아이콘 placeable 은 높이
+ * 계산에 전혀 관여하지 않는다. 이 Layout 자체가 `Modifier.height(IntrinsicSize.Min)` 로
+ * 감싸여 있고, 이 measure policy 는 intrinsic 을 오버라이드하지 않아 기본 fallback(같은
+ * measure 함수를 다시 호출)으로 min intrinsic height 를 구한다 — 라벨이 빈 콘텐츠
+ * (`label = {}`)면 그 값은 항상 0 이다. 이 0 이 `Modifier.height(IntrinsicSize.Min)` 을
+ * 통해 실제 measure 패스의 들어오는 높이 제약 자체를 0 으로 고정시키고, 아이콘·라벨
+ * 두 슬롯이 같은 `constraints` 인자로 measure 되므로 이 0 높이 제약이 아이콘 쪽
+ * `Box(IconSize)` 에도 그대로 적용돼 높이 0 으로 강제 축소된다. 아이콘 슬롯 쪽을 어떻게
+ * 배선하든(`SegmentedButtonDefaults.Icon` 경유 여부와 무관) 라벨을 완전히 비운
+ * icon-only 구성 자체가 원인이다.
+ *
+ * 라벨에 폭 0·높이 [SegmentedButtonDefaults.IconSize] 의 [Spacer] 를 두면 라벨
+ * placeable 이 더 이상 비지 않아 layout 높이가 아이콘 높이만큼 확보되고, 아이콘의
+ * measure 제약도 정상 높이를 받는다. 폭이 0 이라 버튼 전체 폭에는 영향이 없다.
+ */
+@Composable
+private fun PenTypeSegmentedLabelHeightKeepAlive() {
+    Spacer(modifier = Modifier.height(SegmentedButtonDefaults.IconSize))
 }
 
 // ===== Previews =====
@@ -316,8 +408,10 @@ fun DrawTabPenPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.default(),  // PEN 타입
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -333,8 +427,10 @@ fun DrawTabPressurePenPreview() {
         DrawTab(
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
+            fingerAsPenEnabled = false,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -350,8 +446,10 @@ fun DrawTabHighlighterPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -367,8 +465,10 @@ fun DrawTabDarkPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -384,8 +484,10 @@ fun DrawTabBluePreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -403,8 +505,10 @@ fun DrawTabEraserPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.eraser(),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -420,8 +524,10 @@ fun DrawTabEraserDarkPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.eraser(),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }

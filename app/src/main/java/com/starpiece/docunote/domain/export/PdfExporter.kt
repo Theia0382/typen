@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import java.io.OutputStream
 
 /**
- * Document → PDF 파일 출력 인터페이스 (DOCUNOTE-99 → DOCUNOTE-147 D7).
+ * Document → PDF 파일 출력 인터페이스.
  *
  * # 책임
  *
@@ -12,7 +12,7 @@ import java.io.OutputStream
  * 작성합니다. 호출자 (Repository / Editor / Library UI) 는 본 인터페이스에만 의존하며,
  * 구체 구현 (Android `PdfDocument`, 격리된 RenderingPipeline 등) 은 알지 못합니다 (DIP).
  *
- * # Domain Layer 순수성 (DOCUNOTE-147 D7)
+ * # Domain Layer 순수성
  *
  * 본 인터페이스는 `android.*` 패키지 의존이 없습니다. SAF [android.net.Uri] 해석과
  * `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Repository) 의 책임으로
@@ -30,35 +30,37 @@ import java.io.OutputStream
  * 권장). 본 인터페이스 구현은 `pdfDocument.writeTo(output)` 만 호출하며 stream 을
  * 직접 close 하지 않습니다 — double-close 위험을 회피합니다.
  *
- * # 시각 동등성 (D4)
+ * # 시각 동등성
  *
  * `RenderingPipeline.renderPage` 를 격리된 `PdfRenderingStack` 에서 호출하여 화면
  * 렌더링과 동일한 결과를 보장합니다. PDF 좌표계 차이 (DPI=72f, EMU→point 변환) 만
  * 존재하며, 텍스트 / 손글씨 / 도형 / 이미지 모두 화면과 동일한 위치·서식으로 출력됩니다.
  *
- * # 폰트 임베딩 (D9 / R1 자연 해소)
+ * # 폰트 임베딩
  *
- * `FontResolver` (DOCUNOTE-142) 가 PaintPool 에 주입되어, 앱 내장 NotoSansKR /
+ * `FontResolver` 가 PaintPool 에 주입되어, 앱 내장 NotoSansKR /
  * NotoSerifKR / NotoSansMono 가 디바이스 무관 동일하게 PDF 에 임베딩됩니다.
  * `Canvas.drawText` → PDF text object 변환 시 글리프가 자동 임베딩됩니다.
  *
- * # 페이지 분리 (D3)
+ * # 페이지 분리
  *
- * `LayoutEngineImpl.getPages()` 가 Section [com.starpiece.docunote.domain.document.model.PageSettings]
- * + 줄 단위 자동 분할을 처리합니다. 본 인터페이스 구현은 페이지별 startPage/finishPage
- * 만 담당합니다.
+ * 구현체가 획득하는 격리 렌더링 스택이 `layoutEngine.layoutDocument(document)` 로 재-layout 을
+ * 수행해 그 스택의 문서(자동 생성된 [com.starpiece.docunote.domain.document.model.EphemeralPage]
+ * chain 포함)를 유일한 렌더 대상으로 반환합니다 — Section
+ * [com.starpiece.docunote.domain.document.model.PageSettings] + 줄 단위 자동 분할이 이렇게
+ * 처리됩니다. 본 인터페이스 구현은 페이지별 startPage/finishPage 만 담당합니다.
  *
- * # 정책 미지원 요소 (D13)
+ * # 정책 미지원 요소
  *
  * - **도형 / 이미지**: `RenderingPipeline` 자동 통합 → PDF 에 자연 출력
- * - **수식**: Phase 3+ 도입 예정 (현재 미지원, MathElement 미존재)
+ * - **수식**: 향후 도입 예정 (현재 미지원, MathElement 미존재)
  * - **선택 영역 / 커서**: `selection = null` → PDF 는 영속 콘텐츠만 출력
  *
  * # 스레드 / 예외 정책
  *
  * 구현체는 `Dispatchers.IO` 에서 실행되어야 하며 (suspend), 예외를 전파하지 않고
  * [Result.failure] 로 래핑해야 합니다. 호출자는 `result.isSuccess` 로 분기하여
- * Toast 등으로 사용자에게 안내합니다 (D6).
+ * Toast 등으로 사용자에게 안내합니다.
  *
  * # 사용 예
  *
@@ -81,15 +83,16 @@ import java.io.OutputStream
 interface PdfExporter {
 
     /**
-     * Document 를 PDF 로 출력합니다 (DOCUNOTE-147 D7 — OutputStream 추상화).
+     * Document 를 PDF 로 출력합니다 (OutputStream 추상화).
      *
      * # 동작
      *
-     * 1. 첫 Section 의 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
-     * 2. 격리된 PdfRenderingStack 생성 (FontResolver + PaintPool 격리)
-     * 3. `layoutEngine.calculateLayout(document)` → `getPages()` 페이지 분리
-     * 4. 페이지마다 `startPage` → `renderPage` → `finishPage`
-     * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
+     * 1. 격리된 PdfRenderingStack 생성 (FontResolver + PaintPool 격리) — 생성 안에서
+     *    `layoutEngine.layoutDocument(document)` 로 재-layout 을 수행해, 그 스택의 문서를
+     *    유일한 렌더 대상으로 반환한다 (페이지 분리 = 이 재-layout 산출의 page sequence)
+     * 2. 페이지별 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
+     * 3. 페이지마다 `startPage` → `renderPage` → `finishPage`
+     * 4. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
      *
@@ -100,7 +103,7 @@ interface PdfExporter {
      * # 예외 정책
      *
      * 본 메서드는 예외를 전파하지 않고 [Result.failure] 로 래핑합니다.
-     * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다 (D6).
+     * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
      * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)

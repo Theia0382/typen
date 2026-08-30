@@ -1,0 +1,276 @@
+package com.starpiece.docunote.application.viewmodel
+
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — D3/P2 봉인.
+ *
+ * # 검증 축
+ *
+ * [HandwritingViewModel.startLiveStroke] 이 각인한 owner([LiveStrokeState.ownerPageId])만이
+ * [HandwritingViewModel.endLiveStroke] 의 [EditorCommand.AddOverlay] dispatch target 으로 흐름을
+ * 봉인한다. [com.starpiece.docunote.presentation.compose.screens.layers.ElementCreationAttributionTest]
+ * 가 실 `EditorInputLayer` pointer pump 로 "owner=band 각인" 원천을 봉인하는 것과 달리, 본 test 는
+ * 그 관측 지점 이동(§2.10.5)으로 벌어지는 seam — "각인된 상태 owner 가 커밋 dispatch 까지 실제로
+ * 흐르는가" — 을 ViewModel 단위로 봉인한다. [ShapeViewModelCommitOwnerTest] 의 도형 축 대칭.
+ *
+ * 같은 ViewModel 이 보유한 두 번째 진행 중 상태 — ERASER 시각 커서([EraserCursorState]) — 의 상태
+ * 전이(update / clear) 도 본 test 가 다룬다. 각인 seam(EditorInputLayer)과 draw 본체
+ * seam([com.starpiece.docunote.presentation.compose.screens.layers.drawEraserCursorContent])
+ * 사이의 상태 보유 계층이라, 이 전이가 봉인되지 않으면 두 끝만 검증되고 가운데가 비게 된다.
+ *
+ * # 비검증 영역
+ *
+ * [HandwritingViewModelEraserTest] 가 다루는 eraseStrokeElementsAt path(교차 판정 + RemoveOverlay
+ * dispatch)는 본 test 영역 밖 — stroke 생성 path(startLiveStroke / continueLiveStroke /
+ * endLiveStroke / cancelLiveStroke → AddOverlay)와 ERASER 커서 상태 전이만 다룬다. 커서가 실제
+ * 화면에 그려지는 draw 축은
+ * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
+ * 소관이다.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HandwritingViewModelLiveStrokeTest : BaseTest() {
+
+    private lateinit var editorViewModel: EditorViewModel
+    private lateinit var documentFlow: MutableStateFlow<Document>
+    private lateinit var handwritingViewModel: HandwritingViewModel
+
+    private val pageId: PageId = PageId.generate()
+
+    @Before
+    fun setUp() {
+        // viewModelScope (Dispatchers.Main) → UnconfinedTestDispatcher 로 교체.
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+
+        editorViewModel = mockk(relaxed = true)
+        documentFlow = MutableStateFlow(emptyDocument())
+        every { editorViewModel.document } returns documentFlow.asStateFlow()
+
+        handwritingViewModel = HandwritingViewModel(editorViewModel)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    /**
+     * startLiveStroke(ownerPageId, …) 으로 각인한 owner 가 endLiveStroke() 의 AddOverlay dispatch
+     * target 으로 그대로 흐른다 — targetPageId 인자 없는 endLiveStroke 이 각인된 상태만을 소비함을
+     * 봉인한다.
+     */
+    @Test
+    fun `startLiveStroke 각인 owner 로 endLiveStroke 이 AddOverlay dispatch`() {
+        val ownerPageId = PageId.generate()
+
+        handwritingViewModel.startLiveStroke(ownerPageId, strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(100L, 100L))
+
+        val captured = slot<EditorCommand.AddOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        val element = handwritingViewModel.endLiveStroke(
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 2.0f
+        )
+
+        verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
+        assertEquals(EditorCommand.AddOverlay.Target.Page(ownerPageId), captured.captured.target)
+        assertEquals(element, captured.captured.element)
+        // 종료 후 상태 reset.
+        assertNull(handwritingViewModel.liveStroke.value)
+    }
+
+    /**
+     * 두 번 연속 그리기(owner 가 다른 page 로 바뀌는 시나리오) — 매 endLiveStroke 이 그 회차의
+     * startLiveStroke 각인값만을 소비하고 이전 각인값이 잔존하지 않음을 봉인한다.
+     */
+    @Test
+    fun `연속 그리기 — 각 endLiveStroke 은 직전 startLiveStroke 각인값만 소비`() {
+        val firstOwner = PageId.generate()
+        val secondOwner = PageId.generate()
+
+        val captured = mutableListOf<EditorCommand.AddOverlay>()
+        every { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) } answers {
+            captured.add(firstArg<EditorCommand.AddOverlay>())
+        }
+
+        handwritingViewModel.startLiveStroke(firstOwner, strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(100L, 100L))
+        handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+
+        handwritingViewModel.startLiveStroke(secondOwner, strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(100L, 100L))
+        handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+
+        assertEquals(2, captured.size)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(firstOwner), captured[0].target)
+        assertEquals(EditorCommand.AddOverlay.Target.Page(secondOwner), captured[1].target)
+    }
+
+    /**
+     * startLiveStroke 없이 endLiveStroke() 호출 시 dispatch 0 — 상태 null 이면 no-op(현행 보존).
+     */
+    @Test
+    fun `startLiveStroke 없이 endLiveStroke 호출 시 dispatch 0`() {
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
+        assertNull(element)
+    }
+
+    /**
+     * cancelLiveStroke 후 endLiveStroke 은 상태가 이미 null 이므로 dispatch 0 + null 반환.
+     */
+    @Test
+    fun `cancelLiveStroke 후 endLiveStroke 은 null 반환`() {
+        handwritingViewModel.startLiveStroke(PageId.generate(), strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(100L, 100L))
+        handwritingViewModel.cancelLiveStroke()
+
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
+        assertNull(element)
+        assertNull(handwritingViewModel.liveStroke.value)
+    }
+
+    /**
+     * point 수(2) 미만인 채 endLiveStroke 호출 시 무효 stroke 로 폐기 — dispatch 0 + 상태 reset.
+     */
+    @Test
+    fun `point 1개 stroke 는 endLiveStroke 시 폐기`() {
+        handwritingViewModel.startLiveStroke(PageId.generate(), strokePoint(0L, 0L))
+
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
+        assertNull(element)
+        assertNull(handwritingViewModel.liveStroke.value)
+    }
+
+    /**
+     * startLiveStroke 없는 continueLiveStroke 는 no-op — owner 없는 point 축적이 상태 null 유지로
+     * 구조적으로 불가능함을 봉인한다(HandwritingViewModel.kt continueLiveStroke KDoc 계약).
+     */
+    @Test
+    fun `startLiveStroke 없이 continueLiveStroke 호출 시 no-op`() {
+        handwritingViewModel.continueLiveStroke(strokePoint(0L, 0L))
+
+        assertNull(handwritingViewModel.liveStroke.value)
+    }
+
+    // ========================================
+    // ERASER 시각 커서 상태 전이 (UDQ-1 축의 ViewModel 단위 seam)
+    // ========================================
+
+    /**
+     * [HandwritingViewModel.updateEraserCursor] 가 인자 3항(owner / center / radiusEmu)을 변형 없이
+     * [EraserCursorState] 로 각인하고, drag 다음 프레임 재호출 시 3항 전부가 새 값으로 대체됨을
+     * 봉인한다. 특히 `radiusEmu` 는 caller 가 [HandwritingViewModel.eraseStrokeElementsAt] 에 넘긴
+     * 바로 그 값이므로, 여기서 재계산·보정이 끼어들면 "시각 원 = 실제 히트 범위" SSoT 가 깨진다.
+     */
+    @Test
+    fun `updateEraserCursor 는 인자 3항을 그대로 각인하고 재호출 시 전량 갱신`() {
+        assertNull(handwritingViewModel.eraserCursor.value)
+
+        val firstOwner = PageId.generate()
+        handwritingViewModel.updateEraserCursor(
+            ownerPageId = firstOwner,
+            center = PointEMU(500_000L, 300_000L),
+            radiusEmu = 101_600L
+        )
+
+        val first = handwritingViewModel.eraserCursor.value
+        assertNotNull(first)
+        assertEquals(firstOwner, first!!.ownerPageId)
+        assertEquals(PointEMU(500_000L, 300_000L), first.center)
+        assertEquals(101_600L, first.radiusEmu)
+
+        // drag 다음 프레임 — owner / center / radius 전부 새 값으로 대체(이전 값 잔존 0).
+        val secondOwner = PageId.generate()
+        handwritingViewModel.updateEraserCursor(
+            ownerPageId = secondOwner,
+            center = PointEMU(700_000L, 900_000L),
+            radiusEmu = 203_200L
+        )
+
+        val second = handwritingViewModel.eraserCursor.value
+        assertNotNull(second)
+        assertEquals(secondOwner, second!!.ownerPageId)
+        assertEquals(PointEMU(700_000L, 900_000L), second.center)
+        assertEquals(203_200L, second.radiusEmu)
+    }
+
+    /**
+     * [HandwritingViewModel.clearEraserCursor] 가 커서만 `null` 로 되돌리고 진행 중
+     * [LiveStrokeState] 수명에 간섭하지 않음을 봉인한다 — 두 상태는 독립 수명이라는
+     * [EraserCursorState] KDoc 계약의 양방향 가드다(커서 숨김이 stroke 를 지우지 않고, stroke 취소가
+     * 커서를 되살리지 않는다).
+     */
+    @Test
+    fun `clearEraserCursor 는 커서만 null 로 되돌리고 liveStroke 수명과 독립`() {
+        handwritingViewModel.startLiveStroke(PageId.generate(), strokePoint(0L, 0L))
+        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), 101_600L)
+        assertNotNull(handwritingViewModel.eraserCursor.value)
+
+        handwritingViewModel.clearEraserCursor()
+
+        assertNull(handwritingViewModel.eraserCursor.value)
+        assertNotNull(handwritingViewModel.liveStroke.value)
+
+        // 역방향 — stroke 취소가 커서를 되살리거나 지우지 않는다.
+        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), 101_600L)
+        handwritingViewModel.cancelLiveStroke()
+
+        assertNull(handwritingViewModel.liveStroke.value)
+        assertNotNull(handwritingViewModel.eraserCursor.value)
+    }
+
+    // ========================================
+    // Fixture helpers
+    // ========================================
+
+    private fun strokePoint(x: Long, y: Long): StrokePoint =
+        StrokePoint(x = x, y = y, pressure = 1.0f)
+
+    private fun emptyDocument(): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val page = PermanentPage(
+            id = pageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = basePage.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = base.id, pages = listOf<Page>(page), metadata = null)
+    }
+}

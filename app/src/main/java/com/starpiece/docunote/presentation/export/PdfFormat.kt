@@ -3,11 +3,11 @@ package com.starpiece.docunote.presentation.export
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 
 /**
- * PDF 파일 형식 상수 정의 (SSoT — DOCUNOTE-99 Stage 2).
+ * PDF 파일 형식 상수 정의.
  *
  * Docunote 의 PDF Export 결과물에 대한 식별자, MIME 타입, EMU↔point 변환 함수를
  * 정의합니다. PDF 는 단방향 출력 (Presentation 매체 — 화면 렌더링과 동질) 이므로
- * `presentation/export/` 에 배치합니다 (DOCUNOTE-147 D2). `.dnote` 의
+ * `presentation/export/` 에 배치합니다. `.dnote` 의
  * [com.starpiece.docunote.data.serializer.dnote.DnoteFormat] 은 양방향 (read + write —
  * 외부 데이터 소스) 이므로 위치 비대칭은 본질 차이로 정당화됩니다.
  *
@@ -43,7 +43,7 @@ object PdfFormat {
      */
     const val MIME_TYPE: String = "application/pdf"
 
-    // ─────────── 단위 변환 (D8) ───────────
+    // ─────────── 단위 변환 ───────────
 
     /**
      * EMU → PDF point 변환.
@@ -61,9 +61,9 @@ object PdfFormat {
      * # 예시
      *
      * ```kotlin
-     * // A4 페이지 크기 (ISO 216, DOCUNOTE-99 Stage 1 보정 결과)
+     * // A4 페이지 크기 (ISO 216)
      * PdfFormat.emuToPoint(7_560_000)  // = 595 (210 mm 가로)
-     * PdfFormat.emuToPoint(10_692_000) // = 842 (297 mm 세로)
+     * PdfFormat.emuToPoint(10_692_000) // = 841 (297 mm 세로)
      *
      * // A5 페이지 크기 (ISO 216)
      * PdfFormat.emuToPoint(5_328_000)  // = 419 (148 mm 가로)

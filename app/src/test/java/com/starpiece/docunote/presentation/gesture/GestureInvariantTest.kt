@@ -1,0 +1,235 @@
+package com.starpiece.docunote.presentation.gesture
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.presentation.input.InputMode
+import org.junit.Test
+
+/**
+ * [DefaultGestureEngine] 7-arm FSM 의 **구조 불변식** 유한 전수 순회 게이트.
+ *
+ * 7 상태(arm) × 6 이벤트 = 42 셀 전수를 oracle 로 순회하며, 개별 route 전이 결과가 아니라
+ * `process()` 전체에 걸친 구조 불변식만 단언한다. `RouteTransitionTest`(route 전이 I3/I4)·
+ * `GestureEngineTest`(per-cell 전이)와 셀 단언이 겹치지 않도록, 본 파일은 아래 미swept 불변식만
+ * 고정한다:
+ *
+ * - **I1**(전역 closure): 42 셀 모두 예외 없이 non-null [GestureTransition] 을 반환한다.
+ * - **I2**(미정의 입력 보존): 각 arm 의 `else→noOp` 가 흡수하는 미정의 이벤트 셀은 `prev` 를
+ *   유지하고 `[None]` 만 산출한다.
+ * - **I5**(terminal action ⟹ Idle, 단방향): terminal 액션 11개 중 하나라도 산출하는 셀은
+ *   `newState is Idle` 이다. 역방향(Idle ⟹ terminal)은 단언하지 않는다.
+ * - **I6**(MultiFingerMove 최우선): 모든 arm 에서 [GestureEvent.MultiFingerMove] ⟹
+ *   `newState is ZoomPan` 이고 액션 말미가 [GestureAction.ViewportTransform].
+ * - **I7-승격**(Cancel 전역): 모든 arm 에서 [GestureEvent.Cancel] ⟹ `newState is Idle`.
+ * - **I8**(None 배제): noOp 아닌 셀(`actions != [None]`)은 [GestureAction.None] 을 원소로 갖지
+ *   않는다(sentinel false-green 차단).
+ *
+ * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
+ */
+class GestureInvariantTest : BaseTest() {
+
+    private val engine = DefaultGestureEngine()
+
+    private val p0 = PointPx(0f, 0f)
+    private val pFar = PointPx(1_000f, 1_000f)
+    private val centroid = PointPx(10f, 10f)
+
+    private fun elementHit(): HitTarget.Element = HitTarget.Element(
+        elementId = ElementId("el-1"),
+        grabbedHandle = null,
+        grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+    )
+
+    /** down 시점 baking 컨텍스트 — hit 별 분기를 covers 하도록 hitTarget 파라미터화. */
+    private fun ctx(hitTarget: HitTarget = HitTarget.Empty) = GestureContext(
+        inputMode = InputMode.TextInput,
+        pointerKind = PointerKind.Touch,
+        fingerAsPenEnabled = false,
+        shapeAvailable = false,
+        hitTarget = hitTarget,
+        touchSlop = 8f
+    )
+
+    // ── 7 arm 전수 (대표 인스턴스) ─────────────────────────────────────────────────
+
+    private val allStates: List<GestureState> = listOf(
+        GestureState.Idle,
+        GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
+        GestureState.Panning(p0),
+        GestureState.ZoomPan(p0),
+        GestureState.Handwriting(p0, PointerKind.Stylus),
+        GestureState.ShapeDrawing(p0, p0),
+        GestureState.ElementManipulating(elementHit(), p0)
+    )
+
+    // ── 6 event 전수 ──────────────────────────────────────────────────────────────
+    //
+    // PointerMove 는 slop 을 크게 초과(pFar)하도록 두어, SingleTouch arm 에서 slop-이내
+    // noOp(prev) 경로가 아니라 hit 별 정상 전이로 흐르게 한다. 이로써 SingleTouch 의 `else`
+    // 가 흡수하는 미정의 이벤트는 PointerDown 으로 한정되어 I2 화이트리스트가 깔끔히 닫힌다.
+
+    private val pointerDown = GestureEvent.PointerDown(p0, PointerKind.Touch, 1L, 0.5f)
+    private val pointerMove = GestureEvent.PointerMove(pFar, 0.5f)
+    private val pointerUp = GestureEvent.PointerUp(p0)
+    private val timeout = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, p0)
+    private val multiFinger = GestureEvent.MultiFingerMove(
+        centroid = centroid,
+        zoomChange = 1.2f,
+        panChange = PointPx(2f, 0f)
+    )
+    private val cancel = GestureEvent.Cancel
+
+    private val allEvents: List<GestureEvent> = listOf(
+        pointerDown, pointerMove, pointerUp, timeout, multiFinger, cancel
+    )
+
+    /**
+     * I5 terminal 액션 집합 — 11개 전체 열거(부분집합 임의 선택에 의한 약화 차단).
+     *
+     * 산출 시 즉시 [GestureState.Idle] 로 종결해야 하는 액션:
+     * ElementContextMenu / TextLongPress(SingleTouch Timeout) · ElementTap / TextTap / Deselect
+     * (SingleTouch Up) · StrokeEnd(Handwriting Up) · ShapeDrawEnd(ShapeDrawing Up) ·
+     * ElementRelease(ElementManipulating Up) · StrokeCancel / ShapeDrawCancel / ElementCancel(Cancel).
+     */
+    private fun isTerminalAction(action: GestureAction): Boolean = when (action) {
+        is GestureAction.ElementContextMenu,
+        is GestureAction.TextLongPress,
+        is GestureAction.ElementTap,
+        is GestureAction.TextTap,
+        is GestureAction.Deselect,
+        is GestureAction.StrokeEnd,
+        is GestureAction.ShapeDrawEnd,
+        is GestureAction.ElementRelease,
+        is GestureAction.StrokeCancel,
+        is GestureAction.ShapeDrawCancel,
+        is GestureAction.ElementCancel -> true
+        else -> false
+    }
+
+    /**
+     * I2 화이트리스트 — 각 arm 의 `else` 가지가 흡수하는 미정의 이벤트 집합.
+     *
+     * `MultiFingerMove`/`Cancel` 은 `process()` 상단에서 선처리되어 arm 의 `else` 에 미도달하므로
+     * 제외한다(I6/I7-승격 소관). PointerMove 는 slop 초과(pFar)라 진행 arm 에서 정상 전이를 타므로
+     * `else` 에 흡수되지 않는다 — 따라서 화이트리스트에서 제외한다.
+     *
+     * - Idle: 그 외 이벤트(Move/Up/Timeout)는 `noOp(Idle)`. prev==Idle 이므로 `newState==prev` 동치.
+     * - SingleTouch: PointerDown 만 `else→noOp(prev)`.
+     * - Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating:
+     *   PointerDown / Timeout 이 `else→noOp(prev)`(ZoomPan 은 PointerMove 도 `else`이나 slop 초과
+     *   여부와 무관하게 ZoomPan arm 은 PointerMove 를 처리하지 않으므로 포함).
+     */
+    private fun undefinedEvents(state: GestureState): List<GestureEvent> = when (state) {
+        is GestureState.Idle -> listOf(pointerMove, pointerUp, timeout)
+        is GestureState.SingleTouch -> listOf(pointerDown)
+        is GestureState.Panning -> listOf(pointerDown, timeout)
+        is GestureState.ZoomPan -> listOf(pointerDown, pointerMove, timeout)
+        is GestureState.Handwriting -> listOf(pointerDown, timeout)
+        is GestureState.ShapeDrawing -> listOf(pointerDown, timeout)
+        is GestureState.ElementManipulating -> listOf(pointerDown, timeout)
+    }
+
+    // ── I1: 전역 closure (42 셀 전수) ──────────────────────────────────────────────
+
+    @Test
+    fun `I1 every state-event cell yields a non-null transition without throwing`() {
+        for (state in allStates) {
+            for (event in allEvents) {
+                val transition = engine.process(state, event, ctx())
+                // 42 셀 순회가 예외 없이 완주하는 것 자체가 closure 증명.
+                assertThat(transition).isNotNull()
+                assertThat(transition.actions).isNotEmpty()
+            }
+        }
+    }
+
+    // ── I2: 미정의 입력 보존 (else→noOp 흡수 셀) ────────────────────────────────────
+
+    @Test
+    fun `I2 undefined events are absorbed preserving prev state with a sole None action`() {
+        for (state in allStates) {
+            for (event in undefinedEvents(state)) {
+                val transition = engine.process(state, event, ctx())
+                assertThat(transition.newState).isEqualTo(state)
+                assertThat(transition.actions).containsExactly(GestureAction.None)
+            }
+        }
+    }
+
+    // ── I5: terminal action ⟹ Idle (단방향) ────────────────────────────────────────
+
+    @Test
+    fun `I5 any cell emitting a terminal action ends in Idle`() {
+        // hit 별 분기를 모두 covers 하도록 Element / Text / Empty hit 으로 각 셀을 순회한다.
+        val hits = listOf(HitTarget.Element(
+            elementId = ElementId("el-1"),
+            grabbedHandle = null,
+            grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+        ), HitTarget.Text, HitTarget.Empty)
+        // MultiFingerMove 는 진행 제스처 종료 액션(StrokeCancel/ShapeDrawCancel/ElementCancel)을
+        // ViewportTransform 앞에 prepend 하면서 ZoomPan 으로 승격한다 — 이 conflict-prepend 는 I6
+        // 소관이며 I5 의 terminal⟹Idle 단방향 범위가 아니다(셀 미침범, 재단언 금지 경계). 따라서
+        // I5 순회는 MultiFingerMove 를 제외한다.
+        val nonPromotingEvents = allEvents.filter { it !is GestureEvent.MultiFingerMove }
+        for (state in allStates) {
+            for (event in nonPromotingEvents) {
+                for (hit in hits) {
+                    val transition = engine.process(state, event, ctx(hitTarget = hit))
+                    if (transition.actions.any { isTerminalAction(it) }) {
+                        assertThat(transition.newState).isEqualTo(GestureState.Idle)
+                    }
+                }
+            }
+        }
+    }
+
+    // ── I6: MultiFingerMove 최우선 (모든 arm) ───────────────────────────────────────
+
+    @Test
+    fun `I6 MultiFingerMove promotes every arm to ZoomPan with a trailing ViewportTransform`() {
+        for (state in allStates) {
+            val transition = engine.process(state, multiFinger, ctx())
+            assertThat(transition.newState).isInstanceOf(GestureState.ZoomPan::class.java)
+            assertThat(transition.actions.last())
+                .isInstanceOf(GestureAction.ViewportTransform::class.java)
+        }
+    }
+
+    // ── I7-승격: Cancel 전역 (모든 arm) ──────────────────────────────────────────────
+
+    @Test
+    fun `I7 promotion Cancel returns every arm to Idle`() {
+        for (state in allStates) {
+            val transition = engine.process(state, cancel, ctx())
+            assertThat(transition.newState).isEqualTo(GestureState.Idle)
+        }
+    }
+
+    // ── I8: None 배제 (sentinel false-green 차단) ───────────────────────────────────
+
+    @Test
+    fun `I8 non-noOp cells never carry None as an action element`() {
+        val noOp = listOf(GestureAction.None)
+        // hit 별 분기를 모두 covers (Element/Text/Empty) 하여 액션 산출 셀 전부를 검사.
+        val hits = listOf(HitTarget.Element(
+            elementId = ElementId("el-1"),
+            grabbedHandle = null,
+            grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+        ), HitTarget.Text, HitTarget.Empty)
+        for (state in allStates) {
+            for (event in allEvents) {
+                for (hit in hits) {
+                    val transition = engine.process(state, event, ctx(hitTarget = hit))
+                    if (transition.actions != noOp) {
+                        assertThat(transition.actions).doesNotContain(GestureAction.None)
+                    }
+                }
+            }
+        }
+    }
+}

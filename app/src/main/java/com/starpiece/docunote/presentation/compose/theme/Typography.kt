@@ -145,3 +145,30 @@ val DocunoteTypography = Typography(
         letterSpacing = 0.5.sp
     )
 )
+
+/**
+ * [DocunoteTypography] 의 15 스타일 메트릭 템플릿(size/line-height/tracking/weight)에
+ * chrome 폰트 패밀리 [sans] 를 주입해 조립합니다.
+ *
+ * 메트릭은 템플릿을 그대로 유지하고 `fontFamily` 만 교체하는 순수 함수입니다.
+ *
+ * @param sans chrome 전 텍스트에 적용할 SANS [FontFamily]
+ * @return 15 스타일 전부에 [sans] 가 주입된 [Typography]
+ */
+fun buildDocunoteTypography(sans: FontFamily): Typography = Typography(
+    displayLarge = DocunoteTypography.displayLarge.copy(fontFamily = sans),
+    displayMedium = DocunoteTypography.displayMedium.copy(fontFamily = sans),
+    displaySmall = DocunoteTypography.displaySmall.copy(fontFamily = sans),
+    headlineLarge = DocunoteTypography.headlineLarge.copy(fontFamily = sans),
+    headlineMedium = DocunoteTypography.headlineMedium.copy(fontFamily = sans),
+    headlineSmall = DocunoteTypography.headlineSmall.copy(fontFamily = sans),
+    titleLarge = DocunoteTypography.titleLarge.copy(fontFamily = sans),
+    titleMedium = DocunoteTypography.titleMedium.copy(fontFamily = sans),
+    titleSmall = DocunoteTypography.titleSmall.copy(fontFamily = sans),
+    bodyLarge = DocunoteTypography.bodyLarge.copy(fontFamily = sans),
+    bodyMedium = DocunoteTypography.bodyMedium.copy(fontFamily = sans),
+    bodySmall = DocunoteTypography.bodySmall.copy(fontFamily = sans),
+    labelLarge = DocunoteTypography.labelLarge.copy(fontFamily = sans),
+    labelMedium = DocunoteTypography.labelMedium.copy(fontFamily = sans),
+    labelSmall = DocunoteTypography.labelSmall.copy(fontFamily = sans)
+)

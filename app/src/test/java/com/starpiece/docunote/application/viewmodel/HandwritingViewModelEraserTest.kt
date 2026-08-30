@@ -1,527 +1,359 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.DrawingElement
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Section
-import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
-import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
 /**
- * HandwritingViewModel 지우개 기능 단위 테스트 (DOCUNOTE-51 Stage 5)
+ * [HandwritingViewModel.eraseStrokeElementsAt] 단위 테스트
  *
- * **테스트 범위**:
- * - eraseDrawingElementsAt(): 기본 교차 감지 및 삭제
- * - intersectsWithEraser(): Bounding Box + 선분-원 교차 2단계 감지
- * - strokeIntersectsCircle(): Stroke 교차 감지
- * - segmentIntersectsCircle(): 선분-원 교차 알고리즘
+ * # 책임 영역 (R10 primary 1/3)
  *
- * **테스트 전략**:
- * - Real Document/Paragraph 사용 (실제 통합 시뮬레이션)
- * - Stroke 실제 객체 (올바른 데이터 구조)
- * - 기하학적 교차 케이스 포함 (정확성 검증)
+ * `editorViewModel.setDocument(...)` 직접 우회 path 가 폐기되고
+ * 교차 [StrokeElement] 별 [EditorCommand.RemoveOverlay] 개별 dispatch (UDQ-179-2 = multi
+ * dispatch loop) 정합을 검증합니다.
  *
- * **P0 Critical 테스트**:
- * - 교차하는 DrawingElement 삭제 여부
- * - 교차하지 않는 DrawingElement 유지 여부
- * - 지우개 반경 유효성 검증
- * - 존재하지 않는 Paragraph 처리
+ * # 검증 패턴
+ *
+ * - [EditorViewModel] 은 mockk(relaxed = true) — `dispatch` 호출만 verify.
+ * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
+ * [HandwritingViewModel] init 시점의 `stateIn` eager subscription 정합.
+ * - eraser 좌표는 Page-local EMU. fixture stroke 는 명시 좌표로 교차 / 비교차 영역 분리.
+ *
+ * # 검증 시나리오 매트릭스 (5 testcase)
+ *
+ * 1. **multi dispatch loop** (UDQ-179-2) — 3 stroke 가 동시에 교차하는 단일 gesture →
+ * `dispatch(RemoveOverlay)` 정확히 3 회 호출, 각 호출의 `elementId` 가 교차 stroke 와 1:1.
+ * 2. **단일 stroke 교차** — 1 stroke 교차 → 단일 dispatch.
+ * 3. **영역 외 stroke 0 dispatch** — eraser 가 모든 stroke 와 비교차 → dispatch 0 회.
+ * 4. **빈 overlays page** — overlays empty → dispatch 0 회 (early return).
+ * 5. **Page not found** — `pageId` 가 Document 에 부재 → dispatch 0 회 (warning log only).
+ *
+ * # 비검증 영역 (책임 분리)
+ *
+ * - **`executeRemoveOverlay` outcome** (EphemeralPage NoOp / Element not found NoOp 등) —
+ * `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel dispatch 정확성만 검증.
+ * - **선분-원 교차 알고리즘 정밀도** — 별도 algorithm test 영역 (현 KDoc 보존).
+ * 본 test 는 fixture 좌표로 교차/비교차를 명백히 분리하여 알고리즘 boundary 회피.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class HandwritingViewModelEraserTest : BaseTest() {
 
-    private lateinit var document: Document
-    private lateinit var textEditorEngine: TextEditorEngineImpl
-    private lateinit var viewModel: HandwritingViewModel
-    private lateinit var testSection: Section
-    private lateinit var testParagraph: Paragraph
+ private lateinit var editorViewModel: EditorViewModel
+ private lateinit var documentFlow: MutableStateFlow<Document>
+ private lateinit var handwritingViewModel: HandwritingViewModel
 
-    @Before
-    fun setUp() {
-        // Real Document 구조 생성
-        document = Document()
-        testSection = Section()
-        testParagraph = Paragraph()
+ /** 본 test fixture 의 단일 PermanentPage id. */
+ private val pageId: PageId = PageId.generate()
 
-        testSection.addParagraph(testParagraph)
-        document.addSection(testSection)
+ @Before
+ fun setUp() {
+ // viewModelScope (Dispatchers.Main) → UnconfinedTestDispatcher 로 교체.
+ Dispatchers.setMain(UnconfinedTestDispatcher())
 
-        // Mock 객체 생성 (TextEditorEngineImpl 의존성)
-        val positionCalculator = mockk<PositionCalculatorImpl>(relaxed = true)
-        val layoutEngine = mockk<LayoutEngineImpl>(relaxed = true)
-        val logger = mockk<Logger>(relaxed = true)
+ editorViewModel = mockk(relaxed = true)
+ // documentFlow 는 mutable. 각 test 가 startingDocument(...) 헬퍼로 초기화.
+ documentFlow = MutableStateFlow(emptyDocument())
+ every { editorViewModel.document } returns documentFlow.asStateFlow()
 
-        // TextEditorEngine 초기화
-        textEditorEngine = TextEditorEngineImpl(
-            document = document,
-            positionCalculator = positionCalculator,
-            layoutEngine = layoutEngine,
-            logger = logger
-        )
+ handwritingViewModel = HandwritingViewModel(editorViewModel)
+ }
 
-        // HandwritingViewModel 생성
-        viewModel = HandwritingViewModel(textEditorEngine)
-    }
+ @After
+ fun tearDown() {
+ Dispatchers.resetMain()
+ }
 
-    // ========================================
-    // eraseDrawingElementsAt() 테스트
-    // ========================================
+ // ========================================
+ // Test 1: multi dispatch loop (UDQ-179-2 primary)
+ // ========================================
 
-    /**
-     * 지우개가 DrawingElement와 교차할 때, DrawingElement 삭제 검증
-     *
-     * 시나리오:
-     * - DrawingElement 1개 생성 (중심: 500000, 500000)
-     * - 지우개로 교차하는 위치 터치 (중심: 500000, 500000, 반경: 100000)
-     * - DrawingElement 삭제 확인
-     */
-    @Test
-    fun `eraseDrawingElementsAt deletes intersecting DrawingElement`() = runTest {
-        // Arrange: Stroke와 DrawingElement 생성
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(450000, 450000, 0.5f),
-                StrokePoint(550000, 550000, 0.5f)
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
+ /**
+ * **UDQ-179-2 primary 검증** — 3 stroke 동시 교차 → 각 stroke 별 단일 RemoveOverlay dispatch.
+ *
+ * fine-grained undo 정합: 단일 사용자 gesture 가 여러 stroke 를 제거하더라도 각 stroke 가
+ * 단일 Undo entry 로 등록 가능 (Editor spec v0.6 §5.4 dispatch 정책 정합).
+ */
+ @Test
+ fun `eraseStrokeElementsAt — 다중 교차 stroke 는 각각 RemoveOverlay 개별 dispatch`() = runTest {
+ // Arrange — 3 stroke 모두 (0, 0) 영역에서 교차.
+ val stroke1 = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+ val stroke2 = strokeElementAt(startX = 50L, startY = 50L, endX = 150L, endY = 150L)
+ val stroke3 = strokeElementAt(startX = 20L, startY = 20L, endX = 80L, endY = 80L)
+ documentFlow.value = documentWithOverlays(listOf(stroke1, stroke2, stroke3))
 
-        val eraserCenterX = 500000
-        val eraserCenterY = 500000
-        val eraserRadius = 100000
+ // Act — eraser 가 모든 stroke 와 교차하는 충분히 큰 반경.
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 50L,
+ eraserCenterY = 50L,
+ eraserRadius = 200L
+ )
 
-        // Act: 지우개 실행
-        viewModel.eraseDrawingElementsAt(testParagraph.id, eraserCenterX, eraserCenterY, eraserRadius)
+ // Assert — 각 stroke 별 단일 RemoveOverlay dispatch (multi dispatch loop).
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke1.id))
+ }
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke2.id))
+ }
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke3.id))
+ }
+ // 총 dispatch 횟수 = 교차 stroke 수.
+ verify(exactly = 3) {
+ editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+ }
+ }
 
-        // Assert: DrawingElement 삭제 확인
-        assertEquals(
-            "DrawingElement should be erased when it intersects with eraser",
-            0,
-            testParagraph.elements.size
-        )
-    }
+ // ========================================
+ // Test 2: 단일 stroke 정합
+ // ========================================
 
-    /**
-     * 지우개가 DrawingElement와 교차하지 않을 때, DrawingElement 유지 검증
-     *
-     * 시나리오:
-     * - DrawingElement 1개 생성 (중심: 100000, 100000)
-     * - 지우개로 교차하지 않는 위치 터치 (중심: 900000, 900000, 반경: 50000)
-     * - DrawingElement 유지 확인
-     */
-    @Test
-    fun `eraseDrawingElementsAt preserves non-intersecting DrawingElement`() = runTest {
-        // Arrange: Stroke와 DrawingElement 생성
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(50000, 50000, 0.5f),
-                StrokePoint(150000, 150000, 0.5f)
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
+ @Test
+ fun `eraseStrokeElementsAt — 단일 교차 stroke 는 단일 RemoveOverlay dispatch`() = runTest {
+ // Arrange — stroke 1 개만 교차 영역에 위치.
+ val intersecting = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+ val outside = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
+ documentFlow.value = documentWithOverlays(listOf(intersecting, outside))
 
-        val eraserCenterX = 900000
-        val eraserCenterY = 900000
-        val eraserRadius = 50000
+ // Act
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 50L,
+ eraserCenterY = 50L,
+ eraserRadius = 100L
+ )
 
-        // Act: 지우개 실행
-        viewModel.eraseDrawingElementsAt(testParagraph.id, eraserCenterX, eraserCenterY, eraserRadius)
+ // Assert — intersecting 만 dispatch, outside 는 영향 없음.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, intersecting.id))
+ }
+ verify(exactly = 0) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, outside.id))
+ }
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+ }
+ }
 
-        // Assert: DrawingElement 유지 확인
-        assertEquals(
-            "DrawingElement should be preserved when it doesn't intersect with eraser",
-            1,
-            testParagraph.elements.size
-        )
-    }
+ // ========================================
+ // Test 3: 영역 외 stroke 0 dispatch
+ // ========================================
 
-    /**
-     * 여러 DrawingElement 중 교차하는 것만 삭제 검증
-     *
-     * 시나리오:
-     * - DrawingElement 3개 생성
-     *   - elem1: 중심 100000 (교차하지 않음)
-     *   - elem2: 중심 500000 (교차함)
-     *   - elem3: 중심 900000 (교차하지 않음)
-     * - 지우개로 500000 위치 터치
-     * - elem2만 삭제 확인
-     */
-    @Test
-    fun `eraseDrawingElementsAt deletes only intersecting elements`() = runTest {
-        // Arrange: 3개 DrawingElement 생성
-        val elem1 = DrawingElement()
-        elem1.addStroke(createStroke(listOf(StrokePoint(50000, 50000, 0.5f))))
+ @Test
+ fun `eraseStrokeElementsAt — 모든 stroke 비교차 시 dispatch 0`() = runTest {
+ // Arrange — 모든 stroke 가 eraser 와 멀리 떨어진 위치.
+ val far1 = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
+ val far2 = strokeElementAt(startX = 20000L, startY = 20000L, endX = 20100L, endY = 20100L)
+ documentFlow.value = documentWithOverlays(listOf(far1, far2))
 
-        val elem2 = DrawingElement()
-        elem2.addStroke(createStroke(listOf(
-            StrokePoint(450000, 450000, 0.5f),
-            StrokePoint(550000, 550000, 0.5f)
-        )))
+ // Act — eraser 좌표는 (50, 50), 반경 100.
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 50L,
+ eraserCenterY = 50L,
+ eraserRadius = 100L
+ )
 
-        val elem3 = DrawingElement()
-        elem3.addStroke(createStroke(listOf(StrokePoint(950000, 950000, 0.5f))))
+ // Assert — RemoveOverlay dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+ }
+ }
 
-        testParagraph.addElement(elem1)
-        testParagraph.addElement(elem2)
-        testParagraph.addElement(elem3)
+ // ========================================
+ // Test 4: 빈 overlays page
+ // ========================================
 
-        // Act: 지우개로 elem2와 교차하는 위치 터치
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 100000)
+ @Test
+ fun `eraseStrokeElementsAt — 빈 overlays page 는 dispatch 0`() = runTest {
+ // Arrange — overlays empty.
+ documentFlow.value = documentWithOverlays(emptyList())
 
-        // Assert: elem2만 삭제되고 elem1, elem3은 유지
-        assertEquals("Should have 2 remaining elements", 2, testParagraph.elements.size)
-        assertFalse("elem2 should be removed", testParagraph.elements.contains(elem2))
-        assertTrue("elem1 should be preserved", testParagraph.elements.contains(elem1))
-        assertTrue("elem3 should be preserved", testParagraph.elements.contains(elem3))
-    }
+ // Act
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 50L,
+ eraserCenterY = 50L,
+ eraserRadius = 100L
+ )
 
-    /**
-     * 존재하지 않는 Paragraph ID로 호출 시, 예외 없이 처리 검증
-     *
-     * 시나리오:
-     * - 존재하지 않는 Paragraph ID로 eraseDrawingElementsAt() 호출
-     * - 예외 발생 없음 (정상 처리)
-     */
-    @Test
-    fun `eraseDrawingElementsAt handles non-existent paragraph gracefully`() = runTest {
-        // Arrange
-        val nonExistentParagraphId = "non-existent-id"
+ // Assert — early return path, dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+ }
+ }
 
-        // Act & Assert: 예외 발생하지 않음
-        try {
-            viewModel.eraseDrawingElementsAt(nonExistentParagraphId, 500000, 500000, 100000)
-        } catch (e: Exception) {
-            fail("Should not throw exception for non-existent paragraph: ${e.message}")
-        }
-    }
+ // ========================================
+ // Test 5: Page not found
+ // ========================================
 
-    /**
-     * 지우개 반경 음수 검증
-     *
-     * 시나리오:
-     * - 음수 반경으로 eraseDrawingElementsAt() 호출
-     * - IllegalArgumentException 발생 확인
-     */
-    @Test(expected = IllegalArgumentException::class)
-    fun `eraseDrawingElementsAt throws for negative radius`() = runTest {
-        // Act & Assert
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, -100000)
-    }
+ @Test
+ fun `eraseStrokeElementsAt — Page not found 시 dispatch 0`() = runTest {
+ // Arrange — Document 에 fixture pageId 가 부재 (다른 PageId 의 Page 만 보유).
+ val otherPageId = PageId.generate()
+ val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+ documentFlow.value = documentWithOverlays(
+ overlays = listOf(stroke),
+ actualPageId = otherPageId
+ )
 
-    /**
-     * 지우개 반경 0 (점)으로 정확한 교차 감지 검증
-     *
-     * 시나리오:
-     * - 매우 짧은 Stroke (2개 포인트, 거의 같은 위치)
-     * - 반경 0으로 정확한 위치에서 지우개 사용
-     * - 지우개 중심이 선분 위에 있을 때 삭제
-     */
-    @Test
-    fun `eraseDrawingElementsAt with zero radius detects exact point intersection`() = runTest {
-        // Arrange: 거의 같은 위치의 2개 포인트를 가진 Stroke
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(500000, 500000, 0.5f),
-                StrokePoint(500001, 500001, 0.5f)  // 매우 가까운 점
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
+ // Act — 부재 pageId 로 호출.
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 50L,
+ eraserCenterY = 50L,
+ eraserRadius = 100L
+ )
 
-        // Act: 반경 0으로 정확한 위치 터치
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 0)
+ // Assert — Page 미발견 early return, dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+ }
+ }
 
-        // Assert: DrawingElement 삭제 확인
-        assertEquals(
-            "DrawingElement should be erased when eraser point exactly matches stroke point",
-            0,
-            testParagraph.elements.size
-        )
-    }
+ // ========================================
+ // Test 6: Long boundary — segmentIntersectsCircle Double widening 회귀 (UDQ-164-8=A)
+ // ========================================
 
-    // ========================================
-    // 선분-원 교차 알고리즘 테스트
-    // (Private 메서드를 간접적으로 테스트)
-    // ========================================
+ /**
+ * **— Long boundary Eraser 회귀 검증** (UDQ-164-8=A).
+ *
+ * 안 `segmentIntersectsCircle` 영역의 산술 path 가 Long → Double widening
+ * (`(dx * dx + dy * dy).toDouble()`) 으로 격상된 변경 안 회귀 안전성 검증.
+ *
+ * **회귀 검증 path**:
+ * - eraser radius / center 좌표가 Long boundary 영역 (`Long.MAX_VALUE / 4` 이상) 일 때,
+ * `b * b ~ 10^28` 영역 안 Long overflow 가 Double widening 안 안전 해소됨을 검증.
+ * - 본 testcase 가 PASS = Double widening 안 회귀 0. 본 testcase 가 fail (예: Long 자연
+ * 산술 안 overflow) = `segmentIntersectsCircle` 회귀 발생.
+ *
+ * **검증 의도**:
+ * - eraser center `(Long.MAX_VALUE / 4, Long.MAX_VALUE / 4)` + radius `Long.MAX_VALUE / 8` —
+ * `b * b - 4ac` 산술 안 ~10^28 영역 (Long.MAX_VALUE = 9.2e18 초과) overflow 위험 영역.
+ * - Double widening (15 digits precision) 안 산술 안전성 보장.
+ * - 본 testcase 안 stroke 가 eraser 영역 안 위치 — 교차 결과 정합 검증 (dispatch 정확성 + 부수
+ * 효과 — 산술 안전 검증의 본질).
+ */
+ @Test
+ fun `eraseStrokeElementsAt — Long boundary 좌표 (segmentIntersectsCircle Double widening 회귀)`() = runTest {
+ // Arrange — Long.MAX_VALUE / 4 영역 안 eraser center + stroke 정합
+ // eraser center = (Long.MAX_VALUE / 4, Long.MAX_VALUE / 4)
+ // eraser radius = Long.MAX_VALUE / 8 (보장: eraserBounds 산술 안 +-radius 안 overflow 안전)
+ // stroke endpoints = eraser center 근방 (Long boundary 영역 안 교차 보장)
+ val boundaryCenter: Long = Long.MAX_VALUE / 4
+ val boundaryRadius: Long = Long.MAX_VALUE / 8
+ // stroke endpoints — eraser center 근방 (radius 안 충분히 내포)
+ val strokeOffset: Long = boundaryRadius / 2 // < radius — 교차 보장
+ val intersecting = strokeElementAt(
+ startX = boundaryCenter - strokeOffset,
+ startY = boundaryCenter - strokeOffset,
+ endX = boundaryCenter + strokeOffset,
+ endY = boundaryCenter + strokeOffset
+ )
+ documentFlow.value = documentWithOverlays(listOf(intersecting))
 
-    /**
-     * 선분이 원을 통과하는 경우 교차 감지
-     *
-     * 기하학적 상황:
-     * - 선분: (0, 500000) → (1000000, 500000) (수평선)
-     * - 원: (500000, 500000), 반경 100000
-     * - 결과: 선분이 원의 중심을 통과 → 교차
-     */
-    @Test
-    fun `segment passes through circle center is detected as intersection`() = runTest {
-        // Arrange: 원의 중심을 통과하는 수평선
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(0, 500000, 0.5f),
-                StrokePoint(1000000, 500000, 0.5f)
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
+ // Act — Long boundary 영역 안 eraser 호출
+ // (segmentIntersectsCircle 안 `b * b ~ 10^28` 영역 Double widening 안 산술)
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = boundaryCenter,
+ eraserCenterY = boundaryCenter,
+ eraserRadius = boundaryRadius
+ )
 
-        // Act: 선분의 중심점에서 지우개 사용
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 100000)
+ // Assert — Long boundary 영역 안 정상 교차 판정 (Double widening 안 산술 회귀 0)
+ // 본 testcase 가 PASS = UDQ-164-8=A Double widening 안 회귀 0 보장.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, intersecting.id))
+ }
+ }
 
-        // Assert: 교차 감지되어 삭제됨
-        assertEquals("Segment passing through circle should be erased", 0, testParagraph.elements.size)
-    }
+ // ========================================
+ // Fixture helpers
+ // ========================================
 
-    /**
-     * 선분 끝점이 원 내부인 경우 교차 감지
-     *
-     * 기하학적 상황:
-     * - 선분: (450000, 500000) → (600000, 500000)
-     * - 원: (500000, 500000), 반경 100000
-     * - 결과: 선분의 일부가 원 내부 → 교차
-     */
-    @Test
-    fun `segment with endpoint inside circle is detected as intersection`() = runTest {
-        // Arrange: 끝점이 원 내부인 선분
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(450000, 500000, 0.5f),
-                StrokePoint(550000, 500000, 0.5f)
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
+ /**
+ * 명시 좌표 범위 (Page-local EMU) 의 단일 [StrokeElement] fixture.
+ *
+ * I-PE1 invariant (bounds.width > 0 && bounds.height > 0) 만족을 위해 endX > startX,
+ * endY > startY 를 호출자가 보장해야 합니다. points = (start, end) 2 개 — 선분 교차
+ * 알고리즘의 최소 점 수 충족.
+ */
+ private fun strokeElementAt(
+ startX: Long,
+ startY: Long,
+ endX: Long,
+ endY: Long
+ ): StrokeElement {
+ require(endX > startX) { "endX > startX 필요 — I-PE1 정합" }
+ require(endY > startY) { "endY > startY 필요 — I-PE1 정합" }
 
-        // Act: 원의 중심에서 지우개 사용
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 100000)
+ return StrokeElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = startX, top = startY, right = endX, bottom = endY),
+ zOrder = 0,
+ penType = PenType.PEN,
+ color = 0xFF000000.toInt(),
+ baseWidth = 2.0f,
+ points = listOf(
+ StrokePoint(x = startX, y = startY, pressure = 1.0f, timestamp = 0L),
+ StrokePoint(x = endX, y = endY, pressure = 1.0f, timestamp = 1L)
+ )
+ )
+ }
 
-        // Assert: 교차 감지되어 삭제됨
-        assertEquals("Segment with endpoint inside circle should be erased", 0, testParagraph.elements.size)
-    }
+ /**
+ * 단일 [PermanentPage] 만 보유하는 Document fixture.
+ *
+ * @param overlays page.overlays 에 등록할 [StrokeElement] 리스트.
+ * @param actualPageId 생성된 PermanentPage 의 id. 기본값 = [pageId] (test field).
+ * Test 5 (Page not found) 만 다른 PageId 지정.
+ */
+ private fun documentWithOverlays(
+ overlays: List<StrokeElement>,
+ actualPageId: PageId = pageId
+ ): Document {
+ val base = Document.createEmpty()
+ val basePage = base.pages.first() as PermanentPage
+ val customPage = PermanentPage(
+ id = actualPageId,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = overlays,
+ flow = basePage.flow,
+ ephemeralPageIds = emptyList()
+ )
+ return Document(
+ id = base.id,
+ pages = listOf<Page>(customPage),
+ metadata = null
+ )
+ }
 
-    /**
-     * 선분이 원과 접하는 경우 교차 감지
-     *
-     * 기하학적 상황:
-     * - 선분: (500000, 0) → (500000, 600000) (수직선)
-     * - 원: (500000, 300000), 반경 100000
-     * - 결과: 선분이 원과 접함 → 교차 (경계 포함)
-     */
-    @Test
-    fun `segment tangent to circle is detected as intersection`() = runTest {
-        // Arrange: 원과 접하는 수직선
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(500000, 0, 0.5f),
-                StrokePoint(500000, 600000, 0.5f)
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
-
-        // Act: 선분과 접하는 원으로 지우개 사용
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 400000, 300000, 100000)
-
-        // Assert: 교차 감지되어 삭제됨
-        assertEquals("Segment tangent to circle should be erased", 0, testParagraph.elements.size)
-    }
-
-    /**
-     * 선분이 원과 교차하지 않는 경우
-     *
-     * 기하학적 상황:
-     * - 선분: (0, 0) → (100000, 100000)
-     * - 원: (500000, 500000), 반경 50000
-     * - 결과: 선분과 원이 완전히 분리 → 교차하지 않음
-     */
-    @Test
-    fun `segment outside circle is not detected as intersection`() = runTest {
-        // Arrange: 원과 떨어진 선분
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(0, 0, 0.5f),
-                StrokePoint(100000, 100000, 0.5f)
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
-
-        // Act: 떨어진 위치에서 지우개 사용
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 50000)
-
-        // Assert: 교차하지 않으므로 유지됨
-        assertEquals(
-            "Segment outside circle should not be erased",
-            1,
-            testParagraph.elements.size
-        )
-    }
-
-    /**
-     * 매우 짧은 Stroke (거의 점)이 원 내부인 경우 교차 감지
-     *
-     * 시나리오:
-     * - Stroke: 2개 포인트가 거의 같은 위치 (500000, 500000) ~ (500010, 500010)
-     * - 원: (500000, 500000), 반경 100000
-     * - 결과: Stroke가 원 내부 → 교차
-     */
-    @Test
-    fun `short stroke near point inside circle is detected as intersection`() = runTest {
-        // Arrange: 거의 점인 Stroke
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(500000, 500000, 0.5f),
-                StrokePoint(500010, 500010, 0.5f)  // 매우 가까운 점
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
-
-        // Act: 점을 포함하는 원으로 지우개 사용
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 100000)
-
-        // Assert: 교차 감지되어 삭제됨
-        assertEquals(
-            "Short stroke near point inside circle should be erased",
-            0,
-            testParagraph.elements.size
-        )
-    }
-
-    /**
-     * 매우 짧은 Stroke가 원 밖인 경우 교차하지 않음
-     *
-     * 시나리오:
-     * - Stroke: 2개 포인트가 거의 같은 위치 (100000, 100000) ~ (100010, 100010)
-     * - 원: (500000, 500000), 반경 50000
-     * - 결과: Stroke가 원 밖 → 교차하지 않음
-     */
-    @Test
-    fun `short stroke near point outside circle is not detected as intersection`() = runTest {
-        // Arrange: 거의 점인 Stroke
-        val stroke = createStroke(
-            points = listOf(
-                StrokePoint(100000, 100000, 0.5f),
-                StrokePoint(100010, 100010, 0.5f)  // 매우 가까운 점
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke)
-        testParagraph.addElement(drawingElement)
-
-        // Act: 점을 포함하지 않는 원으로 지우개 사용
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 50000)
-
-        // Assert: 교차하지 않으므로 유지됨
-        assertEquals(
-            "Short stroke near point outside circle should not be erased",
-            1,
-            testParagraph.elements.size
-        )
-    }
-
-    /**
-     * 여러 Stroke를 가진 DrawingElement에서 하나의 Stroke만 교차하는 경우
-     *
-     * 시나리오:
-     * - DrawingElement: 2개 Stroke
-     *   - stroke1: (100000, 100000) → (200000, 200000) (교차하지 않음)
-     *   - stroke2: (450000, 450000) → (550000, 550000) (교차함)
-     * - 원: (500000, 500000), 반경 100000
-     * - 결과: 하나의 Stroke만 교차해도 DrawingElement 전체 삭제
-     */
-    @Test
-    fun `DrawingElement with multiple strokes is erased if any stroke intersects`() = runTest {
-        // Arrange: 2개 Stroke를 가진 DrawingElement
-        val stroke1 = createStroke(
-            points = listOf(
-                StrokePoint(100000, 100000, 0.5f),
-                StrokePoint(200000, 200000, 0.5f)
-            )
-        )
-        val stroke2 = createStroke(
-            points = listOf(
-                StrokePoint(450000, 450000, 0.5f),
-                StrokePoint(550000, 550000, 0.5f)
-            )
-        )
-        val drawingElement = DrawingElement()
-        drawingElement.addStroke(stroke1)
-        drawingElement.addStroke(stroke2)
-        testParagraph.addElement(drawingElement)
-
-        // Act: stroke2와 교차하는 원으로 지우개 사용
-        viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 100000)
-
-        // Assert: 전체 DrawingElement 삭제됨
-        assertEquals(
-            "DrawingElement should be erased if any stroke intersects",
-            0,
-            testParagraph.elements.size
-        )
-    }
-
-    /**
-     * 빈 Paragraph에 대한 지우개 사용
-     *
-     * 시나리오:
-     * - 빈 Paragraph에 eraseDrawingElementsAt() 호출
-     * - 예외 없이 정상 처리
-     */
-    @Test
-    fun `eraseDrawingElementsAt on empty paragraph is handled gracefully`() = runTest {
-        // Act & Assert: 예외 발생하지 않음
-        try {
-            viewModel.eraseDrawingElementsAt(testParagraph.id, 500000, 500000, 100000)
-        } catch (e: Exception) {
-            fail("Should not throw exception for empty paragraph: ${e.message}")
-        }
-
-        // Assert: Paragraph는 여전히 비어있음
-        assertEquals("Paragraph should remain empty", 0, testParagraph.elements.size)
-    }
-
-    // ========================================
-    // 헬퍼 메서드
-    // ========================================
-
-    /**
-     * Stroke 생성 (실제 객체)
-     *
-     * @param points 스트로크의 포인트 리스트
-     * @return Stroke 객체
-     */
-    private fun createStroke(points: List<StrokePoint>): Stroke {
-        val stroke = Stroke(
-            id = java.util.UUID.randomUUID().toString(),
-            penType = PenType.PEN,
-            color = 0xFF000000.toInt(),
-            baseWidth = 2.0f,
-            timestamp = System.currentTimeMillis()
-        )
-        for (point in points) {
-            stroke.addPoint(point)
-        }
-        return stroke
-    }
+ /** 기본 empty Document — setUp 의 documentFlow 초기 값. */
+ private fun emptyDocument(): Document = documentWithOverlays(emptyList())
 }

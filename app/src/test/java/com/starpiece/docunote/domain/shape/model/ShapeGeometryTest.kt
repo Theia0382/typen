@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * ShapeGeometry 단위 테스트 (DOCUNOTE-21 Stage 11)
+ * ShapeGeometry 단위 테스트
  *
  * 테스트 범위:
  * - calculateBounds(): 바운딩 박스 계산

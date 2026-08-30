@@ -6,6 +6,10 @@ package com.starpiece.docunote.domain.layout.model
  * 문서 요소(Paragraph, Drawing 등)의 경계를 표현합니다.
  * 레이아웃 계산, hit test, 렌더링 등에 사용됩니다.
  *
+ * **좌표 타입**: `Long`
+ * - A0 페이지(~42M EMU) + multi-page 누적(>= 10 pages, ~107M+) + extreme zoom out 안전 보장
+ * - PointEMU / CoordinateSystem 시그니처 SSoT 정합 (Long 통일)
+ *
  * @property left 좌측 경계 (EMU)
  * @property top 상단 경계 (EMU)
  * @property right 우측 경계 (EMU)
@@ -13,52 +17,57 @@ package com.starpiece.docunote.domain.layout.model
  *
  * 사용 예:
  * ```kotlin
- * val bounds = layoutEngine.getParagraphBounds(paragraph)
- * if (bounds.contains(emu_x, emu_y)) {
- *     // 클릭된 Paragraph
+ * val contentArea = layoutEngine.computeContentArea(pageSettings)
+ * if (contentArea.contains(emu_x, emu_y)) {
+ *     // 페이지 콘텐츠 영역 안
  * }
  * ```
  */
 @kotlinx.serialization.Serializable
 data class RectEMU(
-    val left: Int,
-    val top: Int,
-    val right: Int,
-    val bottom: Int
+    val left: Long,
+    val top: Long,
+    val right: Long,
+    val bottom: Long
 ) {
     /**
      * 영역 너비 (EMU)
      */
-    val width: Int
+    val width: Long
         get() = right - left
 
     /**
      * 영역 높이 (EMU)
      */
-    val height: Int
+    val height: Long
         get() = bottom - top
 
     /**
      * 중심점 X 좌표 (EMU)
      */
-    val centerX: Int
+    val centerX: Long
         get() = (left + right) / 2
 
     /**
      * 중심점 Y 좌표 (EMU)
      */
-    val centerY: Int
+    val centerY: Long
         get() = (top + bottom) / 2
 
     /**
      * 특정 점이 영역 내부에 있는지 확인
      *
+     * **반열림 구간**: `left ≤ x < right && top ≤ y < bottom`
+     *
+     * 인접 영역 hit test 중복 방지를 위한 반열림 구간 (`RectPx.contains` /
+     * `android.graphics.RectF.contains` / `RectF.intersects` 등 Android Graphics 정합).
+     *
      * @param x X 좌표 (EMU)
      * @param y Y 좌표 (EMU)
-     * @return true if inside, false otherwise
+     * @return 내부이면 true (right / bottom 경계는 제외)
      */
-    fun contains(x: Int, y: Int): Boolean {
-        return x in left..right && y in top..bottom
+    fun contains(x: Long, y: Long): Boolean {
+        return x >= left && x < right && y >= top && y < bottom
     }
 
     /**
@@ -86,11 +95,11 @@ data class RectEMU(
     }
 
     // ========================================================================
-    // P1: RectEMU 유효성 검증 (Stage 2)
+    // RectEMU 유효성 검증
     // ========================================================================
 
     /**
-     * 영역이 유효한지 검증 (Stage 2)
+     * 영역이 유효한지 검증
      *
      * RectEMU의 유효성을 검증하여 잘못된 영역이 시스템에 전파되는 것을 방지합니다.
      *
@@ -112,7 +121,7 @@ data class RectEMU(
      *
      * **사용 예**:
      * ```kotlin
-     * fun createBounds(x1: Int, y1: Int, x2: Int, y2: Int): RectEMU {
+     * fun createBounds(x1: Long, y1: Long, x2: Long, y2: Long): RectEMU {
      *     val bounds = RectEMU(
      *         left = min(x1, x2),
      *         top = min(y1, y2),
@@ -156,6 +165,7 @@ data class RectEMU(
         }
 
         // 3. 최대값 검증
+        // MAX_EMU_COORDINATE Long 정합 — RectEMU(Long) ↔ MAX_EMU_COORDINATE(Long) 동형 비교.
         val maxCoord = com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_EMU_COORDINATE
         require(left <= maxCoord) {
             "left ($left) exceeds maximum ($maxCoord)"
@@ -200,10 +210,10 @@ data class RectEMU(
      *     // 유효하지 않으면 정규화
      *     Log.w(TAG, "Invalid rect detected, normalizing: $rect")
      *     return RectEMU(
-     *         left = max(0, min(rect.left, rect.right)),
-     *         top = max(0, min(rect.top, rect.bottom)),
-     *         right = max(0, max(rect.left, rect.right)),
-     *         bottom = max(0, max(rect.top, rect.bottom))
+     *         left = max(0L, min(rect.left, rect.right)),
+     *         top = max(0L, min(rect.top, rect.bottom)),
+     *         right = max(0L, max(rect.left, rect.right)),
+     *         bottom = max(0L, max(rect.top, rect.bottom))
      *     )
      * }
      * ```
@@ -218,6 +228,30 @@ data class RectEMU(
     }
 
     /**
+     * I-PE1 invariant 보장 — `width > 0 && height > 0` 를 위한 epsilon padding 적용.
+     *
+     * 단일 점 도형 / 동일 좌표 시작점-끝점의 경우 calculateBounds 가 width / height = 0 인
+     * RectEMU 를 산출할 수 있으므로, [EPSILON] padding 을 right / bottom 에 적용합니다
+     * (1 EMU = 1/914400 inch, 시각적 영향 0).
+     *
+     * 이미 positive (width > 0 && height > 0) 인 경우 `this` 를 그대로 반환합니다
+     * (불필요한 인스턴스 생성 방지).
+     *
+     * @return width > 0 && height > 0 이 보장된 RectEMU
+     */
+    fun ensurePositive(): RectEMU {
+        val needsRightPadding = right <= left
+        val needsBottomPadding = bottom <= top
+        if (!needsRightPadding && !needsBottomPadding) return this
+        return RectEMU(
+            left = left,
+            top = top,
+            right = if (needsRightPadding) left + EPSILON else right,
+            bottom = if (needsBottomPadding) top + EPSILON else bottom
+        )
+    }
+
+    /**
      * 영역 확장
      *
      * 상하좌우로 지정된 크기만큼 영역을 확장합니다.
@@ -225,7 +259,7 @@ data class RectEMU(
      * @param delta 확장 크기 (EMU)
      * @return 확장된 새 영역
      */
-    fun expand(delta: Int): RectEMU {
+    fun expand(delta: Long): RectEMU {
         return RectEMU(
             left = left - delta,
             top = top - delta,
@@ -254,21 +288,25 @@ data class RectEMU(
 
     companion object {
         /**
-         * 빈 영역 생성
+         * EMU 좌표 비교 시 사용하는 허용 오차 (1 EMU = 1/914400 inch, 시각적 영향 0).
+         *
+         * Domain / Application / Presentation 레이어 전체에서 bounds padding 및
+         * bounds-geometry 정합 검증 (`I-SE1`) 에 사용되는 **SSoT 상수**.
+         *
+         * **용도**:
+         * - I-PE1 invariant 보장: `bounds.width > 0 && bounds.height > 0` 를 위해
+         *   단일 점 / 정지 도형 / 수직·수평 선에 epsilon padding 적용.
+         * - I-SE1 invariant 검증: `bounds ≈ geometry.calculateBounds()` 정합 시
+         *   허용 오차로 사용.
+         *
+         * @see com.starpiece.docunote.domain.document.model.ShapeElement (I-SE1)
+         * @see com.starpiece.docunote.domain.document.model.PageElement (I-PE1)
          */
-        fun empty(): RectEMU = RectEMU(0, 0, 0, 0)
+        const val EPSILON: Long = 1L
 
         /**
-         * 너비와 높이로 영역 생성
-         *
-         * @param left 좌측 경계
-         * @param top 상단 경계
-         * @param width 너비
-         * @param height 높이
-         * @return 생성된 영역
+         * 빈 영역 생성
          */
-        fun fromDimensions(left: Int, top: Int, width: Int, height: Int): RectEMU {
-            return RectEMU(left, top, left + width, top + height)
-        }
+        fun empty(): RectEMU = RectEMU(0L, 0L, 0L, 0L)
     }
 }

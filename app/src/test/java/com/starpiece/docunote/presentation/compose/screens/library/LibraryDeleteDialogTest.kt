@@ -37,13 +37,13 @@ import org.robolectric.annotation.Config
 
 /**
  * LIB-INT-DELETE-1 (Tier 2 Compose UI 통합) — Delete UI → Repository 인덱스 갱신 시나리오
- * (DOCUNOTE-141 Stage 4, Planning §3.2.3 / §3.8.4).
+ *.
  *
  * # 진입점 (UDQ-3)
  *
- * Stage 2 [LibraryScreenTestSetup] 와 동일하게 [LibraryScreenContent] 를 직접 호출한다.
+ * [LibraryScreenTestSetup] 와 동일하게 [LibraryScreenContent] 를 직접 호출한다.
  * Delete 흐름은 [LibraryScreen] 의 `deleteTarget` 상태 관리 + [DeleteConfirmDialog] 결선이
- * 필요하므로, Stage 4 Rename 테스트와 동일한 구조의 wrapper Composable ([DeleteTestHost]) 을 사용한다.
+ * 필요하므로, Rename 테스트와 동일한 구조의 wrapper Composable ([DeleteTestHost]) 을 사용한다.
  * wrapper 는 [LibraryScreen] L138~140, L300~324 의 Dialog 결선 코드와 1:1 대응한다.
  *
  * # Test Double 전략 (D5 — Tier 1/2 단위 패턴, Planning §3.3.4)
@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `delete(itemId)` 호출 시 항목 제거 + emit. 멱등성 정책 ([LocalLibraryRepository.delete])
  *   동일 — 이미 없으면 false 반환.
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`.
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`.
  *
  * # Cleanup (D7)
  *
@@ -69,7 +69,7 @@ import org.robolectric.annotation.Config
  * **Planning §3.8.4 와의 차이**:
  * - `delete_dialogDismiss_preservesItem` 은 시스템 백 누름 흐름이 Robolectric 환경에서 신뢰
  *   가능한 자동화가 어려워 (R3 — Compose dispose timing 비결정성), `dialog displays target
- *   display name` 으로 대체. 백 누름 검증은 Manual S-LIB-DELETE-1 보강 (Stage 10) 으로 이관.
+ *   display name` 으로 대체. 백 누름 검증은 Manual S-LIB-DELETE-1 보강 으로 이관.
  * - `delete_multipleItems_correctOneRemoved` 와 `delete_happyPath_removesCard` 는 동일 의미
  *   (다중 항목 중 1개 삭제 — A 케이스에 통합).
  *
@@ -106,12 +106,12 @@ class LibraryDeleteDialogTest : BaseTest() {
      *
      * 두 카드가 모두 표시된 상태에서 첫 카드 ⋮ 만 클릭하기 위해 "삭제 대상" 카드만 단일로 두고,
      * 두 번째 카드는 정렬된 위치에 표시한다. [LibraryCardRobot.clickCardMenu] 의 단일 카드 가정
-     * (Stage 2 §2.2.2) 에 부합하도록 첫 카드 ⋮ → 메뉴 → "삭제" 흐름만 사용한다.
+     *  에 부합하도록 첫 카드 ⋮ → 메뉴 → "삭제" 흐름만 사용한다.
      *
-     * Stage 4 의 Robot 한계로, 본 케이스는 두 카드가 displayName 으로 어느 한 쪽이 단일 매칭이
+     * Robot 한계로, 본 케이스는 두 카드가 displayName 으로 어느 한 쪽이 단일 매칭이
      * 되도록 두 카드의 ⋮ 노드를 모두 노출하되, 첫 ⋮ 노드 ([LibraryCardRobot.clickCardMenu] 가
      * `onAllNodesWithContentDescription("더보기")[0]` 사용) 를 클릭하여 정렬 첫 자리 카드를
-     * 제거하는 시나리오로 구성한다 (Stage 6 의 다중 카드 정밀 disambiguation 은 본 Stage 비범위).
+     * 제거하는 시나리오로 구성한다.
      */
     @Test
     fun `LIB-INT-DELETE-1-A happy path removes card and updates repository`() {
@@ -296,12 +296,6 @@ class LibraryDeleteDialogTest : BaseTest() {
             mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
                 .also { every { it.get(any()) } returns null }
         }
-        val thumbnailGenerator = remember {
-            mockk<com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator>(relaxed = true)
-        }
-        val documentRepository = remember {
-            mockk<com.starpiece.docunote.domain.document.repository.DocumentRepository>(relaxed = true)
-        }
 
         // LibraryScreen 의 sortedItems (modifiedAt 내림차순) 와 동일
         val sortedItems = items.sortedByDescending { it.modifiedAt }
@@ -316,8 +310,7 @@ class LibraryDeleteDialogTest : BaseTest() {
             onPdfExport = {},
             onDelete = { item -> deleteTarget = item },
             thumbnailCache = thumbnailCache,
-            thumbnailGenerator = thumbnailGenerator,
-            documentRepository = documentRepository,
+            onEnsureThumbnail = { null },
         )
 
         deleteTarget?.let { target ->

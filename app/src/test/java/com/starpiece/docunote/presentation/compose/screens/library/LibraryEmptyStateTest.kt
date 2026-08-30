@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LibraryEmptyState] Compose UI 단위 테스트 (DOCUNOTE-136 Stage 4, Planning §5).
+ * [LibraryEmptyState] Compose UI 단위 테스트.
  *
  * # 검증 시나리오
  *

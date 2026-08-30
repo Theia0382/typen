@@ -42,12 +42,12 @@ import org.robolectric.annotation.Config
 
 /**
  * LIB-INT-RENAME-1 (Tier 2 Compose UI 통합) — Rename UI → Repository 통합 시나리오
- * (DOCUNOTE-141 Stage 4, Planning §3.2.2 / §3.8.3).
+ *.
  *
  * # 진입점 (UDQ-3)
  *
- * Stage 2 [LibraryScreenTestSetup] 와 동일하게 [LibraryScreenContent] 를 직접 호출한다.
- * 단, Stage 4 의 Rename 흐름은 [LibraryScreen] 의 `renameTarget` 상태 관리 + [RenameDialog]
+ * [LibraryScreenTestSetup] 와 동일하게 [LibraryScreenContent] 를 직접 호출한다.
+ * 단, Rename 흐름은 [LibraryScreen] 의 `renameTarget` 상태 관리 + [RenameDialog]
  * 결선이 필요하다 — [LibraryScreenContent] 자체는 Dialog 를 노출하지 않으므로 본 테스트는
  * **LibraryScreen 의 Dialog 결선 패턴을 재현하는 테스트 전용 wrapper Composable** ([RenameTestHost])
  * 을 사용한다. wrapper 가 LibraryScreen 코드를 정확히 재현하지 못하면 검증 의미가 없으므로,
@@ -58,7 +58,7 @@ import org.robolectric.annotation.Config
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `rename(itemId, newName)` 호출 시 항목 displayName 갱신 + emit. 실 [LocalLibraryRepository] 와
  *   동일한 mutex 직렬화 의미를 보존한다.
- * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`
+ * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
  *   (LibraryScreenTest 패턴 동일).
  *
  * # Cleanup (D7)
@@ -334,12 +334,6 @@ class LibraryRenameDialogTest : BaseTest() {
             mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
                 .also { every { it.get(any()) } returns null }
         }
-        val thumbnailGenerator = remember {
-            mockk<com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator>(relaxed = true)
-        }
-        val documentRepository = remember {
-            mockk<com.starpiece.docunote.domain.document.repository.DocumentRepository>(relaxed = true)
-        }
 
         LibraryScreenContent(
             items = items,
@@ -351,8 +345,7 @@ class LibraryRenameDialogTest : BaseTest() {
             onPdfExport = {},
             onDelete = {},
             thumbnailCache = thumbnailCache,
-            thumbnailGenerator = thumbnailGenerator,
-            documentRepository = documentRepository,
+            onEnsureThumbnail = { null },
         )
 
         renameTarget?.let { target ->
@@ -396,7 +389,7 @@ class LibraryRenameDialogTest : BaseTest() {
      * # 비범위 (YAGNI)
      *
      * - delete / import / export / observeAll 외 메서드 미구현 — 본 테스트 영역에서 호출되지 않음
-     * - [LibraryRepository] 인터페이스 전체 구현 X — Stage 4 Rename 시나리오만 지원
+     * - [LibraryRepository] 인터페이스 전체 구현 X — Rename 시나리오만 지원
      */
     private class InMemoryLibraryRepositoryFake(initial: List<LibraryItem>) {
         private val _items = MutableStateFlow(initial.toList())

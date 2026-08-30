@@ -11,12 +11,12 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * SAF Uri ↔ FileManager atomic 정책 어댑터 (DOCUNOTE-149 Stage 4, D2 = C Hybrid).
+ * SAF Uri ↔ FileManager atomic 정책 어댑터 (Hybrid 패턴).
  *
  * # 책임
  *
  * - Android Uri (SAF 결과) 를 [FileManager] 의 atomic write/read 정책 흐름에 통합
- * - [LocalFileManager] 의 tmp 디렉토리 / atomic 의미 봉인을 위임받아 보존
+ * - [LocalFileManager] 의 tmp 디렉토리 발급 절차를 재사용 (목적지 원자 교체 정책은 재사용 대상 아님)
  *
  * # 책임 분리 (Hybrid 패턴)
  *
@@ -24,25 +24,27 @@ import java.io.OutputStream
  *   Android Framework 의존 0.
  * - [SafFileBridge] (본 클래스): SAF Uri 처리 (Android Framework 의존 — Data Layer 어댑터, 정당).
  *
- * # 사용 위치 (DOCUNOTE-149 Stage 10 시점)
+ * # 사용 위치
  *
- * - **현재 production 호출자 0**: DOCUNOTE-149 Stage 5 (D1) 에서 LocalLibraryRepository 가
- *   InputStream / OutputStream 추상화로 이관되어 SafFileBridge 미사용. Stage 9 (D2) 에서
- *   LocalLibraryRepository 의 ctor 인자도 제거됨.
- * - **DocumentManager 의존도 제거**: Stage 10 (D4 + UDQ-3) 에서 DocumentManager 의
- *   `saveDocumentToUri` / `loadDocumentFromUri` Deprecated 메서드와 MainActivity SAF
- *   launcher 흐름이 dead code 로 검증되어 일괄 제거. DocumentManager 는 더 이상
- *   SafFileBridge 를 ctor 의존으로 보유하지 않음.
+ * - **현재 production 호출자 0**: LocalLibraryRepository 가 InputStream / OutputStream
+ *   추상화로 SAF Uri I/O 를 직접 처리하므로 SafFileBridge 는 production 흐름에서 미사용.
  * - **본 클래스 보존 사유**: 단위 테스트 (`SafFileBridgeTest`) 가 atomic 정책 봉인 보존
- *   계약을 검증 중 + 향후 SAF Export / Import 메뉴 재도입 시 재활용 가능 (DOCUNOTE-138
- *   후속 이슈에서 재검토 예정).
+ *   계약을 검증 중 + 향후 SAF Export / Import 메뉴 재도입 시 재활용 가능.
  *
- * # Atomic Write 정책 (FileManager 와 동일, UDQ-2 = A)
+ * # Atomic Write 정책 — path 모드(FileManager)와 다른 정책
  *
  * 1. [LocalFileManager.newTmpFile] 로 tmp 경로 획득 (internal API 위임)
  * 2. tmp 파일에 writer 콜백을 통해 직렬화 결과 작성
- * 3. ContentResolver.openOutputStream(uri) 로 tmp → uri 복사
+ * 3. ContentResolver.openOutputStream(uri) 로 tmp → uri **스트리밍 복사**
  * 4. 정상 시 tmp 즉시 삭제, 실패 시 tmp 보존 (복구 경로 제공)
+ *
+ * tmp 스테이징 절차(1~2)는 [FileManager]/[LocalFileManager] 의 path 모드와 동일하게
+ * 재사용하지만, **목적지 교체 단계(3)는 동일 atomic 정책이 아닙니다** — path 모드는
+ * `Files.move(..., ATOMIC_MOVE)` 로 목적지를 원자 교체해 reader 가 빈/부분 파일을
+ * 보지 않는 창(window)이 없는 반면, 본 클래스는 `ContentResolver` 가 노출하는 것이
+ * 스트림 API 뿐이라(파일시스템 rename 접근 불가) uri 목적지를 원자적으로 교체할 수
+ * 없습니다 — 복사 도중 실패하면 uri 가 가리키는 대상이 부분 내용 상태로 남을 수
+ * 있습니다. usableSpace 기반 사전 디스크 풀 체크도 SAF 에는 없습니다 (아래 "SAF 한계" 참조).
  *
  * tmp 디렉토리 SSoT 는 [LocalFileManager] 가 보유 — 동일 패키지 internal 가시성 활용으로
  * SSoT 분산 회피.
@@ -107,7 +109,7 @@ class SafFileBridge(
     @Throws(IOException::class)
     suspend fun writeAtomic(uri: Uri, writer: (OutputStream) -> Unit) {
         withContext(Dispatchers.IO) {
-            // 1) tmp 경로 발급 — atomic 정책 SSoT 위임 (UDQ-2 = A)
+            // 1) tmp 경로 발급 — atomic 정책 SSoT 위임
             val tmp = fileManager.newTmpFile()
             var copied = false
             try {
@@ -142,7 +144,7 @@ class SafFileBridge(
 
                 copied = true
             } finally {
-                // 4) atomic 정책 P4: 정상 시 즉시 삭제, 실패 시 보존
+                // 4) atomic 정책: 정상 시 즉시 삭제, 실패 시 보존
                 if (copied) {
                     tmp.delete()
                 }

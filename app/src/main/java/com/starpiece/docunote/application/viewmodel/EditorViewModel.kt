@@ -1,0 +1,1115 @@
+package com.starpiece.docunote.application.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.starpiece.docunote.application.autosave.AutoSaveController
+import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.canDeletePage
+import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
+import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.findParagraph
+import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.isPageContentEmpty
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.EditorEngine
+import com.starpiece.docunote.domain.editor.EditorResult
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.OverlayAddResult
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextFormatPatch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * LAYOUT 탭 표시·재-seed 판정용 파생값 — 커서 소유 PermanentPage 의 정체와 설정의 원자 쌍.
+ *
+ * ownerPageId 와 pageSettings 를 한 값으로 묶는 이유: 별도 StateFlow 2개로 나누면 독립
+ * 방출 사이에 "신 owner + 구 settings" 짝이 1회 노출될 수 있고, 그 짝으로 여백 프리셋
+ * 재-seed 가 발화하면 구 페이지 여백으로 오시드된다. 원자 쌍이 이를 구조 배제한다.
+ *
+ * @property ownerPageId 커서 소유 PermanentPage 의 id. 해상 실패(전이 창 — 신 document 와
+ *   구 cursor 의 1회 조합 등) 시 null — 소비자는 null 을 "판정 보류" 로 다룬다.
+ * @property pageSettings 소유 페이지의 설정. 해상 실패 시 [PageSettings.DEFAULT] 폴백.
+ */
+data class CurrentPageSettings(
+ val ownerPageId: PageId?,
+ val pageSettings: PageSettings
+)
+
+/**
+ * Editor 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
+ *
+ * # 책임 ([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.2 정합)
+ *
+ * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
+ * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
+ * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
+ * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종 위에서 [document] /
+ * [cursor] 로부터 산출되는 파생 [StateFlow] 3종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
+ * 단독 map, 아래 "11 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
+ * 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
+ *
+ * # 단일 ViewModel
+ *
+ * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
+ * [dispatch] / [installDocument] / [setDocument] / [undo] / [redo] / [StateFlow] 로
+ * 일원화한다. 외부 문서 install 진입점은 [installDocument] (멱등 가드) 이며
+ * [setDocument] 는 그 위임 대상이다.
+ *
+ * # 11 [StateFlow]
+ *
+ * base 8종([document]~[canRedo]) 은 [EditorResult] 반영·UndoStack sampling 대상이고, 파생
+ * 3종([canDeleteCurrentPage]~[currentPageSettings]) 은 [document] / [cursor] 위에서 산출되는
+ * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 2종은
+ * [combine]).
+ *
+ * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
+ * 2. [cursor] — 현재 [Cursor] (paragraphId / charOffset 2-tuple)
+ * 3. [selection] — 현재 [Selection] (anchor / focus 2 cursor)
+ * 4. [documentVersion] — Document 인스턴스 변경 카운터
+ * 5. [lastOutcome] — 직전 dispatch 의 [ExecutionOutcome] (사용자 피드백 / 토스트 / 로깅)
+ * 6. [pendingFormat] — collapsed-selection 서식 토글의 transient state ([TextFormatPatch])
+ * 7. [canUndo] — Undo 가능 여부 ([EditorEngine] UndoStack 가용 상태 sampling, UI 버튼 source)
+ * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
+ * 9. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
+ * 10. [isCurrentPageContentEmpty] — [document] / [cursor] 파생, 삭제 확인 다이얼로그 게이팅
+ * 11. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
+ *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
+ *
+ * # documentVersion 정책 (별도 [MutableStateFlow])
+ *
+ * [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.3: [Document] 인스턴스가
+ * 변경되었을 때만 [documentVersion] 이 증가합니다
+ * (cursor / selection 만 변경된 [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] 에서는
+ * 불변). Compose 의 `collectAsState()` 는 [Document] 인스턴스의 referential equality 변경을 감지
+ * 하지 못하는 경우가 있으므로, 별도 [Long] counter 를 두어 recomposition 을 강제 트리거합니다.
+ *
+ * 판정 기준은 [EditorResult.document] 가 직전 [_document.value] 와 referential equality (`!==`)
+ * 를 갖는지 입니다 — Editor 의 immutable copy-on-write 정책상 mutation 이 발생하면 항상 새
+ * 인스턴스가 산출되므로 referential equality 비교만으로 정확히 판정 가능합니다.
+ *
+ * # AutoSave 연동
+ *
+ * [documentVersion] 증가는 [AutoSaveController] 의 dirty 판정(`documentVersion > savedVersion`)
+ * 대상입니다. Controller 는 [autoSave] 로 노출되며 자체 debounce(2s) + 최대 대기 상한(10s)
+ * 루프로 저장 시점을 결정합니다. Presentation 계층의 `AutoSaveEffect` 컴포저블이 Compose
+ * 생명주기 이벤트(`ON_PAUSE` / `onDispose`)를 [autoSave] 로 전달하는 얇은 어댑터 역할을 합니다
+ * (KDoc 링크가 아니라 평문으로 적습니다 — Application 계층 문서가 Presentation 심볼을 지목하지
+ * 않기 위함입니다).
+ *
+ * # Application Layer 위치
+ *
+ * 본 ViewModel 은 Application Layer (`application/viewmodel/`) 에 위치합니다 — Domain Layer 는
+ * Android Lifecycle [ViewModel] 의존 0 정책 (Domain Layer 순수성). [EditorEngine] / [EditorCommand]
+ * / [EditorResult] / [Document] / [Cursor] / [Selection] / [ExecutionOutcome] 은 모두 Domain
+ * Layer 타입입니다 — 본 ViewModel 은 그 사이의 양방향 통신 + Compose 친화적 [StateFlow]
+ * adapter 역할만 수행합니다.
+ *
+ * # 단일 transaction 정책
+ *
+ * 1 [dispatch] 호출 = 1 transaction. [EditorEngine.execute] 가 4-step atomic transaction
+ * (모델 변경 / [LayoutEngine] 호출 / cursor / selection 재매핑 / UndoStack snapshot 적재) 을 보장
+ * 하므로, 본 ViewModel 은 단순히 [EditorResult] 를 [StateFlow] 로 broadcast 하는 역할만 수행
+ * 합니다. 중간 실패 시 [EditorResult.outcome] 의 [ExecutionOutcome.PromotionFailed] /
+ * [ExecutionOutcome.BackspaceNoOp] 등으로 사유가 보고됩니다.
+ *
+ * # 사용 예시
+ *
+ * ```kotlin
+ * // Compose Canvas 에서 StateFlow 구독
+ * @Composable
+ * fun EditorCanvas(viewModel: EditorViewModel = koinViewModel()) {
+ * val document by viewModel.document.collectAsState()
+ * val cursor by viewModel.cursor.collectAsState()
+ * val selection by viewModel.selection.collectAsState()
+ * val docVersion by viewModel.documentVersion.collectAsState()
+ *
+ * // Document 변경 시 자동 recomposition (docVersion 증가)
+ * Canvas(modifier = Modifier.fillMaxSize()) {
+ * renderDocument(document, cursor, selection)
+ * }
+ * }
+ *
+ * // 사용자 입력 dispatch
+ * viewModel.dispatch(EditorCommand.InsertText("Hello"))
+ * viewModel.dispatch(EditorCommand.DeleteBackward)
+ * viewModel.undo()
+ * viewModel.redo()
+ * ```
+ *
+ * @property editorEngine [EditorCommand] 실행 위임 대상 (Domain Layer 의 [EditorEngine] 인터페이스).
+ * @property logger ViewModel 관측성 채록 대상 — 격상 outcome(실패는 invariantId + message 로, 성공은
+ *   promotedPageId + 격상 전/후 시각 슬롯(`Document.pages` 인덱스) 으로), MoveCursor 미해상, 페이지
+ *   설정 적용 guard([applyPageSettingsToCurrentPage]) 를 채록한다. 기본값 [NoOpLogger] — 관측성과
+ *   무관한 단위 테스트는 주입을 생략할 수 있다.
+ *
+ * @see EditorEngine
+ * @see EditorCommand
+ * @see EditorResult
+ * @see ExecutionOutcome
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
+ */
+class EditorViewModel(
+ private val editorEngine: EditorEngine,
+ initialDocument: Document = Document.createEmpty(),
+ autoSaveDeps: AutoSaveDeps? = null,
+ private val logger: Logger = NoOpLogger,
+) : ViewModel() {
+
+ companion object {
+ private const val TAG = "EditorViewModel"
+ }
+
+ // ========================================
+ // 초기 cursor / selection 계산
+ // ========================================
+
+ private val initialCursor: Cursor = run {
+ val firstPage = initialDocument.pages.first()
+ // initialDocument.createEmpty() 는 PermanentPage(첫 PageElement) + 첫 Paragraph 보장.
+ val firstPermanentPage = firstPage as? com.starpiece.docunote.domain.document.model.PermanentPage
+ ?: error("Document.createEmpty() invariant 위반 — pages.first() 가 PermanentPage 가 아님")
+ val firstParagraph = firstPermanentPage.flow.paragraphs.first()
+ Cursor(
+ paragraphId = firstParagraph.id,
+ charOffset = 0
+ )
+ }
+
+ private val initialSelection: Selection = Selection.collapsed(initialCursor)
+
+ // ========================================
+ // 6 StateFlow (private MutableStateFlow + public StateFlow)
+ // ========================================
+
+ private val _document = MutableStateFlow(initialDocument)
+ /**
+ * 현재 [Document] — Compose Canvas / Renderer 의 single source of truth.
+ *
+ * 매 [dispatch] 호출마다 [EditorEngine.execute] 가 산출하는 새 [Document] 인스턴스로 갱신됩니다
+ * (immutable copy-on-write 패턴 — 변경되지 않은 paragraph / Run / overlay 인스턴스는 그대로
+ * 보존되어 구조적 sharing 이 유지됨).
+ */
+ val document: StateFlow<Document> = _document.asStateFlow()
+
+ private val _cursor = MutableStateFlow(initialCursor)
+ /**
+ * 현재 [Cursor] — caret rendering / IME composing buffer 위치 결정 source.
+ *
+ * (paragraphId / charOffset) 2-tuple. [EditorCommand.MoveCursor] /
+ * [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] / [EditorCommand.InsertParagraphBreak]
+ * 등의 dispatch 결과로 갱신됩니다.
+ */
+ val cursor: StateFlow<Cursor> = _cursor.asStateFlow()
+
+ private val _selection = MutableStateFlow(initialSelection)
+ /**
+ * 현재 [Selection] — selection rectangle rendering source.
+ *
+ * (anchor / focus) 2 [Cursor]. [Selection.isCollapsed] == true 면 단순 cursor 와 동치 (시각적
+ * selection rectangle 면적 0). [EditorCommand.MoveCursor] 는 collapse, [EditorCommand.ExtendSelection]
+ * 은 anchor 보존 + focus 이동.
+ */
+ val selection: StateFlow<Selection> = _selection.asStateFlow()
+
+ private val _documentVersion = MutableStateFlow(0L)
+ /**
+ * [Document] 인스턴스 변경 counter.
+ *
+ * Compose 의 `collectAsState()` 가 [Document] 인스턴스 변경을 referential equality 로 감지하지
+ * 못하는 경우 (상위 컴포넌트가 [Document] 를 capture 하는 시점에 따라) 에 대비해, 별도 [Long]
+ * counter 로 recomposition 을 강제 트리거합니다.
+ *
+ * 본 [StateFlow] 는 [EditorResult.document] 가 직전 [_document.value] 와 referential equality
+ * (`!==`) 를 갖지 않을 때만 1 증가합니다. cursor / selection 만 변경된 [EditorCommand.MoveCursor]
+ * / [EditorCommand.ExtendSelection] dispatch 에서는 불변 (Document 인스턴스 동일).
+ */
+ val documentVersion: StateFlow<Long> = _documentVersion.asStateFlow()
+
+ // ========================================
+ // 자동 저장
+ // ========================================
+
+ /**
+ * 자동 저장 오케스트레이션 — [documentVersion] dirty 판정 + debounce + 직렬화 + 상태 생산의
+ * 단일 소유자.
+ *
+ * [autoSaveDeps] 가 `null` 이면 [AutoSaveController.noOp] 로 대체되어 접근 계약이 항상
+ * non-null 로 유지된다(저장 호출 0 / 상태 항상 [com.starpiece.docunote.application.autosave.SavingState.Idle]).
+ * 프로덕션 배선(Koin factory)은 항상 실 [AutoSaveDeps] 를 전달하며, 자동 저장과 무관한
+ * 단위 테스트는 이 인자를 생략해 무해한 no-op 을 얻는다.
+ */
+ val autoSave: AutoSaveController = autoSaveDeps?.let { deps ->
+ AutoSaveController(
+ itemId = deps.itemId,
+ documentVersion = documentVersion,
+ currentDocument = { _document.value },
+ libraryRepository = deps.libraryRepository,
+ saveFailureStore = deps.saveFailureStore,
+ logger = deps.logger,
+ )
+ } ?: AutoSaveController.noOp()
+
+ init {
+ // 루프 수명 = viewModelScope — NavBackStackEntry 취소(onCleared) 시 함께 종료된다.
+ // 잔여 dirty 는 그 시점의 flush 경로(AutoSaveEffect 의 onDispose)가 마지막 기회로 처리한다.
+ autoSave.start(viewModelScope)
+ }
+
+ /**
+ * 최근 [installDocument] 로 설치된 sourceKey — Activity 재생성 되감기 차단 가드.
+ *
+ * Activity 재생성(외장 키보드 연결/해제 등)은 NavBackStackEntry ViewModelStore 에서
+ * 생존하는 본 ViewModel 을 그대로 두고 composition 만 재구성한다. 재구성된 host 가 디스크를
+ * 다시 읽어 같은 sourceKey 로 [installDocument] 를 재호출하면, 세션 중 미저장 편집분이 디스크
+ * 구 상태로 덮어써지는 유실 경로가 된다 — 본 필드는 그 재호출을 no-op 으로 만든다.
+ *
+ * 호출자는 host 의 `DisposableEffect` (Compose main thread) 뿐이므로 동기화를 두지 않는다.
+ */
+ private var installedSourceKey: String? = null
+
+ private val _lastOutcome = MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success)
+ /**
+ * 직전 dispatch 의 [ExecutionOutcome] — 사용자 피드백 / 토스트 / 로깅.
+ *
+ * UI 측은 본 [StateFlow] 를 구독하여 [ExecutionOutcome.PromotionFailed] /
+ * [ExecutionOutcome.BackspaceNoOp] / [ExecutionOutcome.SelectionClamped] 등 사용자 알림이
+ * 필요한 outcome 에 토스트 / Snackbar / Haptic feedback 을 연동할 수 있습니다.
+ */
+ val lastOutcome: StateFlow<ExecutionOutcome> = _lastOutcome.asStateFlow()
+
+ private val _pendingFormat = MutableStateFlow<TextFormatPatch?>(null)
+ /**
+ * Collapsed-selection 서식 토글 시 "다음 입력에 적용할 서식" — transient state.
+ *
+ * # 생명주기
+ *
+ * - **설정**: collapsed [EditorCommand.ApplyTextFormat] dispatch 시 [EditorEngine] 이
+ *   [ExecutionOutcome.NoOp] 반환 → ViewModel 이 patch 를 본 state 에 저장 (또는 기존
+ *   pending 에 [mergePendingFormat] 로 누적).
+ * - **소비**: [EditorCommand.InsertText] dispatch 시 [consumePendingFormat] 으로
+ *   [TextFormat] 으로 변환 → [EditorCommand.InsertText.overrideFormat] 으로 전달 후
+ *   null 해제.
+ * - **해제**: [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] /
+ *   [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
+ *   [EditorCommand.InsertParagraphBreak] / [EditorCommand.Undo] / [EditorCommand.Redo] /
+ *   [EditorCommand.AddOverlay] / [EditorCommand.RemoveOverlay] /
+ *   [EditorCommand.ApplyParagraphFormat] / [EditorCommand.ApplyPageSettings] /
+ *   [EditorCommand.InsertNewPageAfter] / [EditorCommand.SplitPageAtCursor] /
+ *   [EditorCommand.MergeAdjacentPages] dispatch 시 null 해제.
+ *   [setDocument] 호출 시에도 null 해제.
+ * - **보존**: [EditorCommand.RollbackToSnapshot] dispatch 시 pending 보존 (IME
+ *   composing 흐름에서 RollbackToSnapshot + InsertText 순서로 dispatch 되므로
+ *   pending 이 소비되어야 함).
+ *
+ * # Undo 비대상
+ *
+ * pendingFormat 설정은 Document mutation 이 아니므로 UndoStack 에 push 되지 않습니다.
+ * Undo 실행 시 pendingFormat 은 자동 해제됩니다.
+ *
+ * # SSoT 관계
+ *
+ * [com.starpiece.docunote.domain.document.model.Run.format] 은 영속 서식의 SSoT.
+ * pendingFormat 은 "아직 입력되지 않은 미래 서식 의도"의 transient state 입니다
+ * (cursor blink / scroll position 과 동일 성격).
+ *
+ * @see EditorCommand.ApplyTextFormat
+ * @see consumePendingFormat
+ * @see mergePendingFormat
+ * @see shouldClearPendingFormat
+ */
+ val pendingFormat: StateFlow<TextFormatPatch?> = _pendingFormat.asStateFlow()
+
+ // ========================================
+ // Undo / Redo 가용 상태 (UI 버튼 enabled/disabled source)
+ // ========================================
+
+ private val _canUndo = MutableStateFlow(false)
+ /**
+ * Undo 가능 여부 — Undo UI 버튼 enabled/disabled source.
+ *
+ * 초기값 false (빈 UndoStack — 에디터 진입 첫 컴포지션부터 버튼 disabled). UndoStack 을
+ * 변동시키는 모든 지점 ([dispatch] 결과 적용 / composing group commit / [setDocument]) 에서
+ * [EditorEngine.canUndo] 로 재-sampling 됩니다.
+ *
+ * 본 값은 [EditorResult] 가 아닌 [EditorEngine] 의 UndoStack 상태에서 직접 sampling 됩니다 —
+ * composing group commit 처럼 [dispatch] / [applyResult] 를 우회하면서 UndoStack 만 변동시키는
+ * 경로가 있어 [documentVersion] 단독으로 유도할 수 없기 때문입니다 ([sampleUndoAvailability]).
+ *
+ * @see canRedo
+ * @see sampleUndoAvailability
+ */
+ val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+ private val _canRedo = MutableStateFlow(false)
+ /**
+ * Redo 가능 여부 — Redo UI 버튼 enabled/disabled source.
+ *
+ * 초기값 false (빈 RedoStack). Undo 직후 true 로 전이하며, Undo 후 신규 mutation 이 발생하면
+ * RedoStack 이 비워져 다시 false 로 전이합니다. [canUndo] 와 동일하게
+ * [sampleUndoAvailability] 의 3 지점에서 [EditorEngine.canRedo] 로 재-sampling 됩니다.
+ *
+ * @see canUndo
+ * @see sampleUndoAvailability
+ */
+ val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+ /**
+ * Undo / Redo 가용 상태 재-sampling — UndoStack 을 변동시키는 지점에서 호출.
+ *
+ * [EditorEngine.canUndo] / [EditorEngine.canRedo] 는 UndoStack 의 non-reactive computed
+ * property 이므로 [Document] 인스턴스 변경 없이도 (group commit / debounce skip / redoDeque
+ * clear) 값이 변할 수 있습니다. 따라서 [documentVersion] 단독으로 유도하지 않고, 스택을
+ * 건드리는 모든 경로 ([applyResult] / [notifyComposingStateChanged] / [setDocument]) 에서 직접
+ * 재조회합니다.
+ *
+ * - [applyResult]: 일반 mutation / Undo / Redo / [cancelComposing] 의 RollbackToSnapshot
+ *   dispatch 를 자동 포괄.
+ * - [notifyComposingStateChanged]: composing group commit 의 `commitUndoGroup` push 가
+ *   [dispatch] / [applyResult] 를 우회하므로 전용 sampling 지점.
+ * - [setDocument]: 외부 문서 install (신규 engine = 빈 stack → false 초기값 확정).
+ */
+ private fun sampleUndoAvailability() {
+ _canUndo.value = editorEngine.canUndo
+ _canRedo.value = editorEngine.canRedo
+ }
+
+ // ========================================
+ // 페이지 관리 파생 상태 (D1 — 삭제 버튼 enabled + 삭제 확인 다이얼로그 게이팅)
+ // ========================================
+
+ /**
+ * 페이지 삭제 버튼 enabled — [com.starpiece.docunote.domain.document.canDeletePage]
+ * (도메인 단일 정의, D1(d)) 위임.
+ *
+ * 술어 리터럴(`pages.size > 1`)을 본 ViewModel 에 복제하지 않는다 — 정의는 도메인
+ * `canDeletePage()` 단일 소유, 집행은 `EditorEngineImpl.executeDeletePage` 의 도메인
+ * NoOp 가드, 표시는 본 [StateFlow] 의 3자 관계다 (이중 방어는 유지, 정의는 단일).
+ *
+ * @see deleteCurrentPage
+ */
+ val canDeleteCurrentPage: StateFlow<Boolean> =
+ document.map { it.canDeletePage() }
+ .stateIn(viewModelScope, SharingStarted.Eagerly, initialDocument.canDeletePage())
+
+ /**
+ * [isCurrentPageContentEmpty] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를
+ * 공유한다.
+ *
+ * 본 ViewModel 의 몫은 **표시 페이지 해상**뿐이다 —
+ * [EditorEngine.queryCaretScreenPosition] 의 `CaretPosition.pageId`
+ * (`EditorCommand.DeletePage` 의 대상 해상과 동일 권위, ADR-0031 / editor Spec §8.7)로
+ * 표시 페이지를 얻고, "파괴될 콘텐츠가 있는가" 라는 술어 자체는 도메인 단일 정의
+ * [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다 (판정 규칙은 그
+ * KDoc 이 소유 — `canDeletePage()` 위임과 동형).
+ *
+ * 표시 페이지 해상 자체가 실패하면(orphan 등 이상 경로) 콘텐츠가 있는 것으로(false)
+ * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이며, 도메인 술어가 미존재 pageId 에
+ * 대해 false 를 반환하는 것과 같은 방향이다.
+ */
+ private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor): Boolean {
+ val displayPageId = editorEngine.queryCaretScreenPosition(doc, cur)?.pageId ?: return false
+ return doc.isPageContentEmpty(displayPageId)
+ }
+
+ /**
+ * 커서의 표시 페이지에 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는지 —
+ * 페이지 삭제 확인 다이얼로그 게이팅 상태 (UDQ-2=C 조건부 확인).
+ *
+ * true 면 "빈 페이지" 로 판정되어 확인 다이얼로그 없이 [deleteCurrentPage] 를 즉시
+ * 호출할 수 있고, false 면 파괴될 콘텐츠가 있어 확인 다이얼로그를 거쳐야 한다. 다이얼로그
+ * 표시 여부 분기 자체는 Presentation(EditorScreen) 책임이다 — 본 [StateFlow] 는 Boolean
+ * 판정만 소유하고, presentation 은 Document 구조에 직접 접근하지 않는다.
+ *
+ * @see deleteCurrentPage
+ */
+ val isCurrentPageContentEmpty: StateFlow<Boolean> =
+ combine(document, cursor, ::computeIsCurrentPageContentEmpty)
+ .stateIn(
+ viewModelScope,
+ SharingStarted.Eagerly,
+ computeIsCurrentPageContentEmpty(initialDocument, initialCursor)
+ )
+
+ // ========================================
+ // LAYOUT 탭 페이지 설정 파생 상태 — 커서 소유 PermanentPage 대상 표시·적용 (D1~D5)
+ // ========================================
+
+ /**
+ * 커서 소유 [PermanentPage] 해상 — 입력은 [Cursor.paragraphId] 뿐이다 (`Cursor` 는 페이지
+ * 정체를 보유하지 않으므로 소유 페이지는 항상 이 소비 시점 산출로만 얻는다, ADR-0031).
+ *
+ * [findOwningPermanentPage] 로의 1-hop 위임 — owner 해상 알고리즘 자체는 도메인 SSoT.
+ */
+ private fun resolveOwnerPermanentPage(doc: Document, cur: Cursor): PermanentPage? =
+ doc.findOwningPermanentPage(cur.paragraphId)?.first
+
+ /**
+ * [currentPageSettings] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다
+ * (중복 없는 단일 SSoT).
+ *
+ * owner 해상 실패(전이 창) 시 `(null, PageSettings.DEFAULT)` — 순수 compute 관례를
+ * 유지하기 위해 상태 보유·첫 페이지 폴백 어느 쪽도 쓰지 않는다. 전이 창은 [applyResult]
+ * 의 document/cursor 연속 대입 직후 재계산이 정정하므로 노출은 최대 1 프레임이다.
+ */
+ private fun computeCurrentPageSettings(doc: Document, cur: Cursor): CurrentPageSettings {
+ val owner = resolveOwnerPermanentPage(doc, cur)
+ return CurrentPageSettings(owner?.id, owner?.pageSettings ?: PageSettings.DEFAULT)
+ }
+
+ /**
+ * LAYOUT 탭 표시·조립 base·여백 프리셋 재-seed 트리거의 단일 source — 커서 소유
+ * [PermanentPage] (owner, [EphemeralPage] 밴드 커서는 부모) 의 정체와 [PageSettings]
+ * 원자 쌍.
+ *
+ * 표시·무변동 guard·조립 base 대조·대상 dispatch 가 전부 이 값(또는
+ * [applyPageSettingsToCurrentPage] 안의 동일 정의 재해상)에서 나오므로, LAYOUT 탭이
+ * "커서 페이지가 아닌 다른 페이지" 를 표시·변경하는 경로가 구조적으로 없다.
+ *
+ * @see applyPageSettingsToCurrentPage
+ */
+ val currentPageSettings: StateFlow<CurrentPageSettings> =
+ combine(document, cursor, ::computeCurrentPageSettings)
+ .stateIn(
+ viewModelScope,
+ SharingStarted.Eagerly,
+ computeCurrentPageSettings(initialDocument, initialCursor)
+ )
+
+ /**
+ * LAYOUT 탭 페이지 설정 적용 헬퍼 — 커서 소유 [PermanentPage] 대상 해상 + guard + dispatch.
+ *
+ * # 대상 해상 (VM 소유)
+ *
+ * [document] / [cursor] 의 `.value` 동기 스냅숏에서 owner 를 해상한다. 파생 flow 의
+ * `.value` 를 읽지 않는다 — 해상·guard·dispatch 인자가 한 스냅숏에서 원자 결정돼야 하고,
+ * [combine] 재방출 지연이 끼면 기준이 갈릴 수 있다.
+ *
+ * # 3중 guard (순서 고정)
+ *
+ * 1. owner 해상 실패 → `warning` 채록 + no-op. 무음 drop 금지.
+ * 2. [basePageSettings] != owner 의 현재 [PageSettings] → `warning` 채록 + no-op. 호출자가
+ *    새 설정을 조립할 때 쓴 base 가 대상 페이지의 현재 설정과 다르면 조립 전제가 stale
+ *    하다 — dispatch 하면 사용자가 건드리지 않은 축이 구 값으로 덮어써진다. 직후
+ *    recomposition 이 표시를 정정하므로 재조작은 곧바로 성공한다.
+ * 3. [newPageSettings] == owner 의 현재 [PageSettings] → `debug` 채록 + no-op. 엔진은
+ *    무변동 dispatch 도 `Success` + 독립 Undo 엔트리 + dirty 를 만들므로 dispatch 전
+ *    차단이 필수다.
+ *
+ * @param basePageSettings 호출자가 새 설정을 조립할 때 base 로 쓴 표시 설정 — 반드시
+ *   ToolbarPanel 에 전달한 것과 같은 컴포지션의 값이어야 한다 (호출부 결선 주석 참조).
+ * @param newPageSettings 적용할 새 설정.
+ * @see currentPageSettings
+ */
+ fun applyPageSettingsToCurrentPage(basePageSettings: PageSettings, newPageSettings: PageSettings) {
+ val doc = document.value
+ val owner = resolveOwnerPermanentPage(doc, cursor.value)
+ if (owner == null) {
+ logger.warning(TAG, "applyPageSettingsToCurrentPage skipped: owner unresolved")
+ return
+ }
+ if (basePageSettings != owner.pageSettings) {
+ logger.warning(
+ TAG,
+ "applyPageSettingsToCurrentPage dropped: stale base (pageId=${owner.id.raw})"
+ )
+ return
+ }
+ if (newPageSettings == owner.pageSettings) {
+ logger.debug(TAG, "ApplyPageSettings skipped: unchanged (pageId=${owner.id.raw})")
+ return
+ }
+ dispatch(EditorCommand.ApplyPageSettings(pageId = owner.id, pageSettings = newPageSettings))
+ logger.debug(TAG, "ApplyPageSettings dispatched (pageId=${owner.id.raw})")
+ }
+
+ // ========================================
+ // Composing 감지 — IME composing group 연동
+ // ========================================
+
+ /**
+ * IME composing 상태 변경 알림 — [EditorEngine] 의 undo group 을 시작/확정.
+ *
+ * # 책임
+ *
+ * `ImeInputCoordinator.updateBuffer` (Presentation Layer) 가 buffer 대입 시점에 `TextFieldValue.composition`
+ * non-null/null 전이를 동기 감지하여 본 메서드를 호출합니다 — 그 대입 경로는 IME 발 `onValueChange`
+ * 위임(`onImeValueChange`) 뿐 아니라 `finalizeComposingIfActive` / `resetBuffer` 발 프로그래밍적
+ * 재정합(onValueChange 미경유) 도 포함합니다. 본 메서드는 composing 시작/종료에 대응하여
+ * [EditorEngine.beginUndoGroup] / [EditorEngine.commitUndoGroup] 을 호출하여 IME composing 기간의
+ * 모든 mutation (RollbackToSnapshot + InsertText 반복) 을 단일 Undo entry 로 묶습니다.
+ *
+ * # 호출 시점
+ *
+ * - [isComposing] == true: composing 진입 (TextFieldValue.composition 이 null → non-null 전이).
+ *   [EditorEngine.isUndoGroupActive] 가 false 일 때만 [EditorEngine.beginUndoGroup] 호출 (중복 방지).
+ * - [isComposing] == false: composing 종료 (TextFieldValue.composition 이 non-null → null 전이,
+ *   즉 commit 또는 cancel). [EditorEngine.isUndoGroupActive] 가 true 일 때만
+ *   [EditorEngine.commitUndoGroup] 호출 (빈 호출 방지).
+ *
+ * # navigation/control 키 연동
+ *
+ * EditorScreen 의 composing commit guard (방향키/Backspace 등 입력 시
+ * `ImeInputCoordinator.finalizeComposingIfActive` 호출)는 composition 을 null 로 하는
+ * 프로그래밍적 buffer 대입이며, `BasicTextField.onValueChange` 를 트리거하지 않는다.
+ * `ImeInputCoordinator.updateBuffer` 가 이 대입 자체에서 composition 전이를 동기 감지해
+ * 본 메서드를 **명시 호출**한다 — onValueChange 를 경유해 "자연 발생" 하는 경로는 없다.
+ *
+ * # 방어적 설계
+ *
+ * - 이미 group active 인 상태에서 `isComposing = true` 재호출 → no-op (중복 beginGroup 방지).
+ * - group inactive 인 상태에서 `isComposing = false` 호출 → no-op (빈 commitGroup 방지).
+ *
+ * @param isComposing true = composing 진입, false = composing 종료 (commit/cancel).
+ *
+ * @see EditorEngine.beginUndoGroup
+ * @see EditorEngine.commitUndoGroup
+ * @see EditorEngine.isUndoGroupActive
+ */
+ fun notifyComposingStateChanged(isComposing: Boolean) {
+ if (isComposing && !editorEngine.isUndoGroupActive) {
+ editorEngine.beginUndoGroup()
+ } else if (!isComposing && editorEngine.isUndoGroupActive) {
+ editorEngine.commitUndoGroup()
+ }
+ // commitUndoGroup 의 undoDeque push 는 dispatch/applyResult 를 우회하므로 여기서 직접 sampling.
+ // beginGroup / inactive 분기에서도 idempotent (값 불변) 이라 무해.
+ sampleUndoAvailability()
+ }
+
+ /**
+ * IME composing 취소 — composing 시작 직전 상태로 모델을 복원합니다.
+ *
+ * composing 도중 조합이 commit 없이 중단되어야 할 때 ([notifyComposingStateChanged] 의
+ * commit path 가 아닌 cancel path) 호출하도록 만들어진 메서드입니다. [EditorEngine.cancelUndoGroup]
+ * 이 반환하는 composing 시작 직전 snapshot 으로 [EditorCommand.RollbackToSnapshot] 을 [dispatch]
+ * 하여 조합 도중 누적된 모델 변경을 되돌립니다.
+ *
+ * composing group 이 비활성이면 ([EditorEngine.cancelUndoGroup] 이 null 반환) dispatch 없이
+ * 즉시 반환합니다 (no-op).
+ *
+ * # 현재 production 배선 없음
+ *
+ * `BasicTextField(value, onValueChange)` 는 IME 가 조합을 취소할 때도 commit 과 동일하게
+ * `onValueChange(composition = null)` 만 발신하며, 이 오버로드에는 cancel 과 commit 을 구별하는
+ * 신호가 없다. 실기기(HoneyBoard) 검증에서도 본 메서드 호출 지점 0·조합 취소 통보 경로 관측
+ * 0이었다(관측된 IME 취소 통보 경로 부재). 따라서 본 메서드는 현재 production 코드 경로에서
+ * 호출되지 않으며, [EditorEngine] undo API([cancelUndoGroup])의 짝과 그 테스트 커버리지
+ * 목적으로만 유지된다.
+ *
+ * @see EditorEngine.cancelUndoGroup
+ * @see EditorCommand.RollbackToSnapshot
+ */
+ fun cancelComposing() {
+ val snapshot = editorEngine.cancelUndoGroup() ?: return
+ dispatch(EditorCommand.RollbackToSnapshot(snapshot))
+ }
+
+ // ========================================
+ // dispatch 진입점
+ // ========================================
+
+ /**
+ * [EditorCommand] 를 [EditorEngine] 에 위임 + [StateFlow] 갱신 — result 파생 5 (document /
+ * cursor / selection / documentVersion / lastOutcome) + pendingFormat + canUndo / canRedo
+ * 가용 상태 재-sampling.
+ *
+ * # 처리 흐름 (4-phase pending format 통합)
+ *
+ * **Phase 1**: [shouldClearPendingFormat] 으로 본 [command] 가 [pendingFormat] 해제 대상인지
+ * 사전 판정. [EditorCommand.InsertText] / [EditorCommand.ApplyTextFormat] /
+ * [EditorCommand.RollbackToSnapshot] 은 각각 소비 / 갱신 / 보존 path 이므로 해제 대상 아님.
+ *
+ * **Phase 2**: [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면
+ * [consumePendingFormat] 으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat]
+ * 설정. 변환 후 [_pendingFormat] 은 null 해제 (1회 소비 보장).
+ *
+ * **Phase 3**: [EditorEngine.execute] 호출 — 4-step atomic transaction.
+ *
+ * **Phase 4**: 결과 분기:
+ * - collapsed [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.NoOp] → [mergePendingFormat]
+ *   으로 pending 설정/누적.
+ * - Phase 1 에서 해제 대상 판정됨 → [_pendingFormat] null 해제.
+ * - range [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.Success] → [_pendingFormat]
+ *   null 해제 (range 적용은 pending 과 무관).
+ *
+ * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
+ * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling.
+ *
+ * # AutoSave 연동
+ *
+ * [_documentVersion] 증가는 [autoSave] 의 dirty 판정(`documentVersion > savedVersion`) 대상입니다
+ * — 본 ViewModel 안에서 별도 저장 호출은 불필요합니다 (controller 의 상태 비교 기반 dirty
+ * 모델이 구독을 대신합니다).
+ *
+ * @param command 실행할 [EditorCommand].
+ */
+ fun dispatch(command: EditorCommand) {
+ viewModelScope.launch {
+ // Phase 1: pending format 해제 판정 (command 별 정책).
+ val shouldClearPending = shouldClearPendingFormat(command)
+
+ // Phase 2: InsertText 에서 pending format 소비.
+ val effectiveCommand = if (
+ command is EditorCommand.InsertText &&
+ command.overrideFormat == null &&
+ _pendingFormat.value != null
+ ) {
+ val consumedFormat = consumePendingFormat()
+ EditorCommand.InsertText(
+ text = command.text,
+ overrideFormat = consumedFormat
+ )
+ } else {
+ command
+ }
+
+ // Phase 3: EditorEngine 실행.
+ val result: EditorResult = editorEngine.execute(
+ document = _document.value,
+ cursor = _cursor.value,
+ selection = _selection.value,
+ command = effectiveCommand
+ )
+
+ // Phase 4: collapsed ApplyTextFormat NoOp 감지 → pending format 설정.
+ if (
+ command is EditorCommand.ApplyTextFormat &&
+ result.outcome is ExecutionOutcome.NoOp &&
+ _selection.value.isCollapsed
+ ) {
+ _pendingFormat.value = mergePendingFormat(_pendingFormat.value, command.patch)
+ } else if (shouldClearPending) {
+ _pendingFormat.value = null
+ }
+
+ // Phase 5: result 파생 5 StateFlow 갱신 + canUndo/canRedo 재-sampling.
+ applyResult(result)
+ }
+ }
+
+ /**
+ * [Document] 외부 설정 — `.dnote` load / 새 문서 생성 / 다른 문서로 전환 시.
+ *
+ * 외부 install 은 [installDocument] 를 사용한다 (멱등 가드 우회 금지) — 본 함수는 그 위임
+ * 대상이다.
+ *
+ * UndoStack / RedoStack 변동 0 (외부 설정은 사용자 mutation 이 아님). [_documentVersion] 은
+ * 1 증가하여 Compose recomposition 을 트리거합니다 ([Document] 인스턴스가 새로움).
+ * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다.
+ *
+ * @param document 새 [Document] 인스턴스.
+ * @param cursor 새 [Cursor] (보통 첫 paragraph 의 charOffset 0).
+ * @param selection 새 [Selection] (보통 [Selection.collapsed]).
+ */
+ fun setDocument(document: Document, cursor: Cursor, selection: Selection) {
+ _document.value = document
+ _cursor.value = cursor
+ _selection.value = selection
+ _documentVersion.value += 1L
+ _lastOutcome.value = ExecutionOutcome.Success
+ _pendingFormat.value = null
+ // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
+ sampleUndoAvailability()
+ }
+
+ /**
+ * 외부 문서 install — 같은 [sourceKey] 로의 재호출은 no-op.
+ *
+ * Activity 재생성으로 composition 이 재구성되어도, 이미 설치된 것과 동일한 [sourceKey] 로의
+ * 재호출은 [setDocument] 를 건너뛴다 — 생존한 본 ViewModel 이 보유한 세션 중 미저장 편집분을
+ * 디스크에서 다시 읽은 구 상태로 덮어쓰지 않기 위해서다 (Activity 재생성 되감기 차단).
+ * 상이한 [sourceKey] (다른 문서로의 전환) 는 정상 설치된다.
+ *
+ * **결속 불변식**: [sourceKey] 는 본 ViewModel 이 결속된
+ * [com.starpiece.docunote.application.autosave.AutoSaveDeps] 의 `itemId` 와 동일해야 한다
+ * (ViewModel 은 NavBackStackEntry 당 1 문서에 결속되고, 자동 저장 대상 itemId 는 그 생성
+ * 시점에 고정된다). 상이 sourceKey 설치는 그 결속이 함께 성립하는 경우에 한정된다 — 현행
+ * 배선(라우트 itemId = NavBackStackEntry = ViewModel = `LibraryItem.id`)에서는 결속이 깨진
+ * 상이 sourceKey 설치가 도달 불가하므로 별도 코드 가드를 두지 않는다.
+ *
+ * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`).
+ * @param document 설치할 [Document] 인스턴스.
+ * @param cursor 설치 직후 [Cursor].
+ * @param selection 설치 직후 [Selection].
+ * @return 설치를 실제로 수행했으면 `true`, 이미 같은 [sourceKey] 로 설치돼 no-op 이었으면
+ *   `false` — 호출자는 반환값과 무관하게 [EditorViewModel.document] (VM 의 현재 문서
+ *   [StateFlow]) 를 기준으로 후속 처리해야 한다.
+ */
+ fun installDocument(sourceKey: String, document: Document, cursor: Cursor, selection: Selection): Boolean {
+ if (installedSourceKey == sourceKey) return false
+ installedSourceKey = sourceKey
+ setDocument(document, cursor, selection)
+ // 로드본 = 저장된 상태로 dirty 초기화 — 로드 직후의 불필요한 재저장을 근본에서 차단한다.
+ autoSave.markInstalled()
+ return true
+ }
+
+ /**
+ * 재-layout 산출 문서의 채택 — Activity 재생성 등으로 신규 조립된
+ * [com.starpiece.docunote.domain.layout.LayoutEngine] 이 본 ViewModel 의 현재 문서를
+ * 재-layout 한 결과를 설치한다.
+ *
+ * [installDocument] 와 구별되는 별도 진입로다 — 디스크 재독이 아니므로 그 멱등 가드
+ * (`installedSourceKey`)를 우회하지 않는다(세션 편집분을 덮지 않는다). 상태 전이는
+ * [setDocument] 단일 SSoT 에 위임한다 — `document` / `cursor` / `selection` /
+ * `documentVersion` / `lastOutcome` / `pendingFormat` 갱신과 undo 가용성 재-sampling 이
+ * 그 안에 모여 있다.
+ *
+ * 이 진입로는 사용자 mutation 이 아닌 외부 문서 설치이므로 `autoSave.markInstalled()` 를
+ * 호출하지 않는다 — `documentVersion` 증가가 dirty 로 반영되어 정규화(외래 flowRange 대체)가
+ * 다음 자동 저장에 영속된다.
+ *
+ * # cursor 는 재정착 대상이 아니다
+ *
+ * [Cursor] 는 `(paragraphId, charOffset)` 2-tuple 이며 페이지 정체를 보유하지 않는다
+ * (ADR-0037). 재-layout 은 PermanentPage id·flow(문단·Run)를 보존하고 자식
+ * [EphemeralPage] chain 형상만 바꾸므로, chain 이 어떻게 재구성되든 cursor 가 가리키는
+ * 좌표는 그대로 유효하다 — 페이지 정체가 필요한 소비자가 소비 시점에
+ * `findOwningPermanentPage`(소유) / `LayoutEngine.resolveCaretPosition`(표시) 으로 산출한다.
+ * 따라서 본 진입로는 현재 cursor 를 그대로 넘긴다.
+ *
+ * @param document [com.starpiece.docunote.domain.layout.LayoutEngine.layoutDocument] 로
+ *   재-layout 된 [Document] — PermanentPage id·flow(문단·Run)는 보존되고 자식
+ *   [EphemeralPage] chain 만 갱신된다.
+ */
+ fun adoptRelayout(document: Document) {
+ val cursor = _cursor.value
+ setDocument(document, cursor, Selection.collapsed(cursor))
+ }
+
+ // ========================================
+ // helper — Undo / Redo
+ // ========================================
+
+ /**
+ * Undo 헬퍼 — [EditorCommand.Undo] dispatch 와 동치.
+ *
+ * UndoStack 이 비어 있으면 [EditorResult] 의 [ExecutionOutcome.NoOp] 으로 보고 + Document /
+ * cursor / selection 변동 0.
+ */
+ fun undo() {
+ dispatch(EditorCommand.Undo)
+ }
+
+ /**
+ * Redo 헬퍼 — [EditorCommand.Redo] dispatch 와 동치.
+ *
+ * RedoStack 이 비어 있으면 (Undo 후 새 mutation 이 발생하여 RedoStack 이 비워진 경우 포함)
+ * [EditorResult] 의 [ExecutionOutcome.NoOp] 으로 보고 + Document / cursor / selection 변동 0.
+ */
+ fun redo() {
+ dispatch(EditorCommand.Redo)
+ }
+
+ // ========================================
+ // helper — Page Deletion / Insertion
+ // ========================================
+
+ /**
+ * 페이지 삭제 헬퍼 — 무인자, [EditorCommand.DeletePage] dispatch 와 동치. INSERT 탭 "페이지
+ * 삭제" 버튼의 dispatch 진입점.
+ *
+ * # 대상 해상은 엔진 소유
+ *
+ * 본 헬퍼는 대상을 해상하지 않는다 — 커서의 실제 표시 페이지 산출과 D1 (a)~(d) 의미론
+ * 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다 (editor Spec §8.7). 무인자
+ * dispatch 는 실행 시점 재해상을 보장해 stale 대상으로 인한 무음 오삭제 창을 원천 차단한다.
+ *
+ * # 확인 다이얼로그 게이팅과의 관계
+ *
+ * 파괴될 콘텐츠 유무([isCurrentPageContentEmpty])에 따른 확인 다이얼로그 게이팅은 호출자
+ * (Presentation) 책임이다 — 본 함수는 항상 무조건 삭제를 dispatch 하는 트리거이며, 다이얼로그
+ * 확인 콜백과 "빈 페이지 즉시 삭제" 분기 양쪽에서 재사용된다.
+ *
+ * @see canDeleteCurrentPage
+ * @see isCurrentPageContentEmpty
+ */
+ fun deleteCurrentPage() {
+ dispatch(EditorCommand.DeletePage)
+ }
+
+ /**
+ * 새 페이지 삽입 헬퍼 — 무인자. INSERT 탭 "새 페이지 삽입" 버튼의 dispatch 진입점 (D4=B).
+ *
+ * # 대상 해상
+ *
+ * 커서 소유 [PermanentPage] ([findOwningPermanentPage] 경유 owner 정규화)를
+ * [EditorCommand.InsertNewPageAfter] 의 anchor 로 dispatch 한다 — 도메인이 그 자식
+ * [EphemeralPage] chain 뒤에 삽입하도록 자동 정규화하므로, 본 헬퍼는 owner 조회 외
+ * 별도 대상 해상 부담이 없다. owner 를 못 찾으면(이상 경로) 아무 것도 하지 않는다.
+ */
+ fun insertNewPageAfterCurrentPage() {
+ val owner = document.value.findOwningPermanentPage(cursor.value.paragraphId)?.first ?: return
+ dispatch(EditorCommand.InsertNewPageAfter(owner.id))
+ }
+
+ // ========================================
+ // 내부 helper — pending format 관리
+ // ========================================
+
+ /**
+ * [command] 에 따른 [pendingFormat] 해제 여부 판정.
+ *
+ * # 판정 정책
+ *
+ * - [EditorCommand.InsertText]: **소비** path (Phase 2 에서 [consumePendingFormat] 호출) →
+ *   본 메서드에서 false 반환 (해제는 Phase 2 에서 직접 처리).
+ * - [EditorCommand.ApplyTextFormat]: **갱신** path (Phase 4 에서 [mergePendingFormat] 호출) →
+ *   본 메서드에서 false 반환 (설정/해제는 Phase 4 에서 직접 처리).
+ * - [EditorCommand.RollbackToSnapshot]: **보존** — IME composing 흐름에서
+ *   RollbackToSnapshot + InsertText 순서로 dispatch 되므로 pending 이 소비되어야 함
+ *   (§2.5 IME composing 정합).
+ * - **나머지 모든 command**: [_pendingFormat] 이 non-null 이면 해제 대상.
+ *
+ * @param command dispatch 될 [EditorCommand].
+ * @return true 면 Phase 4 에서 [_pendingFormat] 을 null 로 해제.
+ */
+ private fun shouldClearPendingFormat(command: EditorCommand): Boolean =
+ when (command) {
+ is EditorCommand.InsertText -> false
+ is EditorCommand.ApplyTextFormat -> false
+ is EditorCommand.RollbackToSnapshot -> false
+ else -> _pendingFormat.value != null
+ }
+
+ /**
+ * [pendingFormat] 소비 — cursor 위치의 base format 에 pending patch 를 적용하여
+ * [TextFormat] 반환.
+ *
+ * # 알고리즘
+ *
+ * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 default [TextFormat] 반환).
+ * 2. [_pendingFormat] 을 null 해제 (1회 소비 보장).
+ * 3. cursor 위치의 Run.format 을 base format 으로 결정:
+ *    - [com.starpiece.docunote.domain.document.findParagraph] 로 paragraph 검색.
+ *    - [com.starpiece.docunote.domain.document.findRunAtOffset] 로 charOffset 위치의 Run 검색.
+ *    - paragraph 또는 Run 이 없으면 default [TextFormat].
+ * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
+ *
+ * # DRY
+ *
+ * [com.starpiece.docunote.domain.document.findRunAtOffset] (Domain Layer SSoT 유틸리티) 와
+ * [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application Layer 에서
+ * 로직 중복을 제거합니다.
+ *
+ * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 default [TextFormat].
+ */
+ private fun consumePendingFormat(): TextFormat {
+ val patch = _pendingFormat.value ?: return TextFormat()
+ _pendingFormat.value = null
+
+ val document = _document.value
+ val cursor = _cursor.value
+ val paragraph = document.findParagraph(cursor.paragraphId)
+ val baseFormat = if (paragraph != null) {
+ paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat()
+ } else {
+ TextFormat()
+ }
+
+ return patch.applyTo(baseFormat)
+ }
+
+ /**
+ * 기존 [existing] pending 에 새 [incoming] patch 를 누적 병합.
+ *
+ * # 병합 정책
+ *
+ * [incoming] 의 non-null field 가 [existing] 의 동일 field 를 덮어씁니다.
+ * [incoming] 의 null field 는 [existing] 의 값을 보존합니다.
+ * [existing] 이 null 이면 [incoming] 이 그대로 pending 이 됩니다.
+ *
+ * # 예시
+ *
+ * - `mergePendingFormat(bold=true, italic=true)` → `TextFormatPatch(bold=true, italic=true)`
+ * - `mergePendingFormat(bold=true, bold=false)` → `TextFormatPatch(bold=false)` (토글 해제)
+ * - `mergePendingFormat(null, bold=true)` → `TextFormatPatch(bold=true)`
+ *
+ * @param existing 현재 [_pendingFormat] 값. null 이면 누적 대상 없음.
+ * @param incoming 새로 적용될 [TextFormatPatch].
+ * @return 누적 병합된 [TextFormatPatch].
+ */
+ private fun mergePendingFormat(
+ existing: TextFormatPatch?,
+ incoming: TextFormatPatch
+ ): TextFormatPatch {
+ if (existing == null) return incoming
+ return TextFormatPatch(
+ fontFamily = incoming.fontFamily ?: existing.fontFamily,
+ fontSize = incoming.fontSize ?: existing.fontSize,
+ bold = incoming.bold ?: existing.bold,
+ italic = incoming.italic ?: existing.italic,
+ underline = incoming.underline ?: existing.underline,
+ strikethrough = incoming.strikethrough ?: existing.strikethrough,
+ color = incoming.color ?: existing.color
+ )
+ }
+
+ // ========================================
+ // 내부 helper — [EditorResult] 적용
+ // ========================================
+
+ /**
+ * [EditorResult] 를 5 [StateFlow] 에 적용 — [dispatch] 의 결과 처리 본문.
+ *
+ * [_documentVersion] 증가 정책은 본 메서드에서만 결정됩니다.
+ *
+ * 말미에 [sampleUndoAvailability] 로 [canUndo] / [canRedo] 를 재-sampling 하여 mutation /
+ * Undo / Redo / RollbackToSnapshot dispatch 의 UndoStack 변동을 가용 상태에 반영합니다.
+ *
+ * [pendingFormat] 은 본 메서드의 책임 밖입니다 — [dispatch] 의 Phase 2 / Phase 4 에서
+ * 직접 관리됩니다.
+ */
+ private fun applyResult(result: EditorResult) {
+ val previousDocument = _document.value
+ // Document 인스턴스 변경 시만 documentVersion ++
+ if (result.document !== _document.value) {
+ _document.value = result.document
+ _documentVersion.value += 1L
+ }
+ _cursor.value = result.cursor
+ _selection.value = result.selection
+ _lastOutcome.value = result.outcome
+ logPromotionFailureIfAny(result.outcome)
+ logPromotionSuccessIfAny(result.outcome, previousDocument, result.document)
+ logStructuralFailureIfAny(result.outcome)
+ logPageCountChangeIfAny(previousDocument, result.document)
+ logMoveCursorCoordinateUnresolvableIfAny(result.outcome)
+ // 모든 mutation / Undo / Redo / RollbackToSnapshot dispatch 결과의 UndoStack 변동을 반영.
+ sampleUndoAvailability()
+ }
+
+ /**
+ * [ExecutionOutcome.OverlayAdded] 안의 [OverlayAddResult.PromotionFailed] 를 관측성 채록.
+ *
+ * 모든 dispatch 결과가 정확 1회 통과하는 [applyResult] 착지점에서 호출되어 무손실 채록을
+ * 보장한다. invariant 위반이 원인인 경우 [invariantIdOrNull] 로 invariant ID 를 함께 남겨
+ * 실기기 재현 시 logcat 판별을 돕는다.
+ */
+ private fun logPromotionFailureIfAny(outcome: ExecutionOutcome) {
+ val failed = (outcome as? ExecutionOutcome.OverlayAdded)?.result
+ as? OverlayAddResult.PromotionFailed ?: return
+ logger.error(
+ TAG,
+ "AddOverlay promotion failed: invariantId=${failed.cause.invariantIdOrNull ?: "non-invariant"}, " +
+ "message=${failed.cause.message}",
+ failed.cause
+ )
+ }
+
+ /**
+ * 격상 **성공** ([OverlayAddResult.PromotedAndAdded]) 관측성 채록.
+ *
+ * [logPromotionFailureIfAny] 와 대칭인 성공 축 채록으로, [applyResult] 착지점에서 모든
+ * dispatch 결과가 정확 1회 통과하며 무손실 채록을 보장한다. 격상 전/후 시각 슬롯 인덱스를
+ * 함께 남겨 실기기 재현 시 페이지 재배치 여부를 logcat 만으로 판별할 수 있게 한다.
+ *
+ * @param previousDocument 격상 직전 [Document] — [applyResult] 진입 시점 캡처 (덮어쓰기 전).
+ * @param resultDocument [EditorResult.document] — 격상 직후 [Document].
+ */
+ private fun logPromotionSuccessIfAny(
+ outcome: ExecutionOutcome,
+ previousDocument: Document,
+ resultDocument: Document
+ ) {
+ val promotedPageId = ((outcome as? ExecutionOutcome.OverlayAdded)?.result
+ as? OverlayAddResult.PromotedAndAdded)?.promotedPageId ?: return
+ val slotBefore = previousDocument.pages.indexOfFirst { it.id == promotedPageId }
+ val slotAfter = resultDocument.pages.indexOfFirst { it.id == promotedPageId }
+ logger.info(
+ TAG,
+ "AddOverlay promotion succeeded: promotedPageId=$promotedPageId, " +
+ "slotBefore=$slotBefore, slotAfter=$slotAfter"
+ )
+ }
+
+ /**
+ * 페이지 구조 명령([EditorCommand.MergeAdjacentPages] / [EditorCommand.SplitPageAtCursor] /
+ * [EditorCommand.DeletePage]) 의 atomic transaction 실패를 관측성 채록.
+ *
+ * [logPromotionFailureIfAny] 와 같은 [applyResult] 단일 착지점에서 호출되어 무손실 채록을
+ * 보장한다. [ExecutionOutcome.OverlayAdded] 안의 [OverlayAddResult.PromotionFailed] 는
+ * 그쪽이 이미 전담하므로 본 함수는 다루지 않는다 — [ExecutionOutcome.MergeFailed] /
+ * [ExecutionOutcome.SplitFailed] / [ExecutionOutcome.DeletePageFailed] 최상위 outcome 3종만
+ * 대상이다. invariant 위반이 원인인 경우 [invariantIdOrNull] 로 invariant ID 를 함께 남긴다.
+ *
+ * [ExecutionOutcome.MergeFailed]/[ExecutionOutcome.SplitFailed] arm 은 UI 진입점이 없어
+ * 사용자 조작으로는 도달하지 않는다 — sealed outcome 계약의 소비자로서, 그 계약이 존치하는
+ * 동안은 이 arm 도 함께 존치가 필연이다. 명령 계약을 직접 dispatch 하는 경로(테스트 등)로는
+ * 여전히 발화 가능하다.
+ */
+ private fun logStructuralFailureIfAny(outcome: ExecutionOutcome) {
+ val (label, cause) = when (outcome) {
+ is ExecutionOutcome.MergeFailed -> "MergeAdjacentPages" to outcome.cause
+ is ExecutionOutcome.SplitFailed -> "SplitPageAtCursor" to outcome.cause
+ is ExecutionOutcome.DeletePageFailed -> "DeletePage" to outcome.cause
+ else -> return
+ }
+ logger.error(
+ TAG,
+ "$label failed: invariantId=${cause.invariantIdOrNull ?: "non-invariant"}, " +
+ "message=${cause.message}",
+ cause
+ )
+ }
+
+ /**
+ * 페이지 구조(PermanentPage / EphemeralPage 구성) 전이를 효과 기반으로 관측성 채록.
+ *
+ * 발화 조건은 명령 종류가 아니라 **`(PermanentPage 수, EphemeralPage 수)` 튜플의 변화**다 —
+ * 총수([Document.pages] 크기) 비교로는 포화 anchor 병합처럼 PermanentPage −1 ∧
+ * EphemeralPage +1 로 총수가 불변인 경계에서 무채록이 되어 버리기 때문이다. 튜플 조건은 그
+ * 경계를 포함하면서, 타이핑으로 유발되는 EphemeralPage 자동 생성/소멸(Merge/Split/Delete
+ * dispatch 없이 [EditorCommand.InsertText] 만으로도 발생)까지 함께 잡아낸다 — 명령 기반
+ * 채록보다 관측 대상이 넓다.
+ *
+ * @param previousDocument [applyResult] 진입 시점 캡처 (result.document 로 덮어쓰기 전).
+ * @param resultDocument [EditorResult.document] — dispatch 직후 [Document].
+ */
+ private fun logPageCountChangeIfAny(previousDocument: Document, resultDocument: Document) {
+ val previousPermanent = previousDocument.pages.count { it is PermanentPage }
+ val previousEphemeral = previousDocument.pages.count { it is EphemeralPage }
+ val resultPermanent = resultDocument.pages.count { it is PermanentPage }
+ val resultEphemeral = resultDocument.pages.count { it is EphemeralPage }
+ if (previousPermanent == resultPermanent && previousEphemeral == resultEphemeral) return
+ logger.info(
+ TAG,
+ "Page structure changed: total ${previousDocument.pages.size} -> ${resultDocument.pages.size}, " +
+ "permanent $previousPermanent -> $resultPermanent, ephemeral $previousEphemeral -> $resultEphemeral"
+ )
+ }
+
+ /**
+ * [EditorCommand.MoveCursor]`(CursorTarget.Coordinate(..))` 의 target 이 hitTestText 로
+ * 매핑되지 않아 [ExecutionOutcome.NoOp] 로 귀결된 경우만 골라 관측성 채록.
+ *
+ * NoOp 전반을 채록 대상으로 넓히면 고빈도(빈 InsertText / 빈 UndoStack 등)로 노이즈가
+ * 커지므로, [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 정확히 일치하는 reason 한 갈래만
+ * 채록한다 — 같은 [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합
+ * (Up/Down 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어 다른 reason 문자열을 쓰고, 본
+ * 함수는 그 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지 않는 회귀를 logcat 만으로
+ * 판별하기 위한 채록이다.
+ */
+ private fun logMoveCursorCoordinateUnresolvableIfAny(outcome: ExecutionOutcome) {
+ val noOp = outcome as? ExecutionOutcome.NoOp ?: return
+ if (noOp.reason != MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) return
+ logger.info(TAG, "MoveCursor(Coordinate) unresolvable — tap landed outside resolvable content")
+ }
+}

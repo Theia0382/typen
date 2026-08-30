@@ -12,7 +12,7 @@ import java.io.File
 
 /**
  * Tier 3 (Instrumented) 진입점 helper — Koin GlobalContext 통합 +
- * Library 디렉터리 cleanup + fixture 설치 (DOCUNOTE-141 Stage 2, Planning §3.3.2 / §3.3.3).
+ * Library 디렉터리 cleanup + fixture 설치.
  *
  * # 책임
  *
@@ -25,9 +25,9 @@ import java.io.File
  *
  * 본 helper 는 [com.starpiece.docunote.presentation.view.ActionViewE2ETest] (Lines 59~78,
  * 219~238 인용) 의 `setup() / tearDown() / createTempFixture()` 패턴을 단일 helper 로 추출한다.
- * Stage 7~9 (LIB-INT-LIFECYCLE-1, LIB-E2E-NEWDOC-1, AV-EDITOR-1) 에서 재사용한다.
+ * 다수 테스트에서 재사용한다.
  *
- * # 사용 패턴 (Stage 7 LIB-INT-LIFECYCLE-1)
+ * # 사용 패턴 (LIB-INT-LIFECYCLE-1)
  *
  * ```kotlin
  * @RunWith(AndroidJUnit4::class)
@@ -59,12 +59,12 @@ import java.io.File
  * # Tier 3 빌드 차단 사항
  *
  * 본 파일은 androidTest source set 에 위치하므로 `assembleDebugAndroidTest` 컴파일 대상이다.
- * 현재 (Stage 1 baseline 측정 시점) 8 개 사전 무관 파일의 컴파일 에러로 androidTest 가 빌드되지
- * 않으므로 (DOCUNOTE-141 Stage 1 §4.3 명단), 본 helper 의 컴파일 검증은 Stage 7 진입 직전에 수행
+ * 현재 8 개 사전 무관 파일의 컴파일 에러로 androidTest 가 빌드되지
+ * 않으므로, 본 helper 의 컴파일 검증은 진입 직전에 수행
  * (사전 무관 파일 `.disabled` 격리 — 사용자 결정 옵션 A 적용 후).
  *
- * Stage 2 자체는 Tier 1/2 범위만 컴파일 검증하며, 본 androidTest helper 는 시그니처/내용만 작성하여
- * Stage 7 의 직접적 재사용을 가능하게 한다.
+ * 본 helper 는 Tier 1/2 범위만 컴파일 검증하며, 본 androidTest helper 는 시그니처/내용만 작성하여
+ * 직접적 재사용을 가능하게 한다.
  */
 class MainActivityTestHelper(
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext,
@@ -128,13 +128,13 @@ class MainActivityTestHelper(
      * 알고리즘:
      * 1. cacheDir 의 임시 파일에 [fixture] 기록
      * 2. tempFile.inputStream() → [LibraryRepository.importFromStream] 호출
-     *    (DOCUNOTE-149 Stage 5 D1 stream 화 — DOCUNOTE-137 D6 흐름과 동등)
+     *    (stream 화)
      * 3. 발급된 itemId 추적 + 반환
      *
      * # 사용 시점
      *
-     * Stage 7 (LIB-INT-LIFECYCLE-1) — recreate 라이프사이클 검증을 위한 다중 fixture 사전 설치.
-     * Stage 9 (AV-EDITOR-1) — ACTION_VIEW intent 의 fixture 출처 통일.
+     * LIB-INT-LIFECYCLE-1 — recreate 라이프사이클 검증을 위한 다중 fixture 사전 설치.
+     * AV-EDITOR-1 — ACTION_VIEW intent 의 fixture 출처 통일.
      *
      * @param fixture .dnote ZIP byte 배열 (예: [DnoteFixtureFactory.createMinimalDnote] 결과)
      * @param displayName Library 표시 이름
@@ -149,7 +149,7 @@ class MainActivityTestHelper(
         tempFile.writeBytes(fixture)
         tempFiles.add(tempFile)
 
-        // DOCUNOTE-149 Stage 5 (D1): importFromStream 으로 stream 화 — Domain Layer 순수성 회복.
+        // importFromStream stream 화.
         // displayName = null → manifest.displayName 폴백 → 아래에서 명시적 rename 으로 동기화.
         val item = tempFile.inputStream().use { stream ->
             getLibraryRepository().importFromStream(stream, displayName = null)
@@ -171,7 +171,7 @@ class MainActivityTestHelper(
      * 로 라이브러리에 항목을 추가한 테스트가 [cleanupAll] / [cleanupInstalledItems] 의 일괄 cleanup
      * 혜택을 받기 위한 진입점이다.
      *
-     * # 사용 패턴 (Stage 7 LIB-INT-LIFECYCLE-1)
+     * # 사용 패턴 (LIB-INT-LIFECYCLE-1)
      *
      * ```kotlin
      * val itemA = repository.createDocument(displayName = "Doc A")

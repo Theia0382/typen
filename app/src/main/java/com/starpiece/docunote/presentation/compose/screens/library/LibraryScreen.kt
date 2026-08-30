@@ -32,10 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.DeleteConfirmDialog
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.RenameDialog
 import com.starpiece.docunote.presentation.export.PdfFormat
@@ -48,50 +46,50 @@ import org.koin.core.context.GlobalContext
 private const val TAG = "LibraryScreen"
 
 /**
- * Library 화면 (DOCUNOTE-136 Stage 3, DOCUNOTE-137 Stage 3 결선, Planning §3.4.7).
+ * Library 화면.
  *
  * # 책임
  *
  * - [LibraryRepository.observeAll] 구독 → 정렬 → [LazyVerticalGrid] 렌더링
- * - 항목 0개 시 [LibraryEmptyState] 표시 (Planning §3.5)
- * - FAB 클릭 시 [LibraryRepository.createDocument] 후 [onOpenEditor] 콜백 (Planning P8)
+ * - 항목 0개 시 [LibraryEmptyState] 표시
+ * - FAB 클릭 시 [LibraryRepository.createDocument] 후 [onOpenEditor] 콜백
  * - 카드 클릭 시 [onOpenEditor] (Editor 진입은 NavHost 가 라우팅)
  *
- * # DOCUNOTE-137 Stage 3 결선 (Planning §3.4.7 / §4.2~4.5)
+ * # 액션 결선
  *
  * - **AppBar Import** ([Icons.Outlined.FileDownload]) 클릭 → SAF
- *   [ActivityResultContracts.OpenDocument] launcher → [LibraryRepository.importFromStream] (D6)
- * - **카드 ⋮ → "이름 변경"** → [RenameDialog] → [LibraryRepository.rename] (D2)
+ *   [ActivityResultContracts.OpenDocument] launcher → [LibraryRepository.importFromStream]
+ * - **카드 ⋮ → "이름 변경"** → [RenameDialog] → [LibraryRepository.rename]
  * - **카드 ⋮ → "내보내기"** → SAF [ActivityResultContracts.CreateDocument] launcher
- *   (vendor MIME) → [LibraryRepository.exportToStream] (D6, D10, D11)
+ *   (vendor MIME) → [LibraryRepository.exportToStream]
  * - **카드 ⋮ → "삭제"** → [DeleteConfirmDialog] → [LibraryRepository.delete]
  *
- * # DOCUNOTE-99 Stage 4 결선 (PDF Export, Planning §3.7.2)
+ * # PDF Export 결선
  *
  * - **카드 ⋮ → "PDF로 내보내기"** → SAF
  *   [ActivityResultContracts.CreateDocument] launcher (`application/pdf`) →
- *   [LibraryRepository.exportToPdfStream] (D2)
- * - 성공 시 "PDF 내보내기 완료" / 실패 시 "PDF 내보내기 실패" Toast (Planning §12.6).
+ *   [LibraryRepository.exportToPdfStream]
+ * - 성공 시 "PDF 내보내기 완료" / 실패 시 "PDF 내보내기 실패" Toast.
  *
- * # DOCUNOTE-149 Stage 5 (D1) — ContentResolver 책임 이관
+ * # ContentResolver 책임 이관
  *
  * Domain Layer 순수성 회복을 위해 [LibraryRepository] interface 가 [java.io.InputStream] /
  * [java.io.OutputStream] 만 수신하도록 정제됨에 따라, SAF Uri ↔ stream 변환
  * (`context.contentResolver.openInputStream` / `openOutputStream` + `use` 블록) 책임은
  * 본 호출 사이트로 이관되었습니다. SAF 메타데이터에서 `displayName` 추출
- * ([extractDisplayNameFromUri]) 도 호출자 책임입니다 — DOCUNOTE-147 D7 PdfExporter 패턴 일관.
+ * ([extractDisplayNameFromUri]) 도 호출자 책임입니다 — PdfExporter 패턴 일관.
  *
- * # SAF launcher 2종 (Planning §3.4.7)
+ * # SAF launcher 2종
  *
  * - **Import**: [ActivityResultContracts.OpenDocument] — 사용자 선택 URI 로 부터 byte stream
- *   복사 (transient 권한). MIME 필터 = vendor MIME ([DnoteFormat.MIME_TYPE], A7).
+ *   복사 (transient 권한). MIME 필터 = vendor MIME ([DnoteFormat.MIME_TYPE]).
  * - **Export**: [ActivityResultContracts.CreateDocument] — vendor MIME 으로 새 파일 생성.
- *   suggestedName 은 `sanitizeForFileName(item.displayName).dnote` (D10).
+ *   suggestedName 은 `sanitizeForFileName(item.displayName).dnote`.
  *
- * # Toast 안내 (사용자 결정 A1, A2)
+ * # Toast 안내
  *
- * 실패는 모두 Toast 로 단일 패턴 (DOCUNOTE-136 계승). Import 실패는 일반 메시지 ("Import 실패:
- * 손상된 .dnote 파일", A2) — 상세 원인은 Logcat 으로 확인.
+ * 실패는 모두 Toast 로 단일 패턴. Import 실패는 일반 메시지 ("Import 실패:
+ * 손상된 .dnote 파일") — 상세 원인은 Logcat 으로 확인.
  *
  * # Dialog 상태 관리
  *
@@ -104,7 +102,7 @@ private const val TAG = "LibraryScreen"
  * pendant. launcher.launch() 시점에 set, 콜백 진입 즉시 clear (idempotent). 사용자가 SAF UI 를
  * 취소해도 pending 이 정확히 정리됨.
  *
- * # DI 주입 (Koin GlobalContext, P11 보류)
+ * # DI 주입 (Koin GlobalContext)
  *
  * [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost] 와 동일한
  * [GlobalContext.get] 패턴.
@@ -131,34 +129,37 @@ fun LibraryScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    // DI 4종 — Koin GlobalContext (EditorScreenHost 와 동일 패턴, P11 보류)
+    // DI 2종 — Koin GlobalContext (EditorScreenHost 와 동일 패턴)
     val koin = remember { GlobalContext.get() }
     val libraryRepository: LibraryRepository = remember { koin.get() }
     val thumbnailCache: ThumbnailCache = remember { koin.get() }
-    val thumbnailGenerator: ThumbnailGenerator = remember { koin.get() }
-    val documentRepository: DocumentRepository = remember { koin.get() }
+
+    // 카드가 소비하는 썸네일 확보 콜백 — 그리드 전 카드로 전파되므로 인스턴스를 고정한다
+    // (미고정 시 LibraryScreen 재구성마다 새 람다가 내려가 카드 전량이 재구성된다).
+    val onEnsureThumbnail: suspend (String) -> String? =
+        remember(libraryRepository) { libraryRepository::ensureThumbnail }
 
     // observeAll() Flow → State (lifecycle-aware)
     val items by libraryRepository.observeAll()
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    // 정렬 (P7) — 최근 수정 우선, items 참조 변경 시에만 재계산
+    // 정렬 — 최근 수정 우선, items 참조 변경 시에만 재계산
     val sortedItems = remember(items) {
         items.sortedByDescending { it.modifiedAt }
     }
 
-    // Dialog 상태 (DOCUNOTE-137 Stage 3, Planning §3.4.7)
+    // Dialog 상태
     var renameTarget by remember { mutableStateOf<LibraryItem?>(null) }
     var deleteTarget by remember { mutableStateOf<LibraryItem?>(null) }
 
     // Export pending state — SAF launcher 콜백 시점에 어떤 항목이 export 대상인지 추적
     var pendingExportItemId by remember { mutableStateOf<String?>(null) }
 
-    // DOCUNOTE-99 Stage 4 — PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
+    // PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
     var pendingPdfExportItemId by remember { mutableStateOf<String?>(null) }
 
-    // Import launcher (SAF OpenDocument, vendor MIME 필터 — A7)
-    // DOCUNOTE-149 Stage 5 (D1): ContentResolver.openInputStream + use 블록 책임은 호출자.
+    // Import launcher (SAF OpenDocument, vendor MIME 필터)
+    // ContentResolver.openInputStream + use 블록 책임은 호출자.
     // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -186,7 +187,7 @@ fun LibraryScreen(
                 ).show()
             } catch (t: Throwable) {
                 Log.w(TAG, "Import failed", t)
-                // A2: 일반 메시지 — 상세 원인은 Logcat
+                // 일반 메시지 — 상세 원인은 Logcat
                 Toast.makeText(
                     context,
                     "Import 실패: 손상된 .dnote 파일",
@@ -197,7 +198,7 @@ fun LibraryScreen(
     }
 
     // Export launcher (SAF CreateDocument, vendor MIME 만 발급)
-    // DOCUNOTE-149 Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    // ContentResolver.openOutputStream + use 블록 책임은 호출자.
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(DnoteFormat.MIME_TYPE),
     ) { uri: Uri? ->
@@ -228,10 +229,10 @@ fun LibraryScreen(
         }
     }
 
-    // DOCUNOTE-99 Stage 4 — PDF Export launcher (SAF CreateDocument, application/pdf MIME)
+    // PDF Export launcher (SAF CreateDocument, application/pdf MIME)
     //
-    // .dnote launcher 와 동일 패턴 (pending state idempotent 정리, Toast §12.6).
-    // DOCUNOTE-149 Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    // .dnote launcher 와 동일 패턴 (pending state idempotent 정리, Toast 안내).
+    // ContentResolver.openOutputStream + use 블록 책임은 호출자.
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
     ) { uri: Uri? ->
@@ -264,7 +265,7 @@ fun LibraryScreen(
         items = sortedItems,
         onOpenEditor = onOpenEditor,
         onCreateDocument = {
-            // P8: createDocument() 인자 생략 → 기본 displayName 자동 발급 (DefaultFileNameGenerator)
+            // createDocument() 인자 생략 → 기본 displayName 자동 발급 (DefaultFileNameGenerator)
             coroutineScope.launch {
                 try {
                     val item = libraryRepository.createDocument()
@@ -286,17 +287,17 @@ fun LibraryScreen(
             }
         },
         onImport = {
-            // OpenDocument 의 input = MIME types 배열. vendor MIME only (A7).
+            // OpenDocument 의 input = MIME types 배열. vendor MIME only.
             importLauncher.launch(arrayOf(DnoteFormat.MIME_TYPE))
         },
         onRename = { item -> renameTarget = item },
         onExport = { item ->
             pendingExportItemId = item.id
-            // suggestedName: sanitize(displayName).dnote (D10)
+            // suggestedName: sanitize(displayName).dnote
             exportLauncher.launch("${sanitizeForFileName(item.displayName)}.dnote")
         },
         onPdfExport = { item ->
-            // DOCUNOTE-99 Stage 4 — sanitize(displayName).pdf (Planning §3.7.2)
+            // suggestedName: sanitize(displayName).pdf
             pendingPdfExportItemId = item.id
             pdfExportLauncher.launch(
                 "${sanitizeForFileName(item.displayName)}${PdfFormat.EXTENSION_WITH_DOT}",
@@ -304,8 +305,7 @@ fun LibraryScreen(
         },
         onDelete = { item -> deleteTarget = item },
         thumbnailCache = thumbnailCache,
-        thumbnailGenerator = thumbnailGenerator,
-        documentRepository = documentRepository,
+        onEnsureThumbnail = onEnsureThumbnail,
         modifier = modifier,
     )
 
@@ -363,7 +363,7 @@ fun LibraryScreen(
 }
 
 /**
- * Library 화면의 순수 UI 부분 (DOCUNOTE-136 Stage 4, DOCUNOTE-137 Stage 3 시그니처 확장).
+ * Library 화면의 순수 UI 부분.
  *
  * # 추출 사유 (테스트 가능성)
  *
@@ -380,19 +380,19 @@ fun LibraryScreen(
  * # 정렬 가정
  *
  * 호출자 ([LibraryScreen]) 가 이미 [LibraryItem.modifiedAt] 내림차순으로 정렬한 리스트를
- * 전달한다고 가정한다 (Planning P7). 본 함수 내부에서 재정렬하지 않는다.
+ * 전달한다고 가정한다. 본 함수 내부에서 재정렬하지 않는다.
  *
  * @param items 표시할 라이브러리 항목 (호출자가 정렬 책임)
  * @param onOpenEditor 카드 / FAB 진입 콜백 — 인자: `LibraryItem.id`
  * @param onCreateDocument FAB 클릭 콜백
- * @param onImport AppBar Import IconButton 클릭 콜백 (DOCUNOTE-137 Stage 3, D7)
+ * @param onImport AppBar Import IconButton 클릭 콜백
  * @param onRename 카드 메뉴 "이름 변경" 콜백 — 인자: 대상 [LibraryItem]
  * @param onExport 카드 메뉴 "내보내기" 콜백 — 인자: 대상 [LibraryItem]
- * @param onPdfExport 카드 메뉴 "PDF로 내보내기" 콜백 — 인자: 대상 [LibraryItem] (DOCUNOTE-99 D2)
+ * @param onPdfExport 카드 메뉴 "PDF로 내보내기" 콜백 — 인자: 대상 [LibraryItem]
  * @param onDelete 카드 메뉴 "삭제" 콜백 — 인자: 대상 [LibraryItem]
  * @param thumbnailCache [LibraryItemCard] 에 전달
- * @param thumbnailGenerator [LibraryItemCard] 에 전달
- * @param documentRepository [LibraryItemCard] 에 전달
+ * @param onEnsureThumbnail [LibraryItemCard] 에 전달 — `id` → 썸네일 절대 경로(또는 `null`) 콜백.
+ *   [LibraryScreen] 이 [LibraryRepository.ensureThumbnail] 을 닫아 넘긴다
  * @param modifier Compose Modifier
  */
 @Composable
@@ -406,8 +406,7 @@ internal fun LibraryScreenContent(
     onPdfExport: (LibraryItem) -> Unit,
     onDelete: (LibraryItem) -> Unit,
     thumbnailCache: ThumbnailCache,
-    thumbnailGenerator: ThumbnailGenerator,
-    documentRepository: DocumentRepository,
+    onEnsureThumbnail: suspend (String) -> String?,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -423,7 +422,7 @@ internal fun LibraryScreenContent(
         },
     ) { padding ->
         if (items.isEmpty()) {
-            // 빈 상태 — 별도 액션 버튼 없음 (FAB 가 우측 하단 상시 표시, Planning §3.5 KISS)
+            // 빈 상태 — 별도 액션 버튼 없음 (FAB 가 우측 하단 상시 표시, KISS)
             LibraryEmptyState(modifier = Modifier.padding(padding))
         } else {
             LazyVerticalGrid(
@@ -437,13 +436,12 @@ internal fun LibraryScreenContent(
             ) {
                 items(
                     items = items,
-                    key = { it.id }, // R1: stable key — 빠른 스크롤 시 carry-over
+                    key = { it.id }, // stable key — 빠른 스크롤 시 carry-over 방지
                 ) { item ->
                     LibraryItemCard(
                         item = item,
                         thumbnailCache = thumbnailCache,
-                        thumbnailGenerator = thumbnailGenerator,
-                        documentRepository = documentRepository,
+                        onEnsureThumbnail = onEnsureThumbnail,
                         onClick = { onOpenEditor(item.id) },
                         onRename = { onRename(item) },
                         onExport = { onExport(item) },
@@ -457,8 +455,7 @@ internal fun LibraryScreenContent(
 }
 
 /**
- * SAF [Uri] 메타데이터에서 표시 이름 ([OpenableColumns.DISPLAY_NAME]) 을 추출합니다
- * (DOCUNOTE-149 Stage 5 / D1).
+ * SAF [Uri] 메타데이터에서 표시 이름 ([OpenableColumns.DISPLAY_NAME]) 을 추출합니다.
  *
  * # 책임
  *

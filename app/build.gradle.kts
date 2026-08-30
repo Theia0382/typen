@@ -107,6 +107,27 @@ tasks.register<JacocoReport>("jacocoTestReport") {
     })
 }
 
+// ChromeFontScaleHarnessSourceDriftGateTest(app/src/test)는 androidTest 소스셋의 하니스
+// 파일 텍스트를 File.readText() 로 직접 읽어 파싱한다. androidTest 소스셋은 이 unit test task 의
+// 컴파일 classpath 밖이라 Gradle 이 기본 변경 감지 입력에 그 파일을 포함하지 않는다 — 하니스
+// 파일만 바뀌고 다른 입력이 그대로면 이 task 가 UP-TO-DATE 로 스킵돼, 게이트가 최신 하니스 소스를
+// 재검사하지 않는 stale-pass 채널이 생긴다. 그 디렉터리 전체를 명시 입력으로 배선해 이 채널을
+// 닫는다(향후 같은 패키지에 파일이 추가돼도 자동으로 포함된다).
+// design-preview 채널의 게이트(DesignPreviewDocMetaResidueGateTest 등)도 같은 이유로
+// `docs/design-preview/`(리포지토리 루트, 이 모듈 밖) 파일을 File.readText() 로 직접 읽는다 —
+// 컴파일 classpath 밖이라 그 디렉터리만 바뀌면 동일한 stale-pass 채널이 생긴다. 같은 방식으로
+// 명시 입력을 배선해 닫는다.
+afterEvaluate {
+    tasks.named<Test>("testDebugUnitTest") {
+        inputs.dir(layout.projectDirectory.dir("src/androidTest/java/com/starpiece/docunote/presentation/compose/preview"))
+            .withPropertyName("chromeFontScalePreviewAndroidTestSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.dir(layout.projectDirectory.dir("../docs/design-preview"))
+            .withPropertyName("designPreviewDocsChannel")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
+
 // 통합 커버리지 측정 태스크: 테스트 실행 + 리포트 생성
 tasks.register("testDebugUnitTestCoverage") {
     group = "verification"
@@ -198,6 +219,9 @@ dependencies {
     // Robolectric (빠른 UI 테스트)
     testImplementation("org.robolectric:robolectric:4.11.1")
 
+    // 결정론 기하 엔진 spike — JVM 내 ES5 산술 실행기(디자인 프리뷰 채널 전용, 프로덕션 미의존)
+    testImplementation("org.mozilla:rhino:1.8.0")
+
     // Assertion Libraries
     testImplementation("com.google.truth:truth:1.1.5")
     androidTestImplementation("com.google.truth:truth:1.1.5")
@@ -205,4 +229,7 @@ dependencies {
     // Koin Test
     testImplementation(libs.koin.test)
     testImplementation(libs.koin.test.junit4)
+
+    // Kotlin Reflection (테마 객체 프로퍼티 반사 열거 — memberProperties 기반 값 추출)
+    testImplementation(kotlin("reflect"))
 }

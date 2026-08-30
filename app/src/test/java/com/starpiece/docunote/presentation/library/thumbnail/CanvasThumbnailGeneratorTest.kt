@@ -1,11 +1,49 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.document.model.Orientation
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.layout.FontResolver
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -14,49 +52,101 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * [CanvasThumbnailGenerator] 단위 테스트 (DOCUNOTE-135 Stage 1 Step 7)
+ * [CanvasThumbnailGenerator] 단위 테스트
  *
- * # 검증 시나리오 (TG-1 ~ TG-6)
+ * # 검증 시나리오 (TG-1, TG-3, TG-5, TG-6 — 파일 생성 스모크)
  *
  * - **TG-1**: 빈 Document → outputFile 생성 (file.exists() && length > 0)
- * - **TG-2**: 일반 Document → 생성 성공
  * - **TG-3**: 출력 디렉토리 자동 생성 (부모 폴더 부재 → mkdirs)
- * - **TG-4**: WEBP 형식 (헤더 매직 넘버 검증)
  * - **TG-5**: 잘못된 경로 (read-only 디렉토리) → false 반환
  * - **TG-6**: 의존성 검증 — width/height/quality 잘못된 값 → IllegalArgumentException
  *
- * # Robolectric 제약
+ * TG-2 "일반 Document → 생성 성공" 에 해당하는 관측은 recording-canvas 계열 α/β 가 대체한다.
+ * WEBP 헤더(매직 넘버) 자체를 단언하는 가드는 **현재 없다** — TG-1 은 `exists() && length > 0`
+ * 스모크까지만 본다. (`LocalLibraryRepositoryTest` 의 RIFF 바이트는 fake generator 가 기록하는
+ * fixture 이지 본 생성기 산출물이 아니다.)
+ *
+ * # 검증 시나리오 — 계열 α (page-local 스냅샷, recording-canvas oracle)
+ *
+ * [renderToCanvas] internal seam 을 mockk `relaxed` [Canvas] 로 구동해 draw 호출 인자를
+ * 스냅샷한다. mock Canvas 는 `translate`/`scale` 를 기록만 하고 이후 draw 인자를 변환하지
+ * 않으므로(선례 `ImageRendererImplBorderTest`), 기록되는 좌표는 항상 page-local px 다 —
+ * 아래는 A4(595.2756×841.8898px @72dpi) **2블록 clip 모델** 기준이다: 텍스트 블록은
+ * contentArea(40mm margin) `clipRect(113.3858,113.3858,481.8898,728.5039)`, element
+ * 블록(손글씨·도형·이미지)은 page bounds `clipRect(0,0,595.2756,841.8898)` — 페이지당
+ * `clipRect` 가 [텍스트, element] 순서로 정확히 2회 기록된다.
+ *
+ * - **CTG-DPI-1**: 배경 `drawRect` 기록 [1](흰 용지) + `clipRect` 2회가 [텍스트=contentArea,
+ *   element=page bounds] 72dpi page-local 리터럴과 순서대로 일치
+ * - **CTG-MOD-1**: 텍스트·손글씨·도형·이미지 4 modality 를 담은 문서(element 는 여백 존
+ *   fixture) → 각 서브렌더러의 draw 호출이 발생하고, 텍스트 좌표는 contentArea 리터럴 안 /
+ *   손글씨·도형·이미지 좌표는 page bounds 리터럴 안(dispatch 층위 가드 — clip 자체의 강제는
+ *   CTG-DPI-1·CTG-VIS-1 담당)
+ * - **CTG-CROP-1**: crop 적용 이미지 → `drawBitmap` 의 src Rect(crop 사상, 실 PNG 픽셀 치수
+ *   기준 수기 산출 리터럴) + dst 좌표(72dpi 리터럴) 스냅샷
+ * - **CTG-ORDER-1**: 표면-정합 변환이 `translate` → `scale` 순서로 정확히 1세트만 적용
+ *
+ * # 검증 시나리오 — real Bitmap 픽셀 oracle
+ *
+ * - **CTG-VIS-1**: 여백 존 element 가 real `Canvas(Bitmap)` 산출 픽셀에서 실제로 보인다
+ *   (채움 표본 = 채움 색 / 빈 contentArea 대조 표본 = 흰 용지). 유일하게 실 Skia 클리핑
+ *   결과를 직접 판정하는 가드이며, 클래스 단위 `@GraphicsMode(NATIVE)` 가 그 전제다
+ * - **CTG-VIS-2**: page 경계를 넘는 element 의 초과분이 contain-fit 좌우 여백 밴드에서
+ *   실제로 잘려 보이지 않는다(AC1 — page 경계 상한 방향의 픽셀 증거, CTG-VIS-1 과 대칭)
+ *
+ * # 검증 시나리오 — 계열 β (표면 정합, fit 민감, recording-canvas oracle)
+ *
+ * mock Canvas 는 `scale`/`translate` 호출을 기록만 하고 이후 draw 인자를 변환하지 않으므로
+ * (계열 α 와 동일 전제), 계열 β 는 **기록된 `scale`/`translate` 인자 자체**만을 독립 리터럴과
+ * 대조한다 (부록 A 재계산 확정값, 400×560 구동 치수 고정).
+ *
+ * - **CTG-FIT-1**: A4 세로 → `scale(0.665170f, 0.665170f)` + `translate(2.0202f, 0f)`
+ * - **CTG-FIT-2**: A5 → `scale(0.940741f, 0.940741f)` + `translate(2.6667f, 0f)` (상한 1.0 인접,
+ *   무-clamp 확인)
+ * - **CTG-FIT-3**: Landscape A4 → oriented extent 기준 `scale(0.475122f, 0.475122f)` +
+ *   `translate(0f, 138.5859f)`. contentArea clip 은 portrait 기준으로 남는 현행 파이프라인
+ *   상태를 있는 그대로 스냅샷한다(기대값 위장 금지). element(page bounds) clip 블록도
+ *   배경(oriented) 과 무관하게 non-swap `(0,0,595.2756,841.8898)` 로 고정 스냅샷되며
+ *   (K3), 이 블록 리터럴은 oriented 로 위장하지 않는다
+ * - **CTG-EQ**: P1 등식 — 기록된 `scale` 인자 × 독립 리터럴 페이지 높이 == 비트맵 높이 리터럴
+ *   (리터럴×리터럴 금지, production 함수 재호출 금지)
+ *
+ * # Robolectric 제약과 oracle 층위
  *
  * Robolectric 환경에서 Canvas/Bitmap 동작은 실 디바이스와 차이가 있을 수 있다.
- * 본 테스트는 파일 생성 + 기본 헤더 검증에 초점을 맞추고, 픽셀 정확도는 검증하지 않는다.
+ * TG 계열은 파일 생성 스모크에 초점을 맞추고, 인코딩 헤더는 검증하지 않는다.
+ * 계열 α/β 는 recording-canvas 로 draw 호출 인자(간접 oracle)를 검증하고, CTG-VIS-1 은
+ * `@GraphicsMode(NATIVE)` 아래 real Bitmap 픽셀 표본을 직접 판정한다 — 다만 픽셀 표본은
+ * 점 관측이라 화면 전체의 시각 정합 최종 판정은 여전히 실기기 검증이 1차 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CanvasThumbnailGeneratorTest : BaseTest() {
 
     private lateinit var stackFactory: ThumbnailRenderingStackFactory
     private lateinit var generator: CanvasThumbnailGenerator
+    private lateinit var fitGenerator: CanvasThumbnailGenerator
     private lateinit var tempDir: File
-
-    /** 도메인 Logger 의 no-op 구현 (테스트 격리용) */
-    private val noopLogger = object : Logger {
-        override fun verbose(tag: String, message: String) {}
-        override fun debug(tag: String, message: String) {}
-        override fun info(tag: String, message: String) {}
-        override fun warning(tag: String, message: String) {}
-        override fun error(tag: String, message: String, throwable: Throwable?) {}
-    }
 
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        // DOCUNOTE-142 Stage 4: Robolectric 환경에서 실제 FontResolver 사용
-        // (isIncludeAndroidResources = true 로 main assets 공유, Stage 1 폰트 6개 로드 가능)
+        // Robolectric 환경에서 실제 FontResolver 사용
+        // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        stackFactory = ThumbnailRenderingStackFactory(context, noopLogger, fontResolver)
+        // byteSourceResolver 인자 명시 주입.
+        //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
+        stackFactory = ThumbnailRenderingStackFactory(
+            logger = NoOpLogger,
+            fontResolver = fontResolver,
+            byteSourceResolver = ImageByteSourceResolver.EMPTY,
+        )
         generator = CanvasThumbnailGenerator(
             stackFactory = stackFactory,
             width = 100,    // 테스트 속도 위해 작은 사이즈
@@ -64,6 +154,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             webpQuality = 85,
             dispatcher = Dispatchers.Unconfined,
         )
+        // 계열 β (CTG-FIT/CTG-EQ) 는 실 결선 구동 치수 400×560 고정(§2.14 4항) — 부록 A 리터럴 전제.
+        fitGenerator = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
         tempDir = File(context.cacheDir, "test-thumbnails").apply { mkdirs() }
     }
 
@@ -136,5 +228,756 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun TG6_negativeQualityThrows() {
         CanvasThumbnailGenerator(stackFactory, webpQuality = -1)
+    }
+
+    /**
+     * XP-4: 걸침 chain 문서(저장 chain = EphemeralPage 0건, 자기 격자 재-layout 으로 overflow
+     * 하는 다량 문단) → `generate()` 성공 + 산출 파일 생성 — [CanvasThumbnailGenerator.generate]
+     * 가 `stack.document`(laid-out 산출)를 렌더 대상으로 소비 전환한 뒤에도 정상 회귀임을
+     * 확인한다. 오라클은 일부러 약하다(파일 생성 스모크) — 시각 판정은 실기기 N2 가 1차 근거다.
+     */
+    @Test
+    fun XP4_straddlingChainDocumentGeneratesFileAfterRelayoutAdoption() = runTest {
+        val paragraphs = (0 until 150).map { i ->
+            Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(
+                    Run(
+                        id = RunId.generate(),
+                        text = "문단 $i 오버플로우 검증용 고정 길이 텍스트 내용입니다",
+                        format = TextFormat()
+                    )
+                )
+            )
+        }
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs)
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val outputFile = File(tempDir, "straddling.webp")
+
+        val result = fitGenerator.generate(document, outputFile)
+
+        assertThat(result).isTrue()
+        assertThat(outputFile.exists()).isTrue()
+        assertThat(outputFile.length()).isGreaterThan(0L)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CTG-DPI-1 / CTG-MOD-1 / CTG-CROP-1 — 계열 α (page-local 스냅샷, recording-canvas)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** 72dpi A4 + 40mm margin 의 page-local contentArea clip 리터럴 (부록 A) — [0] = 텍스트 블록 clip. */
+    private val contentAreaClip = RectF(113.3858f, 113.3858f, 481.8898f, 728.5039f)
+
+    /** page-bounds clip 리터럴 (Portrait A4, 72dpi, non-swap) — [1] = element 블록 clip. */
+    private val pageBoundsClip = RectF(0f, 0f, 595.2756f, 841.8898f)
+
+    /**
+     * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [1] 과 2블록 clip 을 72dpi page-local 리터럴로
+     * 봉인한다 — `clipRect` 는 [0] contentArea(텍스트 블록) 다음 [1] page bounds(element 블록)
+     * 순으로 정확히 2회 기록된다.
+     *
+     * 배경 `drawRect` 3회(그림자[0] / 흰 용지[1] / 테두리[2]) 중 [1] 의 4성분이 A4 세로
+     * 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
+     * 흔들리면 clip 리터럴과 배경 리터럴이 동시에 깨지도록 한다.
+     *
+     * # pre-fix RED
+     *
+     * 216 이전 코드는 clipRect 를 contentArea 1 회만 호출하므로 `hasSize(2)` 가 실패한다.
+     */
+    @Test
+    fun CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals() {
+        val document = Document.createEmpty() // A4 Portrait + 40mm margin (PageSettings.DEFAULT)
+        val stack = stackFactory.create(document)
+
+        val backgroundRects = mutableListOf<RectF>()
+        val clipRects = mutableListOf<RectF>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every {
+            canvas.drawRect(any<Float>(), any<Float>(), any<Float>(), any<Float>(), any<Paint>())
+        } answers {
+            backgroundRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+        }
+        every { canvas.clipRect(any<RectF>()) } answers {
+            clipRects += RectF(firstArg<RectF>())
+            true
+        }
+
+        // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+
+        // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
+        // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
+        assertThat(backgroundRects).hasSize(3)
+        val whitePaper = backgroundRects[1]
+        assertThat(whitePaper.left).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.top).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
+        assertThat(whitePaper.bottom).isWithin(0.01f).of(841.8898f)
+
+        // 2블록 clip — [0] 텍스트(contentArea) / [1] element(page bounds, D1=A non-swap).
+        assertThat(clipRects).hasSize(2)
+        val textClip = clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(contentAreaClip.left)
+        assertThat(textClip.top).isWithin(0.01f).of(contentAreaClip.top)
+        assertThat(textClip.right).isWithin(0.01f).of(contentAreaClip.right)
+        assertThat(textClip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+        val elementClip = clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(pageBoundsClip.left)
+        assertThat(elementClip.top).isWithin(0.01f).of(pageBoundsClip.top)
+        assertThat(elementClip.right).isWithin(0.01f).of(pageBoundsClip.right)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(pageBoundsClip.bottom)
+    }
+
+    /**
+     * id 로 텍스트·손글씨·도형·이미지 overlay 를 모두 담은 첫 페이지 문서를 만든다.
+     *
+     * 손글씨·도형·이미지 bounds 는 contentArea 밖(여백 존, `x,y ∈ 200_000..1_200_000` EMU)
+     * 에 배치한다 — 여백 element 가 page bounds 블록에서 dispatch·draw 되는 계약을 fixture 로
+     * 명문화한다. 2블록 clip 모델 전에도 dispatch 자체는 발생했고(mock Canvas 는 클리핑을
+     * 수행하지 않는다) 실 캔버스의 contentArea clip 에 잘려 보이지 않았을 뿐이다 — 그래서 본
+     * fixture 를 쓰는 CTG-MOD-1 은 dispatch 층위 가드다.
+     * 텍스트는 layoutEngine 이 contentArea 안에 자동 배치하므로 별도 좌표 지정이 없다.
+     *
+     * 각 element 의 72dpi page-local px 봉투(개별 귀속 단언의 기대값):
+     * 손글씨 `16..32px` (203_200..406_400 EMU) / 도형 `40..56px` (508_000..711_200 EMU) /
+     * 이미지 `64..80px` (812_800..1_016_000 EMU) — 전부 contentArea 좌변(113.3858px) 왼쪽.
+     */
+    private fun fourModalityDocument(imageReferenceKey: String): Document {
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "Docunote", format = TextFormat()))
+        )
+        val stroke = StrokeElement(
+            id = ElementId("stroke-ctg-mod-1"),
+            bounds = RectEMU(left = 203_200, top = 203_200, right = 406_400, bottom = 406_400),
+            zOrder = 0,
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 1f,
+            points = listOf(
+                StrokePoint(x = 203_200, y = 203_200, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = 406_400, y = 406_400, pressure = 1f, timestamp = 1L)
+            )
+        )
+        val shape = ShapeElement(
+            id = ElementId("shape-ctg-mod-1"),
+            bounds = RectEMU(left = 508_000, top = 508_000, right = 711_200, bottom = 711_200),
+            zOrder = 1,
+            shapeType = ShapeType.LINE,
+            geometry = ShapeGeometry(
+                vertices = listOf(
+                    PointEMU(508_000, 508_000),
+                    PointEMU(711_200, 711_200)
+                )
+            ),
+            style = ShapeStyle.DEFAULT
+        )
+        val image = ImageElement(
+            id = ElementId("image-ctg-mod-1"),
+            bounds = RectEMU(left = 812_800, top = 812_800, right = 1_016_000, bottom = 1_016_000),
+            zOrder = 2,
+            referenceKey = imageReferenceKey,
+            mimeType = "image/png"
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(stroke, shape, image),
+            flow = TextFlow(paragraphs = listOf(paragraph))
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    /** [width]×[height] 실 PNG 바이트 (Robolectric native graphics 모드 — 실 Skia 인코딩). */
+    private fun realPngBytes(width: Int, height: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.BLUE)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        bitmap.recycle()
+        return out.toByteArray()
+    }
+
+    /** 모든 referenceKey 에 동일 고정 byte 를 반환하는 resolver fixture. */
+    private fun fixedImageResolver(bytes: ByteArray): ImageByteSourceResolver =
+        object : ImageByteSourceResolver {
+            override fun resolveBytes(referenceKey: String): ByteArray? = bytes
+        }
+
+    /** [byteSourceResolver] 만 교체한 격리 [ThumbnailRenderingStackFactory]. */
+    private fun stackFactoryWithResolver(byteSourceResolver: ImageByteSourceResolver): ThumbnailRenderingStackFactory {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        return ThumbnailRenderingStackFactory(
+            logger = NoOpLogger,
+            fontResolver = FontResolver(context.assets),
+            byteSourceResolver = byteSourceResolver,
+        )
+    }
+
+    /**
+     * CTG-MOD-1: 텍스트·손글씨·도형·이미지 4 modality — 각 서브렌더러의 실제 draw 호출이
+     * 발생함을 단언하는 dispatch 층위 가드다. 텍스트 좌표는 contentArea 리터럴 안, 손글씨·
+     * 도형·이미지(여백 존 fixture) 좌표는 **자기 fixture 기하 봉투**(각각 16..32 / 40..56 /
+     * 64..80px) 에 귀속되면서 page bounds 리터럴 안이고 contentArea 밖임을 확인한다 — clip 이
+     * 실제로 적용되는지(extent·순서)는 관측하지 않으며, 그 강제는
+     * `CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals`(clipRect 순서·extent)와
+     * `CTG_VIS_1_marginElement_visibleInRealPixels`(픽셀)가 담당한다.
+     */
+    @Test
+    fun CTG_MOD_1_fourModalities_dispatchWithinExpectedClips() {
+        val referenceKey = "media/img-ctg-mod-1.png"
+        val factory = stackFactoryWithResolver(fixedImageResolver(realPngBytes(width = 40, height = 40)))
+        val document = fourModalityDocument(referenceKey)
+        val stack = factory.create(document)
+
+        val textCalls = mutableListOf<RectF>() // (x, x, y, y) 형태로 point 를 RectF 에 재사용
+        val pathBoundsList = mutableListOf<RectF>()
+        val bitmapDstRects = mutableListOf<RectF>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every {
+            canvas.drawText(any<String>(), any<Float>(), any<Float>(), any<Paint>())
+        } answers {
+            val x = secondArg<Float>()
+            val y = thirdArg<Float>()
+            textCalls += RectF(x, y, x, y)
+        }
+        every { canvas.drawPath(any<Path>(), any<Paint>()) } answers {
+            val bounds = RectF()
+            firstArg<Path>().computeBounds(bounds, true)
+            pathBoundsList += bounds
+        }
+        every {
+            canvas.drawBitmap(any<Bitmap>(), any(), any<RectF>(), any<Paint>())
+        } answers {
+            bitmapDstRects += RectF(thirdArg<RectF>())
+        }
+
+        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = factory, dispatcher = Dispatchers.Unconfined)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
+
+        fun assertWithinClip(rect: RectF, label: String, clip: RectF) {
+            // label 을 실패 메시지에 실어 어느 modality 가 clip 을 벗어났는지 구분한다.
+            assertWithMessage("%s left", label).that(rect.left).isAtLeast(clip.left)
+            assertWithMessage("%s top", label).that(rect.top).isAtLeast(clip.top)
+            assertWithMessage("%s right", label).that(rect.right).isAtMost(clip.right)
+            assertWithMessage("%s bottom", label).that(rect.bottom).isAtMost(clip.bottom)
+        }
+
+        /**
+         * 자기 fixture 기하에 귀속시킨다 — 정사각 봉투 [minPx]..[maxPx] (72dpi page-local px)
+         * 의 네 변을 [tolerance] 안에서 맞춘다. 이 단언이 있어야 stroke/shape 인덱스 역전이나
+         * 좌표 사상 붕괴가 RED 가 된다 (page bounds 포함만으로는 draw 발생 여부 이상을 보지
+         * 못한다 — mock Canvas 는 실제로 클리핑하지 않는다).
+         */
+        fun assertGeometryEnvelope(rect: RectF, label: String, minPx: Float, maxPx: Float, tolerance: Float) {
+            assertWithMessage("%s left", label).that(rect.left).isWithin(tolerance).of(minPx)
+            assertWithMessage("%s top", label).that(rect.top).isWithin(tolerance).of(minPx)
+            assertWithMessage("%s right", label).that(rect.right).isWithin(tolerance).of(maxPx)
+            assertWithMessage("%s bottom", label).that(rect.bottom).isWithin(tolerance).of(maxPx)
+        }
+
+        /** 여백 존 fixture 전제 봉인 — element 가 contentArea 왼쪽 여백에 있다. */
+        fun assertOutsideContentArea(rect: RectF, label: String) {
+            assertWithMessage("%s 는 contentArea 밖(여백 존) fixture 여야 한다", label)
+                .that(rect.right).isLessThan(contentAreaClip.left)
+        }
+
+        // 텍스트 — drawText 최소 1회, 좌표가 contentArea 리터럴 안(배치 불변 계약, AC2 보조).
+        assertThat(textCalls).isNotEmpty()
+        textCalls.forEach { assertWithinClip(it, "text", contentAreaClip) }
+
+        // 손글씨·도형 — drawPath 2회(zOrder ascending: stroke 먼저, shape 다음). 두 fixture 는
+        // 기하가 다르므로(fourModalityDocument 의 여백 존 봉투) 합산 "path" label 로 묶지 않고
+        // 각각 자신의 기하 리터럴에 귀속되는 개별 단언으로 분리한다. 손글씨는 outline path 라
+        // baseWidth(1f) 만큼 봉투가 번지므로 ±2px 허용, 도형 LINE 은 기하 그대로다.
+        assertThat(pathBoundsList).hasSize(2)
+        assertGeometryEnvelope(pathBoundsList[0], "stroke", minPx = 16f, maxPx = 32f, tolerance = 2f)
+        assertGeometryEnvelope(pathBoundsList[1], "shape", minPx = 40f, maxPx = 56f, tolerance = 0.01f)
+        assertWithinClip(pathBoundsList[0], "stroke", pageBoundsClip)
+        assertWithinClip(pathBoundsList[1], "shape", pageBoundsClip)
+        assertOutsideContentArea(pathBoundsList[0], "stroke")
+        assertOutsideContentArea(pathBoundsList[1], "shape")
+
+        // 이미지 — drawBitmap 1회, dst 가 자기 기하(64..80px)이면서 page bounds 안(여백 존).
+        assertThat(bitmapDstRects).hasSize(1)
+        assertGeometryEnvelope(bitmapDstRects[0], "image", minPx = 64f, maxPx = 80f, tolerance = 0.01f)
+        assertWithinClip(bitmapDstRects[0], "image", pageBoundsClip)
+        assertOutsideContentArea(bitmapDstRects[0], "image")
+    }
+
+    /**
+     * CTG-CROP-1: crop 적용 이미지 — `drawBitmap` 의 src Rect(crop 사상) + dst 좌표를
+     * 독립 리터럴과 대조한다.
+     *
+     * # 리터럴 출처 (수기 산출 — production 산식 재유도 아님)
+     *
+     * fixture PNG 는 본 테스트가 직접 만든 200×100 픽셀 고정 치수([realPngBytes]). crop
+     * 분율 (0.25, 0.25, 0.75, 0.75) 을 그 고정 치수에 곱하면 `src = Rect(50, 25, 150, 75)`
+     * — 반올림이 개입하지 않는 정수 값이라 fixture 선택만으로 리터럴이 고정된다.
+     * dst EMU 는 12,700 의 배수로 선택해 72dpi 환산 시 정수 px 리터럴이 되도록 했다.
+     *
+     * # pre-fix RED
+     *
+     * dst 는 DPI 민감(재구성 이전 160dpi 에서 약 2.22배 큰 px 로 기록되어 리터럴과 불일치).
+     * src 는 crop 분율 × 픽셀 치수로만 정해져 DPI 와 무관하므로 pre-fix 에도 일치한다
+     * (Planning worklog §2.14 CTG-CROP-1 의 "RED — dst 가 160dpi 좌표" 서술과 정합).
+     */
+    @Test
+    fun CTG_CROP_1_croppedImage_srcAndDstMatchLiterals() {
+        val referenceKey = "media/img-ctg-crop-1.png"
+        val factory = stackFactoryWithResolver(fixedImageResolver(realPngBytes(width = 200, height = 100)))
+
+        val imageElement = ImageElement(
+            id = ElementId("image-ctg-crop-1"),
+            // 12,700 의 배수 EMU — 72dpi 환산 시 정수 px (200,200)~(300,350).
+            bounds = RectEMU(left = 2_540_000, top = 2_540_000, right = 3_810_000, bottom = 4_445_000),
+            zOrder = 0,
+            referenceKey = referenceKey,
+            mimeType = "image/png",
+            style = ImageStyle(crop = ImageCrop(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(imageElement),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val stack = factory.create(document)
+
+        val srcRects = mutableListOf<Rect?>()
+        val dstRects = mutableListOf<RectF>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every {
+            canvas.drawBitmap(any<Bitmap>(), any(), any<RectF>(), any<Paint>())
+        } answers {
+            srcRects += secondArg<Rect?>()?.let { Rect(it) }
+            dstRects += RectF(thirdArg<RectF>())
+        }
+
+        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = factory, dispatcher = Dispatchers.Unconfined)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
+
+        assertThat(srcRects).hasSize(1)
+        val src = srcRects[0]
+        assertThat(src).isNotNull()
+        assertThat(src!!.left).isEqualTo(50)
+        assertThat(src.top).isEqualTo(25)
+        assertThat(src.right).isEqualTo(150)
+        assertThat(src.bottom).isEqualTo(75)
+
+        assertThat(dstRects).hasSize(1)
+        val dst = dstRects[0]
+        assertThat(dst.left).isWithin(0.01f).of(200f)
+        assertThat(dst.top).isWithin(0.01f).of(200f)
+        assertThat(dst.right).isWithin(0.01f).of(300f)
+        assertThat(dst.bottom).isWithin(0.01f).of(350f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CTG-FIT-1~3 / CTG-EQ — 계열 β (표면 정합, fit 민감, recording-canvas)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** overlay/paragraph 없이 [pageSettings] 만 다른 최소 문서 — fit 계산 관측 전용. */
+    private fun minimalDocument(pageSettings: PageSettings): Document {
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    /**
+     * [renderToCanvas] 가 기록한 `scale`/`translate` 호출.
+     *
+     * [scaleX]/[scaleY]/[dx]/[dy] 는 **첫** 호출 인자이며 미호출이면 null (pre-fix RED 관측용).
+     * [callSequence]/[scaleCalls]/[translateCalls] 는 전량 기록으로, 합성 순서와 호출 횟수를
+     * 단언하기 위한 것이다 — mock Canvas 는 변환을 합성하지 않으므로 인자 대조만으로는
+     * 순서 역전·중복 적용이 드러나지 않는다.
+     */
+    private data class RecordedTransform(
+        val scaleX: Float?,
+        val scaleY: Float?,
+        val dx: Float?,
+        val dy: Float?,
+        val callSequence: List<String>,
+        val scaleCalls: List<Pair<Float, Float>>,
+        val translateCalls: List<Pair<Float, Float>>
+    )
+
+    /**
+     * [document]/[stack] 을 [fitGenerator] 로 구동해 기록된 `scale`/`translate` 인자를
+     * 반환한다.
+     *
+     * # 첫 호출만 기록
+     *
+     * `renderViewport`(파이프라인) 은 page advance 목적으로 자신의 `canvas.translate(0f,
+     * pageTopContentPx)` 를 한 번 더 호출한다(썸네일은 `pageTopContentPx = 0f` 라 항등).
+     * 표면-정합 변환은 그 이전, 즉 **첫 `translate`/`scale` 호출**이므로 이후 호출은 무시한다.
+     */
+    private fun recordTransform(document: Document, stack: ThumbnailRenderingStack): RecordedTransform {
+        val callSequence = mutableListOf<String>()
+        val scaleCalls = mutableListOf<Pair<Float, Float>>()
+        val translateCalls = mutableListOf<Pair<Float, Float>>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every { canvas.scale(any<Float>(), any<Float>()) } answers {
+            callSequence += "scale"
+            scaleCalls += firstArg<Float>() to secondArg<Float>()
+        }
+        every { canvas.translate(any<Float>(), any<Float>()) } answers {
+            callSequence += "translate"
+            translateCalls += firstArg<Float>() to secondArg<Float>()
+        }
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        return RecordedTransform(
+            scaleX = scaleCalls.firstOrNull()?.first,
+            scaleY = scaleCalls.firstOrNull()?.second,
+            dx = translateCalls.firstOrNull()?.first,
+            dy = translateCalls.firstOrNull()?.second,
+            callSequence = callSequence,
+            scaleCalls = scaleCalls,
+            translateCalls = translateCalls
+        )
+    }
+
+    /**
+     * CTG-ORDER-1 (계열 β 보강): 표면-정합 변환은 `translate` → `scale` **순서**로 정확히
+     * 1세트만 적용된다.
+     *
+     * mock Canvas 는 변환을 합성하지 않고 인자만 기록하므로, 구현이 `scale` 을 먼저 호출해도
+     * CTG-FIT-1~3 이 기록하는 인자값은 동일해 전부 GREEN 을 유지한다 — 실제 사상은 offset 이
+     * scale 배 되어 어긋나는데도 그렇다. 그 false-green 창을 순서·횟수로 봉인한다.
+     */
+    @Test
+    fun CTG_ORDER_1_surfaceTransformIsTranslateThenScaleExactlyOnce() {
+        val document = Document.createEmpty()
+        val stack = stackFactory.create(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.callSequence.take(2)).containsExactly("translate", "scale").inOrder()
+
+        // 파이프라인 자신은 scale 을 호출하지 않으므로 정확히 1회 — 중복 적용을 잡는다.
+        assertThat(recorded.scaleCalls).hasSize(1)
+
+        // 첫 translate 외의 나머지는 파이프라인의 page-advance 항등 translate 뿐이다.
+        recorded.translateCalls.drop(1).forEach { (tx, ty) ->
+            assertThat(tx).isWithin(0.01f).of(0f)
+            assertThat(ty).isWithin(0.01f).of(0f)
+        }
+    }
+
+    /**
+     * CTG-FIT-1: A4 세로 → `scale(0.665170f, 0.665170f)` + `translate(2.0202f, 0f)`
+     * (부록 A — 세로 binding, 400×560 표면 기준).
+     *
+     * # pre-fix RED
+     *
+     * fit 적용 이전 `renderToCanvas` 는 `canvas.scale`/`canvas.translate` 를 전혀 호출하지
+     * 않는다 — 호출 자체의 부재로 결정적 RED 가 성립한다(계열 β 는 계열 α 와 달리 DPI 값과
+     * 무관하게 RED). 계열 α 의 page-local 좌표 스냅샷([CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals]
+     * 등)은 fit 도입 후에도 여전히 page-local px 를 관측하므로 GREEN 을 유지한다 — 회귀 가드로
+     * 계속 동작한다.
+     */
+    @Test
+    fun CTG_FIT_1_a4Portrait_scaleAndTranslateMatchLiterals() {
+        val document = Document.createEmpty() // A4 Portrait + 40mm margin
+        val stack = stackFactory.create(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.scaleX).isNotNull()
+        assertThat(recorded.scaleY).isNotNull()
+        assertThat(recorded.scaleX!!).isWithin(1e-5f).of(0.665170f)
+        assertThat(recorded.scaleY!!).isWithin(1e-5f).of(0.665170f)
+        assertThat(recorded.dx).isNotNull()
+        assertThat(recorded.dy).isNotNull()
+        assertThat(recorded.dx!!).isWithin(0.01f).of(2.0202f)
+        assertThat(recorded.dy!!).isWithin(0.01f).of(0f)
+    }
+
+    /**
+     * CTG-FIT-2: A5 → `scale(0.940741f, 0.940741f)` + `translate(2.6667f, 0f)` (부록 A —
+     * 상한 1.0 인접 케이스, 무-clamp 확인 — clamp 가 있었다면 결과가 다르지 않겠지만 clamp
+     * 상수 자체가 인자로 노출되지 않는다는 사실을 A4/A5 두 케이스로 교차 확인한다).
+     *
+     * # pre-fix RED
+     *
+     * CTG-FIT-1 과 동일 — `scale`/`translate` 호출 자체 부재.
+     */
+    @Test
+    fun CTG_FIT_2_a5Portrait_scaleAndTranslateMatchLiterals() {
+        val document = minimalDocument(
+            PageSettings(pageSize = PageSize.A5, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Portrait)
+        )
+        val stack = stackFactory.create(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.scaleX).isNotNull()
+        assertThat(recorded.scaleY).isNotNull()
+        assertThat(recorded.scaleX!!).isWithin(1e-5f).of(0.940741f)
+        assertThat(recorded.scaleY!!).isWithin(1e-5f).of(0.940741f)
+        assertThat(recorded.dx).isNotNull()
+        assertThat(recorded.dy).isNotNull()
+        assertThat(recorded.dx!!).isWithin(0.01f).of(2.6667f)
+        assertThat(recorded.dy!!).isWithin(0.01f).of(0f)
+    }
+
+    /**
+     * CTG-FIT-3: Landscape A4 → oriented extent(841.8898×595.2756px) 기준
+     * `scale(0.475122f, 0.475122f)` + `translate(0f, 138.5859f)` + 배경 `drawRect` 기록 [1]
+     * == `(0,0,841.8898,595.2756)`(swap 반영).
+     *
+     * 텍스트 블록 `clipRect`(contentArea) 는 현행 파이프라인이 portrait 기준
+     * [PageSettings.pageSize] 로만 산출하므로([LayoutEngineImpl.computeContentArea] —
+     * orientation 미반영) CTG-DPI-1 과 동일한 portrait 리터럴로 **있는 그대로** 남는다.
+     * element 블록 `clipRect`(page bounds) 도 [PageSize.toRectEMU] 가 orientation 을
+     * 모르는 non-swap 산식이라 **의도적으로** portrait 흰 용지 크기(0,0,595.2756,841.8898)
+     * 다 — 배경(oriented, swap 됨)과 두 clip 모두 정합하지 않는 이 상태는 전 파이프라인
+     * orientation 정합이라는 별도 이슈 `DOCUNOTE-223` 이 다루는 잔여 과제이며, 본 가드는
+     * 기대값을 위장하지 않고 현재 상태를 그대로 스냅샷한다(non-swap 고정 — oriented 로
+     * 위장 금지).
+     *
+     * # pre-fix RED
+     *
+     * `scale`/`translate` 호출 자체 부재(β 항) + clipRect 는 216 이전 1 회뿐이라 `hasSize(2)`
+     * 도 별도로 RED 다.
+     */
+    @Test
+    fun CTG_FIT_3_landscapeA4_orientedScaleAndTranslateMatchLiterals() {
+        val document = minimalDocument(
+            PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Landscape)
+        )
+        val stack = stackFactory.create(document)
+
+        val backgroundRects = mutableListOf<RectF>()
+        val clipRects = mutableListOf<RectF>()
+        var scaleX: Float? = null
+        var scaleY: Float? = null
+        var dx: Float? = null
+        var dy: Float? = null
+        val canvas = mockk<Canvas>(relaxed = true)
+        every {
+            canvas.drawRect(any<Float>(), any<Float>(), any<Float>(), any<Float>(), any<Paint>())
+        } answers {
+            backgroundRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+        }
+        every { canvas.clipRect(any<RectF>()) } answers {
+            clipRects += RectF(firstArg<RectF>())
+            true
+        }
+        // 첫 호출만 기록 — 파이프라인 자신의 page advance translate(0f, 0f) 는 무시(recordTransform KDoc 참조).
+        every { canvas.scale(any<Float>(), any<Float>()) } answers {
+            if (scaleX == null) {
+                scaleX = firstArg()
+                scaleY = secondArg()
+            }
+        }
+        every { canvas.translate(any<Float>(), any<Float>()) } answers {
+            if (dx == null) {
+                dx = firstArg()
+                dy = secondArg()
+            }
+        }
+
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+
+        assertThat(scaleX).isNotNull()
+        assertThat(scaleY).isNotNull()
+        assertThat(scaleX!!).isWithin(1e-5f).of(0.475122f)
+        assertThat(scaleY!!).isWithin(1e-5f).of(0.475122f)
+        assertThat(dx).isNotNull()
+        assertThat(dy).isNotNull()
+        assertThat(dx!!).isWithin(0.01f).of(0f)
+        assertThat(dy!!).isWithin(0.01f).of(138.5859f)
+
+        assertThat(backgroundRects).hasSize(3)
+        val whitePaper = backgroundRects[1]
+        assertThat(whitePaper.left).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.top).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
+        assertThat(whitePaper.bottom).isWithin(0.01f).of(595.2756f)
+
+        // 2블록 clip — [0] 텍스트(contentArea, portrait 기준·orientation 미반영 현행 스냅샷) /
+        // [1] element(page bounds, non-swap — oriented 배경과 의도적 불일치, DOCUNOTE-223 잔여).
+        assertThat(clipRects).hasSize(2)
+        val textClip = clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(contentAreaClip.left)
+        assertThat(textClip.top).isWithin(0.01f).of(contentAreaClip.top)
+        assertThat(textClip.right).isWithin(0.01f).of(contentAreaClip.right)
+        assertThat(textClip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+        val elementClip = clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(pageBoundsClip.left)
+        assertThat(elementClip.top).isWithin(0.01f).of(pageBoundsClip.top)
+        assertThat(elementClip.right).isWithin(0.01f).of(pageBoundsClip.right)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(pageBoundsClip.bottom)
+    }
+
+    /**
+     * CTG-EQ: P1 등식 가드 — **기록된 `scale` 인자**(production 산출) × 독립 리터럴 페이지
+     * 높이 `841.8898f` == 비트맵 높이 독립 리터럴 `560.0f` (±0.01). 리터럴×리터럴 항등식이
+     * 아니라 좌변이 실제로 recording-canvas 가 관측한 production 값이라는 점이 핵심이다.
+     * 72f DPI 파생 증명 자체는 TRSF-DPI-1 소유 — 본 가드는 세로 binding 등식만 확인한다.
+     *
+     * # pre-fix RED
+     *
+     * `scale` 이 기록되지 않아(null) 등식 비교 자체가 성립하지 않는다.
+     */
+    @Test
+    fun CTG_EQ_recordedScale_timesLiteralPageHeight_matchesBitmapHeightLiteral() {
+        val document = Document.createEmpty() // A4 Portrait — 세로 binding 케이스
+        val stack = stackFactory.create(document)
+
+        val recorded = recordTransform(document, stack)
+
+        assertThat(recorded.scaleY).isNotNull()
+        val bitmapHeightPx = recorded.scaleY!! * 841.8898f
+        assertThat(bitmapHeightPx).isWithin(0.01f).of(560.0f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CTG-VIS-1 — real Bitmap 픽셀 oracle (AC1 픽셀 가시성)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * CTG-VIS-1: 여백 존을 관통하는 element 가 real Bitmap 픽셀 상 실제로 보인다
+     * (AC1 픽셀 가시성 — P9/P14, real `Canvas(bitmap)` 주입).
+     *
+     * fixture: contentArea 밖(여백) `(300_000, 300_000)`~`(1_200_000, 1_200_000)` EMU 를
+     * 덮는 채워진 RECTANGLE(SOLID fill, [Color.RED]).
+     *
+     * # 표본 좌표 산출 (독립 리터럴 — production 산식 미호출)
+     *
+     * 채움 사각형 중심 `750_000 EMU` 의 72dpi page-local px 는 `750000 × 72 / 914400 =
+     * 59.0551px` 로, 본 테스트가 직접 기입한 리터럴이다(EMU→px 변환 함수를 호출하면 생산
+     * 경로와 같은 산식을 재유도하는 replica 가 된다). 여기에 CTG-FIT-1 이 봉인한 400×560
+     * 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f, 0f)`) 을 적용해 표면 px 를 얻는다.
+     *
+     * # 두 표본의 역할
+     *
+     * - **element 표본**: 채움 사각형 중심 → [Color.RED] 순색. "흰색이 아님" 이 아니라 채움
+     *   색과의 동등성을 요구해, 테두리·그림자 등 다른 비-흰색 산출에 걸리는 통과를 배제한다.
+     * - **대조 표본**: 같은 페이지의 빈 contentArea 지점(page-local `(150, 300)px`) → 흰 용지.
+     *   전면 도색류 회귀(clip 소멸로 페이지 전체가 채워지는 구현)를 배제한다.
+     *
+     * # pre-fix RED
+     *
+     * 현행 contentArea 단독 clip 이 여백 사각형을 실제로 잘라 표본 픽셀이 흰 용지 색으로
+     * 남는다(RED). page-bounds 블록 도입 후 채움 색이 관측된다(GREEN).
+     */
+    @Test
+    fun CTG_VIS_1_marginElement_visibleInRealPixels() {
+        val marginRect = ShapeElement(
+            id = ElementId("shape-ctg-vis-1"),
+            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(300_000, 300_000), PointEMU(1_200_000, 1_200_000))
+            ),
+            style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(marginRect),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val stack = stackFactory.create(document)
+
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // 채워진 사각형의 중심(EMU 750_000) 의 72dpi page-local px 독립 리터럴
+        // (750000 × 72 / 914400 = 59.0551) → CTG-FIT-1 표면 리터럴로 표면 px 환산.
+        val fillCenterPageLocalPx = 59.0551f
+        val sampleSurfaceX = (fillCenterPageLocalPx * 0.665170f + 2.0202f).toInt()
+        val sampleSurfaceY = (fillCenterPageLocalPx * 0.665170f).toInt()
+        // 대조 표본 — 여백 사각형 밖(빈 contentArea) page-local (150, 300)px.
+        val blankSurfaceX = (150f * 0.665170f + 2.0202f).toInt()
+        val blankSurfaceY = (300f * 0.665170f).toInt()
+
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+
+        val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
+        val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
+        bitmap.recycle()
+
+        assertWithMessage("여백 element 채움 표본").that(samplePixel).isEqualTo(Color.RED)
+        assertWithMessage("빈 contentArea 대조 표본").that(blankPixel).isEqualTo(Color.WHITE)
+    }
+
+    /**
+     * CTG-VIS-2: page 경계를 넘는 element 의 초과분이 real Bitmap 픽셀에서 실제로 잘려
+     * 보이지 않는다 (AC1 — page 경계 **상한** 방향의 픽셀 증거, CTG-VIS-1 의 대칭 케이스).
+     *
+     * fixture: page-local `(-78.74, 472.44)`~`(511.81, 669.29)`px 채움 RECTANGLE — page
+     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다. 우측 경계
+     * 밖(`x > 595.2756`)은 [BackgroundRendererImpl] 의 그림자(`(4,4)` ~
+     * `(pageWidth+4, pageHeight+4)`, `SHADOW_OFFSET_PX = 4f`)가 무clip 으로 먼저 깔려
+     * 있어(P2/R11) 표본이 항상 회색이 되므로, 그림자가 닿지 않는 좌측(`x < 4`)을 택했다.
+     *
+     * # 표본 좌표 산출 (독립 리터럴 — production 산식 미호출)
+     *
+     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안이자 그림자 범위
+     * `x ≥ 4` 밖) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
+     * 0f)`)로 환산하면 표면 `x ≈ 0px` — 400px 폭 안에 남는 극히 좁은 contain-fit **좌측
+     * 여백 밴드**(약 2.02px, [CanvasThumbnailGenerator.renderToCanvas] 의
+     * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
+     * 임의로 고른 값이다.
+     *
+     * # 검출력 (본 가드는 216 수정 이후 추가된 보강 가드라 pre-fix RED 대상이 아니다)
+     *
+     * element 블록 clip 하한(`page bounds` 좌측 경계)이 소멸하는 변이 — [DefaultPageRenderer]
+     * 의 element 블록 clip 을 page bounds 대신 무제한(예: 캔버스 전체)으로 여는 변이 —
+     * 에서 표본 픽셀이 [Color.RED] 로 RED 전환됨을 관측해 검출력을 확인했다(변이 미커밋,
+     * 관측 기록은 Implementation Worklog).
+     */
+    @Test
+    fun CTG_VIS_2_elementExceedingPageBounds_clippedInRealPixels() {
+        val edgeCrossingRect = ShapeElement(
+            id = ElementId("shape-ctg-vis-2"),
+            bounds = RectEMU(left = -1_000_000, top = 6_000_000, right = 6_500_000, bottom = 8_500_000),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(-1_000_000, 6_000_000), PointEMU(6_500_000, 8_500_000))
+            ),
+            style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(edgeCrossingRect),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val stack = stackFactory.create(document)
+
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // page 좌측 경계(x=0)를 막 벗어난 page-local 표본 → CTG-FIT-1 표면 리터럴로 환산한
+        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드, 그림자 미도달 구간)이다.
+        val marginBandPageLocalX = -3f
+        val marginBandPageLocalY = 550f
+        val bandSurfaceX = (marginBandPageLocalX * 0.665170f + 2.0202f).toInt()
+        val bandSurfaceY = (marginBandPageLocalY * 0.665170f).toInt()
+
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+
+        val bandPixel = bitmap.getPixel(bandSurfaceX, bandSurfaceY)
+        bitmap.recycle()
+
+        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.WHITE)
     }
 }

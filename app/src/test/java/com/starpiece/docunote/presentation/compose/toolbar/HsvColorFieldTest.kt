@@ -1,0 +1,347 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.handwriting.model.PenColors
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [HsvColorField]/[HexColorField] 커스텀 피커 계약 (Stage 4, UDQ-2=A) — P13 제스처당 1회
+ * emit + HEX 파싱/에러.
+ *
+ * 계약 항목: SV 면 드래그 중 emit 0 · gesture 종료 시 1회 commit(`palettePicker-sv`) · Hue
+ * 슬라이더 동일 의미론(`palettePicker-hue`) · HEX 유효 입력 1회 commit(`palettePicker-hex`) ·
+ * HEX 무효 입력은 commit 없이 에러 표시만.
+ *
+ * # guard-first RED (Stage 4 Step1)
+ *
+ * [HsvColorField]/[HexColorField] 가 빈 스텁(아무 노드도 emit 하지 않음)인 시점에 본 스위트를
+ * 실행하면 `onNodeWithTag(...)` 조회 전건이 노드 부재로 **단언 실패**(RED) 한다 — 컴파일은
+ * 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로).
+ *
+ * @see HsvColorField
+ * @see HexColorField
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+class HsvColorFieldTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun setHsvField(
+        color: Int = PenColors.BLACK,
+        onColorChanged: (Int) -> Unit = {},
+    ) {
+        composeRule.setContent {
+            DocunoteTheme {
+                HsvColorField(
+                    color = color,
+                    onColorChanged = onColorChanged,
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun setHexField(
+        color: Int = PenColors.BLACK,
+        onColorChanged: (Int) -> Unit = {},
+    ) {
+        composeRule.setContent {
+            DocunoteTheme {
+                HexColorField(
+                    color = color,
+                    onColorChanged = onColorChanged,
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** 커밋된 RGB 를 HSV 3성분으로 되읽는다 — 좌표→색 사상의 값 오라클. */
+    private fun hsvOf(rgb: Int): FloatArray =
+        FloatArray(3).also { AndroidColor.colorToHSV(rgb, it) }
+
+    /**
+     * SV 면은 드래그 중 로컬 갱신만 하고(emit 0), pointer-up(gesture 종료) 시점에 정확히
+     * 1회 commit 한다 — Hue 슬라이더 `onValueChangeFinished` 와 동일 의미론의 수동 구현.
+     *
+     * 횟수만 단언하면 좌표→HSV 사상이 통째로 잘못돼도(항상 base 색 재emit, s/v 축 뒤바뀜)
+     * GREEN 이다. 면의 정중앙에서 손을 떼므로 sat·value 는 각각 0.5 이고(가로=채도,
+     * 세로 반전=명도), hue 는 조작 대상이 아니라 base(RED = 0°) 를 유지해야 한다.
+     */
+    @Test
+    fun `SV면 드래그 중 emit 0 pointer-up에서 중앙 좌표를 1회 커밋`() {
+        val emitted = mutableListOf<Int>()
+        setHsvField(color = PenColors.RED) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(topLeft)
+            moveTo(center)
+        }
+        composeRule.waitForIdle()
+        assertThat(emitted).isEmpty()
+
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).hasSize(1)
+        val hsv = hsvOf(emitted[0])
+        assertWithMessage("hue 는 SV 면 조작 대상이 아니다 — base(RED=0°) 유지")
+            .that(hsv[0]).isWithin(1.0f).of(0f)
+        assertWithMessage("sat = 중앙 x / 폭").that(hsv[1]).isWithin(0.03f).of(0.5f)
+        assertWithMessage("value = 1 − 중앙 y / 높이").that(hsv[2]).isWithin(0.03f).of(0.5f)
+    }
+
+    /**
+     * Hue 슬라이더는 drag 중 emit 0, release 시점에 정확히 1회 commit 한다(P13).
+     *
+     * 값 축도 함께 본다 — 중앙(≈180°)에서 오른쪽으로 이동했으므로 hue 는 base(RED=0°)에서
+     * 실제로 이동해 180° 를 넘어야 하고, sat·value 는 조작 대상이 아니라 base(1.0/0.8) 를
+     * 유지해야 한다.
+     */
+    @Test
+    fun `Hue 슬라이더 드래그 중 emit 0 release에서 1회 커밋`() {
+        val emitted = mutableListOf<Int>()
+        val baseHsv = hsvOf(PenColors.RED and 0x00FFFFFF)
+        setHsvField(color = PenColors.RED) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.waitForIdle()
+        assertThat(emitted).isEmpty()
+
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).hasSize(1)
+        val hsv = hsvOf(emitted[0])
+        assertWithMessage("hue 가 중앙(180°) 우측으로 이동했다").that(hsv[0]).isGreaterThan(180f)
+        assertWithMessage("sat 는 Hue 조작 대상이 아니다").that(hsv[1]).isWithin(0.03f).of(baseHsv[1])
+        assertWithMessage("value 는 Hue 조작 대상이 아니다").that(hsv[2]).isWithin(0.03f).of(baseHsv[2])
+    }
+
+    /**
+     * 팝업이 열려 있는 동안(재오픈 없이) SV 면 드래그로 채도를 0(무채색)까지 내렸다가 다시
+     * 올려도 hue 는 base 를 유지해야 한다(사용자 명세 — 재오픈 시 hue 초기화는 별개로 수용,
+     * 열려 있는 중의 점프는 수용 불가).
+     *
+     * `color` prop 은 실 호출부([ColorPalettePopup] 의 `pickerRgb`)와 동일하게, 이 컴포저블
+     * 자신의 [onColorChanged] 로 되먹임되는 로컬 state 로 배선한다 — 고정 `color` 로는 두
+     * 번째 제스처가 첫 번째 커밋 결과를 전혀 보지 못해 회귀를 재현할 수 없다.
+     *
+     * `android.graphics.Color.colorToHSV` 는 무채색(sat=0)에 대해 임의 hue(실측 0 = RED)를
+     * 반환한다 — 이 값을 그대로 다음 base 로 삼으면 채도를 회복한 두 번째 커밋의 hue 가
+     * BLUE(≈210°)에서 RED(0°) 로 점프한다.
+     */
+    @Test
+    fun `SV면에서 채도를 0으로 내렸다 올려도 hue가 유지된다`() {
+        var liveColor by mutableStateOf(PenColors.BLUE and 0x00FFFFFF)
+        val baseHue = hsvOf(PenColors.BLUE and 0x00FFFFFF)[0]
+
+        composeRule.setContent {
+            DocunoteTheme {
+                HsvColorField(
+                    color = liveColor,
+                    onColorChanged = { liveColor = it },
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 좌측 끝(x=0)으로 드래그해 sat=0(무채색)을 커밋한다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(center)
+            moveTo(Offset(0f, center.y))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterAchromatic = hsvOf(liveColor)
+        assertWithMessage("sat 0 커밋 직후에도 sat 값 자체는 0 이어야 한다(정상 반영)")
+            .that(afterAchromatic[1]).isWithin(0.03f).of(0f)
+
+        // 우측으로 드래그해 채도를 회복한다 — hue 가 base(BLUE) 를 유지해야 한다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(Offset(0f, center.y))
+            moveTo(Offset(width * 0.9f, center.y))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterRecover = hsvOf(liveColor)
+        assertWithMessage(
+            "채도를 회복한 뒤 hue 가 base(BLUE≈$baseHue°)에서 벗어났다 — 무채색 경유로 hue 상태가 소실됐다"
+        ).that(afterRecover[0]).isWithin(10f).of(baseHue)
+    }
+
+    /**
+     * 무채색(sat=0·value=0, BLACK) 상태에서 Hue 슬라이더를 조작해도 hue 가 반영·유지돼야
+     * 한다(사용자 명세). Hue 슬라이더 커밋이 emit 하는 RGB 는 value=0 이라 hue 를 표현할 수
+     * 없다(무채색은 hue 정보 자체를 인코딩하지 못한다) — RGB 왕복 역산만으로 hue 상태를
+     * 갱신하면 방금 고른 hue 가 다음 recomposition 에서 소실되고 슬라이더가 이전 위치로
+     * 되돌아간다(사용자 입력이 먹힌다).
+     *
+     * 관찰 오라클: 무채색에서는 emit RGB 자체가 항상 검정이라 hue 선택을 직접 읽을 수 없다
+     * — Hue 를 고른 뒤 SV 면에서 채도·명도를 올리는 두 번째 커밋을 수행해, 그 결과 색의
+     * hue 가 슬라이더에서 고른 값을 반영하는지로 판정한다.
+     */
+    @Test
+    fun `무채색 상태에서 Hue 슬라이더 조작이 hue를 반영하고 유지한다`() {
+        var liveColor by mutableStateOf(PenColors.BLACK and 0x00FFFFFF)
+
+        composeRule.setContent {
+            DocunoteTheme {
+                HsvColorField(
+                    color = liveColor,
+                    onColorChanged = { liveColor = it },
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 무채색 상태에서 Hue 슬라이더를 중앙(180°)에서 우측으로 더 드래그한다 —
+        // 목표 hue ≈ 180° + 0.2×360° = 252°. Slider 는 커스텀 SvField 와 달리 자체
+        // 터치 타깃 처리를 하므로, 검증된 다른 Hue 테스트와 동일하게 `down(center)` 기준
+        // 드래그를 쓴다(`down(topLeft)` 는 Slider 트랙 판정에서 값이 반영되지 않는다).
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
+            down(center)
+            moveBy(Offset(width * 0.2f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "value=0 커밋은 RGB 를 항상 검정으로 만든다(정상 — hue 는 무채색 RGB 에 인코딩되지 않는다)"
+        ).that(liveColor and 0x00FFFFFF).isEqualTo(0)
+
+        // SV 면에서 채도·명도를 모두 올려 방금 고른 hue 가 살아있는지 드러낸다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(topLeft)
+            moveTo(Offset(width * 0.9f, height * 0.1f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        // 허용폭 30°는 Slider 드래그 좌표→값 사상의 근사 오차를 흡수하기 위함이다 — 결함
+        // 재현 시 관측값은 정확히 0°(RED, 초기 무채색의 역산 hue)였으므로, 목표(≈252°)
+        // 부근 30° 이내라는 조건만으로도 "hue 가 반영·유지됐는지"와 "무채색으로 되돌아갔는지"
+        // 를 명확히 가른다(오라클이 우연히 통과할 폭이 아니다 — 0° 는 이 폭 밖이다).
+        val finalHsv = hsvOf(liveColor)
+        assertWithMessage(
+            "무채색 상태에서 고른 Hue(≈252°)가 유지되지 않았다 — 최종 hue=${finalHsv[0]}"
+        ).that(finalHsv[0]).isWithin(30f).of(252f)
+    }
+
+    /**
+     * hue 상태의 수명은 **팝업 세션**이다 — 팝업을 닫으면 이 컴포저블이 컴포지션에서 이탈하고,
+     * 다시 열면 key 없는 `remember` 가 현재 `color` 기준으로 재초기화된다(사용자 명세 3항 —
+     * 재오픈 시 hue 초기화 수용).
+     *
+     * 이 축을 고정해 두는 이유는 "열려 있는 동안 점프 금지"(위 두 테스트)와 짝을 이루기
+     * 때문이다 — hue 상태를 상위로 호이스팅해 팝업 수명을 넘겨 살리는 변경은 이 테스트가
+     * RED 로 잡는다. 반대로 재오픈 초기화만 보고 hue 를 매번 역산으로 되돌리는 변경은 위 두
+     * 테스트가 잡는다.
+     */
+    @Test
+    fun `재오픈하면 hue 가 현재 color 로부터 재초기화된다`() {
+        var liveColor by mutableStateOf(PenColors.BLACK and 0x00FFFFFF)
+        var expanded by mutableStateOf(true)
+
+        composeRule.setContent {
+            DocunoteTheme {
+                if (expanded) {
+                    HsvColorField(
+                        color = liveColor,
+                        onColorChanged = { liveColor = it },
+                        modifier = Modifier.width(208.dp),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 세션 1 — 무채색 상태에서 hue 를 고른다(emit RGB 는 검정이라 hue 는 상태에만 남는다).
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
+            down(center)
+            moveBy(Offset(width * 0.2f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertThat(liveColor and 0x00FFFFFF).isEqualTo(0)
+
+        // 팝업 닫기 → 다시 열기 (컴포지션 이탈·재진입).
+        composeRule.runOnIdle { expanded = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { expanded = true }
+        composeRule.waitForIdle()
+
+        // 세션 2 — 채도·명도만 올린다. 세션 1 의 hue 가 살아있으면 그 hue 가, 규정대로
+        // 재초기화됐으면 검정의 역산 hue(0°)가 드러난다.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(topLeft)
+            moveTo(Offset(width * 0.9f, height * 0.1f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "재오픈 후 hue 가 이전 세션 값을 물고 있다 — hue 상태가 팝업 수명을 넘겨 살아있다"
+        ).that(hsvOf(liveColor)[0]).isWithin(1f).of(0f)
+    }
+
+    /** 유효한 6자리 HEX 입력 후 IME done 은 파싱된 RGB 를 정확히 1회 commit 한다. */
+    @Test
+    fun `HEX 6자리 입력 후 done은 파싱된 RGB를 1회 커밋한다`() {
+        val emitted = mutableListOf<Int>()
+        setHexField(color = PenColors.BLACK) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("1976D2")
+        composeRule.onNodeWithTag("palettePicker-hex").performImeAction()
+        composeRule.waitForIdle()
+
+        assertThat(emitted).containsExactly(0x001976D2)
+    }
+
+    /** 무효 HEX(길이 부족) 입력 후 done 은 commit 없이 에러 안내만 표시한다. */
+    @Test
+    fun `잘못된 HEX는 커밋 없이 에러만 표시한다`() {
+        val emitted = mutableListOf<Int>()
+        setHexField(color = PenColors.BLACK) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("12")
+        composeRule.onNodeWithTag("palettePicker-hex").performImeAction()
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        composeRule.onNodeWithText("6자리 RRGGBB 형식이 아닙니다").assertExists()
+    }
+}

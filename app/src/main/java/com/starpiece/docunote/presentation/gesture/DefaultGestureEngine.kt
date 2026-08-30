@@ -1,0 +1,337 @@
+package com.starpiece.docunote.presentation.gesture
+
+import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.presentation.input.InputMode
+
+/**
+ * 통합 순수 제스처 엔진의 기본 구현.
+ *
+ * [process] 는 7-arm FSM([GestureState]) × 입력 이벤트([GestureEvent]) 전이를 exhaustive 하게
+ * 판정한다. 부작용은 전혀 없다 — consume / timer / dispatch / `TransformState` 변이를 수행하지
+ * 않으며, androidx 타입을 import 하지 않는다(순수성 게이트). 동일한 `(prev, event, ctx)` 입력은
+ * 항상 동일한 [GestureTransition] 을 반환한다(참조 투명성).
+ *
+ * ## 판정 원칙
+ *
+ * 다음 우선순위로 분기한다:
+ * 1. **2-finger 승격(최우선)**: 모든 상태에서 [GestureEvent.MultiFingerMove] 는 진행 제스처를
+ *    [GestureConflictResolver] 로 종료한 뒤 viewport 변형으로 연속된다.
+ * 2. **시스템 취소**: [GestureEvent.Cancel] 은 모든 상태에서 진행 제스처를 종료하고 [GestureState.Idle]
+ *    로 복귀한다.
+ * 3. **상태별 전이**: 위 둘에 해당하지 않으면 `prev` 상태별 본 전이 규칙을 적용한다.
+ * 4. **미정의 조합**: 어느 규칙에도 매칭되지 않으면 `prev` 를 유지하고 [GestureAction.None] 을 산출한다
+ *    (no-op).
+ *
+ * ## 어댑터 pre-gate 전제
+ *
+ * 손글씨 선차단(Stylus / Eraser / 손가락-펜)과 [InputMode.ShapeDrawing] 모드 분기는 어댑터의 진입
+ * pre-gate 가 담당한다(엔진 `process` 호출 전). 따라서 [GestureState.Idle] + [GestureEvent.PointerDown]
+ * 의 손글씨 / 도형 분기는 어댑터가 해당 모드의 첫 이벤트를 주입했을 때의 전이를 기술한 것이며, 본
+ * 엔진은 그 조건을 결정론적으로 재평가해 동일한 결과를 낸다(property 테스트 정합).
+ */
+class DefaultGestureEngine : GestureEngine {
+
+    override fun process(
+        prev: GestureState,
+        event: GestureEvent,
+        ctx: GestureContext
+    ): GestureTransition {
+        // ── 1. 2-finger 승격 (모든 상태 최우선) ─────────────────────────────────
+        if (event is GestureEvent.MultiFingerMove) {
+            return promoteToZoomPan(prev, event)
+        }
+
+        // ── 2. 시스템 취소 (모든 상태) ──────────────────────────────────────────
+        if (event is GestureEvent.Cancel) {
+            return cancelAll(prev)
+        }
+
+        // ── 3. 상태별 전이 ──────────────────────────────────────────────────────
+        return when (prev) {
+            is GestureState.Idle -> fromIdle(event, ctx)
+            is GestureState.SingleTouch -> fromSingleTouch(prev, event, ctx)
+            is GestureState.Panning -> fromPanning(prev, event)
+            is GestureState.ZoomPan -> fromZoomPan(prev, event)
+            is GestureState.Handwriting -> fromHandwriting(prev, event)
+            is GestureState.ShapeDrawing -> fromShapeDrawing(prev, event)
+            is GestureState.ElementManipulating -> fromElementManipulating(prev, event)
+        }
+    }
+
+    // ── 공통 전이 (모든 상태) ───────────────────────────────────────────────────
+
+    /**
+     * 2-finger 승격 — 진행 제스처를 [GestureConflictResolver] 로 종료한 뒤 viewport 변형으로 연속.
+     *
+     * 산출 액션은 `[종료 액션*, ViewportTransform]` 순서다(종료가 viewport 보다 먼저). 진행 제스처가
+     * 없으면(`Idle` / `SingleTouch` / `Panning` / `ZoomPan`) 종료 액션 없이 viewport 변형만 산출한다.
+     */
+    private fun promoteToZoomPan(
+        prev: GestureState,
+        event: GestureEvent.MultiFingerMove
+    ): GestureTransition {
+        val conflict = GestureConflictResolver.resolveConflict(prev)
+        val viewport = GestureAction.ViewportTransform(
+            centroid = event.centroid,
+            factor = event.zoomChange,
+            panDelta = event.panChange
+        )
+        return GestureTransition(
+            newState = GestureState.ZoomPan(event.centroid),
+            actions = conflict + viewport
+        )
+    }
+
+    /**
+     * 시스템 취소 — 진행 제스처를 종료(취소)하고 [GestureState.Idle] 로 복귀.
+     *
+     * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel`)을 산출하며,
+     * 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.
+     */
+    private fun cancelAll(prev: GestureState): GestureTransition {
+        val action: GestureAction = when (prev) {
+            is GestureState.Handwriting -> GestureAction.StrokeCancel
+            is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
+            is GestureState.ElementManipulating -> GestureAction.ElementCancel
+            else -> GestureAction.None
+        }
+        return GestureTransition(GestureState.Idle, listOf(action))
+    }
+
+    // ── Idle ────────────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.Idle] 전이.
+     *
+     * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(분기 순서 = 어댑터 pre-gate 순서):
+     * 1. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
+     * 2. 손글씨(Stylus / Eraser / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
+     * 3. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
+     * 4. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
+     *
+     * 그 외 이벤트(Move / Up / Timeout)는 down 없는 상태이므로 no-op.
+     */
+    private fun fromIdle(event: GestureEvent, ctx: GestureContext): GestureTransition {
+        if (event !is GestureEvent.PointerDown) {
+            return noOp(GestureState.Idle)
+        }
+        return when {
+            ctx.inputMode is InputMode.ShapeDrawing && ctx.shapeAvailable ->
+                GestureTransition(
+                    GestureState.ShapeDrawing(event.pos, event.pos),
+                    listOf(GestureAction.ShapeDrawStart(event.pos))
+                )
+
+            isHandwriting(event.pointerKind, ctx.fingerAsPenEnabled) ->
+                GestureTransition(
+                    GestureState.Handwriting(event.pos, event.pointerKind),
+                    listOf(GestureAction.StrokeStart(event.pos, event.pressure))
+                )
+
+            event.pointerKind == PointerKind.Touch ->
+                noOp(
+                    GestureState.SingleTouch(event.pos, event.pointerKind, event.pointerId)
+                )
+
+            else -> noOp(GestureState.Idle)
+        }
+    }
+
+    /**
+     * 손글씨 분기 여부 — Stylus / Eraser, 또는 Touch & 손가락-펜 설정 활성.
+     */
+    private fun isHandwriting(kind: PointerKind, fingerAsPenEnabled: Boolean): Boolean =
+        kind == PointerKind.Stylus ||
+            kind == PointerKind.Eraser ||
+            (kind == PointerKind.Touch && fingerAsPenEnabled)
+
+    // ── SingleTouch ──────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.SingleTouch] 전이 — 의도 미확정 대기에서 후속 의도 확정.
+     *
+     * - [GestureEvent.Timeout] (LONG_PRESS): hit 별 분기 — Element → `ElementContextMenu`,
+     *   Text → `TextLongPress`, Empty → `None`. (모두 [GestureState.Idle] 로 종료)
+     * - [GestureEvent.PointerMove] slop 초과: hit 별 분기 — Element → [GestureState.ElementManipulating]
+     *   (`ElementGrab` + `ElementDragTo`), Text/Empty → [GestureState.Panning] (`ViewportTransform`,
+     *   factor=1f). slop 이내 → 잔류(`None`).
+     * - [GestureEvent.PointerUp]: hit 별 분기 — Element → `ElementTap`, Text → `TextTap`,
+     *   Empty → `Deselect`. (모두 [GestureState.Idle] 로 종료)
+     */
+    private fun fromSingleTouch(
+        prev: GestureState.SingleTouch,
+        event: GestureEvent,
+        ctx: GestureContext
+    ): GestureTransition = when (event) {
+        is GestureEvent.Timeout -> when (val hit = ctx.hitTarget) {
+            is HitTarget.Element ->
+                GestureTransition(GestureState.Idle, listOf(GestureAction.ElementContextMenu(hit)))
+            is HitTarget.Text ->
+                GestureTransition(GestureState.Idle, listOf(GestureAction.TextLongPress(prev.downPos)))
+            is HitTarget.Empty ->
+                noOp(GestureState.Idle)
+        }
+
+        is GestureEvent.PointerMove -> {
+            val movedBeyondSlop = event.pos.distanceTo(prev.downPos) > ctx.touchSlop
+            if (!movedBeyondSlop) {
+                noOp(prev)
+            } else when (val hit = ctx.hitTarget) {
+                is HitTarget.Element ->
+                    GestureTransition(
+                        GestureState.ElementManipulating(hit, event.pos),
+                        listOf(GestureAction.ElementGrab(hit), GestureAction.ElementDragTo(event.pos))
+                    )
+                // hit=Text/Empty & Touch → 1-finger pan (G15).
+                // ViewportTransform 의 panDelta = 직전(down) 대비 현 프레임 증분.
+                else ->
+                    GestureTransition(
+                        GestureState.Panning(event.pos),
+                        listOf(
+                            GestureAction.ViewportTransform(
+                                centroid = event.pos,
+                                factor = 1f,
+                                panDelta = event.pos - prev.downPos
+                            )
+                        )
+                    )
+            }
+        }
+
+        is GestureEvent.PointerUp -> when (val hit = ctx.hitTarget) {
+            is HitTarget.Element ->
+                GestureTransition(GestureState.Idle, listOf(GestureAction.ElementTap(hit)))
+            is HitTarget.Text ->
+                GestureTransition(GestureState.Idle, listOf(GestureAction.TextTap(event.pos)))
+            is HitTarget.Empty ->
+                GestureTransition(GestureState.Idle, listOf(GestureAction.Deselect))
+        }
+
+        // MultiFingerMove / Cancel 은 process() 상단에서 선처리. PointerDown 은 미정의.
+        else -> noOp(prev)
+    }
+
+    // ── Panning ──────────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.Panning] 전이 — 1-finger pan 진행.
+     *
+     * - [GestureEvent.PointerMove] → 잔류, `ViewportTransform`(factor=1f, panDelta=직전 대비 증분).
+     * - [GestureEvent.PointerUp] → [GestureState.Idle] (`None`).
+     */
+    private fun fromPanning(
+        prev: GestureState.Panning,
+        event: GestureEvent
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerMove ->
+            GestureTransition(
+                GestureState.Panning(event.pos),
+                listOf(
+                    GestureAction.ViewportTransform(
+                        centroid = event.pos,
+                        factor = 1f,
+                        panDelta = event.pos - prev.previousPos
+                    )
+                )
+            )
+
+        is GestureEvent.PointerUp -> noOp(GestureState.Idle)
+
+        else -> noOp(prev)
+    }
+
+    // ── ZoomPan ──────────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.ZoomPan] 전이 — 2-finger pinch + pan 진행.
+     *
+     * [GestureEvent.MultiFingerMove] 는 process() 상단에서 선처리되므로 여기 도달하지 않는다.
+     *
+     * - [GestureEvent.PointerUp] (포인터 수 < 2 복귀) → [GestureState.Idle] (`None`).
+     */
+    private fun fromZoomPan(
+        prev: GestureState.ZoomPan,
+        event: GestureEvent
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerUp -> noOp(GestureState.Idle)
+        else -> noOp(prev)
+    }
+
+    // ── Handwriting ──────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.Handwriting] 전이 — 스트로크 진행(PEN / ERASER 공통).
+     *
+     * - [GestureEvent.PointerMove] → 잔류, `StrokeMove`.
+     * - [GestureEvent.PointerUp] → [GestureState.Idle], `StrokeEnd`.
+     */
+    private fun fromHandwriting(
+        prev: GestureState.Handwriting,
+        event: GestureEvent
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerMove ->
+            GestureTransition(
+                GestureState.Handwriting(event.pos, prev.pointerKind),
+                listOf(GestureAction.StrokeMove(event.pos, event.pressure))
+            )
+
+        is GestureEvent.PointerUp ->
+            GestureTransition(GestureState.Idle, listOf(GestureAction.StrokeEnd))
+
+        else -> noOp(prev)
+    }
+
+    // ── ShapeDrawing ─────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.ShapeDrawing] 전이 — 도형 그리기 진행.
+     *
+     * - [GestureEvent.PointerMove] → 잔류, `ShapeDrawMove`.
+     * - [GestureEvent.PointerUp] → [GestureState.Idle], `ShapeDrawEnd` (commit).
+     */
+    private fun fromShapeDrawing(
+        prev: GestureState.ShapeDrawing,
+        event: GestureEvent
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerMove ->
+            GestureTransition(
+                GestureState.ShapeDrawing(prev.startPos, event.pos),
+                listOf(GestureAction.ShapeDrawMove(event.pos))
+            )
+
+        is GestureEvent.PointerUp ->
+            GestureTransition(GestureState.Idle, listOf(GestureAction.ShapeDrawEnd))
+
+        else -> noOp(prev)
+    }
+
+    // ── ElementManipulating ──────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.ElementManipulating] 전이 — element 조작(이동 / 리사이즈 / 회전) 진행.
+     *
+     * - [GestureEvent.PointerMove] → 잔류, `ElementDragTo`.
+     * - [GestureEvent.PointerUp] → [GestureState.Idle], `ElementRelease` (finishTransform).
+     */
+    private fun fromElementManipulating(
+        prev: GestureState.ElementManipulating,
+        event: GestureEvent
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerMove ->
+            GestureTransition(
+                GestureState.ElementManipulating(prev.hit, event.pos),
+                listOf(GestureAction.ElementDragTo(event.pos))
+            )
+
+        is GestureEvent.PointerUp ->
+            GestureTransition(GestureState.Idle, listOf(GestureAction.ElementRelease))
+
+        else -> noOp(prev)
+    }
+
+    // ── 헬퍼 ─────────────────────────────────────────────────────────────────────
+
+    /** 상태 유지 + [GestureAction.None] 산출(no-op). */
+    private fun noOp(state: GestureState): GestureTransition =
+        GestureTransition(state, listOf(GestureAction.None))
+}

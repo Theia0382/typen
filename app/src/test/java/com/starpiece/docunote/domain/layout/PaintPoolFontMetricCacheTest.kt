@@ -30,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
  * 3. PaintPool.getFontMetrics() - 캐시 동작
  * 4. 통계 카운터 정확성
  *
- * DOCUNOTE-43 Stage 3
  */
 @RunWith(RobolectricTestRunner::class)
 class PaintPoolFontMetricCacheTest : BaseTest() {
@@ -38,7 +37,7 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
 
     @Before
     fun setup() {
-        // DOCUNOTE-142 Stage 4: FontResolver mockk 주입 — 실제 폰트 로드 회피
+        //  : FontResolver mockk 주입 — 실제 폰트 로드 회피
         val fontResolver = mockk<FontResolver>(relaxed = true).apply {
             every { resolve(any(), bold = false) } returns Typeface.DEFAULT
             every { resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD

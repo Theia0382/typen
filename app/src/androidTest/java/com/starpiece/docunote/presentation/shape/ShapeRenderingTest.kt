@@ -13,21 +13,24 @@ import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.shape.fixtures.makeShapeElement
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * ShapeRenderer 렌더링 통합 테스트 (DOCUNOTE-21 Stage 12)
+ * ShapeRendererImpl 렌더링 통합 테스트
  *
  * 실제 Android Canvas + Bitmap에 도형을 렌더링하여 기본적인 렌더링 정확성을 검증합니다.
  *
  * 테스트 전략:
  * - Bitmap(1000x1000 ARGB_8888) 생성
  * - 흰색 배경으로 초기화
- * - ShapeRenderer로 도형 렌더링
+ * - ShapeRendererImpl로 도형 렌더링
  * - 특정 영역의 픽셀 색상을 검사하여 렌더링 여부 확인
  *
  * DPI 설정:
@@ -37,8 +40,6 @@ import org.junit.runner.RunWith
  * 제약 사항:
  * - 안티앨리어싱으로 인한 경계 픽셀 불확정성 → 도형 중심부 검사
  * - Paint 풀링 특성상 이전 도형의 설정이 영향 줄 수 있음 → 각 테스트 독립 실행
- *
- * 패턴 참조: HandwritingPerformanceTest (presentation/handwriting/)
  */
 @RunWith(AndroidJUnit4::class)
 class ShapeRenderingTest {
@@ -60,24 +61,33 @@ class ShapeRenderingTest {
          * EMU 좌표를 테스트 DPI 기준 pixel로 변환합니다.
          * CoordinateSystem.emuToPixel()과 동일한 결과를 반환합니다.
          */
-        private fun emuToPx(emu: Int): Float = CoordinateSystem.emuToPixel(emu, TEST_DPI)
+        private fun emuToPx(emu: Long): Float = CoordinateSystem.emuToPixel(emu, TEST_DPI)
     }
 
     private lateinit var bitmap: Bitmap
     private lateinit var canvas: Canvas
-    private lateinit var renderer: ShapeRenderer
+    private lateinit var renderer: ShapeRendererImpl
+
+    /**
+     * render(canvas, element, mediaContext) 호출용 Screen 매체 컨텍스트.
+     *
+     * dpi 는 renderer 의 [TEST_DPI] 와 일치 — render 의 mediaContext.dpi == renderer.dpi 가정 정합.
+     */
+    private val screenMediaContext = RenderMediaContext(
+        target = RenderTarget.Screen,
+        dpi = TEST_DPI
+    )
 
     @Before
     fun setUp() {
         bitmap = Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
         canvas = Canvas(bitmap)
         canvas.drawColor(BACKGROUND_COLOR)
-        renderer = ShapeRenderer(TEST_DPI)
+        renderer = ShapeRendererImpl(TEST_DPI)
     }
 
     @After
     fun tearDown() {
-        renderer.cleanup()
         bitmap.recycle()
     }
 
@@ -98,14 +108,11 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT
             .withFillColor(Color.RED)
             .withLineColor(Color.BLACK)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000))
-            ),
+        val shapeElement = makeShapeElement(
+            type = ShapeType.RECTANGLE,
+            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
             style = style
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderShapeElement(canvas, shapeElement)
@@ -137,14 +144,11 @@ class ShapeRenderingTest {
     fun renderShapeElement_rectangle_noFill_drawsStrokeOnly() {
         // Given: RECTANGLE without fill (default: FillType.NONE)
         val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(4.0f)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000))
-            ),
+        val shapeElement = makeShapeElement(
+            type = ShapeType.RECTANGLE,
+            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
             style = style
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderShapeElement(canvas, shapeElement)
@@ -180,14 +184,11 @@ class ShapeRenderingTest {
     fun renderShapeElement_line_drawsStroke() {
         // Given: Horizontal LINE
         val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(4.0f)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.LINE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000))
-            ),
+        val shapeElement = makeShapeElement(
+            type = ShapeType.LINE,
+            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
             style = style
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderShapeElement(canvas, shapeElement)
@@ -223,14 +224,11 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT
             .withFillColor(Color.BLUE)
             .withLineColor(Color.BLACK)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.ELLIPSE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000))
-            ),
+        val shapeElement = makeShapeElement(
+            type = ShapeType.ELLIPSE,
+            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
             style = style
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderShapeElement(canvas, shapeElement)
@@ -267,14 +265,11 @@ class ShapeRenderingTest {
     fun renderShapeElement_arrow_drawsLineAndHead() {
         // Given: Horizontal ARROW
         val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(3.0f)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.ARROW,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000))
-            ),
+        val shapeElement = makeShapeElement(
+            type = ShapeType.ARROW,
+            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
             style = style
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderShapeElement(canvas, shapeElement)
@@ -311,18 +306,15 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT
             .withFillColor(Color.GREEN)
             .withLineColor(Color.BLACK)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.POLYGON,
-            geometry = ShapeGeometry(
-                vertices = listOf(
-                    PointEMU(100000, 100000),
-                    PointEMU(500000, 100000),
-                    PointEMU(300000, 500000)
-                )
+        val shapeElement = makeShapeElement(
+            type = ShapeType.POLYGON,
+            vertices = listOf(
+                PointEMU(100000, 100000),
+                PointEMU(500000, 100000),
+                PointEMU(300000, 500000)
             ),
             style = style
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderShapeElement(canvas, shapeElement)
@@ -335,37 +327,35 @@ class ShapeRenderingTest {
     }
 
     // ========================================================================
-    // Test 6: renderAll (복수 도형 렌더링)
+    // Test 6: render 루프 (복수 도형 렌더링)
     // ========================================================================
 
     /**
-     * renderAll로 복수 도형 일괄 렌더링
+     * render() 루프로 복수 도형 일괄 렌더링
      *
      * Given: RECTANGLE (빨간 채우기) + ELLIPSE (파란 채우기) 두 도형
-     * When: renderAll() 호출
+     * When: 각 도형을 render(canvas, element, mediaContext)로 순차 렌더링
      * Then: 각 도형 중심에 해당 색상 픽셀 존재
      */
     @Test
-    fun renderAll_multipleShapes_allRendered() {
+    fun renderLoop_multipleShapes_allRendered() {
         // Given: Two shapes with different fills
-        val rect = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(50000, 50000), PointEMU(200000, 200000))
-            ),
+        val rect = makeShapeElement(
+            type = ShapeType.RECTANGLE,
+            vertices = listOf(PointEMU(50000, 50000), PointEMU(200000, 200000)),
             style = ShapeStyle.DEFAULT.withFillColor(Color.RED).withLineColor(Color.BLACK)
-        ).also { it.updateBounds() }
+        )
 
-        val ellipse = ShapeElement(
-            shapeType = ShapeType.ELLIPSE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(300000, 300000), PointEMU(600000, 600000))
-            ),
+        val ellipse = makeShapeElement(
+            type = ShapeType.ELLIPSE,
+            vertices = listOf(PointEMU(300000, 300000), PointEMU(600000, 600000)),
             style = ShapeStyle.DEFAULT.withFillColor(Color.BLUE).withLineColor(Color.BLACK)
-        ).also { it.updateBounds() }
+        )
 
-        // When
-        renderer.renderAll(canvas, listOf(rect, ellipse))
+        // When: render(canvas, element, mediaContext) 루프 (renderAll 일괄 API 제거 정합)
+        for (shape in listOf(rect, ellipse)) {
+            renderer.render(canvas, shape, screenMediaContext)
+        }
 
         // Then: RECTANGLE 중심 -> 빨간색
         val rectCenterX = emuToPx(125000).toInt()
@@ -413,85 +403,12 @@ class ShapeRenderingTest {
     }
 
     // ========================================================================
-    // Test 8: 캐시 동작 검증
+    // Test 8: 캐시 적중/미스 검증은 renderer 단위 테스트로 이전
+    //
+    // getCacheStatistics / invalidateCache(String) API 는 현 ShapeRendererImpl 에서
+    // 제거되었다. 캐시 적중/미스 및 무효화 검증(같은 id·다른 geometry·no-evict 포함)은
+    // renderer 단위 테스트(ShapeRendererImplInvalidatePathTest 계열)로 이전한다.
     // ========================================================================
-
-    /**
-     * Path 캐시가 올바르게 작동하는지 검증
-     *
-     * Given: 같은 도형을 두 번 렌더링
-     * When: 첫 렌더링(캐시 미스) + 두 번째 렌더링(캐시 히트)
-     * Then: 캐시 통계가 올바르게 갱신됨
-     */
-    @Test
-    fun renderShapeElement_cacheStatistics_hitAndMiss() {
-        // Given
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000))
-            ),
-            style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
-        )
-        shapeElement.updateBounds()
-
-        // 초기 상태: 캐시 비어있음
-        val initialStats = renderer.getCacheStatistics()
-        assertThat(initialStats["size"] as Int).isEqualTo(0)
-
-        // When: 첫 렌더링 (캐시 미스)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val afterFirstRender = renderer.getCacheStatistics()
-        assertThat(afterFirstRender["misses"] as Int).isEqualTo(1)
-        assertThat(afterFirstRender["size"] as Int).isEqualTo(1)
-
-        // When: 두 번째 렌더링 (캐시 히트)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val afterSecondRender = renderer.getCacheStatistics()
-        assertThat(afterSecondRender["hits"] as Int).isEqualTo(1)
-        assertThat(afterSecondRender["misses"] as Int).isEqualTo(1)
-    }
-
-    /**
-     * invalidateCache 후 재렌더링 시 캐시 미스
-     *
-     * Given: 도형 렌더링 후 캐시에 Path 존재
-     * When: invalidateCache() 호출 후 재렌더링
-     * Then: 캐시 미스 발생 (새 Path 생성)
-     */
-    @Test
-    fun invalidateCache_thenRerender_causesCacheMiss() {
-        // Given
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000))
-            ),
-            style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
-        )
-        shapeElement.updateBounds()
-
-        // 첫 렌더링 (캐시 미스)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        // 두 번째 렌더링 (캐시 히트)
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val statsBeforeInvalidate = renderer.getCacheStatistics()
-        assertThat(statsBeforeInvalidate["hits"] as Int).isEqualTo(1)
-
-        // When: 캐시 무효화
-        renderer.invalidateCache(shapeElement.id)
-
-        // Then: 재렌더링 시 캐시 미스
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        val statsAfterInvalidate = renderer.getCacheStatistics()
-        // 미스가 1 증가 (초기 1 + 무효화 후 1 = 2)
-        assertThat(statsAfterInvalidate["misses"] as Int).isEqualTo(2)
-    }
 
     // ========================================================================
     // Test 9: 잘못된 geometry로 렌더링 시 안전 처리
@@ -507,15 +424,14 @@ class ShapeRenderingTest {
     @Test
     fun renderShapeElement_invalidGeometry_doesNotCrash() {
         // Given: Invalid geometry (LINE needs 2 vertices, only 1 provided)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.LINE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000)) // 부족한 꼭짓점
-            ),
+        // NOTE: helper의 I-PE1 invariant 보강에 의해 단일 점 vertices의 bounds는
+        // width = 1 EMU / height = 1 EMU로 자동 보강됨. renderShapeElement는 vertices
+        // 부족 (LINE은 2개 필요) 자체를 validation 실패로 안전 처리.
+        val shapeElement = makeShapeElement(
+            type = ShapeType.LINE,
+            vertices = listOf(PointEMU(100000, 100000)), // 부족한 꼭짓점
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
-        // bounds는 빈 상태이지만 updateBounds()를 호출하여 실제 시나리오 재현
-        shapeElement.updateBounds()
 
         // When & Then: 크래시 없이 완료
         renderer.renderShapeElement(canvas, shapeElement)
@@ -540,14 +456,11 @@ class ShapeRenderingTest {
     @Test
     fun renderHandles_rectangle_drawsHandleCircles() {
         // Given: RECTANGLE with known bounds
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(200000, 200000), PointEMU(600000, 600000))
-            ),
+        val shapeElement = makeShapeElement(
+            type = ShapeType.RECTANGLE,
+            vertices = listOf(PointEMU(200000, 200000), PointEMU(600000, 600000)),
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderHandles(canvas, shapeElement)
@@ -594,53 +507,12 @@ class ShapeRenderingTest {
     }
 
     // ========================================================================
-    // Test 11: clearCache / onLowMemory 안전 동작
+    // Test 11: clearCache / onLowMemory 수동 캐시 관리 API 제거 정합
+    //
+    // clearCache / onLowMemory 캐시 관리 API 는 현 ShapeRendererImpl 에서 제거되었다.
+    // pathCache 무효화는 invalidatePath(ElementId) 및 geometry-key 자동 무효화로 일원화되어
+    // 수동 clear / 메모리 콜백 검증 케이스는 더 이상 유효하지 않다.
     // ========================================================================
-
-    /**
-     * clearCache 및 onLowMemory 호출 시 크래시 없이 처리
-     *
-     * Given: 도형 렌더링 후 캐시에 항목 존재
-     * When: clearCache() -> 재렌더링 -> onLowMemory() -> 재렌더링
-     * Then: 모든 단계에서 크래시 없이 정상 동작
-     */
-    @Test
-    fun cacheManagement_clearAndLowMemory_safeOperation() {
-        // Given
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000))
-            ),
-            style = ShapeStyle.DEFAULT.withFillColor(Color.RED).withLineColor(Color.BLACK)
-        )
-        shapeElement.updateBounds()
-
-        // 렌더링하여 캐시에 추가
-        renderer.renderShapeElement(canvas, shapeElement)
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(1)
-
-        // When: clearCache
-        renderer.clearCache()
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(0)
-
-        // 재렌더링: 크래시 없이 동작
-        renderer.renderShapeElement(canvas, shapeElement)
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(1)
-
-        // When: onLowMemory
-        renderer.onLowMemory()
-        assertThat((renderer.getCacheStatistics()["size"] as Int)).isEqualTo(0)
-
-        // 재렌더링: 크래시 없이 동작
-        renderer.renderShapeElement(canvas, shapeElement)
-
-        // 최종 검증: 도형이 정상 렌더링됨
-        val centerX = emuToPx(250000).toInt()
-        val centerY = emuToPx(250000).toInt()
-        val centerPixel = bitmap.getPixel(centerX, centerY)
-        assertThat(Color.red(centerPixel)).isGreaterThan(200)
-    }
 
     // ========================================================================
     // Test 12: TEXT_BOX 렌더링 (사각형으로 렌더링)
@@ -659,14 +531,11 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT
             .withFillColor(Color.YELLOW)
             .withLineColor(Color.BLACK)
-        val shapeElement = ShapeElement(
-            shapeType = ShapeType.TEXT_BOX,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000))
-            ),
+        val shapeElement = makeShapeElement(
+            type = ShapeType.TEXT_BOX,
+            vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000)),
             style = style
         )
-        shapeElement.updateBounds()
 
         // When
         renderer.renderShapeElement(canvas, shapeElement)

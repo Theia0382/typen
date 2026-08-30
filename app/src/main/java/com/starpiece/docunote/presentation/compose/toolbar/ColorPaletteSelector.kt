@@ -1,0 +1,169 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/** 트리거 우하단 배지(surface 원형 백킹) 지름. */
+private val TriggerBadgeDiameter = 14.dp
+
+/** 트리거 배지 안의 화살표 아이콘 크기. */
+private val TriggerArrowIconSize = 12.dp
+
+/**
+ * 색상 선택 표면 공통 표면 — stateless. `SelectedElementContextMenu` 선례의 3요소(상태
+ * 비보유 / 표시 SSoT 호출부 / 명령 실행 직접 호출 금지·콜백 위임)를 승계한다. 새 컴포넌트는
+ * 콜백만 받으므로 명령 실행 경계는 API 형상으로 구조적으로 보증된다.
+ *
+ * **인라인 행**: 프리셋 3색 + 트리거, 4×[ToolbarDimens.SwatchTouchSlot](48dp) 슬롯을
+ * `Arrangement.SpaceEvenly` 로 배치한다. `selectableGroup` 을 컨테이너가 소유해 TalkBack
+ * "N개 중 M번째" 안내를 일관되게 한다.
+ *
+ * **프리셋 선정**: `presetIndices.map { palette[it] }` — 표면별 고정 인덱스(기본 `[0,1,2]`,
+ * HOME 만 `[0,4,8]`)이며 팔레트 집합·개수·순서는 건드리지 않는다.
+ *
+ * **선택 판정**: `swatch == currentColor` 정확 일치. 프리셋 밖 색이 현재값이면 인라인
+ * 스와치는 전건 비선택이고 트리거가 그 색을 그대로 표시한다.
+ *
+ * **동시 표시 두 표면의 인라인 프리셋은 서로소여야 한다** (계약). 슬롯 노드 태그가
+ * `colorButton-{hex}` 로 색에서 파생되므로, 같은 화면에 뜬 두 표면의 선두 3색이 겹치면 동일
+ * 태그가 2개가 되어 노드 lookup 이 파손된다. 현행 유일성은 구조가 지탱한다 — 탭 4종은
+ * `ToolbarPanel.kt` 의 `when(selectedTabIndex)` 상호배타이고, INSERT 안에서 동시에 뜨는
+ * 선 색상·채우기 색상은 `ShapeColors.LINE_PALETTE`/`FILL_PALETTE` 의 선두 3색이 서로소이며,
+ * 이미지 테두리 색상은 도형 그룹과 상호배타 분기다. 팔레트 집합을 손볼 때 이 조건을 깨지
+ * 않아야 한다.
+ *
+ * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
+ * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 (목업
+ * `Role.RadioButton` 계수 오염 방지). 내부 `expanded` 상태는 팝업 가시성 전용 임시 UI 상태로,
+ * 도메인·커밋 상태가 아니므로 P11 의 "상태 비보유"에 저촉되지 않는다.
+ *
+ * **팝업**: 트리거를 감싸는 `Box` 안에 [ColorPalettePopup] 을 앵커한다 (`LibraryItemCard.kt`
+ * 의 `Box { IconButton + DropdownMenu }` 형상과 동형 — §2.2.3).
+ *
+ * **조건부 노출 게이트는 호출부 잔류** — ERASER 숨김·`FillType.SOLID` 게이트·border
+ * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.
+ *
+ * @param palette 전체 프리셋 팔레트 (표면별 주입 — D10=A: 5집합 무변경)
+ * @param currentColor 현재 색 (표면별 소스 파생)
+ * @param onColorSelected 단일 커밋 콜백 — 커밋 4계열은 호출부 소유
+ * @param surfaceTag 트리거 testTag 식별자 — `"textColor"`|`"penColor"`|`"lineColor"`|
+ *   `"fillColor"`|`"imageBorderColor"`
+ * @param modifier [Modifier]
+ * @param presetIndices 인라인 노출 3색의 palette 인덱스
+ * @param customAlpha 커스텀 피커 산출색 합성 alpha (Stage 4 `HsvColorField` 배선분 — 현재
+ *   인라인 행에는 무영향)
+ */
+@Composable
+internal fun ColorPaletteSelector(
+    palette: List<Int>,
+    currentColor: Int,
+    onColorSelected: (Int) -> Unit,
+    surfaceTag: String,
+    modifier: Modifier = Modifier,
+    presetIndices: List<Int> = listOf(0, 1, 2),
+    customAlpha: Int = 0xFF,
+) {
+    // 팝업 open 상태 — 임시 UI 상태 (도메인 무접촉, LibraryItemCard.kt:229-242 동형).
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        presetIndices.forEach { index ->
+            val swatchColor = palette[index]
+            ColorButton(
+                color = swatchColor,
+                selected = swatchColor == currentColor,
+                onClick = { onColorSelected(swatchColor) },
+            )
+        }
+        Box {
+            PaletteTrigger(
+                currentColor = currentColor,
+                surfaceTag = surfaceTag,
+                onClick = { expanded = !expanded },
+            )
+            ColorPalettePopup(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                palette = palette,
+                currentColor = currentColor,
+                onColorSelected = onColorSelected,
+                customAlpha = customAlpha,
+            )
+        }
+    }
+}
+
+/**
+ * 인라인 행의 4번째 슬롯 — 현재 색 표시 + 팝업 여닫이 트리거.
+ *
+ * `colorButton-` 접두·`Role.RadioButton` 어느 쪽도 아니다(M6/M7 무오염) — 트리거는 "선택
+ * 가능한 프리셋"이 아니라 "더 보기" 진입점이라는 의미론 차이를 태그·role 로 반영한다.
+ */
+@Composable
+private fun PaletteTrigger(
+    currentColor: Int,
+    surfaceTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(ToolbarDimens.SwatchTouchSlot)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("paletteTrigger-$surfaceTag")
+            .semantics { contentDescription = "전체 색상 팔레트 열기" },
+        contentAlignment = Alignment.Center
+    ) {
+        SwatchVisual(
+            color = currentColor,
+            diameter = ToolbarDimens.SwatchVisualDiameter,
+            drawOutline = true,
+            // 트리거 시각 원은 표면 단위 의미 태그다 — 현재색이 프리셋 안이면 인라인 스와치의
+            // 시각 원과 색이 겹치므로, 색-파생 태그를 쓰면 중복으로 lookup 이 파손된다.
+            tag = "paletteTriggerVisual-$surfaceTag",
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(TriggerBadgeDiameter)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier.size(TriggerArrowIconSize)
+            )
+        }
+    }
+}

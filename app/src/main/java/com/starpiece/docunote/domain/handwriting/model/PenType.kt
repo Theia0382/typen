@@ -8,13 +8,13 @@ import kotlinx.serialization.Serializable
  *
  * Docunote에서 지원하는 손글씨 펜 타입을 정의합니다.
  *
- * MVP Phase 2:
+ * 향후 추가 예정:
  * - PEN: 일반 펜 (균일한 굵기, 불투명)
  * - PRESSURE_PEN: 압력 펜 (필압 반응, 불투명)
  * - HIGHLIGHTER: 형광펜 (넓은 굵기, 반투명)
  * - ERASER: 지우개 (획 단위 삭제, 불투명)
  *
- * Phase 3+:
+ * 추가 확장 예정:
  * - PENCIL: 연필 (질감 효과)
  * - MARKER: 마커 (부드러운 질감)
  *
@@ -137,20 +137,6 @@ enum class PenType {
             PRESSURE_PEN -> 4.0f
             HIGHLIGHTER -> 10.0f
             ERASER -> 15.0f
-        }
-    }
-
-    /**
-     * 기본 투명도 (0 ~ 255)
-     *
-     * @return 펜 타입별 기본 알파 값
-     */
-    fun getAlpha(): Int {
-        return when (this) {
-            PEN -> 255          // 불투명
-            PRESSURE_PEN -> 255 // 불투명
-            HIGHLIGHTER -> 128  // 반투명 (50%)
-            ERASER -> 255       // 불투명
         }
     }
 

@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.input
 /**
  * 에디터 입력 모드.
  *
- * ## State Ownership (DOCUNOTE-88 Phase 5 완료)
+ * ## State Ownership
  *
  * **UI 레이어에서 관리**:
  * - EditorScreen이 Single Source of Truth
@@ -37,9 +37,9 @@ package com.starpiece.docunote.presentation.input
  *
  * ## Lifecycle
  *
- * - Phase 1: TextInput만 사용
- * - Phase 2: HandwritingInput 추가
- * - Phase 3: ShapeDrawing 추가
+ * TextInput, HandwritingInput, ShapeDrawing 세 모드로 구성됩니다. element(도형/이미지) 선택·조작은
+ * 별도 모드가 아니라 [TextInput] 모드에서 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가
+ * element 위에 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·context menu 신호로 라우팅합니다.
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen State Hoisting 구현
  * @see com.starpiece.docunote.ui.editor.EditorCanvas inputMode 파라미터 사용
@@ -52,7 +52,7 @@ sealed class InputMode {
     /** 손글씨 입력 모드 (스타일러스 펜 드로잉) */
     object HandwritingInput : InputMode()
 
-    /** 도형 그리기 모드 (직선, 다각형, 화살표 등) - Phase 3 계획 */
+    /** 도형 그리기 모드 (직선, 다각형, 화살표 등) */
     object ShapeDrawing : InputMode()
 
     /**

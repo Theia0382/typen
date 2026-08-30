@@ -46,7 +46,7 @@ import org.junit.runner.Description
  * - Fixes `dequeueBuffer` timeout errors during rendering
  *
  * Related Issues:
- * - DOCUNOTE-58: ANR detection tests failing with graphics buffer timeout
+ * - ANR detection tests failing with graphics buffer timeout
  * - System ANR logs showing: "dequeueBuffer failed, error = -110"
  * - Main thread stuck in `HardwareRenderer.nSyncAndDrawFrame()`
  */

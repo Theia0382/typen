@@ -13,8 +13,6 @@ import com.starpiece.docunote.domain.common.logging.Logger
  *
  * This implementation keeps Android logging infrastructure in the presentation layer
  * while domain layer remains platform-independent.
- *
- * @author Android platform integration
  */
 class AndroidLogger : Logger {
     /**

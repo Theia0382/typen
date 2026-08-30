@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.model
 import kotlin.math.abs
 
 /**
- * 폰트 크기 프리셋 및 유틸리티 (DOCUNOTE-39)
+ * 폰트 크기 프리셋 및 유틸리티
  *
  * MS Word 스타일의 폰트 크기 프리셋을 제공합니다.
  * Float 타입의 포인트 값을 사용하여 세밀한 폰트 크기 조절이 가능합니다.

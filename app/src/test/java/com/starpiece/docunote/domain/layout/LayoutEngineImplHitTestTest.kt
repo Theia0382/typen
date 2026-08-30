@@ -1,0 +1,899 @@
+package com.starpiece.docunote.domain.layout
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import org.junit.Test
+
+/**
+ *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
+ *
+ * # 검증 매트릭스 (Planning §5.1 Case C1 ~ C7)
+ *
+ * | # | 시나리오 | 검증 항목 |
+ * |---|---------|----------|
+ * | C1 | PermanentPage 텍스트 hit (paragraph / line / segment / charOffset 정확) | TextHitResult 5-tuple 정합 |
+ * | C2 | EphemeralPage 텍스트 hit (char-level slice 안 hit) | entry.paraIndex 보정 + viewport 범위 |
+ * | C3 | paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line hit) | lastFitCharInPara > 0 viewport |
+ * | C4 | overlay zOrder 역순 hit ( 정합) | 큰 zOrder element 우선 반환 |
+ * | C5 | contentArea 밖 hit (margins 안) → null | bounds 외부 단순 reject |
+ * | C6 | EphemeralPage overlay 항상 null (I-EP1) | EphemeralPage 분기 즉시 null |
+ * | C7 | 빈 paragraph hit ( 정합 — charOffset = 0) | segments 0 인 단일 빈 line 처리 |
+ *
+ * # 추가 검증 (본 Stage 자체 보강)
+ *
+ * | # | 시나리오 | 검증 항목 |
+ * |---|---------|----------|
+ * | C8 | hitTestOverlay — 일치 element 부재 → null | bounds 검사 모두 fail |
+ * | C9 | hitTestText — Page 미발견 (잘못된 PageId) → null | Pre-condition 위반 |
+ * | C10 | hitTestText — EphemeralPage orphan (부모 검색 실패) → null | findParentPermanentPage null |
+ * | C11 | hitTestOverlay — 단일 element bounds.contains 검사 정합 | 단순 hit 검증 |
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0 — Mock [ITextMeasurement] / Mock [ILineBreaker] 만 사용.
+ *
+ * # MockSingleLineBreaker 의 단순 segment 모델
+ *
+ * `MockSingleLineBreaker` 가 paragraph 의 첫 Run 만 단일 segment 로 표현 (start=0, end=text.length,
+ * widthEMU = textLength * 1,000). 본 테스트는 모든 paragraph 에 첫 Run 의 단일 segment 만
+ * 가정 — Run 다수 시 LineSegment 표현이 mock 의 한계로 단순화됨. char 단위 정밀도 검증은
+ * MockTextMeasurement.breakText (`end - start` 그대로 반환) 의 단순 모델에 의존.
+ */
+class LayoutEngineImplHitTestTest {
+
+    // =============================================================
+    // Helper: 엔진 / fixture 생성
+    // =============================================================
+
+    private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = MockSingleLineBreaker(),
+        cacheConfig = LayoutCacheConfig.default()
+    )
+
+    private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
+        cacheConfig = LayoutCacheConfig.default()
+    )
+
+    private fun runWith(text: String): Run = Run(
+        id = RunId.generate(),
+        text = text,
+        format = TextFormat()
+    )
+
+    private fun paragraphWith(text: String, runs: List<Run> = listOf(runWith(text))): Paragraph =
+        Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = runs
+        )
+
+    /**
+     * 매우 큰 PageSettings — 모든 paragraph 가 fit. margins = 0 으로 contentArea = pageSize 전체.
+     */
+    private fun largePageSettings(): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
+
+    /**
+     * 작은 PageSettings — paragraph 한 페이지 초과 케이스 유발용. margins = 0.
+     * height = lineHeight × 2 = 100,000 EMU → 2 line / page.
+     */
+    private fun smallPageSettings(): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000L),
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
+
+    /**
+     * margins 검사용 PageSettings — top / left = 1,000,000 EMU 의 contentArea 안쪽 시작점.
+     */
+    private fun marginedPageSettings(): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
+        margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+    )
+
+    private fun newStrokeOverlay(
+        id: ElementId = ElementId.generate(),
+        bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
+        zOrder: Int = 0
+    ): PageElement = StrokeElement(
+        id = id,
+        bounds = bounds,
+        zOrder = zOrder,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 2.0f,
+        points = listOf(
+            StrokePoint(x = bounds.left, y = bounds.top, pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 0.5f, timestamp = 1L)
+        )
+    )
+
+    /**
+     * RECTANGLE [ShapeElement] — vertices = bounds 모서리 2점이므로 I-SE1
+     * (bounds ≈ geometry.calculateBounds()) 자동 충족. transform 은 가변.
+     */
+    private fun newShapeOverlay(
+        id: ElementId = ElementId.generate(),
+        bounds: RectEMU,
+        transform: ElementTransform = ElementTransform.IDENTITY,
+        zOrder: Int = 0
+    ): ShapeElement = ShapeElement(
+        id = id,
+        bounds = bounds,
+        zOrder = zOrder,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(bounds.left, bounds.top),
+                PointEMU(bounds.right, bounds.bottom)
+            )
+        ),
+        style = ShapeStyle.DEFAULT,
+        transform = transform
+    )
+
+    private fun newImageOverlay(
+        id: ElementId = ElementId.generate(),
+        bounds: RectEMU,
+        transform: ElementTransform = ElementTransform.IDENTITY,
+        zOrder: Int = 0
+    ): ImageElement = ImageElement(
+        id = id,
+        bounds = bounds,
+        zOrder = zOrder,
+        referenceKey = "media/test-image",
+        mimeType = "image/png",
+        transform = transform
+    )
+
+    private fun documentWithOverlay(overlay: PageElement): Pair<Document, PageId> {
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlay),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+        return document to page.id
+    }
+
+    // =============================================================
+    // C1 — PermanentPage 텍스트 hit (정확)
+    // =============================================================
+
+    @Test
+    fun `hitTestText returns correct paragraph index and char offset for PermanentPage hit`() {
+        val engine = newEngine()
+        // paragraphs: ["Hello", "World"] — 각 line height = 50,000 EMU (MockSingleLineBreaker default)
+        val paragraphs = listOf(
+            paragraphWith("Hello"),
+            paragraphWith("World")
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // hit position: paragraph 1 ("World") 의 line 0 — Y = 50,000 + 25,000 = 75,000 EMU.
+        // X = 2,500 EMU (2 char 위치 — MockTextMeasurement.breakText 가 segment-local
+        // length 그대로 반환하므로 charOffsetInSegment 결정은 maxWidthPixel 변환 결과의
+        // segment.length clamping 정합).
+        val hitPoint = PointEMU(x = 2_500, y = 75_000)
+        val result = engine.hitTestText(document, page.id, hitPoint)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphId).isEqualTo(paragraphs[1].id)
+        assertThat(result.paragraphIndex).isEqualTo(1)
+        assertThat(result.lineIndex).isEqualTo(0)
+        assertThat(result.segmentIndex).isEqualTo(0)
+    }
+
+    // =============================================================
+    // C2 — EphemeralPage 텍스트 hit (char-level slice 안)
+    // =============================================================
+
+    @Test
+    fun `hitTestText for EphemeralPage returns entry paraIndex-corrected paragraphIndex`() {
+        val engine = newEngine()
+        // 부모 paragraphs: ["P0", "P1", "P2", "P3"]
+        // EphemeralPage flowRange: paragraphs[2..4) — "P2", "P3"
+        val parentParagraphs = listOf(
+            paragraphWith("P0"),
+            paragraphWith("P1"),
+            paragraphWith("P2"),
+            paragraphWith("P3")
+        )
+        val ephemeralId = PageId.generate()
+        val parentPermanent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(parentParagraphs),
+            ephemeralPageIds = listOf(ephemeralId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 2, startCharInPara = 0,
+                endParaIndex = 4, endCharInPara = 0
+            )
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parentPermanent, ephemeralPage),
+            metadata = null
+        )
+
+        // hit position: EphemeralPage 안의 paragraph 0 ("P2") — Y = 25,000 (line 0 가운데).
+        // EphemeralPage 의 첫 entry.paraIndex = 2 → TextHitResult.paragraphIndex = 2.
+        val hitPoint = PointEMU(x = 1_000, y = 25_000)
+        val result = engine.hitTestText(document, ephemeralId, hitPoint)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphId).isEqualTo(parentParagraphs[2].id)
+        assertThat(result.paragraphIndex).isEqualTo(2)  // entry.paraIndex 보정 검증
+    }
+
+    // =============================================================
+    // C3 — paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line)
+    // =============================================================
+
+    @Test
+    fun `hitTestText for PermanentPage with paragraph spanning multiple pages limits to fit range`() {
+        // MultiLine breaker — 단일 paragraph 가 4 line. lineHeight = 50,000 EMU.
+        val engine = newEngineWithMultiLine(linesPerParagraph = 4)
+        // paragraphs: ["AAAABBBB"] — 4 line (각 2 char). textLength = 8.
+        val paragraphs = listOf(paragraphWith("AAAABBBB"))
+        // smallPageSettings: height = 100,000 EMU → 2 line / page.
+        // 첫 fit 영역: lines[0..1] (paragraph 의 line 0 + line 1, 4 char "AAAA").
+        // lastFitParaIndex = 0, lastFitCharInPara = 4 (line 1 endCharOffset, char-level boundary).
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = smallPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // hit position: line 1 (Y = 75,000 EMU, line 1 의 가운데). fit 영역 안 → 정상 hit.
+        val hitPointInFit = PointEMU(x = 500, y = 75_000)
+        val resultInFit = engine.hitTestText(document, page.id, hitPointInFit)
+        assertThat(resultInFit).isNotNull()
+        assertThat(resultInFit!!.paragraphIndex).isEqualTo(0)
+        assertThat(resultInFit.lineIndex).isEqualTo(1)
+
+        // hit position: line 2 (Y = 125,000 EMU) — pageHeight 100,000 초과 → contentArea 밖 → null.
+        val hitPointOutOfPage = PointEMU(x = 500, y = 125_000)
+        val resultOutOfPage = engine.hitTestText(document, page.id, hitPointOutOfPage)
+        assertThat(resultOutOfPage).isNull()
+    }
+
+    // =============================================================
+    // C4 — overlay zOrder 역순 hit
+    // =============================================================
+
+    @Test
+    fun `hitTestOverlay returns highest zOrder element when multiple overlays overlap point`() {
+        val engine = newEngine()
+        val sharedBounds = RectEMU(left = 100, top = 100, right = 500, bottom = 500)
+        val overlayLow = newStrokeOverlay(bounds = sharedBounds, zOrder = 1)
+        val overlayMid = newStrokeOverlay(bounds = sharedBounds, zOrder = 5)
+        val overlayHigh = newStrokeOverlay(bounds = sharedBounds, zOrder = 10)
+        // overlays 등록 순서가 zOrder 와 무관하더라도 결과는 zOrder 가장 큰 것 (10) 반환.
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlayLow, overlayHigh, overlayMid),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // hit position: 모든 overlay 의 sharedBounds 안.
+        val hitPoint = PointEMU(x = 300, y = 300)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+
+        assertThat(result).isNotNull()
+        assertThat(result).isSameInstanceAs(overlayHigh)  // : zOrder 가장 큰 element
+    }
+
+    // =============================================================
+    // C5 — contentArea 밖 hit (margins 안) → null
+    // =============================================================
+
+    @Test
+    fun `hitTestText returns null when point is outside contentArea due to margins`() {
+        val engine = newEngine()
+        val paragraphs = listOf(paragraphWith("Hello"))
+        // margins 적용: contentArea = (1,000,000, 1,000,000) ~ (10,000,000, 100,000,000)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = marginedPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // hit position: top margin 안 (Y = 500,000 < margins.top = 1,000,000) → contentArea 밖.
+        val hitPointInTopMargin = PointEMU(x = 2_000_000, y = 500_000)
+        val resultInTopMargin = engine.hitTestText(document, page.id, hitPointInTopMargin)
+        assertThat(resultInTopMargin).isNull()
+
+        // hit position: left margin 안 (X = 500,000 < margins.left = 1,000,000) → contentArea 밖.
+        val hitPointInLeftMargin = PointEMU(x = 500_000, y = 2_000_000)
+        val resultInLeftMargin = engine.hitTestText(document, page.id, hitPointInLeftMargin)
+        assertThat(resultInLeftMargin).isNull()
+    }
+
+    // =============================================================
+    // C6 — EphemeralPage overlay 항상 null (I-EP1)
+    // =============================================================
+
+    @Test
+    fun `hitTestOverlay returns null for EphemeralPage due to I-EP1`() {
+        val engine = newEngine()
+        val parentParagraphs = listOf(
+            paragraphWith("P0"),
+            paragraphWith("P1")
+        )
+        val ephemeralId = PageId.generate()
+        val parentPermanent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(parentParagraphs),
+            ephemeralPageIds = listOf(ephemeralId)
+        )
+        // EphemeralPage 의 overlays 는 I-EP1 으로 항상 빈 list — overlay 추가 자체가 init 실패.
+        // 본 테스트는 overlays = emptyList() 정합 EphemeralPage 에 hitTestOverlay 호출 시 null 반환 검증.
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 1, startCharInPara = 0,
+                endParaIndex = 2, endCharInPara = 0
+            )
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parentPermanent, ephemeralPage),
+            metadata = null
+        )
+
+        // 어떤 위치에 hit 해도 EphemeralPage 는 null 반환 (overlays 미보유).
+        val hitPoint = PointEMU(x = 100, y = 100)
+        val result = engine.hitTestOverlay(document, ephemeralId, hitPoint)
+        assertThat(result).isNull()
+    }
+
+    // =============================================================
+    // C7 — 빈 paragraph hit ( 정합 — charOffset = 0)
+    // =============================================================
+
+    @Test
+    fun `hitTestText returns charOffset 0 for empty paragraph (UDQ-5)`() {
+        val engine = newEngine()
+        // paragraphs: [""] — 빈 paragraph. MockSingleLineBreaker 가 segments=0 인 단일 빈 line 반환.
+        val paragraphs = listOf(paragraphWith(""))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // hit position: 빈 paragraph 의 line 0 가운데 (Y = 25,000) — X 임의.
+        val hitPoint = PointEMU(x = 1_000, y = 25_000)
+        val result = engine.hitTestText(document, page.id, hitPoint)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphId).isEqualTo(paragraphs[0].id)
+        assertThat(result.paragraphIndex).isEqualTo(0)
+        assertThat(result.lineIndex).isEqualTo(0)
+        assertThat(result.segmentIndex).isEqualTo(0)
+        assertThat(result.charOffset).isEqualTo(0)  // : 빈 paragraph → charOffset 0
+    }
+
+    // =============================================================
+    // C8 — hitTestOverlay 일치 element 부재 → null
+    // =============================================================
+
+    @Test
+    fun `hitTestOverlay returns null when point is outside all overlay bounds`() {
+        val engine = newEngine()
+        val overlay = newStrokeOverlay(bounds = RectEMU(left = 100, top = 100, right = 200, bottom = 200))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlay),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // hit position: overlay bounds 밖.
+        val hitPoint = PointEMU(x = 500, y = 500)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        assertThat(result).isNull()
+    }
+
+    // =============================================================
+    // C9 — hitTestText Page 미발견 → null
+    // =============================================================
+
+    @Test
+    fun `hitTestText returns null when pageId is not in Document pages`() {
+        val engine = newEngine()
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraphWith("Hello"))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // 잘못된 PageId — Document 안에 없음.
+        val nonExistentPageId = PageId.generate()
+        val hitPoint = PointEMU(x = 1_000, y = 25_000)
+        val result = engine.hitTestText(document, nonExistentPageId, hitPoint)
+        assertThat(result).isNull()
+    }
+
+    // =============================================================
+    // C10 — hitTestText EphemeralPage orphan → null
+    // =============================================================
+
+    @Test
+    fun `hitTestText returns null for orphan EphemeralPage (no parent reference)`() {
+        val engine = newEngine()
+        val orphanEphemeralId = PageId.generate()
+        // 부모 PermanentPage 가 orphanEphemeralId 를 ephemeralPageIds 에 포함 안 함 — orphan.
+        val parentPermanent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraphWith("P0"), paragraphWith("P1"))),
+            ephemeralPageIds = emptyList()  // orphanEphemeralId 미등록 → orphan
+        )
+        val orphanEphemeralPage = EphemeralPage(
+            id = orphanEphemeralId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 0, startCharInPara = 0,
+                endParaIndex = 1, endCharInPara = 0
+            )
+        )
+        // 본 Document 는 일반적으로 DocumentValidator 가 I-D3 으로 reject 하지만,
+        // hitTestText 자체의 orphan 처리 검증을 위해 직접 구성 (Validator 우회).
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parentPermanent, orphanEphemeralPage),
+            metadata = null
+        )
+
+        val hitPoint = PointEMU(x = 1_000, y = 25_000)
+        val result = engine.hitTestText(document, orphanEphemeralId, hitPoint)
+        assertThat(result).isNull()  // findParentPermanentPage null → 즉시 null 반환
+    }
+
+    // =============================================================
+    // C11 — hitTestOverlay 단일 element bounds.contains 정합
+    // =============================================================
+
+    @Test
+    fun `hitTestOverlay returns the element when point is within its bounds`() {
+        val engine = newEngine()
+        val overlay = newStrokeOverlay(bounds = RectEMU(left = 200, top = 200, right = 400, bottom = 400))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlay),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // hit position: overlay bounds 안.
+        val hitPoint = PointEMU(x = 300, y = 300)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        assertThat(result).isSameInstanceAs(overlay)
+    }
+
+    // =============================================================
+    // C12 — hitTestOverlay Page 미발견 → null
+    // =============================================================
+
+    @Test
+    fun `hitTestOverlay returns null when pageId is not in Document pages`() {
+        val engine = newEngine()
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(newStrokeOverlay()),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        val nonExistentPageId = PageId.generate()
+        val hitPoint = PointEMU(x = 150, y = 150)
+        val result = engine.hitTestOverlay(document, nonExistentPageId, hitPoint)
+        assertThat(result).isNull()
+    }
+
+    // =============================================================
+    //    (D8 = C, -6 = A)
+    //   hitTestOverlay 반열림 본문 경계 좌표 회귀 testcase
+    //
+    // C13: right / bottom 경계 좌표 → 제외 (open boundary)
+    // C14: 인접 overlay 의 공유 경계 좌표 → 단 하나만 hit (중복 0)
+    // =============================================================
+
+    @Test
+    fun `C13 hitTestOverlay returns null when point is exactly on right edge of bounds`() {
+        // Given: overlay bounds = (200, 200) ~ (400, 400) —  반열림 정합
+        val engine = newEngine()
+        val overlay = newStrokeOverlay(bounds = RectEMU(left = 200L, top = 200L, right = 400L, bottom = 400L))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlay),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // When: right 경계 좌표 hit
+        val rightEdgeHit = PointEMU(x = 400L, y = 300L)
+        val resultRight = engine.hitTestOverlay(document, page.id, rightEdgeHit)
+
+        // Then: 제외 (반열림 right open) — null
+        assertThat(resultRight).isNull()
+
+        // When: bottom 경계 좌표 hit
+        val bottomEdgeHit = PointEMU(x = 300L, y = 400L)
+        val resultBottom = engine.hitTestOverlay(document, page.id, bottomEdgeHit)
+
+        // Then: 제외 (반열림 bottom open) — null
+        assertThat(resultBottom).isNull()
+
+        // When: 우하단 꼭지점 (right + bottom)
+        val cornerHit = PointEMU(x = 400L, y = 400L)
+        val resultCorner = engine.hitTestOverlay(document, page.id, cornerHit)
+
+        // Then: 제외 — null
+        assertThat(resultCorner).isNull()
+
+        // Sanity check: 내부 점 → hit
+        val insideHit = PointEMU(x = 300L, y = 300L)
+        val resultInside = engine.hitTestOverlay(document, page.id, insideHit)
+        assertThat(resultInside).isSameInstanceAs(overlay)
+
+        // Sanity check: left / top 경계 (closed) → hit
+        val leftTopEdgeHit = PointEMU(x = 200L, y = 200L)
+        val resultLeftTop = engine.hitTestOverlay(document, page.id, leftTopEdgeHit)
+        assertThat(resultLeftTop).isSameInstanceAs(overlay)
+    }
+
+    @Test
+    fun `C14 hitTestOverlay adjacent overlays share boundary without overlap (반열림 정합)`() {
+        // Given: 인접 overlay A=[200,400) × [100,300), B=[400,600) × [100,300)
+        //   - A 의 right 와 B 의 left 가 동일 (x=400) —  반열림 정합 시 B 만 hit
+        //   -  본문 닫힘 시점에 두 overlay 모두 hit 였으나 정정 후 중복 0
+        val engine = newEngine()
+        val overlayA = newStrokeOverlay(
+            bounds = RectEMU(left = 200L, top = 100L, right = 400L, bottom = 300L),
+            zOrder = 1
+        )
+        val overlayB = newStrokeOverlay(
+            bounds = RectEMU(left = 400L, top = 100L, right = 600L, bottom = 300L),
+            zOrder = 1
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlayA, overlayB),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // When: 공유 경계 좌표 (x=400) hit
+        val sharedEdgeHit = PointEMU(x = 400L, y = 200L)
+        val result = engine.hitTestOverlay(document, page.id, sharedEdgeHit)
+
+        // Then: B 만 hit (A 의 right 경계 제외 + B 의 left 경계 포함)
+        assertThat(result).isSameInstanceAs(overlayB)
+
+        // Sanity check: A 내부 (x=300) → A hit
+        val resultA = engine.hitTestOverlay(document, page.id, PointEMU(x = 300L, y = 200L))
+        assertThat(resultA).isSameInstanceAs(overlayA)
+
+        // Sanity check: B 내부 (x=500) → B hit
+        val resultB = engine.hitTestOverlay(document, page.id, PointEMU(x = 500L, y = 200L))
+        assertThat(resultB).isSameInstanceAs(overlayB)
+    }
+
+    // =============================================================
+    // TC-D2 — hitTestOverlay transform-aware (회전·이동·스케일 element 가시 body hit)
+    //
+    // transform 보유 element (Shape/Image) 의 화면상 가시 위치를 탭하면, 탭점을 element 의
+    // transform 으로 역변환한 뒤 raw bounds.contains 로 검사하여 정확히 hit 해야 한다.
+    // 각 케이스는 "변환 전 raw bounds 로는 miss 였을 가시 위치" 를 탭해 fix 를 입증한다.
+    // bounds 중심 = base bounds 중심 (pivot).
+    // =============================================================
+
+    @Test
+    fun `TC-D2-move hitTestOverlay hits translated shape at its visible position`() {
+        val engine = newEngine()
+        // base bounds 중심 (200000, 200000). offsetX = +200000 → 가시 위치는 X 로 200000 평행이동.
+        val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(offsetX = 200000L)
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // 가시 위치 중심 = (400000, 200000) — raw bounds (X: 100000~300000) 밖.
+        val visibleHit = PointEMU(x = 400000L, y = 200000L)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+
+        // translate 역변환 후 (200000, 200000) → raw bounds 안 → hit.
+        assertThat(result).isSameInstanceAs(shape)
+
+        // 회귀 가드: 원래 raw bounds 중심 (200000, 200000) 은 더 이상 가시 위치 아님 → miss.
+        val rawCenterHit = PointEMU(x = 200000L, y = 200000L)
+        assertThat(engine.hitTestOverlay(document, pageId, rawCenterHit)).isNull()
+    }
+
+    @Test
+    fun `TC-D2-rotate hitTestOverlay hits rotated shape at a rotated corner position`() {
+        val engine = newEngine()
+        // 세로로 긴 사각형 — 회전 후 가시점이 raw bounds 밖으로 떨어지도록 폭<높이.
+        // bounds X: 190000~210000(폭 20000), Y: 100000~300000(높이 200000), 중심 (200000, 200000).
+        val baseBounds = RectEMU(left = 190000L, top = 100000L, right = 210000L, bottom = 300000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(rotation = 90f)
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // 독립 리터럴 기대값 (apply 재유도 금지):
+        // raw-inside (200000, 110000) 을 중심 (200000, 200000) 기준 90°(시계) 회전하면
+        //   x = -(110000-200000) + 200000 = 290000,  y = (200000-200000) + 200000 = 200000.
+        val visible = PointEMU(290000L, 200000L)
+        val result = engine.hitTestOverlay(document, pageId, visible)
+
+        // 역회전 환원 후 raw bounds 안 → hit (회전 사각형 가시 위치 정확 hit).
+        assertThat(result).isSameInstanceAs(shape)
+
+        // pre-fix RED 관측: 가시점 (290000, 200000) 은 raw bounds X(190000~210000) 밖.
+        // transform-blind raw contains 로는 miss 였음(transform-aware 경로가 실제 적용돼야 hit).
+        assertThat(baseBounds.contains(290000L, 200000L)).isFalse()
+        // 동일 가시점이 IDENTITY shape(미회전)에서는 hitTestOverlay miss 임을 강하게 가드.
+        val identityShape = newShapeOverlay(bounds = baseBounds, transform = ElementTransform())
+        val (identityDoc, identityPage) = documentWithOverlay(identityShape)
+        assertThat(engine.hitTestOverlay(identityDoc, identityPage, visible)).isNull()
+    }
+
+    @Test
+    fun `TC-D2-scale hitTestOverlay hits scaled shape at its enlarged position`() {
+        val engine = newEngine()
+        // base bounds 중심 (200000, 200000). 2배 확대 → 가시 영역 (100000~300000)→(100000~300000)*2 about center.
+        val baseBounds = RectEMU(left = 150000L, top = 150000L, right = 250000L, bottom = 250000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(scaleX = 2f, scaleY = 2f)
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // 가시 위치: 중심 (200000) 기준 2배 확대된 가장자리 근처 (130000) — raw bounds (150000~250000) 밖.
+        // (130000 - 200000)/2 + 200000 = 165000 → raw bounds 안.
+        val enlargedHit = PointEMU(x = 130000L, y = 200000L)
+        val result = engine.hitTestOverlay(document, pageId, enlargedHit)
+
+        // scale 역수 분기 단독 (rotate/move 와 독립 경로) → hit.
+        assertThat(result).isSameInstanceAs(shape)
+
+        // 회귀 가드: raw bounds (X: 150000~250000) 밖이 transform 없이는 miss 였음.
+        assertThat(baseBounds.contains(130000L, 200000L)).isFalse()
+    }
+
+    @Test
+    fun `TC-D2-identity hitTestOverlay matches raw contains for IDENTITY transform`() {
+        val engine = newEngine()
+        val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+        val shape = newShapeOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform.IDENTITY
+        )
+        val (document, pageId) = documentWithOverlay(shape)
+
+        // IDENTITY → inverseApplyWithBounds 가 point 그대로 반환 → raw contains 와 비트 동치 (회귀 0).
+        val insideHit = PointEMU(x = 200000L, y = 200000L)
+        assertThat(engine.hitTestOverlay(document, pageId, insideHit)).isSameInstanceAs(shape)
+
+        val outsideHit = PointEMU(x = 50000L, y = 50000L)
+        assertThat(engine.hitTestOverlay(document, pageId, outsideHit)).isNull()
+    }
+
+    // =============================================================
+    // TC-IMG — hitTestOverlay transform-aware (Image 동형, D4)
+    //
+    // type-dispatch 가 ImageElement 도 자동 포함함을 입증 (D2 가 type 무관 단일 지점).
+    // =============================================================
+
+    @Test
+    fun `TC-IMG-hit-move hitTestOverlay hits translated image at its visible position`() {
+        val engine = newEngine()
+        val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+        val image = newImageOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(offsetY = 200000L)
+        )
+        val (document, pageId) = documentWithOverlay(image)
+
+        // offsetY = +200000 → 가시 위치 중심 (200000, 400000) — raw bounds (Y: 100000~300000) 밖.
+        val visibleHit = PointEMU(x = 200000L, y = 400000L)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+
+        // ImageElement translate 역변환 후 raw bounds 안 → hit.
+        assertThat(result).isSameInstanceAs(image)
+    }
+
+    @Test
+    fun `TC-IMG-hit-scale hitTestOverlay hits scaled image at its resized position`() {
+        val engine = newEngine()
+        // base bounds 중심 (200000, 200000). 비대칭 scale (X 2배) — 리사이즈 동형.
+        val baseBounds = RectEMU(left = 150000L, top = 150000L, right = 250000L, bottom = 250000L)
+        val image = newImageOverlay(
+            bounds = baseBounds,
+            transform = ElementTransform(scaleX = 2f, scaleY = 1f)
+        )
+        val (document, pageId) = documentWithOverlay(image)
+
+        // 가시 위치 X: 중심 200000 기준 2배 → (130000 - 200000)/2 + 200000 = 165000 (raw 안).
+        // raw bounds (X: 150000~250000) 밖인 130000 이 scale 역수 분기 단독으로 hit.
+        val resizedHit = PointEMU(x = 130000L, y = 200000L)
+        val result = engine.hitTestOverlay(document, pageId, resizedHit)
+
+        assertThat(result).isSameInstanceAs(image)
+        assertThat(baseBounds.contains(130000L, 200000L)).isFalse()
+    }
+
+    // =============================================================
+    // C15 — spaceBefore gap 안 hit 의 line 귀속 (음수 yInParagraph 클램프)
+    // =============================================================
+
+    /**
+     * `spaceBefore = 30,000` 인 단일 문단(1 line, height 50,000) — entry 는 `topYInContent =
+     * 30,000` 부터 시작한다. gap 구간(Y = 10,000, `entry.topYInContent` 미만) 을 탭하면
+     * `hitTestInLineLayout` 의 `yInParagraph`(= `yInContent - entry.topYInContent` =
+     * `-20,000`)가 음수가 되고, line 탐색 loop 의 첫 후보 line 에서 즉시 `yInParagraph <
+     * accumulatedLineY + lineHeight`(`-20,000 < 50,000`)가 성립해 그 line 으로 클램프된다 —
+     * gap 을 그 문단의 line 0(= `entry.visibleLines.first`)에 귀속시키는 계약을 pin 한다.
+     */
+    @Test
+    fun `C15 hitTestText attributes a tap inside spaceBefore's gap to the paragraph's first visible line`() {
+        val engine = newEngine()
+        val para = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = 30_000L),
+            runs = listOf(runWith("Hi"))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(para)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // gap 구간 Y(10,000 < spaceBefore 30,000) 를 탭 — 문단 line 콘텐츠가 시작하기 전.
+        val gapHit = PointEMU(x = 0L, y = 10_000L)
+        val result = engine.hitTestText(document, page.id, gapHit)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.paragraphIndex).isEqualTo(0)
+        assertThat(result.lineIndex).isEqualTo(0)
+    }
+}

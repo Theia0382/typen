@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * CJK 단어 경계 처리 검증 테스트 (DOCUNOTE-88 Stage 24)
+ * CJK 단어 경계 처리 검증 테스트
  *
  * 목적:
  * - Kotlin의 Char.isLetterOrDigit()가 CJK 문자/구두점을 올바르게 처리하는지 확인

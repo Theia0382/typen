@@ -14,26 +14,23 @@ import com.starpiece.docunote.domain.exception.SerializationException
  * 문서의 CRUD(Create, Read, Update, Delete) 작업을 추상화합니다.
  * Clean Architecture의 Repository 패턴을 따릅니다.
  *
- * MVP Phase 1 기능:
+ * 현재 기능:
  * - 새 문서 생성
  * - 파일에서 문서 로드
  * - 문서를 파일로 저장
  * - 문서 파일 삭제
  *
- * Phase 2 추가:
+ * 향후 추가 예정:
  * - 문서 목록 조회
  * - 메타데이터 조회
  * - 자동 저장 (Auto-save)
  * - 버전 히스토리 관리
- *
- * Phase 3 추가:
  * - 클라우드 동기화
  * - 여러 문서 동시 관리
  * - 문서 검색
  *
  * 구현체:
- * - LocalDocumentRepository: 로컬 파일 시스템 기반 구현 (MVP)
- * - CloudDocumentRepository: 클라우드 스토리지 기반 구현 (Phase 3)
+ * - LocalDocumentRepository: 로컬 파일 시스템 기반 구현
  *
  * @see Document
  * @see com.starpiece.docunote.data.repository.LocalDocumentRepository
@@ -59,8 +56,8 @@ interface DocumentRepository {
      * 예시:
      * ```kotlin
      * val document = repository.createDocument()
-     * // 즉시 유효한 문서 구조를 가짐
-     * assert(document.validate())
+     * // 즉시 유효한 문서 구조를 가짐 (외부 검증기 사용)
+     * com.starpiece.docunote.domain.document.validation.DocumentValidator.validate(document)
      * ```
      */
     suspend fun createDocument(): Document
@@ -69,7 +66,7 @@ interface DocumentRepository {
      * 파일에서 문서 로드
      *
      * 지정된 경로의 파일을 읽어 Document 객체로 역직렬화합니다.
-     * MVP Phase 1에서는 JSON 형식만 지원합니다.
+     * 현재 JSON 형식만 지원합니다.
      *
      * @param path 문서 파일 절대 경로 (예: "/storage/emulated/0/Documents/Docunote/doc.json")
      * @return 로드된 Document 객체
@@ -102,7 +99,7 @@ interface DocumentRepository {
      * 문서를 파일로 저장
      *
      * Document 객체를 지정된 경로에 직렬화하여 저장합니다.
-     * MVP Phase 1에서는 JSON 형식으로 저장합니다.
+     * 현재 JSON 형식으로 저장합니다.
      *
      * 저장 전 문서 검증:
      * - 최소 1개 이상의 섹션 필요
