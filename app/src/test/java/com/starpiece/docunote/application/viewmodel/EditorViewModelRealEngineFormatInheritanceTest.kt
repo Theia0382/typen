@@ -1,7 +1,6 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.domain.document.findParagraph
-import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
@@ -34,7 +33,7 @@ import org.junit.Test
  * [EditorViewModelTest] 는 [com.starpiece.docunote.domain.editor.EditorEngine] 을 `mockk` 로
  * 격리한다 — 그 파일에서 [com.starpiece.docunote.domain.document.model.Document] 의 Run 서식을
  * 단정하면 스스로 주입한 stub 문서를 재확인하는 tautological 오라클이 된다. 본 파일은
- * [EditorEngineImplFormatInheritanceTest] 와 마찬가지로 실 [EditorEngineImpl] +
+ * [com.starpiece.docunote.domain.editor.EditorEngineImplFormatInheritanceTest] 와 마찬가지로 실 [EditorEngineImpl] +
  * [StubLayoutEngine] (`applyTextFlowChange` 가 입력 Document 를 그대로 반환) 을 [EditorViewModel]
  * 에 백킹해, ViewModel 의 pendingFormat 4-phase 처리와 Domain 의 문단 분할·carrier 시드가
  * 결합된 실제 산출물을 관측한다 (`EditorViewModelUndoAvailabilityTest.kt:70-79` 하네스 패턴).
@@ -109,17 +108,21 @@ class EditorViewModelRealEngineFormatInheritanceTest {
         val finalCursor = viewModel.cursor.value
         val landedParagraph = finalDocument.findParagraph(finalCursor.paragraphId)
             ?: error("InsertText 이후 cursor paragraph 를 찾을 수 없음: ${finalCursor.paragraphId}")
-        val insertedRun = landedParagraph.findRunAtOffset(0)
-            ?: error("InsertText 이후 offset 0 에 Run 이 없음 (paragraph=${landedParagraph.id})")
 
-        assertTrue(
-            "삽입된 'x' 를 포함한 Run 이어야 한다 (실제: '${insertedRun.text}')",
-            insertedRun.text.contains("x")
-        )
+        // 오라클을 "'x' 를 포함한 Run" 으로 직접 선택한다 — findRunAtOffset(0) 은 P-3(삽입 시
+        // carrier 전량 정리) 위반 시 잔존한 zero-length carrier Run 을 반환할 수 있고, 그러면
+        // 이 아래 format 단정이 "서식 승계 실패" 와 "carrier 미정리" 를 구분하지 못한다.
+        val insertedRun = landedParagraph.runs.firstOrNull { it.text.contains("x") }
+            ?: error("InsertText 이후 'x' 를 포함한 Run 이 없음 (paragraph=${landedParagraph.id}, runs=${landedParagraph.runs})")
+
         assertEquals(
             "새 Run 의 format 은 직전 Run 서식(SERIF/96/비검정) 승계 + bold=true 여야 한다",
             precedingFormat.copy(bold = true),
             insertedRun.format
+        )
+        assertTrue(
+            "삽입 시 carrier 는 전량 정리되어야 한다 — 빈 Run 이 남아있으면 안 된다 (P-3)",
+            landedParagraph.runs.none { it.text.isEmpty() }
         )
     }
 }

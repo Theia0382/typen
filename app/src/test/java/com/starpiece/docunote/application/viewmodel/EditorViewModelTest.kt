@@ -1125,7 +1125,7 @@ class EditorViewModelTest {
  // pendingFormat — Enter 생존 (T-V13 ~ T-V15)
  //
  // DOCUNOTE-230 D2=B: shouldClearPendingFormat 의 해제 목록에서 InsertParagraphBreak 을
- // 제외해, collapsed 토글 의도가 Enter(같은 flow 안의 문단 분할 — 문맥 이탈이 아님, ADR-B)를
+ // 제외해, collapsed 토글 의도가 Enter(같은 flow 안의 문단 분할 — 문맥 이탈이 아님, ADR-0042)를
  // 넘어 overlay 로 생존한다. MoveCursor 등 문맥 이탈 command 의 해제는 그대로 유지한다.
  // ========================================
 
@@ -1197,16 +1197,19 @@ class EditorViewModelTest {
  viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
  assertNotNull(viewModel.pendingFormat.value)
 
- // Enter 이후 상태 — 비기본값 직전 Run 을 보유한 문단으로 착지 (도메인 carrier 산출 자체의
- // 검증은 EditorEngineImplFormatInheritanceTest / EditorViewModelRealEngineFormatInheritanceTest
- // 소관 — 본 파일은 mockk 로 엔진을 격리하므로 그 산출물 형상을 결과로 주입해 VM 의
- // consumePendingFormat base 승계 로직만 관측한다).
+ // Enter 이후 상태 — zero-length carrier Run 을 보유한 새 문단으로 착지 (실 Enter 직후의
+ // 실제 형상 — D1 이 시드하는 carrier 는 항상 빈 Run 이고 커서는 그 문단 offset 0 에 있다.
+ // 도메인 carrier 산출 자체의 검증은
+ // [com.starpiece.docunote.domain.editor.EditorEngineImplFormatInheritanceTest] /
+ // EditorViewModelRealEngineFormatInheritanceTest 소관 — 본 파일은 mockk 로 엔진을
+ // 격리하므로 그 산출물 형상을 결과로 주입해 VM 의 consumePendingFormat base 승계
+ // 로직만 관측한다).
  val paragraphId = ParagraphId("t-v14-carrier-paragraph")
  val runId = RunId("t-v14-carrier-run")
  val carrierParagraph = Paragraph(
  id = paragraphId,
  format = ParagraphFormat(),
- runs = listOf(Run(id = runId, text = "Hello", format = precedingFormat))
+ runs = listOf(Run(id = runId, text = "", format = precedingFormat))
  )
  val page = PermanentPage(
  id = PageId("t-v14-page"),
@@ -1220,7 +1223,7 @@ class EditorViewModelTest {
  pages = listOf(page),
  metadata = null
  )
- val cursorAfterEnter = Cursor(paragraphId, 5)
+ val cursorAfterEnter = Cursor(paragraphId, 0)
 
  every { editorEngine.execute(any(), any(), any(), EditorCommand.InsertParagraphBreak) } returns
  EditorResult(
@@ -1235,8 +1238,8 @@ class EditorViewModelTest {
  every { editorEngine.execute(any(), any(), any(), capture(commandSlot)) } returns
  EditorResult(
  document = documentAfterEnter,
- cursor = cursorAfterEnter.copy(charOffset = 6),
- selection = Selection.collapsed(cursorAfterEnter.copy(charOffset = 6)),
+ cursor = cursorAfterEnter.copy(charOffset = 1),
+ selection = Selection.collapsed(cursorAfterEnter.copy(charOffset = 1)),
  outcome = ExecutionOutcome.Success
  )
 
@@ -1284,6 +1287,11 @@ class EditorViewModelTest {
  outcome = ExecutionOutcome.Success
  )
  viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+
+ assertNotNull(
+ "Enter 는 pendingFormat 을 해제하지 않는다 (D2=B)",
+ viewModel.pendingFormat.value
+ )
 
  val moveCommand = EditorCommand.MoveCursor(
  CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
