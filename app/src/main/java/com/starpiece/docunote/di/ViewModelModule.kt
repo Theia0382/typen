@@ -130,12 +130,12 @@ val viewModelModule = module {
  * paragraph 단위 sub-renderer 의 표준 구현 [TextRendererImpl] 을
  * [V2TextRenderer] interface bind 로 등록합니다.
  *
- * # 시그니처 (Renderer spec v0.11 §11.3)
+ * # 시그니처
  *
- * `renderParagraph(canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)` —
- * paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
+ * `renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)`
+ * — paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
  * dpi 인자는 더 이상 ctor 에 직접 주입되지 않고 [RenderMediaContext.dpi] 로 매체별
- * 흡수됩니다 (Renderer spec v0.11 §3.2 / §11.4).
+ * 흡수됩니다.
  *
  * @param paintPool PaintPool 인스턴스
  */
@@ -456,7 +456,9 @@ val viewModelModule = module {
  val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
- val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement) }
+ // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다 (기존 호출-후-폐기 계산 제거).
+ val laidOutDocument = layoutEngine.layoutDocument(document)
+ val positionCalculator: PositionCalculator = get { parametersOf(laidOutDocument, screenDensity, textMeasurement) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()
@@ -490,9 +492,6 @@ val viewModelModule = module {
  // EditorInputLayer 는 InputCoordinateResolver 에만 의존 (ISP).
  val viewportManagerImpl = com.starpiece.docunote.presentation.rendering.ViewportManagerImpl()
 
- // 초기 레이아웃 계산
- layoutEngine.calculateLayout(document)
-
  // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
  // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
  // 의 명시적 타입). 표준 구현 인스턴스로 cast — 본 factory 가 항상 [TextRendererImpl]
@@ -500,7 +499,7 @@ val viewModelModule = module {
  val textRendererImpl = textRenderer as TextRendererImpl
 
  EditorDependencies(
- document = document,
+ document = laidOutDocument,
  paintPool = paintPool,
  textMeasurement = textMeasurement,
  textRenderer = textRendererImpl,
@@ -534,7 +533,8 @@ val viewModelModule = module {
  *
  * - [EditorEngine] — `factory<EditorEngine>` 가 [EditorDependencies.layoutEngine] 으로 생성한
  * 인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
- * - initialDocument — [EditorDependencies.document] (Editor 진입 시 load 된 문서).
+ * - initialDocument — [EditorDependencies.document] (Editor 진입 시 로드본을 scope 엔진
+ * 격자로 재-layout 한 산출).
  * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`logger` 는 root Koin 의
  * app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로 명시 전달.
  *

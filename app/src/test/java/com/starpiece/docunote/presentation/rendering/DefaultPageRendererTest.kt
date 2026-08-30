@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -32,7 +33,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import io.mockk.every
@@ -55,23 +58,26 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
  * | **DPR-1** | 합성 순서 (Background → TextFlow → Overlays) 결정론 | mockk verifyOrder |
- * | **DPR-2** | PermanentPage TextFlow — flow.paragraphs 전체 렌더 | TextRenderer 호출 수 |
- * | **DPR-3** | PermanentPage 누적 Y advance (paragraph 간) | paragraphTopPageLocal Y 정합 |
- * | **DPR-4** | EphemeralPage — 부모 PermanentPage lookup 후 viewport slice | TextRenderer paragraph 수 |
- * | **DPR-5** | EphemeralPage orphan → RenderingException throw | UDQ-3 = C |
+ * | **DPR-2** | 렌더러는 slice 의 entries 를 그대로 소비한다 (부모 fit 절단 자체는 도메인 D-S1/D-S3 전담) | TextRenderer 호출 수 |
+ * | **DPR-3** | `paragraphTopPageLocal` 은 slice entry 의 `topYInContent` 를 그대로 반영한다 (재계산 없음) | 임의 리터럴 Y pass-through |
+ * | **DPR-4** | EphemeralPage 는 slice entry 의 paraIndex 로 owner(부모) 문단을 찾아 그린다 | 렌더된 paragraph 정체성 |
+ * | **DPR-4b** | 여러 slice entry(서로 다른 visibleLines 포함) 를 순서대로 소비한다 | paragraph·visibleLines pass-through 순서 |
+ * | **DPR-5** | 슬라이스 질의 null(orphan/미발견) → RenderingException throw, canvas 무변형 | 예외 메시지 + save/restore 0회 |
+ * | **DPR-5b** | 텍스트 블록 안 sub-renderer 예외 → `withClip` finally 가 save/restore 균형 보장 | save/restore 각 1회 |
  * | **DPR-6** | overlays zOrder ascending 정렬 | StrokeRenderer / ShapeRenderer 호출 순서 |
  * | **DPR-7** | overlays 같은 zOrder 안정 tiebreaker (list 순서) | sortedBy stable sort |
  * | **DPR-8** | StrokeElement / ShapeElement / ImageElement 분배 정합 | 5 sub-renderer 분배 |
- * | **DPR-9** | dirtyRect culling — paragraph 미교차 skip + 누적 advance 정확 | TextRenderer 호출 수 |
+ * | **DPR-9** | dirtyRect culling — entry 미교차 skip (entry 별 Y 가 이미 절대값이라 누적 부기 불요) | TextRenderer 호출 수 |
  * | **DPR-10** | dirtyRect culling — overlay 미교차 skip | StrokeRenderer 호출 수 |
  * | **DPR-11** | Background fallback 호출 (Plain — UDQ-2) | BackgroundRenderer.render 호출 |
- * | **DPR-12** | LineLayout cache miss → paragraph skip (호출자 책임 정책) | TextRenderer 호출 0 |
+ * | **DPR-12** | LineLayout cache miss → entry skip (호출자 책임 정책) | TextRenderer 호출 0 |
  *
  * # 격리 / 검증 전략
  *
  * - 5 sub-renderer + LayoutEngine 모두 mockk relaxed mock — 각 호출 인자 / 호출 수 검증.
- * - LayoutEngine.computeContentArea / getLineLayout 는 stub return — Renderer 의 위임
- *   책임만 검증 (LayoutEngine 동작 자체는 별도 영역).
+ * - LayoutEngine.computeContentArea / getLineLayout / computePageTextSlice 는 registry 기반
+ *   stub return ([stubLineLayout] / [stubSlice]) — Renderer 의 위임 책임만 검증 (slice 산출
+ *   자체의 정직성은 도메인 `LayoutEngineImplPageTextSliceTest` 별도 영역).
  * - [Document] / [Page] / [PageElement] 는 실제 도메인 인스턴스 — sealed 분기 자연 정합.
  *
  * @see DefaultPageRenderer
@@ -105,6 +111,14 @@ class DefaultPageRendererTest : BaseTest() {
      * 우선 issue 가 없다.
      */
     private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
+
+    /**
+     * page.id.raw -> [PageTextSlice] 매핑 registry — [lineLayoutRegistry] 와 동형의 MockK
+     * 인라인 value class 우회. [stubSlice] 로 등록하며, 등록되지 않은 page 는 [setUp] 의 단일
+     * stub 이 `null` 을 반환해 [DefaultPageRenderer] 의 `computePageTextSlice` null 경로
+     * (page 미발견 / orphan EphemeralPage → [RenderingException]) 를 자연 시뮬레이션한다.
+     */
+    private val sliceRegistry = mutableMapOf<String, PageTextSlice>()
 
     /** A4 PageSettings 기본 contentArea (margins 적용 후). */
     private val contentArea = RectEMU(
@@ -141,7 +155,43 @@ class DefaultPageRendererTest : BaseTest() {
             val invokedParagraphIdRaw = secondArg<String>()
             lineLayoutRegistry[invokedParagraphIdRaw]
         }
+
+        // computePageTextSlice 의 registry-based stub (위 sliceRegistry docstring 참조).
+        // 미등록 page 는 null 반환 — page 미발견 / orphan EphemeralPage 자연 시뮬레이션.
+        sliceRegistry.clear()
+        every { layoutEngine.computePageTextSlice(any(), any()) } answers {
+            val invokedPageIdRaw = secondArg<String>()
+            sliceRegistry[invokedPageIdRaw]
+        }
     }
+
+    /**
+     * [page] 의 [PageTextSlice] 를 [sliceRegistry] 에 손으로 등록한다. [owner] 는 문단
+     * 원본을 소유한 PermanentPage — [page] 가 PermanentPage 면 자기 자신을 전달한다.
+     * [entries] 는 호출부가 직접 리터럴로 구성한다 (누적 산식 재구현 금지 — R4 규율).
+     */
+    private fun stubSlice(page: Page, owner: PermanentPage, entries: List<ParagraphSliceEntry>) {
+        sliceRegistry[page.id.raw] = PageTextSlice(
+            pageId = page.id,
+            ownerPermanentPageId = owner.id,
+            entries = entries
+        )
+    }
+
+    /** [ParagraphSliceEntry] 리터럴 조립 축약 — 각 호출부가 값을 직접 명시한다. */
+    private fun entry(
+        paraIndex: Int,
+        paragraphId: ParagraphId,
+        visibleLines: IntRange,
+        topYInContent: Long,
+        partialHeight: Long
+    ): ParagraphSliceEntry = ParagraphSliceEntry(
+        paraIndex = paraIndex,
+        paragraphId = paragraphId,
+        visibleLines = visibleLines,
+        topYInContent = topYInContent,
+        partialHeight = partialHeight
+    )
 
     /**
      * DPR-1: 합성 순서 — Background → TextFlow (textRenderer) → Overlays (strokeRenderer).
@@ -162,23 +212,26 @@ class DefaultPageRendererTest : BaseTest() {
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
         stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
         verifyOrder {
             backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
             strokeRenderer.render(canvas, strokeElement, mediaContext)
         }
     }
 
     /**
-     * DPR-2: PermanentPage 의 [TextFlow.paragraphs] 전체에 대해 [TextRenderer.renderParagraph]
-     * 가 N 회 호출된다 (3 paragraph → 3 회).
+     * DPR-2: [DefaultPageRenderer] 는 slice 의 `entries` 를 그대로 순회해 [TextRenderer]
+     * 를 호출한다 — 3 entry 를 준 slice → 3 회 호출. 부모 fit 절단 자체의 정직성(어느
+     * 문단까지 fit 하는가)은 도메인 `LayoutEngineImplPageTextSliceTest` 의 D-S1/D-S3 가
+     * 전담한다 (본 테스트는 렌더러의 slice 준수만 검증).
      */
     @Test
-    fun dpr2_permanentPage_rendersAllParagraphs() {
+    fun dpr2_permanentPage_rendersExactlySliceEntries() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphIds = List(3) { ParagraphId.generate() }
         val paragraphs = paragraphIds.map { makeParagraph(it, "para") }
@@ -190,26 +243,33 @@ class DefaultPageRendererTest : BaseTest() {
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
         paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        stubSlice(
+            page,
+            page,
+            paragraphIds.mapIndexed { i, id -> entry(i, id, 0..0, topYInContent = i * 360_000L, partialHeight = 360_000L) }
+        )
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
         verify(exactly = 3) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
     }
 
     /**
-     * DPR-3: paragraph 누적 Y advance — 첫 paragraph 의 top = contentArea.top,
-     * 두 번째 paragraph 의 top = contentArea.top + lineLayout[0].totalHeight.
+     * DPR-3: [TextRenderer.renderParagraph] 의 `paragraphTopPageLocal` 은 slice entry 의
+     * `topYInContent` 를 `contentArea.top` 에 더한 값을 **그대로** 전달한다 — 렌더러는 Y 를
+     * 재계산하지 않는다. 두 entry 의 `topYInContent` 를 의도적으로 line-height 누적과 무관한
+     * 임의 리터럴(0 / 777,777)로 둬, 렌더러가 lineLayout.totalHeight 를 스스로 누적하는
+     * (구) 산식이 아니라 slice 가 준 값을 그대로 소비함을 입증한다. paragraph 누적 Y 산식
+     * 자체의 정직성은 도메인 D-S6 이 전담한다.
      */
     @Test
-    fun dpr3_paragraphAccumulatedY_advance_byTotalHeight() {
+    fun dpr3_paragraphTopPageLocal_reflectsSliceEntryTopY_verbatim() {
         val canvas = mockk<Canvas>(relaxed = true)
         val para0Id = ParagraphId.generate()
         val para1Id = ParagraphId.generate()
-        val para0Height = 360_000L
-        val para1Height = 720_000L
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings.DEFAULT,
@@ -222,24 +282,28 @@ class DefaultPageRendererTest : BaseTest() {
             )
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
-        stubLineLayout(para0Id, totalHeight = para0Height)
-        stubLineLayout(para1Id, totalHeight = para1Height)
+        stubLineLayout(para0Id, totalHeight = 360_000L)
+        stubLineLayout(para1Id, totalHeight = 720_000L)
+        val arbitraryTopY = 777_777L // line-height 누적(360,000)과 무관한 임의 리터럴
+        stubSlice(
+            page,
+            page,
+            listOf(
+                entry(0, para0Id, 0..0, topYInContent = 0L, partialHeight = 360_000L),
+                entry(1, para1Id, 0..0, topYInContent = arbitraryTopY, partialHeight = 720_000L)
+            )
+        )
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
-        // capture-based 검증.
-        // MockK 의 `eq(PointEMU(...))` 매칭은 `verify(exactly = 1)` per pattern 으로 cover 가능
-        // 하지만 paragraphTopPageLocal 의 누적 advance 결정론을 검증하려면 호출 순서가 중요하다.
-        // capture 리스트로 두 호출의 paragraphTopPageLocal 을 순서대로 받아 invariant 검증.
-        // 첫 paragraph: (contentArea.left, contentArea.top) — accumulatedY = 0
-        // 두 번째 paragraph: (contentArea.left, contentArea.top + para0Height) — accumulatedY = para0Height
         val pointSlots = mutableListOf<PointEMU>()
         verify(exactly = 2) {
             textRenderer.renderParagraph(
                 canvas = canvas,
                 paragraph = any(),
                 lineLayout = any(),
+                visibleLines = any(),
                 paragraphTopPageLocal = capture(pointSlots),
                 mediaContext = mediaContext
             )
@@ -249,16 +313,19 @@ class DefaultPageRendererTest : BaseTest() {
             PointEMU(contentArea.left, contentArea.top)
         )
         assertThat(pointSlots[1]).isEqualTo(
-            PointEMU(contentArea.left, contentArea.top + para0Height)
+            PointEMU(contentArea.left, contentArea.top + arbitraryTopY)
         )
     }
 
     /**
-     * DPR-4: EphemeralPage — 부모 [PermanentPage] lookup 후 [FlowRange] 가 가리키는
-     * paragraph 슬라이스만 렌더 (`endCharInPara == 0` 자연 정렬 케이스).
+     * DPR-4: EphemeralPage 렌더는 slice.entries 의 `paraIndex` 로 owner(부모 PermanentPage)
+     * 의 `flow.paragraphs` 에서 문단을 찾아 그린다 — [FlowRange] → slice 산출 자체의
+     * 정직성(어느 paragraph 가 이 페이지에 표시되는가)은 도메인 `LayoutEngineImplPageTextSliceTest`
+     * 의 D-S2 가 전담한다. 본 테스트는 EphemeralPage 렌더가 자기 자신이 아닌 **owner** 의
+     * 문단 목록에서 대상을 찾음을 검증한다 (owner 재해석 소비 계약).
      */
     @Test
-    fun dpr4_ephemeralPage_lookupParent_andRenderViewportSlice() {
+    fun dpr4_ephemeralPage_rendersOwnerParagraphAtSliceEntryIndex() {
         val canvas = mockk<Canvas>(relaxed = true)
         val ephemeralPageId = PageId.generate()
         val paragraphIds = List(3) { ParagraphId.generate() }
@@ -274,32 +341,35 @@ class DefaultPageRendererTest : BaseTest() {
             id = ephemeralPageId,
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
-            // viewport: 두 번째 paragraph 만 가리킴 (paragraph 1 의 시작 ~ paragraph 2 의 시작)
-            flowRange = FlowRange(
-                startParaIndex = 1,
-                startCharInPara = 0,
-                endParaIndex = 2,
-                endCharInPara = 0
-            )
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
         )
         val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
         paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        // slice: owner(parentPage) 의 paraIndex=1 문단만 표시 (구 FlowRange[1,2) 와 동일 의도).
+        stubSlice(
+            ephemeralPage,
+            parentPage,
+            listOf(entry(1, paragraphIds[1], 0..0, topYInContent = 0L, partialHeight = 360_000L))
+        )
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
 
-        // viewport 슬라이스 = paragraphs[1, 2) = 1 paragraph 만 렌더
+        val rendered = mutableListOf<Paragraph>()
         verify(exactly = 1) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, capture(rendered), any(), any(), any(), mediaContext)
         }
+        assertThat(rendered).containsExactly(parentParagraphs[1])
     }
 
     /**
-     * DPR-4 보강: EphemeralPage `endCharInPara > 0` 케이스 — paragraph 가 페이지에 걸친 경우
-     * `endParaIndex` 위치 paragraph 도 포함한 슬라이스를 렌더한다.
+     * DPR-4b: 여러 slice entry(서로 다른 `visibleLines` 포함) 를 순서대로 owner 문단과
+     * 매칭해 렌더한다 — `endCharInPara > 0` 포함 규약 자체의 slice 산출 정직성은 도메인
+     * D-S4 가 전담한다. 본 테스트는 다중 entry 의 순서·paragraph·visibleLines pass-through
+     * 를 검증한다.
      */
     @Test
-    fun dpr4b_ephemeralPage_endCharInParaPositive_includesEndParagraph() {
+    fun dpr4b_ephemeralPage_rendersMultipleSliceEntriesInOrder() {
         val canvas = mockk<Canvas>(relaxed = true)
         val ephemeralPageId = PageId.generate()
         val paragraphIds = List(3) { ParagraphId.generate() }
@@ -315,64 +385,61 @@ class DefaultPageRendererTest : BaseTest() {
             id = ephemeralPageId,
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
-            // viewport: paragraph 0 부터 paragraph 1 일부 (endCharInPara > 0)
-            flowRange = FlowRange(
-                startParaIndex = 0,
-                startCharInPara = 0,
-                endParaIndex = 1,
-                endCharInPara = 2
-            )
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 1, endCharInPara = 2)
         )
         val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
         paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        // slice: paraIndex 0 은 온전히, paraIndex 1 은 걸침(visibleLines 좁음)으로 두 entry.
+        stubSlice(
+            ephemeralPage,
+            parentPage,
+            listOf(
+                entry(0, paragraphIds[0], 0..0, topYInContent = 0L, partialHeight = 360_000L),
+                entry(1, paragraphIds[1], 0..0, topYInContent = 360_000L, partialHeight = 180_000L)
+            )
+        )
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
 
-        // endCharInPara > 0 → paragraph[0], paragraph[1] 두 개 렌더
+        val renderedParagraphs = mutableListOf<Paragraph>()
+        val renderedVisibleLines = mutableListOf<IntRange>()
         verify(exactly = 2) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(
+                canvas, capture(renderedParagraphs), any(), capture(renderedVisibleLines), any(), mediaContext
+            )
         }
+        assertThat(renderedParagraphs).containsExactly(parentParagraphs[0], parentParagraphs[1]).inOrder()
+        assertThat(renderedVisibleLines).containsExactly(0..0, 0..0).inOrder()
     }
 
     /**
-     * DPR-5: orphan EphemeralPage (부모 PermanentPage 미발견) → [RenderingException] throw.
+     * DPR-5: orphan EphemeralPage (`computePageTextSlice` 가 null 반환) → [RenderingException]
+     * throw. 본 테스트는 [sliceRegistry] 에 [orphanEphemeralPage] 를 등록하지 않는 방식으로
+     * "슬라이스 질의 null" 을 직접 시뮬레이션한다 — `flowRange`→null 산출 자체의 도메인
+     * 정직성(orphan lookup 실패)은 `LayoutEngineImplPageTextSliceTest` 의 D-S5a 가 전담한다.
      *
-     * Document.pages 에 포함되지 않은 [EphemeralPage] 인스턴스를 [render] 에 직접 전달하여
-     * [findParentPermanentPage] 의 null 반환을 강제한다 (UDQ-3 = C selective catch 정책).
+     * # save/restore 균형 (P8 → Stage 5 재규정)
      *
-     * # save/restore 균형 (P8)
-     *
-     * throw 는 텍스트 블록(`withClip`) 안에서 발생한다 — `withClip` 의 `finally` 가 텍스트
-     * 블록의 `restore` 를 보장하고 예외가 전파되며, element 블록은 열리지 않는다. 즉
-     * `canvas.save()` 와 `canvas.restore()` 는 정확히 1 회씩만 호출된다.
-     *
-     * # pre-fix RED
-     *
-     * 216 이전 코드는 단일 `canvas.save()` 뒤 orphan 경로가 try 없이 throw 로 이탈해
-     * `canvas.restore()` 가 실행되지 않았다 — `restore` verify(exactly=1) 가 0 회로 실패한다.
+     * 슬라이스 질의·owner 재해석은 두 `withClip` 블록보다 **먼저** 실행되므로(§3.3), 이 경로의
+     * throw 는 어떤 canvas 블록도 열기 전에 발생한다 — `canvas.save()`/`canvas.restore()` 는
+     * **0 회**다 (216 당시의 "블록 안에서 열고 finally 로 닫는다" 계약과 달리, 이제는 애초에
+     * canvas 상태를 건드리지 않고 실패한다).
      */
     @Test
     fun dpr5_ephemeralPage_orphan_throwsRenderingException() {
         val canvas = mockk<Canvas>(relaxed = true)
-        // Document 안 PermanentPage 가 EphemeralPage 의 부모로 등록되지 않은 케이스
-        val unrelatedPage = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = PageSettings.DEFAULT,
-            overlays = emptyList(),
-            flow = TextFlow(paragraphs = listOf(makeParagraph(ParagraphId.generate(), "p"))),
-            ephemeralPageIds = emptyList()  // EphemeralPage 가 부모에 등록 안 됨
-        )
         val orphanEphemeralPage = EphemeralPage(
             id = PageId.generate(),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
             flowRange = FlowRange(0, 0, 1, 0)
         )
-        // Document 에 두 페이지를 모두 등록 — 단, ephemeralPageIds 에는 등록되지 않아 orphan
+        // Document 에는 orphan 하나만 등록 — sliceRegistry 에도 등록하지 않아 슬라이스 질의가
+        // 자연히 null 을 반환한다 (미등록 = registry miss, setUp 참조).
         val document = Document(
             id = DocumentId.generate(),
-            pages = listOf(unrelatedPage, orphanEphemeralPage),
+            pages = listOf(orphanEphemeralPage),
             metadata = null
         )
         val mediaContext = makeMediaContext()
@@ -380,9 +447,42 @@ class DefaultPageRendererTest : BaseTest() {
         val exception = assertThrows(RenderingException::class.java) {
             pageRenderer.render(canvas, document, orphanEphemeralPage, mediaContext)
         }
-        assertThat(exception.message).contains("Orphan EphemeralPage")
+        assertThat(exception.message).contains("No PageTextSlice")
         assertThat(exception.message).contains(orphanEphemeralPage.id.raw)
 
+        verify(exactly = 0) { canvas.save() }
+        verify(exactly = 0) { canvas.restore() }
+    }
+
+    /**
+     * DPR-5b: 텍스트 블록 (`withClip` 첫 블록) 안에서 sub-renderer 가 예외를 던져도
+     * `finally` 가 `canvas.save()`/`canvas.restore()` 균형을 보장한다 — [withClip] KDoc
+     * 의 예외 안전성 계약 실증 (216 P8 계약의 이관처). [textRenderer.renderParagraph] 를
+     * throw 하도록 stub 하여 in-block 예외를 구동한다.
+     */
+    @Test
+    fun dpr5b_exceptionInsideTextBlock_stillBalancesSaveRestore() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
+        val mediaContext = makeMediaContext()
+        every {
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
+        } throws RuntimeException("sub-renderer boom")
+
+        val thrown = assertThrows(RuntimeException::class.java) {
+            pageRenderer.render(canvas, document, page, mediaContext)
+        }
+
+        assertThat(thrown.message).isEqualTo("sub-renderer boom")
         verify(exactly = 1) { canvas.save() }
         verify(exactly = 1) { canvas.restore() }
     }
@@ -437,7 +537,7 @@ class DefaultPageRendererTest : BaseTest() {
         }
         every { backgroundRenderer.render(any(), any(), any()) } answers { log.events += "bg" }
         every {
-            textRenderer.renderParagraph(any(), any(), any(), any(), any())
+            textRenderer.renderParagraph(any(), any(), any(), any(), any(), any())
         } answers { log.events += "text" }
         every { strokeRenderer.render(any(), any<StrokeElement>(), any()) } answers { log.events += "stroke" }
         every { shapeRenderer.render(any(), any<ShapeElement>(), any()) } answers { log.events += "shape" }
@@ -514,6 +614,7 @@ class DefaultPageRendererTest : BaseTest() {
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
         stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
         // dpi=72f 명시 — CTG(CanvasThumbnailGeneratorTest) 와 동일 좌표계로 리터럴 상호 대조.
         val mediaContext = makeMediaContext(dpi = 72f)
         val log = attachClipEventLog(canvas)
@@ -576,6 +677,14 @@ class DefaultPageRendererTest : BaseTest() {
         )
         val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
         paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        stubSlice(
+            ephemeralPage,
+            parentPage,
+            listOf(
+                entry(0, paragraphIds[0], 0..0, topYInContent = 0L, partialHeight = 360_000L),
+                entry(1, paragraphIds[1], 0..0, topYInContent = 360_000L, partialHeight = 180_000L)
+            )
+        )
         val mediaContext = makeMediaContext(dpi = 72f)
         val log = attachClipEventLog(canvas)
 
@@ -623,6 +732,11 @@ class DefaultPageRendererTest : BaseTest() {
         )
         val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
         stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(
+            ephemeralPage,
+            parentPage,
+            listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L))
+        )
         val mediaContext = makeMediaContext(dpi = 72f)
         val log = attachClipEventLog(canvas)
 
@@ -657,6 +771,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
@@ -688,6 +803,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
@@ -715,6 +831,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
@@ -725,8 +842,9 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
-     * DPR-9: dirtyRect culling — paragraph 가 dirtyRect 와 미교차 시 [TextRenderer] 호출
-     * skip + 누적 Y advance 는 정확히 진행 (후속 paragraph 배치 정합).
+     * DPR-9: dirtyRect culling — 미교차 entry skip. entry 별 Y (`topYInContent`) 가 이미
+     * 절대값으로 slice 에 실려 있으므로 누적 부기가 불요하다 (순수 skip — 후속 entry 의
+     * 배치는 slice 가 이미 확정한 값 그대로다).
      *
      * 시나리오: 3 paragraph (각 totalHeight = 360_000). dirtyRect 가 paragraph[0] 만
      * 포함 → paragraph[1], paragraph[2] 는 skip 되어 textRenderer 1 회 호출.
@@ -745,6 +863,11 @@ class DefaultPageRendererTest : BaseTest() {
         val document = Document(DocumentId.generate(), listOf(page), null)
         val paraHeight = 360_000L
         paragraphIds.forEach { stubLineLayout(it, totalHeight = paraHeight) }
+        stubSlice(
+            page,
+            page,
+            paragraphIds.mapIndexed { i, id -> entry(i, id, 0..0, topYInContent = i * paraHeight, partialHeight = paraHeight) }
+        )
 
         // dirtyRect = 첫 paragraph 만 포함 (top = contentArea.top, height = paraHeight - 10)
         val dirtyRect = RectEMU(
@@ -759,7 +882,7 @@ class DefaultPageRendererTest : BaseTest() {
 
         // 첫 paragraph 만 그려짐 (paragraph[1], [2] 는 dirtyRect 미교차)
         verify(exactly = 1) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
     }
 
@@ -788,6 +911,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
 
         // dirtyRect = 좌상단 (0..200_000, 0..200_000) — overlayA 포함, overlayB 미교차
         val dirtyRect = RectEMU(0, 0, 200_000, 200_000)
@@ -819,6 +943,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(
@@ -851,6 +976,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
         // skipElementIds 미전달 → default emptySet() — renderPage / renderDocument 경로 정합.
@@ -879,6 +1005,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(
@@ -908,6 +1035,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
@@ -934,13 +1062,15 @@ class DefaultPageRendererTest : BaseTest() {
         val document = Document(DocumentId.generate(), listOf(page), null)
         // [stubLineLayout] 호출 안 함 → [lineLayoutRegistry]
         // 에 등록되지 않음 → [setUp] 의 single stub 이 `lineLayoutRegistry[paragraphIdRaw]` lookup
-        // 결과 null 반환 (cache miss 시뮬레이션).
+        // 결과 null 반환 (cache miss 시뮬레이션). slice entry 자체는 등록 — getLineLayout 이
+        // null 을 반환할 때 renderTextFlow 가 entry 를 skip 하는지가 이 테스트의 관심사다.
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 1L)))
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
         verify(exactly = 0) {
-            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), any(), mediaContext)
         }
         // Background 는 정상 호출됨 (paragraph 와 무관)
         verify(exactly = 1) {
@@ -972,6 +1102,11 @@ class DefaultPageRendererTest : BaseTest() {
         )
         val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
         stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(
+            ephemeralPage,
+            parentPage,
+            listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L))
+        )
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, ephemeralPage, mediaContext)

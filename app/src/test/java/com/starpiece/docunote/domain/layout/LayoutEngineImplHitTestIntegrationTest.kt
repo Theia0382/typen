@@ -5,7 +5,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
@@ -63,7 +62,7 @@ import org.junit.Test
  * | I1 | `hitTestText` end-to-end happy path (PermanentPage + margins 적용) | TextHitResult non-null + paragraph 정합 |
  * | I2 | `hitTestText` 빈 영역 hit → null (-13 = A 정합) | margins 위 영역 bounds-out reject |
  * | I3 | `hitTestText` NotImplementedError throw 0 ( 차단 해제) | LayoutEngineImpl 호출 — Throwable 미발생 |
- * | I4 | `hitTestText` EphemeralPage hit (chain 구성된 통합 시나리오) | paraIndexBase 보정 + parent reference |
+ * | I4 | `hitTestText` EphemeralPage hit (chain 구성된 통합 시나리오) | entry.paraIndex 보정 + parent reference |
  * | I5 | interface default body — `hitTestText` null fallback (-19 = B) | anonymous override 누락 → null |
  * | I6 | interface default body — `resolveCaretPosition` null fallback | nullable query default = null |
  * | I7 | interface default body — `resolveSelectionBounds` emptyList fallback | List return default = emptyList |
@@ -241,7 +240,7 @@ class LayoutEngineImplHitTestIntegrationTest {
     // =============================================================
 
     @Test
-    fun `production hitTestText returns paraIndexBase-corrected result for EphemeralPage in chain`() {
+    fun `production hitTestText returns entry paraIndex-corrected result for EphemeralPage in chain`() {
         val engine = newProductionEngine()
         // 부모 PermanentPage 의 paragraphs : ["P0", "P1", "P2", "P3"].
         val parentParagraphs = listOf(
@@ -275,7 +274,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         )
 
         // hit position: EphemeralPage 안 paragraph 0 ("P2") 의 line 0 가운데 (Y = 25,000).
-        // paraIndexBase = 2 → TextHitResult.paragraphIndex = 2 (paraIndexBase 보정).
+        // 첫 entry.paraIndex = 2 → TextHitResult.paragraphIndex = 2 (entry.paraIndex 보정).
         val hitPoint = PointEMU(x = 1_000, y = 25_000)
         val result = engine.hitTestText(document, ephemeralPageId, hitPoint)
 
@@ -577,14 +576,14 @@ class LayoutEngineImplHitTestIntegrationTest {
 
     /**
      * 통합 테스트 영역 helper — interface default body fallback 검증을 위한 minimal LayoutEngine
-     * 추상 클래스. 본   영역 외 메서드는 simple no-op 또는 `error` (production 에서
-     * 호출되지 않는 영역).
+     * 추상 클래스. override 한 메서드는 simple no-op, override 하지 않은 메서드는 interface 의
+     * default body(error / null / emptyList)로 진입한다 (production 에서 호출되지 않는 helper).
      *
      * 본 helper 는 본 테스트 클래스 안에서만 사용되며, default body 진입을 강제하기 위해
-     * **8 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
+     * **9 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
-        // =====  영역 (구현 — 책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
+        // ===== 구현 영역 (책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
         override fun layoutDocument(document: Document): Document = document
 
         override fun applyTextFlowChange(
@@ -607,27 +606,9 @@ class LayoutEngineImplHitTestIntegrationTest {
             // no-op
         }
 
-        // ===== legacy wrapper — 본 테스트 영역 외, 단순 no-op =====
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun calculateLayout(document: Document) {
-            // no-op
-        }
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPages(): List<Page> = emptyList()
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? = null
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getDocumentHeight(): Long = 0L
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout? = null
-
-        // ===== 본   영역 8 메서드 — override 의도적 누락 =====
+        // ===== 본 영역 9 메서드 — override 의도적 누락 =====
         // promote / split / merge / queryCursorPageLocalPosition / resolveCaretPosition /
-        // resolveSelectionBounds / hitTestText / hitTestOverlay 의 override 누락 →
-        // interface 의 default body 가 진입 ( 의 fallback 정책 검증 영역).
+        // resolveSelectionBounds / hitTestText / hitTestOverlay / computePageTextSlice 의
+        // override 누락 → interface 의 default body 가 진입한다 (fallback 정책 검증 영역).
     }
 }

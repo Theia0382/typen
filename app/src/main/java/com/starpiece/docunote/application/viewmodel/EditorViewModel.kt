@@ -761,6 +761,39 @@ class EditorViewModel(
  return true
  }
 
+ /**
+ * 재-layout 산출 문서의 채택 — Activity 재생성 등으로 신규 조립된
+ * [com.starpiece.docunote.domain.layout.LayoutEngine] 이 본 ViewModel 의 현재 문서를
+ * 재-layout 한 결과를 설치한다.
+ *
+ * [installDocument] 와 구별되는 별도 진입로다 — 디스크 재독이 아니므로 그 멱등 가드
+ * (`installedSourceKey`)를 우회하지 않는다(세션 편집분을 덮지 않는다). 상태 전이는
+ * [setDocument] 단일 SSoT 에 위임한다 — `document` / `cursor` / `selection` /
+ * `documentVersion` / `lastOutcome` / `pendingFormat` 갱신과 undo 가용성 재-sampling 이
+ * 그 안에 모여 있다.
+ *
+ * 이 진입로는 사용자 mutation 이 아닌 외부 문서 설치이므로 `autoSave.markInstalled()` 를
+ * 호출하지 않는다 — `documentVersion` 증가가 dirty 로 반영되어 정규화(외래 flowRange 대체)가
+ * 다음 자동 저장에 영속된다.
+ *
+ * # cursor 는 재정착 대상이 아니다
+ *
+ * [Cursor] 는 `(paragraphId, charOffset)` 2-tuple 이며 페이지 정체를 보유하지 않는다
+ * (ADR-0037). 재-layout 은 PermanentPage id·flow(문단·Run)를 보존하고 자식
+ * [EphemeralPage] chain 형상만 바꾸므로, chain 이 어떻게 재구성되든 cursor 가 가리키는
+ * 좌표는 그대로 유효하다 — 페이지 정체가 필요한 소비자가 소비 시점에
+ * `findOwningPermanentPage`(소유) / `LayoutEngine.resolveCaretPosition`(표시) 으로 산출한다.
+ * 따라서 본 진입로는 현재 cursor 를 그대로 넘긴다.
+ *
+ * @param document [com.starpiece.docunote.domain.layout.LayoutEngine.layoutDocument] 로
+ *   재-layout 된 [Document] — PermanentPage id·flow(문단·Run)는 보존되고 자식
+ *   [EphemeralPage] chain 만 갱신된다.
+ */
+ fun adoptRelayout(document: Document) {
+ val cursor = _cursor.value
+ setDocument(document, cursor, Selection.collapsed(cursor))
+ }
+
  // ========================================
  // helper — Undo / Redo
  // ========================================

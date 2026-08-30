@@ -115,8 +115,8 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * ```kotlin
  * val factory = PdfRenderingStackFactory(logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document)
- * stack.layoutEngine.calculateLayout(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
+ * // 렌더 대상은 항상 stack.document (create 내부에서 이미 재-layout 됐다).
  * ```
  *
  * # DPI SSoT
@@ -157,8 +157,10 @@ class PdfRenderingStackFactory(
      * 본 메서드는 매 호출마다 완전히 새로운 인스턴스 그래프를 반환합니다 — 호출 간 상태
      * 공유 없음.
      *
-     * @param document 출력 대상 문서 ([PositionCalculatorImpl] 가 hold)
-     * @return 격리된 PDF 렌더링 스택
+     * @param document 출력 대상 문서 — 본 메서드가 [layoutEngine]`.layoutDocument` 로 재-layout한
+     *   산출을 [PdfRenderingStack.document] 에 실어 반환한다 ([PositionCalculatorImpl] 는 그
+     *   laid-out 산출을 hold)
+     * @return 격리된 PDF 렌더링 스택 — 렌더 대상은 [PdfRenderingStack.document] 뿐이다
      */
     fun create(document: Document): PdfRenderingStack {
         // === SSoT: PDF 경로의 모든 DPI 는 본 변수에서 파생 ===
@@ -175,8 +177,11 @@ class PdfRenderingStackFactory(
             textMeasurement = textMeasurement,
             lineBreaker = lineBreaker
         )
+        // 재-layout 을 PositionCalculator 조립 이전으로 — 이 스택의 모든 문서 의존 컴포넌트는
+        // laid-out 문서 하나만 본다 (표시 경계 자기정합 — hold 문서 = 렌더 대상 동일 인스턴스).
+        val laidOutDocument = layoutEngine.layoutDocument(document)
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
-            document = document,
+            document = laidOutDocument,
             screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f
             textMeasurement = textMeasurement,
             logger = logger,
@@ -207,6 +212,7 @@ class PdfRenderingStackFactory(
             pipeline = pipeline,
             layoutEngine = layoutEngine,
             positionCalculator = positionCalculator,
+            document = laidOutDocument,
         )
     }
 }

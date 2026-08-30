@@ -72,18 +72,17 @@ class CanvasThumbnailGenerator(
     override suspend fun generate(document: Document, outputFile: File): Boolean = withContext(dispatcher) {
         var bitmap: Bitmap? = null
         try {
-            // 1. 격리된 렌더링 스택 생성
+            // 1. 격리된 렌더링 스택 생성 — create() 내부에서 이미 재-layout 을 수행해
+            //    stack.document 에 laid-out 산출(Layout 캐시 warm 포함)을 실어 반환한다.
             val stack = stackFactory.create(document)
 
-            // 2. 레이아웃 계산 (페이지 분할 등) — Layout 캐시 사전 계산.
-            stack.layoutEngine.calculateLayout(document)
-
-            // 3. 비트맵 + 캔버스 준비 + 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
+            // 2. 비트맵 + 캔버스 준비 + 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
+            //    렌더 대상은 항상 stack.document (표시 경계 자기정합).
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            renderToCanvas(canvas, document, stack)
+            renderToCanvas(canvas, stack.document, stack)
 
-            // 4. 출력 디렉토리 자동 생성 + WEBP 압축 저장
+            // 3. 출력 디렉토리 자동 생성 + WEBP 압축 저장
             outputFile.parentFile?.mkdirs()
             FileOutputStream(outputFile).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, webpQuality, out)
@@ -138,6 +137,9 @@ class CanvasThumbnailGenerator(
      * @param canvas 렌더링 대상. `generate` 는 [Bitmap] 위 실 [Canvas] 를 넘기고, 테스트는
      *   mock [Canvas] 를 넘긴다.
      * @param document 렌더링 대상 문서 — 첫 페이지([Document.pages] 의 첫 원소)만 그린다.
+     *   호출자는 반드시 `stack.document` 를 넘긴다. 재-layout 전 원본을 넘기면 [stack] 이
+     *   보유한 `positionCalculator` 의 laid-out 문서와 렌더 대상이 갈려 교차 엔진 경계
+     *   불일치가 재발한다.
      * @param stack [ThumbnailRenderingStackFactory.create] 가 생성한 격리 스택.
      */
     internal fun renderToCanvas(canvas: Canvas, document: Document, stack: ThumbnailRenderingStack) {

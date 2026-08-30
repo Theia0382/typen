@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
  * | **RPI-INTG-1** | PermanentPage + 자식 EphemeralPage chain + overlays — 정확한 합성 순서 | renderDocument 가 모든 페이지를 결정론 순서로 그림 |
- * | **RPI-INTG-2** | PermanentPage 자기 흐름 + EphemeralPage flowRange viewport — paragraph 분배 | TextRenderer 호출 카운트 / 정확한 paragraph 분배 |
+ * | **RPI-INTG-2** | PermanentPage 자기 흐름 + EphemeralPage flowRange viewport — paragraph 분배 | 호출 카운트 + 그려진 paragraph 정체성 |
  * | **RPI-INTG-3** | zOrder ascending + 안정 tiebreaker (list 순서) | StrokeRenderer / ShapeRenderer / ImageRenderer 호출 순서 |
  * | **RPI-INTG-4** | Background → TextFlow → overlays 합성 순서 결정론 | mock 호출 순서 검증 |
  * | **RPI-INTG-5** | dirtyRect culling — paragraph + overlay 모두 | 호출 카운트 정확 |
@@ -114,11 +114,18 @@ class RenderingPipelineIntegrationTest : BaseTest() {
     }
 
     /**
-     * RPI-INTG-2: EphemeralPage flowRange = `[0..1)` 일 때 viewport 슬라이스 paragraph 1 개만
-     * TextRenderer 로 그려진다 (DefaultPageRenderer.sliceViewportParagraphs 정합 검증).
+     * RPI-INTG-2: EphemeralPage flowRange = `[1..3)` 일 때 viewport 슬라이스가 **정확히**
+     * 부모 `PermanentPage.flow.paragraphs[1]`, `[2]` 를 그 순서대로 그린다 —
+     * `LayoutEngine.computePageTextSlice` 소비 정합 검증.
+     *
+     * 호출 개수(2)만으로는 부족하다 — [RenderingFixtures] 의 `fullSlice` 헬퍼가
+     * `EphemeralPage` 분기에서 `subList(startIdx, endIdx)` 상대 index 를 절대 `paraIndex` 로
+     * 잘못 실어도([ParagraphSliceEntry.paraIndex] 계약 위반) 호출 개수 자체는 여전히 2 로
+     * 나와 구별하지 못한다. [RenderingFixtures.MockTextRenderer.renderedParagraphIds] 로
+     * 그려진 paragraph 의 **정체성**까지 단정해 이 결함을 실증한다.
      */
     @Test
-    fun rpiIntg2_ephemeralViewportSlice_paragraphCount() {
+    fun rpiIntg2_ephemeralViewportSlice_paragraphIdentity() {
         val document = RenderingFixtures.buildPermanentPlusEphemeralDocument(
             parentParagraphTexts = listOf("p0", "p1", "p2", "p3"),
             // viewport [1..3) — paragraph index 1, 2 만 그려야 함 (endCharInPara=0).
@@ -144,11 +151,16 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
 
         // EphemeralPage 만 직접 render (PermanentPage 제외)
+        val parentPage = document.pages.first() as PermanentPage
         val ephemeralPage = document.pages.last()
         pageRenderer.render(canvas, document, ephemeralPage, RenderingFixtures.makeMediaContext())
 
-        // EphemeralPage viewport [1..3) → paragraph 2 개 (index 1, 2).
+        // EphemeralPage viewport [1..3) → 부모 paragraph[1], [2] 를 그 순서대로.
         assertThat(mockTextRenderer.callCount).isEqualTo(2)
+        assertThat(mockTextRenderer.renderedParagraphIds).containsExactly(
+            parentPage.flow.paragraphs[1].id,
+            parentPage.flow.paragraphs[2].id
+        ).inOrder()
         assertThat(mockBackgroundRenderer.callCount).isEqualTo(1)  // EphemeralPage 도 자기 background.
     }
 
@@ -232,11 +244,12 @@ class RenderingPipelineIntegrationTest : BaseTest() {
                 canvas: Canvas,
                 paragraph: com.starpiece.docunote.domain.document.model.Paragraph,
                 lineLayout: com.starpiece.docunote.domain.layout.model.ParagraphLineLayout,
+                visibleLines: IntRange,
                 paragraphTopPageLocal: com.starpiece.docunote.domain.layout.model.PointEMU,
                 mediaContext: com.starpiece.docunote.presentation.rendering.RenderMediaContext
             ) {
                 callOrder.add("text")
-                super.renderParagraph(canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)
+                super.renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)
             }
         }
         val strokeRenderer = object : RenderingFixtures.MockStrokeRenderer() {

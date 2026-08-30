@@ -17,9 +17,9 @@ package com.starpiece.docunote.domain.layout.model
  *
  * 사용 예:
  * ```kotlin
- * val bounds = layoutEngine.getParagraphBounds(paragraph)
- * if (bounds.contains(emu_x, emu_y)) {
- *     // 클릭된 Paragraph
+ * val contentArea = layoutEngine.computeContentArea(pageSettings)
+ * if (contentArea.contains(emu_x, emu_y)) {
+ *     // 페이지 콘텐츠 영역 안
  * }
  * ```
  */

@@ -66,6 +66,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -516,6 +517,135 @@ class EditorViewModelTest {
  vmWithAutoSave.autoSave.flushNow()
 
  coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ // ========================================
+ // XL-1 — adoptRelayout (D2, Activity 재생성 재-layout 채택)
+ // ========================================
+
+ @Test
+ fun `XL-1 adoptRelayout — chain 형상 불변 재-layout 에서 document·documentVersion 전이 + cursor·selection 불변`() = runTest {
+ // cursor 가 가리키는 문단을 보유한 PermanentPage — 재-layout 후에도 id·flow 가 보존된다
+ // (layoutDocument 는 PermanentPage id·flow 를 보존).
+ val paragraph = Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = "Hello", format = TextFormat()))
+ )
+ val permanentPage = PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val oldDocument = Document(id = DocumentId.generate(), pages = listOf(permanentPage), metadata = null)
+ val oldCursor = Cursor(paragraphId = paragraph.id, charOffset = 3)
+ viewModel.setDocument(oldDocument, oldCursor, Selection.collapsed(oldCursor))
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // 재-layout 산출 — 같은 PermanentPage id·paragraph id 를 보유한 신규 Document 인스턴스
+ // (density 재생성이 chain 을 바꾸지 않는 규모).
+ val relaidDocument = Document(id = oldDocument.id, pages = listOf(permanentPage), metadata = null)
+
+ viewModel.adoptRelayout(relaidDocument)
+
+ // ⑴ document.value 교체 + documentVersion 증가 (dirty 전이)
+ assertSame(relaidDocument, viewModel.document.value)
+ assertEquals(2L, viewModel.documentVersion.value)
+ // ⑵ cursor 는 (paragraphId, charOffset) 그대로 — 채택이 좌표를 건드리지 않는다
+ assertEquals(Cursor(paragraphId = paragraph.id, charOffset = 3), viewModel.cursor.value)
+ // ⑶ selection.cursor == 그 cursor — collapsed 유지
+ assertEquals(Selection.collapsed(viewModel.cursor.value), viewModel.selection.value)
+ }
+
+ @Test
+ fun `XL-1 adoptRelayout — chain 형상이 통째로 재구성돼도 cursor·selection 은 불변 — 재정착 부작용 0`() = runTest {
+ // cursor 가 놓인 문단이 EphemeralPage(자식 chain)에 표시되던 상태에서, density 변경
+ // 재생성으로 chain 형상이 바뀌어 그 EphemeralPage 자체가 신규 문서에서 소멸한 시나리오.
+ // cursor 는 페이지 정체를 보유하지 않으므로(ADR-0037) 채택은 좌표를 건드릴 이유가 없다 —
+ // 페이지 파생 재정착이 다시 끼어들면 이 오라클이 잡는다.
+ val ownedParagraph = Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = "World", format = TextFormat()))
+ )
+ val vanishedEphemeralId = PageId.generate()
+ val permanentPageWithChild = PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(ownedParagraph)),
+ ephemeralPageIds = listOf(vanishedEphemeralId)
+ )
+ val oldEphemeralPage = EphemeralPage(
+ id = vanishedEphemeralId,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 0, endCharInPara = 5)
+ )
+ val oldDocument = Document(
+ id = DocumentId.generate(),
+ pages = listOf(permanentPageWithChild, oldEphemeralPage),
+ metadata = null
+ )
+ val oldCursor = Cursor(paragraphId = ownedParagraph.id, charOffset = 2)
+ viewModel.setDocument(oldDocument, oldCursor, Selection.collapsed(oldCursor))
+
+ // 재-layout 산출 — 같은 PermanentPage id·paragraph id 는 보존되나, 자식 chain 이 통째로
+ // 재구성되어(이 케이스는 0개로 축소) vanishedEphemeralId 자체가 더 이상 존재하지 않는다.
+ val relaidPermanentPage = PermanentPage(
+ id = permanentPageWithChild.id,
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(ownedParagraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val relaidDocument = Document(id = oldDocument.id, pages = listOf(relaidPermanentPage), metadata = null)
+
+ viewModel.adoptRelayout(relaidDocument)
+
+ // ⑴ 신규 문서에 vanishedEphemeralId 가 실제로 없음을 먼저 봉인한다 — 이게 깨지면
+ // 아래 불변 단언이 "형상이 안 바뀐" 케이스를 재확인하는 공허한 가드로 전락한다.
+ assertTrue(relaidDocument.pages.none { it.id == vanishedEphemeralId })
+ // ⑵ chain 소멸에도 cursor 는 paragraphId·charOffset 그대로
+ assertEquals(Cursor(paragraphId = ownedParagraph.id, charOffset = 2), viewModel.cursor.value)
+ // ⑶ selection.cursor == 그 cursor (collapsed 유지 — setDocument 위임 결선의 봉인)
+ assertEquals(Selection.collapsed(viewModel.cursor.value), viewModel.selection.value)
+ }
+
+ @Test
+ fun `XL-1 adoptRelayout — markInstalled 이후 채택은 documentVersion 을 dirty 로 민다 — flushNow 시 실제 저장 발생`() = runTest {
+ val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+ val vmWithAutoSave = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = "item-with-autosave",
+ libraryRepository = libraryRepository,
+ saveFailureStore = NoOpSaveFailureStore,
+ logger = NoOpLogger,
+ ),
+ )
+
+ val loadedDocument = Document.createEmpty()
+ val loadedCursor = run {
+ val firstPage = loadedDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val loadedSelection = Selection.collapsed(loadedCursor)
+ vmWithAutoSave.installDocument("item-with-autosave", loadedDocument, loadedCursor, loadedSelection)
+
+ // installDocument 의 markInstalled() 로 dirty=false 인 상태에서 adoptRelayout 을 채택한다 —
+ // T9(:491-520) 과 대칭인 반대편 축: markInstalled() 가 잘못 추가되는 회귀(정규화 chain 이
+ // 영영 미영속되는 실패 모드)를 이 오라클이 잡는다.
+ val relaidDocument = Document(id = loadedDocument.id, pages = loadedDocument.pages, metadata = null)
+ vmWithAutoSave.adoptRelayout(relaidDocument)
+
+ vmWithAutoSave.autoSave.flushNow()
+
+ coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
  }
 
  // ========================================

@@ -51,10 +51,11 @@ import java.io.OutputStream
  *
  * # 페이지 분리
  *
- * [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
- * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
- * sequence 를 그대로 순회합니다. `LayoutEngine.calculateLayout(document)` 는 Layout 캐시
- * (Tier 1 paragraph line layout, Tier 3 page measurement 등) 를 사전 계산합니다.
+ * [PdfRenderingStack.document]`.pages` 는 `PermanentPage + EphemeralPage` 의 평탄 sequence
+ * — [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
+ * sequence 를 그대로 순회합니다. 이 sequence 는 [PdfRenderingStackFactory.create] 가
+ * `layoutEngine.layoutDocument(document)` 로 재-layout 한 산출이며, Layout 캐시 (Tier 1
+ * paragraph line layout, Tier 3 page measurement 등) 도 그 호출 시점에 함께 사전 계산됩니다.
  *
  * # FontResolver
  *
@@ -90,12 +91,14 @@ class PdfExporterImpl(
      *
      * # 동작
      *
-     * 1. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입)
-     * 2. `layoutEngine.calculateLayout(document)` — Layout 캐시 사전 계산
-     * 3. 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
-     *    — `onPageBegin` 이 전달하는 [Page] 로 [pdfPageSizePt] 를 매 페이지 산출해
-     *    [PdfDocument.startPage] 호출, `onPageEnd` 가 [PdfDocument.finishPage] 위임.
-     * 4. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
+     * 1. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입) — 스택 생성 안에서
+     *    이미 재-layout 을 수행해 [PdfRenderingStack.document] 에 laid-out 산출을 실어
+     *    반환한다 (Layout 캐시도 이 시점에 warm)
+     * 2. 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
+     *    — `stack.document` 를 렌더 대상으로, `onPageBegin` 이 전달하는 [Page] 로
+     *    [pdfPageSizePt] 를 매 페이지 산출해 [PdfDocument.startPage] 호출, `onPageEnd` 가
+     *    [PdfDocument.finishPage] 위임.
+     * 3. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
      *
@@ -125,13 +128,12 @@ class PdfExporterImpl(
                 // 빈 문서 fail-fast.
                 require(document.pages.isNotEmpty()) { "Document has no pages" }
 
-                // 1. 격리된 PDF 렌더링 스택 생성 (DPI=72f, FontResolver 자동 주입)
+                // 1. 격리된 PDF 렌더링 스택 생성 (DPI=72f, FontResolver 자동 주입).
+                //    create() 내부에서 이미 재-layout 을 수행해 stack.document 에 laid-out
+                //    산출을 실어 반환한다 — 렌더 대상은 항상 stack.document (표시 경계 자기정합).
                 val stack = pdfRenderingStackFactory.create(document = document)
 
-                // 2. Layout 캐시 사전 계산 (Tier 1 paragraph line layout 등).
-                stack.layoutEngine.calculateLayout(document)
-
-                // 3. 진입점 — RenderMediaContext 로 매체 차이 표현
+                // 2. 진입점 — RenderMediaContext 로 매체 차이 표현
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,
@@ -148,7 +150,7 @@ class PdfExporterImpl(
                 var currentPdfPage: PdfDocument.Page? = null
 
                 stack.pipeline.renderDocument(
-                    document = document,
+                    document = stack.document,
                     mediaContext = mediaContext,
                     onPageBegin = { page, pageIndex ->
                         val (pageWidthPt, pageHeightPt) = pdfPageSizePt(page)
@@ -167,10 +169,10 @@ class PdfExporterImpl(
                     }
                 )
 
-                // 4. 호출자 제공 OutputStream 으로 작성
+                // 3. 호출자 제공 OutputStream 으로 작성
                 pdfDocument.writeTo(output)
 
-                Log.d(TAG, "PDF exported: pages=${document.pages.size}")
+                Log.d(TAG, "PDF exported: pages=${stack.document.pages.size}")
                 Unit
             } finally {
                 pdfDocument.close()

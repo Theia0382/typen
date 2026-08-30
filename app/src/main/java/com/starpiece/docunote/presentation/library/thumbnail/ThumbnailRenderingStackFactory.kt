@@ -85,8 +85,8 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * ```kotlin
  * val factory = ThumbnailRenderingStackFactory(logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document)
- * stack.layoutEngine.calculateLayout(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, 표면-정합 변환은 호출자(CanvasThumbnailGenerator) 책임.
+ * // 렌더 대상은 항상 stack.document (create 내부에서 이미 재-layout 됐다).
  * ```
  *
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
@@ -123,8 +123,10 @@ class ThumbnailRenderingStackFactory(
      *
      * 본 메서드는 매 호출마다 완전히 새로운 인스턴스 그래프를 반환한다 — 호출 간 상태 공유 없음.
      *
-     * @param document 썸네일 대상 문서 ([PositionCalculatorImpl] 가 hold 함)
-     * @return 격리된 렌더링 스택
+     * @param document 썸네일 대상 문서 — 본 메서드가 [layoutEngine]`.layoutDocument` 로
+     *   재-layout 한 산출을 [ThumbnailRenderingStack.document] 에 실어 반환한다
+     *   ([PositionCalculatorImpl] 는 그 laid-out 산출을 hold)
+     * @return 격리된 렌더링 스택 — 렌더 대상은 [ThumbnailRenderingStack.document] 뿐이다
      */
     fun create(document: Document): ThumbnailRenderingStack {
         // === SSoT: 썸네일 경로의 모든 DPI 는 본 변수에서 파생 ===
@@ -141,8 +143,11 @@ class ThumbnailRenderingStackFactory(
             textMeasurement = textMeasurement,
             lineBreaker = lineBreaker
         )
+        // 재-layout 을 PositionCalculator 조립 이전으로 — 이 스택의 모든 문서 의존 컴포넌트는
+        // laid-out 문서 하나만 본다 (표시 경계 자기정합 — hold 문서 = 렌더 대상 동일 인스턴스).
+        val laidOutDocument = layoutEngine.layoutDocument(document)
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
-            document = document,
+            document = laidOutDocument,
             screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f
             textMeasurement = textMeasurement,
             logger = logger,
@@ -173,6 +178,7 @@ class ThumbnailRenderingStackFactory(
             pipeline = pipeline,
             layoutEngine = layoutEngine,
             positionCalculator = positionCalculator,
+            document = laidOutDocument,
         )
     }
 }
@@ -185,13 +191,23 @@ class ThumbnailRenderingStackFactory(
  *
  * `pipeline` 필드 타입은 [RenderingPipeline] interface 이다.
  *
+ * # [document] — 유일한 렌더 대상
+ *
+ * 본 스택으로 렌더할 문서는 이 [document] 뿐입니다. [ThumbnailRenderingStackFactory.create]
+ * 인자로 넘긴 원본은 이 엔진의 격자로 재-layout 되기 전의 문서이며, 그 안의
+ * [com.starpiece.docunote.domain.document.model.EphemeralPage.flowRange] 는 다른 측정
+ * 스택의 산출일 수 있습니다 — 렌더에 쓰면 교차 엔진 경계 불일치가 재발합니다.
+ *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (`getDPI() ==`
- *   [ThumbnailRenderingStackFactory.THUMBNAIL_DPI])
+ *   [ThumbnailRenderingStackFactory.THUMBNAIL_DPI]) — [document] 와 동일 인스턴스를 hold
+ * @property document [create] 인자를 [layoutEngine]`.layoutDocument` 로 재-layout 한 산출
+ *   — 이 스택의 유일한 렌더 대상
  */
 data class ThumbnailRenderingStack(
     val pipeline: RenderingPipeline,
     val layoutEngine: LayoutEngine,
     val positionCalculator: PositionCalculator,
+    val document: Document,
 )

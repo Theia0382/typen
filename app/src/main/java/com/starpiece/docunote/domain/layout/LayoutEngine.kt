@@ -1,15 +1,18 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
+import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PromotionResult
@@ -22,8 +25,8 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine spec §13.1 의 13 메서드 + legacy wrapper 5 메서드를
- * 정의한다. 책임 영역 매트릭스 (spec §1.2):
+ * 본 인터페이스는 LayoutEngine Spec §13.1 의 14 메서드(책임 H 의 페이지 표시 슬라이스 질의
+ * [computePageTextSlice] 포함)를 정의한다. 책임 영역 매트릭스 (spec §1.2):
  *
  * | 책임 | 영역 | 노출 |
  * |---|---|---|
@@ -34,7 +37,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * | E | 격상 (Promotion — §7) | 시그니처 + default body |
  * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
  * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
- * | H | cursor / selection / Hit Test query (§10 / §11) | 시그니처 + default body |
+ * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 query (§10 / §11 / §13.5) | 시그니처 + default body |
  * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
  * | K | 3-tier 캐시 (§12) | 구현 |
  *
@@ -47,7 +50,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - [getLineLayout]
  *   - [invalidateAllCaches]
  *
- * 책임 E/F/G/H 의 8 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
+ * 책임 E/F/G/H 의 9 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
  * 본문 override 를 보유한다. default body 의 fallback 정책은 null / emptyList / error 다:
  *   - [promote] (default body — `error` throw)
  *   - [split] (default body — `error` throw)
@@ -57,34 +60,22 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - [resolveSelectionBounds] (default body — `emptyList`)
  *   - [hitTestText] (default body — `null`)
  *   - [hitTestOverlay] (default body — `null`)
+ *   - [computePageTextSlice] (default body — `null`)
  *
- * 본 8 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
- *
- * # legacy wrapper
- *
- * 본 인터페이스는 legacy 시그니처 호환 wrapper 메서드 5 개를 [Deprecated] 로 노출한다. legacy 호출자
- * (RenderingPipeline / EditorScreen 등) 가 신규 시그니처 (Document 반환 / Document.pages
- * 직접 사용 / PositionCalculator query) 로 마이그레이션할 때까지 빌드 break 를 방지한다.
- *   - [calculateLayout]
- *   - [getPages]
- *   - [getParagraphBounds]
- *   - [getDocumentHeight]
- *   - `getLineLayout(paragraphId)` (단일 인자 오버로드)
- *
- * 호환 wrapper 의 실 구현은 [LayoutEngineImpl] 가 보유한다.
+ * 본 9 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
  *
  * # Domain Layer 순수성
  *
- * 본 인터페이스 + 모든 시그니처 타입 (`Document` / `Page` / `PageElement` / `PageId` / `ParagraphId`
+ * 본 인터페이스 + 모든 시그니처 타입 (`Document` / `PageSettings` / `PageElement` / `PageId` / `ParagraphId`
  * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
- * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PromotionFailureException` /
- * `SplitFailureException` / `MergeFailureException`) 은 Domain Layer 위치 — `android.*` /
- * `androidx.*` 의존 0.
+ * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PageTextSlice` /
+ * `ParagraphSliceEntry` / `PromotionFailureException` / `SplitFailureException` /
+ * `MergeFailureException`) 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
  * @see com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §13.1</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §13.1</a>
  */
 interface LayoutEngine {
 
@@ -175,11 +166,11 @@ interface LayoutEngine {
 
     // ==================== 후속 기여 영역 (책임 E/F/G/H — default body) ====================
     //
-    // 본 영역의 8 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
+    // 본 영역의 9 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
     // 본문 override 를 보유합니다. default body 의 정책:
     //
     // 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override
-    //    본문으로 진입합니다 (8 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
+    //    본문으로 진입합니다 (9 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
     //    본 default body 는 다음 시나리오에서만 진입 가능:
     //    - test stub 이 LayoutEngine 을 직접 구현하면서 의도적으로 일부 메서드를 override 하지
     //      않은 경우 (e.g. EditorEngineFixtures.kt 의 [internal class StubLayoutEngine])
@@ -187,7 +178,9 @@ interface LayoutEngine {
     //
     // 2. **fallback policy** (null-or-error 정책):
     //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
-    //      `hitTestText` / `hitTestOverlay` (빈 영역 hit = null — `hitTestText` production
+    //      `hitTestText` / `hitTestOverlay` / `computePageTextSlice` (빈 영역 hit = null —
+    //      `computePageTextSlice` 의 null 은 Page 미발견 / EphemeralPage orphan 에 한정된다.
+    //      `hitTestText` production
     //      override 는 정상 경로에서 contentArea 안이면 라인 아래 clamp 로 non-null 을
     //      반환하므로, 그 override 의 null 은 contentArea 밖(margin) / Page 미발견 /
     //      EphemeralPage orphan / 빈 슬라이스(contentArea 높이 < 첫 line 높이)에 한정된다.
@@ -369,6 +362,52 @@ interface LayoutEngine {
     ): TextHitResult? = null
 
     /**
+     * 페이지 표시 슬라이스 query — 렌더 / hit-test / caret·selection 이 공유하는 "이 Page 가
+     * 어느 텍스트의 어느 line 을 어느 Y 에 표시하는가" 의 단일 생산자.
+     *
+     * [pageId] 가 가리키는 Page 가 표시하는 문단별 line 범위·배치 Y·부분 높이를
+     * [PageTextSlice] 로 반환한다 — [PermanentPage] 는 fit 경계([PageBoundaryMetric.lastFitParaIndex]
+     * / `lastFitCharInPara`) 까지, [EphemeralPage] 는 자기 `flowRange` 가 가리키는 구간까지
+     * 절단한다. 본문은 [LayoutEngineImpl] 가 보유.
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 null 반환 (위 정책 #2 — H 계열 nullable query 의 합리적 무흠집
+     * default — caller 는 null 을 "슬라이스 산출 불가" 로 해석).
+     *
+     * # 경계 스냅 — 소비 격자 자기정합
+     *
+     * fit 경계·`flowRange` 의 char 위치는 **이 엔진의 line 격자와 다른 격자**(다른
+     * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. 본 질의는
+     * 그 char 경계를 그대로 line 포함 검사에 쓰지 않고, 이 엔진의 line 경계로 **정규화(스냅)**
+     * 한다(`ParagraphLineLayout.findLineBoundaryIndex` — [LayoutEngineImpl] 의
+     * `buildParagraphSliceEntries` 가 적용). 그 결과 이 격자의 어떤 line 도 완결하지 못하는
+     * char 경계는 그 문단의 표시 구간을 빈 것으로 만들 수 있다 —
+     * [ParagraphSliceEntry.visibleLines] 가 [IntRange.EMPTY] 인 entry 참조. 이 정규화가
+     * "이 Page 가 표시하는 line" 을 항상 **이 엔진 자신의 격자 안에서만** 서로소·완비로
+     * 정의한다 — 입력 경계가 이 격자와 다른 격자에서 왔더라도, 그 격자가 어떻게 분할했는지와
+     * 무관하게 이 질의의 답은 자기 자신과만 정합한다.
+     *
+     * # Tier 3 유발 (성능 계약) 과 warm 의 출처
+     *
+     * [pageId] 가 [PermanentPage] 이고 [PageBoundaryMetric] Tier 3 캐시가 miss 상태면, 본 질의는
+     * `ensurePageBoundaryMetric` 경유로 그 Page 의 fit 을 **동기 재산출**한다(전 문단 line
+     * layout 순회 + 캐시 mutation). 이 warm 은 항상 **같은 엔진 인스턴스**가 만든다 —
+     * `layoutDocument` 가 그 엔진으로 문단을 fit 하며 이미 채우거나(cold export/썸네일/화면
+     * 로드 진입점), 또는 `applyTextFlowChange` 가 편집 중 채운다. 두 warm 경로 모두 이 질의를
+     * 던지는 엔진 자신이 채운 캐시이므로, 위 "경계 스냅" 절이 규정하는 자기정합과 warm 여부는
+     * 독립 축이다 — cache evict·무효화 직후 프레임에서는 이 재산출이 렌더 스레드에서 동기
+     * 실행될 수 있으나, 그렇게 채워지는 fit 도 이 엔진 자신의 격자다.
+     *
+     * @return [PageTextSlice], 또는 null (default body / Page 미발견 / EphemeralPage orphan —
+     *         부모 [PermanentPage] lookup 실패)
+     */
+    fun computePageTextSlice(
+        document: Document,
+        pageId: PageId
+    ): PageTextSlice? = null
+
+    /**
      * overlay (PageElement) hit test — spec §11.2.
      *
      * Page-local EMU 좌표가 자유 배치 element ([PageElement]) 에 hit 했는지 검사 + 가장 위
@@ -387,72 +426,4 @@ interface LayoutEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): PageElement? = null
-
-    // ==================== legacy 시그니처 호환 wrapper ====================
-
-    /**
-     * legacy wrapper — 현재 [layoutDocument] 가 새 [Document] 반환 패턴을 사용하므로,
-     * 본 wrapper 는 내부 mutable state 에 마지막 layout 결과 [Document] 를 저장하는 용도.
-     *
-     * 호출자 측 (RenderingPipeline / EditorScreen 등 7 파일) 은 신규 시그니처로 마이그레이션
-     * 진행 중이다.
-     */
-    @Deprecated(
-        message = "Use layoutDocument(document): Document. legacy compatibility wrapper.",
-        replaceWith = ReplaceWith("layoutDocument(document)")
-    )
-    fun calculateLayout(document: Document)
-
-    /**
-     * legacy wrapper — [Document.pages] 를 직접 노출 (PermanentPage + EphemeralPage 평탄 sequence).
-     */
-    @Deprecated(
-        message = "Use Document.pages directly. legacy compatibility wrapper.",
-        replaceWith = ReplaceWith("document.pages")
-    )
-    fun getPages(): List<Page>
-
-    /**
-     * legacy wrapper — 현재 paragraph bounds 산출은 PositionCalculator 가 담당한다.
-     */
-    @Deprecated("Use PositionCalculator for paragraph bounds. legacy compatibility wrapper.")
-    fun getParagraphBounds(paragraphId: ParagraphId): RectEMU?
-
-    /**
-     * legacy wrapper — 현재 document height 산출은 Document.pages 합산으로 수행한다.
-     *
-     * 반환 타입은 [Long] — Document-level 누적 높이는 매우 긴 문서 (수천 페이지+) 에서
-     * Int.MAX_VALUE 를 초과할 수 있으므로 Long 으로 보존한다.
-     */
-    @Deprecated("Use Document.pages sum for document height. legacy compatibility wrapper.")
-    fun getDocumentHeight(): Long
-
-    /**
-     * legacy wrapper — paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout] 캐시 조회.
-     *
-     * # 동작
-     *
-     * 현재 [getLineLayout] 은 `(document, paragraphId, contentWidthEmu)` 3-tuple 시그니처를 사용하나,
-     * 본 wrapper 는 internal mutable state `lastLayoutDocument` 를 활용하여 단일 [ParagraphId] 인자만으로
-     * 호출 가능. 현재 `contentWidthEmu` 는 paragraph 가 속한 PermanentPage 의 contentArea 폭으로
-     * 자동 산출 (`computeContentArea(page.pageSettings).width`).
-     *
-     * # 본 wrapper 의 한계
-     *
-     * - `lastLayoutDocument` 가 null (calculateLayout 미호출 상태) 인 경우 null 반환.
-     * - paragraph 가 어떤 PermanentPage 의 flow 에도 속하지 않으면 null 반환.
-     *
-     * # 호출자 마이그레이션
-     *
-     * 본 wrapper 호출자 (RenderingPipeline.resolveLineLayout) 는 Document 직접 전달 시그니처로의
-     * 마이그레이션을 진행 중이다.
-     *
-     * @return paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout]
-     *         (Tier 1 캐시 hit / miss 분기), 또는 calculateLayout 미호출 / paragraph 미발견 시 null.
-     */
-    @Deprecated(
-        message = "Use getLineLayout(document, paragraphId, contentWidthEmu) directly. legacy compatibility wrapper.",
-        replaceWith = ReplaceWith("getLineLayout(document, paragraphId, contentWidthEmu)")
-    )
-    fun getLineLayout(paragraphId: ParagraphId): com.starpiece.docunote.domain.layout.model.ParagraphLineLayout?
 }

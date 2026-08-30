@@ -98,9 +98,7 @@ class ImeInputCoordinatorInputConnectionTest {
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
 
-        val document = Document.createEmpty()
-        @Suppress("DEPRECATION")
-        layoutEngine.calculateLayout(document)
+        val document = layoutEngine.layoutDocument(Document.createEmpty())
 
         val policy = CursorPolicy.default()
         val editorEngine = EditorEngineImpl(

@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -113,7 +114,7 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
      * 자식(후행 형제 1 개 보유)을 격상한 문서 — `LayoutEngineImplPromoteSlotPreservationTest`
      * leg A 시나리오 승계.
      */
-    private fun promotedDocument(): Document {
+    private fun promotedDocument(): Pair<LayoutEngineImpl, Document> {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
@@ -125,11 +126,12 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
         // 실물 오버플로 산출 사전 확인 — 자식 2 개 미형성이면 본 가드가 공허해진다.
         assertThat(parentBefore.ephemeralPageIds).hasSize(2)
         val firstChildId = parentBefore.ephemeralPageIds[0]
-        return engine.promote(
+        val promoted = engine.promote(
             document = overflowed,
             ephemeralPageId = firstChildId,
             newOverlay = PromotionFixtures.newStrokeOverlay()
         ).document
+        return engine to promoted
     }
 
     /**
@@ -137,11 +139,15 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
      * 시퀀스를 반환한다. 페이지마다 recorded call 을 비워 밴드를 분리한다 (전체 렌더 호출
      * 시퀀스는 이 순회 자체가 이미 인코딩한다).
      */
-    private fun renderBands(document: Document): List<List<String>> {
+    private fun renderBands(engine: LayoutEngineImpl, document: Document): List<List<String>> {
         val canvas = mockk<Canvas>(relaxed = true)
         val mediaContext = makeMediaContext()
         document.pages.filterIsInstance<PermanentPage>().forEach { permanent ->
             permanent.flow.paragraphs.forEach { stubLineLayout(it) }
+        }
+        // computePageTextSlice 를 promotedDocument() 구축에 쓴 실 엔진으로 위임 (R4 규율).
+        every { layoutEngine.computePageTextSlice(any(), any()) } answers {
+            engine.computePageTextSlice(document, PageId(secondArg<String>()))
         }
 
         val renderedBands = mutableListOf<List<String>>()
@@ -154,6 +160,7 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
                     canvas = canvas,
                     paragraph = capture(captured),
                     lineLayout = any(),
+                    visibleLines = any(),
                     paragraphTopPageLocal = any(),
                     mediaContext = any()
                 )
@@ -165,11 +172,16 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
 
     @Test
     fun `promoted document renders parent, promoted, and following child in original reading order`() {
-        // 밴드별 paragraph 텍스트 리터럴 시퀀스 — 부모(머리) → promoted(가운데, 꼬리까지 흡수) →
-        // 후행 자식(promoted 로 동반 이관, 꼬리 슬라이스) 순서.
-        assertThat(renderBands(promotedDocument())).containsExactly(
+        // 밴드별 paragraph 텍스트 리터럴 시퀀스 — 부모(머리) → promoted(가운데) → 후행 자식(꼬리).
+        // promoted.flow 자체는 P5~P10(꼬리까지 흡수)를 담고 있으나, 슬라이스 소비 전환(D1) 이후
+        // 렌더 밴드는 그 flow 의 **fit 경계까지만**(contentArea 4-line/page 이므로 P5~P8) 그려진다
+        // — 나머지(P9·P10)는 이미 존재하는 후행 EphemeralPage 밴드가 정확히 이어받는다. 전량 렌더
+        // 시절의 오라클은 promoted 밴드에 P9·P10 을 이중으로 실었었다 — 이 리터럴 갱신 자체가
+        // 이중 렌더 결함 수리의 실측이다.
+        val (engine, document) = promotedDocument()
+        assertThat(renderBands(engine, document)).containsExactly(
             listOf("P1", "P2", "P3", "P4"),
-            listOf("P5", "P6", "P7", "P8", "P9", "P10"),
+            listOf("P5", "P6", "P7", "P8"),
             listOf("P9", "P10")
         ).inOrder()
     }
@@ -181,7 +193,8 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
      */
     @Test
     fun `rendered band leading paragraphs increase monotonically across the promoted document`() {
-        assertThat(renderBands(promotedDocument()).map { it.first() })
+        val (engine, document) = promotedDocument()
+        assertThat(renderBands(engine, document).map { it.first() })
             .containsExactly("P1", "P5", "P9")
             .inOrder()
     }
