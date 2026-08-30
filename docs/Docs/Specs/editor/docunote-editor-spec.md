@@ -357,7 +357,9 @@ fun insertText(
     return reflowedDocument to newCursor
 ```
 
-`insertIntoParagraph` 는 paragraph 의 Run 컬렉션 안에서 charOffset 이 속한 Run 을 찾아 그 Run.text 안에 문자열을 삽입합니다. `overrideFormat` 이 null 이면 기존 Run.format 을 보존합니다. `overrideFormat` 이 non-null 이면 해당 format 으로 새 Run 을 생성하여 삽입하고, `mergeAdjacentRunsWithSameFormat` 를 적용합니다. charOffset 이 정확히 Run 경계라면 인접 Run 중 cursor 의 format 정책에 따라 결정 (cursor.format == 직전 Run.format 이면 직전 Run 에 append, 아니면 새 Run 분할).
+`insertIntoParagraph` 는 paragraph 의 Run 컬렉션 안에서 charOffset 이 속한 Run 을 찾아 그 Run.text 안에 문자열을 삽입합니다. `overrideFormat` 이 null 이면 기존 Run.format 을 보존합니다. `overrideFormat` 이 non-null 이면 해당 format 으로 새 Run 을 생성하여 삽입하고, `mergeAdjacentRunsWithSameFormat` 를 적용합니다. `overrideFormat` 이 null 이고 charOffset 이 정확히 Run 경계라면 직전 Run 에 append 합니다 (단순화 정책).
+
+삽입 위치에 zero-length carrier 가 있으면 그 carrier 가 텍스트를 우선 수령하고, 삽입 결과에서 빈 Run 은 전량 제거됩니다 (§20.4).
 
 #### 4.1.3 LayoutEngine 호출
 
@@ -1399,6 +1401,8 @@ D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만�
 **선행 paragraph break 소비 (마지막 밴드 삭제)**: 삭제 범위가 paragraph 경계에서 시작하면(`startCharInPara == 0`) 범위 안의 break 는 뒤쪽 경계에서 소비되지만, 범위가 flow 끝까지 이어지면(`endParaIndex == paragraphs.size`) 소비할 뒤쪽 break 가 없습니다. 이때 순수 문자열 의미론대로 처리하면 **빈 잔여 paragraph 하나가 owner flow 말미에 남고**, 빈 paragraph 는 높이 있는 빈 줄 1 개로 레이아웃되므로 삭제 직전 정확히 포화 상태였던 owner 가 다시 넘쳐 Auto-Creation 이 EphemeralPage 를 즉시 재생성합니다 — 페이지 수가 줄지 않고, 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 지울 수 없는 페이지가 됩니다.
 
 따라서 이 조합(`endParaIndex == paragraphs.size` ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제 시작점을 **선행 paragraph 의 끝으로 정규화**해 선행 break 를 대신 소비합니다. 이때 head 잔여는 선행 paragraph 자신(내용 무변경, `ParagraphId` 보존)이고 접합점은 그 끝 offset 입니다. `startParaIndex == 0` 이면 결과 flow 가 비게 되므로 이 정규화를 적용하지 않습니다 — 위 "결과 flow 비지 않음" 전제가 성립하는 한 도달하지 않는 방어 분기입니다. 그 전제가 깨지는 퇴화 구성([LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — 미지원)에서는 이 분기로 폴백해 빈 잔여 paragraph 가 남고 Auto-Creation 이 EphemeralPage 를 재생성하므로 페이지 수가 줄지 않습니다. 그 구성에서 페이지 수를 줄이는 것은 본 명세의 계약 범위 밖입니다.
+
+접합 결과 문단의 문자 서식 carrier 처분(접합으로 runs 가 비는 경우의 시드, 병합 정규화)은 §20.3·§20.4 가 소유합니다.
 
 #### 8.7.5 커서 정책
 
@@ -2639,7 +2643,7 @@ carrier 의 format 은 새 산식이 아니라 커서 위치 실효 서식 조�
 
 > **F(paragraph, charOffset) ≔ `paragraph.findRunAtOffset(charOffset)?.format`**
 
-`findRunAtOffset` 은 `charOffset` 이 정확히 Run 경계일 때 **직전 Run** 을, `charOffset == 0` 일 때 **첫 Run** 을 반환한다([Domain Model §3.7](/Docs/Specs/domain-model/docunote-domain-model-spec)). 케이스별 귀결:
+`findRunAtOffset` 은 `charOffset` 이 정확히 Run 경계일 때 **직전 Run** 을, `charOffset == 0` 일 때 **첫 Run** 을 반환한다(§11.4.2 — Run/Paragraph 값 계약 자체는 [Domain Model §3.7·§3.8](/Docs/Specs/domain-model/docunote-domain-model-spec)). 케이스별 귀결:
 
 | 케이스 | F 의 값 |
 |--------|---------|
@@ -2650,7 +2654,7 @@ carrier 의 format 은 새 산식이 아니라 커서 위치 실효 서식 조�
 | 빈 runs (legacy 무 carrier 문단) | null — 시드 생략, 이후 첫 입력은 §20.5 의 문서 기본 상수로 낙하 |
 | 빈 runs + carrier 보유 문단 | carrier 의 format (연속 분할의 승계 연속성 기제) |
 
-**Run 경계 중간 분할의 우측 문단이 비어있지 않은 경우**는 조건부로 선두에 carrier 를 시드한다 — 분할 후 우측 첫 Run 의 format 이 F 와 다를 때만 시드하고, 같으면 시드하지 않는다(무변화·garbage 0). 이 조건부 시드가 "분리 지점의 표시 서식(F)"과 "첫 입력이 실제로 받는 서식"을 같은 원천(carrier)으로 일치시킨다.
+**Run 경계 중간 분할의 우측 문단이 비어있지 않은 경우**는 조건부로 선두에 carrier 를 시드한다 — 분할 후 우측 첫 Run 의 format 이 유효 서식(override 전달 시 그 값, 아니면 F — §20.3 표와 동일 기준)과 다를 때만 시드하고, 같으면 시드하지 않는다(무변화·garbage 0). 이 조건부 시드가 "분리 지점의 표시 서식(F)"과 "첫 입력이 실제로 받는 서식"을 같은 원천(carrier)으로 일치시킨다.
 
 ### 20.3 시드 지점
 
@@ -2675,9 +2679,19 @@ paragraph 분할 알고리즘 자체(§4.1·§8.4)는 변경되지 않는다 —
 
 collapsed `ApplyTextFormat` 은 도메인 NoOp 을 유지한다 — 빈 문단에서의 토글은 carrier 를 갱신하지 않고 `pendingFormat` 만 갱신한다.
 
+**문단 병합의 정규화**: 두 문단을 하나로 합칠 때(Backspace / DeleteForward 의 문단 병합, 그리고 §20.3 의 "EphemeralPage 삭제의 flow 범위 접합" 이 경유하는 공용 정규화) 결합 Run 열은 다음 3분기로 정규화된다.
+
+| 결합 Run 열 | 정규화 결과 |
+|---|---|
+| 실 텍스트 Run 이 1개 이상 | 빈 Run 을 전량 제거한다 — 병합 후 위치 0 의 서식은 남은 첫 텍스트 Run 의 format 이다 |
+| 전부 carrier | 첫 1개만 보존한다 — head 쪽 carrier 가 생존하므로 빈 문단 2개를 합쳐도 문자 서식이 남는다 |
+| 양쪽 모두 빈 리스트 | 빈 리스트를 유지한다 — carrier 없는 문단끼리의 병합에는 승계 원천이 없다 |
+
+`ParagraphId` 와 `ParagraphFormat` 은 세 분기 모두에서 head 를 보존한다. 이 정규화로 병합 결과 문단의 carrier 는 최대 1개이며, 실 텍스트가 있으면 0개다.
+
 ### 20.5 기본 서식 SSoT 상수
 
-carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단의 첫 입력, 빈 줄 높이 측정의 무 carrier 폴백 등)은 `TextFormat.DOCUMENT_DEFAULT`(12pt, [Overview §5.2](/Docs/Overview) SSoT 지정)로 통일한다. `TextFormat()` 생성자 자체의 기본값은 변경하지 않는다 — kotlinx.serialization 의 생략 필드 복원 의미론이 걸려 있다.
+carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단의 첫 입력, 빈 줄 높이 측정의 무 carrier 폴백 등)은 `TextFormat.DOCUMENT_DEFAULT`(12pt, [Overview §5.2](/Docs/Overview) SSoT 지정)로 통일한다. `TextFormat()` 생성자 기본값(11pt)과 `DOCUMENT_DEFAULT`(12pt)는 서로 다른 값이므로, 낙하 지점의 첫 입력 서식과 빈 줄 높이는 후자를 기준으로 관측된다. `TextFormat()` 생성자 자체의 기본값은 변경하지 않는다 — kotlinx.serialization 의 생략 필드 복원 의미론이 걸려 있다.
 
 ### 20.6 소비 (조회·착지·측정)
 

@@ -1060,6 +1060,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §3.4/§3.6 이 규정하는 `flowRange` 와, 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자(`LayoutEngine.computePageTextSlice`)의 관계 근거 — `flowRange` 는 그 생산자의 입력이지 표시 결과 자체가 아니다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §3.6 말미가 규정하는 `flowRange` 지위 변경(표시 경계의 정본 → cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트)의 결정 근거 — [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) 이 미기재 전제로 두었던 "부모 end 와 자식 start 가 같은 line 격자" 를 성립시키기 위해 이 지위 강등이 필요했다 |
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §3.6 이 규정하는 `flowRange` 의 char-level 정의 자체(매체별 측정 DPI 로 인한 격자 발산)는 본 이슈가 손대지 않고 별도 이슈로 이연했음을 명시하는 근거 |
+| [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.8 `text` 행과 §5.7 I-R1 이 빈 `text` 를 빈 문단의 문자 서식 carrier 용도로 수용하고 그 형상이 `.dnote` 에 그대로 실린다고 규정하는 근거 — 값 허용 범위만 본 명세가 규정하고 carrier 의 시드·정리 절차 불변식은 editor Spec §20 에 위임한 소유 경계도 이 결정에서 나온다 |
 
 ---
 
