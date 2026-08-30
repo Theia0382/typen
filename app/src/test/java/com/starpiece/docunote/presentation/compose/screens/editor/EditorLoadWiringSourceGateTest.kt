@@ -5,26 +5,31 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 화면 로드 경로(D2)의 **결선** 소스 드리프트 게이트 — `ViewModelModule` scoped factory 의
+ * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — `ViewModelModule` scoped factory 의
  * 재-layout 채택 반환과 `EditorScreenHost` 의 install 대상 교체가 실제로 이어져 있는가를 잡는다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
  * `LayoutEngine.layoutDocument` 자체의 계약(PermanentPage id·flow 보존, 자식 chain 재생성)은
- * 단위 오라클(`LayoutEngineImplLayoutTest`)이 봉인하고, `EditorViewModel.adoptRelayout` 의
- * cursor·selection 재정착 계약은 `EditorViewModelTest`(XL-1)가 봉인한다. 그러나 두 조립부
- * (`ViewModelModule` — Koin DI, `EditorScreenHost` — Compose)는 Android/Compose 프레임워크
- * 의존이라 JVM 단위 테스트로 직접 기동할 수 없다 — "함수는 옳은데 배선을 빠뜨린" 결함(재-layout
- * 산출을 폐기하고 디스크 원본을 그대로 `EditorDependencies.document`/install 대상으로 넘기는
- * 퇴화)이 다른 모든 스위트를 GREEN 인 채로 통과한다. 그 공백을 소스 텍스트의 구조적 정규식으로
- * 메운다 (선례 `PdfExporterWiringSourceGateTest` — export 축의 동형 게이트, `EditorFocusWiringSourceGateTest`
- * — 같은 파일을 같은 방식으로 스캔한다).
+ * 단위 오라클(`LayoutEngineImplLayoutTest`)이 봉인하고, `EditorViewModel.adoptRelayout` 이 chain
+ * 형상을 통째로 재구성해도 cursor·selection 을 불변으로 유지함(재정착 부작용 0)은
+ * `EditorViewModelTest`(XL-1)가 봉인한다. `ViewModelModule` scoped factory·`viewModel` 정의의
+ * W1~W3 결선은 `EditorScopeRelayoutAdoptionGuardTest`(XE-1)가 Koin 실그래프를 그대로 태워 값·
+ * 형상으로도 봉인하지만, `EditorScreenHost` 의 install 결선(Compose `DisposableEffect` —
+ * `installTarget`·`installDocument`·no-op 분기의 `adoptRelayout` 호출)은 Android/Compose
+ * 프레임워크 의존이라 JVM 단위 테스트로 직접 기동할 수 없다 — "함수는 옳은데 배선을 빠뜨린"
+ * 결함(재-layout 산출을 폐기하고 디스크 원본을 그대로 `EditorDependencies.document`/install
+ * 대상으로 넘기는 퇴화)이 다른 모든 스위트를 GREEN 인 채로 통과한다. 그 공백을 소스 텍스트의
+ * 구조적 정규식으로 메운다 (선례 `PdfExporterWiringSourceGateTest` — export 축의 동형 게이트,
+ * `EditorFocusWiringSourceGateTest` — 같은 파일을 같은 방식으로 스캔한다). `ViewModelModule` 축의
+ * 두 케이스는 XE-1 이 값으로 이미 봉인하는 결선을 문면으로 한 번 더 pin 하는 셈이지만, 두 오라클이
+ * 서로 독립(문면 vs 값)이라 한쪽의 위양성 축이 다른 쪽을 오염시키지 않는다 — 존치한다.
  *
  * # 오라클 성격
  *
  * "결선이 재-layout 산출 심볼을 실제로 이어받는가" 만 재고 값·동작은 재지 않는다(그건 위
- * 오라클 소관). denylist 가 아니라 구조적 형태 매칭이므로 **약한 증거**다 — 실질 판정은 Stage 12
- * 검증(reviewer diff 확인)과 실기기 N5 가 담당한다.
+ * 오라클 소관). denylist 가 아니라 구조적 형태 매칭이므로 **약한 증거**다 — 실질 판정은 코드
+ * 리뷰(diff 확인)와 실기기 N5 가 담당한다.
  *
  * # legacy wrapper 부재 검사의 자기지시 회피
  *

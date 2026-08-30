@@ -4,7 +4,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.PageId
@@ -45,7 +44,6 @@ class ThumbnailRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         factory = ThumbnailRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = FontResolver(context.assets),
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )

@@ -8,7 +8,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -110,7 +109,6 @@ class RenderPageGoldenTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = fontResolver,
             // 이미지는 placeholder fallback 으로 검증 — EMPTY resolver 주입.
             byteSourceResolver = ImageByteSourceResolver.EMPTY,

@@ -1,15 +1,11 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.createMockTextMeasurement
-import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import io.mockk.mockk
 
 /**
  * PositionCalculator 복잡한 시나리오 테스트
@@ -20,16 +16,12 @@ import io.mockk.mockk
 class PositionCalculatorComplexTest : BaseTest() {
 
     private lateinit var calculator: PositionCalculatorImpl
-    private lateinit var document: Document
     private val screenDensity = 2.0f // 320 DPI (160 × 2.0)
     private val dpi = 320f
 
     @Before
     fun setUp() {
-        // 정합: createSimpleDocument helper 사용
-        document = createSimpleDocument("Hello World")
-        val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
+        calculator = PositionCalculatorImpl(screenDensity)
     }
 
     // ========================================================================
@@ -121,6 +113,4 @@ class PositionCalculatorComplexTest : BaseTest() {
         assertEquals(4266.6667f, screenRect.right, 0.01f)
         assertEquals(5546.6667f, screenRect.bottom, 0.01f)
     }
-
-    // 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
 }

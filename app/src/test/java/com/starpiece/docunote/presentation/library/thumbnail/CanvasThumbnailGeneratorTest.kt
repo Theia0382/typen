@@ -11,7 +11,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -143,7 +142,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // byteSourceResolver 인자 명시 주입.
         //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
         stackFactory = ThumbnailRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = fontResolver,
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
@@ -415,7 +413,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     private fun stackFactoryWithResolver(byteSourceResolver: ImageByteSourceResolver): ThumbnailRenderingStackFactory {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         return ThumbnailRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = FontResolver(context.assets),
             byteSourceResolver = byteSourceResolver,
         )

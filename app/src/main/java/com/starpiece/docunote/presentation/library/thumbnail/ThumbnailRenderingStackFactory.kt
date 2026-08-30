@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
-import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -83,13 +82,12 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * # 사용 예
  *
  * ```kotlin
- * val factory = ThumbnailRenderingStackFactory(logger, fontResolver, byteSourceResolver)
+ * val factory = ThumbnailRenderingStackFactory(fontResolver, byteSourceResolver)
  * val stack = factory.create(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, 표면-정합 변환은 호출자(CanvasThumbnailGenerator) 책임.
  * // 렌더 대상은 항상 stack.document (create 내부에서 이미 재-layout 됐다).
  * ```
  *
- * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  * @property byteSourceResolver [ImageByteSourceResolver] —
  *   [ImageRendererImpl] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 referenceKey → raw byte
@@ -101,7 +99,6 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
  */
 class ThumbnailRenderingStackFactory(
-    private val logger: Logger,
     private val fontResolver: FontResolver,
     private val byteSourceResolver: ImageByteSourceResolver,
 ) {
@@ -125,7 +122,6 @@ class ThumbnailRenderingStackFactory(
      *
      * @param document 썸네일 대상 문서 — 본 메서드가 [layoutEngine]`.layoutDocument` 로
      *   재-layout 한 산출을 [ThumbnailRenderingStack.document] 에 실어 반환한다
-     *   ([PositionCalculatorImpl] 는 그 laid-out 산출을 hold)
      * @return 격리된 렌더링 스택 — 렌더 대상은 [ThumbnailRenderingStack.document] 뿐이다
      */
     fun create(document: Document): ThumbnailRenderingStack {
@@ -143,14 +139,11 @@ class ThumbnailRenderingStackFactory(
             textMeasurement = textMeasurement,
             lineBreaker = lineBreaker
         )
-        // 재-layout 을 PositionCalculator 조립 이전으로 — 이 스택의 모든 문서 의존 컴포넌트는
-        // laid-out 문서 하나만 본다 (표시 경계 자기정합 — hold 문서 = 렌더 대상 동일 인스턴스).
+        // 재-layout 을 렌더 스택 조립 이전으로 — 이 스택의 렌더 대상은 laid-out 문서 하나만이다
+        // (표시 경계 자기정합, ADR-0038).
         val laidOutDocument = layoutEngine.layoutDocument(document)
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
-            document = laidOutDocument,
             screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f
-            textMeasurement = textMeasurement,
-            logger = logger,
         )
 
         // 5 sub-renderer 인스턴스 (interface 정합)

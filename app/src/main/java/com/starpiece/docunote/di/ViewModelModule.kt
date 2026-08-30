@@ -174,16 +174,11 @@ val viewModelModule = module {
  *
  * 좌표 변환을 담당합니다.
  *
- * @param document Document 인스턴스
  * @param screenDensity 화면 밀도
- * @param textMeasurement 텍스트 측정기
  */
- factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
+ factory<PositionCalculator> { (screenDensity: Float) ->
  PositionCalculatorImpl(
- document = document,
- screenDensity = screenDensity,
- textMeasurement = textMeasurement,
- logger = get() // Logger from DomainModule
+ screenDensity = screenDensity
  )
  }
 
@@ -458,7 +453,7 @@ val viewModelModule = module {
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
  // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다 (기존 호출-후-폐기 계산 제거).
  val laidOutDocument = layoutEngine.layoutDocument(document)
- val positionCalculator: PositionCalculator = get { parametersOf(laidOutDocument, screenDensity, textMeasurement) }
+ val positionCalculator: PositionCalculator = get { parametersOf(screenDensity) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()

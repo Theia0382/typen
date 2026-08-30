@@ -2,10 +2,6 @@ package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.createMockTextMeasurement
-import com.starpiece.docunote.createSimpleDocument
-import com.starpiece.docunote.domain.document.model.Document
-import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
 
@@ -17,20 +13,13 @@ import org.junit.Test
  */
 class PositionCalculatorTest : BaseTest() {
 
-    private lateinit var document: Document
     private lateinit var calculator: PositionCalculatorImpl
 
     @Before
     fun setup() {
-        // Given: 기본 문서 및 Calculator 생성 ( — createSimpleDocument helper,  )
-        document = createSimpleDocument("")
-        val textMeasurement = createMockTextMeasurement()
-
+        // Given: Calculator 생성
         calculator = PositionCalculatorImpl(
-            document = document,
-            screenDensity = 2.0f,
-            textMeasurement = textMeasurement,
-            logger = mockk(relaxed = true)
+            screenDensity = 2.0f
         )
     }
 

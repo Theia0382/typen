@@ -17,7 +17,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.createSimpleDocument
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -155,10 +154,7 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         } returns caretPosition
 
         val realPositionCalculator = PositionCalculatorImpl(
-            document = document,
-            screenDensity = 1f,
-            textMeasurement = createMockTextMeasurement(),
-            logger = NoOpLogger
+            screenDensity = 1f
         )
         val countingPositionCalculator = CountingPositionCalculator(realPositionCalculator)
 

@@ -1,0 +1,286 @@
+package com.starpiece.docunote.di
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.core.parameter.parametersOf
+import org.koin.core.scope.Scope
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * Editor 진입점의 **행위** 재-layout 채택 가드 (ADR-0038 규정 1) — `ViewModelModule` 의 scoped
+ * `EditorDependencies` factory 와 `viewModel` factory 를 Koin 실그래프 위에서 그대로 실행해,
+ * scope 엔진 격자로 재-layout 된 문서가 [EditorViewModel] 의 초기 문서로 실제 채택됐는지를
+ * 값·형상으로 관측한다.
+ *
+ * # 감시 대상 결선 (`ViewModelModule.kt`)
+ *
+ * - W1 `val laidOutDocument = layoutEngine.layoutDocument(document)` — scope 엔진 격자
+ *   재-layout 수행.
+ * - W2 `EditorDependencies(document = laidOutDocument, ...)` — 재-layout 산출 채택.
+ * - W3 `initialDocument = deps.document` — VM 초기 문서 = 채택 산출.
+ *
+ * W1·W2 는 [EditorLoadWiringSourceGateTest] 가 소스 텍스트 정규식으로도 pin 하지만, **W3 은
+ * 어떤 게이트도 pin 하지 않는다** — 이 클래스의 고유 커버리지다.
+ *
+ * # 실행 경로 — 프로덕션 결선 그 자체 (replica 금지)
+ *
+ * `EditorScreenHost.kt:172-185` 의 호출 형태를 그대로 재현한다: 실 4모듈(`dataModule` /
+ * `domainModule` / `presentationModule` / `viewModelModule`) 을 기동하고, `koin.getOrCreateScope`
+ * 로 editor scope 를 얻어 scoped `EditorDependencies` 람다를 해상한 뒤, `koin.get` 으로
+ * `viewModel { (deps, itemId) -> ... }` factory 정의를 해상한다. koin-android 의 `viewModel` DSL
+ * 은 순수 factory 로 등록되므로 Compose 호스팅 없이 이 두 결선을 그대로 태울 수 있다.
+ * `installDocument`/`dispatch` 는 호출하지 않는다 — [EditorViewModel] 의 초기 `_document` 는
+ * 생성자 인자 그 자체이므로, 생성 직후 `vm.document.value` 가 곧 "VM 초기 Document" 다.
+ * `EditorScreenHost` 의 install 결선을 손으로 재현하는 것은 프로덕션 조립의 replica 이므로
+ * 금지한다 — 그 구간의 증거는 소스 게이트와 실기기 N5 소관이다.
+ *
+ * # 오라클 (5축, 순서 고정)
+ *
+ * ⑸ 를 가장 먼저 재는데, 이 전제가 깨진 채 ⑵⑶⑷ 를 재면 [EditorViewModel] 이 아닌 다른 객체의
+ * 불변식을 재게 되기 때문이다.
+ *
+ * 1. ⑸ `deps.document === vm.document.value` — W2→W3 결선의 값 관측(동일 인스턴스).
+ * 2. ⑴ `vm.document.value !== document`(입력) — 재-layout 산출은 새 인스턴스.
+ * 3. ⑵ 산출 chain 의 owner `PermanentPage.ephemeralPageIds` 가 비공집합 — 입력 chain 공집합에서
+ *    실제로 자식 chain 이 생성됐다.
+ * 4. ⑶ `vm.document.value.pages.size >= 2` — 자기 격자 재-layout 이 실제 overflow 를 냈다.
+ * 5. ⑷ `deps.layoutEngine.computePageTextSlice` 로 전 페이지를 질의해 line 배정이 서로소이고
+ *    전 문단 union 과 완전히 일치함을 확인 — 전역 분할 불변식([ThumbnailRenderingStackFactoryRelayoutGuardTest]
+ *    의 XP-2 ⑷ 동형, `stack.document`/`stack.layoutEngine` 을 `vm.document.value`/
+ *    `deps.layoutEngine` 로 치환).
+ *
+ * ⑴~⑶ 의 기대값은 구조 불변식·리터럴이다. ⑷ 의 기대값은 리터럴이 아니라 같은 엔진의 두 질의
+ * (`computePageTextSlice`/`getLineLayout`) 간 자기정합 불변식이다 — 그 자체가 `layoutDocument`
+ * 를 재호출해 기대값을 만드는 forward-formula replica 는 아니다.
+ *
+ * # mutation 유효성
+ *
+ * 이 가드는 현행 코드가 이미 GREEN 인 성격이라 pre-fix RED 가 성립하지 않는다. 대신 국소 mutation
+ * 으로 유효성을 실측했다 — W3(`initialDocument = deps.document` → `Document.createEmpty()`)를
+ * 대입하면 ⑸(`deps.document isSameInstanceAs vm.document.value`)가 즉시 RED 다(단언 순서상
+ * 최선두라 ⑴~⑷ 는 도달하지 않는다). 이 축은 어떤 소스 게이트도 pin 하지 않으므로 이 가드의 고유
+ * 가치다. W1(`val laidOutDocument = layoutEngine.layoutDocument(document)` → `document`)를
+ * 대입하면 ⑴(`vm.document.value isNotSameInstanceAs document`)가 즉시 RED 다(Truth 는 첫 실패
+ * 단언에서 throw 하므로 ⑵~⑷ 는 도달하지 못했으나, `laidOutDocument` 가 입력과 동일 인스턴스가
+ * 되면 정의상 ⑵⑶ 도 성립할 수 없다) — 같은 mutation 에서 소스 게이트
+ * (`EditorLoadWiringSourceGateTest.editorDependenciesScopedFactoryReturnsTheRelaidDocument`)도
+ * 동시에 RED 다. 두 mutation 모두 국소 변경 직후 실행해 RED 를 관측하고 즉시 원복했다(원복 후
+ * `git diff -- app/src/main` 공집합 확인) — 재현 절차는 선례 [EditorInsetSingleCountGuardTest] 의
+ * "pre-fix RED 실측" 절과 동형이다.
+ *
+ * # 미커버 구간
+ *
+ * - 이 클래스는 `koin.get` 으로 root factory 를 직접 해상한다. 프로덕션은
+ *   `koinViewModel(parameters = ...)` + `ViewModelStore` 경로다(`EditorScreenHost.kt:183-185`) —
+ *   정의 실행은 동일하나 **해상 경로는 미커버**다.
+ * - `installDocument` 결선(`EditorScreenHost.kt` 의 `DisposableEffect(editorViewModel, document)`
+ *   블록 — `installDocument` 호출 및 no-op 분기의 `adoptRelayout` 호출 포함)은 설계상 **의도적
+ *   미커버**다(위 실행 경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest]
+ *   3건 + 실기기 N5 가 소유한다.
+ *
+ * # 조립 경계
+ *
+ * 실 4모듈을 그대로 싣고, [LibraryRepository] 만 fake 로 대체한다. `FileManager`/
+ * `DocumentSerializer` 는 이 가드가 로드 흐름을 태우지 않아(문서를 인자로 직접 넘김) 불필요하고,
+ * `applicationScope`(`named("applicationScope")`, `SupervisorJob() + Dispatchers.IO`,
+ * `DataModule.kt:246`)는 유일 실소비자인 [LibraryRepository] 구현(`LocalLibraryRepository`,
+ * `DataModule.kt:374` `applicationScope = get(named("applicationScope"))`)을 fake 가 대체하므로
+ * 이 그래프에서 아무도 해상하지 않아 override 를 생략한다 — [EditorInsetSingleCountGuardTest] 의
+ * 4-item edge 세트보다 좁다. `SaveFailureStore` 는 override 없이 실물(`MarkerFileSaveFailureStore`,
+ * `named("saveFailureJson")` Json + filesDir 경유, `DataModule.kt:353-356`)로 해상되며, VM 정의
+ * (`ViewModelModule.kt:547` `saveFailureStore = get<SaveFailureStore>()`)가 이를 소비한다.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
+
+    private lateinit var scope: Scope
+
+    private val fakeItem = LibraryItem(
+        id = ITEM_ID,
+        displayName = "relayout-guard",
+        sourceUri = "/dev/null/relayout-guard.dnote",
+        createdAt = 0L,
+        modifiedAt = 0L,
+    )
+
+    private class FakeLibraryRepository(private val item: LibraryItem) : LibraryRepository {
+        override fun observeAll(): Flow<List<LibraryItem>> = flowOf(listOf(item))
+        override suspend fun get(itemId: String): LibraryItem? = item
+        override suspend fun createDocument(displayName: String?): LibraryItem = item
+        override suspend fun delete(itemId: String): Boolean = true
+        override suspend fun rename(itemId: String, newName: String): Boolean = true
+        override suspend fun saveDocument(itemId: String, document: Document) = Unit
+        override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
+        override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
+        override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
+        override suspend fun ensureThumbnail(itemId: String): String? = null
+    }
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            stopKoin()
+        } catch (e: Exception) {
+            // 아직 시작되지 않은 경우 무시
+        }
+        val edgeModule = module {
+            single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
+        }
+        startKoin {
+            androidContext(ApplicationProvider.getApplicationContext<Context>())
+            modules(dataModule, domainModule, presentationModule, viewModelModule, edgeModule)
+        }
+    }
+
+    @After
+    fun tearDown() {
+        if (::scope.isInitialized) {
+            scope.close()
+        }
+        Dispatchers.resetMain()
+    }
+
+    /** 저장 chain = EphemeralPage 0건인 과소 chain 문서. [ThumbnailRenderingStackFactoryRelayoutGuardTest]
+     * 의 fixture 동형 — 코드는 비공유 자체 사본이다. */
+    private fun underProvisionedDocument(paragraphCount: Int = PARAGRAPH_COUNT): Document {
+        val paragraphs = (0 until paragraphCount).map { i ->
+            Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(
+                    Run(
+                        id = RunId.generate(),
+                        text = "문단 $i 오버플로우 검증용 고정 길이 텍스트 내용입니다",
+                        format = TextFormat()
+                    )
+                )
+            )
+        }
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs)
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    @Test
+    fun editorScopeAdoptsRelaidDocumentAsViewModelInitialDocument() {
+        val document = underProvisionedDocument()
+        val inputParent = document.pages.first() as PermanentPage
+        assertWithMessage("fixture precondition: 입력은 0건 저장 chain 이어야 한다")
+            .that(inputParent.ephemeralPageIds).isEmpty()
+
+        val density = ApplicationProvider.getApplicationContext<Context>()
+            .resources.displayMetrics.density.toDouble()
+        assertWithMessage(
+            "전제 — 밀도가 1.0 이어야 한다(qualifiers=mdpi) — scoped factory 의 dpi 파생과 기대값이" +
+                " 이 전제 위에서만 성립한다"
+        ).that(density).isWithin(0.0001).of(1.0)
+
+        val koin = GlobalContext.get()
+        scope = koin.getOrCreateScope("editor-guard-scope", EDITOR_SCOPE_QUALIFIER)
+        val deps: EditorDependencies = scope.get { parametersOf(document) }
+        val vm: EditorViewModel = koin.get { parametersOf(deps, "guard-item") }
+
+        // ⑸ W2→W3 결선의 값 관측 — 조립 산출 = VM 초기 문서 동일 인스턴스.
+        assertThat(deps.document).isSameInstanceAs(vm.document.value)
+
+        // ⑴ 재-layout 산출은 입력과 다른 인스턴스다.
+        assertThat(vm.document.value).isNotSameInstanceAs(document)
+
+        // ⑵ 입력 chain 공집합 → 산출 chain 비공집합.
+        val outputParent = vm.document.value.pages.first { it.id == inputParent.id } as PermanentPage
+        assertThat(outputParent.ephemeralPageIds).isNotEmpty()
+
+        // ⑶ 자기 격자 재-layout 이 실제 overflow 를 냈다.
+        assertThat(vm.document.value.pages.size).isAtLeast(2)
+
+        // ⑷ 스택 엔진 질의로 전역 분할 불변식 (서로소 + union 완전).
+        val contentArea = deps.layoutEngine.computeContentArea(outputParent.pageSettings)
+        val contentWidthEmu = contentArea.right - contentArea.left
+        val allPageIds = listOf(outputParent.id) + outputParent.ephemeralPageIds
+        val coveredLines = mutableMapOf<Int, MutableSet<Int>>()
+
+        for (pageId in allPageIds) {
+            val slice = deps.layoutEngine.computePageTextSlice(vm.document.value, pageId)
+            assertWithMessage("page=$pageId 의 computePageTextSlice 가 null 을 반환했다")
+                .that(slice).isNotNull()
+            for (entry in slice!!.entries) {
+                if (entry.visibleLines.isEmpty()) continue
+                val covered = coveredLines.getOrPut(entry.paraIndex) { mutableSetOf() }
+                for (lineIndex in entry.visibleLines) {
+                    assertWithMessage(
+                        "paraIndex=${entry.paraIndex} line=$lineIndex 이 두 페이지 이상에 " +
+                            "중복 배정됐다 — 전역 분할이 서로소가 아니다"
+                    ).that(covered.add(lineIndex)).isTrue()
+                }
+            }
+        }
+
+        outputParent.flow.paragraphs.forEachIndexed { paraIndex, paragraph ->
+            val lineLayout = deps.layoutEngine.getLineLayout(
+                document = vm.document.value,
+                paragraphId = paragraph.id,
+                contentWidthEmu = contentWidthEmu
+            )
+            assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 을 반환했다")
+                .that(lineLayout).isNotNull()
+            val expected = (0 until lineLayout!!.lines.size).toSet()
+            assertWithMessage(
+                "paraIndex=$paraIndex 의 line 배정이 전 페이지 union 과 불일치한다 — 결락 또는 " +
+                    "중복이 있다 (expected=$expected, covered=${coveredLines[paraIndex]})"
+            ).that(coveredLines[paraIndex] ?: emptySet<Int>()).isEqualTo(expected)
+        }
+    }
+
+    private companion object {
+        private const val ITEM_ID = "00000000-0000-4000-8000-000000000251"
+
+        /** 46 line/page 개연 추정치의 3배 이상 (160dpi Editor 경로 실측으로 재확인). */
+        private const val PARAGRAPH_COUNT = 150
+    }
+}
