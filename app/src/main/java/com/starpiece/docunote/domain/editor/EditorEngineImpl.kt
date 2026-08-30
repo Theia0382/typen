@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
+import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -732,22 +733,33 @@ class EditorEngineImpl(
      *    - 마지막 segment 가 아니라면 [executeInsertParagraphBreak] 호출 (paragraph break).
      * 3. 각 단계 atomic — Document / cursor 갱신 후 다음 단계 입력으로 전달.
      *
-     * # overrideFormat 전파 정책 (첫 segment 에만 적용)
+     * # overrideFormat 전파 정책 (삽입 시작점 한정 + carrier 승계)
      *
-     * Pending Format 은 "다음 입력에 적용할 서식"의 transient state 이므로, line break 포함
-     * text 에서 첫 segment 에만 [overrideFormat] 을 전달하고 이후 segment 는 null 로 처리합니다.
-     * 예: "Hello\nWorld" + overrideFormat=Bold → "Hello" (Bold) + Break + "World" (기존 format).
+     * Pending Format 은 "다음 입력에 적용할 서식"의 transient state 이므로 [overrideFormat] 은
+     * 삽입 시작점에만 적용된다 — 첫 segment 가 비어있지 않으면 그 segment 의 [executeInsertText]
+     * 가 소비하고, 첫 segment 가 비어있으면(override 가 소비될 삽입이 없음) 첫
+     * [executeInsertParagraphBreak] 호출의 `seedFormat` 으로 대신 전달한다. 이후 segment 의
+     * 서식은 override 가 아니라 [executeInsertParagraphBreak] 의 분할 산식이 결정한다 — 매
+     * break 가 분리 지점의 실효 서식(직전 Run 또는 기존 carrier)을 다음 문단의 carrier 로
+     * 시드하므로, override 없이도 분리 지점 서식이 자연히 다음 segment 로 이어진다.
+     * 예: "Hello\nWorld" + overrideFormat=Bold → "Hello" (Bold) + Break(seed=직전 Run=Bold) +
+     * "World" (Bold 승계). "\nHello" + overrideFormat=Bold → Break(seed=Bold) + "Hello" (Bold
+     * carrier 착지).
      *
      * # 예시
      *
      * - `text == "\n"` → split == ["", ""] → InsertParagraphBreak 단독 (segment 0 empty skip;
-     *   index<size-1 → break; segment 1 empty skip; index==size-1 → no break).
-     * - `text == "Hello\nWorld"` → InsertText("Hello") + InsertParagraphBreak +
-     *   InsertText("World").
-     * - `text == "\nHello"` → InsertParagraphBreak + InsertText("Hello").
-     * - `text == "Hello\n"` → InsertText("Hello") + InsertParagraphBreak.
-     * - `text == "\n\n"` → InsertParagraphBreak + InsertParagraphBreak.
-     * - `text == "A\nB\nC"` → InsertText("A") + Break + InsertText("B") + Break + InsertText("C").
+     *   index<size-1 → break, seedFormat=overrideFormat; segment 1 empty skip; index==size-1 →
+     *   no break).
+     * - `text == "Hello\nWorld"` → InsertText("Hello", override) + InsertParagraphBreak(seed=null,
+     *   분할 산식이 "Hello" 의 format 을 승계) + InsertText("World", override=null).
+     * - `text == "\nHello"` → InsertParagraphBreak(seed=override) + InsertText("Hello",
+     *   override=null — carrier 가 override 서식으로 착지).
+     * - `text == "Hello\n"` → InsertText("Hello") + InsertParagraphBreak(seed=null).
+     * - `text == "\n\n"` → InsertParagraphBreak(seed=overrideFormat) +
+     *   InsertParagraphBreak(seed=null — carrier 승계 연쇄).
+     * - `text == "A\nB\nC"` → InsertText("A") + Break(seed=null) + InsertText("B") +
+     *   Break(seed=null) + InsertText("C").
      *
      * # outcome 정책
      *
@@ -789,7 +801,11 @@ class EditorEngineImpl(
             }
             // 2. 마지막 segment 가 아니면 InsertParagraphBreak 처리.
             if (index < segments.size - 1) {
-                val breakResult = executeInsertParagraphBreak(currentDocument, currentCursor)
+                // 첫 segment 가 비어 overrideFormat 이 삽입으로 소비되지 못한 경우에 한해
+                // 첫 break 의 carrier 시드로 대신 전달한다 (D6 — 혼합 텍스트·개행 단독 커버).
+                val breakSeedFormat = if (index == 0 && segments[0].isEmpty()) overrideFormat else null
+                val breakResult =
+                    executeInsertParagraphBreak(currentDocument, currentCursor, breakSeedFormat)
                 currentDocument = breakResult.document
                 currentCursor = breakResult.cursor
                 currentSelection = breakResult.selection
@@ -855,7 +871,9 @@ class EditorEngineImpl(
         }
 
         // Case 2B: overrideFormat == null → 기존 동작 (charOffset 이 속한 Run 안에 텍스트 삽입).
-        // Run 경계 (cumulativeOffset == charOffset) 일 때는 직전 Run 에 append (단순화 정책).
+        // Run 경계 (cumulativeOffset == charOffset) 일 때는 직전 Run 에 append (단순화 정책) —
+        // 단 그 경계에 zero-length carrier 가 놓여 있으면 carrier 가 텍스트를 우선 수령한다
+        // (§2.2-3 — carrier 의 서식이 삽입 서식으로 자연 착지).
         var cumulativeOffset = 0
         val updatedRuns = mutableListOf<Run>()
         var inserted = false
@@ -867,9 +885,10 @@ class EditorEngineImpl(
             if (!inserted && charOffset in runStart..runEnd) {
                 val isLastRun = runIndex == paragraph.runs.size - 1
                 val isAtEndBoundary = charOffset == runEnd
-                // 경계 케이스: 마지막 Run 이 아니라면 다음 Run 의 시작에서 처리됨 (skip).
+                // 경계 케이스: 마지막 Run 이 아니라면 다음 Run 의 시작에서 처리됨 (skip) —
+                // 단 currentRun 이 zero-length carrier 면 다음 Run 을 기다리지 않고 여기서 받는다.
                 // 마지막 Run 의 끝이라면 본 Run 에 append.
-                if (!isAtEndBoundary || isLastRun) {
+                if (!isAtEndBoundary || isLastRun || currentRun.text.isEmpty()) {
                     val localOffset = charOffset - runStart
                     val updatedText = currentRun.text.substring(0, localOffset) +
                         text +
@@ -895,10 +914,13 @@ class EditorEngineImpl(
             "charOffset $charOffset out of paragraph range [0, $cumulativeOffset]"
         }
 
+        // 삽입 결과에서 text 가 빈 Run 을 전량 제거한다 — 문단당 carrier 는 입력을 받아 실
+        // Run 이 되거나(위 zero-length 우선 삽입) 이 정리로 제거된다. 삽입 text 는 non-empty
+        // 가 보장되므로 (executeInsertText 의 NoOp 가드) 결과가 통째로 비는 경우는 없다.
         return Paragraph(
             id = paragraph.id,
             format = paragraph.format,
-            runs = updatedRuns.toList()
+            runs = updatedRuns.filter { it.text.isNotEmpty() }
         )
     }
 
@@ -982,7 +1004,10 @@ class EditorEngineImpl(
             resultRuns.add(newRun)
         }
 
-        val mergedRuns = mergeAdjacentSameFormatRuns(resultRuns)
+        // 빈 Run 필터를 병합보다 먼저 적용한다 — 서로 같은 format 의 두 Run 사이에 낀 이질
+        // carrier 가 병합을 가로막는 상태를 없앤다 (§2.2-4, mergeAdjacentSameFormatRuns 는
+        // 인접 동일 format 만 병합하므로 carrier 가 남아 있으면 그 병합이 성립하지 않는다).
+        val mergedRuns = mergeAdjacentSameFormatRuns(resultRuns.filter { it.text.isNotEmpty() })
         return Paragraph(
             id = paragraph.id,
             format = paragraph.format,
@@ -1438,6 +1463,12 @@ class EditorEngineImpl(
     /**
      * paragraph 안 [startOffset, endOffset) 범위에 [patch] 적용 — Run 분할 + format 변경 +
      * 인접 동일 format Run 병합.
+     *
+     * zero-length carrier Run(`text.isEmpty()`)은 `runStart in startOffset..endOffset` 로
+     * 범위 판정한다 (양끝 포함) — 일반 Run 의 `[runStart, runEnd)` 반열림 판정과 다르다. 텍스트가
+     * 없는 위치를 반열림 구간이 항상 범위 밖으로 흘려, 비어있지 않은 문단 선두의 carrier(Run
+     * 경계 중간 Enter 가 남긴 것)가 범위 서식 적용에서 매번 제외되고 stale 서식으로 남아
+     * `findRunAtOffset(0)` 조회·차기 offset 0 삽입과 어긋나는 결함을 막는다 (R11).
      */
     private fun applyTextFormatToRange(
         paragraph: Paragraph,
@@ -1457,7 +1488,16 @@ class EditorEngineImpl(
             val runStart = cumulativeOffset
             val runEnd = cumulativeOffset + currentRun.text.length
 
-            if (runEnd <= startOffset || runStart >= endOffset) {
+            if (currentRun.text.isEmpty()) {
+                // zero-length carrier — 분할 대상 텍스트가 없으므로 위치 포함 여부만 판정한다.
+                if (runStart in startOffset..endOffset) {
+                    splitRuns.add(
+                        Run(id = currentRun.id, text = "", format = patch.applyTo(currentRun.format))
+                    )
+                } else {
+                    splitRuns.add(currentRun)
+                }
+            } else if (runEnd <= startOffset || runStart >= endOffset) {
                 // Run 이 적용 범위 밖 — 변경 없음.
                 splitRuns.add(currentRun)
             } else {
@@ -2502,19 +2542,42 @@ class EditorEngineImpl(
      *    않으므로 별도 재해석 없이 (rightPart.id, 0) 로 직접 조립한다 — 표시 페이지가 필요한
      *    소비자는 [LayoutEngine.resolveCaretPosition] 을 소비 시점에 호출한다.
      *
+     * # 빈 문단 문자 서식 carrier 시드
+     *
+     * split 조립 직후, reflow 이전에 좌우 빈 part 에 문자 서식 carrier(zero-length [Run])를
+     * 시드한다. 승계 기준은 분할 전 원본 paragraph 에 대한
+     * `originalParagraph.[com.starpiece.docunote.domain.document.findRunAtOffset]([cursor].charOffset)`
+     * 이다 (경계 정책 — offset 이 정확히 Run 경계면 직전 Run, `charOffset == 0` 이면 첫 Run).
+     *
+     * - **leftPart** (charOffset == 0 으로 비는 경우): `runs.isEmpty()` 이고 원본 승계값이
+     *   non-null 이면 그 값으로 carrier 를 시드한다 — [seedFormat] 은 적용하지 않는다
+     *   (override 는 커서를 따라가는 rightPart 전용 의도이고 leftPart 는 커서가 떠나는 쪽이다).
+     * - **rightPart** (charOffset == paragraphLength 로 비는 경우, 또는 Run 경계 중간 분할로
+     *   비어있지 않게 남는 경우): 유효 서식 = `[seedFormat] ?: 원본 승계값`. `runs.isEmpty()`
+     *   이면 그 값으로 carrier 를 시드한다. `runs`가 비어있지 않더라도 그 선두 Run 의 format 이
+     *   유효 서식과 다르면(Run 경계 중간 Enter) 선두에 carrier 를 조건부로 시드한다 — Run 내부
+     *   분할이거나 이미 같은 서식이면 무변경.
+     * - 원본 paragraph 가 빈 runs (승계 원천 없음, legacy)면 시드를 생략한다.
+     *
+     * @param seedFormat non-null 이면 rightPart 시드에 원본 승계값보다 우선 적용한다
+     *   ([executeInsertTextWithLineBreaks] 가 첫 segment 가 빈 override 소비 실패분을 전달하는
+     *   전용 경로 — 공개 명령 경로는 항상 null).
+     *
      * # invariant 정합
      *
      * - **I-PA2** ([Paragraph.runs] 안 [com.starpiece.docunote.domain.document.model.RunId] 유일):
      *   leftPart / rightPart 모두 [splitParagraphAtCharOffset] 가 boundary 에서 split 시 새
      *   RunId 발급 (Run 가로지름 시), 그 외에는 원본 RunId 보존 — 결과 paragraph 안에서 RunId
-     *   유일성 보장.
+     *   유일성 보장. carrier 시드가 발급하는 RunId 도 [RunId.generate] 로 신규 발급되어 유일성을
+     *   해치지 않는다.
      * - **I-D7** ([ParagraphId] Document 안 유일): rightPart 는 [ParagraphId.generate] 로 신규
      *   발급 (Document 차원에서 유일). leftPart 는 원본 [ParagraphId] 승계 — 호출 직전 Document
      *   에 1 회만 등장하던 paragraph 가 split 후에도 1 회만 등장 (I-TF4 / I-D7 정합).
      */
     private fun executeInsertParagraphBreak(
         document: Document,
-        cursor: Cursor
+        cursor: Cursor,
+        seedFormat: TextFormat? = null
     ): EditorResult {
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
             ?: return degradeCursorUnresolvable(
@@ -2528,7 +2591,34 @@ class EditorEngineImpl(
         val paragraphIndex = ownerLookup.second
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
 
-        val (leftPart, rightPart) = splitParagraphAtCharOffset(originalParagraph, cursor.charOffset)
+        val (splitLeftPart, splitRightPart) =
+            splitParagraphAtCharOffset(originalParagraph, cursor.charOffset)
+        val inheritedFormat = originalParagraph.findRunAtOffset(cursor.charOffset)?.format
+        val leftPart = if (splitLeftPart.runs.isEmpty() && inheritedFormat != null) {
+            Paragraph(
+                id = splitLeftPart.id,
+                format = splitLeftPart.format,
+                runs = listOf(Run(id = RunId.generate(), text = "", format = inheritedFormat))
+            )
+        } else {
+            splitLeftPart
+        }
+        val rightFormat = seedFormat ?: inheritedFormat
+        val rightPart = when {
+            rightFormat == null -> splitRightPart
+            splitRightPart.runs.isEmpty() -> Paragraph(
+                id = splitRightPart.id,
+                format = splitRightPart.format,
+                runs = listOf(Run(id = RunId.generate(), text = "", format = rightFormat))
+            )
+            splitRightPart.runs.first().format != rightFormat -> Paragraph(
+                id = splitRightPart.id,
+                format = splitRightPart.format,
+                runs = listOf(Run(id = RunId.generate(), text = "", format = rightFormat)) +
+                    splitRightPart.runs
+            )
+            else -> splitRightPart
+        }
 
         val updatedParagraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
             set(paragraphIndex, leftPart)

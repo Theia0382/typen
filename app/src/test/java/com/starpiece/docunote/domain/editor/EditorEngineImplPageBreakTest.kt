@@ -312,7 +312,17 @@ class EditorEngineImplPageBreakTest {
 
         val leftPart = paragraphs[0]
         assertEquals(originalParagraphId, leftPart.id)
-        assertTrue("leftPart.runs must be empty (charOffset == 0)", leftPart.runs.isEmpty())
+        assertEquals(
+            "leftPart.runs must hold a single zero-length carrier (charOffset == 0)",
+            1,
+            leftPart.runs.size
+        )
+        assertEquals("", leftPart.runs.single().text)
+        assertEquals(
+            "leftPart carrier format must equal the original first Run literal",
+            TextFormat(),
+            leftPart.runs.single().format
+        )
 
         val rightPart = paragraphs[1]
         assertEquals("Hello", rightPart.runs.joinToString("") { it.text })
@@ -341,15 +351,25 @@ class EditorEngineImplPageBreakTest {
         assertEquals("Hello", leftPart.runs.joinToString("") { it.text })
 
         val rightPart = paragraphs[1]
-        assertTrue(
-            "rightPart.runs must be empty (charOffset == paragraphLength)",
-            rightPart.runs.isEmpty()
+        assertEquals(
+            "rightPart.runs must hold a single zero-length carrier (charOffset == paragraphLength)",
+            1,
+            rightPart.runs.size
+        )
+        assertEquals("", rightPart.runs.single().text)
+        assertEquals(
+            "rightPart carrier format must equal the original last Run literal",
+            TextFormat(),
+            rightPart.runs.single().format
         )
     }
 
     @Test
-    fun `insertParagraphBreak at run boundary should preserve run ids without new RunId`() {
-        // Run 1 = "Hello", Run 2 = "World" — boundary 는 charOffset 5 (Run 1 끝 == Run 2 시작).
+    fun `insertParagraphBreak at run boundary should preserve run ids and seed a leading carrier when formats differ`() {
+        // Run 1 = "Hello"(plain), Run 2 = "World"(bold) — boundary 는 charOffset 5
+        // (Run 1 끝 == Run 2 시작). 좌우 format 이 다른 Run 경계 중간 Enter (AC1 viii) — split
+        // 자체는 Run.id 를 보존하지만, rightPart 선두 format(bold) 이 분리 지점의 승계 서식
+        // (직전 Run "Hello" 의 plain) 과 달라 조건부 carrier 가 앞에 시드된다.
         val builder = EditorEngineFixtures.multiRunParagraphForSplit(
             runs = listOf(
                 "Hello" to TextFormat(),
@@ -375,13 +395,18 @@ class EditorEngineImplPageBreakTest {
 
         val leftPart = paragraphs[0]
         val rightPart = paragraphs[1]
-        // Run 경계 split — Run.id 보존, 새 RunId 발급 0.
+        // leftPart — split 이 Run.id 보존, 새 RunId 발급 0.
         assertEquals(1, leftPart.runs.size)
         assertEquals(originalRun0Id, leftPart.runs.single().id)
         assertEquals("Hello", leftPart.runs.single().text)
-        assertEquals(1, rightPart.runs.size)
-        assertEquals(originalRun1Id, rightPart.runs.single().id)
-        assertEquals("World", rightPart.runs.single().text)
+        // rightPart — 선두에 조건부 carrier(직전 Run "Hello" 의 plain 서식) + 원본 "World" Run
+        // (id 보존, bold 무변경).
+        assertEquals(2, rightPart.runs.size)
+        assertEquals("", rightPart.runs[0].text)
+        assertEquals(TextFormat(), rightPart.runs[0].format)
+        assertEquals(originalRun1Id, rightPart.runs[1].id)
+        assertEquals("World", rightPart.runs[1].text)
+        assertEquals(TextFormat(bold = true), rightPart.runs[1].format)
     }
 
     @Test
