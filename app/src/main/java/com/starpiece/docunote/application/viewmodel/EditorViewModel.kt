@@ -636,8 +636,7 @@ class EditorViewModel(
  * # 처리 흐름 (4-phase pending format 통합)
  *
  * **Phase 1**: [shouldClearPendingFormat] 으로 본 [command] 가 [pendingFormat] 해제 대상인지
- * 사전 판정. [EditorCommand.InsertText] / [EditorCommand.ApplyTextFormat] /
- * [EditorCommand.RollbackToSnapshot] 은 각각 소비 / 갱신 / 보존 path 이므로 해제 대상 아님.
+ * 사전 판정. 해제 예외 목록은 [shouldClearPendingFormat] 참조.
  *
  * **Phase 2**: [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면
  * [consumePendingFormat] 으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat]
@@ -902,12 +901,12 @@ class EditorViewModel(
  *
  * # 알고리즘
  *
- * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 default [TextFormat] 반환).
+ * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 [TextFormat.DOCUMENT_DEFAULT] 반환).
  * 2. [_pendingFormat] 을 null 해제 (1회 소비 보장).
  * 3. cursor 위치의 Run.format 을 base format 으로 결정:
  *    - [com.starpiece.docunote.domain.document.findParagraph] 로 paragraph 검색.
  *    - [com.starpiece.docunote.domain.document.findRunAtOffset] 로 charOffset 위치의 Run 검색.
- *    - paragraph 또는 Run 이 없으면 default [TextFormat].
+ *    - paragraph 또는 Run 이 없으면 [TextFormat.DOCUMENT_DEFAULT].
  * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
  *
  * # DRY
@@ -916,7 +915,7 @@ class EditorViewModel(
  * [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application Layer 에서
  * 로직 중복을 제거합니다.
  *
- * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 default [TextFormat].
+ * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 [TextFormat.DOCUMENT_DEFAULT].
  */
  private fun consumePendingFormat(): TextFormat {
  val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT

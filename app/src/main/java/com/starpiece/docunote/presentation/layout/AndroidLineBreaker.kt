@@ -94,7 +94,8 @@ class AndroidLineBreaker(
 
         val runs = paragraph.runs
 
-        // 빈 Paragraph 처리: paragraph.format 의 default font 기반 높이의 빈 줄 1개 반환
+        // 빈 Paragraph 처리: 첫 Run(carrier) 서식 기반 높이의 빈 줄 1개 반환
+        // (carrier 부재 시 TextFormat.DOCUMENT_DEFAULT)
         if (runs.isEmpty() || runs.all { it.text.isEmpty() }) {
             return createEmptyParagraphLayout(paragraph, lineSpacing)
         }

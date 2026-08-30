@@ -771,7 +771,8 @@ class EditorEngineImpl(
      * @param document 현재 [Document].
      * @param cursor 현재 [Cursor].
      * @param text 삽입 text — 호출자는 `'\n' in text` 가 true 임을 보장 (분기 가드 정합).
-     * @param overrideFormat Pending Format 소비용 명시 format. 첫 segment 에만 적용.
+     * @param overrideFormat Pending Format 소비용 명시 format. 삽입 시작점(첫 segment 또는
+     *        첫 break 의 carrier 시드)에만 적용.
      * @return 최종 [EditorResult] — 모든 sub-step 누적 결과.
      */
     private fun executeInsertTextWithLineBreaks(
@@ -802,7 +803,8 @@ class EditorEngineImpl(
             // 2. 마지막 segment 가 아니면 InsertParagraphBreak 처리.
             if (index < segments.size - 1) {
                 // 첫 segment 가 비어 overrideFormat 이 삽입으로 소비되지 못한 경우에 한해
-                // 첫 break 의 carrier 시드로 대신 전달한다 (D6 — 혼합 텍스트·개행 단독 커버).
+                // 첫 break 의 carrier 시드로 대신 전달한다 (ADR-0041 / editor Spec §20.3 —
+                // override 전달 시 그 값 우선).
                 val breakSeedFormat = if (index == 0 && segments[0].isEmpty()) overrideFormat else null
                 val breakResult =
                     executeInsertParagraphBreak(currentDocument, currentCursor, breakSeedFormat)
@@ -827,11 +829,14 @@ class EditorEngineImpl(
      * # 알고리즘 (overrideFormat == null 일 때 — 기존 동작)
      *
      * 1. paragraph 가 빈 runs (`isEmpty()`) → 새 Run 1 개로 생성된 paragraph 반환
-     *    (default [TextFormat] 사용 — 첫 입력 시 기본 서식).
+     *    ([TextFormat.DOCUMENT_DEFAULT] 방어 폴백 — carrier 불변식 성립 후에는 무 carrier
+     *    legacy 문단에서만 이 경로에 도달한다).
      * 2. charOffset 이 속한 Run 검색 — Run 의 누적 char offset 으로 식별.
      * 3. 식별된 Run 안 local offset 위치에 [text] 삽입 — Run.format 보존.
      * 4. charOffset 이 정확히 Run 경계라면 직전 Run 에 append (cursor.format 정책 단순화 —
-     *    경계 직전 Run 의 format 으로 자연 흡수).
+     *    경계 직전 Run 의 format 으로 자연 흡수), 단 그 경계에 zero-length carrier 가 놓여
+     *    있으면 carrier 가 다음 Run 을 기다리지 않고 텍스트를 우선 수령한다.
+     * 5. 삽입 결과에서 text 가 빈 Run(carrier) 을 전량 제거한다.
      *
      * # 알고리즘 (overrideFormat != null 일 때 — Pending Format 소비)
      *
@@ -873,7 +878,7 @@ class EditorEngineImpl(
         // Case 2B: overrideFormat == null → 기존 동작 (charOffset 이 속한 Run 안에 텍스트 삽입).
         // Run 경계 (cumulativeOffset == charOffset) 일 때는 직전 Run 에 append (단순화 정책) —
         // 단 그 경계에 zero-length carrier 가 놓여 있으면 carrier 가 텍스트를 우선 수령한다
-        // (§2.2-3 — carrier 의 서식이 삽입 서식으로 자연 착지).
+        // (editor Spec §20.6 — carrier 의 서식이 삽입 서식으로 자연 착지).
         var cumulativeOffset = 0
         val updatedRuns = mutableListOf<Run>()
         var inserted = false
@@ -930,8 +935,10 @@ class EditorEngineImpl(
      * # 알고리즘
      *
      * charOffset 위치에서 기존 runs 를 split 하고, 분할 지점에 새 Run(text, format=overrideFormat)
-     * 을 삽입합니다. 삽입 후 [mergeAdjacentSameFormatRuns] 호출로 overrideFormat 이 인접 Run.format
-     * 과 동일한 경우 불필요한 Run 분할을 정리합니다.
+     * 을 삽입합니다. 삽입 후 빈 Run(carrier) 을 먼저 제거하고 그 다음 [mergeAdjacentSameFormatRuns]
+     * 를 호출합니다 — 이 순서가 중요합니다: 서로 같은 format 의 두 Run 사이에 이질 carrier 가
+     * 남아 있으면 병합이 성립하지 않으므로, carrier 제거를 병합보다 먼저 적용해 overrideFormat
+     * 이 인접 Run.format 과 동일한 경우의 불필요한 Run 분할이 정리되도록 합니다.
      *
      * # 경계 케이스
      *
@@ -1005,8 +1012,8 @@ class EditorEngineImpl(
         }
 
         // 빈 Run 필터를 병합보다 먼저 적용한다 — 서로 같은 format 의 두 Run 사이에 낀 이질
-        // carrier 가 병합을 가로막는 상태를 없앤다 (§2.2-4, mergeAdjacentSameFormatRuns 는
-        // 인접 동일 format 만 병합하므로 carrier 가 남아 있으면 그 병합이 성립하지 않는다).
+        // carrier 가 병합을 가로막는 상태를 없앤다 (editor Spec §20.4, mergeAdjacentSameFormatRuns
+        // 는 인접 동일 format 만 병합하므로 carrier 가 남아 있으면 그 병합이 성립하지 않는다).
         val mergedRuns = mergeAdjacentSameFormatRuns(resultRuns.filter { it.text.isNotEmpty() })
         return Paragraph(
             id = paragraph.id,
@@ -1361,7 +1368,7 @@ class EditorEngineImpl(
      * - concat 결과가 전부 빈 Run(carrier) 뿐이면 [head] 의 carrier 를 우선 보존해 1개만
      *   남긴다 — 병합 생존자가 head 이므로 head 의 문단 서식 운반체가 이긴다.
      * - concat 결과가 빈 리스트이면(양쪽 모두 무 carrier legacy 문단) 그대로 빈 리스트를
-     *   유지한다 — carrier 불변식 도입 이전의 관측을 보존한다.
+     *   유지한다 — carrier 를 갖지 않는 legacy 문단끼리의 병합 관측을 그대로 유지한다.
      */
     private fun mergeParagraphContent(head: Paragraph, tail: Paragraph): Paragraph {
         val combined = head.runs + tail.runs
@@ -1502,7 +1509,11 @@ class EditorEngineImpl(
      * 범위 판정한다 (양끝 포함) — 일반 Run 의 `[runStart, runEnd)` 반열림 판정과 다르다. 텍스트가
      * 없는 위치를 반열림 구간이 항상 범위 밖으로 흘려, 비어있지 않은 문단 선두의 carrier(Run
      * 경계 중간 Enter 가 남긴 것)가 범위 서식 적용에서 매번 제외되고 stale 서식으로 남아
-     * `findRunAtOffset(0)` 조회·차기 offset 0 삽입과 어긋나는 결함을 막는다 (R11).
+     * `findRunAtOffset(0)` 조회·차기 offset 0 삽입과 어긋나는 결함을 막는다 (editor Spec §20.4).
+     *
+     * `startOffset == endOffset` 는 원칙적으로 NoOp 이지만, 문단 전체가 carrier 뿐이어서
+     * (0, 0) 범위로 호출되는 경우(다중 문단 선택의 빈 중간 문단)에는 예외적으로 위 zero-length
+     * 분기까지 진행해 patch 를 적용한다.
      */
     private fun applyTextFormatToRange(
         paragraph: Paragraph,
@@ -1513,7 +1524,7 @@ class EditorEngineImpl(
         require(startOffset <= endOffset) {
             "startOffset ($startOffset) must be <= endOffset ($endOffset)"
         }
-        if (startOffset == endOffset) return paragraph
+        if (startOffset == endOffset && paragraph.runs.none { it.text.isEmpty() }) return paragraph
 
         var cumulativeOffset = 0
         val splitRuns = mutableListOf<Run>()

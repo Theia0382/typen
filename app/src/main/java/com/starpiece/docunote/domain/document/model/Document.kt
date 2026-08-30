@@ -30,7 +30,7 @@ import kotlinx.serialization.Serializable
  *   - I-PP2 (PermanentPage 의 [PermanentPage.flow] 가 다른 PermanentPage 와 instance identity 충돌 없음)
  *   - I-PP3 / I-PP4 / I-EP2 / I-EP4 / I-TF1 등
  * - Document 는 invariant 가 강한 entity 로 `class`
- *   정의 (spec v0.2 §3.1 일치). `data class` 의 `copy()` 가 향후 init 검증 추가 시 우회
+ *   정의 (Domain Model Spec §3.1 일치). `data class` 의 `copy()` 가 향후 init 검증 추가 시 우회
  *   위험을 만들지 않도록 회피.
  * - Document 는 sealed 분기를 사용하지 않습니다. [pages] 의
  *   sealed 분기는 [Page] 의 `permanent` / `ephemeral` 자식이며, 본 클래스는 평탄 List 로 보유.
@@ -86,8 +86,7 @@ import kotlinx.serialization.Serializable
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. `SimpleTextFormat` 은 동일 Domain Layer
- * (`domain/editor/model`) 클래스. 직렬화는 [kotlinx.serialization] 으로 수행되며,
+ * `android.*` / `androidx.*` 의존 0. 직렬화는 [kotlinx.serialization] 으로 수행되며,
  * `pages` 가 sealed [Page] 의 polymorphic 직렬화 (`@SerialName("permanent" / "ephemeral")`)
  * 로 자연 처리됩니다. 단방향 트리 구조이므로 양방향 참조 reflection 복원기가 필요하지 않습니다.
  *
@@ -102,7 +101,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see DocumentMetadata
  * @see DocumentId
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.1 / §5.1</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.1 / §5.1</a>
  */
 @Serializable
 class Document(

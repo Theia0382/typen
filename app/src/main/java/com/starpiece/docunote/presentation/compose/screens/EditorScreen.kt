@@ -1617,9 +1617,10 @@ fun EditorScreen(
  * overlay 하여 [SimpleTextFormat] 산출. 이는 collapsed-selection 서식 토글 시 toolbar 가
  * 즉시 반영되도록 보장 (Document mutation 전 transient state).
  *
- * 빈 paragraph (Run 미존재) 에서도 pendingFormat 이 non-null 이면 default `TextFormat` 에
- * patch 를 overlay 하여 toolbar 반영 — 사용자가 빈 paragraph 에서 Bold toggle 후 입력
- * 시작하기 전에도 toolbar Bold 활성 상태를 볼 수 있음.
+ * 빈 paragraph (Run 미존재) 에서도 pendingFormat 이 non-null 이면
+ * [com.starpiece.docunote.domain.document.model.TextFormat.DOCUMENT_DEFAULT] 에 patch 를
+ * overlay 하여 toolbar 반영 — 사용자가 빈 paragraph 에서 Bold toggle 후 입력 시작하기 전에도
+ * toolbar Bold 활성 상태를 볼 수 있음.
  *
  * # 빈 paragraph 처리
  * Paragraph.runs 가 비어 있으면 default [FormattingViewState] 반환 (사용자가 첫 입력 전 상태).
@@ -1636,7 +1637,7 @@ private fun deriveFormattingViewState(
 ): FormattingViewState {
     val paragraph = document.findParagraph(cursor.paragraphId)
         ?: return if (pendingFormat != null) {
-            // Paragraph 미발견이지만 pendingFormat 존재 — default TextFormat 에 overlay
+            // Paragraph 미발견이지만 pendingFormat 존재 — TextFormat.DOCUMENT_DEFAULT 에 overlay
             FormattingViewState(
                 currentFormat = SimpleTextFormat.fromTextFormat(
                     pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat.DOCUMENT_DEFAULT)
