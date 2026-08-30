@@ -1890,8 +1890,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * T26: importFromStream 성공 — 새 UUID + parsedItem.displayName 보존 + fileSize 측정
  *
- * : importFromUri → importFromStream 시그니처 변경.
- * 호출자가 InputStream 직접 보유 (file.inputStream() use 블록).
+ * 호출자가 InputStream 직접 보유 (file.inputStream() use 블록)하여 전달한다.
  */
  @Test
  fun T26_importFromStream_success() = runTest(testDispatcher) {

@@ -64,7 +64,7 @@ import java.io.File
  * 텍스트 mutation 자동화는 production 의 `findEditorDocumentManager` / `findNavController`
  * helper 부재로 본 Stage 에서 직접 수행하기 어렵다 (Planning §3.2.4 위험). 대신 본 클래스는
  * `LibraryRepository.rename()` 로 modifiedAt mutation 을 흉내내고, recreate 전후 Repository
- * 상태가 일관된지 검증한다 (정량적 onDispose flush 검증은 Manual S-LIB-AUTOSAVE-2 로 분담).
+ * 상태가 일관된지 검증한다 (정량적 onDispose flush 검증은 실 디바이스 수동 확인이 필요하다).
  *
  * # 빌드 차단 사항
  *
@@ -189,7 +189,8 @@ class LibraryLifecycleTest {
      * 본 케이스는 LibraryRepository 자체의 상태 영속성 (rename → 인덱스 atomic write) 을
      * 통한 동등 회귀 가드로 대체한다.
      *
-     * 정량적 AutoSaveEffect(AutoSaveController) onDispose 검증은 Manual S-LIB-AUTOSAVE-2 (실 디바이스 + Editor 입력) 로 분담.
+     * 정량적 AutoSaveEffect(AutoSaveController) onDispose 검증(빠른 뒤로가기 + ANR 없음)은
+     * 실 디바이스 + Editor 입력으로 별도 확인이 필요하다.
      *
      * 검증 포인트:
      * - (a) 초기 modifiedAt 캡처

@@ -83,7 +83,7 @@ private const val TAG = "LibraryScreen"
  * # SAF launcher 2종
  *
  * - **Import**: [ActivityResultContracts.OpenDocument] — 사용자 선택 URI 로 부터 byte stream
- *   복사 (transient 권한). MIME 필터 = [DNOTE_IMPORT_MIME_TYPES] allowlist 3종
+ *   복사 (transient 권한). 적용 MIME allowlist = [DNOTE_IMPORT_MIME_TYPES] (3종)
  *   (vendor MIME + `application/octet-stream` + `application/zip`) — SAF 제공자가 vendor MIME
  *   을 보고하지 않는 경우의 picker 비활성을 완화하는 안내일 뿐, 최종 판정은
  *   [LibraryRepository.importFromStream] 사후 검증이 담당한다.

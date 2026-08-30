@@ -36,7 +36,7 @@ import java.io.File
  * 라이프사이클 변동 (recreate) 후에도 보존되는지를 검증한다.
  *
  * - **시나리오 #4 (ACTION_VIEW)**: 외부 .dnote → MainActivity ACTION_VIEW → AppNavHost
- *   LaunchedEffect → `LibraryRepository.importFromUri` → `navController.navigate(editor/{id})`
+ *   LaunchedEffect → `LibraryRepository.importFromStream` → `navController.navigate(editor/{id})`
  * - **시나리오 #1 (Library 라운드트립)**: import 후 Library Repository 에 새 itemId 존재 +
  *   sourceUri 디스크 실재
  * - **시나리오 #5 (라이프사이클)**: ACTION_VIEW 진입 → `scenario.recreate()` → Library 항목
@@ -106,15 +106,16 @@ import java.io.File
  * # AppNavHost 흐름 인용 (production 코드)
  *
  * ```
- * // AppNavHost.kt L101~135
  * LaunchedEffect(viewIntent) {
  *     val intent = viewIntent ?: return@LaunchedEffect
  *     val uri = intent.data ?: ...
  *     try {
- *         val item = libraryRepository.importFromUri(uri)  // (a) Library +1
+ *         val item = resolver.openInputStream(uri).use { stream ->
+ *             libraryRepository.importFromStream(stream, safDisplayName)  // (a) Library +1
+ *         }
  *         navController.navigate(AppRoutes.editor(item.id))  // (b) editor 진입
  *     } catch (t: Throwable) {
- *         // (c) Toast + library 잔존
+ *         // (c) Toast(importFailureMessage(t)) + library 잔존
  *     } finally {
  *         onViewIntentConsumed()  // (d) MainActivity.pendingViewIntent.value = null
  *     }
@@ -151,7 +152,7 @@ import java.io.File
  *   rename 이 본 testcase 의 sourceUri 와 race 가능 → 일시적 length=0 관찰.
  * - 단독 실행에서는 race 가 일어나지 않아 PASS — 회귀 환경 전용 노이즈.
  *
- * 회피: `LibraryItem.fileSize` 는 importFromUri 가 atomic write **직후** Repository 가 캡처한
+ * 회피: `LibraryItem.fileSize` 는 importFromStream 이 atomic write **직후** Repository 가 캡처한
  * 값 (L547 ~ 556) — 이는 race 가 끝난 시점의 단일 측정값으로 Repository 의 SSoT 일관성을 보장한다.
  * Repository 영속성 검증 본질은 "byte 가 정상 전달되어 fileSize > 0 으로 측정됐는가" 이지
  * "현재 시점의 디스크 파일이 길이 > 0 인가" 가 아니므로, fileSize 채택이 더 정확한 회귀 가드다.
@@ -195,7 +196,7 @@ class ActionViewEditorIntegrationTest {
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-EDITOR-1-A: ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromUri 성공 →
+     * AV-EDITOR-1-A: ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromStream 성공 →
      * 신규 LibraryItem (id / sourceUri / displayName) 의 Repository 영속성 검증 (D3 #4+#1).
      *
      * # 검증 흐름
@@ -251,7 +252,7 @@ class ActionViewEditorIntegrationTest {
             // (5) import 완료 대기
             val achieved = waitForItemCount(expectedAfterImport, timeoutMs = 5_000L)
             assertTrue(
-                "AV-EDITOR-1-A: importFromUri 후 count = $expectedAfterImport " +
+                "AV-EDITOR-1-A: importFromStream 후 count = $expectedAfterImport " +
                     "(current=${currentItemCount()}, baseline=$baselineCount)",
                 achieved,
             )
@@ -262,7 +263,7 @@ class ActionViewEditorIntegrationTest {
                 ?: error("AV-EDITOR-1-A: import 후 source 와 다른 새 itemId 가 발급되지 않음")
             helper.trackInstalledItemId(newItem.id)
 
-            // 새 itemId 가 source 와 다름 (importFromUri 가 새 UUID 발급 — Library Module 보안 정책)
+            // 새 itemId 가 source 와 다름 (importFromStream 이 새 UUID 발급 — Library Module 보안 정책)
             assertNotEquals(
                 "AV-EDITOR-1-A: import 결과 itemId 는 source itemId 와 달라야 함 " +
                     "(새 UUID 발급)",

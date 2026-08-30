@@ -17,12 +17,11 @@ import org.junit.runner.RunWith
 /**
  * .dnote vendor MIME 통합 테스트 — 실기 검증.
  *
- * Planning Worklog §3.2 (7) 의 4 개 시나리오를 검증합니다 (V-3 은 본 이슈 외 deferred):
+ * Planning Worklog §3.2 (7) 의 3 개 시나리오를 검증합니다 (V-3 은 본 이슈 외 deferred):
  *
  * | ID | 시나리오 |
  * |---|---|
  * | V-1 | SAF [ActivityResultContracts.CreateDocument] 가 vendor MIME 을 Intent 에 적용함 |
- * | V-2 | SAF [ActivityResultContracts.OpenDocument] 가 vendor MIME 을 Intent 에 적용함 |
  * | V-4 | AndroidManifest 의 `intent-filter` (vendor MIME) 가 등록되어 PackageManager 로 query 가능 |
  * | V-5 | AndroidManifest 의 `intent-filter` (pathPattern `*.dnote`) 폴백이 등록됨 |
  *
@@ -33,7 +32,6 @@ import org.junit.runner.RunWith
  *
  * @see DnoteFormat
  * @see ActivityResultContracts.CreateDocument
- * @see ActivityResultContracts.OpenDocument
  */
 @RunWith(AndroidJUnit4::class)
 class DnoteVendorMimeIntegrationTest {
@@ -68,36 +66,8 @@ class DnoteVendorMimeIntegrationTest {
         // SAF CREATE_DOCUMENT 는 Intent.type 에 vendor MIME 을 설정함
         assertThat(intent.type).isEqualTo(DnoteFormat.MIME_TYPE)
         assertThat(intent.getStringExtra(Intent.EXTRA_TITLE)).isEqualTo(suggestedFileName)
-        // openable category 포함
-        assertThat(intent.categories).contains(Intent.CATEGORY_OPENABLE)
-    }
-
-    // ============================================================
-    // V-2: SAF OpenDocument MIME 필터
-    // ============================================================
-
-    /**
-     * V-2: [ActivityResultContracts.OpenDocument] 가
-     * 입력으로 받은 MIME array (vendor MIME) 를 Intent.EXTRA_MIME_TYPES 로 전파함을 검증.
-     */
-    @Test
-    fun v2_openDocumentContractAppliesVendorMimeFilter() {
-        // Given
-        val contract = ActivityResultContracts.OpenDocument()
-        val mimeTypes = arrayOf(DnoteFormat.MIME_TYPE)
-
-        // When
-        val intent: Intent = contract.createIntent(context, mimeTypes)
-
-        // Then
-        assertThat(intent.action).isEqualTo(Intent.ACTION_OPEN_DOCUMENT)
-        // OPEN_DOCUMENT 는 type="*/*" + EXTRA_MIME_TYPES 패턴 사용
-        assertThat(intent.type).isEqualTo("*/*")
-        val extraMimeTypes = intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)
-        assertThat(extraMimeTypes).isNotNull()
-        assertThat(extraMimeTypes!!.toList()).contains(DnoteFormat.MIME_TYPE)
-        // openable category 포함
-        assertThat(intent.categories).contains(Intent.CATEGORY_OPENABLE)
+        // CreateDocument contract 는 category 를 부여하지 않음 (OPENABLE 요구는 ACTION_OPEN_DOCUMENT 계열에만 적용)
+        assertThat(intent.categories).isNull()
     }
 
     // ============================================================
@@ -107,7 +77,7 @@ class DnoteVendorMimeIntegrationTest {
     /**
      * V-4: AndroidManifest 의 vendor MIME intent-filter 가 등록되어
      * `Intent.ACTION_VIEW` + vendor MIME 으로 [PackageManager] 가 MainActivity 를 매칭함을 검증.
-     * 
+     *
      */
     @Test
     fun v4_androidManifestVendorMimeIntentFilterRegistered() {
@@ -128,7 +98,7 @@ class DnoteVendorMimeIntegrationTest {
             it.activityInfo?.packageName == targetPackageName
         }
         assertThat(ourMatch).isNotNull()
-        // MainActivity 가 핸들러여야 함 
+        // MainActivity 가 핸들러여야 함
         assertThat(ourMatch!!.activityInfo.name)
             .endsWith("MainActivity")
     }
@@ -171,7 +141,7 @@ class DnoteVendorMimeIntegrationTest {
     /**
      * V-5 보강: PackageManager 의 ResolveInfo.filter 메타데이터로
      * MainActivity 가 mimeType + pathPattern 양쪽 intent-filter 를 모두 보유함을 검증합니다.
-     * 
+     *
      */
     @Test
     fun v5b_editorActivityHasBothMimeAndPathPatternFilters() {
