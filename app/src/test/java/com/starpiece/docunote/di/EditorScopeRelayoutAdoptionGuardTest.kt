@@ -45,7 +45,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Editor 진입점의 **행위** 재-layout 채택 가드([ADR-0038] 규정 1) — `ViewModelModule` 의 scoped
+ * Editor 진입점의 **행위** 재-layout 채택 가드 (ADR-0038 규정 1) — `ViewModelModule` 의 scoped
  * `EditorDependencies` factory 와 `viewModel` factory 를 Koin 실그래프 위에서 그대로 실행해,
  * scope 엔진 격자로 재-layout 된 문서가 [EditorViewModel] 의 초기 문서로 실제 채택됐는지를
  * 값·형상으로 관측한다.

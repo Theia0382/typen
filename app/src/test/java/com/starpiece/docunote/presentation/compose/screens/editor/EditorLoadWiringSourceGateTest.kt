@@ -5,7 +5,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 화면 로드 경로의 **결선** 소스 드리프트 게이트([ADR-0038] 규정 1) — `ViewModelModule` scoped factory 의
+ * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — `ViewModelModule` scoped factory 의
  * 재-layout 채택 반환과 `EditorScreenHost` 의 install 대상 교체가 실제로 이어져 있는가를 잡는다.
  *
  * # 왜 소스 텍스트 게이트인가
