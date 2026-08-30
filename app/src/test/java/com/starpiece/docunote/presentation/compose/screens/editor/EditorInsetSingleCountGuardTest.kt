@@ -23,6 +23,7 @@ import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -122,7 +123,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document) = Unit
+        override suspend fun saveDocument(itemId: String, document: Document) = SaveDocumentOutcome.SAVED
         override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
         override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
         override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true

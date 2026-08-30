@@ -3,6 +3,7 @@ package com.starpiece.docunote.application.autosave
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import io.mockk.coEvery
@@ -109,7 +110,7 @@ class AutoSaveControllerTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
 
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns Unit
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
         documentVersion.value = 2L
         advanceUntilIdle()
 
@@ -125,6 +126,7 @@ class AutoSaveControllerTest {
         coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
             attempt += 1
             if (attempt == 1) throw RuntimeException("disk full")
+            SaveDocumentOutcome.SAVED
         }
         val loopJob = controller.start(this)
         documentVersion.value = 1L
@@ -265,7 +267,7 @@ class AutoSaveControllerTest {
         // savedVersion 무변 검증 — 간접(행동) 확인: 이후 정상 저장이 실제로 재시도되어야 한다.
         // savedVersion 이 취소된 시도에도 잘못 갱신됐다면 이 후속 flushNow 는 no-op 이 되어
         // saveDocument 총 호출 수가 1(취소된 시도)에 머문다.
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns Unit
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
         controller.flushNow()
         coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }
     }
@@ -416,7 +418,7 @@ class AutoSaveControllerTest {
         val documentAtV2 = Document.createEmpty()
         assertTrue("두 스냅샷은 서로 다른 인스턴스여야 한다", documentAtV1 !== documentAtV2)
 
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers { delay(500) }
+        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers { delay(500); SaveDocumentOutcome.SAVED }
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
@@ -454,6 +456,7 @@ class AutoSaveControllerTest {
             maxConcurrent = maxOf(maxConcurrent, concurrent)
             delay(200)
             concurrent -= 1
+            SaveDocumentOutcome.SAVED
         }
 
         documentVersion.value = 1L
@@ -471,7 +474,7 @@ class AutoSaveControllerTest {
 
     @Test
     fun t8_flushDuringLoopSave_waitsForLock_thenNoOps_noDuplicateWrite() = runTest {
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers { delay(1_500) }
+        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers { delay(1_500); SaveDocumentOutcome.SAVED }
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L

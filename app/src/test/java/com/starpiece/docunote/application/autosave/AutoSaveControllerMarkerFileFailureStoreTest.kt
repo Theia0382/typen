@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -177,7 +178,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         controller.flushNow()
         assertThat(markerFile().exists()).isTrue()
 
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns Unit
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
         documentVersion.value = 2L
         controller.flushNow()
 
@@ -208,7 +209,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         assertThat(controller.savingState.value).isEqualTo(SavingState.Error("disk full"))
 
         // (iii) 후속 mutation 이 정상 진행된다 (컨트롤러가 죽지 않았다).
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns Unit
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
         documentVersion.value = 2L
         controller.flushNow()
 

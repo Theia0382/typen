@@ -40,6 +40,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
@@ -1035,6 +1036,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * S5-1 (AC1 / AC4-a): `saveDocument` 가 `documentRepository.saveDocument(document, sourceUri)`
  * 에 정확한 인자로 위임함을 고정. 본문 write 호출이 빠지면 RED.
+ *
+ * T-AC1-7 (AC1(c)): 정상 항목 저장은 [SaveDocumentOutcome.SAVED] 를 반환한다 — 반환값
+ * 단언이 없으면 프로덕션 저장소가 항상 SAVED 를 반환해도 스위트가 GREEN 이라 A-6 반환형
+ * 승격의 실 경로를 검증하지 못한다.
  */
  @Test
  fun S5_1_saveDocument_delegatesBodyWrite() = runTest(testDispatcher) {
@@ -1042,8 +1047,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  repository.awaitThumbnailIdle()
 
  val newDoc = documentWithText("s5-1-doc", "S5-1 본문")
- repository.saveDocument(item.id, newDoc)
+ val outcome = repository.saveDocument(item.id, newDoc)
 
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
  // 본문 write 위임 — createDocument(빈 문서) 1회 + saveDocument 1회 = sourceUri 로 2회
  coVerify(exactly = 2) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
  // saveDocument 호출 시 전달 Document 인스턴스가 정확히 위임됨
@@ -1111,6 +1117,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * S5-3 (AC4-a no-op): 존재하지 않는 itemId 로 `saveDocument` 시 본문 write 미수행 (no-op).
+ *
+ * T-AC1-7 (AC1(c)): 대상 부재는 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한다 — 반환값
+ * 단언이 없으면 프로덕션 저장소가 항상 SAVED 를 반환해도 스위트가 GREEN 이라 A-6 반환형
+ * 승격의 실 경로를 검증하지 못한다.
  */
  @Test
  fun S5_3_saveDocument_unknownItemIsNoOp() = runTest(testDispatcher) {
@@ -1119,8 +1129,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  repository.awaitThumbnailIdle()
  val genCountBefore = generatedThumbnailFiles.size
 
- repository.saveDocument("non-existent-uuid", documentWithText("s5-3-doc", "무시"))
+ val outcome = repository.saveDocument("non-existent-uuid", documentWithText("s5-3-doc", "무시"))
 
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.TARGET_ABSENT)
  // 미지의 itemId → 어떤 sourceUri 로도 추가 본문 write 없음 (createDocument 1회만)
  coVerify(exactly = 1) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
  // 썸네일 생성도 추가 트리거 안 됨

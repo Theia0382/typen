@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CancellationException
@@ -229,9 +230,9 @@ class AutoSaveController(
      * 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문이다. dirty 가 아니면
      * ([documentVersion] <= [savedVersion]) no-op 로 즉시 반환한다.
      *
-     * 저장 성공의 확정 지점은 [LibraryRepository.saveDocument] 의 정상 복귀 하나뿐이다 —
-     * 그 뒤의 마커 정리([clearFailureRecord])는 성공 확정 **밖**의 독립 블록이라 실패해도
-     * 성공 판정을 뒤집지 않는다 (KDoc "# 예외 정책").
+     * 저장 성공의 확정 지점은 [LibraryRepository.saveDocument] 의 정상 복귀 **+ `SAVED`
+     * 반환** 하나뿐이다 — 그 뒤의 마커 정리([clearFailureRecord])는 성공 확정 **밖**의
+     * 독립 블록이라 실패해도 성공 판정을 뒤집지 않는다 (KDoc "# 예외 정책").
      */
     private suspend fun saveOnce() {
         saveMutex.withLock {
@@ -356,7 +357,7 @@ private object UnreachableLibraryRepository : LibraryRepository {
     override suspend fun createDocument(displayName: String?): LibraryItem = unreachable()
     override suspend fun delete(itemId: String): Boolean = unreachable()
     override suspend fun rename(itemId: String, newName: String): Boolean = unreachable()
-    override suspend fun saveDocument(itemId: String, document: Document): Unit = unreachable()
+    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome = unreachable()
     override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = unreachable()
     override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = unreachable()
     override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = unreachable()

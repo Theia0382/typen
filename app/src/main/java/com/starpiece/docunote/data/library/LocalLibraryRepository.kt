@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CancellationException
@@ -440,15 +441,16 @@ class LocalLibraryRepository(
  * (`runBlocking`) 는 본문 write 까지 동기 보장하며, 썸네일/인덱스 갱신은 dispose 후
  * best-effort 이고 인덱스 stale 는 다음 [observeAll] emit / 재시작 자가 복구가 흡수한다.
  */
- override suspend fun saveDocument(itemId: String, document: Document) {
+ override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
  // (1) init 완료 보장 (mutex 외부 진입 - ensureLoaded 패턴)
  ensureLoaded()
 
- // (2) 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 delete 된 항목은 no-op (race 방지).
+ // (2) 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 delete 된 항목은 본문 write 를
+ // 생략하고 TARGET_ABSENT 를 반환한다 (race 방지 — 호출자가 이 반환값으로 구분한다).
  val item = mutex.withLock { _items.value.firstOrNull { it.id == itemId } }
  if (item == null) {
  Log.d(TAG, "saveDocument: itemId=$itemId already removed, skip")
- return
+ return SaveDocumentOutcome.TARGET_ABSENT
  }
 
  // (3) 본문 write - atomic / SHA-256 / 검증은 LocalDocumentRepository.saveDocument 내부에
@@ -460,6 +462,7 @@ class LocalLibraryRepository(
  // modifiedAt 은 보존 (S2).
  // 본문 write(await) 완료 후에만 호출 - 본문 영속화 선행 불변식.
  launchThumbnailGeneration(itemId, document)
+ return SaveDocumentOutcome.SAVED
  }
 
  /**
