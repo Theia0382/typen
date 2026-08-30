@@ -165,4 +165,121 @@ class CarrierHeightPaginationGuardTest {
         )
         assertThat(secondResult.outcome).isInstanceOf(ExecutionOutcome.NoOp::class.java)
     }
+
+    /**
+     * G20/G26 과 같은 실 [AndroidLineBreaker] 기반 3 페이지 cascading 문서 — 문단 하나가 정확히
+     * 페이지 하나를 차지하도록 세 문단 전부 100pt(1,524,000 EMU ≤ contentHeight 1,600,000)로 맞춘다.
+     * 폭 측정은 `createMockTextMeasurement()` 에서 글자당 100,000 EMU 고정(서식 무관)이라 6 글자
+     * 이하 텍스트는 항상 1 줄이다.
+     *
+     * @param middleFormat 두 번째 문단("World")의 문자 서식 — 삭제 시작점의 실효 서식이 되어
+     *   접합 carrier 시드의 출처가 된다.
+     * @param trailingCarrierFormat 세 번째(마지막) 문단의 zero-length carrier 서식 — 시드 출처가
+     *   **아님**을 판별하기 위해 [middleFormat] 과 다른 값을 준다.
+     */
+    private fun threePageDocumentEndingWithCarrier(
+        middleFormat: TextFormat,
+        trailingCarrierFormat: TextFormat
+    ): Pair<Document, PageId> {
+        val headParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "Head", format = TextFormat(fontSize = 200)))
+        )
+        val middleParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "World", format = middleFormat))
+        )
+        val trailingCarrier = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "", format = trailingCarrierFormat))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = smallPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(headParagraph, middleParagraph, trailingCarrier)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        return document to page.id
+    }
+
+    /**
+     * G26b — `deleteFlowCharRange` 의 **접합 결과가 완전히 비는** 경로(joined-carrier-seed)를 실
+     * pagination 으로 자연 재현한다.
+     *
+     * # 이 형상이 그 경로의 도달 가능형인 이유
+     *
+     * `headRemainder` 가 비려면 삭제 시작점이 문단 경계(`startCharInPara == 0`)여야 하고,
+     * `tailRemainder` 까지 비려면 끝 경계 문단이 zero-length carrier 단독이어야 한다 —
+     * `splitParagraphAtCharOffset` 이 offset 0 에서 zero-length Run 을 head 쪽으로 보내기
+     * 때문이다. 한편 flowRange 의 끝 경계는 `recalibrateChildFlowRange` 가 항상
+     * `(endParaIndex + 1, 0)` 정규형으로 정렬하므로 `(index, 문단 길이)` 형태는 나오지 않는다.
+     * 따라서 도달형은 "**중간** 밴드가 다음 문단(=trailing carrier)의 경계 직전에서 끝나는" 이
+     * 3 페이지 형상 하나로 좁혀진다. `atFlowEnd` 경로(마지막 자식)는 선행 break 소비로
+     * `headRemainder` 가 선행 문단 전체가 되어 이 분기에 닿지 않는다.
+     *
+     * # 오라클
+     *
+     * 시드된 carrier 의 서식이 **삭제 시작점 문단(World)** 의 서식과 전 필드 일치하고, 밴드가
+     * 흡수한 trailing carrier 자신의 서식([TextFormat] italic) 도 [TextFormat.DOCUMENT_DEFAULT]
+     * 도 아님을 단정한다. 시드 자체가 없던 pre-fix 형상에서는 접합 문단의 `runs` 가 비어 있어
+     * 크기 단정에서 먼저 실패한다.
+     */
+    @Test
+    fun `G26b - 접합 결과가 비는 EphemeralPage 삭제는 삭제 시작점 서식으로 carrier 를 시드한다`() {
+        // Given: 3 문단 = [Head(100pt), World(100pt bold), carrier(100pt italic)] → 문단당 1 페이지.
+        val middleFormat = TextFormat(fontSize = 200, bold = true)
+        val trailingCarrierFormat = TextFormat(fontSize = 200, italic = true)
+        val (rawDocument, parentId) =
+            threePageDocumentEndingWithCarrier(middleFormat, trailingCarrierFormat)
+        val layoutEngine = newLayoutEngine()
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack())
+        val materialized = layoutEngine.layoutDocument(rawDocument)
+
+        // non-vacuity 선행 단언 — 실 pagination 이 실제로 3 페이지 + 중간 자식 밴드 (1,0)-(2,0) 을
+        // 산출했는가. 이 형상이 아니면 아래 삭제는 목표 분기를 타지 않는다.
+        assertThat(materialized.pages).hasSize(3)
+        val parent = materialized.pages.first { it.id == parentId } as PermanentPage
+        assertThat(parent.ephemeralPageIds).hasSize(2)
+        val middleChild = materialized.pages
+            .first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        assertThat(middleChild.flowRange.startParaIndex).isEqualTo(1)
+        assertThat(middleChild.flowRange.startCharInPara).isEqualTo(0)
+        assertThat(middleChild.flowRange.endParaIndex).isEqualTo(2)
+        assertThat(middleChild.flowRange.endCharInPara).isEqualTo(0)
+
+        val middleParagraph = parent.flow.paragraphs[1]
+        val cursor = Cursor(paragraphId = middleParagraph.id, charOffset = 0)
+
+        // When: 중간 자식(World 밴드) 삭제 — 삭제 범위 [(1,0), (2,0)) 이 World 와 그 뒤 문단
+        // break 를 소비해 head 잔여(빈)와 tail 잔여(빈, trailing carrier 는 head 쪽으로 감)가
+        // 접합되어 완전히 빈 문단이 된다.
+        val result = editorEngine.execute(
+            document = materialized,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage
+        )
+
+        // Then: (1) 접합 문단은 head id 를 승계한 zero-length carrier 단독이고,
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val survivor = result.document.pages.first { it.id == parentId } as PermanentPage
+        assertThat(survivor.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("Head", "")
+            .inOrder()
+        val joined = survivor.flow.paragraphs[1]
+        assertThat(joined.id).isEqualTo(middleParagraph.id)
+        assertThat(joined.runs).hasSize(1)
+        assertThat(joined.runs.single().text).isEmpty()
+        // (2) 시드 서식의 출처는 삭제 시작점(World) — 흡수된 trailing carrier 도, 문서 기본값도 아니다.
+        assertThat(joined.runs.single().format).isEqualTo(middleFormat)
+        assertThat(joined.runs.single().format).isNotEqualTo(trailingCarrierFormat)
+        assertThat(joined.runs.single().format).isNotEqualTo(TextFormat.DOCUMENT_DEFAULT)
+        // (3) 수렴 — 남은 2 문단(각 1,524,000 EMU) 이 페이지 하나씩을 차지해 3 → 2 로 줄고 멈춘다.
+        assertThat(result.document.pages).hasSize(2)
+    }
 }
