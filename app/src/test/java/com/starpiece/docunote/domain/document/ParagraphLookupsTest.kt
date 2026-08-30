@@ -248,6 +248,35 @@ class ParagraphLookupsTest {
     // format 보존 검증
     // =================================================================================
 
+    // =================================================================================
+    // G25 — zero-length Run (carrier) 형상에서 findRunAtOffset(0) 이 carrier 를 반환 (AC1(v) 보조)
+    // =================================================================================
+
+    @Test
+    fun `G25 - zero-length Run 단독 문단 — findRunAtOffset(0) 이 carrier 를 반환`() {
+        val carrierFormat = TextFormat(bold = true, fontSize = 96)
+        val paragraph = createParagraphWithFormat("" to carrierFormat)
+
+        val result = paragraph.findRunAtOffset(0)
+
+        assertNotNull(result)
+        assertEquals("", result!!.text)
+        assertEquals(carrierFormat, result.format)
+    }
+
+    @Test
+    fun `G25 - 선두 zero-length Run 형상 — findRunAtOffset(0) 이 carrier 를 반환하고 뒤 Run 은 무시한다`() {
+        val carrierFormat = TextFormat(bold = true, fontSize = 96)
+        val trailingFormat = TextFormat(italic = true, fontSize = 60)
+        val paragraph = createParagraphWithFormat("" to carrierFormat, "CD" to trailingFormat)
+
+        val result = paragraph.findRunAtOffset(0)
+
+        assertNotNull(result)
+        assertEquals("", result!!.text)
+        assertEquals(carrierFormat, result.format)
+    }
+
     @Test
     fun `findRunAtOffset 은 Run 의 format 을 보존하여 반환`() {
         val boldFormat = TextFormat(bold = true)
