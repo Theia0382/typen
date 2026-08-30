@@ -82,7 +82,10 @@ private const val TAG = "LibraryScreen"
  * # SAF launcher 2종
  *
  * - **Import**: [ActivityResultContracts.OpenDocument] — 사용자 선택 URI 로 부터 byte stream
- *   복사 (transient 권한). MIME 필터 = vendor MIME ([DnoteFormat.MIME_TYPE]).
+ *   복사 (transient 권한). MIME 필터 = [DNOTE_IMPORT_MIME_TYPES] allowlist 3종
+ *   (vendor MIME + `application/octet-stream` + `application/zip`) — SAF 제공자가 vendor MIME
+ *   을 보고하지 않는 경우의 picker 비활성을 완화하는 안내일 뿐, 최종 판정은
+ *   [LibraryRepository.importFromStream] 사후 검증이 담당한다.
  * - **Export**: [ActivityResultContracts.CreateDocument] — vendor MIME 으로 새 파일 생성.
  *   suggestedName 은 `sanitizeForFileName(item.displayName).dnote`.
  *
@@ -158,7 +161,7 @@ fun LibraryScreen(
     // PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
     var pendingPdfExportItemId by remember { mutableStateOf<String?>(null) }
 
-    // Import launcher (SAF OpenDocument, vendor MIME 필터)
+    // Import launcher (SAF OpenDocument, DNOTE_IMPORT_MIME_TYPES allowlist 필터)
     // ContentResolver.openInputStream + use 블록 책임은 호출자.
     // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
     val importLauncher = rememberLauncherForActivityResult(
@@ -287,8 +290,8 @@ fun LibraryScreen(
             }
         },
         onImport = {
-            // OpenDocument 의 input = MIME types 배열. vendor MIME only.
-            importLauncher.launch(arrayOf(DnoteFormat.MIME_TYPE))
+            // OpenDocument 의 input = MIME types 배열. allowlist 는 DNOTE_IMPORT_MIME_TYPES SSoT.
+            importLauncher.launch(DNOTE_IMPORT_MIME_TYPES.toTypedArray())
         },
         onRename = { item -> renameTarget = item },
         onExport = { item ->
