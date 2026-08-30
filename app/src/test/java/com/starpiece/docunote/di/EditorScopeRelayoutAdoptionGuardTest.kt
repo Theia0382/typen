@@ -45,7 +45,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Editor 진입점(D2)의 **행위** 재-layout 채택 가드 — `ViewModelModule` 의 scoped
+ * Editor 진입점의 **행위** 재-layout 채택 가드([ADR-0038] 규정 1) — `ViewModelModule` 의 scoped
  * `EditorDependencies` factory 와 `viewModel` factory 를 Koin 실그래프 위에서 그대로 실행해,
  * scope 엔진 격자로 재-layout 된 문서가 [EditorViewModel] 의 초기 문서로 실제 채택됐는지를
  * 값·형상으로 관측한다.
@@ -118,9 +118,13 @@ import java.io.OutputStream
  *
  * 실 4모듈을 그대로 싣고, [LibraryRepository] 만 fake 로 대체한다. `FileManager`/
  * `DocumentSerializer` 는 이 가드가 로드 흐름을 태우지 않아(문서를 인자로 직접 넘김) 불필요하고,
- * `applicationScope`(`named("saveFailureJson")` 미경유, `Dispatchers.IO`)는 이 그래프에서
- * 아무도 해상하지 않는 실 소비자([LibraryRepository] 구현)를 fake 가 대체하므로 override 를
- * 생략한다 — [EditorInsetSingleCountGuardTest] 의 4-item edge 세트보다 좁다.
+ * `applicationScope`(`named("applicationScope")`, `SupervisorJob() + Dispatchers.IO`,
+ * `DataModule.kt:246`)는 유일 실소비자인 [LibraryRepository] 구현(`LocalLibraryRepository`,
+ * `DataModule.kt:374` `applicationScope = get(named("applicationScope"))`)을 fake 가 대체하므로
+ * 이 그래프에서 아무도 해상하지 않아 override 를 생략한다 — [EditorInsetSingleCountGuardTest] 의
+ * 4-item edge 세트보다 좁다. `SaveFailureStore` 는 override 없이 실물(`MarkerFileSaveFailureStore`,
+ * `named("saveFailureJson")` Json + filesDir 경유, `DataModule.kt:353-356`)로 해상되며, VM 정의
+ * (`ViewModelModule.kt:547` `saveFailureStore = get<SaveFailureStore>()`)가 이를 소비한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
