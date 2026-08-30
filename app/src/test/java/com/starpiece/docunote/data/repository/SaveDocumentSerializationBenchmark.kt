@@ -57,6 +57,16 @@ import java.io.File
  * 두 Step 모두 tail(max) 기준 어서션으로 회귀를 가드한다 — median 기준은 tail spike(예산 위반)를
  * 통과시킬 수 있으므로 budget/ANR 가드는 max 기준이 타당하다. JUnit `assertTrue` 는 `-ea` 플래그와
  * 무관하게 무조건 평가되므로, 예산 위반 시 fail-loud 가 실제로 동작한다.
+ *
+ * # 한계 — fsync(D7=B) 비용은 이 벤치가 재지 못한다
+ *
+ * `LocalFileManager.writeAtomic` 이 rename 전 `os.fd.sync()` 로 tmp 파일 내용을 디스크에
+ * 내구성 확정하는데(D7=B), 여기서 사용하는 Robolectric 환경의 `filesDir`/`cacheDir` 는
+ * (에뮬레이터·실기기와 달리) 임시 파일시스템 위에 있어 물리 디스크로의 flush 비용을 재현하지
+ * 않는다 — 즉 이 벤치의 GREEN 은 fsync 를 포함한 저장 예산(<1.5초 / ANR 5초) 충족의 근거가
+ * **아니다**(false-green — Planning §3 R1/R9). 회귀 감지 하한(직렬화 로직 자체의 성능 퇴화)으로는
+ * 계속 유효하므로 존치하며, fsync 를 포함한 실측 예산 판정은 실기기 검증(Planning §4.2 M7)이
+ * 1차 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])

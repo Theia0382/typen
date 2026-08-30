@@ -56,11 +56,14 @@ import java.util.UUID
  * # Atomic Write 알고리즘 — path 목적지 원자화
  *
  * 1. `context.cacheDir/dnote-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
- * 2. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
+ * 2. `os.fd.sync()` 로 tmp 파일 **내용**을 디스크에 내구성 확정(fsync) — rename 이전에
+ * 수행하여 AOSP `AtomicFile.finishWrite`(flush → sync → close → rename)와 동형 순서를
+ * 유지한다
+ * 3. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
  * (동일 파일시스템 내 rename — tmp 는 `cacheDir`, target 은 `filesDir` 로 디렉터리는
  * 다르지만 같은 앱 데이터 파티션이다. `ATOMIC_MOVE` 미지원 파일시스템에서는
  * `REPLACE_EXISTING` 단독 move 로 폴백)
- * 3. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
+ * 4. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
  * 실패(writer 예외 / 디스크 부족 / move 실패) 시에는 tmp 를 best-effort 로 삭제
  * (삭제 실패는 로그만 남기고 전파하지 않음 — 소비자 0건 + purge 루틴 부재로 사문화된
  * "복구용 보존" 계약을 폐기하고, 실패마다 누적되는 tmp 파일을 정리한다)
@@ -68,6 +71,22 @@ import java.util.UUID
  * rename 은 목적지에 대해 원자적입니다 — 읽기 측(reader)은 어느 시점에도 빈 파일이나
  * 부분적으로 쓰인 파일을 보지 않습니다(구 값 전체 또는 신 값 전체만 관측). 단, 이 단언은
  * `ATOMIC_MOVE` 가 성립하는 정상 경로 기준이며 폴백 경로는 보장 대상이 아닙니다.
+ *
+ * # 내구성 계약 (fsync — 파일 내용 한정)
+ *
+ * `os.fd.sync()` 가 확정하는 대상은 tmp 파일의 **내용**뿐입니다 — 목적지 디렉터리
+ * 엔트리(rename 결과)의 sync 는 수행하지 않습니다. `AtomicFile` 도 디렉터리 sync 는
+ * 하지 않는 동일 정책이라, 이 계약이 보장하는 것은 "rename 이 성공했다면 그 내용은
+ * 이미 디스크에 내려가 있다"이지 "디렉터리 엔트리 자체의 durability"가 아닙니다
+ * (과잉 주장 금지).
+ *
+ * `fd.sync()` 가 던지는 `SyncFailedException`(`java.io.IOException` 하위)은 write 단계의
+ * 다른 예외와 동일하게 **원형 그대로 전파**합니다 — 아래 예외 매핑 사다리는 move 단계만
+ * 도메인 `IOException` 으로 wrap 하고 write 단계(tmp 작성 + sync)는 wrap 하지 않으므로,
+ * sync 전용 wrap 을 추가하지 않는 것이 최소 변경·일관 거동입니다. 지연 할당
+ * 파일시스템에서는 디스크 풀이 `usableSpace` 사전 체크보다 먼저 `fd.sync()` 에서 드러날
+ * 수 있으나, `InsufficientStorageException` 사전 체크는 원래부터 망라 계약이 아닌
+ * 방어적 체크이며 그 계약·위치는 이 변경으로 바뀌지 않습니다.
  *
  * # 추가
  * - Storage Access Framework 추가 통합
@@ -126,6 +145,10 @@ class LocalFileManager(
  FileOutputStream(tmp).use { os ->
  writer(os)
  os.flush()
+ // rename 전 내용 내구성 확정 — AtomicFile.finishWrite 순서 동형 (D7=B).
+ // SyncFailedException 은 write 단계 예외와 동일하게 원형 전파한다(클래스 KDoc
+ // "내구성 계약" 참조) — 여기서 별도로 잡지 않는다.
+ os.fd.sync()
  }
 
  // 2) 디스크 풀 사전 체크 (path는 usableSpace 사용 가능)

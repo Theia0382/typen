@@ -3,6 +3,7 @@ package com.starpiece.docunote.data.file
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.exception.FileNotFoundException as DomainFileNotFoundException
 import kotlinx.coroutines.test.runTest
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 2. readStream(path) — 정상 + 예외 흐름 (4)
  * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
  * 4. baseDir D4 정책 (1)
+ * 5. T-D7-1 — fsync 내구성 소스 게이트 (1, D7=B — 효과 자체는 JVM 검증 불가라 실기기가 1차 근거)
  *
  * # 변경 (D2 = C Hybrid)
  *
@@ -404,6 +406,58 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
+ // T-D7-1: fsync 내구성 소스 게이트 (D7=B)
+ // -----------------------------------------------------------------
+
+ /**
+ * T-D7-1: `writeAtomic` 의 tmp write `use` 블록 안에서 `os.fd.sync()` 가
+ * `writer(os)` 뒤·move(`moveAtomically`) 앞에 존재하는지를 소스 텍스트로 검사한다.
+ *
+ * # 왜 소스 텍스트 게이트인가 (JVM 자동 검증 불가 — R9 방침)
+ *
+ * fsync 의 실제 효과(디스크 내구성 확정)와 `SyncFailedException` 전파 거동은 JVM
+ * 단위 테스트로 관측할 수 없다 — Robolectric 임시 파일시스템은 물리 디스크 flush
+ * 를 재현하지 않고, 실패 주입을 하려면 `FileOutputStream(tmp)` 생성 자체에 seam 이
+ * 필요한데 그 seam 은 atomic write SSoT 클래스의 표면을 테스트 목적으로만 넓히는
+ * 대가를 치른다(도입하지 않는다 — Planning §3 R9). 이 게이트가 재는 것은 "그 호출이
+ * 올바른 위치에 존재하는가" 라는 **약한 증거**뿐이다. 1차 근거는 실기기
+ * M7(저장 예산)·M10(저장 파티션 쓰기 차단 상태의 실패 문면·크래시 부재)이다.
+ */
+ @Test
+ fun writeAtomic_fdSyncIsCalledAfterWriterInsideUseBlockBeforeMove() {
+ val source = File(LOCAL_FILE_MANAGER_SOURCE_PATH).readText()
+
+ assertWithMessage(
+ "LocalFileManager 소스에서 os.fd.sync() 호출을 찾지 못했다 — D7=B 내구성 확정이" +
+ " 구현되지 않았다"
+ ).that(source).contains("os.fd.sync()")
+
+ // KDoc 이 "os.fd.sync()" / "writer(os)" 를 문면 설명으로도 인용하므로, 실제 코드
+ // 호출(use 블록 시작 이후)만 잡도록 각 탐색을 이전 탐색 결과 뒤에서 이어간다.
+ val useBlockStart = source.indexOf("FileOutputStream(tmp).use { os ->")
+ val writerCall = source.indexOf("writer(os)", startIndex = useBlockStart)
+ val fdSync = source.indexOf("os.fd.sync()", startIndex = writerCall)
+ val useBlockEnd = source.indexOf("}", startIndex = fdSync)
+ val moveCall = source.indexOf("moveAtomically(tmp, targetFile)", startIndex = useBlockEnd)
+
+ assertWithMessage("FileOutputStream(tmp).use { 블록을 찾지 못했다")
+ .that(useBlockStart).isGreaterThan(-1)
+ assertWithMessage("writer(os) 호출을 찾지 못했다")
+ .that(writerCall).isGreaterThan(-1)
+ assertWithMessage("moveAtomically(tmp, targetFile) 호출을 찾지 못했다")
+ .that(moveCall).isGreaterThan(-1)
+
+ assertWithMessage("os.fd.sync() 가 use 블록 시작보다 앞에 있다 — 블록 밖에서는 FD 가 열려있지 않다")
+ .that(fdSync).isGreaterThan(useBlockStart)
+ assertWithMessage("os.fd.sync() 가 writer(os) 호출보다 앞에 있다 — writer 가 바이트를 전량 내려보내기 전에 sync 되면 무의미하다")
+ .that(fdSync).isGreaterThan(writerCall)
+ assertWithMessage("os.fd.sync() 가 use 블록이 닫히기 전(자동 close 전)에 없다")
+ .that(useBlockEnd).isGreaterThan(-1)
+ assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 D7=B 순서 계약 위반")
+ .that(moveCall).isGreaterThan(fdSync)
+ }
+
+ // -----------------------------------------------------------------
  // 헬퍼
  // -----------------------------------------------------------------
 
@@ -421,5 +475,10 @@ class LocalFileManagerTest : BaseTest() {
  current?.message?.let { message = it }
  }
  return message
+ }
+
+ private companion object {
+ private const val LOCAL_FILE_MANAGER_SOURCE_PATH =
+ "src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt"
  }
 }
