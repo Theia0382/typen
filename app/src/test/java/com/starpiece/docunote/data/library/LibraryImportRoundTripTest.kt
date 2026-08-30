@@ -416,8 +416,9 @@ class LibraryImportRoundTripTest : BaseTest() {
  // ════════════════════════════════════════════════════════════════
 
  /**
- * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 [IllegalArgumentException] 또는
- * I/O 계열 예외가 전파되며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
+ * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 magic 게이트가
+ * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException] 또는 I/O 계열
+ * 예외를 던지며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
  * + LocalLibraryRepositoryTest.T28 패턴 인용)
  */
  @Test
@@ -449,7 +450,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  thrown = e
  }
 
- // assert: 예외가 발생함 (IllegalArgumentException 또는 I/O 계열)
+ // assert: 예외가 발생함 (InvalidDnoteFormatException 또는 I/O 계열)
  assertThat(thrown).isNotNull()
 
  // assert: 라이브러리 상태 무변경 — baseline 만 존재

@@ -8,9 +8,11 @@ import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.data.serializer.dnote.FormatDetector
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
@@ -928,12 +930,22 @@ class LocalLibraryRepository(
  * # 단계
  *
  * 1. [input] → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
- * 2. `indexStore.parseManifestFromDnote(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
- * 3. 새 UUID 발급 (기존 manifest id 무시)
- * 4. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
- * 5. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
- * 6. 백그라운드 썸네일 생성 트리거 (실패는 import 성공에 영향 없음)
- * 7. tmp 파일 삭제 (finally)
+ * 2. magic bytes 게이트 — tmp 파일을 재개방해 [FormatDetector.detectByMagic] 으로 검증
+ * (tmp 파일명이 항상 `.dnote` 라 확장자 fast-path 를 우회하는 magic-only 직호출)
+ * 3. manifest 게이트 — `indexStore.parseManifestFromDnote(tmpFile)` 로 manifest 부분
+ * 파싱 + 무결성 검증
+ * 4. 본문 선검증 — `documentRepository.loadDocument(tmpFile.absolutePath)` 로 tmp 경로를
+ * 역직렬화해 baseDir 복사 이전에 손상 여부를 확정 (반환 Document 는 8 단계 썸네일
+ * 생성에 재사용 — loadDocument 재호출 없음)
+ * 5. 새 UUID 발급 (기존 manifest id 무시)
+ * 6. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
+ * 7. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
+ * 8. 백그라운드 썸네일 생성 트리거 (4 단계에서 확보한 Document 재사용, 실패는 import
+ * 성공에 영향 없음)
+ * 9. tmp 파일 삭제 (finally — 거부 경로 포함)
+ *
+ * 2~4 단계(거부 게이트)는 모두 6 단계(`writeAtomic`) 이전에 위치합니다 — 거부 시
+ * `filesDir/library` 에 파일이 생성되지 않습니다.
  *
  * # displayName 우선순위
  *
@@ -947,7 +959,11 @@ class LocalLibraryRepository(
  *
  * # 예외 정책
  *
- * - manifest 부분 파싱 실패 (손상 .dnote / manifest.json 부재) → [IllegalArgumentException]
+ * - .dnote 형식이 아님 (magic bytes 불일치) →
+ * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
+ * - manifest.json 누락 / 파싱 실패 → [CorruptedContainerException]
+ * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
+ * [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
  * - I/O 실패 → java.io.IOException 또는 도메인 IOException
  */
  override suspend fun importFromStream(
@@ -970,24 +986,36 @@ class LocalLibraryRepository(
  }
  }
 
- // 2. manifest 부분 파싱 (무결성 검증)
+ // 2. magic bytes 게이트 — tmp 파일 재개방(별도 스트림)으로 확장자 fast-path 우회.
+ // detectByMagic 은 검증 실패 시 InvalidDnoteFormatException 을 throw 하므로
+ // 반환값은 사용하지 않고 "호출하고 던지게 두는" 형태의 순수 게이트다.
+ withContext(Dispatchers.IO) {
+ FileInputStream(tmpFile).use { magicIn -> FormatDetector.detectByMagic(magicIn) }
+ }
+
+ // 3. manifest 부분 파싱 (무결성 검증)
  val parsedItem = indexStore.parseManifestFromDnote(tmpFile)
- ?: throw IllegalArgumentException(
- "Invalid .dnote: manifest parse failed (manifest.json missing or corrupted)"
+ ?: throw CorruptedContainerException(
+ "manifest.json 항목이 누락되었거나 손상되었습니다 (.dnote 컨테이너 손상)"
  )
 
- // 3. 새 UUID 발급 + 내부 baseDir 경로 결정
+ // 4. 본문 선검증 — baseDir 복사(6 단계) 이전에 tmp 경로를 직접 역직렬화한다.
+ // 실패 시 도메인 DocumentException 하위 타입이 그대로 전파되며, 이 예외를
+ // swallow 하지 않는다 — writeAtomic 이전 거부이므로 filesDir/library 무접촉이 보장된다.
+ val doc = documentRepository.loadDocument(tmpFile.absolutePath)
+
+ // 5. 새 UUID 발급 + 내부 baseDir 경로 결정
  val newId = UUID.randomUUID().toString()
  val fileName = fileManager.generateLibraryFileName(newId)
  val sourceUri = fileManager.getAbsolutePath(fileName)
  val now = System.currentTimeMillis()
 
- // 4. tmp → 내부 baseDir 로 atomic 복사 (DRY: writeAtomic 재사용)
+ // 6. tmp → 내부 baseDir 로 atomic 복사 (DRY: writeAtomic 재사용)
  fileManager.writeAtomic(sourceUri) { os ->
  FileInputStream(tmpFile).use { tmpIn -> tmpIn.copyTo(os) }
  }
 
- // 5. fileSize 측정 + LibraryItem 발급
+ // 7. fileSize 측정 + LibraryItem 발급
  // displayName 우선순위: 호출자가 전달한 값 > manifest.displayName 폴백
  val effectiveDisplayName = displayName ?: parsedItem.displayName
  val fileSize = File(sourceUri).safeLength()
@@ -1008,18 +1036,13 @@ class LocalLibraryRepository(
  }
  Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")
 
- // 6. 백그라운드 썸네일 생성 트리거 (실패는 import 성공에 영향 없음)
- try {
- val doc = documentRepository.loadDocument(sourceUri)
+ // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 확보한 Document 재사용
+ // (loadDocument 총 호출 횟수는 1 회로 불변, 비용 중립)
  launchThumbnailGeneration(newId, doc)
- } catch (e: Exception) {
- Log.w(TAG, "Failed to load document for thumbnail after import: id=$newId", e)
- // lazy fallback — 카드 표시 시 재시도
- }
 
  item
  } finally {
- // 7. tmp 파일 정리
+ // 9. tmp 파일 정리
  try {
  if (tmpFile.exists() && !tmpFile.delete()) {
  Log.w(TAG, "Failed to delete tmp import file: ${tmpFile.absolutePath}")

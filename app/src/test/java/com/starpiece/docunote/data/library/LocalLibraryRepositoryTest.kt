@@ -9,6 +9,7 @@ import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.data.serializer.dnote.FormatDetectorTestFixtures
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
@@ -25,7 +26,10 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
+import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
+import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -58,7 +62,11 @@ import org.junit.runner.RunWith
 import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -295,6 +303,64 @@ class LocalLibraryRepositoryTest : BaseTest() {
  target.outputStream().use { os ->
  dnoteSerializer.serialize(doc, os)
  }
+ }
+
+ /**
+ * mimetype 내용이 [DnoteFormat.MIME_TYPE] 과 다르면서 manifest.json 을 동봉한 .dnote ZIP.
+ *
+ * import 게이트의 magic(S2) 판정이 manifest(S3) 파싱보다 먼저 실행됨을 검증하는
+ * fixture — manifest.json 이 존재해도 mismatch 판정이 우선 거부한다 (T-R2).
+ */
+ private fun createMismatchedMimetypeWithManifestBytes(actualMime: String): ByteArray {
+ val baos = ByteArrayOutputStream()
+ ZipOutputStream(baos).use { zos ->
+ val mimeBytes = actualMime.toByteArray(Charsets.UTF_8)
+ val mimeEntry = ZipEntry(DnoteFormat.MIMETYPE_ENTRY_NAME).apply {
+ method = ZipEntry.STORED
+ size = mimeBytes.size.toLong()
+ compressedSize = mimeBytes.size.toLong()
+ crc = CRC32().apply { update(mimeBytes) }.value
+ }
+ zos.putNextEntry(mimeEntry)
+ zos.write(mimeBytes)
+ zos.closeEntry()
+
+ zos.putNextEntry(ZipEntry(DnoteFormat.MANIFEST_ENTRY_NAME))
+ zos.write("{}".toByteArray(Charsets.UTF_8))
+ zos.closeEntry()
+ }
+ return baos.toByteArray()
+ }
+
+ /**
+ * 정상 mimetype + 정상(빈 parts) manifest.json + 지정 document.json 내용을 가진 .dnote ZIP.
+ *
+ * manifest.parts 가 비어 있어 체크섬 검증을 통과하므로, [documentJsonContent] 만으로
+ * 본문 선검증(S4) 게이트의 성공/실패를 가른다 (T-R5 / T-R6).
+ */
+ private fun createDnoteBytesWithDocumentJson(documentJsonContent: String): ByteArray {
+ val baos = ByteArrayOutputStream()
+ ZipOutputStream(baos).use { zos ->
+ val mimeBytes = DnoteFormat.MIME_TYPE.toByteArray(Charsets.UTF_8)
+ val mimeEntry = ZipEntry(DnoteFormat.MIMETYPE_ENTRY_NAME).apply {
+ method = ZipEntry.STORED
+ size = mimeBytes.size.toLong()
+ compressedSize = mimeBytes.size.toLong()
+ crc = CRC32().apply { update(mimeBytes) }.value
+ }
+ zos.putNextEntry(mimeEntry)
+ zos.write(mimeBytes)
+ zos.closeEntry()
+
+ zos.putNextEntry(ZipEntry(DnoteFormat.MANIFEST_ENTRY_NAME))
+ zos.write("{}".toByteArray(Charsets.UTF_8))
+ zos.closeEntry()
+
+ zos.putNextEntry(ZipEntry(DnoteFormat.DOCUMENT_ENTRY_NAME))
+ zos.write(documentJsonContent.toByteArray(Charsets.UTF_8))
+ zos.closeEntry()
+ }
+ return baos.toByteArray()
  }
 
  // ================================================================
@@ -1894,13 +1960,19 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(all).hasSize(2)
  }
 
- /** T28: importFromStream 손상 .dnote → IllegalArgumentException, 인덱스 무변경 */
+ /**
+ * T28: importFromStream 손상 .dnote (ZIP 형식 아님) → magic 게이트(S2) 가
+ * [InvalidDnoteFormatException] (reason=[InvalidDnoteFormatException.Reason.NOT_A_ZIP]) 로
+ * 거부하고, 인덱스·library 디렉토리는 무변경이다.
+ */
  @Test
  fun T28_importFromStream_corruptedDnote_throws() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val corruptDir = File(context.cacheDir, "external-corrupt").apply { mkdirs() }
  val corruptFile = File(corruptDir, "corrupt-${System.nanoTime()}.dnote")
  corruptFile.writeText("not a zip file")
+
+ val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
  try {
@@ -1911,10 +1983,163 @@ class LocalLibraryRepositoryTest : BaseTest() {
  thrown = e
  }
 
- assertThat(thrown).isNotNull()
- // IllegalArgumentException (manifest 부재) 또는 IOException (ZIP 파싱 실패) 모두 허용
+ assertThat(thrown).isInstanceOf(InvalidDnoteFormatException::class.java)
+ assertThat((thrown as InvalidDnoteFormatException).reason)
+ .isEqualTo(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
  // 핵심: 인덱스에 추가되지 않음
  assertThat(repository.observeAll().first()).isEmpty()
+ // 핵심: library 디렉토리에 파일이 생성되지 않음 (C16 배치 차단)
+ assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ .isEqualTo(baseDirCountBefore)
+ }
+
+ /**
+ * T-R1 (): importFromStream 에 mimetype entry 가 없는 ZIP(manifest.json 만 보유) 을
+ * 주입하면 magic 게이트(S2)가 [InvalidDnoteFormatException]
+ * (reason=[InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY]) 로 거부한다.
+ *
+ * manifest.json 이 실제로 존재해도 게이트 순서 불변식(S2 가 S3 보다 항상 먼저 실행)에
+ * 따라 이 입력은 manifest 게이트에 도달하지 못한다.
+ */
+ @Test
+ fun `T-R1 importFromStream missing mimetype entry rejected by magic gate`() = runTest(testDispatcher) {
+ val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
+ val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+
+ var thrown: Throwable? = null
+ try {
+ bytes.inputStream().use { input ->
+ repository.importFromStream(input, displayName = null)
+ }
+ } catch (e: Throwable) {
+ thrown = e
+ }
+
+ assertThat(thrown).isInstanceOf(InvalidDnoteFormatException::class.java)
+ assertThat((thrown as InvalidDnoteFormatException).reason)
+ .isEqualTo(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+ assertThat(repository.observeAll().first()).isEmpty()
+ assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ .isEqualTo(baseDirCountBefore)
+ }
+
+ /**
+ * T-R2: mimetype 내용이 다른 형식(EPUB)이면서 manifest.json 을 동봉한 ZIP 을 주입해도
+ * magic 게이트(S2)가 [InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH] 로
+ * 거부한다 — manifest 게이트(S3)로 넘어가지 않는다 (게이트 순서 불변식).
+ */
+ @Test
+ fun `T-R2 importFromStream mismatched mimetype with manifest rejected by magic gate`() =
+ runTest(testDispatcher) {
+ val bytes = createMismatchedMimetypeWithManifestBytes("application/epub+zip")
+ val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+
+ var thrown: Throwable? = null
+ try {
+ bytes.inputStream().use { input ->
+ repository.importFromStream(input, displayName = null)
+ }
+ } catch (e: Throwable) {
+ thrown = e
+ }
+
+ assertThat(thrown).isInstanceOf(InvalidDnoteFormatException::class.java)
+ assertThat((thrown as InvalidDnoteFormatException).reason)
+ .isEqualTo(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
+ assertThat(repository.observeAll().first()).isEmpty()
+ assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ .isEqualTo(baseDirCountBefore)
+ }
+
+ /**
+ * T-R4: magic 은 정상(mimetype entry 만 보유)이나 manifest.json 이 없는 ZIP 을 주입하면
+ * manifest 게이트(S3)가 [CorruptedContainerException] 으로 거부한다.
+ */
+ @Test
+ fun `T-R4 importFromStream missing manifest rejected by manifest gate`() = runTest(testDispatcher) {
+ val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
+ val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+
+ var thrown: Throwable? = null
+ try {
+ bytes.inputStream().use { input ->
+ repository.importFromStream(input, displayName = null)
+ }
+ } catch (e: Throwable) {
+ thrown = e
+ }
+
+ assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ assertThat(repository.observeAll().first()).isEmpty()
+ assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ .isEqualTo(baseDirCountBefore)
+ }
+
+ /**
+ * T-R5 (D4 직접 가드): magic·manifest 는 정상이나 document.json 이 손상된 ZIP 을
+ * 주입하면 본문 선검증(S4)이 [DeserializationException] 으로 거부하고, baseDir 에
+ * 파일이 생성되지 않으며 tmp 파일도 잔존하지 않는다.
+ *
+ * `loadDocument` mock 은 실 [DnoteDocumentSerializer] 로 tmp 파일을 위임 역직렬화한다 —
+ * `throws` 로 재-stub 하면 fixture 내용과 무관하게 항상 예외가 던져져 이 게이트가 실제로
+ * tmp 내용을 검사하는지 검증할 수 없다 (oracle 우회 금지).
+ */
+ @Test
+ fun `T-R5 importFromStream corrupted document json rejected by content gate`() =
+ runTest(testDispatcher) {
+ coEvery { documentRepository.loadDocument(any()) } answers {
+ File(firstArg<String>()).inputStream().use { dnoteSerializer.deserialize(it) }
+ }
+
+ val bytes = createDnoteBytesWithDocumentJson("not valid json {")
+ val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val tmpDir = File(context.cacheDir, "dnote-import")
+
+ var thrown: Throwable? = null
+ try {
+ bytes.inputStream().use { input ->
+ repository.importFromStream(input, displayName = null)
+ }
+ } catch (e: Throwable) {
+ thrown = e
+ }
+
+ assertThat(thrown).isInstanceOf(DeserializationException::class.java)
+ assertThat(repository.observeAll().first()).isEmpty()
+ assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ .isEqualTo(baseDirCountBefore)
+ // tmp 파일 무잔존 (finally 정리 — 거부 경로 포함, D4 방침 7)
+ assertThat(tmpDir.listFiles()?.toList().orEmpty()).isEmpty()
+ }
+
+ /**
+ * T-R6 (positive control, R5②): 정상 .dnote 는 3 단 게이트를 모두 통과해 import 에
+ * 성공하고, 본문 선검증(S4)이 tmp 파일(경로에 "dnote-import" 포함)을 대상으로 정확히
+ * 1 회 호출된다 — D4 전진 이동(baseDir 이 아닌 tmp 경로로 호출됨)과 S7 비용 중립
+ * (loadDocument 총 호출 1 회)을 실행으로 고정한다.
+ */
+ @Test
+ fun `T-R6 importFromStream valid dnote succeeds and loads tmp path once`() = runTest(testDispatcher) {
+ coEvery { documentRepository.loadDocument(any()) } answers {
+ File(firstArg<String>()).inputStream().use { dnoteSerializer.deserialize(it) }
+ }
+
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val externalDir = File(context.cacheDir, "external-valid").apply { mkdirs() }
+ val externalFile = File(externalDir, "valid-${System.nanoTime()}.dnote")
+ writeDnoteWithDisplayName(externalFile, "T-R6 정상 문서")
+
+ val item = externalFile.inputStream().use { input ->
+ repository.importFromStream(input, displayName = null)
+ }
+
+ assertThat(item.id).isNotEmpty()
+ assertThat(File(item.sourceUri).exists()).isTrue()
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ coVerify(exactly = 1) {
+ documentRepository.loadDocument(match { it.contains("dnote-import") })
+ }
  }
 
  /**

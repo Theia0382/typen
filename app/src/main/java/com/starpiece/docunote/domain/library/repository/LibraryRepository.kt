@@ -150,13 +150,24 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * - 손상된 .dnote / manifest 부재 → [IllegalArgumentException]
+     * - .dnote 형식이 아님 (magic bytes 검증 실패) →
+     *   [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
+     * - manifest.json 누락 / 파싱 실패 →
+     *   [com.starpiece.docunote.domain.exception.CorruptedContainerException]
+     * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
+     *   [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
+     *   ([com.starpiece.docunote.domain.exception.DeserializationException] /
+     *   [com.starpiece.docunote.domain.exception.InvalidDocumentException] /
+     *   [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException] 등)
      * - I/O 실패 → [com.starpiece.docunote.domain.exception.IOException] 또는 그 하위 타입
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
-     * @throws IllegalArgumentException 손상된 .dnote / manifest 부재
+     * @throws com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
+     *   .dnote 형식이 아님 (magic bytes 검증 실패)
+     * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException
+     *   manifest.json 누락 또는 손상
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 
