@@ -37,6 +37,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.DeleteConfirmDialog
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.RenameDialog
 import com.starpiece.docunote.presentation.export.PdfFormat
+import com.starpiece.docunote.presentation.util.importFailureMessage
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -91,8 +92,9 @@ private const val TAG = "LibraryScreen"
  *
  * # Toast 안내
  *
- * 실패는 모두 Toast 로 단일 패턴. Import 실패는 일반 메시지 ("Import 실패:
- * 손상된 .dnote 파일") — 상세 원인은 Logcat 으로 확인.
+ * 실패는 모두 Toast 로 단일 패턴. Import 실패 문면은 [importFailureMessage] 가
+ * 예외 타입별로 형식 거부 / 비형식 실패 / 손상·비호환 3종으로 분류해 생성한다 —
+ * 상세 원인은 Logcat 으로 확인.
  *
  * # Dialog 상태 관리
  *
@@ -190,10 +192,10 @@ fun LibraryScreen(
                 ).show()
             } catch (t: Throwable) {
                 Log.w(TAG, "Import failed", t)
-                // 일반 메시지 — 상세 원인은 Logcat
+                // 예외 타입별 분류 문면 — 상세 원인은 Logcat
                 Toast.makeText(
                     context,
-                    "Import 실패: 손상된 .dnote 파일",
+                    importFailureMessage(t),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
