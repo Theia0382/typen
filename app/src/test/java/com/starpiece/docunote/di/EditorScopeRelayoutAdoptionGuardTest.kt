@@ -52,10 +52,10 @@ import java.io.OutputStream
  *
  * # 감시 대상 결선 (`ViewModelModule.kt`)
  *
- * - W1(`:460`) `val laidOutDocument = layoutEngine.layoutDocument(document)` — scope 엔진 격자
+ * - W1 `val laidOutDocument = layoutEngine.layoutDocument(document)` — scope 엔진 격자
  *   재-layout 수행.
- * - W2(`:502`) `EditorDependencies(document = laidOutDocument, ...)` — 재-layout 산출 채택.
- * - W3(`:548`) `initialDocument = deps.document` — VM 초기 문서 = 채택 산출.
+ * - W2 `EditorDependencies(document = laidOutDocument, ...)` — 재-layout 산출 채택.
+ * - W3 `initialDocument = deps.document` — VM 초기 문서 = 채택 산출.
  *
  * W1·W2 는 [EditorLoadWiringSourceGateTest] 가 소스 텍스트 정규식으로도 pin 하지만, **W3 은
  * 어떤 게이트도 pin 하지 않는다** — 이 클래스의 고유 커버리지다.
@@ -87,8 +87,9 @@ import java.io.OutputStream
  *    의 XP-2 ⑷ 동형, `stack.document`/`stack.layoutEngine` 을 `vm.document.value`/
  *    `deps.layoutEngine` 로 치환).
  *
- * 기대값은 전부 구조 불변식·리터럴이다 — `layoutDocument` 재호출로 기대값을 만드는 forward-formula
- * replica 는 쓰지 않는다.
+ * ⑴~⑶ 의 기대값은 구조 불변식·리터럴이다. ⑷ 의 기대값은 리터럴이 아니라 같은 엔진의 두 질의
+ * (`computePageTextSlice`/`getLineLayout`) 간 자기정합 불변식이다 — 그 자체가 `layoutDocument`
+ * 를 재호출해 기대값을 만드는 forward-formula replica 는 아니다.
  *
  * # mutation 유효성
  *
@@ -110,9 +111,10 @@ import java.io.OutputStream
  * - 이 클래스는 `koin.get` 으로 root factory 를 직접 해상한다. 프로덕션은
  *   `koinViewModel(parameters = ...)` + `ViewModelStore` 경로다(`EditorScreenHost.kt:183-185`) —
  *   정의 실행은 동일하나 **해상 경로는 미커버**다.
- * - `installDocument` 결선(`EditorScreenHost.kt:193-207`)은 설계상 **의도적 미커버**다(위 실행
- *   경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest] 3건 + 실기기 N5 가
- *   소유한다.
+ * - `installDocument` 결선(`EditorScreenHost.kt` 의 `DisposableEffect(editorViewModel, document)`
+ *   블록 — `installDocument` 호출 및 no-op 분기의 `adoptRelayout` 호출 포함)은 설계상 **의도적
+ *   미커버**다(위 실행 경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest]
+ *   3건 + 실기기 N5 가 소유한다.
  *
  * # 조립 경계
  *
@@ -215,7 +217,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         val density = ApplicationProvider.getApplicationContext<Context>()
             .resources.displayMetrics.density.toDouble()
         assertWithMessage(
-            "전제 — 밀도가 1.0 이 아니다(qualifiers=mdpi) — scoped factory 의 dpi 파생과 기대값이" +
+            "전제 — 밀도가 1.0 이어야 한다(qualifiers=mdpi) — scoped factory 의 dpi 파생과 기대값이" +
                 " 이 전제 위에서만 성립한다"
         ).that(density).isWithin(0.0001).of(1.0)
 
