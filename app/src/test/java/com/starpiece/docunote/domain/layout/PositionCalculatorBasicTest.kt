@@ -1,11 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.createMockTextMeasurement
-import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.document.model.Document
-import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
@@ -21,15 +17,11 @@ import kotlin.math.abs
 class PositionCalculatorBasicTest : BaseTest() {
 
     private lateinit var calculator: PositionCalculatorImpl
-    private lateinit var document: Document
     private val screenDensity = 2.0f // 320 DPI (160 × 2.0)
     private val dpi = 320f
 
     @Before
     fun setUp() {
-        // 정합: createSimpleDocument helper 사용
-        document = createSimpleDocument("Hello World")
-        val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(screenDensity)
     }
 
