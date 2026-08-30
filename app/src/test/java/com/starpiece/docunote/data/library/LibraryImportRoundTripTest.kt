@@ -14,6 +14,8 @@ import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.testing.DnoteFixtureFactory
 import com.starpiece.docunote.testing.FakeThumbnailGenerator
 import io.mockk.coEvery
@@ -177,7 +179,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  repository = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -185,6 +186,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  )
  }
 
@@ -386,7 +389,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  val newRepository = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = FakeThumbnailGenerator(),
@@ -394,6 +396,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  )
 
  // assert: 동일 id / displayName / sourceUri 복원

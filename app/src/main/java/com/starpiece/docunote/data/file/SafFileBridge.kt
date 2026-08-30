@@ -36,7 +36,10 @@ import java.io.OutputStream
  * 1. [LocalFileManager.newTmpFile] 로 tmp 경로 획득 (internal API 위임)
  * 2. tmp 파일에 writer 콜백을 통해 직렬화 결과 작성
  * 3. ContentResolver.openOutputStream(uri) 로 tmp → uri **스트리밍 복사**
- * 4. 정상 시 tmp 즉시 삭제, 실패 시 tmp 보존 (복구 경로 제공)
+ * 4. 정상 시 tmp 즉시 삭제, 실패 시 tmp 를 삭제하지 않고 남긴다 — 다만 production
+ *    호출자가 0 건인 현재는 그 잔존 tmp 를 읽어 재개하는 소비자·purge 루틴이 없다.
+ *    이 파일은 격리 사이드카 기반 편집 스냅샷 복구(별도 층)의 일부가 아니다 — 수동
+ *    회수(디버깅) 목적의 부산물일 뿐, 사용자 대면 복구 경로를 제공하지 않는다
  *
  * tmp 스테이징 절차(1~2)는 [FileManager]/[LocalFileManager] 의 path 모드와 동일하게
  * 재사용하지만, **목적지 교체 단계(3)는 동일 atomic 정책이 아닙니다** — path 모드는
@@ -93,7 +96,8 @@ class SafFileBridge(
      * # SAF 한계
      *
      * SAF URI 는 `usableSpace` API 가 부재하므로 사전 디스크 풀 체크가 어렵습니다.
-     * 복사 도중 디스크 풀 발생 시 IOException 으로 자연 전파되며, tmp 보존으로 복구 가능합니다.
+     * 복사 도중 디스크 풀 발생 시 IOException 으로 자연 전파되며, tmp 는 삭제되지 않고
+     * 남습니다 (수동 회수 목적 — 이를 읽어 재개하는 자동 소비자는 없습니다).
      *
      * # 실패 시 동작
      *

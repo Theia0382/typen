@@ -59,7 +59,6 @@ import java.io.File
  * LocalLibraryRepository
  * ├── LocalFileManager (구체)
  * ├── DocumentRepository
- * ├── DnoteDocumentSerializer (구체, displayName overload 호출)
  * ├── LibraryIndexStore
  * │ ├── Context
  * │ ├── FileManager
@@ -153,9 +152,10 @@ val dataModule = module {
  /**
  * DnoteDocumentSerializer 구체 타입 (Singleton).
  *
- * [LocalLibraryRepository] 가 displayName overload 호출을 위해
- * 구체 타입에 직접 의존합니다. SRP 위반 최소 — LibraryRepository 는 본질적으로
- * .dnote 전용 책임이므로 수용 가능.
+ * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 기록/읽기(`serialize` /
+ * `deserializeForRecovery`)를 위해 구체 타입에 직접 의존합니다 — 두 메서드 모두 포트
+ * `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 — 그 저장소는
+ * 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
  *
  * # Image byte wiring
  *
@@ -399,7 +399,6 @@ val dataModule = module {
  fileManager = get<LocalFileManager>(),
  // safFileBridge 인자는 받지 않음 (사용 0건)
  documentRepository = get(),
- dnoteSerializer = get(),
  indexStore = get(),
  applicationScope = get(named("applicationScope")),
  thumbnailGenerator = get(),
@@ -409,6 +408,7 @@ val dataModule = module {
  defaultFileNameGenerator = get(),
  pdfExporter = get(), // PresentationModule 에서 등록
  saveFailureStore = get(),
+ recoverySnapshotStore = get(),
  )
  }
 }

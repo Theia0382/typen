@@ -6,7 +6,6 @@ import com.starpiece.docunote.data.file.moveReplacingAtomically
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
-import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.FormatDetector
 import com.starpiece.docunote.domain.document.model.Document
@@ -18,7 +17,7 @@ import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
@@ -118,7 +117,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - [saveDocument]: 본문 write 후 [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
  * - `createDocument`: 빈 문서 저장 직후 자체적으로 [launchThumbnailGeneration] 호출 (첫 카드 인상 보장)
  * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 + 저장 실패
- * 마커 정리 ([SaveFailureStore.clear])
+ * 마커 ([SaveFailureStore.clear]) + 복구 스냅샷 ([RecoverySnapshotStore.clear]) 정리
  * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
  * (cacheDir 시스템 정리 대비)
  * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
@@ -126,10 +125,6 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
- * @property dnoteSerializer .dnote ZIP 직렬화기.
- * 본 Repository 의 createDocument / rename 은 [documentRepository] 에 위임하므로
- * 직접 호출하지 않습니다 — 본 의존성은 향후 직접 직렬화 흐름 (예: bulk import 등) 을 위해
- * 유지되며 현 시점 직접 호출 site 는 0 건입니다 (테스트 / DI 구성 영향 회피로 ctor 보존).
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기
@@ -151,7 +146,16 @@ import java.util.concurrent.ConcurrentHashMap
  * @property saveFailureStore 저장 실패 사실 영속 기록 포트. [delete] 가 orphan 마커 방지를 위해
  * [SaveFailureStore.clear] 를 호출합니다 (기록/해소의 주 경로는
  * [com.starpiece.docunote.application.autosave.AutoSaveController] — 본 Repository 는 문서
- * 삭제 시 정리 훅만 담당). 기본값 [NoOpSaveFailureStore] — 기존 호출부 무변경 유지.
+ * 삭제 시 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅을 담당). 기본값이
+ * 없다 — 호출부는 실제 저장소 또는
+ * [com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore] 를 명시 주입한다
+ * (무음 기본값 경로에서 정리 훅이 조용히 소멸하는 축을 막기 위함).
+ * @property recoverySnapshotStore 저장 실패 시점 편집 스냅샷의 격리 보존 포트. [delete] 의
+ * 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅이 [saveFailureStore] 와
+ * 나란히 [RecoverySnapshotStore.clear] 를 호출하고, [performLoadAndReconcile] 이 로드
+ * 경로마다 [RecoverySnapshotStore.purgeOrphans] 로 항목별 훅이 놓친 잔존 사이드카를
+ * 회수합니다. 기본값이 없다 — 기록/조회의 주 경로는
+ * [com.starpiece.docunote.application.autosave.AutoSaveController] 와 재진입 복구 host 다.
  * @property thumbnailDispatcher 썸네일 생성 코루틴([launchThumbnailGeneration]) 및
  * [ensureThumbnail] 의 썸네일 파일 존재 확인 I/O 디스패처.
  * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
@@ -161,7 +165,6 @@ import java.util.concurrent.ConcurrentHashMap
 class LocalLibraryRepository(
  private val fileManager: LocalFileManager,
  private val documentRepository: DocumentRepository,
- private val dnoteSerializer: DnoteDocumentSerializer,
  private val indexStore: LibraryIndexStore,
  private val applicationScope: CoroutineScope,
  private val thumbnailGenerator: ThumbnailGenerator,
@@ -169,7 +172,8 @@ class LocalLibraryRepository(
  private val cacheDir: File,
  private val defaultFileNameGenerator: DefaultFileNameGenerator,
  private val pdfExporter: PdfExporter,
- private val saveFailureStore: SaveFailureStore = NoOpSaveFailureStore,
+ private val saveFailureStore: SaveFailureStore,
+ private val recoverySnapshotStore: RecoverySnapshotStore,
  private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : LibraryRepository {
 
@@ -334,14 +338,9 @@ class LocalLibraryRepository(
  }
  thumbnailCache.remove(itemId)
 
- // 저장 실패 마커 정리 (orphan 마커 방지) — 문서 자체가 사라지므로 세션 밖 표출 대상도 없다.
- try {
- saveFailureStore.clear(itemId)
- } catch (e: CancellationException) {
- throw e
- } catch (e: Exception) {
- Log.w(TAG, "Save-failure marker cleanup failed for id=$itemId", e)
- }
+ // 저장 실패 마커 + 복구 스냅샷 정리 (orphan 방지) — 문서 자체가 사라지므로 세션 밖
+ // 표출 대상도 없다.
+ clearFailureArtifacts(itemId)
 
  _items.update { list -> list.filterNot { it.id == itemId } }
  try {
@@ -830,6 +829,13 @@ class LocalLibraryRepository(
  * [ensureLoadedInternal] 양쪽의 유일한 로드 경로가 본 함수이므로, 이 위치가
  * "purge → 첫 emit → 생성 launch" 순서를 진입 경로와 무관하게 보장하는 단일 지점이다
  * (근거는 [purgeStaleThumbnailsIfNeeded] KDoc 참조).
+ *
+ * # 말미 — [RecoverySnapshotStore.purgeOrphans] sweep
+ *
+ * 생존 항목 id 집합 밖의 복구 스냅샷을 로드 경로마다 일괄 회수한다 — 항목별 훅
+ * ([delete], Missing reconcile)이 놓친 잔존물(예: 소거 호출이 흡수된 I/O 실패)을
+ * 다음 로드가 회수하는 sweep 이다. 실패는 흡수하고 다음 로드에서 재시도된다
+ * (썸네일 렌더 규약 purge 와 동일 규율).
  */
  private suspend fun performLoadAndReconcile() {
  purgeStaleThumbnailsIfNeeded()
@@ -843,12 +849,44 @@ class LocalLibraryRepository(
  Log.e(TAG, "Failed to persist reconciled index", e)
  }
  }
+ try {
+ recoverySnapshotStore.purgeOrphans(reconciled.items.map { it.id }.toSet())
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ Log.w(TAG, "Recovery snapshot orphan sweep failed; will retry on next load", e)
+ }
+ }
+
+ /**
+ * [itemId] 의 저장 실패 마커([SaveFailureStore])와 복구 스냅샷([RecoverySnapshotStore])을
+ * 함께 소거한다 — [delete] 훅과 [reconcileWithFileSystem] 의 Missing 제거 항목 훅이
+ * 공유하는 헬퍼다. 각 저장소의 실패는 개별 흡수한다 (I-3) — 한쪽의 실패가 다른 쪽의
+ * 소거나 호출자의 판정을 막지 않는다.
+ */
+ private suspend fun clearFailureArtifacts(itemId: String) {
+ try {
+ saveFailureStore.clear(itemId)
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ Log.w(TAG, "Save-failure marker cleanup failed for id=$itemId", e)
+ }
+ try {
+ recoverySnapshotStore.clear(itemId)
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ Log.w(TAG, "Recovery snapshot cleanup failed for id=$itemId", e)
+ }
  }
 
  /**
  * 양방향 자가 복구.
  *
- * - **Missing**: 인덱스 항목의 sourceUri 파일이 디스크에 없으면 제거
+ * - **Missing**: 인덱스 항목의 sourceUri 파일이 디스크에 없으면 제거 + 저장 실패
+ * 마커·복구 스냅샷도 함께 정리 ([clearFailureArtifacts]) — 문서가 사라진 이상 그
+ * 잔존물도 orphan 이다
  * - **Orphan**: 디스크에 .dnote 가 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
  */
  private suspend fun reconcileWithFileSystem(loaded: LibraryIndexFile): LibraryIndexFile {
@@ -868,6 +906,11 @@ class LocalLibraryRepository(
  }
  exists
  }
+ val survivedIds: Set<String> = survived.map { it.id }.toSet()
+ loaded.items.asSequence()
+ .map { it.id }
+ .filterNot { it in survivedIds }
+ .forEach { clearFailureArtifacts(it) }
 
  // (2) Orphan 흡수
  val indexedFileNames: Set<String> = survived.map { File(it.sourceUri).name }.toSet()

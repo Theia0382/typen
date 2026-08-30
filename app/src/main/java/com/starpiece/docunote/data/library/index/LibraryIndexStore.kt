@@ -37,6 +37,8 @@ import java.util.zip.ZipInputStream
  *
  * `load()` 가 파싱 실패 시 손상 파일을 `library_index.json.corrupted-{timestamp}` 로 백업한 뒤
  * `null` 을 반환합니다. 호출자는 `null` 을 받으면 [rebuildFromScan] 으로 자가 복구해야 합니다.
+ * 백업은 항상 최신 1개만 보존됩니다 — 새 백업 생성 시 기존 백업을 먼저 삭제합니다
+ * ([backupCorruptedIndex]) — 이벤트 구동이라 별도 sweep 없이 생성 시점 정리로 충분합니다.
  *
  * 또한 `schemaVersion` 이 [LibraryIndexFile.CURRENT_SCHEMA_VERSION] 보다 큰 경우 (forward incompat)
  * 동일하게 손상 처리합니다 — 향후 마이그레이션 도입 시 본 로직을 변경합니다.
@@ -287,8 +289,14 @@ class LibraryIndexStore(
  * 손상 인덱스 파일을 `library_index.json.corrupted-{epochMillis}` 로 rename 합니다.
  *
  * rename 실패 (권한 / 디스크 부족) 시 로그만 남기고 무시 — 다음 save 호출 시 덮어쓰기됨.
+ *
+ * # 보존 상한 1
+ *
+ * 새 백업을 만들기 전 기존 백업을 모두 지운다 ([deleteExistingCorruptedBackups]) — 손상
+ * 로드는 드문 이벤트라 별도 sweep 루틴 없이 생성 시점 정리만으로 무기한 누적을 막는다.
  */
  private fun backupCorruptedIndex(file: File) {
+ deleteExistingCorruptedBackups(file)
  val backup = File(file.parentFile, "${file.name}$CORRUPTED_SUFFIX_PREFIX${System.currentTimeMillis()}")
  try {
  if (!file.renameTo(backup)) {
@@ -298,6 +306,23 @@ class LibraryIndexStore(
  }
  } catch (e: SecurityException) {
  Log.w(TAG, "SecurityException backing up corrupted index", e)
+ }
+ }
+
+ /**
+ * [file] 에 대한 기존 손상 백업(`{file.name}.corrupted-*`)을 전부 삭제한다 — 최신 1개만
+ * 보존하는 규율의 집행부. rename 실패로 백업 자체가 생기지 않은 회차는 지울 대상이 없어
+ * no-op 이다.
+ */
+ private fun deleteExistingCorruptedBackups(file: File) {
+ val parent = file.parentFile ?: return
+ val prefix = "${file.name}$CORRUPTED_SUFFIX_PREFIX"
+ val stale = parent.listFiles { candidate -> candidate.isFile && candidate.name.startsWith(prefix) }
+ ?: return
+ stale.forEach { old ->
+ if (!old.delete()) {
+ Log.w(TAG, "Failed to delete stale corrupted index backup: ${old.absolutePath}")
+ }
  }
  }
 

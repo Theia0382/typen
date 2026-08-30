@@ -21,6 +21,8 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -179,7 +181,6 @@ class SaveDocumentSerializationBenchmark {
         val repo = LocalLibraryRepository(
             fileManager = fileManager,
             documentRepository = documentRepository,
-            dnoteSerializer = DnoteDocumentSerializer(),
             indexStore = indexStore,
             applicationScope = scope,
             thumbnailGenerator = thumbnailGenerator,
@@ -187,6 +188,8 @@ class SaveDocumentSerializationBenchmark {
             cacheDir = context.cacheDir,
             defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
             pdfExporter = mock<PdfExporter>(),
+            saveFailureStore = NoOpSaveFailureStore,
+            recoverySnapshotStore = NoOpRecoverySnapshotStore,
         )
         return Triple(repo, itemId, scope)
     }

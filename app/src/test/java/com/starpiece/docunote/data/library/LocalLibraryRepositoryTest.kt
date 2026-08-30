@@ -40,6 +40,8 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
@@ -120,6 +122,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  private lateinit var thumbnailCache: ThumbnailCache
  private lateinit var defaultFileNameGenerator: DefaultFileNameGenerator
  private lateinit var pdfExporter: PdfExporter
+ private lateinit var saveFailureStore: SaveFailureStore
+ private lateinit var recoverySnapshotStore: RecoverySnapshotStore
  private lateinit var repository: LocalLibraryRepository
 
  /**
@@ -207,6 +211,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  ignoreUnknownKeys = true
  encodeDefaults = true
  }
+ // saveFailureJson 동형 — 소형 단일 레코드 payload 용 (production DataModule 결선과 동일 구성).
+ val recoverySnapshotJson = Json {
+ prettyPrint = false
+ ignoreUnknownKeys = true
+ encodeDefaults = true
+ }
 
  // 라이브러리 baseDir 미리 생성 (테스트 baseDirProvider 와 일치)
  val baseDir = File(fileManager.getDefaultDirectory())
@@ -220,6 +230,16 @@ class LocalLibraryRepositoryTest : BaseTest() {
  baseDirProvider = { baseDir }
  )
  applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+ // 기본값 없이 명시 주입으로 전환 — 프로덕션 결선과 동형(§2.10/§2.11).
+ saveFailureStore = NoOpSaveFailureStore
+ recoverySnapshotStore = SidecarRecoverySnapshotStore(
+ fileManager = fileManager,
+ serializer = dnoteSerializer,
+ json = recoverySnapshotJson,
+ baseDirProvider = { baseDir },
+ mainFileNameProvider = fileManager::generateLibraryFileName,
+ )
 
  // 썸네일 의존성 — 비트맵 없이 빈 .webp 파일만 생성하는 fake
  generatedThumbnailFiles.clear()
@@ -250,7 +270,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  repository = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -258,6 +277,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  thumbnailDispatcher = testDispatcher,
  )
  }
@@ -473,15 +494,18 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(repository.observeAll().first()).isEmpty()
  }
 
- /** delete(id) → SaveFailureStore.clear(itemId) 훅 호출 (orphan 마커 방지). */
+ /**
+ * T-AC3-2 (delete 훅): delete(id) → [SaveFailureStore.clear] 와
+ * [RecoverySnapshotStore.clear] 가 나란히 호출된다 (orphan 마커·사이드카 방지).
+ */
  @Test
- fun delete_clearsSaveFailureMarkerViaHook() = runTest(testDispatcher) {
- val saveFailureStore: SaveFailureStore = mockk(relaxed = true)
+ fun delete_clearsSaveFailureMarkerAndRecoverySnapshotViaHook() = runTest(testDispatcher) {
+ val mockSaveFailureStore: SaveFailureStore = mockk(relaxed = true)
+ val mockRecoverySnapshotStore: RecoverySnapshotStore = mockk(relaxed = true)
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val repoWithStore = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -489,7 +513,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
- saveFailureStore = saveFailureStore,
+ saveFailureStore = mockSaveFailureStore,
+ recoverySnapshotStore = mockRecoverySnapshotStore,
  thumbnailDispatcher = testDispatcher,
  )
 
@@ -498,7 +523,125 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val result = repoWithStore.delete(item.id)
 
  assertThat(result).isTrue()
- coVerify(exactly = 1) { saveFailureStore.clear(item.id) }
+ coVerify(exactly = 1) { mockSaveFailureStore.clear(item.id) }
+ coVerify(exactly = 1) { mockRecoverySnapshotStore.clear(item.id) }
+ }
+
+ /**
+ * T-AC3-2 (reconcile Missing 훅 — P7 공백 해소, guard-first): 인덱스에는 있으나 디스크
+ * 파일이 사라진(Missing) 항목이 reconcile 로 제거될 때, 그 항목의 저장 실패 마커와
+ * 복구 스냅샷도 함께 소거된다 — [delete] 훅만 있고 Missing reconcile 경로에는 정리
+ * 훅이 없던 기존 공백(P7)의 해소.
+ *
+ * # pre-fix RED 관측
+ *
+ * production 코드([LocalLibraryRepository.reconcileWithFileSystem])에서
+ * `missingIds.forEach { clearFailureArtifacts(it) }` 호출 1줄을 주석 처리한 채 본
+ * 테스트만 단독 실행하면 두 `coVerify` 가 모두 실패했다 — Missing 제거 경로가 두
+ * 저장소의 정리 훅을 전혀 호출하지 않는 공백을 실측했다. 그 줄을 복원한 현재 상태는
+ * GREEN 이다.
+ */
+ @Test
+ fun reconcile_missingItem_clearsSaveFailureMarkerAndRecoverySnapshot() = runTest(testDispatcher) {
+ val mockSaveFailureStore: SaveFailureStore = mockk(relaxed = true)
+ val mockRecoverySnapshotStore: RecoverySnapshotStore = mockk(relaxed = true)
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+ val item = repository.createDocument(displayName = "Missing 대상")
+ File(item.sourceUri).delete()
+ assertThat(File(item.sourceUri).exists()).isFalse()
+
+ // 새 Repository 로 재시작 시뮬레이션 → 로드가 reconcileWithFileSystem 을 경유한다.
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ saveFailureStore = mockSaveFailureStore,
+ recoverySnapshotStore = mockRecoverySnapshotStore,
+ )
+
+ // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
+ assertThat(newRepo.get(item.id)).isNull()
+
+ coVerify(exactly = 1) { mockSaveFailureStore.clear(item.id) }
+ coVerify(exactly = 1) { mockRecoverySnapshotStore.clear(item.id) }
+ newScope.cancel()
+ }
+
+ /**
+ * T-AC3-2 (purgeOrphans sweep — 2 축): 로드 경로마다 도는 orphan sweep 이 (양성) 인덱스
+ * 밖 itemId 의 복구 스냅샷을 소거하고, (음성) 인덱스 안 생존 itemId 의 복구 스냅샷은
+ * sweep 후에도 존재 + 바이트 불변으로 보존한다. 음성 축이 없으면 `liveItemIds` 가 비거나
+ * 조건이 반전돼도 GREEN 인 채로 생존 항목의 유일 온전본을 전량 삭제하는 구현이 통과한다.
+ */
+ @Test
+ fun performLoadAndReconcile_purgesOrphanRecoverySnapshot_preservesLiveItemSnapshot() =
+ runTest(testDispatcher) {
+ val liveItem = repository.createDocument(displayName = "생존 항목")
+ val orphanId = "550e8400-e29b-41d4-a716-446655440abc"
+
+ // 생존 항목 사이드카 기록 — 인덱스에 존재하는 itemId.
+ recoverySnapshotStore.record(
+ itemId = liveItem.id,
+ document = Document.createEmpty(),
+ failedAt = 1L,
+ reason = "test",
+ )
+ // orphan 사이드카 기록 — 대상 itemId 는 인덱스에 없다.
+ recoverySnapshotStore.record(
+ itemId = orphanId,
+ document = Document.createEmpty(),
+ failedAt = 2L,
+ reason = "test",
+ )
+
+ val baseDir = File(fileManager.getDefaultDirectory())
+ val recoveryDir = File(baseDir, "recovery")
+ val livePayload = File(recoveryDir, "${liveItem.id}.dnote.recovery")
+ val liveMeta = File(recoveryDir, "${liveItem.id}.dnote.recovery-meta")
+ val orphanPayload = File(recoveryDir, "$orphanId.dnote.recovery")
+ val orphanMeta = File(recoveryDir, "$orphanId.dnote.recovery-meta")
+ assertThat(livePayload.exists()).isTrue()
+ assertThat(orphanPayload.exists()).isTrue()
+ val livePayloadBytesBefore = livePayload.readBytes()
+ val liveMetaBytesBefore = liveMeta.readBytes()
+
+ // 새 Repository 로 재시작 시뮬레이션 → 로드 경로가 purgeOrphans sweep 을 태운다.
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
+ )
+ // get() 이 ensureLoaded 를 join 하므로 sweep 완료가 보장된다.
+ newRepo.get(liveItem.id)
+
+ // (양성) orphan 소거
+ assertThat(orphanPayload.exists()).isFalse()
+ assertThat(orphanMeta.exists()).isFalse()
+
+ // (음성) 생존 항목 사이드카는 존재 + 바이트 불변
+ assertThat(livePayload.exists()).isTrue()
+ assertThat(liveMeta.exists()).isTrue()
+ assertThat(livePayload.readBytes()).isEqualTo(livePayloadBytesBefore)
+ assertThat(liveMeta.readBytes()).isEqualTo(liveMetaBytesBefore)
+
+ newScope.cancel()
  }
 
  /**
@@ -524,7 +667,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val reloaded = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -541,6 +685,60 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(items.map { it.id }).containsExactly(seeded.id)
  assertThat(items.none { it.sourceUri.endsWith(".savefail") }).isTrue()
  assertThat(markerFile.exists()).isTrue()
+ newScope.cancel()
+ }
+
+ /**
+ * T-AC4-2: 라이브러리 자가 복구(reconcileWithFileSystem)가 복구 스냅샷 사이드카
+ * 디렉토리(`recovery/`)를 orphan 문서로 흡수하지 않는다 — `.dnote` 확장자 필터 +
+ * 비재귀 `listFiles()`가 하위 디렉토리 자체를 자연 제외한다. 사이드카는 생존 항목
+ * 소유라 purgeOrphans sweep 후에도 존재한다.
+ */
+ @Test
+ fun reconcile_doesNotAbsorbRecoverySidecarDirectoryAsOrphanItem() = runTest(testDispatcher) {
+ val seeded = repository.createDocument(displayName = "정상 문서")
+ repository.awaitThumbnailIdle()
+
+ // 생존 항목(seeded)의 복구 스냅샷을 기록 — purgeOrphans sweep 이 지우지 않는 대상.
+ recoverySnapshotStore.record(
+ itemId = seeded.id,
+ document = Document.createEmpty(),
+ failedAt = 1L,
+ reason = "test",
+ )
+ val baseDir = File(fileManager.getDefaultDirectory())
+ val recoveryDir = File(baseDir, "recovery")
+ val payload = File(recoveryDir, "${seeded.id}.dnote.recovery")
+ val meta = File(recoveryDir, "${seeded.id}.dnote.recovery-meta")
+ assertThat(payload.exists()).isTrue()
+ assertThat(meta.exists()).isTrue()
+
+ // 새 repository 인스턴스로 재시작 시뮬레이션 → 로드가 reconcileWithFileSystem 을 경유한다.
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val reloaded = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+
+ // get() 이 ensureLoaded 를 join 하므로 로드(=reconcile + purgeOrphans sweep) 완료가 보장된다.
+ assertThat(reloaded.get(seeded.id)).isNotNull()
+ val items = reloaded.observeAll().first()
+
+ // recovery/ 하위 파일이 별도 LibraryItem 으로 흡수되지 않는다 — 생존 항목 1개만.
+ assertThat(items.map { it.id }).containsExactly(seeded.id)
+ assertThat(items.none { it.sourceUri.contains("recovery") }).isTrue()
+ // 생존 항목의 사이드카는 purgeOrphans sweep 후에도 존재 (orphan 이 아니므로).
+ assertThat(payload.exists()).isTrue()
+ assertThat(meta.exists()).isTrue()
  newScope.cancel()
  }
 
@@ -657,7 +855,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -700,7 +899,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -731,7 +931,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -769,7 +970,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -803,7 +1005,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -847,7 +1050,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -968,7 +1172,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val raceRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = slowGenerator,
@@ -1078,7 +1283,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val orderingRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = orderingGenerator,
@@ -1328,7 +1534,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val serializingRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
@@ -1379,7 +1586,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val cancelledRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = cancelledScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1427,7 +1635,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1531,7 +1740,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val delayedRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = delayedGenerator,
@@ -1612,7 +1822,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val burstRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
@@ -1680,7 +1891,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1720,7 +1932,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1756,7 +1969,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1810,7 +2024,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2271,7 +2486,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2321,7 +2537,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
