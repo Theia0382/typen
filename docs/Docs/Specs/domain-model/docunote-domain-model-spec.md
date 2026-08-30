@@ -318,10 +318,12 @@ class Run(
 | 속성 | 타입 | 의미 |
 |------|------|------|
 | `id` | `RunId` | Run 식별자 (Document 안 유일 — I-D8) |
-| `text` | `String` | 텍스트 내용 (빈 문자열 허용) |
-| `format` | `TextFormat` | bold / italic / underline / strikethrough / color / fontFamily / fontSize 등 |
+| `text` | `String` | 텍스트 내용 (빈 문자열 허용 — 빈 문단의 문자 서식 carrier 로 쓰이며 `.dnote` 에 그대로 실린다. 문단당 최대 1개, 비어있지 않은 문단에서는 차기 삽입 시 정리된다) |
+| `format` | `TextFormat` | bold / italic / underline / strikethrough / color / fontFamily / fontSize 등. 승계 원천이 없는 낙하값의 SSoT 는 `TextFormat.DOCUMENT_DEFAULT` (12pt, [Overview §5.2](/Docs/Overview) 지정) 다 |
 
 RunId 는 Document 차원에서 유일하므로 (I-D8) 어느 paragraph 의 어느 run 인지를 식별자만으로 결정할 수 있습니다 (ParagraphId 와 동일한 Document-level 유일성 패턴, I-D7 / I-D6 와 일관).
+
+carrier 용도(빈 문단의 문자 서식 운반체)와 그 승계·정리 규칙의 계약은 [editor Spec §20](/Docs/Specs/editor/docunote-editor-spec) 이 소유하며, 여기서는 `text` 필드가 그 용도를 수용한다는 사실만 명시한다.
 
 ### 3.9 PageElement (sealed interface)
 
@@ -982,7 +984,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 | ID | Invariant |
 |----|-----------|
-| **I-R1** | `text` 는 빈 문자열 가능 |
+| **I-R1** | `text` 는 빈 문자열 가능 — 빈 문단의 문자 서식 carrier 로 쓰이며 `.dnote` 에 그대로 실린다(문단당 최대 1개). carrier 를 유지·시드·정리하는 절차 불변식은 [editor Spec I-EE1 (§20)](/Docs/Specs/editor/docunote-editor-spec) 이 소유한다 — 본 항은 값 허용 범위만 규정한다 |
 | **I-R2** | `format` 유효 |
 
 ### 5.8 PageElement 전용

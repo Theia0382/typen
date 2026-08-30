@@ -626,9 +626,10 @@ pendingFormat 은 다음 이벤트 발생 시 자동 해제됩니다 (`_pendingF
 | Selection 변경 (collapsed → range, 또는 다른 위치로 collapse) | 사용자 의도 컨텍스트 변경 |
 | `DeleteBackward` / `DeleteForward` dispatch | 삭제 동작으로 서식 적용 의도 소멸 |
 | `Undo` / `Redo` dispatch | 이전 상태로 회귀하므로 pendingFormat 무효 |
-| `InsertParagraphBreak` dispatch | paragraph 분할 시 서식 적용 의도 소멸 |
 
 ViewModel 의 dispatch 함수에서 위 command 들에 대해 pendingFormat 을 명시적으로 null 로 초기화합니다.
+
+`InsertParagraphBreak` dispatch 는 pendingFormat 을 **보존**합니다 — paragraph 분할은 owner 페이지 전환이 아니라 같은 편집 문맥 안의 연속 동작이므로, 토글 의도는 Enter 를 넘어 새 문단의 첫 입력까지 생존합니다. 새 문단 첫 `InsertText` 의 Phase 2 소비(§20 의 carrier base 위에 pendingFormat patch 가 overlay)에서 소비되며, 그 밖의 해제 조건(`MoveCursor` / selection 변경 / 삭제 / Undo·Redo)은 그대로 적용됩니다 — 전역 sticky 가 아니라 문맥 이탈에서만 해제됩니다.
 
 ##### 4.3.3.4 Toolbar 반영 (pendingFormat overlay)
 
@@ -2062,7 +2063,9 @@ fun EditorScreen(
  * 단순화 정책:
  * - cursor.charOffset 이 정확히 Run 경계 시점 → 직전 Run 의 format
  * - cursor.charOffset 이 Run 안 → 그 Run 의 format
- * - paragraph 가 비어있는 (runs.isEmpty()) 경우 → default TextFormat
+ * - paragraph 가 비어있는 (runs.isEmpty()) 경우 → 빈 문단은 문자 서식 carrier Run 을
+ *   보유하므로(§20) findRunAtOffset 이 그 carrier 를 반환한다. carrier 가 없는 경우
+ *   (legacy 무 carrier 문단)만 문서 기본 상수로 낙하한다
  * - pendingFormat 이 non-null 이면 base format 에 overlay 하여 반환 (§11.4.4)
  */
 private fun deriveFormattingViewState(
@@ -2074,7 +2077,7 @@ private fun deriveFormattingViewState(
         ?: return FormattingViewState()
     val alignment = paragraph.format.alignment
     val run = paragraph.findRunAtOffset(cursor.charOffset)
-    val baseTextFormat = run?.format ?: TextFormat()
+    val baseTextFormat = run?.format ?: TextFormat.DOCUMENT_DEFAULT
     val effectiveTextFormat = if (pendingFormat != null)
         pendingFormat.applyTo(baseTextFormat)
     else
@@ -2502,6 +2505,8 @@ data class CursorPolicy(
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §1.3·§11.2 가 규정하는 외부 install 진입점 2종화(`installDocument` + `adoptRelayout`)의 결정 근거 — dispatch 는 여전히 유일한 mutation 진입점이며, 이 둘은 그 예외가 아니라 바깥 범주(외부 문서 설치)임을 §1.3·§11.2 가 함께 구별한다 |
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §11.2 가 명시하는 `adoptRelayout` 의 존재 이유(density 변경 재생성에서의 표시 경계 재정합)와, 기기 간 줄바꿈 불일치 자체는 본 이슈 범위 밖으로 남는다는 한계의 근거 |
+| [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §20 전체(carrier 불변식·승계 기준·시드 지점·정리 규칙)와 §11.4.2 의 default 낙하 재정의의 결정 근거 |
+| [ADR-0042](/Docs/Decisions/ADR-0042-서식토글의도의Enter생존) | 서식 토글 의도(pendingFormat)의 Enter 생존 (문맥 이탈 해제는 유지) | §4.3.3.3 해제 조건 표에서 `InsertParagraphBreak` 이 빠지고 보존 문면으로 대체된 근거 |
 
 ---
 
@@ -2611,6 +2616,81 @@ invisible `BasicTextField`(§9.1 이 IME 통로로 규정하는 필드)는 화�
 | 무스크롤 탭 | 위 계약을 만족하지 않는 탭 — 우주에서 스크롤 보유 탭을 뺀 여집합이며 현재 공집합이다. 콘텐츠가 패널 세로 예산을 넘으면 압착·클립되므로, 이 탭에만 성립하는 판정(세로 예산 초과 부기 등)은 대상이 비어 도달 불가 상태다 | §19.4 정의처의 무스크롤 탭 소스 집합 |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
+
+---
+
+## 20. 빈 문단 문자 서식 carrier 불변식
+
+문자 서식이 영속되는 자리는 `Run.format` 뿐이다([Domain Model §3.8](/Docs/Specs/domain-model/docunote-domain-model-spec)) — `Paragraph` 에는 문자 서식을 담을 필드가 없다. 문단의 `runs` 가 빈 리스트가 되는 순간 그 문단의 문자 서식은 구조적으로 소실된다. 본 절은 `EditorEngine` 이 이 소실을 막기 위해 유지하는 불변식과, 그 불변식이 기대는 승계 산식·정리 규칙을 규정한다. 결정 근거는 [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) 이 소유하며 본 절은 계약 서술만 담는다.
+
+### 20.1 불변식 (I-EE1)
+
+> **I-EE1**: `EditorEngine` 이 생성하거나 비우는 문단은 문자 서식 **carrier**(`text = ""` 인 `Run`)를 유지한다. carrier 의 `format` 은 §20.2 의 승계 기준 F 를 따른다 — 단 시드 대상 문단에 이미 carrier 가 잔존하는 경우 그 carrier 가 우선한다(재발급 금지). 승계 원천이 없는 경우(legacy 무 carrier 문단의 파생)만 예외로 carrier 없이 남을 수 있다.
+
+carrier 는 [Domain Model I-R1](/Docs/Specs/domain-model/docunote-domain-model-spec)(`text` 는 빈 문자열 가능)의 특별 타입이 아니다 — Run 이 이미 허용하는 형상을 특정 용도(문서 서식의 운반체)로 쓰는 것뿐이며, `.dnote` 에 별도 스키마 필드 없이 그대로 실린다.
+
+**규범 주체는 `EditorEngine` 으로 한정된다.** 빈 `runs` 의 paragraph 를 만드는 코드는 `LayoutEngine` 의 재분할 helper 에도 있으나, 그 산출은 편집 명령이 아니라 레이아웃 재분할의 결과이므로 이 불변식의 시드 대상이 아니다(§20.3 범위 밖 항목).
+
+carrier 는 **문서 서식의 운반체**이지 서식 토글 의도의 보관소가 아니다 — 토글 의도는 §4.3.3 의 `pendingFormat`(Application transient)에 남는다. 이 분리가 [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) 와 정합한다: 0019 는 프리셋 **의도** 채널의 도메인 필드화를 기각했고, carrier 는 의도 채널이 아니라 이미 확정된 문서 상태의 운반체다.
+
+### 20.2 승계 기준 F
+
+carrier 의 format 은 새 산식이 아니라 커서 위치 실효 서식 조회의 기존 SSoT 를 분리 지점에 적용한 값이다.
+
+> **F(paragraph, charOffset) ≔ `paragraph.findRunAtOffset(charOffset)?.format`**
+
+`findRunAtOffset` 은 `charOffset` 이 정확히 Run 경계일 때 **직전 Run** 을, `charOffset == 0` 일 때 **첫 Run** 을 반환한다([Domain Model §3.7](/Docs/Specs/domain-model/docunote-domain-model-spec)). 케이스별 귀결:
+
+| 케이스 | F 의 값 |
+|--------|---------|
+| 문단 끝 분할(빈 rightPart) | 직전(마지막) Run 의 format |
+| 문단 시작 분할(빈 leftPart) | 우측 첫 Run 의 format |
+| Run 경계 중간 분할 | 직전 Run 의 format |
+| Run 내부 분할 | 그 Run 의 format (좌우 동일 format 재발급 — 시드 불요) |
+| 빈 runs (legacy 무 carrier 문단) | null — 시드 생략, 이후 첫 입력은 §20.5 의 문서 기본 상수로 낙하 |
+| 빈 runs + carrier 보유 문단 | carrier 의 format (연속 분할의 승계 연속성 기제) |
+
+**Run 경계 중간 분할의 우측 문단이 비어있지 않은 경우**는 조건부로 선두에 carrier 를 시드한다 — 분할 후 우측 첫 Run 의 format 이 F 와 다를 때만 시드하고, 같으면 시드하지 않는다(무변화·garbage 0). 이 조건부 시드가 "분리 지점의 표시 서식(F)"과 "첫 입력이 실제로 받는 서식"을 같은 원천(carrier)으로 일치시킨다.
+
+### 20.3 시드 지점
+
+| 경로 | 시드 지점 | carrier format |
+|------|-----------|-----------------|
+| 문단 끝/내부 분할의 빈 rightPart, Run 경계 중간 분할의 조건부 선두 | paragraph 분할(Enter·내부 개행 공용) | F(원본, charOffset) — override 전달 시 그 값 우선 |
+| 문단 시작 분할의 빈 leftPart | 동일 | F(원본, 0) = 원본 첫 Run (override 미적용) |
+| 새 페이지 삽입 첫 문단 | 새 페이지 삽입 | 커서 위치 실효 서식 F(커서 문단, cursor.charOffset), 없으면 §20.5 문서 기본 상수 |
+| 문단의 마지막 글자 삭제 | 문자 삭제(한글 IME 조합의 Replace 연쇄 포함) | F(삭제 전 paragraph, absoluteCharOffset) — 삭제된 Run 과 항상 같은 값 |
+| EphemeralPage 삭제의 flow 범위 접합 | flow 범위 삭제(joined 가 빈 경우) | F(원본 start 문단, startCharInPara) |
+| (범위 밖) 레이아웃 재분할의 빈 paragraph | — 시드 미적용 | — (§20.1 규범 주체 한정 근거) |
+
+paragraph 분할 알고리즘 자체(§4.1·§8.4)는 변경되지 않는다 — 시드는 각 소비처(위 표의 경로) 수준에서 수행된다. §8.4 페이지 나누기(Page Split)는 좌우 part 가 모두 비어있지 않은 형상만 만들므로 이 표의 시드 대상이 아니다.
+
+### 20.4 정리(흡수) 규칙 — zero-length garbage 봉쇄
+
+문단에 삽입이 발생하면, 삽입 결과에서 `text` 가 빈 Run 을 전량 제거한다. 삽입 text 는 non-empty 가 보장되므로 결과 문단이 다시 비는 경우는 없다. 필터는 인접 동일 format Run 병합보다 **먼저** 적용된다 — 이질 format carrier 가 병합을 가로막는 상태를 없애기 위함이다.
+
+귀결: carrier 는 (i) 입력을 받아 실 Run 이 되거나, (ii) 그 문단의 다른 입력 시 제거된다. 문단당 carrier 는 최대 1개이며, 입력 직후에는 0개다. Run 경계 중간 분할의 선두 carrier(§20.2)는 같은 문단의 **다른 위치** 입력 시에도 제거된다 — 그 위치의 서식 의도는 소멸한다(워드프로세서의 캐럿 서식과 동일하게 transient).
+
+범위 서식 적용(collapsed 아닌 `ApplyTextFormat`)은 zero-length carrier 를 `startOffset <= runStart <= endOffset` 조건으로 범위 안에 포함시켜 patch 를 적용한다(텍스트 분할 없이 format 교체만) — 그러지 않으면 선두 carrier 만 옛 서식으로 남아 조회(§20.6)와 이후 삽입이 stale 서식을 보게 된다.
+
+collapsed `ApplyTextFormat` 은 도메인 NoOp 을 유지한다 — 빈 문단에서의 토글은 carrier 를 갱신하지 않고 `pendingFormat` 만 갱신한다.
+
+### 20.5 기본 서식 SSoT 상수
+
+carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단의 첫 입력, 빈 줄 높이 측정의 무 carrier 폴백 등)은 `TextFormat.DOCUMENT_DEFAULT`(12pt, [Overview §5.2](/Docs/Overview) SSoT 지정)로 통일한다. `TextFormat()` 생성자 자체의 기본값은 변경하지 않는다 — kotlinx.serialization 의 생략 필드 복원 의미론이 걸려 있다.
+
+### 20.6 소비 (조회·착지·측정)
+
+- **조회**: `findRunAtOffset` 이 carrier 를 자연 반환하므로, §4.3.3.4 툴바 표시와 §11.4 `deriveFormattingViewState` 는 추가 코드 없이 carrier format 을 base 로 삼는다. `pendingFormat` 소비(§4.3.3.2)의 base 조회도 동일 경로다.
+- **착지**: override 없는 삽입은 단독 carrier 에 직접 삽입되어 실 Run 이 된다. override 있는 삽입(§4.3.3.2)은 carrier 앞에 새 Run 을 삽입하고, §20.4 의 정리 규칙이 남은 carrier 를 제거한다.
+- **측정**: 빈 문단의 줄 높이·baseline 측정은 carrier Run 의 format 을 기준으로 한다 — 승계 서식이 빈 줄의 표시 높이에도 반영된다. 승계 원천이 없는 legacy 무 carrier 문단은 §20.5 문서 기본 상수로 측정한다.
+
+### 20.7 모듈 용어
+
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|------|------|------|
+| carrier (Run) | `text = ""` 인 `Run` 으로서 빈 문단의 문자 서식 운반체. Domain Model 상 특별 타입이 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt` |
+| 승계 기준 F | 분리 지점의 실효 서식 조회 산식 — `findRunAtOffset` 경계 정책의 재사용 | `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:findRunAtOffset` |
 
 ---
 
