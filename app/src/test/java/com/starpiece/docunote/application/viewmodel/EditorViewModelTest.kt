@@ -522,6 +522,79 @@ class EditorViewModelTest {
  }
 
  // ========================================
+ // installRecoveredDocument — 복구 스냅샷 주입 (dirty 유지 + installDocument 와 멱등 가드 공유)
+ // ========================================
+
+ @Test
+ fun `installRecoveredDocument — 주입 후 dirty 유지 — flushNow 시 실제 저장 발생`() = runTest {
+ val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+ val vmWithAutoSave = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = "item-with-autosave",
+ libraryRepository = libraryRepository,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ logger = NoOpLogger,
+ ),
+ )
+
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = vmWithAutoSave.installRecoveredDocument(
+ "item-with-autosave", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+
+ assertTrue(installed)
+ assertSame(recoveredDocument, vmWithAutoSave.document.value)
+ assertEquals(1L, vmWithAutoSave.documentVersion.value)
+
+ // markInstalled() 미호출 — savedVersion 이 documentVersion 을 따라가지 않아 dirty 로 남는다.
+ // T9(:491-522) 과 대칭인 반대편 축이다 — 이 상태에서 flushNow (즉시 저장 시도)는 실제 저장을
+ // 발생시켜야 한다. 복구 주입이 clean 판정돼 자동 저장 대상에서 탈락하는 회귀(복구본 재유실)를
+ // 이 오라클이 잡는다.
+ vmWithAutoSave.autoSave.flushNow()
+
+ coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ @Test
+ fun `installRecoveredDocument — 동일 sourceKey 재호출은 no-op — 문서·documentVersion 무변경`() = runTest {
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = viewModel.installRecoveredDocument(
+ "source-A", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+ assertTrue(installed)
+ assertSame(recoveredDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // Activity 재생성 재현 — 같은 sourceKey 로 재호출해도 세션 상태(문서·documentVersion)를
+ // 되감지 않아야 한다 — installDocument 와 동일한 되감기 차단 축을 공유한다.
+ val anotherRecoveredDocument = Document.createEmpty()
+ val reinstalled = viewModel.installRecoveredDocument(
+ "source-A", anotherRecoveredDocument, recoveredCursor, recoveredSelection
+ )
+
+ assertFalse(reinstalled)
+ assertSame("no-op 은 기존 설치 문서를 보존해야 한다", recoveredDocument, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
+ }
+
+ // ========================================
  // XL-1 — adoptRelayout (D2, Activity 재생성 재-layout 채택)
  // ========================================
 

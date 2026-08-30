@@ -763,6 +763,38 @@ class EditorViewModel(
  }
 
  /**
+ * 복구 스냅샷 주입 — [installDocument] 와 동일한 멱등 가드([installedSourceKey])를
+ * 공유하되, [com.starpiece.docunote.application.autosave.AutoSaveController.markInstalled]
+ * 를 호출하지 않는다.
+ *
+ * 복구 스냅샷은 디스크의 본 파일에 존재하지 않는 문서이므로 "로드본 = 저장된 상태" 전제가
+ * 성립하지 않는다 — [setDocument] 가 올리는 `documentVersion` 증가가 그대로 dirty 로
+ * 남아, 표준 자동 저장이 이 복구본을 본 파일로 영속화한다.
+ *
+ * 멱등 가드를 [installDocument] 와 공유하는 이유도 동일하다 — Activity 재생성 등으로
+ * 호출자가 같은 [sourceKey] 로 재호출해도, 이미 진행된 세션 중 편집분을 스냅샷 당시 구
+ * 상태로 되감지 않는다. 가드가 발동(반환 `false`)하면 호출자는 [adoptRelayout] 폴백으로
+ * 현재 문서를 재-layout 채택해야 한다.
+ *
+ * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`) — [installDocument] 와
+ *   동일한 `installedSourceKey` 를 공유해 판별한다.
+ * @param document 복구 스냅샷에서 읽은 [Document] 인스턴스.
+ * @param cursor 설치 직후 [Cursor] — 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어
+ *   호출자가 새로 산출한 좌표를 전달해야 한다 (기존 cursor 재사용은 성립하지 않는다).
+ * @param selection 설치 직후 [Selection].
+ * @return 설치를 실제로 수행했으면 `true`, 이미 같은 [sourceKey] 로 설치돼 no-op 이었으면
+ *   `false` — 호출자는 반환값과 무관하게 [EditorViewModel.document] (VM 의 현재 문서
+ *   [StateFlow]) 를 기준으로 후속 처리해야 한다.
+ */
+ fun installRecoveredDocument(sourceKey: String, document: Document, cursor: Cursor, selection: Selection): Boolean {
+ if (installedSourceKey == sourceKey) return false
+ installedSourceKey = sourceKey
+ setDocument(document, cursor, selection)
+ // markInstalled() 미호출 — 복구본은 dirty 로 남아 표준 자동 저장이 본 파일에 영속화한다.
+ return true
+ }
+
+ /**
  * 재-layout 산출 문서의 채택 — Activity 재생성 등으로 신규 조립된
  * [com.starpiece.docunote.domain.layout.LayoutEngine] 이 본 ViewModel 의 현재 문서를
  * 재-layout 한 결과를 설치한다.
