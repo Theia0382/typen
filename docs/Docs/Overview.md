@@ -70,14 +70,16 @@ flowchart LR
 | 이웃 | 교환 데이터 | 방향 |
 |---|---|---|
 | 사용자 | 펜 입력(필압 포함) · 키 입력 · 터치 제스처 / 화면 렌더 결과 | 양방향 |
-| Android SAF | `.dnote` Import(읽기 — MIME allowlist 안내 + 가져오기 시 형식 검증), `.dnote` · PDF Export(쓰기) | 양방향 |
-| 타 앱 (ACTION_VIEW) | `.dnote` URI — vendor MIME `application/vnd.docunote.document+zip` + 확장자 폴백 | 인바운드 |
+| Android SAF | `.dnote` Import(읽기 — openable 문서 한정 · MIME allowlist 안내 + 가져오기 시 형식 검증), `.dnote` · PDF Export(쓰기) | 양방향 |
+| 타 앱 (ACTION_VIEW) | `.dnote` URI — vendor MIME `application/vnd.docunote.document+zip` + 확장자 폴백. 수용 판정은 SAF 와 동일한 가져오기 형식 검증 | 인바운드 |
 | PDF 뷰어·인쇄 앱 | Export 된 PDF 파일 | 아웃바운드 |
 | 앱 전용 내부 저장소 (`filesDir/library`) | `.dnote` 원본 + 라이브러리 인덱스. 외부 앱·파일 매니저에 노출되지 않는다 | 양방향 |
 | 캐시 (`cacheDir`) | 썸네일 비트맵 — 소실돼도 재생성 가능한 파생 데이터 | 양방향 |
 | 네트워크 | 없음 | — |
 
 저장 경계는 단일 프로세스 앱이라 별도의 컨테이너 층을 이루지 않으므로 여기 시스템 컨텍스트에 흡수해 그린다. 외부 세계와 앱 데이터가 만나는 지점은 SAF 와 ACTION_VIEW 두 곳뿐이며, 그 밖의 경로로는 앱이 관리하는 문서에 도달할 수 없다.
+
+두 진입 채널은 형식 수용 여부를 각자 판정하지 않는다 — 진입 시점의 MIME · 확장자 선언은 고를 대상을 좁히는 안내이고, 수용 판정의 권위는 §5.2 가 지정한 가져오기 형식 검증 하나가 단독으로 갖는다.
 
 ---
 
@@ -237,8 +239,11 @@ flowchart TB
 | cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(2-tuple). 문서 좌표 산출은 위 `PositionCalculator` 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, `PositionCalculator` 행의 위치 계산과는 층위가 다르다) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | 렌더·install 대상 문서 산출 (매체 export·화면 로드 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더·hold·install 대상으로 채택 — 진입점마다 다른 엔진이 만든 `flowRange` chain 을 그대로 그려 생기는 교차 엔진 이중 렌더·결락을 구조로 배제한다) | 각 매체 스택 팩토리 `create` · Editor scope 의 두 경로 — 로드(`EditorDependencies` factory 산출을 install 대상으로 채택) 와 재생성(같은 scope 재진입 시 `EditorScreenHost` 가 신규 scope 엔진으로 재-layout 한 산출을 `adoptRelayout` 으로 채택) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` (조립은 `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` 의 scoped factory) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` → `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` |
+| import 수용 / 거부(형식) 판정 권위 (SAF · ACTION_VIEW 두 진입 채널 공통 — magic → manifest → 본문 3단 게이트를 파일 복사 이전에 통과한 것만 라이브러리에 등재된다. 진입 채널의 MIME allowlist · 확장자 선언은 안내이지 판정이 아니다) | `LocalLibraryRepository.importFromStream` | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` |
 
 **우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다. (예: 썸네일 DPI 는 Renderer Spec 안에서 서술이 갈린다 — 코드는 고정 상수 하나를 권위로 둔다.)
+
+Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는 [ADR-0040](/Docs/Decisions/ADR-0040-Import필터하이브리드정책) 이 소유한다.
 
 ### 5.3 결정론성
 
