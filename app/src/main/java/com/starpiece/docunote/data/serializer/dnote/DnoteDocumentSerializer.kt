@@ -318,8 +318,8 @@ class DnoteDocumentSerializer(
  * @throws DeserializationException 도메인 역직렬화 실패 (sealed unknown discriminator 포함)
  * @throws DomainInvariantViolation 도메인 관계 invariant 위반
  * @throws java.io.IOException 스트림 읽기 실패
+ * @see deserializeForRecovery (복구 전용 — validate 생략, 소비자는 사이드카 저장소 1곳으로 격리)
  */
- @OptIn(ExperimentalSerializationApi::class)
  override fun deserialize(input: InputStream): Document {
  // 1~6 단계는 deserializeCommon 이 공통 수행 (DRY — deserializeForRecovery 와 공유).
  val document = deserializeCommon(input)
@@ -348,7 +348,9 @@ class DnoteDocumentSerializer(
  *
  * 저장 실패 시점의 편집 스냅샷은 저장 게이트를 통과하지 못했을 수 있는 상태(예:
  * 진행 중인 편집이 만드는 일시적 invariant 위반)를 포함할 수 있으므로, 격리 보존된
- * 스냅샷을 다시 읽어들이는 경로는 그 상태를 검증 없이 복원할 수 있어야 합니다.
+ * 스냅샷을 다시 읽어들이는 경로는 그 상태를 도메인 관계 invariant 검증
+ * ([DocumentValidator]) 없이 복원할 수 있어야 합니다. 단일 인스턴스 invariant (모델
+ * init 에서 강제되는 규칙)는 이 경로에서도 그대로 적용되며 우회 대상이 아닙니다.
  * 복원된 문서가 다시 표준 저장 경로로 들어가면 [DocumentValidator.validate] 가
  * 통상적으로 재적용되어 최종 방어선이 유지됩니다.
  *
@@ -360,10 +362,11 @@ class DnoteDocumentSerializer(
  * @throws CorruptedContainerException 컨테이너 무결성 손상
  * @throws UnsupportedFormatVersionException Major 버전 불일치 (loose)
  * @throws DeserializationException 도메인 역직렬화 실패 (sealed unknown discriminator 포함)
+ * @throws DomainInvariantViolation 단일 인스턴스 invariant (모델 init) 위반 — 생략되는
+ * 것은 [DocumentValidator] 의 관계 invariant 검증뿐이며, 이 예외는 계속 던져질 수 있음
  * @throws java.io.IOException 스트림 읽기 실패
  * @see deserialize
  */
- @OptIn(ExperimentalSerializationApi::class)
  fun deserializeForRecovery(input: InputStream): Document = deserializeCommon(input)
 
  /**

@@ -427,32 +427,69 @@ class LocalFileManagerTest : BaseTest() {
  fun writeAtomic_fdSyncIsCalledAfterWriterInsideUseBlockBeforeMove() {
  val source = File(LOCAL_FILE_MANAGER_SOURCE_PATH).readText()
 
- assertWithMessage(
- "LocalFileManager 소스에서 os.fd.sync() 호출을 찾지 못했다 — D7=B 내구성 확정이" +
- " 구현되지 않았다"
- ).that(source).contains("os.fd.sync()")
-
- // KDoc 이 "os.fd.sync()" / "writer(os)" 를 문면 설명으로도 인용하므로, 실제 코드
- // 호출(use 블록 시작 이후)만 잡도록 각 탐색을 이전 탐색 결과 뒤에서 이어간다.
+ // 라인 선두(공백만 선행) 기준 구조적 정규식 — KDoc 이 같은 호출 표현을 `백틱`
+ // 인용문·주석으로도 서술하므로, 문자열 substring 탐색은 그 인용문에도 매치되고
+ // "// os.fd.sync()" 로 주석 처리된 코드에도 매치되어(indexOf 는 위치만 재고 접두사를
+ // 보지 않음) 무음으로 통과한다. 라인 선두 정규식은 실제 호출(주석·인용문이 아닌)만
+ // 찾는다.
  val useBlockStart = source.indexOf("FileOutputStream(tmp).use { os ->")
- val writerCall = source.indexOf("writer(os)", startIndex = useBlockStart)
- val fdSync = source.indexOf("os.fd.sync()", startIndex = writerCall)
- val useBlockEnd = source.indexOf("}", startIndex = fdSync)
- val moveCall = source.indexOf("moveAtomically(tmp, targetFile)", startIndex = useBlockEnd)
-
  assertWithMessage("FileOutputStream(tmp).use { 블록을 찾지 못했다")
  .that(useBlockStart).isGreaterThan(-1)
- assertWithMessage("writer(os) 호출을 찾지 못했다")
- .that(writerCall).isGreaterThan(-1)
- assertWithMessage("moveAtomically(tmp, targetFile) 호출을 찾지 못했다")
- .that(moveCall).isGreaterThan(-1)
+
+ val writerMatch = Regex("(?m)^[ \\t]*writer\\(os\\)")
+ .find(source, useBlockStart)
+ assertWithMessage(
+ "writer(os) 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다"
+ ).that(writerMatch).isNotNull()
+ val writerCall = writerMatch!!.range.first
+
+ val fdSyncMatch = Regex("(?m)^[ \\t]*os\\.fd\\.sync\\(\\)")
+ .find(source, writerCall)
+ assertWithMessage(
+ "os.fd.sync() 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다 — D7=B" +
+ " 내구성 확정이 구현되지 않았거나 주석 처리되었다"
+ ).that(fdSyncMatch).isNotNull()
+ val fdSync = fdSyncMatch!!.range.first
+
+ // use 블록의 실제 닫는 위치를 fdSync 와 독립적으로(중괄호 균형) 산출한다 —
+ // fdSync 로부터 "}" 를 재탐색하면 fdSync 가 어디에 있든 그 뒤의 첫 "}" 를 항상
+ // 찾아내므로 "블록이 닫히기 전" 봉쇄를 검사하지 못한다(테스트명의 InsideUseBlock
+ // 주장을 실측으로 뒷받침하지 못함).
+ val braceStart = source.indexOf('{', useBlockStart)
+ assertWithMessage("use 블록의 여는 중괄호를 찾지 못했다").that(braceStart).isGreaterThan(-1)
+ var depth = 0
+ var i = braceStart
+ var useBlockEnd = -1
+ while (i < source.length) {
+ when (source[i]) {
+ '{' -> depth++
+ '}' -> {
+ depth--
+ if (depth == 0) {
+ useBlockEnd = i
+ break
+ }
+ }
+ }
+ i++
+ }
+ assertWithMessage("use 블록의 닫는 중괄호를 찾지 못했다(중괄호 불균형)")
+ .that(useBlockEnd).isGreaterThan(-1)
+
+ val moveMatch = Regex("(?m)^[ \\t]*moveAtomically\\(tmp, targetFile\\)")
+ .find(source, useBlockEnd)
+ assertWithMessage(
+ "moveAtomically(tmp, targetFile) 의 실제 호출(라인 선두, 주석·인용문 제외)을" +
+ " 찾지 못했다"
+ ).that(moveMatch).isNotNull()
+ val moveCall = moveMatch!!.range.first
 
  assertWithMessage("os.fd.sync() 가 use 블록 시작보다 앞에 있다 — 블록 밖에서는 FD 가 열려있지 않다")
  .that(fdSync).isGreaterThan(useBlockStart)
  assertWithMessage("os.fd.sync() 가 writer(os) 호출보다 앞에 있다 — writer 가 바이트를 전량 내려보내기 전에 sync 되면 무의미하다")
  .that(fdSync).isGreaterThan(writerCall)
- assertWithMessage("os.fd.sync() 가 use 블록이 닫히기 전(자동 close 전)에 없다")
- .that(useBlockEnd).isGreaterThan(-1)
+ assertWithMessage("os.fd.sync() 가 use 블록이 닫히기 전(자동 close 전)에 없다 — 블록 밖 sync 는 이미 close 된 FD 에 대한 호출이라 무의미하다")
+ .that(fdSync).isLessThan(useBlockEnd)
  assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 D7=B 순서 계약 위반")
  .that(moveCall).isGreaterThan(fdSync)
  }

@@ -59,8 +59,8 @@ import java.io.OutputStream
  * [SafFileBridge] 는 tmp 스테이징 절차(1)는 동일하게 재사용하지만, 목적지 교체
  * 단계는 **동일 atomic 정책을 위임받지 않습니다** — `ContentResolver` 스트림
  * 제약으로 목적지 원자 교체가 불가능해 tmp 작성 + 스트리밍 복사까지만 보장합니다
- * (usableSpace 사전 체크도 부재). 두 흐름의 정책 차이는 [SafFileBridge] KDoc 을
- * 참조하십시오.
+ * (usableSpace 사전 체크도 부재). 내구성 계약(fsync)도 이 흐름에는 적용되지
+ * 않습니다. 두 흐름의 정책 차이는 [SafFileBridge] KDoc 을 참조하십시오.
  *
  * # 콜백 패턴 채택 근거
  *

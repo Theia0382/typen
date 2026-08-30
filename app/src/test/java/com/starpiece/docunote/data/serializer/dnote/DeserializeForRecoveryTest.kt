@@ -9,9 +9,14 @@ import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /**
  * [DnoteDocumentSerializer.deserializeForRecovery] 검증 테스트 (T-AC2-1).
@@ -84,7 +89,9 @@ class DeserializeForRecoveryTest {
 
     @Test
     fun `유효 문서 라운드트립 시 deserializeForRecovery 와 deserialize 결과가 동등하다`() {
-        // 회귀 가드 — validate 생략이 정상 문서의 복원 결과를 바꾸지 않아야 한다
+        // 회귀 가드 — validate 생략이 정상 문서의 복원 결과를 바꾸지 않아야 한다.
+        // viaRecovery 와 viaStandard 를 구조적으로 대조하여, 복구 경로가 본문(단락 /
+        // run 텍스트 / 페이지 설정)을 통째로 잃는 회귀를 검출한다.
         val original = Document.createEmpty()
         val out = ByteArrayOutputStream()
         serializer.serialize(original, out)
@@ -97,5 +104,85 @@ class DeserializeForRecoveryTest {
         assertThat(viaRecovery.pages).hasSize(1)
         assertThat(viaRecovery.pages.first()).isInstanceOf(PermanentPage::class.java)
         assertThat(viaRecovery.id).isEqualTo(viaStandard.id)
+
+        val recoveryPage = viaRecovery.pages.first() as PermanentPage
+        val standardPage = viaStandard.pages.first() as PermanentPage
+        assertThat(recoveryPage.pageSettings).isEqualTo(standardPage.pageSettings)
+        assertThat(recoveryPage.flow.paragraphs).hasSize(standardPage.flow.paragraphs.size)
+        recoveryPage.flow.paragraphs.zip(standardPage.flow.paragraphs).forEach { (rp, sp) ->
+            assertThat(rp.runs.map { it.text }).isEqualTo(sp.runs.map { it.text })
+        }
+    }
+
+    // ============================================================
+    // 컨테이너 게이트 보존 (1~6단계는 여전히 강제됨 — validate 만 생략)
+    // ============================================================
+
+    private data class EntryRaw(val name: String, val method: Int, val content: ByteArray)
+
+    private fun readAllRawEntries(zipBytes: ByteArray): List<EntryRaw> {
+        val out = mutableListOf<EntryRaw>()
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zin ->
+            var e = zin.nextEntry
+            while (e != null) {
+                out += EntryRaw(e.name, e.method, zin.readBytes())
+                zin.closeEntry()
+                e = zin.nextEntry
+            }
+        }
+        return out
+    }
+
+    private fun rebuildZip(entries: List<EntryRaw>): ByteArray {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zout ->
+            entries.forEach { raw ->
+                val entry = ZipEntry(raw.name).apply {
+                    method = raw.method
+                    if (raw.method == ZipEntry.STORED) {
+                        size = raw.content.size.toLong()
+                        compressedSize = raw.content.size.toLong()
+                        crc = CRC32().apply { update(raw.content) }.value
+                    }
+                }
+                zout.putNextEntry(entry)
+                zout.write(raw.content)
+                zout.closeEntry()
+            }
+            zout.finish()
+        }
+        return baos.toByteArray()
+    }
+
+    /**
+     * 정상 .dnote 의 document.json 내용만 변조하고 manifest.json 의 체크섬은 그대로
+     * 유지 — 4단계(체크섬 검증)가 SHA-256 불일치로 실패하도록 유도한다.
+     */
+    private fun tamperDocumentJsonWithoutUpdatingChecksum(originalZipBytes: ByteArray): ByteArray {
+        val entries = readAllRawEntries(originalZipBytes).map { raw ->
+            if (raw.name == DnoteFormat.DOCUMENT_ENTRY_NAME) {
+                raw.copy(content = raw.content + "corrupt".toByteArray(Charsets.UTF_8))
+            } else {
+                raw
+            }
+        }
+        return rebuildZip(entries)
+    }
+
+    @Test
+    fun `손상된 컨테이너(체크섬 불일치)에 대해 deserializeForRecovery 도 CorruptedContainerException 을 던진다`() {
+        // deserializeForRecovery 가 생략하는 것은 7단계(DocumentValidator.validate)
+        // 뿐이며, 1~6단계 컨테이너 게이트(체크섬 정합 포함)는 deserialize 와 동일하게
+        // 강제되어야 한다.
+        val original = Document.createEmpty()
+        val out = ByteArrayOutputStream()
+        serializer.serialize(original, out)
+        val tampered = tamperDocumentJsonWithoutUpdatingChecksum(out.toByteArray())
+
+        val ex = runCatching {
+            serializer.deserializeForRecovery(ByteArrayInputStream(tampered))
+        }.exceptionOrNull()
+
+        assertThat(ex).isInstanceOf(CorruptedContainerException::class.java)
     }
 }
