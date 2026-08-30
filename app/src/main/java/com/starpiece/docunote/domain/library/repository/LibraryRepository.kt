@@ -159,7 +159,7 @@ interface LibraryRepository {
      *   ([com.starpiece.docunote.domain.exception.DeserializationException] /
      *   [com.starpiece.docunote.domain.exception.InvalidDocumentException] /
      *   [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException] 등)
-     * - I/O 실패 → [com.starpiece.docunote.domain.exception.IOException] 또는 그 하위 타입
+     * - I/O 실패 → `java.io.IOException` 또는 [com.starpiece.docunote.domain.exception.IOException]
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
@@ -168,6 +168,13 @@ interface LibraryRepository {
      *   .dnote 형식이 아님 (magic bytes 검증 실패)
      * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException
      *   manifest.json 누락 또는 손상
+     * @throws com.starpiece.docunote.domain.exception.DeserializationException
+     *   document.json 역직렬화 실패
+     * @throws com.starpiece.docunote.domain.exception.InvalidDocumentException
+     *   document.json 검증 실패 (구조 불변식 위반)
+     * @throws com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
+     *   document.json 의 schemaVersion 이 호환 범위를 벗어남
+     * @throws com.starpiece.docunote.domain.exception.IOException I/O 실패
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 

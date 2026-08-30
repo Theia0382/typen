@@ -7,6 +7,7 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
+import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.FormatDetectorTestFixtures
@@ -41,6 +42,7 @@ import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import io.mockk.coAnswers
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -336,7 +338,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 정상 mimetype + 정상(빈 parts) manifest.json + 지정 document.json 내용을 가진 .dnote ZIP.
  *
  * manifest.parts 가 비어 있어 체크섬 검증을 통과하므로, [documentJsonContent] 만으로
- * 본문 선검증(S4) 게이트의 성공/실패를 가른다 (T-R5 / T-R6).
+ * 본문 선검증(S4) 게이트의 성공/실패를 가른다 (T-R5).
  */
  private fun createDnoteBytesWithDocumentJson(documentJsonContent: String): ByteArray {
  val baos = ByteArrayOutputStream()
@@ -1960,7 +1962,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T28: importFromStream 손상 .dnote (ZIP 형식 아님) → magic 게이트(S2) 가
+ * T28 (= Planning T-R3 강화): importFromStream 손상 .dnote (ZIP 형식 아님) → magic 게이트(S2) 가
  * [InvalidDnoteFormatException] (reason=[InvalidDnoteFormatException.Reason.NOT_A_ZIP]) 로
  * 거부하고, 인덱스·library 디렉토리는 무변경이다.
  */
@@ -1993,7 +1995,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T-R1 (): importFromStream 에 mimetype entry 가 없는 ZIP(manifest.json 만 보유) 을
+ * T-R1 (magic 게이트 — MISSING_MIMETYPE_ENTRY): importFromStream 에 mimetype entry 가 없는 ZIP(manifest.json 만 보유) 을
  * 주입하면 magic 게이트(S2)가 [InvalidDnoteFormatException]
  * (reason=[InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY]) 로 거부한다.
  *
@@ -2120,8 +2122,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  */
  @Test
  fun `T-R6 importFromStream valid dnote succeeds and loads tmp path once`() = runTest(testDispatcher) {
- coEvery { documentRepository.loadDocument(any()) } answers {
- File(firstArg<String>()).inputStream().use { dnoteSerializer.deserialize(it) }
+ val realDocumentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
+ coEvery { documentRepository.loadDocument(any()) } coAnswers {
+ realDocumentRepository.loadDocument(firstArg())
  }
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()

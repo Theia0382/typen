@@ -571,11 +571,16 @@ class DnoteDocumentSerializer(
  * 모든 ZIP entry 를 메모리 Map 으로 읽고, mimetype entry 검증을 동시 수행합니다.
  *
  * 본 메서드는 공통 — Domain Model 에 의존하지 않습니다.
+ *
+ * `deserialize` 는 본 메서드로 mimetype 을 검증하고, import 게이트는
+ * [com.starpiece.docunote.data.serializer.dnote.FormatDetector.detectByMagic] 로 별도
+ * 검증한다 — 두 산식은 ZIP 로컬 헤더 값 일치 검사 유무에서 다르다 (detectByMagic 만 수행).
  */
  private fun readAllEntries(input: InputStream): Map<String, ByteArray> {
  val entries = LinkedHashMap<String, ByteArray>()
 
- // 빈 파일/짧은 파일 사전 검사 (FormatDetector 와 동일 정책: 4 bytes 미만은 EMPTY_FILE).
+ // 빈 파일/짧은 파일 사전 검사 (4 bytes 미만 EMPTY_FILE 임계는 FormatDetector 와 동일.
+ // ZIP 헤더 값 일치 검사는 detectByMagic 에만 있다).
  val buffered: InputStream = if (input.markSupported()) input
  else BufferedInputStream(input, EMPTY_FILE_PROBE_BUFFER)
  buffered.mark(EMPTY_FILE_PROBE_BUFFER)
@@ -839,7 +844,7 @@ class DnoteDocumentSerializer(
  /** SHA-256 알고리즘 식별자. */
  private const val SHA_256_ALGORITHM = "SHA-256"
 
- /** ZIP local header 크기 (PK\x03\x04 = 4 bytes). FormatDetector 와 동일 정책. */
+ /** ZIP local header 크기 (PK\x03\x04 = 4 bytes). 크기 상수만 FormatDetector 와 공통. */
  private const val ZIP_HEADER_SIZE = 4
 
  /** EMPTY_FILE probe 시 [BufferedInputStream] mark/reset 버퍼 크기 */
