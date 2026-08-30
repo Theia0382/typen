@@ -132,7 +132,7 @@ class ActionViewE2ETest {
      */
     @Test
     fun av5_corruptDnoteActionView_doesNotIncreaseLibraryCount() = runBlocking {
-        // 1. 손상된 .dnote fixture (ZIP 헤더 없음 → manifest 부분 파싱 실패)
+        // 1. 손상된 .dnote fixture (ZIP 헤더 없음 → magic 게이트에서 NOT_A_ZIP 거부)
         val corruptFile = createTempFixture("av5-corrupt.dnote").also {
             it.writeBytes(byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()))
         }

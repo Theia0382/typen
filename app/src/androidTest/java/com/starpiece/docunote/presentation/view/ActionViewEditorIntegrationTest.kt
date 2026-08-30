@@ -144,8 +144,8 @@ import java.io.File
  * 초기 구현은 `File(newItem.sourceUri).length() > 0` 직접 stat 검증을 채택했으나, **단독 실행
  * 3/3 PASS** 와 **Tier 3 회귀 (82개 testcase) 에서 length=0 으로 FAIL** 가 발생했다. 원인 분석:
  *
- * - LocalLibraryRepository 의 `ensureLoadedInternal` 은 `if (!initialized)` 가드로 한 번만
- *   인덱스 reload 를 수행한다 (LocalLibraryRepository L384~389).
+ * - `LocalLibraryRepository.ensureLoadedInternal` 은 `if (!initialized)` 가드로 한 번만
+ *   인덱스 reload 를 수행한다.
  * - `MainActivityTestHelper.clearLibraryDir()` 가 setup 에서 baseDir 자체를 삭제해도, 이미
  *   `initialized = true` 인 Repository 는 in-memory `_items` 캐시 상태 그대로 유지한다.
  * - 회귀 실행 시 다른 테스트 (LibraryNewDocumentE2ETest 등) 의 cleanup 후속 atomic write
@@ -153,7 +153,7 @@ import java.io.File
  * - 단독 실행에서는 race 가 일어나지 않아 PASS — 회귀 환경 전용 노이즈.
  *
  * 회피: `LibraryItem.fileSize` 는 importFromStream 이 atomic write **직후** Repository 가 캡처한
- * 값 (L547 ~ 556) — 이는 race 가 끝난 시점의 단일 측정값으로 Repository 의 SSoT 일관성을 보장한다.
+ * 값 (fileSize 측정 단계) — 이는 race 가 끝난 시점의 단일 측정값으로 Repository 의 SSoT 일관성을 보장한다.
  * Repository 영속성 검증 본질은 "byte 가 정상 전달되어 fileSize > 0 으로 측정됐는가" 이지
  * "현재 시점의 디스크 파일이 길이 > 0 인가" 가 아니므로, fileSize 채택이 더 정확한 회귀 가드다.
  *
@@ -288,17 +288,17 @@ class ActionViewEditorIntegrationTest {
             // 한 단계 deep 보강.
             // LibraryItem.fileSize 는 Long? (LibraryItem.kt L47) — null 은 측정 미수행 (legacy
             // 인덱스 호환), 측정된 경우 >= 0 (LibraryItem.kt L57~58).
-            // import 흐름 (LocalLibraryRepository L547~556) 은 항상 `safeLength()` 로 측정한 값을
+            // import 흐름 (importFromStream 의 fileSize 측정 단계) 은 항상 `safeLength()` 로 측정한 값을
             // 채워 넣으므로 본 테스트에서는 non-null + > 0 을 기대한다.
             val newFileSize = newItem.fileSize
             assertNotNull(
                 "AV-EDITOR-1-A: import 결과 fileSize 가 측정되어야 함 " +
-                    "(LocalLibraryRepository.kt L547~556 흐름)",
+                    "(importFromStream 의 fileSize 측정 단계)",
                 newFileSize,
             )
             assertTrue(
                 "AV-EDITOR-1-A: import 결과 fileSize > 0 " +
-                    "(LocalLibraryRepository.kt L547~556 의 safeLength() 측정값, " +
+                    "(importFromStream 의 fileSize 측정 단계에서 safeLength() 로 측정한 값, " +
                     "fileSize=$newFileSize)",
                 newFileSize!! > 0L,
             )
@@ -486,7 +486,7 @@ class ActionViewEditorIntegrationTest {
      */
     @Test
     fun avEditor1C_corruptActionViewThenRecreate_preservesLibraryWithoutImport() = runBlocking {
-        // (1) 손상된 fixture (ZIP 헤더 없음 → manifest 부분 파싱 실패)
+        // (1) 손상된 fixture (ZIP 헤더 없음 → magic 게이트에서 NOT_A_ZIP 거부)
         val corruptFile = helper.createTempFixture(
             name = "av-editor-1-c-corrupt.dnote",
             bytes = byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()),
