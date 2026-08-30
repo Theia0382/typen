@@ -135,6 +135,10 @@ class ImportFailureMessagesTest {
     }
 
     // 전건 사상 단정 — DocumentException 하위 9종 전부가 3종 리터럴 중 하나로 사상됨
+    //
+    // 전건 고정의 실 가드는 production 의 DocumentException exhaustive when
+    // (ImportFailureMessages.kt, 컴파일 시점 — 하위 타입 추가 시 분기 누락이 컴파일 에러로
+    // 드러난다)이며, 이 테스트는 사상 결과가 알려진 3종 문면 안에 드는지만 고정한다.
 
     @Test
     fun allDocumentExceptionSubtypes_mapToOneOfTheThreeKnownMessages() {
@@ -151,7 +155,6 @@ class ImportFailureMessagesTest {
             DeserializationException("bad json"),
         )
 
-        assertThat(allSubtypes).hasSize(9)
         allSubtypes.forEach { cause ->
             assertThat(importFailureMessage(cause)).isIn(knownMessages)
         }

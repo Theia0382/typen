@@ -59,7 +59,7 @@ private const val TAG = "LibraryScreen"
  * # 액션 결선
  *
  * - **AppBar Import** ([Icons.Outlined.FileDownload]) 클릭 → SAF
- *   [ActivityResultContracts.OpenDocument] launcher → [LibraryRepository.importFromStream]
+ *   [OpenableOpenDocument] launcher → [LibraryRepository.importFromStream]
  * - **카드 ⋮ → "이름 변경"** → [RenameDialog] → [LibraryRepository.rename]
  * - **카드 ⋮ → "내보내기"** → SAF [ActivityResultContracts.CreateDocument] launcher
  *   (vendor MIME) → [LibraryRepository.exportToStream]
@@ -82,11 +82,12 @@ private const val TAG = "LibraryScreen"
  *
  * # SAF launcher 2종
  *
- * - **Import**: [ActivityResultContracts.OpenDocument] — 사용자 선택 URI 로 부터 byte stream
- *   복사 (transient 권한). 적용 MIME allowlist = [DNOTE_IMPORT_MIME_TYPES] (3종)
- *   (vendor MIME + `application/octet-stream` + `application/zip`) — SAF 제공자가 vendor MIME
- *   을 보고하지 않는 경우의 picker 비활성을 완화하는 안내일 뿐, 최종 판정은
- *   [LibraryRepository.importFromStream] 사후 검증이 담당한다.
+ * - **Import**: [OpenableOpenDocument] (`ActivityResultContracts.OpenDocument` 서브클래스,
+ *   `Intent.CATEGORY_OPENABLE` 부여 — byte stream 으로 열 수 없는 가상(클라우드 전용) 문서는
+ *   picker 에서 배제된다) — 사용자 선택 URI 로 부터 byte stream 복사 (transient 권한). 적용
+ *   MIME allowlist = [DNOTE_IMPORT_MIME_TYPES] (3종) (vendor MIME + `application/octet-stream`
+ *   + `application/zip`) — SAF 제공자가 vendor MIME 을 보고하지 않는 경우의 picker 비활성을
+ *   완화하는 안내일 뿐, 최종 판정은 [LibraryRepository.importFromStream] 사후 검증이 담당한다.
  * - **Export**: [ActivityResultContracts.CreateDocument] — vendor MIME 으로 새 파일 생성.
  *   suggestedName 은 `sanitizeForFileName(item.displayName).dnote`.
  *
@@ -163,7 +164,7 @@ fun LibraryScreen(
     // PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
     var pendingPdfExportItemId by remember { mutableStateOf<String?>(null) }
 
-    // Import launcher (SAF OpenDocument, DNOTE_IMPORT_MIME_TYPES allowlist 필터)
+    // Import launcher (SAF OpenableOpenDocument, DNOTE_IMPORT_MIME_TYPES allowlist)
     // ContentResolver.openInputStream + use 블록 책임은 호출자.
     // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
     val importLauncher = rememberLauncherForActivityResult(
@@ -190,6 +191,8 @@ fun LibraryScreen(
                     "Import 완료: ${item.displayName}",
                     Toast.LENGTH_SHORT,
                 ).show()
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
             } catch (t: Throwable) {
                 Log.w(TAG, "Import failed", t)
                 // 예외 타입별 분류 문면 — 상세 원인은 Logcat
@@ -482,7 +485,7 @@ internal fun LibraryScreenContent(
  * 일반 호출 사이트에서 try/catch 가 필요 없습니다.
  *
  * @param resolver [android.content.ContentResolver] (`context.contentResolver`)
- * @param uri SAF [androidx.activity.result.contract.ActivityResultContracts.OpenDocument] 결과 URI
+ * @param uri SAF [OpenableOpenDocument] 결과 URI
  * @return SAF 표시 이름 (`.dnote` 확장자 제거됨), 추출 실패 시 `null`
  */
 private fun extractDisplayNameFromUri(resolver: ContentResolver, uri: Uri): String? {

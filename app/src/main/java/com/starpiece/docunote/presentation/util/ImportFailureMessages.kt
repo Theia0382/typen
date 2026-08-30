@@ -39,9 +39,9 @@ private const val CORRUPTED_OR_INCOMPATIBLE_MESSAGE =
  * # FQN 규율
  *
  * `domain.exception` 패키지는 [DomainFileNotFoundException]·[DomainIOException] 이라는 이름을
- * `java.io` 의 동명 타입과 동일하게 사용한다. 이 함수는 `import ... as` 로 도메인 타입만 별칭
- * 없이 온전한 심볼로 참조하고, `java.io.IOException` 등은 [DocumentException] 계열 밖이므로
- * `else` 분기가 자연히 흡수한다 — 두 계열을 혼동할 여지가 없다.
+ * `java.io` 의 동명 타입과 동일하게 사용한다. 이 함수는 도메인 타입만 `import ... as` 별칭
+ * ([DomainFileNotFoundException]·[DomainIOException])으로 참조하고, `java.io` 의 동명 타입은
+ * [DocumentException] 계열 밖이므로 `else` 분기가 흡수한다 — 두 계열을 혼동할 여지가 없다.
  *
  * @param cause Import 시도 중 발생한 예외
  * @return Toast 로 표시할 전체 문자열 ("Import 실패: " 접두 포함)
@@ -49,7 +49,7 @@ private const val CORRUPTED_OR_INCOMPATIBLE_MESSAGE =
 internal fun importFailureMessage(cause: Throwable): String {
     return when (cause) {
         is InvalidDnoteFormatException -> FORMAT_REJECTED_MESSAGE
-        is DocumentException -> nonFormatRejectedMessage(cause)
+        is DocumentException -> documentExceptionMessage(cause)
         else -> NON_FORMAT_FAILURE_MESSAGE
     }
 }
@@ -61,7 +61,7 @@ internal fun importFailureMessage(cause: Throwable): String {
  * [InvalidDnoteFormatException] 분기는 도달하지 않지만 sealed 하위 전건을 열거해야 하는
  * exhaustive `when` 요건상 남긴다 (컴파일 시점 누락 방지가 본 함수의 존재 이유).
  */
-private fun nonFormatRejectedMessage(cause: DocumentException): String = when (cause) {
+private fun documentExceptionMessage(cause: DocumentException): String = when (cause) {
     is DomainFileNotFoundException,
     is DomainIOException,
     is InsufficientStorageException,

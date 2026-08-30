@@ -136,6 +136,8 @@ fun AppNavHost(
             // stack=[library] 위에 editor/{itemId} push → [library, editor].
             // 사용자 "뒤로" → popBackStack → library 표시 (자연 동작, TaskStackBuilder 불필요).
             navController.navigate(AppRoutes.editor(item.id))
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
         } catch (t: Throwable) {
             // Library 잔존 (startDestination 자동, 별도 navigate 없음).
             // LibraryScreen.importLauncher 와 동일 매퍼 사용 (DRY).

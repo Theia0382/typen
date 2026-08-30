@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.library
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 
 /**
- * SAF Import picker(`ActivityResultContracts.OpenDocument`)에 전달하는 MIME allowlist.
+ * SAF Import picker(`OpenableOpenDocument`)에 전달하는 MIME allowlist.
  *
  * 이 목록은 picker 노출 단계의 **안내**일 뿐 최종 판정이 아니다 — 실제 수용/거부 판정은
  * [com.starpiece.docunote.domain.library.repository.LibraryRepository.importFromStream]
