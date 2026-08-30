@@ -167,7 +167,7 @@ fun LibraryScreen(
     // ContentResolver.openInputStream + use 블록 책임은 호출자.
     // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
     val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
+        contract = OpenableOpenDocument(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult // 사용자 취소
         val resolver = context.contentResolver
