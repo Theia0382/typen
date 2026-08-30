@@ -36,13 +36,19 @@ import java.io.File
  *    시작하는 라인을 제외한다(내용을 빈 라인으로 치환 — 개행 구조·라인 번호는 보존). 파일명
  *    denylist 는 쓰지 않는다 — 특정 파일을 예외로 나열하는 순간 그 파일의 신규 실호출이
  *    무음으로 새는 경로가 열린다.
- * 3. **패턴은 수신자를 포함한 호출 형태로 앵커, 수신자 식별자는 임의**: 특정 변수명
- *    (`serializer`)에 고정하지 않는다 — 리터럴 수신자로 고정하면 다른 이름의 수신자
- *    (예: `dnoteSerializer.serialize(`)가 허용 집합 밖에서 호출돼도 새어나간다. 패턴은
- *    `(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*\s*\.\s*serialize\(` /
- *    `...deserializeForRecovery\(` — 식별자 + `.` + 메서드명 + `(` 형태를 매치하며, `\s*`가
- *    개행도 포함하므로(전체 파일 텍스트에 매치) 줄바꿈된 호출(`serializer\n    .serialize(...)`)
- *    도 놓치지 않는다. 부정 lookbehind 는 더 긴 식별자의 일부로 우연히 걸리는 것을 막는다.
+ * 3. **패턴은 수신자 선택적**: 식별자 수신자(`serializer.serialize(`)에만 앵커하지 않는다 —
+ *    리터럴 수신자로 고정하면 다른 이름의 수신자(예: `dnoteSerializer.serialize(`)뿐 아니라
+ *    수신자가 겉으로 드러나지 않는 두 형태가 새어나간다: (i) 호출 체이닝의 결과
+ *    (`factory.create().serialize(...)` — `.serialize(` 바로 앞이 식별자가 아니라 `)`),
+ *    (ii) `with(serializer) { serialize(...) }` 처럼 컨텍스트 수신자로 생략된 무점(無點) 호출.
+ *    패턴은 세 형태를 모두 앵커한다 — 식별자 수신자
+ *    (`(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*\s*\.\s*`), 체이닝 수신자(`\)\s*\.\s*`), 무점
+ *    호출(직전이 `fun `/식별자/`.` 어느 것도 아닌 경우만 — 선언부(`fun serialize(`)를 오탐하지
+ *    않도록 `fun ` 은 부정 lookbehind 로 명시 제외). `\s*`가 개행도 포함하므로(전체 파일
+ *    텍스트에 매치) 줄바꿈된 호출(`serializer\n    .serialize(...)`)도 놓치지 않는다. 부정
+ *    lookbehind 는 더 긴 식별자의 일부로 우연히 걸리는 것을 막는다.
+ *    **Planning §4.1.1(3) 이 규정한 것은 식별자 수신자 앵커뿐이다 — 체이닝·무점 두 형태는
+ *    Stage 검증(A2-3/A3-3, 수신자 누수창 지적)을 반영해 구현이 명세보다 넓힌 지점이다.**
  * 4. **판정은 저장소 상대 경로 등호**: 허용 집합을 파일명(basename)이 아니라 저장소 상대
  *    경로로 고정한다 — basename 판정은 다른 위치에 같은 이름의 새 파일이 생기면 그 파일의
  *    무검증 실호출이 자동 면제되는 구멍을 연다. 위반 시 실패 메시지에 `경로:라인:본문` 전량을
@@ -101,9 +107,13 @@ class RecoverySnapshotCallSiteGateTest {
         ).that(violations).isEmpty()
     }
 
-    /** 패턴 자체가 선언부·override·deserialize 호출을 매치하지 않고, 임의 수신자·줄바꿈 호출은 매치함을 고정한다(false-RED 차단). */
+    /**
+     * 패턴 자체가 선언부·override·deserialize 호출을 매치하지 않고, 식별자·체이닝·무점(無點)
+     * 세 수신자 형태 + 줄바꿈 호출은 매치함을 고정한다(false-RED 차단 + 수신자 누수창 회귀 가드
+     * — A2-3/A3-3).
+     */
     @Test
-    fun `패턴은 선언부·override·deserialize 호출을 매치하지 않고 임의 수신자·줄바꿈 호출은 매치한다`() {
+    fun `패턴은 선언부·override·deserialize 호출을 매치하지 않고 식별자·체이닝·무점·줄바꿈 호출은 매치한다`() {
         assertThat(
             SERIALIZE_CALL_PATTERN.containsMatchIn("fun serialize(document: Document, output: OutputStream)")
         ).isFalse()
@@ -119,6 +129,14 @@ class RecoverySnapshotCallSiteGateTest {
         assertThat(
             SERIALIZE_CALL_PATTERN.containsMatchIn("serializer\n    .serialize(document, output)")
         ).isTrue()
+        // 체이닝 수신자 — `.serialize(` 바로 앞이 식별자가 아니라 `)`(호출 결과)인 경우.
+        assertThat(
+            SERIALIZE_CALL_PATTERN.containsMatchIn("factory.create().serialize(document, output)")
+        ).isTrue()
+        // 무점(無點) 호출 — 컨텍스트 수신자로 생략된 형태(`with(serializer) { serialize(...) }`).
+        assertThat(
+            SERIALIZE_CALL_PATTERN.containsMatchIn("with(serializer) { serialize(document, output) }")
+        ).isTrue()
 
         assertThat(
             DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
@@ -128,6 +146,16 @@ class RecoverySnapshotCallSiteGateTest {
         assertThat(DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn("serializer.deserialize(input)")).isFalse()
         assertThat(
             DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn("serializer.deserializeForRecovery(input)")
+        ).isTrue()
+        assertThat(
+            DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
+                "factory.create().deserializeForRecovery(input)"
+            )
+        ).isTrue()
+        assertThat(
+            DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
+                "with(serializer) { deserializeForRecovery(input) }"
+            )
         ).isTrue()
     }
 
@@ -218,12 +246,26 @@ class RecoverySnapshotCallSiteGateTest {
         /** 스캔 우주가 이 값 미만이면 경로 정의 결함이라는 vacuous-green 하한(실측 우주는 이보다 충분히 크다). */
         private const val MIN_SCANNED_FILES = 200
 
-        /** 임의 식별자 수신자 + `.` + 메서드명 + `(` 앵커 — 선언부/override 는 형태가 달라 매치되지 않는다. */
-        private const val RECEIVER_PREFIX = """(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*\s*\.\s*"""
+        /**
+         * 수신자 선택적 앵커 — 세 형태를 매치한다(구조 게이트 KDoc "패턴은 수신자 선택적" 참조):
+         * 1. 식별자 수신자: `(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*\s*\.\s*` (기존 형태)
+         * 2. 체이닝 수신자: `\)\s*\.\s*` — `factory.create().serialize(` 처럼 `.` 직전이 호출
+         *    결과(`)`)인 경우
+         * 3. 무점(無點) 호출: `(?<![A-Za-z0-9_.])(?<!fun )` — 컨텍스트 수신자로 생략된
+         *    `with(x) { serialize(...) }` 형태. `fun ` 직후는 명시 제외해 선언부/override
+         *    선언(`fun serialize(` / `override fun serialize(` — 어느 쪽도 메서드명 직전은
+         *    `fun `)를 오탐하지 않는다.
+         */
+        private const val RECEIVER_PREFIX_IDENTIFIER = """(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*\s*\.\s*"""
+        private const val RECEIVER_PREFIX_CHAIN = """\)\s*\.\s*"""
+        private const val RECEIVER_PREFIX_IMPLICIT = """(?<![A-Za-z0-9_.])(?<!fun )"""
+        private const val RECEIVER_PREFIX_OPTIONAL =
+            """(?:$RECEIVER_PREFIX_IDENTIFIER|$RECEIVER_PREFIX_CHAIN|$RECEIVER_PREFIX_IMPLICIT)"""
 
-        private val SERIALIZE_CALL_PATTERN = Regex(RECEIVER_PREFIX + """serialize\(""")
+        private val SERIALIZE_CALL_PATTERN = Regex(RECEIVER_PREFIX_OPTIONAL + """serialize\(""")
 
-        private val DESERIALIZE_FOR_RECOVERY_CALL_PATTERN = Regex(RECEIVER_PREFIX + """deserializeForRecovery\(""")
+        private val DESERIALIZE_FOR_RECOVERY_CALL_PATTERN =
+            Regex(RECEIVER_PREFIX_OPTIONAL + """deserializeForRecovery\(""")
 
         private val SERIALIZE_ALLOWED_PATHS = setOf(
             "app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt",

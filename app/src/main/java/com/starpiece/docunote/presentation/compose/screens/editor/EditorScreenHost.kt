@@ -118,7 +118,7 @@ fun EditorScreenHost(
     }
 
     // 복구 제안에 대한 사용자 선택 — "accepted" / "declined" / null(미선택). itemId 를 Bundle
-    // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, §2.7). 선택 전에는
+    // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, editor Spec §21.4). 선택 전에는
     // EditorContent 가 composition 되지 않으므로 자동 저장이 기동하지 않고, 그 상태에서
     // 사이드카가 무통보 소멸하는 경로가 구조적으로 없다(I-6).
     var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<String?>(null) }
@@ -154,8 +154,8 @@ fun EditorScreenHost(
     }
 
     // 2. 재진입 실패 사실의 표출 정본 — SaveFailureStore.get 이 정본, 복구 제안 modal 은
-    //    이 값을 우선 사용하고 부재 시에만 사이드카 meta 로 폴백한다(§1.3). 복구 제안이 있는
-    //    진입에서만 조회한다 — 재진입 Snackbar(9-3)는 이 값을 쓰지 않고 별도로 직접
+    //    이 값을 우선 사용하고 부재 시에만 사이드카 meta 로 폴백한다(editor Spec §21.6 ①).
+    //    복구 제안이 있는 진입에서만 조회한다 — 재진입 Snackbar(9-3)는 이 값을 쓰지 않고 별도로 직접
     //    saveFailureStore.get 을 호출하므로, 절대다수인 표준 진입 경로에서 이 조회를 생략해도
     //    표출이 빠지지 않는다.
     val failureMarkerState = produceState<SaveFailureRecord?>(initialValue = null, key1 = itemId, key2 = loadState.value) {

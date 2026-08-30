@@ -538,11 +538,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  *
  * # pre-fix RED 관측
  *
- * production 코드([LocalLibraryRepository.reconcileWithFileSystem])에서
- * `.forEach { clearFailureArtifacts(it) }` 호출 1줄(:913)을 `.forEach { }` 로 임시
- * 치환한 채 본 테스트만 단독 실행하면 두 `coVerify` 가 모두 실패했다 — Missing 제거
- * 경로가 두 저장소의 정리 훅을 전혀 호출하지 않는 공백을 실측했다. 그 줄을 복원한
- * 현재 상태는 GREEN 이다.
+ * production 코드([LocalLibraryRepository.reconcileWithFileSystem]) 안, Missing 판정 뒤의
+ * `.forEach { clearFailureArtifacts(it) }` 호출 1줄을 `.forEach { }` 로 임시 치환한 채 본
+ * 테스트만 단독 실행하면 두 `coVerify` 가 모두 실패했다 — Missing 제거 경로가 두 저장소의
+ * 정리 훅을 전혀 호출하지 않는 공백을 실측했다. 그 줄을 복원한 현재 상태는 GREEN 이다.
+ * (재현 절차 앵커는 라인 번호가 아니라 함수명으로 지목한다 — 같은 함수 안 앞선 편집이 줄
+ * 번호를 밀어내는 드리프트를 피한다.)
  */
  @Test
  fun reconcile_missingItem_clearsSaveFailureMarkerAndRecoverySnapshot() = runTest(testDispatcher) {

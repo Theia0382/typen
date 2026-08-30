@@ -131,9 +131,9 @@ class AutoSaveController(
          * `documentVersion` 을 고정된 [MutableStateFlow] 로 주입해 dirty 판정이 구성 자체로
          * 영구히 false 가 되도록 한다 — "저장 호출 0 / 상태 항상 [SavingState.Idle] / [flushNow]
          * 즉시 반환"이 협력자의 우연한 동작이 아니라 구조로 보장된다. 이 성질 때문에
-         * [libraryRepository] / [saveFailureStore] 협력자는 실제로 호출될 수 없다 —
-         * [libraryRepository] 는 도달 시 그 불변식이 깨졌음을 즉시 드러내도록 예외를 던지는
-         * 방어적 구현([UnreachableLibraryRepository])을 쓴다.
+         * [libraryRepository] / [saveFailureStore] / [recoverySnapshotStore] 협력자는 실제로
+         * 호출될 수 없다 — [libraryRepository] 는 도달 시 그 불변식이 깨졌음을 즉시 드러내도록
+         * 예외를 던지는 방어적 구현([UnreachableLibraryRepository])을 쓴다.
          */
         fun noOp(): AutoSaveController = AutoSaveController(
             itemId = "",
@@ -269,7 +269,7 @@ class AutoSaveController(
      * 반환** 하나뿐이다 — 그 뒤의 정리(마커 [clearFailureRecord] / 복구 스냅샷
      * [clearRecoverySnapshot])는 성공 확정 **밖**의 독립 블록이라 실패해도 성공 판정을
      * 뒤집지 않는다 (KDoc "# 예외 정책"). `SAVED` 이외의 정상 복귀(`TARGET_ABSENT`)는
-     * [handleSaveFailure] 로 넘겨 실패 전이의 단일 진입을 유지한다 (D9=A, §2.4).
+     * [handleSaveFailure] 로 넘겨 실패 전이의 단일 진입을 유지한다(editor Spec §21.3).
      */
     private suspend fun saveOnce() {
         saveMutex.withLock {
@@ -415,7 +415,7 @@ class AutoSaveController(
     /**
      * [SaveFailureCause] 별 원인 문면을 산출한다 — [SaveFailureCause.Thrown] 은 기존
      * throwable 정규화([normalizeReason]) 를 그대로 위임하고, [SaveFailureCause.TargetAbsent]
-     * 는 대상 부재를 알리는 고정 문면을 반환한다(D9=A, §2.4).
+     * 는 대상 부재를 알리는 고정 문면을 반환한다(editor Spec §21.3).
      */
     private fun normalizeReason(cause: SaveFailureCause): String = when (cause) {
         is SaveFailureCause.Thrown -> normalizeReason(cause.throwable)
@@ -477,7 +477,7 @@ class AutoSaveController(
  * [Thrown] 은 [LibraryRepository.saveDocument] 가 던진 예외(디스크 풀 등 통상 실패)를,
  * [TargetAbsent] 는 예외 없이 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한 경로(저장 대상
  * 항목이 삭제됨)를 나타낸다. [handleSaveFailure] 가 이 값으로 마커/스냅샷 기록 여부를
- * 분기한다 — [TargetAbsent] 는 기록하지 않는다(§2.4, D9=A).
+ * 분기한다 — [TargetAbsent] 는 기록하지 않는다(editor Spec §21.3).
  */
 private sealed class SaveFailureCause {
     data class Thrown(val throwable: Throwable) : SaveFailureCause()

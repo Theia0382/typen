@@ -844,6 +844,15 @@ class LocalLibraryRepository(
  * 로드/재구성이 일시적 IO 이상으로 빈 결과를 준 상황에서 그대로 실행하면 실제로는 살아
  * 있는 항목의 복구 스냅샷(최후 방어선)까지 전량 orphan 으로 오판해 지운다. 최악의 대가는
  * 진짜 orphan 사이드카가 다음 로드까지 한 회차 더 생존하는 것뿐이다.
+ *
+ * # 수용 잔여 — 진짜로 빈 라이브러리
+ *
+ * 위 가드의 반대편 잔여로, 라이브러리가 실제로 항목 0개인 상태(전 항목 삭제 등)가
+ * 지속되면 이 sweep 은 그 상태가 유지되는 한 다시 돌지 않는다 — orphan 사이드카가 남아
+ * 있어도 회수되지 않고 무기한 잔존한다. 항목별 훅([delete], Missing reconcile)이 놓친
+ * orphan 만 이 경로의 대상이므로 실사용 상 발생 빈도는 낮고, 이후 항목이 하나라도
+ * 생기면 다음 로드에서 sweep 이 재개돼 그 시점 orphan 은 회수된다. 오판정으로 생존
+ * 항목의 최후 방어선을 지우는 사고를 막는 쪽을 이 잔여보다 우선했다.
  */
  private suspend fun performLoadAndReconcile() {
  purgeStaleThumbnailsIfNeeded()
