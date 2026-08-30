@@ -155,10 +155,7 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         } returns caretPosition
 
         val realPositionCalculator = PositionCalculatorImpl(
-            document = document,
-            screenDensity = 1f,
-            textMeasurement = createMockTextMeasurement(),
-            logger = NoOpLogger
+            screenDensity = 1f
         )
         val countingPositionCalculator = CountingPositionCalculator(realPositionCalculator)
 

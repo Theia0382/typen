@@ -68,7 +68,6 @@ class PdfRenderingStackFactoryTest : BaseTest() {
         // (isIncludeAndroidResources = true 로 main assets 공유, 폰트 6개 로드 가능)
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = fontResolver,
             // byteSourceResolver 인자 명시 주입.
             //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.

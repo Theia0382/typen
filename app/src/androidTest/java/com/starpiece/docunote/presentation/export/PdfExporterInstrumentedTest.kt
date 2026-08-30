@@ -92,7 +92,6 @@ class PdfExporterInstrumentedTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = fontResolver,
             // byteSourceResolver: Instrumented 테스트에서는 이미지 미사용 — EMPTY resolver 주입.
             byteSourceResolver = ImageByteSourceResolver.EMPTY,

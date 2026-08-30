@@ -51,7 +51,7 @@ import org.junit.Assert.fail
  * 사용 예:
  * ```kotlin
  * val textMeasurement = createMockTextMeasurement()
- * val calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
+ * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
  * ```
  *
  * 커스터마이징:

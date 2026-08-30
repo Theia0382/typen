@@ -27,10 +27,7 @@ class PositionCalculatorTest : BaseTest() {
         val textMeasurement = createMockTextMeasurement()
 
         calculator = PositionCalculatorImpl(
-            document = document,
-            screenDensity = 2.0f,
-            textMeasurement = textMeasurement,
-            logger = mockk(relaxed = true)
+            screenDensity = 2.0f
         )
     }
 

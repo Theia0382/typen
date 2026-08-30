@@ -25,18 +25,12 @@ import java.io.File
  * # XP-3 — 재-layout 채택 결선 (약한 증거)
  *
  * [PdfRenderingStackFactoryRelayoutGuardTest](XP-1) 가 `create()` 산출의 행동을 실측하지만,
- * "그 산출이 실제로 렌더에 쓰이는가"(`renderDocument` 결선)와 "조립 순서가 laid-out 문서를
- * `PositionCalculator` 에 먼저 넘기는가"(C10)는 소스 텍스트로만 값싸게 pin 할 수 있다.
- * `PositionCalculatorImpl` 은 `private val document` 라 스택 외부에서 보유 인스턴스를 단언할
- * 수단이 없으므로, 행동 오라클(전역 hitTest 로 귀착 페이지 대조) 대신 조립 순서를 문자열
- * 수준에서 pin 한다 — 재배열이 일어나면 이 게이트가 먼저 잡는다. 실질 판정은 XP-1 + 실기기
- * N1 이 담당한다.
+ * "그 산출이 실제로 렌더에 쓰이는가"(`renderDocument` 결선)는 소스 텍스트로만 값싸게 pin 할
+ * 수 있다.
  */
 class PdfExporterWiringSourceGateTest {
 
     private val pdfExporterImplSource: String by lazy { File(PDF_EXPORTER_IMPL_SOURCE_PATH).readText() }
-    private val pdfRenderingStackFactorySource: String by lazy { File(PDF_RENDERING_STACK_FACTORY_SOURCE_PATH).readText() }
-    private val thumbnailRenderingStackFactorySource: String by lazy { File(THUMBNAIL_RENDERING_STACK_FACTORY_SOURCE_PATH).readText() }
 
     /** onPageBegin 콜백이 Page 파라미터를 실제로 바인딩한다 (더 이상 `_` 로 폐기하지 않는다). */
     @Test
@@ -165,40 +159,6 @@ class PdfExporterWiringSourceGateTest {
             .doesNotContain(LEGACY_WRAPPER_SYMBOL)
     }
 
-    /**
-     * XP-3⑵ — 두 팩토리(`PdfRenderingStackFactory`·`ThumbnailRenderingStackFactory`) 의
-     * `create()` 안에서 `layoutDocument(` 호출이 `PositionCalculatorImpl(` 결선보다 **선행**하고,
-     * 그 결과가 laid-out 심볼(`laidOutDocument`)로 `PositionCalculatorImpl` 의 `document` 인자에
-     * 전달됨을 pin 한다 (C10 — PositionCalculator hold 문서 = 렌더 대상 동일 인스턴스).
-     */
-    @Test
-    fun bothFactoriesAssembleLayoutDocumentBeforePositionCalculatorWithLaidOutSymbol() {
-        for ((label, source) in listOf(
-            "PdfRenderingStackFactory" to pdfRenderingStackFactorySource,
-            "ThumbnailRenderingStackFactory" to thumbnailRenderingStackFactorySource,
-        )) {
-            val layoutDocumentIdx = source.indexOf("layoutDocument(")
-            val positionCalculatorIdx = source.indexOf("PositionCalculatorImpl(")
-
-            assertWithMessage("$label 소스에서 layoutDocument( 호출을 찾지 못했다")
-                .that(layoutDocumentIdx).isAtLeast(0)
-            assertWithMessage("$label 소스에서 PositionCalculatorImpl( 조립을 찾지 못했다")
-                .that(positionCalculatorIdx).isAtLeast(0)
-            assertWithMessage(
-                "$label 의 layoutDocument( 호출이 PositionCalculatorImpl( 조립보다 선행하지" +
-                    " 않는다 — C10(PositionCalculator hold 분열)이 재발한다"
-            )
-                .that(layoutDocumentIdx).isLessThan(positionCalculatorIdx)
-
-            assertWithMessage(
-                "$label 의 PositionCalculatorImpl( 조립이 laid-out 심볼(laidOutDocument) 을" +
-                    " document 인자로 받지 않는다"
-            )
-                .that(source)
-                .containsMatch("""PositionCalculatorImpl\(\s*\n\s*document\s*=\s*laidOutDocument""")
-        }
-    }
-
     private companion object {
         // 심볼을 문자 조각으로 분리 조립 — 이 파일 원시 텍스트에 연속 토큰으로 남지 않게 하기
         // 위함이다 (클래스 KDoc "zero-residue family ⓐ 자기지시 회피" 참조).
@@ -206,9 +166,5 @@ class PdfExporterWiringSourceGateTest {
 
         private const val PDF_EXPORTER_IMPL_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt"
-        private const val PDF_RENDERING_STACK_FACTORY_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt"
-        private const val THUMBNAIL_RENDERING_STACK_FACTORY_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt"
     }
 }

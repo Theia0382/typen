@@ -55,7 +55,6 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         factory = PdfRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = FontResolver(context.assets),
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )

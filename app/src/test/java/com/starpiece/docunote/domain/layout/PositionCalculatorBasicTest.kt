@@ -30,7 +30,7 @@ class PositionCalculatorBasicTest : BaseTest() {
         // 정합: createSimpleDocument helper 사용
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
+        calculator = PositionCalculatorImpl(screenDensity)
     }
 
     // ========================================================================

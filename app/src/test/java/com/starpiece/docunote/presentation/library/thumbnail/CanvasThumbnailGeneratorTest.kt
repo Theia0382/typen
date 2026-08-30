@@ -143,7 +143,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // byteSourceResolver 인자 명시 주입.
         //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
         stackFactory = ThumbnailRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = fontResolver,
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
@@ -415,7 +414,6 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     private fun stackFactoryWithResolver(byteSourceResolver: ImageByteSourceResolver): ThumbnailRenderingStackFactory {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         return ThumbnailRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = FontResolver(context.assets),
             byteSourceResolver = byteSourceResolver,
         )
