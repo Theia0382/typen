@@ -361,29 +361,56 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * ⑤ "지금 저장" action 선택이 저장 재시도로 결선된다 — (a) seam 의 action 판정→위임 호출,
-     * (b) Host 의 위임 인자 안 실 저장 호출·취소 면역 결선, (c) seam 이 그 위임을 우회해 effect
-     * 코루틴 자신에서 직접 저장을 부르지 않는다는 부정 단언.
+     * ⑤ "지금 저장" action 선택이 저장 재시도로 결선된다 — (a) seam 의 action 판정→재무장
+     * 대기→위임 호출, (b) Host 의 위임 인자 안 실 저장 호출·취소 면역 결선, (c) seam 이 그
+     * 위임을 우회해 effect 코루틴 자신에서 직접 저장을 부르지 않는다는 부정 단언.
      *
      * (a)(b) 는 결선이 `SaveFailureSnackbarEffect`(action 선택 판정)와 `EditorScreenHost`(그
      * seam 에 넘기는 `onManualSave` 인자 — 실 저장 호출)로 갈라져 있으므로 두 소스를 각각 잰다.
      * 한 소스의 단일 정규식으로는 두 파일에 걸친 결선을 표현할 수 없다. (c) 는 별도 테스트
      * ([launchedEffectBlockHasNoDirectFlushNowCall])로 분리한다 — 블록 추출 vacuous-green 차단
      * 3요소(§9.4)가 붙는 부정 단언이라 (a)(b) 의 긍정 단언과 실패 메시지를 섞지 않는다.
+     *
+     * (a) 는 dismiss 재무장 도입으로 `break` 한 줄이 사라져 3개 하위 pin 으로 재명세했다 —
+     * (a1-i) 캡처 위치(표출 개시 = 매 while 진입, `showSnackbar(` 호출보다 앞선다),
+     * (a1-ii) 재무장 대기(dismiss 분기가 블록이 되어 그 안에서 새 확정 판별자를 기다린 뒤
+     * `continue` 로 되돌아온다), (a2) action 경로 잔존(`continue` 뒤에도 여전히
+     * `onManualSave().join()` 이 이어진다). (a1-i) 은 (a1-ii) 만으로는 막지 못하는
+     * 회귀(캡처가 dismiss 분기 안으로 이동)를 닫는 유일한 자동 근거다 — 캡처가 분기 안으로
+     * 옮겨져도 (a1-ii) 의 "대기 후 continue" 형태 자체는 그대로 매치하기 때문이다.
      */
     @Test
     fun saveNowActionIsWiredToFlushNow() {
         assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 action 미선택(dismiss) 분기 뒤 onManualSave()." +
-                "join() 호출을 찾지 못했다 — action 선택이 저장 재시도로 이어지지 않거나(D8)," +
-                " join() 이 없어 이 effect 가 저장 완주를 기다리지 않고 곧장 재표출 가드로" +
-                " 넘어갈 수 있다"
+            "SaveFailureSnackbarEffect 소스에서 while (true) { 진입 직후 " +
+                "saveFailureSuppressionIdentity 캡처가 showSnackbar( 호출보다 앞서는 지점(캡처" +
+                " 시점 = 매 표출 개시)을 찾지 못했다 — 캡처가 dismiss 분기 안으로 옮겨지면" +
+                " 표출 중 착지한 새 실패를 억제 대상으로 오인해 재표출을 삼킨다"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch(
-                """result\s*!=\s*SnackbarResult\.ActionPerformed\)\s*break""" +
-                    """[\s\S]{0,150}?onManualSave\(\)\.join\(\)"""
+                """while\s*\(\s*true\s*\)\s*\{[\s\S]{0,400}?saveFailureSuppressionIdentity""" +
+                    """[\s\S]{0,400}?showSnackbar\("""
             )
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 action 미선택(dismiss) 분기가 블록이 되어 그 안에서" +
+                " suppressionIdentities.first { … } 대기 후 continue 로 되돌아오는 재무장 형태를" +
+                " 찾지 못했다 — 재무장 대기가 사라지면 dismiss 가 영구 억제로 회귀한다"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch(
+                """if\s*\(result\s*!=\s*SnackbarResult\.ActionPerformed\)\s*\{[\s\S]{0,600}?""" +
+                    """\.first\s*\{[\s\S]{0,200}?continue"""
+            )
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 재무장 continue 뒤 onManualSave().join() 호출을" +
+                " 찾지 못했다 — action 선택이 저장 재시도로 이어지지 않거나(D8), join() 이 없어" +
+                " 이 effect 가 저장 완주를 기다리지 않고 곧장 재표출 가드로 넘어갈 수 있다"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch("""continue[\s\S]{0,120}?onManualSave\(\)\.join\(\)""")
 
         assertWithMessage(
             "EditorScreenHost 소스에서 onManualSave 인자 안의 applicationScope.launch +" +

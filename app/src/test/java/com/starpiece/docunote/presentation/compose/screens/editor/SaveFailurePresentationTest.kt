@@ -35,28 +35,43 @@ class SaveFailurePresentationTest {
         }
     }
 
-    /** #2 — 지속 실패 중 연속 편집: 매 debounce 마다 미확정→확정 동일값 반복은 재방출하지 않는다. */
+    /**
+     * #2 — 지속 실패 중 연속 편집: 매 debounce 마다 미확정→확정 반복은 재방출하지 않는다.
+     *
+     * 사실화 — "연속 편집" 이라는 시나리오 이름대로 매 debounce 착지는 서로 다른 편집분이므로
+     * `failedVersion` 을 1→2→3 으로 전진시킨다(단일 상수 재사용은 프로덕션 사실과 다르다).
+     * 기대(단일 방출)는 그대로 유지한다 — `Show` 값(message·actionable)은 `failedVersion` 을
+     * 포함하지 않으므로, 판별자가 표출 정체성으로 새는 회귀가 생기면 이 케이스가 RED 가 된다.
+     */
     @Test
     fun row2SustainedFailureDuringContinuousEditingEmitsOnce() = runTest {
-        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        val firstFailure = error("문서 저장 실패", preserved = true, settled = true, version = 1L)
+        val secondFailure = error("문서 저장 실패", preserved = true, settled = true, version = 2L)
+        val thirdFailure = error("문서 저장 실패", preserved = true, settled = true, version = 3L)
         flowOf(
-            settledFailure, // 초기 확정 표출 확립
+            firstFailure, // 초기 확정 표출 확립
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false),
-            settledFailure,
+            error("문서 저장 실패", preserved = null, settled = false, version = 2L),
+            secondFailure, // 편집분 v2 의 확정 재실패 — 문면 동일이라 Show 동등, 재방출 없음
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false),
-            settledFailure,
+            error("문서 저장 실패", preserved = null, settled = false, version = 3L),
+            thirdFailure, // 편집분 v3 의 확정 재실패 — 동일
         ).toSaveFailurePresentations().test {
             assertEquals(
-                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(firstFailure), actionable = true),
                 awaitItem(),
             )
             awaitComplete()
         }
     }
 
-    /** #3 — 탭 재시도 실패: 동일 확정값으로 재수렴하면 방출이 없다(재표출은 표출 세션 루프가 담당). */
+    /**
+     * #3 — 탭 재시도 실패: 동일 확정값으로 재수렴하면 방출이 없다(재표출은 표출 세션 루프가
+     * 담당).
+     *
+     * 사실화 — 재탭은 새 편집을 만들지 않는다(사용자가 편집하지 않은 채 같은 편집분을 다시
+     * 저장 시도하는 경로). 그래서 이 케이스만은 `version` 을 전진시키지 않는 것이 사실이다.
+     */
     @Test
     fun row3TapRetryFailureSameValueEmitsNothingAfterInitial() = runTest {
         val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
@@ -136,24 +151,31 @@ class SaveFailurePresentationTest {
         }
     }
 
-    /** #7 — 성공 후 재실패: 값이 동일해도 Hide 개재로 distinct 가 통과해 재표출된다. */
+    /**
+     * #7 — 성공 후 재실패: 값이 동일해도 Hide 개재로 distinct 가 통과해 재표출된다.
+     *
+     * 사실화 — 성공 이후의 재실패는 그 사이 새 편집이 있었던 편집분이므로 `failedVersion` 을
+     * 전진(1→2)시킨다. `Show` 값 동등성 판정(message·actionable)에는 영향이 없다 — 이 케이스는
+     * 표출 정체성 축(Show)의 재방출을 재는 것이지 억제 해제 축을 재는 것이 아니다.
+     */
     @Test
     fun row7ReFailureAfterSuccessReemitsSameValue() = runTest {
-        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        val firstFailure = error("문서 저장 실패", preserved = true, settled = true, version = 1L)
+        val secondFailure = error("문서 저장 실패", preserved = true, settled = true, version = 2L)
         flowOf(
-            settledFailure,
+            firstFailure,
             SavingState.Idle,
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false),
-            settledFailure,
+            error("문서 저장 실패", preserved = null, settled = false, version = 2L),
+            secondFailure,
         ).toSaveFailurePresentations().test {
             assertEquals(
-                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(firstFailure), actionable = true),
                 awaitItem(),
             )
             assertEquals(SaveFailurePresentation.Hide, awaitItem())
             assertEquals(
-                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(secondFailure), actionable = true),
                 awaitItem(),
             )
             awaitComplete()
@@ -196,5 +218,24 @@ class SaveFailurePresentationTest {
             ),
             projectSaveFailurePresentation(preservationAlsoFailed),
         )
+    }
+
+    /**
+     * T-P1 — [saveFailureSuppressionIdentity] 4행 단위 가드. 확정 [SavingState.Error] 만
+     * 판별자를 갖고, 그 외 축(미확정 Error·Saving·Idle)은 전부 `null` 이다 —
+     * `takeIf { it.settled }` 절이 삭제되면 미확정 전이에서 조기 재무장이 일어난다.
+     */
+    @Test
+    fun saveFailureSuppressionIdentityOnlySettledErrorHasValue() = runTest {
+        assertEquals(
+            1L,
+            saveFailureSuppressionIdentity(error("문서 저장 실패", preserved = true, settled = true, version = 1L)),
+        )
+        assertEquals(
+            null,
+            saveFailureSuppressionIdentity(error("문서 저장 실패", preserved = null, settled = false, version = 1L)),
+        )
+        assertEquals(null, saveFailureSuppressionIdentity(SavingState.Saving))
+        assertEquals(null, saveFailureSuppressionIdentity(SavingState.Idle))
     }
 }

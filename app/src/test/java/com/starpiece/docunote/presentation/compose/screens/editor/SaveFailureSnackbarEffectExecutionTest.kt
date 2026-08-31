@@ -280,7 +280,7 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         }
         assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
 
-        // seam 의 Show 를 dismiss(= while 루프 이탈, collectLatest 자체는 유지)한 뒤 마커를
+        // seam 의 Show 를 dismiss(= 재무장 대기에 정박, collectLatest 자체는 유지)한 뒤 마커를
         // 재표출해, "host 가 마커에 점유된 상태에서 저장 성공" 이라는 원 시나리오를 이어간다.
         h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
         val secondMarkerJob = applicationScope.launch {
@@ -335,9 +335,11 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
 
     /**
      * T-R1g — P18(사용자 dismiss 후 동일 확정값 무재표출): 실패 확정 표출 → action 없이
-     * dismiss(X) → 같은 확정값이 유지되는 동안 재표출되지 않는다(관측된 비-null 문면 표출
-     * 횟수가 늘지 않는다). seam 구현의 `if (result != SnackbarResult.ActionPerformed) break`
-     * 한 줄만이 이 계약의 근거이며, 그 회귀 가드가 이 시나리오 이전엔 0 건이었다.
+     * dismiss(X) → 같은 편집분(같은 `failedVersion`)의 실패가 유지되는 동안 재표출되지
+     * 않는다(관측된 비-null 문면 표출 횟수가 늘지 않는다). 이 시나리오에는 편집분 전진이
+     * 없으므로, 재무장 대기가 새 확정 판별자를 기다리는 동안 `.first { }` 가 계속 미해결로
+     * 남는 것이 이 계약의 근거다 — 새 편집분의 실패에서 재무장·재표출하는 축은
+     * [t_r1h_dismissThenNewEditionFailure_reArmsAndRedisplays] 가 담당한다.
      */
     @Test
     fun t_r1g_dismissWithoutAction_noRedisplayForSameSettledValue() {
@@ -359,6 +361,156 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
 
         assertThat(h.snackbarHostState.currentSnackbarData).isNull()
         assertThat(h.observedMessages.count { it != null }).isEqualTo(nonNullBeforeDismiss)
+    }
+
+    /**
+     * T-R1h — dismiss 재무장 회귀 가드 본체: 실패 확정 표출 → action 없이 dismiss(X) → 새
+     * 편집분(`documentVersion` 전진)의 확정 실패가 착지하면 Snackbar 가 다시 표출된다 —
+     * dismiss 이후 재시도 수단이 세션 내내 영구 소실되지 않는다.
+     *
+     * # pre-fix RED (guard-first, 결정론)
+     *
+     * dismiss 재무장 도입 전 seam 은 dismiss 시 while 루프를 `break` 로 이탈한다 — 이후
+     * `collectLatest` 는 새 upstream 방출을 기다리는데, [NoOpRecoverySnapshotStore] /
+     * [NoOpSaveFailureStore] 는 절대 던지지 않으므로 편집분이 바뀌어도(`documentVersion =
+     * 2L`) 확정 실패의 `Show` 값(message·actionable)은 v1 과 완전히 동일하다 —
+     * `distinctUntilChanged` 가 재방출 자체를 삼켜 seam 이 이를 관측조차 하지 못하고
+     * `waitUntil` 이 타임아웃으로 RED 가 된다. 판별자 필드 유무와 무관하게 RED 다(`Show` 는
+     * `failedVersion` 을 포함하지 않는다).
+     */
+    @Test
+    fun t_r1h_dismissThenNewEditionFailure_reArmsAndRedisplays() {
+        val h = harness()
+        h.repo.enqueue { throw IOException("disk full") } // seed v1
+        seedInitialFailure(h)
+
+        h.repo.enqueue { throw IOException("disk full") } // v2 편집분의 확정 실패(동일 사유)
+
+        composeContent(h)
+        awaitSnackbar(h, expectActionable = true)
+
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
+        }
+
+        h.documentVersion.value = 2L // 새 편집분
+        runBlocking { h.controller.flushNow() } // 새 편집분의 확정 실패 착지
+
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
+        }
+        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
+    }
+
+    /**
+     * T-R1j — 캡처 시점 상보 가드: T-R1h 만으로는 "캡처 시점 = 표출 개시" 라는 재무장의
+     * 핵심을 재지 못한다 — T-R1h 는 dismiss 가 새 실패보다 먼저 일어나는 순서만 재므로,
+     * 캡처를 dismiss 분기 안으로 옮긴 회귀(재독 방식)에서도 그대로 GREEN 이다(분기 안에서
+     * 재독해도 identity=1 → v2 착지 시 predicate 충족 → 재표출). 순서를 뒤집어 표출 중
+     * 새 실패가 먼저 착지하고 그 다음에 dismiss 하는 상보 케이스를 둔다 — 캡처가 dismiss
+     * 분기 안으로 옮겨지면 identity=2 를 억제 기준선으로 잡아 대기가 풀리지 않고 타임아웃
+     * RED 가 된다.
+     *
+     * guard-first 형태 — 계약 탄생 가드: 사전에는 dismiss 가 `break` 이므로 재표출 자체가
+     * 없어 RED(기능 부재형)다. 사후 GREEN.
+     */
+    @Test
+    fun t_r1j_inSessionFailureThenDismiss_redisplaysImmediately() {
+        val h = harness()
+        h.repo.enqueue { throw IOException("disk full") } // seed v1
+        seedInitialFailure(h)
+
+        h.repo.enqueue { throw IOException("disk full") } // 표출 중 v2 재실패(동일 사유)
+
+        composeContent(h)
+        awaitSnackbar(h, expectActionable = true)
+
+        h.documentVersion.value = 2L
+        runBlocking { h.controller.flushNow() } // 표출 중 새 실패 착지 — 상류 무방출(Show 동등)
+
+        h.composeTestRule.waitForIdle()
+        assertThat(h.snackbarHostState.currentSnackbarData).isNotNull() // 유지 확인 — 교체 없음
+
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel == "지금 저장"
+        }
+    }
+
+    /**
+     * T-R1i (시나리오 1) — D18=A 음성 절반: dismiss 후 **같은 version** 재실패(편집 없는
+     * `flushNow` 재구동)에서는 재표출되지 않는다. `savedVersion` 기준 dirty 가드
+     * (`AutoSaveController.saveOnce`)는 이전 시도가 실패했으므로 통과한다.
+     *
+     * T-R1g 관용구(`Thread.sleep(200)` + `waitForIdle` + null 단언)를 승계한다 — 벽시계 부정
+     * 단언의 한계가 있어 이 축의 1차 판정은 실기기 확인이다. guard-first 형태 —
+     * 사전(break)·사후 모두 GREEN 인 음성 상보 가드이며, 판정 대상은 회귀가 아니라 재무장의
+     * 과발화다(`saveFailureSuppressionIdentity` 의 확정 한정 절 삭제, predicate 오작성 등).
+     */
+    @Test
+    fun t_r1i_dismissThenSameVersionRefailure_noRedisplay() {
+        val h = harness()
+        h.repo.enqueue { throw IOException("disk full") } // seed v1
+        seedInitialFailure(h)
+
+        h.repo.enqueue { throw IOException("disk full") } // 같은 v1 재실패(편집 없음)
+
+        composeContent(h)
+        awaitSnackbar(h, expectActionable = true)
+
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
+        }
+
+        runBlocking { h.controller.flushNow() } // version 무전진 재실패
+
+        Thread.sleep(200)
+        h.composeTestRule.waitForIdle()
+
+        assertThat(h.snackbarHostState.currentSnackbarData).isNull()
+    }
+
+    /**
+     * T-R1i (시나리오 2) — null 캡처 경로: action 탭으로 촉발된 같은 version 재시도가
+     * 실패해 표출 세션 루프가 재공급(재표출)하는 경로에서 dismiss 하면, 그 뒤 같은 v1 의
+     * 확정 재전이가 (재)착지해도 재표출되지 않는다.
+     *
+     * 이 재공급 캡처는 매 이터레이션 상단에서 [saveFailureSuppressionIdentity] 를 다시
+     * 읽는다 — 그 순간 상태가 아직 미확정(1차 전이·Saving)이면 `null` 이 관측될 수 있는
+     * 지점이다. sticky 기준선(직전 확정 판별자를 유지하는 `?: shownIdentity` — §2.3 KDoc)이
+     * 없으면 이 경로에서 dismiss 직후 즉시 재무장돼 RED 가 된다 — T-R1h/T-R1j 는 서로 다른
+     * 축(dismiss 순서)을 재므로 이 경로를 대체하지 못한다.
+     */
+    @Test
+    fun t_r1i_tapRetrySameVersionRedisplay_dismissThenSameVersionSettles_noRedisplay() {
+        val h = harness()
+        h.repo.enqueue { throw IOException("disk full") } // seed v1
+        seedInitialFailure(h)
+
+        h.repo.enqueue { throw IOException("disk full") } // 탭 재시도 — 같은 v1 재실패(재표출 유발)
+
+        composeContent(h)
+        awaitSnackbar(h, expectActionable = true)
+
+        tapAction(h) // 탭 — 같은 v1 재실패. 재표출 가드가 break 하지 않는 경로(latest == null
+        // 또는 latest == presentation) 어느 쪽이든 루프가 이터레이션 상단에서 다시 캡처하고
+        // 같은 문면을 재표출한다.
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel == "지금 저장"
+        }
+
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
+        }
+
+        Thread.sleep(200)
+        h.composeTestRule.waitForIdle()
+
+        assertThat(h.snackbarHostState.currentSnackbarData).isNull()
     }
 
     // ========================================
