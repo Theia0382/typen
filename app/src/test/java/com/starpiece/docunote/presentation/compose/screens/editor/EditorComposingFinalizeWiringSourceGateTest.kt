@@ -1,0 +1,71 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+import java.io.File
+
+/**
+ * `EditorScreen` 의 composition 이탈 시 composing Undo group 종결 **결선 좌표** 소스 드리프트
+ * 게이트 — [EditorComposingFinalizeOnDisposeTest] 가 봉인하는 seam 자체가 실제로 `EditorScreen`
+ * 에서 호출되는지를 자동 증거로 닫는다.
+ *
+ * # 왜 소스 텍스트 게이트인가
+ *
+ * `ComposingFinalizeOnDisposeEffect` 는 자기 트리에 직접 host 하는 행위 하네스
+ * ([EditorComposingFinalizeOnDisposeTest])가 값·동작을 봉인하지만, 그 하네스는 seam 함수를
+ * 직접 부르므로 `EditorScreen` 본문 안에서 실제로 그 seam 을 호출하는지 — 그리고 어떤
+ * `ImeInputCoordinator` 인스턴스를 넘기는지 — 는 어느 오라클도 덮지 않는다. 호출부가 삭제되거나
+ * `ComposingFinalizeOnDisposeEffect(imeCoordinator)` 가 다른 인스턴스·리터럴로 치환돼도 자동
+ * 테스트는 전건 GREEN 이다. 실 `EditorScreen` 기동은 device instrumented 영역이라 DevContainer
+ * 에서 실행할 수 없으므로, 그 공백을 소스 텍스트의 구조적 정규식으로 메운다(선례
+ * `EditorFocusWiringSourceGateTest` — 같은 파일을 같은 방식으로 스캔한다).
+ *
+ * # 오라클 성격
+ *
+ * "결선이 SSoT 심볼을 인자로 넘기는가" 만 재고 값·동작은 재지 않는다(그건
+ * [EditorComposingFinalizeOnDisposeTest] 소관). denylist 가 아니라 **구조적 형태 매칭**이므로,
+ * 결선을 리터럴·상수·별도 사본으로 바꾸는 변경은 표현을 어떻게 고르든 매칭 실패로 드러난다.
+ */
+class EditorComposingFinalizeWiringSourceGateTest {
+
+    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+
+    /** composition 이탈 종결 seam 이 EditorScreen 본문에서 imeCoordinator 를 인자로 호출된다. */
+    @Test
+    fun composingFinalizeOnDisposeEffectIsWiredToTheImeCoordinator() {
+        assertWithMessage(
+            "EditorScreen 소스에서 ComposingFinalizeOnDisposeEffect(imeCoordinator) 호출을 찾지" +
+                " 못했다 — composition 이탈 시 composing Undo group 종결 결선이 제거됐거나 형태가" +
+                " 이탈했다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("""ComposingFinalizeOnDisposeEffect\(\s*imeCoordinator\s*\)""")
+    }
+
+    /** coordinator 생성 시 notifyComposing 인자가 여전히 VM 메서드 참조에 결선돼 있다(기존 결선 pin). */
+    @Test
+    fun imeCoordinatorConstructionWiresNotifyComposingToTheViewModelMethod() {
+        val block = Regex("""ImeInputCoordinator\(([\s\S]{0,400}?)\n {8}\)""")
+            .find(editorScreenSource)
+            ?.groupValues?.get(1)
+        assertWithMessage(
+            "EditorScreen 소스에서 ImeInputCoordinator( 생성 블록을 찾지 못했다 — coordinator" +
+                " 생성 결선이 제거됐거나 형태(닫는 괄호 들여쓰기 8칸)가 이탈했다"
+        ).that(block).isNotNull()
+
+        assertWithMessage(
+            "ImeInputCoordinator 의 notifyComposing 인자가" +
+                " editorViewModel::notifyComposingStateChanged 에 결선돼 있지 않다 — composition" +
+                " 이탈 종결 seam 이 통지하는 대상이 production VM 경로를 벗어나면" +
+                " EditorComposingFinalizeOnDisposeTest 는 자기 결선을 검증하므로 이 드리프트를" +
+                " 잡지 못한다 — 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""notifyComposing\s*=\s*editorViewModel::notifyComposingStateChanged""")
+    }
+
+    private companion object {
+        private const val EDITOR_SCREEN_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+    }
+}
