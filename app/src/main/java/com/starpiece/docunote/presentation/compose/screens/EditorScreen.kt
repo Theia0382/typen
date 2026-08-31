@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -1013,6 +1014,9 @@ fun EditorScreen(
         )
     }
 
+    // composition 이탈 시 열린 composing Undo group 종결 — 판정·종결은 ImeInputCoordinator 가 소유.
+    ComposingFinalizeOnDisposeEffect(imeCoordinator)
+
     // IME focusRequester — 편집 화면의 IME 기본 focus 소유자.
     val imeFocusRequester = remember { FocusRequester() }
 
@@ -1826,6 +1830,25 @@ internal fun ImeFocusReclaimEffect(
     val shouldReclaim = shouldReclaimImeFocus(imeHasFocus, editableFocusClaims)
     LaunchedEffect(shouldReclaim) {
         if (shouldReclaim) imeFocusRequester.requestFocus()
+    }
+}
+
+/**
+ * IME composing 중 composition 이탈 시 열린 Undo group 을 종결하는 결선.
+ *
+ * composition 이탈(popBackStack · 매니페스트 `configChanges` 미선언 구성 변경으로 인한 Activity
+ * 재생성)은 Compose IME 세션을 닫지만 [ImeInputCoordinator] 에는 마지막 composition 상태가 남고,
+ * 생존한 ViewModel 의 Undo group 은 열린 채 잔존해 이후 편집이 undo 항목 없이 흡수된다. 본 결선은
+ * dispose 시 [ImeInputCoordinator.finalizeComposingIfActive] 만 호출한다 — composition 이 없으면
+ * no-op 이고, 있으면 text 를 보존한 채 composition 을 닫아 `notifyComposing(false)` 를 발화시킨다.
+ * dispatch·buffer reset 은 하지 않는다(dispose 시 추가 mutation 0).
+ *
+ * key 는 [imeCoordinator] 다 — 인스턴스가 교체되면 구 인스턴스를 먼저 종결한다.
+ */
+@Composable
+internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinator) {
+    DisposableEffect(imeCoordinator) {
+        onDispose { imeCoordinator.finalizeComposingIfActive() }
     }
 }
 
