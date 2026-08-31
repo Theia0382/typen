@@ -406,19 +406,24 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
     }
 
     /**
-     * T-R1j — 캡처 시점 상보 가드: T-R1h 만으로는 "캡처 시점 = 표출 개시" 라는 재무장의
-     * 핵심을 재지 못한다 — T-R1h 는 dismiss 가 새 실패보다 먼저 일어나는 순서만 재므로,
-     * 캡처를 dismiss 분기 안으로 옮긴 회귀(재독 방식)에서도 그대로 GREEN 이다(분기 안에서
-     * 재독해도 identity=1 → v2 착지 시 predicate 충족 → 재표출). 순서를 뒤집어 표출 중
-     * 새 실패가 먼저 착지하고 그 다음에 dismiss 하는 상보 케이스를 둔다 — 캡처가 dismiss
-     * 분기 안으로 옮겨지면 identity=2 를 억제 기준선으로 잡아 대기가 풀리지 않고 타임아웃
-     * RED 가 된다.
+     * T-R1j — D22 가드 본체(억제 기준선의 표출 기간 추적): 표출 중 새 편집분(v2)의 확정
+     * 실패가 착지해도(동일 문면 — 상류 무방출) 표출은 재표출 없이 그대로 유지되고, 그 뒤
+     * dismiss 하면 그 시점까지 통지된 v1·v2 편집분 전부가 함께 억제된다 — dismiss 직후
+     * 즉시 재표출되지 않는다. 그 뒤 새 편집분(v3)의 확정 실패가 착지해야 비로소 재무장해
+     * 재표출한다.
      *
-     * guard-first 형태 — 계약 탄생 가드: 사전에는 dismiss 가 `break` 이므로 재표출 자체가
-     * 없어 RED(기능 부재형)다. 사후 GREEN.
+     * # guard-first — 계약 반전(pre-fix RED)
+     *
+     * D22 tracker 도입 전(Stage 25)에는 `shownIdentity` 가 표출 개시 시점 캡처(v1)에서
+     * 전진하지 않는다 — 표출 중 착지한 v2 는 관측되지 않고 dismiss 뒤 baseline 은 여전히
+     * v1 이다. 그 결과 `.first { it != null && it != v1 }` 이 이미 확정돼 있던 v2 로 즉시
+     * 충족돼 재표출된다(구 이름 `t_r1j_inSessionFailureThenDismiss_redisplaysImmediately`,
+     * 이 테스트의 반대 방향 단언). tracker 도입 뒤에는 baseline 이 v2 로 전진하므로 dismiss
+     * 직후 재표출이 없고 v3 착지에서만 재무장한다 — 이 테스트는 그 반전을 단언한다. 사전
+     * (Stage 25 산출 위, 단언만 반전)은 RED, tracker 삽입 뒤(Stage 26)는 GREEN.
      */
     @Test
-    fun t_r1j_inSessionFailureThenDismiss_redisplaysImmediately() {
+    fun t_r1j_inSessionFailureThenDismiss_suppressesUntilNextEdition() {
         val h = harness()
         h.repo.enqueue { throw IOException("disk full") } // seed v1
         seedInitialFailure(h)
@@ -434,16 +439,74 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         h.composeTestRule.waitForIdle()
         assertThat(h.snackbarHostState.currentSnackbarData).isNotNull() // 유지 확인 — 교체 없음
 
-        val beforeDismiss = h.snackbarHostState.currentSnackbarData
         h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
+        }
+
+        // 즉시 재표출 없음 — v2 까지 통지된 편집분은 dismiss 로 함께 억제된다(D22).
+        Thread.sleep(200)
+        h.composeTestRule.waitForIdle()
+        assertThat(h.snackbarHostState.currentSnackbarData).isNull()
+
+        h.repo.enqueue { throw IOException("disk full") } // v3 편집분의 확정 실패(동일 사유)
+        h.documentVersion.value = 3L
+        runBlocking { h.controller.flushNow() } // 새 편집분 착지 — 재무장
 
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            val current = h.snackbarHostState.currentSnackbarData
-            // 인스턴스 동일성까지 배제한다 — dismiss 이전 데이터도 문면·actionLabel 이 이미
-            // 동일해 "== "지금 저장"" 만으로는 즉시 재표출과 dismiss 미전파 경합을 구별하지
-            // 못한다(material3 는 showSnackbar 코루틴 재개 후에야 currentSnackbarData 를 비운다).
-            current != null && current !== beforeDismiss && current.visuals.actionLabel == "지금 저장"
+            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
         }
+        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
+    }
+
+    /**
+     * T-R1k — D22 tracker 의 null 무시(sticky) 판정: 표출 중 v2 착지(기준선 v2 로 전진) →
+     * v3 저장을 gate 로 [SavingState.Saving] 에 매단 채 dismiss(그 순간 확정 판별자는
+     * `null`) → tracker 가 그 `null` 로 기준선을 덮어쓰지 않았다면 baseline 은 여전히 v2 →
+     * gate 해제(v3 확정 실패 착지, v3 != v2) → 재표출.
+     *
+     * `if (identity != null) shownIdentity = identity` 절이 삭제되면(= tracker 가 `null` 도
+     * 그대로 대입) dismiss 순간 `shownIdentity` 가 `null` 로 덮여 baseline 산출이
+     * `suppressionIdentities.first { it != null }` 로 새로 시작되고, 그 첫 non-null 값이
+     * 바로 gate 해제로 착지하는 v3 자신이 된다 — baseline 이 v3 로 서버려
+     * `.first { it != null && it != baseline }` 가 v3 자신을 다시 걸러내 재표출이 뒤
+     * 편집분(v4)까지 미뤄진다. 이 테스트는 v3 착지에서 즉시 재표출됨을 확인해 그 회귀를
+     * 잡는다 — sticky 절을 실행으로 재는 유일한 오라클(구조 pin ⑤(a1-iv)는 위치만 잰다).
+     */
+    @Test
+    fun t_r1k_trackerIgnoresUnsettledNullAndPreservesInSessionBaseline() {
+        val h = harness()
+        h.repo.enqueue { throw IOException("disk full") } // seed v1
+        seedInitialFailure(h)
+
+        h.repo.enqueue { throw IOException("disk full") } // 표출 중 v2 재실패(동일 사유) — 기준선 v2 로 전진
+
+        composeContent(h)
+        awaitSnackbar(h, expectActionable = true)
+
+        h.documentVersion.value = 2L
+        runBlocking { h.controller.flushNow() }
+        h.composeTestRule.waitForIdle()
+        assertThat(h.snackbarHostState.currentSnackbarData).isNotNull() // 유지 확인 — 교체 없음
+
+        val gate = CompletableDeferred<Unit>()
+        h.repo.enqueue { gate.await(); throw IOException("disk full") } // v3 — Saving 에 매단다
+
+        h.documentVersion.value = 3L
+        val flushJob = h.applicationScope.launch { h.controller.flushNow() }
+        awaitSavingBarrier(h) // v3 진행 중(확정 판별자 null) — 이 상태에서 dismiss
+
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
+        }
+
+        gate.complete(Unit) // v3 확정 실패 착지 — baseline(v2) 과 달라 즉시 재무장해야 한다
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
+        }
+        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
+        flushJob.cancel()
     }
 
     /**

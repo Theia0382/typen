@@ -424,33 +424,49 @@ class EditorRecoveryGateWiringSourceGateTest {
      * 3요소(§9.4)가 붙는 부정 단언이라 (a)(b) 의 긍정 단언과 실패 메시지를 섞지 않는다.
      *
      * (a) 는 상주 표출 도입으로 action 판정 자체(`if (result != ActionPerformed)`)와 그
-     * 뒤의 `continue`·저장 완주 대기 호출이 사라져 3개 하위 pin 으로 재명세했다 —
+     * 뒤의 `continue`·저장 완주 대기 호출이 사라져 4개 하위 pin 으로 재명세했다 —
      * (a1-i) 캡처 위치(표출 개시 = 매 while 진입, `showSnackbar(` 호출보다 앞선다), (a1-ii)
      * dismiss 뒤 재무장 대기(`showSnackbar(` 반환 이후 baseline 산출과 그와 다른 새 확정
      * 판별자 대기), (a1-iii) 캡처의 sticky 기준선(`?: shownIdentity` — 직전 확정 판별자를
-     * 유지하는 폴백). **(a2) 는 폐기한다** — action 이 이 effect 자신의 코루틴에서 실행되지
-     * 않으므로(host content 가 hoist 위임을 직접 호출) "재무장 뒤에도 action 호출이 이어진다"
-     * 축 자체가 무대상이다; action 이 hoist 위임을 실제로 부른다는 축은 ⑪-a 가 이설
-     * 소유한다. (a1-ii) 만으로는 닫히지 않는 축(캡처가 dismiss 이후로 이동해도 "대기 후
-     * baseline" 형태 자체는 그대로 매치하는 맹점)을 (a1-i) 이 구조 pin 으로 상보한다 — 이
-     * 조합의 실행 축(그 회귀가 실제로 재표출을 삼키는지)은
-     * [SaveFailureSnackbarEffectExecutionTest] 의 T-R1j 가 담당한다. (a1-iii) 도 구조 pin
-     * 뿐이다 — sticky 절이 실제로 재표출을 보존하는 경로(상주 표출 루프 안에서 이터레이션
-     * 상단 캡처가 미확정 구간을 읽는 조합)를 재는 실행 가드는 없다(회귀 시
-     * `SaveFailureSnackbarEffectExecutionTest` 의 어느 가드도 RED 가 되지 않는다).
+     * 유지하는 폴백), (a1-iv) D22 tracker 구조(상주 중 tracker 가 `while (true) {` ~
+     * `showSnackbar(` 표출 블록 **안**에 있다 — tracker 가 블록 밖으로 옮겨지면 표출 기간
+     * 동안의 억제 기준선 전진이 구조적으로 성립하지 않는다). **(a2) 는 폐기한다** — action 이
+     * 이 effect 자신의 코루틴에서 실행되지 않으므로(host content 가 hoist 위임을 직접 호출)
+     * "재무장 뒤에도 action 호출이 이어진다" 축 자체가 무대상이다; action 이 hoist 위임을
+     * 실제로 부른다는 축은 ⑪-a 가 이설 소유한다. (a1-ii) 만으로는 닫히지 않는 축(캡처가
+     * dismiss 이후로 이동해도 "대기 후 baseline" 형태 자체는 그대로 매치하는 맹점)을 (a1-i)
+     * 이 구조 pin 으로 상보한다 — 이 조합의 실행 축(그 회귀가 실제로 재표출을 삼키는지)은
+     * [SaveFailureSnackbarEffectExecutionTest] 의 T-R1j 가 담당한다. (a1-iii)·(a1-iv) 도 구조
+     * pin 뿐이다 — sticky 절과 tracker 가 실제로 재표출을 보존/억제하는 경로를 재는 실행
+     * 가드는 T-R1j(반전)·T-R1k(tracker 의 null 무시 판)가 담당한다(회귀 시 구조 pin 자체는
+     * GREEN 을 유지한 채 그 실행 가드만 RED 가 될 수 있다).
      */
     @Test
     fun saveNowActionIsWiredToFlushNow() {
         assertWithMessage(
             "SaveFailureSnackbarEffect 소스에서 while (true) { 진입 직후 " +
                 "saveFailureSuppressionIdentity 캡처가 showSnackbar( 호출보다 앞서는 지점(캡처" +
-                " 시점 = 매 표출 개시)을 찾지 못했다 — 캡처가 dismiss 분기 안으로 옮겨지면" +
-                " 표출 중 착지한 새 실패를 억제 대상으로 오인해 재표출을 삼킨다"
+                " 시점 = 매 표출 개시)을 찾지 못했다 — 표출 개시 캡처가 사라지면 showSnackbar" +
+                " 이전에 기준선이 서지 않아 첫 dismiss 의 기준선이 대기 첫 방출로 퇴화한다;" +
+                " 상주 중 전진은 (a1-iv) tracker 가 담당한다"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch(
                 """while\s*\(\s*true\s*\)\s*\{[\s\S]{0,400}?saveFailureSuppressionIdentity""" +
-                    """[\s\S]{0,400}?showSnackbar\("""
+                    """[\s\S]{0,1000}?showSnackbar\("""
+            )
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 while (true) { 표출 블록 안에 D22 tracker" +
+                "(launch { suppressionIdentities.collect { … } }) 가 showSnackbar( 호출보다" +
+                " 앞서 시작되는 구조를 찾지 못했다 — tracker 가 표출 블록 밖으로 옮겨지면" +
+                " 표출 기간 동안 착지하는 확정 판별자를 억제 기준선에 반영할 수 없다(D22 —" +
+                " 억제 기준선의 표출 기간 추적)"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch(
+                """while\s*\(\s*true\s*\)\s*\{[\s\S]{0,900}?launch\s*\{[\s\S]{0,200}?""" +
+                    """suppressionIdentities\s*\.collect[\s\S]{0,400}?showSnackbar\("""
             )
 
         assertWithMessage(
