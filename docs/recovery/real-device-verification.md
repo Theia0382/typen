@@ -26,6 +26,7 @@ Finalize Worklog의 `realDeviceRequired` 항목으로 별도 기록한다.
   - 디렉터리 권한 원복은 `chmod 700` 이다 — `644` 는 traverse 비트(`x`)가 없어 디렉터리에
     적용하면 앱이 자기 데이터 디렉터리를 열지 못한다. `644` 는 1.2 의 **파일** 권한 원복 값이다.
   - 1.2 로 손상시킨 본 파일은 백업본 복원 또는 앱 데이터 초기화로 원복한다.
+  - 1.5 변종 C 로 점유한 목적지는 `rmdir` 후 백업 `.dnote` 복원으로 원복한다 (1.5 참조).
 
 ## 1. 결정론적 실패 주입 수단 (Planning §4.2 후보 2안 — 확정)
 
@@ -85,7 +86,18 @@ M10 은 이 상태에서 크래시 없이 `false` 문면이 뜨는지를 본다.
 가 같은 `writeAtomic`/`Files.move` 경로를 공유)도 함께 막는다. 즉 변종 A 로는 **사이드카만
 남고 마커는 기록되지 않는다.** 마커 정본 분기(`resolveRecoveryFailureInfo` — 마커 존재 시
 마커 우선, §1.3 이 다루는 meta 폴백보다 우선)를 태우거나 폐기 후 마커 Snackbar 잔존을 보려면
-아래 1.4 의 수동 주입이 필요하다.
+아래 1.4 의 수동 주입이, 실제 실패 경로가 남긴 마커 자체가 필요하면 아래 1.5 의 변종 C 가
+필요하다.
+
+**마커 의존 행 등재** — 이 한계에 걸리는 행은 M2 (c) / M3 ③ / M5 ③ / M12b / M13 이다. 각 행이
+요구하는 전제는 아래와 같다. 전제 없이 행을 그대로 수행하면 마커가 애초에 없어 관측이 항상
+음성으로 끝나므로, 그 음성을 결함으로 오기록하지 않도록 반드시 대조한다.
+
+| 행 | 마커 확보 수단 |
+|---|---|
+| M3 ③ / M5 ③ | §1.4 수동 주입 — 마커 정본 분기·잔존 UX 만 관측하므로 주입분으로 충분 |
+| M2 (c) | §1.4 수동 주입(원복 직후 주입 → 재탭). 실제 실패 경로가 남긴 마커의 소거까지 보려면 §1.5 변종 C 로 M2 를 1회 더 수행 |
+| M12b / M13 | §1.5 변종 C **필수** — "취소 내성이 마커를 남겼다"(M12b) / "저장 성공이 마커를 지웠다"(M13) 는 판별이라, 수동 주입분으로는 주입분과 실제 기록분을 구분할 수 없어 관측이 오염된다 |
 
 ### 1.2 (보조) 본 파일 손상 — Error 분기 재현
 
@@ -109,11 +121,13 @@ adb shell run-as com.starpiece.docunote sh -c \
 adb shell run-as com.starpiece.docunote sh -c 'touch files/library/{itemId}.dnote'
 ```
 
-### 1.4 (부속) 마커 수동 주입 — 정본 분기 + 폐기 후 마커 잔존 재현 (M3 ③ / M5 ③)
+### 1.4 (부속) 마커 수동 주입 — 정본 분기 + 폐기 후 마커 잔존 재현 (M3 ③ / M5 ③ / M2 (c))
 
 DOCUNOTE-229 M5 가 실제 저장 실패를 거치지 않고 `run-as` 로 마커를 직접 배치해 재진입 Snackbar
 분기를 재현한 선례를 그대로 확장한다 — 1.1 변종 A 는 이 파일 목적지 자체를 잠그므로(위
-"변종 A 의 마커 한계") 실제 실패 경로로는 마커를 만들 수 없고, 직접 배치가 유일한 수단이다.
+"변종 A 의 마커 한계") 변종 A 구간에서는 실제 실패 경로로 마커를 만들 수 없다. 마커 **값**을
+통제해 정본 분기를 대조하려면 직접 배치가 필요하고, 실제 실패 경로가 남긴 마커 자체가 필요하면
+1.5 변종 C 를 쓴다.
 
 마커 페이로드는 `MarkerFileSaveFailureStore`(`SaveFailureMarkerPayload`)의 wire 형식과 동일한
 2 필드 JSON `{"failedAt": <Long, epoch millis>, "reason": "<String>"}` 이다. `reason` 값은
@@ -145,6 +159,66 @@ adb shell run-as com.starpiece.docunote sh -c 'rm -f files/library/{itemId}.dnot
 의 `onDiscard` 는 `recoverySnapshotStore.clear` 만 호출) → Library 복귀 → 별도 문서 재진입 시
 마커 기반 Snackbar 가 여전히 뜨는지 확인한다.
 
+**M2 (c)(연타 후 마커 소거) 적용**: M2 의 원복(`chmod 700 files/library`) **직후**, 재탭 **전에**
+위 명령으로 마커를 주입한다 — 변종 A 구간에서는 마커가 생성되지 않아 주입 없이는 소거를 확인할
+대상 자체가 없다. 단 주입분의 소거는 "소거 코드가 도는가" 까지만 보증한다 — 실패 경로가 남긴
+마커의 소거까지 보려면 1.5 변종 C 로 M2 를 1회 더 수행한다.
+
+### 1.5 (주안 확장) 목적지 점유 — 본 저장만 실패, 마커·사이드카는 기록 성공 (변종 C)
+
+M2 (c) / M12b / M13 처럼 **실제 실패 경로가 남긴 마커**가 필요한 행의 주입 수단이다. 1.1 변종 A
+는 `files/library` 를 통째로 잠가 마커 이동까지 막으므로(위 "변종 A 의 마커 한계") 이 축을 만들
+수 없다.
+
+**메커니즘**: `files/library` 권한은 `700` 그대로 두고 **본 파일의 목적지 경로만 같은 이름의
+디렉터리로 점유**한다. `writeAtomic` 의 tmp → 목적지 이동(`AtomicFileMove.kt:36-52` —
+`Files.move(..., REPLACE_EXISTING, ATOMIC_MOVE)`)은 목적지가 디렉터리면 실패한다(POSIX
+`rename(2)` 는 비디렉터리 → 디렉터리 교체를 거부하며, `REPLACE_EXISTING` 도 디렉터리 목적지를
+파일로 대체하지 않는다). 반면 마커(`{itemId}.dnote.savefail` —
+`MarkerFileSaveFailureStore.kt:54-65`)와 사이드카(`files/library/recovery/` 하위)는 **다른
+경로명**이라 같은 `writeAtomic` 을 타고도 정상 기록된다.
+
+```sh
+# 주입 — 본 파일 백업 후 같은 이름의 디렉터리로 목적지 점유
+adb shell run-as com.starpiece.docunote sh -c \
+  'cp files/library/{itemId}.dnote files/{itemId}.dnote.bak \
+   && rm files/library/{itemId}.dnote \
+   && mkdir files/library/{itemId}.dnote'
+
+# (앱에서 편집 → 자동 저장 실패 유도) 기록 성공 확인
+adb shell run-as com.starpiece.docunote sh -c \
+  'ls files/library/*.savefail files/library/recovery/'
+
+# 원복 (필수 — 문서 재진입 전에 반드시 실행)
+adb shell run-as com.starpiece.docunote sh -c \
+  'rmdir files/library/{itemId}.dnote \
+   && cp files/{itemId}.dnote.bak files/library/{itemId}.dnote \
+   && rm files/{itemId}.dnote.bak'
+```
+
+**주의**:
+
+- 백업은 `files/library` **밖**(`files/`)에 둔다 — 라이브러리 디렉터리 안에 사본을 두면 관측
+  명령(`ls files/library/*`)의 판독을 흐린다.
+- 점유 디렉터리는 인덱스 자가 복구 스캔의 `isFile` 필터(`LibraryIndexStore.kt:283-284` —
+  `it.isFile && it.name.endsWith(...)`)를 벗어나므로 스캔이 이를 문서로 집어가지 않는다. 기존
+  인덱스 엔트리는 유지되어 Library 목록에서 문서는 그대로 보인다.
+- 주입 중에는 본 파일이 없으므로 **그 문서를 새로 열지 않는다** — `loadDocument` 가 실패해
+  Error 분기(M4)로 오염된다. 이미 열려 있는 세션에서만 주입하고, 재진입이 필요한 행(M12b)은
+  재진입 **전에** 원복한다.
+- **주입 상태에서 앱 프로세스를 재시작하지 않는다** — 콜드 로드의 `reconcileWithFileSystem`
+  (`LocalLibraryRepository.kt:920-936`)도 같은 `isFile` 필터를 쓰므로 점유 디렉터리를 인식하지
+  못해 항목을 **Missing 으로 제거**하고 `clearFailureArtifacts` 로 **마커·사이드카를 함께
+  지운다**(이 변종이 만들려던 관측면이 소멸한다). 원복 후에 재시작한다. 같은 프로세스 안에서
+  Library ↔ Editor 를 오가는 것은 안전하다 — reconcile 은 저장소 싱글턴당 1회
+  (`ensureLoadedInternal` 의 `initialized` latch)만 돈다.
+- 원복은 백업본을 복원하므로 주입 구간의 편집분은 본 파일에 남지 않는다 — 그 편집분은
+  사이드카(복구 스냅샷)가 보유한다. 다만 원복이 본 `.dnote` 를 새로 만들어 mtime 이 사이드카
+  기록 시점 기준선(점유 디렉터리의 mtime)과 어긋나므로, 재진입 시 그 사이드카는 **stale 로
+  판정돼 제시 없이 자동 소거**된다(`SidecarRecoverySnapshotStore.kt:162-172`). 마커는 그
+  판정과 무관하게 남는다 — 마커 축(M12b)이 이 변종의 관측면인 이유다. 복구 제안 modal 자체를
+  보려면 §1.1 변종 A 를 쓴다.
+
 ## 2. M1~M13 매트릭스 — 절차
 
 M11~M13 은 Iteration 2(자기취소 effect 회귀 수정)에서 신설된 행이다 — Iter02 Investigation·Planning 이
@@ -154,19 +228,19 @@ M11~M13 은 Iteration 2(자기취소 effect 회귀 수정)에서 신설된 행�
 | ID | 시나리오 | 주입 수단 | 절차 요지 | 관측 지점 |
 |---|---|---|---|---|
 | M1 | 세션 중 실패 → "보존됨" 문면 + action | 1.1 변종 A | 편집 중 차단 → debounce 대기 → Snackbar 관측 → 원복 | Snackbar 문면(snapshotPreserved=true) + action "지금 저장" |
-| M2 | "지금 저장" **연타** → 차단 해제 후 성공 + 사이드카·마커 소거 | M1 이어서 | Snackbar action 을 **연속 다중 탭**(연타) → 원복 후 재탭(또는 원복 먼저 후 탭) → 저장 성공 확인 | 3축 — **(a)** Snackbar 는 1회 표출·연타에도 중복 표출 없음(탭 즉시 소거 후 결과 대기, 새 Snackbar 가 겹쳐 뜨지 않음). **(b)** 저장 성공 표시(AppBar Idle) + `run-as ls files/library/recovery/` 로 사이드카(payload/meta) 소거 확인. **(c)** `run-as ls files/library/*.savefail` 로 마커(`.dnote.savefail`) 소거 확인(F-A 관측면) |
+| M2 | "지금 저장" **연타** → 차단 해제 후 성공 + 사이드카·마커 소거 | M1 이어서. **(c) 는 §1.4 마커 수동 주입 선행 필수** (변종 A 로는 마커가 기록되지 않는다 — §1.1 "변종 A 의 마커 한계"). 실패 경로가 남긴 마커의 소거까지 보려면 §1.5 변종 C 로 1회 더 수행 | Snackbar action 을 **연속 다중 탭**(연타) → 원복(`chmod 700 files/library`) → 원복 직후 §1.4 로 마커 주입 → 재탭 → 저장 성공 확인 | 3축 — **(a)** Snackbar 가 **겹쳐 뜨지 않음**(in-flight 1 — 탭 즉시 소거 후 결과 대기)이 판정 축이다. 차단이 유지된 채 연타하는 전반부에서는 저장이 다시 실패해 같은 확정값이 재평가되므로 **소거 → 재표출이 정상**이다(M12a 기대치와 동일) — 이를 결함으로 오판하지 않는다. **(b)** 저장 성공 표시(AppBar Idle) + `run-as ls files/library/recovery/` 로 사이드카(payload/meta) 소거 확인. **(c)** `run-as ls files/library/*.savefail` 로 마커(`.dnote.savefail`) 소거 확인(F-A 관측면) — 마커가 실재하는 상태(§1.4 주입 또는 §1.5 변종 C)에서만 유효하다 |
 | M3 | 재진입(Success) modal → 복구 → dirty → 저장 성공 → 소거 (+③ 마커 정본 분기) | 1.1 변종 A (실패 유발) → 앱 강제 종료 → 재실행. 마커 정본 분기는 1.4 를 추가 적용 | Library → 문서 열기 → RecoveryProposalDialog 확인(마커 주입 시 문면이 마커 값 우선인지 대조) → [복구] → 편집 → 자동 저장 대기 | dirty 표시 → 저장 성공 후 사이드카 파일 소거(`ls`). 마커 미주입 시 meta 폴백 분기만 검증됨(§1.1 "변종 A 의 마커 한계") |
 | M4 | 재진입(Error) 통합 modal → 복구 → 편집 → 저장 성공 → 본 파일 재생 | 1.2 (본 파일 손상) + 1.1 변종 A 선행 실패 기록 | 문서 열기 → Error+복구 통합 modal 확인 → [복구] → 편집 → 저장 | 본 파일 바이트가 유효 컨테이너로 재생성됨(`file` 명령/재오픈) |
 | M5 | 폐기 → 소거 + Error 분기 Library 복귀 + ③마커 Snackbar 유지 | 1.1 변종 A 또는 1.2, ③ 축은 1.4 마커 수동 주입 필수 | modal 에서 [폐기] 선택 | 사이드카 소거(`ls`) + (Error 분기) Library 복귀 + (1.4 로 마커를 주입했다면) 별도 재진입 시 마커 Snackbar 재표시 확인 |
 | M6 | stale 사이드카 → 제시 없이 소거 | 1.3 | 실패 기록 후 본 파일 touch → 재진입 | modal 미표시 + `ls` 로 payload/meta 소거 확인 |
-| M7 | 저장 체감·frame skip 0 (fsync 4회 합산 포함) **+ 실패 경로 스냅샷 직렬화 중 이탈(R22)** | 1.1 변종 A | 차단 상태에서 dispose(홈 키) → flush 시간 측정. **추가 시나리오(R22)**: 차단 상태에서 저장 실패를 유발해 `recordSnapshot`(완전 `.dnote` 사본 + meta 직렬화)이 진행 중인 타이밍에 홈 이탈(`onDispose` 의 `runBlocking(NonCancellable)` 진입)을 유도 → 메인 스레드 블로킹 시간을 측정한다. 대형 문서(media 다수 첨부)에서도 동일 측정 | 229 **M8** 기준선(ON_PAUSE flush→저장 64ms) 대비 체감 지연 + frame skip 0(229 **M7** 의 "120Hz 목표 대비 끊김 없음" 축) 로그. **+ R22**: 스냅샷 직렬화 중 이탈 시 메인 스레드 블로킹 시간(같은 64ms 기준선 대비) + ANR(5s) 로그 0건 |
+| M7 | 저장 체감·frame skip 0 (fsync 4회 합산 포함) **+ 실패 경로 스냅샷 직렬화 중 이탈(R22)** | 1.1 변종 A | 차단 상태에서 **홈 키 → `ON_PAUSE` flush**(`AutoSaveEffect.kt:50-57` — `applicationScope.launch(NonCancellable)`. 홈 키는 composition 을 폐기하지 않으므로 `onDispose` 경로가 **아니다**) → flush 시간 측정. **추가 시나리오(R22)**: 차단 상태에서 저장 실패를 유발해 `recordSnapshot`(완전 `.dnote` 사본 + meta 직렬화)이 진행 중인 타이밍에 **뒤로 가기로 Library 복귀**(`onDispose` 의 `runBlocking(NonCancellable)` — `AutoSaveEffect.kt:65-74` — 는 composition 폐기에서만 진입한다) → 메인 스레드 블로킹 시간을 측정한다. 대형 문서(media 다수 첨부)에서도 동일 측정 | 229 **M8** 기준선(ON_PAUSE flush→저장 64ms) 대비 체감 지연 + frame skip 0(229 **M7** 의 "120Hz 목표 대비 끊김 없음" 축) 로그. **+ R22**: 스냅샷 직렬화 중 이탈 시 메인 스레드 블로킹 시간(같은 64ms 기준선 대비) + ANR(5s) 로그 0건 |
 | M8 | 복구 직후 Activity 재생성 — modal 재표시 없음 + 편집분 보존 | M3 이어서 | 복구 채택 후 화면 회전 또는 최근 앱 전환 재생성 유도 | modal 재표시 없음 + 편집 내용 보존 |
-| M9 | 미선택 상태 이탈(modal 표시 중 홈 이탈) → 재진입 시 modal 재제시 + 사이드카 잔존 | 1.1 변종 A 선행 실패 기록 | modal 뜬 상태에서 홈 키 → 재진입 | modal 재표시 + `ls` 로 사이드카 잔존 확인(I-6 1차 근거) |
-| M10 | 저장 파티션 쓰기 차단 상태에서 실패 문면 + 크래시 부재 (fsync 예외 거동) | 1.1 변종 B | 차단 상태에서 장시간 편집·저장 시도 반복 | 크래시/ANR 로그 0건 + Error Snackbar 정상 표출(snapshotPreserved=false) **+ 지속 실패 중 장시간 편집에서 Snackbar 교체 깜빡임 없음(안정 상주) + 첫 실패 시 Snackbar 표출까지의 유예 체감(R21 창 길이 실측)** |
-| **M11** | **L1-b 판별** — action 탭 완주 후에도 UI 는 Error 로 고착돼 있는데 디스크는 이미 갱신된 착지 검출 | 1.1 변종 A (M1 이어서) | Snackbar action 탭 **전** `.dnote` 의 mtime/SHA 를 `run-as` 로 기록 → action 탭 → 탭 **직후** 같은 파일의 mtime/SHA 를 재확인해 탭 전 값과 대조 | "UI 는 Error 인데 디스크는 갱신됨"(mtime/SHA 변경)이 관측되면 L1-b 착지. P10 로그 #1(`landing=saveDocument`) 채록 유무와 조합해 착지를 귀속한다(Investigation §9.2-1 폐쇄) |
+| M9 | 미선택 상태 이탈(modal 표시 중 이탈) → 재진입 시 modal 재제시 + 사이드카 잔존 | 1.1 변종 A 선행 실패 기록 | modal 뜬 상태에서 **홈 키 → 최근 앱에서 앱 스와이프 제거(프로세스 종료) → 재실행 → 문서 재진입**. 홈 키만으로는 composition 이 유지돼 modal 이 그대로 남으므로 "재제시" 관측이 되지 않는다. 뒤로 가기는 이 행에 쓸 수 없다 — `RecoveryProposalDialog` 가 `dismissOnBackPress = false`(`RecoveryProposalDialog.kt:40-44`) 로 back 을 삼킨다. 화면 회전(Activity 재생성)도 대체 수단이다 | modal 재표시 + `ls` 로 사이드카 잔존 확인(I-6 1차 근거) |
+| M10 | 저장 파티션 쓰기 차단 상태에서 실패 문면 + 크래시 부재 (fsync 예외 거동) **+ 프레임 배리어 실기기 관측** | 1.1 변종 B | 차단 상태에서 장시간 편집·저장 시도 반복 → **변종 B 원복(바깥 → 안쪽) 후 Snackbar action "지금 저장" 탭** | 크래시/ANR 로그 0건 + Error Snackbar 정상 표출(snapshotPreserved=false) **+ 지속 실패 중 장시간 편집에서 Snackbar 교체 깜빡임 없음(안정 상주) + 첫 실패 시 Snackbar 표출까지의 유예 체감(R21 창 길이 실측)**. **+ 프레임 배리어**: "지금 저장" 탭 → 저장 성공 직후 **동일 문면 Snackbar 가 한 번 더 떴다 사라지지 않을 것** (`SaveFailureSnackbarEffect.kt:83` `withFrameNanos` 재구성 배리어의 실기기 1차 근거 — 자동 하네스만으로는 렌더/UX 정합을 보장하지 못한다) |
+| **M11** | **L1-b 판별** — action 탭 완주 후에도 UI 는 Error 로 고착돼 있는데 디스크는 이미 갱신된 착지 검출 | 1.1 변종 A (M1 이어서) | **원복(`chmod 700 files/library`) 선행 필수** → 원복 후 `.dnote` 의 mtime/SHA 를 `run-as` 로 기록 → action 탭 → 탭 **직후** 같은 파일의 mtime/SHA 를 재확인해 탭 전 값과 대조. 차단이 유지된 채 탭하면 목적지 이동이 항상 실패해 mtime/SHA 가 원리상 불변이므로 L1-b 판별이 구조적 음성으로 고정된다 (M2 가 원복 후 재탭으로 처리하는 것과 같은 이유) | "UI 는 Error 인데 디스크는 갱신됨"(mtime/SHA 변경)이 관측되면 L1-b 착지. P10 로그 #1(`landing=saveDocument` — `AutoSaveController.kt:319`) 채록 유무와 조합해 착지를 귀속한다(Investigation §9.2-1 폐쇄) |
 | **M12a** | **L2 회귀 관측 — 탭 변종** | 1.1 변종 A (지속 실패 상태 조성 후 편집) | 실패가 지속 중인 상태에서 편집을 계속해 새 version 을 발생시킨다(자동 저장이 재시도 → 재실패를 반복하는 상태) → 그 도중 Snackbar action 을 탭해 기록 구간(실패 기록 write) 취소를 유도한다 | 표출 세션 루프의 **action 있는 Snackbar 가 재표출됨**을 관측한다(수정 전 결함이던 "action 없는 Snackbar 고착" — 1차 전이 `null` 표출의 잔존 — 이 나타나지 않아야 한다) |
-| **M12b** | **L2 회귀 관측 — 이탈 변종 (R23 1차 관측 수단 겸)** | 1.1 변종 A (지속 실패 상태 조성 후 편집) | 실패가 지속 중인 상태에서 편집 → **debounce 2초 안에** 홈 키로 이탈해 기록 구간 취소를 유도 → 재진입 | 9-3 재진입 마커 Snackbar(action **없음**)가 표출되고 `run-as ls files/library/*.savefail` 로 `.dnote.savefail` 마커가 존재함을 확인한다(세션 내 표출 세션 루프의 Snackbar 는 composition 폐기로 사라지므로 이 변종의 관측면은 마커 자체다). 재진입 직후 실패가 지속되는 상태에서 마커 Snackbar 가 실제로 뜨는지가 R23(공유 host state 연속 점유로 마커 표출이 유예되는 잔여 위험)의 1차 관측 수단이다. M12a 와 공통으로 "action 없는 Snackbar 고착"의 부재를 L2 판별 축으로 확인한다 |
-| **M13** | **composition 폐기 면역 — AC-R1 이탈 축(④-b)** | 1.1 변종 A | 실패 Snackbar action 탭 **직후 즉시** 홈 이탈(또는 화면 회전)로 seam 을 composition 에서 detach 시킨다 → 차단 해제 | `run-as` 로 본 `.dnote` 의 mtime/SHA 갱신 + `.dnote.savefail` 마커 소거 + `files/library/recovery/` 소거를 확인한다. 이 행이 없으면 AC-R1 의 이탈 축이 단위 하네스 T-R1b 단독 근거로만 종결된다 |
+| **M12b** | **L2 회귀 관측 — 이탈 변종 (R23 1차 관측 수단 겸)** | **§1.5 변종 C** (마커·사이드카가 실제 실패 경로로 기록되는 유일한 수단 — 변종 A 로는 마커가 생성되지 않아 이 행 전체가 음성으로 끝난다) | 실패가 지속 중인 상태에서 편집 → **debounce 2초 안에 뒤로 가기**(Library 복귀 — composition 폐기 + `EditorScope` VM `onCleared` → `viewModelScope` 취소)로 기록 구간 취소를 유도한다. 홈 키는 취소원이 아니다 — composition·Activity 가 유지되고 `ON_PAUSE` flush 는 `NonCancellable`(`AutoSaveEffect.kt:50-57`)이다 → **§1.5 원복**(`rmdir` + 백업 복원 — 원복 없이 재진입하면 `loadDocument` 실패로 Error 분기에 오염된다. 프로세스는 재시작하지 않는다 — §1.5 "주의") → 문서 재진입. 원복이 본 파일을 새로 만들어 사이드카는 stale 로 자동 소거되므로(§1.5 "주의") 복구 modal 없이 곧장 EditorContent 로 진입하는 것이 기대 동선이다. 예외적으로 modal 이 뜨면 **[폐기]** 를 선택한다 — 폐기는 사이드카만 소거하고 마커는 남긴다(`EditorScreenHost.kt:218-221`) | 9-3 재진입 마커 Snackbar(action **없음**, `EditorScreenHost.kt:493-502` 는 `saveFailureStore.get` 이 non-null 일 때만 표출)가 표출되고 `run-as ls files/library/*.savefail` 로 `.dnote.savefail` 마커가 존재함을 확인한다(세션 내 표출 세션 루프의 Snackbar 는 composition 폐기로 사라지므로 이 변종의 관측면은 마커 자체다 — 그 마커가 남았다는 것이 기록 구간 취소 내성의 실기기 증거다). 재진입 직후 실패가 지속되는 상태에서 마커 Snackbar 가 실제로 뜨는지가 R23(공유 host state 연속 점유로 마커 표출이 유예되는 잔여 위험)의 1차 관측 수단이다. M12a 와 공통으로 "action 없는 Snackbar 고착"의 부재를 L2 판별 축으로 확인한다 |
+| **M13** | **composition 폐기 면역 — AC-R1 이탈 축(④-b)** | **§1.5 변종 C** (마커 소거 축을 관측하려면 실제 실패 경로가 남긴 마커가 있어야 한다) | 편집 → 저장 실패 → 실패 Snackbar 표출 → **편집 중단**(대기 중이던 debounce 자동 저장이 원복 직후 먼저 성공해 Snackbar 가 사라지는 오염 방지) → Snackbar 잔존 확인 → **§1.5 원복(차단 해제) 먼저** → action **탭** → **즉시 뒤로 가기(또는 화면 회전)** 로 seam 을 composition 에서 detach. 홈 키는 composition 을 폐기하지 않아 detach 가 일어나지 않는다. 원복을 탭 뒤로 미루면 안 된다 — 탭 시점의 위임 저장이 즉시 실패하고, 그 실패로 `lastFailedVersion = version`(`AutoSaveController.kt:378`)이 서서 start 루프의 dirty 조건 `v > maxOf(s, f)`(`:243`)가 거짓으로 고정돼 이후 차단을 풀어도 자동 재시도가 걸리지 않는다 | `run-as` 로 본 `.dnote` 의 mtime/SHA 갱신 + `.dnote.savefail` 마커 소거 + `files/library/recovery/` 소거를 확인한다. mtime/SHA 기준값은 **§1.5 원복 직후·탭 전**에 기록한다 — 원복 자체가 본 파일을 새로 만들므로 주입 전 값과 비교하면 무의미하다. **한계 명시**: 뒤로 가기·회전 경로는 `onDispose`/`ON_PAUSE` 의 `NonCancellable` flush(`AutoSaveEffect.kt:50-74`)도 같은 저장을 수행할 수 있어, 이 3축만으로 "위임 완주" 와 "flush 완주" 를 구분하지는 못한다 — 구분이 필요하면 P10 취소 경고(`landing=saveDocument`, `AutoSaveController.kt:319`) 부재 채록과 단위 하네스 T-R1b 를 병용한다. 그럼에도 이 행이 없으면 AC-R1 의 이탈 축이 T-R1b 단독 근거로만 종결된다 |
 
 ## 3. 결과 기록처
 
