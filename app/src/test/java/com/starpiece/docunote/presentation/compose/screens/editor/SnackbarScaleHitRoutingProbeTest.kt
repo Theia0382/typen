@@ -43,9 +43,13 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * 정착(s=1) 상태의 action 중심 좌표 x 를 Box 중심 cx 대비로 두면, 축소 s 에서 신규 항목
  * 기준으로 같은 화면 좌표는 Box-local `cx + (x − cx)/s` 로 사상된다 — 축소된 신규 항목
- * 관점에서는 정착 위치를 겨냥한 탭이 바깥(X 방향)으로 밀린 것과 같다. 상수(150/75ms 지연,
- * scale 0.8)는 이 파일에 리터럴로 박지 않고 실 노드 측정(`boundsInRoot`)에서 도출한 좌표만
- * 사용한다 — BOM 상향에 내성.
+ * 관점에서는 정착 위치를 겨냥한 탭이 바깥(X 방향)으로 밀린 것과 같다. 히트 좌표는 실 노드
+ * 측정(`boundsInRoot`)에서 도출한다 — 타이밍 상한만 material3 기본 지연 상수를 근거로 잡는다.
+ *
+ * §2.12-(1) 의 단일 프레임 절차 대신 30 프레임 스윕을, X 노드 구조 선택 대신
+ * [SnackbarResult] 판정을 쓴다 — 이탈 2건. 정착 후 탭은 [SnackbarResult.ActionPerformed] 로
+ * 갈라지므로 [SnackbarResult.Dismissed] 관측은 scale 역행렬 반영의 충분조건이며 판정력은
+ * 보존된다.
  *
  * # `mainClock.autoAdvance` 운용 — 정착은 표준 관용구로, 재표출 창만 프레임 정밀 제어로
  *
@@ -165,6 +169,12 @@ class SnackbarScaleHitRoutingProbeTest : BaseTest() {
         assertThat(resultB.get()).isAnyOf(SnackbarResult.Dismissed, SnackbarResult.ActionPerformed)
     }
 
+    /**
+     * Q-2 부수 관측 — 0~15 프레임 스윕에서 "action 도 X 도 아닌" 무히트(관통) 구간이 실제로
+     * 나타나는지 기록한다. 전 프레임 NO_HIT 는 이 하네스의 관측 한계이며 프로덕션 결함의
+     * 증거가 아니다 — 이 메서드는 채널 판정에 관여하지 않는 부수 관측이다(채널 판정은 Q-1
+     * 단독 소유).
+     */
     @Test
     fun reentry_item_frame_sweep_observes_hit_routing_across_the_window() {
         val hostState = SnackbarHostState()
@@ -220,7 +230,7 @@ class SnackbarScaleHitRoutingProbeTest : BaseTest() {
         assertThat(observations).hasSize(16)
         val noHitFrames = observations.filter { it.second == "NO_HIT" }
         if (noHitFrames.isNotEmpty()) {
-            println("[Q-2] 무히트(관통) 관측 프레임 — 밴드 상단이 X 우측 경계 밖으로 사상됨: $noHitFrames")
+            println("[Q-2] NO_HIT(미해결) 프레임: $noHitFrames")
         }
     }
 

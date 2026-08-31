@@ -62,6 +62,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * 이 가드의 프레임 스윕은 [SnackbarScaleHitRoutingProbeTest] 가 확정한 채널(unit
  * Robolectric 히트테스트가 `graphicsLayer` scale 역행렬을 반영함) 위에서 성립한다 — 그
  * 프로브가 반증되면 이 클래스는 androidTest 채널로 옮겨 앵커한다.
+ *
+ * 채널 = unit(Robolectric). 근거는 [SnackbarScaleHitRoutingProbeTest] 의 Q-1 GREEN(재표출
+ * 항목 B 의 SnackbarResult = Dismissed)이며, 이 전제가 반증되면 androidTest 채널로 옮겨
+ * 앵커한다. pre-fix RED 프레임 실측값은 Stage 24 Worklog 에 실렸다(이 클래스는 그 값을
+ * 리터럴로 담지 않는다).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
@@ -79,8 +84,9 @@ class SaveFailureSnackbarResidentDisplayGuardTest : BaseTest() {
 
     /**
      * 프레임 스윕 본체 — 정착 action 좌표를 매 프레임 반복 탭해도 Snackbar 가 매 프레임
-     * non-null(소거되지 않음)이어야 한다. 스윕 안에서 클릭 도달 계수([Harness.manualSaveCount])를
-     * 별도로 관측해 "탭이 게이팅 구간에 떨어져 전부 무음 소진되는" vacuous GREEN 을 차단한다.
+     * non-null(소거되지 않음)이어야 한다. 스윕 진입 전 클릭 도달 계수([Harness.manualSaveCount])를
+     * 채록해 스윕 안에서의 증가분(델타)을 종료 단언에서 별도로 관측함으로써, "탭이 게이팅
+     * 구간에 떨어져 스윕 20 회가 전부 무음 소진되는" vacuous GREEN 을 차단한다.
      */
     @Test
     fun resident_display_survives_repeated_action_taps_across_the_reentry_window() {
@@ -107,25 +113,26 @@ class SaveFailureSnackbarResidentDisplayGuardTest : BaseTest() {
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
             h.repo.deltaFrom(baseline).completion >= 1
         }
+        val tapsBeforeSweep = h.manualSaveCount.get()
 
-        var clickReachCount = 0
         for (k in 1..20) {
             h.composeTestRule.mainClock.advanceTimeByFrame()
             h.composeTestRule.waitForIdle()
             h.composeTestRule.onRoot().performTouchInput { click(actionCenter) }
             h.composeTestRule.waitForIdle()
-            if (h.manualSaveCount.get() > clickReachCount) clickReachCount = h.manualSaveCount.get()
 
             assertWithMessage(
                 "프레임 스윕 k=$k(mainClock=${h.composeTestRule.mainClock.currentTime}ms) 에서 " +
-                    "Snackbar 가 소거됐다 — 정착 action 좌표를 겨냥한 탭이 X 로 라우팅됐다는 " +
-                    "뜻이다(재표출 애니메이션 창 오탭, 기전 A)."
+                    "Snackbar 가 소거됐다(manualSaveCount=${h.manualSaveCount.get()}, " +
+                    "completionΔ=${h.repo.deltaFrom(baseline).completion}) — Q-1 프로브 교차로 " +
+                    "정착 action 좌표를 겨냥한 탭이 X 로 라우팅됐다는 기전 A 로 해석한다."
             ).that(h.snackbarHostState.currentSnackbarData).isNotNull()
         }
 
         // 종료 단언 — post-fix 전용(pre-fix 는 위 루프 안에서 이미 RED 로 끝난다).
         assertThat(h.snackbarHostState.currentSnackbarData).isSameInstanceAs(before)
-        assertThat(clickReachCount).isGreaterThan(0)
+        assertThat(h.manualSaveCount.get() - tapsBeforeSweep).isGreaterThan(0)
+        assertThat(h.manualSaveCount.get()).isAtLeast(1)
         assertThat(h.observedMessages.count { it != null }).isEqualTo(1)
     }
 
@@ -176,9 +183,11 @@ class SaveFailureSnackbarResidentDisplayGuardTest : BaseTest() {
 
     /**
      * X 결선 실행 앵커 — dismissAction 의 `onClick = data::dismiss` 결선, X 노드에
-     * [SAVE_FAILURE_SNACKBAR_DISMISS_CD] 가 실제로 부착됐는지, D22 억제 기준선을 한 번의
-     * 실행으로 함께 앵커한다. 같은 편집분의 dismiss 는 재표출하지 않고, 새 편집분의 확정
-     * 실패는 재무장한다 — [SaveFailureSnackbarEffectExecutionTest] 의 `dismiss()` 는 host
+     * [SAVE_FAILURE_SNACKBAR_DISMISS_CD] 가 실제로 부착됐는지, ADR-0053 dismiss 억제·재무장
+     * (D16)을 한 번의 실행으로 함께 앵커한다. 같은 편집분의 재착지 억제 축은
+     * [SaveFailureSnackbarEffectExecutionTest] 의 T-R1i 가 소유하고, D22 상주 중 억제 기준선
+     * 전진 축은 Stage 26 의 T-R1j 반전·T-R1k 가 소유한다 — 이 메서드는 새 편집분의 확정 실패가
+     * 재무장하는지만 관측한다. [SaveFailureSnackbarEffectExecutionTest] 의 `dismiss()` 는 host
      * state API 직호출이라 X 노드 결선의 자동 커버리지가 없었다(이 메서드가 유일하게 노드
      * 경로를 탄다).
      */

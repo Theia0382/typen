@@ -44,6 +44,9 @@ internal fun SaveFailurePresentation.Show.toSnackbarVisuals(): SaveFailureSnackb
  * 추가할 때는 이 불변식(정지점 이후에 effect 자기 key 를 바꾸는 입력을 두지 않는다)을
  * 재확인한다.
  *
+ * tracker 와 기준선 소비는 같은 단일 dispatcher(composition Main)에 confine 된다 — 이 effect
+ * 안에 다른 dispatcher 로 이탈하는 정지점을 두면 `shownIdentity` 의 가시성 보장이 깨진다.
+ *
  * dismiss 이후의 재무장 대기([saveFailureSuppressionIdentity] 스트림 위 `.first { }`)와 표출
  * 기간 동안 억제 기준선을 전진시키는 tracker([coroutineScope] 자식의 `.collect { }`)는 이
  * 재확인 대상인 신규 정지점이다 — effect key 는 여전히 `Unit` 고정이라 이 대기·수집 자체가 새

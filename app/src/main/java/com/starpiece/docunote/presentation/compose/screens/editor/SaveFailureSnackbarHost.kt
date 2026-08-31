@@ -26,7 +26,8 @@ internal const val SAVE_FAILURE_SNACKBAR_DISMISS_CD = "닫기"
  *
  * 공유 [hostState] 위에는 이 파일이 소유하는 [SaveFailureSnackbarVisuals] 표출과, 재진입 마커
  * 등 타 채널이 [androidx.compose.material3.SnackbarHostState.showSnackbar](String, ...) 로
- * 만드는 기본 [SnackbarVisuals] 표출이 함께 올라온다 — `when (data.visuals)` 2분기로 라우팅해
+ * 만드는 기본 [androidx.compose.material3.SnackbarVisuals] 표출이 함께 올라온다 —
+ * `when (data.visuals)` 2분기로 라우팅해
  * 후자는 material3 기본 [Snackbar] 렌더를 그대로 쓴다.
  *
  * [manualSaveEnabled] 는 [EditorScreenHost] 가 `isManualSaveEnabled(savingState)` 로 산출한
