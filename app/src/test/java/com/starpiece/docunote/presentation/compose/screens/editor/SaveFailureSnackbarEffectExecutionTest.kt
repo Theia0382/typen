@@ -10,20 +10,12 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.SavingState
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
-import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.library.model.LibraryItem
-import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
-import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -34,10 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import java.util.Collections
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * [SaveFailureSnackbarEffect] 실행 하네스 — 실 composition 위에서 D12(applicationScope
@@ -538,15 +527,7 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         val itemId = "item-execution-harness"
         val documentVersion = MutableStateFlow(0L)
         val repo = ScriptedGateRepository()
-        val controller = AutoSaveController(
-            itemId = itemId,
-            documentVersion = documentVersion,
-            currentDocument = { Document.createEmpty() },
-            libraryRepository = repo,
-            saveFailureStore = NoOpSaveFailureStore,
-            recoverySnapshotStore = NoOpRecoverySnapshotStore,
-            logger = NoOpLogger,
-        )
+        val controller = buildScriptedAutoSaveController(repo, documentVersion, itemId)
         val snackbarHostState = SnackbarHostState()
         return Harness(
             composeTestRule = composeTestRule,
@@ -623,53 +604,4 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         val applicationScope: CoroutineScope,
         val observedMessages: MutableList<String?> = Collections.synchronizedList(mutableListOf()),
     )
-}
-
-/** [ScriptedGateRepository] 호출 계수 스냅샷 — 델타 계산용. */
-private data class RepoCounts(val entry: Int, val completion: Int)
-
-/**
- * 진입/완주 계수를 분리해 세는 [LibraryRepository] 대역 — 클래스 KDoc "진입/완주 계수 분리"
- * 참조. `saveDocument` 호출마다 순서대로 등록된 behavior 를 소비하고(소진되면 마지막 behavior
- * 를 반복), [CancellationException] 으로 중단된 호출은 완주로 세지 않는다.
- */
-private class ScriptedGateRepository : LibraryRepository {
-    val entryCount = AtomicInteger(0)
-    val completionCount = AtomicInteger(0)
-    private val behaviors = Collections.synchronizedList(mutableListOf<suspend () -> SaveDocumentOutcome>())
-
-    fun enqueue(behavior: suspend () -> SaveDocumentOutcome) {
-        behaviors += behavior
-    }
-
-    fun snapshot(): RepoCounts = RepoCounts(entryCount.get(), completionCount.get())
-
-    fun deltaFrom(baseline: RepoCounts): RepoCounts =
-        RepoCounts(entryCount.get() - baseline.entry, completionCount.get() - baseline.completion)
-
-    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
-        val callIndex = entryCount.getAndIncrement()
-        val behavior = synchronized(behaviors) { behaviors.getOrNull(callIndex) ?: behaviors.last() }
-        try {
-            val outcome = behavior()
-            completionCount.incrementAndGet()
-            return outcome
-        } catch (e: CancellationException) {
-            throw e // 취소로 중단 — 완주로 세지 않는다(진입만 남는다)
-        } catch (e: Throwable) {
-            completionCount.incrementAndGet() // 취소가 아닌 실패는 "완주"다(정상 반환 대신 던짐)
-            throw e
-        }
-    }
-
-    private fun unused(): Nothing = error("SaveFailureSnackbarEffect 실행 하네스 영역 밖 호출")
-    override fun observeAll(): Flow<List<LibraryItem>> = unused()
-    override suspend fun get(itemId: String): LibraryItem? = unused()
-    override suspend fun createDocument(displayName: String?): LibraryItem = unused()
-    override suspend fun delete(itemId: String): Boolean = unused()
-    override suspend fun rename(itemId: String, newName: String): Boolean = unused()
-    override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = unused()
-    override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = unused()
-    override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = unused()
-    override suspend fun ensureThumbnail(itemId: String): String? = unused()
 }
