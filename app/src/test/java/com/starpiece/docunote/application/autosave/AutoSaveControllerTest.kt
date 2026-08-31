@@ -999,7 +999,7 @@ private class FakeSaveFailureStore : SaveFailureStore {
     /** `true` 면 [clear] 가 항상 던진다. */
     var clearThrows: Boolean = false
 
-    /** [record] 의 취소 재현 gate (T-R2b) — save-gate. */
+    /** [record] 의 취소 재현 gate (T-R2b) — record-gate. */
     var recordGate: CompletableDeferred<Unit>? = null
 
     /** [clear] 의 취소 재현 gate (T-R2a) — clear-gate. */

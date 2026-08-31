@@ -316,6 +316,51 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
+     * ⑨ 신규 — 재구성 배리어([withFrameNanos])·표출 세션 루프(`while (true)`)·[collectLatest]
+     * 결선이 소스 게이트로 구조 pin 된다. 이 셋의 유일한 회귀 가드가 지금까지는 벽시계 부정
+     * 단언([SaveFailureSnackbarEffectExecutionTest] T-R1d/T-R1e/T-R1g — `Thread.sleep(200)`)
+     * 뿐이었다 — 부하 시 조용히 GREEN 이 될 수 있는 잔여(Iter02 Implementation Finalize R-5)를
+     * 닫는다.
+     *
+     * `onManualSave().join()` → [withFrameNanos] → `projectSaveFailurePresentation(` 순서까지
+     * 한 정규식으로 고정한다 — 배리어가 재평가보다 먼저 실행돼야 한다는 클래스 KDoc "표출 세션
+     * 루프" 의 순서 불변식과 대응한다. 세 단언 모두 전체 소스 위의 양성 매치라 block 추출을
+     * 거치지 않으므로(§9.4 의 vacuous-green 3요소는 block 추출 위 **부정** 단언에 적용되는
+     * 것이며, 양성 `containsMatch` 는 매치 실패 자체가 곧 RED 라 별도 self-test 가 불필요하다)
+     * 기존 pin 관용구([saveNowActionIsWiredToFlushNow] 의 거리 제한 정규식)를 그대로 승계한다.
+     */
+    @Test
+    fun saveFailureSnackbarEffectPinsFrameBarrierSessionLoopAndCollectLatest() {
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 collectLatest 호출을 찾지 못했다 — 진행 중인 표출" +
+                " 블록을 새 투영값이 취소하는 소거 경로(클래스 KDoc \"표출 세션 루프\" 참조)가" +
+                " 사라졌을 수 있다"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .contains("collectLatest")
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 is SaveFailurePresentation.Show -> while (true)" +
+                " 표출 세션 루프를 찾지 못했다 — action 재공급 루프가 단발 표출로 퇴화했을 수 있다"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch("""is\s+SaveFailurePresentation\.Show\s*->\s*while\s*\(\s*true\s*\)""")
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 onManualSave().join() 뒤 withFrameNanos { } 뒤" +
+                " projectSaveFailurePresentation( 순서를 찾지 못했다 — 재구성 배리어가 삭제됐거나" +
+                " join() 직후 곧장 재평가로 넘어가면, join() 재개 경로(단일 dispatch 홉)가" +
+                " collectAsState 재구성 경로(다중 홉)보다 짧아 재평가가 stale savingState 값을" +
+                " 읽는다(클래스 KDoc \"표출 세션 루프\" 참조)"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch(
+                """onManualSave\(\)\.join\(\)[\s\S]{0,150}?withFrameNanos\s*\{\s*\}""" +
+                    """[\s\S]{0,400}?projectSaveFailurePresentation\("""
+            )
+    }
+
+    /**
      * ⑤ "지금 저장" action 선택이 저장 재시도로 결선된다 — (a) seam 의 action 판정→위임 호출,
      * (b) Host 의 위임 인자 안 실 저장 호출·취소 면역 결선, (c) seam 이 그 위임을 우회해 effect
      * 코루틴 자신에서 직접 저장을 부르지 않는다는 부정 단언.

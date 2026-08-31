@@ -640,6 +640,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  gate.complete(Unit)
  job.join()
 
+ assertThat(job.isCancelled).isTrue()
  assertThat(recordingRecoveryStore.clearCalls).containsExactly(item.id)
  }
 
