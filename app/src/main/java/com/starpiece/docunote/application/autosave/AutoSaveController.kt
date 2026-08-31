@@ -340,7 +340,7 @@ class AutoSaveController(
     private suspend fun handleSaveFailure(version: Long, document: Document, cause: SaveFailureCause) {
         val reason = normalizeReason(cause)
         val failedAt = System.currentTimeMillis()
-        _savingState.value = SavingState.Error(reason, snapshotPreserved = null)
+        _savingState.value = SavingState.Error(reason, snapshotPreserved = null, settled = cause is SaveFailureCause.TargetAbsent)
         lastFailedVersion.value = version
 
         if (cause is SaveFailureCause.TargetAbsent) {
@@ -356,7 +356,7 @@ class AutoSaveController(
             } else {
                 true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (C-1)
             }
-            _savingState.value = SavingState.Error(reason, snapshotPreserved = preserved)
+            _savingState.value = SavingState.Error(reason, snapshotPreserved = preserved, settled = true)
         }
 
         logger.error(TAG, "auto-save failed: itemId=$itemId", (cause as? SaveFailureCause.Thrown)?.throwable)

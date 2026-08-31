@@ -316,7 +316,7 @@ class AutoSaveControllerTest {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
         controller.flushNow()
-        assertEquals(SavingState.Error("disk full", snapshotPreserved = true), controller.savingState.value)
+        assertEquals(SavingState.Error("disk full", snapshotPreserved = true, settled = true), controller.savingState.value)
 
         coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 2L
@@ -326,7 +326,7 @@ class AutoSaveControllerTest {
         assertTrue(job.isCancelled)
         assertEquals(
             "취소는 직전 실패 표면화를 지우지 않는다",
-            SavingState.Error("disk full", snapshotPreserved = true),
+            SavingState.Error("disk full", snapshotPreserved = true, settled = true),
             controller.savingState.value,
         )
     }
@@ -568,7 +568,7 @@ class AutoSaveControllerTest {
             recoverySnapshotStore.recordCalls[0].failedAt,
         )
         assertEquals(
-            SavingState.Error("disk full", snapshotPreserved = true),
+            SavingState.Error("disk full", snapshotPreserved = true, settled = true),
             controller.savingState.value,
         )
     }
@@ -587,7 +587,7 @@ class AutoSaveControllerTest {
 
         assertEquals(1, recoverySnapshotStore.recordCalls.size)
         assertEquals(
-            SavingState.Error("disk full", snapshotPreserved = false),
+            SavingState.Error("disk full", snapshotPreserved = false, settled = true),
             controller.savingState.value,
         )
     }
@@ -624,7 +624,7 @@ class AutoSaveControllerTest {
         controller.flushNow()
 
         assertEquals(
-            SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null),
+            SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true),
             controller.savingState.value,
         )
         assertEquals("TARGET_ABSENT 는 마커를 기록하지 않는다", 0, saveFailureStore.recordCalls.size)
@@ -679,7 +679,7 @@ class AutoSaveControllerTest {
         assertTrue("기록 취소가 rethrow 되어 job 이 취소 상태로 완료돼야 한다", job.isCancelled)
         assertEquals(
             "1단 전이가 스냅샷 기록보다 먼저 확정되므로 기록 중 취소돼도 Error 표면화가 유지된다",
-            SavingState.Error("disk full", snapshotPreserved = null),
+            SavingState.Error("disk full", snapshotPreserved = null, settled = false),
             controller.savingState.value,
         )
     }

@@ -26,11 +26,23 @@ package com.starpiece.docunote.application.autosave
  *   삭제되어 보존이 원리상 무의미한 경로(저장 대상 부재) — 두 경우 모두 보존 성공 여부를
  *   문면으로 단정하지 않는다.
  *
+ * # [Error.settled] — 확정 축
+ *
+ * `snapshotPreserved == null` 은 위처럼 두 의미(1단 전이 값 / `TARGET_ABSENT` 확정값)를
+ * 겸하므로, 문면만으로는 표출 층이 둘을 구분할 수 없다. [settled] 는 생산자가 "이 값이 이번
+ * 실패의 최종 표출값인가"를 명시 선언하는 축이다.
+ *
+ * - `true` — 최종값(확정 재전이, 또는 확정 재전이를 건너뛰는 `TARGET_ABSENT` 의 1단 전이).
+ * - `false` — 1단 전이 값 — 통상 실패는 곧 확정 재전이가 뒤따른다(프로세스 강제 종료 제외).
+ *
+ * 표출 투영만 이 축을 읽는다 — 문면 함수(`composeSaveFailureMessage`)와 AppBar 표시는 값과
+ * 무관하게 [Error] 이면 즉시 반응한다.
+ *
  * 기본값을 두지 않는다 — 유일한 생산자([AutoSaveController])가 매 전이마다 이 축을 명시
  * 선언하게 하기 위함이다.
  */
 sealed class SavingState {
     object Idle : SavingState()
     object Saving : SavingState()
-    data class Error(val message: String, val snapshotPreserved: Boolean?) : SavingState()
+    data class Error(val message: String, val snapshotPreserved: Boolean?, val settled: Boolean) : SavingState()
 }

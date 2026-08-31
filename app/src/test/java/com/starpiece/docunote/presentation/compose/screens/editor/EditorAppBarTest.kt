@@ -411,7 +411,36 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true),
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true),
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule
+            .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다")
+            .assertIsDisplayed()
+    }
+
+    /**
+     * EAB-12b: savingState=Error(settled=false)(1차 전이 값)에서도 저장 실패
+     * contentDescription 노드가 가시 — 표출 유예(seam 이 `settled` 확정값만 골라 Snackbar 를
+     * 접는다)와 무관하게 AppBar 는 실패 즉시 반응해야 한다는 계약의 가드다.
+     */
+    @Test
+    fun EAB12b_unsettledErrorStateStillShowsFailureIcon() {
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = null, settled = false),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
