@@ -25,6 +25,8 @@ import java.io.File
  * "결선이 SSoT 심볼을 인자로 넘기는가" 만 재고 값·동작은 재지 않는다(그건
  * [EditorComposingFinalizeOnDisposeTest] 소관). denylist 가 아니라 **구조적 형태 매칭**이므로,
  * 결선을 리터럴·상수·별도 사본으로 바꾸는 변경은 표현을 어떻게 고르든 매칭 실패로 드러난다.
+ * 파일 전역 스캔은 주석 처리되거나 죽은 분기 안으로 옮겨진 호출부까지 통과시키므로, 호출 위치를
+ * `EditorScreen` 본문 최상위 들여쓰기(공백 4칸)로 좁혀 앵커한다.
  */
 class EditorComposingFinalizeWiringSourceGateTest {
 
@@ -34,12 +36,13 @@ class EditorComposingFinalizeWiringSourceGateTest {
     @Test
     fun composingFinalizeOnDisposeEffectIsWiredToTheImeCoordinator() {
         assertWithMessage(
-            "EditorScreen 소스에서 ComposingFinalizeOnDisposeEffect(imeCoordinator) 호출을 찾지" +
-                " 못했다 — composition 이탈 시 composing Undo group 종결 결선이 제거됐거나 형태가" +
-                " 이탈했다"
+            "EditorScreen 소스에서 ComposingFinalizeOnDisposeEffect(imeCoordinator) 실 호출부(본문" +
+                " 최상위 들여쓰기 공백 4칸)를 찾지 못했다 — composition 이탈 시 composing Undo group" +
+                " 종결 결선이 제거됐거나, 호출부가 주석 처리되거나, EditorScreen 본문 최상위 밖으로" +
+                " 이동했다. 이는 결선 드리프트 신호이지 오탐이 아니다"
         )
             .that(editorScreenSource)
-            .containsMatch("""ComposingFinalizeOnDisposeEffect\(\s*imeCoordinator\s*\)""")
+            .containsMatch("""(?m)^ {4}ComposingFinalizeOnDisposeEffect\(\s*imeCoordinator\s*\)""")
     }
 
     /** coordinator 생성 시 notifyComposing 인자가 여전히 VM 메서드 참조에 결선돼 있다(기존 결선 pin). */
