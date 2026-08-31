@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -883,8 +884,15 @@ class LocalLibraryRepository(
  * 함께 소거한다 — [delete] 훅과 [reconcileWithFileSystem] 의 Missing 제거 항목 훅이
  * 공유하는 헬퍼다. 각 저장소의 실패는 개별 흡수한다 (I-3) — 한쪽의 실패가 다른 쪽의
  * 소거나 호출자의 판정을 막지 않는다.
+ *
+ * 함수 전체를 [kotlinx.coroutines.NonCancellable] 로 감싸 취소 요청에도 면역이다 — 두 호출자
+ * (삭제 흐름, 로드 경로의 reconcile)는 모두 사용자 화면 이탈과 겹칠 수 있는 코루틴이라,
+ * 정리 도중 취소되면 두 저장소 중 하나만 소거된 채 orphan 으로 남는 결함이 있었다.
+ * [com.starpiece.docunote.application.autosave.AutoSaveController] 의 성공 소거 사슬과
+ * 동형의 처분이다 — 형태 유사(NonCancellable 로 감싼 2연쇄 clear)만 공유할 뿐 계층·로거·
+ * 흡수 폭(Throwable/Exception)이 달라 공통 헬퍼로 승격하지 않는다.
  */
- private suspend fun clearFailureArtifacts(itemId: String) {
+ private suspend fun clearFailureArtifacts(itemId: String): Unit = withContext(NonCancellable) {
  try {
  saveFailureStore.clear(itemId)
  } catch (e: CancellationException) {

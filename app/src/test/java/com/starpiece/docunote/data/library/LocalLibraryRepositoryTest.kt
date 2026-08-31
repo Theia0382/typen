@@ -41,21 +41,26 @@ import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -71,6 +76,7 @@ import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.coroutines.coroutineContext
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -584,6 +590,57 @@ class LocalLibraryRepositoryTest : BaseTest() {
  coVerify(exactly = 0) { mockSaveFailureStore.clear(liveItem.id) }
  coVerify(exactly = 0) { mockRecoverySnapshotStore.clear(liveItem.id) }
  newScope.cancel()
+ }
+
+ /**
+ * T-R2e (D13=A, Data 계층 동형, §3.4): [LocalLibraryRepository.clearFailureArtifacts] 가
+ * `delete` 훅 경로에서 취소 요청 중에도 두 저장소 clear 모두 완주한다. 첫 clear(마커)의
+ * 협조적 취소 지점에 취소를 주입한다 — `mockk(relaxed = true)` 는 정지점이 없어 취소가
+ * 착지할 수 없으므로(vacuous green) 협조형 fake 가 필수다(위 두 relaxed mockk 케이스는
+ * 그대로 존치한다).
+ *
+ * # pre-fix RED
+ *
+ * `clearFailureArtifacts` 를 `withContext(NonCancellable)` 로 감싸기 전에는 첫 clear 안의
+ * 취소 착지가 두 번째 clear 를 건너뛰게 만든다 — 그 감싸기를 제거한 채 본 테스트만 단독
+ * 실행하면 `recordingRecoveryStore.clearCalls` 단언이 실패한다. 감싸기를 복원한 현재
+ * 상태는 GREEN 이다.
+ */
+ @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+ @Test
+ fun clearFailureArtifacts_cancellationDuringFirstClear_stillReachesSecondClear() =
+ runTest(testDispatcher) {
+ val gate = CompletableDeferred<Unit>()
+ val gatedSaveFailureStore = GatedSaveFailureStore(gate)
+ val recordingRecoveryStore = RecordingRecoverySnapshotStore()
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val repoWithStore = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ indexStore = indexStore,
+ applicationScope = applicationScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = context.cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ saveFailureStore = gatedSaveFailureStore,
+ recoverySnapshotStore = recordingRecoveryStore,
+ thumbnailDispatcher = testDispatcher,
+ )
+ val item = repoWithStore.createDocument()
+ repoWithStore.awaitThumbnailIdle() // 생성 직후 백그라운드 썸네일 job 을 실완료 join 으로 정착 — delete 의 mutex 획득이 그 잔여와 경합하지 않게 한다.
+
+ val job = launch { repoWithStore.delete(item.id) }
+ runCurrent() // delete 훅 → clearFailureArtifacts → 첫 clear(마커) 진입 → gate 대기
+
+ assertThat(gatedSaveFailureStore.clearCalls).containsExactly(item.id)
+ job.cancel()
+ runCurrent()
+ gate.complete(Unit)
+ job.join()
+
+ assertThat(recordingRecoveryStore.clearCalls).containsExactly(item.id)
  }
 
  /**
@@ -2713,4 +2770,46 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val stillThere = repository.get(item.id)
  assertThat(stillThere).isNotNull()
  }
+}
+
+/**
+ * [SaveFailureStore] 협조형 fake — [T-R2e] 전용 (`clearFailureArtifacts_cancellationDuringFirstClear_stillReachesSecondClear`).
+ * `mockk(relaxed = true)`(위 T-AC3-2 케이스들)는 정지점이 없어 진행 중인 job 을 취소해도
+ * 착지할 지점이 없다(vacuous green) — 이 fake 는 [clear] 진입 시 협조적 취소 검사
+ * ([coroutineContext] [ensureActive])를 거친 뒤 [gate] 를 매달아 시험 코드가 정확한
+ * 시점에 취소를 주입하게 한다. 실 구현(`MarkerFileSaveFailureStore`)의
+ * `withContext(Dispatchers.IO)` 진입 검사와 동형이다.
+ */
+private class GatedSaveFailureStore(private val gate: CompletableDeferred<Unit>) : SaveFailureStore {
+    val clearCalls = mutableListOf<String>()
+
+    override suspend fun record(itemId: String, record: SaveFailureRecord) {}
+
+    override suspend fun clear(itemId: String) {
+        coroutineContext.ensureActive()
+        clearCalls += itemId
+        gate.await()
+    }
+
+    override suspend fun get(itemId: String): SaveFailureRecord? = null
+}
+
+/**
+ * [RecoverySnapshotStore] 의 clear 호출 기록 fake — [T-R2e] 의 관측 지점(두 번째 clear 도달
+ * 여부). [GatedSaveFailureStore] 와 동형의 취소 협조화만 갖추고 gate 는 두지 않는다 — 이
+ * 시나리오가 필요로 하는 것은 "도달했는가" 뿐이다.
+ */
+private class RecordingRecoverySnapshotStore : RecoverySnapshotStore {
+    val clearCalls = mutableListOf<String>()
+
+    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String) {}
+    override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
+    override suspend fun readDocument(itemId: String): Document? = null
+
+    override suspend fun clear(itemId: String) {
+        coroutineContext.ensureActive()
+        clearCalls += itemId
+    }
+
+    override suspend fun purgeOrphans(liveItemIds: Set<String>) {}
 }

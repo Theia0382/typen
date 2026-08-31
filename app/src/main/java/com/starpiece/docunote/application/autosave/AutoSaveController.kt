@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.io.OutputStream
@@ -86,6 +88,22 @@ import java.io.OutputStream
  * 비전파(흡수)하되 [SavingState.Error] 전이 + [SaveFailureStore.record] 기록 + [Logger.error]
  * 로 관측 가능하게 통지한다 — `runCatching` 전량 흡수 관용구는 쓰지 않는다.
  *
+ * # 취소 면역 구간 (CE rethrow 정책의 명시 예외)
+ *
+ * 성공 소거 사슬([clearFailureRecord] + [clearRecoverySnapshot], `saveOnce` 의 `SAVED` 분기)과
+ * 실패 기록 → 확정 재전이 구간([handleSaveFailure] 의 [SaveFailureCause.TargetAbsent] 가 아닌
+ * 분기)은 [kotlinx.coroutines.NonCancellable] 로 감싸 위 CE rethrow 관례의 명시 예외를 이룬다 —
+ * 사용자 통지([SavingState.Error] 확정)와 마커·사이드카 정합이 저장 시도 자체의 취소보다
+ * 우선한다. 두 블록 **안에서** 스토어 구현이 스스로 던진 CE 는 여전히 rethrow 된다
+ * (아래 각 흡수 함수의 `catch (e: CancellationException) { throw e }` 분기 — [NonCancellable]
+ * 은 취소 요청의 착지를 막을 뿐 명시적으로 던져진 CE 를 삼키지 않는다) — 이 rethrow 는
+ * 더 이상 "저장이 취소됐다"가 아니라 "스토어 구현이 이상 동작했다"는 방어 신호다.
+ *
+ * 실패 기록 → 확정 재전이 구간은 `viewModelScope` 취소([onCleared]) 이후에도 완주하므로,
+ * 저장 실패 시점의 [Document] 참조([currentDocument] 캡처값)를 VM 정리 후까지 쥔 채
+ * 완주하는 유계 수명 역전이 있다 — 1회 기록 완주 후 참조가 해제되는 짧은 유계 생존이다
+ * (`ON_PAUSE` flush 와 동일 성질).
+ *
  * 실패 처리 **주변부**의 예외도 전부 흡수 대상이다 — [SaveFailureStore.record] 가 던지는 경우는
  * `recordFailure` 가, 저장 성공 후 [SaveFailureStore.clear] 가 던지는 경우는
  * `clearFailureRecord` 가 각각 흡수한다. 특히 `clear` 는 저장이 **성공한 뒤**의 정리 단계이므로
@@ -93,7 +111,10 @@ import java.io.OutputStream
  * [SavingState.Idle] 전이) 이후의 독립 블록에 두어, `clear` 실패가 [SavingState.Error] 전이나
  * 실패 마커 기록을 유발하지 못하게 한다. [RecoverySnapshotStore.record] / `.clear` 도
  * 각각 `recordSnapshot` / `clearRecoverySnapshot` 이 동형으로 개별 흡수한다 — 마커와
- * 스냅샷은 서로 독립 기록이라 한쪽만 성공하는 상태가 정상 계약이다(I-3).
+ * 스냅샷은 서로 독립 기록이라 한쪽만 성공하는 상태가 정상 계약이다(I-3). 이 독립성은
+ * 취소 축에서도 성립한다 — 성공 소거 사슬과 실패 기록 구간이 각각 하나의
+ * [kotlinx.coroutines.NonCancellable] 블록으로 감싸여 있어, 한쪽 정리·기록이 취소
+ * 요청과 무관하게 완주할 때 다른 쪽의 시도를 가로막지 않는다.
  *
  * @property itemId 저장 대상 [LibraryItem.id]
  * @property documentVersion Document 인스턴스 변경 counter (읽기 전용 구독)
@@ -268,7 +289,8 @@ class AutoSaveController(
      * 저장 성공의 확정 지점은 [LibraryRepository.saveDocument] 의 정상 복귀 **+ `SAVED`
      * 반환** 하나뿐이다 — 그 뒤의 정리(마커 [clearFailureRecord] / 복구 스냅샷
      * [clearRecoverySnapshot])는 성공 확정 **밖**의 독립 블록이라 실패해도 성공 판정을
-     * 뒤집지 않는다 (KDoc "# 예외 정책"). `SAVED` 이외의 정상 복귀(`TARGET_ABSENT`)는
+     * 뒤집지 않는다 (KDoc "# 예외 정책"). 그 정리는 [kotlinx.coroutines.NonCancellable] 로
+     * 감싸 취소 요청에도 면역이다 — 사슬 전체가 원자적으로 완주한다. `SAVED` 이외의 정상 복귀(`TARGET_ABSENT`)는
      * [handleSaveFailure] 로 넘겨 실패 전이의 단일 진입을 유지한다(editor Spec §21.3).
      */
     private suspend fun saveOnce() {
@@ -285,6 +307,7 @@ class AutoSaveController(
             } catch (e: CancellationException) {
                 // 취소된 시도는 "저장하지 않았다" — Saving 고착을 남기지 않고 직전 상태로 복원.
                 _savingState.value = stateBeforeSave
+                logger.warning(TAG, "save cancelled mid-save (landing=saveDocument): itemId=$itemId")
                 throw e
             } catch (e: Throwable) {
                 handleSaveFailure(version, document, SaveFailureCause.Thrown(e))
@@ -295,8 +318,10 @@ class AutoSaveController(
                 SaveDocumentOutcome.SAVED -> {
                     savedVersion.update { maxOf(it, version) }
                     _savingState.value = SavingState.Idle
-                    clearFailureRecord()
-                    clearRecoverySnapshot()
+                    withContext(NonCancellable) {
+                        clearFailureRecord()
+                        clearRecoverySnapshot()
+                    }
                 }
                 SaveDocumentOutcome.TARGET_ABSENT ->
                     handleSaveFailure(version, document, SaveFailureCause.TargetAbsent)
@@ -346,17 +371,19 @@ class AutoSaveController(
         if (cause is SaveFailureCause.TargetAbsent) {
             targetAbsent = true
         } else {
-            if (recordedFailureVersion.value != version && recordFailure(failedAt, reason)) {
-                recordedFailureVersion.value = version
+            withContext(NonCancellable) {
+                if (recordedFailureVersion.value != version && recordFailure(failedAt, reason)) {
+                    recordedFailureVersion.value = version
+                }
+                val preserved = if (recordedSnapshotVersion.value != version) {
+                    val ok = recordSnapshot(document, failedAt, reason)
+                    if (ok) recordedSnapshotVersion.value = version
+                    ok
+                } else {
+                    true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (C-1)
+                }
+                _savingState.value = SavingState.Error(reason, snapshotPreserved = preserved, settled = true)
             }
-            val preserved = if (recordedSnapshotVersion.value != version) {
-                val ok = recordSnapshot(document, failedAt, reason)
-                if (ok) recordedSnapshotVersion.value = version
-                ok
-            } else {
-                true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (C-1)
-            }
-            _savingState.value = SavingState.Error(reason, snapshotPreserved = preserved, settled = true)
         }
 
         logger.error(TAG, "auto-save failed: itemId=$itemId", (cause as? SaveFailureCause.Thrown)?.throwable)
@@ -368,13 +395,14 @@ class AutoSaveController(
      * 이 호출은 성공 확정([savedVersion] 갱신 + [SavingState.Idle] 전이) **이후**에 놓인다.
      * `saveOnce` 의 저장 try 블록 안에 있으면 `clear` 의 I/O 실패가 저장 실패로 오인되어
      * (i) 성공한 저장이 [SavingState.Error] 로 표시되고 (ii) 방금 성공한 저장에 대해 실패
-     * 마커가 기록되는 이중 오류가 발생한다. 마커가 남는 최악은 "다음 진입 시 낡은 실패 사실이
-     * 한 번 더 표출됨" 이며, 저장 성공 자체를 훼손하지 않는다.
+     * 마커가 기록되는 이중 오류가 발생한다. 마커가 남는 최악은 "다음 세션의 첫 성공 저장까지
+     * 재진입마다 반복 표출됨" 이며, 저장 성공 자체를 훼손하지 않는다.
      */
     private suspend fun clearFailureRecord() {
         try {
             saveFailureStore.clear(itemId)
         } catch (e: CancellationException) {
+            logger.warning(TAG, "marker clear aborted by cancellation (landing=clearFailureRecord): itemId=$itemId")
             throw e
         } catch (e: Throwable) {
             logger.error(TAG, "save-failure record clear failed: itemId=$itemId", e)
@@ -391,6 +419,7 @@ class AutoSaveController(
         try {
             recoverySnapshotStore.clear(itemId)
         } catch (e: CancellationException) {
+            logger.warning(TAG, "recovery snapshot clear aborted by cancellation (landing=clearRecoverySnapshot): itemId=$itemId")
             throw e
         } catch (e: Throwable) {
             logger.error(TAG, "recovery snapshot clear failed: itemId=$itemId", e)
@@ -442,6 +471,7 @@ class AutoSaveController(
             saveFailureStore.record(itemId, SaveFailureRecord(failedAt = failedAt, reason = reason))
             true
         } catch (e: CancellationException) {
+            logger.warning(TAG, "failure-record aborted by cancellation (landing=recordFailure): itemId=$itemId")
             throw e
         } catch (e: Throwable) {
             logger.error(TAG, "save-failure record write failed: itemId=$itemId", e)
@@ -463,6 +493,7 @@ class AutoSaveController(
             recoverySnapshotStore.record(itemId, document, failedAt, reason)
             true
         } catch (e: CancellationException) {
+            logger.warning(TAG, "recovery snapshot record aborted by cancellation (landing=recordSnapshot): itemId=$itemId")
             throw e
         } catch (e: Throwable) {
             logger.error(TAG, "recovery snapshot record failed: itemId=$itemId", e)
