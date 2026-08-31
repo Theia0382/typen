@@ -2185,7 +2185,7 @@ class AutoSaveController(
 
 **debounce + 최대 대기 상한(단일 루프)**: dirty 진입 후 (a) 마지막 mutation 후 2 초 무변경 또는 (b) dirty 진입 후 10 초 경과(연속 입력 중에도 저장 강제) 중 먼저 성립하는 시점에 저장합니다. 두 상수(`DEBOUNCE_MS = 2_000L`, `MAX_WAIT_MS = 10_000L`)는 `AutoSaveController` companion 이 SSoT 이며, 판정은 전부 `delay`/`withTimeoutOrNull` 기반이라 벽시계를 참조하지 않습니다.
 
-**저장 직렬화**: `saveMutex` 가 자동 저장 경로의 3 진입점 — 위 루프의 저장, `ON_PAUSE` flush, `onDispose` flush — 를 직렬화합니다. 스냅샷은 `version` 을 먼저, `document` 를 그다음 캡처합니다(document 가 version 보다 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문).
+**저장 직렬화**: `saveMutex` 가 자동 저장 경로의 4 진입점 — 위 루프의 저장, `ON_PAUSE` flush, `onDispose` flush, 사용자 개시 수동 저장("지금 저장" — §21.6 ②) — 를 직렬화합니다. 스냅샷은 `version` 을 먼저, `document` 를 그다음 캡처합니다(document 가 version 보다 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문).
 
 **실패 재진입 경계**: `saveOnce` 가 실패하면 그 실패 version 을 `lastFailedVersion` 에 기록하고, `documentVersion` 이 그 version 을 넘어서거나 `flushNow()` 가 명시 호출되기 전까지 루프는 재진입(재시도)하지 않습니다 — dirty 조건이 `documentVersion > max(savedVersion, lastFailedVersion)` 이기 때문입니다. 이 경계가 영구 실패(디스크 풀 등) 상태에서 저장·기록·Snackbar 가 2 초 주기로 폭주하는 것을 구조적으로 막습니다. `flushNow()` 는 이 경계를 우회합니다 — dispose 시점은 마지막 기회이므로 항상 재시도합니다.
 
@@ -2227,6 +2227,8 @@ fun AutoSaveEffect(
 
 두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
 
+사용자 개시 수동 저장("지금 저장")은 이 두 경로와 다른 실행 컨텍스트를 씁니다 — `AutoSaveEffect` 가 아니라 저장 실패 표출 seam 이 `applicationScope` 로 위임하며, 그 결선은 §21.6 ②가 소유합니다.
+
 ### 12.3 저장 실패 처리 계약
 
 자동 저장 실패는 **비전파**입니다 — `AutoSaveController.saveOnce` 는 `CancellationException` 만 rethrow 하고, 그 외에는 흡수한 뒤 아래 통지 경로로만 표면화합니다. 실패로 취급되는 트리거는 두 종류입니다 — (i) `LibraryRepository.saveDocument` 가 던진 **예외**, (ii) 예외 없는 정상 복귀 중 `SaveDocumentOutcome.TARGET_ABSENT` **반환**(저장 도중 대상 항목이 삭제된 경우). 두 트리거는 `handleSaveFailure` 라는 단일 실패 전이 진입으로 합류하되 통지 범위가 갈립니다(아래 2·3 항의 `TARGET_ABSENT` 분기). 예외를 흡수만 하고 아무 통지도 하지 않는 `runCatching` 전량 흡수 관용구는 쓰지 않습니다. `CancellationException` 을 rethrow 할 때는 `savingState` 를 저장 시도 **직전 값**으로 되돌립니다 — 취소된 시도는 저장이 아니므로 `Saving` 이 고착되면 AppBar 가 영구 "저장 중" 을 표시하게 되고, 직전이 `Error` 였다면 그 실패 표면화가 취소로 지워져서도 안 되기 때문입니다.
@@ -2237,14 +2239,14 @@ fun AutoSaveEffect(
 2. **`SaveFailureStore.record(itemId, SaveFailureRecord(failedAt, reason))` 호출** — 실패 **사실**(시각 + 원인 한 줄)을 세션 경계를 넘어 영속 기록합니다. 문서 본문 스냅샷은 담지 않습니다(본문 사본은 별개 사슬인 §21 의 사이드카가 담습니다). 재기록 금지의 축은 "기록에 **성공한** version"(§12.1 `recordedFailureVersion`)이며, 기록 write 폭주는 이 축이 막습니다. 기록 자체가 실패한 version 은 미기록으로 남아 같은 version 의 후속 `flushNow()` 가 재기록을 시도합니다 — 루프 폭주는 §12.1 의 재진입 경계가 별도로 차단하므로 이 재시도가 폭주로 번지지 않습니다. 단 `TARGET_ABSENT` 트리거는 마커·스냅샷 어느 쪽도 기록하지 않고 통과합니다(§21.3 — 기록해도 즉시 orphan 인 write-only 기록이므로).
 3. **`Logger.error` 진단 로그** — 예외 유래 실패는 원인 예외 전체를 로그 표면에 남깁니다. `TARGET_ABSENT` 는 예외가 존재하지 않으므로 `throwable = null` 로 사유 문자열만 남깁니다.
 
-**해소**: 다음 `saveOnce` 성공 시 마커 소거(`SaveFailureStore.clear(itemId)`)와 복구 스냅샷 소거(`clearRecoverySnapshot()` → `RecoverySnapshotStore.clear` — §21.5)를 나란히 호출합니다. 두 호출 모두 저장 성공 확정(`savedVersion` 갱신 + `SavingState.Idle` 전이) **이후**의 독립 단계이며, 해소 실패는 흡수합니다 — 정리 단계의 I/O 실패가 성공한 저장을 실패로 뒤집거나(상태 `Error` 전이) 방금 성공한 저장에 대해 실패 마커를 남겨서는 안 되기 때문입니다. 마커가 남는 최악은 "다음 진입 시 낡은 실패 사실이 한 번 더 표출됨" 이며 저장 성공 자체를 훼손하지 않습니다. 문서 삭제 시에도(`LibraryRepository.delete`) clear 훅이 발동해 orphan 기록을 정리합니다.
+**해소**: 다음 `saveOnce` 성공 시 마커 소거(`SaveFailureStore.clear(itemId)`)와 복구 스냅샷 소거(`clearRecoverySnapshot()` → `RecoverySnapshotStore.clear` — §21.5)를 `withContext(NonCancellable)` 정리 블록 안에서 취소에 면역으로 완주시킵니다. 두 호출 모두 저장 성공 확정(`savedVersion` 갱신 + `SavingState.Idle` 전이) **이후**의 독립 단계이며, 해소 실패는 흡수합니다 — 정리 단계의 I/O 실패가 성공한 저장을 실패로 뒤집거나(상태 `Error` 전이) 방금 성공한 저장에 대해 실패 마커를 남겨서는 안 되기 때문입니다. 마커가 남는 최악은 "다음 세션의 첫 성공 저장까지 재진입마다 낡은 실패 사실이 반복 표출됨" 이며 저장 성공 자체를 훼손하지 않습니다. 문서 삭제 시에도(`LibraryRepository.delete`) 같은 정리 블록 형태(§21.5)가 발동해 orphan 기록을 정리합니다.
 
 **표출**:
 
-- **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar) + `→ Error` 전이 시 Snackbar("저장 실패: {message}" + §21.3.1 의 스냅샷 보존 3 치 문면 접미). 이 Snackbar 는 `duration = Indefinite` 이며, `snapshotPreserved != null` 인 전이에 한해 action **"지금 저장"**(`flushNow()` 재사용)을 동반합니다 — `null` 인 상태(`TARGET_ABSENT` 확정값, 기록 이전의 1 차 전이 값)에서는 action 을 부착하지 않습니다(`targetAbsent` latch 로 무반응이 되는 action 을 노출하지 않기 위함). 상세는 §21.6 ②가 소유합니다. 같은 실패 상태에서 재표출하지 않습니다(StateFlow 동일값 재대입 무방출 성질 — 별도 억제 상태를 두지 않습니다). 2 단 전이의 두 값이 서로 다를 때는 구독 effect 가 재시작되어 앞선 문면을 자동 소거하므로 stale 문면이 겹치지 않습니다.
+- **세션 내** — `savingState` 의 `Error` 지속 표시(AppBar, 1 차 전이 즉시 반영 — §21.3.1 `settled` 축과 무관하게 `Error` 값이면 표시) + 표출 투영(§21.6 ②)이 **확정값(`settled = true`)만** Snackbar 로 표출합니다("저장 실패: {message}" + §21.3.1 의 스냅샷 보존 3 치 문면 접미). 1 차 전이(`settled = false`)는 표출을 유예합니다 — 곧 뒤따르는 확정 재전이까지 Snackbar 채널만 잠시 비고, AppBar 는 그 사이에도 즉시 Error 를 보여줍니다. 이 Snackbar 는 `duration = Indefinite` 이며, `snapshotPreserved != null` 인 확정 전이에 한해 action **"지금 저장"**(`flushNow()` 재사용)을 동반합니다 — `null` 인 확정값(`TARGET_ABSENT`)에서는 action 을 부착하지 않습니다(`targetAbsent` latch 로 무반응이 되는 action 을 노출하지 않기 위함). 상세는 §21.6 ②가 소유합니다. 같은 확정값에서는 재표출하지 않습니다 — StateFlow 자체의 동일값 무방출 성질이 아니라, 표출 투영(`Saving`·미확정 전이를 접고 확정값만 `distinctUntilChanged` 로 통과시키는 접기)이 이 보증을 실제로 구현합니다. 값이 바뀌면(성공 후 재실패, 다른 실패 사유로 갱신) 투영 `Hide` 방출과 그에 따른 구독측 `collectLatest` 취소가 앞선 문면을 소거하므로 stale 문면이 겹치지 않습니다.
 - **세션 밖** — Editor 재진입 시(`EditorContent` composition 당 1 회 — `LoadResult.Success` 진입과 `Error` 분기의 복구 채택 진입이 공유) `SaveFailureStore.get(item.id)` 조회 → 기록이 있으면 "이전 세션에서 마지막 저장이 실패했습니다" Snackbar. 단 복구 스냅샷을 채택해 진입한 세션(`recoveredEntry == true`)에서는 억제합니다 — 복구 제안 modal 이 같은 사실을 이미 전달했기 때문이며, 폐기 선택 세션과 스냅샷 손상 폴백 세션은 억제 대상이 아닙니다(§21.6 ③). 조회는 기록을 소거하지 않습니다 — 해소는 오직 다음 저장 성공 또는 `clear` 명시 호출로만 일어납니다. `get` 은 `record` / `clear` 와 반대로 협조적 취소를 제외하면 **던지지 않습니다** — 손상 payload·읽기 실패는 예외가 아니라 `null`(기록 없음)로 축약합니다. 호출자가 예외 처리 없이 조회하는 진입 경로이므로, 마커 하나의 손상이 문서 진입 자체를 막는 크래시가 되어서는 안 됩니다(실패 사실을 잃는 쪽이 문서 접근을 잃는 쪽보다 낫다는 비대칭).
 
-**flush 경로 NonCancellable**: `ON_PAUSE`/`onDispose` flush(§12.2)는 `NonCancellable` 컨텍스트에서 실행됩니다 — 화면이 사라지는 마지막 기회이므로 취소되어 유실로 이어지면 안 됩니다. 이 경로의 실패도 위 통지 단계를 트리거별로 동일하게 거칩니다.
+**취소 면역 실행 컨텍스트**: 저장 시도가 취소에 면역인 근거는 두 경로가 서로 다릅니다. `ON_PAUSE`/`onDispose` flush(§12.2)는 `NonCancellable` 컨텍스트에서 실행됩니다 — 화면이 사라지는 마지막 기회이므로 취소되어 유실로 이어지면 안 됩니다. 사용자 개시 수동 저장("지금 저장", §21.6 ②)은 `NonCancellable` 을 붙이지 않습니다 — 대신 `applicationScope` **수명**으로 실행되어 composition·ViewModel 전이에 취소되지 않습니다([ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)). 두 근거(정지 시점의 취소 면역 컨텍스트 / 개시 시점의 장수명 scope)를 한 문장으로 뭉뚱그리면 실제 결선과 어긋나 표출 세션 루프(§21.6 ②)의 `onManualSave = { applicationScope.launch { runCatching { flushNow() } } }` 결선을 오도합니다. 이 경로의 실패도 위 통지 단계를 트리거별로 동일하게 거칩니다.
 
 ---
 
@@ -2522,6 +2524,8 @@ data class CursorPolicy(
 | [ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책) | 복구 스냅샷의 수명 정책 (보존 기한 없음·항목당 1 세대·진입 전 필수 선택) | §21.5 수명 규칙과 §21.4 필수 선택 modal(`dismissOnBackPress`/`dismissOnClickOutside` = false)의 결정 근거 |
 | [ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) | 사용자 개시 1 회 수동 저장 액션의 도입 (자동 재시도 루프는 여전히 미도입) | §21.6 ② Snackbar action "지금 저장"(`flushNow()` 재사용)의 결정 근거 — ADR-0029 의 재시도 미도입 경계를 좁히지 않는다 |
 | [ADR-0049](/Docs/Decisions/ADR-0049-복구사이드카전용디렉토리와백업제외) | 복구 사이드카의 전용 디렉토리 배치와 백업 제외 (복구 스냅샷은 기기 간 이동하지 않는다) | §21.5 가 포트 구현에 위임하는 사이드카 배치·수명의 저장 위치 결정 근거 — 전용 하위 디렉토리 격리가 백업 제외 규칙의 표현 가능 여부를 가른다 |
+| [ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) | 사용자 개시 저장의 장수명 scope 실행 계약 (사용자 의사가 확인된 저장은 시작되면 완주한다) | §21.6 ② 의 `onManualSave` 실행 컨텍스트(`applicationScope`, 표출 effect 의 취소·composition 폐기에 면역)의 결정 근거 — ADR-0048 의 보완이며 supersede 가 아니다(신규 저장 진입점을 늘리지 않고 기존 `flushNow()` 의 호출 컨텍스트만 옮긴다) |
+| [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) | 테스트가 요구하는 프로덕션 seam 의 허용 원칙 (존재를 재는 소스 게이트는 실행 의미에 눈이 멀다) | §21.6 ② 의 표출 로직이 `EditorScreenHost.kt` 내부 private composable 이 아니라 별도 파일의 internal seam(`SaveFailureSnackbarEffect`)으로 분리된 이유의 결정 근거 — 실행 하네스가 취소 재현을 위해 그 가시성을 요구했다 |
 
 ---
 
@@ -2750,25 +2754,34 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 실패 시 `_savingState` 는 **2 단으로 전이**한다 — 이유는 관측 즉시성이다(스냅샷 직렬화·fsync 완료까지 실패 표출을 지연시키지 않는다).
 
 1. `reason = normalizeReason(cause)`, `failedAt = System.currentTimeMillis()` — **이 시각이 마커·사이드카 양쪽의 유일 생산 지점**이다(§1.3 SSoT 승계 — `recordFailure` 시그니처가 `failedAt` 을 인자로 받는다).
-2. `_savingState.value = Error(reason, snapshotPreserved = null)` — 실패를 즉시 확정 표출.
-3. `lastFailedVersion = version` (기존 재진입 경계 — §12.1 불변) → 마커 기록(`recordFailure`, 기존) → 스냅샷 기록(`recordSnapshot`) 순서로 개별 흡수 진행. 스냅샷 기록은 `recordedSnapshotVersion` memo 로 실패 version 당 최대 1 회만 재직렬화한다(§12.1 `recordedFailureVersion` 과 동형 축 — C-1 예산 완충).
-4. `_savingState.value = Error(reason, snapshotPreserved = preserved)` — 3 치 값으로 재전이(§21.3.1).
+2. `_savingState.value = Error(reason, snapshotPreserved = null, settled = false)` — 실패를 즉시 확정 표출(AppBar). `settled = false` 는 기록이 아직 끝나지 않은 1 차 전이임을 선언한다(§21.3.1).
+3. `lastFailedVersion = version` (기존 재진입 경계 — §12.1 불변) → **`withContext(NonCancellable)` 블록 안에서** 마커 기록(`recordFailure`, 기존) → 스냅샷 기록(`recordSnapshot`) 순서로 개별 흡수 진행. 스냅샷 기록은 `recordedSnapshotVersion` memo 로 실패 version 당 최대 1 회만 재직렬화한다(§12.1 `recordedFailureVersion` 과 동형 축 — C-1 예산 완충). 이 블록은 취소에 면역이다 — 정지점(스토어 write I/O)이 취소 요청을 관측하지 않고 완주한다.
+4. `_savingState.value = Error(reason, snapshotPreserved = preserved, settled = true)` — 3 항 블록 **안에서** 3 치 값으로 재전이(§21.3.1). 3-4 항을 함께 취소 면역으로 묶는 것이 **불변식 I-8** 이다 — "1 차 전이(2 항)가 방출된 실패는 확정 재전이(4 항)가 반드시 뒤따른다(프로세스 강제 종료 제외)". 이 불변식이 §21.6 ②의 표출 유예(확정값만 Snackbar 표출)를 "영원한 유예" 로 퇴화시키지 않는 근거다.
 
-대상 항목이 저장 도중 삭제된 경우(`LibraryRepository.saveDocument` 가 `SaveDocumentOutcome.TARGET_ABSENT` 반환)는 `handleSaveFailure` 를 **마커·스냅샷 기록 없이** 통과시키고(`snapshotPreserved = null` 확정 — 보존이 원리상 무의미한 경로) 이후 저장 시도를 세션 종료까지 종결시킨다(`targetAbsent` latch — 동일 version 재시도 방벽인 `lastFailedVersion` 만으로는 편집이 계속돼 재발화하는 무한 재시도를 막지 못하기 때문이다).
+대상 항목이 저장 도중 삭제된 경우(`LibraryRepository.saveDocument` 가 `SaveDocumentOutcome.TARGET_ABSENT` 반환)는 `handleSaveFailure` 를 **마커·스냅샷 기록 없이** 통과시키고(`snapshotPreserved = null`, `settled = true` 확정 — 1 차 전이가 곧 최종값이며, 보존은 원리상 무의미한 경로) 이후 저장 시도를 세션 종료까지 종결시킨다(`targetAbsent` latch — 동일 version 재시도 방벽인 `lastFailedVersion` 만으로는 편집이 계속돼 재발화하는 무한 재시도를 막지 못하기 때문이다).
 
 **§12.3 과의 관계**: 예외 유래 실패 경로에서는 §12.3 의 3 단계 통지(`Error` 전이 / `SaveFailureStore.record` / `Logger.error`)가 유지되고, 본 절은 그 사슬에 스냅샷 기록을 나란히 추가한다. `TARGET_ABSENT` 경로는 `Error` 전이 + `Logger.error` 2 단계만 거친다(마커·스냅샷 미기록 — 바로 위 문단). `Error` 전이 자체는 양 경로 모두 위 2 단 전이로 확장된다. 통지의 비전파·개별 흡수 계약(§12.3 상단)은 변경되지 않는다.
 
-#### 21.3.1 `SavingState.Error.snapshotPreserved` — 3 치 표출 계약
+#### 21.3.1 `SavingState.Error` 확정 축 — `snapshotPreserved` 3 치 표출 계약 + `settled` 확정 축
 
-`Error(message, snapshotPreserved: Boolean?)`. 유일 생산자는 `AutoSaveController` 이며 기본값은 없다(매 전이가 명시 선언).
+`Error(message, snapshotPreserved: Boolean?, settled: Boolean)`. 유일 생산자는 `AutoSaveController` 이며 두 필드 모두 기본값이 없다(매 전이가 명시 선언).
 
 | 값 | 의미 | 대표 사례 |
 |---|---|---|
 | `true` | 이번 실패의 편집 스냅샷이 보존됨 | 정상 경로 |
 | `false` | 보존을 시도했으나 실패 | 디스크 풀 등 사이드카 write 동반 실패, 또는 원 저장 실패가 직렬화 단계 자체(media byte 해석 실패 등)에 있어 스냅샷 기록의 직렬화도 동일하게 실패한 경우(§21.6 (iv)) |
-| `null` | 보존 시도 이전(1 단 전이 값) 또는 대상 삭제로 보존이 무의미 | `TARGET_ABSENT` |
+| `null` | 보존 시도 이전(1 차 전이 값) 또는 대상 삭제로 보존이 무의미 | `TARGET_ABSENT` |
 
 문면이 보존 성공 여부를 오도하지 않는다는 계약을 타입으로 강제한다 — 예컨대 `TARGET_ABSENT`("삭제되어 저장할 수 없습니다")에 `false`("보존도 실패했습니다")를 씌우면 사용자가 존재하지 않는 스냅샷을 찾게 된다.
+
+`settled` 은 이 `Error` 값이 이번 실패의 **최종 표출값**인지를 선언한다 — 표출 투영(§21.6 ②)이 이 축만 읽어 Snackbar 표출 여부를 결정한다(AppBar 는 이 축과 무관하게 `Error` 값이면 즉시 표시한다).
+
+| 값 | 의미 | 생산 지점 |
+|---|---|---|
+| `false` | 1 차 전이 — 기록 착수 전, 곧 확정 재전이가 뒤따른다(불변식 I-8, §21.3) | §21.3 2 항 |
+| `true` | 확정 재전이 — 이번 실패의 최종 표출값 | §21.3 4 항, 또는 `TARGET_ABSENT`(1 차 전이가 곧 확정) |
+
+`snapshotPreserved` 와 `settled` 는 독립 축이다 — `TARGET_ABSENT` 는 `settled = true` 이면서 `snapshotPreserved = null` 인 조합(확정됐지만 보존 시도는 애초에 무의미)으로, 두 축을 하나로 합치면 이 조합을 표현할 수 없다.
 
 ### 21.4 감지·읽기·주입 — Editor 재진입 게이트
 
@@ -2793,7 +2806,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 | 처분 지점 | 트리거 | 연산 |
 |---|---|---|
-| 저장 성공 | `saveOnce` 성공 확정 밖 독립 블록 | `clearRecoverySnapshot()` — 소거 실패는 저장 성공 판정을 뒤집지 않는다(§12.1 의 I-3 흡수 원칙 재사용) |
+| 저장 성공 | `saveOnce` 성공 확정 밖 독립 블록 | `clearRecoverySnapshot()` — `withContext(NonCancellable)` 블록에서 마커 소거(`clearFailureRecord()`)와 나란히 취소에 면역으로 완주한다. 소거 실패는 저장 성공 판정을 뒤집지 않는다(§12.1 의 I-3 흡수 원칙 재사용) |
 | modal "폐기" | 사용자 선택 | `clear(itemId)` |
 | 문서 삭제 | `LibraryRepository.delete` | `clear(itemId)` (마커 정리 훅과 나란히) |
 | reconcile Missing | 인덱스 로드 시 | 제거 항목별 `clear(itemId)` |
@@ -2810,7 +2823,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | # | 표출 | 조건 | 문면·부가 규칙 |
 |---|---|---|---|
 | ① | 복구 제안 modal | 진입 시 `recovery != null` | **문면 출처** — 실패 시각·사유는 `SaveFailureStore.get` 마커가 **정본**, 마커 부재 시에만 사이드카 meta 로 폴백(두 기록은 독립 흡수라 한쪽만 성공하는 상태가 정상 계약 — §12.3). 시각 포맷은 `formatFailureTimestamp` 단일 함수 재사용(포맷 2 벌 금지) |
-| ② | 세션 내 실패 Snackbar | `SavingState.Error` 전이 | **문면 구성** — §21.3.1 의 3 치 문면 + action **"지금 저장"**(`autoSave.flushNow()` 결선) — `duration = Indefinite`, `withDismissAction = true` 명시(material3 는 `actionLabel` 존재 시 기본 duration 이 `Indefinite` 로 바뀌므로 암묵 기본값에 기대지 않는다). **action 부착 조건** — `snapshotPreserved != null` 일 때만 action 을 붙인다. `null` 인 상태(대상 삭제로 `targetAbsent` latch 가 선 `TARGET_ABSENT` 최종값, 또는 마커·스냅샷 기록 이전의 1 차 전이 값)에서는 action 을 부착하지 않는다 — "지금 저장" 이 그 latch 에 걸려 무반응이므로(§21.3), 눌러도 아무 일이 일어나지 않는 action 을 노출하지 않는다. 1 차 전이의 일시적 `null` 은 곧 3 치 확정 재전이가 아래의 effect 재시작을 일으켜 action 있는 Snackbar 로 교체하므로 관측 손실이 없다(`withDismissAction` 은 양쪽 모두 유지되어 닫기 수단은 남는다). `LaunchedEffect(savingState)` 가 전이마다 재시작되어 진행 중 Snackbar 를 자동 소거하므로 성공 후 stale 문면이 남지 않는다 |
+| ② | 세션 내 실패 Snackbar | `SavingState.Error` 의 **확정 전이**(`settled = true`) | **표출 구조** — `SaveFailureSnackbarEffect` seam(`presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt`)이 `savingState` 를 표출 투영(`projectSaveFailurePresentation` — `presentation/compose/screens/editor/SaveFailurePresentation.kt`)으로 접어 소비한다. `Saving`·미확정 전이(`settled = false`)는 투영이 방출을 유예한다 — Snackbar 채널만 잠시 비고, AppBar 는 그 사이에도 즉시 Error 를 보여준다(§21.3.1). 확정 전이만 §21.3.1 의 3 치 문면으로 표출된다 — `duration = Indefinite`, `withDismissAction = true` 명시(material3 는 `actionLabel` 존재 시 기본 duration 이 `Indefinite` 로 바뀌므로 암묵 기본값에 기대지 않는다). **action 부착 조건** — `snapshotPreserved != null` 인 확정값에 한해서만 action **"지금 저장"**(`autoSave.flushNow()` 재사용)을 붙인다. `null` 인 확정값(`TARGET_ABSENT` — `targetAbsent` latch 가 선 최종값)에서는 action 을 부착하지 않는다 — "지금 저장" 이 그 latch 에 걸려 무반응이므로(§21.3), 눌러도 아무 일이 일어나지 않는 action 을 노출하지 않는다. **표출 세션 루프** — action 탭으로 Snackbar 가 소거되면 seam 이 저장 개시(아래 실행 컨텍스트 항)의 완주를 기다린 뒤 최신 상태를 투영으로 재평가한다. 같은 확정값이 유지되면(재시도가 다시 실패) **재표출한다(action 재공급)** — 탭 1 회로 재시도 수단이 영구 소실되지 않는다. 저장이 성공했거나 다른 확정값으로 바뀌었으면 재표출하지 않는다(과도 재표출·교체 깜빡임 차단). **사용자 dismiss(X)** — 닫으면 같은 확정값에서는 재표출하지 않는다(현행 대비 동작 델타 — 잔존 관측면은 AppBar Error 아이콘). 재공급은 3 경로로만 일어난다 — (1) 저장 성공 후 재실패, (2) 다른 확정값(실패 사유 갱신), (3) 사용자가 action 을 눌러 개시한 재시도가 다시 실패. **소거** — 저장 성공(`Idle`) 시 투영이 소거 명령을 방출하고 seam 의 구독(`collectLatest`)이 진행 중이던 표출 블록을 취소해 Snackbar 를 제거한다 — 구독측의 취소가 소거하는 것이지, `LaunchedEffect` 의 재시작이 소거하는 것이 아니다(이 seam 의 effect key 는 `Unit` 고정이며 재시작하지 않는다 — 자기취소를 원천 배제하기 위함, 아래 실행 컨텍스트 항 참조). **실행 컨텍스트** — action 의 저장 개시(`onManualSave`)는 표출 effect 의 표시 수명이 아니라 `applicationScope` **장수명 scope** 에서 실행된다([ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)) — 화면 이탈·회전으로 표출 effect 가 취소돼도 진행 중인 저장은 완주한다. 그 저장은 `saveMutex`(§12.1)에 도달해 자동 저장 경로와 직렬화되며, **연타의 실 방벽은 이 mutex 다** — [ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) :42 이 서술한 "저장 뮤텍스가 연타를 직렬화" 논거는 이 결선에서 비로소 성립한다(수동 저장이 처음으로 실제 mutex 에 도달하므로). 표출 세션 루프는 그 위에 얹히는 UI 층 완충(같은 composition 세션 안에서 누를 대상 자체를 없애 큐 길이를 줄인다)일 뿐, 직렬화의 본체는 아니다 |
 | ③ | 재진입 마커 Snackbar (§12.3 기존) | `EditorContent` 진입 시 1 회 (`LaunchedEffect(item.id)`) | **억제 규칙** — 복구를 채택해 진입한 세션(`recoveredEntry == true`)에서만 억제한다(①이 같은 사실을 이미 전달했으므로). **폐기** 선택 세션과 스냅샷 손상 폴백 세션은 `recoveredEntry == false` 이므로 마커(별개 기록)에 의한 ③ 표출이 유지된다 — 복구가 성립하지 않았다는 사실 자체를 사용자가 관측해야 한다 |
 
 "지금 저장" 은 `AutoSaveController.flushNow()` 재사용이다 — 신규 저장 API 나 자동 재시도 루프를 도입하지 않는다(§12.1 의 재진입 경계를 명시 호출로 우회하는 기존 계약 그대로). 사용자 1 회 개시로만 발화하며, 실패 상태가 지속되는 한 자동으로 다시 시도하지 않는다.
