@@ -244,11 +244,17 @@ class EditorRecoveryGateWiringSourceGateTest {
             .containsMatch("""editorViewModel\.autoSave\.savingState""")
 
         assertWithMessage(
-            "EditorScreenHost 소스에서 savingState = savingState (EditorAppBar 하향) 결선을 찾지" +
-                " 못했다 — 구독한 값이 AppBar 로 실제로 내려가지 않을 수 있다"
+            "EditorScreenHost 소스에서 EditorAppBar( 호출 인자 안의 savingState = savingState" +
+                " 결선을 찾지 못했다 — 구독한 값이 AppBar 로 실제로 내려가지 않을 수 있다." +
+                " (이 정규식은 EditorAppBar( 호출 site 에 고정된다 — 같은 Stage 가 신설한" +
+                " SaveFailureSnackbarEffect( 호출의 savingState = savingState 인자와 문자열이" +
+                " 같아, 고정하지 않으면 두 site 가 서로를 가려 AppBar 하향 축의 판정력이 0 이" +
+                " 된다.)"
         )
             .that(editorScreenHostSource)
-            .containsMatch("""savingState\s*=\s*savingState""")
+            .containsMatch(
+                """EditorAppBar\(\s*displayName\s*=[\s\S]{0,80}?savingState\s*=\s*savingState"""
+            )
 
         assertWithMessage(
             "EditorScreenHost 소스에서 SaveFailureSnackbarEffect( 호출의 savingState = savingState" +
@@ -276,6 +282,10 @@ class EditorRecoveryGateWiringSourceGateTest {
      * vacuous-green 차단(§9.4, (c) 3요소의 1·2 적용) — marker 를 idx ≥0 로 먼저 확정한 뒤에만
      * 부정 단언을 신뢰한다. marker 발견 지점이 실제 표출 진입점임은 그 직후 `snapshotFlow` 존재로
      * 교차 확인한다(블록 추출 없이도 "우연한 부분 문자열 매치"를 배제하는 긍정 앵커).
+     *
+     * 이 게이트가 key 축의 유일한 회귀 가드다 — [SaveFailureSnackbarEffectExecutionTest] 의
+     * 실행 하네스는 `onManualSave` 가 `applicationScope` 위임형이라, seam 의 key 를
+     * `savingState` 로 되돌려도 6건 전부 GREEN 이므로 이 축을 판별하지 못한다. 축소·통합 금지.
      */
     @Test
     fun seamKeyIsFixedToUnitAndNotReboundToSavingState() {
@@ -519,28 +529,7 @@ class EditorRecoveryGateWiringSourceGateTest {
             "-> 뒤에서 branch 본문의 여는 중괄호 { 를 찾지 못했다 (armArrow=$armArrow)"
         ).that(openBrace).isGreaterThan(-1)
 
-        var depth = 0
-        var closeBrace = -1
-        var i = openBrace
-        while (i < text.length) {
-            when (text[i]) {
-                '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) {
-                        closeBrace = i
-                        break
-                    }
-                }
-            }
-            i++
-        }
-        assertWithMessage(
-            "branch 본문의 중괄호 균형이 맞는 종료 지점을 찾지 못했다 — 본문 창 계산이 깨졌다" +
-                " (openBrace=$openBrace)"
-        ).that(closeBrace).isGreaterThan(-1)
-
-        return text.substring(openBrace, closeBrace + 1)
+        return balancedBlockFrom(text, openBrace, "branch 본문")
     }
 
     /**
@@ -553,10 +542,11 @@ class EditorRecoveryGateWiringSourceGateTest {
 
     /**
      * [marker] 뒤에 이어지는 여는 `{` 부터 중괄호 균형이 0 이 되는 지점까지를 블록 본문으로
-     * 반환한다(`{` 를 포함) — [branchBodyByBraceBalance] 와 동일한 균형 셈법을 [markerBraceMatch]
-     * 로 찾은 지점에 적용한 변형이다. marker 자체, 그 뒤 여는 중괄호, 균형이 맞는 종료 지점
-     * 중 하나라도 찾지 못하면 즉시 assertion 으로 실패시킨다(vacuous-green 차단 요소 1 —
-     * 추출 앵커).
+     * 반환한다(`{` 를 포함) — [balancedBlockFrom] 공용 균형 셈법을 [markerBraceMatch] 로 찾은
+     * 지점에 적용한다. 추출 앵커(vacuous-green 차단 요소 1)는 2개다 — marker 뒤 여는 중괄호가
+     * 바로 이어지는 지점([markerIdx] ≥0 단언)과 균형이 맞는 종료 지점([balancedBlockFrom] 내부
+     * 단언). marker 자체의 매치 range 끝은 [markerBraceMatch] 성공 매치의 필연적 결과이므로
+     * 별도 단언 대상이 아니다.
      */
     private fun blockAfterMarker(text: String, marker: String): String {
         val match = markerBraceMatch(text, marker)
@@ -566,11 +556,17 @@ class EditorRecoveryGateWiringSourceGateTest {
                 "에서 찾지 못했다"
         ).that(markerIdx).isAtLeast(0)
 
-        val openBrace = match!!.range.last
-        assertWithMessage(
-            "marker(\"$marker\") 뒤에서 블록의 여는 중괄호 { 를 찾지 못했다 (markerIdx=$markerIdx)"
-        ).that(openBrace).isAtLeast(0)
+        return balancedBlockFrom(text, match!!.range.last, "marker(\"$marker\") 블록")
+    }
 
+    /**
+     * [openBrace] 부터 중괄호 균형이 0 이 되는 지점까지를 블록 본문으로 반환한다(`{` 를
+     * 포함) — [branchBodyByBraceBalance] 와 [blockAfterMarker] 가 공유하는 균형 셈법이다.
+     * 문자열/주석 안의 중괄호는 고려하지 않는다 — 대상 소스가 그런 중괄호를 블록 최상위에
+     * 포함하지 않는 한 무해하다. [context] 는 종료 지점을 찾지 못했을 때의 실패 메시지에
+     * 호출자를 식별해 넣는다.
+     */
+    private fun balancedBlockFrom(text: String, openBrace: Int, context: String): String {
         var depth = 0
         var closeBrace = -1
         var i = openBrace
@@ -588,9 +584,9 @@ class EditorRecoveryGateWiringSourceGateTest {
             i++
         }
         assertWithMessage(
-            "marker(\"$marker\") 블록의 중괄호 균형이 맞는 종료 지점을 찾지 못했다" +
+            "$context 의 중괄호 균형이 맞는 종료 지점을 찾지 못했다 — 본문 창 계산이 깨졌다" +
                 " (openBrace=$openBrace)"
-        ).that(closeBrace).isAtLeast(0)
+        ).that(closeBrace).isGreaterThan(-1)
 
         return text.substring(openBrace, closeBrace + 1)
     }

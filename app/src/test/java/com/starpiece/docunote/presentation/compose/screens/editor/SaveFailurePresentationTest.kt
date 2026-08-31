@@ -92,7 +92,14 @@ class SaveFailurePresentationTest {
         }
     }
 
-    /** #5 — TARGET_ABSENT: 확정 재전이 없이 1차 전이가 곧 확정값(settled=true, action 없음)이다. */
+    /**
+     * #5 — TARGET_ABSENT: 확정 재전이 없이 1차 전이가 곧 확정값(settled=true, action 없음)이다.
+     *
+     * 기대 message 는 리터럴로 고정한다 — `composeSaveFailureMessage` 를 기대값 자리에 재호출하면
+     * 그 함수의 문면 구현이 무엇이든 항상 일치하는 replica 오라클이 되어 message 성분의 판정력이
+     * 0 이 된다. 리터럴은 `EditorScreenHostRecoveryMessageTest.composeSaveFailureMessage_preservedNull_noSuffix`
+     * 가 이미 pin 한 문면과 동일하다.
+     */
     @Test
     fun row5TargetAbsentEmitsImmediateNonActionableShow() = runTest {
         val targetAbsent = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
@@ -101,7 +108,10 @@ class SaveFailurePresentationTest {
             targetAbsent,
         ).toSaveFailurePresentations().test {
             assertEquals(
-                SaveFailurePresentation.Show(message = composeSaveFailureMessage(targetAbsent), actionable = false),
+                SaveFailurePresentation.Show(
+                    message = "저장 실패: 문서가 삭제되어 저장할 수 없습니다.",
+                    actionable = false,
+                ),
                 awaitItem(),
             )
             awaitComplete()
@@ -166,6 +176,25 @@ class SaveFailurePresentationTest {
         assertEquals(
             null,
             projectSaveFailurePresentation(error("문서 저장 실패", preserved = null, settled = false)),
+        )
+    }
+
+    /**
+     * D9 action 부착 계약(`actionable = snapshotPreserved != null`)의 false 경계 —
+     * 복구 스냅샷 보존도 실패(`snapshotPreserved = false`, 디스크 풀 경로)해도 action 은
+     * 사라지지 않는다. 이 파일의 다른 케이스는 전부 `preserved = true` 또는 `preserved = null`
+     * 뿐이라 이 값이 빠지면 구현을 `snapshotPreserved == true` 로 바꿔도 전건 GREEN 이다 —
+     * 그 경로에서만 조용히 action 이 소실되면 AC-R3(action 소실 없음)이 깨진다.
+     */
+    @Test
+    fun preservedFalseStillProjectsActionableShow() = runTest {
+        val preservationAlsoFailed = error("디스크 풀", preserved = false, settled = true)
+        assertEquals(
+            SaveFailurePresentation.Show(
+                message = composeSaveFailureMessage(preservationAlsoFailed),
+                actionable = true,
+            ),
+            projectSaveFailurePresentation(preservationAlsoFailed),
         )
     }
 }

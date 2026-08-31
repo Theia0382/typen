@@ -47,6 +47,15 @@ import java.util.concurrent.atomic.AtomicInteger
  * `showSnackbar` 가 그 자체로 성립하고, 탭은 `currentSnackbarData?.performAction()` 으로
  * 합성한다.
  *
+ * # 이 하네스가 재는 축과 재지 않는 축
+ *
+ * 이 하네스가 재는 축은 D12(`applicationScope` 위임 저장)·D15(투영 접기)·표출 세션 루프의
+ * 취소 면역·재표출·비간섭이다. seam 의 `LaunchedEffect(Unit)` **key 축**(자기취소 금지
+ * 불변식 그 자체)은 이 하네스가 재지 않는다 — 여기 `onManualSave` 는 프로덕션과 동형으로
+ * `applicationScope` 위임형이라, seam 의 key 를 `savingState` 로 되돌려도 아래 6건은 전부
+ * GREEN 이다. key 축의 유일한 회귀 가드는 소스 게이트
+ * ([EditorLoadWiringSourceGateTest.seamKeyIsFixedToUnitAndNotReboundToSavingState])다.
+ *
  * # 진입/완주 계수 분리 (배리어 결정론)
  *
  * [ScriptedGateRepository] 는 `saveDocument` 호출마다 **진입**(behavior 시작 전)과 **완주**
@@ -233,6 +242,13 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
      * T-R1e — 공유 host state 비간섭: 타 채널(9-3 마커 모사) Snackbar 가 먼저 host state 를
      * 점유한 상태에서 저장이 성공(Idle 방출)해도 그 타 채널 Snackbar 는 소거되지 않는다 —
      * 명시 `dismiss()` 를 두지 않은 결정의 실행 고정.
+     *
+     * 긍정 앵커(vacuous-green 차단) — `composeContent(h)` 직후 대기 없이 곧장 성공을 구동하면,
+     * seam 의 `LaunchedEffect` 가 첫 collect 에 진입하기도 전에(= `showSnackbar` 를 한 번도
+     * 부르지 않은 채) Idle 로 취소돼도 "마커가 유지된다" 단언은 성립해버린다(seam 이 아예
+     * 동작하지 않아도 GREEN). 그래서 마커를 잠시 dismiss 해 seam 의 Show 가 실제로 host 대기열에
+     * 진입했음을(= 마커 뒤를 이어 실제로 떠오르는 것으로) 직접 관측한 뒤, 마커를 재표출해 원
+     * 시나리오를 이어간다.
      */
     @Test
     fun t_r1e_sharedHostStateNonInterference_otherChannelSurvivesHideEmission() {
@@ -243,19 +259,36 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         // 성공 대역 — 두 번째 saveDocument 호출(직접 flushNow 구동)에서 사용.
         h.repo.enqueue { SaveDocumentOutcome.SAVED }
 
-        // 마커 채널이 먼저 host state 를 점유(인디파이니트, 절대 dismiss 되지 않음).
-        val markerJob = applicationScope.launch {
-            h.snackbarHostState.showSnackbar(
-                message = "이전 세션에서 마지막 저장이 실패했습니다",
-                duration = androidx.compose.material3.SnackbarDuration.Indefinite,
-            )
+        // 마커 채널이 먼저 host state 를 점유(인디파이니트, 절대 dismiss 되지 않음 — 단 아래
+        // 긍정 앵커 구간에서만 프로그램적으로 잠시 dismiss 해 큐잉을 직접 관측한다).
+        val markerMessage = "이전 세션에서 마지막 저장이 실패했습니다"
+        val firstMarkerJob = applicationScope.launch {
+            h.snackbarHostState.showSnackbar(message = markerMessage, duration = androidx.compose.material3.SnackbarDuration.Indefinite)
         }
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.message ==
-                "이전 세션에서 마지막 저장이 실패했습니다"
+            h.snackbarHostState.currentSnackbarData?.visuals?.message == markerMessage
         }
 
         composeContent(h) // seam 구동 — Error(settled=true) 를 즉시 관측하지만 host 는 마커가 점유 중이라 대기(큐잉)
+        h.composeTestRule.waitForIdle()
+
+        // 긍정 앵커 — 마커를 dismiss 해 큐잉된 seam 의 Show 가 실제로 떠오르는 것을 관측한다.
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData?.visuals?.message != null &&
+                h.snackbarHostState.currentSnackbarData?.visuals?.message != markerMessage
+        }
+        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
+
+        // seam 의 Show 를 dismiss(= while 루프 이탈, collectLatest 자체는 유지)한 뒤 마커를
+        // 재표출해, "host 가 마커에 점유된 상태에서 저장 성공" 이라는 원 시나리오를 이어간다.
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        val secondMarkerJob = applicationScope.launch {
+            h.snackbarHostState.showSnackbar(message = markerMessage, duration = androidx.compose.material3.SnackbarDuration.Indefinite)
+        }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData?.visuals?.message == markerMessage
+        }
 
         // 저장 성공 유도 — seam 이 아니라 컨트롤러를 직접 구동해 Idle 방출을 만든다(seam 의
         // 표출 대상 상태 전이만 검증 대상이며, 탭 경로는 T-R1a/b/c/d 가 이미 담당한다).
@@ -263,9 +296,9 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         h.composeTestRule.waitForIdle()
         Thread.sleep(200)
 
-        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.message)
-            .isEqualTo("이전 세션에서 마지막 저장이 실패했습니다")
-        markerJob.cancel()
+        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.message).isEqualTo(markerMessage)
+        firstMarkerJob.cancel()
+        secondMarkerJob.cancel()
     }
 
     /**
@@ -298,6 +331,34 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
             h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
         }
         assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
+    }
+
+    /**
+     * T-R1g — P18(사용자 dismiss 후 동일 확정값 무재표출): 실패 확정 표출 → action 없이
+     * dismiss(X) → 같은 확정값이 유지되는 동안 재표출되지 않는다(관측된 비-null 문면 표출
+     * 횟수가 늘지 않는다). seam 구현의 `if (result != SnackbarResult.ActionPerformed) break`
+     * 한 줄만이 이 계약의 근거이며, 그 회귀 가드가 이 시나리오 이전엔 0 건이었다.
+     */
+    @Test
+    fun t_r1g_dismissWithoutAction_noRedisplayForSameSettledValue() {
+        val h = harness()
+        h.repo.enqueue { throw IOException("disk full") } // seed
+        seedInitialFailure(h)
+
+        composeContent(h)
+        awaitSnackbar(h, expectActionable = true)
+        val nonNullBeforeDismiss = h.observedMessages.count { it != null }
+
+        h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
+        }
+
+        Thread.sleep(200)
+        h.composeTestRule.waitForIdle()
+
+        assertThat(h.snackbarHostState.currentSnackbarData).isNull()
+        assertThat(h.observedMessages.count { it != null }).isEqualTo(nonNullBeforeDismiss)
     }
 
     // ========================================
