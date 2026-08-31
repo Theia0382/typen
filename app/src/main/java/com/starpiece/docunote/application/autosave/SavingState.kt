@@ -57,6 +57,10 @@ package com.starpiece.docunote.application.autosave
  * - **표출 정체성에는 불포함**: `projectSaveFailurePresentation` 은 이 필드를 읽지 않는다 —
  *   동일 문면 재방출을 접어 깜빡임을 없애는 표출 정체성(`Show`)과는 분리된 축이며, 억제 해제
  *   판별에만 쓰인다.
+ * - **항등**: 이 값은 [AutoSaveController] 의 루프 재진입 경계 `lastFailedVersion` 과 항등이다 —
+ *   [Error] 가 현재값인 모든 시점에 `failedVersion == lastFailedVersion`. 이 항등은 생산
+ *   지점의 대입 순서(경계 대입이 1차 전이 대입보다 앞)로 성립하며, 두 문장 사이에 정지점이
+ *   없어 취소 면역 구간과 무관하다.
  *
  * 기본값을 두지 않는다 — 유일한 생산자([AutoSaveController])가 매 전이마다 모든 축을 명시
  * 선언하게 하기 위함이다.

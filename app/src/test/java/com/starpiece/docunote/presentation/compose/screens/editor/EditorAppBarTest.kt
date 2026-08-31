@@ -467,7 +467,7 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
-                    saveFailureMessage = null,
+                    saveFailureMessage = "저장 실패: 디스크 공간 부족.",
                     manualSaveEnabled = false,
                     onManualSave = {},
                 )
@@ -499,7 +499,7 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
-                    saveFailureMessage = null,
+                    saveFailureMessage = "저장 실패: 디스크 공간 부족.",
                     manualSaveEnabled = false,
                     onManualSave = {},
                 )
@@ -517,9 +517,8 @@ class EditorAppBarTest : BaseTest() {
      * EAB-13 (a-1): Error 팝업 "지금 저장" 결선 — 아이콘 클릭 가능 → 메뉴 "지금 저장" 클릭 →
      * 콜백 1회 + 메뉴 소멸.
      *
-     * 사전 필연 RED — 현행(Stage 21 이전) bare `Icon` 은 click action 이 없어
-     * `assertHasClickAction` 이 결정론적으로 실패한다(기능 부재형). Stage 21 이 IconButton 화 +
-     * 결선을 도입하며 GREEN 으로 전환한다.
+     * 사전 필연 RED — 도입 이전의 bare `Icon` 은 click action 이 없어 `assertHasClickAction` 이
+     * 결정론적으로 실패한다(기능 부재형). IconButton 화 + 결선 도입이 GREEN 으로 전환시킨다.
      */
     @Test
     fun EAB13_manualSaveMenuItemInvokesCallback() {
@@ -697,6 +696,11 @@ class EditorAppBarTest : BaseTest() {
      * — 다이얼로그 문면은 열기 시점 스냅샷이라 저장 상태 변화에 흔들리지 않는다).
      *
      * 계약 탄생 가드 — 사전 RED 는 노드 부재형(팝업·다이얼로그 자체가 없다).
+     *
+     * `saveFailureMessage` 하네스 파라미터를 `state` 에서 파생시킨다(프로덕션 host 산출과
+     * 동형) — 상수로 고정하면 문면이 판별 변수를 구동하지 않아, live-read 로 구현해도 이
+     * 케이스가 GREEN 이 된다. Saving 전이 시 이 파라미터가 null 로 내려가므로, 캡처
+     * 스냅샷을 보유한 구현만 전문 노드를 유지하고 live-read 구현은 RED 가 된다.
      */
     @Test
     fun EAB17_popupSelfDismissesOnSavingTransitionAndDialogCapturesAtOpen() {
@@ -716,7 +720,7 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
-                    saveFailureMessage = detailMessage,
+                    saveFailureMessage = (state as? SavingState.Error)?.let { detailMessage },
                     manualSaveEnabled = true,
                     onManualSave = {},
                 )

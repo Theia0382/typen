@@ -352,7 +352,8 @@ class AutoSaveController(
      *
      * # 2단 전이 — 관측 즉시성 보존
      *
-     * 실패를 인지한 즉시 1차 전이로 `Error(reason, snapshotPreserved = null, settled = false)` 로
+     * 실패를 인지한 즉시 1차 전이로
+     * `Error(reason, snapshotPreserved = null, settled = false, failedVersion = version)` 로
      * 전이한다 — 통상 실패의 1차 전이는 미확정값이며 확정 재전이가 뒤따른다. 스냅샷 기록(미디어
      * 포함 완전 .dnote 사본 직렬화 + fsync)이 취소되거나 지연되더라도 [savingState] 표면화가
      * [SavingState.Saving] 에 고착되거나 지연되지 않는다(R14). 마커·스냅샷 기록이 끝나면
@@ -370,6 +371,12 @@ class AutoSaveController(
      * 방벽이기 때문이다. 반면 [recordedFailureVersion] / [recordedSnapshotVersion] 은 각
      * 기록이 성공을 보고했을 때만 세운다 — 기록에 실패한 version 을 "기록됨" 으로 오인하면
      * 같은 version 의 후속 [flushNow] 가 재기록을 건너뛰어 세션 밖 표출을 영구히 잃는다.
+     *
+     * 아래 구현에서 [lastFailedVersion] 대입이 1차 전이의 [SavingState.Error] 대입보다 앞에
+     * 놓이는 순서는 계약이다 — [SavingState.Error.failedVersion] 이 [lastFailedVersion] 과
+     * 항등이려면(`SavingState` KDoc "# Error.failedVersion") 두 대입이 같은 값을 싣는 것만으로는
+     * 부족하고, 경계가 문면보다 먼저 서야 한다. 이 순서는 단일 스레드 테스트로는 RED 가 되지
+     * 않아 이 KDoc 이 유일한 회귀 방벽이다.
      *
      * # `TARGET_ABSENT`
      *

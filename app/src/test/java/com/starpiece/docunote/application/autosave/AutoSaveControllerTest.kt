@@ -467,6 +467,7 @@ class AutoSaveControllerTest {
             1L,
             state.failedVersion,
         )
+        assertTrue("확정 재전이에 도달해야 한다", state.settled)
     }
 
     // ========================================
