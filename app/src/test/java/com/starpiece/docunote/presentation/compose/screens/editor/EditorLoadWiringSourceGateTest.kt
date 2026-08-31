@@ -133,7 +133,8 @@ class EditorLoadWiringSourceGateTest {
 }
 
 /**
- * DOCUNOTE-249 Stage 7 — 저장 실패 복구 게이트 결선 소스 드리프트 게이트 (T-AC2-6, 7항목).
+ * 저장 실패 복구 제안·표출 결선의 소스 드리프트 게이트 (T-AC2-6, 7항목) — 저장 실패 표출
+ * seam([SaveFailureSnackbarEffect])의 소스도 함께 스캔한다.
  *
  * `LoadResult` 가 `EditorScreenHost.kt` 의 `private sealed interface` 라 Compose 프레임워크
  * 의존 없이는 JVM 런타임 오라클을 세울 수 없다 — AC2(제시·복구)·I-6(미선택 무통보 소거
@@ -223,9 +224,15 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * ⑧ (229 잔여 F7 3축 흡수) savingState 하향 결선 · `→ Error` Snackbar 결선 · 재진입 표출
-     * 결선이 문자열 매치가 아니라 구조로 pin 된다 — 세 축 중 하나만 소스에서 사라져도 이
-     * 게이트가 RED 로 드러난다.
+     * ⑧ savingState 하향 결선(a) · AppBar 결선(b) · 재진입 표출 결선(d) · Host→seam 결선(신규)이
+     * 문자열 매치가 아니라 구조로 pin 된다 — 네 축 중 하나만 소스에서 사라져도 이 게이트가
+     * RED 로 드러난다.
+     *
+     * (구) `state is SavingState.Error) { … showSnackbar(` 축은 **폐기 + 이설**한다 — seam
+     * 최종형에서 그 분기가 `is SaveFailurePresentation.Show` 로 바뀌어 이 정규식이 무대상화됐다.
+     * 보증의 이설처는 투영 단위 테스트([SaveFailurePresentationTest] — "Error → Show" 접기
+     * 규칙)와 실행 오라클([SaveFailureSnackbarEffectExecutionTest] T-R1a — 표출 관측)이다.
+     * seam 의 key 축([seamKeyIsFixedToUnitAndNotReboundToSavingState])이 별도 신설 가드다.
      */
     @Test
     fun savingStateWiringAndErrorSnackbarAndReentryDisplayAreStructurallyPinned() {
@@ -244,11 +251,12 @@ class EditorRecoveryGateWiringSourceGateTest {
             .containsMatch("""savingState\s*=\s*savingState""")
 
         assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 state is SavingState.Error 분기 안의 showSnackbar" +
-                " 호출을 찾지 못했다 — → Error 전이가 Snackbar 로 표출되지 않을 수 있다"
+            "EditorScreenHost 소스에서 SaveFailureSnackbarEffect( 호출의 savingState = savingState" +
+                " 인자 결선을 찾지 못했다 — host 가 하향받은 저장 상태가 표출 seam 으로 실제로" +
+                " 전달되지 않으면 seam 이 항상 stale 값(또는 최초 컴포지션 시점 값)만 본다"
         )
-            .that(saveFailureSnackbarEffectSource)
-            .containsMatch("""state\s+is\s+SavingState\.Error\s*\)\s*\{[\s\S]{0,200}?showSnackbar\(""")
+            .that(editorScreenHostSource)
+            .containsMatch("""SaveFailureSnackbarEffect\(\s*savingState\s*=\s*savingState""")
 
         assertWithMessage(
             "EditorScreenHost 소스에서 saveFailureStore.get(item.id) 뒤의 showSnackbar 호출을" +
@@ -259,33 +267,152 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * ⑤ "지금 저장" action 선택이 저장 재시도로 결선된다.
+     * ⑧ 신규 — seam 의 자기취소 금지 불변식(key pin). `LaunchedEffect` 의 key 가 `Unit` 고정이
+     * 아니라 `savingState` 로 재바인딩되면, 저장 진행 전이가 이 effect 자신을 재시작시켜 진행
+     * 중이던 표출 세션 루프([SaveFailureSnackbarEffect] 안의 `onManualSave().join()`
+     * 대기 포함)를 통째로 취소한다 — 자기취소 회귀의 근본 재발 지점이다("자기 key 금지" 선례와
+     * 동형).
      *
-     * 결선이 `SaveFailureSnackbarEffect`(action 선택 판정)와 `EditorScreenHost`(그 seam 에 넘기는
-     * `onManualSave` 인자 — 실 저장 호출)로 갈라져 있으므로 두 소스를 각각 잰다. 한 소스의 단일
-     * 정규식으로는 두 파일에 걸친 결선을 표현할 수 없다.
+     * vacuous-green 차단(§9.4, (c) 3요소의 1·2 적용) — marker 를 idx ≥0 로 먼저 확정한 뒤에만
+     * 부정 단언을 신뢰한다. marker 발견 지점이 실제 표출 진입점임은 그 직후 `snapshotFlow` 존재로
+     * 교차 확인한다(블록 추출 없이도 "우연한 부분 문자열 매치"를 배제하는 긍정 앵커).
+     */
+    @Test
+    fun seamKeyIsFixedToUnitAndNotReboundToSavingState() {
+        // marker 뒤에 여는 중괄호가 바로 이어지는 지점만 인정한다 — 클래스 KDoc 의 산문 인용
+        // (`LaunchedEffect(Unit)` 뒤에 백틱)은 브레이스가 이어지지 않아 자연히 배제된다.
+        val keyPinIdx = markerBraceMatch(saveFailureSnackbarEffectSource, LAUNCHED_EFFECT_UNIT_MARKER)
+            ?.range?.first ?: -1
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 $LAUNCHED_EFFECT_UNIT_MARKER { 를 찾지 못했다 —" +
+                " effect 의 key 가 고정 Unit 이 아닐 수 있다(자기취소 금지 불변식 위반)"
+        ).that(keyPinIdx).isAtLeast(0)
+
+        val vicinity = saveFailureSnackbarEffectSource.substring(
+            keyPinIdx,
+            minOf(keyPinIdx + 200, saveFailureSnackbarEffectSource.length),
+        )
+        assertWithMessage(
+            "$LAUNCHED_EFFECT_UNIT_MARKER 뒤 200자 내에 snapshotFlow 를 찾지 못했다 — 발견한" +
+                " 위치가 표출 루프의 진입점이 아니라 우연한 부분 문자열 매치일 수 있다(vacuous-" +
+                "green 차단 긍정 앵커). 주변 텍스트:\n$vicinity"
+        ).that(vicinity).contains("snapshotFlow")
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 LaunchedEffect(savingState 를 찾았다 — effect 의" +
+                " key 가 savingState 전이로 재시작되면(자기 key 재바인딩) 저장이 자기 자신을 매단" +
+                " effect 를 취소하는 자기취소 회귀가 재발한다"
+        ).that(saveFailureSnackbarEffectSource).doesNotContainMatch("""LaunchedEffect\(\s*savingState""")
+    }
+
+    /**
+     * ⑤ "지금 저장" action 선택이 저장 재시도로 결선된다 — (a) seam 의 action 판정→위임 호출,
+     * (b) Host 의 위임 인자 안 실 저장 호출·취소 면역 결선, (c) seam 이 그 위임을 우회해 effect
+     * 코루틴 자신에서 직접 저장을 부르지 않는다는 부정 단언.
+     *
+     * (a)(b) 는 결선이 `SaveFailureSnackbarEffect`(action 선택 판정)와 `EditorScreenHost`(그
+     * seam 에 넘기는 `onManualSave` 인자 — 실 저장 호출)로 갈라져 있으므로 두 소스를 각각 잰다.
+     * 한 소스의 단일 정규식으로는 두 파일에 걸친 결선을 표현할 수 없다. (c) 는 별도 테스트
+     * ([launchedEffectBlockHasNoDirectFlushNowCall])로 분리한다 — 블록 추출 vacuous-green 차단
+     * 3요소(§9.4)가 붙는 부정 단언이라 (a)(b) 의 긍정 단언과 실패 메시지를 섞지 않는다.
      */
     @Test
     fun saveNowActionIsWiredToFlushNow() {
         assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 SnackbarResult.ActionPerformed 분기의" +
-                " onManualSave() 호출을 찾지 못했다 — action 선택이 주입된 저장 재시도로 이어지지" +
-                " 않는다(D8)"
+            "SaveFailureSnackbarEffect 소스에서 action 미선택(dismiss) 분기 뒤 onManualSave()." +
+                "join() 호출을 찾지 못했다 — action 선택이 저장 재시도로 이어지지 않거나(D8)," +
+                " join() 이 없어 이 effect 가 저장 완주를 기다리지 않고 곧장 재표출 가드로" +
+                " 넘어갈 수 있다"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch(
-                """result\s*==\s*SnackbarResult\.ActionPerformed[\s\S]{0,120}?onManualSave\(\)"""
+                """result\s*!=\s*SnackbarResult\.ActionPerformed\)\s*break""" +
+                    """[\s\S]{0,150}?onManualSave\(\)\.join\(\)"""
             )
 
         assertWithMessage(
-            "EditorScreenHost 소스에서 onManualSave 인자 안의" +
-                " editorViewModel.autoSave.flushNow() 호출을 찾지 못했다 — \"지금 저장\" 버튼이" +
-                " 실제 저장 재시도를 트리거하지 않는다(D8)"
+            "EditorScreenHost 소스에서 onManualSave 인자 안의 applicationScope.launch +" +
+                " runCatching 로 감싼 editorViewModel.autoSave.flushNow() 호출을 찾지 못했다 —" +
+                " \"지금 저장\" 버튼이 seam 자신의 코루틴(화면 이탈 시 취소됨)에서 직접 저장을" +
+                " 부르거나(K3 위반), applicationScope 위임이 runCatching 없이 노출돼 있을 수" +
+                " 있다"
         )
             .that(editorScreenHostSource)
             .containsMatch(
-                """onManualSave\s*=\s*\{[\s\S]{0,80}?editorViewModel\.autoSave\.flushNow\(\)"""
+                """onManualSave\s*=\s*\{[\s\S]{0,150}?applicationScope\.launch""" +
+                    """[\s\S]{0,80}?runCatching[\s\S]{0,80}?editorViewModel\.autoSave\.flushNow\(\)"""
             )
+    }
+
+    /**
+     * ⑤(c) 부정 단언 — seam 의 `LaunchedEffect(Unit)` 블록 안에 `autoSave.flushNow(` 직호출이
+     * 없다. (a)(b) 의 `onManualSave` 위임 결선이 있어도, effect 코루틴 자신이 별도로
+     * `flushNow` 를 직접 부르는 경로가 남아있으면 그 직호출은 `applicationScope` 위임을 우회해
+     * K3(effect 자신의 취소가 진행 중인 수동 저장을 끊지 않는다)를 다시 깨뜨린다 — 보존형
+     * 결선(effect 코루틴 내 직호출)으로의 회귀를 잡는다.
+     *
+     * vacuous-green 차단 3요소(§9.4): 1) 추출 앵커(marker/blockEnd idx ≥0, [blockAfterMarker]
+     * 내부에서 단언), 2) 블록 내 긍정 앵커(`showSnackbar(` 포함), 3) 합성 입력 self-test
+     * ([blockAfterMarkerCapturesOnlyTargetBlockAndDetectsForbiddenSymbol]).
+     */
+    @Test
+    fun launchedEffectBlockHasNoDirectFlushNowCall() {
+        val block = blockAfterMarker(saveFailureSnackbarEffectSource, LAUNCHED_EFFECT_UNIT_MARKER)
+
+        assertWithMessage(
+            "추출된 LaunchedEffect(Unit) 블록에 showSnackbar( 가 없다 — 블록 추출이 빈 문자열이거나" +
+                " 엉뚱한 구간을 담았을 수 있다(vacuous-green 차단 긍정 앵커). 추출 블록:\n$block"
+        ).that(block).contains("showSnackbar(")
+
+        assertWithMessage(
+            "추출된 LaunchedEffect(Unit) 블록 안에 autoSave.flushNow( 직호출이 있다 — action" +
+                " 선택이 onManualSave 위임을 우회해 effect 코루틴 자신에서 직접 저장을 부른다" +
+                "(보존형 결선으로의 회귀, K3 위반). 추출 블록:\n$block"
+        ).that(block).doesNotContain("autoSave.flushNow(")
+    }
+
+    /**
+     * [blockAfterMarker] 가 (i) 목표 블록만 담고 (ii) 형제 블록으로 새지 않으며 (iii) 금지
+     * 심볼이 실제로 있는 합성 입력에서는 그 심볼을 놓치지 않는지(부정 단언이 실제로 RED 가
+     * 될 근거)를 합성 입력으로 고정한다 — [branchBodyByBraceBalanceHandlesArgumentLambdaInsideBody]
+     * 와 동형의 self-test다.
+     */
+    @Test
+    fun blockAfterMarkerCapturesOnlyTargetBlockAndDetectsForbiddenSymbol() {
+        val syntheticClean = """
+            LaunchedEffect(Unit) {
+                snapshotFlow { currentState.value }
+                    .collectLatest { presentation ->
+                        showSnackbar(presentation.message)
+                    }
+            }
+            LaunchedEffect(item.id) {
+                autoSave.flushNow()
+            }
+        """.trimIndent()
+
+        val cleanBlock = blockAfterMarker(syntheticClean, LAUNCHED_EFFECT_UNIT_MARKER)
+        assertWithMessage(
+            "합성 입력에서 목표 블록(LaunchedEffect(Unit))에 showSnackbar( 가 담기지 않았다." +
+                " 추출:\n$cleanBlock"
+        ).that(cleanBlock).contains("showSnackbar(")
+        assertWithMessage(
+            "합성 입력에서 형제 블록(LaunchedEffect(item.id))의 autoSave.flushNow( 가 목표" +
+                " 블록으로 새어 들어왔다 — 블록 추출이 marker 뒤 첫 블록 경계를 넘어선다." +
+                " 추출:\n$cleanBlock"
+        ).that(cleanBlock).doesNotContain("autoSave.flushNow(")
+
+        val syntheticForbidden = """
+            LaunchedEffect(Unit) {
+                autoSave.flushNow()
+            }
+        """.trimIndent()
+        val forbiddenBlock = blockAfterMarker(syntheticForbidden, LAUNCHED_EFFECT_UNIT_MARKER)
+        assertWithMessage(
+            "금지 심볼(autoSave.flushNow()이 실제로 블록 안에 있는 합성 입력에서도 추출 블록이" +
+                " 그 심볼을 담지 못했다 — 이 상태로는 [launchedEffectBlockHasNoDirectFlushNowCall]" +
+                " 의 부정 단언이 회귀를 잡지 못하고 항상 통과(vacuous-green)한다. 추출:\n$forbiddenBlock"
+        ).that(forbiddenBlock).contains("autoSave.flushNow(")
     }
 
     /** ⑥ 재진입 마커 Snackbar(③)가 이번 세션의 복구 채택(recoveredEntry) 시 억제된다. */
@@ -416,6 +543,58 @@ class EditorRecoveryGateWiringSourceGateTest {
         return text.substring(openBrace, closeBrace + 1)
     }
 
+    /**
+     * [marker] 뒤에 공백만 사이에 두고 여는 중괄호 `{` 가 바로 이어지는 첫 지점을 찾는다 —
+     * 산문(KDoc 인용 등)에서 같은 문자열이 다른 문장부호를 뒤따르며 등장해도 그 지점은
+     * 매치하지 않으므로, 코드상의 실제 선언부만 골라낸다.
+     */
+    private fun markerBraceMatch(text: String, marker: String): MatchResult? =
+        Regex(Regex.escape(marker) + """\s*\{""").find(text)
+
+    /**
+     * [marker] 뒤에 이어지는 여는 `{` 부터 중괄호 균형이 0 이 되는 지점까지를 블록 본문으로
+     * 반환한다(`{` 를 포함) — [branchBodyByBraceBalance] 와 동일한 균형 셈법을 [markerBraceMatch]
+     * 로 찾은 지점에 적용한 변형이다. marker 자체, 그 뒤 여는 중괄호, 균형이 맞는 종료 지점
+     * 중 하나라도 찾지 못하면 즉시 assertion 으로 실패시킨다(vacuous-green 차단 요소 1 —
+     * 추출 앵커).
+     */
+    private fun blockAfterMarker(text: String, marker: String): String {
+        val match = markerBraceMatch(text, marker)
+        val markerIdx = match?.range?.first ?: -1
+        assertWithMessage(
+            "블록 추출 대상 marker(\"$marker\") 뒤에 여는 중괄호 { 가 바로 이어지는 지점을 소스" +
+                "에서 찾지 못했다"
+        ).that(markerIdx).isAtLeast(0)
+
+        val openBrace = match!!.range.last
+        assertWithMessage(
+            "marker(\"$marker\") 뒤에서 블록의 여는 중괄호 { 를 찾지 못했다 (markerIdx=$markerIdx)"
+        ).that(openBrace).isAtLeast(0)
+
+        var depth = 0
+        var closeBrace = -1
+        var i = openBrace
+        while (i < text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        closeBrace = i
+                        break
+                    }
+                }
+            }
+            i++
+        }
+        assertWithMessage(
+            "marker(\"$marker\") 블록의 중괄호 균형이 맞는 종료 지점을 찾지 못했다" +
+                " (openBrace=$openBrace)"
+        ).that(closeBrace).isAtLeast(0)
+
+        return text.substring(openBrace, closeBrace + 1)
+    }
+
     private companion object {
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
@@ -423,5 +602,6 @@ class EditorRecoveryGateWiringSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt"
         private const val SAVE_FAILURE_SNACKBAR_EFFECT_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt"
+        private const val LAUNCHED_EFFECT_UNIT_MARKER = "LaunchedEffect(Unit)"
     }
 }
