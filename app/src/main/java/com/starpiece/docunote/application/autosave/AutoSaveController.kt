@@ -49,8 +49,9 @@ import java.io.OutputStream
  *
  * # 저장 직렬화
  *
- * [saveMutex] 가 자동 저장 경로의 4 진입점 — (i) [start] 의 debounce/상한 루프 (ii) `ON_PAUSE`
- * flush (iii) `onDispose` flush (iv) 사용자 개시 수동 저장("지금 저장") — 을 직렬화한다. (ii)~(iv)
+ * [saveMutex] 가 저장 경로의 4 진입점(자동 3 + 사용자 개시 1) — (i) [start] 의 debounce/상한 루프
+ * (ii) `ON_PAUSE` flush (iii) `onDispose` flush (iv) 사용자 개시 수동 저장("지금 저장") — 을
+ * 직렬화한다. (ii)~(iv)
  * 는 모두 [flushNow] 를 호출한다. (iv) 는 다른 세 진입점과 실행 컨텍스트가 다르다 — 표출
  * seam(`SaveFailureSnackbarEffect`)의 composition 이 아니라 `applicationScope`(호출자 수명)
  * 에서 실행되므로, 화면 이탈로 그 composition 이 취소돼도 [flushNow] 호출 자체는 끊기지
