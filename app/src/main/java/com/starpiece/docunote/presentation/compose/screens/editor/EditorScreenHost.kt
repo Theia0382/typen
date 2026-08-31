@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -472,20 +470,11 @@ private fun EditorContent(
     //      일시적 null 은 곧 확정 재전이로 이 LaunchedEffect 가 재시작되며 action 있는 Snackbar 로
     //      교체되므로 관측 손실이 없다.
     val autoSaveSnackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(savingState) {
-        val state = savingState
-        if (state is SavingState.Error) {
-            val result = autoSaveSnackbarHostState.showSnackbar(
-                message = composeSaveFailureMessage(state),
-                actionLabel = if (state.snapshotPreserved != null) "지금 저장" else null,
-                withDismissAction = true,
-                duration = SnackbarDuration.Indefinite,
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                editorViewModel.autoSave.flushNow()
-            }
-        }
-    }
+    SaveFailureSnackbarEffect(
+        savingState = savingState,
+        snackbarHostState = autoSaveSnackbarHostState,
+        onManualSave = { editorViewModel.autoSave.flushNow() },
+    )
 
     // 9-3. 세션 밖 표출 — Editor 재진입 시 지난 세션 저장 실패 기록 조회. 표출 범위는 Editor
     //      재진입 한정이며 Library 카드 표출은 범위 밖이다. 조회는 기록을 소거하지 않는다 —

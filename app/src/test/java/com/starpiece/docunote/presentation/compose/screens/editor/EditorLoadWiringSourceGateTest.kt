@@ -145,6 +145,7 @@ class EditorRecoveryGateWiringSourceGateTest {
 
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
     private val recoveryProposalDialogSource: String by lazy { File(RECOVERY_PROPOSAL_DIALOG_SOURCE_PATH).readText() }
+    private val saveFailureSnackbarEffectSource: String by lazy { File(SAVE_FAILURE_SNACKBAR_EFFECT_SOURCE_PATH).readText() }
 
     /** ① 로드 경로가 findProposable 로 제시 가능한 복구 스냅샷을 조회한다. */
     @Test
@@ -197,22 +198,27 @@ class EditorRecoveryGateWiringSourceGateTest {
             )
     }
 
-    /** ④ 세션 내 실패 Snackbar 가 duration/action 을 명시 봉인한다(암묵 기본값 의존 금지). */
+    /**
+     * ④ 세션 내 실패 Snackbar 가 duration/action 을 명시 봉인한다(암묵 기본값 의존 금지).
+     *
+     * 표출 seam([SaveFailureSnackbarEffect]) 소스를 대상으로 잰다 — 이 결선이 `EditorScreenHost`
+     * 에서 그 seam 으로 이동했다.
+     */
     @Test
     fun failureSnackbarPinsExplicitDurationAndActionLabel() {
         assertWithMessage(
-            "EditorScreenHost 소스에서 duration = SnackbarDuration.Indefinite 를 찾지 못했다 —" +
-                " material3 의 actionLabel 유무에 따른 암묵 기본값(Short/Indefinite)에 의존하고" +
-                " 있을 수 있다"
+            "SaveFailureSnackbarEffect 소스에서 duration = SnackbarDuration.Indefinite 를 찾지" +
+                " 못했다 — material3 의 actionLabel 유무에 따른 암묵 기본값(Short/Indefinite)에" +
+                " 의존하고 있을 수 있다"
         )
-            .that(editorScreenHostSource)
+            .that(saveFailureSnackbarEffectSource)
             .containsMatch("""duration\s*=\s*SnackbarDuration\.Indefinite""")
 
         assertWithMessage(
-            """EditorScreenHost 소스에서 actionLabel 할당 근방에 "지금 저장" 을 찾지 못했다 —""" +
-                " 사용자 개시 수동 저장 action(D8) 이 결선되지 않았다"
+            """SaveFailureSnackbarEffect 소스에서 actionLabel 할당 근방에 "지금 저장" 을 찾지""" +
+                " 못했다 — 사용자 개시 수동 저장 action(D8) 이 결선되지 않았다"
         )
-            .that(editorScreenHostSource)
+            .that(saveFailureSnackbarEffectSource)
             .containsMatch("""actionLabel\s*=[\s\S]{0,80}?"지금 저장"""")
     }
 
@@ -238,10 +244,10 @@ class EditorRecoveryGateWiringSourceGateTest {
             .containsMatch("""savingState\s*=\s*savingState""")
 
         assertWithMessage(
-            "EditorScreenHost 소스에서 state is SavingState.Error 분기 안의 showSnackbar 호출을" +
-                " 찾지 못했다 — → Error 전이가 Snackbar 로 표출되지 않을 수 있다"
+            "SaveFailureSnackbarEffect 소스에서 state is SavingState.Error 분기 안의 showSnackbar" +
+                " 호출을 찾지 못했다 — → Error 전이가 Snackbar 로 표출되지 않을 수 있다"
         )
-            .that(editorScreenHostSource)
+            .that(saveFailureSnackbarEffectSource)
             .containsMatch("""state\s+is\s+SavingState\.Error\s*\)\s*\{[\s\S]{0,200}?showSnackbar\(""")
 
         assertWithMessage(
@@ -252,18 +258,33 @@ class EditorRecoveryGateWiringSourceGateTest {
             .containsMatch("""saveFailureStore\.get\(\s*item\.id\s*\)[\s\S]{0,200}?showSnackbar\(""")
     }
 
-    /** ⑤ "지금 저장" action 선택이 autoSave.flushNow() 로 결선된다. */
+    /**
+     * ⑤ "지금 저장" action 선택이 저장 재시도로 결선된다.
+     *
+     * 결선이 `SaveFailureSnackbarEffect`(action 선택 판정)와 `EditorScreenHost`(그 seam 에 넘기는
+     * `onManualSave` 인자 — 실 저장 호출)로 갈라져 있으므로 두 소스를 각각 잰다. 한 소스의 단일
+     * 정규식으로는 두 파일에 걸친 결선을 표현할 수 없다.
+     */
     @Test
     fun saveNowActionIsWiredToFlushNow() {
         assertWithMessage(
-            "EditorScreenHost 소스에서 SnackbarResult.ActionPerformed 분기의" +
+            "SaveFailureSnackbarEffect 소스에서 SnackbarResult.ActionPerformed 분기의" +
+                " onManualSave() 호출을 찾지 못했다 — action 선택이 주입된 저장 재시도로 이어지지" +
+                " 않는다(D8)"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch(
+                """result\s*==\s*SnackbarResult\.ActionPerformed[\s\S]{0,120}?onManualSave\(\)"""
+            )
+
+        assertWithMessage(
+            "EditorScreenHost 소스에서 onManualSave 인자 안의" +
                 " editorViewModel.autoSave.flushNow() 호출을 찾지 못했다 — \"지금 저장\" 버튼이" +
                 " 실제 저장 재시도를 트리거하지 않는다(D8)"
         )
             .that(editorScreenHostSource)
             .containsMatch(
-                """result\s*==\s*SnackbarResult\.ActionPerformed[\s\S]{0,120}?""" +
-                    """editorViewModel\.autoSave\.flushNow\(\)"""
+                """onManualSave\s*=\s*\{[\s\S]{0,80}?editorViewModel\.autoSave\.flushNow\(\)"""
             )
     }
 
@@ -400,5 +421,7 @@ class EditorRecoveryGateWiringSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
         private const val RECOVERY_PROPOSAL_DIALOG_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt"
+        private const val SAVE_FAILURE_SNACKBAR_EFFECT_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt"
     }
 }
