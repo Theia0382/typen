@@ -52,8 +52,6 @@ import kotlinx.coroutines.flow.asStateFlow
 class MainActivity : ComponentActivity() {
 
     private companion object {
-        const val KEY_SCROLL_Y = "scrollY"
-        const val KEY_KEYBOARD_VISIBLE = "keyboardVisible"
         const val TAG = "MainActivity"
     }
 
@@ -120,10 +118,6 @@ class MainActivity : ComponentActivity() {
 
         // Activity-level 초기화
         setupBackPressHandler()
-
-        if (savedInstanceState != null) {
-            restoreInstanceState(savedInstanceState)
-        }
 
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "MainActivity.onCreate() complete - NavHost active")
@@ -283,28 +277,6 @@ class MainActivity : ComponentActivity() {
                 finish()
             }
         })
-    }
-
-    /**
-     * 상태 복원.
-     */
-    internal fun restoreInstanceState(savedState: Bundle) {
-        val scrollY = savedState.getFloat(KEY_SCROLL_Y, 0f)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "State restoration pending - scrollY=$scrollY")
-        }
-    }
-
-    /**
-     * 상태 저장.
-     */
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putFloat(KEY_SCROLL_Y, 0f)
-        outState.putBoolean(KEY_KEYBOARD_VISIBLE, false)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "State saved")
-        }
     }
 
     /**
