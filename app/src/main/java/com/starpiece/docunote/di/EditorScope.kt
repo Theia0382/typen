@@ -10,7 +10,8 @@ import org.koin.core.qualifier.named
  * [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost]의
  * `DisposableEffect.onDispose`에서 명시적으로 close된다 — 실동작 트리거는 `popBackStack` 만이
  * 아니다. `onDispose`는 해당 composable이 composition을 이탈하는 모든 경로에서 발동하므로,
- * Activity 재생성(예: 시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 미선언 구성 변경) 도 composition 재구성을 통해 이 close를 발동시킨다
+ * Activity 재생성(예: 시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 미선언 구성 변경) 도
+ * composition 재구성을 통해 이 close를 발동시킨다
  * (EditorViewModel 자체는 NavBackStackEntry ViewModelStore 소속이라 재생성을 생존한다 — close
  * 되는 것은 이 scope 와 그 하위 [EditorDependencies] 뿐).
  *

@@ -277,9 +277,9 @@ class EditorViewModel(
  *
  * Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 미선언 구성 변경)은
  * NavBackStackEntry ViewModelStore 에서 생존하는 본 ViewModel 을 그대로 두고 composition 만
- * 재구성한다. 재구성된 host 가 디스크를
- * 다시 읽어 같은 sourceKey 로 [installDocument] 를 재호출하면, 세션 중 미저장 편집분이 디스크
- * 구 상태로 덮어써지는 유실 경로가 된다 — 본 필드는 그 재호출을 no-op 으로 만든다.
+ * 재구성한다. 재구성된 host 가 디스크를 다시 읽어 같은 sourceKey 로 [installDocument] 를
+ * 재호출하면, 세션 중 미저장 편집분이 디스크 구 상태로 덮어써지는 유실 경로가 된다 — 본
+ * 필드는 그 재호출을 no-op 으로 만든다.
  *
  * 호출자는 host 의 `DisposableEffect` (Compose main thread) 뿐이므로 동기화를 두지 않는다.
  */
