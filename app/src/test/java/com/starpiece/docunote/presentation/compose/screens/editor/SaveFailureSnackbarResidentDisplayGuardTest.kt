@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,11 +9,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -40,27 +42,26 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 상주 표출 회귀 창 가드 — 지속 실패 국면에서 정착 action 좌표를 반복 탭해도 Snackbar 가
- * 소거·재생성되지 않아야 한다는 계약(AC-R3)을 실 [SnackbarHost] + 실 [SaveFailureSnackbarEffect]
- * + 실 [AutoSaveController] 위에서 잰다 — 재표출은 테스트 코드가 아니라 프로덕션 seam 이
- * 일으킨다([SnackbarHostState.showSnackbar] 를 테스트가 직접 재호출하지 않는다).
+ * 소거·재생성되지 않아야 한다는 계약(AC-R3)을 실 [SaveFailureSnackbarHost] + 실
+ * [SaveFailureSnackbarEffect] + 실 [AutoSaveController] 위에서 잰다 — 재표출은 테스트 코드가
+ * 아니라 프로덕션 seam 이 일으킨다([SnackbarHostState.showSnackbar] 를 테스트가 직접
+ * 재호출하지 않는다).
  *
- * # pre-fix 형태 (guard-first)
+ * # RED→GREEN 대조의 통제
  *
- * 이 파일은 상주 표출 계약 도입 **이전** 형태를 담는다 — composition 대상은 커스텀 content 가
- * 아니라 material3 기본 content(`SnackbarHost(hostState)`)이고, [SaveFailureSnackbarEffect] 는
- * 현행 시그니처(`onManualSave: () -> Job`)를 그대로 받는다. 단언은 이미 최종 계약(상주 —
- * 프레임 스윕 전 구간에서 non-null)을 기술한다 — 상주 표출 도입 뒤에는 composition 대상 1 줄과
- * seam 호출 인자 1 곳만 바뀌고 절차·단언은 문자 단위로 무변경이다.
- *
- * pre-fix 실측 RED(회귀 프레임 k·`mainClock.currentTime`)는 Stage Worklog 에 기록한다 — 이
- * 클래스 자신은 그 실측값을 리터럴로 담지 않는다(실행할 때마다 재현되는 사실이 곧 증거이지,
- * 하드코딩된 상수가 증거가 아니다).
+ * 이 파일은 상주 표출 계약 도입 이전엔 material3 기본 content(`SnackbarHost(hostState)`) +
+ * [SaveFailureSnackbarEffect] 의 구 시그니처(`onManualSave: () -> Job`)로 구성돼 프레임
+ * 스윕에서 pre-fix RED 를 실측했다 — RED 프레임 k·`mainClock.currentTime` 은 Stage Worklog 에
+ * 기록했다(이 클래스 자신은 그 실측값을 리터럴로 담지 않는다). 상주 표출 도입 뒤 이 클래스가
+ * 적응한 범위는 두 곳 한정이다 — ① composition 대상 1 줄([composeGuardBody] 의
+ * [SaveFailureSnackbarHost] 결선), ② seam 호출 인자([SaveFailureSnackbarEffect] 에서
+ * `onManualSave` 인자 삭제). 프레임 스윕 절차·단언은 문자 단위로 무변경이다.
  *
  * # Q-1 채널 전제
  *
- * 이 가드가 pre-fix 에서 실제로 RED 가 되려면 [SnackbarScaleHitRoutingProbeTest] 가 확정한
- * 채널(unit Robolectric 히트테스트가 `graphicsLayer` scale 역행렬을 반영함) 이 성립해야 한다 —
- * 그 프로브가 반증되면 이 클래스는 androidTest 채널로 옮겨 앵커한다.
+ * 이 가드의 프레임 스윕은 [SnackbarScaleHitRoutingProbeTest] 가 확정한 채널(unit
+ * Robolectric 히트테스트가 `graphicsLayer` scale 역행렬을 반영함) 위에서 성립한다 — 그
+ * 프로브가 반증되면 이 클래스는 androidTest 채널로 옮겨 앵커한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
@@ -128,6 +129,107 @@ class SaveFailureSnackbarResidentDisplayGuardTest : BaseTest() {
         assertThat(h.observedMessages.count { it != null }).isEqualTo(1)
     }
 
+    /**
+     * 재시도 계수 오라클 — AC-R3 "재생성 0": 활성 배리어 → 탭 → 완주 델타 대기 → 정착
+     * 배리어(프레임 전진 + `waitForIdle`)를 3 회 반복해도 Snackbar 는 재생성되지 않는다.
+     * 매 반복 뒤 카운터·완주 델타·인스턴스 동일성을 함께 재확인해, 어느 한 회차에서만
+     * 재생성이 일어나고 이후 회차가 그 사실을 덮어써 가리는 경로를 차단한다.
+     */
+    @Test
+    fun resident_display_repeated_action_taps_do_not_recreate_the_instance() {
+        val h = harness()
+        h.repo.enqueue { throw IOException(FAILURE_MESSAGE) } // 항상 실패
+
+        h.documentVersion.value = 1L
+        runBlocking { h.controller.flushNow() } // seed v1 실패 확정
+        assertThat(h.controller.savingState.value).isInstanceOf(SavingState.Error::class.java)
+
+        h.composeTestRule.mainClock.autoAdvance = false
+        h.composeTestRule.setContent { composeGuardBody(h) }
+        h.composeTestRule.mainClock.advanceTimeBy(600L)
+        h.composeTestRule.waitForIdle()
+
+        val before = h.snackbarHostState.currentSnackbarData
+        assertThat(before).isNotNull()
+        val actionCenter = h.composeTestRule.onNodeWithText(ACTION_LABEL)
+            .fetchSemanticsNode().boundsInRoot.center
+
+        repeat(3) { attempt ->
+            val baseline = h.repo.snapshot()
+            awaitActionEnabled(h)
+            h.composeTestRule.onRoot().performTouchInput { click(actionCenter) }
+            h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+                h.repo.deltaFrom(baseline).completion >= 1
+            }
+            h.composeTestRule.mainClock.advanceTimeByFrame()
+            h.composeTestRule.waitForIdle()
+
+            assertWithMessage("반복 #${attempt + 1} 뒤 Snackbar 인스턴스가 바뀌었다 — 재생성됐다")
+                .that(h.snackbarHostState.currentSnackbarData).isSameInstanceAs(before)
+        }
+
+        assertThat(h.manualSaveCount.get()).isEqualTo(3)
+        assertThat(h.repo.snapshot().completion).isEqualTo(4) // seed 1 + 재시도 3
+        assertThat(h.snackbarHostState.currentSnackbarData).isSameInstanceAs(before)
+        assertThat(h.observedMessages.count { it != null }).isEqualTo(1)
+    }
+
+    /**
+     * X 결선 실행 앵커 — dismissAction 의 `onClick = data::dismiss` 결선, X 노드에
+     * [SAVE_FAILURE_SNACKBAR_DISMISS_CD] 가 실제로 부착됐는지, D22 억제 기준선을 한 번의
+     * 실행으로 함께 앵커한다. 같은 편집분의 dismiss 는 재표출하지 않고, 새 편집분의 확정
+     * 실패는 재무장한다 — [SaveFailureSnackbarEffectExecutionTest] 의 `dismiss()` 는 host
+     * state API 직호출이라 X 노드 결선의 자동 커버리지가 없었다(이 메서드가 유일하게 노드
+     * 경로를 탄다).
+     */
+    @Test
+    fun resident_display_dismiss_node_wiring_suppresses_then_rearms_on_new_edition() {
+        val h = harness()
+        h.repo.enqueue { throw IOException(FAILURE_MESSAGE) } // seed v1
+
+        h.documentVersion.value = 1L
+        runBlocking { h.controller.flushNow() }
+        assertThat(h.controller.savingState.value).isInstanceOf(SavingState.Error::class.java)
+
+        h.composeTestRule.mainClock.autoAdvance = false
+        h.composeTestRule.setContent { composeGuardBody(h) }
+        h.composeTestRule.mainClock.advanceTimeBy(600L)
+        h.composeTestRule.waitForIdle()
+
+        assertThat(h.snackbarHostState.currentSnackbarData).isNotNull()
+
+        h.composeTestRule.onNodeWithContentDescription(SAVE_FAILURE_SNACKBAR_DISMISS_CD).performClick()
+        h.composeTestRule.mainClock.advanceTimeByFrame()
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
+        }
+        assertThat(h.snackbarHostState.currentSnackbarData).isNull() // 같은 편집분 — 재표출 없음
+
+        h.repo.enqueue { throw IOException(FAILURE_MESSAGE) } // 새 편집분의 확정 실패
+        h.documentVersion.value = 2L
+        runBlocking { h.controller.flushNow() }
+
+        h.composeTestRule.mainClock.advanceTimeBy(600L)
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData != null
+        }
+        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo(ACTION_LABEL)
+    }
+
+    /**
+     * action 활성 배리어 — `enabled = manualSaveEnabled` 게이팅 구간을 지난 뒤에만 반환한다.
+     * 비활성 구간의 클릭은 클릭 시맨틱이 없어 예외 없이 무음 소진되므로, 이 배리어 없이 곧장
+     * 반복 탭하면 어느 한 회차가 통째로 삼켜져도 겉으로 드러나지 않는다.
+     */
+    private fun awaitActionEnabled(h: Harness) {
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            isManualSaveEnabled(h.controller.savingState.value)
+        }
+        h.composeTestRule.mainClock.advanceTimeByFrame()
+        h.composeTestRule.waitForIdle()
+        h.composeTestRule.onNodeWithText(ACTION_LABEL).assertIsEnabled()
+    }
+
     @Composable
     private fun composeGuardBody(h: Harness) {
         val state by h.controller.savingState.collectAsState()
@@ -138,13 +240,16 @@ class SaveFailureSnackbarResidentDisplayGuardTest : BaseTest() {
         SaveFailureSnackbarEffect(
             savingState = state,
             snackbarHostState = h.snackbarHostState,
-            onManualSave = {
-                h.manualSaveCount.incrementAndGet()
-                h.applicationScope.launch { runCatching { h.controller.flushNow() } }
-            },
         )
         Box(modifier = Modifier.fillMaxSize()) {
-            SnackbarHost(hostState = h.snackbarHostState) // pre-fix — material3 기본 content
+            SaveFailureSnackbarHost(
+                hostState = h.snackbarHostState,
+                manualSaveEnabled = isManualSaveEnabled(state),
+                onManualSave = {
+                    h.manualSaveCount.incrementAndGet()
+                    h.applicationScope.launch { runCatching { h.controller.flushNow() } }
+                },
+            )
         }
     }
 

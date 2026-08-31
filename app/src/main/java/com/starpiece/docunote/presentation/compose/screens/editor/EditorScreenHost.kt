@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -77,9 +76,9 @@ private const val TAG = "EditorScreenHost"
  * - [AutoSaveEffect] 는 [EditorViewModel.autoSave] 로 Compose 생명주기 flush 를 위임하는
  *   얇은 어댑터다 — 트리거 구독/저장은 controller 소관.
  * - [EditorViewModel.autoSave] 의 `savingState` 를 collect 해 [EditorAppBar] 로 하향하고,
- *   `→ Error` 전이를 host 전용 [androidx.compose.material3.SnackbarHost] 로 표출한다
- *   (EditorScreen 내부의 dispatch 결과 Snackbar 와 분리된 채널). 이 Snackbar 는 "지금 저장"
- *   action 을 겸해 [EditorViewModel.autoSave] 의 `flushNow` 를 결선한다.
+ *   `→ Error` 전이를 host 전용 [SaveFailureSnackbarHost] 로 상주 표출한다(EditorScreen 내부의
+ *   dispatch 결과 Snackbar 와 분리된 채널). 그 host content 가 hoist 된 저장 위임을 "지금
+ *   저장" action 에 직접 결선한다 — action 을 눌러도 Snackbar 는 소거·재생성되지 않는다.
  * - Editor 재진입 시 [SaveFailureStore] 를 조회해 지난 세션의 저장 실패 사실을 같은 채널로
  *   표출한다 (세션 밖 관측) — 단, 이번 진입에서 복구 스냅샷을 실제로 채택했으면 억제한다.
  *
@@ -459,24 +458,31 @@ private fun EditorContent(
     // 9-1. 저장 상태 — AutoSaveController.savingState 하향 (AppBar Idle/Saving/Error 표시 SSoT)
     val savingState by editorViewModel.autoSave.savingState.collectAsStateWithLifecycle()
 
+    // 9-1b. "지금 저장" 활성 조건 — 한 재구성에서 AppBar 팝업과 Snackbar host content 두
+    //       소비처가 같은 값을 보도록 1 회 산출해 하향한다(재구성마다 라이브 재산출 — Saving·
+    //       미확정 구간은 일시 비활성).
+    val manualSaveEnabled = isManualSaveEnabled(savingState)
+
     // 9-2. 저장 실패 전이 Snackbar — host 전용 독립 채널. EditorScreen 내부의 dispatch 결과
     //      Snackbar (EditorViewModel.lastOutcome) 와 분리한다 — 명령 dispatch 관문(ADR-0012)의
-    //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다. 표출은 SaveFailureSnackbarEffect
-    //      seam 이 소유한다(KDoc 참조) — 확정 실패값만 표출(투영이 Saving·미확정 전이를 접는다)
-    //      하고, 표출 세션 루프가 탭 후 실패 재표출(action 재공급)과 사용자 dismiss(X) 후의
-    //      억제·재무장(다른 확정 판별자가 착지할 때까지 대기 후 재표출 — ADR-0053)을 함께
-    //      해결한다. 저장 개시 표면이 이 Snackbar action 과 AppBar Error 팝업(ADR-0054) 둘이
-    //      되어 "표출면이 하나라 연타가 in-flight 1 로 제한된다"는 창발 성질은 더 이상 성립하지
-    //      않는다 — 연타 직렬화의 실질 방벽은 `AutoSaveController` 의 saveMutex 다.
+    //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다. 표출 명령은
+    //      SaveFailureSnackbarEffect seam 이 소유하고(KDoc 참조 — 확정 실패값만 표출, 투영이
+    //      Saving·미확정 전이를 접는다) 렌더는 SaveFailureSnackbarHost 가 소유한다(상주
+    //      표출 — action 탭·재시도 실패는 Snackbar 를 소거·재생성하지 않는다). 사용자
+    //      dismiss(X) 는 그때까지 착지한 확정 판별자 전부를 억제하고, 그와 다른 확정 실패가
+    //      착지하면 재무장한다(ADR-0053). 저장 개시 표면이 이 Snackbar action 과 AppBar
+    //      Error 팝업(ADR-0054) 둘이 되어 "표출면이 하나라 연타가 in-flight 1 로 제한된다"는
+    //      창발 성질은 더 이상 성립하지 않는다 — 연타 직렬화의 실질 방벽은
+    //      `AutoSaveController` 의 saveMutex 다.
     //      `snapshotPreserved == null` 인 확정값(TARGET_ABSENT — 대상 항목 삭제로 latch 가
     //      세워진 최종값)에는 action 을 붙이지 않는다 — "지금 저장" 은 targetAbsent latch 에
     //      걸려 무반응이기 때문이다(1차 전이의 일시적 null 은 투영이 표출 유예로 접어 이 seam
     //      에 도달하지 않는다).
-    //      결선 SSoT — seam("지금 저장" action)과 AppBar Error 팝업("지금 저장")이 같은 위임을
-    //      공유한다. 타입 주석을 붙이지 않는다 — 소스 게이트 ⑤(b) 의 `onManualSave = {`
-    //      정규식이 이 선언을 pin 한다. applicationScope 로 위임하는 이유는 이 effect(및 이를
-    //      감싼 composition)의 취소(화면 이탈 등)가 진행 중인 수동 저장을 끊지 않게 하기
-    //      위함이다(K3 준수 — applicationScope 는 CoroutineExceptionHandler 미보유라
+    //      결선 SSoT — host content("지금 저장" action)와 AppBar Error 팝업("지금 저장")이
+    //      같은 위임을 공유한다. 타입 주석을 붙이지 않는다 — 소스 게이트 ⑤(b) 의
+    //      `onManualSave = {` 정규식이 이 선언을 pin 한다. applicationScope 로 위임하는
+    //      이유는 이 composition(화면 이탈 등)의 취소가 진행 중인 수동 저장을 끊지 않게
+    //      하기 위함이다(K3 준수 — applicationScope 는 CoroutineExceptionHandler 미보유라
     //      runCatching 필수, 선례는 아래 :221/:285 의 recoverySnapshotStore.clear 호출과 동형).
     val onManualSave = {
         applicationScope.launch { runCatching { editorViewModel.autoSave.flushNow() } }
@@ -485,7 +491,6 @@ private fun EditorContent(
     SaveFailureSnackbarEffect(
         savingState = savingState,
         snackbarHostState = autoSaveSnackbarHostState,
-        onManualSave = onManualSave,
     )
 
     // 9-3. 세션 밖 표출 — Editor 재진입 시 지난 세션 저장 실패 기록 조회. 표출 범위는 Editor
@@ -550,7 +555,7 @@ private fun EditorContent(
                 displayName = currentDisplayName,
                 savingState = savingState,
                 saveFailureMessage = (savingState as? SavingState.Error)?.let(::composeSaveFailureMessage),
-                manualSaveEnabled = isManualSaveEnabled(savingState),
+                manualSaveEnabled = manualSaveEnabled,
                 onManualSave = { onManualSave() },
                 canUndo = canUndo,
                 canRedo = canRedo,
@@ -564,7 +569,13 @@ private fun EditorContent(
                 },
             )
         },
-        snackbarHost = { SnackbarHost(autoSaveSnackbarHostState) },
+        snackbarHost = {
+            SaveFailureSnackbarHost(
+                hostState = autoSaveSnackbarHostState,
+                manualSaveEnabled = manualSaveEnabled,
+                onManualSave = { onManualSave() },
+            )
+        },
     ) { padding ->
         EditorScreen(
             // 인셋 소비 신호 게시 — padding 은 공간 축소일 뿐 소비 신호가 아니므로,

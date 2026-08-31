@@ -147,6 +147,7 @@ class EditorRecoveryGateWiringSourceGateTest {
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
     private val recoveryProposalDialogSource: String by lazy { File(RECOVERY_PROPOSAL_DIALOG_SOURCE_PATH).readText() }
     private val saveFailureSnackbarEffectSource: String by lazy { File(SAVE_FAILURE_SNACKBAR_EFFECT_SOURCE_PATH).readText() }
+    private val saveFailureSnackbarHostSource: String by lazy { File(SAVE_FAILURE_SNACKBAR_HOST_SOURCE_PATH).readText() }
 
     /** ① 로드 경로가 findProposable 로 제시 가능한 복구 스냅샷을 조회한다. */
     @Test
@@ -221,13 +222,20 @@ class EditorRecoveryGateWiringSourceGateTest {
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch("""actionLabel\s*=[\s\S]{0,80}?"지금 저장"""")
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 withDismissAction = true 를 찾지 못했다 —" +
+                " 표출 descriptor 가 X(dismiss) 부착을 암묵 기본값에 맡기고 있을 수 있다"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch("""withDismissAction\s*=\s*true""")
     }
 
     /**
      * ⑧ savingState 하향 결선(a) · AppBar 결선(b) · 재진입 표출 결선(d) · Host→seam 결선(신규,
-     * `savingState` 하향과 hoist 된 `onManualSave` 위임 결선 2 축을 한 정규식으로 묶어 잰다)이
-     * 문자열 매치가 아니라 구조로 pin 된다 — 네 축 중 하나만 소스에서 사라져도 이 게이트가
-     * RED 로 드러난다.
+     * `savingState` 와 표출 대상 `snackbarHostState` 두 축을 한 정규식으로 묶어 잰다 — action
+     * hoist 위임의 host content 결선 축은 ⑩-a 가 별도로 pin 한다)이 문자열 매치가 아니라
+     * 구조로 pin 된다 — 네 축 중 하나만 소스에서 사라져도 이 게이트가 RED 로 드러난다.
      *
      * (구) `state is SavingState.Error) { … showSnackbar(` 축은 **폐기 + 이설**한다 — seam
      * 최종형에서 그 분기가 `is SaveFailurePresentation.Show` 로 바뀌어 이 정규식이 무대상화됐다.
@@ -259,14 +267,14 @@ class EditorRecoveryGateWiringSourceGateTest {
 
         assertWithMessage(
             "EditorScreenHost 소스에서 SaveFailureSnackbarEffect( 호출의 savingState = savingState" +
-                " 뒤 onManualSave = onManualSave 결선을 찾지 못했다 — host 가 하향받은 저장" +
-                " 상태·hoist 된 위임이 표출 seam 으로 실제로 전달되지 않으면 seam 이 stale 값만" +
-                " 보거나(savingState) AppBar Error 팝업과 다른 저장 위임을 쓸 수 있다(hoist" +
-                " drift)"
+                " 뒤 snackbarHostState = autoSaveSnackbarHostState 결선을 찾지 못했다 — host 가" +
+                " 하향받은 저장 상태·공유 host state 가 표출 seam 으로 실제로 전달되지 않으면" +
+                " seam 이 stale 값만 보거나(savingState) 엉뚱한 host 에 표출할 수 있다"
         )
             .that(editorScreenHostSource)
             .containsMatch(
-                """SaveFailureSnackbarEffect\(\s*savingState\s*=\s*savingState[\s\S]{0,120}?onManualSave\s*=\s*onManualSave"""
+                """SaveFailureSnackbarEffect\(\s*savingState\s*=\s*savingState\s*,\s*""" +
+                    """snackbarHostState\s*=\s*autoSaveSnackbarHostState"""
             )
 
         assertWithMessage(
@@ -311,10 +319,13 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * P-3 신규 — AppBar 팝업 "지금 저장" 활성 조건이 투영 파일의 순수 함수
-     * ([isManualSaveEnabled]) 호출로 산출됨을 pin 한다. host·AppBar 어디서든 조건식을 인라인
-     * 재작성하는 회귀를 막는다 — 극성(polarity) 판정은 정규식이 못하므로 단위 가드 T-P2 가
-     * 별도로 담당한다.
+     * P-3 — "지금 저장" 활성 조건이 투영 파일의 순수 함수([isManualSaveEnabled]) 호출로
+     * 산출됨을 pin 한다. 이 pin 은 **선언부**(`val manualSaveEnabled = isManualSaveEnabled(`)만
+     * 잰다 — AppBar·host content 두 소비 site 가 그 값을 실제로 하향받는지는 ⑩-b·⑩-c 가
+     * 별도로 pin 한다(host content 는 이 값을 인자로만 받고 투영 함수를 직접 호출하지
+     * 않으므로 이 pin 의 대상이 아니다). host·AppBar 어디서든 조건식을 인라인 재작성하는
+     * 회귀를 막는다 — 극성(polarity) 판정은 정규식이 못하므로 단위 가드 T-P2 가 별도로
+     * 담당한다.
      */
     @Test
     fun appBarManualSaveEnabledDelegatesToProjectionFunction() {
@@ -330,17 +341,17 @@ class EditorRecoveryGateWiringSourceGateTest {
     /**
      * ⑧ 신규 — seam 의 자기취소 금지 불변식(key pin). `LaunchedEffect` 의 key 가 `Unit` 고정이
      * 아니라 `savingState` 로 재바인딩되면, 저장 진행 전이가 이 effect 자신을 재시작시켜 진행
-     * 중이던 표출 세션 루프([SaveFailureSnackbarEffect] 안의 `onManualSave().join()`
-     * 대기 포함)를 통째로 취소한다 — 자기취소 회귀의 근본 재발 지점이다("자기 key 금지" 선례와
-     * 동형).
+     * 중이던 상주 표출 흐름([SaveFailureSnackbarEffect] 의 dismiss 이후 재무장 대기 포함)을
+     * 통째로 취소한다 — 자기취소 회귀의 근본 재발 지점이다("자기 key 금지" 선례와 동형).
      *
      * vacuous-green 차단(§9.4, (c) 3요소의 1·2 적용) — marker 를 idx ≥0 로 먼저 확정한 뒤에만
      * 부정 단언을 신뢰한다. marker 발견 지점이 실제 표출 진입점임은 그 직후 `snapshotFlow` 존재로
      * 교차 확인한다(블록 추출 없이도 "우연한 부분 문자열 매치"를 배제하는 긍정 앵커).
      *
      * 이 게이트가 key 축의 유일한 회귀 가드다 — [SaveFailureSnackbarEffectExecutionTest] 의
-     * 실행 하네스는 `onManualSave` 가 `applicationScope` 위임형이라, seam 의 key 를
-     * `savingState` 로 되돌려도 6건 전부 GREEN 이므로 이 축을 판별하지 못한다. 축소·통합 금지.
+     * 실행 하네스(11건)는 `onManualSave` 결과가 `applicationScope` 위임형 저장이라, seam 의
+     * key 를 `savingState` 로 되돌려도 전부 GREEN 이므로 이 축을 판별하지 못한다. 축소·통합
+     * 금지.
      */
     @Test
     fun seamKeyIsFixedToUnitAndNotReboundToSavingState() {
@@ -371,24 +382,21 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * ⑨ 신규 — 재구성 배리어([withFrameNanos])·표출 세션 루프(`while (true)`)·[collectLatest]
-     * 결선이 소스 게이트로 구조 pin 된다. 이 셋의 유일한 회귀 가드가 지금까지는 벽시계 부정
-     * 단언([SaveFailureSnackbarEffectExecutionTest] T-R1d/T-R1e/T-R1g — `Thread.sleep(200)`)
-     * 뿐이었다 — 부하 시 조용히 GREEN 이 될 수 있는 잔여(Iter02 Implementation Finalize R-5)를
-     * 닫는다.
+     * ⑨ — 상주 표출 루프(`while (true)`)·[collectLatest] 결선이 소스 게이트로 구조 pin 된다.
+     * (구) 재구성 정지점 순서 축은 그 정지점 자체가 삭제되어 **폐기**한다 — seam 이
+     * `showSnackbar` 반환값을 소비하지 않으므로(클래스 KDoc "상주 표출" 참조) 재평가 가드도
+     * 함께 사라졌다.
      *
-     * `onManualSave().join()` → [withFrameNanos] → `projectSaveFailurePresentation(` 순서까지
-     * 한 정규식으로 고정한다 — 배리어가 재평가보다 먼저 실행돼야 한다는 클래스 KDoc "표출 세션
-     * 루프" 의 순서 불변식과 대응한다. 세 단언 모두 전체 소스 위의 양성 매치라 block 추출을
-     * 거치지 않으므로(§9.4 의 vacuous-green 3요소는 block 추출 위 **부정** 단언에 적용되는
-     * 것이며, 양성 `containsMatch` 는 매치 실패 자체가 곧 RED 라 별도 self-test 가 불필요하다)
-     * 기존 pin 관용구([saveNowActionIsWiredToFlushNow] 의 거리 제한 정규식)를 그대로 승계한다.
+     * 두 단언 모두 전체 소스 위의 양성 매치라 block 추출을 거치지 않으므로(§9.4 의
+     * vacuous-green 3요소는 block 추출 위 **부정** 단언에 적용되는 것이며, 양성
+     * `containsMatch` 는 매치 실패 자체가 곧 RED 라 별도 self-test 가 불필요하다) 기존 pin
+     * 관용구([saveNowActionIsWiredToFlushNow] 의 거리 제한 정규식)를 그대로 승계한다.
      */
     @Test
-    fun saveFailureSnackbarEffectPinsFrameBarrierSessionLoopAndCollectLatest() {
+    fun saveFailureSnackbarEffectPinsResidentDisplayLoopAndCollectLatest() {
         assertWithMessage(
             "SaveFailureSnackbarEffect 소스에서 collectLatest 호출을 찾지 못했다 — 진행 중인 표출" +
-                " 블록을 새 투영값이 취소하는 소거 경로(클래스 KDoc \"표출 세션 루프\" 참조)가" +
+                " 블록을 새 투영값이 취소하는 소거 경로(클래스 KDoc \"상주 표출\" 참조)가" +
                 " 사라졌을 수 있다"
         )
             .that(saveFailureSnackbarEffectSource)
@@ -396,23 +404,11 @@ class EditorRecoveryGateWiringSourceGateTest {
 
         assertWithMessage(
             "SaveFailureSnackbarEffect 소스에서 is SaveFailurePresentation.Show -> while (true)" +
-                " 표출 세션 루프를 찾지 못했다 — action 재공급 루프가 단발 표출로 퇴화했을 수 있다"
+                " 를 찾지 못했다 — 상주 표출 루프가 단발 표출로 퇴화했을 수 있다(dismiss 후" +
+                " 재무장 대기가 사라진다)"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch("""is\s+SaveFailurePresentation\.Show\s*->\s*while\s*\(\s*true\s*\)""")
-
-        assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 onManualSave().join() 뒤 withFrameNanos { } 뒤" +
-                " projectSaveFailurePresentation( 순서를 찾지 못했다 — 재구성 배리어가 삭제됐거나" +
-                " join() 직후 곧장 재평가로 넘어가면, join() 재개 경로(단일 dispatch 홉)가" +
-                " collectAsState 재구성 경로(다중 홉)보다 짧아 재평가가 stale savingState 값을" +
-                " 읽는다(클래스 KDoc \"표출 세션 루프\" 참조)"
-        )
-            .that(saveFailureSnackbarEffectSource)
-            .containsMatch(
-                """onManualSave\(\)\.join\(\)[\s\S]{0,150}?withFrameNanos\s*\{\s*\}""" +
-                    """[\s\S]{0,400}?projectSaveFailurePresentation\("""
-            )
     }
 
     /**
@@ -427,16 +423,19 @@ class EditorRecoveryGateWiringSourceGateTest {
      * ([launchedEffectBlockHasNoDirectFlushNowCall])로 분리한다 — 블록 추출 vacuous-green 차단
      * 3요소(§9.4)가 붙는 부정 단언이라 (a)(b) 의 긍정 단언과 실패 메시지를 섞지 않는다.
      *
-     * (a) 는 dismiss 재무장 도입으로 `break` 한 줄이 사라져 4개 하위 pin 으로 재명세했다 —
-     * (a1-i) 캡처 위치(표출 개시 = 매 while 진입, `showSnackbar(` 호출보다 앞선다),
-     * (a1-ii) 재무장 대기(dismiss 분기가 블록이 되어 그 안에서 새 확정 판별자를 기다린 뒤
-     * `continue` 로 되돌아온다), (a1-iii) 캡처의 sticky 기준선(`?: shownIdentity` — 직전
-     * 확정 판별자를 유지하는 폴백), (a2) action 경로 잔존(`continue` 뒤에도 여전히
-     * `onManualSave().join()` 이 이어진다). (a1-ii) 만으로는 닫히지 않는 축(캡처가 dismiss
-     * 분기 안으로 이동해도 "대기 후 continue" 형태 자체는 그대로 매치하는 맹점)을 (a1-i) 이
-     * 구조 pin 으로 상보한다 — 이 조합의 실행 축(그 회귀가 실제로 재표출을 삼키는지)은
+     * (a) 는 상주 표출 도입으로 action 판정 자체(`if (result != ActionPerformed)`)와 그
+     * 뒤의 `continue`·저장 완주 대기 호출이 사라져 3개 하위 pin 으로 재명세했다 —
+     * (a1-i) 캡처 위치(표출 개시 = 매 while 진입, `showSnackbar(` 호출보다 앞선다), (a1-ii)
+     * dismiss 뒤 재무장 대기(`showSnackbar(` 반환 이후 baseline 산출과 그와 다른 새 확정
+     * 판별자 대기), (a1-iii) 캡처의 sticky 기준선(`?: shownIdentity` — 직전 확정 판별자를
+     * 유지하는 폴백). **(a2) 는 폐기한다** — action 이 이 effect 자신의 코루틴에서 실행되지
+     * 않으므로(host content 가 hoist 위임을 직접 호출) "재무장 뒤에도 action 호출이 이어진다"
+     * 축 자체가 무대상이다; action 이 hoist 위임을 실제로 부른다는 축은 ⑪-a 가 이설
+     * 소유한다. (a1-ii) 만으로는 닫히지 않는 축(캡처가 dismiss 이후로 이동해도 "대기 후
+     * baseline" 형태 자체는 그대로 매치하는 맹점)을 (a1-i) 이 구조 pin 으로 상보한다 — 이
+     * 조합의 실행 축(그 회귀가 실제로 재표출을 삼키는지)은
      * [SaveFailureSnackbarEffectExecutionTest] 의 T-R1j 가 담당한다. (a1-iii) 도 구조 pin
-     * 뿐이다 — sticky 절이 실제로 재표출을 보존하는 경로(표출 세션 루프 안에서 이터레이션
+     * 뿐이다 — sticky 절이 실제로 재표출을 보존하는 경로(상주 표출 루프 안에서 이터레이션
      * 상단 캡처가 미확정 구간을 읽는 조합)를 재는 실행 가드는 없다(회귀 시
      * `SaveFailureSnackbarEffectExecutionTest` 의 어느 가드도 RED 가 되지 않는다).
      */
@@ -467,23 +466,16 @@ class EditorRecoveryGateWiringSourceGateTest {
             )
 
         assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 action 미선택(dismiss) 분기가 블록이 되어 그 안에서" +
-                " suppressionIdentities.first { … } 대기 후 continue 로 되돌아오는 재무장 형태를" +
-                " 찾지 못했다 — 재무장 대기가 사라지면 dismiss 가 영구 억제로 회귀한다"
+            "SaveFailureSnackbarEffect 소스에서 showSnackbar( 호출 뒤 baseline 산출" +
+                "(val baseline = shownIdentity ?: …)과 그와 다른 새 확정 판별자 대기" +
+                "(.first { it != baseline })로 이어지는 재무장 형태를 찾지 못했다 — 재무장" +
+                " 대기가 사라지면 dismiss 가 영구 억제로 회귀한다"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch(
-                """if\s*\(result\s*!=\s*SnackbarResult\.ActionPerformed\)\s*\{[\s\S]{0,600}?""" +
-                    """\.first\s*\{[\s\S]{0,200}?continue"""
+                """showSnackbar\([\s\S]{0,500}?val\s+baseline\s*=\s*shownIdentity\s*\?:""" +
+                    """[\s\S]{0,200}?\.first\s*\{[^}]{0,120}?it\s*!=\s*baseline"""
             )
-
-        assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 재무장 continue 뒤 onManualSave().join() 호출을" +
-                " 찾지 못했다 — action 선택이 저장 재시도로 이어지지 않거나(D8), join() 이 없어" +
-                " 이 effect 가 저장 완주를 기다리지 않고 곧장 재표출 가드로 넘어갈 수 있다"
-        )
-            .that(saveFailureSnackbarEffectSource)
-            .containsMatch("""continue[\s\S]{0,120}?onManualSave\(\)\.join\(\)""")
 
         assertWithMessage(
             "EditorScreenHost 소스에서 onManualSave 위임 선언(hoist) 안의 applicationScope.launch +" +
@@ -501,14 +493,17 @@ class EditorRecoveryGateWiringSourceGateTest {
 
     /**
      * ⑤(c) 부정 단언 — seam 의 `LaunchedEffect(Unit)` 블록 안에 `autoSave.flushNow(` 직호출이
-     * 없다. (a)(b) 의 `onManualSave` 위임 결선이 있어도, effect 코루틴 자신이 별도로
-     * `flushNow` 를 직접 부르는 경로가 남아있으면 그 직호출은 `applicationScope` 위임을 우회해
-     * K3(effect 자신의 취소가 진행 중인 수동 저장을 끊지 않는다)를 다시 깨뜨린다 — 보존형
-     * 결선(effect 코루틴 내 직호출)으로의 회귀를 잡는다.
+     * 없다(방침 5). (a)(b) 의 hoist 위임 결선이 있어도, effect 코루틴 자신이 별도로 `flushNow`
+     * 를 직접 부르는 경로가 남아있으면 그 직호출은 `applicationScope` 위임을 우회해 K3(effect
+     * 자신의 취소가 진행 중인 수동 저장을 끊지 않는다)를 다시 깨뜨린다 — 보존형 결선(effect
+     * 코루틴 내 직호출)으로의 회귀를 잡는다. 상주 표출 도입으로 이 블록이 action 위임이나 그
+     * 옛 완주·재평가 정지점을 더는 참조하지 않으므로 같은 축을 확장 부정 단언 3건으로 함께
+     * 잡는다 — seam 이 action 실행을 host content 에 완전히 넘겼음을 구조로 재확인한다.
      *
      * vacuous-green 차단 3요소(§9.4): 1) 추출 앵커(marker/blockEnd idx ≥0, [blockAfterMarker]
      * 내부에서 단언), 2) 블록 내 긍정 앵커(`showSnackbar(` 포함), 3) 합성 입력 self-test
-     * ([blockAfterMarkerCapturesOnlyTargetBlockAndDetectsForbiddenSymbol]).
+     * ([blockAfterMarkerCapturesOnlyTargetBlockAndDetectsForbiddenSymbol] — 옛 action 실행
+     * 정지점 조합을 조립한 합성 케이스로 확장 축을 함께 고정한다).
      */
     @Test
     fun launchedEffectBlockHasNoDirectFlushNowCall() {
@@ -521,9 +516,33 @@ class EditorRecoveryGateWiringSourceGateTest {
 
         assertWithMessage(
             "추출된 LaunchedEffect(Unit) 블록 안에 autoSave.flushNow( 직호출이 있다 — action" +
-                " 선택이 onManualSave 위임을 우회해 effect 코루틴 자신에서 직접 저장을 부른다" +
+                " 선택이 hoist 위임을 우회해 effect 코루틴 자신에서 직접 저장을 부른다" +
                 "(보존형 결선으로의 회귀, K3 위반). 추출 블록:\n$block"
         ).that(block).doesNotContain("autoSave.flushNow(")
+
+        assertWithMessage(
+            "추출된 LaunchedEffect(Unit) 블록 안에 onManualSave 참조가 있다 — seam 이 action" +
+                " 위임을 스스로 참조하고 있을 수 있다(host content 로 완전히 이설되지 않았다)." +
+                " 추출 블록:\n$block"
+        ).that(block).doesNotContain("onManualSave")
+
+        assertWithMessage(
+            "추출된 LaunchedEffect(Unit) 블록 안에 .join( 이 있다 — 상주 표출에서는 seam 이 저장" +
+                " 완주를 대기하지 않는다(그 완주 대기는 host content 가 hoist 한 저장 위임의" +
+                " scope 소관). 추출 블록:\n$block"
+        ).that(block).doesNotContain(".join(")
+
+        assertWithMessage(
+            "추출된 LaunchedEffect(Unit) 블록 안에 withFrameNanos 가 있다 — 재구성 배리어는" +
+                " showSnackbar 반환값을 재평가하던 옛 경로의 정지점이라 상주 표출에는 대응물이" +
+                " 없다. 추출 블록:\n$block"
+        ).that(block).doesNotContain("withFrameNanos")
+
+        assertWithMessage(
+            "추출된 LaunchedEffect(Unit) 블록 안에 performAction 이 있다 — seam 은" +
+                " showSnackbar 의 반환값을 소비하지 않는다(action 실행은 host content 소관)." +
+                " 추출 블록:\n$block"
+        ).that(block).doesNotContain("performAction")
     }
 
     /**
@@ -568,6 +587,176 @@ class EditorRecoveryGateWiringSourceGateTest {
                 " 그 심볼을 담지 못했다 — 이 상태로는 [launchedEffectBlockHasNoDirectFlushNowCall]" +
                 " 의 부정 단언이 회귀를 잡지 못하고 항상 통과(vacuous-green)한다. 추출:\n$forbiddenBlock"
         ).that(forbiddenBlock).contains("autoSave.flushNow(")
+
+        // 확장 축(옛 action 실행 정지점) 합성 케이스 — 심볼을 문자 조각으로 나눠 조립한다.
+        // 이 파일 원시 텍스트에 연속 토큰으로 남으면 AC-R5 구조적 sweep 자신이 이 검사 코드를
+        // 오탐 히트로 잡는다(클래스 KDoc "legacy wrapper 부재 검사의 자기지시 회피" 와 동형).
+        val legacyManualSaveJoinSymbol = "onManualSave" + "().join()"
+        val syntheticForbiddenManualSaveJoin = """
+            LaunchedEffect(Unit) {
+                $legacyManualSaveJoinSymbol
+            }
+        """.trimIndent()
+        val forbiddenManualSaveJoinBlock =
+            blockAfterMarker(syntheticForbiddenManualSaveJoin, LAUNCHED_EFFECT_UNIT_MARKER)
+        assertWithMessage(
+            "금지 심볼(옛 action 실행 정지점 조합)이 실제로 블록 안에 있는 합성 입력에서도 추출" +
+                " 블록이 그 심볼을 담지 못했다 — 이 상태로는" +
+                " [launchedEffectBlockHasNoDirectFlushNowCall] 의 확장 부정 단언이 회귀를 잡지" +
+                " 못하고 항상 통과(vacuous-green)한다. 추출:\n$forbiddenManualSaveJoinBlock"
+        ).that(forbiddenManualSaveJoinBlock).contains(legacyManualSaveJoinSymbol)
+    }
+
+    /**
+     * ⑩-a 신규 — 공유 host content 결선. `snackbarHost = { SaveFailureSnackbarHost(hostState =
+     * autoSaveSnackbarHostState, manualSaveEnabled = manualSaveEnabled, onManualSave = {
+     * onManualSave() … }` 형태를 pin 한다([appBarManualSaveWrapperInvokesHoistedDelegate](P-1)
+     * 와 동형 — `onManualSave = {}` 같은 빈 리터럴 결선 회귀는 컴파일이 잡지 못한다).
+     */
+    @Test
+    fun snackbarHostSlotWiresResidentContentWithHoistedDelegate() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 snackbarHost = { SaveFailureSnackbarHost(hostState =" +
+                " autoSaveSnackbarHostState … manualSaveEnabled = manualSaveEnabled …" +
+                " onManualSave = { onManualSave() 결선을 찾지 못했다 — Scaffold 의 snackbarHost" +
+                " 슬롯이 여전히 material3 기본 content 를 쓰거나, host content 가 활성값·위임을" +
+                " 실제로 하향받지 못하고 있을 수 있다(빈 리터럴 회귀는 컴파일이 잡지 못한다)"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """snackbarHost\s*=\s*\{\s*SaveFailureSnackbarHost\(\s*hostState\s*=\s*""" +
+                    """autoSaveSnackbarHostState[\s\S]{0,160}?manualSaveEnabled\s*=\s*""" +
+                    """manualSaveEnabled[\s\S]{0,120}?onManualSave\s*=\s*\{\s*onManualSave\(\)"""
+            )
+    }
+
+    /** ⑩-b 신규 — AppBar 소비 site: 하향된 manualSaveEnabled 값이 실제로 AppBar 인자로 내려간다. */
+    @Test
+    fun appBarConsumesTheHoistedManualSaveEnabledValue() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 EditorAppBar( 호출 인자 안의 manualSaveEnabled =" +
+                " manualSaveEnabled 결선을 찾지 못했다 — AppBar 가 하향받은 값이 아니라 매" +
+                " 재구성 인라인 재산출을 다시 쓰고 있을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """EditorAppBar\(\s*displayName\s*=[\s\S]{0,300}?manualSaveEnabled\s*=\s*manualSaveEnabled"""
+            )
+    }
+
+    /**
+     * ⑩-c 신규 — `manualSaveEnabled` 가 한 재구성에서 정확히 1 회 산출되는 선언부를 pin 한다.
+     * P-3([appBarManualSaveEnabledDelegatesToProjectionFunction])가 같은 축을 더 느슨한
+     * 정규식(공백만 요구)으로 이미 재지만, 이 pin 은 `val` 선언과 `savingState` 인자를 명시해
+     * 산출 지점이 정확히 이 형태(하나의 지역 선언, AppBar·host content 두 소비처가 그 값을
+     * 하향받는다 — 소비 site 판정은 ⑩-a·⑩-b)임을 재확인한다.
+     */
+    @Test
+    fun manualSaveEnabledIsComputedOnceAsALocalDeclaration() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 val manualSaveEnabled = isManualSaveEnabled(savingState)" +
+                " 선언을 찾지 못했다 — 활성값 산출이 1 회 지역 선언 형태가 아닐 수 있다(두" +
+                " 소비처가 서로 다른 재구성 시점의 값을 볼 위험)"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """val\s+manualSaveEnabled\s*=\s*isManualSaveEnabled\(\s*savingState\s*\)"""
+            )
+    }
+
+    /**
+     * ⑪-a 신규 — `SaveFailureSnackbarHost.kt` 파일 단위 게이트. 양성: action 버튼이 hoist
+     * 위임을 실제로 부른다(`onClick = {}` 같은 빈 리터럴 결선 회귀는 컴파일이 잡지 못한다 —
+     * P-1 과 동형). 부정: `SnackbarData` 의 액션 실행 메서드·저장 호출을 직접 참조하지 않고
+     * (action 실행은 host 결선 하나로만 일어난다), 문면 리터럴("지금 저장"·실패 문면)을
+     * 복제하지 않는다(§2.2 — 문면 재조립은 visuals 가 소유). 파일 전량 대상이라 self-test 를
+     * 면제한다(추출기가 없고, 경로 오지목·빈 파일은 긍정 앵커와 `readText()` 예외가 이미
+     * 닫는다).
+     */
+    @Test
+    fun saveFailureSnackbarHostWiresHoistedDelegateAndDoesNotReconstructMessages() {
+        assertWithMessage(
+            "SaveFailureSnackbarHost 소스에서 TextButton( onClick = onManualSave 결선을 찾지" +
+                " 못했다 — action 버튼이 hoist 된 저장 위임을 실제로 부르지 않을 수 있다(빈" +
+                " 리터럴 회귀는 컴파일이 잡지 못한다)"
+        )
+            .that(saveFailureSnackbarHostSource)
+            .containsMatch("""TextButton\(\s*onClick\s*=\s*onManualSave""")
+
+        assertWithMessage("SaveFailureSnackbarHost 소스에서 SnackbarHost( 호출을 찾지 못했다")
+            .that(saveFailureSnackbarHostSource)
+            .contains("SnackbarHost(")
+
+        assertWithMessage("SaveFailureSnackbarHost 소스에서 dismiss 참조를 찾지 못했다")
+            .that(saveFailureSnackbarHostSource)
+            .contains("dismiss")
+
+        assertWithMessage(
+            "SaveFailureSnackbarHost 소스에 performAction 참조가 있다 — content 가" +
+                " SnackbarData 의 액션 실행 메서드를 직접 부르고 있을 수 있다(action 실행은" +
+                " hoist 위임 직접 호출로만 일어나야 한다)"
+        )
+            .that(saveFailureSnackbarHostSource)
+            .doesNotContain("performAction")
+
+        assertWithMessage(
+            "SaveFailureSnackbarHost 소스에 flushNow 참조가 있다 — content 가 저장 호출을" +
+                " 직접 참조하고 있을 수 있다(저장 실행은 hoist 위임 소관)"
+        )
+            .that(saveFailureSnackbarHostSource)
+            .doesNotContain("flushNow")
+
+        assertWithMessage(
+            """SaveFailureSnackbarHost 소스에 "지금 저장" 리터럴이 있다 — content 가 action""" +
+                " 문면을 자체 리터럴로 재조립하고 있을 수 있다(문면은 visuals.actionLabel 을" +
+                " 그대로 렌더해야 한다)"
+        )
+            .that(saveFailureSnackbarHostSource)
+            .doesNotContain("\"지금 저장\"")
+
+        assertWithMessage(
+            "SaveFailureSnackbarHost 소스에 실패 문면 리터럴이 있다 — content 가 실패 문면을" +
+                " 자체 리터럴로 재조립하고 있을 수 있다(문면은 visuals.message 를 그대로" +
+                " 렌더해야 한다)"
+        )
+            .that(saveFailureSnackbarHostSource)
+            .doesNotContain("저장 실패")
+    }
+
+    /** ⑪-b 신규 — 공유 host content 가 visuals 유형으로 2 분기하고, 타 채널은 기본 렌더로 간다. */
+    @Test
+    fun saveFailureSnackbarHostBranchesByVisualsTypeWithDefaultFallback() {
+        assertWithMessage(
+            "SaveFailureSnackbarHost 소스에서 when (val visuals = data.visuals) { is" +
+                " SaveFailureSnackbarVisuals -> … else -> Snackbar(data) 2 분기를 찾지 못했다 —" +
+                " 공유 host content 가 표출 유형별로 갈라지지 않거나, 재진입 마커 등 타 채널이" +
+                " 기본 렌더로 가지 않을 수 있다"
+        )
+            .that(saveFailureSnackbarHostSource)
+            .containsMatch(
+                """when\s*\(\s*val\s+visuals\s*=\s*data\.visuals\s*\)\s*\{[\s\S]{0,300}?""" +
+                    """is\s+SaveFailureSnackbarVisuals\s*->[\s\S]{0,300}?else\s*->\s*""" +
+                    """Snackbar\(\s*data\s*\)"""
+            )
+    }
+
+    /**
+     * ⑪-c 신규 — 투영 SSoT: `SaveFailureSnackbarHost.kt` 가 [SavingState] 를 import 하지 않는다
+     * (상태 해석은 host 소관, content 는 visuals 와 하향된 `Boolean` 만 읽는다). `SavingState`
+     * 는 타 패키지 심볼이라 import 없이는 참조할 수 없으므로 이 pin 이 그 경로를 닫는다(같은
+     * 패키지 심볼은 import 로 못 잡는다 — 문면 재조립 축은 ⑪-a 가 별도 소유).
+     */
+    @Test
+    fun saveFailureSnackbarHostDoesNotImportSavingState() {
+        assertWithMessage(
+            "SaveFailureSnackbarHost 소스에서 import" +
+                " com.starpiece.docunote.application.autosave.SavingState 를 찾았다 — content" +
+                " 가 SavingState 를 직접 해석하려 하고 있을 수 있다(상태 해석은 host 소관)"
+        )
+            .that(saveFailureSnackbarHostSource)
+            .doesNotContainMatch(
+                """import\s+com\.starpiece\.docunote\.application\.autosave\.SavingState"""
+            )
     }
 
     /** ⑥ 재진입 마커 Snackbar(③)가 이번 세션의 복구 채택(recoveredEntry) 시 억제된다. */
@@ -743,6 +932,8 @@ class EditorRecoveryGateWiringSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt"
         private const val SAVE_FAILURE_SNACKBAR_EFFECT_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt"
+        private const val SAVE_FAILURE_SNACKBAR_HOST_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarHost.kt"
         private const val LAUNCHED_EFFECT_UNIT_MARKER = "LaunchedEffect(Unit)"
     }
 }

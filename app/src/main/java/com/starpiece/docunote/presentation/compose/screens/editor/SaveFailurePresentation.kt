@@ -44,8 +44,8 @@ internal fun projectSaveFailurePresentation(state: SavingState): SaveFailurePres
  * 확정([SavingState.Error.settled] = true) 실패에서만 값을 갖는다 — [SavingState.Idle] /
  * [SavingState.Saving] / 미확정 [SavingState.Error] 는 `null`. 표출 정체성
  * ([projectSaveFailurePresentation] → [SaveFailurePresentation.Show] 동등성)과 분리된 별도
- * 축이며, [SaveFailureSnackbarEffect] 의 표출 세션 루프는 [SavingState] 필드를 직접 해석하지
- * 않고 이 함수만 소비한다.
+ * 축이며, [SaveFailureSnackbarEffect] 표출 seam 은 [SavingState] 필드를 직접 해석하지 않고
+ * 이 함수만 소비한다.
  *
  * `null` 의 의미는 "억제 대상 없음"이 아니라 "이 시점에는 확정 판별자가 없음"이다. 소비자는
  * `null` 을 억제 면제로 읽어서는 안 된다 — dismiss 억제 기준선은 마지막으로 관측된 확정
@@ -70,7 +70,7 @@ internal fun isManualSaveEnabled(state: SavingState): Boolean =
  * 않는다"는 보증을 구현한다. 이 동등 판정은 `Show` 값(message·actionable)만 보므로 편집분이
  * 달라도(예: v1 → v2) 값이 같으면 접힌다 — 그래서 dismiss 이후의 재표출 억제 해제는 이 접기가
  * 아니라 별도 축인 [saveFailureSuppressionIdentity](편집 단위 —
- * [SavingState.Error.failedVersion])가 [SaveFailureSnackbarEffect] 의 표출 세션 루프 안에서
+ * [SavingState.Error.failedVersion])가 [SaveFailureSnackbarEffect] 표출 seam 안에서
  * 소유한다 — 두 축은 서로 다른 값이 서로 다른 소비자에서 판정되며, 이 함수는 표출 정체성 축만
  * 접는다.
  */

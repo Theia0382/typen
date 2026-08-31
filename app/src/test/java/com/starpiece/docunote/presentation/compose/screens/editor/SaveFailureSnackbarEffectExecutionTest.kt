@@ -5,7 +5,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.autosave.AutoSaveController
@@ -30,18 +33,20 @@ import java.util.Collections
 
 /**
  * [SaveFailureSnackbarEffect] 실행 하네스 — 실 composition 위에서 D12(applicationScope
- * 위임)·D14(seam 표출)·D15(투영 접기) 가 합류하는 자기취소 폐쇄·재표출·비간섭을 실측한다.
+ * 위임)·D14(seam 표출)·D15(투영 접기) 가 합류하는 자기취소 폐쇄·상주 표출·비간섭을 실측한다.
  *
- * `SnackbarHost` UI 는 composition 하지 않는다 — [SnackbarHostState] 는 순수 상태 객체라
- * `showSnackbar` 가 그 자체로 성립하고, 탭은 `currentSnackbarData?.performAction()` 으로
- * 합성한다.
+ * 실 [SaveFailureSnackbarHost] 를 composition 한다(D14 적용형 — action 이 host content 를
+ * 거쳐 hoist 위임을 직접 호출하므로, `SnackbarData` 의 액션 실행 메서드로는 그 경로를 재현할
+ * 수 없다). 탭은 실 노드 [androidx.compose.ui.test.performClick] 으로 합성한다 —
+ * [awaitActionEnabled] 배리어로 `enabled = manualSaveEnabled` 게이팅 구간을 지난 뒤에만
+ * 클릭한다(비활성 구간의 클릭은 클릭 시맨틱이 없어 예외 없이 무음 소진된다).
  *
  * # 이 하네스가 재는 축과 재지 않는 축
  *
- * 이 하네스가 재는 축은 D12(`applicationScope` 위임 저장)·D15(투영 접기)·표출 세션 루프의
- * 취소 면역·재표출·비간섭이다. seam 의 `LaunchedEffect(Unit)` **key 축**(자기취소 금지
- * 불변식 그 자체)은 이 하네스가 재지 않는다 — 여기 `onManualSave` 는 프로덕션과 동형으로
- * `applicationScope` 위임형이라, seam 의 key 를 `savingState` 로 되돌려도 아래 6건은 전부
+ * 이 하네스가 재는 축은 D12(`applicationScope` 위임 저장)·D15(투영 접기)·상주 표출의 취소
+ * 면역·재무장·비간섭이다. seam 의 `LaunchedEffect(Unit)` **key 축**(자기취소 금지 불변식 그
+ * 자체)은 이 하네스가 재지 않는다 — 여기 hoist 위임은 프로덕션과 동형으로
+ * `applicationScope` 위임형이라, seam 의 key 를 `savingState` 로 되돌려도 아래 11건은 전부
  * GREEN 이다. key 축의 유일한 회귀 가드는 소스 게이트
  * ([EditorLoadWiringSourceGateTest.seamKeyIsFixedToUnitAndNotReboundToSavingState])다.
  *
@@ -51,15 +56,6 @@ import java.util.Collections
  * (behavior 가 [CancellationException] 없이 반환 또는 실패로 끝난 뒤)를 별도로 센다 —
  * 취소로 중단된 호출은 진입만 되고 완주되지 않는다. 각 테스트는 탭 직전 계수를 기준선으로
  * 잡고, 그 이후의 델타로 판정한다(사전 seed 호출과 섞이지 않도록).
- *
- * # pre-fix RED (guard-first)
- *
- * Stage 14 가 남긴 보존형 seam(`LaunchedEffect(savingState)` + `onManualSave` suspend
- * 직호출)에서 이 클래스와 동형의 시나리오(seed 실패 → Snackbar 표출 → 탭 → 배리어(Saving
- * 도달 + 재구성 반영) → gate 해제)를 재현하면 `entryDelta=1 / completionDelta=0` 으로 RED 다 —
- * Saving 대입이 `LaunchedEffect(savingState)` 의 key 를 바꿔 gate 에 매달린 `flushNow` 코루틴
- * 자체가 취소되기 때문이다(F-B). 본 클래스의 실측 결과는 Stage 15 Worklog 에 기록했다 — 현재
- * 파일은 수정 후(seam key = `Unit` + `onManualSave: () -> Job`) 형태만 담는다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -146,12 +142,19 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
     }
 
     /**
-     * T-R1c — 재탭 재공급: 실패 고정(같은 원인 문면) 상태에서 탭 → 실패가 되풀이돼도 action
-     * 있는 Snackbar 가 다시 표출된다 → 재탭 → 이번엔 성공. 완주 계수 2(탭 유발 2회 — 실패
-     * 1 + 성공 1), Snackbar 는 두 번 다 표출된다(재공급).
+     * T-R1c — 상주 재시도: 실패 고정(같은 원인 문면) 상태에서 탭 → 재실패해도 Snackbar 는
+     * 소거·재생성되지 않고 같은 인스턴스로 상주한다 → 재탭 → 이번엔 성공, 그때 비로소
+     * 소거된다. 완주 계수 2(탭 유발 2회 — 실패 1 + 성공 1), 표출은 세션 전체에서 1 회뿐이다
+     * (AC-R3 — 재생성 0).
+     *
+     * 인스턴스 동일성 오라클 재설계 — 계약이 "재생성 0" 이라는 부정형이므로 단언을
+     * 단순 반전(`!==` → `===`)만 하면 배리어 진입 즉시 참이 되어 관측 창이 사라진다. 정착
+     * 배리어(완주 배리어 뒤 확정 Error 도달 + 프레임 전진 + `waitForIdle`) → `isSameInstanceAs`
+     * 직접 단언 → 시간 무관 오라클(`observedMessages.count { it != null } == 1` — 소거·재표출이
+     * 있었다면 `null → message` 추가 관측으로 계수가 늘어난다)로 재설계한다.
      */
     @Test
-    fun t_r1c_retapAfterFailure_reSuppliesActionUntilSuccess() {
+    fun t_r1c_retapAfterFailure_residentActionRetriesUntilSuccess() {
         val h = harness()
         h.repo.enqueue { throw IOException("disk full") } // seed
         seedInitialFailure(h)
@@ -162,44 +165,47 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         composeContent(h)
         awaitSnackbar(h, expectActionable = true)
         val baseline = h.repo.snapshot()
-        val firstMessage = h.snackbarHostState.currentSnackbarData?.visuals?.message
-        val beforeTap1 = h.snackbarHostState.currentSnackbarData
+        val before = h.snackbarHostState.currentSnackbarData
 
-        tapAction(h) // 탭#1 — 재실패, 동일 확정값이라 무방출이지만 루프가 재표출한다
+        tapAction(h) // 탭#1 — 재실패, 같은 확정값이라 상주 표출은 그대로 유지된다
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
             h.repo.deltaFrom(baseline).completion >= 1
         }
+        // 정착 배리어 — 확정 Error 도달 뒤 프레임을 전진시켜 pending 애니메이션·재구성을 모두
+        // 흘려보낸 상태에서 인스턴스 동일성을 잰다.
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            // 인스턴스 동일성까지 배제한다(T-R1j/T-R1i 시나리오 2 관용구 승계) — 직전
-            // deltaFrom(baseline).completion >= 1 배리어가 이미 재실패 완주까지 대기하므로
-            // 판정력은 이 배제 없이도 유지되나, 문면·actionLabel 이 탭 이전과 동일한 경우
-            // "재표출됨"과 "탭 이전 데이터가 아직 안 비워짐"을 구별하는 관용구를 통일한다.
-            val current = h.snackbarHostState.currentSnackbarData
-            current != null && current !== beforeTap1 &&
-                current.visuals.message == firstMessage &&
-                current.visuals.actionLabel == "지금 저장"
+            (h.controller.savingState.value as? SavingState.Error)?.settled == true
         }
+        repeat(3) { h.composeTestRule.mainClock.advanceTimeByFrame() }
+        h.composeTestRule.waitForIdle()
 
-        tapAction(h) // 탭#2 — 성공
+        assertThat(h.snackbarHostState.currentSnackbarData).isSameInstanceAs(before)
+        assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
+        assertThat(h.observedMessages.count { it != null }).isEqualTo(1)
+
+        tapAction(h) // 탭#2 — 성공, 이번에 비로소 소거된다
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
             h.controller.savingState.value == SavingState.Idle
+        }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            h.snackbarHostState.currentSnackbarData == null
         }
 
         val delta = h.repo.deltaFrom(baseline)
         assertThat(delta.completion).isEqualTo(2)
         assertThat(h.controller.savingState.value).isEqualTo(SavingState.Idle)
+        assertThat(h.observedMessages.count { it != null }).isEqualTo(1)
     }
 
     /**
      * T-R1d — 성공 소거 + 과도 재표출 부재: 탭 → 성공 → `currentSnackbarData == null`(K2) +
      * 완주 1 + 성공 이후 새 문면의 Snackbar 가 다시 표출되지 않는다(과도 재표출 0).
      *
-     * 이 오라클은 [SaveFailureSnackbarEffect] 의 `withFrameNanos` 프레임 배리어가 실제로
-     * 필요함을 보증한다 — 그 배리어 없이(= `join()` 직후 곧장 재평가) 실행하면 이 테스트가
-     * 결정론적으로 RED 다: `observedMessages` 가 `[null, msg, null, msg, null]` 로 관측되어
-     * `count{it!=null}==2` 가 된다(동일 문면 Snackbar 가 1회 더 표출됐다가 사라지는 깜빡임).
-     * `join()` 의 재개 경로가 `collectAsState` 재구성 경로보다 짧아 재표출 가드가 stale 값을
-     * 읽기 때문이다 — 자세한 근거는 seam KDoc "표출 세션 루프" 참조.
+     * 이 오라클(`observedMessages.count { it != null } == 1`·성공 후 `currentSnackbarData ==
+     * null`)은 상주 표출 계약에서도 그대로 유지된다 — 성공은 `Hide` 로 접혀 [collectLatest]
+     * 취소가 진행 중이던 `showSnackbar` 를 취소·소거하며, 그 뒤 재구독으로 인한 과도한
+     * 재표출은 없다(재표출은 이 effect 가 새 `Show` 를 받을 때만 일어난다 — seam KDoc "상주
+     * 표출" 참조).
      */
     @Test
     fun t_r1d_successClears_noSpuriousRedisplay() {
@@ -475,43 +481,47 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
     }
 
     /**
-     * T-R1i (시나리오 2) — 재공급 경로를 거친 뒤의 억제 유지: action 탭으로 촉발된 같은
-     * version 재시도가 실패해 표출 세션 루프가 재공급(재표출)한 뒤 dismiss 하면, 그 뒤 같은
+     * T-R1i (시나리오 2) — 상주 재시도 뒤의 억제 유지: action 탭으로 촉발된 같은 version
+     * 재시도가 실패해도 Snackbar 는 같은 인스턴스로 상주한다(재생성 0) → dismiss → 그 뒤 같은
      * v1 의 확정 재전이가 (재)착지해도 재표출되지 않는다 — T-R1i 시나리오 1(탭 없이 곧장
      * dismiss)의 변형이며, 판정 축은 동일(같은 편집분 dismiss 억제 유지)하다.
      *
-     * 이 가드는 sticky 기준선(직전 확정 판별자를 유지하는 `?: shownIdentity` — §2.3 KDoc)
-     * 축을 재지 않는다 — 이 시나리오는 탭 재시도가 같은 v1 로 재실패할 뿐이라, 재공급
-     * 캡처가 읽는 값은 sticky 유무와 무관하게 항상 v1 로 귀결된다(sticky 를 제거해도 이
-     * 테스트는 GREEN 을 유지한다). sticky 축의 자동 실행 근거는 없고,
-     * [EditorLoadWiringSourceGateTest] 의 구조 pin 만 그 절의 삭제를 막는다.
+     * 상주 배리어 앞부분은 T-R1c 와 같은 오라클 재설계(정착 배리어 + `isSameInstanceAs` +
+     * 문면 관측 계수)를 쓴다 — 계약이 "재생성 0" 이라는 부정형이라 단순 반전 단언은 관측
+     * 창이 없다.
      */
     @Test
-    fun t_r1i_tapRetrySameVersionRedisplay_dismissThenSameVersionSettles_noRedisplay() {
+    fun t_r1i_tapRetrySameVersionResidentThenDismiss_sameVersionSettles_noRedisplay() {
         val h = harness()
         h.repo.enqueue { throw IOException("disk full") } // seed v1
         seedInitialFailure(h)
 
-        h.repo.enqueue { throw IOException("disk full") } // 탭 재시도 — 같은 v1 재실패(재표출 유발)
+        h.repo.enqueue { throw IOException("disk full") } // 탭 재시도 — 같은 v1 재실패
 
         composeContent(h)
         awaitSnackbar(h, expectActionable = true)
+        val baseline = h.repo.snapshot()
 
         val beforeTap = h.snackbarHostState.currentSnackbarData
-        tapAction(h) // 탭 — 같은 v1 재실패. 재표출 가드가 break 하지 않는 경로(latest == null
-        // 또는 latest == presentation) 어느 쪽이든 루프가 이터레이션 상단에서 다시 캡처하고
-        // 같은 문면을 재표출한다.
+        tapAction(h) // 탭 — 같은 v1 재실패. 상주 표출은 소거·재생성되지 않는다.
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            val current = h.snackbarHostState.currentSnackbarData
-            // 인스턴스 동일성까지 배제한다 — 탭 이전 데이터도 actionLabel 이 이미 "지금 저장"
-            // 이라 그 값만으로는 재표출(새 Snackbar 인스턴스) 여부를 판별하지 못한다.
-            current != null && current !== beforeTap && current.visuals.actionLabel == "지금 저장"
+            h.repo.deltaFrom(baseline).completion >= 1
         }
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            (h.controller.savingState.value as? SavingState.Error)?.settled == true
+        }
+        repeat(3) { h.composeTestRule.mainClock.advanceTimeByFrame() }
+        h.composeTestRule.waitForIdle()
+
+        assertThat(h.snackbarHostState.currentSnackbarData).isSameInstanceAs(beforeTap)
+        assertThat(h.observedMessages.count { it != null }).isEqualTo(1)
 
         h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
             h.snackbarHostState.currentSnackbarData == null
         }
+
+        runBlocking { h.controller.flushNow() } // version 무전진 재실패
 
         Thread.sleep(200)
         h.composeTestRule.waitForIdle()
@@ -560,6 +570,10 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         SaveFailureSnackbarEffect(
             savingState = state,
             snackbarHostState = h.snackbarHostState,
+        )
+        SaveFailureSnackbarHost(
+            hostState = h.snackbarHostState,
+            manualSaveEnabled = isManualSaveEnabled(state),
             onManualSave = {
                 h.applicationScope.launch { runCatching { h.controller.flushNow() } }
             },
@@ -576,17 +590,30 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         }
     }
 
-    private fun tapAction(h: Harness) {
-        h.composeTestRule.runOnUiThread {
-            h.snackbarHostState.currentSnackbarData?.performAction()
+    /**
+     * action 활성 배리어 — `enabled = manualSaveEnabled` 게이팅 구간(Saving·미확정) 을 지난
+     * 뒤에만 반환한다. `TextButton` 이 비활성인 동안의 클릭은 클릭 시맨틱이 없어 예외 없이
+     * 무음 소진되므로, 이 배리어 없이 곧장 클릭하면 탭이 통째로 삼켜진다(원인 불명 타임아웃 —
+     * 클래스 KDoc 참조). 모든 모의 탭 앞에 필수.
+     */
+    private fun awaitActionEnabled(h: Harness) {
+        h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            isManualSaveEnabled(h.controller.savingState.value)
         }
+        h.composeTestRule.waitForIdle()
+        h.composeTestRule.onNodeWithText("지금 저장").assertIsEnabled()
+    }
+
+    private fun tapAction(h: Harness) {
+        awaitActionEnabled(h)
+        h.composeTestRule.onNodeWithText("지금 저장").performClick()
     }
 
     /**
      * 배리어 2단 (§9.2 필수 명세) — (a) [AutoSaveController.savingState] 가 [SavingState.Saving]
      * 에 도달함을 확인하고, (b) 그 상태가 composition 에 실제로 반영됨을 `waitForIdle` 로
      * 확인한 뒤에만 반환한다. 이 순서를 지키지 않으면(= gate 를 먼저 열면) 저장이 완주해버려
-     * pre-fix RED 자체가 vacuous 해진다(§9.2 "RED 의 결정론").
+     * 이 배리어를 딛고 서는 시나리오가 vacuous 해진다.
      */
     private fun awaitSavingBarrier(h: Harness) {
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
