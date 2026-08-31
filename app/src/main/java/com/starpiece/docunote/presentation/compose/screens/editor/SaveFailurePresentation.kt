@@ -65,12 +65,14 @@ internal fun isManualSaveEnabled(state: SavingState): Boolean =
 /**
  * 투영 체인 SSoT — seam(`snapshotFlow`)과 Turbine 오라클이 같은 체인을 소비한다.
  *
- * [projectSaveFailurePresentation] 으로 접은 뒤 `distinctUntilChanged` 로 같은 편집분의 같은
- * 확정값(표출 정체성 — [SaveFailurePresentation.Show] 값 동등)이 연속 재방출되는 것을 걸러
- * "재표출하지 않는다"는 보증을 구현한다. dismiss 이후의 재표출 억제 해제는 이 접기가 아니라
- * 별도 축인 [saveFailureSuppressionIdentity](편집 단위 — [SavingState.Error.failedVersion])가
- * [SaveFailureSnackbarEffect] 의 표출 세션 루프 안에서 소유한다 — 두 축은 서로 다른 값이 서로
- * 다른 소비자에서 판정되며, 이 함수는 표출 정체성 축만 접는다.
+ * [projectSaveFailurePresentation] 으로 접은 뒤 `distinctUntilChanged` 로 같은 확정값(표출
+ * 정체성 — [SaveFailurePresentation.Show] 값 동등)이 연속 재방출되는 것을 걸러 "재표출하지
+ * 않는다"는 보증을 구현한다. 이 동등 판정은 `Show` 값(message·actionable)만 보므로 편집분이
+ * 달라도(예: v1 → v2) 값이 같으면 접힌다 — 그래서 dismiss 이후의 재표출 억제 해제는 이 접기가
+ * 아니라 별도 축인 [saveFailureSuppressionIdentity](편집 단위 —
+ * [SavingState.Error.failedVersion])가 [SaveFailureSnackbarEffect] 의 표출 세션 루프 안에서
+ * 소유한다 — 두 축은 서로 다른 값이 서로 다른 소비자에서 판정되며, 이 함수는 표출 정체성 축만
+ * 접는다.
  */
 internal fun Flow<SavingState>.toSaveFailurePresentations(): Flow<SaveFailurePresentation> =
     mapNotNull(::projectSaveFailurePresentation).distinctUntilChanged()

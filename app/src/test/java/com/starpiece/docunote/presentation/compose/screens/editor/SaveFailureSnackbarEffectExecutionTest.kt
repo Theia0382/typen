@@ -432,10 +432,15 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         h.composeTestRule.waitForIdle()
         assertThat(h.snackbarHostState.currentSnackbarData).isNotNull() // 유지 확인 — 교체 없음
 
+        val beforeDismiss = h.snackbarHostState.currentSnackbarData
         h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }
 
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel == "지금 저장"
+            val current = h.snackbarHostState.currentSnackbarData
+            // 인스턴스 동일성까지 배제한다 — dismiss 이전 데이터도 문면·actionLabel 이 이미
+            // 동일해 "== "지금 저장"" 만으로는 즉시 재표출과 dismiss 미전파 경합을 구별하지
+            // 못한다(material3 는 showSnackbar 코루틴 재개 후에야 currentSnackbarData 를 비운다).
+            current != null && current !== beforeDismiss && current.visuals.actionLabel == "지금 저장"
         }
     }
 
@@ -474,15 +479,16 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
     }
 
     /**
-     * T-R1i (시나리오 2) — null 캡처 경로: action 탭으로 촉발된 같은 version 재시도가
-     * 실패해 표출 세션 루프가 재공급(재표출)하는 경로에서 dismiss 하면, 그 뒤 같은 v1 의
-     * 확정 재전이가 (재)착지해도 재표출되지 않는다.
+     * T-R1i (시나리오 2) — 재공급 경로를 거친 뒤의 억제 유지: action 탭으로 촉발된 같은
+     * version 재시도가 실패해 표출 세션 루프가 재공급(재표출)한 뒤 dismiss 하면, 그 뒤 같은
+     * v1 의 확정 재전이가 (재)착지해도 재표출되지 않는다 — T-R1i 시나리오 1(탭 없이 곧장
+     * dismiss)의 변형이며, 판정 축은 동일(같은 편집분 dismiss 억제 유지)하다.
      *
-     * 이 재공급 캡처는 매 이터레이션 상단에서 [saveFailureSuppressionIdentity] 를 다시
-     * 읽는다 — 그 순간 상태가 아직 미확정(1차 전이·Saving)이면 `null` 이 관측될 수 있는
-     * 지점이다. sticky 기준선(직전 확정 판별자를 유지하는 `?: shownIdentity` — §2.3 KDoc)이
-     * 없으면 이 경로에서 dismiss 직후 즉시 재무장돼 RED 가 된다 — T-R1h/T-R1j 는 서로 다른
-     * 축(dismiss 순서)을 재므로 이 경로를 대체하지 못한다.
+     * 이 가드는 sticky 기준선(직전 확정 판별자를 유지하는 `?: shownIdentity` — §2.3 KDoc)
+     * 축을 재지 않는다 — 이 시나리오는 탭 재시도가 같은 v1 로 재실패할 뿐이라, 재공급
+     * 캡처가 읽는 값은 sticky 유무와 무관하게 항상 v1 로 귀결된다(sticky 를 제거해도 이
+     * 테스트는 GREEN 을 유지한다). sticky 축의 자동 실행 근거는 없고,
+     * [EditorLoadWiringSourceGateTest] 의 구조 pin 만 그 절의 삭제를 막는다.
      */
     @Test
     fun t_r1i_tapRetrySameVersionRedisplay_dismissThenSameVersionSettles_noRedisplay() {
@@ -495,11 +501,15 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         composeContent(h)
         awaitSnackbar(h, expectActionable = true)
 
+        val beforeTap = h.snackbarHostState.currentSnackbarData
         tapAction(h) // 탭 — 같은 v1 재실패. 재표출 가드가 break 하지 않는 경로(latest == null
         // 또는 latest == presentation) 어느 쪽이든 루프가 이터레이션 상단에서 다시 캡처하고
         // 같은 문면을 재표출한다.
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel == "지금 저장"
+            val current = h.snackbarHostState.currentSnackbarData
+            // 인스턴스 동일성까지 배제한다 — 탭 이전 데이터도 actionLabel 이 이미 "지금 저장"
+            // 이라 그 값만으로는 재표출(새 Snackbar 인스턴스) 여부를 판별하지 못한다.
+            current != null && current !== beforeTap && current.visuals.actionLabel == "지금 저장"
         }
 
         h.composeTestRule.runOnUiThread { h.snackbarHostState.currentSnackbarData?.dismiss() }

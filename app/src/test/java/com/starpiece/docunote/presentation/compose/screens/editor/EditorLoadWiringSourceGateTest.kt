@@ -426,13 +426,17 @@ class EditorRecoveryGateWiringSourceGateTest {
      * ([launchedEffectBlockHasNoDirectFlushNowCall])로 분리한다 — 블록 추출 vacuous-green 차단
      * 3요소(§9.4)가 붙는 부정 단언이라 (a)(b) 의 긍정 단언과 실패 메시지를 섞지 않는다.
      *
-     * (a) 는 dismiss 재무장 도입으로 `break` 한 줄이 사라져 3개 하위 pin 으로 재명세했다 —
+     * (a) 는 dismiss 재무장 도입으로 `break` 한 줄이 사라져 4개 하위 pin 으로 재명세했다 —
      * (a1-i) 캡처 위치(표출 개시 = 매 while 진입, `showSnackbar(` 호출보다 앞선다),
      * (a1-ii) 재무장 대기(dismiss 분기가 블록이 되어 그 안에서 새 확정 판별자를 기다린 뒤
-     * `continue` 로 되돌아온다), (a2) action 경로 잔존(`continue` 뒤에도 여전히
+     * `continue` 로 되돌아온다), (a1-iii) 캡처의 sticky 기준선(`?: shownIdentity` — 직전
+     * 확정 판별자를 유지하는 폴백), (a2) action 경로 잔존(`continue` 뒤에도 여전히
      * `onManualSave().join()` 이 이어진다). (a1-i) 은 (a1-ii) 만으로는 막지 못하는
      * 회귀(캡처가 dismiss 분기 안으로 이동)를 닫는 유일한 자동 근거다 — 캡처가 분기 안으로
-     * 옮겨져도 (a1-ii) 의 "대기 후 continue" 형태 자체는 그대로 매치하기 때문이다.
+     * 옮겨져도 (a1-ii) 의 "대기 후 continue" 형태 자체는 그대로 매치하기 때문이다. (a1-iii)
+     * 은 구조 pin 뿐이다 — sticky 절이 실제로 재표출을 보존하는 경로(표출 세션 루프 안에서
+     * 이터레이션 상단 캡처가 미확정 구간을 읽는 조합)를 재는 실행 가드는 없다(회귀 시
+     * `SaveFailureSnackbarEffectExecutionTest` 의 어느 가드도 RED 가 되지 않는다).
      */
     @Test
     fun saveNowActionIsWiredToFlushNow() {
@@ -446,6 +450,18 @@ class EditorRecoveryGateWiringSourceGateTest {
             .containsMatch(
                 """while\s*\(\s*true\s*\)\s*\{[\s\S]{0,400}?saveFailureSuppressionIdentity""" +
                     """[\s\S]{0,400}?showSnackbar\("""
+            )
+
+        assertWithMessage(
+            "SaveFailureSnackbarEffect 소스에서 이터레이션 상단 캡처의 sticky 기준선" +
+                " (saveFailureSuppressionIdentity(currentState.value) ?: shownIdentity)을 찾지" +
+                " 못했다 — 이 폴백이 삭제되면 표출 중 착지한 새 편집분을 억제 기준선으로" +
+                " 오인하거나(미확정 구간 재캡처가 직전 확정 판별자를 null 로 덮어써) dismiss" +
+                " 직후 재무장이 새지 못한다"
+        )
+            .that(saveFailureSnackbarEffectSource)
+            .containsMatch(
+                """saveFailureSuppressionIdentity\(currentState\.value\)\s*\?:\s*shownIdentity"""
             )
 
         assertWithMessage(
