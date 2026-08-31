@@ -20,6 +20,8 @@ import org.robolectric.annotation.Config
  * `CONFIG_MCC|CONFIG_MNC` 를 항상 OR 하므로, 단언은 전값 동등이 아니라 축(bit)별 AND 로 한다.
  */
 @RunWith(RobolectricTestRunner::class)
+// sdk pin 33: Robolectric 4.11.1 지원 상한 아래 관행 pin(전역 기본 34 를 의도적으로 덮는다).
+// 매니페스트 targetSdk 는 무변경이라 MCC|MNC OR 규칙(targetSdk >= 26)에 영향 없음 — Planning R6.
 @Config(sdk = [33])
 class MainActivityConfigChangesGuardTest : BaseTest() {
 
@@ -32,6 +34,14 @@ class MainActivityConfigChangesGuardTest : BaseTest() {
         const val BIT_ORIENTATION = 0x0080
         const val BIT_SCREEN_SIZE = 0x0400
         const val BIT_FONT_SCALE = 0x40000000
+
+        // 금지선(Investigation §4.5) 축 — 이 4축은 configChanges 에 추가하지 않는다.
+        // CC-5 가 미선언 상태를 고정해, 향후 이 중 한 비트가 매니페스트에 얹혀도
+        // 회귀 없이 통과하는 사각을 막는다.
+        const val BIT_TOUCHSCREEN = 0x0008
+        const val BIT_NAVIGATION = 0x0040
+        const val BIT_SCREEN_LAYOUT = 0x0100
+        const val BIT_SMALLEST_SCREEN_SIZE = 0x0800
     }
 
     private fun declaredConfigChanges(): Int {
@@ -54,6 +64,10 @@ class MainActivityConfigChangesGuardTest : BaseTest() {
         assertWithMessage("BIT_ORIENTATION").that(BIT_ORIENTATION).isEqualTo(android.content.pm.ActivityInfo.CONFIG_ORIENTATION)
         assertWithMessage("BIT_SCREEN_SIZE").that(BIT_SCREEN_SIZE).isEqualTo(android.content.pm.ActivityInfo.CONFIG_SCREEN_SIZE)
         assertWithMessage("BIT_FONT_SCALE").that(BIT_FONT_SCALE).isEqualTo(android.content.pm.ActivityInfo.CONFIG_FONT_SCALE)
+        assertWithMessage("BIT_TOUCHSCREEN").that(BIT_TOUCHSCREEN).isEqualTo(android.content.pm.ActivityInfo.CONFIG_TOUCHSCREEN)
+        assertWithMessage("BIT_NAVIGATION").that(BIT_NAVIGATION).isEqualTo(android.content.pm.ActivityInfo.CONFIG_NAVIGATION)
+        assertWithMessage("BIT_SCREEN_LAYOUT").that(BIT_SCREEN_LAYOUT).isEqualTo(android.content.pm.ActivityInfo.CONFIG_SCREEN_LAYOUT)
+        assertWithMessage("BIT_SMALLEST_SCREEN_SIZE").that(BIT_SMALLEST_SCREEN_SIZE).isEqualTo(android.content.pm.ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE)
     }
 
     @Test
@@ -73,4 +87,13 @@ class MainActivityConfigChangesGuardTest : BaseTest() {
     @Test
     fun `CC-4 fontScale 은 선언되지 않은 채 유지된다 — 범위 밖 축 무변경 pin`() =
         assertBit(BIT_FONT_SCALE, false, "fontScale")
+
+    /** Investigation §4.5 금지선 — 이 4축은 configChanges 에 추가하지 않는다. */
+    @Test
+    fun `CC-5 금지선 축들은 선언되지 않은 채 유지된다`() {
+        assertBit(BIT_TOUCHSCREEN, false, "touchscreen")
+        assertBit(BIT_NAVIGATION, false, "navigation")
+        assertBit(BIT_SCREEN_LAYOUT, false, "screenLayout")
+        assertBit(BIT_SMALLEST_SCREEN_SIZE, false, "smallestScreenSize")
+    }
 }
