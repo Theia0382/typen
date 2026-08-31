@@ -258,11 +258,15 @@ class EditorRecoveryGateWiringSourceGateTest {
 
         assertWithMessage(
             "EditorScreenHost 소스에서 SaveFailureSnackbarEffect( 호출의 savingState = savingState" +
-                " 인자 결선을 찾지 못했다 — host 가 하향받은 저장 상태가 표출 seam 으로 실제로" +
-                " 전달되지 않으면 seam 이 항상 stale 값(또는 최초 컴포지션 시점 값)만 본다"
+                " 뒤 onManualSave = onManualSave 결선을 찾지 못했다 — host 가 하향받은 저장" +
+                " 상태·hoist 된 위임이 표출 seam 으로 실제로 전달되지 않으면 seam 이 stale 값만" +
+                " 보거나(savingState) AppBar Error 팝업과 다른 저장 위임을 쓸 수 있다(hoist" +
+                " drift)"
         )
             .that(editorScreenHostSource)
-            .containsMatch("""SaveFailureSnackbarEffect\(\s*savingState\s*=\s*savingState""")
+            .containsMatch(
+                """SaveFailureSnackbarEffect\(\s*savingState\s*=\s*savingState[\s\S]{0,120}?onManualSave\s*=\s*onManualSave"""
+            )
 
         assertWithMessage(
             "EditorScreenHost 소스에서 saveFailureStore.get(item.id) 뒤의 showSnackbar 호출을" +
@@ -270,6 +274,56 @@ class EditorRecoveryGateWiringSourceGateTest {
         )
             .that(editorScreenHostSource)
             .containsMatch("""saveFailureStore\.get\(\s*item\.id\s*\)[\s\S]{0,200}?showSnackbar\(""")
+    }
+
+    /**
+     * P-1 신규 — AppBar Error 팝업 "지금 저장" 결선 site 고정. 신규 인자 3종의 기본값 부재는
+     * 컴파일이 강제하지만, `onManualSave = {}` 같은 빈 리터럴 결선(hoist 위임을 실제로 부르지
+     * 않는 회귀)은 컴파일이 잡지 못한다 — 이 pin 이 `EditorAppBar(` 호출부 안에서 `onManualSave`
+     * 인자가 실제로 hoist 된 `onManualSave()` 를 부르는 형태임을 앵커한다. 무앵커면 래퍼가
+     * `EditorAppBar(` 호출 밖으로 이설돼도 이 pin 이 GREEN 을 유지한다(⑧ 1st 의 "동일 문자열
+     * 상호 은폐" 근거와 동형).
+     */
+    @Test
+    fun appBarManualSaveWrapperInvokesHoistedDelegate() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 EditorAppBar( 호출 인자 안의 onManualSave = { onManualSave()" +
+                " 결선을 찾지 못했다 — AppBar Error 팝업 \"지금 저장\" 이 hoist 된 위임을 실제로" +
+                " 부르지 않을 수 있다(빈 리터럴 회귀는 컴파일이 잡지 못한다)"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """EditorAppBar\(\s*displayName\s*=[\s\S]{0,300}?onManualSave\s*=\s*\{\s*onManualSave\(\)"""
+            )
+    }
+
+    /** P-2 신규 — AppBar 전문 다이얼로그 문면이 정본 함수([composeSaveFailureMessage]) 재사용이다. */
+    @Test
+    fun appBarSaveFailureMessageReusesCanonicalComposer() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 saveFailureMessage = 뒤 composeSaveFailureMessage 호출을" +
+                " 찾지 못했다 — AppBar 전문 다이얼로그 문면이 Snackbar 와 다른 신규 문면 함수를" +
+                " 쓰고 있을 수 있다(DRY 위반)"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""saveFailureMessage\s*=[\s\S]{0,100}?composeSaveFailureMessage""")
+    }
+
+    /**
+     * P-3 신규 — AppBar 팝업 "지금 저장" 활성 조건이 투영 파일의 순수 함수
+     * ([isManualSaveEnabled]) 호출로 산출됨을 pin 한다. host·AppBar 어디서든 조건식을 인라인
+     * 재작성하는 회귀를 막는다 — 극성(polarity) 판정은 정규식이 못하므로 단위 가드 T-P2 가
+     * 별도로 담당한다.
+     */
+    @Test
+    fun appBarManualSaveEnabledDelegatesToProjectionFunction() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 manualSaveEnabled = isManualSaveEnabled( 호출을 찾지" +
+                " 못했다 — 활성 조건 산출이 투영 파일의 순수 함수를 거치지 않고 인라인 조건식으로" +
+                " 재작성됐을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch("""manualSaveEnabled\s*=\s*isManualSaveEnabled\(""")
     }
 
     /**
@@ -362,11 +416,12 @@ class EditorRecoveryGateWiringSourceGateTest {
 
     /**
      * ⑤ "지금 저장" action 선택이 저장 재시도로 결선된다 — (a) seam 의 action 판정→재무장
-     * 대기→위임 호출, (b) Host 의 위임 인자 안 실 저장 호출·취소 면역 결선, (c) seam 이 그
-     * 위임을 우회해 effect 코루틴 자신에서 직접 저장을 부르지 않는다는 부정 단언.
+     * 대기→위임 호출, (b) Host 의 위임 선언(hoist) 안 실 저장 호출·취소 면역 결선, (c) seam 이
+     * 그 위임을 우회해 effect 코루틴 자신에서 직접 저장을 부르지 않는다는 부정 단언.
      *
      * (a)(b) 는 결선이 `SaveFailureSnackbarEffect`(action 선택 판정)와 `EditorScreenHost`(그
-     * seam 에 넘기는 `onManualSave` 인자 — 실 저장 호출)로 갈라져 있으므로 두 소스를 각각 잰다.
+     * seam 에 넘기는 `onManualSave` 위임 선언(hoist) — 실 저장 호출)로 갈라져 있으므로 두
+     * 소스를 각각 잰다.
      * 한 소스의 단일 정규식으로는 두 파일에 걸친 결선을 표현할 수 없다. (c) 는 별도 테스트
      * ([launchedEffectBlockHasNoDirectFlushNowCall])로 분리한다 — 블록 추출 vacuous-green 차단
      * 3요소(§9.4)가 붙는 부정 단언이라 (a)(b) 의 긍정 단언과 실패 메시지를 섞지 않는다.
@@ -413,7 +468,7 @@ class EditorRecoveryGateWiringSourceGateTest {
             .containsMatch("""continue[\s\S]{0,120}?onManualSave\(\)\.join\(\)""")
 
         assertWithMessage(
-            "EditorScreenHost 소스에서 onManualSave 인자 안의 applicationScope.launch +" +
+            "EditorScreenHost 소스에서 onManualSave 위임 선언(hoist) 안의 applicationScope.launch +" +
                 " runCatching 로 감싼 editorViewModel.autoSave.flushNow() 호출을 찾지 못했다 —" +
                 " \"지금 저장\" 버튼이 seam 자신의 코루틴(화면 이탈 시 취소됨)에서 직접 저장을" +
                 " 부르거나(K3 위반), applicationScope 위임이 runCatching 없이 노출돼 있을 수" +

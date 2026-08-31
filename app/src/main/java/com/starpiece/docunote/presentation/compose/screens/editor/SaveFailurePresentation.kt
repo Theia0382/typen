@@ -56,6 +56,13 @@ internal fun saveFailureSuppressionIdentity(state: SavingState): Long? =
     (state as? SavingState.Error)?.takeIf { it.settled }?.failedVersion
 
 /**
+ * AppBar Error 팝업 "지금 저장" 의 활성 조건 — Snackbar action 부착 조건과 **같은 규칙**이다
+ * ([projectSaveFailurePresentation] 의 `actionable`). 규칙을 재작성하지 않고 투영 결과를 읽는다.
+ */
+internal fun isManualSaveEnabled(state: SavingState): Boolean =
+    (projectSaveFailurePresentation(state) as? SaveFailurePresentation.Show)?.actionable == true
+
+/**
  * 투영 체인 SSoT — seam(`snapshotFlow`)과 Turbine 오라클이 같은 체인을 소비한다.
  *
  * [projectSaveFailurePresentation] 으로 접은 뒤 `distinctUntilChanged` 로 같은 편집분의 같은

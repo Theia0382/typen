@@ -1,5 +1,9 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -39,6 +43,18 @@ import org.robolectric.annotation.Config
  *   3-상태 중 무표시 축 |
  * | **EAB-12** | savingState=Error | 저장 실패 contentDescription 노드 가시 (`onNodeWithContentDescription`
  *   실행형 단언 — Error 는 [CircularProgressIndicator] 와 달리 semantics 를 노출해 자동 가드 가능) |
+ * | **EAB-12b** | savingState=Error(settled=false) | 저장 실패 contentDescription 노드 가시 (표출
+ *   유예와 무관한 즉시 반응 계약) |
+ * | **EAB-13** | Error 팝업 "지금 저장" 결선 | 아이콘 클릭 가능(`assertHasClickAction`) → 메뉴 →
+ *   "지금 저장" 클릭 → 콜백 1회 + 메뉴 소멸 |
+ * | **EAB-14** | Error 팝업 "에러 전문 보기" 결선 | 아이콘 → 메뉴 → "에러 전문 보기" 클릭 →
+ *   전문 다이얼로그 가시 → "닫기" → 다이얼로그 소멸 |
+ * | **EAB-15** | TARGET_ABSENT(manualSaveEnabled=false) | 팝업은 열리나 "지금 저장" disabled +
+ *   클릭 무발화, "에러 전문 보기" 는 가용 |
+ * | **EAB-16** | 미확정(settled=false, manualSaveEnabled=false) | 팝업·전문 보기 가용 +
+ *   "지금 저장" disabled |
+ * | **EAB-17** | 팝업 자기 제거 + capture-at-open | Error→Saving 전이 시 열린 메뉴 소멸 /
+ *   전문 다이얼로그를 연 채 Saving 전이해도 캡처된 전문 잔존 |
  *
  * # 테스트 환경
  *
@@ -78,6 +94,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -107,6 +126,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = { navigateUpCount++ },
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -141,6 +163,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -150,7 +175,7 @@ class EditorAppBarTest : BaseTest() {
         composeTestRule.onNodeWithText("저장 중 문서").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("뒤로가기").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("더보기").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)").assertDoesNotExist()
     }
 
     /**
@@ -169,6 +194,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -196,6 +224,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -229,6 +260,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = { navigateUpCount++ },
                     onPdfExport = { pdfExportCount++ },
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -263,6 +297,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -291,6 +328,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = { redoCount++ },
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -321,6 +361,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -349,6 +392,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = { redoCount++ },
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -383,6 +429,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -394,7 +443,7 @@ class EditorAppBarTest : BaseTest() {
         composeTestRule.onNodeWithContentDescription("더보기").assertIsDisplayed()
 
         composeTestRule
-            .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다")
+            .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)")
             .assertDoesNotExist()
     }
 
@@ -418,6 +467,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -425,7 +477,7 @@ class EditorAppBarTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         composeTestRule
-            .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다")
+            .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)")
             .assertIsDisplayed()
     }
 
@@ -447,6 +499,9 @@ class EditorAppBarTest : BaseTest() {
                     onRedo = {},
                     onNavigateUp = {},
                     onPdfExport = {},
+                    saveFailureMessage = null,
+                    manualSaveEnabled = false,
+                    onManualSave = {},
                 )
             }
         }
@@ -454,7 +509,249 @@ class EditorAppBarTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         composeTestRule
-            .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다")
+            .onNodeWithContentDescription("저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)")
             .assertIsDisplayed()
+    }
+
+    /**
+     * EAB-13 (a-1): Error 팝업 "지금 저장" 결선 — 아이콘 클릭 가능 → 메뉴 "지금 저장" 클릭 →
+     * 콜백 1회 + 메뉴 소멸.
+     *
+     * 사전 필연 RED — 현행(Stage 21 이전) bare `Icon` 은 click action 이 없어
+     * `assertHasClickAction` 이 결정론적으로 실패한다(기능 부재형). Stage 21 이 IconButton 화 +
+     * 결선을 도입하며 GREEN 으로 전환한다.
+     */
+    @Test
+    fun EAB13_manualSaveMenuItemInvokesCallback() {
+        var manualSaveCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                    saveFailureMessage = "저장 실패: 디스크 공간 부족. 편집 내용은 복구용으로 보존되었습니다.",
+                    manualSaveEnabled = true,
+                    onManualSave = { manualSaveCount++ },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        val errorIcon = composeTestRule.onNodeWithContentDescription(
+            "저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)",
+        )
+        errorIcon.assertHasClickAction()
+        errorIcon.performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("지금 저장").assertIsDisplayed()
+        composeTestRule.onNodeWithText("지금 저장").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(manualSaveCount).isEqualTo(1)
+        composeTestRule.onNodeWithText("지금 저장").assertDoesNotExist()
+    }
+
+    /**
+     * EAB-14 (a-2): Error 팝업 "에러 전문 보기" 결선 — 아이콘 → 메뉴 → "에러 전문 보기" 클릭 →
+     * 전문 다이얼로그 가시 → "닫기" → 다이얼로그 소멸.
+     *
+     * 사전 필연 RED — 메뉴 자체가 없어 "에러 전문 보기" 노드가 존재하지 않는다(기능 부재형).
+     */
+    @Test
+    fun EAB14_viewDetailMenuItemShowsDialogAndCloses() {
+        val detailMessage = "저장 실패: 디스크 공간 부족. 편집 내용은 복구용으로 보존되었습니다."
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                    saveFailureMessage = detailMessage,
+                    manualSaveEnabled = true,
+                    onManualSave = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription(
+            "저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)",
+        ).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("에러 전문 보기").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(detailMessage).assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("닫기").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(detailMessage).assertDoesNotExist()
+    }
+
+    /**
+     * EAB-15 (b): TARGET_ABSENT — `manualSaveEnabled=false` 확정값에서도 팝업 자체는 항상
+     * 열리나, "지금 저장" 은 disabled + 클릭 무발화, "에러 전문 보기" 는 가용하다.
+     *
+     * 신설 계약 가드 — 사전 RED 는 노드 부재형(팝업 자체가 없다). 필연적 기능 부재형이 아니라
+     * TARGET_ABSENT 활성 조건 결선을 새로 도입하는 계약 탄생 가드다.
+     */
+    @Test
+    fun EAB15_targetAbsentDisablesManualSaveButKeepsDetailAvailable() {
+        var manualSaveCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    savingState = SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true, failedVersion = 1L),
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                    saveFailureMessage = "저장 실패: 문서가 삭제되어 저장할 수 없습니다.",
+                    manualSaveEnabled = false,
+                    onManualSave = { manualSaveCount++ },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription(
+            "저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)",
+        ).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("지금 저장").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("지금 저장").performClick()
+        composeTestRule.waitForIdle()
+        assertThat(manualSaveCount).isEqualTo(0)
+
+        composeTestRule.onNodeWithText("에러 전문 보기").assertIsEnabled()
+    }
+
+    /**
+     * EAB-16 (c): 미확정(settled=false) — `manualSaveEnabled=false` 에서도 팝업·전문 보기는
+     * 가용하고 "지금 저장" 만 disabled.
+     *
+     * 계약 탄생 가드 — 사전 RED 는 노드 부재형(팝업 자체가 없다).
+     */
+    @Test
+    fun EAB16_unsettledErrorDisablesManualSave() {
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = null, settled = false, failedVersion = 1L),
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                    saveFailureMessage = "저장 실패: 디스크 공간 부족.",
+                    manualSaveEnabled = false,
+                    onManualSave = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription(
+            "저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)",
+        ).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("지금 저장").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("에러 전문 보기").assertIsEnabled()
+    }
+
+    /**
+     * EAB-17: 팝업 자기 제거 + capture-at-open.
+     *
+     * ① Error 팝업을 연 상태에서 Saving 전이 → 메뉴 노드 소멸(Error 분기 이탈이 `remember`
+     * 된 `errorMenuExpanded` 를 forget 시켜 팝업이 자동으로 닫힌다 — 추가 lockout 없이도
+     * 자기 제거된다는 ADR-0054 Consequences 의 논거).
+     * ② "에러 전문 보기" 로 다이얼로그를 연 채 Saving 전이 → 전문 텍스트 노드 잔존(캡처-at-open
+     * — 다이얼로그 문면은 열기 시점 스냅샷이라 저장 상태 변화에 흔들리지 않는다).
+     *
+     * 계약 탄생 가드 — 사전 RED 는 노드 부재형(팝업·다이얼로그 자체가 없다).
+     */
+    @Test
+    fun EAB17_popupSelfDismissesOnSavingTransitionAndDialogCapturesAtOpen() {
+        var state by mutableStateOf<SavingState>(
+            SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
+        )
+        val detailMessage = "저장 실패: 디스크 공간 부족. 편집 내용은 복구용으로 보존되었습니다."
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                EditorAppBar(
+                    displayName = "테스트 문서",
+                    savingState = state,
+                    canUndo = true,
+                    canRedo = true,
+                    onUndo = {},
+                    onRedo = {},
+                    onNavigateUp = {},
+                    onPdfExport = {},
+                    saveFailureMessage = detailMessage,
+                    manualSaveEnabled = true,
+                    onManualSave = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // ① 메뉴를 연 상태에서 Saving 전이 → 메뉴 자기 제거
+        composeTestRule.onNodeWithContentDescription(
+            "저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)",
+        ).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("지금 저장").assertIsDisplayed()
+
+        state = SavingState.Saving
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("지금 저장").assertDoesNotExist()
+
+        // ② 다이얼로그를 연 상태에서 Saving 전이 → 캡처된 전문 잔존
+        state = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription(
+            "저장 실패 — 마지막 변경이 저장되지 않았습니다 (옵션 열기)",
+        ).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("에러 전문 보기").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(detailMessage).assertIsDisplayed()
+
+        state = SavingState.Saving
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(detailMessage).assertIsDisplayed()
     }
 }

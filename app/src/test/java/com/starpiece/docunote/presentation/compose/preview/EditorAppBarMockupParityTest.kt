@@ -98,6 +98,9 @@ class EditorAppBarMockupParityTest : BaseTest() {
         onRedo: () -> Unit = {},
         onNavigateUp: () -> Unit = {},
         onPdfExport: () -> Unit = {},
+        saveFailureMessage: String? = null,
+        manualSaveEnabled: Boolean = false,
+        onManualSave: () -> Unit = {},
     ) {
         composeTestRule.setContent {
             DocunoteTheme {
@@ -110,6 +113,9 @@ class EditorAppBarMockupParityTest : BaseTest() {
                     onRedo = onRedo,
                     onNavigateUp = onNavigateUp,
                     onPdfExport = onPdfExport,
+                    saveFailureMessage = saveFailureMessage,
+                    manualSaveEnabled = manualSaveEnabled,
+                    onManualSave = onManualSave,
                 )
             }
         }

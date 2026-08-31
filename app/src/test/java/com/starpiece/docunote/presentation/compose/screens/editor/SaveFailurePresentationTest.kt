@@ -238,4 +238,22 @@ class SaveFailurePresentationTest {
         assertEquals(null, saveFailureSuppressionIdentity(SavingState.Saving))
         assertEquals(null, saveFailureSuppressionIdentity(SavingState.Idle))
     }
+
+    /**
+     * T-P2 — [isManualSaveEnabled] 3행 극성 가드. 게이트 pin P-3 는 정규식이라
+     * `?.actionable == true` 를 `!= true`·`== false`·`?: true` 로 뒤집어도 그대로 매치해
+     * 극성을 판정하지 못한다 — TARGET_ABSENT 에서 활성으로 뒤집히는 회귀를 잡는 유일한
+     * 자동 오라클이 이 가드다.
+     */
+    @Test
+    fun isManualSaveEnabledMatchesActionableRule() = runTest {
+        val settledActionable = error("문서 저장 실패", preserved = true, settled = true)
+        assertEquals(true, isManualSaveEnabled(settledActionable))
+
+        val targetAbsent = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        assertEquals(false, isManualSaveEnabled(targetAbsent))
+
+        val unsettled = error("문서 저장 실패", preserved = null, settled = false)
+        assertEquals(false, isManualSaveEnabled(unsettled))
+    }
 }
