@@ -211,7 +211,9 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         // (ii) 기록은 잃었지만 세션 내 표면화는 성립한다. 복구 스냅샷은 NoOp 이라 기록이
         // 트리비얼하게 성공해 snapshotPreserved=true 로 확정된다.
         assertThat(markerFile().exists()).isFalse()
-        assertThat(controller.savingState.value).isEqualTo(SavingState.Error("disk full", snapshotPreserved = true, settled = true))
+        assertThat(controller.savingState.value).isEqualTo(
+            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
+        )
 
         // (iii) 후속 mutation 이 정상 진행된다 (컨트롤러가 죽지 않았다).
         coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED

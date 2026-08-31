@@ -411,7 +411,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true),
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
@@ -440,7 +440,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = null, settled = false),
+                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = null, settled = false, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},

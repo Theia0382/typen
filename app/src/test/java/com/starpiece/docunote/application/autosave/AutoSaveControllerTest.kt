@@ -328,7 +328,10 @@ class AutoSaveControllerTest {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
         controller.flushNow()
-        assertEquals(SavingState.Error("disk full", snapshotPreserved = true, settled = true), controller.savingState.value)
+        assertEquals(
+            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
+            controller.savingState.value,
+        )
 
         coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 2L
@@ -338,7 +341,7 @@ class AutoSaveControllerTest {
         assertTrue(job.isCancelled)
         assertEquals(
             "취소는 직전 실패 표면화를 지우지 않는다",
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true),
+            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
     }
@@ -372,6 +375,98 @@ class AutoSaveControllerTest {
         noOp.flushNow()
         assertEquals(SavingState.Idle, noOp.savingState.value)
         loopJob.cancelAndJoin()
+    }
+
+    // ========================================
+    // T-V1 — failedVersion 판별자 생산 계약 (D18=A)
+    // ========================================
+
+    /**
+     * T-V1a: 통상 실패의 1차 전이·확정 재전이 모두 `failedVersion` 이 시도한 `documentVersion`
+     * 과 같아야 한다 — 확정 재전이가 `documentVersion` 을 재독하지 않고 1차 전이에서 캡처한
+     * 값을 유지함을 고정한다.
+     */
+    @Test
+    fun tv1a_ordinaryFailure_bothTransitions_failedVersionEqualsAttemptVersion() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        val recordGate = CompletableDeferred<Unit>()
+        saveFailureStore.recordGate = recordGate
+        documentVersion.value = 5L
+
+        val job = launch { controller.flushNow() }
+        runCurrent() // 1차 전이 완료 → 마커 record 진입 → recordGate 대기
+
+        val unsettled = controller.savingState.value as SavingState.Error
+        assertEquals("1차 전이의 failedVersion 은 시도 version 과 같아야 한다", 5L, unsettled.failedVersion)
+        assertFalse(unsettled.settled)
+
+        recordGate.complete(Unit)
+        job.join()
+
+        val settled = controller.savingState.value as SavingState.Error
+        assertEquals("확정 재전이도 같은 failedVersion 을 유지해야 한다", 5L, settled.failedVersion)
+        assertTrue(settled.settled)
+    }
+
+    /**
+     * T-V1b: `TARGET_ABSENT` 는 1차 전이가 곧 확정(확정 재전이를 건너뜀)이므로, 그 1차 전이의
+     * `failedVersion` 도 시도 version 과 같아야 한다.
+     */
+    @Test
+    fun tv1b_targetAbsent_settledFirstTransition_failedVersionEqualsAttemptVersion() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
+        documentVersion.value = 7L
+
+        controller.flushNow()
+
+        val state = controller.savingState.value as SavingState.Error
+        assertEquals(7L, state.failedVersion)
+        assertTrue(state.settled)
+    }
+
+    /**
+     * T-V1c: `lastFailedVersion` 재진입 경계와의 항등 — `failedVersion` 이 `lastFailedVersion`
+     * 과 같은 값이어야 같은 version 에서 루프 재진입이 막힌다. 60초 가상시간 경과 후에도 추가
+     * 저장 호출이 없다는 사실이 두 값의 항등을 행동으로 증거한다.
+     */
+    @Test
+    fun tv1c_lastFailedVersionIdentity_reentrantBoundaryMatchesFailedVersion() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        val loopJob = controller.start(this)
+        documentVersion.value = 4L
+        advanceUntilIdle()
+
+        val state = controller.savingState.value as SavingState.Error
+        assertEquals(4L, state.failedVersion)
+
+        advanceTimeBy(60_000L)
+        advanceUntilIdle()
+        // failedVersion == lastFailedVersion 이 아니면 재진입 경계가 열려 추가 저장이 발생한다.
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        loopJob.cancelAndJoin()
+    }
+
+    /**
+     * T-V1d (편집 개입 시나리오): 확정 재전이가 처리되는 동안(마커 [SaveFailureStore.record]
+     * 호출 중) `documentVersion` 이 전진해도, 확정 재전이의 `failedVersion` 은 시도 시점에
+     * 캡처한 값을 유지해야 한다 — 확정 재전이가 `documentVersion.value` 를 재독하면 이 시도의
+     * 판별자가 후속 편집분의 version 으로 조용히 바꿔치기된다(재무장 identity 오염).
+     */
+    @Test
+    fun tv1d_editInterventionDuringRecord_settledTransition_retainsCapturedAttemptVersion() = runTest {
+        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        saveFailureStore.onRecord = { documentVersion.value = 2L }
+        documentVersion.value = 1L
+
+        controller.flushNow()
+
+        val state = controller.savingState.value as SavingState.Error
+        assertEquals(
+            "확정 재전이는 record 중 진행된 편집(documentVersion 전진)과 무관하게 시도 시점의 " +
+                "version 을 유지해야 한다",
+            1L,
+            state.failedVersion,
+        )
     }
 
     // ========================================
@@ -580,7 +675,7 @@ class AutoSaveControllerTest {
             recoverySnapshotStore.recordCalls[0].failedAt,
         )
         assertEquals(
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true),
+            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
     }
@@ -599,7 +694,7 @@ class AutoSaveControllerTest {
 
         assertEquals(1, recoverySnapshotStore.recordCalls.size)
         assertEquals(
-            SavingState.Error("disk full", snapshotPreserved = false, settled = true),
+            SavingState.Error("disk full", snapshotPreserved = false, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
     }
@@ -637,7 +732,7 @@ class AutoSaveControllerTest {
         controller.flushNow()
 
         assertEquals(
-            SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true),
+            SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
         assertEquals("TARGET_ABSENT 는 마커를 기록하지 않는다", 0, saveFailureStore.recordCalls.size)
@@ -717,7 +812,7 @@ class AutoSaveControllerTest {
         assertTrue("기록 취소가 rethrow 되어 job 이 취소 상태로 완료돼야 한다", job.isCancelled)
         assertEquals(
             "1단 전이가 스냅샷 기록보다 먼저 확정되므로 기록 중 취소돼도 Error 표면화가 유지된다",
-            SavingState.Error("disk full", snapshotPreserved = null, settled = false),
+            SavingState.Error("disk full", snapshotPreserved = null, settled = false, failedVersion = 1L),
             controller.savingState.value,
         )
         assertTrue(
@@ -800,7 +895,7 @@ class AutoSaveControllerTest {
 
         assertEquals(
             "1차 전이는 무-suspend 로 즉시 확정된다 (R14 즉시성)",
-            SavingState.Error("disk full", snapshotPreserved = null, settled = false),
+            SavingState.Error("disk full", snapshotPreserved = null, settled = false, failedVersion = 1L),
             controller.savingState.value,
         )
         job.cancel()
@@ -811,7 +906,7 @@ class AutoSaveControllerTest {
 
         assertEquals(
             "기록 구간은 취소에 면역이다 — 확정 재전이(settled=true)에 도달해야 한다",
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true),
+            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
         assertNotNull("마커 기록이 완주해야 한다", saveFailureStore.get(itemId))
@@ -1011,9 +1106,13 @@ private class FakeSaveFailureStore : SaveFailureStore {
     /** `true` 면 [clear] 가 스스로 [CancellationException] 을 던진다 (T-P10 log #2 배선). */
     var clearThrowsCancellation: Boolean = false
 
+    /** [record] 호출 중 실행할 부작용 (T-V1 편집 개입 시나리오 — 기록 도중의 편집 모사). */
+    var onRecord: (() -> Unit)? = null
+
     override suspend fun record(itemId: String, record: SaveFailureRecord) {
         coroutineContext.ensureActive()
         recordCalls += itemId to record
+        onRecord?.invoke()
         recordGate?.await()
         if (recordThrowsCancellation) throw CancellationException("marker record store self-cancel")
         if (recordFailuresRemaining > 0) {

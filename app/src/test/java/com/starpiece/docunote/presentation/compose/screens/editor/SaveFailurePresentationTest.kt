@@ -14,8 +14,8 @@ import org.junit.Test
  */
 class SaveFailurePresentationTest {
 
-    private fun error(message: String, preserved: Boolean?, settled: Boolean) =
-        SavingState.Error(message, preserved, settled)
+    private fun error(message: String, preserved: Boolean?, settled: Boolean, version: Long = 1L) =
+        SavingState.Error(message, preserved, settled, version)
 
     /** #1 — 첫 실패: 1차 전이(미확정) 무표출 후 확정 재전이에서 1회 표출 (교체 깜빡임 소멸). */
     @Test

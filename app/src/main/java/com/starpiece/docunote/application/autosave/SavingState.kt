@@ -9,8 +9,10 @@ package com.starpiece.docunote.application.autosave
  *
  * - [Saving] — `saveOnce` 진입 시.
  * - [Idle] — 저장 성공 시, 또는 dirty 가 없어 저장이 필요 없는 평시.
- * - [Error] — 비취소 저장 실패 시. 다음 저장 성공 시에만 [Idle] 로 자동 해소된다 (재시도는
- *   도입하지 않는다 — 잔존 실패는 dirty 유지에 의한 자연 재시도와 flush 경로가 담당).
+ * - [Error] — 비취소 저장 실패 시. 다음 저장 성공 시에만 [Idle] 로 자동 해소된다 — 자동
+ *   재시도 루프는 도입하지 않는다. 잔존 실패는 dirty 유지에 의한 자연 재시도와 flush 경로가
+ *   담당하며, 사용자 개시 1회 수동 저장은 Snackbar action 과 AppBar Error 팝업(editor Spec
+ *   §21.6 ②) 두 표면에서 트리거할 수 있다.
  *
  * # [Error.snapshotPreserved] — 복구 스냅샷 보존 축 (2단 전이)
  *
@@ -38,11 +40,34 @@ package com.starpiece.docunote.application.autosave
  * 표출 투영만 이 축을 읽는다 — 문면 함수(`composeSaveFailureMessage`)와 AppBar 표시는 값과
  * 무관하게 [Error] 이면 즉시 반응한다.
  *
- * 기본값을 두지 않는다 — 유일한 생산자([AutoSaveController])가 매 전이마다 이 축을 명시
+ * # [Error.failedVersion] — 억제 해제 판별자 (편집 단위)
+ *
+ * 실패한 그 시도가 진입 시 캡처한 `documentVersion` 이다 — 편집 단위 판별자로, 같은 편집분의
+ * 반복 실패(수명주기 flush 재실패·수동 재시도 재실패)는 항상 같은 값을 갖는다.
+ *
+ * - **생산 계약**: 1차 전이와 확정 재전이 모두 같은 시도의 `version` 을 싣는다. 판별자는 1차
+ *   전이에서 이미 확정된다 — `TARGET_ABSENT` 는 확정 재전이를 건너뛰므로 1차 전이가 최종값이다.
+ *   확정 재전이 시점에 `documentVersion` 을 다시 읽지 않는다 — 재독하면 확정 재전이가 처리되는
+ *   동안 진행된 후속 편집이 같은 실패 시도의 판별자를 조용히 바꿔치기한다.
+ * - **값 동등성 참여**: 이 필드는 [Error] 의 `equals` 에 참여한다 — 이것이 dismiss 이후 재무장이
+ *   발화하는 유일한 근거다. 같은 사유·같은 보존값이라도 *새 편집분* 의 실패는 이 필드가 다르기
+ *   때문에 비로소 [kotlinx.coroutines.flow.MutableStateFlow] 의 동일값 무방출과
+ *   `snapshotFlow` 의 동등성 필터를 통과해 표출 층에 도달한다. 이 필드를 `equals` 참여에서
+ *   제외하면(별도 프로퍼티화 등) 상태 방출 자체가 사라져 재무장이 무발화로 조용히 퇴화한다.
+ * - **표출 정체성에는 불포함**: `projectSaveFailurePresentation` 은 이 필드를 읽지 않는다 —
+ *   동일 문면 재방출을 접어 깜빡임을 없애는 표출 정체성(`Show`)과는 분리된 축이며, 억제 해제
+ *   판별에만 쓰인다.
+ *
+ * 기본값을 두지 않는다 — 유일한 생산자([AutoSaveController])가 매 전이마다 모든 축을 명시
  * 선언하게 하기 위함이다.
  */
 sealed class SavingState {
     object Idle : SavingState()
     object Saving : SavingState()
-    data class Error(val message: String, val snapshotPreserved: Boolean?, val settled: Boolean) : SavingState()
+    data class Error(
+        val message: String,
+        val snapshotPreserved: Boolean?,
+        val settled: Boolean,
+        val failedVersion: Long,
+    ) : SavingState()
 }

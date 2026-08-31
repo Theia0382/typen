@@ -97,7 +97,7 @@ class EditorScreenHostRecoveryMessageTest {
 
     @Test
     fun composeSaveFailureMessage_preservedTrue_appendsPreservedSuffix() {
-        val state = SavingState.Error(message = "네트워크 오류", snapshotPreserved = true, settled = true)
+        val state = SavingState.Error(message = "네트워크 오류", snapshotPreserved = true, settled = true, failedVersion = 1L)
 
         val text = composeSaveFailureMessage(state)
 
@@ -108,7 +108,7 @@ class EditorScreenHostRecoveryMessageTest {
 
     @Test
     fun composeSaveFailureMessage_preservedFalse_appendsPreservationFailedSuffix() {
-        val state = SavingState.Error(message = "디스크 풀", snapshotPreserved = false, settled = true)
+        val state = SavingState.Error(message = "디스크 풀", snapshotPreserved = false, settled = true, failedVersion = 1L)
 
         val text = composeSaveFailureMessage(state)
 
@@ -118,7 +118,7 @@ class EditorScreenHostRecoveryMessageTest {
 
     @Test
     fun composeSaveFailureMessage_preservedNull_noSuffix() {
-        val state = SavingState.Error(message = "문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true)
+        val state = SavingState.Error(message = "문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true, failedVersion = 1L)
 
         val text = composeSaveFailureMessage(state)
 
