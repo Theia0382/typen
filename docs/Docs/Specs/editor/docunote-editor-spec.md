@@ -214,6 +214,8 @@ Editor (Domain Layer) 는 `EditorCommand` sealed interface 만 수신하며, IME
 
 **navigation/control 키 연동**: EditorScreen 의 composing commit guard (문서 편집 상태에서 방향키 / Backspace 등 입력 시 `finalizeComposingIfActive()` 호출 — 편집형 필드가 focus 를 쥔 상태에서는 발화하지 않습니다, §9.3 · §18.4)는 composition 을 null 로 하는 **프로그래밍적** buffer 대입이며, 이 대입은 `BasicTextField.onValueChange` 를 호출하지 않습니다. `commitUndoGroup()` 은 IME 가 내부적으로 `finishComposingText()` 를 호출해 `onValueChange` 를 트리거하는 경로에 의존하지 않고, `updateBuffer` 가 이 대입 자체에서 전이를 동기 감지해 `notifyComposingStateChanged(false)` 를 명시 호출함으로써 발생합니다. `Handle` 키 라우팅 dispatch 직후, Ctrl+Z(Undo) / Ctrl+Y(Redo) 처리 후, tap 발 buffer 재정합(`resetBuffer`) 도 동일하게 `updateBuffer` 를 경유하므로 composing 활성 중이었다면 전이 감지로 `commitUndoGroup()` 이 자동 발화합니다. 별도 dispatch 내 group 관리는 불필요합니다.
 
+**composition 이탈 연동**: EditorScreen 은 자신의 composition 이 이탈할 때(내비게이션 back, 매니페스트 `configChanges` 에 선언되지 않은 구성 변경으로 인한 Activity 재생성)에도 `finalizeComposingIfActive()` 를 호출합니다. 이 경로 역시 `updateBuffer` 를 경유하는 프로그래밍적 대입이므로, composing 활성 중이었다면 전이 감지로 `notifyComposingStateChanged(false)` → `commitUndoGroup()` 이 발화해 열린 Undo group 이 종결됩니다. composing 이 아니면 no-op 이며, 이 경로에서 buffer 초기화나 EditorCommand dispatch 는 하지 않습니다.
+
 ### 2.4 DocumentRepository (auto-save)
 
 Editor 는 모델 변경 이벤트를 발화하며, 실제 파일 I/O 는 `DocumentRepository` 가 담당합니다. Editor 는 다음 한 줄짜리 위임만 수행합니다.
@@ -1893,7 +1895,7 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 `EditorViewModel` 이 `StateFlow<Document>` 를 보유하고 EditorCommand dispatch 마다 새 Document 인스턴스로 갱신합니다. 추가로 **`documentVersion: StateFlow<Long>`** 을 별도 `MutableStateFlow<Long>` 으로 보유하여 dispatch 마다 ++ 증가시킵니다. 이는 Document 의 structural equality 가 동일한 (parts copy with same content) 케이스에서도 Compose recomposition / Auto-save 트리거를 강제하기 위한 결정적 신호입니다.
 
-**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(외장 키보드 연결/해제 등)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
+**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 에 선언되지 않은 구성 변경)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
 
 둘째는 `adoptRelayout(document: Document)` — Activity 재생성 등으로 신규 조립된 LayoutEngine 이 **VM 의 현재 문서**(디스크가 아니라 `document.value`, 세션 편집분을 포함)를 재-layout 한 산출을 채택합니다([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 디스크 재독이 아니므로 `installDocument` 의 `sourceKey` 멱등 가드를 우회하지 않고 별도 진입로로 존재하며, cursor 는 그대로 유지된 채 `setDocument` 로 위임합니다 — cursor 는 페이지 정체를 보유하지 않고(§3.1, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)) `layoutDocument` 가 문단·Run 을 보존하므로 `paragraphId` 는 불변입니다. selection 은 그 cursor 로 collapse 됩니다. 두 진입점 모두 `setDocument` 로 위임하는 것은 같지만, `installDocument` 는 성공 시 `markInstalled` 로 dirty 를 초기화하는 반면 `adoptRelayout` 은 `markInstalled` 를 호출하지 않아 dirty 가 유지됩니다 — 재-layout 이 정규화한 내용이 다음 저장에 자연히 영속되도록 하기 위함입니다.
 
