@@ -49,8 +49,14 @@ import java.io.OutputStream
  *
  * # 저장 직렬화
  *
- * [saveMutex] 가 자동 저장 경로의 3 진입점 — (i) [start] 의 debounce/상한 루프 (ii) `ON_PAUSE`
- * flush (iii) `onDispose` flush — 를 직렬화한다. 두 flush 경로는 모두 [flushNow] 를 호출한다.
+ * [saveMutex] 가 자동 저장 경로의 4 진입점 — (i) [start] 의 debounce/상한 루프 (ii) `ON_PAUSE`
+ * flush (iii) `onDispose` flush (iv) 사용자 개시 수동 저장("지금 저장") — 을 직렬화한다. (ii)~(iv)
+ * 는 모두 [flushNow] 를 호출한다. (iv) 는 다른 세 진입점과 실행 컨텍스트가 다르다 — 표출
+ * seam(`SaveFailureSnackbarEffect`)의 composition 이 아니라 `applicationScope`(호출자 수명)
+ * 에서 실행되므로, 화면 이탈로 그 composition 이 취소돼도 [flushNow] 호출 자체는 끊기지
+ * 않는다. `applicationScope` 는 이 컨트롤러의 수명(`viewModelScope`)보다 길게 산다 — [flushNow]
+ * 가 캡처하는 `document` 참조가 1회 완주 후에만 해제되는 유계 생존을 이룬다는 뜻이다(수용 —
+ * ON_PAUSE flush 와 동일 성질).
  *
  * # 실패 재진입 경계 — 두 축의 분리
  *
@@ -244,9 +250,12 @@ class AutoSaveController(
     /**
      * 생명주기 flush — dirty 면 즉시 저장(mutex 직렬화), 아니면 즉시 반환.
      *
-     * 호출자 컨텍스트에서 실행된다(`ON_PAUSE`: `applicationScope` + `NonCancellable`,
-     * `onDispose`: `runBlocking` + `NonCancellable`). [lastFailedVersion] 재진입 경계를
-     * 우회한다 — 명시 호출은 dispose 시점의 마지막 기회이므로 항상 재시도한다.
+     * 호출자 컨텍스트에서 실행된다 — `ON_PAUSE`: `applicationScope` + `NonCancellable`,
+     * `onDispose`: `runBlocking` + `NonCancellable`, **사용자 개시 수동 저장**: `applicationScope`
+     * 단독(`NonCancellable` 을 붙이지 않는다 — 취소 면역은 호출자 scope 의 수명 자체가 이미
+     * 보장하므로, composition 취소로 이 호출이 끊기지 않는다는 성질과 "이 시도 자체를 취소
+     * 불가로 만든다"는 성질은 다르다). [lastFailedVersion] 재진입 경계를 우회한다 — 명시
+     * 호출은 마지막 기회(dispose 시점 또는 사용자 개시)이므로 항상 재시도한다.
      */
     suspend fun flushNow() {
         saveOnce()

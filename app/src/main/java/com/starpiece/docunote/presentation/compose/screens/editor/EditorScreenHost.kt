@@ -461,19 +461,24 @@ private fun EditorContent(
 
     // 9-2. 저장 실패 전이 Snackbar — host 전용 독립 채널. EditorScreen 내부의 dispatch 결과
     //      Snackbar (EditorViewModel.lastOutcome) 와 분리한다 — 명령 dispatch 관문(ADR-0012)의
-    //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다. Indefinite 로 상주시켜 "지금 저장"
-    //      action 을 제공하고(flushNow 결선), 이 LaunchedEffect 는 savingState 전이마다
-    //      재시작되므로 진행 중인 Snackbar 를 자동 소거한다 — 성공 후 stale "저장 실패" 문면이
-    //      남는 경로가 없다. `snapshotPreserved == null` 인 상태(대상 항목 삭제로 latch 가 세워진
-    //      TARGET_ABSENT 최종값, 또는 마커/스냅샷 기록 이전의 일시적 1차 전이)는 action 을
-    //      붙이지 않는다 — "지금 저장" 은 targetAbsent latch 에 걸려 무반응이기 때문이다.
-    //      일시적 null 은 곧 확정 재전이로 이 LaunchedEffect 가 재시작되며 action 있는 Snackbar 로
-    //      교체되므로 관측 손실이 없다.
+    //      결과 채널에 저장 실패를 얹지 않는다는 금지선이다. 표출은 SaveFailureSnackbarEffect
+    //      seam 이 소유한다(KDoc 참조) — 확정 실패값만 표출(투영이 Saving·미확정 전이를 접는다)
+    //      하고, 표출 세션 루프가 탭 후 실패 재표출(action 재공급)과 연타 시 in-flight 1 제한을
+    //      함께 해결한다. `snapshotPreserved == null` 인 확정값(TARGET_ABSENT — 대상 항목 삭제로
+    //      latch 가 세워진 최종값)에는 action 을 붙이지 않는다 — "지금 저장" 은 targetAbsent
+    //      latch 에 걸려 무반응이기 때문이다(1차 전이의 일시적 null 은 투영이 표출 유예로 접어
+    //      이 seam 에 도달하지 않는다).
+    //      onManualSave 는 applicationScope 로 위임한다 — 이 effect(및 이를 감싼 composition)의
+    //      취소(화면 이탈 등)가 진행 중인 수동 저장을 끊지 않게 하기 위함이다(K3 준수 —
+    //      applicationScope 는 CoroutineExceptionHandler 미보유라 runCatching 필수, 선례는
+    //      아래 :221/:285 의 recoverySnapshotStore.clear 호출과 동형).
     val autoSaveSnackbarHostState = remember { SnackbarHostState() }
     SaveFailureSnackbarEffect(
         savingState = savingState,
         snackbarHostState = autoSaveSnackbarHostState,
-        onManualSave = { editorViewModel.autoSave.flushNow() },
+        onManualSave = {
+            applicationScope.launch { runCatching { editorViewModel.autoSave.flushNow() } }
+        },
     )
 
     // 9-3. 세션 밖 표출 — Editor 재진입 시 지난 세션 저장 실패 기록 조회. 표출 범위는 Editor
@@ -678,7 +683,11 @@ internal fun composeRecoveryProposalMessage(
 
 /**
  * 세션 내 저장 실패 Snackbar 문면 — [SavingState.Error.snapshotPreserved] 3치에 따라 접미사를
- * 붙인다. `null`(보존 시도 이전 또는 대상 항목 부재)은 접미사 없이 실패 사실만 전달한다.
+ * 붙인다. `null` 은 접미사 없이 실패 사실만 전달한다 — 이 함수 자체는 3치를 그대로 처리하지만,
+ * 표출에 실제로 도달하는 `null` 은 [SavingState.Error.settled] 확정값인 `TARGET_ABSENT`(대상
+ * 항목 삭제) 뿐이다. 보존 시도 이전의 일시적 1차 전이(`settled = false`) 는 표출 투영
+ * ([projectSaveFailurePresentation])이 표출 유예로 접어 이 함수를 호출하는 지점(표출 seam)에
+ * 도달하지 않는다.
  */
 internal fun composeSaveFailureMessage(state: SavingState.Error): String {
     val suffix = when (state.snapshotPreserved) {
