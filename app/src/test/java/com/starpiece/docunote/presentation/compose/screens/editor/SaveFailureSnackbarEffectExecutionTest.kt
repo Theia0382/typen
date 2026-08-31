@@ -46,7 +46,7 @@ import java.util.Collections
  * 이 하네스가 재는 축은 D12(`applicationScope` 위임 저장)·D15(투영 접기)·상주 표출의 취소
  * 면역·재무장·비간섭이다. seam 의 `LaunchedEffect(Unit)` **key 축**(자기취소 금지 불변식 그
  * 자체)은 이 하네스가 재지 않는다 — 여기 hoist 위임은 프로덕션과 동형으로
- * `applicationScope` 위임형이라, seam 의 key 를 `savingState` 로 되돌려도 아래 11건은 전부
+ * `applicationScope` 위임형이라, seam 의 key 를 `savingState` 로 되돌려도 아래 12건은 전부
  * GREEN 이다. key 축의 유일한 회귀 가드는 소스 게이트
  * ([EditorLoadWiringSourceGateTest.seamKeyIsFixedToUnitAndNotReboundToSavingState])다.
  *

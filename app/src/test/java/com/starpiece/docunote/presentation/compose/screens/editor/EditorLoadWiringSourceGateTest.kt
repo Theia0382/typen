@@ -274,7 +274,7 @@ class EditorRecoveryGateWiringSourceGateTest {
             .that(editorScreenHostSource)
             .containsMatch(
                 """SaveFailureSnackbarEffect\(\s*savingState\s*=\s*savingState\s*,\s*""" +
-                    """snackbarHostState\s*=\s*autoSaveSnackbarHostState"""
+                    """snackbarHostState\s*=\s*autoSaveSnackbarHostState\s*,?\s*\)"""
             )
 
         assertWithMessage(
@@ -349,7 +349,7 @@ class EditorRecoveryGateWiringSourceGateTest {
      * 교차 확인한다(블록 추출 없이도 "우연한 부분 문자열 매치"를 배제하는 긍정 앵커).
      *
      * 이 게이트가 key 축의 유일한 회귀 가드다 — [SaveFailureSnackbarEffectExecutionTest] 의
-     * 실행 하네스(11건)는 `onManualSave` 결과가 `applicationScope` 위임형 저장이라, seam 의
+     * 실행 하네스(12건)는 `onManualSave` 결과가 `applicationScope` 위임형 저장이라, seam 의
      * key 를 `savingState` 로 되돌려도 전부 GREEN 이므로 이 축을 판별하지 못한다. 축소·통합
      * 금지.
      */
@@ -453,7 +453,7 @@ class EditorRecoveryGateWiringSourceGateTest {
             .that(saveFailureSnackbarEffectSource)
             .containsMatch(
                 """while\s*\(\s*true\s*\)\s*\{[\s\S]{0,400}?saveFailureSuppressionIdentity""" +
-                    """[\s\S]{0,1000}?showSnackbar\("""
+                    """[\s\S]{0,900}?showSnackbar\("""
             )
 
         assertWithMessage(
@@ -549,10 +549,10 @@ class EditorRecoveryGateWiringSourceGateTest {
         ).that(block).doesNotContain(".join(")
 
         assertWithMessage(
-            "추출된 LaunchedEffect(Unit) 블록 안에 withFrameNanos 가 있다 — 재구성 배리어는" +
-                " showSnackbar 반환값을 재평가하던 옛 경로의 정지점이라 상주 표출에는 대응물이" +
-                " 없다. 추출 블록:\n$block"
-        ).that(block).doesNotContain("withFrameNanos")
+            "추출된 LaunchedEffect(Unit) 블록 안에 " + "withFrame" + "Nanos" + " 가 있다 — 재구성" +
+                " 배리어는 showSnackbar 반환값을 재평가하던 옛 경로의 정지점이라 상주 표출에는" +
+                " 대응물이 없다. 추출 블록:\n$block"
+        ).that(block).doesNotContain("withFrame" + "Nanos")
 
         assertWithMessage(
             "추출된 LaunchedEffect(Unit) 블록 안에 performAction 이 있다 — seam 은" +
