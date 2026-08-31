@@ -224,7 +224,8 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * ⑧ savingState 하향 결선(a) · AppBar 결선(b) · 재진입 표출 결선(d) · Host→seam 결선(신규)이
+     * ⑧ savingState 하향 결선(a) · AppBar 결선(b) · 재진입 표출 결선(d) · Host→seam 결선(신규,
+     * `savingState` 하향과 hoist 된 `onManualSave` 위임 결선 2 축을 한 정규식으로 묶어 잰다)이
      * 문자열 매치가 아니라 구조로 pin 된다 — 네 축 중 하나만 소스에서 사라져도 이 게이트가
      * RED 로 드러난다.
      *
@@ -431,11 +432,12 @@ class EditorRecoveryGateWiringSourceGateTest {
      * (a1-ii) 재무장 대기(dismiss 분기가 블록이 되어 그 안에서 새 확정 판별자를 기다린 뒤
      * `continue` 로 되돌아온다), (a1-iii) 캡처의 sticky 기준선(`?: shownIdentity` — 직전
      * 확정 판별자를 유지하는 폴백), (a2) action 경로 잔존(`continue` 뒤에도 여전히
-     * `onManualSave().join()` 이 이어진다). (a1-i) 은 (a1-ii) 만으로는 막지 못하는
-     * 회귀(캡처가 dismiss 분기 안으로 이동)를 닫는 유일한 자동 근거다 — 캡처가 분기 안으로
-     * 옮겨져도 (a1-ii) 의 "대기 후 continue" 형태 자체는 그대로 매치하기 때문이다. (a1-iii)
-     * 은 구조 pin 뿐이다 — sticky 절이 실제로 재표출을 보존하는 경로(표출 세션 루프 안에서
-     * 이터레이션 상단 캡처가 미확정 구간을 읽는 조합)를 재는 실행 가드는 없다(회귀 시
+     * `onManualSave().join()` 이 이어진다). (a1-ii) 만으로는 닫히지 않는 축(캡처가 dismiss
+     * 분기 안으로 이동해도 "대기 후 continue" 형태 자체는 그대로 매치하는 맹점)을 (a1-i) 이
+     * 구조 pin 으로 상보한다 — 이 조합의 실행 축(그 회귀가 실제로 재표출을 삼키는지)은
+     * [SaveFailureSnackbarEffectExecutionTest] 의 T-R1j 가 담당한다. (a1-iii) 도 구조 pin
+     * 뿐이다 — sticky 절이 실제로 재표출을 보존하는 경로(표출 세션 루프 안에서 이터레이션
+     * 상단 캡처가 미확정 구간을 읽는 조합)를 재는 실행 가드는 없다(회귀 시
      * `SaveFailureSnackbarEffectExecutionTest` 의 어느 가드도 RED 가 되지 않는다).
      */
     @Test

@@ -174,14 +174,21 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         awaitSnackbar(h, expectActionable = true)
         val baseline = h.repo.snapshot()
         val firstMessage = h.snackbarHostState.currentSnackbarData?.visuals?.message
+        val beforeTap1 = h.snackbarHostState.currentSnackbarData
 
         tapAction(h) // 탭#1 — 재실패, 동일 확정값이라 무방출이지만 루프가 재표출한다
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
             h.repo.deltaFrom(baseline).completion >= 1
         }
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.message == firstMessage &&
-                h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel == "지금 저장"
+            // 인스턴스 동일성까지 배제한다(T-R1j/T-R1i 시나리오 2 관용구 승계) — 직전
+            // deltaFrom(baseline).completion >= 1 배리어가 이미 재실패 완주까지 대기하므로
+            // 판정력은 이 배제 없이도 유지되나, 문면·actionLabel 이 탭 이전과 동일한 경우
+            // "재표출됨"과 "탭 이전 데이터가 아직 안 비워짐"을 구별하는 관용구를 통일한다.
+            val current = h.snackbarHostState.currentSnackbarData
+            current != null && current !== beforeTap1 &&
+                current.visuals.message == firstMessage &&
+                current.visuals.actionLabel == "지금 저장"
         }
 
         tapAction(h) // 탭#2 — 성공
