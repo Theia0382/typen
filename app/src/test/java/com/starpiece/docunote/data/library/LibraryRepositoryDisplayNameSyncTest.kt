@@ -14,6 +14,8 @@ import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -165,7 +167,6 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  repository = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -173,6 +174,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  )
  }
 
@@ -231,7 +234,6 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -239,6 +241,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
@@ -268,7 +272,6 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -276,6 +279,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
@@ -321,7 +326,6 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -329,6 +333,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()

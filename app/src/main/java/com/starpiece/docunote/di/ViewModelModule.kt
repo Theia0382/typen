@@ -47,6 +47,7 @@ import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
@@ -530,8 +531,9 @@ val viewModelModule = module {
  * 인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
  * - initialDocument — [EditorDependencies.document] (Editor 진입 시 로드본을 scope 엔진
  * 격자로 재-layout 한 산출).
- * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`logger` 는 root Koin 의
- * app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로 명시 전달.
+ * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`recoverySnapshotStore`/`logger` 는
+ * root Koin 의 app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로
+ * 명시 전달.
  *
  * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
  * @param itemId 저장 대상 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
@@ -545,6 +547,7 @@ val viewModelModule = module {
  itemId = itemId,
  libraryRepository = get<LibraryRepository>(),
  saveFailureStore = get<SaveFailureStore>(),
+ recoverySnapshotStore = get<RecoverySnapshotStore>(),
  logger = get<Logger>(),
  ),
  logger = get<Logger>(),

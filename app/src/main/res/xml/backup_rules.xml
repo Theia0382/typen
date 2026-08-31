@@ -4,6 +4,9 @@
    for details.
    Note: This file is ignored for devices older than API 31
    See https://developer.android.com/about/versions/12/backup-restore
+
+   minSdk 31 이므로 이 파일은 실효 규칙이 아니며, 복구 사이드카(files/library/recovery/) 백업
+   제외는 data_extraction_rules.xml 이 담당한다.
 -->
 <full-backup-content>
     <!--

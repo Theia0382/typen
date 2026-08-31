@@ -3,6 +3,7 @@ package com.starpiece.docunote.data.file
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.exception.FileNotFoundException as DomainFileNotFoundException
 import kotlinx.coroutines.test.runTest
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 2. readStream(path) — 정상 + 예외 흐름 (4)
  * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
  * 4. baseDir D4 정책 (1)
+ * 5. T-D7-1 — fsync 내구성 소스 게이트 (1, D7=B — 효과 자체는 JVM 검증 불가라 실기기가 1차 근거)
  *
  * # 변경 (D2 = C Hybrid)
  *
@@ -404,6 +406,95 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
+ // T-D7-1: fsync 내구성 소스 게이트 (D7=B)
+ // -----------------------------------------------------------------
+
+ /**
+ * T-D7-1: `writeAtomic` 의 tmp write `use` 블록 안에서 `os.fd.sync()` 가
+ * `writer(os)` 뒤·move(`moveAtomically`) 앞에 존재하는지를 소스 텍스트로 검사한다.
+ *
+ * # 왜 소스 텍스트 게이트인가 (JVM 자동 검증 불가 — R9 방침)
+ *
+ * fsync 의 실제 효과(디스크 내구성 확정)와 `SyncFailedException` 전파 거동은 JVM
+ * 단위 테스트로 관측할 수 없다 — Robolectric 임시 파일시스템은 물리 디스크 flush
+ * 를 재현하지 않고, 실패 주입을 하려면 `FileOutputStream(tmp)` 생성 자체에 seam 이
+ * 필요한데 그 seam 은 atomic write SSoT 클래스의 표면을 테스트 목적으로만 넓히는
+ * 대가를 치른다(도입하지 않는다 — Planning §3 R9). 이 게이트가 재는 것은 "그 호출이
+ * 올바른 위치에 존재하는가" 라는 **약한 증거**뿐이다. 1차 근거는 실기기
+ * M7(저장 예산)·M10(저장 파티션 쓰기 차단 상태의 실패 문면·크래시 부재)이다.
+ */
+ @Test
+ fun writeAtomic_fdSyncIsCalledAfterWriterInsideUseBlockBeforeMove() {
+ val source = File(LOCAL_FILE_MANAGER_SOURCE_PATH).readText()
+
+ // 라인 선두(공백만 선행) 기준 구조적 정규식 — KDoc 이 같은 호출 표현을 `백틱`
+ // 인용문·주석으로도 서술하므로, 문자열 substring 탐색은 그 인용문에도 매치되고
+ // "// os.fd.sync()" 로 주석 처리된 코드에도 매치되어(indexOf 는 위치만 재고 접두사를
+ // 보지 않음) 무음으로 통과한다. 라인 선두 정규식은 실제 호출(주석·인용문이 아닌)만
+ // 찾는다.
+ val useBlockStart = source.indexOf("FileOutputStream(tmp).use { os ->")
+ assertWithMessage("FileOutputStream(tmp).use { 블록을 찾지 못했다")
+ .that(useBlockStart).isGreaterThan(-1)
+
+ val writerMatch = Regex("(?m)^[ \\t]*writer\\(os\\)")
+ .find(source, useBlockStart)
+ assertWithMessage(
+ "writer(os) 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다"
+ ).that(writerMatch).isNotNull()
+ val writerCall = writerMatch!!.range.first
+
+ val fdSyncMatch = Regex("(?m)^[ \\t]*os\\.fd\\.sync\\(\\)")
+ .find(source, writerCall)
+ assertWithMessage(
+ "os.fd.sync() 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다 — D7=B" +
+ " 내구성 확정이 구현되지 않았거나 주석 처리되었다"
+ ).that(fdSyncMatch).isNotNull()
+ val fdSync = fdSyncMatch!!.range.first
+
+ // use 블록의 실제 닫는 위치를 fdSync 와 독립적으로(중괄호 균형) 산출한다 —
+ // fdSync 로부터 "}" 를 재탐색하면 fdSync 가 어디에 있든 그 뒤의 첫 "}" 를 항상
+ // 찾아내므로 "블록이 닫히기 전" 봉쇄를 검사하지 못한다(테스트명의 InsideUseBlock
+ // 주장을 실측으로 뒷받침하지 못함).
+ val braceStart = source.indexOf('{', useBlockStart)
+ assertWithMessage("use 블록의 여는 중괄호를 찾지 못했다").that(braceStart).isGreaterThan(-1)
+ var depth = 0
+ var i = braceStart
+ var useBlockEnd = -1
+ while (i < source.length) {
+ when (source[i]) {
+ '{' -> depth++
+ '}' -> {
+ depth--
+ if (depth == 0) {
+ useBlockEnd = i
+ break
+ }
+ }
+ }
+ i++
+ }
+ assertWithMessage("use 블록의 닫는 중괄호를 찾지 못했다(중괄호 불균형)")
+ .that(useBlockEnd).isGreaterThan(-1)
+
+ val moveMatch = Regex("(?m)^[ \\t]*moveAtomically\\(tmp, targetFile\\)")
+ .find(source, useBlockEnd)
+ assertWithMessage(
+ "moveAtomically(tmp, targetFile) 의 실제 호출(라인 선두, 주석·인용문 제외)을" +
+ " 찾지 못했다"
+ ).that(moveMatch).isNotNull()
+ val moveCall = moveMatch!!.range.first
+
+ assertWithMessage("os.fd.sync() 가 use 블록 시작보다 앞에 있다 — 블록 밖에서는 FD 가 열려있지 않다")
+ .that(fdSync).isGreaterThan(useBlockStart)
+ assertWithMessage("os.fd.sync() 가 writer(os) 호출보다 앞에 있다 — writer 가 바이트를 전량 내려보내기 전에 sync 되면 무의미하다")
+ .that(fdSync).isGreaterThan(writerCall)
+ assertWithMessage("os.fd.sync() 가 use 블록이 닫히기 전(자동 close 전)에 없다 — 블록 밖 sync 는 이미 close 된 FD 에 대한 호출이라 무의미하다")
+ .that(fdSync).isLessThan(useBlockEnd)
+ assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 D7=B 순서 계약 위반")
+ .that(moveCall).isGreaterThan(fdSync)
+ }
+
+ // -----------------------------------------------------------------
  // 헬퍼
  // -----------------------------------------------------------------
 
@@ -421,5 +512,10 @@ class LocalFileManagerTest : BaseTest() {
  current?.message?.let { message = it }
  }
  return message
+ }
+
+ private companion object {
+ private const val LOCAL_FILE_MANAGER_SOURCE_PATH =
+ "src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt"
  }
 }

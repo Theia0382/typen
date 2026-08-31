@@ -100,7 +100,7 @@ interface LibraryRepository {
      *
      * # 동작
      *
-     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 no-op — race 방지)
+     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 본문 write 생략 — race 방지, [SaveDocumentOutcome.TARGET_ABSENT] 반환)
      * 2. 항목의 `sourceUri` 로
      *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
      *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
@@ -111,10 +111,16 @@ interface LibraryRepository {
      *
      * Editor save 경로의 단일 진입점이다.
      *
-     * @param itemId 저장 대상 항목 ID (인덱스에 존재해야 함, 없으면 no-op)
+     * 예외 없는 정상 복귀가 곧 본문 write 수행을 뜻하지 않는다 — 반환값
+     * [SaveDocumentOutcome] 이 실제로 write 가 이루어졌는지([SaveDocumentOutcome.SAVED])
+     * 대상 부재로 건너뛰었는지([SaveDocumentOutcome.TARGET_ABSENT])를 호출자에게 구분해
+     * 전달한다.
+     *
+     * @param itemId 저장 대상 항목 ID
      * @param document 저장할 [Document] 인스턴스 (전체 본문)
+     * @return 본문 write 수행 여부를 나타내는 [SaveDocumentOutcome]
      */
-    suspend fun saveDocument(itemId: String, document: Document)
+    suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome
 
     /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.

@@ -6,6 +6,7 @@ import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
+import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
@@ -18,6 +19,7 @@ import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +59,6 @@ import java.io.File
  * LocalLibraryRepository
  * ├── LocalFileManager (구체)
  * ├── DocumentRepository
- * ├── DnoteDocumentSerializer (구체, displayName overload 호출)
  * ├── LibraryIndexStore
  * │ ├── Context
  * │ ├── FileManager
@@ -68,7 +69,9 @@ import java.io.File
  * ├── ThumbnailGenerator / ThumbnailCache
  * ├── File (named "appCacheDir", Context.cacheDir SSoT)
  * ├── DefaultFileNameGenerator
- * └── PdfExporter (presentationModule 에서 등록)
+ * ├── PdfExporter (presentationModule 에서 등록)
+ * ├── SaveFailureStore (Domain Interface) ← MarkerFileSaveFailureStore
+ * └── RecoverySnapshotStore (Domain Interface) ← SidecarRecoverySnapshotStore
  * ```
  *
  * # 라이브러리 영속화 의존성
@@ -151,9 +154,10 @@ val dataModule = module {
  /**
  * DnoteDocumentSerializer 구체 타입 (Singleton).
  *
- * [LocalLibraryRepository] 가 displayName overload 호출을 위해
- * 구체 타입에 직접 의존합니다. SRP 위반 최소 — LibraryRepository 는 본질적으로
- * .dnote 전용 책임이므로 수용 가능.
+ * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 기록/읽기(`serialize` /
+ * `deserializeForRecovery`)를 위해 구체 타입에 직접 의존합니다 — 두 메서드 모두 포트
+ * `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 — 그 저장소는
+ * 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
  *
  * # Image byte wiring
  *
@@ -228,6 +232,13 @@ val dataModule = module {
  * `ignoreUnknownKeys = true`: 마커 페이로드 스키마 진화 대비 forward compat.
  * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
  * wire payload)라 prettyPrint 는 불필요.
+ *
+ * # 소비자 2 종
+ *
+ * [com.starpiece.docunote.data.library.MarkerFileSaveFailureStore](마커) 와
+ * [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore](복구 스냅샷 meta) 가
+ * 함께 재사용한다 — 두 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
+ * 별도 Json 을 신설하는 것은 중복이다.
  */
  single<Json>(named("saveFailureJson")) {
  Json {
@@ -359,6 +370,27 @@ val dataModule = module {
  }
 
  /**
+ * RecoverySnapshotStore (Singleton) — 사이드카 파일 기반 실 구현.
+ *
+ * `filesDir/library/recovery/{itemId}.dnote.recovery`(+`-meta`) — [SidecarRecoverySnapshotStore]
+ * 참조. `mainFileNameProvider` 는 본 `.dnote` 명명 규약의 소유자
+ * ([LocalFileManager.generateLibraryFileName]) 를 함수 참조로 주입한다 —
+ * [FileManager] 인터페이스 자체에는 이 파생 메서드가 없어 구체 타입을 통해서만 얻을 수
+ * 있다. [com.starpiece.docunote.application.autosave.AutoSaveController.noOp] 구성은 이
+ * singleton 을 거치지 않고 [com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore]
+ * 를 직접 사용한다.
+ */
+ single<RecoverySnapshotStore> {
+ SidecarRecoverySnapshotStore(
+ fileManager = get(),
+ serializer = get<DnoteDocumentSerializer>(),
+ json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ mainFileNameProvider = get<LocalFileManager>()::generateLibraryFileName,
+ )
+ }
+
+ /**
  * LibraryRepository (Singleton).
  *
  * `pdfExporter` 의존성은 Koin 글로벌 컨테이너에서 [presentationModule] 의
@@ -369,7 +401,6 @@ val dataModule = module {
  fileManager = get<LocalFileManager>(),
  // safFileBridge 인자는 받지 않음 (사용 0건)
  documentRepository = get(),
- dnoteSerializer = get(),
  indexStore = get(),
  applicationScope = get(named("applicationScope")),
  thumbnailGenerator = get(),
@@ -379,6 +410,7 @@ val dataModule = module {
  defaultFileNameGenerator = get(),
  pdfExporter = get(), // PresentationModule 에서 등록
  saveFailureStore = get(),
+ recoverySnapshotStore = get(),
  )
  }
 }

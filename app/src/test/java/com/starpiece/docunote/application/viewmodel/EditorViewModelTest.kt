@@ -22,6 +22,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -498,6 +499,7 @@ class EditorViewModelTest {
  itemId = "item-with-autosave",
  libraryRepository = libraryRepository,
  saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
  )
@@ -518,6 +520,129 @@ class EditorViewModelTest {
  vmWithAutoSave.autoSave.flushNow()
 
  coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ // ========================================
+ // installRecoveredDocument — 복구 스냅샷 주입 (dirty 유지 + installDocument 와 멱등 가드 공유)
+ // ========================================
+
+ @Test
+ fun `installRecoveredDocument — 주입 후 dirty 유지 — flushNow 시 실제 저장 발생`() = runTest {
+ val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+ val vmWithAutoSave = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = "item-with-autosave",
+ libraryRepository = libraryRepository,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ logger = NoOpLogger,
+ ),
+ )
+
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = vmWithAutoSave.installRecoveredDocument(
+ "item-with-autosave", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+
+ assertTrue(installed)
+ assertSame(recoveredDocument, vmWithAutoSave.document.value)
+ assertEquals(1L, vmWithAutoSave.documentVersion.value)
+
+ // markInstalled() 미호출 — savedVersion 이 documentVersion 을 따라가지 않아 dirty 로 남는다.
+ // `T9 installDocument — markInstalled 후 dirty=false — 로드 직후 불필요 저장 0` 과 대칭인
+ // 반대편 축이다 — 이 상태에서 flushNow (즉시 저장 시도)는 실제 저장을 발생시켜야 한다.
+ // 복구 주입이 clean 판정돼 자동 저장 대상에서 탈락하는 회귀(복구본 재유실)를 이 오라클이 잡는다.
+ vmWithAutoSave.autoSave.flushNow()
+
+ coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ @Test
+ fun `installRecoveredDocument — 동일 sourceKey 재호출은 no-op — 문서·documentVersion 무변경`() = runTest {
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = viewModel.installRecoveredDocument(
+ "source-A", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+ assertTrue(installed)
+ assertSame(recoveredDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // Activity 재생성 재현 — 같은 sourceKey 로 재호출해도 세션 상태(문서·documentVersion)를
+ // 되감지 않아야 한다 — installDocument 와 동일한 되감기 차단 축을 공유한다.
+ val anotherRecoveredDocument = Document.createEmpty()
+ val reinstalled = viewModel.installRecoveredDocument(
+ "source-A", anotherRecoveredDocument, recoveredCursor, recoveredSelection
+ )
+
+ assertFalse(reinstalled)
+ assertSame("no-op 은 기존 설치 문서를 보존해야 한다", recoveredDocument, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
+ }
+
+ @Test
+ fun `installRecoveredDocument 후 installDocument 동일 sourceKey 는 no-op — 세션 복구본이 표준 로드로 덮이지 않는다`() = runTest {
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = viewModel.installRecoveredDocument(
+ "item", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+ assertTrue(installed)
+ assertSame(recoveredDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // Activity 재생성 재현 — host 가 표준 경로로 디스크 구 상태를 재주입한다. 두 진입로가
+ // installedSourceKey 를 공유하지 않으면(전용 키 필드 회귀) 이 재주입이 통과해 세션 복구본이
+ // 디스크본으로 덮인다(R7/R12 유실).
+ val diskDocument = Document.createEmpty()
+ val reinstalled = viewModel.installDocument("item", diskDocument, recoveredCursor, recoveredSelection)
+
+ assertFalse("복구 진입로와 표준 진입로는 동일 멱등 가드를 공유해야 한다", reinstalled)
+ assertSame("no-op 은 세션 복구본을 보존해야 한다", recoveredDocument, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
+ }
+
+ @Test
+ fun `installDocument 후 installRecoveredDocument 동일 sourceKey 는 no-op — 역방향 교차 진입로`() = runTest {
+ val docA = Document.createEmpty()
+ val cursorA = run {
+ val firstPage = docA.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val selectionA = Selection.collapsed(cursorA)
+
+ assertTrue(viewModel.installDocument("item", docA, cursorA, selectionA))
+ assertSame(docA, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ val recoveredDocument = Document.createEmpty()
+ val reinstalled = viewModel.installRecoveredDocument("item", recoveredDocument, cursorA, selectionA)
+
+ assertFalse("역방향도 동일 멱등 가드를 공유해야 한다", reinstalled)
+ assertSame("no-op 은 기존 설치 문서를 보존해야 한다", docA, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
  }
 
  // ========================================
@@ -625,6 +750,7 @@ class EditorViewModelTest {
  itemId = "item-with-autosave",
  libraryRepository = libraryRepository,
  saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
  )
