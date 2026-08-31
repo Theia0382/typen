@@ -53,20 +53,22 @@ import java.util.concurrent.atomic.AtomicInteger
  * [SaveFailureSnackbarEffect] 의 구 시그니처(`onManualSave: () -> Job`)로 구성돼 프레임
  * 스윕에서 pre-fix RED 를 실측했다 — RED 프레임 k·`mainClock.currentTime` 은 Stage Worklog 에
  * 기록했다(이 클래스 자신은 그 실측값을 리터럴로 담지 않는다). 상주 표출 도입 뒤 이 클래스가
- * 적응한 범위는 두 곳 한정이다 — ① composition 대상 1 줄([composeGuardBody] 의
+ * 적응한 범위는 두 곳 한정이었다 — ① composition 대상 1 줄([composeGuardBody] 의
  * [SaveFailureSnackbarHost] 결선), ② seam 호출 인자([SaveFailureSnackbarEffect] 에서
- * `onManualSave` 인자 삭제). 프레임 스윕 절차·단언은 문자 단위로 무변경이다.
+ * `onManualSave` 인자 삭제).
+ *
+ * 스윕 절차(프레임 전진 → 정착 좌표 탭 → 매 프레임 non-null 단언)는 RED 실측 당시와 같다.
+ * 다만 Fix-up 에서 **종료 단언이 한 번 강화**됐다 — 스윕 델타(`manualSaveCount - tapsBeforeSweep`)
+ * 축을 분리해 vacuous GREEN 을 닫았고, 프레임 실패 메시지에 진단값을 병기했다. 강화는 통과
+ * 조건을 좁히는 방향이므로 pre-fix RED 의 유효성을 훼손하지 않는다(강화 전 단언으로 RED 였던
+ * 상태는 강화 후에도 RED 다). 이 대조는 그 사실을 명시한 상태로만 인용한다.
  *
  * # Q-1 채널 전제
  *
- * 이 가드의 프레임 스윕은 [SnackbarScaleHitRoutingProbeTest] 가 확정한 채널(unit
- * Robolectric 히트테스트가 `graphicsLayer` scale 역행렬을 반영함) 위에서 성립한다 — 그
- * 프로브가 반증되면 이 클래스는 androidTest 채널로 옮겨 앵커한다.
- *
- * 채널 = unit(Robolectric). 근거는 [SnackbarScaleHitRoutingProbeTest] 의 Q-1 GREEN(재표출
- * 항목 B 의 SnackbarResult = Dismissed)이며, 이 전제가 반증되면 androidTest 채널로 옮겨
- * 앵커한다. pre-fix RED 프레임 실측값은 Stage 24 Worklog 에 실렸다(이 클래스는 그 값을
- * 리터럴로 담지 않는다).
+ * 채널 = unit(Robolectric). 근거는 [SnackbarScaleHitRoutingProbeTest] 가 확정한 채널 판정
+ * (unit Robolectric 히트테스트가 `graphicsLayer` scale 역행렬을 반영함 — Q-1 GREEN, 재표출
+ * 항목 B 의 SnackbarResult = Dismissed)이며, 이 전제가 반증되면 이 클래스는 androidTest
+ * 채널로 옮겨 앵커한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
