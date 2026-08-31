@@ -2536,6 +2536,7 @@ data class CursorPolicy(
 | [ADR-0052](/Docs/Decisions/ADR-0052-저장경로의취소면역구간) | 저장 경로의 취소 면역 구간 (성공 소거 사슬 · 실패 기록에서 확정 재전이까지) | §21.3 3-4 항의 `withContext(NonCancellable)` 구간과 그것이 세우는 **불변식 I-8**(§12.1 등재 · §21.3 정의), §21.5 "저장 성공" 행의 소거 취소 면역, §12.3 해소 문단의 결정 근거 — 컨트롤러 전역의 `CancellationException` rethrow 정책에 이 구간을 명시 예외로 낸 이유와 그 예외 2 종의 범위를 소유한다 |
 | [ADR-0053](/Docs/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약) | 표출 정체성과 억제 해제 정체성의 분리 계약 (저장 실패 Snackbar) | §21.3.1 의 `failedVersion` 축 신설과 §21.6 ②의 dismiss 재무장(억제 해제 정체성이 표출 정체성과 분리된 별도 축임) 및 §21.8 "억제 해제 identity" 용어의 결정 근거 — 표출 정체성(안정 상주)과 dismiss 억제 해제(재공급)가 값이 다른 별도 축이라는 계약을 세운다 |
 | [ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개) | 저장 실패 재시도 표면의 이중화 — AppBar Error 팝업 중개 (ADR-0048 보완) | §21.6 ②의 "저장 개시 표면 — 둘"(Snackbar action + AppBar Error 팝업)과 §21.3.1·§12.3 의 AppBar 아이콘·팝업·전문 다이얼로그 서술의 결정 근거 — ADR-0048 의 "표출 위치 = Snackbar 액션" 확정 문면을 두 표면으로 확장하는 보완이며 supersede 가 아니다 |
+| [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책 — HW 키보드 축 자체 처리와 잔여 재생성 경로의 보장 범위 | §11.2 의 `installDocument` 멱등 가드와 `adoptRelayout` 진입로가 대응하는 "Activity 재생성" 을 어느 구성 변경 축에서 발생시킬지, 그리고 발생한 재생성에서 무엇을 보장하고 무엇을 리셋되는 성질로 수용할지를 함께 정한 결정 — 하드웨어 키보드 연결/해제 축을 Activity 자체 처리로 옮기고, 잔여 경로의 보장 범위를 ViewModel 보유 상태와 `rememberSaveable` 상태·백스택으로 한정하며, composition 이탈 시 열린 composing Undo group(§10.2.3) 의 종결을 그 보장에 포함시킨다. 뷰포트·조합 버퍼의 시각 상태 등은 그 경로에서 리셋되는 수용된 성질로 남긴다 |
 
 ---
 
