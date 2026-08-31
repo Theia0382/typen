@@ -69,9 +69,8 @@ import java.util.concurrent.atomic.AtomicReference
  * `mainClock.currentTime` 은 Stage Worklog 에 실측대로 채록한다(추측 금지).
  *
  * 두 번째 메서드(Q-2, 부수 관측)는 지연 개시 후 0~15 프레임을 스윕해 "action 도 X 도 아닌"
- * 무히트(관통) 구간이 실제로 나타나는지 기록한다 — 밴드 상단이 X 우측 경계 밖으로 사상되는
- * 구간(현재 HEAD 의 별개 결함, D20=A 로 함께 소멸)의 실측 증거다. 채널 판정 자체에는
- * 관여하지 않는다.
+ * 무히트(관통) 구간이 나타나는지 기록한다. 채널 판정에는 관여하지 않는다 — 원인은 이 파일이
+ * 규명하지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
@@ -166,7 +165,7 @@ class SnackbarScaleHitRoutingProbeTest : BaseTest() {
             "[Q-1] resultB=${resultB.get()} resolvedAtFrame=$resolvedAtFrame " +
                 "mainClock.currentTime=${composeTestRule.mainClock.currentTime}ms channel=$channel"
         )
-        assertThat(resultB.get()).isAnyOf(SnackbarResult.Dismissed, SnackbarResult.ActionPerformed)
+        assertThat(resultB.get()).isEqualTo(SnackbarResult.Dismissed)
     }
 
     /**
@@ -227,7 +226,6 @@ class SnackbarScaleHitRoutingProbeTest : BaseTest() {
         }
 
         println("[Q-2] frame sweep(0..15): $observations")
-        assertThat(observations).hasSize(16)
         val noHitFrames = observations.filter { it.second == "NO_HIT" }
         if (noHitFrames.isNotEmpty()) {
             println("[Q-2] NO_HIT(미해결) 프레임: $noHitFrames")

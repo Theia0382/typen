@@ -451,6 +451,7 @@ class EditorRecoveryGateWiringSourceGateTest {
                 " 상주 중 전진은 (a1-iv) tracker 가 담당한다"
         )
             .that(saveFailureSnackbarEffectSource)
+            // 실측 838자 / 상한 900 — 이 블록에 주석을 더하는 변경은 상한을 함께 재실측한다.
             .containsMatch(
                 """while\s*\(\s*true\s*\)\s*\{[\s\S]{0,400}?saveFailureSuppressionIdentity""" +
                     """[\s\S]{0,900}?showSnackbar\("""
@@ -513,7 +514,7 @@ class EditorRecoveryGateWiringSourceGateTest {
      * 를 직접 부르는 경로가 남아있으면 그 직호출은 `applicationScope` 위임을 우회해 K3(effect
      * 자신의 취소가 진행 중인 수동 저장을 끊지 않는다)를 다시 깨뜨린다 — 보존형 결선(effect
      * 코루틴 내 직호출)으로의 회귀를 잡는다. 상주 표출 도입으로 이 블록이 action 위임이나 그
-     * 옛 완주·재평가 정지점을 더는 참조하지 않으므로 같은 축을 확장 부정 단언 3건으로 함께
+     * 옛 완주·재평가 정지점을 더는 참조하지 않으므로 같은 축을 확장 부정 단언 전건으로 함께
      * 잡는다 — seam 이 action 실행을 host content 에 완전히 넘겼음을 구조로 재확인한다.
      *
      * vacuous-green 차단 3요소(§9.4): 1) 추출 앵커(marker/blockEnd idx ≥0, [blockAfterMarker]
