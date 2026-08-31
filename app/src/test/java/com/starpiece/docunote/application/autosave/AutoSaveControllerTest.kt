@@ -624,7 +624,8 @@ class AutoSaveControllerTest {
 
     /**
      * T-AC1-5 (D9=A): `TARGET_ABSENT` 는 [savedVersion] 을 전진시키지 않고
-     * `Error(snapshotPreserved = null)` 로 전이하며, 마커·스냅샷 어느 쪽도 기록하지 않는다.
+     * `Error(snapshotPreserved = null, settled = true)` 로 전이하며(1차 전이가 곧 확정이다 —
+     * TARGET_ABSENT 는 확정 재전이를 건너뛴다), 마커·스냅샷 어느 쪽도 기록하지 않는다.
      * [targetAbsent] latch 오라클 — 이후 [documentVersion] 을 전진시켜도(후속 편집 시뮬레이션)
      * [LibraryRepository.saveDocument] 추가 호출이 없다(R15).
      */
@@ -698,7 +699,7 @@ class AutoSaveControllerTest {
 
     /**
      * T-AC1-8 (R14): 스냅샷 기록이 [CancellationException] 을 던져도(협조적 취소 관례상
-     * rethrow) 그 전에 이미 확정된 1단 전이([SavingState.Error]`(reason, null)`)가 유지된다 —
+     * rethrow) 그 전에 이미 확정된 1단 전이(`(reason, null, settled = false)`)가 유지된다 —
      * 관측 즉시성이 취소로 지워지지 않는다.
      *
      * T-P10b: 기존 케이스가 이미 [recordSnapshot] 의 CE 착지를 조성하므로, 로그 채록
@@ -758,6 +759,7 @@ class AutoSaveControllerTest {
         runCurrent()
         clearGate.complete(Unit)
         job.join()
+        assertTrue("취소 요청이 유효했다 — job 이 취소 상태로 완료돼야 한다", job.isCancelled)
 
         assertEquals(
             "성공 소거 사슬은 취소에 면역이다 — 두 번째 clear(복구 스냅샷)도 도달해야 한다",
@@ -772,10 +774,11 @@ class AutoSaveControllerTest {
     }
 
     /**
-     * T-R2b (D13=A(ii), I-8, save-gate): 실패 기록 → 확정 재전이 구간이 취소 요청 중에도
+     * T-R2b (D13=A(ii), I-8, record-gate): 실패 기록 → 확정 재전이 구간이 취소 요청 중에도
      * 완주한다. `saveDocument` 는 즉시 예외를 던져 실패 경로를 조성하고, 마커 기록
      * ([recordFailure])의 협조적 취소 지점([FakeSaveFailureStore.recordGate])에 취소를
-     * 주입한다.
+     * 주입한다(마커 기록 지점의 gate 이므로 record-gate 다 — save-gate(`saveDocument` 자체의
+     * 정지)로는 취소가 `saveOnce` 의 CE 분기에 착지해 [handleSaveFailure] 에 도달하지 못한다).
      *
      * # pre-fix RED
      *
@@ -804,6 +807,7 @@ class AutoSaveControllerTest {
         runCurrent()
         recordGate.complete(Unit)
         job.join()
+        assertTrue("취소 요청이 유효했다 — job 이 취소 상태로 완료돼야 한다", job.isCancelled)
 
         assertEquals(
             "기록 구간은 취소에 면역이다 — 확정 재전이(settled=true)에 도달해야 한다",

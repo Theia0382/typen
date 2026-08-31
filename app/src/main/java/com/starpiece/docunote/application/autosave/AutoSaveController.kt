@@ -94,22 +94,6 @@ import java.io.OutputStream
  * 비전파(흡수)하되 [SavingState.Error] 전이 + [SaveFailureStore.record] 기록 + [Logger.error]
  * 로 관측 가능하게 통지한다 — `runCatching` 전량 흡수 관용구는 쓰지 않는다.
  *
- * # 취소 면역 구간 (CE rethrow 정책의 명시 예외)
- *
- * 성공 소거 사슬([clearFailureRecord] + [clearRecoverySnapshot], `saveOnce` 의 `SAVED` 분기)과
- * 실패 기록 → 확정 재전이 구간([handleSaveFailure] 의 [SaveFailureCause.TargetAbsent] 가 아닌
- * 분기)은 [kotlinx.coroutines.NonCancellable] 로 감싸 위 CE rethrow 관례의 명시 예외를 이룬다 —
- * 사용자 통지([SavingState.Error] 확정)와 마커·사이드카 정합이 저장 시도 자체의 취소보다
- * 우선한다. 두 블록 **안에서** 스토어 구현이 스스로 던진 CE 는 여전히 rethrow 된다
- * (아래 각 흡수 함수의 `catch (e: CancellationException) { throw e }` 분기 — [NonCancellable]
- * 은 취소 요청의 착지를 막을 뿐 명시적으로 던져진 CE 를 삼키지 않는다) — 이 rethrow 는
- * 더 이상 "저장이 취소됐다"가 아니라 "스토어 구현이 이상 동작했다"는 방어 신호다.
- *
- * 실패 기록 → 확정 재전이 구간은 `viewModelScope` 취소([onCleared]) 이후에도 완주하므로,
- * 저장 실패 시점의 [Document] 참조([currentDocument] 캡처값)를 VM 정리 후까지 쥔 채
- * 완주하는 유계 수명 역전이 있다 — 1회 기록 완주 후 참조가 해제되는 짧은 유계 생존이다
- * (`ON_PAUSE` flush 와 동일 성질).
- *
  * 실패 처리 **주변부**의 예외도 전부 흡수 대상이다 — [SaveFailureStore.record] 가 던지는 경우는
  * `recordFailure` 가, 저장 성공 후 [SaveFailureStore.clear] 가 던지는 경우는
  * `clearFailureRecord` 가 각각 흡수한다. 특히 `clear` 는 저장이 **성공한 뒤**의 정리 단계이므로
@@ -121,6 +105,26 @@ import java.io.OutputStream
  * 취소 축에서도 성립한다 — 성공 소거 사슬과 실패 기록 구간이 각각 하나의
  * [kotlinx.coroutines.NonCancellable] 블록으로 감싸여 있어, 한쪽 정리·기록이 취소
  * 요청과 무관하게 완주할 때 다른 쪽의 시도를 가로막지 않는다.
+ *
+ * # 취소 면역 구간 (CE rethrow 정책의 명시 예외)
+ *
+ * 성공 소거 사슬([clearFailureRecord] + [clearRecoverySnapshot], `saveOnce` 의 `SAVED` 분기)과
+ * 실패 기록 → 확정 재전이 구간([handleSaveFailure] 의 [SaveFailureCause.TargetAbsent] 가 아닌
+ * 분기)은 [kotlinx.coroutines.NonCancellable] 로 감싸 위 CE rethrow 관례의 명시 예외를 이룬다 —
+ * 사용자 통지([SavingState.Error] 확정)와 마커·사이드카 정합이 저장 시도 자체의 취소보다
+ * 우선한다. 두 블록 **안에서** 스토어 구현이 스스로 던진 CE 는 여전히 rethrow 된다
+ * (아래 각 흡수 함수의 `catch (e: CancellationException) { throw e }` 분기 — [NonCancellable]
+ * 은 취소 요청의 착지를 막을 뿐 명시적으로 던져진 CE 를 삼키지 않는다) — 이 rethrow 는
+ * 더 이상 "저장이 취소됐다"가 아니라 "스토어 구현이 이상 동작했다"는 방어 신호다. 실패 기록 →
+ * 확정 재전이 구간 안에서 이 rethrow 가 일어나면 그 구간의 두 번째 [SavingState.Error] 전이
+ * (확정 재전이)에 도달하지 못한 채 예외가 전파된다 — I-8("1차 전이가 방출되면 확정 재전이도
+ * 반드시 방출된다")의 두 번째 예외이며, 이 경로에서는 실패 Snackbar 표출이 의존하는
+ * `settled` 확정값이 세워지지 않아 표출 유예가 해소되지 않는다.
+ *
+ * 실패 기록 → 확정 재전이 구간은 `viewModelScope` 취소(`onCleared`) 이후에도 완주하므로,
+ * 저장 실패 시점의 [Document] 참조([currentDocument] 캡처값)를 VM 정리 후까지 쥔 채
+ * 완주하는 유계 수명 역전이 있다 — 1회 기록 완주 후 참조가 해제되는 짧은 유계 생존이다
+ * (`ON_PAUSE` flush 와 동일 성질).
  *
  * @property itemId 저장 대상 [LibraryItem.id]
  * @property documentVersion Document 인스턴스 변경 counter (읽기 전용 구독)
@@ -254,7 +258,10 @@ class AutoSaveController(
      * `onDispose`: `runBlocking` + `NonCancellable`, **사용자 개시 수동 저장**: `applicationScope`
      * 단독(`NonCancellable` 을 붙이지 않는다 — 취소 면역은 호출자 scope 의 수명 자체가 이미
      * 보장하므로, composition 취소로 이 호출이 끊기지 않는다는 성질과 "이 시도 자체를 취소
-     * 불가로 만든다"는 성질은 다르다). [lastFailedVersion] 재진입 경계를 우회한다 — 명시
+     * 불가로 만든다"는 성질은 다르다). 사용자 개시 수동 저장의 호출자는 `runCatching` 으로
+     * 이 호출을 감싼다 — `applicationScope` 는 [kotlinx.coroutines.CoroutineExceptionHandler]
+     * 를 갖지 않으므로 감싸지 않으면 rethrow 된 [kotlinx.coroutines.CancellationException] 외의
+     * 예외가 scope 밖으로 탈출한다. [lastFailedVersion] 재진입 경계를 우회한다 — 명시
      * 호출은 마지막 기회(dispose 시점 또는 사용자 개시)이므로 항상 재시도한다.
      */
     suspend fun flushNow() {
@@ -344,11 +351,11 @@ class AutoSaveController(
      *
      * # 2단 전이 — 관측 즉시성 보존
      *
-     * 실패를 인지한 즉시 1차 전이로 `Error(reason, snapshotPreserved = null)` 로 전이한다 —
-     * 스냅샷 기록(미디어 포함 완전 .dnote 사본 직렬화 + fsync)이 취소되거나 지연되더라도
-     * [savingState] 표면화가 [SavingState.Saving] 에 고착되거나 지연되지 않는다(R14). 마커·
-     * 스냅샷 기록이 끝나면(`TARGET_ABSENT` 가 아닌 경로에서만) `snapshotPreserved` 를 3치
-     * 확정값으로 확정 재전이한다.
+     * 실패를 인지한 즉시 1차 전이로 `Error(reason, snapshotPreserved = null, settled = false)` 로
+     * 전이한다 — 통상 실패의 1차 전이는 미확정값이며 확정 재전이가 뒤따른다. 스냅샷 기록(미디어
+     * 포함 완전 .dnote 사본 직렬화 + fsync)이 취소되거나 지연되더라도 [savingState] 표면화가
+     * [SavingState.Saving] 에 고착되거나 지연되지 않는다(R14). 마커·스냅샷 기록이 끝나면
+     * (`TARGET_ABSENT` 가 아닌 경로에서만) `snapshotPreserved` 를 3치 확정값으로 확정 재전이한다.
      *
      * # 실패 시각 단일 생산
      *
@@ -369,7 +376,8 @@ class AutoSaveController(
      * orphan(접근 경로 없음 + reconcile purge 대상)이라 write-only 다. [targetAbsent] latch 를
      * 세워 이후 `saveOnce` 진입을 조기 종결시키고, `snapshotPreserved` 는 1차 전이에서 세운
      * `null` 이 최종값으로 유지된다(확정 재전이를 건너뛴다 — "삭제된 문서" 문면에
-     * "보존 성공/실패" 축을 씌우면 오도이기 때문).
+     * "보존 성공/실패" 축을 씌우면 오도이기 때문). 확정 재전이를 건너뛰므로 1차 전이에서
+     * `settled = true` 로 세운다(아래 구현의 `SaveFailureCause.TargetAbsent` 분기 참조).
      */
     private suspend fun handleSaveFailure(version: Long, document: Document, cause: SaveFailureCause) {
         val reason = normalizeReason(cause)
