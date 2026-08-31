@@ -1,0 +1,171 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import app.cash.turbine.test
+import com.starpiece.docunote.application.autosave.SavingState
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * [toSaveFailurePresentations] 접기 체인 — 순수 JVM. Planning §4.2 접기 표 7행을 방출 시퀀스로
+ * 1:1 단언한다. 이 테스트는 투영 함수의 접기 규칙만 검증한다 — 실 결선(recomposition conflation)
+ * 은 seam 실행 하네스가 담당한다 (§4.2 적용 경계, §9.3).
+ */
+class SaveFailurePresentationTest {
+
+    private fun error(message: String, preserved: Boolean?, settled: Boolean) =
+        SavingState.Error(message, preserved, settled)
+
+    /** #1 — 첫 실패: 1차 전이(미확정) 무표출 후 확정 재전이에서 1회 표출 (교체 깜빡임 소멸). */
+    @Test
+    fun row1FirstFailureSuppressesUnsettledTransition() = runTest {
+        flowOf(
+            SavingState.Idle,
+            SavingState.Saving,
+            error("문서 저장 실패", preserved = null, settled = false),
+            error("문서 저장 실패", preserved = true, settled = true),
+        ).toSaveFailurePresentations().test {
+            assertEquals(SaveFailurePresentation.Hide, awaitItem())
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(error("문서 저장 실패", true, true)), actionable = true),
+                awaitItem(),
+            )
+            awaitComplete()
+        }
+    }
+
+    /** #2 — 지속 실패 중 연속 편집: 매 debounce 마다 미확정→확정 동일값 반복은 재방출하지 않는다. */
+    @Test
+    fun row2SustainedFailureDuringContinuousEditingEmitsOnce() = runTest {
+        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        flowOf(
+            settledFailure, // 초기 확정 표출 확립
+            SavingState.Saving,
+            error("문서 저장 실패", preserved = null, settled = false),
+            settledFailure,
+            SavingState.Saving,
+            error("문서 저장 실패", preserved = null, settled = false),
+            settledFailure,
+        ).toSaveFailurePresentations().test {
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                awaitItem(),
+            )
+            awaitComplete()
+        }
+    }
+
+    /** #3 — 탭 재시도 실패: 동일 확정값으로 재수렴하면 방출이 없다(재표출은 표출 세션 루프가 담당). */
+    @Test
+    fun row3TapRetryFailureSameValueEmitsNothingAfterInitial() = runTest {
+        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        flowOf(
+            settledFailure,
+            SavingState.Saving,
+            error("문서 저장 실패", preserved = null, settled = false),
+            settledFailure,
+        ).toSaveFailurePresentations().test {
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                awaitItem(),
+            )
+            awaitComplete()
+        }
+    }
+
+    /** #4 — 저장 성공: 확정 실패 → Saving → Idle 은 Show 뒤 Hide 로 소거된다. */
+    @Test
+    fun row4SuccessAfterFailureEmitsHide() = runTest {
+        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        flowOf(
+            settledFailure,
+            SavingState.Saving,
+            SavingState.Idle,
+        ).toSaveFailurePresentations().test {
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                awaitItem(),
+            )
+            assertEquals(SaveFailurePresentation.Hide, awaitItem())
+            awaitComplete()
+        }
+    }
+
+    /** #5 — TARGET_ABSENT: 확정 재전이 없이 1차 전이가 곧 확정값(settled=true, action 없음)이다. */
+    @Test
+    fun row5TargetAbsentEmitsImmediateNonActionableShow() = runTest {
+        val targetAbsent = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        flowOf(
+            SavingState.Saving,
+            targetAbsent,
+        ).toSaveFailurePresentations().test {
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(targetAbsent), actionable = false),
+                awaitItem(),
+            )
+            awaitComplete()
+        }
+    }
+
+    /** #6 — 실패 원인 변화: 확정값이 바뀌면 문면 갱신 표출(교체)이 일어난다. */
+    @Test
+    fun row6FailureCauseChangeEmitsBothMessages() = runTest {
+        val first = error("문서 저장 실패", preserved = true, settled = true)
+        val second = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        flowOf(first, second).toSaveFailurePresentations().test {
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(first), actionable = true),
+                awaitItem(),
+            )
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(second), actionable = false),
+                awaitItem(),
+            )
+            awaitComplete()
+        }
+    }
+
+    /** #7 — 성공 후 재실패: 값이 동일해도 Hide 개재로 distinct 가 통과해 재표출된다. */
+    @Test
+    fun row7ReFailureAfterSuccessReemitsSameValue() = runTest {
+        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        flowOf(
+            settledFailure,
+            SavingState.Idle,
+            SavingState.Saving,
+            error("문서 저장 실패", preserved = null, settled = false),
+            settledFailure,
+        ).toSaveFailurePresentations().test {
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                awaitItem(),
+            )
+            assertEquals(SaveFailurePresentation.Hide, awaitItem())
+            assertEquals(
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(settledFailure), actionable = true),
+                awaitItem(),
+            )
+            awaitComplete()
+        }
+    }
+
+    /** #5 의 음성 가드 — "null 접기 단독안"이었다면 무표출 회귀였을 TARGET_ABSENT 를 접지 않는다. */
+    @Test
+    fun targetAbsentIsNotFoldedAsUnsettledNull() = runTest {
+        val targetAbsent = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        assertEquals(
+            SaveFailurePresentation.Show(message = composeSaveFailureMessage(targetAbsent), actionable = false),
+            projectSaveFailurePresentation(targetAbsent),
+        )
+    }
+
+    /** 1차 전이(미확정) 값은 항상 방출되지 않는다 — Saving 과 동형. */
+    @Test
+    fun unsettledErrorProjectsToNull() = runTest {
+        assertEquals(
+            null,
+            projectSaveFailurePresentation(error("문서 저장 실패", preserved = null, settled = false)),
+        )
+    }
+}
