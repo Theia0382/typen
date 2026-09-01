@@ -96,13 +96,18 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - **Tier 3** (Page boundary metric) — [PageBoundaryCache] (capacity =
  *     `cacheConfig.maxBoundaryMetricEntries`, spec default 500). 키: `PageId`.
  *
- * # 캐시 무효화 정책 (spec §12.4)
+ * # 캐시 무효화 정책 (spec §3.4.2 규칙 3 / §12.4)
+ *
+ * Tier 3 는 조회 시 산출 원본 자기 검증(`boundaryMetricCache.getFresh` — 산출 원본 `TextFlow`
+ * identity + `contentArea` 동등 대조, [ensurePageBoundaryMetric])이 정합을 보장한다 —
+ * PermanentPage 의 `flow` 변경이 그 자체로 stale 을 만들어 다음 조회가 동기 재산출한다.
+ * [invalidatePageBoundaryFor] 는 그 재산출 시점을 앞당기는 선택적 조기 evict 다.
  *
  * | 트리거 | Tier 1 | Tier 2 | Tier 3 |
  * |--------|:------:|:------:|:------:|
- * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | [invalidatePageBoundaryFor] (호출자 책임) |
- * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | [invalidatePageBoundaryFor] (해당 PageId + 자식) |
- * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+ * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor]) |
+ * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
+ * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] (해당 EphemeralPageId — EphemeralPage 는 Tier 3 entry 자체가 없어 자기 검증 대상이 아니다) |
  * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] | (위임 측 정책) | [invalidateAllCaches] |
  *
  * # Domain Layer 순수성
@@ -157,18 +162,27 @@ class LayoutEngineImpl(
     )
 
     /**
-     * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine Spec §12.3 / §13.2.
+     * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine Spec §3.4.2 규칙 3 / §12.3 / §13.2.
      *
-     * 키: [PageId].
-     * 값: [PageBoundaryMetric] (contentArea + lastFitParaIndex/CharInPara + paragraphTopOffsets).
+     * 키: [PageId]. 값: [PageBoundaryMetric] (contentArea + lastFitParaIndex/CharInPara +
+     * paragraphTopOffsets) + entry provenance(산출 원본 `TextFlow` 참조).
      * Capacity: [cacheConfig].`maxBoundaryMetricEntries` (spec default 500).
+     *
+     * # 산출 원본 자기 검증
+     *
+     * [ensurePageBoundaryMetric] 이 유일한 production 소비 조회 경로 — `boundaryMetricCache.getFresh`
+     * 로 질의 페이지의 `flow` identity + `contentArea` 를 대조해 일치할 때만 캐시 값을 신뢰하고,
+     * 그 외에는 [computeAndCachePermanentPageLayout] 으로 동기 재산출한다. 이 자기 검증이
+     * 무효화 규율에 기대지 않고 정합을 보장하므로, 아래 트리거의 [invalidatePageBoundaryFor] 는
+     * 재산출 시점을 앞당기는 선택적 조기 evict 다(flowRange 변경 트리거만 예외 — EphemeralPage 는
+     * Tier 3 entry 자체가 없다).
      *
      * # 무효화 트리거 (spec §12.4)
      *
      * | 트리거 | 적용 |
      * |--------|------|
-     * | pageSettings 변경 | [invalidatePageBoundaryFor] (해당 PageId + 자식 EphemeralPage Ids) |
-     * | flow.paragraphs 변경 (PermanentPage) | [invalidatePageBoundaryFor] (해당 PermanentPageId + 자식) |
+     * | pageSettings 변경 | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
+     * | flow.paragraphs 변경 (PermanentPage) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PermanentPageId + 자식) |
      * | flowRange 변경 (EphemeralPage) | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
      * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
      */
@@ -394,7 +408,8 @@ class LayoutEngineImpl(
                 lastFitParaIndex = lastFitParaIndex,
                 lastFitCharInPara = lastFitCharInPara,
                 paragraphTopOffsets = paragraphTopOffsets.toList()
-            )
+            ),
+            sourceFlow = page.flow
         )
     }
 
@@ -1208,18 +1223,22 @@ class LayoutEngineImpl(
 
     /**
      * Tier 3 (PageBoundaryMetric) LRU 캐시 PageId-level 무효화 — spec §12.4 무효화 매트릭스의
-     * "pageSettings 변경" / "flow.paragraphs 변경" / "flowRange 변경 (EphemeralPage)" 트리거 적용
-     * helper.
+     * "flowRange 변경 (EphemeralPage)" 트리거 적용 helper.
+     *
+     * # 정합은 조회 시 자기 검증이 보장한다
+     *
+     * PermanentPage 의 `pageSettings` / `flow.paragraphs` 변경에 대해서는 본 메서드가 정합의
+     * 필요조건이 아니다 — [ensurePageBoundaryMetric] 의 `boundaryMetricCache.getFresh` 가 매
+     * 조회마다 산출 원본(`flow` identity + `contentArea`)을 대조해 stale entry 를 스스로
+     * 재산출하므로(spec §3.4.2 규칙 3), 이 두 트리거에서 본 메서드는 그 재산출 시점을 앞당기는
+     * **선택적 조기 evict** 다 — production 호출자는 0(ADR-0051 조건 1 대조상, 오검증 조기
+     * 최적화 hook 으로 존치). EphemeralPage 의 `flowRange` 변경은 다르다 — EphemeralPage 는
+     * Tier 3 entry 자체를 갖지 않으므로([PageBoundaryCache] 는 PermanentPage 만 entry 를 보유)
+     * 자기 검증 대상이 아니며, 본 메서드가 유일한 정합 경로다.
      *
      * # 위임
      *
      * [PageBoundaryCache.invalidateForPages] 위임. 단순 PageId 매칭 evict.
-     *
-     * # 호출자 책임 (cascading 자식 chain)
-     *
-     * spec §12.4 의 "PermanentPage + 자식" 무효화는 본 메서드 단일 호출로 표현 — 호출자가
-     * `invalidatePageBoundaryFor(setOf(permanentId) + childEphemeralIds)` 형식으로 자식 chain
-     * 까지 합쳐서 전달. 본 메서드는 호출자가 명시적으로 전달한 set 만 evict.
      *
      * # idempotent
      *
@@ -4191,32 +4210,33 @@ class LayoutEngineImpl(
     }
 
     /**
-     * Tier 3 ([boundaryMetricCache]) cache hit 보장 — miss 시 즉시 산출 + store 후 반환.
+     * Tier 3 ([boundaryMetricCache]) 산출 원본 자기 검증 조회(spec §3.4.2 규칙 3) — fresh hit
+     * 보장, miss(부재 또는 stale) 시 즉시 산출 + store 후 반환.
      *
      * # 책임
      *
-     * Hit Test ([hitTestText]) 가 PermanentPage 분기에서 [PageBoundaryMetric] 의
-     * `(lastFitParaIndex, lastFitCharInPara)` 를 활용한다. 일반 호출 흐름은 [layoutDocument] /
-     * [applyTextFlowChange] 가 미리 [PageBoundaryMetric]
-     * 을 store 하지만, 본 메서드는 cache miss 가 발생할 수 있는 비순서적 호출 (예: 단위 테스트
-     * 또는 layoutDocument 미호출 직후 hitTestText 호출) 에 대비하여 안전하게 산출 + store.
-     *
-     * # 산출 패턴
-     *
-     * cache hit → 캐시 결과 반환. cache miss → [computeAndCachePermanentPageLayout] 호출
-     * (Tier 1 + Tier 3 모두 갱신) + 갱신된 [PageBoundaryMetric] 반환. 갱신 직후 cache get 은
-     * 항상 hit 보장 (실패 시 internal invariant 위반 — `IllegalStateException`).
+     * [computePageTextSlice] 의 Permanent arm · caret displayPage 산출([findParagraphLocation])
+     * · 분할선 Y 산출 2곳 · [findDisplayPagesForParaIndex] 가 전부 본 메서드를 거친다. `page.flow`
+     * identity 와 `contentArea` 가 캐시된 entry 의 산출 원본과 일치할 때만 캐시 값을 신뢰하고,
+     * 그 외(부재 · 다른 `flow` 인스턴스 · 다른 `contentArea`)에는 [computeAndCachePermanentPageLayout]
+     * 으로 동기 재산출한다. 이 자기 검증이 호출자의 무효화 규율에 기대지 않고 정합을 보장한다 —
+     * 재생성 뒤 편집 엔진과 렌더 엔진의 세대가 갈리는 경우([EditorEngineImpl] 이 붙든 편집
+     * 엔진과 다른 [LayoutEngineImpl] 인스턴스가 같은 [Document] 를 질의하는 경우)를 포함해,
+     * 어느 [LayoutEngineImpl] 인스턴스가 어느 시점의 [Document] 를 질의하든 반환되는 metric 은
+     * 그 질의 시점의 그 페이지에서 산출된 값이다.
      *
      * # idempotent
      *
-     * 동일 PermanentPage 를 두 번 호출해도 결과 동일 (cache hit fast path).
+     * 동일 `page.flow` 인스턴스로 두 번 호출해도 결과 동일 (fresh hit fast path — 재산출 없음).
      *
-     * @param page PermanentPage (cache miss 시 layout 산출 대상)
-     * @return [PageBoundaryMetric] (cache hit 또는 신규 산출)
+     * @param page PermanentPage (fresh miss 시 layout 산출 대상)
+     * @return [PageBoundaryMetric] (fresh hit 또는 신규 산출 — 반환값은 항상 [page] 의 그 `flow`·
+     *         `contentArea` 에서 산출된 값)
      */
     private fun ensurePageBoundaryMetric(page: PermanentPage): PageBoundaryMetric {
-        boundaryMetricCache.get(page.id)?.let { return it }
-        // cache miss — Tier 1 + Tier 3 갱신 (산출 helper 재사용)
+        val contentArea = computeContentArea(page.pageSettings)
+        boundaryMetricCache.getFresh(page.id, page.flow, contentArea)?.let { return it }
+        // fresh miss(부재 또는 stale) — Tier 1 + Tier 3 갱신 (산출 helper 재사용)
         computeAndCachePermanentPageLayout(page)
         return boundaryMetricCache.get(page.id)
             ?: throw IllegalStateException(
