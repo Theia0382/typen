@@ -392,7 +392,7 @@ if (startLine == lines.size) {           // 말미 경계
 }
 ```
 
-말미 경계의 판별과 정규화(말미면 다음 문단 선두)는 `findLineBoundaryIndexOrNull` 하나가 정의한다. `endCharOffset` 을 직접 비교해 line 을 세는 코드는 이 변환 밖에 두지 않는다. 실제 line breaker 격자에서는 line 의 `endCharOffset` 이 강한 증가라 말미 경계가 시작 경계로 산출되지 않지만, `ILineBreaker` 계약(§13.4)이 강한 증가를 요구하지 않으므로 본 규칙은 계약 방어선이다.
+말미 경계의 **정규화**(말미면 다음 문단 선두)는 `findLineBoundaryIndexOrNull` 하나가 정의한다. fit arm 은 비지역 continue 제약으로 같은 판별(`startLineIdx >= lines.size`)을 인라인으로 수행한다. `endCharOffset` 을 직접 비교해 line 을 세는 코드는 이 변환 밖에 두지 않는다. 실제 line breaker 격자에서는 line 의 `endCharOffset` 이 강한 증가라 말미 경계가 시작 경계로 산출되지 않지만, `ILineBreaker` 계약(§13.4)이 강한 증가를 요구하지 않으므로 본 규칙은 계약 방어선이다.
 
 **규칙 2 — 표시 경계 보존 (I-LE3).** 하나의 laid-out Document 상태에 대해, 질의를 받은 소비 엔진이 부모 boundary metric 을 규칙 3 으로 자기 검증하고 자식 `flowRange` 가 그 엔진과 같은 line 격자에서 해석될 때, 한 문단의 line 집합은 그 문단을 표시하는 페이지들의 `visibleLines` 의 서로소 합집합과 같다. 특히 부모 PermanentPage 슬라이스의 마지막 비-EMPTY entry 와 첫 자식 EphemeralPage 슬라이스의 첫 비-EMPTY entry 는 이음매가 연속이다 — 같은 문단이면 부모의 `visibleLines.last + 1` 이 자식의 `visibleLines.first` 이고, 다른 문단이면 부모 entry 가 그 문단의 마지막 line 까지 표시하고 자식 entry 는 다음 비-빈 문단의 line 0 에서 시작한다. 부모와 자식의 격자가 같다는 근거는 I-EP2(자식 `pageSettings` 는 부모 사본)다. 본 규칙은 매체 사이의 쪽수 동일을 주장하지 않는다.
 
@@ -1452,7 +1452,9 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 **값**: `PageBoundaryMetric(pageId, contentArea, lastFitParaIndex, lastFitCharInPara, paragraphTopOffsets)` — §3.4 `computeFitRange` 의 char-level 결과 2종과 paragraph 누적 Y 오프셋 list 를 함께 보관합니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
 
-**정합 보장**: 조회 시 자기 검증(§3.4.2 규칙 3)이 정합을 보장한다 — entry 의 산출 원본 `flow` identity 와 질의 페이지의 `contentArea` 가 모두 일치할 때만 캐시 값을 반환하고, 불일치이거나 부재면 동기 재산출 후 새 원본으로 갱신한다. 명시 무효화(`invalidatePageBoundaryFor` 등)는 이 보장에 의존하지 않는 선택적 조기 evict 다.
+**정합 보장**: 조회 시 자기 검증(§3.4.2 규칙 3)이 정합을 보장한다 — entry 의 산출 원본 `flow` identity 와 질의 페이지의 `contentArea` 가 모두 일치할 때만 캐시 값을 반환하고, 불일치이거나 부재면 동기 재산출 후 새 원본으로 갱신한다. 이 보장은 명시 무효화(`invalidatePageBoundaryFor` 등)에 의존하지 않으며, 명시 무효화는 선택적 조기 evict 다.
+
+**성능 계약**: 조회는 identity 비교 + `contentArea` 동등 비교만 수행하며(프레임 경로), fresh miss 일 때만 그 페이지 layout 을 1회 동기 재산출한다. 관측(§3.4.2 규칙 4)은 비강제 peek 이므로 재산출을 유발하지 않는다.
 
 ### 12.4 무효화 트리거 정리 [목표 설계]
 
@@ -1462,13 +1464,15 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | paragraph.format 변경 | O (해당) | - | O (PermanentPage + 자식) |
 | run.format 변경 | O (해당 paragraph) | O (해당 RunId) | O (PermanentPage + 자식) |
 | pageSettings 변경 | O (해당 PermanentPage 의 모든 paragraph) | - | O (해당 PageId + 자식) |
-| flowRange 변경 (EphemeralPage) | - | - | O (해당 EphemeralPage) |
+| flowRange 변경 (EphemeralPage) | - | - | - |
 | 격상 (Promotion) | O (이동된 paragraph 의 cache key 변경) | - | O (P + promoted + promoted 의 자식) |
 | ITextMeasurement 변경 | O (전체) | O (전체) | O (전체) |
 
 **§12.2 열은 위임처의 캐시 거동입니다** — §12.2 대로 Run baseline 캐시는 LayoutEngine 이 보유하지 않고 `ITextMeasurement` 구현이 소유하므로, 이 열의 `O` 는 LayoutEngine 이 수행하는 무효화 액션이 아니라 위임처에서 무효화되어야 하는 범위를 뜻합니다.
 
-**§12.3 열의 `O (PermanentPage + 자식)` 은 이제 조회 시 자기 검증(§3.4.2 규칙 3)이 대조하는 대상을 가리킵니다** — 이 열에 열거된 변경으로 entry 의 산출 원본 `flow` 가 새 인스턴스가 되면, 명시 무효화가 없어도 다음 조회의 자기 검증이 stale 을 판별해 재산출합니다.
+**§12.3 열의 `O (PermanentPage + 자식)` 은 조회 시 자기 검증(§3.4.2 규칙 3)이 대조하는 대상을 가리킵니다** — 이 열에 열거된 변경으로 entry 의 산출 원본 `flow` 가 새 인스턴스가 되면, 명시 무효화가 없어도 다음 조회의 자기 검증이 stale 을 판별해 재산출합니다.
+
+**`flowRange 변경 (EphemeralPage)` 행에는 무효화 대상이 없습니다**: EphemeralPage 는 Tier 3 entry 를 갖지 않으므로(store 는 PermanentPage layout 산출 1개) `invalidatePageBoundaryFor(EphemeralPageId)` 호출은 실질 no-op 이며, 표시 경계 정합은 조회 시 경계 스냅(§3.4.2 규칙 1·2)이 성립시킵니다.
 
 캐시 무효화는 보수적으로 적용합니다. 잘못된 stale 사용은 시각적 결함 / hit test 오작동의 직접 원인이 됩니다.
 
@@ -1780,7 +1784,7 @@ interface ILineBreaker {
 | `resolveCaretPosition(document, paragraphId, charOffset)` | caret 의 (PageId, RectEMU, baseline) 산출 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — 정상 경로에서 contentArea 안은 라인 아래 clamp 로 non-null. null 은 margin · Page 미발견 · orphan · 가시 line 0 · 슬라이스 owner 재해석 실패(프로그래밍 오류 — 유효 Document 에서 도달 불가) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
-| `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간을 **소비 엔진의 line 격자로 스냅한** 구간까지 절단한다 — `flowRange` 는 표시 경계의 정본이 아니라 이 스냅의 입력일 뿐이다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 부모 fit 경계는 자기 검증된 metric(§3.4.2 규칙 3)이며, 부모↔첫 자식 이음매의 line 수준 보존은 I-LE3(§3.4.2 규칙 2)가 규정하고, 첫 자식 산출 시 불일치는 warning 으로 채록된다(§3.4.2 규칙 4). 스냅은 `ParagraphLineLayout.findLineBoundaryIndex`(§3.4.1 — "endCharOffset ≤ charOffset 인 line 수") 를 부모 end/자식 start 양쪽에 적용해 유도하며, 저장된 `flowRange` char 경계가 소비 격자 line 의 **내부**에 떨어지는 경우(교차 엔진 발산 또는 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단된다 — 이중 렌더·결락 없이 서로소+합집합이 구성상 성립한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단이거나 스냅 절단으로 이 격자에서 표시할 line 이 하나도 남지 않는 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — fit 산식(§3.4·§3.4.2)은 같은 문단의 둘 다 가산하므로, 이 비대칭은 §3.4.1 이 규정하는 의도된 차이다. 소비자는 `EMPTY` entry 를 정당 입력으로 처리해야 한다 — 렌더는 `renderParagraph` 진입 즉시 return([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.2.1·§5.1 — Renderer 층에 EMPTY 전용 분기는 없다), hit-test 는 그 entry 를 명시적으로 건너뛰고(§11.1), caret 질의는 도달 시 fail-loud, selection 은 그 displayPage 를 skip 한다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간을 **소비 엔진의 line 격자로 스냅한** 구간까지 절단한다 — `flowRange` 는 표시 경계의 정본이 아니라 이 스냅의 입력일 뿐이다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 부모 fit 경계는 자기 검증된 metric(§3.4.2 규칙 3)이며, 부모↔첫 자식 이음매의 line 수준 보존은 I-LE3(§3.4.2 규칙 2)가 규정하고, 첫 자식 산출 시 불일치는 warning 으로 채록된다(§3.4.2 규칙 4). 스냅은 `ParagraphLineLayout.findLineBoundaryIndex`(§3.4.1 — "endCharOffset ≤ charOffset 인 line 수") 를 부모 end/자식 start 양쪽에 적용해 유도하며, 저장된 `flowRange` char 경계가 소비 격자 line 의 **내부**에 떨어지는 경우(교차 엔진 발산 또는 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단된다 — 이중 렌더·결락 없이 서로소+합집합이 구성상 성립한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단이거나 스냅 절단으로 이 격자에서 표시할 line 이 하나도 남지 않는 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — `lines.isEmpty()` 원인에서는 fit 산식(§3.4)이 같은 문단의 `spaceBefore` · `spaceAfter` 를 모두 가산하므로 두 산출이 어긋나며(§3.4.1 의 의도된 비대칭), 스냅 절단이 말미 경계로 떨어지는 원인에서는 fit 도 어느 것도 소비하지 않아 대칭이다(§3.4.2 규칙 1). 이 spacing 축은 line 배정 보존(I-LE3 — §3.4.2 규칙 2)과 별개 축이다. 소비자는 `EMPTY` entry 를 정당 입력으로 처리해야 한다 — 렌더는 `renderParagraph` 진입 즉시 return([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.2.1·§5.1 — Renderer 층에 EMPTY 전용 분기는 없다), hit-test 는 그 entry 를 명시적으로 건너뛰고(§11.1), caret 질의는 도달 시 fail-loud, selection 은 그 displayPage 를 skip 한다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |

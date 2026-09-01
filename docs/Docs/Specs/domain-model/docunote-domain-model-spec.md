@@ -1054,14 +1054,14 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
-| [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §5.3 I-PP3 이 "첫 자식 start == (0,0) 강제" 가 아니라 합집합 모델(부모 표시 구간 + 자식 union = 전체 cover)로 정의되는 근거 |
-| [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §5.3 I-PP3 (c) 가 LayoutEngine 으로 위임한 첫 자식 start 접합의 line 수준 보존을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2(I-LE3)가 규정하고, boundary metric 의 산출 원본 자기 검증이 엔진 세대가 갈리는 구간에서도 그 접합을 성립시키는 근거 |
+| [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §5.3 I-PP3 이 "첫 자식 start == (0,0) 강제" 가 아니라 합집합 모델(부모 표시 구간 + 자식 union = 전체 cover)로 정의되는 근거 — line 수준 보존은 ADR-0058 참조 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.3 의 EphemeralPage `id` 발급 규칙(신규 발급 → chain 순번 재사용)의 근거 |
 | [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | §4.2 의 following 자식 전량 재귀속 모델(I-FP2)과, 절차 알고리즘의 소유 층을 layout-engine Spec 하나로 좁힌 §4.2 서술 범위 축소의 근거 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §3.4/§3.6 이 규정하는 `flowRange` 와, 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자(`LayoutEngine.computePageTextSlice`)의 관계 근거 — `flowRange` 는 그 생산자의 입력이지 표시 결과 자체가 아니다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §3.6 말미가 규정하는 `flowRange` 지위 변경(표시 경계의 정본 → cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트)의 결정 근거 — [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) 이 미기재 전제로 두었던 "부모 end 와 자식 start 가 같은 line 격자" 를 성립시키기 위해 이 지위 강등이 필요했다 |
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §3.6 이 규정하는 `flowRange` 의 char-level 정의 자체(매체별 측정 DPI 로 인한 격자 발산)는 본 이슈가 손대지 않고 별도 이슈로 이연했음을 명시하는 근거 |
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.8 `text` 행과 §5.7 I-R1 이 빈 `text` 를 빈 문단의 문자 서식 carrier 용도로 수용하고 그 형상이 `.dnote` 에 그대로 실린다고 규정하는 근거 — 값 허용 범위만 본 명세가 규정하고 carrier 의 시드·정리 절차 불변식은 editor Spec §20 에 위임한 소유 경계도 이 결정에서 나온다 |
+| [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §5.3 I-PP3 (c) 가 LayoutEngine 으로 위임한 첫 자식 start 접합의 line 수준 보존을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2(I-LE3)가 규정하고, boundary metric 의 산출 원본 자기 검증이 엔진 세대가 갈리는 구간에서도 그 접합을 성립시키는 근거 |
 
 ---
 
